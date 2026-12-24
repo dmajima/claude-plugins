@@ -21,7 +21,7 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 | `history` | 変更履歴と、記録したあとに変わった所を見る。複製の中でも、許可の確認が出ない（[history.md](sources/history.md)） | `--path`、`--lines 120-145`、`--find <語>`、`--commit <番号>`、`--since E1`、`--repo`、`--at` |
 | `show` | 問いと主張の文、確度、不足、根拠の今の場所を示す。検索はやり直さない。`--q Q1` で検索結果を一覧にする | `--state unsorted / in / out / unsure / unread`（`unread` は調べていないものの全部）、`--limit` |
 | `brief` | 独立した担当への依頼書を作る | `--for`、`--targets C1,C2`、`--lens support / counter`、`--q`（[roles.md](roles.md)） |
-| `report` | 検索をやり直して変化がないかを見たうえで、報告書を作り、進捗に追記する。根拠が変わって答えの確度が下がるときは、前の報告書を残して止まる | `--for external`（対外回答の下書き。検索結果が変わっていれば止まる） |
+| `report` | 検索をやり直して変化がないかを見たうえで、報告書を作り、進捗に追記する。根拠が変わって答えの確度が下がるときは、前の報告書を残して止まる | `--for external`（対外回答の下書き。検索結果か、答えが頼る引用が変わっていれば止まる） |
 | `recheck` | 過去の台帳を今の内容と照合する。書き込まない（[照合の結果の読み方](recheck.md)） | |
 | `list` | このリポジトリの過去の調査を新しい順に示す。確度は記録したときのもの | |
 

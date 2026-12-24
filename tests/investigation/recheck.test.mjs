@@ -22,6 +22,19 @@ function rewrite(t, change) {
   const next = t.ledger(); change(next); writeFileSync(join(t.dir, 'investigation.json'), JSON.stringify({ ...next, seal: sum(JSON.stringify({ ...next, seal: undefined })) }, null, 2) + '\n')
 }
 
+test('a report names the quotations that changed, and no draft tells an outsider the old state', async () => {
+  const code = more => `function fee(total) {\n${more}  if (total >= limit) return 0\n  return 550\n}\n`, root = project({ 'src/fee.js': code(''), 'limit.conf': 'limit = 8000\n', 'other.conf': 'color = red\n' }), t = await open(root), draft = () => t.do('report', '--for', 'external'), stops = pattern => t.refuse(pattern, 'report', '--for', 'external')
+  await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'When is it free?', plain: 'From 8,000 yen on', answer: 'C1' }], gaps: [{ id: 'G1', q: 'Q1', text: 'the screen', needs: 'ask', effect: 'The screen may hold another value' }], claims: [{ id: 'C1', q: 'Q1', text: 'It is free from 8000 on', supports: ['E1', 'E2'] }],
+    evidence: [{ id: 'E1', path: 'src/fee.js', lines: 2, expect: 'limit', fact: 'f' }, { id: 'E2', path: 'limit.conf', lines: 1, expect: '8000', fact: 'f' }, { id: 'E3', path: 'other.conf', lines: 1, expect: 'color', fact: 'f' }] })
+  assert.match(await draft(), /^draft /m); assert.doesNotMatch(await t.do('report'), /^E\d /m)
+  // Nothing in the answer rests on the color.
+  put(root, 'other.conf', 'color = blue\n'); assert.match(await draft(), /^E3 changed: other\.conf:1$/m); assert.match(await t.do('report'), /^E3 changed: other\.conf:1$/m)
+  put(root, 'limit.conf', 'limit = 9000\n'); await stops(/so the draft would tell the old state\. Quote these places again, write the answer anew, and make the draft again:\nE2 changed: limit\.conf:1$/m); assert.match(await t.do('report'), /^E2 changed: limit\.conf:1\nE3 changed: other\.conf:1$/m)
+  put(root, 'limit.conf', 'limit = 8000\n'); put(root, 'src/fee.js', code('  if (closed) return 990\n')); await stops(/^E1 around: src\/fee\.js:2 -> src\/fee\.js:3 \(/m); assert.match(await t.do('report'), /^E1 around: /m)
+  // A line that only went to another place says the same.
+  put(root, 'src/fee.js', '// 1\n// 2\n' + code('')); assert.match(await draft(), /^draft /m)
+})
+
 describe('recheck', { concurrency: 8 }, () => {
   test('a changed answer to an objection, a changed cell and new hits all call for another look', async () => {
     const root = project({ 'a.cs': 'counter line\n', 'b.cs': 'answer line\n', 'c.cs': 'cell line\n' })

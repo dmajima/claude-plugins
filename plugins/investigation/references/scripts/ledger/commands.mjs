@@ -101,6 +101,21 @@ function openTask(root, id, { writes = false } = {}) {
   return task
 }
 
+// What became of every quotation since it was recorded, in words, and those that no longer say the same
+function quotationsOf({ ledger, places }) {
+  const told = new Map(), changed = new Map()
+  for (const e of ledger.evidence) {
+    const now = places.get(e.id)
+    if (now.state === 'same' && !now.manual && !now.taken && !now.note) continue
+    const place = e.path ? `${inRepo(e)}${e.path}${e.lines ? ':' + span(e.lines) : ''}` : e.url ?? e.who ?? e.commit.slice(0, 10), here = now.lines && `${inRepo(e)}${now.path ?? e.path}:${span(now.lines)}`
+    if (now.manual) { told.set(e.id, `${e.id} by hand: ${place}${e.accessed ? ` (read on ${e.accessed})` : ''}`); continue }
+    if (now.taken && now.state === 'same') { told.set(e.id, `${e.id} as taken: ${place} (${now.note ?? `${e.kind}, ${e.origin ?? e.where}`})`); continue }
+    told.set(e.id, `${e.id} ${now.state === 'away' ? 'not compared' : now.state}: ${place}${here && here !== place && !['changed', 'ambiguous'].includes(now.state) ? ` -> ${here}` : ''}${now.note ? ` (${now.note})` : ''}`)
+    if (['changed', 'missing', 'ambiguous', 'around'].includes(now.state)) changed.set(e.id, `${e.id} ${now.state === 'around' ? 'stands in changed surroundings' : now.state}`)
+  }
+  return { told, changed }
+}
+
 // The names of folders and files, and what the settings hold under an ordinary name, such as DB_DATABASE. A password that is the same word gives nothing away there.
 function namesIn(dir, repos) {
   const names = new Set()
@@ -374,13 +389,16 @@ const operations = {
     // Another task owns the usual names and the progress file.
     const prefix = state.ledger.joined ? 'investigation-' : ''
     // Neither text may speak of a list that has grown since.
-    const { lines, changed, hints } = rescan(task), beside = [...hintsOf(state), ...hints].filter(({ why }) => why !== 'veiled').map(hint => hint.text)
+    const { lines, changed, hints } = rescan(task), quotations = quotationsOf(state), tell = ids => ids.map(id => quotations.told.get(id)), beside = [...tell([...quotations.changed.keys()]), ...[...hintsOf(state), ...hints].filter(({ why }) => why !== 'veiled').map(hint => hint.text)]
     const again = `the files changed after the searches ${[...changed.keys()].join(', ')}. Add the same searches again, sort the new hits and make the report again`
     if (args.for) {
       const absent = [...state.states].filter(([, now]) => now === 'away').map(([id]) => id)
       need(!absent.length, `${absent.join(', ')} speak(s) of a repository that is not here, so nobody can tell whether the answer still holds. Give its place under "repos" with "add", and make the draft again`)
       need(!changed.size, again + '\n' + lines.join('\n'))
       const { text, look, told, left } = renderExternal(state, task.repos)
+      // A reader outside must not get the old state as an answer.
+      const old = [...new Set(state.ledger.questions.flatMap(q => q.answer ? restsOn(q.answer, state.ledger) : []))].filter(id => quotations.changed.has(id))
+      need(!old.length, `what the answer rests on changed after it was recorded, so the draft would tell the old state. Quote these places again, write the answer anew, and make the draft again:\n${tell(old).join('\n')}`)
       return print(task.missed, `draft ${slashes(writeGenerated(state.dir, prefix + 'report-external.md', veil(text)))}`, left.length ? `left out because they have no answer yet: ${left.join(', ')}. Tell the user` : null,
         look.length ? `these words may be internal names. Show them to the user: ${some(look)}` : null, told.length ? `declared public: ${some(told)}. Show them to the user as well` : null, beside, 'A person must read it before it is sent')
     }
@@ -406,16 +424,7 @@ const operations = {
     const task = openTask(args.root, args.task)
     const { state, notices } = task
     const { ledger } = state
-    const changed = new Map(), lines = [], beside = hintsOf(state)
-    for (const e of ledger.evidence) {
-      const now = state.places.get(e.id)
-      if (now.state === 'same' && !now.manual && !now.taken && !now.note) continue
-      const place = e.path ? `${inRepo(e)}${e.path}${e.lines ? ':' + span(e.lines) : ''}` : e.url ?? e.who ?? e.commit.slice(0, 10), here = now.lines && `${inRepo(e)}${now.path ?? e.path}:${span(now.lines)}`
-      if (now.manual) { lines.push(`${e.id} by hand: ${place}${e.accessed ? ` (read on ${e.accessed})` : ''}`); continue }
-      if (now.taken && now.state === 'same') { lines.push(`${e.id} as taken: ${place} (${now.note ?? `${e.kind}, ${e.origin ?? e.where}`})`); continue }
-      lines.push(`${e.id} ${now.state === 'away' ? 'not compared' : now.state}: ${place}${here && here !== place && !['changed', 'ambiguous'].includes(now.state) ? ` -> ${here}` : ''}${now.note ? ` (${now.note})` : ''}`)
-      if (['changed', 'missing', 'ambiguous', 'around'].includes(now.state)) changed.set(e.id, `${e.id} ${now.state === 'around' ? 'stands in changed surroundings' : now.state}`)
-    }
+    const { told, changed } = quotationsOf(state), lines = [...told.values()], beside = hintsOf(state)
     // The quoted function is the same. Whether the rest of the file matters is for a reader to say.
     lines.push(...beside.map(hint => hint.text))
     // The copy speaks for the last commit. What lies in the folder is another version of these files.
