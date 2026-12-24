@@ -3,8 +3,13 @@ import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { repo, sandbox } from '../wave0/sandbox.mjs'
+import { repo, sandbox as make } from '../wave0/sandbox.mjs'
 export { repo }
+
+// Hundreds of small repositories come together in one run. They are taken away again when all went well, and stay to be looked at after a failure.
+const made = []
+export const sandbox = prefix => { const dir = make(prefix); made.push(dir); return dir }
+process.on('exit', code => { if (!code) for (const dir of made) try { rmSync(dir, { recursive: true, force: true }) } catch { /* another program may still hold a file */ } })
 
 const scripts = join(repo, 'plugins/investigation/references/scripts')
 // Whatever may need a server belongs to the entry that goes to the network.

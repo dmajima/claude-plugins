@@ -4,8 +4,7 @@ import test from 'node:test'
 import { hasSecret, hiddenParts, isPeculiar, knownSecrets, mask, maskPatch, valuesIn, veilRows } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
 import { hideValues, isEnvFile } from '../../plugins/investigation/references/scripts/ledger/files.mjs'
 import { isSecret, isWords, looksMade, secrecy } from '../../plugins/investigation/references/scripts/ledger/secrets.mjs'
-import { put } from './helper.mjs'
-import { sandbox } from '../wave0/sandbox.mjs'
+import { put, sandbox } from './helper.mjs'
 
 const j = (...parts) => parts.join(''), V = j('Qx7', 'mK2', 'vR9', 'tB4'), P = j('pass', 'word'), T = j('to', 'ken'), S = j('sec', 'ret')
 const fill = (text, value) => text.replaceAll('@V@', value).replaceAll('@P@', P).replaceAll('@PP@', P.toUpperCase()).replaceAll('@T@', T).replaceAll('@S@', S)

@@ -10,7 +10,7 @@ import { READING, scopeOf } from '../../plugins/investigation/references/scripts
 import { compare, describe, place } from '../../plugins/investigation/references/scripts/ledger/place.mjs'
 import { mergeHits, sortHits } from '../../plugins/investigation/references/scripts/ledger/hits.mjs'
 import { listFiles, prepare, runAll, search, toMatcher, unread } from '../../plugins/investigation/references/scripts/ledger/scan.mjs'
-import { sandbox } from '../wave0/sandbox.mjs'
+import { sandbox } from './helper.mjs'
 
 // Shift_JIS and EUC-JP bytes, because Node.js can only decode them.
 const table = (name, leads) => {

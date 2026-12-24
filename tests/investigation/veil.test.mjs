@@ -8,8 +8,7 @@ import { cover, cutOut, hiddenRanges, mask, recallPart, secretsIn } from '../../
 import { openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
 import { isApart, placesOf } from '../../plugins/investigation/references/scripts/ledger/spans.mjs'
 import { acrossChanges, between, contextsOf, linesOfChange, stayHidden } from '../../plugins/investigation/references/scripts/ledger/veil.mjs'
-import { sandbox } from '../wave0/sandbox.mjs'
-import { commit, git, handOn, open, project, put, result } from './helper.mjs'
+import { commit, git, handOn, open, project, put, result, sandbox } from './helper.mjs'
 
 const v = n => ['s3cr', 'etValue', n].join(''), pass = ['correcthorse', 'batterystaple'].join('')
 const Q = [{ id: 'Q1', type: 'explain', text: 'q' }], notes = more => ({ title: 't', request: 'r', questions: Q, ...more }), env = '.' + 'env', ignore = { '.gitignore': `/.agent/.local/\n/${env}\n` }

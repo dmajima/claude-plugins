@@ -6,8 +6,7 @@ import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { differences } from '../../plugins/investigation/references/scripts/ledger/diff.mjs'
-import { sandbox } from '../wave0/sandbox.mjs'
-import { commit, git, ok, open, project, put, runWith, source } from './helper.mjs'
+import { commit, git, ok, open, project, put, runWith, sandbox, source } from './helper.mjs'
 
 const short = id => id.slice(0, 10), listed = out => out.trim().split('\n').map(row => row.slice(0, 10))
 

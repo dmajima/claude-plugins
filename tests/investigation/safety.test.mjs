@@ -5,8 +5,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symli
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { computerIn } from '../../plugins/investigation/references/scripts/ledger/files.mjs'
-import { sandbox } from '../wave0/sandbox.mjs'
-import { base, commit, env, fee, git, ok, open, project, put, q, repo, result, run, runWith, source } from './helper.mjs'
+import { base, commit, env, fee, git, ok, open, project, put, q, repo, result, run, runWith, sandbox, source } from './helper.mjs'
 
 describe('safety', { concurrency: 8 }, () => {
   test('no output repeats a secret, wherever it was found', async () => {
