@@ -1028,8 +1028,7 @@ class Report(sections.ReportSections):
 
     def left_step(self, group):
         """修正確認済みだけの指摘に残る、コードの外の対応 (対応内容, 短い名前)（無ければ None）。対応の欄を、ただの「不要」にしないために使う"""
-        steps = [step for step in (self.finding_content.unchecked_step(view) for view in group.views) if step]
-        return consequences.MALICIOUS_STEP if consequences.MALICIOUS_STEP in steps else steps[0] if steps else None
+        return next((step for step in (self.finding_content.unchecked_step(view) for view in group.views) if step), None)
 
     def unchecked_steps(self):
         """直した（という申告のある）物に残る、済んだかを確かめていない、コードの外の対応 [(対応内容, 該当箇所の番号の並び)]"""

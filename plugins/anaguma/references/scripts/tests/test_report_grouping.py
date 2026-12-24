@@ -750,7 +750,13 @@ class Detail(unittest.TestCase):
         given = [dict(npm(1, "lib", "critical"), path="a.json"), dict(npm(2, "lib", "low", kev=True), path="y.json"), dict(npm(3, "lib", "high"), path="b.json")]
         given += [dict(npm(4, "lib", "unrated", advisory="MAL-2026-0004", flow=False), path="z.json")]
         detail = render({"asset": "self", "findings": given})[2]
-        self.assertEqual([line.split(" ")[2].split("（")[0] for line in detail.split("\n") if line.startswith("##### 1-")], ["z.json", "y.json", "a.json", "b.json"])
+        order = lambda detail: [line.split(" ")[2].split("（")[0] for line in detail.split("\n") if line.startswith("##### 1-")]  # noqa: E731
+        self.assertEqual(order(detail), ["z.json", "y.json", "a.json", "b.json"])
+        # 同じ箇所の、修正確認済みの悪性の版と KEV の掲載は、順を上げない
+        fixed = {"state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
+        given = [dict(npm(n, "lib", "critical"), path=path, line=[1, 1]) for n, path in ((1, "a.json"), (2, "b.json"), (3, "c.json"))]
+        given += [dict(npm(4, "lib", "low", advisory="MAL-2026-0004"), path="c.json", line=[1, 1], **fixed), dict(npm(5, "lib", "low", kev=True), path="b.json", line=[1, 1], **fixed)]
+        self.assertEqual(order(render({"asset": "self", "findings": given})[2]), ["a.json", "b.json", "c.json"])
 
     def test_nothing_is_cut_silently(self):
         """優先対応事項に入らない指摘は、数・番号・題名・対応を示す（3 件で全部に見えないように）。多ければ残りを数で示し、推定だけの物は必ず番号を出す"""

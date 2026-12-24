@@ -160,11 +160,13 @@ _AREA_INSTRUCTIONS = {
     "deps": (
         "packages の照会の結果（勧告・既知の侵害版との一致）を、到達性と適用の可否の観点で解釈してください",
         "advisory_ids には packet の advisory_ids の ID だけを書いてください。版・CVSS などの数値を作らないでください",
+        "同じ勧告か侵害版の一致が、2 つ以上の版か lockfile に当たるときは、版と lockfile ごとに 1 件に分け、quote に名前と版の両方を入れてください",
         "viewpoints の各観点について coverage に結果と見たパスを書いてください",
     ),
     "verify": (
         "targets の各項目を 7 問の関門（references/verify/gate.md）で判定し、target_ref ごとに verdicts に書いてください",
         "証明されなければ誤検知として扱います。ただし撤回（withdraw）にも所在（path と逐語の quote）が要ります",
+        "悪性と報告された版（侵害版の一致か MAL- の勧告）は、使われていないことや影響を証明できないことを理由に、撤回や確度の引き下げにしないでください",
         "confidence は tentative か firm だけです（confirmed は retest の動的確認だけが付けます）",
     ),
 }

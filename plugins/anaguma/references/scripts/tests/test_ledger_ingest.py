@@ -484,6 +484,13 @@ class DepsIngest(IngestBase):
                 self.assertEqual((finding["source"]["aliases"], finding["source"]["data_source"]), (listed or [], "osv"))
 
 
+    def test_marks_are_not_cut(self):
+        """別名が多くて切り詰めるときも、侵害版の一覧の項目の ID を残す。同じ ID を 2 回入れない"""
+        many = ["CVE-2026-%04d" % number for number in range(70)]
+        aliases = ledger._source_of({"advisory_id": "GHSA-2222-3333-4444", "aliases": many, "compromised": ["CMP-05"]})["aliases"]
+        self.assertEqual((len(aliases), aliases[0]), (64, "CMP-05"))
+        self.assertEqual(ledger._source_of({"advisory_id": "GHSA-2222-3333-4444", "aliases": ["CMP-05"], "compromised": ["CMP-05"]})["aliases"], ["CMP-05"])
+
     def test_marks_are_not_lost_by_a_failed_lookup(self):
         """侵害版の一覧を読めないか、勧告の詳細を取れなかった再検出では、前に確かめた悪性の報告（MAL- と、一覧の項目）を残す。照会できて、もう当たら
         ないと分かったときは、残さない。ほかの別名は、いつも新しい照会の結果にする"""
@@ -545,6 +552,7 @@ class DepsVersions(IngestBase):
         both = [("evil", "1.0.1", 3), ("evil", "11.0.1", 6)]
         near = [(top, "evil", "1.0.1"), (nest, "evil", "1.0.1-beta.1")]
         same = [(top, "evil", "2.0.0"), (top, "evil-core", "2.0.0")]  # 1 つの勧告が、名前の違う 2 つの部品に当たる
+        named = [(top, "evil", "2.0.0"), (top, "other", "2.0.0")]
         whole = "%s\n    },\n    %s" % (top % two[0][1:], nest % two[1][1:])
         rows = (
             ("版ごとに引用", two, [top % two[0][1:], nest % two[1][1:]], True, both, []),
@@ -556,6 +564,7 @@ class DepsVersions(IngestBase):
             ("引用に版が無くても、所在で分かる", two, ['"node_modules/evil": {'], True, both[:1], []),
             ("ほかの版の一部に見える版（所在が無い）", near, [top % near[0][1:], nest % near[1][1:]], False, [("evil", "1.0.1", 3), ("evil", "1.0.1-beta.1", 6)], []),
             ("名前の違う 2 つの部品", same, [top % same[0][1:], top % same[1][1:]], True, [("evil", "2.0.0", 3), ("evil-core", "2.0.0", 6)], []),
+            ("所在も版も無いが、名前で 1 つに決まる", named, ['"node_modules/other": {'], False, [("other", "2.0.0", 6)], []),
             ("同じ引用が 2 つの部品の所にある", same, ['"version": "2.0.0"\n    }'], True, [], ["ambiguous_package"]),
         )
         for number, (what, packages, quotes, placed, expected, rejected) in enumerate(rows, 1):

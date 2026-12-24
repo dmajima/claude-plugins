@@ -126,6 +126,7 @@ ROWS = (
     ("kn-041", tree(first("compromised", id="SC-07")), TODAY, ["knowledge.compromised"]),
     ("kn-042", tree(first("compromised", id="CMP-07a")), TODAY, ["knowledge.compromised"]),
     ("kn-043", tree(drop_field("compromised", "id")), TODAY, ["knowledge.compromised"]),
+    ("kn-044", tree(first("compromised", id="CMP-")), TODAY, ["knowledge.compromised"]),
     # 届出状況の付表 2 は書誌だけの表（ipa_todokede_ref。LD-134 の (3)）。鮮度の 6 欄を持つ
     ("kn-040", tree(lambda data: data["standards"]["ipa_todokede_ref"].pop("tier")), TODAY, ["knowledge.freshness"]),
 )
