@@ -250,6 +250,11 @@ describe('ledger', { concurrency: 8 }, () => {
     await t.add({ questions: [{ id: 'Q1', text: 'Does ' + basename(root) + ' need A?' }] })
     await t.refuse(/contains private names: inv-/, 'brief', '--for', 'source-researcher', '--targets', 'C1')
     await t.do('report')
+    // What the table does not know is open, and the chapter below it says so.
+    const blanks = async (pick, cells) => { await t.add({ questions: [{ id: 'Q1', matrix: { criteria: [{ id: 'X1', text: 'runs here', must: true }, { id: 'X2', text: 'is fast' }], options: [{ id: 'O1', text: 'A' }, { id: 'O2', text: 'B' }], cells, pick } }] }); await t.do('report'); return /^## 分かっていないこと\n\n([^]*?)\n\n## /m.exec(t.read('report.md'))[1].split('\n').filter(row => /比較で不明/.test(row)) }, known = (c, o) => ({ c, o, text: 'yes', by: ['E1'] }), blank = (c, o, unknown) => ({ c, o, unknown })
+    assert.deepEqual(await blanks('O1', [known('X1', 'O1'), blank('X1', 'O2', 'not said'), blank('X2', 'O1', 'no numbers'), blank('X2', 'O2', 'no page')]), ['| 比較で不明: runs here（B: not said） | 動かして確かめるか、提供元に聞く | Q1 の推奨が変わる可能性がある |', '| 比較で不明: is fast（A: no numbers、B: no page） | 動かして確かめるか、提供元に聞く | Q1 の推奨が変わる可能性がある |'])
+    assert.deepEqual(await blanks('O2', [known('X1', 'O1'), blank('X1', 'O2', 'not said'), known('X2', 'O1'), known('X2', 'O2')]), ['| 比較で不明: runs here（B: not said） | 動かして確かめるか、提供元に聞く | 必須の基準なので、Q1 の推奨を確定できない |'])
+    assert.deepEqual(await blanks('O1', [known('X1', 'O1'), known('X1', 'O2'), known('X2', 'O1'), known('X2', 'O2')]), [])
     assert.match(t.read('report.md'), /（書き写し。機械では照合していない）[\s\S]*Webの引用は書き写しで、原本との照合はしていない/)
     const code = await open(project())
     await code.add(base)

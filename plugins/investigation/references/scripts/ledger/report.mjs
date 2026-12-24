@@ -166,9 +166,15 @@ function renderAnswer(q, result, { ledger, hits, claims, gaps, byId, levelOf, be
   return out
 }
 
+// A table that says "unknown" must not stand above a chapter that says that nothing is open.
+const blanksOf = q => (q.matrix?.criteria ?? []).flatMap(c => {
+  const cells = q.matrix.cells?.filter(cell => cell.c === c.id && cell.unknown) ?? [], isStopped = c.must && cells.some(cell => cell.o === q.matrix.pick)
+  return cells.length ? [{ text: `比較で不明: ${c.text}（${cells.map(cell => `${q.matrix.options.find(o => o.id === cell.o)?.text ?? cell.o}: ${cell.unknown}`).join('、')}）`, needs: '動かして確かめるか、提供元に聞く', effect: isStopped ? `必須の基準なので、${q.id} の推奨を確定できない` : `${q.id} の推奨が変わる可能性がある` }] : []
+})
+
 // Statements that are not certain must not read like facts.
 function renderOpen(standing, { ledger, claims, questions, gaps: unanswered, carrying, levelOf }) {
-  const gaps = [...questions.filter(q => q.status === 'open').map(q => ({ text: `${q.id} の答え`, needs: q.todo.map(inJapanese).join(' / '), effect: '問いに答えられない' })), ...unanswered]
+  const gaps = [...questions.filter(q => q.status === 'open').map(q => ({ text: `${q.id} の答え`, needs: q.todo.map(inJapanese).join(' / '), effect: '問いに答えられない' })), ...unanswered, ...ledger.questions.flatMap(blanksOf)]
   const waiting = standing.filter(c => c.depends?.length || (claims.get(c.id).level !== 'confirmed' && c.check))
   if (!gaps.length && !waiting.length) return ['## 分かっていないこと', '', 'なし', '']
   const carries = c => carrying.has(c.id) ? `${c.q} の答えが変わる可能性がある（${c.id}）` : `答えには影響しない（${c.id}）`
