@@ -68,7 +68,7 @@ export function showSince({ state, repos, known }, id, { path, limit = 200 }) {
   const name = isScan ? cleanPath(inside(repo.root, path)) : item.named ?? item.path, seen = item.kind === 'commit' ? item.seen : item.commit, commit = seen ?? (item.repo ? null : ledger.base?.commit), place = places.get(id)
   const { old, why } = earlier(repo, commit, name, id), mine = isScan ? hits.filter(hit => hit.path === name && hit.by.includes(id)) : []
   // A branch goes on after it was quoted. A fixed version does not, and then the file of today is what matters.
-  const later = item.pinned && repo.git ? repo.find(item.at) : null, next = later !== commit ? later : null, today = isScan ? (old ? nameNow(repo, commit, name) : name) : place.path ?? name
+  const later = item.pinned && repo.git ? repo.find(item.at) : null, next = later !== commit ? later : null, today = place?.path ?? (old && !next ? nameNow(repo, commit, name) : name)
   const recorded = isScan ? mine.map(hit => ({ n: hit.line, text: hit.text })) : (item.excerpt ?? '').split('\n').map((text, i) => ({ n: item.lines && item.lines[0] + i, text })), quoted = rows => recorded.length ? [`recorded in ${id}:`, ...show(recorded, 40, { others: rows })] : []
   const words = item.kind === 'commit' ? whatCame(item.excerpt) : recorded
   // What the ledger hides in this file, whoever recorded it
@@ -77,7 +77,7 @@ export function showSince({ state, repos, known }, id, { path, limit = 200 }) {
   try {
     const file = next ? null : locate(repo.root, today)
     need(!file?.info.isDirectory(), 'this is a folder. Give --path with one of the files in it')
-    bytes = next ? repo.blob(next, name) : readFile(file.full, LIMITS.fileBytes)
+    bytes = next ? repo.blob(next, today) : readFile(file.full, LIMITS.fileBytes)
     need(bytes, `${next?.slice(0, 10)} has no ${name} any more`)
   } catch (error) {
     if (!(error instanceof InputError)) throw error
@@ -90,7 +90,7 @@ export function showSince({ state, repos, known }, id, { path, limit = 200 }) {
     const wanted = new Set(lines.map(line => line.trim()).filter(Boolean)), fit = file => file.shown.filter(line => wanted.has(line.trim())).length
     return files.reduce((best, file) => fit(file) > fit(best) ? file : best)
   }
-  const target = next ? next.slice(0, 10) : today !== name ? today : `the ${repo.copy ? 'copy' : 'file'} as it is now`
+  const target = next ? next.slice(0, 10) + (today === name ? '' : ' ' + today) : today !== name ? today : `the ${repo.copy ? 'copy' : 'file'} as it is now`
   if (!old) {
     const now = read(today, bytes, words.map(row => row.text))
     stayHidden(null, now, marks)
@@ -114,7 +114,7 @@ function whatCame(excerpt) {
   return came.length ? came : left
 }
 
-const print = row => typeof row === 'string' ? row : row.sign === '@' ? `@@ line ${row.n}${row.above()}` : `${row.sign ?? ' '} ${String(row.n ?? '').padStart(5)} ${row.text}${row.note ?? ''}`
+const print = row => typeof row === 'string' ? row : row.sign === '@' ? `@@ line ${row.n}${row.above()}` : `${row.sign ?? ' '} ${String(row.n ?? '').padStart(5)} ${row.text}${row.note?.() ?? ''}`
 // A few lines more than are shown, because the counterpart of the last one may stand behind it.
 const show = (rows, limit, { others, advice = '' } = {}) => most(narrow(rows.slice(0, limit + 200), others), limit, `${rows.length - limit} more${advice}`).map(print), raise = { advice: '. Raise --limit' }
 function openFile(path, bytes, encoding, known) {
@@ -138,9 +138,9 @@ function openFile(path, bytes, encoding, known) {
       return heads.length ? `, under ${heads.map(text => text.length > 80 ? text.slice(0, 80) + '…' : text).join(' > ')}` : ''
     },
     // Where a recorded line stands now. Without it, the place where it stood has to do, if that is known.
-    nearest({ n, text }) {
-      const same = shown.flatMap((line, i) => line.trim() && line.trim() === text.trim() ? [i + 1] : [])
-      return same.sort((x, y) => Math.abs(x - n) - Math.abs(y - n))[0] ?? (n && Math.min(n, size))
+    nearest({ n, was, text }) {
+      const same = shown.flatMap((line, i) => line.trim() && line.trim() === text.trim() ? [i + 1] : []), wanted = n ?? was ?? 1
+      return same.sort((x, y) => Math.abs(x - wanted) - Math.abs(y - wanted))[0] ?? (n && Math.min(n, size))
     }
   }
 }
@@ -221,7 +221,7 @@ function narrow(rows, others) {
 function showChanges(a, b, limit) {
   const parts = differences(a.rows, b.rows)
   acrossChanges(a, b, parts)
-  const rows = [], put = (sign, { shown }, from, to, note = () => '') => { for (let i = from; i < to; i++) rows.push({ sign, n: i + 1, text: shown[i], note: note(i) }) }
+  const rows = [], put = (sign, { shown }, from, to, note) => { for (let i = from; i < to; i++) rows.push({ sign, n: i + 1, text: shown[i], ...(note && { note: () => note(i) }) }) }
   // The same words with other values behind them, in the order of the file. Words that are new may still bring an old value along.
   const byWords = file => Map.groupBy(file.shown.keys().filter(n => file.shown[n].includes(HIDDEN)), n => file.shown[n].trim()), [was, is] = [byWords(a), byWords(b)], values = new Set(a.secrets()), valuesOf = (file, n) => file.hidden(n).join('\n')
   const note = n => {

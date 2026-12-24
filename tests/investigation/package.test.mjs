@@ -4,8 +4,10 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { CHOICES, FIELDS, parseNotes } from '../../plugins/investigation/references/scripts/ledger/fields.mjs'
+import { LIMITS } from '../../plugins/investigation/references/scripts/ledger/files.mjs'
 import { KIND_NAMES } from '../../plugins/investigation/references/scripts/ledger/kinds.mjs'
-import { inEnglish, inJapanese, REASONS } from '../../plugins/investigation/references/scripts/ledger/words.mjs'
+import { MAX_HITS } from '../../plugins/investigation/references/scripts/ledger/scan.mjs'
+import { inEnglish, inJapanese, REASONS, ROLE_NAMES, TYPE_NAMES } from '../../plugins/investigation/references/scripts/ledger/words.mjs'
 import { repo } from '../wave0/sandbox.mjs'
 
 const root = join(repo, 'plugins/investigation')
@@ -29,6 +31,16 @@ test('every kind of evidence, question and claim is described where people look 
     assert.ok(workflow.includes(`[${type}.md](${type}.md)`) && all.includes(`references/types/${type}.md`), type)
   }
   for (const role of CHOICES.roles) assert.match(confidence, new RegExp(`^\\| ${role}(?:（既定）)? \\|`, 'm'), role)
+  // A report and a request for a reviewer name them in Japanese.
+  assert.deepEqual([Object.keys(TYPE_NAMES), Object.keys(ROLE_NAMES)], [CHOICES.types, CHOICES.roles])
+})
+
+test('every operation, option and limit is the one that the guide names', () => {
+  const guide = ['ledger.md', 'sources/remote.md', 'sources/history.md'].map(name => read('references/' + name)).join('\n'), [, source] = /^const allowed = (\{[^]*?\n\})/m.exec(read('references/scripts/ledger/commands.mjs')), allowed = Function(`return ${source}`)()
+  assert.ok(Object.keys(allowed).length >= 9)
+  for (const [operation, options] of Object.entries(allowed)) { assert.match(guide, new RegExp('^\\| `' + operation + '` \\|', 'm'), operation); for (const option of options) assert.ok(guide.includes('--' + option), `${operation} --${option}`) }
+  const MB = 1024 * 1024, limits = read('references/ledger.md')
+  for (const line of [`1 件の引用は ${LIMITS.lines} 行と ${LIMITS.chars.toLocaleString('en')} 文字、\`log\` と \`data\` は ${LIMITS.logLines} 行まで`, `読めるのは ${LIMITS.fileBytes / MB} MB まで（ログとデータは ${LIMITS.taskBytes / MB} MB）`, `${MAX_HITS.toLocaleString('en')} 件を超えた検索は使えない`]) assert.ok(limits.includes(line), line)
 })
 
 test('every field of the notes is explained', () => {
@@ -62,7 +74,7 @@ test('what the README copies into a project is all that belongs there', () => {
   const [, folders] = /cp -r "\$from"\/references\/\{([^}]+)\} "\$from"\/references\/\[!CR\]\*\.md "\$from"\/LICENSE /.exec(read('README.md')), entries = readdirSync(join(root, 'references'), { withFileTypes: true })
   assert.deepEqual(folders.split(',').sort(), entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()); assert.deepEqual(entries.filter(entry => entry.isFile() && /^[CR]/.test(entry.name)).map(entry => entry.name).sort(), ['CLAUDE.md', 'README.md'])
   // The search leaves these files out, because they are the ones of the plugin. A new one needs a word there.
-  const own = read('references/scripts/ledger/scan.mjs'); for (const { name } of entries) assert.ok(own.includes(name.replace(/\.md$/, '')), name)
+  const own = read('references/scripts/ledger/scan.mjs'); for (const name of [...entries.map(entry => entry.name), ...readdirSync(join(root, 'skills')), ...readdirSync(join(root, 'agents'))]) assert.ok(own.includes(name.replace(/\.md$/, '')), name)
 })
 
 test('a role either reads the repository or the web, never both', () => {

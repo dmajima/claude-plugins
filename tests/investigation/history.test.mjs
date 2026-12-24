@@ -211,7 +211,13 @@ describe('history', { concurrency: 8 }, () => {
     // The folder was handed on without its history, outside of any repository.
     const bare = realpathSync(mkdtempSync(join(tmpdir(), 'inv-plain-'))); context.after(() => rmSync(bare, { recursive: true, force: true, maxRetries: 10 })); cpSync(root, bare, { recursive: true, filter: from => !/[\\/]\.git$/.test(from) })
     const look = (...args) => ok(bare, ...args, '--task', t.task); assert.match(await look('history', '--since', 'E1'), /\n {8}-step\(40\)\n[^]*\nthe file as it is now:\n@@ line 23\n {5}23 step\(23\)\n[^]*\n {5}39 step\(39\)\n {5}40 step\(42\)\n/)
-    assert.match(await look('recheck'), /^E2 as taken: docs\/spec\.md:1 \(pinned to \w{8}, and this folder has no history any more\)$/m); assert.match(await look('history', '--since', 'E2'), /^docs\/spec\.md: this folder has no history\nrecorded in E2:\n {6}1 free from 5000\nthe file as it is now:\n@@ line 1\n {6}1 free from 5000\n$/)
+    assert.match(await look('recheck'), /^E1 as taken: a\.js \(this folder has no history any more\)\nE2 as taken: docs\/spec\.md:1 \(pinned to \w{8}, and this folder has no history any more\)$/m); assert.match(await look('history', '--since', 'E2'), /^docs\/spec\.md: this folder has no history\nrecorded in E2:\n {6}1 free from 5000\nthe file as it is now:\n@@ line 1\n {6}1 free from 5000\n$/)
+  })
+
+  test('of many equal lines the ones closest to the quoted change are shown', async () => {
+    const block = (name, n) => `function ${name}(x) {\n  if (x > ${n}) {\n    return 0\n  }\n  return x + ${n}\n}\n`, text = Array.from({ length: 30 }, (_, i) => block('f' + i, i)).join('\n'), api = project({ 'a.js': text }); put(api, 'a.js', text + '\n' + block('fee', 5000)); const sha = commit(api, 'the fee'); put(api, 'a.js', '// not committed\n' + text + '\n' + block('fee', 5000))
+    const t = await open(project()); await t.add({ title: 't', request: 'r', repos: [{ name: 'api', root: api }], questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', kind: 'commit', repo: 'api', commit: sha, path: 'a.js', expect: '5000', fact: 'f' }] })
+    const shown = (await t.do('history', '--since', 'E1')).split('the file as it is now:\n')[1]; assert.match(shown, /^@@ line 19\d\n/); assert.match(shown, /^ +\d+ function fee\(x\) \{$/m)
   })
 
   test('a hidden value that went elsewhere, changed places or was written without its name is told and stays hidden', async () => {

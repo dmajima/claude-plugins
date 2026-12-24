@@ -38,6 +38,9 @@ const kindAt = (path, lines, [from, to], expect) => {
 export const describe = (path, lines, shown, [from, to], excerpt, expect) => ({ nature: kindAt(path, lines, [from, to], expect), scope: scopeOf(lines, firstWritten(lines, [from, to]), path), ...contextOf(lines, [from, to], path),
   copies: findBlock(shown, excerpt.split('\n')).length, before: shown.slice(Math.max(0, from - 4), from - 1), after: shown.slice(to, to + 3) })
 
+// The arguments of a function cannot be a hundred thousand.
+const greatest = numbers => numbers.reduce((a, b) => Math.max(a, b), -Infinity)
+
 // Report "moved" only when the text is surely the one that was quoted. An equal line somewhere else must never hide
 // that the original was changed, so every doubt ends in "changed" or "ambiguous".
 export function place(lines, item) {
@@ -65,7 +68,7 @@ export function place(lines, item) {
     return sum
   }, 0)
   if (found.length && found.length >= item.copies) {
-    const kept = found.map(start => company(start)), most = Math.max(...kept), start = found[kept.indexOf(most)]
+    const kept = found.map(start => company(start)), most = greatest(kept), start = found[kept.indexOf(most)]
     // Where the old neighbours stand together without these words, they were taken away or replaced.
     const vacant = () => { for (let gap = 1; gap <= lines.length + 1; gap++) if (Math.abs(gap - start) > 10 + block.length && company(gap, 0) >= most) return true; return false }
     if (most * 2 > total && kept.filter(sum => sum === most).length === 1 && !vacant()) return at(start === from ? 'same' : 'moved', start)
@@ -74,9 +77,10 @@ export function place(lines, item) {
   if (!found.length) return loose.length === 1 && block.some(line => line.trim()) ? at('spaces', loose[0]) : { state: 'changed' }
 
   // The place that looks most like the old one may hold other words now.
-  const best = Math.max(...found.map(score))
+  const best = greatest(found.map(score))
+  const isFound = new Set(found)
   let other = 0, rival = 0
-  if (total) for (let start = 1; start <= last; start++) if (!found.includes(start) && score(start) > other) { other = score(start); rival = start }
+  if (total) for (let start = 1; start <= last; start++) if (!isFound.has(start) && score(start) > other) { other = score(start); rival = start }
   if (other && other >= best) return loose.includes(rival) ? at('spaces', rival) : { state: 'changed' }
   if (home && found.length >= item.copies) return at('same', from)
   const doubt = { state: 'ambiguous', lines: found.toSorted((a, b) => Math.abs(a - from) - Math.abs(b - from)).slice(0, 5), many: found.length }

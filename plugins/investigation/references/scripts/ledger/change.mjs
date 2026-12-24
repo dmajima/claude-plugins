@@ -107,9 +107,9 @@ export function follow(repo, { commit, path, encoding, lines, signs, numbers, pl
   return { nature: said || (natures.find(nature => nature === 'code') ?? natures[0]), stands: stand.every(Boolean), ...(around.length && { near: around.join(' ') }), ...(now && { ...fileOf(read(now).lines, named), ...(isVeiled(read(now).lines, named) && { veiled: true }), ...(named !== path && { named }), ...(repo.isCommitted(named, read(now).lines.join('\n'), encoding) && { seen: repo.head }) }) }
 }
 
-// The name that a file got after a commit, when Git can tell.
-export function renamedTo(repo, commit, path) {
-  const names = repo.attempt('diff', '--no-ext-diff', '--no-textconv', '--name-status', '-z', '-M', '--diff-filter=R', '--end-of-options', commit, 'HEAD')?.toString('utf8').split('\0') ?? []
+// The name that a file got between a commit and a later one, when Git can tell.
+export function renamedTo(repo, commit, path, later = 'HEAD') {
+  const names = repo.attempt('diff', '--no-ext-diff', '--no-textconv', '--name-status', '-z', '-M', '--diff-filter=R', '--end-of-options', commit, later)?.toString('utf8').split('\0') ?? []
   const at = names.findIndex((name, i) => i % 3 === 1 && name === path)
   return at < 0 ? null : names[at + 1]
 }

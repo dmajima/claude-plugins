@@ -46,6 +46,12 @@ export function cleanPath(value) {
   return path
 }
 
+// Another program holds the file, or this user may not read it or its folder.
+export const CLOSED = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENAMETOOLONG', 'EIO'])
+function openly(read) {
+  try { return read() } catch (error) { need(!CLOSED.has(error.code), 'this file cannot be opened now. Another program may hold it, or it may not be read by this user'); throw error }
+}
+
 // Links and junctions are refused, so a repository cannot redirect a read outside itself.
 // The returned spelling is the one on disk, even on a case-insensitive file system.
 export function locate(root, value) {
@@ -53,11 +59,11 @@ export function locate(root, value) {
   let current = root
   for (const part of wanted.split('/')) {
     current = join(current, part)
-    const info = lstatSync(current, { throwIfNoEntry: false })
+    const info = openly(() => lstatSync(current, { throwIfNoEntry: false }))
     need(info, 'file not found: ' + wanted)
     need(!info.isSymbolicLink(), 'links are not followed: ' + wanted)
   }
-  const full = realpathSync.native(current)
+  const full = openly(() => realpathSync.native(current))
   const inner = relative(root, full)
   need(inner && !isAbsolute(inner) && inner.split(sep)[0] !== '..', 'path leaves the root: ' + wanted)
   return { path: inner.split(sep).join('/'), full, info: lstatSync(full) }
@@ -169,14 +175,11 @@ export function contentOf(path, bytes, encoding) {
   return { ...result, whole, text: isEnvFile(path) ? hideValues(whole) : whole }
 }
 
-// Another program holds the file, or this user may not read it.
-export const CLOSED = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENAMETOOLONG', 'EIO'])
 export function readFile(full, limit) {
-  const attempt = read => { try { return read(full) } catch (error) { need(!CLOSED.has(error.code), 'this file cannot be opened now. Another program may hold it, or it may not be read by this user'); throw error } }
-  const info = attempt(lstatSync)
+  const info = openly(() => lstatSync(full))
   need(info.isFile(), 'not a regular file')
   need(info.size <= limit, `file is larger than ${Math.floor(limit / 1024 / 1024)} MB. Put the part that matters into inputs/ and quote it there, with "origin" naming the whole file`)
-  return attempt(readFileSync)
+  return openly(() => readFileSync(full))
 }
 
 // Keep a window of a large log. The rest of the file is never decoded.

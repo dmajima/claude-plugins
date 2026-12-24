@@ -6,8 +6,9 @@ import { digest, hideValues, isEnvFile } from './files.mjs'
 import { HIDDEN, mask } from './mask.mjs'
 
 // Which lines count is a decision of this file. When it changes, this number grows, and digests of the old kind are not compared any more.
-const READING = '7:'
-export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(READING))
+export const READING = 7
+const stamp = READING + ':'
+export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(stamp))
 
 // Blanks inside a text are a part of it, and a wide blank is a character like any other.
 export const squeeze = text => text.replace(/(["'`])(?:\\.|(?!\1)[^\\\r\n])*\1|[ \t\r\n]+/g, part => /^[ \t\r\n]/.test(part) ? ' ' : part).replace(/^ | $/g, '')
@@ -549,17 +550,17 @@ function outline(lines, path) {
 const written = (lines, [from, to]) => { const rows = []; for (let n = from; n <= to; n++) if (lines[n - 1]?.trim()) rows.push(n - 1); return rows.length ? [rows[0], rows.at(-1)] : [from - 1, to - 1] }
 // The lines that a line stands under, from the nearest to the outermost: a condition, a function, a key, a heading.
 export const headsOf = (lines, from, path) => outlineOf(lines, path).heads(from - 1).map(i => i + 1)
-export const scopeOf = (lines, from, path) => READING + outlineOf(lines, path).under(from - 1)
+export const scopeOf = (lines, from, path) => stamp + outlineOf(lines, path).under(from - 1)
 // `unit` tells that something changed which this place relies on, `rest` that anything else in the program did, and `whole` that any sign in the file is another one.
 export function contextOf(lines, range, path) {
   const file = outlineOf(lines, path)
-  return { unit: READING + file.unit(written(lines, range)), rest: READING + file.rest(), whole: READING + file.whole() }
+  return { unit: stamp + file.unit(written(lines, range)), rest: stamp + file.rest(), whole: stamp + file.whole() }
 }
 // The same with every secret in it. Only for two versions of a file that are compared in memory.
 export const bareUnit = (lines, range, path) => outlineOf(lines, path).unit(written(lines, range), { raw: true })
-export const fileOf = (lines, path) => { const file = outlineOf(lines, path); return { rest: READING + file.rest(), whole: READING + file.whole() } }
+export const fileOf = (lines, path) => { const file = outlineOf(lines, path); return { rest: stamp + file.rest(), whole: stamp + file.whole() } }
 // Does the file hold values that are hidden? Then nobody can tell from the digests whether one of them changed.
 export const isVeiled = (lines, path) => outlineOf(lines, path).isVeiled()
 // What stands around a place, in one word, together with the name of its file. As long as nothing there changes, it stays the same.
-export const NOWHERE = READING + 'gone'
-export const aroundOf = (path, lines, range) => READING + digest([path, scopeOf(lines, written(lines, range)[0] + 1, path), contextOf(lines, range, path).unit].join('\n')).slice(0, 12)
+export const NOWHERE = stamp + 'gone'
+export const aroundOf = (path, lines, range) => stamp + digest([path, scopeOf(lines, written(lines, range)[0] + 1, path), contextOf(lines, range, path).unit].join('\n')).slice(0, 12)

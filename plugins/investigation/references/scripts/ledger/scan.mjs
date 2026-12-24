@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { commentsIn } from './comments.mjs'
 import { anyText, CLOSED, contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, readFile, unify } from './files.mjs'
-import { cutOut, HIDDEN, hiddenIn, mask, recallPart, secretsIn } from './mask.mjs'
-import { fileOf, isComparable, isVeiled, scopeOf } from './outline.mjs'
+import { cutOut, HIDDEN, hiddenIn, mask, secretsIn } from './mask.mjs'
+import { fileOf, isVeiled, scopeOf } from './outline.mjs'
 
 export const MAX_HITS = 2000
 const BUDGET = 60000
@@ -183,7 +183,7 @@ export function runAll(repo, jobs, listing, known = [], { again = false } = {}) 
 
   // Only Git tells whether a file with hidden values is the one of the last commit. It is asked about many files at once.
   let open = [], held = 0
-  const settle = () => { if (repo.git && repo.head) repo.gather(repo.head, open.map(({ path }) => path)); for (const { hits, isStored } of open) if (isStored()) for (const hit of hits) hit.committed = true; open = []; held = 0 }
+  const settle = () => { if (repo.git && repo.head) repo.gather(repo.head, open.map(({ path }) => path)); for (const { hits, isStored } of open) if (isStored()) for (const hit of hits) hit.committed = repo.head; open = []; held = 0 }
   const behindLink = linkFinder(repo.root), started = Date.now()
   for (const path of listing.files) {
     let left = asking(path)
@@ -194,7 +194,7 @@ export function runAll(repo, jobs, listing, known = [], { again = false } = {}) 
     let bytes
     try {
       const info = lstatSync(full, { throwIfNoEntry: false })
-      if (!info) continue
+      if (!info || info.isDirectory()) continue
       if (!info.isFile() || behindLink(dirname(path))) { skip(left, path, 'link'); continue }
       if (info.size > LIMITS.fileBytes) { skip(left, path, 'too-large'); continue }
       if (Date.now() - started > BUDGET) { skip(left, path, 'timeout'); continue }
@@ -310,55 +310,3 @@ export function search(repo, spec, known = []) {
 export const unread = scan => Object.entries(scan.skipped ?? {}).filter(([reason]) => !['secret', 'generated', 'own'].includes(reason)).flatMap(([, paths]) => paths)
 // Settings with secrets may still use the name that is looked for. A bare key cannot.
 export const sealed = scan => (scan.skipped?.secret ?? []).filter(path => !/\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx)$|(?:^|\/)id_\w+$/i.test(path))
-
-const keyOf = hit => [hit.repo ?? '', hit.path, hit.nth, hit.mark ?? hit.text].join('\0')
-
-// The words are the same, but the line left its comment, or it stands under another method or condition. A line that was found
-// to belong to the question stays in the list wherever it stands. What was ruled out was ruled out because of its place.
-export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old.comment) !== Boolean(now.comment) || (old.as !== 'in' && isComparable(old.scope, now.scope) && old.scope !== now.scope))
-// Of a long line only a part is kept. The mark tells whether the rest of it is the same.
-export const isLonger = (old, now) => Boolean(old.mark && now.mark && old.mark !== now.mark)
-
-// A line that moved keeps its verdict. A new line starts unsorted. `isSame` tells whether a file is still the one that was searched.
-export function mergeHits(all, q, id, repoName, found, isSame = () => false) {
-  // Equal lines are told apart by their order. Once their number changes, nobody can say which one is new.
-  const group = hit => [hit.path, hit.mark ?? hit.text].join('\0'), before = Map.groupBy(all.filter(hit => hit.q === q && hit.by.includes(id) && (hit.repo ?? '') === (repoName ?? '')), group)
-  const now = Map.groupBy(found, group), unclear = new Set()
-  for (const [key, rows] of before) if (now.has(key) && now.get(key).length !== rows.length && (now.get(key).length > rows.length || new Set(rows.map(row => row.as)).size > 1)) unclear.add(key)
-  // Different lines can look the same once they are shortened or masked, so each one is matched on its own.
-  const earlier = all.filter(hit => hit.q === q && (hit.repo ?? '') === (repoName ?? '')), previous = Map.groupBy(earlier, keyOf), byPath = Map.groupBy(earlier, ({ path }) => path), taken = new Set()
-  for (const hit of all) if (hit.q === q) hit.by = hit.by.filter(name => name !== id)
-  const free = (rows = []) => rows.filter(row => !taken.has(row)), nearest = (rows, line) => rows.find(row => row.line === line)
-  // More or less may be known as a secret by now, and then the same line is shown in another way.
-  const veiledAnew = item => { const rows = free(byPath.get(item.path)).filter(old => old.nth === item.nth && (old.text.includes(HIDDEN) || item.text.includes(HIDDEN)) && recallPart(old.text)(item.raw)); return nearest(rows, item.line) ?? (rows.length === 1 ? rows[0] : undefined) }
-  let added = 0
-  for (const item of found) {
-    const hit = { q, ...(repoName && { repo: repoName }), ...item, by: [id], as: null }
-    const rows = free(previous.get(keyOf(hit))), old = nearest(rows, item.line) ?? rows[0] ?? veiledAnew(item)
-    if (!old) { all.push(hit); added++; continue }
-    taken.add(old)
-    // What was ruled out was ruled out because of its place. When the program in its file is another one, or nobody can tell because an older version of the plugin looked at it, somebody has to judge again.
-    const isOther = () => old.as !== 'in' && item.code !== undefined && old.code !== item.code && (isComparable(old.code, item.code) || !isSame(item.path))
-    const again = old.as && (unclear.has(group(hit)) || isElsewhere(old, item) || isOther())
-    old.by.push(id)
-    delete old.comment
-    delete old.committed
-    delete old.mark
-    Object.assign(old, { line: item.line, text: item.text, ...(item.mark && { mark: item.mark }), ...(item.scope !== undefined && { scope: item.scope }), ...(item.file !== undefined && { file: item.file, code: item.code }), ...(item.comment && { comment: true }), ...(item.committed && { committed: true }) })
-    if (again) { delete old.label; delete old.reason; old.as = null; added++ }
-  }
-  const kept = all.filter(hit => hit.by.length)
-  kept.sort((a, b) => a.q.localeCompare(b.q) || (a.repo ?? '').localeCompare(b.repo ?? '') || a.path.localeCompare(b.path) || a.line - b.line)
-  return { hits: kept, added }
-}
-
-// Hits of a copy are sorted under the name of that copy. `elsewhere` tells where the same rule would have found some.
-export function sortHits(all, rule) {
-  const range = /^(.+?):(\d+)(?:-(\d+))?$/.exec(rule.match)
-  const matches = toMatcher(range ? range[1] : rule.match)
-  const from = range ? Number(range[2]) : 1, to = range ? Number(range[3] ?? range[2]) : Infinity
-  const fits = all.filter(hit => hit.q === rule.q && matches(hit.path) && hit.line >= from && hit.line <= to && (!rule.text || hit.text.includes(rule.text)) && !(rule.unsorted && hit.as))
-  const mine = fits.filter(hit => (hit.repo ?? '') === (rule.repo ?? ''))
-  for (const hit of mine) Object.assign(hit, { as: rule.as, label: rule.label, reason: rule.reason })
-  return { count: mine.length, elsewhere: mine.length ? [] : [...new Set(fits.map(hit => hit.repo ?? ''))] }
-}

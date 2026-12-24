@@ -1,0 +1,83 @@
+// Which line of today is which recorded one. A verdict stays with its line, no hit is lost, and what changed is named. The values are made up here.
+import assert from 'node:assert/strict'
+import { readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, test } from 'node:test'
+import { align, lastRead, mergeHits } from '../../plugins/investigation/references/scripts/ledger/hits.mjs'
+import { READING } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
+import { commit, open, project, put, result } from './helper.mjs'
+
+const v = n => ['s3cr', 'etValue', n].join(''), yml = value => `db:\n  user: shop\n  password: ${value}\n  pool: 5\n`
+const many = n => Array.from({ length: n }, (_, i) => `"option${i}":"value${i}"`).join(',')
+const search = (id, words, more) => ({ id, q: 'Q1', ...(words instanceof RegExp ? { regex: words.source } : { find: words }), ...more }), sorted = (match, as, why, more) => ({ q: 'Q1', match, as, ...(as === 'in' ? { label: why } : { reason: why }), ...more })
+const notes = more => ({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Where?', ...(more.claims && { answer: 'C1' }) }], ...more })
+const hitsOf = t => readFileSync(join(t.dir, t.ledger().hits), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)), list = t => hitsOf(t).map(hit => `${hit.path}:${hit.line} ${hit.as ?? '-'} ${hit.label ?? hit.reason ?? '-'} ${hit.by}`)
+// Every line of a list was sorted, and a reviewer has agreed.
+async function confirmed(root, scans, label) {
+  const t = await open(root)
+  await t.add(notes({ scans, sort: [sorted('**', 'in', label)], claims: [{ id: 'C1', q: 'Q1', role: 'complete', text: 'These are all', supports: scans.map(scan => scan.id) }] }))
+  await t.do('brief', '--for', 'claim-refuter', '--targets', 'C1'); assert.match(await t.add({ reviews: [result('B1', 'C1', 'upheld')] }), /^ {2}C1 confirmed$/m)
+  return t
+}
+
+test('lines are matched by their numbers, by their words, and among equal ones by their place and order', () => {
+  const stamp = READING + ':', row = (line, text, more) => ({ path: 'a', line, text, raw: text, ...more }), past = lastRead(), show = ({ pairs, unclear }) => [[...pairs].map(([now, old]) => `${old.line}>${now.line}`), [...unclear].map(now => now.line)]
+  const same = { file: stamp + 'x' }, a = { scope: stamp + 'a' }, b = { scope: stamp + 'b' }
+  // In the same file only the number counts, however equal the words are.
+  assert.deepEqual(show(align([row(2, 'x', same), row(7, 'x', same)], [row(7, 'x', same), row(9, 'x', same)], past)), [['7>7'], []])
+  // In another file: those under the same lines first, then as many as before in their order, and otherwise the closest.
+  assert.deepEqual(show(align([row(2, 'x', a), row(7, 'x', b)], [row(4, 'x', b)], past)), [['7>4'], []])
+  assert.deepEqual(show(align([row(1, 'x'), row(3, 'x')], [row(3, 'x'), row(5, 'x')], past)), [['1>3', '3>5'], []])
+  assert.deepEqual(show(align([row(10, 'x'), row(20, 'x'), row(30, 'x')], [row(19, 'x'), row(29, 'x')], past)), [['20>19', '30>29'], []])
+  assert.deepEqual(show(align([row(10, 'x'), row(20, 'x')], [row(5, 'x'), row(11, 'x'), row(21, 'x')], past)), [['10>11', '20>21'], [5, 11, 21]])
+  assert.deepEqual(show(align([row(1, 'x', { as: 'in' }), row(2, 'x', { as: 'out' })], [row(2, 'x')], past)), [['2>2'], [2]])
+  // What is hidden may differ. Only the same search can tell something by the order, and a line that is shown in another way is not recognized.
+  const veiled = (line, raw) => ({ path: 'a', line, text: 'k: ****', raw }), old = [veiled(1), veiled(3)]
+  assert.deepEqual(show(align(old, [veiled(3, 'k: 1'), veiled(5, 'k: 2')], past)), [['1>3', '3>5'], []]); assert.deepEqual(show(align(old, [veiled(3, 'k: 1')], past, () => false)), [[], []]); assert.deepEqual(show(align(old, [row(3, 'k: ${KEY}')], past)), [[], []])
+  assert.deepEqual(show(align([row(1, `k: ${v(1)}`)], [{ ...veiled(4, `k: ${v(1)}`) }, { ...veiled(5, `k: ${v(2)}`) }], past)), [['1>4'], []])
+  const { hits, added } = mergeHits([{ q: 'Q1', ...row(1, 'x'), by: ['S1'], as: 'in', label: 'l' }], 'Q1', 'S2', undefined, [row(1, 'x', same), row(8, 'y', same)])
+  assert.deepEqual([added, hits.map(({ line, by, as }) => [line, by, as])], [1, [[1, ['S1', 'S2'], 'in'], [8, ['S2'], null]]])
+})
+
+describe('hits', { concurrency: 8 }, () => {
+  test('a line that another search has found stays, with its verdict, however alike the new one looks', async () => {
+    const root = project({ 'config/app.yml': `main:\n  password: \${DB_PASSWORD}\ntest:\n  password: ${v(1)}\n`, 'conf.yml': `a:\n  password: ${v(2)}\nb:\n  password: ${v(3).toUpperCase()}\n` }), t = await open(root)
+    await t.add(notes({ scans: [search('S1', /password: [a-z0-9]/, { in: ['config/**'] })], sort: [sorted('**', 'in', 'written in the file')] })); assert.deepEqual(list(t), ['config/app.yml:4 in written in the file S1'])
+    assert.match(await t.add({ scans: [search('S2', 'DB_PASSWORD')] }), /^S2 1 hit\(s\), \d+ file\(s\) searched, 1 new$/m); assert.deepEqual(list(t), ['config/app.yml:2 - - S2', 'config/app.yml:4 in written in the file S1'])
+    // Two lines that look the same, each found by a search of its own, also within one request
+    await t.add({ scans: [search('S3', /password: [a-z]\d/, { in: ['conf.yml'] }), search('S4', /password: [A-Z]\d/, { in: ['conf.yml'] })] }); assert.deepEqual(list(t).slice(0, 2), ['conf.yml:2 - - S3', 'conf.yml:4 - - S4']); assert.match(await t.do('recheck'), /^nothing changed$/m)
+  })
+
+  test('a line with something new behind its mark is named, and is judged again', async () => {
+    const line = paid => `{"db":{"password":"${v(1)}"},"FreeLimit":5000,${many(25)},"MemberFree":${paid}}\n`, root = project({ 'config/app.json': line(true) }), scans = [search('S1', 'FreeLimit', { in: ['config/**'] }), search('S2', 'free_limit')], t = await confirmed(root, scans, 'setting')
+    put(root, 'config/app.json', line(false)); commit(root, 'members pay'); assert.match(await t.do('recheck'), /^ {2}~ config\/app\.json:1 .+ \(the line is long, and a part that is not shown changed\)$/m)
+    assert.match(await t.add({ scans }), /^S1 1 hit\(s\), 1 file\(s\) searched, 1 new$[^]*^ {2}C1 likely \| 1 hit\(s\) unsorted/m)
+  })
+
+  test('a value that became a variable, or another value, is a change of its line', async () => {
+    const root = project({ 'app.yml': yml(v(1)) }), scans = [search('S1', 'password'), search('S2', 'passwd')], t = await confirmed(root, scans, 'plain text')
+    for (const value of ['${DB_PASSWORD}', v(2)]) { put(root, 'app.yml', yml(value)); const out = await t.do('recheck'); assert.match(out, /^S1 1 -> 1 hit\(s\)\n {2}~ app\.yml:3 password: .+ \(a hidden value in it changed\)\nC1 needs another look: S1 changed$/m); assert.match(out, /^Q1 partial likely against/m); assert.ok(!out.includes(v(2))) }
+    commit(root, 'another password'); assert.match(await t.add({ scans }), /^S1 1 hit\(s\), \d+ file\(s\) searched, 1 new$/m)
+    // Never committed, so nobody can tell more than that it is shown in another way.
+    const loose = project(); put(loose, 'new.yml', yml(v(1))); const u = await open(loose); await u.add(notes({ scans })); put(loose, 'new.yml', yml('${DB_PASSWORD}')); assert.match(await u.do('recheck'), /^ {2}~ new\.yml:3 password: \$\{DB_PASSWORD\} \(its hidden part cannot be compared\)$/m)
+  })
+
+  test('another search changes neither what a reviewer has seen nor what was compared', async () => {
+    const root = project({ 'a.js': `const conf = { freeLimit: 5000, ${many(30)}, oldFee: 1 }\n`, 'conf.js': `export const conf = {\n  apiKey: "${v(1)}",\n}\n` }), t = await confirmed(root, [search('S1', 'freeLimit', { in: ['*.js'] }), search('S2', 'free_limit')], 'conf')
+    assert.match(await t.add({ scans: [search('S3', 'oldFee')] }), /^S3 1 hit\(s\), \d+ file\(s\) searched, 0 new$[^]*^ {2}C1 confirmed$/m); assert.match(await t.add({ sort: [sorted('a.js', 'in', 'conf', { text: 'freeLimit' })] }), /^sorted 1 as in: a\.js$/m)
+    // The second search meets the line in a later version, under another number.
+    await t.add({ scans: [search('S4', 'apiKey')] }); put(root, 'conf.js', `import x from "x"\n\n${readFileSync(join(root, 'conf.js'), 'utf8')}`); commit(root, 'an import'); await t.add({ scans: [search('S5', /api.ey/)] }); assert.match(await t.do('recheck'), /^nothing changed$/m)
+  })
+
+  test('equal lines keep their own verdicts, and the one that went away is named', async () => {
+    const text = `password=${v(1)}\nuser=x\npassword=${v(2)}\n`, root = project({ 'app.properties': text, 'a.js': 'function a() {\n  fee()\n}\nfunction b() {\n  run()\n  fee()\n}\n' }), scans = [search('S1', 'password'), search('S2', 'fee()')], t = await open(root)
+    await t.add(notes({ scans, sort: [sorted('app.properties:1', 'out', 'guest'), sorted('app.properties:3', 'in', 'admin')] })); put(root, 'app.properties', '# a\n# b\n' + text)
+    assert.match(await t.add({ scans }), /^S1 2 hit\(s\), \d+ file\(s\) searched, 0 new$/m); assert.deepEqual(list(t).filter(row => row.startsWith('app')), ['app.properties:3 out guest S1', 'app.properties:5 in admin S1'])
+    put(root, 'a.js', 'function b() {\n  run()\n  fee()\n}\n'); assert.match(await t.do('recheck'), /^S2 2 -> 1 hit\(s\)\n {2}- a\.js:2 fee\(\)$/m)
+  })
+
+  test('a file that became a folder is gone, and is no link', async () => {
+    const root = project({ conf: 'OnlyHere\n' }), t = await open(root); await t.add(notes({ scans: [search('S1', 'OnlyHere')] }))
+    rmSync(join(root, 'conf')); put(root, 'conf/new.txt', 'OnlyHere\n'); const out = await t.do('recheck'); assert.match(out, /^S1 1 -> 1 hit\(s\)\n {2}\+ conf\/new\.txt:1 OnlyHere\n {2}- conf:1 OnlyHere$/m); assert.ok(!/link/.test(out))
+  })
+})

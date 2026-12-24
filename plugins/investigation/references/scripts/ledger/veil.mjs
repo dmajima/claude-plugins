@@ -41,7 +41,7 @@ export function marksOf({ ledger, hits, places }) {
       : item.excerpt.split('\n').map((text, k) => ({ text, n: item.lines[0] + k, ...(start && { today: start + k }), versions: commit ? [{ commit, path, encoding, n: item.lines[0] + k }] : [] })))
   }
   // Most hits tell whether their file was the one of the last commit. For the others that version is worth a try.
-  for (const hit of hits) put(hit.repo, hit.path, hit.path, [{ text: hit.text, n: hit.line, versions: hit.by.flatMap(id => commits.get(id) ? [{ commit: commits.get(id), path: hit.path, ...(hit.committed && { n: hit.line }) }] : []) }])
+  for (const hit of hits) put(hit.repo, hit.path, hit.path, [{ text: hit.text, n: hit.line, versions: typeof hit.committed === 'string' ? [{ commit: hit.committed, path: hit.path, n: hit.line }] : hit.by.flatMap(id => commits.get(id) ? [{ commit: commits.get(id), path: hit.path, ...(hit.committed && { n: hit.line }) }] : []) }])
   for (const [key, { marks }] of files) if (!marks.length) files.delete(key)
   return files
 }
@@ -49,7 +49,7 @@ export function marksOf({ ledger, hits, places }) {
 const isSure = ({ versions }) => versions.some(({ n }) => n)
 
 // Reads one recorded line in a row: what stands behind its marks, as [from, to], or null when the row says something else. What was cut off is no hidden value.
-function reader(line) {
+export function reader(line) {
   const fits = recallPart(line), whole = wholePart(line), first = line.startsWith('…') ? 1 : 0, last = line.endsWith('…') ? -1 : undefined
   return { lead: whole.split(HIDDEN)[0], isWeak: letters(whole.replaceAll(HIDDEN, '')) < 3, ranges: row => fits(row) ? (hiddenRanges(row, whole) ?? []).slice(first, last) : null }
 }

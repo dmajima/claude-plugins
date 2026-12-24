@@ -9,7 +9,8 @@ import { isWritten, kindOf } from './kinds.mjs'
 import { basisOf, pinOf } from './level.mjs'
 import { readAddress } from './links.mjs'
 import { mask } from './mask.mjs'
-import { isUntouched, listFiles, MAX_HITS, mergeHits, prepare, runAll, sortHits, toMatcher, unread } from './scan.mjs'
+import { lastRead, mergeHits, sortHits } from './hits.mjs'
+import { listFiles, MAX_HITS, prepare, runAll, toMatcher, unread } from './scan.mjs'
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const sameFields = (a, b) => same(Object.entries(a).sort(), Object.entries(b).sort())
@@ -210,7 +211,7 @@ function addScans(specs, { state, context, find, put, complete, attempt, report 
       const { hits, secret, ...counts } = results[i]
       need(!secret, `the search words hold a value that is hidden as a secret (${secret}), and the ledger would keep them. Search for the name of its key`)
       const record = { ...spec, commit: repo.head, limit: MAX_HITS, ...counts }
-      const merged = mergeHits(state.hits, spec.q, spec.id, spec.repo, hits, path => isUntouched(repo, then, path))
+      const merged = mergeHits(state.hits, spec.q, spec.id, spec.repo, hits, lastRead(repo, then))
       state.hits = merged.hits
       put('scans', record)
       report.scans.push({ ...record, added: merged.added, missed: unread(record) })

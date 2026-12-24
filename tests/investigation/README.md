@@ -19,10 +19,12 @@ node --test "tests/investigation/*.test.mjs"
 | [place.test.mjs](place.test.mjs) [around.test.mjs](around.test.mjs) [told.test.mjs](told.test.mjs) | 引用のまわりの見分け。`told` は 1 文字ずつ変えて、知らせのない変化がないかを見る |
 | [content.test.mjs](content.test.mjs) | 文字コード、行の範囲、検索 |
 | [secrets.test.mjs](secrets.test.mjs) [names.test.mjs](names.test.mjs) | 伏せる値と、外に出る文章の中の名前 |
+| [hits.test.mjs](hits.test.mjs) | 今のどの行が、記録したどの行か。仕分けが別の行に付かず、ヒットが消えないこと |
 | [veil.test.mjs](veil.test.mjs) | 一度伏せた値が、設定が消えたあとや、ほかの行と版でも出ないこと。普通の行まで伏せないこと |
 | [remote.test.mjs](remote.test.mjs) [server.mjs](server.mjs) | 手元の試験用サーバーからの複製 |
 | [safety.test.mjs](safety.test.mjs) | 作業フォルダの外に書かないこと、リポジトリの設定に書かれたプログラムを動かさないこと |
 | [package.test.mjs](package.test.mjs) | 手順書、記入例、一覧と、スクリプトの食い違い |
+| [fixtures/](fixtures/make.mjs) | 公開した版で作った台帳の見本。あとの版で開いても、確定のままかを `recheck.test.mjs` が見る |
 
 [実モデルでの評価](live/README.md) は、答えの正しさ、時間、費用、起動するかどうかを測る。
 
@@ -31,9 +33,11 @@ node --test "tests/investigation/*.test.mjs"
 | 直すもの | すること |
 |---|---|
 | 通信 | `copies.mjs` にだけ書く。ほかの部品が `git` を呼ぶときは、どの転送方式も通らない設定（`git.mjs`）を使う |
-| サーバーの種類 | `links.mjs` の `SERVERS` に、アドレスの形を実物で確かめてから足す。知らない種類にはリンクを作らない |
-| 確度の規則 | [confidence.md](../../plugins/investigation/references/confidence.md) を先に直し、`store.mjs` の `RULES` を上げる。過去の台帳を開くと、規則が違うことが表示される |
-| 引用のまわりの決め方（`outline.mjs`、`comments.mjs`）、伏せる範囲（`mask.mjs`、`spans.mjs`、`secrets.mjs`） | `outline.mjs` の `READING` を上げる。上げないと、コミットされていない内容の引用と検索が、変わっていないのに「まわりが変わった」と出る。上げると、前の版の記録は「照合できない」になり、ファイルが変わっていれば有力までになる |
+| サーバーの種類 | `links.mjs` の `SERVERS` に、アドレスの形を実物で確かめてから足す。知らない種類にはリンクを作らない。だれでも読めるサーバーなら、`git.mjs` の `privateNames`、`names.mjs`、`copies.mjs`、`kinds.mjs` にあるホスト名の並びにも足す |
+| ホスト | `references/hosts/` に手引きを足す。ほかに、SKILL.md 2 つの参照、`roles.md` の担当の名前、同梱の置き場所（`scan.mjs` の `ownIn`）、クラウドの見分け（`store.mjs` の `inCloud`）、同梱の手順（プラグインの README）を直す |
+| 担当、スキル | `scan.mjs` の `OWN` に名前を足す。足さないと、同梱したリポジトリの検索に手順書の記入例が出る。手引きは `roles.md`、`references/CLAUDE.md` |
+| 確度の規則 | [confidence.md](../../plugins/investigation/references/confidence.md) を先に直し、`store.mjs` の `RULES` を上げる。過去の台帳を開くと、規則が違うことが表示される。支持が何に対するものか（`level.mjs` の `pinOf`）を変えるときは、`ledger.rules` で分け、前の版の台帳の支持を残す |
+| 引用のまわりの決め方（`outline.mjs`、`comments.mjs`）、伏せる範囲（`mask.mjs`、`spans.mjs`、`secrets.mjs`） | `outline.mjs` の `READING` を上げる。上げないと、コミットされていない内容の引用と検索が、変わっていないのに「まわりが変わった」と出る。上げると、前の版の記録は「照合できない」になり、ファイルが変わっていれば有力までになる。そのたびに過去の台帳の値打ちが下がるので、小さな直しはまとめる。コミットに版がある引用は、その版を今の規則で読み直せば比べられる（まだ作っていない） |
 | コメントの読み方（`comments.mjs`） | 公開された大きなリポジトリで、言語の解析器の答えと比べる。コードをコメントと読むと、その行の変化が「コメントの変化」になってしまう。例: JavaScript は acorn、Python は `tokenize` と `ast`、C# と PowerShell は PowerShell 7 に付いている解析器、シェルは、コメントを消した写しと `bash --pretty-print` の出力 |
 | まとまりの見分け（`outline.mjs`） | 公開されたコードで、言語の構文木から「同じ関数」と「別の関数」を決め、1 語ずつ変えて、見落としと誤反応を変更の前後で数える。1 つの書き方を直すと、ほかの書き方が崩れることがある |
 | 変化の知らせ | 見分けの規則は必ず何かを見落とす。どの規則に載らない変化も、`place.mjs` の `kindOfChange` が全文の比較で知らせる（引用、コミット、検索のどれも）。伏せた値を比べる版がないことは、ほかの変化が見つかっても必ず添える（`code+veiled`）。この知らせを条件付きにしない。知らせの文を足したら、[照合の結果の読み方](../../plugins/investigation/references/recheck.md) の表に扱いを足す |
@@ -42,3 +46,19 @@ node --test "tests/investigation/*.test.mjs"
 | 根拠の種類 | `kinds.mjs` に定義し、取り込みを `capture.mjs`、照合を `recheck.mjs`、表示を `brief.mjs` と `report.mjs`、説明を [ledger.md](../../plugins/investigation/references/ledger.md) の 3 章と confidence.md の 2 章に足す |
 | 問いの型と主張の役割 | `fields.mjs` の `CHOICES` に並ぶ。型は、`level.mjs` の `ANSWER_ROLES`、[types/](../../plugins/investigation/references/types/CLAUDE.md) の手順、受付のスキルの表にも足す。役割は `level.mjs`、`words.mjs`、confidence.md の 3 章にも足す |
 | スキルの説明文 | [live/trigger.mjs](live/trigger.mjs) で、直す前と後の起動を測る |
+| 公開 | `FORMAT`、`RULES`、`READING` のどれかを上げた版を公開したら、[fixtures/make.mjs](fixtures/make.mjs) でその版の台帳の見本を作って足す |
+
+見分けの規則（正規表現）を足すのは、公開されたコードで見落としか誤反応を確かめたときだけにする。規則に載らない変化も、全文の比較で必ず知らせている。
+
+## 設計の決定
+
+| 決定 | 理由 | 引き受けたこと | 選ばなかった案 |
+|---|---|---|---|
+| 通信する入口（`fetch.mjs`）と、しない入口（`ledger.mjs`）を分ける | 「以後は確認しない」で許可しても、外へ出る経路にならない | 入口が 2 つになる | 1 つの入口で、操作ごとの確認に頼る |
+| 確度は計算し、反証の支持を、担当に見せた内容に固定する | AI の自己申告を防ぐ | 直すたびに、もう一度反証が要る | AI が確度を付けて、理由を書く |
+| 構文解析器を使わない | 追加のパッケージなしで、どの言語にも同じように動く | 見分けの規則を自分で保守する。規則に載らない変化は、全文の比較で知らせる | 解析器を同梱する。または、ファイルが変われば必ず読み直しにする |
+| 版番号を 3 つに分ける（`FORMAT` は台帳の形、`RULES` は確度の計算、`READING` は引用のまわりの読み方） | 別々に変わる。1 つ変えても、ほかの記録は使える。台帳には 3 つとも書き、新しい版の台帳は古い版で開かない | どれを上げるかを、直す人が判断する | 番号を 1 つにする |
+| 伏せた値は、記録したときの版から読み直す | 値も、その要約値も台帳に残さない | コミットされていない行が消えると、見分けられない | 鍵付きの要約値を手元に置く |
+| 作業フォルダが、自分を Git から除外する | 利用者に聞かずに始められる | 同じ作業を引き継ぐほかのプラグインが、除外の設定を求めることがある | ほかのプラグインと同じく、設定がなければ止まる |
+| 複製は作業ごとに、全履歴を取る | 互いに影響せず、消しやすい。「いつ、なぜ」に答えられる | 容量と時間 | 作業の間で共有する |
+| 公開の前（0.x）でも、台帳の形を変えたら変換を足す | 調査の記録は、版より長く使われる | 変換の保守 | 1.0.0 までは互換を約束しない |

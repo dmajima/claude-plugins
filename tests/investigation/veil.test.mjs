@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { cutOut, recallPart, secretsIn } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
 import { acrossChanges, between, contextsOf, linesOfChange, marksOf, recalled, stayHidden, valuesOf } from '../../plugins/investigation/references/scripts/ledger/veil.mjs'
+import { sandbox } from '../wave0/sandbox.mjs'
 import { commit, git, open, project, put } from './helper.mjs'
 
 const v = n => ['s3cr', 'etValue', n].join(''), pass = ['correcthorse', 'batterystaple'].join('')
@@ -24,7 +25,8 @@ test('a quoted change is read line by line, with the numbers of both versions, a
 
 test('a part of a long line never ends inside a mark, and the sign beside the mark is kept', () => {
   const text = 'a'.repeat(20) + '("****", 5)' + 'b'.repeat(20)
-  for (let at = 0; at <= text.length; at++) for (const cut of [cutOut(text, 0, at), cutOut(text, at, text.length)]) { const stars = cut.match(/\*+/)?.[0]; assert.ok(!stars || (stars === '****' && !/^…\*|\*…$/.test(cut)), `${at} ${cut}`) }
+  for (const one of [text, '****' + 'b'.repeat(20), 'b'.repeat(20) + '****']) for (let at = 0; at <= one.length; at++) for (const cut of [cutOut(one, 0, at), cutOut(one, at, one.length)]) { const stars = cut.match(/\*+/)?.[0]; assert.ok(!stars || (stars === '****' && !/^…\*/.test(cut) && (!/\*…$/.test(cut) || one.endsWith('****'))), `${at} ${cut}`) }
+  assert.deepEqual([cutOut('****bcdef', 1, 6), cutOut('****bcdef', 4, 6), cutOut('****bcdef', 5, 7), cutOut('abc****', 0, 4)], ['****bc…', '…bc…', '…cd…', 'abc****…'])
   assert.equal(cutOut(text, 5, 24), '…' + text.slice(5, 27) + '…'); assert.equal(cutOut('abcdef', 0, 3), 'abc…'); assert.equal(cutOut('abcdef', 2, 4), '…cd…')
   // The ledgers of earlier versions still hold such halves.
   const line = `x use("${v(1)}", 5) y`; assert.deepEqual(['…use("****", 5) y', 'x use("**…', '…**", 5) y', 'x use("****…', 'x use("****", 5)…'].map(part => recallPart(part)(line)), [true, true, true, true, true]); assert.equal(recallPart('…use("****", 6) y')(line), false)
@@ -98,6 +100,10 @@ test('without that version a line that reads the same has to do, then the lines 
 test('of an environment file only the secrets are kept, although all of it is hidden', () => {
   const text = `AWS_REGION=ap-northeast-1\nAPI_BASE_URL=https://api.example.com/v1\nAPI_KEY=${v(1)}\nDATABASE_URL=postgres://app:${v(2)}@db/shop\n# OLD_TOKEN="${v(3)}"\nLIMIT=5000`
   assert.deepEqual([...secretsIn(text.split('\n'))].sort(), [v(1), v(2), v(3)])
+  // Under any name a long mixture is one. An address, a word, a variable and what is only half of a mixture are none.
+  const mixture = ['Ab1Cd2', 'Ef3Gh4'].join(''), of = row => [...secretsIn([row])]
+  for (const row of ['BUILD=' + mixture, `postgres://app:${mixture}@db/x`, `export API_KEY="${mixture}" # x`, `API_KEY=${mixture} # x`]) assert.deepEqual(of(row), [mixture], row)
+  for (const row of ['BUILD=' + mixture.slice(1), 'BUILD=https://x.example/' + mixture, 'BUILD=' + mixture.toLowerCase(), 'BUILD=' + mixture.toUpperCase(), 'BUILD=AbCdEfGhIjKlMnOp', 'API_KEY=opensesame', 'API_KEY=${KEY_1234567890}']) assert.deepEqual(of(row), [], row)
   const rows = text.split('\n').map((row, i) => hit(i + 1, row.replace(/=.*/, '=****'), { path: 'settings.env', committed: true })); assert.deepEqual(known({ hits: rows, scans: [{ id: 'S1', commit: 'c1' }], versions: { c1: { 'settings.env': text } } }), { values: [v(1), v(2), v(3)], asked: ['c1'] })
 })
 
@@ -132,6 +138,11 @@ describe('hidden values and the commands', { concurrency: 6 }, () => {
     assert.equal(t.ledger().evidence[0].excerpt, 'if (region === "ap-northeast-1") retry(3)\nuse("****")'); await t.reject(/scans\[0\]\.find: looks like a secret value/, { scans: [{ id: 'S3', q: 'Q1', find: v(1) }] })
     // The settings went away. Without the version of the commit nobody would know the value, and the line would look like a new one.
     rmSync(join(root, env)); assert.match(await t.add({ scans: [{ ...search, not: ['docs/**'] }] }), /^S1 \d+ hit\(s\), \d+ file\(s\) searched, 0 new$/m); assert.match(await t.do('show', '--q', 'Q1', '--state', 'in'), /use\("\*{4}"\)/)
+  })
+
+  test('a search meets hidden values before the first commit, and a word that only the heading of a table makes a secret', async () => {
+    const root = sandbox('inv-'); git(root, 'init', '-q', '-b', 'main'); put(root, '.gitignore', '/.agent/.local/\n'); for (let i = 0; i < 6; i++) put(root, `c${i}.yml`, `password: ${v(i)}\n`); put(root, 'users.csv', `name,password\nbob,${v(9)}\n`)
+    const t = await open(root); assert.match(await t.add(notes({ scans: [{ id: 'S1', q: 'Q1', find: 'password' }] })), /^S1 7 hit\(s\)/m); await t.reject(/scans\[0\]: the search words hold a value that is hidden as a secret \(users\.csv:2\)/, { scans: [{ id: 'S2', q: 'Q1', find: v(9) }] }); assert.match(await t.do('recheck'), /^S1 finds lines in 7 file\(s\) with hidden values, and nobody can tell/m)
   })
 
   test('a line keeps its verdict when more is known as a secret than at that time', async () => {

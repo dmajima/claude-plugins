@@ -255,6 +255,8 @@ test('what stands behind the stars can be told from the untouched line', () => {
   assert.deepEqual(hiddenIn(`a: ${V} b: ${V}2 c`, 'a: **** b: **** c'), [V, V + '2'])
   assert.deepEqual([hiddenIn('a: word', 'a: ****'), hiddenIn('other', 'a: **** b'), hiddenIn(`a: ${V}`, 'a: ****')], [[], [], [V]]); assert.deepEqual([hiddenIn(`f("${V}")${V}")`, 'f("****")'), hiddenIn(`a: ${V} b`, 'a: **** c')], [[`${V}")${V}`], []])
   assert.deepEqual(['postgres', 'admin1', 'hunter2x', 'correcthorsebattery', 'winter-sale-2'].map(isPeculiar), [false, false, true, true, true])
+  // At the borders, and lines that part a text
+  assert.deepEqual(['2024-12-0101', '2024-12-010', 'summertimeflower', 'summertimeflowe', 'a1b2c!', 'a1b2!', '-'.repeat(20), '_'.repeat(20), '*'.repeat(20)].map(isPeculiar), [true, false, true, false, true, false, false, false, false])
 })
 
 test('environment files give away only what cannot be an ordinary word', () => {

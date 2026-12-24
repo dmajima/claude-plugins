@@ -1,0 +1,295 @@
+{
+  "format": 2,
+  "rules": 8,
+  "reading": 7,
+  "id": "20260102_01_ledger-v2",
+  "title": "Shipping",
+  "request": "Find the rule, its uses, and why 5000 is not free",
+  "origin": "",
+  "depth": "standard",
+  "previous": null,
+  "joined": false,
+  "created": "2026-01-02T00:00:00.000Z",
+  "updated": "2026-01-02T00:00:00.000Z",
+  "base": {
+    "branch": "main",
+    "commit": "1111111111111111111111111111111111111111"
+  },
+  "home": "7e8b2adc57e8d5023058f86cd30d6887a1090cbe9fdffd5e6980a9ca699ddc8e",
+  "repos": {},
+  "copies": {},
+  "pages": {},
+  "questions": [
+    {
+      "id": "Q1",
+      "type": "explain",
+      "text": "When is shipping free?",
+      "plain": "Members never pay. Others do not pay from 8000 on.",
+      "assumed": [
+        "The settings of the repository are used"
+      ],
+      "answer": "C3",
+      "checks": [
+        {
+          "id": "K1",
+          "text": "Is the limit overridden?",
+          "by": [
+            "C2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "Q2",
+      "type": "impact",
+      "text": "Where does the limit stand?",
+      "answer": "C4"
+    },
+    {
+      "id": "Q3",
+      "type": "cause",
+      "text": "Why is an order of 5000 not free?",
+      "answer": "C5"
+    }
+  ],
+  "claims": [
+    {
+      "id": "C1",
+      "q": "Q1",
+      "text": "Members always ship free",
+      "supports": [
+        "E1"
+      ]
+    },
+    {
+      "id": "C2",
+      "q": "Q1",
+      "text": "The limit is set to 8000",
+      "supports": [
+        "E2"
+      ]
+    },
+    {
+      "id": "C3",
+      "q": "Q1",
+      "text": "Members always ship free, others from 8000 on",
+      "supports": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "id": "C4",
+      "q": "Q2",
+      "role": "complete",
+      "text": "One file reads the limit and one sets it",
+      "supports": [
+        "S1",
+        "S2"
+      ]
+    },
+    {
+      "id": "C5",
+      "q": "Q3",
+      "role": "cause",
+      "text": "The settings raise the limit to 8000",
+      "supports": [
+        "E1",
+        "E2",
+        "E3"
+      ],
+      "rivals": [
+        "C6"
+      ]
+    },
+    {
+      "id": "C6",
+      "q": "Q3",
+      "role": "cause",
+      "text": "The customer was taken for a guest",
+      "supports": [
+        "E1"
+      ],
+      "against": [
+        "E3"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "E1",
+      "kind": "file",
+      "fact": "Members pay nothing, others from the limit on",
+      "path": "src/Shipping.cs",
+      "lines": [
+        4,
+        6
+      ],
+      "expect": "FreeLimit",
+      "encoding": "utf-8",
+      "commit": "1111111111111111111111111111111111111111",
+      "nature": "code",
+      "scope": "7:91a0848ba19b",
+      "unit": "7:aec1d5570a59",
+      "rest": "7:0fd193448a9f",
+      "whole": "7:83fcf86b65fb",
+      "copies": 1,
+      "before": [
+        "class Shipping {",
+        "  // free from 5000",
+        "  decimal Fee(decimal total, bool member) {"
+      ],
+      "after": [
+        "  }",
+        "}",
+        ""
+      ],
+      "excerpt": "    var limit = config.Get(\"FreeLimit\", 5000);\n    if (member) return 0;\n    return total >= limit ? 0 : 550;"
+    },
+    {
+      "id": "E2",
+      "kind": "file",
+      "fact": "The limit is 8000",
+      "path": "app.config",
+      "lines": [
+        1,
+        1
+      ],
+      "expect": "8000",
+      "encoding": "utf-8",
+      "commit": "1111111111111111111111111111111111111111",
+      "nature": "code",
+      "scope": "7:",
+      "unit": "7:a9386ca0a378",
+      "rest": "7:a9386ca0a378",
+      "whole": "7:f8cff8ed0c69",
+      "copies": 1,
+      "before": [],
+      "after": [
+        ""
+      ],
+      "excerpt": "<add key=\"FreeLimit\" value=\"8000\" />"
+    },
+    {
+      "id": "E3",
+      "kind": "log",
+      "fact": "The order paid because the limit was 8000",
+      "path": "inputs/app.out",
+      "lines": [
+        2,
+        2
+      ],
+      "expect": "the limit is 8000",
+      "origin": "the server",
+      "encoding": "utf-8",
+      "digest": "69de143374178f87c33df080d4f9017b2388ab7fc12e954adc517dd06b2c78e2",
+      "excerpt": "2026-01-02 10:01 fee is 550 for total 5000, the limit is 8000"
+    }
+  ],
+  "scans": [
+    {
+      "id": "S1",
+      "q": "Q2",
+      "find": "FreeLimit",
+      "commit": "1111111111111111111111111111111111111111",
+      "limit": 2000,
+      "files": 4,
+      "assets": 0,
+      "office": 0,
+      "total": 2,
+      "skipped": {}
+    },
+    {
+      "id": "S2",
+      "q": "Q2",
+      "find": "5000",
+      "commit": "1111111111111111111111111111111111111111",
+      "limit": 2000,
+      "files": 4,
+      "assets": 0,
+      "office": 0,
+      "total": 3,
+      "skipped": {}
+    }
+  ],
+  "briefs": [
+    {
+      "id": "B1",
+      "for": "claim-refuter",
+      "targets": {
+        "C1": "7aa6a5605c7ace9e2b1b570f181f41817c09f888cb807e4ba880524e0b55981a",
+        "C2": "78b8d217e00130ea82b2d32da42b859bf606be1b819626b3e6a7d4e98f0e4400",
+        "C3": "de8a929633201280103e643a2b81b2d99124e8ea8ab5ab3913a2be85e93fddbc",
+        "C4": "580c56af18f1fc747278ebfd8b3aad69c7c039d79aa5a9c7182b5bb9065850da",
+        "C5": "e9200b435e545ec4c9e682534283aa02e07d6e13df807556ea4607ae9df9dce7"
+      },
+      "at": "2026-01-02T00:00:00.000Z"
+    }
+  ],
+  "reviews": [
+    {
+      "brief": "B1",
+      "target": "C1",
+      "verdict": "upheld",
+      "tried": [
+        "looked for another path"
+      ],
+      "opened": [
+        "src/Shipping.cs:1-8"
+      ],
+      "at": "2026-01-02T00:00:00.000Z"
+    },
+    {
+      "brief": "B1",
+      "target": "C2",
+      "verdict": "upheld",
+      "tried": [
+        "looked for another path"
+      ],
+      "opened": [
+        "src/Shipping.cs:1-8"
+      ],
+      "at": "2026-01-02T00:00:00.000Z"
+    },
+    {
+      "brief": "B1",
+      "target": "C3",
+      "verdict": "upheld",
+      "tried": [
+        "looked for another path"
+      ],
+      "opened": [
+        "src/Shipping.cs:1-8"
+      ],
+      "at": "2026-01-02T00:00:00.000Z"
+    },
+    {
+      "brief": "B1",
+      "target": "C4",
+      "verdict": "upheld",
+      "tried": [
+        "looked for another path"
+      ],
+      "opened": [
+        "src/Shipping.cs:1-8"
+      ],
+      "at": "2026-01-02T00:00:00.000Z"
+    },
+    {
+      "brief": "B1",
+      "target": "C5",
+      "verdict": "upheld",
+      "tried": [
+        "looked for another path"
+      ],
+      "opened": [
+        "src/Shipping.cs:1-8"
+      ],
+      "at": "2026-01-02T00:00:00.000Z"
+    }
+  ],
+  "gaps": [],
+  "next": [],
+  "hits": "hits-f69537703b59.jsonl",
+  "seal": "18c3da26691bf424c7d4d4bb60ae01d3ac609e1415959673956f973547c871fb"
+}

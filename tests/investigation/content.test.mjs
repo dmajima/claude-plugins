@@ -8,7 +8,8 @@ import * as files from '../../plugins/investigation/references/scripts/ledger/fi
 import { hasSecret, knownSecrets, mask, maskPatch, recall, recallPart } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
 import { scopeOf } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
 import { compare, describe, place } from '../../plugins/investigation/references/scripts/ledger/place.mjs'
-import { listFiles, mergeHits, prepare, runAll, search, sortHits, toMatcher, unread } from '../../plugins/investigation/references/scripts/ledger/scan.mjs'
+import { mergeHits, sortHits } from '../../plugins/investigation/references/scripts/ledger/hits.mjs'
+import { listFiles, prepare, runAll, search, toMatcher, unread } from '../../plugins/investigation/references/scripts/ledger/scan.mjs'
 import { sandbox } from '../wave0/sandbox.mjs'
 
 // Shift_JIS and EUC-JP bytes, because Node.js can only decode them.

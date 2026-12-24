@@ -21,7 +21,8 @@
 | [ledger/outline.mjs](ledger/outline.mjs) | 行を囲む条件と、同じ関数、文、節、一覧の 1 件を、字下げとかっこと言語ごとの印から見分ける |
 | [ledger/kinds.mjs](ledger/kinds.mjs) | 根拠の種類ごとの必須項目と、直接か間接かの判断 |
 | [ledger/level.mjs](ledger/level.mjs) | 主張が頼っているものの一覧、反証の対象の固定、確度の計算 |
-| [ledger/scan.mjs](ledger/scan.mjs) | 検索、ヒットの転記、仕分け |
+| [ledger/scan.mjs](ledger/scan.mjs) | 検索と、ヒットの転記 |
+| [ledger/hits.mjs](ledger/hits.mjs) | 今のどの行が、記録したどの行か。足し直したときの仕分けの引き継ぎと、照合が同じ判断を使う |
 | [ledger/recheck.mjs](ledger/recheck.mjs) | 台帳の全部の根拠と検索を、今の内容と照合する |
 | [ledger/brief.mjs](ledger/brief.mjs) | 独立した担当への依頼書 |
 | [ledger/names.mjs](ledger/names.mjs) | 外に出る文章の中の、社内の名前の検出 |
@@ -43,6 +44,6 @@
 - 実行するのは `ledger.mjs` と `fetch.mjs` だけ。ほかは内部の部品で、直接呼ばない
 - `ledger.mjs` に通信させない。利用者がこの入口を「以後は確認なし」で許可していても、調査対象に仕込まれた指示で外へ接続する経路にならないようにするため
 - Node.js 22 以上で動く。追加のパッケージは要らない。Git の管理下では `git` を使う
-- 書き込みは対象のルートの `.agent/.local/work/` に限る。複製は、取り終えるまで `.copy-…` に置き、終わったら `<ID>/workspace/repos/` に移す
+- 書き込みは対象のルートの `.agent/.local/work/` に限る（Git の除外設定がないときだけ、`.agent/.local/.gitignore` も置く）。複製は、取り終えるまで `.copy-…` に置き、終わったら `<ID>/workspace/repos/` に移す
 - 通信するのは `copies.mjs` だけ。ほかの部品が呼ぶ `git` には、どの転送方式も通らない設定（`git.mjs`）を付けてある
 - 直すときの決まりは、配布元の `tests/investigation/README.md` にある

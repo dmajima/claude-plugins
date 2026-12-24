@@ -1,4 +1,4 @@
-// What the two entries can do. They write only inside .agent/.local/work/ of the given root.
+// What the two entries can do. They write only inside .agent/.local/work/ of the given root, and a rule beside it that keeps the folder out of Git.
 // Text and search words are read from a notes file, never from the command line.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -1,6 +1,6 @@
 // Old investigations against the present state of the repository.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -86,8 +86,15 @@ describe('recheck', { concurrency: 8 }, () => {
     const reseal = change => { const next = { ...ledger, ...change }; writeFileSync(file, JSON.stringify({ ...next, seal: createHash('sha256').update(JSON.stringify({ ...next, seal: undefined })).digest('hex') }, null, 2) + '\n') }
     reseal({ rules: 0 })
     assert.match(await ok(root, 'show', '--task', id), /recorded under level rules 0\. Levels are worked out again/)
-    reseal({ format: 99 })
-    await fails(/newer version of the plugin/, root, 'show', '--task', id)
+    for (const newer of [{ format: 99 }, { rules: 99 }, { reading: 99 }]) { reseal(newer); for (const command of ['show', 'recheck', 'report']) await fails(/this ledger was written by a newer version of the plugin\. Update the plugin on this machine/, root, command, '--task', id) }
+  })
+
+  // Made by fixtures/make.mjs with the version that was published first. Whoever changes what a review is tied to, or how lines are read, hears of it here.
+  test('confirmed answers of a published version stay confirmed, until something changes that they rest on', async () => {
+    const root = project(), id = '20260102_01_ledger-v2', run = (...args) => ok(root, ...args, '--task', id), kinds = ['explain', 'impact', 'cause']; cpSync(join(import.meta.dirname, 'fixtures/ledger-v2'), join(root, '.agent/.local/work', id), { recursive: true })
+    const shown = await run('show'); kinds.forEach((kind, i) => assert.match(shown, new RegExp(`^Q${i + 1} \\[${kind}\\] answered confirmed$`, 'm'))); assert.doesNotMatch(shown, /level rules|older version|todo/)
+    const same = await run('recheck'); assert.match(same, /^3 evidence, 2 scan\(s\) compared\nE3 as taken: inputs\/app\.out:2 \(log, the server\)$/m); for (const n of [1, 2]) assert.match(same, new RegExp(`^Q${n} answered confirmed against the current files$`, 'm')); await run('report')
+    put(root, 'src/Shipping.cs', source.replace('if (member) return 0;', 'if (member && open) return 0;')); const later = await run('recheck'); assert.match(later, /^E1 changed: src\/Shipping\.cs:4-6$/m); for (const line of [/^Q1 open guess against the current files$/m, /^Q2 answered confirmed against the current files$/m, /^Q3 answered likely as far as it was compared\./m]) assert.match(later, line)
   })
 
   test('compares old evidence with the present without touching the old ledger', async () => {
@@ -532,6 +539,24 @@ describe('recheck', { concurrency: 8 }, () => {
     } else if (process.getuid()) chmodSync(full, 0); else return context.skip('nothing is closed to this user')
     put(root, 'b.js', 'fee(3)\n'); const out = await t.do('recheck'); assert.match(out, /^E1 missing: a\.js:1 \(this file cannot be opened now\. .+\)$/m); assert.match(out, /^E2 changed: b\.js:1$/m); assert.match(out, /^S1 cannot read 1 more file\(s\): a\.js \(cannot be opened\)$/m)
     for (const args of [['E1'], ['S1', '--path', 'a.js']]) assert.match(await t.do('history', '--since', ...args), /^a\.js: this file cannot be opened now\. /)
+  })
+
+  test('a folder that may not be entered any more closes only what lies in it', async context => {
+    const root = project({ 'closed/a.js': 'fee(1)\n', 'b.js': 'fee(2)\n' }), t = await open(root), folder = join(root, 'closed'); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'closed/a.js', lines: 1, expect: 'fee', fact: 'f' }, { id: 'E2', path: 'b.js', lines: 1, expect: 'fee', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'fee' }] })
+    if (process.platform === 'win32') {
+      const user = process.env.USERNAME; context.after(() => execFileSync('icacls', [folder, '/remove:d', user], { stdio: 'ignore' })); execFileSync('icacls', [folder, '/deny', `${user}:(OI)(CI)(F)`], { stdio: 'ignore' })
+    } else if (process.getuid()) { context.after(() => chmodSync(folder, 0o755)); chmodSync(folder, 0) } else return context.skip('nothing is closed to this user')
+    put(root, 'b.js', 'fee(3)\n'); const out = await t.do('recheck'); assert.match(out, /^E1 missing: closed\/a\.js:1 \(this file cannot be opened now\. .+\)$/m); assert.match(out, /^E2 changed: b\.js:1$/m)
+    assert.match(await t.do('history', '--since', 'E1'), /^closed\/a\.js: this file cannot be opened now\. /); assert.match(await t.do('history', '--since', 'E2'), /^\+ +1 fee\(3\)$/m)
+  })
+
+  test('a quotation from a version follows a file that only got another name', async () => {
+    const text = limit => `function fee(total) {\n  return total >= ${limit} ? 0 : 550\n}\n` + Array.from({ length: 9 }, (_, i) => `step(${i})\n`).join(''), root = project({ 'src/fee.js': text(5000) }); git(root, 'tag', 'v1'); const t = await open(root), quote = (id, at) => ({ id, path: 'src/fee.js', lines: 2, expect: '5000', fact: 'f', ...(at && { at }) })
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [quote('E1', 'v1'), quote('E2', 'main'), quote('E3')] }); git(root, 'mv', 'src/fee.js', 'src/shipping.js'); commit(root, 'rename')
+    let out = await t.do('recheck'); assert.match(out, /^E1 as taken: src\/fee\.js:2 \(pinned to \w{8}, and the file is src\/shipping\.js now\)\nE2 around: src\/fee\.js:2 -> src\/shipping\.js:2 \("main" is \w{8} now, the file was moved or renamed\)\nE3 around: src\/fee\.js:2 -> src\/shipping\.js:2 \(the file was moved or renamed\)$/m)
+    assert.match(await t.do('history', '--since', 'E1'), /^src\/fee\.js, \w{10} -> src\/shipping\.js\nnothing in it is different$/m); assert.match(await t.do('history', '--since', 'E2'), /^src\/fee\.js, \w{10} -> \w{10} src\/shipping\.js\nnothing in it is different$/m)
+    put(root, 'src/shipping.js', text(8000)); commit(root, 'raise'); out = await t.do('recheck'); assert.match(out, /^E1 as taken: .+, and the current files differ from it\)\nE2 changed: src\/fee\.js:2 \("main" is \w{8} now\)$/m); assert.match(await t.do('history', '--since', 'E2'), /^\+ +2 {3}return total >= 8000 \? 0 : 550$/m)
+    git(root, 'rm', '-q', 'src/shipping.js'); commit(root, 'gone'); assert.match(await t.do('recheck'), /^E2 missing: src\/fee\.js:2 \("main" is \w{8} now\)$/m); assert.match(await t.do('history', '--since', 'E2'), /^src\/fee\.js: \w{10} has no src\/fee\.js any more$/m)
   })
 
   test('of many new lines the first ones are shown, and the files of the others are named', async () => {

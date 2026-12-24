@@ -4,8 +4,9 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSy
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { digest, InputError, need } from './files.mjs'
+import { READING } from './outline.mjs'
 
-// FORMAT is the shape of the file, RULES the way levels are worked out from it.
+// FORMAT is the shape of the file, RULES the way levels are worked out from it. READING, in outline.mjs, is the way the lines around a quotation are read. A ledger names all three, because an older plugin cannot judge what a newer one wrote.
 const FORMAT = 2
 export const RULES = 8
 // When FORMAT grows, add a function that turns the old shape into the next one. Old investigations must stay readable.
@@ -147,7 +148,7 @@ export function createLedger(repo, id, { depth, previous = null, joined = false,
   checkStart(repo.root, id)
   const dir = taskFolder(repo.root, id)
   for (const name of ['workspace', 'inputs', 'evidence']) enter(dir, [name], true)
-  const ledger = { format: FORMAT, rules: RULES, id, title: title || '', request: '', origin: '', depth, previous, joined,
+  const ledger = { format: FORMAT, rules: RULES, reading: READING, id, title: title || '', request: '', origin: '', depth, previous, joined,
     created: now.toISOString(), updated: now.toISOString(), base: baseOf(about),
     home: homeOf(repo.root), repos: {}, copies, pages, questions: [], claims: [], evidence: [], scans: [], briefs: [], reviews: [], gaps: [], next: [], hits: null }
   ledger.seal = seal(ledger)
@@ -179,7 +180,7 @@ function read(dir, file, id) {
   need(ledger && typeof ledger === 'object' && !strange, FILE + ' is not a ledger')
   need(ledger.seal === seal(ledger), FILE + ' was edited by hand. Restore it, or start a new task')
   need(ledger.id === id, `${FILE} belongs to the task ${String(ledger.id).slice(0, 100)}. Give the folder that name again`)
-  need(ledger.format <= FORMAT, 'this ledger was written by a newer version of the plugin. Update the plugin on this machine')
+  need(ledger.format <= FORMAT && !(ledger.rules > RULES) && !(ledger.reading > READING), 'this ledger was written by a newer version of the plugin. Update the plugin on this machine')
   while (ledger.format < FORMAT) ledger = upgrades[ledger.format](ledger)
   let hits = []
   if (ledger.hits) {
@@ -208,6 +209,7 @@ export function save(state, now = new Date()) {
     ledger.hits = rows ? `hits-${digest(rows).slice(0, 12)}.jsonl` : null
     if (ledger.hits && ledger.hits !== old) replace(join(dir, ledger.hits), rows)
     ledger.updated = now.toISOString()
+    ledger.reading = READING
     ledger.seal = seal(ledger)
     const text = JSON.stringify(ledger, null, 2) + '\n'
     replace(file, text)
