@@ -85,7 +85,7 @@
 |---|---|
 | `matching_rules` | 照合の規則（`adopted_only`・完全一致・可変のタグ・照会の結果・lockfile） |
 | `entries[].adoption` | 持ち主の判定（`verdict` は `use` だけ・`decided` は判定の日）。判定で「使う」となった項目だけを置く（knowledge_lint が確かめる） |
-| `entries[].id`・`name`・`ecosystem`・`package` | ID（`CMP-<番号>`）・名前・エコシステム（`npm`・`pypi`。0.1.0 の照合はこの 2 つだけに当たるので、ほかのエコシステムの項目は置かない）・パッケージ（照合に使う名前） |
+| `entries[].id`・`name`・`ecosystem`・`package` | ID（`CMP-<番号>`。悪性と報告された部品の見分けに使うので、knowledge_lint が形を確かめる）・名前・エコシステム（`npm`・`pypi`。0.1.0 の照合はこの 2 つだけに当たるので、ほかのエコシステムの項目は置かない）・パッケージ（照合に使う名前） |
 | `summary`・`incident` | 要旨と、事案の ID（viewpoints-incidents.json の `incidents`） |
 | `ref_type` | `version`（0.1.0 の照合は可変のタグ〔`mutable_tag`〕の参照を見ないので、`version` の項目だけを置く） |
 | `compromised_versions`・`compromised_range` | 侵害版の版と、版の範囲（0.1.0 の照合は範囲を使わないので null） |

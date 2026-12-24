@@ -218,6 +218,26 @@ class CacheOtherSources(unittest.TestCase):
         self.assertIsNone(intel_net.FileCache("x", boom, store.__setitem__).get("osv-query", KEY))
 
 
+class CompromisedMarks(unittest.TestCase):
+    """照会の結果の勧告のうち、既知の侵害版の一覧の項目の識別子に当たるものに、項目の ID を付ける（一覧の決まり osv_result。台帳は、この印で
+    悪性と報告された部品を見分ける）。"""
+
+    def test_marks(self):
+        def entry(name, **ids):
+            return {"id": name, "ecosystem": "pypi", "package": "requests", "compromised_versions": ["9.9.9"], "identifiers": ids, "matching": {"enabled": True}}
+        vulns, records, kev, epss = _material()
+        other = entry("CMP-902", mal=["MAL-2099-1"])
+        for what, listed, expected in (
+            ("勧告の ID", {"entries": [other, entry("CMP-901", ghsa=[GHSA])]}, ["CMP-901"]), ("別名", {"entries": [entry("CMP-901", cve=[CVE]), other]}, ["CMP-901"]),
+            ("当たらない", {"entries": [other]}, []), ("一覧なし", None, []),
+        ):
+            with self.subTest(what=what):
+                fake = support.FakeHttp(vulns=vulns, records=records, kev=kev, epss=epss)
+                doc = intel_net.run_query([REQUESTS], fake, support.clock(), None, intel_net.MemoryCache(), compromised_doc=listed)
+                self.assertEqual([adv["compromised"] for adv in doc["packages"][0]["advisories"]], [expected])
+                self.assertEqual(doc["counts"]["compromised"], len(expected))
+
+
 class ApprovalTable(unittest.TestCase):
     """照会の承認（tables/ac19_intel_approval.json）。"""
 

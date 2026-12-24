@@ -452,6 +452,28 @@ class DepsIngest(IngestBase):
         self.assertEqual(finding["location"]["line_start"], 3)
 
 
+    def test_advisory_that_matches_an_entry(self):
+        """照会の結果の勧告が、既知の侵害版の一覧の項目に当たれば（照会の段の compromised）、一覧の版の外の版でも、悪性と報告された部品として
+        追跡済み・critical にする。項目の ID は別名に残す。当たらない勧告は、版の一致だけなら推定のまま"""
+        self.env.write_target("requirements.txt", "ultralytics==8.3.43\n")
+        for number, (listed, expected) in enumerate(((None, ("tentative", "unrated", False)), ([], ("tentative", "unrated", False)), (["CMP-05"], ("firm", "critical", True))), 1):
+            with self.subTest(listed=listed):
+                advisory = {
+                    "advisory_id": "PYSEC-2024-154", "aliases": [], "record_ids": ["PYSEC-2024-154"], "detail_status": "ok", "cvss": [], "severity_label": None,
+                    "cwe_ids": [], "kev_status": "not_applicable", "kev": None, "epss_status": "missing", "epss": None, "fetched_at": "2026-11-23T00:00:00Z", "data_source": "osv",
+                }
+                if listed is not None:
+                    advisory["compromised"] = listed
+                self.env.write_intel({"schema": "bb.intel-results/1", "packages": [{"ecosystem": "PyPI", "name": "ultralytics", "version": "8.3.43", "status": "ok", "advisories": [advisory]}]})
+                packet = {"agent": "dependency-analyst", "area": "deps", "viewpoint_ids": ["VP-INC-SC-01"], "advisory_ids": ["PYSEC-2024-154"]}
+                item = support.item("VP-INC-SC-01", "requirements.txt", "ultralytics==8.3.43", advisory_ids=["PYSEC-2024-154"])
+                name = "p%04d" % number
+                self.ingest(support.output_doc(name, [item], agent="dependency-analyst"), packet_id=name, packet=packet)
+                finding = list(self.view()["findings"].values())[0]
+                self.assertEqual((finding["confidence"]["level"], severity.level_of(finding), severity.malicious(finding)), expected)
+                self.assertEqual((finding["source"]["aliases"], finding["source"]["data_source"]), (listed or [], "osv"))
+
+
 class RetestSelect(IngestBase):
     def test_b22_selection(self):
         findings = [

@@ -49,6 +49,11 @@ class AdvisoryUrls(unittest.TestCase):
         self.assertEqual([shown for shown, _url in found.items], ["GHSA-9wx4-h78v-vm56", "CVE-2024-35195", "X"])
         self.assertEqual(found.items[2][1], None)
         self.assertEqual(links.advisory_links({}).items, (("記録なし", None),))
+        # 本プラグインの侵害版の一覧の項目は、勧告の後ろに、一覧の番号と分かる形で置く。項目がもとにした勧告（reported）は、開ける物を先に並べる
+        ghsa, entry = ("GHSA-9wx4-h78v-vm56", "https://github.com/advisories/GHSA-9wx4-h78v-vm56"), (links.COMPROMISED_ENTRY % "CMP-20", None)
+        self.assertEqual(links.advisory_links({"advisory_id": "GHSA-9wx4-h78v-vm56", "aliases": ["CMP-20", "X"]}).items, (ghsa, ("X", None), entry))
+        self.assertEqual(links.advisory_links({"advisory_id": "CMP-20", "aliases": []}, ["GHSA-9wx4-h78v-vm56"]).items, (ghsa, entry))
+        self.assertEqual(links.advisory_links({"advisory_id": "CMP-20"}).items, (entry,))
         self.assertEqual(links.kev_url({"advisory_id": "GHSA-9wx4-h78v-vm56", "aliases": ["CVE-2024-35195"]}), links.KEV_PAGE + "?search_api_fulltext=CVE-2024-35195")
         self.assertEqual(links.kev_url({"advisory_id": "GHSA-9wx4-h78v-vm56"}), links.KEV_PAGE)
 

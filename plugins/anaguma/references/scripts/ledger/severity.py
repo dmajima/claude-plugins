@@ -22,7 +22,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 
-from core import BBError, jsonio, paths, safe_io
+from core import BBError, jsonio, knowledge, paths, safe_io
 
 SCHEMA = "bb.decision-table/1"
 LEVELS = ("low", "medium", "high", "critical")
@@ -41,6 +41,7 @@ SOURCES = ("decision_table", "advisory")
 CVSS_NOTE = "未検算"
 KEV_APPLIES, KEV_UNKNOWN = "critical", "high"  # KEV に載った依存の重大度（該当すると確認できたもの・分からないもの）
 MALICIOUS_LEVEL = "critical"  # 悪性と報告された部品の重大度（版の一致で決める）
+MALICIOUS_PREFIXES = ("MAL-", knowledge.COMPROMISED_PREFIX)  # 悪性の報告の ID の頭（OSV の悪性のパッケージの記録・既知の侵害版の一覧の項目）
 TRACED = ("firm", "confirmed")  # 影響する機能の呼び出しまで追跡できた確度
 _CACHE = {}
 
@@ -256,11 +257,11 @@ def traced(finding):
 
 
 def malicious(finding):
-    """悪性と報告された部品（OSV の MAL- の勧告か、既知の侵害版の一覧との一致）か。別名でまとめると GHSA の ID が先になるので、別名も見る。影響する
-    機能を呼び出しているかによらず危険なので、経路で分けない"""
+    """悪性と報告された部品（OSV の MAL- の勧告・既知の侵害版の一覧と一致した版・一覧の項目に当たる勧告）か。別名でまとめると GHSA の ID が先に
+    なるので、別名も見る。影響する機能を呼び出しているかによらず危険なので、経路で分けない"""
     source = finding.get("source") or {}
     names = [source.get("advisory_id")] + list(source.get("aliases") or [])
-    return source.get("data_source") == "compromised" or any(isinstance(name, str) and name.startswith("MAL-") for name in names)
+    return any(isinstance(name, str) and name.startswith(MALICIOUS_PREFIXES) for name in names)
 
 
 def pressing(finding):

@@ -399,8 +399,7 @@ class FindingContent(object):
         items = []
         if sev.get("source") == "advisory":
             source = finding.get("source") or {}
-            reported = (self.r.m.get("compromised_names") or {}).get(source.get("advisory_id")) if source.get("data_source") == "compromised" else None
-            items.append(links.advisory_links(source, reported or ()))
+            items.append(links.advisory_links(source, (self.r.m.get("compromised_names") or {}).get(source.get("advisory_id")) or ()))
             origin = "（%s）" % basis["label_source"] if basis.get("label_source") else ""
             recorded = severity.recorded_level(finding)
             if view["level"] == recorded:

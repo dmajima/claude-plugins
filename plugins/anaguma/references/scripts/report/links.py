@@ -65,17 +65,17 @@ COMPROMISED_ENTRY = "本プラグインの侵害版の一覧の %s"
 
 
 def advisory_links(source, reported=()):
-    """勧告と別名（CVE など）へのリンク。reported は、本プラグインの侵害版の一覧の項目がもとにした勧告の ID（一覧の番号だけでは、読み手が出どころを
-    確かめられないので、先に並べる）"""
-    if reported:
-        return Links("勧告", tuple((value, advisory_url(value)) for value in reported) + ((COMPROMISED_ENTRY % source.get("advisory_id"), None),))
+    """勧告と別名（CVE など）へのリンク。reported は、指摘の ID が本プラグインの侵害版の一覧の項目のときの、その項目がもとにした勧告の ID。一覧の番号は、
+    読み手が出どころを確かめられないので、勧告の後ろに、一覧の番号と分かる形で置く"""
     ids = []
-    for value in [source.get("advisory_id")] + list(source.get("aliases") or []):
+    for value in [source.get("advisory_id")] + list(source.get("aliases") or []) + list(reported):
         if isinstance(value, str) and value and value not in ids:
             ids.append(value)
     if not ids:
         return Links("勧告", (("記録なし", None),))
-    return Links("勧告", tuple((value, advisory_url(value)) for value in ids))
+    listed = [value for value in ids if value.startswith(knowledge.COMPROMISED_PREFIX)]
+    found = [(value, advisory_url(value)) for value in ids if value not in listed]
+    return Links("勧告", tuple(found + [(COMPROMISED_ENTRY % value, None) for value in listed]))
 
 
 def cvss_links(item, text):

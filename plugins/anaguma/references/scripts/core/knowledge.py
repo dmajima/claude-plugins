@@ -30,6 +30,8 @@ TABLE_PATHS = {
     # 届出状況の付表 2 は書誌だけ（ipa_todokede_ref。深刻度の表は持たない）
     "standards": (("ipa_crosswalk",), ("ipa_todokede_ref",)),
 }
+# 既知の侵害版の一覧の項目の ID（CMP-<番号>）の頭。一覧の項目に当たる勧告の別名にも入り、悪性と報告された部品の見分けに使う（knowledge_lint が形を確かめる）
+COMPROMISED_PREFIX = "CMP-"
 # 鮮度の lint の欄
 FRESHNESS_FIELDS = ("version", "last_reviewed", "next_review_due", "source_urls", "tier", "review_interval_days")
 # 層ごとの確認間隔の既定（層の値は multiyear。multi_year の綴りは使わない）

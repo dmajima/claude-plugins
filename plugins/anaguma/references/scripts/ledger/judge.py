@@ -978,7 +978,7 @@ def _advisory_elements(session, finding):
     ids = set([condition.get("advisory_id"), source.get("advisory_id")] + list(source.get("aliases") or []))
     ids.discard(None)
     known = _compromised_entries()
-    unlisted = known is None and source.get("data_source") == "compromised"  # 一覧との一致の指摘なのに、一覧を読めない
+    unlisted = known is None and str(condition.get("advisory_id")).startswith(knowledge.COMPROMISED_PREFIX)  # 一覧との一致の指摘なのに、一覧を読めない
     elements = []
     for entry in sorted(entries, key=lambda item: (item.get("line") or 0, str(item.get("version")))):
         line = entry.get("line") if isinstance(entry.get("line"), int) and not isinstance(entry.get("line"), bool) else None

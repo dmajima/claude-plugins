@@ -518,7 +518,7 @@ class Detail(unittest.TestCase):
         known, name = render({"asset": "self", "findings": [npm(1, "lib", "unrated", advisory=entry["id"], data_source="compromised")]})[2], entry["identifiers"]["ghsa"][0]
         self.assertIn("- 勧告: %s https://github.com/advisories/%s" % (name, name), known)
         self.assertIn(links.COMPROMISED_ENTRY % entry["id"], known)
-        self.assertIn("- 勧告: CMP-99\n", render({"asset": "self", "findings": [npm(1, "lib", "unrated", advisory="CMP-99", data_source="compromised")]})[2])
+        self.assertIn("- 勧告: %s\n" % (links.COMPROMISED_ENTRY % "CMP-99"), render({"asset": "self", "findings": [npm(1, "lib", "unrated", advisory="CMP-99", data_source="compromised")]})[2])
         # 別名でまとめて GHSA の ID が先になっても、悪性の部品として書く
         merged = render({"asset": "self", "findings": [npm(1, "lib", "critical", aliases=["MAL-2026-0001"], flow=False)]})[2]
         self.assertIn("### 指摘 1 依存 lib（npm）の侵害された版（悪性のコードの報告）", merged)

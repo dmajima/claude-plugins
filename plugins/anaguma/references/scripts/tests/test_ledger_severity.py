@@ -164,9 +164,10 @@ class DecisionTable(unittest.TestCase):
         self.assertEqual(severity.level_of(dict(kev_finding("x", "medium", "firm", True), analysis=None)), "high")
         malicious = [severity.malicious({"source": source}) for source in (
             {"advisory_id": "MAL-2026-1"}, {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["MAL-2026-1"]}, {"advisory_id": "CMP-07", "data_source": "compromised"},
+            {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["CVE-2026-1", "CMP-07"], "data_source": "osv"},
             {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["CVE-2026-1"], "data_source": "osv"}, None,
         )]
-        self.assertEqual(malicious, [True, True, True, False, False])
+        self.assertEqual(malicious, [True, True, True, True, False, False])
         # 悪性と報告された部品は、照会元の区分と確度によらず critical。推定でも急ぐ物は、KEV に載ったものと悪性と報告された部品だけ
         for level in ("unrated", "low", "critical"):
             for confidence in ("tentative", "firm"):
