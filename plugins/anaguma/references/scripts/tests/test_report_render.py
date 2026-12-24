@@ -411,6 +411,7 @@ class RenderTable(unittest.TestCase):
         self.assertEqual(heads, (["## 顧客と承諾", "## 提出前の確認"] if fixture.spec["asset"] == "customer" else []) + wanted)
         self.assertEqual([line[3:] for line in summary.split("\n") if line.startswith("## ")], SUMMARY_HEADS)
         self.assertTrue(summary.startswith("# セキュリティ診断 報告書（要約）: "))
+        self.assertIn("・" + report_render.CHAPTER_NOTE + "\n", summary)
         self.assertTrue(detail.startswith("# セキュリティ診断 報告書（詳細）: "))
         self.assertIsNone(OLD_WORDS.search(summary))
         self.assertIsNone(OLD_WORDS.search(rsupport.split_fences(detail)[0]))
@@ -1055,8 +1056,8 @@ class CompromisedListNote(unittest.TestCase):
     def tearDown(self):
         output.configure(sanitizer=None)
 
-    def detail_with_count(self, count):
-        fixture = Fixture({"asset": "self", "findings": [{"n": 1}]})
+    def detail_with_count(self, count, **spec):
+        fixture = Fixture(dict({"asset": "self", "findings": [{"n": 1}]}, **spec))
         try:
             with mock.patch.object(report_render, "_compromised_count", return_value=count) as patched:
                 code, envelope, _line = capture(report_render.main, ["report", "render", "--run", RUN], fixture.env.deps)
@@ -1072,6 +1073,14 @@ class CompromisedListNote(unittest.TestCase):
         for count in (5, None):
             with self.subTest(count=count):
                 self.assertNotIn(note, self.detail_with_count(count))
+
+    def test_only_when_the_dependencies_were_examined(self):
+        """依存を診断していない実行（種類を選んでいない・再確認・報告書だけ）には、一覧の件数の行を出さない（照合したと読まれないように）"""
+        row = "- " + sections.COMPROMISED_NOTE % 5
+        self.assertIn(row, self.detail_with_count(5))
+        for spec in ({"args": {"areas": ["static"]}}, {"mode": "retest", "events": [{"name": "retest_selected", "finding_ids": [1]}]}, {"args": {"report_only": True, "areas": []}}):
+            with self.subTest(spec=spec):
+                self.assertNotIn("既知の侵害版の一覧", self.detail_with_count(5, **spec))
 
 
 if __name__ == "__main__":

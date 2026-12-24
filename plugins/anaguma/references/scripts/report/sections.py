@@ -311,7 +311,7 @@ class ReportSections(object):
         if isinstance(collation, dict) and (collation.get("sent") or collation.get("planned")):
             items += [labelled(line) for line in run_log.collation_lines(collation)]
         # 依存を診断した実行では、照合に使った侵害版の一覧の件数を出し、一致しないことの意味を添える（依存の勧告の照会は別に働く）
-        deps_run = "deps" in (m["args"].get("areas") or []) or isinstance(m["tmp"]["intel_results"], dict)
+        deps_run = "deps" in cov.get("areas", []) or isinstance(m["tmp"]["intel_results"], dict)
         if m.get("compromised_count") == 0 and deps_run:
             items.append(labelled(COMPROMISED_EMPTY_NOTE))
         elif m.get("compromised_count") and deps_run:
