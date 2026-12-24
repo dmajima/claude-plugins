@@ -254,9 +254,11 @@ def traced(finding):
 
 
 def malicious(finding):
-    """悪性と報告された部品（OSV の MAL- の勧告か、既知の侵害版の一覧との一致）か。影響する機能を呼び出しているかによらず危険なので、経路で分けない"""
+    """悪性と報告された部品（OSV の MAL- の勧告か、既知の侵害版の一覧との一致）か。別名でまとめると GHSA の ID が先になるので、別名も見る。影響する
+    機能を呼び出しているかによらず危険なので、経路で分けない"""
     source = finding.get("source") or {}
-    return str(source.get("advisory_id") or "").startswith("MAL-") or source.get("data_source") == "compromised"
+    names = [source.get("advisory_id")] + list(source.get("aliases") or [])
+    return source.get("data_source") == "compromised" or any(isinstance(name, str) and name.startswith("MAL-") for name in names)
 
 
 def path_known(finding):

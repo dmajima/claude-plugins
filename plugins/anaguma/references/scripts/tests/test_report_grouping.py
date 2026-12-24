@@ -512,6 +512,10 @@ class Detail(unittest.TestCase):
             ("MAL-2026-0004・MAL-2026-0005", findings.DEPS_MALICIOUS),
         ):
             self.assertIn("- %s: %s\n" % (name, note), detail)
+        # 別名でまとめて GHSA の ID が先になっても、悪性の部品として書く
+        merged = render({"asset": "self", "findings": [npm(1, "lib", "critical", aliases=["MAL-2026-0001"], flow=False)]})[2]
+        self.assertIn("### 指摘 1 依存 lib（npm）の侵害された版（悪性のコードの報告）", merged)
+        self.assertIn("- %s\n" % findings.DEPS_MALICIOUS, merged)
 
     def test_reason_of_the_order_follows_the_source(self):
         """先に並べる理由は、台帳に残った古い印（raised_by）でなく、今の照会元の記録から書く。修正確認済みの物は数えない"""

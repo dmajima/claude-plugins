@@ -162,6 +162,11 @@ class DecisionTable(unittest.TestCase):
                 self.assertEqual(severity.level_of(kev_finding("x", "medium", "firm", True, **given)), "high")
         self.assertEqual(severity.level_of(kev_finding("x", "medium", "tentative", True, flow=True)), "high")
         self.assertEqual(severity.level_of(dict(kev_finding("x", "medium", "firm", True), analysis=None)), "high")
+        malicious = [severity.malicious({"source": source}) for source in (
+            {"advisory_id": "MAL-2026-1"}, {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["MAL-2026-1"]}, {"advisory_id": "CMP-07", "data_source": "compromised"},
+            {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["CVE-2026-1"], "data_source": "osv"}, None,
+        )]
+        self.assertEqual(malicious, [True, True, True, False, False])
         self.assertEqual([severity.kev_unknown(kev_finding("x", "low", "firm", listed)) for listed in (None, True, False)], [True, False, False])
         self.assertFalse(severity.kev_unknown({"source": None}))
         # 自社のコードと設定（照会元の記録が無い）・欄の欠けた指摘でも落ちない
