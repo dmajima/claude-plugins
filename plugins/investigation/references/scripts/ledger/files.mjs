@@ -169,11 +169,14 @@ export function contentOf(path, bytes, encoding) {
   return { ...result, whole, text: isEnvFile(path) ? hideValues(whole) : whole }
 }
 
+// Another program holds the file, or this user may not read it.
+export const CLOSED = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENAMETOOLONG', 'EIO'])
 export function readFile(full, limit) {
-  const info = lstatSync(full)
+  const attempt = read => { try { return read(full) } catch (error) { need(!CLOSED.has(error.code), 'this file cannot be opened now. Another program may hold it, or it may not be read by this user'); throw error } }
+  const info = attempt(lstatSync)
   need(info.isFile(), 'not a regular file')
   need(info.size <= limit, `file is larger than ${Math.floor(limit / 1024 / 1024)} MB. Put the part that matters into inputs/ and quote it there, with "origin" naming the whole file`)
-  return readFileSync(full)
+  return attempt(readFileSync)
 }
 
 // Keep a window of a large log. The rest of the file is never decoded.

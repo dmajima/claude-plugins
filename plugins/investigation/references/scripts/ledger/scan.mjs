@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { commentsIn } from './comments.mjs'
-import { anyText, contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, readFile, unify } from './files.mjs'
+import { anyText, CLOSED, contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, readFile, unify } from './files.mjs'
 import { hiddenIn, mask } from './mask.mjs'
 import { fileOf, isComparable, isVeiled, scopeOf } from './outline.mjs'
 
@@ -55,8 +55,6 @@ function ownIn(root) {
   return path => homes.some(home => path.startsWith(home + '/') && (OWN.test(path.slice(home.length + 1)) || (isWhole && home === inner && /^references\/(?:CLAUDE|README)\.md$/.test(path.slice(home.length + 1)))))
 }
 
-// Another program holds the file, or this user may not read it. Say so instead of giving up on the rest.
-const CLOSED = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENAMETOOLONG', 'EIO'])
 
 // The files do not change while one command runs.
 const listings = new WeakMap()
@@ -178,6 +176,9 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
   const asking = (path, names) => jobs.flatMap((job, i) => job.chosen(path, names) ? [i] : [])
   for (const [path, reason] of listing.skipped) skip(asking(path, [path, path + '/']), path, reason)
 
+  // Only Git tells whether a file with hidden values is the one of the last commit. It is asked about many files at once.
+  let open = [], held = 0
+  const settle = () => { if (repo.git && repo.head) repo.gather(repo.head, open.map(({ path }) => path)); for (const { hits, isStored } of open) if (isStored()) for (const hit of hits) hit.committed = true; open = []; held = 0 }
   const behindLink = linkFinder(repo.root), started = Date.now()
   for (const path of listing.files) {
     let left = asking(path)
@@ -229,7 +230,7 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
       isStored = () => stored ??= Boolean(repo.git) && repo.isCommitted(path, text, 'latin1')
       texts = [text]
     }
-    const pages = texts.map(text => pageOf(path, text, known))
+    const pages = texts.map(text => pageOf(path, text, known)), unsure = []
     for (const i of left) {
       const result = results[i]
       let found, page
@@ -247,10 +248,15 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
         const text = shorten(shown[n], jobs[i].spec)
         if (shown[n] !== lines[n] && hiddenIn(lines[n], shown[n]).some(value => spells(jobs[i].spec, value))) result.secret ??= `${path}:${n + 1}`
         // Two searches cut a long line differently. The mark says that it is the same line.
-        result.hits.push({ path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), file: whole, code: rest, ...(silent.has(n) && { comment: true }), ...(raw ? { raw: lines[n].trim(), veiled } : veiled && isStored() && { committed: true }) })
+        const hit = { path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), file: whole, code: rest, ...(silent.has(n) && { comment: true }), ...(raw && { raw: lines[n].trim(), veiled }) }
+        result.hits.push(hit)
+        if (!raw && veiled) unsure.push(hit)
       }
     }
+    if (unsure.length) { open.push({ path, hits: unsure, isStored }); held += bytes.length }
+    if (held > 5e7) settle()
   }
+  settle()
   return results.map(result => result.total > MAX_HITS ? { ...result, hits: [] } : result)
 }
 

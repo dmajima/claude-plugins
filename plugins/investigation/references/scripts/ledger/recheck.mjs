@@ -8,6 +8,7 @@ import { HIDDEN, hiddenIn, recallPart } from './mask.mjs'
 import { isComparable } from './outline.mjs'
 import { compare, isAlive, kindOfChange } from './place.mjs'
 import { isElsewhere, isLonger, isUntouched, listFiles, prepare, runAll, sealed, toMatcher, unread, versions } from './scan.mjs'
+import { marksOf, valuesOf } from './veil.mjs'
 
 function inspect(item, context) {
   try { return look(item, context) } catch (error) {
@@ -50,6 +51,8 @@ function look(item, { repos, dir, names, files, base }) {
   const old = (() => { try { return item.commit && repo.git ? repo.blob(item.commit, item.path) : null } catch (error) { if (error instanceof InputError) return null; throw error } })()
   const bytesOf = file => { if (!files.has(file.full)) files.set(file.full, readFile(file.full, LIMITS.fileBytes)); return files.get(file.full) }
   const read = path => { const file = locate(repo.root, path); return { path, ...compare(item, file.path, bytesOf(file), old) } }
+  // Without its history the folder cannot tell where a version stands.
+  if (item.pinned && !repo.git) return { state: 'same', taken: true, note: `pinned to ${item.commit.slice(0, 8)}, and this folder has no history any more` }
   if (item.pinned) return inspectPinned(item, repo, old, read)
   try { return read(item.path) } catch (error) {
     if (!(error instanceof InputError) || !/^file not found/.test(error.message)) throw error
@@ -97,17 +100,21 @@ export function hintsOf({ ledger, places }) {
   return [...found.values()].map(({ why, path, ids }) => ({ why, path, ids, text: `${path} ${HINTS[why]} ${ids.join(', ')}` }))
 }
 
-// What was hidden in the recorded quotations, read once more from their sources. It is only used to notice the same value in a new sentence.
+// What was hidden in the recorded lines, read once more from their sources. It is only used to notice the same value elsewhere: in a new sentence, in another line, and when the settings that gave it away are gone.
 export function quotedSecrets(state, repos) {
-  return state.ledger.evidence.filter(item => item.excerpt?.includes(HIDDEN) && item.lines && !item.cut).flatMap(item => {
-    const place = state.places.get(item.id), [from] = place.lines ?? item.lines, repo = repos.get(item.repo ?? '')
-    if (!isAlive(place.state) || (!kindOf(item).own && !repo)) return []
-    try {
-      const bytes = kindOf(item).own ? readFile(locate(state.dir, item.path).full, LIMITS.taskBytes) : item.pinned ? repo.blob(item.commit, item.path) : readFile(locate(repo.root, place.path ?? item.path).full, LIMITS.fileBytes)
-      const { bytes: part, first } = sliceLines(bytes, from, from + item.lines[1] - item.lines[0], 0), lines = unify(decode(part, item.encoding)?.text ?? '').split('\n')
-      return item.excerpt.split('\n').flatMap((shown, i) => hiddenIn(lines[from - first + i] ?? '', shown))
-    } catch (error) { if (error instanceof InputError) return []; throw error }
+  const patient = read => { try { return read() } catch (error) { if (error instanceof InputError) return []; throw error } }
+  // Of a log only the part that was quoted is read.
+  const own = state.ledger.evidence.filter(item => item.excerpt?.includes(HIDDEN) && item.lines && !item.cut && kindOf(item).own).flatMap(item => patient(() => {
+    const [from, to] = item.lines, { bytes, first } = sliceLines(readFile(locate(state.dir, item.path).full, LIMITS.taskBytes), from, to, 0), lines = unify(decode(bytes, item.encoding)?.text ?? '').split('\n')
+    return item.excerpt.split('\n').flatMap((shown, i) => hiddenIn(lines[from - first + i] ?? '', shown))
+  }))
+  const rowsOf = (name, { commit, path, encoding }) => patient(() => {
+    const repo = repos.get(name)
+    if (!repo || (commit && !(repo.git && repo.hasCommit(commit.slice(0, 40))))) return []
+    const bytes = commit ? repo.blob(commit, path) : readFile(locate(repo.root, path).full, LIMITS.fileBytes)
+    return bytes && bytes.length <= LIMITS.fileBytes ? unify((decode(bytes, encoding) ?? decode(bytes))?.text ?? '').split('\n') : []
   })
+  return [...own, ...valuesOf([...marksOf(state).values()], rowsOf)]
 }
 
 // Run the recorded searches again and compare by text, because line numbers shift.

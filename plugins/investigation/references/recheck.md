@@ -23,9 +23,11 @@
 | `@@ line 8, under …` | 続く行の始まりと、それが何の中にあるか（関数、設定の項目、見出し）。`-` は前の行、`+` は今の行 |
 | `a hidden value in it is new or changed` | その行の、伏せた値が変わった。値は出ない |
 | `nothing in it is different` | そのファイルは、比べた版と同じ。`Whatever was not committed then is gone` が付けば、記録したときにあった、コミットしていない変更がなくなっている |
-| `Whatever was not committed when E1 was recorded …` | 記録したときの内容がコミットと同じだったかを確かめられない（コミットしていない変更があった。または、検索に当たる行がなかった）。比べた相手はコミットなので、`recorded in E1:` が出ていれば、それとも読み比べる |
+| `Whatever was not committed when E1 was recorded …` | 記録したときの内容がコミットと同じだったかを確かめられない（コミットしていない変更があった、検索に当たる行がなかった、前の版のプラグインが記録した）。比べた相手はコミットなので、`recorded in E1:` が出ていれば、それとも読み比べる |
 | `… does not hold it` `this folder has no history` `no commit from that time is known` `the version that E1 saw …` | 比べる版がない（例: コミットしたことのないファイル、Git を使っていないフォルダ、取り直した複製）。`recorded in E1:` の行と、今の行を読み比べる。版を取り戻す方法が示されていれば、先にそれを行う。ただし、利用者のリポジトリで `git fetch --unshallow` を自分で動かさず、利用者に頼む。動かしてよいのは、クラウドが用意した使い捨ての複製だけ |
 | `It holds hidden values, and nobody can tell …` | 比べる版がないので、`****` の所は、値が変わっていても同じに見える。そのファイルの値を変えたかを利用者に聞く |
+| `E1 fits 3 places now …` `Only line 8 still fits …` | 引用した文がどの行だったかが、1 つに決まらない。示された行のまわりを見て、引用したときの文脈に合う所があるかを確かめる |
+| `… is empty` `this file cannot be opened now` | ファイルが空になった。または、ほかのプログラムが開いているか、読む権限がない。後者は、閉じてもらってからやり直す |
 | `S1 finds nothing in …` | 検索した語は、今のファイルにない。`as far as it can be read` が付けば、読めない文字の所は分からない |
 | `…[120 more signs]` `… (3 more parts of this line differ)` | 長い行は、違う所の前後だけを出す。その行の、示していない文字の数か、ほかに違う所の数 |
 
@@ -39,7 +41,7 @@
 | `changed` `missing` | 引用した行が変わった、なくなった、読めなくなった。`the same text is in …` は、同じ文がある別のファイル | 影響あり。何が変わったかを見て、頼っている結論を挙げる。結論そのものは変わらないと分かったら、そのことも添える |
 | `around` `ambiguous` `a line next to it changed` | 引用した行は同じだが、まわりが変わった（囲む条件、同じ関数や節のほかの行、置き場所）。または、同じ文が複数あり、どれか決まらない | 違いを見る。意味が変わっていれば影響あり |
 | `S1 5 -> 6` | 検索の結果が変わった。`+` は増えた行、`-` は消えた行。`~` は、仕分けた理由が変わりうる行（場所の意味、コメントの内と外、長い行の示していない部分、伏せた値） | 出た行をすべて見る。結論が変わるなら影響あり |
-| `C1 needs another look` `Q1 needs another look` | その主張か問いが、`:` の後の根拠か検索に頼っている | この行では決めない。`:` の後にある `E1` や `S1` の扱いで決まる。`rests on C2` なら `C2` と同じ |
+| `C1 needs another look` `Q1 needs another look` | その主張か問いが、`:` の後の根拠か検索に頼っている | この行では決めない。`:` の後にある `E1` や `S1` の扱いで決まる。`rests on C2` なら `C2` と同じ。`which was written anew` が付けば、書き直す前の文に頼ったままなので、新しい文に頼るように直す |
 | `… changed outside the function or section around E1` `S1 finds its lines unchanged in 2 file(s) that changed around them` | 引用した行と検索の行は同じだが、同じファイルのほかの所が変わった。結論に関わるかどうかを、スクリプトは決められない | 違いを見る。関わるなら影響あり。見るまで「影響なし」と答えない |
 | `… other remarks, blanks or looks than before …` | 同じファイルの、コメント、空白、見た目の指定だけが変わったように見える | 違いを見て、動くコードの変化が混じっていないかを確かめる。混じっていれば、結論に関わるかを見る |
 | `… holds another hidden value …` `a hidden value … changed` | `****` に伏せた値（例: パスワード、`.env` の値）が変わった | 違いを見て、どの項目かを確かめる。その項目に頼る結論は影響あり |
@@ -50,7 +52,7 @@
 | `S1 finds no file any more` `S1 searches 3 file(s) now, 120 when …` | 検索した範囲のファイルがなくなった、半分未満に減った。0 件のままでも「ない」とは言えない | 影響あり。移った先を手元の検索ツールで探して添える |
 | `E1 quotes the committed version of …, and the folder that was copied holds another one` | 複製した元のフォルダに、コミットしていない変更がある | 影響あり。2 章の操作は複製の中しか見ないので、違いは出ない。調べ直すときは、新しい台帳で、フォルダそのものに `repos` で名前を付けて引用する |
 | `by hand` `as taken` | Web、証言、ログ、データ、実行結果。今とは比べられない | Web のページは、開き直して、引用した文が今もあるかを見る。ほかは照合していないとし、日付と、確かめ直す方法（本人に聞く、取り直す）を示す |
-| `pinned to 1a2b3c4d` | 版を固定した引用。`and the current files differ from it` が付けば、今のファイルに同じ文がない | その版についての結論なら影響なし。今についての結論なら、違いを見て決める |
+| `pinned to 1a2b3c4d` | 版を固定した引用。`and the current files differ from it` が付けば、今のファイルに同じ文がない。`this folder has no history any more` なら、今とは比べられない | その版についての結論なら影響なし。今についての結論なら、違いを見て決める |
 | `not compared: C1 (E1, E2)` | かっこの中の根拠に頼る主張 | この行では決めない。`E1` と `E2` の行の扱いで決まる |
 | `E1 not compared` `S1 not compared` | リポジトリが手元にない | 今の場所を利用者に聞き、`repos` の同じ名前に書いて（`add`）照合し直す。`the copy of … is gone` も出ていれば、その行のコマンドで取り直す |
 | `an older version of the plugin recorded it` `S1 was recorded by an older version` | 前の版のプラグインの記録で、変わったファイルのまわりを比べられない | 違いを見て、引用した箇所と、示されたファイルの行を読み直す。意味が変わっていれば影響あり |

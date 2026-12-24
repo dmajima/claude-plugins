@@ -64,21 +64,21 @@ export function recall(recorded) {
   }
 }
 
-// What stands behind each "****" of a line.
-export function hiddenParts(line, shown) {
+// What stands behind each "****" of a line, or null when the two do not belong together.
+export function hiddenRanges(line, shown) {
   const parts = shown.split(HIDDEN), found = []
   let at = parts[0].length
-  for (const part of parts.slice(1)) {
-    const end = part ? line.indexOf(part, at) : line.length
-    if (end < at) return []
-    found.push(line.slice(at, end))
+  for (const [k, part] of parts.slice(1).entries()) {
+    // The last words end the line. The value before them may hold the same words.
+    const end = k < parts.length - 2 ? line.indexOf(part, at) : line.endsWith(part) ? line.length - part.length : -1
+    if (end < at) return null
+    found.push([at, end])
     at = end + part.length
   }
   return found
 }
+export const hiddenParts = (line, shown) => (hiddenRanges(line, shown) ?? []).map(([from, to]) => line.slice(from, to))
 export const hiddenIn = (line, shown) => hiddenParts(line, shown).filter(isPeculiar)
-// The same for a line of which only a part was kept, with "…" where it was cut.
-export const hiddenInPart = (line, shown) => hiddenParts(line, shown.replace(/^…/, HIDDEN).replace(/…$/, HIDDEN)).slice(shown.startsWith('…') ? 1 : 0, shown.endsWith('…') ? -1 : undefined).filter(isPeculiar)
 
 // A long line was stored in part, with "…" where it was cut.
 export const recallPart = text => recall(text.replace(/^…/, HIDDEN).replace(/…$/, HIDDEN))

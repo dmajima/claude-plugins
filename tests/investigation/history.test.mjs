@@ -133,7 +133,82 @@ describe('history', { concurrency: 8 }, () => {
     await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'conf.js', expect: 'limit: 5000', fact: 'f' }, { id: 'E2', path: 'kana.js', lines: 1, encoding: 'shift_jis', expect: 'ｱｲｳ', fact: 'f' }] })
     put(root, 'kana.js', kana(2)); assert.match(await t.do('history', '--since', 'E2'), /^ {6}1 \/\/ ｱｲｳｴｵｶ\n- {5}2 fee\(1\)\n\+ {5}2 fee\(2\)$/m)
     put(root, 'conf.js', '\n' + '// new\n'.repeat(79) + 'const conf = {\n  limit: 5000,\n  rate: 2\n}\n'); git(root, 'commit', '-qa', '--amend', '-m', 'again'); git(root, 'reflog', 'expire', '--expire=now', '--all'); git(root, 'gc', '-q', '--prune=now')
-    assert.match(await t.do('history', '--since', 'E1'), /is not here any more\nrecorded in E1:\n[^]*\n {8}\+ {2}limit: 5000,\n[^]*\nthe file as it is now:\n@@ line 67\n[^]*\n {5}82 {3}limit: 5000,\n/); put(root, 'conf.js', 'other()\n'); assert.match(await t.do('history', '--since', 'E1'), /\n {8} \}\n$/)
+    assert.match(await t.do('history', '--since', 'E1'), /is not here any more\nrecorded in E1:\n[^]*\n {8}\+ {2}limit: 5000,\n[^]*\nthe file as it is now:\n@@ line 67\n[^]*\n {5}82 {3}limit: 5000,\n/); put(root, 'conf.js', 'other()\n'); assert.match(await t.do('history', '--since', 'E1'), /\n {8} \}\nthe file as it is now:\n@@ line 1\n {6}1 other\(\)\n$/); put(root, 'conf.js', ''); assert.match(await t.do('history', '--since', 'E1'), /\n {8} \}\nthe file as it is now is empty\n$/)
+  })
+
+  // Only the settings told that the word in the program is a secret. The ledger still knows its place.
+  test('what the ledger hid stays hidden in every command, also when the settings that gave it away are gone', async () => {
+    const value = n => ['s3cr', 'etValue', n].join(''), run = async (how, { committed, edited, rotated }) => {
+      const line = (n, more) => `use("${value(n)}", ${more})\nrun()\n`, root = project({ '.gitignore': '/.agent/.local/\n/.env\n', ...(committed && { 'new.js': line(1, 5) }) }); put(root, '.env', `API_KEY=${value(1)}\n`); put(root, 'new.js', line(1, 5))
+      const t = await open(root), quote = { id: 'E1', path: 'new.js', lines: 1, expect: 'use(', fact: 'f' }; await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], ...(how[0] === 'E1' ? { evidence: [quote] } : { scans: [{ id: 'S1', q: 'Q1', find: 'use(' }] }) })
+      if (rotated) put(root, '.env', `API_KEY=${value(2)}\n`); else rmSync(join(root, '.env')); put(root, 'new.js', line(1, edited ? 6 : 5)); put(root, 'other.js', line(1, 7))
+      const since = await t.do('history', '--since', ...how), again = await t.do('recheck'); await t.add({ evidence: [{ ...quote, id: 'E9', path: 'other.js' }], scans: [{ id: 'S9', q: 'Q1', find: 'use("' }] }); const later = await t.do('show', '--q', 'Q1'), all = since + again + later + JSON.stringify(t.ledger())
+      assert.ok(!all.includes(value(1)), JSON.stringify([how, committed, edited, rotated]) + all); assert.match(since, edited ? /\n.{6}1 use\("\*{4}", 6\)/ : /\n {6}1 use\("\*{4}", 5\)/); assert.match(later, /other\.js \(1\)\n.*use\("\*{4}", 7\)/)
+    }
+    for (const how of [['E1'], ['S1', '--path', 'new.js']]) await Promise.all([run(how, {}), run(how, { edited: true }), run(how, { edited: true, rotated: true }), run(how, { committed: true, edited: true })])
+  })
+
+  test('a line that was edited before anybody committed it keeps its value hidden', async () => {
+    const value = n => ['s3cr', 'etValue', n].join(''), root = project({ '.gitignore': '/.agent/.local/\n/.env\n' }), rows = (a, b, c) => ['run()', a, b, c, 'run()', ''].join('\n'); put(root, '.env', [1, 2, 3].map(n => `KEY_${n}=${value(n)}\n`).join('')); put(root, 'new.txt', rows(`use("${value(1)}", 5)`, `name a5 = "${value(2)}"`, `- ${value(3)}`))
+    const t = await open(root); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'new.txt', lines: '2-4', expect: 'use(', fact: 'f' }] }); rmSync(join(root, '.env'))
+    // Other words in front of it, another number in its name, and a remark behind a line that holds nothing else
+    put(root, 'new.txt', '# new\n' + rows(`let x = use("${value(1)}", 6)`, `name a6 = "${value(2)}"`, `- ${value(3)} // seen`)); put(root, 'other.txt', [1, 2, 3].map(value).join('\n') + '\n')
+    const since = await t.do('history', '--since', 'E1'); await t.add({ scans: [{ id: 'S1', q: 'Q1', regex: '\\S', in: ['*.txt'] }] }); const later = await t.do('show', '--q', 'Q1'), all = since + later + await t.do('recheck'); for (const n of [1, 2, 3]) assert.ok(!all.includes(value(n)), n + all)
+    assert.match(since, /\n {6}3 let x = use\("\*{4}", 6\)\n {6}4 name a6 = "\*{4}"\n {6}5 - \*{4} \/\/ seen\n/); assert.match(later, /^other\.txt \(3\)$/m)
+  })
+
+  test('in a folder without an earlier version, a value beside its name is hidden where it stands without it', async () => {
+    const value = ['s3cr', 'etValue'].join(''), plain = realpathSync(mkdtempSync(join(tmpdir(), 'inv-plain-'))), text = n => `export const conf = {\n  password: "${value}",\n  driver: "sesame",\n  secret: "sesame",\n  retries: ${n}\n}\nopen("${value}", ${n})\n`
+    try {
+      put(plain, 'conf.js', text(3)); const t = await open(plain); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'conf.js', lines: 5, expect: 'retries', fact: 'f' }] }); put(plain, 'conf.js', text(4))
+      assert.match(await t.do('history', '--since', 'E1'), /\n {6}2 {3}password: "\*{4}",\n {6}3 {3}driver: "\*{4}",\n {6}4 {3}secret: "\*{4}",\n {6}5 {3}retries: 4\n {6}6 \}\n {6}7 open\("\*{4}", 4\)\nIt holds hidden values, and nobody can tell here whether one of them changed\n$/)
+      put(plain, 'conf.js', ''); assert.match(await t.do('history', '--since', 'E1'), /\n {6}5 {3}retries: 3\nthe file as it is now is empty\n$/)
+    } finally { rmSync(plain, { recursive: true, force: true, maxRetries: 10 }) }
+  })
+
+  test('a long name between the same words as a hidden value is no secret', async () => {
+    const value = ['s3cr', 'etValue'].join(''), text = (name, n) => `make("${name}", ${n})\nmake("NUMERICIDENTIFIER", ${n})\nmake("another-plain-name", 1)\n`, root = project({ '.gitignore': '/.agent/.local/\n/.env\n' }), t = await open(root)
+    put(root, '.env', `API_KEY=${value}\n`); put(root, 'a.js', text(value, 1)); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], scans: [{ id: 'S1', q: 'Q1', find: 'make(' }] }); put(root, 'a.js', text(value, 2))
+    assert.match(await t.do('history', '--since', 'S1', '--path', 'a.js'), /\n {6}1 make\("\*{4}", 2\)\n {6}2 make\("NUMERICIDENTIFIER", 2\)\n {6}3 make\("another-plain-name", 1\)\n/)
+    // Two of them on one line look like one long value.
+    put(root, 'b.js', `make("${value}")\n`); await t.add({ evidence: [{ id: 'E1', path: 'b.js', lines: 1, expect: 'make', fact: 'f' }] }); put(root, 'b.js', `make("${value}")\nmake("notes12.txt") && make("list5.txt")\n`); assert.match(await t.do('history', '--since', 'E1'), /\n {6}1 make\("\*{4}"\)\n {6}2 make\("notes12\.txt"\) && make\("list5\.txt"\)\n/)
+  })
+
+  test('a variable that takes the place of a password is shown, and so is a line beside a list of hidden values', async () => {
+    const value = n => ['s3cr', 'etValue', n].join(''), yml = to => `db:\n  environment:\n    MYSQL_PASSWORD: ${to}\n    TZ: Asia/Tokyo\n`, json = n => `{\n  "name": "shop",\n  "fee-rule": "free from ${n}000 yen",\n  "tokens": [\n    "${value(1)}",\n    "${value(2)}"\n  ]\n}\n`, list = n => `fees:\n  - okinawa ${n} yen\n  - from 2026-10-01\npasswords:\n  - ${value(1)}\n`
+    const root = project({ 'compose.yml': yml(value(1)), 'conf.json': json(5), 'list.yml': list(1200) }), t = await open(root), came = async id => (await t.do('history', '--since', id)).split('\n').filter(row => /^[+-]/.test(row)).map(row => row[0] + row.slice(8).trimStart())
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'compose.yml', lines: 4, expect: 'Asia', fact: 'f' }, { id: 'E2', path: 'conf.json', lines: '4-5', expect: 'tokens', fact: 'f' }, { id: 'E3', path: 'list.yml', lines: '4-5', expect: 'passwords', fact: 'f' }, { id: 'E4', path: 'compose.yml', lines: 3, expect: 'MYSQL', fact: 'f' }] })
+    for (const to of ['${MYSQL_PASSWORD}', '${DB_PASSWORD:}', '${{ secrets.DB_PASSWORD }}', 'null', '""', 'changeme']) { put(root, 'compose.yml', yml(to)); for (const id of ['E1', 'E4']) assert.deepEqual(await came(id), ['-MYSQL_PASSWORD: ****', '+MYSQL_PASSWORD: ' + to]) }
+    put(root, 'compose.yml', yml(value(3))); assert.deepEqual(await came('E1'), ['-MYSQL_PASSWORD: ****', '+MYSQL_PASSWORD: **** (a hidden value in it is new or changed)'])
+    put(root, 'conf.json', json(8)); assert.deepEqual(await came('E2'), ['-"fee-rule": "free from 5000 yen",', '+"fee-rule": "free from 8000 yen",']); put(root, 'list.yml', list(1500)); assert.deepEqual(await came('E3'), ['-- okinawa 1200 yen', '+- okinawa 1500 yen'])
+  })
+
+  test('a long quotation is shown to its end, and when it fits many places, that is said', async () => {
+    const rows = Array.from({ length: 120 }, (_, i) => `step(${i + 1})`), block = i => [`function f${i}() {`, `  a(${i})`, '  return member ? 0 : 550', `  b(${i})`, '}', '', '', ''], all = Array.from({ length: 20 }, (_, i) => block(i)).flat(), root = project(), t = await open(root)
+    put(root, 'long.js', rows.join('\n') + '\n'); put(root, 'many.js', all.join('\n') + '\n'); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'long.js', lines: '41-80', expect: 'step(41)', fact: 'f' }, { id: 'E2', path: 'many.js', lines: 123, expect: 'member', fact: 'f' }] })
+    put(root, 'long.js', rows.with(69, 'stop(70)').join('\n') + '\n'); const long = await t.do('history', '--since', 'E1'); assert.match(long, /\nthe file as it is now:\n@@ line 26\n {5}26 step\(26\)\n[^]*\n {5}70 stop\(70\)\n[^]*\n {5}95 step\(95\)\n$/); assert.match(await t.do('history', '--since', 'E1', '--limit', '20'), /\n\.\.\. \d+ more\. Raise --limit\n$/)
+    const now = all.toSpliced(120, 4, 'function other() {', '  other(1)', '  return member ? 0 : 550', '  other(2)'); put(root, 'many.js', ['// 1', '// 2', '// 3', '// 4', '// 5', ...now].join('\n') + '\n'); assert.match(await t.do('recheck'), /^E2 ambiguous: many\.js:123$/m)
+    assert.match(await t.do('history', '--since', 'E2'), /\nE2 fits 20 places now, and nobody can tell which one was quoted: line 104, 112, 120, 128, 136 and others\. The closest one is shown\nthe file as it is now:\n@@ line 105\n[^]*\n {4}120 {3}return member \? 0 : 550\n/)
+    // Of two equal lines one is gone, and the other one has new neighbours.
+    put(root, 'two.js', 'function a() {\n  return 550\n}\nfunction b() {\n  return 550\n}\n'); await t.add({ evidence: [{ id: 'E3', path: 'two.js', lines: 5, expect: 'return', fact: 'f' }] }); put(root, 'two.js', 'x()\ny()\n  return 550\nz()\n'); assert.match(await t.do('history', '--since', 'E3'), /\nOnly line 3 still fits, and nobody can tell whether it is the one that E3 quoted\nthe file as it is now:\n@@ line 1\n/)
+  })
+
+  test('a long line in which nearly everything is another one is shown in part, and a large commit is cut off', async () => {
+    const prices = n => JSON.stringify({ items: Array.from({ length: 2500 }, (_, i) => ({ id: 1000 + i, price: i * n })) }) + '\n', root = project({ 'prices.json': prices(7), 'table.csv': Array.from({ length: 900 }, (_, i) => `${i};${'a '.repeat(250)}`).join('\n') + '\n' }), t = await open(root)
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'prices.json', lines: 1, expect: 'items', fact: 'f' }] }); put(root, 'prices.json', prices(11))
+    for (const row of (await t.do('history', '--since', 'E1')).split('\n').filter(row => /^[+-]/.test(row))) { assert.match(row, /…\[\d{5} more signs\]….+… \(\d{3,4} more parts of this line differ\)$/); assert.ok(row.length < 1500, String(row.length)) }
+    put(root, 'table.csv', Array.from({ length: 900 }, (_, i) => `${i};${'b '.repeat(250)}`).join('\n') + '\n'); const sha = commit(root, 'again'), out = await t.do('history', '--commit', sha, '--path', 'table.csv'); assert.equal(out.split('\n').at(-2), '... 1605 more'); assert.equal(out.split('\n').length, 203)
+  })
+
+  test('a search that found half-width kana, a commit that only took lines away and a folder that lost its history are shown as well', async context => {
+    const kana = n => Buffer.concat([Buffer.from('* '), Buffer.from([0xb1, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6]), Buffer.from(`\nFEE ${n}\n`)]), steps = Array.from({ length: 80 }, (_, i) => `step(${i + 1})`), root = project({ 'a.cbl': kana(1), 'a.js': steps.join('\n') + '\n' })
+    git(root, 'tag', 'v1'); put(root, 'a.js', steps.toSpliced(39, 2).join('\n') + '\n'); const sha = commit(root, 'shorter'), t = await open(root)
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'a.js', expect: 'step(40)', fact: 'f' }, { id: 'E2', path: 'docs/spec.md', at: 'v1', lines: 1, expect: '5000', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'ｱｲｳ' }] })
+    put(root, 'a.cbl', kana(2)); assert.match(await t.do('history', '--since', 'S1', '--path', 'a.cbl'), /\n {6}1 \* ｱｲｳｴｵｶ\n- {5}2 FEE 1\n\+ {5}2 FEE 2\n$/)
+    // The folder was handed on without its history, outside of any repository.
+    const bare = realpathSync(mkdtempSync(join(tmpdir(), 'inv-plain-'))); context.after(() => rmSync(bare, { recursive: true, force: true, maxRetries: 10 })); cpSync(root, bare, { recursive: true, filter: from => !/[\\/]\.git$/.test(from) })
+    const look = (...args) => ok(bare, ...args, '--task', t.task); assert.match(await look('history', '--since', 'E1'), /\n {8}-step\(40\)\n[^]*\nthe file as it is now:\n@@ line 23\n {5}23 step\(23\)\n[^]*\n {5}39 step\(39\)\n {5}40 step\(42\)\n/)
+    assert.match(await look('recheck'), /^E2 as taken: docs\/spec\.md:1 \(pinned to \w{8}, and this folder has no history any more\)$/m); assert.match(await look('history', '--since', 'E2'), /^docs\/spec\.md: this folder has no history\nrecorded in E2:\n {6}1 free from 5000\nthe file as it is now:\n@@ line 1\n {6}1 free from 5000\n$/)
   })
 
   test('a hidden value that went elsewhere, changed places or was written without its name is told and stays hidden', async () => {

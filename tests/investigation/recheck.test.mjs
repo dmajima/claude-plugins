@@ -1,7 +1,9 @@
 // Old investigations against the present state of the repository.
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
@@ -12,7 +14,7 @@ import { base, commit, fails, fee, git, ok, open, project, put, q, result, sourc
 // Give the hits of a ledger the form that an older version of the plugin wrote: digests of another reading, and none of the program alone.
 const sum = text => createHash('sha256').update(text).digest('hex')
 function age(t, reading) {
-  const rows = readFileSync(join(t.dir, t.ledger().hits), 'utf8').replace(/"(scope|file)":"6:/g, `"$1":"${reading}:`).replace(/,"code":"[^"]*"/g, ''), hits = `hits-${sum(rows).slice(0, 12)}.jsonl`
+  const rows = readFileSync(join(t.dir, t.ledger().hits), 'utf8').replace(/"(scope|file)":"7:/g, `"$1":"${reading}:`).replace(/,"code":"[^"]*"/g, ''), hits = `hits-${sum(rows).slice(0, 12)}.jsonl`
   writeFileSync(join(t.dir, hits), rows); rewrite(t, ledger => { ledger.hits = hits })
 }
 function rewrite(t, change) {
@@ -515,6 +517,21 @@ describe('recheck', { concurrency: 8 }, () => {
     // Only a copy can be taken again.
     assert.match(await t.do('history', '--since', 'E1'), /^conf\.js: the version that E1 saw \(\w{10}\) is not here any more\nrecorded in E1:\n {6}5 {3}return 550\nthe file as it is now:\n@@ line 1\n[^]*\n {6}2 {3}apiKey: "\*{4}"\n/)
     const out = await t.do('recheck'); assert.match(out, /^conf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1$/m); assert.match(out, /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell/m); assert.match(out, /^api conf\.js changed outside the function or section around E2$/m)
+  })
+
+  test('an answer that rests on the earlier wording of a claim is affected as well', async () => {
+    const root = project({ 'a.js': 'fee(5000)\nrate(1)\n' }), t = await open(root); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q', answer: 'C3' }], evidence: [{ id: 'E1', path: 'a.js', lines: 1, expect: 'fee', fact: 'f' }, { id: 'E2', path: 'a.js', lines: 2, expect: 'rate', fact: 'f' }], claims: [{ id: 'C1', q: 'Q1', text: 'one', supports: ['E1'] }, { id: 'C3', q: 'Q1', text: 'the answer', supports: ['C1', 'E2'] }] })
+    await t.do('brief', '--for', 'claim-refuter', '--targets', 'C1'); await t.add({ reviews: [{ brief: 'B1', target: 'C1', verdict: 'weakened', tried: ['t'], opened: ['a.js:1'], note: 'n' }] }); await t.add({ claims: [{ id: 'C2', q: 'Q1', text: 'one, for guests', supports: ['E1'], replaces: 'C1' }] })
+    put(root, 'a.js', 'fee(8000)\nrate(1)\n'); const out = await t.do('recheck'); assert.match(out, /^C3 needs another look: rests on C1, which was written anew \(E1 changed\)$/m); assert.match(out, /^C2 needs another look: E1 changed$/m); assert.doesNotMatch(out, /^C1 needs another look|no claim is affected/m)
+  })
+
+  test('a file that another program holds open is named, and the rest is still compared', async context => {
+    const root = project({ 'a.js': 'fee(1)\n', 'b.js': 'fee(2)\n' }), t = await open(root), full = join(root, 'a.js'); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'a.js', lines: 1, expect: 'fee', fact: 'f' }, { id: 'E2', path: 'b.js', lines: 1, expect: 'fee', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'fee' }] })
+    if (process.platform === 'win32') {
+      const holder = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$f = [IO.File]::Open($env:HELD, "Open", "Read", "None"); "ready"; Start-Sleep 60'], { env: { ...process.env, HELD: full }, stdio: ['ignore', 'pipe', 'ignore'] }); context.after(() => holder.kill()); await once(holder.stdout, 'data')
+    } else if (process.getuid()) chmodSync(full, 0); else return context.skip('nothing is closed to this user')
+    put(root, 'b.js', 'fee(3)\n'); const out = await t.do('recheck'); assert.match(out, /^E1 missing: a\.js:1 \(this file cannot be opened now\. .+\)$/m); assert.match(out, /^E2 changed: b\.js:1$/m); assert.match(out, /^S1 cannot read 1 more file\(s\): a\.js \(cannot be opened\)$/m)
+    for (const args of [['E1'], ['S1', '--path', 'a.js']]) assert.match(await t.do('history', '--since', ...args), /^a\.js: this file cannot be opened now\. /)
   })
 
   test('of many new lines the first ones are shown, and the files of the others are named', async () => {

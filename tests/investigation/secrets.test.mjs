@@ -155,6 +155,19 @@ test('keys are known by their shape, wherever they stand', () => {
   assert.equal(mask(`https://x.example/c?sv=1&sig=${V}%3D&x=1`, { path: 'a.js' }), 'https://x.example/c?sv=1&sig=****&x=1')
 })
 
+test('a file holds captions when it is named after a language, and not after anything else of two letters', () => {
+  for (const path of ['config/db.yml', 'db-dev.yml', 'db_prod.properties', '.github/workflows/ci.yml', 'qa.properties', 'my-app.yml', 'deploy/values/prod.yaml', 'chart/values.yaml']) assert.equal(mask('password: opensesame', { path }), 'password: ****', path)
+  for (const [path, line] of [['config/db.json', '"password": "opensesame"'], ['config/db.php', "'password' => 'opensesame'"]]) assert.equal(mask(line, { path }), line.replace('opensesame', '****'), path)
+  leaves(['ja.yml', 'pt_BR.properties', 'zh-Hant.yml', 'es-419.yml', 'config/locales/db.yml'].map(path => [path, 'password: Passwort'])); leaves([['app/res/values-ja/strings.xml', '<string name="password">Passwort</string>'], ['pt-BR.json', '"password": "Senha"']])
+  // What nobody writes by hand is no caption.
+  for (const path of ['ja.yml', 'en-US.properties', 'config/locales/en.yml']) assert.equal(mask('password: ' + V, { path }), 'password: ****', path)
+})
+
+test('many known values are looked for at once, and the longest one counts', () => {
+  const known = Array.from({ length: 60 }, (_, i) => V + 'x'.repeat(i % 3) + i), text = `a(${known[7]}) b(${known[59]}) c(${V}) ${known[0]}${known[1]}\nd ${known[31]}`
+  assert.equal(mask(text, { path: 'a.js', known }), `a(****) b(****) c(${V}) ****\nd ****`); assert.equal(mask(text, { path: 'a.js', known: known.slice(0, 8) }), `a(****) b(****9) c(${V}) ****\nd ${known[31]}`)
+})
+
 test('names, captions, rules and references are left alone', () => leaves([
   ['locales/de.json', '"password": "Passwort"'], ['a.js', 'headers: { Authorization: getToken() }'], ['a.md', 'Set the token, then the name\nfoo, bar12345x\n'], ['a.js', 'password, name\nopensesame, b'], ['a.txt', 'cannot pass it to @V@()'], ['a.js', "help('use --password when asked')"], ['a.md', '- pass = case-11'], ['a.md', '| password | the word of the user |'], ['a.md', '| token | note |\n|---|---|\n| csrf | x |'],
   ['a.md', '```js\npassword = getPassword();\n```'], ['a.md', '```\nx\n```\npassword: must hold a digit\n'], ['a.md', '| password | x |\n| opensesame words | y |'],
@@ -240,7 +253,7 @@ test('a sentence of the notes may name a secret, but not spell it', () => {
 
 test('what stands behind the stars can be told from the untouched line', () => {
   assert.deepEqual(hiddenIn(`a: ${V} b: ${V}2 c`, 'a: **** b: **** c'), [V, V + '2'])
-  assert.deepEqual([hiddenIn('a: word', 'a: ****'), hiddenIn('other', 'a: **** b'), hiddenIn(`a: ${V}`, 'a: ****')], [[], [], [V]])
+  assert.deepEqual([hiddenIn('a: word', 'a: ****'), hiddenIn('other', 'a: **** b'), hiddenIn(`a: ${V}`, 'a: ****')], [[], [], [V]]); assert.deepEqual([hiddenIn(`f("${V}")${V}")`, 'f("****")'), hiddenIn(`a: ${V} b`, 'a: **** c')], [[`${V}")${V}`], []])
   assert.deepEqual(['postgres', 'admin1', 'hunter2x', 'correcthorsebattery', 'winter-sale-2'].map(isPeculiar), [false, false, true, true, true])
 })
 

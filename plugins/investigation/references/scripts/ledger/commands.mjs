@@ -394,16 +394,17 @@ const operations = {
     // What this command cannot weigh, it has to name.
     const hinted = beside.length + again.hints.length > 0
     const { claims, questions } = evaluate(ledger, state.hits, state.states)
-    // What was written anew speaks for itself. Its earlier wording is nobody's answer any more.
-    const affected = new Map()
+    // What was written anew speaks for itself. Its earlier wording is nobody's answer any more, and is not named. A claim that still rests on that wording is affected all the same.
+    const affected = new Map(), isOld = id => Boolean(claims.get(id)?.replacedBy)
     for (let grown = true; grown;) {
       grown = false
       for (const c of ledger.claims) {
-        if (affected.has(c.id) || claims.get(c.id).replacedBy) continue
-        const why = basisOf(c, ledger).flatMap(key => changed.has(key) ? [changed.get(key)] : affected.has(key) ? [`rests on ${key}`] : [])
+        if (affected.has(c.id)) continue
+        const why = basisOf(c, ledger).flatMap(key => changed.has(key) ? [changed.get(key)] : !affected.has(key) ? [] : [isOld(key) ? `rests on ${key}, which was written anew (${affected.get(key).join('; ')})` : `rests on ${key}`])
         if (why.length) { affected.set(c.id, why); grown = true }
       }
     }
+    const named = [...affected].filter(([key]) => !isOld(key))
     // A search that no claim cites still guards the answer: new lines may override the quoted ones.
     const loose = ledger.scans.filter(s => changed.has(s.id) && !ledger.claims.some(c => !claims.get(c.id).replacedBy && basisOf(c, ledger).includes(s.id)))
     // Nothing here can tell whether a page or a person still says the same, or whether a value that was taken from a database is still there.
@@ -412,13 +413,13 @@ const operations = {
     const say = id => `  ${id}: ${quote(ledger.claims.find(c => c.id === id))}`
     print(`${ledger.id} "${ledger.title}" recorded at ${ledger.base?.commit?.slice(0, 10) ?? 'no commit'}, now ${task.repo.head?.slice(0, 10) ?? 'no commit'}`, notices,
       `${ledger.evidence.length} evidence, ${ledger.scans.length} scan(s) compared`, lines.length ? lines : 'nothing changed',
-      [...affected].flatMap(([key, why]) => [`${key} needs another look: ${why.join('; ')}`, say(key)]), loose.map(s => `${s.q} needs another look: ${changed.get(s.id)}. No claim cites it, but it guards the answer`),
+      named.flatMap(([key, why]) => [`${key} needs another look: ${why.join('; ')}`, say(key)]), loose.map(s => `${s.q} needs another look: ${changed.get(s.id)}. No claim cites it, but it guards the answer`),
       byHand.length ? `not compared: ${byHand.join(', ')}. These rest on pages, statements, results, data or a fixed version${[...state.places.values()].some(place => place.blind) ? ', or on lines that an older version of the plugin recorded without those around them' : ''}${[...state.states.values()].includes('away') ? ', or on a repository that is not here' : ''}. To speak about today, take them again` : null,
-      affected.size || loose.length ? null : `no claim is affected${byHand.length ? ' by the files' : ''}${hinted ? ', as far as the lines around the quotations tell' : ''}`,
+      named.length || loose.length ? null : `no claim is affected${byHand.length ? ' by the files' : ''}${hinted ? ', as far as the lines around the quotations tell' : ''}`,
       [(changed.size > 0 || hinted) && 'To see what changed: history --since E1, or history --since S1 --path <file>', hinted && 'Whether an answer rests on what changed elsewhere cannot be told here'].filter(Boolean).join('. ') || null,
       questions.flatMap(q => {
         const { answer } = ledger.questions.find(item => item.id === q.id), aside = answer ? open(answer, 'manual', 'taken') : []
-        return [`${stateOf(q)} ${aside.length ? `as far as it was compared. Not compared with today: ${aside.join(', ')}` : 'against the current files'}`, ...(answer ? [...(affected.has(answer) ? [] : [say(answer)]), `  rests on ${some(restsOn(answer, ledger).filter(key => !key.startsWith('C')).map(key => placeOf(key, state)), 12) || 'nothing'}`] : [])]
+        return [`${stateOf(q)} ${aside.length ? `as far as it was compared. Not compared with today: ${aside.join(', ')}` : 'against the current files'}`, ...(answer ? [...(named.some(([key]) => key === answer) ? [] : [say(answer)]), `  rests on ${some(restsOn(answer, ledger).filter(key => !key.startsWith('C')).map(key => placeOf(key, state)), 12) || 'nothing'}`] : [])]
       }), 'The old ledger was not changed')
   },
 

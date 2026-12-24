@@ -79,7 +79,7 @@ export function place(lines, item) {
   if (total) for (let start = 1; start <= last; start++) if (!found.includes(start) && score(start) > other) { other = score(start); rival = start }
   if (other && other >= best) return loose.includes(rival) ? at('spaces', rival) : { state: 'changed' }
   if (home && found.length >= item.copies) return at('same', from)
-  const doubt = { state: 'ambiguous', lines: found.slice(0, 5) }
+  const doubt = { state: 'ambiguous', lines: found.toSorted((a, b) => Math.abs(a - from) - Math.abs(b - from)).slice(0, 5), many: found.length }
   const top = found.filter(start => score(start) === best)
   if (top.length > 1) return doubt
   // One of several copies is gone: only an untouched neighbourhood tells which one is left.

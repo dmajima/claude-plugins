@@ -62,7 +62,9 @@ const programs = new Set(('c cc cpp cxx h hpp hh m mm rs proto thrift sol zig cs
 // A program fills these in, and they become what stands before the ending: config.yml.erb
 const fillers = new Set('erb ejs liquid twig j2 jinja jinja2 njk hbs handlebars mustache tmpl gotmpl tpl'.split(' '))
 const prose = new Set('md markdown mdx rst adoc asciidoc org'.split(' '))
-const CAPTIONS = /(?:^|\/)(?:locales?|i18n|l10n|lang|languages?|translations?|messages|values(?:-[\w+-]+)?)\/|(?:^|\/)(?:messages?|labels?|strings|texts?|validation)(?:[-_.][\w-]+)*\.(?:properties|json|ya?ml|php|xml)$|\.(?:po|pot|resx|strings|arb|xlf|xliff|ftl)$|(?:^|\/)[a-z]{2}(?:[-_][a-z]{2,4})?\.(?:json|ya?ml|properties|php)$/i
+// A file that is named after a language holds captions. db.yml, ci.yml and qa.properties are named after something else, and so is the folder "values" of a chart. Only the one below "res" belongs to an app.
+const LANGUAGES = 'af|am|ar|az|be|bg|bn|bs|ca|cs|cy|da|de|el|en|eo|es|et|eu|fa|fi|fr|ga|gl|gu|he|hi|hr|hu|hy|id|is|it|ja|ka|kk|km|kn|ko|ky|lo|lt|lv|mk|ml|mn|mr|ms|my|nb|ne|nl|nn|no|pa|pl|ps|pt|ro|ru|si|sk|sl|sq|sr|sv|sw|ta|te|th|tl|tr|uk|ur|uz|vi|zh|zu'
+const CAPTIONS = new RegExp(R`(?:^|\/)(?:locales?|i18n|l10n|lang|languages?|translations?|messages|res\/values(?:-[\w+-]+)?)\/|(?:^|\/)(?:messages?|labels?|strings|texts?|validation)(?:[-_.][\w-]+)*\.(?:properties|json|ya?ml|php|xml)$|\.(?:po|pot|resx|strings|arb|xlf|xliff|ftl)$|(?:^|\/)(?:${LANGUAGES})(?:[-_](?:[a-z]{2}|hans|hant|latn|cyrl|arab|419))?\.(?:json|ya?ml|properties|php)$`, 'i')
 export const isTable = path => /\.(?:csv|tsv)$/i.test(path)
 function kindOf(path, text) {
   const base = path.split('/').at(-1), endings = base.toLowerCase().split('.').slice(1), own = endings.filter(ending => !fillers.has(ending))
@@ -90,6 +92,15 @@ function endOf(text, from, to, open = text[from - 1]) {
   }
   return to + /^(?:[^\s"'`,;&|<>()[\]{}\\\x80-\uffff]|[^\s\w\\\x80-\uffff](?![\s,;)\]}>"'`]|$|\w{1,6};|["']?[\w.-]{1,40}(?: [\w.-]{1,40})?["']?\s*[=:]))*/.exec(text.slice(to, to + 300))[0].length
 }
+
+// Look for many words at once: by their first two signs, then by their lengths, the longest first. A search may have met thousands of values.
+export function finder(words) {
+  const heads = new Map()
+  for (const word of words.keys()) { const head = word.slice(0, 2); heads.set(head, (heads.get(head) ?? new Set()).add(word.length)) }
+  for (const [head, sizes] of heads) heads.set(head, [...sizes].sort((a, b) => b - a))
+  return (line, at) => { for (const size of heads.get(line.slice(at, at + 2)) ?? []) { const word = line.slice(at, at + size); if (words.has(word)) return word } }
+}
+const finders = new WeakMap()
 
 // people: a log, data or a statement. notes: a sentence that an author wrote. head: the first line of a table that is shown in part.
 export function findSpans(text, { path = '', people = false, known = [], notes = false, head } = {}) {
@@ -134,7 +145,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
       // On a page, the words between its tags
       else if (talks && !people) for (const { 0: part, index } of rows[i].matchAll(/[^<>]+(?=<|$)/g)) words(part, starts[i] + index)
       if (said) { inSentence(said.groups.said, starts[i] + said.indices.groups.said[0], add, { code: true }); words(said.groups.said, starts[i] + said.indices.groups.said[0]) }
-      nearName(rows[i], starts[i], add, { whole: kind === 'settings' || kind === 'shell' || Boolean(fenced?.has(i)) })
+      nearName(rows[i], starts[i], add, { whole: ['settings', 'shell', 'captions'].includes(kind) || Boolean(fenced?.has(i)) })
       underName(rows, i, starts, add)
     }
   }
@@ -144,7 +155,12 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
     for (const match of text.matchAll(card)) if (luhn(match[0].replace(/\D/g, ''))) add(match.index, match[0])
     for (const match of text.matchAll(phone)) if (/^(?:0[1-9]\d{8,9}|81[1-9]\d{8,9}|(?!0|81)\d{10,13})$/.test(match[0].normalize('NFKC').replace(/\D/g, ''))) { const open = /^\((?!.*\))/.test(match[0]) ? 1 : 0; add(match.index + open, match[0].slice(open)) }
   }
-  for (const value of known) for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + value.length)) found.push([at, at + value.length])
+  if (known.length < 20) for (const value of known) for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + value.length)) found.push([at, at + value.length])
+  else {
+    if (!finders.has(known)) finders.set(known, finder(new Map(known.map(value => [value, true]))))
+    const find = finders.get(known)
+    for (let at = 0; at < text.length;) { const value = find(text, at); if (value) found.push([at, at + value.length]); at += value?.length ?? 1 }
+  }
   // Several rules may see the same value, one of them more of it than another.
   const merged = []
   for (const [start, end] of found.sort((a, b) => a[0] - b[0])) {

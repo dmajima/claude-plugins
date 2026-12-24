@@ -6,7 +6,7 @@ import { digest, hideValues, isEnvFile } from './files.mjs'
 import { HIDDEN, mask } from './mask.mjs'
 
 // Which lines count is a decision of this file. When it changes, this number grows, and digests of the old kind are not compared any more.
-const READING = '6:'
+const READING = '7:'
 export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(READING))
 
 // Blanks inside a text are a part of it, and a wide blank is a character like any other.
@@ -280,7 +280,7 @@ function outline(lines, path) {
       if (literal.size) inList(at, [start, ...[...literal].map(head => head.from)], add)
     }
     // What a framework gets to know about a class, such as its page and its parts, says nothing about one of its methods. Its address and its guards do.
-    for (const head of heads) for (const { from, to } of badges(head.from)) if (isHolder(head) && /\(\s*\{$/.test(bare[from].trimEnd())) { for (let i = from; i <= to; i++) if (i === from || guarding.test(plain[i]) || condition.test(plain[i])) add({ from: i, to: i }) } else add({ from, to })
+    for (const head of heads) for (const { from, to } of badges(head.from)) if (isHolder(head) && /\(\s*\{$/.test(bare[from].trimEnd())) { for (let i = from; i <= to; i++) if (i === from || guarding.test(plain[i]) || condition.test(plain[i])) add({ from: i, to: i > from && /[[({]$/.test(bare[i].trimEnd()) ? Math.min(closes()[i], to) : i }) } else add({ from, to })
     if (outer) {
       const from = branches(outer).at(-1)?.from ?? outer.from
       badges(from).forEach(add)
