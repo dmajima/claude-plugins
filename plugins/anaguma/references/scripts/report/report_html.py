@@ -205,7 +205,8 @@ class Page(object):
         return '<figure class="code"><figcaption>%s</figcaption><pre tabindex="0"><code>%s</code></pre></figure>' % (self._label(item.label), self._code(item))
 
     def _code(self, item):
-        """コード。引用には対象のファイルの行番号を、差分には足した行と消した行の印（行頭の + と -）と色を付ける"""
+        """コード。引用には対象のファイルの行番号を、差分には足した行と消した行の印（行頭の + と -）と色を付ける。改行は文字としても残す
+        （スタイルを外して表示する所や、文だけを取り出す道具で、行がつながらないように）"""
         plain = mask.mask(mask.scrub(str(item.text)))
         self.texts.append(plain)
         numbered = item.start is not None and plain.count("\n") == item.text.count("\n")
@@ -217,7 +218,7 @@ class Page(object):
         for index, line in enumerate(lines):
             kind = ("add" if line.startswith("+") else "del" if line.startswith("-") else None) if item.lang == "diff" else None
             mark = ' data-n="%d"' % (item.start + index) if numbered else ""
-            out.append("<span%s%s>%s</span>" % (' class="%s"' % kind if kind else "", mark, html.escape(line, quote=True) or " "))
+            out.append("<span%s%s>%s\n</span>" % (' class="%s"' % kind if kind else "", mark, html.escape(line, quote=True)))
         return "".join(out)
 
     def _list(self, items, bare=False):

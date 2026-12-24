@@ -81,7 +81,7 @@ def caveat(labelled=True, reproduced=False):
     """影響の文に必ず添える断り。labelled=False は、見出しを付けずに文だけを出す所（HTML）。reproduced=True は、検証環境で再現した指摘を含むとき"""
     subject = "「放置したときの影響」" if labelled else "「…おそれがあります」の文"
     tried = "、検証環境で再現したもののほかは" if reproduced else ""
-    return "%sは、一般に起こり得ることの説明です。弱点の場所はコードと依存の記録で確かめましたが、この対象で実際に起きるかは%s試していません" % (subject, tried)
+    return "%sは、一般に起こり得ることの説明です。弱点の場所は確かめましたが、この対象で実際に起きるかは%s試していません" % (subject, tried)
 
 
 def of(viewpoint_id):

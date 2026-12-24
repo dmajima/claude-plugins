@@ -90,6 +90,7 @@ MODE_LABELS = {"audit": "診断（audit）", "retest": "再確認（retest）"}
 WHO_LABELS = {"static": "開発の担当者", "config": "開発と運用の担当者", "deps": "依存関係を管理する開発の担当者"}
 # 顧客の資産の報告書に添える、「誰が」の読み方（どちらの会社かは決めていない）
 WHO_NOTE = "。「誰が」は役割です。どちらの会社が行うかは、契約と体制に合わせて決めてください"
+READ_NAMES = {"static": "コード", "config": "設定", "deps": "依存の記録"}  # 診断の種類ごとの、読んだ物の名前
 # 該当箇所に要ること（findings.need_of）の言い方。結論に、この順に並べる
 NEED_LABELS = (
     (findings_mod.NEED_FIX, "直す場所"),
@@ -755,10 +756,17 @@ class Report(sections.ReportSections):
         return text + self.accepted_sentence()
 
     def method_sentence(self):
-        """どう調べたかの文（読み方の先頭に置く）。人の確認・動いているシステム・悪用の有無について、調べていないことを先に書く"""
+        """どう調べたかの文（読み方の先頭に置く）。人の確認・動いているシステム・悪用の有無について、調べていないことを先に書く。
+        読んだ物は、この実行で行った診断の種類だけを書く（選んでいない種類や、診断するファイルが無かった種類まで読んだと読まれないように）"""
+        cov = self.coverage
+        read = []
+        if cov["kind"] == "audit" and not self.m["report_only"]:
+            read = [READ_NAMES[area] for area in coverage.AREAS if cov["area_status"][area]["status"] == "performed" and not self._no_files(area)]
         sent = _count(_dict(self.m["collation"]).get("sent"))
         tried = "動いている検証環境へ送った確かめの要求は %d 件です" % sent if sent else "動いているシステムに要求は送っていません"
-        return "AI がリポジトリの中身（コード・設定・依存の記録）を読んで行った診断です。人の専門家による確認は含みません。%s。実際に悪用されたかどうかは調べていません。" % tried
+        return "AI がリポジトリの中身%sを読んで行った診断です。人の専門家による確認は含みません。%s。実際に悪用されたかどうかは調べていません。" % (
+            "（%s）" % _join(read) if read else "", tried
+        )
 
     def coverage_shares(self):
         """観点表の項目の内訳 [(判定できた・未実施・対象外の数)]。診断の報告書だけ（再確認と、報告書だけの実行は None）"""

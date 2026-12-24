@@ -331,11 +331,29 @@ class Conclusion(HtmlCase):
 
     def test_how_it_was_done_comes_first(self):
         """結論の読み方の先頭で、AI が読んだこと・人の専門家の確認が無いこと・動いているシステムと悪用の有無を調べていないことを書く"""
-        page = self.render(CUSTOMER)[1]
-        reading = page[page.index('<div class="reading">') :]
-        first = re.search("<li>([^<]+)</li>", reading).group(1)
-        for word in ("AI がリポジトリの中身", "人の専門家による確認は含みません", "動いているシステムに要求は送っていません", "実際に悪用されたかどうかは調べていません"):
-            self.assertIn(word, first)
+
+        def first_line(spec):
+            page = self.render(spec)[1]
+            return re.search("<li>([^<]+)</li>", page[page.index('<div class="reading">') :]).group(1)
+
+        line = first_line(CUSTOMER)
+        for word in ("人の専門家による確認は含みません", "動いているシステムに要求は送っていません", "実際に悪用されたかどうかは調べていません"):
+            self.assertIn(word, line)
+        # 読んだ物は、この実行で行った診断の種類だけ（診断するファイルが無かった種類も除く）。再確認と、報告書だけの実行では、種類を書かない
+        coverage = [["VP-ASW-01", "finding", None], ["VP-INC-FW-01", "clean", None]]
+        nothing = {"work": {"phases": {"config": {"planned": True, "packets": 0}}}}
+        for args, tmp, read in (
+            ({"areas": ["static", "deps", "config"]}, {}, "（コード・設定・依存の記録）"),
+            ({"areas": ["static", "deps", "config"]}, nothing, "（コード・依存の記録）"),
+            ({"areas": ["static", "deps"]}, {}, "（コード・依存の記録）"),
+            ({"areas": ["config"]}, {}, "（設定）"),
+            ({"report_only": True, "areas": []}, {}, ""),
+        ):
+            with self.subTest(args=args, tmp=sorted(tmp)):
+                line = first_line({"asset": "self", "args": args, "findings": MIXED[:1], "events": [{"name": "ledger_ingest", "coverage": coverage}], "tmp": tmp})
+                self.assertTrue(line.startswith("AI がリポジトリの中身%sを読んで行った診断です。" % read), line)
+        line = first_line({"asset": "self", "mode": "retest", "findings": MIXED[:1], "events": [{"name": "retest_selected", "finding_ids": [1]}]})
+        self.assertTrue(line.startswith("AI がリポジトリの中身を読んで行った診断です。"), line)
 
     def test_nothing_left(self):
         """直っていない指摘が 0 件なら、見出しのすぐ下で、安全の証明ではないことと、調べていない範囲を示す"""
@@ -380,9 +398,9 @@ class Blocks(HtmlCase):
 
     @staticmethod
     def code_rows(page, caption):
-        """見出しが caption のコードの枠ごとの、行の [(属性の文字列, 中身)]"""
+        """見出しが caption のコードの枠ごとの、行の [(属性の文字列, 中身)]。どの行も、文字としての改行で終わる"""
         frames = re.findall(r"<figure class=\"code\"><figcaption>(.*?)</figcaption><pre tabindex=\"0\"><code>(.*?)</code></pre></figure>", page, re.S)
-        return [re.findall(r"<span([^>]*)>(.*?)</span>", body, re.S) for head, body in frames if '<span class="k">%s</span>' % caption in head]
+        return [re.findall(r"<span([^>]*)>([^\n]*)\n</span>", body) for head, body in frames if '<span class="k">%s</span>' % caption in head]
 
     def test_line_numbers(self):
         """引用には、対象のファイルの行番号を付ける。行の数が所在と合わない引用（伏せて減った・途中で切った）と、差分・テスト案には付けない"""
@@ -396,7 +414,7 @@ class Blocks(HtmlCase):
                 page = self.render({"asset": "self", "findings": [dict(item, snippet=snippet)]})[1]
                 quotes = self.code_rows(page, "コード")
                 self.assertEqual([[attributes for attributes, _text in rows] for rows in quotes], [expected])
-                self.assertEqual([text for _attributes, text in quotes[0]], [line or " " for line in snippet.rstrip("\n").split("\n")])
+                self.assertEqual([text for _attributes, text in quotes[0]], snippet.rstrip("\n").split("\n"))
                 for caption in ("修正案（差分）", "恒久テストのコード案"):
                     self.assertNotIn("data-n", str(self.code_rows(page, caption)))
 
