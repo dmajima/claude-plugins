@@ -149,6 +149,9 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
       - name: Check old projects, managed screens, the count of product changes and prepared repositories
         shell: bash
         run: |
@@ -157,6 +160,22 @@ jobs:
           node tests/harness/screens.mjs "$(command -v bash)"
           node tests/harness/drift.mjs "$(command -v bash)"
           node tests/harness/hostile.mjs "$(command -v bash)"
+      - name: Accept the merged plugin without a network or a browser
+        shell: bash
+        env:
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: utf-8
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -eu
+          mkdir -p .agent/.local/work
+          task=$(mktemp -d .agent/.local/work/acceptance-XXXXXX)
+          venv="$PWD/$task/workspace/.venv"
+          python -m venv "$venv"
+          py="$venv/bin/python"
+          if [[ -f "$venv/Scripts/python.exe" ]]; then py="$venv/Scripts/python.exe"; fi
+          node tests/harness/acceptance.mjs "$(command -v bash)"
+          node tests/harness/acceptance-capture.mjs "$py" "$(command -v bash)"
 
   isolated-cli:
     # The CLI fixtures use loopback responses. Live tests and reviews stay local.
