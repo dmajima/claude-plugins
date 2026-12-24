@@ -2,7 +2,7 @@
 
 修正前の内容から台帳と同じ形の検出条件（指紋・正規化した抜粋の SHA-256・字句の数・囲むシンボル・seed の規則）を作り、
 修正後の内容に当て直して要素ごとの 残存 R・消滅 V・不明 U を確かめる。対象には書き込まない（試験が一時の対象を作る）。
-版を変えた依存は、同じ実行の依存の照会（B19）の結果（表の intel）で判定する（無ければ不明）
+版を変えた依存は、既知の侵害版の一覧と、同じ実行の依存の照会（B19）の結果（表の intel）で判定する（どちらでも分からなければ不明）
 """
 import sys
 
@@ -13,11 +13,13 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 import unittest
+from unittest import mock
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
 import judge_support  # noqa: E402
 import ledger_support as support  # noqa: E402
+from core import knowledge  # noqa: E402
 from ledger import judge, ledger  # noqa: E402
 
 content_of = judge_support.content_of
@@ -87,6 +89,17 @@ class StaticRecheck(unittest.TestCase):
                 with open(path, "rb") as handle:
                     found[os.path.relpath(path, self.env.target)] = handle.read()
         return found
+
+    def test_unreadable_list_is_unknown(self):
+        """既知の侵害版の一覧を読めなければ、一覧との一致の指摘は、版が変わっていても不明（照会に無いだけで消滅にしない）。勧告の指摘は、照会の
+        結果で決められる"""
+        rows = dict((item["id"], item) for item in support.load_table("ac22_judge_static.json")["rows"])
+        for name, expected in (("st-52", (judge.U, "version_changed", ["REMATCH_FAILED"])), ("st-37", (judge.V, "advisory_not_applicable", []))):
+            with self.subTest(id=name):
+                finding = self.apply(support.load_table("ac22_judge_static.json"), rows[name])
+                with mock.patch.object(knowledge, "load", side_effect=knowledge.KnowledgeError("読めない")):
+                    element = judge.recheck_finding(judge._Session(self.env.deps, self.env.ctx()), finding)[0]
+                self.assertEqual((element["static"], element["basis"], element["codes"]), expected)
 
     def test_search_limit_is_unknown(self):
         """削除を確かめる走査が上限で止まったら、参照 0 件と書かずに不明（REMATCH_FAILED）"""

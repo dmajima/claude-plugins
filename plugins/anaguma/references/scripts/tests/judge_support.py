@@ -70,15 +70,18 @@ def build_finding(env, number, spec, before, state="fix_pending"):
     rel = spec["path"]
     if spec["kind"] == "advisory":
         package = {"ecosystem": spec["ecosystem"], "name": spec["name"], "version": spec["version"]}
-        fp = fingerprint.compute("advisory:" + ADVISORY_ID, rel, "", "%s %s %s" % (spec["ecosystem"], spec["name"], spec["version"]))
+        advisory_id = spec.get("advisory_id", ADVISORY_ID)
+        fp = fingerprint.compute("advisory:" + advisory_id, rel, "", "%s %s %s" % (spec["ecosystem"], spec["name"], spec["version"]))
         finding.update(fingerprint=fp, area="deps")
+        if "source" in spec:
+            finding["source"] = dict(spec["source"], advisory_id=advisory_id)
         finding["location"] = {"kind": "package", "path": rel, "line_start": 1, "line_end": 1, "symbol": "", "config_key": None, "package": package}
         finding["detection"] = {
             "rule_id": None,
             "class": "VP-INC-SC-01",
             "location": {"path": rel, "line_start": 1, "line_end": 1, "symbol": ""},
             "fingerprint": fp,
-            "condition": dict({"kind": "advisory", "path": rel, "advisory_id": ADVISORY_ID}, **package),
+            "condition": dict({"kind": "advisory", "path": rel, "advisory_id": advisory_id}, **package),
         }
         return finding
     text = fingerprint.normalize_text(before[rel].decode("utf-8"))

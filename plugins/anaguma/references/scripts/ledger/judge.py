@@ -9,8 +9,9 @@
 #   残れば U（REMATCH_FAILED。改名や大幅な変更）、参照 0 件なら V（削除）。読めない・条件が欠ける・走査が上限で止まった
 #   ときも U（「パターンが消えた」を「直った」にしない）
 #   依存の指摘（condition.kind が advisory）は lockfile の今の記載ごとに 1 要素: 同じ版が残れば R、パッケージの記載が
-#   無くなれば V。版が変わった記載は、同じ retest の実行の依存の照会（B19 の tmp/intel-results.json）の結果で決め
-#   （元の勧告が残れば R、照会できて勧告が無ければ V、照会の失敗は U）、結果が無ければ U（REMATCH_FAILED）
+#   無くなれば V。版が変わった記載は、既知の侵害版の一覧（knowledge/compromised.json。上げた先の版も一覧の同じ項目に
+#   当たれば R）と、同じ retest の実行の依存の照会（B19 の tmp/intel-results.json）の結果で決め（元の勧告が残れば R、
+#   照会できて勧告が無ければ V、照会の失敗は U）、結果が無ければ U（REMATCH_FAILED）
 # - 動的な再確認の要求を作業フォルダの tmp/dynamic-requests.json（scope/plan.py が読む。bb.dynamic-requests/1）に書く
 #   （要求を作る関数は確認クラスごとに REQUEST_BUILDERS で差し替えられる）
 #   受動: 観点の判断の規則が PASSIVE_RULES にある指摘だけ。規則と同じクラスの受動の dynamic_hint（param は null）が
@@ -976,6 +977,8 @@ def _advisory_elements(session, finding):
     source = finding.get("source") if isinstance(finding.get("source"), dict) else {}
     ids = set([condition.get("advisory_id"), source.get("advisory_id")] + list(source.get("aliases") or []))
     ids.discard(None)
+    known = _compromised_entries()
+    unlisted = known is None and source.get("data_source") == "compromised"  # 一覧との一致の指摘なのに、一覧を読めない
     elements = []
     for entry in sorted(entries, key=lambda item: (item.get("line") or 0, str(item.get("version")))):
         line = entry.get("line") if isinstance(entry.get("line"), int) and not isinstance(entry.get("line"), bool) else None
@@ -983,7 +986,7 @@ def _advisory_elements(session, finding):
         if entry.get("version") == version:
             elements.append(_element(rel, R, "vulnerable_version_remains", lines=lines, kind="advisory"))
         else:
-            verdict, basis, code = _requery(session, ecosystem, entry, ids)
+            verdict, basis, code = (U, "version_changed", "REMATCH_FAILED") if unlisted else _requery(session, ecosystem, entry, ids, known or [])
             elements.append(_element(rel, verdict, basis, code, lines=lines, kind="advisory"))
         if len(elements) >= ELEMENTS_MAX:
             break
@@ -993,9 +996,20 @@ def _advisory_elements(session, finding):
 _LOOKUP_CODES = {"failed": "LOOKUP_FAILED", "partial": "LOOKUP_FAILED", "not_approved": "NOT_APPROVED", "invalid": "UNSUPPORTED_FORMAT"}
 
 
-def _requery(session, ecosystem, entry, ids):
-    """版が変わった依存の記載の判定（同じ retest の実行の依存の照会〔B19〕の新しい結果で決める）。(R・V・U, 根拠, 理由コード)。
-    照会の結果が無ければ U（REMATCH_FAILED。新しい版が勧告の範囲の外か分からない）"""
+def _compromised_entries():
+    """既知の侵害版の一覧の、照合に使う項目（一覧を読めなければ None）"""
+    try:
+        return intel_parse.compromised_entries(knowledge.load("compromised"))
+    except BBError:
+        return None
+
+
+def _requery(session, ecosystem, entry, ids, known):
+    """版が変わった依存の記載の判定（既知の侵害版の一覧の項目 known と、同じ retest の実行の依存の照会〔B19〕の新しい結果で決める）。
+    (R・V・U, 根拠, 理由コード)。侵害された版が続けて公開された事案では、上げた先も侵害された版のことがあるので、照会の結果が無くても
+    一覧で確かめる。一覧に無く、照会の結果も無ければ U（REMATCH_FAILED。新しい版が勧告の範囲の外か分からない）"""
+    if any(match["entry_id"] in ids for match in intel_parse.match_compromised_deps(known, [entry])):
+        return R, "advisory_still_applies", None
     package = session.intel_packages().get((ecosystem, _package_key(ecosystem, entry.get("name")), entry.get("version")))
     if package is None:
         return U, "version_changed", "REMATCH_FAILED"
@@ -1003,7 +1017,8 @@ def _requery(session, ecosystem, entry, ids):
         if not isinstance(advisory, dict):
             continue
         names = set([advisory.get("advisory_id")] + [alias for alias in advisory.get("aliases") or [] if isinstance(alias, str)])
-        if names & ids:
+        # 一覧の項目の指摘（CMP-）と、その項目のもとになった勧告は、同じ事案
+        if ids & names.union(intel_parse.match_compromised_ids(known, names)):
             return R, "advisory_still_applies", None
     if package.get("status") == "ok":
         return V, "advisory_not_applicable", None
