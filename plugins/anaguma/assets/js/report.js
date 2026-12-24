@@ -68,12 +68,17 @@
       });
     });
   }
+  // 欄で選んだ値。何も選ばない欄は絞り込まない（null）
   function chosen(name) {
-    return all('input[name="' + name + '"]', form).filter(function (box) {
+    var values = all('input[name="' + name + '"]', form).filter(function (box) {
       return box.checked;
     }).map(function (box) {
       return box.value;
     });
+    return values.length ? values : null;
+  }
+  function allows(values, value) {
+    return !values || values.indexOf(value) >= 0;
   }
   function show(items, visible) {
     items.forEach(function (item) {
@@ -93,7 +98,7 @@
       var visible = 0;
       finding.spots.forEach(function (spot) {
         var data = spot.node.dataset;
-        var match = levels.indexOf(data.level) >= 0 && states.indexOf(data.state) >= 0 && trusts.indexOf(data.trust) >= 0 &&
+        var match = allows(levels, data.level) && allows(states, data.state) && allows(trusts, data.trust) &&
           words.every(function (word) {
             return finding.text.indexOf(word) >= 0 || spot.text.indexOf(word) >= 0;
           });

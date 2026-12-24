@@ -413,14 +413,16 @@ class RenderTable(unittest.TestCase):
             self.assertEqual(len(re.findall(r"(?m)^### 指摘 [0-9]+ ", detail)), facts["groups"])
             self.assertEqual(len(re.findall(r"(?m)^##### [0-9]+-[0-9]+ ", detail)), facts["spots"])
         self.assertEqual(envelope["data"]["masked"], mask.count_markers(summary) + mask.count_markers(detail))
-        # 資産の区分と、プラグイン・資料の版は、報告書に書かない。Claude Code の版は、詳細の検査の記録にだけ残す（顧客に渡す HTML には書かない）
+        # 資産の区分と、プラグイン・資料の版は、報告書に書かない。受託側の手元の記録（対話の別・検査の状態と Claude Code の版・権限モード）は、
+        # 詳細にだけ残す（顧客に渡す HTML には書かない）
         page = "".join(rsupport.read_page(read_page(envelope)).text)
         for text in (summary, detail, page):
             for absent in ("資産の区分", "資産区分", "プラグインの版", "参照資料の版"):
                 self.assertNotIn(absent, text)
         self.assertRegex(detail, "(?m)^- 検査の状態: フック.*・Claude Code .+。")
-        self.assertRegex(page, "検査の状態フック[^。]+・権限モード[^。・]+。")
-        self.assertNotRegex(page, "Claude Code (?:[0-9]|版不明)")
+        self.assertIn("\n- 権限モードの記録: ", detail)
+        self.assertNotRegex(page, "検査の状態|権限モードの記録|対話・非対話|Claude Code *(?:[0-9]|版不明)")
+        self.assertNotIn("\n### 版\n", detail)
         self.check_page(fixture, envelope, listed)
         return summary, detail
 
@@ -730,6 +732,22 @@ class RenderRecords(unittest.TestCase):
                 envelope = self.render(fixture.env)
                 self.assertIn("- 対象の版: %s\n" % (expected + ("（%s）" % note if note else "")), read_reports(envelope)[1].decode("utf-8"))
                 self.assertIn("<dt>対象の版</dt><dd>%s</dd>" % (expected + ("<small>%s</small>" % note if note else "")), read_page(envelope))
+
+    def test_versions_of_the_tool_are_not_written(self):
+        """プラグインと参照資料の版を、どのファイルにも書かない（版に目印の値を入れて確かめる）"""
+        real = knowledge.load
+
+        def marked(name):
+            return dict(real(name), asset_version="96.95.94")
+
+        fixture = Fixture({"asset": "self", "findings": [{"n": 1}], "tmp": {"intel_results": {"counts": {}, "packages": []}}})
+        self.addCleanup(fixture.close)
+        with mock.patch.object(paths, "plugin_version", return_value="97.98.99"), mock.patch.object(knowledge, "load", side_effect=marked):
+            envelope = self.render(fixture.env)
+        texts = [data.decode("utf-8") for data in read_reports(envelope)] + [read_page(envelope)]
+        for text in texts:
+            self.assertNotIn("97.98.99", text)
+            self.assertNotIn("96.95.94", text)
 
     def test_report_only_points_to_the_run_that_looked(self):
         """報告書だけの実行は「未実施の観点を再実行」を勧めず、どこまで調べたかを、前に診断した実行の報告書で示す。診断の報告書も、前に

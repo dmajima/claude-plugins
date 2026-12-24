@@ -18,6 +18,7 @@ from inventory import inventory as inventory_mod
 from inventory import work as work_mod
 from ledger import acceptance, coverage
 from report import links
+from report.findings import WITHDRAWN_LABEL
 from report.parts import Entry, Field, Heading, Links, Mark, Para, Table, Text
 from report.parts import count_of as _count
 from report.parts import dict_of as _dict
@@ -50,6 +51,7 @@ REFERENCE_NOTE = "診断に使った資料（観点表・出典一覧など）: 
 TERMS = (
     ("指摘・該当箇所", "指摘は、同じ原因と直し方の問題を 1 つにまとめたもの。該当箇所は、その問題がある場所（ファイルと行、または部品の版）"),
     ("観点", "診断で確かめる項目。一覧は「観点表の項目」の表"),
+    ("重大度", "Critical（緊急）・High（重要）・Medium（警告）・Low（注意）の 4 段階。決められないものは「未分類」「未評価」"),
     ("推定", "パターンの一致だけ。経路の追跡が途中で切れたもの"),
     ("追跡済み", "入力源から危険な処理までの経路をコードで追跡したもの"),
     ("再現済み", "検証環境で非破壊に再現したもの"),
@@ -58,6 +60,9 @@ TERMS = (
     ("判定不能", "前提の確認が通らず、修正の確認に数えないもの"),
     ("未実施", "この実行で判定していないもの（異常なしの意味ではない）"),
     ("受容", "理由・承認者の役割・期限つきで対応を見送ったもの"),
+    ("動的確認", "動いている環境に要求を送って確かめること。コードを読むだけの確かめは静的"),
+    ("コミット・作業ツリー", "コミットは Git に記録したコードの版（番号で指す）。作業ツリーは、記録する前の変更も含む手元のファイル"),
+    ("台帳の ID", "指摘 1 件ごとに付く番号（BB-…）。1 か所に 2 件以上付くことがある。再確認の指定に使う"),
     ("CWE", "弱点の種類に付けた世界共通の番号"),
     ("CVSS", "脆弱性の深刻さを 0〜10 で表す世界共通の点数。この報告書は照会元の値を示すだけで、自分では付けない"),
     ("KEV", "実際に悪用されたことが確かめられた脆弱性の一覧（米国の CISA が公開）"),
@@ -65,7 +70,6 @@ TERMS = (
 )
 
 
-_CLIENT = re.compile("・Claude Code [^。・]*")  # 検査の状態の行（FT-B2）の中の、版の部分
 _COMMIT = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 
@@ -218,8 +222,8 @@ class ReportSections(object):
 
     # ---- 実施概要 ----
 
-    def overview_items(self, versions=True):
-        """実施概要の行。versions=False は、検査の状態の行から Claude Code の版を外す（顧客に渡す HTML。道具の版は書かない）"""
+    def overview_items(self, operator=True):
+        """実施概要の行。operator=False は、受託側の手元の記録（対話の別・検査の状態〔Claude Code の版を含む〕・権限モード）を除く（顧客に渡す HTML）"""
         m = self.m
         cov = self.coverage
         if m["report_only"]:
@@ -241,10 +245,13 @@ class ReportSections(object):
             Field("道具", TOOLS_TEXT),
             Field("外部照会の内訳", self.intel_text()),
             Field("期間", "%s 〜 %s" % (began, local_time(m["now"], self.tz))),
-            Field("対話・非対話", run_log.ATTENDED_LABELS.get(m["attended"], "判定不能")),
-            labelled(self.b2_line() if versions else _CLIENT.sub("", self.b2_line())),
-            labelled(self.permission_text()),
         ]
+        if operator:
+            items += [
+                Field("対話・非対話", run_log.ATTENDED_LABELS.get(m["attended"], "判定不能")),
+                labelled(self.b2_line()),
+                labelled(self.permission_text()),
+            ]
         collation = m["collation"]
         if isinstance(collation, dict) and (collation.get("sent") or collation.get("planned")):
             items += [labelled(line) for line in run_log.collation_lines(collation)]
@@ -596,7 +603,7 @@ class ReportSections(object):
         else:
             details.append(Field("反証（所在）", "記録がありません"))
         if isinstance(verification.get("note"), str) and verification["note"].strip():
-            details.append(Field("誤検知の原因（検証の注記。文は未検証）", verification["note"]))
+            details.append(Field(WITHDRAWN_LABEL, verification["note"]))
         elif suppression.get("reason"):
             details.append(Field("誤検知の原因（提案ファイルの理由）", suppression["reason"]))
         return Entry("%s（撤回 %s）" % (view["id"], self.local_date((finding.get("state") or {}).get("since"))), details)

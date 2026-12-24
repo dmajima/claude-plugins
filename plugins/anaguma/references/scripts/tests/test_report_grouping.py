@@ -180,7 +180,7 @@ class Aggregates(unittest.TestCase):
                 self.assertEqual(findings.group_waiting(grouping.build(views)[0]), expected)
 
     def test_need_of(self):
-        """該当箇所に要ること: 直す・直す前に人が確かめる・再確認を待つ。直した箇所は数えない"""
+        """該当箇所に要ること: 直す・確かめてから直す・再確認を待つ。直した箇所は数えない"""
         here = (5, 5)
         rows = (
             ([view(1)], findings.NEED_FIX),
@@ -289,7 +289,7 @@ class Detail(unittest.TestCase):
                 self.assertIn("\n##### %d-1 %s\n" % (number, place), detail)
 
     def test_tentative_places_are_kept_apart_in_the_recommendation(self):
-        """推定の箇所がある指摘の提言: 重大度・場所・ID・並びは追跡済み以上の箇所から決め、推定の箇所は、人が確かめてから直す物として
+        """推定の箇所がある指摘の提言: 重大度・場所・ID・並びは追跡済み以上の箇所から決め、推定の箇所は、診断の担当者が確かめてから直す物として
         分けて示す"""
         spec = {
             "asset": "self",
@@ -302,7 +302,7 @@ class Detail(unittest.TestCase):
         self.assertIn("### 指摘 1 SQL インジェクション", detail)
         self.assertIn("1. 誰が: 開発の担当者。何を: 指摘 2「クロスサイト・スクリプティング」を修正する（該当箇所 1 か所。%s）。目安: 計画的に" % ids[2], summary)
         self.assertIn(
-            "2. 誰が: 開発の担当者。何を: 指摘 1「SQL インジェクション」を修正する（該当箇所 1 か所。%s。ほかに推定の 1-1 は、人が確かめてから直す）。目安: 余裕のあるときに" % ids[1],
+            "2. 誰が: 開発の担当者。何を: 指摘 1「SQL インジェクション」を修正する（該当箇所 1 か所。%s。ほかに推定の 1-1 は、診断の担当者が確かめてから直す）。目安: 余裕のあるときに" % ids[1],
             summary,
         )
 
@@ -322,7 +322,7 @@ class Detail(unittest.TestCase):
         facts = env["data"]["facts"]
         self.assertEqual((facts["groups"], facts["spots"], facts["findings"]), (2, 3, 4))
         self.assertIn("指摘 2 件・該当箇所 3 か所（台帳の ID 4 件。", "\n".join(env["display"]))
-        self.assertIn("直っていない指摘は 2 件です（指摘ごとのいちばん高い重大度: High 2）。場所で数えると、直す場所 2 か所・直す前に人が確かめる場所（推定）1 か所です。", summary)
+        self.assertIn("直っていない指摘は 2 件です（指摘ごとのいちばん高い重大度: High 2）。場所で数えると、直す場所 2 か所・確かめてから直す場所（推定）1 か所です。", summary)
         self.assertIn("推定の指摘があり、人の確認が要る箇所: 2-1。", summary)
         self.assertIn("1. 誰が: 開発の担当者。何を: 指摘 1「SQL インジェクション」を修正する（該当箇所 2 か所。%s・%s・%s）。" % (ids[0], ids[1], ids[2]), summary)
         parent = part(detail, "### 指摘 1 SQL インジェクション", "### 指摘 2")
@@ -381,7 +381,7 @@ class Detail(unittest.TestCase):
         self.assertIn("3. 誰が:", summary)
         self.assertNotIn("4. 誰が:", summary)
         self.assertIn("- ほかに直していない指摘が 2 件あります（指摘 4・5）。一覧で確かめてください", summary)
-        self.assertIn("- " + consequences.CAVEAT, summary)
+        self.assertIn("- " + consequences.caveat(), summary)
 
     def test_package_group(self):
         """依存はパッケージごとに 1 つの指摘。助言は同じ該当箇所の ID として並ぶ"""
@@ -416,7 +416,7 @@ class Detail(unittest.TestCase):
         accepted = {"state": "accepted", "suppression": {"kind": "accepted", "reason": "理由", "expires": "2027-03-31"}}
         rows = (
             ([{"n": 1}, dict(pending, n=2, path="src/b.py"), dict(pending, n=3, path="src/c.py", confidence="tentative"), dict(accepted, n=4, path="src/d.py")],
-             "直っていない指摘は 1 件です（指摘ごとのいちばん高い重大度: High 1）。場所で数えると、直す場所 1 か所・直す前に人が確かめる場所（推定）1 か所・"
+             "直っていない指摘は 1 件です（指摘ごとのいちばん高い重大度: High 1）。場所で数えると、直す場所 1 か所・確かめてから直す場所（推定）1 か所・"
              "再確認を待つ場所（修正確認待ち）1 か所です。ほかに、理由と期限を決めて対応を見送ったもの（受容）が 1 件あります。直したものではありません。"),
             ([dict(accepted, n=1)], "直っていない指摘は 0 件です。ほかに、理由と期限を決めて対応を見送ったもの（受容）が 1 件あります。直したものではありません。"),
         )
@@ -450,7 +450,7 @@ class Detail(unittest.TestCase):
         env, summary, _detail, ids = render({"asset": "self", "findings": given})
         self.assertEqual(env["data"]["facts"]["spots"], 1)
         self.assertIn("| 合計 | 1 | 0 | 0 | 0 |", summary)
-        self.assertIn("場所で数えると、直す前に人が確かめる場所（推定）1 か所です。", summary)
+        self.assertIn("場所で数えると、確かめてから直す場所（推定）1 か所です。", summary)
         self.assertIn("推定の指摘があり、人の確認が要る箇所: 1-1。", summary)
         self.assertIn("何を: 推定（人の確認待ち）の指摘を確かめ、確度を見直す（該当箇所 1-1。台帳の ID 1 件: High 1）", summary)
         self.assertIn("の修正を再確認する（該当箇所 1 か所。%s）" % ids[0], summary)
@@ -464,7 +464,7 @@ class Detail(unittest.TestCase):
         _env, summary, detail, ids = render({"asset": "self", "findings": given})
         self.assertIn("### 指摘 1 SQL インジェクション", detail)
         line = next(line for line in summary.split("\n") if line.startswith("1. 誰が:"))
-        self.assertIn("何を: 指摘 1 の該当箇所で見つかった「クロスサイト・スクリプティング」を修正する（該当箇所 1 か所。%s。ほかに推定の 1-2 は、人が確かめてから直す）" % ids[2], line)
+        self.assertIn("何を: 指摘 1 の該当箇所で見つかった「クロスサイト・スクリプティング」を修正する（該当箇所 1 か所。%s。ほかに推定の 1-2 は、診断の担当者が確かめてから直す）" % ids[2], line)
         self.assertIn(consequences.of(XSS), line)
         self.assertNotIn(consequences.of(SQL), line)
 
@@ -480,11 +480,14 @@ class Detail(unittest.TestCase):
     def test_fixed_versions_per_advisory(self):
         """提言の「修正が入った版」: 同じ版の助言をまとめ、記録の無い助言と、入り切らない分の数を必ず示す"""
 
-        def text(fixes):
+        def text(fixes, locks=1):
             advisories = [{"advisory_id": "GHSA-0000-0000-000%d" % n, "aliases": [], "fixed_versions": versions} for n, versions in enumerate(fixes)]
             known = {"intel_results": {"packages": [{"ecosystem": "npm", "name": "lib", "version": "1.0.0", "advisories": advisories}]}}
             package = {"ecosystem": "npm", "name": "lib", "version": "1.0.0", "kev": False, "epss": None, "cvss": []}
-            rows = [{"n": n + 1, "area": "deps", "viewpoint": "VP-INC-FW-01", "path": "package-lock.json", "line": [3, 3], "package": dict(package, advisory=item["advisory_id"])} for n, item in enumerate(advisories)]
+            rows = []
+            for lock in range(locks):
+                place = {"area": "deps", "viewpoint": "VP-INC-FW-01", "path": "app%d/package-lock.json" % lock, "line": [3, 3]}
+                rows += [dict(place, n=len(advisories) * lock + n + 1, package=dict(package, advisory=item["advisory_id"])) for n, item in enumerate(advisories)]
             summary = render({"asset": "self", "findings": rows, "tmp": known})[1]
             found = [line for line in summary.split("\n") if line.startswith("1. 誰が:")][0]
             return found[found.index("修正が入った版") : found.index("）。目安:")] if "修正が入った版" in found else ""
@@ -493,6 +496,8 @@ class Detail(unittest.TestCase):
         self.assertEqual(text([["1.2.0"], ["1.2.0"]]), head + "1.2.0（GHSA-0000-0000-0000・GHSA-0000-0000-0001）")
         self.assertEqual(text([["1.2.0"], []]), head + "1.2.0（GHSA-0000-0000-0000）。修正が入った版の記録が無い助言が 1 件あります")
         self.assertEqual(text([[], []]), "")
+        # 同じ版の部品が 2 つの依存の記録にあっても、助言は 1 回だけ数える
+        self.assertEqual(text([["1.2.0"], []], locks=2), text([["1.2.0"], []]))
         many = text([["1.%d.0" % n] for n in range(5)])
         self.assertTrue(many.endswith("1.2.0（GHSA-0000-0000-0002）、ほか 2 とおり（詳細の修正案にあります）。どの助言も直る版に上げてください"), many)
         self.assertTrue(text([["1.2.0"]] * 5).endswith("GHSA-0000-0000-0002・ほか 2 件）"))

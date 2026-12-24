@@ -48,6 +48,7 @@ UNSEEN_LABELS = {
     "config": "設定ファイルの記述に基づきます。実環境の設定の状態は見ていません",
     "deps": "依存の記録の名前と版の一致に基づきます。実際に呼ばれる経路（到達性）は確かめていません",
 }
+UNSEEN_OF = {"static": "コードの指摘", "config": "設定の指摘", "deps": "依存の指摘"}  # 上の文が、どの分野の指摘の話か
 EVIDENCE_LABELS = {
     "none": "保存していません（秘密の形の検出などは値を残しません）",
     "missing": "ファイルがありません（保持の期限で削除済みの可能性があります）",
@@ -73,6 +74,9 @@ FIX_LABEL = "観点表の修正方針（参考）"
 VERIFY_LABEL = "観点表の確かめ方（非破壊の確認だけ）"
 DETECTION_LABEL = "この観点が見るもの（観点表）"
 FIXED_IN_LABEL = "修正が入った版（照会元の値）"
+NOTE_LABEL = "検証の注記（文は未検証）"
+WITHDRAWN_LABEL = "誤検知の原因（検証の注記。文は未検証）"
+RETEST_HEAD = "直した後の再確認（新しいセッションで"  # 後ろに「）」か、分けて実行する回数が続く
 IMPACT_NOTE = "確かめていない影響は断定しません。業務への影響は、対象の利用者と扱うデータに照らして人が確かめてください"
 DNP_IMPACT = "静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません"
 UNCHANGED_NOTE = "対象のコードと設定は変えていません。修正は、開発の担当者が内容を確かめてから行ってください"
@@ -160,6 +164,11 @@ def tally(values, label_of, order):
     return _join("%s %d" % (label_of(value), counts[value]) for value in known)
 
 
+def confidence_tally(content):
+    """指摘の、該当箇所ごとの確度の内訳（「追跡済み 4・推定 1」）"""
+    return tally([spot.confidence for spot in content.spots], state_map.confidence_label, _CONFIDENCE_ORDER)
+
+
 def merged(views, items_of):
     """指摘ごとの部品の並びを、まとまり（Block）の並びにする。どの指摘にもある部品は 1 回だけ先に置き、一部の指摘にしか無い
     部品は、持ち主の ID の組ごとにまとめる（指摘が 1 件ならまとまりは 1 つ）"""
@@ -184,6 +193,22 @@ def merged(views, items_of):
             blocks.append(block)
         block.items.append(item)
     return blocks
+
+
+def whole(views, items_of):
+    """指摘ごとの部品の並びを、分けずにまとまり（Block）にする。同じ並びの指摘は 1 つにまとめる。並びの順に意味がある物（再確認の結果と、
+    その理由）に使う（merged は、共通の部品だけを抜き出すので、初めの部品が入れ替わることがある）"""
+    found = []
+    for view in views:
+        items = items_of(view)
+        if not items:
+            continue
+        block = next((block for block in found if block.items == items), None)
+        if block is None:
+            block = Block([], items)
+            found.append(block)
+        block.ids.append(view["id"])
+    return [Block(() if len(block.ids) == len(views) else tuple(block.ids), block.items) for block in found]
 
 
 def first_line(location, quote):
@@ -467,7 +492,7 @@ class FindingContent(object):
             if _count(verification.get("evidence_unverified")):
                 items.append(Text("検証の引用のうち %d 件は対象の内容と照合できず、使っていません" % verification["evidence_unverified"]))
             if isinstance(verification.get("note"), str) and verification["note"].strip():
-                items.append(Prose("検証の注記（文は未検証）", verification["note"]))
+                items.append(Prose(NOTE_LABEL, verification["note"]))
         else:
             items.append(Text("検証（別のエージェントの確かめ）の記録はありません"))
         return items + self.regression_items(view)
@@ -496,7 +521,7 @@ class FindingContent(object):
                     block.items.append(item)
         content.tests = merged(spot.views, self.test_items)
         content.uncertainty = merged(spot.views, self.uncertainty_items)
-        content.recheck = merged(spot.views, self.regression_items)  # uncertainty の中の、再確認の結果の分（HTML は分けて出す）
+        content.recheck = whole(spot.views, self.regression_items)  # uncertainty の中の、再確認の結果の分（HTML は分けて出す）
         return content
 
     # ---- 指摘（親）----
@@ -553,7 +578,12 @@ class FindingContent(object):
                 continue
             urls = [url for url in viewpoint.get("source_urls") or [] if isinstance(url, str) and url.startswith("https://")]
             # 原典が 2 つ以上なら、どこの資料かをホスト名で示す
-            shown = [("原典（%s）" % url.split("/")[2] if len(urls) > 1 else "原典", links.readable(url)) for url in urls]
+            hosts = [url.split("/")[2] for url in urls]
+            shown = []
+            for index, (host, url) in enumerate(zip(hosts, urls)):
+                # 同じホストの資料が 2 つ以上なら、番号で分ける（同じ文が別の行き先を指さないように）
+                nth = " %d" % (hosts[: index + 1].count(host)) if hosts.count(host) > 1 else ""
+                shown.append(("原典（%s%s）" % (host, nth) if len(urls) > 1 else "原典", links.readable(url)))
             items.append(Links("出典の注記", ((attribution, None),) + tuple(shown)))
         return _distinct(items)
 
@@ -645,7 +675,7 @@ class FindingContent(object):
         parts = [ids[start : start + MAX_RETEST_IDS] for start in range(0, len(ids), MAX_RETEST_IDS)]
         out = []
         for index, part in enumerate(parts, 1):
-            label = "直した後の再確認（新しいセッションで%s）" % ("。%d 回に分ける %d 回目" % (len(parts), index) if len(parts) > 1 else "")
+            label = RETEST_HEAD + "%s）" % ("。%d 回に分ける %d 回目" % (len(parts), index) if len(parts) > 1 else "")
             out.append(Command(label, "%s ids=%s" % (names.command("retest"), ",".join(part))))
         return out
 

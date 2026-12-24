@@ -93,7 +93,7 @@ WHO_NOTE = "。「誰が」は役割です。どちらの会社が行うかは�
 # 該当箇所に要ること（findings.need_of）の言い方。結論に、この順に並べる
 NEED_LABELS = (
     (findings_mod.NEED_FIX, "直す場所"),
-    (findings_mod.NEED_CONFIRM, "直す前に人が確かめる場所（推定）"),
+    (findings_mod.NEED_CONFIRM, "確かめてから直す場所（推定）"),
     (findings_mod.NEED_RECHECK, "再確認を待つ場所（修正確認待ち）"),
 )
 WHEN_LABELS = {
@@ -754,6 +754,12 @@ class Report(sections.ReportSections):
         text = "直っていない指摘は %d 件です（指摘ごとのいちばん高い重大度: %s）。場所で数えると、%sです。" % (len(groups), levels, places)
         return text + self.accepted_sentence()
 
+    def method_sentence(self):
+        """どう調べたかの文（読み方の先頭に置く）。人の確認・動いているシステム・悪用の有無について、調べていないことを先に書く"""
+        sent = _count(_dict(self.m["collation"]).get("sent"))
+        tried = "動いている検証環境へ送った確かめの要求は %d 件です" % sent if sent else "動いているシステムに要求は送っていません"
+        return "AI がリポジトリの中身（コード・設定・依存の記録）を読んで行った診断です。人の専門家による確認は含みません。%s。実際に悪用されたかどうかは調べていません。" % tried
+
     def coverage_shares(self):
         """観点表の項目の内訳 [(判定できた・未実施・対象外の数)]。診断の報告書だけ（再確認と、報告書だけの実行は None）"""
         cov = self.coverage
@@ -829,9 +835,14 @@ class Report(sections.ReportSections):
 
     def fixes_of(self, views):
         """依存の指摘の、修正が入った版の文（照会元の値。どの助言が直る版かを添える。照会の結果に 1 つも無ければ空）"""
-        fixes, missing = [], 0
+        fixes, missing, seen = [], 0, set()
         for view in views:
             package, advisory = grouping.package_of(view), (view["finding"].get("source") or {}).get("advisory_id")
+            # 同じ版の部品が 2 つ以上の依存の記録にあると、同じ助言が並ぶ。1 回だけ数える
+            key = (advisory, _dict(package).get("version"))
+            if key in seen:
+                continue
+            seen.add(key)
             versions = _join(self.fixed_versions(package, advisory) or []) if package else ""
             same = next((ids for shown, ids in fixes if shown == versions), None)
             if not versions:
@@ -870,9 +881,10 @@ class Report(sections.ReportSections):
             return text + "（重大度の入力が欠けているか本プラグインの基準で決められないため、大きさは人が確かめる必要があります）"
         return text
 
-    def first_note(self, caveat=consequences.CAVEAT):
+    def first_note(self, labelled=True):
         """「まず直すこと」の下に添える断り（影響は一般の説明・「誰が」は役割）"""
-        return caveat + (WHO_NOTE if self.customer else "")
+        reproduced = any(view["confidence"] == "confirmed" for _group, views in self.recommended()[:TOP_N] for view in views)
+        return consequences.caveat(labelled, reproduced) + (WHO_NOTE if self.customer else "")
 
     def recommended(self):
         """提言にする指摘: 直していない・確度が追跡済み以上の該当箇所がある親と、その箇所の指摘 [(親, 指摘の並び)]。並びは、提言にする
@@ -923,9 +935,27 @@ class Report(sections.ReportSections):
             )
         return items
 
-    def remaining_groups(self):
-        """上位の提言に入らなかった、直していない指摘（推定だけの指摘を除く。それは follow_up_items が出す）"""
-        return [group for group, _views in self.recommended()[TOP_N:]]
+    def rest_items(self):
+        """上位の提言に入らなかった、直していない指摘の全部。推定だけの指摘も入れる（提言と足すと、結論の「直っていない指摘」の数になる）"""
+        recommended = self.recommended()
+        top = frozenset(group.number for group, _views in recommended[:TOP_N])
+        views_of = dict((group.number, views) for group, views in recommended[TOP_N:])
+        items = []
+        for group in self.active_groups():
+            if group.number in top:
+                continue
+            views = views_of.get(group.number)
+            level = findings_mod.level_of(views or group.views)
+            items.append(
+                {
+                    "number": group.number,
+                    "title": self.finding_content.title(group),
+                    "level": level,
+                    "waiting": not views,
+                    "when": WHEN_LABELS.get(level, "人が重大度を決めてから") if views else "診断の担当者が確かめてから",
+                }
+            )
+        return items
 
     def follow_up_items(self):
         """直すことのほかの提言（人の確認待ちと未実施）。上位 3 件とは別に、あれば必ず出す"""
@@ -964,16 +994,20 @@ class Report(sections.ReportSections):
             if item["fixed"]:
                 notes.append("修正が入った版（照会元の値）: " + item["fixed"])
             if item["unsure"]:
-                notes.append("ほかに推定の %s は、人が確かめてから直す" % _numbers([spot.number for spot in item["unsure"]]))
+                notes.append("ほかに推定の %s は、診断の担当者が確かめてから直す" % _numbers([spot.number for spot in item["unsure"]]))
             what = "%s（%s）" % (item["what"], "。".join(notes))
             lines.append("%d. %s" % (len(lines) + 1, form % (item["who"], mask.inline(what), item["when"], item["impact"])))
         if lines:
             lines.append("- " + self.first_note())
         else:
             lines.append("提言の元になる確認済みの指摘は 0 件です（推定の指摘と調べていない範囲は、この要約の表で確かめてください）。")
-        rest = self.remaining_groups()
+        rest = self.rest_items()
         if rest:
-            lines.append("- ほかに直していない指摘が %d 件あります（指摘 %s）。一覧で確かめてください" % (len(rest), _numbers(["%d" % group.number for group in rest])))
+            waiting = _numbers(["%d" % item["number"] for item in rest if item["waiting"]])
+            numbers = "指摘 " + _numbers(["%d" % item["number"] for item in rest])
+            if waiting:
+                numbers += "。うち %s は推定だけなので、診断の担当者が確かめてから直す" % waiting
+            lines.append("- ほかに直していない指摘が %d 件あります（%s）。一覧で確かめてください" % (len(rest), numbers))
         lines += ["- " + form % (item["who"], mask.inline(item["what"]), item["when"], item["impact"]) for item in self.follow_up_items()]
         return lines
 

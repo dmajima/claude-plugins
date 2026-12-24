@@ -37,7 +37,11 @@ class Consequences(unittest.TestCase):
                 self.assertLessEqual(len(text), 80)
                 self.assertEqual(text, " ".join(text.split()))
                 self.assertEqual(mask.mask(text), text)
-        self.assertIn("この対象で起きることは確かめていません", consequences.CAVEAT)
+        # 断りは、起きることを確かめていないと書く。検証環境で再現した指摘があるときは、それを除く
+        for labelled, subject in ((True, "「放置したときの影響」"), (False, "「…おそれがあります」の文")):
+            self.assertTrue(consequences.caveat(labelled).startswith(subject))
+            self.assertTrue(consequences.caveat(labelled).endswith("この対象で実際に起きるかは試していません"))
+            self.assertTrue(consequences.caveat(labelled, True).endswith("この対象で実際に起きるかは、検証環境で再現したもののほかは試していません"))
 
 
 class LocalPlaces(unittest.TestCase):
