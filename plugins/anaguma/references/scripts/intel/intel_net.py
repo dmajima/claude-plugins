@@ -675,12 +675,13 @@ class _QueryRun:
         if cves:
             kev_state, kev_status = self.kev()
             epss_map = self.epss(cves)
-        entries = intel_parse.compromised_entries(compromised_doc) if compromised_doc is not None else []
+        entries = intel_parse.compromised_entries(compromised_doc) if compromised_doc is not None else None
         for pkg in packages:
             annotated = []
             for adv in pkg["advisories"]:
                 adv = intel_parse.annotate_exploitation(adv, kev_state, epss_map, self.today)
-                adv["compromised"] = intel_parse.match_compromised_ids(entries, [adv["advisory_id"]] + adv["aliases"])
+                # 一覧を読めなかったときは、当たらない（空）でなく、分からない（null）にする
+                adv["compromised"] = None if entries is None else intel_parse.match_compromised_ids(entries, [adv["advisory_id"]] + adv["aliases"])
                 annotated.append(adv)
             annotated.sort(key=intel_parse.exploitation_sort_key)
             pkg["advisories"] = annotated

@@ -1204,6 +1204,7 @@ class _Ingest(object):
         self.drafts = []
         self.verifications = []
         self.hints_dropped = []
+        self.unsure = set()  # 悪性の報告があるかを、照会で確かめ切れなかった依存の指摘の指紋
 
     def reject(self, index, reason, viewpoint_id=None):
         self.rejected.append({"index": index, "reason": reason})
@@ -1588,10 +1589,11 @@ def _advisory_finding(ingest, item, viewpoint, rel, package, advisory, place):
     normalized = "%s %s %s" % (ecosystem, name, version)
     rule_key = "advisory:" + advisory["advisory_id"]
     fp = fingerprint.compute(rule_key, rel, "", normalized)
+    if advisory.get("detail_status", "ok") != "ok" or advisory.get("compromised", []) is None:
+        ingest.unsure.add(fp)  # 勧告の詳細（別名）を取れなかった・侵害版の一覧を読めなかった
     flow, unverified = _dataflow(ingest, item.get("dataflow"))
     level, basis = ("firm", "dataflow_traced") if flow and not unverified else ("tentative", "advisory_match")
-    # 悪性と報告された部品は、使い方によらず危険なので、依存の記録の引用（照合済み）が示す版の一致で足りる
-    level = _cap("firm" if severity.malicious({"source": _source_of(advisory)}) else level, _ceiling(viewpoint))
+    level = _cap(level, _ceiling(viewpoint))
     location = {
         "kind": "package",
         "path": rel,
@@ -1768,11 +1770,15 @@ def _process_agent(ingest, doc, packet):
                     ingest.cover(vid, "blocked", reason)
 
 
-def _keep_known_kev(before, after):
-    """KEV の掲載を確かめられなかった再検出では、前に確かめた「掲載あり」を残す（照会の失敗で、重大度の引き上げを黙って消さないため。前の
-    カタログの版も残るので、いつの一覧かは分かる）。未掲載と分かったときと、CVE が無くて一覧の対象でないときは、残さない"""
+def _keep_known(before, after, unsure):
+    """照会で確かめられなかった再検出では、前に確かめた事を残す（照会の失敗で、重大度の引き上げを黙って消さないため）。
+    - KEV の「掲載あり」: 前のカタログの版も残るので、いつの一覧かは分かる。未掲載と分かったときと、CVE が無くて一覧の対象でないときは、残さない
+    - 悪性の報告の別名（MAL- と、侵害版の一覧の項目）: unsure（別名か一覧を読めなかった）のときだけ残す。照会できて無くなっていれば、残さない"""
     if severity.kev_listed({"source": before}) and severity.kev_unknown({"source": after}):
-        return dict(after, kev=copy.deepcopy(before["kev"]))
+        after = dict(after, kev=copy.deepcopy(before["kev"]))
+    if unsure and before:
+        names = [name for name in before["aliases"] if name.startswith(severity.MALICIOUS_PREFIXES) and name not in after["aliases"]]
+        after = dict(after, aliases=(names + after["aliases"])[:64])
     return after
 
 
@@ -1787,7 +1793,7 @@ def _merge_redetected(existing, draft, ingest):
     if any(draft["remediation"].values()):
         merged["remediation"] = draft["remediation"]
     if draft["source"] is not None:
-        merged["source"] = _keep_known_kev(existing.get("source"), draft["source"])
+        merged["source"] = _keep_known(existing.get("source"), draft["source"], draft["fingerprint"] in ingest.unsure)
     # 手掛かりは再検出の出力のものだけを残す（null・欄なし・形が合わず捨てた再検出は、前の手掛かりも消す）
     if draft.get("dynamic_hint") is not None:
         merged["dynamic_hint"] = draft["dynamic_hint"]
@@ -1843,16 +1849,16 @@ def _apply_verdicts(ingest, doc, packet, current):
         decision = requested
         if requested == "confirm" and any(verdict["gates"][gate] == "fail" for gate in GATES):
             decision = "needs_human"
-        if requested == "withdraw" and not evidence:
+        if requested == "withdraw" and (not evidence or severity.malicious(finding)):
+            # 悪性と報告された部品は、使われていないことを理由に誤検知にできない。取り下げるかは人が決める（受容の記録の誤検知）
             decision = "needs_human"
         updated = copy.deepcopy(finding)
         viewpoint = table.get(updated["class"]["viewpoint_id"]) or {}
         current_level = updated["confidence"]["level"]
         if current_level != "confirmed":
             if decision == "confirm":
-                # 悪性と報告された部品は、版の一致で足りる（経路を問わない）
-                level = _cap("firm" if severity.malicious(updated) else verdict["confidence"], _ceiling(viewpoint))
-                if updated["area"] == "deps" and level == "firm" and not severity.malicious(updated):
+                level = _cap(verdict["confidence"], _ceiling(viewpoint))
+                if updated["area"] == "deps" and level == "firm":
                     # 依存は、呼び出す所を引用で示せなければ、確度を上げない（KEV に載ったものの重大度が、これで変わる）
                     _adopt_call_sites(updated, evidence, unverified)
                     level = level if severity.path_known(updated) else current_level

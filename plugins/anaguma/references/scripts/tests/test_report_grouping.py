@@ -408,7 +408,7 @@ class Detail(unittest.TestCase):
         self.assertEqual([row[2] for row in rows], ["Critical", "Critical", "High", "High", "High", "Medium", "Critical"])
         self.assertEqual(["か所。KEV 掲載。対応: " in row[1] for row in rows], [True, False, True, False, False, False, False])
         groups = [line[5:] for line in part(detail, "### 指摘一覧", "### ").split("\n") if line.startswith("#### ")]
-        self.assertEqual(groups, [sections.LIST_GROUPS[0] + sections.PRESSING_NOTE, sections.LIST_GROUPS[1]])
+        self.assertEqual(groups, [sections.LIST_GROUPS[0] + sections.KEV_GUESS_NOTE, sections.LIST_GROUPS[1]])
         heads = [line for line in summary.split("\n") if line[:3] in ("1. ", "2. ", "3. ")]
         self.assertEqual([title in line for title, line in zip(titles, heads)], [True, True, True])
         self.assertIn("対応内容: 部品の更新・置き換え。対応の目安: 直ちに。担当: 開発担当者（依存関係の管理）。", heads[0])
@@ -585,7 +585,7 @@ class Detail(unittest.TestCase):
         _env, _summary, detail, _ids = render({"asset": "self", "findings": given})
         apart = part(detail, "#### " + sections.LIST_GROUPS[1], "### ")
         self.assertIn("| **2** | **%s**（該当箇所 1 か所。対応: 推定の確認／修正を依頼する前／診断担当者） | Low |" % (PACKAGE_TITLE % "lib"), apart)
-        self.assertNotIn(sections.PRESSING_NOTE, detail)
+        self.assertNotIn(sections.KEV_GUESS_NOTE, detail)
 
     def test_work_outside_the_code_is_not_called_done(self):
         """直した（という申告のある）指摘でも、鍵の入れ替えなどコードの外の対応が済んだかは確かめていないので、対応の欄を「不要」だけにせず、再確認の

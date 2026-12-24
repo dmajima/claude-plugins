@@ -1267,8 +1267,9 @@ def _origin(finding):
 
 
 def _suspect(finding):
-    """元の根拠が成立しない疑い（finding-verifier の判断が needs_human。誤検知候補を含む）"""
-    return ((finding.get("verification") or {}).get("decision")) == "needs_human"
+    """元の根拠が成立しない疑い（finding-verifier の判断が needs_human。誤検知候補を含む）。悪性と報告された部品は、根拠（名前と版の一致）を
+    スクリプトが確かめているので、検証の判断によらず判定する"""
+    return ((finding.get("verification") or {}).get("decision")) == "needs_human" and not severity.malicious(finding)
 
 
 SKIP_HINT_STALE = "hint_stale"

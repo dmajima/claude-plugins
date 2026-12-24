@@ -92,7 +92,7 @@ def compute(findings, reported_runs=None, period=None, tz=None):
         if state == "withdrawn" or (finding.get("suppression") or {}).get("kind") == "false_positive":
             excluded["withdrawn"] += 1
             continue
-        if (finding.get("confidence") or {}).get("level") not in DENOMINATOR_CONFIDENCE:
+        if severity.confidence_of(finding) not in DENOMINATOR_CONFIDENCE:
             excluded["tentative"] += 1
             continue
         level = severity.level_of(finding)

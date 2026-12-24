@@ -228,7 +228,7 @@ class Behaviour(HtmlCase):
         main = [level for level, _number, body in rows if "追跡済み" in body or "KEV" in body]
         self.assertEqual(main, ["critical", "critical", "high", "high", "high", "high"])
         self.assertEqual([number for _level, number, body in rows if "KEV" in body and "<span>推定 1</span>" in body], ["3", "4"])
-        self.assertIn('<th scope="rowgroup" colspan="6">%s</th>' % (sections.LIST_GROUPS[0] + sections.PRESSING_NOTE), part_of(page, "list"))
+        self.assertIn('<th scope="rowgroup" colspan="6">%s</th>' % (sections.LIST_GROUPS[0] + sections.KEV_GUESS_NOTE), part_of(page, "list"))
         marked = [number for _level, number, body in rows if '<span class="kev">%s</span>' % findings_mod.KEV_MARK in body]
         self.assertEqual(marked, [number for _level, number, body in rows if "依存 " in body])
         self.assertEqual(len(marked), 4)

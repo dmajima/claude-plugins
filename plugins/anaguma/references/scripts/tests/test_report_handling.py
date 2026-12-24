@@ -90,12 +90,13 @@ class Expected(object):
     """規則から求めた答え（部品の指摘の分）"""
 
     def __init__(self, kinds, folders, others):
-        rows = [Row(n, folder, kind[0], kind[1], kind[2], level_of(kind)) for n, (kind, folder) in enumerate(zip(kinds, folders), 1)]
+        # 悪性と報告された版は、台帳の確度が推定でも、追跡済みとして扱う
+        rows = [Row(n, folder, kind[0], "traced" if kind[2] == MAL else kind[1], kind[2], level_of(kind)) for n, (kind, folder) in enumerate(zip(kinds, folders), 1)]
         self.rows = [row for row in rows if row.state in LEFT]
         self.firm = [row for row in self.rows if row.trust != "guess"]
         self.guess = [row for row in self.rows if row.trust == "guess"]
-        listed = [row for row in self.guess if row.mark]  # 急ぐ推定（KEV に載ったもの・悪性の報告）
-        # 先に行うこと: 未対応で追跡済みなら更新。無ければ、急ぐ推定の確認と再確認のうち重い方（同じなら推定の確認）。どちらも無ければ推定の確認
+        listed = [row for row in self.guess if row.mark]  # KEV に載った推定
+        # 先に行うこと: 未対応で追跡済みなら更新。無ければ、KEV の推定の確認と再確認のうち重い方（同じなら推定の確認）。どちらも無ければ推定の確認
         if any(row.state == "open" for row in self.firm):
             self.task = FIX
         elif listed and (not self.firm or RANK[top(listed)] >= RANK[top(self.firm)]):
@@ -105,11 +106,11 @@ class Expected(object):
         else:
             self.task = CONFIRM if self.guess else None
         self.targets = self.guess if self.task == CONFIRM else self.firm
-        # 優先対応事項の重大度と順は、追跡済みの指摘・急ぐ推定・先に行うことの対象から決める。一覧は、対応が必要な指摘の全部から決める
+        # 優先対応事項の重大度と順は、追跡済みの指摘・KEV の推定・先に行うことの対象から決める。一覧は、対応が必要な指摘の全部から決める
         self.counted = [row for row in self.rows if row in self.firm or row in listed or row in self.targets]
         rest = [((-RANK[level], True, True), 1, n) for n, level in others]
         self.first = [n for _weight, _late, n in sorted(rest + ([(weight(self.counted), 0, 1)] if self.firm or listed else []))][:3]
-        group = 0 if self.firm or listed else 2 if self.guess else 1  # 追跡済み（急ぐ推定を含む）→ 修正確認済みだけ → 推定だけ
+        group = 0 if self.firm or listed else 2 if self.guess else 1  # 追跡済み（KEV の推定を含む）→ 修正確認済みだけ → 推定だけ
         own = [(group, weight(self.rows or [Row(0, "", "", "", False, "low")]), 0, 1)]
         self.listing = [entry[-1] for entry in sorted([(0,) + entry for entry in rest] + own)]
 
@@ -220,12 +221,11 @@ class Handling(unittest.TestCase):
         if guess:
             counts = [(name, sum(1 for row in guess if row.level == level)) for level, name in NAMES]
             tally = "・".join("%s %d" % pair for pair in counts if pair[1])
-            marks = [(name, sum(1 for row in guess if row.mark == mark and row.mark)) for name, mark in (("悪性のコードの報告", MAL), ("KEV 掲載", True))]
-            marked = "・".join("%s %d 件" % pair for pair in marks if pair[1])
+            listed = sum(1 for row in guess if row.mark)
             where = "・".join(sorted(set(places[row.folder] for row in guess)))
             answer.append(
                 "推定の指摘の確認と、確度の見直し（該当箇所 %s。指摘 ID %d 件: %s%s）。対応の目安: %s"
-                % (where, len(guess), tally, "。うち " + marked if marked else "", "直ちに" if RANK[top(guess)] >= RANK["high"] else "修正を依頼する前")
+                % (where, len(guess), tally, "。うち KEV 掲載 %d 件" % listed if listed else "", "直ちに" if RANK[top(guess)] >= RANK["high"] else "修正を依頼する前")
             )
         if ready:
             level = top([row for row in want.firm if row.folder in ready])

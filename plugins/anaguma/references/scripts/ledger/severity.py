@@ -9,7 +9,8 @@
 # - KEV（実際に悪用された脆弱性の一覧）に載った依存（level_of）: 影響を受ける条件に該当すると確認できたもの（影響する機能の呼び出しまで、コードで
 #   追跡できたもの。applies）は critical、該当するか分からないもの（名前と版の一致だけなど）は high。照会元の区分の方が高ければ、
 #   下げない。報告書・並び順・受容の確認・再確認の対象の変種・北極星指標のどれも、台帳の値でなく level_of を使う
-# - 悪性と報告された部品（malicious）: 使い方によらず危険なので、名前と版が一致した時点で critical（照会元に区分が無くても）
+# - 悪性と報告された部品（malicious）: 使い方によらず危険なので、名前と版が一致した時点で critical（照会元に区分が無くても）・追跡済み
+#   （confidence_of。検証の AI が確度を下げても変わらない）。報告書と北極星指標は、台帳の確度でなく confidence_of を使う
 # - 決定表は読み込みのたびに、行の値を derivation（基点・1 段上げ・上限）から計算し直して一致を確かめる
 #
 # 報告書（report）が使う関数: load()・label(level)・rank(level)・at_least(level, "high")・level_of(finding)・priority_key(finding)・notices()
@@ -251,11 +252,6 @@ def epss_score(finding):
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
-def traced(finding):
-    """確度が追跡済み以上の指摘か"""
-    return (finding.get("confidence") or {}).get("level") in TRACED
-
-
 def malicious(finding):
     """悪性と報告された部品（OSV の MAL- の勧告・既知の侵害版の一覧と一致した版・一覧の項目に当たる勧告）か。別名でまとめると GHSA の ID が先に
     なるので、別名も見る。影響する機能を呼び出しているかによらず危険なので、経路で分けない"""
@@ -264,9 +260,15 @@ def malicious(finding):
     return any(isinstance(name, str) and name.startswith(MALICIOUS_PREFIXES) for name in names)
 
 
-def pressing(finding):
-    """確度が推定でも後ろの組に分けず、重大度の順に並べて確認を急ぐ指摘か（KEV に載ったものと、悪性と報告された部品）"""
-    return kev_listed(finding) or malicious(finding)
+def confidence_of(finding):
+    """指摘の確度。悪性と報告された部品は、名前と版の一致だけで追跡済みとする（level_of と同じく、台帳の値は変えずに、読むときに決める）"""
+    level = (finding.get("confidence") or {}).get("level")
+    return TRACED[0] if malicious(finding) and level not in TRACED else level
+
+
+def traced(finding):
+    """確度が追跡済み以上の指摘か"""
+    return confidence_of(finding) in TRACED
 
 
 def path_known(finding):

@@ -168,14 +168,15 @@ class DecisionTable(unittest.TestCase):
             {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["CVE-2026-1"], "data_source": "osv"}, None,
         )]
         self.assertEqual(malicious, [True, True, True, True, False, False])
-        # 悪性と報告された部品は、照会元の区分と確度によらず critical。推定でも急ぐ物は、KEV に載ったものと悪性と報告された部品だけ
+        # 悪性と報告された部品は、照会元の区分と、台帳の確度によらず、critical で追跡済み以上（台帳の値は変えない）
         for level in ("unrated", "low", "critical"):
-            for confidence in ("tentative", "firm"):
+            for confidence, expected in (("tentative", "firm"), ("firm", "firm"), ("confirmed", "confirmed")):
                 given = kev_finding("x", level, confidence, False)
-                self.assertEqual((severity.level_of(given), severity.pressing(given)), (level, False))
+                self.assertEqual((severity.level_of(given), severity.confidence_of(given), severity.traced(given)), (level, confidence, confidence != "tentative"))
                 given["source"]["advisory_id"] = "MAL-2026-1"
-                self.assertEqual((severity.level_of(given), severity.recorded_level(given), severity.pressing(given)), ("critical", level, True))
-        self.assertTrue(severity.pressing(kev_finding("x", "low", "tentative", True)))
+                self.assertEqual((severity.level_of(given), severity.confidence_of(given), severity.traced(given)), ("critical", expected, True))
+                self.assertEqual((severity.recorded_level(given), given["confidence"]["level"]), (level, confidence))
+        self.assertEqual(severity.confidence_of(kev_finding("x", "low", "tentative", True)), "tentative")
         # 同じ critical の中では、悪性と報告された部品、KEV に載ったもの、EPSS の順
         first, second, third = kev_finding("c", "unrated", "tentative", False), kev_finding("b", "low", "firm", True), kev_finding("a", "critical", "firm", False, 0.9)
         first["source"]["advisory_id"] = "MAL-2026-1"

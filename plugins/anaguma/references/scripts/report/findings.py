@@ -97,6 +97,7 @@ WITHDRAWN_LABEL = "誤検知の理由（%s）" % AI_TEXT
 GATES_LABEL = "検証 7 問の結果"
 # AI が書いた文の印を付ける見出し（HTML で、印を札にするのはこの見出しだけ）
 AI_HEADS = frozenset(["問題点", "別の AI による検証の注記", "誤検知の理由", TEST_LABEL] + [label for _name, label in PROPOSALS])
+MALICIOUS_TRUST = "悪性のコードを含むと報告された版は、使われ方によらず、名前と版の一致だけで追跡済みとします（別の AI による検証が反対の判断でも、変えません）"
 HAPPENED_LABEL = "何が起きたか"  # 再確認の結果の、理由の 3 要素の 1 つめ（HTML にも出す）
 OUTSIDE_LABEL = "確かめていないこと"  # 直した（という申告のある）指摘の、コードの外の対応の断り
 OUTSIDE_NOTE = "%sが済んだか。済んでいなければ、直ちに行ってください"
@@ -556,6 +557,7 @@ class FindingContent(object):
         if isinstance(finding.get("verification"), dict):
             bases = [basis for basis in bases if basis not in VERIFIER_BASES] or bases
         items = [Field("調べ方", " → ".join(BASIS_LABELS.get(basis, "記録の理由（ほか）") for basis in bases) or "記録なし")]
+        items += [Text(MALICIOUS_TRUST)] if self.is_malicious(view) else []
         if len(set(item.get("level") for item in history)) > 1:
             steps = ["%s（%s）" % (state_map.confidence_label(item.get("level")), self.r.local_date(item.get("at"))) for item in history]
             items.append(Field("確度の履歴", " → ".join(steps)))

@@ -66,6 +66,13 @@ class ListedInKev(unittest.TestCase):
         result = nsm.compute([support.make_package(_Env, 1, "medium", "firm", True, run_id=support.RUN), support.make_package(_Env, 2, "medium", "firm", False, run_id=support.RUN)])
         self.assertEqual((result["denominator"], result["excluded"]["below_high"]), (1, 1))
 
+    def test_confidence_of_the_report_is_counted(self):
+        """悪性と報告された部品は、台帳の確度が推定（検証の AI が下げたもの・前の版の台帳）でも、追跡済みとして分母に入れる"""
+        evil, plain = (support.make_package(_Env, number, "unrated", "tentative", False, run_id=support.RUN) for number in (1, 2))
+        evil["source"]["advisory_id"] = "MAL-2026-0001"
+        result = nsm.compute([evil, plain])
+        self.assertEqual((result["denominator"], result["excluded"]["tentative"]), (1, 1))
+
 
 class NsmTable(unittest.TestCase):
     def test_ac26_rows(self):

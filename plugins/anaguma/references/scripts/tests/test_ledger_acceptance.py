@@ -439,7 +439,8 @@ class AcceptanceQuestion(FlowBase):
 
 
 class ListedInKevAcceptance(FlowBase):
-    """KEV に載った依存の新しい受容は、照会元の区分が Medium や Low でも High 以上として扱う。まとめての採用に入れず、1 件ずつ確かめる候補にする"""
+    """KEV に載った依存と、悪性と報告された部品の新しい受容は、照会元の区分が Medium や Low でも High 以上として扱う。まとめての採用に入れず、1 件ずつ
+    確かめる候補にする"""
 
     def setUp(self):
         self.env = support.Env()
@@ -455,6 +456,18 @@ class ListedInKevAcceptance(FlowBase):
         confirm = self.b21()["data"]["confirm"]
         self.assertEqual([(item["finding_id"][-4:], item["severity"]) for item in confirm["high"]], [("0001", "critical"), ("0002", "high")])
         self.assertEqual([item["finding_id"][-4:] for item in confirm["lower"]], ["0003", "0004"])
+
+    def test_malicious_is_marked_and_first(self):
+        """悪性と報告された部品の受容は、同じ重大度の中で先に出し、気付かずに採用しないように、選択肢にそう書く"""
+        rows = [{"status": "unconfirmed", "severity": "critical", "malicious": number == 3, "finding_id": "BB-x-%04d" % number, "entry": {"kind": "accepted", "expires": "2027-01-01"}}
+                for number in (1, 2, 3)]
+        labels = [acceptance.candidate_label(row) for row in acceptance.confirm_candidates(rows)["high"]]
+        self.assertEqual(labels, ["BB-x-0003（悪性のコードの報告） を受容（期限 2027-01-01）", "BB-x-0001 を受容（期限 2027-01-01）", "BB-x-0002 を受容（期限 2027-01-01）"])
+        evil, plain = support.make_package(self.env, 5, "unrated", "firm", False), support.make_package(self.env, 6, "unrated", "firm", False)
+        evil["source"]["aliases"] = ["MAL-2026-0001"]
+        entries = [{"index": index, "problems": [], "entry": dict(self.entry(1), fingerprint=finding["fingerprint"])} for index, finding in enumerate((evil, plain))]
+        items, _removed = acceptance.evaluate({"entries": entries}, None, {"a": evil, "b": plain}, self.env.clock.now().date())
+        self.assertEqual([(item["severity"], item["malicious"]) for item in items], [("critical", True), ("unrated", False)])
 
     def test_bulk_choice_does_not_adopt_them(self):
         from scope import ask

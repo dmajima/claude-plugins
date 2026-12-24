@@ -375,13 +375,12 @@ class Report(sections.ReportSections):
         self.pending = [item for item in m.get("pending") or [] if isinstance(item, dict) and isinstance(item.get("id"), str)]
         self.coverage = self._coverage()
         self.customer = self._customer()
-        # 指摘（親）と該当箇所（子）: 重大度の高い順。推定だけの親は後ろの組に分け、この順に番号を付ける。急ぐ推定（KEV に載った物・悪性と
-        # 報告された部品）がある親は、推定だけでも重大度の順に入れる（先に確かめるため）
+        # 指摘（親）と該当箇所（子）: 重大度の高い順。推定だけの親は後ろの組に分け、この順に番号を付ける。KEV に載った物がある親は、推定だけでも
+        # 重大度の順に入れる（該当するか分からなくても High として扱い、先に確かめるため）
         self.finding_content = findings_mod.FindingContent(self)
         groups = grouping.build(self.listed)
-        apart = [findings_mod.group_waiting(group) and not self.pressing(group.views) for group in groups]
-        self.main_groups = [group for group, late in zip(groups, apart) if not late]
-        self.waiting_groups = [group for group, late in zip(groups, apart) if late]
+        self.main_groups = [group for group in groups if not findings_mod.group_waiting(group) or self.has_kev(group)]
+        self.waiting_groups = [group for group in groups if findings_mod.group_waiting(group) and not self.has_kev(group)]
         self.groups = grouping.assign_numbers(self.main_groups + self.waiting_groups)
         self.contents = [self.finding_content.group(group) for group in self.groups]
         self.spots = [spot for group in self.groups for spot in group.spots]
@@ -404,7 +403,7 @@ class Report(sections.ReportSections):
             "state": state,
             "note": note,
             "display": self.smap.display(finding, self.today, self.tz),
-            "confidence": finding["confidence"]["level"],
+            "confidence": severity.confidence_of(finding),
             "level": severity.level_of(finding),
             "area": finding["area"],
             "regression": regression,
@@ -994,14 +993,14 @@ class Report(sections.ReportSections):
     def main_task(self, group):
         """指摘で先に行うことと、その対象の指摘 (NEED_FIX・NEED_CONFIRM・NEED_RECHECK か None, 指摘の並び)。優先対応事項・対応の目安・診断担当者の
         対応事項は、どれもこれを使う（重ねたり、食い違ったりしないように）。
-        未対応で追跡済み以上のものがあれば修正。無ければ、急ぐ推定（KEV に載ったもの・悪性と報告された部品）の確認（同じ部品のほかの推定も一緒に確認
-        する）と、修正確認待ちの再確認のうち、重大度の高い方（同じなら推定の確認）。どちらも無ければ、推定の確認"""
+        未対応で追跡済み以上のものがあれば修正。無ければ、KEV に載った推定の確認（該当するか分からなくても急ぐ。同じ部品のほかの推定も一緒に確認する）と、
+        修正確認待ちの再確認のうち、重大度の高い方（同じなら推定の確認）。どちらも無ければ、推定の確認"""
         firm = self.firm_views(group)
         waiting = [view for view in group.views if findings_mod.is_waiting(view)]
         if any(view["state"] == "open" for view in firm):
             return findings_mod.NEED_FIX, firm
-        urgent = [view for view in waiting if severity.pressing(view["finding"])]
-        if urgent and not (firm and severity.order_rank(findings_mod.level_of(firm)) > severity.order_rank(findings_mod.level_of(urgent))):
+        listed = [view for view in waiting if self.is_kev(view)]
+        if listed and not (firm and severity.order_rank(findings_mod.level_of(firm)) > severity.order_rank(findings_mod.level_of(listed))):
             return findings_mod.NEED_CONFIRM, waiting
         if firm:
             return findings_mod.NEED_RECHECK, firm
@@ -1009,9 +1008,9 @@ class Report(sections.ReportSections):
 
     def weighed_views(self, group):
         """優先対応事項の並びと重大度、修正の目安を決める指摘: 確度が追跡済み以上のもの（先に行うことの対象でなくても入れる。一覧の重大度と順に
-        そろえるため）と、急ぐ推定（KEV に載ったもの・悪性と報告された部品）、先に行うことの対象"""
+        そろえるため）と、KEV に載った推定のもの（High として扱うため）、先に行うことの対象"""
         chosen = frozenset(view["id"] for view in self.firm_views(group) + self.main_task(group)[1])
-        return [view for view in group.views if view["id"] in chosen or (findings_mod.is_waiting(view) and severity.pressing(view["finding"]))]
+        return [view for view in group.views if view["id"] in chosen or (findings_mod.is_waiting(view) and self.is_kev(view))]
 
     @staticmethod
     def urgent(views):
@@ -1141,11 +1140,10 @@ class Report(sections.ReportSections):
             numbers = [spot.number for spot in self.spots if any(view["id"] in left for view in spot.views)]
             levels = findings_mod.tally([view["level"] for view in waiting], severity.label, SEVERITY_ROWS)
             where = "%s該当箇所 %s。" % ("優先対応事項のほかに、" if asked else "", _numbers(numbers))
-            found = [(mark, sum(1 for view in waiting if test(view["finding"]))) for mark, test in findings_mod.MARKS]
-            marked = "・".join("%s %d 件" % item for item in found if item[1])
+            listed = sum(1 for view in waiting if self.is_kev(view))
             items.append(
                 {
-                    "what": "推定の指摘の確認と、確度の見直し（%s指摘 ID %d 件: %s%s）" % (where, len(waiting), levels, "。うち " + marked if marked else ""),
+                    "what": "推定の指摘の確認と、確度の見直し（%s指摘 ID %d 件: %s%s）" % (where, len(waiting), levels, "。うち %s %d 件" % (findings_mod.KEV_MARK, listed) if listed else ""),
                     "when": "直ちに（重大度が High 以上の指摘を含むため）" if self.urgent(waiting) else WHEN_GUESS,
                     "reason": "確認前に修正を依頼すると、不要な対応に工数を使うため（ほかの該当箇所の修正は、待たずに進められます）",
                 }
@@ -1177,11 +1175,6 @@ class Report(sections.ReportSections):
     @staticmethod
     def is_kev(view):
         return severity.kev_listed(view["finding"])
-
-    @staticmethod
-    def pressing(views):
-        """対応が必要な指摘（無ければ全部）に、推定でも急ぐ物（KEV に載ったもの・悪性と報告された部品）があるか"""
-        return any(severity.pressing(view["finding"]) for view in findings_mod.unresolved(views))
 
     def has_kev(self, group):
         """対応が必要な指摘（無ければ全部）に、KEV に載った物があるか"""
@@ -1388,7 +1381,7 @@ class Report(sections.ReportSections):
         """指摘一覧の 2 つの組 [(組の名前, 指摘の並び)]"""
         apart = frozenset(group.number for group in self.waiting_groups)
         main = [content for content in self.contents if content.number not in apart]
-        note = sections.PRESSING_NOTE if any(content.waiting for content in main) else ""
+        note = sections.KEV_GUESS_NOTE if any(content.waiting for content in main) else ""
         return [(sections.LIST_GROUPS[0] + note, main), (sections.LIST_GROUPS[1], [content for content in self.contents if content.number in apart])]
 
     def list_lines(self):

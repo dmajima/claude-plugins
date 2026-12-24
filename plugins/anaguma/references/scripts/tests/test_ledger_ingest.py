@@ -301,11 +301,11 @@ class DepsVerifier(IngestBase):
         self.found = self.analyse("p0001", [])
 
     def analyse(self, packet_id, dataflow):
-        """解釈の担当の出力を取り込む"""
+        """解釈の担当の出力を取り込む（requests の指摘を返す）"""
         packet = {"agent": "dependency-analyst", "area": "deps", "viewpoint_ids": ["VP-INC-FW-01"], "advisory_ids": ["GHSA-9wx4-h78v-vm56"]}
         item = support.item("VP-INC-FW-01", "requirements.txt", self.LOCK, advisory_ids=["GHSA-9wx4-h78v-vm56"], dataflow=dataflow)
         self.ingest(support.output_doc(packet_id, [item], agent="dependency-analyst"), packet_id=packet_id, packet=packet)
-        return list(self.view()["findings"].values())[0]
+        return next(finding for finding in self.view()["findings"].values() if finding["source"]["advisory_id"] == "GHSA-9wx4-h78v-vm56")
 
     def verify(self, packet_id, *quotes, **given):
         """検証の担当の出力を取り込む（quotes は (パス, 引用)）"""
@@ -321,7 +321,7 @@ class DepsVerifier(IngestBase):
 
     def shape(self, finding):
         flow = [(step["path"], step["line_start"]) for step in finding["analysis"]["dataflow"]]
-        return finding["confidence"]["level"], severity.level_of(finding), flow
+        return severity.confidence_of(finding), severity.level_of(finding), flow
 
     def test_call_site_shown_by_the_verifier(self):
         self.assertEqual(self.shape(self.found), ("tentative", "high", []))
@@ -345,21 +345,31 @@ class DepsVerifier(IngestBase):
         self.assertEqual(self.shape(self.verify("p0011", lock)), ("firm", "high", []))
 
     def test_reported_as_malicious(self):
-        """悪性と報告された版は、使い方によらず危険なので、依存の記録の引用を照合できた時点で、追跡済み・critical にする（台帳の区分は照会元のまま）。検証が
-        確度を推定と答えても、確定なら下げない。反証や人の確認に回したときは推定に戻るが、critical のまま"""
+        """悪性と報告された版は、使い方によらず危険なので、依存の記録の引用を照合できた時点で、追跡済み・critical にする（台帳の区分は照会元のまま）。検証の
+        判断では、確度も下げず、撤回もしない（誤検知という判断は、照合できる引用があっても、人の確認に回す）。次の検出でも変わらない"""
         line = '"node_modules/evil-pkg": {"version": "1.0.1"}'
         self.env.write_target("package-lock.json", '{\n  "packages": {\n    %s\n  }\n}\n' % line)
         known = {"ecosystem": "npm", "name": "evil-pkg", "version": "1.0.1", "advisories": [], "compromised": ["CMP-001"], "locations": [{"path": "package-lock.json", "line": 3}]}
         packet = {"agent": "dependency-analyst", "area": "deps", "viewpoint_ids": ["VP-INC-SC-01"], "advisory_ids": ["CMP-001"], "packages": [known]}
         item = support.item("VP-INC-SC-01", "package-lock.json", line, advisory_ids=["CMP-001"])
         self.ingest(support.output_doc("p0002", [item], agent="dependency-analyst"), packet_id="p0002", packet=packet)
-        self.found = next(finding for finding in self.view()["findings"].values() if finding["source"]["advisory_id"] == "CMP-001")
+        evil = lambda: next(finding for finding in self.view()["findings"].values() if finding["source"]["advisory_id"] == "CMP-001")  # noqa: E731
+        self.found = evil()
         self.assertEqual((self.found["severity"]["level"], self.found["confidence"]["basis"]), ("unrated", "advisory_match"))
         self.assertEqual(self.shape(self.found), ("firm", "critical", []))
         quote = ("package-lock.json", line)
-        self.assertEqual(self.shape(self.verify("p0003", quote, confidence="tentative")), ("firm", "critical", []))
-        self.assertEqual(self.shape(self.verify("p0004", quote, decision="downgrade", confidence="tentative")), ("tentative", "critical", []))
-        self.assertEqual(self.shape(self.verify("p0005", quote)), ("firm", "critical", []))
+        rows = (("confirm", "tentative", "confirm"), ("downgrade", "tentative", "downgrade"), ("needs_human", "tentative", "needs_human"), ("withdraw", "tentative", "needs_human"), ("confirm", "firm", "confirm"))
+        for number, (decision, confidence, expected) in enumerate(rows, 3):
+            with self.subTest(decision=decision, confidence=confidence):
+                finding = self.verify("p%04d" % number, quote, decision=decision, confidence=confidence)
+                self.assertEqual(self.shape(finding), ("firm", "critical", []))
+                self.assertEqual((finding["state"]["value"], finding["verification"]["decision"], finding["verification"]["requested"]), ("open", expected, decision))
+        self.verify("p0010", quote, decision="withdraw", confidence="tentative")
+        self.ingest(support.output_doc("p0011", [item], agent="dependency-analyst"), packet_id="p0011", packet=dict(packet, packet_id="p0011"))
+        self.assertEqual((self.shape(evil()), evil()["state"]["value"]), (("firm", "critical", []), "open"))
+        # ほかの依存は、照合できる引用があれば撤回する
+        self.found = self.analyse("p0012", [])
+        self.assertEqual(self.verify("p0013", ("requirements.txt", self.LOCK), decision="withdraw", confidence="tentative")["state"]["value"], "withdrawn")
 
     def test_path_of_the_analyst_is_kept(self):
         """解釈の担当が示した経路は、検証の引用と取り替えない"""
@@ -470,8 +480,36 @@ class DepsIngest(IngestBase):
                 name = "p%04d" % number
                 self.ingest(support.output_doc(name, [item], agent="dependency-analyst"), packet_id=name, packet=packet)
                 finding = list(self.view()["findings"].values())[0]
-                self.assertEqual((finding["confidence"]["level"], severity.level_of(finding), severity.malicious(finding)), expected)
+                self.assertEqual((severity.confidence_of(finding), severity.level_of(finding), severity.malicious(finding)), expected)
                 self.assertEqual((finding["source"]["aliases"], finding["source"]["data_source"]), (listed or [], "osv"))
+
+
+    def test_marks_are_not_lost_by_a_failed_lookup(self):
+        """侵害版の一覧を読めないか、勧告の詳細を取れなかった再検出では、前に確かめた悪性の報告（MAL- と、一覧の項目）を残す。照会できて、もう当たら
+        ないと分かったときは、残さない。ほかの別名は、いつも新しい照会の結果にする"""
+        self.env.write_target("requirements.txt", "ultralytics==8.3.43\n")
+        full = {"aliases": ["GHSA-2222-3333-4444", "MAL-2024-1"], "compromised": ["CMP-05"]}
+        rows = (
+            (full, ["CMP-05", "GHSA-2222-3333-4444", "MAL-2024-1"], "critical"),
+            ({"aliases": ["MAL-2024-1"], "compromised": None}, ["CMP-05", "MAL-2024-1"], "critical"),  # 一覧を読めない
+            ({"aliases": [], "compromised": [], "detail_status": "unavailable"}, ["CMP-05", "MAL-2024-1"], "critical"),  # 詳細を取れない
+            ({"aliases": ["CVE-2024-1"], "compromised": []}, ["CVE-2024-1"], "unrated"),  # 照会できて、当たらない
+            (full, ["CMP-05", "GHSA-2222-3333-4444", "MAL-2024-1"], "critical"),
+            ({"aliases": [], "compromised": [], "detail_status": "partial"}, ["CMP-05", "MAL-2024-1"], "critical"),
+        )
+        for number, (given, aliases, level) in enumerate(rows, 1):
+            with self.subTest(number=number):
+                advisory = dict({
+                    "advisory_id": "PYSEC-2024-154", "record_ids": ["PYSEC-2024-154"], "detail_status": "ok", "cvss": [], "severity_label": None, "cwe_ids": [],
+                    "kev_status": "not_applicable", "kev": None, "epss_status": "missing", "epss": None, "fetched_at": "2026-11-23T00:00:00Z", "data_source": "osv",
+                }, **given)
+                self.env.write_intel({"schema": "bb.intel-results/1", "packages": [{"ecosystem": "PyPI", "name": "ultralytics", "version": "8.3.43", "status": "ok", "advisories": [advisory]}]})
+                packet = {"agent": "dependency-analyst", "area": "deps", "viewpoint_ids": ["VP-INC-SC-01"], "advisory_ids": ["PYSEC-2024-154"]}
+                item = support.item("VP-INC-SC-01", "requirements.txt", "ultralytics==8.3.43", advisory_ids=["PYSEC-2024-154"])
+                name = "p%04d" % number
+                self.ingest(support.output_doc(name, [item], agent="dependency-analyst"), packet_id=name, packet=packet)
+                finding = list(self.view()["findings"].values())[0]
+                self.assertEqual((finding["source"]["aliases"], severity.level_of(finding)), (aliases, level))
 
 
 class DepsVersions(IngestBase):

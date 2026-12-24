@@ -581,6 +581,21 @@ class JudgeFlow(Base):
         self.assertEqual((finding["state"]["value"], finding["last_regression"]), ("fix_pending", None))
         self.assertTrue(any("誤検知候補" in line for line in judged["display"]))
 
+    def test_malicious_package_is_judged(self):
+        """悪性と報告された部品は、検証の AI が人の確認に回していても判定する（根拠は名前と版の一致で、スクリプトが確かめている）。勧告の指摘は候補のまま"""
+        before = self.write({"requirements.txt": ["telnyx==4.87.1", "requests==2.19.0"]})
+        given = {"kind": "advisory", "path": "requirements.txt", "ecosystem": "PyPI", "needs_human": True}
+        blank = {"withdrawn": False, "cvss": [], "kev": None, "epss": None, "fetched_at": None, "aliases": []}
+        ids = self.seed([
+            dict(given, name="telnyx", version="4.87.1", advisory_id="CMP-20", source=dict(blank, data_source="compromised")),
+            dict(given, name="requests", version="2.19.0", source=dict(blank, data_source="osv")),
+        ], before)
+        self.retest()
+        self.call("static")
+        self.call("version")
+        self.assertEqual(self.call("judge")["data"]["candidates"], ids[1:])
+        self.assertEqual([(self.finding(fid)["state"]["value"], (self.finding(fid)["last_regression"] or {}).get("result")) for fid in ids], [("open", "unresolved"), ("fix_pending", None)])
+
     def test_changed_state_is_skipped(self):
         """B24 の後に受容に変わった指摘（付録 D の 4 の 21 行）は判定の対象外。台帳の状態を変えない"""
         before = self.write({"src/db.py": "db", "Dockerfile": "docker"})

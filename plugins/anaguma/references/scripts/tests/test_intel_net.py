@@ -229,13 +229,13 @@ class CompromisedMarks(unittest.TestCase):
         other = entry("CMP-902", mal=["MAL-2099-1"])
         for what, listed, expected in (
             ("勧告の ID", {"entries": [other, entry("CMP-901", ghsa=[GHSA])]}, ["CMP-901"]), ("別名", {"entries": [entry("CMP-901", cve=[CVE]), other]}, ["CMP-901"]),
-            ("当たらない", {"entries": [other]}, []), ("一覧なし", None, []),
+            ("当たらない", {"entries": [other]}, []), ("一覧を読めない", None, None),
         ):
             with self.subTest(what=what):
                 fake = support.FakeHttp(vulns=vulns, records=records, kev=kev, epss=epss)
                 doc = intel_net.run_query([REQUESTS], fake, support.clock(), None, intel_net.MemoryCache(), compromised_doc=listed)
                 self.assertEqual([adv["compromised"] for adv in doc["packages"][0]["advisories"]], [expected])
-                self.assertEqual(doc["counts"]["compromised"], len(expected))
+                self.assertEqual(doc["counts"]["compromised"], len(expected or []))
 
 
 class ApprovalTable(unittest.TestCase):
