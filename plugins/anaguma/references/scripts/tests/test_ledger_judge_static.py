@@ -71,6 +71,8 @@ class StaticRecheck(unittest.TestCase):
                             self.assertEqual(element["codes"], expect["codes"])
                         if "path" in expect:
                             self.assertEqual(element["path"], expect["path"])
+                        if "listed" in expect:
+                            self.assertEqual(element["listed"], expect["listed"], "今の版が当たる、侵害版の一覧の項目")
                         if "lines" in expect:
                             self.assertEqual(element["lines"], expect["lines"])
                         if row["finding"]["kind"] == "advisory" and expect["basis"] not in ("package_removed", "lockfile_missing", "lockfile_unreadable"):

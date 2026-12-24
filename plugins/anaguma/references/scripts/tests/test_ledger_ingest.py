@@ -20,6 +20,7 @@ from unittest import mock
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
 import ledger_support as support  # noqa: E402
+from core import paths  # noqa: E402
 from ledger import fingerprint, ledger, severity, state_map  # noqa: E402
 from runlog import run_log  # noqa: E402
 
@@ -371,6 +372,27 @@ class DepsVerifier(IngestBase):
         self.found = self.analyse("p0012", [])
         self.assertEqual(self.verify("p0013", ("requirements.txt", self.LOCK), decision="withdraw", confidence="tentative")["state"]["value"], "withdrawn")
 
+    def test_reported_as_malicious_after_a_withdrawal(self):
+        """検証の AI が誤検知にした依存が、後の照会で悪性と報告された部品と分かったら、未対応に戻す。人が受容の記録で誤検知と決めたものと、悪性でないものは、
+        そのまま"""
+        lock = ("requirements.txt", self.LOCK)
+        self.assertEqual(self.verify("p0002", lock, decision="withdraw", confidence="tentative")["state"]["value"], "withdrawn")
+        self.assertEqual(self.analyse("p0003", [])["state"]["value"], "withdrawn")
+        path = os.path.join(paths.tmp_dir(self.env.deps, self.env.run_id), "intel-results.json")
+        with open(path, encoding="utf-8") as handle:
+            lookup = json.load(handle)
+        lookup["packages"][0]["advisories"][0]["aliases"].append("MAL-2026-0001")
+        self.env.write_intel(lookup)
+        finding = self.analyse("p0004", [])
+        self.assertEqual((finding["state"]["value"], severity.level_of(finding)), ("open", "critical"))
+        chosen = {"kind": "false_positive", "reason": "r", "approver_role": "a", "expires": "2027-01-01", "fingerprint": finding["fingerprint"], "source_sha256": "c" * 64,
+                  "confirmed_at": support.iso(support.START)}
+        for suppression, expected in ((chosen, ("update", "withdrawn")), (None, ("transition", "open"))):
+            with self.subTest(by_person=suppression is not None):
+                existing = dict(finding, suppression=suppression, state=dict(finding["state"], value="withdrawn"))
+                op, merged = ledger._merge_redetected(existing, finding, ledger._Ingest(self.env.deps, self.env.ctx(), self.env.run_id, "p0005", "dependency-analyst"))
+                self.assertEqual((op, merged["state"]["value"]), expected)
+
     def test_path_of_the_analyst_is_kept(self):
         """解釈の担当が示した経路は、検証の引用と取り替えない"""
         self.found = self.analyse("p0002", [{"path": "src/pay.py", "quote": self.CALL, "note": "影響する機能の呼び出し"}])
@@ -572,6 +594,24 @@ class DepsVersions(IngestBase):
                 found, reasons = self.read(number, packages, quotes, placed)
                 self.assertEqual(found, sorted((advisory,) + row for advisory in ("CMP-001", "GHSA-2222-3333-4444") for row in expected))
                 self.assertEqual(reasons, rejected)
+
+    def test_quote_of_a_version_that_is_not_affected(self):
+        """当たる版が 1 つだけなら、引用がほかの版の記載でも、packet の所在の行を示す（当たらない版の行を、指摘の所在にしない）。引用に名前と版があれば、引用の
+        行のまま"""
+        body = '{\n  "packages": {\n    "node_modules/axios": {\n      "version": "1.7.0"\n    },\n    "node_modules/a/node_modules/axios": {\n      "version": "1.14.1",\n'
+        body += '      "resolved": "https://registry.npmjs.org/axios/-/axios-1.14.1.tgz"\n    }\n  }\n}\n'
+        self.env.write_target("package-lock.json", body)
+        known = {"ecosystem": "npm", "name": "axios", "version": "1.14.1", "advisories": [], "compromised": ["CMP-09"], "locations": [{"path": "package-lock.json", "line": 6}]}
+        packet = {"agent": "dependency-analyst", "area": "deps", "viewpoint_ids": ["VP-INC-SC-01"], "advisory_ids": ["CMP-09"], "packages": [known]}
+        rows = ((top_quote, 6) for top_quote in ('"node_modules/axios": {\n      "version": "1.7.0"', '"version": "1.14.1"'))
+        rows = tuple(rows) + (('"version": "1.14.1",\n      "resolved": "https://registry.npmjs.org/axios/-/axios-1.14.1.tgz"', 7), ('"node_modules/a/node_modules/axios": {', 6))
+        for number, (quote, line) in enumerate(rows, 1):
+            with self.subTest(quote=quote):
+                name = "p%04d" % number
+                item = support.item("VP-INC-SC-01", "package-lock.json", quote, advisory_ids=["CMP-09"])
+                self.ingest(support.output_doc(name, [item], agent="dependency-analyst"), packet_id=name, packet=packet)
+                (finding,) = self.view()["findings"].values()
+                self.assertEqual((finding["location"]["package"]["version"], finding["location"]["line_start"]), ("1.14.1", line))
 
     def test_versions_in_two_files(self):
         """別の lockfile にある別の版も、それぞれの版で残す（照会していない実行。packet の一覧との一致だけ）"""

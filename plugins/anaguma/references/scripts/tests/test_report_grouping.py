@@ -654,12 +654,14 @@ class Detail(unittest.TestCase):
             with self.subTest(given=[item["n"] for item in given]):
                 self.assertIn("は、公開された勧告 %d 件に当たります（1 か所）。" % count, render({"asset": "self", "findings": given})[2])
         # 修正済みの版の記録の有無も、事案ごとに数える（どれか 1 つの勧告に記録があれば、記録が無いとは書かない）
-        known = {"ecosystem": "npm", "name": "lib", "version": "1.0.0", "advisories": [{"advisory_id": ghsa, "aliases": [], "fixed_versions": ["1.0.9"]}]}
-        lookup = {"tmp": {"intel_results": {"counts": {}, "packages": [known]}}}
-        summary = render(dict(lookup, asset="self", findings=[listed, by_name, by_alias]))[1]
-        self.assertIn("修正済みの版（照会元の値）: 1.0.9（%s）" % ghsa, summary)
-        self.assertNotIn("修正済みの版の記録が無い", summary)
-        self.assertIn("修正済みの版の記録が無い勧告が 1 件あります", render(dict(lookup, asset="self", findings=[listed, by_name, other]))[1])
+        known = {"ecosystem": "npm", "name": "lib", "version": "1.0.0"}
+        for name in (ghsa, pysec):
+            lookup = {"tmp": {"intel_results": {"counts": {}, "packages": [dict(known, advisories=[{"advisory_id": name, "aliases": [], "fixed_versions": ["1.0.9"]}])]}}}
+            with self.subTest(fixed=name):
+                summary = render(dict(lookup, asset="self", findings=[listed, by_name, by_alias]))[1]
+                self.assertIn("修正済みの版（照会元の値）: 1.0.9（%s）" % name, summary)
+                self.assertNotIn("修正済みの版の記録が無い", summary)
+        self.assertIn("修正済みの版の記録が無い勧告が 1 件あります", render(dict(lookup, asset="self", findings=[listed, by_alias, other]))[1])
 
     def test_listed_and_accepted(self):
         """受容した指摘の重大度も、引き上げた後の値と KEV 掲載の印で書く（受容した後に掲載されたことに気付けるように）"""
@@ -670,6 +672,23 @@ class Detail(unittest.TestCase):
         self.assertIn("\n  - 重大度: Low\n", part(plain, "#### 受容", "#### "))
         malicious = render({"asset": "self", "findings": [dict(npm(1, "lib", "unrated", advisory="MAL-2026-0001"), **accepted)]})[2]
         self.assertIn("\n  - 重大度: Critical（悪性のコードの報告）\n", part(malicious, "#### 受容", "#### "))
+
+    def test_fixes_of_two_versions(self):
+        """同じ勧告に当たる版が 2 つあり、直る版が違うか、片方だけ記録が無ければ、指摘した版ごとに書く。同じなら 1 つにまとめる"""
+        first, second = npm(1, "lib", "high", version="1.0.0"), dict(npm(2, "lib", "high", advisory="GHSA-0000-0000-0001", version="2.0.0"), line=[5, 5])
+        known = lambda version, fixed: {"ecosystem": "npm", "name": "lib", "version": version, "advisories": [{"advisory_id": "GHSA-0000-0000-0001", "aliases": [], "fixed_versions": fixed}]}  # noqa: E731
+        name = "（GHSA-0000-0000-0001）"
+        rows = (
+            (["1.0.9"], ["2.0.5"], "版 1.0.0: 1.0.9%s。版 2.0.0: 2.0.5%s）" % (name, name)), (["2.0.5"], ["2.0.5"], "2.0.5%s）" % name),
+            (["1.0.9"], [], "版 1.0.0: 1.0.9%s。版 2.0.0: 修正済みの版の記録が無い勧告が 1 件あります）" % name), ([], [], None),
+        )
+        for one, two, expected in rows:
+            with self.subTest(one=one, two=two):
+                lookup = {"intel_results": {"counts": {}, "packages": [known("1.0.0", one), known("2.0.0", two)]}}
+                summary = render({"asset": "self", "findings": [first, second], "tmp": lookup})[1]
+                self.assertEqual("。修正済みの版（照会元の値）: %s" % expected in summary, expected is not None)
+                self.assertEqual("修正済みの版（照会元の値）" in summary, expected is not None)
+                self.assertNotIn("どの勧告も直る版に更新してください", summary)
 
     def test_malicious_and_listed(self):
         """悪性の報告と KEV の掲載の両方がある部品は、呼び出しを確認できていなくても Critical で、重大度の理由と影響は悪性の部品として書く。先に並べる理由・

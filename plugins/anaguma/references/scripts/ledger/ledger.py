@@ -1514,12 +1514,10 @@ def _written_in(quote, package, version=True):
 def _quoted_packages(entries, packet, rel, text, item, located):
     """勧告に当たる依存 entries のうち、引用が指すもの [(依存, 勧告, 位置)]（決まらなければ空）。同じ部品の版が 2 つ以上あると（package-lock.json の
     入れ子など）、同じ勧告が版ごとに当たる。packet が版ごとに持つ所在の行が、引用の範囲にあるものを選ぶ（引用が 2 つの版にまたがれば、どちらも
-    選ぶ）。所在で決まらなければ、引用に書いてある名前と版で決める"""
+    選ぶ）。所在で決まらなければ、引用に書いてある名前と版で決める。版が 1 つだけなら、引用によらずそれにする"""
     packages = {}
     for package, advisory in entries:
         packages.setdefault(_package_key(package), (package, advisory))
-    if len(packages) == 1:
-        return [pair + (located,) for pair in packages.values()]
     spans = quote_spans(text, item["quote"])
     places = {}
     for package in packet.packages:
@@ -1533,6 +1531,12 @@ def _quoted_packages(entries, packet, rel, text, item, located):
             found.append(pair + ({"line_start": span[0], "line_end": span[1], "occurrences": len(spans)},))
     if found:
         return found
+    if len(packages) == 1:
+        (key, pair), = packages.items()
+        if places.get(key) and not _written_in(item["quote"], pair[0]):
+            # 引用が、勧告に当たらない別の版の記載など。packet の所在の行を示す
+            located = {"line_start": places[key][0], "line_end": places[key][0], "occurrences": 1}
+        return [pair + (located,)]
     for version in (True, False):
         written = [pair + (located,) for pair in packages.values() if _written_in(item["quote"], pair[0], version)]
         if len(written) == 1:
@@ -1784,7 +1788,8 @@ def _keep_known(before, after, unsure):
 
 def _merge_redetected(existing, draft, ingest):
     """同じ指紋の指摘の再検出: 所在・分析・修正案を新しくし、確度と重大度は下げない。
-    修正確認済み・修正確認待ちは未対応に戻す（再発・修正の申告後も検出）。受容・誤検知はそのまま"""
+    修正確認済み・修正確認待ちは未対応に戻す（再発・修正の申告後も検出）。受容・誤検知はそのまま（悪性と報告された部品を、検証の AI が誤検知に
+    していたときを除く）"""
     merged = copy.deepcopy(existing)
     merged["location"] = draft["location"]
     merged["detection"] = draft["detection"]
@@ -1806,7 +1811,9 @@ def _merge_redetected(existing, draft, ingest):
     merged["last_run_id"] = ingest.run_id
     merged["updated_at"] = ingest.now
     op = "update"
-    if merged["state"]["value"] in ("fixed", "fix_pending"):
+    # 検証の AI が誤検知にした後で、悪性と報告された部品と分かったものも、未対応に戻す（人が誤検知と決めたものはそのまま）
+    mistaken = merged["state"]["value"] == "withdrawn" and not merged.get("suppression") and severity.malicious(merged)
+    if merged["state"]["value"] in ("fixed", "fix_pending") or mistaken:
         _transition(merged, "open", "redetect", ingest.now, ingest.run_id)
         op = "transition"
     return op, merged

@@ -881,7 +881,8 @@ class _Collector:
                           "occurrences": 0, "dev": True, "constraint": True}
                 public_map[key] = record
             record["occurrences"] += 1
-            if len(record["locations"]) < MAX_LOCATIONS:
+            # 上限を超えても、依存の記録ごとに 1 か所は残す（同じ版が別の記録にもあることを、packet と報告書に伝えるため）
+            if len(record["locations"]) < MAX_LOCATIONS or all(place["path"] != item["path"] for place in record["locations"]):
                 record["locations"].append({"path": item["path"], "line": item["line"]})
             record["dev"] = record["dev"] and item.get("dev") is True
             record["constraint"] = record["constraint"] and item.get("constraint") is True

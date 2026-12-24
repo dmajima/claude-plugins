@@ -99,12 +99,14 @@ GATES_LABEL = "検証 7 問の結果"
 AI_HEADS = frozenset(["問題点", "別の AI による検証の注記", "誤検知の理由", TEST_LABEL] + [label for _name, label in PROPOSALS])
 MALICIOUS_TRUST = "悪性のコードを含むと報告された版は、使われ方によらず、名前と版の一致だけで追跡済みとします（別の AI による検証が反対の判断でも、変えません）"
 HAPPENED_LABEL = "何が起きたか"  # 再確認の結果の、理由の 3 要素の 1 つめ（HTML にも出す）
-VERSION_NOW_LABEL = "再確認のときの版"  # 指摘した版と違うときだけ出す
+VERSION_NOW_LABEL = "再確認のときの版"  # 指摘した版と違う版があるときだけ出す
 VERSION_NOW_NOTES = {  # 再検査の要素の判定（judge の R・V・U）ごとの文
-    "R": "この版も、同じ勧告か、侵害された版の一覧の同じ項目に当たります",
-    "V": "この版は、同じ勧告にも、侵害された版の一覧にも当たりません",
+    "R": "この版も、同じ勧告に当たります",
+    "V": "この版は、同じ勧告に当たりません",
     "U": "この版が勧告に当たるかは、確かめていません",
 }
+VERSION_SAME_NOTE = "指摘した版のまま、残っています"
+VERSION_LISTED_NOTE = "侵害された版の一覧の %s に当たる、悪性のコードを含むと報告された版です"
 OUTSIDE_LABEL = "確かめていないこと"  # 直した（という申告のある）指摘の、コードの外の対応の断り
 OUTSIDE_NOTE = "%sが済んだか。済んでいなければ、直ちに行ってください"
 RAISED_LABEL = "同じ重大度の中で先に並べる理由"
@@ -142,6 +144,13 @@ def _distinct(items):
 
 
 # ---- 集約した値（親と該当箇所の重大度・確度・状態）----
+
+
+def incident_names(source, reported):
+    """勧告の ID と別名。本プラグインの侵害版の一覧の項目があれば、もとになった勧告の ID（reported: 項目の ID → 勧告の ID の並び）も入れる。同じ事案かは、
+    重なりで見分ける"""
+    names = [name for name in [source.get("advisory_id")] + list(source.get("aliases") or []) if isinstance(name, str)]
+    return frozenset(names + [other for name in names for other in (reported or {}).get(name) or []])
 
 
 def nothing_left(content, text):
@@ -555,15 +564,16 @@ class FindingContent(object):
         return items
 
     def version_items(self, view):
-        """依存の指摘を、この実行で再確認したときの版（指摘した版と違うものだけ。台帳は指摘した版のままなので、版を変えたのに残っている理由が
-        分かるように書く）"""
-        package = grouping.package_of(view) or {}
-        found = _distinct(
-            "%s（%s）" % (element["version"], VERSION_NOW_NOTES[element["static"]])
-            for element in self.r.rechecked.get(view["id"], [])
-            if isinstance(element.get("version"), str) and element["version"] != package.get("version") and element.get("static") in VERSION_NOW_NOTES
-        )
-        return [Field(VERSION_NOW_LABEL, _join(found))] if found else []
+        """依存の指摘を、この実行で再確認したときの版。台帳は指摘した版のままなので、版を変えたのに残っている理由が分かるように書く。どこも変わって
+        いなければ出さない。一部だけ変わっていれば、残っている版も並べる（上げ終えたように読めないように）"""
+        flagged, found = (grouping.package_of(view) or {}).get("version"), []
+        for element in self.r.rechecked.get(view["id"], []):
+            version, verdict = element.get("version"), element.get("static")
+            if isinstance(version, str) and verdict in VERSION_NOW_NOTES:
+                note = VERSION_LISTED_NOTE % _join(element["listed"]) if element.get("listed") else VERSION_NOW_NOTES[verdict]
+                found.append((version, VERSION_SAME_NOTE if version == flagged else note))
+        texts = _distinct("%s（%s）" % pair for pair in found)
+        return [Field(VERSION_NOW_LABEL, _join(texts))] if any(version != flagged for version, _note in found) else []
 
     def confidence_items(self, view):
         """確度の根拠と、検証の記録"""
@@ -739,17 +749,11 @@ class FindingContent(object):
             % (package.get("name"), package.get("ecosystem"), _join(versions), len(self.incidents(views)), count)
         )
 
-    def incident_names(self, source):
-        """勧告の ID と別名。本プラグインの侵害版の一覧の項目があれば、もとになった勧告の ID も入れる（同じ事案かは、重なりで見分ける）"""
-        reported = self.r.m.get("compromised_names") or {}
-        names = [name for name in [source.get("advisory_id")] + list(source.get("aliases") or []) if isinstance(name, str)]
-        return frozenset(names + [other for name in names for other in reported.get(name) or []])
-
     def incidents(self, views):
         """依存の指摘を、同じ事案の勧告（別名が重なる物。本プラグインの侵害版の一覧の項目は、もとになった勧告と同じ物）ごとにまとめた並び"""
         found = []
         for view in views:
-            names = self.incident_names(view["finding"].get("source") or {}) or frozenset([view["id"]])
+            names = incident_names(view["finding"].get("source") or {}, self.r.m.get("compromised_names")) or frozenset([view["id"]])
             same = [other for other in found if other[0] & names]
             merged = (names.union(*(other[0] for other in same)), [item for other in same for item in other[1]] + [view])
             found = [other for other in found if not other[0] & names] + [merged]

@@ -1188,7 +1188,7 @@ class Unrecorded(unittest.TestCase):
     def package(name, version, advisory, **extra):
         return dict({"ecosystem": "npm", "name": name, "version": version, "advisory": advisory, "kev": False, "epss": None, "cvss": []}, **extra)
 
-    def reports(self, findings, public, listed=(), advisories=()):
+    def reports(self, findings, public, listed=(), advisories=(), **spec):
         """(要約, 詳細, HTML)。public は (名前, 版, パスの並び)・listed は一覧に当たったもの (項目, 名前, 版, パス)・advisories は照会に当たったもの (名前, 版, 勧告)"""
         name = lambda item: {"ecosystem": "npm", "name": item[0], "version": item[1]}  # noqa: E731
         deps = {
@@ -1196,7 +1196,7 @@ class Unrecorded(unittest.TestCase):
             "compromised": [dict(name(item[1:]), entry_id=item[0], path=item[3], line=3) for item in listed],
         }
         results = {"counts": {}, "packages": [dict(name(item), status="ok", advisories=[item[2]]) for item in advisories]}
-        fixture = Fixture({"asset": "self", "findings": findings, "tmp": {"intel_deps": deps, "intel_results": results}})
+        fixture = Fixture(dict(spec, asset="self", findings=findings, tmp={"intel_deps": deps, "intel_results": results}))
         try:
             code, envelope, _line = capture(report_render.main, ["report", "render", "--run", RUN], fixture.env.deps)
             self.assertEqual(code, 0, envelope)
@@ -1213,6 +1213,7 @@ class Unrecorded(unittest.TestCase):
         by_name = dict(deps, package=self.package("debug", "4.4.2", "GHSA-4x49-vf9v-38px"))
         other = {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["CVE-2020-1"]}
         both = [by_list, dict(by_list, n=2, path=self.ADMIN)]
+        fixed = dict(by_list, n=2, path=self.ADMIN, state="fixed", regression={"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"})
         accepted = dict(by_list, n=2, path=self.ADMIN, state="accepted", suppression={"kind": "accepted", "reason": "理由", "expires": "2027-03-31"})
         used = dict(deps, n=3, package=self.package("lodash", "4.17.15", "CVE-2020-1"))  # 別名で記録したもの
         listed = [("CMP-07", "debug", "4.4.2", self.WEB)]
@@ -1220,6 +1221,11 @@ class Unrecorded(unittest.TestCase):
             ("どれも記録がある", both + [used], [debug, lodash], listed, [("lodash", "4.17.15", other)], None),
             ("もう 1 つの依存の記録の分が無い", [by_list], [debug], listed, [], "1 件の確認（debug 4.4.2（侵害された版。%s））" % self.ADMIN),
             ("受容した指摘は、記録がある", [by_list, accepted], [debug], listed, [], None),
+            ("直った版が戻ったのに、書き落とした", [by_list, fixed], [debug], listed, [], "1 件の確認（debug 4.4.2（侵害された版。%s））" % self.ADMIN),
+            ("社内の取得元の記録にもある（照会しない分）", [by_list], [("debug", "4.4.2", [self.WEB])], listed + [("CMP-07", "debug", "4.4.2", self.ADMIN)], [],
+             "1 件の確認（debug 4.4.2（侵害された版。%s））" % self.ADMIN),
+            ("1 つの版に、悪性の報告と、ほかの勧告が当たる", [], [("lodash", "4.17.15", [self.WEB])], [],
+             [("lodash", "4.17.15", {"advisory_id": "MAL-2026-1", "aliases": []}), ("lodash", "4.17.15", other)], "1 件の確認（lodash 4.17.15（侵害された版。%s））" % self.WEB),
             ("同じ事案の勧告で記録したもの", [by_name, dict(by_name, n=2, path=self.ADMIN)], [debug], listed, [], None),
             ("指摘が 1 件も無い", [], [debug, lodash], listed, [("lodash", "4.17.15", other)],
              "3 件の確認（debug 4.4.2（侵害された版。%s）、debug 4.4.2（侵害された版。%s）、lodash 4.17.15（%s））" % (self.ADMIN, self.WEB, self.WEB)),
@@ -1235,6 +1241,27 @@ class Unrecorded(unittest.TestCase):
                     if expected:
                         self.assertIn("- 診断担当者の対応事項: %s%s。対応の目安: 直ちに。" % (head, expected), text)
                 self.assertEqual("<li><p>%s%s</p>" % (head, expected) in page, expected is not None)
+
+    def test_lost_matches_are_not_called_done(self):
+        """指摘になっていない依存があれば、件数のすぐ後に、件数に入っていないと書く。解釈の担当が「異常なし」と書いていても、依存の診断項目を「指摘なし」に
+        せず、診断範囲を「完了」にしない"""
+        events = [{"name": "ledger_ingest", "coverage_all": "clean"}]
+        spec = {"events": events, "args": {"areas": ["static", "config", "deps"]}}
+        public, listed = [("debug", "4.4.2", [self.WEB])], [("CMP-07", "debug", "4.4.2", self.WEB)]
+        note = "勧告か侵害された版の一覧に当たったのに、指摘になっていない依存が 1 件あり、この件数に入っていません（「診断担当者の対応事項」を参照）。"
+        for matched, lost in ((listed, True), ([], False)):
+            with self.subTest(lost=lost):
+                summary, detail, page = self.reports([], public, matched, [], **spec)
+                for text in (summary, detail):
+                    self.assertEqual("対応が必要な指摘は 0 件です。" + note in text, lost)
+                self.assertEqual('<p class="premise">' + note in page, lost)
+                rows = [line for line in detail.split("\n") if line.startswith(("| VP-INC-SC-01 |", "| VP-INC-FW-01 |"))]
+                self.assertEqual(len(rows), 2)
+                for row in rows:
+                    self.assertEqual(("未実施（照合では当たったのに、指摘の記録が無い依存がある）" in row, "指摘なし" in row), (lost, not lost), row)
+                static = next(line for line in detail.split("\n") if line.startswith("| VP-ASW-01 |"))
+                self.assertIn("指摘なし", static)
+                self.assertEqual("- 診断範囲: 未完了。" in summary, lost)
 
     def test_many_lost_matches(self):
         """多ければ残りを数で示す。侵害された版を先に並べ、ほかの勧告の後ろに隠さない"""

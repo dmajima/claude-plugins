@@ -200,6 +200,22 @@ class SendList(unittest.TestCase):
         self.assertEqual(summary["npm_scopes"], [{"scope": "@a", "count": 2}, {"scope": "@b", "count": 1}])
 
 
+class Locations(unittest.TestCase):
+    def test_every_file_is_kept(self):
+        """同じ版の入れ子が上限より多い記録があっても、別の依存の記録の所在を 1 つは残す（同じ版が別の記録にもあることを、packet と報告書に伝える）"""
+        entry = lambda name: '"%s": {\n      "version": "4.4.2",\n      "resolved": "https://registry.npmjs.org/debug/-/debug-4.4.2.tgz"\n    }' % name  # noqa: E731
+        lock = lambda names: ('{\n  "lockfileVersion": 3,\n  "packages": {\n    %s\n  }\n}\n' % ",\n    ".join(entry(name) for name in names)).encode("utf-8")  # noqa: E731
+        files = {
+            "a/package-lock.json": lock(["node_modules/debug"] + ["node_modules/p%d/node_modules/debug" % n for n in range(lockfile.MAX_LOCATIONS + 2)]),
+            "b/package-lock.json": lock(["node_modules/debug"]),
+        }
+        doc = lockfile.collect(sorted(files), lambda rel, limit: files[rel])
+        (package,) = doc["public"]
+        paths = [place["path"] for place in package["locations"]]
+        self.assertEqual((paths.count("a/package-lock.json"), paths.count("b/package-lock.json")), (lockfile.MAX_LOCATIONS, 1))
+        self.assertEqual(package["occurrences"], lockfile.MAX_LOCATIONS + 4)
+
+
 class MainB18(unittest.TestCase):
     """B18 `intel lockfiles --run <R>` の結合（core の state・safe_io・封筒）。送信はしない。"""
 

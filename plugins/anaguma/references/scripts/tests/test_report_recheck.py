@@ -20,6 +20,7 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 import test_ledger_judge_flow as flow  # noqa: E402
 import test_report_render as trr  # noqa: E402
 from core import output  # noqa: E402
+from ledger import ledger  # noqa: E402
 from report import consequences, report_render  # noqa: E402
 
 BLANK = {"withdrawn": False, "cvss": [], "kev": None, "epss": None, "fetched_at": None, "aliases": [], "data_source": "compromised"}
@@ -38,12 +39,14 @@ class Recheck(flow.Base):
         output.configure(sanitizer=None)
         flow.Base.tearDown(self)
 
-    def after(self, spec, before, changed):
-        """指摘 1 件の lockfile を changed に変えて再確認した後の (指摘, 要約, 詳細, HTML)"""
+    def after(self, spec, before, changed, lookup=None):
+        """指摘 1 件の lockfile を changed に変えて再確認した後の (指摘, 要約, 詳細, HTML)。lookup は、この実行の照会の結果（今の流れには無い）"""
         self.write({spec["path"]: before})
         fid = self.seed([dict({"kind": "advisory", "source": BLANK, "level": "unrated"}, **spec)], {})[0]
         self.env.write_target(spec["path"], flow.lines(changed))
         self.retest()
+        if lookup:
+            self.env.write_intel({"schema": ledger.INTEL_RESULTS_SCHEMA, "run_id": flow.RUN2, "packages": [lookup]})
         for verb in ("static", "version", "judge"):
             self.call(verb)
         code, envelope, _line = trr.capture(report_render.main, ["report", "render", "--run", flow.RUN2], self.env.deps)
@@ -57,7 +60,7 @@ class Recheck(flow.Base):
         spec = {"path": "requirements.txt", "ecosystem": "PyPI", "name": "telnyx", "version": "4.87.1", "advisory_id": "CMP-20"}
         step = consequences.MALICIOUS_STEP[0]
         rows = (
-            ("telnyx==4.87.2", "open", "unresolved", "4.87.2（この版も、同じ勧告か、侵害された版の一覧の同じ項目に当たります）", step + "、部品の更新・置き換え"),
+            ("telnyx==4.87.2", "open", "unresolved", "4.87.2（侵害された版の一覧の CMP-20 に当たる、悪性のコードを含むと報告された版です）", step + "、部品の更新・置き換え"),
             ("telnyx==4.87.9", "fix_pending", "indeterminate", "4.87.9（この版が勧告に当たるかは、確かめていません）", "再確認"),
             ("telnyx==4.87.1", "open", "unresolved", None, step + "、部品の更新・置き換え"),
             ("flask==3.0.0", "fixed", "resolved", None, "使用の中止と入れ替えが済んでいれば不要"),
@@ -76,6 +79,7 @@ class Recheck(flow.Base):
                 self.assertNotIn("使っている telnyx", detail + page)
                 self.assertIn("\n| 対応内容 | %s |\n" % action, detail)
                 self.assertIn("### 指摘 1 依存 telnyx（PyPI）の侵害された版（悪性のコードの報告）\n", detail)
+                self.assertNotIn("侵害された版に変わっている依存への対応", summary)  # 悪性の部品の指摘は、優先対応事項に出る
                 # 直した（という申告のある）間は、鍵の入れ替えが済んだかの確認を、要約の対応事項に残す
                 self.assertEqual("コードの外の対応が済んだかの確認（該当箇所 1-1: %s）" % step in summary, state != "open")
 
@@ -84,7 +88,31 @@ class Recheck(flow.Base):
         spec = {"path": "package-lock.json", "ecosystem": "npm", "name": "debug", "version": "4.4.2", "advisory_id": "CMP-07"}
         finding, _summary, detail, _page = self.after(spec, package_lock("4.4.2", "4.4.2"), package_lock("4.4.3", "4.4.2"))
         self.assertEqual((finding["state"]["value"], finding["last_regression"]["result"]), ("open", "unresolved"))
-        self.assertIn("\n- 再確認のときの版: 4.4.3（この版が勧告に当たるかは、確かめていません）\n", detail)
+        self.assertIn("\n- 再確認のときの版: 4.4.3（この版が勧告に当たるかは、確かめていません）・4.4.2（指摘した版のまま、残っています）\n", detail)
+
+    def test_changed_into_a_compromised_version(self):
+        """普通の脆弱性の指摘を直そうとして、別の事案の侵害された版に上げたら、その版が侵害された版だと書き、使用の中止と鍵の入れ替えを「直ちに」と案内する"""
+        spec = {"path": "package-lock.json", "ecosystem": "npm", "name": "axios", "version": "1.7.0", "source": dict(BLANK, data_source="osv"), "level": "medium"}
+        lock = lambda version: [line.replace("debug", "axios") for line in package_lock(version, version)]  # noqa: E731
+        finding, summary, detail, page = self.after(spec, lock("1.7.0"), lock("1.14.1"))
+        self.assertEqual((finding["state"]["value"], finding["last_regression"]["result"]), ("fix_pending", "indeterminate"))
+        self.assertIn("\n- 再確認のときの版: 1.14.1（侵害された版の一覧の CMP-09 に当たる、悪性のコードを含むと報告された版です）\n", detail)
+        what = "侵害された版に変わっている依存への対応（axios 1.14.1（package-lock.json））: %s" % consequences.MALICIOUS_STEP[0]
+        for text in (summary, detail):
+            self.assertIn("- 診断担当者の対応事項: %s。対応の目安: 直ちに。" % what, text)
+        self.assertIn("<li><p>%s</p>" % what, page)
+
+    def test_version_that_is_looked_up(self):
+        """照会の結果がある実行では、当たるかどうかを書く"""
+        spec = {"path": "requirements.txt", "ecosystem": "PyPI", "name": "requests", "version": "2.19.0", "source": dict(BLANK, data_source="osv"), "level": "medium"}
+        for advisories, now, state in (([], "2.31.0（この版は、同じ勧告に当たりません）", "fixed"), ([{"advisory_id": "GHSA-test-0001", "aliases": []}], "2.31.0（この版も、同じ勧告に当たります）", "open")):
+            with self.subTest(now=now):
+                self.tearDown()
+                self.setUp()
+                lookup = {"ecosystem": "PyPI", "name": "requests", "version": "2.31.0", "status": "ok", "advisories": advisories}
+                finding, _summary, detail, _page = self.after(spec, ["requests==2.19.0"], ["requests==2.31.0"], lookup)
+                self.assertIn("\n- 再確認のときの版: %s\n" % now, detail)
+                self.assertEqual(finding["state"]["value"], state)
 
 
 if __name__ == "__main__":

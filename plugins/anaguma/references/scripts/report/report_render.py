@@ -374,6 +374,7 @@ class Report(sections.ReportSections):
         self.k_notes = [ft for ft in ("FT-K1", "FT-K2") if ft in (record.get("report_notes") or [])]
         # 取り込みの終わっていない packet（網羅の前に読む）
         self.pending = [item for item in m.get("pending") or [] if isinstance(item, dict) and isinstance(item.get("id"), str)]
+        self.lost = self._unrecorded()
         self.coverage = self._coverage()
         self.customer = self._customer()
         # この実行の再検査の要素（指摘の ID → 要素の並び。再確認だけ）
@@ -527,6 +528,15 @@ class Report(sections.ReportSections):
                     added.add(vid)
         return merged, added
 
+    def _lost_records(self, records):
+        """照合では当たったのに指摘の記録が無い依存（self.lost）があるとき、依存の観点に未判定の記録（unrecorded）を 1 件ずつ足した写し。解釈の担当が
+        「異常なし」と書いていても、「指摘なし」にしない（_pending_records と同じ形）。元の records は変えない"""
+        merged = dict((vid, list(entries)) for vid, entries in records.items())
+        for vid, item in self.vp.items() if self.lost else ():
+            if "deps" in (item.get("areas") or []):
+                merged.setdefault(vid, []).append({"result": "blocked", "reason": coverage.UNRECORDED})
+        return merged
+
     def _coverage(self):
         m = self.m
         if m["mode"] == "retest":
@@ -536,6 +546,7 @@ class Report(sections.ReportSections):
         skips = self._area_skips(areas, records)
         records, limited = self._limit_records(records, skips)
         records, waiting = self._pending_records(records)
+        records = self._lost_records(records)
         closure = coverage.closure(m["viewpoints"], areas, records, area_skips=skips, mode="audit")
         # 台帳に残る指摘（直していない・受容）のある観点。この実行で検出しなくても「指摘なし」とは書かない
         active = set(view["finding"]["class"]["viewpoint_id"] for view in self.active)
@@ -553,6 +564,8 @@ class Report(sections.ReportSections):
             # 取り込みの終わっていない packet の観点の未実施は、上限の次に先に示す
             elif row["viewpoint_id"] in waiting and row["result"] == "not_performed" and coverage.NOT_INGESTED in blocked:
                 row["reason"] = coverage.NOT_INGESTED
+            elif row["result"] == "not_performed" and coverage.UNRECORDED in blocked:
+                row["reason"] = coverage.UNRECORDED
         return {
             "kind": "audit",
             "areas": areas,
@@ -836,7 +849,8 @@ class Report(sections.ReportSections):
         else:
             skipped = _join(AREA_LABELS[area] for area in coverage.AREAS if cov["area_status"][area]["reason"] in sections.NOTHING_DONE)
             head = "診断項目 %d 項目のうち、%d 項目を判定した結果です%s" % (len(cov["rows"]), self.coverage_shares()[0], "（%sの診断はしていません）" % skipped if skipped else "")
-        return head + "。AI による診断で、人の専門家による確認は含みません。"
+        lost = "%s依存が %d 件あり、この件数に入っていません（「診断担当者の対応事項」を参照）。" % (sections.UNRECORDED_HEAD, len(self.lost)) if self.lost else ""
+        return lost + head + "。AI による診断で、人の専門家による確認は含みません。"
 
     def _result_name(self, result):
         """再確認の結果の名前（判定の記録が無ければ「未実施」）"""
@@ -930,36 +944,39 @@ class Report(sections.ReportSections):
         return None
 
     def fixes_of(self, views):
-        """依存の指摘の、修正済みの版の文（照会元の値。どの勧告が直る版かを添える。照会の結果に 1 つも無ければ空）"""
-        fixes, missing = [], 0
+        """依存の指摘の、修正済みの版の文（照会元の値。どの勧告が直る版かを添える。指摘した版ごとに違えば、分けて書く。照会の結果に 1 つも無ければ空）"""
+        fixes, lacking = {}, {}  # 指摘した版 → {修正済みの版の文: 勧告の ID の並び}・指摘した版 → 記録の無い勧告の数
         # 同じ版の部品が 2 つ以上の依存の記録にあると、同じ勧告が並ぶ。同じ事案の勧告（侵害版の一覧の項目と、もとになった勧告など）と一緒に、1 回だけ数える
         for members in self.finding_content.incidents([view for view in views if grouping.package_of(view)]):
-            for version in dict.fromkeys(grouping.package_of(view).get("version") for view in members):
-                known = {}
-                for view in members:
-                    package, advisory = grouping.package_of(view), (view["finding"].get("source") or {}).get("advisory_id")
-                    versions = _join(self.fixed_versions(package, advisory) or []) if package.get("version") == version else ""
-                    if versions and advisory not in known.setdefault(versions, []):
-                        known[versions].append(advisory)
-                missing += 0 if known else 1
-                for versions, ids in known.items():
-                    same = next((shown_ids for shown, shown_ids in fixes if shown == versions), None)
-                    if same is None:
-                        fixes.append((versions, ids))
-                    else:
-                        same += [advisory for advisory in ids if advisory not in same]
-        if not fixes:
+            found = {}
+            for view in members:
+                package, advisory = grouping.package_of(view), (view["finding"].get("source") or {}).get("advisory_id")
+                version, known = package.get("version"), _join(self.fixed_versions(package, advisory) or [])
+                found[version] = found.get(version, False) or bool(known)
+                rows = fixes.setdefault(version, {})
+                if known and advisory not in rows.setdefault(known, []):
+                    rows[known].append(advisory)
+            for version, recorded in found.items():
+                lacking[version] = lacking.get(version, 0) + (0 if recorded else 1)
+        if not any(fixes.values()):
             return ""
 
         def advisories(ids):
             return _join(ids[:IDS_SHOWN] + (["ほか %d 件" % (len(ids) - IDS_SHOWN)] if len(ids) > IDS_SHOWN else []))
 
-        text = "、".join("%s（%s）" % (versions, advisories(ids)) for versions, ids in fixes[:IDS_SHOWN])
-        if len(fixes) > IDS_SHOWN:
-            text += "、ほか %d とおり（該当箇所の欄にあります）" % (len(fixes) - IDS_SHOWN)
-        if len(fixes) > 1:
-            text += "。どの勧告も直る版に更新してください"
-        return text + ("。修正済みの版の記録が無い勧告が %d 件あります" % missing if missing else "")
+        def text_of(version):
+            rows = fixes[version]
+            shown = ["%s（%s）" % (known, advisories(ids)) for known, ids in list(rows.items())[:IDS_SHOWN]]
+            shown += ["ほか %d とおり（該当箇所の欄にあります）" % (len(rows) - IDS_SHOWN)] if len(rows) > IDS_SHOWN else []
+            parts_of = ["、".join(shown)] if shown else []
+            parts_of += ["どの勧告も直る版に更新してください"] if len(rows) > 1 else []
+            parts_of += ["修正済みの版の記録が無い勧告が %d 件あります" % lacking[version]] if lacking[version] else []
+            return "。".join(parts_of)
+
+        texts = dict((version, text_of(version)) for version in fixes)
+        if len(set(texts.values())) == 1:
+            return next(iter(texts.values()))
+        return "。".join("版 %s: %s" % pair for pair in texts.items())
 
     def impact_sentence(self, group, views):
         """想定される影響の文（views は group の指摘。親の観点の、対応が必要な指摘から決める。句点なし）"""
@@ -1134,10 +1151,14 @@ class Report(sections.ReportSections):
         out = [(spot, self.firm_views(spot)) for spot in self.active_spots() if spot.group.number not in shown]
         return [(spot, firm) for spot, firm in out if firm and all(view["state"] == "fix_pending" for view in firm)]
 
-    def unrecorded(self):
+    def _unrecorded(self):
         """この実行の照合（依存の棚卸しと照会）で、勧告か侵害版の一覧に当たったのに、指摘の記録が無い依存 [(名前, 版, 依存の記録のパス, 侵害された版か)]
-        （侵害された版が先）。解釈の担当の書き落としと、引用の不一致で取り込めなかったものを、黙って落とさないために使う"""
-        deps, results, names = _dict(self.m["tmp"]["intel_deps"]), _dict(self.m["tmp"]["intel_results"]), self.finding_content.incident_names
+        （侵害された版が先）。解釈の担当の書き落としと、引用の不一致で取り込めなかったものを、黙って落とさないために使う。修正確認済みの指摘は、記録と
+        数えない（取り込めていれば未対応に戻るので、直った版が戻ったのに書き落とされている）"""
+        deps, results = _dict(self.m["tmp"]["intel_deps"]), _dict(self.m["tmp"]["intel_results"])
+
+        def names(source):
+            return findings_mod.incident_names(source, self.m.get("compromised_names"))
 
         def key(package):
             return tuple(str(package.get(field)) for field in ("ecosystem", "name", "version"))
@@ -1148,28 +1169,47 @@ class Report(sections.ReportSections):
         known = {}
         for finding in self.m["findings"]:
             package = finding["location"].get("package")
-            if package:
+            if package and finding["state"]["value"] != "fixed":
                 known.setdefault(key(package) + (finding["location"]["path"],), set()).update(names(finding.get("source") or {}))
         lost = {}
         for package, advisory, paths_of in wanted:
-            for path in dict.fromkeys(fingerprint.normalize_path(path) for path in places.get(package) or paths_of if isinstance(path, str)):
+            # 公開の取得元の分（places）と、一覧に当たった所（社内の取得元・同梱など、照会しない分も含む）の両方を見る
+            for path in dict.fromkeys(fingerprint.normalize_path(path) for path in places.get(package, []) + paths_of if isinstance(path, str)):
                 if not names(advisory) & known.get(package + (path,), frozenset()):
                     bad = severity.malicious({"source": advisory}) or bool(advisory.get("compromised"))
                     lost[package[1:] + (path,)] = lost.get(package[1:] + (path,), False) or bad
         return sorted((item + (bad,) for item, bad in lost.items()), key=lambda item: (not item[3],) + item[:3])
 
+    def worsened(self):
+        """この実行の再確認で、侵害された版に変わっていた依存 [(名前, 版, 依存の記録のパス)]。悪性と報告された部品の指摘は、優先対応事項に出るので除く"""
+        found = []
+        for view in self.views:
+            for element in self.rechecked.get(view["id"], []) if not severity.malicious(view["finding"]) else []:
+                if element.get("listed"):
+                    found.append((grouping.package_of(view).get("name"), element.get("version"), element.get("path")))
+        return list(dict.fromkeys(found))
+
     def follow_up_items(self):
-        """診断担当者の対応事項（指摘になっていない依存・推定の指摘の確認・修正確認待ちの再確認・コードの外の対応の確認・未実施の診断）。優先対応事項とは
+        """診断担当者の対応事項（侵害された版に変わっている依存・指摘になっていない依存・推定の指摘の確認・修正確認待ちの再確認・コードの外の対応の確認・未実施の診断）。優先対応事項とは
         別に、あれば必ず出す"""
         items = []
-        lost = self.unrecorded()
+        worsened = self.worsened()
+        if worsened:
+            items.append(
+                {
+                    "what": "侵害された版に変わっている依存への対応（%s）: %s" % ("、".join("%s %s（%s）" % item for item in worsened), consequences.MALICIOUS_STEP[0]),
+                    "when": "直ちに",
+                    "reason": "再確認のときの版が、侵害された版の一覧に当たるため（新しい指摘としては、まだ記録していません。もう一度診断してください）",
+                }
+            )
+        lost = self.lost
         if lost:
             shown = lost[: max(IDS_SHOWN, min(NUMBERS_SHOWN, sum(1 for item in lost if item[3])))]  # 侵害された版は、なるべく全部並べる
             texts = ["%s %s（%s%s）" % (name, version, "侵害された版。" if bad else "", path) for name, version, path, bad in shown]
             texts += ["ほか %d 件" % (len(lost) - len(shown))] if len(lost) > len(shown) else []
             items.append(
                 {
-                    "what": "勧告か侵害された版の一覧に当たったのに、指摘になっていない依存 %d 件の確認（%s）" % (len(lost), "、".join(texts)),
+                    "what": "%s依存 %d 件の確認（%s）" % (sections.UNRECORDED_HEAD, len(lost), "、".join(texts)),
                     "when": "直ちに",
                     "reason": "依存の記録の照合では当たっていますが、指摘の記録が無く、この報告書の指摘と件数に入っていないため",
                 }

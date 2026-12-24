@@ -988,7 +988,9 @@ def _advisory_elements(session, finding):
         else:
             verdict, basis, code = (U, "version_changed", "REMATCH_FAILED") if unlisted else _requery(session, ecosystem, entry, ids, known or [])
             element = _element(rel, verdict, basis, code, lines=lines, kind="advisory")
-        elements.append(dict(element, version=entry.get("version")))  # 今の版（報告書が、指摘した版と違えば示す）
+        # 今の版と、当たる侵害版の一覧の項目（別の事案の侵害された版に変わっていても、報告書が知らせられるように。一覧を読めなければ空）
+        listed = sorted(set(match["entry_id"] for match in intel_parse.match_compromised_deps(known or [], [entry])))
+        elements.append(dict(element, version=entry.get("version"), listed=listed))
         if len(elements) >= ELEMENTS_MAX:
             break
     return elements
