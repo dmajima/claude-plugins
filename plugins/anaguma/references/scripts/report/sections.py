@@ -21,7 +21,7 @@ from inventory import inventory as inventory_mod
 from inventory import work as work_mod
 from ledger import acceptance, coverage, severity
 from report import links
-from report.findings import KEV_MARK, WITHDRAWN_LABEL, moment_of
+from report.findings import MARKS, WITHDRAWN_LABEL, moment_of
 from report.parts import Entry, Field, Heading, Links, Mark, Para, See, Table, Text
 from report.parts import count_of as _count
 from report.parts import dict_of as _dict
@@ -84,7 +84,7 @@ WHEN_LABELS = {
 # 評価基準の表（重大度の表は上の 2 つから作る）。名前は ledger の表示の語と同じ
 CONFIDENCE_MEANINGS = (
     ("再現済み", "検証環境で、データを壊さない方法で再現したもの"),
-    ("追跡済み", "入力から危険な処理までの経路（依存は、影響する機能を呼び出す所）を、コードで追跡したもの"),
+    ("追跡済み", "入力から危険な処理までの経路（依存は、影響する機能を呼び出す所）を、コードで追跡したもの。悪性のコードを含むと報告された版は、名前と版の一致だけで追跡済みとする"),
     ("推定", "パターンの一致だけか、経路の追跡が途中のもの（依存は、名前と版が勧告に当たるだけのもの）。診断担当者が確認するまで、修正の依頼と評価に使わない"),
 )
 STATE_MEANINGS = (
@@ -96,11 +96,11 @@ STATE_MEANINGS = (
 )
 ACTIVE_NOTE = "「対応が必要な指摘」は、状態が未対応か修正確認待ちの指摘です。指摘の重大度と確度は、対応が必要な該当箇所のうち、いちばん高いものです。"
 # 指摘一覧の 2 つの組（番号はこの順に付く）と、まとめ方と並び順の文
-KEV_GUESS_NOTE = "（KEV に掲載された指摘は、推定だけのものも、ここに入れています）"
+PRESSING_NOTE = "（KEV に掲載された指摘と、悪性のコードの報告がある部品は、推定だけのものも、ここに入れています）"
 KEV_UNKNOWN_NOTE = "KEV（実際に悪用された脆弱性の一覧）への掲載を確かめられなかった依存の指摘があります（指摘 ID %d 件）。掲載されていた場合の重大度は High 以上です（今の重大度には反映していません）"
-KEV_RULE = "ただし、KEV（実際に悪用された脆弱性の一覧）に掲載されたものは、影響する機能を呼び出す所を確認できれば Critical、確認できていなければ High とします（照会元の区分の方が高ければ、下げません）。"
+RAISE_RULE = "ただし、KEV（実際に悪用された脆弱性の一覧）に掲載されたものは、影響する機能を呼び出す所を確認できれば Critical、確認できていなければ High とします（照会元の区分の方が高ければ、下げません）。悪性のコードを含むと報告された版は、使い方によらず Critical とします。"
 LIST_GROUPS = ("確度が追跡済み以上の指摘と、修正確認済みの指摘", "推定だけの指摘（対応が必要な該当箇所が、すべて推定のもの）")
-ORDER_NOTE = "同じ内容の指摘を 1 つにまとめ、該当箇所をその下に並べています。並び順は重大度の高い順で、同じ重大度の中では、KEV に掲載されたもの、EPSS の値が高いものを先にしています。修正確認済みだけの指摘は後ろに置いています。"
+ORDER_NOTE = "同じ内容の指摘を 1 つにまとめ、該当箇所をその下に並べています。並び順は重大度の高い順で、同じ重大度の中では、悪性のコードの報告がある部品、KEV に掲載されたもの、EPSS の値が高いものの順に先にしています。修正確認済みだけの指摘は後ろに置いています。"
 NUMBER_NOTE = "番号（指摘 1・該当箇所 1-1 など）は、この報告書の中だけのものです。ほかの報告書と見比べるときと、再確認（retest）を依頼するときは、指摘 ID を使ってください。"
 TERMS = (
     ("指摘・該当箇所", "指摘は、同じ原因と対策の問題を 1 つにまとめたもの。該当箇所は、その問題がある場所（ファイルと行、または部品の版）"),
@@ -296,7 +296,7 @@ class ReportSections(object):
                 % ("".join("%sです。" % notice for notice in self.m["decision_notices"]), CVSS_LEGEND),
             ),
         ]
-        items.append(Field("決め方（依存の指摘）", "照会元の区分です。" + KEV_RULE + "CVSS は照会元の値（版・ベクトル・出典・取得日）を FIRST の仕様のまま示し、未検算です"))
+        items.append(Field("決め方（依存の指摘）", "照会元の区分です。" + RAISE_RULE + "CVSS は照会元の値（版・ベクトル・出典・取得日）を FIRST の仕様のまま示し、未検算です"))
         if self.m["decision_status"] == "draft":
             items.append(Text("重大度は目安です%s。最終の重大度は、対象の責任者が、業務への影響に照らして決めてください。" % ("（決定表の値は見直しの途中です）" if operator else "")))
         items += [Heading("確度"), Table(("確度", "意味"), CONFIDENCE_MEANINGS, (1,)), Heading("状態"), Table(("状態", "意味"), STATE_MEANINGS, (1,)), Text(ACTIVE_NOTE)]
@@ -677,8 +677,9 @@ class ReportSections(object):
         """受容した指摘 1 件（題名と所在を先に、指摘 ID を後に書く）。after は、期限の後ろに添える文"""
         finding = view["finding"]
         suppression = finding.get("suppression") if isinstance(finding.get("suppression"), dict) else {}
+        marks = "・".join(mark for mark, test in MARKS if test(finding))
         details = [
-            Field("重大度", severity.label(view["level"]) + ("（%s）" % KEV_MARK if severity.kev_listed(finding) else "")),
+            Field("重大度", severity.label(view["level"]) + ("（%s）" % marks if marks else "")),
             Field("期限", suppression["expires"] + after if suppression.get("expires") else "記録なし"),
             Field("理由", suppression.get("reason") or "記録なし"),
             Field("決めた者の役割", suppression.get("approver_role") or "記録なし"),

@@ -9,6 +9,7 @@
 # - KEV（実際に悪用された脆弱性の一覧）に載った依存（level_of）: 影響を受ける条件に該当すると確認できたもの（影響する機能の呼び出しまで、コードで
 #   追跡できたもの。applies）は critical、該当するか分からないもの（名前と版の一致だけなど）は high。照会元の区分の方が高ければ、
 #   下げない。報告書・並び順・受容の確認・再確認の対象の変種・北極星指標のどれも、台帳の値でなく level_of を使う
+# - 悪性と報告された部品（malicious）: 使い方によらず危険なので、名前と版が一致した時点で critical（照会元に区分が無くても）
 # - 決定表は読み込みのたびに、行の値を derivation（基点・1 段上げ・上限）から計算し直して一致を確かめる
 #
 # 報告書（report）が使う関数: load()・label(level)・rank(level)・at_least(level, "high")・level_of(finding)・priority_key(finding)・notices()
@@ -39,6 +40,7 @@ DATA_CLASSES = ("personal", "credential", "payment", "other", "unknown")
 SOURCES = ("decision_table", "advisory")
 CVSS_NOTE = "未検算"
 KEV_APPLIES, KEV_UNKNOWN = "critical", "high"  # KEV に載った依存の重大度（該当すると確認できたもの・分からないもの）
+MALICIOUS_LEVEL = "critical"  # 悪性と報告された部品の重大度（版の一致で決める）
 TRACED = ("firm", "confirmed")  # 影響する機能の呼び出しまで追跡できた確度
 _CACHE = {}
 
@@ -261,6 +263,11 @@ def malicious(finding):
     return source.get("data_source") == "compromised" or any(isinstance(name, str) and name.startswith("MAL-") for name in names)
 
 
+def pressing(finding):
+    """確度が推定でも後ろの組に分けず、重大度の順に並べて確認を急ぐ指摘か（KEV に載ったものと、悪性と報告された部品）"""
+    return kev_listed(finding) or malicious(finding)
+
+
 def path_known(finding):
     """今の分析に、照合済みの経路（依存は、影響する機能を呼び出す所）の記録があるか"""
     analysis = finding.get("analysis") or {}
@@ -282,6 +289,8 @@ def level_of(finding):
     """指摘の重大度。KEV に載った依存は、影響を受ける条件に該当すると確認できたものを critical、分からないものを high とする（台帳の重大度の方が
     高ければ下げない）。分析が後から変われば、値も変わる"""
     level = recorded_level(finding)
+    if malicious(finding):
+        return MALICIOUS_LEVEL
     if not kev_listed(finding):
         return level
     raised = KEV_APPLIES if applies(finding) else KEV_UNKNOWN
@@ -289,9 +298,9 @@ def level_of(finding):
 
 
 def priority_key(finding):
-    """並び順（重大度 → KEV の掲載 → EPSS の値）。重大度は order_rank の順（未分類・未評価は High の後で、Medium と Low より前）。KEV と EPSS は、
+    """並び順（重大度 → 悪性の報告 → KEV の掲載 → EPSS の値）。重大度は order_rank の順（未分類・未評価は High の後で、Medium と Low より前）。KEV と EPSS は、
     同じ重大度の中の順にだけ使う（重大度の低い物を、高い物より先に並べない）"""
-    kev = 0 if kev_listed(finding) else 1
+    marks = (0 if malicious(finding) else 1, 0 if kev_listed(finding) else 1)
     epss = epss_score(finding)
     score = -(epss if epss is not None else -1.0)
-    return (-order_rank(level_of(finding)), kev, score, finding.get("finding_id") or "")
+    return (-order_rank(level_of(finding)),) + marks + (score, finding.get("finding_id") or "")

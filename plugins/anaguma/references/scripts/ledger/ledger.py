@@ -1564,7 +1564,8 @@ def _advisory_findings(ingest, index, item, packet, viewpoint, intel):
         fp = fingerprint.compute(rule_key, rel, "", normalized)
         flow, unverified = _dataflow(ingest, item.get("dataflow"))
         level, basis = ("firm", "dataflow_traced") if flow and not unverified else ("tentative", "advisory_match")
-        level = _cap(level, _ceiling(viewpoint))
+        # 悪性と報告された部品は、使い方によらず危険なので、依存の記録の引用（照合済み）が示す版の一致で足りる
+        level = _cap("firm" if severity.malicious({"source": _source_of(advisory)}) else level, _ceiling(viewpoint))
         location = {
             "kind": "package",
             "path": rel,
@@ -1800,9 +1801,10 @@ def _apply_verdicts(ingest, doc, packet, current):
         current_level = updated["confidence"]["level"]
         if current_level != "confirmed":
             if decision == "confirm":
-                level = _cap(verdict["confidence"], _ceiling(viewpoint))
+                # 悪性と報告された部品は、版の一致で足りる（経路を問わない）
+                level = _cap("firm" if severity.malicious(updated) else verdict["confidence"], _ceiling(viewpoint))
                 if updated["area"] == "deps" and level == "firm" and not severity.malicious(updated):
-                    # 依存は、呼び出す所を引用で示せなければ、確度を上げない（KEV に載ったものの重大度が、これで変わる）。悪性と報告された部品は除く
+                    # 依存は、呼び出す所を引用で示せなければ、確度を上げない（KEV に載ったものの重大度が、これで変わる）
                     _adopt_call_sites(updated, evidence, unverified)
                     level = level if severity.path_known(updated) else current_level
                 _set_confidence(updated, level, "verifier_confirm", ingest.now, ingest.run_id)

@@ -9,9 +9,9 @@
 # - 1 か所が複数の観点に当たるときは、いちばん多くの箇所に当たる観点の親に 1 回だけ入れる（同数なら重大度の高い指摘の観点、
 #   それも同じなら並び順の先の観点）。ほかの観点は、その箇所と親に「あわせて指摘した観点」として残し、その観点の親がほかにあれば
 #   相互に示す（どの指摘も黙って消さない。ID の数は、まとめる前と後で同じ）
-# - 並び順と番号: 親は、中の直していない指摘（未対応・修正確認待ち）をまとめた重さ（weight。重大度 → KEV → EPSS）。直した指摘だけの親は
-#   後ろに置く。子は、直していない箇所が先で、その中は重大度 → KEV → パス → 行。番号は report_render が、
-#   推定だけの親を後ろに分けてから付ける（KEV に載った物がある親は分けない。指摘 1、該当箇所 1-1）。番号はその報告書の中だけのもの
+# - 並び順と番号: 親は、中の直していない指摘（未対応・修正確認待ち）をまとめた重さ（weight。重大度 → 悪性の報告 → KEV → EPSS）。直した指摘だけの親は
+#   後ろに置く。子は、直していない箇所が先で、その中は重大度 → 悪性の報告 → KEV → パス → 行。番号は report_render が、
+#   推定だけの親を後ろに分けてから付ける（KEV に載った物か、悪性と報告された部品がある親は分けない。指摘 1、該当箇所 1-1）。番号はその報告書の中だけのもの
 # - ここは読むだけの純粋な関数（ファイルにもネットワークにも触れない。文も作らない）
 import sys
 
@@ -148,11 +148,16 @@ class Group(object):
 
 
 def weight(views):
-    """指摘のまとまりの重さ（小さいほど先に並べる）: 重大度のいちばん高いもの → KEV に載ったものがあるか → EPSS のいちばん高い値。まとまりで決めるので、
-    KEV 掲載と示した親は、同じ重大度の中で必ず先になる"""
+    """指摘のまとまりの重さ（小さいほど先に並べる）: 重大度のいちばん高いもの → 悪性と報告された部品があるか → KEV に載ったものがあるか → EPSS のいちばん
+    高い値。まとまりで決めるので、KEV 掲載と示した親は、同じ重大度の中で、示していない親より先になる（悪性と報告された部品を除く）"""
     scores = [score for score in (severity.epss_score(view["finding"]) for view in views) if score is not None]
-    listed = any(severity.kev_listed(view["finding"]) for view in views)
-    return (-max(severity.order_rank(view["level"]) for view in views), not listed, -max(scores) if scores else 1)
+    return (-max(severity.order_rank(view["level"]) for view in views),) + _marks(views) + (-max(scores) if scores else 1,)
+
+
+def _marks(views):
+    """同じ重大度の中で先に並べる印（悪性と報告された部品があるか・KEV に載ったものがあるか。小さいほど先）"""
+    found = [view["finding"] for view in views]
+    return (not any(severity.malicious(finding) for finding in found), not any(severity.kev_listed(finding) for finding in found))
 
 
 def spots_of(views):
@@ -192,14 +197,8 @@ def _primary(spot, counts):
 def _spot_sort_key(spot):
     location = spot.view["finding"]["location"]
     ranges = _ranges(spot.view)
-    return (
-        not spot.active,
-        -max(severity.order_rank(view["level"]) for view in spot.unresolved()),
-        not any(severity.kev_listed(view["finding"]) for view in spot.unresolved()),
-        str(location.get("path")),
-        ranges[0][0] if ranges else 0,
-        spot.order,
-    )
+    heavy = -max(severity.order_rank(view["level"]) for view in spot.unresolved())
+    return (not spot.active, heavy) + _marks(spot.unresolved()) + (str(location.get("path")), ranges[0][0] if ranges else 0, spot.order)
 
 
 def build(views):

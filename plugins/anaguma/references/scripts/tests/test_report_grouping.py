@@ -21,8 +21,8 @@ if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
 import test_report_render as trr  # noqa: E402
-from core import names, output  # noqa: E402
-from report import consequences, findings, grouping, mask, report_render, sections  # noqa: E402
+from core import knowledge, names, output  # noqa: E402
+from report import consequences, findings, grouping, links, mask, report_render, sections  # noqa: E402
 from scope import args as args_mod  # noqa: E402
 
 RUN = trr.RUN
@@ -408,7 +408,7 @@ class Detail(unittest.TestCase):
         self.assertEqual([row[2] for row in rows], ["Critical", "Critical", "High", "High", "High", "Medium", "Critical"])
         self.assertEqual(["か所。KEV 掲載。対応: " in row[1] for row in rows], [True, False, True, False, False, False, False])
         groups = [line[5:] for line in part(detail, "### 指摘一覧", "### ").split("\n") if line.startswith("#### ")]
-        self.assertEqual(groups, [sections.LIST_GROUPS[0] + sections.KEV_GUESS_NOTE, sections.LIST_GROUPS[1]])
+        self.assertEqual(groups, [sections.LIST_GROUPS[0] + sections.PRESSING_NOTE, sections.LIST_GROUPS[1]])
         heads = [line for line in summary.split("\n") if line[:3] in ("1. ", "2. ", "3. ")]
         self.assertEqual([title in line for title, line in zip(titles, heads)], [True, True, True])
         self.assertIn("対応内容: 部品の更新・置き換え。対応の目安: 直ちに。担当: 開発担当者（依存関係の管理）。", heads[0])
@@ -506,12 +506,19 @@ class Detail(unittest.TestCase):
         報告された版は、確度と経路によらず、対応が必要と書く"""
         given = [npm(1, "lib", "low"), dict(npm(2, "lib", "low", flow=False), line=[1, 1]), dict(npm(3, "lib", "low", "tentative"), line=[1, 1])]
         given += [dict(npm(n, "lib", "low", confidence, advisory="MAL-2026-000%d" % n, flow=False), line=[1, 1]) for n, confidence in ((4, "firm"), (5, "tentative"))]
+        given += [dict(npm(6, "lib", "unrated", advisory="CMP-07", data_source="compromised", flow=False), line=[1, 1])]
         detail = render({"asset": "self", "findings": given})[2]
         for name, note in (
             ("GHSA-0000-0000-0001", findings.DEPS_TRACED), ("GHSA-0000-0000-0002", findings.DEPS_LOST), ("GHSA-0000-0000-0003", findings.DEPS_UNSEEN),
-            ("MAL-2026-0004・MAL-2026-0005", findings.DEPS_MALICIOUS),
+            ("MAL-2026-0004・MAL-2026-0005・CMP-07", findings.DEPS_MALICIOUS),
         ):
             self.assertIn("- %s: %s\n" % (name, note), detail)
+        # 侵害版の一覧との一致は、もとになった勧告へのリンクを先に出す（一覧に勧告の ID が無い項目と、一覧に無い番号は、番号だけ）
+        entry = next(entry for entry in knowledge.load("compromised")["entries"] if entry["identifiers"]["ghsa"])
+        known, name = render({"asset": "self", "findings": [npm(1, "lib", "unrated", advisory=entry["id"], data_source="compromised")]})[2], entry["identifiers"]["ghsa"][0]
+        self.assertIn("- 勧告: %s https://github.com/advisories/%s" % (name, name), known)
+        self.assertIn(links.COMPROMISED_ENTRY % entry["id"], known)
+        self.assertIn("- 勧告: CMP-99\n", render({"asset": "self", "findings": [npm(1, "lib", "unrated", advisory="CMP-99", data_source="compromised")]})[2])
         # 別名でまとめて GHSA の ID が先になっても、悪性の部品として書く
         merged = render({"asset": "self", "findings": [npm(1, "lib", "critical", aliases=["MAL-2026-0001"], flow=False)]})[2]
         self.assertIn("### 指摘 1 依存 lib（npm）の侵害された版（悪性のコードの報告）", merged)
@@ -578,7 +585,7 @@ class Detail(unittest.TestCase):
         _env, _summary, detail, _ids = render({"asset": "self", "findings": given})
         apart = part(detail, "#### " + sections.LIST_GROUPS[1], "### ")
         self.assertIn("| **2** | **%s**（該当箇所 1 か所。対応: 推定の確認／修正を依頼する前／診断担当者） | Low |" % (PACKAGE_TITLE % "lib"), apart)
-        self.assertNotIn(sections.KEV_GUESS_NOTE, detail)
+        self.assertNotIn(sections.PRESSING_NOTE, detail)
 
     def test_listed_and_accepted(self):
         """受容した指摘の重大度も、引き上げた後の値と KEV 掲載の印で書く（受容した後に掲載されたことに気付けるように）"""
@@ -587,6 +594,8 @@ class Detail(unittest.TestCase):
         self.assertIn("\n  - 重大度: Critical（%s）\n" % findings.KEV_MARK, part(detail, "#### 受容", "#### "))
         plain = render({"asset": "self", "findings": [dict(npm(1, "lib", "low"), **accepted)]})[2]
         self.assertIn("\n  - 重大度: Low\n", part(plain, "#### 受容", "#### "))
+        malicious = render({"asset": "self", "findings": [dict(npm(1, "lib", "unrated", advisory="MAL-2026-0001"), **accepted)]})[2]
+        self.assertIn("\n  - 重大度: Critical（悪性のコードの報告）\n", part(malicious, "#### 受容", "#### "))
 
     def test_kev_that_could_not_be_checked(self):
         """KEV への掲載を確かめられなかった依存は、重大度を変えずに、その件数を留意事項に書く（低く見えているおそれを黙らない）。無ければ書かない"""
@@ -620,23 +629,26 @@ class Detail(unittest.TestCase):
         self.assertIn("修正済みの版（照会元の値）: 1.2.0（GHSA-0000-0000-0002）、1.0.1（GHSA-0000-0000-0001）。どの勧告も直る版に更新してください", lines[0])
 
     def test_marked_findings_come_first_in_their_level(self):
-        """KEV 掲載と示した指摘は、同じ重大度の中で必ず先に並ぶ（重大度を決めた勧告と、KEV に載った勧告が別でも）。その中は、EPSS のいちばん高い値の順"""
+        """KEV 掲載と示した指摘は、同じ重大度の中で、示していない指摘より先に並ぶ（重大度を決めた勧告と、KEV に載った勧告が別でも）。その中は、EPSS の
+        いちばん高い値の順。悪性と報告された部品は、照会元の区分が無くても Critical の中のいちばん先"""
         given = [
             {"n": 1, "path": "src/a.py", "level": "critical"}, npm(2, "plain", "critical", epss=0.9),
             npm(3, "mixed", "critical"), dict(npm(4, "mixed", "low", "tentative", kev=True, epss=0.2), line=[3, 3]),
-            npm(5, "listed", "low", kev=True), dict(npm(6, "listed", "low", epss=0.1), line=[5, 5]),
+            npm(5, "listed", "low", kev=True), dict(npm(6, "listed", "low", epss=0.1), line=[5, 5]), npm(7, "evil", "unrated", advisory="MAL-2026-0007", flow=False),
         ]
         _env, summary, detail, _ids = render({"asset": "self", "findings": given})
         rows = [line for line in part(detail, "### 指摘一覧", "### ").split("\n") if line.startswith("| **")]
-        self.assertEqual([re.search(r"依存 ([a-z]+)|SQL", row).group(1) for row in rows], ["mixed", "listed", "plain", None])
-        self.assertEqual(["KEV 掲載" in row for row in rows], [True, True, False, False])
+        self.assertEqual([re.search(r"依存 ([a-z]+)|SQL", row).group(1) for row in rows], ["evil", "mixed", "listed", "plain", None])
+        self.assertEqual(["KEV 掲載" in row for row in rows], [False, True, True, False, False])
+        self.assertEqual([" | Critical" in row for row in rows], [True] * 5)
         self.assertEqual([line[:8] for line in summary.split("\n") if line.startswith(("1. ", "2. ", "3. "))], ["1. 指摘 1「", "2. 指摘 2「", "3. 指摘 3「"])
 
     def test_order_of_the_places(self):
-        """1 つの指摘の中の該当箇所も、同じ重大度なら KEV に載ったものを先にする"""
-        given = [dict(npm(1, "lib", "critical"), path="a.json"), dict(npm(2, "lib", "low", kev=True), path="z.json"), dict(npm(3, "lib", "high"), path="b.json")]
+        """1 つの指摘の中の該当箇所も、同じ重大度なら、悪性と報告された版、KEV に載ったものの順に先にする"""
+        given = [dict(npm(1, "lib", "critical"), path="a.json"), dict(npm(2, "lib", "low", kev=True), path="y.json"), dict(npm(3, "lib", "high"), path="b.json")]
+        given += [dict(npm(4, "lib", "unrated", advisory="MAL-2026-0004", flow=False), path="z.json")]
         detail = render({"asset": "self", "findings": given})[2]
-        self.assertEqual([line.split(" ")[2].split("（")[0] for line in detail.split("\n") if line.startswith("##### 1-")], ["z.json", "a.json", "b.json"])
+        self.assertEqual([line.split(" ")[2].split("（")[0] for line in detail.split("\n") if line.startswith("##### 1-")], ["z.json", "y.json", "a.json", "b.json"])
 
     def test_nothing_is_cut_silently(self):
         """優先対応事項に入らない指摘は、数・番号・題名・対応を示す（3 件で全部に見えないように）。多ければ残りを数で示し、推定だけの物は必ず番号を出す"""
@@ -804,7 +816,9 @@ class Detail(unittest.TestCase):
         self.assertIn("| 対応の目安 | 直ちに |", malicious)
         # 重大度が低く付いていても、侵害された版の使用の中止と入れ替えは待たない
         lower = render({"asset": "self", "findings": [package(1, "MAL-2024-0001", "medium")]})[2]
-        self.assertIn("| 対応の目安 | %sは直ちに、更新は計画的に（次の改修の機会） |" % consequences.MALICIOUS_STEP[1], lower)
+        self.assertIn("| 対応の目安 | 直ちに |", lower)
+        self.assertIn("- 重大度 Critical: 照会元の区分（GHSA）は Medium ですが、悪性のコードを含むと報告された版で、使い方によらず危険なので、Critical にしています\n", lower)
+        self.assertIn("| %s | %s |" % (findings.RAISED_LABEL, findings.RAISED_LABELS["malicious"]), lower)
 
     def test_status_of_the_places(self):
         """全体の状況は、未対応・推定・修正確認待ちの該当箇所を分け、受容した数を添える（推定と修正確認待ちを「未対応」に数えない）"""

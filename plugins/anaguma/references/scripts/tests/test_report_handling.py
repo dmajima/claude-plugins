@@ -27,15 +27,17 @@ STATES = {
     "fix_pending": {"state": "fix_pending", "regression": {"result": "indeterminate", "reasons": ["NO_ENV"]}},
     "fixed": {"state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}},
 }
-# 指摘の種類 = (状態, 追跡のしかた, KEV に載っているか〔None は確かめられなかった〕, 照会元の区分)
+# 指摘の種類 = (状態, 追跡のしかた, 印, 照会元の区分)
 # 追跡のしかた: traced = 経路がある・lost = 確度は追跡済みだが今の分析に経路が無い・guess = 推定
-LEFT = ("open", "fix_pending")
-FEW = tuple(itertools.product(LEFT, ("traced", "guess"), (True, False), ("low", "critical")))
+# 印: True = KEV に載っている・False = 載っていない・None = 確かめられなかった・MAL = 悪性のコードを含むと報告された版
+LEFT, MAL = ("open", "fix_pending"), "mal"
+FEW = tuple(itertools.product(LEFT, ("traced", "guess"), (True, False), ("low", "critical"))) + tuple(itertools.product(LEFT, ("traced", "guess"), (MAL,), ("unrated",)))
 KINDS = (
     tuple(itertools.product(LEFT, ("traced", "lost", "guess"), (True, False), ("low", "critical")))
     + tuple(itertools.product(LEFT, ("traced", "guess"), (True, False), ("unrated",)))
     + tuple(itertools.product(LEFT, ("traced", "guess"), (None,), ("low",)))
-    + (("fixed", "traced", True, "critical"), ("fixed", "guess", False, "low"))
+    + tuple(itertools.product(LEFT, ("traced", "lost", "guess"), (MAL,), ("unrated",)))
+    + (("fixed", "traced", True, "critical"), ("fixed", "guess", False, "low"), ("fixed", "traced", MAL, "low"))
 )
 PLACES = (("a", "a", "a"), ("a", "b", "c"))  # 同じ箇所・別の箇所（依存の記録のファイル）
 # ほかの指摘（自社のコード。KEV とは無関係）の番号と重大度。SMALL は部品の指摘が必ず上位 3 件に入る数、LARGE は押し出される数
@@ -48,16 +50,18 @@ WHEN = {
 }
 FIX, CONFIRM, RECHECK = "部品の更新・置き換え", "推定の確認", "再確認"
 AUDITOR, DEVELOPER = "診断担当者", "開発担当者（依存関係の管理）"
-TITLE = "「依存 lib（npm）の既知の脆弱性」"
-Row = collections.namedtuple("Row", "n folder state trust kev level")
+TITLES = {False: "「依存 lib（npm）の既知の脆弱性」", True: "「依存 lib（npm）の侵害された版（悪性のコードの報告）」"}
+STOP = "侵害された版の使用の中止と、その版を動かした環境の鍵・パスワードの入れ替え、"
+Row = collections.namedtuple("Row", "n folder state trust mark level")
 
 
 def package(n, kind, folder):
     """同じ部品の勧告の指摘の材料"""
-    state, trust, kev, level = kind
-    known = {"ecosystem": "npm", "name": "lib", "version": "1.0.0", "advisory": "GHSA-0000-0000-000%d" % n, "epss": None, "cvss": [], "flow": trust == "traced"}
+    state, trust, mark, level = kind
+    advisory = ("MAL-2026-000%d" if mark == MAL else "GHSA-0000-0000-000%d") % n
+    known = {"ecosystem": "npm", "name": "lib", "version": "1.0.0", "advisory": advisory, "epss": None, "cvss": [], "flow": trust == "traced"}
     item = {"n": n, "area": "deps", "viewpoint": "VP-INC-FW-01", "path": "%s/package-lock.json" % folder, "line": [1, 1], "level": level}
-    return dict(item, package=dict(known, kev="unknown" if kev is None else kev), confidence="tentative" if trust == "guess" else "firm", **STATES[state])
+    return dict(item, package=dict(known, kev="unknown" if mark is None else mark is True), confidence="tentative" if trust == "guess" else "firm", **STATES[state])
 
 
 def other(n, level):
@@ -65,9 +69,12 @@ def other(n, level):
 
 
 def level_of(kind):
-    """利用者の決定: KEV に載ったものは、該当すると確認できれば critical、分からなければ high。もとの区分の方が高ければ下げない"""
-    _state, trust, kev, level = kind
-    return max(level, "critical" if trust == "traced" else "high", key=RANK.get) if kev else level
+    """利用者の決定: KEV に載ったものは、該当すると確認できれば critical、分からなければ high。もとの区分の方が高ければ下げない。悪性と報告された版は、
+    使い方によらず critical"""
+    _state, trust, mark, level = kind
+    if mark == MAL:
+        return "critical"
+    return max(level, "critical" if trust == "traced" else "high", key=RANK.get) if mark else level
 
 
 def top(rows):
@@ -75,8 +82,8 @@ def top(rows):
 
 
 def weight(rows):
-    """並べるときの重さ（小さいほど先）: 重大度 → KEV に載ったものがあるか"""
-    return (-RANK[top(rows)], not any(row.kev for row in rows))
+    """並べるときの重さ（小さいほど先）: 重大度 → 悪性の報告があるか → KEV に載ったものがあるか"""
+    return (-RANK[top(rows)], not any(row.mark == MAL for row in rows), not any(row.mark is True for row in rows))
 
 
 class Expected(object):
@@ -87,8 +94,8 @@ class Expected(object):
         self.rows = [row for row in rows if row.state in LEFT]
         self.firm = [row for row in self.rows if row.trust != "guess"]
         self.guess = [row for row in self.rows if row.trust == "guess"]
-        listed = [row for row in self.guess if row.kev]
-        # 先に行うこと: 未対応で追跡済みなら更新。無ければ、KEV の推定の確認と再確認のうち重い方（同じなら推定の確認）。どちらも無ければ推定の確認
+        listed = [row for row in self.guess if row.mark]  # 急ぐ推定（KEV に載ったもの・悪性の報告）
+        # 先に行うこと: 未対応で追跡済みなら更新。無ければ、急ぐ推定の確認と再確認のうち重い方（同じなら推定の確認）。どちらも無ければ推定の確認
         if any(row.state == "open" for row in self.firm):
             self.task = FIX
         elif listed and (not self.firm or RANK[top(listed)] >= RANK[top(self.firm)]):
@@ -98,11 +105,11 @@ class Expected(object):
         else:
             self.task = CONFIRM if self.guess else None
         self.targets = self.guess if self.task == CONFIRM else self.firm
-        # 優先対応事項の重大度と順は、追跡済みの指摘・KEV の推定・先に行うことの対象から決める。一覧は、対応が必要な指摘の全部から決める
+        # 優先対応事項の重大度と順は、追跡済みの指摘・急ぐ推定・先に行うことの対象から決める。一覧は、対応が必要な指摘の全部から決める
         self.counted = [row for row in self.rows if row in self.firm or row in listed or row in self.targets]
-        rest = [((-RANK[level], True), 1, n) for n, level in others]
+        rest = [((-RANK[level], True, True), 1, n) for n, level in others]
         self.first = [n for _weight, _late, n in sorted(rest + ([(weight(self.counted), 0, 1)] if self.firm or listed else []))][:3]
-        group = 0 if self.firm or listed else 2 if self.guess else 1  # 追跡済み（KEV の推定を含む）→ 修正確認済みだけ → 推定だけ
+        group = 0 if self.firm or listed else 2 if self.guess else 1  # 追跡済み（急ぐ推定を含む）→ 修正確認済みだけ → 推定だけ
         own = [(group, weight(self.rows or [Row(0, "", "", "", False, "low")]), 0, 1)]
         self.listing = [entry[-1] for entry in sorted([(0,) + entry for entry in rest] + own)]
 
@@ -110,7 +117,9 @@ class Expected(object):
         """(対応内容, 対応の目安, 担当)"""
         if self.task == CONFIRM:
             return CONFIRM, "直ちに" if RANK[top(self.guess)] >= RANK["high"] else "修正を依頼する前", AUDITOR
-        return self.task, WHEN[top(self.counted if self.task == FIX else self.firm)], DEVELOPER if self.task == FIX else AUDITOR
+        if self.task == RECHECK:
+            return RECHECK, WHEN[top(self.firm)], AUDITOR
+        return (STOP if any(row.mark == MAL for row in self.firm) else "") + FIX, WHEN[top(self.counted)], DEVELOPER
 
 
 class Handling(unittest.TestCase):
@@ -137,6 +146,7 @@ class Handling(unittest.TestCase):
         items = [package(n, kind, folder) for n, (kind, folder) in enumerate(zip(kinds, folders), 1)] + [other(n, level) for n, level in others]
         report = report_render.Report(dict(self.material, findings=[self.finding(item) for item in items]))
         want = Expected(kinds, folders, others)
+        title = TITLES[any(kind[2] == MAL for kind in kinds)]
         leaders = dict((group.number, min(int(view["id"][-4:]) for view in group.views)) for group in report.groups)
         number = next(number for number, leader in leaders.items() if leader == 1)
         group = report.groups[number - 1]
@@ -149,51 +159,54 @@ class Handling(unittest.TestCase):
         answer = {"重大度": [level_of(kind) for kind in kinds], "一覧の順": want.listing, "優先対応事項の順": want.first}
         bad = ["%s: %s（答えは %s）" % (name, got[name], answer[name]) for name in answer if got[name] != answer[name]]
         lines = report.priority_lines()
-        own = [line for line in lines if ". 指摘 %d%s（" % (number, TITLE) in line]
+        own = [line for line in lines if ". 指摘 %d%s（" % (number, title) in line]
         if want.rows and 1 in want.first:
-            bad += self.wrong_item(own, report, want, places, number)
+            bad += self.wrong_item(own, report, want, places, "指摘 %d%s" % (number, title))
         elif own:
             bad.append("優先対応事項にある（答えは無し）")
-        bad += self.wrong_rest(lines, want, number)
+        bad += self.wrong_rest(lines, want, "指摘 %d%s" % (number, title))
         bad += self.wrong_follow(lines, want, places)
-        unknown = sum(1 for row in want.rows if row.kev is None)
+        unknown = sum(1 for row in want.rows if row.mark is None)
         if (sections.KEV_UNKNOWN_NOTE % unknown in report.notes()) != bool(unknown):
             bad.append("KEV を確かめられなかった件数の断り（答えは %d 件）" % unknown)
         return bad
 
     @staticmethod
-    def wrong_item(own, report, want, places, number):
+    def wrong_item(own, report, want, places, name):
         """優先対応事項の行"""
         if len(own) != 1:
             return ["優先対応事項の行が %d 本" % len(own)]
         line, bad = own[0], []
         spots = sorted(set(places[row.folder] for row in want.targets))
         guess = "。推定" if want.task == CONFIRM else ""
-        ids = "・".join(view["id"] for view in report.groups[number - 1].views if int(view["id"][-4:]) in [row.n for row in want.targets])
+        ids = [view["id"] for view in report.views if int(view["id"][-4:]) in [row.n for row in want.targets]]
         apart = sorted(set(places[row.folder] for row in want.guess) - set(places[row.folder] for row in want.firm)) if want.task != CONFIRM else []
         parts = [
-            "%d. 指摘 %d%s（該当箇所 %d か所（%s%s）。指摘 ID " % (want.first.index(1) + 1, number, TITLE, len(spots), "・".join(spots), guess),
+            "%d. %s（該当箇所 %d か所（%s%s）。指摘 ID " % (want.first.index(1) + 1, name, len(spots), "・".join(spots), guess),
             "。対応内容: %s。対応の目安: %s。担当: %s。" % want.handling(),
         ] + ["ほかに推定の %s は、診断担当者の確認後に対応" % "・".join(apart)] * bool(apart)
         bad += ["優先対応事項の行に「%s」が無い" % text for text in parts if text not in line]
-        if sorted(ids.split("・")) != sorted(line.partition("。指摘 ID ")[2].partition("）。対応内容")[0].partition("。")[0].split("・")):
+        if sorted(ids) != sorted(line.partition("。指摘 ID ")[2].partition("）。対応内容")[0].partition("。")[0].split("・")):
             bad.append("優先対応事項の指摘 ID が違う")
         if not apart and "ほかに推定の" in line:
             bad.append("推定の該当箇所を、別に書いている")
-        listed = [row for row in want.counted if row.kev]
+        bad_code = any(row.mark == MAL for row in want.counted)
+        if ("悪性のコードを含むと報告された部品を使い続ける" in line) != bad_code:
+            bad.append("影響の文の悪性の部品の断りが違う")
+        listed = [row for row in want.counted if row.mark is True and not bad_code]  # 悪性の部品があれば、その影響だけを書く
         used = any(row.trust == "traced" for row in listed)
         if ("KEV 掲載" in line, "コードで確認しました" in line, "まだ確認できていません" in line) != (bool(listed), used, bool(listed) and not used):
             bad.append("影響の文の KEV の断りが違う")
         return bad
 
     @staticmethod
-    def wrong_rest(lines, want, number):
+    def wrong_rest(lines, want, name):
         """「このほか」の文"""
         line = next((line for line in lines if line.startswith("- このほか、")), "")
         if not want.rows or 1 in want.first:
-            return ["「このほか」にもある"] if "指摘 %d%s" % (number, TITLE) in line else []
-        mark = "KEV 掲載。" if any(row.kev for row in want.rows) else ""
-        text = "指摘 %d%s（%s%s）" % (number, TITLE, mark, "／".join(value.partition("（")[0] for value in want.handling()))
+            return ["「このほか」にもある"] if name in line else []
+        mark = "KEV 掲載。" if any(row.mark is True for row in want.rows) else ""
+        text = "%s（%s%s）" % (name, mark, "／".join(value.partition("（")[0] for value in want.handling()))
         return [] if text in line else ["「このほか」に「%s」が無い" % text]
 
     @staticmethod
@@ -207,11 +220,12 @@ class Handling(unittest.TestCase):
         if guess:
             counts = [(name, sum(1 for row in guess if row.level == level)) for level, name in NAMES]
             tally = "・".join("%s %d" % pair for pair in counts if pair[1])
-            listed = sum(1 for row in guess if row.kev)
+            marks = [(name, sum(1 for row in guess if row.mark == mark and row.mark)) for name, mark in (("悪性のコードの報告", MAL), ("KEV 掲載", True))]
+            marked = "・".join("%s %d 件" % pair for pair in marks if pair[1])
             where = "・".join(sorted(set(places[row.folder] for row in guess)))
             answer.append(
                 "推定の指摘の確認と、確度の見直し（該当箇所 %s。指摘 ID %d 件: %s%s）。対応の目安: %s"
-                % (where, len(guess), tally, "。うち KEV 掲載 %d 件" % listed if listed else "", "直ちに" if RANK[top(guess)] >= RANK["high"] else "修正を依頼する前")
+                % (where, len(guess), tally, "。うち " + marked if marked else "", "直ちに" if RANK[top(guess)] >= RANK["high"] else "修正を依頼する前")
             )
         if ready:
             level = top([row for row in want.firm if row.folder in ready])

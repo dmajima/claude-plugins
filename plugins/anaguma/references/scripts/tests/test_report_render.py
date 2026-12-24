@@ -302,7 +302,7 @@ class Fixture(object):
             else {"listed": None, "date_added": None, "due_date": None, "catalog_version": None} if package.get("kev") == "unknown" else None,
             "epss": {"score": package["epss"], "percentile": 0.999, "date": "2026-11-21"} if package.get("epss") is not None else None,
             "fetched_at": "2026-11-22T00:00:00Z",
-            "data_source": "osv",
+            "data_source": package.get("data_source", "osv"),
         }
         finding["title"] = ("%s（%s）: %s %s（%s）" % (title, path, name, version, advisory))[:300]
 

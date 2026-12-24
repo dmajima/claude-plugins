@@ -345,7 +345,8 @@ class DepsVerifier(IngestBase):
         self.assertEqual(self.shape(self.verify("p0011", lock)), ("firm", "high", []))
 
     def test_reported_as_malicious(self):
-        """悪性と報告された版は、使い方によらず危険なので、版の一致の引用だけで追跡済みに上げる"""
+        """悪性と報告された版は、使い方によらず危険なので、依存の記録の引用を照合できた時点で、追跡済み・critical にする（台帳の区分は照会元のまま）。検証が
+        確度を推定と答えても、確定なら下げない。反証や人の確認に回したときは推定に戻るが、critical のまま"""
         line = '"node_modules/evil-pkg": {"version": "1.0.1"}'
         self.env.write_target("package-lock.json", '{\n  "packages": {\n    %s\n  }\n}\n' % line)
         known = {"ecosystem": "npm", "name": "evil-pkg", "version": "1.0.1", "advisories": [], "compromised": ["CMP-001"], "locations": [{"path": "package-lock.json", "line": 3}]}
@@ -353,8 +354,12 @@ class DepsVerifier(IngestBase):
         item = support.item("VP-INC-SC-01", "package-lock.json", line, advisory_ids=["CMP-001"])
         self.ingest(support.output_doc("p0002", [item], agent="dependency-analyst"), packet_id="p0002", packet=packet)
         self.found = next(finding for finding in self.view()["findings"].values() if finding["source"]["advisory_id"] == "CMP-001")
-        self.assertEqual(self.shape(self.found), ("tentative", "unrated", []))
-        self.assertEqual(self.shape(self.verify("p0003", ("package-lock.json", line))), ("firm", "unrated", []))
+        self.assertEqual((self.found["severity"]["level"], self.found["confidence"]["basis"]), ("unrated", "advisory_match"))
+        self.assertEqual(self.shape(self.found), ("firm", "critical", []))
+        quote = ("package-lock.json", line)
+        self.assertEqual(self.shape(self.verify("p0003", quote, confidence="tentative")), ("firm", "critical", []))
+        self.assertEqual(self.shape(self.verify("p0004", quote, decision="downgrade", confidence="tentative")), ("tentative", "critical", []))
+        self.assertEqual(self.shape(self.verify("p0005", quote)), ("firm", "critical", []))
 
     def test_path_of_the_analyst_is_kept(self):
         """解釈の担当が示した経路は、検証の引用と取り替えない"""

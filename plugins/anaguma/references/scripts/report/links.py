@@ -61,8 +61,14 @@ def advisory_url(advisory_id):
     return None
 
 
-def advisory_links(source):
-    """勧告と別名（CVE など）へのリンク"""
+COMPROMISED_ENTRY = "本プラグインの侵害版の一覧の %s"
+
+
+def advisory_links(source, reported=()):
+    """勧告と別名（CVE など）へのリンク。reported は、本プラグインの侵害版の一覧の項目がもとにした勧告の ID（一覧の番号だけでは、読み手が出どころを
+    確かめられないので、先に並べる）"""
+    if reported:
+        return Links("勧告", tuple((value, advisory_url(value)) for value in reported) + ((COMPROMISED_ENTRY % source.get("advisory_id"), None),))
     ids = []
     for value in [source.get("advisory_id")] + list(source.get("aliases") or []):
         if isinstance(value, str) and value and value not in ids:

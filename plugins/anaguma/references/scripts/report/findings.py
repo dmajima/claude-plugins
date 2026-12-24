@@ -47,7 +47,7 @@ VERIFIER_BASES = frozenset(("verifier_confirm", "verifier_downgrade", "verifier_
 DECISION_LABELS = {"confirm": "指摘のとおりと判断", "withdraw": "誤検知と判断", "downgrade": "確度を下げると判断", "needs_human": "人の確認が必要と判断"}
 VERIFIED_NOTE = "コードの読み直しです。人の確認ではなく、動かしての確認でもありません"
 GATE_LABELS = {"pass": "通過", "fail": "不通過", "unknown": "不明", "n_a": "対象外"}
-RAISED_LABELS = {"kev": "KEV 掲載（悪用の報告あり）", "epss": "EPSS の値あり"}
+RAISED_LABELS = {"malicious": "悪性のコードの報告", "kev": "KEV 掲載（悪用の報告あり）", "epss": "EPSS の値あり"}
 STATE_LABELS = {"open": "未対応", "fix_pending": "修正確認待ち", "fixed": "修正確認済み", "accepted": "受容"}
 UNSEEN_LABELS = {
     "static": "コードの静的な読解に基づきます。実行時の設定・データ・前段の防御（WAF など）は確認していません。",
@@ -99,6 +99,7 @@ AI_HEADS = frozenset(["問題点", "別の AI による検証の注記", "誤検
 HAPPENED_LABEL = "何が起きたか"  # 再確認の結果の、理由の 3 要素の 1 つめ（HTML にも出す）
 RAISED_LABEL = "同じ重大度の中で先に並べる理由"
 KEV_MARK = "KEV 掲載"  # 一覧で添える語（並び順は重大度なので、悪用の報告がある指摘を、順だけでは見分けられない）
+MARKS = ((RAISED_LABELS["malicious"], severity.malicious), (KEV_MARK, severity.kev_listed))  # 指摘に添える印（語, 見分け方）
 RETEST_NOTE = "修正したら、診断担当者に再確認を依頼してください。"
 RETEST_HEAD = "再確認の命令（診断担当者が新しいセッションで実行"  # 後ろに「）」か、分けて実行する回数が続く
 DNP_IMPACT = "静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません"
@@ -398,15 +399,20 @@ class FindingContent(object):
         items = []
         if sev.get("source") == "advisory":
             source = finding.get("source") or {}
-            items.append(links.advisory_links(source))
+            reported = (self.r.m.get("compromised_names") or {}).get(source.get("advisory_id")) if source.get("data_source") == "compromised" else None
+            items.append(links.advisory_links(source, reported or ()))
             origin = "（%s）" % basis["label_source"] if basis.get("label_source") else ""
             recorded = severity.recorded_level(finding)
             if view["level"] == recorded:
                 items.append(Field("重大度 " + label, "照会元の区分" + origin))
             else:
                 given = "照会元の区分%sは %s ですが" % (origin, severity.label(recorded)) if recorded in severity.LEVELS else "照会元に重大度の区分はありませんが"
-                reason = "影響する機能を呼び出す所を、コードで追跡できた" if severity.applies(finding) else "影響を受ける条件に該当するかを、確認できていない"
-                items.append(Field("重大度 " + label, "%s、KEV（実際に悪用された脆弱性の一覧）に掲載されていて、%sので、%s にしています" % (given, reason, label)))
+                if severity.malicious(finding):
+                    reason = "悪性のコードを含むと報告された版で、使い方によらず危険な"
+                else:
+                    known = "影響する機能を呼び出す所を、コードで追跡できた" if severity.applies(finding) else "影響を受ける条件に該当するかを、確認できていない"
+                    reason = "KEV（実際に悪用された脆弱性の一覧）に掲載されていて、" + known
+                items.append(Field("重大度 " + label, "%s、%sので、%s にしています" % (given, reason, label)))
             if view["level"] == "unrated":
                 items.append(Text("照会元に重大度の区分が無いため「未評価」です（低くは付けていません）"))
             for item in source.get("cvss") or []:
@@ -619,7 +625,8 @@ class FindingContent(object):
         rows += list(zip(HANDLING_HEADS, content.handling)) if content.handling else []
         # 台帳の raised_by は、重大度が上がったときにしか書き換わらない。並び順と同じく、今の照会元の記録から決める
         found = [view["finding"] for view in unresolved(group.views)]
-        raised = [RAISED_LABELS["kev"]] if any(severity.kev_listed(finding) for finding in found) else []
+        raised = [RAISED_LABELS["malicious"]] if any(severity.malicious(finding) for finding in found) else []
+        raised += [RAISED_LABELS["kev"]] if any(severity.kev_listed(finding) for finding in found) else []
         raised += [RAISED_LABELS["epss"]] if any(severity.epss_score(finding) is not None for finding in found) else []
         if raised:
             rows.append((RAISED_LABEL, _join(raised)))
