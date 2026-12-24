@@ -1,7 +1,8 @@
 """依存の診断の通し: 本物の部品（棚卸し intel/lockfile → 照会 intel/intel_net〔偽の送信〕→ packet の計画と中身 inventory/work → 取り込み B20 → 報告書 B28）を
 つなぎ、解釈の担当の出力だけを試験が作る。段ごとの試験では気付けない、段の間の記録の形の食い違いと、版と所在の取り違えを見つけるため。
 
-材料: 侵害された版が、2 つの package-lock.json と requirements.txt にある（片方は入れ子が所在の上限より多い）。同じ勧告が、同じ部品の 2 つの版に当たる。
+材料: 侵害された版が、2 つの package-lock.json と requirements.txt にある（並び順で先のものは、入れ子が所在の上限より多い）。同じ勧告が、同じ部品の 2 つの
+版に当たる。telnyx の勧告は、初めの重大度を High にする（一覧に当たる印だけが Critical にするので、印を落とすと分かる）。
 通信をしない。
 """
 import sys
@@ -27,7 +28,7 @@ from inventory import seed, work  # noqa: E402
 from ledger import severity  # noqa: E402
 from report import report_render  # noqa: E402
 
-WEB, ADMIN, REQUIREMENTS = "web/package-lock.json", "admin/package-lock.json", "requirements.txt"
+APP, WEB, REQUIREMENTS = "app/package-lock.json", "web/package-lock.json", "requirements.txt"
 EVIL, COMMON, KNOWN, TELNYX = "GHSA-4x49-vf9v-38px", "GHSA-2222-3333-4444", "GHSA-j8r2-6x86-q33q", "GHSA-955r-262c-33jc"
 VULNS = {
     ("npm", "debug", "4.4.2"): [EVIL, "MAL-2025-46974", COMMON], ("npm", "debug", "4.4.1"): [COMMON],
@@ -48,7 +49,7 @@ def records():
     found = [
         intel_support.osv_record(EVIL, ["CVE-2025-59144"], debug, fixed="4.4.3", label="HIGH"), intel_support.osv_record("MAL-2025-46974", [EVIL], debug),
         intel_support.osv_record(COMMON, [], debug, fixed="4.4.5", label="MODERATE"), intel_support.osv_record(KNOWN, ["CVE-2023-32681"], fixed="2.31.0", label="MODERATE"),
-        intel_support.osv_record("PYSEC-2026-3", [TELNYX], telnyx), intel_support.osv_record(TELNYX, [], telnyx, label="CRITICAL"),
+        intel_support.osv_record("PYSEC-2026-3", [TELNYX], telnyx), intel_support.osv_record(TELNYX, [], telnyx, label="HIGH"),
     ]
     return dict((record["id"], record) for record in found)
 
@@ -58,8 +59,8 @@ class DepsFlow(ingest.IngestBase):
         ingest.IngestBase.setUp(self)
         nested = [("node_modules/p%d/node_modules/debug" % n, "debug", "4.4.2") for n in range(lockfile.MAX_LOCATIONS + 1)]
         self.files = {
-            WEB: package_lock([("node_modules/debug", "debug", "4.4.2")] + nested + [("node_modules/q/node_modules/debug", "debug", "4.4.1")]),
-            ADMIN: package_lock([("node_modules/debug", "debug", "4.4.2")]),
+            APP: package_lock([("node_modules/debug", "debug", "4.4.2")] + nested + [("node_modules/q/node_modules/debug", "debug", "4.4.1")]),
+            WEB: package_lock([("node_modules/debug", "debug", "4.4.2")]),
             REQUIREMENTS: "requests==2.19.0\ntelnyx==4.87.1\n",
         }
         for rel, text in self.files.items():
@@ -109,9 +110,9 @@ class DepsFlow(ingest.IngestBase):
             found.append((location["path"], place["name"], place["version"], name, severity.level_of(finding)))
             shown = self.files[location["path"]].split("\n")[location["line_start"] - 1 : location["line_end"]]
             self.assertIn(place["version"], "\n".join(shown))
-        bad = [(path, "debug", "4.4.2", name, "critical") for path in (ADMIN, WEB) for name in ("CMP-07", EVIL)]
+        bad = [(path, "debug", "4.4.2", name, "critical") for path in (WEB, APP) for name in ("CMP-07", EVIL)]
         bad += [(REQUIREMENTS, "telnyx", "4.87.1", name, "critical") for name in ("CMP-20", TELNYX)]
-        plain = [(ADMIN, "debug", "4.4.2", COMMON, "medium"), (WEB, "debug", "4.4.2", COMMON, "medium"), (WEB, "debug", "4.4.1", COMMON, "medium"), (REQUIREMENTS, "requests", "2.19.0", KNOWN, "high")]
+        plain = [(WEB, "debug", "4.4.2", COMMON, "medium"), (APP, "debug", "4.4.2", COMMON, "medium"), (APP, "debug", "4.4.1", COMMON, "medium"), (REQUIREMENTS, "requests", "2.19.0", KNOWN, "high")]
         self.assertEqual(sorted(found), sorted(bad + plain))
         self.assertNotIn("指摘に入っていない", summary + detail)
         # 侵害された版（重さが同じなら、取り込んだ順）→ KEV に載ったもの
@@ -120,8 +121,8 @@ class DepsFlow(ingest.IngestBase):
 
     def test_omitted_matches_are_told(self):
         """担当が書き落とした依存は、侵害された版と分かる形で知らせ、診断範囲を完了にしない"""
-        summary, _detail = self.answer(skip=(("debug", ADMIN), ("telnyx", REQUIREMENTS)))
-        told = "指摘に入っていないものがある依存 2 件の確認（debug 4.4.2（侵害された版。%s）、telnyx 4.87.1（侵害された版。%s））。対応の目安: 直ちに。" % (ADMIN, REQUIREMENTS)
+        summary, _detail = self.answer(skip=(("debug", WEB), ("telnyx", REQUIREMENTS)))
+        told = "指摘に入っていないものがある依存 2 件の確認（debug 4.4.2（侵害された版。%s）、telnyx 4.87.1（侵害された版。%s））。対応の目安: 直ちに。" % (WEB, REQUIREMENTS)
         self.assertIn(told, summary)
         self.assertIn("- 診断範囲: 未完了。", summary)
 

@@ -1250,7 +1250,7 @@ class Unrecorded(unittest.TestCase):
     def test_lost_matches_are_not_called_done(self):
         """指摘に入っていないものがある依存があれば、件数のすぐ後に、そう書く。解釈の担当が「異常なし」と書いていても、依存の診断項目を「指摘なし」に
         せず、診断範囲を「完了」にしない"""
-        events = [{"name": "ledger_ingest", "coverage_all": "clean"}, {"name": "ledger_ingest", "coverage": [["VP-INC-FW-01", "blocked", "unverified_quote"]]}]
+        events = [{"name": "ledger_ingest", "coverage_all": "clean"}, {"name": "ledger_ingest", "coverage": [["VP-INC-FW-01", "blocked", "lookup_failed:2"]]}]
         spec = {"events": events, "args": {"areas": ["static", "config", "deps"]}}
         public, listed = [("debug", "4.4.2", [self.WEB])], [("CMP-07", "debug", "4.4.2", self.WEB)]
         note = "勧告か侵害された版の一覧に当たったのに、指摘に入っていないものがある依存が 1 件あります（「診断担当者の対応事項」を参照）。"
@@ -1263,8 +1263,8 @@ class Unrecorded(unittest.TestCase):
                 rows = [line for line in detail.split("\n") if line.startswith(("| VP-INC-SC-01 |", "| VP-INC-FW-01 |"))]
                 self.assertEqual(len(rows), 2)
                 for row in rows:
-                    # 指摘に入っていない依存があることを、ほかの未判定の理由より先に示す
-                    other = "指摘なし" if "VP-INC-SC-01" in row else "未実施（引用を対象の内容と照合できなかった）"
+                    # 指摘に入っていない依存があることを、ほかの未判定の理由（綴りの順で先のもの）より先に示す
+                    other = "指摘なし" if "VP-INC-SC-01" in row else "未実施（照会の失敗。影響 2 件）"
                     self.assertEqual(("未実施（照合では当たったのに、指摘に入っていない依存がある）" in row, other in row), (lost, not lost), row)
                 static = next(line for line in detail.split("\n") if line.startswith("| VP-ASW-01 |"))
                 self.assertIn("指摘なし", static)
