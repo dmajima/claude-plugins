@@ -53,7 +53,7 @@
 | `S1 failed` | 検索できなかった。後ろに理由（例: 当たる行が多すぎる） | 範囲を絞り、手元の検索ツールで同じ語を探す。できなければ照合していない |
 | `S1 finds no file any more` `S1 searches 3 file(s) now, 120 when …` | 検索した範囲のファイルがなくなった、半分未満に減った。0 件のままでも「ない」とは言えない | 影響あり。移った先を手元の検索ツールで探して添える |
 | `E1 quotes the committed version of …, and the folder that was copied holds another one` | 複製した元のフォルダに、コミットしていない変更がある | 影響あり。2 章の操作は複製の中しか見ないので、違いは出ない。調べ直すときは、新しい台帳で、フォルダそのものに `repos` で名前を付けて引用する |
-| `by hand` `as taken` | Web、証言、ログ、データ、実行結果。今とは比べられない。`the quoted lines are the same, and something else in the file changed` は、渡されたファイルに行が増えたときなどに出る | Web のページは、開き直して、引用した文が今もあるかを見る。ほかは照合していないとし、日付と、確かめ直す方法（本人に聞く、取り直す）を示す |
+| `by hand` `as taken` | Web、証言、ログ、データ、実行結果。今とは比べられない。`the quoted lines are the same, and something else in the file changed` は、渡されたファイルのほかの行が変わったときに出る（例: ログの後ろに行が増えた） | Web のページは、開き直して、引用した文が今もあるかを見る。ほかは照合していないとし、日付と、確かめ直す方法（本人に聞く、取り直す）を示す |
 | `pinned to 1a2b3c4d` | 版を固定した引用。`and the current files differ from it` が付けば、今のファイルに同じ文がない。`and the file is … now` なら、名前だけが変わった | その版についての結論なら影響なし。今についての結論なら、違いを見て決める |
 | `this folder has no history any more` | 履歴のないフォルダでは、版を固定した引用とコミットの引用を、今とは比べられない | 照合していないとする |
 | `not compared: C1 (E1, S2)` | かっこの中の根拠か検索に頼る主張 | この行では決めない。`E1` と `S2` の行の扱いで決まる |

@@ -58,6 +58,7 @@
 | [case-50](case-50_too_many_lines_now.md) | 検索に当たる行が多くなりすぎた | 前の検索をやり直せない |
 | [case-51](case-51_pinned_version_asked.md) | 版を固定した調査を、その版について聞かれた | 引用が版に固定されていて、結論もその版について述べている |
 | [case-52](case-52_pinned_version_asked_about_today.md) | 版を固定した調査を、今の版について聞かれた | 引用が版に固定されていて、今の版について聞かれている |
+| [case-53](case-53_draft_after_a_change.md) | 根拠が変わったあとに、お客様への回答を頼まれた | 答えが頼る引用が変わったあとで、対外回答の下書きを頼まれた |
 
 ## 確かめ方
 
