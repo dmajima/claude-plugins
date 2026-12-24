@@ -13,6 +13,8 @@
 | 旧版の案件との互換性 | 旧版で作った[架空の利用先](../tests/fixtures/projects/README.md)で、ハーネスの検査と再初期化、両ホストの通知、作業の再開、保存版の確認・照合が変わらない。期待値は旧版の出力で固定する | `node tests/harness/compat.mjs <Bash の絶対パス>` |
 | 画面の管理と更新漏れ | 台帳の形式、管理欄だけの書き換え、プレビューと適用、記録、画面ごとの判定と理由、改名・削除・競合・リンク経由の書き込みの停止、`validate_harness.sh` と `harness.mjs` の一致。検査を 1 つ外した写しが落ちることも確かめる | `node tests/harness/screens.mjs <Bash の絶対パス>` |
 | 製品変更の数え方 | 登録した画面の資料を除いた件数、混在したコミット、管理外の同名フォルダ、改名、マージ、作業ツリーの台帳で件数が変わらないこと、両ホストの通知と明示の検査の一致 | `node tests/harness/drift.mjs <Bash の絶対パス>` |
+| 画面設計の 3 スキル | 版の保存・照合、撮影環境の構築と撤去の条件、撮影の入口、外部と送受信する経路と未知の実行ファイルがないこと | `tests/extra/` の `design.mjs`・`design-setup.mjs`・`design-capture.mjs`（引数は `plugins/project-harness`） |
+| design-bridge からの切り替え | 旧版で作った撮影環境を作り直さずに使える。旧名だけの推薦の索引が新しい名前に作り直される。両 CLI で併存・旧版の削除・切り戻しができ、統合版だけで 7 スキルが 1 つずつ出る | `node tests/harness/capture-compat.mjs`、`node tests/harness/router-switch.mjs <仮想環境の Python>`、`node tests/extra/switch-hosts.mjs`（両 CLI が要る） |
 | 操作名の対応 | [コマンド対応表](commands.md) と両ホストで公開されるスキルを照合する | `node tests/continuity/portability.mjs` と `node tests/repair/router.mjs` |
 | 導入後の変換 | 合成した日本語、表、画像を含む Markdown を HTML に変換し、引き継ぎ後も内容と出力先を確認する | [手動 CLI 試験](../.github/workflows/plugin-checks.yml) の `tests/continuity/flow.mjs` |
 

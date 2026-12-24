@@ -18,7 +18,7 @@
 
 ## 利用方法
 
-Claude Code では `/design-bridge:mock-capture`、Codex では `$design-bridge:mock-capture` に、Git の作業ツリー、作業 ID、画面 ID を指定します。
+Claude Code では `/project-harness:mock-capture`、Codex では `$project-harness:mock-capture` に、Git の作業ツリー、作業 ID、画面 ID を指定します。
 
 ### トリガーフレーズ例
 

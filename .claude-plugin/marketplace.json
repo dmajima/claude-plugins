@@ -221,27 +221,6 @@
       ]
     },
     {
-      "name": "design-bridge",
-      "source": "./plugins/design-bridge",
-      "description": "画面設計書とモックのローカルでの作成・照合・引き継ぎ・撮影",
-      "author": {
-        "name": "dmajima"
-      },
-      "category": "developer-tools",
-      "keywords": [
-        "design",
-        "design-bridge",
-        "screen-design",
-        "screen-spec",
-        "mockup",
-        "screenshot",
-        "markdown",
-        "specification",
-        "ssot",
-        "ui"
-      ]
-    },
-    {
       "name": "extension-toolkit",
       "source": "./plugins/extension-toolkit",
       "description": "Claude Code と Codex の拡張の作成・レビュー・掲載管理を支援",
@@ -314,7 +293,7 @@
     {
       "name": "project-harness",
       "source": "./plugins/project-harness",
-      "description": ".agent ハーネス（仕様・設計・検証環境の文書体系）の構築と開発変更の同期を担う環境整備プラグイン。要件定義からの仕様先行作成にも対応",
+      "description": ".agent ハーネス（仕様・設計・検証環境の文書体系）の構築と開発変更の同期、画面設計書・HTML モック・画面イメージの作成と対応の管理を担う環境整備プラグイン。要件定義からの仕様先行作成にも対応",
       "category": "developer-tools",
       "author": {
         "name": "dmajima"
@@ -342,7 +321,14 @@
         "session-start",
         "init",
         "define",
-        "update"
+        "update",
+        "design",
+        "design-bridge",
+        "screen-design",
+        "screen-spec",
+        "mockup",
+        "screenshot",
+        "ui"
       ]
     },
     {

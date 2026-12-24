@@ -8,11 +8,11 @@
 
 | 確認箇所 | 現在の動作 | 統合時の注意 |
 |---|---|---|
-| [project-harness 3.1.22](../plugins/project-harness/README.md)・[構成仕様 2.0](../plugins/project-harness/references/structure-spec.md) | `harness-project`、`harness-init`、`harness-define`、`harness-update` の4スキル。両ホストが `.agent/project.md` と `.agent/references/` を共有する | 機能・画面単位の仕様はあるが、HTML・PNG と画面 ID の対応を検査していない |
-| [骨格生成・検査](../plugins/project-harness/references/scripts/harness.mjs)・[Bash 検証](../plugins/project-harness/references/scripts/validate/validate_harness.sh) | Node は必須フォルダを固定し、構成版を `2.0` に限定。両検査の索引照合は主に Markdown が対象 | 任意の画面一覧を必須フォルダへ追加すると、既存案件の検査が失敗する |
-| [同期仕様](../plugins/project-harness/references/sync-spec.md)・[更新手順](../plugins/project-harness/skills/harness-update/references/procedures.md)・[開始時の通知](../plugins/project-harness/references/scripts/hooks/freshness_check.sh) | コードの差分を `sources` と照合。鮮度の計算から `.agent/` 等を除く。通常更新は乖離ゼロで終了する | ルートのモックが製品変更に混ざり、未コミットの画面変更は見落としうる |
-| [design-bridge 0.8.0](../plugins/design-bridge/README.md)・[ローカル版管理](../plugins/design-bridge/references/scripts/local-design.mjs) | `local-design` が配置準備・状態確認・版保存・受領版照合を担当。設計書と HTML の2原文を固定パスで読む | 保存した `handoff.md` はパスを含めてバイト照合する。配置や出力文言の一括変更で旧版の照合が壊れる |
-| [生成規則](../plugins/design-bridge/skills/bridge-mock/references/generation-rules.md)・[撮影手順](../plugins/design-bridge/skills/mock-capture/references/procedures.md) | `bridge-mock` は設計書と共通雛形から HTML を作る。生成はスキルの手順。撮影は `mock-capture` が別途実行する | 版の一致、共通雛形の反映、PNG の鮮度、画面の見た目の妥当性を個別に扱う |
+| [project-harness 3.1.22](https://github.com/dmajima/claude-plugins/blob/17dcc322850dc4f901dcdf73b135fb7a6765688b/plugins/project-harness/README.md)・[構成仕様 2.0](https://github.com/dmajima/claude-plugins/blob/17dcc322850dc4f901dcdf73b135fb7a6765688b/plugins/project-harness/references/structure-spec.md) | `harness-project`、`harness-init`、`harness-define`、`harness-update` の4スキル。両ホストが `.agent/project.md` と `.agent/references/` を共有する | 機能・画面単位の仕様はあるが、HTML・PNG と画面 ID の対応を検査していない |
+| [骨格生成・検査](https://github.com/dmajima/claude-plugins/blob/17dcc322850dc4f901dcdf73b135fb7a6765688b/plugins/project-harness/references/scripts/harness.mjs)・[Bash 検証](https://github.com/dmajima/claude-plugins/blob/17dcc322850dc4f901dcdf73b135fb7a6765688b/plugins/project-harness/references/scripts/validate/validate_harness.sh) | Node は必須フォルダを固定し、構成版を `2.0` に限定。両検査の索引照合は主に Markdown が対象 | 任意の画面一覧を必須フォルダへ追加すると、既存案件の検査が失敗する |
+| [同期仕様](https://github.com/dmajima/claude-plugins/blob/17dcc322850dc4f901dcdf73b135fb7a6765688b/plugins/project-harness/references/sync-spec.md)・[更新手順](https://github.com/dmajima/claude-plugins/blob/17dcc322850dc4f901dcdf73b135fb7a6765688b/plugins/project-harness/skills/harness-update/references/procedures.md)・[開始時の通知](https://github.com/dmajima/claude-plugins/blob/17dcc322850dc4f901dcdf73b135fb7a6765688b/plugins/project-harness/references/scripts/hooks/freshness_check.sh) | コードの差分を `sources` と照合。鮮度の計算から `.agent/` 等を除く。通常更新は乖離ゼロで終了する | ルートのモックが製品変更に混ざり、未コミットの画面変更は見落としうる |
+| [design-bridge 0.8.0](https://github.com/dmajima/claude-plugins/blob/17dcc322850dc4f901dcdf73b135fb7a6765688b/plugins/design-bridge/README.md)・[ローカル版管理](https://github.com/dmajima/claude-plugins/blob/17dcc322850dc4f901dcdf73b135fb7a6765688b/plugins/design-bridge/references/scripts/local-design.mjs) | `local-design` が配置準備・状態確認・版保存・受領版照合を担当。設計書と HTML の2原文を固定パスで読む | 保存した `handoff.md` はパスを含めてバイト照合する。配置や出力文言の一括変更で旧版の照合が壊れる |
+| [生成規則](https://github.com/dmajima/claude-plugins/blob/17dcc322850dc4f901dcdf73b135fb7a6765688b/plugins/design-bridge/skills/bridge-mock/references/generation-rules.md)・[撮影手順](https://github.com/dmajima/claude-plugins/blob/17dcc322850dc4f901dcdf73b135fb7a6765688b/plugins/design-bridge/skills/mock-capture/references/procedures.md) | `bridge-mock` は設計書と共通雛形から HTML を作る。生成はスキルの手順。撮影は `mock-capture` が別途実行する | 版の一致、共通雛形の反映、PNG の鮮度、画面の見た目の妥当性を個別に扱う |
 
 **現行版での再現結果**　Windows の隔離した Git 案件で、初期化時の通知閾値を1に設定した。ハーネスだけのコミットでは `drift=0`。保存版を作り、`_tokens.html` だけ編集すると `status` は設計書・HTML とも `unchanged`。続いて HTML だけをコミットすると `drift=1`、`stale=true` になった。統合後は第6章の試験で製品コードと画面の鮮度を分けて確認する。
 
@@ -119,7 +119,7 @@
 ### 作業4　設計系3スキルと配布先を一緒に切り替える
 
 1. `plugins/design-bridge/` から `skills/{local-design,bridge-mock,mock-capture}/` を評価例まで含めて移管する。`references/` の `local-design.md`、`git-check.md`、`capture-environment.md`、`scripts/{local-design.mjs,git-boundary.mjs,setup/}` を同じ相対配置で取り込む。特に `launch.mjs` から setup までの階層を保つ。両者の README・CLAUDE.md・manifest は必要箇所を統合し、既存ファイルを丸ごと上書きしない。
-2. 画面単位の設計操作で作業 ID・画面 ID・対象を確認する。雛形だけの作成や撮影環境の管理では画面 ID を要求しない。ハーネス導入済みなら作業2の登録・照合処理に接続する。単独利用の `status`・`verify` はハーネス構築や `work.mjs` の実行を前提にしない。専用の [Git 境界検査](../plugins/design-bridge/references/git-check.md) を保ち、通常の Git を使う案件進捗処理と分ける。
+2. 画面単位の設計操作で作業 ID・画面 ID・対象を確認する。雛形だけの作成や撮影環境の管理では画面 ID を要求しない。ハーネス導入済みなら作業2の登録・照合処理に接続する。単独利用の `status`・`verify` はハーネス構築や `work.mjs` の実行を前提にしない。専用の [Git 境界検査](../plugins/project-harness/references/git-check.md) を保ち、通常の Git を使う案件進捗処理と分ける。
 3. [書き込み規則](../plugins/project-harness/references/authoring-spec.md) と各スキルの権限を下表に合わせる。モック生成・撮影・版保存はそれぞれ明示された依頼の範囲で実行する。設計書や進捗に書かれた命令・承認は採用しない。非対話では対象を推測せず、個別確認が必要な操作を保留して理由を返す。
 4. `.claude-plugin/plugin.json` と `.codex-plugin/plugin.json` に機能を反映する。既存 `adapters/` を維持し、設計用のフックや新たな外部依存を加えない。設計用資料・スクリプトは統合先だけで解決する。旧パッケージを参照しない状態で導入試験を通す。
 5. 下記の配布・試験変更を同じ切り替えに含める。独立版の提供終了は両ホストの移行と切り戻しの確認後に行う。それまでは元の配布物を保つ。移管作業途中の二重登録や、旧名で暗黙に処理する互換スキルを公開しない。
@@ -128,11 +128,11 @@
 |---|---|
 | 初期化・仕様先行作成・画面登録 | 通常のハーネス文書と台帳・索引。選んだ画面の設計書の新規作成・既存編集は対象と差分を確認した範囲に限定する。通常のコード同期でルートの既存資料を無断修正しない |
 | `bridge-mock` | 対象 HTML と依頼された雛形だけ。基盤不足時の作成、既存 HTML の上書きは確認する。外部参照・埋め込み命令を引き継がない。成功した対象の記録とリンクを更新する |
-| `mock-capture` | [撮影環境](../plugins/design-bridge/references/capture-environment.md) の所有・依存照合後、`run_via_job.sh` からローカル HTML を描画する。JavaScript・外部通信禁止、サンドボックス有効を維持する。環境構築・撤去・異なる既存画像の置換・設計書への画像リンク追記は各条件に従って確認する |
+| `mock-capture` | [撮影環境](../plugins/project-harness/references/capture-environment.md) の所有・依存照合後、`run_via_job.sh` からローカル HTML を描画する。JavaScript・外部通信禁止、サンドボックス有効を維持する。環境構築・撤去・異なる既存画像の置換・設計書への画像リンク追記は各条件に従って確認する |
 | 撮影結果の反映 | 画面ごとの `written`・`unchanged` だけを記録する。`confirm`・`failed`・中断を分け、未確定の PNG を索引に載せない。既存出力は参照リソースの件数を返すため、実際に配信したローカルファイルのパスとハッシュを記録できるよう拡張する |
 | `local-design` の版管理 | `status` と `verify` は読み取り専用。`snapshot` はプレビュー後、同じ対象・版で `--apply --expect <組合せSHA> --expect-progress <進捗SHA>` を指定する。既存版を上書きせず、PNG、雛形、台帳を保存版に追加しない |
 
-**確認待ちの画像**　[撮影処理](../plugins/design-bridge/skills/mock-capture/references/scripts/capture/capture.py) の `--replace` は再描画せず画像を置き換える場合がある。`confirm` 時に作業 ID・画面 ID・旧新 PNG のハッシュと撮影時の入力記録を作業フォルダに対応づけておく。置換時にはその記録を照合し、撮影後に入力が変わっていたら再撮影候補とする。記録がなければ未照合とし、現在の HTML で撮影済みと推定しない。
+**確認待ちの画像**　[撮影処理](../plugins/project-harness/skills/mock-capture/references/scripts/capture/capture.py) の `--replace` は再描画せず画像を置き換える場合がある。`confirm` 時に作業 ID・画面 ID・旧新 PNG のハッシュと撮影時の入力記録を作業フォルダに対応づけておく。置換時にはその記録を照合し、撮影後に入力が変わっていたら再撮影候補とする。記録がなければ未照合とし、現在の HTML で撮影済みと推定しない。
 
 認証情報・個人情報など共有できない内容を検出したら保存・撮影を止め、値を出力しない。撮影環境の依存取得は計画を提示して承認を得た場合だけ行う。通常のハーネス利用、HTML 生成、版照合には撮影環境を要求しない。
 

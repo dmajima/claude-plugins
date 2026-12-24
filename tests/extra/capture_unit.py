@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Offline checks of the capture script of design-bridge (skill mock-capture).
+"""Offline checks of the capture script of project-harness (skill mock-capture).
 
 The browser driver is replaced by a recording stand-in inside throwaway virtual environments, so no browser,
 no network and no third-party package take part. Positive controls change one defense in a copy of capture.py
@@ -27,7 +27,7 @@ from types import SimpleNamespace
 
 WINDOWS = os.name == 'nt'
 REPO = Path(__file__).resolve().parents[2]
-PLUGIN = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else REPO / 'plugins' / 'design-bridge'
+PLUGIN = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else REPO / 'plugins' / 'project-harness'
 SCRIPT = PLUGIN / 'skills' / 'mock-capture' / 'references' / 'scripts' / 'capture' / 'capture.py'
 VERSION = '161.0.8219.4'
 BROWSER_SHA = 'b' * 64

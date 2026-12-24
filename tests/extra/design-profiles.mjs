@@ -1,9 +1,8 @@
-// What a package with the design skills holds: design-bridge, and project-harness once they have moved there.
-// design.mjs picks the configuration by the name in the manifests. Everything that is allowed is listed, so a
-// wanted change to a package has to be made here too. The findings say which list it concerns:
+// What the package with the design skills holds. Everything that is allowed is listed, so a wanted change to the
+// package has to be made here too. The findings say which list it concerns:
 // - harnessScripts: a script of project-harness is added or removed, or it imports or starts something else
 // - profiles: any other top-level item, skill, command or hook. Keys of manifests and catalogs have lists of their own
-// The contents of the design files are listed in design.mjs, once for both packages.
+// The contents of the design files are listed in design.mjs.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -178,7 +177,7 @@ const harnessScripts = {
 // The repository layout rules allow agents/ and assets/, but they are refused here on purpose: an agent
 // definition can grant tools that reach outside, and an asset can carry scripts or remote references.
 // Admit them only together with checks for their contents.
-const topLevel = ['.claude-plugin', '.codex-plugin', 'skills', 'references', 'README.md', 'LICENSE']
+const topLevel = ['.claude-plugin', '.codex-plugin', 'adapters', 'commands', 'skills', 'references', 'README.md', 'LICENSE']
 // Folders that hold the files listed here, all of them and no other.
 const manifestFolders = { '.claude-plugin': ['plugin.json'], '.codex-plugin': ['plugin.json'] }
 // The key hooks is allowed where the configuration names an adapter for the manifest.
@@ -206,19 +205,8 @@ const guide = [
 ]
 
 export const profiles = {
-  // Three skills, no command, no hook and no script but those of the design skills.
-  'design-bridge': {
-    topLevel,
-    closed: manifestFolders,
-    skills: designSkills,
-    hooks: {},
-    scripts: {},
-    dependencies: ['[]'],
-    guide,
-    addresses: {}
-  },
   'project-harness': {
-    topLevel: [...topLevel, 'adapters', 'commands'],
+    topLevel,
     closed: { ...manifestFolders, adapters: ['claude-code.json', 'codex.json'], commands: ['define.md', 'init.md', 'update.md'] },
     skills: [...harnessSkills, ...designSkills],
     // Not bound to the refusal of external routes, which is worded for the design skills.
@@ -243,7 +231,7 @@ export const profiles = {
   }
 }
 
-// The configuration for the package in this folder, by the name that both manifests give.
+// The configuration for the package in this folder. Both manifests have to give its name.
 export function profileOf(dir) {
   const [name, ...others] = Object.keys(manifestKeys).map(file => JSON.parse(readFileSync(join(dir, file), 'utf8')).name)
   assert.deepEqual(others, [name], 'The manifests give different names')

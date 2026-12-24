@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Static check of capture.py of design-bridge: what it imports, which browser calls it makes and with what.
+"""Static check of capture.py of project-harness: what it imports, which browser calls it makes and with what.
 
 It guards against an accidental change; a deliberate or obfuscated one is for review to stop.
 Positive controls change one line of a copy and expect a finding. Standard library only.
@@ -16,7 +16,7 @@ import ast
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-PLUGIN = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else REPO / 'plugins' / 'design-bridge'
+PLUGIN = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else REPO / 'plugins' / 'project-harness'
 SCRIPT = PLUGIN / 'skills' / 'mock-capture' / 'references' / 'scripts' / 'capture' / 'capture.py'
 
 IMPORTS = sorted(['import sys', 'import argparse', 'import hashlib', 'import json', 'import os', 'import re',

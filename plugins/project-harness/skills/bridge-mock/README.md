@@ -12,7 +12,7 @@
 
 ## 利用方法
 
-Claude Code では `/design-bridge:bridge-mock`、Codex では `$design-bridge:bridge-mock` に同じ Git 作業ツリーと作業 ID を指定します。「S001_login のモックを作成」と依頼すると、対応する設計書からモックを生成します。[ローカル操作](../../references/local-design.md) には Node.js 22 以上と Git が必要です。ログインや外部送信は行いません。外部の設計サービスへの送信と取得の機能はありません。
+Claude Code では `/project-harness:bridge-mock`、Codex では `$project-harness:bridge-mock` に同じ Git 作業ツリーと作業 ID を指定します。「S001_login のモックを作成」と依頼すると、対応する設計書からモックを生成します。[ローカル操作](../../references/local-design.md) には Node.js 22 以上と Git が必要です。ログインや外部送信は行いません。外部の設計サービスへの送信と取得の機能はありません。
 
 ### トリガーフレーズ例
 

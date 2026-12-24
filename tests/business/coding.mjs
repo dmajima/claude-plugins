@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { capture } from './process.mjs'
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { snapshot } from './local-design.mjs'
 
 export async function run({ host, installed, root, env, python, bash, cases, record }) {
   const task = (skill,n,actual,scope,level='component') => {
@@ -215,4 +216,22 @@ export async function run({ host, installed, root, env, python, bash, cases, rec
   task('skill-router',6,{recent:summary.recent,scores:summary.scores},'直近10件の推薦帯と得点を生の依頼文を含めず集計')
   assert.deepEqual(summary.stats,{skills:350,scan_duration_ms:4567})
   task('skill-router',7,summary.stats,'索引に記録された件数と計測時間を診断情報として取得。原因の推定は除く')
+
+  // The design skills of project-harness. Each case is a project of its own.
+  const versions=cases.filter(c=>c.skill==='project-harness:local-design' && c.level!=='pending')
+  assert.equal(versions.length,4)
+  for(const {file:source} of versions) {
+    const id=Number(source.match(/case-(\d+)_/)[1])
+    const dir=file('local-design-'+id)
+    mkdirSync(dir)
+    snapshot({dir,plugin:installed['project-harness'],id,
+      report:(level,observation,scope)=>record(source,level,observation,scope),
+      call:(exe,args,status)=>{
+        const r=capture(exe,args,{cwd:dir,env,encoding:'utf8',windowsHide:true,timeout:30000})
+        assert.ifError(r.error)
+        assert.doesNotMatch(r.stdout+r.stderr,/never-echo/)
+        assert.equal(r.status,status,source+' '+r.stderr)
+        return r
+      }})
+  }
 }

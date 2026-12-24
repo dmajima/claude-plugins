@@ -120,7 +120,8 @@ jobs:
           "$py" -I -B tests/extra/vault.py
           "$py" -I -B tests/extra/capture_static.py
           "$py" -I -B tests/extra/capture_unit.py
-          node tests/extra/capture_flow.mjs "$py" plugins/design-bridge "$(command -v bash)"
+          node tests/extra/capture_flow.mjs "$py" plugins/project-harness "$(command -v bash)"
+          node tests/harness/router-switch.mjs "$py"
       - name: Check advisory hooks with synthetic inputs
         shell: bash
         run: node tests/wave4/credentials.mjs "$(command -v bash)"
@@ -129,12 +130,11 @@ jobs:
       - run: node tests/wave4/connector.mjs
       - run: node plugins/connector/skills/github/evals/check-routes.mjs
       - run: node tests/native/standalone.test.mjs
-      - run: node tests/extra/design.mjs plugins/design-bridge --links
-      # The configuration of the merged package. Until the skills have moved, a copy with them stands in.
       - run: node tests/extra/design.mjs plugins/project-harness --links
       - shell: bash
-        run: node tests/extra/design-capture.mjs plugins/design-bridge "$(command -v bash)"
-      - run: node tests/extra/design-setup.mjs plugins/design-bridge --links
+        run: node tests/extra/design-capture.mjs plugins/project-harness "$(command -v bash)"
+      - run: node tests/extra/design-setup.mjs plugins/project-harness --links
+      - run: node tests/harness/capture-compat.mjs plugins/project-harness
       # Last: the browser regression record and the review date of the pinned browser, which need a person.
       - run: node tests/extra/capture-record.mjs
 
@@ -184,6 +184,7 @@ jobs:
           node tests/wave3/hosts.mjs "$py"
           node tests/wave3/hosts.mjs "$py" --candidate
           node tests/extra/catalog.mjs
+          node tests/extra/switch-hosts.mjs
           node tests/native/individual.mjs claude "$py" "$(command -v bash)"
           node tests/native/individual.mjs codex "$py" "$(command -v bash)"
           node tests/parity/dispatch.mjs codex

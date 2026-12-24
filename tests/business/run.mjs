@@ -17,7 +17,7 @@ const groups = {
   toolkit: ['extension-toolkit'],
   documents: ['convert-doc', 'meeting-minutes'],
   quality: ['deep-code-review', 'deep-test'],
-  services: ['connector', 'credentials-manager', 'design-bridge', 'maintenance']
+  services: ['connector', 'credentials-manager', 'maintenance']
 }
 const [py, sh, ...opts] = process.argv.slice(2)
 const native = opts.includes('--native')

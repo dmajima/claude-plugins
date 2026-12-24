@@ -4,7 +4,7 @@ const settings = '-c core.fsmonitor=false -c core.sparseCheckout=false -c core.p
 // git lists all of .agent in any spelling, and is asked whether .agent/.local/ is ignored with and without case.
 const questions = ['ls-files -z -- :(icase).agent', ...['true', 'false'].map(value =>
   '-c core.ignorecase=' + value + ' check-ignore -q --no-index -- .agent/.local/')]
-// design-bridge asks git about the project of -C with a Git directory of its own, outside that project.
+// local-design asks git about the project of -C with a Git directory of its own, outside that project.
 cp.spawnSync = (exe, args, opts) => {
   const [option, root, gitDir, workTree, ...rest] = args
   if (exe !== 'git' || option !== '-C' || !gitDir.startsWith('--git-dir=') || gitDir.startsWith('--git-dir=' + root) ||

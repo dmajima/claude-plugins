@@ -12,7 +12,7 @@
 | [check-workspace.mjs](../../../references/scripts/setup/check-workspace.mjs) の `verify` | 撮影の直前の確認（所有の記録、リンク、ブラウザと部品の要約値） |
 | [run_via_job.sh](scripts/capture/run_via_job.sh)、[launch.mjs](scripts/capture/launch.mjs)、[capture.py](scripts/capture/capture.py) | 撮影の実行。確認が通ってから Python を起動する |
 
-以下の `<プラグイン>` は design-bridge のルートの絶対パス、`<案件>` は案件の Git ルートの絶対パスである。
+以下の `<プラグイン>` は project-harness のルートの絶対パス、`<案件>` は案件の Git ルートの絶対パスである。
 
 ## 環境の確認
 

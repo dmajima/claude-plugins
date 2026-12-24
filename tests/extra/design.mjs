@@ -1,8 +1,6 @@
 // The design skills: what local-design.mjs does, and that nothing in their package reaches other machines.
 // Run: node tests/extra/design.mjs [plugin directory] [--links]
-// The name in the manifests picks what the package has to hold (design-profiles.mjs): design-bridge before the
-// skills move, project-harness after it. Until then plugins/project-harness is checked as a copy with the skills
-// laid over it (design-rehearsal.mjs).
+// What the package has to hold is listed in design-profiles.mjs.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -11,21 +9,12 @@ import { dirname, join, posix, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { repo, sandbox } from '../wave0/sandbox.mjs'
 import { banned, captureScripts, catalogKeys, designSkills, explain, expressions, load, manifestKeys, profileOf, registration, source, structure } from './design-profiles.mjs'
-import { assemble, pending } from './design-rehearsal.mjs'
 
-const [bridge, harness] = ['design-bridge', 'project-harness'].map(name => join(repo, 'plugins', name))
-// Without an argument the package that has the design skills now.
-const given = process.argv[2] && process.argv[2] !== '--links' ? resolve(process.argv[2]) :
-  existsSync(join(harness, 'skills/local-design')) ? harness : bridge
+const plugin = process.argv[2] && process.argv[2] !== '--links' ? resolve(process.argv[2]) : join(repo, 'plugins/project-harness')
 // The catalogs of both hosts.
 const catalogNames = Object.keys(catalogKeys)
-const listings = catalogNames.map(file => JSON.parse(readFileSync(join(repo, file), 'utf8')))
-const standIn = pending(given, bridge) ? assemble(given, bridge, listings, sandbox('design-rehearsal-')) : undefined
-const { plugin, catalogs } = standIn ?? { plugin: given, catalogs: listings }
+const catalogs = catalogNames.map(file => JSON.parse(readFileSync(join(repo, file), 'utf8')))
 const profile = profileOf(plugin)
-const moved = profile.name === 'project-harness'
-console.log('Checking ' + given + ' as ' + profile.name)
-if (standIn) console.log('REHEARSAL: it does not hold the design skills yet, so a copy with those of ' + bridge + ' stands in: ' + plugin)
 // What the package holds and how it is registered comes first, so that a change is reported at once.
 const original = load(plugin)
 const expectNone = found => assert.ok(!found.length, explain(found, profile.name))
@@ -1118,7 +1107,7 @@ function violations(tree, lists, executable = []) {
 }
 
 // The stand-in is in no Git index, but the packages that it comes from are.
-expectNone(violations(original, catalogs, standIn ? [given, bridge].flatMap(dir => executables(dir)) : executables(plugin)))
+expectNone(violations(original, catalogs, executables(plugin)))
 
 // Positive controls: every check has to fail on a copy that breaks it, with the expected finding,
 // and an untouched copy passes.
@@ -1176,8 +1165,8 @@ const controls = [
   ['layout: skills/local-design/config.json', add('skills/local-design/config.json', '{}')],
   ['layout: .claude-plugin/settings.json', add('.claude-plugin/settings.json', '{}')],
   ['layout: .codex-plugin/hooks.json', add('.codex-plugin/hooks.json', '{}')],
-  ['manifest: .claude-plugin/plugin.json hooks', manifest('claude', m => { m.hooks = moved ? './adapters/design.json' : './adapters/claude-code.json' })],
-  ['manifest: .codex-plugin/plugin.json hooks', manifest('codex', m => { m.hooks = moved ? './adapters/design.json' : './adapters/codex.json' })],
+  ['manifest: .claude-plugin/plugin.json hooks', manifest('claude', m => { m.hooks = './adapters/design.json' })],
+  ['manifest: .codex-plugin/plugin.json hooks', manifest('codex', m => { m.hooks = './adapters/design.json' })],
   ['manifest: dependencies must be an empty array', manifest('claude', m => { m.dependencies = ['other'] })],
   ['manifest: .codex-plugin/plugin.json interface.websiteURL', manifest('codex', m => { m.interface.websiteURL = 'x' })],
   ...[0, 1].flatMap(i => Object.entries({ hooks: './hooks.json', mcpServers: {}, commands: './commands/' })
@@ -1520,7 +1509,7 @@ const harnessControls = [
   ['unc: references/sync-spec.md', add('references/sync-spec.md', '\n\\\\server\\share\n')],
   ['evals: skills/harness-init/evals/README.md case-99_missing.md', add('skills/harness-init/evals/README.md', '\n[missing](case-99_missing.md)\n')]
 ]
-if (moved) controls.push(...harnessControls)
+controls.push(...harnessControls)
 assert.deepEqual(broken().found, [])
 for (const [i, [expected, change, executable]] of controls.entries()) {
   const { found } = broken(change, executable)
@@ -1540,15 +1529,13 @@ assert.deepEqual(broken(tree => {
   add(skillFile, '\nClaude Design との同期や送信はしない\n')(tree)
   add(skillFile, '\n注意！`handoff.md` は照合に使う\n![図](x.png)\n')(tree)
 }).found, [])
-if (moved) {
-  // Another function of a module that a script imports already, the address of a local server in its template, and
-  // the old calls in the documents that explain them.
-  assert.deepEqual(broken(tree => {
-    swap(ledger, "import { join, resolve } from 'node:path'", "import {\n  dirname, join, resolve\n} from 'node:path'")(tree)
-    add('references/templates/environment.md', '\nhttp://localhost:3000/ が応答する\n')(tree)
-    for (const file of profile.former.files) add(file, '\n`/design-bridge:local-design` は `/project-harness:local-design` に変わった\n')(tree)
-  }).found, [])
-}
+// Another function of a module that a script imports already, the address of a local server in its template, and
+// the old calls in the documents that explain them.
+assert.deepEqual(broken(tree => {
+  swap(ledger, "import { join, resolve } from 'node:path'", "import {\n  dirname, join, resolve\n} from 'node:path'")(tree)
+  add('references/templates/environment.md', '\nhttp://localhost:3000/ が応答する\n')(tree)
+  for (const file of profile.former.files) add(file, '\n`/design-bridge:local-design` は `/project-harness:local-design` に変わった\n')(tree)
+}).found, [])
 // What is checked is what the disk holds. A copy written there and read again passes, and an empty folder shows.
 const written = placed(original)
 assert.deepEqual(violations(load(written), catalogs), [])
@@ -1572,8 +1559,6 @@ assert.deepEqual(structure(new Map([...original, ['references/scripts/x.py', Buf
 // A failure says which list to correct, for a finding that a list can allow.
 assert.match(explain(['executable: x.mjs', 'import: x.mjs unexpected node:fs'], profile.name),
   /\n  executable: harnessScripts: add an entry .*\n  import: imports in harnessScripts /)
-// The stand-in serves only while project-harness has no design skill and design-bridge is there.
-if (standIn) assert.ok(!pending(plugin, bridge) && !pending(given, join(copies, 'none')))
 // The executable bit is read from a real index.
 const indexed = join(copies, 'indexed')
 mkdirSync(indexed)
@@ -1634,7 +1619,5 @@ writeFileSync(commondir, '//./design-bridge-none\n')
 bears("join(gitdir, 'commondir')", "join(gitdir, 'not-read')", /network path/)
 rmSync(commondir)
 bears('  checkGitDirectory(gitdir, common)\n', '', /lacks HEAD/, bareRoot)
-for (const dir of [copies, ...(standIn ? [dirname(plugin)] : [])]) {
-  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-}
+rmSync(copies, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 console.log('PASS no external route:', controls.length, 'broken copies rejected, network preload verified')

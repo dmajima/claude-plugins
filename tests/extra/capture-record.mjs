@@ -9,7 +9,7 @@ import { appendFileSync, cpSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { basename, join, resolve } from 'node:path'
 import { repo, sandbox } from '../wave0/sandbox.mjs'
 
-const plugin = process.argv[2] ? resolve(process.argv[2]) : join(repo, 'plugins/design-bridge')
+const plugin = process.argv[2] ? resolve(process.argv[2]) : join(repo, 'plugins/project-harness')
 const requirements = 'references/scripts/setup/requirements.txt'
 const browsersFile = 'references/scripts/setup/browsers.json'
 const scripts = 'skills/mock-capture/references/scripts/capture/'

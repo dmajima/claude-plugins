@@ -4,7 +4,7 @@ Claude Code と Codex が `project-harness` プラグインで対象プロジェ
 
 ## 目的と範囲
 
-プラグイン横断の **SSOT（唯一の情報源）**: 対象プロジェクトに構築するハーネス構成（フォルダ定義・frontmatter 規則・命名・アーカイブ規則）、ドキュメント作成と検証の共通規則、同期の仕組み（state スキーマ・差分検出・鮮度検知フック挙動）、画面の管理（台帳・管理欄・記録・判定）。生成物の雛形は `templates/`、フック・検証の実スクリプトは `scripts/` が保有する。スキル固有の実行手順は各スキルの `references/procedures.md`、エージェント運用は同 `references/agents.md` が保有する。
+プラグイン横断の **SSOT（唯一の情報源）**: 対象プロジェクトに構築するハーネス構成（フォルダ定義・frontmatter 規則・命名・アーカイブ規則）、ドキュメント作成と検証の共通規則、同期の仕組み（state スキーマ・差分検出・鮮度検知フック挙動）、画面の管理（台帳・管理欄・記録・判定）、画面設計書とモックの版の受け渡し、撮影環境。生成物の雛形は `templates/`、フック・検証の実スクリプトは `scripts/` が保有する。スキル固有の実行手順は各スキルの `references/procedures.md`、エージェント運用は同 `references/agents.md` が保有する。
 
 ## 原則
 
@@ -19,6 +19,9 @@ Claude Code と Codex が `project-harness` プラグインで対象プロジェ
 9. **書き込みは `.agent/` 配下が基本**: リポジトリルート資産（`CLAUDE.md` / `.gitignore`）と、選ばれた画面の設計書（`specs/screens/`）の変更はユーザ承認を経る。ソースコードは変更しない（[authoring-spec.md](authoring-spec.md) 節 4）
 10. **フックはフェイルオープン・検証はフェイルクローズ**: [scripts/hooks/](scripts/hooks/) は失敗してもセッションをブロックしない。[scripts/validate/](scripts/validate/) は検証結果を終了コードで返す
 11. **索引を確認**　プラグインの README は利用者向け。対象の `.agent/references/README.md` と各階層の README はエージェントも読む。
+12. **外部への送信・取得をしない**: 撮影環境を作るときだけ、承認を得て依存を取得する。外部連携を依頼されても、代わりの手段で行わない
+13. **画面の資料は固定パス**: 画面設計書は `specs/screens/`、モックは `mocks/`、画像は `specs/assets/` に置く。設定で場所を変えず、旧形式の設定や状態のファイルの有無で動作を変えない
+14. **撮影環境は撮影だけに使う**: 撮影環境の Python とブラウザは `capture.py` の実行だけに使う。任意の URL や別のサイトは開かない
 
 ## ナビゲーション
 
@@ -36,6 +39,12 @@ Claude Code と Codex が `project-harness` プラグインで対象プロジェ
 | **同期状態（.sync-state.json）を扱う** | [sync-spec.md](sync-spec.md) 節 1・5 | [scripts/CLAUDE.md](scripts/CLAUDE.md) |
 | **画面の状態を調べる・登録する・記録する・修復する** | [screen-spec.md](screen-spec.md) | [project.md](project.md)「基準からの差分と画面の状態」 |
 | **画面設計書を新しく書く** | [screen-spec.md](screen-spec.md) 節 2・7.2 | [templates/screen.md](templates/screen.md) |
+| **配置の準備・版の確認・保存・受け取った版の照合をする** | `../skills/local-design/SKILL.md` | [local-design.md](local-design.md) |
+| **外部連携や旧版の名前で頼まれた・旧形式のファイルが残っている** | [local-design.md](local-design.md) | — |
+| **モックを作る** | `../skills/bridge-mock/SKILL.md` | `../skills/bridge-mock/references/generation-rules.md` |
+| **モックを PNG にする** | `../skills/mock-capture/SKILL.md` | `../skills/mock-capture/references/procedures.md` |
+| **撮影環境を構築・撤去する** | [capture-environment.md](capture-environment.md)（承認と撤去の手順） | `../skills/mock-capture/references/setup.md` |
+| **版の確認や撮影が git の検査で止まった理由を調べる・検査を変える** | [git-check.md](git-check.md) | [scripts/git-boundary.mjs](scripts/git-boundary.mjs) |
 | **不要になったドキュメントを整理する** | [structure-spec.md](structure-spec.md) 節 6.1 | `skills/harness-update/references/procedures.md` Phase 3 |
 | **生成物を検証する** | [authoring-spec.md](authoring-spec.md) 節 6 | [scripts/validate/validate_harness.sh](scripts/validate/validate_harness.sh) |
 | **鮮度検知フックの挙動を確認する** | [sync-spec.md](sync-spec.md) 節 3 | [scripts/CLAUDE.md](scripts/CLAUDE.md) |
@@ -49,6 +58,9 @@ Claude Code と Codex が `project-harness` プラグインで対象プロジェ
 | [authoring-spec.md](authoring-spec.md) | ドキュメント作成・索引維持・検証の共通規則（SSOT） | harness-init / harness-update / 委譲サブエージェント |
 | [sync-spec.md](sync-spec.md) | 同期状態管理・差分検出・鮮度検知フックの仕様（SSOT） | harness-init / harness-update / SessionStart フック |
 | [screen-spec.md](screen-spec.md) | 画面の台帳・管理欄・記録・判定と操作の仕様（SSOT） | 全スキル（画面を登録した案件と、登録を依頼されたとき） |
+| [local-design.md](local-design.md) | 画面設計書とモックの配置・版の共通手順 | local-design / bridge-mock / mock-capture |
+| [capture-environment.md](capture-environment.md) | 撮影環境の構築と撤去の規定 | mock-capture |
+| [git-check.md](git-check.md) | git を実行する前の検査と子プロセスの起動の規定 | `scripts/local-design.mjs` / `scripts/setup/` |
 | [templates/](templates/) | 対象プロジェクトへ配置するドキュメント雛形（収録一覧は [templates/CLAUDE.md](templates/CLAUDE.md)） | harness-init / harness-update |
 | [scripts/](scripts/) | フック・検証の実スクリプト（収録一覧は [scripts/CLAUDE.md](scripts/CLAUDE.md)） | adapters/claude-code.json / 両スキルの検証フェーズ |
 
@@ -59,3 +71,7 @@ Claude Code と Codex が `project-harness` プラグインで対象プロジェ
 - 同期の仕組みを変える場合は [sync-spec.md](sync-spec.md) を先に更新し、`scripts/screens/drift.mjs`・`scripts/hooks/` とスキルを追随させる
 - 画面の台帳・判定・操作を変える場合は [screen-spec.md](screen-spec.md) を先に更新し、`scripts/screens.mjs`・`scripts/screens/` とスキルを追随させる
 - テンプレートのプレースホルダは `{...}` 記法で統一する
+- 版の確認と撮影環境の確認は、案件への git の問い合わせを `scripts/git-boundary.mjs` に通し、案件の Git の設定とオブジェクトを読ませない（毎回作る影の Git ディレクトリを `--git-dir` に、案件のルートを `--work-tree` と `-C` に、案件の index を `GIT_INDEX_FILE` に渡す）。検査・同期・画面の台帳は利用者の通常の Git を使う。両者を混ぜない
+- 外部連携を断る文は [local-design.md](local-design.md) と設計系の各スキルにある。変えるときはそろえる
+- 撮影の引数、応答の扱い、上限を変えるときは、撮影の手順書と回帰試験をそろえる
+- 撮影環境の保管キー `design-bridge` と依存定義（`scripts/setup/requirements.txt`・`browsers.json`）は、コメントを含めて変えない。変えると、利用者の撮影環境が古い定義と判定されて作り直しになる

@@ -11,7 +11,7 @@ import { repo, sandbox } from '../wave0/sandbox.mjs'
 
 assert.ok(process.argv[2], 'Give the path of a Python 3.12 to 3.14 interpreter')
 const python = resolve(process.argv[2])
-const plugin = process.argv[3] ? resolve(process.argv[3]) : join(repo, 'plugins/design-bridge')
+const plugin = process.argv[3] ? resolve(process.argv[3]) : join(repo, 'plugins/project-harness')
 const bash = process.argv[4]
 const win = process.platform === 'win32'
 // The record of environments is looked up in HOME, which is the sandbox here.

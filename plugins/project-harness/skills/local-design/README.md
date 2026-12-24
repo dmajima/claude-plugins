@@ -12,7 +12,7 @@
 
 ## 使い方
 
-Claude Code では `/design-bridge:local-design`、Codex では `$design-bridge:local-design` に、Git の作業ツリー、既存の作業 ID、画面 ID（必要なら版）を指定します。版を省略すると1です。
+Claude Code では `/project-harness:local-design`、Codex では `$project-harness:local-design` に、Git の作業ツリー、既存の作業 ID、画面 ID（必要なら版）を指定します。版を省略すると1です。
 
 | したいこと | 依頼の例 | 結果 |
 |---|---|---|

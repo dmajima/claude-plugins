@@ -67,7 +67,6 @@ const common={
  'deep-test':'execution-context data-locations',
  'deep-code-review':'execution-context local-review',
  coding:'work conventions-resolution',
- 'design-bridge':'local-design',
  'credentials-manager':'local-vault completion-checklist',
  'extension-toolkit':'authoring native hosts/claude-code guides/user-interaction checklists/completion-checklist',
  'project-harness':'project authoring-spec',
@@ -75,6 +74,8 @@ const common={
  connector:'service-context credentials-precheck',
  maintenance:'portable-settings cleanup-preview'
 }
+// The design skills of project-harness follow their own procedure, not the one for the documents of a project.
+const instead={'bridge-mock':'local-design','local-design':'local-design','mock-capture':'local-design capture-environment'}
 const extra={
  'plugin-updater':'hosts/claude-code hosts/codex',
  'test-setup':'playwright-mcp','test-run-unit':'execution-policy','test-run-security':'execution-policy',
@@ -107,7 +108,7 @@ const words=s=>s?.split(' ')??[]
 function documents({skill,dir,plugin,no}){
  const global='plugins/'+plugin+'/references/'
  const paths=[dir+'/SKILL.md']
- for(const name of [...words(common[plugin]),...words(extra[skill])])paths.push(global+name+'.md')
+ for(const name of [...words(instead[skill]??common[plugin]),...words(extra[skill])])paths.push(global+name+'.md')
  const local=[...words(detail[skill]),'procedures','workflow']
  const n=parseInt(no,10)
  if(skill.startsWith('test-run-'))paths.push(global+'severity-policy.md')

@@ -1,5 +1,5 @@
 {
-  "_": "Screen and task IDs that local-design.mjs and capture.py of design-bridge both accept or refuse.",
+  "_": "Screen and task IDs that local-design.mjs, screens.mjs and capture.py of project-harness accept or refuse.",
   "screens": {
     "accepted": [
       "S001_login",

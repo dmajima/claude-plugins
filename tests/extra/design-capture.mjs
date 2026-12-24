@@ -8,7 +8,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { delimiter, join, resolve } from 'node:path'
 import { repo, sandbox } from '../wave0/sandbox.mjs'
 
-const plugin = process.argv[2] ? resolve(process.argv[2]) : join(repo, 'plugins/design-bridge')
+const plugin = process.argv[2] ? resolve(process.argv[2]) : join(repo, 'plugins/project-harness')
 const win = process.platform === 'win32'
 const bash = process.argv[3] ?? (win ? undefined : 'bash')
 const linux = process.platform === 'linux'

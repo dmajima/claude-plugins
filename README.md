@@ -2,9 +2,9 @@
 
 [Claude Code 用カタログ](.claude-plugin/marketplace.json) と [Codex 用カタログ](.agents/plugins/marketplace.json) は同じプラグインディレクトリを参照します。それぞれ独立して導入できます。
 
-全14プラグインが両ホストで94スキルの定義を共有します。委譲専用の `code-review-spec-inference` は `code-review` または `pr-review` から利用します。anaguma の 8 スキルは内部用で、Claude Code ではコマンド（`/anaguma:audit` など）から起動します。0.1.x の Codex では開始の時に止まります（0.2.0 で対応する予定）。操作名は [Claude Code の55コマンドと Codex の対応表](docs/commands.md)、作業の引き継ぎは [プラグインの役割と再開手順](docs/continuity.md) を参照してください。
+全13プラグインが両ホストで94スキルの定義を共有します。委譲専用の `code-review-spec-inference` は `code-review` または `pr-review` から利用します。anaguma の 8 スキルは内部用で、Claude Code ではコマンド（`/anaguma:audit` など）から起動します。0.1.x の Codex では開始の時に止まります（0.2.0 で対応する予定）。操作名は [Claude Code の55コマンドと Codex の対応表](docs/commands.md)、作業の引き継ぎは [プラグインの役割と再開手順](docs/continuity.md) を参照してください。
 
-[認証情報管理](plugins/credentials-manager/references/local-vault.md) は本人の端末での明示操作、[設計資料の受け渡し](plugins/design-bridge/references/local-design.md) はローカルファイルの版管理に対応します。既存の認証ストアを自動探索しません。外部の設計サービスへの送信と取得の機能はありません。
+[認証情報管理](plugins/credentials-manager/references/local-vault.md) は本人の端末での明示操作、[設計資料の受け渡し](plugins/project-harness/references/local-design.md) はローカルファイルの版管理に対応します。既存の認証ストアを自動探索しません。外部の設計サービスへの送信と取得の機能はありません。
 
 ## このドキュメントについて
 
@@ -23,13 +23,24 @@
 | `credentials-manager` | 認証情報の保管・更新・有無の確認と入力時の注意喚起 | 3.1.14 | `codex plugin add credentials-manager@dmajima-codex-plugins` | `/plugin install credentials-manager@dmajima-claude-plugins` | [本人による操作](plugins/credentials-manager/README.md) |
 | `deep-code-review` | コードとPRの観点別レビュー、指摘の確認と報告 | 2.3.1 | `codex plugin add deep-code-review@dmajima-codex-plugins` | `/plugin install deep-code-review@dmajima-claude-plugins` | [レビューの選び方](plugins/deep-code-review/README.md) |
 | `deep-test` | テスト設計、環境準備、実行、証跡の確認と再テスト | 3.2.6 | `codex plugin add deep-test@dmajima-codex-plugins` | `/plugin install deep-test@dmajima-claude-plugins` | [テストの進め方](plugins/deep-test/README.md) |
-| `design-bridge` | 画面設計書とモックのローカルでの作成・照合・引き継ぎ・撮影 | 0.8.0 | `codex plugin add design-bridge@dmajima-codex-plugins` | `/plugin install design-bridge@dmajima-claude-plugins` | [ローカルでの利用](plugins/design-bridge/README.md) |
-| `extension-toolkit` | プラグインやスキル、コマンド、エージェント、フックの作成・検査・公開支援 | 2.5.0 | `codex plugin add extension-toolkit@dmajima-codex-plugins` | `/plugin install extension-toolkit@dmajima-claude-plugins` | [配布物の管理](plugins/extension-toolkit/README.md) |
+| `extension-toolkit` | プラグインやスキル、コマンド、エージェント、フックの作成・検査・公開支援 | 2.5.1 | `codex plugin add extension-toolkit@dmajima-codex-plugins` | `/plugin install extension-toolkit@dmajima-claude-plugins` | [配布物の管理](plugins/extension-toolkit/README.md) |
 | `maintenance` | プラグイン更新、設定同期、作業フォルダの整理 | 1.2.15 | `codex plugin add maintenance@dmajima-codex-plugins` | `/plugin install maintenance@dmajima-claude-plugins` | [対象と実行条件](plugins/maintenance/README.md) |
 | `meeting-minutes` | 文字起こし・字幕・aileadからの議事録作成、原文との照合、Markdown・Word出力 | 2.0.27 | `codex plugin add meeting-minutes@dmajima-codex-plugins` | `/plugin install meeting-minutes@dmajima-claude-plugins` | [入力形式と出力](plugins/meeting-minutes/README.md) |
-| `project-harness` | 利用先の案件仕様の作成、変更の反映、鮮度確認と進捗管理 | 3.3.0 | `codex plugin add project-harness@dmajima-codex-plugins` | `/plugin install project-harness@dmajima-claude-plugins` | [案件の初期設定](plugins/project-harness/README.md) |
+| `project-harness` | 利用先の案件仕様と画面設計（設計書・モック・画像）の作成、変更の反映、鮮度確認と進捗管理 | 4.0.0 | `codex plugin add project-harness@dmajima-codex-plugins` | `/plugin install project-harness@dmajima-claude-plugins` | [案件の初期設定](plugins/project-harness/README.md)・[design-bridge からの移行](plugins/project-harness/README.md#design-bridge-からの移行) |
 | `session-usage` | セッション別の使用量分析と匿名CSVの集計 | 3.1.10 | `codex plugin add session-usage@dmajima-codex-plugins` | `/plugin install session-usage@dmajima-claude-plugins` | [集計の範囲](plugins/session-usage/README.md) |
 | `skill-router` | 用途に応じたスキル推薦、索引・キャッシュ・自動推薦の管理 | 2.2.3 | `codex plugin add skill-router@dmajima-codex-plugins` | `/plugin install skill-router@dmajima-claude-plugins` | [手動と自動の推薦](plugins/skill-router/README.md) |
+
+## design-bridge を使っていた場合
+
+独立版の `design-bridge` は廃止し、3 つのスキルを同じ短い名前で `project-harness` に移しました。`project-harness` だけを導入すれば、ハーネスの管理と画面設計の両方を使えます。
+
+| 旧名 | 新名 |
+|---|---|
+| `design-bridge:local-design` | `project-harness:local-design` |
+| `design-bridge:bridge-mock` | `project-harness:bridge-mock` |
+| `design-bridge:mock-capture` | `project-harness:mock-capture` |
+
+新名が起動できることを確かめてから、旧版を無効にするか取り除いてください。保存した版と撮影環境は、そのまま使えます。手順と元に戻す方法は [project-harness の README](plugins/project-harness/README.md#design-bridge-からの移行) を参照してください。
 
 ## マーケットプレイスの追加方法
 
@@ -142,7 +153,6 @@ dmajima-claude-plugins/
     ├── credentials-manager/
     ├── deep-code-review/
     ├── deep-test/
-    ├── design-bridge/
     ├── extension-toolkit/
     ├── maintenance/
     ├── meeting-minutes/
