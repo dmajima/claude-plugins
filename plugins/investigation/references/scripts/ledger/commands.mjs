@@ -14,7 +14,7 @@ import { openRepository } from './git.mjs'
 import { listCommits, showCommit, showSince } from './history.mjs'
 import { basisOf, evaluate, isLeft, LEVELS, restsOn } from './level.mjs'
 import { readAddress } from './links.mjs'
-import { cover, HIDDEN, isMixture, knownSecrets } from './mask.mjs'
+import { cover, isMixture, knownSecrets } from './mask.mjs'
 import { applyNotes } from './notes.mjs'
 import { isAlive } from './place.mjs'
 import { compareScans, hintsOf, inspectAll } from './recheck.mjs'
@@ -65,9 +65,8 @@ function patientCopy(dir, record) {
 
 // Whoever reads the conversation has seen it already. That is for the user to hear.
 const amendedIn = (ids, files) => `${ids.length ? `a value that is hidden now also stood in ${ids.join(', ')}, and is hidden there as well` : 'a value that is hidden now was written down before'}${files.length ? `. It still stands in ${some(files)}. Make a report again, and take it out of the other files` : ''}`
-// Another machine recorded this ledger or the one before it, or the fingerprints are gone. Before the version 8 of the rules there were none.
-const isOlder = mark => Number(/^(\d+):/.exec(mark ?? '')?.[1] ?? 0) < 8
-const isForgotten = ({ ledger, hits, memory }) => Boolean(ledger.keys?.some(name => name !== memory.name)) || ledger.evidence.some(e => e.excerpt?.includes(HIDDEN) && isOlder(e.whole ?? e.unit)) || hits.some(hit => hit.text.includes(HIDDEN) && isOlder(hit.file)), FORGOTTEN = 'what this ledger has hidden is remembered only where it was recorded (.agent/.local/work/.fingerprints/ there). Here such a value is hidden only where a name or the settings tell that it is one, and nobody can tell whether it changed'
+// Another machine recorded this ledger or the one before it, or the fingerprints are gone.
+const isForgotten = ({ ledger, memory }) => ledger.keys.some(name => name !== memory.name), FORGOTTEN = 'what this ledger has hidden is remembered only where it was recorded (.agent/.local/work/.fingerprints/ there). Here such a value is hidden only where a name or the settings tell that it is one, and nobody can tell whether it changed'
 function openTask(root, id, { writes = false } = {}) {
   const home = openRepository(root)
   if (writes) keepOut(home)

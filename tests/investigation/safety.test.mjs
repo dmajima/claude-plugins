@@ -1,10 +1,11 @@
 // What must not leave the task folder, and what a repository must not be able to do.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { computerIn } from '../../plugins/investigation/references/scripts/ledger/files.mjs'
+import { sandbox } from '../wave0/sandbox.mjs'
 import { base, commit, env, fee, git, ok, open, project, put, q, repo, result, run, runWith, source } from './helper.mjs'
 
 describe('safety', { concurrency: 8 }, () => {
@@ -217,39 +218,34 @@ describe('safety', { concurrency: 8 }, () => {
 
   // On Windows a path to a share sends the name and a hash of the password of the user to that computer.
   test('settings that point to another computer are refused before Git reads them', { skip: process.platform !== 'win32' }, async () => {
-    const root = project(), config = join(root, '.git/config'), plain = readFileSync(config, 'utf8'), far = '//files.invalid/share/x', began = Date.now()
-    // Git reads each of these as a path that begins with two slashes.
-    const refused = async pattern => { for (const args of [['list'], ['start', '--topic', 't']]) { const { code, err } = await run(root, ...args); assert.equal(code, 1); assert.match(err, pattern) } }
-    for (const line of [`[include]\n\tpath = ${far}`, '[core]\n\texcludesFile = "\\\\\\\\files.invalid\\\\share\\\\x"', `[core]\n\tattributesFile = ${far} ; note`, `[includeIf "onbranch:main"] path = ${far}`,
-      '[core]\n\texcludesFile = /\\\\files.invalid/share/x', '[core]\n\texcludesFile = "/"/files.invalid/share/x', '[core]\n\texcludesFile = /\\\n/files.invalid/share/x', `[core]\n\texcludesFile = ${far} ;\u2028`, `[includeIf "onbranch:a]"] path = ${far}`,
-      `[core]\n\tattributesFile = %(prefix)/${far}`, `[core]\n\tattributesFile = :(optional)${far}`, '[core]\n\texcludesFile = //?/UNC/files.invalid/share/x']) {
-      writeFileSync(config, plain + line + '\n')
-      await refused(/in the Git settings of this repository points to another computer/)
+    const origin = project(), base = sandbox('inv-'), plain = readFileSync(join(origin, '.git/config'), 'utf8'), far = '//files.invalid/share/x', slashed = path => path.replaceAll('\\', '/')
+    // Git itself writes down what it was asked to do.
+    let serial = 0
+    const watched = async (root, args, script) => {
+      const log = join(base, ++serial + '.trace'), settings = join(base, serial + '.cfg'); writeFileSync(settings, `[trace2]\n\teventTarget = ${slashed(log)}\n`); const result = await runWith({ GIT_CONFIG_GLOBAL: settings, ...(script && { script }) }, root, ...args)
+      return { ...result, calls: existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(row => JSON.parse(row)).filter(row => row.event === 'start').map(row => row.argv.join(' ')) : [] }
     }
-    // Also in a file that the settings include, in the pointer of a worktree and in the list of borrowed objects.
-    writeFileSync(config, plain + '[include]\n\tpath = ../more.cfg\n'); put(root, 'more.cfg', `[core]\n\texcludesFile = ${far}\n`)
-    await refused(/"excludesfile" in the Git settings/)
-    const beside = root + '-more.cfg'; writeFileSync(beside, `[core]\n\texcludesFile = ${far}\n`); writeFileSync(config, `${plain}[include]\n\tpath = ${beside.replaceAll('\\', '/')}\n`)
-    await refused(/"excludesfile" in the Git settings/); rmSync(beside); writeFileSync(config, plain + '[include]\n\tpath = ../more.cfg\n')
-    // Nothing opens the address of a remote, and an ordinary include is fine.
-    put(root, 'more.cfg', `[remote "origin"]\n\turl = ${far}\n[branch "main"]\n\tremote = ${far}\n[core]\n\texcludesFile = //?/C:/none\n`)
-    assert.equal((await run(root, 'list')).code, 0)
-    writeFileSync(config, plain); put(root, '.git/objects/info/alternates', far + '\n')
-    await refused(/the list of borrowed objects of this repository points to another computer/)
-    put(root, '.git/objects/info/alternates', `"${far}"\n`); await refused(/written in quotation marks/)
-    // One list leads to the next.
-    const second = project(); put(second, '.git/objects/info/alternates', '/\\files.invalid/share/x\n'); put(root, '.git/objects/info/alternates', join(second, '.git/objects').replaceAll('\\', '/') + '\n')
-    await refused(/the list of borrowed objects of this repository points to another computer/)
-    const bare = project(); rmSync(join(bare, '.git'), { recursive: true, force: true }); put(bare, '.git', `gitdir: ${far}\n`)
-    assert.match((await run(bare, 'list')).err, /"\.git" of this repository points to another computer/)
-    put(bare, '.git', 'gitdir: /\\files.invalid/share/x\n'); assert.match((await run(bare, 'list')).err, /"\.git" of this repository points to another computer/)
-    // Handed to a command that people allow once and for all
-    const t = await open(project()); for (const path of [far, '\\\\files.invalid\\share\\x', '/\\files.invalid/share/x']) {
-      assert.match((await run(path, 'list')).err, /lies on another computer, and Windows would sign in there/)
-      await t.reject(/repos\[0\]: .+ lies on another computer/, { repos: [{ name: 'x', root: path }] })
-      for (const args of [['start', '--topic', 't'], ['copy', '--task', t.task, '--as', 'x']]) { const { code, err } = await runWith({ script: 'ledger.mjs' }, join(t.dir, '../../../..'), ...args, '--from', path); assert.equal(code, 1); assert.match(err, /ledger\.mjs never goes to the network/) }
-    }
-    assert.ok(Date.now() - began < 60000, 'nobody waited for that computer')
+    const refused = async (root, args, pattern, script) => { const { code, err, calls } = await watched(root, args, script); assert.equal(code, 1); assert.match(err, pattern); assert.deepEqual(calls.filter(call => script ? /files\.invalid/.test(call) : !/ config --file .* --no-includes /.test(call)), [], 'what Git was asked before: ' + err) }
+    const config = text => dir => writeFileSync(join(dir, '.git/config'), plain + text + '\n'), lent = text => dir => put(dir, '.git/objects/info/alternates', text + '\n'), pointer = text => dir => { rmSync(join(dir, '.git'), { recursive: true, force: true }); put(dir, '.git', text + '\n') }
+    const settings = /in the Git settings of this repository points to another computer/, list = /the list of borrowed objects of this repository points to another computer/, folder = /"\.git" of this repository points to another computer/
+    const second = project(); lent('/\\files.invalid/share/x')(second)
+    const cases = [
+      // Git reads each of these as a path that begins with two slashes.
+      ...[`[include]\n\tpath = ${far}`, '[core]\n\texcludesFile = "\\\\\\\\files.invalid\\\\share\\\\x"', `[core]\n\tattributesFile = ${far} ; note`, `[includeIf "onbranch:main"] path = ${far}`,
+        '[core]\n\texcludesFile = /\\\\files.invalid/share/x', '[core]\n\texcludesFile = "/"/files.invalid/share/x', '[core]\n\texcludesFile = /\\\n/files.invalid/share/x', `[core]\n\texcludesFile = ${far} ;\u2028`, `[includeIf "onbranch:a]"] path = ${far}`,
+        `[core]\n\tattributesFile = %(prefix)/${far}`, `[core]\n\tattributesFile = :(optional)${far}`, '[core]\n\texcludesFile = //?/UNC/files.invalid/share/x'].map(text => [config(text), settings]),
+      // Also in a file that the settings include, inside of the repository or beside it, in the pointer of a worktree and in the list of borrowed objects.
+      [dir => { config('[include]\n\tpath = ../more.cfg')(dir); put(dir, 'more.cfg', `[core]\n\texcludesFile = ${far}\n`) }, /"excludesfile" in the Git settings/], [dir => { writeFileSync(dir + '-more.cfg', `[core]\n\texcludesFile = ${far}\n`); config(`[include]\n\tpath = ${slashed(dir)}-more.cfg`)(dir) }, /"excludesfile" in the Git settings/],
+      [lent(far), list], [lent(`"${far}"`), /written in quotation marks/], [lent(slashed(join(second, '.git/objects'))), list], [pointer(`gitdir: ${far}`), folder], [pointer('gitdir: /\\files.invalid/share/x'), folder]
+    ]
+    // What is handed to a command that people allow once and for all
+    const t = await open(project()), home = join(t.dir, '../../../..'), signs = /lies on another computer, and Windows would sign in there/, offline = /ledger\.mjs never goes to the network/
+    const jobs = cases.flatMap(([prepare, pattern], n) => { const dir = join(base, 'case' + n); cpSync(origin, dir, { recursive: true }); prepare(dir); return [['list'], ['start', '--topic', 't']].map(args => () => refused(dir, args, pattern)) })
+    for (const path of [far, '\\\\files.invalid\\share\\x', '/\\files.invalid/share/x']) jobs.push(() => refused(path, ['list'], signs), () => t.reject(/repos\[0\]: .+ lies on another computer/, { repos: [{ name: 'x', root: path }] }), ...[['start', '--topic', 't'], ['copy', '--task', t.task, '--as', 'x']].map(args => () => refused(home, [...args, '--from', path], offline, 'ledger.mjs')))
+    // Nothing opens the address of a remote, and an ordinary include is fine. Here Git does read the repository.
+    const fine = join(base, 'fine'); cpSync(origin, fine, { recursive: true }); config('[include]\n\tpath = ../more.cfg')(fine); put(fine, 'more.cfg', `[remote "origin"]\n\turl = ${far}\n[branch "main"]\n\tremote = ${far}\n[core]\n\texcludesFile = //?/C:/none\n`)
+    jobs.push(async () => { const { code, calls } = await watched(fine, ['list']); assert.equal(code, 0); assert.ok(calls.some(call => / rev-parse /.test(call))) })
+    await Promise.all(Array.from({ length: 6 }, async () => { while (jobs.length) await jobs.shift()() }))
   })
 
   test('the computer that a path names is known in every way to write it', () => {

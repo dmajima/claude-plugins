@@ -4,6 +4,7 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSy
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { digest, InputError, need } from './files.mjs'
+import { HIDDEN } from './mask.mjs'
 import { openMemory } from './memory.mjs'
 import { READING } from './outline.mjs'
 
@@ -161,7 +162,7 @@ export function createLedger(repo, id, { depth, previous = null, joined = false,
   for (const name of ['workspace', 'inputs', 'evidence']) enter(dir, [name], true)
   const ledger = { format: FORMAT, rules: RULES, reading: READING, id, title: title || '', request: '', origin: '', depth, previous, joined,
     created: now.toISOString(), updated: now.toISOString(), base: baseOf(about),
-    home: homeOf(repo.root), ...(keys && { keys }), repos: {}, copies, pages, questions: [], claims: [], evidence: [], scans: [], briefs: [], reviews: [], gaps: [], next: [], hits: null }
+    home: homeOf(repo.root), keys: keys ?? [], repos: {}, copies, pages, questions: [], claims: [], evidence: [], scans: [], briefs: [], reviews: [], gaps: [], next: [], hits: null }
   ledger.seal = seal(ledger)
   // What the investigation before this one has hidden stays hidden here. An older one with the same number is gone, and nobody needs its fingerprints any more.
   if (memory && !memory.isEmpty) writeMemory(dir, id, memory); else { const folder = enter(dirname(dir), [MEMORY]); if (folder) rmSync(join(folder, id + '.json'), { force: true }) }
@@ -205,6 +206,8 @@ function read(dir, file, id) {
     need(ledger.hits === `hits-${digest(rows).slice(0, 12)}.jsonl`, ledger.hits + ' was edited by hand')
     hits = rows.split('\n').filter(Boolean).map(row => JSON.parse(row))
   }
+  // Before there were fingerprints, a ledger did not name any. What it has hidden is known nowhere, and the empty name stands for that.
+  ledger.keys ??= [...ledger.evidence.map(e => e.excerpt), ...hits.map(hit => hit.text)].some(words => words?.includes(HIDDEN)) ? [''] : []
   return { dir, ledger, hits, memory: readMemory(dir, id), read: digest(text) }
 }
 
@@ -218,7 +221,7 @@ export function save(state, now = new Date()) {
   locked(dir, FILE, () => {
     if (digest(readFileSync(file, 'utf8')) !== state.read) throw new ChangedError('the ledger changed while this command was running. Run it again')
     // The ledger names every key that was used for it. On another machine it is another one.
-    if (state.memory?.isDirty) { writeMemory(dir, ledger.id, state.memory); ledger.keys = [...new Set([...ledger.keys ?? [], state.memory.name])] }
+    if (state.memory?.isDirty) { writeMemory(dir, ledger.id, state.memory); ledger.keys = [...new Set([...ledger.keys, state.memory.name])] }
     const old = ledger.hits
     const rows = hits.map(hit => JSON.stringify(hit) + '\n').join('')
     ledger.hits = rows ? `hits-${digest(rows).slice(0, 12)}.jsonl` : null

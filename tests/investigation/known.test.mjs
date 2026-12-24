@@ -246,7 +246,17 @@ describe('without the fingerprints', { concurrency: 6 }, () => {
 
   test('a ledger of a version that had no fingerprints says so as well', async () => {
     const root = project({ 'conf.yml': `${P}: ${strong}\n` }), t = await open(root); await t.add(notes({ evidence: [quote('E1', 'conf.yml', 1, P)] })); const file = join(t.dir, 'investigation.json'), ledger = t.ledger(); delete ledger.keys; delete ledger.seal
-    for (const [mark, isMissed] of [['7:', true], ['', true], ['11:', false]]) { const e = { ...ledger.evidence[0], whole: mark + '0123456789ab' }, now = { ...ledger, evidence: [e] }; put(t.dir, 'investigation.json', JSON.stringify({ ...now, seal: createHash('sha256').update(JSON.stringify({ ...now, seal: undefined })).digest('hex') })); assert.equal(missed.test(await t.do('show')), isMissed, mark); assert.ok(existsSync(file)) }
+    const write = now => put(t.dir, 'investigation.json', JSON.stringify({ ...now, seal: createHash('sha256').update(JSON.stringify({ ...now, seal: undefined })).digest('hex') }))
+    write({ ...ledger, evidence: [{ ...ledger.evidence[0], excerpt: 'nothing' }] }); assert.doesNotMatch(await t.do('show'), missed); write(ledger); assert.match(await t.do('show'), missed); assert.ok(existsSync(file))
+    // What is recorded from now on has fingerprints, and the rest still has none. A follow-up knows as little.
+    assert.match(await t.add({ evidence: [quote('E2', 'conf.yml', 1, P)] }), missed); assert.equal(t.ledger().keys.length, 2); assert.match(await t.do('show'), missed); assert.match((await open(root, '--previous', t.task)).out, missed)
+  })
+
+  test('logs, data and stars that stood in the source are no sign of another machine', async () => {
+    const root = project({ 'masked.txt': 'key ****\n' }), t = await open(root), said = []; put(t.dir, 'inputs/a.log', `start\nlogin bob ${P}=${strong} tel=090-1234-5678\n`); put(t.dir, 'inputs/a.csv', `id,${P}\n1,${strong}\n`)
+    said.push(await t.add(notes({ questions: [{ ...Q, answer: 'C1' }], evidence: [quote('E1', 'masked.txt', 1, 'key')], claims: [{ id: 'C1', q: 'Q1', text: 'It is masked', supports: ['E1'] }] })))
+    said.push(await t.add({ evidence: [{ ...quote('E2', 'inputs/a.log', '1-2', 'login'), kind: 'log', origin: 'ops' }, { ...quote('E3', 'inputs/a.csv', '1-2', 'id,'), kind: 'data', origin: 'ops' }] })); assert.ok(t.ledger().evidence.slice(1).every(e => e.excerpt.includes('****') && !e.excerpt.includes(strong)))
+    for (const operation of [['show'], ['recheck'], ['report'], ['brief', '--for', 'claim-refuter', '--targets', 'C1']]) said.push(await t.do(...operation)); said.push((await open(root, '--previous', t.task)).out); assert.doesNotMatch(said.join('\n'), missed)
   })
 
   test('a search may name an ordinary word, and nothing that is only hidden there', async () => {
