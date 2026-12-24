@@ -1,7 +1,7 @@
 // The parts of the documents that this plugin keeps, each between two marker lines. Everything outside them is
 // the user's and stays byte for byte, line endings and a byte order mark included.
 import { posix } from 'node:path'
-import { Invalid, indexFile, pathsOf, refs } from './registry.mjs'
+import { Invalid, indexFile, pathsOf, refs, validId } from './registry.mjs'
 
 const marker = (kind, end) => `<!-- project-harness:${kind}:${end} -->`
 // A name in Markdown, and the same name as the target of a link.
@@ -45,18 +45,29 @@ export function bodyOf(text, kind) {
   return (kind === 'screens' ? body.replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '') : body).trim()
 }
 
-// The text with the given lines in its section. No lines take the section away, together with the empty line
-// that was put before it.
+// The lines of a section in the form that all formatters agree on: without empty lines, without padding in a table,
+// and with one width for its delimiter row.
+export const cells = line => line.split(/(?<!\\)\|/).slice(1, -1).map(cell => cell.trim())
+const plainRow = line => /^\s*\|/.test(line) ? '| ' + cells(line).map(cell => /^:?-+:?$/.test(cell) ? '---' : cell).join(' | ') + ' |' : line.trim()
+export const plainRows = lines => lines.map(plainRow).filter(Boolean)
+// The screens that have a row of their own.
+export const idsIn = lines => [...new Set(lines.map(line => cells(line)[0]).filter(validId))]
+
+// The text with the given lines in its section, or as it is when they are there already in another layout. No lines
+// take the section away, together with the empty line that was put before it.
 export function withSection(text, kind, body) {
   const eol = text.includes('\r\n') ? '\r\n' : '\n'
   const section = findSection(text, kind)
   if (!section) {
     if (!body) return text
     const gap = !text ? '' : (text.endsWith('\n') ? '' : eol) + eol
-    return text + gap + [marker(kind, 'begin'), ...body, marker(kind, 'end')].join(eol) + eol
+    return text + gap + [marker(kind, 'begin'), '', ...body, '', marker(kind, 'end')].join(eol) + eol
   }
   const { rows, begin, end } = section
-  if (body) return text.slice(0, rows[begin].end) + body.map(line => line + eol).join('') + text.slice(rows[end].start)
+  if (body) {
+    if (plainRows(section.body).join('\n') === plainRows(body).join('\n')) return text
+    return text.slice(0, rows[begin].end) + ['', ...body, ''].map(line => line + eol).join('') + text.slice(rows[end].start)
+  }
   const first = begin > 0 && rows[begin - 1].text === '' ? begin - 1 : begin
   return text.slice(0, rows[first].start) + text.slice(rows[end].end)
 }
@@ -104,8 +115,8 @@ export function withParentEntry(text) {
   const eol = text.includes('\r\n') ? '\r\n' : '\n'
   const rows = lines(text)
   const last = pattern => rows.findLast(row => pattern.test(row.text))
-  const item = last(/^\s*[-*+] .*\]\([^)\s/]+\/README\.md\)/)
-  const row = item ? undefined : last(/^\s*\|.*\]\([^)\s/]+\/README\.md\).*\|\s*$/)
+  const item = last(/^\s*[-*+] .*\]\([^()\s/]+\/README\.md\)/)
+  const row = item ? undefined : last(/^\s*\|.*\]\([^()\s/]+\/README\.md\).*\|\s*$/)
   const at = item ?? row
   let line = '- [画面一覧' + parentLink
   if (item) line = /^\s*[-*+] /.exec(item.text)[0] + line.slice(2)

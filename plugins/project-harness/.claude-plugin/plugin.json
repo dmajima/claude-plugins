@@ -1,6 +1,6 @@
 {
   "name": "project-harness",
-  "version": "4.2.0",
+  "version": "4.3.0",
   "description": ".agent ハーネス（仕様・設計・検証環境の文書）の構築とコード変更の同期、画面設計書・モック・画像の作成と対応の管理を担う。仕様の先行作成にも対応",
   "hooks": "./adapters/claude-code.json",
   "license": "MIT",

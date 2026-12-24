@@ -48,19 +48,20 @@ const harnessScripts = {
       `git('rev-parse', 'HEAD')`,
       'gitAt(process.cwd())',
       'gitAt(root)',
-      `git.ask('', 'check-ignore', '--no-index', '--', ...paths)`
+      `git.ask('', 'check-ignore', '--no-index', '--', ...paths)`,
+      "git.ask('', 'config', '--get-regexp', '^remote\\\\..*\\\\.promisor$')"
     ]
   },
   'references/scripts/work.mjs': {
-    imports: ['node:child_process', 'node:crypto', 'node:fs', 'node:path', 'node:util', './progress-anchor.mjs'],
+    imports: ['node:crypto', 'node:fs', 'node:path', 'node:util', './progress-anchor.mjs', './project-files.mjs'],
     processes: [
-      `execFileSync('git', params, { cwd: root, encoding: 'utf8' })`,
-      `execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' })`,
       `git('rev-parse', '--show-toplevel')`,
       `git('branch', '--show-current')`,
       `git('ls-files', '--', '.agent/.local/')`,
       `git('rev-parse', '--verify', 'HEAD')`,
-      `git('check-ignore', '--no-index', '-q', '--', '.agent/.local/')`
+      `git('check-ignore', '--no-index', '-q', '--', '.agent/.local/')`,
+      'gitAt(process.cwd())',
+      'gitAt(root)'
     ]
   },
   'references/scripts/progress-anchor.mjs': {
@@ -74,7 +75,6 @@ const harnessScripts = {
   'references/scripts/legacy-preview.mjs': {
     imports: ['node:child_process', 'node:fs', 'node:path', 'node:util'],
     processes: [
-      `spawnSync('git', ['-c', 'core.fsmonitor=false', ...params], { cwd: root, encoding: 'utf8', env, windowsHide: true })`,
       `git('rev-parse', '--show-toplevel')`,
       `git('branch', '--show-current')`,
       `git('rev-parse', '--verify', 'HEAD^{commit}')`,
@@ -86,16 +86,16 @@ const harnessScripts = {
       `git('check-ignore', '--no-index', '-q', '--', '.claude/.local/')`,
       `git('ls-files', '-z', '--', '.claude/CLAUDE.md', refs)`,
       `git('ls-files', '-i', '-c', '-o', '--exclude-standard', '--', refs, '.agent/references', '.agent/project.md', '.claude/CLAUDE.md')`,
-      `spawnSync('git', ['check-ignore', '--no-index', '--', ...report.files.map(f => f.to)], { cwd: root, env, windowsHide: true })`,
-      `git('rev-parse', 'HEAD')`
+      `git('rev-parse', 'HEAD')`,
+      `spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...params], { cwd: import.meta.dirname, encoding: 'utf8', env, windowsHide: true })`
     ]
   },
   'references/scripts/project-files.mjs': {
     imports: ['node:child_process', 'node:crypto', 'node:fs', 'node:path', 'node:url'],
     processes: [
-      `execFileSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args], { ...options, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })`,
-      `execFileSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args], { ...options, input: Buffer.from(input), stdio: ['pipe', 'pipe', 'pipe'] })`,
-      `spawnSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args], { ...options, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] })`
+      `execFileSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args], { ...settings(until), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })`,
+      `execFileSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args], { ...settings(until), input: Buffer.from(input), stdio: ['pipe', 'pipe', 'pipe'] })`,
+      `spawnSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args], { ...settings(until), encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] })`
     ]
   },
   'references/scripts/sync-state.mjs': {
@@ -103,19 +103,22 @@ const harnessScripts = {
     processes: [`git.ask('', 'merge-base', '--is-ancestor', baseline, head)`]
   },
   'references/scripts/screens/drift.mjs': {
-    imports: ['./registry.mjs'],
+    imports: ['./registry.mjs', 'node:path'],
     processes: [
-      "git.feed(names.join('\\n') + '\\n', 'cat-file', '--batch-check=%(objectname) %(objecttype) %(objectsize)')",
-      "git.feed(readable.join('\\n') + '\\n', 'cat-file', '--batch')",
-      "git.feed(pairs.map(pair => pair.join(' ') + '\\n').join(''), 'diff-tree', '--stdin', '-r', '-z', '--no-renames', '--name-status', ...pathspec)",
-      "git.feed(commits.join('\\n') + '\\n', 'rev-list', '--no-walk=unsorted', '--parents', '--stdin')",
       `git('rev-list', '--count', '--max-count=' + threshold, range, ...pathspec)`,
       `git('rev-list', '--max-count=' + size, '--skip=' + skip, range, ...pathspec)`,
-      `git.feed('', 'diff-tree', '-r', '-z', '-M', '--name-status', baseline, head)`,
       `git('rev-list', '--full-history', '--max-count=1', range, '--', registryFile)`,
       `git('rev-list', '--count', range, ...pathspec)`,
       `git('rev-list', range, ...pathspec)`,
-      `git('rev-list', range, ...pathspec)`
+      `git('rev-list', range, ...pathspec)`,
+      `git.feed(lines(names), 'cat-file', '--batch-check=%(objectname) %(objecttype) %(objectsize)')`,
+      `git.feed(lines(pairs.map(pair => pair.join(' '))), 'diff-tree', '--stdin', '-z', '--no-renames', '--ignore-submodules=none', '--', ...paths)`,
+      `git.feed(lines(wanted), 'rev-list', '--objects', '--no-object-names', '--missing=print', '--ignore-missing', '--stdin')`,
+      `git.feed(lines(part.map(item => item.name)), 'cat-file', '--batch')`,
+      `git.feed(lines(commits), 'rev-list', '--no-walk=unsorted', '--parents', '--stdin')`,
+      `git('ls-tree', head, '--', registryFile)`,
+      `git.feed('', 'diff-tree', '-r', '-z', renames, '--ignore-submodules=none', '--name-status', baseline, head)`,
+      `git('rev-parse', '--verify', commit + '^{tree}')`
     ]
   },
   'references/scripts/screens/inspect.mjs': {
@@ -165,12 +168,12 @@ const harnessScripts = {
   },
   'references/scripts/hooks/count-drift.mjs': {
     imports: ['../project-files.mjs', '../screens/drift.mjs'],
-    processes: ['gitAt(root)']
+    processes: ['gitAt(root, Date.now() + 10000)']
   },
   'references/scripts/validate/validate_harness.sh': {
     processes: [
-      'if ! screens=$(node "$(dirname "${BASH_SOURCE[0]}")/../screens.mjs" check --root "$target" --lines 2>/dev/null) && [ -z "$screens" ]; then',
-      'elif problem=$(node "$(dirname "${BASH_SOURCE[0]}")/check-state.mjs" < "$state_file" 2>/dev/null); then'
+      'elif problem=$(node "$(dirname "${BASH_SOURCE[0]}")/check-state.mjs" < "$state_file" 2>/dev/null); then',
+      'screens=$(node "$(dirname "${BASH_SOURCE[0]}")/../screens.mjs" check --root "$target" --lines 2>/dev/null) || :'
     ]
   },
   'references/scripts/validate/check-state.mjs': {

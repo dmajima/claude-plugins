@@ -1,8 +1,9 @@
 // The registry of the screens, the sections kept in the documents, and what a check says about changed files.
 // Projects are thrown away afterwards. Copies of the scripts with one defense removed have to fail the same checks.
-// Run: node tests/harness/screens.mjs [path of bash]
+// Run: node tests/harness/screens.mjs [path of bash]. The copies are looked at in processes of their own, side by
+// side: node tests/harness/screens.mjs <path of bash> 2/4 is the second of four.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -10,7 +11,8 @@ import { repo, sandbox } from '../wave0/sandbox.mjs'
 import { both, captured, changedPlugin, create, files, folderLink, forward, html, open, page, plugin, png, recordCapture, recordMock, refs,
   sha256, spec, task, win, withScreens } from './lib.mjs'
 
-const bash = process.argv[2]
+const [bash, share] = process.argv.slice(2)
+assert.ok(bash || !process.env.CI, 'CI has to pass the path of bash')
 const home = sandbox('screens-')
 const load = (tools, file) => import(pathToFileURL(join(tools, 'references/scripts', file)).href)
 const S1 = 'S001_login', S2 = 'S002_reset'
@@ -30,7 +32,8 @@ fs.renameSync = (from, to) => {
 }
 fs.writeFileSync = (path, data, options) => {
   if (!/\\.(draft|lock)$/.test(path) && String(FAIL_AT) === String(++writes)) throw Object.assign(Error('simulated'), { code: 'EACCES' })
-  if (OTHER_WRITER && String(path).startsWith(OTHER_WRITER + '.')) writeFileSync(OTHER_WRITER, fs.readFileSync(OTHER_WRITER, 'utf8') + 'ほかの人の変更\\n')
+  if (OTHER_WRITER && String(path).startsWith(OTHER_WRITER + '.') && path.endsWith('.draft')) writeFileSync(OTHER_WRITER, fs.readFileSync(OTHER_WRITER, 'utf8') + 'ほかの人の変更\\n')
+  if (OTHER_WRITER === String(path)) writeFileSync(OTHER_WRITER, 'ほかの人のファイル\\n')
   return writeFileSync(path, data, options)
 }
 require('node:module').syncBuiltinESMExports()
@@ -85,10 +88,12 @@ async function registryRules(tools) {
       [registry(entry('A', { capture: { ...shot, resources: [{ path, sha256: hash }] } })), /resources のパス/]),
     ...['mocks/a\nb', 'mocks/a\u0085b', 'mocks/a\u2028b', 'mocks/a\0b', 'mocks/' + 'x'.repeat(1000)].map(path =>
       [registry(entry('A', { capture: { ...shot, resources: [{ path, sha256: hash }] } })), /resources のパス/]),
+    [registry(...Array.from({ length: 2001 }, (_, i) => entry('S' + i))), /画面が多すぎる（2000 件まで）/],
     [registry(entry('A', { capture: { ...shot, resources: Array.from({ length: 501 }, (_, i) => ({ path: 'mocks/' + i, sha256: hash })) } })), /多すぎる（500 件まで）/],
     [registry(entry('A', { capture: { ...shot, resources: [...shot.resources, ...shot.resources] } })), /重複/],
     [registry(entry('A', { capture: { ...shot, resources: [{ path: 'mocks/a', sha256: 'x' }] } })), /SHA-256/]
   ]) assert.throws(() => parseRegistry(typeof bad === 'string' ? bad : JSON.stringify(bad)), error => reason.test(error.message), JSON.stringify(bad))
+  assert.equal(parseRegistry(JSON.stringify(registry(...Array.from({ length: 2000 }, (_, i) => entry('S' + i))))).screens.length, 2000)
   assert.deepEqual([...managedPaths(registry())], [])
   assert.deepEqual([...managedPaths(registry(entry('A')))].sort(), ['mocks/A.html', 'mocks/_layout.html', 'mocks/_tokens.html', 'specs/assets/A.png', 'specs/screens/A.md'])
 }
@@ -101,16 +106,24 @@ async function sectionRules(tools) {
     const text = mark + ['# 題', '', '本文  ', '\tend'].join(eol) + last
     const added = withSection(text, 'screens', ['a', 'b'])
     assert.ok(added.startsWith(text), 'the text before the section changed')
-    assert.equal(added.slice(text.length), (last ? '' : eol) + eol + [begin, 'a', 'b', end].join(eol) + eol)
+    assert.equal(added.slice(text.length), (last ? '' : eol) + eol + [begin, '', 'a', 'b', '', end].join(eol) + eol)
     assert.equal(withSection(added, 'screens', ['a', 'b']), added)
     const more = added + '後' + eol
     const changed = withSection(more, 'screens', ['c'])
     assert.equal(changed, more.replace('a' + eol + 'b', 'c'))
-    assert.deepEqual(findSection(changed, 'screens').body, ['c'])
+    assert.deepEqual(findSection(changed, 'screens').body, ['', 'c', ''])
     assert.equal(outside(changed, 'screens'), text + (last ? '' : eol) + eol + '後' + eol)
     // Taking the section away leaves the text that was there before it was added.
     assert.equal(withSection(changed, 'screens', null), text + (last ? '' : eol) + '後' + eol)
     assert.equal(withSection(text, 'screens', null), text)
+  }
+  // A formatter pads the cells, widens the delimiter row and moves the empty lines. The same table stays as it is
+  // then, and another one is written in our own way.
+  const rows = ['| 画面 ID | 画面設計書 |', '|---|---|', '| S1 | [a \\| b](a.md) |']
+  for (const laid of [[...rows], ['', '', ...rows, ''], ['', '| 画面 ID | 画面設計書      |', '| :------ | --------------: |', '|   S1    | [a \\| b](a.md) |  ', '']]) {
+    const text = ['前', '', begin, ...laid, end, '後', ''].join('\n')
+    assert.equal(withSection(text, 'screens', rows), text)
+    assert.equal(withSection(text, 'screens', rows.with(2, '| S1 | [a](a.md) |')), ['前', '', begin, '', ...rows.with(2, '| S1 | [a](a.md) |'), '', end, '後', ''].join('\n'))
   }
   // Lines with other endings than the first stay as they are.
   const mixed = 'a\r\nb\nc\r\n'
@@ -149,7 +162,11 @@ function documentedCodes() {
   assert.deepEqual(listed.toSorted(), known.toSorted())
 }
 
-async function inspectionRules(tools) {
+// The specification with another status and other sources.
+const headerOf = table => (status, sources) => spec('ログイン', '\n' + table).replace('sources: []', sources).replace('status: agreed', 'status: ' + status)
+
+// A project with both screens and their lists, written by hand and without Git, and what a check says about it.
+async function workbench(tools) {
   const { openFiles } = await load(tools, 'project-files.mjs')
   const { inspect } = await load(tools, 'screens/inspect.mjs')
   const root = join(home, '検査 ' + Math.random().toString(36).slice(2))
@@ -185,6 +202,11 @@ async function inspectionRules(tools) {
     else project.put(path, body)
     try { use() } finally { project.put(path, before) }
   }
+  return { root, project, look, read, digest, list, registry, cells, table, specTable, recorded, shot, during }
+}
+
+async function inspectionRules(tools) {
+  const { root, project, look, read, digest, list, registry, cells, table, specTable, recorded, shot, during } = await workbench(tools)
   const unmanaged = { managed: false, ok: true, errors: [], screens: [], notes: [] }
   assert.deepEqual(look({ full: true }), unmanaged)
   // A folder of the same name that the user keeps is no list of screens.
@@ -198,6 +220,11 @@ async function inspectionRules(tools) {
   assert.deepEqual([look().ok, look().errors, look().notes], [true, [], []])
   assert.deepEqual(read(S1), ['未照合', 'mock-unverified', 'capture-missing', 'link-missing'])
   assert.deepEqual(look({ ids: [S2] }).screens.map(item => item.id), [S2])
+  // A specification that is not UTF-8 is named, also where one screen has it and nothing is recorded yet.
+  registry((_, screens) => screens.pop())
+  during(login, Buffer.concat([readFileSync(project.at(login)), Buffer.from([0x83, 0x8d])]), () =>
+    assert.ok(look().errors.some(item => item.screen === S1 && item.code === 'unsafe-path' && item.paths[0] === login && /UTF-8 でない/.test(item.message))))
+  registry()
 
   // Every recorded value on its own, for the one screen that it concerns.
   project.put(image(S1), png('1'))
@@ -254,13 +281,27 @@ async function inspectionRules(tools) {
   }
   during('mocks/_tokens.html', null, () => assert.deepEqual([read(S1)[1], read(S2)[1]], ['template-lost', 'template-lost']))
   during(login, null, () => assert.ok(read(S1).includes('spec-missing') && read(S2).includes('spec-missing')))
-  during(css, null, () => assert.deepEqual([read(S1), look().ok], [['再撮影候補', 'capture-resource-changed'], true]))
+  during(css, null, () => assert.deepEqual([read(S1), look().ok, look().errors.map(item => [item.screen, item.code, ...item.paths])], [['不整合', 'resource-lost'], false, [[S1, 'resource-lost', css]]]))
   // The candidates for a repair: the same content under another name, or the files that are not registered.
   during(doc(S1), null, () => {
     project.put(doc('S009_other'), 'x')
     assert.match(look().errors.find(item => item.code === 'screen-missing').next, /未登録のファイル: specs\/screens\/S009_other\.md/)
     project.remove(doc('S009_other'))
   })
+  // A specification under another name took its table along. That is the candidate, and the table must not be emptied.
+  {
+    const renamed = refs + 'specs/web/sign-in.md'
+    during(login, null, () => {
+      project.put(renamed, spec('ログイン', '\n' + list(specTable([S1, S2]))))
+      const { errors } = look()
+      for (const id of [S1, S2]) assert.match(errors.find(item => item.code === 'spec-missing' && item.screen === id).next, /改名か移動の候補）: \.agent\/references\/specs\/web\/sign-in\.md/)
+      const left = errors.find(item => item.code === 'index-mismatch')
+      assert.deepEqual([left.paths, left.screens], [[renamed], [S1, S2]])
+      assert.match(left.next, /register し直す。先に refresh を行うと、この表は消える/)
+      project.remove(refs + 'specs/web')
+      assert.doesNotMatch(look().errors.find(item => item.code === 'spec-missing').next, /候補/)
+    })
+  }
   {
     const text = project.load(doc(S1))
     project.put(doc('S001_new'), text)
@@ -280,20 +321,30 @@ async function inspectionRules(tools) {
   const good = project.load(files.index)
   const errors = () => look().errors.map(item => item.code)
   assert.deepEqual(errors(), [])
-  for (const [change, expected, note] of [
-    [text => text.replace(`[${S1}.png](../../../${image(S1)})`, '未撮影'), [], 'index-stale'],
-    [text => text.replace(`[${S2}.html](../../../${mock(S2)})`, '未作成'), [], 'index-stale'],
-    [text => text.replace(mock(S2), 'mocks/none.html'), ['link-broken']],
-    [text => text.replace(mock(S2), mock(S1)), ['index-mismatch']],
-    [text => text.replace(cells(S2) + '\n', ''), ['index-mismatch']],
-    [text => text.replace(cells(S2), cells(S2) + '\n' + cells('S009_other').replaceAll(/\[[^\]]*\]\([^)]*\)/g, '未作成')), ['index-mismatch']],
-    [text => text.replaceAll('../../../', '../../../../'), ['link-broken']],
+  // A formatter at work is no inconsistency, whatever it does to the table.
+  const formatted = text => text.replace(/(begin -->\n)/, '$1\n').replace(/(\n<!-- project-harness:screens:end)/, '\n$1').replace(/^\|---.*$/gm, '| :-------- | --- | ---------------: | --- | --- |').replaceAll(' | ', '    |  ')
+  for (const [path, text] of [[files.index, good], [login, project.load(login)]]) {
+    assert.notEqual(formatted(text), text)
+    during(path, path === files.index ? formatted(text) : text.replace('|---|---|', '| ------- | :-------------- |').replace('begin -->\n', 'begin -->\n\n'), () => assert.deepEqual([errors(), look().notes.map(item => item.code)], [[], []], path))
+  }
+  for (const [change, expected, note, about] of [
+    [text => text.replace(`[${S1}.png](../../../${image(S1)})`, '未撮影'), [], 'index-stale', [S1]],
+    [text => text.replace(`[${S2}.html](../../../${mock(S2)})`, '未作成'), [], 'index-stale', [S2]],
+    [text => text.replace(mock(S2), 'mocks/none.html'), ['link-broken'], undefined, [S2]],
+    [text => text.replace(mock(S2), mock(S1)), ['index-mismatch'], undefined, [S2]],
+    [text => text.replace(cells(S2) + '\n', ''), ['index-mismatch'], undefined, [S2]],
+    [text => text.replace(cells(S2), cells(S2) + '\n' + cells('S009_other').replaceAll(/\[[^\]]*\]\([^)]*\)/g, '未作成')), ['index-mismatch'], undefined, ['S009_other']],
+    [text => text.replaceAll('../../../', '../../../../'), ['link-broken'], undefined, [S1, S2]],
     [() => '# 画面一覧\n', ['index-missing']], [text => text.replace('screens:end', 'screens:x'), ['section-broken']],
     [text => text + '\n[古い画面](../../../specs/screens/gone.md) [外](https://example.invalid/x)\n', [], 'link-dangling'],
     [text => text + '\n[フォルダ](../specs/)\n', []]
   ]) {
     during(files.index, change(good), () => {
       assert.deepEqual([errors(), look().notes.map(item => item.code)], [expected, note ? [note] : []], change + '')
+      // The screens that a reason is about are named for a program and for a person.
+      const [reason] = [...look().errors, ...look().notes]
+      assert.deepEqual(reason?.screens, about, change + '')
+      for (const id of about ?? []) assert.ok(reason.message.includes(id), reason.message)
     })
   }
   during(files.index, null, () => assert.deepEqual(errors(), ['index-missing']))
@@ -305,7 +356,7 @@ async function inspectionRules(tools) {
   assert.match(look().errors[0].message, /登録のない画面の表が残っている/)
   project.remove(refs + 'specs/web')
   during(doc(S1), project.load(doc(S1)).replace(mock(S1), 'mocks/none.html'), () => assert.deepEqual(errors(), ['link-broken']))
-  during(doc(S1), project.load(doc(S1)) + '[なし](none.md) [ある](../assets/) [外](https://example.invalid/)\n\n```md\n[例](example.md)\n```\n\n`[例](example.md)`\n', () =>
+  during(doc(S1), project.load(doc(S1)) + '[なし](none.md) [ある](../assets/) [外](https://example.invalid/)\n\n```md\n[例](example.md)\n```\n\n`[例](example.md)` ```[例](example.md)``` ``[例](a.md) ` [例](b.md)``\n\n~~~~\n~~~\n[例](example.md)\n~~~~ 終わりでない\n[例](example.md)\n~~~~\n\n```\n[例](example.md)\n', () =>
     assert.deepEqual([errors(), look().screens[0].findings.find(item => item.code === 'link-dangling').paths], [[], [doc(S1), 'specs/screens/none.md']]))
   registry()
   project.remove(image(S1))
@@ -326,14 +377,16 @@ async function inspectionRules(tools) {
   linked('[a](../../../elsewhere/x.md) [b](..\\assets\\x.png) [c](%zz.md)', '../elsewhere/x.md', 'specs/screens/..\\assets\\x.png', 'specs/screens/%zz.md')
 
   // The mock of a screen is no evidence of an implementation.
-  const header = (status, sources) => spec('ログイン', '\n' + list(specTable([S1, S2]))).replace('sources: []', sources).replace('status: agreed', 'status: ' + status)
+  const header = headerOf(list(specTable([S1, S2])))
   for (const [status, sources, bad] of [
     ['implemented', 'sources:\n  - mocks/S001_login.html', true], ['implemented', 'sources: [mocks/S001_login.html, "specs/screens/*.md"]', true],
     ['implemented', "sources:\n  # 注記\n  - './mocks/*.html'   # 注記\n  - specs/screens/", true], ['"implemented"', 'sources: [mocks/**/*.html]', true],
     ['implemented', 'sources:\n  - mocks/S001_login.html\n  - src/login/**', false], ['implemented', 'sources: [mocks/**]', false],
     ['implemented', 'sources: [src/mocks/S001_login.html]', false], ['agreed', 'sources: [mocks/S001_login.html]', false],
-    ['implemented', 'sources: [mocks/none.html]', false], ['implemented', 'sources: []', false]
-  ]) during(login, header(status, sources), () => assert.deepEqual(errors(), bad ? ['sources-design-only'] : [], sources))
+    ['implemented', 'sources: [mocks/none.html]', false], ['implemented', 'sources: []', false],
+    // Without a status a specification counts as implemented.
+    [undefined, 'sources: [mocks/S001_login.html]', true], [undefined, 'sources: [src/**]', false], [undefined, 'sources: []', false]
+  ]) during(login, status ? header(status, sources) : header('x', sources).replace('status: x\n', ''), () => assert.deepEqual(errors(), bad ? ['sources-design-only'] : [], sources))
 
   // A target that is written in code points is named as it is written, and lines for a person hold no controls.
   const { describe } = await load(tools, 'screens/inspect.mjs')
@@ -342,6 +395,7 @@ async function inspectionRules(tools) {
     assert.deepEqual(paths, [doc(S1), 'specs/screens/%1b%5b31m%20%E6%8C%87%E7%A4%BA.md'])
   })
   assert.equal(describe({ screen: 'A', message: 'm', paths: ['a\u001b[31m\nb\u202ec'], next: 'n' }), 'A: m（a?[31m?b?c） → n')
+  assert.equal(describe({ screen: 'A', message: 'm', paths: ['a\u200bb\u{e0049}c\u2028d\u009be\u3164f'], next: 'n' }), 'A: m（a?b?c?d?e?f） → n')
   // A registry that cannot be used names its reason, and nothing is guessed from the files.
   // One that a later version of the plugin wrote is not broken, and must not be taken back.
   for (const [body, reason, code, next] of [['{', /JSON/, 'registry-invalid', /git log/], [Buffer.from([0xff, 0xfe]), /UTF-8/, 'registry-invalid', /git log/],
@@ -366,6 +420,14 @@ async function inspectionRules(tools) {
     ['unregistered', mock('s001_LOGIN2')], ['unregistered', mock('a b')]])
   assert.match(extra.at(-1).message, /使えない名前/)
   assert.deepEqual(look().notes, [], 'only the full check looks for them')
+  // A name that is not UTF-8 is listed altered, and nothing is found under it. It stops neither command.
+  if (process.platform === 'linux') {
+    const bad = Buffer.concat([Buffer.from(project.at('mocks') + '/'), Buffer.from([0x83, 0x8d]), Buffer.from('.html')])
+    writeFileSync(bad, 'x')
+    assert.match(look({ full: true }).notes.find(item => item.message.includes('UTF-8 でない')).message, /読めない名前/)
+    during(doc(S1), null, () => assert.ok(look().errors.some(item => item.code === 'screen-missing')))
+    unlinkSync(bad)
+  }
   if (!win) {
     project.put(mock('S001_LOGIN'), 'x')
     assert.match(look({ full: true }).notes[0].message, /大文字と小文字だけが違う: S001_login/)
@@ -394,6 +456,43 @@ async function inspectionRules(tools) {
     assert.match(look().errors.find(item => item.code === 'unsafe-path').message, /大文字と小文字/)
     renameSync(project.at(doc('S001_LOGIN')), project.at(doc('X')))
     renameSync(project.at(doc('X')), project.at(doc(S1)))
+  }
+}
+
+// --- What is too large, not a file of its own or not UTF-8, and lines that take a slow pattern minutes ----------
+async function limitRules(tools) {
+  const { project, look, registry, list, cells, table, specTable, recorded, shot, during } = await workbench(tools)
+  project.put(files.parent, '- [仕様](specs/README.md)\n- [画面一覧](design/README.md)\n')
+  project.put(login, spec('ログイン', '\n' + list(specTable([S1, S2]))))
+  project.put(image(S1), png('1'))
+  project.put(files.index, table([cells(S1, undefined, `[${S1}.png](../../../${image(S1)})`), cells(S2)]))
+  registry(screens => { screens[S1].mock = recorded(S1); screens[S1].capture = shot(S1); screens[S2].mock = recorded(S2) })
+  assert.equal(look().ok, true)
+  const header = headerOf(list(specTable([S1, S2])))
+  // Whatever the kind of file: another name of it, one that is too large, and a document that is not UTF-8.
+  const large = { [login]: 8, [doc(S1)]: 8, [mock(S1)]: 16, [image(S1)]: 64, 'mocks/_tokens.html': 16, [files.index]: 8 }
+  for (const [path, MiB] of Object.entries(large)) {
+    const unusable = reason => {
+      const { ok, errors } = look()
+      const found = errors.filter(item => item.code === 'unsafe-path' && item.paths[0] === path)
+      assert.deepEqual([ok, found.length > 0, found.every(item => reason.test(item.message))], [false, true, true], path + ' ' + reason)
+    }
+    const other = join(home, 'another name')
+    linkSync(project.at(path), other)
+    try { unusable(/ハードリンク/) } finally { unlinkSync(other) }
+    during(path, Buffer.alloc(MiB * 1024 * 1024 + 1, 32), () => unusable(/大きすぎる/))
+    if (path.endsWith('.md')) during(path, Buffer.concat([readFileSync(project.at(path)), Buffer.from([0x83, 0x8d])]), () => unusable(/UTF-8 でない/))
+  }
+  // A long line takes no longer than its length. Each of these took from ten seconds to minutes in a pattern that starts over.
+  const long = 400000
+  for (const [path, body] of [[login, header('draft' + ' '.repeat(long) + 'x', 'sources: []')], [login, header('agreed', 'sources: [a' + ' '.repeat(long) + 'x]')],
+    [doc(S1), page(S1) + '`'.repeat(long)], [doc(S1), page(S1) + 'x' + '`'.repeat(long) + 'x\n'], [doc(S1), page(S1) + Array.from({ length: 800 }, (_, i) => '`'.repeat(i + 1)).join('x') + '\n'],
+    [doc(S1), page(S1) + '~'.repeat(long)], [doc(S1), page(S1) + '```\n'.repeat(long / 4) + '`'], [doc(S1), page(S1) + ']('.repeat(long / 2)]]) {
+    during(path, body, () => {
+      const at = performance.now()
+      look()
+      assert.ok(performance.now() - at < 4000, path + ' ' + body.slice(-20) + ' took ' + Math.round(performance.now() - at) + ' ms')
+    })
   }
 }
 
@@ -467,6 +566,7 @@ function commandRules() {
   assert.deepEqual(project.apply(['register', ...both]).files, [], 'the second time changes nothing')
   assert.deepEqual(project.apply(['refresh']).files, [])
   assert.deepEqual(project.harness(['init', '--host', 'both', '--apply']).files, [])
+  project.screens(['check', '--screen', 'S009_none'], /S009_none は台帳に登録されていない/)
   // From the specification and the list, every file of a screen is one link away.
   const reach = from => [...project.load(from).matchAll(/\]\(([^)]+)\)/g)].map(match => posix.normalize(posix.join(posix.dirname(from), match[1])))
   assert.deepEqual([S1, S2].filter(id => !reach(login).includes(doc(id))), [])
@@ -482,12 +582,16 @@ function commandRules() {
   const { screens: [, second] } = project.check()
   assert.deepEqual(second.findings.map(item => item.code), ['mock-unverified', 'capture-missing'])
 
-  // Recording a mock takes the inputs that were read before the work.
+  // Recording a mock takes the inputs that were read before the work, and each of them counts.
   const { inputs } = project.check(S1).screens[0]
-  const before = project.load(doc(S1))
-  project.put(doc(S1), before + '変更\r\n')
-  project.screens(['record', '--screen', S1, '--mock', '--inputs', inputs], /着手前に控えた入力/)
-  project.put(doc(S1), before)
+  for (const path of [login, doc(S1), 'mocks/_tokens.html', 'mocks/_layout.html']) {
+    const before = project.load(path)
+    for (const change of [() => project.put(path, before + '変更\r\n'), ...(path.startsWith('mocks') ? [() => project.remove(path)] : [])]) {
+      change()
+      project.screens(['record', '--screen', S1, '--mock', '--inputs', inputs], /着手前に控えた入力/)
+      project.put(path, before)
+    }
+  }
   for (const [args, reason] of [[['--mock'], /--inputs/], [['--mock', '--capture'], /どちらか/], [[], /どちらか/], [['--mock', '--inputs', inputs, '--reviewed'], /--capture で使う/],
     [['--capture'], /--task/], [['--capture', '--reviewed', '--task', task], /一緒に使えない/], [['--capture', '--inputs', inputs], /--mock で使う/]]) {
     project.screens(['record', '--screen', S1, ...args], reason, 2)
@@ -497,12 +601,27 @@ function commandRules() {
   recordMock(project, S2)
   assert.deepEqual([project.codes(S1), project.codes(S2)], [[S1, S2].map(() => ['記録時から変更なし', 'capture-missing'])].flat())
   assert.deepEqual(recordMock(project, S1).files, [])
+  // Registering a screen once more keeps what is recorded for it.
+  const recordedBefore = project.load(files.registry)
+  assert.deepEqual(project.apply(['register', ...both]).files, [])
+  assert.equal(project.load(files.registry), recordedBefore)
+  // In a checkout that turned the line ends, the same commands change nothing either, and nothing is out of date.
+  {
+    const paths = [login, files.index, files.parent, files.registry, doc(S1), doc(S2), mock(S1), mock(S2), 'mocks/_tokens.html', 'mocks/_layout.html']
+    const kept = paths.map(path => [path, readFileSync(project.at(path))])
+    for (const path of paths) project.put(path, project.load(path).replace(/\r?\n/g, '\r\n'))
+    for (const args of [['register', ...both], ['refresh'], ['refresh', '--link', '--screen', S1, '--screen', S2]]) assert.deepEqual(project.screens(args).files, [], args.join(' '))
+    assert.deepEqual([project.check().ok, project.check().screens.map(item => item.state)], [true, [S1, S2].map(() => '記録時から変更なし')])
+    for (const [path, body] of kept) project.put(path, body)
+  }
 
   // Adding the image and its link: the same document stays the recorded one, for this screen alone.
   project.put(doc(S2), project.load(doc(S2)).replace('項目', '変更した項目'))
   for (const id of [S1, S2]) {
     project.put(image(id), png(id))
-    recordCapture(project, id, captured(project, id), '--link')
+    // Files that Git ignores are named when they are recorded: nobody else would get them.
+    const { notes } = recordCapture(project, id, captured(project, id), '--link')
+    assert.deepEqual(notes.map(item => [item.code, ...item.paths]), [['ignored', image(id)]])
   }
   assert.ok(project.load(doc(S1)).includes('\r\n\r\n![画面イメージ](../assets/' + S1 + '.png)\r\n'))
   assert.deepEqual(project.codes(S1), ['記録時から変更なし'])
@@ -554,6 +673,10 @@ function commandRules() {
   assert.deepEqual(project.codes(S1), ['再撮影候補', 'capture-html-changed'])
   recordCapture(project, S1, captured(project, S1))
   assert.deepEqual(project.codes(S1), ['記録時から変更なし'])
+  // A capture that found the same image there already is as good as one that wrote it.
+  project.apply(['record', '--screen', S1, '--capture', '--clear'])
+  recordCapture(project, S1, captured(project, S1, { result: 'unchanged' }))
+  assert.deepEqual(project.codes(S1), ['記録時から変更なし'])
   // Without the record of the rendering nothing is claimed.
   for (const change of [{ inputs: 'unrecorded', mockSha256: null, resources: null }, { resources: undefined }, { mockSha256: null }, { inputs: undefined }, { inputs: 'guessed' }]) {
     const { notes } = recordCapture(project, S1, captured(project, S1, change))
@@ -567,6 +690,7 @@ function commandRules() {
   project.apply(['record', '--screen', S1, '--capture', '--reviewed'])
   assert.deepEqual(project.codes(S1), ['記録時から変更なし'])
   project.remove('mocks/css')
+  assert.deepEqual([project.node('screens.mjs', ['check', '--root', project.root]).status, project.node('harness.mjs', ['check', '--host', 'both', '--root', project.root]).status], [1, 1])
   project.apply(['record', '--screen', S1, '--capture', '--reviewed'])
   assert.deepEqual(project.codes(S1), ['未照合', 'capture-inputs-unknown'])
   project.put('mocks/css/site.css', 'p { color: red }\n')
@@ -594,8 +718,11 @@ function commandRules() {
 
   // The version, the baseline, the dates and the threshold of the product were never touched.
   assert.equal(project.load(files.state), old.replace('"2.0"', '"2.1"'))
-  const { screens } = project.harness(['check', '--host', 'both'])
-  assert.deepEqual(screens, project.check())
+  // The check of the harness tells the same in short.
+  assert.deepEqual(project.harness(['check', '--host', 'both']).screens, { managed: true, ok: true, errors: [], notes: [], states: { 記録時から変更なし: 1, 再撮影候補: 1 },
+    screens: [{ id: S2, state: '再撮影候補', codes: ['capture-resource-changed'] }] })
+  recordCapture(project, S2, captured(project, S2))
+  assert.deepEqual(project.harness(['check', '--host', 'both']).screens, { managed: true, ok: true, errors: [], notes: [], states: { 記録時から変更なし: 2 }, screens: [] })
   project.remove(doc(S2))
   const broken = project.node('harness.mjs', ['check', '--host', 'both', '--root', project.root])
   assert.equal(broken.status, 1)
@@ -647,11 +774,11 @@ function sharedRules() {
   const same = [['unchanged', 'unchanged'], ['unchanged', 'unchanged']]
   // The same answer without a commit, with one, and from the check of the harness, which has nothing to synchronise.
   const seen = expected => {
-    for (const { screens } of [project.check(), project.check(undefined, '--full'), project.harness(['check', '--host', 'both']).screens]) {
+    for (const { screens } of [project.check(), project.check(undefined, '--full')]) {
       assert.deepEqual(screens.map(item => [item.state, ...item.findings.map(found => found.code)]), expected)
     }
-    const { drift, stale } = project.harness(['check', '--host', 'both'])
-    assert.deepEqual([drift, stale], [0, false])
+    const { drift, stale, screens } = project.harness(['check', '--host', 'both'])
+    assert.deepEqual([drift, stale, screens.screens.map(item => [item.state, ...item.codes])], [0, false, expected.filter(([state]) => state !== '記録時から変更なし')])
   }
   seen([calm, calm])
   assert.deepEqual(saved(), same)
@@ -708,6 +835,19 @@ function repairRules() {
   assert.deepEqual(links.map(item => [item.screen, item.code, ...item.paths]), [['S002_new', 'link-broken', doc('S002_new'), mock(S2), image(S2)]], 'the document still leads to the old names')
   project.apply(['refresh', '--link', '--screen', 'S002_new'])
   assert.deepEqual([codes(), project.codes('S002_new')], [[], ['未照合', 'capture-unverified', 'mock-unverified']])
+  // A specification under another name: its screens leave the registry and come back with the new one.
+  renameSync(project.at(refs + 'specs/menu.md'), project.at(refs + 'specs/top.md'))
+  project.put(refs + 'specs/README.md', project.load(refs + 'specs/README.md').replace('menu.md', 'top.md'))
+  assert.deepEqual(codes(), ['S003_menu spec-missing', 'S004_help spec-missing', ' index-mismatch'])
+  project.apply(['unregister', '--screen', 'S003_menu', '--screen', 'S004_help'])
+  project.apply(['register', '--screen', 'S003_menu=specs/top.md', '--screen', 'S004_help=specs/top.md'])
+  assert.deepEqual(codes(), [])
+  for (const [from, to] of [['top.md', 'menu.md']]) {
+    project.apply(['unregister', '--screen', 'S003_menu', '--screen', 'S004_help'])
+    renameSync(project.at(refs + 'specs/' + from), project.at(refs + 'specs/' + to))
+    project.put(refs + 'specs/README.md', project.load(refs + 'specs/README.md').replace(from, to))
+    project.apply(['register', '--screen', 'S003_menu=specs/menu.md', '--screen', 'S004_help=specs/menu.md'])
+  }
   // A specification that was archived, and one that is gone together with every file of its screens.
   mkdirSync(project.at(refs + 'specs/archive'))
   renameSync(project.at(refs + 'specs/menu.md'), project.at(refs + 'specs/archive/menu.md'))
@@ -819,6 +959,14 @@ function conflictRules() {
   const before = project.tree()
   const total = project.screens(args).files.length
   assert.equal(total, 7)
+  // Back to the documents as they were. Nothing of them is committed.
+  function restore() {
+    project.git('checkout', '--', '.agent')
+    project.git('clean', '-qfd', '--', '.agent')
+    for (const [path, body] of [[doc(S1), page(S1)], [doc('S010_order'), page('S010_order')], [login, spec('ログイン')], [refs + 'specs/web/order.md', spec('注文')],
+      [refs + 'specs/web/README.md', '- [注文](order.md)\n'], [refs + 'specs/README.md', '- [ログイン](login-screen.md)\n- [web](web/README.md)\n']]) project.put(path, body)
+    assert.deepEqual(project.tree(), before)
+  }
   const interrupted = (extra, reason) => project.screens([...args, '--apply', '--expect', plan], reason, 1, { preload, env: extra })
   const message = interrupted({ OTHER_WRITER: project.at(login) }, /ほかの更新と競合/)
   assert.match(message, /書いたファイル: specs\/screens\/S001_login\.md、specs\/screens\/S010_order\.md\n書いていないファイル: \.agent\/references\/specs\/login-screen\.md/)
@@ -826,12 +974,13 @@ function conflictRules() {
   assert.ok(!Object.keys(project.tree()).some(path => path.endsWith('.draft')))
   assert.ok(!project.exists(files.registry))
   assert.equal(project.check().managed, false, 'documents alone do not make a screen registered')
-  project.git('checkout', '--', '.agent')
-  for (const path of [doc(S1), doc('S010_order')]) project.put(path, page(path.slice(14, -3)))
-  project.put(login, spec('ログイン'))
-  project.put(refs + 'specs/web/order.md', spec('注文'))
-  project.put(refs + 'specs/README.md', '- [ログイン](login-screen.md)\n- [web](web/README.md)\n')
-  assert.deepEqual(project.tree(), before)
+  restore()
+  // The same for a file that is new to both: whoever makes it first keeps it.
+  for (const path of [files.index, files.registry]) {
+    interrupted({ OTHER_WRITER: project.at(path) }, /ほかの更新と競合/)
+    assert.equal(project.load(path), 'ほかの人のファイル\n')
+    restore()
+  }
   // Stopped before each of the files in turn: what is missing is named, the check does not call it done, and the
   // same command finishes the work.
   for (let at = 1; at <= total; at++) {
@@ -846,15 +995,21 @@ function conflictRules() {
     project.screens([...args, '--apply', '--expect', project.screens(args).plan])
     assert.equal(rest.length, total - at + 1)
     assert.equal(project.check().ok, true)
-    if (at === total) break
-    project.git('checkout', '--', '.agent')
-    project.git('clean', '-qfd', '--', '.agent')
-    for (const [path, body] of [[doc(S1), page(S1)], [doc('S010_order'), page('S010_order')], [login, spec('ログイン')], [refs + 'specs/web/order.md', spec('注文')],
-      [refs + 'specs/web/README.md', '- [注文](order.md)\n'], [refs + 'specs/README.md', '- [ログイン](login-screen.md)\n- [web](web/README.md)\n']]) project.put(path, body)
-    assert.deepEqual(project.tree(), before)
+    if (at < total) restore()
   }
   // A specification of a package lies one level deeper.
   assert.ok(project.load(refs + 'specs/web/order.md').includes('](../../../../specs/screens/S010_order.md)'))
+  // A name with spaces and brackets: the links lead to the files all the same, from the list and back.
+  const odd = refs + 'specs/ログイン 画面 (旧) [1] #2.md'
+  project.put(odd, spec('旧'))
+  project.put(refs + 'specs/README.md', project.load(refs + 'specs/README.md') + '- [旧](<ログイン 画面 (旧) [1] #2.md>)\n')
+  project.put(doc('S011_old'), page('S011_old'))
+  project.apply(['register', '--screen', 'S011_old=' + odd.slice(refs.length)])
+  const targets = path => [...project.load(path).matchAll(/\]\(([^()\s]+)\)/g)].map(([, to]) => posix.normalize(posix.join(posix.dirname(path), decodeURIComponent(to))))
+  assert.ok(targets(files.index).includes(odd) && targets(odd).includes(doc('S011_old')), project.load(files.index))
+  assert.equal(project.check().ok, true)
+  project.apply(['unregister', '--screen', 'S011_old'])
+  project.remove(odd)
   // A list whose registry was taken away is taken up again, and the screens that it would lose are named.
   project.remove(files.registry)
   assert.match(project.node('screens.mjs', ['check', '--root', project.root]).stdout, /registry-missing/)
@@ -927,6 +1082,26 @@ function validatorRules() {
   said(0, /\[9\] 画面の管理\n+ {2}OK {2}画面の台帳なし/, /全項目合格/)
   project.apply(['register', ...both])
   said(0, /OK {2}画面 2 件/, /-- {2}S001_login: モック未照合（mocks\/S001_login\.html）/, /全項目合格/)
+  // Keys and tokens in what is registered, by their form alone. Words of a form, examples and the inside of an image
+  // that lies in the page are none, and a file that nobody registered is the user's own.
+  const sample = 'ghp' + '_' + 'a1B2'.repeat(9)
+  const [text, page2] = [doc(S1), mock(S2)].map(path => project.load(path))
+  for (const [first, second] of [[sample, '-----BEGIN ' + 'RSA PRIVATE KEY-----'], ['"' + 'AKIA' + 'ABCDEFGH12345678' + '"', "'" + 'sk-' + 'a1B2c3D4'.repeat(3) + "'"]]) {
+    project.put(doc(S1), text + first + '\n')
+    project.put(mock(S2), page2 + '<p>' + second + '</p>\n')
+    const { status, stdout } = run()
+    assert.deepEqual([status, ...[doc(S1), mock(S2)].map(path => stdout.includes('秘匿値らしい記述: ' + path))], [1, true, true], stdout)
+    assert.ok(![first, second].some(value => stdout.includes(value)))
+  }
+  for (const path of [doc(S1), mock(S2)]) {
+    project.put(path, (path === doc(S1) ? text : page2) + ['<label>password: 半角 8 文字</label> pwd=abcdef', 'data:image/png;base64,iVBOR' + 'AKIA' + 'ABCDEFGH12345678' + 'x',
+      '-----BEGIN CERTIFICATE-----', 'Authorization: Bearer YOUR_API_KEY', ''].join('\n'))
+  }
+  project.put(mock('S009_other'), sample)
+  said(0, /秘匿値パターンの混入なし/)
+  project.remove(mock('S009_other'))
+  project.put(doc(S1), text)
+  project.put(mock(S2), page2)
   const list = project.load(files.index)
   for (const [path, reason] of [[files.registry, /NG {2}画面一覧はあるが台帳がない.* → 台帳を Git の履歴から/], [files.index, /NG {2}台帳はあるが画面一覧がない.* → refresh/], [doc(S1), /NG {2}S001_login: 画面設計書がない/]]) {
     const before = project.load(path)
@@ -954,7 +1129,8 @@ function validatorRules() {
 }
 
 // --- Copies with one defense taken out ----------------------------------------------------------------------------
-async function weakened() {
+async function weakened([at, of]) {
+  const mine = (_, i) => i % of === at - 1
   const inspection = 'screens/inspect.mjs', registry = 'screens/registry.mjs', links = 'screens/links.mjs'
   const cases = [
     [registryRules, [registry, "check(other === undefined || !sameName(other, id),", 'check(other !== id,']],
@@ -965,9 +1141,26 @@ async function weakened() {
     [registryRules, [registry, "check(expected.includes(key), name + ' に知らないキー", "check(true, name + ' に知らないキー"]],
     [registryRules, [registry, 'screens.toSorted((a, b) => order(a.id, b.id))', 'screens']],
     [registryRules, [registry, "folder.toLowerCase() !== 'archive'", 'true']],
+    [registryRules, [registry, 'data.screens.length <= maxScreens', 'true']],
     [sectionRules, [links, 'begin.length !== 1 || end.length !== 1 || begin[0] > end[0]', 'begin.length !== end.length']],
     [sectionRules, [links, "const eol = text.includes('\\r\\n') ? '\\r\\n' : '\\n'\n  const section", "const eol = '\\n'\n  const section"]],
     [sectionRules, [links, 'if (text.includes(parentLink)) return text', '']],
+    [sectionRules, [links, "if (plainRows(section.body).join('\\n') === plainRows(body).join('\\n')) return text", '']],
+    [inspectionRules, [links, "cells(line).map(cell => /^:?-+:?$/.test(cell) ? '---' : cell)", 'cells(line)']],
+    [inspectionRules, [links, 'lines.map(plainRow).filter(Boolean)', 'lines']],
+    [inspectionRules, [inspection, "if (without.length) add('resource-lost', without.map(item => item.path))", '']],
+    [inspectionRules, [inspection, 'textOf(now.spec) //', '//']],
+    [limitRules, [inspection, "  unsafe('png')\n", '']],
+    [limitRules, [inspection, "for (const kind of ['tokens', 'layout']) unsafe(kind)", '']],
+    [limitRules, [inspection, "if (index.problem) place(finding('unsafe-path'", "if (index.problem) ((...args) => {})(finding('unsafe-path'"]],
+    [limitRules, [inspection, 'png: 64 * MiB', 'png: Infinity']],
+    [limitRules, [inspection, 'text: 8 * MiB', 'text: Infinity']],
+    [inspectionRules, [inspection, 'ids.includes(id)).map(([path]) => path)', 'false).map(([path]) => path)']],
+    [inspectionRules, [inspection, 'place(moved.length ? about(', 'place(false ? about(']],
+    [inspectionRules, [inspection, "const { status = 'implemented', sources = [] }", 'const { status, sources = [] }']],
+    [limitRules, [inspection, '(?<!\\s)\\s+#.*$', '\\s+#.*$']],
+    [inspectionRules, [inspection, 'if (mark?.startsWith(fence) && !rest.trim()) fence = undefined', 'if (mark) fence = undefined']],
+    [inspectionRules, ['project-files.mjs', '\\p{Cf}\\p{Zl}\\p{Zp}\\p{Default_Ignorable_Code_Point}', '\\p{Zl}\\p{Zp}\\u202a-\\u202e']],
     [inspectionRules, [inspection, "document('spec-changed', 'spec')", 'undefined']],
     [inspectionRules, [inspection, "document('screen-changed', 'screen')", 'undefined']],
     [inspectionRules, [inspection, "bodySha256(now[kind], kind) === mock[kind + 'BodySha256']", 'true']],
@@ -995,7 +1188,7 @@ async function weakened() {
     [inspectionRules, ['project-files.mjs', "info.isFile() && info.nlink === 1, 'Expected", "info.isFile(), 'Expected"]],
     [inspectionRules, ['project-files.mjs', '!info.isSymbolicLink() && realpathSync.native(path) === path', 'true']]
   ]
-  for (const [i, [rules, ...edits]] of cases.entries()) {
+  for (const [i, [rules, ...edits]] of [...cases.entries()].filter(mine)) {
     const tools = changedPlugin(home, 'weak-' + i, edits)
     await assert.rejects(() => rules(tools), assert.AssertionError, 'went unnoticed: ' + edits[0][1])
   }
@@ -1005,6 +1198,46 @@ async function weakened() {
       const { plan } = project.screens(['register', ...both])
       project.put(login, spec('別の内容'))
       project.screens(['register', ...both, '--apply', '--expect', plan], /内容が変わった/)
+    }],
+    ...Object.fromEntries([['specification', 'spec, screen, now.tokens', 'screen, now.tokens', login], ['tokens', 'now.tokens.sha256 ?? null, ', '', 'mocks/_tokens.html'],
+      ['layout', ', now.layout.sha256 ?? null', '', 'mocks/_layout.html']].map(([name, from, to, path]) => ['the inputs leave out the ' + name, [['screens/inspect.mjs', from, to], project => {
+      project.apply(['register', ...both])
+      const { inputs } = project.check(S1).screens[0]
+      project.put(path, project.load(path) + '変更\n')
+      project.screens(['record', '--screen', S1, '--mock', '--inputs', inputs], /着手前/)
+    }]])),
+    'registering again takes the records away': [['screens.mjs', 'if (!other) next.push({ id, spec, mock: null, capture: null })', 'if (other) next.splice(next.indexOf(other), 1)\n      next.push({ id, spec, mock: null, capture: null })'], project => {
+      project.apply(['register', ...both])
+      recordMock(project, S1)
+      assert.deepEqual(project.screens(['register', ...both]).files, [])
+    }],
+    'an image that was there already is not recorded': [['screens.mjs', "['written', 'unchanged'].includes(taken.result)", "taken.result === 'written'"], project => {
+      project.apply(['register', ...both])
+      project.put(image(S1), png('1'))
+      recordCapture(project, S1, captured(project, S1, { result: 'unchanged' }))
+    }],
+    'a new file of another writer is lost': [['project-files.mjs', "if (old === null) return writeFileSync(path, text, { flag: 'wx' })", 'if (old === null) return writeFileSync(path, text)'], project => {
+      const { plan } = project.screens(['register', ...both])
+      project.screens(['register', ...both, '--apply', '--expect', plan], /競合/, 1, { preload, env: { OTHER_WRITER: project.at(files.index) } })
+    }],
+    'links are written as the names are': [['screens/links.mjs', "const linkTo = (from, to) => target(posix.relative(posix.dirname(from), to))", 'const linkTo = (from, to) => posix.relative(posix.dirname(from), to)'], project => {
+      project.put(refs + 'specs/a b.md', spec('空白'))
+      project.put(refs + 'specs/README.md', project.load(refs + 'specs/README.md') + '- [空白](<a b.md>)\n')
+      project.apply(['register', '--screen', S1 + '=specs/a b.md'])
+      assert.match(project.load(files.index), /\]\(\.\.\/specs\/a%20b\.md\)/)
+    }],
+    'a screen that nobody registered passes a check': [['screens.mjs', "for (const id of wanted) check(known.includes(id)", 'for (const id of wanted) check(true'], project => {
+      project.apply(['register', ...both])
+      project.screens(['check', '--screen', 'S009_none'], /登録されていない/)
+    }],
+    'the line ends of a checkout count as a change': [['screens.mjs', "before.text?.includes('\\r\\n') ? registry.replaceAll('\\n', '\\r\\n') : registry", 'registry'], project => {
+      project.apply(['register', ...both])
+      project.put(files.registry, project.load(files.registry).replaceAll('\n', '\r\n'))
+      assert.deepEqual(project.screens(['refresh']).files, [])
+    }],
+    'ignored files are recorded in silence': [['screens.mjs', 'if (hidden?.length) {', 'if (false) {'], project => {
+      project.put('.gitignore', project.load('.gitignore') + '/mocks/\n')
+      assert.equal(project.screens(['register', ...both]).notes?.[0].code, 'ignored')
     }],
     'the inputs are not compared': [['screens.mjs', 'check(args.inputs === inputsOf(entry.id, now),', 'check(true,'], project => {
       project.apply(['register', ...both])
@@ -1073,14 +1306,20 @@ async function weakened() {
       assert.equal(project.state().harness_spec_version, '2.1')
     }]
   }
-  for (const [name, [edit, scenario]] of Object.entries(steps)) {
+  for (const [name, [edit, scenario]] of Object.entries(steps).filter(mine)) {
     const right = withScreens(create(home, '正 ' + name))
     scenario(right)
     const wrong = withScreens(create(home, '誤 ' + name, {}, { tools: changedPlugin(home, name.replaceAll(' ', '-'), [edit]) }))
     assert.throws(() => scenario(wrong), assert.AssertionError, 'went unnoticed: ' + name)
   }
-  return cases.length + Object.keys(steps).length
+  return [...cases, ...Object.keys(steps)].length
 }
+const apart = (at, of) => new Promise((resolve, reject) => {
+  const child = spawn(process.execPath, [process.argv[1], bash ?? '', at + '/' + of], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+  let output = ''
+  for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', part => { output += part })
+  child.on('error', reject).on('close', status => status ? reject(Error(output)) : resolve(Number(output)))
+})
 
 const started = performance.now()
 const timed = async (name, run) => {
@@ -1090,18 +1329,22 @@ const timed = async (name, run) => {
   return result
 }
 try {
-  await timed('registry: IDs, specifications, forms and one spelling', () => registryRules(plugin))
-  await timed('sections: marks, line endings, byte order marks and the entry in the index', () => sectionRules(plugin))
-  await timed('inspection: each change alone, several reasons, lists, links, unregistered files', () => inspectionRules(plugin))
-  await timed('the codes of a check and those of screen-spec.md', documentedCodes)
-  await timed('commands: plan and apply, 2.0 to 2.1, records of mocks and captures, nothing twice', commandRules)
-  await timed('acceptance 04: shared files, documents, mocks and images change after a version was saved', sharedRules)
-  await timed('repairs: renamed, archived and lost files, a registry taken away, candidates', repairRules)
-  await timed('conflicts: changed inputs, other writers, a stop at each file, links, broken registries', conflictRules)
-  if (bash) await timed('validate_harness.sh and harness.mjs say the same, also before the first commit', validatorRules)
-  else console.log('SKIP validate_harness.sh: pass the path of bash')
-  const count = await timed('weakened copies are noticed', weakened)
-  console.log('PASS screens of the harness:', count, 'weakened copies rejected in', Math.round((performance.now() - started) / 1000) + 's')
+  if (share) console.log(await weakened(share.split('/').map(Number)))
+  else {
+    await timed('registry: IDs, specifications, forms and one spelling', () => registryRules(plugin))
+    await timed('sections: marks, line endings, byte order marks and the entry in the index', () => sectionRules(plugin))
+    await timed('inspection: each change alone, several reasons, lists, links, unregistered files', () => inspectionRules(plugin))
+    await timed('limits: other names, sizes, encodings and long lines', () => limitRules(plugin))
+    await timed('the codes of a check and those of screen-spec.md', documentedCodes)
+    await timed('commands: plan and apply, 2.0 to 2.1, records of mocks and captures, nothing twice', commandRules)
+    await timed('acceptance 04: shared files, documents, mocks and images change after a version was saved', sharedRules)
+    await timed('repairs: renamed, archived and lost files, a registry taken away, candidates', repairRules)
+    await timed('conflicts: changed inputs, other writers, a stop at each file, links, broken registries', conflictRules)
+    if (bash) await timed('validate_harness.sh and harness.mjs say the same, also before the first commit', validatorRules)
+    else console.log('SKIP validate_harness.sh: pass the path of bash')
+    const [count] = await timed('weakened copies are noticed', () => Promise.all([1, 2, 3, 4].map(at => apart(at, 4))))
+    console.log('PASS screens of the harness:', count, 'weakened copies rejected in', Math.round((performance.now() - started) / 1000) + 's')
+  }
 } finally {
   rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }

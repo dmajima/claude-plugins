@@ -1,11 +1,11 @@
 // Local progress ledger. No host state, network, automatic migration or Git writes.
-import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync,
   renameSync, rmdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { readProgress, safe } from './progress-anchor.mjs'
+import { gitAt, toJson } from './project-files.mjs'
 
 const work = '.agent/.local/work'
 const hash = data => createHash('sha256').update(data).digest('hex')
@@ -33,10 +33,9 @@ function run() {
   const allowed = { start: ['topic', 'goal', 'apply'], resume: ['task'],
     update: ['task', 'sha', 'done', 'next', 'status', 'artifact', 'apply'] }
   check(Object.keys(args).every(k => k === 'root' || allowed[command].includes(k)), 'Unexpected option')
-  const git = (...params) => execFileSync('git', params, { cwd: root, encoding: 'utf8' }).trim()
-  const root = resolve(args.root ?? execFileSync('git', ['rev-parse', '--show-toplevel'],
-    { encoding: 'utf8' }).trim())
+  const root = resolve(args.root ?? gitAt(process.cwd())('rev-parse', '--show-toplevel'))
   check(root === realpathSync.native(root), 'Unexpected root link or alias')
+  const git = gitAt(root)
   check(realpathSync.native(git('rev-parse', '--show-toplevel')) === root, 'Expected Git root')
   // A task created by another plugin may predate any project documentation.
   // Git identity, exclusion and progress checks below remain mandatory.
@@ -111,7 +110,7 @@ function run() {
   } finally { rmdirSync(lock) }
 }
 
-try { console.log(JSON.stringify(run())) } catch (e) {
+try { console.log(toJson(run())) } catch (e) {
   console.error(e.message)
   process.exitCode = 1
 }

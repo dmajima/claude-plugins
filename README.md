@@ -26,7 +26,7 @@
 | `extension-toolkit` | プラグインやスキル、コマンド、エージェント、フックの作成・検査・公開支援 | 2.5.2 | `codex plugin add extension-toolkit@dmajima-codex-plugins` | `/plugin install extension-toolkit@dmajima-claude-plugins` | [配布物の管理](plugins/extension-toolkit/README.md) |
 | `maintenance` | プラグイン更新、設定同期、作業フォルダの整理 | 1.2.15 | `codex plugin add maintenance@dmajima-codex-plugins` | `/plugin install maintenance@dmajima-claude-plugins` | [対象と実行条件](plugins/maintenance/README.md) |
 | `meeting-minutes` | 文字起こし・字幕・aileadからの議事録作成、原文との照合、Markdown・Word出力 | 2.0.27 | `codex plugin add meeting-minutes@dmajima-codex-plugins` | `/plugin install meeting-minutes@dmajima-claude-plugins` | [入力形式と出力](plugins/meeting-minutes/README.md) |
-| `project-harness` | 利用先の案件仕様と画面設計（設計書・モック・画像）の作成、変更の反映、鮮度確認と進捗管理 | 4.2.0 | `codex plugin add project-harness@dmajima-codex-plugins` | `/plugin install project-harness@dmajima-claude-plugins` | [案件の初期設定](plugins/project-harness/README.md)・[design-bridge からの移行](plugins/project-harness/README.md#design-bridge-からの移行) |
+| `project-harness` | 利用先の案件仕様と画面設計（設計書・モック・画像）の作成、変更の反映、鮮度確認と進捗管理 | 4.3.0 | `codex plugin add project-harness@dmajima-codex-plugins` | `/plugin install project-harness@dmajima-claude-plugins` | [案件の初期設定](plugins/project-harness/README.md)・[design-bridge からの移行](plugins/project-harness/README.md#design-bridge-からの移行) |
 | `session-usage` | セッション別の使用量分析と匿名CSVの集計 | 3.1.10 | `codex plugin add session-usage@dmajima-codex-plugins` | `/plugin install session-usage@dmajima-claude-plugins` | [集計の範囲](plugins/session-usage/README.md) |
 | `skill-router` | 用途に応じたスキル推薦、索引・キャッシュ・自動推薦の管理 | 2.2.3 | `codex plugin add skill-router@dmajima-codex-plugins` | `/plugin install skill-router@dmajima-claude-plugins` | [手動と自動の推薦](plugins/skill-router/README.md) |
 

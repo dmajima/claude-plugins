@@ -1,15 +1,17 @@
 // How many commits count as changes of the product when screens are managed, and what the notices of both hosts
 // make of it. One history is built, with the expected count at each commit; copies of the scripts with one rule
-// removed have to miss the commit that needs it. Run: node tests/harness/drift.mjs [path of bash]
+// removed have to miss the commit that needs it. Histories that somebody else prepared, and those of which a part is
+// missing, are in hostile.mjs. Run: node tests/harness/drift.mjs [path of bash]
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { renameSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { sandbox } from '../wave0/sandbox.mjs'
 import { both, changedPlugin, create, files, forward, html, open, plugin, withScreens } from './lib.mjs'
 
 const bash = process.argv[2]
+assert.ok(bash || !process.env.CI, 'CI has to pass the path of bash')
 const home = sandbox('drift-')
 const load = async tools => ({ ...await import(pathToFileURL(join(tools, 'references/scripts/screens/drift.mjs')).href),
   ...await import(pathToFileURL(join(tools, 'references/scripts/project-files.mjs')).href) })
@@ -64,6 +66,28 @@ function history() {
   commit('its mock alone', 0, () => touch(mock('画面一覧')))
   commit('another Japanese name', 1, () => touch(mock('画面一覧2')))
   commit('the entrances and the ignore file', 0, () => { put('AGENTS.md', project.load('AGENTS.md') + '\n'); put('CLAUDE.md', project.load('CLAUDE.md') + '\n'); put('.gitignore', project.load('.gitignore') + '*.tmp\n') })
+  // Where an earlier version of the harness lies, beside files of the project.
+  commit('the places of earlier harnesses', 0, () => { put('.claude/references/specs/x.md', 'x\n'); put('.claude/CLAUDE.md', 'x\n') })
+  commit('a file beside them', 1, () => put('.claude/settings.json', '{}\n'))
+  // What lies at a fixed path is a managed file only while it is a file of its own.
+  commit('a folder in the place of a registered image', 1, () => { project.remove(image(S1)); touch(image(S1) + '/x.png') })
+  commit('the image again', 1, () => { project.remove(image(S1)); touch(image(S1)) })
+  // Where links cannot be made, Git keeps to the kind that its index has.
+  const kind = mode => git('update-index', '--cacheinfo', mode + ',' + git('rev-parse', 'HEAD:src/app.txt') + ',' + mock(S1))
+  kind('120000')
+  git('commit', '-qm', 'link')
+  mark('a link in the place of a registered mock', 1)
+  commit('the mock again', 1, () => { kind('100644'); touch(mock(S1)) })
+  // A submodule can ask to be left out of every comparison. It is a part of the product all the same. Git reads that
+  // wish from the work tree, so the submodule stays until the end.
+  const submodule = commit => {
+    put('.gitmodules', '[submodule "lib"]\n\tpath = lib\n\turl = ../lib\n\tignore = all\n')
+    mkdirSync(project.at('lib'), { recursive: true })
+    git('update-index', '--add', '--cacheinfo', '160000,' + commit + ',lib')
+  }
+  commit('a submodule', 1, () => submodule('1'.repeat(40)))
+  commit('a newer commit of a submodule', 1, () => submodule('2'.repeat(40)))
+  commit('a newer commit of a submodule together with a mock', 1, () => { submodule('3'.repeat(40)); touch(mock(S1)) })
   // Branches: what they bring counts where it was made, and a merge only when it adds something itself.
   git('checkout', '-q', '-b', 'side')
   put('src/side.txt', 'side\n')
@@ -87,15 +111,16 @@ function history() {
   git('checkout', '-q', 'main')
   git('merge', '-q', '--no-ff', '-m', 'merge', 'early')
   mark('a branch from before the registration', 2)
-  for (const [name, contents, adds] of [['an unrelated history', { 'other.txt': 'other\n' }, 2],
-    ['an unrelated history of screens alone', { [files.registry]: JSON.stringify({ version: 1, screens: [{ id: 'S050', spec: 'specs/x.md', mock: null, capture: null }] }), [mock('S050')]: html('S050') }, 0]]) {
+  // The first commit of a history has no parent. The merge of the second one brings a mock that nobody registered here.
+  for (const [name, contents, strategy, adds] of [['an unrelated history', { 'other.txt': 'other\n' }, ['-s', 'ours'], 2],
+    ['an unrelated history of screens alone', { [files.registry]: JSON.stringify({ version: 1, screens: [{ id: 'S050', spec: 'specs/x.md', mock: null, capture: null }] }), [mock('S050')]: html('S050') }, ['-X', 'ours'], 1]]) {
     git('checkout', '-q', '--orphan', 'root')
     git('rm', '-rqf', '.')
     for (const [path, body] of Object.entries(contents)) put(path, body)
     project.commit(name)
     git('checkout', '-q', 'main')
-    git('merge', '-q', '--no-ff', '--allow-unrelated-histories', '-s', 'ours', '--no-commit', 'root')
-    if (adds) put('other.txt', 'other\n')
+    git('merge', '-q', '--no-ff', '--allow-unrelated-histories', ...strategy, '--no-commit', 'root')
+    if (contents['other.txt']) put('other.txt', 'other\n')
     project.commit('merge')
     git('branch', '-qD', 'root')
     mark(name, adds)
@@ -125,7 +150,7 @@ async function expectParts({ project, baseline, marks }, tools) {
   const { countProduct, gitAt } = await load(tools)
   const git = gitAt(project.root)
   const parts = most => Object.assign((...args) => git(...args), { ask: git.ask, feed: (input, ...args) => {
-    if ((args[0] === 'diff-tree' || args.includes('--batch')) && input.trim().split('\n').length > most) throw Object.assign(Error('too long'), { code: 'ENOBUFS' })
+    if (args[0] === 'diff-tree' && input.trim().split('\n').length > most) throw Object.assign(Error('too long'), { code: 'ENOBUFS' })
     return git.feed(input, ...args)
   } })
   const { count, head } = marks.at(-1)
@@ -151,6 +176,10 @@ function expectSplit({ project, baseline, marks }, tools = plugin) {
     assert.deepEqual(one('a screen deleted with its registration').design, [{ status: 'D', path: mock('S004_top') }, { status: 'D', path: doc('S004_top') }])
     assert.deepEqual(one('a mock under a broken registry').product, [{ status: 'M', path: mock(S1) }])
     assert.deepEqual(one('its mock alone').design, [{ status: 'M', path: mock('画面一覧') }])
+    assert.deepEqual(one('a newer commit of a submodule').product, [{ status: 'M', path: 'lib' }])
+    // A screen that is registered now, and brought changes from before that: they are the product's, with a mark.
+    assert.deepEqual(one('a mock together with the repair of a broken registry').product, [{ status: 'M', path: mock(S1), registered: true }])
+    assert.ok(one('a mock that is no longer registered').product.every(item => !item.registered))
     // The command says the same, and refuses to write.
     project.git('checkout', '-q', 'main')
     const { product, design, harness, ...rest } = project.harness(['changes'])
@@ -158,7 +187,8 @@ function expectSplit({ project, baseline, marks }, tools = plugin) {
     for (const list of [product, design, harness]) assert.ok(list.length)
     // Sorted like the count: a file that changed before its screen was registered is among the product's changes,
     // and one that was registered from the start is not.
-    assert.ok([doc, mock].every(kind => product.some(item => item.path === kind(S1))))
+    assert.ok([doc, mock].every(kind => product.some(item => item.path === kind(S1) && item.registered)))
+    assert.ok(product.filter(item => !/^(?:specs\/screens|specs\/assets|mocks)\/[^/]+$/.test(item.path)).every(item => !item.registered))
     assert.ok([doc, mock].every(kind => design.some(item => item.path === kind('画面一覧')) && !product.some(item => item.path === kind('画面一覧'))))
     assert.deepEqual(splitChanges(git, at('the registration'), at('the document, the image and both templates')).design.map(item => item.path).sort(),
       [doc(S1), image(S1), mock(S1), 'mocks/_layout.html', 'mocks/_tokens.html'].sort())
@@ -170,6 +200,8 @@ function expectSplit({ project, baseline, marks }, tools = plugin) {
 }
 
 // Acceptance 03: the steps 0, 1, 1 from the same baseline, and the same answer from the check and both notices.
+const hookOf = (host, target, tools = plugin) => execFileSync(bash, ['--noprofile', '--norc', forward(join(tools, 'references/scripts/hooks', host === 'codex' ? 'codex_freshness.sh' : 'freshness_check.sh'))],
+  { ...target.options, cwd: target.root, env: { ...target.env, ...(host === 'claude' && { CLAUDE_PROJECT_DIR: target.root }) } }).trim()
 function notices() {
   const project = withScreens(create(home, '通知 案件'))
   project.apply(['register', ...both])
@@ -177,8 +209,7 @@ function notices() {
   const state = project.load(files.state)
   project.put(files.state, state.replace(/"last_synced_commit": "[^"]+"/, '"last_synced_commit": "' + head + '"'))
   project.commit('synchronised')
-  const hook = (host, target = project) => execFileSync(bash, ['--noprofile', '--norc', forward(join(plugin, 'references/scripts/hooks', host === 'codex' ? 'codex_freshness.sh' : 'freshness_check.sh'))],
-    { ...target.options, cwd: target.root, env: { ...target.env, ...(host === 'claude' && { CLAUDE_PROJECT_DIR: target.root }) } }).trim()
+  const hook = (host, target = project) => hookOf(host, target)
   const expected = drift => {
     const found = project.harness(['check', '--host', 'both'])
     assert.deepEqual([found.drift, found.stale], [drift, drift >= 1])
@@ -240,26 +271,17 @@ function notices() {
   assert.ok(!project.exists('y'))
 }
 
-// A notice comes without being asked for, so it never lets Git fetch what a partial clone lacks. The same count
-// without the settings of the hook does, which shows that something was missing.
-function partialClone() {
-  const origin = withScreens(create(home, '元の 案件'))
-  origin.git('config', 'uploadpack.allowFilter', 'true')
-  for (const [args, name] of [[['register', ...both], 'both screens'], [['unregister', '--screen', S2], 'one screen'], [['register', ...both], 'both again']]) {
-    origin.apply(args)
-    origin.put('src/app.txt', name)
-    origin.commit(name)
-  }
-  const copy = open(join(home, '部分 複製'), home)
-  execFileSync('git', ['clone', '-q', '--no-local', '--filter=blob:none', pathToFileURL(origin.root).href, copy.root], { ...origin.options, stdio: 'pipe' })
-  const missing = () => copy.git('rev-list', '--objects', '--all', '--missing=print').split('\n').filter(line => line.startsWith('?')).length
-  const before = missing()
-  assert.ok(before > 0)
-  const hook = execFileSync(bash, ['--noprofile', '--norc', forward(join(plugin, 'references/scripts/hooks/codex_freshness.sh'))], { ...copy.options, cwd: copy.root }).trim()
-  assert.deepEqual([hook, missing()], ['', before])
-  const asked = copy.node('hooks/count-drift.mjs', [copy.root, copy.state().last_synced_commit, '1'])
-  assert.deepEqual([asked.stdout, missing() < before], ['reached', true])
+// A count that fails says nothing, and the session starts. bash gives execFileSync the exit code.
+async function failingCount(tools = plugin) {
+  const project = withScreens(create(home, '数えられない ' + Math.random().toString(36).slice(2)))
+  project.commit('product')
+  assert.ok(hookOf('claude', project, tools))
+  const broken = join(home, 'broken ' + Math.random().toString(36).slice(2))
+  cpSync(tools, broken, { recursive: true })
+  writeFileSync(join(broken, 'references/scripts/hooks/count-drift.mjs'), 'process.exitCode = 3\n')
+  for (const host of ['claude', 'codex']) assert.equal(quietly(() => hookOf(host, project, broken)), '', host)
 }
+const quietly = run => { try { return run() } catch (error) { return 'exit ' + error.status } }
 
 // Without a registry anywhere, the count is the one that Git gives and always gave, merges included.
 function withoutScreens() {
@@ -363,15 +385,24 @@ const weakened = [
   ['a screen deleted with its registration', 'screens/drift.mjs', "(status === 'D' || after.has(path))", 'after.has(path)'],
   ['a mock renamed to a name that is not registered', 'screens/drift.mjs', "(status === 'D' || after.has(path))", 'true'],
   ['a mock together with the repair of a broken registry', 'screens/drift.mjs', "(status === 'A' || before.has(path))", 'true'],
-  ['a stylesheet below mocks/', 'screens/registry.mjs', "html: `mocks/${id}.html`,", "html: `mocks/${id}.html`, css: 'mocks/css/site.css',"],
+  ['a stylesheet below mocks/', 'screens/registry.mjs', "html: `mocks/${id}.html`,", "html: `mocks/${id}.html`, css: 'mocks/css/site.css',",
+    ['screens/drift.mjs', "'specs/assets', 'mocks'])", "'specs/assets', 'mocks', 'mocks/css'])"]],
   ['the document, the image and both templates', 'screens/registry.mjs', 'screens.length ? Object.values(templates) : []', '[]'],
   ['a branch with a product change and one with a mock', 'screens/drift.mjs', 'commits.filter(commit => !design.has(commit)).length', 'commits.filter(commit => !design.has(commit) || parents.get(commit).length > 1).length'],
   ['the entrances and the ignore file', 'screens/drift.mjs', "'AGENTS.md', 'CLAUDE.md', '.gitignore']", "'AGENTS.md', 'CLAUDE.md']"],
-  ['a mock under a broken registry', 'screens/drift.mjs', '      } catch {}', "      } catch { known.set(name, new Set(['mocks/S001_login.html'])) }"],
-  ['a registered mock alone', 'screens/drift.mjs', "objects(git, [head + ':' + registryFile])[0].name !== undefined ||\n  ", ''],
+  ['a mock under a broken registry', 'screens/drift.mjs', '} catch {}', "} catch { known.set(name, new Set(['mocks/S001_login.html'])) }"],
+  ['a registered mock alone', 'screens/drift.mjs', "git('ls-tree', head, '--', registryFile) !== '' ||\n  ", ''],
   ['came and went', 'screens/drift.mjs', " ||\n  git('rev-list', '--full-history', '--max-count=1', range, '--', registryFile) !== ''", ''],
-  ['in parts', 'screens/drift.mjs', 'const data = readable.length ?', 'for (const { name } of wanted) known.set(name, none)\n    const data = readable.length ?'],
-  ['in parts', 'screens/drift.mjs', "if (error.code !== 'ENOBUFS') throw error", 'return commits.length']
+  ['in parts', 'screens/drift.mjs', "if (error.code !== 'ENOBUFS') throw error\n    const half", 'return commits.length\n    const half'],
+  ['the document, the image and both templates', 'screens/drift.mjs', "'specs/assets', ", ''],
+  ['the places of earlier harnesses', 'screens/drift.mjs', "'.claude/references', ", ''],
+  ['a folder in the place of a registered image', 'screens/drift.mjs', '/^(?:100|000)/', '/^\\d/'],
+  ['a link in the place of a registered mock', 'screens/drift.mjs', '/^(?:100|000)/', '/^(?:1[02]0|000)/'],
+  ['a newer commit of a submodule together with a mock', 'screens/drift.mjs', "'--no-renames',\n    '--ignore-submodules=none', '--'", "'--no-renames', '--'"],
+  ['an unrelated history of screens alone', 'screens/drift.mjs', '(parents.get(commit).length ? parents.get(commit) : [emptyTree])', 'parents.get(commit)'],
+  ['the list of changes', 'screens/drift.mjs', 'every(name => latest.has(name))', 'every(() => false)'],
+  ['the list of changes', 'screens/drift.mjs', 'every(name => latest.has(name))', 'every(() => true)'],
+  ...(bash ? [['a failing count', 'hooks/freshness_check.sh', 'debug "drift count failed"\n    exit 0', 'debug "drift count failed"\n    exit 1']] : [])
 ]
 
 const started = performance.now()
@@ -390,13 +421,13 @@ try {
   await timed('a registry that came and went', () => cameAndWent())
   await timed('the whole difference by what it belongs to', () => expectSplit(built))
   await timed('acceptance 03: the check and both notices agree' + (bash ? '' : ' (notices skipped: pass the path of bash)'), notices)
-  if (bash) await timed('a notice fetches nothing for a partial clone', partialClone)
+  if (bash) await timed('a count that fails stops no session', failingCount)
   await timed('a long history of mocks', () => longHistory())
   await timed('weakened copies are noticed', async () => {
-    const apart = { 'in parts': tools => expectParts(built, tools), 'came and went': cameAndWent, 'the list of changes': tools => expectSplit(built, tools) }
-    for (const [i, [step, file, from, to]] of weakened.entries()) {
+    const apart = { 'a failing count': failingCount, 'in parts': tools => expectParts(built, tools), 'came and went': cameAndWent, 'the list of changes': tools => expectSplit(built, tools) }
+    for (const [i, [step, file, from, to, ...more]] of weakened.entries()) {
       assert.ok(Object.hasOwn(apart, step) || built.marks.some(item => item.name === step), step)
-      const tools = changedPlugin(home, 'weak-' + i, [[file, from, to]])
+      const tools = changedPlugin(home, 'weak-' + i, [[file, from, to], ...more])
       const run = () => Object.hasOwn(apart, step) ? apart[step](tools) : expectCounts(built, tools, step)
       await assert.rejects(run, assert.AssertionError, 'went unnoticed: ' + step + ' / ' + to)
     }

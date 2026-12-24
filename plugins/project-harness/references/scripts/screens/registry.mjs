@@ -5,7 +5,10 @@ export const registryFile = refs + 'design/screens.json'
 export const indexFile = refs + 'design/README.md'
 export const parentFile = refs + 'README.md'
 export const templates = { tokens: 'mocks/_tokens.html', layout: 'mocks/_layout.html' }
-export const maxRegistry = 16 * 1024 * 1024
+// A project with this many screens has a registry of one or two MiB. Both limits also bound the work on a history
+// that somebody else wrote.
+export const maxRegistry = 4 * 1024 * 1024
+export const maxScreens = 2000
 // A page answers at most 500 requests in capture.py, so no capture has more files than that.
 const maxResources = 500
 const registryVersion = 1
@@ -84,7 +87,9 @@ export function parseRegistry(text) {
   check(data.version === registryVersion, '版 ' + shown(data.version) + ' には対応していない（対応する版は ' + registryVersion + '）')
   keys(data, ['version', 'screens'], '台帳')
   check(Array.isArray(data.screens), 'screens が配列でない')
-  const written = [...text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)].filter(match => match[1]).length
+  check(data.screens.length <= maxScreens, '画面が多すぎる（' + maxScreens + ' 件まで）')
+  let written = 0
+  for (const [, key] of text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)) if (key) written++
   check(written === countKeys(data), '同じキーが重複している')
   const names = new Map()
   for (const entry of data.screens) {

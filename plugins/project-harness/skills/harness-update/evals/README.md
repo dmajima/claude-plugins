@@ -37,6 +37,7 @@
 | [case-29_full_audit_screens.md](case-29_full_audit_screens.md) | 全量監査で画面と未登録候補も調べる | sync-spec 節 4 + Phase 2F 手順 4 |
 | [case-30_screens_non_interactive.md](case-30_screens_non_interactive.md) | 非対話で画面に要確認・不整合がある | Phase 1 画面の検査 + screen-spec 節 9 |
 | [case-31_mixed_commit.md](case-31_mixed_commit.md) | 製品コードとモックが混ざったコミットの数え方 | sync-spec 節 2.2 |
+| [case-32_changes_before_registration.md](case-32_changes_before_registration.md) | 残った差分が、登録より前に変わった画面の資料だけ（反映せずに基準を進める） | sync-spec 節 2.2 + Phase 5 手順 4 |
 
 ## 実行確認方法
 

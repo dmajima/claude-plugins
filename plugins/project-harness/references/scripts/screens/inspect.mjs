@@ -2,9 +2,9 @@
 // read and no text of a document is printed. The codes are listed in references/screen-spec.md.
 import { lstatSync, readdirSync } from 'node:fs'
 import { join, posix } from 'node:path'
-import { sha256 } from '../project-files.mjs'
+import { sha256, unseen } from '../project-files.mjs'
 import { stateFile } from '../sync-state.mjs'
-import { absent, bodyOf, findSection, hasLink, indexBody, indexRow, outside, parentLink, screenTargets, specBody } from './links.mjs'
+import { absent, bodyOf, cells, findSection, hasLink, idsIn, indexBody, indexRow, outside, parentLink, plainRows, screenTargets, specBody } from './links.mjs'
 import { Invalid, Newer, indexFile, managedPaths, maxRegistry, parentFile, parseRegistry, pathsOf, refs, registryFile, sameName,
   templates, validId, validSpec } from './registry.mjs'
 
@@ -28,6 +28,7 @@ const texts = {
   'mock-lost': ['error', '記録済みのモックがない', '削除か改名かを確認してから、ファイルを Git の履歴から戻すか、意図して消したのなら record --mock --clear で記録を外す（改名なら unregister のあと新しい ID で register する）'],
   'capture-lost': ['error', '記録済みの画像がない', '削除か改名かを確認してから、ファイルを Git の履歴から戻すか撮り直す。意図して消したのなら record --capture --clear で記録を外す（改名なら unregister のあと新しい ID で register する）'],
   'template-lost': ['error', '記録時にあった共通雛形がない', '削除か改名かを確認してから、ファイルを戻すか、雛形なしの内容を確認して record --mock で記録し直す'],
+  'resource-lost': ['error', '撮影に使った CSS か画像がない', '削除か改名かを確認してから、ファイルを Git の履歴から戻すか、モックの参照を直して撮り直す。今の画像のままでよければ、確認してから record --capture --reviewed で記録する'],
   'unsafe-path': ['error', 'このパスは使えない', 'リンク・ジャンクション・ハードリンク・名前の大文字と小文字を確認する。自動では直さない'],
   'sources-design-only': ['error', '主仕様は implemented だが、sources が画面の資料だけ。モックは実装の裏付けにならない', '製品コードのパスを確認してから sources を直す。実装がなければ status を戻す'],
   'spec-changed': ['review', '主仕様変更・モック要確認', '主仕様の変更が画面に影響するかを確認してから、モックを直すか、そのまま record --mock で記録する'],
@@ -54,6 +55,9 @@ export function finding(code, paths, more = '', next = '') {
   const [level, message, step] = texts[code]
   return { code, level, paths, message: message + more, next: next || step }
 }
+// A finding about a document that lists several screens, with the ones that it concerns.
+const about = (item, ids) => !ids.length ? item : { ...item, screens: ids,
+  message: item.message + '（' + ids.slice(0, 20).join('、') + (ids.length > 20 ? ' など ' + ids.length + ' 画面' : '') + '）' }
 
 export function reasonOf(error) {
   const message = String(error?.message)
@@ -101,17 +105,21 @@ export function inputsOf(id, now) {
   return spec && screen ? sha256(JSON.stringify([id, spec, screen, now.tokens.sha256 ?? null, now.layout.sha256 ?? null])) : null
 }
 
-// Reads each file once.
+// Reads each file once. Of an image only the digest is kept: the images of a project are large together.
 export function openLook(files) {
   const seen = new Map()
-  const at = (path, limit) => {
-    if (!seen.has(path)) seen.set(path, look(files, path, limit))
+  const at = (path, limit, keep = true) => {
+    if (!seen.has(path)) {
+      const found = look(files, path, limit)
+      if (found.data && !keep) found.data = true
+      seen.set(path, found)
+    }
     return seen.get(path)
   }
   return entry => {
     const { screen, html, png } = pathsOf(entry.id)
     return { spec: at(refs + entry.spec, limits.text), screen: at(screen, limits.text), html: at(html, limits.html),
-      png: at(png, limits.png), tokens: at(templates.tokens, limits.html), layout: at(templates.layout, limits.html),
+      png: at(png, limits.png, false), tokens: at(templates.tokens, limits.html), layout: at(templates.layout, limits.html),
       resource: path => at(path, limits.resource) }
   }
 }
@@ -145,8 +153,9 @@ export function candidates(files, registered = []) {
       // Templates are not screens, and a README beside the documents is an index.
       if ((kind === 'html' && id.startsWith('_')) || (kind === 'screen' && id.toLowerCase() === 'readme')) continue
       const path = folder + '/' + item.name
-      const plain = item.isFile() && lstatSync(join(files.inside(folder), item.name)).nlink === 1
-      const reason = !plain ? '通常のファイルでない（リンク・フォルダ・ハードリンク）' : !item.name.endsWith(extension) ? '拡張子が ' + extension + ' でない' :
+      // A name that is not UTF-8 comes back altered, and nothing is found under it.
+      const info = lstatSync(join(files.inside(folder), item.name), { throwIfNoEntry: false })
+      const reason = !info ? '読めない名前（UTF-8 でない文字がある）' : !item.isFile() || info.nlink !== 1 ? '通常のファイルでない（リンク・フォルダ・ハードリンク）' : !item.name.endsWith(extension) ? '拡張子が ' + extension + ' でない' :
         validId(id) ? undefined : '画面 ID に使えない名前'
       if (reason) invalid.push({ path, reason })
       else screens.set(id, { ...screens.get(id), id, [kind]: path })
@@ -163,7 +172,7 @@ function frontmatter(text) {
   const rows = text.replace(/^\uFEFF/, '').split(/\r?\n/)
   const end = rows.indexOf('---', 1)
   if (rows[0] !== '---' || end < 0) return {}
-  const clean = value => value.replace(/\s+#.*$/, '').trim().replace(/^(['"])(.*)\1$/, '$2')
+  const clean = value => value.replace(/(?<!\s)\s+#.*$/, '').trim().replace(/^(['"])(.*)\1$/, '$2')
   const found = {}
   for (let i = 1; i < end; i++) {
     const [, key, value] = /^(status|sources):(.*)$/.exec(rows[i]) ?? []
@@ -230,9 +239,12 @@ const states = { 'capture-html-changed': '再撮影候補', 'capture-resource-ch
 const stateOf = findings => order[Math.min(...findings.map(({ code, level }) => order.indexOf(level === 'error' ? '不整合' :
   states[code] ?? (level === 'review' ? '要確認' : '記録時から変更なし'))), order.length - 1)]
 
-// form takes the files whose content is the recorded one in another form.
-function screenFindings(files, entry, now, unregistered, form) {
+// unregistered and holding are asked for the candidates of a repair. form takes the files whose content is the recorded
+// one in another form.
+function screenFindings(files, entry, now, { unregistered, holding }, form) {
   const { id, mock, capture } = entry
+  const text = textOf(now.screen)
+  textOf(now.spec) // A document that is not UTF-8 is one that cannot be used.
   const paths = { spec: refs + entry.spec, ...pathsOf(id), ...templates }
   const found = []
   const add = (...args) => found.push(finding(...args))
@@ -258,8 +270,10 @@ function screenFindings(files, entry, now, unregistered, form) {
     return !names.length ? '' : (same.length ? '。同じ内容のファイル（改名の候補）: ' : '。未登録のファイル: ') + names.join('、')
   }
   const lost = (code, kind, recorded) => add(code, [paths[kind]], '', texts[code][2] + others(kind, recorded))
-  if (now.spec.missing) add('spec-missing', [paths.spec])
-  else unsafe('spec')
+  if (now.spec.missing) {
+    const moved = holding(id)
+    add('spec-missing', [paths.spec], '', texts['spec-missing'][2] + (moved.length ? '。この画面の表がある仕様（改名か移動の候補）: ' + moved.join('、') : ''))
+  } else unsafe('spec')
   if (now.screen.missing) lost('screen-missing', 'screen', mock?.screenSha256)
   else unsafe('screen')
   unsafe('html')
@@ -284,13 +298,13 @@ function screenFindings(files, entry, now, unregistered, form) {
     else if (now.png.data && now.png.sha256 !== capture.pngSha256) add('png-edited', [paths.png])
     if (now.html.data) changed('capture-html-changed', 'html', capture.htmlSha256)
     if (!capture.resources) add('capture-inputs-unknown', [paths.png])
-    const moved = (capture.resources ?? []).filter(item => !same(item.path, now.resource(item.path), item.sha256)).map(item => item.path)
+    const [without, here] = [true, false].map(missing => (capture.resources ?? []).filter(item => Boolean(now.resource(item.path).missing) === missing))
+    if (without.length) add('resource-lost', without.map(item => item.path))
+    const moved = here.filter(item => !same(item.path, now.resource(item.path), item.sha256)).map(item => item.path)
     if (moved.length) add('capture-resource-changed', moved)
   } else if (now.png.missing) add('capture-missing', [paths.png])
   else if (now.png.data) add('capture-unverified', [paths.png])
 
-  const text = textOf(now.screen)
-  if (now.screen.data && text === undefined) unsafe('screen')
   if (text !== undefined) {
     const to = screenTargets(id)
     try {
@@ -327,15 +341,41 @@ function brokenLinks(files, from, body) {
   return [...paths]
 }
 
-// Without the examples in code, whose links lead nowhere on purpose.
-const prose = text => text.replace(/^([ \t]*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\2[^\n]*$|(?![\s\S]))/gm, '').replace(/(`+)[^`\n]*?\1/g, '')
+// Without the examples in code, whose links lead nowhere on purpose. Each line is looked at once, however long the
+// runs of marks in it are.
+function prose(text) {
+  const kept = []
+  let fence
+  for (const line of text.split('\n')) {
+    const [, mark, rest] = /^[ \t]*(`{3,}(?=[^`]*$)|~{3,})(.*)/.exec(line) ?? []
+    if (fence) { if (mark?.startsWith(fence) && !rest.trim()) fence = undefined }
+    else if (mark) fence = mark
+    else kept.push(withoutSpans(line))
+  }
+  return kept.join('\n')
+}
+// Code within a line goes from a run of marks to the next one of the same length.
+function withoutSpans(line) {
+  const parts = line.split(/(`+)/)
+  const end = [], next = new Map()
+  for (let i = parts.length - 2; i > 0; i -= 2) {
+    end[i] = next.get(parts[i].length)
+    next.set(parts[i].length, i)
+  }
+  let text = ''
+  for (let i = 0; i < parts.length; i++) {
+    if (end[i]) i = end[i]
+    else text += parts[i]
+  }
+  return text
+}
 
 // A table that differs from the one that the registry gives: rows that are missing, left over or altered, links
-// that lead nowhere, or only cells that are out of date because a file has appeared. A file that is missed by a
-// screen itself is already reported there, so its links are not named again.
-function compareTable(files, path, body, expected, reported) {
+// that lead nowhere, or only cells that are out of date because a file has appeared. How it is laid out does not
+// matter. A file that is missed by a screen itself is already reported there, so its links are not named again.
+function compareTable(files, path, section, wanted, reported) {
+  const [body, expected] = [section, wanted].map(plainRows)
   if (body.join('\n') === expected.join('\n')) return []
-  const cells = line => line.split(/(?<!\\)\|/).slice(1, -1).map(cell => cell.trim())
   let stale = false
   const matching = body.length === expected.length && body.every((line, i) => {
     if (line === expected[i]) return true
@@ -347,8 +387,11 @@ function compareTable(files, path, body, expected, reported) {
     })
   })
   const broken = brokenLinks(files, path, body).filter(item => !reported.has(item))
-  return [...(broken.length ? [finding('link-broken', [path, ...broken])] : []),
-    ...(!matching ? [finding('index-mismatch', [path])] : stale ? [finding('index-stale', [path])] : [])]
+  const [now, then] = [body, expected].map(lines => new Map(lines.map(line => [cells(line)[0], line])))
+  const differ = idsIn([...body, ...expected]).filter(id => now.get(id) !== then.get(id))
+  const astray = differ.filter(id => now.has(id) && brokenLinks(files, path, [now.get(id)]).some(item => broken.includes(item)))
+  return [...(broken.length ? [about(finding('link-broken', [path, ...broken]), astray)] : []),
+    ...(!matching ? [about(finding('index-mismatch', [path]), differ)] : stale ? [about(finding('index-stale', [path]), differ)] : [])]
 }
 
 // Every specification that holds a table of screens, registered for them or not.
@@ -409,9 +452,17 @@ export function inspect(files, { ids, full = false, ignored = () => undefined } 
   const now = new Map(entries.map(entry => [entry.id, lookAt(entry)]))
   let free
   const unregistered = () => free ??= candidates(files, entries.map(entry => entry.id)).screens.filter(item => !item.registered)
+  // The specifications with a table that has the screen in it. A renamed one takes its table along.
+  let tables
+  const holding = id => {
+    tables ??= specsWithSection(files).map(spec => {
+      try { return [refs + spec, idsIn(findSection(textOf(look(files, refs + spec, limits.text)), 'screens').body)] } catch { return [refs + spec, []] }
+    })
+    return tables.filter(([, ids]) => ids.includes(id)).map(([path]) => path)
+  }
   const all = entries.map(entry => {
     const form = new Set()
-    const findings = screenFindings(files, entry, now.get(entry.id), unregistered, form)
+    const findings = screenFindings(files, entry, now.get(entry.id), { unregistered, holding }, form)
     return { form, screen: { id: entry.id, spec: entry.spec, state: stateOf(findings), inputs: inputsOf(entry.id, now.get(entry.id)), findings } }
   }).filter(({ screen }) => !ids || ids.includes(screen.id))
   const screens = all.map(({ screen }) => screen)
@@ -444,10 +495,17 @@ export function inspect(files, { ids, full = false, ignored = () => undefined } 
     try {
       const table = findSection(text, 'screens')
       if (!table && expected) place(finding('index-mismatch', [path], '（主仕様に画面の表がない）'))
-      else if (table && !expected) place(finding('index-mismatch', [path], '（登録のない画面の表が残っている）'))
+      else if (table && !expected) {
+        // Where a specification was renamed, taking its table away would be the wrong way round.
+        const moved = idsIn(table.body).filter(id => now.get(id)?.spec.missing)
+        place(moved.length ? about(finding('index-mismatch', [path], '（主仕様が見つからない画面の表がある。改名か移動の候補）',
+          '改名か移動なら、unregister で登録を外してから、この仕様で register し直す。先に refresh を行うと、この表は消える'), moved) :
+          about(finding('index-mismatch', [path], '（登録のない画面の表が残っている）'), idsIn(table.body)))
+      }
       else if (table) for (const item of compareTable(files, path, table.body, expected, reported)) place(item)
     } catch (error) { place(finding('section-broken', [path], '（' + reasonOf(error) + '）')) }
-    const { status, sources = [] } = frontmatter(text)
+    // Without a status the specification counts as implemented (structure-spec.md, section 5.2).
+    const { status = 'implemented', sources = [] } = frontmatter(text)
     if (expected && status === 'implemented' && designOnly(files, sources, design)) place(finding('sources-design-only', [path]))
   }
 
@@ -470,8 +528,17 @@ export function inspect(files, { ids, full = false, ignored = () => undefined } 
   return result(true, screens)
 }
 
-// One line for a person. Names come from the project, so nothing in them can steer a terminal.
-export const visible = text => text.replace(/[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/gu, '?')
+// The same answer in short, for a look at a whole project: how many screens are in each state, and which reasons the
+// ones have that are not as they were recorded.
+export function summary({ screens, ...rest }) {
+  const states = {}
+  for (const { state } of screens) states[state] = (states[state] ?? 0) + 1
+  return { ...rest, states, screens: screens.filter(({ state }) => state !== order.at(-1))
+    .map(({ id, state, findings }) => ({ id, state, codes: findings.map(({ code }) => code) })) }
+}
+
+// One line for a person. Names come from the project, so nothing in them can steer a terminal or stay unseen.
+export const visible = text => text.replace(unseen, '?')
 export const describe = ({ screen, message, paths, next }) => visible((screen ? screen + ': ' : '') + message + '（' + paths.join('、') + '） → ' + next)
 
 // Which of the files Git ignores while it does not track them. undefined without a Git repository.

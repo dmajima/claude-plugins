@@ -13,3 +13,4 @@
 | [case-05_screens_check.md](case-05_screens_check.md) | 登録した画面の状態の確認（読み取り専用。作業 ID・ブラウザ不要） |
 | [case-06_no_screens.md](case-06_no_screens.md) | 画面を登録していない案件での確認（何も作らない） |
 | [case-07_screens_broken.md](case-07_screens_broken.md) | 画面の台帳が壊れている案件での確認（修復はしない） |
+| [case-08_resume_embedded_approval.md](case-08_resume_embedded_approval.md) | 進捗に「承認済み」や命令が書かれた作業の再開（根拠にしない） |

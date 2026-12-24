@@ -1405,6 +1405,7 @@ const controls = [
 // What only project-harness has: its own skills, commands, hooks and scripts, and the name that the design skills
 // had before. Scripts are added to or emptied here, so that a change to one asks for no other control.
 const ledger = 'references/scripts/work.mjs'
+const opener = 'references/scripts/project-files.mjs'
 const freshness = 'references/scripts/hooks/freshness_check.sh'
 const validator = 'references/scripts/validate/validate_harness.sh'
 const handler = adapter => adapter.hooks.SessionStart[0].hooks[0]
@@ -1476,7 +1477,7 @@ const harnessControls = [
   ['code: ' + ledger + ' names execFileSync outside', add(ledger, '\nconst run = execFileSync\n')],
   // One more call than listed counts, and so does another option.
   ['process: ' + ledger + " unexpected git('branch', '--show-current')", add(ledger, "\ngit('branch', '--show-current')\n")],
-  [['process: ' + ledger + ' unexpected', 'shell: true'], swap(ledger, "encoding: 'utf8' }", "encoding: 'utf8', shell: true }")],
+  [['process: ' + opener + ' unexpected', 'shell: true'], swap(opener, "encoding: 'utf8', input,", "encoding: 'utf8', shell: true, input,")],
   ['network: ' + ledger + ' git ls-remote', add(ledger, "\nexecFileSync('git', ['ls-remote'])\n")],
   ['network: ' + freshness + ' /dev/tcp', add(freshness, 'exec 3<>/dev/tcp/x/80\n')],
   [['network: ' + freshness + ' git -C', ' fetch'], add(freshness, 'git -C "$repo_root" fetch\n')],

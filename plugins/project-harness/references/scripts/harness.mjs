@@ -2,9 +2,9 @@
 import { readdirSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { assert, gitAt, openFiles } from './project-files.mjs'
+import { assert, gitAt, openFiles, toJson } from './project-files.mjs'
 import { countProduct, splitChanges } from './screens/drift.mjs'
-import { describe, ignoredBy, inspect } from './screens/inspect.mjs'
+import { describe, ignoredBy, inspect, summary } from './screens/inspect.mjs'
 import { registryFile } from './screens/registry.mjs'
 import { checkBaseline, parseState, specVersion, stateFile as state } from './sync-state.mjs'
 
@@ -115,23 +115,37 @@ function run() {
   assert(values.threshold === undefined || threshold === Number(values.threshold),
     'Do not replace an existing threshold during initialisation')
   checkBaseline(git, baseline, head)
-  if (command === 'changes') return { baseline, head, ...splitChanges(git, baseline, head) }
-  const drift = countProduct(git, baseline, head)
+  // Nothing is fetched here, so a partial clone may lack registries of the past, or the trees of its history.
+  const lacking = new Set()
+  function history(ask) {
+    try { return ask(git, baseline, head, lacking) } catch (error) {
+      assert(error.stderr === undefined || git.ask('', 'config', '--get-regexp', '^remote\\..*\\.promisor$').status !== 0,
+        'This partial clone lacks a part of the history, and nothing is fetched by itself. Nothing was changed. ' +
+        'The recovery steps are in section 2.3 of references/sync-spec.md')
+      throw error
+    }
+  }
+  const notes = () => lacking.size && { notes: [{ code: 'history-partial', paths: [registryFile],
+    message: '履歴にある画面の台帳のうち ' + lacking.size + ' 版が手元にない（部分的な複製）。その間は、画面だけの変更も製品の変更として数えた',
+    next: '正確に数えるには、利用者が不足分を取り寄せてからもう一度実行する（references/sync-spec.md 節 2.3）' }] }
+  if (command === 'changes') return { baseline, head, ...history(splitChanges), ...notes() }
+  const drift = history(countProduct)
   if (values.apply) {
     assert(git('rev-parse', 'HEAD') === head, 'HEAD changed')
     for (const [file, { old, text }] of changes) files.replace(file, old, text)
     ignored([local], true)
   }
-  // The screens are looked at in a check only, and a project that has none gets the answer it always got.
+  // The screens are looked at in a check only, and a project that has none gets the answer it always got. Each screen is
+  // told in short here; screens.mjs check has the files and the next steps of all of them.
   const screens = init ? undefined : inspect(files, { ignored: ignoredBy(git) })
   return { mode: init ? values.apply ? 'apply' : 'preview' : 'check',
     files: [...changes.keys()], baseline, head, drift, threshold, stale: drift >= threshold,
-    ...(screens?.managed && { screens }) }
+    ...notes(), ...(screens?.managed && { screens: summary(screens) }) }
 }
 
 try {
   const result = run()
-  console.log(JSON.stringify(result))
+  console.log(toJson(result))
   // The answer above stands, the count included: a broken registry must not hide the changes of the product.
   if (result.screens?.ok === false) {
     for (const error of result.screens.errors) console.error(describe(error))

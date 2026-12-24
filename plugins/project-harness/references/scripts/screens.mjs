@@ -4,10 +4,10 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { gitAt, openFiles, sha256 } from './project-files.mjs'
-import { bodySha256, candidates, describe, existsOf, ignoredBy, inputsOf, inspect, limits, look, lostOf, openLook, reasonOf, specsWithSection, textOf, visible } from './screens/inspect.mjs'
-import { bodyOf, findSection, indexBody, indexRow, screenBody, specBody, withParentEntry, withSection } from './screens/links.mjs'
-import { Invalid, Newer, checkResources, indexFile, maxRegistry, parentFile, parseRegistry, pathsOf, refs, registryFile, renderRegistry, sameName, validId, validSpec } from './screens/registry.mjs'
+import { gitAt, openFiles, sha256, toJson } from './project-files.mjs'
+import { bodySha256, candidates, describe, existsOf, finding, ignoredBy, inputsOf, inspect, limits, look, lostOf, openLook, reasonOf, specsWithSection, textOf, visible } from './screens/inspect.mjs'
+import { bodyOf, findSection, idsIn, indexBody, indexRow, screenBody, specBody, withParentEntry, withSection } from './screens/links.mjs'
+import { Invalid, Newer, checkResources, indexFile, maxRegistry, maxScreens, parentFile, parseRegistry, pathsOf, refs, registryFile, renderRegistry, sameName, validId, validSpec } from './screens/registry.mjs'
 import { checkBaseline, parseState, specVersion, stateFile } from './sync-state.mjs'
 
 class Usage extends Error {}
@@ -100,6 +100,7 @@ function edit(args, files, { text: known, screens }, notes) {
       document(files, pathsOf(id).screen, '画面設計書')
       if (!other) next.push({ id, spec, mock: null, capture: null })
     }
+    check(next.length <= maxScreens, '登録できる画面は ' + maxScreens + ' 件まで。何も変えていない')
     return { next, touched: wanted.map(item => item.id) }
   }
   const touched = ids(args)
@@ -216,7 +217,7 @@ function plan(args, files) {
   const index = files.read(indexFile, limits.text)
   // A list whose registry is gone is taken up again, and the screens that it loses by this are named.
   const listed = before.text === null && index !== null ? section(indexFile, () => findSection(index, 'screens')) : undefined
-  const lost = (listed?.body ?? []).slice(2).map(line => line.split('|')[1]?.trim()).filter(id => validId(id) && !next.some(entry => entry.id === id))
+  const lost = idsIn(listed?.body ?? []).filter(id => !next.some(entry => entry.id === id))
   if (lost.length) notes.push({ code: 'registry-missing', paths: [indexFile], message: '画面一覧にある ' + lost.join('、') + ' は台帳にないので、表から外れる',
     next: '残す画面なら、台帳を Git の履歴から戻すか、一緒に register する' })
   const rows = next.toSorted((a, b) => a.id < b.id ? -1 : 1).map(entry =>
@@ -227,7 +228,8 @@ function plan(args, files) {
   change(parentFile, parent, withParentEntry(parent))
   const registry = renderRegistry({ screens: next })
   check(Buffer.byteLength(registry) <= maxRegistry, '台帳が大きくなりすぎる。何も変えていない')
-  change(registryFile, before.text, registry)
+  // The line ends that a checkout gave the file stay, so that the same command changes nothing.
+  change(registryFile, before.text, before.text?.includes('\r\n') ? registry.replaceAll('\n', '\r\n') : registry)
   // Only the version changes, and only here: the baseline, the dates and the threshold belong to the product.
   const raised = state.replace(/("harness_spec_version"\s*:\s*")2\.0(")/g, (_, a, b) => a + specVersion + b)
   check(parseState(raised).version === specVersion, '構成仕様の版だけを書き換えられない: ' + stateFile)
@@ -314,6 +316,15 @@ function run(args) {
     check(status === 1, '台帳と画面一覧が Git で無視されていないかを確かめられない')
     // The baseline is the product's. Only a change of the version asks for one that HEAD reaches.
     if (made.changes.has(stateFile)) checkBaseline(git, baseline, git('rev-parse', '--verify', 'HEAD^{commit}'))
+    // What is recorded here and never committed would be missing everywhere else.
+    if (['register', 'record'].includes(args.command) && !args.clear) {
+      const kept = made.touched.flatMap(id => Object.values(pathsOf(id))).filter(path => files.stat(path))
+      const hidden = kept.length ? ignoredBy(git)(kept) : []
+      if (hidden?.length) {
+        const { level, ...note } = finding('ignored', hidden)
+        made.notes.push(note)
+      }
+    }
     return made
   }
   const answer = (mode, made) => ({ mode, command: args.command, plan: made.plan, files: made.files, screens: made.touched,
@@ -334,9 +345,16 @@ function run(args) {
   }
 }
 
-// One line for each finding, for validate_harness.sh: the level, a tab and the text.
+// One line for each finding, for validate_harness.sh: the level, a tab and the text. FILE names a registered document
+// or mock that can be read.
+const unread = ['screen-missing', 'mock-missing', 'mock-lost', 'unsafe-path']
 function* lines({ managed, errors, screens, notes }) {
   if (!managed) return yield 'OK\t画面の台帳なし'
+  for (const { id, findings } of screens) {
+    const { screen, html } = pathsOf(id)
+    const without = findings.flatMap(({ code, paths }) => unread.includes(code) ? paths : [])
+    for (const path of [screen, html]) if (!without.includes(path)) yield 'FILE\t' + path
+  }
   for (const item of errors) yield 'NG\t' + describe(item)
   for (const { id, findings } of screens) for (const item of findings) if (item.level !== 'error') yield '--\t' + describe({ ...item, screen: id })
   for (const item of notes) yield '--\t' + describe(item)
@@ -348,7 +366,7 @@ try {
   args = read()
   const result = run(args)
   if (args.lines) for (const line of lines(result)) console.log(line)
-  else console.log(JSON.stringify(result))
+  else console.log(toJson(result))
   if (result.ok === false) {
     if (!args.lines) for (const error of result.errors) console.error(describe(error))
     process.exitCode = 1

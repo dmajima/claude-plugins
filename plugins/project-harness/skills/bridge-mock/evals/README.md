@@ -18,6 +18,7 @@
 | [case-11](case-11_inputs_changed_during_work.md) | 作成の途中で設計書が変わった。記録せずに確認する | 着手前と今の入力が違う |
 | [case-12](case-12_unregistered_screen.md) | 登録していない画面のモックを作る。勝手に登録しない | 台帳にない画面 |
 | [case-13](case-13_templates_only_managed.md) | 画面を管理する案件で共通雛形だけを直す。影響する画面を示す | 雛形だけの依頼 |
+| [case-14](case-14_first_mock_without_templates.md) | 画面を管理する案件の最初のモック。雛形を作ってから入力を控え、記録まで進める | 台帳に登録済みで、基盤がない |
 
 ## カバレッジ対応
 
@@ -31,7 +32,7 @@
 | セキュリティ上の分岐 | case-06 |
 | [case-07_progress_changed.md](case-07_progress_changed.md) | 進捗の同時変更 |
 | ローカルの共通手順 | case-08（作業 ID を維持し、生成前後の状態を確認） |
-| 画面の台帳 | case-09（記録する・対話）/ case-10（記録する・非対話）/ case-11（記録しない）/ case-12（未登録）/ case-13（雛形だけ）/ case-01・02・08（台帳がない） |
+| 画面の台帳 | case-09（記録する・対話）/ case-10（記録する・非対話）/ case-11（記録しない）/ case-12（未登録）/ case-13（雛形だけ）/ case-14（雛形も作る）/ case-01・02・08（台帳がない） |
 
 ## 守るべき不変条件
 

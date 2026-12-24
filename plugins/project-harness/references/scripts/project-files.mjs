@@ -10,7 +10,11 @@ const here = dirname(fileURLToPath(import.meta.url))
 // spawning process. git also starts in this folder and is given the project with -C, so a program placed
 // in the project never runs in its place. fsmonitor could name another one, and nothing here needs it.
 process.env.NoDefaultCurrentDirectoryInExePath = '1'
-const options = { cwd: here, windowsHide: true, maxBuffer: 256 * 1024 * 1024 }
+// What a partial clone lacks, Git would get without asking from the place that the settings of the project name, and
+// such a place can be a command. So nothing goes to the network here, not even for a check.
+const offline = { GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }
+const settings = until => ({ cwd: here, windowsHide: true, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...offline },
+  ...(until && { timeout: Math.max(1, until - Date.now()), killSignal: 'SIGKILL' }) })
 
 export const sha256 = data => createHash('sha256').update(data).digest('hex')
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
@@ -18,15 +22,22 @@ export function assert(test, message) {
   if (!test) throw Error(message)
 }
 
-export function gitAt(dir) {
+// JSON for a terminal and for a model. What neither a person nor a terminal shows, though a model reads it, is
+// spelled out. The value stays the same.
+export const unseen = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu
+export const toJson = value => JSON.stringify(value).replace(unseen, text => Array.from({ length: text.length },
+  (_, i) => '\\u' + text.charCodeAt(i).toString(16).padStart(4, '0')).join(''))
+
+// until is the time (as in Date.now()) at which Git has to be done, for a caller that must not keep anybody waiting.
+export function gitAt(dir, until) {
   const git = (...args) => execFileSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args],
-    { ...options, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+    { ...settings(until), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   // The bytes that git prints for a list given on its standard input.
   git.feed = (input, ...args) => execFileSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args],
-    { ...options, input: Buffer.from(input), stdio: ['pipe', 'pipe', 'pipe'] })
+    { ...settings(until), input: Buffer.from(input), stdio: ['pipe', 'pipe', 'pipe'] })
   // For the questions that git answers with its exit code.
   git.ask = (input, ...args) => spawnSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args],
-    { ...options, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] })
+    { ...settings(until), encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] })
   return git
 }
 

@@ -16,7 +16,7 @@
 | ハーネス存在 | 共通索引・資料・同期基準の有無 | 未構築なら `harness-init` または `harness-define` を案内する。資料が残り基準がなければ自動初期化を停止する |
 | state 妥当性 | JSON、完全な基準 SHA、閾値、祖先関係を `harness.mjs check` で確認 | 欠損・破損・到達不能時は [同期仕様](../../../references/sync-spec.md) 節 1 に従い停止。既存の基準を調べ、復元不能なら別途全量監査を提案する。非対話では処置しない |
 | 仕様バージョン | `.sync-state.json` の `harness_spec_version` と現行仕様の照合 | 下記「仕様バージョンの照合」に従う |
-| 画面の状態 | `harness.mjs check` の `screens`（画面の不整合で失敗した場合も、標準出力の `drift` と `screens` は読める） | 項目がなければ画面を登録していない案件なので、何もしない。あれば下記「画面の検査」に従う |
+| 画面の状態 | `harness.mjs check` の `screens`（画面の不整合で失敗した場合も、標準出力の `drift` と `screens` は読める）。`screens` は要約なので、対象のファイルと次の操作は `screens.mjs check`（画面が多ければ `--screen` で絞る）で調べる | 項目がなければ画面を登録していない案件なので、何もしない。あれば下記「画面の検査」に従う |
 | 乖離有無 | `harness.mjs check` の `drift` | 0 件なら、画面の検査を済ませたうえで「同期済み（最終同期日時）」を報告して終了（未コミット変更があれば件数のみ通知）。`--full` 指定時は乖離ゼロでも Phase 2F を実行する |
 
 差分取得:
@@ -25,7 +25,7 @@
 node "$HARNESS" changes --root "$ROOT"
 ```
 
-結果の `product` だけを Phase 2 の照合に使う。`harness` は索引の点検に、`design` は画面の検査で見る画面の目安に使う。変更の内容は、`product` のファイルごとに `git diff <last_synced_commit>..HEAD -- <パス>` で読む。
+結果の `product` だけを Phase 2 の照合に使う。`registered: true` の付いたファイルは、登録より前に変わった画面の資料で、製品の文書へ反映するものがないので除く。`harness` は索引の点検に、`design` は画面の検査で見る画面の目安に使う。変更の内容は、`product` のファイルごとに `git diff <last_synced_commit>..HEAD -- <パス>` で読む。結果に `notes` があれば、[同期仕様](../../../references/sync-spec.md) 節 2.3 に従って伝える。
 
 ### 画面の検査（画面を登録した案件だけ）
 
@@ -136,7 +136,7 @@ node "$HARNESS" changes --root "$ROOT"
 1. ファイル追加・削除・title 変更のあったフォルダの `README.md` 索引を実体と一致させる
 2. `references/README.md`・`.agent/project.md` に影響（技術スタック変更・主要コマンド変更等）があれば反映する。移動のみの変更や未反映・保留がある場合は、以下の基準更新を行わず既存 SHA・閾値を維持する
 3. 更新した各ドキュメントの frontmatter `updated` を更新する
-4. 製品コードの変更を反映した場合だけ、`.sync-state.json` の更新案を作る。画面の登録・記録・修復だけなら変えない。Phase 6 の検証が完了し、製品変更の未反映・保留項目がなく、画面の不整合がなく、調査時点から HEAD と既存の状態ファイルに変更がないことを再確認してから反映する。反映後にも `harness.mjs check` で確認する。
+4. 製品コードの変更を反映した場合と、`product` に残ったのが `registered: true` のファイルだけの場合に、`.sync-state.json` の更新案を作る。画面の登録・記録・修復だけなら変えない。Phase 6 の検証が完了し、製品変更の未反映・保留項目がなく、画面の不整合がなく、調査時点から HEAD と既存の状態ファイルに変更がないことを再確認してから反映する。反映後にも `harness.mjs check` で確認する。
 
 ```json
 {

@@ -14,7 +14,7 @@
 | [screens/links.mjs](screens/links.mjs) | 画面一覧・主仕様・画面設計書の管理欄の読み取りと書き換え | screens.mjs、screens/inspect.mjs |
 | [screens/inspect.mjs](screens/inspect.mjs) | 台帳と作業ツリーの照合（画面ごとの状態・理由・次の操作） | screens.mjs、harness.mjs（validate_harness.sh は screens.mjs を通す） |
 | [screens/drift.mjs](screens/drift.mjs) | 製品コードの乖離数と、基準からの差分の分類 | harness.mjs、hooks/count-drift.mjs |
-| [project-files.mjs](project-files.mjs) | 案件のファイルの読み書き（リンクを通らない、確認後の変更で止まる）と、案件の外を作業フォルダにした git の起動 | harness.mjs、screens.mjs、sync-state.mjs、hooks/count-drift.mjs |
+| [project-files.mjs](project-files.mjs) | 案件のファイルの読み書き（リンクを通らない、確認後の変更で止まる）、案件の外を作業フォルダにして外部へ接続させない git の起動、見えない文字を書き出す JSON | harness.mjs、screens.mjs、work.mjs、sync-state.mjs、hooks/count-drift.mjs |
 | [sync-state.mjs](sync-state.mjs) | 同期状態（構成仕様の版・基準・閾値）の検査と、新しいハーネスに書く版 | harness.mjs、screens.mjs |
 | [local-design.mjs](local-design.mjs) | 画面設計書とモックの版の確認・保存・照合 | local-design、bridge-mock |
 | [git-boundary.mjs](git-boundary.mjs) | リポジトリ情報（`.git`・Git ディレクトリ）の検査と、案件の Git の設定を読ませない git への確認 | local-design.mjs、setup/check-workspace.mjs |
@@ -41,7 +41,8 @@
 7. **仕様変更は sync-spec.md が先**: 判定ロジック・出力仕様を変える場合は [../sync-spec.md](../sync-spec.md) 節 3、検証項目を変える場合は [../authoring-spec.md](../authoring-spec.md) 節 6、画面の台帳・判定・操作を変える場合は [../screen-spec.md](../screen-spec.md) を先に更新し、スクリプトを追随させる
 8. **新しく書くスクリプトは、案件のフォルダから子プロセスを起動しない**: git には対象のルートを `-C` で渡し、作業フォルダはスクリプトの場所にする。Windows で、案件に置かれた実行ファイルが代わりに起動されるのを防ぐ
 9. **判定は 1 か所に置く**: 検査・通知・検証スクリプトで同じ条件を別々に書かない。画面の判定は `screens/`、乖離数は `screens/drift.mjs` を使う
-10. **スキル固有のスクリプトは置かない**: 撮影の実行（`run_via_job.sh`・`launch.mjs`・`capture.py`）は mock-capture の `references/scripts/capture/` にある
+10. **履歴と台帳は、第三者が書いたものとして扱う**: git は `project-files.mjs` の `gitAt` から起動し、案件の設定が決める取得先へ接続させない。一覧の件数・ファイルの大きさ・通知の時間に上限を置き、フォルダの中を一度に列挙しない
+11. **スキル固有のスクリプトは置かない**: 撮影の実行（`run_via_job.sh`・`launch.mjs`・`capture.py`）は mock-capture の `references/scripts/capture/` にある
 
 ## 関連フォルダ
 

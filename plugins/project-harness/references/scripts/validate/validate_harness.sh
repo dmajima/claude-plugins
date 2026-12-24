@@ -171,14 +171,26 @@ else
     pass "未置換プレースホルダなし"
 fi
 
+# 画面の検査は screens.mjs に任せる。結果は [9] で示し、[7] では FILE の行（登録済みで読める画面設計書とモック）を使う。
+screens=$(node "$(dirname "${BASH_SOURCE[0]}")/../screens.mjs" check --root "$target" --lines 2>/dev/null) || :
+
 # --- 7. 秘匿値パターンの混入 ---
 # パターンは authoring-spec.md 節 2 の表と対応させて維持する（表を変更したら本パターンも追随）。
 # password/pwd の値部は ASCII 印字 4 文字以上に限定し、「password: 環境変数から取得」等の説明文を誤検出しない。
 report "[7] 秘匿値パターン"
 # password/pwd は大文字小文字を問わず検出する（DB_PASSWORD= 等の全大文字形を含む。authoring-spec 節 2 の宣言どおり）。
 # 値部は「< で始まらない ASCII 印字 4 文字以上」に限定し、<REDACTED> / <設定値> と日本語説明文を誤検出しない。
-secret_pat='(sk-[A-Za-z0-9]{16,}|gh[opusr]_[A-Za-z0-9]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{16,}|-----BEGIN [A-Z ]*(PRIVATE KEY|CERTIFICATE|PGP)|[Aa]uthorization:[[:space:]]*(Bearer|Basic)[[:space:]]+[A-Za-z0-9._~+/=-]{8,}|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd][[:space:]]*[:=][[:space:]]*[^<[:space:]][A-Za-z0-9!-~]{3,}|[Pp][Ww][Dd][[:space:]]*[:=][[:space:]]*[^<[:space:]][A-Za-z0-9!-~]{3,})'
+token_pat='sk-[A-Za-z0-9]{16,}|gh[opusr]_[A-Za-z0-9]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{16,}'
+secret_pat='('"$token_pat"'|-----BEGIN [A-Z ]*(PRIVATE KEY|CERTIFICATE|PGP)|[Aa]uthorization:[[:space:]]*(Bearer|Basic)[[:space:]]+[A-Za-z0-9._~+/=-]{8,}|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd][[:space:]]*[:=][[:space:]]*[^<[:space:]][A-Za-z0-9!-~]{3,}|[Pp][Ww][Dd][[:space:]]*[:=][[:space:]]*[^<[:space:]][A-Za-z0-9!-~]{3,})'
 sec=$(grep -rlE "$secret_pat" "$refs_root" "$harness_root/project.md" 2>/dev/null || true)
+# 登録した画面設計書とモックは、形で分かる鍵とトークンだけを調べる。パスワードや証明書の語は画面の項目名や入力例と重なる。
+# 前の文字も見て、埋め込んだ画像（base64）の途中にたまたま現れる並びを除く。
+files=$(printf '%s\n' "$screens" | grep $'^FILE\t' | cut -f 2-)
+if [ -n "$files" ]; then
+    shown=$(cd "$target" && printf '%s\n' "$files" | tr '\n' '\0' |
+        xargs -0 grep -lE "(^|[^A-Za-z0-9+/_-])($token_pat|-----BEGIN [A-Z ]*PRIVATE KEY)" -- 2>/dev/null || true)
+    [ -n "$shown" ] && sec="${sec:+$sec$'\n'}$shown"
+fi
 if [ -n "$sec" ]; then
     # ヒアストリングで回す（パイプのサブシェルだと violations 加算が失われるため）。1 ファイル = 1 違反として数える
     while IFS= read -r f; do
@@ -237,7 +249,7 @@ done < <(find "$refs_root" -name '*.md' -type f -print0)
 # --- 9. 画面の管理（screen-spec.md。画面を登録していない案件には何も求めない） ---
 # 判定は harness.mjs の check と同じモジュールに任せる。HEAD がない案件（初回コミット前）でも動く。
 report "[9] 画面の管理"
-if ! screens=$(node "$(dirname "${BASH_SOURCE[0]}")/../screens.mjs" check --root "$target" --lines 2>/dev/null) && [ -z "$screens" ]; then
+if [ -z "$screens" ]; then
     # 答えがないときだけの扱い。不整合の終了コードには、下の行が付いてくる。
     if [ -e "$refs_root/design/screens.json" ]; then
         fail "画面の台帳を検査できない（Node.js 22 以上が必要）"
@@ -249,6 +261,7 @@ while IFS=$'\t' read -r level text; do
     case "$level" in
         NG) fail "$text" ;;
         OK) pass "$text" ;;
+        FILE) ;;
         ?*) report "  --  $text" ;;
     esac
 done <<< "$screens"
