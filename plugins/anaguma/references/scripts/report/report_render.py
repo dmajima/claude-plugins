@@ -976,21 +976,23 @@ class Report(sections.ReportSections):
     def main_task(self, group):
         """指摘で先に行うことと、その対象の指摘 (NEED_FIX・NEED_CONFIRM・NEED_RECHECK か None, 指摘の並び)。優先対応事項・対応の目安・診断担当者の
         対応事項は、どれもこれを使う（重ねたり、食い違ったりしないように）。
-        未対応で追跡済み以上のものがあれば修正 → KEV に載った推定のものがあれば推定の確認（該当するか分からなくても急ぐ。同じ部品のほかの推定も一緒に
-        確認する）→ 修正確認待ちだけなら再確認 → 推定だけなら推定の確認"""
+        未対応で追跡済み以上のものがあれば修正。無ければ、KEV に載った推定の確認（該当するか分からなくても急ぐ。同じ部品のほかの推定も一緒に確認する）と、
+        修正確認待ちの再確認のうち、重大度の高い方（同じなら推定の確認）。どちらも無ければ、推定の確認"""
         firm = self.firm_views(group)
         waiting = [view for view in group.views if findings_mod.is_waiting(view)]
         if any(view["state"] == "open" for view in firm):
             return findings_mod.NEED_FIX, firm
-        if any(self.is_kev(view) for view in waiting):
+        listed = [view for view in waiting if self.is_kev(view)]
+        if listed and not (firm and severity.order_rank(findings_mod.level_of(firm)) > severity.order_rank(findings_mod.level_of(listed))):
             return findings_mod.NEED_CONFIRM, waiting
         if firm:
             return findings_mod.NEED_RECHECK, firm
         return (findings_mod.NEED_CONFIRM, waiting) if waiting else (None, [])
 
     def weighed_views(self, group):
-        """優先対応事項の並びと重大度、対応の目安を決める指摘: 先に行うことの対象と、KEV に載った推定のもの（High として扱うため）"""
-        chosen = frozenset(view["id"] for view in self.main_task(group)[1])
+        """優先対応事項の並びと重大度、修正の目安を決める指摘: 確度が追跡済み以上のもの（先に行うことの対象でなくても入れる。一覧の重大度と順に
+        そろえるため）と、KEV に載った推定のもの（High として扱うため）、先に行うことの対象"""
+        chosen = frozenset(view["id"] for view in self.firm_views(group) + self.main_task(group)[1])
         return [view for view in group.views if view["id"] in chosen or (findings_mod.is_waiting(view) and self.is_kev(view))]
 
     @staticmethod
@@ -1024,7 +1026,7 @@ class Report(sections.ReportSections):
 
     def recommended(self):
         """優先対応事項にする指摘: 対応が必要で、確度が追跡済み以上か KEV に載った該当箇所がある親と、先に行うことの対象 [(親, 指摘の並び)]。並びは、
-        weighed_views の並び順（修正確認済みの指摘と、KEV に載っていない推定の指摘は、順を上げない）"""
+        weighed_views の並び順（修正確認済みの指摘は順を上げない。KEV に載っていない推定の指摘は、推定の確認を先に行う親でだけ数える）"""
         ranks = dict((view["id"], rank) for rank, view in enumerate(self.listed))
         out = [(group, self.main_task(group)[1]) for group in self.main_groups]
         return sorted((item for item in out if item[1]), key=lambda item: min(ranks[view["id"]] for view in self.weighed_views(item[0])))

@@ -252,6 +252,15 @@ class Behaviour(HtmlCase):
         self.assertIn("<dd>部品の更新・置き換え</dd>", unsure)
         self.assertIn("<dd>次のリリースまで</dd>", unsure)
 
+    def test_level_of_the_priority_matches_the_list(self):
+        """KEV に載った Critical が修正確認待ちで、同じ部品に KEV の推定が未対応のとき: 優先対応事項の重大度の印は、一覧と同じ"""
+        pending = {"state": "fix_pending", "regression": {"result": "indeterminate", "reasons": ["NO_ENV"]}}
+        first = {"n": 1, "path": "package.json", "line": [3, 3], "area": "deps", "viewpoint": "VP-INC-FW-01", "level": "low", "package": dict(PACKAGE, epss=None)}
+        second = dict(first, n=2, confidence="tentative", package=dict(PACKAGE, epss=None, advisory="GHSA-j8r2-6x86-q33q"))
+        page = self.render({"asset": "self", "findings": [dict(first, **pending), second]})[1]
+        self.assertEqual(re.findall(r'<li class="s-([a-z]+)"><p class="no">', part_of(page, "priority")), ["critical"])
+        self.assertEqual(re.findall(r'<tr class="s-([a-z]+)" data-f="f1">', part_of(page, "list")), ["critical"])
+
     def test_filter_values(self):
         """絞り込みの選択肢は、該当箇所の属性の値とちょうど同じ（選べない値があると、その箇所だけを出せない）。初めは何も選んでいない（全部を
         表示する）。値が 1 つしか無い欄は出さない"""

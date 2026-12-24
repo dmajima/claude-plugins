@@ -56,6 +56,7 @@ UNSEEN_LABELS = {
 UNSEEN_OF = {"static": "コードの指摘", "config": "設定の指摘"}  # 上の文が、どの分野の指摘の話か
 # 依存は、勧告ごとに根拠が違う（使っている所まで追跡したか、名前と版の一致だけか）ので、指摘ごとに書く
 DEPS_TRACED = "影響する機能を呼び出す所を、コードで追跡しました（動かしての確認はしていません）。"
+DEPS_LOST = "前の診断か検証で追跡済みとしましたが、今の分析には、影響する機能を呼び出す所の照合済みの記録がありません。今も使っているかは確認していません。"
 DEPS_UNSEEN = "名前と版の一致だけに基づきます。影響する機能が実際に呼ばれるか（到達性）は確認していません。"
 EVIDENCE_LABELS = {
     "none": "引用の記録がありません",
@@ -616,9 +617,10 @@ class FindingContent(object):
             ("状態", self.r.state_tally(spots)),
         ]
         rows += list(zip(HANDLING_HEADS, content.handling)) if content.handling else []
-        raised = _distinct(
-            RAISED_LABELS.get(item, item) for view in group.views for item in (view["finding"].get("severity") or {}).get("raised_by") or []
-        )
+        # 台帳の raised_by は、重大度が上がったときにしか書き換わらない。並び順と同じく、今の照会元の記録から決める
+        found = [view["finding"] for view in unresolved(group.views)]
+        raised = [RAISED_LABELS["kev"]] if any(severity.kev_listed(finding) for finding in found) else []
+        raised += [RAISED_LABELS["epss"]] if any(severity.epss_score(finding) is not None for finding in found) else []
         if raised:
             rows.append((RAISED_LABEL, _join(raised)))
         return rows
@@ -688,13 +690,17 @@ class FindingContent(object):
 
     @staticmethod
     def reach_items(group):
-        """依存の、使っている所をどこまで確かめたか（経路を追跡した勧告と、名前と版の一致だけの勧告を分ける）"""
-        traced, matched = [], []
+        """依存の、使っている所をどこまで確かめたか（経路を追跡した勧告・確度は追跡済みだが今の分析に経路が無い勧告・名前と版の一致だけの勧告を
+        分ける）"""
+        told = dict((note, []) for note in (DEPS_TRACED, DEPS_LOST, DEPS_UNSEEN))
         for view in unresolved(group.own_views()):
-            (traced if severity.applies(view["finding"]) else matched).append((view["finding"].get("source") or {}).get("advisory_id") or view["id"])
-        if not traced or not matched:
-            return [Text(DEPS_TRACED if traced else DEPS_UNSEEN)]
-        return [Text("%s: %s" % (_join(_distinct(ids)), note)) for ids, note in ((traced, DEPS_TRACED), (matched, DEPS_UNSEEN))]
+            finding = view["finding"]
+            note = DEPS_TRACED if severity.applies(finding) else DEPS_LOST if severity.traced(finding) else DEPS_UNSEEN
+            told[note].append((finding.get("source") or {}).get("advisory_id") or view["id"])
+        used = [note for note in (DEPS_TRACED, DEPS_LOST, DEPS_UNSEEN) if told[note]]
+        if len(used) == 1:
+            return [Text(used[0])]
+        return [Text("%s: %s" % (_join(_distinct(told[note])), note)) for note in used]
 
     def impact_items(self, group):
         """想定される影響: 親の観点（依存は勧告）の文。あわせて当たる観点の文は、分けて添える（親の文と取り替えない）"""

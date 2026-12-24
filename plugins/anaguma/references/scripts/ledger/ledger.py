@@ -1720,10 +1720,9 @@ def _process_agent(ingest, doc, packet):
 
 def _keep_known_kev(before, after):
     """KEV の掲載を確かめられなかった再検出では、前に確かめた「掲載あり」を残す（照会の失敗で、重大度の引き上げを黙って消さないため。前の
-    カタログの版も残るので、いつの一覧かは分かる）"""
-    known = (before or {}).get("kev") or {}
-    if known.get("listed") is True and (after.get("kev") or {}).get("listed") is None:
-        return dict(after, kev=copy.deepcopy(known))
+    カタログの版も残るので、いつの一覧かは分かる）。未掲載と分かったときと、CVE が無くて一覧の対象でないときは、残さない"""
+    if severity.kev_listed({"source": before}) and severity.kev_unknown({"source": after}):
+        return dict(after, kev=copy.deepcopy(before["kev"]))
     return after
 
 

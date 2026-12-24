@@ -282,7 +282,7 @@ class Fixture(object):
         finding["detection"]["condition"] = {
             "kind": "advisory", "path": path, "ecosystem": package["ecosystem"], "name": name, "version": version, "advisory_id": advisory,
         }
-        raised = (["kev"] if package.get("kev") is True else []) + (["epss"] if package.get("epss") is not None else [])
+        raised = package.get("raised_by", (["kev"] if package.get("kev") is True else []) + (["epss"] if package.get("epss") is not None else []))
         finding["severity"] = {
             "level": item.get("level", "high"),
             "source": "advisory",

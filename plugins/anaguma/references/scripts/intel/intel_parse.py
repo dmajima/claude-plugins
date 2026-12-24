@@ -749,12 +749,14 @@ def annotate_exploitation(advisory, kev, epss, today):
 
     kev: None（フィードを取得できなかった）か {"doc", "index", "fetched_at", "freshness"}
     epss: CVE → parse_epss の 1 件（無い CVE は unknown として扱う）か None
-    KEV を確かめられなかった勧告は kev_status=unknown（「未掲載」と読ませない）、CVE の無い勧告は not_applicable。"""
+    KEV を確かめられなかった勧告は kev_status=unknown（「未掲載」と読ませない）、CVE の無い勧告は not_applicable。詳細を取れなかった勧告は、CVE が
+    あるかも分からないので、KEV は unknown にする（重大度に効くので、「対象でない」と読ませない）。"""
     out = dict(advisory)
     cves = advisory_cves(advisory)
     out["cves"] = cves
     if not cves:
-        out.update({"kev_status": "not_applicable", "kev": None, "epss_status": "not_applicable", "epss": None})
+        kev_status = "unknown" if advisory.get("detail_status") == "unavailable" else "not_applicable"
+        out.update({"kev_status": kev_status, "kev": None, "epss_status": "not_applicable", "epss": None})
         return out
     if kev is None:
         out["kev_status"] = "unknown"

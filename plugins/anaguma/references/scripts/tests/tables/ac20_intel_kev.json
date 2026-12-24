@@ -104,6 +104,18 @@
       "title": "別名の複数の CVE のどれかが掲載なら掲載",
       "input": {"advisory_cves": ["CVE-2024-0001", "CVE-2021-44228"], "kev": {"catalogVersion": "2026.11.20", "released_days_ago": 0, "vulnerabilities": [{"cveID": "CVE-2021-44228"}]}},
       "expect": {"kev_status": "listed", "kev": {"cve": "CVE-2021-44228"}}
+    },
+    {
+      "id": "ac20-kev-016",
+      "title": "詳細を取れなかった勧告は、CVE があるかも分からない → unknown（対象外と読ませない）",
+      "input": {"advisory_cves": [], "detail_status": "unavailable", "kev": {"catalogVersion": "2026.11.20", "released_days_ago": 0, "vulnerabilities": [{"cveID": "CVE-2021-44228"}]}},
+      "expect": {"kev_status": "unknown", "kev": null}
+    },
+    {
+      "id": "ac20-kev-017",
+      "title": "詳細を取れなくても、ID そのものが CVE なら掲載を確かめられる",
+      "input": {"advisory_cves": ["CVE-2021-44228"], "detail_status": "unavailable", "kev": {"catalogVersion": "2026.11.20", "released_days_ago": 0, "vulnerabilities": [{"cveID": "CVE-2021-44228"}]}},
+      "expect": {"kev_status": "listed", "kev": {"cve": "CVE-2021-44228"}}
     }
   ]
 }

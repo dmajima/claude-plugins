@@ -318,7 +318,8 @@ class DepsIngest(IngestBase):
 
     def test_listed_in_kev_from_the_lookup_to_the_level(self):
         """照会の結果の KEV の掲載が台帳に入り、重大度に効く。呼び出す所を照合できれば critical。呼び出しの記録が無くなった再検出は、確度が下がらなく
-        ても high。KEV を確かめられなかった再検出では、前に確かめた掲載を残す（照会の失敗で、重大度を黙って下げない）。未掲載と分かれば、残さない"""
+        ても high。KEV を確かめられなかった再検出では、前に確かめた掲載を残す（照会の失敗で、重大度を黙って下げない）。未掲載と分かったときと、CVE が
+        無くて KEV の対象でないと分かったときは、残さない"""
         self.env.write_target("requirements.txt", "requests==2.31.0\n")
         self.env.write_target("src/pay.py", "import requests\n\n\ndef pay():\n    return requests.get(URL, verify=False)\n")
         detail = {"date_added": "2026-01-15", "due_date": "2026-02-05", "catalog_version": "2026.11.20"}
@@ -326,6 +327,7 @@ class DepsIngest(IngestBase):
         rows = (
             ("listed", flow, True, "firm", "critical"), ("listed", [], True, "firm", "high"), ("unknown", flow, True, "firm", "critical"), ("unknown", [], True, "firm", "high"),
             ("not_listed", flow, False, "firm", "medium"), ("unknown", flow, None, "firm", "medium"),
+            ("listed", flow, True, "firm", "critical"), ("not_applicable", flow, None, "firm", "medium"), ("unknown", flow, None, "firm", "medium"),
         )
         for number, (status, dataflow, listed, confidence, expected) in enumerate(rows, 4):
             with self.subTest(number=number, status=status, flow=bool(dataflow)):
@@ -340,7 +342,8 @@ class DepsIngest(IngestBase):
                 name = "p%04d" % number
                 self.ingest(support.output_doc(name, [item], agent="dependency-analyst"), packet_id=name, packet=packet)
                 finding = list(self.view()["findings"].values())[0]
-                self.assertEqual((finding["source"]["kev"]["listed"], finding["confidence"]["level"], severity.level_of(finding)), (listed, confidence, expected))
+                self.assertEqual(((finding["source"]["kev"] or {}).get("listed"), finding["confidence"]["level"], severity.level_of(finding)), (listed, confidence, expected))
+                self.assertEqual(severity.kev_unknown(finding), status == "unknown" and listed is None)
                 self.assertEqual(finding["severity"]["level"], "medium")
 
     def test_compromised_entry_from_packet_packages(self):

@@ -242,6 +242,12 @@ def kev_unknown(finding):
     return isinstance(kev, dict) and kev.get("listed") is None
 
 
+def epss_score(finding):
+    """EPSS の値（照会元の値。無ければ None）"""
+    value = ((finding.get("source") or {}).get("epss") or {}).get("score")
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
 def traced(finding):
     """確度が追跡済み以上の指摘か"""
     return (finding.get("confidence") or {}).get("level") in TRACED
@@ -272,8 +278,7 @@ def level_of(finding):
 def priority_key(finding):
     """並び順（重大度 → KEV の掲載 → EPSS の値）。重大度は order_rank の順（未分類・未評価は High の後で、Medium と Low より前）。KEV と EPSS は、
     同じ重大度の中の順にだけ使う（重大度の低い物を、高い物より先に並べない）"""
-    source = finding.get("source") or {}
     kev = 0 if kev_listed(finding) else 1
-    epss = (source.get("epss") or {}).get("score")
-    score = -(epss if isinstance(epss, (int, float)) and not isinstance(epss, bool) else -1.0)
+    epss = epss_score(finding)
+    score = -(epss if epss is not None else -1.0)
     return (-order_rank(level_of(finding)), kev, score, finding.get("finding_id") or "")
