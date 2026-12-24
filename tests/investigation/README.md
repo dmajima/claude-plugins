@@ -37,7 +37,7 @@ node --test "tests/investigation/*.test.mjs"
 | ホスト | `references/hosts/` に手引きを足す。ほかに、SKILL.md 2 つの参照、`roles.md` の担当の名前、同梱の置き場所（`scan.mjs` の `ownIn`）、クラウドの見分け（`store.mjs` の `inCloud`）、同梱の手順（プラグインの README）を直す |
 | 担当、スキル | `scan.mjs` の `OWN` に名前を足す。足さないと、同梱したリポジトリの検索に手順書の記入例が出る。手引きは `roles.md`、`references/CLAUDE.md` |
 | 確度の規則 | [confidence.md](../../plugins/investigation/references/confidence.md) を先に直し、`store.mjs` の `RULES` を上げる。過去の台帳を開くと、規則が違うことが表示される。支持が何に対するものか（`level.mjs` の `pinOf`）を変えるときは、`ledger.rules` で分け、前の版の台帳の支持を残す |
-| 引用のまわりの決め方（`outline.mjs`、`comments.mjs`）、伏せる範囲（`mask.mjs`、`spans.mjs`、`secrets.mjs`） | `outline.mjs` の `READING` を上げる。上げないと、コミットされていない内容の引用と検索が、変わっていないのに「まわりが変わった」と出る。上げると、前の版の記録は「照合できない」になり、ファイルが変わっていれば有力までになる。そのたびに過去の台帳の値打ちが下がるので、小さな直しはまとめる。コミットに版がある引用は、その版を今の規則で読み直せば比べられる（まだ作っていない） |
+| 引用のまわりの決め方（`outline.mjs`、`comments.mjs`）、伏せる範囲（`mask.mjs`、`spans.mjs`、`secrets.mjs`） | `outline.mjs` の `READING` を上げる。上げないと、コミットされていない内容の引用と検索が、変わっていないのに「まわりが変わった」と出る。上げても、コミットに版がある引用は、その版を今の規則で読み直して比べる（`place.mjs` の `compare`）。検索と、コミットされていない内容の引用は「照合できない」になり、ファイルが変わっていれば有力までになる。そのたびに過去の台帳の値打ちが下がるので、小さな直しはまとめる |
 | コメントの読み方（`comments.mjs`） | 公開された大きなリポジトリで、言語の解析器の答えと比べる。コードをコメントと読むと、その行の変化が「コメントの変化」になってしまう。例: JavaScript は acorn、Python は `tokenize` と `ast`、C# と PowerShell は PowerShell 7 に付いている解析器、シェルは、コメントを消した写しと `bash --pretty-print` の出力 |
 | まとまりの見分け（`outline.mjs`） | 公開されたコードで、言語の構文木から「同じ関数」と「別の関数」を決め、1 語ずつ変えて、見落としと誤反応を変更の前後で数える。1 つの書き方を直すと、ほかの書き方が崩れることがある |
 | 変化の知らせ | 見分けの規則は必ず何かを見落とす。どの規則に載らない変化も、`place.mjs` の `kindOfChange` が全文の比較で知らせる（引用、コミット、検索のどれも）。伏せた値を比べる版がないことは、ほかの変化が見つかっても必ず添える（`code+veiled`）。この知らせを条件付きにしない。知らせの文を足したら、[照合の結果の読み方](../../plugins/investigation/references/recheck.md) の表に扱いを足す |

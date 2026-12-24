@@ -56,7 +56,7 @@
 | `this folder has no history any more` | 履歴のないフォルダでは、版を固定した引用とコミットの引用を、今とは比べられない | 照合していないとする |
 | `not compared: C1 (E1, E2)` | かっこの中の根拠に頼る主張 | この行では決めない。`E1` と `E2` の行の扱いで決まる |
 | `E1 not compared` `S1 not compared` | リポジトリが手元にない | 今の場所を利用者に聞き、`repos` の同じ名前に書いて（`add`）照合し直す。`the copy of … is gone` も出ていれば、その行のコマンドで取り直す |
-| `an older version of the plugin recorded it` `S1 was recorded by an older version` | 前の版のプラグインの記録で、変わったファイルのまわりを比べられない | 違いを見て、引用した箇所と、示されたファイルの行を読み直す。意味が変わっていれば影響あり |
+| `an older version of the plugin recorded it` `S1 was recorded by an older version` | 前の版のプラグインの記録で、引用した版もコミットになく、変わったファイルのまわりを比べられない | 違いを見て、引用した箇所と、示されたファイルの行を読み直す。意味が変わっていれば影響あり |
 
 ほかに、次の行が出ることがある。
 

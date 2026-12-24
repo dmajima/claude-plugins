@@ -105,6 +105,8 @@ export function compare(item, path, bytes, old, memory) {
   const was = wholeOf(old, item.encoding)
   // The file is the one that was quoted, whatever this version of the plugin makes of it.
   if (was && was.text === wholeOf(bytes, item.encoding)?.text) return { state: 'same', lines: item.lines }
+  // An older version of the plugin read what stands around a quotation in another way. The version it was taken from can be read once more.
+  if (was && !isComparable(item.unit, item.unit)) { const { lines } = linesOf(path, old, item.encoding); item = { ...item, scope: scopeOf(lines, firstWritten(lines, item.lines), path), ...contextOf(lines, item.lines, path) } }
   const readings = [undefined, item.encoding].flatMap(name => { try { return [linesOf(path, bytes, name)] } catch (error) { if (error instanceof InputError) return []; throw error } })
   if (!readings.length) contentOf(path, bytes)
   const placed = readings.map(({ lines, encoding }) => ({ encoding, all: lines, ...place(lines, item) }))
@@ -130,7 +132,7 @@ export function compare(item, path, bytes, old, memory) {
   if (isKept === false && isComparable(now.unit, item.unit) && isAsBefore('unit', () => bareUnit(is.lines, found.lines, path), () => bareUnit(was.lines, item.lines, path)) === false) return { ...found, state: 'around', note: 'a hidden value in the same function or section changed' }
   // The rules above may miss something. So whatever they make of the file: when one sign in it is another one, that is told.
   const elsewhere = kindOfChange(item, now, isKept)
-  // Older versions of the plugin looked at other lines, or at none. Unless the whole file is the same, nobody knows what they stood for.
+  // Without that version nobody knows what the older record stood for, unless the whole file is the same.
   if (elsewhere && !isComparable(now.unit, item.unit)) return { ...found, blind: true, note: 'an older version of the plugin recorded it, so the lines around it cannot be compared' }
   const hint = elsewhere && { elsewhere }
   if (isSame === undefined) return { ...found, ...hint, note: 'its hidden part cannot be compared' }

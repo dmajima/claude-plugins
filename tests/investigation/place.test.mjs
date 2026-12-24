@@ -72,8 +72,9 @@ test('what an older version recorded is not said to be the same all around', () 
   const look = (item, text, old = null) => { const { state, blind, elsewhere } = compare(item, 'a.cs', Buffer.from(text), old); return [state, blind, elsewhere] }
   for (const older of [{ unit: '0123456789ab', scope: '0123456789ab' }, { unit: undefined, scope: undefined, rest: undefined }]) {
     const item = { ...whole, ...older }
-    // Nobody can tell what changed, unless the whole file is the same or the version it was taken from is still there and equal.
-    assert.deepEqual([look(item, now), look(item, cs, Buffer.from(cs)), look(item, now, Buffer.from(cs))], [['same', true, undefined], ['same', undefined, undefined], ['same', true, undefined]])
+    // Nobody can tell what changed, unless the version it was taken from is still there. Read once more, it says as much as a record of today.
+    const inside = cs.replace(lines[from - 1], '    total = 0;\n' + lines[from - 1]); assert.notEqual(inside, cs)
+    assert.deepEqual([look(item, now), look(item, cs, Buffer.from(cs)), look(item, now, Buffer.from(cs))], [['same', true, undefined], ['same', undefined, undefined], ['same', undefined, 'code']]); assert.deepEqual(look(item, inside, Buffer.from(cs)), look(whole, inside)); assert.equal(look(whole, inside)[0], 'around')
   }
   assert.deepEqual([look(whole, now), look({ ...whole, unit: 'x' }, cs)], [['same', undefined, 'code'], ['same', undefined, undefined]])
 })

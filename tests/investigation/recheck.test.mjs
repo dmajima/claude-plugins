@@ -495,7 +495,8 @@ describe('recheck', { concurrency: 8 }, () => {
   test('a report is not replaced when nobody can tell any more whether its answer holds', async () => {
     const root = project(), t = await open(root); await t.add(base); await t.do('brief', '--for', 'claim-refuter'); assert.match(await t.add({ reviews: [result('B1', 'C1', 'upheld')] }), /^Q1 .* answered confirmed$/m); await t.do('report')
     rewrite(t, ledger => { for (const key of ['unit', 'scope', 'rest', 'whole']) delete ledger.evidence[0][key] }); assert.match(await t.do('recheck'), /^Q1 answered confirmed against the current files$/m)
-    put(root, 'src/Shipping.cs', source + '// more\n'); assert.match(await t.do('recheck'), /^E1 same: src\/Shipping\.cs:4-6 \(an older version of the plugin recorded it, .+\)$/m)
+    // The version that was quoted is read once more. Without it nobody can tell.
+    put(root, 'src/Shipping.cs', source + '// more\n'); assert.match(await t.do('recheck'), /^src\/Shipping\.cs has other remarks, blanks or looks than before, as far as anybody can tell, outside E1$/m); rewrite(t, ledger => { ledger.evidence[0].commit = '1'.repeat(40) }); assert.match(await t.do('recheck'), /^E1 same: src\/Shipping\.cs:4-6 \(an older version of the plugin recorded it, .+\)$/m)
     await t.refuse(/report\.md is kept, because nobody can tell whether the sources changed after it was made \(E1 cannot be compared\) and Q1 would fall to likely\./, 'report')
   })
 
