@@ -979,21 +979,30 @@ def _advisory_elements(session, finding):
     ids.discard(None)
     known = _compromised_entries()
     unlisted = known is None and str(condition.get("advisory_id")).startswith(knowledge.COMPROMISED_PREFIX)  # 一覧との一致の指摘なのに、一覧を読めない
-    elements = []
+    judged, elements = {}, []
     for entry in sorted(entries, key=lambda item: (item.get("line") or 0, str(item.get("version")))):
         line = entry.get("line") if isinstance(entry.get("line"), int) and not isinstance(entry.get("line"), bool) else None
-        lines = [(line, line)] if line else []
-        if entry.get("version") == version:
-            element = _element(rel, R, "vulnerable_version_remains", lines=lines, kind="advisory")
-        else:
-            verdict, basis, code = (U, "version_changed", "REMATCH_FAILED") if unlisted else _requery(session, ecosystem, entry, ids, known or [])
-            element = _element(rel, verdict, basis, code, lines=lines, kind="advisory")
-        # 今の版と、当たる侵害版の一覧の項目（別の事案の侵害された版に変わっていても、報告書が知らせられるように。一覧を読めなければ空）
-        listed = sorted(set(match["entry_id"] for match in intel_parse.match_compromised_deps(known or [], [entry])))
-        elements.append(dict(element, version=entry.get("version"), listed=listed))
-        if len(elements) >= ELEMENTS_MAX:
-            break
-    return elements
+        found = (entry.get("name"), entry.get("version"))
+        if found not in judged:  # 判定は版だけで決まるので、同じ版の入れ子では使い回す
+            if entry.get("version") == version:
+                verdict = (R, "vulnerable_version_remains", None)
+            else:
+                verdict = (U, "version_changed", "REMATCH_FAILED") if unlisted else _requery(session, ecosystem, entry, ids, known or [])
+            # 今の版と、当たる侵害版の一覧の項目（別の事案の侵害された版に変わっていても、報告書が知らせられるように。一覧を読めなければ空）
+            judged[found] = verdict, sorted(set(match["entry_id"] for match in intel_parse.match_compromised_deps(known or [], [entry])))
+        verdict, listed = judged[found]
+        elements.append(dict(_element(rel, *verdict, lines=[(line, line)] if line else [], kind="advisory"), version=entry.get("version"), listed=list(listed)))
+    return _within_limit(elements)
+
+
+def _within_limit(elements):
+    """依存の指摘の要素を上限（ELEMENTS_MAX）に収める。先頭から切ると、入れ子の多い部品で、後ろに残った侵害された版を見落とす。判定と報告書の版の欄が
+    変わらないように、どの版も 1 つは残す。版だけで上限を超えれば、残存・侵害された版・不明・消滅の順に残す。並びは元のまま"""
+    seen, ranked = set(), []
+    for index, element in enumerate(elements):
+        ranked.append((element["version"] in seen, (element["static"] != R, not element["listed"], element["static"] == V), index))
+        seen.add(element["version"])
+    return [elements[index] for index in sorted(item[-1] for item in sorted(ranked)[:ELEMENTS_MAX])]
 
 
 _LOOKUP_CODES = {"failed": "LOOKUP_FAILED", "partial": "LOOKUP_FAILED", "not_approved": "NOT_APPROVED", "invalid": "UNSUPPORTED_FORMAT"}

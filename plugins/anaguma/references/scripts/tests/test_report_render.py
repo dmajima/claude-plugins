@@ -1206,6 +1206,14 @@ class Unrecorded(unittest.TestCase):
         finally:
             fixture.close()
 
+    def without_places(self, expected):
+        """要約の形: 依存の記録のパスを除き、同じ版は 1 つにまとめる"""
+        head, _paren, rest = expected.partition("（")
+        texts = rest[:-1].split("、")
+        for path in (self.ADMIN, self.WEB):
+            texts = [text.replace("。%s）" % path, "）").replace("（%s）" % path, "") for text in texts]
+        return "%s（%s）" % (head, "、".join(dict.fromkeys(texts)))
+
     def test_lost_matches(self):
         deps = {"n": 1, "area": "deps", "viewpoint": "VP-INC-SC-01", "path": self.WEB, "level": "unrated"}
         debug, lodash = ("debug", "4.4.2", [self.WEB, self.ADMIN]), ("lodash", "4.17.15", [self.WEB])
@@ -1237,23 +1245,26 @@ class Unrecorded(unittest.TestCase):
             ("照会で一覧の項目に当たった勧告", [], [lodash], [], [("lodash", "4.17.15", dict(other, compromised=["CMP-99"]))], "1 件の確認（lodash 4.17.15（侵害された版。%s））" % self.WEB),
             ("同じ部品の別の版の指摘だけがある", both, [debug, ("debug", "4.4.1", [self.WEB])], listed, [("debug", "4.4.1", other)], "1 件の確認（debug 4.4.1（%s））" % self.WEB),
         )
-        head = "勧告か侵害された版の一覧に当たったのに、指摘に入っていないものがある依存 "
+        head = "勧告か侵害された版の一覧に当たったのに、対応が必要な指摘に入っていないものがある依存 "
+        reason = "依存の記録の照合では当たっていますが、対応が必要な指摘として記録されていないため"  # 修正確認済みと撤回の記録がある場合も、正しい言い方
         for what, findings, public, matched, advisories, expected in rows:
             with self.subTest(what=what):
                 summary, detail, page = self.reports(findings, public, matched, advisories)
-                for text in (summary, detail):
-                    self.assertEqual(head in text, expected is not None)
-                    if expected:
-                        self.assertIn("- 診断担当者の対応事項: %s%s。対応の目安: 直ちに。" % (head, expected), text)
+                self.assertEqual((head in summary, head in detail), (expected is not None,) * 2)
+                if expected:
+                    self.assertIn("- 診断担当者の対応事項: %s%s。対応の目安: 直ちに。理由: %s。" % (head, expected, reason), detail)
+                    # 要約には、所在（依存の記録のパス）を書かない
+                    self.assertIn("- 診断担当者の対応事項: %s%s。" % (head, self.without_places(expected)), summary)
+                    self.assertNotIn("package-lock.json", summary)
                 self.assertEqual("<li><p>%s%s</p>" % (head, expected) in page, expected is not None)
 
     def test_lost_matches_are_not_called_done(self):
-        """指摘に入っていないものがある依存があれば、件数のすぐ後に、そう書く。解釈の担当が「異常なし」と書いていても、依存の診断項目を「指摘なし」に
+        """対応が必要な指摘に入っていないものがある依存があれば、件数のすぐ後に、そう書く。解釈の担当が「異常なし」と書いていても、依存の診断項目を「指摘なし」に
         せず、診断範囲を「完了」にしない"""
         events = [{"name": "ledger_ingest", "coverage_all": "clean"}, {"name": "ledger_ingest", "coverage": [["VP-INC-FW-01", "blocked", "lookup_failed:2"]]}]
         spec = {"events": events, "args": {"areas": ["static", "config", "deps"]}}
         public, listed = [("debug", "4.4.2", [self.WEB])], [("CMP-07", "debug", "4.4.2", self.WEB)]
-        note = "勧告か侵害された版の一覧に当たったのに、指摘に入っていないものがある依存が 1 件あります（「診断担当者の対応事項」を参照）。"
+        note = "勧告か侵害された版の一覧に当たったのに、対応が必要な指摘に入っていないものがある依存が 1 件あります（「診断担当者の対応事項」を参照）。"
         for matched, lost in ((listed, True), ([], False)):
             with self.subTest(lost=lost):
                 summary, detail, page = self.reports([], public, matched, [], **spec)
@@ -1265,7 +1276,7 @@ class Unrecorded(unittest.TestCase):
                 for row in rows:
                     # 指摘に入っていない依存があることを、ほかの未判定の理由（綴りの順で先のもの）より先に示す
                     other = "指摘なし" if "VP-INC-SC-01" in row else "未実施（照会の失敗。影響 2 件）"
-                    self.assertEqual(("未実施（照合では当たったのに、指摘に入っていない依存がある）" in row, other in row), (lost, not lost), row)
+                    self.assertEqual(("未実施（照合では当たったのに、対応が必要な指摘に入っていない依存がある）" in row, other in row), (lost, not lost), row)
                 static = next(line for line in detail.split("\n") if line.startswith("| VP-ASW-01 |"))
                 self.assertIn("指摘なし", static)
                 self.assertIn("- 診断範囲: 未完了。", summary)
@@ -1274,9 +1285,9 @@ class Unrecorded(unittest.TestCase):
         """多ければ残りを数で示す。侵害された版を先に並べ、ほかの勧告の後ろに隠さない"""
         public = [("a%d" % n, "1.0.0", [self.WEB]) for n in range(5)] + [("z%d" % n, "1.0.0", [self.WEB]) for n in range(4)]
         advisories = [(name, version, {"advisory_id": ("MAL-2026-1" if name[0] == "z" else "GHSA-2222-3333-4444"), "aliases": []}) for name, version, _paths in public]
-        summary = self.reports([], public, [], advisories)[0]
+        detail = self.reports([], public, [], advisories)[1]
         shown = "、".join("z%d 1.0.0（侵害された版。%s）" % (n, self.WEB) for n in range(4))
-        self.assertIn("指摘に入っていないものがある依存 9 件の確認（%s、ほか 5 件）。" % shown, summary)
+        self.assertIn("対応が必要な指摘に入っていないものがある依存 9 件の確認（%s、ほか 5 件）。" % shown, detail)
 
 
 if __name__ == "__main__":

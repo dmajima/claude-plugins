@@ -47,7 +47,7 @@ REASON_LABELS = {
     "llm_exclusion": "エージェントの除外の提案（スクリプトの範囲の規則で決めていない）",
     "limit_exceeded": "診断全体の上限で未完了",
     "not_ingested": "取り込みの終わっていない packet",
-    "unrecorded": "照合では当たったのに、指摘に入っていない依存がある",
+    "unrecorded": "照合では当たったのに、対応が必要な指摘に入っていない依存がある",
     "not_queried": "照会していない",
     "unverified_quote": "引用を対象の内容と照合できなかった",
     "finding_unverified": "「指摘あり」の記録に、照合できた指摘が無い",

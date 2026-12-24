@@ -133,5 +133,31 @@ class StaticRecheck(unittest.TestCase):
         self.assertFalse([rel for rel in session.files() if rel.startswith(("node_modules/", ".git/"))])
 
 
+class WithinLimit(unittest.TestCase):
+    def pick(self, given):
+        """given は (版, 判定, 一覧の項目) の並び。残した要素の (版, 判定) の並び"""
+        kept = judge._within_limit([{"version": version, "static": verdict, "listed": listed, "n": n} for n, (version, verdict, listed) in enumerate(given)])
+        self.assertEqual([one["n"] for one in kept], sorted(one["n"] for one in kept))  # 並びは元のまま
+        return [(one["version"], one["static"]) for one in kept]
+
+    def test_every_version_stays(self):
+        """上限を超えても、どの版も 1 つは残る（判定は版の組み合わせで決まるので、変わらない）。上限の内なら、そのまま"""
+        limit = judge.ELEMENTS_MAX
+        few = [("1.0.0", judge.V, [])] * limit
+        self.assertEqual(self.pick(few), [("1.0.0", judge.V)] * limit)
+        for last in (("2.0.0", judge.R, []), ("2.0.0", judge.U, ["CMP-07"]), ("2.0.0", judge.U, []), (None, judge.U, [])):
+            with self.subTest(last=last):
+                self.assertEqual(self.pick(few + [last]), [("1.0.0", judge.V)] * (limit - 1) + [last[:2]])
+
+    def test_too_many_versions(self):
+        """版だけで上限を超えれば、残存・侵害された版・不明・消滅の順に残す"""
+        limit = judge.ELEMENTS_MAX
+        gone = [("0.0.%d" % n, judge.V, []) for n in range(limit)]
+        unsure = [("1.0.%d" % n, judge.U, []) for n in range(limit)]
+        tail = [("2.0.0", judge.U, ["CMP-07"]), ("3.0.0", judge.R, [])]
+        self.assertEqual(self.pick(gone + unsure + tail), [one[:2] for one in unsure[: limit - 2] + tail])
+        self.assertEqual(self.pick(gone + tail), [one[:2] for one in gone[: limit - 2] + tail])
+
+
 if __name__ == "__main__":
     unittest.main()

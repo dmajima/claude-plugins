@@ -151,6 +151,10 @@ class NamesAndPaths(unittest.TestCase):
             ("requirements.txt", "/x.txt", ("absolute", None)),
             ("requirements.txt", "C:\\x.txt", ("absolute", None)),
             ("requirements.txt", "~/x.txt", ("absolute", None)),
+            # 整えた後で、絶対パスの形になる綴り（所在として扱えず、報告書を作れなくするので外す）
+            ("requirements.txt", "./C:/x.txt", ("absolute", None)),
+            ("a/requirements.txt", "../C:/x.txt", ("absolute", None)),
+            ("a/requirements.txt", ".//x.txt", ("ok", "a/x.txt")),
             ("requirements.txt", "https://example.invalid/x.txt", ("url", None)),
             ("requirements.txt", "${DIR}/x.txt", ("variable", None)),
         ]

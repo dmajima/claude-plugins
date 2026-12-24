@@ -343,7 +343,8 @@ def resolve_include(base_rel, ref):
     joined = posixpath.normpath(posixpath.join(posixpath.dirname(base_rel), value))
     if joined in (".", "..") or joined.startswith("../"):
         return "outside", None
-    return "ok", joined
+    # ./C:/x.txt のように、整えた後で絶対パスの形になる綴りもある（所在として扱えないので、ここで外す）
+    return ("ok", joined) if normalize_relpath(joined) == joined else ("absolute", None)
 
 
 # ---------------------------------------------------------------- package-lock.json

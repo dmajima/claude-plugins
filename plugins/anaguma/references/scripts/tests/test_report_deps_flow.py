@@ -121,9 +121,10 @@ class DepsFlow(ingest.IngestBase):
 
     def test_omitted_matches_are_told(self):
         """担当が書き落とした依存は、侵害された版と分かる形で知らせ、診断範囲を完了にしない"""
-        summary, _detail = self.answer(skip=(("debug", WEB), ("telnyx", REQUIREMENTS)))
-        told = "指摘に入っていないものがある依存 2 件の確認（debug 4.4.2（侵害された版。%s）、telnyx 4.87.1（侵害された版。%s））。対応の目安: 直ちに。" % (WEB, REQUIREMENTS)
-        self.assertIn(told, summary)
+        summary, detail = self.answer(skip=(("debug", WEB), ("telnyx", REQUIREMENTS)))
+        told = "対応が必要な指摘に入っていないものがある依存 2 件の確認（debug 4.4.2（侵害された版。%s）、telnyx 4.87.1（侵害された版。%s））。対応の目安: 直ちに。" % (WEB, REQUIREMENTS)
+        self.assertIn(told, detail)
+        self.assertIn("依存 2 件の確認（debug 4.4.2（侵害された版）、telnyx 4.87.1（侵害された版））。対応の目安: 直ちに。", summary)
         self.assertIn("- 診断範囲: 未完了。", summary)
 
 

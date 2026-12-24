@@ -1186,42 +1186,52 @@ class Report(sections.ReportSections):
         return sorted((item + (bad,) for item, bad in lost.items()), key=lambda item: (not item[3],) + item[:3])
 
     def harmful_now(self):
-        """この実行の再確認で見つかった侵害された版で、侵害された版としての指摘の記録が無いもの [(名前, 版, 依存の記録のパス)]（普通の脆弱性を直そうとして、
-        侵害された版に上げたときなど）。悪性と報告された部品の指摘は、優先対応事項に出るので除く"""
+        """この実行の再確認で見つかった侵害された版で、対応が必要な指摘に入っていないもの [(名前, 版, 依存の記録のパス, True)]（普通の脆弱性を直そうとして、
+        侵害された版に上げたときなど）。上げる前と同じ事案の版なら、その指摘が未対応のまま優先対応事項に出るので除く"""
         recorded, found = self._recorded(True), []
         for view in self.views:
             package = grouping.package_of(view)
-            if package is None or severity.malicious(view["finding"]):
+            if package is None:
                 continue  # 依存でない指摘（コード・設定）には、版が無い
+            own = findings_mod.incident_names(view["finding"].get("source") or {}, self.m.get("compromised_names"))
             for element in self.rechecked.get(view["id"], []):
                 key = _package_key(dict(package, version=element.get("version"))) + (element.get("path"),)
-                if element.get("listed") and not any(name.startswith(severity.MALICIOUS_PREFIXES) for name in recorded.get(key, ())):
-                    found.append(key[1:])
+                known = any(name.startswith(severity.MALICIOUS_PREFIXES) for name in recorded.get(key, ()))
+                if element.get("listed") and not own.intersection(element["listed"]) and not known:
+                    found.append(key[1:] + (True,))
         return list(dict.fromkeys(found))
 
-    def follow_up_items(self):
+    @staticmethod
+    def _package_texts(found, places):
+        """依存の並び [(名前, 版, 依存の記録のパス, 侵害された版と書くか)] の文。要約（places=False）には所在を書かないので、同じ版は 1 つにまとめる"""
+        texts = []
+        for name, version, path, bad in found:
+            notes = (["侵害された版"] if bad else []) + ([path] if places else [])
+            texts.append("%s %s%s" % (name, version, "（%s）" % "。".join(notes) if notes else ""))
+        return list(dict.fromkeys(texts))
+
+    def follow_up_items(self, places=True):
         """診断担当者の対応事項（再確認で見つかった侵害された版・指摘に入っていない依存・推定の指摘の確認・修正確認待ちの再確認・コードの外の対応の確認・未実施の診断）。優先対応事項とは
-        別に、あれば必ず出す"""
+        別に、あれば必ず出す。places=False（要約）では、依存の記録のパスを書かない"""
         items = []
         harmful = self.harmful_now()
         if harmful:
             items.append(
                 {
-                    "what": "再確認で見つかった、侵害された版の依存への対応（%s）: %s" % ("、".join("%s %s（%s）" % item for item in harmful), consequences.MALICIOUS_STEP[0]),
+                    "what": "再確認で見つかった依存への対応（%s）: %s" % ("、".join(self._package_texts(harmful, places)), consequences.MALICIOUS_STEP[0]),
                     "when": "直ちに",
-                    "reason": "侵害された版の一覧に当たりますが、侵害された版としての指摘の記録がまだ無いため（もう一度診断すると、指摘になります）",
+                    "reason": "侵害された版の一覧に当たりますが、対応が必要な指摘に入っていないため（もう一度診断すると、指摘になります）",
                 }
             )
         lost = self.lost
         if lost:
             shown = lost[: max(IDS_SHOWN, min(NUMBERS_SHOWN, sum(1 for item in lost if item[3])))]  # 侵害された版は、なるべく全部並べる
-            texts = ["%s %s（%s%s）" % (name, version, "侵害された版。" if bad else "", path) for name, version, path, bad in shown]
-            texts += ["ほか %d 件" % (len(lost) - len(shown))] if len(lost) > len(shown) else []
+            texts = self._package_texts(shown, places) + (["ほか %d 件" % (len(lost) - len(shown))] if len(lost) > len(shown) else [])
             items.append(
                 {
                     "what": "%s %d 件の確認（%s）" % (sections.UNRECORDED_HEAD, len(lost), "、".join(texts)),
                     "when": "直ちに",
-                    "reason": "依存の記録の照合では当たっていますが、その指摘の記録が無く、この報告書の指摘に出ていないため",
+                    "reason": "依存の記録の照合では当たっていますが、対応が必要な指摘として記録されていないため",
                 }
             )
         # 優先対応事項の「推定の確認」に出した指摘（KEV に載った推定のもの）は、重ねて書かない
@@ -1286,9 +1296,9 @@ class Report(sections.ReportSections):
         """優先対応事項が 0 件のときの文（問題が無いと読まれないように、診断していない範囲の場所を示す。推定の指摘は rest_item が数える）"""
         return [Text("確度が「追跡済み」以上で、対応が必要な指摘は 0 件です。"), See("診断していない範囲は", "limits", "を参照してください。")]
 
-    def priority_lines(self, joined=False):
+    def priority_lines(self, joined=False, places=True):
         """優先対応事項の行。続けて、入らなかった指摘の数と、診断担当者の対応事項を必ず出す（3 件で全部に見えないように）。joined は、診断担当者の
-        対応事項を 1 行にまとめる（要約を詰めるとき）"""
+        対応事項を 1 行にまとめる（要約を詰めるとき）。places=False は、所在を書かない（要約）"""
         lines = []
         for item in self.recommendation_items():
             notes = [item["ids"]]
@@ -1302,7 +1312,7 @@ class Report(sections.ReportSections):
         lines += ["- %s。" % self.priority_note()] if lines else parts.markdown(self.priority_empty_items())
         rest = self.rest_item()
         lines += parts.markdown([rest]) if rest else []
-        follow = ["%s。対応の目安: %s。理由: %s。" % (mask.inline(item["what"]), item["when"], item["reason"]) for item in self.follow_up_items()]
+        follow = ["%s。対応の目安: %s。理由: %s。" % (mask.inline(item["what"]), item["when"], item["reason"]) for item in self.follow_up_items(places)]
         if joined and len(follow) > 1:
             follow = ["".join("(%d) %s" % (index, text) for index, text in enumerate(follow, 1))]
         return lines + ["- %sの対応事項: %s" % (AUDITOR, text) for text in follow]
@@ -1380,7 +1390,7 @@ class Report(sections.ReportSections):
         if name == "status":
             return [self.status_sentence() + self.premise()]
         if name == "priority":
-            return self.priority_lines(joined=compact >= 2)
+            return self.priority_lines(joined=compact >= 2, places=False)
         if name == "notes":
             # 契約の未確認の警告は受託側が見る物なので、顧客に渡すことのある要約には入れない（画面と詳細に出す）
             notes = self.notes(operator=False)

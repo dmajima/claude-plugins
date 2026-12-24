@@ -20,16 +20,16 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 import test_ledger_judge_flow as flow  # noqa: E402
 import test_report_render as trr  # noqa: E402
 from core import output  # noqa: E402
-from ledger import ledger  # noqa: E402
+from ledger import judge, ledger  # noqa: E402
 from report import consequences, report_render  # noqa: E402
 
 BLANK = {"withdrawn": False, "cvss": [], "kev": None, "epss": None, "fetched_at": None, "aliases": [], "data_source": "compromised"}
 
 
-def package_lock(top, nested):
-    """debug が直下と入れ子の 2 か所にある package-lock.json"""
+def package_lock(top, *nested):
+    """debug が直下（top）と入れ子（nested の順）にある package-lock.json"""
     packages = {"": {"name": "app", "version": "1.0.0"}}
-    for key, version in (("node_modules/debug", top), ("node_modules/a/node_modules/debug", nested)):
+    for key, version in [("node_modules/debug", top)] + [("node_modules/a%d/node_modules/debug" % n, version) for n, version in enumerate(nested)]:
         packages[key] = {"version": version, "resolved": "https://registry.npmjs.org/debug/-/debug-%s.tgz" % version}
     return json.dumps({"name": "app", "lockfileVersion": 3, "requires": True, "packages": packages}, indent=2).split("\n")
 
@@ -80,7 +80,7 @@ class Recheck(flow.Base):
                 self.assertNotIn("使っている telnyx", detail + page)
                 self.assertIn("\n| 対応内容 | %s |\n" % action, detail)
                 self.assertIn("### 指摘 1 依存 telnyx（PyPI）の侵害された版（悪性のコードの報告）\n", detail)
-                self.assertNotIn("再確認で見つかった、侵害された版の依存", summary)  # 悪性の部品の指摘は、優先対応事項に出る
+                self.assertNotIn("再確認で見つかった依存への対応", summary)  # 同じ事案の版なら、未対応の指摘として優先対応事項に出る
                 # 直した（という申告のある）間は、鍵の入れ替えが済んだかの確認を、要約の対応事項に残す
                 self.assertEqual("コードの外の対応が済んだかの確認（該当箇所 1-1: %s）" % step in summary, state != "open")
 
@@ -91,6 +91,36 @@ class Recheck(flow.Base):
         self.assertEqual((finding["state"]["value"], finding["last_regression"]["result"]), ("open", "unresolved"))
         self.assertIn("\n- 再確認のときの、この部品の版: 4.4.3（この版が勧告に当たるかは、確かめていません）・4.4.2（指摘した版のまま、残っています）\n", detail)
 
+    def assert_told(self, name, summary, detail, page):
+        """まだ指摘に入っていない侵害された版を、対応事項に出す（要約には、依存の記録のパスを書かない）"""
+        what = "再確認で見つかった依存への対応（%s（侵害された版%%s））: %s" % (name, consequences.MALICIOUS_STEP[0])
+        reason = "侵害された版の一覧に当たりますが、対応が必要な指摘に入っていないため（もう一度診断すると、指摘になります）"
+        for text, place in ((summary, ""), (detail, "。package-lock.json")):
+            self.assertIn("- 診断担当者の対応事項: %s。対応の目安: 直ちに。理由: %s。" % (what % place, reason), text)
+        self.assertIn("<li><p>%s</p>" % (what % "。package-lock.json"), page)
+
+    def test_changed_into_another_incident(self):
+        """悪性と報告された部品を、別の事案の侵害された版に上げたときも知らせる（指摘は修正確認待ちになり、優先対応事項には再確認とだけ出るため）"""
+        spec = {"path": "package-lock.json", "ecosystem": "npm", "name": "axios", "version": "1.7.0", "advisory_id": "MAL-2099-1", "source": dict(BLANK, data_source="osv")}
+        lock = lambda version: [line.replace("debug", "axios") for line in package_lock(version, version)]  # noqa: E731
+        finding, summary, detail, page = self.after(spec, lock("1.7.0"), lock("1.14.1"))
+        self.assertEqual(finding["state"]["value"], "fix_pending")
+        self.assert_told("axios 1.14.1", summary, detail, page)
+
+    def test_many_nested_versions(self):
+        """同じ部品の記載が要素の上限より多くても、後ろに残った侵害された版を見落とさない（侵害された版の指摘は未対応のまま。普通の指摘なら知らせる）"""
+        spec = {"path": "package-lock.json", "ecosystem": "npm", "name": "debug", "version": "4.4.2", "advisory_id": "CMP-07"}
+        changed = package_lock(*(["4.4.3"] * (judge.ELEMENTS_MAX + 4) + ["4.4.2"]))
+        finding, summary, detail, page = self.after(spec, package_lock("4.4.2"), changed)
+        self.assertEqual((finding["state"]["value"], finding["last_regression"]["result"]), ("open", "unresolved"))
+        self.assertIn("\n- 再確認のときの、この部品の版: 4.4.3（この版が勧告に当たるかは、確かめていません）・4.4.2（指摘した版のまま、残っています）\n", detail)
+        self.tearDown()
+        self.setUp()
+        plain = dict(spec, version="4.4.1", advisory_id="GHSA-2222-3333-4444", source=dict(BLANK, data_source="osv"), level="medium")
+        finding, summary, detail, page = self.after(plain, package_lock("4.4.1"), changed)
+        self.assertEqual(finding["state"]["value"], "fix_pending")
+        self.assert_told("debug 4.4.2", summary, detail, page)
+
     def test_changed_into_a_compromised_version(self):
         """普通の脆弱性の指摘を直そうとして、別の事案の侵害された版に上げたら、その版が侵害された版だと書き、使用の中止と鍵の入れ替えを「直ちに」と案内する"""
         spec = {"path": "package-lock.json", "ecosystem": "npm", "name": "axios", "version": "1.7.0", "source": dict(BLANK, data_source="osv"), "level": "medium"}
@@ -98,17 +128,14 @@ class Recheck(flow.Base):
         finding, summary, detail, page = self.after(spec, lock("1.7.0"), lock("1.14.1"))
         self.assertEqual((finding["state"]["value"], finding["last_regression"]["result"]), ("fix_pending", "indeterminate"))
         self.assertIn("\n- 再確認のときの、この部品の版: 1.14.1（侵害された版の一覧の CMP-09 に当たる、悪性のコードを含むと報告された版です）\n", detail)
-        what = "再確認で見つかった、侵害された版の依存への対応（axios 1.14.1（package-lock.json））: %s" % consequences.MALICIOUS_STEP[0]
-        for text in (summary, detail):
-            self.assertIn("- 診断担当者の対応事項: %s。対応の目安: 直ちに。" % what, text)
-        self.assertIn("<li><p>%s</p>" % what, page)
+        self.assert_told("axios 1.14.1", summary, detail, page)
 
     def test_compromised_version_that_was_there(self):
         """元からある侵害された版は、侵害された版としての指摘があれば重ねて出さない。無ければ（前の版の台帳の、別名に一覧の項目が無い指摘など）、変わったとは
         書かずに知らせる"""
         plain = {"path": "package-lock.json", "ecosystem": "npm", "name": "debug", "source": dict(BLANK, data_source="osv"), "level": "medium"}
         evil = {"version": "4.4.2", "advisory_id": "CMP-07", "source": BLANK}
-        told = "再確認で見つかった、侵害された版の依存への対応（debug 4.4.2（package-lock.json））"
+        told = "再確認で見つかった依存への対応（debug 4.4.2（侵害された版"
         for version, others, expected in (("4.4.2", [], True), ("4.4.2", [evil], False), ("4.4.1", [], True), ("4.4.1", [evil], False)):
             with self.subTest(version=version, others=len(others)):
                 self.tearDown()
@@ -124,7 +151,7 @@ class Recheck(flow.Base):
         query = ["def find(db, name):", "    return db.execute(\"SELECT id FROM users WHERE name = '\" + name + \"'\")"]
         plain = {"kind": "advisory", "path": "package-lock.json", "ecosystem": "npm", "name": "debug", "version": "4.4.1", "level": "medium"}
         plain["source"] = dict(BLANK, data_source="osv")
-        told = "再確認で見つかった、侵害された版の依存への対応（debug 4.4.2（package-lock.json））"
+        told = "再確認で見つかった依存への対応（debug 4.4.2（侵害された版"
         for others, files in (([], {}), ([plain], {"package-lock.json": package_lock("4.4.1", "4.4.2")})):
             with self.subTest(others=len(others)):
                 self.tearDown()
