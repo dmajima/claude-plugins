@@ -394,6 +394,21 @@ class Records(Base):
         self.assertEqual(outputs.reported_runs(os.path.join(self.root, "none")), [])
 
 
+class OwnPlaces(unittest.TestCase):
+    ROWS = (
+        (".agent/.local/plugins/anaguma", True), (".agent/.local/plugins/anaguma/app/consents/a.pdf", True),
+        ("sub/repo/.agent/.local/plugins/anaguma/app/detail.md", True), (".Agent/.LOCAL/Plugins/Anaguma", True),
+        (".agent/.local/plugins", False), (".agent/.local/plugins/other/a.md", False), (".agent/.local/plugins/anaguma2/a.md", False),
+        (".agent/x/.local/plugins/anaguma", False), ("plugins/anaguma", False), ("", False),
+    )
+
+    def test_rows(self):
+        """成果物の置き場所の照合: どの深さでも、大文字小文字によらず。途中のフォルダと似た名前は当てない"""
+        for path, expected in self.ROWS:
+            with self.subTest(path=path):
+                self.assertEqual(names.in_output_root(path.split("/")), expected)
+
+
 class Within(Base):
     def test_writes_are_limited_to_the_folder(self):
         repo = self.folder("work", "app", git=True)

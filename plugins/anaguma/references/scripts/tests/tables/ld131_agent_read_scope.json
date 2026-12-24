@@ -82,7 +82,8 @@
   {"id": "ld131-o-009", "input": {"tool": "Glob", "tool_input": {"pattern": "{src,.agent/.local/plugins/anaguma}/**"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
   {"id": "ld131-o-010", "input": {"tool": "Read", "tool_input": {"file_path": "@T@/.agent/tools/run.py"}}, "expect": {"exit": 0, "code": "allow.fast"}},
   {"id": "ld131-o-011", "input": {"tool": "Read", "tool_input": {"file_path": "@T@/.agent/.local/plugins/other/a.md"}}, "expect": {"exit": 0, "code": "allow.fast"}},
-  {"id": "ld131-o-012", "input": {"tool": "Read", "tool_input": {"file_path": "@T@/sub/.agent/.local/plugins/anaguma/a.py"}}, "expect": {"exit": 0, "code": "allow.fast"}},
+  {"id": "ld131-o-012", "input": {"tool": "Read", "tool_input": {"file_path": "@T@/sub/.agent/.local/plugins/anaguma/a.py"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
+  {"id": "ld131-o-015", "input": {"tool": "Grep", "tool_input": {"pattern": "x", "path": "@T@/sub/.agent/.local/plugins/anaguma/sub/consents"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
   {"id": "ld131-o-013", "input": {"tool": "Grep", "tool_input": {"pattern": "x", "path": "@T@"}}, "expect": {"exit": 0, "code": "allow.fast"}},
   {"id": "ld131-o-014", "input": {"tool": "Read", "tool_input": {"file_path": "@T@/.agent/.local/plugins/anaguma/app/20261101_reports/detail.md"}, "agent": false}, "expect": {"exit": 0, "code": "allow.fast"}}
 ]}

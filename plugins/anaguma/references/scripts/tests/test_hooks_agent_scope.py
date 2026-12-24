@@ -29,7 +29,7 @@ if _SCRIPTS not in sys.path:
 if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
-from core import jsonio, netspell, paths, safe_io, window  # noqa: E402
+from core import jsonio, names, netspell, paths, safe_io, window  # noqa: E402
 from core.deps import Deps  # noqa: E402
 from hooks import guard  # noqa: E402
 from test_hooks_paths import BASH, forbid_fs, run_bash  # noqa: E402
@@ -197,6 +197,77 @@ class ScopeBase(unittest.TestCase):
             self.assertNotIn(place, text)
         for forbidden in ("window close", 'bash "', "--run", "target_realpath"):
             self.assertNotIn(forbidden, text)
+
+
+class SearchIntoOwnOutput(ScopeBase):
+    """サブエージェントの検索が、在る成果物の置き場所の中へ降りる形（起点が途中のフォルダ・Grep の glob が途中のフォルダを選ぶ）を止める"""
+
+    DENIED = (
+        ("Grep", {"path": "@T@/.agent"}), ("Grep", {"path": "@T@/.agent/.local"}), ("Grep", {"path": "@T@/.agent/.local/plugins/"}), ("Grep", {"path": "@T@", "glob": ".AGENT"}),
+        ("Grep", {"path": "@T@/sub/.agent"}), ("Grep", {"path": "@T@", "glob": "*"}), ("Grep", {"path": "@T@", "glob": "**/*"}), ("Grep", {"path": "@T@", "glob": "**"}),
+        ("Grep", {"path": "@T@", "glob": ".agent/**"}), ("Grep", {"path": "@T@", "glob": "*.py .agent/**"}), ("Grep", {"path": "@T@", "glob": "*.py,.local"}),
+        ("Grep", {"path": "@T@", "glob": "{src,.agent}/**"}), ("Grep", {"path": "@T@", "glob": "**/plugins"}), ("Grep", {"path": "@T@", "glob": "/.agent/.local"}),
+        ("Grep", {"path": "@T@", "glob": ".agen[t]"}), ("Grep", {"path": "@T@", "glob": ".agen?"}), ("Grep", {"path": "@T@", "glob": "\\.agent"}), ("Grep", {"path": "@T@", "glob": ".AGENT/*"}),
+        ("Grep", {"path": "@T@/sub", "glob": "*"}), ("Grep", {"path": "@T@", "glob": 3}), ("Grep", {"path": "@T@", "glob": "{a..b,*}"}), ("Grep", {"path": "@T@", "glob": "{.agent}/**"}), ("Grep", {"path": "@T@", "glob": "{{x,.agent}}/**"}), ("Grep", {"glob": "*"}),
+        ("Glob", {"pattern": "**/*.md", "path": "@T@/.agent"}), ("Glob", {"pattern": ".agent/**"}), ("Glob", {"pattern": "@T@/.agent/.local/**"}),
+    )
+    ALLOWED = (
+        ("Grep", {"path": "@T@"}), ("Grep", {}), ("Grep", {"path": "@T@", "glob": "*.py"}), ("Grep", {"path": "@T@", "glob": "**/*.{js,ts}"}), ("Grep", {"path": "@T@", "glob": "src/**"}),
+        ("Grep", {"path": "@T@", "glob": "!.agent/**"}), ("Grep", {"path": "@T@", "glob": ""}), ("Grep", {"path": "@T@/src", "glob": "*"}), ("Grep", {"path": "@T@", "glob": "*.md"}),
+        ("Grep", {"path": "@T@/src/.agent", "glob": "*"}), ("Glob", {"pattern": "**/*.md", "path": "@T@"}), ("Glob", {"pattern": "*.py"}), ("Read", {"file_path": "@T@/.agent/tools.md"}),
+    )
+
+    SELECTS = (
+        ("*", True), ("**", True), ("**/*", True), (".agent", True), (".agent/", True), ("/.agent", True), (".local", True), ("/.local", False), ("plugins", True),
+        (".agent/**", True), (".agent/*", True), ("**/.local/**", True), ("**/plugins", True), (".agent/**/anaguma", True), (".agent/**/x", False), ("*/*/*", True),
+        (".a?ent", True), (".a[fgh]ent", True), (".agent[/].local", True), ("\\.agent", True), (".agent/.local/plugins/anaguma/app", False), (".agent/.local/plugins/anaguma/**", False),
+        ("*.py", False), ("**/*.py", False), ("src/**", False), ("agent", False), (".agent2", False), ("*/", True), ("/", False), ("", False), ("a**a", True), (".agent**", True),
+        (".agent/**/", True), ("[", False), ("*?*?*?*?*?*?*?*?", False),
+    )
+
+    def test_selects(self):
+        """Grep の glob の 1 つの式が、置き場所かその途中のフォルダを選ぶか"""
+        for pattern, expected in self.SELECTS:
+            with self.subTest(pattern=pattern):
+                self.assertEqual(guard._glob_selects(pattern, names.OUTPUT_ROOT_SLASH), expected)
+
+    def test_long_patterns_do_not_hang(self):
+        """後戻りの多い書き方の長い式でも、すぐ決まる（時間切れで検査を抜けられない）"""
+        os.makedirs(os.path.join(self.target, *names.OUTPUT_ROOT_RELATIVE, "app"))
+        self.open_window()
+        rows = ("**?" * 1300 + "z", "*?" * 14 + "z", "**/?" * 9 + "z", "{" + ",".join("**?**?**?**?**?**?**?**?**?%dz" % n for n in range(120)) + "}", "[a]*" * 1000)
+        for pattern in rows:
+            with self.subTest(pattern=pattern[:40]):
+                start = time.monotonic()
+                decision = self.decide("Grep", {"pattern": "x", "path": self.fill("@T@"), "glob": pattern})
+                self.assertLess(time.monotonic() - start, 5)
+                self.assertEqual(decision.code, "allow.fast")
+
+    def check(self, rows, expected):
+        for tool, given in rows:
+            with self.subTest(tool=tool, given=given):
+                tool_input = dict({"pattern": "x"} if tool == "Grep" else {}, **self.fill(given))
+                decision = self.decide(tool, tool_input)
+                self.assertEqual((decision.exit_code, decision.code), expected)
+                if decision.exit_code:
+                    self.assert_scope_denied(decision)
+
+    def test_rows(self):
+        self.open_window()
+        os.makedirs(os.path.join(self.target, "src", ".agent"))
+        os.makedirs(os.path.join(self.target, "sub"))
+        allowed, denied = (0, "allow.fast"), (2, "deny.agent_read_scope")
+        # 置き場所が無ければ、途中のフォルダを起点にしても、glob を付けても止めない（中に読んではいけない物が無い）
+        self.check(self.DENIED[:9], allowed)
+        for folder in (self.target, os.path.join(self.target, "sub")):
+            os.makedirs(os.path.join(folder, *names.OUTPUT_ROOT_RELATIVE, "app", "consents"))
+        self.check(self.DENIED, denied)
+        self.check(self.ALLOWED, allowed)
+        # 起点の大文字小文字の違う綴りは、同じフォルダを指す所（大文字小文字を区別しない所）でだけ止める
+        same = os.path.exists(os.path.join(self.target, ".AGENT"))
+        self.check([("Grep", {"path": "@T@/.AGENT/.local"})], denied if same else allowed)
+        # メインの会話の読み取りは、この範囲の確かめの外
+        self.assertEqual(self.decide("Grep", {"pattern": "x", "path": self.fill("@T@/.agent")}, agent=False).code, "allow.fast")
 
 
 class AgentScopeTable(ScopeBase):

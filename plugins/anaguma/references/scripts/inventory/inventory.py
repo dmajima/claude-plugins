@@ -130,7 +130,8 @@ SKIP_DIRS = {
     ".next": "build_output", ".nuxt": "build_output", ".svelte-kit": "build_output", "htmlcov": "build_output",
 }
 # 直下の .local を読まないフォルダ（エージェントの作業のローカルデータ。本プラグインの状態〔names.DATA_ROOT_RELATIVE〕の置き場所の頭と同じ）。
-# 成果物（報告書と承諾）の置き場所は、対象の根の names.OUTPUT_ROOT_RELATIVE だけを読まない（.agent の下のほかの場所は診断する）
+# 成果物（報告書と承諾）の置き場所は、names.OUTPUT_ROOT_RELATIVE の形のフォルダだけを、どの深さでも読まない（入れ子のリポジトリの
+# 前の報告書と承諾書の写しを読まないため。.agent の下のほかの場所は診断する）
 LOCAL_DATA_PARENTS = (names.DATA_ROOT_RELATIVE[0],)
 _NODE_BUILD_DIRS = ("dist", "build", "out", "coverage")
 _PYTHON_BUILD_DIRS = ("dist", "build")
@@ -569,7 +570,7 @@ class InventoryScan(object):
             return reason
         if len(parts) >= 2 and parts[-2].lower() in LOCAL_DATA_PARENTS and lname == ".local":
             return "local_data"
-        if tuple(part.lower() for part in parts) == names.OUTPUT_ROOT_RELATIVE:
+        if names.in_output_root(parts):
             return "local_data"
         if lname.endswith(".egg-info"):
             return "build_output"

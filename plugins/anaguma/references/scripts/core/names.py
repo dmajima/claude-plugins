@@ -34,6 +34,14 @@ ROBOTS_TOKENS = (REFRESH_PRODUCT, PRODUCT)
 REPOSITORY_URL = "https://github.com/dmajima/claude-plugins"
 
 
+def in_output_root(parts):
+    """パスの部分の並びが、成果物の置き場所（OUTPUT_ROOT_RELATIVE）そのものか、その下か。どの深さでも見る（対象の中に、別に診断した
+    リポジトリが入れ子になっていることがある）。大文字小文字の違う綴りも同じ場所とみなす"""
+    folded = [part.casefold() for part in parts]
+    size = len(OUTPUT_ROOT_RELATIVE)
+    return any(tuple(folded[start : start + size]) == OUTPUT_ROOT_RELATIVE for start in range(len(folded) - size + 1))
+
+
 def command(name):
     """コマンドの綴り（/<名前>:<name>）"""
     return COMMAND_PREFIX + name

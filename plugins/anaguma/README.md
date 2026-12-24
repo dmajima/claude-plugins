@@ -381,7 +381,7 @@ bash references/scripts/entry/bb.sh selftest
 
 | 場面 | 通る道具 | 止まる道具 |
 |---|---|---|
-| 診断区間の中 | Read・Grep・Glob・ToolSearch・TaskStop・SubagentHandback（読み取りは、メインのモデルは範囲を縛りません。サブエージェントは対象と作業フォルダの下だけで、対象の中の報告書と承諾の置き場所は読みません）・AskUserQuestion（決まった欄だけ）・Bash と PowerShell（bb.sh が次に示した命令の形だけ）・Write（作業フォルダの inbox と workspace だけ）・Agent（このプラグインの 4 つのエージェントだけ）・Skill（このプラグインのスキルだけ）・Claude Desktop の進捗の道具（Desktop のときだけ） | 左に無いすべての道具（Edit・MultiEdit・NotebookEdit・WebFetch・WebSearch・ほかの MCP の道具を含みます） |
+| 診断区間の中 | Read・Grep・Glob・ToolSearch・TaskStop・SubagentHandback（読み取りは、メインのモデルは範囲を縛りません。サブエージェントは対象と作業フォルダの下だけで、対象の中の報告書と承諾の置き場所を起点にした読み取りと検索は止めます）・AskUserQuestion（決まった欄だけ）・Bash と PowerShell（bb.sh が次に示した命令の形だけ）・Write（作業フォルダの inbox と workspace だけ）・Agent（このプラグインの 4 つのエージェントだけ）・Skill（このプラグインのスキルだけ）・Claude Desktop の進捗の道具（Desktop のときだけ） | 左に無いすべての道具（Edit・MultiEdit・NotebookEdit・WebFetch・WebSearch・ほかの MCP の道具を含みます） |
 | 封印のモード | メインのモデルの Read・Grep・Glob・ToolSearch・TaskStop・AskUserQuestion（決まった欄だけ）・その実行の session end の命令・Claude Desktop の進捗の道具（Desktop のときだけ） | 左に無いすべての道具。サブエージェントの呼び出しは道具によらず止めます。入力が 4 KB を超える呼び出しも止めます |
 | 診断区間も封印も無いとき | すべて（フックは何もしません） | なし（/clear の直後の持ち越しの間を除きます） |
 
