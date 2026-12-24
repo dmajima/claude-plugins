@@ -573,8 +573,10 @@ def merge_advisories(records, ecosystem, name, unavailable=()):
     advisories = [_merge_group(group, ecosystem, name) for group in groups.values()]
     known = set()
     for adv in advisories:
-        known.add(adv["advisory_id"])
-        known.update(adv["aliases"])
+        names = {adv["advisory_id"]} | set(adv["aliases"])
+        if names & set(unavailable) and not any(is_cve(vid) for vid in names):
+            adv["detail_status"] = "partial"  # まとめた記録に詳細を取得できなかったものがあり、CVE があるかも分からない
+        known.update(names)
     known.update(withdrawn_ids)
     for vid in sorted(set(unavailable), key=id_sort_key):
         if vid not in known:
@@ -745,16 +747,18 @@ def advisory_cves(advisory):
 
 
 def annotate_exploitation(advisory, kev, epss, today):
-    """助言に KEV と EPSS の状態を付ける。
+    """勧告に KEV と EPSS の状態を付ける。
 
     kev: None（フィードを取得できなかった）か {"doc", "index", "fetched_at", "freshness"}
     epss: CVE → parse_epss の 1 件（無い CVE は unknown として扱う）か None
-    KEV を確かめられなかった助言は kev_status=unknown（「未掲載」と読ませない）、CVE の無い助言は not_applicable。"""
+    KEV を確かめられなかった勧告は kev_status=unknown（「未掲載」と読ませない）、CVE の無い勧告は not_applicable。詳細を取れなかった勧告（一部だけの
+    ときを含む）は、CVE があるかも分からないので、KEV は unknown にする（重大度に効くので、「対象でない」と読ませない）。"""
     out = dict(advisory)
     cves = advisory_cves(advisory)
     out["cves"] = cves
     if not cves:
-        out.update({"kev_status": "not_applicable", "kev": None, "epss_status": "not_applicable", "epss": None})
+        kev_status = "not_applicable" if advisory.get("detail_status") == "ok" else "unknown"
+        out.update({"kev_status": kev_status, "kev": None, "epss_status": "not_applicable", "epss": None})
         return out
     if kev is None:
         out["kev_status"] = "unknown"

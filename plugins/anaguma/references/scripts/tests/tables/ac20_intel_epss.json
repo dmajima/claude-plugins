@@ -112,7 +112,7 @@
     },
     {
       "id": "ac20-epss-016",
-      "title": "CVE の無い助言は対象外（not_applicable）",
+      "title": "CVE の無い勧告は対象外（not_applicable）",
       "input": {"requested": [], "advisory_cves": [], "rows": []},
       "expect": {"epss_status": "not_applicable", "epss": null}
     }

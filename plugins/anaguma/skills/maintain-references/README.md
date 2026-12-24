@@ -101,7 +101,7 @@ flowchart LR
 - プラグインの資料・リポジトリのファイルの書き換え、コミット・push・PR・Issue の作成
 - WebFetch・WebSearch・curl などによる取得（取得はスクリプト refresh_net だけ）
 - 質問（AskUserQuestion）・診断区間を始めること・対象リポジトリと指摘台帳の読み取り
-- 定期の実行と、点検の頻度を前提にした警告（点検はメンテナが必要なときにコマンドで行います。利用者の報告書には、点検の記録と期限切れの件数は出ず、詳細の報告書の実施概要に参照資料の最も古い確認日が出ます）
+- 定期の実行と、点検の頻度を前提にした警告（点検はメンテナが必要なときにコマンドで行います。利用者の報告書には、点検の記録と期限切れの件数は出ず、報告書の付録の「参照資料」に最も古い確認日が出ます）
 
 ## カスタマイズ・拡張
 
@@ -150,7 +150,7 @@ skills/maintain-references/
 | 対象 | 関係 |
 |---|---|
 | `/anaguma:check-refs`（プラグインの `commands/check-refs.md`） | このスキルの唯一の起動の入口 |
-| `anaguma:orchestrator-audit`（`/anaguma:audit`・`/anaguma:retest`） | 診断と修正後の再確認。詳細の報告書の実施概要に、参照資料の最も古い確認日が出ます（期限切れの件数は、この点検の報告にだけ出ます） |
+| `anaguma:orchestrator-audit`（`/anaguma:audit`・`/anaguma:retest`） | 診断と修正後の再確認。報告書の付録の「参照資料」に、最も古い確認日が出ます（期限切れの件数は、この点検の報告にだけ出ます） |
 | [`../../references/ops/check-refs.md`](../../references/ops/check-refs.md) | 点検の方針・対象と条件・報告の読み方・点検の後の作業・止めたときと障害 |
 | [`../../references/knowledge/`](../../references/knowledge/) | 点検の対象の資料と出典一覧 |
 | [`../../references/scripts/refresh/`](../../references/scripts/refresh/) | 点検のスクリプト（refresh_scan・refresh_net） |

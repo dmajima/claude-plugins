@@ -40,7 +40,7 @@ MINI = reasons.ReasonBook(
 # 6.1 の一覧（順のあるコード 27 件と実行単位のコード 13 件。SCOPE_CHANGE_AFTER_READ は LD-85、ANSWER_NOT_BOUND は LD-86、
 # TARGET_LINK_NETWORK は LD-93 で足した）
 ORDERED = [
-    "CUSTOMER_DYNAMIC_UNSUPPORTED", "PROD_UNSUPPORTED", "OUT_OF_RELEASE_SCOPE", "CONSENT_EXPIRED", "CONSENT_SCOPE",
+    "CUSTOMER_DYNAMIC_UNSUPPORTED", "PROD_UNSUPPORTED", "OUT_OF_RELEASE_SCOPE", "CONSENT_SCOPE",
     "NOT_APPROVED", "OUT_OF_SCOPE", "OWNERSHIP_UNVERIFIED", "MODE_UNDETERMINED", "NON_INTERACTIVE", "PERMISSION_MODE",
     "CLIENT_TOO_OLD", "HOOK_NOT_CONFIRMED", "NO_ENV", "ENV_UNREACHABLE", "VERSION_UNVERIFIED", "AUTH_EXPIRED",
     "TOOL_MISSING", "UNSUPPORTED_FORMAT", "LOOKUP_FAILED", "DYNAMIC_NOT_PERFORMED", "NEEDS_STATE_CHANGE",
@@ -194,7 +194,7 @@ class Order(unittest.TestCase):
         # ほかの細目の文は変わらない。版を約束する言い方は「0.2.0 で対応する予定」にそろえ、「次の版」と書かない（0.1 系の版を出すと誤りになる）
         codex = book.stop("SURFACE_UNSUPPORTED", detail="host_codex")
         self.assertEqual(book.detail_whats["SURFACE_UNSUPPORTED"], {"host_codex": codex["what"]})
-        self.assertEqual(codex["what"], "この版（0.1.0）の Codex では、診断・再確認・参照資料の点検を始められない（Codex には 0.2.0 で対応する予定）")
+        self.assertEqual(codex["what"], "この版（0.1.1）の Codex では、診断・再確認・参照資料の点検を始められない（Codex には 0.2.0 で対応する予定）")
         self.assertIn("参照資料の点検", codex["what"])
         self.assertNotIn("次の版", codex["what"])
         self.assertNotIn("。", codex["what"])

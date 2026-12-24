@@ -17,6 +17,7 @@ from unittest import mock
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
 import ledger_support as support  # noqa: E402
+import report_support as rsupport  # noqa: E402
 from core import jsonio, registry  # noqa: E402
 from ledger import ledger, nsm  # noqa: E402
 from runlog import run_log  # noqa: E402
@@ -57,6 +58,20 @@ def build(spec, number):
     elif spec.get("malformed") == "bad_time":
         finding["created_at"] = "2026-11-23"
     return finding
+
+
+class ListedInKev(unittest.TestCase):
+    def test_level_of_the_report_is_counted(self):
+        """High 以上を数える指標も、報告書と同じ重大度を使う（KEV に載って、影響する機能の呼び出しを追跡できた依存は Critical）"""
+        result = nsm.compute([support.make_package(_Env, 1, "medium", "firm", True, run_id=support.RUN), support.make_package(_Env, 2, "medium", "firm", False, run_id=support.RUN)])
+        self.assertEqual((result["denominator"], result["excluded"]["below_high"]), (1, 1))
+
+    def test_confidence_of_the_report_is_counted(self):
+        """悪性と報告された部品は、台帳の確度が推定（検証の AI が下げたもの・前の版の台帳）でも、追跡済みとして分母に入れる"""
+        evil, plain = (support.make_package(_Env, number, "unrated", "tentative", False, run_id=support.RUN) for number in (1, 2))
+        evil["source"]["advisory_id"] = "MAL-2026-0001"
+        result = nsm.compute([evil, plain])
+        self.assertEqual((result["denominator"], result["excluded"]["tentative"]), (1, 1))
 
 
 class NsmTable(unittest.TestCase):
@@ -119,7 +134,7 @@ class NsmMain(unittest.TestCase):
             support.make_finding(self.env, 3, state="open", level="low"),
         ]
         ctx = support.seed_ledger(self.env, findings)
-        os.makedirs(os.path.join(self.env.target_dir, "reports", support.RUN), exist_ok=True)
+        rsupport.add_report_record(self.env.target_dir, support.RUN, ctx.roots(self.env.deps))
         code, envelope = support.call_main(nsm.main, ["ledger", "nsm", "--run", support.RUN], self.env.deps)
         self.assertEqual(code, 0)
         self.assertEqual((envelope["data"]["numerator"], envelope["data"]["denominator"]), (1, 2))

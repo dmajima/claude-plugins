@@ -64,8 +64,8 @@ class GateTable(unittest.TestCase):
         home.write_state(attended=setup["attended"], asset=setup.get("asset"))
         if setup.get("consent") == "valid":
             home.record_customer_consent(CUSTOMER)
-        elif setup.get("consent") == "expired":
-            home.record_customer_consent(CUSTOMER, start="2026-10-01", end="2026-11-01")
+        elif setup.get("consent") == "partial":
+            home.record_customer_consent(CUSTOMER, coverage="partial")
         if setup.get("scope"):
             home.confirm_scope(setup["scope"], CUSTOMER if setup["scope"] == "customer" else None)
         if setup.get("consent_input"):
@@ -182,8 +182,8 @@ class GateFunction(unittest.TestCase):
                 ({"ok": False, "code": None}, "packets", "NOT_APPROVED"),
                 (None, "packets", "NOT_APPROVED"),
                 ({"ok": "yes"}, "inventory", "SCOPE_UNCONFIRMED"),
-                ({"ok": False, "code": "CONSENT_EXPIRED", "others": ["CONSENT_SCOPE", "NO_SUCH_CODE"]}, "packets",
-                 "CONSENT_EXPIRED")]
+                ({"ok": False, "code": "CONSENT_SCOPE", "others": ["CONTRACT_UNCONFIRMED", "NO_SUCH_CODE"]}, "packets",
+                 "CONSENT_SCOPE")]
         for result, stage, code in rows:
             with self.subTest(result=result, stage=stage):
                 with mock.patch.object(scope_guard, "run_permission", return_value=result):

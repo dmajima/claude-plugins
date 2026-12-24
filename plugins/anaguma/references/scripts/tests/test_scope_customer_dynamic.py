@@ -47,7 +47,7 @@ def new_home(test, mode="retest", asset="customer"):
     if asset == "customer":
         loc = common.location(home.deps, state, asset_class="customer", customer_name=CUSTOMER, create=True)
         doc = scope_guard.new_scope(home.deps, state, "customer", scope_guard.customer_block(CUSTOMER), None)
-        consent_mod.save_consent(home.deps, loc, lib.customer_consent(home.deps, lib.NOW.date(), {"approver": "delegate"}), RUN)
+        consent_mod.save_consent(home.deps, loc, lib.customer_consent(home.deps, {"approver": "delegate"}), RUN)
     else:
         loc = common.location(home.deps, state, asset_class=asset, create=True)
         doc = scope_guard.new_scope(home.deps, state, asset)

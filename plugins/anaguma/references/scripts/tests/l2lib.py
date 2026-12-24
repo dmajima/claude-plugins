@@ -35,7 +35,7 @@ import subprocess
 import threading
 import time
 import urllib.parse
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from unittest import mock
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
@@ -49,6 +49,7 @@ import scope_testlib  # noqa: E402
 import tree_testlib  # noqa: E402
 from core import deps as deps_mod  # noqa: E402
 from core import envpolicy, paths, safe_io, window  # noqa: E402
+from core import outputs as core_outputs  # noqa: E402
 from entry import dispatch  # noqa: E402
 from fixtures import build_repos  # noqa: E402
 from stubs import replay_server, snapshot_fetch  # noqa: E402,F401（試験から l2lib.replay_server で使う）
@@ -651,38 +652,33 @@ def env_url_input(url, cidrs=None, production_hosts=None):
     return "\n".join(lines) + "\n"
 
 
-def env_consent_input(role="情報システム部長", basis="TICKET-42", start_days=0, end_days=30):
-    """検証環境の承諾の入力（inputs の consent-1.txt に渡す関数。日付は流れの時計の今日から）"""
+def env_consent_input(role="情報システム部長", basis="TICKET-42"):
+    """検証環境の承諾の入力（inputs の consent-1.txt に渡す関数）"""
 
     def build(flow, envelope, path):
         from scope import consent as consent_mod
 
-        today = flow.deps.now().astimezone(flow.deps.local_tz).date()
         lines = [
             consent_mod.ENV_TEMPLATE[0],
             "%s %s" % (consent_mod.ENV_TEMPLATE[1], role),
             "%s %s" % (consent_mod.ENV_TEMPLATE[2], basis),
-            "%s %s" % (consent_mod.ENV_TEMPLATE[3], (today + timedelta(days=start_days)).isoformat()),
-            "%s %s" % (consent_mod.ENV_TEMPLATE[4], (today + timedelta(days=end_days)).isoformat()),
         ]
         return "\n".join(lines) + "\n"
 
     return build
 
 
-def customer_consent_input(name="株式会社サンプル", ref="SOW-2026-001", start_days=0, end_days=30):
-    """顧客の承諾の入力（inputs の consent-1.txt に渡す関数）"""
+def customer_consent_input(name="株式会社サンプル", ref="SOW-2026-001", document=None):
+    """顧客の承諾の入力（inputs の consent-1.txt に渡す関数。document は承諾書のファイルのパス。省けば空欄）"""
 
     def build(flow, envelope, path):
         from scope import consent as consent_mod
 
-        today = flow.deps.now().astimezone(flow.deps.local_tz).date()
         lines = [
             consent_mod.CUSTOMER_TEMPLATE[0],
             "%s %s" % (consent_mod.CUSTOMER_TEMPLATE[1], name),
             "%s %s" % (consent_mod.CUSTOMER_TEMPLATE[2], ref),
-            "%s %s" % (consent_mod.CUSTOMER_TEMPLATE[3], (today + timedelta(days=start_days)).isoformat()),
-            "%s %s" % (consent_mod.CUSTOMER_TEMPLATE[4], (today + timedelta(days=end_days)).isoformat()),
+            "%s %s" % (consent_mod.CUSTOMER_TEMPLATE[3], document or ""),
         ]
         return "\n".join(lines) + "\n"
 
@@ -1292,7 +1288,7 @@ class Flow(object):
     # ---- 観測 ----
 
     def collect(self, extra=None):
-        """全出力（データ面・作業フォルダ・制御面・標準出力・標準エラー・フックの出力）。extra はラベル → bytes か文字列"""
+        """全出力（データ面・成果物・作業フォルダ・制御面・標準出力・標準エラー・フックの出力）。extra はラベル → bytes か文字列"""
         outputs = Outputs()
         outputs.add("stdout", "\n".join(self.stdout_lines))
         outputs.add("stderr", "\n".join(self.stderr_lines))
@@ -1304,11 +1300,21 @@ class Flow(object):
         root = self.data_root()
         if root and not safe_io.is_within(safe_io.realpath(root), safe_io.realpath(self.sb.base)):
             outputs.add_tree(root, "data_root")
+        place = self.output_dir()
+        if place:
+            outputs.add_tree(place, "output")
         if self.work_snapshot is not None:
             outputs.items.extend(self.work_snapshot.items)
         for label, data in (extra or {}).items():
             outputs.add(label, data)
         return outputs
+
+    def output_dir(self):
+        """この対象の成果物（報告書と承諾）の置き場所（core/outputs.py の記録から。まだ書いていなければ None）"""
+        key = self.target_key()
+        record = core_outputs.load_record(self.deps, key) if key else None
+        folder = os.path.join(record["base"], record["name"]) if record else None
+        return folder if folder and os.path.isdir(folder) else None
 
     def ledger_rows(self):
         """指摘台帳（ledger.jsonl）の行の並び（連鎖は確かめない。無ければ空）"""
@@ -1338,13 +1344,28 @@ class Flow(object):
             return [json.loads(line) for line in handle if line.strip()]
 
     def report_files(self):
-        """報告書のファイル（データ面の reports の下の .md）の絶対パスの並び"""
-        target_dir = self.target_dir()
+        """この対象の報告書のファイル（成果物の置き場所の yyyyMMdd_reports/ の下。前の実行の物を含む）の絶対パスの並び"""
+        place = self.output_dir()
         found = []
-        if target_dir:
-            for folder, _dirs, files in os.walk(os.path.join(target_dir, "reports")):
-                found.extend(os.path.join(folder, name) for name in sorted(files) if name.endswith(".md"))
-        return sorted(found)
+        for name in sorted(os.listdir(place)) if place else []:
+            if core_outputs.is_reports_dir_name(name):
+                folder = os.path.join(place, name)
+                found.extend(safe_io.to_slash(os.path.join(folder, item)) for item in sorted(os.listdir(folder)))
+        return found
+
+    def own_report(self, run_id=None):
+        """この実行の報告書のファイル（core/outputs の記録 runs/<R>/report.json から）。{summary・detail など: 絶対パス}。無ければ空"""
+        target_dir = self.target_dir()
+        record = core_outputs.load_report(target_dir, run_id or self.run_id) if target_dir else None
+        return dict((key, record["dir"] + "/" + name) for key, name in record["files"].items()) if record else {}
+
+    def own_texts(self, run_id=None):
+        """この実行の報告書の本文（{summary・detail など: 文}）"""
+        found = {}
+        for key, path in self.own_report(run_id).items():
+            with open(path, "r", encoding="utf-8") as handle:
+                found[key] = handle.read()
+        return found
 
 
 def snapshot_version():

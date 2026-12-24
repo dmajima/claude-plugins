@@ -21,8 +21,9 @@ import unittest
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
 import ledger_support as support  # noqa: E402
+import report_support as rsupport  # noqa: E402
 import scope as scope_common  # noqa: E402
-from core import window  # noqa: E402
+from core import outputs, window  # noqa: E402
 from ledger import judge, ledger  # noqa: E402
 from report import report_render  # noqa: E402
 from runlog import run_log  # noqa: E402
@@ -77,6 +78,10 @@ class RetestDefault(unittest.TestCase):
         self.assertEqual(events[-1]["ledger_seq"], ledger.load(self.env.deps, self.env.ctx())["count"])
         return events[-1]["ledger_seq"]
 
+    def add_report(self, run_id):
+        """報告書のある実行の記録だけを置く（完了の記録は無い）"""
+        rsupport.add_report_record(self.env.target_dir, run_id, self.env.ctx().roots(self.env.deps))
+
     def select(self, run_id, **args):
         """retest の実行 run_id を始めて B22 を呼ぶ（引数を渡さなければ既定の対象）"""
         self.start(run_id, "retest", **args)
@@ -115,7 +120,7 @@ class RetestDefault(unittest.TestCase):
         seq = self.report()
         self.assert_selection(self.select(RUN3), [first], "latest_report", RUN2)
         # この retest は B22 の後で止まった（報告が無い）。指摘の last_run_id は RUN3、first_run_id は RUN
-        self.assertFalse(os.path.isdir(os.path.join(self.env.target_dir, "reports", RUN3)))
+        self.assertFalse(outputs.has_report(self.env.target_dir, RUN3))
         again = self.select(RUN4)
         self.assert_selection(again, [first], "latest_report", RUN2)
         self.assertEqual(again["data"]["ledger_seq"], seq)
@@ -177,7 +182,7 @@ class RetestDefault(unittest.TestCase):
                         envelope = self.select(RUN4)
                         self.assert_selection(envelope, [], "latest_report", RUN2)
                     elif kind == "named":
-                        os.makedirs(os.path.join(self.env.target_dir, "reports", RUN3))  # 書いた後に完了の記録の前で止まった報告
+                        self.add_report(RUN3)  # 書いた後に完了の記録の前で止まった報告
                         envelope = self.select(RUN4, report_id=RUN3)
                         self.assert_selection(envelope, [], "report", RUN3)
                         self.assertIsNone(envelope["data"]["ledger_seq"])
@@ -193,8 +198,8 @@ class RetestDefault(unittest.TestCase):
         (first,) = self.audit(RUN, [1])
         self.report()
         (second,) = self.audit(RUN2, [2])
-        # RUN2 の報告: 報告のフォルダと、台帳の行数の無い完了の記録（記録を足す前の形）
-        os.makedirs(os.path.join(self.env.target_dir, "reports", RUN2))
+        # RUN2 の報告: 版 0.1.0 の報告のフォルダと、台帳の行数の無い完了の記録（記録を足す前の形）
+        os.makedirs(os.path.join(self.env.target_dir, outputs.LEGACY_REPORTS_DIR, RUN2))
         run_log.append_event(self.env.deps, self.env.ctx(), "report_rendered", {"summary_sha256": "0" * 64, "detail_sha256": "0" * 64})
         # RUN3 の報告: 実行記録の連鎖が壊れている
         (third,) = self.audit(RUN3, [3])
@@ -210,7 +215,7 @@ class RetestDefault(unittest.TestCase):
         self.tearDown()
         self.setUp()
         ids = self.audit(RUN, [1, 2])
-        os.makedirs(os.path.join(self.env.target_dir, "reports", RUN))
+        self.add_report(RUN)
         envelope = self.select(RUN2)
         self.assert_selection(envelope, ids, "all_unresolved", None)
         self.assertEqual((envelope["data"]["unrecorded"], envelope["data"]["uncheckable"]), (1, 0))

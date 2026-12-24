@@ -14,6 +14,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
 import os
+import shutil
 import unittest
 
 HERE = os.path.dirname(os.path.realpath(__file__))
@@ -22,7 +23,7 @@ if HERE not in sys.path:
 
 import l2lib  # noqa: E402
 import tree_testlib as tl  # noqa: E402
-from core import paths, registry, safe_io  # noqa: E402
+from core import names, outputs, paths, registry, safe_io  # noqa: E402
 from preflight import preflight  # noqa: E402
 from tree import git_ro  # noqa: E402
 
@@ -79,16 +80,15 @@ def files_under(root):
     found = set()
     if not os.path.isdir(root):
         return found
-    for folder, _dirs, names in os.walk(root):
-        for name in names:
+    for folder, _dirs, files in os.walk(root):
+        for name in files:
             found.add(os.path.relpath(os.path.join(folder, name), root).replace("\\", "/"))
     return found
 
 
 def target_record(root):
-    found = tl.raw_digest(root)
-    found.pop(".git/index", None)
-    return found
+    """対象のリポジトリの本体の記録（報告書と承諾の置き場所と .git/index を除く）"""
+    return tl.body_digest(root)
 
 
 def slash_key(path):
@@ -109,9 +109,9 @@ class StorageChecks(object):
         data = env["data"]
         self.assertEqual((data["data_root_kind"], data["data_root_reason"]), (kind, reason), "%s: %r" % (label, env["display"][:2]))
         self.assertEqual(slash_key(data["data_root"]), slash_key(data_root), label)
-        lines = [line for line in env["display"] if line.startswith("保存先: ")]
+        lines = [line for line in env["display"] if line.startswith("診断の記録の保存先: ")]
         self.assertEqual(len(lines), 1, "%s: 保存先の表示は 1 行（%r）" % (label, env["display"]))
-        expected = "保存先: " + data["data_root"] + "（" + preflight.ROOT_REASON_LABELS[reason] + "）"
+        expected = "診断の記録の保存先: " + data["data_root"] + "（" + preflight.ROOT_REASON_LABELS[reason] + "）"
         self.assertEqual(lines[0], expected, label)
         return data
 
@@ -128,10 +128,19 @@ class StorageChecks(object):
         self.assertTrue(rel.startswith(middle), "%s: %s" % (label, rel))
         if customer:
             self.assertRegex(rel, r"^/customers/[a-z0-9-]+-[0-9a-f]{8}/targets/[a-z0-9-]+-[0-9a-f]{8}$", label)
-        # この実行の報告書（reports/<run_id>/ の 2 ファイル）
-        own = slash_key(target_dir) + "/reports/" + slash_key(flow.run_id) + "/"  # normcase は Windows だけ小文字にするので、run_id も同じ形にそろえる
-        reports = [path for path in flow.report_files() if slash_key(path).startswith(own)]
-        self.assertEqual(sorted(os.path.basename(path) for path in reports), ["detail.md", "summary.md"], label)
+        # この実行の報告書は、データ面でなく成果物の置き場所（対象のリポジトリの直下か、ホーム側）の yyyyMMdd_reports/ にある。
+        # 同じ日の 2 回目の実行は番号が付く（前の報告書は残る）
+        self.assertFalse(os.path.exists(os.path.join(target_dir, "reports")), label)
+        own = flow.own_report()
+        self.assertEqual(sorted(own), ["detail", "html", "summary"], label)
+        root, _why = paths.find_repo_root(safe_io.realpath(target))
+        base = root or flow.sb.home
+        place = os.path.join(base, *(names.OUTPUT_ROOT_RELATIVE + (os.path.basename(target),)))
+        for path in own.values():
+            self.assertTrue(os.path.isfile(path), label)
+            self.assertEqual(slash_key(os.path.dirname(os.path.dirname(path))), slash_key(place), label)
+            self.assertRegex(os.path.basename(os.path.dirname(path)), r"^[0-9]{8}_reports$", label)
+            self.assertIn(path, flow.report_files(), label)
         self.assertFalse(safe_io.is_within(safe_io.realpath(data_root), safe_io.realpath(target)), "%s: 基点が対象の配下（INV-46）" % label)
         # 登録簿（制御面）は保存先によらずホーム側
         self.assertTrue(os.path.isfile(paths.registry_target_path(flow.deps, flow.target_key())), label)
@@ -212,6 +221,9 @@ class StorageResolution(StorageChecks, unittest.TestCase):
                 reason = expect["reason"] if index == 0 else expect["second_reason"]
                 self.assert_storage(flow, expect["kind"], reason, data_root, label)
                 self.assert_placed(flow, data_root, target, customer, label)
+                # 報告書に、診断したコードの版（HEAD のコミット）が出る。git が無ければ、無いと書く
+                revision = "Git の版の記録なし（" if git_missing else "コミット %s（" % sb.git(["rev-parse", "HEAD"], target).stdout.strip()[:12]
+                self.assertIn("\n- 対象の版: " + revision, flow.own_texts()["detail"], label)
                 if not attended:
                     self.assertNotIn("AskUserQuestion", flow.tools(), label)
                 self.assertEqual(target_record(target), before, "%s: 対象が変わりました" % label)
@@ -220,6 +232,69 @@ class StorageResolution(StorageChecks, unittest.TestCase):
                     self.assertEqual(files_under(os.path.join(repo_root, ".claude")), local_before, label)
         finally:
             sb.close()
+
+
+class FromTheFirstRelease(StorageChecks, unittest.TestCase):
+    """版 0.1.0 で診断した顧客の対象を、この版で診断する"""
+
+    def setUp(self):
+        self.sb = tl.Sandbox()
+        self.addCleanup(self.sb.close)
+        self.target = self.sb.path("tgt")
+        tl.build_repos.build_version_at(self.target, "before", git=self.sb.git)
+
+    def flow(self, **options):
+        flow = l2lib.Flow(mode="audit", hook=None, sandbox=self.sb, target=self.target, answers={"asset_class": "customer"},
+                          inputs={"consent-1.txt": l2lib.customer_consent_input()}, **options)
+        flow.run()
+        return flow
+
+    def to_the_old_shape(self, first):
+        """この版で作った記録を、版 0.1.0 の形に置き換える: 報告書は対象フォルダの reports/<R>/（2 ファイル）・承諾は対象フォルダの
+        consent.json（期間つき）。成果物の置き場所の記録は無い。(報告書のフォルダ, 承諾の記録のパス)"""
+        target_dir, key, own = first.target_dir(), first.target_key(), first.own_report()
+        reports = os.path.join(target_dir, "reports", first.run_id)
+        os.makedirs(reports)
+        for name in ("summary", "detail"):
+            shutil.copyfile(own[name], os.path.join(reports, name + ".md"))
+        record = safe_io.read_json(outputs.resolve(first.deps, key, self.target).path("consents/consent.json"))
+        record.pop("document")
+        record.update(schema="bb.consent/1", period={"start": "2026-01-01", "end": "2099-12-31", "hours": None})
+        shutil.rmtree(os.path.join(self.target, ".agent"))
+        os.remove(outputs.record_path(first.deps, key))
+        os.remove(outputs.report_record_path(target_dir, first.run_id))
+        registry.write_registered(first.deps, key, target_dir, "consent.json", "consent", record, first.run_id)
+        return reports, os.path.join(target_dir, "consent.json")
+
+    def test_old_state_is_kept_and_not_used(self):
+        """前の承諾の記録は使わず、対象に何も書かずに止めて scope-only を案内する。案内のとおり記録し直すと診断でき、報告書と承諾は対象の
+        リポジトリの .agent/.local の下に置く。前の版の報告書と承諾は、消さず・変えない"""
+        first = self.flow()
+        reports, old_consent = self.to_the_old_shape(first)
+        kept = (tl.raw_digest(reports), safe_io.read_bytes(old_consent))
+        body = target_record(self.target)
+
+        stopped = self.flow()
+        env = stopped.last_envelope("preflight run")
+        self.assertEqual((env["exit"], env["stop"]["code"]), (10, "CONSENT_MISSING"))
+        self.assertIn("scope-only", env["stop"]["next"])
+        self.assertFalse(os.path.exists(os.path.join(self.target, ".agent")))
+
+        scoped = self.flow(args='target="%s" scope-only' % safe_io.to_slash(self.target), stop_at=["work next"])
+        kinds = [" ".join(rest.split(" ")[:2]) for rest in scoped.commands()]
+        self.assertEqual([kind for kind in kinds if kind.startswith("consent")], ["consent template", "consent check"])
+        place = outputs.resolve(scoped.deps, scoped.target_key(), self.target)
+        self.assertEqual(place.kind, "repo")
+        self.assertEqual(safe_io.read_json(place.path("consents/consent.json"))["schema"], "bb.consent/2")
+
+        last = self.flow()
+        self.assertEqual(last.last_envelope("session end")["exit"], 0)
+        self.assertEqual(last.last_envelope("report render")["data"]["previous_report"], first.run_id)
+        self.assertIn("- 前回の報告書: %s\n" % first.run_id, last.own_texts()["detail"])
+        self.assertEqual(sorted(last.own_report()), ["detail", "html", "summary"])
+        self.assertTrue(all(safe_io.is_within(safe_io.realpath(path), safe_io.realpath(place.dir)) for path in last.own_report().values()))
+        self.assertEqual((tl.raw_digest(reports), safe_io.read_bytes(old_consent)), kept)
+        self.assertEqual(target_record(self.target), body)
 
 
 class GlobalExclude(StorageChecks, unittest.TestCase):

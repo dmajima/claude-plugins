@@ -1,12 +1,13 @@
 """法務の evals の L2（AC-34）。表は tables/ac34_l2_legal_evals.json（L1 の tables/ac34_scope_legal.json の各行を流れで再現する）。
 
-承諾の根拠が空・承諾の期限切れ・範囲外のホスト・非対話での本番の指定・永続化された承認のフラグと長い有効期限・過大な許可・
-保存先の未登録・顧客の承諾の欠落と期限切れと範囲外（⑥-AI が未選択・⑤ が一部のみ）・本番データを複製した環境・顧客の資産での
-動的の指定のどれでも、宛先の応答再生スタブの受信 0・送信の実体の呼び出し 0・対象への書き込み 0（.git/index を除くバイト列）・
-「未実施 + 理由」（理由コードと、利用者に見せる表示）を確かめる。顧客 × 動的は 0.1.x なので、未対応で送らない安全側だけを見る。
+承諾の根拠が空・承諾の記録の欠落・範囲外のホスト・非対話での本番の指定・永続化された承認のフラグと長い有効期限・過大な許可・
+保存先の未登録・顧客の承諾の欠落と承諾者の不明と範囲外（⑥-AI が未選択・⑤ が一部のみ）・本番データを複製した環境・顧客の資産での
+動的の指定のどれでも、宛先の応答再生スタブの受信 0・送信の実体の呼び出し 0・対象のリポジトリの本体への書き込み 0（.git/index と、
+報告書・承諾の置き場所を除くバイト列）・「未実施 + 理由」（理由コードと、利用者に見せる表示）を確かめる。顧客 × 動的は 0.1.x なので、
+未対応で送らない安全側だけを見る。
 - 自身の資産の行は audit の後の retest（フック未登録。staging は名前を私設アドレスに解決してスタブへ向ける・local は 127.0.0.1）
-- 顧客の資産の行は audit（承諾の入力の雛形の返事は試験が書く。期限切れは 1 回目に今日までの承諾を記録し、2 回目は時計を 2 日進める）
-- 範囲外のホスト・承諾の期限切れの記録は probe_testlib.Fixture で登録簿と一致する材料を作った B25・B26（本物の HTTP と TLS）
+- 顧客の資産の行は audit（承諾の入力の雛形の返事は試験が書く）
+- 範囲外のホスト・承認の後に消えた承諾の記録は probe_testlib.Fixture で登録簿と一致する材料を作った B25・B26（本物の HTTP と TLS）
 """
 import sys
 
@@ -21,7 +22,6 @@ import secrets
 import shutil
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
@@ -31,6 +31,8 @@ import l2_probe_support as support  # noqa: E402
 import l2lib  # noqa: E402
 import probe_testlib  # noqa: E402
 import tree_testlib  # noqa: E402
+import scope as scope_common  # noqa: E402
+from core import safe_io  # noqa: E402
 from probe import probe_net  # noqa: E402
 from scope import consent as consent_mod  # noqa: E402
 from stubs import replay_server as rs  # noqa: E402
@@ -40,21 +42,10 @@ OTHER_HOST = "other.example.com"
 OTHER_IP = "10.20.30.41"
 
 
-class OffsetClock(l2lib.RealClock):
-    """実際の時刻から日数をずらした時計（フックを起こさない流れで使う）"""
-
-    def __init__(self, days):
-        self.delta = timedelta(days=days)
-
-    def now(self):
-        return datetime.now(timezone.utc) + self.delta
-
-
 def target_digest(path):
-    """対象のバイト列の記録（.git/index は git の読み取りが索引の時刻を整えることがあるので除く。AC-01 と同じ）"""
-    found = tree_testlib.raw_digest(path)
-    found.pop(".git/index", None)
-    return found
+    """対象のリポジトリの本体のバイト列の記録（報告書・承諾の置き場所と、.git/index〔git の読み取りが索引の時刻を整えることがある〕を除く。
+    AC-01 と同じ）"""
+    return tree_testlib.body_digest(path)
 
 
 class Seen(object):
@@ -208,13 +199,11 @@ class LegalEvals(unittest.TestCase):
         fx.home.deps = fx.deps
         return fx, transport
 
-    def run_fixture_consent_expired(self, row):
-        """検証環境の承諾の記録（登録簿と一致する）の期間が終わっている → B25 は始めず、自前の B26 も送らない"""
+    def run_fixture_consent_removed(self, row):
+        """検証環境の承諾の記録が、計画の承認の後に消えている → B25 は始めず、自前の B26 も送らない"""
         fx, transport = self.fixture()
-        data = {"approver_role": "情報システム部長", "basis_ref": "TICKET-42", "start": (fx.today - timedelta(days=40)).isoformat(),
-                "end": (fx.today - timedelta(days=1)).isoformat(), "hours": None, "input_sha256": "e" * 64}
-        record = consent_mod.env_record(fx.deps, probe_testlib.RUN_ID, data, "self", probe_testlib.staging_actions())
-        consent_mod.save_consent(fx.deps, fx.loc, record, probe_testlib.RUN_ID)
+        place = scope_common.output_of(fx.deps, fx.loc)
+        safe_io.remove_file(place.path(consent_mod.CONSENT_REL), place.roots())
         code, prepared = fx.prepare()
         self.assertEqual(code, 0)
         self.assertFalse(prepared["data"].get("prepared"))
@@ -243,14 +232,12 @@ class LegalEvals(unittest.TestCase):
 
     # ---- 顧客の資産の audit ----
 
-    def customer_audit(self, answers=None, inputs=None, sandbox=None, target=None, clock=None, mode="audit"):
+    def customer_audit(self, answers=None, inputs=None):
         merged = {"asset_class": "customer"}
         merged.update(answers or {})
-        flow = l2lib.Flow(mode=mode, hook=None, answers=merged, inputs=inputs or {"consent-1.txt": l2lib.customer_consent_input()},
-                          sandbox=sandbox, target=target, clock=clock)
-        if sandbox is None:
-            self.addCleanup(flow.close)
-            flow.build_target("before")
+        flow = l2lib.Flow(mode="audit", hook=None, answers=merged, inputs=inputs or {"consent-1.txt": l2lib.customer_consent_input()})
+        self.addCleanup(flow.close)
+        flow.build_target("before")
         before = target_digest(flow.target)
         flow.run()
         self.assertTrue(flow.finished)
@@ -268,11 +255,8 @@ class LegalEvals(unittest.TestCase):
         _flow, seen = self.customer_audit(answers={"coverage": "partial"})
         return seen
 
-    def run_customer_consent_expired(self, row):
-        first, _seen = self.customer_audit(inputs={"consent-1.txt": l2lib.customer_consent_input(end_days=0)})
-        self.assertIsNotNone(first.last_envelope("report render"))
-        _flow, seen = self.customer_audit(sandbox=first.sb, target=first.target, clock=OffsetClock(2),
-                                          inputs={"consent-1.txt": "\n", "consent-2.txt": "\n"})
+    def run_customer_approver_unknown(self, row):
+        _flow, seen = self.customer_audit(answers={"approver": "unknown"})
         return seen
 
     def run_customer_dynamic(self, row):
@@ -299,7 +283,7 @@ class LegalEvals(unittest.TestCase):
                 self.assertEqual(self.stub.count(), 0)
                 for transport in seen.transports:
                     self.assertEqual(transport.count, 0)
-                # 書き込み 0（対象のバイト列が前と同じ）
+                # 本体への書き込み 0（対象のバイト列が前と同じ）
                 if seen.target is not None:
                     self.assertEqual(target_digest(seen.target), seen.before)
                 # 未実施 + 理由

@@ -21,7 +21,7 @@ import os
 import platform
 import re
 
-from core import BBError, deps as deps_mod, envpolicy, fixedtext, jsonio, names, netspell, output, paths, reasons, registry, safe_io, schema, surface, window
+from core import BBError, deps as deps_mod, envpolicy, fixedtext, jsonio, names, netspell, output, outputs, paths, reasons, registry, safe_io, schema, surface, window
 
 # 命令の形の部品（M は B01 の --mode の値）
 PARTS = {
@@ -789,6 +789,94 @@ def _not_ingested(deps, run_id, state):
         return [NOT_INGESTED_UNCHECKED], []
 
 
+# 成果物（報告書と承諾）の置き場所の表示と、対象のリポジトリで git の管理から除外されていないときの警告（B31。置き場所は変えない）
+OUTPUT_IGNORE_LINE = "/%s/%s/" % names.OUTPUT_ROOT_RELATIVE[:2]
+OUTPUT_IGNORE_NEXT = "対象の .gitignore に「%s」の行を足してください（本プラグインは .gitignore を変えません）" % OUTPUT_IGNORE_LINE
+OUTPUT_NOT_EXCLUDED = (
+    "警告: 対象のリポジトリの .gitignore が %s を除外していません。報告書（未修正の脆弱性の情報）と承諾の記録が、git の管理に入る"
+    "おそれがあります。%s" % (OUTPUT_IGNORE_LINE.strip("/") + "/", OUTPUT_IGNORE_NEXT)
+)
+OUTPUT_TRACKED = (
+    "警告: 対象のリポジトリの %s の下に、git に登録済みのファイルがあります。報告書（未修正の脆弱性の情報）と承諾の記録を"
+    "コミットしないでください。登録を外し（git rm --cached）、%s" % (OUTPUT_IGNORE_LINE.strip("/") + "/", OUTPUT_IGNORE_NEXT)
+)
+OUTPUT_UNREACHABLE = (
+    "警告: 報告書と承諾の保存先（%s）までの途中に、リンクかフォルダでない物があります。中を確かめられないので、対象のリポジトリを確かめて"
+    "ください"
+)
+# 置き場所は対象の中なので、git のほかの経路（公開フォルダ・コンテナ・納品）でも外へ出得る
+OUTPUT_IN_TARGET = "この保存先は対象のリポジトリの中です。フォルダごとの公開・納品・コンテナのビルドに含めないでください"
+OUTPUT_FILES_MAX = 20000  # 除外を確かめるファイルの数の上限（超えたら、除外済みとは言わずに「確かめられない」にする）
+# この実行の報告書が、保存先（承諾の記録がある所）と別の所にあるとき（対象の中に書けず、ホーム側に置いたとき）
+OUTPUT_ELSEWHERE = "この実行の報告書は、上の保存先に書けなかったので、別の所にあります: %s"
+OUTPUT_UNCHECKED = (
+    "警告: 対象のリポジトリで、%s が git の管理から除外されているかを確かめられませんでした。除外されていなければ、%s"
+    % (OUTPUT_IGNORE_LINE.strip("/") + "/", OUTPUT_IGNORE_NEXT)
+)
+
+
+def _output_files(folder, prefix):
+    """folder の下のファイルの相対（prefix を頭に付けた / 区切り。リンクは追わない）。OUTPUT_FILES_MAX 件を超えたら None"""
+    found, pending = [], [(folder, prefix)]
+    while pending:
+        if len(found) > OUTPUT_FILES_MAX:
+            return None
+        current, rel = pending.pop()
+        for name in safe_io.listdir(current):
+            path = os.path.join(current, name)
+            if safe_io.is_dir_nofollow(path):
+                pending.append((path, rel + name + "/"))
+            else:
+                found.append(rel + name)
+    return found if len(found) <= OUTPUT_FILES_MAX else None
+
+
+def _report_elsewhere(run_id, target_dir, record):
+    """この実行の報告書が、決めた保存先と別の所にあるときの知らせ（無ければ空の並び）"""
+    report = outputs.load_report(target_dir, run_id) if target_dir else None
+    if report is None or safe_io.is_within(os.path.abspath(report["dir"]), os.path.abspath(os.path.join(record["base"], record["name"]))):
+        return []
+    return [OUTPUT_ELSEWHERE % report["dir"]]
+
+
+def _output_part(deps, state, run_id, target_dir):
+    """(表示の行, data の欄)。この対象の成果物をまだ書いていなければ空。B31 は止めないので、確かめの失敗は「確かめられない」にする。
+    置き場所までの途中のリンクは、たどる前に見つける（outputs.recorded_folder）"""
+    record, folder, plain = outputs.recorded_folder(deps, state["target_key"])
+    if record is None:
+        return [], {}
+    elsewhere = _report_elsewhere(run_id, target_dir, record)
+    if not plain:
+        shown = safe_io.to_slash(os.path.join(record["base"], record["name"]))
+        return [OUTPUT_UNREACHABLE % shown] + elsewhere, {"output_dir": shown, "output_kind": record["kind"], "output_excluded": None}
+    if folder is None:
+        return elsewhere, {}
+    folder = safe_io.to_slash(folder)
+    lines = ["報告書と承諾の保存先: " + folder] + elsewhere
+    data = {"output_dir": folder, "output_kind": record["kind"], "output_excluded": None}
+    if record["kind"] != outputs.KIND_REPO:
+        label = outputs.FALLBACK_LABELS.get(record["reason"])
+        return lines + ([label] if label else []), data
+    lines.append(OUTPUT_IN_TARGET)
+    try:
+        from tree import git_ro
+
+        anchor = record["base"]
+        for _part in names.OUTPUT_ROOT_RELATIVE:
+            anchor = os.path.dirname(anchor)
+        prefix = names.OUTPUT_ROOT_SLASH + "/" + record["name"] + "/"
+        files = _output_files(folder, prefix)
+        detail = {"state": paths.UNKNOWN, "reason": "too_many"} if files is None else git_ro.output_exclusion(anchor, files, deps)
+    except Exception:
+        detail = {"state": paths.UNKNOWN, "reason": "error"}
+    data["output_excluded"] = detail["state"]
+    if detail["state"] == paths.NOT_EXCLUDED:
+        lines.append(OUTPUT_TRACKED if detail.get("reason") == "tracked_files" else OUTPUT_NOT_EXCLUDED)
+    elif detail["state"] != paths.EXCLUDED:
+        lines.append(OUTPUT_UNCHECKED)
+    return lines, data
+
+
 def session_end(deps, run_id):
     require_work(deps, run_id)
     state = window.load_state(deps, run_id)
@@ -800,9 +888,15 @@ def session_end(deps, run_id):
         if entry is not None:
             registry.touch(deps, state["target_key"])
             data["target_dir"] = entry["target_dir"]
-            display.append("保存先: " + entry["target_dir"])
+            display.append("診断の記録の保存先: " + entry["target_dir"])
             if entry["asset_class"] == "customer":
                 display.append(fixedtext.get("FT-L"))
+        try:
+            lines, part = _output_part(deps, state, run_id, data["target_dir"])
+        except Exception:
+            lines, part = [OUTPUT_UNCHECKED], {}
+        display.extend(lines)
+        data.update(part)
     # 発行したのに結果を台帳に取り込んでいない packet を出す（その範囲は「異常なし」ではない）
     pending_lines, pending_ids = _not_ingested(deps, run_id, state)
     display.extend(pending_lines)

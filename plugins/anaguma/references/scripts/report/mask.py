@@ -36,6 +36,8 @@ CARD_PREFIX = ledger_mod.CARD_PREFIX
 MARKERS = (MASK_PREFIX, PII_PREFIX, CARD_PREFIX)
 # 検査ができないときに文字列ごと置き換える印（伏せた印なので、もう一度伏せ直されない）
 REDACTED = MASK_PREFIX + ": 秘匿の検査ができないため表示しません］"
+NESTED = MASK_PREFIX + ": 符号化を重ねた値を含む行のため表示しません］"
+MASK_PASSES = 4  # 符号化を重ねた値を解いて伏せる回数の上限
 ENCODED_LABELS = ("base64", "16 進")
 TOKEN_MIN_CHARS = 20      # 解く塊の最短（短い語を符号として読まない）
 DECODED_MIN_CHARS = 8     # 解いた文の最短
@@ -213,9 +215,8 @@ def _mask_encoded_tokens(text):
 # ---- 伏せる ----
 
 
-def mask_with_findings(text):
-    """(伏せた文, 検出 [{family, kind, length, transform}])。transform は None（そのまま）・escape・base64・16 進。
-    伏せた後の文（［伏せた値…］など）は伏せ直さない。検査ができなければ MaskError"""
+def _mask_once(text):
+    """1 回分の (伏せた文, 検出)。変形した値は 1 段だけ解く"""
     if not isinstance(text, str) or not text:
         return text if isinstance(text, str) else "", []
     try:
@@ -229,6 +230,25 @@ def mask_with_findings(text):
         raise MaskError("秘匿の検査ができません（%s）。伏せられないので書きません" % exc.message)
     except (re.error, ValueError, TypeError, KeyError) as exc:
         raise MaskError("秘匿の検査ができません（%s）。伏せられないので書きません" % exc.__class__.__name__)
+    return masked, found
+
+
+def mask_with_findings(text):
+    """(伏せた文, 検出 [{family, kind, length, transform}])。transform は None（そのまま）・escape・base64・16 進。
+    伏せた後の文（［伏せた値…］など）は伏せ直さない。検査ができなければ MaskError。
+    符号化を重ねた値は、解いて伏せるたびに次の段が現れるので、当たりが無くなるまで繰り返す（MASK_PASSES 回まで）。それでも当たる行は、
+    行ごと印に置き換える。伏せた文をもう一度走査すると、必ず空になる（対象の文 1 つで報告書を作れなくされないため）"""
+    masked, found = _mask_once(text)
+    hits = found
+    for _pass in range(MASK_PASSES - 1):
+        if not hits:
+            return masked, found
+        masked, hits = _mask_once(masked)
+        found = found + hits
+    if hits and _mask_once(masked)[1]:
+        masked = "\n".join(NESTED if _mask_once(line)[1] else line for line in masked.split("\n"))
+        if _mask_once(masked)[1]:
+            masked = NESTED
     return masked, found
 
 
@@ -268,6 +288,7 @@ _MD_SPECIAL = frozenset("\\`*_[]<>|&~")
 _LEADING_MARK = re.compile(r"[#+=-]")
 _LEADING_NUMBER = re.compile(r"[0-9]+(?=[.)])")
 _BACKTICKS = re.compile(r"`+")
+_FENCE_LINE = re.compile(r"(`{3,})[A-Za-z0-9]*")
 
 
 def escape_markdown(text, start=False):
@@ -298,10 +319,36 @@ def _fit(plain, limit, start=False):
     return ELLIPSIS
 
 
+def one_line(text):
+    """1 行に埋め込む文: 隠し文字を印に → 伏せる → 空白を 1 つに → もう一度伏せる（行をつなぐと形ができる値が残らないように）"""
+    return mask(" ".join(mask(scrub(text)).split()))
+
+
+def blocks(text):
+    """Markdown の走査の単位の並び（つなぐと元の文）: コードの囲いは囲いごとに 1 つ、ほかは 1 行ずつ。離れた 2 つの文をまたいで当たり、
+    間の文まで伏せてしまうことがないように"""
+    out, inside, fence = [], [], None
+    for line in text.split("\n"):
+        if fence is None:
+            match = _FENCE_LINE.fullmatch(line)
+            if match is None:
+                out.append(line)
+            else:
+                fence, inside = match.group(1), [line]
+            continue
+        inside.append(line)
+        if line == fence:
+            out.append("\n".join(inside))
+            fence = None
+    if fence is not None:
+        out.append("\n".join(inside))
+    return out
+
+
 def inline(text, limit=None, start=False):
     """対象由来・エージェント・利用者の文を 1 行に埋め込む形: 隠し文字を印に → 伏せる → 空白を 1 つに → 記号を逃がす。
     limit を渡すと、逃がした後の長さを limit 以内に切る。start は行頭に置くとき"""
-    plain = " ".join(mask(scrub(text)).split())
+    plain = one_line(text)
     if limit is None:
         return escape_markdown(plain, start)
     return _fit(plain, limit, start)

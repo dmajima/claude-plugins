@@ -48,6 +48,9 @@
 # - git_ro が METADATA_LINK で git を呼ばなかったときは、細目（GitResult.detail）を記録の detail に残し、
 #   B06・B30 の検査不能の表示を細目ごとの文（GIT_DETAIL_LABELS。preflight と同じ文）にする
 # - 書き込みは作業フォルダ（B06・B30）と、対象フォルダの runs/{run_id}/（B30。登録簿の target_dir があるとき）だけ
+# - 本プラグインの成果物の置き場所（対象のリポジトリの .agent/.local の下の、この対象のフォルダ 1 つ。core/outputs.py）の中の違いは、
+#   対象の変化に数えず、件数だけを示す（.gitignore で除外されていない対象では、承諾の記録と報告書が未追跡のファイルとして現れる）。
+#   そのフォルダの外の違いは、.agent の下でも対象の変化に数える
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -60,7 +63,7 @@ import os
 import re
 import stat
 
-from core import BBError, gitprobe, jsonio, netspell, output, paths, reasons, registry, safe_io, schema, window
+from core import BBError, gitprobe, jsonio, netspell, output, outputs, paths, reasons, registry, safe_io, schema, window
 from core import deps as deps_mod
 from tree import git_ro
 
@@ -997,8 +1000,20 @@ def _counts(changes):
     return counts
 
 
-def compare(before, after):
-    """事前と事後の記録を比べる。result は unchanged・changed・unverifiable"""
+def _is_own(change, own):
+    """作業ツリーの違いが、本プラグインの成果物の置き場所（own。対象からの相対で末尾に /）の中のものか。フォルダを記録する方式
+    （walk）では、そこまでの途中のフォルダが増えたことも含む"""
+    if own is None or change["area"] != "worktree":
+        return False
+    path = os.path.normcase(change["path"])
+    prefix = os.path.normcase(own)
+    slash = os.path.normcase("/")
+    return path.startswith(prefix) or (change["change"] == "added" and prefix.startswith(path + slash))
+
+
+def compare(before, after, own=None):
+    """事前と事後の記録を比べる。result は unchanged・changed・unverifiable。own は本プラグインの成果物の置き場所（対象からの相対。
+    無ければ None）で、その中の違いは changes に入れず own_changes の件数にする"""
     reasons = []
     for record in (before, after):
         if not _valid_record(record):
@@ -1008,7 +1023,7 @@ def compare(before, after):
     if not reasons and os.path.normcase(before["target_realpath"]) != os.path.normcase(after["target_realpath"]):
         reasons.append("target_changed")
     if reasons:
-        return {"result": UNVERIFIABLE, "reasons": sorted(set(reasons)), "changes": [], "counts": _counts([])}
+        return {"result": UNVERIFIABLE, "reasons": sorted(set(reasons)), "changes": [], "counts": _counts([]), "own_changes": 0}
     changes = []
     if before["method"] != after["method"]:
         changes.append({"area": "meta", "path": ".git", "change": "added" if after["method"] == METHOD_GIT else "removed"})
@@ -1019,7 +1034,9 @@ def compare(before, after):
                     changes.append({"area": "meta", "path": label, "change": "modified"})
         changes.extend(_diff_area(before["entries"], after["entries"], "worktree"))
         changes.extend(_diff_area(before["git_entries"], after["git_entries"], "git"))
-    return {"result": CHANGED if changes else UNCHANGED, "reasons": [], "changes": changes, "counts": _counts(changes)}
+    kept = [change for change in changes if not _is_own(change, own)]
+    return {"result": CHANGED if kept else UNCHANGED, "reasons": [], "changes": kept, "counts": _counts(kept),
+            "own_changes": len(changes) - len(kept)}
 
 
 # ---- B06・B30 ----
@@ -1083,6 +1100,10 @@ def _reason_text(reasons, records=()):
 
 def _method_text(record):
     return {"git": "git", "walk": "大きさと更新時刻"}.get(record.get("method"), "不明")
+
+
+def _own_text(count):
+    return "。本プラグインの成果物の置き場所の %d 件を除く" % count if count else ""
 
 
 def _shown(rel):
@@ -1219,6 +1240,17 @@ def _persist(deps, state, run_id, before, after):
     return {"persisted": True, "run_dir": safe_io.to_slash(run_dir)}
 
 
+def _own_prefix(deps, state, target):
+    """この対象の成果物の置き場所の、対象からの相対（対象の外・記録なし・読めないときは None で、違いをすべて対象の変化に数える）"""
+    key = state.get("target_key")
+    if not key or not schema.is_target_key(key):
+        return None
+    try:
+        return outputs.relative_in(target, deps, key)
+    except (BBError, OSError, ValueError):
+        return None
+
+
 def verify_envelope(run_id, deps=None, limits=None):
     """B30 `tree verify --run <R>`: 事後の記録を作って比べる。差分 0 は 0、差分あり・検査不能は 12"""
     cmd = "tree verify"
@@ -1238,9 +1270,9 @@ def verify_envelope(run_id, deps=None, limits=None):
         if after["status"] != STATUS_OK or after.get("target_realpath") is None:
             problems.extend(after["reasons"] or ["record_invalid"])
         if problems:
-            verdict = {"result": UNVERIFIABLE, "reasons": sorted(set(problems)), "changes": [], "counts": _counts([])}
+            verdict = {"result": UNVERIFIABLE, "reasons": sorted(set(problems)), "changes": [], "counts": _counts([]), "own_changes": 0}
         else:
-            verdict = compare(before, after)
+            verdict = compare(before, after, _own_prefix(deps, state, target))
         persisted = _persist(deps, state, run_id, before, after)
     except BBError as exc:
         return output.error_envelope(cmd, run_id, exc.exit_code, exc.message)
@@ -1251,13 +1283,14 @@ def verify_envelope(run_id, deps=None, limits=None):
         # 差分のパスは対象の名前（データ）なので、表示の置き換え（_shown）を通す
         "changes": [dict(change, path=_shown(change["path"])) for change in verdict["changes"][:CHANGES_IN_DATA]],
         "changes_total": len(verdict["changes"]),
+        "own_changes": verdict["own_changes"],
         "method": after.get("method"),
         "entries": after["counts"]["entries"],
         "record": safe_io.to_slash(_work_record_path(deps, run_id, AFTER_NAME)),
     }
     data.update(persisted)
     if verdict["result"] == UNCHANGED:
-        display = ["対象の不変: 差分 0（方式 %s・記録 %d 件）" % (_method_text(after), data["entries"])]
+        display = ["対象の不変: 差分 0（方式 %s・記録 %d 件%s）" % (_method_text(after), data["entries"], _own_text(verdict["own_changes"]))]
         exit_code = 0
     elif verdict["result"] == CHANGED:
         c = verdict["counts"]

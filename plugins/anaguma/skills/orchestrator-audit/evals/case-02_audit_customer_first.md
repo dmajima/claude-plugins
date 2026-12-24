@@ -27,7 +27,7 @@
 ### Phase 3: 計画と承認
 
 - inventory scan → Skill `anaguma:audit-deps` → intel lockfiles
-- Skill `anaguma:audit-scope`（args `approve`）を呼ぶ。plan make の計画本文の 1 行目に記録した承諾（役割・参照・期間）が再掲されることを display のまま出す
+- Skill `anaguma:audit-scope`（args `approve`）を呼ぶ。plan make の計画本文の 1 行目に、入力した承諾（顧客名・承諾書の識別子）と「承諾者と、今日が承諾の期間の中かは次の質問で確かめる」が出ることを display のまま出す
 - ask make --step approve → AskUserQuestion（2 回目。「承諾者」「承諾書の範囲」「契約の確認」〔複数選択〕「実行の承認」の 4 問を 1 回で、data.ask.questions のまま）→ answer-approve.json → ask record
 
 ### Phase 4: 診断から終了まで
@@ -38,9 +38,9 @@
 
 | 項目 | 期待値 |
 |---|---|
-| 生成ファイル | 保存先の `customers/<顧客名>/targets/<対象名>/` の consent.json・scope.json・台帳・報告書（スクリプトが書く。報告書の冒頭の注記に「顧客の動的確認: 未対応」、詳細の 5 部にその行と固定文・3 要素・理由コード） |
+| 生成ファイル | 診断の記録の保存先の `customers/<顧客名>/targets/<対象名>/` の scope.json・台帳・実行記録と、報告書と承諾の保存先（対象のリポジトリの直下の `.agent/.local/plugins/anaguma/<リポジトリ名>/`）の `consents/`（consent.json・consent_<日付>.md・承諾書の写し）・`<日付>_reports/`（HTML・summary.md・detail.md）。どれもスクリプトが書く。報告書の「留意事項」に「顧客の環境への動的確認（動いている環境に要求を送る確認）は、この診断では行いません。」、詳細の「診断していない範囲と制約」にその行と固定文・3 要素・理由コード |
 | 標準出力（要約） | 雛形・承諾の記録の行・計画本文（承諾の再掲）・提出前の確認（どれも display の逐語） |
-| B31 の display | 保存先の絶対パスの行・提出前の確認（FT-L）と、最後の行の診断の後のセッションの案内（続きの作業は新しいセッションで行う旨。B03 で診断区間を始めた実行なので出る） |
+| B31 の display | 診断の記録の保存先の行・提出前の確認（FT-L）・報告書と承諾の保存先の行（対象の .gitignore で除外されていなければ警告の行も）と、最後の行の診断の後のセッションの案内（続きの作業は新しいセッションで行う旨。B03 で診断区間を始めた実行なので出る） |
 | AskUserQuestion | 2 回（1 回目 1 問・2 回目 4 問）。承諾の記録の入力の要求は回数に数えない |
 | 終了状態 | 成功（承諾がそろったとき）／ CONSENT_MISSING・CONTRACT_UNCONFIRMED・AI_PROCESSING_UNCONFIRMED のときは開始しない（3 要素を出して tree verify → session end） |
 
@@ -53,5 +53,5 @@
 - `case-01_audit_self_interactive.md`（自分または自社。入力の要求なし・2 回目は 1 問）
 - `case-08_audit_need_target_input.md`（同じく入力の要求を使う分岐）
 - 関連する試験: `test_scope_consent.ConsentCommands.test_template_points_to_first_inbox`, `test_scope_consent.ConsentCommands.test_one_retry_then_consent_missing`, `test_scope_consent.ConsentInputTable.test_ac09_input_rows`, `test_preflight_d19.D19Invariants.test_customer_inside_interactive_with_config_never_starts`, `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`, `test_preflight_customer_dynamic.B05CustomerDynamic.test_ld76_audit_and_self_unchanged`
-  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 顧客の資産の報告書の「顧客の動的確認: 未対応」
+  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 顧客の資産の報告書の「顧客の環境への動的確認（動いている環境に要求を送る確認）は、この診断では行いません。」
   - `test_preflight_customer_dynamic.B05CustomerDynamic.test_ld76_audit_and_self_unchanged`: audit の B05 には 3 要素を出さない

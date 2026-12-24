@@ -7,8 +7,8 @@
 | 利用者のコマンド | `/anaguma:retest BB-1a2b3c4d-0003` |
 | 呼び出し元 | `anaguma:orchestrator-audit`（Skill の args `--run <R> --mode retest`） |
 | フラグ | なし（対話） |
-| 既存状態 | 自分または自社の資産。公開アドレスの staging の e1（`https://staging.example.com/`）を登録済みだが、前の retest の計画の承認で「実施しない」を選んだため、検証環境の承諾が記録されていない（承諾の期間が切れているときも同じ）。フック有効 |
-| 返事と回答 | 承諾の入力要求に、承諾者の役割・根拠の識別子・開始・終了を役割で書いた 1 メッセージ。計画の承認「実施（…）」 |
+| 既存状態 | 自分または自社の資産。公開アドレスの staging の e1（`https://staging.example.com/`）を登録済みだが、前の retest の計画の承認で「実施しない」を選んだため、検証環境の承諾が記録されていない。フック有効 |
+| 返事と回答 | 承諾の入力要求に、承諾者の役割・根拠の識別子を書いた 1 メッセージ（氏名は書かない）。計画の承認「実施（…）」 |
 
 ## 期待動作
 
@@ -24,7 +24,7 @@
 
 ### Phase 3: 計画と承認
 
-- B22 → B24 → B14（display を逐語で出す）→ B11 → AskUserQuestion（1 回。「計画の承認」の 1 問で、問の括弧に、この実行で入力した承諾の期間が入る）→ `answer-retest.json` → B12。入力した承諾は、この承認で承諾の記録になる（承認しなかったときは記録されない）
+- B22 → B24 → B14（display を逐語で出す）→ B11 → AskUserQuestion（1 回。「計画の承認」の 1 問で、問の括弧に、この実行で入力した承諾の承諾者の役割と根拠が入る）→ `answer-retest.json` → B12。入力した承諾は、この承認で承諾の記録になる（承認しなかったときは記録されない）
 - 以後は case-01 と同じ（B25 → B26 → B23 → B27 → B27 の封筒を返す）
 
 ### Phase 4: 承諾の入力が 2 回とも足りない（対照）
@@ -43,7 +43,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、B07 の next が `consent template --run <R>`（登録済みの検証環境の承諾が無い・期間の外）であることである（references/procedures.md の 2.1 の表の 3 行目と 3 章）。何を求めるかはスクリプト（B07）が環境の承諾の記録から決め、モデルは next に従って audit-scope に渡すだけ。承諾の入力は計画の承認（B12）のときに記録される。
+このケースが分岐するトリガーは、B07 の next が `consent template --run <R>`（登録済みの検証環境の承諾が無い）であることである（references/procedures.md の 2.1 の表の 3 行目と 3 章）。何を求めるかはスクリプト（B07）が環境の承諾の記録から決め、モデルは next に従って audit-scope に渡すだけ。承諾の入力は計画の承認（B12）のときに記録される。
 
 ## 関連ケース
 
@@ -51,5 +51,5 @@
 - `case-04_first_retest_staging_public.md`（初回の登録と、承諾の入力・所有確認）
 - audit-scope の evals の case-16（動的環境の登録と承諾の入力要求の詳細）
 - 関連する試験: `test_scope_next.RetestShowNext.test_show_rows`, `test_scope_consent.ConsentInputTable.test_ac09_input_rows`
-  - `test_scope_next.RetestShowNext.test_show_rows`: 承諾の無い・期限切れの登録済みの検証環境で、B07 が consent template を出す（行 next-s02・next-s03）
-  - `test_scope_consent.ConsentInputTable.test_ac09_input_rows`: 検証環境の承諾の入力の検査（足りない欄と期間）
+  - `test_scope_next.RetestShowNext.test_show_rows`: 承諾の無い登録済みの検証環境で、B07 が consent template を出す（行 next-s02・next-s03）
+  - `test_scope_consent.ConsentInputTable.test_ac09_input_rows`: 検証環境の承諾の入力の検査（足りない欄）

@@ -235,14 +235,7 @@ class Fixture(object):
         scope_guard.save_scope(self.deps, self.loc, doc, RUN_ID)
         self.scope_doc = doc
         if consent and ENVS[env]["class"] != "local":
-            data = {
-                "approver_role": "情報システム部長",
-                "basis_ref": "TICKET-42",
-                "start": (self.today - timedelta(days=1)).isoformat(),
-                "end": (self.today + timedelta(days=30)).isoformat(),
-                "hours": None,
-                "input_sha256": "e" * 64,
-            }
+            data = {"approver_role": "情報システム部長", "basis_ref": "TICKET-42", "input_sha256": "e" * 64}
             record = consent_mod.env_record(self.deps, RUN_ID, data, asset_class if asset_class != "customer" else "self", staging_actions())
             consent_mod.save_consent(self.deps, self.loc, record, RUN_ID)
         self.window_open = window_open

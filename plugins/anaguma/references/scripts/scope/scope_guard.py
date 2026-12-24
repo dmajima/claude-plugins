@@ -36,6 +36,7 @@ TOKEN_NONCE_DIGIT_RUN = re.compile(r"[0-9]{11}")
 TOKEN_NONCE_DRAWS_MAX = 64
 APPROVAL_TTL_S = 600
 SCOPE_REL = "scope.json"
+# 承諾の記録の参照の名前（場所は scope/consent.py の CONSENT_REL。成果物の置き場所の consents/ の中）
 CONSENT_REF = "consent.json"
 MAX_ENVIRONMENTS = 16
 
@@ -499,7 +500,7 @@ def dynamic_codes(asset_class, env, attended, hook_confirmed, consent_doc, today
         if valid_until is None or today > valid_until:
             codes.append("NO_ENV")
         if klass == "staging":
-            codes.extend(consent_mod.env_consent_codes(consent_doc, today))
+            codes.extend(consent_mod.env_consent_codes(consent_doc))
     if attended != "interactive":
         codes.append(common.non_interactive_code(attended))
     if klass not in ("local", "local_undeclared") and not hook_confirmed:
@@ -666,8 +667,7 @@ def rerun_pending(deps, state, run_doc=None):
     run_doc = common.load_run_doc(deps, state["run_id"]) if run_doc is None else run_doc
     if run_doc["notes"].get("rerun_confirmed_at"):
         return []
-    consent_doc, _consent_status = consent_mod.load_consent(deps, loc)
-    return [diff for diff in scope_diffs(deps, state, scope_doc, consent_doc, common.today(deps)) if diff["kind"] in RERUN_KINDS]
+    return [diff for diff in scope_diffs(deps, state, scope_doc, common.today(deps)) if diff["kind"] in RERUN_KINDS]
 
 
 def _permission(ok, code=None, others=(), basis=None, detail=None):
@@ -682,7 +682,6 @@ def run_permission(deps, state, run_id, stage):
     承諾の開始の条件。戻り値: {ok, code, others, basis（this_run・confirmed_scope）, detail}"""
     if stage not in ("inventory", "work"):
         raise ValueError("stage は inventory か work")
-    today = common.today(deps)
     # inventory（B15・B16・B17）は window.load_state で読むので、ここで attended_bound の根拠を照らし直す
     state = common.checked_attended(deps, state)
     provisional = common.provisional_stage(state)
@@ -694,7 +693,7 @@ def run_permission(deps, state, run_id, stage):
     if common.attended_value(state) != "interactive":
         if scope_doc is None or scope_doc["confirmed"] is None:
             return _permission(False, "SCOPE_UNCONFIRMED", detail="scope_" + (scope_status if scope_doc is None else "unconfirmed"))
-        codes = consent_mod.gate_codes(scope_doc["asset_class"], consent_doc, today, "static")
+        codes = consent_mod.gate_codes(scope_doc["asset_class"], consent_doc, "static")
         if codes:
             return _permission(False, codes[0], codes[1:], detail="consent")
         return _permission(True, basis="confirmed_scope")
@@ -704,17 +703,11 @@ def run_permission(deps, state, run_id, stage):
     if asset_class not in ASSET_CLASSES:
         return _permission(False, "ASSET_CLASS_UNKNOWN", detail="asset_not_answered")
     consent_input = run_doc.get("consent_input") if isinstance(run_doc.get("consent_input"), dict) else None
-    if asset_class == "customer" and stage == "inventory" and consent_input is not None and consent_input.get("kind") == "customer":
-        # ② より前（B15）: 初めての顧客は承諾を ② の承認のときに記録するので、この実行の入力（B09 を通ったもの）の期間で見る
-        try:
-            inside = jsonio.parse_date(consent_input["start"]) <= today <= jsonio.parse_date(consent_input["end"])
-        except (KeyError, jsonio.JsonError):
-            inside = False
-        if not inside:
-            return _permission(False, "CONSENT_EXPIRED", detail="consent_input_period")
-    elif asset_class == "customer":
+    # ② より前（B15）: 初めての顧客は承諾を ② の承認のときに記録するので、この実行の入力（B09 の検査を通ったもの）があれば進める
+    entered = stage == "inventory" and consent_input is not None and consent_input.get("kind") == "customer"
+    if asset_class == "customer" and not entered:
         # ② の後（B16・B17）と、入力の無い実行は、記録した承諾が開始の条件（静的）を満たすこと
-        codes = consent_mod.gate_codes("customer", consent_doc, today, "static")
+        codes = consent_mod.gate_codes("customer", consent_doc, "static")
         if codes:
             return _permission(False, codes[0], codes[1:], detail="consent")
     if stage == "inventory":
@@ -754,11 +747,11 @@ def consume_approval(deps, state, run_id, plan_hash):
 _ASSET_LABELS = {"self": "自分または自社", "company": "自分または自社", "customer": "受託開発先の顧客"}
 _CLASS_LABELS = {"local": "ローカル", "local_undeclared": "ローカル（申告の前）", "staging": "検証環境", "production": "本番相当"}
 ENV_CONSENT_LINE = "動的環境 %s（検証環境）の承諾の記録が%s。次の入力要求で承諾を入力してください（計画の承認のときに記録します）"
-_ENV_CONSENT_REASONS = {"NO_ENV": "ありません", "CONSENT_EXPIRED": "期間の外です", "CONSENT_SCOPE": "動的確認を含みません"}
+_ENV_CONSENT_REASONS = {"NO_ENV": "ありません", "CONSENT_SCOPE": "動的確認を含みません"}
 
 
-def scope_diffs(deps, state, scope_doc, consent_doc, today):
-    """再実行の差分（新しい remote・Claude 設定の変更・期限切れの承諾や回答）。受容ファイルの変更は acceptance check が見る"""
+def scope_diffs(deps, state, scope_doc, today):
+    """再実行の差分（新しい remote・Claude 設定の変更・期限切れの回答）。受容ファイルの変更は acceptance check が見る"""
     diffs = []
     if scope_doc is None:
         return diffs
@@ -771,10 +764,6 @@ def scope_diffs(deps, state, scope_doc, consent_doc, today):
     preflight, _digest, _why = common.read_tmp_json(deps, state["run_id"], "preflight.json", max_bytes=8 * 1024 * 1024)
     if isinstance(preflight, dict) and isinstance(preflight.get("baseline_status"), str) and preflight["baseline_status"] == "changed":
         diffs.append({"kind": "config_changed", "detail": None})
-    if scope_doc["asset_class"] == "customer":
-        expiry = consent_mod.period_state(consent_doc, today)
-        if expiry is not None:
-            diffs.append({"kind": "consent_" + expiry, "detail": None})
     for env in scope_doc["environments"]:
         try:
             if today > jsonio.parse_date(env["answers_valid_until"]):
@@ -804,16 +793,17 @@ def retest_env(scope_doc, today):
 
 
 def env_consent_needed(scope_doc, consent_doc, today):
-    """retest で使う環境が検証環境（staging）で、自身・自社の検証環境の承諾の記録が無い・期限切れなどで足りないか
+    """retest で使う環境が検証環境（staging）で、自身・自社の検証環境の承諾の記録が無いなどで足りないか
     （local は承諾が要らず、本番相当は 0.1.0 で送らないので求めない）"""
     if scope_doc is None or scope_doc["asset_class"] not in ("self", "company"):
         return False
     env = retest_env(scope_doc, today)
-    return env is not None and env_class(env) == "staging" and bool(consent_mod.env_consent_codes(consent_doc, today))
+    return env is not None and env_class(env) == "staging" and bool(consent_mod.env_consent_codes(consent_doc))
 
 
 def required_steps(state, scope_status, scope_doc, consent_ok, diffs, today=None, consent_doc=None):
-    """この実行で要る質問の場面（step）と、承諾の入力要求が要るか。retest は、回答の期限内の環境（retest_env）が
+    """この実行で要る質問の場面（step）と、承諾の入力要求が要るか。顧客の資産の scope-only は、記録した承諾があっても入力し直す
+    （承諾の記録の更新の入口）。retest は、回答の期限内の環境（retest_env）が
     無ければ step=env、使う環境の検証環境の承諾が足りなければ承諾の入力要求（B24 の前に入力し、計画の承認で記録する）"""
     args = state.get("args") if isinstance(state.get("args"), dict) else {}
     if args.get("report_only"):
@@ -838,7 +828,7 @@ def required_steps(state, scope_status, scope_doc, consent_ok, diffs, today=None
     elif [diff for diff in diffs if diff["kind"] in RERUN_KINDS]:
         steps.append("rerun")
     steps.append("approve")
-    return steps, customer and not consent_ok
+    return steps, customer and (not consent_ok or args.get("scope_only") is True)
 
 
 def show(deps, run_id):
@@ -849,9 +839,9 @@ def show(deps, run_id):
     today = common.today(deps)
     consent_doc, consent_status = consent_mod.load_consent(deps, loc)
     consent_ok = consent_doc is not None and not consent_mod.gate_codes(
-        scope_doc["asset_class"] if scope_doc else None, consent_doc, today, "static"
+        scope_doc["asset_class"] if scope_doc else None, consent_doc, "static"
     )
-    diffs = scope_diffs(deps, state, scope_doc, consent_doc, today) if scope_doc else []
+    diffs = scope_diffs(deps, state, scope_doc, today) if scope_doc else []
     steps, need_consent = required_steps(state, scope_status, scope_doc, consent_ok, diffs, today, consent_doc)
     attended = common.attended_value(state)
     # 質問を出してよいか（対話か、確認中で最初の質問の前）。承諾の入力要求は対話に上がった後だけ
@@ -874,7 +864,7 @@ def show(deps, run_id):
         line = "範囲: 区分 %s" % _ASSET_LABELS[scope_doc["asset_class"]]
         if scope_doc["customer"]:
             line += "・顧客 %s" % scope_doc["customer"]["name"]
-            line += "・承諾 " + consent_mod.period_text(consent_doc, today)
+            line += "・承諾 " + consent_mod.record_text(consent_doc, deps.local_tz)
         line += "・動的環境 %d 件・確認 %s" % (len(envs), "済み" if scope_doc["confirmed"] else "未")
         display.append(line)
         for env in envs:
@@ -884,7 +874,7 @@ def show(deps, run_id):
     env_consent = None
     if need_consent and scope_doc is not None and scope_doc["asset_class"] != "customer":
         # retest で使う検証環境の承諾が足りない。入力は B24 の前、記録は計画の承認のとき
-        env_consent = {"env_id": retest_env(scope_doc, today)["env_id"], "codes": consent_mod.env_consent_codes(consent_doc, today)}
+        env_consent = {"env_id": retest_env(scope_doc, today)["env_id"], "codes": consent_mod.env_consent_codes(consent_doc)}
         if attended == "interactive":
             display.append(ENV_CONSENT_LINE % (env_consent["env_id"], _ENV_CONSENT_REASONS.get(env_consent["codes"][0], "足りません")))
     if not asking:
@@ -909,6 +899,7 @@ def show(deps, run_id):
         # retest の ask make --step asset は範囲が未登録か登録簿と一致しないときだけ
         "rebind": common.rebind_required(state),
         "target_dir": loc.target_dir if loc is not None else None,
+        "output_dir": safe_io.to_slash(common.output_of(deps, loc).dir) if loc is not None else None,
     }
     return output.envelope("scope show", run_id, 0, display=display, next_=next_steps, data=data)
 

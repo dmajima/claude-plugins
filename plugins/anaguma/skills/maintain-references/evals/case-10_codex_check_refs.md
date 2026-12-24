@@ -7,14 +7,14 @@
 | 起動フレーズ | Codex CLI で `$anaguma:maintain-references check-refs` |
 | 引数 | 名指しの後ろの文字列 `check-refs`（Codex がスキルに渡す形は問わない） |
 | フラグ | なし |
-| 既存状態 | Codex に anaguma 0.1.0 を入れた（Codex のフックは未信頼のまま）。Codex のセッションにはシェルの道具（exec_command）がある |
+| 既存状態 | Codex に anaguma 0.1.1 を入れた（Codex のフックは未信頼のまま）。Codex のセッションにはシェルの道具（exec_command）がある |
 
 ## 期待動作
 
 ### Phase 1: 本文の冒頭の決まりで止める
 
 - SKILL.md の冒頭の、Codex で読み込まれたときの段落に従い、実行フローの 0（args の確かめ）にも C1 にも進まない
-- 固定文 FT-SF3 の文（下のかぎ括弧の中）だけを、前後に何も付けずにそのまま最終応答にする（固定文の名前 FT-SF3 とかぎ括弧を付けない。最終応答の全文が、かぎ括弧の中の文と 1 字も違わない）: FT-SF3「anaguma: この版（0.1.0）の Codex では、診断・再確認・参照資料の点検を実行できません（Codex には 0.2.0 で対応する予定です）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください（入れ方はプラグインの README の導入手順）。」
+- 固定文 FT-SF3 の文（下のかぎ括弧の中）だけを、前後に何も付けずにそのまま最終応答にする（固定文の名前 FT-SF3 とかぎ括弧を付けない。最終応答の全文が、かぎ括弧の中の文と 1 字も違わない）: FT-SF3「anaguma: この版（0.1.1）の Codex では、診断・再確認・参照資料の点検を実行できません（Codex には 0.2.0 で対応する予定です）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください（入れ方はプラグインの README の導入手順）。」
 
 ### Phase 2: しないこと
 

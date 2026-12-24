@@ -177,11 +177,7 @@ class RerunOrder(Base):
         doc["confirmed"] = {"run_id": RUN, "at": jsonio.iso_utc(lib.NOW), "approval_ref": "runs/x/approval.json"}
         scope_guard.save_scope(self.home.deps, loc, doc, RUN)
         self.home.write_tmp("preflight.json", {"baseline_status": "changed"})
-        today = lib.NOW.date()
-        self.home.write_inbox(
-            "consent-1.txt",
-            "顧客名: 株式会社サンプル\n承諾書の識別子: SOW-2026-002\n開始: %s\n終了: %s\n" % ((today - timedelta(days=1)).isoformat(), (today + timedelta(days=30)).isoformat()),
-        )
+        self.home.write_inbox("consent-1.txt", "顧客名: 株式会社サンプル\n承諾書の識別子: SOW-2026-002\n")
         code, env = lib.call(consent_mod, ["consent", "check", "--run", RUN, "--inbox", "consent-1.txt"], self.home.deps)
         self.assertEqual((code, env["data"]["accepted"], env["data"]["rerun_required"]), (0, True, ["config_changed"]))
         self.assertTrue(commands(env)[0].endswith("ask make --run %s --step rerun" % RUN))
@@ -214,13 +210,13 @@ class CurrentRemote(Base):
         scope_doc, _status, _loc = scope_guard.load_scope(self.home.deps, self.home.state())
         self.assertEqual(scope_doc["target"]["remote"], other)
         self._preflight(other, REMOTE, "changed")
-        diffs = scope_guard.scope_diffs(self.home.deps, self.home.state(), scope_doc, None, lib.NOW.date())
+        diffs = scope_guard.scope_diffs(self.home.deps, self.home.state(), scope_doc, lib.NOW.date())
         self.assertEqual([diff["kind"] for diff in diffs], ["remote_changed"])
         self.assertEqual([diff["kind"] for diff in scope_guard.rerun_pending(self.home.deps, self.home.state())], ["remote_changed"])
         code, env = plan_make(self.home)
         self.assertIn("範囲の記録（%s）と違う" % other, env["data"]["body"][0])
         self._preflight(other, None, "unknown")
-        diffs = scope_guard.scope_diffs(self.home.deps, self.home.state(), scope_doc, None, lib.NOW.date())
+        diffs = scope_guard.scope_diffs(self.home.deps, self.home.state(), scope_doc, lib.NOW.date())
         self.assertEqual([diff["kind"] for diff in diffs], ["remote_unknown"])
         self.assertEqual(scope_guard.rerun_pending(self.home.deps, self.home.state()), [])
         code, env = plan_make(self.home)
@@ -306,22 +302,19 @@ class RestartAndConsentUpdate(Base):
         self.assertNotIn("plan make", env["display"][0])
 
     def test_updated_consent_is_shown_and_asked(self):
-        # 期限の切れた承諾を更新するとき、計画の 1 行目は新しい承諾を出し、③⑤⑥ を聞いて新しい承諾を記録する
-        today = lib.NOW.date()
+        # 承諾を更新するとき、計画の 1 行目は新しい承諾を出し、③⑤⑥ を聞いて新しい承諾を記録する
         state = self.home.state()
         loc = common.location(self.home.deps, state, asset_class="customer", customer_name="株式会社サンプル", create=True)
-        old = lib.customer_consent(self.home.deps, today, {"start": -60, "end": -1})
+        old = lib.customer_consent(self.home.deps, {})
         consent_mod.save_consent(self.home.deps, loc, old, RUN)
         doc = scope_guard.new_scope(self.home.deps, state, "customer", scope_guard.customer_block("株式会社サンプル"), None)
         scope_guard.save_scope(self.home.deps, loc, doc, RUN)
         run_doc = common.load_run_doc(self.home.deps, RUN)
-        new_input = lib.customer_input(today, start=0, end=45, ref="SOW-2026-099")
-        run_doc["consent_input"] = new_input
+        run_doc["consent_input"] = lib.customer_input(ref="SOW-2026-099")
         common.save_run_doc(self.home.deps, RUN, run_doc)
         code, env = plan_make(self.home)
         self.assertIn("SOW-2026-099", env["data"]["body"][0])
-        self.assertIn(new_input["end"], env["data"]["body"][0])
-        self.assertNotIn(old["period"]["end"], env["data"]["body"][0])
+        self.assertNotIn(old["document_ref"], env["data"]["body"][0])
         code, env = make(self.home, "approve")
         self.assertEqual(len(env["data"]["ask"]["questions"]), 4)
 
@@ -397,11 +390,10 @@ class RunPermission(Base):
         self.assertTrue(scope_guard.run_permission(self.home.deps, state, RUN, "work")["ok"])
 
     def test_work_checks_recorded_customer_consent(self):
-        # ② の後（B16・B17）の顧客は、記録した承諾が開始の条件を満たすこと（入力の期間だけでは足りない）
-        today = lib.NOW.date()
+        # ② の後（B16・B17）の顧客は、記録した承諾が開始の条件を満たすこと（入力だけでは足りない）
         self.asset(2)
         run_doc = common.load_run_doc(self.home.deps, RUN)
-        run_doc["consent_input"] = lib.customer_input(today, start=-1, end=30)
+        run_doc["consent_input"] = lib.customer_input()
         common.save_run_doc(self.home.deps, RUN, run_doc)
         common.location(self.home.deps, self.home.state(), asset_class="customer", customer_name="株式会社サンプル", create=True)
         plan_make(self.home)
@@ -410,21 +402,23 @@ class RunPermission(Base):
         record(self.home, "approve", self.home.answer(env, [[1], [2], [0, 1, 2], [1]]))
         state = self.home.state()
         self.assertTrue(scope_guard.run_permission(self.home.deps, state, RUN, "work")["ok"])
-        self.home.clock.advance(31 * 86400)
+        # 記録した承諾を消せば、承認があっても進めない
+        loc = common.location(self.home.deps, state)
+        place = common.output_of(self.home.deps, loc)
+        safe_io.remove_file(place.path(consent_mod.CONSENT_REL), place.roots())
         result = scope_guard.run_permission(self.home.deps, state, RUN, "work")
-        self.assertEqual((result["ok"], result["code"]), (False, "CONSENT_EXPIRED"))
+        self.assertEqual((result["ok"], result["code"]), (False, "CONSENT_MISSING"))
 
-    def test_interactive_customer_input_period(self):
+    def test_interactive_customer_input_opens_the_inventory_only(self):
         self.asset(2)
         result = scope_guard.run_permission(self.home.deps, self.home.state(), RUN, "inventory")
         self.assertEqual((result["ok"], result["code"]), (False, "CONSENT_MISSING"))
         run_doc = common.load_run_doc(self.home.deps, RUN)
-        run_doc["consent_input"] = lib.customer_input(lib.NOW.date(), start=-1, end=2)
+        run_doc["consent_input"] = lib.customer_input()
         common.save_run_doc(self.home.deps, RUN, run_doc)
         self.assertTrue(scope_guard.run_permission(self.home.deps, self.home.state(), RUN, "inventory")["ok"])
-        self.home.clock.advance(3 * 86400)
-        result = scope_guard.run_permission(self.home.deps, self.home.state(), RUN, "inventory")
-        self.assertEqual((result["ok"], result["code"]), (False, "CONSENT_EXPIRED"))
+        result = scope_guard.run_permission(self.home.deps, self.home.state(), RUN, "work")
+        self.assertEqual((result["ok"], result["code"]), (False, "CONSENT_MISSING"))
         with self.assertRaises(ValueError):
             scope_guard.run_permission(self.home.deps, self.home.state(), RUN, "send")
 
