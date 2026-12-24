@@ -9,11 +9,11 @@ const TICKET = /\b[A-Z][A-Z0-9_]+-\d+\b/g, NUMBER = /(?<![\w&/#])#\d{2,6}\b/g
 // Standards and products look like tickets: UTF-8, SHA-256, ISO-8601, GPT-4.
 const STANDARD = /^(?:UTF|UCS|ISO|IEC|IEEE|JIS|RFC|CVE|CWE|CVSS|SHA|MD|AES|RSA|DES|TLS|SSL|HTTP|HTML|CSS|ECMA|ES|IE|WCAG|PEP|JSR|KB|CP|EUC|IPV|FIPS|NIST|ANSI|PCI|SOC|PDF|USB|WIN|MP|GPT|COVID)-/
 // Machines, private addresses, shared folders, mail addresses, and the folders of somebody's computer.
-const PLACE = new RegExp([R`(?<![\w.-])(?:[\w-]+\.)+(?:local|localdomain|internal|intranet|corp|lan)(?![\w-]|\.\w)`, R`\b(?:10|127)(?:\.\d{1,3}){3}\b|\b192\.168(?:\.\d{1,3}){2}\b|\b172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}\b`, R`\\\\[\w.-]+\\[\w$.-]+`,
+const PLACE = new RegExp([R`(?<![\w.-])(?:[\w-]+\.)+(?:local|localdomain|internal|intranet|intra|corp|lan)(?![\w-]|\.\w)`, R`(?<![\w:])f[cd][0-9a-f]{2}(?::[0-9a-f]{0,4}){2,7}(?![\w:])`, R`\b(?:10|127)(?:\.\d{1,3}){3}\b|\b192\.168(?:\.\d{1,3}){2}\b|\b172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}\b`, R`\\\\[\w.-]+\\[\w$.-]+`,
   // "react@18.2.0" names a version and ".env.local" a file that everybody has.
   R`(?<![\w.+-])[\w.+-]+@(?!\d+\.)[\w-]+(?:\.[\w-]+)*\.[a-z]{2,24}\b`, R`\b[a-z]:[\\/](?!(?:program files|windows|programdata|inetpub|users[\\/]public|te?mp|path)\b)[^\s\\/:*?"<>|]+[\\/][^\s"'<>|]*`, R`(?<![\w.~])/(?:home|users)/(?!(?:user|username|you|me|runner|node|app|name)\b)[\w.-]+(?:/[^\s"'<>|]*)?`].join('|'), 'gi')
 // The same on every machine, or no address at all but a version such as 10.1.0.0.
-const NOWHERE = /^127\.|\.0\.0$|^(?:host|gateway)\.docker\.internal$|^(?:kubernetes\.default\.svc\.)?cluster\.local$|@example\.(?:com|org|net)$/i
+const NOWHERE = /^127\.|\.0\.0$|^(?:host|gateway)\.docker\.internal$|^(?:kubernetes\.default\.svc\.)?cluster\.local$|@example\.(?:com|org|net)$|^git@(?:github\.com|gitlab\.com|bitbucket\.org|codeberg\.org|ssh\.dev\.azure\.com)$/i
 const HOST = /\b(?:[\w-]+\.)+(?:com|net|org|jp|io|dev|app|cloud|info|biz|co|ai)\b/gi
 // Names such as OrderService, get_price or FREE_LIMIT, not ordinary words.
 const IDENTIFIER = /\b(?:[a-z]+[A-Z]\w*|[A-Z][a-z0-9]+[A-Z]\w*|\w+_\w+)\b/g
@@ -27,10 +27,13 @@ const USUAL = new Set(('app apps api assets bin build client config controllers 
   'public routes schema scripts server settings setup spec src static styles templates test tests tsconfig views web www _app _document readme license ' +
   'appsettings launchsettings program startup global nuget directory packages assemblyinfo application bootstrap logback log4j2 pom gradle gradlew manifest androidmanifest info composer artisan phpunit gemfile rakefile podfile cargo go ' +
   'docker-compose compose dockerfile makefile requirements pyproject manage wsgi asgi urls admin forms tasks conftest tox pipfile next nuxt vite vitest webpack rollup babel jest playwright cypress eslint prettier stylelint postcss tailwind turbo gulpfile gruntfile ' +
-  'firebase netlify vercel changelog contributing security codeowners favicon logo robots sitemap openapi swagger utils helpers constants types common base core home login error layout header footer menu .env .gitignore .gitattributes .editorconfig .npmrc .github workflows').split(' '))
+  'firebase netlify vercel changelog contributing security codeowners favicon logo robots sitemap openapi swagger utils helpers constants types common base core home login error layout header footer menu .env .gitignore .gitattributes .editorconfig .npmrc .github workflows ' +
+  'package-lock npm-shrinkwrap pnpm-lock pnpm-workspace yarn bun uv poetry pdm lerna nx renovate dependabot mkdocs wrangler nginx httpd apache2 php my postgresql pg_hba redis supervisord crontab hosts host local service-worker deployment ingress service configmap kustomization values chart skaffold helmfile ' +
+  'variables outputs versions providers terraform azure-pipelines buildspec appspec serverless samconfig cdk procfile jenkinsfile architecture overview usage faq roadmap notice authors claude agents gemini skill hooks plugin marketplace mcp .mcp .claude .codex .agents .cursor .vscode .idea .devcontainer devcontainer ' +
+  'launch extensions action release deploy ci lint codeql .babelrc .eslintrc .prettierrc .nvmrc .dockerignore .htaccess .tool-versions machine nlog log4net phpcs phpstan wp-config google-services proguard-rules gradle-wrapper').split(' '))
 const isUsual = path => path.toLowerCase().split(/[\\/]/).every(part => USUAL.has(part.replace(/(?<!^)\..*$/, '')))
 // Names that say nothing about a project.
-const MACHINE = /\[bot\]$|^(?:git(?:hub|lab)(?:[ -]actions)?|dependabot|renovate|root|admin(?:istrator)?|developer|dev|user|test|build|jenkins|system|unknown|ci)$/i
+const MACHINE = /\[bot\]$|^(?:git(?:hub|lab)(?:[ -](?:actions|ci|copilot))?|azure[ -](?:devops|pipelines)|bitbucket(?:[ -]pipelines)?|circleci|travis(?:[ -]ci)?|docker|dependabot|renovate|root|admin(?:istrator)?|developer|dev|user|guest|anonymous|nobody|ubuntu|vagrant|automation|release|bot|test|build|jenkins|system|unknown|ci)$|^(?:claude|codex|copilot|cursor|gemini|devin|jules|aider)(?:[ -](?:code|ai|agent|bot|cli|opus|sonnet|haiku|fable|\d).*)?$/i
 
 const foreign = name => /[^\x00-\x7f]/.test(name)
 const escape = word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -46,7 +49,8 @@ function privateWords(ledger, hits, repos) {
       const parts = name.split(/\s+/)
       // "Will" is also a word, and a family name alone may belong to somebody else.
       if (foreign(name) || parts.length > 1 || name.length >= 5) sure.add(name)
-      for (const part of parts) if (part.length >= (foreign(part) ? 2 : 4)) (foreign(part) ? sure : short).add(part)
+      if (foreign(name)) sure.add(parts.join(''))
+      for (const part of parts) if (part.length >= (foreign(part) ? 2 : 4)) short.add(part)
       if (/^\p{Script=Han}{3,5}$/u.test(name)) short.add(name.slice(0, 2))
     }
   }
@@ -70,13 +74,16 @@ function ownWords(ledger, hits, repos) {
   return [...words]
 }
 
+// Full-width letters read like the others: ＰＲＯＪ－７７ is PROJ-77.
+const plainly = text => text.normalize('NFKC')
 function wordsIn(text, words) {
   const low = text.toLowerCase()
-  return words.filter(word => low.includes(word.toLowerCase()) && new RegExp(`(?<!\\w)${escape(word)}(?!\\w)`, 'i').test(text))
+  return words.filter(word => { const plain = plainly(word); return low.includes(plain.toLowerCase()) && new RegExp(`(?<!\\w)${escape(plain)}(?!\\w)`, 'i').test(text) })
 }
 
 // stop: must not leave. look: a person decides. told: the user allowed it. `strict` is for readers outside the team, who need no name of the code.
-export function namesIn(full, { ledger, hits }, repos, { strict = false } = {}) {
+export function namesIn(given, { ledger, hits }, repos, { strict = false } = {}) {
+  const full = plainly(given)
   // Only the declared place is public. Another owner on the same host is not, and "github.com" alone does not open the repository of the project.
   const all = [...repos.values()], plain = url => url.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, ''), mine = all.flatMap(repo => repo.remotes()).map(remote => `${remote.host}/${remote.path}`.toLowerCase().split('/').slice(0, 3).join('/'))
   const declared = ledger.questions.flatMap(officialOf).map(entry => plain(entry).replace(/\/$/, ''))
@@ -87,7 +94,7 @@ export function namesIn(full, { ledger, hits }, repos, { strict = false } = {}) 
   const cited = new Set(ledger.evidence.filter(e => e.url).map(e => hostOf(e.url))), hosts = unique(text.match(HOST)).filter(host => !cited.has(host.toLowerCase().replace(/^www\./, '')) && !/^example\.(?:com|org|net)$/i.test(host))
   const tickets = unique(text.match(TICKET)).filter(ticket => !STANDARD.test(ticket))
   // A page of a repository may open for its members only.
-  const members = unique(ledger.evidence.filter(e => e.url && full.includes(e.url)).flatMap(e => { const at = readAddress(e.url); return at?.server && at.rest ? [`${at.host}/${at.path}`] : [] }))
+  const members = unique(ledger.evidence.filter(e => e.url && full.includes(e.url)).flatMap(e => { const at = readAddress(e.url); return at?.server ? [`${at.host}/${at.path}`] : [] }))
   const hashes = unique(text.match(HASH)).slice(0, 50).filter(hash => (strict && /\d/.test(hash) && /[a-f]/i.test(hash)) || all.some(repo => repo.hasCommit(hash)))
   // The address of a page may end in a path of the project. Two parts such as "docs/api" can be chance.
   const endings = path => [path, ...path.split(/[\\/]/).map((_, i, parts) => parts.slice(i + 1)).filter(rest => rest.length >= 3).map(rest => rest.join('/'))]

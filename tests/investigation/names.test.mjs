@@ -20,6 +20,23 @@ test('what only looks like an address, a machine or a file of the project passes
     assert.deepEqual(check(text).stop, [name], text)
 })
 
+// A project may hold these files too, but their names tell nothing about it.
+test('files that everybody has, and helpers that write code, name no project', () => {
+  const common = ['package-lock.json', 'pnpm-lock.yaml', 'CLAUDE.md', 'AGENTS.md', 'SKILL.md', 'hooks.json', 'plugin.json', '.mcp.json', '.claude/settings.json', 'conf/nginx.conf', 'dependabot.yml', 'deployment.yaml', 'mkdocs.yml', 'src/service-worker.js'], authors = ['Claude', 'Claude Opus 5.6', 'copilot-swe-agent[bot]', 'Codex', 'Azure Pipelines', 'Docker']
+  const seen = (text, people = []) => namesIn(text, { ledger: { origin: '', request: '', evidence: [], questions: [] }, hits: [] }, new Map([['', { ...repo, paths: () => [...common, 'src/nightly_close.sh'], authors: () => [...authors, ...people] }]]))
+  for (const text of [...common.map(path => path.split('/').at(-1) + ' の書式は'), 'Claude Code の Plugin と Codex CLI の違いは', 'Docker Compose と Azure Pipelines']) assert.deepEqual(seen(text).stop, [], text)
+  assert.deepEqual([seen('CLAUDE.md と hooks.json の書式は'), seen('git@github.com: Permission denied (publickey)')], [{ stop: [], look: [], told: [] }, { stop: [], look: ['github.com'], told: [] }])
+  for (const [text, name] of [['nightly_close.sh は', 'nightly_close.sh'], ['Claude Dupont に聞く', 'Claude Dupont'], ['git@git.acme-shop.test: denied', 'git@git.acme-shop.test'], ['db01.intra に', 'db01.intra'], ['fd12:3456:789a::1 に', 'fd12:3456:789a::1'], ['ａｃｍｅ の件', 'acme']]) assert.ok(seen(text, ['Claude Dupont']).stop.includes(name), text)
+  const ticket = namesIn('ＰＲＯＪ－７７ の件', { ledger: { origin: 'PROJ-77', request: '', evidence: [], questions: [] }, hits: [] }, new Map([['', repo]])); assert.deepEqual(ticket.stop, ['PROJ-77'])
+})
+
+// 山田町 is a place. The whole name is a person.
+test('a family name alone is shown, and a whole name stops the text', () => {
+  const seen = text => { const { stop, look } = namesIn(text, { ledger: { origin: '', request: '', evidence: [], questions: [] }, hits: [] }, new Map([['', { ...repo, authors: () => ['山田 太郎', '佐藤花子', 'Taro Yamada'] }]])); return [stop, look] }
+  assert.deepEqual([seen('山田町への配送'), seen('佐藤様のご注文'), seen('Yamada さん')], [[[], ['山田']], [[], ['佐藤']], [[], ['Yamada']]])
+  assert.deepEqual([seen('山田 太郎さん')[0], seen('山田太郎さん')[0], seen('佐藤花子さん')[0], seen('Taro Yamada が')[0]], [['山田 太郎'], ['山田太郎'], ['佐藤花子'], ['Taro Yamada']])
+})
+
 test('the project opens its own address only when the whole address is declared', () => {
   const text = 'See https://github.com/acme/warehouse-core/issues/3 about queues'
   for (const official of [undefined, ['github.com'], ['github.com/acme/other']]) assert.ok(check(text, { question: { official } }).stop.length, String(official))
@@ -40,6 +57,7 @@ test('a page of a repository is shown to a person before it is passed on', () =>
   const url = `https://github.com/partner/portal/blob/${id}/a.md#L1`
   assert.deepEqual(check(`- E1: ${url}`, page(url)).look, ['github.com/partner/portal'])
   assert.deepEqual(check(`- E1: ${url}`, { ...page(url), question: { official: ['github.com/partner/portal'] } }).look, ['github.com/partner/portal'])
+  assert.deepEqual(check('- E1: https://github.com/partner/portal', page('https://github.com/partner/portal')).look, ['github.com/partner/portal'])
   assert.deepEqual(check('Nothing of it is in here', page(url)), clean)
   assert.deepEqual(check('- E1: https://docs.example.org/a', page('https://docs.example.org/a')), clean)
 })

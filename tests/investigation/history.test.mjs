@@ -21,7 +21,11 @@ describe('history', { concurrency: 8 }, () => {
     assert.deepEqual(listed(await look('--find', '8000', '--path', 'docs')), [spec].map(short))
     assert.deepEqual(listed(await look('--at', fee.slice(0, 9))), [fee, first].map(short))
     assert.match(await look('--limit', '2'), /^\w{10} \d{4}-\d\d-\d\d docs\n\w{10} .+ rename\n\.\.\. there are older ones\. Raise --limit/)
-    assert.equal((await look('--path', 'none.txt')).trim(), 'no commit fits')
+    // Nothing found is no answer while the question was put in the wrong way.
+    assert.equal((await look('--path', 'none.txt')).trim(), 'no commit fits. There is no none.txt in this version')
+    assert.equal((await look('--path', 'SRC/fee.cs')).trim(), 'no commit fits. Upper and lower case matter: src/Fee.cs')
+    assert.equal((await look('--find', 'neverThere')).trim(), 'no commit fits')
+    assert.match(await look('--find', '送料'), /^no commit fits\. Git looks for "送料" in UTF-8 only, and a file in Shift_JIS or EUC-JP never matches\. Search for a word of ASCII letters/)
     assert.match(await look('--commit', fee), new RegExp(`^${short(fee)} \\d{4}-\\d\\d-\\d\\d\nraise the fee\nchanged:\n  M src/Shipping\\.cs$`, 'm'))
     assert.match(await look('--commit', moved), /^ {2}R100 src\/Shipping\.cs src\/Fee\.cs$/m)
     const patch = await look('--commit', fee, '--path', 'src/Shipping.cs')

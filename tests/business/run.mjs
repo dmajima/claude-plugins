@@ -59,7 +59,7 @@ const cases = entries.map(([id,level,digest]) => {
 // These additional decision examples have their own inputs and outcomes. Keep them
 // separate from the measured component/workflow suite and the original 260 examples.
 const supplemental = new Map(read(fileURLToPath(new URL('./branches.json', import.meta.url))))
-assert.equal(supplemental.size, 269)
+assert.equal(supplemental.size, 275)
 // anaguma 0.1.0 stops before a diagnosis on Codex, so its examples have no two-host
 // business observation. Pin their count and file list apart from the original 260.
 const separate = { anaguma: [122, '82f2ea77f595166d56df19ce74898a1666a571a3a945ecdc38efcea561bb49cf'] }

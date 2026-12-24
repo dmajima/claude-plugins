@@ -369,6 +369,9 @@ test('an approval ends when anything it covered is replaced', () => {
     ['another question', asked(), l => { l.questions[0].text = 'z' }], ['another kind of question', asked(), l => { l.questions[0].type = 'compare' }], ['another explanation', asked(), l => { l.questions[0].plain = 'z' }], ['a line that left its comment', list(), (l, hits) => { hits[1].comment = true }],
     ['another pick', choice(), l => { l.questions[0].matrix.pick = 'O2' }], ['another cell', choice(), l => { l.questions[0].matrix.cells[1].text = 'z' }], ['evidence of a cell', choice(), l => { l.evidence[1].excerpt = 'z' }]
   ]) assert.ok(after(l, change).includes('review-outdated'), name)
+  // A page weighs more once its place is called official, and nobody has judged that yet. Another place changes nothing.
+  const pinned = (rules, official) => { const l = { ...build('fact', { supports: ['E1', 'E5'] }), rules }; l.questions[0].official = official; l.evidence.push({ id: 'E5', kind: 'web', url: 'https://blog.example.net/a', quote: 'q' }); return pinOf(claim(l), l, []) }
+  assert.notEqual(pinned(5, ['blog.example.net']), pinned(5, [])); assert.equal(pinned(5, ['docs.example.com']), pinned(5, [])); assert.equal(pinned(4, ['blog.example.net']), pinned(4, []))
   // What the reader is told belongs to the answer only. Ledgers under the earlier rules did not cover it, and their approvals stay as they were.
   assert.deepEqual([after(fact(), l => { l.questions[0].plain = 'z' }), after({ ...asked(), rules: 2 }, l => { l.questions[0].plain = 'z' })], [[], []])
   // Line numbers, labels and the way to verify are not part of the judgement.
@@ -445,6 +448,17 @@ test('a search must say what it shows, and what it left out counts', () => {
   assert.equal(level([scan('S1'), scan('S2', { replaces: 'S3' }), scan('S3', { total: 2001 })]).level, 'confirmed')
   // Settings with secrets may use the name. A bare key cannot.
   assert.deepEqual(level([scan('S1', { skipped: { secret: ['k8s/secret.yaml', 'a.pem', '.ssh/id_rsa'] } }), scan('S2')]).reasons, [{ code: 'sealed', ids: ['S1'], count: 1, text: ['k8s/secret.yaml'] }])
+})
+
+// "The limit is 8,000 and nothing overrides it" is a plain fact, and half of it rests on a search.
+test('a search holds a plain fact back as well, when something in it was left open', () => {
+  const scan = extra => ({ id: 'S1', q: 'Q1', find: 'FreeLimit', files: 3, total: 1, limit: 2000, ...extra }), hit = as => ({ q: 'Q1', path: 'a', line: 1, nth: 0, text: 'x', by: ['S1'], as })
+  const level = (extra, hits, supports = ['E1', 'S1']) => levelOf(ledger({ evidence: [code('E1')], scans: [scan(extra)], claims: [{ id: 'C1', q: 'Q1', text: 't', supports }], briefs: [brief('B1')], reviews: [review('B1', 'upheld')] }), 'C1', hits)
+  assert.equal(level({}, [hit('in')]).level, 'confirmed')
+  assert.deepEqual(level({ skipped: { ignored: ['config/local.json'] } }, [hit('in')]).reasons, [{ code: 'unread', ids: ['S1'], count: 1, text: ['config/local.json'] }])
+  assert.deepEqual([codes(level({}, [hit(null)])), codes(level({}, [hit('unsure')])), codes(level({ total: 2001 }, [])), codes(level({ skipped: { secret: ['k8s/secret.yaml'] } }, []))], [['unsorted'], ['unsure'], ['scan-unusable'], ['sealed']])
+  // A search that the claim does not cite is none of its business.
+  assert.equal(level({ skipped: { ignored: ['config/local.json'] } }, [hit(null)], ['E1']).level, 'confirmed')
 })
 
 test('an answer out of documents is marked as such', () => {

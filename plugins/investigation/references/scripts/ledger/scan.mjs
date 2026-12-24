@@ -1,11 +1,12 @@
 // Search every readable file and keep every hit. Ordinary search tools miss Shift_JIS text silently.
-import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { commentsIn } from './comments.mjs'
-import { contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, need, unify } from './files.mjs'
+import { contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, unify } from './files.mjs'
 import { hiddenIn, mask } from './mask.mjs'
-import { scopeOf } from './place.mjs'
+import { isComparable, scopeOf } from './place.mjs'
 
 export const MAX_HITS = 2000
 const BUDGET = 60000
@@ -42,6 +43,14 @@ export function toMatcher(glob) {
 const GENERATED = /(?:^|\/)(?:node_modules|bower_components|vendor|packages|bin|obj|out|dist|build|target|coverage|testresults|test-results|playwright-report|allure-results|logs?|te?mp|cache|__pycache__|[^/]+\.egg-info|\.(?!env)[\w-]+)\/|(?:^|\/)(?:\.ds_store|thumbs\.db|desktop\.ini|\.coverage|lcov\.info)$|\.(?:log|tmp|cache|pyc|user|suo|swp|bak|pid|tsbuildinfo|map|trx)$/i
 // Folders where people keep keys. Nobody is to be sent there to have a look.
 const CLOSET = /(?:^|\/)(?:secrets?|credentials?|certs?|private|\.ssh|\.gnupg|\.aws|\.kube)\/$/i
+
+// The skills may be bundled with the project that they investigate. Their own examples must not turn up among its lines.
+const HOME = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+const OWN = /^(?:references\/(?:(?:CLAUDE|README|confidence|handoff|ledger|report|roles|safety|workflow)\.md$|LICENSE$|(?:hosts|scripts|sources|templates|types)\/)|skills\/(?:orchestrator-investigation|recheck-findings)\/|agents\/(?:claim-refuter|rival-analyst|source-researcher)\.md$)/
+function ownIn(root) {
+  const inner = relative(root, HOME).replaceAll('\\', '/')
+  return inner && !isAbsolute(inner) && !inner.startsWith('..') ? path => path.startsWith(inner + '/') && OWN.test(path.slice(inner.length + 1)) : () => false
+}
 
 // Another program holds the file, or this user may not read it. Say so instead of giving up on the rest.
 const CLOSED = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENAMETOOLONG', 'EIO'])
@@ -91,8 +100,10 @@ function readListing(repo) {
     walk('')
   }
   // Where upper and lower case are the same, only one of two such files can lie on the disk. Its words would be read twice, and those of the other never.
-  const all = new Set(files), onDisk = path => { try { return realpathSync.native(join(repo.root, path)).replaceAll('\\', '/').endsWith('/' + path) } catch { return true } }
+  const all = new Set(files), onDisk = path => { try { return locate(repo.root, path).path === path } catch { return true } }
   for (const rows of Map.groupBy(all, path => path.toLowerCase()).values()) if (rows.length > 1) for (const path of rows) if (!onDisk(path)) { all.delete(path); skipped.push([path, 'twin']) }
+  const own = ownIn(repo.root)
+  for (const path of all) if (own(path)) { all.delete(path); skipped.push([path, 'own']) }
   const visible = path => !/^\.agent(?:\/\.local(?:\/|$)|$)/.test(path)
   return { files: [...all].filter(visible).sort(), skipped: skipped.filter(([path]) => visible(path)) }
 }
@@ -154,13 +165,7 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
   const asking = (path, names) => jobs.flatMap((job, i) => job.chosen(path, names) ? [i] : [])
   for (const [path, reason] of listing.skipped) skip(asking(path, [path, path + '/']), path, reason)
 
-  const linked = new Map()
-  const behindLink = dir => {
-    if (dir === '.') return false
-    if (!linked.has(dir)) linked.set(dir, lstatSync(join(repo.root, dir)).isSymbolicLink() || behindLink(dirname(dir)))
-    return linked.get(dir)
-  }
-  const started = Date.now()
+  const behindLink = linkFinder(repo.root), started = Date.now()
   for (const path of listing.files) {
     let left = asking(path)
     if (!left.length) continue
@@ -176,6 +181,8 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
       if (Date.now() - started > BUDGET) { skip(left, path, 'timeout'); continue }
       bytes = readFileSync(full)
     } catch (error) {
+      // It went away after it was listed.
+      if (error.code === 'ENOENT') continue
       if (!CLOSED.has(error.code)) throw error
       skip(left, path, 'closed')
       continue
@@ -243,8 +250,8 @@ function pageOf(path, text, known) {
 
 // Words that hold most of a hidden value give it away. The ledger must not keep them as a search.
 function spells({ find, regex }, value) {
-  const secret = value.toLowerCase(), words = find !== undefined ? [find.trim()] : regex.replace(/\\([^\w\s])/g, '$1').split(/[\\^$.*+?()[\]{}|\s]+/)
-  return words.map(word => word.toLowerCase()).some(word => word.includes(secret) || (word.length >= 4 && word.length * 2 >= secret.length && secret.includes(word)))
+  const hidden = value.toLowerCase(), words = find !== undefined ? [find.trim()] : regex.replace(/\\([^\w\s])/g, '$1').split(/[\\^$.*+?()[\]{}|\s]+/)
+  return words.map(word => word.toLowerCase()).some(word => word.includes(hidden) || (word.length >= 4 && word.length * 2 >= hidden.length && hidden.includes(word)))
 }
 
 // Tell equal lines of one file apart by their order.
@@ -263,7 +270,7 @@ export function search(repo, spec, known = []) {
 }
 
 // Excluding a path with "not" is the way to accept that it stays unread.
-export const unread = scan => Object.entries(scan.skipped ?? {}).filter(([reason]) => !['secret', 'generated'].includes(reason)).flatMap(([, paths]) => paths)
+export const unread = scan => Object.entries(scan.skipped ?? {}).filter(([reason]) => !['secret', 'generated', 'own'].includes(reason)).flatMap(([, paths]) => paths)
 // Settings with secrets may still use the name that is looked for. A bare key cannot.
 export const sealed = scan => (scan.skipped?.secret ?? []).filter(path => !/\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx)$|(?:^|\/)id_\w+$/i.test(path))
 
@@ -271,7 +278,7 @@ const keyOf = hit => [hit.repo ?? '', hit.path, hit.nth, hit.mark ?? hit.text].j
 
 // The words are the same, but the line left its comment, or it stands under another method or condition. A line that was found
 // to belong to the question stays in the list wherever it stands. What was ruled out was ruled out because of its place.
-export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old.comment) !== Boolean(now.comment) || (old.as !== 'in' && old.scope !== now.scope))
+export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old.comment) !== Boolean(now.comment) || (old.as !== 'in' && isComparable(old.scope, now.scope) && old.scope !== now.scope))
 
 // A line that moved keeps its verdict. A new line starts unsorted.
 export function mergeHits(all, q, id, repoName, found) {
@@ -303,17 +310,13 @@ export function mergeHits(all, q, id, repoName, found) {
   return { hits: kept, added }
 }
 
+// Hits of a copy are sorted under the name of that copy. `elsewhere` tells where the same rule would have found some.
 export function sortHits(all, rule) {
   const range = /^(.+?):(\d+)(?:-(\d+))?$/.exec(rule.match)
   const matches = toMatcher(range ? range[1] : rule.match)
   const from = range ? Number(range[2]) : 1, to = range ? Number(range[3] ?? range[2]) : Infinity
-  let count = 0
-  for (const hit of all) {
-    if (hit.q !== rule.q || (rule.repo ?? '') !== (hit.repo ?? '') || !matches(hit.path) || hit.line < from || hit.line > to) continue
-    if (rule.text && !hit.text.includes(rule.text)) continue
-    if (rule.unsorted && hit.as) continue
-    Object.assign(hit, { as: rule.as, label: rule.label, reason: rule.reason })
-    count++
-  }
-  return count
+  const fits = all.filter(hit => hit.q === rule.q && matches(hit.path) && hit.line >= from && hit.line <= to && (!rule.text || hit.text.includes(rule.text)) && !(rule.unsorted && hit.as))
+  const mine = fits.filter(hit => (hit.repo ?? '') === (rule.repo ?? ''))
+  for (const hit of mine) Object.assign(hit, { as: rule.as, label: rule.label, reason: rule.reason })
+  return { count: mine.length, elsewhere: mine.length ? [] : [...new Set(fits.map(hit => hit.repo ?? ''))] }
 }

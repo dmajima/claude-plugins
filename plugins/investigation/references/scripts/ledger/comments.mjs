@@ -9,16 +9,18 @@ const line = open => ({ type: 'line', open }), block = (open, close) => ({ type:
 const quote = mark => ({ type: 'quote', open: mark, body: new RegExp(`(?:\\\\.|[^\\\\${mark}])*${mark}?`, 'y') }), zone = (open, kind, close) => ({ type: 'zone', open, kind, close })
 
 const strings = [quote('"'), quote("'")], slashes = [line(r`(?<![:\\])\/\/`), block(r`\/\*`, r`\*\/`)], triple = long('"""', '"""')
+// A text down to a line with its own name: <<EOF. What looks like a comment in it is a part of the text. "plain" is no mark at all, whatever it holds.
+const here = open => ({ type: 'here', open }), link = { type: 'plain', open: r`\burl\(\s*[^"')\s][^)]*\)?` }
 const hash = line(r`(?<![^\s;{}(),|&])#(?!!)`), page = block('<!--', '-->'), off = { type: 'off', open: r`^\s*#\s*if\s+(?:0|false)\b` }
 // A server runs its program even where the page around it is a comment.
 const served = inner => ({ ...page, close: `-->|${inner.open}`, inner })
 const parts = [zone(r`<script\b[^>]*>`, 'js', r`<\/script`), zone(r`<style\b[^>]*>`, 'scss', r`<\/style`)], php = zone(r`<\?(?!xml)(?:php\b|=)?`, 'php', r`\?>`), java = zone('<%(?!--)[!=@]?', 'java', '%>'), net = zone('<%(?!--)[#=:@$]?', 'cs', '%>')
 const kinds = {
-  c: [...slashes, off, ...strings], cs: [...slashes, off, triple, long(r`(?:@\$?|\$@)"`, r`(?:""|[^"])*"(?!")`, { flags: 'y' }), ...strings], java: [...slashes, triple, ...strings], dart: [...slashes, triple, long("'''", "'''"), ...strings],
-  go: [...slashes, long('`', '`'), ...strings], js: [{ ...block(r`\{\s*\/\*`, r`\*\/(?:\s*\})?`), braced: true }, ...slashes, { type: 'template', open: '`' }, { type: 'regex', open: r`\/` }, ...strings], css: [block(r`\/\*`, r`\*\/`), ...strings], scss: [...slashes, ...strings], json: [...slashes, quote('"')],
-  php: [...slashes, line(r`#(?!\[)`), ...strings], tf: [...slashes, hash, quote('"')], sql: [line('--'), line(r`^\s*#(?=\s)`), block(r`\/\*`, r`\*\/`), ...strings], lua: [block(r`--\[\[`, r`\]\]`), line('--'), ...strings], hs: [block(r`\{-`, r`-\}`), line('--'), quote('"')],
-  py: [line('#(?!!)'), long(r`\b[rubft]{1,2}"""|"""`, '"""', { explains: true }), long(r`\b[rubft]{1,2}'''|'''`, "'''", { explains: true }), ...strings], rb: [block(r`^=begin\b`, r`^=end\b.*`), hash], pl: [block(r`^=(?:pod|head\d|over|item|begin|for|encoding)\b`, r`^=cut\b.*`), hash],
-  sh: [hash], ps1: [block('<#', '#>'), long(r`@"\s*$`, r`^\s*"@`), long(r`@'\s*$`, r`^\s*'@`), hash, ...strings], ini: [line(r`^\s*[#;!]`)], bat: [line(r`^\s*@?(?:rem(?!\S)|::)`)], vb: [line(r`^\s*rem(?!\S)`), line("'")],
+  c: [...slashes, off, ...strings], cs: [...slashes, off, triple, long(r`(?:@\$?|\$@)"`, r`(?:""|[^"])*"(?!")`, { flags: 'y' }), ...strings], java: [...slashes, triple, ...strings], groovy: [...slashes, triple, long("'''", "'''"), ...strings], dart: [...slashes, triple, long("'''", "'''"), ...strings],
+  go: [...slashes, long('`', '`'), ...strings], js: [{ ...block(r`\{\s*\/\*`, r`\*\/(?:\s*\})?`), braced: true }, ...slashes, { type: 'template', open: '`' }, { type: 'regex', open: r`\/` }, ...strings], css: [link, block(r`\/\*`, r`\*\/`), ...strings], scss: [link, ...slashes, ...strings], json: [...slashes, quote('"')],
+  php: [here(r`<<<\s*["']?[A-Za-z_]\w*["']?`), ...slashes, line(r`#(?!\[)`), ...strings], tf: [here(r`<<-?\s*"?[A-Za-z_]\w*"?`), ...slashes, hash, quote('"')], sql: [line('--'), line(r`^\s*#(?=\s)`), block(r`\/\*`, r`\*\/`), ...strings], lua: [block(r`--\[\[`, r`\]\]`), line('--'), ...strings], hs: [block(r`\{-`, r`-\}`), line('--'), quote('"')],
+  py: [line('#(?!!)'), long(r`\b[rubft]{1,2}"""|"""`, '"""', { explains: true }), long(r`\b[rubft]{1,2}'''|'''`, "'''", { explains: true }), ...strings], rb: [here(r`<<[-~]?(?:["'\x60]\w+["'\x60]|[A-Z][A-Z0-9_]*)`), block(r`^=begin\b`, r`^=end\b.*`), hash], pl: [block(r`^=(?:pod|head\d|over|item|begin|for|encoding)\b`, r`^=cut\b.*`), hash],
+  sh: [here(r`(?<!<)<<-?\s*["']?[A-Za-z_]\w*["']?`), hash], ps1: [block('<#', '#>'), long(r`@"\s*$`, r`^\s*"@`), long(r`@'\s*$`, r`^\s*'@`), hash, ...strings], ini: [line(r`^\s*[#;!]`)], bat: [line(r`^\s*@?(?:rem(?!\S)|::)`)], vb: [line(r`^\s*rem(?!\S)`), line("'")],
   lisp: [line(';'), block(r`#\|`, r`\|#`), quote('"')], ml: [block(r`\(\*(?!\))`, r`\*\)`), line(r`(?<![:\\])\/\/`), quote('"')], tex: [line(r`(?<!\\)%`)], pug: [line(r`^\s*(?:\/\/|-#|\/(?!\/))`)],
   markup: [page, ...parts], phtml: [served(php), ...parts, php], blade: [block(r`\{\{--`, r`--\}\}`), served(php), zone(r`@php\b(?!\s*\()`, 'php', '@endphp'), ...parts, php],
   jsp: [block('<%--', '--%>'), served(java), java, ...parts], aspx: [block('<%--', '--%>'), served(net), line(r`^\s*\/\/`), net, ...parts], razor: [block(r`@\*`, r`\*@`), page, line(r`^\s*\/\/`), block(r`(?<![^\s;{}(),>])\/\*`, r`\*\/`), ...parts]
@@ -27,7 +29,7 @@ const kinds = {
 const fillers = { erb: [block('<%#', '%>'), zone('<%[-=]?', 'rb', '-?%>')], ejs: [block('<%#', '%>'), zone('<%[-=_]?', 'js', '[-_]?%>')], liquid: [block(r`\{%-?\s*comment\s*-?%\}`, r`\{%-?\s*endcomment\s*-?%\}`), block(r`\{%-?\s*#`, r`%\}`)],
   twig: [block(r`\{#`, r`#\}`)], hbs: [block(r`\{\{!--`, r`--\}\}`), block(r`\{\{!`, r`\}\}`)], tmpl: [block(r`\{\{-?\s*\/\*`, r`\*\/\s*-?\}\}`)] }
 const names = {
-  c: 'c cc cpp cxx h hpp hh m mm rs proto thrift sol zig', cs: 'cs csx', java: 'java kt kts scala groovy gradle swift jenkinsfile', dart: 'dart', go: 'go', js: 'js mjs cjs jsx ts mts cts tsx', css: 'css', scss: 'scss less sass styl', json: 'json jsonc json5', phtml: 'php phtml inc',
+  c: 'c cc cpp cxx h hpp hh m mm rs proto thrift sol zig', cs: 'cs csx', java: 'java kt kts scala swift', groovy: 'groovy gradle jenkinsfile', dart: 'dart', go: 'go', js: 'js mjs cjs jsx ts mts cts tsx', css: 'css', scss: 'scss less sass styl', json: 'json jsonc json5', phtml: 'php phtml inc',
   tf: 'tf tfvars hcl', sql: 'sql psql pls plsql prc', lua: 'lua', hs: 'hs elm', py: 'py pyi pyw', rb: 'rb rake gemfile rakefile vagrantfile podfile', pl: 'pl pm t', ps1: 'ps1 psm1 psd1', ini: 'ini conf cnf cfg properties service htaccess', bat: 'bat cmd', vb: 'vb bas vbs cls', lisp: 'lisp el clj cljs scm',
   sh: 'sh bash zsh ksh fish yml yaml toml r jl ex exs nim graphql gql mk makefile gnumakefile dockerfile containerfile gitignore dockerignore gitattributes editorconfig npmrc env envrc robots', ml: 'ml mli fs fsx fsi pas', tex: 'tex erl hrl', pug: 'pug jade haml slim',
   markup: 'html htm xhtml xml xaml config csproj vbproj fsproj props targets svg plist resx nuspec wsdl xsd xsl xslt vue svelte astro', jsp: 'jsp jspx tag', aspx: 'aspx ascx master asax ashx', razor: 'cshtml vbhtml razor',
@@ -72,7 +74,7 @@ function read(base, lines) {
   // `spoken`: the line before ended with a text inside a bracket, and Python joins it with the next one.
   let previous = '', spoken = false
   lines.forEach((text, i) => {
-    let at = 0, note = false, live = false
+    let at = 0, note = false, live = false, next = null
     const say = words => { live ||= Boolean(words.trim()) }
     while (at < text.length) {
       const top = stack.at(-1)
@@ -111,7 +113,12 @@ function read(base, lines) {
       at = match.index + word.length
       if (match.groups.shut !== undefined) { stack.pop(); say(word); continue }
       const rule = rules[rules.findIndex((_, k) => match.groups['m' + k] !== undefined)]
-      if (rule.type === 'line') {
+      if (rule.type === 'plain') say(word)
+      else if (rule.type === 'here') {
+        say(word)
+        const end = new RegExp(`^\\s*${/(\w+)["'\x60]?$/.exec(word)[1]}\\b`, 'g')
+        if (lines.slice(i + 1, i + 2001).some(line => { end.lastIndex = 0; return end.test(line) })) next = { until: end }
+      } else if (rule.type === 'line') {
         note = true
         // A program inside a page ends where the page says so, even behind a comment.
         const close = top.reader.close && new RegExp(top.reader.close, 'gi')
@@ -144,6 +151,7 @@ function read(base, lines) {
       }
     }
     if (note && !live) found.add(i)
+    if (next) stack.push(next)
     if (text.trim()) { previous = text.trim(); spoken = live && /["']$/.test(previous) && /^[rbuft]{0,2}["']|[([{][^)\]}]*$/i.test(previous) }
   })
   return found

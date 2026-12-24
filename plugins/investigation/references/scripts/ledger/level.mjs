@@ -1,6 +1,6 @@
 // Work out how far each claim may be trusted from what the ledger holds. Pure functions, no input or output.
 import { digest, need } from './files.mjs'
-import { kindOf } from './kinds.mjs'
+import { isOfficial, kindOf } from './kinds.mjs'
 import { isAlive } from './place.mjs'
 import { sealed, unread } from './scan.mjs'
 
@@ -47,7 +47,9 @@ export function pinOf(claim, ledger, hits) {
   const content = key => {
     if (key.startsWith('C')) return find('claims', key)?.text
     if (key.startsWith('S')) return (s => s && [s.find, s.regex, s.in, s.not, s.word, s.ignoreCase, s.repo])(find('scans', key))
-    return (e => e && [e.kind, e.repo, e.path, e.url, e.who, e.command, e.kind === 'commit' ? e.commit : e.at, e.excerpt ?? e.quote])(find('evidence', key))
+    return (e => e && [e.kind, e.repo, e.path, e.url, e.who, e.command, e.kind === 'commit' ? e.commit : e.at, e.excerpt ?? e.quote,
+      // A page that is called official afterwards weighs more than the one the reviewer saw.
+      ...(e.url && ledger.rules >= 5 ? [isOfficial(e.url, find('questions', claim.q))] : [])])(find('evidence', key))
   }
   // Counterexamples of a colleague do not end an approval by themselves. The claim is refuted until they are answered.
   // What its author holds against a rival cause is a part of the argument, so a new piece of it was not approved yet.
@@ -144,6 +146,7 @@ export function evaluate(ledger, hits, states = new Map()) {
     if (c.lower) cap('lowered', { text: c.lower.why })
     if (c.role === 'cause') causeReasons(c, cap)
     if (searching) searchReasons(c, usable, searches, cap)
+    else searchLimits(c, usable, searches, cap)
     if (c.role === 'choice') choiceReasons(c, deeper, cap)
     // The author found what the claim says is not there. No reviewer is needed for that.
     const found = reasons.some(r => r.code === 'found')
@@ -180,17 +183,22 @@ export function evaluate(ledger, hits, states = new Map()) {
     if (terms.size < 2) cap('few-scans', { count: terms.size })
     // A search that found too much says nothing, also when no claim mentions it. A narrower one can take its place.
     const narrowed = new Set(ledger.scans.map(s => s.replaces)), silent = ledger.scans.filter(s => s.q === c.q && !searches.includes(s) && !narrowed.has(s.id) && s.total > s.limit)
-    for (const s of [...searches, ...silent]) if (!usable.includes(s)) cap('scan-unusable', { ids: [s.id] })
-    for (const s of searches) {
+    searchLimits(c, usable, [...searches, ...silent], cap)
+    const found = hitsOf(c, ledger, hits).filter(h => h.as === 'in').length
+    if (c.role === 'absent' && found) cap('found', { count: found })
+  }
+
+  // Whoever rests a claim on a search says something about all of it, whatever role the claim has.
+  function searchLimits(c, usable, searches, cap) {
+    for (const s of searches) if (!usable.includes(s)) cap('scan-unusable', { ids: [s.id] })
+    for (const s of searches.filter(s => c.supports.includes(s.id))) {
       const missed = unread(s), closed = sealed(s)
       if (missed.length) cap('unread', { ids: [s.id], count: missed.length, text: missed.slice(0, 3) })
       if (closed.length) cap('sealed', { ids: [s.id], count: closed.length, text: closed.slice(0, 3) })
     }
-    const mine = hitsOf(c, ledger, hits)
-    const count = as => mine.filter(h => (h.as ?? null) === as).length
+    const mine = hitsOf(c, ledger, hits), count = as => mine.filter(h => (h.as ?? null) === as).length
     if (count(null)) cap('unsorted', { count: count(null) })
     if (count('unsure')) cap('unsure', { count: count('unsure') })
-    if (c.role === 'absent' && count('in')) cap('found', { count: count('in') })
   }
 
   function choiceReasons(c, trail, cap) {

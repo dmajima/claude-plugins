@@ -55,7 +55,8 @@ describe('recheck', { concurrency: 8 }, () => {
     // That format did not name what Git ignores, so an ignored file is no news.
     put(root, 'local.json', '{}\n')
     assert.match(await ok(root, 'show', '--task', id), /Q1 \[explain\] answered confirmed/)
-    assert.match(await ok(root, 'recheck', '--task', id), /1 evidence, 1 scan\(s\) compared\nnothing changed\nno claim is affected\nQ1 answered confirmed/)
+    // Nor did it record what stands around a line, so nobody says that nothing there changed.
+    assert.match(await ok(root, 'recheck', '--task', id), /1 evidence, 1 scan\(s\) compared\nE1 same: src\/Shipping\.cs:4-6 \(an older version of the plugin recorded it, so the lines around it cannot be compared\)\nnot compared: C1 \(E1\)\. .+ older version .+\nno claim is affected by the files\nQ1 answered confirmed when it was recorded\. Not compared with today: E1\n/)
     const next = await ok(root, 'start', '--previous', id)
     assert.match(next, /^task \d{8}_01_first-format$/m)
     assert.match(await ok(root, 'list'), /\| continued in \d{8}_01_first-format$/m)
@@ -131,6 +132,41 @@ describe('recheck', { concurrency: 8 }, () => {
     assert.match(t.read('workspace/brief-B1.md'), /- E2: コミット .*（この変更は、今のファイルには残っていない）/)
   })
 
+  test('a commit counts as long as nothing around its change decides something else', async () => {
+    const body = rows => `class Confirm {\n  int Fee(Order o) {\n    var tax = Tax(o.Total);\n    Audit(tax);\n    Log(tax);\n    Notify(tax);\n${rows}  }\n  int Tax(int t) {\n    return t;\n  }\n}\n`, last = '    return tax >= 5000 ? 0 : 550;\n'
+    const root = project({ 'src/Confirm.cs': body('    return 550;\n') }); put(root, 'src/Confirm.cs', body(last)); const id = commit(root, 'free from 5000')
+    // The method went on after the commit. What counts is what stood there when it was quoted.
+    put(root, 'src/Confirm.cs', body(last).replace('Audit(tax);', 'Audit(tax, o);')); commit(root, 'audit more')
+    const t = await open(root); await t.add({ ...base, evidence: [{ id: 'E1', kind: 'commit', commit: id, path: 'src/Confirm.cs', expect: 'tax >= 5000', fact: 'f' }] })
+    assert.match(await t.do('recheck'), /^nothing changed$/m)
+    // An older version of the plugin did not record what stands around a change. Nobody may say that it is the same.
+    const file = join(t.dir, 'investigation.json'), plain = readFileSync(file, 'utf8'), older = JSON.parse(plain); delete older.evidence[0].near
+    writeFileSync(file, JSON.stringify({ ...older, seal: createHash('sha256').update(JSON.stringify({ ...older, seal: undefined })).digest('hex') }, null, 2) + '\n')
+    assert.match(await t.do('recheck'), /^E1 same: src\/Confirm\.cs \(an older version of the plugin recorded it, so the lines around it cannot be compared\)\nnot compared: C1 \(E1\)/m); writeFileSync(file, plain)
+    for (const text of [body('    if (Campaign.Closed) return 550;\n' + last), body(last).replace('Tax(o.Total)', 'Tax(o.Total) * 0')]) { put(root, 'src/Confirm.cs', text); assert.match(await t.do('recheck'), /^E1 around: src\/Confirm\.cs \(something around the change is different now\)\nC1 needs another look: E1 stands in changed surroundings$/m) }
+    put(root, 'src/Confirm.cs', body(last).replace('Audit(tax);', 'Audit(tax, o);').replace('return t;', 'return t + 1;')); assert.match(await t.do('recheck'), /^nothing changed$/m)
+  })
+
+  test('of a change the line in question counts, and the whole file tells its encoding', async () => {
+    const root = project({ 'src/a.cs': 'class A {\n  // old words\n  int x = 1;\n}\n' }), sjis = kana => Buffer.concat([Buffer.from('a = 1\nb = 2\nn = "'), Buffer.from(kana), Buffer.from('"\nc = 3\nd = 4\n\n# '), Buffer.from([0x91, 0x97, 0x97, 0xbf, 0x82, 0xcc, 0x8c, 0x76, 0x8e, 0x5a]), Buffer.from('\n')])
+    writeFileSync(join(root, 'conf.py'), sjis([0xb3, 0xb4])); commit(root, 'kana')
+    put(root, 'src/a.cs', 'class A {\n  // new words\n  int x = 2;\n}\n'); writeFileSync(join(root, 'conf.py'), sjis([0xb1, 0xb2])); const id = commit(root, 'both')
+    const t = await open(root), quote = (id, commit, path, expect) => ({ id, kind: 'commit', commit, path, expect, fact: 'f' })
+    const out = await t.add({ ...base, evidence: [quote('E1', id, 'src/a.cs', 'new words'), quote('E2', id, 'src/a.cs', 'int x = 2'), quote('E3', id, 'conf.py', 'ｱｲ')] })
+    assert.match(out, /^E1 src\/a\.cs \(comment, indirect\)/m); assert.deepEqual(t.ledger().evidence.map(e => e.nature), ['comment', 'code', 'code'])
+  })
+
+  test('a search whose files went somewhere else has no answer any more', async () => {
+    const files = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`src/order/f${i}.js`, `export const a${i} = 1\n`])), root = project(files), t = await open(root)
+    await t.add({ ...base, questions: [{ ...q, type: 'impact', answer: 'C1' }], claims: [{ id: 'C1', q: 'Q1', role: 'absent', text: 'Nothing uses legacyFee', supports: ['S1', 'S2'] }], scans: [{ id: 'S1', q: 'Q1', find: 'legacyFee', in: ['src/order'] }, { id: 'S2', q: 'Q1', find: 'legacy_fee', in: ['src/**/*.js', 'docs'] }, { id: 'S3', q: 'Q1', find: 'legacy-fee', in: ['src'] }] })
+    assert.match(await t.do('recheck'), /^nothing changed$/m)
+    git(root, 'mv', 'src/order', 'app'); commit(root, 'another folder')
+    const out = await t.do('recheck')
+    assert.match(out, /^S1 finds no file any more in src\/order\. The folder or the ending may have another name now\. Search again where the files are$/m); assert.match(out, /^S2 finds no file any more in src\/\*\*\/\*\.js\./m)
+    // One file is still there, so the folder is, but most of them are not.
+    assert.match(out, /^S3 searches 1 file\(s\) now, 7 when it was recorded\. They may have moved out of its range$/m); assert.match(out, /^C1 needs another look: S1 changed; S2 changed$/m)
+  })
+
   test('a commit is judged by the lines it changed', async () => {
     const rest = Array.from({ length: 12 }, (_, i) => `const n${i} = 0\n`).join('')
     const root = project({ 'limit.js': 'let first = 1\n// limit of the shop\n' + rest + 'const limit = 1\nexport const other = 2\n', 'plan.xlsx': Buffer.from([80, 75, 3, 4, 0, 1]) }), t = await open(root)
@@ -195,7 +231,7 @@ describe('recheck', { concurrency: 8 }, () => {
     put(root, 'src/Shipping.cs', source.replace('5000)', '6000)'))
     assert.match(await t.do('recheck'), /^E1 changed: [\s\S]*^S1 1 -> 0 hit\(s\)\n {2}- web\/a\.js:1 FreeLimit$/m)
     // The same search can be recorded again, although its folder is gone.
-    assert.match(await t.add({ scans: [{ id: 'S1' }] }), /^S1 0 hit\(s\) in 0 file\(s\), 0 new$/m)
+    assert.match(await t.add({ scans: [{ id: 'S1' }] }), /^S1 0 hit\(s\), 0 file\(s\) searched, 0 new$/m)
     await t.do('report')
     assert.match(t.read('report.md'), /\*\*記録したあとに内容が変わっている。\*\* 下は記録時の引用。/)
     // The same ledger beside another history: the commit is unknown there.
@@ -303,7 +339,7 @@ describe('recheck', { concurrency: 8 }, () => {
     const out = await t.do('recheck')
     assert.match(out, /^S1 3 -> 3 hit\(s\)\n {2}~ a\.cs:3 OldFee\.Run\(2\); \(under other lines now, such as another method\)\n {2}~ a\.cs:8 OldFee\.Run\(1\); \(no longer in a comment\)$/m)
     assert.match(out, /^Q1 needs another look: S1 changed/m)
-    assert.match(await t.add({ scans }), /^S1 3 hit\(s\) in \d+ file\(s\), 2 new/m)
+    assert.match(await t.add({ scans }), /^S1 3 hit\(s\), \d+ file\(s\) searched, 2 new/m)
     assert.match(await t.do('show', '--q', 'Q1', '--state', 'in'), /Q1 in: 1 hit\(s\)/)
     assert.match(await t.do('show', '--q', 'Q1'), /^ {2}8: OldFee\.Run\(1\);$/m)
   })

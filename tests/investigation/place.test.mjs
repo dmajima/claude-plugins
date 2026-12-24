@@ -50,7 +50,7 @@ test('what does not concern a quoted line is not held against it', () => {
   says([
     ['a.cs', cs, '5000m', text => text.replace('var other = total;', 'var other = total * 2;')], ['a.js', js, '550', text => text.replace('return member\n', 'return !member\n')], ['a.py', py, '550', text => text.replace('return 1', 'return 2')], ['a.vue', vue, '550', text => text.replace('<i>other</i>', '<i>new</i>')], ['a.vue', vue, '9000', text => text.replace('<i>other</i>', '<i>new</i>')],
     ['a.cs', cs, '5000m', text => text.replace('using System;', 'using System.Linq;')], ['a.cs', cs, '5000m', text => text.replace('Days = 14', 'Days = 30')], ['a.cs', cs, 'Days', text => text.replace('5000m', '6000m')], ['a.js', 'function a() {\n  if (x) return 1\n}\nlog()\nrun(5000)\n', '5000', text => text.replace('if (x)', 'if (y)')], ['a.md', md.replace('## Free', '## Paid\n\nIt costs.\n\n## Free'), '5,000', text => text.replace('## Paid', '## Prices')], ['a.md', 'x\n\n- a\n  - 5,000\n  - c\n', '5,000', text => text.replace('- c', '- d')],
-    ['a.yml', '- name: Deploy\n  with:\n    if: a\n  run: x\n- name: Next\n  if: b\n', 'Deploy', text => text.replace('if: a', 'if: c')], ['a.yml', '- name: Deploy\n  with:\n    if: a\n  run: x\n- name: Next\n  if: b\n', 'Deploy', text => text.replace('if: b', 'if: c')], ['a.vue', '<script>\nlet a = 1\n</script>\n' + vue.replace(/<script>[\s\S]*/, ''), '550', text => text.replace('<i>other</i>', '<i>new</i>')],
+    ['a.yml', '- name: Deploy\n  with:\n    if: a\n  run: x\n- name: Next\n  if: b\n', 'Deploy', text => text.replace('if: b', 'if: c')], ['a.vue', '<script>\nlet a = 1\n</script>\n' + vue.replace(/<script>[\s\S]*/, ''), '550', text => text.replace('<i>other</i>', '<i>new</i>')],
     ['a.toml', toml, 'free_limit', text => text.replace('port = 5432', 'port = 5433')], ['a.toml', toml, 'free_limit', text => text.replace('"db2"', '"db3"')], ['a.yml', yml, 'deploy.sh', text => text.replace('setup-node@v4', 'setup-node@v5')], ['a.config', xml, 'FreeLimit', text => text.replace('value="2"', 'value="3"')], ['a.sql', sql, '550', text => text.replace('SELECT 1', 'SELECT 2')], ['a.md', md, '5,000', text => text.replace('Something else.', 'Something new.')]
   ], 'same')
   assert.equal(look('a.cs', cs, '5000m', text => text.replace('var other = total;', 'var other = 1;')).elsewhere, true)
@@ -59,6 +59,22 @@ test('what does not concern a quoted line is not held against it', () => {
   assert.equal(look('a.cs', cs, '5000m', put('            var tax', '            // note')).elsewhere, undefined)
   says([['a.py', py.replace('return 550', 'return 550  '), '550', text => text.replace('550  ', '550')], ['a.yml', yml.replace('production', 'production '), 'deploy.sh', text => text.replace('production ', 'production')]], 'spaces')
   says([['a.py', py, '550', text => text.replace('            return 550', '        return 550')]], 'changed', /indentation/)
+})
+
+test('the line with the expected words tells what a quotation shows', () => {
+  const lines = ['class A {', '  /// members ship free', '  decimal Fee(bool member) {', '    return 0;', '  }', '}'], nature = (range, expect) => describe('a.cs', lines, lines, range, lines.slice(range[0] - 1, range[1]).join('\n'), expect).nature
+  assert.deepEqual([nature([2, 3], 'ship free'), nature([2, 3], 'member'), nature([2, 3], 'Fee(bool'), nature([2, 3], 'free\n  decimal'), nature([2, 3]), nature([2, 2], 'none')], ['comment', 'code', 'code', 'code', 'code', 'comment'])
+})
+
+test('what an older version recorded is not said to be the same all around', () => {
+  const lines = cs.split('\n'), from = lineOf(cs, '5000m'), range = [from, from], whole = { lines: range, excerpt: lines[from - 1], ...describe('a.cs', lines, lines, range, lines[from - 1]) }, now = cs.replace('Days = 14', 'Days = 30')
+  const look = (item, text, old = null) => { const { state, blind, elsewhere } = compare(item, 'a.cs', Buffer.from(text), old); return [state, blind, elsewhere] }
+  for (const older of [{ unit: '0123456789ab', scope: '0123456789ab' }, { unit: undefined, scope: undefined, rest: undefined }]) {
+    const item = { ...whole, ...older }
+    // Nobody can tell what changed, unless the whole file is the same or the version it was taken from is still there and equal.
+    assert.deepEqual([look(item, now), look(item, cs, Buffer.from(cs)), look(item, now, Buffer.from(cs))], [['same', true, undefined], ['same', undefined, undefined], ['same', true, undefined]])
+  }
+  assert.deepEqual([look(whole, now), look({ ...whole, unit: 'x' }, cs)], [['same', undefined, true], ['same', undefined, undefined]])
 })
 
 test('one of several equal lines is known by its neighbours, also after lines came between them', () => {

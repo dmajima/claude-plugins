@@ -16,6 +16,8 @@
 
 委譲の機能がなければ、反証は未実施とする。確度は有力までになる。
 
+調べるリポジトリの `.agents/` に同梱されているときは、手元の検索から `.agents/skills/`、`.agents/references/`、`.agents/agents/` を外す。この手順書の記入例が当たるため。台帳の `scans` は自分で外す。
+
 Windows では、パスを二重引用符で囲む。`node "C:/…/ledger.mjs" show --root "C:/…" --task "…"`
 
 ## アプリとクラウド

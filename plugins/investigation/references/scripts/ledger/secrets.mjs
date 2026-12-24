@@ -25,8 +25,10 @@ export function secrecy(name) {
 }
 
 // What stands where a value could stand: nothing, a variable, a type, a rule, or the place where the value is kept.
-const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\.{3}.*|(?:%[sdx@])+|x{3,}|<[^>]*>|\{\{?[^{}]*\}?\}`, String.raw`\$\{?[\w.:-]+\}?|\$[({].*|%\w+%|%\(\w+\)s|\{\d+\}|![A-Z]\w*.*|ENC\(.*`,
-  'null|nil|none|true|false|undefined|yes|no|on|off|empty|unset|required|optional|include|omit|same-origin|basic|bearer|digest|wrong|incorrect|correct|invalid|valid|expired|missing|hidden|masked|redacted|filtered|changed|unchanged|encrypted|hashed|plain(?:text)?|md5|sha-?\\d+|bcrypt|scrypt|argon2\\w*|pbkdf2|base64', String.raw`strings?|text|numbers?|integer|int|boolean|bool|object|array|date|uuid|bytes|blob|(?:n?var|n)?char(?:\(\d+\))?`,
+const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\.{3}.*|(?:%[sdx@])+|x{3,}|<[^>]*>|\{\{?[^{}]*\}?\}`, String.raw`\$\{?[\w.:-]+\}?|\$[({].*|%\w+%|%\(\w+\)s|\{\d+\}|![A-Z]\w*.*|ENC\(.*|#\{[^}]*\}#?|__[A-Z][A-Z0-9_]*__`,
+  // The version of a package, a name defined elsewhere, and an alias of YAML
+  String.raw`[~^<>=]{0,2}\s?v?\d+(?:\.(?:\d+|x|\*)){1,3}(?:[-+](?:alpha|beta|rc|pre|next|canary|dev|snapshot)?[.-]?\d{0,8}(?:\.\d{1,8})*)?|(?:var|local|data|module|each|self|[a-z]+_[a-z_]+)(?:\.[a-z_][\w-]*|\[[^\]]*\])+|\*[a-z][a-z_-]*`,
+  'null|nil|none|true|false|undefined|yes|no|on|off|empty|unset|required|optional|include|omit|same-origin|basic|bearer|digest|wrong|incorrect|correct|invalid|valid|expired|missing|hidden|masked|redacted|filtered|changed|unchanged|encrypted|hash(?:ed)?|inherit|read|write|todo|tbd|change[-_ ]?(?:me|it)|jwt|uuid(?:v\\d)?|ulid|guid|plain(?:text)?|md5|sha-?\\d+|bcrypt|scrypt|argon2\\w*|pbkdf2|base64(?:url)?', String.raw`strings?|text|numbers?|integer|int|boolean|bool|object|array|date|uuid|bytes|blob|(?:n?var|n)?char(?:\(\d+\))?`,
   String.raw`(?:(?:required|nullable|sometimes|string|confirmed|bail|filled|current_password|(?:min|max|size|between|regex|same|different|unique|exists)(?::[^|]*)?)(?:\||$))+`,
   String.raw`(?:vault|env|file|op|ssm|secrets?|secretsmanager|keyvault|sops|arn):\S+|/(?:run|var|etc|mnt|opt|home|usr)/\S*`].join('|') + ')$', 'i')
 const amount = /^(?:\d{1,3}|\d{1,6}\s?(?:ms|s|m|h|d|w|min|sec|hours?|days?|\/\s?\w+)|\d{1,3}\s?-\s?\d{1,3})$/i
@@ -62,7 +64,7 @@ export function isSecret(level, text, loose) {
   // A setting may be as short as it likes. Elsewhere two letters are a name, a size or a mark.
   if (!level || (value.length < 4 && loose && !(level === 3 && ['log', 'data'].includes(loose))) || placeholder.test(value) || /[^\x00-\x7f]/.test(value) || amount.test(value) || (/^[a-z][\w.-]*(?:\/[\w.-]+)+$/i.test(value) && isWords(value, 1))) return false
   if (looksMade(value)) return true
-  if (level === 1 || label.test(value) || (loose && caption.test(value)) || (level === 2 && /^\d{1,6}$/.test(value))) return false
+  if (level === 1 || label.test(value) || (loose && caption.test(value)) || (level === 2 && (/^\d{1,6}$|\s/.test(value) || /^[a-z][\w-]*(?:\.[a-z][\w-]*)+$/i.test(value)))) return false
   if (loose === 'captions') return false
   return level === 3 ? loose !== 'code' || !code.test(value) : !['code', 'log'].includes(loose) || !(isWords(value, 1) || isOrdinary(value))
 }
@@ -74,6 +76,7 @@ export const formats = [
   /\bPrivate-Lines:\s*\d+\r?\n(?<value>[\s\S]*?)(?=\r?\nPrivate-MAC|$)/dg,
   /\b(?<value>gh[opsur]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|npm_[A-Za-z0-9]{30,}|xox[abeoprs]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[\w-]{35}|SG\.[\w-]{16,}\.[\w-]{16,})/dg,
   /\b(?<value>[rs]k_(?:live|test)_[A-Za-z0-9]{10,}|whsec_[\w+/=]{16,}|hf_[A-Za-z0-9]{20,}|pypi-[\w-]{20,}|shp(?:at|ca|pa|ss)_[A-Za-z0-9]{16,}|GOCSPX-[\w-]{16,}|dckr_pat_[\w-]{16,}|do[opr]_v1_[A-Za-z0-9]{16,}|(?:ntn|secret)_[A-Za-z0-9]{20,}|ATATT[\w=-]{16,}|hv[bs]\.[\w-]{16,})/dg,
+  /\b(?<value>gl(?:rt|dt|cbt|ptt|ft|soat|agent|imt)-[\w-]{16,}|ya29\.[\w-]{20,}|1\/\/0[\w-]{20,}|dapi[0-9a-f]{32}|lin_(?:api|oauth)_[A-Za-z0-9]{20,}|figd_[\w-]{20,}|sntry[su]_[\w+/=-]{20,}|gsk_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|AGE-SECRET-KEY-1[A-Z0-9]{30,}|[A-Za-z0-9]{14}\.atlasv1\.[\w-]{40,}|key-[0-9a-f]{32}|PMAK-[\w-]{20,}|NRAK-[A-Z0-9]{20,}|glsa_[\w-]{20,}|sbp_[0-9a-f]{40}|\d{8,10}:AA[\w-]{33,})(?![\w-])/dg,
   /\b(?<value>eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,})/dg,
   /https:\/\/(?:hooks\.slack\.com\/services|(?:\w+\.)?discord(?:app)?\.com\/api\/webhooks|[\w.-]+\.webhook\.office\.com\/webhookb2)\/(?<value>[\w/@.-]+)/dg,
   /["'`][\w.-]{1,60}:(?<value>[^\s/:@"'`]{4,200})(?=@(?:tcp|unix)\()/dg,
@@ -81,7 +84,13 @@ export const formats = [
 ]
 // Shapes that ordinary words share: a class such as sk-circle-fade-dot, or "Basic authentication".
 export const shapes = [/\b(?:Bearer|Basic)\s+(?=[\w+/=.~-]*[\d=])(?<value>[\w+/=.~-]{12,})/dgi, /\b(?<value>sk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,})/dg]
-// Passwords that are typed into an address or a command, where no name stands beside them. In an address it may hold an "@" itself.
-export const typed = [/\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@"'<>]{0,200}:(?<value>[^\s/"'<>]{1,200})(?=@)/dgi, /\b(?:curl|wget|https?|xh)\b[^\n]{0,300}?\s(?:-u|--user)[ =]*["']?[^\s:"']+:(?<value>[^\s"']+)/dg, /\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n]{0,300}?\s-p(?!\d{2,5}:\d)(?<value>[^\s"'-][^\s"']*)/dg, /\bsshpass\s+-p\s*["']?(?<value>[^\s"']+)/dg,
-  /\b(?:docker|podman|az|oc)\s+login\b[^\n]{0,300}?\s-p[ =]*["']?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:sqlcmd|bcp|osql|isql)\b[^\n]{0,300}?\s-P\s*["']?(?<value>[^\s"'-][^\s"']*)/dg, /\bsqlplus\b[^\n/]{0,100}?\s[\w.-]+\/(?<value>[^\s@"']+)(?=@)/dg,
-  /\bConvertTo-SecureString\s+(?:-String\s+)?["'](?<value>[^"'\r\n]+)/dgi, /\b(?:NetworkCredential|UsernamePasswordCredentials|PasswordAuthentication|HTTPBasicAuth)\s*\(\s*["'][^"'\r\n]*["']\s*,\s*["'](?<value>[^"'\r\n]+)/dg, /\becho\s+["']?[\w.-]+:(?<value>[^\s"']+)["']?\s*\|\s*(?:sudo\s+)?chpasswd/dg, /\bnet\s+use\b[^\n]{0,200}?\\\\\S+\s+(?<value>[^\s/]\S*)\s+\/user:/dgi, /\b(?:create|alter|grant|connect\s+to)\b[^\n;]{0,200}?\bidentified\s+by\s+(?:values\s+)?["']?(?<value>[^\s"';,()]+)(?=["']?(?:\s*(?:[;)/"'`]|$)|\s+(?:account|default|temporary|profile|quota|password|container|replace|with|and|require|using)\b))/dgim]
+// Passwords that are typed into a command, where no name stands beside them. Such a value ends with its quotation mark or with the word.
+export const typed = [/\b(?:curl|wget|https?|xh)\b[^\n]{0,300}?\s(?:-u|--user)[ =]*(?<open>["'])?[^\s:"']+:(?<value>[^\s"']+)/dg, /\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n]{0,300}?\s-p(?!["']?\d{2,5}:\d)(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bsshpass\s+-p\s*(?<open>["'])?(?<value>[^\s"']+)/dg,
+  /\b(?:docker|podman|az|oc)\s+login\b[^\n]{0,300}?\s-p[ =]*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:sqlcmd|bcp|osql|isql)\b[^\n]{0,300}?\s-P\s*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bnet\s+use\b[^\n]{0,200}?\\\\\S+\s+(?<value>[^\s/]\S*)(?=\s+\/user:)/dgi]
+// Others are followed by a sign that ends them. In an address the password may hold an "@" itself.
+const TEXT = String.raw`(?:N?["'][^"'\r\n]*["']|[^,()"'\r\n]*)`
+export const placed = [/\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@"'<>]{0,200}:(?<value>(?:[^\s/"'<>]|'(?=[^\s/"']{1,100}@)){1,200})(?=@)/dgi, /\bsqlplus\b[^\n/]{0,100}?\s[\w.-]+\/(?<value>[^\s@"']+)(?=@)/dg, /\bjdbc:oracle:\w+:[^\s/:@"']+\/(?<value>[^\s@"']+)(?=@)/dg,
+  /\bConvertTo-SecureString\s+(?:-String\s+)?["'](?<value>[^"'\r\n]+)/dgi, /\b(?:NetworkCredential|UsernamePasswordCredentials|PasswordAuthentication|HTTPBasicAuth)\s*\(\s*["'][^"'\r\n]*["']\s*,\s*["'](?<value>[^"'\r\n]+)/dg, /\becho\s+["']?[\w.-]+:(?<value>[^\s"']+)["']?\s*\|\s*(?:sudo\s+)?chpasswd/dg,
+  /\b(?:create|alter|grant|connect\s+to)\b[^\n;]{0,200}?\bidentified\s+by\s+(?:values\s+)?["']?(?<value>[^\s"';,()]+)(?=["']?(?:\s*(?:[;)/"'`]|$)|\s+(?:account|default|temporary|profile|quota|password|container|replace|with|and|require|using)\b))/dgim,
+  // By their place alone: connect(host, user, password), and a login of SQL Server
+  new RegExp(String.raw`\b(?:mysqli?_(?:p?connect|real_connect)|mysqli|PDO|getConnection|ldap_bind|odbc_connect|(?:pymysql|MySQLdb)\.connect)\s*\(\s*${TEXT}\s*,\s*${TEXT}\s*,\s*["'](?<value>[^"'\r\n]+)`, 'dg'), new RegExp(String.raw`\b(?:sp_addlogin\s+|oci_p?connect\s*\(\s*)(?:@loginame\s*=\s*)?${TEXT}\s*,\s*(?:@passwd\s*=\s*)?N?["'](?<value>[^"'\r\n]+)`, 'dgi')]

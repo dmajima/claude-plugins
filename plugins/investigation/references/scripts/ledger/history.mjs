@@ -19,7 +19,19 @@ export function listCommits(repo, { path, lines, find, at, limit = 30 }, known) 
     const [id, date, ...subject] = row.split('\t')
     return `${id.slice(0, 10)} ${date.slice(0, 10)} ${mask(subject.join(' '), { known, people: true })}${repo.isEdge(id) ? EDGE : ''}`
   })
-  return rows.length ? most(rows, limit, 'there are older ones. Raise --limit, or narrow it with --path') : ['no commit fits']
+  return rows.length ? most(rows, limit, 'there are older ones. Raise --limit, or narrow it with --path') : ['no commit fits' + reasonFor(repo, start, wish, find)]
+}
+
+// Nothing found can mean that the question was put in the wrong way.
+function reasonFor(repo, version, path, find) {
+  const names = () => read(repo.raw('ls-tree', '-r', '-z', '--name-only', '--full-tree', version)).split('\0'), isThere = path && repo.raw('ls-tree', version, '--', path).length > 0
+  if (path && !isThere) {
+    const near = names().find(name => (name + '/').toLowerCase().startsWith(path.toLowerCase() + '/'))
+    return near ? `. Upper and lower case matter: ${near.slice(0, path.length)}` : `. There is no ${path} in this version`
+  }
+  if (!/[^\x00-\x7f]/.test(find ?? '')) return ''
+  const bytes = path && repo.blob(version, path), encoding = bytes && decode(bytes)?.encoding
+  return encoding === 'utf-8' ? '' : `. Git looks for "${find}" in UTF-8 only, and ${encoding ? `${path} is written in ${encoding}` : 'a file in Shift_JIS or EUC-JP never matches'}. Search for a word of ASCII letters, or list the commits of the file with --path and read them`
 }
 
 export function showCommit(repo, name, path, known) {
@@ -28,7 +40,8 @@ export function showCommit(repo, name, path, known) {
   if (path) {
     const wish = cleanPath(path)
     need(!isSecretFile(wish), 'files that hold secrets are not shown: ' + wish)
-    return [head, ...most(toLines(maskPatch(changeOf(repo, commit, wish).text, { path: wish, known })), 200)]
+    const change = changeOf(repo, commit, wish)
+    return [head, ...most(toLines(maskPatch(change.text, { ...change, known })), 200)]
   }
   const words = most(toLines(mask(message.join('\n').trim(), { known, people: true })), 60)
   if (repo.isEdge(commit)) return [head + EDGE, ...words]

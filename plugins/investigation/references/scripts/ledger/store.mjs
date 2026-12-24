@@ -1,19 +1,20 @@
 // The task folder, its lock and atomic replacement. Nothing outside the task folder is written.
 import { randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { digest, InputError, need } from './files.mjs'
 
 // FORMAT is the shape of the file, RULES the way levels are worked out from it.
 const FORMAT = 2
-export const RULES = 4
+export const RULES = 5
 // When FORMAT grows, add a function that turns the old shape into the next one. Old investigations must stay readable.
 const upgrades = { 1: ledger => ({ ...ledger, format: 2, copies: {}, pages: {} }) }
 export const WORK = ['.agent', '.local', 'work']
 // Claude Code says so. Other hosts do not tell.
 export const inCloud = process.env.CLAUDE_CODE_REMOTE === 'true'
 const TASK = /^\d{8}_(?!00)\d{2}_[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u
-const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+export const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 // Virus scanners may hold a new file for a moment on Windows.
 export function patiently(work) {
   for (let attempt = 0; ; attempt++) {
@@ -48,7 +49,7 @@ export function keepOut(repo) {
   const hidden = () => repo.raw('check-ignore', '--no-index', '-q', '--', '.agent/.local/work/') !== null
   if (hidden()) return
   const file = join(enter(repo.root, WORK.slice(0, 2), true), '.gitignore')
-  try { writeFileSync(file, '# Records of investigations. This folder keeps itself out of every commit.\n*\n', { flag: 'wx' }) } catch (error) { if (error.code !== 'EEXIST') throw error }
+  try { writeFileSync(file, '# Records of investigations. This folder keeps itself out of every commit. The slash keeps its files open to a search that starts inside.\n/*\n', { flag: 'wx' }) } catch (error) { if (error.code !== 'EEXIST') throw error }
   need(hidden(), 'a rule of this repository brings .agent/.local/ back into Git. Ask the user to exclude it, for example with the line /.agent/.local/ in .gitignore')
 }
 
@@ -67,7 +68,9 @@ export function taskIds(root) {
 // A copy takes a while. Find what is wrong with the rest of the request before it is taken.
 export function checkStart(root, id, topic) {
   need(id || (TASK.test(`20260101_01_${topic}`) && !topic.endsWith('.')), 'topic may contain letters, digits, ".", "_" and "-" only')
-  need(!id || !lstatSync(join(taskFolder(root, id), FILE), { throwIfNoEntry: false }), 'this task already has a ledger')
+  const dir = id ? taskFolder(root, id) : null
+  need(!dir || !lstatSync(join(dir, FILE), { throwIfNoEntry: false }), 'this task already has a ledger')
+  return dir
 }
 
 // Same numbering and progress heading as the other plugins, so either can resume the task. `about` is the repository in question, which may be a copy.
@@ -92,21 +95,35 @@ export function createTask(repo, topic, about = repo, now = new Date()) {
   need(false, 'no free task number for today')
 }
 
-function locked(dir, name, work) {
+// A command that was stopped leaves its lock behind. Whether its process is still there can only be told on the same machine.
+const readOwner = lock => { try { return readFileSync(join(lock, 'pid'), 'utf8') } catch { return '' } }
+const isLost = owner => {
+  const [pid, ...host] = owner.split(' ')
+  if (!/^\d+$/.test(pid) || host.join(' ') !== hostname()) return false
+  try { process.kill(Number(pid), 0); return false } catch (error) { return error.code === 'ESRCH' }
+}
+export function locked(dir, name, work) {
   const lock = join(dir, name + '.lock')
   const owner = join(lock, 'pid')
   for (let attempt = 0; ; attempt++) {
     try { mkdirSync(lock); break } catch (error) {
       if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error
-      if (attempt < 50) { pause(100); continue }
+      if (attempt < 50 && !(attempt % 10 === 9 && isLost(readOwner(lock)))) { pause(100); continue }
+      const held = readOwner(lock)
+      if (attempt < 50) {
+        // Only one of those who wait can move it away.
+        const aside = `${lock}-${randomUUID().slice(0, 8)}`
+        try { renameSync(lock, aside) } catch { continue }
+        if (readOwner(aside) !== held) { try { renameSync(aside, lock) } catch { /* somebody has taken it again */ } continue }
+        try { unlinkSync(join(aside, 'pid')); rmdirSync(aside) } catch { /* an empty folder beside it does no harm */ }
+        continue
+      }
       const age = Math.round((Date.now() - (lstatSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now())) / 1000)
-      let pid = 'unknown'
-      try { pid = readFileSync(owner, 'utf8') } catch { /* the owner may just be starting */ }
-      need(false, `${name}.lock is held by process ${pid} for ${age} s. Remove the folder only if that process is gone`)
+      need(false, `${name}.lock is held by process ${held.split(' ')[0] || 'unknown'} for ${age} s. Remove the folder only if that process is gone`)
     }
   }
   try {
-    writeFileSync(owner, String(process.pid))
+    writeFileSync(owner, `${process.pid} ${hostname()}`)
     return work()
   } finally {
     try { unlinkSync(owner) } catch { /* not written */ }
@@ -156,10 +173,12 @@ function read(dir, file, id) {
   need(info, 'this task has no ledger. Run start --task ' + id)
   need(info.isFile() && info.nlink === 1, 'unexpected link: ' + FILE)
   const text = readFileSync(file, 'utf8')
-  let ledger
-  try { ledger = JSON.parse(text) } catch { need(false, FILE + ' is not valid JSON') }
-  need(ledger && typeof ledger === 'object', FILE + ' is not a ledger')
+  let ledger, strange
+  // A ledger can come with a repository. What it hands to Git as a version must be one, and no option.
+  try { ledger = JSON.parse(text, (key, value) => { if (key === 'commit' && value && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value)) strange = true; return value }) } catch { need(false, FILE + ' is not valid JSON') }
+  need(ledger && typeof ledger === 'object' && !strange, FILE + ' is not a ledger')
   need(ledger.seal === seal(ledger), FILE + ' was edited by hand. Restore it, or start a new task')
+  need(ledger.id === id, `${FILE} belongs to the task ${String(ledger.id).slice(0, 100)}. Give the folder that name again`)
   need(ledger.format <= FORMAT, 'this ledger was written by a newer version of the plugin. Update the plugin on this machine')
   while (ledger.format < FORMAT) ledger = upgrades[ledger.format](ledger)
   let hits = []
@@ -213,8 +232,8 @@ export function writeGenerated(dir, name, body) {
 }
 
 export function writeNew(dir, name, text) {
-  const folder = enter(dir, ['workspace'])
-  need(folder, 'the workspace folder is missing')
+  // Whoever hands a task over may leave this folder out.
+  const folder = enter(dir, ['workspace'], true)
   try { writeFileSync(join(folder, name), text, { flag: 'wx' }) } catch (error) {
     if (error.code !== 'EEXIST') throw error
     need(false, `workspace/${name} exists already and was not written by this request. Run the command again to get the next number`)

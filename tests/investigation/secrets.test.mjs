@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { hasSecret, hiddenIn, isPeculiar, knownSecrets, mask, maskPatch } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
+import { hideValues, isEnvFile } from '../../plugins/investigation/references/scripts/ledger/files.mjs'
 import { isSecret, isWords, looksMade, secrecy } from '../../plugins/investigation/references/scripts/ledger/secrets.mjs'
 import { put } from './helper.mjs'
 import { sandbox } from '../wave0/sandbox.mjs'
@@ -10,7 +11,7 @@ const j = (...parts) => parts.join(''), V = j('Qx7', 'mK2', 'vR9', 'tB4'), P = j
 const fill = (text, value) => text.replaceAll('@V@', value).replaceAll('@P@', P).replaceAll('@PP@', P.toUpperCase()).replaceAll('@T@', T).replaceAll('@S@', S)
 // Everything but the value stays as it was. A third text says what is left when that is not so.
 // Beside the name of a password an ordinary word is hidden as well. It does not look like a secret, so only the rule for this way of writing can find it.
-const hides = (rows, options = {}) => { for (const [path, text, left = text] of rows) for (const value of /@PP?@|Password|PASSWORD|パスワード/.test(text) ? [V, 'opensesame'] : [V]) assert.equal(mask(fill(text, value), { path, ...options }), fill(left, '****'), `${path}: ${text} (${value})`) }
+const hides = (rows, options = {}) => { for (const [path, text, left = text] of rows) for (const value of /@PP?@|Password|PASSWORD|PWD|パスワード/.test(text) && !options.made ? [V, 'opensesame'] : [V]) assert.equal(mask(fill(text, value), { path, ...options }), fill(left, '****'), `${path}: ${text} (${value})`) }
 const leaves = (rows, options = {}) => { for (const [path, text] of rows) assert.equal(mask(fill(text, V), { path, ...options }), fill(text, V), `${path}: ${text}`) }
 
 test('settings hide the value that follows a name', () => hides([
@@ -47,6 +48,55 @@ test('XML, JSON and lists of names hide the value that belongs to the name', () 
   ['a.json', '{ "Db": { "Password": "@V@" } }'], ['a.json', '{ "name": "DB_@PP@", "value": "@V@" }'], ['a.json', '[{ "ParameterKey": "DB@P@", "ParameterValue": "@V@" }]'], ['a.json', '[{ "Value": "@V@", "Key": "DB_@PP@" }]'], ['a.tf', 'variable "db_@P@" {\n  type = string\n  default = "@V@"\n}']
 ]))
 
+test('the settings of a connection hide the password, however its name is written', () => hides([
+  ['web.config', '<add name="Main" connectionString="Driver={SQL Server};Server=db1;UID=sa;PWD=@V@;Database=shop" />'], ['conn.asp', 'conn.Open "Provider=SQLOLEDB;Data Source=db1;User ID=sa;PWD=@V@;"'], ['Db.vb', 'Dim cs As String = "DSN=shop;UID=sa;PWD=@V@"'], ['odbc.ini', 'PWD = @V@\n'], ['appsettings.json', '{ "ConnectionStrings": { "Main": "Server=db1;UID=sa;PWD=@V@;" } }'], ['app.yml', 'conn: "Driver=x;Server=db1;UID=sa;PWD=@V@"\n'], ['app.udl', 'Provider=SQLOLEDB.1;Password=@V@;User ID=sa\n'], ['shop.dsn', 'PASSWORD=@V@\n'],
+  ['web.config', '<add name="M" connectionString="Server=db1;Password=a&amp;b@V@;Database=x" />', '<add name="M" connectionString="Server=db1;Password=****;Database=x" />'], ['a.cs', "\"Server=db1;Password='a;b@V@';Database=x\"", "\"Server=db1;Password='****';Database=x\""],
+  ['Db.java', 'String url = "jdbc:oracle:thin:scott/@V@@//db1:1521/orcl"; // PWD'], ['Db.java', 'DriverManager.getConnection("jdbc:mysql://db1/shop", "root", "@V@"); // PWD'], ['a.php', "mysqli_connect('h', 'root', '@V@', 'shop'); // PWD"], ['a.php', "new PDO($dsn, 'root', '@V@') // PWD"], ['a.sql', "EXEC sp_addlogin 'app', '@V@' -- PWD"], ['a.sql', "EXEC sp_addlogin @loginame = N'app', @passwd = N'@V@' -- PWD"]
+]))
+
+test('a sign inside a value leaves none of it readable', () => {
+  const signs = [...`,;&(<|# '"\`$%@:=\\{[!/^*`]
+  // Behind each form stand the signs that end the value there.
+  const forms = [['web.config', v => `<add name="M" connectionString="Server=db1;User Id=sa;Password=${v};" />`, ';"<'], ['a.cs', v => `"Server=db1;User Id=sa;Password=${v};Encrypt=true";`, ';"\\'], ['a.cs', v => `password = "${v}";`, '"\\'], ['a.yml', v => `password: ${v}\n`, ''], ['a.json', v => `{"password": "${v}"}`, '"\\'], ['web.config', v => `<add key="Password" value="${v}" />`, '"<'], ['a.xml', v => `<password>${v}</password>`, '<'],
+    ['a.sh', v => `export DB_PASSWORD='${v}'\n`, "'"], ['a.sh', v => `mysql -u root -p'${v}' shop\n`, "'"], ['a.sh', v => `tool --password '${v}' -v\n`, "'"], ['a.sh', v => `curl -u 'admin:${v}' http://h/x\n`, "'"], ['a.py', v => `url = "postgres://app:${v}@db/shop"`, '"\\/#<> '], ['README.md', v => `- パスワード: \`${v}\`\n`, '`'], ['README.md', v => `- password: ${v}\n`, ' *'], ['.env', v => `DB_PASSWORD=${v}\n`, ''],
+    ['a.log', v => `login user=a password=${v} ok`, ' '], ['a.log', v => `{"password":"${v}"}`, '"\\'], ['a.log', v => `Server=db1;User Id=sa;Password=${v};Encrypt=on`, ';'], ['a.log', v => `POST user=a&password=${v}&x=1`, '& '], ['a.log', v => `パスワード: ${v}`, ' ']]
+  for (const [path, form, ends] of forms) for (const sign of signs) if (!ends.includes(sign)) { const text = form(`Ab3x${sign}Yz8wQ`); assert.ok(!mask(isEnvFile(path) ? hideValues(text) : text, { path, people: path === 'a.log' }).includes('Yz8wQ'), `${path}: ${text}`) }
+})
+
+test('files of an unknown kind hide bare values as well', () => hides([
+  ['.wgetrc', '@P@=@V@\n'], ['.s3cfg', 'secret_key = @V@\n'], ['.boto', 'aws_secret_access_key = @V@\n'], ['app.settings', '@P@=@V@\n'], ['db.local', '@P@=@V@\n'], ['application.production', '@P@: @V@\n'], ['a.http', 'POST /login\n\nuser=a&@P@=@V@\n'], ['a.patch', '+  @P@: @V@\n'], ['app.log.1', '@P@=@V@\n'],
+  ['a.yml', '@P@:\n  # kept here\n\n  @V@\n'], ['a.yml', 'db:\n  @P@:\n    # kept here\n    value: @V@\n'], ['a.yml', '@P@: {value: @V@}\n'], ['a.yml', 'db: {user: a, @P@: @V@}\n'], ['a.json', '{"credentials":{"value":"@V@"}}'], ['a.json', '{"@P@":["@V@"]}']
+]))
+
+test('elements and tables of XML and of a page hide the value beside the name', () => hides([
+  ['a.xml', '<property name="hibernate.connection.@P@">@V@</property>'], ['a.xml', '<property name="@P@">\n  <value>@V@</value>\n</property>'], ['a.xml', '<entry key="@P@">@V@</entry>'], ['a.xml', '<string name="api_@T@">@V@</string>'], ['a.xml', '<@P@><![CDATA[@V@]]></@P@>'], ['a.xml', '<Parameter Name="@P@">@V@</Parameter>'], ['web.config', '<add key="Db@P@" note="a>b" value="@V@" />'],
+  ['a.html', '<input type="@P@" value="@V@">'], ['a.html', '<input value="@V@" name="x" type="@P@">'], ['a.html', '<td>パスワード</td><td>@V@</td>'], ['a.html', '<th>@P@</th>\n<td><code>@V@</code></td>'], ['a.html', '<dt>@P@:</dt><dd>@V@</dd>']
+]))
+
+// Every one of these conditions was once taken out without any test noticing.
+test('what stands beside a value, before it and behind it, is told apart from it', () => {
+  hides([['a.log', 'open failed: Server=db1;PWD=@V@ after 3 s'], ['a.log', '{\\"@P@\\":@V@}']], { people: true, made: true })
+  hides([['a.js', 'f(DB_PASSWORD, "Ab3x,Yz8wQ@V@")', 'f(DB_PASSWORD, "@V@")'], ['a.js', '// @P@: @V@, old'], ['README.md', '**@P@: @V@**'], ['app.log.1', 'the @P@ of app was sent: @V@'], ['a.sh', "mysql -u root -p'@V@\nnext 'x'"], ['a.yml', 'passwords:\n  - @V@\nbuild: 1a2b3c\n'], ['a.js', '// @P@=@V@']], { made: true })
+  assert.equal(mask('// password=opensesame', { path: 'a.js' }), '// password=****')
+  leaves([['a.xml', '<setting name="password"/>opensesame</x>'], ['a.xml', '<a>\n  password: the word of the user\n</a>'], ['a.html', '<b id="password">opensesame words</b>'], ['a.js', '// password: config.Password2'], ['a.js', '// password: getPassword()'], ['a.js', '// password = opensesame'], ['npm-login.1', 'the \\fBpassword\\fR and \\fBauthToken2\\fR'], ['a.json', '{"password": "Choose a longer one please"}'], ['Jenkinsfile', '  password = credentials.get(name)\n'], ['page.ejs', 'password = user.password1x\n'], ['a.yml', 'tokens:\n  - name: a\nbuild: Qx7mK2vR9tB4\n']])
+})
+
+test('statements that fill a table hide the column of the secret, on every line', () => {
+  hides([['a.sql', "INSERT INTO users (name, @P@) VALUES ('a', '@V@');"], ['seed.sql', "INSERT INTO [dbo].[users] ([id], [@P@], [note]) VALUES\n  (1, N'@V@', CONCAT('a', 'b')),\n  (2, '@V@', NULL),\n\n  (3, '@V@', 'it''s, (x)')\nGO\n"], ['a.log', "INSERT INTO users (name, @P@) VALUES ('a', '@V@')"], ['a.cs', 'Run("insert into users (name, @P@) values (\'a\', \'@V@\')");']])
+  leaves([['a.sql', 'INSERT INTO users (name, password)\nSELECT name, x FROM old;'], ['a.sql', "INSERT INTO users (name, password) VALUES (@name, @password), (f(1), NULL"]])
+})
+
+test('remarks in code and sentences tell a value as well', () => {
+  hides([['a.js', '// @P@: @V@'], ['a.js', '// test account: admin / @P@: @V@'], ['a.py', 'x = 1  # @P@: @V@'], ['a.sql', '-- @P@: @V@'], ['a.html', '<!-- @P@: @V@ -->'], ['a.java', '/** @P@: @V@ */'], ['a.java', ' * @P@: @V@'], ['a.js', '// パスワード: @V@'], ['a.cs', '// 初期パスワードは @V@ です'], ['README.md', '初期パスワードは @V@ です。'], ['README.md', '初期パスワードは「@V@」です。'], ['README.md', '管理者のパスワードは `@V@` です。'], ['README.md', 'The admin @P@ is `@V@`.'],
+    ['README.md', '- パスワード `@V@`'], ['README.md', 'ログインは パスワード「@V@」 で'], ['README.md', 'ID/PW: admin/@V@'], ['a.adoc', '@P@:: @V@']])
+  hides([['a.log', 'DB のパスワードを @V@ に変更'], ['a.log', 'パスワードを「@V@」に変えた'], ['a.log', 'ID/PW: admin / @V@', 'ID/PW: **** / @V@']], { people: true })
+  for (const value of [V, 'opensesame']) assert.ok(!mask(`ユーザー名/パスワード: admin/${value}`, { path: 'README.md' }).includes(value))
+  // Only a generated value is told from an ordinary word here.
+  hides([['a.cs', '// API key: @V@'], ['a.py', '# db @P@ is @V@'], ['a.cs', '/* @T@=@V@ */'], ['a.txt', 'パスワード @V@'], ['a.py', 'PASSWORDS = ["@V@", "@V@"]'], ['a.yml', 'passwords:\n  - @V@\n  - @V@\nx: y\n'], ['README.md', 'Log in with admin / `@V@` (@P@).']], { made: true })
+  hides([['a.log', 'reset @P@ to @V@ for user 5'], ['a.log', '@T@ @V@ is invalid'], ['a.log', 'the @P@ has been changed to @V@'], ['a.log', 'initial @P@ @V@'], ['a.log', 'パスワード @V@ でログインできない'], ['a.log', 'パスワードを @V@ に設定した']], { people: true, made: true })
+  leaves([['a.js', '// password: must be longer'], ['a.js', '// password = getPassword();'], ['a.js', '// this.password = config.Password2;'], ['a.js', '// token: string'], ['a.cs', '// パスワードは必須です'], ['a.cs', '// パスワードは bcrypt で保存する'], ['README.md', 'トークンを Cookie に設定する'], ['README.md', 'パスワードを bcrypt に変更する'], ['README.md', 'パスワード `users.password_hash` の列'], ['a.js', 'x = "token refresh"; // the token is stored in localStorage'], ['a.py', '# pass Qx7 to it']])
+})
+
 test('documents hide values in lists, tables and shown settings', () => hides([
   ['README.md', '- @P@: @V@\n'], ['README.md', '- @P@: `@V@` （本番用）\n'], ['README.md', '- **@P@**: @V@\n'], ['README.md', '- @P@：@V@\n'], ['README', '- @P@: `@V@`\n'], ['README.md', '- api_@T@: @V@ for the demo\n'], ['README.md', '```sh\naws configure set aws_secret_access_key @V@\n```\n'], ['README.md', '- 初期パスワード：@V@\n'], ['README.md', 'user: a / @P@: @V@\n'], ['README.md', '| 項目 | 値 |\n|---|---|\n| @P@ | @V@ |\n'], ['README.md', '| user | @P@ |\n|---|---|\n| a | @V@ |\n'],
   ['README.md', '```yaml\ndb:\n  @P@: @V@\n```\n'], ['README.md', '```\nDB_@PP@=@V@\n```\n'], ['memo.txt', '@P@: @V@ （本番）\n']
@@ -76,7 +126,7 @@ test('keys are known by their shape, wherever they stand', () => {
   assert.equal(mask(`-----BEGIN PGP ${key} BLOCK-----\n\n${body}\n-----END PGP ${key} BLOCK-----`, { path: 'a.txt' }), '****\n\n****\n****')
   assert.equal(mask(`Private-Lines: 1\n${body}\nPrivate-MAC: x`, { path: 'k.txt' }), 'Private-Lines: 1\n****\nPrivate-MAC: x')
   const tail = 'aB3dE5gH7jK9mN1pQ2rS4tU6vW8xY0zA1bC3d'
-  for (const head of [['gh', 'p_'], ['github', '_pat_'], ['glp', 'at-'], ['npm', '_'], ['xo', 'xb-'], ['sk_', 'live_'], ['wh', 'sec_'], ['sk', '-proj-'], ['hf', '_'], ['py', 'pi-'], ['dckr_', 'pat_']]) assert.equal(mask(`f("${head.join('')}${tail}")`, { path: 'a.js' }), `f("****")`, head.join(''))
+  for (const head of [['gh', 'p_'], ['github', '_pat_'], ['glp', 'at-'], ['npm', '_'], ['xo', 'xb-'], ['sk_', 'live_'], ['wh', 'sec_'], ['sk', '-proj-'], ['hf', '_'], ['py', 'pi-'], ['dckr_', 'pat_'], ['gl', 'rt-'], ['gl', 'dt-'], ['ya', '29.'], ['lin_', 'api_'], ['fi', 'gd_'], ['snt', 'rys_'], ['gs', 'k_'], ['xa', 'i-'], ['12345678', '9:AA']]) assert.equal(mask(`f("${head.join('')}${tail}")`, { path: 'a.js' }), `f("****")`, head.join(''))
   assert.equal(mask(j('jwt ey', 'J', 'hbGciOiJI.ey', 'JzdWIiOiIx.', 'c2lnbmF0dXJl x'), { path: 'a.js' }), 'jwt **** x')
   assert.equal(mask(j('post https://hooks.', 'slack.com/services/T0/B0/', 'aB3dE5'), { path: 'a.js' }), j('post https://hooks.', 'slack.com/services/****'))
   assert.equal(mask(`Bearer ${V}`, { path: 'a.js' }), 'Bearer ****')
@@ -89,6 +139,7 @@ test('names, captions, rules and references are left alone', () => leaves([
   ['locales/en.json', '"password": "Password must be at least 8 characters",'], ['src/i18n/x.json', '"forgotPassword": "Forgot password?"'], ['en.json', '"password": "Mot de passe"'], ['a.php', "'password' => 'required|string|min:8',"], ['openapi.json', '"password": "string"'], ['app.yml', 'access_token: 3600'], ['app.yml', 'token: 30m'], ['app.yml', 'reset_password: 5/hour'],
   ['cfn.yaml', '  Password: !Ref DBPassword'], ['values.yaml', '  existingSecret: shop-db'], ['app.ini', 'password = %(db_password)s'], ['a.yml', 'password: ENC(abc)'], ['ci.yml', '  password: ${{ secrets.X }}'], ['a.yml', 'password: ${DB_PASSWORD}'], ['a.yml', 'password: vault:secret/x'], ['a.json', '"secretId": "prod/shop/db"'],
   ['a.cs', 'const string InvalidToken = "AUTH-002";'], ['a.cs', 'const string Password = "USER_PWD2";'], ['a.cs', 'const string CookieName = "shop_auth";'], ['a.cs', 'var token = parseJwt2(x);'], ['a.cs', 'var first_pass = 1; // bypass = 2'], ['a.ts', 'token: "csrf_v2"'], ['a.js', 'createToken("NUMERICIDENTIFIERLOOSE", 1)'],
+  ['a.yml', 'permissions:\n  id-token: write\n  contents: read'], ['main.tf', '  password = var.db1_password'], ['main.tf', '  secret = aws_secretsmanager_secret.db.arn'], ['main.tf', '  token = data.aws_eks_cluster_auth.this.token'], ['package.json', '"jsonwebtoken": "^9.0.2"'], ['package.json', '"token": "node scripts/token.js"'], ['theme.json', '{"token": "color.primary"}'], ['a.yml', 'password: *shared'], ['web.config', '<add key="Password" value="#{DbPassword}#" />'], ['web.config', '<add key="Password" value="__DB_PASSWORD__" />'], ['openapi.yaml', 'password:\n  type: string\n  format: password'], ['messages.properties', 'login.password=Enter your password'], ['env.log', 'PWD=/builds/shop'], ['Makefile', 'PWD := $(shell pwd)'], ['a.html', '<a id="password">Change it</a>'], ['a.cs', 'x = "<b>password</b><td>required</td>"'],
   ['a.md', 'docker run -u node:node -p 3306:3306 mysql:8'], ['a.md', '- token: `ACCESS_TOKEN2`'], ['a.md', 'password: must hold a digit'], ['a.md', 'pass `--force-process-config` to it'], ['a.md', '| credential | Critical |\n|---|---|\n| x | Critical |'], ['a.md', '| キー | 値 |\n|---|---|\n| `comments[0]` | `parentCommentId` |'], ['a.md', 'https://user:password@host/x'],
   ['a.sh', 'root="$(cd "$dir/../.." && pwd)"'], ['a.sh', "RE='\"session_id\": \"([A-Za-z0-9._-]{1,128})\"'"], ['a.sh', 'printf "url = %s?apiKey=%s%s\\n"'], ['a.md', '`?apiKey=***&count=100`'], ['a.md', '```ts\nconst pass = process.env.E2E_PASS;\n```'], ['a.js', '// an auth token, used here\ntoken(a, b)'], ['a.pm', "$pw = getpwnam('daemon');"], ['a.md', 'a user identified by email']
 ]))
@@ -100,6 +151,25 @@ test('a patch hides a value whose name stands on another line, before and after'
   assert.equal(maskPatch(patch(` <setting name="Api${T}">`, `-  <value>${old}</value>`, `+  <value>${now}</value>`, ' </setting>'), { path: 'a.config' }), patch(` <setting name="Api${T}">`, '-  <value>****</value>', '+  <value>****</value>', ' </setting>'))
   assert.equal(maskPatch(patch(`-  <add key="Api${T}"`, '+  <add key="Limit"', `   value="${now}" />`), { path: 'a.config' }), patch(`-  <add key="Api${T}"`, '+  <add key="Limit"', '   value="****" />'))
   assert.equal(maskPatch(patch('-  <add key="Limit"', `+  <add key="Api${T}"`, `   value="${now}" />`), { path: 'a.config' }), patch('-  <add key="Limit"', `+  <add key="Api${T}"`, '   value="****" />'))
+})
+
+// Seen alone, the rows around a change do not show the heading of a table or the key above a block.
+test('a patch hides what the whole file would hide', () => {
+  const rows = value => ['name,mail,password', ...Array.from({ length: 30 }, (_, i) => `g${i},x,${i === 20 ? value : 'maplegate'}`)].join('\n') + '\n', before = rows('opensesame'), after = rows('moresesame')
+  const patch = '--- a/x\n+++ b/x\n@@ -21,3 +21,3 @@ g18,x,maplegate\n g19,x,maplegate\n-g20,x,opensesame\n+g20,x,moresesame\n g21,x,maplegate\n\\ No newline at end of file'
+  assert.equal(maskPatch(patch, { path: 'users.csv', before, after }), '--- a/x\n+++ b/x\n@@ -21,3 +21,3 @@ g18,x,****\n g19,x,****\n-g20,x,****\n+g20,x,****\n g21,x,****\n\\ No newline at end of file')
+  // The heading of a column can change while the rows below it stay. Then they count as what they are now, or as what they were.
+  const heads = (was, is) => maskPatch(`@@ -1,2 +1,2 @@\n-name,${was}\n+name,${is}\n g1,opensesame`, { path: 'users.csv', before: `name,${was}\ng1,opensesame\n`, after: `name,${is}\ng1,opensesame\n` }).split('\n').at(-1)
+  assert.deepEqual([heads('note', 'password'), heads('password', 'note'), heads('note', 'remark')], [' g1,****', ' g1,****', ' g1,opensesame'])
+  // Without the files, the heading is enough for a table. What does not fit the file is judged by itself.
+  assert.ok(!/opensesame|moresesame/.test(maskPatch(patch, { path: 'users.csv', head: 'name,mail,password' })))
+  assert.equal(maskPatch(`@@ -1 +1 @@\n-password: ${V}\n+password: ${V}x`, { path: 'a.yml', before: 'other\n', after: '' }), '@@ -1 +1 @@\n-password: ****\n+password: ****')
+})
+
+test('environment files are known by many names, and hide values that go over several lines', () => {
+  for (const name of ['.env', '.env.local', '.env-production', '.env_prod', '.env~', '.envrc', 'prod.env', 'env.production', 'config/env.local']) assert.ok(isEnvFile(name), name)
+  for (const name of ['.env.example', '.env-sample', '.env_template', 'env.js', 'env.d.ts', 'environment', '.environment']) assert.ok(!isEnvFile(name), name)
+  assert.equal(hideValues(`A=1\nKEY="first\n${V}==\n  last"\n# note\nB='x' # y\nC="a\\"b"\nD=\n`), 'A=****\nKEY=****\n****\n****\n# note\nB=****\nC=****\nD=\n')
 })
 
 test('a name tells how much its value weighs', () => {
@@ -155,6 +225,6 @@ test('what stands behind the stars can be told from the untouched line', () => {
 test('environment files give away only what cannot be an ordinary word', () => {
   const [a, b, c, d, e] = ['a', 'b', 'c', 'd', 'e'].map(name => name + V)
   const root = sandbox('inv-')
-  put(root, '.env', `# old ${T}: ${a}\nAPI_${T.toUpperCase()}=${b} # since May\nDB_${P.toUpperCase()}=postgres\nJOB_${P.toUpperCase()}=correcthorsebattery\nURL=postgres://app:${c}@db/x\nLOGIN="${d}" # x\nREGION=ap-northeast-1\nBUILD=2026AB12CD34EF\nHOST=ip-10-0-0-1x7.ec2.internal\nNAME=MyShopFrontend\n#SMTP_PASS=${e}\n`)
+  put(root, '.env', `# old ${T}: ${a}\nAPI_${T.toUpperCase()}=${b} # since May\nDB_${P.toUpperCase()}=postgres\nJOB_${P.toUpperCase()}=correcthorsebattery\nURL=postgres://app:${c}@db/x\nLOGIN="${d}" # x\nREGION=ap-northeast-1\nTITLE=MyShopFrontend24\nBUILD=2026AB12CD34EF\nHOST=ip-10-0-0-1x7.ec2.internal\nNAME=MyShopFrontend\n#SMTP_PASS=${e}\n`)
   assert.deepEqual(knownSecrets([root + '/.env']).sort(), [a, b, c, d, e, 'correcthorsebattery'].sort())
 })

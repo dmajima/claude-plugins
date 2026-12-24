@@ -72,6 +72,8 @@ test('documents and comments are not treated as behaviour', () => {
     ['a.css', ['#main { color: red }'], 'code'], ['a.css', ['* { margin: 0 }'], 'code'], ['a.css', ['/* note */'], 'comment'], ['a.php', ['# note'], 'code'], ['a.sql', ['-- note'], 'comment'], ['a.vb', ["' note"], 'comment'], ['a.html', ['<!-- note -->'], 'comment'], ['a.html', ['<p>x</p>'], 'code'],
     ['docs/spec.md', ['x'], 'document'], ['README', ['x'], 'document'], ['a.ini', ['; note'], 'comment'], ['web.config', ['<!-- <add key="a" /> -->'], 'comment'], ['a.unknown', ['// x'], 'code']    , ['requirements.txt', ['flask==1.0'], 'code'], ['src/CMakeLists.txt', ['add_library(a)'], 'code'], ['requirements-dev.txt', ['pytest'], 'code'], ['notes.txt', ['x'], 'document']
   ]) assert.equal(files.natureOf(path, lines), expected, path + ' ' + lines[0])
+  // A page or a table in a folder of documents says what was meant. A program there runs, and so does a page of the application.
+  for (const [path, expected] of [['docs/manual.html', 'document'], ['docs/openapi.yaml', 'document'], ['設計書/項目.csv', 'document'], ['shop/docs/flow.svg', 'document'], ['docs/spec.tex', 'document'], ['flow.puml', 'document'], ['docs/conf.py', 'code'], ['src/docs/index.html', 'code'], ['app/docs/page.html', 'code'], ['index.html', 'code'], ['openapi.yaml', 'code']]) assert.equal(files.natureOf(path, ['x = 1']), expected, path)
   // Nothing loads an example or a leftover copy. A name alone does not make one.
   for (const [path, expected] of [['.env.example', 'document'], ['web.config.bak', 'document'], ['config.sample.php', 'document'], ['calc_old.py', 'code'], ['phpunit.xml.dist', 'code']]) assert.equal(files.natureOf(path, ['x = 1']), expected, path)
   // A line inside a longer comment looks like code when it is quoted alone.
@@ -137,7 +139,11 @@ test('what only looks like a comment is not taken for one, in any kind of file',
     ['a.html.erb', ['<%# yes %>', '<!-- yes -->', '<%= run # no', '%>', '# no'], [0, 1]], ['a.yml.erb', ['# yes', 'a: <%= b %>', 'c: "# no"'], [0]], ['a.html.j2', ['{# yes', 'yes #}', '{{ x }}', '<!-- yes -->'], [0, 1, 3]], ['a.hbs', ['{{!-- yes', 'yes --}}', '{{! yes }}', '{{x}}'], [0, 1, 2]], ['a.aspx', ['<%-- yes --%>', '<asp:X />', '<% // yes', '%>'], [0]],
     ['a.cshtml', ['@* yes', 'yes *@', '<p>//</p>', '// yes', 'glob("a/*")', '/* yes */'], [0, 1, 3, 5]], ['a.svelte', ['<script>', '// yes', '</script>', '// no', '<style>', '/* yes */', '</style>'], [1, 5]], ['a.html', ['<script>', '// yes', '</script>', '// no', "it's <!-- yes", 'yes -->'], [1, 5]],
     ['a.sql', ["SELECT '--'", '#tmp', '# yes', '-- yes'], [2, 3]], ['a.lua', ['--[[', 'yes', ']]', 'x = "--"', '-- yes'], [0, 1, 2, 4]], ['a.vb', ['Rem yes', "x = \"'\" ' no", "' yes"], [0, 2]], ['a.sh', ['#!/bin/sh', 'echo $# a#b', '# yes', "echo 'it # no'"], [2]], ['a.pl', ['=pod', 'yes', '=cut', 'my $n = $#a;'], [0, 1, 2]],
-    ['a.ps1', ['$x = @"', '# no', '"@', '<# yes', '#>', '# yes'], [3, 4, 5]], ['Dockerfile.prod', ['# yes', 'RUN x'], [0]], ['a.properties', ['! yes', '# yes', 'a=#x'], [0, 1]], ['a.xml', ['<a>', "<!-- it's -->", '</a>'], [1]], ['a.hs', ['{- yes', '-}', 'x = 1 -- no', '-- yes'], [0, 1, 3]], ['c.unknown', ['// x', '# x'], []]
+    ['a.ps1', ['$x = @"', '# no', '"@', '<# yes', '#>', '# yes'], [3, 4, 5]], ['Dockerfile.prod', ['# yes', 'RUN x'], [0]], ['a.properties', ['! yes', '# yes', 'a=#x'], [0, 1]], ['a.xml', ['<a>', "<!-- it's -->", '</a>'], [1]], ['a.hs', ['{- yes', '-}', 'x = 1 -- no', '-- yes'], [0, 1, 3]], ['c.unknown', ['// x', '# x'], []],
+    // A text that goes on down to its own name, and an address in a style sheet
+    ['Jenkinsfile', ["sh '''", 'rm -rf dist/*', "'''", '// yes', 'when { x }'], [3]], ['build.gradle', ["x = '''", '/* no', "'''", '# no', '// yes'], [4]], ['a.tf', ['x = <<EOF', '#!/bin/sh', 'rm /a/*', '# no', '  EOF', '# yes', 'y = 1'], [5]], ['a.php', ['<?php', "$x = <<<'SH'", 'rm /a/*', '# no', 'SH;', '# yes'], [5]],
+    ['a.sh', ['cat <<EOF > x', '# no', 'EOF', '# yes', 'cat <<< EOF', '# yes', 'echo $((1 << 3))', '# yes'], [3, 5, 7]], ['a.rb', ['x = <<~SQL', '# no', '  SQL', '# yes', 'list <<item', '# yes', 'class << self', '# yes'], [3, 5, 7]], ['a.sh', ['cat <<NEVER_CLOSED', '# yes'], [1]],
+    ['a.scss', ['.a { background: url(//cdn.example.com/a.png); }', '.b { background: url(/img/*.png); }', '/* yes */', '.c { width: 1px }'], [2]], ['a.css', ['.b { background: url(/img/*.png) }', '.c { width: 1px }'], []]
   ]) assert.deepEqual([...commentsIn(path, lines)], silent, path)
 })
 
@@ -194,10 +200,11 @@ test('logs also hide contact details but keep times and numbers', () => {
 })
 
 test('one very long line does not stall masking', () => {
-  for (const unit of ['a', 'a1', 'ab.', 'a:', 'token', 'x="', '<a ', '1 ', 'a@b.']) {
+  // Words of all languages in one line of minified JSON, and signs that several rules begin with
+  for (const unit of ['a', 'a1', 'ab.', 'a:', 'token', 'x="', '<a ', '1 ', 'a@b.', '送料の計算', 'パスワードの仕様と', 'password is ', 'is ', '=', 'a=b;', 'a/', '&am', '(', "('a', 'b'), ", '\n', ' ', '{"password":[', 'パスワードは']) for (const [path, options] of [['a.log', { people: true }], ['a.json', {}], ['a.md', {}], ['a.sql', {}]]) {
     const started = performance.now()
-    mask(unit.repeat(Math.floor(400000 / unit.length)), { path: 'a.log', people: true })
-    assert.ok(performance.now() - started < 3000, `${JSON.stringify(unit)} took ${Math.round(performance.now() - started)} ms`)
+    mask('insert into t (password) values ' + unit.repeat(Math.floor(200000 / unit.length)) + 'password=x パスワード', { path, ...options })
+    assert.ok(performance.now() - started < 3000, `${path} ${JSON.stringify(unit)} took ${Math.round(performance.now() - started)} ms`)
   }
 })
 
@@ -285,16 +292,16 @@ test('search options, path patterns and limits', () => {
 test('a verdict follows a line that moved, and a new line starts unsorted', () => {
   const row = (line, text, nth = 0) => ({ path: 'a.cs', line, nth, text })
   let { hits } = mergeHits([], 'Q1', 'S1', undefined, [row(1, 'x'), row(5, 'y')])
-  assert.equal(sortHits(hits, { q: 'Q1', match: 'a.cs:1', as: 'in', label: 'l' }), 1)
-  assert.equal(sortHits(hits, { q: 'Q1', match: '**', as: 'out', reason: 'r', unsorted: true }), 1)
+  assert.equal(sortHits(hits, { q: 'Q1', match: 'a.cs:1', as: 'in', label: 'l' }).count, 1)
+  assert.equal(sortHits(hits, { q: 'Q1', match: '**', as: 'out', reason: 'r', unsorted: true }).count, 1)
   const again = mergeHits(hits, 'Q1', 'S1', undefined, [row(3, 'x'), row(9, 'new')])
   assert.deepEqual(again.hits.map(h => [h.line, h.text, h.as]), [[3, 'x', 'in'], [9, 'new', null]])
   // The same line found by a second search is one entry, and stays while either search finds it.
   const both = mergeHits(again.hits, 'Q1', 'S2', undefined, [row(3, 'x')])
   assert.deepEqual(both.hits.find(h => h.text === 'x').by, ['S1', 'S2'])
   assert.equal(mergeHits(both.hits, 'Q1', 'S1', undefined, []).hits.length, 1)
-  assert.equal(sortHits(hits, { q: 'Q2', match: '**', as: 'in' }), 0)
-  assert.deepEqual([sortHits(hits, { q: 'Q1', match: '**', text: 'x', as: 'in' }), sortHits(hits, { q: 'Q1', match: '**', text: 'none', as: 'in' })], [1, 0])
+  assert.equal(sortHits(hits, { q: 'Q2', match: '**', as: 'in' }).count, 0)
+  assert.deepEqual(['x', 'none'].map(text => sortHits(hits, { q: 'Q1', match: '**', text, as: 'in' }).count), [1, 0])
   // Nobody can tell which of three equal lines is the new one, so none of them keeps its verdict. Fewer lines with one verdict are clear.
   const sorted = (n, as) => { const { hits } = mergeHits([], 'Q1', 'S1', undefined, Array.from({ length: n }, (_, i) => row(i + 1, 'x', i))); hits.forEach((h, i) => { h.as = as[i]; h.reason = 'r' }); return hits }
   const recount = (hits, n) => mergeHits(hits, 'Q1', 'S1', undefined, Array.from({ length: n }, (_, i) => row(i + 1, 'x', i))).hits.map(h => h.as)
@@ -349,13 +356,13 @@ test('a value that changed is never reported as moved to an equal line', () => {
 test('the lines around a line decide what it stands under', () => {
   const scope = (text, from, path = 'a.cs') => scopeOf(text.split('\n'), from, path)
   const file = (body, name = 'Fee') => `class Shop\n{\n  decimal ${name}()\n  {\n${body}  }\n}\n`, plain = scope(file('    return 1;\n'), 5)
-  assert.match(plain, /^[0-9a-f]{12}$/)
+  assert.match(plain, /^2:[0-9a-f]{12}$/)
   // Line breaks, braces, comments and closed blocks beside it change nothing.
   for (const [name, text, from] of [['spaces', file('    return 1;\n').replaceAll('  ', '\t'), 5], ['a brace on the same line', 'class Shop {\n  decimal Fee() {\n    return 1;\n  }\n}\n', 3], ['a comment', file('// old limit\n    return 1;\n'), 6], ['a closed block', file('    if (a)\n    {\n      b();\n    }\n    return 1;\n'), 9], ['a closed #if', file('#if DEBUG\n    Log();\n#endif\n    return 1;\n'), 8]]) assert.equal(scope(text, from), plain, name)
   for (const [name, text, from] of [['another method', file('    return 1;\n', 'Tax'), 5], ['a condition', file('    if (a)\n    {\n      return 1;\n    }\n'), 7], ['#if', file('#if TRIAL\n    return 1;\n#endif\n'), 6], ['#else', file('#if TRIAL\n    Log();\n#else\n    return 1;\n#endif\n'), 8]]) assert.notEqual(scope(text, from), plain, name)
   // At the left edge nothing encloses a line, except "#if". A heading of a document is no such thing.
-  assert.deepEqual([scope('a = 1\nb = 2\n', 2, 'a.ini'), scope('# if\ntext\n', 2, 'a.py'), scope('a();\nb();\n', 2)], ['', '', ''])
-  assert.notEqual(scope('#if X\nb();\n#endif\n', 2), '')
+  assert.deepEqual([scope('a = 1\nb = 2\n', 2, 'a.ini'), scope('# if\ntext\n', 2, 'a.py'), scope('a();\nb();\n', 2)], ['2:', '2:', '2:'])
+  assert.notEqual(scope('#if X\nb();\n#endif\n', 2), '2:')
   // The parent key matters in settings.
   assert.notEqual(scope('prod:\n  limit: 5\n', 2, 'a.yml'), scope('test:\n  limit: 5\n', 2, 'a.yml'))
 })

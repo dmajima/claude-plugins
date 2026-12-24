@@ -3,12 +3,15 @@ import { execFileSync, spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { env, git } from './helper.mjs'
 
-export async function serve(folder, { refuse = () => 0 } = {}) {
+// `moved` names the place where a repository is now.
+export async function serve(folder, { refuse = () => 0, moved = () => null } = {}) {
   const asked = [], server = createServer((request, response) => {
     const { pathname, search } = new URL(request.url, 'http://localhost')
     asked.push({ path: pathname + search, name: Buffer.from((request.headers.authorization ?? '').replace('Basic ', ''), 'base64').toString() })
     const status = refuse(pathname)
     if (status) return response.writeHead(status, status === 401 ? { 'WWW-Authenticate': 'Basic realm="test"' } : {}).end()
+    const place = moved(pathname)
+    if (place) return response.writeHead(301, { Location: place + search }).end()
     const backend = spawn('git', ['http-backend'], { env: { ...env, GIT_PROJECT_ROOT: folder, GIT_HTTP_EXPORT_ALL: '1', PATH_INFO: decodeURIComponent(pathname), QUERY_STRING: search.slice(1), REQUEST_METHOD: request.method,
       CONTENT_TYPE: request.headers['content-type'] ?? '', REMOTE_ADDR: '127.0.0.1', ...(request.headers['content-encoding'] && { HTTP_CONTENT_ENCODING: request.headers['content-encoding'] }), ...(request.headers['git-protocol'] && { GIT_PROTOCOL: request.headers['git-protocol'] }) } })
     const parts = []

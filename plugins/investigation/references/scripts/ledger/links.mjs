@@ -16,7 +16,7 @@ const SERVERS = [
 // Read an address as Git or a browser writes it. A name or a password in it is dropped. `rest` is what a page adds to its repository.
 export function readAddress(text) {
   const [, scheme, host, port, tail] = /^(?:([a-z][a-z0-9+.-]*):\/\/)?(?:[^@/\s]+@)?([a-z0-9][a-z0-9.-]+)(?::(\d+)(?=\/))?[/:]\/?([^\s?#]+)/i.exec(text ?? '') ?? []
-  if (!host || (scheme && !/^(?:https?|ssh)$/i.test(scheme))) return null
+  if (!host) return null
   let at = { host: host.toLowerCase(), path: tail.split('/').map(part => { try { return decodeURIComponent(part) } catch { return part } }).join('/').replace(/\/+$/, '') }
   // Azure DevOps has another address for ssh.
   const [, owner, project, name] = /^(?:ssh\.dev\.azure|vs-ssh\.visualstudio)\.com$/.test(at.host) ? /^v3\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(at.path) ?? [] : []
@@ -30,7 +30,7 @@ export function readAddress(text) {
 // Null when the server is of an unknown kind. A guessed address would lead nowhere.
 function linkTo(address, { kind, commit, path, lines }) {
   const at = readAddress(address)
-  if (!at?.server || !commit) return null
+  if (!at?.server) return null
   return kind === 'commit' ? at.server.commit(at.web, commit) : at.server.file(at.web, commit, path, lines)
 }
 

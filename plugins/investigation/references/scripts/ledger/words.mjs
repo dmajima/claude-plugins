@@ -3,11 +3,14 @@ export const LEVEL_NAMES = { confirmed: '確定', likely: '有力', guess: '推�
 // What a level means, for a reader who meets it for the first time.
 export const LEVEL_NOTES = { confirmed: '直接の根拠があり、調べた AI とは別の AI が否定を試みても崩れなかった', likely: '根拠はあるが、確認が残っている', guess: '直接の根拠がない', refuted: '食い違う事実があり、成り立たない' }
 export const STATUS_NAMES = { answered: '回答済み', partial: '確認の残りあり', open: '未回答' }
+// "old（v1.0 3f2a9c1d2e）の": what was looked at under this name.
+export const versionOf = (repo, commit = repo?.head) => [repo?.branch ?? repo?.copy?.at, commit?.slice(0, 10)].filter(Boolean).join(' ')
+export const placeName = (scan, repos) => { const version = versionOf(repos.get(scan.repo), scan.commit); return scan.repo + (version ? `（${version}）の` : ' の') }
 export const TYPE_NAMES = { explain: '仕様や仕組みを知る', cause: '原因を特定する', impact: '使われている場所や影響の範囲を出す', compare: '候補から選ぶ' }
 export const ROLE_NAMES = { fact: '事実', cause: '原因', absent: '不在', complete: '網羅', choice: '推奨', documented: '文書の記載' }
 export const VERDICT_NAMES = { upheld: '支持', weakened: '言い過ぎ', refuted: '否定', undecided: '判断できず' }
 export const REVIEWER_NAMES = { 'claim-refuter': '反証の担当', 'source-researcher': '外部資料の担当', 'rival-analyst': '別の原因を挙げる担当' }
-export const SKIP_NAMES = { submodule: 'サブモジュール', link: 'リンク', sparse: '取り出していないファイル（sparse checkout）', closed: '開けないファイルやフォルダ', ignored: 'Git の除外対象', generated: '生成物や道具のフォルダ', 'too-large': '5 MB 超', timeout: '時間切れ', binary: 'バイナリ', unreadable: '文字コード不明', damaged: '壊れた文字を含むファイル', pointer: 'Git LFS に置かれ、中身を取っていないファイル', twin: '大文字と小文字だけが違う名前があり、取り出せないファイル', secret: '秘密情報のファイル' }
+export const SKIP_NAMES = { submodule: 'サブモジュール', link: 'リンク', sparse: '取り出していないファイル（sparse checkout）', closed: '開けないファイルやフォルダ', ignored: 'Git の除外対象', generated: '生成物や道具のフォルダ', 'too-large': '5 MB 超', timeout: '時間切れ', binary: 'バイナリ', unreadable: '文字コード不明', damaged: '壊れた文字を含むファイル', pointer: 'Git LFS に置かれ、中身を取っていないファイル', twin: '大文字と小文字だけが違う名前があり、取り出せないファイル', own: 'この調査の道具自身のファイル', secret: '秘密情報のファイル' }
 
 // A long list says how much of it is not shown.
 export const some = (list, most = 20) => list.slice(0, most).join(', ') + (list.length > most ? ` and ${list.length - most} more` : '')

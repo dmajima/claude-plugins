@@ -8,7 +8,7 @@ import { basisOf, evaluate, restsOn } from './level.mjs'
 import { namesIn } from './names.mjs'
 import { isAlive } from './place.mjs'
 import { unread } from './scan.mjs'
-import { inJapanese, LEVEL_NAMES, LEVEL_NOTES, localDate, REVIEWER_NAMES, ROLE_NAMES, SKIP_NAMES, some, span, VERDICT_NAMES } from './words.mjs'
+import { inJapanese, LEVEL_NAMES, LEVEL_NOTES, localDate, placeName, REVIEWER_NAMES, ROLE_NAMES, SKIP_NAMES, some, span, VERDICT_NAMES } from './words.mjs'
 
 // Show characters that reorder or hide text instead of letting them act.
 const visible = text => text.replace(/[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u2060\ufeff]/g, c => `<U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`)
@@ -95,7 +95,7 @@ export function renderReport(state, repos) {
   const rejected = ledger.claims.filter(c => claims.get(c.id).level === 'refuted' && !claims.get(c.id).replacedBy)
   if (rejected.length) out.push('## 検討して退けた見方', '', ...rejected.map(c => `- ${inline(c.text)}（${c.id}） — ${claims.get(c.id).reasons.map(inJapanese).join('、')}`), '')
   const quoted = ledger.evidence.filter(e => used.has(e.id) || rejected.some(c => basisOf(c, ledger).includes(e.id)))
-  out.push(...renderEvidence(quoted, places, baseOf, pageOf), ...renderMethod(ledger, quoted))
+  out.push(...renderEvidence(quoted, places, baseOf, pageOf), ...renderMethod(ledger, quoted, repos))
   return { text: visible(out.join('\n').replace(/\n{3,}/g, '\n\n')), claims, questions, links: quoted.filter(e => carrying.has(e.id)).flatMap(e => { const page = pageOf(e); return page ? [`${e.id} ${e.path ?? ''}${e.lines ? ':' + span(e.lines) : ''} ${page}`] : [] }) }
 }
 
@@ -125,7 +125,7 @@ function renderAnswer(q, result, { ledger, hits, claims, gaps, byId, levelOf }) 
   const level = answer && claims.get(answer.id).level
   const usable = ['confirmed', 'likely'].includes(level)
   // The explanation comes first, because anyone can read it. Without a usable answer it would mislead.
-  if (usable && q.plain) out.push(prose(q.plain), '', `条件まで含めた結論: ${inline(answer.text)}（${answer.id}。${ledger.rules < 3 ? '反証はこの文に対して行う' : '反証の担当は、上の説明とこの文の両方を見る'}）`, '')
+  if (usable && q.plain) out.push(prose(q.plain), '', `条件まで含めた結論: ${inline(answer.text)}（${answer.id}${ledger.reviews.some(item => item.target === answer.id) ? ledger.rules < 3 ? '。反証はこの文に対して行った' : '。反証の担当は、上の説明とこの文の両方を見た' : ''}）`, '')
   else if (usable) out.push(prose(answer.text), '')
   else if (level === 'guess') out.push('まだ答えは出ていない。', '', `現時点の推測: ${inline(answer.text)}${answer.check ? `（確かめ方: ${inline(answer.check)}）` : ''}`, '')
   else out.push('まだ答えは出ていない。分かったことと、足りないものを以下に示す。', '')
@@ -209,14 +209,14 @@ function renderEvidence(quoted, places, baseOf, pageOf) {
   return out
 }
 
-function renderMethod(ledger, quoted) {
+function renderMethod(ledger, quoted, repos) {
   const out = ['## 調べた範囲と方法', '']
   if (ledger.scans.length) {
     out.push('| 検索 | 語 | 範囲 | 読んだファイル | ヒット | 調べていないもの |', '|---|---|---|---|---|---|')
     for (const s of ledger.scans) {
       const others = [s.office && `Office と PDF ${s.office} 件`, s.assets && `画像や実行ファイルなど ${s.assets} 件`].filter(Boolean)
       const skipped = Object.entries(s.skipped ?? {}).map(([reason, paths]) => `${SKIP_NAMES[reason] ?? reason} ${paths.length} 件（${paths.slice(0, 3).map(codeCell).join(', ')}${paths.length > 3 ? ' ほか' : ''}）`)
-      out.push(`| ${s.id}${s.replaces ? `（${s.replaces} を絞り直した）` : ''} | ${codeCell(s.find ?? s.regex)} | ${[...(s.in?.map(codeCell) ?? ['全体']), ...(s.not ?? []).map(n => '除外 ' + codeCell(n))].join(' ')} | ${s.files} | ${s.total} | ${[...skipped, ...(others.length ? [`検索の対象外: ${others.join('、')}`] : [])].join('、') || 'なし'} |`)
+      out.push(`| ${s.id}${s.replaces ? `（${s.replaces} を絞り直した）` : ''} | ${codeCell(s.find ?? s.regex)} | ${[...(s.repo ? [cell(placeName(s, repos))] : []), ...(s.in?.map(codeCell) ?? ['全体']), ...(s.not ?? []).map(n => '除外 ' + codeCell(n))].join(' ')} | ${s.files} | ${s.total} | ${[...skipped, ...(others.length ? [`検索の対象外: ${others.join('、')}`] : [])].join('、') || 'なし'} |`)
     }
     out.push('')
   }

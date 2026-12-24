@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { base, commit, env, fee, git, ok, open, project, put, q, repo, result, run, source } from './helper.mjs'
+import { computerIn } from '../../plugins/investigation/references/scripts/ledger/files.mjs'
+import { base, commit, env, fee, git, ok, open, project, put, q, repo, result, run, runWith, source } from './helper.mjs'
 
 describe('safety', { concurrency: 8 }, () => {
   test('no output repeats a secret, wherever it was found', async () => {
@@ -23,6 +24,17 @@ describe('safety', { concurrency: 8 }, () => {
     const error = await t.reject(/evidence\[0\]\.fact: looks like a secret value/, { evidence: [{ ...fee, id: 'E9', fact: 'the value is ' + secret }] })
     assert.ok(!error.includes(secret))
     await t.reject(/files that hold secrets/, { evidence: [{ id: 'E9', path: 'server.pem', lines: 1, expect: 'x', fact: 'f' }] })
+  })
+
+  // The heading that names the column stands far above the change.
+  test('a change of a table hides the same column as the table itself', async () => {
+    const rows = word => ['name,mail,password', ...Array.from({ length: 40 }, (_, i) => `guest${i},x,${i === 29 ? word : 'maplegate'}`)].join('\n') + '\n', page = word => ['| name | password |', '|---|---|', ...Array.from({ length: 40 }, (_, i) => `| guest${i} | ${i === 29 ? word : 'maplegate'} |`)].join('\n') + '\n'
+    const root = project({ 'db/users.csv': rows('opensesame'), 'docs/users.md': page('opensesame') }); put(root, 'db/users.csv', rows('moresesame')); put(root, 'docs/users.md', page('moresesame')); const id = commit(root, 'other words')
+    const t = await open(root), quote = (n, path) => ({ id: n, kind: 'commit', commit: id, path, expect: 'guest29', fact: 'f' })
+    let output = await t.add({ ...base, evidence: [fee, quote('E2', 'db/users.csv'), quote('E3', 'docs/users.md')], claims: [{ ...base.claims[0], supports: ['E1', 'E2', 'E3'] }] })
+    for (const path of ['db/users.csv', 'docs/users.md']) output += await t.do('history', '--commit', id, '--path', path)
+    output += await t.do('report') + t.read('report.md') + t.read('investigation.json')
+    assert.doesNotMatch(output, /opensesame|moresesame|maplegate/); assert.match(output, /\+guest29,x,\*{4}/); assert.match(output, /\+\| guest29 \| \*{4} \|/)
   })
 
   test('files that were handed over hide the same secrets as the repository', async () => {
@@ -103,15 +115,15 @@ describe('safety', { concurrency: 8 }, () => {
     const head = git(root, 'rev-parse', 'HEAD'), t = await open(root)
     const web = { id: 'E1', kind: 'web', url: 'https://docs.example.com/a', title: 'Doc', quote: 'Supported since 2.0', accessed: '2026-12-01', fact: 'f' }
     const ask = text => t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text, official: ['docs.example.com', 'github.com/nodejs'], answer: 'C1' }], evidence: [web], claims: [{ id: 'C1', q: 'Q1', text: 'A supports it', supports: ['E1'] }] })
-    for (const [text, name] of [['Since ' + head.slice(0, 10) + '?', head.slice(0, 10)], [head + ' と関係があるか', head], ['田中さんの変更か', '田中'], ['Does Order\\Fee.cs allow it?', 'Order\\Fee.cs'],
+    for (const [text, name] of [['Since ' + head.slice(0, 10) + '?', head.slice(0, 10)], [head + ' と関係があるか', head], ['田中太郎さんの変更か', '田中太郎'], ['Does Order\\Fee.cs allow it?', 'Order\\Fee.cs'],
       ['Does Order/Fee.cs allow it?', 'Order/Fee.cs'], ['資料/設計.md は正しいか', '資料/設計.md'], ['See https://github.com/other-team/tool/src/Order/Fee.cs', 'src/Order/Fee.cs']]) {
       await ask(text)
       const error = await t.refuse(/contains private names/, 'brief', '--for', 'source-researcher', '--targets', 'C1')
       assert.ok(error.includes(name), error)
     }
     // A short name and an unknown ticket may be ordinary words, so a person decides. Standards are neither.
-    await ask('Does WMS read UTF-8 as in OPS-12, 1234567 times, see https://github.com/nodejs/node/issues/1?')
-    assert.match(await t.do('brief', '--for', 'source-researcher', '--targets', 'C1'), /Pass the text on only if they are public: wms, OPS-12$/m)
+    await ask('Does WMS read UTF-8 as in OPS-12, 1234567 times, see https://github.com/nodejs/node/issues/1? 田中さんの変更か')
+    assert.match(await t.do('brief', '--for', 'source-researcher', '--targets', 'C1'), /Pass the text on only if they are public: wms, 田中, OPS-12$/m)
   })
 
   test('the report neutralises what it quotes and is not overwritten after an edit', async () => {
@@ -206,22 +218,58 @@ describe('safety', { concurrency: 8 }, () => {
   // On Windows a path to a share sends the name and a hash of the password of the user to that computer.
   test('settings that point to another computer are refused before Git reads them', { skip: process.platform !== 'win32' }, async () => {
     const root = project(), config = join(root, '.git/config'), plain = readFileSync(config, 'utf8'), far = '//files.invalid/share/x', began = Date.now()
+    // Git reads each of these as a path that begins with two slashes.
     const refused = async pattern => { for (const args of [['list'], ['start', '--topic', 't']]) { const { code, err } = await run(root, ...args); assert.equal(code, 1); assert.match(err, pattern) } }
-    for (const line of [`[include]\n\tpath = ${far}`, '[core]\n\texcludesFile = "\\\\\\\\files.invalid\\\\share\\\\x"', `[core]\n\tattributesFile = ${far} ; note`, `[includeIf "onbranch:main"] path = ${far}`]) {
+    for (const line of [`[include]\n\tpath = ${far}`, '[core]\n\texcludesFile = "\\\\\\\\files.invalid\\\\share\\\\x"', `[core]\n\tattributesFile = ${far} ; note`, `[includeIf "onbranch:main"] path = ${far}`,
+      '[core]\n\texcludesFile = /\\\\files.invalid/share/x', '[core]\n\texcludesFile = "/"/files.invalid/share/x', '[core]\n\texcludesFile = /\\\n/files.invalid/share/x', `[core]\n\texcludesFile = ${far} ;\u2028`, `[includeIf "onbranch:a]"] path = ${far}`,
+      `[core]\n\tattributesFile = %(prefix)/${far}`, `[core]\n\tattributesFile = :(optional)${far}`, '[core]\n\texcludesFile = //?/UNC/files.invalid/share/x']) {
       writeFileSync(config, plain + line + '\n')
       await refused(/in the Git settings of this repository points to another computer/)
     }
     // Also in a file that the settings include, in the pointer of a worktree and in the list of borrowed objects.
     writeFileSync(config, plain + '[include]\n\tpath = ../more.cfg\n'); put(root, 'more.cfg', `[core]\n\texcludesFile = ${far}\n`)
-    await refused(/"excludesFile" in the Git settings/)
+    await refused(/"excludesfile" in the Git settings/)
+    const beside = root + '-more.cfg'; writeFileSync(beside, `[core]\n\texcludesFile = ${far}\n`); writeFileSync(config, `${plain}[include]\n\tpath = ${beside.replaceAll('\\', '/')}\n`)
+    await refused(/"excludesfile" in the Git settings/); rmSync(beside); writeFileSync(config, plain + '[include]\n\tpath = ../more.cfg\n')
     // Nothing opens the address of a remote, and an ordinary include is fine.
-    put(root, 'more.cfg', `[remote "origin"]\n\turl = ${far}\n`)
+    put(root, 'more.cfg', `[remote "origin"]\n\turl = ${far}\n[branch "main"]\n\tremote = ${far}\n[core]\n\texcludesFile = //?/C:/none\n`)
     assert.equal((await run(root, 'list')).code, 0)
     writeFileSync(config, plain); put(root, '.git/objects/info/alternates', far + '\n')
     await refused(/the list of borrowed objects of this repository points to another computer/)
+    put(root, '.git/objects/info/alternates', `"${far}"\n`); await refused(/written in quotation marks/)
+    // One list leads to the next.
+    const second = project(); put(second, '.git/objects/info/alternates', '/\\files.invalid/share/x\n'); put(root, '.git/objects/info/alternates', join(second, '.git/objects').replaceAll('\\', '/') + '\n')
+    await refused(/the list of borrowed objects of this repository points to another computer/)
     const bare = project(); rmSync(join(bare, '.git'), { recursive: true, force: true }); put(bare, '.git', `gitdir: ${far}\n`)
     assert.match((await run(bare, 'list')).err, /"\.git" of this repository points to another computer/)
+    put(bare, '.git', 'gitdir: /\\files.invalid/share/x\n'); assert.match((await run(bare, 'list')).err, /"\.git" of this repository points to another computer/)
+    // Handed to a command that people allow once and for all
+    const t = await open(project()); for (const path of [far, '\\\\files.invalid\\share\\x', '/\\files.invalid/share/x']) {
+      assert.match((await run(path, 'list')).err, /lies on another computer, and Windows would sign in there/)
+      await t.reject(/repos\[0\]: .+ lies on another computer/, { repos: [{ name: 'x', root: path }] })
+      for (const args of [['start', '--topic', 't'], ['copy', '--task', t.task, '--as', 'x']]) { const { code, err } = await runWith({ script: 'ledger.mjs' }, join(t.dir, '../../../..'), ...args, '--from', path); assert.equal(code, 1); assert.match(err, /ledger\.mjs never goes to the network/) }
+    }
     assert.ok(Date.now() - began < 60000, 'nobody waited for that computer')
+  })
+
+  test('the computer that a path names is known in every way to write it', () => {
+    for (const path of ['//fs/x', '\\\\fs\\x', '/\\fs/x', '\\/fs/x', '///fs/x', '//?/UNC/fs/x', '\\\\?\\unc\\fs\\x', '\\\\.\\UNC\\fs\\x', '\\??\\UNC\\fs\\x', '//FS@80/x'.replace('@80', '')]) assert.equal(computerIn(path), 'fs', path)
+    for (const path of ['\\\\?\\GLOBALROOT\\Device\\Mup\\fs\\x', '\\\\.\\pipe\\x']) assert.equal(computerIn(path), '?', path)
+    for (const path of ['C:/x', 'C:\\x', '/srv/x', '\\x', 'a//b', '../x', '\\\\?\\C:\\x', '//./d:/x', '\\\\wsl$\\Ubuntu\\home', '//wsl.localhost/Ubuntu/home', '']) assert.equal(computerIn(path), null, path)
+  })
+
+  // Somebody can write such a file by hand and commit it.
+  test('a ledger from elsewhere cannot hand options to Git, nor pass for another one', async () => {
+    const root = project(), t = await open(root), outside = join(root, 'outside.txt'), file = join(t.dir, 'investigation.json'), { digest } = await import('../../plugins/investigation/references/scripts/ledger/files.mjs')
+    await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'commit', commit: 'HEAD', path: 'src/Shipping.cs', expect: 'FreeLimit', fact: 'f' }] }); writeFileSync(outside, 'mine\n')
+    const forge = change => { const ledger = JSON.parse(plain); change(ledger); ledger.seal = digest(JSON.stringify({ ...ledger, seal: undefined })); writeFileSync(file, JSON.stringify(ledger, null, 2) + '\n') }, plain = readFileSync(file, 'utf8')
+    for (const value of ['--output=' + outside.replaceAll('\\', '/'), 'HEAD', '-p']) for (const change of [ledger => { ledger.evidence[1].commit = value }, ledger => { ledger.evidence[0].commit = value }, ledger => { ledger.base.commit = value }]) {
+      forge(change)
+      for (const args of [['show'], ['recheck'], ['report']]) await t.refuse(/investigation\.json is not a ledger/, ...args)
+    }
+    assert.equal(readFileSync(outside, 'utf8'), 'mine\n')
+    forge(ledger => { ledger.id = '20260101_01_other' }); await t.refuse(/belongs to the task 20260101_01_other\. Give the folder that name again/, 'show')
+    forge(() => {}); await t.do('recheck')
   })
 
   // What a received folder can start with plain "git log", it cannot start from a copy.
@@ -263,7 +311,7 @@ describe('safety', { concurrency: 8 }, () => {
     assert.ok(existsSync(marker), 'the fixture must be able to start its program')
     rmSync(marker)
     const t = await open(root)
-    await t.reject(/git cat-file failed/, { ...base, evidence: [{ ...fee, at: 'HEAD~1' }] })
+    await t.reject(/this repository is a partial clone: what is asked for lies only on its server/, { ...base, evidence: [{ ...fee, at: 'HEAD~1' }] })
     assert.ok(!existsSync(marker))
   })
 
@@ -342,11 +390,11 @@ describe('safety', { concurrency: 8 }, () => {
   test('versions and usual files are public, and the own ones are recognised however they are written', async () => {
     const root = project({ 'db/nightly-export.sql': 'x\n', '資料/出荷仕様.md': 'x\n', 'package.json': '{}\n' })
     git(root, 'remote', 'add', 'origin', 'https://git.corp-example.test:8443/acme-shop-core/' + encodeURIComponent('受注管理') + '.git'); git(root, 'remote', 'add', 'mirror', 'git@github.com:acme-team/shop-mirror.git')
-    put(root, '.gitignore', '/.agent/.local/\n/config/\n'); put(root, 'config/local.json', '{}\n')
+    put(root, '.gitignore', '/.agent/.local/\n/config/\n'); put(root, 'config/shop-local.json', '{}\n')
     const t = await open(root), web = { id: 'E1', kind: 'web', url: 'https://docs.example.com/a', title: 'Doc', quote: 'Supported since 2.0', accessed: '2026-12-01', fact: 'f' }
     const ask = async (text, more = {}) => { await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text, official: ['docs.example.com'], public: ['none'], answer: 'C1', ...more }], evidence: [web], claims: [{ id: 'C1', q: 'Q1', text: 'A supports it', supports: ['E1'] }] }); return run(root, 'brief', '--task', t.task, '--for', 'source-researcher', '--targets', 'C1') }
     for (const text of ['Does react@18.2.0 work with next@15.1.0-canary.3?', 'When is .env.local read, and .env.production.local?', 'Is settings.local.json read?', 'Does Tomcat use port 8443?', 'What is C:\\Program Files\\nodejs\\node.exe?', 'Does /home/user/app work?', 'What goes into package.json?']) assert.doesNotMatch((await ask(text)).out, /may be internal names/, text)
-    for (const [text, name] of [['Is C:\\work\\shop\\a.txt right?', 'C:\\work\\shop\\a.txt'], ['Is /home/taro/shop right?', '/home/taro/shop'], ['Is nightly-export.sql right?', 'nightly-export.sql'], ['出荷仕様.md は正しいか', '出荷仕様.md'], ['受注管理の仕様か', '受注管理'], ['Is config/local.json right?', 'config/local.json'], ['Does db01.shop.local answer?', 'db01.shop.local'], ['Ask taro@acme.example', 'taro@acme.example']]) {
+    for (const [text, name] of [['Is C:\\work\\shop\\a.txt right?', 'C:\\work\\shop\\a.txt'], ['Is /home/taro/shop right?', '/home/taro/shop'], ['Is nightly-export.sql right?', 'nightly-export.sql'], ['出荷仕様.md は正しいか', '出荷仕様.md'], ['受注管理の仕様か', '受注管理'], ['Is config/shop-local.json right?', 'config/shop-local.json'], ['Does db01.shop.local answer?', 'db01.shop.local'], ['Ask taro@acme.example', 'taro@acme.example']]) {
       const { err } = await ask(text)
       assert.ok(err.includes('contains private names: ') && err.includes(name), text + err)
     }

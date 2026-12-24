@@ -1,10 +1,10 @@
 // Ask git about a repository that may be hostile. No hooks, filters, fsmonitor, pager or network.
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { decode, InputError, need, unify } from './files.mjs'
+import { computerIn, decode, InputError, isNear, locate, need, serverOf, unify } from './files.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const outside = (root, path) => {
@@ -39,34 +39,58 @@ const fixed = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'protocol.all
   // A change must look the same on every machine, because the ledger points to its rows.
   'diff.algorithm=myers', 'diff.indentHeuristic=true', 'diff.interHunkContext=0', 'diff.suppressBlankEmpty=false', 'diff.noprefix=false', 'diff.mnemonicPrefix=false'].flatMap(item => ['-c', item])
 
-// Windows sends the name of the user and a hash of the password to a computer that a path names. The settings of a repository can name one,
-// and git opens such a path on its own: an included file, the ignore rules, borrowed objects. So look at them before git does.
-const share = /^(?:\\\\|\/\/)([^\\/]+)/, serverOf = path => share.exec(path)?.[1].toLowerCase() ?? null
-function refuseShares(top) {
-  const own = serverOf(top), read = file => { try { return readFileSync(file, 'utf8') } catch { return '' } }
-  const check = (path, place) => { const server = serverOf(path.trim()); need(!server || server === own, `${place} of this repository points to another computer (${path.trim().slice(0, 80)}). Git would connect to it. Ask the user who wrote that setting, and investigate a copy without it`); return path.trim() }
-  const open = (file, place) => { const info = lstatSync(file, { throwIfNoEntry: false }); if (info?.isSymbolicLink()) check(readlinkSync(file), place); return info?.isDirectory() ? '' : read(file) }
+// The settings of a repository can name another computer, and git opens such a path on its own: an included file, the ignore rules,
+// borrowed objects. So look at all of them before git does.
+function refuseShares(top, program, env) {
+  const own = serverOf(top)
+  const refuse = (server, place, path) => need(!server || server === own, `${place} of this repository points to another computer (${path.slice(0, 80)}). Git would connect to it. Ask the user who wrote that setting, and investigate a copy without it`)
+  // "%(prefix)/" and ":(optional)" are no part of the path that follows them.
+  const check = (text, place) => { const path = text.trim().replace(/^:\(optional\)/, '').replace(/^%\(prefix\)\//, ''); refuse(computerIn(path), place, path); return path }
+  const open = (file, place) => { refuse(serverOf(file), place, file); try { return readFileSync(file, 'utf8') } catch { return '' } }
   const seen = new Set()
   const settings = (file, place) => {
-    if (seen.has(file) || seen.size > 100) return
-    seen.add(file)
-    for (const line of open(file, place).split(/\r?\n/)) {
-      const [, key, value] = /^\s*(?:\[[^\]]*\]\s*)?([a-z][\w.-]*)\s*=\s*(.*)$/i.exec(line) ?? []
+    if (seen.has(file)) return
+    need(seen.add(file).size <= 100, 'the Git settings of this repository include more than 100 files')
+    // Only such a value can lead away, and most settings have none. Git reads them out, because it knows more ways to write them than anybody here.
+    if (!/=[\s"]*(?:[\\/]|[:%]\()|include/i.test(open(file, place))) return
+    const { status, stdout, stderr } = spawnSync(program, ['config', '--file', file, '--no-includes', '--null', '--list'], { cwd: here, env: { ...env, GIT_DIR: join(here, '.none') }, encoding: 'utf8', timeout: 60000, windowsHide: true })
+    need(status === 0, `git cannot read ${place} of this repository: ${stderr?.trim().split('\n')[0]}`)
+    for (const [key, ...value] of stdout.split('\0').map(entry => entry.split('\n'))) {
       // The address of a remote is only used by commands that go to the network.
-      if (!key || /^(?:push)?(?:url|insteadof)$/i.test(key)) continue
-      const path = check(value.replace(/^"/, '').replace(/"?\s*(?:[#;].*)?$/, '').replaceAll('\\\\', '\\'), `"${key}" in the Git settings`)
-      const next = key.toLowerCase() === 'path' && resolve(dirname(file), path)
-      if (next && !outside(top, next)) settings(next, 'an included file')
+      if (/^branch\..*\.(?:push)?remote$|\.(?:push)?(?:url|insteadof)$/i.test(key)) continue
+      const path = check(value.join('\n'), `"${key.split('.').at(-1)}" in the Git settings`)
+      // What lies in the user's own folder is read for every repository.
+      if (/^include(?:if\..*)?\.path$/i.test(key) && !path.startsWith('~')) settings(resolve(dirname(file), path), 'an included file')
     }
   }
-  const mark = join(top, '.git'), pointer = lstatSync(mark).isFile() ? /^gitdir:(.*)$/m.exec(read(mark))?.[1] ?? '' : ''
-  if (!pointer) open(mark, '".git"')
-  const dir = pointer ? resolve(top, check(pointer, '".git"')) : mark, common = check(open(join(dir, 'commondir'), '"commondir"'), '"commondir"'), shared = common ? resolve(dir, common) : dir
-  for (const folder of new Set([dir, shared])) for (const name of ['config', 'config.worktree']) settings(join(folder, name), `".git/${name}"`)
-  for (const line of open(join(shared, 'objects/info/alternates'), '"alternates"').split('\n')) check(line, 'the list of borrowed objects')
+  const borrow = (folder, steps) => {
+    for (const line of open(join(folder, 'info/alternates'), 'the list of borrowed objects').split('\n')) {
+      if (!line.trim() || line.startsWith('#')) continue
+      need(!line.trim().startsWith('"'), 'the list of borrowed objects of this repository is written in quotation marks, which can hide where it leads. Ask the user who wrote it')
+      const next = resolve(folder, check(line, 'the list of borrowed objects'))
+      if (steps) borrow(next, steps - 1)
+    }
+  }
+  const links = (folder, passed = []) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const path = join(folder, entry.name)
+      if (entry.isSymbolicLink()) refuse(serverOf(path), `"${entry.name}" in ".git"`, path)
+      else if (entry.isDirectory() && !passed.includes(entry.name)) links(path)
+    }
+  }
+  const mark = join(top, '.git'), found = open(mark, '".git"'), dir = found ? resolve(top, check(found.replace(/^gitdir:/, ''), '".git"')) : mark
+  const common = open(join(dir, 'commondir'), '"commondir"'), shared = common ? resolve(dir, check(common, '"commondir"')) : dir
+  for (const folder of new Set([dir, shared])) {
+    for (const name of ['config', 'config.worktree']) settings(join(folder, name), `".git/${name}"`)
+    // The repositories of submodules and the store of Git LFS are not opened here.
+    if (statSync(folder, { throwIfNoEntry: false })) links(folder, ['modules', 'lfs'])
+  }
+  borrow(join(shared, 'objects'), 6)
 }
 
-export function openRepository(input) {
+// `anywhere`: the user has named this folder for a command that may leave the machine.
+export function openRepository(input, { anywhere = false } = {}) {
+  need(anywhere || isNear(input), `${input} lies on another computer, and Windows would sign in there with the name of the user. Open the session in that folder, or take a copy of it with fetch.mjs and --from`)
   need(statSync(resolve(input), { throwIfNoEntry: false })?.isDirectory(), 'root is not a folder: ' + input)
   const root = realpathSync.native(resolve(input))
   // The settings of the user may come with the environment, as in a cloud session. Everything else there could lead Git to another folder or program.
@@ -78,10 +102,13 @@ export function openRepository(input) {
   const run = args => spawnSync(program, ['--no-pager', '--no-optional-locks', ...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), ...fixed, '-C', root, ...args],
     // Looking for a word in a long history takes a while.
     { cwd: here, env, maxBuffer: Infinity, timeout: args[0] === 'log' ? 300000 : 60000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  const isPartial = () => run(['config', '--get-regexp', '^(extensions\\.partialclone|remote\\..*\\.promisor)$']).status === 0
   // Status 1 is an ordinary "no". Anything else is a failure that must not look like one.
   const finish = (args, { status, stdout, stderr, error }) => {
     if (status === 0 && !error) return stdout
     if (status === 1 && !error) return null
+    // Every version of Git says it in other words.
+    need(!(/not allowed|lazy fetch|promisor|bad file|missing|unable to read|not a valid object/i.test(stderr?.toString('utf8') ?? '') && isPartial()), 'this repository is a partial clone: what is asked for lies only on its server. Take a copy of that server with fetch.mjs')
     need(false, `git ${args[0]} failed: ` + (stderr?.toString('utf8').trim().split('\n')[0] || error?.code || 'no message'))
   }
   const raw = (...args) => finish(args, run(args))
@@ -91,10 +118,10 @@ export function openRepository(input) {
   const text = (...args) => raw(...args)?.toString('utf8').replace(/\r?\n$/, '') ?? null
 
   const marked = findUp(root)
-  if (!marked) return { root, git: false, head: null, branch: null, authors: () => [], remotes: () => [], origin: () => null, address: () => null, hasCommit: () => false, paths: () => [], holds: path => !path.includes('..') && existsSync(join(root, slashed(path))), privateNames: () => usable([root.split(/[\\/]/).at(-1)]) }
-  if (process.platform === 'win32') refuseShares(marked)
+  if (!marked) return { root, git: false, head: null, branch: null, authors: () => [], remotes: () => [], origin: () => null, address: () => null, hasCommit: () => false, paths: () => [], holds: path => isThere(root, slashed(path)), privateNames: () => usable([root.split(/[\\/]/).at(-1)]) }
   program = findGit(root)
   need(program, 'git was not found on PATH')
+  if (process.platform === 'win32') refuseShares(marked, program, env)
   const [top, shallow, ends] = text('rev-parse', '--show-toplevel', '--is-shallow-repository', '--git-path', 'shallow').split(/\r?\n/)
   need(realpathSync.native(top) === root, 'root must be the top of the Git worktree: ' + top)
   // A branch may exist on the server only.
@@ -154,7 +181,7 @@ export function openRepository(input) {
       const wanted = slashed(path)
       joined ??= '/' + this.paths().join('\n/')
       // A file that Git ignores is not in the list.
-      return wanted.includes('/') && (joined.includes('/' + wanted + '\n') || joined.endsWith('/' + wanted) || joined.includes('/' + wanted + '/') || (!wanted.includes('..') && existsSync(join(root, wanted))))
+      return wanted.includes('/') && (joined.includes('/' + wanted + '\n') || joined.endsWith('/' + wanted) || joined.includes('/' + wanted + '/') || isThere(root, wanted))
     },
     // The folder, private hosts and repository owners.
     privateNames() {
@@ -186,9 +213,14 @@ export function openRepository(input) {
   }
 }
 
+// Without following a link out of the repository
+function isThere(root, path) {
+  try { return Boolean(locate(root, path)) } catch (error) { if (error instanceof InputError) return false; throw error }
+}
+
 function findUp(start) {
   for (let dir = start; ; dir = dirname(dir)) {
-    if (existsSync(join(dir, '.git'))) return dir
+    if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) return dir
     if (dirname(dir) === dir) return null
   }
 }

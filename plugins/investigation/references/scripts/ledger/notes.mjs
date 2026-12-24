@@ -134,8 +134,8 @@ export function applyNotes(state, notes, context) {
     if (!rule.q || !rule.match) return
     need(rule.as === 'in' || rule.reason, 'reason is required for "out" and "unsure"')
     toMatcher(rule.match.replace(/:\d+(?:-\d+)?$/, ''))
-    const count = sortHits(state.hits, rule)
-    need(count, 'matches no hit of ' + rule.q)
+    const { count, elsewhere } = sortHits(state.hits, rule)
+    need(count, 'matches no hit of ' + rule.q + (elsewhere.length ? `. There are some ${elsewhere.map(name => name ? `under "repo": "${name}"` : 'in the main repository, without "repo"').join(' and ')}` : ''))
     report.sorted.push({ ...rule, count })
   }))
 

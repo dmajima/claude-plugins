@@ -29,6 +29,8 @@
 | [case-21](case-21_moved_file.md) | 根拠のファイルが移動した | 根拠のファイルの名前か置き場所が変わった |
 | [case-22](case-22_copied_repository.md) | サーバーのリポジトリを調べた記録 | 調べた対象が、サーバーのリポジトリの複製である |
 | [case-23](case-23_record_from_elsewhere.md) | クラウドで作った記録を受け取った | 台帳が、ほかの端末かクラウドで作られた |
+| [case-24](case-24_searched_folder_is_gone.md) | 検索した範囲のフォルダがなくなった | 検索の範囲に当たるファイルが、1 つもない |
+| [case-25](case-25_recorded_by_an_older_version.md) | 前の版のプラグインの記録 | 記録した版では、引用のまわりを残していない |
 
 ## 確かめ方
 

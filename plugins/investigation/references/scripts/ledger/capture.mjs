@@ -41,8 +41,11 @@ function clip(text, expect) {
   return { excerpt: (at ? '…' : '') + text.slice(at, at + LIMITS.chars / 2) + '…', cut: true }
 }
 
-export function capture(spec, context) {
-  const kind = spec.kind ?? 'file'
+// A path from the disk may lie in one of the copies. Then it is clear which repository it belongs to.
+const copyOf = (path, repos) => [...repos].find(([, repo]) => inside(repo.root, path) !== path)
+export function capture(given, context) {
+  const kind = given.kind ?? 'file', [name, home] = given.path && !given.repo ? copyOf(given.path, context.repos) ?? [] : []
+  const spec = name && ['file', 'commit'].includes(kind) ? { ...given, repo: name, path: inside(home.root, given.path) } : given
   const { needs, takes } = kindOf(spec)
   for (const field of needs) need(spec[field] !== undefined, `${field} is required for kind ${kind}`)
   // A field that would be ignored often means something else, such as a quotation from another version.
@@ -54,6 +57,7 @@ export function capture(spec, context) {
     return { ...base, url, title, quote, accessed, ...(published && { published }), ...(version && { version }) }
   }
   if (kind === 'person') return { ...base, who: spec.who, when: spec.when, quote: mask(spec.quote, { people: true, known: context.known }) }
+  need(!kindOf(spec).own || !home?.copy, `this file belongs to a copied repository. Leave out "kind"${name ? `, write "repo": "${name}"` : ''} and give the path inside it: ${home && inside(home.root, spec.path)}`)
   if (kindOf(spec).own) return { ...base, ...fromTask(spec, kind, context) }
 
   const repo = context.repos.get(spec.repo ?? '')
@@ -74,7 +78,7 @@ function fromCommit(spec, repo, { known, secrets }) {
   need(!isSecretFile(path), 'files that hold secrets are neither quoted nor searched: ' + path)
   const change = changeOf(repo, commit, path, spec.encoding), hit = lineOf(change, spec.expect)
   need(hit >= 0, `"${spec.expect}" is not in the change to ${path}`)
-  const shown = toLines(maskPatch(change.text, { path, known }))
+  const shown = toLines(maskPatch(change.text, { ...change, known }))
   need(!spec.expect || shown[hit].includes(spec.expect), `"expect" ${HIDDEN_WORDS}`)
   change.lines.forEach((line, i) => { if (line !== shown[i]) hiddenIn(line, shown[i]).forEach(value => secrets?.add(value)) })
   const found = settle(repo, change, hit)
@@ -124,8 +128,8 @@ function fromFile(spec, repo, { known, secrets }) {
   const part = shown.slice(from - 1, to).join('\n')
   need(from === to || part.length <= LIMITS.chars, `quote at most ${LIMITS.chars} characters. Narrow the range`)
   const quotation = clip(part, spec.expect)
-  return { path, lines: wanted, expect: spec.expect, encoding: content.encoding, ...(content.lossy && { lossy: true }), commit, ...(spec.at && { pinned: true, at: spec.at }), ...describe(path, lines, shown, wanted, quotation.excerpt), ...quotation }
+  return { path, lines: wanted, expect: spec.expect, encoding: content.encoding, ...(content.lossy && { lossy: true }), commit, ...(spec.at && { pinned: true, at: spec.at }), ...describe(path, lines, shown, wanted, quotation.excerpt, spec.expect), ...quotation }
 }
 
 // Files that the investigation saved are not part of the repository, and personal data in them must be hidden.
-const refuseTaskFiles = path => need(!path.startsWith('.agent/.local/'), 'this file belongs to a task folder. Quote it with kind doc (a specification or a memo), log, data or run')
+const refuseTaskFiles = path => need(!path.startsWith('.agent/.local/'), /\/workspace\/repos\//.test(path) ? 'this file belongs to a copy that this ledger does not know. Take it with copy, and quote it with "repo"' : 'this file belongs to a task folder. Quote it with kind doc (a specification or a memo), log, data or run')

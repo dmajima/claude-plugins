@@ -1,11 +1,12 @@
 // Compare recorded evidence with what is there now. Reads only. `manual` and `taken` mark what has no present to compare with:
-// a page or a statement, and a log, a result or a version that shows what was true when it was taken.
+// a page or a statement, and a log, a result or a version that shows what was true when it was taken. `blind` marks what an older version
+// of the plugin recorded without the lines around it.
 import { changeOf, follow, lineOf, renamedTo, settle } from './change.mjs'
 import { decode, digest, InputError, LIMITS, locate, readFile, sliceLines, unify } from './files.mjs'
 import { kindOf } from './kinds.mjs'
 import { HIDDEN, hiddenIn, recallPart } from './mask.mjs'
-import { compare, isAlive } from './place.mjs'
-import { isElsewhere, listFiles, prepare, runAll, unread } from './scan.mjs'
+import { compare, isAlive, isComparable } from './place.mjs'
+import { isElsewhere, listFiles, prepare, runAll, toMatcher, unread } from './scan.mjs'
 
 function inspect(item, context) {
   try { return look(item, context) } catch (error) {
@@ -27,7 +28,10 @@ function look(item, { repos, dir, names, files, base }) {
     const change = changeOf(repo, item.commit, item.path, item.encoding), hit = lineOf(change, item.expect)
     // The first formats did not record which rows they quoted.
     const now = item.rows ? follow(repo, change, item.rows, hit) : settle(repo, change, hit)
-    return now.stands ? { state: 'same', ...note } : { state: 'changed', note: 'the change is no longer in the file' }
+    if (!now.stands) return { state: 'changed', note: 'the change is no longer in the file' }
+    // The same words can do something else when a condition or an earlier way out was put around them since then.
+    if (now.near && !isComparable(now.near, item.near)) return { state: 'same', blind: true, note: 'an older version of the plugin recorded it, so the lines around it cannot be compared' }
+    return now.near === item.near ? { state: 'same', ...note } : { state: 'around', note: 'something around the change is different now' }
   }
   if (kind.own) return { state: digest(readFile(locate(dir, item.path).full, LIMITS.taskBytes)) === item.digest ? 'same' : 'changed', taken: true }
   // The recorded version may be gone, for example in a fresh clone of a rewritten history.
@@ -95,9 +99,15 @@ export function compareScans(state, repos, known) {
         results.set(scan.id, { id: scan.id, error: error.message })
       }
     }
-    runAll(repo, jobs, listing, known, { raw: true }).forEach((now, i) => results.set(mine[i].id, difference(mine[i], state.hits.filter(hit => hit.by.includes(mine[i].id)), now, state.ledger.rules)))
+    runAll(repo, jobs, listing, known, { raw: true }).forEach((now, i) => results.set(mine[i].id, { ...difference(mine[i], state.hits.filter(hit => hit.by.includes(mine[i].id)), now, state.ledger.rules), ...shrunk(mine[i], now, listing) }))
   }
   return state.ledger.scans.map(scan => results.get(scan.id) ?? { id: scan.id, error: `repository "${scan.repo}" is not available here` })
+}
+
+// Nothing found is no answer any more, once the folder has another name or most of the files went somewhere else.
+function shrunk(scan, now, { files }) {
+  const gone = (scan.in ?? []).filter(glob => !files.some(toMatcher(glob)))
+  return { gone, ...(!gone.length && scan.files > 2 && now.files * 2 < scan.files && { fewer: [scan.files, now.files] }) }
 }
 
 function difference(scan, before, now, rules) {

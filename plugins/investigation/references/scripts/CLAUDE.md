@@ -27,7 +27,8 @@
 | [ledger/words.mjs](ledger/words.mjs) | 出力と報告書の用語 |
 | [ledger/files.mjs](ledger/files.mjs) | パスの検査、文字コードの判定、行の切り出し |
 | [ledger/comments.mjs](ledger/comments.mjs) | コメントだけの行の見分け。言語ごとの記号と、ページの中のプログラム |
-| [ledger/mask.mjs](ledger/mask.mjs) | 文書の書き方ごとに、秘密の名前と値を結び付けて伏せる |
+| [ledger/mask.mjs](ledger/mask.mjs) | 文章、変更、環境変数ファイルの秘密を伏せる |
+| [ledger/spans.mjs](ledger/spans.mjs) | 文書の書き方ごとに、秘密の名前と値を結び付ける |
 | [ledger/secrets.mjs](ledger/secrets.mjs) | 名前が秘密を指すか、値が秘密に見えるかの判断 |
 | [ledger/git.mjs](ledger/git.mjs) | フック、filter、通信を止めた Git の参照 |
 | [ledger/copies.mjs](ledger/copies.mjs) | サーバーか手元のフォルダからの複製。通信するのはこの部品だけ |
@@ -43,6 +44,8 @@
 - 通信は `copies.mjs` にだけ書く。ほかの部品が `git` を呼ぶときは、どの転送方式も通らない設定（`git.mjs`）を使う
 - サーバーの種類を足すときは `links.mjs` の `SERVERS` に、アドレスの形を実物で確かめてから足す。知らない種類にはリンクを作らない
 - 確度の規則を変えるときは、[confidence.md](../confidence.md) を先に直し、`store.mjs` の `RULES` を上げる。過去の台帳を開くと、規則が違うことが表示される
+- 引用のまわりの決め方（`place.mjs` の `scopeOf` と `surroundings`）を変えるときは、`READING` を上げる。上げないと、前の版で記録した引用が、変わっていないのに「まわりが変わった」と出る
+- 伏せる書き方を足すときは `spans.mjs`、名前と値の見分けは `secrets.mjs`。公開された大きなリポジトリで新旧を比べ、ふつうの行を伏せていないかを確かめる
 - 台帳の形を変えるときは `FORMAT` を上げ、`store.mjs` の `upgrades` に旧版からの変換を足す。過去の調査を読めなくしない
 - 根拠の種類を足すときは `kinds.mjs` に定義し、取り込みを `capture.mjs`、照合を `recheck.mjs`、表示を `brief.mjs` と `report.mjs`、説明を [ledger.md](../ledger.md) の 3 章と [confidence.md](../confidence.md) の 2 章に足す
 - 問いの型と主張の役割は `fields.mjs` の `CHOICES` に並ぶ。型を足すときは、`level.mjs` の `ANSWER_ROLES`、[types/](../types/CLAUDE.md) の手順、受付のスキルの表に足す。役割を足すときは `level.mjs`、`words.mjs`、[confidence.md](../confidence.md) の 3 章に足す

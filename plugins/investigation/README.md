@@ -18,7 +18,7 @@
 1. 導入する。Claude Code は `/plugin marketplace add https://github.com/dmajima/claude-plugins` と `/plugin install investigation@dmajima-claude-plugins`、Codex は次の節
 2. 調べたいリポジトリを開き、「送料無料になる条件を調べて」のように頼む。手元になければ、依頼にアドレスを書く
 
-調査の記録は、調べたフォルダの `.agent/.local/` に入ります。このフォルダは自分の中身を Git の対象から外すので、差分にもコミットにも出ません。`.gitignore` と `.git` は変わりません。途中で聞かれるのは、答えが変わるほど情報が足りないとき、許可が要るとき（プログラムの実行、チケットへの投稿）、手間のかけ方を選べるとき、「直して」とも頼まれているのに原因が推測のままのときです。
+調査の記録は、始めたフォルダ（手元のリポジトリなら、そのルート）の `.agent/.local/` に入ります。このフォルダは自分の中身を Git の対象から外すので、差分にもコミットにも出ません。`.gitignore` と `.git` は変わりません。最初に、記録に使うスクリプト `ledger.mjs` の許可を求められます。通信しないので、続けて許可してかまいません。ほかに聞かれるのは、答えが変わるほど情報が足りないとき、許可が要るとき（プログラムの実行、チケットへの投稿）、手間のかけ方を選べるとき、「直して」とも頼まれているのに原因が推測のままのときです。
 
 ## Codex CLI
 
@@ -80,20 +80,22 @@ B で導入した場合は、`source` を `{ "source": "directory", "path": "<lo
 
 | 使う場所 | 入れ方 | 違うところ |
 |---|---|---|
-| Claude Code のデスクトップ版（ローカル）、VS Code | ターミナルで入れたものが、そのまま使える。デスクトップ版は、入力欄の横の「+」の「Add plugins」からも入れられる | なし |
+| Claude Code のデスクトップ版（ローカル）、VS Code | ターミナルで入れたものが、そのまま使える。ターミナルを使わないなら、下の「C. 自動更新の有効化」の設定を書いてアプリを開き直し、入力欄の横の「+」の「Add plugins」で選ぶ | なし |
 | Claude Code のクラウド（Web、モバイル、デスクトップ版の Cloud） | [claude.ai のプラグインの画面](https://claude.ai/customize/plugins)で「Add」から `https://github.com/dmajima/claude-plugins` をマーケットプレイスに足し、`investigation` を入れる。次のセッションから使える。端末に入れたものは届かない | 作業フォルダが後で消えるので、報告書の残し方を聞かれる |
 | ChatGPT のデスクトップアプリの Codex | 「[Codex CLI](#codex-cli)」の手順で入れ、アプリを開き直す。出てこなければ、アプリの「Plugins」で `dmajima-codex-plugins` を選ぶ | アドレスから調べるときに、通信の許可を求められる |
-| Codex のクラウド、IDE 拡張 | 調べるリポジトリに同梱する（下）。クラウドには端末に入れたものが届かず、IDE 拡張はプラグインに対応していない | クラウドでは質問できないことがあり、置いた前提が報告に載る |
+| Codex のクラウド、IDE 拡張 | 調べるリポジトリに同梱する（下）。クラウドには端末に入れたものが届かず、IDE 拡張はプラグインに対応していない | クラウドでは質問できないことがあり、置いた前提が報告に載る。アドレスから調べるには、環境の設定で通信を許可しておく |
 
 画面の名前と対応の範囲は、[Claude Code](https://code.claude.com/docs/en/plugins/install) と [Codex](https://learn.chatgpt.com/docs/plugins) の説明書を 2026-12-24 に見て書いたもので、クラウドと Codex のアプリの実際の画面では確かめていません。デスクトップ版のアプリは Node.js を同梱していません。[Node.js](https://nodejs.org/) 22 以上を入れ、アプリを開き直してください。
 
 ### 調べるリポジトリに同梱する
 
-3 つのフォルダと LICENSE を `.claude/`（Codex は `.agents/`）に写してコミットします。更新は写し直しです。
+調べるリポジトリのルートで、次を実行します。1 行目の写し先は、Claude Code なら `.claude`、Codex なら `.agents` です。写したものをコミットして push すると、クラウドにも届きます。更新するときも同じ操作です。Windows では Git Bash で実行します。
 
 ```bash
-git clone --depth 1 https://github.com/dmajima/claude-plugins ../claude-plugins
-mkdir -p .claude/references && cp -r ../claude-plugins/plugins/investigation/{skills,agents,references} .claude/ && cp ../claude-plugins/plugins/investigation/LICENSE .claude/references/
+to=.agents
+git -C ../claude-plugins pull --ff-only || git clone --depth 1 https://github.com/dmajima/claude-plugins ../claude-plugins
+mkdir -p "$to/references" && cp -r ../claude-plugins/plugins/investigation/{skills,agents,references} "$to/"
+cp ../claude-plugins/plugins/investigation/LICENSE "$to/references/"
 ```
 
 始め方は `/orchestrator-investigation 送料無料になる条件`、Codex は `$orchestrator-investigation` です（`investigation:` は付きません）。この形で読み込まれることは、両ホストの CLI で確かめています。
@@ -167,7 +169,7 @@ mkdir -p .claude/references && cp -r ../claude-plugins/plugins/investigation/{sk
 
 ### 報告書
 
-標準以上では、調べたリポジトリの `.agent/.local/work/<作業ID>/report.md` に報告書を残します。「お客様への回答に使える形で」と頼むと、対外回答の下書き（`report-external.md`）も作ります。下書きは、内容と社内の情報が残っていないことを確かめてから使ってください。
+標準以上では、始めたフォルダの `.agent/.local/work/<作業ID>/report.md` に報告書を残します。「お客様への回答に使える形で」と頼むと、対外回答の下書き（`report-external.md`）も作ります。下書きは、内容と社内の情報が残っていないことを確かめてから使ってください。
 
 ## 動作要件
 
@@ -180,9 +182,9 @@ mkdir -p .claude/references && cp -r ../claude-plugins/plugins/investigation/{sk
 ## 安全のために
 
 - **変更しません。** 調査対象のファイル、DB、チケットには書き込みません。プログラムの実行（再現、テスト）とチケットへの投稿は、内容を示して、そのつど許可を得ます
-- **伏せ字には限りがあります。** 台帳と報告書の引用では、`.env` の値、秘密を指す名前（例: `password`、`secret`、`token`、`api_key`、「パスワード」）の値、既知の形のトークンを伏せます。秘密を指す名前が近くにない値、ふつうの語に見えるトークン、ソースの中の氏名は残ります。共有する前に中身を確かめてください
-- **外部に送られるのは検索語です。** 公式資料を調べるとき、検索語が検索サービスに送られます。標準と徹底では、Web の担当に渡す依頼書を検査し、フォルダ名、リモートの所有者、作成者の氏名、リポジトリのパスとファイル名、コミット番号、社内だけで使うアドレスがあれば止めます。紛らわしい語は AI に示して判断させます。リポジトリに現れない社内の名前は見つけられません。即答では、社内の名前を入れないように AI に指示しているだけです
-- **アドレスを渡したリポジトリは、そのサーバーから取得します。** 接続するのは `fetch.mjs` だけで、サーバーには書き込みません。記録に使う `ledger.mjs` は通信しないので、許可の確認で「以後は確認しない」を選んでも、外へ接続する経路にはなりません。Git に保存済みの認証を Git が使います。パスワードやトークンは聞かず、記録もしません
+- **伏せ字には限りがあります。** 台帳と報告書の引用では、`.env` の値、秘密を指す名前（例: `password`、`secret`、`token`、`api_key`、「パスワード」）の値、既知の形のトークンを伏せます。秘密を指す名前が近くにない値、ふつうの語に見えるトークン、決まった言い方でない文の中のふつうの語、ソースの中の氏名は残ります。共有する前に中身を確かめてください
+- **検索サービスに送られるのは検索語です。** AI が読んだ内容は、ふだんどおり、お使いの AI のサービスに送られます。公式資料を調べるときは、それに加えて検索語が検索サービスに送られます。標準と徹底では、Web の担当に渡す依頼書を検査し、フォルダ名、リモートの所有者、作成者の氏名、リポジトリのパスとファイル名、コミット番号、社内だけで使うアドレスがあれば止めます。紛らわしい語は AI に示して判断させます。リポジトリに現れない社内の名前は見つけられません。即答では、社内の名前を入れないように AI に指示しているだけです
+- **アドレスを渡したリポジトリは、そのサーバーから取得します。** 接続するのは `fetch.mjs` だけで、サーバーには書き込みません。別のサーバーへ転送されたら、複製せずに転送先を示します。記録に使う `ledger.mjs` は通信しないので、許可の確認で「以後は確認しない」を選んでも、外へ接続する経路にはなりません。Git に保存済みの認証を Git が使います。パスワードやトークンは聞かず、記録もしません
 - **受け取ったばかりのリポジトリは、外のフォルダから調べてください。** 中で始めると、そのリポジトリの指示ファイルがホストに読み込まれます。外のフォルダで始め、「`<パス>` を調べて」と頼みます
 
 ## 困ったとき
@@ -191,10 +193,9 @@ mkdir -p .claude/references && cp -r ../claude-plugins/plugins/investigation/{sk
 |---|---|
 | 軽い質問なのに時間がかかる | 「ざっと」と付けて頼む |
 | 「確定」にならない | 報告書の「確定でない理由」を見る。リポジトリの外（例: 本番の設定値）を確かめると決まることが多い |
-| `does not show … to this machine` と出る | アドレスの誤りか、読む権限がない。自分のターミナルで `git ls-remote <アドレス>` が通るようにしてから、もう一度頼む |
-| `commands do not reach …` と出る | コマンドの通信が止められている。通信を許可するか、クラウドなら環境の設定で通信先に足す |
+| `does not show …` か `commands do not reach …` と出る | 前者は、アドレスの誤りか、読む権限がない。自分のターミナルで `git ls-remote <アドレス>` が通るようにする。後者は、通信が止められている。通信を許可するか、クラウドなら環境の設定で通信先に足す |
 | `was edited by hand` と出て台帳が開けない | 台帳を手で直した跡がある。元のファイルに戻すか、新しい調査を始める |
-| `lock is held by process …` と出て進まない | 示された番号のプロセスが動いていなければ、作業フォルダの `investigation.json.lock` を消す |
+| `lock is held by process …` と出て進まない | ほかの操作が続いている。別の端末で止まった操作の跡なら、示された `….lock` のフォルダを消す |
 | 報告書を直したい | 「○○を足して」と頼むと、台帳から作り直す。手で直した報告書は上書きされない |
 | 直した後に報告書を作り直せない（`is kept`） | 根拠の箇所が変わったため、直す前の報告書を残している。直った後の状態は「前の調査の続きとして確かめて」と頼む |
 

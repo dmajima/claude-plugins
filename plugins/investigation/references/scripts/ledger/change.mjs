@@ -1,18 +1,25 @@
 // What one commit changed in one file, and whether that change is still there.
-import { decode, InputError, LIMITS, locate, need, readFile, toLines, unify } from './files.mjs'
-import { compare, describe, findLoosely, isAlive, isTelling, linesOf } from './place.mjs'
+import { decode, InputError, LIMITS, locate, natureOf, need, readFile, toLines, unify } from './files.mjs'
+import { aroundOf, compare, describe, findLoosely, isAlive, isTelling, linesOf } from './place.mjs'
 
 export function changeOf(repo, commit, path, encoding) {
   need(!repo.isEdge(commit), `the history of this copy begins with ${commit.slice(0, 8)}, which seems to add every line. What it changed cannot be told without the whole history`)
   // A merge is shown as what it brought into the branch.
-  const show = (...options) => repo.raw('show', '--format=', '-m', '--first-parent', '--no-ext-diff', '--no-textconv', '--no-color', ...options, commit, '--', path)
+  const show = (...options) => repo.raw('show', '--format=', '-m', '--first-parent', '--no-ext-diff', '--no-textconv', '--no-color', ...options, '--end-of-options', commit, '--', path)
   // The rules for secret files look at one name, so a folder must not bring in others.
   const changed = show('--name-only', '-z')?.toString('utf8').split('\0').filter(Boolean) ?? []
-  need(changed.length, `commit ${commit.slice(0, 8)} does not change ${path}`)
+  if (!changed.length) {
+    const others = repo.raw('show', '--format=', '-m', '--first-parent', '--no-ext-diff', '--no-textconv', '--name-only', '-z', '--end-of-options', commit).toString('utf8').split('\0').filter(Boolean), near = others.find(name => name.toLowerCase() === path.toLowerCase())
+    need(false, `commit ${commit.slice(0, 8)} does not change ${path}. ${near ? `Upper and lower case matter: ${near}` : `It changes ${others.slice(0, 5).join(', ')}${others.length > 5 ? ` and ${others.length - 5} more` : ''}`}`)
+  }
   need(changed.length === 1 && changed[0] === path, `"path" must be one file. Below it this commit changes ${changed.slice(0, 5).join(', ')}`)
   // Git writes the path as UTF-8 above the change, which has the encoding of the file.
   const bytes = show('-U2'), body = bytes.indexOf('\n@@') + 1
-  const patch = body ? decode(bytes.subarray(body), encoding) : { text: '' }
+  const side = version => { try { const all = repo.blob(version, path); return all && all.length <= LIMITS.fileBytes ? decode(all, encoding) : null } catch (error) { if (error instanceof InputError) return null; throw error } }
+  const old = body ? side(commit + '^1') : null, now = body ? side(commit) : null, sure = [now, old].find(text => text && !text.lossy)
+  let patch = body ? decode(bytes.subarray(body), encoding) : { text: '' }
+  // A few lines may fit another encoding by chance. The whole file tells which one it is.
+  if (!encoding && sure && patch?.encoding !== sure.encoding) { const again = decode(bytes.subarray(body), sure.encoding); if (!again.lossy) patch = again }
   need(patch, 'cannot decode this change. Give "encoding"')
   const head = unify(bytes.subarray(0, body || bytes.length).toString('utf8')), text = head + unify(patch.text), lines = toLines(text)
   // The sign of each line, and its number in the file: after the commit for "+", before it for "-".
@@ -27,7 +34,7 @@ export function changeOf(repo, commit, path, encoding) {
     if (hunk && !start && /^[+ ]/.test(line)) after++
     if (hunk && !start && /^[- ]/.test(line)) before++
   }
-  return { commit, path, encoding, text, lines, signs, numbers }
+  return { commit, path, encoding, text, lines, signs, numbers, before: old && unify(old.text), after: now && unify(now.text) }
 }
 
 // The line that holds the expected words. What was added says more than what was removed, and both say more than an equal word in the lines around them.
@@ -70,22 +77,29 @@ export function follow(repo, { commit, path, encoding, lines, signs, numbers }, 
   const after = repo.blob(commit, path), before = runs.some(run => run.sign === '-') ? repo.blob(commit + '^1', path) : null, now = present(repo, commit, path)
   // A submodule or a link has no content of its own.
   if ((!after && runs.some(run => run.sign === '+')) || (!before && runs.some(run => run.sign === '-'))) return { nature: 'other', stands: false }
-  const natures = [], stand = runs.map(({ sign, lines: range }) => {
+  const natures = [], around = [], stand = runs.map(({ sign, lines: range }) => {
     const source = sign === '+' ? after : before, content = read(source), all = content.lines, block = all.slice(range[0] - 1, range[1])
     const item = { lines: range, excerpt: block.join('\n'), encoding: content.encoding, ...describe(path, all, all, range, block.join('\n')) }
     natures.push(item.nature)
     const alive = bytes => Boolean(bytes) && isAlive(compare(item, path, bytes, source).state)
-    if (sign === '+') return alive(now)
+    if (sign === '+') {
+      const found = now && compare(item, path, now, source)
+      if (!found || !isAlive(found.state)) return false
+      around.push(aroundOf(path, read(now).lines, found.lines))
+      return true
+    }
     // Some removed words are still there right after the commit, for example where it only indented them. They tell nothing.
     const count = bytes => bytes ? findLoosely(read(bytes).lines, block).length : 0
     return alive(after) || !(alive(now) || (isTelling(item.excerpt) && count(now) > count(after)))
   })
-  return { nature: natures.find(nature => nature === 'code') ?? natures[0], stands: stand.every(Boolean) }
+  // The line in question tells more than the rest of the change around it.
+  const own = runs.findIndex(run => run.sign === signs[hit] && numbers[hit] >= run.lines[0] && numbers[hit] <= run.lines[1]), said = signs[hit] && own >= 0 && natureOf(path, read(signs[hit] === '+' ? after : before).lines, numbers[hit], numbers[hit])
+  return { nature: said || (natures.find(nature => nature === 'code') ?? natures[0]), stands: stand.every(Boolean), ...(around.length && { near: around.join(' ') }) }
 }
 
 // The name that a file got after a commit, when Git can tell.
 export function renamedTo(repo, commit, path) {
-  const names = repo.attempt('diff', '--no-ext-diff', '--no-textconv', '--name-status', '-z', '-M', '--diff-filter=R', commit, 'HEAD')?.toString('utf8').split('\0') ?? []
+  const names = repo.attempt('diff', '--no-ext-diff', '--no-textconv', '--name-status', '-z', '-M', '--diff-filter=R', '--end-of-options', commit, 'HEAD')?.toString('utf8').split('\0') ?? []
   const at = names.findIndex((name, i) => i % 3 === 1 && name === path)
   return at < 0 ? null : names[at + 1]
 }

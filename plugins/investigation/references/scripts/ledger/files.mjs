@@ -1,7 +1,7 @@
 // Paths, decoding and line extraction. Read-only with respect to the investigated files.
 import { createHash } from 'node:crypto'
-import { lstatSync, readFileSync, realpathSync } from 'node:fs'
-import { extname, isAbsolute, join, relative, sep } from 'node:path'
+import { lstatSync, readFileSync, readlinkSync, realpathSync } from 'node:fs'
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { commentsIn, kindName } from './comments.mjs'
 
 export class InputError extends Error {}
@@ -11,6 +11,30 @@ export function need(ok, message) {
 export const digest = data => createHash('sha256').update(data).digest('hex')
 
 export const LIMITS = { lines: 60, chars: 4000, logLines: 20, fileBytes: 5 * 1024 * 1024, taskBytes: 500 * 1024 * 1024 }
+
+// Windows sends the name of the user and a hash of the password to a computer that a path names. Slashes of both kinds lead there.
+const device = /^(?:[\\/]{2}[?.]|[\\/]\?\?)[\\/]+/
+export function computerIn(path) {
+  if (device.test(path)) { const rest = path.replace(device, ''); return /^[a-z]:(?:[\\/]|$)/i.test(rest) ? null : /^unc[\\/]+([^\\/]+)/i.exec(rest)?.[1].toLowerCase() ?? '?' }
+  const name = /^[\\/]{2,}([^\\/]+)/.exec(path)?.[1].toLowerCase() ?? null
+  return /^wsl(?:\$|\.localhost)$/.test(name) ? null : name
+}
+// A link on the way leads there as well, so look at every step without following it. Null when the path stays on this machine.
+export function serverOf(path, steps = 0) {
+  if (process.platform !== 'win32') return null
+  const full = resolve(path), named = steps > 20 ? '?' : computerIn(path) ?? computerIn(full)
+  if (named) return named
+  const parts = full.split(sep)
+  for (let i = 1; i < parts.length; i++) {
+    const at = parts.slice(0, i + 1).join(sep)
+    let target
+    try { target = lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() && readlinkSync(at) } catch { continue }
+    if (target) return serverOf(join(resolve(dirname(at), target), ...parts.slice(i + 1)), steps + 1)
+  }
+  return null
+}
+// Where the user has opened the session is the user's own choice. Another computer is not, when only a text names it.
+export const isNear = path => { const server = serverOf(path); return !server || server === serverOf('.') }
 
 // Notes arrive as JSON, where "src\bin" silently becomes a control character.
 export function cleanPath(value) {
@@ -39,15 +63,31 @@ export function locate(root, value) {
   return { path: inner.split(sep).join('/'), full, info: lstatSync(full) }
 }
 
+// The same question for many files at once: does a link stand anywhere above this folder?
+export function linkFinder(root) {
+  const known = new Map([['.', false]])
+  return function behindLink(dir) {
+    if (!known.has(dir)) known.set(dir, lstatSync(join(root, dir)).isSymbolicLink() || behindLink(dirname(dir)))
+    return known.get(dir)
+  }
+}
+
 // Environment files show which keys are set, never their values.
-const example = /(?:^|[.-])(?:example|sample|template|dist|defaults?)(?:\.env)?$/
+const example = /(?:^|[._-])(?:example|sample|template|dist|defaults?)(?:\.env)?$/
 const nameOf = path => path.split('/').at(-1).toLowerCase().replace(/[. ]+$/, '')
-export const isEnvFile = path => /^(?:\.env(?:rc|\..+)?|.+\.env)$/.test(nameOf(path)) && !example.test(nameOf(path))
-export const hideValues = text => text.split('\n').map(line => {
-  const match = /^(\s*#?\s*(?:export\s+)?[\w.]+\s*=)(.*)$/.exec(line)
-  if (match) return match[1] + (match[2].trim() ? '****' : '')
-  return /^\s*(?:#|$)/.test(line) ? line : '****'
-}).join('\n')
+export const isEnvFile = path => /^(?:\.env(?:rc|~|[._-].+)?|.+\.env|env\.(?:prod(?:uction)?|stag(?:ing|e)|stg|dev(?:elopment)?|local|test)(?:\..+)?)$/.test(nameOf(path)) && !example.test(nameOf(path))
+export function hideValues(text) {
+  let open = null
+  return text.split('\n').map(line => {
+    // A value in quotation marks may go on over the next lines.
+    if (open) { if (line.includes(open)) open = null; return line.trim() ? '****' : line }
+    const [, name, value] = /^(\s*#?\s*(?:export\s+)?[\w.]+\s*=)(.*)$/.exec(line) ?? []
+    if (name === undefined) return /^\s*(?:#|$)/.test(line) ? line : '****'
+    const [, mark, rest] = /^\s*(["'`])(.*)$/.exec(value) ?? []
+    if (mark && !rest.replaceAll('\\' + mark, '').includes(mark)) open = mark
+    return name + (value.trim() ? '****' : '')
+  }).join('\n')
+}
 export function isSecretFile(path) {
   const name = nameOf(path)
   return /\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx|tfstate(?:\.backup)?)$/.test(name) || /(?:^|\/)(?:\.docker\/config\.json|\.kube\/config)$/i.test(path) ||
@@ -147,13 +187,15 @@ export function sliceLines(bytes, from, to, margin = 200) {
   return { bytes: bytes.subarray(start, end), first }
 }
 
-const documents = new Set('md markdown mdx txt text rst adoc asciidoc org log'.split(' '))
+const documents = new Set('md markdown mdx txt text rst adoc asciidoc org log tex ltx textile wiki rtf puml plantuml pu wsd mmd mermaid drawio dot gv bpmn'.split(' '))
+// A page, a table or an API description in a folder of documents says what was meant. A program there runs all the same.
+const shelf = /^(?:(?!(?:src|app|lib|web|www|public|views?|pages|templates?|resources|static)\/)[^/]+\/)?(?:docs?|documents?|documentation|manuals?|設計[^/]*|仕様[^/]*|要件[^/]*|資料|文書|ドキュメント|マニュアル)\//i, paper = new Set('html htm xml svg csv tsv json yaml yml ipynb'.split(' '))
 // A document or a comment shows intent. Only what runs shows behaviour.
 export function natureOf(path, lines, from = 1, to = lines.length) {
   const name = path.split('/').at(-1).toLowerCase(), ext = kindName(path)
   // Tools read these, whatever their ending says.
   if (/^(?:cmakelists|robots|(?:.*[-_.])?(?:requirements|constraints)(?:[-_.].*)?)\.txt$/.test(name)) return 'code'
-  if (documents.has(ext) || /^(?:readme|license|changelog|contributing|authors|notice)$/.test(ext)) return 'document'
+  if (documents.has(ext) || (paper.has(ext) && shelf.test(path)) || /^(?:readme|license|changelog|contributing|authors|notice)$/.test(ext)) return 'document'
   // Nothing loads an example or a leftover copy.
   if (/\.(?:example|sample|bak|orig|old)(?:\.[a-z0-9]+)?$/.test(name)) return 'document'
   const silent = commentsIn(path, lines), written = lines.flatMap((line, i) => i >= from - 1 && i < to && line.trim() ? [i] : [])

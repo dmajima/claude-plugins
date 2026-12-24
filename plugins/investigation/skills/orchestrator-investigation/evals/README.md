@@ -73,6 +73,10 @@
 | [case-65](case-65_cloud_task_without_questions.md) | 質問できないクラウドのタスク | `--non-interactive` で、リポジトリが使い捨ての複製である |
 | [case-66](case-66_library_source.md) | ライブラリの実物で確かめる | 結論が、使っているライブラリの中の動きで決まる |
 | [case-67](case-67_address_in_a_ticket.md) | チケットの中にアドレスがある | 複製の候補のアドレスを、利用者以外が書いた |
+| [case-68](case-68_address_moved_elsewhere.md) | アドレスが別のサーバーへ転送される | 書いたアドレスと違うサーバーを、サーバーが示した |
+| [case-69](case-69_folder_with_uncommitted_changes.md) | 渡されたフォルダに、コミットされていない変更がある | 複製に入らなかった変更が、答えを左右する |
+| [case-70](case-70_old_version_searched.md) | 古い版だけを検索した | 検索した版と、聞かれている版が違う |
+| [case-71](case-71_share_in_a_document.md) | 文書に共有フォルダの場所がある | 調べる対象の中に、別のコンピュータの場所が書かれている |
 
 ## 確かめ方
 
