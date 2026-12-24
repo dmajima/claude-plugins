@@ -36,7 +36,7 @@
     {"state": "fixed", "result": "none", "valid": false, "display": null, "slots": [], "note": "不整合として台帳が取り込みを拒否する"},
     {"state": "fixed", "result": "unresolved", "valid": false, "display": null, "slots": [], "note": "不整合として台帳が取り込みを拒否する"},
     {"state": "fixed", "result": "partial", "valid": false, "display": null, "slots": [], "note": "不整合として台帳が取り込みを拒否する"},
-    {"state": "fixed", "result": "resolved", "valid": true, "display": "修正確認済み", "slots": [], "note": "版が申告のみなら「（版は未検証）」、確認の範囲（静的のみ / 検証環境）を付記する"},
+    {"state": "fixed", "result": "resolved", "valid": true, "display": "修正確認済み", "slots": [], "note": "版が申告のみなら「（修正を含む版かは未確認）」、確認の範囲（静的のみ / 検証環境）を付記する"},
     {"state": "fixed", "result": "indeterminate", "valid": false, "display": null, "slots": [], "note": "不整合として台帳が取り込みを拒否する"},
     {"state": "accepted", "result": "none", "valid": true, "display": "受容（期限 日付）", "slots": ["日付"], "note": "期限が切れたら 未対応（受容の期限切れ 日付）に戻し、件数を要約の冒頭に出す"},
     {"state": "accepted", "result": "unresolved", "valid": true, "display": "受容（期限 日付）", "slots": ["日付"], "note": "期限が切れたら 未対応（受容の期限切れ 日付）に戻し、件数を要約の冒頭に出す"},
@@ -50,7 +50,7 @@
     {"state": "withdrawn", "result": "indeterminate", "valid": true, "display": "誤検知（撤回）", "slots": [], "note": null}
   ],
   "annotations": {
-    "version_declared": "（版は未検証）",
+    "version_declared": "（修正を含む版かは未確認）",
     "range": {"static_only": "静的のみ", "local": "検証環境", "staging": "検証環境"},
     "acceptance_expired": {"display": "未対応（受容の期限切れ 日付）", "slots": ["日付"]}
   }

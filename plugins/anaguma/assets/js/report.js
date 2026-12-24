@@ -190,6 +190,28 @@
     reveal();
   }
 
+  // ---- 横に送る表 ----
+
+  // 幅が足りずに横に送る表だけ、キーボードでも送れるようにする
+  function reachable() {
+    all(".scroll").forEach(function (box) {
+      if (box.scrollWidth > box.clientWidth + 1) {
+        box.setAttribute("tabindex", "0");
+        box.setAttribute("role", "region");
+        box.setAttribute("aria-label", "表（横に送れます）");
+      } else {
+        box.removeAttribute("tabindex");
+        box.removeAttribute("role");
+        box.removeAttribute("aria-label");
+      }
+    });
+  }
+  window.addEventListener("resize", reachable);
+  all("details").forEach(function (node) {
+    node.addEventListener("toggle", reachable);
+  });
+  reachable();
+
   // ---- 印刷 ----
 
   var closed = [];
@@ -316,9 +338,9 @@
   var entries = entriesOf(toc.querySelector("ol"));
   var current = null;
   var waiting = false;
-  // 目次の項目の名前（マスの頭文字と読み上げの文を除いた、番号と題名）
+  // 目次の項目の名前（マスの頭文字と読み上げの文を除いた、番号と題名。指摘は「指摘 1 …」になる）
   function nameOf(link) {
-    var parts = all("span:not(.sq):not(.vh)", link).map(function (node) {
+    var parts = all(":scope > span:not(.sq):not(.vh)", link).map(function (node) {
       return node.textContent;
     });
     return parts.length ? parts.join(" ") : link.textContent;

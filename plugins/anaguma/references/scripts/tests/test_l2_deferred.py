@@ -5,7 +5,7 @@
 #   固定文 FT-M を出し、静的の再検査は続け、報告書の診断範囲に「顧客の動的確認: 未対応」が出る
 # - AC-49 CVSS の自己評価: 自社コードの指摘に CVSS の数値・ベクトルが無く、凡例に「この版は CVSS の自己評価を出しません」、
 #   依存の勧告は照会元の値を「未検算」で示す。エージェントが数値の欄を足した出力は取り込まない（再発行の後に通る出力だけ）
-# - AC-50 設定監査の P2・P3: 版の範囲外の P2 は「対象外（この版では未対応）」と「手動確認が必要」、P3 は「リポジトリの内容から判定できない
+# - AC-50 設定監査の P2・P3: 版の範囲外の P2 は「対象外（この診断では扱わない）」と「手動確認が必要」、P3 は「リポジトリの内容から判定できない
 #   項目」（対象外）。観点表に P2・P3 の項目を足しても同じ（観点表は報告書の段の間だけメモリの写しにする）
 # - AC-51 seed 外の言語と未対応の lockfile: seed 外の言語のファイルは OUT_OF_RELEASE_SCOPE（細目: 調べるパターンの無い言語）、その指摘の指紋の
 #   symbol は空。版が対応しない lockfile は OUT_OF_RELEASE_SCOPE（UNSUPPORTED_FORMAT は使わない）、版が対応する形式の壊れた
@@ -31,6 +31,7 @@ if HERE not in sys.path:
 import l2lib  # noqa: E402
 from core import fixedtext, knowledge, reasons  # noqa: E402
 from fixtures import build_repos  # noqa: E402
+from ledger import coverage  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
 from report import report_render, sections  # noqa: E402
 from stubs import replay_server as rs  # noqa: E402
@@ -51,7 +52,7 @@ JAVA = (
 JAVA_QUOTE = 'String q = "SELECT * FROM t WHERE id = " + args[0];'
 CVSS_VECTOR = re.compile(r"CVSS:[0-9]")
 COVERAGE_ROW = re.compile(r"^\| (VP-[A-Z0-9-]+) \| .*? \| ([^|]+?) \| ([^|]+?) \|$")
-OUT_OF_RELEASE = "対象外（この版では未対応）"
+OUT_OF_RELEASE = "対象外（この診断では扱わない）"
 MANUAL = "手動確認が必要"
 OUTSIDE = "リポジトリの内容から判定できない項目"
 
@@ -183,7 +184,7 @@ class SelfCvss(unittest.TestCase):
             self.assertTrue(own and deps)
             summary, detail = own_reports(flow)
             self.assertIn(report_render.CVSS_LEGEND, detail)
-            self.assertIn("自社のコードと設定: 決定表（影響と前提条件・露出・扱うデータ）で決めています。本プラグインの基準（影響と前提条件）による自己評価です。", detail)
+            self.assertIn("決め方（対象のコードと設定）: 影響と前提条件・露出・扱うデータの 3 つから、決定表で決めています。本プラグインの基準（影響と前提条件）による自己評価です。", detail)
             for finding in own:
                 self.assertNotIn("cvss", repr(finding.get("severity")).lower())
                 # 親（影響・対策など）と、どの該当箇所にも出さない
@@ -238,7 +239,7 @@ class ConfigP2P3(unittest.TestCase):
             outside = outside[:outside.index("\n#### ", 4)]
             for vid in p3_ids:
                 with self.subTest(id=vid):
-                    self.assertNotEqual((rows.get(vid) or ("",))[0], "異常なし")
+                    self.assertNotEqual((rows.get(vid) or ("",))[0], coverage.LABELS["clean"])
                     self.assertRegex(outside, r"(?m)^- %s .+" % re.escape(vid), vid)
             self.assertRegex(summary, r"\| %s \| [0-9]+ 項目 \| 対象外（診断項目の数とは別） \|" % OUTSIDE)
         finally:
@@ -269,17 +270,17 @@ class UnsupportedInputs(unittest.TestCase):
             self.assertEqual(java[0]["location"]["symbol"], "", "seed 外の言語の指紋の symbol は空")
             summary, detail = own_reports(flow)
             for text in (summary, detail):
-                self.assertIn("| この版で未対応の言語のファイル | 2 件 | 対象外 |", text)
-                self.assertIn("| この版で未対応の形式の依存の記録 | 1 ファイル | 対象外 |", text)
+                self.assertIn("| この診断で扱わない言語のファイル | 2 件 | 対象外 |", text)
+                self.assertIn("| この診断で扱わない形式の依存の記録 | 1 ファイル | 対象外 |", text)
             self.assertIn("理由コード: OUT_OF_RELEASE_SCOPE（細目: 調べるパターンの無い言語）", detail)
-            deferred = detail[detail.index("- この版で未対応の形式の依存の記録: 1 ファイル（対象外）"):]
+            deferred = detail[detail.index("- この診断で扱わない形式の依存の記録: 1 ファイル（対象外）"):]
             deferred = deferred[:deferred.index("- 読めない依存の記録")]
             self.assertNotIn("UNSUPPORTED_FORMAT", deferred, "版が対応しない形式に UNSUPPORTED_FORMAT を使っています")
             self.assertIn("- 読めない依存の記録: 1 件", detail)
             for line in detail.splitlines():
                 match = COVERAGE_ROW.match(line)
                 if match and match.group(1) in ("VP-SQL-05", "VP-INC-SC-01", "VP-INC-FW-01"):
-                    self.assertNotEqual(match.group(2).strip(), "異常なし", line)
+                    self.assertNotEqual(match.group(2).strip(), coverage.LABELS["clean"], line)
         finally:
             flow.close()
 

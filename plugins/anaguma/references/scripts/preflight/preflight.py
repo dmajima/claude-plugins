@@ -962,7 +962,7 @@ RECORD = schema.Obj(
 
 
 def report_notes(decision, compare_result):
-    """報告書の冒頭の固定注記の材料（FT-K1: cwd が対象の配下で実行した。FT-K2: 非対話で基準と一致して続行した）"""
+    """報告書の留意事項の注記の材料（FT-K1: cwd が対象の配下で実行した。FT-K2: 非対話で基準と一致して続行した）"""
     notes = []
     if decision["position"] == POSITION_INSIDE:
         notes.append("FT-K1")

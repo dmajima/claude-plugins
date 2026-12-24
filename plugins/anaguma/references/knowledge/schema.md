@@ -130,7 +130,7 @@
 | `fetch_urls`・`fetch_urls_status`・`extract` | 自動点検で取得する URL と、その検証の状態と、取り出す欄の ID（`extract_ids` の ID。無ければ空） |
 | `terms_checked`・`terms_status`・`terms_urls` | 根拠の確認: 利用条件を確かめた日・状態（確認済み・停止を確認 など）・規約と根拠の URL |
 | `use`・`use_scope`・`use_conditions` | 許容する用途: `fit`（適合）・`conditional`（条件付き適合）・`reference_only`（参考のみ）・`on_hold`（保留）・`rejected`（不採用）と、判定した使い方・条件の要約。判定は `use_scope` の使い方に限る。`on_hold`・`rejected` の出典は `auto_check` を true にしない（knowledge_lint） |
-| `report_notice` | 報告書の「出典とデータ源」に出す出典の表示（CVSS・EPSS・GitHub Advisory・OSV・KEV・警察庁の統計。IPA の資料は AI 要約の注記を報告書が足す） |
+| `report_notice` | 報告書の「参照資料」に出す出典の表示（CVSS・EPSS・GitHub Advisory・OSV・KEV・警察庁の統計。IPA の資料は AI 要約の注記を報告書が足す） |
 | `affects` | 影響する参照（資産のファイルや、本フォルダ以外の参照。参考のみ・不採用で使わない出典は空） |
 
 ## スクリプトの論理名との対応

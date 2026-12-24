@@ -1,6 +1,6 @@
-# 報告書の文の部品の試験: 観点ごとの「想定される影響」（report/consequences.py）と、利用者の端末の場所を文から外す部品
-# （report/local_paths.py）・章立て（report/outline.py）
-# - 影響の文は、この版で判定するどの観点にもあり、観点表に無い ID が残っていない。断定しない形で、短い
+# 報告書の文の部品の試験: 観点ごとの指摘の題名と「想定される影響」（report/consequences.py）と、利用者の端末の場所を文から外す部品
+# （report/local_paths.py）・章立て（report/outline.py）・報告書に出る資料の文の語
+# - 題名と影響の文は、この版で判定するどの観点にもあり、観点表に無い ID が残っていない。影響は断定しない形で、短い。題名は問題の名前にする
 # - 端末の場所は、区切りと大文字小文字とドライブの綴りが違っても外す。似た名前の別の場所・相対パス・URL は変えない
 import sys
 
@@ -17,8 +17,9 @@ _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS, os.path.dirname(_TESTS)]
 
-from core import fixedtext, knowledge  # noqa: E402
-from report import consequences, local_paths, mask, outline, parts  # noqa: E402
+import test_report_render as trr  # noqa: E402
+from core import fixedtext, knowledge, reasons  # noqa: E402
+from report import consequences, findings, local_paths, mask, outline, parts, sections  # noqa: E402
 
 
 class Consequences(unittest.TestCase):
@@ -26,9 +27,11 @@ class Consequences(unittest.TestCase):
         items = dict((item["id"], item) for item in knowledge.items("viewpoints"))
         judged = [vid for vid, item in items.items() if item.get("release") == "0.1.0" and item.get("coverage_scope") == "audit"]
         self.assertGreater(len(judged), 50)
-        self.assertEqual([vid for vid in judged if consequences.of(vid) is None], [])
-        self.assertEqual(sorted(set(consequences.CONSEQUENCES) - set(items)), [])
-        self.assertIsNone(consequences.of("VP-NONE-01"))
+        for table, find in ((consequences.CONSEQUENCES, consequences.of), (consequences.NAMES, consequences.name_of)):
+            self.assertEqual([vid for vid in judged if find(vid) is None], [])
+            self.assertEqual(sorted(set(table) - set(items)), [])
+            self.assertIsNone(find("VP-NONE-01"))
+        self.assertEqual(sorted(set(consequences.FIRST_STEPS) - set(judged)), [])
 
     def test_texts_are_short_and_do_not_assert(self):
         for vid, text in consequences.CONSEQUENCES.items():
@@ -37,10 +40,49 @@ class Consequences(unittest.TestCase):
                 self.assertLessEqual(len(text), 80)
                 self.assertEqual(text, " ".join(text.split()))
                 self.assertEqual(mask.mask(text), text)
+        # 指摘の題名は、問題の名前（確かめることの名前・問いの形・文にしない）。重ならず、一覧と目次で読める長さにする
+        for vid, name in consequences.NAMES.items():
+            with self.subTest(viewpoint=vid):
+                self.assertLessEqual(len(name), 40)
+                self.assertEqual(name, " ".join(name.split()))
+                self.assertNotRegex(name, "か$|する$|。|ヶ条|の使い方$|の選択$|の検証$")
+                self.assertEqual(mask.mask(name), name)
+        self.assertEqual(len(set(consequences.NAMES.values())), len(consequences.NAMES))
         # 断りは、起きることを確かめていないと書く。検証環境で再現した指摘があるときは、それを除く
         self.assertTrue(consequences.caveat().startswith("想定される影響は、一般的な説明です。"))
         self.assertTrue(consequences.caveat().endswith("この対象で実際に起きるかは確認していません"))
         self.assertTrue(consequences.caveat(True).endswith("この対象で実際に起きるかは、検証環境で再現したもののほかは確認していません"))
+
+
+class Words(unittest.TestCase):
+    """報告書に出る資料の文（観点表・理由コード・固定文・表示のラベル）に、使わないと決めた語（test_report_render の OLD_WORDS）が無い"""
+
+    def test_viewpoints(self):
+        """題名はどの項目も出る。説明・対策・確認方法・出典は、判定する項目と、リポジトリの内容から判定できない項目の分が出る"""
+        for item in knowledge.items("viewpoints"):
+            shown = item.get("coverage_scope") == "fixed_note" or (item.get("release") == "0.1.0" and item.get("coverage_scope") == "audit")
+            for name in ("title", "detection", "fix", "verify", "attribution") if shown else ("title",):
+                with self.subTest(viewpoint=item["id"], field=name):
+                    self.assertIsNone(trr.OLD_WORDS.search(item.get(name) or ""), item.get(name))
+
+    def test_labels_and_reasons(self):
+        texts = [fixedtext.get(ft) for ft in trr.SUMMARY_FT + trr.DETAIL_FT + ("FT-E1", "FT-E2", "FT-K1", "FT-K2", "FT-L", "FT-M.customer")]
+        texts += [text for table in (sections.TERMS, sections.CONFIDENCE_MEANINGS, sections.STATE_MEANINGS) for row in table for text in row]
+        texts += list(sections.LIST_GROUPS) + [sections.ORDER_NOTE, sections.NUMBER_NOTE, sections.TOOLS_TEXT, sections.COMPROMISED_NOTE, sections.COMPROMISED_EMPTY_NOTE]
+        texts += list(findings.COMMON_NOTES) + [findings.DEPS_TRACED, findings.DEPS_UNSEEN] + list(findings.BASIS_LABELS.values()) + list(findings.DECISION_LABELS.values())
+        book = reasons.book()
+        # OUT_OF_SCOPE は、送信の宛先が承認した範囲の外という意味で、診断範囲の話ではない
+        texts += [book.get(code)[key] for code in book.by_code for key in ("what", "next") if code != "OUT_OF_SCOPE"]
+        for text in texts:
+            with self.subTest(text=text[:40]):
+                self.assertIsNone(trr.OLD_WORDS.search(text), text)
+                self.assertNotIn("助言を", text.replace("法的助言", ""))
+
+    def test_unsupported_and_open_are_different_words(self):
+        """「未対応」は指摘の状態だけに使う。この診断で扱わない物は「扱わない」と書く（直していない物と読み違えないように）"""
+        self.assertEqual([term for term, _meaning in sections.STATE_MEANINGS if "未対応" in term], ["未対応"])
+        for text in (sections.CUSTOMER_DYNAMIC_LINE, sections.ATTENTION_HEAD, sections.SUPPRESSION_HEAD) + tuple(name for name, _meaning in sections.TERMS):
+            self.assertNotIn("未対応", text)
 
 
 class Markdown(unittest.TestCase):

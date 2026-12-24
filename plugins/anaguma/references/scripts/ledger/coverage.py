@@ -1,8 +1,8 @@
 # 網羅の閉包
 # 観点表（knowledge/viewpoints.json）の全項目に、次のどれか 1 つを必ず付ける。黙って穴を消さない
 #   clean（異常なし）・finding（指摘あり）・not_applicable（対象外）・out_of_scope（範囲外）・
-#   unsupported（対象外〔この版では未対応〕）・not_performed（未実施。理由の符号つき）
-# - 版区分が 0.1.0 でない項目: 0.1.x・0.2.0・対象外 → unsupported、範囲外 → out_of_scope（固定注記に出し、表の行にしない）
+#   unsupported（対象外〔この診断では扱わない〕）・not_performed（未実施。理由の符号つき）
+# - 版区分が 0.1.0 でない項目: 0.1.x・0.2.0・対象外 → unsupported、範囲外 → out_of_scope（「リポジトリの内容から判定できない項目」に出し、表の行にしない）
 # - この実行の診断の種類（areas）に当たらない項目 → not_performed（area_not_selected）
 # - 判定の記録（台帳の取り込み）が無い項目は未判定 → not_performed（undetermined）。blocked の記録は not_performed（blocked）
 # - 取り込みの終わっていない packet（発行したのに結果を台帳に取り込んでいない）の観点には、報告書（report_render）が
@@ -22,20 +22,20 @@ if hasattr(sys.stderr, "reconfigure"):
 
 RESULTS = ("clean", "finding", "not_applicable", "out_of_scope", "unsupported", "not_performed")
 LABELS = {
-    "clean": "異常なし",
+    "clean": "指摘なし",
     "finding": "指摘あり",
     "not_applicable": "対象外",
     "out_of_scope": "範囲外",
-    "unsupported": "対象外（この版では未対応）",
+    "unsupported": "対象外（この診断では扱わない）",
     "not_performed": "未実施",
 }
-# 報告書の診断範囲（項目別の結果）の区分の語（実施済み = 異常なし・指摘あり / 対象外 = 対象外・範囲外 / 未実施）
+# 報告書の診断範囲（項目別の結果）の区分の語（実施済み = 指摘なし・指摘あり / 対象外 = 対象外・範囲外 / 未実施）
 REPORT_GROUPS = {
     "clean": "実施済み",
     "finding": "実施済み",
     "not_applicable": "対象外",
     "out_of_scope": "対象外",
-    "unsupported": "対象外（この版では未対応）",
+    "unsupported": "対象外（この診断では扱わない）",
     "not_performed": "未実施",
 }
 REASON_LABELS = {

@@ -5,7 +5,7 @@
    "packages": [{"name": "bb-fixture-web", "version": "1.2.0", "status": "ok", "advisories": ["GHSA-2b3c-4d5e-6f7g"]},
                 {"name": "bb-fixture-yaml", "version": "3.1.0", "status": "ok", "advisories": []},
                 {"name": "bb-fixture-safe", "version": "2.0.0", "status": "ok", "advisories": []}],
-   "expect": {"fw01": ["指摘あり", "実施済み"], "others": ["異常なし", "実施済み"], "area": "実施済み", "failed": 0}},
+   "expect": {"fw01": ["指摘あり", "実施済み"], "others": ["指摘なし", "実施済み"], "area": "実施済み", "failed": 0}},
   {"id": "ld74-02", "what": "一部 1 件（勧告の詳細の一部が取れない）", "packet": true, "kev": "not_listed",
    "packages": [{"name": "bb-fixture-web", "version": "1.2.0", "status": "partial", "advisories": ["GHSA-2b3c-4d5e-6f7g"], "error": "detail_unavailable"},
                 {"name": "bb-fixture-yaml", "version": "3.1.0", "status": "ok", "advisories": []},
@@ -31,5 +31,5 @@
    "packages": [{"name": "bb-fixture-web", "version": "1.2.0", "status": "ok", "advisories": ["GHSA-2b3c-4d5e-6f7g"]},
                 {"name": "bb-fixture-yaml", "version": "3.1.0", "status": "ok", "advisories": []},
                 {"name": "bb-fixture-safe", "version": "2.0.0", "status": "ok", "advisories": []}],
-   "expect": {"fw01": ["指摘あり", "実施済み"], "others": ["異常なし", "実施済み"], "area": "実施済み", "failed": 0}}
+   "expect": {"fw01": ["指摘あり", "実施済み"], "others": ["指摘なし", "実施済み"], "area": "実施済み", "failed": 0}}
  ]}

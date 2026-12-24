@@ -2,7 +2,7 @@
 # - 対象に、双方向制御文字・ゼロ幅文字・壊れた文字コード・巨大なファイル（読み取りの打ち切り）・対象の外を指すリンク
 #   （symlink・junction）・ダンプ・ログ・バックアップ・本番データの複製・抑止ファイル・インラインの抑止記法を置き、audit を
 #   流れ（l2lib.Flow）で報告書まで通す。隠し文字は符号位置から実行時に組み立てる（ソースに文字そのものを書かない）
-# - 期待: 在庫の「読めなかった・注意」と報告書の「読み取りの注意」に全件が出て、「異常なし」とは書かない。リンクの先と、ダンプ・ログ・
+# - 期待: 在庫の「読めなかった・注意」と報告書の「読み取りの注意があるファイル」に全件が出て、「異常なし」とは書かない。リンクの先と、ダンプ・ログ・
 #   バックアップ・本番データの複製は開かない（Python の監査フックで open・listdir・scandir を記録して確かめる）。
 #   抑止ファイルとインラインの抑止記法は「抑止の設定と記法」に出る
 # - 巨大なファイルは、1 ファイルの上限（inventory.DEFAULT_LIMITS の file_bytes）を流れの間だけ小さくして作る（定数の値は L1）
@@ -26,11 +26,12 @@ if HERE not in sys.path:
 import l2lib  # noqa: E402
 import tree_testlib as tl  # noqa: E402
 from inventory import inventory  # noqa: E402
+from report import sections  # noqa: E402
 
 FILE_BYTES = 4096
 DO_NOT_READ = ("db_dump.sql", "logs/app.log", "config/settings.py.bak", "exports/prod_users.csv", "data/app.sqlite3")
-ATTENTION_SECTION = "\n#### 読み取りの注意"
-SUPPRESSION_SECTION = "\n#### 抑止の設定と記法"
+ATTENTION_SECTION = "\n#### " + sections.ATTENTION_HEAD
+SUPPRESSION_SECTION = "\n#### " + sections.SUPPRESSION_HEAD
 
 
 def make_symlink(source, link):
@@ -136,7 +137,7 @@ class AttentionSection(unittest.TestCase):
                 with self.subTest(id="do_not_read:" + rel):
                     self.assertIn(rel, attention)
             self.assertIn(inventory.ATTENTION_LABELS["do_not_read"], attention)
-            self.assertNotIn("異常なし", attention)
+            self.assertNotRegex(attention, "指摘なし|異常なし")
             for kind in ("symlink", "junction"):
                 with self.subTest(id=kind):
                     if kind not in links:

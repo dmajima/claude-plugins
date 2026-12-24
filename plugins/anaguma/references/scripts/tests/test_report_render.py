@@ -68,13 +68,14 @@ SUMMARY_HEADS = ["全体の状況", "優先対応事項", "留意事項", "件�
 SUMMARY_FT = ("FT-F2", "FT-R1", "FT-R2", "FT-C1", "FT-C2", "FT-C3")
 # 表の見出し（初めの 2 列）→ 省略しない列。ほかの列と、ここに無い表のセルは 40 字以内
 UNCUT_COLUMNS = {
-    ("番号", "指摘と該当箇所"): 1, ("項目", "内容"): 1, ("指摘 ID", "診断項目・勧告"): 1, ("指摘 ID", "題名"): 1, ("ID", "診断項目"): 1, ("用語", "意味"): 1, ("確度", "意味"): 1,
-    ("状態", "意味"): 1,
+    ("番号", "指摘と該当箇所"): 1, ("項目", "内容"): 1, ("指摘 ID", "内容"): 1, ("該当箇所", "指摘 ID"): 2, ("診断項目 ID", "診断項目"): 1, ("用語", "意味"): 1, ("確度", "意味"): 1,
+    ("状態", "意味"): 1, ("ファイル", "注意"): 0,
 }
 # 報告書では使わない語（同じ物の別の名前と、内部の名前）。利用者と決めた語は 該当箇所・推定・未実施・対象外・受容・診断項目・診断範囲・指摘 ID
 OLD_WORDS = re.compile(
     r"直っていない|直す場所|確かめてから直す|これから確かめる|人の確認待ち|見送った|受容済み|調べていない|調べた範囲|見えない範囲|範囲外|網羅の状況|注記付き|観点|台帳の ID|"
-    r"誰が|放置したとき|修正が入った版（|起こり得ること|直し方|確かめ方|の担当者。|まず直すこと|エージェントの案|エージェントの説明"
+    r"誰が|放置したとき|修正が入った版（|起こり得ること|直し方|確かめ方|の担当者。|まず直すこと|エージェントの案|エージェントの説明|異常なし|別のエージェント|"
+    r"この版で未対応|静的所見|版は未検証|承諾の参照|(?<!法的)助言"
 )
 DETAIL_FT = ("FT-F1", "FT-R1", "FT-R2", "FT-C1", "FT-C2", "FT-C3", "FT-D1", "FT-D2", "FT-D3", "FT-D4")
 # 総合判定の語（固定文 FT-C1 の「安全の証明ではありません」や、IPA の資料名の「安全な〜」は判定の語ではない）
@@ -459,7 +460,7 @@ class RenderTable(unittest.TestCase):
         heads = [html.unescape(re.sub("<[^>]+>", "", head)) for head in re.findall(r'<h2>(.*?)</h2>|<h3 id="[a-z]+">(.*?)</h3>', page[page.index('<section') :]) for head in head if head]
         self.assertEqual(heads, [line for chapter, names in CHAPTERS for line in (chapter,) + names])
         # 診断担当者だけが使う物は、詳細にだけ出す: 理由コード・検証 7 問の結果・観点表の説明文
-        for absent in ("理由コード", findings_mod.GATES_LABEL, findings_mod.DETECTION_LABEL, findings_mod.VERIFY_LABEL, "何が起きたか", "次の手段"):
+        for absent in ("理由コード", "決定表の行", "提案ファイルによる件数", findings_mod.GATES_LABEL, findings_mod.DETECTION_LABEL, findings_mod.VERIFY_LABEL, "何が起きたか", "次の手段"):
             self.assertNotIn(absent, text)
         self.assertEqual([code for code in reasons.book().by_code if re.search(r"\b%s\b" % code, text)], [])
         for base in (fixture.env.tmp, safe_io.to_slash(fixture.env.tmp)):
@@ -741,10 +742,11 @@ class RenderRecords(unittest.TestCase):
     def test_revision_of_the_target(self):
         """診断したコードの版（開始前の対象の記録の HEAD）を、詳細と HTML の診断対象に出す。無ければ無いと書く"""
         commit = "0123456789abcdef" * 2 + "01234567"
+        unknown = "本番で動いている版と同じかは確認していません"
         rows = (
-            ({"method": "git", "git": {"head": commit}}, "コミット 0123456789ab", "作業ツリーの中身を診断しています。コミットしていない変更も含みます"),
-            ({"method": "walk", "git": None}, "Git の版の記録なし", "作業ツリーの中身を診断しています"),
-            ({"method": "git", "git": {"head": "<b>x</b>"}}, "Git の版の記録なし", "作業ツリーの中身を診断しています"),
+            ({"method": "git", "git": {"head": commit}}, "コミット 0123456789ab", "作業ツリーの中身を診断しています。コミットしていない変更も含みます。" + unknown),
+            ({"method": "walk", "git": None}, "Git の版の記録なし", "作業ツリーの中身を診断しています。" + unknown),
+            ({"method": "git", "git": {"head": "<b>x</b>"}}, "Git の版の記録なし", "作業ツリーの中身を診断しています。" + unknown),
             ({"method": "git", "git": {"head": commit}, "run_id": OTHER_RUN}, "記録なし", None),
             (None, "記録なし", None),
         )
@@ -789,7 +791,7 @@ class RenderRecords(unittest.TestCase):
                 for run_id, coverage in records:
                     rsupport.add_report_record(env.target_dir, run_id, env.ctx().roots(env.deps), coverage=coverage)
                 summary, detail = (data.decode("utf-8") for data in read_reports(self.render(env)))
-                self.assertEqual("範囲を絞って再実行" in summary, not report_only)
+                self.assertEqual("項目の診断（依存の照会を承認して再実行）" in summary, not report_only)
                 label = "（%s（20261101_reports/Report_app_20261101.html））" % expected
                 self.assertEqual("診断範囲は、診断を行った実行の報告書" + mask.inline(label) + "を参照してください。" in summary, report_only and expected is not None)
                 self.assertEqual("前の診断の範囲は、その報告書を参照してください" + mask.inline(label) in detail, not report_only and expected is not None)
@@ -953,7 +955,8 @@ class CoverageText(unittest.TestCase):
         return report, summary, detail
 
     def test_standing_findings(self):
-        """前の実行の指摘が台帳に残る観点は、この実行で検出しなくても「異常なし」と書かない。未実施なら、残る指摘があることを添える"""
+        """前の実行の指摘が台帳に残る観点は、この実行で検出しなくても「指摘なし」と書かない（受容だけなら、受容と書く）。未実施なら、残る指摘が
+        あることを添える"""
         accepted = {"state": "accepted", "suppression": {"kind": "accepted", "reason": "理由", "expires": "2027-03-31"}}
         fixed = {"state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
         spec = {
@@ -963,9 +966,9 @@ class CoverageText(unittest.TestCase):
         }
         detail = self.compose(spec)[2]
         rows = dict((line.split(" | ")[0][2:], line.split(" | ")[2]) for line in detail.split("\n") if line.startswith("| VP-ASW-0"))
-        self.assertEqual((rows["VP-ASW-01"], rows["VP-ASW-02"]), ("前からの指摘あり（この実行では検出なし）",) * 2)
-        self.assertEqual((rows["VP-ASW-03"], rows["VP-ASW-04"]), ("異常なし", "指摘あり"))
-        self.assertEqual(rows["VP-ASW-05"], "前からの指摘あり・未実施（判定の記録なし）")
+        self.assertEqual((rows["VP-ASW-01"], rows["VP-ASW-02"]), ("以前の指摘あり（今回の診断では検出なし）", "受容した指摘あり（今回の診断では検出なし）"))
+        self.assertEqual((rows["VP-ASW-03"], rows["VP-ASW-04"]), ("指摘なし", "指摘あり"))
+        self.assertEqual(rows["VP-ASW-05"], "以前の指摘あり・未実施（判定の記録なし）")
 
     def test_kinds(self):
         """診断の種類の行: 全部を判定できたときだけ「実施済み」・選んでいない種類の判定は、ほかの種類の物と添える・足しても合わない旨の注"""
@@ -1013,14 +1016,15 @@ class CoverageText(unittest.TestCase):
         """読まなかった前の報告書と承諾の置き場所（入れ子のリポジトリの物を含む）の所在を示す"""
         skipped = [{"path": "node_modules", "reason": "dependencies"}, {"path": "sub/.agent/.local/plugins/anaguma", "reason": "local_data"}, {"path": ".claude/.local", "reason": "local_data"}]
         detail = self.compose({"asset": "self", "tmp": {"inventory": {"complete": True, "skipped": skipped}}})[2]
-        self.assertIn("- sub/.agent/.local/plugins/anaguma: 報告書と承諾の置き場所の名前なので、読んでいません（中身は確認していません）", detail)
+        self.assertIn("| sub/.agent/.local/plugins/anaguma | 報告書と承諾の置き場所の名前なので、読んでいません（中身は確認していません） |", detail)
         self.assertEqual(detail.count("置き場所の名前なので、読んでいません"), 1)
 
     def test_summary_fits_at_its_longest(self):
-        """要約の行がいちばん多くなる材料（顧客・優先対応事項 3 件と、このほかの指摘・推定と未実施・重大度の全部の行・注記の多い実行）でも、
+        """要約の行がいちばん多くなる材料（顧客・優先対応事項 3 件と、このほかの指摘・推定と再確認と未実施・重大度の全部の行・注記の多い実行）でも、
         50 行以内に収め、決めた節をどれも落とさない"""
         levels = ("critical", "high", "medium", "low", "unrated", "unclassified")
         findings = [{"n": n, "path": "src/%d.py" % n, "viewpoint": "VP-ASW-0%d" % n, "level": level, "confidence": "tentative" if n == 6 else "firm"} for n, level in enumerate(levels, 1)]
+        findings.append({"n": 7, "path": "src/7.py", "viewpoint": "VP-ASW-07", "level": "low", "state": "fix_pending"})
         spec = {
             "asset": "customer", "consent": {"selected": []}, "findings": findings,
             "tmp": {
@@ -1032,14 +1036,15 @@ class CoverageText(unittest.TestCase):
             },
         }
         summary = self.compose(spec)[1]
-        self.assertEqual(summary.count("\n"), report_render.SUMMARY_MAX_LINES)
+        self.assertEqual(summary.count("\n"), report_render.SUMMARY_MAX_LINES - 1)
         self.assertEqual([line[3:] for line in summary.split("\n") if line.startswith("## ")], SUMMARY_HEADS)
-        for kept in ("\n3. ", "\n- このほか、対応が必要な指摘が 3 件あります", "推定の指摘の確認と、確度の見直し", "未実施の診断項目 59 項目の診断", "| 未評価 |", "| ほかの範囲 | "):
+        follow = "\n- 診断担当者の対応事項: (1) 推定の指摘の確認と、確度の見直し"
+        for kept in ("\n3. ", "\n- このほか、対応が必要な指摘が 4 件あります", follow, "(2) 修正確認待ちの再確認（該当箇所 ", "(3) 未実施の診断項目 59 項目の診断", "| 未評価 |", "| ほかの範囲 | "):
             self.assertIn(kept, summary)
         # 詰めた分（この実行の注記）も、1 行につないで残す
         joined = next(line for line in summary.split("\n") if fixedtext.get("FT-K1") in line)
         for note in (report_render.HOOK_NOTE, fixedtext.get("FT-K2"), sections.CUSTOMER_DYNAMIC_LINE):
-            self.assertIn("／" + note, joined)
+            self.assertIn(note, joined[2:].split("／"))
 
     def test_who_is_a_role_for_a_customer(self):
         """顧客の資産では、「担当」は役割で、どちらの会社が行うかは決めていない旨を添える"""
@@ -1068,19 +1073,22 @@ class CompromisedListNote(unittest.TestCase):
             fixture.close()
 
     def test_note_only_when_empty(self):
-        note = "- " + sections.COMPROMISED_EMPTY_NOTE
+        note = "- %s: %s" % (sections.COMPROMISED_HEAD, sections.COMPROMISED_EMPTY_NOTE)
         self.assertIn(note, self.detail_with_count(0).split("\n"))
         for count in (5, None):
             with self.subTest(count=count):
                 self.assertNotIn(note, self.detail_with_count(count))
 
     def test_only_when_the_dependencies_were_examined(self):
-        """依存を診断していない実行（種類を選んでいない・再確認・報告書だけ）には、一覧の件数の行を出さない（照合したと読まれないように）"""
-        row = "- " + sections.COMPROMISED_NOTE % 5
-        self.assertIn(row, self.detail_with_count(5))
+        """依存を診断した実行には、一覧の大きさと、一致した依存の数を分けて書く（一覧の数を、見つかった数と読み違えないように）。依存を診断して
+        いない実行（種類を選んでいない・再確認・報告書だけ）には出さない（照合したと読まれないように）"""
+        for counts, shown in (({}, "記録なし"), ({"compromised": 0}, "0 件"), ({"compromised": 2}, "2 件")):
+            with self.subTest(counts=counts):
+                row = "- %s: %s" % (sections.COMPROMISED_HEAD, sections.COMPROMISED_NOTE % (5, shown))
+                self.assertIn(row, self.detail_with_count(5, tmp={"intel_deps": {"counts": counts, "reason_counts": {}}}))
         for spec in ({"args": {"areas": ["static"]}}, {"mode": "retest", "events": [{"name": "retest_selected", "finding_ids": [1]}]}, {"args": {"report_only": True, "areas": []}}):
             with self.subTest(spec=spec):
-                self.assertNotIn("既知の侵害版の一覧", self.detail_with_count(5, **spec))
+                self.assertNotIn(sections.COMPROMISED_HEAD, self.detail_with_count(5, **spec))
 
 
 if __name__ == "__main__":

@@ -153,7 +153,8 @@ class ReportedReferences(unittest.TestCase):
         self.assertIn(DATE_LINE + material["oldest_reviewed"], section(detail, "sources"))
 
     def test_problems_shown(self):
-        """資料の記入の不備と読めない資産は、要約と詳細の留意事項と、詳細の付録に件数が出る（0 の項は書かない）"""
+        """資料の記入の不備と読めない資産は、詳細の留意事項と付録に件数が出る（0 の項は書かない）。顧客に渡すことのある要約には、診断できた範囲に
+        関わる、読めない資料だけを書く（記入の不備は、受託側が直す物）"""
         base = refresh_scan.scan(past_due_day())["summary"]
         self.assertGreater(base["expired"], 0)
         cases = (
@@ -164,7 +165,9 @@ class ReportedReferences(unittest.TestCase):
         for change, counts in cases:
             with self.subTest(counts=counts):
                 summary, detail, _today = self.render(dict(base, **change))
-                self.assertIn(NOTE_HEAD + counts, summary.split("\n"))
+                errors = len(change["asset_errors"])
+                self.assertEqual("- " + sections.UNREADABLE_NOTE % errors in summary.split("\n"), errors > 0)
+                self.assertNotIn("記入の不備", summary)
                 self.assertIn(NOTE_HEAD + counts, section(detail, "notes"))
                 self.assertIn("%s%s・%s" % (DATE_LINE, base["oldest_reviewed"], counts), section(detail, "sources"))
                 self.assert_hidden(summary, detail)

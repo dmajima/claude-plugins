@@ -4,7 +4,7 @@
 # - 期待（共通）: 総合判定の語（PASS・OK・安全・問題なし）が 0。取扱注意（FT-F1・F2）・診断していない範囲（FT-R1・R2）・
 #   読み方（FT-C1〜C3）は固定文の正本と逐語。詳細は決めた章立て。要約にコード・パス・再現手順が無い。診断範囲の文がある。
 #   各指摘に確度（推定は「診断担当者が確認するまで、修正の依頼に使わない」）
-# - 顧客の資産: 両ファイルのヘッダに顧客名・承諾の参照・期間、本文にローカルの絶対パスが無く、詳細に提出前の確認（FT-L・
+# - 顧客の資産: 両ファイルのヘッダに顧客名・承諾の文書・期間、本文にローカルの絶対パスが無く、詳細に提出前の確認（FT-L・
 #   3 項目・確認者の役割と日付の記入欄）
 # - AC-42: 観点表に項目を足す・消すと、足した項目は「未実施（判定の記録なし）」で行があり、消した項目の判定の記録は「一覧に無い
 #   判定の記録」として数え、診断範囲は「未完了」（穴が黙って消えない）。観点表は報告書の段の間だけメモリの写しにする
@@ -172,7 +172,7 @@ class ReportShapes(ReportChecks, unittest.TestCase):
             self.assert_common(flow, summary, detail)
             self.assertIn("- 顧客: 株式会社サンプル（", summary)
             self.assertIn("## 顧客と承諾", detail)
-            self.assertIn("- 承諾の参照: SOW-2026-001", detail)
+            self.assertIn("- 承諾の文書: SOW-2026-001", detail)
             self.assertRegex(detail, r"- 期間: [0-9]{4}-[0-9]{2}-[0-9]{2}")
             self.assertIn("## 提出前の確認", detail)
             self.assertIn(fixedtext.get("FT-L"), detail)

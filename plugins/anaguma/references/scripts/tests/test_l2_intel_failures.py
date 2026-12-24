@@ -29,6 +29,7 @@ import tree_testlib as tl  # noqa: E402
 from core import safe_io  # noqa: E402
 from fixtures import build_repos  # noqa: E402
 from intel import intel_net  # noqa: E402
+from ledger import coverage  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
 from stubs import snapshot_fetch  # noqa: E402
 
@@ -158,7 +159,7 @@ class IntelFailures(IntelChecks, unittest.TestCase):
             if undetermined:
                 # 照会に失敗した依存が残るとき、依存の段の観点を「異常なし」にしない（行の最後に確かめる）
                 wrong = [line for line in detail.splitlines()
-                         if COVERAGE_ROW.match(line) and COVERAGE_ROW.match(line).group(1) in guarded and COVERAGE_ROW.match(line).group(2).strip() == "異常なし"]
+                         if COVERAGE_ROW.match(line) and COVERAGE_ROW.match(line).group(1) in guarded and COVERAGE_ROW.match(line).group(2).strip() == coverage.LABELS["clean"]]
                 self.assertEqual(wrong, [], "照会の失敗が残るのに、依存の段の観点が「異常なし」")
         finally:
             flow.close()

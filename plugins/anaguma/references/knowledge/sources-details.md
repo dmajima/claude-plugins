@@ -235,7 +235,7 @@
 
 ### SRC-NPA-R08 警察白書 令和 8 年版 第 3 章 第 4 項「ランサムウェアの情勢」
 - 発行元: 警察庁／種別: ガイド／URL: https://www.npa.go.jp/hakusyo/r08/honbun/html/cc3314000.html／関連: —／影響する参照: viewpoints.json
-- 取得: HTML／自動点検: しない（HTML のため手動確認の枠。報告書の固定注記「診断が見ていない主要な侵入経路」の根拠）／extract: —／取得する URL: —
+- 取得: HTML／自動点検: しない（HTML のため手動確認の枠。報告書の「リポジトリの内容から判定できない項目」の根拠）／extract: —／取得する URL: —
 - 根拠の確認: 確認日 2026-12-12／状態 確認済み／規約・根拠の URL: https://www.npa.go.jp/rules/index.html・https://www.digital.go.jp/resources/open_data/public_data_license_v1.0
 - 許容する用途: 条件付き適合（公表の統計・独自の要約）。条件: 警察庁のサイトの利用規約では、別記の無い箇所に公共データ利用規約（第 1.0 版）が適用される。出典・規約の URL を表示し、加工の主体と加工した旨を明示する。第三者の素材・個別の権利表示は対象外。公開の統計と防御の観点の自作の要約だけを使う
 - 報告書の出典の表示: 警察庁「警察白書 令和 8 年版」第 3 章 第 4 項「ランサムウェアの情勢」（https://www.npa.go.jp/hakusyo/r08/honbun/html/cc3314000.html ）の統計を基に、本プラグインが要約・加工して作成しました（公共データ利用規約（第 1.0 版） https://www.digital.go.jp/resources/open_data/public_data_license_v1.0 ）

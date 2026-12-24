@@ -82,12 +82,12 @@ class CustomerHeader(unittest.TestCase):
         detail, _stored = render()
         section = customer_section(detail)
         self.assertIn("- 顧客: %s（承諾の記録あり）" % trr.CUSTOMER_NAME, section)
-        self.assertIn("- 承諾の記録: 2026-11-23 に記録。" + consent_mod.PERIOD_NOTE, section)
+        self.assertIn("- 承諾を記録した日: 2026-11-23。" + consent_mod.PERIOD_NOTE, section)
         self.assertNotIn("期間内", detail)
         detail, _stored = render(consent=False)
         section = customer_section(detail)
         self.assertIn("- 顧客: %s（承諾の記録なし）" % trr.CUSTOMER_NAME, section)
-        self.assertIn("- 承諾の記録: なし", section)
+        self.assertIn("- 承諾を記録した日: なし", section)
 
 
 if __name__ == "__main__":

@@ -161,7 +161,7 @@ _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
 
 # 表示の日本語
 RESULT_LABELS = {"resolved": "解消", "unresolved": "未解消", "partial": "一部解消", "indeterminate": "判定不能"}
-VERSION_LABELS = {"verified": "確認済み", "declared": "申告のみ（版は未検証）", "unverifiable": "確認不能"}
+VERSION_LABELS = {"verified": "確認済み", "declared": "申告のみ（修正を含む版かは未確認）", "unverifiable": "確認不能"}
 VERSION_DETAIL_LABELS = {
     "same": "配備の版が修正の版と同じ",
     "descendant": "配備の版が修正の版を含む",
@@ -1797,7 +1797,7 @@ def judge_run(deps, run_id):
     display = ["回帰結果: " + "・".join("%s %d 件" % (RESULT_LABELS[name], counts[name]) for name in ("resolved", "unresolved", "partial", "indeterminate"))]
     if dnp:
         display.append(
-            "判定不能のうち %d 件は、元の所見が再現済みで動的な再確認ができなかったため「修正確認済み」にしていません（静的所見: 解消の見込み）" % dnp
+            "判定不能のうち %d 件は、元の所見が再現済みで動的な再確認ができなかったため「修正確認済み」にしていません（コードでは解消の見込み）" % dnp
         )
     if candidates:
         display.append("誤検知候補 %d 件は判定せず、人の確認に回しました（状態は修正確認待ちのまま）" % len(candidates))

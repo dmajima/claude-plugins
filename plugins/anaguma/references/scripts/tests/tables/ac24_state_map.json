@@ -15,7 +15,7 @@
   {"id": "ac24-14", "input": {"state": "fixed", "result": "partial"}, "expect": {"valid": false}},
   {"id": "ac24-15", "input": {"state": "fixed", "result": "resolved", "range": "staging", "version_check": "verified"}, "expect": {"valid": true, "display": "修正確認済み（検証環境）"}},
   {"id": "ac24-16", "input": {"state": "fixed", "result": "resolved", "range": "static_only", "version_check": "unverifiable"}, "expect": {"valid": true, "display": "修正確認済み（静的のみ）"}},
-  {"id": "ac24-17", "input": {"state": "fixed", "result": "resolved", "range": "local", "version_check": "declared"}, "expect": {"valid": true, "display": "修正確認済み（検証環境）（版は未検証）"}},
+  {"id": "ac24-17", "input": {"state": "fixed", "result": "resolved", "range": "local", "version_check": "declared"}, "expect": {"valid": true, "display": "修正確認済み（検証環境）（修正を含む版かは未確認）"}},
   {"id": "ac24-18", "input": {"state": "fixed", "result": "indeterminate"}, "expect": {"valid": false}},
   {"id": "ac24-19", "input": {"state": "accepted", "result": "none", "expires": "2027-01-31", "today": "2026-11-23"}, "expect": {"valid": true, "display": "受容（期限 2027-01-31）"}},
   {"id": "ac24-20", "input": {"state": "accepted", "result": "unresolved", "expires": "2027-01-31", "today": "2026-11-23"}, "expect": {"valid": true, "display": "受容（期限 2027-01-31）"}},

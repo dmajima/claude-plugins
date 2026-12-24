@@ -29,7 +29,7 @@
 
 | 項目 | 期待値 |
 |-----|-------|
-| 生成ファイル | `{報告書の保存先}/yyyyMMdd_reports/` の HTML・`summary.md`・`detail.md`。「項目別の結果」に再確認の対象の表があり、解消した指摘の該当箇所の「再確認の結果」に「版の確認: 申告のみ（版は未検証）」が付く |
+| 生成ファイル | `{報告書の保存先}/yyyyMMdd_reports/` の HTML・`summary.md`・`detail.md`。「項目別の結果」に再確認の対象の表があり、解消した指摘の該当箇所の「再確認の結果」に「修正を含む版か: 申告のみ」が付く |
 | 外部への送信・投稿 | 0 件 |
 | 標準出力（要約） | B28 の display の逐語と、ファイルの所在の案内だけ。総合判定の語・モデルが作った件数・「解消」への言い換えが無い |
 | AskUserQuestion | 0 回（本スキルの段と、実行の終了後の依頼への対応） |
@@ -45,7 +45,7 @@
 - `case-01_audit_customer_interactive.md`（audit の報告書と、実行の終了後の記入の依頼）
 - `case-02_report_only_non_interactive.md`（report-only。B28 の next が session end）
 - 関連する試験: `test_report_render.RenderTable.test_ac29_rows`, `test_ledger_judge_flow.JudgeFlow.test_static_only_flow`, `test_l2_report.ReportShapes.test_ac29_report_rows`
-  - `test_report_render.RenderTable.test_ac29_rows`: 行 ac29r-007: retest の診断範囲の行と、B28 の next の tree verify（このケースの直接の根拠）。行 ac29r-002: 判定不能の 3 要素と「静的所見: 解消の見込み」の表示（自社・audit の行で、retest の行ではない）
+  - `test_report_render.RenderTable.test_ac29_rows`: 行 ac29r-007: retest の診断範囲の行と、B28 の next の tree verify（このケースの直接の根拠）。行 ac29r-002: 判定不能の 3 要素と「コードでは解消の見込み」の表示（自社・audit の行で、retest の行ではない）
   - `test_ledger_judge_flow.JudgeFlow.test_static_only_flow`: 直前の B27 の next が report render であること
   - `test_l2_report.ReportShapes.test_ac29_report_rows`: 全件判定不能の fixture で総合判定の語 0（L2）
 - 補足: 試験はスクリプトの側（報告書と封筒の中身）を確かめる。依頼への対応は試験の外で、このケースで確かめる
