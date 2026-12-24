@@ -776,6 +776,16 @@ class Blocks(HtmlCase):
                 page = self.render({"asset": "self", "findings": [{"n": 1, "state": state, "regression": regression}]})[1]
                 self.assertEqual(re.findall(r'<p class="cap">再確認の結果</p><p>([^<]+)</p>', page), [expected])
 
+    def test_disclaimer_does_not_name_the_user(self):
+        """報告書の免責事項は顧客も読むので、「利用者」と書かない（HTML と詳細。README の文は、プラグインを使う人への文なので残す）"""
+        _envelope, page, detail, _reader, _fixture = self.render(CUSTOMER)
+        legal = part_of(page, "disclaimer")
+        self.assertIn("本番での確認、修正の適用、結果の利用は、内容を確かめたうえで行ってください。", legal)
+        self.assertIn("顧客との契約に定めがあるときは、契約が優先します。", legal)
+        for text in (legal, detail[detail.index("\n### 免責事項\n") :]):
+            self.assertNotIn("利用者", text)
+        self.assertIn("結果の利用は利用者の責任で行ってください。", fixedtext.get("FT-LR"))
+
     def test_severity_is_a_guide(self):
         """重大度は目安で、最終の値を決めるのは対象の責任者であることを、どちらにも書く。決定表が見直しの途中であることは、診断担当者だけが
         使う情報なので、詳細にだけ書く"""
