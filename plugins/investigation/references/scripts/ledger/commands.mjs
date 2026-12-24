@@ -477,7 +477,7 @@ const operations = {
 export function main({ network = false } = {}) {
   try { run(network) } catch (error) {
     // Input mistakes are explained. Anything else is a defect and keeps its trace.
-    console.error(error instanceof InputError || error.code?.startsWith?.('ERR_PARSE_ARGS') ? 'ERROR\n' + veil(error.message) : error)
+    console.error(error instanceof InputError ? 'ERROR\n' + veil(error.message) : error)
     process.exitCode = 1
   }
 }
@@ -487,9 +487,16 @@ function run(network) {
   need(Number(process.versions.node.split('.')[0]) >= 22, `Node.js 22 or later is required. This is ${process.versions.node}`)
   online = network
   const names = [...new Set(Object.values(allowed).flat()), 'root'], known = Object.keys(allowed).filter(name => !network || ['start', 'copy'].includes(name))
-  const { positionals: [operation, ...rest], values } = parseArgs({ allowPositionals: true, options: Object.fromEntries(names.map(name => [name, { type: 'string' }])) })
+  // Whoever misspells an option gets the right ones, and need not read the manual again.
+  const takes = operation => operation ? `. ${operation} takes ${[...allowed[operation], 'root'].map(name => '--' + name).join(', ')}` : `. Use one of: ${known.join(', ')}`, read = () => {
+    try { return parseArgs({ allowPositionals: true, options: Object.fromEntries(names.map(name => [name, { type: 'string' }])) }) } catch (error) {
+      if (!error.code?.startsWith('ERR_PARSE_ARGS')) throw error
+      need(false, error.message.split('\n')[0].split(/\. To specify|\. Did you/)[0].replace(/\.$/, '') + takes(process.argv.slice(2).find(word => known.includes(word))))
+    }
+  }
+  const { positionals: [operation, ...rest], values } = read()
   need(known.includes(operation) && !rest.length, 'use one of: ' + known.join(', '))
-  for (const key of Object.keys(values)) need(key === 'root' || allowed[operation].includes(key), `--${key} does not belong to ${operation}`)
+  for (const key of Object.keys(values)) need(key === 'root' || allowed[operation].includes(key), `--${key} does not belong to ${operation}${takes(operation)}`)
   if (allowed[operation].includes('task') && operation !== 'start') need(values.task, 'give --task <ID>. Use list to find it')
   matches(values.q, /^Q[1-9]\d{0,3}$/, 'q')
   // Commands started side by side take turns: whoever comes second works on the new state.

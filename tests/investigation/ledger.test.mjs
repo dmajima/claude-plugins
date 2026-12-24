@@ -55,7 +55,7 @@ describe('ledger', { concurrency: 8 }, () => {
     await fails(/topic may contain/, root, 'start', '--topic', '../x')
     await fails(/no such task/, root, 'show', '--task', '20260101_02_none')
     await fails(/invalid task ID/, root, 'show', '--task', '../../x')
-    await fails(/does not belong to/, root, 'list', '--notes', 'x')
+    await fails(/--notes does not belong to list\. list takes --root$/m, root, 'list', '--notes', 'x'); await fails(/^Unknown option '--external'\. report takes --task, --for, --root$/m, root, 'report', '--external'); await fails(/^Option '--task' argument is ambiguous\. show takes --task, --q, --state, --limit, --root$/m, root, 'show', '--task'); await fails(/^Unknown option '--bar'\. Use one of: start, copy, add, /m, root, 'foo', '--bar', '1')
   })
 
   test('copies the quotation, records the version and leaves the source alone', async () => {
