@@ -220,7 +220,7 @@ class RefreshExpiry(RefreshChecks, unittest.TestCase):
                     texts[path] = handle.read()
             for path, text in texts.items():
                 for word in ("目安を過ぎ", "確認の目安", "参照資料の鮮度", "（内訳: ", "前回の成功日", "点検の状態", "期限切れ %d 件" % expired,
-                             "次回予定日", "- 参照資料: "):
+                             "次回予定日", "- 診断に使った資料（観点表・出典一覧など）: "):
                     self.assertNotIn(word, text, path)
             self.assertNotIn("最も古い確認日", texts[summary[0]])
             dated = [line for line in texts[detail[0]].split("\n") if "最も古い確認日" in line]

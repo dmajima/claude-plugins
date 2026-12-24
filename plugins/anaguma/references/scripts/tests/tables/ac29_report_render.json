@@ -3,7 +3,7 @@
     "next": "tree verify",
     "summary_has": ["直っていない指摘は 0 件です。観点表の ", "提言の元になる確認済みの指摘は 0 件です", "- 誰が: 診断の担当者。何を: 未実施の観点", "フック未稼働。書き込みは事後検出のみ", "網羅の状況: 注記付き"],
     "summary_lacks": ["1. 誰が:"],
-    "detail_has": ["（指摘は 0 件です）", "| 静的 | 未実施（未判定） | ", "| 依存 | 未実施（照会していない） | ", "### リポジトリと IaC から見えない範囲（判定不能（範囲外））"],
+    "detail_has": ["（指摘は 0 件です）", "| 静的 | 未実施（判定の記録なし） | ", "| 依存 | 未実施（照会していない） | ", "### リポジトリと IaC から見えない範囲（判定不能（範囲外））"],
     "detail_ft_absent": ["FT-E1", "FT-E2", "FT-L"]}},
   {"id": "ac29r-002", "input": {"asset": "company", "findings": [
       {"n": 1, "state": "fix_pending", "confidence": "confirmed", "regression": {"result": "indeterminate", "reasons": ["DYNAMIC_NOT_PERFORMED", "NON_INTERACTIVE"], "static_outlook": "likely_resolved"}},
@@ -33,14 +33,14 @@
     "detail_has": [
       "| VP-ASW-01 | SQL インジェクション | 指摘あり | 実施済み |",
       "| VP-ASW-02 | OS コマンド・インジェクション | 異常なし | 実施済み |",
-      "| 静的 | 実施済み | ",
+      "| 静的 | 一部だけ実施 | ",
       "| 依存 | 未実施（照会していない） | ",
       "対象外（本プラグインの診断の対象にしない）",
       "対象外（この版では未対応） | 手動確認の観点表を参照 |",
       "- VP-P3-02 VPN などのネットワーク機器（エッジ機器）: 判定不能（範囲外）（リポジトリと IaC から見えない主要な侵入経路。警察白書（令和 8 年版）では、ランサムウェアの感染経路の有効回答 92 件のうち VPN 機器が 61 件（66.3%））",
       "### 観点表に無い判定の記録",
       "VP-GONE-99",
-      "- 何が起きたか: この版の範囲外（細目: 設定監査の P2・A10 の観点・版が対応しない lockfile 形式・seed の無い言語・併用ツールの実行",
+      "- 何が起きたか: この版の範囲外（細目: 設定監査の P2・A10 の観点・版が対応しない lockfile 形式・調べるパターンの無い言語・併用ツールの実行",
       "- 次の手段: 網羅の状況と固定注記の「対象外（この版では未対応）」を確認し、手動確認の観点表を参照する",
       "- 理由コード: OUT_OF_RELEASE_SCOPE"],
     "detail_lacks": ["フック未稼働"],
@@ -79,7 +79,7 @@
       "・FIRST と Empirical Security）",
       "- IPA の資料（資料名・URL は上の一覧）を基にした記述: IPA 由来の記述は、IPA の公開資料を基に AI が要約したもので",
       "依存 requests（PyPI）の使っている版（2.0.0）に、助言が 1 件あります（1 か所）", "##### 1-1 requirements.txt（3 行）の requests 2.0.0", "- 助言: GHSA-9wx4-h78v-vm56 https://github.com/advisories/GHSA-9wx4-h78v-vm56 ・CVE-2024-35195 https://nvd.nist.gov/vuln/detail/CVE-2024-35195"],
-    "summary_has": ["誰が: 依存関係を管理する開発の担当者", "（KEV 掲載: 悪用の報告あり）"],
+    "summary_has": ["誰が: 依存関係を管理する開発の担当者", "（KEV 掲載: 実際に悪用された報告があります）"],
     "summary_lacks": ["CVSS:3.1"],
     "detail_count": {"CVSS:3.1/": 1}}},
   {"id": "ac29r-009", "via": "dispatch", "input": {"asset": "self", "findings": [
@@ -109,7 +109,7 @@
                     "out_of_release_scope": {"seed_language": {"php": 4}, "lockfile_format": 1}, "languages": ["python", "php"]},
       "intel_results": {"counts": {"packages": 5, "failed": 2, "partial": 0, "not_approved": 1, "with_advisories": 0}, "query_summary": {"requests": 3, "by_destination": {"api.osv.dev": 3}}}}}, "expect": {
     "summary_has": ["FT:FT-K1", "FT:FT-K2", "フック未稼働。書き込みは事後検出のみ", "受容の期限切れで未対応に戻した指摘: 1 件", "診断全体の上限（エージェントの起動の回数）で止めたため、packet 3 件が未完了です"],
-    "detail_has": ["- 何が起きたか: 診断全体の上限（ファイル数・読んだバイト数・エージェントの起動数・再試行の数）を超えた", "未対応（受容の期限切れ 2026-11-01）", "- src/x.py: 双方向制御文字（2 件・行 3・9）", "- php: 4 件（対象外（この版では未対応）。手動確認の観点表を参照）", "  - 影響: 4 件のファイルは seed で走査していません", "  - 理由コード: OUT_OF_RELEASE_SCOPE（細目: seed の無い言語）","- 照会に失敗した依存: 2 件（判定不能）", "| 未分類 |", "| 未評価 |"]}},
+    "detail_has": ["- 何が起きたか: 診断全体の上限（ファイル数・読んだバイト数・エージェントの起動数・再試行の数）を超えた", "未対応（受容の期限切れ 2026-11-01）", "- src/x.py: 双方向制御文字（2 件・行 3・9）", "- php: 4 件（対象外（この版では未対応）。手動確認の観点表を参照）", "  - 影響: 4 件のファイルは、パターンで調べていません", "  - 理由コード: OUT_OF_RELEASE_SCOPE（細目: 調べるパターンの無い言語）","- 照会に失敗した依存: 2 件（判定不能）", "| 未分類 |", "| 未評価 |"]}},
   {"id": "ac29r-012", "input": {"asset": "self", "findings": [
       {"n": 1, "state": "accepted", "suppression": {"kind": "accepted", "reason": "社内の閉じた環境でのみ使う", "expires": "2027-03-31"}},
       {"n": 2, "state": "withdrawn", "verification": {"decision": "withdraw", "note": "入力は定数で外部から変えられない", "evidence": [["src/b.py", 3, 4]]}}],

@@ -221,6 +221,9 @@ class StorageResolution(StorageChecks, unittest.TestCase):
                 reason = expect["reason"] if index == 0 else expect["second_reason"]
                 self.assert_storage(flow, expect["kind"], reason, data_root, label)
                 self.assert_placed(flow, data_root, target, customer, label)
+                # 報告書に、診断したコードの版（HEAD のコミット）が出る。git が無ければ、無いと書く
+                revision = "Git の版の記録なし（" if git_missing else "コミット %s（" % sb.git(["rev-parse", "HEAD"], target).stdout.strip()[:12]
+                self.assertIn("\n- 対象の版: " + revision, flow.own_texts()["detail"], label)
                 if not attended:
                     self.assertNotIn("AskUserQuestion", flow.tools(), label)
                 self.assertEqual(target_record(target), before, "%s: 対象が変わりました" % label)

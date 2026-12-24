@@ -40,7 +40,8 @@ REPORT_GROUPS = {
 }
 REASON_LABELS = {
     "area_not_selected": "診断の種類を選んでいない",
-    "undetermined": "未判定",
+    "undetermined": "判定の記録なし",
+    "no_files": "診断する種類のファイルが見つからない",
     "blocked": "判定できなかった（エージェントの出力の不正・判定の保留）",
     "llm_exclusion": "エージェントの除外の提案（スクリプトの範囲の規則で決めていない）",
     "limit_exceeded": "診断全体の上限で未完了",
@@ -51,7 +52,7 @@ REASON_LABELS = {
     "id_outside_packet": "packet が示した一覧の外の ID",
     "viewpoint_unknown": "観点表に無い・この版で判定しない観点",
     "location_missing": "所在が無い",
-    "out_of_release_language": "seed の無い言語",
+    "out_of_release_language": "調べるパターンの無い言語",
     "lookup_failed": "照会の失敗",
 }
 DETERMINED = ("finding", "clean", "blocked")

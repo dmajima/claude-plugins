@@ -1058,7 +1058,7 @@ def display_lines(doc):
                      % counts["links_network"])
     seed_external = doc["out_of_release_scope"]["seed_language"]
     if seed_external:
-        lines.append("この版で seed の無い言語・テンプレートのファイル: %d 件（%s）。『異常なし』ではありません"
+        lines.append("この版で調べるパターンの無い言語・テンプレートのファイル: %d 件（%s）。『異常なし』ではありません"
                      % (sum(seed_external.values()), "・".join("%s %d" % item for item in sorted(seed_external.items()))))
     if doc["out_of_release_scope"]["lockfile_format"]:
         lines.append("この版では未確認の形式の依存の記録: %d ファイル（『該当なし』ではありません）"

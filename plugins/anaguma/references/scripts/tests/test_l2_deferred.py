@@ -7,7 +7,7 @@
 #   依存の助言は照会元の値を「未検算」で示す。エージェントが数値の欄を足した出力は取り込まない（再発行の後に通る出力だけ）
 # - AC-50 設定監査の P2・P3: 版の範囲外の P2 は「対象外（この版では未対応）」と「手動確認の観点表を参照」、P3 は「判定不能（範囲外）」。
 #   観点表に P2・P3 の項目を足しても同じ（観点表は報告書の段の間だけメモリの写しにする）
-# - AC-51 seed 外の言語と未対応の lockfile: seed 外の言語のファイルは OUT_OF_RELEASE_SCOPE（細目: seed の無い言語）、その指摘の指紋の
+# - AC-51 seed 外の言語と未対応の lockfile: seed 外の言語のファイルは OUT_OF_RELEASE_SCOPE（細目: 調べるパターンの無い言語）、その指摘の指紋の
 #   symbol は空。版が対応しない lockfile は OUT_OF_RELEASE_SCOPE（UNSUPPORTED_FORMAT は使わない）、版が対応する形式の壊れた
 #   lockfile は UNSUPPORTED_FORMAT。どれも「異常なし」「該当なし」にしない
 import sys
@@ -240,7 +240,7 @@ class ConfigP2P3(unittest.TestCase):
                 with self.subTest(id=vid):
                     self.assertNotEqual((rows.get(vid) or ("",))[0], "異常なし")
                     self.assertRegex(outside, r"- %s .+: %s" % (re.escape(vid), re.escape(OUTSIDE)), vid)
-            self.assertRegex(summary, r"\| リポジトリと IaC から見えない範囲 \| [0-9]+ 項目 \| %s \|" % re.escape(OUTSIDE))
+            self.assertRegex(summary, r"\| リポジトリと IaC から見えない範囲 \| [0-9]+ 項目 \| %s。観点表の数とは別 \|" % re.escape(OUTSIDE))
         finally:
             flow.close()
 
@@ -258,7 +258,7 @@ class UnsupportedInputs(unittest.TestCase):
             self.assertEqual(flow.last_envelope("session end")["exit"], 0)
             inventory = flow.last_envelope("inventory scan")
             self.assertIn("OUT_OF_RELEASE_SCOPE", inventory["reasons"])
-            self.assertTrue(any("seed の無い言語" in line and "go 1・java 1" in line and "『異常なし』ではありません" in line for line in inventory["display"]),
+            self.assertTrue(any("調べるパターンの無い言語" in line and "go 1・java 1" in line and "『異常なし』ではありません" in line for line in inventory["display"]),
                             inventory["display"])
             lockfiles = flow.last_envelope("intel lockfiles")
             self.assertEqual(sorted(lockfiles["reasons"]), ["OUT_OF_RELEASE_SCOPE", "UNSUPPORTED_FORMAT"])
@@ -269,9 +269,9 @@ class UnsupportedInputs(unittest.TestCase):
             self.assertEqual(java[0]["location"]["symbol"], "", "seed 外の言語の指紋の symbol は空")
             summary, detail = own_reports(flow)
             for text in (summary, detail):
-                self.assertIn("| seed の無い言語のファイル | 2 件 | %s |" % OUT_OF_RELEASE, text)
+                self.assertIn("| 調べるパターンの無い言語のファイル | 2 件 | %s |" % OUT_OF_RELEASE, text)
                 self.assertIn("| この版で未確認の形式の依存の記録 | 1 ファイル | %s |" % OUT_OF_RELEASE, text)
-            self.assertIn("理由コード: OUT_OF_RELEASE_SCOPE（細目: seed の無い言語）", detail)
+            self.assertIn("理由コード: OUT_OF_RELEASE_SCOPE（細目: 調べるパターンの無い言語）", detail)
             deferred = detail[detail.index("- この版で未確認の形式の依存の記録: 1 ファイル"):]
             deferred = deferred[:deferred.index("- 読めない依存の記録")]
             self.assertNotIn("UNSUPPORTED_FORMAT", deferred, "版が対応しない形式に UNSUPPORTED_FORMAT を使っています")

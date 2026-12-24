@@ -129,6 +129,31 @@ class MaskTable(unittest.TestCase):
         self.assertNotIn(values["email"], out)
 
 
+class Blocks(unittest.TestCase):
+    ROWS = (
+        ("a\nb\n", ["a", "b", ""]),
+        ("- x\n```diff\n-a\n+b\n```\n- y", ["- x", "```diff\n-a\n+b\n```", "- y"]),
+        ("````text\n```\nin\n```\n````\nout", ["````text\n```\nin\n```\n````", "out"]),
+        ("```\nopen", ["```\nopen"]),
+        ("```x y\nz", ["```x y", "z"]),
+        ("", [""]),
+    )
+
+    def test_rows(self):
+        """走査の単位: コードの囲いは 1 つ、ほかは 1 行ずつ。つなぐと元に戻る"""
+        for text, expected in self.ROWS:
+            with self.subTest(text=text):
+                self.assertEqual(mask.blocks(text), expected)
+                self.assertEqual("\n".join(mask.blocks(text)), text)
+
+    def test_one_line_masks_what_the_join_completes(self):
+        """行をつなぐと形ができる値も、1 行にした後に伏せる"""
+        values = rsupport.canaries()
+        joined = mask.one_line("password =\n  " + values["password_value"])
+        self.assertNotIn(values["password_value"], joined)
+        self.assertEqual(mask.scan(joined), [])
+
+
 class MarkdownTable(unittest.TestCase):
     def test_ac29_markdown_rows(self):
         table = support.load_table("ac29_report_markdown.json")

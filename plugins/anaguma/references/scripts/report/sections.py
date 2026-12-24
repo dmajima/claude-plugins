@@ -10,9 +10,10 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
+import re
 from datetime import timezone
 
-from core import fixedtext, jsonio, reasons
+from core import fixedtext, jsonio, names, reasons
 from inventory import inventory as inventory_mod
 from inventory import work as work_mod
 from ledger import acceptance, coverage
@@ -33,7 +34,7 @@ CUSTOMER_DYNAMIC_LINE = "顧客の環境への動的確認（要求を送る確�
 CUSTOMER_DYNAMIC_AUDIT_IMPACT = "動的確認を行わず、静的・依存・設定の診断だけを行う"
 AREA_LABELS = {"static": "静的", "deps": "依存", "config": "設定"}
 REPORT_ONLY_LABEL = "報告書の再生成（report-only）"
-TOOLS_TEXT = "併用ツールなし。静的レビューは AI の読解（手動レビュー相当）"
+TOOLS_TEXT = "併用ツールなし。静的レビューは AI がコードを読んで行います（人の専門家による確認は含みません）"
 BENCH_NOTE = "観点ごとの誤検知率の実測（誤検知ベンチ）は、この報告書に含みません（ベンチ未測定として扱います）"
 MANUAL_NOTE = "手動確認の観点表を参照"
 OUT_OF_SCOPE_RESULT = "判定不能（範囲外）"  # P3 の観点の結果
@@ -46,6 +47,7 @@ CVSS_LEGEND = "この版は CVSS の自己評価を出しません"
 DETECTION_NOTE = "秘密と個人情報の検出は既知の形式に限ります。形式の外の値は伏せられないことがあります"  # evidence/masking.md
 PENDING_FILES_SHOWN = 10  # 取り込みの終わっていない packet のファイルの表示の上限（残りは件数）
 NOT_REVIEWED_RELEASE = "対象外"  # 観点表の版区分「対象外」（本プラグインの診断の対象にしない）
+REFERENCE_NOTE = "診断に使った資料（観点表・出典一覧など）: "  # 資料の側の不備の知らせの頭（対象の問題と読み違えない形）
 TERMS = (
     ("指摘・該当箇所", "指摘は、同じ原因と直し方の問題を 1 つにまとめたもの。該当箇所は、その問題がある場所（ファイルと行、または部品の版）"),
     ("観点", "診断で確かめる項目。一覧は「観点表の項目」の表"),
@@ -64,6 +66,9 @@ TERMS = (
 )
 
 
+_COMMIT = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+
+
 def local_time(moment, tz):
     local = moment.astimezone(tz or timezone.utc)
     offset = local.strftime("%z") or "+0000"
@@ -76,7 +81,7 @@ def reference_problems(fresh):
     fresh = _dict(fresh)
     out = []
     if _count(fresh.get("invalid")):
-        out.append("欄の不正 %d 件" % _count(fresh.get("invalid")))
+        out.append("記入の不備 %d 件" % _count(fresh.get("invalid")))
     errors = fresh.get("asset_errors")
     if isinstance(errors, list) and errors:
         out.append("読めない資産 %d 件" % len(errors))
@@ -87,7 +92,7 @@ def reference_note(fresh):
     """冒頭の注記（要約と詳細）の参照資料の行。資料の欄の不正か読めない資産があるときだけ出し（診断の質に関わる）、無ければ None。
     確認の目安（next_review_due）を過ぎた資料の件数と、点検の記録（last_checked）は出さない"""
     problems = reference_problems(fresh)
-    return "参照資料: " + _join(problems) if problems else None
+    return REFERENCE_NOTE + _join(problems) if problems else None
 
 
 def reference_dates_text(fresh):
@@ -201,7 +206,7 @@ class ReportSections(object):
             )
         )
         if self.m["decision_status"] == "draft":
-            items.append(Text("重大度の決定表は案です（値は多角レビューで確かめる前のもの）"))
+            items.append(Text("重大度は、本プラグインの決定表による目安です（決定表の値は見直しの途中です）。最終の重大度は、業務への影響に照らして人が決めてください"))
         items.append(Field("重大度（依存）", "照会元の区分。CVSS は照会元の値（版・ベクトル・出典・取得日）を FIRST の仕様のまま示し、未検算です"))
         return items
 
@@ -224,6 +229,7 @@ class ReportSections(object):
         began = local_time(jsonio.parse_iso_utc(start), self.tz) if jsonio.is_time(start) else "開始の記録なし"
         items = [
             Field("対象", "%s（資産の区分: %s）" % (self.display_name(), ASSET_LABELS.get(m["asset_class"], "記録なし"))),
+            Field("対象の版", self.revision_text()),
             Field("診断の種類", kinds),
             Field("道具", TOOLS_TEXT),
             Field("外部照会の内訳", self.intel_text()),
@@ -239,7 +245,7 @@ class ReportSections(object):
         if isinstance(inventory, dict):
             items += [Text(line) for line in self.inventory_summary(inventory)]
         elif not m["report_only"]:
-            items.append(Text("在庫: 記録がありません（%s）" % ("読めません" if m["tmp_status"]["inventory"] == "invalid" else "この実行では作っていません")))
+            items.append(Text("調べたファイルの記録がありません（%s）" % ("読めません" if m["tmp_status"]["inventory"] == "invalid" else "この実行では作っていません")))
         items += [
             Field("誤検知の測定", BENCH_NOTE),
             Field("版", "プラグイン %s・Claude Code %s" % (m["plugin_version"], self.client_version())),
@@ -257,7 +263,7 @@ class ReportSections(object):
         """在庫（B15）の件数の行（件数は在庫の counts と同じ。判定不能・未実施を言い換えない）"""
         counts = inventory.get("counts") if isinstance(inventory.get("counts"), dict) else {}
         lines = [
-            "在庫: ファイル %d 件（読んだ %d 件・seed を当てた %d 件・seed の候補 %d 件）%s"
+            "調べたファイル: %d 件（読んだ %d 件・パターンを当てた %d 件・候補 %d か所）%s"
             % (
                 _count(counts.get("files")),
                 _count(counts.get("read")),
@@ -273,7 +279,7 @@ class ReportSections(object):
         external = _dict(_dict(inventory.get("out_of_release_scope")).get("seed_language"))
         if external:
             lines.append(
-                "この版で seed の無い言語・テンプレートのファイル: %d 件（%s。対象外（この版では未対応））"
+                "この版で調べるパターンの無い言語・テンプレートのファイル: %d 件（%s。対象外（この版では未対応））"
                 % (sum(_count(value) for value in external.values()), _join("%s %d" % (name, _count(value)) for name, value in sorted(external.items())))
             )
         deferred = _count(_dict(inventory.get("out_of_release_scope")).get("lockfile_format"))
@@ -287,7 +293,7 @@ class ReportSections(object):
             lines.append("抑止の設定と記法: ファイル %d・記法 %d か所（一覧は網羅の状況）" % (_count(counts.get("suppression_files")), _count(counts.get("suppression_inline"))))
         languages = [item for item in inventory.get("languages") or [] if isinstance(item, str)]
         if languages:
-            lines.append("技術スタック（在庫）: " + _join(languages))
+            lines.append("技術スタック（ファイルの種類から）: " + _join(languages))
         return lines
 
     def client_version(self):
@@ -362,6 +368,16 @@ class ReportSections(object):
 
     # ---- 網羅の状況 ----
 
+    def revision_text(self):
+        """診断したコードの版（開始前の対象の記録〔B06〕の HEAD のコミット。診断したのは作業ツリーの中身）"""
+        if self.m["report_only"]:
+            return "記録なし（この実行では診断していません）"
+        record = _dict(self.m["tmp"].get("tree"))
+        head = _dict(record.get("git")).get("head")
+        if isinstance(head, str) and _COMMIT.fullmatch(head):
+            return "コミット %s（作業ツリーの中身を診断しています。コミットしていない変更も含みます）" % head[:12]
+        return "Git の版の記録なし（作業ツリーの中身を診断しています）" if record else "記録なし"
+
     def previous_text(self):
         """前回の報告書を指す文"""
         return self.m["previous_label"] or "記録なし"
@@ -375,6 +391,28 @@ class ReportSections(object):
         stop = self.book.stop(consent_mod.CUSTOMER_DYNAMIC_CODE, impact=impact)
         items = [Para(CUSTOMER_DYNAMIC_LINE), Text(fixedtext.get("FT-M.customer"))] + stop_items(stop)
         return items + [Mark("理由コード", consent_mod.CUSTOMER_DYNAMIC_CODE)]
+
+    def area_rows(self):
+        """診断の種類ごとの (種類, 状況, 判定できた観点の数) と、数の見方の文（要らなければ None）。選んだ種類でも、判定できない観点が
+        残れば「実施済み」と書かない"""
+        cov = self.coverage
+        rows = []
+        added = 0
+        for area in coverage.AREAS:
+            status = cov["area_status"][area]
+            total = [row for row in cov["rows"] if area in ((self.vp.get(row["viewpoint_id"]) or {}).get("areas") or []) and row["result"] not in ("unsupported", "not_applicable", "out_of_scope")]
+            judged = sum(1 for row in total if row["result"] in ("clean", "finding"))
+            added += judged
+            count = "%d 項目のうち %d 項目" % (len(total), judged)
+            if status["status"] != "performed":
+                state = "未実施（%s）" % self.reason_label({"reason": status["reason"]})
+                count += "（ほかの種類の診断で判定）" if judged else ""
+            else:
+                state = "実施済み" if judged == len(total) else "一部だけ実施"
+            rows.append((AREA_LABELS[area], state, count))
+        unique = sum(1 for row in cov["rows"] if row["result"] in ("clean", "finding"))
+        note = "1 つの観点が 2 つ以上の種類に入ることがあるので、種類ごとの数を足しても、判定できた観点の数（%d）とは合いません。" % unique if added != unique else None
+        return rows, note
 
     def coverage_items(self):
         cov = self.coverage
@@ -397,14 +435,12 @@ class ReportSections(object):
                     )
                 )
             items += self.customer_dynamic_items()
-            rows = []
-            for area in coverage.AREAS:
-                status = cov["area_status"][area]
-                total = [row for row in cov["rows"] if area in ((self.vp.get(row["viewpoint_id"]) or {}).get("areas") or []) and row["result"] not in ("unsupported", "not_applicable", "out_of_scope")]
-                judged = sum(1 for row in total if row["result"] in ("clean", "finding"))
-                state = "実施済み" if status["status"] == "performed" else "未実施（%s）" % self.reason_label({"reason": status["reason"]})
-                rows.append((AREA_LABELS[area], state, "%d 項目のうち %d 項目" % (len(total), judged)))
+            if self.m["previous_report"] and not self.m["report_only"]:
+                items.append(Para("網羅の状況は、この実行で調べた分だけです。前の実行で調べた分は、その報告書を見てください（前回の報告書: %s）。" % self.previous_text()))
+            rows, note = self.area_rows()
             items += [Heading("診断の種類"), Table(("診断の種類", "状況", "判定できた観点"), rows, ())]
+            if note:
+                items.append(Para(note))
             rows = [(row["viewpoint_id"], row.get("title") or row["viewpoint_id"], self.row_result(row), self.row_group(row)) for row in cov["rows"]]
             items += [Heading("観点表の項目"), Table(("観点 ID", "観点", "結果", "区分"), rows, (1,))]
             unsupported = [row for row in cov["rows"] if row["result"] == "unsupported"]
@@ -430,10 +466,14 @@ class ReportSections(object):
         inventory = self.m["tmp"]["inventory"]
         items = [Heading("読めなかった・注意")]
         if not isinstance(inventory, dict):
-            return items + [Text("在庫の記録がありません（この実行では在庫を作っていません）"), Heading("対象内の抑止の棚卸し"), Text("在庫の記録がありません")]
+            return items + [Text("調べたファイルの記録がありません（この実行では作っていません）"), Heading("対象内の抑止の棚卸し"), Text("調べたファイルの記録がありません")]
         attention = [item for item in inventory.get("attention") or [] if isinstance(item, dict)]
         if not attention:
-            items.append(Text("在庫の範囲で、注意の記録は 0 件です"))
+            items.append(Text("調べたファイルの範囲で、注意の記録は 0 件です"))
+        # 本プラグインの前の報告書と承諾の記録の置き場所（入れ子のリポジトリの物を含む）は、読まずに所在だけを示す
+        own = [item for item in inventory.get("skipped") or [] if isinstance(item, dict) and item.get("reason") == "local_data" and names.in_output_root(str(item.get("path")).split("/"))]
+        for item in own:
+            items.append(Field(item.get("path") or "所在なし", "前の報告書と承諾の記録の置き場所なので、読んでいません"))
         for item in attention:
             detail = []
             if _count(item.get("count")):
@@ -447,7 +487,7 @@ class ReportSections(object):
         files = [item for item in suppressions.get("files") or [] if isinstance(item, dict)]
         inline_items = [item for item in suppressions.get("inline") or [] if isinstance(item, dict)]
         if not files and not inline_items:
-            items.append(Text("在庫の範囲で、抑止の設定ファイルと記法は 0 件です"))
+            items.append(Text("調べたファイルの範囲で、抑止の設定ファイルと記法は 0 件です"))
         for item in files:
             items.append(Field("抑止の設定ファイル", "%s（%s）" % (item.get("path") or "所在なし", item.get("tool") or "種類の記録なし")))
         for item in inline_items:
@@ -455,9 +495,9 @@ class ReportSections(object):
             items.append(Field("抑止の記法", "%s（%s・%d か所%s）" % (item.get("path") or "所在なし", item.get("tool") or "種類の記録なし", _count(item.get("count")), where)))
         external = (inventory.get("out_of_release_scope") or {}).get("seed_language") or {}
         if isinstance(external, dict) and external:
-            items.append(Heading("この版で seed の無い言語"))
+            items.append(Heading("この版で調べるパターンの無い言語"))
             total = sum(_count(count) for count in external.values())
-            stop = self.book.stop("OUT_OF_RELEASE_SCOPE", impact="%d 件のファイルは seed で走査していません" % total, detail="seed_language")
+            stop = self.book.stop("OUT_OF_RELEASE_SCOPE", impact="%d 件のファイルは、パターンで調べていません" % total, detail="seed_language")
             languages = sorted(external.items())
             for language, count in languages[:-1]:
                 items.append(Text("%s: %d 件（対象外（この版では未対応）。%s）" % (language, _count(count), MANUAL_NOTE)))
@@ -465,7 +505,7 @@ class ReportSections(object):
             items.append(
                 Entry(
                     "%s: %d 件（対象外（この版では未対応）。%s）" % (language, _count(count), MANUAL_NOTE),
-                    stop_items(stop) + [Mark("理由コード", "OUT_OF_RELEASE_SCOPE（細目: seed の無い言語）")],
+                    stop_items(stop) + [Mark("理由コード", "OUT_OF_RELEASE_SCOPE（細目: 調べるパターンの無い言語）")],
                 )
             )
         return items
@@ -555,7 +595,7 @@ class ReportSections(object):
     def appendix_items(self):
         versions = [("プラグイン", self.m["plugin_version"]), ("Claude Code", self.client_version())] + list(self.m["asset_versions"])
         if self.m["decision_status"] == "draft":
-            versions.append(("重大度の決定表", "案（多角レビューの前）"))
+            versions.append(("重大度の決定表", "目安（値は見直しの途中）"))
         items = [Text(fixedtext.get(ft)) for ft in ("FT-D1", "FT-D2", "FT-D3", "FT-D4")]
         items += [Heading("用語"), Table(("用語", "意味"), list(TERMS), (1,))]
         items += [Heading("版"), Table(("項目", "版"), versions, (1,))]

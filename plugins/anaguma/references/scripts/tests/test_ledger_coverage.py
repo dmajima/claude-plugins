@@ -55,7 +55,7 @@ class CoverageTable(unittest.TestCase):
                     self.assertIn(item["result"], coverage.REPORT_GROUPS)
 
     def test_real_viewpoints_have_no_silent_gap(self):
-        """実際の観点表: 判定の記録が無ければ 0.1.0 の audit の観点はすべて未実施（未判定）。項目の追加でも穴は消えない"""
+        """実際の観点表: 判定の記録が無ければ 0.1.0 の audit の観点はすべて未実施（判定の記録なし）。項目の追加でも穴は消えない"""
         items = knowledge.items("viewpoints")
         result = coverage.closure(items, ["static", "config", "deps"], {})
         self.assertEqual(len(result["rows"]) + len(result["fixed_notes"]) + len(result["other_mode"]), len(items))

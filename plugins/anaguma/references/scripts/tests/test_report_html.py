@@ -27,6 +27,7 @@ import test_report_render as trr  # noqa: E402
 from core import BBError, fixedtext, jsonio, output, paths, safe_io  # noqa: E402
 from report import findings as findings_mod  # noqa: E402
 from report import report_html, report_render  # noqa: E402
+from scope import consent as consent_mod  # noqa: E402
 
 PACKAGE = {"ecosystem": "PyPI", "name": "requests", "version": "2.0.0", "advisory": "GHSA-9wx4-h78v-vm56", "aliases": ["CVE-2024-35195"], "kev": True, "epss": 0.97,
            "cvss": [{"version": "3.1", "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "score": 9.8, "source": "GHSA"}]}
@@ -109,6 +110,26 @@ class Structure(HtmlCase):
         self.assertNotIn("filter", reader.attrs("id"))
         self.assertIsNone(trr.VERDICT.search(text))
 
+    def test_only_accepted_findings(self):
+        """受容した指摘だけの報告書: 「0 件」と書くどの所にも、対応を見送った数を添え、受容の節に移れる"""
+        accepted = {"n": 1, "state": "accepted", "suppression": {"kind": "accepted", "reason": "理由", "expires": "2027-03-31"}}
+        _envelope, page, _detail, reader, _fixture = self.render({"asset": "self", "findings": [accepted]})
+        text = "".join(reader.text)
+        accepted_too = "指摘は 0 件です。ほかに、理由と期限を決めて対応を見送ったもの（受容）が 1 件あります。直したものではありません。"
+        # 結論・一覧・詳細の 3 か所。ほかの「0 件」は、提言の元になる指摘の数だけ
+        self.assertEqual((text.count(accepted_too), text.count("指摘は 0 件です。")), (3, 4))
+        self.assertIn("確度が「追跡済み」以上の、直していない指摘は 0 件です。", text)
+        self.assertIn('<a href="#decisions">受容と撤回</a>', page)
+
+    def test_print_contents_mark_the_tentative_findings(self):
+        """印刷用の目次でも、推定だけの指摘が見分けられる"""
+        page = self.render({"asset": "self", "findings": MIXED})[1]
+        contents = page[page.index('class="print-toc"') :]
+        contents = contents[: contents.index("</div>")]
+        rows = dict((number, "・推定）" in rest) for number, rest in re.findall(r'<li><a href="#f([0-9]+)">(.*?)</a>', contents))
+        # 推定だけの指摘（番号は、確認済みの後ろ）だけに付く
+        self.assertEqual([number for number, marked in rows.items() if marked], [max(rows, key=int)])
+
     def test_verdict_words_and_fixed_text(self):
         _envelope, _page, _detail, reader, _fixture = self.render(CUSTOMER)
         text = "".join(reader.text)
@@ -145,6 +166,24 @@ class Behaviour(HtmlCase):
                 self.assertEqual([name for name in re.findall(r"\[([a-z-]+)", selector) if name not in names], [])
         for name in re.findall(r'related\("([^"]+)"\)', self.script):
             self.assertIn(name, names)
+
+    def test_first_places_stay_when_filtered(self):
+        """「まず直すこと」の該当箇所は、一覧の絞り込みで隠さない（目印 data-s を付けない）。一覧の側の升目には付く"""
+        page = self.render({"asset": "self", "findings": MIXED})[1]
+        first = page[page.index('<section class="section" id="first"') :]
+        first = first[: first.index("</section>")]
+        self.assertIn('class="places"', first)
+        self.assertNotIn("data-s=", first)
+        listing = page[page.index('<section class="section" id="index"') :]
+        self.assertIn("data-s=", listing[: listing.index("</section>")])
+
+    def test_places_tell_how_far_the_fix_was_checked(self):
+        """直した箇所の札・読み上げ・升目の説明は、「修正確認済み」だけでなく、確かめた範囲を添える"""
+        page = self.render({"asset": "self", "findings": MIXED})[1]
+        status = "修正確認済み（静的のみ）（版は未検証）"
+        self.assertIn('<span class="note" aria-hidden="true">%s</span>' % status, page)
+        self.assertRegex(page, '<a class="box"[^>]* title="[^"]*・状態 %s）"' % re.escape(status))
+        self.assertNotRegex(page, "状態 修正確認済み[^（]")
 
     def test_filter_values(self):
         """絞り込みの選択肢は、該当箇所の属性の値とちょうど同じ（足りない値があると、その箇所はいつも隠れる）。初めはすべて選んでいる"""
@@ -189,6 +228,10 @@ class Customer(HtmlCase):
         text = "".join(reader.text)
         self.assertIn("顧客" + trr.CUSTOMER_NAME, text)
         self.assertIn("承諾の参照契約書 第 12 号", text)
+        # 記録した日だけを載せ、期間を承諾書で確かめる旨（受託側の作業）は詳細にだけ出す
+        self.assertRegex(text, "承諾の記録2026-11-23 に記録(?!。)")
+        self.assertNotIn(consent_mod.PERIOD_NOTE, text)
+        self.assertIn(consent_mod.PERIOD_NOTE, detail)
         warning = trr.expand("FTW:個人データの扱い・契約終了時の返却と削除")
         self.assertIn(warning, detail)
         self.assertIn(warning, envelope["display"])
@@ -320,11 +363,50 @@ class Hostile(HtmlCase):
         for path in (fixture.env.target, fixture.env.data_root, envelope["data"]["report_dir"], os.path.expanduser("~")):
             self.assertNotIn(safe_io.to_slash(path).lower(), plain)
 
+    def test_two_texts_do_not_make_a_secret(self):
+        """離れた 2 つの文をつなぐと秘密の形（タグで囲んだ値）になる書き方をしても、HTML は作られ、間の文は消えない"""
+        opened, closed = "<db_password>a", "b</db_password>"
+        spec = {
+            "asset": "self",
+            "findings": [
+                {"n": 1, "path": "src/a.py", "snippet": opened, "rationale": opened, "remediation": {"root_fix": opened}},
+                {"n": 2, "path": "src/b.py", "viewpoint": "VP-ASW-05", "level": "medium", "snippet": "keep_this = 1", "rationale": "間の文"},
+                {"n": 3, "path": "src/c.py", "viewpoint": "VP-ASW-02", "level": "low", "snippet": closed, "rationale": closed, "remediation": {"root_fix": closed}},
+            ],
+        }
+        envelope, _page, detail, reader, _fixture = self.render(spec)
+        self.assertEqual(envelope["data"]["residual_masked"], 0)
+        for text in ("".join(reader.text + reader.code), detail):
+            for kept in ("keep_this = 1", "間の文"):
+                self.assertIn(kept, text)
+        self.assertIn(opened, detail)
+        self.assertFalse(any("伏せ直しました" in line for line in envelope["display"]))
+        # 1 つの文の中でそろえば、伏せる
+        _envelope, page, detail, _reader, _fixture = self.render({"asset": "self", "findings": [{"n": 1, "snippet": "<db_password>\nhidden-value\n</db_password>", "rationale": "<db_password>\nhidden-value\n</db_password>"}]})
+        self.assertNotIn("hidden-value", page + detail)
+
+    def test_residual_in_the_detail_is_shown(self):
+        """書く前の検査で要約か詳細を伏せ直したら、画面に出す（黙って欠けさせない）"""
+        fixture = trr.Fixture({"asset": "self", "findings": [{"n": 1}]})
+        self.addCleanup(fixture.close)
+        real = report_render.compose
+
+        def leaky(material):
+            summary, detail, report = real(material)
+            return summary, detail + "- 連絡先 %s\n" % rsupport.canaries()["email"], report
+
+        with mock.patch.object(report_render, "compose", side_effect=leaky):
+            code, envelope, _line = trr.capture(report_render.main, ["report", "render", "--run", trr.RUN], fixture.env.deps)
+        self.assertEqual(code, 0)
+        self.assertTrue(any(line.startswith("注意: 書く前の検査で、要約か詳細の 1 か所を伏せ直しました") for line in envelope["display"]), envelope["display"])
+        with open(envelope["data"]["detail_path"], encoding="utf-8") as handle:
+            self.assertNotIn(rsupport.canaries()["email"], handle.read())
+
     def test_residual_stops_the_html_only(self):
         """最後の走査で伏せ残しの疑いが見つかれば HTML を書かず、要約と詳細を書いて理由を画面に出す"""
         fixture = trr.Fixture({"asset": "self", "findings": [{"n": 1}]})
         self.addCleanup(fixture.close)
-        with mock.patch.object(report_html, "build", return_value=("<!DOCTYPE html>", rsupport.canaries()["email"])):
+        with mock.patch.object(report_html, "build", return_value=("<!DOCTYPE html>", ["ふつうの文", rsupport.canaries()["email"]])):
             code, envelope, _line = trr.capture(report_render.main, ["report", "render", "--run", trr.RUN], fixture.env.deps)
         self.assertEqual(code, 0)
         self.assertIsNone(envelope["data"]["html_path"])

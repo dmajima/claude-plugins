@@ -16,7 +16,7 @@ if hasattr(sys.stderr, "reconfigure"):
 from core import jsonio, names
 from ledger import ledger as ledger_mod
 from ledger import severity, state_map
-from report import grouping, links, mask
+from report import consequences, grouping, links, mask
 from report.parts import AID_EPSS, AID_KEV, Block, Code, Command, Field, Links, Mark, Prose, Text
 from report.parts import count_of as _count
 from report.parts import join_text as _join
@@ -30,11 +30,11 @@ BASE_RISK_LABELS = {"high": "高", "mid": "中", "low": "低"}
 STRICT_LABELS = {"exposure": "露出", "data_class": "扱うデータ"}
 VERSION_LABELS = {"verified": "確認済み", "declared": "申告のみ（版は未検証）", "unverifiable": "確認不能"}
 BASIS_LABELS = {
-    "seed_match": "seed の一致（経路は未追跡）",
+    "seed_match": "パターンの一致（経路は未追跡）",
     "dataflow_traced": "入力から処理までの経路を、照合した引用で追跡",
-    "outside_seed": "seed の外で見つけた候補（所在つき）",
+    "outside_seed": "パターンの外で見つけた候補（所在つき）",
     "advisory_match": "依存の助言と名前・版が一致",
-    "verifier_confirm": "検証（finding-verifier）で確認",
+    "verifier_confirm": "検証（別のエージェントの確かめ）で確認",
     "verifier_downgrade": "検証で確度を下げた",
     "verifier_needs_human": "検証で人の確認が要るとされた",
     "regression": "再確認（retest）の結果",
@@ -102,19 +102,34 @@ def state_of(views):
 
 
 def is_waiting(view):
-    """人の確認待ち（推定かつ未対応）"""
-    return view["state"] == "open" and view["confidence"] == "tentative"
+    """人の確認待ち（直していない、推定の指摘。再確認で判定できなかった推定の指摘を含む）"""
+    return view["state"] in ACTIVE_STATES and view["confidence"] == "tentative"
 
 
 def spot_waiting(spot):
-    """該当箇所の、直していない指摘がすべて人の確認待ちか"""
+    """該当箇所の、直していない指摘がすべて推定か"""
     active = [view for view in spot.views if view["state"] in ACTIVE_STATES]
     return bool(active) and all(is_waiting(view) for view in active)
 
 
 def group_waiting(group):
-    """該当箇所がすべて人の確認待ちか"""
-    return all(spot_waiting(spot) for spot in group.spots)
+    """直していない該当箇所が、すべて推定か（直した箇所は数えない）"""
+    active = [spot for spot in group.spots if spot.active]
+    return bool(active) and all(spot_waiting(spot) for spot in active)
+
+
+NEED_FIX, NEED_CONFIRM, NEED_RECHECK = "fix", "confirm", "recheck"
+
+
+def need_of(spot):
+    """該当箇所に要ること: 直す・直す前に人が確かめる（推定だけの箇所）・再確認を待つ（修正確認待ちだけの箇所）。直した箇所は None"""
+    active = [view for view in spot.views if view["state"] in ACTIVE_STATES]
+    if not active:
+        return None
+    traced = [view for view in active if view["confidence"] != "tentative"]
+    if not traced:
+        return NEED_CONFIRM
+    return NEED_FIX if any(view["state"] == "open" for view in traced) else NEED_RECHECK
 
 
 def tally(values, label_of, order):
@@ -217,7 +232,7 @@ class FindingContent(object):
             return "%s%sの %s %s" % (location.get("path"), lines, package.get("name"), package.get("version"))
         if location.get("kind") == "config_key" and location.get("config_key"):
             return "%s%sの設定 %s" % (location.get("path"), lines, location["config_key"])
-        return "%s%s%s" % (location.get("path"), lines, " の " + location["symbol"] if location.get("symbol") else "")
+        return "%s%s%s" % (location.get("path"), lines, ("の " if lines else " の ") + location["symbol"] if location.get("symbol") else "")
 
     def spot_place(self, spot):
         """該当箇所の所在の文。自社のコードと設定は、まとめた指摘のどの行も含む範囲にする（代表の指摘の行だけでは、残りの行がどこにも
@@ -322,7 +337,7 @@ class FindingContent(object):
             return "照会の記録がありません"
         catalog = kev.get("catalog_version") or "版の記載なし"
         if kev.get("listed") is True:
-            return "掲載あり（追加 %s・期限 %s・カタログ %s）" % (kev.get("date_added") or "記載なし", kev.get("due_date") or "記載なし", catalog)
+            return "掲載あり（追加 %s・米国の政府機関向けの対応期限 %s・カタログ %s）" % (kev.get("date_added") or "記載なし", kev.get("due_date") or "記載なし", catalog)
         if kev.get("listed") is False:
             return "掲載なし（カタログ %s）" % catalog
         return "掲載を確かめられませんでした（未掲載とは限りません）"
@@ -353,7 +368,7 @@ class FindingContent(object):
             else:
                 items.append(Prose(label + "（エージェントの案。未検証）", value))
         if absent:
-            items.append(Text("エージェントの修正案はありません") if len(absent) == 3 else Field("案の無い欄", _join(absent)))
+            items.append(Text("エージェントの修正案はありません") if len(absent) == 3 else Field("エージェントの案が無いもの", _join(absent)))
         return items
 
     def test_items(self, view):
@@ -426,7 +441,7 @@ class FindingContent(object):
             if isinstance(verification.get("note"), str) and verification["note"].strip():
                 items.append(Prose("検証の注記（文は未検証）", verification["note"]))
         else:
-            items.append(Text("検証（finding-verifier）の記録はありません"))
+            items.append(Text("検証（別のエージェントの確かめ）の記録はありません"))
         return items + self.regression_items(view)
 
     def spot(self, spot):
@@ -550,12 +565,16 @@ class FindingContent(object):
         return items
 
     def impact_items(self, group):
-        views = unresolved(group.views)
+        """影響: 親の観点（依存は助言）の文。あわせて指摘した観点の文は、分けて添える（親の文と取り替えない）"""
         items = []
         if group.kind == grouping.KIND_PACKAGE:
-            items.append(Text(self.r.impact_sentence(views) + "。"))
+            items.append(Text(self.r.impact_sentence(group, group.views) + "。"))
         else:
-            items.append(Field("一般に起こり得ること", self.r.impact_sentence(views) + "。"))
+            items.append(Field("一般に起こり得ること", self.r.impact_sentence(group, group.views) + "。"))
+        for key, _spots in group.also():
+            text = consequences.of(key[1]) if key[0] == grouping.KIND_VIEWPOINT else None
+            if text:
+                items.append(Field("あわせて指摘した観点「%s」で一般に起こり得ること" % self.key_title(key, group.views), text + "。"))
         return items + [Text(IMPACT_NOTE)]
 
     def remedy_of_group(self, group):

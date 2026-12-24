@@ -3,8 +3,8 @@ refresh/refresh_scan.py の freshness_summary。AC-27）の L1。
 
 確認の目安（next_review_due）を過ぎた資料の件数・資産ごとの内訳・添え書きは、報告書（要約と詳細）のどこにも出さない
 （目安を過ぎた資料は、メンテナの点検のコマンドの報告に「要更新 期限切れ」として出る）。冒頭の注記（要約と詳細）には、
-資料の欄の不正か読めない資産があるときだけ「参照資料: 欄の不正 N 件・読めない資産 N 件」（0 の項は書かない）を出す。
-詳細の実施概要には「参照資料の確認日: 最も古い確認日 X」の 1 行を出し、欄の不正・読めない資産が 0 でなければ同じ行に
+資料の記入の不備か読めない資産があるときだけ「参照資料: 記入の不備 N 件・読めない資産 N 件」（0 の項は書かない）を出す。
+詳細の実施概要には「参照資料の確認日: 最も古い確認日 X」の 1 行を出し、記入の不備・読めない資産が 0 でなければ同じ行に
 件数を足す。点検の記録（last_checked）・次回の予定日・点検の状態の警告は出さない。
 通しの試験の材料は tests/test_report_render.py の Fixture で作り、鮮度の材料だけを差し替える（通信をしない）。
 """
@@ -34,7 +34,7 @@ SPEC = {"asset": "self", "findings": [{"n": 1}]}
 # 報告書のどこにも出さない語（確認の目安を過ぎた資料の件数の行・内訳・添え書きと、点検の記録・予定・状態の警告）
 HIDDEN = ("目安を過ぎ", "確認の目安", "参照資料の鮮度", "（内訳: ", "前回の成功日", "点検の状態", "次回予定日", "月次の目安", "last_checked")
 DATE_LINE = "- 参照資料の確認日: 最も古い確認日 "
-NOTE_HEAD = "- 参照資料: "
+NOTE_HEAD = "- " + sections.REFERENCE_NOTE
 
 
 def past_due_day():
@@ -68,22 +68,22 @@ class ReferenceText(unittest.TestCase):
     BASE = {"oldest_reviewed": "2026-11-22", "invalid": 0, "asset_errors": []}
 
     def test_note_only_for_problems(self):
-        """冒頭の注記の行は、欄の不正か読めない資産があるときだけ（0 の項は書かない）"""
+        """冒頭の注記の行は、記入の不備か読めない資産があるときだけ（0 の項は書かない）"""
         self.assertIsNone(sections.reference_note(self.BASE))
         # 目安を過ぎた件数と資産ごとの件数が材料にあっても出さない
         past_due = dict(self.BASE, expired=38, by_asset={"sources": {"total": 36, "expired": 12, "invalid": 0}})
         self.assertIsNone(sections.reference_note(past_due))
-        self.assertEqual(sections.reference_note(dict(past_due, invalid=2)), "参照資料: 欄の不正 2 件")
-        self.assertEqual(sections.reference_note(dict(past_due, asset_errors=["sources"])), "参照資料: 読めない資産 1 件")
+        self.assertEqual(sections.reference_note(dict(past_due, invalid=2)), "診断に使った資料（観点表・出典一覧など）: 記入の不備 2 件")
+        self.assertEqual(sections.reference_note(dict(past_due, asset_errors=["sources"])), sections.REFERENCE_NOTE + "読めない資産 1 件")
         self.assertEqual(sections.reference_note(dict(past_due, invalid=2, asset_errors=["sources", "standards"])),
-                         "参照資料: 欄の不正 2 件・読めない資産 2 件")
+                         sections.REFERENCE_NOTE + "記入の不備 2 件・読めない資産 2 件")
 
     def test_dates_text(self):
-        """実施概要の行は最も古い確認日。欄の不正・読めない資産が 0 でなければ同じ行に件数を足す"""
+        """実施概要の行は最も古い確認日。記入の不備・読めない資産が 0 でなければ同じ行に件数を足す"""
         self.assertEqual(sections.reference_dates_text(dict(self.BASE, expired=38)), "参照資料の確認日: 最も古い確認日 2026-11-22")
-        self.assertEqual(sections.reference_dates_text(dict(self.BASE, invalid=3)), "参照資料の確認日: 最も古い確認日 2026-11-22・欄の不正 3 件")
+        self.assertEqual(sections.reference_dates_text(dict(self.BASE, invalid=3)), "参照資料の確認日: 最も古い確認日 2026-11-22・記入の不備 3 件")
         self.assertEqual(sections.reference_dates_text(dict(self.BASE, oldest_reviewed=None, invalid=2, asset_errors=["sources"])),
-                         "参照資料の確認日: 最も古い確認日 不明・欄の不正 2 件・読めない資産 1 件")
+                         "参照資料の確認日: 最も古い確認日 不明・記入の不備 2 件・読めない資産 1 件")
 
     def test_malformed_material(self):
         """材料の形が違っても値を作らない（日付でない値は「不明」、件数は出さない）"""
@@ -138,7 +138,7 @@ class ReportedReferences(unittest.TestCase):
     def test_past_due_not_shown(self):
         """確認の目安を過ぎた資料があっても、要約と詳細のどちらにも「目安を過ぎた」の語と件数・内訳・添え書きが出ない"""
         material = refresh_scan.scan(past_due_day())["summary"]
-        # 材料に目安を過ぎた件数と資産ごとの件数がある（欄の不正と読めない資産は無い）
+        # 材料に目安を過ぎた件数と資産ごとの件数がある（記入の不備と読めない資産は無い）
         self.assertGreater(material["expired"], 0)
         self.assertTrue(any(entry["expired"] for entry in material["by_asset"].values()))
         self.assertEqual((material["invalid"], material["asset_errors"]), (0, []))
@@ -154,12 +154,12 @@ class ReportedReferences(unittest.TestCase):
         self.assertIn(DATE_LINE + material["oldest_reviewed"], section(detail, "## 2 実施概要"))
 
     def test_problems_shown(self):
-        """資料の欄の不正と読めない資産は、要約と詳細の冒頭の注記と、詳細の実施概要に件数が出る（0 の項は書かない）"""
+        """資料の記入の不備と読めない資産は、要約と詳細の冒頭の注記と、詳細の実施概要に件数が出る（0 の項は書かない）"""
         base = refresh_scan.scan(past_due_day())["summary"]
         self.assertGreater(base["expired"], 0)
         cases = (
-            ({"invalid": 2, "asset_errors": ["sources"]}, "欄の不正 2 件・読めない資産 1 件"),
-            ({"invalid": 3, "asset_errors": []}, "欄の不正 3 件"),
+            ({"invalid": 2, "asset_errors": ["sources"]}, "記入の不備 2 件・読めない資産 1 件"),
+            ({"invalid": 3, "asset_errors": []}, "記入の不備 3 件"),
             ({"invalid": 0, "asset_errors": ["sources", "standards"]}, "読めない資産 2 件"),
         )
         for change, counts in cases:

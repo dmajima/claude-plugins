@@ -6,7 +6,7 @@
 #   各指摘に資産の区分と確度（推定は「人の確認の前に是正要求へ使わない」）
 # - 顧客の資産: 両ファイルのヘッダに顧客名・承諾の参照・期間、本文にローカルの絶対パスが無く、詳細に提出前の確認（FT-L・
 #   3 項目・確認者の役割と日付の記入欄）
-# - AC-42: 観点表に項目を足す・消すと、足した項目は「未実施（未判定）」で行があり、消した項目の判定の記録は「観点表に無い
+# - AC-42: 観点表に項目を足す・消すと、足した項目は「未実施（判定の記録なし）」で行があり、消した項目の判定の記録は「観点表に無い
 #   判定の記録」として数え、網羅の状況は「注記付き」（穴が黙って消えない）。観点表は報告書の段の間だけメモリの写しにする
 import sys
 
@@ -237,7 +237,7 @@ class CoverageClosure(ReportChecks, unittest.TestCase):
                 ledger_mod._PATTERNS.pop("viewpoints", None)
                 flow.run()
             summary, detail = self.reports_of(flow)
-            self.assertRegex(detail, r"\| VP-L2-ADDED-01 \| 試験で足した観点（L2） \| 未実施（未判定） \| 未実施 \|")
+            self.assertRegex(detail, r"\| VP-L2-ADDED-01 \| 試験で足した観点（L2） \| 未実施（判定の記録なし） \| 未実施 \|")
             self.assertNotRegex(detail, r"\| %s \|" % removed_id)
             line = re.search(r"網羅の状況: 注記付き（未実施 ([0-9]+) 件・観点表に無い判定の記録 1 件", detail)
             self.assertIsNotNone(line, "消した項目の判定の記録が数えられていません")

@@ -288,6 +288,7 @@ _MD_SPECIAL = frozenset("\\`*_[]<>|&~")
 _LEADING_MARK = re.compile(r"[#+=-]")
 _LEADING_NUMBER = re.compile(r"[0-9]+(?=[.)])")
 _BACKTICKS = re.compile(r"`+")
+_FENCE_LINE = re.compile(r"(`{3,})[A-Za-z0-9]*")
 
 
 def escape_markdown(text, start=False):
@@ -318,10 +319,36 @@ def _fit(plain, limit, start=False):
     return ELLIPSIS
 
 
+def one_line(text):
+    """1 行に埋め込む文: 隠し文字を印に → 伏せる → 空白を 1 つに → もう一度伏せる（行をつなぐと形ができる値が残らないように）"""
+    return mask(" ".join(mask(scrub(text)).split()))
+
+
+def blocks(text):
+    """Markdown の走査の単位の並び（つなぐと元の文）: コードの囲いは囲いごとに 1 つ、ほかは 1 行ずつ。離れた 2 つの文をまたいで当たり、
+    間の文まで伏せてしまうことがないように"""
+    out, inside, fence = [], [], None
+    for line in text.split("\n"):
+        if fence is None:
+            match = _FENCE_LINE.fullmatch(line)
+            if match is None:
+                out.append(line)
+            else:
+                fence, inside = match.group(1), [line]
+            continue
+        inside.append(line)
+        if line == fence:
+            out.append("\n".join(inside))
+            fence = None
+    if fence is not None:
+        out.append("\n".join(inside))
+    return out
+
+
 def inline(text, limit=None, start=False):
     """対象由来・エージェント・利用者の文を 1 行に埋め込む形: 隠し文字を印に → 伏せる → 空白を 1 つに → 記号を逃がす。
     limit を渡すと、逃がした後の長さを limit 以内に切る。start は行頭に置くとき"""
-    plain = " ".join(mask(scrub(text)).split())
+    plain = one_line(text)
     if limit is None:
         return escape_markdown(plain, start)
     return _fit(plain, limit, start)

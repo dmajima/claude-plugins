@@ -39,6 +39,7 @@ from runlog import run_log  # noqa: E402
 import scope as scope_common  # noqa: E402
 from scope import consent as consent_mod  # noqa: E402
 from scope import scope_guard  # noqa: E402
+from tree import tree_guard  # noqa: E402
 
 RUN = support.RUN
 OTHER_RUN = support.RUN2
@@ -338,7 +339,7 @@ class Fixture(object):
             "out_of_release_scope": body.get("out_of_release_scope", {"seed_language": {}, "lockfile_format": 0}),
             "languages": body.get("languages", []),
             "language_counts": {"python": 8},
-            "skipped": [],
+            "skipped": body.get("skipped", []),
             "reasons": [],
         }
 
@@ -688,6 +689,41 @@ class RenderRecords(unittest.TestCase):
         self.assertEqual(len(lines), 1)
         self.assertIn("1 件あります（20261101_reports に 1 件）", lines[0])
 
+    def test_names_of_the_other_writers(self):
+        """対象の版は、開始前の対象の記録（B06）のファイルから読む。名前と形の版が、書き手と同じ"""
+        self.assertEqual((report_render.TREE_RECORD, report_render.TREE_SCHEMA), (tree_guard.BEFORE_NAME, tree_guard.SCHEMA))
+
+    def test_revision_of_the_target(self):
+        """診断したコードの版（開始前の対象の記録の HEAD）を、詳細の実施概要と HTML の表紙に出す。無ければ無いと書く"""
+        commit = "0123456789abcdef" * 2 + "01234567"
+        rows = (
+            ({"method": "git", "git": {"head": commit}}, "コミット 0123456789ab（作業ツリーの中身を診断しています。コミットしていない変更も含みます）"),
+            ({"method": "walk", "git": None}, "Git の版の記録なし（作業ツリーの中身を診断しています）"),
+            ({"method": "git", "git": {"head": "<b>x</b>"}}, "Git の版の記録なし（作業ツリーの中身を診断しています）"),
+            ({"method": "git", "git": {"head": commit}, "run_id": OTHER_RUN}, "記録なし"),
+            (None, "記録なし"),
+        )
+        for record, expected in rows:
+            with self.subTest(record=record):
+                fixture = Fixture({"asset": "self", "findings": [{"n": 1}]})
+                self.addCleanup(fixture.close)
+                if record is not None:
+                    path = os.path.join(paths.work_dir(fixture.env.deps, RUN), report_render.TREE_RECORD)
+                    with open(path, "w", encoding="utf-8") as handle:
+                        json.dump(dict({"schema": "bb.tree/1", "run_id": RUN}, **record), handle)
+                envelope = self.render(fixture.env)
+                self.assertIn("- 対象の版: %s\n" % expected, read_reports(envelope)[1].decode("utf-8"))
+                self.assertIn("<dt>対象の版</dt><dd>%s</dd>" % expected, read_page(envelope))
+
+    def test_report_only_points_to_the_run_that_looked(self):
+        """報告書だけの実行は、診断していないので「未実施の観点を再実行」を勧めず、どこまで調べたかを前回の報告書で示す"""
+        spec = {"asset": "self", "args": {"report_only": True, "areas": []}, "findings": [{"n": 1}], "previous_report": OTHER_RUN}
+        fixture = Fixture(spec)
+        self.addCleanup(fixture.close)
+        summary = read_reports(self.render(fixture.env))[0].decode("utf-8")
+        self.assertNotIn("範囲を絞って再実行", summary)
+        self.assertIn("どこまで調べたかは、診断を行った実行の報告書（%s）を見てください。" % OTHER_RUN, summary)
+
     def test_unknown_reports_are_announced(self):
         """対象に初めから入っていた報告書の形のファイルを、画面で知らせる（ファイルの名前は対象の側が決められるので出さない）"""
         env = self.repository({"asset": "self", "findings": [{"n": 1}]})
@@ -748,6 +784,13 @@ class RenderRecords(unittest.TestCase):
         expected = {"対象のフォルダ": env.ctx().target_realpath, "作業フォルダ": paths.work_dir(env.deps, RUN), "診断の記録の保存先": env.target_dir, "ホーム": home}
         self.assertEqual(found, dict((name, safe_io.to_slash(path)) for name, path in expected.items()))
         self.assertTrue(safe_io.is_within(outputs.output_home(env.deps), safe_io.realpath(home)))
+        # 記録の保存先が作業領域のリポジトリの側なら、そのリポジトリの場所も外す
+        ctx = env.ctx()
+        workspace = os.path.join(os.path.dirname(home), "ws")
+        ctx.data_root = safe_io.to_slash(os.path.join(workspace, *core_names.DATA_ROOT_RELATIVE))
+        found = dict((name, safe_io.to_slash(path)) for name, path in report_render._local_places(env.deps, ctx, RUN))
+        self.assertEqual(found["作業領域"], safe_io.to_slash(os.path.abspath(workspace)))
+        self.assertEqual((found["ホーム"], len(found)), (safe_io.to_slash(home), 5))
 
     def test_event_and_file_hashes(self):
         """書いた 3 ファイルのハッシュを実行記録の report_rendered に残す（台帳は変えない）"""
@@ -797,7 +840,7 @@ class RenderRecords(unittest.TestCase):
         self.assertEqual(caught.exception.exit_code, 2)
 
     def test_finalize_masks_residual_and_fills_count(self):
-        """書く前の最後の走査: 伏せ残しがあれば文書の全体を伏せ、伏せた印の数を差し込む（INV-11）"""
+        """書く前の最後の走査: 伏せ残しがあればその行かコードの囲いを伏せ、伏せた印の数を差し込む（INV-11）"""
         values = rsupport.canaries()
         summary = "# 要約\n- 連絡先 " + values["email"] + "\n"
         detail = "# 詳細\n- 伏せた値 " + report_render.MASKED_SLOT + " 件\n- token = " + values["github"] + "\n"
@@ -808,6 +851,91 @@ class RenderRecords(unittest.TestCase):
         self.assertEqual(count, 2)
         self.assertIn("- 伏せた値 2 件", detail_out)
         self.assertEqual(report_render.finalize(summary_out, detail_out)[3], 0)
+
+
+class CoverageText(unittest.TestCase):
+    """どこまで調べたかの書き方: 台帳に残る指摘と食い違わない・一部だけの種類を「実施済み」にしない・数の見方を書く"""
+
+    def tearDown(self):
+        output.configure(sanitizer=None)
+
+    def compose(self, spec):
+        fixture = Fixture(spec)
+        self.addCleanup(fixture.close)
+        summary, detail, report = report_render.compose(report_render.collect(fixture.env.deps, RUN))
+        return report, summary, detail
+
+    def test_standing_findings(self):
+        """前の実行の指摘が台帳に残る観点は、この実行で検出しなくても「異常なし」と書かない。未実施なら、残る指摘があることを添える"""
+        accepted = {"state": "accepted", "suppression": {"kind": "accepted", "reason": "理由", "expires": "2027-03-31"}}
+        fixed = {"state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
+        spec = {
+            "asset": "self",
+            "findings": [{"n": 1}, dict(accepted, n=2, viewpoint="VP-ASW-02"), dict(fixed, n=3, viewpoint="VP-ASW-03"), {"n": 4, "viewpoint": "VP-ASW-05"}, {"n": 5, "viewpoint": "VP-ASW-04"}],
+            "events": [{"name": "ledger_ingest", "coverage": [["VP-ASW-01", "clean", None], ["VP-ASW-02", "clean", None], ["VP-ASW-03", "clean", None], ["VP-ASW-04", "finding", None]]}],
+        }
+        detail = self.compose(spec)[2]
+        rows = dict((line.split(" | ")[0][2:], line.split(" | ")[2]) for line in detail.split("\n") if line.startswith("| VP-ASW-0"))
+        self.assertEqual((rows["VP-ASW-01"], rows["VP-ASW-02"]), ("前からの指摘あり（この実行では検出なし）",) * 2)
+        self.assertEqual((rows["VP-ASW-03"], rows["VP-ASW-04"]), ("異常なし", "指摘あり"))
+        self.assertEqual(rows["VP-ASW-05"], "前からの指摘あり・未実施（判定の記録なし）")
+
+    def test_kinds(self):
+        """診断の種類の行: 全部を判定できたときだけ「実施済み」・選んでいない種類の判定は、ほかの種類の物と添える・足しても合わない旨の注"""
+        every = {"name": "ledger_ingest", "coverage_all": "clean"}
+        note = "種類ごとの数を足しても、判定できた観点の数（"
+        audit = [item for item in knowledge.items("viewpoints") if item.get("release") == "0.1.0" and item.get("coverage_scope") == "audit"]
+        only = next(item["id"] for item in audit if item["areas"] == ["static"])
+        both = next(item["id"] for item in audit if item["areas"] == ["static", "config"])
+
+        def one(viewpoint):
+            return {"name": "ledger_ingest", "coverage": [[viewpoint, "clean", None]]}
+
+        rows = (
+            ({"areas": ["static", "config", "deps"]}, every, ("実施済み", "実施済み", "実施済み"), True),
+            ({"areas": ["static"]}, every, ("実施済み", "未実施（診断の種類を選んでいない）", "未実施（診断の種類を選んでいない）"), True),
+            ({"areas": ["static", "config", "deps"]}, one(only), ("一部だけ実施", "未実施", "未実施"), False),
+            ({"areas": ["static", "config", "deps"]}, one(both), ("一部だけ実施", "一部だけ実施", "未実施"), True),
+        )
+        for args, event, expected, noted in rows:
+            with self.subTest(args=args, states=expected):
+                report, _summary, detail = self.compose({"asset": "self", "args": args, "events": [event]})
+                found, text = report.area_rows()
+                for (label, state, count), wanted in zip(found, expected):
+                    self.assertTrue(state == wanted or (wanted == "未実施" and state.startswith("未実施（")), (label, state))
+                    self.assertIn("| %s | %s | %s |" % (label, state, count), detail)
+                    self.assertEqual("ほかの種類の診断で判定" in count, state.startswith("未実施") and not count.endswith(" 0 項目"))
+                self.assertEqual(text is not None and note in text, noted)
+
+    def test_no_files_of_the_kind(self):
+        """診断する種類のファイルが無くて packet が 0 件だった段は、「判定の記録なし」でなく、その理由を書く"""
+        phases = {"static": {"planned": True, "packets": 0, "reason": None}, "config": {"planned": False, "packets": 0, "reason": None}, "deps": {"planned": True, "packets": 0, "reason": "not_in_areas"}}
+        detail = self.compose({"asset": "self", "tmp": {"work": {"limit": None, "phases": phases}}})[2]
+        self.assertIn("| 静的 | 未実施（診断する種類のファイルが見つからない） | ", detail)
+        self.assertIn("| 設定 | 未実施（判定の記録なし） | ", detail)
+        self.assertIn("| 依存 | 未実施（照会していない） | ", detail)
+
+    def test_numbers_of_the_summary(self):
+        """見えない範囲の項目は、観点表の数とは別と書く（足して合わないと読まれないように）"""
+        report, summary, detail = self.compose({"asset": "self"})
+        outside = len(report.coverage["fixed_notes"])
+        self.assertIn("ほかに、リポジトリから見えないので判定できない範囲が %d 項目あります。" % outside, summary)
+        self.assertIn("| リポジトリと IaC から見えない範囲 | %d 項目 | 判定不能（範囲外）。観点表の数とは別 |" % outside, summary)
+        self.assertIn("人の専門家による確認は含みません", detail)
+
+    def test_own_places_are_listed(self):
+        """読まなかった前の報告書と承諾の置き場所（入れ子のリポジトリの物を含む）の所在を示す"""
+        skipped = [{"path": "node_modules", "reason": "dependencies"}, {"path": "sub/.agent/.local/plugins/anaguma", "reason": "local_data"}, {"path": ".claude/.local", "reason": "local_data"}]
+        detail = self.compose({"asset": "self", "tmp": {"inventory": {"complete": True, "skipped": skipped}}})[2]
+        self.assertIn("- sub/.agent/.local/plugins/anaguma: 前の報告書と承諾の記録の置き場所なので、読んでいません", detail)
+        self.assertEqual(detail.count("前の報告書と承諾の記録の置き場所なので"), 1)
+
+    def test_who_is_a_role_for_a_customer(self):
+        """顧客の資産では、「誰が」は役割で、どちらの会社が行うかは決めていない旨を添える"""
+        for asset, expected in (("customer", True), ("self", False)):
+            with self.subTest(asset=asset):
+                summary = self.compose({"asset": asset, "consent": {"selected": []}, "findings": [{"n": 1}]})[1]
+                self.assertEqual("どちらの会社が行うかは、契約と体制に合わせて決めてください" in summary, expected)
 
 
 class CompromisedListNote(unittest.TestCase):

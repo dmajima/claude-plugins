@@ -58,6 +58,17 @@ class LocalPlaces(unittest.TestCase):
         (WINDOWS, "C:/Users/tarou/x", "C:/Users/tarou/x"),
         (WINDOWS, "src/Users/taro/work/shop/a.py", "src/Users/taro/work/shop/a.py"),
         (WINDOWS, "D:/x と E:/Users/taro", "D:/x と E:/Users/taro"),
+        # 対象の根で終わる綴り（後ろの区切りがあってもなくても、名前を出す）
+        (WINDOWS, "C:\\Users\\taro\\work\\shop\\", "（対象のフォルダ）"),
+        (WINDOWS, "C:/Users/taro/work/shop/ を開く", "（対象のフォルダ） を開く"),
+        (WINDOWS, "「C:/Users/taro/work/shop/」", "「（対象のフォルダ）」"),
+        (WINDOWS, "C:/Users/taro/work/shop/の下", "（対象のフォルダ）の下"),
+        (WINDOWS, "C:/Users/taro/work/shop/.env と C:/Users/taro/work/shop/設定.json", ".env と 設定.json"),
+        # 1 文字の選択肢の直後
+        (WINDOWS, "cl -IC:/Users/taro/work/shop/include", "cl -Iinclude"),
+        (POSIX, "gcc -I/home/taro/work/shop/include -L/home/taro/lib", "gcc -Iinclude -L（ホーム）/lib"),
+        (POSIX, "-I/home/taro/x", "-I（ホーム）/x"),
+        (POSIX, "a-I/home/taro/x", "a-I/home/taro/x"),
         (POSIX, "/home/taro/work/shop/src/a.py:10", "src/a.py:10"),
         (POSIX, "cat /home/taro/.netrc", "cat （ホーム）/.netrc"),
         (POSIX, "data/home/taro/work/shop/a.py", "data/home/taro/work/shop/a.py"),

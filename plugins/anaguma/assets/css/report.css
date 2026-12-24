@@ -139,13 +139,14 @@ a.box { text-decoration: none; }
 a.box:hover .sq { outline: 2px solid var(--ink); outline-offset: 1px; }
 .marks { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; }
 .places { margin: 0; padding: 0; list-style: none; }
-.places li { margin: .2rem 0; line-height: 1.5; }
-.places a { display: inline-flex; gap: .5rem; align-items: baseline; font-weight: 400; text-decoration: none; }
+.places li { margin: .2rem 0; padding-left: 2.1rem; line-height: 1.5; }
+.places a { display: inline-flex; gap: .5rem; align-items: baseline; margin-left: -2.1rem; font-weight: 400; text-decoration: none; }
+.places .note { margin-left: .25rem; } /* 折り返したときも、番号の位置（升目の幅と間）にそろえる */
 .places a:hover .place { text-decoration: underline; }
 .places .sq { align-self: center; }
 .places .no { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .place { font-family: var(--mono); font-size: .9rem; }
-.note { display: inline-block; margin-left: .5rem; padding: 0 .4rem; border: 1px solid var(--rule); font-size: .8125rem; white-space: nowrap; }
+.note { display: inline-block; max-width: 100%; margin-left: .5rem; padding: 0 .4rem; border: 1px solid var(--rule); font-size: .8125rem; }
 .sev { display: inline-flex; gap: .45rem; align-items: center; white-space: nowrap; }
 .legend { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; margin: .75rem 0 0; font-size: .875rem; }
 .legend > span { display: inline-flex; gap: .4rem; align-items: center; }
