@@ -501,7 +501,7 @@ describe('recheck', { concurrency: 8 }, () => {
     // Searched before it was committed: nobody can tell what stood there, and nobody claims to know.
     const later = await open(root); await later.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Where?' }], evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'conf.js', expect: 'limit: 5000', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'apiKey' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }] })
     for (const now of [text(2, 1), text(3, 1)]) { put(root, 'conf.js', now); out = await later.do('recheck'); assert.match(out, /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell here whether one of the values changed: conf\.js$/m); assert.match(out, /^conf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1$/m); assert.doesNotMatch(out, /needs another look/) }
-    put(root, 'conf.js', text(3, 1).replace('c: 3', 'c: 4')); out = await later.do('recheck'); assert.match(out, /^S1 finds its lines unchanged in 1 file\(s\) that changed around them: conf\.js$/m); assert.doesNotMatch(out, /S1 finds lines in/); put(root, 'conf.js', text(2, 1))
+    put(root, 'conf.js', text(3, 1).replace('c: 3', 'c: 4')); out = await later.do('recheck'); assert.match(out, /^S1 finds its lines unchanged in 1 file\(s\) that changed around them: conf\.js\nS1 finds lines in 1 file\(s\) with hidden values, and nobody can tell here whether one of the values changed: conf\.js$/m); put(root, 'conf.js', text(2, 1))
     await later.add({ scans: [{ id: 'S1', q: 'Q1', find: 'apiKey' }] }); assert.match(await later.do('recheck'), /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell/m)
     // A file that no commit holds
     put(root, 'more.js', `const more = { apiKey: "${value(4)}" }\n`); await later.add({ scans: [{ id: 'S2', q: 'Q1', find: 'const more' }], sort: [{ q: 'Q1', match: 'more.js', as: 'in', label: 'use' }] }); assert.match(await later.do('recheck'), /^S2 finds lines in 1 file\(s\) with hidden values, .+: more\.js$/m)
@@ -517,6 +517,12 @@ describe('recheck', { concurrency: 8 }, () => {
     const out = await t.do('recheck'); assert.match(out, /^conf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1$/m); assert.match(out, /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell/m); assert.match(out, /^api conf\.js changed outside the function or section around E2$/m)
   })
 
+  test('of many new lines the first ones are shown, and the files of the others are named', async () => {
+    const root = project({ 'a.js': 'fee()\n' }), t = await open(root); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Where?' }], scans: [{ id: 'S1', q: 'Q1', find: 'fee' }] })
+    put(root, 'b.js', 'fee()\n'.repeat(39)); assert.doesNotMatch(await t.do('recheck'), / more/); put(root, 'c.js', 'fee()\n'.repeat(4)); put(root, 'd.js', 'fee()\n')
+    assert.match(await t.do('recheck'), /^S1 1 -> 45 hit\(s\)\n(?: {2}\+ b\.js:\d+ fee\(\)\n){39} {2}\+ c\.js:1 fee\(\)\n {2}\.\.\. 4 more in c\.js, d\.js\n/m)
+  })
+
   test('a folder without Git is searched, quoted and compared as well', async context => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'inv-plain-'))); context.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 10 }))
     const value = ['s3cr', 'etValue'].join(''), text = 'const conf = {\n  apiKey: "' + value + '"\n}\nfunction fee(total) {\n  audit(total)\n  return total >= 5000 ? 0 : 550\n}\n'; put(root, 'conf.js', text)
@@ -524,7 +530,7 @@ describe('recheck', { concurrency: 8 }, () => {
     await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'Free from?', answer: 'C1' }], evidence: [{ id: 'E1', path: 'conf.js', lines: 6, expect: '5000', fact: 'free from 5000' }], scans: [{ id: 'S1', q: 'Q1', find: 'apiKey' }], sort: [{ q: 'Q1', match: '**', as: 'out', reason: 'a setting' }], claims: [{ id: 'C1', q: 'Q1', text: 'Free from 5000', supports: ['E1'] }] })
     // Without a version to compare with, nobody can tell whether a hidden value is the same.
     const same = await look(text); assert.match(same, /^conf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1$/m); assert.match(same, /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell here/m); assert.match(same, /^no claim is affected/m)
-    const beside = await look(text.replace('apiKey', 'timeout: 1,\n  apiKey')); assert.match(beside, /^conf\.js changed outside the function or section around E1$/m); assert.match(beside, /^To see what changed: history --since E1, .+\. Whether an answer rests on what changed elsewhere cannot be told here$/m)
+    const beside = await look(text.replace('apiKey', 'timeout: 1,\n  apiKey')); assert.match(beside, /^conf\.js changed outside the function or section around E1\nconf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1\nS1 finds its lines unchanged in 1 file\(s\) that changed around them: conf\.js\nS1 finds lines in 1 file\(s\) with hidden values, and nobody can tell here whether one of the values changed: conf\.js$/m); assert.match(beside, /^To see what changed: history --since E1, .+\. Whether an answer rests on what changed elsewhere cannot be told here$/m)
     const shown = await t.do('history', '--since', 'E1'); assert.match(shown, /^conf\.js: this folder has no history\nrecorded in E1:\n {6}6 {3}return total >= 5000 \? 0 : 550\nthe file as it is now:\n@@ line 1\n {6}1 const conf = \{\n {6}2 {3}timeout: 1,\n {6}3 {3}apiKey: "\*{4}"\n/); assert.ok(!shown.includes(value))
     assert.match(await look(text.replace('audit(total)', 'total = 0')), /^E1 around: conf\.js:6 /m); assert.match(await look(text.replace('5000', '8000')), /^E1 changed: conf\.js:6$/m)
     // So a line that an older version of the plugin ruled out is judged again, also when the file is the same.
@@ -586,7 +592,7 @@ describe('recheck', { concurrency: 8 }, () => {
       put(root, 'src/Shipping.cs', source.replace('5000);', '12000);'))
       const out = await t.do('recheck')
       assert.match(out, line)
-      assert.match(out, /^not compared: C1 \(E1\)\. These rest on[^\n]*\nno claim is affected by the files\nQ1 answered likely when it was recorded\. Not compared with today: E1$/m)
+      assert.match(out, /^not compared: C1 \(E1\)\. These rest on[^\n]*\nno claim is affected by the files\nQ1 answered likely as far as it was compared\. Not compared with today: E1$/m)
       assert.doesNotMatch(out, /nothing changed|against the current files/)
     }
   })
@@ -641,7 +647,7 @@ describe('recheck', { concurrency: 8 }, () => {
   test('at the end stand the words of each answer and the places it rests on, with the numbers of today', async () => {
     const root = project(), t = await open(root), long = 'Members pay nothing. '.repeat(12).trim()
     await t.add({ ...base, questions: [{ ...q, answer: 'C2' }, { id: 'Q2', type: 'explain', text: 'And there?' }], evidence: [fee, { id: 'E2', path: 'docs/spec.md', lines: 1, expect: '5000', fact: 'f' }, { id: 'E3', kind: 'person', who: 'Shop owner', when: '2026-12-01', quote: 'yes', fact: 'f' }], claims: [base.claims[0], { id: 'C2', q: 'Q1', text: long, supports: ['C1', 'E2', 'E3'] }], scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }] })
-    assert.match(await t.do('recheck'), /^Q1 partial likely when it was recorded\. Not compared with today: E3\n {2}C2: (?:Members pay nothing\. ){9}Members pay…\n {2}rests on E1 src\/Shipping\.cs:4-6, E2 docs\/spec\.md:1, E3 Shop owner\nQ2 open against the current files\nThe old/m)
+    assert.match(await t.do('recheck'), /^Q1 partial likely as far as it was compared\. Not compared with today: E3\n {2}C2: (?:Members pay nothing\. ){9}Members pay…\n {2}rests on E1 src\/Shipping\.cs:4-6, E2 docs\/spec\.md:1, E3 Shop owner\nQ2 open against the current files\nThe old/m)
     // The line went two lines down, and the other one has other words now. Whoever is affected is told in words as well, once.
     put(root, 'src/Shipping.cs', '// a\n// b\n' + source); put(root, 'docs/spec.md', 'free from 8000\n'); const out = await t.do('recheck')
     assert.match(out, /^C2 needs another look: E2 changed\n {2}C2: Members/m); assert.equal(out.match(/ {2}C2: /g).length, 1); assert.match(out, /^ {2}rests on E1 src\/Shipping\.cs:6-8, E2 docs\/spec\.md:1 \(changed\), E3 Shop owner$/m)
@@ -659,7 +665,7 @@ describe('recheck', { concurrency: 8 }, () => {
   test('pages and statements are named as not compared', async () => {
     const t = await open(project()), web = { id: 'E2', kind: 'web', url: 'https://docs.example.com/a', title: 'Doc', quote: 'Supported since 2.0', accessed: '2026-12-01', fact: 'f' }
     await t.add({ ...base, questions: [{ ...q, official: ['docs.example.com'], answer: 'C2' }], evidence: [fee, web], claims: [base.claims[0], { id: 'C2', q: 'Q1', text: 'A supports it', supports: ['E2'] }] })
-    assert.match(await t.do('recheck'), /^not compared: C2 \(E2\)\. These rest on pages, statements, results, data or a fixed version\. To speak about today, take them again\nno claim is affected by the files\nQ1 answered likely when it was recorded\. Not compared with today: E2$/m)
+    assert.match(await t.do('recheck'), /^not compared: C2 \(E2\)\. These rest on pages, statements, results, data or a fixed version\. To speak about today, take them again\nno claim is affected by the files\nQ1 answered likely as far as it was compared\. Not compared with today: E2$/m)
     // A claim that was written again is no longer named.
     await t.do('brief', '--for', 'source-researcher', '--targets', 'C2'); await t.add({ reviews: [{ brief: 'B1', target: 'C2', verdict: 'weakened', tried: ['t'], opened: ['https://docs.example.com/a'], note: 'n' }] }); await t.add({ questions: [{ id: 'Q1', answer: 'C3' }], claims: [{ id: 'C3', q: 'Q1', text: 'A supports it since 2.0', supports: ['E2'], replaces: 'C2' }] })
     assert.match(await t.do('recheck'), /^not compared: C3 \(E2\)\. /m)

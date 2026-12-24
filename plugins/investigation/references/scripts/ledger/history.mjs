@@ -8,6 +8,7 @@ import { kindOf } from './kinds.mjs'
 import { HIDDEN, hiddenInPart, hiddenParts, isPeculiar, mask, maskPatch, recallPart } from './mask.mjs'
 import { fileOf, headsOf, isVeiled, letters } from './outline.mjs'
 import { linesWith } from './scan.mjs'
+import { inCloud } from './store.mjs'
 
 const EDGE = ' (the history of this copy begins here, so this commit seems to have written everything)'
 const read = bytes => decode(bytes)?.text ?? bytes.toString('latin1')
@@ -48,7 +49,7 @@ function reasonFor(repo, version, path, find) {
 function earlier(repo, commit, name, id) {
   if (!repo.head) return { why: 'this folder has no history' }
   if (!commit) return { why: `it had changes that were not committed when ${id} was recorded, and no commit from that time is known` }
-  if (!repo.hasCommit(commit)) return { why: `the version that ${id} saw (${commit.slice(0, 10)}) is not here${!repo.shallow ? ' any more' : repo.copy ? ' any more. Take the copy again with --history all to compare with it' : '. This repository holds only a part of its history, and "git fetch --unshallow" brings the rest'}` }
+  if (!repo.hasCommit(commit)) return { why: `the version that ${id} saw (${commit.slice(0, 10)}) is not here${!repo.shallow ? ' any more' : repo.copy ? ' any more. Take the copy again with --history all to compare with it' : `. This repository holds only a part of its history. ${inCloud ? '"git fetch --unshallow" brings the rest' : 'The rest comes with "git fetch --unshallow", which only the user may run'}`}` }
   const old = repo.blob(commit, name)
   if (old?.length > LIMITS.fileBytes) return { why: 'the earlier version is too large to compare' }
   return old ? { old } : { why: `${commit.slice(0, 10)} does not hold it. It was not committed then, or it had another name` }
@@ -90,7 +91,8 @@ export function showSince({ state: { ledger, hits, places }, repos, known }, id,
   if (!old) {
     const now = read(today, bytes, words.map(row => row.text)), found = isScan ? linesWith(item, now.rows) : [], isPart = isScan && (now.lossy || !decode(bytes)), pairs = pairUp(now, words, place)
     return [`${name}: ${why}`, ...quoted([...pairs.keys()].map(n => now.shown[n - 1])), ...(isScan && !found.length ? [`${id} finds nothing in ${target}${isPart ? ', as far as it can be read' : ''}`] : []),
-      ...(found.length + pairs.size ? [`${target}:`, ...showPlaces(now, [...found, ...(isScan ? pairs.keys() : [...pairs.keys()].slice(0, 1))], pairs, limit)] : [])]
+      ...(found.length + pairs.size ? [`${target}:`, ...showPlaces(now, [...found, ...(isScan ? pairs.keys() : [...pairs.keys()].slice(0, 1))], pairs, limit)] : []),
+      ...(now.secrets().length ? ['It holds hidden values, and nobody can tell here whether one of them changed'] : [])]
   }
   const before = read(name, old, words.map(row => row.text)), now = read(today, bytes, before.shown)
   const isExact = isScan ? mine.length > 0 && mine.every(hit => hit.file === fileOf(before.rows, name).whole && (hit.committed || !isVeiled(before.rows, name))) : Boolean(seen)

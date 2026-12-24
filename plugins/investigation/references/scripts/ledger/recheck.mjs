@@ -92,7 +92,7 @@ export function hintsOf({ ledger, places }) {
   const found = new Map()
   for (const e of ledger.evidence) {
     const { elsewhere, path = e.path } = places.get(e.id)
-    for (const why of elsewhere === 'both' ? ['remarks', 'veiled'] : elsewhere ? [elsewhere] : []) { const key = [why, e.repo ?? '', path].join(' '); found.set(key, { why, path: (e.repo ? e.repo + ' ' : '') + path, ids: [...(found.get(key)?.ids ?? []), e.id] }) }
+    for (const why of elsewhere ? elsewhere.split('+') : []) { const key = [why, e.repo ?? '', path].join(' '); found.set(key, { why, path: (e.repo ? e.repo + ' ' : '') + path, ids: [...(found.get(key)?.ids ?? []), e.id] }) }
   }
   return [...found.values()].map(({ why, path, ids }) => ({ why, path, ids, text: `${path} ${HINTS[why]} ${ids.join(', ')}` }))
 }
@@ -148,7 +148,7 @@ function difference(scan, before, now, rules, repo) {
     else shifted.push(Object.assign(row, { note: hit.comment && !row.comment ? 'no longer in a comment' : row.comment && !hit.comment ? 'in a comment now' : isLonger(hit, row) ? 'the line is long, and a part that is not shown changed' : 'under other lines now, such as another method' }))
   }
   // The same lines, but something else in their files is different, in the program or only in its remarks. Whether a verdict rests on that is for a reader to say.
-  const around = new Set(), remarks = new Set(), veiled = new Set(), old = new Set(), told = { code: [around], hidden: [around], remarks: [remarks], veiled: [veiled], both: [remarks, veiled], old: [old] }
+  const around = new Set(), remarks = new Set(), veiled = new Set(), old = new Set(), told = { code: around, hidden: around, remarks, veiled, old }
   if (repo.git && scan.commit && repo.hasCommit(scan.commit)) repo.gather(scan.commit, pairs.flatMap(([hit, row]) => row.veiled || !isComparable(hit.file, row.file) || !isComparable(hit.scope, row.scope) ? [hit.path] : []))
   for (const [path, mine] of Map.groupBy(pairs, ([hit]) => hit.path)) {
     // The digests know nothing of hidden values. The version that was searched does, unless the file held something else at that time.
@@ -156,7 +156,7 @@ function difference(scan, before, now, rules, repo) {
     for (const [hit, row] of mine) {
       // Older versions of the plugin recorded no digests, or others. Only a file that is the one of the commit is surely the same.
       const kind = isComparable(hit.file, row.file) ? kindOfChange({ rest: hit.code, whole: hit.file }, { rest: row.code, whole: row.file }, { path, was: isSure ? was : null, is, isVeiled }) : (was === undefined || was !== is) && 'old'
-      if (kind) for (const list of told[kind]) list.add(path)
+      if (kind) for (const part of kind.split('+')) told[part].add(path)
       if (isSure && !row.note && hit.text.includes(HIDDEN) && lines[hit.line - 1]?.trim() !== row.raw) shifted.push(Object.assign(row, { note: 'a hidden value in it changed' }))
     }
   }
@@ -165,6 +165,6 @@ function difference(scan, before, now, rules, repo) {
   // A file that could not be read this time may hold the word.
   // Ledgers under the first rules did not list what Git ignores.
   const known = new Set([...unread(scan), ...(rules < 2 ? now.skipped.ignored ?? [] : [])]), shut = new Set(sealed(scan)), lost = Object.entries(now.skipped).flatMap(([reason, paths]) => { const missed = new Set(unread({ skipped: { [reason]: paths } })); return paths.filter(path => missed.has(path) && !known.has(path)).map(path => ({ path, reason })) }), closed = sealed(now).filter(path => !shut.has(path))
-  const result = { id: scan.id, before: scan.total, now: now.total, added: [...left.values()].flat(), removed, shifted, lost, closed, around: [...around], remarks: [...remarks].filter(path => !around.has(path)), veiled: [...veiled].filter(path => !around.has(path)), old: [...old].filter(path => !blind.includes(path)), blind }
+  const result = { id: scan.id, before: scan.total, now: now.total, added: [...left.values()].flat(), removed, shifted, lost, closed, around: [...around], remarks: [...remarks].filter(path => !around.has(path)), veiled: [...veiled], old: [...old].filter(path => !blind.includes(path)), blind }
   return now.total > scan.limit ? { ...result, added: [], removed: [], shifted: [], error: `finds too many lines now (${now.total})` } : result
 }

@@ -147,13 +147,12 @@ function secretsOf(path, text) {
   return secrets.get(name)
 }
 // What is different in a file. "code": something else in the program. "hidden": a value that the ledger does not show. "remarks": as far as anybody can tell, only remarks, blanks or looks.
-// "veiled": the file holds hidden values, and the version that would tell whether one of them changed is not at hand. "both": this and remarks. `was` and `is` are the two versions with everything in them.
+// "veiled": the file holds hidden values, and the version that would tell whether one of them changed is not at hand. Whatever else changed does not cover that up: "code+veiled", "remarks+veiled".
+// `was` and `is` are the two versions with everything in them.
 export function kindOfChange(old, now, { path, was, is, isVeiled }) {
   const isKnown = typeof was === 'string'
   if (isKnown && was === is) return false
-  if (now.rest !== old.rest) return 'code'
-  if (isKnown && secretsOf(path, was) !== secretsOf(path, is)) return 'hidden'
-  const isOther = isKnown || now.whole !== old.whole
-  return !isKnown && isVeiled ? isOther ? 'both' : 'veiled' : isOther && 'remarks'
+  const kind = now.rest !== old.rest ? 'code' : isKnown && secretsOf(path, was) !== secretsOf(path, is) ? 'hidden' : (isKnown || now.whole !== old.whole) && 'remarks'
+  return isKnown || !isVeiled ? kind : kind ? kind + '+veiled' : 'veiled'
 }
 const isInside = (lines, [from, to], path) => { const { inside } = partsOf(path, lines); for (let n = from; n <= to; n++) if (inside.has(n - 1)) return true; return false }

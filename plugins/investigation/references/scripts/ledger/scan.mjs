@@ -44,14 +44,15 @@ const GENERATED = /(?:^|\/)(?:node_modules|bower_components|vendor|packages|bin|
 // Folders where people keep keys. Nobody is to be sent there to have a look.
 const CLOSET = /(?:^|\/)(?:secrets?|credentials?|certs?|private|\.ssh|\.gnupg|\.aws|\.kube)\/$/i
 
-// The skills may be bundled with the project that they investigate. Their own examples must not turn up among its lines.
+// The skills may be bundled with the project that they investigate, once for each host. Their own examples must not turn up among its lines.
 const HOME = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-// Where only the parts were copied, these two names belong to the project.
-const isWhole = ['.claude-plugin', '.codex-plugin'].some(name => existsSync(join(HOME, name, 'plugin.json')))
-const OWN = new RegExp(`^(?:references/(?:(?:${isWhole ? 'CLAUDE|README|' : ''}confidence|handoff|ledger|recheck|report|roles|safety|workflow)\\.md$|LICENSE$|(?:hosts|scripts|sources|templates|types)/)|skills/(?:orchestrator-investigation|recheck-findings)/|agents/(?:claim-refuter|rival-analyst|source-researcher)\\.md$)`)
+const OWN = /^(?:references\/(?:(?:confidence|handoff|ledger|recheck|report|roles|safety|workflow)\.md$|LICENSE$|(?:hosts|scripts|sources|templates|types)\/)|skills\/(?:orchestrator-investigation|recheck-findings)\/|agents\/(?:claim-refuter|rival-analyst|source-researcher)\.md$)/
 function ownIn(root) {
-  const inner = relative(root, HOME).replaceAll('\\', '/')
-  return inner && !isAbsolute(inner) && !inner.startsWith('..') ? path => path.startsWith(inner + '/') && OWN.test(path.slice(inner.length + 1)) : () => false
+  const inner = relative(root, HOME).replaceAll('\\', '/'), isInner = inner && !isAbsolute(inner) && !inner.startsWith('..')
+  const homes = [...new Set([...(isInner ? [inner] : []), ...['.claude', '.agents'].filter(name => existsSync(join(root, name, 'references/scripts/ledger.mjs')))])]
+  // Where only the parts were copied, these two names belong to the project.
+  const isWhole = isInner && ['.claude-plugin', '.codex-plugin'].some(name => existsSync(join(HOME, name, 'plugin.json')))
+  return path => homes.some(home => path.startsWith(home + '/') && (OWN.test(path.slice(home.length + 1)) || (isWhole && home === inner && /^references\/(?:CLAUDE|README)\.md$/.test(path.slice(home.length + 1)))))
 }
 
 // Another program holds the file, or this user may not read it. Say so instead of giving up on the rest.

@@ -9,7 +9,8 @@ export { repo }
 const scripts = join(repo, 'plugins/investigation/references/scripts')
 // Whatever may need a server belongs to the entry that goes to the network.
 const entry = args => join(scripts, args[0] === 'copy' || args.some(arg => /^--(?:from|previous)\b/.test(arg)) ? 'fetch.mjs' : 'ledger.mjs')
-const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
+// The tests may themselves run in the cloud.
+const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:GIT_|CLAUDE_CODE_REMOTE$)/i.test(key)))
 export const env = { ...clean, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(repo, '.agent/.local/none') }
 export const put = (root, path, content) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), content) }
 export const git = (root, ...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=Fixture Author', '-c', 'user.email=t@example.invalid', ...args], { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()

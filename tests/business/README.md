@@ -4,7 +4,7 @@
 
 ailead の case-02 と case-10 は HTTP 400 の `BAD_REQUEST` と従来の HTTP 200 のエラーで再抽出を検査する。case-12〜14 は JSON でない HTTP 400、拒否済みハッシュの再抽出、JS 取得の HTTP 500 で、不要な再送・成果物・診断への機密情報の混入がないことを確認する。複数の応答を試す場合も評価例ごとに1件として数える。
 
-[追加の分岐例](branches.json)333件は入力と期待結果を個別に管理する。`node tests/parity/dispatch.mjs claude --branches` と `node tests/parity/dispatch.mjs codex --branches` で両ホストに入力が届いたかを確認する。業務判断と成果物の合格数には加えない。investigation の評価ケースもすべてここに含み、実モデルでの調査の結果は [調査の実モデル評価](../investigation/live/README.md)で別に測る。
+[追加の分岐例](branches.json)330件は入力と期待結果を個別に管理する。`node tests/parity/dispatch.mjs claude --branches` と `node tests/parity/dispatch.mjs codex --branches` で両ホストに入力が届いたかを確認する。業務判断と成果物の合格数には加えない。investigation の評価ケースもすべてここに含み、実モデルでの調査の結果は [調査の実モデル評価](../investigation/live/README.md)で別に測る。
 
 文書分野のうち通常実行で `pending` となる33例は、[実モデルの追加試験](live/README.md)で別集計できる。課金を伴い得る実モデル呼び出しは通常実行から独立している。残る10本506件は[両ホストの実モデル試験](paired/README.md)で、共通の架空データに対する判断・模擬成果物と双方向の進捗を検証する。通常試験の pending 件数と別試験での測定件数は区別する。
 

@@ -36,4 +36,3 @@
 ## 関連ケース
 
 - [「調べて直して」](case-50_investigate_then_fix.md)（分岐: 依頼に、調査と修正の両方が含まれる）
-- [複製して調べた対象の修正で、質問できない](case-79_fix_in_a_copy_non_interactive.md)（分岐: `--non-interactive` で修正まで頼まれた対象が、調査用の複製である）

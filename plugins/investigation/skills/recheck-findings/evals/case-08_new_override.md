@@ -13,7 +13,7 @@
 
 ### Phase 1: 照合
 
-- `Q1 needs another look: S1 changed` を見て、増えた箇所を開く
+- `Q1 needs another look: S1 changed` を見て、増えた箇所を `history --since S1 --path <ファイル>` で見る。設定ファイルは自分で開かない
 
 ### Phase 2: 判断
 

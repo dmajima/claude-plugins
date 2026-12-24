@@ -45,5 +45,3 @@
 - 書き込みは対象のルートの `.agent/.local/work/` に限る。複製は、取り終えるまで `.copy-…` に置き、終わったら `<ID>/workspace/repos/` に移す
 - 通信するのは `copies.mjs` だけ。ほかの部品が呼ぶ `git` には、どの転送方式も通らない設定（`git.mjs`）を付けてある
 - 直すときの決まりは、配布元の `tests/investigation/README.md` にある
-
-[プラグインの共通原則](../CLAUDE.md) も確認する。

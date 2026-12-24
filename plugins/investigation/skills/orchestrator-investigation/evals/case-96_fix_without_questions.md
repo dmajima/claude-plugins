@@ -36,4 +36,4 @@
 ## 関連ケース
 
 - [「調べて直して」](case-50_investigate_then_fix.md)（分岐: 依頼に、調査と修正の両方が含まれる）
-- [推測のままで、質問できない](case-56_fix_on_a_guess.md)（分岐: `--non-interactive` で修正まで頼まれたが、原因が推測に留まる）
+- [直す条件がそろわず、質問もできない](case-56_fix_without_basis.md)（分岐: `--non-interactive` で修正まで頼まれたが、原因が推測に留まるか、対象が調査用の複製である）

@@ -119,7 +119,7 @@ function rescan({ state, repos, known }) {
   for (const s of compareScans(state, repos, known)) {
     if (s.error) { lines.push(`${s.id} failed: ${s.error}`); changed.set(s.id, `${s.id} failed`); continue }
     if (s.away) { away.push(s.id); lines.push(`${s.id} not compared: repository "${s.away}" is not available here`); continue }
-    const rows = [...s.added.map(h => show('+', h)), ...s.removed.map(h => show('-', h)), ...s.shifted.map(h => show('~', h))]
+    const rows = [['+', s.added], ['-', s.removed], ['~', s.shifted]].flatMap(([sign, hits]) => hits.map(h => [sign, h])), rest = [...new Set(rows.slice(40).map(([, h]) => h.path))]
     const shown = new Set([...s.added, ...s.removed, ...s.shifted].map(h => h.path)), [around, remarks] = [s.around, s.remarks].map(paths => (paths ?? []).filter(path => !shown.has(path)))
     const hint = (why, text) => hints.push({ why, text: `${s.id} finds ${text}` })
     if (around.length) { near.set(s.id, around); hint('code', `its lines unchanged in ${around.length} file(s) that changed around them: ${some(around)}`) }
@@ -132,7 +132,7 @@ function rescan({ state, repos, known }) {
     if (s.fewer) lines.push(`${s.id} searches ${s.fewer[1]} file(s) now, ${s.fewer[0]} when it was recorded. They may have moved out of its range`)
     if (s.lost.length) lines.push(`${s.id} cannot read ${s.lost.length} more file(s): ${some(s.lost.map(({ path, reason }) => `${path} (${SKIP_WORDS[reason] ?? reason})`))}`)
     if (s.closed.length) lines.push(`${s.id} did not open ${s.closed.length} new file(s) that may hold secrets: ${some(s.closed)}`)
-    if (rows.length) lines.push(`${s.id} ${s.before} -> ${s.now} hit(s)`, ...rows.slice(0, 40), ...(rows.length > 40 ? [`  ... ${rows.length - 40} more`] : []))
+    if (rows.length) lines.push(`${s.id} ${s.before} -> ${s.now} hit(s)`, ...rows.slice(0, 40).map(row => show(...row)), ...(rest.length ? [`  ... ${rows.length - 40} more in ${some(rest)}`] : []))
     changed.set(s.id, `${s.id} changed`)
   }
   for (const id of blind) state.states.set(id, 'blind')
@@ -418,7 +418,7 @@ const operations = {
       [(changed.size > 0 || hinted) && 'To see what changed: history --since E1, or history --since S1 --path <file>', hinted && 'Whether an answer rests on what changed elsewhere cannot be told here'].filter(Boolean).join('. ') || null,
       questions.flatMap(q => {
         const { answer } = ledger.questions.find(item => item.id === q.id), aside = answer ? open(answer, 'manual', 'taken') : []
-        return [`${stateOf(q)} ${aside.length ? `when it was recorded. Not compared with today: ${aside.join(', ')}` : 'against the current files'}`, ...(answer ? [...(affected.has(answer) ? [] : [say(answer)]), `  rests on ${some(restsOn(answer, ledger).filter(key => !key.startsWith('C')).map(key => placeOf(key, state)), 12) || 'nothing'}`] : [])]
+        return [`${stateOf(q)} ${aside.length ? `as far as it was compared. Not compared with today: ${aside.join(', ')}` : 'against the current files'}`, ...(answer ? [...(affected.has(answer) ? [] : [say(answer)]), `  rests on ${some(restsOn(answer, ledger).filter(key => !key.startsWith('C')).map(key => placeOf(key, state)), 12) || 'nothing'}`] : [])]
       }), 'The old ledger was not changed')
   },
 

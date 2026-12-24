@@ -56,6 +56,8 @@
 | [case-48](case-48_document_non_interactive.md) | 台帳のない文書を、質問せずに検証する | `--non-interactive` で、台帳のない文書の検証を頼まれた |
 | [case-49](case-49_foreign_address_non_interactive.md) | 渡された台帳のアドレスに、断りなくつながない | `--non-interactive` で、つなぐ先を利用者に確かめられない |
 | [case-50](case-50_too_many_lines_now.md) | 検索に当たる行が多くなりすぎた | 前の検索をやり直せない |
+| [case-51](case-51_pinned_version_asked.md) | 版を固定した調査を、その版について聞かれた | 引用が版に固定されていて、結論もその版について述べている |
+| [case-52](case-52_pinned_version_asked_about_today.md) | 版を固定した調査を、今の版について聞かれた | 引用が版に固定されていて、今の版について聞かれている |
 
 ## 確かめ方
 

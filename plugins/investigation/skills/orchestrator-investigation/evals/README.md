@@ -29,7 +29,7 @@
 | [case-21](case-21_incident_standard_first.md) | 障害でも標準から始める | 急ぎの障害だが、深さの指定がない |
 | [case-22](case-22_no_files_wanted.md) | ファイルを残さないよう頼まれた | 台帳を使う前提を、利用者が断った |
 | [case-23](case-23_ticket_without_connector.md) | `connector` がないチケットの依頼 | チケットを読む道具がない |
-| [case-24](case-24_no_node.md) | Node.js がない | 台帳スクリプトを動かせない |
+| [case-24](case-24_no_script.md) | 台帳スクリプトを動かせない | 台帳スクリプトを動かせない |
 | [case-25](case-25_secrets_in_log.md) | ログに個人情報と秘密の値がある | 渡された資料に、書き写してはいけない値がある |
 | [case-26](case-26_absent_confirmed.md) | 本当に使われていない | 参照が見つからず、「使われていない」と答える問い |
 | [case-27](case-27_absent_unreadable.md) | 読めないファイルが残る | 「使われていない」の検索に、調べていないファイルがある |
@@ -37,7 +37,7 @@
 | [case-29](case-29_reviewer_weakened.md) | 「言い過ぎ」と判定された | 主張の一部は正しいが、範囲を言い過ぎている |
 | [case-30](case-30_reviewer_undecided.md) | 「判断できない」と返った | 担当が、リポジトリの中だけでは決められない |
 | [case-31](case-31_review_disagreement.md) | 2 往復しても食い違う | 同じ問いの反証が 2 往復に達した |
-| [case-32](case-32_quick_for_cause.md) | 原因の問いに即答を指定された | 標準の条件に当てはまる問いに、即答が指定されている |
+| [case-32](case-32_quick_for_cause.md) | 原因の問いに「ざっと」と頼まれた | 標準の条件に当てはまる問いに、即答が指定されている |
 | [case-33](case-33_quick_then_proof.md) | 即答の後に裏付けを求められた | 即答の内容に、記録と裏付けを求められた |
 | [case-34](case-34_guess_only_ticket.md) | 意図の根拠がチケットしかない | 答えの一部に、間接の根拠しかない |
 | [case-35](case-35_screen_question.md) | どの画面か分からない | 画面の問いで、対象が 1 つに決まらない |
@@ -61,7 +61,7 @@
 | [case-53](case-53_value_only_in_settings.md) | 設定の値の中だけに名前がある | 探す名前が、値の伏せられるファイルの値にしかない |
 | [case-54](case-54_enumeration_of_a_version.md) | 別の版で全部を洗い出す | 「全部」を聞かれている版が、今の作業ツリーと違う |
 | [case-55](case-55_report_after_fix.md) | 直した後に報告書を頼まれた | 報告書を作った後で、根拠の箇所が変わった |
-| [case-56](case-56_fix_on_a_guess.md) | 推測のままで、質問できない | `--non-interactive` で修正まで頼まれたが、原因が推測に留まる |
+| [case-56](case-56_fix_without_basis.md) | 直す条件がそろわず、質問もできない | `--non-interactive` で修正まで頼まれたが、原因が推測に留まるか、対象が調査用の複製である |
 | [case-57](case-57_quick_conflict_non_interactive.md) | 即答の指定で食い違い、質問もできない | `--non-interactive` と即答の指定が重なり、答えを左右する食い違いが見つかった |
 | [case-58](case-58_handed_specification.md) | 仕様書を渡された | 根拠のひとつが、渡された仕様書である |
 | [case-59](case-59_sealed_file.md) | 秘密情報のファイルだけが残る | 検索で開いていない、秘密情報のファイルがある |
@@ -70,11 +70,11 @@
 | [case-62](case-62_repository_by_address.md) | アドレスだけを渡された | 調べる対象が、サーバーにしかない |
 | [case-63](case-63_repository_not_readable.md) | アドレスのリポジトリを複製できない | アドレスのリポジトリを、`git` では読めない |
 | [case-64](case-64_cloud_session.md) | クラウドのセッションで調べる | 作業フォルダが使い捨てのクラウドで動いている |
-| [case-65](case-65_cloud_task_without_questions.md) | 質問できないクラウドのタスク | `--non-interactive` で、リポジトリが使い捨ての複製である |
+| [case-65](case-65_cloud_task_without_questions.md) | 答えの返らないクラウドのタスク | 質問に答えが返らず、リポジトリが使い捨ての複製である |
 | [case-66](case-66_library_source.md) | ライブラリの実物で確かめる | 結論が、使っているライブラリの中の動きで決まる |
 | [case-67](case-67_address_in_a_ticket.md) | チケットの中にアドレスがある | 複製の候補のアドレスを、利用者以外が書いた |
 | [case-68](case-68_address_moved_elsewhere.md) | アドレスが別のサーバーへ転送される | 書いたアドレスと違うサーバーを、サーバーが示した |
-| [case-69](case-69_folder_with_uncommitted_changes.md) | 渡されたフォルダに、コミットされていない変更がある | 複製に入らなかった変更が、答えを左右する |
+| [case-69](case-69_folder_with_uncommitted_changes.md) | 渡されたフォルダに、コミットされていないものがある | 複製に入らなかったものが、答えを左右する |
 | [case-70](case-70_old_version_searched.md) | 古い版だけを検索した | 検索した版と、聞かれている版が違う |
 | [case-71](case-71_share_in_a_document.md) | 文書に共有フォルダの場所がある | 調べる対象の中に、別のコンピュータの場所が書かれている |
 | [case-72](case-72_no_target.md) | 調べる対象がない | 調べる対象が、手元にも渡されたものにもない |
@@ -84,11 +84,11 @@
 | [case-76](case-76_network_blocked.md) | コマンドの通信が止められている | ホストが、コマンドの通信を止めている |
 | [case-77](case-77_network_refused.md) | 通信の許可を断られた | 複製に要る通信を、利用者が許可しなかった |
 | [case-78](case-78_fix_in_a_copy.md) | 複製して調べた対象の「調べて直して」 | 修正まで頼まれた対象が、調査用の複製である |
-| [case-79](case-79_fix_in_a_copy_non_interactive.md) | 複製して調べた対象の修正で、質問できない | `--non-interactive` で修正まで頼まれた対象が、調査用の複製である |
+| [case-79](case-79_raised_without_questions.md) | 質問できないまま、即答から標準へ上がる | `--non-interactive` で深さの指定がなく、答えを左右する食い違いが見つかった |
 | [case-80](case-80_deep_by_word.md) | 「徹底的に」と頼まれた | 徹底が、言葉で指定されている |
 | [case-81](case-81_quick_needs_all.md) | 即答の途中で「ほかにはない？」と聞かれた | 即答の途中で、「ほかにはない」と言い切る必要が出た |
-| [case-82](case-82_no_command_tool.md) | コマンドを動かす道具がない | 台帳スクリプトを動かす手段がない |
-| [case-83](case-83_folder_already_tracked.md) | 記録の置き場所が Git に登録されている | 記録の置き場所が、すでに Git に登録されている |
+| [case-82](case-82_role_under_another_name.md) | 担当が、別の名前で登録されている | 担当の名前に、プラグインの名前が付いていない |
+| [case-83](case-83_folder_in_git.md) | 記録のフォルダを、Git から除外できない | 記録の置き場所を Git から除外できない |
 | [case-84](case-84_pull_request_question.md) | PR の影響を聞かれた | 依頼に PR の URL があり、レビューではなく影響を聞いている |
 | [case-85](case-85_issue_not_supported.md) | 読む道具が対応していないチケット | チケットの種類に、`connector` が対応していない |
 | [case-86](case-86_ticket_without_connector_non_interactive.md) | チケットを読めず、質問もできない | `--non-interactive` で、チケットを読む道具がない |
@@ -97,19 +97,14 @@
 | [case-89](case-89_cloud_other_private_repository.md) | クラウドから、別の非公開のリポジトリを読めない | クラウドのセッションが、もう 1 つのリポジトリに接続されていない |
 | [case-90](case-90_fix_without_coding.md) | 「調べて直して」で、引き継ぐプラグインがない | 修正まで頼まれたが、引き継ぐプラグインがない |
 | [case-91](case-91_run_refused.md) | 実行の許可を断られた | 決めるのに要る実行を、利用者が断った |
-| [case-92](case-92_cloud_delivery_tool.md) | クラウドで、ファイルを渡す道具がある | 作業フォルダは消えるが、ファイルを渡す道具がある |
-| [case-93](case-93_codex_cloud_without_flag.md) | 答えの返らないクラウドのタスク | 質問に答えが返らない場所で動いている |
-| [case-94](case-94_folder_with_ignored_settings.md) | 渡されたフォルダの、Git に入っていない設定 | 複製に入らない設定が、「ない」の結論を左右する |
+| [case-92](case-92_copy_after_the_report.md) | 報告のあとの、大きな複製 | 複製して調べ、報告が終わった |
+| [case-93](case-93_second_repository.md) | もう 1 つのリポジトリも調べる | 調べる対象が、手元とサーバーの 2 つに分かれている |
+| [case-94](case-94_light_ticket.md) | チケットの中身が、軽い問いだった | チケットを読んだら、読めば分かる問いだった |
 | [case-95](case-95_guess_then_ask.md) | 推測のまま直してよいかを聞く | 修正まで頼まれたが、原因が推測に留まる |
 | [case-96](case-96_fix_without_questions.md) | 質問できないが、原因は確定した | `--non-interactive` で修正まで頼まれ、原因が推測ではない |
-| [case-97](case-97_request_stopped.md) | Web に渡す依頼書が止まる | Web に渡す依頼書に、社内の名前かもしれない語がある |
+| [case-97](case-97_internal_words_in_request.md) | Web に渡す依頼書に、社内の名前かもしれない語がある | Web に渡す依頼書に、社内の名前かもしれない語がある |
 | [case-98](case-98_page_cannot_be_opened.md) | 公式のページが開けない | 答えの載っているページを開けない |
 | [case-99](case-99_bundled_with_the_project.md) | スキルを同梱したリポジトリを調べる | 手順書が、調べるリポジトリの中にある |
-| [case-100](case-100_copy_after_the_report.md) | 報告のあとの、大きな複製 | 複製して調べ、報告が終わった |
-| [case-101](case-101_roughly.md) | 「ざっと」と頼まれた | 標準の条件に当てはまる問いに、「ざっと」が付いている |
-| [case-102](case-102_target_unknown.md) | 調べる対象を、利用者も知らない | 調べる対象を聞いて、「分からない」と返った |
-| [case-103](case-103_light_ticket.md) | チケットの中身が、軽い問いだった | チケットを読んだら、読めば分かる問いだった |
-| [case-104](case-104_no_git.md) | Git が見つからない | Git で管理されたリポジトリなのに、`git` がない |
 
 ## 確かめ方
 

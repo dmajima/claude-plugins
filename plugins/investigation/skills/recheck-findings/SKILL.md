@@ -1,6 +1,6 @@
 ---
 name: recheck-findings
-description: 過去の調査や調査報告・回答文の根拠を今のコードと照合し、結論が今も成り立つかを判定して、変わった箇所だけ調べ直す。「この調査は今も正しい？」「前の調査の続き」「前の調査に追加で聞きたい」「この調査報告をコードで確かめて」等で起動する。Use when resuming or verifying a past investigation or report. SKIP when starting a new topic (orchestrator-investigation) or reviewing PRs or tests (pr-review, test-review).
+description: 過去の調査や調査報告・回答文の根拠を今のコードと照合し、結論に影響があるかを判定して、変わった箇所だけ調べ直す。「この調査は今も正しい？」「前の調査の続き」「前の調査に追加で聞きたい」「この調査報告をコードで確かめて」等で起動する。Use when resuming or verifying a past investigation or report. SKIP when starting a new topic (orchestrator-investigation) or reviewing PRs or tests (pr-review, test-review).
 ---
 
 # 調査結果の再検証と継続
@@ -53,7 +53,7 @@ description: 過去の調査や調査報告・回答文の根拠を今のコー�
 
 ### 2. 照合する
 
-`show` に `target is a copy of …` か `api is a copy of …` と出たら、サーバーか手元のフォルダから複製して調べたもの。先に `node "$FETCH" copy --root "$ROOT" --task "$ID"` で、すべての複製を最新に取り直す（`FETCH` は [通信する入口](../../references/scripts/fetch.mjs) の絶対パス。つながらないときは [手元にないリポジトリ](../../references/sources/remote.md)）。取り直せなければ、前に取った時点との照合にしかならないことを答えに書く。`the copy of … is gone` と出たら、その行に示されたコマンドで取り直す。`This ledger was not recorded here` とあれば、渡された台帳に書いてあるアドレスなので、つないでよいかを先に利用者に聞く。
+`show` に `target is a copy of …` か `api is a copy of …` と出たら、サーバーか手元のフォルダから複製して調べたもの。先に `node "$FETCH" copy --root "$ROOT" --task "$ID"` で、すべての複製を最新に取り直す（`FETCH` は [通信する入口](../../references/scripts/fetch.mjs) の絶対パス。つながらないときは [手元にないリポジトリ](../../references/sources/remote.md)）。取り直せなければ、前に取った時点との照合にしかならないことを答えに書く。`the copy of … is gone` と出たら、その行に示されたコマンドで取り直す。`not recorded here` か `not recorded in this folder` とあれば、渡された台帳に書いてあるアドレスなので、つないでよいかを先に利用者に聞く。
 
 次に `node "$LEDGER" recheck --root "$ROOT" --task "$ID"` を実行する。待ち時間の上限と打ち方は、[Claude Code](../../references/hosts/claude-code.md) か [Codex](../../references/hosts/codex.md) の表に合わせる。過去の台帳には何も書き込まない。
 
@@ -79,7 +79,7 @@ description: 過去の調査や調査報告・回答文の根拠を今のコー�
 
 ### 4. 台帳のない文書を検証する
 
-1. 文書から、結論と、それを支える主張を抜き出す。言い回しを強めない。
+1. 文書から、結論と、それを支える主張を抜き出す。言い回しを強めない。意味の決まらない語は利用者に聞く。`--non-interactive` なら、もっともらしい読み方を 1 つ選び、前提として書く。
 2. `start` で新しい台帳を作り、主張を登録する（書き方は [台帳の使い方](../../references/ledger.md)）。文書の対象が手元になければ、[手元にないリポジトリ](../../references/sources/remote.md) の形で複製して始める。文書が挙げる場所を根拠として書き、今の内容を引用させる。場所の書かれていない主張は、自分で探す。
 3. 主張ごとに、引用が主張を支えているかを見る。支えていなければ、食い違う事実を `against` に入れる。行番号がずれているだけで、同じ内容が近くにあるなら、今の場所を根拠にして「行番号が古い」と添える。
 4. 答えを支える主張は、[担当の使い分け](../../references/roles.md) に従って反証を受ける。

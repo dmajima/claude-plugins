@@ -358,13 +358,22 @@ describe('ledger', { concurrency: 8 }, () => {
   // Places that cannot install a plugin get its folders inside the project.
   test('skills that are bundled with the project do not answer its questions', async () => {
     const root = project({ '.claude/references/notes.md': 'FreeLimit of the team\n', '.claude/references/CLAUDE.md': 'FreeLimit, see notes\n', '.claude/skills/other/SKILL.md': 'FreeLimit\n' }), plugin = join(repo, 'plugins/investigation'), run = (...args) => execFileSync(process.execPath, [join(root, '.claude/references/scripts/ledger.mjs'), ...args, '--root', root], { encoding: 'utf8' })
-    for (const part of ['skills', 'agents', 'references']) cpSync(join(plugin, part), join(root, '.claude', part), { recursive: true, filter: from => !/references[\\/](?:CLAUDE|README)\.md$/.test(from) })
+    // Once for each host. A folder that only has the same name is no copy.
+    for (const home of ['.claude', '.agents']) for (const part of ['skills', 'agents', 'references']) cpSync(join(plugin, part), join(root, home, part), { recursive: true, filter: from => !/references[\\/](?:CLAUDE|README)\.md$/.test(from) })
     commit(root, 'bundle the skills')
     const task = /^task (\S+)$/m.exec(run('start', '--topic', 't'))[1], note = item => { put(root, `.agent/.local/work/${task}/workspace/n.json`, JSON.stringify(item)); return run('add', '--task', task, '--notes', 'workspace/n.json') }
     note({ ...base, scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }, { id: 'S2', q: 'Q1', find: 'claim-refuter' }] })
     assert.match(run('show', '--task', task, '--q', 'Q1'), /^Q1 unsorted: 5 hit\(s\) in 5 file\(s\)\n\.claude\/references\/CLAUDE\.md \(1\)\n.+\n\.claude\/references\/notes\.md \(1\)\n.+\n\.claude\/skills\/other\/SKILL\.md \(1\)\n.+\napp\.config \(1\)\n.+\nsrc\/Shipping\.cs \(1\)/)
     run('report', '--task', task)
     assert.match(readFileSync(join(root, '.agent/.local/work', task, 'report.md'), 'utf8'), /\| S2 \| `claim-refuter` \| 全体 \| \d \| 0 \| この調査の道具自身のファイル \d+ 件（/)
+    // The plugin that is installed on this machine knows the copies as well.
+    const t = await open(root); await t.add({ ...base, scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }] }); assert.match(await t.do('show', '--q', 'Q1'), /^Q1 unsorted: 5 hit\(s\) in 5 file\(s\)\n/)
+    const other = project({ '.agents/references/report.md': 'FreeLimit\n' }), alone = await open(other); await alone.add({ ...base, scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }] }); assert.match(await alone.do('show', '--q', 'Q1'), /^\.agents\/references\/report\.md \(1\)$/m)
+    // Where the whole plugin lies in the project, its indexes belong to it as well.
+    const whole = project({ 'tools/inv/notes.md': 'investigation references/\n' }), home = join(whole, 'tools/inv'); for (const part of ['.claude-plugin', 'agents', 'references', 'skills']) cpSync(join(plugin, part), join(home, part), { recursive: true }); commit(whole, 'the whole plugin')
+    const inside = (...args) => execFileSync(process.execPath, [join(home, 'references/scripts/ledger.mjs'), ...args, '--root', whole], { encoding: 'utf8' }), id = /^task (\S+)$/m.exec(inside('start', '--topic', 't'))[1]
+    put(whole, `.agent/.local/work/${id}/workspace/n.json`, JSON.stringify({ ...base, scans: [{ id: 'S1', q: 'Q1', find: 'investigation references/' }] })); inside('add', '--task', id, '--notes', 'workspace/n.json')
+    assert.match(readFileSync(join(home, 'references/CLAUDE.md'), 'utf8'), /investigation references\//); assert.match(inside('show', '--task', id, '--q', 'Q1'), /^Q1 unsorted: 1 hit\(s\) in 1 file\(s\)\ntools\/inv\/notes\.md \(1\)\n/)
   })
 
   test('says what a search did not read', async () => {

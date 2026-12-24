@@ -7,7 +7,7 @@ import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { differences } from '../../plugins/investigation/references/scripts/ledger/diff.mjs'
 import { sandbox } from '../wave0/sandbox.mjs'
-import { commit, git, ok, open, project, put, source } from './helper.mjs'
+import { commit, git, ok, open, project, put, runWith, source } from './helper.mjs'
 
 const short = id => id.slice(0, 10), listed = out => out.trim().split('\n').map(row => row.slice(0, 10))
 
@@ -55,11 +55,11 @@ describe('history', { concurrency: 8 }, () => {
     // The places that a search names now lie close together or far apart. One that is gone still shows where it stood.
     assert.equal(await look('S2', '--path', 'long.js'), `long.js: ${why}\nrecorded in S2:\n${[9, ...Array.from({ length: 10 }, (_, i) => 90 + i)].map(n => around(n, n)).join('')}the file as it is now:\n@@ line 1\n${around(1, 24)}@@ line 75\n${around(75, 100)}`)
     put(root, 'long.js', rows.map(row => row.replace('run(9', 'walk(9')).join('\n') + '\n'); assert.match(await look('S2', '--path', 'long.js'), /^S2 finds nothing in the file as it is now\nthe file as it is now:\n@@ line 1\n[^]*\n {5}90 walk\(90\)\n/m); assert.match(await look('S2', '--path', 'long.js', '--limit', '3'), /\n {6}2 run\(2\)\n\.\.\. 49 more\. Raise --limit\n$/)
-    put(root, 'new.yml', yml(2)); const out = await look('E2'); assert.match(out, /^recorded in E2:\n {6}4 {3}password: \*{4}\nthe file as it is now:\n@@ line 1\n {6}1 shop:\n {6}2 {3}name: demo\n {6}3 payment:\n {6}4 {3}password: \*{4}\n {6}5 {3}retries: 3\n$/m); assert.ok(!out.includes(value(1)) && !out.includes(value(2)))
+    put(root, 'new.yml', yml(2)); const out = await look('E2'); assert.match(out, /^recorded in E2:\n {6}4 {3}password: \*{4}\nthe file as it is now:\n@@ line 1\n {6}1 shop:\n {6}2 {3}name: demo\n {6}3 payment:\n {6}4 {3}password: \*{4}\n {6}5 {3}retries: 3\nIt holds hidden values, and nobody can tell here whether one of them changed\n$/m); assert.ok(!out.includes(value(1)) && !out.includes(value(2)))
     // A file that Git leaves out turned up later. The search names it, and shows what it finds there.
     put(root, 'local/more.json', `{\n${'  "a": 1,\n'.repeat(70)}  "legacyFee": 1,\n  "password": "${value(3)}"\n}\n`); put(root, 'local/other.json', '{}\n'); assert.match(await t.do('recheck'), /^S1 cannot read 1 more file\(s\): local \(ignored by Git\)$/m)
     assert.match(await look('S1', '--path', 'local'), /^local: this is a folder\. Give --path with one of the files in it\n$/); assert.match(await look('S1', '--path', 'local/other.json'), /^local\/other\.json: .+\nS1 finds nothing in the file as it is now\n$/); assert.match(await look('S1', '--path', 'local/gone.json'), /^local\/gone\.json: file not found: local\/gone\.json\n$/)
-    const more = await look('S1', '--path', 'local/more.json'); assert.match(more, /^local\/more\.json: .+\nthe file as it is now:\n@@ line 57\n[^]*\n {5}72 {3}"legacyFee": 1,\n {5}73 {3}"password": "\*{4}"\n {5}74 \}\n$/); assert.ok(!more.includes(value(3)))
+    const more = await look('S1', '--path', 'local/more.json'); assert.match(more, /^local\/more\.json: .+\nthe file as it is now:\n@@ line 57\n[^]*\n {5}72 {3}"legacyFee": 1,\n {5}73 {3}"password": "\*{4}"\n {5}74 \}\nIt holds hidden values, and nobody can tell here whether one of them changed\n$/); assert.ok(!more.includes(value(3)))
     // Nobody read the earlier version of this one, because it was too large.
     put(root, 'big.txt', 'a\nlegacyFee\n'); assert.match(await look('S1', '--path', 'big.txt'), /^big\.txt: the earlier version is too large to compare\nthe file as it is now:\n@@ line 1\n {6}1 a\n {6}2 legacyFee\n$/)
     // An expression that never comes to an end stops for a file, and says so here as well.
@@ -222,7 +222,9 @@ describe('history', { concurrency: 8 }, () => {
   test('a repository that holds only a part of its history says how to get the rest', async context => {
     const origin = project({ 'a.js': 'fee(1)\n' }), t = await open(origin); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'a.js', lines: 1, expect: 'fee', fact: 'f' }] }); put(origin, 'a.js', 'fee(2)\n'); commit(origin, 'two')
     const base = sandbox('inv-shallow-'), part = join(base, 'part'); context.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 10 })); git(origin, 'clone', '-q', '--depth', '1', pathToFileURL(origin).href, part); cpSync(join(origin, '.agent'), join(part, '.agent'), { recursive: true })
-    const look = () => ok(part, 'history', '--task', t.task, '--since', 'E1'); assert.match(await look(), /^a\.js: the version that E1 saw \(\w{10}\) is not here\. This repository holds only a part of its history, and "git fetch --unshallow" brings the rest\nrecorded in E1:\n {6}1 fee\(1\)\nthe file as it is now:\n@@ line 1\n {6}1 fee\(2\)\n$/)
+    const look = () => ok(part, 'history', '--task', t.task, '--since', 'E1'); assert.match(await look(), /^a\.js: the version that E1 saw \(\w{10}\) is not here\. This repository holds only a part of its history\. The rest comes with "git fetch --unshallow", which only the user may run\nrecorded in E1:\n {6}1 fee\(1\)\nthe file as it is now:\n@@ line 1\n {6}1 fee\(2\)\n$/)
+    // The copy that a cloud session works in is thrown away. Nobody has to be asked there.
+    assert.match((await runWith({ CLAUDE_CODE_REMOTE: 'true' }, part, 'history', '--task', t.task, '--since', 'E1')).out, /only a part of its history\. "git fetch --unshallow" brings the rest\nrecorded in E1:/)
     git(part, 'fetch', '-q', '--unshallow'); assert.match(await look(), /\n- {5}1 fee\(1\)\n\+ {5}1 fee\(2\)\n$/)
   })
 

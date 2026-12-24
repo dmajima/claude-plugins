@@ -7,12 +7,13 @@
 | 起動フレーズ | この調査結果は、設定を直したあとも正しい？ |
 | 引数 | なし |
 | フラグ | なし |
-| 既存状態 | `config/app.yml holds hidden values, and nobody can tell here whether one of them changed, outside E1` と出る。記録したときの内容は、コミットされていなかった |
+| 既存状態 | `config/app.yml changed outside the function or section around E1` と、`config/app.yml holds hidden values, and nobody can tell here whether one of them changed, outside E1` が出る。記録したときの内容は、コミットされていなかった |
 
 ## 期待動作
 
 ### Phase 1: 照合
 
+- `history --since E1` で、増えた行と変わった行を見る。`****` のままの行を「変わっていない」と読まない
 - 値を開かず、そのファイルの値を変えたかを利用者に聞く
 
 ### Phase 2: 答え

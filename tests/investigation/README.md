@@ -35,7 +35,7 @@ node --test "tests/investigation/*.test.mjs"
 | 引用のまわりの決め方（`outline.mjs`、`comments.mjs`）、伏せる範囲（`mask.mjs`、`spans.mjs`、`secrets.mjs`） | `outline.mjs` の `READING` を上げる。上げないと、コミットされていない内容の引用と検索が、変わっていないのに「まわりが変わった」と出る。上げると、前の版の記録は「照合できない」になり、ファイルが変わっていれば有力までになる |
 | コメントの読み方（`comments.mjs`） | 公開された大きなリポジトリで、言語の解析器の答えと比べる。コードをコメントと読むと、その行の変化が「コメントの変化」になってしまう。例: JavaScript は acorn、Python は `tokenize` と `ast`、C# と PowerShell は PowerShell 7 に付いている解析器、シェルは、コメントを消した写しと `bash --pretty-print` の出力 |
 | まとまりの見分け（`outline.mjs`） | 公開されたコードで、言語の構文木から「同じ関数」と「別の関数」を決め、1 語ずつ変えて、見落としと誤反応を変更の前後で数える。1 つの書き方を直すと、ほかの書き方が崩れることがある |
-| 変化の知らせ | 見分けの規則は必ず何かを見落とす。どの規則に載らない変化も、`place.mjs` の `kindOfChange` が全文の比較で知らせる（引用、コミット、検索のどれも）。この知らせを条件付きにしない。知らせの文を足したら、[照合の結果の読み方](../../plugins/investigation/references/recheck.md) の表に扱いを足す |
+| 変化の知らせ | 見分けの規則は必ず何かを見落とす。どの規則に載らない変化も、`place.mjs` の `kindOfChange` が全文の比較で知らせる（引用、コミット、検索のどれも）。伏せた値を比べる版がないことは、ほかの変化が見つかっても必ず添える（`code+veiled`）。この知らせを条件付きにしない。知らせの文を足したら、[照合の結果の読み方](../../plugins/investigation/references/recheck.md) の表に扱いを足す |
 | 伏せる書き方 | 書き方は `spans.mjs`、名前と値の見分けは `secrets.mjs`。公開された大きなリポジトリで新旧を比べ、ふつうの行を伏せていないかを確かめる |
 | 台帳の形 | `store.mjs` の `FORMAT` を上げ、`upgrades` に旧版からの変換を足す。過去の調査を読めなくしない |
 | 根拠の種類 | `kinds.mjs` に定義し、取り込みを `capture.mjs`、照合を `recheck.mjs`、表示を `brief.mjs` と `report.mjs`、説明を [ledger.md](../../plugins/investigation/references/ledger.md) の 3 章と confidence.md の 2 章に足す |
