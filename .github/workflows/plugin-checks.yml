@@ -122,6 +122,8 @@ jobs:
       - run: node plugins/connector/skills/github/evals/check-routes.mjs
       - run: node tests/native/standalone.test.mjs
       - run: node tests/extra/design.mjs plugins/design-bridge --links
+      # The configuration of the merged package. Until the skills have moved, a copy with them stands in.
+      - run: node tests/extra/design.mjs plugins/project-harness --links
       - shell: bash
         run: node tests/extra/design-capture.mjs plugins/design-bridge "$(command -v bash)"
       - run: node tests/extra/design-setup.mjs plugins/design-bridge --links
