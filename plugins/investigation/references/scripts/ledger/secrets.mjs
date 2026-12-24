@@ -34,7 +34,7 @@ const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\.{3}.*|(?:%[s
   String.raw`[~^<>=]{0,2}\s?v?\d+(?:\.(?:\d+|x|\*)){1,3}(?:[-+](?:alpha|beta|rc|pre|next|canary|dev|snapshot)?[.-]?\d{0,8}(?:\.\d{1,8})*)?|(?:var|local|data|module|each|self|[a-z]+_[a-z_]+)(?:\.[a-z_][\w-]*|\[[^\]]*\])+|\*[a-z][a-z_-]*`,
   'null|nil|none|true|false|undefined|yes|no|on|off|empty|unset|required|optional|include|omit|same-origin|basic|bearer|digest|wrong|incorrect|correct|invalid|valid|expired|missing|hidden|masked|redacted|filtered|changed|unchanged|encrypted|hash(?:ed)?|inherit|read|write|todo|tbd|change[-_ ]?(?:me|it)|jwt|uuid(?:v\\d)?|ulid|guid|plain(?:text)?|md5|sha-?\\d+|bcrypt|scrypt|argon2\\w*|pbkdf2|base64(?:url)?', String.raw`strings?|text|numbers?|integer|int|boolean|bool|object|array|date|uuid|bytes|blob|(?:n?var|n)?char(?:\(\d+\))?`,
   String.raw`(?:(?:required|nullable|sometimes|string|confirmed|bail|filled|current_password|(?:min|max|size|between|regex|same|different|unique|exists)(?::[^|]*)?)(?:\||$))+`,
-  String.raw`(?:vault|env|file|op|ssm|secrets?|secretsmanager|keyvault|sops|arn):\S+|/(?:run|var|etc|mnt|opt|home|usr)/\S*`].join('|') + ')$', 'i')
+  String.raw`(?:vault|env|file|op|ssm|secrets?|secretsmanager|keyvault|sops|arn):\S+|/(?:run|var|etc|mnt|opt|home|usr)/\S*|https?://[^\s@]*`].join('|') + ')$', 'i')
 const amount = /^(?:\d{1,3}|\d{1,6}\s?(?:ms|s|m|h|d|w|min|sec|hours?|days?|\/\s?\w+)|\d{1,3}\s?-\s?\d{1,3})$/i
 // Versions, dates, sizes, error codes, addresses of pages, names of columns, paths with a variable and patterns are written by people as well.
 const ordinary = /\$\{?[A-Za-z_]|\{\w*\}|%\w+%|%[sd]|A-Z|a-z|0-9|\bid_ed25519\b|^(?:v?\d+(?:\.\d+)+\S*|\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\S*|\d+[a-z]{1,4}|https?:\S+|0x[0-9a-f]{1,8}|#[0-9a-f]{3,8})$/i
@@ -86,7 +86,7 @@ export const formats = [
   /\b(?<value>eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,})/dg,
   /https:\/\/(?:hooks\.slack\.com\/services|(?:\w+\.)?discord(?:app)?\.com\/api\/webhooks|[\w.-]+\.webhook\.office\.com\/webhookb2)\/(?<value>[\w/@.-]+)/dg,
   /["'`][\w.-]{1,60}:(?<value>[^\s/:@"'`]{4,200})(?=@(?:tcp|unix)\()/dg,
-  /[?&](?:sig|signature)=(?<value>(?![${%:])[^&\s"'`<>]{8,})/dgi
+  /[?&](?:X-(?:Amz|Goog)-)?(?:sig|signature)=(?<value>(?![${%:])[^&\s"'`<>]{8,})/dgi
 ]
 // Shapes that ordinary words share: a class such as sk-circle-fade-dot, or "Basic authentication".
 export const shapes = [/\b(?:Bearer|Basic)\s+(?=[\w+/=.~-]*[\d=])(?<value>[\w+/=.~-]{12,})/dgi, /\b(?<value>sk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,})/dg]

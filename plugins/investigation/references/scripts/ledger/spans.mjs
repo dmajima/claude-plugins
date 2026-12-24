@@ -41,7 +41,9 @@ const plain = [
   /(?<![\w-])name["']?\s*:\s*["']?(?<name>[\w.-]{1,200})["']?[ \t]*,?\s*["']?value["']?\s*:[ \t]*(?<value>[^\s#"'](?:(?![ \t]+#)[^\r\n])*)/dgi, /(?<![\w-])value["']?\s*:[ \t]*(?<value>[^\s#"'](?:(?![ \t]+#)[^\r\n])*?)(?:[ \t]+#[^\r\n]*|[ \t]*)\r?\n\s*["']?name["']?\s*:\s*["']?(?<name>[\w.-]{1,200})/dgi
 ]
 // "password …" alone on its line, as in the settings of many servers, and "password: …" with one word up to the end of the line
-const spaced = [/^[ \t]*(?<name>[\w.-]{1,200})[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)[ \t]*;?[ \t]*(?:#[^\r\n]*)?$/dgim, /^(?:[^#;"'\r\n]*[ \t])?(?<name>[\w.-]{0,60}passw(?:or)?d)[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)/dgim], ending = rule(R`(?<![\w.$@/-])(?<name>[\w.$@-]{1,200})[ \t]*(?:=>|[:=](?![-=+?>]))[ \t]*(?=(?<value>(?:(?![;,&][\w .-]{1,40}[=:])[^\s"'\x60<>」』）】。、])+)[ \t]*(?:$|[;,&」』）】。、]))`, 'dgim')
+// Where nginx and Apache pass a request on
+const onward = /^(?:proxypass\w*|(?:proxy|fastcgi|uwsgi|scgi|grpc|memcached)_pass)$/i
+const spaced = [/^[ \t]*(?!(?:proxy|fastcgi|uwsgi|scgi|grpc|memcached)_pass\b)(?<name>[\w.-]{1,200})[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)[ \t]*;?[ \t]*(?:#[^\r\n]*)?$/dgim, /^(?:[^#;"'\r\n]*[ \t])?(?<name>[\w.-]{0,60}passw(?:or)?d)[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)/dgim], ending = rule(R`(?<![\w.$@/-])(?<name>[\w.$@-]{1,200})[ \t]*(?:=>|[:=](?![-=+?>]))[ \t]*(?=(?<value>(?:(?![;,&][\w .-]{1,40}[=:])[^\s"'\x60<>」』）】。、])+)[ \t]*(?:$|[;,&」』）】。、]))`, 'dgim')
 const memo = [rule(R`^[ \t\u3000]*(?:[・■●◆○*-][ \t\u3000]*)?` + SPOKEN + R`[ \t\u3000]+(?<value>[!-~]{4,200})[ \t\u3000]*$`, 'dgim'), /^[ \t]*(?<name>[\w.-]{1,200})[ ]*\t[ \t]*(?<value>[^\s"'=:;#{*][^\s;]*)[ \t]*$/dgim]
 const reported = rule(NAME + R`\s*[:=：＝]\s*(?<value>[^\s"',;&]+)`), encoded = rule(R`(?<![\w.$-])(?<name>[\w.-]{1,200})%3D(?<value>[^\s%&"']+)`)
 // ---- In sentences. "The password is wrong" and 「パスワードは必須です」 tell nothing. Where a sentence can only mean the value, any word is one. Elsewhere it must look generated.
@@ -61,6 +63,7 @@ const bearer = /\bAuthorization["']?\s*[:=,]\s*["']*(?:Bearer|Token|ApiKey)\s+(?
 const headers = [/\bAuthorization["']?\s*[:=]\s*[["']*(?:(?:Token|ApiKey|Digest|Negotiate|NTLM|Bearer|Basic|AWS4-HMAC-SHA256)\s+)?(?<value>[^\s"',\]]{6,})/dgi, /\b(?:Set-)?Cookie["']?\s*[:=]\s*[["']*(?<value>[^\s"'\]=;]+=[^"'\]\r\n]*)/dgi, /[\s;+](?:connect\.sid|[\w-]{1,40}_session|\.ASPXAUTH)=(?<value>[^\s;&"']+)/dgi]
 const personal = [/(?<value>(?<![\w.+-])(?!git@)[\w.+-]{1,64}(?:@|%40)[\w-]{1,63}(?:\.[\w-]{1,63}){0,4}\.[a-z]{2,24})(?![\w-])/dgi]
 const phone = /(?<![\w.０-９+-])(?:\+81|\+\d{1,3}|\(?[0０])[\d０-９()（）‐－ー -]{7,18}[\d０-９](?![\w０-９-])/g, card = /(?<![\d-])(?:[3-6]|2[2-7])(?:\d[ -]?){10,17}\d(?![\d-])/g
+const isCard = digits => /^(?:3(?:0[0-5]|[689]\d)\d{11}|3[47]\d{13}|(?:[456]\d|35|2[2-7])\d{14}|[456]\d{16,18})$/.test(digits) && luhn(digits)
 const luhn = digits => [...digits].reverse().reduce((sum, c, i) => sum + (i % 2 ? (c * 2) % 10 + Math.floor(c / 5) : +c), 0) % 10 === 0
 
 // ---- The kind of a file. In a program a value stands in quotation marks, and a bare word is a name. Every other file may hold bare values, also one of a kind that nobody here knows.
@@ -136,20 +139,22 @@ export function placesOf(values, text, isName = () => false) {
 
 // people: a log, data or a statement. notes: a sentence that an author wrote. head: the first line of a table that is shown in part.
 // tied: only the values that belong to a name, without those that merely stand in its line. known: values, or the places of what is known in a text.
-export function findSpans(text, { path = '', people = false, known = [], notes = false, tied = false, head } = {}) {
+// subject: the text begins with the subject of a commit.
+export function findSpans(text, { path = '', people = false, known = [], notes = false, tied = false, head, subject = false } = {}) {
   const found = [], kind = notes || people ? 'open' : kindOf(path, text), loose = people ? 'log' : { code: 'code', prose: 'code', open: 'code', captions: 'captions', data: 'data' }[kind]
-  // What closes the text around a value is not a part of it.
-  const add = (start, value) => {
-    let kept = value.trimEnd()
-    for (let last; (last = kept.at(-1)) && (last === '\\' || (')]}'.includes(last) && !kept.includes('([{'[')]}'.indexOf(last)])));) kept = kept.slice(0, -1)
-    if (kept) found.push([start, start + kept.length])
-  }
+  // What closes the text around a value is not a part of it: "(using password: NO)"
+  const closed = value => { let kept = value.trimEnd(); for (let last; (last = kept.at(-1)) && (last === '\\' || (')]}'.includes(last) && !kept.includes('([{'[')]}'.indexOf(last)])));) kept = kept.slice(0, -1); return kept }
+  const add = (start, value) => { const kept = closed(value); if (kept) found.push([start, start + kept.length]) }
+  // The words behind the scope of a commit: "password: allow symbols"
+  const scoped = subject ? /^[\w.-]+(?:\([\w./-]+\))?!?:\s+(?=[A-Za-z]+\s+\S)/.exec(text)?.[0].length : undefined
   const run = (rules, part, offset, { level, soft = loose, whole = false, most = 3 } = {}) => {
     for (const one of rules) {
       const past = { end: 0 }
       for (const { groups, indices } of walk(one, part, past)) {
-        const [from, to] = indices.groups.value, value = groups.value.trim()
-        if (!isSecret(level ?? Math.min(most, weigh(groups.name, value)), value, soft) || isRound(part, indices.groups.name?.[0] ?? 0, groups.name)) continue
+        const [from, to] = indices.groups.value, value = closed(groups.value.trim()), named = indices.groups.name
+        if (!isSecret(level ?? Math.min(most, weigh(groups.name, value)), value, soft) || isRound(part, named?.[0] ?? 0, groups.name) || offset + from === scoped) continue
+        // getSecret("shop-db-password") tells where the secret lies.
+        if (named && getter.test(groups.name) && /^\s*\(\s*["'`]$/.test(part.slice(named[1], from)) && isWords(value, 1)) continue
         // Hidden here, but no reason to hide them elsewhere: "credentials: shop-prod-profile" names an account.
         if (tied && level === undefined && weigh(groups.name, value) < 3 && /[-_.:/]/.test(value) && isWords(value, 1)) continue
         add(offset + from, part.slice(from, whole ? endOf(part, from, to, groups.open) : to))
@@ -199,7 +204,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
   if (!['code', 'captions', 'shell', 'markup', 'data'].includes(kind)) inColumns(rows, starts, head, add, { table: isTable(path), listed: i => kind !== 'prose' || fenced.has(i) })
   if (people) {
     run(personal, text, 0, { level: 9 })
-    for (const match of text.matchAll(card)) if (luhn(match[0].replace(/\D/g, ''))) add(match.index, match[0])
+    for (const match of text.matchAll(card)) if (isCard(match[0].replace(/\D/g, ''))) add(match.index, match[0])
     for (const match of text.matchAll(phone)) if (/^(?:0[1-9]\d{8,9}|81[1-9]\d{8,9}|(?!0|81)\d{10,13})$/.test(match[0].normalize('NFKC').replace(/\D/g, ''))) { const open = /^\((?!.*\))/.test(match[0]) ? 1 : 0; add(match.index + open, match[0].slice(open)) }
   }
   // A manual or a file of settings that somebody handed over is written like any other of its kind. The lines of a log are not.
@@ -289,10 +294,11 @@ const token = /(?:(?!["'`<>()[\]{}|,;=:]|&\w+=)[!-~]){6,}(?:={1,2}(?![\w"'`$({[]
 function made(part, offset, add) {
   for (const { 0: piece, index } of part.matchAll(token)) { const lead = /^[-+*/\\.@$]*/.exec(piece)[0].length; if (looksMade(piece.slice(lead))) add(offset + index + lead, piece.slice(lead)) }
 }
+const getter = /(?:^|\.)(?:[gG]et|[fF]etch|[rR]ead|[lL]oad|[fF]ind|[lL]ook_?[uU]p|[rR]esolve|[rR]etrieve|[dD]escribe|[aA]ccess|[lL]ist|[hH]as|[dD]elete|[rR]emove)(?![a-z])[\w$]*$/
 const quoted = row => [...row.matchAll(/(?<q>["'`])(?<text>(?:\\.|(?!\k<q>)[^\\])+)\k<q>/dg)].map(({ groups, indices }) => [indices.groups.text[0], groups.text])
 // "pass" alone tells too little here: "PASS src/order.test.js", "The tests pass. …"
 function nearName(row, offset, add, { whole }) {
-  if (![...row.matchAll(/[\w.$@-]{2,200}|[^\s\x00-\x7f]{2,40}/g)].some(({ 0: name }) => !/^pass\.*$/i.test(name) && name.split('.').some(secrecy))) return
+  if (![...row.matchAll(/[\w.$@-]{2,200}|[^\s\x00-\x7f]{2,40}/g)].some(({ 0: name }) => !/^pass\.*$/i.test(name) && !onward.test(name) && name.split('.').some(secrecy))) return
   if (whole) made(row, offset, add)
   // A password may hold the signs that part words.
   else for (const [start, part] of quoted(row)) if (/^[^\s=:/]{8,64}$/.test(part) && looksMade(part)) add(offset + start, part); else made(part, offset + start, add)

@@ -65,6 +65,16 @@ test('lists of passwords, memos and requests hide every value, and a table of ty
   leaves([['a.md', '| Parameter | Type |\n| --- | --- |\n| @P@ | SecureString |\n| @T@ | Uint8Array |'], ['a.md', '| 列 | 型 | 必須 |\n|---|---|---|\n| @P@ | VARCHAR2(255) | YES |'], ['a.py', '@S@s = (variables.get(name, "") for name in SECRETS)'], ['a.py', '@S@s = [item for item, compiled in found]'], ['a.sh', 'curl -H "Authorization: Bearer $TOKEN" https://x.example/'], ['a.js', 'headers.Authorization = `Bearer ${token}`'], ['a.yml', '@T@s: [read, write]'], ['a.txt', 'パスワード string\nパスワード VARCHAR(20)']])
 })
 
+test('where a request goes, where a secret lies, and what was said to be missing stay readable', () => {
+  leaves([['default.conf', '  proxy_pass http://app-server-01:8080;\n  fastcgi_pass php:9000;\n  fastcgi_pass unix:/run/php8.2-fpm.sock;\n  uwsgi_pass django1;\n  grpc_pass grpc://x1:50051;'], ['httpd.conf', 'ProxyPass /api http://app-server-01:8080/api'], ['a.yml', 'proxy_pass: http://app-server-01:8080\n@T@: https://idp.example.com/oauth/token'],
+    ...['getSecret("shop-db-password")', 'client.getSecretValue("prod/shop/db")', "config.get_secret('db-main-password')", 'fetchToken("my-app")', 'this.vault.readPassword("shop-db-password")'].map(row => ['a.js', row])])
+  hides([['default.conf', '  proxy_pass http://bob:@V@@app:80;'], ['default.conf', '  auth_pass @V@;'], ['a.yml', 'proxy_pass: @V@'], ['a.js', 'getSecret("@V@")'], ['a.php', "$proxy_pass = '@V@';"], ['a.md', '[file](https://b.example.com/x?X-Amz-Signature=@V@&a=1)']])
+  const log = row => mask(fill(row, V), { path: 'a.log', people: true }); for (const row of ["denied for user 'forge'@'localhost' (using @P@: NO)", "denied for user 'forge'@'localhost' (using @P@: YES)", 'Login(user=bob, @P@=null)', '{user=bob, @T@=null}', 'sold 4527653319960, 4901234567894 and 14527653319967']) assert.equal(log(row), fill(row, V))
+  assert.deepEqual([log('Login(user=bob, @P@=@V@)'), log('Login(user=bob, @P@=sunflower)'), log('card 378282246310005, 4111-1111-1111-1111')], [fill('Login(user=bob, @P@=****)'), fill('Login(user=bob, @P@=****)'), 'card ****, ****'])
+  // The scope of a commit is no name. One word behind it may still be the value.
+  const subject = row => mask(fill(row, V), { people: true, subject: true }); for (const row of ['@P@: allow symbols', 'fix(@T@): refresh when expired', '@S@: rotate them weekly']) assert.equal(subject(row), fill(row, V)); assert.deepEqual([subject('@P@: sunflower'), subject('@P@: @V@ is known')], [fill('@P@: ****'), fill('@P@: **** is known')])
+})
+
 test('a name in the next sentence, in a round of a program and in a report of tests stays readable', () => {
   for (const path of ['a.md', 'a.txt', 'a.yml', 'a.log', 'a.js', 'a.py', 'a.sh']) leaves(['All tests must pass. `runAll2` starts them.', 'an empty list must never pass. `p0NoTests` lists the rules', 'It checks the @P@. `login2` asks for it.', 'Every request needs a @T@. `getUser1` reads it.', 'In the second pass: `bind2x` finds the names', 'PASS src/order/a1B2c3.test.js', 'PASS\tsrc/order/a1B2c3.test.js\t0.3s', '@P@は必須です。`login2` を呼びます。'].map(row => [path, (path === 'a.js' ? '// ' : /py|sh|yml/.test(path) ? '# ' : '') + row]))
   // The end of a sentence does not hide a value that stands in its own.

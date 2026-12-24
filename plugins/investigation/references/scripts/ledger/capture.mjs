@@ -77,7 +77,7 @@ export function capture(given, context) {
 function fromCommit(spec, repo, { known, memory }) {
   const commit = repo.commitOf(spec.commit)
   const [date, subject = ''] = (decode(repo.raw('show', '-s', '--format=%cI%n%s', commit))?.text ?? '').trimEnd().split('\n')
-  const named = tied => veilRows(subject, { known, people: true, tied }), record = { commit, date, subject: named(false).shown[0] }
+  const named = tied => veilRows(subject, { known, people: true, subject: true, tied }), record = { commit, date, subject: named(false).shown[0] }
   remember(memory, '', [subject], named)
   if (!spec.path) {
     need(!spec.expect || subject.includes(spec.expect), `"${spec.expect}" is not in the subject of the commit. Add "path" to quote a change`)

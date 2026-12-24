@@ -25,7 +25,7 @@ export function listCommits(repo, { path, lines, find, at, limit = 30 }, known) 
   const out = repo.raw('log', `--max-count=${limit + 1}`, '--format=%H%x09%cI%x09%s', '--no-ext-diff', '--no-textconv', ...(find ? ['-S' + find] : []), ...(range ? ['-s', `-L${range[0]},${range[1]}:${wish}`] : follow), start, ...(wish && !range ? ['--', wish] : []))
   const rows = toLines(read(out)).filter(Boolean).map(row => {
     const [id, date, ...subject] = row.split('\t')
-    return `${id.slice(0, 10)} ${date.slice(0, 10)} ${mask(subject.join(' '), { known, people: true })}${repo.isEdge(id) ? EDGE : ''}`
+    return `${id.slice(0, 10)} ${date.slice(0, 10)} ${mask(subject.join(' '), { known, people: true, subject: true })}${repo.isEdge(id) ? EDGE : ''}`
   })
   const told = rows.length ? most(rows, limit, 'there are older ones. Raise --limit, or narrow it with --path') : ['no commit fits' + reasonFor(repo, start, wish, find)]
   return shifted ? [`${wish} has changes that are not committed. These numbers count in the last commit, where other words may stand at ${lines}`, ...told] : told
@@ -268,7 +268,7 @@ export function showCommit(repo, name, path, known) {
     const change = changeOf(repo, commit, wish), rows = toLines(maskPatch(change.text, { ...change, known })).map((line, i) => { const sign = change.signs[i]; return { sign, text: line.slice(sign.length) } })
     return [head, ...most(narrow(rows.slice(0, 400)).map(({ sign, text }) => sign + text), 200, `${rows.length - 200} more`)]
   }
-  const words = most(toLines(mask(message.join('\n').trim(), { known, people: true })), 60)
+  const words = most(toLines(mask(message.join('\n').trim(), { known, people: true, subject: true })), 60)
   if (repo.isEdge(commit)) return [head + EDGE, ...words]
   const files = read(repo.raw('show', '--format=', '--name-status', '-M', '-m', '--first-parent', '--no-ext-diff', '--no-textconv', commit)).split('\n').filter(Boolean).map(row => '  ' + row.replaceAll('\t', ' '))
   return [head, ...words, 'changed:', ...most(files, 60)]
