@@ -14,6 +14,7 @@ export function secrecy(name) {
   if (!keyword.test(name)) return 0
   // "PASS: test_login" is the line of a test run, and PWD is the folder a shell stands in.
   if (name === 'PASS') return 1
+  if (/public[_-]?key(?:[_-]?token)?$/i.test(name)) return 0
   if (/^\$?(?:OLD)?PWD$/.test(name)) return 0
   if (/[^\x00-\x7f]/.test(name)) return /パスワード$|暗証番号$|シークレット$|秘密鍵$/.test(name) ? 3 : /トークン$|(?:API|アクセス|秘密|共有|署名|マスター|暗号化?)\s?キー$/i.test(name) ? 2 : 0
   const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
@@ -26,6 +27,9 @@ export function secrecy(name) {
 
 // What stands where a value could stand: nothing, a variable, a type, a rule, or the place where the value is kept.
 const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\.{3}.*|(?:%[sdx@])+|x{3,}|<[^>]*>|\{\{?[^{}]*\}?\}`, String.raw`\$\{?[\w.:-]+\}?|\$[({].*|%\w+%|%\(\w+\)s|\{\d+\}|![A-Z]\w*.*|ENC\(.*|#\{[^}]*\}#?|__[A-Z][A-Z0-9_]*__`,
+  // A call, and what a program has hidden already: [FILTERED], (hidden)
+  String.raw`[\w.$:>-]+\(\)`,
+  String.raw`[[(<]\s?[A-Z][A-Z _-]{2,30}\s?[\])>]`,
   // The version of a package, a name defined elsewhere, and an alias of YAML
   String.raw`[~^<>=]{0,2}\s?v?\d+(?:\.(?:\d+|x|\*)){1,3}(?:[-+](?:alpha|beta|rc|pre|next|canary|dev|snapshot)?[.-]?\d{0,8}(?:\.\d{1,8})*)?|(?:var|local|data|module|each|self|[a-z]+_[a-z_]+)(?:\.[a-z_][\w-]*|\[[^\]]*\])+|\*[a-z][a-z_-]*`,
   'null|nil|none|true|false|undefined|yes|no|on|off|empty|unset|required|optional|include|omit|same-origin|basic|bearer|digest|wrong|incorrect|correct|invalid|valid|expired|missing|hidden|masked|redacted|filtered|changed|unchanged|encrypted|hash(?:ed)?|inherit|read|write|todo|tbd|change[-_ ]?(?:me|it)|jwt|uuid(?:v\\d)?|ulid|guid|plain(?:text)?|md5|sha-?\\d+|bcrypt|scrypt|argon2\\w*|pbkdf2|base64(?:url)?', String.raw`strings?|text|numbers?|integer|int|boolean|bool|object|array|date|uuid|bytes|blob|(?:n?var|n)?char(?:\(\d+\))?`,

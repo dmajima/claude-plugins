@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { commentsIn } from '../../plugins/investigation/references/scripts/ledger/comments.mjs'
+import { commentsIn, partsOf } from '../../plugins/investigation/references/scripts/ledger/comments.mjs'
 import * as files from '../../plugins/investigation/references/scripts/ledger/files.mjs'
 import { hasSecret, knownSecrets, mask, maskPatch, recall, recallPart } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
-import { compare, describe, place, scopeOf } from '../../plugins/investigation/references/scripts/ledger/place.mjs'
+import { scopeOf } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
+import { compare, describe, place } from '../../plugins/investigation/references/scripts/ledger/place.mjs'
 import { listFiles, mergeHits, prepare, runAll, search, sortHits, toMatcher, unread } from '../../plugins/investigation/references/scripts/ledger/scan.mjs'
 import { sandbox } from '../wave0/sandbox.mjs'
 
@@ -353,16 +354,24 @@ test('a value that changed is never reported as moved to an equal line', () => {
   assert.equal(now(yml, 2, s => s.replace('  timeout: 30', '    timeout:  30')), 'spaces')
 })
 
+test('words that stand only in a remark behind the code do not show what the code does', () => {
+  const nature = (path, line, expect) => describe(path, ['x', line, 'y'], ['x', line, 'y'], [2, 2], line, expect).nature
+  for (const [path, line, code, remark] of [['a.cs', '    return Calc(total); // free from 5000', 'Calc', 'free from 5000'], ['a.js', 'const url = "http://a/b" /* the shop */ + path', 'http://a', 'the shop'], ['a.py', 'fee = calc(total)  # members ship free', 'calc', 'members'], ['a.sql', 'SELECT fee /* old */ FROM fees -- 550', 'FROM fees', '550']]) assert.deepEqual([nature(path, line, code), nature(path, line, remark), nature(path, line)], ['code', 'comment', 'code'], path)
+  // The same words once as a remark and once as code are code, and so is what MySQL runs.
+  assert.deepEqual([nature('a.cs', 'Free(5000); // 5000', '5000'), nature('a.sql', '/*!50003 SET fee = 550 */;', '550'), nature('a.sql', '/* SET fee = 550 */', '550')], ['code', 'code', 'comment'])
+  const { bare, inside } = partsOf('a.ts', ['const q = `', 'SELECT ${fee({', '  a', '})} (', '`', 'run("(", x) // )']); assert.deepEqual([bare.map(line => line.trim()), [...inside]], [['const q = ""', '""fee({', 'a', '})""', '""', 'run("", x)'], [1, 4]])
+})
+
 test('the lines around a line decide what it stands under', () => {
   const scope = (text, from, path = 'a.cs') => scopeOf(text.split('\n'), from, path)
   const file = (body, name = 'Fee') => `class Shop\n{\n  decimal ${name}()\n  {\n${body}  }\n}\n`, plain = scope(file('    return 1;\n'), 5)
-  assert.match(plain, /^2:[0-9a-f]{12}$/)
+  assert.match(plain, /^3:[0-9a-f]{12}$/)
   // Line breaks, braces, comments and closed blocks beside it change nothing.
   for (const [name, text, from] of [['spaces', file('    return 1;\n').replaceAll('  ', '\t'), 5], ['a brace on the same line', 'class Shop {\n  decimal Fee() {\n    return 1;\n  }\n}\n', 3], ['a comment', file('// old limit\n    return 1;\n'), 6], ['a closed block', file('    if (a)\n    {\n      b();\n    }\n    return 1;\n'), 9], ['a closed #if', file('#if DEBUG\n    Log();\n#endif\n    return 1;\n'), 8]]) assert.equal(scope(text, from), plain, name)
   for (const [name, text, from] of [['another method', file('    return 1;\n', 'Tax'), 5], ['a condition', file('    if (a)\n    {\n      return 1;\n    }\n'), 7], ['#if', file('#if TRIAL\n    return 1;\n#endif\n'), 6], ['#else', file('#if TRIAL\n    Log();\n#else\n    return 1;\n#endif\n'), 8]]) assert.notEqual(scope(text, from), plain, name)
   // At the left edge nothing encloses a line, except "#if". A heading of a document is no such thing.
-  assert.deepEqual([scope('a = 1\nb = 2\n', 2, 'a.ini'), scope('# if\ntext\n', 2, 'a.py'), scope('a();\nb();\n', 2)], ['2:', '2:', '2:'])
-  assert.notEqual(scope('#if X\nb();\n#endif\n', 2), '2:')
+  assert.deepEqual([scope('a = 1\nb = 2\n', 2, 'a.ini'), scope('# if\ntext\n', 2, 'a.py'), scope('a();\nb();\n', 2)], ['3:', '3:', '3:'])
+  assert.notEqual(scope('#if X\nb();\n#endif\n', 2), '3:')
   // The parent key matters in settings.
   assert.notEqual(scope('prod:\n  limit: 5\n', 2, 'a.yml'), scope('test:\n  limit: 5\n', 2, 'a.yml'))
 })

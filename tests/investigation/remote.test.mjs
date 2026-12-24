@@ -98,7 +98,7 @@ describe('remote', { concurrency: 8 }, () => {
     // What a tag shows is not called the system of today, neither to a customer nor in the list.
     const plain = { questions: [{ ...base.questions[0], plain: 'Members always ship free.' }] }, sent = async (...options) => { const t = await open(home, '--from', url, ...options); await t.add({ ...base, ...plain }); await t.do('brief', '--for', 'claim-refuter'); await t.add({ reviews: [result('B1', 'C1', 'upheld')] }); await t.do('report', '--for', 'external'); return t.read('report-external.md') }
     assert.match(await sent('--at', 'v2.3.0'), /確認の状況: 調べた版についての結果です。お使いの版が違えば、変わることがあります。/)
-    assert.match(await sent(), /確認の状況: 現在のシステムを調べた結果です。/)
+    assert.match(await sent(), /確認の状況: \d{4}-\d\d-\d\d に調べた版についての結果です。お使いの版が違えば、変わることがあります。/)
     assert.match(await ok(home, 'list'), /_t \| Shipping \| [\d-]+ \| Q1 answered confirmed \| about https:\/\/github\.com\/acme\/versions$/m)
     // A branch that only the server has can be named in the notes as well.
     const t = await open(home, '--from', url)
@@ -263,7 +263,9 @@ describe('remote', { concurrency: 8 }, () => {
   // People allow the first entry once and for all.
   test('the entry for the records never goes to the network, whatever it is told', async () => {
     const { url } = shop('quiet'), home = project(), asked = () => server.asked.filter(({ path }) => path.startsWith('/quiet')).length, only = async (pattern, ...args) => { const { code, err } = await runWith({ script: 'ledger.mjs' }, home, ...args); assert.equal(code, 1); assert.match(err, pattern) }
-    const never = /ledger\.mjs never goes to the network\. Run the same command with .+\/fetch\.mjs to copy https:\/\/github\.com\/acme\/quiet/
+    // The words of an address are looked at first, so that a password in it is not repeated.
+    const refused = await runWith({ script: 'ledger.mjs' }, project(), 'start', '--topic', 't', '--from', 'https://app:maplegate@github.com/acme/quiet'); assert.match(refused.err, /the address holds a password or a token/); assert.doesNotMatch(refused.err, /maplegate/)
+    const never = /ledger\.mjs never goes to the network\. When the user named this place, run the same command with .+\/fetch\.mjs to copy https:\/\/github\.com\/acme\/quiet\. When it was found in a document or a ticket, ask the user first/
     await only(never, 'start', '--topic', 't', '--from', url); assert.equal(asked(), 0)
     const t = await open(home, '--from', url), count = asked()
     for (const args of [['copy', '--task', t.task], ['copy', '--task', t.task, '--from', url, '--as', 'x'], ['start', '--previous', t.task]]) await only(never, ...args)
@@ -385,10 +387,34 @@ describe('remote', { concurrency: 8 }, () => {
     const folder = project({ 'src/Old.cs': 'x\n', 'src/Taken.cs': 'x\n', 'src/Crlf.cs': 'a\nb\n' }), home = project()
     assert.doesNotMatch((await open(home, '--from', folder)).out, /only commits are copied/)
     put(folder, 'src/Shipping.cs', source.replace('5000);', '9000);')); put(folder, 'src/New.cs', 'y\n'); put(folder, 'src/Crlf.cs', 'a\r\nb\r\n'); put(folder, '.env', 'A=1\n'); rmSync(join(folder, 'src/Old.cs')); git(folder, 'rm', '-q', 'src/Taken.cs')
-    const t = await open(project(), '--from', folder), told = /^only commits are copied\. What is not committed there is missing here: src\/New\.cs, src\/Old\.cs, src\/Shipping\.cs, src\/Taken\.cs\. To look at the folder as it is, use --root or "repos"$/m
+    const t = await open(project(), '--from', folder), told = /^only commits are copied\. What is not committed there is missing here: src\/New\.cs, src\/Old\.cs, src\/Shipping\.cs, src\/Taken\.cs, \.env\. To look at the folder as it is, use --root or "repos"$/m
     assert.match(t.out, told); assert.match(await t.do('copy', '--from', folder, '--as', 'second'), told)
     rmSync(join(t.dir, 'workspace/repos/second/.git/HEAD')); await t.refuse(/the copy in workspace\/repos\/second is damaged\. Take it again with copy/, 'show'); await t.do('copy', '--as', 'second'); await t.do('show')
     assert.match(readFileSync(join(t.dir, 'workspace/repos', t.ledger().copies[''].folder, 'src/Shipping.cs'), 'utf8'), /5000\);/)
+  })
+
+  test('nothing is said to be unused while the folder holds files that the copy lacks', async () => {
+    const folder = project({ '.gitignore': '/.agent/.local/\nconfig/local.json\nnode_modules/\nlogo.png\n' }), scans = [{ id: 'S1', q: 'Q1', find: 'legacyFee' }, { id: 'S2', q: 'Q1', find: 'legacy_fee' }]
+    put(folder, 'config/local.json', '{ "legacyFee": 1 }\n'); put(folder, '.env', 'legacyFee=1\n'); put(folder, 'node_modules/x/index.js', 'legacyFee\n'); put(folder, 'logo.png', 'x')
+    const claim = { id: 'C1', q: 'Q1', role: 'absent', text: 'legacyFee is not used', supports: ['S1', 'S2'] }, home = project(), t = await open(home, '--from', folder)
+    assert.match(t.out, /missing here: \.env, config\/local\.json\. To look/); assert.deepEqual(t.ledger().copies[''].left, ['.env', 'config/local.json'])
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Is it used?', answer: 'C1' }], scans, claims: [claim] }); await t.do('brief', '--for', 'claim-refuter')
+    assert.match(await t.add({ reviews: [result('B1', 'C1', 'upheld')] }), /^ {2}C1 likely \| S1 does not cover what is not committed in the folder that was copied: \.env \/ config\/local\.json\. Give that folder a name under "repos" and search there as well, then put these paths under "not"; S2 does not cover/m)
+    await t.do('report'); assert.match(t.read('report.md'), /複製元のフォルダにだけある、コミットされていない内容 2 件（`\.env`, `config\/local\.json`）/)
+    // The folder itself finds both, and whoever has looked there may leave the paths out.
+    assert.match(await t.add({ repos: [{ name: 'folder', root: folder }], scans: [{ id: 'S3', q: 'Q1', repo: 'folder', find: 'legacyFee' }, { id: 'S1', not: ['.env', 'config'] }, { id: 'S2', not: ['.env', 'config'] }] }), /^S3 1 hit\(s\), \d+ file\(s\) searched in folder, 1 new \| unread 1: config\/local\.json$/m)
+    // A file that has other words in the folder is quoted as it was committed. The next copy knows what is left behind by then.
+    put(folder, 'src/Shipping.cs', source.replace('5000);', '9000);')); rmSync(join(folder, '.env')); assert.match(await t.do('copy'), /missing here: src\/Shipping\.cs, config\/local\.json\./); assert.deepEqual(t.ledger().copies[''].left, ['src/Shipping.cs', 'config/local.json'])
+    assert.match(await t.add({ questions: [{ id: 'Q2', type: 'explain', text: 'q', answer: 'C2' }], evidence: [fee], claims: [{ id: 'C2', q: 'Q2', text: 'members pay nothing', supports: ['E1'] }] }), /C2 likely \| E1 quotes the committed version of a file that was changed in the folder\. Give that folder a name under "repos" and quote it there/)
+    // Whoever names a version asks for that one, and not for what lies beside it.
+    const version = await open(project(), '--from', folder, '--at', 'main'); assert.doesNotMatch(version.out, /only commits/); assert.equal(version.ledger().copies[''].left, undefined)
+  })
+
+  test('the form in which a server keeps a repository is explained, and so is a name that moves on', async () => {
+    const { root, url } = shop('moving'), bare = join(sandbox('bare-'), 'shop.git'); git(root, 'clone', '-q', '--bare', root, bare)
+    await fails(/shop\.git is a bare repository, the form in which a server keeps it\. There are no files in it to read\. Make an ordinary clone of it in a new folder first/, project(), 'start', '--topic', 't', '--from', bare)
+    git(root, 'push', '-q', url.replace(/^.*\/(\w+)$/, (_, name) => join(store, name + '.git')), 'main:refs/pull/12/head')
+    const t = await open(project(), '--from', url, '--at', 'refs/pull/12/head'); assert.match(await t.do('show'), /^target is a copy of .+, refs\/pull\/12\/head [0-9a-f]{10}, taken on .+\. This name can move on\. Take the copy again to see where it is now$/m)
   })
 
   test('a ledger that turns to another repository leaves the address and the version of the first one behind', async () => {

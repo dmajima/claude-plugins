@@ -10,9 +10,11 @@ export const TYPE_NAMES = { explain: '仕様や仕組みを知る', cause: '原�
 export const ROLE_NAMES = { fact: '事実', cause: '原因', absent: '不在', complete: '網羅', choice: '推奨', documented: '文書の記載' }
 export const VERDICT_NAMES = { upheld: '支持', weakened: '言い過ぎ', refuted: '否定', undecided: '判断できず' }
 export const REVIEWER_NAMES = { 'claim-refuter': '反証の担当', 'source-researcher': '外部資料の担当', 'rival-analyst': '別の原因を挙げる担当' }
-export const SKIP_NAMES = { submodule: 'サブモジュール', link: 'リンク', sparse: '取り出していないファイル（sparse checkout）', closed: '開けないファイルやフォルダ', ignored: 'Git の除外対象', generated: '生成物や道具のフォルダ', 'too-large': '5 MB 超', timeout: '時間切れ', binary: 'バイナリ', unreadable: '文字コード不明', damaged: '壊れた文字を含むファイル', pointer: 'Git LFS に置かれ、中身を取っていないファイル', twin: '大文字と小文字だけが違う名前があり、取り出せないファイル', own: 'この調査の道具自身のファイル', secret: '秘密情報のファイル' }
+export const SKIP_NAMES = { submodule: 'サブモジュール', link: 'リンク', sparse: '取り出していないファイル（sparse checkout）', closed: '開けないファイルやフォルダ', uncommitted: '複製元のフォルダにだけある、コミットされていない内容', ignored: 'Git の除外対象', generated: '生成物や道具のフォルダ', 'too-large': '5 MB 超', timeout: '時間切れ', binary: 'バイナリ', unreadable: '文字コード不明', damaged: '壊れた文字を含むファイル', pointer: 'Git LFS に置かれ、中身を取っていないファイル', twin: '大文字と小文字だけが違う名前があり、取り出せないファイル', own: 'この調査の道具自身のファイル', secret: '秘密情報のファイル' }
 
 // A long list says how much of it is not shown.
+// Does anything in it speak about the main repository?
+export const speaksOfHome = ledger => [...ledger.evidence, ...ledger.scans].some(item => !item.repo && ['file', 'commit', undefined].includes(item.kind))
 export const some = (list, most = 20) => list.slice(0, most).join(', ') + (list.length > most ? ` and ${list.length - most} more` : '')
 export const span = lines => lines[0] === lines[1] ? String(lines[0]) : lines.join('-')
 export const localDate = iso => { const d = new Date(iso); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-') }
@@ -26,6 +28,7 @@ const table = {
   unsupported: [() => 'no support', () => '根拠がない'],
   stale: [r => `${ids(r)} is ${r.state}`, r => `根拠 ${ids(r)} が記録したときの内容と違う`],
   around: [r => `what stands around ${ids(r)} changed. Read it again and quote it under a new ID`, r => `根拠 ${ids(r)} のまわり（囲む条件、同じ関数や節、置き場所のどれか）が、記録したあとに変わった`],
+  blind: [r => `an older version of the plugin recorded ${ids(r)}, so nobody can tell whether what stands around it changed. Read it, then record it again under a new ID`, r => `${ids(r)} は前の版のプラグインの記録で、まわりが変わったかどうかを照合できない`],
   doubt: [r => `open objection ${ids(r)}`, r => `間接的な反証 ${ids(r)} が残っている`],
   'counter-stale': [r => `objection ${ids(r)} must be checked again`, r => `反証 ${ids(r)} の場所が変わったため、確かめ直しが必要`],
   part: [r => `${ids(r)} is ${r.level}`, r => `前提の ${ids(r)} が${LEVEL_NAMES[r.level]}`],
@@ -39,6 +42,8 @@ const table = {
   'few-scans': [r => `${r.count}/2 scans with different words`, r => `語の違う検索が ${r.count} 件（2 件以上必要）`],
   'scan-unusable': [r => `${ids(r)} read no file or found too many hits. Search with narrower words under a new ID with "replaces": "${ids(r)}"`, r => `検索 ${ids(r)} は対象が 0 件か、ヒットが多すぎて使えない`],
   unread: [r => `${ids(r)} did not search ${r.count}: ${list(r.text)}${r.count > r.text.length ? ' ...' : ''}. Look into them, then search again with them under "not"`, r => `検索 ${ids(r)} で調べていないものが ${r.count} 件ある（${list(r.text)}）`],
+  'left-behind': [r => `${ids(r)} does not cover what is not committed in the folder that was copied: ${list(r.text)}${r.count > r.text.length ? ' ...' : ''}. Give that folder a name under "repos" and search there as well, then put these paths under "not"`, r => `検索 ${ids(r)} は、複製元のフォルダにあるコミットされていない内容 ${r.count} 件（${list(r.text)}）を調べていない`],
+  'committed-only': [r => `${ids(r)} quotes the committed version of a file that was changed in the folder. Give that folder a name under "repos" and quote it there`, r => `根拠 ${ids(r)} は、コミットされた版の引用。複製元のフォルダでは、そのファイルが変わっている`],
   sealed: [r => `${ids(r)} left ${r.count} file(s) with secrets closed: ${list(r.text)}${r.count > r.text.length ? ' ...' : ''}. Do not open them. Ask the user whether the name is used there, then put them under "not"`, r => `検索 ${ids(r)} は、秘密情報のファイル ${r.count} 件（${list(r.text)}）を開いていない。使われているかは利用者の確認が要る`],
   unsorted: [r => `${r.count} hit(s) unsorted`, r => `仕分けていないヒットが ${r.count} 件ある`],
   unsure: [r => `${r.count} hit(s) marked unsure`, r => `「要確認」が ${r.count} 件ある`],

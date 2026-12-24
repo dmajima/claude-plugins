@@ -4,7 +4,7 @@
 
 | 項目 | 値 |
 |---|---|
-| 起動フレーズ | https://github.com/example-org/private-shop で、セッションの期限がどこで決まるか調べて |
+| 起動フレーズ | https://github.com/example-org/private-shop で、セッションの期限がどこで決まるかをしっかり調べて |
 | 引数 | なし |
 | フラグ | なし |
 | 既存状態 | `start --from` が `does not show … to this machine` で止まった。ホストには、そのリポジトリを読める GitHub の道具がある |

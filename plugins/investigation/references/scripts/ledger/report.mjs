@@ -4,11 +4,11 @@ import { matrixLines } from './brief.mjs'
 import { need } from './files.mjs'
 import { hostOf, kindOf } from './kinds.mjs'
 import { linkOf, readAddress } from './links.mjs'
-import { basisOf, evaluate, restsOn } from './level.mjs'
+import { basisOf, evaluate, pinOf, restsOn } from './level.mjs'
 import { namesIn } from './names.mjs'
 import { isAlive } from './place.mjs'
 import { unread } from './scan.mjs'
-import { inJapanese, LEVEL_NAMES, LEVEL_NOTES, localDate, placeName, REVIEWER_NAMES, ROLE_NAMES, SKIP_NAMES, some, span, VERDICT_NAMES } from './words.mjs'
+import { inJapanese, LEVEL_NAMES, LEVEL_NOTES, localDate, placeName, REVIEWER_NAMES, ROLE_NAMES, SKIP_NAMES, some, span, speaksOfHome, VERDICT_NAMES } from './words.mjs'
 
 // Show characters that reorder or hide text instead of letting them act.
 const visible = text => text.replace(/[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u2060\ufeff]/g, c => `<U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`)
@@ -109,7 +109,8 @@ function subject(name, repo, page) {
 function renderHead(ledger, repos) {
   const repo = repos.get(''), target = subject('', repo, ledger.pages['']), others = [...repos].filter(([name]) => name).flatMap(([name, other]) => { const text = subject(name, other, ledger.pages[name]); return text ? [`${name}: ${text}`] : [] })
   const rows = [['依頼', cell(ledger.request).slice(0, 600)], ledger.origin && ['依頼元', cell(ledger.origin)], target && ['対象', target], others.length && ['ほかのリポジトリ', others.join('<br>')], ['調査日', localDate(ledger.updated)], ['深さ', ledger.depth === 'deep' ? '徹底' : '標準'],
-    ledger.base && ['対象の版', `${cell(ledger.base.branch ?? repo.copy?.at ?? '（ブランチなし）')} ${ledger.base.commit?.slice(0, 10) ?? ''}${repo.head !== ledger.base.commit ? `（報告時は ${repo.head?.slice(0, 10)}）` : ''}`],
+    // Where only other repositories were looked at, the folder where the work began says nothing.
+    ledger.base && speaksOfHome(ledger) && ['対象の版', `${cell(ledger.base.branch ?? repo.copy?.at ?? '（ブランチなし）')} ${ledger.base.commit?.slice(0, 10) ?? ''}${repo.head !== ledger.base.commit ? `（報告時は ${repo.head?.slice(0, 10)}）` : ''}`],
     ledger.previous && ['前回の調査', cell(ledger.previous)]]
   return [`# 調査報告: ${inline(ledger.title)}`, '', '| 項目 | 内容 |', '|---|---|', ...rows.filter(Boolean).map(([name, value]) => `| ${name} | ${value} |`), '', '## 結論', '']
 }
@@ -125,7 +126,8 @@ function renderAnswer(q, result, { ledger, hits, claims, gaps, byId, levelOf }) 
   const level = answer && claims.get(answer.id).level
   const usable = ['confirmed', 'likely'].includes(level)
   // The explanation comes first, because anyone can read it. Without a usable answer it would mislead.
-  if (usable && q.plain) out.push(prose(q.plain), '', `条件まで含めた結論: ${inline(answer.text)}（${answer.id}${ledger.reviews.some(item => item.target === answer.id) ? ledger.rules < 3 ? '。反証はこの文に対して行った' : '。反証の担当は、上の説明とこの文の両方を見た' : ''}）`, '')
+  const reviews = answer ? ledger.reviews.filter(item => item.target === answer.id) : [], seen = reviews.some(item => ledger.briefs.find(b => b.id === item.brief)?.targets[answer.id] === pinOf(answer, ledger, hits))
+  if (usable && q.plain) out.push(prose(q.plain), '', `条件まで含めた結論: ${inline(answer.text)}（${answer.id}${!reviews.length ? '' : ledger.rules < 3 ? '。反証はこの文に対して行った' : seen ? '。反証の担当は、上の説明とこの文の両方を見た' : '。反証のあとで、説明か根拠が変わった'}）`, '')
   else if (usable) out.push(prose(answer.text), '')
   else if (level === 'guess') out.push('まだ答えは出ていない。', '', `現時点の推測: ${inline(answer.text)}${answer.check ? `（確かめ方: ${inline(answer.check)}）` : ''}`, '')
   else out.push('まだ答えは出ていない。分かったことと、足りないものを以下に示す。', '')
@@ -179,7 +181,7 @@ function renderHits(q, rows, several) {
     const labels = new Map()
     for (const h of mine) if (as === 'in' && h.label) labels.set(h.label, (labels.get(h.label) ?? 0) + 1)
     out.push(`**${title} ${sizeOf(mine)}**${labels.size > 1 ? `（${[...labels].map(([label, n]) => `${inline(label)} ${n}`).join('、')}）` : ''}`, '', `| 場所 | 内容 | ${as === 'in' ? '分類' : '理由'} |`, '|---|---|---|')
-    for (const h of mine.slice(0, 300)) out.push(`| ${codeCell(`${h.repo ? h.repo + ' ' : ''}${h.path}:${h.line}`)} | ${codeCell(h.text)}${h.comment ? '（コメント）' : ''} | ${cell((as === 'in' ? h.label : h.reason) ?? '—')} |`)
+    for (const h of mine.slice(0, 300)) out.push(`| ${codeCell(`${h.repo ? h.repo + ' ' : ''}${h.path}:${h.now ?? h.line}`)} | ${codeCell(h.text)}${h.comment ? '（コメント）' : ''} | ${cell((as === 'in' ? h.label : h.reason) ?? '—')} |`)
     if (mine.length > 300) out.push('', `ほか ${mine.length - 300} 件。全件は台帳の hits ファイルにある。`)
     out.push('')
   }
@@ -238,14 +240,17 @@ export function renderExternal(state, repos) {
   const answered = ledger.questions.filter((q, i) => questions[i].status !== 'open')
   need(answered.length, 'no question has an answer yet')
   for (const q of answered) need(q.plain, `${q.id}.plain is required. Write the answer in the reader's words`)
+  // Nobody outside has what is not committed yet.
+  for (const q of answered) { const own = restsOn(q.answer, ledger).filter(id => { const e = ledger.evidence.find(item => item.id === id); return e?.kind === 'file' && !e.commit && repos.get(e.repo ?? '')?.git }); need(!own.length, `${q.id} rests on lines that are not committed: ${own.join(', ')}. The reader has another version. Quote the one they have (at), or commit first`) }
   // A tag or a commit stays what it was. Nobody may read it as the system of today.
   const past = q => restsOn(q.answer, ledger).some(id => { const e = ledger.evidence.find(item => item.id === id), repo = e && !e.url && repos.get(e.repo ?? ''); return e?.pinned || Boolean(repo?.copy && !repo.branch) })
   const out = ['# ご回答（下書き）', '', '> 送る前に、内容、言い回し、社内の情報が残っていないことを人が確かめる。題名の「（下書き）」、この注意書き、末尾のコメント行は消してから送る。', '']
   for (const q of answered) {
     const result = questions[ledger.questions.indexOf(q)]
     out.push(`## ${inline(q.text)}`, '', prose(q.plain), '')
+    const version = `${past(q) ? '調べた版' : `${localDate(ledger.updated)} に調べた版`}についての結果です。お使いの版が違えば、変わることがあります。`
     const gaps = open.filter(g => g.q === q.id && g.effect)
-    out.push(`確認の状況: ${result.written ? '資料に書かれている内容です。システムの実際の動きは確かめていません。' : result.level === 'confirmed' ? past(q) ? '調べた版についての結果です。お使いの版が違えば、変わることがあります。' : '現在のシステムを調べた結果です。' : '現時点で最も確からしい内容です。'}${gaps.length ? '以下の点は確認が残っています。' : ''}`, '')
+    out.push(`確認の状況: ${result.written ? '資料に書かれている内容です。システムの実際の動きは確かめていません。' : (result.level === 'confirmed' ? '' : '現時点で最も確からしい内容です。') + version}${gaps.length ? '以下の点は確認が残っています。' : ''}`, '')
     if (gaps.length) out.push('確認が残っている点:', '', ...gaps.map(g => `- ${inline(g.effect)}`), '')
     else need(result.level === 'confirmed', `${q.id} is not confirmed. Record a gap with "effect" that tells the reader what remains open`)
   }

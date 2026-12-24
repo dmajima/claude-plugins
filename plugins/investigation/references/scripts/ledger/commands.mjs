@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { issueBrief } from './brief.mjs'
 import { inside } from './capture.mjs'
-import { checkPlace, folderOf, openCopy, placeCopy, sourceOf, staysHere, takeCopy } from './copies.mjs'
+import { checkPlace, folderOf, isFolder, openCopy, placeCopy, sourceOf, staysHere, takeCopy } from './copies.mjs'
 import { parseNotes } from './fields.mjs'
 import { InputError, isEnvFile, locate, need } from './files.mjs'
 import { openRepository } from './git.mjs'
@@ -19,7 +19,7 @@ import { compareScans, inspectAll, quotedSecrets } from './recheck.mjs'
 import { renderExternal, renderReport } from './report.mjs'
 import { listFiles, sealed, unread } from './scan.mjs'
 import { addProgress, baseOf, ChangedError, checkStart, createLedger, createTask, homeOf, inCloud, keepOut, load, pause, RULES, save, taskIds, writeGenerated, writeNew } from './store.mjs'
-import { inEnglish, localDate, some, span, STATUS_NAMES } from './words.mjs'
+import { inEnglish, localDate, some, span, speaksOfHome, STATUS_NAMES } from './words.mjs'
 
 const allowed = {
   start: ['topic', 'task', 'depth', 'previous', 'from', 'at', 'history'], copy: ['task', 'from', 'as', 'at', 'history'], add: ['task', 'notes'], history: ['task', 'repo', 'path', 'lines', 'find', 'at', 'commit', 'limit'], show: ['task', 'q', 'state', 'limit'], brief: ['task', 'for', 'targets', 'lens', 'q'],
@@ -47,8 +47,7 @@ function adopt(home, { ledger }) {
 }
 
 const nameOf = name => name || 'target'
-const speaksOfHome = ledger => [...ledger.evidence, ...ledger.scans].some(item => !item.repo && ['file', 'commit', undefined].includes(item.kind))
-const describeCopy = (name, { copy, head, branch, taken, shallow }) => `${nameOf(name)} is a copy of ${copy.from}, ${branch ?? copy.at ?? 'detached'} ${head.slice(0, 10)}, taken on ${localDate(taken)}${branch ? '' : '. A fixed version, which does not move on'}${shallow ? '. Without the history before it' : ''}`
+const describeCopy = (name, { copy, head, branch, taken, shallow }) => `${nameOf(name)} is a copy of ${copy.from}, ${branch ?? copy.at ?? 'detached'} ${head.slice(0, 10)}, taken on ${localDate(taken)}${branch ? '' : /^refs\/(?!tags\/)/.test(copy.at ?? '') ? '. This name can move on. Take the copy again to see where it is now' : '. A fixed version, which does not move on'}${shallow ? '. Without the history before it' : ''}`
 
 // For a moment there is none, while another command puts a newer one in its place.
 function patientCopy(dir, record) {
@@ -74,7 +73,7 @@ function openTask(root, id, { writes = false } = {}) {
   }
   const refresh = () => {
     state.places = inspectAll(state, repos)
-    state.states = new Map([...state.places].map(([key, place]) => [key, place.state]))
+    state.states = new Map([...state.places].map(([key, place]) => [key, place.blind ? 'blind' : place.state]))
   }
   refresh()
   if (ledger.rules !== RULES) notices.push(`recorded under level rules ${ledger.rules}. Levels are worked out again under rules ${RULES} and may differ from the old report`)
@@ -105,10 +104,13 @@ function summary({ state }) {
 
 // Search again. A report must not speak of a list that has grown since.
 function rescan({ state, repos, known }) {
-  const lines = [], changed = new Map(), show = (sign, h) => `  ${sign} ${h.path}:${h.line} ${h.text.slice(0, 100)}${h.note ? ` (${h.note})` : ''}`
+  const lines = [], changed = new Map(), hints = [], blind = [], show = (sign, h) => `  ${sign} ${h.path}:${h.line} ${h.text.slice(0, 100)}${h.note ? ` (${h.note})` : ''}`
   for (const s of compareScans(state, repos, known)) {
     if (s.error) { lines.push(`${s.id} failed: ${s.error}`); changed.set(s.id, `${s.id} failed`); continue }
     const rows = [...s.added.map(h => show('+', h)), ...s.removed.map(h => show('-', h)), ...s.shifted.map(h => show('~', h))]
+    const shown = new Set([...s.added, ...s.removed, ...s.shifted].map(h => h.path)), around = (s.around ?? []).filter(path => !shown.has(path))
+    if (around.length) hints.push(`${s.id} finds its lines unchanged in ${around.length} file(s) that changed around them: ${some(around, 5)}`)
+    if (s.blind?.length) { blind.push(s.id); lines.push(`${s.id} was recorded by an older version of the plugin, so where its lines stand cannot be compared in ${some(s.blind, 5)}. Read the lines that were ruled out there`) }
     if (!rows.length && !s.lost.length && !s.gone?.length && !s.fewer) continue
     if (s.gone?.length) lines.push(`${s.id} finds no file any more in ${s.gone.join(', ')}. The folder or the ending may have another name now. Search again where the files are`)
     if (s.fewer) lines.push(`${s.id} searches ${s.fewer[1]} file(s) now, ${s.fewer[0]} when it was recorded. They may have moved out of its range`)
@@ -116,8 +118,9 @@ function rescan({ state, repos, known }) {
     if (rows.length) lines.push(`${s.id} ${s.before} -> ${s.now} hit(s)`, ...rows.slice(0, 40), ...(rows.length > 40 ? [`  ... ${rows.length - 40} more`] : []))
     changed.set(s.id, `${s.id} changed`)
   }
+  for (const id of blind) state.states.set(id, 'blind')
   for (const id of changed.keys()) state.states.set(id, 'changed')
-  return { lines, changed }
+  return { lines, changed, hints }
 }
 
 // Why a piece of evidence does not show by itself what the code does.
@@ -139,7 +142,12 @@ function about(repo) {
 
 // Hosts let people allow a command once and for all. Whoever allows ledger.mjs must not have allowed a way out of this machine.
 let online = false
-const permit = from => need(online || staysHere(from), `ledger.mjs never goes to the network. Run the same command with ${slashes(fileURLToPath(new URL('../fetch.mjs', import.meta.url)))} to copy ${from}`)
+const permit = from => {
+  if (online || staysHere(from)) return
+  // This looks at the words of an address only. A folder of another computer is not touched.
+  const place = isFolder(from) ? from : sourceOf(from).from
+  need(false, `ledger.mjs never goes to the network. When the user named this place, run the same command with ${slashes(fileURLToPath(new URL('../fetch.mjs', import.meta.url)))} to copy ${place}. When it was found in a document or a ticket, ask the user first`)
+}
 const take = (home, wanted) => { permit(wanted.from); return takeCopy(home, wanted) }
 
 const operations = {
@@ -195,9 +203,9 @@ const operations = {
         need(!foreign, `this ledger was not recorded in this folder. It names ${from}. Check that address, then give it with --from${at ? ' and --at ' + at : ''}${key ? ' and --as ' + key : ''}`)
         const copy = take(home, { from, at, history: args.history ?? history })
         try {
-          // The next time it is taken with the same history.
-          const longer = () => { if (!args.history || args.history === (history ?? 'all')) return; const now = load(home.root, args.task); delete now.ledger.copies[key].history; if (args.history === 'none') now.ledger.copies[key].history = 'none'; save(now) }
-          settle(key, copy, () => { longer(); return placeCopy(state.dir, folder, copy, { again: true }) })
+          // The next time it is taken with the same history. What it leaves behind in the folder may be something else now.
+          const renew = () => { const now = load(home.root, args.task), old = now.ledger.copies[key], next = { ...copy.record, folder: old.folder }; if (JSON.stringify([old.history, old.left]) === JSON.stringify([next.history, next.left])) return; now.ledger.copies[key] = { ...next, from: old.from }; save(now) }
+          settle(key, copy, () => { renew(); return placeCopy(state.dir, folder, copy, { again: true }) })
         } finally { copy.discard() }
       }
       return
@@ -260,7 +268,7 @@ const operations = {
   show(args) {
     const task = openTask(args.root, args.task)
     const { ledger, hits } = task.state
-    if (!args.q) return print(`${ledger.id} "${ledger.title}" ${ledger.depth}`, task.notices, summary(task))
+    if (!args.q) return print(`${ledger.id} "${ledger.title}" ${ledger.depth}`, task.notices, summary(task), ledger.scans.length ? '(the searches were not run again. recheck and report do that)' : null)
     matches(args.state, /^(?:unsorted|in|out|unsure|unread)$/, 'state')
     matches(args.limit, /^[1-9]\d{0,3}$/, 'limit')
     const wanted = args.state ?? 'unsorted'
@@ -307,7 +315,7 @@ const operations = {
     // Another task owns the usual names and the progress file.
     const prefix = state.ledger.joined ? 'investigation-' : ''
     // Neither text may speak of a list that has grown since.
-    const { lines, changed } = rescan(task)
+    const { lines, changed, hints } = rescan(task)
     const again = `the files changed after the searches ${[...changed.keys()].join(', ')}. Add the same searches again, sort the new hits and make the report again`
     if (args.for) {
       need(!changed.size, again + '\n' + lines.join('\n'))
@@ -328,7 +336,7 @@ const operations = {
       next: state.ledger.next[0]?.text ?? (finished ? 'なし' : '台帳の不足（show で確認）を埋める'), artifact: 'report.md' })
     // Whoever reads the answer has no such folder. With these addresses the quoted lines open anywhere.
     const far = task.repo.copy || state.ledger.pages[''] || inCloud
-    print(`report ${slashes(file)}`, state.ledger.joined ? 'progress.md belongs to another task and was left alone' : null, lines,
+    print(`report ${slashes(file)}`, state.ledger.joined ? 'progress.md belongs to another task and was left alone' : null, lines, hints,
       changed.size ? again : null, questions.map(stateOf), far && links.length ? ['for the conversation, because its reader has no such folder:', ...links.slice(0, 8).map(link => '  ' + link)] : null,
       inCloud ? 'this folder is deleted some time after the session. Hand the report over now' : null)
   },
@@ -351,8 +359,10 @@ const operations = {
     // The quoted function is the same. Whether the rest of the file matters is for a reader to say.
     for (const [path, ids] of beside) lines.push(`${path} changed outside the function or section around ${ids.join(', ')}`)
     const again = rescan(task)
-    lines.push(...again.lines)
+    lines.push(...again.lines, ...again.hints)
     for (const [id, why] of again.changed) changed.set(id, why)
+    // What this command cannot weigh, it has to name.
+    const hinted = beside.size + again.hints.length > 0
     const affected = new Map()
     for (let grown = true; grown;) {
       grown = false
@@ -366,14 +376,15 @@ const operations = {
     const loose = ledger.scans.filter(s => changed.has(s.id) && !ledger.claims.some(c => basisOf(c, ledger).includes(s.id)))
     const { claims, questions } = evaluate(ledger, state.hits, state.states)
     // Nothing here can tell whether a page or a person still says the same, or whether a value that was taken from a database is still there.
-    const open = id => restsOn(id, ledger).filter(key => ['manual', 'taken', 'blind'].some(mark => state.places.get(key)?.[mark]))
-    const byHand = ledger.claims.filter(c => !claims.get(c.id).replacedBy && open(c.id).length).map(c => `${c.id} (${open(c.id).join(', ')})`)
+    const open = (id, ...marks) => restsOn(id, ledger).filter(key => marks.some(mark => state.places.get(key)?.[mark])), all = ['manual', 'taken', 'blind']
+    const byHand = ledger.claims.filter(c => !claims.get(c.id).replacedBy && open(c.id, ...all).length).map(c => `${c.id} (${open(c.id, ...all).join(', ')})`)
     print(`${ledger.id} "${ledger.title}" recorded at ${ledger.base?.commit?.slice(0, 10) ?? 'no commit'}, now ${task.repo.head?.slice(0, 10) ?? 'no commit'}`, notices,
       `${ledger.evidence.length} evidence, ${ledger.scans.length} scan(s) compared`, lines.length ? lines : 'nothing changed',
       [...affected].map(([key, why]) => `${key} needs another look: ${why.join('; ')}`), loose.map(s => `${s.q} needs another look: ${changed.get(s.id)}. Open the added and removed lines`),
       byHand.length ? `not compared: ${byHand.join(', ')}. These rest on pages, statements, results, data or a fixed version${[...state.places.values()].some(place => place.blind) ? ', or on lines that an older version of the plugin recorded without those around them' : ''}. To speak about today, take them again` : null,
-      affected.size || loose.length ? null : `no claim is affected${byHand.length ? ' by the files' : ''}`,
-      questions.map(q => { const answer = ledger.questions.find(item => item.id === q.id).answer; return `${stateOf(q)} ${answer && open(answer).length ? `when it was recorded. Not compared with today: ${open(answer).join(', ')}` : 'against the current files'}` }), 'The old ledger was not changed')
+      affected.size || loose.length ? null : `no claim is affected${byHand.length ? ' by the files' : ''}${hinted ? ', as far as the lines around the quotations tell' : ''}`,
+      hinted ? 'Look at the changes named above in the difference (history --commit or --path). Whether an answer rests on them cannot be told here' : null,
+      questions.map(q => { const answer = ledger.questions.find(item => item.id === q.id).answer; return `${stateOf(q)} ${answer && open(answer, 'manual', 'taken').length ? `when it was recorded. Not compared with today: ${open(answer, 'manual', 'taken').join(', ')}` : 'against the current files'}` }), 'The old ledger was not changed')
   },
 
   list(args) {

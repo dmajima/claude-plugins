@@ -137,8 +137,13 @@ export function evaluate(ledger, hits, states = new Map()) {
     }
 
     for (const e of pieces) if (!isFresh(e.id)) cap('stale', { ids: [e.id], state: states.get(e.id) })
+    // The folder that was copied holds this file with other words in it.
+    const other = pieces.filter(e => !e.pinned && e.path && ledger.copies?.[e.repo ?? '']?.left?.includes(e.path))
+    if (other.length) cap('committed-only', { ids: other.map(e => e.id) })
     const shaken = [...new Set([...basisOf(c, ledger), ...(c.rivals ?? []).flatMap(rival => claims.get(rival)?.against ?? [])])].filter(key => states.get(key) === 'around')
     if (shaken.length) cap('around', { ids: shaken })
+    const unseen = [...basisOf(c, ledger)].filter(key => states.get(key) === 'blind')
+    if (unseen.length) cap('blind', { ids: unseen })
     for (const s of searches) if (!isFresh(s.id)) cap('scan-changed', { ids: [s.id] })
     for (const e of openAgainst(c)) cap(isFresh(e) ? 'doubt' : 'counter-stale', { ids: [e] })
     for (const p of parts) if (!p.replacedBy && p.level !== 'confirmed') cap('part', { ids: [p.id], level: p.level })
@@ -190,9 +195,15 @@ export function evaluate(ledger, hits, states = new Map()) {
 
   // Whoever rests a claim on a search says something about all of it, whatever role the claim has.
   function searchLimits(c, usable, searches, cap) {
+    // A search without a hit, or with none that was kept, supports a claim only as "there is none".
+    const isEmpty = s => { const own = hits.filter(h => h.q === c.q && h.by?.includes(s.id)); return s.total === 0 || (own.length > 0 && own.every(h => h.as === 'out')) }
+    if (!['absent', 'complete'].includes(c.role) && searches.some(isEmpty)) cap('role-missing')
     for (const s of searches) if (!usable.includes(s)) cap('scan-unusable', { ids: [s.id] })
-    for (const s of searches.filter(s => c.supports.includes(s.id))) {
-      const missed = unread(s), closed = sealed(s)
+    // Whoever says "none" or "these are all" answers for every search of the question, also for one that is not cited.
+    const cited = ['absent', 'complete'].includes(c.role) ? [...new Set([...searches, ...ledger.scans.filter(s => s.q === c.q && !ledger.scans.some(other => other.replaces === s.id))])] : searches
+    for (const s of cited) {
+      const behind = s.skipped?.uncommitted ?? [], missed = unread(s).filter(path => !behind.includes(path)), closed = sealed(s)
+      if (behind.length) cap('left-behind', { ids: [s.id], count: behind.length, text: behind.slice(0, 3) })
       if (missed.length) cap('unread', { ids: [s.id], count: missed.length, text: missed.slice(0, 3) })
       if (closed.length) cap('sealed', { ids: [s.id], count: closed.length, text: closed.slice(0, 3) })
     }

@@ -55,6 +55,12 @@ describe('history', { concurrency: 8 }, () => {
     await t.refuse(/the history of this copy begins with/, 'history', '--repo', 'cut', '--commit', last, '--path', 'app.config')
   })
 
+  test('says that numbers of lines count in the last commit', async () => {
+    const root = project(), t = await open(root), path = 'src/Shipping.cs', told = /^src\/Shipping\.cs has changes that are not committed\. These numbers count in the last commit, where other words may stand at 4-5$/m
+    assert.doesNotMatch(await t.do('history', '--path', path, '--lines', '4-5'), told); put(root, path, '// new\n' + source); assert.match(await t.do('history', '--path', path, '--lines', '4-5'), told)
+    assert.doesNotMatch(await t.do('history', '--path', path), told); assert.doesNotMatch(await t.do('history', '--path', path, '--lines', '4-5', '--at', 'main'), told)
+  })
+
   test('explains what it cannot do', async () => {
     const root = project(), t = await open(root)
     for (const [pattern, ...args] of [[/--lines goes with --path, and without --find/, '--lines', '1'], [/--lines goes with --path, and without --find/, '--lines', '1', '--path', 'app.config', '--find', 'x'], [/give --find one short word/, '--find', ' '], [/unknown repo name: api/, '--repo', 'api'],

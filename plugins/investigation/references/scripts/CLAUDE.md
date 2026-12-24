@@ -16,7 +16,8 @@
 | [ledger/capture.mjs](ledger/capture.mjs) | 原本からの引用の取り出し |
 | [ledger/change.mjs](ledger/change.mjs) | コミットの変更の取り出しと、その変更が今も残っているかの確認 |
 | [ledger/history.mjs](ledger/history.mjs) | 変更履歴の参照。リポジトリの設定に書かれたプログラムを動かさない |
-| [ledger/place.mjs](ledger/place.mjs) | 引用を今の内容から探し直し、囲む行やコメントまで含めて同じ意味かを見る |
+| [ledger/place.mjs](ledger/place.mjs) | 引用を今の内容から探し直し、同じ意味のままかを見る |
+| [ledger/outline.mjs](ledger/outline.mjs) | 行を囲む条件と、同じ関数、文、節、一覧の 1 件を、字下げとかっこと言語ごとの印から見分ける |
 | [ledger/kinds.mjs](ledger/kinds.mjs) | 根拠の種類ごとの必須項目と、直接か間接かの判断 |
 | [ledger/level.mjs](ledger/level.mjs) | 主張が頼っているものの一覧、反証の対象の固定、確度の計算 |
 | [ledger/scan.mjs](ledger/scan.mjs) | 検索、ヒットの転記、仕分け |
@@ -26,7 +27,7 @@
 | [ledger/report.mjs](ledger/report.mjs) | 報告書と対外回答の下書き |
 | [ledger/words.mjs](ledger/words.mjs) | 出力と報告書の用語 |
 | [ledger/files.mjs](ledger/files.mjs) | パスの検査、文字コードの判定、行の切り出し |
-| [ledger/comments.mjs](ledger/comments.mjs) | コメントだけの行の見分け。言語ごとの記号と、ページの中のプログラム |
+| [ledger/comments.mjs](ledger/comments.mjs) | コメント、複数行の文字列、コードの部分の見分け。言語ごとの記号と、ページの中のプログラム |
 | [ledger/mask.mjs](ledger/mask.mjs) | 文章、変更、環境変数ファイルの秘密を伏せる |
 | [ledger/spans.mjs](ledger/spans.mjs) | 文書の書き方ごとに、秘密の名前と値を結び付ける |
 | [ledger/secrets.mjs](ledger/secrets.mjs) | 名前が秘密を指すか、値が秘密に見えるかの判断 |
@@ -44,7 +45,7 @@
 - 通信は `copies.mjs` にだけ書く。ほかの部品が `git` を呼ぶときは、どの転送方式も通らない設定（`git.mjs`）を使う
 - サーバーの種類を足すときは `links.mjs` の `SERVERS` に、アドレスの形を実物で確かめてから足す。知らない種類にはリンクを作らない
 - 確度の規則を変えるときは、[confidence.md](../confidence.md) を先に直し、`store.mjs` の `RULES` を上げる。過去の台帳を開くと、規則が違うことが表示される
-- 引用のまわりの決め方（`place.mjs` の `scopeOf` と `surroundings`）を変えるときは、`READING` を上げる。上げないと、前の版で記録した引用が、変わっていないのに「まわりが変わった」と出る
+- 引用のまわりの決め方（`outline.mjs`、`comments.mjs`）を変えるときは、`outline.mjs` の `READING` を上げる。上げないと、前の版で記録した引用が、変わっていないのに「まわりが変わった」と出る。上げると、前の版の記録は「照合できない」になり、ファイルが変わっていれば有力までになる
 - 伏せる書き方を足すときは `spans.mjs`、名前と値の見分けは `secrets.mjs`。公開された大きなリポジトリで新旧を比べ、ふつうの行を伏せていないかを確かめる
 - 台帳の形を変えるときは `FORMAT` を上げ、`store.mjs` の `upgrades` に旧版からの変換を足す。過去の調査を読めなくしない
 - 根拠の種類を足すときは `kinds.mjs` に定義し、取り込みを `capture.mjs`、照合を `recheck.mjs`、表示を `brief.mjs` と `report.mjs`、説明を [ledger.md](../ledger.md) の 3 章と [confidence.md](../confidence.md) の 2 章に足す

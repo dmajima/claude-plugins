@@ -2,7 +2,7 @@
 
 `LEDGER` は [台帳スクリプト](scripts/ledger.mjs) の絶対パス、`ROOT` は調査対象のリポジトリのルート（手元になければ、今のフォルダ）、`ID` は作業 ID を指す。Node.js 22 以上で動く。追加のパッケージは要らない。
 
-書き込み先は `ROOT/.agent/.local/work/` の中だけ。調査対象のファイルは変更しない。`ledger.mjs` は通信しない。サーバーのリポジトリを複製する `start --from` と `copy` だけは、別の入口 [fetch.mjs](scripts/fetch.mjs) で動かす（[remote.md](sources/remote.md)）。
+書き込み先は `ROOT/.agent/.local/` の中だけ（記録は `work/`。ほかに、このフォルダを Git の対象から外す `.gitignore`）。調査対象のファイルは変更しない。`ledger.mjs` は通信しない。サーバーのリポジトリを複製する `start --from` と `copy` だけは、別の入口 [fetch.mjs](scripts/fetch.mjs) で動かす（[remote.md](sources/remote.md)）。
 
 ## 1. 操作
 
@@ -19,7 +19,7 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 | `copy` | 作業フォルダに複製を足す。サーバーのリポジトリ、別の版。`--from` を省くと、今ある複製を最新に取り直す | `--from`、`--as <名前>`、`--at <版>`、`--history none` |
 | `add` | notes を取り込む。引用を取り出し、検索を実行し、確度を計算する | `--notes <作業フォルダからの相対パス>` |
 | `history` | 変更履歴を見る。複製の中でも、許可の確認が出ない（[history.md](sources/history.md)） | `--path`、`--lines 120-145`、`--find <語>`、`--commit <番号>`、`--repo`、`--at` |
-| `show` | 確度と不足を示す。`--q Q1` で検索結果を一覧にする | `--state unsorted / in / out / unsure / unread`（`unread` は調べていないものの全部）、`--limit` |
+| `show` | 確度と不足を示す。検索はやり直さない。`--q Q1` で検索結果を一覧にする | `--state unsorted / in / out / unsure / unread`（`unread` は調べていないものの全部）、`--limit` |
 | `brief` | 独立した担当への依頼書を作る | `--for`、`--targets C1,C2`、`--lens support / counter`、`--q`（[roles.md](roles.md)） |
 | `report` | 検索をやり直して変化がないかを見たうえで、報告書を作り、進捗に追記する。根拠が変わって答えの確度が下がるときは、前の報告書を残して止まる | `--for external`（対外回答の下書き。検索結果が変わっていれば止まる） |
 | `recheck` | 過去の台帳を今の内容と照合する。書き込まない（出力の読み方は [再検証のスキル](../skills/recheck-findings/SKILL.md)） | |
@@ -31,7 +31,7 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 
 - 必ずファイルに書いて渡す。検索語や文章をコマンドの引数に書かない。ログの中の `$(...)` や引用符が、シェルで実行されるおそれがある
 - 作業フォルダの `workspace/` に `notes-01.json`、`notes-02.json` のように置く
-- 1 件でも誤りがあれば何も取り込まれず、すべての誤りが場所付きで返る。直して同じファイルを渡し直す
+- 1 件でも誤りがあれば何も取り込まれず、誤りが場所付きで返る。形の誤りを直したあとに、中身の誤りがまとめて出ることがある。直して同じファイルを渡し直す
 - 同じ ID を渡すと更新になる。問い、主張、`gaps` は、書いた項目だけが変わる。根拠は全体が置き換わる。検索は `not` を足すことだけができ、`{ "id": "S1", "not": ["data"] }` のように、足すものだけを書けばよい
 - 返ってきた判定（`reviews`）と、それを受けた書き直しは、1 つの notes で渡してよい。判定が先に取り込まれる
 - 1 つの notes に、同じ ID を 2 度書かない

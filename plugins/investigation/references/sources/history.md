@@ -22,9 +22,9 @@
 | ある行の形に合う変更 | `git log -G'正規表現' --no-textconv --no-ext-diff --oneline -- <パス>` |
 | 数行の移り変わり | `git log -L 120,145:<パス> --no-textconv --no-ext-diff` |
 | 今の行を最後に書いたコミット | `git blame --no-textconv -w -C -C -L 120,145 HEAD -- <パス>` |
-| 名前が変わる前の履歴 | `git log --follow --oneline -- <パス>` |
-| ある時点の内容 | `git show <版>:<パス>` |
-| 期間内の変更 | `git log --since=2026-11-01 --until=2026-11-15 --stat` |
+| 名前が変わる前の履歴 | `git log --follow --no-textconv --no-ext-diff --oneline -- <パス>` |
+| ある時点の内容 | `git show --no-textconv <版>:<パス>` |
+| 期間内の変更 | `git log --since=2026-11-01 --until=2026-11-15 --no-textconv --no-ext-diff --stat` |
 
 日本語の語で探せるのは、UTF-8 のファイルだけ。Shift_JIS や EUC-JP のファイルでは、英数字の語で探すか、`--path` でそのファイルのコミットを並べて読む。`no commit fits` の後に理由が出たら、それを直してから「ない」と言う。
 

@@ -31,6 +31,15 @@
 | [case-23](case-23_record_from_elsewhere.md) | クラウドで作った記録を受け取った | 台帳が、ほかの端末かクラウドで作られた |
 | [case-24](case-24_searched_folder_is_gone.md) | 検索した範囲のフォルダがなくなった | 検索の範囲に当たるファイルが、1 つもない |
 | [case-25](case-25_recorded_by_an_older_version.md) | 前の版のプラグインの記録 | 記録した版では、引用のまわりを残していない |
+| [case-26](case-26_no_ledger_found_non_interactive.md) | 過去の調査が見つからず、質問できない | `--non-interactive` で、指定された調査の台帳がない |
+| [case-27](case-27_edited_ledger_non_interactive.md) | 台帳が手で直されていて、質問できない | `--non-interactive` で、台帳が開けない |
+| [case-28](case-28_follow_up_quick.md) | 前の調査についての軽い問い | 回答済みの調査に足された問いが、読めば分かる |
+| [case-29](case-29_report_about_a_remote_repository.md) | 手元にないリポジトリについての報告を確かめる | 検証する文書の対象が、サーバーにしかない |
+| [case-30](case-30_continue_a_copied_investigation.md) | 複製した調査の、変わった分を調べ直す | 調べ直す対象が、サーバーから複製したものである |
+| [case-31](case-31_affected_when_continued.md) | 続きを始めたら、済んだ分も変わっていた | 残りのある調査で、済んだ主張の根拠も変わっていた |
+| [case-32](case-32_line_next_to_it_changed.md) | 引用の隣の行だけが変わった | 引用した行と同じ関数は変わらず、隣の行だけが変わった |
+| [case-33](case-33_file_no_longer_readable.md) | 検索で読めないファイルが増えた | 前は読めたファイルを、検索が読めなくなった |
+| [case-34](case-34_searched_files_changed_elsewhere.md) | 検索の行は同じで、ファイルのほかの所が変わった | 検索の結果は同じで、同じファイルの離れた所が変わった |
 
 ## 確かめ方
 

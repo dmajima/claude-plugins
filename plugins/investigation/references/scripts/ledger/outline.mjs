@@ -1,0 +1,432 @@
+// What stands around a line: the conditions that hold it, and the rest of its function, its statement, its section or its entry. The same words in another
+// place can mean something else. This reader knows no grammar. It goes by indentation, by brackets and by the marks of each kind of file.
+// Only digests leave it, and of the masked lines, so nothing of them gets into the ledger.
+import { kindName, partsOf } from './comments.mjs'
+import { digest } from './files.mjs'
+import { mask } from './mask.mjs'
+
+// Which lines count is a decision of this file. When it changes, this number grows, and digests of the old kind are not compared any more.
+const READING = '3:'
+export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(READING))
+
+export const squeeze = text => text.replace(/\s+/g, ' ').trim()
+export const letters = text => (text.match(/[\p{L}\p{N}]/gu) ?? []).length
+const words = text => new Set(text.split(' ')), R = String.raw
+
+const markup = words('xml config csproj vbproj fsproj props targets plist resx'), sectioned = words('ini toml conf cnf cfg service editorconfig')
+const settings = new Set([...markup, ...sectioned, ...words('json json5 jsonc yaml yml properties')])
+const pages = words('html htm xhtml vue svelte astro cshtml vbhtml razor aspx ascx master jsp tag erb rhtml ejs phtml liquid twig j2 jinja jinja2 njk hbs handlebars mustache asp')
+const statements = words('sql psql pls plsql prc pkb pks')
+const braced = words('cs csx c cc cpp cxx h hpp hh m mm java kt kts scala swift groovy gradle dart go js mjs cjs jsx ts mts cts tsx php rs css scss less')
+const papers = words('md markdown mdx adoc asciidoc org rst txt text')
+
+// These only hold others: a type, a namespace, a page, the wrapper of a module, a list of jobs or packages. A method that returns an "object" or a "struct" is none of them, nor is a function that a module exports.
+const NAMED = R`\s+[\p{L}\p{N}_$][\p{L}\p{N}_$.<>, ]*`
+const holder = new RegExp([
+  R`^(?:(?:@[\w.]+(?:\([^)]*\))?|#?\[[^\]]*\])\s*)*(?:(?:export|default|public|private|protected|internal|static|abstract|(?:non-)?sealed|partial|final|readonly|open|inner|data|value|enum|const|annotation|case|implicit|lazy|indirect|ref|unsafe|external|expect|actual|fileprivate|friend|shared|mustinherit|notinheritable|declare|companion|pub(?:\([^)]*\))?)\s+)*` +
+    R`(?:(?:namespace|class|interface|trait|impl|mixin|record|extension|actor|contract|library|defmodule|defprotocol|defimpl)(?:[\s<{]|$)|(?:package|struct(?:ure)?|enum|module|mod|object|protocol)(?:${NAMED}\s*(?:$|[:{;(])|\s*(?:$|\{))|module${NAMED}\s*=)`,
+  R`^(?:export\s+default|(?:module\.)?exports\s*=)(?!.*(?:\bfunction\b|\basync\b|=>))(?!\s*\(?\s*$)|^(?:(?:const|var|import|type|require|replace|exclude|retract)\s*\(|type\s+\w+\s+(?:struct|interface)|extern\s+"[^"]*"\s*\{?$|(?:describe|context|suite)\s*[(.]|define\()`,
+  R`^(?:\$|jQuery)\(\s*(?:(?:async\s+)?function\b|\(|document\s*\)\s*\.\s*(?:ready\b|on\(\s*["'](?:ready|turbo|page)))|^(?:window|document)\.addEventListener\(\s*["'](?:DOMContentLoaded|load)["']|^window\.onload\s*=`,
+  R`^[;!+~]*\(\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>)|^[;!+~]+function\b`,
+  R`^@(?:media|supports|layer|container)\b|^(?:methods|computed|watch|actions|getters|mutations|filters)\s*:\s*\{?$`,
+  R`^(?:dependencies|plugins|repositories|allprojects|subprojects|buildscript|configurations|sourceSets|constraints|pipeline|stages|parallel)\s*\{|\.routes\.draw\b|\bActiveRecord::Schema\b|^Route::.*->group\(`].join('|'), 'iu')
+const returning = /^(?:[\w.<>[\]?]+\s+)*(?:object|struct|enum)\s*(?:\s[\w<>*&]+)?\s+[*&]*[\p{L}\p{N}_]+\s*\(/iu
+// The beginning of an object or of a list. What stands beside a line in there is another entry. "=> {" and ") {" begin a program.
+const literal = /(?:(?:^|[=:(,?[|&]|\b(?:return|default|yield))\s*|\bnew\b[^;{}]*)\{$|(?:^|[=:(,?[|&>]|\b(?:return|default|yield))\s*\[$/, routineHead = /\b(?:def|fun|func|function|sub)\b|^(?:case\b|default\s*:)/
+const onward = /^\}?\s*(?:else|elif|elsif|elseif|catch|except|finally|rescue|ensure|case|default|when)\b|^\}?\s*@(?:else|elseif|case|default|empty)\b|\bv-else(?:-if)?\b|^\{%-?\s*(?:else|elif|elsif|elseif|when)\b|^\{(?:\{\s*\^?|:)else\b|^<%[-=]?\s*\}?\s*(?:else|elsif|elseif|when|case)\b|^<\?(?:php)?\s*\}?\s*(?:else|elseif|case|default)\b|^<c:(?:otherwise|when)\b/i
+// A mark on a method or a class, also one that goes on over several lines: [Authorize(  or  @app.get(
+const badge = /^(?:\[.*\]|@[\w.]+(?:\(.*\))?|#\[.*\])$|^(?:@[\w.]+|\[[A-Z][\w.]*|#!?\[\w+)\s*\((?!.*[)\]]$)/
+const condition = /^-?\s*(?:<|["']?)(?:if|when|unless|only|except|rules|conditions?|enabled?|disabled?|active|state|profiles?|on|needs|environment)["']?\s*[:=>]|^<\w[^<>]*\b(?:key|name)\s*=\s*["']\w*(?:enabled?|disabled?|active)["']|^(?:server_name|listen)\s/i
+// What tells one entry of a list from the others
+const identity = /^(?:-\s+)?["']?(?:\w*name|\w*id|\w*key|\w*code|type|kind|namespace|region|stage|host)["']?\s*[:=]\s*\S|^<(?:\w*name|\w*id|\w*key|\w*code|type|kind|region|stage|host)>/i
+const leave = /^@?(?:if|unless|exit|return|goto|throw|raise|die|abort|(?:sys|os|process|Environment)\.\w*exit)\b/i, fork = /^\}?\s*(?:if|else|for|foreach|while|until|switch|try|with|do|case)\b/i
+// Comments in files of a kind that nobody here knows, and lines that are never indented.
+const aside = /^(?:#(?:region|endregion|pragma|\s|$)|\/\/|\/?\*|<!--|--|;)/, label = /^(?!default\b)[A-Za-z_]\w*(?:\s+slots)?\s*:$/, gate = /^\s*#\s*(if|elif|else|endif)/, making = /^\s*(?:(if)n?(?:eq|def)|(else|endif))\b/, compiled = /\.(?:cs|c|cc|cpp|cxx|h|hpp|m|mm|swift|vb)$/i
+// Blocks of a template hold what stands between their two ends, whether it is indented or not.
+const blocks = /(?<open>\{%-?\s*(?:if|unless|case|for|block|ifchanged|switch|with|macro)\b|\{\{?[#^]\s*\w|<%-?\s*(?:if|unless|case|while|for|foreach|switch|begin)\b|<%[^%]*\bdo\b(?:\s*\|[^|]*\|)?\s*-?%>|<\?(?:php)?\s*(?:if|foreach|for|while|switch)\b(?=[^?]*[:{]\s*\?>)|<c:(?:if|when|otherwise|forEach)\b)|(?<turn>\{%-?\s*(?:else|elif|elsif|elseif|when)\b|\{(?:\{\s*\^?|:)else\b|<%-?\s*\}?\s*(?:else|elsif|elseif|when)\b|<\?(?:php)?\s*\}?\s*(?:else|elseif|case|default)\b)|(?<shut>\{%-?\s*end\w+|\{\{?\s*\/\w|<%-?\s*(?:end\b|\}\s*-?%>|next\b|loop\b|wend\b)|<\?(?:php)?\s*(?:end(?:if|foreach|for|while|switch)|\}\s*\?>)|<\/c:(?:if|when|otherwise|forEach)>)/gi
+// In SQL a routine reaches to the next one, also inside a package. A line that ends with a semicolon only announces it.
+const routine = /^\s*(?:(?:create|alter)\s+(?:or\s+\w+\s+)?(?:definer\s*=\s*\S+\s+)?(?:\w+\s+)?(?:proc(?:edure)?|function|trigger|view|package|event)\b|(?:(?:member|static|constructor|overriding|final|map|order)\s+)*(?:procedure|function)\s+[\w."[\]$#]+(?!.*;\s*(?:--.*)?$))/i
+
+const outlines = new WeakMap()
+function outlineOf(lines, path) {
+  if (!outlines.has(lines)) outlines.set(lines, new Map())
+  const known = outlines.get(lines)
+  if (!known.has(path)) known.set(path, outline(lines, path))
+  return known.get(path)
+}
+
+function outline(lines, path) {
+  const kind = path.toLowerCase().endsWith('.blade.php') ? 'phtml' : kindName(path), size = lines.length, isCompiled = compiled.test(path), isMake = /^(?:mk|(?:gnu)?makefile)$/.test(kind)
+  const { silent, inside, bare } = partsOf(path, lines), plain = lines.map(line => line.trim()), depth = lines.map(line => line.replaceAll('\t', '    ').search(/\S/))
+  const says = i => letters(lines[i] ?? '') > 0 && !silent.has(i)
+  // A line that shows by its place what it belongs to. The lines of a longer text, "#if" and a label such as "public:" stand where they like.
+  const solid = i => depth[i] >= 0 && !silent.has(i) && !inside.has(i) && !aside.test(plain[i]) && !(isCompiled && (plain[i][0] === '#' || label.test(plain[i])))
+  // Every migration of Rails gives its schema another number.
+  const wordsOf = text => squeeze(text).replace(/(?<=\bSchema\b.*\bversion:\s*)[\d_]+/, ''), textOf = ({ from, to }) => wordsOf(plain.slice(from, to + 1).join(' ')), begin = at => { let i = at; while (i > 0 && inside.has(i)) i--; return i }
+  const isHolder = head => { const text = textOf(head); return holder.test(text) && !returning.test(text) }
+  const isLiteral = head => { const text = squeeze(bare.slice(head.from, head.to + 1).join(' ')); return (literal.test(text) || (kind === 'go' && /\S\{$/.test(text))) && !routineHead.test(text) }
+
+  // "): number {", ") -> int:" and "}) => {" end a head that began further up.
+  const isTail = i => { const text = bare[i].trim(); return /^[)\]]/.test(text) || (/^\}\s*[^\s;]/.test(text) && !onward.test(text)) }
+  function opener(tail) {
+    for (let i = tail - 1; i >= 0; i--) if (solid(i) && depth[i] <= depth[tail]) return depth[i] < depth[tail] ? -1 : isTail(i) ? opener(i) : i
+    return -1
+  }
+  // A head goes on until its brackets are closed or its block begins. Whoever stands inside those brackets stands under the first line only.
+  function headEnd(from, at) {
+    if (/^<[\w:.-]/.test(plain[from])) return tagEnd(from, at)
+    const open = []
+    for (let i = from; i < at && i < from + 80; i++) {
+      for (const c of bare[i]) if ('([{'.includes(c)) open.push(c); else if (')]}'.includes(c)) open.pop()
+      if ((!open.length || open.at(-1) === '{') && !/\\$/.test(bare[i])) return i
+    }
+    return from
+  }
+  function tagEnd(from, at) {
+    let quote = '', braces = 0
+    for (let i = from; i < at && i < from + 80; i++) for (const c of plain[i]) {
+      if (quote) { if (c === quote) quote = '' }
+      else if (c === '"' || c === "'") quote = c
+      else if (c === '{') braces++
+      else if (c === '}') braces--
+      else if (c === '>' && braces <= 0) return i
+    }
+    return from
+  }
+
+  // For each line, the line whose bracket holds it. Only for programs with braces, and only when all of their brackets fit together.
+  let holders
+  function holderOf(at) {
+    if (!holders) {
+      const open = [], found = []
+      let whole = braced.has(kind)
+      for (let i = 0; i < size && whole; i++) {
+        const lead = /^[\s)\]}]*/.exec(bare[i])[0].length
+        for (let k = 0; k <= bare[i].length; k++) {
+          if (k === lead) found.push(open.at(-1)?.i ?? -1)
+          const c = bare[i][k]
+          if ('([{'.includes(c ?? ' ')) open.push({ c, i }); else if (')]}'.includes(c ?? ' ') && '([{'.indexOf(open.pop()?.c) !== ')]}'.indexOf(c)) whole = false
+        }
+      }
+      holders = whole && !open.length ? found : []
+    }
+    return holders[at] ?? -1
+  }
+  const written = i => { while (i >= 0 && !(solid(i) && letters(lines[i]))) i--; return i }
+  const firstOf = i => i >= 0 && isTail(i) && opener(i) >= 0 ? opener(i) : i
+
+  // The heads that a line stands under, from the nearest to the outermost.
+  function chainOf(at) {
+    const heads = [], start = begin(at)
+    if (start !== at) heads.push({ from: start, to: start })
+    let top = start, brace = null
+    if (solid(start) && isTail(start) && opener(start) >= 0) { top = opener(start); heads.push({ from: top, to: start }) }
+    for (let i = top - 1, level = depth[top]; i >= 0 && level > 0 && heads.length < 100; i--) {
+      if (!solid(i) || depth[i] >= level) continue
+      const first = isTail(i) ? opener(i) : -1
+      if (first >= 0) { heads.push({ from: first, to: brace ?? i }); level = depth[i]; i = first }
+      // A lone brace belongs to the line above it.
+      else if (!letters(lines[i])) { level = depth[i] + 1; brace ??= i; continue }
+      else { heads.push({ from: i, to: Math.max(headEnd(i, top), brace ?? i) }); level = depth[i] }
+      brace = null
+    }
+    // A line that somebody forgot to indent, or a program without any indentation: here the brackets know better.
+    for (let i = heads.at(-1)?.from ?? top, hold; heads.length < 100 && (hold = holderOf(i)) >= 0 && hold < i;) {
+      const from = firstOf(letters(lines[hold]) ? hold : written(hold - 1))
+      if (from < 0) break
+      heads.push({ from, to: hold })
+      i = from
+    }
+    return heads
+  }
+  const beside = (from, way) => {
+    let i = from + way
+    while (i >= 0 && i < size && (depth[i] > depth[from] || !solid(i) || !says(i))) i += way
+    if (i < 0 || i >= size || depth[i] !== depth[from]) return -1
+    return way < 0 && isTail(i) && opener(i) >= 0 ? opener(i) : i
+  }
+  // An "else" says nothing without what stands before it.
+  function branches({ from }) {
+    const found = []
+    const isElse = i => onward.test(plain[i]) || (/^<\w/.test(plain[i]) && /\bv-else(?:-if)?\b/.test(textOf({ from: i, to: tagEnd(i, size) })))
+    for (let i = from; isElse(i);) {
+      let k = beside(i, -1)
+      while (k >= 0 && /^<\/|^(?:end\w*|fi|done|esac)\b/i.test(plain[k])) k = beside(k, -1)
+      if (k < 0) break
+      found.push({ from: k, to: headEnd(k, i) })
+      i = k
+    }
+    return found
+  }
+  const isBadge = i => badge.test(plain[i]) || (kind === 'vb' && /^<[A-Z][\w.]*(?:\(.*\))?>\s*_?$/i.test(plain[i]))
+  const badges = from => { const found = []; for (let last = from, i = beside(from, -1); i >= 0 && isBadge(i); last = i, i = beside(i, -1)) found.push({ from: i, to: last - 1 }); return found }
+
+  // Everything that has to be read again when it changes, as numbers of lines.
+  function around(at) {
+    const found = new Set([at]), add = ({ from, to }) => { for (let i = from; i <= to; i++) found.add(i) }
+    if (papers.has(kind)) add(sectionAt(at, add))
+    else if (statements.has(kind)) { if (!routineAt(at, add)) statementAt(at, add) }
+    else {
+      const heads = chainOf(at), start = begin(at)
+      // Of a setting's heads only the words count, which "scope" holds. The first field of an entry is none of them.
+      if (!settings.has(kind)) heads.forEach(add)
+      // The other attributes of a tag that goes on over several lines
+      if (heads.length && /^<[\w:.-]/.test(plain[heads[0].from]) && tagEnd(heads[0].from, size) >= at) add({ from: heads[0].from, to: tagEnd(heads[0].from, size) })
+      if (settings.has(kind)) inSettings(at, [start, ...heads.map(head => head.from)], add)
+      else if (pages.has(kind) && !inScript(at)) {
+        for (const head of [{ from: start }, ...heads]) branches(head).forEach(add)
+        for (const block of blocksAround(at)) block.forEach(i => found.add(i))
+      } else inProgram(at, start, heads, add)
+    }
+    return found
+  }
+  function inScript(at) {
+    let open = at
+    while (open >= 0 && !/<\/?script\b/i.test(lines[open])) open--
+    // <script src="a.js"></script> holds nothing.
+    return open >= 0 && /<script\b(?!.*(?:<\/script|\/>))/i.test(lines[open])
+  }
+
+  function inProgram(at, start, heads, add) {
+    // Whoever quotes the first line of a function, or a mark above it, speaks about the function.
+    const marked = from => { while (isBadge(from) && beside(from, 1) >= 0) from = beside(from, 1); return { from, to: headEnd(from, size) } }
+    let outer = heads.findLast(head => !isHolder(head) && !isLiteral(head))
+    if (outer) outer = marked(outer.from)
+    else {
+      const own = marked(start)
+      if (isHolder(own)) [own, ...badges(own.from)].forEach(add); else outer = own
+      if (heads.some(isLiteral)) inList(at, [start, ...heads.filter(isLiteral).map(head => head.from)], add)
+    }
+    for (const head of heads) badges(head.from).forEach(add)
+    if (outer) {
+      const before = branches(outer)
+      before.forEach(add)
+      badges(before.at(-1)?.from ?? outer.from).forEach(add)
+      add({ from: outer.from, to: endOf(outer, at) })
+    }
+    // At the top of a script, an earlier way out decides whether this line runs at all.
+    if ((!outer || outer.from === start || fork.test(plain[outer.from])) && depth[outer?.from ?? start] === 0) for (let i = 0; i < start; i++) if (depth[i] === 0 && solid(i) && leave.test(plain[i])) add({ from: i, to: headEnd(i, start) })
+  }
+  function endOf({ from, to }, at) {
+    let i = Math.max(to, at) + 1
+    while (i < size && !(solid(i) && says(i) && depth[i] <= depth[from] && !/^[)\]}]/.test(plain[i]) && !onward.test(plain[i]))) i++
+    return i - 1
+  }
+
+  function inSettings(at, nodes, add) {
+    const isHead = i => /^\s*\[.+\]/.test(lines[i])
+    let top = -1, end = size
+    if (sectioned.has(kind)) {
+      top = at
+      while (top >= 0 && !isHead(top)) top--
+      for (end = Math.max(top, at) + 1; end < size && !isHead(end);) end++
+      // [[rules]] begins one entry of a list.
+      if (top >= 0) add({ from: top, to: /^\s*\[\[/.test(lines[top]) && end - top <= 40 ? end - 1 : top })
+    }
+    inList(at, nodes, add, i => i > top && i < end)
+    if (markup.has(kind)) inElement(at, nodes.slice(1), add)
+  }
+  // Of the settings beside a line, and beside each of its heads, only those count that switch something on or off.
+  function inList(at, nodes, add, reaches = () => true) {
+    for (const node of nodes) for (const way of [-1, 1]) for (let i = beside(node, way); i >= 0 && reaches(i); i = beside(i, way)) if (condition.test(plain[i])) below(i).forEach(k => add({ from: k, to: k }))
+    entriesAround(at).forEach(i => add({ from: i, to: i }))
+  }
+  // A key with all that stands under it. In YAML a list may begin right below its key.
+  function below(key) {
+    const found = [key], begins = /[:=]\s*$/.test(bare[key]), few = /^["']?environment\b/i.test(plain[key])
+    for (let i = key + 1; i < size && i <= key + 60; i++) {
+      if (!plain[i]) continue
+      if (!(depth[i] > depth[key] || (begins && depth[i] === depth[key] && /^-(?:\s|$)/.test(plain[i])))) break
+      if (!few || identity.test(plain[i])) found.push(i)
+    }
+    return found
+  }
+  // An entry of a list belongs together: a step of a job, a record of data. Of the entries around it, and of a whole document of Kubernetes, only what names them.
+  function entriesAround(at) {
+    const found = new Set(), isEntry = i => /^(?:\s*-(?:\s|$)|\s+\{\s*$)/.test(lines[i]), endOf = i => { let k = i + 1; while (k < size && (!plain[k] || depth[k] > depth[i])) k++; return k }
+    let nearest = true
+    for (let i = at, level = Infinity; i >= 0 && level > 0; i--) {
+      if (depth[i] < 0 || depth[i] >= level) continue
+      level = depth[i]
+      if (!isEntry(i)) continue
+      const end = endOf(i), body = Array.from({ length: end - i }, (_, k) => i + k).filter(says), direct = Math.min(...body.filter(k => k > i).map(k => depth[k]))
+      for (const k of body) if (nearest && end - i <= 40 ? true : (k === i || depth[k] === direct) && (nearest || identity.test(plain[k]))) found.add(k)
+        // An entry may carry the condition of all that it holds, also behind it.
+        else if ((k === i || depth[k] === direct) && condition.test(plain[k].replace(/^-\s+/, ''))) below(k).forEach(row => found.add(row))
+      nearest = false
+    }
+    if (!/^ya?ml$/.test(kind)) return found
+    let top = at, last = at
+    while (top > 0 && !/^---/.test(lines[top - 1])) top--
+    while (last < size - 1 && !/^---/.test(lines[last + 1])) last++
+    const rows = Array.from({ length: last - top + 1 }, (_, k) => top + k), sort = rows.find(i => /^kind:\s*\S/.test(lines[i])), about = rows.find(i => /^metadata:\s*$/.test(lines[i]))
+    // Spring keeps the settings of several profiles in one file.
+    for (const i of rows) if (/^\s*(?:on-profile|on-cloud-platform)\s*:/.test(lines[i])) found.add(i)
+    if (sort !== undefined && about !== undefined) { found.add(sort); for (let k = about + 1; k <= last && !(plain[k] && depth[k] === 0); k++) if (/^\s{1,4}(?:name|namespace):/.test(lines[k])) found.add(k) }
+    return found
+  }
+  // An element that stands beside others of its name is one entry. One that holds words between its tags, such as a statement of SQL, belongs together as well.
+  function inElement(at, nodes, add) {
+    const from = nodes.find(i => /^<[\w:.-]/.test(plain[i])), tag = /^<([\w:.-]+)/.exec(plain[from] ?? '')?.[1]
+    if (!tag || /group$/i.test(tag)) return
+    const start = tagEnd(from, size)
+    if (start >= at) return
+    let end = start + 1
+    while (end < size && (!plain[end] || depth[end] > depth[from])) end++
+    const body = Array.from({ length: end - start - 1 }, (_, k) => start + 1 + k).filter(says), direct = Math.min(...body.map(i => depth[i]))
+    const isTwin = way => { let i = beside(from, way); while (i >= 0 && plain[i].startsWith('</')) i = beside(i, way); return i >= 0 && new RegExp(`^<${tag.replace(/\./g, '\\.')}[\\s>/]`).test(plain[i]) }
+    const whole = body.length <= 60 && (body.some(i => depth[i] === direct && !plain[i].startsWith('<')) || isTwin(-1) || isTwin(1))
+    for (const i of body) if (whole || (depth[i] === direct && identity.test(plain[i]))) add({ from: i, to: i })
+  }
+  // Each block that is open here, with its first line and every "else" up to this one. The page is read once for all of its lines.
+  let opened
+  function blocksAround(at) {
+    if (!opened) {
+      let open = null
+      opened = lines.map((line, i) => {
+        const before = open
+        for (const { groups } of line.matchAll(blocks)) {
+          if (groups.open) open = { rows: [i], up: open }
+          else if (groups.turn) open &&= { rows: [...open.rows, i], up: open.up }
+          else open = open?.up ?? null
+        }
+        return before
+      })
+    }
+    const found = []
+    for (let block = opened[at]; block; block = block.up) found.unshift(block.rows)
+    return found
+  }
+
+  // The headings of a document: "## Fees", a line that is underlined, and in plain text one that begins with a mark such as "■".
+  function titles() {
+    const found = [], seen = [], rankOf = mark => { if (!seen.includes(mark)) seen.push(mark); return seen.indexOf(mark) + 1 }, marked = { org: /^(\*+)\s+\S/, adoc: /^(=+|#+)\s+\S/, asciidoc: /^(=+|#+)\s+\S/ }[kind] ?? (['rst', 'txt', 'text'].includes(kind) ? /^(?!)()/ : /^(#{1,6})\s+\S/), isPlain = ['rst', 'txt', 'text'].includes(kind)
+    let fenced = false
+    for (let i = 0; i < size; i++) {
+      if (/^(?:```|~~~)/.test(plain[i])) { fenced = !fenced; continue }
+      if (fenced || !plain[i]) continue
+      const mark = marked.exec(lines[i])?.[1], under = /^([=~^"'*+#.:_`-])\1{2,}$/.exec(plain[i + 1] ?? '')?.[1]
+      if (mark) found.push({ at: i, rank: mark.length })
+      else if (under && letters(plain[i]) && !(plain[i - 1] ?? '') && (isPlain || '=-'.includes(under))) found.push({ at: i, rank: isPlain ? rankOf(under) : '=-'.indexOf(under) + 1 })
+      else if (isPlain && /^[■□◆◇●○▼▽★☆【]/.test(plain[i])) found.push({ at: i, rank: rankOf(plain[i][0]) })
+    }
+    return found
+  }
+  function sectionAt(at, add) {
+    const all = titles(), mine = all.findLast(title => title.at <= at), end = all.find(title => title.at > at && (!mine || title.rank <= mine.rank))?.at ?? size, from = mine?.at ?? 0
+    for (let level = mine?.rank ?? 0, k = all.indexOf(mine) - 1; k >= 0 && level > 1; k--) if (all[k].rank < level) { add({ from: all[k].at, to: all[k].at }); level = all[k].rank }
+    // One row of a table says nothing about another. The first row names the columns.
+    const isRow = i => plain[i]?.startsWith('|')
+    if (isRow(at)) {
+      let first = at, last = at
+      while (isRow(first - 1)) first--
+      while (isRow(last + 1)) last++
+      add({ from: first, to: first })
+      if (end - from <= 80) { add({ from, to: first - 1 }); add({ from: last + 1, to: end - 1 }) } else if (mine) add({ from, to: from })
+      return { from: at, to: at }
+    }
+    if (end - from <= 80) return { from, to: end - 1 }
+    // Of a long section, the paragraph
+    if (mine) add({ from, to: from })
+    let first = at, last = at
+    while (first > from && plain[first - 1]) first--
+    while (last < end - 1 && plain[last + 1]) last++
+    return { from: first, to: last }
+  }
+
+  const isBatch = i => /^\s*(?:go|\/)\s*$/i.test(lines[i])
+  function routineAt(at, add) {
+    const over = i => /^\s*(?:go|\/|delimiter\s+;)\s*$/i.test(lines[i])
+    let top = at
+    while (top >= 0 && !routine.test(lines[top]) && !(top < at && over(top))) top--
+    if (top < 0 || !routine.test(lines[top])) return false
+    let end = top + 1
+    while (end < size && !over(end) && !routine.test(lines[end])) end++
+    add({ from: top, to: end - 1 })
+    // The package around it
+    if (!/^\s*(?:create|alter)\b/i.test(lines[top])) for (let i = top - 1; i >= 0 && !over(i); i--) if (/^\s*(?:create|alter)\b/i.test(lines[i])) { add({ from: i, to: i }); break }
+    return true
+  }
+  // A statement of SQL reaches from the end of the one before to its own end. Where nobody writes a semicolon, a blank line parts them.
+  // The other rows that an "insert" brings in say nothing about this one, but the variables of a script do.
+  function statementAt(at, add) {
+    const isClosed = i => !silent.has(i) && /;\s*(?:--.*)?$/.test(lines[i]), marked = lines.some((_, i) => isClosed(i)), parts = i => isBatch(i) || (marked ? isClosed(i) : !plain[i])
+    let from = at, to = at
+    while (from > 0 && !parts(from - 1)) from--
+    while (to < size - 1 && !(marked && isClosed(to)) && !(marked ? isBatch(to + 1) : parts(to + 1))) to++
+    while (from < at && !says(from)) from++
+    const filled = /^\s*insert\b/i.test(lines[from]), names = new Set(lines.slice(from, to + 1).join('\n').match(/@\w+/g))
+    for (let i = from; i <= to; i++) if (i === at || !filled || !/^\s*,?\s*\(/.test(lines[i])) add({ from: i, to: i })
+    // IF … BEGIN holds it, however many statements stand between them. For ELSE … BEGIN the block before it counts as well.
+    let ended = 0, wanted = false
+    for (let i = from - 1; i >= 0 && !isBatch(i); i--) {
+      if ((lines[i].match(/@\w+/g) ?? []).some(name => names.has(name))) add({ from: i, to: i })
+      const text = bare[i].trim()
+      if (/^end\b/i.test(text)) ended++
+      else if (/\bbegin$/i.test(text)) {
+        let first = i
+        while (first > 0 && i - first < 20 && !/^(?:if|while|else)\b/i.test(plain[first]) && !parts(first - 1) && !/^end\b/i.test(plain[first - 1])) first--
+        if (!ended || (wanted && ended === 1)) { add({ from: first, to: i }); wanted = /^else\b/i.test(plain[first]) }
+        if (ended) ended--
+      }
+    }
+  }
+
+  const shown = () => shown.rows ??= mask(lines.join('\n'), { path }).split('\n')
+  // How deep a line stands is a part of its meaning: by indentation, whatever its width, and by brackets.
+  function seal(picked) {
+    const open = [], rows = []
+    let brackets = 0
+    for (const i of picked) {
+      // "&&" on a line of its own says something, a bracket does not.
+      if ((says(i) || (!silent.has(i) && /[^\s()[\]{};,"'`]/.test(bare[i]))) && !(isCompiled && /^#\s*(?:end)?region\b|^#\s*pragma\b/.test(plain[i]))) {
+        if (inside.has(i)) rows.push('" ' + wordsOf(shown()[i] ?? ''))
+        else {
+          while (open.length && open.at(-1) >= depth[i]) open.pop()
+          open.push(depth[i])
+          rows.push(`${open.length} ${brackets - (/^[)\]}]+/.exec(bare[i].trim())?.[0].length ?? 0)} ${wordsOf(shown()[i] ?? '')}`)
+        }
+      }
+      if (!silent.has(i)) for (const c of bare[i]) if ('([{'.includes(c)) brackets++; else if (')]}'.includes(c)) brackets--
+    }
+    return rows.length ? digest(rows.join('\n')).slice(0, 12) : ''
+  }
+
+  let whole
+  return {
+    unit: ats => seal([...new Set(ats.flatMap(at => [...around(at)]))].sort((a, b) => a - b)),
+    rest: () => whole ??= seal(lines.map((_, i) => i)),
+    // What a line stands under, in words. In C#, C and a makefile also the "#if" around it.
+    under(at) {
+      const rows = []
+      if (isCompiled || isMake) for (let i = at - 1, closed = 0; i >= 0; i--) {
+        const word = (isMake ? making : gate).exec(lines[i])?.slice(1).find(Boolean)
+        // Blocks that were closed before this line do not hold it.
+        if (word === 'endif') closed++
+        else if (word && !closed) rows.push(squeeze(lines[i]))
+        else if (word === 'if') closed--
+      }
+      for (const head of chainOf(at)) {
+        // The first field of an entry stands above the others only because it comes first.
+        rows.push(settings.has(kind) && /^-\s+["']?[\w.-]+["']?\s*:\s*\S/.test(plain[head.from]) && !identity.test(plain[head.from]) ? '-' : textOf(head).replace(/[\s{(:]+$/, ''))
+        for (const before of branches(head)) rows.push(textOf(before))
+      }
+      if (pages.has(kind)) for (const block of blocksAround(at)) rows.push(...block.map(i => plain[i]))
+      return rows
+    }
+  }
+}
+
+const written = (lines, [from, to]) => { const rows = []; for (let n = from; n <= to; n++) if (lines[n - 1]?.trim()) rows.push(n - 1); return rows.length ? [rows[0], rows.at(-1)] : [from - 1, to - 1] }
+export function scopeOf(lines, from, path) {
+  const rows = outlineOf(lines, path).under(from - 1)
+  return READING + (rows.length ? digest(mask(rows.join('\n'), { path })).slice(0, 12) : '')
+}
+// `unit` tells that something changed which this place relies on, `rest` that anything else in the file did.
+export function contextOf(lines, range, path) {
+  const file = outlineOf(lines, path)
+  return { unit: READING + file.unit(written(lines, range)), rest: file.rest() }
+}
+export const restOf = (lines, path) => READING + outlineOf(lines, path).rest()
+// What stands around a place, in one word, together with the name of its file. As long as nothing there changes, it stays the same.
+export const aroundOf = (path, lines, range) => READING + digest([path, scopeOf(lines, written(lines, range)[0] + 1, path), contextOf(lines, range, path).unit].join('\n')).slice(0, 12)

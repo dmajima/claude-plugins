@@ -170,7 +170,7 @@ export function contentOf(path, bytes, encoding) {
 export function readFile(full, limit) {
   const info = lstatSync(full)
   need(info.isFile(), 'not a regular file')
-  need(info.size <= limit, 'file is larger than ' + Math.floor(limit / 1024 / 1024) + ' MB')
+  need(info.size <= limit, `file is larger than ${Math.floor(limit / 1024 / 1024)} MB. Put the part that matters into inputs/ and quote it there, with "origin" naming the whole file`)
   return readFileSync(full)
 }
 

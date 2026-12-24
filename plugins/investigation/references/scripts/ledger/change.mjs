@@ -1,6 +1,7 @@
 // What one commit changed in one file, and whether that change is still there.
 import { decode, InputError, LIMITS, locate, natureOf, need, readFile, toLines, unify } from './files.mjs'
-import { aroundOf, compare, describe, findLoosely, isAlive, isTelling, linesOf } from './place.mjs'
+import { aroundOf } from './outline.mjs'
+import { compare, describe, findLoosely, isAlive, isTelling, linesOf } from './place.mjs'
 
 export function changeOf(repo, commit, path, encoding) {
   need(!repo.isEdge(commit), `the history of this copy begins with ${commit.slice(0, 8)}, which seems to add every line. What it changed cannot be told without the whole history`)
@@ -85,7 +86,7 @@ export function follow(repo, { commit, path, encoding, lines, signs, numbers }, 
     if (sign === '+') {
       const found = now && compare(item, path, now, source)
       if (!found || !isAlive(found.state)) return false
-      around.push(aroundOf(path, read(now).lines, found.lines))
+      around.push(aroundOf(nameNow(repo, commit, path), read(now).lines, found.lines))
       return true
     }
     // Some removed words are still there right after the commit, for example where it only indented them. They tell nothing.
@@ -105,10 +106,6 @@ export function renamedTo(repo, commit, path) {
 }
 
 // The file as it is now, also under another name.
-function present(repo, commit, path) {
-  const open = name => { try { return readFile(locate(repo.root, name).full, LIMITS.fileBytes) } catch (error) { if (error instanceof InputError) return null; throw error } }
-  const here = open(path)
-  if (here) return here
-  const name = renamedTo(repo, commit, path)
-  return name && open(name)
-}
+const open = (repo, name) => { try { return readFile(locate(repo.root, name).full, LIMITS.fileBytes) } catch (error) { if (error instanceof InputError) return null; throw error } }
+const nameNow = (repo, commit, path) => open(repo, path) ? path : renamedTo(repo, commit, path) ?? path
+const present = (repo, commit, path) => open(repo, nameNow(repo, commit, path))

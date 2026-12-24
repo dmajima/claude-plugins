@@ -1,7 +1,7 @@
 // Old investigations against the present state of the repository.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { lineOf } from '../../plugins/investigation/references/scripts/ledger/change.mjs'
@@ -54,9 +54,9 @@ describe('recheck', { concurrency: 8 }, () => {
     cpSync(join(import.meta.dirname, 'fixtures/ledger-v1'), dir, { recursive: true })
     // That format did not name what Git ignores, so an ignored file is no news.
     put(root, 'local.json', '{}\n')
-    assert.match(await ok(root, 'show', '--task', id), /Q1 \[explain\] answered confirmed/)
-    // Nor did it record what stands around a line, so nobody says that nothing there changed.
-    assert.match(await ok(root, 'recheck', '--task', id), /1 evidence, 1 scan\(s\) compared\nE1 same: src\/Shipping\.cs:4-6 \(an older version of the plugin recorded it, so the lines around it cannot be compared\)\nnot compared: C1 \(E1\)\. .+ older version .+\nno claim is affected by the files\nQ1 answered confirmed when it was recorded\. Not compared with today: E1\n/)
+    // Nor did it record what stands around a line, so nobody says that nothing there changed, and the level says so too.
+    assert.match(await ok(root, 'show', '--task', id), /Q1 \[explain\] answered likely\n {2}C1 likely \| an older version of the plugin recorded E1, so nobody can tell whether what stands around it changed\. Read it, then record it again under a new ID\n/)
+    assert.match(await ok(root, 'recheck', '--task', id), /1 evidence, 1 scan\(s\) compared\nE1 same: src\/Shipping\.cs:4-6 \(an older version of the plugin recorded it, so the lines around it cannot be compared\)\nnot compared: C1 \(E1\)\. .+ older version .+\nno claim is affected by the files\nQ1 answered likely against the current files\n/)
     const next = await ok(root, 'start', '--previous', id)
     assert.match(next, /^task \d{8}_01_first-format$/m)
     assert.match(await ok(root, 'list'), /\| continued in \d{8}_01_first-format$/m)
@@ -303,6 +303,12 @@ describe('recheck', { concurrency: 8 }, () => {
     assert.match(await t.do('recheck'), /^E1 around: src\/Shipping\.cs:4-6 -> src\/Fee\.cs:4-6 \(the file was moved or renamed\)$/m)
   })
 
+  test('a commit whose file went to another folder is read again', async () => {
+    const root = project(), file = 'src/active/Fee.cs'; put(root, file, source); commit(root, 'add'); put(root, file, source.replace('0 : 550', '0 : 800')); const id = commit(root, 'raise'), t = await open(root)
+    await t.add({ ...base, evidence: [{ id: 'E1', kind: 'commit', commit: id, path: file, expect: '0 : 800', fact: 'raised' }] }); assert.match(await t.do('recheck'), /^nothing changed$/m)
+    mkdirSync(join(root, 'src/obsolete')); git(root, 'mv', file, 'src/obsolete/Fee.cs'); commit(root, 'move'); assert.match(await t.do('recheck'), /^E1 around: .+ \(something around the change is different now\)$/m)
+  })
+
   test('a commit is followed into a file that got another name', async () => {
     const root = project(), t = await open(root), quote = { id: 'E1', kind: 'commit', commit: git(root, 'rev-parse', 'HEAD'), path: 'src/Shipping.cs', expect: '5000);', fact: 'f' }
     git(root, 'mv', 'src/Shipping.cs', 'src/Fee.cs'); commit(root, 'rename')
@@ -342,6 +348,25 @@ describe('recheck', { concurrency: 8 }, () => {
     assert.match(await t.add({ scans }), /^S1 3 hit\(s\), \d+ file\(s\) searched, 2 new/m)
     assert.match(await t.do('show', '--q', 'Q1', '--state', 'in'), /Q1 in: 1 hit\(s\)/)
     assert.match(await t.do('show', '--q', 'Q1'), /^ {2}8: OldFee\.Run\(1\);$/m)
+  })
+
+  test('a search tells that the files of its lines changed, that a long line did, and what an older version did not record', async () => {
+    const long = 'const sql = "SELECT id FROM orders WHERE free_limit <= total ' + Array.from({ length: 40 }, (_, i) => `AND c${i} = ${i}`).join(' ') + ' AND member = 1"\n', old = 'function old() {\n  if (false) {\n    use(free_limit)\n  }\n}\n'
+    const root = project({ 'src/a.js': long, 'src/b.js': old, 'src/c.js': 'use(free_limit)\nrun(1)\n' }), t = await open(root), scans = [{ id: 'S1', q: 'Q1', find: 'free_limit' }, { id: 'S2', q: 'Q1', find: 'freeLimit' }]
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Where?', answer: 'C1' }], scans, sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }, { q: 'Q1', match: 'src/b.js', as: 'out', reason: 'never runs' }], claims: [{ id: 'C1', q: 'Q1', role: 'complete', text: 'two places', supports: ['S1', 'S2'] }] })
+    await t.do('brief', '--for', 'claim-refuter'); assert.match(await t.add({ reviews: [result('B1', 'C1', 'upheld')] }), /^ {2}C1 confirmed$/m); assert.match(await t.do('show'), /\(the searches were not run again\. recheck and report do that\)$/m)
+    put(root, 'src/c.js', '// a\nuse(free_limit)\nrun(2)\n'); let out = await t.do('recheck')
+    assert.match(out, /^S1 finds its lines unchanged in 1 file\(s\) that changed around them: src\/c\.js$/m); assert.match(out, /^no claim is affected, as far as the lines around the quotations tell\nLook at the changes named above/m)
+    // The list of the report names the lines where they are now.
+    await t.do('report'); assert.match(t.read('report.md'), /\| `src\/c\.js:2` \|/)
+    put(root, 'src/a.js', long.replace('AND member = 1', 'OR 1 = 1')); out = await t.do('recheck'); assert.match(out, /^ {2}~ src\/a\.js:1 .+ \(the line is long, and a part that is not shown changed\)$/m); assert.match(out, /^C1 needs another look: S1 changed$/m)
+    put(root, 'src/a.js', long); put(root, 'src/b.js', old.replace('if (false) {', 'if (enabled) {')); assert.match(await t.do('recheck'), /^ {2}~ src\/b\.js:3 .+ \(under other lines now, such as another method\)$/m)
+    // Another version of the plugin looked at other lines. As long as the file is the same, that does not matter.
+    put(root, 'src/b.js', old); put(root, 'src/c.js', 'use(free_limit)\nrun(1)\n'); const file = join(t.dir, 'investigation.json'), ledger = JSON.parse(readFileSync(file, 'utf8')), sum = text => createHash('sha256').update(text).digest('hex')
+    const rows = readFileSync(join(t.dir, ledger.hits), 'utf8').replace(/"scope":"3:/g, '"scope":"2:').replace(/"file":"3:/g, '"file":"2:'), name = `hits-${sum(rows).slice(0, 12)}.jsonl`, next = { ...ledger, hits: name }
+    writeFileSync(join(t.dir, name), rows); writeFileSync(file, JSON.stringify({ ...next, seal: sum(JSON.stringify({ ...next, seal: undefined })) }, null, 2) + '\n'); assert.match(await t.do('recheck'), /^nothing changed$/m)
+    put(root, 'src/b.js', old.replace('if (false) {', 'if (enabled) {')); out = await t.do('recheck')
+    assert.match(out, /^S1 was recorded by an older version of the plugin, so where its lines stand cannot be compared in src\/b\.js\. Read the lines that were ruled out there$/m); assert.match(out, /^Q1 answered likely against the current files$/m)
   })
 
   test('a ledger that came from elsewhere opens no other folder', async () => {
@@ -389,7 +414,7 @@ describe('recheck', { concurrency: 8 }, () => {
     assert.match(await t.add({ reviews: [result('B1', 'C1', 'upheld')] }), /^ {2}C1 confirmed$/m)
     await t.do('report')
     put(root, 'src/Shipping.cs', source + '\nclass Other { }\n')
-    assert.match(await t.do('recheck'), /^src\/Shipping\.cs changed outside the function or section around E1\nno claim is affected\nQ1 answered confirmed against the current files$/m)
+    assert.match(await t.do('recheck'), /^src\/Shipping\.cs changed outside the function or section around E1\nno claim is affected, as far as the lines around the quotations tell\nLook at the changes named above in the difference .+\nQ1 answered confirmed against the current files$/m)
     put(root, 'src/Shipping.cs', source.replace('    var limit', '    if (closed) return 0;\n    var limit'))
     const out = await t.do('recheck')
     assert.match(out, /^E1 around: src\/Shipping\.cs:4-6 -> src\/Shipping\.cs:5-7 \(something else in the same function or section changed\)$/m)

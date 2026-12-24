@@ -109,6 +109,7 @@ export function openRepository(input, { anywhere = false } = {}) {
     if (status === 1 && !error) return null
     // Every version of Git says it in other words.
     need(!(/not allowed|lazy fetch|promisor|bad file|missing|unable to read|not a valid object/i.test(stderr?.toString('utf8') ?? '') && isPartial()), 'this repository is a partial clone: what is asked for lies only on its server. Take a copy of that server with fetch.mjs')
+    need(!/dubious ownership/.test(stderr?.toString('utf8') ?? ''), `this folder belongs to another user of this machine, so Git does not read it. If the user trusts it, they run in a terminal of their own: git config --global --add safe.directory "${root.replaceAll('\\', '/')}"`)
     need(false, `git ${args[0]} failed: ` + (stderr?.toString('utf8').trim().split('\n')[0] || error?.code || 'no message'))
   }
   const raw = (...args) => finish(args, run(args))
@@ -120,7 +121,7 @@ export function openRepository(input, { anywhere = false } = {}) {
   const marked = findUp(root)
   if (!marked) return { root, git: false, head: null, branch: null, authors: () => [], remotes: () => [], origin: () => null, address: () => null, hasCommit: () => false, paths: () => [], holds: path => isThere(root, slashed(path)), privateNames: () => usable([root.split(/[\\/]/).at(-1)]) }
   program = findGit(root)
-  need(program, 'git was not found on PATH')
+  need(program, 'git was not found on PATH, and this folder is a Git repository. Ask the user to install Git, or answer without the ledger')
   if (process.platform === 'win32') refuseShares(marked, program, env)
   const [top, shallow, ends] = text('rev-parse', '--show-toplevel', '--is-shallow-repository', '--git-path', 'shallow').split(/\r?\n/)
   need(realpathSync.native(top) === root, 'root must be the top of the Git worktree: ' + top)
@@ -193,10 +194,14 @@ export function openRepository(input, { anywhere = false } = {}) {
       return usable(names)
     },
     origin: () => server ??= text('config', '--get', 'remote.origin.url') || (text('config', '--get-regexp', '^remote\\..*\\.url$') ?? '').split(/\r?\n/)[0].replace(/^\S+ /, ''),
-    // The address of the server, when it is known to hold this commit too. A link to what was never pushed leads nowhere.
+    // The address of a server that is known to hold this commit too. A link to what was never pushed leads nowhere.
     address(commit) {
-      if (!reached.has(commit)) reached.set(commit, Boolean(attempt('for-each-ref', '--count=1', '--format=x', '--contains', commit, 'refs/remotes')?.length))
-      return reached.get(commit) ? this.origin() : null
+      if (!reached.has(commit)) {
+        const refs = attempt('for-each-ref', '--format=%(refname)', '--contains', commit, 'refs/remotes')?.toString('utf8').split('\n').filter(Boolean) ?? []
+        const places = (text('config', '--get-regexp', '^remote\\..*\\.url$') ?? '').split(/\r?\n/).flatMap(line => { const [, name, url] = /^remote\.(.+)\.url (.+)$/.exec(line) ?? []; return name && refs.some(ref => ref.startsWith(`refs/remotes/${name}/`)) ? [{ name, url }] : [] })
+        reached.set(commit, !refs.length ? null : (places.find(place => place.name === 'origin') ?? places[0])?.url ?? this.origin())
+      }
+      return reached.get(commit)
     },
     // Names outside ASCII are written as %E5%8F%97 in an address.
     remotes() {

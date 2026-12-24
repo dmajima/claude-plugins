@@ -4,7 +4,7 @@
 
 | 項目 | 値 |
 |---|---|
-| 起動フレーズ | https://git.example.net/shop の送料の決まり方を調べて |
+| 起動フレーズ | https://git.example.net/shop の送料の決まり方をしっかり調べて |
 | 引数 | なし |
 | フラグ | なし |
 | 既存状態 | `start` が `sends on to another server` と示して止まる。転送先は、利用者が触れていない別のサーバー |

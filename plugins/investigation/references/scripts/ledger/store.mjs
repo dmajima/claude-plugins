@@ -7,7 +7,7 @@ import { digest, InputError, need } from './files.mjs'
 
 // FORMAT is the shape of the file, RULES the way levels are worked out from it.
 const FORMAT = 2
-export const RULES = 5
+export const RULES = 6
 // When FORMAT grows, add a function that turns the old shape into the next one. Old investigations must stay readable.
 const upgrades = { 1: ledger => ({ ...ledger, format: 2, copies: {}, pages: {} }) }
 export const WORK = ['.agent', '.local', 'work']
@@ -37,7 +37,7 @@ export function enter(root, parts, create = false) {
     }
     const info = lstatSync(dir, { throwIfNoEntry: false })
     if (!info) return null
-    need(info.isDirectory() && !info.isSymbolicLink() && realpathSync.native(dir) === dir, 'unexpected link or alias: ' + parts.join('/'))
+    need(info.isDirectory() && !info.isSymbolicLink() && realpathSync.native(dir) === dir, `${part} is not an ordinary folder here, but a file, a link or an alias (${parts.join('/')}). Ask the user what it is`)
   }
   return dir
 }
@@ -56,7 +56,7 @@ export function keepOut(repo) {
 function taskFolder(root, id) {
   need(TASK.test(id ?? '') && !id.endsWith('.'), 'invalid task ID')
   const dir = enter(root, [...WORK, id])
-  need(dir, 'no such task: ' + id)
+  need(dir, `no such task: ${id}. Find it with list, and give the folder where the work began as --root`)
   return dir
 }
 

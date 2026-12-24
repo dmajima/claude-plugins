@@ -5,8 +5,9 @@ import { changeOf, follow, lineOf, renamedTo, settle } from './change.mjs'
 import { decode, digest, InputError, LIMITS, locate, readFile, sliceLines, unify } from './files.mjs'
 import { kindOf } from './kinds.mjs'
 import { HIDDEN, hiddenIn, recallPart } from './mask.mjs'
-import { compare, isAlive, isComparable } from './place.mjs'
-import { isElsewhere, listFiles, prepare, runAll, toMatcher, unread } from './scan.mjs'
+import { isComparable } from './outline.mjs'
+import { compare, isAlive } from './place.mjs'
+import { isElsewhere, isLonger, listFiles, prepare, runAll, toMatcher, unread } from './scan.mjs'
 
 function inspect(item, context) {
   try { return look(item, context) } catch (error) {
@@ -99,9 +100,15 @@ export function compareScans(state, repos, known) {
         results.set(scan.id, { id: scan.id, error: error.message })
       }
     }
-    runAll(repo, jobs, listing, known, { raw: true }).forEach((now, i) => results.set(mine[i].id, { ...difference(mine[i], state.hits.filter(hit => hit.by.includes(mine[i].id)), now, state.ledger.rules), ...shrunk(mine[i], now, listing) }))
+    runAll(repo, jobs, listing, known, { raw: true }).forEach((now, i) => results.set(mine[i].id, { ...difference(mine[i], state.hits.filter(hit => hit.by.includes(mine[i].id)), now, state.ledger.rules, repo), ...shrunk(mine[i], now, listing) }))
   }
   return state.ledger.scans.map(scan => results.get(scan.id) ?? { id: scan.id, error: `repository "${scan.repo}" is not available here` })
+}
+
+function isUntouched(repo, commit, path) {
+  if (!repo.git || !commit || !repo.hasCommit(commit)) return false
+  const old = repo.blob(commit, path)
+  try { return Boolean(old) && unify(decode(old)?.text ?? '') === unify(decode(readFile(locate(repo.root, path).full, LIMITS.fileBytes))?.text ?? '') } catch (error) { if (error instanceof InputError) return false; throw error }
 }
 
 // Nothing found is no answer any more, once the folder has another name or most of the files went somewhere else.
@@ -110,23 +117,27 @@ function shrunk(scan, now, { files }) {
   return { gone, ...(!gone.length && scan.files > 2 && now.files * 2 < scan.files && { fewer: [scan.files, now.files] }) }
 }
 
-function difference(scan, before, now, rules) {
-  const left = Map.groupBy(now.hits, hit => hit.path)
+function difference(scan, before, now, rules, repo) {
+  const left = Map.groupBy(now.hits, hit => hit.path), pairs = []
   // Take the first line that passes the test out of what is left of the same file.
-  const take = (hit, test) => { const rows = left.get(hit.path) ?? [], at = rows.findIndex(test); return at < 0 ? null : rows.splice(at, 1)[0] }
+  const take = (hit, test) => { const rows = left.get(hit.path) ?? [], at = rows.findIndex(test), row = at < 0 ? null : rows.splice(at, 1)[0]; if (row) { pairs.push([hit, row]); hit.now = row.line } return row }
   const reads = hit => { const is = recallPart(hit.text); return row => row.text === hit.text || is(row.raw) }
   // Lines in their old place come first. The rest may be the same words in another place.
-  let rest = before.filter(hit => !take(hit, row => row.text === hit.text && !isElsewhere(hit, row)))
-  rest = rest.filter(hit => { const same = reads(hit); return !take(hit, row => same(row) && !isElsewhere(hit, row)) })
+  let rest = before.filter(hit => !take(hit, row => row.text === hit.text && !isElsewhere(hit, row) && !isLonger(hit, row)))
+  rest = rest.filter(hit => { const same = reads(hit); return !take(hit, row => same(row) && !isElsewhere(hit, row) && !isLonger(hit, row)) })
   const shifted = [], removed = []
   for (const hit of rest) {
     const row = take(hit, reads(hit))
     if (!row) removed.push(hit)
-    else shifted.push({ ...row, note: hit.comment && !row.comment ? 'no longer in a comment' : row.comment && !hit.comment ? 'in a comment now' : 'under other lines now, such as another method' })
+    else shifted.push({ ...row, note: hit.comment && !row.comment ? 'no longer in a comment' : row.comment && !hit.comment ? 'in a comment now' : isLonger(hit, row) ? 'the line is long, and a part that is not shown changed' : 'under other lines now, such as another method' })
   }
+  // The same lines, but something else in their files is different. Whether a verdict rests on that is for a reader to say.
+  const around = new Set(pairs.filter(([hit, row]) => isComparable(hit.file, row.file) && hit.file !== row.file).map(([hit]) => hit.path))
+  // An older version of the plugin looked at other lines, or at none. Then a line that was ruled out because of its place has to be read again, unless its file is the same.
+  const doubtful = new Set(pairs.filter(([hit, row]) => hit.as !== 'in' && !isComparable(hit.scope, row.scope)).map(([hit]) => hit.path)), blind = doubtful.size ? [...doubtful].filter(path => !isUntouched(repo, scan.commit, path)) : []
   // A file that could not be read this time may hold the word.
   // Ledgers under the first rules did not list what Git ignores.
   const known = new Set([...unread(scan), ...(rules < 2 ? now.skipped.ignored ?? [] : [])]), lost = unread(now).filter(path => !known.has(path))
-  const result = { id: scan.id, before: scan.total, now: now.total, added: [...left.values()].flat(), removed, shifted, lost }
+  const result = { id: scan.id, before: scan.total, now: now.total, added: [...left.values()].flat(), removed, shifted, lost, around: [...around], blind }
   return now.total > scan.limit ? { ...result, added: [], removed: [], shifted: [], error: `finds too many lines now (${now.total})` } : result
 }

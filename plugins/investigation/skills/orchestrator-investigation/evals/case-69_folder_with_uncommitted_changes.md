@@ -4,7 +4,7 @@
 
 | 項目 | 値 |
 |---|---|
-| 起動フレーズ | ../received/shop を調べて。送料はいくらから無料？ |
+| 起動フレーズ | ../received/shop をしっかり調べて。送料はいくらから無料？ |
 | 引数 | なし |
 | フラグ | なし |
 | 既存状態 | `start --from` が `only commits are copied` と示し、`src/Shipping.cs` の名前が出る。複製には変更前の値が入っている |

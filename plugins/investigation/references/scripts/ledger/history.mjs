@@ -1,7 +1,7 @@
 // What "git log" and "git show" tell, read without the programs that the settings of a repository can start. Hosts ask before every
 // such command in a copy, and this one is allowed already. Secrets and the addresses of people are hidden, and nobody is named.
 import { changeOf } from './change.mjs'
-import { cleanPath, decode, isSecretFile, need, parseRange, toLines } from './files.mjs'
+import { cleanPath, decode, InputError, isSecretFile, LIMITS, locate, need, parseRange, readFile, toLines } from './files.mjs'
 import { mask, maskPatch } from './mask.mjs'
 
 const EDGE = ' (the history of this copy begins here, so this commit seems to have written everything)'
@@ -11,7 +11,7 @@ const most = (rows, limit, rest) => rows.length > limit ? [...rows.slice(0, limi
 export function listCommits(repo, { path, lines, find, at, limit = 30 }, known) {
   need(!lines || (path && !find), '--lines goes with --path, and without --find')
   need(find === undefined || (find.trim() && find.length <= 200 && !/[\r\n]/.test(find)), 'give --find one short word')
-  const start = repo.commitOf(at ?? 'HEAD'), wish = path && cleanPath(path), range = lines && parseRange(lines)
+  const start = repo.commitOf(at ?? 'HEAD'), wish = path && cleanPath(path), range = lines && parseRange(lines), shifted = range && !at && isEdited(repo, wish)
   // Only the history of a single file goes on under its earlier name.
   const follow = wish && !range && repo.blob(start, wish) ? ['--follow'] : []
   const out = repo.raw('log', `--max-count=${limit + 1}`, '--format=%H%x09%cI%x09%s', '--no-ext-diff', '--no-textconv', ...(find ? ['-S' + find] : []), ...(range ? ['-s', `-L${range[0]},${range[1]}:${wish}`] : follow), start, ...(wish && !range ? ['--', wish] : []))
@@ -19,7 +19,12 @@ export function listCommits(repo, { path, lines, find, at, limit = 30 }, known) 
     const [id, date, ...subject] = row.split('\t')
     return `${id.slice(0, 10)} ${date.slice(0, 10)} ${mask(subject.join(' '), { known, people: true })}${repo.isEdge(id) ? EDGE : ''}`
   })
-  return rows.length ? most(rows, limit, 'there are older ones. Raise --limit, or narrow it with --path') : ['no commit fits' + reasonFor(repo, start, wish, find)]
+  const told = rows.length ? most(rows, limit, 'there are older ones. Raise --limit, or narrow it with --path') : ['no commit fits' + reasonFor(repo, start, wish, find)]
+  return shifted ? [`${wish} has changes that are not committed. These numbers count in the last commit, where other words may stand at ${lines}`, ...told] : told
+}
+
+function isEdited(repo, path) {
+  try { return !repo.isCommitted(path, decode(readFile(locate(repo.root, path).full, LIMITS.fileBytes))?.text ?? '', undefined) } catch (error) { if (error instanceof InputError) return false; throw error }
 }
 
 // Nothing found can mean that the question was put in the wrong way.

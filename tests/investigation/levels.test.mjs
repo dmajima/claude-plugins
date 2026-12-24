@@ -68,6 +68,22 @@ test('every combination of support, objection, age, reviews and depth gives one 
 
 const upheld = (...ids) => ({ briefs: [brief('B1')], reviews: ids.map(target => ({ brief: 'B1', target, verdict: 'upheld' })) })
 
+test('a search answers for all that it left out, and what an older version recorded is not certain', () => {
+  const scan = (id, find, extra) => ({ id, q: 'Q1', find, files: 5, total: 0, limit: 2000, ...extra }), claim = extra => ({ id: 'C1', q: 'Q1', text: 'c', ...extra }), judged = (parts, states) => levelOf(ledger({ briefs: [brief('B1')], reviews: [review('B1', 'upheld')], ...parts }), 'C1', [], states)
+  const two = [scan('S1', 'a'), scan('S2', 'b')], none = claim({ role: 'absent', supports: ['S1', 'S2'] }), open = scan('S3', 'c', { skipped: { 'too-large': ['big.sql'] } })
+  assert.equal(judged({ scans: two, claims: [none] }).level, 'confirmed')
+  // Whoever says "none" answers for each search of the question, unless a narrower one has taken its place. A plain fact answers for its own.
+  assert.deepEqual([codes(judged({ scans: [...two, open], claims: [none] })), codes(judged({ scans: [...two, open, scan('S4', 'c', { replaces: 'S3' })], claims: [none] }))], [['unread'], []])
+  assert.deepEqual(codes(judged({ scans: [scan('S1', 'a', { total: 2 }), open], evidence: [code('E1')], claims: [claim({ supports: ['E1', 'S1'] })] })), [])
+  // Nothing found supports a claim only as "there is none".
+  assert.deepEqual(codes(judged({ scans: [scan('S1', 'a')], evidence: [code('E1')], claims: [claim({ supports: ['E1', 'S1'] })] })), ['role-missing'])
+  const found = as => [{ q: 'Q1', path: 'a.cs', line: 1, nth: 0, text: 'a', by: ['S1'], as }], sorted = as => codes(levelOf(ledger({ scans: [scan('S1', 'a', { total: 1 })], evidence: [code('E1')], claims: [claim({ supports: ['E1', 'S1'] })], briefs: [brief('B1')], reviews: [review('B1', 'upheld')] }), 'C1', found(as))); assert.deepEqual([sorted('in'), sorted('out')], [[], ['role-missing']])
+  const behind = judged({ scans: [scan('S1', 'a', { skipped: { uncommitted: ['x.json'], ignored: ['y.json'] } }), scan('S2', 'b')], claims: [none] }); assert.deepEqual(behind.reasons.map(r => [r.code, r.text]), [['left-behind', ['x.json']], ['unread', ['y.json']]])
+  const plain = { evidence: [code('E1')], claims: [claim({ supports: ['E1'] })] }; assert.deepEqual([judged(plain).level, codes(judged(plain, new Map([['E1', 'blind']])))], ['confirmed', ['blind']])
+  for (const [copies, level] of [[{ '': { left: ['a.cs'] } }, 'likely'], [{ '': { left: ['b.cs'] } }, 'confirmed'], [{ other: { left: ['a.cs'] } }, 'confirmed']]) assert.equal(judged({ ...plain, copies }).level, level)
+  assert.equal(judged({ ...plain, evidence: [code('E1', { pinned: true })], copies: { '': { left: ['a.cs'] } } }).level, 'confirmed')
+})
+
 test('one outdated support is enough to lose "confirmed"', () => {
   const l = ledger({ evidence: [code('E1'), code('E2')], claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1', 'E2'] }], ...upheld('C1') })
   assert.equal(levelOf(l).level, 'confirmed')

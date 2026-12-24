@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { InputError, isEnvFile, isNear, linkFinder, need } from './files.mjs'
+import { InputError, isAsset, isEnvFile, isNear, linkFinder, need } from './files.mjs'
 import { findGit, openRepository } from './git.mjs'
 import { readAddress } from './links.mjs'
 import { mask } from './mask.mjs'
@@ -32,6 +32,8 @@ export function sourceOf(from) {
   if (isFolder(text)) {
     const folder = resolve(text), like = /^[\w.-]+(?:\/[\w.-]+)+$/.test(text) ? `. For a repository on a server write the whole address, such as https://${/^[\w-]+\.[\w.-]+\//.test(text) ? text : 'github.com/' + text}` : ''
     need(isDirectory(folder), `no such folder: ${text}${like}`)
+    const isBare = ['HEAD', 'objects', 'refs'].every(name => lstatSync(join(folder, name), { throwIfNoEntry: false })) && !lstatSync(join(folder, '.git'), { throwIfNoEntry: false })
+    need(!isBare, `${text} is a bare repository, the form in which a server keeps it. There are no files in it to read. Make an ordinary clone of it in a new folder first (git clone ${text} <new folder>), then give that folder`)
     const repo = openRepository(folder, { anywhere: true })
     need(repo.git && repo.head, `${text} holds no Git history. Give it as --root instead`)
     return { from: repo.root, folder: true, repo, name: repo.root.split(/[\\/]/).at(-1) }
@@ -89,15 +91,17 @@ function explain({ stderr, error }, { from, folder }, at) {
   return `git could not copy ${from}: ${said}`
 }
 
-// Files of the folder that differ from its last commit. "git status" would start the filters of that folder, so compare the content here. Null when there is too much to read.
+// What lies in the folder and in none of its commits: files that were changed, added or taken away, and settings that Git ignores. "git status" would start
+// the filters of that folder, so compare the content here. `all` is false when there was too much to read.
 function uncommitted(repo) {
   const { files, skipped } = listFiles(repo), stored = new Map(repo.raw('ls-tree', '-r', '-z', '--full-tree', 'HEAD').toString('utf8').split('\0').flatMap(entry => { const [, id, path] = /^100\d{3} blob ([0-9a-f]+)\t([\s\S]+)$/.exec(entry) ?? []; return id ? [[path, id]] : [] }))
   const idOf = (bytes, size) => createHash(size === 64 ? 'sha256' : 'sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'), behindLink = linkFinder(repo.root), began = Date.now(), found = []
+  let all = true
   for (const path of files) {
-    if (Date.now() - began > 10000) return null
     const id = stored.get(path)
-    if (!id) { if (!isEnvFile(path)) found.push(path); continue }
+    if (!id) { if (!isAsset(path)) found.push(path); continue }
     stored.delete(path)
+    if (Date.now() - began > 30000) { all = false; continue }
     let bytes
     try {
       // A link that took the place of a file is a change, and it may lead anywhere.
@@ -108,13 +112,15 @@ function uncommitted(repo) {
     if (idOf(bytes, id.length) !== id && idOf(Buffer.from(bytes.toString('latin1').replaceAll('\r\n', '\n'), 'latin1'), id.length) !== id) found.push(path)
   }
   const passed = new Set(skipped.map(([path]) => path))
-  return [...found, ...[...stored.keys()].filter(path => !passed.has(path) && !path.startsWith('.agent/'))]
+  // What a build has made says nothing new.
+  const ignored = skipped.flatMap(([path, reason]) => ['ignored', 'secret', 'closed'].includes(reason) && !stored.has(path) ? [path] : [])
+  return { all, names: [...found.filter(path => !isEnvFile(path)), ...[...stored.keys()].filter(path => !passed.has(path) && !path.startsWith('.agent/')), ...found.filter(isEnvFile), ...ignored].slice(0, 5000) }
 }
 
 // Take the copy beside the tasks first. A command that fails or is stopped leaves no half of it behind in a task.
 export function takeCopy(home, { from, at, history = 'all' }) {
   const source = sourceOf(from), program = findGit(home.root)
-  need(program, 'git was not found on PATH')
+  need(program, 'git was not found on PATH. Ask the user to install Git, or read single files with a tool of the host')
   need(at === undefined || /^(?!-)[^\x00-\x20\x7f~^:?*[\\]{1,200}$/.test(at), 'invalid --at')
   need(['all', 'none'].includes(history), '--history is "all" or "none"')
   const work = enter(home.root, WORK, true), run = runner(program, source.folder)
@@ -156,12 +162,11 @@ export function takeCopy(home, { from, at, history = 'all' }) {
     // The copy of a folder belongs to the same server as the folder, when the server has this version too. A password in that address stays where it is.
     const known = source.folder && readAddress(source.repo.address(repo.head))
     if (known) git('-C', dir, 'config', 'remote.origin.url', known.web)
-    if (source.folder) {
-      const left = uncommitted(source.repo)
-      if (left === null || left.length) warnings.push(`only commits are copied. ${left ? `What is not committed there is missing here: ${left.slice(0, 5).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''}` : 'Whether something there is not committed could not be checked'}. To look at the folder as it is, use --root or "repos"`)
-    }
+    // Whoever asks for a version does not mean what lies there beside it.
+    const { all, names: left } = source.folder && !at ? uncommitted(source.repo) : { all: true, names: [] }
+    if (left.length || !all) warnings.push(`only commits are copied. ${left.length ? `What is not committed there is missing here: ${left.slice(0, 8).join(', ')}${left.length > 8 ? ` and ${left.length - 8} more` : ''}` : 'Whether something there is not committed could not be checked in time'}. To look at the folder as it is, use --root or "repos"`)
     if (address.replace(/\.git$/, '') !== source.from.replace(/\.git$/, '')) warnings.push(`the server calls this repository ${address} now`)
-    return { dir, repo, name: source.name, warnings, record: { from: source.from, ...(at && { at }), ...(short && { history }) }, discard: () => { if (lstatSync(dir, { throwIfNoEntry: false })) remove(dir) } }
+    return { dir, repo, name: source.name, warnings, record: { from: source.from, ...(at && { at }), ...(short && { history }), ...(left.length && { left }) }, discard: () => { if (lstatSync(dir, { throwIfNoEntry: false })) remove(dir) } }
   } catch (error) {
     remove(dir)
     throw error
@@ -215,5 +220,5 @@ export function openCopy(taskDir, record) {
   const repo = openRepository(dir), folder = /^(?:[a-z]:)?[\\/]/i.test(record.from) && record.from.split(/[\\/]/).filter(Boolean).at(-1)
   // Everything in a copy of a server came from there. In the copy of a folder that is known for the version it was taken from, and what stands before it.
   const known = commit => isFolder(record.from) ? repo.attempt('merge-base', '--is-ancestor', commit, 'HEAD') !== null : true
-  return { ...repo, copy: record, taken: statSync(head).mtime, steady: () => { try { return stamp() === before } catch { return false } }, address: commit => readAddress(repo.origin()) && known(commit) ? repo.origin() : null, privateNames: () => [...repo.privateNames(), ...(folder ? [folder] : [])] }
+  return { ...repo, copy: record, left: record.left ?? [], taken: statSync(head).mtime, steady: () => { try { return stamp() === before } catch { return false } }, address: commit => readAddress(repo.origin()) && known(commit) ? repo.origin() : null, privateNames: () => [...repo.privateNames(), ...(folder ? [folder] : [])] }
 }

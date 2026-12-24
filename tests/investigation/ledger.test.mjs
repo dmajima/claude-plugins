@@ -622,6 +622,25 @@ describe('ledger', { concurrency: 8 }, () => {
     await other.refuse(/nothing to review for claim-refuter\. C1 is guess\. Look at show for what it lacks/, 'brief', '--for', 'claim-refuter')
   })
 
+  test('the report says who has seen the explanation, and speaks of the version that was looked at', async () => {
+    const root = project(), t = await open(root), told = async () => { await t.do('report'); return /^条件まで含めた結論: .+（C1(.*)）$/m.exec(t.read('report.md'))[1] }
+    await t.add({ ...base, questions: [{ ...q, answer: 'C1', plain: 'Members ship free.' }] }); assert.equal(await told(), '')
+    await t.do('brief', '--for', 'claim-refuter'); await t.add({ reviews: [result('B1', 'C1', 'upheld')] }); assert.equal(await told(), '。反証の担当は、上の説明とこの文の両方を見た')
+    await t.do('report', '--for', 'external'); assert.match(t.read('report-external.md'), /^確認の状況: \d{4}-\d\d-\d\d に調べた版についての結果です。お使いの版が違えば、変わることがあります。$/m)
+    await t.add({ questions: [{ id: 'Q1', plain: 'Everybody ships free, always.' }] }); assert.equal(await told(), '。反証のあとで、説明か根拠が変わった')
+    // Nobody outside has what is not committed yet.
+    put(root, 'src/Shipping.cs', source.replace('0 : 550', '0 : 0')); const next = await open(root)
+    await next.add({ ...base, questions: [{ ...q, answer: 'C1', plain: 'Free.' }], gaps: [{ q: 'Q1', text: 'g', needs: 'n', effect: 'e' }] }); await next.refuse(/Q1 rests on lines that are not committed: E1\. The reader has another version\. Quote the one they have \(at\), or commit first/, 'report', '--for', 'external')
+    // A ledger that speaks only about another repository does not name the version of the folder where it began.
+    const other = project({ 'src/Api.cs': source }), far = await open(project()); await far.add({ ...base, repos: [{ name: 'api', root: other }], evidence: [{ ...fee, repo: 'api', path: 'src/Api.cs' }] }); await far.do('report'); assert.doesNotMatch(far.read('report.md'), /対象の版/)
+  })
+
+  test('a link leads to the server that holds the commit', async () => {
+    const root = project(), t = await open(root), head = git(root, 'rev-parse', 'HEAD'), link = async () => { await t.do('report'); return /\[サーバーで開く（版 [0-9a-f]{10}）\]\((\S+?)\/blob\//.exec(t.read('report.md'))?.[1] }
+    git(root, 'remote', 'add', 'origin', 'https://github.com/acme/shop.git'); git(root, 'remote', 'add', 'team/fork', 'https://github.com/someone/shop.git'); await t.add(base); assert.equal(await link(), undefined)
+    git(root, 'update-ref', 'refs/remotes/team/fork/main', head); assert.equal(await link(), 'https://github.com/someone/shop'); git(root, 'update-ref', 'refs/remotes/origin/main', head); assert.equal(await link(), 'https://github.com/acme/shop')
+  })
+
   test('a result and the rewriting that it causes may come in one file', async () => {
     const t = await open(project())
     await t.add({ ...base, questions: [{ ...q, answer: 'C1', plain: 'Members ship free.' }] })

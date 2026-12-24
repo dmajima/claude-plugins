@@ -6,7 +6,7 @@ import vm from 'node:vm'
 import { commentsIn } from './comments.mjs'
 import { contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, unify } from './files.mjs'
 import { hiddenIn, mask } from './mask.mjs'
-import { isComparable, scopeOf } from './place.mjs'
+import { isComparable, restOf, scopeOf } from './outline.mjs'
 
 export const MAX_HITS = 2000
 const BUDGET = 60000
@@ -102,6 +102,8 @@ function readListing(repo) {
   // Where upper and lower case are the same, only one of two such files can lie on the disk. Its words would be read twice, and those of the other never.
   const all = new Set(files), onDisk = path => { try { return locate(repo.root, path).path === path } catch { return true } }
   for (const rows of Map.groupBy(all, path => path.toLowerCase()).values()) if (rows.length > 1) for (const path of rows) if (!onDisk(path)) { all.delete(path); skipped.push([path, 'twin']) }
+  // The folder that was copied holds these, and the copy does not.
+  for (const path of repo.left ?? []) skipped.push([path, isSecretFile(path) || CLOSET.test(path + '/') ? 'secret' : 'uncommitted'])
   const own = ownIn(repo.root)
   for (const path of all) if (own(path)) { all.delete(path); skipped.push([path, 'own']) }
   const visible = path => !/^\.agent(?:\/\.local(?:\/|$)|$)/.test(path)
@@ -226,12 +228,12 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
       result.files++
       result.total += found.length
       if (!found.length || result.total > MAX_HITS) continue
-      const { lines, shown, copies, silent } = page.details()
+      const { lines, shown, copies, silent, file } = page.details()
       for (const n of found) {
         const text = shorten(shown[n], jobs[i].spec)
         if (shown[n] !== lines[n] && hiddenIn(lines[n], shown[n]).some(value => spells(jobs[i].spec, value))) result.secret ??= `${path}:${n + 1}`
         // Two searches cut a long line differently. The mark says that it is the same line.
-        result.hits.push({ path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), ...(silent.has(n) && { comment: true }), ...(raw && { raw: lines[n].trim() }) })
+        result.hits.push({ path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), file, ...(silent.has(n) && { comment: true }), ...(raw && { raw: lines[n].trim() }) })
       }
     }
   }
@@ -244,7 +246,7 @@ function pageOf(path, text, known) {
   let details
   return {
     lines,
-    details: () => details ??= { lines, shown: mask(isEnvFile(path) ? hideValues(text) : text, { path, known }).split('\n'), copies: countCopies(lines), silent: commentsIn(path, lines) }
+    details: () => details ??= { lines, shown: mask(isEnvFile(path) ? hideValues(text) : text, { path, known }).split('\n'), copies: countCopies(lines), silent: commentsIn(path, lines), file: restOf(lines, path) }
   }
 }
 
@@ -279,6 +281,8 @@ const keyOf = hit => [hit.repo ?? '', hit.path, hit.nth, hit.mark ?? hit.text].j
 // The words are the same, but the line left its comment, or it stands under another method or condition. A line that was found
 // to belong to the question stays in the list wherever it stands. What was ruled out was ruled out because of its place.
 export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old.comment) !== Boolean(now.comment) || (old.as !== 'in' && isComparable(old.scope, now.scope) && old.scope !== now.scope))
+// Of a long line only a part is kept. The mark tells whether the rest of it is the same.
+export const isLonger = (old, now) => Boolean(old.mark && now.mark && old.mark !== now.mark)
 
 // A line that moved keeps its verdict. A new line starts unsorted.
 export function mergeHits(all, q, id, repoName, found) {
@@ -302,7 +306,7 @@ export function mergeHits(all, q, id, repoName, found) {
     const again = old.as && (unclear.has(group(hit)) || isElsewhere(old, item))
     old.by.push(id)
     delete old.comment
-    Object.assign(old, { line: item.line, ...(item.scope !== undefined && { scope: item.scope }), ...(item.comment && { comment: true }) })
+    Object.assign(old, { line: item.line, ...(item.scope !== undefined && { scope: item.scope }), ...(item.file !== undefined && { file: item.file }), ...(item.comment && { comment: true }) })
     if (again) { delete old.label; delete old.reason; old.as = null; added++ }
   }
   const kept = all.filter(hit => hit.by.length)

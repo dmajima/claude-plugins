@@ -6,7 +6,7 @@
 
 | ケース | 内容 | 分岐の根拠 |
 |---|---|---|
-| [case-01](case-01_quick_answer.md) | 即答で済む問い | 読めば分かる問いで、「全部」「原因」「比較」を含まない |
+| [case-01](case-01_quick_answer.md) | 即答で済む問い | 読めば分かる問いで、標準の条件（原因の特定、「全部」、後戻りしにくい選択、人に渡す）に当てはまらない |
 | [case-02](case-02_quick_upgraded.md) | 即答の途中で食い違いが見つかる | 即答の途中で、答えを左右する食い違いが見つかる |
 | [case-03](case-03_standard_explain.md) | 標準で仕様を調べる | 結果を人に渡す目的がある |
 | [case-04](case-04_cause_missing_symptom.md) | 症状が足りない原因の調査 | 原因の型で、推測で補うと別の答えになる情報が欠けている |
@@ -77,6 +77,29 @@
 | [case-69](case-69_folder_with_uncommitted_changes.md) | 渡されたフォルダに、コミットされていない変更がある | 複製に入らなかった変更が、答えを左右する |
 | [case-70](case-70_old_version_searched.md) | 古い版だけを検索した | 検索した版と、聞かれている版が違う |
 | [case-71](case-71_share_in_a_document.md) | 文書に共有フォルダの場所がある | 調べる対象の中に、別のコンピュータの場所が書かれている |
+| [case-72](case-72_no_target.md) | 調べる対象がない | 調べる対象が、手元にも渡されたものにもない |
+| [case-73](case-73_no_target_non_interactive.md) | 調べる対象がなく、質問できない | `--non-interactive` で、調べる対象がない |
+| [case-74](case-74_no_request_non_interactive.md) | 調べたいことが書かれておらず、質問できない | `--non-interactive` で、調べたいことが書かれていない |
+| [case-75](case-75_quick_by_address.md) | 手元にないリポジトリの、軽い問い | 読めば分かる問いで、対象がサーバーにしかない |
+| [case-76](case-76_network_blocked.md) | コマンドの通信が止められている | ホストが、コマンドの通信を止めている |
+| [case-77](case-77_network_refused.md) | 通信の許可を断られた | 複製に要る通信を、利用者が許可しなかった |
+| [case-78](case-78_fix_in_a_copy.md) | 複製して調べた対象の「調べて直して」 | 修正まで頼まれた対象が、調査用の複製である |
+| [case-79](case-79_fix_in_a_copy_non_interactive.md) | 複製して調べた対象の修正で、質問できない | `--non-interactive` で修正まで頼まれた対象が、調査用の複製である |
+| [case-80](case-80_deep_by_word.md) | 「徹底的に」と頼まれた | 徹底が、言葉で指定されている |
+| [case-81](case-81_quick_needs_all.md) | 即答の途中で「ほかにはない？」と聞かれた | 即答の途中で、「ほかにはない」と言い切る必要が出た |
+| [case-82](case-82_no_command_tool.md) | コマンドを動かす道具がない | 台帳スクリプトを動かす手段がない |
+| [case-83](case-83_folder_already_tracked.md) | 記録の置き場所が Git に登録されている | 記録の置き場所が、すでに Git に登録されている |
+| [case-84](case-84_pull_request_question.md) | PR の影響を聞かれた | 依頼に PR の URL があり、レビューではなく影響を聞いている |
+| [case-85](case-85_issue_not_supported.md) | 読む道具が対応していないチケット | チケットの種類に、`connector` が対応していない |
+| [case-86](case-86_ticket_without_connector_non_interactive.md) | チケットを読めず、質問もできない | `--non-interactive` で、チケットを読む道具がない |
+| [case-87](case-87_same_repository_at_hand.md) | アドレスのリポジトリが手元にある | アドレスのリポジトリが、すでに手元にある |
+| [case-88](case-88_address_of_a_file.md) | ファイルのページのアドレスを渡された | アドレスが、リポジトリではなく 1 つのファイルを指している |
+| [case-89](case-89_cloud_other_private_repository.md) | クラウドから、別の非公開のリポジトリを読めない | クラウドのセッションが、もう 1 つのリポジトリに接続されていない |
+| [case-90](case-90_fix_without_coding.md) | 「調べて直して」で、引き継ぐプラグインがない | 修正まで頼まれたが、引き継ぐプラグインがない |
+| [case-91](case-91_run_refused.md) | 実行の許可を断られた | 決めるのに要る実行を、利用者が断った |
+| [case-92](case-92_cloud_delivery_tool.md) | クラウドで、ファイルを渡す道具がある | 作業フォルダは消えるが、ファイルを渡す道具がある |
+| [case-93](case-93_codex_cloud_without_flag.md) | 答えの返らないクラウドのタスク | 質問に答えが返らない場所で動いている |
+| [case-94](case-94_folder_with_ignored_settings.md) | 渡されたフォルダの、Git に入っていない設定 | 複製に入らない設定が、「ない」の結論を左右する |
 
 ## 確かめ方
 

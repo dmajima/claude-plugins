@@ -29,6 +29,28 @@ test('scripts and commands hide what is typed', () => hides([
   ['a.sql', "CREATE LOGIN a WITH PASSWORD = '@V@';\n"], ['a.sql', 'CREATE USER app IDENTIFIED BY @V@;\n'], ['a.sql', "SET PASSWORD FOR 'a' = PASSWORD('@V@');\n"]
 ]))
 
+test('names in Japanese hide their values in the same places', () => {
+  hides([['a.json', '{ "パスワード": "@V@", "名前": "taro" }\n'], ['a.md', '- **パスワード**: @V@\n'], ['a.md', '- **パスワード:** @V@\n'], ['a.md', '- 【パスワード】@V@\n'], ['a.txt', '管理画面のパスワードは @V@ です。\n'], ['a.txt', 'パスワードは、「@V@」です。\n'], ['a.txt', '管理者のパスワードを @V@ に変更した。\n'], ['a.html', '<p>パスワードは @V@ です。</p>\n'],
+    ['a.sql', "INSERT INTO 利用者 (氏名, パスワード) VALUES ('太郎', '@V@');\n"], ['a.xml', '<利用者><氏名>太郎</氏名><パスワード>@V@</パスワード></利用者>\n'], ['a.txt', 'The @P@ is "@V@" now.\n']])
+  leaves([['a.txt', 'パスワードは必須です。\nThe @P@ is wrong.\n'], ['a.html', '<p>パスワードは8文字以上です。</p>\n<td>パスワード</td><td>必須</td>\n'], ['a.md', '| 項目 | 物理名 | 型 |\n|---|---|---|\n| パスワード | login_pw | varchar |\n']])
+})
+
+test('a name and its value may stand in elements, columns and cells of their own', () => {
+  hides([['hive-site.xml', '<property>\n  <name>javax.jdo.option.Connection@P@</name>\n  <value>@V@</value>\n</property>\n<property>\n  <name>hive.port</name>\n  <value>10000</value>\n</property>\n'], ['web.xml', '<param-name>db_@P@</param-name>\n<param-value>@V@</param-value>\n'], ['web.xml', '<env-entry-name>db.@P@</env-entry-name>\n<env-entry-type>java.lang.String</env-entry-type>\n<env-entry-value>@V@</env-entry-value>\n'], ['a.xml', '<name>db.@P@</name>\n<!-- shop -->\n<value><![CDATA[@V@]]></value>\n'],
+    ['a.csv', 'id;name;@P@\n1;taro;@V@\n2;"a;b";@V@\n'], ['a.md', '| 名前 | 値 | 環境 |\n|---|---|---|\n| DB_@PP@ | @V@ | production |\n'], ['a.md', '| 環境 | 名前 | 値 |\n|---|---|---|\n| production | DB_@PP@ | @V@ |\n'], ['a.md', '| 名前 | 環境 | 値 |\n|---|---|---|\n| DB_@PP@ | production | @V@ |\n'], ['a.md', '| DB_@PP@ | @V@ |\n']])
+  // In a wider table without such a heading only a value that nobody writes by hand counts.
+  hides([['a.md', '| DB_@PP@ | production | @V@ |\n']], { made: true }); leaves([['a.md', '| DB_@PP@ | production | maplegate |\n']])
+  const wide = (name, rows) => `id          name       ${name.padEnd(20)} note\n----------- ---------- -------------------- ----\n${rows.join('\n')}\n\n(2 rows affected)\n`
+  hides([['result.txt', wide('@P@', ['1           taro       @V@            ok', '2           太郎       @V@            ok', '3           太郎         @V@            ok'])], ['ps.txt', 'Name @P@ Role\n---- -------- ----\ntaro @V@ admin\n'], ['app.log', 'data: id;name;@P@\nid;name;@P@\n1;taro;@V@\n']], { people: true }); leaves([['result.txt', wide('role', ['1           taro       @V@            ok'])]], { people: true })
+  leaves([['a.txt', 'Steps\n---- ----\nreset the @P@ of the user\n']])
+})
+
+test('what a program has hidden, and the public name of an assembly, stay as they are', () => {
+  leaves([['app.log', '"@P@"=>"[FILTERED]" @T@=[Filtered] @S@: (hidden)\n']], { people: true }); leaves([['web.config', '<assemblyIdentity name="x" publicKeyToken="b03f5f7f11d50a3a" />\n<add name="x" type="y, PublicKeyToken=31bf3856ad364e35" />\n']])
+  hides([['app.log', '@P@ for user5 is now @V@\n'], ['app.log', '@P@ of the account was reset to @V@\n']], { people: true, made: true }); leaves([['app.log', '@P@ reset for user12345 failed\n']], { people: true })
+  hides([['a.cs', '/*\n  @P@: @V@\n  note\n*/\nvar a = 1;\n']], { made: true })
+})
+
 test('a password that is typed into a command is hidden, even when it is an ordinary word', () => {
   for (const text of ['curl -u admin:@V@ https://h/x', 'mysql -u root -p@V@ shop', 'sshpass -p @V@ ssh h', 'docker login -u app -p @V@ h', 'sqlcmd -S db -U sa -P @V@ -i a.sql', 'sqlplus app/@V@@ORCL @run.sql', 'echo "root:@V@" | chpasswd', 'net use \\\\fs\\share @V@ /user:app', 'psql postgres://app:@V@@db/shop'])
     for (const path of ['a.sh', 'a.md', 'a.py']) assert.equal(mask(text.replace('@V@', 'letmein'), { path }), text.replace('@V@', '****'), `${path}: ${text}`)

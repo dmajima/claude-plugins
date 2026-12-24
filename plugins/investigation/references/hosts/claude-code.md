@@ -3,7 +3,7 @@
 | 操作 | 方法 |
 |---|---|
 | 起動 | `/investigation:investigate 調べたいこと`、または `/investigation:orchestrator-investigation`、`/investigation:recheck-findings`。`.claude/` に入れたスキルなら `/orchestrator-investigation` |
-| 台帳スクリプトの場所 | スキル起動時に示される基準フォルダから `../../references/scripts/ledger.mjs`。`${CLAUDE_PLUGIN_ROOT}/references/scripts/ledger.mjs` と同じ |
+| 台帳スクリプトの場所 | スキル起動時に示される基準フォルダから `../../references/scripts/ledger.mjs`。絶対パスに直して使う |
 | 台帳スクリプトを動かす | `Bash` ツール。1 回に 1 つの操作を、変数や `cd` を使わず絶対パスで書く。命令をつなぐと、許可の確認が増える。待ち時間の上限は既定で 2 分。ファイルが 1 万を超えるリポジトリの `add`、`report`、`recheck` には、`timeout` に 300000 を指定する。通信する入口 `fetch.mjs` には 600000 を指定する。`ledger.mjs` は通信しないので、利用者は続けて許可してよい |
 | notes を書く | `Write` ツールで作業フォルダの `workspace/` に置く。シェルのヒアドキュメントより安全で、引用符の問題が起きない |
 | 担当を起動する | `Agent` ツールの `subagent_type` に `investigation:claim-refuter`、`investigation:rival-analyst`、`investigation:source-researcher` を指定する。徹底で 2 名に頼むときは、1 つのメッセージで並べて起動する |
