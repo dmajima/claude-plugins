@@ -69,7 +69,7 @@
 
 1. 報告書の段で `anaguma:audit-report`（args `--run <R> --mode <audit|retest>`）を呼ぶ。B28 report render は audit-report が 1 回だけ実行する。B16・B27 の next に B28 が出ても、本スキルは B28 を実行しない
 2. audit-report から戻ったら（B28 の封筒・`audit-report: 停止（…）` の 1 行。B28 の終了コードによらない）、audit・retest は B30 tree verify → B31 session end、report-only は B31 だけを実行する
-3. B31 の display（診断の記録の保存先・顧客なら提出前の確認・報告書と承諾の保存先・対象の .gitignore で除外されていないときの警告）をそのまま出す（警告の行も省かない。.gitignore は、モデルが変えない）。B31 が 0 以外なら `bash "<ENTRY>" window close --run <R>`（B32）を実行する
+3. B31 の display（診断の記録の保存先・顧客なら提出前の確認・報告書と承諾の保存先・この実行の報告書だけが別の所にあるときのその場所・対象の .gitignore で除外されていないときの警告）をそのまま出す（警告の行も省かない。.gitignore は、モデルが変えない）。B31 が 0 以外なら `bash "<ENTRY>" window close --run <R>`（B32）を実行する
 4. 自分の説明を足すときは、次の 3 つだけにする（anaguma:audit-report の表示の規則と同じ）: 3 ファイルの扱い（HTML は報告と確認の両方に使う形で取扱注意、要約は共有しやすい形、詳細は取扱注意）・提出前の確認は人が行うこと・中身は display の絶対パスから開くこと
 5. 報告書・台帳・実行記録のファイルを読み取りの道具で開いて要約・転記しない。件数・結論を自分の言葉で作らず、総合判定の語（PASS・OK・安全・問題なし）を使わない
 6. 止まって終えるとき（終了コード 0 以外・下位のスキルの停止）の最後の応答も、display の規則（[envelope.md](envelope.md) の 4 章）に従う。stop の 3 行を逐語で写し、要約・言い換えに代えない。原因の推測と、封筒に無い次の手段を足さない

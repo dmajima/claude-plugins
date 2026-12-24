@@ -43,7 +43,6 @@ NAME_MAX_BYTES = 180  # ファイル名は「Report_」と日付と拡張子が�
 _FORBIDDEN = frozenset('<>:"/\\|?*')
 _REPORTS_DIR = re.compile(r"([0-9]{8})" + REPORTS_SUFFIX)
 _DETAIL_FILE = re.compile(r"detail(?:_([1-9][0-9]{0,3}))?\.md")
-_REPORT_FILE = re.compile(r"Report_.+\.html|(?:summary|detail)(?:_[0-9]+)?\.md", re.IGNORECASE | re.DOTALL)
 
 # 基準がリポジトリにならなかった理由（paths.find_repo_root の理由と、本モジュールの理由）
 REASON_REPO = "target_repo"
@@ -407,7 +406,7 @@ def choose_report(output, target_dir, run_id, day):
         files = report_file_names(output.name, day.strftime("%Y%m%d"), number)
         if not any(safe_io.exists(os.path.join(folder, name)) for name in files.values()):
             return folder, files
-    raise BBError("同じ日の報告書の番号が上限に達しました", exit_code=1)
+    raise safe_io.SafeIOError("exists", "同じ日の報告書の番号が上限に達しました")
 
 
 def save_report(target_dir, run_id, folder, files, digests, ledger_seq, now, roots):
@@ -456,9 +455,10 @@ def load_report(target_dir, run_id):
 
 
 def unknown_reports(output, target_dir):
-    """置き場所の yyyyMMdd_reports/ にある報告書の名前のファイルのうち、この端末の診断の記録（runs/*/report.json）に無い物の
-    [(フォルダの名前, 数)]（昇順）。対象のリポジトリに初めから入っていた偽の報告書を、本プラグインの物と取り違えないための知らせに使う。
-    ファイルの名前は対象の側が決められるので返さない（フォルダの名前は 8 桁の数字と _reports だけ）"""
+    """置き場所の yyyyMMdd_reports/ にある物のうち、この端末の診断の記録（runs/*/report.json）に無い物の [(フォルダの名前, 数)]（昇順）。
+    対象のリポジトリに初めから入っていた偽の報告書を、本プラグインの物と取り違えないための知らせに使う（名前や拡張子を変えた物も数える）。
+    ファイルの名前は対象の側が決められるので返さない。フォルダの名前は 8 桁の数字と _reports だけで、大文字小文字の違う綴りも見る
+    （大文字小文字を区別しない所では、そこへ書くことになるため）"""
     known = set()
     for run_id in safe_io.listdir(os.path.join(target_dir, "runs")):
         record = load_report(target_dir, run_id)
@@ -467,11 +467,11 @@ def unknown_reports(output, target_dir):
     found = []
     for day in sorted(safe_io.listdir(output.dir)):
         folder = output.path(day)
-        if not is_reports_dir_name(day) or not safe_io.is_dir_nofollow(folder):
+        if not is_reports_dir_name(day.lower()) or not safe_io.is_dir_nofollow(folder):
             continue
-        count = sum(1 for name in safe_io.listdir(folder) if _REPORT_FILE.fullmatch(name) and os.path.normcase(os.path.join(folder, name)) not in known)
+        count = sum(1 for name in safe_io.listdir(folder) if os.path.normcase(os.path.join(folder, name)) not in known)
         if count:
-            found.append((day, count))
+            found.append((day.lower(), count))
     return found
 
 

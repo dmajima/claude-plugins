@@ -103,6 +103,35 @@ class SessionEndOutputs(unittest.TestCase):
                 self.assertIn(dispatch.OUTPUT_NOT_EXCLUDED, env["display"])
                 self.assertEqual(env["data"]["output_excluded"], paths.NOT_EXCLUDED)
 
+    def test_too_many_files_are_not_called_excluded(self):
+        """ファイルが多すぎて全部を照らせないときは、除外済みとは言わず「確かめられない」と警告する（先に大量に置いて警告を消せない）"""
+        target = self.sb.init_repo(self.sb.path("many"), {".gitignore": IGNORED})
+        deps, key, _target_dir = self.start(target)
+        place = outputs.prepare(deps, key, target, boundary=self.sb.root)
+        for number in range(4):
+            tl.write(place.path("20261101_reports/%d.md" % number), "x\n")
+        for limit, expected, extra in ((4, paths.EXCLUDED, []), (3, paths.UNKNOWN, [dispatch.OUTPUT_UNCHECKED])):
+            with self.subTest(limit=limit), mock.patch.object(dispatch, "OUTPUT_FILES_MAX", limit):
+                env = dispatch.session_end(deps, RUN)
+                self.assertEqual((env["data"]["output_excluded"], env["display"][3:]), (expected, extra))
+
+    def test_report_of_this_run_elsewhere(self):
+        """対象の中に書けずホーム側に置いた報告書は、その場所を示す（保存先にある前の報告書と取り違えない）"""
+        target = self.sb.init_repo(self.sb.path("away"), {".gitignore": IGNORED})
+        deps, key, target_dir = self.start(target)
+        place = outputs.prepare(deps, key, target, boundary=self.sb.root)
+        home = outputs.home_side(deps, key, target)
+        roots = paths.roots(deps, data_root=safe_io.to_slash(self.sb.base), target_realpath=safe_io.to_slash(safe_io.realpath(target)))
+        files = {"html": "Report_x_20261224.html", "summary": "summary.md", "detail": "detail.md"}
+        digests = dict((name, "0" * 64) for name in files)
+        for folder, away in ((home.path("20261224_reports"), True), (place.path("20261224_reports"), False)):
+            with self.subTest(away=away):
+                outputs.save_report(target_dir, RUN, folder, files, digests, 1, "2026-12-24T00:00:00.000Z", roots)
+                display = dispatch.session_end(deps, RUN)["display"]
+                self.assertEqual(display[1], "報告書と承諾の保存先: " + safe_io.to_slash(place.dir))
+                self.assertEqual(dispatch.OUTPUT_ELSEWHERE % safe_io.to_slash(folder) in display, away)
+                self.assertEqual(any("別の所にあります" in line for line in display), away)
+
     def test_link_in_the_way_is_not_followed(self):
         # 診断の後に途中がリンクに変わっていたら、先をたどらずに知らせる
         target = self.sb.init_repo(self.sb.path("linked"), {".gitignore": IGNORED})

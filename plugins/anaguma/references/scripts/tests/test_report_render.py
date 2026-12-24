@@ -636,16 +636,68 @@ class RenderRecords(unittest.TestCase):
         left = [name for _folder, _dirs, files in os.walk(os.path.join(env.target, ".agent")) for name in files]
         self.assertEqual(left, [])
 
+    def test_disk_errors_go_home(self):
+        """対象の中への書き込みが OS の失敗（満杯・開いているファイル）か、その日の番号の使い切りで終わっても、報告書を失わずにホーム側に書く"""
+        real, choose = safe_io.write_text, outputs.choose_report
+
+        def write(path, text, roots):
+            if path.endswith("detail.md") and safe_io.is_within(os.path.abspath(path), inside):
+                raise OSError(28, "No space left on device", path)
+            return real(path, text, roots)
+
+        def full(place, *rest):
+            if place.kind == outputs.KIND_REPO:
+                raise safe_io.SafeIOError("exists", "同じ日の報告書の番号が上限に達しました")
+            return choose(place, *rest)
+
+        for name, patched in (("disk", mock.patch.object(safe_io, "write_text", side_effect=write)), ("numbers", mock.patch.object(outputs, "choose_report", side_effect=full))):
+            with self.subTest(case=name):
+                env = self.repository({"asset": "self", "findings": [{"n": 1}]})
+                inside = safe_io.realpath(env.target)
+                with patched:
+                    envelope = self.render(env)
+                self.assertFalse(safe_io.is_within(envelope["data"]["report_dir"], env.target))
+                self.assertEqual(len(os.listdir(envelope["data"]["report_dir"])), 3)
+                self.assertEqual([item for _folder, _dirs, files in os.walk(os.path.join(env.target, ".agent")) for item in files], [])
+
+    def test_html_failure_of_the_os_does_not_show_a_path(self):
+        """OS の失敗の理由は種類だけを出す（文にはパスが入る）"""
+        fixture = Fixture({"asset": "self", "findings": [{"n": 1}]})
+        self.addCleanup(fixture.close)
+        real = safe_io.write_text
+
+        def write(path, text, roots):
+            if path.endswith(".html"):
+                raise PermissionError(13, "Permission denied", path)
+            return real(path, text, roots)
+
+        with mock.patch.object(safe_io, "write_text", side_effect=write):
+            envelope = self.render(fixture.env)
+        self.assertIn(report_render.HTML_FAILED % "PermissionError", envelope["display"])
+
+    def test_unknown_reports_are_announced_after_going_home(self):
+        """対象の中に書けずホーム側に置いた後も、対象の側に初めから入っていた物を知らせる"""
+        env = self.repository({"asset": "self", "findings": [{"n": 1}]})
+        place = outputs.prepare(env.deps, env.key, env.target)
+        os.makedirs(place.path("20261101_reports"))
+        with open(os.path.join(place.path("20261101_reports"), "Report_target_20261101.htm"), "w", encoding="utf-8") as handle:
+            handle.write("x\n")
+        with open(place.path("20261123_reports"), "w", encoding="utf-8") as handle:
+            handle.write("file")
+        lines = [line for line in self.render(env)["display"] if "記録に無いファイル" in line]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("1 件あります（20261101_reports に 1 件）", lines[0])
+
     def test_unknown_reports_are_announced(self):
         """対象に初めから入っていた報告書の形のファイルを、画面で知らせる（ファイルの名前は対象の側が決められるので出さない）"""
         env = self.repository({"asset": "self", "findings": [{"n": 1}]})
-        self.assertFalse(any("記録に無い報告書" in line for line in self.render(env)["display"]))
+        self.assertFalse(any("記録に無いファイル" in line for line in self.render(env)["display"]))
         place = outputs.resolve(env.deps, env.key, env.target)
         os.makedirs(place.path("20261101_reports"))
         for name in ("Report_target_20261101.html", "detail.md"):
             with open(os.path.join(place.path("20261101_reports"), name), "w", encoding="utf-8") as handle:
                 handle.write("x\n")
-        lines = [line for line in self.render(env)["display"] if "記録に無い報告書" in line]
+        lines = [line for line in self.render(env)["display"] if "記録に無いファイル" in line]
         self.assertEqual(len(lines), 1)
         self.assertIn("2 件あります（20261101_reports に 2 件）", lines[0])
 

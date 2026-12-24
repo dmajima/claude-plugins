@@ -378,6 +378,21 @@ class SavedConsent(unittest.TestCase):
                 self.assertEqual(consent_mod.load_consent(self.home.deps, self.loc), (doc, registry.FILE_OK))
                 self.assertEqual(doc["document"] is None, extension == ".pdf")
 
+    def test_copies_that_the_os_refuses(self):
+        """OS の失敗（満杯・開いているファイル）でも止めず、判定に使う記録を残す。画面には失敗の種類だけを出す（文にはパスが入る）"""
+        real = safe_io.write_bytes
+
+        def write(path, *rest, **options):
+            if path.endswith((".pdf", ".md")):
+                raise PermissionError(13, "Permission denied", path)
+            return real(path, *rest, **options)
+
+        with mock.patch.object(safe_io, "write_bytes", side_effect=write):
+            doc, lines = self.save(self.source("承諾書.pdf", b"x"))
+        self.assertIn("承諾書の写しを保存できませんでした（PermissionError）", lines)
+        self.assertIn("承諾の記録の、人が読む写しを保存できませんでした（PermissionError）。判定に使う記録は保存しました", lines)
+        self.assertEqual(consent_mod.load_consent(self.home.deps, self.loc), (doc, registry.FILE_OK))
+
     def test_document_limits(self):
         path = os.path.join(self.files, "大きい.pdf")
         with open(path, "wb") as handle:

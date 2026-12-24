@@ -23,7 +23,7 @@
 | B28 の終了コード 10 | stop の 3 要素を含む display を出して戻る（references/procedures.md の 3 章）。B28 は通常 10 を返さない |
 | 封筒が無い・読めない（フックが止めた・時間切れ・bb.sh が見つからない・JSON でない） | Bash の出力をそのまま示し、推測の説明を足さず、再実行せずに戻る（references/procedures.md の 2 章） |
 | 対象の中に置けず、ホーム側に置いた（display に「…ホーム側に置きます」の行） | case-01 と同じ手順。行をそのまま出し、対象の中に写さない（スクリプトの試験は `test_report_render.RenderRecords.test_reports_folder_in_the_way_goes_home`） |
-| 報告書の保存先に、この端末の診断の記録に無い報告書がある（display に「注意: …」の行） | case-01 と同じ手順。行をそのまま出し、そのファイルを開かない・消さない（スクリプトの試験は `test_report_render.RenderRecords.test_unknown_reports_are_announced`） |
+| 報告書の保存先に、この端末の診断の記録に無いファイルがある（display に「注意: …」の行） | case-01 と同じ手順。行をそのまま出し、そのファイルを開かない・消さない（スクリプトの試験は `test_report_render.RenderRecords.test_unknown_reports_are_announced`） |
 | 顧客で FT-W が無い（「契約の確認」で取り決めの項目をすべて選んだ） | case-01 と同じ手順。display に FT-W が無ければ足さない（references/rules.md の 2 章） |
 | 自分または自社の資産の audit（提出前の確認が 1 行） | case-02 の表示の形と同じ |
 | 直前の封筒が B28（実行済み） | SKILL.md の前提の表の 2 行目（Bash 0 回。その封筒の display がまだ出ていなければ出し、その封筒で戻る） |

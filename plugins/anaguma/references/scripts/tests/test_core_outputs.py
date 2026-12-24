@@ -332,12 +332,13 @@ class Records(Base):
         outputs.save_report(target_dir, RUN, folder, files, dict((key, "0" * 64) for key in files), 1, jsonio.iso_utc(NOW), roots)
         self.assertEqual(outputs.unknown_reports(place, target_dir), [])
         planted = (("20261224_reports", ("Report_app_20261224_9.html", "notes.txt")), ("20261101_reports", ("detail.md", "summary_2.md", "REPORT_app.HTML")),
-                   ("2026_reports", ("detail.md",)), ("consents", ("detail.md",)))
+                   ("20261103_REPORTS", ("a.htm", ".hidden")), ("2026_reports", ("detail.md",)), ("consents", ("detail.md",)))
         for day, items in planted:
             safe_io.ensure_dir(place.path(day), roots)
             for name in items:
                 safe_io.write_text(os.path.join(place.path(day), name), "x\n", roots)
-        self.assertEqual(outputs.unknown_reports(place, target_dir), [("20261101_reports", 3), ("20261224_reports", 1)])
+        # 名前や拡張子を変えた物も、フォルダの大文字小文字の違う綴りも数える
+        self.assertEqual(outputs.unknown_reports(place, target_dir), [("20261101_reports", 3), ("20261103_reports", 2), ("20261224_reports", 2)])
 
     def test_reports_folder_name(self):
         self.assertEqual(outputs.reports_dir_name(date(2026, 12, 4)), "20261204_reports")
@@ -367,6 +368,13 @@ class Records(Base):
         # 記録が別の置き場所を指していれば使わない
         other = self.prepare(self.folder("work", "other", git=True))
         self.assertEqual(outputs.choose_report(other, target_dir, RUN, day)[0], other.path("20261224_reports"))
+
+    def test_too_many_reports_of_the_day(self):
+        """同じ日の番号が尽きたときは、書く場所の失敗として上げる（呼び手がホーム側に書く）"""
+        place = self.prepare(self.folder("work", "full", git=True))
+        with mock.patch.object(outputs, "MAX_REPORTS_PER_DAY", 3), mock.patch.object(safe_io, "exists", return_value=True):
+            with self.assertRaises(safe_io.SafeIOError):
+                outputs.choose_report(place, os.path.join(self.root, "state"), RUN, date(2026, 12, 24))
 
     def test_reported_runs(self):
         target_dir = os.path.join(self.root, "state")

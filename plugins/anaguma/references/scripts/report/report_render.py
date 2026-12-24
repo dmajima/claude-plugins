@@ -1178,18 +1178,27 @@ def compose_html(report):
     return (None, len(found)) if found else (page, 0)
 
 
+# 報告書を書けなかったときの例外（ディスクの満杯や、開いている途中のファイルの置き換えの失敗は OSError のまま上がる）
+WRITE_ERRORS = (safe_io.SafeIOError, OSError)
+
+
+def _failure(exc):
+    """画面に出す失敗の理由（OSError の文にはパスが入るので、種類だけにする）"""
+    return str(exc) if isinstance(exc, safe_io.SafeIOError) else exc.__class__.__name__
+
+
 def _discard(folder, files, roots):
     """この実行の古いか途中のファイルを消す（消せなくても続ける）"""
     for name in files:
         try:
             safe_io.remove_file(os.path.join(folder, name), roots)
-        except safe_io.SafeIOError:
+        except WRITE_ERRORS:
             pass
 
 
 def _write_files(place, m, texts, last):
     """place の yyyyMMdd_reports/ に書く。(フォルダ, {書いた物: 名前}, HTML を書けなかった理由か None)。書けなければ、途中まで書いた物を消して
-    SafeIOError。last（ほかに書く場所が無い）なら、HTML だけの失敗では止めずに、要約と詳細を残す"""
+    例外（WRITE_ERRORS）を上げる。last（ほかに書く場所が無い）なら、HTML だけの失敗では止めずに、要約と詳細を残す"""
     roots = place.roots()
     folder, files = outputs.choose_report(place, m["ctx"].target_dir, m["run_id"], m["today"])
     done, problem = {}, None
@@ -1200,13 +1209,13 @@ def _write_files(place, m, texts, last):
                 continue
             try:
                 safe_io.write_text(os.path.join(folder, files[key]), texts[key], roots)
-            except safe_io.SafeIOError as exc:
+            except WRITE_ERRORS as exc:
                 if key != "html" or not last:
                     raise
-                problem = str(exc)
+                problem = _failure(exc)
                 continue
             done[key] = files[key]
-    except safe_io.SafeIOError:
+    except WRITE_ERRORS:
         _discard(folder, done.values(), roots)
         raise
     # 作り直しで HTML を書かなかったときは、同じ名前の前の HTML を残さない（要約・詳細と中身が食い違うため）
@@ -1220,13 +1229,15 @@ def write_reports(deps, m, texts):
     "note": ホーム側に置いた理由の文か None, "html_problem": HTML を書けなかった理由か None}"""
     ctx = m["ctx"]
     place = outputs.prepare(deps, ctx.target_key, ctx.target_realpath)
+    places = [place]
     with registry.lock(deps, ctx.target_key + outputs.REPORT_LOCK_SUFFIX):
         try:
             folder, files, problem = _write_files(place, m, texts, last=place.kind == outputs.KIND_HOME)
-        except safe_io.SafeIOError:
+        except WRITE_ERRORS:
             if place.kind == outputs.KIND_HOME:
                 raise
             place = outputs.home_side(deps, ctx.target_key, ctx.target_realpath)
+            places.append(place)
             folder, files, problem = _write_files(place, m, texts, last=True)
         digests = dict((key, jsonio.sha256_hex(texts[key].encode("utf-8"))) for key in files)
         outputs.save_report(
@@ -1238,16 +1249,16 @@ def write_reports(deps, m, texts):
         "sha256": digests,
         "note": place.fallback_line(),
         "html_problem": problem,
-        "unknown": outputs.unknown_reports(place, ctx.target_dir),
+        "unknown": [item for item_place in places for item in outputs.unknown_reports(item_place, ctx.target_dir)],
     }
 
 
 def _unknown_lines(found):
-    """置き場所にある、この端末の記録に無い報告書の知らせ（無ければ空）"""
+    """置き場所にある、この端末の記録に無いファイルの知らせ（無ければ空）"""
     if not found:
         return []
     where = _numbers(["%s に %d 件" % item for item in found])
-    return ["注意: 報告書の保存先に、この端末の診断の記録に無い報告書が %d 件あります（%s）。出所を確かめるまで開かず、渡さないでください"
+    return ["注意: 報告書の保存先に、この端末の診断の記録に無いファイルが %d 件あります（%s）。自分で置いた物でなければ、出所を確かめるまで開かず、渡さないでください"
             % (sum(count for _day, count in found), where)]
 
 

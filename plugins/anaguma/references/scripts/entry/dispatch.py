@@ -806,7 +806,9 @@ OUTPUT_UNREACHABLE = (
 )
 # 置き場所は対象の中なので、git のほかの経路（公開フォルダ・コンテナ・納品）でも外へ出得る
 OUTPUT_IN_TARGET = "この保存先は対象のリポジトリの中です。フォルダごとの公開・納品・コンテナのビルドに含めないでください"
-OUTPUT_FILES_MAX = 2000  # 除外を確かめるファイルの数の上限（超えた分は確かめない）
+OUTPUT_FILES_MAX = 20000  # 除外を確かめるファイルの数の上限（超えたら、除外済みとは言わずに「確かめられない」にする）
+# この実行の報告書が、保存先（承諾の記録がある所）と別の所にあるとき（対象の中に書けず、ホーム側に置いたとき）
+OUTPUT_ELSEWHERE = "この実行の報告書は、上の保存先に書けなかったので、別の所にあります: %s"
 OUTPUT_UNCHECKED = (
     "警告: 対象のリポジトリで、%s が git の管理から除外されているかを確かめられませんでした。除外されていなければ、%s"
     % (OUTPUT_IGNORE_LINE.strip("/") + "/", OUTPUT_IGNORE_NEXT)
@@ -814,9 +816,11 @@ OUTPUT_UNCHECKED = (
 
 
 def _output_files(folder, prefix):
-    """folder の下のファイルの相対（prefix を頭に付けた / 区切り。リンクは追わず、OUTPUT_FILES_MAX 件まで）"""
+    """folder の下のファイルの相対（prefix を頭に付けた / 区切り。リンクは追わない）。OUTPUT_FILES_MAX 件を超えたら None"""
     found, pending = [], [(folder, prefix)]
-    while pending and len(found) < OUTPUT_FILES_MAX:
+    while pending:
+        if len(found) > OUTPUT_FILES_MAX:
+            return None
         current, rel = pending.pop()
         for name in safe_io.listdir(current):
             path = os.path.join(current, name)
@@ -824,22 +828,31 @@ def _output_files(folder, prefix):
                 pending.append((path, rel + name + "/"))
             else:
                 found.append(rel + name)
-    return found[:OUTPUT_FILES_MAX]
+    return found if len(found) <= OUTPUT_FILES_MAX else None
 
 
-def _output_part(deps, state):
+def _report_elsewhere(run_id, target_dir, record):
+    """この実行の報告書が、決めた保存先と別の所にあるときの知らせ（無ければ空の並び）"""
+    report = outputs.load_report(target_dir, run_id) if target_dir else None
+    if report is None or safe_io.is_within(os.path.abspath(report["dir"]), os.path.abspath(os.path.join(record["base"], record["name"]))):
+        return []
+    return [OUTPUT_ELSEWHERE % report["dir"]]
+
+
+def _output_part(deps, state, run_id, target_dir):
     """(表示の行, data の欄)。この対象の成果物をまだ書いていなければ空。B31 は止めないので、確かめの失敗は「確かめられない」にする。
     置き場所までの途中のリンクは、たどる前に見つける（outputs.recorded_folder）"""
     record, folder, plain = outputs.recorded_folder(deps, state["target_key"])
     if record is None:
         return [], {}
+    elsewhere = _report_elsewhere(run_id, target_dir, record)
     if not plain:
         shown = safe_io.to_slash(os.path.join(record["base"], record["name"]))
-        return [OUTPUT_UNREACHABLE % shown], {"output_dir": shown, "output_kind": record["kind"], "output_excluded": None}
+        return [OUTPUT_UNREACHABLE % shown] + elsewhere, {"output_dir": shown, "output_kind": record["kind"], "output_excluded": None}
     if folder is None:
-        return [], {}
+        return elsewhere, {}
     folder = safe_io.to_slash(folder)
-    lines = ["報告書と承諾の保存先: " + folder]
+    lines = ["報告書と承諾の保存先: " + folder] + elsewhere
     data = {"output_dir": folder, "output_kind": record["kind"], "output_excluded": None}
     if record["kind"] != outputs.KIND_REPO:
         label = outputs.FALLBACK_LABELS.get(record["reason"])
@@ -852,7 +865,8 @@ def _output_part(deps, state):
         for _part in names.OUTPUT_ROOT_RELATIVE:
             anchor = os.path.dirname(anchor)
         prefix = names.OUTPUT_ROOT_SLASH + "/" + record["name"] + "/"
-        detail = git_ro.output_exclusion(anchor, _output_files(folder, prefix), deps)
+        files = _output_files(folder, prefix)
+        detail = {"state": paths.UNKNOWN, "reason": "too_many"} if files is None else git_ro.output_exclusion(anchor, files, deps)
     except Exception:
         detail = {"state": paths.UNKNOWN, "reason": "error"}
     data["output_excluded"] = detail["state"]
@@ -878,7 +892,7 @@ def session_end(deps, run_id):
             if entry["asset_class"] == "customer":
                 display.append(fixedtext.get("FT-L"))
         try:
-            lines, part = _output_part(deps, state)
+            lines, part = _output_part(deps, state, run_id, data["target_dir"])
         except Exception:
             lines, part = [OUTPUT_UNCHECKED], {}
         display.extend(lines)

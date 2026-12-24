@@ -646,6 +646,11 @@ def _put(place, name, data):
     return stored
 
 
+def _failure(exc):
+    """画面に出す失敗の理由（OSError の文にはパスが入るので、種類だけにする）"""
+    return str(exc) if isinstance(exc, safe_io.SafeIOError) else exc.__class__.__name__
+
+
 def _store_document(place, source):
     """承諾書のファイルを、入力の時と同じ中身のときだけ consents/ へ写す。(記録の document か None, 写せなかった理由の文か None)"""
     path = source["path"]
@@ -657,8 +662,8 @@ def _store_document(place, source):
         return None, "入力の後にファイルの中身が変わりました"
     try:
         stored = _put(place, _document_name(path), data)
-    except safe_io.SafeIOError as exc:
-        return None, str(exc)
+    except (safe_io.SafeIOError, OSError) as exc:
+        return None, _failure(exc)
     return {"name": source["name"], "stored_as": stored, "sha256": source["sha256"], "bytes": len(data)}, None
 
 
@@ -746,8 +751,8 @@ def save_consent(deps, loc, doc, run_id, source=None):
     day = common.today(deps).strftime("%Y%m%d")
     try:
         _put(place, "%s%s.md" % (READABLE_STEM, day), readable(doc, place.name, deps.local_tz).encode("utf-8"))
-    except safe_io.SafeIOError as exc:
-        lines.append("承諾の記録の、人が読む写しを保存できませんでした（%s）。判定に使う記録は保存しました" % exc)
+    except (safe_io.SafeIOError, OSError) as exc:
+        lines.append("承諾の記録の、人が読む写しを保存できませんでした（%s）。判定に使う記録は保存しました" % _failure(exc))
     return doc, lines
 
 
