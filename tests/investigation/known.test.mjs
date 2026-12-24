@@ -153,7 +153,25 @@ test('a ledger loses such a value wherever it stands as text, also a piece of it
   assert.deepEqual(ledger.briefs[0].targets, { C1: pinned('C1'), C2: 'another one', C9: 'gone' }); assert.deepEqual(amend({ ledger, hits, memory }, places, [strong]), [])
 })
 
+test('one field alone is enough to amend a ledger, and only what was readable in full can be sealed', () => {
+  const memory = openMemory(), places = text => { const at = text.indexOf(strong); return at < 0 ? [] : [[at, at + strong.length]] }, fresh = () => ({ ledger: { title: 't', request: 'r', origin: '', questions: [{ id: 'Q1', text: 'q' }], claims: [{ id: 'C1', q: 'Q1', text: 'c', supports: [] }], evidence: [{ id: 'E1', kind: 'file', unit: READING + ':u', excerpt: 'e', fact: 'f' }], gaps: [{ id: 'G1', text: 'g' }], next: [{ text: 'n' }], reviews: [{ brief: 'B1', target: 'C1', tried: ['t'], note: 'r' }], briefs: [], scans: [{ id: 'S1', q: 'Q1' }] }, hits: [{ q: 'Q1', path: 'a', line: 1, text: 'h', by: ['S1'] }], memory })
+  const fields = [['title'], ['request'], ['origin'], ['questions', 0, 'text'], ['claims', 0, 'text'], ['evidence', 0, 'excerpt'], ['evidence', 0, 'fact'], ['gaps', 0, 'text'], ['next', 0, 'text'], ['reviews', 0, 'note'], ['reviews', 0, 'tried', 0], ['scans', 0, 'find'], ['scans', 0, 'regex']], words = `x ${strong} y`
+  for (const path of fields) { const state = fresh(); path.slice(0, -1).reduce((at, key) => at[key], state.ledger)[path.at(-1)] = words; assert.equal(amend(state, places, [strong]).length, 1, path.join('.')); assert.equal(path.reduce((at, key) => at[key], state.ledger), 'x **** y', path.join('.')) }
+  for (const field of ['text', 'label', 'reason']) { const state = fresh(); state.hits[0][field] = words; assert.deepEqual([amend(state, places, [strong]), state.hits[0][field]], [['S1'], 'x **** y'], field) }
+  assert.deepEqual(amend(fresh(), places, [strong]), [])
+  // Stars of an older reading may cover anything. A change, a line that is shown in part, and what has a seal get none.
+  const sealed = more => { const state = fresh(); Object.assign(state.ledger.evidence[0], { excerpt: words, ...more }); amend(state, places, [strong]); return state.ledger.evidence[0].seals }, own = { lines: memory.seal(words) }
+  assert.deepEqual([sealed(), sealed({ excerpt: '**** ' + words }), sealed({ excerpt: '**** ' + words, unit: '3:u' }), sealed({ kind: 'commit' }), sealed({ cut: true }), sealed({ seals: { lines: 'before' } })], [own, { lines: memory.seal('**** ' + words) }, undefined, undefined, undefined, { lines: 'before' }])
+  const hit = more => { const state = fresh(); Object.assign(state.hits[0], { text: words, ...more }); amend(state, places, [strong]); return state.hits[0].seal }; assert.deepEqual([hit(), hit({ mark: 'm' })], [memory.seal(words), undefined])
+})
+
 describe('what turns out to be a secret after it was recorded', { concurrency: 6 }, () => {
+  test('the words of a person and of a request are kept with the value hidden, and a sentence about them is refused', async () => {
+    const root = project({ 'conf.yml': `${P}: ${strong}\n` }), t = await open(root), told = { id: 'E2', kind: 'person', who: 'operator', when: '2026-12-25', quote: `It runs with ${strong} since May`, fact: 'It runs since May' }
+    await t.reject(/evidence\[1\]\.fact: looks like a secret value/, notes({ evidence: [quote('E1', 'conf.yml', 1, P), { ...told, fact: `It runs with ${strong}` }] }))
+    await t.add(notes({ evidence: [quote('E1', 'conf.yml', 1, P), told] })); assert.equal(t.ledger().evidence[1].quote ?? t.ledger().evidence[1].excerpt, 'It runs with **** since May'); await t.add({ request: `Why does ${strong} fail?` }); assert.equal(t.ledger().request, 'Why does **** fail?')
+  })
+
   const late = { 'conf.yml': `${P}: ${strong}\n` }, know = quote('E9', 'conf.yml', 1, P), told = /^a value that is hidden now also stood in (.+?), and is hidden there as well/m
 
   test('a confirmed claim stays confirmed, and a review that is under way still counts', async () => {

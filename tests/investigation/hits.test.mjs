@@ -54,6 +54,13 @@ test('lines are matched by their numbers, by their words, and among equal ones b
   const others = [{ q: 'Q2', ...row(1, 'x'), by: ['S9'], as: 'in' }, { q: 'Q1', repo: 'api', ...row(1, 'x'), by: ['S8'], as: 'out' }], apart = mergeHits(others, 'Q1', 'S1', undefined, [row(1, 'x')]); assert.deepEqual([apart.added, apart.hits.map(({ q, repo, by, as }) => [q, repo, by, as])], [1, [['Q1', undefined, ['S1'], null], ['Q1', 'api', ['S8'], 'out'], ['Q2', undefined, ['S9'], 'in']]])
 })
 
+test('of a long line that is cut at another place the words of today are shown, unless both are surely the same', () => {
+  const memory = openMemory(), raw = 'key: abc def', old = more => ({ q: 'Q1', path: 'a', line: 1, text: 'key: abc…', mark: 'm', seal: memory.seal(raw), file: READING + ':x', by: ['S1'], as: 'in', label: 'l', ...more }), now = { path: 'a', line: 1, text: '…: **** def…', mark: 'n', raw, file: READING + ':x' }
+  const shown = (one, other) => { const { hits } = mergeHits([old(one)], 'Q1', 'S2', undefined, [{ ...now, ...other }], pastOf({ memory })); assert.equal(hits.length, 1); return hits[0].text }
+  // What a reviewer has seen stays, also when more of it is hidden by now. Older rules may have shown more than those of today.
+  assert.deepEqual([shown({ seal: undefined }, { mark: 'm' }), shown(), shown({ file: '3:x' })], ['key: abc…', 'key: abc…', '…: **** def…'])
+})
+
 test('what was ruled out is judged again at another place, and what belongs to the question only when it went into a remark or out of one', () => {
   const at = (scope, more) => ({ ...(scope && { scope: READING + ':' + scope }), ...more }), cases = [[at('a', { as: 'in' }), at('b'), false], [at('a', { as: 'out' }), at('b'), true], [at('a', { as: 'unsure' }), at('b'), true], [at('a', { as: 'out' }), at('a'), false], [at('a', { as: 'in' }), at('a', { comment: true }), true], [at('a', { as: 'in', comment: true }), at('a'), true], [{ scope: '1:a', as: 'out' }, at('b'), false], [{ as: 'out', comment: true }, at('b'), false]]
   for (const [old, now, expected] of cases) assert.equal(isElsewhere(old, now), expected, JSON.stringify([old, now]))

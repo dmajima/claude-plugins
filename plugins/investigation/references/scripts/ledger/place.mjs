@@ -73,11 +73,11 @@ export function place(lines, item, isOriginal) {
     }
     return sum
   }, 0)
+  // Where the old neighbours stand together without these words, they were taken away or replaced. In a list such neighbours are common, so that says nothing when all of them went along with the words.
+  const vacant = (start, most = company(start)) => { for (let gap = 1; gap <= lines.length + 1; gap++) if (Math.abs(gap - start) > 10 + block.length && company(gap, 0) >= most) return true; return false }
   if (found.length && found.length >= item.copies) {
     const kept = found.map(start => company(start)), most = greatest(kept), start = found[kept.indexOf(most)]
-    // Where the old neighbours stand together without these words, they were taken away or replaced. In a list such neighbours are common, so that says nothing when all of them went along with the words.
-    const vacant = () => { for (let gap = 1; gap <= lines.length + 1; gap++) if (Math.abs(gap - start) > 10 + block.length && company(gap, 0) >= most) return true; return false }
-    if (most * 2 > total && kept.filter(sum => sum === most).length === 1 && (score(start) === total || !vacant())) return at(start === from ? 'same' : 'moved', start)
+    if (most * 2 > total && kept.filter(sum => sum === most).length === 1 && (score(start) === total || !vacant(start, most))) return at(start === from ? 'same' : 'moved', start)
   }
   const loose = findLoosely(lines, block, item.cut)
   if (!found.length) return loose.length === 1 && block.some(line => line.trim()) ? at('spaces', loose[0]) : { state: 'changed' }
@@ -94,6 +94,7 @@ export function place(lines, item, isOriginal) {
   if (top.length > 1) return doubt
   // One of several copies is gone: only an untouched neighbourhood tells which one is left.
   if (found.length < item.copies) return total && matching(top[0]).length === near.length ? at('moved', top[0]) : doubt
+  if (best && best < total && vacant(top[0])) return { state: 'changed' }
   return mostly(top[0]) || (item.copies === 1 && (best || !near.length)) ? at('moved', top[0]) : doubt
 }
 

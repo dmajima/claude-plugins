@@ -26,6 +26,26 @@ const md = '# Shipping\n\n## Free\n\nMembers and guests differ.\n\nDetails follo
 const xml = '<configuration>\n  <appSettings>\n    <add key="A" value="1" />\n    <add key="FreeLimit" value="5000" />\n    <add key="B" value="2" />\n  </appSettings>\n</configuration>\n'
 const sh = '#!/bin/sh\nset -e\necho one\necho two\necho three\n./deploy.sh production\n'
 
+// A quotation whose value is hidden looks like its neighbours. The seal tells which one it was: here the line `original`.
+test('the seal finds a line with a hidden value, unless another value stands in its old place', () => {
+  const head = ['first: a', 'second: b', 'third: c'], tail = ['fourth: d', 'fifth: e', 'sixth: f'], key = 'key: ****', text = [...head, key, ...tail], item = { lines: [4, 4], excerpt: key, ...describe('a.yml', text, text, [4, 4], key) }, found = (lines, original) => { const { state, lines: at } = place(lines, item, start => start === original); return [state, at?.[0]] }
+  const other = n => Array.from({ length: n }, (_, i) => `other${i}: ${i}`)
+  // The same line went to another place, and another value came into the old one.
+  assert.deepEqual(found([...text, ...other(4), key], 12), ['same', 4])
+  // Nothing of the old neighbours is left. Then only the seal can tell, and it does.
+  assert.deepEqual(found([...other(1), key, ...other(5), key, ...other(2)], 8), ['moved', 8]); assert.notEqual(found([...other(1), key, ...other(5), key, ...other(2)], 0)[0], 'moved')
+  // The line itself has moved with all of its neighbours.
+  assert.deepEqual(found([...other(3), ...text, key], 7), ['moved', 7])
+})
+
+test('a line that was taken away here and added to a similar block elsewhere has not moved there', () => {
+  const block = (name, retry, line = []) => [name + ':', '  host: db.internal', '  port: 1433', ...line, '  timeout: 30', '  retry: ' + retry], free = '  free: 5000', other = Array.from({ length: 14 }, (_, i) => `other${i}: ${i}`)
+  const text = [...block('production', 3, [free]), ...other, ...block('staging', 4)], item = { lines: [4, 4], excerpt: free, ...describe('a.yml', text, text, [4, 4], free) }
+  assert.notEqual(place([...block('production', 3), ...other, ...block('staging', 4, [free])], item).state, 'moved')
+  // With the whole block it has.
+  const moved = place([...other, ...block('production', 3, [free]), ...block('staging', 4)], item); assert.deepEqual([moved.state, moved.lines[0]], ['moved', 18])
+})
+
 test('what else decides the meaning of a quoted line is told when it changes', () => says([
   // An earlier way out, another condition above "else", a mark on the method, a line that prepares the value.
   ['a.cs', cs, '5000m', put('            var tax', '            if (Campaign.IsActive) return 0m;')], ['a.cs', cs, '5000m', put('        public decimal Fee', '        [Authorize]')], ['a.cs', cs, '5000m', text => text.replace('total * tax', 'total')],
