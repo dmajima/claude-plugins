@@ -37,9 +37,10 @@ export function openMemory(saved = null) {
     // What was learned by this command, and where a text holds something of it
     fresh, recent(text) { if (copy.size !== fresh.size) copy = new Map(fresh); return placesOf(copy, text, memory.isName) },
     // Remember what one line hides, wherever its words stand from now on. `ranges` tell where, and `tied` where only what belongs to a name is hidden, because a word that merely stands beside one may be anything.
-    learn(path, raw, ranges, tied = ranges) {
+    // `common`: the words that the same file uses for something else as well.
+    learn(path, raw, ranges, tied = ranges, common = () => null) {
       if (!ranges.length && !isEnvFile(path)) return
-      for (const [value, isWeak] of valuesIn(path, raw, ranges, tied)) keep(value, isWeak)
+      for (const [value, isWeak] of valuesIn(path, raw, ranges, tied)) if (!common()?.has(value)) keep(value, isWeak)
       // An environment file is hidden as a whole, and most of its lines are no secret.
       if (isEnvFile(path)) return
       const row = raw.trim(), indent = raw.indexOf(row), known = lines.get(row.length) ?? new Map(), mark = mac('line\0' + row)

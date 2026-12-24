@@ -1,7 +1,7 @@
 // Hide secrets in a text. secrets.mjs judges names and values, spans.mjs knows where the two stand together.
 import { readFileSync, statSync } from 'node:fs'
 import { decode, hideValues, isEnvFile } from './files.mjs'
-import { isSecret, isSpelled, isWords, looksMade } from './secrets.mjs'
+import { isSecret, isSpelled, isWords, keyword, looksMade } from './secrets.mjs'
 import { findSpans, isTable, speaksSecret } from './spans.mjs'
 export { isTable, speaksSecret as hasSecret }
 
@@ -142,6 +142,13 @@ const isNotable = value => (value.length >= 8 && !isWord(value) && !isName(value
 // The value of a name: true when it is hidden only where it stands as a word of its own, false when it is hidden inside of other words as well, undefined when it says too little.
 const weakness = value => !isSecret(3, value) || isNothing(value) ? undefined : isPeculiar(value) && value.length >= 8 && !isMail(value) ? false : isPeculiar(value) || isNotable(value) ? true : undefined
 const bare = word => isSecret(3, word) ? word.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '') : word
+// The words that settings hold under ordinary names, such as MYSQL_DATABASE: shop_app. A password that is the same word gives nothing away there, and nobody could read the rest without them.
+export function commonIn(rows) {
+  const found = new Set()
+  for (const row of rows) for (const { groups: { name, value } } of [...row.matchAll(/^\s*(?:-\s+)?(?:export\s+)?["']?(?<name>[\w.$-]{2,100})["']?\s*(?:=>|[:=])\s*["']?(?<value>[^\s"'#,;]{2,100})["']?\s*,?\s*(?:#.*)?$/g), ...row.matchAll(/\b(?:name|key)\s*=\s*["'](?<name>[^"']{2,100})["']\s+value\s*=\s*["'](?<value>[^\s"']{2,100})["']/gi)]) if (!keyword.test(name) && !isMixture(value)) found.add(value)
+  return found
+}
+
 // The values of one line that are secrets wherever they stand, each with its weakness: those that belong to a name, and those that nobody writes by hand. A word that merely stands beside a name may be anything.
 // `ranges` tell where the line hides something, `tied` where only what belongs to a name is hidden.
 export function valuesIn(path, raw, ranges, tied) {

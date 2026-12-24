@@ -176,6 +176,13 @@ describe('what turns out to be a secret after it was recorded', { concurrency: 6
     put(root, 'src/a.js', code(second)); const out = await t.do('recheck') + await t.do('history', '--since', 'E1') + await t.add({ scans: [{ id: 'S1' }], evidence: [quote('E2', 'src/a.js', '1-3', 'connect')] }); assert.ok(!out.includes(second)); assert.ok(!kept().includes(second)); assert.match(out, /^ {2}~ src\/a\.js:2 return open\('\*{4}', limit\) \(a hidden value in it changed\)$/m)
     put(t.dir, 'inputs/users.txt', `id  name  ${P}\n--- ----- ------------\n` + Array.from({ length: 700 }, (_, i) => `${100 + i} bob   ${i === 600 ? third : 'x'.repeat(12)}\n`).join('')); await t.add({ evidence: [{ ...quote('E3', 'inputs/users.txt', 603, 'bob'), kind: 'data', origin: 'ops' }] }); assert.equal(t.ledger().evidence[2].excerpt, '700 bob   ****')
   })
+  test('a password that is an ordinary word of the same settings leaves these readable, and people may look for ordinary words', async () => {
+    const compose = value => `db:\n  environment:\n    MYSQL_DATABASE: shop_app\n    MYSQL_USER: shop_app\n    MYSQL_${P.toUpperCase()}: ${value}\n`, root = project({ 'compose.yml': compose('shop_app'), 'init.sql': "GRANT ALL ON shop_app.* TO 'shop_app'@'%';\n", 'b.yml': compose('shop_app9x'), 'users.txt': 'admin and shop_app\n', '.env': `DB_${P.toUpperCase()}=admin1234\n` }), t = await open(root)
+    await t.add(notes({ evidence: [quote('E1', 'compose.yml', '1-5', 'MYSQL'), quote('E2', 'init.sql', 1, 'GRANT')], claims: [{ id: 'C1', q: 'Q1', text: 'The database is shop_app', supports: ['E1'] }], scans: [{ id: 'S1', q: 'Q1', find: 'shop_app' }, { id: 'S2', q: 'Q1', find: 'admin' }] }))
+    assert.deepEqual(t.ledger().evidence.map(e => e.excerpt), [compose('****').trimEnd(), "GRANT ALL ON shop_app.* TO 'shop_app'@'%';"])
+    // The whole of it, or most of what nobody would say by chance, is still refused.
+    for (const find of ['admin1234', 'min1234', 'shop_app9x']) await t.reject(/the search words hold a value that is hidden as a secret|scans\[0\]\.find: looks like a secret value/, { scans: [{ id: 'S9', q: 'Q1', find }] })
+  })
   test('the words of a person and of a request are kept with the value hidden, and a sentence about them is refused', async () => {
     const root = project({ 'conf.yml': `${P}: ${strong}\n` }), t = await open(root), told = { id: 'E2', kind: 'person', who: 'operator', when: '2026-12-25', quote: `It runs with ${strong} since May`, fact: 'It runs since May' }
     await t.reject(/evidence\[1\]\.fact: looks like a secret value/, notes({ evidence: [quote('E1', 'conf.yml', 1, P), { ...told, fact: `It runs with ${strong}` }] }))

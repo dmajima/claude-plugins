@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { commentsIn } from './comments.mjs'
 import { anyText, CLOSED, contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, readFile, unify } from './files.mjs'
-import { cutOut, spansOf, valuesIn, veilRows } from './mask.mjs'
+import { commonIn, cutOut, spansOf, valuesIn, veilRows } from './mask.mjs'
 import { contextOf, fileOf, isVeiled, scopeOf } from './outline.mjs'
 import { secretsOf } from './place.mjs'
 import { isWords } from './secrets.mjs'
@@ -250,11 +250,11 @@ export function runAll(repo, jobs, listing, known = []) {
         const text = shorten(shown[n], jobs[i].spec)
         // The search words must not say what is hidden beside them. An ordinary word may be searched for, although it may be somebody's password as well.
         const behind = () => (isEnvFile(path) ? spansOf(lines[n], { path: 'a.txt', tied: true }) : page.tied()[n].map(range => lines[n].slice(...range))).filter(value => !isWords(value, 1))
-        if (shown[n] !== lines[n] && [...valuesIn(path, lines[n], ranges[n], page.tied()[n]).keys(), ...behind()].some(value => spells(jobs[i].spec, value))) result.secret ??= `${path}:${n + 1}`
+        if (shown[n] !== lines[n] && [...valuesIn(path, lines[n], ranges[n], page.tied()[n]).keys(), ...behind()].some(value => !page.common().has(value) && spells(jobs[i].spec, value, page.common()))) result.secret ??= `${path}:${n + 1}`
         // Two searches cut a long line differently. The mark says that it is the same line.
         const hit = { path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), ...(likes.get(shown[n].trim()).length > 1 && { unit: contextOf(lines, [n + 1, n + 1], path).unit }), file: whole, code: rest, ...(silent.has(n) && { comment: true }), ...(text !== lines[n].trim() && known.memory && { seal: known.memory.seal(lines[n].trim()) }), ...(veil && { veil }) }
         // No copy of the hit and no file gets these: the line with everything in it, and what has to be remembered of it.
-        Object.defineProperties(hit, { raw: { value: lines[n].trim() }, learn: { value: () => { if (shown[n] !== lines[n]) known.memory?.learn(path, lines[n], ranges[n], page.tied()[n]) } } })
+        Object.defineProperties(hit, { raw: { value: lines[n].trim() }, learn: { value: () => { if (shown[n] !== lines[n]) known.memory?.learn(path, lines[n], ranges[n], page.tied()[n], page.common) } } })
         result.hits.push(hit)
       }
     }
@@ -274,18 +274,18 @@ export const isUntouched = (repo, commit, path, today) => { const { then, now } 
 function pageOf(path, text, known) {
   const lines = text.split('\n')
   const hide = tied => { const { shown, ranges } = veilRows(isEnvFile(path) ? hideValues(text) : text, { path, known, tied }); return { shown, ranges } }
-  let details, tied
+  let details, tied, common
   return {
     lines,
     details: () => details ??= { lines, ...hide(false), copies: countCopies(lines), silent: commentsIn(path, lines), ...fileOf(lines, path), veil: known.memory && isVeiled(lines, path) ? known.memory.seal(secretsOf(path, text)) : undefined },
-    tied: () => tied ??= hide(true).ranges
+    tied: () => tied ??= hide(true).ranges, common: () => common ??= commonIn(lines)
   }
 }
 
-// Words that hold most of a hidden value give it away. The ledger must not keep them as a search.
-function spells({ find, regex }, value) {
+// Words that hold most of a hidden value give it away. The ledger must not keep them as a search. One ordinary word gives little away, and people look for it: "admin" in "admin1234".
+function spells({ find, regex }, value, common) {
   const hidden = value.toLowerCase(), words = find !== undefined ? [find.trim()] : regex.replace(/\\([^\w\s])/g, '$1').split(/[\\^$.*+?()[\]{}|\s]+/)
-  return words.map(word => word.toLowerCase()).some(word => word.includes(hidden) || (word.length >= 4 && word.length * 2 >= hidden.length && hidden.includes(word)))
+  return words.filter(word => !common.has(word)).map(word => word.toLowerCase()).some(word => word.includes(hidden) || (word.length >= 4 && word.length * 2 >= hidden.length && hidden.includes(word) && !(/^[a-z]+$/.test(word) && isWords(word))))
 }
 
 // Tell equal lines of one file apart by their order.
