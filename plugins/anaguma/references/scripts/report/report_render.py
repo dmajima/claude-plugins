@@ -3,7 +3,7 @@
 #   summary.md（要約。共有しやすい形。コード・所在・再現手順を含めない。50 行以内）と、detail.md（詳細。取扱注意。受託側の手元の
 #   記録と理由コードも載せる）と、HTML（Report_{対象の名前}_yyyyMMdd.html。顧客への報告とエンジニアの確認に使う。report_html.py）を
 #   作る。台帳は変えない（実行記録に report_rendered の出来事を 1 行足すだけ）
-# - 3 つのファイルは、同じ章立てと節の名前を使う（outline.py: 1 総括 → 2 診断の概要 → 3 指摘一覧 → 4 指摘の詳細 → 5 診断範囲 → 付録）。
+# - 3 つのファイルは、同じ章立てと節の名前を使う（outline.py: 1 総括 → 2 診断の概要 → 3 診断結果 → 4 指摘の詳細 → 5 診断範囲 → 付録）。
 #   要約は、その中の 5 つの節の抜き出し
 # - 指摘は、同じ内容（観点か依存のパッケージ）を 1 つの親にまとめ、該当箇所を子として並べる（集約は grouping.py、中身は
 #   findings.py）。件数は、指摘（親）・該当箇所（子）・指摘 ID（台帳の 1 件ごと）の 3 つを、どれの数か分かるように書く
@@ -113,7 +113,7 @@ ACTIVE_STATES = grouping.ACTIVE_STATES
 RESULT_ORDER = ("resolved", "partial", "unresolved", "indeterminate", None)  # 再確認の結果を並べる順（None は、判定の記録なし）
 CONTRACT_ITEMS = ("個人データの扱い", "契約終了時の返却と削除")  # scope/consent.py の contract_warnings の項目名
 COMPACT_ROWS = 4  # 要約を詰めるときの、診断していない範囲の表の行の数（残りは件数）
-CHAPTER_NOTE = "章の番号（「3 指摘一覧」など）は、HTML の報告書のもの"  # 要約だけを読む人への、章の指す先
+CHAPTER_NOTE = "章の番号（「3 診断結果」など）は、HTML の報告書のもの"  # 要約だけを読む人への、章の指す先
 
 # ---- 固定の文（固定文の ID を持たない、本モジュールの決まった言い回し）----
 
@@ -1312,7 +1312,7 @@ class Report(sections.ReportSections):
         )
 
     def listed_contents(self):
-        """指摘の一覧の 2 つの組 [(組の名前, 指摘の並び)]"""
+        """指摘一覧の 2 つの組 [(組の名前, 指摘の並び)]"""
         return list(zip(sections.LIST_GROUPS, ([content for content in self.contents if not content.waiting], [content for content in self.contents if content.waiting])))
 
     def list_lines(self):

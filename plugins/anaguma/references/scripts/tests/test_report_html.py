@@ -151,7 +151,7 @@ class Structure(HtmlCase):
         self.assertEqual((text.count(accepted_too), text.count("指摘は 0 件です。")), (2, 4))
         self.assertEqual(map_rows(page), [("受容", 1, [])])
         self.assertIn("確度が「追跡済み」以上で、対応が必要な指摘は 0 件です。", text)
-        self.assertIn('<a href="#closed">「3 指摘一覧」の「受容・撤回した指摘」</a>', page)
+        self.assertIn('<a href="#closed">「3 診断結果」の「受容・撤回した指摘」</a>', page)
 
     def test_print_contents_mark_the_tentative_findings(self):
         """印刷用の目次でも、推定だけの指摘が見分けられる"""
@@ -424,7 +424,7 @@ class Summary(HtmlCase):
     def test_recommendations_and_the_rest_add_up(self):
         """優先対応事項と、このほかの指摘を合わせると、「対応が必要な指摘」のちょうど全部になる（推定だけの指摘も落とさず、重ねない）。要約も同じ"""
         more = [{"n": 10 + index, "path": "src/x%d.py" % index, "viewpoint": viewpoint, "level": "medium"} for index, viewpoint in enumerate(("VP-ASW-03", "VP-ASW-04", "VP-ASW-06"))]
-        where = '該当箇所は<a href="#list">「3 指摘一覧」の「指摘の一覧」</a>にあります。</p>'
+        where = '該当箇所は<a href="#list">「3 診断結果」の「指摘一覧」</a>にあります。</p>'
         for findings, waiting in ((MIXED, 1), (MIXED + more, 1), (MIXED[:1], 0), ([MIXED[1]], 1)):
             with self.subTest(findings=len(findings)):
                 envelope, page, _detail, _reader, _fixture = self.render({"asset": "self", "findings": findings})

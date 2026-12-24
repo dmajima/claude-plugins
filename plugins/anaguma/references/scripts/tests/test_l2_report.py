@@ -31,7 +31,7 @@ from core import fixedtext, knowledge, safe_io  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
 from ledger import state_map  # noqa: E402
 
-PARTS = ["## 1 総括", "## 2 診断の概要", "## 3 指摘一覧", "## 4 指摘の詳細", "## 5 診断範囲", "## 付録"]
+PARTS = ["## 1 総括", "## 2 診断の概要", "## 3 診断結果", "## 4 指摘の詳細", "## 5 診断範囲", "## 付録"]
 SUMMARY_FT = ("FT-F2", "FT-R1", "FT-R2", "FT-C1", "FT-C2", "FT-C3")
 DETAIL_FT = ("FT-F1", "FT-R1", "FT-R2", "FT-C1", "FT-C2", "FT-C3")
 TARGET_FILES = ("app.py", "web.py", "lib/util.py", "service.py", "requirements.txt")

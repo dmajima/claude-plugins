@@ -1,7 +1,7 @@
 # HTML の報告書（Report_{対象の名前}_yyyyMMdd.html）
 # - 顧客への報告とエンジニアの確認の両方に使う 1 ファイル。中身は詳細（detail.md）と同じ部品（findings.py・sections.py）から作る。
 #   Markdown の変換はしない（台帳の値から直接組み立てる）
-# - 構成: 表紙 → outline.py の章立て（1 総括 → 2 診断の概要 → 3 指摘一覧 → 4 指摘の詳細 → 5 診断範囲 → 付録）。章と節の名前は詳細・要約と
+# - 構成: 表紙 → outline.py の章立て（1 総括 → 2 診断の概要 → 3 診断結果 → 4 指摘の詳細 → 5 診断範囲 → 付録）。章と節の名前は詳細・要約と
 #   同じ。追従する目次から、どの章・節・指摘にも移れる。黙って省かない: 優先対応事項に入らない指摘の数・推定の該当箇所・絞り込み中である
 #   ことを必ず示し、印刷では隠した物も出す
 # - 顧客に渡す形なので、診断担当者だけが使う物（理由コード・検証 7 問の結果・観点表の説明文・受託側の手元の記録）は入れない（詳細にある。
@@ -492,7 +492,7 @@ class Page(object):
         title = outline.section("criteria")
         return self._flow(items[:at], title) + '<div class="scroll"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, rows) + self._flow(items[at + 1 :], title)
 
-    # ---- 3 指摘一覧 ----
+    # ---- 3 診断結果 ----
 
     def _counts(self):
         """件数の内訳: 重大度 × 状態の表（該当箇所の数）と、数の読み方"""
@@ -545,7 +545,7 @@ class Page(object):
         return "tentative" if spot.confidence == "tentative" or findings_mod.need_of(spot.spot) == findings_mod.NEED_CONFIRM else "confirmed"
 
     def _index(self):
-        """指摘の一覧: 絞り込みと、指摘（親）の行の中に該当箇所（子）を並べた表"""
+        """指摘一覧: 絞り込みと、指摘（親）の行の中に該当箇所（子）を並べた表"""
         r = self.r
         if not r.contents:
             return "<p>指摘は 0 件です。%s%s（%sを参照）。</p>" % (self._line(r.accepted_sentence()), self._line(NOTHING_LEFT), self._see("limits"))

@@ -259,9 +259,9 @@ class Detail(unittest.TestCase):
         output.configure(sanitizer=None)
 
     def test_list_shows_full_titles_and_places(self):
-        """指摘の一覧の題名と所在を省略しない（指示 5）"""
+        """指摘一覧の題名と所在を省略しない（指示 5）"""
         _env, _summary, detail, ids = render({"asset": "self", "findings": [{"n": 1, "path": LONG_PATH, "line": [120, 135], "viewpoint": "VP-IPA20-06"}]})
-        listing = part(detail, "## 3 指摘一覧", "## 4")
+        listing = part(detail, "## 3 診断結果", "## 4")
         self.assertNotIn(mask.ELLIPSIS, listing)
         self.assertIn("| **1** | **アプリケーションのログの不足**（該当箇所 1 か所。対応: 修正／次のリリースまで／開発担当者） | High | 追跡済み 1 | 未対応 1 |", listing)
         self.assertIn("| 1-1 | %s（120〜135 行）・%s | High | 追跡済み | 未対応 |" % (LONG_PATH.replace("_", "\\_"), ids[0]), listing)
@@ -275,7 +275,7 @@ class Detail(unittest.TestCase):
             {"n": 2, "area": "deps", "viewpoint": "VP-INC-FW-01", "path": LONG_PATH, "line": [3, 3], "package": package},
         ]
         _env, _summary, detail, ids = render({"asset": "self", "findings": findings_spec})
-        listing = part(detail, "## 3 指摘一覧", "## 4")
+        listing = part(detail, "## 3 診断結果", "## 4")
         self.assertNotIn(mask.ELLIPSIS, listing)
         rows = (
             (1, consequences.name_of("VP-INC-AI-05"), LONG_PATH + "（120〜135 行）"),
@@ -398,7 +398,7 @@ class Detail(unittest.TestCase):
         package_title = "依存 %s（npm）の既知の脆弱性"
         titles = ["SQL インジェクション", package_title % "high-kev", package_title % "high-epss", consequences.name_of(XSS), consequences.name_of(ERRORS), package_title % "low-kev"]
         self.assertEqual([line.split(" ", 3)[3] for line in detail.split("\n") if line.startswith("### 指摘 ") and line[7].isdigit()], [mask.inline(title) for title in titles])
-        rows = [line.split(" | ") for line in part(detail, "### 指摘の一覧", "### ").split("\n") if line.startswith("| **")]
+        rows = [line.split(" | ") for line in part(detail, "### 指摘一覧", "### ").split("\n") if line.startswith("| **")]
         self.assertEqual([row[2] for row in rows], ["Critical", "High", "High", "High", "Medium", "Low"])
         self.assertEqual(["か所。KEV 掲載。対応: " in row[1] for row in rows], [False, True, False, False, False, True])
         heads = [line for line in summary.split("\n") if line[:3] in ("1. ", "2. ", "3. ")]
@@ -413,7 +413,7 @@ class Detail(unittest.TestCase):
         self.assertIn("\n3. 指摘 3", summary)
         self.assertNotIn("\n4. ", summary)
         names_ = [consequences.name_of(vid) for vid in views]
-        where = "該当箇所は「3 指摘一覧」の「指摘の一覧」にあります。"
+        where = "該当箇所は「3 診断結果」の「指摘一覧」にあります。"
         todo = "修正／次のリリースまで／開発担当者"
         self.assertIn("- このほか、対応が必要な指摘が 2 件あります: 指摘 4「%s」（%s）、指摘 5「%s」（%s）。%s" % (names_[3], todo, names_[4], todo, where), summary)
         self.assertIn("- " + consequences.caveat(), summary)
@@ -451,7 +451,7 @@ class Detail(unittest.TestCase):
         for given, expected in rows:
             with self.subTest(given=given):
                 detail = render({"asset": "self", "findings": [dict(given, n=1)]})[2]
-                self.assertIn("対応: %s） |" % ("／".join(expected) if expected else "不要"), part(detail, "### 指摘の一覧", "### "))
+                self.assertIn("対応: %s） |" % ("／".join(expected) if expected else "不要"), part(detail, "### 指摘一覧", "### "))
                 parent = part(detail, "### 指摘 1 ", "## 5")
                 for head, value in zip(findings.HANDLING_HEADS, expected or ()):
                     self.assertIn("| %s | %s |" % (head, value), parent)
@@ -599,7 +599,7 @@ class Detail(unittest.TestCase):
         kinds = ({}, {"confidence": "tentative"}, pending, dict(pending, confidence="tentative"), fixed)
         _env, summary, detail, _ids = render({"asset": "self", "findings": [dict(kind, n=n, path="src/%d.py" % n) for n, kind in enumerate(kinds, 1)]})
         needed = "未対応 1・未対応（推定）1・修正確認待ち 1・修正確認待ち（推定）1"
-        self.assertIn(" | %s・修正確認済み 1 |\n" % needed, part(detail, "### 指摘の一覧", "### "))
+        self.assertIn(" | %s・修正確認済み 1 |\n" % needed, part(detail, "### 指摘一覧", "### "))
         self.assertIn("\n| 状態 | %s・修正確認済み 1 |\n" % needed, detail)
         self.assertIn("（状態の内訳: %s）。" % needed, summary)
         rows = re.findall(r"\n\| ([^|]+) \| 1 か所 \| High 1 \|(?=\n)", summary)

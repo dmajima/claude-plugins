@@ -94,7 +94,7 @@ class Markdown(unittest.TestCase):
 
     def test_places_in_the_report(self):
         """章か節を指す文は、章立ての名前から作る"""
-        self.assertEqual(parts.markdown([parts.See("一覧は", "index", "を参照してください。")]), ["- 一覧は「3 指摘一覧」を参照してください。"])
+        self.assertEqual(parts.markdown([parts.See("一覧は", "index", "を参照してください。")]), ["- 一覧は「3 診断結果」を参照してください。"])
 
 
 class Outline(unittest.TestCase):
@@ -108,7 +108,7 @@ class Outline(unittest.TestCase):
         self.assertEqual([chapter[1] for chapter in outline.CHAPTERS], ["1", "2", "3", "4", "5", ""])
         self.assertEqual([title for title in titles if any(mark.isdigit() for mark in title)], [])
         self.assertEqual([name for name in outline.DIGEST if name not in names], [])
-        self.assertEqual(outline.point("index"), "「3 指摘一覧」")
+        self.assertEqual(outline.point("index"), "「3 診断結果」")
         self.assertEqual(outline.point("appendix"), "「付録」")
         self.assertEqual(outline.point("limits"), "「5 診断範囲」の「診断していない範囲と制約」")
 

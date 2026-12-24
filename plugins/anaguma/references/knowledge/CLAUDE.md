@@ -33,7 +33,7 @@
 | audit-config | `viewpoints.json` の `areas` に `config` を含む項目 | 設定監査 P1 の区分は `p1` の欄。P2 の 2 観点（バックアップの分離・ログの保全）は IaC・設定ファイルがある場合だけ |
 | audit-deps | `compromised.json`（持ち主の判定で「使う」となった項目だけ。0.1.0 は npm と PyPI の 5 件）、`viewpoints.json` の `areas` に `deps` を含む項目 | 名前と版の完全一致と、照会の結果に出た `identifiers` の ID で侵害版として扱う（照合はスクリプトが行う）。期限切れでも使う。一覧と一致しないことは侵害版が無いことを意味せず、依存の勧告の照会は別に働く（一致しないことを「侵害版なし」と書かない） |
 | audit-retest | `dynamic-classes.json`、`viewpoints.json` の `coverage_scope` が `retest` の項目 | `common_preconditions` と各クラスの `extra_conditions` を満たさなければ未実施（理由コード） |
-| audit-report | `viewpoints.json` の全項目、`viewpoints-incidents.json`（事案・出典・関連タグ）、`standards.json`、各資産の鮮度の欄 | `coverage_scope` が `fixed_note` の項目は、報告書の「リポジトリの内容から判定できない項目」に出し、指摘の一覧の行にしない |
+| audit-report | `viewpoints.json` の全項目、`viewpoints-incidents.json`（事案・出典・関連タグ）、`standards.json`、各資産の鮮度の欄 | `coverage_scope` が `fixed_note` の項目は、報告書の「リポジトリの内容から判定できない項目」に出し、指摘一覧の行にしない |
 | 指摘の検証 | 指摘の根拠の ID に当たる `viewpoints.json`・`standards.json` の行（事案の ID は `viewpoints-incidents.json`） | 数値・ID・版・引用は JSON の値をそのまま使い、作らない |
 | maintain-references | `sources.json`（`auto_check` が true で `use` が適合・条件付き適合・参考のみの項目の `fetch_urls`）、`compromised.json` の `check_urls`、全資産の鮮度の欄 | 取得は refresh_net だけ。HTML・PDF の出典は手動確認の枠。保留・不採用の出典は取得しない。自動点検の範囲と更新の手順は `maintenance.md` |
 
