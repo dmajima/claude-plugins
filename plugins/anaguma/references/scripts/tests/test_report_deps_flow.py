@@ -113,7 +113,7 @@ class DepsFlow(ingest.IngestBase):
         bad += [(REQUIREMENTS, "telnyx", "4.87.1", name, "critical") for name in ("CMP-20", TELNYX)]
         plain = [(ADMIN, "debug", "4.4.2", COMMON, "medium"), (WEB, "debug", "4.4.2", COMMON, "medium"), (WEB, "debug", "4.4.1", COMMON, "medium"), (REQUIREMENTS, "requests", "2.19.0", KNOWN, "high")]
         self.assertEqual(sorted(found), sorted(bad + plain))
-        self.assertNotIn("指摘になっていない", summary + detail)
+        self.assertNotIn("指摘に入っていない", summary + detail)
         # 侵害された版（重さが同じなら、取り込んだ順）→ KEV に載ったもの
         heads = [line.partition(" 依存 ")[2] for line in detail.split("\n") if line.startswith("### 指摘 ")]
         self.assertEqual(heads, ["telnyx（PyPI）の侵害された版（悪性のコードの報告）", "debug（npm）の侵害された版（悪性のコードの報告）", "requests（PyPI）の既知の脆弱性"])
@@ -121,7 +121,7 @@ class DepsFlow(ingest.IngestBase):
     def test_omitted_matches_are_told(self):
         """担当が書き落とした依存は、侵害された版と分かる形で知らせ、診断範囲を完了にしない"""
         summary, _detail = self.answer(skip=(("debug", ADMIN), ("telnyx", REQUIREMENTS)))
-        told = "指摘になっていない依存 2 件の確認（debug 4.4.2（侵害された版。%s）、telnyx 4.87.1（侵害された版。%s））。対応の目安: 直ちに。" % (ADMIN, REQUIREMENTS)
+        told = "指摘に入っていないものがある依存 2 件の確認（debug 4.4.2（侵害された版。%s）、telnyx 4.87.1（侵害された版。%s））。対応の目安: 直ちに。" % (ADMIN, REQUIREMENTS)
         self.assertIn(told, summary)
         self.assertIn("- 診断範囲: 未完了。", summary)
 

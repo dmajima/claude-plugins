@@ -93,6 +93,7 @@ PACKET_MAX_FILES = 40
 PACKET_MAX_BYTES = 256 * 1024
 PACKET_MAX_CANDIDATES = 60
 DEPS_MAX_PACKAGES = 40
+DEPS_MAX_ITEMS = 250  # 1 packet の、担当が書く件数の目安（1 回の出力の上限の半分）
 VERIFY_MAX_ITEMS = 20
 LIST_MAX = 200
 DEFAULT_LIMITS = {
@@ -352,14 +353,24 @@ def plan_deps_packets(deps_doc, results_doc, limits=None):
                                                "advisories": [], "compromised": []})
             if match["entry_id"] not in record["compromised"]:
                 record["compromised"].append(match["entry_id"])
-            if key not in locations and match.get("path"):
-                locations[key] = [{"path": match.get("path"), "line": match.get("line")}]
+            # 社内の取得元・同梱など、照会しない記録の分も、所在に足す（公開の分だけでは、担当がその lockfile を見ない）
+            places = locations.setdefault(key, [])
+            if match.get("path") and all(place.get("path") != match["path"] for place in places):
+                places.append({"path": match["path"], "line": match.get("line")})
     ordered = []
     for key in sorted(packages, key=lambda k: tuple("" if part is None else str(part) for part in k)):
         record = packages[key]
         record["locations"] = locations.get(key, [])
         ordered.append(record)
-    chunks = [ordered[i:i + limits["deps_packages"]] for i in range(0, len(ordered), limits["deps_packages"])]
+    chunks, size = [], 0
+    for record in ordered:
+        # 担当は、勧告と侵害版の一致を、lockfile ごとに 1 件書く。1 回の出力の上限（ledger の MAX_ITEMS）を超えないように分ける
+        need = (len(record["advisories"]) + len(record["compromised"])) * max(1, len(set(place.get("path") for place in record["locations"])))
+        if not chunks or len(chunks[-1]) >= limits["deps_packages"] or size + need > DEPS_MAX_ITEMS:
+            chunks.append([])
+            size = 0
+        chunks[-1].append(record)
+        size += need
     return [{"area": "deps", "packages": chunk} for chunk in chunks]
 
 

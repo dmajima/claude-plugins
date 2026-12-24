@@ -7,7 +7,7 @@
 # - 判定の記録（台帳の取り込み）が無い項目は未判定 → not_performed（undetermined）。blocked の記録は not_performed（blocked）
 # - 取り込みの終わっていない packet（発行したのに結果を台帳に取り込んでいない）の観点には、報告書（report_render）が
 #   blocked（not_ingested）の記録を足す。ほかの packet の clean があっても「異常なし」にしない（上限の limit_exceeded と同じ形）。
-#   照合では勧告か侵害版の一覧に当たったのに、指摘の記録が無い依存があるときの、依存の観点も同じ（unrecorded）
+#   照合では勧告か侵害版の一覧に当たったのに、指摘に入っていない依存があるときの、依存の観点も同じ（unrecorded）
 # - LLM が提案した除外（not_applicable・out_of_scope）は blocked として受け取る（取り込みの側で変換する）
 # - 対象外（not_applicable）はスクリプトが範囲の規則で決めて、呼び手が not_applicable に渡す
 # - retest でだけ使う観点（coverage_scope が retest）は audit の閉包に入れず、other_mode に件数を出す
@@ -47,7 +47,7 @@ REASON_LABELS = {
     "llm_exclusion": "エージェントの除外の提案（スクリプトの範囲の規則で決めていない）",
     "limit_exceeded": "診断全体の上限で未完了",
     "not_ingested": "取り込みの終わっていない packet",
-    "unrecorded": "照合では当たったのに、指摘の記録が無い依存がある",
+    "unrecorded": "照合では当たったのに、指摘に入っていない依存がある",
     "not_queried": "照会していない",
     "unverified_quote": "引用を対象の内容と照合できなかった",
     "finding_unverified": "「指摘あり」の記録に、照合できた指摘が無い",
@@ -60,7 +60,7 @@ REASON_LABELS = {
 DETERMINED = ("finding", "clean", "blocked")
 # 取り込みの終わっていない packet の未判定の理由の符号（report/report_render.py が packet の観点に足す）
 NOT_INGESTED = "not_ingested"
-UNRECORDED = "unrecorded"  # 依存の照合では当たったのに、指摘の記録が無い（同じく、報告書が依存の観点に足す）
+UNRECORDED = "unrecorded"  # 依存の照合では当たったのに、指摘に入っていない（同じく、報告書が依存の観点に足す）
 AREAS = ("static", "config", "deps")
 RELEASE_CURRENT = "0.1.0"
 RELEASE_OUT_OF_SCOPE = "範囲外"

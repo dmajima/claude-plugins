@@ -1534,8 +1534,11 @@ def _quoted_packages(entries, packet, rel, text, item, located):
     if len(packages) == 1:
         (key, pair), = packages.items()
         if places.get(key) and not _written_in(item["quote"], pair[0]):
-            # 引用が、勧告に当たらない別の版の記載など。packet の所在の行を示す
-            located = {"line_start": places[key][0], "line_end": places[key][0], "occurrences": 1}
+            # 引用が、勧告に当たらない別の版の記載など。packet の所在の行から、版が書いてある行まで（package-lock.json は次の行）を示す
+            first = places[key][0]
+            rows = text.split("\n")[first - 1 : first + 2]
+            last = next((first + index for index, row in enumerate(rows) if str(key[2]) in row), first)
+            located = {"line_start": first, "line_end": last, "occurrences": 1}
         return [pair + (located,)]
     for version in (True, False):
         written = [pair + (located,) for pair in packages.values() if _written_in(item["quote"], pair[0], version)]
@@ -1786,6 +1789,11 @@ def _keep_known(before, after, unsure):
     return after
 
 
+def withdrawn_by_ai(finding):
+    """検証の AI の判断で撤回した指摘か（人が受容の記録で誤検知と決めたものを除く。受容の期限が切れた後の撤回には、受容の記録が残ることがある）"""
+    return finding["state"]["value"] == "withdrawn" and (finding.get("suppression") or {}).get("kind") != "false_positive"
+
+
 def _merge_redetected(existing, draft, ingest):
     """同じ指紋の指摘の再検出: 所在・分析・修正案を新しくし、確度と重大度は下げない。
     修正確認済み・修正確認待ちは未対応に戻す（再発・修正の申告後も検出）。受容・誤検知はそのまま（悪性と報告された部品を、検証の AI が誤検知に
@@ -1812,7 +1820,7 @@ def _merge_redetected(existing, draft, ingest):
     merged["updated_at"] = ingest.now
     op = "update"
     # 検証の AI が誤検知にした後で、悪性と報告された部品と分かったものも、未対応に戻す（人が誤検知と決めたものはそのまま）
-    mistaken = merged["state"]["value"] == "withdrawn" and not merged.get("suppression") and severity.malicious(merged)
+    mistaken = withdrawn_by_ai(merged) and severity.malicious(merged)
     if merged["state"]["value"] in ("fixed", "fix_pending") or mistaken:
         _transition(merged, "open", "redetect", ingest.now, ingest.run_id)
         op = "transition"

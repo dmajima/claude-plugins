@@ -292,6 +292,32 @@ class Flow(unittest.TestCase):
         code, again = next_cmd(self.home)
         self.assertTrue(again["data"]["done"])
 
+    def test_deps_packets_fit_in_one_answer(self):
+        """担当は、勧告と侵害版の一致を、lockfile ごとに 1 件書く。1 packet の件数が、1 回の出力の上限を超えないように分ける（依存は 1 つも落とさない）。1 つの依存だけで
+        目安を超えるものは、それだけの packet にする"""
+        places = lambda count: [{"path": "p%02d/package-lock.json" % n, "line": 3} for n in range(count)]  # noqa: E731
+        many = [("a%02d" % n, 13, 1) for n in range(30)] + [("huge", 13, 30)] + [("z%02d" % n, 1, 1) for n in range(60)]
+        deps = {"public": [{"ecosystem": "npm", "name": name, "version": "1.0.0", "locations": places(count)} for name, count, _advisories in many]}
+        results = {"packages": [{"ecosystem": "npm", "name": name, "version": "1.0.0", "status": "ok", "advisories": [{"advisory_id": "GHSA-%04d" % n} for n in range(advisories)]}
+                                for name, _count, advisories in many]}
+        packets = work.plan_deps_packets(deps, results)
+        self.assertEqual([package["name"] for packet in packets for package in packet["packages"]], sorted(name for name, _count, _advisories in many))
+        for packet in packets:
+            need = sum(len(package["advisories"]) * len(package["locations"]) for package in packet["packages"])
+            self.assertLessEqual(len(packet["packages"]), work.DEPS_MAX_PACKAGES)
+            self.assertTrue(need <= work.DEPS_MAX_ITEMS or [package["name"] for package in packet["packages"]] == ["huge"], need)
+        from ledger import ledger
+        self.assertLess(work.DEPS_MAX_ITEMS, ledger.MAX_ITEMS)
+
+    def test_places_of_private_records(self):
+        """侵害版の一覧に当たった版が、公開の lockfile と、照会しない記録（社内の取得元・同梱など）の両方にあれば、どちらの所在も担当に渡す"""
+        name = {"ecosystem": "npm", "name": "debug", "version": "4.4.2"}
+        deps = {"public": [dict(name, locations=[{"path": "a/package-lock.json", "line": 3}])],
+                "compromised": [dict(name, entry_id="CMP-07", path="a/package-lock.json", line=3), dict(name, entry_id="CMP-07", path="b/package-lock.json", line=9)]}
+        (packet,) = work.plan_deps_packets(deps, None)
+        (package,) = packet["packages"]
+        self.assertEqual((package["compromised"], package["locations"]), (["CMP-07"], [{"path": "a/package-lock.json", "line": 3}, {"path": "b/package-lock.json", "line": 9}]))
+
     def test_need_intel_then_deps_packet(self):
         prepare(self.home, SAMPLE, query=True)
         next_cmd(self.home)

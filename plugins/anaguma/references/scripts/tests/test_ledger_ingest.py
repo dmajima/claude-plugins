@@ -387,8 +387,9 @@ class DepsVerifier(IngestBase):
         self.assertEqual((finding["state"]["value"], severity.level_of(finding)), ("open", "critical"))
         chosen = {"kind": "false_positive", "reason": "r", "approver_role": "a", "expires": "2027-01-01", "fingerprint": finding["fingerprint"], "source_sha256": "c" * 64,
                   "confirmed_at": support.iso(support.START)}
-        for suppression, expected in ((chosen, ("update", "withdrawn")), (None, ("transition", "open"))):
-            with self.subTest(by_person=suppression is not None):
+        # 受容の期限が切れた後に検証の AI が撤回したものは、受容の記録が残っていても、人が決めた誤検知ではない
+        for suppression, expected in ((chosen, ("update", "withdrawn")), (dict(chosen, kind="accepted"), ("transition", "open")), (None, ("transition", "open"))):
+            with self.subTest(suppression=(suppression or {}).get("kind")):
                 existing = dict(finding, suppression=suppression, state=dict(finding["state"], value="withdrawn"))
                 op, merged = ledger._merge_redetected(existing, finding, ledger._Ingest(self.env.deps, self.env.ctx(), self.env.run_id, "p0005", "dependency-analyst"))
                 self.assertEqual((op, merged["state"]["value"]), expected)
@@ -603,15 +604,17 @@ class DepsVersions(IngestBase):
         self.env.write_target("package-lock.json", body)
         known = {"ecosystem": "npm", "name": "axios", "version": "1.14.1", "advisories": [], "compromised": ["CMP-09"], "locations": [{"path": "package-lock.json", "line": 6}]}
         packet = {"agent": "dependency-analyst", "area": "deps", "viewpoint_ids": ["VP-INC-SC-01"], "advisory_ids": ["CMP-09"], "packages": [known]}
-        rows = ((top_quote, 6) for top_quote in ('"node_modules/axios": {\n      "version": "1.7.0"', '"version": "1.14.1"'))
-        rows = tuple(rows) + (('"version": "1.14.1",\n      "resolved": "https://registry.npmjs.org/axios/-/axios-1.14.1.tgz"', 7), ('"node_modules/a/node_modules/axios": {', 6))
-        for number, (quote, line) in enumerate(rows, 1):
+        rows = (
+            ('"node_modules/axios": {\n      "version": "1.7.0"', (6, 7)), ('"version": "1.14.1"', (6, 7)),  # 所在の行から、版の行まで
+            ('"version": "1.14.1",\n      "resolved": "https://registry.npmjs.org/axios/-/axios-1.14.1.tgz"', (7, 8)), ('"node_modules/a/node_modules/axios": {', (6, 6)),
+        )
+        for number, (quote, lines) in enumerate(rows, 1):
             with self.subTest(quote=quote):
                 name = "p%04d" % number
                 item = support.item("VP-INC-SC-01", "package-lock.json", quote, advisory_ids=["CMP-09"])
                 self.ingest(support.output_doc(name, [item], agent="dependency-analyst"), packet_id=name, packet=packet)
                 (finding,) = self.view()["findings"].values()
-                self.assertEqual((finding["location"]["package"]["version"], finding["location"]["line_start"]), ("1.14.1", line))
+                self.assertEqual((finding["location"]["package"]["version"], finding["location"]["line_start"], finding["location"]["line_end"]), ("1.14.1",) + lines)
 
     def test_versions_in_two_files(self):
         """別の lockfile にある別の版も、それぞれの版で残す（照会していない実行。packet の一覧との一致だけ）"""

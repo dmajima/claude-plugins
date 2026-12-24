@@ -99,7 +99,7 @@ GATES_LABEL = "検証 7 問の結果"
 AI_HEADS = frozenset(["問題点", "別の AI による検証の注記", "誤検知の理由", TEST_LABEL] + [label for _name, label in PROPOSALS])
 MALICIOUS_TRUST = "悪性のコードを含むと報告された版は、使われ方によらず、名前と版の一致だけで追跡済みとします（別の AI による検証が反対の判断でも、変えません）"
 HAPPENED_LABEL = "何が起きたか"  # 再確認の結果の、理由の 3 要素の 1 つめ（HTML にも出す）
-VERSION_NOW_LABEL = "再確認のときの版"  # 指摘した版と違う版があるときだけ出す
+VERSION_NOW_LABEL = "再確認のときの、この部品の版"  # 指摘した版と違う版があるときだけ出す
 VERSION_NOW_NOTES = {  # 再検査の要素の判定（judge の R・V・U）ごとの文
     "R": "この版も、同じ勧告に当たります",
     "V": "この版は、同じ勧告に当たりません",
@@ -564,8 +564,8 @@ class FindingContent(object):
         return items
 
     def version_items(self, view):
-        """依存の指摘を、この実行で再確認したときの版。台帳は指摘した版のままなので、版を変えたのに残っている理由が分かるように書く。どこも変わって
-        いなければ出さない。一部だけ変わっていれば、残っている版も並べる（上げ終えたように読めないように）"""
+        """依存の指摘を、この実行で再確認したときの、その部品の版。台帳は指摘した版のままなので、版を変えたのに残っている理由が分かるように書く。指摘した
+        版だけなら出さない。ほかの版もあれば、残っている指摘した版も並べる（上げ終えたように読めないように）"""
         flagged, found = (grouping.package_of(view) or {}).get("version"), []
         for element in self.r.rechecked.get(view["id"], []):
             version, verdict = element.get("version"), element.get("static")

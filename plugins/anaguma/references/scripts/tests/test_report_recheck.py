@@ -39,10 +39,11 @@ class Recheck(flow.Base):
         output.configure(sanitizer=None)
         flow.Base.tearDown(self)
 
-    def after(self, spec, before, changed, lookup=None):
-        """指摘 1 件の lockfile を changed に変えて再確認した後の (指摘, 要約, 詳細, HTML)。lookup は、この実行の照会の結果（今の流れには無い）"""
-        self.write({spec["path"]: before})
-        fid = self.seed([dict({"kind": "advisory", "source": BLANK, "level": "unrated"}, **spec)], {})[0]
+    def after(self, spec, before, changed, lookup=None, others=(), files=None):
+        """指摘のファイル（lockfile など）を changed に変えて再確認した後の (初めの指摘, 要約, 詳細, HTML)。lookup は、この実行の照会の結果（今の流れには無い）。
+        others は、ほかの指摘（spec と違う欄）。files は、ほかのファイル"""
+        written = self.write(dict({spec["path"]: before}, **(files or {})))
+        fid = self.seed([dict({"kind": "advisory", "source": BLANK, "level": "unrated"}, **dict(spec, **other)) for other in [{}] + list(others)], written)[0]
         self.env.write_target(spec["path"], flow.lines(changed))
         self.retest()
         if lookup:
@@ -71,15 +72,15 @@ class Recheck(flow.Base):
                 self.setUp()
                 finding, summary, detail, page = self.after(spec, ["telnyx==4.87.1"], [changed])
                 self.assertEqual((finding["state"]["value"], finding["last_regression"]["result"]), (state, result))
-                self.assertEqual("再確認のときの版" in detail, now is not None)
+                self.assertEqual("再確認のときの、この部品の版" in detail, now is not None)
                 if now:
-                    self.assertIn("\n- 再確認のときの版: %s\n" % now, detail)
-                    self.assertIn("<p>再確認のときの版: %s。</p>" % now, page)
+                    self.assertIn("\n- 再確認のときの、この部品の版: %s\n" % now, detail)
+                    self.assertIn("<p>再確認のときの、この部品の版: %s。</p>" % now, page)
                 self.assertIn("\n- telnyx（PyPI）の版 4.87.1 は、公開された勧告 1 件に当たります（1 か所）。\n", detail)
                 self.assertNotIn("使っている telnyx", detail + page)
                 self.assertIn("\n| 対応内容 | %s |\n" % action, detail)
                 self.assertIn("### 指摘 1 依存 telnyx（PyPI）の侵害された版（悪性のコードの報告）\n", detail)
-                self.assertNotIn("侵害された版に変わっている依存への対応", summary)  # 悪性の部品の指摘は、優先対応事項に出る
+                self.assertNotIn("再確認で見つかった、侵害された版の依存", summary)  # 悪性の部品の指摘は、優先対応事項に出る
                 # 直した（という申告のある）間は、鍵の入れ替えが済んだかの確認を、要約の対応事項に残す
                 self.assertEqual("コードの外の対応が済んだかの確認（該当箇所 1-1: %s）" % step in summary, state != "open")
 
@@ -88,7 +89,7 @@ class Recheck(flow.Base):
         spec = {"path": "package-lock.json", "ecosystem": "npm", "name": "debug", "version": "4.4.2", "advisory_id": "CMP-07"}
         finding, _summary, detail, _page = self.after(spec, package_lock("4.4.2", "4.4.2"), package_lock("4.4.3", "4.4.2"))
         self.assertEqual((finding["state"]["value"], finding["last_regression"]["result"]), ("open", "unresolved"))
-        self.assertIn("\n- 再確認のときの版: 4.4.3（この版が勧告に当たるかは、確かめていません）・4.4.2（指摘した版のまま、残っています）\n", detail)
+        self.assertIn("\n- 再確認のときの、この部品の版: 4.4.3（この版が勧告に当たるかは、確かめていません）・4.4.2（指摘した版のまま、残っています）\n", detail)
 
     def test_changed_into_a_compromised_version(self):
         """普通の脆弱性の指摘を直そうとして、別の事案の侵害された版に上げたら、その版が侵害された版だと書き、使用の中止と鍵の入れ替えを「直ちに」と案内する"""
@@ -96,11 +97,43 @@ class Recheck(flow.Base):
         lock = lambda version: [line.replace("debug", "axios") for line in package_lock(version, version)]  # noqa: E731
         finding, summary, detail, page = self.after(spec, lock("1.7.0"), lock("1.14.1"))
         self.assertEqual((finding["state"]["value"], finding["last_regression"]["result"]), ("fix_pending", "indeterminate"))
-        self.assertIn("\n- 再確認のときの版: 1.14.1（侵害された版の一覧の CMP-09 に当たる、悪性のコードを含むと報告された版です）\n", detail)
-        what = "侵害された版に変わっている依存への対応（axios 1.14.1（package-lock.json））: %s" % consequences.MALICIOUS_STEP[0]
+        self.assertIn("\n- 再確認のときの、この部品の版: 1.14.1（侵害された版の一覧の CMP-09 に当たる、悪性のコードを含むと報告された版です）\n", detail)
+        what = "再確認で見つかった、侵害された版の依存への対応（axios 1.14.1（package-lock.json））: %s" % consequences.MALICIOUS_STEP[0]
         for text in (summary, detail):
             self.assertIn("- 診断担当者の対応事項: %s。対応の目安: 直ちに。" % what, text)
         self.assertIn("<li><p>%s</p>" % what, page)
+
+    def test_compromised_version_that_was_there(self):
+        """元からある侵害された版は、侵害された版としての指摘があれば重ねて出さない。無ければ（前の版の台帳の、別名に一覧の項目が無い指摘など）、変わったとは
+        書かずに知らせる"""
+        plain = {"path": "package-lock.json", "ecosystem": "npm", "name": "debug", "source": dict(BLANK, data_source="osv"), "level": "medium"}
+        evil = {"version": "4.4.2", "advisory_id": "CMP-07", "source": BLANK}
+        told = "再確認で見つかった、侵害された版の依存への対応（debug 4.4.2（package-lock.json））"
+        for version, others, expected in (("4.4.2", [], True), ("4.4.2", [evil], False), ("4.4.1", [], True), ("4.4.1", [evil], False)):
+            with self.subTest(version=version, others=len(others)):
+                self.tearDown()
+                self.setUp()
+                lock = package_lock("4.4.1", "4.4.2")
+                _finding, summary, _detail, _page = self.after(dict(plain, version=version), lock, lock, others=others)
+                self.assertEqual(told in summary, expected)
+                self.assertNotIn("変わっている", summary)
+
+    def test_findings_in_code(self):
+        """依存でない指摘の再確認でも、報告書ができる（依存の版の知らせは、依存の指摘だけを見る）。依存の指摘と一緒なら、その知らせも出す"""
+        code = {"kind": "quote", "path": "app/db.py", "lines": [2, 2], "viewpoint": "VP-ASW-01", "level": "high"}
+        query = ["def find(db, name):", "    return db.execute(\"SELECT id FROM users WHERE name = '\" + name + \"'\")"]
+        plain = {"kind": "advisory", "path": "package-lock.json", "ecosystem": "npm", "name": "debug", "version": "4.4.1", "level": "medium"}
+        plain["source"] = dict(BLANK, data_source="osv")
+        told = "再確認で見つかった、侵害された版の依存への対応（debug 4.4.2（package-lock.json））"
+        for others, files in (([], {}), ([plain], {"package-lock.json": package_lock("4.4.1", "4.4.2")})):
+            with self.subTest(others=len(others)):
+                self.tearDown()
+                self.setUp()
+                finding, summary, detail, page = self.after(code, query, query, others=others, files=files)
+                self.assertEqual((finding["state"]["value"], finding["last_regression"]["result"]), ("open", "unresolved"))
+                for text in (summary, detail, page):
+                    self.assertEqual(told in text, bool(others))
+                self.assertIn("app/db.py", detail)
 
     def test_version_that_is_looked_up(self):
         """照会の結果がある実行では、当たるかどうかを書く"""
@@ -111,7 +144,7 @@ class Recheck(flow.Base):
                 self.setUp()
                 lookup = {"ecosystem": "PyPI", "name": "requests", "version": "2.31.0", "status": "ok", "advisories": advisories}
                 finding, _summary, detail, _page = self.after(spec, ["requests==2.19.0"], ["requests==2.31.0"], lookup)
-                self.assertIn("\n- 再確認のときの版: %s\n" % now, detail)
+                self.assertIn("\n- 再確認のときの、この部品の版: %s\n" % now, detail)
                 self.assertEqual(finding["state"]["value"], state)
 
 
