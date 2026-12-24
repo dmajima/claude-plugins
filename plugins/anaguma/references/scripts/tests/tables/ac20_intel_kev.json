@@ -2,7 +2,7 @@
   "ac": "AC-20",
   "inv": ["INV-13"],
   "batch": "first",
-  "note": "KEV の欠損と古い日付。kev が null は「取得できなかった」。released_days_ago は今日からの日数（定数 + 差。neg は未来）。raw はフィードをそのまま渡す。KEV を確かめられない助言は unknown で、「未掲載」と読ませない",
+  "note": "KEV の欠損と古い日付。kev が null は「取得できなかった」。released_days_ago は今日からの日数（定数 + 差。neg は未来）。raw はフィードをそのまま渡す。KEV を確かめられない勧告は unknown で、「未掲載」と読ませない",
   "rows": [
     {
       "id": "ac20-kev-001",
@@ -81,7 +81,7 @@
     },
     {
       "id": "ac20-kev-012",
-      "title": "CVE の無い助言は対象外（not_applicable）",
+      "title": "CVE の無い勧告は対象外（not_applicable）",
       "input": {"advisory_cves": [], "kev": {"catalogVersion": "2026.11.20", "released_days_ago": 0, "vulnerabilities": [{"cveID": "CVE-2021-44228"}]}},
       "expect": {"kev_status": "not_applicable", "kev": null}
     },

@@ -842,7 +842,7 @@ class Report(sections.ReportSections):
     # ---- 優先対応事項 ----
 
     def fixed_versions(self, package, advisory_id):
-        """この実行の照会の結果から、その版の助言の修正済みの版の並び（照会の結果に無ければ None）"""
+        """この実行の照会の結果から、その版の勧告の修正済みの版の並び（照会の結果に無ければ None）"""
         results = _dict(self.m["tmp"]["intel_results"])
         wanted = tuple(str(package.get(name)).lower() for name in ("ecosystem", "name", "version"))
         for item in results.get("packages") or []:
@@ -854,11 +854,11 @@ class Report(sections.ReportSections):
         return None
 
     def fixes_of(self, views):
-        """依存の指摘の、修正済みの版の文（照会元の値。どの助言が直る版かを添える。照会の結果に 1 つも無ければ空）"""
+        """依存の指摘の、修正済みの版の文（照会元の値。どの勧告が直る版かを添える。照会の結果に 1 つも無ければ空）"""
         fixes, missing, seen = [], 0, set()
         for view in views:
             package, advisory = grouping.package_of(view), (view["finding"].get("source") or {}).get("advisory_id")
-            # 同じ版の部品が 2 つ以上の依存の記録にあると、同じ助言が並ぶ。1 回だけ数える
+            # 同じ版の部品が 2 つ以上の依存の記録にあると、同じ勧告が並ぶ。1 回だけ数える
             key = (advisory, _dict(package).get("version"))
             if key in seen:
                 continue
@@ -881,8 +881,8 @@ class Report(sections.ReportSections):
         if len(fixes) > IDS_SHOWN:
             text += "、ほか %d とおり（該当箇所の欄にあります）" % (len(fixes) - IDS_SHOWN)
         if len(fixes) > 1:
-            text += "。どの助言も直る版に更新してください"
-        return text + ("。修正済みの版の記録が無い助言が %d 件あります" % missing if missing else "")
+            text += "。どの勧告も直る版に更新してください"
+        return text + ("。修正済みの版の記録が無い勧告が %d 件あります" % missing if missing else "")
 
     def impact_sentence(self, group, views):
         """想定される影響の文（views は group の指摘。親の観点の、対応が必要な指摘から決める。句点なし）"""
@@ -1226,7 +1226,7 @@ class Report(sections.ReportSections):
         ):
             if items:
                 lines += ["", "###### " + heading] + parts.markdown_blocks(items, names)
-        lines += ["", "###### " + findings_mod.GROUNDS_HEAD, "| 指摘 ID | 診断項目・助言 | 重大度 | 確度 | 状態 |", "|---|---|---|---|---|"]
+        lines += ["", "###### " + findings_mod.GROUNDS_HEAD, "| 指摘 ID | 診断項目・勧告 | 重大度 | 確度 | 状態 |", "|---|---|---|---|---|"]
         for finding_id, what, level, confidence, status in content.rows:
             lines.append(
                 "| %s | %s | %s | %s | %s |"

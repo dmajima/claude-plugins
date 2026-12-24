@@ -4,7 +4,7 @@
 # - 表 tables/ac19_l2_intel_failures.json: 故障 6 種（タイムアウト・429・5xx・不正 JSON・ページング途中の失敗・遮断）× 全部・一部
 # - 期待: 診断は止まらず、照会の封筒・報告書・台帳の件数が一致する（判定不能のパッケージの数・指摘の数）。「該当なし」「解消」を
 #   出さない: 照会に失敗した依存は「判定不能（照会の失敗）」と 3 要素で出し、依存の段の観点を「異常なし」にしない。
-#   KEV を確かめられない助言は「未掲載とは限りません」
+#   KEV を確かめられない勧告は「未掲載とは限りません」
 # - 故障なしの通し: 送るのは公開パッケージの名前・版・エコシステムと公開の ID だけで、宛先は固定の 3 つ。非公開の依存
 #   （git・ファイル・ローカルのパス）は照会しない
 import sys
@@ -40,7 +40,7 @@ HOSTS = {"api.osv.dev", "www.cisa.gov", "api.first.org"}
 COVERAGE_ROW = re.compile(r"^\| (VP-[A-Z0-9-]+) \| .*? \| ([^|]+?) \| ([^|]+?) \|$")
 FAILED_ROW = "| 照会に失敗した依存 | %d 件 | 判定不能（照会の失敗） |"
 FAILED_LINE = "- 照会に失敗した依存: %d 件（判定不能）"
-FAILED_IMPACT = "  - 影響: %d 件のパッケージの照会に失敗し、助言の有無を判定できていません"
+FAILED_IMPACT = "  - 影響: %d 件のパッケージの照会に失敗し、勧告の有無を判定できていません"
 KEV_UNKNOWN = "KEV: 掲載を確かめられませんでした（未掲載とは限りません）"
 
 
@@ -56,7 +56,7 @@ def deps_agent(flow, packet, doc):
             if ids:
                 line = "%s==%s" % (package["name"], package["version"])
                 items.append(l2lib.finding_item(viewpoint, "requirements.txt", line, advisory_ids=ids,
-                                                rationale="照会の助言がある版を使っている（合成）"))
+                                                rationale="照会の勧告がある版を使っている（合成）"))
     return l2lib.agent_response(l2lib.clean_output(doc, items))
 
 
@@ -140,7 +140,7 @@ class IntelFailures(IntelChecks, unittest.TestCase):
                 self.assertIn("%d 件のパッケージが判定不能で、『該当なし』ではありません" % undetermined, query["display"])
             if expect.get("kev_unknown"):
                 self.assertEqual(counts["kev_unknown"], expect["kev_unknown"])
-                self.assertIn("%d 件の助言は KEV の掲載を確かめられず、『未掲載』ではありません" % expect["kev_unknown"], query["display"])
+                self.assertIn("%d 件の勧告は KEV の掲載を確かめられず、『未掲載』ではありません" % expect["kev_unknown"], query["display"])
             summary, detail = self.reports(flow)
             if undetermined:
                 self.assertIn(FAILED_ROW % undetermined, summary)
@@ -198,7 +198,7 @@ class IntelSnapshot(IntelChecks, unittest.TestCase):
             deps = [f for f in flow.findings().values() if f.get("area") == "deps"]
             advisories = query["data"]["counts"]["advisories"]
             self.assertGreater(advisories, 0)
-            self.assertEqual(len(deps), advisories, "照会の助言の数と台帳の依存の指摘の数が違います")
+            self.assertEqual(len(deps), advisories, "照会の勧告の数と台帳の依存の指摘の数が違います")
             self.assert_counts_match(flow, detail)
             self.assertNotIn("照会に失敗した依存", summary + detail)
         finally:

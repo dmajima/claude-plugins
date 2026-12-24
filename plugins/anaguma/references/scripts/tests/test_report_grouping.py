@@ -387,7 +387,7 @@ class Detail(unittest.TestCase):
         self.assertIn("が 2 件あります（指摘 4・5。推定だけのものは 2 件）。", render({"asset": "self", "findings": given})[1])
 
     def test_package_group(self):
-        """依存はパッケージごとに 1 つの指摘。助言は同じ該当箇所の ID として並ぶ"""
+        """依存はパッケージごとに 1 つの指摘。勧告は同じ該当箇所の ID として並ぶ"""
 
         def package(n, advisory, level, **extra):
             item = {"ecosystem": "PyPI", "name": "requests", "version": "2.0.0", "advisory": advisory, "kev": False, "epss": None, "cvss": []}
@@ -401,14 +401,14 @@ class Detail(unittest.TestCase):
         block = part(detail, "##### 1-1 requirements.txt（3 行）の requests 2.0.0", "##### 1-2", "## 5")
         self.assertIn("| %s | GHSA-9wx4-h78v-vm56 | High |" % ids[0], block)
         self.assertIn("| %s | PYSEC-2023-74 | Medium |" % ids[1], block)
-        self.assertIn("- 助言: GHSA-9wx4-h78v-vm56 https://github.com/advisories/GHSA-9wx4-h78v-vm56", block)
-        self.assertIn("- 助言: PYSEC-2023-74 https://osv.dev/vulnerability/PYSEC-2023-74", block)
+        self.assertIn("- 勧告: GHSA-9wx4-h78v-vm56 https://github.com/advisories/GHSA-9wx4-h78v-vm56", block)
+        self.assertIn("- 勧告: PYSEC-2023-74 https://osv.dev/vulnerability/PYSEC-2023-74", block)
         self.assertNotIn("修正済みの版", summary)
-        # 照会の結果に修正済みの版があれば、優先対応事項に添える（助言ごとの値を重ねずに）
+        # 照会の結果に修正済みの版があれば、優先対応事項に添える（勧告ごとの値を重ねずに）
         advisories = [{"advisory_id": "GHSA-9wx4-h78v-vm56", "aliases": [], "fixed_versions": ["2.32.0"]}, {"advisory_id": "PYSEC-2023-74", "aliases": [], "fixed_versions": ["2.31.0", "2.32.0"]}]
         known = {"intel_results": {"packages": [{"ecosystem": "PyPI", "name": "requests", "version": "2.0.0", "advisories": advisories}]}}
         _env, summary, _detail, ids = render({"asset": "self", "findings": [package(1, "GHSA-9wx4-h78v-vm56", "high"), package(2, "PYSEC-2023-74", "medium")], "tmp": known})
-        fixed = "修正済みの版（照会元の値）: 2.32.0（GHSA-9wx4-h78v-vm56）、2.31.0・2.32.0（PYSEC-2023-74）。どの助言も直る版に更新してください"
+        fixed = "修正済みの版（照会元の値）: 2.32.0（GHSA-9wx4-h78v-vm56）、2.31.0・2.32.0（PYSEC-2023-74）。どの勧告も直る版に更新してください"
         self.assertIn("（該当箇所 1 か所。%s・%s。%s）。担当: " % (ids[0], ids[1], fixed), summary)
         malicious = render({"asset": "self", "findings": [package(1, "MAL-2024-0001", "critical")]})[2]
         self.assertIn("### 指摘 1 依存 requests（PyPI）の侵害された版（悪性のコードの報告）", malicious)
@@ -483,7 +483,7 @@ class Detail(unittest.TestCase):
         self.assertIn("想定される影響: " + consequences.of(SQL), summary)
 
     def test_fixed_versions_per_advisory(self):
-        """優先対応事項の「修正済みの版」: 同じ版の助言をまとめ、記録の無い助言と、入り切らない分の数を必ず示す"""
+        """優先対応事項の「修正済みの版」: 同じ版の勧告をまとめ、記録の無い勧告と、入り切らない分の数を必ず示す"""
 
         def text(fixes, locks=1):
             advisories = [{"advisory_id": "GHSA-0000-0000-000%d" % n, "aliases": [], "fixed_versions": versions} for n, versions in enumerate(fixes)]
@@ -499,12 +499,12 @@ class Detail(unittest.TestCase):
 
         head = "修正済みの版（照会元の値）: "
         self.assertEqual(text([["1.2.0"], ["1.2.0"]]), head + "1.2.0（GHSA-0000-0000-0000・GHSA-0000-0000-0001）")
-        self.assertEqual(text([["1.2.0"], []]), head + "1.2.0（GHSA-0000-0000-0000）。修正済みの版の記録が無い助言が 1 件あります")
+        self.assertEqual(text([["1.2.0"], []]), head + "1.2.0（GHSA-0000-0000-0000）。修正済みの版の記録が無い勧告が 1 件あります")
         self.assertEqual(text([[], []]), "")
-        # 同じ版の部品が 2 つの依存の記録にあっても、助言は 1 回だけ数える
+        # 同じ版の部品が 2 つの依存の記録にあっても、勧告は 1 回だけ数える
         self.assertEqual(text([["1.2.0"], []], locks=2), text([["1.2.0"], []]))
         many = text([["1.%d.0" % n] for n in range(5)])
-        self.assertTrue(many.endswith("1.2.0（GHSA-0000-0000-0002）、ほか 2 とおり（該当箇所の欄にあります）。どの助言も直る版に更新してください"), many)
+        self.assertTrue(many.endswith("1.2.0（GHSA-0000-0000-0002）、ほか 2 とおり（該当箇所の欄にあります）。どの勧告も直る版に更新してください"), many)
         self.assertTrue(text([["1.2.0"]] * 5).endswith("GHSA-0000-0000-0002・ほか 2 件）"))
 
     def test_recheck_is_done_by_the_auditor(self):

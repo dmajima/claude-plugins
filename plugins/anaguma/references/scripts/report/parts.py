@@ -79,7 +79,7 @@ def _joined(items):
 
 
 def markdown_blocks(blocks, names):
-    """まとまりの並びを Markdown にする。ID のまとまりは、先に「ID（観点か助言）」の行を置く（names は ID → 観点か助言）"""
+    """まとまりの並びを Markdown にする。ID のまとまりは、先に「ID（観点か勧告）」の行を置く（names は ID → 観点か勧告）"""
     lines = []
     for block in blocks:
         if block.ids:

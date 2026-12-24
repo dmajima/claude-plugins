@@ -118,8 +118,8 @@ class MarkdownParts(unittest.TestCase):
     def test_links_and_aids(self):
         item = parts.Links("KEV", (("掲載あり", None), (parts.AID_KEV, links.KEV_PAGE)))
         self.assertEqual(parts.markdown([item]), ["- KEV: 掲載あり"])
-        item = parts.Links("助言", (("GHSA-9wx4-h78v-vm56", "https://github.com/advisories/GHSA-9wx4-h78v-vm56"),))
-        self.assertEqual(parts.markdown([item]), ["- 助言: GHSA-9wx4-h78v-vm56 https://github.com/advisories/GHSA-9wx4-h78v-vm56"])
+        item = parts.Links("勧告", (("GHSA-9wx4-h78v-vm56", "https://github.com/advisories/GHSA-9wx4-h78v-vm56"),))
+        self.assertEqual(parts.markdown([item]), ["- 勧告: GHSA-9wx4-h78v-vm56 https://github.com/advisories/GHSA-9wx4-h78v-vm56"])
 
     def test_text_is_escaped_and_code_is_fenced(self):
         lines = parts.markdown([parts.Text("a | b <img src=x> [x](y)"), parts.Field("見出し", "`c`"), parts.Code("差分", "```\nx\n", "diff"), parts.Prose("説明", "<b>x</b>")])

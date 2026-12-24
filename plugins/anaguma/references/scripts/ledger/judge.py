@@ -10,7 +10,7 @@
 #   ときも U（「パターンが消えた」を「直った」にしない）
 #   依存の指摘（condition.kind が advisory）は lockfile の今の記載ごとに 1 要素: 同じ版が残れば R、パッケージの記載が
 #   無くなれば V。版が変わった記載は、同じ retest の実行の依存の照会（B19 の tmp/intel-results.json）の結果で決め
-#   （元の助言が残れば R、照会できて助言が無ければ V、照会の失敗は U）、結果が無ければ U（REMATCH_FAILED）
+#   （元の勧告が残れば R、照会できて勧告が無ければ V、照会の失敗は U）、結果が無ければ U（REMATCH_FAILED）
 # - 動的な再確認の要求を作業フォルダの tmp/dynamic-requests.json（scope/plan.py が読む。bb.dynamic-requests/1）に書く
 #   （要求を作る関数は確認クラスごとに REQUEST_BUILDERS で差し替えられる）
 #   受動: 観点の判断の規則が PASSIVE_RULES にある指摘だけ。規則と同じクラスの受動の dynamic_hint（param は null）が
@@ -994,7 +994,7 @@ _LOOKUP_CODES = {"failed": "LOOKUP_FAILED", "partial": "LOOKUP_FAILED", "not_app
 
 def _requery(session, ecosystem, entry, ids):
     """版が変わった依存の記載の判定（同じ retest の実行の依存の照会〔B19〕の新しい結果で決める）。(R・V・U, 根拠, 理由コード)。
-    照会の結果が無ければ U（REMATCH_FAILED。新しい版が助言の範囲の外か分からない）"""
+    照会の結果が無ければ U（REMATCH_FAILED。新しい版が勧告の範囲の外か分からない）"""
     package = session.intel_packages().get((ecosystem, _package_key(ecosystem, entry.get("name")), entry.get("version")))
     if package is None:
         return U, "version_changed", "REMATCH_FAILED"

@@ -36,7 +36,7 @@ BASIS_LABELS = {
     "seed_match": "パターンの一致（経路は未追跡）",
     "dataflow_traced": "入力から処理までの経路を、照合した引用で追跡",
     "outside_seed": "パターンの外で見つけた候補（所在つき）",
-    "advisory_match": "依存の助言と名前・版が一致",
+    "advisory_match": "依存の勧告と名前・版が一致",
     "verifier_confirm": "検証で確認",
     "verifier_downgrade": "検証で確度を引き下げ",
     "verifier_needs_human": "検証で、人の確認が必要と判断",
@@ -290,7 +290,7 @@ class FindingContent(object):
 
     @staticmethod
     def is_malicious(view):
-        """悪性のパッケージの助言（OSV の MAL-）か、既知の侵害版の一覧との一致か"""
+        """悪性のパッケージの勧告（OSV の MAL-）か、既知の侵害版の一覧との一致か"""
         source = view["finding"].get("source") or {}
         return str(source.get("advisory_id") or "").startswith("MAL-") or source.get("data_source") == "compromised"
 
@@ -330,7 +330,7 @@ class FindingContent(object):
         return self.place({"finding": {"location": merged_location}})
 
     def what(self, view):
-        """ID の表の「観点か助言」の列"""
+        """ID の表の「観点か勧告」の列"""
         source = view["finding"].get("source") or {}
         if grouping.package_of(view) is not None and source.get("advisory_id"):
             return source["advisory_id"]
@@ -615,7 +615,7 @@ class FindingContent(object):
         return _distinct(items)
 
     def fixed_versions_item(self, view):
-        """依存の指摘の、修正が入った版（この実行の照会の結果にある助言だけ。無ければ None）"""
+        """依存の指摘の、修正が入った版（この実行の照会の結果にある勧告だけ。無ければ None）"""
         package, source = grouping.package_of(view), view["finding"].get("source") or {}
         if package is None:
             return None
@@ -634,7 +634,7 @@ class FindingContent(object):
             versions = _distinct(grouping.package_of(view).get("version") for view in group.own_views())
             items.append(
                 Text(
-                    "依存 %s（%s）の使用中の版（%s）に、助言が %d 件あります（%d か所）。対策はどの該当箇所も同じ（版の更新か置き換え）なので、1 つの指摘にまとめています。"
+                    "依存 %s（%s）の使用中の版（%s）に、勧告が %d 件あります（%d か所）。対策はどの該当箇所も同じ（版の更新か置き換え）なので、1 つの指摘にまとめています。"
                     % (package.get("name"), package.get("ecosystem"), _join(versions), len(advisories), count)
                 )
             )
@@ -647,7 +647,7 @@ class FindingContent(object):
         return items + ([Text(UNSEEN_LABELS["deps"])] if group.kind == grouping.KIND_PACKAGE else [])
 
     def impact_items(self, group):
-        """想定される影響: 親の観点（依存は助言）の文。あわせて当たる観点の文は、分けて添える（親の文と取り替えない）"""
+        """想定される影響: 親の観点（依存は勧告）の文。あわせて当たる観点の文は、分けて添える（親の文と取り替えない）"""
         items = [Text(self.r.impact_sentence(group, group.views) + "。")]
         for key, _spots in group.also():
             text = consequences.of(key[1]) if key[0] == grouping.KIND_VIEWPOINT else None

@@ -819,9 +819,9 @@ def impact_lines(doc):
     if counts["not_approved"]:
         lines.append("%d 件のパッケージは照会していません（照会の承認がありません）" % counts["not_approved"])
     if counts["kev_unknown"]:
-        lines.append("%d 件の助言は KEV の掲載を確かめられず、『未掲載』ではありません" % counts["kev_unknown"])
+        lines.append("%d 件の勧告は KEV の掲載を確かめられず、『未掲載』ではありません" % counts["kev_unknown"])
     if counts["epss_unknown"]:
-        lines.append("%d 件の助言は EPSS の値を取得できませんでした" % counts["epss_unknown"])
+        lines.append("%d 件の勧告は EPSS の値を取得できませんでした" % counts["epss_unknown"])
     if counts["cache_stale"]:
         lines.append("%d 件のパッケージは期限切れのキャッシュ（取得日つき）の結果です" % counts["cache_stale"])
     return lines

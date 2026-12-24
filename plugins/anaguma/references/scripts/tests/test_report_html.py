@@ -513,7 +513,7 @@ class Blocks(HtmlCase):
             self.assertEqual(detail.count("- " + note), 1, note)
 
     def test_records_are_folded_not_dropped(self):
-        """本文に出さない物（ID・確度・根拠・検証の結果・案が無いこと）は、折りたたみの「判定の根拠」に必ずある。修正の判断に要る助言の値と、
+        """本文に出さない物（ID・確度・根拠・検証の結果・案が無いこと）は、折りたたみの「判定の根拠」に必ずある。修正の判断に要る勧告の値と、
         再確認の結果は、本文に出す"""
         page = self.render({"asset": "self", "findings": MIXED})[1]
         spots = dict(re.findall(r'<details class="spot [^>]*id="(f[0-9]+-[0-9]+)"(.*?)</details></div></details>', page, re.S))
@@ -525,7 +525,7 @@ class Blocks(HtmlCase):
                 for word in ("確度の根拠", "BB-", "検証の結果", "<h5>修正案・テスト案</h5>"):
                     self.assertIn(word, record)
                     self.assertNotIn(word, body)
-                # 重大度の根拠は折りたたみに、依存の助言の値（KEV・EPSS・CVSS）は対応の判断に要るので本文に出す
+                # 重大度の根拠は折りたたみに、依存の勧告の値（KEV・EPSS・CVSS）は対応の判断に要るので本文に出す
                 package = "requirements.txt" in block
                 self.assertEqual("<h5>重大度の根拠</h5>" in record, not package)
                 self.assertEqual("掲載あり" in body, package)
@@ -755,7 +755,7 @@ class SelfContained(HtmlCase):
                 self.assertNotEqual(rsupport.page_problems(page.replace(old, new, 1)), [])
 
     def test_external_links(self):
-        """助言・CVE・KEV・EPSS・CVSS の計算機・パッケージ・弱点・基準の原典へ移れる（URL は決まった形。リンクの印は page_problems が見る）"""
+        """勧告・CVE・KEV・EPSS・CVSS の計算機・パッケージ・弱点・基準の原典へ移れる（URL は決まった形。リンクの印は page_problems が見る）"""
         _envelope, _page, _detail, reader, _fixture = self.render({"asset": "self", "findings": MIXED})
         urls = [attrs["href"] for tag, attrs in reader.tags if tag == "a" and not attrs["href"].startswith("#")]
         for url in (

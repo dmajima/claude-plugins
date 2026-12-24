@@ -68,7 +68,7 @@ WHEN_LABELS = {
 CONFIDENCE_ROWS = (
     ("再現済み", "検証環境で、データを壊さない方法で再現したもの"),
     ("追跡済み", "入力から危険な処理までの経路を、コードで追跡したもの"),
-    ("推定", "パターンや助言との一致だけか、経路の追跡が途中のもの。診断担当者が確認するまで、修正の依頼と評価に使わない"),
+    ("推定", "パターンや勧告との一致だけか、経路の追跡が途中のもの。診断担当者が確認するまで、修正の依頼と評価に使わない"),
 )
 STATE_ROWS = (
     ("未対応", "修正を確認していないもの"),
@@ -365,7 +365,7 @@ class ReportSections(object):
             sent = ["%s %d 回" % (dest, _count(count)) for dest, count in sorted(by_destination.items())]
             counts = results.get("counts") or {}
             failed, not_approved = self._intel_failures()
-            return "照会 %d 回（%s）。パッケージ %d 件（助言あり %d 件・照会の失敗 %d 件・照会の承認なし %d 件）。送ったのはパッケージの名前・版・エコシステムと公開の ID だけです" % (
+            return "照会 %d 回（%s）。パッケージ %d 件（勧告あり %d 件・照会の失敗 %d 件・照会の承認なし %d 件）。送ったのはパッケージの名前・版・エコシステムと公開の ID だけです" % (
                 _count(summary.get("requests")),
                 _join(sent) or "宛先の記録なし",
                 _count(counts.get("packages")),
@@ -551,7 +551,7 @@ class ReportSections(object):
             stop = self.book.stop("UNSUPPORTED_FORMAT", impact="%d 件の依存の記録を読めず、照会していません" % unsupported)
             items.append(Entry("読めない依存の記録: %d 件" % unsupported, stop_items(stop, operator)))
         if failed:
-            stop = self.book.stop("LOOKUP_FAILED", impact="%d 件のパッケージの照会に失敗し、助言の有無を判定できていません" % failed)
+            stop = self.book.stop("LOOKUP_FAILED", impact="%d 件のパッケージの照会に失敗し、勧告の有無を判定できていません" % failed)
             items.append(Entry("照会に失敗した依存: %d 件（判定不能）" % failed, stop_items(stop, operator)))
         if not_approved:
             stop = self.book.stop("NOT_APPROVED", impact="%d 件のパッケージは照会していません" % not_approved)
@@ -694,7 +694,7 @@ class ReportSections(object):
             if isinstance(epss.get("date"), str) and epss["date"]:
                 epss_days.append(epss["date"])
         if stamps:
-            out.append("依存の助言（OSV ほか）: %s 〜 %s" % (min(stamps), max(stamps)))
+            out.append("依存の勧告（OSV ほか）: %s 〜 %s" % (min(stamps), max(stamps)))
         results = self.m["tmp"]["intel_results"]
         kev = ((results or {}).get("sources") or {}).get("kev") if isinstance(results, dict) else None
         if isinstance(kev, dict) and kev.get("catalog_version"):

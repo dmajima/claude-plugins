@@ -37,7 +37,7 @@
     },
     {
       "id": "ac20-merge-003",
-      "title": "別の脆弱性は別の助言（代表 ID の順）",
+      "title": "別の脆弱性は別の勧告（代表 ID の順）",
       "input": {"package": ["PyPI", "requests"], "unavailable": [], "records": [
         {"id": "GHSA-2222-3333-4444", "aliases": ["CVE-2024-1000"]},
         {"id": "GHSA-5555-6666-7777", "aliases": ["CVE-2023-9999"]}
@@ -69,7 +69,7 @@
     },
     {
       "id": "ac20-merge-006",
-      "title": "悪性パッケージの記録（MAL）も助言として残す",
+      "title": "悪性パッケージの記録（MAL）も勧告として残す",
       "input": {"package": ["npm", "evil-pkg"], "unavailable": [], "records": [
         {"id": "MAL-2025-123", "affected": [{"package": {"ecosystem": "npm", "name": "evil-pkg"}, "versions": ["1.0.0"]}]}
       ]},
@@ -122,7 +122,7 @@
     },
     {
       "id": "ac20-withdrawn-002",
-      "title": "全部が取り下げなら助言は 0 件（取り下げの ID を残す。照会の失敗ではない）",
+      "title": "全部が取り下げなら勧告は 0 件（取り下げの ID を残す。照会の失敗ではない）",
       "input": {"package": ["PyPI", "requests"], "unavailable": [], "records": [
         {"id": "GHSA-2222-3333-4444", "withdrawn": "2024-06-01T00:00:00Z"},
         {"id": "PYSEC-2024-20", "aliases": ["GHSA-2222-3333-4444"], "withdrawn": "2024-06-02T00:00:00+09:00"}
@@ -152,7 +152,7 @@
     },
     {
       "id": "ac20-unavailable-001",
-      "title": "詳細を取得できなかった ID は ID だけの助言（判定不能）として残す。消さない",
+      "title": "詳細を取得できなかった ID は ID だけの勧告（判定不能）として残す。消さない",
       "input": {"package": ["PyPI", "requests"], "unavailable": ["PYSEC-2024-99"], "records": [
         {"id": "GHSA-2222-3333-4444", "aliases": ["CVE-2024-1000"]}
       ]},
@@ -163,7 +163,7 @@
     },
     {
       "id": "ac20-unavailable-002",
-      "title": "取得できなかった ID がほかの記録の別名に含まれれば、ID だけの助言を重ねない",
+      "title": "取得できなかった ID がほかの記録の別名に含まれれば、ID だけの勧告を重ねない",
       "input": {"package": ["PyPI", "requests"], "unavailable": ["PYSEC-2024-10"], "records": [
         {"id": "GHSA-2222-3333-4444", "aliases": ["CVE-2024-1000", "PYSEC-2024-10"]}
       ]},
@@ -173,7 +173,7 @@
     },
     {
       "id": "ac20-unavailable-003",
-      "title": "記録が 1 件も取得できなくても、ID は助言として残る",
+      "title": "記録が 1 件も取得できなくても、ID は勧告として残る",
       "input": {"package": ["npm", "lodash"], "unavailable": ["CVE-2024-0005", "GHSA-2222-3333-4444"], "records": []},
       "expect": {"withdrawn": [], "advisories": [
         {"advisory_id": "CVE-2024-0005", "detail_status": "unavailable"},

@@ -51,7 +51,7 @@ def deps_viewpoints():
 
 
 def advisory(advisory_id, kev_status):
-    """照会の結果の助言（intel/intel_net.py の形。値は合成）"""
+    """照会の結果の勧告（intel/intel_net.py の形。値は合成）"""
     return {
         "advisory_id": advisory_id,
         "aliases": [],
@@ -126,7 +126,7 @@ class LookupFailureCoverage(unittest.TestCase):
         self.prepare_run(env, len(lines))
         env.write_intel(intel_doc(row))
         with_advisories = [spec for spec in row["packages"] if spec["advisories"]]
-        # 依存の packet は助言のある依存だけで作る（inventory/work.py）。全件が失敗した行は助言が 0 件で packet が出ない
+        # 依存の packet は勧告のある依存だけで作る（inventory/work.py）。全件が失敗した行は勧告が 0 件で packet が出ない
         self.assertEqual(bool(with_advisories), row["packet"])
         if row["packet"]:
             data = self.ingest_deps(env, row, viewpoints, with_advisories)
@@ -171,7 +171,7 @@ class LookupFailureCoverage(unittest.TestCase):
         scope_common.write_registered(env.deps, loc, scope_common.run_rel(RUN, "plan.json"), "plan", plan, RUN)
 
     def ingest_deps(self, env, row, viewpoints, with_advisories):
-        """依存の packet を B20 で取り込む（助言のある依存ごとに VP-INC-FW-01 の指摘、ほかの観点は網羅の欄で clean）"""
+        """依存の packet を B20 で取り込む（勧告のある依存ごとに VP-INC-FW-01 の指摘、ほかの観点は網羅の欄で clean）"""
         line_of = dict((spec["name"], number) for number, spec in enumerate(row["packages"], 1))
         packet = {
             "schema": "bb.packet/1",
@@ -196,7 +196,7 @@ class LookupFailureCoverage(unittest.TestCase):
             "paths": ["requirements.txt"],
         }
         items = [
-            support.item(FW01, "requirements.txt", "%s==%s" % (spec["name"], spec["version"]), advisory_ids=list(spec["advisories"]), rationale="照会の助言がある版を使っている（合成）")
+            support.item(FW01, "requirements.txt", "%s==%s" % (spec["name"], spec["version"]), advisory_ids=list(spec["advisories"]), rationale="照会の勧告がある版を使っている（合成）")
             for spec in with_advisories
         ]
         coverage = [{"viewpoint_id": vid, "paths": ["requirements.txt"], "result": "finding" if vid == FW01 else "clean"} for vid in viewpoints]

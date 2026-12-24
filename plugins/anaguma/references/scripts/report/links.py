@@ -1,6 +1,6 @@
 # 報告書に入れる外部の資料へのリンク
 # - URL は、ここの決まった形（https の公開ページ）か、知識資産（standards.json・viewpoints.json・sources.json）の URL だけを使う。
-#   台帳の値（助言の ID・CVE・パッケージの名前と版・CVSS のベクトル）は、形の合うものだけを当てはめ、合わなければリンクを付けずに
+#   台帳の値（勧告の ID・CVE・パッケージの名前と版・CVSS のベクトル）は、形の合うものだけを当てはめ、合わなければリンクを付けずに
 #   文だけを出す（対象の lockfile や照会の応答の文字列を、そのまま URL にしない）
 # - API の URL（知識資産の出典の記録）は、人が読むページの URL に置き換える
 # - ここは文字列を組み立てるだけで、通信をしない
@@ -49,7 +49,7 @@ def readable(url):
 
 
 def advisory_url(advisory_id):
-    """助言か CVE の ID のページ（形の合わない ID と、プラグインの一覧の項目の ID は None）"""
+    """勧告か CVE の ID のページ（形の合わない ID と、プラグインの一覧の項目の ID は None）"""
     if not isinstance(advisory_id, str):
         return None
     if re.fullmatch(_GHSA, advisory_id):
@@ -62,14 +62,14 @@ def advisory_url(advisory_id):
 
 
 def advisory_links(source):
-    """助言と別名（CVE など）へのリンク"""
+    """勧告と別名（CVE など）へのリンク"""
     ids = []
     for value in [source.get("advisory_id")] + list(source.get("aliases") or []):
         if isinstance(value, str) and value and value not in ids:
             ids.append(value)
     if not ids:
-        return Links("助言", (("記録なし", None),))
-    return Links("助言", tuple((value, advisory_url(value)) for value in ids))
+        return Links("勧告", (("記録なし", None),))
+    return Links("勧告", tuple((value, advisory_url(value)) for value in ids))
 
 
 def cvss_links(item, text):
@@ -82,7 +82,7 @@ def cvss_links(item, text):
 
 
 def kev_url(source):
-    """KEV の一覧で、その CVE を探すページ（CVE の無い助言は一覧のページ）"""
+    """KEV の一覧で、その CVE を探すページ（CVE の無い勧告は一覧のページ）"""
     for value in [source.get("advisory_id")] + list(source.get("aliases") or []):
         if isinstance(value, str) and re.fullmatch(_CVE, value):
             return "%s?search_api_fulltext=%s" % (KEV_PAGE, value)

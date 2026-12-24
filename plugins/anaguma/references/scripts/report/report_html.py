@@ -569,7 +569,7 @@ class Page(object):
                 '<tr%s><td class="fit"><code>%s</code></td><td>%s</td><td>%s</td><td class="fit">%s</td><td>%s</td></tr>'
                 % (anchor, self._line(finding_id), self._line(what), self._severity(level), self._line(state_map.confidence_label(confidence)), self._line(status))
             )
-        head = "".join('<th scope="col">%s</th>' % name for name in ("指摘 ID", "診断項目・助言", "重大度", "確度", "状態"))
+        head = "".join('<th scope="col">%s</th>' % name for name in ("指摘 ID", "診断項目・勧告", "重大度", "確度", "状態"))
         body = ['<div class="scroll"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, "".join(rows))]
         for heading, blocks in (("重大度の根拠", [] if grouping.package_of(spot.spot.view) else spot.severity), ("確度の根拠", spot.grounds)):
             inner = [self._owner(spot, block.ids) + self._list(items) for block, items in ((block, findings_mod.for_customer(block.items)) for block in blocks) if items]
@@ -599,7 +599,7 @@ class Page(object):
         )
 
     def _spot(self, content, spot, opened):
-        """該当箇所: 該当コード → 問題点 → 修正案（指摘が 2 件以上なら、指摘ごとに）→ 再確認の結果 → 判定の根拠。依存は、助言ごとの値と
+        """該当箇所: 該当コード → 問題点 → 修正案（指摘が 2 件以上なら、指摘ごとに）→ 再確認の結果 → 判定の根拠。依存は、勧告ごとの値と
         原典へのリンクを本文に出す"""
         blocks, quiet = collections.OrderedDict(), collections.OrderedDict()
         advisories = spot.severity if grouping.package_of(spot.spot.view) else []

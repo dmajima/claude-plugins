@@ -2,7 +2,7 @@
 # - 台帳: {対象フォルダ}/ledger.jsonl（1 行 = seq・prev・ts・run_id・op・finding。今の状態は finding_id ごとの最後の行）。
 #   連鎖の末尾は登録簿に記録し、読むたびに全体の連鎖と行の形・遷移を確かめる（不一致は検査不能。終了コード 12）
 # - B20 `ledger ingest --run <R> --inbox <I>`: inbox のエージェントの応答の最後の ```json ブロックだけを取り出して検査する。
-#   ID（観点・規則・助言・候補）は packet の一覧の中だけ（一覧外は blocked）。引用は対象の内容と照合し（CRLF・BOM・Shift-JIS・
+#   ID（観点・規則・勧告・候補）は packet の一覧の中だけ（一覧外は blocked）。引用は対象の内容と照合し（CRLF・BOM・Shift-JIS・
 #   UTF-16・Unicode の正規化・巨大・バイナリ）、一致しなければ未検証として取り込まない。行番号・CWE などの ID・版・数値は
 #   スクリプトが引用の位置・知識資産・照会の結果から入れる（LLM の値を使わない）。文章の欄はマスクしてから入れる
 # - 不正な出力（取り出せない・形が違う）は packet ごとに 1 回だけ再発行（B17）を促し、2 回目も不正なら blocked
@@ -1477,7 +1477,7 @@ def _intel_failed(deps, run_id):
 
 
 def advisory_index(deps, run_id, packet):
-    """助言の ID（と別名）→ [(依存, 助言)]。照会の結果（B19）を先に使い、packet の packages の助言と
+    """勧告の ID（と別名）→ [(依存, 勧告)]。照会の結果（B19）を先に使い、packet の packages の勧告と
     既知の侵害版の一致（compromised の項目の ID）で補う"""
     index = _intel_index(deps, run_id) or {}
     for package in packet.packages:
@@ -1533,7 +1533,7 @@ def _source_of(advisory):
 
 
 def _advisory_findings(ingest, index, item, packet, viewpoint, intel):
-    """依存の助言の指摘（助言ごとに 1 件）。[(finding, snippet)] か (None, 理由)"""
+    """依存の勧告の指摘（勧告ごとに 1 件）。[(finding, snippet)] か (None, 理由)"""
     rel, text, located = verify_quote(ingest.ctx, item.get("path"), item.get("quote"), ingest.cache)
     if rel is None:
         return None, located

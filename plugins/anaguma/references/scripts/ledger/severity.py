@@ -200,7 +200,7 @@ def notices(table=None):
     return list((table or load()).notices)
 
 
-# ---- 依存の助言 ----
+# ---- 依存の勧告 ----
 
 
 def from_advisory(advisory):
