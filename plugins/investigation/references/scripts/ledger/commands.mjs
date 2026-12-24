@@ -11,11 +11,11 @@ import { parseNotes } from './fields.mjs'
 import { InputError, isEnvFile, locate, need } from './files.mjs'
 import { openRepository } from './git.mjs'
 import { listCommits, showCommit } from './history.mjs'
-import { basisOf, evaluate, LEVELS, restsOn } from './level.mjs'
+import { basisOf, evaluate, isLeft, LEVELS, restsOn } from './level.mjs'
 import { readAddress } from './links.mjs'
 import { knownSecrets } from './mask.mjs'
 import { applyNotes } from './notes.mjs'
-import { compareScans, inspectAll, quotedSecrets } from './recheck.mjs'
+import { compareScans, hintsOf, inspectAll, quotedSecrets } from './recheck.mjs'
 import { renderExternal, renderReport } from './report.mjs'
 import { listFiles, sealed, unread } from './scan.mjs'
 import { addProgress, baseOf, ChangedError, checkStart, createLedger, createTask, homeOf, inCloud, keepOut, load, pause, RULES, save, taskIds, writeGenerated, writeNew } from './store.mjs'
@@ -104,12 +104,14 @@ function summary({ state }) {
 
 // Search again. A report must not speak of a list that has grown since.
 function rescan({ state, repos, known }) {
-  const lines = [], changed = new Map(), hints = [], blind = [], show = (sign, h) => `  ${sign} ${h.path}:${h.line} ${h.text.slice(0, 100)}${h.note ? ` (${h.note})` : ''}`
+  const near = state.near = new Map(), lines = [], changed = new Map(), hints = [], blind = [], show = (sign, h) => `  ${sign} ${h.path}:${h.line} ${h.text.slice(0, 100)}${h.note ? ` (${h.note})` : ''}`
   for (const s of compareScans(state, repos, known)) {
     if (s.error) { lines.push(`${s.id} failed: ${s.error}`); changed.set(s.id, `${s.id} failed`); continue }
     const rows = [...s.added.map(h => show('+', h)), ...s.removed.map(h => show('-', h)), ...s.shifted.map(h => show('~', h))]
-    const shown = new Set([...s.added, ...s.removed, ...s.shifted].map(h => h.path)), around = (s.around ?? []).filter(path => !shown.has(path))
-    if (around.length) hints.push(`${s.id} finds its lines unchanged in ${around.length} file(s) that changed around them: ${some(around, 5)}`)
+    const shown = new Set([...s.added, ...s.removed, ...s.shifted].map(h => h.path)), [around, remarks] = [s.around, s.remarks].map(paths => (paths ?? []).filter(path => !shown.has(path)))
+    if (around.length) { near.set(s.id, around); hints.push(`${s.id} finds its lines unchanged in ${around.length} file(s) that changed around them: ${some(around, 5)}`) }
+    if (remarks.length) hints.push(`${s.id} finds its lines unchanged in ${remarks.length} file(s) with other remarks, blanks or looks than before, as far as anybody can tell: ${some(remarks, 5)}`)
+    if (s.veiled?.length) hints.push(`${s.id} finds lines in ${s.veiled.length} file(s) with hidden values, and nobody can tell here whether one of the values changed: ${some(s.veiled, 5)}`)
     if (s.blind?.length) { blind.push(s.id); lines.push(`${s.id} was recorded by an older version of the plugin, so where its lines stand cannot be compared in ${some(s.blind, 5)}. Read the lines that were ruled out there`) }
     if (!rows.length && !s.lost.length && !s.gone?.length && !s.fewer) continue
     if (s.gone?.length) lines.push(`${s.id} finds no file any more in ${s.gone.join(', ')}. The folder or the ending may have another name now. Search again where the files are`)
@@ -149,6 +151,9 @@ const permit = from => {
   need(false, `ledger.mjs never goes to the network. When the user named this place, run the same command with ${slashes(fileURLToPath(new URL('../fetch.mjs', import.meta.url)))} to copy ${place}. When it was found in a document or a ticket, ask the user first`)
 }
 const take = (home, wanted) => { permit(wanted.from); return takeCopy(home, wanted) }
+
+// While one copy takes the place of another, what either of them lacks may be missing.
+const both = (old, next) => ({ ...next, ...(old.left && { left: [...new Set([...old.left, ...(next.left ?? [])])] }), ...(old.unchecked && { unchecked: true }) })
 
 const operations = {
   start(args) {
@@ -193,6 +198,12 @@ const operations = {
     const recorded = state.ledger.copies
     // Read the copy before it moves to its place.
     const settle = (name, copy, place) => { const told = about(copy.repo), root = place(); print(`${nameOf(name)} ${slashes(root)} (a copy of ${copy.record.from})${name ? `. Write "repo": "${name}" with paths that start there` : ''}`, ...copy.warnings, told) }
+    // The next time it is taken with the same history. What it leaves behind in the folder may be something else now.
+    // Until something in the ledger speaks about the files, it is about the version that is there now.
+    const renew = (name, copy, mixed) => {
+      const now = load(home.root, args.task), { copies, base } = now.ledger, { from, folder } = copies[name], next = { ...(mixed ?? copy.record), from, folder }, subject = name || mixed || speaksOfHome(now.ledger) ? base : baseOf(copy.repo)
+      if (JSON.stringify([copies[name], base]) !== JSON.stringify([next, subject])) { copies[name] = next; now.ledger.base = subject; save(now) }
+    }
     if (!args.from) {
       // The same places again, as they are now. The ledger stays as it was recorded.
       const names = args.as === undefined ? Object.keys(recorded) : [name]
@@ -203,9 +214,7 @@ const operations = {
         need(!foreign, `this ledger was not recorded in this folder. It names ${from}. Check that address, then give it with --from${at ? ' and --at ' + at : ''}${key ? ' and --as ' + key : ''}`)
         const copy = take(home, { from, at, history: args.history ?? history })
         try {
-          // The next time it is taken with the same history. What it leaves behind in the folder may be something else now.
-          const renew = () => { const now = load(home.root, args.task), old = now.ledger.copies[key], next = { ...copy.record, folder: old.folder }; if (JSON.stringify([old.history, old.left]) === JSON.stringify([next.history, next.left])) return; now.ledger.copies[key] = { ...next, from: old.from }; save(now) }
-          settle(key, copy, () => { renew(); return placeCopy(state.dir, folder, copy, { again: true }) })
+          settle(key, copy, () => { renew(key, copy, both(recorded[key], copy.record)); const place = placeCopy(state.dir, folder, copy, { again: true }); renew(key, copy); return place })
         } finally { copy.discard() }
       }
       return
@@ -227,12 +236,12 @@ const operations = {
       adopt(home, now)
       check(now)
       if (!old) checkPlace(now.dir, folder)
-      now.ledger.copies[name] = { ...copy.record, folder }
+      now.ledger.copies[name] = { ...both(old ?? {}, copy.record), folder }
       // The ledger turns to another repository, or nothing in it speaks about the files yet.
       if (!name && !old) delete now.ledger.pages['']
       if (!name && !(old && speaksOfHome(now.ledger))) now.ledger.base = baseOf(copy.repo)
       // If another command was faster, this one starts over, and nothing of it may lie there yet.
-      settle(name, copy, () => { save(now); return placeCopy(now.dir, folder, copy, { again: Boolean(old) }) })
+      settle(name, copy, () => { save(now); const place = placeCopy(now.dir, folder, copy, { again: Boolean(old) }); renew(name, copy); return place })
     } finally { copy.discard() }
   },
 
@@ -268,7 +277,7 @@ const operations = {
   show(args) {
     const task = openTask(args.root, args.task)
     const { ledger, hits } = task.state
-    if (!args.q) return print(`${ledger.id} "${ledger.title}" ${ledger.depth}`, task.notices, summary(task), ledger.scans.length ? '(the searches were not run again. recheck and report do that)' : null)
+    if (!args.q) return print(`${ledger.id} "${ledger.title}" ${ledger.depth}`, task.notices, summary(task), hintsOf(task.state).filter(({ why }) => why !== 'veiled').map(hint => hint.text), ledger.scans.length ? '(the searches were not run again. recheck and report do that)' : null)
     matches(args.state, /^(?:unsorted|in|out|unsure|unread)$/, 'state')
     matches(args.limit, /^[1-9]\d{0,3}$/, 'limit')
     const wanted = args.state ?? 'unsorted'
@@ -315,13 +324,13 @@ const operations = {
     // Another task owns the usual names and the progress file.
     const prefix = state.ledger.joined ? 'investigation-' : ''
     // Neither text may speak of a list that has grown since.
-    const { lines, changed, hints } = rescan(task)
+    const { lines, changed, hints } = rescan(task), beside = [...hintsOf(state).filter(({ why }) => why !== 'veiled').map(hint => hint.text), ...hints]
     const again = `the files changed after the searches ${[...changed.keys()].join(', ')}. Add the same searches again, sort the new hits and make the report again`
     if (args.for) {
       need(!changed.size, again + '\n' + lines.join('\n'))
       const { text, look, told, left } = renderExternal(state, task.repos)
       return print(`draft ${slashes(writeGenerated(state.dir, prefix + 'report-external.md', text))}`, left.length ? `left out because they have no answer yet: ${left.join(', ')}. Tell the user` : null,
-        look.length ? `these words may be internal names. Show them to the user: ${some(look)}` : null, told.length ? `declared public: ${some(told)}. Show them to the user as well` : null, 'A person must read it before it is sent')
+        look.length ? `these words may be internal names. Show them to the user: ${some(look)}` : null, told.length ? `declared public: ${some(told)}. Show them to the user as well` : null, beside, 'A person must read it before it is sent')
     }
     const { text, questions, links } = renderReport(state, task.repos), name = prefix + 'report.md'
     // Once the quoted lines are fixed, the answer sinks with them. The finished report says what was true at the time.
@@ -336,7 +345,7 @@ const operations = {
       next: state.ledger.next[0]?.text ?? (finished ? 'なし' : '台帳の不足（show で確認）を埋める'), artifact: 'report.md' })
     // Whoever reads the answer has no such folder. With these addresses the quoted lines open anywhere.
     const far = task.repo.copy || state.ledger.pages[''] || inCloud
-    print(`report ${slashes(file)}`, state.ledger.joined ? 'progress.md belongs to another task and was left alone' : null, lines, hints,
+    print(`report ${slashes(file)}`, state.ledger.joined ? 'progress.md belongs to another task and was left alone' : null, lines, beside,
       changed.size ? again : null, questions.map(stateOf), far && links.length ? ['for the conversation, because its reader has no such folder:', ...links.slice(0, 8).map(link => '  ' + link)] : null,
       inCloud ? 'this folder is deleted some time after the session. Hand the report over now' : null)
   },
@@ -345,10 +354,9 @@ const operations = {
     const task = openTask(args.root, args.task)
     const { state, notices } = task
     const { ledger } = state
-    const changed = new Map(), lines = [], beside = new Map()
+    const changed = new Map(), lines = [], beside = hintsOf(state)
     for (const e of ledger.evidence) {
       const now = state.places.get(e.id)
-      if (now.elsewhere) beside.set(now.path ?? e.path, [...(beside.get(now.path ?? e.path) ?? []), e.id])
       if (now.state === 'same' && !now.manual && !now.taken && !now.note) continue
       const place = e.path ? `${e.path}${e.lines ? ':' + span(e.lines) : ''}` : e.url ?? e.who ?? e.commit.slice(0, 10), here = now.lines && `${now.path ?? e.path}:${span(now.lines)}`
       if (now.manual) { lines.push(`${e.id} by hand: ${place}${e.accessed ? ` (read on ${e.accessed})` : ''}`); continue }
@@ -357,12 +365,14 @@ const operations = {
       if (['changed', 'missing', 'ambiguous', 'around'].includes(now.state)) changed.set(e.id, `${e.id} ${now.state === 'around' ? 'stands in changed surroundings' : now.state}`)
     }
     // The quoted function is the same. Whether the rest of the file matters is for a reader to say.
-    for (const [path, ids] of beside) lines.push(`${path} changed outside the function or section around ${ids.join(', ')}`)
+    lines.push(...beside.map(hint => hint.text))
+    // The copy speaks for the last commit. What lies in the folder is another version of these files.
+    for (const e of ledger.evidence) if (isLeft(ledger, e)) { lines.push(`${e.id} quotes the committed version of ${e.path}, and the folder that was copied holds another one`); changed.set(e.id, `${e.id} is not what the folder holds`) }
     const again = rescan(task)
     lines.push(...again.lines, ...again.hints)
     for (const [id, why] of again.changed) changed.set(id, why)
     // What this command cannot weigh, it has to name.
-    const hinted = beside.size + again.hints.length > 0
+    const hinted = beside.length + again.hints.length > 0
     const affected = new Map()
     for (let grown = true; grown;) {
       grown = false

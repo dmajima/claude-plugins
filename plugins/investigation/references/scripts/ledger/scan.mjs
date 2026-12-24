@@ -4,9 +4,9 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { commentsIn } from './comments.mjs'
-import { contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, unify } from './files.mjs'
+import { contentOf, decode, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, readFile, unify } from './files.mjs'
 import { hiddenIn, mask } from './mask.mjs'
-import { isComparable, restOf, scopeOf } from './outline.mjs'
+import { fileOf, isComparable, isVeiled, scopeOf } from './outline.mjs'
 
 export const MAX_HITS = 2000
 const BUDGET = 60000
@@ -201,9 +201,10 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
       return false
     })
     if (!left.length) continue
-    let texts
+    let texts, stored, isStored = () => false
     try {
       const content = contentOf(path, bytes)
+      isStored = () => stored ??= Boolean(repo.git) && repo.isCommitted(path, content.whole, content.encoding)
       texts = [content.whole, content.other].filter(text => text !== undefined)
       // Search what can be read, and say that a word may hide in the damaged part.
       if (content.lossy) skip(left, path, 'damaged')
@@ -228,17 +229,25 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
       result.files++
       result.total += found.length
       if (!found.length || result.total > MAX_HITS) continue
-      const { lines, shown, copies, silent, file } = page.details()
+      const { lines, shown, copies, silent, whole, rest, veiled } = page.details()
       for (const n of found) {
         const text = shorten(shown[n], jobs[i].spec)
         if (shown[n] !== lines[n] && hiddenIn(lines[n], shown[n]).some(value => spells(jobs[i].spec, value))) result.secret ??= `${path}:${n + 1}`
         // Two searches cut a long line differently. The mark says that it is the same line.
-        result.hits.push({ path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), file, ...(silent.has(n) && { comment: true }), ...(raw && { raw: lines[n].trim() }) })
+        result.hits.push({ path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), file: whole, code: rest, ...(silent.has(n) && { comment: true }), ...(raw ? { raw: lines[n].trim(), veiled } : veiled && isStored() && { committed: true }) })
       }
     }
   }
   return results.map(result => result.total > MAX_HITS ? { ...result, hits: [] } : result)
 }
+
+// A file as it was in a commit, and as it is now. The ledger holds no secret, so only this tells whether one of them changed.
+export function versions(repo, commit, path) {
+  if (!repo.git || !commit) return {}
+  const read = bytes => bytes ? unify(decode(bytes)?.text ?? '') : undefined
+  try { return { then: read(repo.blob(commit, path)), now: read(readFile(locate(repo.root, path).full, LIMITS.fileBytes)) } } catch (error) { if (error instanceof InputError) return {}; throw error }
+}
+export const isUntouched = (repo, commit, path) => { const { then, now } = versions(repo, commit, path); return then !== undefined && then === now }
 
 // What a hit needs beside its line is worked out once per file, and only for files with a hit.
 function pageOf(path, text, known) {
@@ -246,7 +255,7 @@ function pageOf(path, text, known) {
   let details
   return {
     lines,
-    details: () => details ??= { lines, shown: mask(isEnvFile(path) ? hideValues(text) : text, { path, known }).split('\n'), copies: countCopies(lines), silent: commentsIn(path, lines), file: restOf(lines, path) }
+    details: () => details ??= { lines, shown: mask(isEnvFile(path) ? hideValues(text) : text, { path, known }).split('\n'), copies: countCopies(lines), silent: commentsIn(path, lines), ...fileOf(lines, path), veiled: isVeiled(lines, path) }
   }
 }
 
@@ -284,8 +293,8 @@ export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old
 // Of a long line only a part is kept. The mark tells whether the rest of it is the same.
 export const isLonger = (old, now) => Boolean(old.mark && now.mark && old.mark !== now.mark)
 
-// A line that moved keeps its verdict. A new line starts unsorted.
-export function mergeHits(all, q, id, repoName, found) {
+// A line that moved keeps its verdict. A new line starts unsorted. `isSame` tells whether a file is still the one that was searched.
+export function mergeHits(all, q, id, repoName, found, isSame = () => false) {
   // Equal lines are told apart by their order. Once their number changes, nobody can say which one is new.
   const group = hit => [hit.path, hit.mark ?? hit.text].join('\0'), before = Map.groupBy(all.filter(hit => hit.q === q && hit.by.includes(id) && (hit.repo ?? '') === (repoName ?? '')), group)
   const now = Map.groupBy(found, group), unclear = new Set()
@@ -303,10 +312,13 @@ export function mergeHits(all, q, id, repoName, found) {
     const rows = previous.get(keyOf(hit)) ?? []
     const [old] = rows.splice(Math.max(0, rows.findIndex(row => row.line === item.line)), 1)
     if (!old) { all.push(hit); added++; continue }
-    const again = old.as && (unclear.has(group(hit)) || isElsewhere(old, item))
+    // What was ruled out was ruled out because of its place. When the program in its file is another one, or nobody can tell because an older version of the plugin looked at it, somebody has to judge again.
+    const isOther = () => old.as !== 'in' && item.code !== undefined && old.code !== item.code && (isComparable(old.code, item.code) || !isSame(item.path))
+    const again = old.as && (unclear.has(group(hit)) || isElsewhere(old, item) || isOther())
     old.by.push(id)
     delete old.comment
-    Object.assign(old, { line: item.line, ...(item.scope !== undefined && { scope: item.scope }), ...(item.file !== undefined && { file: item.file }), ...(item.comment && { comment: true }) })
+    delete old.committed
+    Object.assign(old, { line: item.line, ...(item.scope !== undefined && { scope: item.scope }), ...(item.file !== undefined && { file: item.file, code: item.code }), ...(item.comment && { comment: true }), ...(item.committed && { committed: true }) })
     if (again) { delete old.label; delete old.reason; old.as = null; added++ }
   }
   const kept = all.filter(hit => hit.by.length)

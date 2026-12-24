@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { InputError, isAsset, isEnvFile, isNear, linkFinder, need } from './files.mjs'
+import { decode, InputError, isAsset, isEnvFile, isNear, linkFinder, need, unify } from './files.mjs'
 import { findGit, openRepository } from './git.mjs'
 import { readAddress } from './links.mjs'
 import { mask } from './mask.mjs'
@@ -91,16 +91,29 @@ function explain({ stderr, error }, { from, folder }, at) {
   return `git could not copy ${from}: ${said}`
 }
 
+// Git may keep a file in another form than it has on the disk: a large file as a pointer, a text in UTF-8, and "$Id$" without its version.
+function isStoredAs(repo, path, bytes) {
+  const stored = repo.blob('HEAD', path)
+  const [, sum] = /^version https:\/\/git-lfs\.github\.com\/spec\/v1\n(?:.*\n)*?oid sha256:([0-9a-f]{64})\n/.exec(stored.subarray(0, 1024).toString('latin1')) ?? []
+  if (sum) return createHash('sha256').update(bytes).digest('hex') === sum
+  const wanted = repo.attempt('check-attr', '-z', 'working-tree-encoding', '--', path)?.toString('utf8').split('\0')[2] ?? 'unset', name = /^(?:unspecified|set|unset)$/.test(wanted) ? undefined : wanted.replace(/-BOM$/i, '')
+  const plain = (bytes, name) => { try { return unify(decode(bytes, name)?.text ?? '').replace(/^\ufeff/, '').replace(/\$Id: [^$\n]*\$/g, '$Id$') } catch (error) { if (error instanceof InputError) return null; throw error } }, text = plain(stored)
+  return Boolean(text) && text === plain(bytes, name)
+}
 // What lies in the folder and in none of its commits: files that were changed, added or taken away, and settings that Git ignores. "git status" would start
 // the filters of that folder, so compare the content here. `all` is false when there was too much to read.
 function uncommitted(repo) {
   const { files, skipped } = listFiles(repo), stored = new Map(repo.raw('ls-tree', '-r', '-z', '--full-tree', 'HEAD').toString('utf8').split('\0').flatMap(entry => { const [, id, path] = /^100\d{3} blob ([0-9a-f]+)\t([\s\S]+)$/.exec(entry) ?? []; return id ? [[path, id]] : [] }))
   const idOf = (bytes, size) => createHash(size === 64 ? 'sha256' : 'sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'), behindLink = linkFinder(repo.root), began = Date.now(), found = []
+  // Only a file with attributes can ask for another form.
+  const mayDiffer = files.some(path => path.split('/').at(-1) === '.gitattributes' && /\b(?:filter|working-tree-encoding|ident)\b/.test(readFileSync(join(repo.root, path), 'latin1')))
   let all = true
   for (const path of files) {
     const id = stored.get(path)
-    if (!id) { if (!isAsset(path)) found.push(path); continue }
     stored.delete(path)
+    // Nobody searches pictures or quotes them.
+    if (isAsset(path)) continue
+    if (!id) { found.push(path); continue }
     if (Date.now() - began > 30000) { all = false; continue }
     let bytes
     try {
@@ -109,12 +122,12 @@ function uncommitted(repo) {
       bytes = readFileSync(join(repo.root, path))
     } catch (error) { if (error.code === 'ENOENT') found.push(path); continue }
     // Line breaks may have been changed on the way to the disk.
-    if (idOf(bytes, id.length) !== id && idOf(Buffer.from(bytes.toString('latin1').replaceAll('\r\n', '\n'), 'latin1'), id.length) !== id) found.push(path)
+    if (idOf(bytes, id.length) !== id && idOf(Buffer.from(bytes.toString('latin1').replaceAll('\r\n', '\n'), 'latin1'), id.length) !== id && !(mayDiffer && isStoredAs(repo, path, bytes))) found.push(path)
   }
   const passed = new Set(skipped.map(([path]) => path))
   // What a build has made says nothing new.
   const ignored = skipped.flatMap(([path, reason]) => ['ignored', 'secret', 'closed'].includes(reason) && !stored.has(path) ? [path] : [])
-  return { all, names: [...found.filter(path => !isEnvFile(path)), ...[...stored.keys()].filter(path => !passed.has(path) && !path.startsWith('.agent/')), ...found.filter(isEnvFile), ...ignored].slice(0, 5000) }
+  return { all, names: [...found.filter(path => !isEnvFile(path)), ...[...stored.keys()].filter(path => !passed.has(path) && !path.startsWith('.agent/') && !isAsset(path)), ...found.filter(isEnvFile), ...ignored].slice(0, 5000) }
 }
 
 // Take the copy beside the tasks first. A command that fails or is stopped leaves no half of it behind in a task.
@@ -164,9 +177,9 @@ export function takeCopy(home, { from, at, history = 'all' }) {
     if (known) git('-C', dir, 'config', 'remote.origin.url', known.web)
     // Whoever asks for a version does not mean what lies there beside it.
     const { all, names: left } = source.folder && !at ? uncommitted(source.repo) : { all: true, names: [] }
-    if (left.length || !all) warnings.push(`only commits are copied. ${left.length ? `What is not committed there is missing here: ${left.slice(0, 8).join(', ')}${left.length > 8 ? ` and ${left.length - 8} more` : ''}` : 'Whether something there is not committed could not be checked in time'}. To look at the folder as it is, use --root or "repos"`)
+    if (left.length || !all) warnings.push(`only commits are copied. ${[left.length && `What is not committed there is missing here: ${left.slice(0, 8).join(', ')}${left.length > 8 ? ` and ${left.length - 8} more` : ''}`, !all && 'The folder is too large to check in time whether more is missing'].filter(Boolean).join('. ')}. To look at the folder as it is, use --root or "repos"`)
     if (address.replace(/\.git$/, '') !== source.from.replace(/\.git$/, '')) warnings.push(`the server calls this repository ${address} now`)
-    return { dir, repo, name: source.name, warnings, record: { from: source.from, ...(at && { at }), ...(short && { history }), ...(left.length && { left }) }, discard: () => { if (lstatSync(dir, { throwIfNoEntry: false })) remove(dir) } }
+    return { dir, repo, name: source.name, warnings, record: { from: source.from, ...(at && { at }), ...(short && { history }), ...(left.length && { left }), ...(!all && { unchecked: true }) }, discard: () => { if (lstatSync(dir, { throwIfNoEntry: false })) remove(dir) } }
   } catch (error) {
     remove(dir)
     throw error

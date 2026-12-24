@@ -9,7 +9,7 @@ import { isWritten, kindOf } from './kinds.mjs'
 import { basisOf, pinOf } from './level.mjs'
 import { readAddress } from './links.mjs'
 import { mask } from './mask.mjs'
-import { listFiles, MAX_HITS, mergeHits, prepare, runAll, sortHits, toMatcher, unread } from './scan.mjs'
+import { isUntouched, listFiles, MAX_HITS, mergeHits, prepare, runAll, sortHits, toMatcher, unread } from './scan.mjs'
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const sameFields = (a, b) => same(Object.entries(a).sort(), Object.entries(b).sort())
@@ -199,16 +199,16 @@ function addScans(specs, { state, context, find, put, complete, attempt, report 
     need(repo, 'unknown repo name: ' + spec.repo)
     need(!before.id || (sameFields(was, asked) && (!taken || taken === replaces) && left.every(glob => leaves.includes(glob))), 'this ID was used for a different search. Use a new ID')
     if (!listings.has(repo)) listings.set(repo, listFiles(repo))
-    jobs.push({ repo, spec, at: `scans[${i}]`, job: prepare(spec, listings.get(repo), { again: Boolean(before.id) }) })
+    jobs.push({ repo, spec, then: commit, at: `scans[${i}]`, job: prepare(spec, listings.get(repo), { again: Boolean(before.id) }) })
   }))
   for (const [repo, listing] of listings) {
     const mine = jobs.filter(item => item.repo === repo)
     const results = runAll(repo, mine.map(item => item.job), listing, context.known)
-    mine.forEach(({ spec, at }, i) => attempt(at, () => {
+    mine.forEach(({ spec, then, at }, i) => attempt(at, () => {
       const { hits, secret, ...counts } = results[i]
       need(!secret, `the search words hold a value that is hidden as a secret (${secret}), and the ledger would keep them. Search for the name of its key`)
       const record = { ...spec, commit: repo.head, limit: MAX_HITS, ...counts }
-      const merged = mergeHits(state.hits, spec.q, spec.id, spec.repo, hits)
+      const merged = mergeHits(state.hits, spec.q, spec.id, spec.repo, hits, path => isUntouched(repo, then, path))
       state.hits = merged.hits
       put('scans', record)
       report.scans.push({ ...record, added: merged.added, missed: unread(record) })

@@ -64,10 +64,14 @@ description: 過去の調査や調査報告・回答文の根拠を今のコー�
 | `around` | 引用した行は同じだが、まわりが変わった（囲む条件、同じ関数や SQL の文や節のほかの行、見出し、置き場所） | 開いて読み直す。頼っている主張は有力までになる |
 | `changed` `missing` | 内容が変わった、なくなった、コメントになった、読めなくなった | 頼っている主張を調べ直す |
 | `… changed outside the function or section around E1` `S1 finds its lines unchanged in 2 file(s) that changed around them` | 同じファイルの、離れた所が変わった。関わるかどうかを、スクリプトは決められない | 差分（`history` の `--path` と `--commit`）を開いて、結論に関わる変更かを見る。見るまで「影響なし」と答えない |
+| `… other remarks, blanks or looks than before …` | コメント、空白、見た目の指定だけが変わったように見える | 差分をざっと見て、動くコードの変化が混じっていないかだけを確かめる |
+| `… holds another hidden value …` `a hidden value … changed` | 台帳に載せない値（例: パスワード、`.env` の値）が変わった | 値は開かず、何を変えたかを利用者に聞く |
+| `nobody can tell here whether one of …` | 伏せた値を含むファイルで、比べる元がコミットにない | その値を変えたかを利用者に聞く。分からなければ、照合していないことを答えに書く |
+| `E1 quotes the committed version of …, and the folder that was copied holds another one` | 渡されたフォルダに、コミットされていない変更がある | フォルダそのものに `repos` で名前を付け、そこから引用し直す |
 | `ambiguous` | 同じ文が複数あり、どれか決まらない | 開いて確かめる |
-| `S1 5 -> 6` | 検索の結果が変わった。`+` は増えた行、`-` は消えた行、`~` は、対象外か要確認とした行の場所の意味が変わったか、長い行の示していない部分が変わったもの | 増えた箇所と `~` の箇所を開き、結論が変わるかを見る |
+| `S1 5 -> 6` | 検索の結果が変わった。`+` は増えた行、`-` は消えた行、`~` は、対象外か要確認とした行の場所の意味が変わったか、長い行の示していない部分か、伏せた値が変わったもの | 増えた箇所と `~` の箇所を開き、結論が変わるかを見る |
 | `S1 finds no file any more` `S1 searches 3 file(s) now, 120 when …` | 検索した範囲のファイルがなくなった、半分未満に減った。0 件のままでも「ない」とは言えない | 移った先を探し、その範囲で検索し直す |
-| `S1 can no longer read` | 前は読めたのに、読めないファイルがある | 開いて、探した語がないかを見る |
+| `S1 can no longer read` | 前は読めたのに読めないファイルか、秘密を含みうるファイルが増えた | 読めるものは開いて、探した語がないかを見る。秘密を含みうるファイルは開かず、その語が使われているかを利用者に聞く |
 | `by hand` `as taken` `not compared` | Web、証言、ログ、データ、実行結果、固定した版。取ったときのことを示すだけで、今とは照合できない | 日付を見て、古ければ開き直す、聞き直す、取り直す。照合していないことを答えに書く |
 | `an older version of the plugin recorded it` `S1 was recorded by an older version` | 前の版のプラグインの記録で、まわりの行が照合できない。頼っている主張は有力までになる | 引用した箇所と、対象外とした行を開いて読み直す |
 | `C1 needs another look`、`Q1 needs another look` | 影響を受ける主張か問い | 手順 3 の「影響あり」として扱う |

@@ -2,7 +2,7 @@
 import { partsOf } from './comments.mjs'
 import { contentOf, decode, InputError, natureOf, unify } from './files.mjs'
 import { HIDDEN, mask, recall, recallPart } from './mask.mjs'
-import { contextOf, isComparable, letters, scopeOf, squeeze } from './outline.mjs'
+import { bareUnit, contextOf, isComparable, isVeiled, letters, scopeOf, squeeze } from './outline.mjs'
 
 // Braces and blank lines say nothing about a place.
 export const isTelling = text => letters(text) >= 12
@@ -95,6 +95,9 @@ const indents = text => text.split('\n').map(line => line.trim() ? /^\s*/.exec(l
 
 // Words that read the same may still mean something else: in a comment, under another condition, or behind a value that was hidden.
 export function compare(item, path, bytes, old) {
+  const textOf = (bytes, encoding) => { const read = bytes && decode(bytes, encoding); return read ? unify(read.text) : null }, was = textOf(old, item.encoding)
+  // The file is the one that was quoted, whatever this version of the plugin makes of it.
+  if (was !== null && was === textOf(bytes, item.encoding)) return { state: 'same', lines: item.lines }
   const readings = [undefined, item.encoding].flatMap(name => { try { return [linesOf(path, bytes, name)] } catch (error) { if (error instanceof InputError) return []; throw error } })
   if (!readings.length) contentOf(path, bytes)
   const placed = readings.map(({ lines, encoding }) => ({ encoding, all: lines, ...place(lines, item) }))
@@ -104,18 +107,24 @@ export function compare(item, path, bytes, old) {
     const again = item.nature === 'code' ? findBlock(all, item.excerpt.split('\n')) : []
     return again.length && again.every(from => natureOf(path, all, from, from + size) === 'comment') ? silent : found
   }
-  if (found.state === 'spaces' && layout.test(path) && indents(rows(all.join('\n'), found.lines)) !== indents(item.excerpt)) return { state: 'changed', note: 'the indentation changed' }
+  if (found.state === 'spaces' && (layout.test(path) || isInside(all, found.lines, path)) && indents(rows(all.join('\n'), found.lines)) !== indents(item.excerpt)) return { state: 'changed', note: 'the indentation changed' }
   if (item.nature === 'code' && kindAt(path, all, found.lines, item.expect) === 'comment') return silent
   // What was hidden is not in the ledger. The version it was taken from still tells whether it changed.
-  const hidden = item.excerpt.includes(HIDDEN), before = hidden && old && decode(old, item.encoding)
-  if (before && squeeze(rows(unify(before.text), item.lines)) !== squeeze(rows(unify(decode(bytes, encoding).text), found.lines))) return { state: 'changed', note: 'a hidden value changed' }
+  const hidden = item.excerpt.includes(HIDDEN), is = textOf(bytes, encoding)
+  if (hidden && was !== null && squeeze(rows(was, item.lines)) !== squeeze(rows(is, found.lines))) return { state: 'changed', note: 'a hidden value changed' }
   const now = { scope: scopeOf(all, firstWritten(all, found.lines), path), ...contextOf(all, found.lines, path) }, differs = key => isComparable(now[key], item[key]) && now[key] !== item[key]
   if (differs('scope')) return { ...found, state: 'around', note: 'it stands under other lines now, such as a new condition or another method' }
   if (differs('unit')) return { ...found, state: 'around', note: 'something else in the same function or section changed' }
+  // The rules above may miss something. So whatever they make of the file: when one sign in it is another one, that is told.
+  const elsewhere = was !== null ? was !== is && kindOfChange(item, now, () => bareUnit(was.split('\n'), item.lines, path) !== bareUnit(is.split('\n'), found.lines, path)) : now.whole !== item.whole ? kindOfChange(item, now) : isVeiled(all, path) && 'veiled'
+  if (elsewhere === 'around') return { ...found, state: 'around', note: 'a hidden value in the same function or section changed' }
   // Older versions of the plugin looked at other lines, or at none. Unless the whole file is the same, nobody knows what they stood for.
-  const whole = now.rest === item.rest || (old && unify(decode(old, item.encoding)?.text ?? '') === unify(decode(bytes, encoding)?.text ?? ''))
-  if (!whole && !isComparable(now.unit, item.unit)) return { ...found, blind: true, note: 'an older version of the plugin recorded it, so the lines around it cannot be compared' }
-  const elsewhere = !whole && { elsewhere: true }
-  if (hidden && !before) return { ...found, ...elsewhere, note: 'its hidden part cannot be compared' }
-  return { ...found, ...elsewhere, ...(beside && found.state !== 'spaces' && { note: 'a line next to it changed' }) }
+  if (elsewhere && !isComparable(now.unit, item.unit)) return { ...found, blind: true, note: 'an older version of the plugin recorded it, so the lines around it cannot be compared' }
+  const hint = elsewhere && { elsewhere }
+  if (hidden && was === null) return { ...found, ...hint, note: 'its hidden part cannot be compared' }
+  return { ...found, ...hint, ...(beside && found.state !== 'spaces' && { note: 'a line next to it changed' }) }
 }
+// "code": something else in the program. "remarks": as far as anybody can tell, only remarks, blanks or looks. "hidden": a value that the ledger does not show.
+// "veiled": there are such values, and the version that would tell whether they changed is gone.
+export const kindOfChange = (item, now, isNear) => now.rest !== item.rest ? 'code' : now.whole !== item.whole ? 'remarks' : isNear?.() ? 'around' : 'hidden'
+const isInside = (lines, [from, to], path) => { const { inside } = partsOf(path, lines); for (let n = from; n <= to; n++) if (inside.has(n - 1)) return true; return false }

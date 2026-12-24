@@ -1,14 +1,16 @@
 // Repositories that are not on this machine, and copies of those that are.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { folderOf, placeCopy } from '../../plugins/investigation/references/scripts/ledger/copies.mjs'
 import { linkOf, readAddress } from '../../plugins/investigation/references/scripts/ledger/links.mjs'
 import { sandbox } from '../wave0/sandbox.mjs'
-import { base, commit, env, fails, fee, git, ok, open, project, put, repo, result, runWith, source } from './helper.mjs'
+import { base, commit, env, fails, fee, git, ok, open, project, put, q, repo, result, runWith, source } from './helper.mjs'
 import { publish, serve } from './server.mjs'
 
 const slash = path => path.replaceAll('\\', '/'), address = 'https://github.com/acme/'
@@ -74,6 +76,10 @@ describe('remote', { concurrency: 8 }, () => {
     for (const operation of ['show', 'recheck', 'report']) await t.refuse(/the copy of https:\/\/github\.com\/acme\/again is gone\. Take it again: fetch\.mjs copy --task \d{8}_01_t$/m, operation)
     await t.do('copy')
     assert.match(await t.do('show'), new RegExp(`main ${last.slice(0, 10)}`))
+    // Until something is quoted, a record is about the version that was taken last.
+    const early = await open(project(), '--from', url); put(root, 'later.cs', 'x\n'); const newest = commit(root, 'fourth'); push(); await early.do('copy'); assert.deepEqual(early.ledger().base, { branch: 'main', commit: newest })
+    // Another copy beside it is not its subject.
+    await early.do('copy', '--from', url, '--as', 'other'); put(root, 'last.cs', 'x\n'); commit(root, 'fifth'); push(); await early.do('copy', '--as', 'other'); assert.equal(early.ledger().base.commit, newest)
   })
 
   test('a version is a branch, a tag, a commit or a change that waits for a review', async () => {
@@ -408,6 +414,50 @@ describe('remote', { concurrency: 8 }, () => {
     assert.match(await t.add({ questions: [{ id: 'Q2', type: 'explain', text: 'q', answer: 'C2' }], evidence: [fee], claims: [{ id: 'C2', q: 'Q2', text: 'members pay nothing', supports: ['E1'] }] }), /C2 likely \| E1 quotes the committed version of a file that was changed in the folder\. Give that folder a name under "repos" and quote it there/)
     // Whoever names a version asks for that one, and not for what lies beside it.
     const version = await open(project(), '--from', folder, '--at', 'main'); assert.doesNotMatch(version.out, /only commits/); assert.equal(version.ledger().copies[''].left, undefined)
+  })
+
+  // A preload changes one call of Node.js for one command, as a slow disk or another program would.
+  const preload = (root, code) => { put(root, '.agent/.local/preload.mjs', `import fs from 'node:fs'\nimport { syncBuiltinESMExports } from 'node:module'\n${code}\nsyncBuiltinESMExports()\n`); return { NODE_OPTIONS: '--import=' + pathToFileURL(join(root, '.agent/.local/preload.mjs')).href } }
+
+  test('a copy that could not be replaced leaves a record that fits either of the two', async () => {
+    const folder = project(), home = project(), t = await open(home, '--from', folder), quote = { questions: [{ ...q, answer: 'C1' }], evidence: [fee], claims: [{ id: 'C1', q: 'Q1', text: 'members pay nothing', supports: ['E1'] }] }, left = () => t.ledger().copies[''].left
+    const stuck = preload(home, `const real = fs.renameSync\nfs.renameSync = (from, to) => { if (/workspace.repos/.test(from)) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return real(from, to) }`)
+    // Nothing was left behind so far, and the record is about the version that lies there.
+    const first = t.ledger().base; put(folder, 'more.txt', 'x\n'); commit(folder, 'more'); put(folder, 'src/Shipping.cs', source.replace('5000);', '9000);')); assert.equal((await runWith(stuck, home, 'copy', '--task', t.task)).code, 1); assert.deepEqual([left(), t.ledger().base], [['src/Shipping.cs'], first])
+    await t.do('copy', '--from', folder); assert.deepEqual(left(), ['src/Shipping.cs']); assert.notDeepEqual(t.ledger().base, first)
+    assert.match(await t.add({ title: 't', request: 'r', ...quote }), /C1 likely \| E1 quotes the committed version of a file that was changed in the folder/)
+    // The folder is clean again and holds a new file, and the old copy cannot be moved away.
+    put(folder, 'src/Shipping.cs', source); put(folder, 'src/New.cs', 'x\n')
+    const refused = await runWith(stuck, home, 'copy', '--task', t.task, '--from', folder)
+    assert.equal(refused.code, 1); assert.match(refused.err, /The old copy is still in place/); assert.deepEqual(left(), ['src/Shipping.cs', 'src/New.cs']); assert.match(await t.do('show'), /C1 likely \| E1 quotes the committed version/)
+    // Once it is replaced, only what the new one lacks is left.
+    await t.do('copy', '--from', folder); assert.deepEqual(left(), ['src/New.cs']); assert.doesNotMatch(await t.do('show'), /quotes the committed version/)
+    // What the folder holds is told by recheck as well.
+    put(folder, 'src/Shipping.cs', source.replace('5000);', '9000);')); await t.do('copy'); const out = await t.do('recheck')
+    assert.match(out, /^E1 quotes the committed version of src\/Shipping\.cs, and the folder that was copied holds another one$/m); assert.match(out, /^C1 needs another look: E1 is not what the folder holds$/m)
+  })
+
+  test('where it takes too long to compare a folder with its commits, no search speaks for the folder', async () => {
+    const folder = project(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`src/a${i}.cs`, `class A${i} {}\n`]))), home = project(), slow = preload(home, 'const real = Date.now\nlet extra = 0\nDate.now = () => real() + (extra += 1000)')
+    const started = await runWith(slow, home, 'start', '--topic', 't', '--from', folder); assert.equal(started.code, 0, started.err); assert.match(started.out, /^only commits are copied\. The folder is too large to check in time whether more is missing\./m)
+    const task = /^task (\S+)$/m.exec(started.out)[1], dir = join(home, '.agent/.local/work', task); put(dir, 'workspace/n.json', JSON.stringify({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Is it used?', answer: 'C1' }], scans: [{ id: 'S1', q: 'Q1', find: 'legacyFee' }, { id: 'S2', q: 'Q1', find: 'legacy_fee' }], claims: [{ id: 'C1', q: 'Q1', role: 'absent', text: 'it is not used', supports: ['S1', 'S2'] }] }))
+    assert.match(await ok(home, 'add', '--task', task, '--notes', 'workspace/n.json'), /^ {2}C1 likely \| S1 comes from a copy of a folder that is too large to tell what is not committed there\. Give that folder a name under "repos", then quote and search there instead; S2 comes/m)
+    // As long as that copy lies there, nobody knows.
+    const stuck = preload(home, `fs.renameSync = () => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }) }`); assert.equal((await runWith(stuck, home, 'copy', '--task', task)).code, 1); assert.match(await ok(home, 'show', '--task', task), /too large to tell/)
+    // Another copy, taken in time, knows.
+    await ok(home, 'copy', '--task', task); assert.doesNotMatch(await ok(home, 'show', '--task', task), /too large to tell/)
+  })
+
+  test('a file that Git stores in another form is not taken for a changed one', async () => {
+    const folder = project({ '.gitattributes': '*.csv filter=lfs -text\n*.txt working-tree-encoding=UTF-16LE-BOM text\n*.c ident\n*.ltn working-tree-encoding=ISO-8859-1 text\n', 'logo.png': 'x', 'old.png': 'x', 'gone.png': 'x', 'data.dat': Buffer.from([0, 1, 2, 255, 254, 0]), 'sparse.js': 'x\n', 'a.c': '/* $Id$ */\nint fee = 550;\n' }), big = Buffer.alloc(3000, 'big'), pointer = `version https://git-lfs.github.com/spec/v1\noid sha256:${createHash('sha256').update(big).digest('hex')}\nsize ${big.length}\n`
+    put(folder, 'note.txt', Buffer.from('\ufeffmemo\n', 'utf16le')); put(folder, 'cafe.ltn', Buffer.from('caf\u00e9 au lait\n', 'latin1')); put(folder, 'big.csv', pointer); commit(folder, 'other forms'); put(folder, 'big.csv', big); put(folder, 'a.c', '/* $Id: 0123456789abcdef0123456789abcdef01234567 $ */\nint fee = 550;\n')
+    // A file that a sparse checkout leaves out was taken away by nobody.
+    git(folder, 'update-index', '--skip-worktree', 'sparse.js'); rmSync(join(folder, 'sparse.js'))
+    const clean = await open(project(), '--from', folder); assert.doesNotMatch(clean.out, /only commits are copied/); assert.equal(clean.ledger().copies[''].left, undefined)
+    // Nobody searches a picture, so another one is nothing to speak of.
+    put(folder, 'logo.png', 'y'); rmSync(join(folder, 'old.png')); git(folder, 'rm', '-q', 'gone.png'); put(folder, 'new.png', 'x'); put(folder, 'data.dat', Buffer.from([0, 1, 2, 255, 253, 0]))
+    put(folder, 'note.txt', Buffer.from('\ufeffnew\n', 'utf16le')); put(folder, 'big.csv', Buffer.alloc(3000, 'other')); put(folder, 'a.c', '/* $Id$ */\nint fee = 600;\n')
+    assert.deepEqual((await open(project(), '--from', folder)).ledger().copies[''].left.toSorted(), ['a.c', 'big.csv', 'data.dat', 'note.txt'])
   })
 
   test('the form in which a server keeps a repository is explained, and so is a name that moves on', async () => {

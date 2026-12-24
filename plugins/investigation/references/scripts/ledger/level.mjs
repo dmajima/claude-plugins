@@ -64,6 +64,9 @@ export function pinOf(claim, ledger, hits) {
     hitsOf(claim, ledger, hits).map(h => JSON.stringify([h.repo ?? '', h.path, h.nth, h.text, h.as, ...(h.comment ? ['comment'] : [])])).sort(), criteria, options, cells, pick, ...told]))
 }
 
+// A copy holds what was committed. In the folder that it was taken from, this file has other words.
+export const isLeft = (ledger, e) => Boolean(!e.pinned && ledger.copies?.[e.repo ?? '']?.left?.includes(e.path))
+
 // `states` tells whether each piece of evidence and each search still matches its source.
 export function evaluate(ledger, hits, states = new Map()) {
   const index = list => new Map(list.map(item => [item.id, item]))
@@ -137,12 +140,15 @@ export function evaluate(ledger, hits, states = new Map()) {
     }
 
     for (const e of pieces) if (!isFresh(e.id)) cap('stale', { ids: [e.id], state: states.get(e.id) })
-    // The folder that was copied holds this file with other words in it.
-    const other = pieces.filter(e => !e.pinned && e.path && ledger.copies?.[e.repo ?? '']?.left?.includes(e.path))
-    if (other.length) cap('committed-only', { ids: other.map(e => e.id) })
-    const shaken = [...new Set([...basisOf(c, ledger), ...(c.rivals ?? []).flatMap(rival => claims.get(rival)?.against ?? [])])].filter(key => states.get(key) === 'around')
+    // Whatever the claim rests on: its supports, its table, its objections, and what ruled out a rival cause.
+    const ground = [...new Set([...basisOf(c, ledger), ...[...rivalsOf(c)].flatMap(rival => claims.get(rival).against ?? [])])]
+    // The folder that was copied holds this file with other words in it, or nobody could tell in time whether it does.
+    const other = ground.filter(key => evidence.has(key) && isLeft(ledger, evidence.get(key))), untold = ground.filter(key => { const e = evidence.get(key); return e?.path && !e.pinned && !kindOf(e).own && isUnchecked(e) })
+    if (other.length) cap('committed-only', { ids: other })
+    if (untold.length) cap('left-unknown', { ids: untold })
+    const shaken = ground.filter(key => states.get(key) === 'around')
     if (shaken.length) cap('around', { ids: shaken })
-    const unseen = [...basisOf(c, ledger)].filter(key => states.get(key) === 'blind')
+    const unseen = ground.filter(key => states.get(key) === 'blind')
     if (unseen.length) cap('blind', { ids: unseen })
     for (const s of searches) if (!isFresh(s.id)) cap('scan-changed', { ids: [s.id] })
     for (const e of openAgainst(c)) cap(isFresh(e) ? 'doubt' : 'counter-stale', { ids: [e] })
@@ -166,18 +172,23 @@ export function evaluate(ledger, hits, states = new Map()) {
   // A part that only says what a document says shows no more than the document would.
   const carries = (p, c) => rank(p.level) >= 2 && !p.replacedBy && (claims.get(p.id).role !== 'documented' || c.role === 'documented')
 
-  function causeReasons(c, cap) {
-    const base = allEvidence(c.id)
-    if (!base.some(e => kindOf(e).mechanism?.(e))) cap('no-mechanism')
-    if (!base.some(e => kindOf(e).observed)) cap('no-observation')
-    // A rewritten rival is still a rival.
-    const rivals = new Set()
+  // A rewritten rival is still a rival.
+  function rivalsOf(c) {
+    const found = new Set()
     for (let queue = [...(c.rivals ?? [])]; queue.length;) {
       const id = queue.pop()
-      if (rivals.has(id) || id === c.id) continue
-      rivals.add(id)
+      if (id === c.id) continue
+      found.add(id)
       if (successor.has(id)) queue.push(successor.get(id))
     }
+    return found
+  }
+  const isUnchecked = item => Boolean(ledger.copies?.[item.repo ?? '']?.unchecked)
+
+  function causeReasons(c, cap) {
+    const base = allEvidence(c.id), rivals = rivalsOf(c)
+    if (!base.some(e => kindOf(e).mechanism?.(e))) cap('no-mechanism')
+    if (!base.some(e => kindOf(e).observed)) cap('no-observation')
     if (!rivals.size) cap('no-rival')
     // What ruled a rival out must still be there.
     for (const id of rivals) if (!fatalOf(claims.get(id)).some(isFresh)) cap('rival', { ids: [id] })
@@ -197,12 +208,13 @@ export function evaluate(ledger, hits, states = new Map()) {
   function searchLimits(c, usable, searches, cap) {
     // A search without a hit, or with none that was kept, supports a claim only as "there is none".
     const isEmpty = s => { const own = hits.filter(h => h.q === c.q && h.by?.includes(s.id)); return s.total === 0 || (own.length > 0 && own.every(h => h.as === 'out')) }
-    if (!['absent', 'complete'].includes(c.role) && searches.some(isEmpty)) cap('role-missing')
+    if (!['absent', 'complete'].includes(c.role) && searches.some(isEmpty)) cap('empty-scan', { ids: searches.filter(isEmpty).map(s => s.id) })
     for (const s of searches) if (!usable.includes(s)) cap('scan-unusable', { ids: [s.id] })
     // Whoever says "none" or "these are all" answers for every search of the question, also for one that is not cited.
     const cited = ['absent', 'complete'].includes(c.role) ? [...new Set([...searches, ...ledger.scans.filter(s => s.q === c.q && !ledger.scans.some(other => other.replaces === s.id))])] : searches
     for (const s of cited) {
       const behind = s.skipped?.uncommitted ?? [], missed = unread(s).filter(path => !behind.includes(path)), closed = sealed(s)
+      if (isUnchecked(s)) cap('left-unknown', { ids: [s.id] })
       if (behind.length) cap('left-behind', { ids: [s.id], count: behind.length, text: behind.slice(0, 3) })
       if (missed.length) cap('unread', { ids: [s.id], count: missed.length, text: missed.slice(0, 3) })
       if (closed.length) cap('sealed', { ids: [s.id], count: closed.length, text: closed.slice(0, 3) })

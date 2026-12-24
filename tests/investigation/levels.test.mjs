@@ -76,8 +76,8 @@ test('a search answers for all that it left out, and what an older version recor
   assert.deepEqual([codes(judged({ scans: [...two, open], claims: [none] })), codes(judged({ scans: [...two, open, scan('S4', 'c', { replaces: 'S3' })], claims: [none] }))], [['unread'], []])
   assert.deepEqual(codes(judged({ scans: [scan('S1', 'a', { total: 2 }), open], evidence: [code('E1')], claims: [claim({ supports: ['E1', 'S1'] })] })), [])
   // Nothing found supports a claim only as "there is none".
-  assert.deepEqual(codes(judged({ scans: [scan('S1', 'a')], evidence: [code('E1')], claims: [claim({ supports: ['E1', 'S1'] })] })), ['role-missing'])
-  const found = as => [{ q: 'Q1', path: 'a.cs', line: 1, nth: 0, text: 'a', by: ['S1'], as }], sorted = as => codes(levelOf(ledger({ scans: [scan('S1', 'a', { total: 1 })], evidence: [code('E1')], claims: [claim({ supports: ['E1', 'S1'] })], briefs: [brief('B1')], reviews: [review('B1', 'upheld')] }), 'C1', found(as))); assert.deepEqual([sorted('in'), sorted('out')], [[], ['role-missing']])
+  assert.deepEqual(codes(judged({ scans: [scan('S1', 'a')], evidence: [code('E1')], claims: [claim({ supports: ['E1', 'S1'] })] })), ['empty-scan'])
+  const found = as => [{ q: 'Q1', path: 'a.cs', line: 1, nth: 0, text: 'a', by: ['S1'], as }], sorted = as => codes(levelOf(ledger({ scans: [scan('S1', 'a', { total: 1 })], evidence: [code('E1')], claims: [claim({ supports: ['E1', 'S1'] })], briefs: [brief('B1')], reviews: [review('B1', 'upheld')] }), 'C1', found(as))); assert.deepEqual([sorted('in'), sorted('out')], [[], ['empty-scan']])
   const behind = judged({ scans: [scan('S1', 'a', { skipped: { uncommitted: ['x.json'], ignored: ['y.json'] } }), scan('S2', 'b')], claims: [none] }); assert.deepEqual(behind.reasons.map(r => [r.code, r.text]), [['left-behind', ['x.json']], ['unread', ['y.json']]])
   const plain = { evidence: [code('E1')], claims: [claim({ supports: ['E1'] })] }; assert.deepEqual([judged(plain).level, codes(judged(plain, new Map([['E1', 'blind']])))], ['confirmed', ['blind']])
   for (const [copies, level] of [[{ '': { left: ['a.cs'] } }, 'likely'], [{ '': { left: ['b.cs'] } }, 'confirmed'], [{ other: { left: ['a.cs'] } }, 'confirmed']]) assert.equal(judged({ ...plain, copies }).level, level)
@@ -157,6 +157,21 @@ test('a statement about a document is supported by the document', () => {
   const claim = role => ({ id: 'C1', q: 'Q1', role, text: 't', supports: ['E1'] })
   assert.equal(levelOf(ledger({ evidence: [kinds.document], claims: [claim('documented')], ...upheld('C1') })).level, 'confirmed')
   assert.equal(levelOf(ledger({ evidence: [kinds.document], claims: [claim('fact')], ...upheld('C1') })).level, 'guess')
+})
+
+test('the committed version of a file that was changed in the folder holds a claim back, wherever it is used', () => {
+  const copies = { '': { left: ['b.cs'] } }, matrix = { criteria: [{ id: 'X1', text: 'c' }], options: [{ id: 'O1', text: 'a' }, { id: 'O2', text: 'b' }], cells: [{ c: 'X1', o: 'O1', text: 'x', by: ['E2'] }, { c: 'X1', o: 'O2', unknown: 'u' }], pick: 'O1' }
+  const held = (claim, { claims = [], ...parts } = {}, as = {}) => codes(levelOf(ledger({ copies, evidence: [code('E1'), code('E2', { path: 'b.cs', ...as }), { id: 'E3', kind: 'log', path: 'inputs/a.log' }], claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1'], ...claim }, ...claims], briefs: [brief('B1')], reviews: [review('B1', 'upheld')], ...parts })))
+  const rival = extra => ({ claims: [{ id: 'C2', q: 'Q1', role: 'cause', text: 'r', supports: ['E1'], ...extra }] }), cause = { role: 'cause', supports: ['E1', 'E3'], rivals: ['C2'] }
+  assert.deepEqual([held({}), held({ supports: ['E2'] }), held({ against: ['E1'], settled: [{ against: 'E1', by: ['E2'], why: 'w' }] }), held({ role: 'choice' }, { questions: [{ id: 'Q1', type: 'compare', text: 'q', matrix }] }), held(cause, rival({ against: ['E2'] }))], [[], ['committed-only'], ['committed-only'], ['committed-only'], ['committed-only']])
+  // Whoever names a version means that one, and another repository has files of its own.
+  assert.deepEqual([held({ supports: ['E2'] }, {}, { pinned: true }), held({ supports: ['E2'] }, {}, { repo: 'lib' }), held({ supports: ['E2'] }, { copies: { lib: { left: ['b.cs'] } } }, { repo: 'lib' })], [[], [], ['committed-only']])
+  // Also when the rival was rewritten, and its new wording is what was ruled out.
+  assert.deepEqual(held(cause, { claims: [{ id: 'C2', q: 'Q1', role: 'cause', text: 'r', supports: ['E1'], against: ['E1'] }, { id: 'C3', q: 'Q1', role: 'cause', text: 'r2', supports: ['E1'], against: ['E2'], replaces: 'C2' }] }), ['committed-only'])
+  // Where it could not be told in time what is not committed, neither a quotation nor a search speaks for the folder.
+  const large = { copies: { '': { unchecked: true } } }; assert.deepEqual([held({}, large), held({}, { copies: { lib: { unchecked: true } } }), held({ supports: ['E3'] }, large), held({ supports: ['E2'] }, large, { pinned: true })], [['left-unknown'], [], [], []])
+  const scan = id => ({ id, q: 'Q1', find: id, files: 5, total: 0, limit: 2000 }), none = parts => levelOf(ledger({ scans: [scan('S1'), scan('S2')], claims: [{ id: 'C1', q: 'Q1', role: 'absent', text: 't', supports: ['S1', 'S2'] }], briefs: [brief('B1')], reviews: [review('B1', 'upheld')], ...parts }))
+  assert.deepEqual([codes(none({})), codes(none({ copies: { '': { unchecked: true } } })), codes(none({ copies: { lib: { unchecked: true } } }))], [[], ['left-unknown', 'left-unknown'], []])
 })
 
 test('a choice needs a complete table and known must criteria', () => {
@@ -448,6 +463,8 @@ test('what an author holds against a rival cause was not approved before it was 
   l.claims[1].against = ['E3']
   assert.deepEqual(codes(evaluate(l, []).claims.get('C1')), ['review-outdated'])
   assert.equal(levelOf(l).level, 'confirmed')
+  // A cause that takes the place of its own rival is no rival of itself.
+  assert.deepEqual(codes(levelOf(ledger({ ...l, claims: [{ ...l.claims[0], replaces: 'C2' }, l.claims[1]] }))), [])
   // Ledgers of the earlier rules keep the approvals that were given under them.
   const old = { ...l, rules: 3, claims: [l.claims[0], { ...l.claims[1], against: undefined }] }
   issue(old); old.claims[1].against = ['E3']

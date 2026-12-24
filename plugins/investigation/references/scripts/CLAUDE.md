@@ -45,7 +45,9 @@
 - 通信は `copies.mjs` にだけ書く。ほかの部品が `git` を呼ぶときは、どの転送方式も通らない設定（`git.mjs`）を使う
 - サーバーの種類を足すときは `links.mjs` の `SERVERS` に、アドレスの形を実物で確かめてから足す。知らない種類にはリンクを作らない
 - 確度の規則を変えるときは、[confidence.md](../confidence.md) を先に直し、`store.mjs` の `RULES` を上げる。過去の台帳を開くと、規則が違うことが表示される
-- 引用のまわりの決め方（`outline.mjs`、`comments.mjs`）を変えるときは、`outline.mjs` の `READING` を上げる。上げないと、前の版で記録した引用が、変わっていないのに「まわりが変わった」と出る。上げると、前の版の記録は「照合できない」になり、ファイルが変わっていれば有力までになる
+- 引用のまわりの決め方（`outline.mjs`、`comments.mjs`）を変えるときは、`outline.mjs` の `READING` を上げる。伏せ方（`mask.mjs`、`spans.mjs`、`secrets.mjs`）で伏せる範囲を変えるときも同じ。上げないと、コミットされていない内容の引用と検索が、変わっていないのに「まわりが変わった」と出る。上げると、前の版の記録は「照合できない」になり、ファイルが変わっていれば有力までになる
+- コメントの読み方（`comments.mjs`）を変えたら、公開された大きなリポジトリで、言語の解析器の答えと比べる。コードをコメントと読むと、その行の変化が「コメントの変化」になってしまう。例: JavaScript は acorn、Python は `tokenize` と `ast`、C# と PowerShell は PowerShell 7 に付いている解析器、シェルは、コメントを消した写しと `bash --pretty-print` の出力を比べる
+- 見分けの規則は必ず何かを見落とす。どの規則に載らない変化も、`place.mjs` の `compare` が全文の比較で知らせる。この知らせを条件付きにしない
 - 伏せる書き方を足すときは `spans.mjs`、名前と値の見分けは `secrets.mjs`。公開された大きなリポジトリで新旧を比べ、ふつうの行を伏せていないかを確かめる
 - 台帳の形を変えるときは `FORMAT` を上げ、`store.mjs` の `upgrades` に旧版からの変換を足す。過去の調査を読めなくしない
 - 根拠の種類を足すときは `kinds.mjs` に定義し、取り込みを `capture.mjs`、照合を `recheck.mjs`、表示を `brief.mjs` と `report.mjs`、説明を [ledger.md](../ledger.md) の 3 章と [confidence.md](../confidence.md) の 2 章に足す

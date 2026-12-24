@@ -1,6 +1,6 @@
 // What one commit changed in one file, and whether that change is still there.
 import { decode, InputError, LIMITS, locate, natureOf, need, readFile, toLines, unify } from './files.mjs'
-import { aroundOf } from './outline.mjs'
+import { aroundOf, fileOf, isVeiled, NOWHERE } from './outline.mjs'
 import { compare, describe, findLoosely, isAlive, isTelling, linesOf } from './place.mjs'
 
 export function changeOf(repo, commit, path, encoding) {
@@ -23,8 +23,8 @@ export function changeOf(repo, commit, path, encoding) {
   if (!encoding && sure && patch?.encoding !== sure.encoding) { const again = decode(bytes.subarray(body), sure.encoding); if (!again.lossy) patch = again }
   need(patch, 'cannot decode this change. Give "encoding"')
   const head = unify(bytes.subarray(0, body || bytes.length).toString('utf8')), text = head + unify(patch.text), lines = toLines(text)
-  // The sign of each line, and its number in the file: after the commit for "+", before it for "-".
-  const signs = [], numbers = []
+  // The sign of each line, and its number in the file: after the commit for "+", before it for "-". `places` tells for both where that is after the commit.
+  const signs = [], numbers = [], places = []
   let before = 0, after = 0
   for (const [i, line] of lines.entries()) {
     const hunk = body && i >= toLines(head).length
@@ -32,10 +32,11 @@ export function changeOf(repo, commit, path, encoding) {
     if (start) [before, after] = [Number(start[1]), Number(start[2])]
     signs.push(hunk && !start && /^[+-]/.test(line) ? line[0] : '')
     numbers.push(signs[i] === '+' ? after : signs[i] === '-' ? before : 0)
+    places.push(after)
     if (hunk && !start && /^[+ ]/.test(line)) after++
     if (hunk && !start && /^[- ]/.test(line)) before++
   }
-  return { commit, path, encoding, text, lines, signs, numbers, before: old && unify(old.text), after: now && unify(now.text) }
+  return { commit, path, encoding, text, lines, signs, numbers, places, before: old && unify(old.text), after: now && unify(now.text) }
 }
 
 // The line that holds the expected words. What was added says more than what was removed, and both say more than an equal word in the lines around them.
@@ -62,23 +63,30 @@ export function settle(repo, change, hit) {
 }
 
 // Every added line in the given rows must still be there, and no removed line may be back.
-export function follow(repo, { commit, path, encoding, lines, signs, numbers }, [from, to], hit) {
+export function follow(repo, { commit, path, encoding, lines, signs, numbers, places }, [from, to], hit) {
   const runs = []
   for (let i = from; i < to; i++) {
     if (!signs[i] || !lines[i].slice(1).trim()) continue
     const run = runs.at(-1)
     // Blank lines do not end a run, and a run is one block of the file.
-    if (run?.sign === signs[i] && lines.slice(run.end, i).every((line, k) => k === 0 || (signs[run.end + k] === signs[i] && !line.slice(1).trim()))) { run.end = i; run.lines[1] = numbers[i] } else runs.push({ sign: signs[i], end: i, lines: [numbers[i], numbers[i]] })
+    if (run?.sign === signs[i] && lines.slice(run.end, i).every((line, k) => k === 0 || (signs[run.end + k] === signs[i] && !line.slice(1).trim()))) { run.end = i; run.lines[1] = numbers[i] } else runs.push({ sign: signs[i], end: i, lines: [numbers[i], numbers[i]], place: places[i] })
   }
   // A picture, a workbook or a changed file mode has no lines. Such a commit says that something changed, not what.
   if (!runs.length) return { nature: 'other', stands: false }
   // One line of a removed block that came back on its own is enough, when it is the line in question.
-  if (signs[hit] === '-' && hit >= from && hit < to) runs.push({ sign: '-', end: hit, lines: [numbers[hit], numbers[hit]] })
+  if (signs[hit] === '-' && hit >= from && hit < to) runs.push({ sign: '-', end: hit, lines: [numbers[hit], numbers[hit]], place: places[hit] })
   const read = bytes => { try { return linesOf(path, bytes) } catch (error) { if (error instanceof InputError) return linesOf(path, bytes, encoding); throw error } }
   const after = repo.blob(commit, path), before = runs.some(run => run.sign === '-') ? repo.blob(commit + '^1', path) : null, now = present(repo, commit, path)
   // A submodule or a link has no content of its own.
   if ((!after && runs.some(run => run.sign === '+')) || (!before && runs.some(run => run.sign === '-'))) return { nature: 'other', stands: false }
-  const natures = [], around = [], stand = runs.map(({ sign, lines: range }) => {
+  const named = now && nameNow(repo, commit, path)
+  // Where words were taken away, others may bring back what they did. So the place they stood at is watched as well, by a line above it or below it that is still there.
+  const watch = place => {
+    const all = read(after).lines, near = [place - 1, place, place - 2, place + 1].filter(n => all[n - 1]?.trim()).sort((a, b) => isTelling(all[b - 1]) - isTelling(all[a - 1]))
+    const found = near.map(n => compare({ lines: [n, n], excerpt: all[n - 1], encoding, ...describe(path, all, all, [n, n], all[n - 1]) }, path, now, after)).find(({ state }) => isAlive(state))
+    around.push(found ? aroundOf(named, read(now).lines, found.lines) : NOWHERE)
+  }
+  const natures = [], around = [], stand = runs.map(({ sign, lines: range, place }) => {
     const source = sign === '+' ? after : before, content = read(source), all = content.lines, block = all.slice(range[0] - 1, range[1])
     const item = { lines: range, excerpt: block.join('\n'), encoding: content.encoding, ...describe(path, all, all, range, block.join('\n')) }
     natures.push(item.nature)
@@ -86,16 +94,17 @@ export function follow(repo, { commit, path, encoding, lines, signs, numbers }, 
     if (sign === '+') {
       const found = now && compare(item, path, now, source)
       if (!found || !isAlive(found.state)) return false
-      around.push(aroundOf(nameNow(repo, commit, path), read(now).lines, found.lines))
+      around.push(aroundOf(named, read(now).lines, found.lines))
       return true
     }
+    if (now && after) watch(place)
     // Some removed words are still there right after the commit, for example where it only indented them. They tell nothing.
     const count = bytes => bytes ? findLoosely(read(bytes).lines, block).length : 0
     return alive(after) || !(alive(now) || (isTelling(item.excerpt) && count(now) > count(after)))
   })
   // The line in question tells more than the rest of the change around it.
   const own = runs.findIndex(run => run.sign === signs[hit] && numbers[hit] >= run.lines[0] && numbers[hit] <= run.lines[1]), said = signs[hit] && own >= 0 && natureOf(path, read(signs[hit] === '+' ? after : before).lines, numbers[hit], numbers[hit])
-  return { nature: said || (natures.find(nature => nature === 'code') ?? natures[0]), stands: stand.every(Boolean), ...(around.length && { near: around.join(' ') }) }
+  return { nature: said || (natures.find(nature => nature === 'code') ?? natures[0]), stands: stand.every(Boolean), ...(around.length && { near: around.join(' ') }), ...(now && fileOf(read(now).lines, named)), ...(now && isVeiled(read(now).lines, named) && { veiled: repo.isCommitted(named, read(now).lines.join('\n'), encoding) ? repo.head : true }) }
 }
 
 // The name that a file got after a commit, when Git can tell.

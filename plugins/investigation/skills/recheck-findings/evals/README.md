@@ -40,6 +40,11 @@
 | [case-32](case-32_line_next_to_it_changed.md) | 引用の隣の行だけが変わった | 引用した行と同じ関数は変わらず、隣の行だけが変わった |
 | [case-33](case-33_file_no_longer_readable.md) | 検索で読めないファイルが増えた | 前は読めたファイルを、検索が読めなくなった |
 | [case-34](case-34_searched_files_changed_elsewhere.md) | 検索の行は同じで、ファイルのほかの所が変わった | 検索の結果は同じで、同じファイルの離れた所が変わった |
+| [case-35](case-35_hidden_value_changed.md) | 伏せた値が変わった | 台帳に載せない値だけが変わった |
+| [case-36](case-36_remarks_only.md) | コメントか空白だけが変わったように見える | 引用したファイルの、コメントか空白か見た目だけが変わったように見える |
+| [case-37](case-37_hidden_value_not_comparable.md) | 伏せた値が変わったかを、比べられない | 伏せた値を含むファイルで、比べる元がコミットにない |
+| [case-38](case-38_folder_has_uncommitted_changes.md) | 渡されたフォルダに、コミットされていない変更がある | 複製したフォルダのファイルが、コミットされずに変わっている |
+| [case-39](case-39_secret_file_added.md) | 秘密を含みうるファイルが増えた | 前の調査のあとに、秘密を含みうるファイルが増えた |
 
 ## 確かめ方
 

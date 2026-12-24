@@ -7,6 +7,7 @@ import { linkOf, readAddress } from './links.mjs'
 import { basisOf, evaluate, pinOf, restsOn } from './level.mjs'
 import { namesIn } from './names.mjs'
 import { isAlive } from './place.mjs'
+import { hintsOf } from './recheck.mjs'
 import { unread } from './scan.mjs'
 import { inJapanese, LEVEL_NAMES, LEVEL_NOTES, localDate, placeName, REVIEWER_NAMES, ROLE_NAMES, SKIP_NAMES, some, span, speaksOfHome, VERDICT_NAMES } from './words.mjs'
 
@@ -71,7 +72,8 @@ export function renderReport(state, repos) {
   const extra = ledger.claims.filter(c => !used.has(c.id) && !claims.get(c.id).replacedBy && claims.get(c.id).level !== 'refuted')
   extra.forEach(c => collect(c.id))
   const standing = ledger.claims.filter(c => used.has(c.id) && !claims.get(c.id).replacedBy && claims.get(c.id).level !== 'refuted')
-  const context = { ledger, hits, claims, questions, gaps, carrying, byId, levelOf }
+  // Nobody has looked at these changes yet. Whoever reads the answer has to know.
+  const beside = [...hintsOf(state).filter(({ why }) => ['code', 'hidden'].includes(why)), ...[...state.near].flatMap(([id, paths]) => paths.map(path => ({ path, ids: [id] })))], context = { ledger, hits, claims, questions, gaps, carrying, byId, levelOf, beside }
   // From the report to a file: into a copy beside it, or up to the folder where the work began.
   const baseOf = item => { const { copy, git } = repos.get(item.repo ?? '') ?? {}; return copy ? `workspace/repos/${encodeURIComponent(copy.folder)}/` : item.repo || !(git || ledger.base === null) ? '' : '../../../../' }
   const pageOf = item => linkOf(item, repos.get(item.repo ?? ''), ledger.pages[item.repo ?? ''])
@@ -115,7 +117,7 @@ function renderHead(ledger, repos) {
   return [`# 調査報告: ${inline(ledger.title)}`, '', '| 項目 | 内容 |', '|---|---|', ...rows.filter(Boolean).map(([name, value]) => `| ${name} | ${value} |`), '', '## 結論', '']
 }
 
-function renderAnswer(q, result, { ledger, hits, claims, gaps, byId, levelOf }) {
+function renderAnswer(q, result, { ledger, hits, claims, gaps, byId, levelOf, beside }) {
   const reasonsOf = (id, seen = new Set()) => {
     if (seen.has(id)) return []
     seen.add(id)
@@ -135,6 +137,8 @@ function renderAnswer(q, result, { ledger, hits, claims, gaps, byId, levelOf }) 
   if (result.written) out.push('- **文書に書かれていることの確度。** システムが実際にそう動くかは、確かめていない')
   const why = [...new Set([...(answer ? reasonsOf(answer.id) : []), ...result.todo.map(inJapanese), ...result.held.map(inJapanese), ...(result.gap ? ['分かっていない項目がある（下の「分かっていないこと」）'] : [])])]
   if (why.length) out.push('- 確定でない理由:', ...why.map(reason => `  - ${inline(reason)}`))
+  const ground = new Set(answer ? restsOn(answer.id, ledger) : []), moved = [...Map.groupBy(beside.filter(({ ids }) => ids.some(id => ground.has(id))), ({ path }) => path)].map(([path, rows]) => `${code(path)}（${rows.flatMap(({ ids }) => ids).join(', ')}）`)
+  if (usable && moved.length) out.push(`- 記録したあとに、根拠か検索の行と同じファイルの、離れた所が変わっている: ${moved.slice(0, 8).join('、')}${moved.length > 8 ? ` ほか ${moved.length - 8} 件` : ''}。答えに関わるかどうかは、差分を見て確かめる必要がある`)
   if (q.assumed?.length) out.push('- 置いた前提:', ...q.assumed.map(text => `  - ${inline(text)}`))
   const own = hits.filter(h => h.q === q.id)
   if (own.length) out.push(`- 洗い出し: ${[['in', '該当'], ['unsure', '要確認'], ['out', '対象外'], [null, '未仕分け']].map(([as, name]) => [name, own.filter(h => (h.as ?? null) === as)]).filter(([, rows]) => rows.length).map(([name, rows]) => `${name} ${sizeOf(rows)}`).join('、')}`)

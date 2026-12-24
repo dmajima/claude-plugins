@@ -6,8 +6,8 @@ import { decode, digest, InputError, LIMITS, locate, readFile, sliceLines, unify
 import { kindOf } from './kinds.mjs'
 import { HIDDEN, hiddenIn, recallPart } from './mask.mjs'
 import { isComparable } from './outline.mjs'
-import { compare, isAlive } from './place.mjs'
-import { isElsewhere, isLonger, listFiles, prepare, runAll, toMatcher, unread } from './scan.mjs'
+import { compare, isAlive, kindOfChange } from './place.mjs'
+import { isElsewhere, isLonger, isUntouched, listFiles, prepare, runAll, sealed, toMatcher, unread, versions } from './scan.mjs'
 
 function inspect(item, context) {
   try { return look(item, context) } catch (error) {
@@ -32,7 +32,11 @@ function look(item, { repos, dir, names, files, base }) {
     if (!now.stands) return { state: 'changed', note: 'the change is no longer in the file' }
     // The same words can do something else when a condition or an earlier way out was put around them since then.
     if (now.near && !isComparable(now.near, item.near)) return { state: 'same', blind: true, note: 'an older version of the plugin recorded it, so the lines around it cannot be compared' }
-    return now.near === item.near ? { state: 'same', ...note } : { state: 'around', note: 'something around the change is different now' }
+    if (now.near !== item.near) return { state: 'around', note: 'something around the change is different now' }
+    // "veiled" names the commit that held the file as it was when somebody quoted the change.
+    const hidden = () => { const { then, now: is } = versions(repo, typeof item.veiled === 'string' ? item.veiled : null, item.path); return then === undefined ? 'veiled' : then !== is && 'hidden' }
+    const elsewhere = now.whole !== item.whole ? kindOfChange(item, now) : Boolean(now.veiled) && hidden()
+    return { state: 'same', ...note, ...(elsewhere && { elsewhere, path: item.path }) }
   }
   if (kind.own) return { state: digest(readFile(locate(dir, item.path).full, LIMITS.taskBytes)) === item.digest ? 'same' : 'changed', taken: true }
   // The recorded version may be gone, for example in a fresh clone of a rewritten history.
@@ -75,6 +79,17 @@ export function inspectAll(state, repos) {
   return new Map(state.ledger.evidence.map(item => [item.id, inspect(item, { repos, dir: state.dir, names, files, base: state.ledger.base?.commit })]))
 }
 
+// Changes in a quoted file that no rule could connect with the quotation. Somebody has to look at them, so each of them is named.
+const HINTS = { code: 'changed outside the function or section around', remarks: 'has other remarks, blanks or looks than before, as far as anybody can tell, outside', hidden: 'holds another hidden value than before, outside', veiled: 'holds hidden values, and nobody can tell here whether one of them changed, outside' }
+export function hintsOf({ ledger, places }) {
+  const found = new Map()
+  for (const e of ledger.evidence) {
+    const { elsewhere, path = e.path } = places.get(e.id)
+    if (elsewhere) found.set(elsewhere + ' ' + (e.repo ?? '') + ' ' + path, { why: elsewhere, path: (e.repo ? e.repo + ' ' : '') + path, ids: [...(found.get(elsewhere + ' ' + (e.repo ?? '') + ' ' + path)?.ids ?? []), e.id] })
+  }
+  return [...found.values()].map(({ why, path, ids }) => ({ why, path, ids, text: `${path} ${HINTS[why]} ${ids.join(', ')}` }))
+}
+
 // What was hidden in the recorded quotations, read once more from their sources. It is only used to notice the same value in a new sentence.
 export function quotedSecrets(state, repos) {
   return state.ledger.evidence.filter(item => item.excerpt?.includes(HIDDEN) && item.lines && !item.cut).flatMap(item => {
@@ -105,12 +120,6 @@ export function compareScans(state, repos, known) {
   return state.ledger.scans.map(scan => results.get(scan.id) ?? { id: scan.id, error: `repository "${scan.repo}" is not available here` })
 }
 
-function isUntouched(repo, commit, path) {
-  if (!repo.git || !commit || !repo.hasCommit(commit)) return false
-  const old = repo.blob(commit, path)
-  try { return Boolean(old) && unify(decode(old)?.text ?? '') === unify(decode(readFile(locate(repo.root, path).full, LIMITS.fileBytes))?.text ?? '') } catch (error) { if (error instanceof InputError) return false; throw error }
-}
-
 // Nothing found is no answer any more, once the folder has another name or most of the files went somewhere else.
 function shrunk(scan, now, { files }) {
   const gone = (scan.in ?? []).filter(glob => !files.some(toMatcher(glob)))
@@ -129,15 +138,26 @@ function difference(scan, before, now, rules, repo) {
   for (const hit of rest) {
     const row = take(hit, reads(hit))
     if (!row) removed.push(hit)
-    else shifted.push({ ...row, note: hit.comment && !row.comment ? 'no longer in a comment' : row.comment && !hit.comment ? 'in a comment now' : isLonger(hit, row) ? 'the line is long, and a part that is not shown changed' : 'under other lines now, such as another method' })
+    else shifted.push(Object.assign(row, { note: hit.comment && !row.comment ? 'no longer in a comment' : row.comment && !hit.comment ? 'in a comment now' : isLonger(hit, row) ? 'the line is long, and a part that is not shown changed' : 'under other lines now, such as another method' }))
   }
-  // The same lines, but something else in their files is different. Whether a verdict rests on that is for a reader to say.
-  const around = new Set(pairs.filter(([hit, row]) => isComparable(hit.file, row.file) && hit.file !== row.file).map(([hit]) => hit.path))
+  // The same lines, but something else in their files is different, in the program or only in its remarks. Whether a verdict rests on that is for a reader to say.
+  const around = new Set(), remarks = new Set()
+  for (const [hit, row] of pairs) if (isComparable(hit.file, row.file) && hit.file !== row.file) (hit.code === row.code ? remarks : around).add(hit.path)
+  // The digests know nothing of hidden values. The version that was searched does, unless the file held something else at that time.
+  const veiled = []
+  for (const [path, mine] of Map.groupBy(pairs.filter(([, row]) => row.veiled), ([hit]) => hit.path)) {
+    const { then, now } = versions(repo, scan.commit, path)
+    if (then !== undefined && then === now) continue
+    if (then === undefined || !mine.every(([hit]) => hit.committed)) { if (!around.has(path)) veiled.push(path); continue }
+    around.add(path)
+    const lines = then.split('\n')
+    for (const [hit, row] of mine) if (!row.note && hit.text.includes(HIDDEN) && lines[hit.line - 1]?.trim() !== row.raw) shifted.push(Object.assign(row, { note: 'a hidden value in it changed' }))
+  }
   // An older version of the plugin looked at other lines, or at none. Then a line that was ruled out because of its place has to be read again, unless its file is the same.
   const doubtful = new Set(pairs.filter(([hit, row]) => hit.as !== 'in' && !isComparable(hit.scope, row.scope)).map(([hit]) => hit.path)), blind = doubtful.size ? [...doubtful].filter(path => !isUntouched(repo, scan.commit, path)) : []
   // A file that could not be read this time may hold the word.
   // Ledgers under the first rules did not list what Git ignores.
-  const known = new Set([...unread(scan), ...(rules < 2 ? now.skipped.ignored ?? [] : [])]), lost = unread(now).filter(path => !known.has(path))
-  const result = { id: scan.id, before: scan.total, now: now.total, added: [...left.values()].flat(), removed, shifted, lost, around: [...around], blind }
+  const known = new Set([...unread(scan), ...(rules < 2 ? now.skipped.ignored ?? [] : [])]), closed = new Set(sealed(scan)), lost = [...unread(now).filter(path => !known.has(path)), ...sealed(now).filter(path => !closed.has(path))]
+  const result = { id: scan.id, before: scan.total, now: now.total, added: [...left.values()].flat(), removed, shifted, lost, around: [...around], remarks: [...remarks].filter(path => !around.has(path)), veiled, blind }
   return now.total > scan.limit ? { ...result, added: [], removed: [], shifted: [], error: `finds too many lines now (${now.total})` } : result
 }

@@ -53,10 +53,11 @@ test('what does not concern a quoted line is not held against it', () => {
     ['a.yml', '- name: Deploy\n  with:\n    if: a\n  run: x\n- name: Next\n  if: b\n', 'Deploy', text => text.replace('if: b', 'if: c')], ['a.vue', '<script>\nlet a = 1\n</script>\n' + vue.replace(/<script>[\s\S]*/, ''), '550', text => text.replace('<i>other</i>', '<i>new</i>')],
     ['a.toml', toml, 'free_limit', text => text.replace('port = 5432', 'port = 5433')], ['a.toml', toml, 'free_limit', text => text.replace('"db2"', '"db3"')], ['a.yml', yml, 'deploy.sh', text => text.replace('setup-node@v4', 'setup-node@v5')], ['a.config', xml, 'FreeLimit', text => text.replace('value="2"', 'value="3"')], ['a.sql', sql, '550', text => text.replace('SELECT 1', 'SELECT 2')], ['a.md', md, '5,000', text => text.replace('Something else.', 'Something new.')]
   ], 'same')
-  assert.equal(look('a.cs', cs, '5000m', text => text.replace('var other = total;', 'var other = 1;')).elsewhere, true)
+  assert.equal(look('a.cs', cs, '5000m', text => text.replace('var other = total;', 'var other = 1;')).elsewhere, 'code')
   // Blank lines, comments and spaces at the end of a line say nothing.
   says([['a.cs', cs, '5000m', put('            return sum', '')], ['a.cs', cs, '5000m', put('            return sum', '            // the limit')], ['a.cs', cs, '5000m', put('            var tax', '\n\n            /* rate */')], ['a.cs', cs, '5000m', put('            var tax', '/*\nold = 1\n*/\n// x')], ['a.py', py, '550', put('            return 550', '# x')], ['a.py', py, '550', put('            return 550', '            # guests')], ['a.sql', sql, '550', put('SELECT 550', '-- guests')]], 'moved')
-  assert.equal(look('a.cs', cs, '5000m', put('            var tax', '            // note')).elsewhere, undefined)
+  // Still it is said that something there is new. Nobody else could tell a remark from a line that was taken for one.
+  assert.equal(look('a.cs', cs, '5000m', put('            var tax', '            // note')).elsewhere, 'remarks')
   says([['a.py', py.replace('return 550', 'return 550  '), '550', text => text.replace('550  ', '550')], ['a.yml', yml.replace('production', 'production '), 'deploy.sh', text => text.replace('production ', 'production')]], 'spaces')
   says([['a.py', py, '550', text => text.replace('            return 550', '        return 550')]], 'changed', /indentation/)
 })
@@ -74,7 +75,7 @@ test('what an older version recorded is not said to be the same all around', () 
     // Nobody can tell what changed, unless the whole file is the same or the version it was taken from is still there and equal.
     assert.deepEqual([look(item, now), look(item, cs, Buffer.from(cs)), look(item, now, Buffer.from(cs))], [['same', true, undefined], ['same', undefined, undefined], ['same', true, undefined]])
   }
-  assert.deepEqual([look(whole, now), look({ ...whole, unit: 'x' }, cs)], [['same', undefined, true], ['same', undefined, undefined]])
+  assert.deepEqual([look(whole, now), look({ ...whole, unit: 'x' }, cs)], [['same', undefined, 'code'], ['same', undefined, undefined]])
 })
 
 test('one of several equal lines is known by its neighbours, also after lines came between them', () => {
