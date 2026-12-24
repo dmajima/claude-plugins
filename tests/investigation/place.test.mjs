@@ -38,6 +38,26 @@ test('the seal finds a line with a hidden value, unless another value stands in 
   assert.deepEqual(found([...other(3), ...text, key], 7), ['moved', 7])
 })
 
+test('a function that nobody touched has moved at most, whatever is put in or taken away beside it', () => {
+  const tax = '(total) {\n  // of one order\n  if (total < 0) {\n    throw new Error("total")\n  }\n  const rate = 0.1\n  return Math.floor(total * rate)\n}\n'
+  const files = {
+    'a.py': ['import os\n\n\n', 'def join(*args):\n    return os.path.join(*args)\n\n\n', 'def fee(total, member):\n    if member:\n        return 0\n    return 0 if total >= 8000 else 550\n', '\n\nclass Cart:\n    rows = []\n', 'def tax(total):\n    if total < 0:\n        raise ValueError("total")\n    rate = 0.1\n    net = total * rate\n    return int(net)\n\n\n', '    return 0 if', '    return 1 if'],
+    'a.js': ['import os from "node:os"\n\n', 'function join(...args) {\n  return args.join("/")\n}\n\n', 'function fee(total, member) {\n  if (member) return 0\n  return total >= 8000 ? 0 : 550\n}\n', '\nexport class Cart {\n  rows = []\n}\n', 'function tax' + tax + '\n', '>= 8000', '>= 9000'],
+    'a.cs': ['namespace Shop\n{\n    public class Shipping\n    {\n', '        public string Join(string a)\n        {\n            return a;\n        }\n\n', '        public decimal Fee(decimal total, bool member)\n        {\n            if (member) return 0;\n            return total >= 8000 ? 0 : 550;\n        }\n', '\n        public int Rows;\n    }\n}\n', '        public decimal Tax' + tax.replace(/^/gm, '        ').trimStart() + '\n', '>= 8000', '>= 9000']
+  }
+  for (const [path, [head, first, fee, tail, more, from, to]] of Object.entries(files)) {
+    const text = head + first + fee + tail, size = fee.trimEnd().split('\n').length, word = /\S.*[fF]ee.*/.exec(fee)[0], state = (now, count = size, of = word) => look(path, text, of, () => now, count).state
+    for (const now of [head + first + more + fee + tail, head + fee + tail, head + first + fee + '\n' + more + tail, head + more + fee + tail, head + more + more.replaceAll('tax', 'vat').replaceAll('Tax', 'Vat') + first + fee + tail]) assert.equal(state(now), now.startsWith(head + first + fee) ? 'same' : 'moved', path + '\n' + now)
+    // It is another one once a word in it changed, wherever it stands. A copy beside it takes nothing away from the one that stayed.
+    for (const now of [head + first + more + fee.replace(from, to) + tail, head + first + more + tail]) assert.equal(state(now), 'changed', path + '\n' + now); assert.notEqual(state(head + first + fee + '\n' + fee + tail), 'moved')
+    // One line of it, with the new function right above
+    assert.equal(state(head + first + more + fee + tail, 1), 'moved', path)
+  }
+  // The other half of a list: here nothing but the neighbours tells the place, and those of one side stayed with the line.
+  const list = n => Array.from({ length: 6 }, (_, i) => `${n}${i} = ${i}\n`).join(''); assert.equal(look('a.properties', list('a') + 'limit = 5000\n' + list('b'), 'limit', text => text.replace('limit', list('new') + list('more') + 'limit')).state, 'moved')
+  assert.equal(look('a.properties', list('a') + 'limit = 5000\n' + list('b') + list('c'), 'limit', text => text.replace('limit = 5000', 'limit = 8000') + 'limit = 5000\n').state, 'changed')
+})
+
 test('a line that was taken away here and added to a similar block elsewhere has not moved there', () => {
   const block = (name, retry, line = []) => [name + ':', '  host: db.internal', '  port: 1433', ...line, '  timeout: 30', '  retry: ' + retry], free = '  free: 5000', other = Array.from({ length: 14 }, (_, i) => `other${i}: ${i}`)
   const text = [...block('production', 3, [free]), ...other, ...block('staging', 4)], item = { lines: [4, 4], excerpt: free, ...describe('a.yml', text, text, [4, 4], free) }

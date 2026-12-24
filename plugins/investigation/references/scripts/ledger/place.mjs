@@ -63,8 +63,8 @@ export function place(lines, item, isOriginal) {
   if (sure.length === 1 && (score(sure[0]) === total || total < 3 || !found.some(start => score(start) === total))) return at(sure[0] === from ? 'same' : 'moved', sure[0])
   if (home && (item.copies === 1 || mostly(from))) return at('same', from)
   // Walk away from a place and meet the old neighbours in their old order. A few lines may have been put in between.
-  const company = (start, size = block.length) => [-1, 1].reduce((sum, way) => {
-    let next = way < 0 ? start - 2 : start - 1 + size
+  const beside = (start, size = block.length) => [-1, 1].map(way => {
+    let next = way < 0 ? start - 2 : start - 1 + size, sum = 0
     const end = next + way * 10
     for (const n of near.filter(n => n.at < 0 === way < 0).sort((a, b) => way * (a.at - b.at))) {
       let i = next
@@ -72,9 +72,12 @@ export function place(lines, item, isOriginal) {
       if (i !== end && lines[i] !== undefined) { sum += n.weight; next = i + way }
     }
     return sum
-  }, 0)
+  }), company = (...where) => beside(...where).reduce((a, b) => a + b)
   // Where the old neighbours stand together without these words, they were taken away or replaced. In a list such neighbours are common, so that says nothing when all of them went along with the words.
-  const vacant = (start, most = company(start)) => { for (let gap = 1; gap <= lines.length + 1; gap++) if (Math.abs(gap - start) > 10 + block.length && company(gap, 0) >= most) return true; return false }
+  const both = [-1, 1].map(way => near.some(n => n.at < 0 === way < 0 && n.weight)), vacant = (start, most = company(start)) => {
+    for (let gap = 1; gap <= lines.length + 1; gap++) if (Math.abs(gap - start) > 10 + block.length) { const sides = beside(gap, 0); if (sides[0] + sides[1] >= most && sides.every((sum, k) => sum || !both[k])) return true }
+    return false
+  }
   if (found.length && found.length >= item.copies) {
     const kept = found.map(start => company(start)), most = greatest(kept), start = found[kept.indexOf(most)]
     if (most * 2 > total && kept.filter(sum => sum === most).length === 1 && (score(start) === total || !vacant(start, most))) return at(start === from ? 'same' : 'moved', start)
@@ -87,7 +90,9 @@ export function place(lines, item, isOriginal) {
   const isFound = new Set(found)
   let other = 0, rival = 0
   if (total) for (let start = 1; start <= last; start++) if (!isFound.has(start) && score(start) > other) { other = score(start); rival = start }
-  if (other && other >= best) return loose.includes(rival) ? at('spaces', rival) : { state: 'changed' }
+  // When something new was put in right above or below the words, the neighbours of one side stayed where they were, and those of the other went along.
+  const sideOf = start => { const sides = new Set(matching(start).filter(n => n.weight).map(n => n.at < 0)); return sides.size === 1 ? [...sides][0] : null }, isParted = item.copies === 1 && found.length === 1 && sideOf(rival) !== null && sideOf(found[0]) === !sideOf(rival)
+  if (other && other >= best && !isParted) return loose.includes(rival) ? at('spaces', rival) : { state: 'changed' }
   if (home && found.length >= item.copies) return at('same', from)
   const doubt = { state: 'ambiguous', lines: found.toSorted((a, b) => Math.abs(a - from) - Math.abs(b - from)).slice(0, 5), many: found.length }
   const top = found.filter(start => score(start) === best)
@@ -149,12 +154,15 @@ export function compare(item, path, bytes, old, memory) {
   return { ...found, ...hint, ...(beside && found.state !== 'spaces' && { note: 'a line next to it changed' }) }
 }
 // The same line may stand in every entry of a list. When one more entry comes in front, another one has the old number. If the old surroundings stand somewhere else now, and stood there just once in both versions, the line went along with them.
+// Of a line that stood in its file only once, the ledger itself tells that. But where a line stands under nothing, as in a list of settings without heads, its surroundings are the same everywhere and tell nothing. A whole function speaks for itself.
 function follow(found, item, path, now, then) {
-  if (!then || item.copies < 2 || !isComparable(item.scope, item.unit)) return null
-  const block = item.excerpt.split('\n'), isThere = (lines, from) => { const range = [from, from + block.length - 1]; return scopeOf(lines, firstWritten(lines, range), path) === item.scope && contextOf(lines, range, path).unit === item.unit }
-  if (isAlive(found.state) && isThere(now, found.lines[0])) return null
-  const [here, before] = [now, then].map(lines => { const all = findBlock(lines, block, item.cut); return all.length > 200 ? [] : all.filter(from => isThere(lines, from)) })
-  return here.length === 1 && before.length === 1 ? { state: 'moved', lines: [here[0], here[0] + block.length - 1] } : null
+  const isOnly = item.copies === 1
+  if (!(then || isOnly) || !isComparable(item.scope, item.unit)) return null
+  const block = item.excerpt.split('\n'), second = block.findIndex((line, i) => i > firstWritten(block, [1, block.length]) - 1 && line.trim()), isHeld = from => /:./.test(item.scope) || (second > 0 && scopeOf(now, from + second, path) !== item.scope), isThere = (lines, from) => { const range = [from, from + block.length - 1]; return scopeOf(lines, firstWritten(lines, range), path) === item.scope && contextOf(lines, range, path).unit === item.unit }
+  // Somebody may have copied the whole function. The one that stayed is still the quoted one.
+  if (isAlive(found.state) && (isThere(now, found.lines[0]) || (isOnly && found.lines[0] === item.lines[0]))) return null
+  const [here, before] = [now, isOnly ? null : then].map(lines => { if (!lines) return [0]; const all = findBlock(lines, block, item.cut); return all.length > 200 ? [] : all.filter(from => isThere(lines, from)) })
+  return here.length === 1 && before.length === 1 && (!isOnly || isHeld(here[0])) ? { state: 'moved', lines: [here[0], here[0] + block.length - 1] } : null
 }
 
 // What stands behind each "****" of a file, only to compare two versions of it. It is sealed before it goes anywhere.
