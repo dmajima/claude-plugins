@@ -43,7 +43,7 @@ from core import BBError, fixedtext, jsonio, knowledge, names, output, outputs, 
 from core import deps as deps_mod
 from inventory import inventory as inventory_mod
 from inventory import work as work_mod
-from ledger import coverage, severity, state_map
+from ledger import coverage, fingerprint, severity, state_map
 from ledger import ledger as ledger_mod
 from refresh import refresh_scan
 from report import findings as findings_mod
@@ -1135,9 +1135,46 @@ class Report(sections.ReportSections):
         out = [(spot, self.firm_views(spot)) for spot in self.active_spots() if spot.group.number not in shown]
         return [(spot, firm) for spot, firm in out if firm and all(view["state"] == "fix_pending" for view in firm)]
 
+    def unrecorded(self):
+        """この実行の照合（依存の棚卸しと照会）で、勧告か侵害版の一覧に当たったのに、指摘の記録が無い依存 [(名前, 版, 依存の記録のパス, 侵害された版か)]
+        （侵害された版が先）。解釈の担当の書き落としと、引用の不一致で取り込めなかったものを、黙って落とさないために使う"""
+        deps, results, names = _dict(self.m["tmp"]["intel_deps"]), _dict(self.m["tmp"]["intel_results"]), self.finding_content.incident_names
+
+        def key(package):
+            return tuple(str(package.get(field)) for field in ("ecosystem", "name", "version"))
+
+        places = dict((key(package), [place["path"] for place in package.get("locations") or []]) for package in deps.get("public") or [])
+        wanted = [(key(match), {"advisory_id": match.get("entry_id")}, [match.get("path")]) for match in deps.get("compromised") or []]
+        wanted += [(key(package), advisory, []) for package in results.get("packages") or [] for advisory in package.get("advisories") or []]
+        known = {}
+        for finding in self.m["findings"]:
+            package = finding["location"].get("package")
+            if package:
+                known.setdefault(key(package) + (finding["location"]["path"],), set()).update(names(finding.get("source") or {}))
+        lost = {}
+        for package, advisory, paths_of in wanted:
+            for path in dict.fromkeys(fingerprint.normalize_path(path) for path in places.get(package) or paths_of if isinstance(path, str)):
+                if not names(advisory) & known.get(package + (path,), frozenset()):
+                    bad = severity.malicious({"source": advisory}) or bool(advisory.get("compromised"))
+                    lost[package[1:] + (path,)] = lost.get(package[1:] + (path,), False) or bad
+        return sorted((item + (bad,) for item, bad in lost.items()), key=lambda item: (not item[3],) + item[:3])
+
     def follow_up_items(self):
-        """診断担当者の対応事項（推定の指摘の確認・修正確認待ちの再確認・コードの外の対応の確認・未実施の診断）。優先対応事項とは別に、あれば必ず出す"""
+        """診断担当者の対応事項（指摘になっていない依存・推定の指摘の確認・修正確認待ちの再確認・コードの外の対応の確認・未実施の診断）。優先対応事項とは
+        別に、あれば必ず出す"""
         items = []
+        lost = self.unrecorded()
+        if lost:
+            shown = lost[: max(IDS_SHOWN, min(NUMBERS_SHOWN, sum(1 for item in lost if item[3])))]  # 侵害された版は、なるべく全部並べる
+            texts = ["%s %s（%s%s）" % (name, version, "侵害された版。" if bad else "", path) for name, version, path, bad in shown]
+            texts += ["ほか %d 件" % (len(lost) - len(shown))] if len(lost) > len(shown) else []
+            items.append(
+                {
+                    "what": "勧告か侵害された版の一覧に当たったのに、指摘になっていない依存 %d 件の確認（%s）" % (len(lost), "、".join(texts)),
+                    "when": "直ちに",
+                    "reason": "依存の記録の照合では当たっていますが、指摘の記録が無く、この報告書の指摘と件数に入っていないため",
+                }
+            )
         # 優先対応事項の「推定の確認」に出した指摘（KEV に載った推定のもの）は、重ねて書かない
         asked = frozenset(view["id"] for group, views in self.recommended()[:TOP_N] if self.main_task(group)[0] == findings_mod.NEED_CONFIRM for view in views)
         waiting = [view for view in self.waiting if view["id"] not in asked]

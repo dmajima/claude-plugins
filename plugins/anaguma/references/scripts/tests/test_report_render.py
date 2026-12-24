@@ -1175,5 +1175,75 @@ class CompromisedListNote(unittest.TestCase):
                 self.assertNotIn(sections.COMPROMISED_HEAD, self.detail_with_count(5, **spec))
 
 
+class Unrecorded(unittest.TestCase):
+    """照合では勧告か侵害版の一覧に当たったのに、指摘になっていない依存を、診断担当者の対応事項に出す（解釈の担当の書き落としと、引用の不一致で取り込めなかった
+    ものを、黙って落とさない）"""
+
+    WEB, ADMIN = "package-lock.json", "admin/package-lock.json"
+
+    def tearDown(self):
+        output.configure(sanitizer=None)
+
+    @staticmethod
+    def package(name, version, advisory, **extra):
+        return dict({"ecosystem": "npm", "name": name, "version": version, "advisory": advisory, "kev": False, "epss": None, "cvss": []}, **extra)
+
+    def reports(self, findings, public, listed=(), advisories=()):
+        """(要約, 詳細, HTML)。public は (名前, 版, パスの並び)・listed は一覧に当たったもの (項目, 名前, 版, パス)・advisories は照会に当たったもの (名前, 版, 勧告)"""
+        name = lambda item: {"ecosystem": "npm", "name": item[0], "version": item[1]}  # noqa: E731
+        deps = {
+            "counts": {"compromised": len(listed)}, "reason_counts": {}, "public": [dict(name(item), locations=[{"path": path, "line": 3} for path in item[2]]) for item in public],
+            "compromised": [dict(name(item[1:]), entry_id=item[0], path=item[3], line=3) for item in listed],
+        }
+        results = {"counts": {}, "packages": [dict(name(item), status="ok", advisories=[item[2]]) for item in advisories]}
+        fixture = Fixture({"asset": "self", "findings": findings, "tmp": {"intel_deps": deps, "intel_results": results}})
+        try:
+            code, envelope, _line = capture(report_render.main, ["report", "render", "--run", RUN], fixture.env.deps)
+            self.assertEqual(code, 0, envelope)
+            summary, detail = (data.decode("utf-8") for data in read_reports(envelope))
+            with open(envelope["data"]["html_path"], encoding="utf-8") as handle:
+                return summary, detail, handle.read()
+        finally:
+            fixture.close()
+
+    def test_lost_matches(self):
+        deps = {"n": 1, "area": "deps", "viewpoint": "VP-INC-SC-01", "path": self.WEB, "level": "unrated"}
+        debug, lodash = ("debug", "4.4.2", [self.WEB, self.ADMIN]), ("lodash", "4.17.15", [self.WEB])
+        by_list = dict(deps, package=self.package("debug", "4.4.2", "CMP-07", data_source="compromised"))
+        by_name = dict(deps, package=self.package("debug", "4.4.2", "GHSA-4x49-vf9v-38px"))
+        other = {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["CVE-2020-1"]}
+        both = [by_list, dict(by_list, n=2, path=self.ADMIN)]
+        accepted = dict(by_list, n=2, path=self.ADMIN, state="accepted", suppression={"kind": "accepted", "reason": "理由", "expires": "2027-03-31"})
+        used = dict(deps, n=3, package=self.package("lodash", "4.17.15", "CVE-2020-1"))  # 別名で記録したもの
+        listed = [("CMP-07", "debug", "4.4.2", self.WEB)]
+        rows = (
+            ("どれも記録がある", both + [used], [debug, lodash], listed, [("lodash", "4.17.15", other)], None),
+            ("もう 1 つの依存の記録の分が無い", [by_list], [debug], listed, [], "1 件の確認（debug 4.4.2（侵害された版。%s））" % self.ADMIN),
+            ("受容した指摘は、記録がある", [by_list, accepted], [debug], listed, [], None),
+            ("同じ事案の勧告で記録したもの", [by_name, dict(by_name, n=2, path=self.ADMIN)], [debug], listed, [], None),
+            ("指摘が 1 件も無い", [], [debug, lodash], listed, [("lodash", "4.17.15", other)],
+             "3 件の確認（debug 4.4.2（侵害された版。%s）、debug 4.4.2（侵害された版。%s）、lodash 4.17.15（%s））" % (self.ADMIN, self.WEB, self.WEB)),
+            ("照会で一覧の項目に当たった勧告", [], [lodash], [], [("lodash", "4.17.15", dict(other, compromised=["CMP-99"]))], "1 件の確認（lodash 4.17.15（侵害された版。%s））" % self.WEB),
+            ("同じ部品の別の版の指摘だけがある", both, [debug, ("debug", "4.4.1", [self.WEB])], listed, [("debug", "4.4.1", other)], "1 件の確認（debug 4.4.1（%s））" % self.WEB),
+        )
+        head = "勧告か侵害された版の一覧に当たったのに、指摘になっていない依存 "
+        for what, findings, public, matched, advisories, expected in rows:
+            with self.subTest(what=what):
+                summary, detail, page = self.reports(findings, public, matched, advisories)
+                for text in (summary, detail):
+                    self.assertEqual(head in text, expected is not None)
+                    if expected:
+                        self.assertIn("- 診断担当者の対応事項: %s%s。対応の目安: 直ちに。" % (head, expected), text)
+                self.assertEqual("<li><p>%s%s</p>" % (head, expected) in page, expected is not None)
+
+    def test_many_lost_matches(self):
+        """多ければ残りを数で示す。侵害された版を先に並べ、ほかの勧告の後ろに隠さない"""
+        public = [("a%d" % n, "1.0.0", [self.WEB]) for n in range(5)] + [("z%d" % n, "1.0.0", [self.WEB]) for n in range(4)]
+        advisories = [(name, version, {"advisory_id": ("MAL-2026-1" if name[0] == "z" else "GHSA-2222-3333-4444"), "aliases": []}) for name, version, _paths in public]
+        summary = self.reports([], public, [], advisories)[0]
+        shown = "、".join("z%d 1.0.0（侵害された版。%s）" % (n, self.WEB) for n in range(4))
+        self.assertIn("指摘になっていない依存 9 件の確認（%s、ほか 5 件）。" % shown, summary)
+
+
 if __name__ == "__main__":
     unittest.main()

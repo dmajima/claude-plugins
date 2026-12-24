@@ -739,13 +739,17 @@ class FindingContent(object):
             % (package.get("name"), package.get("ecosystem"), _join(versions), len(self.incidents(views)), count)
         )
 
+    def incident_names(self, source):
+        """勧告の ID と別名。本プラグインの侵害版の一覧の項目があれば、もとになった勧告の ID も入れる（同じ事案かは、重なりで見分ける）"""
+        reported = self.r.m.get("compromised_names") or {}
+        names = [name for name in [source.get("advisory_id")] + list(source.get("aliases") or []) if isinstance(name, str)]
+        return frozenset(names + [other for name in names for other in reported.get(name) or []])
+
     def incidents(self, views):
         """依存の指摘を、同じ事案の勧告（別名が重なる物。本プラグインの侵害版の一覧の項目は、もとになった勧告と同じ物）ごとにまとめた並び"""
-        reported, found = self.r.m.get("compromised_names") or {}, []
+        found = []
         for view in views:
-            source = view["finding"].get("source") or {}
-            own = [source.get("advisory_id") or view["id"]] + list(source.get("aliases") or [])
-            names = frozenset(own + [name for entry in own for name in reported.get(entry) or []])
+            names = self.incident_names(view["finding"].get("source") or {}) or frozenset([view["id"]])
             same = [other for other in found if other[0] & names]
             merged = (names.union(*(other[0] for other in same)), [item for other in same for item in other[1]] + [view])
             found = [other for other in found if not other[0] & names] + [merged]
