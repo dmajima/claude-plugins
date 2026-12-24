@@ -26,7 +26,7 @@ export function secrecy(name) {
 }
 
 // What stands where a value could stand: nothing, a variable, a type, a rule, or the place where the value is kept.
-const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\.{3}.*|(?:%[sdx@])+|x{3,}|<[^>]*>|\{\{?[^{}]*\}?\}`, String.raw`\$\{?[\w.:-]+\}?|\$[({].*|%\w+%|%\(\w+\)s|\{\d+\}|![A-Z]\w*.*|ENC\(.*|#\{[^}]*\}#?|__[A-Z][A-Z0-9_]*__`,
+const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\.{3}.*|(?:%[sdx@])+|x{3,}|<[^>]*>|\{\{?[^{}]*\}?\}`, String.raw`\$\{?[\w.:-]+\}?|\$[({].*|%\w+%|%\(\w+\)s|\{\d+\}|!(?:ref|sub|getatt|importvalue|join|select|split|findinmap|if|equals|and|or|not|base64|cidr|condition|transform|getazs|length|tojsonstring|vault|reference|include\w*|secret|env(?:_var)?|file|unsafe|binary|str|int|bool|float|null|input)\b.*|ENC\(.*|#\{[^}]*\}#?|__[A-Z][A-Z0-9_]*__`,
   // A call, and what a program has hidden already: [FILTERED], (hidden)
   String.raw`[\w.$:>-]+\(\)`,
   String.raw`[[(<]\s?[A-Z][A-Z _-]{2,30}\s?[\])>]`,
@@ -93,10 +93,11 @@ export const shapes = [/\b(?:Bearer|Basic)\s+(?=[\w+/=.~-]*[\d=])(?<value>[\w+/=
 // Passwords that are typed into a command, where no name stands beside them. Such a value ends with its quotation mark or with the word.
 export const typed = [/\b(?:curl|wget|https?|xh)\b[^\n]{0,300}?\s(?:-u|--user)[ =]*(?<open>["'])?[^\s:"']+:(?<value>[^\s"']+)/dg, /\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n]{0,300}?\s-p(?!["']?\d{2,5}:\d)(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bsshpass\s+-p\s*(?<open>["'])?(?<value>[^\s"']+)/dg,
   /\b(?:docker|podman|az|oc)\s+login\b[^\n]{0,300}?\s-p[ =]*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:sqlcmd|bcp|osql|isql)\b[^\n]{0,300}?\s-P\s*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bnet\s+use\b[^\n]{0,200}?\\\\\S+\s+(?<value>[^\s/]\S*)(?=\s+\/user:)/dgi]
-// Others are followed by a sign that ends them. In an address the password may hold an "@" itself.
+// Others are followed by a sign that ends them. In an address the password may hold an "@" itself. In quotation marks it goes on to the same mark.
+const VALUE = String.raw`(?<q>["'])(?<value>(?:(?!\k<q>)[^\\\r\n]|\\.)+)`, BY = String.raw`\b(?:create|alter|grant|connect\s+to)\b[^\n;]{0,200}?\bidentified\s+(?:with\s+["']?\w+["']?\s+)?(?:by|as)\s+(?:values\s+)?`
 const TEXT = String.raw`(?:N?["'][^"'\r\n]*["']|[^,()"'\r\n]*)`
 export const placed = [/\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@"'<>]{0,200}:(?<value>(?:[^\s/"'<>]|'(?=[^\s/"']{1,100}@)){1,200})(?=@)/dgi, /\bsqlplus\b[^\n/]{0,100}?\s[\w.-]+\/(?<value>[^\s@"']+)(?=@)/dg, /\bjdbc:oracle:\w+:[^\s/:@"']+\/(?<value>[^\s@"']+)(?=@)/dg,
-  /\bConvertTo-SecureString\s+(?:-String\s+)?["'](?<value>[^"'\r\n]+)/dgi, /\b(?:NetworkCredential|UsernamePasswordCredentials|PasswordAuthentication|HTTPBasicAuth)\s*\(\s*["'][^"'\r\n]*["']\s*,\s*["'](?<value>[^"'\r\n]+)/dg, /\becho\s+["']?[\w.-]+:(?<value>[^\s"']+)["']?\s*\|\s*(?:sudo\s+)?chpasswd/dg,
-  /\b(?:create|alter|grant|connect\s+to)\b[^\n;]{0,200}?\bidentified\s+by\s+(?:values\s+)?["']?(?<value>[^\s"';,()]+)(?=["']?(?:\s*(?:[;)/"'`]|$)|\s+(?:account|default|temporary|profile|quota|password|container|replace|with|and|require|using)\b))/dgim,
+  new RegExp(String.raw`\bConvertTo-SecureString\s+(?:-String\s+)?` + VALUE, 'dgi'), new RegExp(String.raw`\b(?:NetworkCredential|UsernamePasswordCredentials|PasswordAuthentication|HTTPBasicAuth)\s*\(\s*${TEXT}\s*,\s*` + VALUE, 'dg'), /\becho\s+["']?[\w.-]+:(?<value>[^\s"']+)["']?\s*\|\s*(?:sudo\s+)?chpasswd/dg,
+  new RegExp(BY + VALUE, 'dgim'), new RegExp(BY + String.raw`(?<value>[^\s"';,()]+)(?=\s*(?:[;)/"'\x60]|$)|\s+(?:account|default|temporary|profile|quota|password|container|replace|with|and|require|using)\b)`, 'dgim'),
   // By their place alone: connect(host, user, password), and a login of SQL Server
-  new RegExp(String.raw`\b(?:mysqli?_(?:p?connect|real_connect)|mysqli|PDO|getConnection|ldap_bind|odbc_connect|(?:pymysql|MySQLdb)\.connect)\s*\(\s*${TEXT}\s*,\s*${TEXT}\s*,\s*["'](?<value>[^"'\r\n]+)`, 'dg'), new RegExp(String.raw`\b(?:sp_addlogin\s+|oci_p?connect\s*\(\s*)(?:@loginame\s*=\s*)?${TEXT}\s*,\s*(?:@passwd\s*=\s*)?N?["'](?<value>[^"'\r\n]+)`, 'dgi')]
+  new RegExp(String.raw`\b(?:mysqli?_(?:p?connect|real_connect)|mysqli|PDO|getConnection|ldap_bind|odbc_connect|(?:pymysql|MySQLdb)\.connect)\s*\(\s*${TEXT}\s*,\s*${TEXT}\s*,\s*` + VALUE, 'dg'), new RegExp(String.raw`\b(?:sp_addlogin\s+|oci_p?connect\s*\(\s*)(?:@loginame\s*=\s*)?${TEXT}\s*,\s*(?:@passwd\s*=\s*)?N?` + VALUE, 'dgi')]

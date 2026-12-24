@@ -38,6 +38,23 @@ test('the settings of servers may begin with "<", part a name from its value by 
   leaves([['a.data', '<?xml version="1.0"?>\n<a>\n  @P@: the word of the user\n</a>'], ['a.xml', '<a>\n  @P@: the word of the user\n</a>'], ['a.conf', 'ssl_@P@_file /etc/nginx/pw'], ['sshd_config', 'PasswordAuthentication yes\nPermitEmptyPasswords no'], ['a.conf', '@P@_encryption scram-sha-256'], ['a.conf', '# set the @P@ here'], ['a.txt', 'Password required\nPassword manager\n@T@ expired']])
 })
 
+test('a value in quotation marks goes on to the same mark, and one of YAML to a blank and "#"', () => {
+  const odd = j('Xy7(k', 'L9,mQ;2p'), apostrophe = j("Kd7L'", 'm2Qp9'), hash = j('Zk4m', '#Q8tR'), bang = j('!QAZ', '2wsx')
+  for (const [path, before, value, after] of [['a.sql', "CREATE USER 'app'@'%' IDENTIFIED BY '", odd, "';"], ['a.sql', 'ALTER USER app IDENTIFIED BY "', apostrophe, '";'], ['a.sql', "CREATE USER a IDENTIFIED WITH mysql_native_password BY '", odd, "';"], ['a.sql', 'CREATE USER app IDENTIFIED BY ', V, ' ACCOUNT UNLOCK;'], ['A.java', 'getConnection("jdbc:x", "app", "', apostrophe, '")'], ['a.sql', "EXEC sp_addlogin 'app', '", odd, "'"], ['a.ps1', 'ConvertTo-SecureString "', apostrophe, '" -AsPlainText'], ['A.cs', 'new NetworkCredential("app", "', odd, '")'],
+    ['deploy.yml', `- name: DB_${P.toUpperCase()}\n  value: `, hash, ' # since May'], ['deploy.yml', '- value: ', hash, `\n  name: DB_${P.toUpperCase()}`], ['a.json', `{ "${P}": "`, bang, '" }'], ['web.config', `<${P}>`, bang, `</${P}>`], ['a.yml', 'url: postgres://app:', bang, '@db/shop']]) assert.equal(mask(before + value + after, { path }), before + '****' + after, before)
+  leaves([['a.yml', '@P@: !Ref DbSecretName'], ['a.yml', '@P@: !Sub "${Stack}-db"'], ['a.yml', '@P@: !vault |'], ['a.yml', '@P@: !reference [.base, x]']])
+})
+
+test('an entry of a list is no heading of a table', () => {
+  leaves([['main.tf', 'ignore_changes = [\n  @P@,\n  engine_version,\n  allocated_storage,\n]'], ['a.sql', 'select\n  id,\n  @P@,\n  created_at,\n  updated_at\nfrom users'], ['a.txt', '@P@,\nengine_version,\n']]); hides([['a.csv', 'name,@P@\nbob,@V@\n'], ['a.csv', '@P@,name\n@V@,bob\n']])
+})
+
+test('a manual that somebody handed over is read like one of the repository, and the lines of a log are not', () => {
+  const rows = [['ops.md', '| 項目 | 値 | 備考 |\n| --- | --- | --- |\n| 管理者パスワード | @V@ | 本番 |\n'], ['ops.md', '**Password:** @V@\n'], ['ops.md', '**API Key** (staging): @V@\n'], ['ops.md', '```yaml\n- name: DB_@PP@\n  value: @V@\n```\n'], ['app.yml', '@P@: |\n  @V@\n', '@P@: |\n@V@\n'], ['page.html', '<b>Password:</b> @V@\n']]
+  hides(rows, { made: true, people: true }); hides([...rows, ['page.html', '<pre>@P@=@V@</pre>\n']], { made: true })
+  for (const path of ['app.log', 'app.txt', 'catalina.out', 'app.log.1', 'access']) assert.match(mask(`${P}: must be changed by bob`, { path, people: true }), / be changed by bob$/, path)
+})
+
 test('notes about a login hide the word that they give away', () => {
   hides([['a.txt', 'DB @P@: @V@\n'], ['memo', 'DB @P@ = @V@\n'], ['a.log', '管理画面 @P@: @V@\n'], ['a.txt', '「@P@: @V@」\n'], ['a.txt', 'Staging @P@: @V@ (since May)\n'], ['a.txt', '@P@(staging): @V@\n'], ['a.txt', '1) @P@: @V@\n'], ['a.md', 'key/@S@: @V@\n'], ['memo', 'パスワードは @V@ です\n']])
   leaves([['a.txt', 'src/auth/@T@: JwtParser'], ['a.md', 'docs/@P@: Overview of the rules'], ['a.log', 'Reset @P@: see the wiki'], ['a.txt', 'Password policy: 12 letters'], ['a.yml', '@P@: *shared'], ['a.txt', 'Enter @P@:']])

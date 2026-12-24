@@ -5,9 +5,10 @@ import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { commentsIn } from './comments.mjs'
 import { anyText, CLOSED, contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, readFile, unify } from './files.mjs'
-import { cutOut, valuesIn, veilRows } from './mask.mjs'
+import { cutOut, spansOf, valuesIn, veilRows } from './mask.mjs'
 import { fileOf, isVeiled, scopeOf } from './outline.mjs'
 import { secretsOf } from './place.mjs'
+import { isWords } from './secrets.mjs'
 
 export const MAX_HITS = 2000
 const BUDGET = 60000
@@ -247,7 +248,9 @@ export function runAll(repo, jobs, listing, known = []) {
       const { lines, shown, ranges, copies, silent, whole, rest, veil } = page.details()
       for (const n of found) {
         const text = shorten(shown[n], jobs[i].spec)
-        if (shown[n] !== lines[n] && [...valuesIn(path, lines[n], ranges[n], page.tied()[n]).keys()].some(value => spells(jobs[i].spec, value))) result.secret ??= `${path}:${n + 1}`
+        // The search words must not say what is hidden beside them. An ordinary word may be searched for, although it may be somebody's password as well.
+        const behind = () => (isEnvFile(path) ? spansOf(lines[n], { path: 'a.txt', tied: true }) : page.tied()[n].map(range => lines[n].slice(...range))).filter(value => !isWords(value, 1))
+        if (shown[n] !== lines[n] && [...valuesIn(path, lines[n], ranges[n], page.tied()[n]).keys(), ...behind()].some(value => spells(jobs[i].spec, value))) result.secret ??= `${path}:${n + 1}`
         // Two searches cut a long line differently. The mark says that it is the same line.
         const hit = { path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), file: whole, code: rest, ...(silent.has(n) && { comment: true }), ...(text !== lines[n].trim() && known.memory && { seal: known.memory.seal(lines[n].trim()) }), ...(veil && { veil }) }
         // No copy of the hit and no file gets these: the line with everything in it, and what has to be remembered of it.

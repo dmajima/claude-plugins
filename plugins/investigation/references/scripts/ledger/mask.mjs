@@ -117,21 +117,26 @@ export const isPeculiar = value => looksMade(value) || (value.length >= 12 && /[
 // ---- What only looks like a value. It may be hidden in its own line, but no other line gives anything away with it.
 // The name of a class may hold digits, as in X509Certificate2. Most of it are words.
 const isClass = value => { const words = value.match(/[A-Z]?[a-z]+/g) ?? [], real = words.filter(word => word.length >= 4 && /[aeiouy]/i.test(word)).join(''); return /^[A-Z][A-Za-z0-9]*$/.test(value) && real.length * 5 >= value.replace(/\d/g, '').length * 3 }
+// Behind the name of a password only a capital after the digits tells it from "Summer2026": Uint8Array.
+const isType = value => /^(?:[A-Z][a-z]{2,9}\d{1,3}|[A-Z]\d{2,3})(?:[A-Z][a-z]{2,14}){1,4}\d?$/.test(value) && !/[b-df-hj-np-tv-xz]{4}/i.test(value.replace(/([a-z])([A-Z])/g, '$1 $2'))
+// "must be at least 8 characters" holds small words that nobody puts into a passphrase.
+const isSentence = value => /^[A-Za-z']+(?:[ ,]+[\w'-]+){3,}[.!?]?$/.test(value) && /\b(?:a|an|the|be|is|are|was|must|should|at|or|and|of|to|for|with|not|your|this|that|please)\b/i.test(value)
 // A part of a regular expression, such as "A-Za-z0-9", and all signs of an alphabet in their order
-const isPattern = value => /\(\?[:=!<a-z]|\[\^[^\]]{1,80}\]|(?:\\[bBdDsSwW.([].*){2}|(?:\[[^\]\s]{1,80}\].*){2}/.test(value) || (/[Aa]-[FfZz]|0-9/.test(value) && value.replace(/[Aa]-[FfZz]|0-9|[\W_]/g, '').length < 4)
+const isPattern = value => /\(\?(?:[:=!]|<[=!\w]|[imsux-]+[:)])|\[\^[^\]]{1,80}\]|(?:\\[bBdDsSwW.([].*){2}|(?:\[[^\]\s]{1,80}\].*){2}/.test(value) || (/[Aa]-[FfZz]|0-9/.test(value) && value.replace(/[Aa]-[FfZz]|0-9|[\W_]/g, '').length < 4)
 const isAlphabet = value => value.length >= 16 && [...value].filter((_, i) => value.charCodeAt(i) === value.charCodeAt(i - 1) + 1).length >= value.length * 0.8
 // A file, or an address without anybody's name in it. What is secret in the path of an address is a word of its own. A generated value may begin with "/" as well, but it has no ending and is no word.
 const isPlace = value => /^(?:~|\.{1,2}|[A-Za-z]:|\$\{?\w+\}?|%\w+%)(?:[\\/]{1,2}[\w.@ $%-]+)+[\\/]?$/.test(value) || (/^[\w.-]*(?:[\\/]{1,2}[\w.@ $%-]+)+[\\/]?$/.test(value) && (/\.[a-z]\w{0,4}$/i.test(value) || isSpelled(value))) || /^(?:(?:[a-z][\w+.-]*:)?\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?\/[^\s@]*$/i.test(value)
 // The first and the last line of a key are the same in all of them.
 const isFrame = value => /^\W*-{4,}(?:BEGIN|END)\b[A-Z0-9 ]*\W*$/.test(value)
-const isNothing = value => isPattern(value) || isAlphabet(value) || isPlace(value) || isFrame(value) || /^[A-Za-z_][\w.$]*\([^()]*\)(?:\.\w+\([^()]*\))*$/.test(value)
+const isNothing = value => isPattern(value) || isAlphabet(value) || isPlace(value) || isFrame(value) || isType(value) || isSentence(value) || /^[A-Za-z_][\w.$]*\([^()]*\)(?:\.\w+\([^()]*\))*$/.test(value)
 // A long mixture of capitals, small letters and digits is a secret, whatever stands beside it, and so is a long run of letters and digits. The number of a commit is none.
 export const isMixture = value => looksMade(value) && !isClass(value) && !isNothing(value) && /\d/.test(value) && ((value.length >= 10 && !value.includes('://') && /[a-z]/.test(value) && /[A-Z]/.test(value)) || (/^[A-Za-z0-9]{16,}$/.test(value) && !/^[0-9a-f]{40}$/.test(value)))
 const isMail = value => /^[^\s@]+@[\w-]+(?:\.[\w-]+)+$/.test(value)
 // "development-key" and "userPassword" are names of a secret. "monkey-river-stone" is none.
 const isName = value => /^[A-Za-z_.$ -]+\d?$/.test(value) && value.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[^A-Za-z]+/).some(word => /^(?:pass(?:word|wd|phrase|code)?|pwd|secret|token|key|cred(?:ential)?|auth|session|cookie)s?$/i.test(word))
-// Eight signs or more. One word, with or without a capital, may be any word, unless nobody can pronounce it.
-const isNotable = value => (value.length >= 8 && !(/^[A-Z]?[a-z]+$|^[A-Z]+$/.test(value) && isWords(value, 1)) && !isName(value)) || isMail(value)
+// Eight signs or more, or letters and digits by turns. One word, with or without a capital, may be any word, unless nobody can pronounce it.
+const isWord = value => /^[A-Z]?[a-z]+$|^[A-Z]+$/.test(value) && isWords(value, 1) && !/[^aeiouy]{5}/i.test(value)
+const isNotable = value => (value.length >= 8 && !isWord(value) && !isName(value)) || (value.length >= 4 && /[A-Za-z]\d+[A-Za-z]|\d[A-Za-z]+\d/.test(value)) || isMail(value)
 // The value of a name: true when it is hidden only where it stands as a word of its own, false when it is hidden inside of other words as well, undefined when it says too little.
 const weakness = value => !isSecret(3, value) || isNothing(value) ? undefined : isPeculiar(value) && value.length >= 8 && !isMail(value) ? false : isPeculiar(value) || isNotable(value) ? true : undefined
 const bare = word => isSecret(3, word) ? word.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '') : word
@@ -150,9 +155,13 @@ const mixturesIn = (text, found) => { for (const value of partsOf(text)) if (isM
 const formsOf = word => isNothing(word) ? [] : [word, word.replace(/^[*_~`"',;]+|[*_~`"',;]+$/g, ''), bare(word)], partsOf = text => [text, ...text.split(/[\s,;|&"'`<>()[\]{}=:@/?#]+/)].flatMap(formsOf)
 // What stands behind a name: the value, with more words behind it, a sign that ends it, or marks around it.
 function namedIn(given, found) {
+  // "theme=dark; sid=…": of a list of pairs only the values count.
+  if (/^[\w.-]{1,60}=[^;]*;/.test(given.trim())) return given.split(';').filter(pair => /=/.test(pair) && !/^\s*(?:path|domain|expires|max-age|samesite)=/i.test(pair)).forEach(pair => namedIn(pair.slice(pair.indexOf('=') + 1), found))
   const text = given.trim().replace(/(?:\\[nrt])+$/, ''), [first] = text.split(/\s/), [, second = ''] = /^[^\s/]+\/(\S+)$/.exec(text) ?? []
   // "name/value" may be hidden as a whole.
-  for (const value of [text, first, first.split(/[,;|]/)[0], second].flatMap(formsOf)) put(found, value)
+  // A comma may end the value, or part the words in brackets: function(e,p)
+  const [start] = first.split(/[,;|]/), isWhole = /^[^()[\]{}]*$/.test(start) || start === first
+  for (const value of [text, first, isWhole ? start : '', second].flatMap(formsOf)) put(found, value)
   // The other words of it count when nobody writes them by hand: the next cookie, an older password in a remark, the one inside of an address.
   for (const value of partsOf(text)) if (looksMade(value)) put(found, value)
   for (const value of spansOf(text, { path: 'a.txt' })) put(found, value)

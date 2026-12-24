@@ -95,7 +95,7 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 
 ### scans と sort（洗い出し）
 
-`scans` は `id` `q` と、`find`（文字列）か `regex`。`in` `not` で範囲を絞り、`word`（単語単位。英数字の名前だけ）、`ignoreCase` を付けられる。ヒットはすべて台帳に入る。検索は 1 回の `add` にまとめると速い。検索するのは今の作業ツリーで、別の版で「全部」に答える方法は [impact](types/impact.md) にある。`find` に秘密の値そのものを書くと断られるので、キーの名前で探す。
+`scans` は `id` `q` と、`find`（文字列）か `regex`。`in` `not` で範囲を絞り、`word`（単語単位。英数字の名前だけ）、`ignoreCase` を付けられる。ヒットはすべて台帳に入る。検索は 1 回の `add` にまとめると速い。検索するのは今の作業ツリーで、別の版で「全部」に答える方法は [impact](types/impact.md) にある。`find` に秘密の値そのものを書くと断られるので、キーの名前で探す。ふつうの語（例: `sunflower`、`admin1`）は断らない。その語がだれかのパスワードと同じなら、伏せた行に当たったことから、値が分かってしまう。そのヒットを会話と報告書に出さない。
 
 パスのパターンは、`in`、`not`、`match` で共通。`src/Order` はその下すべて、`*.cs` はどの階層でも、`/*.cs` はルート直下だけ、`src/**/*.cs` は src の下すべての階層に当てはまる。
 

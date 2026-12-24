@@ -9,17 +9,18 @@ import { issueBrief } from './brief.mjs'
 import { inside } from './capture.mjs'
 import { checkPlace, folderOf, isFolder, openCopy, placeCopy, sourceOf, staysHere, takeCopy } from './copies.mjs'
 import { openTo, parseNotes } from './fields.mjs'
-import { InputError, isEnvFile, locate, need } from './files.mjs'
+import { decode, InputError, isEnvFile, locate, need } from './files.mjs'
 import { openRepository } from './git.mjs'
 import { listCommits, showCommit, showSince } from './history.mjs'
 import { basisOf, evaluate, isLeft, LEVELS, restsOn } from './level.mjs'
 import { readAddress } from './links.mjs'
-import { cover, knownSecrets } from './mask.mjs'
+import { cover, HIDDEN, isMixture, knownSecrets } from './mask.mjs'
 import { applyNotes } from './notes.mjs'
 import { isAlive } from './place.mjs'
 import { compareScans, hintsOf, inspectAll } from './recheck.mjs'
 import { renderExternal, renderReport } from './report.mjs'
 import { listFiles, sealed, unread } from './scan.mjs'
+import { secrecy } from './secrets.mjs'
 import { placesOf } from './spans.mjs'
 import { addProgress, baseOf, ChangedError, checkStart, createLedger, createTask, homeOf, inCloud, keepOut, load, pause, RULES, save, taskIds, writeGenerated, writeNew } from './store.mjs'
 import { inEnglish, localDate, SKIP_WORDS, some, span, speaksOfHome, STATUS_NAMES } from './words.mjs'
@@ -64,8 +65,9 @@ function patientCopy(dir, record) {
 
 // Whoever reads the conversation has seen it already. That is for the user to hear.
 const amendedIn = (ids, files) => `${ids.length ? `a value that is hidden now also stood in ${ids.join(', ')}, and is hidden there as well` : 'a value that is hidden now was written down before'}${files.length ? `. It still stands in ${some(files)}. Make a report again, and take it out of the other files` : ''}`
-// Another machine recorded this ledger or the one before it, or the fingerprints are gone.
-const isForgotten = ({ ledger, memory }) => Boolean(ledger.keys?.some(name => name !== memory.name)), FORGOTTEN = 'what this ledger has hidden is remembered only where it was recorded (.agent/.local/work/.fingerprints/ there). Here such a value is hidden only where a name or the settings tell that it is one, and nobody can tell whether it changed'
+// Another machine recorded this ledger or the one before it, or the fingerprints are gone. Before the version 8 of the rules there were none.
+const isOlder = mark => Number(/^(\d+):/.exec(mark ?? '')?.[1] ?? 0) < 8
+const isForgotten = ({ ledger, hits, memory }) => Boolean(ledger.keys?.some(name => name !== memory.name)) || ledger.evidence.some(e => e.excerpt?.includes(HIDDEN) && isOlder(e.whole ?? e.unit)) || hits.some(hit => hit.text.includes(HIDDEN) && isOlder(hit.file)), FORGOTTEN = 'what this ledger has hidden is remembered only where it was recorded (.agent/.local/work/.fingerprints/ there). Here such a value is hidden only where a name or the settings tell that it is one, and nobody can tell whether it changed'
 function openTask(root, id, { writes = false } = {}) {
   const home = openRepository(root)
   if (writes) keepOut(home)
@@ -88,15 +90,24 @@ function openTask(root, id, { writes = false } = {}) {
   if (ledger.rules !== RULES) notices.push(`recorded under level rules ${ledger.rules}. Levels are worked out again under rules ${RULES} and may differ from the old report`)
   // What the settings of today give away, and what was hidden before. A word that the user has declared public may be shown.
   let words
-  const known = { memory: state.memory, get words() { return words ??= knownSecrets(envFiles(state.dir, repos)) }, spans: text => openTo(ledger.questions, text => [...placesOf(known.words, text), ...state.memory.spans(text)])(text) }
+  let names
+  const isName = state.memory.isName = word => (names ??= namesIn(state.dir, repos)).has(word)
+  const known = { memory: state.memory, get words() { return words ??= knownSecrets(envFiles(state.dir, repos)) }, spans: text => openTo(ledger.questions, text => [...placesOf(known.words, text, isName), ...state.memory.spans(text)])(text) }
   veil = text => cover(text, known.spans(text))
-  // The settings may know more by now than when something was recorded. No command shows any of it, not even a part.
-  const inSettings = openTo(ledger.questions, text => placesOf(known.words, text)), amended = amend(state, inSettings, [...known.words.keys()])
-  for (const [value, isWeak] of amended.length ? known.words : []) state.memory.keep(value, isWeak)
-  const missed = amended.length ? [amendedIn(amended, leftIn(state.dir, inSettings))] : []
-  if (isForgotten(state)) missed.push(FORGOTTEN)
-  notices.push(...missed)
-  return { repo, state, repos, refresh, notices, missed, known, forget: () => { words = undefined } }
+  // The settings may know more by now than when something was recorded. No command shows any of it, not even a part, and the ledger does not keep it either.
+  const inSettings = openTo(ledger.questions, text => placesOf(known.words, text, isName)), amended = amend(state, inSettings, [...known.words.keys()])
+  if (amended.length) { for (const [value, isWeak] of known.words) state.memory.keep(value, isWeak); keep(state) }
+  const task = { repo, state, repos, refresh, notices, amended, known, forget: () => { words = undefined }, get missed() { return [amended.length ? amendedIn(amended, leftIn(state.dir, inSettings)) : null, isForgotten(state) ? FORGOTTEN : null].filter(Boolean) } }
+  notices.push(...task.missed)
+  return task
+}
+
+// The names of folders and files, and what the settings hold under an ordinary name, such as DB_DATABASE. A password that is the same word gives nothing away there.
+function namesIn(dir, repos) {
+  const names = new Set()
+  for (const repo of repos.values()) for (const path of [repo.root, ...listFiles(repo).files]) for (const name of path.split(/[\\/]/)) names.add(name).add(name.replace(/\.\w+$/, ''))
+  for (const file of envFiles(dir, repos)) for (const row of (decode(readFileSync(file))?.text ?? '').split(/\r?\n/)) { const [, name, value] = /^\s*(?:export\s+)?([\w.]+)\s*=\s*["']?([^\s"'#]+)/.exec(row) ?? []; if (value && !secrecy(name) && !isMixture(value)) names.add(value) }
+  return names
 }
 
 // Their values may turn up in a log or a sentence, wherever the file with the value lies.
@@ -289,12 +300,13 @@ const operations = {
     const lines = summary(task)
     task.state.memory.hold()
     keep(task.state)
+    const hidden = [...new Set([...task.amended, ...result.hidden ?? []])], left = result.left?.() ?? []
     print(result.evidence.map(e => `${e.id} ${e.path ? `${e.path}${e.lines ? ':' + span(e.lines) : ''}` : e.commit?.slice(0, 10) ?? e.url ?? e.who}` +
       `${weakness(e)}${e.kind === 'file' && !e.commit && task.repo.git ? ' (uncommitted)' : ''}` +
       `${e.excerpt ? ' | ' + (e.excerpt.split('\n').find(line => line.trim())?.trim().slice(0, 80) ?? '') : ''}${e.cut ? ' (cut: too long)' : ''}${e.lossy ? ' (some characters could not be read)' : ''}`),
     result.scans.map(s => `${s.id} ${s.total} hit(s), ${s.files} file(s) searched${s.repo ? ' in ' + s.repo : ''}, ${s.added} new` + (s.total > s.limit ? `. TOO MANY: nothing was kept. Narrow the words or the paths under a new ID with "replaces": "${s.id}"` : '') +
       (s.missed.length ? ` | unread ${s.missed.length}: ${s.missed.slice(0, 5).join(', ')}` : '') + (sealed(s).length ? ` | not opened, may hold secrets ${sealed(s).length}: ${sealed(s).slice(0, 5).join(', ')}` : '') + (s.office || s.assets ? ` | not searched: ${[s.office && `${s.office} Office or PDF`, s.assets && `${s.assets} image or binary`].filter(Boolean).join(', ')}` : '')),
-    result.hidden?.length || result.left?.length ? amendedIn(result.hidden, result.left) : null, task.missed,
+    hidden.length + left.length ? amendedIn(hidden, left) : null, task.missed.filter(text => text === FORGOTTEN),
     result.sorted.map(s => `sorted ${s.count} as ${s.as}: ${s.match}`),
     result.counters.map(c => `${c.target} counterexample recorded as ${c.ids.join(', ')}`), lines)
   },
@@ -440,12 +452,12 @@ const operations = {
       questions.flatMap(q => {
         const { answer } = ledger.questions.find(item => item.id === q.id), aside = answer ? open(answer, 'manual', 'taken') : []
         return [`${stateOf(q)} ${aside.length ? `as far as it was compared. Not compared with today: ${aside.join(', ')}` : 'against the current files'}`, ...(answer ? [...(named.some(([key]) => key === answer) ? [] : [say(answer)]), `  rests on ${some(restsOn(answer, ledger).filter(key => !key.startsWith('C')).map(key => placeOf(key, state)), 12) || 'nothing'}`] : [])]
-      }), 'The old ledger was not changed')
+      }), `${task.amended.length ? 'Apart from what is hidden in it now, the' : 'The'} old ledger was not changed`)
   },
 
   list(args) {
     const repo = openRepository(args.root)
-    const rows = [], followed = new Map()
+    const rows = [], followed = new Map(), repos = new Map([['', repo]]), words = knownSecrets(envFiles(repo.root, repos)); let names
     for (const id of taskIds(repo.root)) {
       let state
       try { state = load(repo.root, id) } catch (error) { if (!(error instanceof InputError)) throw error; if (!/has no ledger/.test(error.message)) rows.push([id, error.message]); continue }
@@ -453,7 +465,8 @@ const operations = {
       if (!state.ledger.title && !state.ledger.questions.length) continue
       const { questions } = evaluate(state.ledger, state.hits)
       if (state.ledger.previous) followed.set(state.ledger.previous, id)
-      rows.push([id, state.ledger.title || '(no title)', localDate(state.ledger.updated), questions.map(stateOf).join(', ') || 'no question', ...(state.ledger.copies['']?.from ? ['about ' + state.ledger.copies[''].from] : [])])
+      const { title } = state.ledger, places = [...placesOf(words, title, word => (names ??= namesIn(repo.root, repos)).has(word)), ...state.memory.spans(title)]
+      rows.push([id, cover(title, places) || '(no title)', localDate(state.ledger.updated), questions.map(stateOf).join(', ') || 'no question', ...(state.ledger.copies['']?.from ? ['about ' + state.ledger.copies[''].from] : [])])
     }
     print(rows.length ? ['levels as recorded. Use recheck to compare them with the current files', ...rows.reverse().map(row => row.join(' | ') + (followed.has(row[0]) ? ` | continued in ${followed.get(row[0])}` : ''))] : 'no investigation under .agent/.local/work/')
   }

@@ -29,11 +29,13 @@ export function openMemory(saved = null) {
     fresh.set(value, isWeak)
     isDirty = true
   }
-  return {
+  const memory = {
+    // Whoever opens a task may say which words are the names of folders and files. They stay readable.
+    isName: () => false,
     name, seal, isMine, isSame: (given, text) => isMine(given) ? given === seal(text) : undefined, keep, hold: () => { isDirty ||= isUsed },
     get isDirty() { return isDirty }, get isEmpty() { return !saved && !isDirty },
     // What was learned by this command, and where a text holds something of it
-    fresh, recent(text) { if (copy.size !== fresh.size) copy = new Map(fresh); return placesOf(copy, text) },
+    fresh, recent(text) { if (copy.size !== fresh.size) copy = new Map(fresh); return placesOf(copy, text, memory.isName) },
     // Remember what one line hides, wherever its words stand from now on. `ranges` tell where, and `tied` where only what belongs to a name is hidden, because a word that merely stands beside one may be anything.
     learn(path, raw, ranges, tied = ranges) {
       if (!ranges.length && !isEnvFile(path)) return
@@ -51,7 +53,7 @@ export function openMemory(saved = null) {
         for (let i = 0; i < size; i++) { if (i) top = Math.imul(top, base); sum = add(sum, text.charCodeAt(i)) }
         for (let at = 0; ; at++) {
           const isWeak = heads[sum >>> 16] && sums.has(sum) ? find(size, sum, text.slice(at, at + size)) : undefined
-          if (isWeak === false || (isWeak && isApart(text, at, at + size))) found.push([at, at + size])
+          if ((isWeak === false || (isWeak && isApart(text, at, at + size))) && !memory.isName(text.slice(at, at + size))) found.push([at, at + size])
           if (at + size >= text.length) break
           sum = add(sum - Math.imul(text.charCodeAt(at) + 1, top), text.charCodeAt(at + size))
         }
@@ -69,4 +71,5 @@ export function openMemory(saved = null) {
     toJSON: () => ({ format: 1, about: 'Keyed fingerprints of what an investigation has hidden. No value can be read from this file, but easy ones can be tried out with it. Do not hand it on.', key: key.toString('hex'),
       values: [...sizes].flatMap(([size, { sums }]) => [...sums].flatMap(([sum, seals]) => [...seals].map(([seal, isWeak]) => isWeak ? [size, sum, seal, 1] : [size, sum, seal]))), lines: [...lines].flatMap(([size, known]) => [...known].map(([seal, ranges]) => [size, seal, ranges])) })
   }
+  return memory
 }

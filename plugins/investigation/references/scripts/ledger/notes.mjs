@@ -176,7 +176,7 @@ export function applyNotes(state, notes, context) {
   // What was hidden just now must not come back in a sentence about it, and must not stay where it was recorded before anybody knew.
   // The words of a person come in here themselves, and only what is made of them stays.
   const { fresh } = state.memory, recent = openTo(ledger.questions, state.memory.recent)
-  if (fresh.size) { findSecrets(JSON.parse(JSON.stringify(notes, (_, item) => item?.kind === 'person' ? { ...item, quote: undefined } : item)), '', { spans: recent }, errors); report.hidden = amend(state, recent, [...fresh.keys()]); report.left = leftIn(state.dir, recent) }
+  if (fresh.size) { findSecrets(JSON.parse(JSON.stringify(notes, (_, item) => item?.kind === 'person' ? { ...item, quote: undefined } : item)), '', { spans: recent }, errors); report.hidden = amend(state, recent, [...fresh.keys()]); report.left = () => leftIn(state.dir, recent) }
 
   // Entries that failed above are declared, so only references to nothing are reported here.
   const declared = ['questions', 'claims', 'evidence', 'scans', 'gaps'].flatMap(list => (notes[list] ?? []).map(item => item.id))

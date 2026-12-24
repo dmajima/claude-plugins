@@ -38,7 +38,7 @@ const plain = [
   // A block of text, a value on the next line, and a list in braces
   /^(?<indent>[ \t]*)(?:-[ \t]+)?["']?(?<name>[\w.-]{1,200})["']?[ \t]*:[ \t]*[|>][+-]?[ \t]*\r?\n(?<value>(?:\k<indent>[ \t]+[^\r\n]*(?:\r?\n|$))+)/dgim, /^(?<indent>[ \t]*)(?:-[ \t]+)?["']?(?<name>[\w.-]{1,200})["']?[ \t]*:[ \t]*\r?\n(?:[ \t]*(?:#[^\r\n]*)?\r?\n){0,20}\k<indent>[ \t]+(?:(?:value|text|data|plain|raw|default)[ \t]*:[ \t]*["']?)?(?<value>(?!-[ \t]|["']?[\w.$-]+["']?[ \t]*:|[#{[|>&*!"'])\S[^\r\n"']*)/dgim,
   /(?:(?<![$#%{])\{|,)\s*["']?(?<name>[\w.-]{1,200})["']?\s*:[ \t]*(?<value>[^\s"',{}[\]]+)(?=\s*[,}])/dgi, /(?<![\w.-])(?<name>[\w.-]{1,200})["']?\s*:\s*\{\s*["']?(?:value|text|data|plain|raw)["']?\s*:[ \t]*(?<value>[^\s"',{}[\]]+)/dgi,
-  /(?<![\w-])name["']?\s*:\s*["']?(?<name>[\w.-]{1,200})["']?[ \t]*,?\s*["']?value["']?\s*:[ \t]*(?<value>[^\s#"'][^\r\n#]*)/dgi, /(?<![\w-])value["']?\s*:[ \t]*(?<value>[^\s#"'][^\r\n#]*?)[ \t]*\r?\n\s*["']?name["']?\s*:\s*["']?(?<name>[\w.-]{1,200})/dgi
+  /(?<![\w-])name["']?\s*:\s*["']?(?<name>[\w.-]{1,200})["']?[ \t]*,?\s*["']?value["']?\s*:[ \t]*(?<value>[^\s#"'](?:(?![ \t]+#)[^\r\n])*)/dgi, /(?<![\w-])value["']?\s*:[ \t]*(?<value>[^\s#"'](?:(?![ \t]+#)[^\r\n])*?)(?:[ \t]+#[^\r\n]*|[ \t]*)\r?\n\s*["']?name["']?\s*:\s*["']?(?<name>[\w.-]{1,200})/dgi
 ]
 // "password …" alone on its line, as in the settings of many servers, and "password: …" with one word up to the end of the line
 const spaced = [/^[ \t]*(?<name>[\w.-]{1,200})[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)[ \t]*;?[ \t]*(?:#[^\r\n]*)?$/dgim, /^(?:[^#;"'\r\n]*[ \t])?(?<name>[\w.-]{0,60}passw(?:or)?d)[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)/dgim], ending = rule(R`(?<![\w.$@/-])(?<name>[\w.$@-]{1,200})[ \t]*(?:=>|[:=](?![-=+?>]))[ \t]*(?=(?<value>(?:(?![;,&][\w .-]{1,40}[=:])[^\s"'\x60<>」』）】。、])+)[ \t]*(?:$|[;,&」』）】。、]))`, 'dgim')
@@ -120,9 +120,9 @@ export function finder(words) {
 const finders = new WeakMap()
 // Does this part stand as a word of its own?
 export const isApart = (text, from, to) => !(/\w/.test(text[from - 1] ?? '') && /\w/.test(text[from])) && !(/\w/.test(text[to] ?? '') && /\w/.test(text[to - 1]))
-// Where these values stand in a text, as [from, to]. In a Map, those that count only as words of their own are marked with true.
-export function placesOf(values, text) {
-  const words = values instanceof Map ? values : new Map(values.map(value => [value, false])), fits = (value, at) => !words.get(value) || isApart(text, at, at + value.length), found = []
+// Where these values stand in a text, as [from, to]. In a Map, those that count only as words of their own are marked with true. `isName` tells of a word that everybody uses for something else.
+export function placesOf(values, text, isName = () => false) {
+  const words = values instanceof Map ? values : new Map(values.map(value => [value, false])), fits = (value, at) => (!words.get(value) || isApart(text, at, at + value.length)) && !isName(value), found = []
   if (words.size < 20) { for (const value of words.keys()) for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + value.length)) if (fits(value, at)) found.push([at, at + value.length]); return found }
   if (!finders.has(values)) finders.set(values, finder(words))
   const find = finders.get(values)
@@ -157,7 +157,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
 
   const rows = text.split('\n'), starts = [0]
   for (const row of rows) starts.push(starts.at(-1) + row.length + 1)
-  const { fenced, coded } = kind === 'prose' ? fences(rows) : {}, talks = ['settings', 'markup'].includes(kind) || /\.x?html?$/i.test(path), silent = kind === 'code' && keyword.test(text) ? commentsIn(path, rows) : null
+  const { fenced, coded } = kind === 'prose' ? fences(rows) : {}, isPage = /\.x?html?$/i.test(path), talks = isPage || ['settings', 'markup'].includes(kind), silent = kind === 'code' && keyword.test(text) ? commentsIn(path, rows) : null
   for (const [from, to] of regions(rows, fenced)) {
     const part = rows.slice(from, to).join('\n'), at = starts[from], open = ['settings', 'shell', 'open'].includes(kind) || fenced?.has(from)
     run(beside, part, at); run([named], part, at, { whole: true }); inTags(part, at, add, { page: kind === 'code', soft: loose })
@@ -177,9 +177,9 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
       if (!keyword.test(rows[i])) continue
       const written = kind === 'prose' && !fenced.has(i) && !coded.has(i), said = written || kind === 'open' || kind === 'data' ? null : remark.exec(rows[i]) ?? (silent?.has(i) ? /(?<said>\S.*)$/d.exec(rows[i]) : null)
       if (written) inSentence(rows[i], starts[i], add)
-      else if (kind === 'settings') inSentence(rows[i], starts[i], add, { code: true })
+      else if (kind === 'settings' || isPage) inSentence(rows[i], starts[i], add, { code: true, page: isPage })
       // Tables and notes stand between "```" and in plain texts as well.
-      if (written || fenced?.has(i) || kind === 'settings') inCells(rows, i, starts[i], add)
+      if (written || fenced?.has(i) || kind === 'settings' || people) inCells(rows, i, starts[i], add)
       if (written || fenced?.has(i)) words(rows[i], starts[i])
       // On a page, the words between its tags
       else if (talks && !people) for (const { 0: part, index } of rows[i].matchAll(/[^<>]+(?=<|$)/g)) words(part, starts[i] + index)
@@ -194,6 +194,8 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
     for (const match of text.matchAll(card)) if (luhn(match[0].replace(/\D/g, ''))) add(match.index, match[0])
     for (const match of text.matchAll(phone)) if (/^(?:0[1-9]\d{8,9}|81[1-9]\d{8,9}|(?!0|81)\d{10,13})$/.test(match[0].normalize('NFKC').replace(/\D/g, ''))) { const open = /^\((?!.*\))/.test(match[0]) ? 1 : 0; add(match.index + open, match[0].slice(open)) }
   }
+  // A manual or a file of settings that somebody handed over is written like any other of its kind. The lines of a log are not.
+  if (people && /\.(?!(?:txt|text|log|out|err|csv|tsv|eml|\d+)$)\w+$/i.test(path)) found.push(...findSpans(text, { path, tied, head }))
   for (const range of known.spans ? known.spans(text) : placesOf(known, text)) found.push(range)
   // Several rules may see the same value, one of them more of it than another.
   const merged = []
@@ -294,9 +296,10 @@ function underName(rows, i, starts, add) {
   for (let k = i + 1; k < rows.length && k <= i + 200 && /^\s*(?:-\s+|["'`])/.test(rows[k]); k++) made(rows[k], starts[k], add)
 }
 
-function inSentence(row, offset, add, { code = false } = {}) {
+function inSentence(row, offset, add, { code = false, page = false } = {}) {
   for (const { groups, indices } of row.matchAll(sentence)) {
-    const [from, to] = indices.groups.value, value = groups.value.replace(/(?:\*\/|-->|[;,.])+$/, ''), end = groups.open || !/^[*_]/.test(row.slice(to)) ? endOf(row, from, to, groups.open) : to
+    // On a page the next tag ends the value.
+    const [from, to] = indices.groups.value, value = (page ? groups.value.split('<')[0] : groups.value).replace(/(?:\*\/|-->|[;,.])+$/, ''), end = groups.open || !/^[*_]/.test(row.slice(to)) ? endOf(row, from, to, groups.open) : to
     // "id/password: name/…" is told apart elsewhere, and "*name" is a reference of YAML.
     if ((row[indices.groups.name[0] - 1] === '/' && value.includes('/')) || (code && (row[from - 1] === '*' || /^["']/.test(value)))) continue
     // In a line of code that somebody has switched off, a call or a member of something is no value.
@@ -340,7 +343,8 @@ function inColumns(rows, starts, head, add, { table, listed }) {
     if (listed(i) && dashes.test(next)) inPrinted(rows, i, starts, add)
     for (const mark of [...(ruled.test(next) ? ['|'] : []), ...(listed(i) ? ['\t', ',', ';'] : [])]) {
       const names = cellsOf(row, mark).map(([, cell]) => trimmed(cell))
-      if (names.length > 1 && names.every(name => name.length <= 60 && !/[:=()[\]{}<>'"/;]|(?:\S+\s+){4}/.test(name))) return { mark, secret: names.map(secrecy) }
+      // "password," alone on its line is an entry of a list.
+      if (names.filter(Boolean).length > 1 && names.every(name => name.length <= 60 && !/[:=()[\]{}<>'"/;]|(?:\S+\s+){4}/.test(name))) return { mark, secret: names.map(secrecy) }
     }
     return null
   }

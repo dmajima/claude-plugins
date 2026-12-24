@@ -1,6 +1,7 @@
 // A value can turn out to be a secret after it was recorded: a later quotation hides it, or the settings name it by now. Then it is taken out of the ledger as well.
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { decode } from './files.mjs'
 import { pinOf } from './level.mjs'
 import { cover, HIDDEN } from './mask.mjs'
 import { squeeze } from './outline.mjs'
@@ -43,8 +44,8 @@ export function amend({ ledger, hits, memory }, places, values = []) {
   return [...found]
 }
 
-// The files of a task that were written before and still show such a value. What somebody handed over is not looked at.
+// The files of a task that were written before and still show such a value. What somebody handed over is not looked at, and neither is a copy of a repository.
 export function leftIn(dir, places) {
-  const names = [dir, join(dir, 'workspace')].filter(existsSync).flatMap(folder => readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isFile() && /\.(?:md|json|tsv|txt)$/i.test(entry.name) && entry.name !== 'investigation.json').map(entry => join(folder, entry.name)))
-  return names.filter(name => { try { return statSync(name).size <= 2e6 && places(readFileSync(name, 'utf8')).length > 0 } catch { return false } }).map(name => name.slice(dir.length + 1).replaceAll('\\', '/'))
+  const aside = [join(dir, 'inputs'), join(dir, 'workspace', 'repos')], walk = folder => readdirSync(folder, { withFileTypes: true }).flatMap(entry => { const path = join(folder, entry.name); return entry.isDirectory() ? aside.includes(path) ? [] : walk(path) : entry.isFile() ? [path] : [] })
+  return walk(dir).filter(path => { try { return statSync(path).size <= 2e6 && places(decode(readFileSync(path))?.text ?? '').length > 0 } catch { return false } }).map(path => path.slice(dir.length + 1).replaceAll('\\', '/'))
 }
