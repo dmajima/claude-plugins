@@ -984,10 +984,11 @@ def _advisory_elements(session, finding):
         line = entry.get("line") if isinstance(entry.get("line"), int) and not isinstance(entry.get("line"), bool) else None
         lines = [(line, line)] if line else []
         if entry.get("version") == version:
-            elements.append(_element(rel, R, "vulnerable_version_remains", lines=lines, kind="advisory"))
+            element = _element(rel, R, "vulnerable_version_remains", lines=lines, kind="advisory")
         else:
             verdict, basis, code = (U, "version_changed", "REMATCH_FAILED") if unlisted else _requery(session, ecosystem, entry, ids, known or [])
-            elements.append(_element(rel, verdict, basis, code, lines=lines, kind="advisory"))
+            element = _element(rel, verdict, basis, code, lines=lines, kind="advisory")
+        elements.append(dict(element, version=entry.get("version")))  # 今の版（報告書が、指摘した版と違えば示す）
         if len(elements) >= ELEMENTS_MAX:
             break
     return elements

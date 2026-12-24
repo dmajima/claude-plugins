@@ -73,6 +73,8 @@ class StaticRecheck(unittest.TestCase):
                             self.assertEqual(element["path"], expect["path"])
                         if "lines" in expect:
                             self.assertEqual(element["lines"], expect["lines"])
+                        if row["finding"]["kind"] == "advisory" and expect["basis"] not in ("package_removed", "lockfile_missing", "lockfile_unreadable"):
+                            self.assertTrue(isinstance(element["version"], str) and element["version"], "今の版を残す（報告書が使う）")
                         if element["static"] == judge.U:
                             self.assertTrue(element["codes"], "不明には理由コードを付ける")
                     # 再検査は対象を読むだけ（書き込まない）
@@ -94,7 +96,10 @@ class StaticRecheck(unittest.TestCase):
         """既知の侵害版の一覧を読めなければ、一覧との一致の指摘は、版が変わっていても不明（照会に無いだけで消滅にしない）。勧告の指摘は、照会の
         結果で決められる"""
         rows = dict((item["id"], item) for item in support.load_table("ac22_judge_static.json")["rows"])
-        for name, expected in (("st-52", (judge.U, "version_changed", ["REMATCH_FAILED"])), ("st-37", (judge.V, "advisory_not_applicable", []))):
+        for name, expected in (
+            ("st-52", (judge.U, "version_changed", ["REMATCH_FAILED"])), ("st-37", (judge.V, "advisory_not_applicable", [])),
+            ("st-55", (judge.U, "requery_not_approved", ["NOT_APPROVED"])),
+        ):
             with self.subTest(id=name):
                 finding = self.apply(support.load_table("ac22_judge_static.json"), rows[name])
                 with mock.patch.object(knowledge, "load", side_effect=knowledge.KnowledgeError("読めない")):

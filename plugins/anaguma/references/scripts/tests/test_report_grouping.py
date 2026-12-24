@@ -589,7 +589,7 @@ class Detail(unittest.TestCase):
 
     def test_work_outside_the_code_is_not_called_done(self):
         """直した（という申告のある）指摘でも、鍵の入れ替えなどコードの外の対応が済んだかは確かめていないので、対応の欄を「不要」だけにせず、再確認の
-        結果と留意事項に書く。コードの修正で終わる指摘と、未対応の指摘（対応内容に書いてある）には書かない"""
+        結果と、診断担当者の対応事項に書く。コードの修正で終わる指摘と、未対応の指摘（対応内容に書いてある）には書かない"""
         fixed = {"state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
         pending = {"state": "fix_pending", "regression": {"result": "indeterminate", "reasons": ["REMATCH_FAILED"]}}
         evil, secret, plain = npm(1, "lib", "unrated", advisory="MAL-2026-0001", flow=False), {"n": 2, "viewpoint": "VP-INC-CF-06", "path": "src/a.py"}, {"n": 3, "path": "src/b.py"}
@@ -604,28 +604,43 @@ class Detail(unittest.TestCase):
                 _env, summary, detail, _ids = render({"asset": "self", "findings": [given]})
                 if handling:
                     self.assertIn("。対応: %s） |" % handling, detail)
-                note = "- %s\n" % (sections.OUTSIDE_NOTE % "1-1")
-                self.assertEqual([note in text for text in (summary, detail)], [step is not None] * 2)
-                self.assertEqual("- %s: " % findings.OUTSIDE_LABEL in detail, step is not None)
+                    # 見出し表にも、同じ対応を出す（ただの「不要」のときは、行を出さない）
+                    self.assertEqual(re.findall(r"\n\| 対応内容 \| ([^|]+) \|", part(detail, "### 指摘 1 ", "#### ")), [] if handling == "不要" else [handling.partition("／")[0]])
+                for text in (summary, detail):
+                    self.assertEqual("コードの外の対応が済んだかの確認" in text, step is not None)
+                    if step:
+                        self.assertIn("直した指摘の、コードの外の対応が済んだかの確認（該当箇所 1-1: %s）。対応の目安: 直ちに。" % step[0], text)
+                self.assertEqual("- 確かめていないこと: " in detail, step is not None)
                 if step:
-                    self.assertIn("\n- %s: %s\n" % (findings.OUTSIDE_LABEL, findings.OUTSIDE_NOTE % step[0]), part(detail, "###### 再確認の結果", "######"))
-        # 直した箇所が 2 つ以上あれば、その番号だけを並べる。悪性の部品と一緒なら、使用の中止を含む文にする
-        both = render({"asset": "self", "findings": [dict(evil, **fixed), dict(secret, **fixed), dict(plain, **fixed)]})[2]
-        self.assertIn(sections.OUTSIDE_NOTE % "1-1・2-1", both)
+                    self.assertIn("\n- 確かめていないこと: %sが済んだか。済んでいなければ、直ちに行ってください\n" % step[0], part(detail, "###### 再確認の結果", "######"))
+        # 直した箇所が 2 つ以上あれば、対応ごとに番号を並べる（コードの修正で終わる箇所は入れない）
+        more = dict(secret, n=4, path="src/c.py")
+        summary = render({"asset": "self", "findings": [dict(item, **fixed) for item in (evil, secret, plain, more)]})[1]
+        self.assertIn("（該当箇所 1-1: %s、該当箇所 2-1・2-2: %s）。" % (consequences.MALICIOUS_STEP[0], consequences.FIRST_STEPS["VP-INC-CF-06"][0]), summary)
+        # 同じ所のほかの指摘も一緒に直っていても（版を上げて、両方が解消した形）、書き落とさない
+        summary = render({"asset": "self", "findings": [dict(evil, **fixed), dict(npm(2, "lib", "medium"), line=[1, 1], **fixed)]})[1]
+        self.assertIn("（該当箇所 1-1: %s）。" % consequences.MALICIOUS_STEP[0], summary)
+        # 侵害された版は直り、ほかの脆弱性だけが残る部品でも、要約に残る
+        summary = render({"asset": "self", "findings": [dict(evil, **fixed), dict(npm(2, "lib", "medium"), path="b/package-lock.json")]})[1]
+        self.assertIn("（該当箇所 1-2: %s）。" % consequences.MALICIOUS_STEP[0], summary)
 
-    def test_fixed_version_is_not_in_use(self):
-        """修正確認済みの版は、題名・今使っている版・勧告の数に入れない（侵害された版が今もあるように読めないように）。どれも修正確認済みなら、指摘した
-        ときの事として書く"""
+    def test_versions_of_the_finding(self):
+        """修正確認済みの版は、題名・当たる版・勧告の数に入れない（侵害された版が今もあるように読めないように）。直したという申告の後は、今の版が分からない
+        ので、どの状態でも「使っている」と書かない"""
         fixed = {"state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
         evil = dict(npm(1, "lib", "unrated", advisory="MAL-2026-0001", flow=False, version="1.0.1"), **fixed)
         other = dict(npm(2, "lib", "medium", version="1.0.2"), path="b/package-lock.json")
         mixed = render({"asset": "self", "findings": [evil, other]})[2]
         self.assertIn("### 指摘 1 %s\n" % (PACKAGE_TITLE % "lib"), mixed)
-        self.assertIn("- 使っている lib（npm）の版 1.0.2 は、公開された勧告 1 件に当たります（1 か所）。\n- %s\n" % findings.DEPS_TRACED, mixed)
+        self.assertIn("\n- lib（npm）の版 1.0.2 は、公開された勧告 1 件に当たります（1 か所）。\n- %s\n" % findings.DEPS_TRACED, mixed)
         done = render({"asset": "self", "findings": [evil]})[2]
         self.assertIn("### 指摘 1 依存 lib（npm）の侵害された版（悪性のコードの報告）\n", done)
-        self.assertIn("- 指摘したときに使っていた lib（npm）の版 1.0.1 は、公開された勧告 1 件に当たります（1 か所）。\n- %s\n" % findings.DEPS_MALICIOUS_FIXED, done)
+        self.assertIn("\n- lib（npm）の版 1.0.1 は、公開された勧告 1 件に当たります（1 か所）。\n- %s\n" % findings.DEPS_MALICIOUS_FIXED, done)
         self.assertNotIn(findings.DEPS_MALICIOUS, mixed + done)
+        pending = {"state": "fix_pending", "regression": {"result": "indeterminate", "reasons": ["NOT_APPROVED"]}}
+        waiting = render({"asset": "self", "findings": [dict(npm(1, "lib", "unrated", advisory="MAL-2026-0001", flow=False, version="1.0.1"), **pending)]})[2]
+        self.assertIn("\n- lib（npm）の版 1.0.1 は、公開された勧告 1 件に当たります（1 か所）。\n- %s\n" % findings.DEPS_MALICIOUS, waiting)
+        self.assertNotIn("使っている lib", mixed + done + waiting)
 
     def test_same_incident_is_counted_once(self):
         """侵害版の一覧の項目と、そのもとになった勧告は、同じ 1 件の勧告と数える（別名の重ならない勧告は、別に数える）"""
@@ -635,9 +650,16 @@ class Detail(unittest.TestCase):
         by_name = dict(npm(2, "lib", "high", advisory=ghsa, flow=False), line=[1, 1])  # 前の版の台帳の形（別名に一覧の項目が無い）
         by_alias = dict(npm(3, "lib", "high", advisory=pysec, aliases=[entry["id"]], flow=False), line=[1, 1])
         other = dict(npm(4, "lib", "low"), line=[1, 1])
-        for given, count in (([listed], 1), ([listed, by_name], 1), ([by_name, by_alias], 2), ([by_name, by_alias, listed], 1), ([listed, by_alias, other], 2)):
+        for given, count in (([listed], 1), ([listed, by_name], 1), ([by_name, by_alias], 1), ([by_name, by_alias, listed], 1), ([listed, by_alias, other], 2), ([by_name, other], 2)):
             with self.subTest(given=[item["n"] for item in given]):
                 self.assertIn("は、公開された勧告 %d 件に当たります（1 か所）。" % count, render({"asset": "self", "findings": given})[2])
+        # 修正済みの版の記録の有無も、事案ごとに数える（どれか 1 つの勧告に記録があれば、記録が無いとは書かない）
+        known = {"ecosystem": "npm", "name": "lib", "version": "1.0.0", "advisories": [{"advisory_id": ghsa, "aliases": [], "fixed_versions": ["1.0.9"]}]}
+        lookup = {"tmp": {"intel_results": {"counts": {}, "packages": [known]}}}
+        summary = render(dict(lookup, asset="self", findings=[listed, by_name, by_alias]))[1]
+        self.assertIn("修正済みの版（照会元の値）: 1.0.9（%s）" % ghsa, summary)
+        self.assertNotIn("修正済みの版の記録が無い", summary)
+        self.assertIn("修正済みの版の記録が無い勧告が 1 件あります", render(dict(lookup, asset="self", findings=[listed, by_name, other]))[1])
 
     def test_listed_and_accepted(self):
         """受容した指摘の重大度も、引き上げた後の値と KEV 掲載の印で書く（受容した後に掲載されたことに気付けるように）"""
@@ -648,6 +670,34 @@ class Detail(unittest.TestCase):
         self.assertIn("\n  - 重大度: Low\n", part(plain, "#### 受容", "#### "))
         malicious = render({"asset": "self", "findings": [dict(npm(1, "lib", "unrated", advisory="MAL-2026-0001"), **accepted)]})[2]
         self.assertIn("\n  - 重大度: Critical（悪性のコードの報告）\n", part(malicious, "#### 受容", "#### "))
+
+    def test_malicious_and_listed(self):
+        """悪性の報告と KEV の掲載の両方がある部品は、呼び出しを確認できていなくても Critical で、重大度の理由と影響は悪性の部品として書く。先に並べる理由・
+        一覧の印・受容の印には、両方を書く"""
+        both = npm(1, "lib", "unrated", "tentative", advisory="MAL-2026-0001", kev=True, flow=False)
+        _env, summary, detail, _ids = render({"asset": "self", "findings": [both, npm(2, "other", "critical", kev=True)]})
+        self.assertIn("\n| **1** | **依存 lib（npm）の侵害された版（悪性のコードの報告）**（該当箇所 1 か所。KEV 掲載。対応: ", detail)
+        self.assertIn("） | Critical | 追跡済み 1 | 未対応 1 |\n", detail)
+        self.assertIn("\n- 重大度 Critical: 照会元に重大度の区分はありませんが、悪性のコードを含むと報告された版で、使い方によらず危険なので、Critical にしています\n", detail)
+        self.assertIn("\n| %s | %s・%s |\n" % (findings.RAISED_LABEL, findings.RAISED_LABELS["malicious"], findings.RAISED_LABELS["kev"]), detail)
+        first = next(line for line in summary.split("\n") if line.startswith("1. 指摘 1「依存 lib"))
+        self.assertIn("悪性のコードを含むと報告された部品を使い続けることになり、", first)
+        self.assertNotIn("KEV 掲載", first)
+        accepted = {"state": "accepted", "suppression": {"kind": "accepted", "reason": "理由", "expires": "2027-03-31"}}
+        self.assertIn("\n  - 重大度: Critical（悪性のコードの報告・KEV 掲載）\n", render({"asset": "self", "findings": [dict(both, **accepted)]})[2])
+
+    def test_trust_of_a_malicious_package(self):
+        """検証の AI が確度を下げるか人の確認に回していても、悪性の部品は追跡済みとして対応を求め、その判断と、変えない理由を根拠に書く。推定の確認には
+        回さない"""
+        for decision, label in (("downgrade", "確度を下げると判断"), ("needs_human", "人の確認が必要と判断")):
+            with self.subTest(decision=decision):
+                given = dict(npm(1, "lib", "unrated", "tentative", advisory="MAL-2026-0001", flow=False), verification={"decision": decision, "note": "使われていない", "evidence": []})
+                _env, summary, detail, _ids = render({"asset": "self", "findings": [given]})
+                self.assertIn("。対応内容: %s、部品の更新・置き換え。対応の目安: 直ちに。" % consequences.MALICIOUS_STEP[0], summary)
+                self.assertNotIn("推定", part(detail, "### 指摘 1 ", "## 5"))
+                self.assertIn("\n- %s\n" % findings.MALICIOUS_TRUST, detail)
+                self.assertIn("\n- 別の AI による検証: %s（" % label, detail)
+        self.assertNotIn(findings.MALICIOUS_TRUST, render({"asset": "self", "findings": [npm(1, "lib", "low")]})[2])
 
     def test_kev_that_could_not_be_checked(self):
         """KEV への掲載を確かめられなかった依存は、重大度を変えずに、その件数を留意事項に書く（低く見えているおそれを黙らない）。無ければ書かない"""
@@ -798,7 +848,7 @@ class Detail(unittest.TestCase):
             with self.subTest(levels=levels), mock.patch.object(trr, "Fixture", Traced):
                 detail = render({"asset": "self", "findings": [package(1, first, levels[0]), package(2, second, levels[1])]})[2]
                 self.assertIn(expected, detail)
-                self.assertIn("- 使っている requests（PyPI）の版 2.0.0 は、公開された勧告 2 件に当たります（1 か所）。", detail)
+                self.assertIn("- requests（PyPI）の版 2.0.0 は、公開された勧告 2 件に当たります（1 か所）。", detail)
                 for text in absent:
                     self.assertNotIn(text, detail)
                 self.assertEqual("- 使っている所（引用を照合済み）: src/client.py（4〜6 行）" in detail, "firm" in levels)

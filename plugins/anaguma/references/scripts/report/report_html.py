@@ -377,7 +377,7 @@ class Page(object):
         if done:
             # どこまで確認したか（静的だけなど）を、必ず添える
             ranges = _distinct_names(r.checked_text(view) for spot in done for view in spot.spot.views)
-            unchecked = frozenset(spot.number for spot in r.unchecked_spots())
+            unchecked = frozenset(number for _step, numbers in r.unchecked_steps() for number in numbers)
             when = "、鍵・パスワードの入れ替えなどが済んでいれば" if any(spot.number in unchecked for spot in done) else ""
             rows.append((findings_mod.STATE_LABELS["fixed"], "対応は%s不要。確認した範囲: " % when + "、".join(ranges), done))
         size = next((name for limit, name in MAP_SIZES if len(by_number) <= limit), " small")
@@ -634,14 +634,14 @@ class Page(object):
         )
 
     def _recheck(self, spot, block):
-        """再確認の結果: 平易な 1 文 → 確かめていない、コードの外の対応 → 記録のままの結果。判定の前提に当たる理由があれば、何が起きたかを添える
+        """再確認の結果: 平易な 1 文 → 今の版 → 確かめていない、コードの外の対応 → 記録のままの結果。判定の前提に当たる理由があれば、何が起きたかを添える
         （影響・次の手段・理由コードは、詳細にだけ出す。判定不能の理由は、結果の文に入っている）"""
         view = next(view for view in spot.spot.views if view["regression"] and (not block.ids or view["id"] in block.ids))
         word = RECHECK_LIKELY if self.r.dynamic_not_performed(view) else self._recheck_word(view["regression"])
         result = block.items[0].text
         reasons = [item.text for item in block.items if isinstance(item, Field) and item.label == findings_mod.HAPPENED_LABEL and item.text not in result]
         said = [word] if word else []
-        said += ["%s: %s。" % (item.label, item.text) for item in block.items if isinstance(item, Field) and item.label == findings_mod.OUTSIDE_LABEL]
+        said += ["%s: %s。" % (item.label, item.text) for item in block.items if isinstance(item, Field) and item.label in (findings_mod.VERSION_NOW_LABEL, findings_mod.OUTSIDE_LABEL)]
         return '<div class="said recheck"><p class="cap">%s</p>%s<p class="small">%s</p></div>' % (
             findings_mod.RECHECK_HEAD, "".join("<p>%s</p>" % self._line(text) for text in said), self._line("。理由: ".join([result] + reasons))
         )
@@ -728,7 +728,7 @@ class Page(object):
         related = findings_mod.for_customer(content.related) + [Field(name, value) for name, value in content.rows if name not in HEAD_ROWS]
         many = len(content.spots) > OPEN_SPOTS
         squares = "".join(self._square(spot) for spot in content.spots) if len(content.spots) > 1 else ""
-        handling = self._handling(content.handling, "do") if content.handling else ""
+        handling = self._handling(content.handling or [findings_mod.nothing_left(content, "")], "do") if content.handling or content.left else ""
         return "".join((
             '<article class="finding %s" id="f%d"><header><h3><a class="num" href="#f%d"><small>指摘</small> %d</a> <span class="title">%s</span></h3>' % (_level_class(content.level), number, number, number, self._line(content.title)),
             '<p class="facts" data-skip>%s<span>%s</span><span>%s</span><span>%s</span></p>'

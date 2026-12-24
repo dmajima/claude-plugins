@@ -99,6 +99,12 @@ GATES_LABEL = "検証 7 問の結果"
 AI_HEADS = frozenset(["問題点", "別の AI による検証の注記", "誤検知の理由", TEST_LABEL] + [label for _name, label in PROPOSALS])
 MALICIOUS_TRUST = "悪性のコードを含むと報告された版は、使われ方によらず、名前と版の一致だけで追跡済みとします（別の AI による検証が反対の判断でも、変えません）"
 HAPPENED_LABEL = "何が起きたか"  # 再確認の結果の、理由の 3 要素の 1 つめ（HTML にも出す）
+VERSION_NOW_LABEL = "再確認のときの版"  # 指摘した版と違うときだけ出す
+VERSION_NOW_NOTES = {  # 再検査の要素の判定（judge の R・V・U）ごとの文
+    "R": "この版も、同じ勧告か、侵害された版の一覧の同じ項目に当たります",
+    "V": "この版は、同じ勧告にも、侵害された版の一覧にも当たりません",
+    "U": "この版が勧告に当たるかは、確かめていません",
+}
 OUTSIDE_LABEL = "確かめていないこと"  # 直した（という申告のある）指摘の、コードの外の対応の断り
 OUTSIDE_NOTE = "%sが済んだか。済んでいなければ、直ちに行ってください"
 RAISED_LABEL = "同じ重大度の中で先に並べる理由"
@@ -527,6 +533,7 @@ class FindingContent(object):
         if regression.get("confidence") and judged:
             parts.append(("解消の確度: " if regression.get("result") == "resolved" else "判定の確度: ") + state_map.confidence_label(regression["confidence"]))
         items = [Field("結果", "%s（%s）" % (self.r.regression_label(view), _join(parts)))]
+        items += self.version_items(view)
         step = self.unchecked_step(view)
         items += [Field(OUTSIDE_LABEL, OUTSIDE_NOTE % step[0])] if step else []
         codes = view["codes"]
@@ -546,6 +553,17 @@ class FindingContent(object):
             items += [Field(HAPPENED_LABEL, entry["what"]), Field("影響", impact), Field("次の手段", entry["next"])]
         items.append(Mark("理由コード", first + ("（ほか: %s）" % _join(codes[1:]) if len(codes) > 1 else "")))
         return items
+
+    def version_items(self, view):
+        """依存の指摘を、この実行で再確認したときの版（指摘した版と違うものだけ。台帳は指摘した版のままなので、版を変えたのに残っている理由が
+        分かるように書く）"""
+        package = grouping.package_of(view) or {}
+        found = _distinct(
+            "%s（%s）" % (element["version"], VERSION_NOW_NOTES[element["static"]])
+            for element in self.r.rechecked.get(view["id"], [])
+            if isinstance(element.get("version"), str) and element["version"] != package.get("version") and element.get("static") in VERSION_NOW_NOTES
+        )
+        return [Field(VERSION_NOW_LABEL, _join(found))] if found else []
 
     def confidence_items(self, view):
         """確度の根拠と、検証の記録"""
@@ -642,7 +660,7 @@ class FindingContent(object):
             ("確度", confidence),
             ("状態", self.r.state_tally(spots)),
         ]
-        rows += list(zip(HANDLING_HEADS, content.handling)) if content.handling else []
+        rows += list(zip(HANDLING_HEADS, content.handling or ([nothing_left(content, "")] if content.left else [])))
         # 台帳の raised_by は、重大度が上がったときにしか書き換わらない。並び順と同じく、今の照会元の記録から決める
         found = [view["finding"] for view in unresolved(group.views)]
         raised = [RAISED_LABELS["malicious"]] if any(severity.malicious(finding) for finding in found) else []
@@ -710,27 +728,28 @@ class FindingContent(object):
         return items
 
     def usage_item(self, group):
-        """依存の、使っている版が当たる勧告の数。修正確認済みの版は、今使っている版に数えない（どれも修正確認済みなら、指摘したときの事として書く）"""
+        """依存の、指摘した版が当たる勧告の数。修正確認済みの版は入れない（どれも修正確認済みなら、その版の事を書く）。今も使っているかは、直した
+        という申告の後では分からないので、「使っている」と書かない"""
         views = unresolved(group.own_views())
         package, ids = grouping.package_of(views[0]), frozenset(view["id"] for view in views)
         versions = _distinct(grouping.package_of(view).get("version") for view in views)
         count = sum(1 for spot in group.spots if any(view["id"] in ids for view in spot.views))
-        lead = "使っている" if views[0]["state"] in ACTIVE_STATES else "指摘したときに使っていた"
         return Text(
-            "%s %s（%s）の版 %s は、公開された勧告 %d 件に当たります（%d か所）。"
-            % (lead, package.get("name"), package.get("ecosystem"), _join(versions), self.advisory_count(views), count)
+            "%s（%s）の版 %s は、公開された勧告 %d 件に当たります（%d か所）。"
+            % (package.get("name"), package.get("ecosystem"), _join(versions), len(self.incidents(views)), count)
         )
 
-    def advisory_count(self, views):
-        """公開された勧告の数。同じ事案の物（別名が重なる物。本プラグインの侵害版の一覧の項目は、もとになった勧告と同じ物）は 1 件と数える"""
+    def incidents(self, views):
+        """依存の指摘を、同じ事案の勧告（別名が重なる物。本プラグインの侵害版の一覧の項目は、もとになった勧告と同じ物）ごとにまとめた並び"""
         reported, found = self.r.m.get("compromised_names") or {}, []
         for view in views:
             source = view["finding"].get("source") or {}
-            own = source.get("advisory_id") or view["id"]
-            names = frozenset([own] + list(source.get("aliases") or []) + list(reported.get(own) or []))
-            same = [other for other in found if other & names]
-            found = [other for other in found if not other & names] + [names.union(*same)]
-        return len(found)
+            own = [source.get("advisory_id") or view["id"]] + list(source.get("aliases") or [])
+            names = frozenset(own + [name for entry in own for name in reported.get(entry) or []])
+            same = [other for other in found if other[0] & names]
+            merged = (names.union(*(other[0] for other in same)), [item for other in same for item in other[1]] + [view])
+            found = [other for other in found if not other[0] & names] + [merged]
+        return [members for _names, members in found]
 
     @staticmethod
     def reach_items(group):

@@ -51,6 +51,7 @@ IPA_SOURCE_NOTE = "IPA の資料（資料名・URL は上の一覧）を基に�
 COMPROMISED_HEAD = "侵害された版の一覧との照合"
 COMPROMISED_EMPTY_NOTE = ("本プラグインの一覧は 0 項目なので、照合していません。依存の勧告の照会（OSV。悪性のパッケージの記録を含む）は別に行っており、"
                           "0 項目は、侵害された版が無いことを意味しません")
+COMPROMISED_LOST_NOTE = "本プラグインの一覧を読めなかったので、照合していません（一致した依存があるかは分かりません）"
 COMPROMISED_NOTE = "本プラグインの一覧（%d 項目）と、依存の名前と版を照合しました。一致した依存: %s（一致が無いことは、侵害された版が無いことを意味しません）"
 CVSS_LEGEND = "本プラグインのこの版は CVSS の自己評価を出しません"
 RESULT_NOTE = "結果は、診断項目ごとのものです。ある項目が「指摘なし」でも、関係の近いほかの項目に、同じ所の指摘があることがあります。"
@@ -97,7 +98,6 @@ STATE_MEANINGS = (
 ACTIVE_NOTE = "「対応が必要な指摘」は、状態が未対応か修正確認待ちの指摘です。指摘の重大度と確度は、対応が必要な該当箇所のうち、いちばん高いものです。"
 # 指摘一覧の 2 つの組（番号はこの順に付く）と、まとめ方と並び順の文
 KEV_GUESS_NOTE = "（KEV に掲載された指摘は、推定だけのものも、ここに入れています）"
-OUTSIDE_NOTE = "該当箇所 %s は、コードの修正のほかに、鍵・パスワードの入れ替えなどの対応が必要です。再確認ではコードと設定だけを見るので、済んだかは確かめていません。済んでいなければ、直ちに行ってください"
 KEV_UNKNOWN_NOTE = "KEV（実際に悪用された脆弱性の一覧）への掲載を確かめられなかった依存の指摘があります（指摘 ID %d 件）。掲載されていた場合の重大度は High 以上です（今の重大度には反映していません）"
 RAISE_RULE = "ただし、KEV（実際に悪用された脆弱性の一覧）に掲載されたものは、影響する機能を呼び出す所を確認できれば Critical、確認できていなければ High とします（照会元の区分の方が高ければ、下げません）。悪性のコードを含むと報告された版は、使い方によらず Critical とします。"
 LIST_GROUPS = ("確度が追跡済み以上の指摘と、修正確認済みの指摘", "推定だけの指摘（対応が必要な該当箇所が、すべて推定のもの）")
@@ -373,10 +373,13 @@ class ReportSections(object):
             items += [labelled(line) for line in run_log.collation_lines(collation)]
         # 依存を診断した実行では、照合に使った侵害版の一覧の件数を出し、一致しないことの意味を添える（依存の勧告の照会は別に働く）
         deps_run = "deps" in cov.get("areas", []) or isinstance(m["tmp"]["intel_results"], dict)
-        if m.get("compromised_count") == 0 and deps_run:
+        listed = _dict(m["tmp"]["intel_deps"])
+        if deps_run and (m.get("compromised_count") is None or listed.get("compromised_list") == "unavailable"):
+            items.append(Field(COMPROMISED_HEAD, COMPROMISED_LOST_NOTE))
+        elif deps_run and m["compromised_count"] == 0:
             items.append(Field(COMPROMISED_HEAD, COMPROMISED_EMPTY_NOTE))
-        elif m.get("compromised_count") and deps_run:
-            matched = _dict(_dict(m["tmp"]["intel_deps"]).get("counts")).get("compromised")
+        elif deps_run:
+            matched = _dict(listed.get("counts")).get("compromised")
             items.append(Field(COMPROMISED_HEAD, COMPROMISED_NOTE % (m["compromised_count"], "%d 件" % _count(matched) if matched is not None else "記録なし")))
         items.append(Field("誤検知率", BENCH_NOTE))
         if operator:

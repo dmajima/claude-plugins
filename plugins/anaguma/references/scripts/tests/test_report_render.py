@@ -1151,6 +1151,18 @@ class CompromisedListNote(unittest.TestCase):
             with self.subTest(count=count):
                 self.assertNotIn(note, self.detail_with_count(count))
 
+    def test_list_that_could_not_be_read(self):
+        """一覧を読めなかった実行では、照合していないと書く（一致が 0 件だったように書かない）。報告書を作るときに読めない場合も、依存の棚卸しのときに
+        読めなかった場合も同じ"""
+        lost = "- %s: %s" % (sections.COMPROMISED_HEAD, sections.COMPROMISED_LOST_NOTE)
+        deps = {"counts": {"compromised": 0}, "reason_counts": {}}
+        for count, state, expected in ((5, "loaded", False), (5, "unavailable", True), (None, "loaded", True), (0, "unavailable", True)):
+            with self.subTest(count=count, state=state):
+                detail = self.detail_with_count(count, tmp={"intel_deps": dict(deps, compromised_list=state)})
+                self.assertEqual((lost in detail.split("\n"), "一致した依存: 0 件" in detail), (expected, not expected))
+        with mock.patch.object(report_render.knowledge, "load", side_effect=report_render.knowledge.KnowledgeError("読めない")):
+            self.assertEqual((report_render._compromised_count(), report_render._compromised_names()), (None, {}))
+
     def test_only_when_the_dependencies_were_examined(self):
         """依存を診断した実行には、一覧の大きさと、一致した依存の数を分けて書く（一覧の数を、見つかった数と読み違えないように）。依存を診断して
         いない実行（種類を選んでいない・再確認・報告書だけ）には出さない（照合したと読まれないように）"""

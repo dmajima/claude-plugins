@@ -386,15 +386,35 @@ class Summary(HtmlCase):
         self.assertIn("<li>受容した指摘 1 件は、この表に入れていません（件数は、指摘 ID の数です）。</li>", table)
 
     def test_work_outside_the_code(self):
-        """鍵の入れ替えなどコードの外の対応がある、修正確認済みの指摘は、図の行・一覧の対応の欄・再確認の結果に、済んだかは確かめていないと書く"""
+        """鍵の入れ替えなどコードの外の対応がある、修正確認済みの指摘は、図の行・一覧と見出しの対応の欄・再確認の結果・診断担当者の対応事項に、済んだかは
+        確かめていないと書く"""
         fixed = {"state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
         page = self.render({"asset": "self", "findings": [dict(fixed, n=1, viewpoint="VP-INC-CF-06"), dict(fixed, n=2, path="src/b.py")]})[1]
         self.assertIn("修正確認済み<small>対応は、鍵・パスワードの入れ替えなどが済んでいれば不要。確認した範囲: 静的のみ（修正を含む版かは未確認）</small>", page)
         done = re.findall('<span class="lbl">対応</span><span>([^<]+)</span>', part_of(page, "list"))
         self.assertEqual(sorted(done), sorted(["失効と入れ替えが済んでいれば不要", report_html.NO_HANDLING]))
-        note = findings_mod.OUTSIDE_NOTE % consequences.FIRST_STEPS["VP-INC-CF-06"][0]
-        self.assertEqual(page.count("<p>%s: %s。</p>" % (findings_mod.OUTSIDE_LABEL, note)), 1)
-        self.assertEqual(page.count("<li>%s</li>" % (sections.OUTSIDE_NOTE % "1-1")), 1)
+        step = consequences.FIRST_STEPS["VP-INC-CF-06"][0]
+        self.assertEqual(page.count("<p>確かめていないこと: %sが済んだか。済んでいなければ、直ちに行ってください。</p>" % step), 1)
+        self.assertEqual(page.count("コードの外の対応が済んだかの確認（該当箇所 1-1: %s）" % step), 1)
+        heads = dict(re.findall(r'<article class="finding [^"]*" id="f([0-9]+)">(.*?)</header>', page, re.S))
+        shown = [re.findall("<div><dt>([^<]+)</dt><dd>([^<]+)</dd></div>", heads[number]) for number in ("1", "2")]
+        self.assertEqual(shown, [[("対応内容", "失効と入れ替えが済んでいれば不要")], []])
+
+    def test_malicious_package(self):
+        """悪性と報告された部品は、HTML でも、題名・重大度・対応・影響・勧告へのリンクが、要約と詳細と同じ中身になる。検証の AI が下げた確度では、推定の印を
+        付けない"""
+        package = {"ecosystem": "npm", "name": "lib", "version": "1.0.0", "advisory": "GHSA-2222-3333-4444", "aliases": ["CMP-07"], "kev": True, "epss": None, "cvss": [], "flow": False}
+        given = {"n": 1, "area": "deps", "viewpoint": "VP-INC-SC-01", "path": "package-lock.json", "level": "unrated", "confidence": "tentative", "package": package}
+        page = self.render({"asset": "self", "findings": [given, {"n": 2, "level": "critical"}]})[1]
+        row = re.search(r'<tr class="s-critical" data-f="f1">(.*?)</tr>', part_of(page, "list"), re.S).group(1)
+        for text in ("依存 lib（npm）の侵害された版（悪性のコードの報告）", "<span>追跡済み 1</span>", '<span class="kev">%s</span>' % findings_mod.KEV_MARK, "<span>直ちに</span>"):
+            self.assertIn(text, row)
+        self.assertNotIn("推定", row)
+        article = re.search(r'<article class="finding [^"]*" id="f1">(.*?)</article>', page, re.S).group(1)
+        self.assertIn("悪性のコードを含むと報告された部品を使い続けることになり、", article)
+        self.assertIn(consequences.MALICIOUS_STEP[0] + "、部品の更新・置き換え", article)
+        self.assertIn('href="https://github.com/advisories/GHSA-2222-3333-4444"', article)
+        self.assertIn("本プラグインの侵害版の一覧の CMP-07", article)
 
     def test_ranges_of_the_check(self):
         """1 か所の指摘が 2 件とも修正確認済みで、確認した範囲が違うとき、どちらの範囲も、版を確かめたかとの組のまま書く"""

@@ -78,6 +78,7 @@ TMP_DOCS = {
     "intel_deps": ("intel-deps.json", "bb.intel-deps/1"),  # intel/lockfile.py の DEPS_FILE・DEPS_SCHEMA
     "intel_results": (ledger_mod.INTEL_RESULTS_FILE, ledger_mod.INTEL_RESULTS_SCHEMA),
     "work": ("work.json", "bb.work/1"),  # inventory/work.py の WORK_FILE・SCHEMA
+    "retest_static": ("retest-static.json", "bb.retest-static/1"),  # ledger/judge.py の STATIC_FILE・STATIC_SCHEMA
 }
 
 # ---- 表示のラベル（内部の符号は日本語のラベルだけで出す）----
@@ -375,6 +376,9 @@ class Report(sections.ReportSections):
         self.pending = [item for item in m.get("pending") or [] if isinstance(item, dict) and isinstance(item.get("id"), str)]
         self.coverage = self._coverage()
         self.customer = self._customer()
+        # この実行の再検査の要素（指摘の ID → 要素の並び。再確認だけ）
+        rows = [row for row in _dict(m["tmp"].get("retest_static")).get("findings") or [] if isinstance(row, dict)]
+        self.rechecked = dict((row.get("finding_id"), [element for element in row.get("elements") or [] if isinstance(element, dict)]) for row in rows)
         # 指摘（親）と該当箇所（子）: 重大度の高い順。推定だけの親は後ろの組に分け、この順に番号を付ける。KEV に載った物がある親は、推定だけでも
         # 重大度の順に入れる（該当するか分からなくても High として扱い、先に確かめるため）
         self.finding_content = findings_mod.FindingContent(self)
@@ -722,9 +726,6 @@ class Report(sections.ReportSections):
         unknown = [view for view in self.active if severity.kev_unknown(view["finding"])]
         if unknown:
             lines.append(sections.KEV_UNKNOWN_NOTE % len(unknown))
-        unchecked = self.unchecked_spots()
-        if unchecked:
-            lines.append(sections.OUTSIDE_NOTE % _numbers([spot.number for spot in unchecked]))
         if self.m["report_only"]:
             lines.append("この実行は%sです。診断はしていません（台帳の今の状態を示します）" % REPORT_ONLY_LABEL)
         limit = self.limit_info()
@@ -930,22 +931,23 @@ class Report(sections.ReportSections):
 
     def fixes_of(self, views):
         """依存の指摘の、修正済みの版の文（照会元の値。どの勧告が直る版かを添える。照会の結果に 1 つも無ければ空）"""
-        fixes, missing, seen = [], 0, set()
-        for view in views:
-            package, advisory = grouping.package_of(view), (view["finding"].get("source") or {}).get("advisory_id")
-            # 同じ版の部品が 2 つ以上の依存の記録にあると、同じ勧告が並ぶ。1 回だけ数える
-            key = (advisory, _dict(package).get("version"))
-            if key in seen:
-                continue
-            seen.add(key)
-            versions = _join(self.fixed_versions(package, advisory) or []) if package else ""
-            same = next((ids for shown, ids in fixes if shown == versions), None)
-            if not versions:
-                missing += 1
-            elif same is not None:
-                same.append(advisory)
-            else:
-                fixes.append((versions, [advisory]))
+        fixes, missing = [], 0
+        # 同じ版の部品が 2 つ以上の依存の記録にあると、同じ勧告が並ぶ。同じ事案の勧告（侵害版の一覧の項目と、もとになった勧告など）と一緒に、1 回だけ数える
+        for members in self.finding_content.incidents([view for view in views if grouping.package_of(view)]):
+            for version in dict.fromkeys(grouping.package_of(view).get("version") for view in members):
+                known = {}
+                for view in members:
+                    package, advisory = grouping.package_of(view), (view["finding"].get("source") or {}).get("advisory_id")
+                    versions = _join(self.fixed_versions(package, advisory) or []) if package.get("version") == version else ""
+                    if versions and advisory not in known.setdefault(versions, []):
+                        known[versions].append(advisory)
+                missing += 0 if known else 1
+                for versions, ids in known.items():
+                    same = next((shown_ids for shown, shown_ids in fixes if shown == versions), None)
+                    if same is None:
+                        fixes.append((versions, ids))
+                    else:
+                        same += [advisory for advisory in ids if advisory not in same]
         if not fixes:
             return ""
 
@@ -1029,9 +1031,13 @@ class Report(sections.ReportSections):
         steps = [step for step in (self.finding_content.unchecked_step(view) for view in group.views) if step]
         return consequences.MALICIOUS_STEP if consequences.MALICIOUS_STEP in steps else steps[0] if steps else None
 
-    def unchecked_spots(self):
-        """直した（という申告のある）物のうち、コードの外の対応が済んだかを確かめていない該当箇所"""
-        return [spot for spot in self.spots if any(self.finding_content.unchecked_step(view) for view in spot.views)]
+    def unchecked_steps(self):
+        """直した（という申告のある）物に残る、済んだかを確かめていない、コードの外の対応 [(対応内容, 該当箇所の番号の並び)]"""
+        found = {}
+        for spot in self.spots:
+            for step in dict.fromkeys(step[0] for step in (self.finding_content.unchecked_step(view) for view in spot.views) if step):
+                found.setdefault(step, []).append(spot.number)
+        return list(found.items())
 
     def handling(self, group):
         """指摘の (対応内容, 対応の目安, 担当)。先に行うこと（main_task）から決める。対応が要らなければ None"""
@@ -1130,7 +1136,7 @@ class Report(sections.ReportSections):
         return [(spot, firm) for spot, firm in out if firm and all(view["state"] == "fix_pending" for view in firm)]
 
     def follow_up_items(self):
-        """診断担当者の対応事項（推定の指摘の確認・修正確認待ちの再確認・未実施の診断）。優先対応事項とは別に、あれば必ず出す"""
+        """診断担当者の対応事項（推定の指摘の確認・修正確認待ちの再確認・コードの外の対応の確認・未実施の診断）。優先対応事項とは別に、あれば必ず出す"""
         items = []
         # 優先対応事項の「推定の確認」に出した指摘（KEV に載った推定のもの）は、重ねて書かない
         asked = frozenset(view["id"] for group, views in self.recommended()[:TOP_N] if self.main_task(group)[0] == findings_mod.NEED_CONFIRM for view in views)
@@ -1156,6 +1162,15 @@ class Report(sections.ReportSections):
                     "what": "修正確認待ちの再確認（該当箇所 %s）" % _numbers([spot.number for spot, _firm in targets]),
                     "when": WHEN_LABELS.get(level, WHEN_UNKNOWN),
                     "reason": "修正されたかを、まだ判定できていないため",
+                }
+            )
+        steps = self.unchecked_steps()
+        if steps:
+            items.append(
+                {
+                    "what": "直した指摘の、コードの外の対応が済んだかの確認（%s）" % "、".join("該当箇所 %s: %s" % (_numbers(numbers), step) for step, numbers in steps),
+                    "when": "直ちに",
+                    "reason": "再確認ではコードと設定だけを見るので、済んだかが分からないため（済んでいなければ、直ちに行ってください）",
                 }
             )
         cov = self.coverage

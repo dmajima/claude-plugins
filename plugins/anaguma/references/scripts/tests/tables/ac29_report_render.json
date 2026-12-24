@@ -80,7 +80,7 @@
       "- EPSS（Exploit Prediction Scoring System）の値は FIRST と Empirical Security によるものです",
       "・FIRST と Empirical Security）",
       "- IPA の資料（資料名・URL は上の一覧）を基にした記述: IPA 由来の記述は、IPA の公開資料を基に AI が要約したもので",
-      "使っている requests（PyPI）の版 2.0.0 は、公開された勧告 1 件に当たります（1 か所）。", "##### 1-1 requirements.txt（3 行）の requests 2.0.0", "- 勧告: GHSA-9wx4-h78v-vm56 https://github.com/advisories/GHSA-9wx4-h78v-vm56 ・CVE-2024-35195 https://nvd.nist.gov/vuln/detail/CVE-2024-35195"],
+      "- requests（PyPI）の版 2.0.0 は、公開された勧告 1 件に当たります（1 か所）。", "##### 1-1 requirements.txt（3 行）の requests 2.0.0", "- 勧告: GHSA-9wx4-h78v-vm56 https://github.com/advisories/GHSA-9wx4-h78v-vm56 ・CVE-2024-35195 https://nvd.nist.gov/vuln/detail/CVE-2024-35195"],
     "summary_has": ["担当: 開発担当者（依存関係の管理）", "（KEV 掲載: 実際に悪用された報告があります。影響する機能を呼び出す所も、コードで確認しました）"],
     "summary_lacks": ["CVSS:3.1"],
     "detail_count": {"CVSS:3.1/": 1}}},

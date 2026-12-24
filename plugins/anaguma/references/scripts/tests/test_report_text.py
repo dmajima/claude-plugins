@@ -69,7 +69,14 @@ class Words(unittest.TestCase):
         texts = [fixedtext.get(ft) for ft in trr.SUMMARY_FT + trr.DETAIL_FT + ("FT-E1", "FT-E2", "FT-K1", "FT-K2", "FT-L", "FT-M.customer")]
         texts += [text for table in (sections.TERMS, sections.CONFIDENCE_MEANINGS, sections.STATE_MEANINGS) for row in table for text in row]
         texts += list(sections.LIST_GROUPS) + [sections.ORDER_NOTE, sections.NUMBER_NOTE, sections.TOOLS_TEXT, sections.COMPROMISED_NOTE, sections.COMPROMISED_EMPTY_NOTE]
-        texts += [sections.RAISE_RULE, sections.KEV_GUESS_NOTE, sections.KEV_UNKNOWN_NOTE, sections.OUTSIDE_NOTE, findings.OUTSIDE_LABEL, findings.OUTSIDE_NOTE]
+        texts += [sections.RAISE_RULE, sections.KEV_GUESS_NOTE, sections.KEV_UNKNOWN_NOTE, sections.COMPROMISED_LOST_NOTE, findings.OUTSIDE_LABEL, findings.OUTSIDE_NOTE, findings.VERSION_NOW_LABEL]
+        texts += list(findings.VERSION_NOW_NOTES.values())
+        # 決まりの要の語（文を直しても、意味が落ちないように、定数でなく語で確かめる）
+        self.assertRegex(sections.RAISE_RULE, "KEV.*掲載.*Critical.*High.*悪性.*使い方によらず Critical")
+        self.assertRegex(sections.ORDER_NOTE, "重大度の高い順.*悪性.*KEV.*EPSS")
+        self.assertRegex(dict(sections.CONFIDENCE_MEANINGS)["追跡済み"], "悪性.*名前と版の一致だけ")
+        self.assertRegex(findings.MALICIOUS_TRUST, "悪性.*名前と版の一致だけで追跡済み")
+        self.assertIn("確かめていません", findings.VERSION_NOW_NOTES["U"])
         texts += list(findings.COMMON_NOTES) + [findings.DEPS_MALICIOUS, findings.MALICIOUS_TRUST, findings.DEPS_TRACED, findings.DEPS_LOST, findings.DEPS_UNSEEN] + list(findings.BASIS_LABELS.values()) + list(findings.DECISION_LABELS.values())
         book = reasons.book()
         # OUT_OF_SCOPE は、送信の宛先が承認した範囲の外という意味で、診断範囲の話ではない
