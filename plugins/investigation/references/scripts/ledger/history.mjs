@@ -10,7 +10,7 @@ import { fileOf, headsOf, isVeiled } from './outline.mjs'
 import { isAlive } from './place.mjs'
 import { linesWith } from './scan.mjs'
 import { inCloud } from './store.mjs'
-import { acrossChanges, marksOf, stayHidden } from './veil.mjs'
+import { acrossChanges, linesOfChange, marksOf, stayHidden } from './veil.mjs'
 
 const EDGE = ' (the history of this copy begins here, so this commit seems to have written everything)'
 const read = bytes => decode(bytes)?.text ?? bytes.toString('latin1')
@@ -70,9 +70,9 @@ export function showSince({ state, repos, known }, id, { path, limit = 200 }) {
   // A branch goes on after it was quoted. A fixed version does not, and then the file of today is what matters.
   const later = item.pinned && repo.git ? repo.find(item.at) : null, next = later !== commit ? later : null, today = isScan ? (old ? nameNow(repo, commit, name) : name) : place.path ?? name
   const recorded = isScan ? mine.map(hit => ({ n: hit.line, text: hit.text })) : (item.excerpt ?? '').split('\n').map((text, i) => ({ n: item.lines && item.lines[0] + i, text })), quoted = rows => recorded.length ? [`recorded in ${id}:`, ...show(recorded, 40, { others: rows })] : []
-  const words = item.kind === 'commit' ? linesAfter(recorded.map(({ text }) => text)) : recorded
+  const words = item.kind === 'commit' ? whatCame(item.excerpt) : recorded
   // What the ledger hides in this file, whoever recorded it
-  const { marks = [] } = marksOf(state).get(JSON.stringify([item.repo ?? '', name])) ?? {}, atThatTime = ({ n }) => n, atPresent = ({ n, today }) => today ?? n
+  const { marks = [] } = marksOf(state).get(JSON.stringify([item.repo ?? '', name])) ?? {}
   let bytes
   try {
     const file = next ? null : locate(repo.root, today)
@@ -93,7 +93,7 @@ export function showSince({ state, repos, known }, id, { path, limit = 200 }) {
   const target = next ? next.slice(0, 10) : today !== name ? today : `the ${repo.copy ? 'copy' : 'file'} as it is now`
   if (!old) {
     const now = read(today, bytes, words.map(row => row.text))
-    stayHidden([{ file: now, numberOf: atPresent }], marks)
+    stayHidden(null, now, marks)
     const found = isScan ? linesWith(item, now.rows) : [], isPart = isScan && (now.lossy || !decode(bytes)), pairs = pairUp(now, words, place)
     return [`${name}: ${why}`, ...quoted([...pairs.keys()].map(n => now.shown[n - 1])), ...(isScan && !found.length ? [`${id} finds nothing in ${target}${isPart ? ', as far as it can be read' : ''}`] : []),
       ...(place?.many === 1 ? [`Only line ${place.lines[0]} still fits, and nobody can tell whether it is the one that ${id} quoted`] : place?.many ? [`${id} fits ${place.many} places now, and nobody can tell which one was quoted: line ${place.lines.toSorted((a, b) => a - b).join(', ')}${place.many > place.lines.length ? ' and others' : ''}. The closest one is shown`] : []),
@@ -103,18 +103,15 @@ export function showSince({ state, repos, known }, id, { path, limit = 200 }) {
   const before = read(name, old, words.map(row => row.text)), now = read(today, bytes, before.shown)
   const isExact = isScan ? mine.length > 0 && mine.every(hit => hit.file === fileOf(before.rows, name).whole && (hit.committed || !isVeiled(before.rows, name))) : Boolean(seen)
   // What was a secret when it was recorded, or is one in one of the two versions, is one in both, also when nothing else tells so any more.
-  stayHidden([{ file: before, numberOf: atThatTime }, { file: now, numberOf: atPresent }], marks)
+  stayHidden(before, now, marks)
   return [`${name}, ${commit.slice(0, 10)} -> ${target}`, ...(isExact ? [] : [`Whatever was not committed when ${id} was recorded is shown here as well`, ...quoted([...pairUp(now, words, place).keys()].map(n => now.shown[n - 1]))]),
     ...showChanges(before, now, limit) ?? [`nothing in it is different${isExact ? '' : ` from ${commit.slice(0, 10)}. Whatever was not committed then is gone`}`]]
 }
 
-// The lines of a quoted change that its commit left behind, below the names of the file and the first "@@". Where it only took lines away, those around them still tell the place.
-function linesAfter(rows) {
-  const start = rows.findIndex(row => row.startsWith('@@')), lines = []
-  let n = Number(/^@@ -\S+ \+(\d+)/.exec(rows[start])?.[1] ?? 0)
-  for (const row of rows.slice(start + 1)) { const next = /^@@ -\S+ \+(\d+)/.exec(row); if (next) n = Number(next[1]); else if (!row.startsWith('-')) lines.push({ sign: row[0], text: row.slice(1), ...(n && { was: n++ }) }) }
-  const came = lines.filter(({ sign }) => sign === '+')
-  return came.length ? came : lines
+// The lines that a quoted change brought into the file. Where it only took lines away, those around them still tell the place.
+function whatCame(excerpt) {
+  const left = linesOfChange(excerpt ?? '').filter(({ sign }) => sign !== '-').map(({ sign, text, now }) => ({ sign, text, was: now })), came = left.filter(({ sign }) => sign === '+')
+  return came.length ? came : left
 }
 
 const print = row => typeof row === 'string' ? row : row.sign === '@' ? `@@ line ${row.n}${row.above()}` : `${row.sign ?? ' '} ${String(row.n ?? '').padStart(5)} ${row.text}${row.note ?? ''}`
@@ -177,8 +174,10 @@ function partsOf(text, spans) {
     if (to - from > 2 * SPAN) { add(start, from + SPAN); add(to - SPAN, end, to - from - 2 * SPAN) } else add(start, end)
   }
   // Many small differences side by side make one long part. Of that the two ends are shown, and what lies between them is counted as well.
-  let rest = Math.max(0, parts.length - 12)
+  let rest = Math.max(0, parts.length - 12), room = 2 * MOST
   const shown = parts.slice(0, 12).map(({ from, to, gap }) => {
+    if (room < 0) { rest++; return '' }
+    room -= Math.min(to - from, 4 * SPAN)
     const cut = [from + 2 * SPAN, to - 2 * SPAN], isLong = to - from > MOST
     if (isLong) rest += spans.filter(([start, end]) => start < cut[1] && end > cut[0]).length
     return (gap ? `…[${gap} more signs]…` : from ? '…' : '') + (isLong ? `${text.slice(from, cut[0])}…[${cut[1] - cut[0]} more signs]…${text.slice(cut[1], to)}` : text.slice(from, to))
@@ -226,7 +225,7 @@ function showChanges(a, b, limit) {
   // The same words with other values behind them, in the order of the file. Words that are new may still bring an old value along.
   const byWords = file => Map.groupBy(file.shown.keys().filter(n => file.shown[n].includes(HIDDEN)), n => file.shown[n].trim()), [was, is] = [byWords(a), byWords(b)], values = new Set(a.secrets()), valuesOf = (file, n) => file.hidden(n).join('\n')
   const note = n => {
-    const mine = b.shown[n].includes(HIDDEN) && valuesOf(b, n), before = was.get(b.shown[n].trim()), after = is.get(b.shown[n].trim())
+    const mine = b.shown[n] !== b.rows[n] && b.shown[n].includes(HIDDEN) && valuesOf(b, n), before = was.get(b.shown[n].trim()), after = is.get(b.shown[n].trim())
     if (!mine) return ''
     const isSame = !before || !after ? b.hidden(n).every(value => values.has(value)) : before.length === after.length ? valuesOf(a, before[after.indexOf(n)]) === mine : before.some(k => valuesOf(a, k) === mine)
     return isSame ? '' : ' (a hidden value in it is new or changed)'

@@ -1,14 +1,16 @@
 // Compare recorded evidence with what is there now. Reads only. "away" is what lies in a repository that is not here. `manual` and `taken` mark what has no present to compare with:
 // a page or a statement, and a log, a result or a version that shows what was true when it was taken. `blind` marks what an older version
 // of the plugin recorded without the lines around it.
+import { lstatSync } from 'node:fs'
+import { extname, join } from 'node:path'
 import { changeOf, follow, lineOf, renamedTo, settle } from './change.mjs'
-import { decode, digest, InputError, LIMITS, locate, readFile, sliceLines, unify } from './files.mjs'
+import { decode, digest, InputError, isAsset, LIMITS, locate, readFile, sliceLines, unify } from './files.mjs'
 import { kindOf } from './kinds.mjs'
-import { HIDDEN, hiddenIn, recallPart } from './mask.mjs'
+import { HIDDEN, hiddenIn, isPeculiar, recallPart } from './mask.mjs'
 import { isComparable } from './outline.mjs'
 import { compare, isAlive, kindOfChange } from './place.mjs'
 import { isElsewhere, isLonger, isUntouched, listFiles, prepare, runAll, sealed, toMatcher, unread, versions } from './scan.mjs'
-import { marksOf, valuesOf } from './veil.mjs'
+import { marksOf, recalled, valuesOf } from './veil.mjs'
 
 function inspect(item, context) {
   try { return look(item, context) } catch (error) {
@@ -104,17 +106,38 @@ export function hintsOf({ ledger, places }) {
 export function quotedSecrets(state, repos) {
   const patient = read => { try { return read() } catch (error) { if (error instanceof InputError) return []; throw error } }
   // Of a log only the part that was quoted is read.
-  const own = state.ledger.evidence.filter(item => item.excerpt?.includes(HIDDEN) && item.lines && !item.cut && kindOf(item).own).flatMap(item => patient(() => {
-    const [from, to] = item.lines, { bytes, first } = sliceLines(readFile(locate(state.dir, item.path).full, LIMITS.taskBytes), from, to, 0), lines = unify(decode(bytes, item.encoding)?.text ?? '').split('\n')
-    return item.excerpt.split('\n').flatMap((shown, i) => hiddenIn(lines[from - first + i] ?? '', shown))
+  const own = state.ledger.evidence.filter(item => item.excerpt?.includes(HIDDEN) && item.lines && kindOf(item).own).flatMap(item => patient(() => {
+    const [from, to] = item.lines, { bytes, first } = sliceLines(readFile(locate(state.dir, item.path).full, LIMITS.taskBytes), from, to, 0), lines = unify(decode(bytes, item.encoding)?.text ?? '').split('\n').slice(from - first), shown = item.excerpt.split('\n')
+    return item.cut ? recalled(lines, shown.map(line => line.trim()).filter(line => line.includes(HIDDEN)), isPeculiar).map(([, i, ...range]) => lines[i].slice(...range)) : shown.flatMap((line, i) => hiddenIn(lines[i] ?? '', line))
   }))
-  const rowsOf = (name, { commit, path, encoding }) => patient(() => {
-    const repo = repos.get(name)
-    if (!repo || (commit && !(repo.git && repo.hasCommit(commit.slice(0, 40))))) return []
-    const bytes = commit ? repo.blob(commit, path) : readFile(locate(repo.root, path).full, LIMITS.fileBytes)
-    return bytes && bytes.length <= LIMITS.fileBytes ? unify((decode(bytes, encoding) ?? decode(bytes))?.text ?? '').split('\n') : []
+  const files = [...marksOf(state).values()], cache = new Map(), holds = (repo, commit) => Boolean(repo?.git && repo.hasCommit(commit.slice(0, 40)))
+  // One process for all files of a version
+  for (const wanted of Map.groupBy(files.flatMap(({ repo, marks }) => marks.flatMap(({ versions }) => versions.map(({ commit, path }) => ({ repo, commit, path })))), ({ repo, commit }) => JSON.stringify([repo, commit])).values()) {
+    const [{ repo: name, commit }] = wanted, repo = repos.get(name)
+    if (holds(repo, commit)) patient(() => repo.gather(commit, wanted.map(({ path }) => path)))
+  }
+  // The search reads a file of an unknown encoding sign by sign, and half-width kana in two ways. So does this.
+  const readings = (bytes, encoding) => { const auto = decode(bytes); return [...new Set([encoding && decode(bytes, encoding)?.text, auto?.text ?? decode(bytes, 'latin1').text, auto?.other].filter(Boolean))].map(text => unify(text).split('\n')) }
+  const read = (name, { commit, path, encoding }) => {
+    const key = JSON.stringify([name, commit, path, encoding])
+    if (!cache.has(key)) cache.set(key, patient(() => {
+      const repo = repos.get(name)
+      if (!repo || (commit && !holds(repo, commit))) return []
+      const bytes = commit ? repo.blob(commit, path) : readFile(locate(repo.root, path).full, LIMITS.fileBytes)
+      return bytes && bytes.length <= LIMITS.fileBytes ? readings(bytes, encoding) : []
+    }))
+    return cache.get(key)
+  }
+  // Those that Git does not know yet, and those that were added since then or got another name. Files of the same kind come first, and there is an end to it.
+  const newer = (name, paths, commits) => patient(() => {
+    const repo = repos.get(name), kinds = new Set(paths.map(path => extname(path)))
+    if (!repo) return []
+    const since = [...new Set([...commits, name ? null : state.ledger.base?.commit])].filter(commit => commit && !commit.includes('^') && holds(repo, commit))
+    const found = !repo.git ? listFiles(repo).files : [...repo.list('ls-files', '-z', '-o', '--exclude-standard').names, ...since.flatMap(commit => repo.attempt('diff', '--no-ext-diff', '--no-textconv', '--name-only', '-z', '--diff-filter=AR', '--end-of-options', commit, 'HEAD')?.toString('utf8').split('\0').filter(Boolean) ?? [])]
+    let room = 2e7
+    return [...new Set(found)].filter(path => !isAsset(path)).sort((a, b) => kinds.has(extname(b)) - kinds.has(extname(a))).slice(0, 300).filter(path => (room -= lstatSync(join(repo.root, path), { throwIfNoEntry: false })?.size ?? 0) > 0).flatMap(path => read(name, { path }))
   })
-  return [...own, ...valuesOf([...marksOf(state).values()], rowsOf)]
+  return [...own, ...valuesOf(files, read, newer)]
 }
 
 // Run the recorded searches again and compare by text, because line numbers shift.
@@ -129,7 +152,7 @@ export function compareScans(state, repos, known) {
         results.set(scan.id, { id: scan.id, error: error.message })
       }
     }
-    runAll(repo, jobs, listing, known, { raw: true }).forEach((now, i) => results.set(mine[i].id, { ...difference(mine[i], state.hits.filter(hit => hit.by.includes(mine[i].id)), now, state.ledger.rules, repo), ...shrunk(mine[i], now, listing) }))
+    runAll(repo, jobs, listing, known, { again: true }).forEach((now, i) => results.set(mine[i].id, { ...difference(mine[i], state.hits.filter(hit => hit.by.includes(mine[i].id)), now, state.ledger.rules, repo), ...shrunk(mine[i], now, listing) }))
   }
   return state.ledger.scans.map(scan => results.get(scan.id) ?? { id: scan.id, away: scan.repo })
 }

@@ -2,7 +2,7 @@
 import { cleanPath, contentOf, decode, digest, hideValues, isEnvFile, isSecretFile, LIMITS, locate, need, parseRange, readFile, sliceLines, toLines, unify } from './files.mjs'
 import { changeOf, lineOf, settle } from './change.mjs'
 import { hostOf, isWritten, kindOf } from './kinds.mjs'
-import { hiddenIn, isTable, mask, maskPatch } from './mask.mjs'
+import { cutOut, hiddenIn, isTable, mask, maskPatch } from './mask.mjs'
 import { describe } from './place.mjs'
 
 const HIDDEN_WORDS = 'is hidden in the quotation as a secret or a personal detail, and the ledger would keep it. Choose other words of these lines, or write them as they are shown, with ****'
@@ -38,7 +38,7 @@ export function inside(base, path) {
 function clip(text, expect) {
   if (text.length <= LIMITS.chars) return { excerpt: text }
   const at = Math.max(0, text.indexOf(expect ?? '') - 500)
-  return { excerpt: (at ? '…' : '') + text.slice(at, at + LIMITS.chars / 2) + '…', cut: true }
+  return { excerpt: cutOut(text, at, at + LIMITS.chars / 2), cut: true }
 }
 
 // A path from the disk may lie in one of the copies. Then it is clear which repository it belongs to.

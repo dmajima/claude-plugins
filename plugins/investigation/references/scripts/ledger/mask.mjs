@@ -80,24 +80,36 @@ export function hiddenRanges(line, shown) {
 export const hiddenParts = (line, shown) => (hiddenRanges(line, shown) ?? []).map(([from, to]) => line.slice(from, to))
 export const hiddenIn = (line, shown) => hiddenParts(line, shown).filter(isPeculiar)
 
-// A long line was stored in part, with "…" where it was cut.
-export const recallPart = text => recall(text.replace(/^…/, HIDDEN).replace(/…$/, HIDDEN))
+// A long line is stored in part, with "…" where it was cut. What was cut off can be anything, like a hidden value. Earlier versions of the plugin also cut through a mark.
+export const wholePart = text => text.replace(/^…(?:\*{1,3}(?!\*))?/, HIDDEN).replace(/(?:(?<!\*)\*{1,3})?…$/, HIDDEN)
+export const recallPart = text => recall(wholePart(text))
+// The part of a text between two places, or a little more where a mark stands there. The sign beside the mark tells where the value ends.
+export function cutOut(text, from, to) {
+  const start = [4, 3, 2, 1, 0].find(k => from >= k && text.startsWith(HIDDEN, from - k)), end = [4, 3, 2, 1].find(k => to >= k && text.startsWith(HIDDEN, to - k))
+  const [first, last] = [start === undefined || start === 4 ? from : Math.max(0, from - start - 1), end ? to - end + HIDDEN.length + 1 : to]
+  return (first > 0 ? '…' : '') + text.slice(first, last) + '…'
+}
 
 // A value that nobody writes by chance, so meeting it again means the same secret.
-export const isPeculiar = value => looksMade(value) || (value.length >= 12 && !isWords(value)) || (value.length >= 16 && /^[A-Za-z]+$/.test(value)) || (value.length >= 6 && /[A-Za-z]\d|\d[A-Za-z]/.test(value) && !/^[A-Za-z]+\d$/.test(value))
+export const isPeculiar = value => looksMade(value) || (value.length >= 12 && /[^\W_]/.test(value) && !isWords(value)) || (value.length >= 16 && /^[A-Za-z]+$/.test(value)) || (value.length >= 6 && /[A-Za-z]\d|\d[A-Za-z]/.test(value) && !/^[A-Za-z]+\d$/.test(value))
 
-// Values from environment files, used only to notice them elsewhere. Never printed.
+// Values from the lines of an environment file, used only to notice them elsewhere. Never printed. Most of what stands there is no secret, such as a region or an address.
+export function secretsIn(rows) {
+  const values = new Set()
+  for (const row of rows) {
+    const [, name = '', right = ''] = /^\s*#?\s*(?:export\s+)?([\w.]+)\s*=\s*(.*?)\s*$/.exec(row) ?? [], value = /^(["'])(.*?)\1/.exec(right)?.[2] ?? right.replace(/\s+#.*$/, '')
+    // A plain word such as "postgres" says little and would block every mention of the word. A long mixture is a secret under any name.
+    if (secrecy(name) ? isSecret(3, value) && isPeculiar(value) : value.length >= 12 && !value.includes('://') && looksMade(value) && [/[a-z]/, /[A-Z]/, /\d/].every(kind => kind.test(value))) values.add(value)
+    for (const inner of spansOf(right || row, { path: 'a.txt' })) if (looksMade(inner)) values.add(inner)
+  }
+  return values
+}
 export function knownSecrets(files) {
   const values = new Set()
   for (const file of files) {
     let content
     try { content = statSync(file).size <= 1024 * 1024 && decode(readFileSync(file))?.text } catch { continue }
-    for (const row of (content || '').split(/\r?\n/)) {
-      const [, name = '', right = ''] = /^\s*#?\s*(?:export\s+)?([\w.]+)\s*=\s*(.*?)\s*$/.exec(row) ?? [], value = /^(["'])(.*?)\1/.exec(right)?.[2] ?? right.replace(/\s+#.*$/, '')
-      // A plain word such as "postgres" says little and would block every mention of the word. A long mixture is a secret under any name.
-      if (secrecy(name) ? isSecret(3, value) && isPeculiar(value) : value.length >= 12 && !value.includes('://') && looksMade(value) && [/[a-z]/, /[A-Z]/, /\d/].every(kind => kind.test(value))) values.add(value)
-      for (const inner of spansOf(right || row, { path: 'a.txt' })) if (looksMade(inner)) values.add(inner)
-    }
+    for (const value of secretsIn((content || '').split(/\r?\n/))) values.add(value)
   }
   return [...values]
 }

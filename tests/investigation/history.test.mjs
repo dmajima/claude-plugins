@@ -196,7 +196,10 @@ describe('history', { concurrency: 8 }, () => {
   test('a long line in which nearly everything is another one is shown in part, and a large commit is cut off', async () => {
     const prices = n => JSON.stringify({ items: Array.from({ length: 2500 }, (_, i) => ({ id: 1000 + i, price: i * n })) }) + '\n', root = project({ 'prices.json': prices(7), 'table.csv': Array.from({ length: 900 }, (_, i) => `${i};${'a '.repeat(250)}`).join('\n') + '\n' }), t = await open(root)
     await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'prices.json', lines: 1, expect: 'items', fact: 'f' }] }); put(root, 'prices.json', prices(11))
-    for (const row of (await t.do('history', '--since', 'E1')).split('\n').filter(row => /^[+-]/.test(row))) { assert.match(row, /…\[\d{5} more signs\]….+… \(\d{3,4} more parts of this line differ\)$/); assert.ok(row.length < 1500, String(row.length)) }
+    const changed = async () => (await t.do('history', '--since', 'E1')).split('\n').filter(row => /^[+-]/.test(row)), least = [2, 2]; for (const row of await changed()) { least[0]--; assert.match(row, /…\[\d{5} more signs\]….+… \(\d{3,4} more parts of this line differ\)$/); assert.ok(row.length < 1500, String(row.length)) }
+    // Ten long stretches, each of them full of changes: a few are enough here as well.
+    const dense = n => 'items ' + Array.from({ length: 10 }, (_, g) => Array.from({ length: 10 }, (_, i) => `${'name '.repeat(10)}${g}${i}:${n}`).join(' ') + ' ' + 'x'.repeat(300)).join(' ') + '\n'; put(root, 'prices.json', dense(1)); commit(root, 'dense'); await t.add({ evidence: [{ id: 'E1', path: 'prices.json', lines: 1, expect: 'items', fact: 'f' }] }); put(root, 'prices.json', dense(2))
+    for (const row of await changed()) { least[1]--; assert.match(row, /… \(6 more parts of this line differ\)$/); assert.ok(row.length < 3200, String(row.length)) } assert.deepEqual(least, [0, 0])
     put(root, 'table.csv', Array.from({ length: 900 }, (_, i) => `${i};${'b '.repeat(250)}`).join('\n') + '\n'); const sha = commit(root, 'again'), out = await t.do('history', '--commit', sha, '--path', 'table.csv'); assert.equal(out.split('\n').at(-2), '... 1605 more'); assert.equal(out.split('\n').length, 203)
   })
 

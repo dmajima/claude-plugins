@@ -30,7 +30,7 @@
 | [ledger/files.mjs](ledger/files.mjs) | パスの検査、文字コードの判定、行の切り出し |
 | [ledger/comments.mjs](ledger/comments.mjs) | コメント、複数行の文字列、コードの部分の見分け。言語ごとの記号と、ページの中のプログラム |
 | [ledger/mask.mjs](ledger/mask.mjs) | 文章、変更、環境変数ファイルの秘密を伏せる |
-| [ledger/veil.mjs](ledger/veil.mjs) | 台帳が一度伏せた値を、ほかの行、ほかの版、ほかの操作でも伏せる。値は、記録した行を手がかりに原本から読み直す（メモリの中だけ） |
+| [ledger/veil.mjs](ledger/veil.mjs) | 台帳が一度伏せた値を、ほかの行、ほかの版、ほかの操作でも伏せる。値は台帳に書かず、記録したときの版から読み直す（メモリの中だけ） |
 | [ledger/spans.mjs](ledger/spans.mjs) | 文書の書き方ごとに、秘密の名前と値を結び付ける |
 | [ledger/secrets.mjs](ledger/secrets.mjs) | 名前が秘密を指すか、値が秘密に見えるかの判断 |
 | [ledger/git.mjs](ledger/git.mjs) | フック、filter、通信を止めた Git の参照 |

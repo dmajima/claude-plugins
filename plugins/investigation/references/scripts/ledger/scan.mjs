@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { commentsIn } from './comments.mjs'
 import { anyText, CLOSED, contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, readFile, unify } from './files.mjs'
-import { hiddenIn, mask } from './mask.mjs'
+import { cutOut, HIDDEN, hiddenIn, mask, recallPart, secretsIn } from './mask.mjs'
 import { fileOf, isComparable, isVeiled, scopeOf } from './outline.mjs'
 
 export const MAX_HITS = 2000
@@ -44,15 +44,21 @@ const GENERATED = /(?:^|\/)(?:node_modules|bower_components|vendor|packages|bin|
 // Folders where people keep keys. Nobody is to be sent there to have a look.
 const CLOSET = /(?:^|\/)(?:secrets?|credentials?|certs?|private|\.ssh|\.gnupg|\.aws|\.kube)\/$/i
 
-// The skills may be bundled with the project that they investigate, once for each host. Their own examples must not turn up among its lines.
+// The skills may be bundled with the project that they investigate, once for each host. Their own examples must not turn up among its lines. What else lies in the same folders belongs to the project.
 const HOME = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-const OWN = /^(?:references\/(?:(?:confidence|handoff|ledger|recheck|report|roles|safety|workflow)\.md$|LICENSE$|(?:hosts|scripts|sources|templates|types)\/)|skills\/(?:orchestrator-investigation|recheck-findings)\/|agents\/(?:claim-refuter|rival-analyst|source-researcher)\.md$)/
+const OWN = /^(?:references\/(?:(?:confidence|handoff|ledger|recheck|report|roles|safety|workflow)\.md$|LICENSE$)|skills\/(?:orchestrator-investigation|recheck-findings)\/|agents\/(?:claim-refuter|rival-analyst|source-researcher)\.md$)/
+// Each of these folders has an index that names all of its files.
+const indexes = new Map(), indexOf = folder => { if (!indexes.has(folder)) indexes.set(folder, new Set(['CLAUDE.md', ...[...readFileSync(join(HOME, 'references', folder, 'CLAUDE.md'), 'utf8').matchAll(/\]\(((?!\.\.)[^)\s]+)\)/g)].map(([, path]) => path)])); return indexes.get(folder) }
+function isOwn(path) {
+  const [, folder, file] = /^references\/(hosts|scripts|sources|templates|types)\/(.+)$/.exec(path) ?? []
+  return folder ? indexOf(folder).has(file) : OWN.test(path)
+}
 function ownIn(root) {
   const inner = relative(root, HOME).replaceAll('\\', '/'), isInner = inner && !isAbsolute(inner) && !inner.startsWith('..')
   const homes = [...new Set([...(isInner ? [inner] : []), ...['.claude', '.agents'].filter(name => existsSync(join(root, name, 'references/scripts/ledger.mjs')))])]
   // Where only the parts were copied, these two names belong to the project.
   const isWhole = isInner && ['.claude-plugin', '.codex-plugin'].some(name => existsSync(join(HOME, name, 'plugin.json')))
-  return path => homes.some(home => path.startsWith(home + '/') && (OWN.test(path.slice(home.length + 1)) || (isWhole && home === inner && /^references\/(?:CLAUDE|README)\.md$/.test(path.slice(home.length + 1)))))
+  return path => homes.some(home => path.startsWith(home + '/') && (isOwn(path.slice(home.length + 1)) || (isWhole && home === inner && /^references\/(?:CLAUDE|README)\.md$/.test(path.slice(home.length + 1)))))
 }
 
 
@@ -142,9 +148,8 @@ export function linesWith(spec, lines) {
 function shorten(line, spec) {
   const text = line.trim()
   if (text.length <= 300) return text
-  let at = spec.find ? text.indexOf(spec.find) : -1
-  if (at < 0) at = 0
-  return (at > 100 ? '…' : '') + text.slice(Math.max(0, at - 100), at + 200) + '…'
+  const at = Math.max(0, spec.find ? text.indexOf(spec.find) : 0)
+  return cutOut(text, Math.max(0, at - 100), at + 200)
 }
 
 // Check one request before any file is read. A search that is run `again` may find that its folder is gone.
@@ -169,8 +174,8 @@ export function prepare(spec, listing, { again = false } = {}) {
 
 // One pass over the files answers all requests, because reading a large repository is the slow part.
 // Words are looked for in the untouched text, and only the masked line is kept. A name that stands in no file but the settings must not seem unused.
-// `raw` adds the untouched line for comparison in memory. It must never be stored or printed.
-export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
+// Each hit also carries the untouched line, for comparison in memory only. A search that is only run `again` to compare does not ask whether a file is committed.
+export function runAll(repo, jobs, listing, known = [], { again = false } = {}) {
   const results = jobs.map(() => ({ files: 0, assets: 0, office: 0, total: 0, hits: [], skipped: {} }))
   const skip = (list, path, reason) => { for (const i of list) (results[i].skipped[reason] ??= []).push(path) }
   const asking = (path, names) => jobs.flatMap((job, i) => job.chosen(path, names) ? [i] : [])
@@ -246,11 +251,13 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
       const { lines, shown, copies, silent, whole, rest, veiled } = page.details()
       for (const n of found) {
         const text = shorten(shown[n], jobs[i].spec)
-        if (shown[n] !== lines[n] && hiddenIn(lines[n], shown[n]).some(value => spells(jobs[i].spec, value))) result.secret ??= `${path}:${n + 1}`
+        if (shown[n] !== lines[n] && (isEnvFile(path) ? [...secretsIn([lines[n]])] : hiddenIn(lines[n], shown[n])).some(value => spells(jobs[i].spec, value))) result.secret ??= `${path}:${n + 1}`
         // Two searches cut a long line differently. The mark says that it is the same line.
-        const hit = { path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), file: whole, code: rest, ...(silent.has(n) && { comment: true }), ...(raw && { raw: lines[n].trim(), veiled }) }
+        const hit = { path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), file: whole, code: rest, ...(silent.has(n) && { comment: true }) }
+        // No copy of the hit and no file gets these two.
+        Object.defineProperties(hit, { raw: { value: lines[n].trim() }, veiled: { value: veiled } })
         result.hits.push(hit)
-        if (!raw && veiled) unsure.push(hit)
+        if (!again && (veiled || text.includes(HIDDEN))) unsure.push(hit)
       }
     }
     if (unsure.length) { open.push({ path, hits: unsure, isStored }); held += bytes.length }
@@ -319,25 +326,25 @@ export function mergeHits(all, q, id, repoName, found, isSame = () => false) {
   const now = Map.groupBy(found, group), unclear = new Set()
   for (const [key, rows] of before) if (now.has(key) && now.get(key).length !== rows.length && (now.get(key).length > rows.length || new Set(rows.map(row => row.as)).size > 1)) unclear.add(key)
   // Different lines can look the same once they are shortened or masked, so each one is matched on its own.
-  const previous = new Map()
-  for (const hit of all) {
-    if (hit.q !== q) continue
-    hit.by = hit.by.filter(name => name !== id)
-    if ((hit.repo ?? '') === (repoName ?? '')) previous.set(keyOf(hit), [...(previous.get(keyOf(hit)) ?? []), hit])
-  }
+  const earlier = all.filter(hit => hit.q === q && (hit.repo ?? '') === (repoName ?? '')), previous = Map.groupBy(earlier, keyOf), byPath = Map.groupBy(earlier, ({ path }) => path), taken = new Set()
+  for (const hit of all) if (hit.q === q) hit.by = hit.by.filter(name => name !== id)
+  const free = (rows = []) => rows.filter(row => !taken.has(row)), nearest = (rows, line) => rows.find(row => row.line === line)
+  // More or less may be known as a secret by now, and then the same line is shown in another way.
+  const veiledAnew = item => { const rows = free(byPath.get(item.path)).filter(old => old.nth === item.nth && (old.text.includes(HIDDEN) || item.text.includes(HIDDEN)) && recallPart(old.text)(item.raw)); return nearest(rows, item.line) ?? (rows.length === 1 ? rows[0] : undefined) }
   let added = 0
   for (const item of found) {
     const hit = { q, ...(repoName && { repo: repoName }), ...item, by: [id], as: null }
-    const rows = previous.get(keyOf(hit)) ?? []
-    const [old] = rows.splice(Math.max(0, rows.findIndex(row => row.line === item.line)), 1)
+    const rows = free(previous.get(keyOf(hit))), old = nearest(rows, item.line) ?? rows[0] ?? veiledAnew(item)
     if (!old) { all.push(hit); added++; continue }
+    taken.add(old)
     // What was ruled out was ruled out because of its place. When the program in its file is another one, or nobody can tell because an older version of the plugin looked at it, somebody has to judge again.
     const isOther = () => old.as !== 'in' && item.code !== undefined && old.code !== item.code && (isComparable(old.code, item.code) || !isSame(item.path))
     const again = old.as && (unclear.has(group(hit)) || isElsewhere(old, item) || isOther())
     old.by.push(id)
     delete old.comment
     delete old.committed
-    Object.assign(old, { line: item.line, ...(item.scope !== undefined && { scope: item.scope }), ...(item.file !== undefined && { file: item.file, code: item.code }), ...(item.comment && { comment: true }), ...(item.committed && { committed: true }) })
+    delete old.mark
+    Object.assign(old, { line: item.line, text: item.text, ...(item.mark && { mark: item.mark }), ...(item.scope !== undefined && { scope: item.scope }), ...(item.file !== undefined && { file: item.file, code: item.code }), ...(item.comment && { comment: true }), ...(item.committed && { committed: true }) })
     if (again) { delete old.label; delete old.reason; old.as = null; added++ }
   }
   const kept = all.filter(hit => hit.by.length)

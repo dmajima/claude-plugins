@@ -64,7 +64,7 @@ const fillers = new Set('erb ejs liquid twig j2 jinja jinja2 njk hbs handlebars 
 const prose = new Set('md markdown mdx rst adoc asciidoc org'.split(' '))
 // A file that is named after a language holds captions. db.yml, ci.yml and qa.properties are named after something else, and so is the folder "values" of a chart. Only the one below "res" belongs to an app.
 const LANGUAGES = 'af|am|ar|az|be|bg|bn|bs|ca|cs|cy|da|de|el|en|eo|es|et|eu|fa|fi|fr|ga|gl|gu|he|hi|hr|hu|hy|id|is|it|ja|ka|kk|km|kn|ko|ky|lo|lt|lv|mk|ml|mn|mr|ms|my|nb|ne|nl|nn|no|pa|pl|ps|pt|ro|ru|si|sk|sl|sq|sr|sv|sw|ta|te|th|tl|tr|uk|ur|uz|vi|zh|zu'
-const CAPTIONS = new RegExp(R`(?:^|\/)(?:locales?|i18n|l10n|lang|languages?|translations?|messages|res\/values(?:-[\w+-]+)?)\/|(?:^|\/)(?:messages?|labels?|strings|texts?|validation)(?:[-_.][\w-]+)*\.(?:properties|json|ya?ml|php|xml)$|\.(?:po|pot|resx|strings|arb|xlf|xliff|ftl)$|(?:^|\/)(?:${LANGUAGES})(?:[-_](?:[a-z]{2}|hans|hant|latn|cyrl|arab|419))?\.(?:json|ya?ml|properties|php)$`, 'i')
+const CAPTIONS = new RegExp(R`(?:^|\/)(?:locales?|i18n|l10n|lang|languages?|translations?|messages|res\/values(?:-[\w+-]+)?)\/|(?:^|\/)(?:messages?|labels?|strings|texts?|validation)(?:[-_.][\w-]+)*\.(?:properties|json|ya?ml|php|xml)$|\.(?:po|pot|resx|strings|arb|xlf|xliff|ftl)$|(?:^|\/)(?:${LANGUAGES})(?:[-_](?:[a-z]{2}|hans|hant|latn|cyrl|arab|419)){0,2}\.(?:json|ya?ml|properties|php)$`, 'i')
 export const isTable = path => /\.(?:csv|tsv)$/i.test(path)
 function kindOf(path, text) {
   const base = path.split('/').at(-1), endings = base.toLowerCase().split('.').slice(1), own = endings.filter(ending => !fillers.has(ending))

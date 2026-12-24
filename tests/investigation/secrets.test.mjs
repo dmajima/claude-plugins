@@ -158,7 +158,7 @@ test('keys are known by their shape, wherever they stand', () => {
 test('a file holds captions when it is named after a language, and not after anything else of two letters', () => {
   for (const path of ['config/db.yml', 'db-dev.yml', 'db_prod.properties', '.github/workflows/ci.yml', 'qa.properties', 'my-app.yml', 'deploy/values/prod.yaml', 'chart/values.yaml']) assert.equal(mask('password: opensesame', { path }), 'password: ****', path)
   for (const [path, line] of [['config/db.json', '"password": "opensesame"'], ['config/db.php', "'password' => 'opensesame'"]]) assert.equal(mask(line, { path }), line.replace('opensesame', '****'), path)
-  leaves(['ja.yml', 'pt_BR.properties', 'zh-Hant.yml', 'es-419.yml', 'config/locales/db.yml'].map(path => [path, 'password: Passwort'])); leaves([['app/res/values-ja/strings.xml', '<string name="password">Passwort</string>'], ['pt-BR.json', '"password": "Senha"']])
+  leaves(['ja.yml', 'pt_BR.properties', 'zh-Hant.yml', 'es-419.yml', 'sr-Latn-RS.yml', 'config/locales/db.yml'].map(path => [path, 'password: Passwort'])); leaves([['app/res/values-ja/strings.xml', '<string name="password">Passwort</string>'], ['pt-BR.json', '"password": "Senha"']])
   // What nobody writes by hand is no caption.
   for (const path of ['ja.yml', 'en-US.properties', 'config/locales/en.yml']) assert.equal(mask('password: ' + V, { path }), 'password: ****', path)
 })

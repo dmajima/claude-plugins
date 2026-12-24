@@ -54,6 +54,8 @@ export function applyNotes(state, notes, context) {
     repos.set(item.name, repo)
     ledger.repos[item.name] = repo.root
   }))
+  // The settings of a new repository give more secrets away, and none of them may stand in these notes either.
+  if (notes.repos?.some(item => item.root)) { context.forget(); findSecrets(notes, '', context.known, errors) }
 
   let frozen = new Set()
   const secrets = new Set()

@@ -79,7 +79,7 @@ function openTask(root, id, { writes = false } = {}) {
   refresh()
   if (ledger.rules !== RULES) notices.push(`recorded under level rules ${ledger.rules}. Levels are worked out again under rules ${RULES} and may differ from the old report`)
   let known
-  return { repo, state, repos, refresh, notices, get known() { return known ??= [...new Set([...knownSecrets(envFiles(state.dir, repos)), ...quotedSecrets(state, repos)])] } }
+  return { repo, state, repos, refresh, notices, forget: () => { known = undefined }, get known() { return known ??= [...new Set([...knownSecrets(envFiles(state.dir, repos)), ...quotedSecrets(state, repos)])] } }
 }
 
 // Their values may turn up in a log or a sentence, wherever the file with the value lies.
