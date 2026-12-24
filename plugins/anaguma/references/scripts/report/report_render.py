@@ -723,6 +723,9 @@ class Report(sections.ReportSections):
         unknown = [view for view in self.active if severity.kev_unknown(view["finding"])]
         if unknown:
             lines.append(sections.KEV_UNKNOWN_NOTE % len(unknown))
+        unchecked = self.unchecked_spots()
+        if unchecked:
+            lines.append(sections.OUTSIDE_NOTE % _numbers([spot.number for spot in unchecked]))
         if self.m["report_only"]:
             lines.append("この実行は%sです。診断はしていません（台帳の今の状態を示します）" % REPORT_ONLY_LABEL)
         limit = self.limit_info()
@@ -1021,6 +1024,15 @@ class Report(sections.ReportSections):
             return consequences.MALICIOUS_STEP
         steps = [consequences.FIRST_STEPS.get(view["finding"]["class"]["viewpoint_id"]) for view in views if view["state"] == "open"]
         return next((step for step in steps if step), None)
+
+    def left_step(self, group):
+        """修正確認済みだけの指摘に残る、コードの外の対応 (対応内容, 短い名前)（無ければ None）。対応の欄を、ただの「不要」にしないために使う"""
+        steps = [step for step in (self.finding_content.unchecked_step(view) for view in group.views) if step]
+        return consequences.MALICIOUS_STEP if consequences.MALICIOUS_STEP in steps else steps[0] if steps else None
+
+    def unchecked_spots(self):
+        """直した（という申告のある）物のうち、コードの外の対応が済んだかを確かめていない該当箇所"""
+        return [spot for spot in self.spots if any(self.finding_content.unchecked_step(view) for view in spot.views)]
 
     def handling(self, group):
         """指摘の (対応内容, 対応の目安, 担当)。先に行うこと（main_task）から決める。対応が要らなければ None"""
@@ -1343,7 +1355,7 @@ class Report(sections.ReportSections):
                     mask.inline(content.title),
                     len(content.spots),
                     findings_mod.KEV_MARK + "。" if content.kev else "",
-                    mask.inline(findings_mod.HANDLING_SEP.join(content.handling)) if content.handling else "不要",
+                    mask.inline(findings_mod.HANDLING_SEP.join(content.handling)) if content.handling else findings_mod.nothing_left(content, "不要"),
                     severity.label(content.level),
                     findings_mod.confidence_tally(content),
                     self.state_tally(content.group.spots),

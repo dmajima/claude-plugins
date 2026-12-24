@@ -98,6 +98,8 @@ GATES_LABEL = "検証 7 問の結果"
 # AI が書いた文の印を付ける見出し（HTML で、印を札にするのはこの見出しだけ）
 AI_HEADS = frozenset(["問題点", "別の AI による検証の注記", "誤検知の理由", TEST_LABEL] + [label for _name, label in PROPOSALS])
 HAPPENED_LABEL = "何が起きたか"  # 再確認の結果の、理由の 3 要素の 1 つめ（HTML にも出す）
+OUTSIDE_LABEL = "確かめていないこと"  # 直した（という申告のある）指摘の、コードの外の対応の断り
+OUTSIDE_NOTE = "%sが済んだか。済んでいなければ、直ちに行ってください"
 RAISED_LABEL = "同じ重大度の中で先に並べる理由"
 KEV_MARK = "KEV 掲載"  # 一覧で添える語（並び順は重大度なので、悪用の報告がある指摘を、順だけでは見分けられない）
 MARKS = ((RAISED_LABELS["malicious"], severity.malicious), (KEV_MARK, severity.kev_listed))  # 指摘に添える印（語, 見分け方）
@@ -133,6 +135,11 @@ def _distinct(items):
 
 
 # ---- 集約した値（親と該当箇所の重大度・確度・状態）----
+
+
+def nothing_left(content, text):
+    """対応が要らない指摘（修正確認済みだけ）の、対応の欄の文。コードの外の対応があるものは、それが済んでいるときに限ると書く"""
+    return "%sが済んでいれば不要" % content.left[1] if content.left else text
 
 
 def unresolved(views):
@@ -284,7 +291,7 @@ class GroupContent(object):
     """指摘（親）1 件の中身"""
 
     __slots__ = (
-        "group", "number", "title", "level", "kev", "confidence", "state", "waiting", "handling", "rows", "overview", "impact", "remedy", "verify", "related", "spots",
+        "group", "number", "title", "level", "kev", "confidence", "state", "waiting", "handling", "left", "rows", "overview", "impact", "remedy", "verify", "related", "spots",
     )
 
 
@@ -317,6 +324,14 @@ class FindingContent(object):
     def is_malicious(view):
         """悪性と報告された部品の指摘か"""
         return severity.malicious(view["finding"])
+
+    def outside_step(self, view):
+        """指摘の、コードの外で行う対応 (対応内容, 短い名前)（無ければ None）"""
+        return consequences.MALICIOUS_STEP if self.is_malicious(view) else consequences.FIRST_STEPS.get(view["finding"]["class"]["viewpoint_id"])
+
+    def unchecked_step(self, view):
+        """修正確認済みか修正確認待ちの指摘で、済んだかを確かめていない、コードの外の対応（無ければ None）"""
+        return self.outside_step(view) if view["state"] in ("fixed", "fix_pending") else None
 
     def title(self, group):
         return self.key_title(group.key, group.views)
@@ -511,6 +526,8 @@ class FindingContent(object):
         if regression.get("confidence") and judged:
             parts.append(("解消の確度: " if regression.get("result") == "resolved" else "判定の確度: ") + state_map.confidence_label(regression["confidence"]))
         items = [Field("結果", "%s（%s）" % (self.r.regression_label(view), _join(parts)))]
+        step = self.unchecked_step(view)
+        items += [Field(OUTSIDE_LABEL, OUTSIDE_NOTE % step[0])] if step else []
         codes = view["codes"]
         if not codes:
             return items
@@ -796,6 +813,7 @@ class FindingContent(object):
         content.state = state_of(group.views)
         content.waiting = group_waiting(group)
         content.handling = self.r.handling(group)
+        content.left = None if content.handling else self.r.left_step(group)
         content.kev = self.r.has_kev(group)
         content.rows = self.group_rows(group, content)
         content.spots = [self.spot(spot) for spot in group.spots]

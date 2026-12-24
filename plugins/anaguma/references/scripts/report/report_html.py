@@ -377,7 +377,9 @@ class Page(object):
         if done:
             # どこまで確認したか（静的だけなど）を、必ず添える
             ranges = _distinct_names(r.checked_text(view) for spot in done for view in spot.spot.views)
-            rows.append((findings_mod.STATE_LABELS["fixed"], "対応は不要。確認した範囲: " + "、".join(ranges), done))
+            unchecked = frozenset(spot.number for spot in r.unchecked_spots())
+            when = "、鍵・パスワードの入れ替えなどが済んでいれば" if any(spot.number in unchecked for spot in done) else ""
+            rows.append((findings_mod.STATE_LABELS["fixed"], "対応は%s不要。確認した範囲: " % when + "、".join(ranges), done))
         size = next((name for limit, name in MAP_SIZES if len(by_number) <= limit), " small")
         out = [
             '<tr><th scope="row">%s<small>%s</small></th><td class="n"><b>%d</b> か所</td><td class="cells"><div class="cells-in">%s</div></td></tr>'
@@ -556,7 +558,7 @@ class Page(object):
             rows = []
             for content in group:
                 cells = dict(state=dict(content.rows)["状態"], trust=findings_mod.confidence_tally(content))
-                action = "".join("<span>%s</span>" % self._line(value) for value in content.handling or (NO_HANDLING,))
+                action = "".join("<span>%s</span>" % self._line(value) for value in content.handling or (findings_mod.nothing_left(content, NO_HANDLING),))
                 rows.append(
                     '<tr class="%s" data-f="f%d"><th scope="row">%d<span class="vh"> %s</span></th><td class="title"><a href="#f%d">%s</a>%s</td><td class="lv-cell">%s</td>%s<td class="do"><span class="lbl">対応</span>%s</td></tr>'
                     % (
@@ -632,14 +634,16 @@ class Page(object):
         )
 
     def _recheck(self, spot, block):
-        """再確認の結果: 平易な 1 文 → 記録のままの結果。判定の前提に当たる理由があれば、何が起きたかを添える（影響・次の手段・理由コードは、詳細に
-        だけ出す。判定不能の理由は、結果の文に入っている）"""
+        """再確認の結果: 平易な 1 文 → 確かめていない、コードの外の対応 → 記録のままの結果。判定の前提に当たる理由があれば、何が起きたかを添える
+        （影響・次の手段・理由コードは、詳細にだけ出す。判定不能の理由は、結果の文に入っている）"""
         view = next(view for view in spot.spot.views if view["regression"] and (not block.ids or view["id"] in block.ids))
         word = RECHECK_LIKELY if self.r.dynamic_not_performed(view) else self._recheck_word(view["regression"])
         result = block.items[0].text
         reasons = [item.text for item in block.items if isinstance(item, Field) and item.label == findings_mod.HAPPENED_LABEL and item.text not in result]
+        said = [word] if word else []
+        said += ["%s: %s。" % (item.label, item.text) for item in block.items if isinstance(item, Field) and item.label == findings_mod.OUTSIDE_LABEL]
         return '<div class="said recheck"><p class="cap">%s</p>%s<p class="small">%s</p></div>' % (
-            findings_mod.RECHECK_HEAD, "<p>%s</p>" % self._line(word) if word else "", self._line("。理由: ".join([result] + reasons))
+            findings_mod.RECHECK_HEAD, "".join("<p>%s</p>" % self._line(text) for text in said), self._line("。理由: ".join([result] + reasons))
         )
 
     @staticmethod

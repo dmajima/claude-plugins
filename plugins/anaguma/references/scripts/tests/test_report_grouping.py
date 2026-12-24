@@ -587,6 +587,32 @@ class Detail(unittest.TestCase):
         self.assertIn("| **2** | **%s**（該当箇所 1 か所。対応: 推定の確認／修正を依頼する前／診断担当者） | Low |" % (PACKAGE_TITLE % "lib"), apart)
         self.assertNotIn(sections.PRESSING_NOTE, detail)
 
+    def test_work_outside_the_code_is_not_called_done(self):
+        """直した（という申告のある）指摘でも、鍵の入れ替えなどコードの外の対応が済んだかは確かめていないので、対応の欄を「不要」だけにせず、再確認の
+        結果と留意事項に書く。コードの修正で終わる指摘と、未対応の指摘（対応内容に書いてある）には書かない"""
+        fixed = {"state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
+        pending = {"state": "fix_pending", "regression": {"result": "indeterminate", "reasons": ["REMATCH_FAILED"]}}
+        evil, secret, plain = npm(1, "lib", "unrated", advisory="MAL-2026-0001", flow=False), {"n": 2, "viewpoint": "VP-INC-CF-06", "path": "src/a.py"}, {"n": 3, "path": "src/b.py"}
+        rows = (
+            (dict(evil, **fixed), consequences.MALICIOUS_STEP, "使用の中止と入れ替えが済んでいれば不要"),
+            (dict(secret, **fixed), consequences.FIRST_STEPS["VP-INC-CF-06"], "失効と入れ替えが済んでいれば不要"),
+            (dict(secret, **pending), consequences.FIRST_STEPS["VP-INC-CF-06"], "再確認／次のリリースまで／診断担当者"),
+            (dict(plain, **fixed), None, "不要"), (evil, None, None), (secret, None, None),
+        )
+        for given, step, handling in rows:
+            with self.subTest(given=given):
+                _env, summary, detail, _ids = render({"asset": "self", "findings": [given]})
+                if handling:
+                    self.assertIn("。対応: %s） |" % handling, detail)
+                note = "- %s\n" % (sections.OUTSIDE_NOTE % "1-1")
+                self.assertEqual([note in text for text in (summary, detail)], [step is not None] * 2)
+                self.assertEqual("- %s: " % findings.OUTSIDE_LABEL in detail, step is not None)
+                if step:
+                    self.assertIn("\n- %s: %s\n" % (findings.OUTSIDE_LABEL, findings.OUTSIDE_NOTE % step[0]), part(detail, "###### 再確認の結果", "######"))
+        # 直した箇所が 2 つ以上あれば、その番号だけを並べる。悪性の部品と一緒なら、使用の中止を含む文にする
+        both = render({"asset": "self", "findings": [dict(evil, **fixed), dict(secret, **fixed), dict(plain, **fixed)]})[2]
+        self.assertIn(sections.OUTSIDE_NOTE % "1-1・2-1", both)
+
     def test_fixed_version_is_not_in_use(self):
         """修正確認済みの版は、題名・今使っている版・勧告の数に入れない（侵害された版が今もあるように読めないように）。どれも修正確認済みなら、指摘した
         ときの事として書く"""
@@ -721,7 +747,7 @@ class Detail(unittest.TestCase):
         for given, expected in rows:
             with self.subTest(given=given):
                 detail = render({"asset": "self", "findings": [dict(given, n=1)]})[2]
-                self.assertIn("対応: %s） |" % ("／".join(expected) if expected else "不要"), part(detail, "### 指摘一覧", "### "))
+                self.assertIn("。対応: %s） |" % ("／".join(expected) if expected else "不要"), part(detail, "### 指摘一覧", "### "))
                 parent = part(detail, "### 指摘 1 ", "## 5")
                 for head, value in zip(findings.HANDLING_HEADS, expected or ()):
                     self.assertIn("| %s | %s |" % (head, value), parent)

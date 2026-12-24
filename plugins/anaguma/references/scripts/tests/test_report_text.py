@@ -69,7 +69,7 @@ class Words(unittest.TestCase):
         texts = [fixedtext.get(ft) for ft in trr.SUMMARY_FT + trr.DETAIL_FT + ("FT-E1", "FT-E2", "FT-K1", "FT-K2", "FT-L", "FT-M.customer")]
         texts += [text for table in (sections.TERMS, sections.CONFIDENCE_MEANINGS, sections.STATE_MEANINGS) for row in table for text in row]
         texts += list(sections.LIST_GROUPS) + [sections.ORDER_NOTE, sections.NUMBER_NOTE, sections.TOOLS_TEXT, sections.COMPROMISED_NOTE, sections.COMPROMISED_EMPTY_NOTE]
-        texts += [sections.RAISE_RULE, sections.PRESSING_NOTE, sections.KEV_UNKNOWN_NOTE]
+        texts += [sections.RAISE_RULE, sections.PRESSING_NOTE, sections.KEV_UNKNOWN_NOTE, sections.OUTSIDE_NOTE, findings.OUTSIDE_LABEL, findings.OUTSIDE_NOTE]
         texts += list(findings.COMMON_NOTES) + [findings.DEPS_MALICIOUS, findings.DEPS_TRACED, findings.DEPS_LOST, findings.DEPS_UNSEEN] + list(findings.BASIS_LABELS.values()) + list(findings.DECISION_LABELS.values())
         book = reasons.book()
         # OUT_OF_SCOPE は、送信の宛先が承認した範囲の外という意味で、診断範囲の話ではない

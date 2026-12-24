@@ -385,6 +385,17 @@ class Summary(HtmlCase):
             self.assertEqual((values[-1], values[-1]), (sum(values[:-1]), sum(1 for attrs in spots.values() if attrs["data-level"] == level)), level)
         self.assertIn("<li>受容した指摘 1 件は、この表に入れていません（件数は、指摘 ID の数です）。</li>", table)
 
+    def test_work_outside_the_code(self):
+        """鍵の入れ替えなどコードの外の対応がある、修正確認済みの指摘は、図の行・一覧の対応の欄・再確認の結果に、済んだかは確かめていないと書く"""
+        fixed = {"state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
+        page = self.render({"asset": "self", "findings": [dict(fixed, n=1, viewpoint="VP-INC-CF-06"), dict(fixed, n=2, path="src/b.py")]})[1]
+        self.assertIn("修正確認済み<small>対応は、鍵・パスワードの入れ替えなどが済んでいれば不要。確認した範囲: 静的のみ（修正を含む版かは未確認）</small>", page)
+        done = re.findall('<span class="lbl">対応</span><span>([^<]+)</span>', part_of(page, "list"))
+        self.assertEqual(sorted(done), sorted(["失効と入れ替えが済んでいれば不要", report_html.NO_HANDLING]))
+        note = findings_mod.OUTSIDE_NOTE % consequences.FIRST_STEPS["VP-INC-CF-06"][0]
+        self.assertEqual(page.count("<p>%s: %s。</p>" % (findings_mod.OUTSIDE_LABEL, note)), 1)
+        self.assertEqual(page.count("<li>%s</li>" % (sections.OUTSIDE_NOTE % "1-1")), 1)
+
     def test_ranges_of_the_check(self):
         """1 か所の指摘が 2 件とも修正確認済みで、確認した範囲が違うとき、どちらの範囲も、版を確かめたかとの組のまま書く"""
         same = {"path": "src/a.py", "line": [3, 4], "state": "fixed"}
