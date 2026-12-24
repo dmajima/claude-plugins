@@ -56,7 +56,8 @@ UNSEEN_LABELS = {
 UNSEEN_OF = {"static": "コードの指摘", "config": "設定の指摘"}  # 上の文が、どの分野の指摘の話か
 # 依存は、勧告ごとに根拠が違う（使っている所まで追跡したか、名前と版の一致だけか）ので、指摘ごとに書く
 DEPS_TRACED = "影響する機能を呼び出す所を、コードで追跡しました（動かしての確認はしていません）。"
-DEPS_LOST = "前の診断か検証で追跡済みとしましたが、今の分析には、影響する機能を呼び出す所の照合済みの記録がありません。今も使っているかは確認していません。"
+DEPS_MALICIOUS = "悪性のコードを含むと報告された版と、名前と版が一致しました。影響する機能を呼び出しているかによらず、対応が必要です。"
+DEPS_LOST = "前の診断では追跡済みでしたが、今の分析では、影響する機能を呼び出す所を照合し切れていません。今も呼び出しているかは確認していません。"
 DEPS_UNSEEN = "名前と版の一致だけに基づきます。影響する機能が実際に呼ばれるか（到達性）は確認していません。"
 EVIDENCE_LABELS = {
     "none": "引用の記録がありません",
@@ -311,9 +312,8 @@ class FindingContent(object):
 
     @staticmethod
     def is_malicious(view):
-        """悪性のパッケージの勧告（OSV の MAL-）か、既知の侵害版の一覧との一致か"""
-        source = view["finding"].get("source") or {}
-        return str(source.get("advisory_id") or "").startswith("MAL-") or source.get("data_source") == "compromised"
+        """悪性と報告された部品の指摘か"""
+        return severity.malicious(view["finding"])
 
     def title(self, group):
         return self.key_title(group.key, group.views)
@@ -690,14 +690,15 @@ class FindingContent(object):
 
     @staticmethod
     def reach_items(group):
-        """依存の、使っている所をどこまで確かめたか（経路を追跡した勧告・確度は追跡済みだが今の分析に経路が無い勧告・名前と版の一致だけの勧告を
-        分ける）"""
-        told = dict((note, []) for note in (DEPS_TRACED, DEPS_LOST, DEPS_UNSEEN))
+        """依存の、使っている所をどこまで確かめたか（悪性と報告された版・経路を追跡した勧告・確度は追跡済みだが今の分析では照合し切れない勧告・名前と
+        版の一致だけの勧告を分ける）"""
+        order = (DEPS_MALICIOUS, DEPS_TRACED, DEPS_LOST, DEPS_UNSEEN)
+        told = dict((note, []) for note in order)
         for view in unresolved(group.own_views()):
             finding = view["finding"]
             note = DEPS_TRACED if severity.applies(finding) else DEPS_LOST if severity.traced(finding) else DEPS_UNSEEN
-            told[note].append((finding.get("source") or {}).get("advisory_id") or view["id"])
-        used = [note for note in (DEPS_TRACED, DEPS_LOST, DEPS_UNSEEN) if told[note]]
+            told[DEPS_MALICIOUS if severity.malicious(finding) else note].append((finding.get("source") or {}).get("advisory_id") or view["id"])
+        used = [note for note in order if told[note]]
         if len(used) == 1:
             return [Text(used[0])]
         return [Text("%s: %s" % (_join(_distinct(told[note])), note)) for note in used]

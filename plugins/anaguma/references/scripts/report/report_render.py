@@ -1026,10 +1026,10 @@ class Report(sections.ReportSections):
 
     def recommended(self):
         """優先対応事項にする指摘: 対応が必要で、確度が追跡済み以上か KEV に載った該当箇所がある親と、先に行うことの対象 [(親, 指摘の並び)]。並びは、
-        weighed_views の並び順（修正確認済みの指摘は順を上げない。KEV に載っていない推定の指摘は、推定の確認を先に行う親でだけ数える）"""
-        ranks = dict((view["id"], rank) for rank, view in enumerate(self.listed))
+        weighed_views の重さで、同じなら一覧の順（修正確認済みの指摘は順を上げない。KEV に載っていない推定の指摘は、推定の確認を先に行う親でだけ
+        数える）"""
         out = [(group, self.main_task(group)[1]) for group in self.main_groups]
-        return sorted((item for item in out if item[1]), key=lambda item: min(ranks[view["id"]] for view in self.weighed_views(item[0])))
+        return sorted((item for item in out if item[1]), key=lambda item: (grouping.weight(self.weighed_views(item[0])), item[0].number))
 
     def _recommended_titles(self, group, views):
         """(優先対応事項の題名の並び, 親の指摘の題名か)。対象の指摘が、親の観点の物でない（同じ場所に当たった別の観点の物だけ）なら、その
@@ -1114,9 +1114,10 @@ class Report(sections.ReportSections):
             numbers = [spot.number for spot in self.spots if any(view["id"] in left for view in spot.views)]
             levels = findings_mod.tally([view["level"] for view in waiting], severity.label, SEVERITY_ROWS)
             where = "%s該当箇所 %s。" % ("優先対応事項のほかに、" if asked else "", _numbers(numbers))
+            listed = sum(1 for view in waiting if self.is_kev(view))
             items.append(
                 {
-                    "what": "推定の指摘の確認と、確度の見直し（%s指摘 ID %d 件: %s）" % (where, len(waiting), levels),
+                    "what": "推定の指摘の確認と、確度の見直し（%s指摘 ID %d 件: %s%s）" % (where, len(waiting), levels, "。うち %s %d 件" % (findings_mod.KEV_MARK, listed) if listed else ""),
                     "when": "直ちに（重大度が High 以上の指摘を含むため）" if self.urgent(waiting) else WHEN_GUESS,
                     "reason": "確認前に修正を依頼すると、不要な対応に工数を使うため（ほかの該当箇所の修正は、待たずに進められます）",
                 }

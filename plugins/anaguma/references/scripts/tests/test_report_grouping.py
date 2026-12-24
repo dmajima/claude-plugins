@@ -435,7 +435,7 @@ class Detail(unittest.TestCase):
         """1 つの部品に、追跡済みの勧告（KEV に載っていない）と、KEV に載った推定の勧告があるとき（同じ依存の記録と、別の依存の記録）: 重大度と対応の
         目安は High として扱い、対応内容は部品の更新のまま。推定の該当箇所は分けて示し、その確認は診断担当者の対応事項に出す"""
         guess = npm(2, "lib", "low", "tentative", kev=True)
-        follow = "推定の指摘の確認と、確度の見直し（該当箇所 1-1。指摘 ID 1 件: High 1）。対応の目安: 直ちに（重大度が High 以上の指摘を含むため）。"
+        follow = "推定の指摘の確認と、確度の見直し（該当箇所 1-1。指摘 ID 1 件: High 1。うち KEV 掲載 1 件）。対応の目安: 直ちに（重大度が High 以上の指摘を含むため）。"
         unknown = "（KEV 掲載: 実際に悪用された報告があります。影響を受ける条件に該当するかは、まだ確認できていません）"
         for other, head in (
             (dict(guess, line=[1, 1]), "（該当箇所 1 か所（1-1）。指摘 ID %s）。"), (dict(guess, path="b/package-lock.json"), "（該当箇所 1 か所（1-2）。指摘 ID %s。ほかに推定の 1-1 は、診断担当者の確認後に対応）。"),
@@ -487,7 +487,7 @@ class Detail(unittest.TestCase):
                     self.assertIn("影響する機能を呼び出す所も、コードで確認しました", line)
                     self.assertNotIn("まだ確認できていません", summary)
                     self.assertIn("対応: 再確認／直ちに／診断担当者） | Critical", detail)
-                    self.assertIn("推定の指摘の確認と、確度の見直し（該当箇所 %s。指摘 ID 1 件: High 1）。対応の目安: 直ちに" % place, summary)
+                    self.assertIn("推定の指摘の確認と、確度の見直し（該当箇所 %s。指摘 ID 1 件: High 1。うち KEV 掲載 1 件）。対応の目安: 直ちに" % place, summary)
                     self.assertNotIn("修正確認待ちの再確認", summary)
 
     def test_order_counts_the_traced_finding_that_waits_for_the_recheck(self):
@@ -502,11 +502,16 @@ class Detail(unittest.TestCase):
         self.assertIn("1. 指摘 1「%s」" % (PACKAGE_TITLE % "lib"), summary)
 
     def test_how_far_each_advisory_was_traced(self):
-        """使っている所をどこまで確かめたかは、勧告ごとに、経路がある・前は追跡済みで今の分析に経路が無い・名前と版の一致だけ、に分ける"""
+        """使っている所をどこまで確かめたかは、勧告ごとに、経路がある・前は追跡済みで今の分析では照合し切れない・名前と版の一致だけ、に分ける。悪性と
+        報告された版は、確度と経路によらず、対応が必要と書く"""
         given = [npm(1, "lib", "low"), dict(npm(2, "lib", "low", flow=False), line=[1, 1]), dict(npm(3, "lib", "low", "tentative"), line=[1, 1])]
+        given += [dict(npm(n, "lib", "low", confidence, advisory="MAL-2026-000%d" % n, flow=False), line=[1, 1]) for n, confidence in ((4, "firm"), (5, "tentative"))]
         detail = render({"asset": "self", "findings": given})[2]
-        for n, note in ((1, findings.DEPS_TRACED), (2, findings.DEPS_LOST), (3, findings.DEPS_UNSEEN)):
-            self.assertIn("- GHSA-0000-0000-000%d: %s\n" % (n, note), detail)
+        for name, note in (
+            ("GHSA-0000-0000-0001", findings.DEPS_TRACED), ("GHSA-0000-0000-0002", findings.DEPS_LOST), ("GHSA-0000-0000-0003", findings.DEPS_UNSEEN),
+            ("MAL-2026-0004・MAL-2026-0005", findings.DEPS_MALICIOUS),
+        ):
+            self.assertIn("- %s: %s\n" % (name, note), detail)
 
     def test_reason_of_the_order_follows_the_source(self):
         """先に並べる理由は、台帳に残った古い印（raised_by）でなく、今の照会元の記録から書く。修正確認済みの物は数えない"""
@@ -539,7 +544,7 @@ class Detail(unittest.TestCase):
         given = [npm(n, "p%d" % n, "medium", "tentative", kev=True, epss=1.0 - n / 10) for n in (1, 2, 3, 4)] + [{"n": 5, "path": "src/a.py"}]
         _env, summary, _detail, _ids = render({"asset": "self", "findings": given})
         self.assertIn("対応が必要な指摘が 2 件あります: 指摘 4「%s」（KEV 掲載。推定の確認／直ちに／診断担当者）、指摘 5「SQL インジェクション」（修正／次のリリースまで／開発担当者）。" % (PACKAGE_TITLE % "p4"), summary)
-        self.assertIn("推定の指摘の確認と、確度の見直し（優先対応事項のほかに、該当箇所 4-1。指摘 ID 1 件: High 1）。対応の目安: 直ちに", summary)
+        self.assertIn("推定の指摘の確認と、確度の見直し（優先対応事項のほかに、該当箇所 4-1。指摘 ID 1 件: High 1。うち KEV 掲載 1 件）。対応の目安: 直ちに", summary)
 
     def test_other_guess_of_the_listed_package(self):
         """KEV に載った推定の指摘と、載っていない推定の Critical の指摘が、同じ部品にあるとき: 優先対応事項の重大度は一覧と同じで、どちらの ID も出す"""
@@ -609,6 +614,19 @@ class Detail(unittest.TestCase):
         lines = [line for line in summary.split("\n") if line.startswith(("1. ", "2. "))]
         self.assertEqual([line[:8] for line in lines], ["1. 指摘 1「", "2. 指摘 2「"])
         self.assertIn("修正済みの版（照会元の値）: 1.2.0（GHSA-0000-0000-0002）、1.0.1（GHSA-0000-0000-0001）。どの勧告も直る版に更新してください", lines[0])
+
+    def test_marked_findings_come_first_in_their_level(self):
+        """KEV 掲載と示した指摘は、同じ重大度の中で必ず先に並ぶ（重大度を決めた勧告と、KEV に載った勧告が別でも）。その中は、EPSS のいちばん高い値の順"""
+        given = [
+            {"n": 1, "path": "src/a.py", "level": "critical"}, npm(2, "plain", "critical", epss=0.9),
+            npm(3, "mixed", "critical"), dict(npm(4, "mixed", "low", "tentative", kev=True, epss=0.2), line=[3, 3]),
+            npm(5, "listed", "low", kev=True), dict(npm(6, "listed", "low", epss=0.1), line=[5, 5]),
+        ]
+        _env, summary, detail, _ids = render({"asset": "self", "findings": given})
+        rows = [line for line in part(detail, "### 指摘一覧", "### ").split("\n") if line.startswith("| **")]
+        self.assertEqual([re.search(r"依存 ([a-z]+)|SQL", row).group(1) for row in rows], ["mixed", "listed", "plain", None])
+        self.assertEqual(["KEV 掲載" in row for row in rows], [True, True, False, False])
+        self.assertEqual([line[:8] for line in summary.split("\n") if line.startswith(("1. ", "2. ", "3. "))], ["1. 指摘 1「", "2. 指摘 2「", "3. 指摘 3「"])
 
     def test_order_of_the_places(self):
         """1 つの指摘の中の該当箇所も、同じ重大度なら KEV に載ったものを先にする"""
