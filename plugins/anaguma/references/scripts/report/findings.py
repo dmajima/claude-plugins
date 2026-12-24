@@ -35,7 +35,7 @@ VERSION_LABELS = {"verified": "確認済み", "declared": "申告だけで、確
 BASIS_LABELS = {
     "seed_match": "パターンの一致（経路は未追跡）",
     "dataflow_traced": "入力から処理までの経路を、照合した引用で追跡",
-    "outside_seed": "パターンの外で見つけた候補（所在つき）",
+    "outside_seed": "パターンの照合では出ず、AI がコードを読んで見つけた候補",
     "advisory_match": "依存の名前と版が、勧告に当たる（使われ方は未追跡）",
     "verifier_confirm": "別の AI による検証で、指摘のとおりと判断",
     "verifier_downgrade": "別の AI による検証で、確度を引き下げ",

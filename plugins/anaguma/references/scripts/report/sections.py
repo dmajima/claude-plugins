@@ -332,6 +332,16 @@ class ReportSections(object):
             items.append(Field("Claude Code・IDE の設定", "%d ファイル" % counts["claude_ide"]))
         return items
 
+    def kinds_text(self):
+        """診断の種類。選んでも実施していない種類（照会していない依存など）は、実施した種類と分けて、理由を添える"""
+        cov = self.coverage
+        status = cov["area_status"]
+        left = [area for area in cov["areas"] if status[area]["reason"] in NOTHING_DONE]
+        done = _join(AREA_TEXTS[area] for area in cov["areas"] if area not in left)
+        if not left:
+            return done or "選んでいません"
+        return "%s。選んだが実施していない種類: %s" % (done or "なし", _join("%s（%s）" % (AREA_LABELS[area], self.reason_label(status[area])) for area in left))
+
     def method_items(self, operator=True):
         """診断方法。operator=False は、受託側の手元の記録（対話の別・検査の状態〔Claude Code の版を含む〕・権限モード）を除く（顧客に渡す HTML）"""
         m = self.m
@@ -341,7 +351,7 @@ class ReportSections(object):
         elif cov["kind"] == "retest":
             kinds = "再確認（修正の後の静的な再検査と、条件を満たすときの動的な再確認）"
         else:
-            kinds = _join(AREA_TEXTS[area] for area in cov["areas"]) or "選んでいません"
+            kinds = self.kinds_text()
         start = None
         for step in m["state"].get("steps") or []:
             if step.get("cmd") == "session start":

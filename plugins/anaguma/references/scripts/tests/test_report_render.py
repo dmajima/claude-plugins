@@ -1041,6 +1041,24 @@ class CoverageText(unittest.TestCase):
                 judged = sum(1 for row in report.coverage["rows"] if row["result"] in ("clean", "finding"))
                 self.assertEqual(sum(int(re.match(r"[0-9]+ 項目のうち ([0-9]+) 項目", count).group(1)) for _label, _state, count in found) != judged, noted)
 
+    def test_kinds_that_were_not_performed_are_apart(self):
+        """選んでも実施していない種類を、診断方法の「診断の種類」に並べない（総括の「依存の診断はしていません」と食い違うため）。理由も添える"""
+        every = {"areas": ["static", "config", "deps"]}
+        only = next(item["id"] for item in knowledge.items("viewpoints") if item.get("release") == "0.1.0" and item["areas"] == ["static"])
+        detail = self.compose({"asset": "self", "args": every, "events": [{"name": "ledger_ingest", "coverage": [[only, "clean", None]]}]})[2]
+        self.assertIn("\n- 診断の種類: 静的（コードの読解）。選んだが実施していない種類: 設定（判定の記録なし）・依存（照会していない）\n", detail)
+        detail = self.compose({"asset": "self", "args": every, "events": [{"name": "ledger_ingest", "coverage_all": "clean"}]})[2]
+        self.assertIn("\n- 診断の種類: 静的（コードの読解）・設定（設定ファイルの読解）・依存（公開の脆弱性情報との照合）\n", detail)
+        self.assertIn("\n- 診断の種類: なし。選んだが実施していない種類: 静的（", self.compose({"asset": "self", "args": {"areas": ["static"]}})[2])
+
+    def test_numbers_with_what_was_fixed(self):
+        """「修正確認済みを含めると」は、修正確認済みの該当箇所があるときだけ書く"""
+        fixed = {"n": 2, "path": "src/b.py", "state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
+        summary = self.compose({"asset": "self", "findings": [{"n": 1}]})[1]
+        self.assertIn("。指摘 1 件・該当箇所 1 か所（指摘 ID 1 件）です。", summary)
+        self.assertNotIn("修正確認済みを含めると", summary)
+        self.assertIn("修正確認済みを含めると、指摘 1 件・該当箇所 2 か所（指摘 ID 2 件）です。", self.compose({"asset": "self", "findings": [{"n": 1}, fixed]})[1])
+
     def test_no_files_of_the_kind(self):
         """診断する種類のファイルが無くて packet が 0 件だった段は、「判定の記録なし」でなく、その理由を書く"""
         phases = {"static": {"planned": True, "packets": 0, "reason": None}, "config": {"planned": False, "packets": 0, "reason": None}, "deps": {"planned": True, "packets": 0, "reason": "not_in_areas"}}

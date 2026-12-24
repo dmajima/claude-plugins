@@ -879,7 +879,8 @@ class Report(sections.ReportSections):
         """件数の表の読み方（表の単位・直した物を含む全体の数・推定と判定不能の箇所の番号・表に入れていない受容と撤回）"""
         notes = ["表の数は、該当箇所の数です（1 つの指摘に、該当箇所が 2 か所以上あることがあります）。"]
         if self.groups:
-            notes.append("修正確認済みを含めると、指摘 %d 件・該当箇所 %d か所（指摘 ID %d 件）です。" % (len(self.groups), len(self.spots), len(self.listed)))
+            head = "修正確認済みを含めると、" if len(self.active_spots()) < len(self.spots) else ""
+            notes.append("%s指摘 %d 件・該当箇所 %d か所（指摘 ID %d 件）です。" % (head, len(self.groups), len(self.spots), len(self.listed)))
         tentative = [spot.number for spot in self.spots if findings_mod.has_waiting(spot)]
         if tentative:
             notes.append("推定の指摘がある該当箇所: %s。" % _numbers(tentative))
