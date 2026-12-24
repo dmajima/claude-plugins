@@ -7,8 +7,10 @@ import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { align, isElsewhere, mergeHits, pastOf } from '../../plugins/investigation/references/scripts/ledger/hits.mjs'
+import { openRepository } from '../../plugins/investigation/references/scripts/ledger/git.mjs'
 import { openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
 import { READING } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
+import { listFiles, prepare, runAll } from '../../plugins/investigation/references/scripts/ledger/scan.mjs'
 import { commit, handOn, open, project, put, result } from './helper.mjs'
 
 const v = n => ['s3cr', 'etValue', n].join(''), yml = value => `db:\n  user: shop\n  password: ${value}\n  pool: 5\n`
@@ -59,6 +61,24 @@ test('of a long line that is cut at another place the words of today are shown, 
   const shown = (one, other) => { const { hits } = mergeHits([old(one)], 'Q1', 'S2', undefined, [{ ...now, ...other }], pastOf({ memory })); assert.equal(hits.length, 1); return hits[0].text }
   // What a reviewer has seen stays, also when more of it is hidden by now. Older rules may have shown more than those of today.
   assert.deepEqual([shown({ seal: undefined }, { mark: 'm' }), shown(), shown({ file: '3:x' })], ['key: abc…', 'key: abc…', '…: **** def…'])
+})
+
+// The same line stands in every entry of a list. Whose verdict does each of them have, when entries come, go and change their order?
+test('a verdict stays with the entry in which its line stands', () => {
+  const lists = {
+    'a.json': rows => '{\n  "jobs": [\n' + rows.map(n => `    {\n      "name": "${n}",\n      "uses": "mailer",\n      "retries": 3\n    }`).join(',\n') + '\n  ]\n}\n', 'a.ini': rows => rows.map(n => `[${n}]\nuses = mailer\nretries = 3\n`).join('\n'), 'a.yml': rows => 'jobs:\n' + rows.map(n => `  - name: ${n}\n    uses: mailer\n    retries: 3\n`).join(''),
+    'a.js': rows => 'export const jobs = [\n' + rows.map(n => `  {\n    name: '${n}',\n    uses: 'mailer',\n    retries: 3\n  }`).join(',\n') + '\n]\n', 'a.sql': rows => rows.map(n => `CREATE PROCEDURE ${n}\nAS\nBEGIN\n  EXEC send 'mailer';\nEND\nGO\n`).join('\n'), 'a.xml': rows => '<jobs>\n' + rows.map(n => `  <job>\n    <name>${n}</name>\n    <uses>mailer</uses>\n  </job>`).join('\n') + '\n</jobs>\n', 'a.md': rows => '# Jobs\n\n' + rows.map(n => `## ${n}\n\nIt uses the mailer.\n`).join('\n')
+  }
+  const root = project(Object.fromEntries(Object.keys(lists).map(path => [path, 'x\n']))), repo = openRepository(root), find = (path, text) => { put(root, path, text); const listing = listFiles(repo); return runAll(repo, [prepare({ id: 'S1', q: 'Q1', find: 'mailer', in: [path] }, listing)], listing)[0].hits }
+  const then = ['Alpha', 'Bravo', 'Charlie'], entryOf = (write, rows, line) => rows.findLast(name => write(rows).split('\n').findIndex(row => row.includes(name)) < line)
+  for (const [path, write] of Object.entries(lists)) for (const [now, kept] of [[['Bravo', 'Charlie', 'Delta'], ['Bravo']], [['Charlie', 'Alpha', 'Bravo'], ['Alpha', 'Bravo']], [['Bravo', 'Charlie'], ['Bravo']], [['Delta', 'Alpha', 'Bravo', 'Charlie'], ['Alpha', 'Bravo']]]) {
+    const old = mergeHits([], 'Q1', 'S1', undefined, find(path, write(then)), pastOf()).hits; for (const hit of old) { const name = entryOf(write, then, hit.line); Object.assign(hit, name === 'Charlie' ? { as: 'out', reason: name } : { as: 'in', label: name }) }
+    // What was ruled out is judged again, because the rest of its file is another one.
+    const { hits } = mergeHits(old, 'Q1', 'S1', undefined, find(path, write(now)), pastOf()), seen = hits.map(hit => [entryOf(write, now, hit.line), hit.label ?? hit.reason ?? null]); assert.deepEqual(seen, now.map(name => [name, kept.includes(name) ? name : null]), `${path} ${now}`)
+  }
+  // An entry that was edited where it stands is still the same one. Without the marks of the entries, as an older version recorded them, nobody can say.
+  const write = lists['a.json'], edited = write(then).replace('"retries": 3', '"retries": 5'), again = isOld => { const old = mergeHits([], 'Q1', 'S1', undefined, find('a.json', write(then)), pastOf()).hits; old.forEach((hit, i) => { hit.as = 'in'; hit.label = then[i]; if (isOld) delete hit.unit }); return mergeHits(old, 'Q1', 'S1', undefined, find('a.json', edited), pastOf()).hits.map(hit => hit.label ?? null) }
+  assert.deepEqual([again(false), again(true)], [then, [null, null, null]])
 })
 
 test('what was ruled out is judged again at another place, and what belongs to the question only when it went into a remark or out of one', () => {

@@ -522,10 +522,18 @@ function outline(lines, path) {
   }
 
   // Many lines of a file stand under the same ones.
+  // Many lines stand in the same function, and it is sealed only once.
+  const units = new Map(), unitOf = (rows, options) => {
+    let sum = 0
+    for (const i of rows) sum = (Math.imul(sum, 31) + i) | 0
+    const key = [rows.length, rows[0], rows.at(-1), sum, Boolean(options?.raw)].join()
+    if (!units.has(key)) units.set(key, seal(rows, options))
+    return units.get(key)
+  }
   const seals = new Map(), sealed = text => { if (!seals.has(text)) seals.set(text, text && digest(mask(text, { path })).slice(0, 12)); return seals.get(text) }
   const all = lines.map((_, i) => i)
   return {
-    unit: (ats, options) => seal([...new Set(ats.flatMap(at => [...around(at)]))].sort((a, b) => a - b), options),
+    unit: (ats, options) => unitOf([...new Set(ats.flatMap(at => [...around(at)]))].sort((a, b) => a - b), options),
     rest: once(() => seal(all, { isWhole: true })), whole: once(() => digest(hidden().join('\n')).slice(0, 12)), isVeiled: once(() => hidden().some((line, i) => line !== lines[i] || (isEnv && line.includes(HIDDEN)))),
     heads(at) {
       if (!papers.has(kind)) return chainOf(at).map(({ from }) => from)
