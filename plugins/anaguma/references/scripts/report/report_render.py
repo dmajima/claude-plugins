@@ -50,7 +50,7 @@ from report import consequences, grouping, local_paths, mask, parts, report_html
 from report.parts import count_of as _count
 from report.parts import dict_of as _dict
 from report.parts import join_text as _join
-from report.sections import AREA_LABELS, ASSET_LABELS, CUSTOMER_DYNAMIC_LINE, CVSS_LEGEND, MANUAL_NOTE, NOT_REVIEWED_RELEASE, OUT_OF_SCOPE_RESULT, REPORT_ONLY_LABEL  # noqa: F401（CVSS_LEGEND は試験が読む）
+from report.sections import AREA_LABELS, CUSTOMER_DYNAMIC_LINE, CVSS_LEGEND, MANUAL_NOTE, NOT_REVIEWED_RELEASE, OUT_OF_SCOPE_RESULT, REPORT_ONLY_LABEL  # noqa: F401（CVSS_LEGEND は試験が読む）
 from runlog import run_log
 from scope import consent as consent_mod
 from scope import plan as plan_mod
@@ -110,13 +110,6 @@ STATE_COLUMNS = ("open", "fix_pending", "fixed", "accepted")
 LISTED_STATES = ("open", "fix_pending", "fixed")
 ACTIVE_STATES = grouping.ACTIVE_STATES
 CONTRACT_ITEMS = ("個人データの扱い", "契約終了時の返却と削除")  # scope/consent.py の contract_warnings の項目名
-VERSION_ASSETS = (
-    ("viewpoints", "観点表"),
-    ("standards", "基準対応"),
-    ("compromised", "既知の侵害版の一覧"),
-    ("dynamic-classes", "動的確認のクラス表"),
-    ("sources", "出典一覧"),
-)
 
 # ---- 固定の文（固定文の ID を持たない、本モジュールの決まった言い回し）----
 
@@ -180,24 +173,6 @@ def _entry(deps, run_id):
     if not isinstance(entry, str) or any(ch in entry for ch in _ENTRY_FORBIDDEN) or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in entry):
         return None
     return entry
-
-
-def _asset_versions():
-    out = []
-    for name, label in VERSION_ASSETS:
-        try:
-            doc = knowledge.load(name)
-        except BBError:
-            out.append((label, "読めません"))
-            continue
-        version = doc.get("asset_version")
-        text = str(version) if version not in (None, "") else "版の記載なし"
-        if isinstance(doc.get("last_updated"), str) and doc["last_updated"]:
-            text += "（%s）" % doc["last_updated"]
-        if name == "compromised" and isinstance(doc.get("entries"), list):
-            text += "・%d 件" % len(doc["entries"])  # 持ち主の判定で「使う」となった項目だけ（0 件のときは実施概要に注記）
-        out.append((label, text))
-    return out
 
 
 def _compromised_count():
@@ -321,11 +296,9 @@ def collect(deps, run_id):
         "freshness": refresh_scan.freshness_summary(today),
         "viewpoints": knowledge.items("viewpoints"),
         "sources": sources,
-        "asset_versions": _asset_versions(),
         "compromised_count": _compromised_count(),
         "decision_notices": list(table.notices),
         "decision_status": table.status,
-        "plugin_version": paths.plugin_version(),
         "previous_report": previous,
         # 前回の報告書を指す文（実行 ID と、置き場所のフォルダとファイルの名前）
         "previous_label": outputs.report_label(ctx.target_dir, previous) if previous else None,
@@ -421,9 +394,6 @@ class Report(sections.ReportSections):
 
     def local_date(self, text):
         return findings_mod.local_date(text, self.tz)
-
-    def asset_label(self, asset_class):
-        return ASSET_LABELS.get(asset_class or self.m["asset_class"], "記録なし")
 
     def _what(self, code):
         return self.book.get(code)["what"]
@@ -1056,9 +1026,8 @@ class Report(sections.ReportSections):
         return name
 
     def meta_line(self):
-        return "対象: %s・資産の区分: %s・実行: %s（%s）・作成: %s" % (
+        return "対象: %s・実行: %s（%s）・作成: %s" % (
             mask.inline(self.display_name()),
-            self.asset_label(None),
             self.m["run_id"],
             self.mode_text(),
             self.created_text(),

@@ -58,7 +58,7 @@ SECTIONS = ("# 診断の報告書（詳細）", "## 冒頭の注記", "## 1 要�
 SUMMARY_FT = ("FT-F2", "FT-R1", "FT-R2", "FT-C1", "FT-C2", "FT-C3")
 # 表の見出し（初めの 2 列）→ 省略しない列。ほかの列と、ここに無い表のセルは 40 字以内
 UNCUT_COLUMNS = {
-    ("番号", "指摘と該当箇所"): 1, ("項目", "内容"): 1, ("ID", "観点・助言"): 1, ("ID", "題名"): 1, ("観点 ID", "観点"): 1, ("用語", "意味"): 1, ("項目", "版"): 1,
+    ("番号", "指摘と該当箇所"): 1, ("項目", "内容"): 1, ("ID", "観点・助言"): 1, ("ID", "題名"): 1, ("観点 ID", "観点"): 1, ("用語", "意味"): 1,
 }
 DETAIL_FT = ("FT-F1", "FT-R1", "FT-R2", "FT-C1", "FT-C2", "FT-C3", "FT-D1", "FT-D2", "FT-D3", "FT-D4")
 # 総合判定の語（固定文 FT-C1 の「安全の証明ではありません」や、IPA の資料名の「安全な〜」は判定の語ではない）
@@ -407,13 +407,20 @@ class RenderTable(unittest.TestCase):
         if listed:
             self.assertIn(fixedtext.get("FT-E1"), detail)
             self.assertIn(fixedtext.get("FT-E2"), detail)
-            self.assertIn("| 資産の区分 |", detail)
             self.assertIn("| 確度 |", detail)
             facts = envelope["data"]["facts"]
             self.assertEqual(facts["findings"], len(listed))
             self.assertEqual(len(re.findall(r"(?m)^### 指摘 [0-9]+ ", detail)), facts["groups"])
             self.assertEqual(len(re.findall(r"(?m)^##### [0-9]+-[0-9]+ ", detail)), facts["spots"])
         self.assertEqual(envelope["data"]["masked"], mask.count_markers(summary) + mask.count_markers(detail))
+        # 資産の区分と、プラグイン・資料の版は、報告書に書かない。Claude Code の版は、詳細の検査の記録にだけ残す（顧客に渡す HTML には書かない）
+        page = "".join(rsupport.read_page(read_page(envelope)).text)
+        for text in (summary, detail, page):
+            for absent in ("資産の区分", "資産区分", "プラグインの版", "参照資料の版"):
+                self.assertNotIn(absent, text)
+        self.assertRegex(detail, "(?m)^- 検査の状態: フック.*・Claude Code .+。")
+        self.assertRegex(page, "検査の状態: フック[^。]+・権限モード[^。・]+。")
+        self.assertNotRegex(page, "Claude Code (?:[0-9]|版不明)")
         self.check_page(fixture, envelope, listed)
         return summary, detail
 

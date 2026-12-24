@@ -57,9 +57,8 @@ def section(detail, heading):
 
 
 def reference_lines(text):
-    """参照資料の確認日と状態の行（参照資料の版の行を除く）"""
-    return [line for line in text.split("\n")
-            if "最も古い確認日" in line or (line.startswith("- 参照資料") and not line.startswith("- 参照資料の版: "))]
+    """参照資料の確認日と状態の行"""
+    return [line for line in text.split("\n") if "最も古い確認日" in line or line.startswith("- 参照資料")]
 
 
 class ReferenceText(unittest.TestCase):

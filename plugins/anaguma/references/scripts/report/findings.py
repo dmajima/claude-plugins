@@ -506,13 +506,11 @@ class FindingContent(object):
         viewpoints, standards = self.references(group)
         refs = viewpoints + standards
         shown = refs[:REFS_SHOWN] + (["ほか %d 件" % (len(refs) - REFS_SHOWN)] if len(refs) > REFS_SHOWN else [])
-        assets = _distinct(self.r.asset_label(view["finding"].get("asset_class")) for view in group.views)
         rows = [
             ("該当箇所", "%d か所（%s）" % (len(spots), spots[0].number if len(spots) == 1 else "%s〜%s" % (spots[0].number, spots[-1].number))),
             ("重大度", level),
             ("確度", confidence),
             ("状態", tally([state_of(spot.views) for spot in spots], lambda state: STATE_LABELS.get(state, state), _STATE_ORDER)),
-            ("資産の区分", _join(assets)),
             ("観点と基準", _join(shown)),
         ]
         raised = _distinct(

@@ -3,7 +3,7 @@
 #   指摘 0 件・全件判定不能（関数の改名で静的の再検査が判定不能）・顧客の資産・対象を cwd にした非対話（固定文 K）
 # - 期待（共通）: 総合判定の語（PASS・OK・安全・問題なし）が 0。取扱注意（FT-F1・F2）・調べていない範囲（FT-R1・R2）・
 #   読み方（FT-C1〜C3）は固定文の正本と逐語。詳細は 7 部構成。要約にコード・パス・再現手順が無い。網羅の状況の行がある。
-#   各指摘に資産の区分と確度（推定は「人の確認の前に是正要求へ使わない」）
+#   各指摘に確度（推定は「人の確認の前に是正要求へ使わない」）
 # - 顧客の資産: 両ファイルのヘッダに顧客名・承諾の参照・期間、本文にローカルの絶対パスが無く、詳細に提出前の確認（FT-L・
 #   3 項目・確認者の役割と日付の記入欄）
 # - AC-42: 観点表に項目を足す・消すと、足した項目は「未実施（判定の記録なし）」で行があり、消した項目の判定の記録は「観点表に無い
@@ -30,7 +30,6 @@ import tree_testlib as tl  # noqa: E402
 from core import fixedtext, knowledge, safe_io  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
 from ledger import state_map  # noqa: E402
-from report import report_render  # noqa: E402
 
 PARTS = ["## 1 要約", "## 2 実施概要", "## 3 指摘一覧", "## 4 指摘詳細", "## 5 網羅の状況", "## 6 撤回・受容", "## 7 付録"]
 SUMMARY_FT = ("FT-F2", "FT-R1", "FT-R2", "FT-C1", "FT-C2", "FT-C3")
@@ -108,12 +107,11 @@ class ReportChecks(object):
         for rel in TARGET_FILES:
             self.assertNotIn(rel, summary, "要約に対象のパス " + rel)
         self.assertNotIn(safe_io.to_slash(flow.target), summary)
-        # 各指摘に資産の区分と確度
+        # 各指摘に確度
         for finding_id, finding in flow.findings().items():
-            # 親の見出し表（資産の区分・確度）と、該当箇所の表のその ID の行の確度
+            # 親の見出し表の確度と、該当箇所の表のその ID の行の確度
             row = detail.index("\n| %s |" % finding_id)
             block = detail[detail.rindex("\n### 指摘 ", 0, row):row]
-            self.assertRegex(block, r"\| 資産の区分 \| [^|]+ \|")
             match = re.search(r"\| 確度 \| ([^|]+) \|", block)
             self.assertIsNotNone(match, finding_id)
             cells = [cell.strip() for cell in detail[row + 1:detail.index("\n", row + 1)].strip("|").split(" | ")]
@@ -184,7 +182,7 @@ class ReportShapes(ReportChecks, unittest.TestCase):
                 self.assertIsNone(ABSOLUTE.search(text), "%s にローカルの絶対パス: %r" % (name, ABSOLUTE.search(text)))
                 for root in (flow.sb.root, flow.sb.home, flow.target):
                     self.assertNotIn(safe_io.to_slash(root), safe_io.to_slash(text))
-            self.assertIn("| 資産の区分 | %s |" % report_render.ASSET_LABELS["customer"], detail)
+            self.assertNotIn("資産の区分", detail)
         finally:
             flow.close()
 

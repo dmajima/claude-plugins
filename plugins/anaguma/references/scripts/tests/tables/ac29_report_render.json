@@ -20,7 +20,7 @@
   {"id": "ac29r-003", "input": {"asset": "customer", "consent": {"selected": ["ai"]}, "findings": [{"n": 1}, {"n": 2, "confidence": "tentative", "level": "low"}]}, "expect": {
     "summary_has": ["- 顧客: 株式会社テスト顧客（承諾の記録あり）"],
     "summary_lacks": ["FTW:個人データの扱い・契約終了時の返却と削除"],
-    "detail_has": ["FTW:個人データの扱い・契約終了時の返却と削除", "## 顧客と承諾", "- 承諾の参照: 契約書 第 12 号", "- 承諾の記録: 2026-11-23 に記録。期間は承諾書で確かめてください", "- 承諾者の役割: 顧客のアクセス管理者・承諾書を確かめた者の役割: 受託側（利用者）", "## 提出前の確認", "- [ ] 確度が「推定」の指摘の扱い（推定 1 件）", "- [ ] 取扱注意の表示と共有先", "- 確認者の役割: （記入）", "- 確認日: （記入）", "契約の未確認の項目 2 件（個人データの扱い・契約終了時の返却と削除）", "| 資産の区分 | 受託開発先の顧客の資産 |"],
+    "detail_has": ["FTW:個人データの扱い・契約終了時の返却と削除", "## 顧客と承諾", "- 承諾の参照: 契約書 第 12 号", "- 承諾の記録: 2026-11-23 に記録。期間は承諾書で確かめてください", "- 承諾者の役割: 顧客のアクセス管理者・承諾書を確かめた者の役割: 受託側（利用者）", "## 提出前の確認", "- [ ] 確度が「推定」の指摘の扱い（推定 1 件）", "- [ ] 取扱注意の表示と共有先", "- 確認者の役割: （記入）", "- 確認日: （記入）", "契約の未確認の項目 2 件（個人データの扱い・契約終了時の返却と削除）"],
     "detail_ft": ["FT-L", "FT-D4"],
     "display_has": ["提出前の確認:", "FT:FT-L", "- 確認者の役割と確認日を記録してください（質問はしません）", "FTW:個人データの扱い・契約終了時の返却と削除"]}},
   {"id": "ac29r-004", "input": {"asset": "customer", "consent": {"selected": ["ai", "personal", "return"]}, "findings": [{"n": 1}]}, "expect": {
@@ -121,7 +121,7 @@
   {"id": "ac29r-014", "input": {"asset": "company", "hook": "confirmed", "findings": [{"n": 1, "confidence": "tentative"}], "tmp": {"preflight": {"report_notes": ["FT-K1"], "client_version": "2.1.317", "b2": {"line": "検査の状態: フック有効・権限モードdefault・Claude Code 2.1.317。"}}}}, "expect": {
     "summary_has": ["FT:FT-K1"],
     "summary_lacks": ["フック未稼働", "FT:FT-K2"],
-    "detail_has": ["- 検査の状態: フック有効・権限モードdefault・Claude Code 2.1.317。", "- 版: プラグイン", "| Claude Code | 2.1.317 |", "| 確度 | 推定（人の確認の前に是正要求へ使わない） |"]}},
+    "detail_has": ["- 検査の状態: フック有効・権限モードdefault・Claude Code 2.1.317。", "| 確度 | 推定（人の確認の前に是正要求へ使わない） |"]}},
   {"id": "ac29r-015", "input": {"asset": "self", "hook": "confirmed", "events": [{"name": "ledger_ingest", "coverage_all": "clean"}]}, "expect": {
     "summary_has": ["- 網羅の状況: 完了", "判定できたのは 59 項目です（対象外 28。", "提言の元になる確認済みの指摘は 0 件です"],
     "summary_lacks": ["調べていない（", "未実施の観点"],
@@ -140,13 +140,11 @@
       "- EPSS: 0.5（パーセンタイル 0.999・スコアの日付 2026-11-21・FIRST と Empirical Security）",
       "- EPSS（FIRST と Empirical Security）: スコアの日付 2026-11-20 〜 2026-11-21・モデルの版 v2026.06.15",
       "- CVSS（照会元の値・FIRST の仕様・未検算）: 4.0 CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N（スコア 9.3",
-      "既知の侵害版の一覧 0.1.0（2026-12-22）・5 件",
+      "- 既知の侵害版の一覧: 5 件（名前と版で照合した項目の数。一致が無いことは、侵害版が無いことを意味しません）",
       "- SRC-IPA-ASW: IPA「安全なウェブサイトの作り方」改訂第 7 版 https://www.ipa.go.jp/security/vuln/websecurity/about.html ・提供者 IPA・版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）・確認日 2026-11-22",
       "- SRC-EPSS: FIRST EPSS（API・日次 CSV） https://www.first.org/epss/ ・提供者 FIRST / Empirical Security・版 ",
       "- SRC-CISA-KEV: CISA Known Exploited Vulnerabilities Catalog（JSON フィード） https://www.cisa.gov/known-exploited-vulnerabilities-catalog ・提供者 CISA・版 ",
-      "| 資産の区分 | 自分または自社の資産 |",
-      "（資産の区分: 自分または自社の資産）",
       "（本プラグインの基準 高・露出 ",
       "決定表による（本プラグインの基準（影響と前提条件）による自己評価）"],
-    "detail_lacks": ["利用条件の全文", "terms_ok", "健康診断", "| 資産の区分 | 自身 |", "- 既知の侵害版の一覧: 0 件"]}}
+    "detail_lacks": ["利用条件の全文", "terms_ok", "健康診断", "- 既知の侵害版の一覧: 0 件"]}}
 ]}

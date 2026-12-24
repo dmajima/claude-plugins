@@ -273,7 +273,7 @@ class Page(object):
         r = self.r
         m = r.m
         mode = r.mode_text()
-        rows = [("対象", r.display_name()), ("対象の版", r.revision_text()), ("資産の区分", r.asset_label(None))]
+        rows = [("対象", r.display_name()), ("対象の版", r.revision_text())]
         if r.customer:
             rows += [("顧客", r.customer["name"]), ("承諾の参照", r.customer["document_ref"]), ("承諾の記録", r.customer["recorded_day"])]
         rows += [("実行", mode), ("作成", r.created_text()), ("実行 ID", m["run_id"])]
@@ -535,7 +535,7 @@ class Page(object):
     def _appendix(self):
         r = self.r
         return '<h3>実施概要</h3>%s<h3>重大度・確度・伏せた値の見方</h3>%s<div class="sources">%s</div>' % (
-            self._list(r.overview_items()),
+            self._list(r.overview_items(versions=False)),
             self._list(r.legend_items()),
             self._flow(r.appendix_items()),
         )

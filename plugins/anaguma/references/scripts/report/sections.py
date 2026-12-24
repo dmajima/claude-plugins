@@ -26,8 +26,6 @@ from runlog import run_log
 from scope import consent as consent_mod
 from scope import plan as plan_mod
 
-# 資産の区分の表示名（画面の区分の名〔scope/ask.py の選択肢の label〕にそろえる。company は self と同じ区分の名）
-ASSET_LABELS = {"self": "自分または自社の資産", "company": "自分または自社の資産", "customer": "受託開発先の顧客の資産"}
 # 顧客の資産の網羅の行（audit と retest の両方。版を約束しない形）。詳細の 5 部の 3 要素の影響は、一覧が
 # null なので場面の文（retest は計画〔B14〕と同じ scope/consent.py の文、audit は下の文）
 CUSTOMER_DYNAMIC_LINE = "顧客の環境への動的確認（要求を送る確かめ）: この版では未対応"
@@ -43,6 +41,7 @@ IPA_SOURCE_NOTE = "IPA の資料（資料名・URL は上の一覧）を基に�
 # 既知の侵害版の一覧が 0 件のときの注記（読めた一覧に項目が無いときだけ、依存を診断した実行の実施概要に添える）
 COMPROMISED_EMPTY_NOTE = ("既知の侵害版の一覧: 0 件（この版は名前と版で照合する項目を持ちません。依存の勧告の照会〔OSV。悪性のパッケージの記録を含む〕は"
                           "別に行っており、0 件は侵害版が無いことを意味しません）")
+COMPROMISED_NOTE = "既知の侵害版の一覧: %d 件（名前と版で照合した項目の数。一致が無いことは、侵害版が無いことを意味しません）"
 CVSS_LEGEND = "この版は CVSS の自己評価を出しません"
 DETECTION_NOTE = "秘密と個人情報の検出は既知の形式に限ります。形式の外の値は伏せられないことがあります"  # evidence/masking.md
 PENDING_FILES_SHOWN = 10  # 取り込みの終わっていない packet のファイルの表示の上限（残りは件数）
@@ -66,6 +65,7 @@ TERMS = (
 )
 
 
+_CLIENT = re.compile("・Claude Code [^。・]*")  # 検査の状態の行（FT-B2）の中の、版の部分
 _COMMIT = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 
 
@@ -212,7 +212,8 @@ class ReportSections(object):
 
     # ---- 実施概要 ----
 
-    def overview_items(self):
+    def overview_items(self, versions=True):
+        """実施概要の行。versions=False は、検査の状態の行から Claude Code の版を外す（顧客に渡す HTML。道具の版は書かない）"""
         m = self.m
         cov = self.coverage
         if m["report_only"]:
@@ -228,14 +229,14 @@ class ReportSections(object):
                 break
         began = local_time(jsonio.parse_iso_utc(start), self.tz) if jsonio.is_time(start) else "開始の記録なし"
         items = [
-            Field("対象", "%s（資産の区分: %s）" % (self.display_name(), ASSET_LABELS.get(m["asset_class"], "記録なし"))),
+            Field("対象", self.display_name()),
             Field("対象の版", self.revision_text()),
             Field("診断の種類", kinds),
             Field("道具", TOOLS_TEXT),
             Field("外部照会の内訳", self.intel_text()),
             Field("期間", "%s 〜 %s" % (began, local_time(m["now"], self.tz))),
             Field("対話・非対話", run_log.ATTENDED_LABELS.get(m["attended"], "判定不能")),
-            Text(self.b2_line()),
+            Text(self.b2_line() if versions else _CLIENT.sub("", self.b2_line())),
             Text(self.permission_text()),
         ]
         collation = m["collation"]
@@ -248,14 +249,14 @@ class ReportSections(object):
             items.append(Text("調べたファイルの記録がありません（%s）" % ("読めません" if m["tmp_status"]["inventory"] == "invalid" else "この実行では作っていません")))
         items += [
             Field("誤検知の測定", BENCH_NOTE),
-            Field("版", "プラグイン %s・Claude Code %s" % (m["plugin_version"], self.client_version())),
-            Field("参照資料の版", _join("%s %s" % (label, text) for label, text in m["asset_versions"])),
             Text(reference_dates_text(m["freshness"])),
         ]
-        # 侵害版の一覧が 0 件のとき、依存を診断した実行では 0 件の意味を添える（依存の勧告の照会は別に働く）
+        # 依存を診断した実行では、照合に使った侵害版の一覧の件数を出し、一致しないことの意味を添える（依存の勧告の照会は別に働く）
         deps_run = "deps" in (m["args"].get("areas") or []) or isinstance(m["tmp"]["intel_results"], dict)
         if m.get("compromised_count") == 0 and deps_run:
             items.append(Text(COMPROMISED_EMPTY_NOTE))
+        elif m.get("compromised_count") and deps_run:
+            items.append(Text(COMPROMISED_NOTE % m["compromised_count"]))
         return items
 
     @staticmethod
@@ -592,12 +593,8 @@ class ReportSections(object):
     # ---- 付録 ----
 
     def appendix_items(self):
-        versions = [("プラグイン", self.m["plugin_version"]), ("Claude Code", self.client_version())] + list(self.m["asset_versions"])
-        if self.m["decision_status"] == "draft":
-            versions.append(("重大度の決定表", "目安（値は見直しの途中）"))
         items = [Text(fixedtext.get(ft)) for ft in ("FT-D1", "FT-D2", "FT-D3", "FT-D4")]
         items += [Heading("用語"), Table(("用語", "意味"), list(TERMS), (1,))]
-        items += [Heading("版"), Table(("項目", "版"), versions, (1,))]
         return items + [Heading("出典とデータ源")] + self.source_items()
 
     def _used_source_ids(self):
