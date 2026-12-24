@@ -8,7 +8,7 @@ const QUOTED = R`(?:[@$]{1,2}|[rubfln]{1,2})?(?<q>["'\x60])(?<value>(?:\\.|(?!\k
 
 // ---- Side by side in any text: password = "…", "password": "…", const password: string = "…", setPassword("…"), storePassword '…'
 const beside = [
-  rule(NAME + R`(?:["'\])]*\s*(?::\s*[&*]?[A-Za-z][\w.<>[\]|?]{0,40}\s*|\{[^{}\n]{0,80}\}\s*)?(?:=>|:=|[?+|]{0,2}=|!?={2,3}|:|\|\||\?\?|\bor\b)\s*|\s+(?:as\s+)?string\s*=\s*)` + QUOTED), rule(R`(?<![\w.$@-])(?!pass\b)(?<name>[\w.$@-]{1,200})(?:\s*\(\s*|[ \t]+)` + QUOTED),
+  rule(NAME + R`(?:["'\])]*\s*(?::\s*[&*]?[A-Za-z][\w.<>[\]|?]{0,40}\s*|\{[^{}\n]{0,80}\}\s*)?(?:=>|:=|[?+|]{0,2}=|!?={2,3}|:|\|\||\?\?|\bor\b)\s*|\s+(?:as\s+)?string\s*=\s*)` + QUOTED), rule(R`(?<![\w.$@-])(?!pass\b)(?<name>[\w.$@-]{0,199}[\w$@-])(?:\s*\(\s*|[ \t]+)` + QUOTED),
   // Handed to a function beside its name, and compared: define('DB_PASSWORD', '…'), headers.set("X-Api-Key", "…"), password.equals("…")
   rule(R`(?:\b|_)(?:define|(?:get|set|put)?_?env(?:iron(?:ment)?(?:\.get|variable)?)?|get\w*|set\w*|add\w*|put|fetch|append|header)\s*\(\s*["'](?<name>[\w.-]{1,200})["']\s*,\s*` + QUOTED), rule(R`(?<![\w.$@-])(?<name>[\w.$@-]{1,200}?)\.(?:equals\w*|compareTo\w*)\s*\(\s*` + QUOTED),
   // What to take when nothing is given: getenv("DB_PASSWORD") ?: "…", .unwrap_or("…"), .orElse("…"), default="…", | default('…'), fetch("DB_PASSWORD") { "…" }
@@ -46,7 +46,7 @@ const memo = [rule(R`^[ \t\u3000]*(?:[・■●◆○*-][ \t\u3000]*)?` + SPOKEN
 const reported = rule(NAME + R`\s*[:=：＝]\s*(?<value>[^\s"',;&]+)`), encoded = rule(R`(?<![\w.$-])(?<name>[\w.-]{1,200})%3D(?<value>[^\s%&"']+)`)
 // ---- In sentences. "The password is wrong" and 「パスワードは必須です」 tell nothing. Where a sentence can only mean the value, any word is one. Elsewhere it must look generated.
 // "cannot pass it to …"
-const TWO = R`(?:(?:api|access|secret|private|client|account|signing|encryption|shared|master)[ ])?`, VERBLESS = R`(?<![\w.$@-])(?!pass\b)(?<name>${TWO}[\w.$@-]{1,200})`
+const TWO = R`(?:(?:api|access|secret|private|client|account|signing|encryption|shared|master)[ ])?`, VERBLESS = R`(?<![\w.$@-])(?!pass\b)(?<name>${TWO}[\w.$@-]{0,199}[\w$@-])`
 const LINK = R`(?:\s+(?:hash|value|is|was|to|now|set|changed|reset|has|been|be|as))`, WHOSE = R`(?:\s+(?:hash|value|is|was|to|now|set|changed|reset|has|been|be|as|(?:for|of|on)\s+(?:(?:the|this|user|account|login)\s+)?[^\s"'\x60=:,;]{1,60}))`
 const certain = [rule(SPOKEN + R`(?:は|が)[、,]?\s*["'\x60「]?(?<value>[!-~]{4,200}?)(?=["'\x60」]?\s*(?:です|でした|である|だった|だ(?:。|$)))`), rule(SPOKEN + R`を\s*["'\x60「]?(?<value>[!-~]{4,200}?)(?=["'\x60」]?\s*(?:に|へ)\s*(?:変|更新|リセット|戻|差し替え|置き換え))`), rule(VERBLESS + LINK + R`{1,6}\s+(?=${QUOTED})`), rule(SPOKEN + R`\s*["'「](?<value>[!-~]{4,200}?)(?=["'」])`), rule(SPOKEN + R`\s*\x60(?<value>[^\s\x60._()\x80-\uffff]{4,200})(?=\x60)`)]
 const likely = [rule(VERBLESS + WHOSE + R`{0,6}\s+(?=["'\x60]?(?<value>[^\s"'\x60,;()<>]{6,200})(?![\w(]))`), rule(SPOKEN + R`(?:は|が|を)?\s*["'\x60「]?(?<value>[^\s"'\x60\x80-\uffff]{6,200})`)]
@@ -149,7 +149,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
       const past = { end: 0 }
       for (const { groups, indices } of walk(one, part, past)) {
         const [from, to] = indices.groups.value, value = groups.value.trim()
-        if (!isSecret(level ?? Math.min(most, weigh(groups.name, value)), value, soft)) continue
+        if (!isSecret(level ?? Math.min(most, weigh(groups.name, value)), value, soft) || isRound(part, indices.groups.name?.[0] ?? 0, groups.name)) continue
         // Hidden here, but no reason to hide them elsewhere: "credentials: shop-prod-profile" names an account.
         if (tied && level === undefined && weigh(groups.name, value) < 3 && /[-_.:/]/.test(value) && isWords(value, 1)) continue
         add(offset + from, part.slice(from, whole ? endOf(part, from, to, groups.open) : to))
@@ -290,8 +290,9 @@ function made(part, offset, add) {
   for (const { 0: piece, index } of part.matchAll(token)) { const lead = /^[-+*/\\.@$]*/.exec(piece)[0].length; if (looksMade(piece.slice(lead))) add(offset + index + lead, piece.slice(lead)) }
 }
 const quoted = row => [...row.matchAll(/(?<q>["'`])(?<text>(?:\\.|(?!\k<q>)[^\\])+)\k<q>/dg)].map(({ groups, indices }) => [indices.groups.text[0], groups.text])
+// "pass" alone tells too little here: "PASS src/order.test.js", "The tests pass. …"
 function nearName(row, offset, add, { whole }) {
-  if (![...row.matchAll(/[\w.$@-]{2,200}|[^\s\x00-\x7f]{2,40}/g)].some(({ 0: name }) => name !== 'pass' && name.split('.').some(secrecy))) return
+  if (![...row.matchAll(/[\w.$@-]{2,200}|[^\s\x00-\x7f]{2,40}/g)].some(({ 0: name }) => !/^pass\.*$/i.test(name) && name.split('.').some(secrecy))) return
   if (whole) made(row, offset, add)
   // A password may hold the signs that part words.
   else for (const [start, part] of quoted(row)) if (/^[^\s=:/]{8,64}$/.test(part) && looksMade(part)) add(offset + start, part); else made(part, offset + start, add)
@@ -306,12 +307,14 @@ function underName(rows, i, starts, add, { isBare }) {
   for (let k = i + 1; k < rows.length && k <= i + 200 && /^\s*(?:-\s+|["'`])/.test(rows[k]); k++) { each(rows[k], starts[k]); made(rows[k], starts[k], add) }
 }
 
+// "In the second pass: `bind2` …" speaks of a round.
+const isRound = (text, at, name) => /^pass$/i.test(name) && /\b(?:first|second|third|fourth|last|final|next|each|every|one|two|single|another|initial|extra) $/i.test(text.slice(Math.max(0, at - 10), at))
 function inSentence(row, offset, add, { code = false, page = false } = {}) {
   for (const { groups, indices } of row.matchAll(sentence)) {
     // On a page the next tag ends the value.
     const [from, to] = indices.groups.value, value = (page ? groups.value.split('<')[0] : groups.value).replace(/(?:\*\/|-->|[;,.])+$/, ''), end = groups.open || !/^[*_]/.test(row.slice(to)) ? endOf(row, from, to, groups.open) : to
     // "id/password: name/…" is told apart elsewhere, and "*name" is a reference of YAML.
-    if ((row[indices.groups.name[0] - 1] === '/' && value.includes('/')) || (code && (row[from - 1] === '*' || /^["']/.test(value)))) continue
+    if (isRound(row, indices.groups.name[0], groups.name) || (row[indices.groups.name[0] - 1] === '/' && value.includes('/')) || (code && (row[from - 1] === '*' || /^["']/.test(value)))) continue
     // In a line of code that somebody has switched off, a call or a member of something is no value.
     if (code && (/[()]/.test(value) || /^[a-z_$][\w$]*(?:\.[\w$]+)+$/i.test(value) || (!looksMade(value) && (/\s/.test(groups.sign) && /=/.test(groups.sign))))) continue
     if (isSecret(groups.name === 'pass' ? 1 : weigh(groups.name, value), value, 'code') && (groups.end !== undefined || looksMade(value))) add(offset + from, code ? value : row.slice(from, end))

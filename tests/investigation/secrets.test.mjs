@@ -65,6 +65,12 @@ test('lists of passwords, memos and requests hide every value, and a table of ty
   leaves([['a.md', '| Parameter | Type |\n| --- | --- |\n| @P@ | SecureString |\n| @T@ | Uint8Array |'], ['a.md', '| 列 | 型 | 必須 |\n|---|---|---|\n| @P@ | VARCHAR2(255) | YES |'], ['a.py', '@S@s = (variables.get(name, "") for name in SECRETS)'], ['a.py', '@S@s = [item for item, compiled in found]'], ['a.sh', 'curl -H "Authorization: Bearer $TOKEN" https://x.example/'], ['a.js', 'headers.Authorization = `Bearer ${token}`'], ['a.yml', '@T@s: [read, write]'], ['a.txt', 'パスワード string\nパスワード VARCHAR(20)']])
 })
 
+test('a name in the next sentence, in a round of a program and in a report of tests stays readable', () => {
+  for (const path of ['a.md', 'a.txt', 'a.yml', 'a.log', 'a.js', 'a.py', 'a.sh']) leaves(['All tests must pass. `runAll2` starts them.', 'an empty list must never pass. `p0NoTests` lists the rules', 'It checks the @P@. `login2` asks for it.', 'Every request needs a @T@. `getUser1` reads it.', 'In the second pass: `bind2x` finds the names', 'PASS src/order/a1B2c3.test.js', 'PASS\tsrc/order/a1B2c3.test.js\t0.3s', '@P@は必須です。`login2` を呼びます。'].map(row => [path, (path === 'a.js' ? '// ' : /py|sh|yml/.test(path) ? '# ' : '') + row]))
+  // The end of a sentence does not hide a value that stands in its own.
+  hides([['a.md', 'The @P@ is `@V@`. `login2` asks for it.'], ['a.md', 'The pass: `@V@`'], ['a.txt', 'PASS: @V@']])
+})
+
 test('notes about a login hide the word that they give away', () => {
   hides([['a.txt', 'DB @P@: @V@\n'], ['memo', 'DB @P@ = @V@\n'], ['a.log', '管理画面 @P@: @V@\n'], ['a.txt', '「@P@: @V@」\n'], ['a.txt', 'Staging @P@: @V@ (since May)\n'], ['a.txt', '@P@(staging): @V@\n'], ['a.txt', '1) @P@: @V@\n'], ['a.md', 'key/@S@: @V@\n'], ['memo', 'パスワードは @V@ です\n']])
   leaves([['a.txt', 'src/auth/@T@: JwtParser'], ['a.md', 'docs/@P@: Overview of the rules'], ['a.log', 'Reset @P@: see the wiki'], ['a.txt', 'Password policy: 12 letters'], ['a.yml', '@P@: *shared'], ['a.txt', 'Enter @P@:']])
