@@ -2,12 +2,14 @@
 import { readdirSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { assert, gitAt, openFiles, toJson } from './project-files.mjs'
+import { assert, gitAt, openFiles, toJson, visible } from './project-files.mjs'
 import { countProduct, splitChanges } from './screens/drift.mjs'
 import { describe, ignoredBy, inspect, summary } from './screens/inspect.mjs'
 import { registryFile } from './screens/registry.mjs'
 import { checkBaseline, parseState, specVersion, stateFile as state } from './sync-state.mjs'
 
+// The history can be such that Git never ends. Five minutes are far more than any other one takes.
+const patience = 5 * 60 * 1000
 const project = '.agent/project.md'
 const refs = '.agent/references'
 // The folders that every harness has. The optional ones (requirements/ and design/) are not listed.
@@ -118,7 +120,9 @@ function run() {
   // Nothing is fetched here, so a partial clone may lack registries of the past, or the trees of its history.
   const lacking = new Set()
   function history(ask) {
-    try { return ask(git, baseline, head, lacking) } catch (error) {
+    try { return ask(gitAt(root, Date.now() + patience), baseline, head, lacking) } catch (error) {
+      assert(error.code !== 'ETIMEDOUT', 'Git did not finish with the history since the baseline in ' + patience / 1000 +
+        ' seconds. Nothing was changed. Look at what the commits since then have added before trying again')
       assert(error.stderr === undefined || git.ask('', 'config', '--get-regexp', '^remote\\..*\\.promisor$').status !== 0,
         'This partial clone lacks a part of the history, and nothing is fetched by itself. Nothing was changed. ' +
         'The recovery steps are in section 2.3 of references/sync-spec.md')
@@ -152,6 +156,6 @@ try {
     process.exitCode = 1
   }
 } catch (error) {
-  console.error(error.message)
+  console.error(visible(error.message))
   process.exitCode = 1
 }

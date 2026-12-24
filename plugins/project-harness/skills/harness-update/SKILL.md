@@ -124,7 +124,7 @@ node "$HARNESS" check --root "$ROOT" --host "$HOST"
 bash "$VALIDATE" --host "$HOST" "$ROOT"
 ```
 
-反映によって主仕様が変わると、その画面は要確認になる。画面の検査結果をもう一度確かめ、影響する画面と理由を示す。加えて `git status --porcelain` で `.agent/` 外への意図しない書き込みが無いことを確認する。
+反映によって主仕様の本文が変わると、その画面は要確認になる（`status`・`updated`・`sources`・合意の定型注記だけの変更では変わらない）。画面の検査結果をもう一度確かめ、影響する画面と理由を示す。加えて `git status --porcelain` で `.agent/` 外への意図しない書き込みが無いことを確認する。
 
 ### 7. 引き渡し
 

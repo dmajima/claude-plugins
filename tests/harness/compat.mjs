@@ -3,7 +3,7 @@
 // The expected values come from those versions. Never take them from a newer one: tests/fixtures/projects/README.md.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { repo } from '../wave0/sandbox.mjs'
@@ -12,9 +12,8 @@ import { digest, list, made, projects, samples, workspace } from './fixtures.mjs
 const { values, positionals: [bash] } = parseArgs({ allowPositionals: true,
   options: { harness: { type: 'string' }, design: { type: 'string' } } })
 const harness = resolve(values.harness ?? join(repo, 'plugins/project-harness'))
-// The design scripts move from design-bridge to project-harness. The test is the same before and after.
-const design = resolve(values.design ??
-  (existsSync(join(harness, 'references/scripts/local-design.mjs')) ? harness : join(repo, 'plugins/design-bridge')))
+// The design scripts came from design-bridge. --harness and --design let the same test look at the two old plugins.
+const design = resolve(values.design ?? harness)
 assert.ok(bash || !process.env.CI, 'CI has to pass the path of bash')
 if (!bash) console.log('SKIP validate_harness.sh and the notices of both hosts: no path of bash')
 
@@ -314,3 +313,4 @@ const [plain, drawn, both, none] = ['harness-only', 'design-only', 'both', 'none
 assert.deepEqual(readdirSync(space.home).sort(), ['checkout', 'index', 'objects', 'previous', 'temp', '旧版 harness',
   ...Object.keys(projects).map(name => '検証 ' + name)].sort())
 assert.deepEqual(readdirSync(join(space.home, 'temp')), [])
+rmSync(space.home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })

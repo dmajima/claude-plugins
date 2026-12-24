@@ -49,7 +49,8 @@ const harnessScripts = {
       'gitAt(process.cwd())',
       'gitAt(root)',
       `git.ask('', 'check-ignore', '--no-index', '--', ...paths)`,
-      "git.ask('', 'config', '--get-regexp', '^remote\\\\..*\\\\.promisor$')"
+      "git.ask('', 'config', '--get-regexp', '^remote\\\\..*\\\\.promisor$')",
+      'gitAt(root, Date.now() + patience)'
     ]
   },
   'references/scripts/work.mjs': {
@@ -87,7 +88,9 @@ const harnessScripts = {
       `git('ls-files', '-z', '--', '.claude/CLAUDE.md', refs)`,
       `git('ls-files', '-i', '-c', '-o', '--exclude-standard', '--', refs, '.agent/references', '.agent/project.md', '.claude/CLAUDE.md')`,
       `git('rev-parse', 'HEAD')`,
-      `spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...params], { cwd: import.meta.dirname, encoding: 'utf8', env, windowsHide: true })`
+      `spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...params], { cwd: import.meta.dirname, encoding: 'utf8', env, windowsHide: true })`,
+      'gitAsk(...params)',
+      `gitAsk('check-ignore', '--no-index', '--', ...report.files.map(f => f.to))`
     ]
   },
   'references/scripts/project-files.mjs': {
@@ -118,6 +121,8 @@ const harnessScripts = {
       `git.feed(lines(commits), 'rev-list', '--no-walk=unsorted', '--parents', '--stdin')`,
       `git('ls-tree', head, '--', registryFile)`,
       `git.feed('', 'diff-tree', '-r', '-z', renames, '--ignore-submodules=none', '--name-status', baseline, head)`,
+      `git('rev-parse', '--verify', commit + '^{tree}')`,
+      `git('rev-list', '--merges', '--max-count=1', baseline + '..' + head)`,
       `git('rev-parse', '--verify', commit + '^{tree}')`
     ]
   },

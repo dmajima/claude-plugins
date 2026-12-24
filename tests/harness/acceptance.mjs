@@ -406,7 +406,9 @@ const scenarios = [
       noticed(expected)
       assert.deepEqual([S1, S2].map(id => compared(project, id, 2)), [first, same])
     }))
-    condition('「改行差も検出するため、共有時は改行規約を確認する」: found and named, and not taken for a change of the design', () => {
+    condition('「改行差も検出するため、共有時は改行規約を確認する」: found, and named with the way to agree on them', () => {
+      // That such a file is not called a change of the design is a decision of screen-spec.md, section 5. The
+      // instruction leaves it open.
       project.altered({ [doc(S2)]: project.text(doc(S2)).replaceAll('\n', '\r\n') }, () => {
         noticed({})
         assert.ok(project.check().notes.some(({ message, paths, next }) => /改行/.test(message) && paths.includes(doc(S2)) && next.includes('.gitattributes')))
@@ -474,6 +476,22 @@ const scenarios = [
       stopped.apply(...args)
       assert.ok(stopped.text(doc(S2)).includes(`](../assets/${S2}.png)`))
       assert.ok(!says(stopped.screen(S2), words.mockToCheck), reasons(stopped.screen(S2)))
+    })
+    condition('two branches that recorded the same screen: what nobody compared is told, whichever record is kept', () => {
+      const merged = settled('検証 05 分岐')
+      const base = merged.git('rev-parse', 'HEAD')
+      for (const [branch, path] of [['design', doc(S1)], ['mock', html(S1)]]) {
+        merged.git('checkout', '-q', '-b', branch, base)
+        merged.write(path, merged.text(path) + (path === html(S1) ? '<!-- 変更 -->\n' : '\n変更\n'))
+        merged.record(S1)
+        assert.ok(!says(merged.screen(S1), words.mockToCheck))
+        merged.commit(branch)
+      }
+      assert.throws(() => merged.git('-c', 'user.name=Sample', '-c', 'user.email=sample@example.invalid', 'merge', '-q', '--no-edit', 'design'), 'Git made one record of both')
+      for (const [side, word, path] of [['--ours', words.documentChanged, doc(S1)], ['--theirs', words.compare, html(S1)]]) {
+        merged.git('checkout', '-q', side, '--', paths.registry)
+        assert.ok(says(merged.screen(S1), word, path), side + ': ' + reasons(merged.screen(S1)))
+      }
     })
     condition('the table that a registration adds to the specification: the same rule', () => {
       project.write(doc('S004_help'), drafted('S004_help'))

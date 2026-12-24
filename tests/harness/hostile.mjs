@@ -7,10 +7,11 @@ import { copyFileSync, existsSync, readdirSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { sandbox } from '../wave0/sandbox.mjs'
-import { both, changedPlugin, create, files, forward, html, open, plugin, win, withScreens } from './lib.mjs'
+import { both, changedPlugin, create, files, forward, html, open, plugin, refs, win, withScreens } from './lib.mjs'
 
 const bash = process.argv[2]
 assert.ok(bash || !process.env.CI, 'CI has to pass the path of bash')
+if (!bash) console.log('SKIP the notices of both hosts: no path of bash')
 const home = sandbox('hostile-')
 const S1 = 'S001_login'
 const mock = id => 'mocks/' + id + '.html'
@@ -167,12 +168,20 @@ function bomb() {
   for (let level = 1; level < 9; level++) trees.push(tree = raw(['mktree'], Array.from({ length: 10 }, (_, i) => '040000 tree ' + tree + '\t' + i + '\n').join('')))
   const top = project.git('ls-tree', 'HEAD').split('\n')
   const make = (lines, parent, name) => raw(['commit-tree', raw(['mktree'], lines.join('\n') + '\n'), '-p', parent, '-m', name], '')
+  // Folders within folders that hold no file at all: Git looks through every one of them before it says that nothing changed.
+  let hollow = raw(['mktree'], '')
+  for (let level = 0; level < 8; level++) hollow = raw(['mktree'], Array.from({ length: 10 }, (_, i) => '040000 tree ' + hollow + '\t' + i + '\n').join(''))
+  const endless = make(top, make([...top, '040000 tree ' + hollow + '\thollow'], first, 'hollow'), 'gone')
   const grown = make([...top, '040000 tree ' + tree + '\tbomb'], first, 'grown')
   const back = make(top, grown, 'back')
   // A million of them, which Git can still list in a second or two.
   const crowd = make([...top, '040000 tree ' + trees[5] + '\tcrowd'], first, 'crowd')
+  // One file more than a hundred folders deep, where each level is a question of its own.
+  let path = trees[0]
+  for (let level = 0; level < 102; level++) path = raw(['mktree'], '040000 tree ' + path + '\tx\n')
+  const deep = make([...top, '040000 tree ' + path + '\tdeep'], first, 'deep')
   project.git('update-ref', 'refs/heads/main', back)
-  return { root: project.root, first, grown, back, crowd }
+  return { root: project.root, grown, back, crowd, deep, endless }
 }
 // While too many files differ, the count goes on, and only their list is refused.
 function refused({ root, back }, commit, tools) {
@@ -181,7 +190,7 @@ function refused({ root, back }, commit, tools) {
   try {
     assert.equal(ask(project, 'harness.mjs', ['check', '--host', 'both']).json.drift, 2)
     const { status, stderr } = ask(project, 'harness.mjs', ['changes'])
-    assert.deepEqual([status, /More than 100000 files/.test(stderr)], [1, true], stderr)
+    assert.deepEqual([status, /More than 100000 files.*more than 100 folders deep/.test(stderr)], [1, true], stderr)
   } finally { project.git('update-ref', 'refs/heads/main', back) }
 }
 function bounded({ root }, tools) {
@@ -191,6 +200,17 @@ function bounded({ root }, tools) {
   if (bash) assert.equal(noticed(project, tools), true)
   assert.deepEqual(ask(project, 'harness.mjs', ['changes']).status, 0)
 }
+
+// A question that Git would answer in an hour ends, for a person as well. The product waits five minutes, this one two seconds.
+function ending({ root, back, endless }, tools) {
+  const project = at(root, tools)
+  project.git('update-ref', 'refs/heads/main', endless)
+  try {
+    const { status, stderr } = ask(project, 'harness.mjs', ['check', '--host', 'both'])
+    assert.deepEqual([status, /Git did not finish with the history.*Nothing was changed/.test(stderr)], [1, true], stderr)
+  } finally { project.git('update-ref', 'refs/heads/main', back) }
+}
+const hasty = ['harness.mjs', '5 * 60 * 1000', '2000']
 
 // --- Registries that are large together, and one that is too large ------------------------------------------------
 function heavy() {
@@ -221,13 +241,46 @@ function heavy() {
   return { root: project.root, base }
 }
 async function light({ root, base }, tools) {
-  // Asked straight from the module, so that the check of the work tree does not take part, with little memory.
+  // Asked straight from the module, so that the check of the work tree does not take part, with little memory. What Git
+  // gives is outside of that memory, so the most that it gave at once is counted.
   const code = `import { gitAt } from ${JSON.stringify(pathToFileURL(join(tools, 'references/scripts/project-files.mjs')).href)}
     import { countProduct, reaches } from ${JSON.stringify(pathToFileURL(join(tools, 'references/scripts/screens/drift.mjs')).href)}
     const [root, base] = process.argv.slice(1)
-    console.log(countProduct(gitAt(root), base, 'main'), reaches(gitAt(root), base, 'main', 1), reaches(gitAt(root), base, 'main', 2))`
+    let most = 0
+    const git = gitAt(root), counted = Object.assign((...args) => git(...args), { ask: git.ask, feed: (...args) => {
+      const answer = git.feed(...args)
+      most = Math.max(most, answer.length)
+      return answer
+    } })
+    console.log(countProduct(counted, base, 'main'), reaches(git, base, 'main', 1), reaches(git, base, 'main', 2), most > 2 ** 24, most < 2 ** 25 + 2 ** 16)`
   const run = spawnSync(process.execPath, ['--max-old-space-size=160', '--input-type=module', '-e', code, root, base], { cwd: home, encoding: 'utf8', windowsHide: true, timeout: patience })
-  assert.deepEqual([run.status, run.stdout.trim()], [0, '1 true false'], run.stderr.slice(-400))
+  assert.deepEqual([run.status, run.stdout.trim()], [0, '1 true false true true'], run.stderr.slice(-400))
+}
+
+// A thousand versions with two thousand screens each: what they manage is kept once while it is the same, and not without
+// an end while it is not. A version that is left out manages nothing.
+function many() {
+  const project = withScreens(create(home, '多い台帳'))
+  const base = project.commit('screens')
+  const data = text => 'data ' + Buffer.byteLength(text) + '\n' + text + '\n'
+  const stream = []
+  const commit = (branch, path, body, from) => stream.push('commit refs/heads/' + branch + '\ncommitter Sample <sample@example.invalid> ' + (1800000000 + stream.length) + ' +0000\n' + data('c') +
+    (from ? 'from ' + from + '\n' : '') + 'M 100644 inline ' + path + '\n' + data(body))
+  const registry = (name, note) => JSON.stringify({ version: 1, screens: Array.from({ length: 2000 }, (_, i) => ({ id: i ? name + i : S1, spec: 'specs/' + note + '.md', mock: null, capture: null })) })
+  for (const [branch, make] of [['same', i => registry('S', 'n' + i)], ['other', i => registry('S' + i + '_', 'x')]]) {
+    for (let i = 0; i < 700; i++) commit(branch, i % 2 ? mock(S1) : files.registry, i % 2 ? html(S1, 'edit ' + i) : make(i), i ? undefined : base)
+  }
+  const made = spawnSync('git', ['-C', project.root, 'fast-import', '--quiet', '--force'], { ...project.options, input: stream.join('') })
+  assert.equal(made.status, 0, made.stderr)
+  return { root: project.root, base }
+}
+function sparing({ root, base }, tools) {
+  const code = `import { gitAt } from ${JSON.stringify(pathToFileURL(join(tools, 'references/scripts/project-files.mjs')).href)}
+    import { countProduct } from ${JSON.stringify(pathToFileURL(join(tools, 'references/scripts/screens/drift.mjs')).href)}
+    const [root, base] = process.argv.slice(1)
+    console.log(countProduct(gitAt(root), base, 'same'), countProduct(gitAt(root), base, 'other') > 0)`
+  const run = spawnSync(process.execPath, ['--max-old-space-size=360', '--input-type=module', '-e', code, root, base], { cwd: home, encoding: 'utf8', windowsHide: true, timeout: 4 * patience })
+  assert.deepEqual([run.status, run.stdout.trim()], [0, '0 true'], run.stderr.slice(-400))
 }
 
 // --- The end of a count that nobody waits for any more ------------------------------------------------------------
@@ -278,6 +331,13 @@ function visible(root, tools) {
   const { stdout, json } = ask(project, 'work.mjs', ['resume', '--task', '20261225_01_x'])
   assert.doesNotMatch(stdout.trimEnd(), raw)
   assert.ok(json.contents.includes(unseen.join('')))
+  // The reasons of a refusal, which have names in them as well.
+  const odd = refs + 'specs/' + unseen.join('') + '.md'
+  project.put(odd, 'x')
+  try {
+    const refused = ask(project, 'harness.mjs', ['check', '--host', 'both'])
+    assert.deepEqual([refused.status, /Unindexed document: a\?b/.test(refused.stderr), raw.test(refused.stderr.trimEnd().replaceAll('\n', ''))], [1, true, false], refused.stderr)
+  } finally { project.remove(odd) }
 }
 
 const started = performance.now()
@@ -297,10 +357,13 @@ try {
   const large = bomb()
   await timed('a billion paths in a few kilobytes', () => {
     bounded(large, plugin)
-    for (const commit of [large.grown, large.crowd]) refused(large, commit, plugin)
+    for (const commit of [large.grown, large.crowd, large.deep]) refused(large, commit, plugin)
   })
+  await timed('a question that has no end', () => ending(large, changedPlugin(home, 'hasty', [hasty])))
   const weight = heavy()
   await timed('registries of 70 MiB together, and one byte too many', () => light(weight, plugin))
+  const crowd = many()
+  await timed('two thousand screens in each of many registries', () => sparing(crowd, plugin))
   await timed('no answer in time: a notice stays silent', () => late(clones, plugin))
   const program = win ? placed() : undefined
   if (win) await timed('a git.exe of the project', () => untouched(program, plugin))
@@ -318,11 +381,16 @@ try {
     // Without the way out for a list that is too long, which keeps the count right on its own.
     [tools => bounded(large, tools), [drift, 'if (opened.has(path) && [entry.from', 'if ([entry.from'], [drift, "if (error.code !== 'ENOBUFS') throw error\n    const half", 'throw error\n    const half']],
     [tools => refused(large, large.crowd, tools), [drift, "  checkSize(git, [baseline, head].map(commit => git('rev-parse', '--verify', commit + '^{tree}')))\n", '']],
+    [tools => refused(large, large.deep, tools), [drift, ' || depth > 100', '']],
+    [tools => light(weight, tools), [drift, 'const maxRead = 8 * maxRegistry', 'const maxRead = 14 * maxRegistry']],
     [tools => light(weight, tools), ['screens/registry.mjs', 'maxRegistry = 4 * 1024 * 1024', 'maxRegistry = 5 * 1024 * 1024']],
     [tools => late(clones, tools), [project, 'timeout: Math.max(1, until - Date.now()), ', '']],
+    [tools => sparing(crowd, tools), [drift, '(kept += paths.size) <= maxKept', 'true']],
+    [tools => ending(large, tools), hasty, ['harness.mjs', "assert(error.code !== 'ETIMEDOUT', ", 'assert(true, ']],
+    [tools => visible(names, tools), ['harness.mjs', 'console.error(visible(error.message))', 'console.error(error.message)']],
     ...(win ? [[tools => untouched(program, tools), [project, "process.env.NoDefaultCurrentDirectoryInExePath = '1'\n", ''], [project, 'cwd: here, windowsHide: true, maxBuffer', 'windowsHide: true, maxBuffer'],
       ['work.mjs', 'const root = resolve(', 'process.chdir(args.root)\n  const root = resolve(']]] : []),
-    [tools => visible(names, tools), [project, '.replace(unseen, ', ".replace(/(?!)/g, "]]
+    [tools => visible(names, tools), [project, 'JSON.stringify(value).replace(unseen, ', "JSON.stringify(value).replace(/(?!)/g, "]]
   ]
   await timed('weakened copies are noticed', async () => {
     for (const [i, [rules, ...edits]] of cases.entries()) {

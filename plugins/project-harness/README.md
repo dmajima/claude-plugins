@@ -245,7 +245,8 @@ git checkout main
 ## 画面の操作で保証する範囲
 
 - プラグインのスクリプトは、撮影環境を作るときを除き、外部に接続しません。版の確認と撮影で起動する git には、案件の Git の設定とオブジェクトを読ませません（[git を実行する前の検査](references/git-check.md)）
-- ハーネスの検査・差分の一覧・画面の登録と記録・進捗管理・開始時の通知は、利用者の通常の Git を使います。履歴の一部だけを持つ複製（`git clone --filter`）でも、足りない履歴を取りに行きません。その場合の数え方と取り寄せ方は[同期仕様](references/sync-spec.md#23-履歴の一部が手元にない複製)にあります。他人から `.git` ごと受け取った案件では、Git の設定が指す場所を Git 自身が読むことがあるので、先に `.git/config` を確かめてください
+- ハーネスの検査・差分の一覧・画面の登録と記録・進捗管理・開始時の通知は、利用者の通常の Git を使います。履歴の一部だけを持つ複製（`git clone --filter`）でも、足りない履歴を取りに行きません。その場合の数え方と取り寄せ方は[同期仕様](references/sync-spec.md#23-履歴の一部が手元にない複製)にあります。他人から `.git` ごと受け取った案件では、Git が設定の指す場所を読んだり、`git diff` などが設定に書かれたプログラムを起動したりすることがあります。先に `.git/config` を確かめてください
+- 開始時の通知は、履歴が極端に大きい案件でも 10 秒ほどで打ち切り、何も出しません
 - 撮影は、`mocks/` の HTML を端末の中だけで PNG にします。Chromium の外部への接続は、要求の横取り、オフライン、名前解決の無効化、届かないプロキシ（127.0.0.1 の 9 番ポートに待ち受けがないことが前提）、JavaScript 無効で止めます。サンドボックスは、描画の処理が乗っ取られた場合に、そこから直接通信するのを妨げる層です
 - 外部への接続が 0 件であることは、合成のモックを使い、Chromium headless shell 161.0.8219.4（[照合値](references/scripts/setup/browsers.json)の版）を Windows 11 と WSL の Ubuntu 26.04 で短い時間観測した範囲で確かめています
 - 例外は撮影環境を作るときだけです。承認を得たうえで、PyPI と Playwright の配布元から部品を取得します。プロジェクトのデータは送りません
@@ -267,6 +268,12 @@ git checkout main
 }
 ```
 
+## 3.x からの更新（ハーネスだけを使っている場合）
+
+- カタログと `project-harness` を更新するだけです。案件の `.agent/` は書き換わらず、構成仕様 `2.0` のハーネスをそのまま使えます
+- 画面を登録したときにだけ、台帳と画面一覧が加わり、構成仕様が `2.1` になります。`2.1` のハーネスは 3.x では検査が止まるので、同じ案件を使う全員と、使っているホスト（Claude Code と Codex）の両方を更新してから登録してください。新しい版で作ったハーネスは、画面がなくても `2.1` です
+- 履歴の一部だけを持つ複製（`git clone --filter`）では、検査が足りない履歴を自動で取りに行かなくなりました（[その場合の動作](references/sync-spec.md#23-履歴の一部が手元にない複製)）
+
 ## design-bridge からの移行
 
 独立版の `design-bridge` は廃止し、3 つのスキルを同じ短い名前でこのプラグインに移しました。呼び出しの所属だけが変わります。
@@ -287,9 +294,9 @@ git checkout main
 
 1. カタログを更新する前に、今の版を控えます（Claude Code は `claude plugin list`、Codex は `codex plugin list`）。案件の `.agent/references/` はコミットしておきます
 2. カタログを更新し、`project-harness` を導入または更新します。新しいセッションで上の 3 つの新名が起動できることを確かめます
-3. 旧版を取り除きます（Claude Code は `/plugin uninstall design-bridge@dmajima-claude-plugins`、Codex は `codex plugin remove design-bridge@dmajima-codex-plugins`）。もう一度、新しいセッションで新名だけで動くことを確かめます
+3. 旧版を取り除きます（Claude Code は `/plugin uninstall design-bridge@dmajima-claude-plugins`、Codex は `codex plugin remove design-bridge@dmajima-codex-plugins`）。Claude Code で案件の範囲に入れていた場合は、`claude plugin uninstall design-bridge@dmajima-claude-plugins --scope project` を使います（共有の `.claude/settings.json` が変わります）。もう一度、新しいセッションで新名だけで動くことを確かめます
 4. `CLAUDE.md`・`AGENTS.md`・手順書・ホストの権限設定に旧名があれば、新名に直します。撮影環境を拒否する設定の `design-bridge` は、置き場所の名前なのでそのままにします
-5. ハーネスを使っている案件で、画面も管理したい場合だけ、「画面を登録して」と依頼します。候補と変更内容を確かめてから登録します。登録しなくても、3 つのスキルは今までどおり使えます
+5. ハーネスを使っている案件で、画面も管理したい場合だけ、「画面を登録して」と依頼します。登録すると構成仕様が `2.1` になり、更新していない人とホストでは検査が止まるので、全員が 1〜3 を済ませてから行います。候補と変更内容を確かめてから登録します。登録しなくても、3 つのスキルは今までどおり使えます
 
 旧版を取り除く前の見え方は、ホストで違います。
 
@@ -322,6 +329,7 @@ git checkout main
    | 入れる | `/plugin install project-harness@dmajima-claude-plugins-old` と `/plugin install design-bridge@dmajima-claude-plugins-old` | `codex plugin add project-harness@dmajima-codex-plugins-old` と `codex plugin add design-bridge@dmajima-codex-plugins-old` |
 
 5. 新しいセッションで旧名が起動できることを確かめ、ハーネスの検査と保存版の照合をやり直します
+6. もう一度新しい版に上げるときは、先に `-old` の 2 つを取り除きます。残したままにすると、両方の版の `project-harness` が有効になります
 
 新しい版で作った構成仕様 `2.1` のハーネスは、旧版では使えません。
 

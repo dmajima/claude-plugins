@@ -5,7 +5,7 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync,
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { readProgress, safe } from './progress-anchor.mjs'
-import { gitAt, toJson } from './project-files.mjs'
+import { gitAt, toJson, visible } from './project-files.mjs'
 
 const work = '.agent/.local/work'
 const hash = data => createHash('sha256').update(data).digest('hex')
@@ -111,6 +111,6 @@ function run() {
 }
 
 try { console.log(toJson(run())) } catch (e) {
-  console.error(e.message)
+  console.error(visible(e.message))
   process.exitCode = 1
 }

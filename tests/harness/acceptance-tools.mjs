@@ -212,11 +212,14 @@ export async function report(scenarios, args, wanted) {
     const child = spawn(process.execPath, [process.argv[1], ...args, id], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
     let output = ''
     for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', text => { output += text })
-    child.on('error', reject).on('close', status => resolve({ status, output }))
+    child.on('error', reject).on('close', (status, signal) => resolve({ id, status, signal, output }))
   }))
   for (const run of runs) {
-    const { status, output } = await run
+    const { id, status, signal, output } = await run
     process.stdout.write(output)
-    if (status) process.exitCode = 1
+    if (status === 0) continue
+    // Whoever did not get to the end says nothing about its ID.
+    if (signal) console.log('FAIL', id, 'ended by ' + signal)
+    process.exitCode = 1
   }
 }

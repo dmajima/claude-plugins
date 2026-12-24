@@ -4,10 +4,10 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { gitAt, openFiles, sha256, toJson } from './project-files.mjs'
-import { bodySha256, candidates, describe, existsOf, finding, ignoredBy, inputsOf, inspect, limits, look, lostOf, openLook, reasonOf, specsWithSection, textOf, visible } from './screens/inspect.mjs'
-import { bodyOf, findSection, idsIn, indexBody, indexRow, screenBody, specBody, withParentEntry, withSection } from './screens/links.mjs'
-import { Invalid, Newer, checkResources, indexFile, maxRegistry, maxScreens, parentFile, parseRegistry, pathsOf, refs, registryFile, renderRegistry, sameName, validId, validSpec } from './screens/registry.mjs'
+import { gitAt, openFiles, sha256, toJson, visible } from './project-files.mjs'
+import { bodySha256, candidates, describe, existsOf, finding, ignoredBy, inputsOf, inspect, limits, look, lostOf, openLook, reasonOf, specsWithSection, textOf } from './screens/inspect.mjs'
+import { bodyOf, findSection, foreignLines, idsIn, indexBody, indexRow, screenBody, specBody, withParentEntry, withSection } from './screens/links.mjs'
+import { Invalid, Newer, checkResources, indexFile, maxRegistry, maxScreens, parentFile, parseRegistry, pathsOf, refs, registryFile, renderRegistry, sameName, templates, validId, validSpec } from './screens/registry.mjs'
 import { checkBaseline, parseState, specVersion, stateFile } from './sync-state.mjs'
 
 class Usage extends Error {}
@@ -201,6 +201,8 @@ function plan(args, files) {
   if (args.link) for (const entry of next.filter(item => touched.includes(item.id))) {
     const path = pathsOf(entry.id).screen
     const old = document(files, path, '画面設計書')
+    // The section is written anew as a whole, so nothing of the user's may be in it.
+    check(!section(path, () => foreignLines(old)).length, '画面設計書の管理欄に、プラグインが書いた行以外の記述がある。目印の外へ移してからやり直す: ' + path)
     const body = section(path, () => withSection(old, 'links', screenBody(entry.id, old, existsOf(now.get(entry.id)))))
     change(path, old, body)
     follow('screen', 'links', old, body, [entry])
@@ -345,8 +347,8 @@ function run(args) {
   }
 }
 
-// One line for each finding, for validate_harness.sh: the level, a tab and the text. FILE names a registered document
-// or mock that can be read.
+// One line for each finding, for validate_harness.sh: the level, a tab and the text. FILE names a document, a mock or a
+// template that is shared with the registry; one that cannot be read is left out, and one that is not there may be named.
 const unread = ['screen-missing', 'mock-missing', 'mock-lost', 'unsafe-path']
 function* lines({ managed, errors, screens, notes }) {
   if (!managed) return yield 'OK\t画面の台帳なし'
@@ -355,6 +357,8 @@ function* lines({ managed, errors, screens, notes }) {
     const without = findings.flatMap(({ code, paths }) => unread.includes(code) ? paths : [])
     for (const path of [screen, html]) if (!without.includes(path)) yield 'FILE\t' + path
   }
+  const blocked = screens.flatMap(({ findings }) => findings.flatMap(({ code, paths }) => code === 'unsafe-path' ? paths : []))
+  if (screens.length) for (const path of Object.values(templates)) if (!blocked.includes(path)) yield 'FILE\t' + path
   for (const item of errors) yield 'NG\t' + describe(item)
   for (const { id, findings } of screens) for (const item of findings) if (item.level !== 'error') yield '--\t' + describe({ ...item, screen: id })
   for (const item of notes) yield '--\t' + describe(item)
@@ -375,6 +379,6 @@ try {
   // Any other message could quote a document. The ones below name a path, or say what Git or the baseline lacks.
   const known = /^(?:Unexpected link|Expected a regular file|File too large|Invalid (?:path|sync|threshold)|Review harness version|Unreachable baseline|Command failed: git )/
   const message = error instanceof Usage || error instanceof Invalid || known.test(error?.message) ? error.message : '処理できない（' + (error?.code ?? error?.name) + '）'
-  console.error(message.split('\n').map(visible).join('\n'))
+  console.error(visible(message))
   process.exitCode = error instanceof Usage ? 2 : 1
 }

@@ -25,7 +25,7 @@
 node "$HARNESS" changes --root "$ROOT"
 ```
 
-結果の `product` だけを Phase 2 の照合に使う。`registered: true` の付いたファイルは、登録より前に変わった画面の資料で、製品の文書へ反映するものがないので除く。`harness` は索引の点検に、`design` は画面の検査で見る画面の目安に使う。変更の内容は、`product` のファイルごとに `git diff <last_synced_commit>..HEAD -- <パス>` で読む。結果に `notes` があれば、[同期仕様](../../../references/sync-spec.md) 節 2.3 に従って伝える。
+結果の `product` だけを Phase 2 の照合に使う。`registered: true` の付いたファイルは、登録より前に変わった画面の資料で、製品の文書へ反映するものがないので除く。`harness` は索引の点検に、`design` は画面の検査で見る画面の目安に使う。変更の内容は、`product` のファイルごとに `git diff --no-ext-diff --no-textconv <last_synced_commit>..HEAD -- <パス>` で読む。結果に `notes` があれば、[同期仕様](../../../references/sync-spec.md) 節 2.3 に従って伝える。
 
 ### 画面の検査（画面を登録した案件だけ）
 
@@ -156,7 +156,7 @@ node "$HARNESS" check --root "$ROOT" --host "$HOST"
 bash "$VALIDATE" --host "$HOST" "$ROOT"
 ```
 
-画面を登録した案件では、`check` の `screens` を反映前の結果と比べる。主仕様を更新した画面は「主仕様変更・モック要確認」になる。新しく要確認になった画面と理由を Phase 7 の報告に含める。要確認と未撮影は検証の失敗ではない。
+画面を登録した案件では、`check` の `screens` を反映前の結果と比べる。主仕様の本文を更新した画面は「主仕様変更・モック要確認」になる。新しく要確認になった画面と理由を Phase 7 の報告に含める。要確認と未撮影は検証の失敗ではない。
 
 **承認保留・非対話モードに起因する既知の未達**（選択した入口の到達性等。[authoring-spec.md](../../../references/authoring-spec.md) 節 6.1）は修正を試みず、報告で通常の違反と区分して記載する。加えて、`git status --porcelain` で `.agent/` 外への意図しない書き込みが無いことを確認する。
 

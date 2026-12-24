@@ -22,11 +22,12 @@ export function assert(test, message) {
   if (!test) throw Error(message)
 }
 
-// JSON for a terminal and for a model. What neither a person nor a terminal shows, though a model reads it, is
-// spelled out. The value stays the same.
-export const unseen = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu
+// Names and texts come from the project. What neither a person nor a terminal shows, though a model reads it, is
+// spelled out in JSON, where the value stays the same, and stands as a question mark in a line for a person.
+const unseen = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu
 export const toJson = value => JSON.stringify(value).replace(unseen, text => Array.from({ length: text.length },
   (_, i) => '\\u' + text.charCodeAt(i).toString(16).padStart(4, '0')).join(''))
+export const visible = text => String(text).split(/\r?\n/).map(line => line.replace(unseen, '?')).join('\n')
 
 // until is the time (as in Date.now()) at which Git has to be done, for a caller that must not keep anybody waiting.
 export function gitAt(dir, until) {

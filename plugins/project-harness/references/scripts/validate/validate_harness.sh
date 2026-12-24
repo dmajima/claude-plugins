@@ -41,7 +41,9 @@ refs_root="$harness_root/references"
 violations=0
 # report はメッセージ中の制御文字（改行・ESC 等）を除去し 1024 バイトで打ち切る。
 # ファイル名・frontmatter 値は未信頼入力であり、無加工で転記するとレポートへの偽装行注入経路になるため。
-report() { printf '%s' "$1" | LC_ALL=C tr -d '\000-\037\177' | cut -b -1024; printf '\n'; }
+# 端末に見えない文字（C1 制御文字・ゼロ幅・書字方向・タグ文字など）も除く。見えないまま読み手のモデルに渡るため。
+unseen=$'s/\xc2[\x80-\x9f\xad]//g;s/\xe2\x80[\x8b-\x8f\xa8-\xae]//g;s/\xe2\x81[\xa0-\xaf]//g;s/\xef\xbb\xbf//g;s/\xf3\xa0[\x80-\x87][\x80-\xbf]//g'
+report() { printf '%s' "$1" | LC_ALL=C tr -d '\000-\037\177' | LC_ALL=C sed "$unseen" | cut -b -1024; printf '\n'; }
 fail() { report "  NG  $1"; violations=$((violations + 1)); }
 pass() { report "  OK  $1"; }
 

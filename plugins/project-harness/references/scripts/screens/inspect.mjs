@@ -2,7 +2,7 @@
 // read and no text of a document is printed. The codes are listed in references/screen-spec.md.
 import { lstatSync, readdirSync } from 'node:fs'
 import { join, posix } from 'node:path'
-import { sha256, unseen } from '../project-files.mjs'
+import { sha256, visible } from '../project-files.mjs'
 import { stateFile } from '../sync-state.mjs'
 import { absent, bodyOf, cells, findSection, hasLink, idsIn, indexBody, indexRow, outside, parentLink, plainRows, screenTargets, specBody } from './links.mjs'
 import { Invalid, Newer, indexFile, managedPaths, maxRegistry, parentFile, parseRegistry, pathsOf, refs, registryFile, sameName,
@@ -46,7 +46,7 @@ const texts = {
   'capture-missing': ['info', '未撮影', '画像は任意。必要なら mock-capture で撮る'],
   'link-missing': ['info', '設計書からモックか画像に辿れない', '差分を確認してから refresh --link で設計書にリンクを加える'],
   'link-dangling': ['review', '文書の本文に、まだないファイルへのリンクがある', 'リンク先を確認する。管理欄の外は自動で直さない'],
-  'form-only': ['info', '中身は記録時と同じ（改行・管理欄・主仕様の frontmatter だけの違い）', '対応は要らない。改行が違う場合は、.gitattributes で固定してから取り出し直す。記録し直さない'],
+  'form-only': ['info', '中身は記録時と同じ（改行・空行・管理欄と、主仕様の状態の記載だけの違い）', '対応は要らない。改行が違う場合は、.gitattributes で固定してから取り出し直す。記録し直さない'],
   'index-stale': ['info', '画面一覧の更新が必要', 'refresh をプレビューし、確認してから適用する'],
   ignored: ['review', '共有する資料が Git で無視されている', '除外規則を確認する。自動では変更しない'],
   unregistered: ['info', '未登録候補', '画面として管理するなら、対象を確認してから register する']
@@ -92,8 +92,9 @@ export function bodySha256(found, kind) {
   return found.body ?? undefined
 }
 
-// Whether only the line endings differ from the recorded content.
+// Whether only the line endings of a text differ from the recorded content. An image that Git took for a text is broken.
 function sameButEndings(data, recorded) {
+  try { if (data.includes(0) || !utf8.decode(data)) return false } catch { return false }
   const lf = data.toString('latin1').replaceAll('\r\n', '\n')
   return [lf, lf.replaceAll('\n', '\r\n')].some(text => sha256(Buffer.from(text, 'latin1')) === recorded)
 }
@@ -181,7 +182,7 @@ function frontmatter(text) {
     const inline = /^\[(.*)\]$/.exec(clean(value))
     if (inline) found.sources = inline[1].split(',').map(clean).filter(Boolean)
     else for (found.sources = []; i + 1 < end && /^\s*(?:-\s|-$|#|$)/.test(rows[i + 1]); i++) {
-      const item = /^\s*-\s+(.*)$/.exec(rows[i + 1])?.[1]
+      const item = /^\s*-\s+([^]*)$/.exec(rows[i + 1])?.[1]
       if (item && clean(item)) found.sources.push(clean(item))
     }
   }
@@ -298,10 +299,13 @@ function screenFindings(files, entry, now, { unregistered, holding }, form) {
     else if (now.png.data && now.png.sha256 !== capture.pngSha256) add('png-edited', [paths.png])
     if (now.html.data) changed('capture-html-changed', 'html', capture.htmlSha256)
     if (!capture.resources) add('capture-inputs-unknown', [paths.png])
-    const [without, here] = [true, false].map(missing => (capture.resources ?? []).filter(item => Boolean(now.resource(item.path).missing) === missing))
-    if (without.length) add('resource-lost', without.map(item => item.path))
-    const moved = here.filter(item => !same(item.path, now.resource(item.path), item.sha256)).map(item => item.path)
-    if (moved.length) add('capture-resource-changed', moved)
+    const [away, here] = [true, false].map(missing => (capture.resources ?? []).filter(item => Boolean(now.resource(item.path).missing) === missing))
+      .map(items => items.filter(item => !same(item.path, now.resource(item.path), item.sha256)).map(item => item.path))
+    // A file that was renamed or given up takes a change of what named it along, and then the image is an old one. While
+    // all of that is as it was captured, the mock still asks for a file that is not there.
+    const asked = away.length > 0 && !here.length && same(paths.html, now.html, capture.htmlSha256)
+    if (asked) add('resource-lost', away)
+    else if (here.length + away.length) add('capture-resource-changed', [...here, ...away], away.length ? '（なくなったファイル: ' + away.join('、') + '）' : '')
   } else if (now.png.missing) add('capture-missing', [paths.png])
   else if (now.png.data) add('capture-unverified', [paths.png])
 
@@ -537,9 +541,9 @@ export function summary({ screens, ...rest }) {
     .map(({ id, state, findings }) => ({ id, state, codes: findings.map(({ code }) => code) })) }
 }
 
-// One line for a person. Names come from the project, so nothing in them can steer a terminal or stay unseen.
-export const visible = text => text.replace(unseen, '?')
-export const describe = ({ screen, message, paths, next }) => visible((screen ? screen + ': ' : '') + message + '（' + paths.join('、') + '） → ' + next)
+// One line for a person, whatever the names in it hold.
+export const describe = ({ screen, message, paths, next }) =>
+  visible(((screen ? screen + ': ' : '') + message + '（' + paths.join('、') + '） → ' + next).replaceAll('\n', '?'))
 
 // Which of the files Git ignores while it does not track them. undefined without a Git repository.
 export const ignoredBy = git => paths => {

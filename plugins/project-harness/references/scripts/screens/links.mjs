@@ -36,13 +36,28 @@ export const outside = (text, kind) => {
   return section ? text.slice(0, section.rows[section.begin].start) + text.slice(section.rows[section.end].end) : text
 }
 
-// What a document says: without the section kept here, the header of a specification and the form of its line ends.
-// undefined while the marks are broken.
+// The sentence of authoring-spec.md, section 1.1, that a specification has until it is implemented. Like the status it
+// tells how far the work is, and nothing about a screen.
+const agreement = '> **注記**: 本書は合意ベース（ユーザとの対話・提供資料に基づく記載）であり、実装による検証を経ていない。'
+// The two lines that a document of a screen gets, and any others in its section. A person who adds one there has written
+// something about the screen.
+const mockLine = id => `- モック　[${id}.html](${screenTargets(id).html})`
+const imageLine = id => `![画面イメージ](${screenTargets(id).png})`
+function written(line) {
+  try {
+    const id = decodeURIComponent(/\/([^/]+)\.(?:html|png)\)$/.exec(line)?.[1] ?? '')
+    return validId(id) && [mockLine(id), imageLine(id)].includes(line.replace(/^[*+] /, '- '))
+  } catch { return false }
+}
+export const foreignLines = text => (findSection(text, 'links')?.body ?? []).map(line => line.trim()).filter(line => line && !written(line))
+// What a document says: without the section kept here, what a specification tells about its own state, and the form of
+// its line ends and empty lines. undefined while the marks are broken.
 export function bodyOf(text, kind) {
   let body
-  try { body = outside(text, kind) } catch { return undefined }
+  try { body = [outside(text, kind), ...(kind === 'links' ? foreignLines(text) : [])].join('\n') } catch { return undefined }
   body = body.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n')
-  return (kind === 'screens' ? body.replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '') : body).trim()
+  if (kind === 'screens') body = body.replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '').replace(agreement, '')
+  return body.replace(/\n{3,}/g, '\n\n').trim()
 }
 
 // The lines of a section in the form that all formatters agree on: without empty lines, without padding in a table,
@@ -103,8 +118,8 @@ export function screenBody(id, text, exists) {
   const own = outside(text, 'links')
   const to = screenTargets(id)
   const body = []
-  if (exists.html && !hasLink(own, to.html)) body.push(`- モック　[${id}.html](${to.html})`)
-  if (exists.png && !hasLink(own, to.png)) body.push(...(body.length ? [''] : []), `![画面イメージ](${to.png})`)
+  if (exists.html && !hasLink(own, to.html)) body.push(mockLine(id))
+  if (exists.png && !hasLink(own, to.png)) body.push(...(body.length ? [''] : []), imageLine(id))
   return body.length ? body : null
 }
 
@@ -116,7 +131,7 @@ export function withParentEntry(text) {
   const rows = lines(text)
   const last = pattern => rows.findLast(row => pattern.test(row.text))
   const item = last(/^\s*[-*+] .*\]\([^()\s/]+\/README\.md\)/)
-  const row = item ? undefined : last(/^\s*\|.*\]\([^()\s/]+\/README\.md\).*\|\s*$/)
+  const row = item ? undefined : rows.findLast(({ text }) => text.trimEnd().endsWith('|') && /^\s*\|.*\]\([^()\s/]+\/README\.md\)/.test(text))
   const at = item ?? row
   let line = '- [画面一覧' + parentLink
   if (item) line = /^\s*[-*+] /.exec(item.text)[0] + line.slice(2)

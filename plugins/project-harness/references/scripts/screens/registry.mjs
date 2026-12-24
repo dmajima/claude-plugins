@@ -119,16 +119,24 @@ export function parseRegistry(text) {
 }
 
 const order = (a, b) => a < b ? -1 : a > b ? 1 : 0
-// The one spelling of a registry, so that branches that add different screens merge by lines.
+// The one spelling of a registry, so that branches that add different screens merge by lines. The record of a mock or of
+// an image is a line of its own: where two branches made the same one anew, Git has to stop, and never puts values
+// together that nobody compared.
 export function renderRegistry({ screens }) {
-  return JSON.stringify({ version: registryVersion, screens: screens.toSorted((a, b) => order(a.id, b.id)).map(({ id, spec, mock, capture }) => ({
+  const entries = screens.toSorted((a, b) => order(a.id, b.id)).map(({ id, spec, mock, capture }) => Object.entries({
     id, spec,
     mock: mock && Object.fromEntries(mockKeys.map(key => [key, mock[key]])),
     capture: capture && { htmlSha256: capture.htmlSha256, pngSha256: capture.pngSha256,
       resources: capture.resources && capture.resources.toSorted((a, b) => order(a.path, b.path)).map(({ path, sha256 }) => ({ path, sha256 })) }
-  })) }, null, 2) + '\n'
+  }).map(([key, value]) => '      ' + JSON.stringify(key) + ': ' + JSON.stringify(value)).join(',\n'))
+  const body = entries.map(entry => '    {\n' + entry + '\n    }').join(',\n')
+  return '{\n  "version": ' + registryVersion + ',\n  "screens": [' + (body && '\n' + body + '\n  ') + ']\n}\n'
 }
 
+// The folders above some paths, from the top down.
+export const foldersOf = paths => new Set(paths.flatMap(path => path.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))))
+// Those that managed files can lie in, whatever the screens are.
+export const managedFolders = foldersOf([...Object.values(templates), ...Object.values(pathsOf('ID'))])
 // The files that stand for the design and not for the product. Compared as whole names, never as patterns.
 export function managedPaths({ screens }) {
   const paths = new Set(screens.length ? Object.values(templates) : [])

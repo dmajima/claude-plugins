@@ -7,18 +7,19 @@
 // paths. So trees are compared one level at a time, only the folders that can hold managed files are opened, and
 // the registries are read in parts.
 import { posix } from 'node:path'
-import { managedPaths, maxRegistry, parseRegistry, registryFile } from './registry.mjs'
+import { foldersOf, managedFolders, managedPaths, maxRegistry, parseRegistry, registryFile } from './registry.mjs'
 
 // The harness itself, with the places that earlier versions used.
 const harness = ['.agent', '.claude/references', '.claude/CLAUDE.md', 'AGENTS.md', 'CLAUDE.md', '.gitignore']
 const pathspec = ['--', '.', ...harness.map(path => ':(exclude)' + path)]
-// The folders of the managed files, with those above them. What lies in any other folder is the product's.
-const opened = new Set(['.claude', 'specs', 'specs/screens', 'specs/assets', 'mocks'])
+// The folders that hold managed files or a part of the harness. What lies in any other folder is the product's.
+const opened = new Set([...foldersOf(harness), ...managedFolders])
 const emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 const none = new Set()
 const batch = 5000
 const maxRead = 8 * maxRegistry
 const maxListed = 100000
+const maxKept = 2000000
 
 const words = text => text.toString('utf8').split('\n').filter(Boolean)
 const lines = items => items.map(item => item + '\n').join('')
@@ -57,6 +58,15 @@ const inside = ({ from, to, old, now }) => [isFolder(from) ? old : emptyTree, is
 function openRegistries(git, lacking) {
   const known = new Map([[undefined, none]])
   const nameIn = new Map([[undefined, undefined]])
+  // Most versions have the same screens, and what they manage is kept once. When that is too much altogether, the
+  // versions after it manage nothing, like one that cannot be read.
+  const shared = new Map()
+  let kept = 0
+  function share(paths) {
+    const key = [...paths].join('\n')
+    if (!shared.has(key) && (kept += paths.size) <= maxKept) shared.set(key, paths)
+    return shared.get(key) ?? none
+  }
   function read(wanted) {
     // Asked in a way that has Git neither look elsewhere for the missing ones nor give up on them.
     const have = new Set(words(git.feed(lines(wanted), 'rev-list', '--objects', '--no-object-names', '--missing=print',
@@ -74,7 +84,7 @@ function openRegistries(git, lacking) {
       for (const { name, size } of part) {
         const start = data.indexOf(10, at) + 1
         try {
-          known.set(name, managedPaths(parseRegistry(new TextDecoder('utf-8', { fatal: true }).decode(data.subarray(start, start + size)))))
+          known.set(name, share(managedPaths(parseRegistry(new TextDecoder('utf-8', { fatal: true }).decode(data.subarray(start, start + size))))))
         } catch {}
         at = start + size + 1
       }
@@ -154,6 +164,20 @@ function count(git, commits, registries, seen) {
   }
 }
 
+// A merge can take the files of a side that is older than the baseline, and Git leaves such a merge out of its walk. So
+// where no commit counts, the product at both ends decides. Everything that a registry at one of them manages is design.
+function turnedBack(git, baseline, head, registries) {
+  if (git('rev-list', '--merges', '--max-count=1', baseline + '..' + head) === '') return false
+  const ends = registries(objects(git, [baseline, head].map(commit => commit + ':' + posix.dirname(registryFile))))
+  try {
+    const [found] = changes(git, [[baseline, head].map(commit => git('rev-parse', '--verify', commit + '^{tree}'))])
+    return found.some(({ path, file }) => !file || !ends.some(paths => paths.has(path)))
+  } catch (error) {
+    if (error.code !== 'ENOBUFS') throw error
+    return true
+  }
+}
+
 // Whether a registry was there at any point of the range. Most projects never have one.
 const registered = (git, range, head) => git('ls-tree', head, '--', registryFile) !== '' ||
   git('rev-list', '--full-history', '--max-count=1', range, '--', registryFile) !== ''
@@ -166,21 +190,23 @@ export function countProduct(git, baseline, head, lacking = new Set()) {
   const registries = openRegistries(git, lacking)
   let found = 0
   for (let i = 0; i < commits.length; i += batch) found += count(git, commits.slice(i, i + batch), registries)
-  return found
+  return found || Number(turnedBack(git, baseline, head, registries))
 }
 
 // Whether the count reaches the threshold. The walk stops there.
 export function reaches(git, baseline, head, threshold) {
   const range = baseline + '..' + head
-  // The classification only takes commits away, so most sessions end here.
-  if (Number(git('rev-list', '--count', '--max-count=' + threshold, range, ...pathspec)) < threshold) return false
   const registries = openRegistries(git, new Set())
+  // Where nothing was found, the check still finds one change in a merge that took the product back.
+  const last = () => threshold === 1 && registered(git, range, head) && turnedBack(git, baseline, head, registries)
+  // The classification only takes commits away, so most sessions end here.
+  if (Number(git('rev-list', '--count', '--max-count=' + threshold, range, ...pathspec)) < threshold) return last()
   let found = 0
   for (let skip = 0, size = Math.min(Math.max(threshold, 50), batch); ; skip += size, size = Math.min(size * 4, batch)) {
     const commits = words(git('rev-list', '--max-count=' + size, '--skip=' + skip, range, ...pathspec))
     if (commits.length) found += count(git, commits, registries)
     if (found >= threshold) return true
-    if (commits.length < size) return false
+    if (commits.length < size) return last()
   }
 }
 
@@ -191,8 +217,9 @@ function checkSize(git, trees) {
     let entries
     try { entries = compare(git, level).flat() } catch (error) { if (error.code !== 'ENOBUFS') throw error }
     found += entries?.length ?? Infinity
-    if (found > maxListed || depth > 200) {
-      throw Error('More than ' + maxListed + ' files and folders differ from the baseline, too many to list. Compare the folders one by one')
+    if (found > maxListed || depth > 100) {
+      throw Error('More than ' + maxListed + ' files and folders differ from the baseline, or they lie more than 100 folders deep. That is ' +
+        'too much to list. Compare the folders one by one')
     }
     level = entries.filter(({ from, to }) => [from, to].some(isFolder)).map(inside)
   }

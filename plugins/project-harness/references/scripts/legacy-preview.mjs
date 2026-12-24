@@ -33,10 +33,10 @@ function preview() {
   const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
     GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', GIT_NO_REPLACE_OBJECTS: '1' }
-  const ask = (...params) => spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...params],
+  const gitAsk = (...params) => spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...params],
     { cwd: import.meta.dirname, encoding: 'utf8', env, windowsHide: true })
   function git(...params) {
-    const result = ask(...params)
+    const result = gitAsk(...params)
     check(result.status === 0, 'Git check failed: ' + params[0])
     return result.stdout.trimEnd()
   }
@@ -135,7 +135,7 @@ function preview() {
     }
     check(!git('ls-files', '-i', '-c', '-o', '--exclude-standard', '--', refs, '.agent/references',
       '.agent/project.md', '.claude/CLAUDE.md'), 'Ignored harness files')
-    const ignored = ask('check-ignore', '--no-index', '--', ...report.files.map(f => f.to))
+    const ignored = gitAsk('check-ignore', '--no-index', '--', ...report.files.map(f => f.to))
     check(ignored.status === 1, 'Ignored destination or invalid ignore rules')
   }
   check(git('rev-parse', 'HEAD') === head, 'HEAD changed')
