@@ -197,6 +197,15 @@ def log_lines(root):
     return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()] if path.is_file() else []
 
 
+def last_line(root):
+    """The last line of the log as it was written, without its line break."""
+    return (work(root) / 'capture-log.jsonl').read_bytes().split(b'\n')[-2]
+
+
+def record_of(root, screen='S001'):
+    return work(root) / 'capture-pending' / (screen + '.json')
+
+
 def temporaries(folder):
     return [name for name in os.listdir(folder) if name.endswith('.tmp')] if folder.is_dir() else []
 
@@ -416,6 +425,11 @@ def work_and_files():
     assert capture.keep_pending(str(root), TASK, 'S001', other) == \
         '.agent/.local/work/' + TASK + '/capture-pending/S001.png'
     assert pending.read_bytes() == other and temporaries(pending.parent) == []
+    assert not pending.with_suffix('.json').exists()
+    record = capture.waiting_record(TASK, 'S001', one, two, 'a' * 64, [])
+    capture.keep_pending(str(root), TASK, 'S001', other, record)
+    assert pending.read_bytes() == other and pending.with_suffix('.json').read_bytes() == record
+    assert temporaries(pending.parent) == []
     assert capture.apply_approval(str(root), TASK, 'S001', 'e' * 64, two) is None
     assert capture.apply_approval(str(root), TASK, 'S001', one, 'e' * 64) is None
     write(pending, b'changed')
@@ -423,7 +437,7 @@ def work_and_files():
     write(pending, other)
     assert target.read_bytes() == image
     assert capture.apply_approval(str(root), TASK, 'S001', one, two) == ('written', one)
-    assert target.read_bytes() == other and not pending.exists()
+    assert target.read_bytes() == other and os.listdir(pending.parent) == []
     assert capture.apply_approval(str(root), TASK, 'S001', one, two) == ('unchanged', two)
     pending.parent.rmdir()
     elsewhere = SANDBOX / 'elsewhere-pending'
@@ -644,8 +658,8 @@ def whole_runs():
     # The approved bytes are put in place without rendering, even though the mock would look different now.
     code, summary, records = run(root, *base(root, more=approval), screens={'S001.html': {'png': 'changed since'}})
     outcome = summary['screens'][0]
-    assert code == 0 and (outcome['result'], outcome['replaced'], outcome['pngSha256'], outcome['mockSha256']) == \
-        ('written', True, new, None), summary
+    assert code == 0 and (outcome['result'], outcome['replaced'], outcome['pngSha256'], outcome['mockSha256'],
+                          outcome['inputs']) == ('written', True, new, digest(MOCK), 'current'), summary
     assert records == [] and old_image.read_bytes() == PNG.encode() and not pending.exists()
     assert (log_lines(root)[-1]['replaced'], log_lines(root)[-1]['existingSha256']) == (True, old)
     code, summary, records = run(root, *base(root, more=approval))
@@ -706,6 +720,7 @@ def whole_runs():
     (work(root) / 'capture-log.jsonl').unlink()
     code, summary, _ = run(root, *base(root), screens={'S001.html': {'makeFolder': str(work(root) / 'capture-log.jsonl')}})
     assert code == 0 and summary['screens'][0]['result'] == 'written' and summary['screens'][0]['log'] == 'failed', summary
+    assert 'recordSha256' not in summary['screens'][0] and summary['screens'][0]['inputs'] == 'current', summary
     passed('a change while rendering is kept, an unusable output fails the screen, and a failed log line is reported')
 
     root = make_project('deadline')
@@ -760,6 +775,241 @@ def whole_runs():
     code, summary, _ = run(broken, *base(broken))
     assert (code, summary['error'], summary['reason']) == (2, 'environment', 'import'), summary
     passed('only the interpreter of the environment with the fixed flags is accepted')
+
+
+CSS, LOGO = 'body { color: #111 }\n', b'\x89PNG logo'  # as make_project writes them
+STYLE_AND_LOGO = [['GET', ORIGIN + 'css/site.css', 'stylesheet', 'main'], ['GET', ORIGIN + 'img/logo.png', 'image', 'main']]
+USED = [{'path': 'mocks/css/site.css', 'sha256': digest(CSS)}, {'path': 'mocks/img/logo.png', 'sha256': digest(LOGO)}]
+
+
+def checks_of_used_files(script):
+    """The files that a page was answered with are noted once each, and only in the log."""
+    root = make_project('used-' + digest(str(script))[:8])
+    write(root / 'mocks/img/ロゴ 一覧.png', b'japanese')
+    write(root / 'mocks/css/unused.css', 'b { color: red }\n')
+    requests = [['GET', ORIGIN + 'img/logo.png', 'image', 'main'], ['GET', ORIGIN + 'css/site.css?v=1', 'stylesheet', 'main'],
+                ['GET', ORIGIN + 'css%2Fsite.css', 'stylesheet', 'main'], ['GET', ORIGIN + 'css/site.css', 'stylesheet', 'main'],
+                ['GET', ORIGIN + 'img/%E3%83%AD%E3%82%B4%20%E4%B8%80%E8%A6%A7.png', 'image', 'main'],
+                ['GET', ORIGIN + 'S001.html', 'image', 'main'],  # the screen itself is the mock, not one of its files
+                # None of these is answered: missing, of another host, not an image, a document in a frame.
+                ['GET', ORIGIN + 'css/missing.css', 'stylesheet', 'main'],
+                ['GET', 'http://other.invalid/mocks/css/unused.css', 'stylesheet', 'main'],
+                ['GET', ORIGIN + 'img/icon.svg', 'other', 'main'], ['GET', ORIGIN + 'S002.html', 'document', 'child']]
+    code, summary, records = run(root, *base(root), screens={'S001.html': {'requests': requests, 'png': PNG}}, script=script)
+    outcome, line = summary['screens'][0], json.loads(last_line(root))
+    printed = json.dumps(summary, ensure_ascii=False)
+    return {
+        'served': code == 0 and outcome.get('served') == 7 and outcome.get('blocked') == 4 and len(of(records, 'fulfill')) == 7,
+        'used files': line.get('resources') == USED + [{'path': 'mocks/img/ロゴ 一覧.png', 'sha256': digest('japanese')}],
+        'names only in the log': 'resources' not in outcome and
+        not any(name in printed for name in ('mocks/', 'site.css', 'logo.png', 'ロゴ', 'missing', 'other.invalid')),
+        'inputs': (outcome.get('inputs'), line.get('inputs'), line.get('mockSha256')) == ('current', 'current', digest(MOCK)),
+        'digest of the line': outcome.get('recordSha256') == digest(last_line(root)),
+    }
+
+
+WAITING = {  # what happens between the capture and the approval, and what the approval then says about the inputs
+    'same': (lambda root: None, 'current'),
+    'unused': (lambda root: write(root / 'mocks/img/icon.svg', '<svg/>'), 'current'),
+    'html': (lambda root: write(root / 'mocks/S001.html', MOCK + '<p>'), 'changed'),
+    'style': (lambda root: write(root / 'mocks/css/site.css', 'body { color: #222 }\n'), 'changed'),
+    'part gone': (lambda root: (root / 'mocks/img/logo.png').unlink(), 'changed'),
+    'no record': (lambda root: record_of(root).unlink(), 'unrecorded'),
+    'broken record': (lambda root: write(record_of(root), '{"version":1'), 'unrecorded'),
+    'record of another screen': (lambda root: write(record_of(root), capture.waiting_record(
+        TASK, 'S002', digest('old image'), digest(PNG), digest(MOCK), USED)), 'unrecorded'),
+}
+
+
+def checks_of_waiting(script, names=tuple(WAITING)):
+    """From a waiting image to its approval. The approved image is put in place in every case, without rendering,
+    and the outcome names what it was rendered from, not what is there now."""
+    old, new = digest('old image'), digest(PNG)
+    results = {}
+    for name in names:
+        root = make_project('waiting-%s-%s' % (name.replace(' ', '-'), digest(str(script))[:8]))
+        image, pending = root / 'specs/assets/S001.png', work(root) / 'capture-pending'
+        write(image, 'old image')
+        screens = {'S001.html': {'requests': STYLE_AND_LOGO, 'png': PNG}}
+        code, summary, _ = run(root, *base(root), screens=screens, script=script)
+        written = code == 3 and summary['screens'][0]['inputs'] == 'current' and record_of(root).is_file() and \
+            record_of(root).read_bytes() == capture.waiting_record(TASK, 'S001', old, new, digest(MOCK), USED)
+        change, inputs = WAITING[name]
+        if record_of(root).exists():
+            change(root)
+        code, summary, records = run(root, *base(root, more=['--replace', 'S001=' + old + ':' + new]), screens=screens,
+                                     script=script)
+        outcome, line = summary['screens'][0], json.loads(last_line(root))
+        known = inputs != 'unrecorded'
+        results[name] = written and code == 0 and records == [] and image.read_bytes() == PNG.encode() and \
+            (outcome['result'], outcome['replaced'], outcome['inputs'], outcome['mockSha256']) == \
+            ('written', True, inputs, digest(MOCK) if known else None) and 'resources' not in outcome and \
+            (line['inputs'], line['mockSha256']) == (inputs, outcome['mockSha256']) and \
+            line['resources'] == (USED if known else None) and \
+            outcome['recordSha256'] == digest(last_line(root)) and os.listdir(pending) == []
+    return results
+
+
+def refused_records(module):
+    """Whatever does not have exactly the form of waiting_record for this approval is no record."""
+    root = make_project('records-' + module.__name__, environment=False)
+    old, new, mock = digest('old'), digest('new'), digest(MOCK)
+    path = record_of(root)
+
+    def read():
+        return module.read_waiting(str(root), TASK, 'S001', old, new)
+
+    def built(resources=USED, task=TASK, screen='S001', existing=old, image=new, html=mock):
+        return module.waiting_record(task, screen, existing, image, html, resources)
+
+    def used(name, value=digest(CSS)):
+        return built([{'path': name, 'sha256': value}])
+
+    good = built()
+    text = good.decode('utf-8')
+    for resources in ([], USED):
+        write(path, built(resources))
+        assert read() == (mock, resources)
+    many = [{'path': 'mocks/%06d.css' % i, 'sha256': digest(CSS)} for i in range(45000)]
+    assert len(built(many)) > 4 * 1024 * 1024
+    refused = {
+        'empty': b'', 'not JSON': b'{', 'not UTF-8': b'\xff\xfe', 'a list': b'[]\n', 'null': b'null\n', 'a number': b'1\n',
+        'no line break': good[:-1], 'more after it': good + b' ', 'a byte order mark': b'\xef\xbb\xbf' + good,
+        'indented': json.dumps(json.loads(text), ensure_ascii=False, indent=1).encode() + b'\n',
+        'another version': good.replace(b'"version":1', b'"version":2'),
+        'a true version': good.replace(b'"version":1', b'"version":true'),
+        'no version': good.replace(b'"version":1,', b''), 'one more key': good.replace(b'"version":1', b'"version":1,"x":1'),
+        'a repeated key': good.replace(b'"version":1', b'"version":1,"version":1'),
+        'another task': built(task='20261223_02_x'), 'another screen': built(screen='S002'),
+        'another image there': built(existing=digest('x')), 'no image there': built(existing=None),
+        'another waiting image': built(image=digest('x')),
+        'an upper case digest': built(html=mock.upper()), 'a short digest': built(html=mock[:-1]),
+        'a longer digest': built(html=mock + '0'), 'no digest': built(html=None), 'a number as digest': built(html=1),
+        'no list': built(None), 'an object': built({}), 'a text': built('x'), 'no objects': built([1]),
+        'one more key of a file': built([{**USED[0], 'x': 1}]), 'a file without a digest': built([{'path': 'mocks/a.css'}]),
+        'a wrong digest of a file': used('mocks/a.css', 'x'), 'a number as name': used(1),
+        'out of order': built(USED[::-1]), 'twice': built([USED[0], USED[0]]), 'the screen itself': used('mocks/S001.html'),
+        'a lone surrogate': good.replace(b'site.css', b'\\ud800.css'), 'NaN': good.replace(b'"version":1', b'"version":NaN'),
+        'deeply nested': b'[' * 200000, 'too large': built(many),
+        **{'the name ' + name: used(name) for name in (
+            'specs/a.css', 'mocks', 'mocks/', '/mocks/a.css', 'mocks/../a.css', 'mocks/./a.css', 'mocks//a.css',
+            'mocks/a\\b.css', 'mocks/C:a.css', 'mocks/a\0.css', 'Mocks/a.css', '../mocks/a.css')}}
+    for name, data in refused.items():
+        write(path, data)
+        assert read() is None, name
+    write(path, good)
+    assert read() == (mock, USED)
+
+    # The file itself: missing, a folder, a second name of another file, or reached through a link.
+    path.unlink()
+    assert read() is None
+    path.mkdir()
+    assert read() is None
+    path.rmdir()
+    outside = SANDBOX / ('record-outside-' + module.__name__)
+    write(outside, good)
+    os.link(outside, path)
+    assert read() is None and outside.read_bytes() == good
+    # Nor is anything written over it: the capture that has to wait fails, with the waiting image as it was.
+    write(path.with_suffix('.png'), b'waiting')
+    stops(lambda: module.keep_pending(str(root), TASK, 'S001', b'image', good), 'pending', reason='not-plain')
+    assert path.with_suffix('.png').read_bytes() == b'waiting' and os.lstat(outside).st_nlink == 2
+    path.unlink()
+    if not WINDOWS:
+        os.symlink(outside, path)
+        assert read() is None
+        path.unlink()
+    path.with_suffix('.png').unlink()
+    path.parent.rmdir()
+    elsewhere = SANDBOX / ('records-elsewhere-' + module.__name__)
+    write(elsewhere / 'S001.json', good)
+    link_folder(elsewhere, path.parent)
+    assert read() is None
+    unlink_folder(path.parent)
+
+
+def inputs_of_images():
+    results = checks_of_used_files(SCRIPT)
+    assert all(results.values()), [name for name, ok in results.items() if not ok]
+    # The order is the one of JavaScript, by UTF-16 units: a character past U+FFFF comes before U+FF9B.
+    assert sorted(['\uff9b', '\U00020bb7', 'a'], key=capture.listed_order) == ['a', '\U00020bb7', '\uff9b']
+    passed('the files that went into an image are noted once each in the log, bound by the digest of its line')
+
+    results = checks_of_waiting(SCRIPT)
+    assert all(results.values()), [name for name, ok in results.items() if not ok]
+    passed('an approval says whether the mock or a file it used changed since the capture, or that no record is there')
+
+    refused_records(capture)
+    passed('a record that is not exactly what the capture writes is not used, and nothing is written over a link')
+
+    # An older version left a waiting image without a record, and one of an older image may still lie beside it.
+    root = make_project('older-version')
+    write(root / 'specs/assets/S001.png', 'old image')
+    approval = ['--replace', 'S001=' + digest('old image') + ':' + digest(PNG)]
+    for left in (None, capture.waiting_record(TASK, 'S001', digest('old image'), digest('older'), digest(MOCK), USED)):
+        write(root / 'specs/assets/S001.png', 'old image')
+        capture.keep_pending(str(root), TASK, 'S001', PNG.encode())
+        if left:
+            write(record_of(root), left)
+        code, summary, records = run(root, *base(root, more=approval))
+        outcome = summary['screens'][0]
+        assert code == 0 and records == [] and (outcome['result'], outcome['inputs'], outcome['mockSha256']) == \
+            ('written', 'unrecorded', None), summary
+        assert os.listdir(record_of(root).parent) == [] and json.loads(last_line(root))['resources'] is None
+    # Approved again: the image is there already, and nothing is known about it any more.
+    code, summary, _ = run(root, *base(root, more=approval))
+    assert (code, summary['screens'][0]['result'], summary['screens'][0]['inputs']) == (0, 'unchanged', 'unrecorded'), summary
+    # A run that was stopped between the image and the clean-up left both, and the record still counts.
+    capture.keep_pending(str(root), TASK, 'S001', PNG.encode(), capture.waiting_record(
+        TASK, 'S001', digest('old image'), digest(PNG), digest(MOCK), USED))
+    code, summary, _ = run(root, *base(root, more=approval))
+    assert (code, summary['screens'][0]['result'], summary['screens'][0]['inputs']) == (0, 'unchanged', 'current'), summary
+    passed('a waiting image of an older version is put in place with unknown inputs')
+
+    # Each screen has its own line and its own files, whatever happens to the others.
+    root = make_project('mixed')
+    write(root / 'mocks/S003.html', '<p>three')
+    for name in ('S001', 'S002'):
+        write(root / 'specs/assets' / (name + '.png'), 'old image')
+    screens = {'S001.html': {'requests': STYLE_AND_LOGO, 'png': PNG}, 'S002.html': {'requests': STYLE_AND_LOGO[:1], 'png': 'two'},
+               'S003.html': {'error': 'timeout'}}
+    code, summary, _ = run(root, *base(root, 'S001'), screens=screens)
+    assert code == 3, summary
+    write(root / 'mocks/css/site.css', 'body { color: #222 }\n')
+    code, summary, _ = run(root, *base(root, 'S003', 'S002', 'S001', more=approval), screens=screens)
+    lines = (work(root) / 'capture-log.jsonl').read_bytes().split(b'\n')[1:-1]
+    logged = {json.loads(line)['screen']: line for line in lines}
+    changed = [{'path': 'mocks/css/site.css', 'sha256': digest('body { color: #222 }\n')}]
+    assert code == 1 and len(lines) == 3, summary
+    assert [(item['screen'], item['result'], item['inputs']) for item in summary['screens']] == \
+        [('S003', 'failed', None), ('S002', 'confirm', 'current'), ('S001', 'written', 'changed')], summary
+    assert [json.loads(logged[name])['resources'] for name in ('S001', 'S002', 'S003')] == [USED, changed, None]
+    assert all(item['recordSha256'] == digest(logged[item['screen']]) for item in summary['screens'])
+    assert os.listdir(record_of(root).parent) != [] and not record_of(root).exists() and record_of(root, 'S002').is_file()
+    passed('each screen of a run has its own line and files, also beside a failed one')
+
+    # Before a stop, what was done is in the summary without the names of the files.
+    root = with_faults(make_project('stopped-inputs'), 'exit')
+    code, summary, _ = run(root, *base(root), screens={'S001.html': {'requests': STYLE_AND_LOGO, 'png': PNG}})
+    done = summary.get('done', [{}])[0]
+    assert code == 2 and (done.get('result'), done.get('inputs')) == ('written', 'current') and 'resources' not in done, summary
+    assert done['recordSha256'] == digest(last_line(root)) and json.loads(last_line(root))['resources'] == USED
+    passed('a stopped run names no files in its summary either')
+
+    # A record that cannot be kept fails the screen, as a waiting image that cannot be kept does.
+    root = make_project('unusable-record')
+    write(root / 'specs/assets/S001.png', 'old image')
+    outside = SANDBOX / 'record-behind-a-link'
+    write(outside, 'keep me')
+    record_of(root).parent.mkdir()
+    os.link(outside, record_of(root))
+    code, summary, _ = run(root, *base(root), screens={'S001.html': {'png': PNG}})
+    outcome = summary['screens'][0]
+    assert code == 1 and (outcome['result'], outcome['reason'], outcome['detail'], outcome['inputs']) == \
+        ('failed', 'pending', 'not-plain', None), summary
+    assert 'pendingImage' not in outcome and os.listdir(record_of(root).parent) == ['S001.json']
+    assert outside.read_bytes() == b'keep me' and (root / 'specs/assets/S001.png').read_bytes() == b'old image'
+    passed('a record behind a link is not written over, and the screen fails')
 
 
 def deadline_rule(module):
@@ -974,17 +1224,60 @@ def positive_controls():
         ('policy headers', "'X-DNS-Prefetch-Control': 'off'", "'X-DNS-Prefetch-Control': 'on'"),
         ('counts', "if 'Content Security Policy' in message.text:", 'if False:'),
         ('environment', 'del os.environ[name]', 'pass'),
-        ('log', '        append_log(root, task, record)\n', '        pass\n'),
+        ('log', "        outcome['recordSha256'] = append_log(root, task, record)\n", '        pass\n'),
     ]
     for index, (check, before, after) in enumerate(changes):
         assert source.count(before) == 1, (before, source.count(before))
         results = checks_of_one_run(changed_copy(before, after, 'changed-%d' % index))[2]
         assert results[check] is False, (index, check, before)
     caught = len(changes)
+    # What is noted about the files of an image, and what an approval makes of it.
+    noted = [
+        ('used files', '            self.used.add(name)\n', ''),
+        ('used files', 'sorted(guard.used - {guard.key}, key', 'sorted(guard.used, key'),
+        ('used files', 'sorted(guard.used - {guard.key}, key', 'sorted(set(guard.table) - {guard.key}, key'),
+        ('names only in the log', " in outcome.items() if name != 'resources'}", ' in outcome.items()}'),
+        ('digest of the line', '    return sha256(line)\n', "    return sha256(line + b'\\n')\n"),
+    ]
+    for index, (check, before, after) in enumerate(noted):
+        assert source.count(before) == 1, (before, source.count(before))
+        results = checks_of_used_files(changed_copy(before, after, 'noted-%d' % index))
+        assert results[check] is False and results['served'], (index, check, results)
+    answers = [
+        ('html', "wanted = [(PREFIX[1:] + screen + '.html', mock)] + [", 'wanted = ['),
+        ('style', ", mock)] + [(item['path'], item['sha256']) for item in resources]\n", ', mock)]\n'),
+        ('part gone', 'return all(name in table and sha256(', 'return all(name not in table or sha256('),
+        ('no record', "                       inputs='unrecorded')\n", "                       inputs='current')\n"),
+        ('record of another screen', 'data != waiting_record(task, screen, old, new, mock, resources) or', 'False or'),
+        ('html', 'outcome.update(mockSha256=mock, resources=resources,',
+         "outcome.update(mockSha256=sha256(table[screen + '.html'][1]), resources=resources,"),
+        ('same', "    for name in (screen + '.png', screen + '.json'):\n", "    for name in (screen + '.png',):\n"),
+        ('same', "        files.append((os.path.join(base, screen + '.json'), record))\n", '        pass\n'),
+        ('same', '    waiting = read_waiting(root, task, screen, old, new)  # before', '    waiting = None  # before'),
+    ]
+    for index, (name, before, after) in enumerate(answers):
+        assert source.count(before) == 1, (before, source.count(before))
+        results = checks_of_waiting(changed_copy(before, after, 'answers-%d' % index), (name,))
+        assert results == {name: False}, (index, results)
+    caught += len(noted) + len(answers)
 
     def module(before, after, name):
         assert source.count(before) == 1, (before, source.count(before))
         return load(changed_copy(before, after, name), name.replace('-', '_'))
+
+    # Each part of the check of a record, its size and the refusal of a link in its place.
+    for index, (before, after) in enumerate((
+            ('data != waiting_record(task, screen, old, new, mock, resources) or', 'False or'),
+            ("not all(DIGEST.fullmatch(value) for value in [mock] + [item['sha256'] for item in resources]) or", 'False or'),
+            ('not all(resource_name(name) for name in names) or ', 'False or '),
+            ("PREFIX[1:] + screen + '.html' in names or", 'False or'),
+            ('names != sorted(set(names), key=listed_order)', 'False'),
+            ('MAX_RECORD = 4 * 1024 * 1024', 'MAX_RECORD = 64 * 1024 * 1024'),
+            ("data = read_bytes(os.path.join(base, screen + '.json'), MAX_RECORD)",
+             "data = open(os.path.join(base, screen + '.json'), 'rb').read(MAX_RECORD)"),
+            ('    for target, _ in files:\n', '    for target, _ in files[:1]:\n'))):
+        raised(lambda: refused_records(module(before, after, 'control-record-%d' % index)), AssertionError)
+        caught += 1
 
     root = make_project('control-files', environment=False)
     write(SANDBOX / 'control-outside', b'outside')
@@ -1110,6 +1403,7 @@ try:
     listing()
     work_and_files()
     whole_runs()
+    inputs_of_images()
     stops_and_approvals()
     positive_controls()
 finally:

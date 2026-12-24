@@ -13,7 +13,7 @@ description: 対象の Git プロジェクトに共通ハーネスを作り、�
 
 ## 責務外
 
-実案件の旧配置の移行、設定変更、認証、削除、外部公開。業務仕様の自動確定も行わない。画面の登録は [harness-init](../harness-init/SKILL.md)（既存の画面）と [harness-define](../harness-define/SKILL.md)（これから作る画面）、画面の監査と修復は [harness-update](../harness-update/SKILL.md) が担当する。
+実案件の旧配置の移行、設定変更、認証、削除、外部公開。業務仕様の自動確定も行わない。画面の登録は [local-design](../local-design/SKILL.md)（選んだ画面）、[harness-init](../harness-init/SKILL.md)（コードから見つけた画面）と [harness-define](../harness-define/SKILL.md)（これから作る画面）、画面の監査と修復は [harness-update](../harness-update/SKILL.md) が担当する。
 
 ## トリガー条件
 

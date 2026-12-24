@@ -1,6 +1,6 @@
 {
   "name": "project-harness",
-  "version": "4.0.1",
+  "version": "4.1.0",
   "description": "案件仕様と画面設計（設計書・モック・画像）の作成、鮮度の確認、コード変更の文書反映と進捗管理",
   "license": "MIT",
   "author": { "name": "dmajima" },

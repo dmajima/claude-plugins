@@ -102,7 +102,7 @@ git checkout main
 | `harness-init` | スキル | プロジェクトを解析して `.agent` ハーネスを初期構築し、`.sync-state.json` を初期化。画面と既存資料の対応候補を示し、選んだ画面を登録 |
 | `harness-define` | スキル | プログラム実態がない状態で、対話・提供資料から要件定義書・仕様設計書・画面設計書とハーネス骨格を作成（spec-first） |
 | `harness-update` | スキル | 最終同期コミットと HEAD の差分から影響ドキュメントを特定し、記載・索引・同期状態を最新化。実装追随と、画面の更新漏れの確認も担う（`--full` で全量監査） |
-| `local-design` | スキル | 画面設計書とモックの置き場の準備、状態の確認、版の保存、受け取った版の照合 |
+| `local-design` | スキル | 画面設計書とモックの置き場の準備、画面の登録、状態の確認、版の保存、受け取った版の照合 |
 | `bridge-mock` | スキル | 画面設計書から HTML モックを作成・修正。共通の雛形だけの作成にも対応 |
 | `mock-capture` | スキル | モックを端末の中だけで PNG にする。撮影環境の構築と撤去も担う |
 | `/project-harness:init`・`define`・`update` | コマンド（Claude Code） | `harness-init`・`harness-define`・`harness-update` への薄いラッパー |
@@ -228,8 +228,8 @@ git checkout main
 | 「プロジェクトの共通ハーネスを整備して」「仕様・設計ドキュメント体系を作って」 | `harness-init` |
 | 「要件定義から始めたい」「実装前に仕様を作って」「新機能の仕様を先行作成して」 | `harness-define` |
 | 「ハーネスを更新して」「変更をドキュメントに反映して」「実装を仕様に紐付けて」 | `harness-update` |
-| 「仕様の鮮度を確認」「同じタスクを再開」 | `harness-project` |
-| 「モックの差分を見せて」「画面設計の版を保存」 | `local-design` |
+| 「仕様の鮮度を確認」「どの画面の設計やモックが古いか確認」「同じタスクを再開」 | `harness-project` |
+| 「この画面を登録」「モックの差分を見せて」「画面設計の版を保存」 | `local-design` |
 | 「設計書からモック生成」「トンマナの雛形を作成」 | `bridge-mock` |
 | 「モックを画像で確認したい」「撮影環境を削除して」 | `mock-capture` |
 
@@ -272,7 +272,7 @@ git checkout main
 
 | 旧名 | 新名 | 使い方の違い |
 |---|---|---|
-| `design-bridge:local-design` | `project-harness:local-design` | なし |
+| `design-bridge:local-design` | `project-harness:local-design` | 画面の登録と、登録した画面の更新漏れの確認が加わります |
 | `design-bridge:bridge-mock` | `project-harness:bridge-mock` | ハーネスで画面を管理している場合は、作ったモックの記録と画面一覧を更新します |
 | `design-bridge:mock-capture` | `project-harness:mock-capture` | 同上。撮影環境は作り直さずに使えます |
 

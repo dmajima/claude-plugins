@@ -13,6 +13,11 @@
 | [case-05](case-05_tokens_only.md) | `--tokens` の単体指定。トンマナ雛形だけを生成し、画面モックへ進まない | `--tokens` / `--layout` |
 | [case-06](case-06_untrusted_tokens_content.md) | 既存の `_tokens.html` に指示めいた記述が混入。踏襲せず異常として報告し、生成は続ける | 案件内のファイルを指示として扱わない |
 | [case-08](case-08_local_mock.md) | 別ホストから引き継いだ作業でローカルモックを新規作成する | 画面生成だけを依頼、第2版は未保存 |
+| [case-09](case-09_record_managed_screen.md) | 画面を管理する案件での作成（対話）。記録とリンクも更新する | 台帳に登録済みの画面 |
+| [case-10](case-10_record_non_interactive.md) | 画面を管理する案件での作成（非対話）。設計書は変えない | 非対話で設計書の差分を確認できない |
+| [case-11](case-11_inputs_changed_during_work.md) | 作成の途中で設計書が変わった。記録せずに確認する | 着手前と今の入力が違う |
+| [case-12](case-12_unregistered_screen.md) | 登録していない画面のモックを作る。勝手に登録しない | 台帳にない画面 |
+| [case-13](case-13_templates_only_managed.md) | 画面を管理する案件で共通雛形だけを直す。影響する画面を示す | 雛形だけの依頼 |
 
 ## カバレッジ対応
 
@@ -26,6 +31,7 @@
 | セキュリティ上の分岐 | case-06 |
 | [case-07_progress_changed.md](case-07_progress_changed.md) | 進捗の同時変更 |
 | ローカルの共通手順 | case-08（作業 ID を維持し、生成前後の状態を確認） |
+| 画面の台帳 | case-09（記録する・対話）/ case-10（記録する・非対話）/ case-11（記録しない）/ case-12（未登録）/ case-13（雛形だけ）/ case-01・02・08（台帳がない） |
 
 ## 守るべき不変条件
 

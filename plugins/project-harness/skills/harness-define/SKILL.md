@@ -24,7 +24,7 @@ description: プログラム実態がない状態から、対話・提供資料�
 |-----|----------|
 | 既存コードの解析によるハーネス初期構築 | `harness-init` |
 | コード変更のハーネスへの差分反映・実装追随（`sources` 紐付け・`implemented` 昇格） | `harness-update` |
-| モックの作成・修正、画像の撮影 | `bridge-mock`・`mock-capture`（依頼されたときだけ） |
+| モックの作成・修正、画像の撮影 | [bridge-mock](../bridge-mock/SKILL.md)・[mock-capture](../mock-capture/SKILL.md)（依頼されたときだけ） |
 | 対象プロジェクトのコード実装・修正 | （本プラグイン対象外） |
 
 ## トリガー条件

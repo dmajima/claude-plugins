@@ -45,6 +45,11 @@
 | [case-37](case-37_short_host_timeout.md) | ホストの時間制限を 10 分にできない |
 | [case-38](case-38_stopped_capture.md) | 撮影が途中で中止する |
 | [case-39](case-39_browser_close_failed.md) | 撮影の後にブラウザを閉じられない |
+| [case-40](case-40_record_capture.md) | 画面を管理する案件での撮影と記録（対話） |
+| [case-41](case-41_record_capture_non_interactive.md) | 画面を管理する案件での撮影と記録（非対話、確認待ちを含む） |
+| [case-42](case-42_approval_inputs_changed.md) | 承認を待つ間にモックが変わった（再撮影候補） |
+| [case-43](case-43_pending_without_record.md) | 入力の記録がない確認待ちの画像を承認した（未照合） |
+| [case-44](case-44_partial_failure_recorded.md) | 一部が失敗した撮影の記録 |
 
 ## カバレッジ対応
 
@@ -59,6 +64,7 @@
 | エラー系（入力・前提） | case-14 / case-15 / case-16 / case-17 / case-26 / case-28 |
 | 撮影の失敗 | case-10（外部参照）/ case-18（一部失敗）/ case-19（遷移）/ case-33（期限）/ case-38（中止） |
 | 実行の条件と後始末 | case-37（ホストの時間制限）/ case-39（ブラウザを閉じられない） |
+| 画面の台帳 | case-40・41（記録する）/ case-42（撮影のあとに入力が変わった）/ case-43（入力の記録がない）/ case-44（一部失敗と未登録）/ case-01〜39（台帳がない） |
 
 ## 守るべき不変条件
 

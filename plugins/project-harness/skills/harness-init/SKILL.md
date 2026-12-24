@@ -22,7 +22,7 @@ description: 対象プロジェクトを解析して .agent ハーネス（proje
 |-----|----------|
 | 構築済みハーネスへのコード変更の差分反映 | `harness-update` |
 | プログラム実態がない状態での要件定義・仕様先行作成（spec-first） | `harness-define` |
-| モックの作成・修正、画像の撮影 | `bridge-mock`・`mock-capture`（依頼されたときだけ） |
+| モックの作成・修正、画像の撮影 | [bridge-mock](../bridge-mock/SKILL.md)・[mock-capture](../mock-capture/SKILL.md)（依頼されたときだけ） |
 | 対象プロジェクトのコード実装・修正 | （本プラグイン対象外） |
 
 ## トリガー条件

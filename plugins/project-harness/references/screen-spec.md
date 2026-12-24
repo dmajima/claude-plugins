@@ -23,8 +23,8 @@
 |---|---|---|
 | `.agent/references/specs/<機能>.md` | 主仕様。機能の目的・業務ルール・実装パス・合意の状態。画面ごとの項目や操作は書かず、画面設計書へリンクする | `harness-*` の 4 スキル |
 | `specs/screens/<画面ID>.md` | 画面設計書。画面固有の表示・操作・状態の正本 | 利用者。`harness-init` と `harness-define` は選ばれた画面だけ |
-| `mocks/<画面ID>.html`・`mocks/_tokens.html`・`mocks/_layout.html` | 編集できるモックと、全画面で共有する雛形 | 利用者、`bridge-mock` |
-| `specs/assets/<画面ID>.png` | 撮影した画像。任意 | `mock-capture` |
+| `mocks/<画面ID>.html`・`mocks/_tokens.html`・`mocks/_layout.html` | 編集できるモックと、全画面で共有する雛形 | 利用者、[bridge-mock](../skills/bridge-mock/SKILL.md) |
+| `specs/assets/<画面ID>.png` | 撮影した画像。任意 | [mock-capture](../skills/mock-capture/SKILL.md) |
 | `.agent/references/design/screens.json` | 画面の台帳。機械処理の正本 | `screens.mjs` だけ |
 | `.agent/references/design/README.md` | 画面一覧。画面ごとに主仕様・設計書・モック・画像へ辿る | 表は `screens.mjs`、表の外は利用者 |
 
@@ -104,7 +104,7 @@ SHA-256 はファイルのバイト列から計算する。検査は記録を更
 
 ### 6.2 理由と次の操作
 
-`errors` は不整合、`screens[].findings` は画面ごとの理由、`notes` は案件全体の知らせである。モックの作成と修正は `bridge-mock`、撮影は `mock-capture` が担当する。
+`errors` は不整合、`screens[].findings` は画面ごとの理由、`notes` は案件全体の知らせである。モックの作成と修正は [bridge-mock](../skills/bridge-mock/SKILL.md)、撮影は [mock-capture](../skills/mock-capture/SKILL.md) が担当する。
 
 | code | 表示 | 次の操作 |
 |---|---|---|

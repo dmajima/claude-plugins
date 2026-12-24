@@ -42,7 +42,8 @@ description: "画面モック（mocks の HTML）を端末内だけで撮影し 
 2. 撮影する画面の HTML と、参照する CSS と画像に、認証情報や個人情報など共有できない内容がないかを確かめる。あれば撮影しない。
 3. [撮影の手順](references/procedures.md) に従い、`run_via_job.sh` で撮影する。ホストのコマンドの時間制限は 10 分（600 秒）以上にする（Claude Code の Bash は `timeout` を 600000。既定は 2 分）。設定できなければ画面を分ける。環境の確認で止まったら [環境の手順](references/setup.md) に従う。
 4. 内容の違う画像があれば、作業フォルダの確認待ちの画像と見比べて確認し、承認された画面だけを置き換える。
-5. 書いた画像、確認待ち、失敗した画面、止めた要求の件数を報告し、`progress.md` に記録する。設計書の画面イメージの参照を変える場合は、差分を示して確認する。
+5. 画面の台帳がある案件では、`written` か `unchanged` の画面だけを[撮影として記録する](../../references/screen-spec.md#74-撮影を記録する)。確認待ち、失敗、中止の画面は記録しない（[台帳の扱い](../../references/local-design.md#ハーネスで画面を管理している案件)）。
+6. 書いた画像、確認待ち、失敗した画面、記録した画面、止めた要求の件数を報告し、`progress.md` に記録する。設計書の画面イメージの参照を変える場合は、差分を示して確認する。
 
 ## 重要な制約
 
@@ -56,4 +57,4 @@ description: "画面モック（mocks の HTML）を端末内だけで撮影し 
 
 ## 参照
 
-[撮影の手順](references/procedures.md)、[環境の手順](references/setup.md)、[共通の設計管理](../../references/local-design.md)
+[撮影の手順](references/procedures.md)、[環境の手順](references/setup.md)、[共通の設計管理](../../references/local-design.md)、[画面管理仕様](../../references/screen-spec.md)

@@ -14,10 +14,16 @@ An approval puts the waiting image in place only while both images are still the
 image is already there, nothing changes. Otherwise, the image there being gone included, the screen is rendered
 again and specs/assets is not written by itself.
 
+The log line of a screen names the mock and the files of mocks/ that went into its image, each with its SHA-256,
+and the summary gives the SHA-256 of that line. A waiting image has the same beside it (<screen ID>.json), so an
+approval can say whether they changed since. That record is a file that anyone may have written: it says how
+fresh the image is and never stands for an approval.
+
 The checks of the interpreter flags and of the environment only stop an accidental direct start. They are not
 a boundary against a caller that imitates launch.mjs.
 
-Standard output is one JSON summary. Text of the mocks, addresses and exception messages are never printed.
+Standard output is one JSON summary. Text of the mocks, the names of their files, addresses and exception
+messages are never printed.
 Exit codes: 0 every screen done, 1 a screen failed, 2 stopped for a wrong input or environment,
 3 a screen waits for confirmation.
 """
@@ -60,7 +66,7 @@ LAUNCH_ARGS = ('--host-resolver-rules=MAP * ~NOTFOUND', '--proxy-server=http://1
 # The only script run in a page. It reads the size of the document.
 SIZE = '() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]'
 LOG = 'capture-log.jsonl'
-PENDING = 'capture-pending'  # images waiting for approval, in the work folder of the task
+PENDING = 'capture-pending'  # images waiting for approval and their records, in the work folder of the task
 TEMPORARY = re.compile(r'\.capture-[0-9a-f]{16}\.tmp')  # the names of write_beside
 
 MAX_ENTRIES = 2000  # files and folders below mocks/
@@ -69,6 +75,7 @@ MAX_FILE = 16 * 1024 * 1024
 MAX_TOTAL = 128 * 1024 * 1024
 MAX_TEXT = 8 * 1024 * 1024  # progress.md
 MAX_IMAGE = 64 * 1024 * 1024
+MAX_RECORD = 4 * 1024 * 1024  # of a waiting image
 MAX_SCREENS = 100
 MAX_REQUESTS = 500  # of one page
 MAX_VIEWPORT = 4096
@@ -79,6 +86,7 @@ REPARSE_POINT = 0x400
 # OFFLINE, RECALL_ON_OPEN and RECALL_ON_DATA_ACCESS: reading such a file would download it.
 CLOUD = 0x1000 | 0x40000 | 0x400000
 APPROVAL = re.compile('([0-9a-f]{64}):([0-9a-f]{64})')
+DIGEST = re.compile('[0-9a-f]{64}')
 # The task, screen and reserved names of local-design.mjs.
 TASK = re.compile(r'[0-9]{8}_(?!00)[0-9]{2}_(.+)')
 RESERVED = re.compile('(?:con|prn|aux|nul|(?:com|lpt)[0-9\u00b9\u00b2\u00b3])', re.IGNORECASE)
@@ -387,6 +395,7 @@ class Guard:
         self.table, self.key, self.page = table, key, None
         self.served = self.blocked = self.csp_blocked = 0
         self.overflow = False
+        self.used = set()  # the listed files that were answered with
 
     def route(self, route):
         name = None
@@ -409,6 +418,7 @@ class Guard:
             if kind == HTML:
                 headers.update({'Content-Security-Policy': CSP, 'X-DNS-Prefetch-Control': 'off'})
             self.served += 1
+            self.used.add(name)
             route.fulfill(status=200, headers=headers, body=body)
         except Exception:  # the page may be gone; nothing is sent either way
             pass
@@ -417,6 +427,17 @@ class Guard:
         # What the content security policy stops never reaches the route; the browser reports it here.
         if 'Content Security Policy' in message.text:
             self.csp_blocked += 1
+
+
+def listed_order(name):
+    """The order of sort() in JavaScript, which writes and checks the same lists."""
+    return name.encode('utf-16-be')
+
+
+def resources_of(guard):
+    """The files of mocks/ that went into a page beside the screen itself, each one once."""
+    return [{'path': PREFIX[1:] + name, 'sha256': sha256(guard.table[name][1])}
+            for name in sorted(guard.used - {guard.key}, key=listed_order)]
 
 
 def open_context(browser, options):
@@ -541,14 +562,60 @@ def pending_folder(root, task, create=False):
     return found
 
 
-def keep_pending(root, task, screen, image):
-    """Keeps the image that waits for approval, so the approved bytes are the ones put in place."""
-    target = os.path.join(pending_folder(root, task, create=True), screen + '.png')
-    info = entry(target)
-    if info is not None and not plain_file(target, info):
-        raise Stop('pending', reason='not-plain')
-    write_beside(target, image)
+def waiting_record(task, screen, existing, image, mock, resources):
+    """What a waiting image was compared with and rendered from, in the only form that is read again."""
+    record = {'version': 1, 'task': task, 'screen': screen, 'existingSha256': existing, 'pngSha256': image,
+              'mockSha256': mock, 'resources': resources}
+    return (json.dumps(record, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
+
+
+def keep_pending(root, task, screen, image, record=None):
+    """Keeps the image that waits for approval, so the approved bytes are the ones put in place, and its record.
+    A record that stays behind from another image does not match this one, so it is not taken for it."""
+    base = pending_folder(root, task, create=True)
+    files = [(os.path.join(base, screen + '.png'), image)]
+    if record is not None:
+        files.append((os.path.join(base, screen + '.json'), record))
+    for target, _ in files:
+        info = entry(target)
+        if info is not None and not plain_file(target, info):
+            raise Stop('pending', reason='not-plain')
+    for target, data in files:
+        write_beside(target, data)
     return '.agent/.local/work/' + task + '/' + PENDING + '/' + screen + '.png'
+
+
+def resource_name(path):
+    """A path below mocks/ as resources_of writes it."""
+    return path.startswith(PREFIX[1:]) and all(
+        part not in ('', '.', '..') and not any(c in part for c in '\\:\0') for part in path.split('/'))
+
+
+def read_waiting(root, task, screen, old, new):
+    """The mock and the files that the approved waiting image was rendered from, or None without a record of
+    this task, screen and pair of images in the form of waiting_record. The file can come from someone else."""
+    try:
+        base = pending_folder(root, task)
+        data = read_bytes(os.path.join(base, screen + '.json'), MAX_RECORD)
+        record = json.loads(data.decode('utf-8'))
+        mock = record['mockSha256']
+        resources = [{'path': item['path'], 'sha256': item['sha256']} for item in record['resources']]
+        names = [item['path'] for item in resources]
+        if (data != waiting_record(task, screen, old, new, mock, resources) or
+                not all(DIGEST.fullmatch(value) for value in [mock] + [item['sha256'] for item in resources]) or
+                not all(resource_name(name) for name in names) or PREFIX[1:] + screen + '.html' in names or
+                names != sorted(set(names), key=listed_order)):
+            return None
+        return mock, resources
+    except Exception:  # whatever is wrong with it, it is no record
+        return None
+
+
+def same_inputs(table, screen, mock, resources):
+    """Whether the mock and every file that went into an image are still what they were."""
+    wanted = [(PREFIX[1:] + screen + '.html', mock)] + [(item['path'], item['sha256']) for item in resources]
+    names = [(path[len(PREFIX) - 1:], digest) for path, digest in wanted]
+    return all(name in table and sha256(table[name][1]) == digest for name, digest in names)
 
 
 def apply_approval(root, task, screen, old, new):
@@ -565,21 +632,30 @@ def apply_approval(root, task, screen, old, new):
     if previous != old or data is None or sha256(data) != new:
         return None
     write_image(root, screen, path, data, previous)
-    try:
-        os.unlink(os.path.join(found, screen + '.png'))
-    except OSError:  # the image is in place; only the waiting copy stays behind
-        pass
+    for name in (screen + '.png', screen + '.json'):
+        try:
+            os.unlink(os.path.join(found, name))
+        except OSError:  # the image is in place; only the waiting copy or its record stays behind
+            pass
     return 'written', previous
 
 
 def new_outcome(screen, mock):
     return {'screen': screen, 'result': 'failed', 'image': 'specs/assets/' + screen + '.png', 'mockSha256': mock,
-            'pngSha256': None, 'existingSha256': None, 'replaced': False}
+            'pngSha256': None, 'existingSha256': None, 'replaced': False, 'inputs': None, 'resources': None}
 
 
-def approve_screen(root, task, screen, old, new):
-    """The outcome of an approval that still holds, or None to render the screen again."""
+def brief(outcome):
+    """An outcome for the summary. The names of the files that went into an image are text of the project and
+    can be many, so only the log has them."""
+    return {name: value for name, value in outcome.items() if name != 'resources'}
+
+
+def approve_screen(root, task, screen, old, new, table):
+    """The outcome of an approval that still holds, or None to render the screen again. It names the mock and
+    files of the time of the capture, and inputs says how they compare with the ones there now."""
     outcome = new_outcome(screen, None)
+    waiting = read_waiting(root, task, screen, old, new)  # before the approval takes it away
     try:
         applied = apply_approval(root, task, screen, old, new)
     except Stop as stop:
@@ -592,7 +668,12 @@ def approve_screen(root, task, screen, old, new):
         if applied is None:
             return None
         result, previous = applied
-        outcome.update(result=result, pngSha256=new, existingSha256=previous, replaced=result == 'written')
+        outcome.update(result=result, pngSha256=new, existingSha256=previous, replaced=result == 'written',
+                       inputs='unrecorded')
+        if waiting:
+            mock, resources = waiting
+            outcome.update(mockSha256=mock, resources=resources,
+                           inputs='current' if same_inputs(table, screen, mock, resources) else 'changed')
     outcome.update(served=0, blocked=0, cspBlocked=0)
     return outcome
 
@@ -605,10 +686,13 @@ def capture_screen(browser, root, task, table, screen, options):
         image, cut = shoot(browser, guard, options)
         if guard.overflow:
             raise Failed('too-many-requests')
+        resources = resources_of(guard)
         result, previous = save(root, screen, image, screen in options.approved)  # approved here: it was stale
         if result == 'confirm':
-            outcome['pendingImage'] = keep_pending(root, task, screen, image)
-        outcome.update(result=result, pngSha256=sha256(image), existingSha256=previous, cut=cut)
+            outcome['pendingImage'] = keep_pending(root, task, screen, image, waiting_record(
+                task, screen, previous, sha256(image), outcome['mockSha256'], resources))
+        outcome.update(result=result, pngSha256=sha256(image), existingSha256=previous, cut=cut, inputs='current',
+                       resources=resources)
     except Stop as stop:  # the output changed after it was checked; earlier screens stay written
         outcome.update(reason=stop.error, detail=stop.detail.get('reason'))
     except Failed as failure:
@@ -621,29 +705,30 @@ def capture_screen(browser, root, task, table, screen, options):
 
 
 def append_log(root, task, record):
-    """One line in the log of the task. The way there is checked again right before the write, and the file
-    that is opened has to be the one looked at."""
+    """One line in the log of the task, and the SHA-256 of it without its line break. The way there is checked
+    again right before the write, and the file that is opened has to be the one looked at."""
     base = work_folder(root, task)
     check_log(base)
     path = os.path.join(base, LOG)
     listed = entry(path)
-    line = (json.dumps(record, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
+    line = json.dumps(record, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOFOLLOW', 0)
     with os.fdopen(os.open(path, flags, 0o600), 'ab') as stream:
         if not same_file(os.lstat(path) if listed is None else listed, os.fstat(stream.fileno())):
             raise OSError('the log changed while opening')
-        stream.write(line)
+        stream.write(line + b'\n')
+    return sha256(line)
 
 
 def record_outcome(root, task, outcome, version, browser_sha):
     record = {'time': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), 'chromium': version,
               'browserSha256': browser_sha}
     for name in ('screen', 'result', 'reason', 'detail', 'approval', 'mockSha256', 'pngSha256', 'existingSha256',
-                 'replaced', 'served', 'blocked', 'cspBlocked'):
+                 'replaced', 'inputs', 'served', 'blocked', 'cspBlocked', 'resources'):
         if name in outcome:
             record[name] = outcome[name]
     try:
-        append_log(root, task, record)
+        outcome['recordSha256'] = append_log(root, task, record)
     except (Stop, OSError):  # the screen is done; only its line is missing, and the summary says so
         outcome['log'] = 'failed'
 
@@ -659,7 +744,9 @@ def render(start, root, table, options, shell, version, browser_sha, deadline, n
     outcomes, waiting = {}, []
     try:
         for screen in options.screen:
-            outcome = approve_screen(root, options.task, screen, *options.approved[screen]) if screen in options.approved else None
+            outcome = None
+            if screen in options.approved:
+                outcome = approve_screen(root, options.task, screen, *options.approved[screen], table)
             if outcome is None:
                 waiting.append(screen)
             else:
@@ -693,7 +780,7 @@ def render(start, root, table, options, shell, version, browser_sha, deadline, n
     except Exception as error:  # only the type: a message may quote the mocks
         stop = error if isinstance(error, Stop) else Stop('unexpected', type=type(error).__name__)
         if outcomes:  # images written and approvals applied are reported with the stop
-            stop.detail['done'] = list(outcomes.values())
+            stop.detail['done'] = [brief(outcome) for outcome in outcomes.values()]
         raise stop
     return [outcomes[screen] for screen in options.screen]
 
@@ -740,7 +827,8 @@ def main(argv):
         results = render(sync_playwright, root, table, options, shell, version, browser_sha, deadline, notes)
         kinds = {outcome['result'] for outcome in results}
         code = 1 if 'failed' in kinds else 3 if 'confirm' in kinds else 0
-        summary = {'chromium': version, 'log': '.agent/.local/work/' + options.task + '/' + LOG, 'screens': results}
+        summary = {'chromium': version, 'log': '.agent/.local/work/' + options.task + '/' + LOG,
+                   'screens': [brief(outcome) for outcome in results]}
         return report(code, **summary, **noted())
     except Stop as stop:
         return report(2, error=stop.error, **stop.detail, **noted())

@@ -73,7 +73,7 @@ if not sys.flags.isolated:
 if bool(options.project_root) == bool(options.venv) or bool(options.venv) != bool(options.headless_shell) or \
         (options.bash and not options.project_root):
     sys.exit('Give --project-root [--bash], or both --venv and --headless-shell')
-PLUGIN = Path(options.plugin).resolve() if options.plugin else Path(__file__).resolve().parents[2] / 'plugins/design-bridge'
+PLUGIN = Path(options.plugin).resolve() if options.plugin else Path(__file__).resolve().parents[2] / 'plugins/project-harness'
 SCRIPTS = PLUGIN / 'skills/mock-capture/references/scripts/capture'
 SETUP = PLUGIN / 'references/scripts/setup'
 recorded = json.loads((SETUP / 'browsers.json').read_text(encoding='utf-8'))
@@ -220,6 +220,14 @@ ORDINARY = '''<!doctype html>
 <iframe src="V6_/frame"></iframe><video poster="V4_/d.png"></video>
 <p style="background:url(V6_/e.png)">x</p></body></html>'''
 
+# Local files named the ways a mock names them: a style that imports another, names in Japanese, plain and
+# encoded, a query, a choice of images and an SVG. One is missing and one is for another pixel density.
+LOCAL = '''<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><link rel="stylesheet" href="css/theme.css?v=3"></head><body>
+<img src="img/logo.png" srcset="img/logo.png 1x, img/logo2x.png 2x" alt=""><img src="img/icon.svg" alt="">
+<img src="img/logo.png?again" alt=""><img src="img/missing.png" alt=""></body></html>'''
+LOCAL_FILES = ('mocks/css/theme.css', 'mocks/css/部品/基調.css', 'mocks/img/icon.svg', 'mocks/img/logo.png', 'mocks/img/背景.png')
+
 
 def mocks(root):
     (root / 'mocks/css').mkdir(parents=True)
@@ -227,11 +235,22 @@ def mocks(root):
     (root / 'specs').mkdir(exist_ok=True)
     (root / 'secret.png').write_bytes(solid_png(10, 10, (1, 1, 1)))  # outside mocks/, never served
     (root / 'mocks/img/logo.png').write_bytes(solid_png(40, 40, (255, 0, 0)))
+    # Neither is named by any screen, so neither may be noted as used.
+    (root / 'mocks/img/unused.png').write_bytes(solid_png(40, 40, (0, 0, 255)))
+    (root / 'mocks/css/unused.css').write_text('body { background: #0000ff; }\n', encoding='utf-8')
     (root / 'mocks/css/site.css').write_text(outside(
         '@import url("V4_/import.css");\n@font-face { font-family: X; src: url("V6_/font.woff2"); }\n'
         'html, body { margin: 0; min-height: 100%; font-family: X, sans-serif; }\n'
         'body { background: #00ff00 url("V4_/bg.png") no-repeat right top; }\n'
         'img.logo { position: absolute; left: 0; top: 0; }\n.space { height: 200px; }\n'), encoding='utf-8')
+    (root / 'mocks/css/部品').mkdir()
+    (root / 'mocks/css/theme.css').write_text(
+        '@import url("部品/基調.css");\nbody { background: url("../img/%E8%83%8C%E6%99%AF.png?v=2"); }\n', encoding='utf-8')
+    (root / 'mocks/css/部品/基調.css').write_text('html, body { margin: 0; min-height: 100%; }\n', encoding='utf-8')
+    (root / 'mocks/img/背景.png').write_bytes(solid_png(10, 10, (0, 0, 255)))
+    (root / 'mocks/img/logo2x.png').write_bytes(solid_png(80, 80, (255, 0, 0)))
+    (root / 'mocks/img/icon.svg').write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>', encoding='utf-8')
     screens = {
         'S001': outside(EVERYWHERE),
         'S002': outside('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=V4_/refresh"><p>x</p>'),
@@ -239,6 +258,7 @@ def mocks(root):
                 '<div style="position:absolute;left:0;top:18000px;width:50px;height:50px;background:#0000ff"></div>',
         'S004': '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=S001.html"><p>x</p>',
         'S005': outside(ORDINARY),
+        'S006': LOCAL,
     }
     for name, body in screens.items():
         (root / 'mocks' / (name + '.html')).write_text(body, encoding='utf-8')
@@ -327,6 +347,18 @@ def digest_of(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def drawn_from(root, names=('mocks/css/site.css', 'mocks/img/logo.png')):
+    """What the capture has to note: by default, the local style and the local image that S001 names."""
+    return [{'path': name, 'sha256': digest_of(root / name)} for name in names]
+
+
+def noted(root, outcome):
+    """The files in the log line that the outcome names by its digest."""
+    lines = (root / '.agent/.local/work' / TASK / 'capture-log.jsonl').read_bytes().split(b'\n')
+    line = next((line for line in lines if hashlib.sha256(line).hexdigest() == outcome.get('recordSha256')), b'{}')
+    return json.loads(line).get('resources')
+
+
 # As in check-workspace.mjs: on Windows the headless shell writes this file beside itself when it logs an error,
 # and only it is left out, while it is a plain file of one name of at most 16 MiB.
 ERROR_LOG = 'chrome-headless-shell-win64/debug.log'
@@ -391,18 +423,30 @@ try:
     os.environ.update({'SELENIUM_REMOTE_URL': V4, 'HTTP_PROXY': V4, 'HTTPS_PROXY': V4, 'PLAYWRIGHT_NODEJS_PATH': 'x'})
     capture.restrict_environment(str(browsers))
 
-    root, out, reached, events, _ = run('guarded', ['S001', 'S002', 'S003', 'S004'])
+    root, out, reached, events, _ = run('guarded', ['S001', 'S002', 'S003', 'S004', 'S006'])
     expect('guarded: nothing reaches the listeners', reached == 0, reached)
     expect('guarded: no connection, request job or name resolution in the NetLog', not events, events)
     first = out['S001']
     expect('guarded: the screen is written', first['result'] == 'written', first)
     expect('guarded: only the local files are served', first['served'] == 3, first)
+    expect('guarded: the style and the image that were drawn are noted, and no other file',
+           first['resources'] == drawn_from(root) and noted(root, first) == drawn_from(root), first['resources'])
+    expect('guarded: the mock that was drawn is noted', (first['inputs'], first['mockSha256']) ==
+           ('current', digest_of(root / 'mocks/S001.html')), (first['inputs'], first['mockSha256']))
     expect('guarded: the policy stops are counted', first['cspBlocked'] > 0, first['cspBlocked'])
     image = (root / 'specs/assets/S001.png').read_bytes()
     drawn = (pixel(image, 5, 5), pixel(image, 5, 150))  # the local image, and the background of the local style
     expect('guarded: the local image and style are drawn', drawn == ((255, 0, 0), (0, 255, 0)), drawn)
     expect('guarded: a refresh elsewhere fails the screen', out['S002'].get('reason') == 'redirected', out['S002'])
+    expect('guarded: a screen without local files notes none, and a failed one notes nothing',
+           (out['S003']['resources'], out['S002']['resources']) == ([], None), (out['S003']['resources'], out['S002']['resources']))
     expect('guarded: a refresh to another screen fails the screen', out['S004'].get('reason') == 'redirected', out['S004'])
+    local = out['S006']
+    expect('guarded: local files are noted however they are named, and only those that were drawn',
+           local['resources'] == drawn_from(root, LOCAL_FILES) and noted(root, local) == local['resources'],
+           [item['path'] for item in local['resources'] or []])
+    image = (root / 'specs/assets/S006.png').read_bytes()
+    expect('guarded: the image named by the style is drawn', pixel(image, 395, 295) == (0, 0, 255), pixel(image, 395, 295))
     tall = (root / 'specs/assets/S003.png').read_bytes()
     expect('guarded: the height is cut at 20000', size_of(tall) == (400, 20000) and out['S003']['cut'] == ['height'],
            (size_of(tall), out['S003']))
@@ -472,6 +516,8 @@ try:
                     summary.get('screens', [{}])[0].get('result') == 'written'
                 expect('end to end: run_via_job.sh writes the image and reaches nothing', end_to_end,
                        (done.returncode, done.stdout.strip(), done.stderr.strip()[:500]))
+                used = noted(ROOT, summary.get('screens', [{}])[0])
+                expect('end to end: the log notes the style and the image that were drawn', used == drawn_from(ROOT), used)
                 expect('end to end: the capture leaves the browser folder as it was', browser_digest() == browser_tree)
             finally:
                 for path in made:

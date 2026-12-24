@@ -24,7 +24,7 @@ description: 構築済みの .agent ハーネスに対し、最終同期以降�
 |-----|----------|
 | ハーネスの初期構築・再構築 | `harness-init` |
 | 要件定義・仕様先行ドキュメントの新規作成（spec-first） | `harness-define` |
-| モックの作成・修正、画像の撮影 | `bridge-mock`・`mock-capture`（依頼されたときだけ） |
+| モックの作成・修正、画像の撮影 | [bridge-mock](../bridge-mock/SKILL.md)・[mock-capture](../mock-capture/SKILL.md)（依頼されたときだけ） |
 | 対象プロジェクトのコード実装・修正 | （本プラグイン対象外） |
 
 ## トリガー条件
