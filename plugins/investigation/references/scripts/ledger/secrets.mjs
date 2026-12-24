@@ -14,6 +14,9 @@ const joined = /^(?:db|user|login|admin|root|my|sql|mysql|pg|postgres|ora|oracle
 // 0: an ordinary name. 1: only a generated value is taken for a secret. 2: a token or a key. 3: a password, which may be any word.
 export function secrecy(name) {
   if (!keyword.test(name)) return 0
+  // Which one it is may stand in brackets: パスワード（初期）, Password (staging)
+  name = name.replace(/(?<=[^\W_]|[^\x00-\x7f])\s*[（(][^（）()]{1,40}[）)]\s*$/, '')
+  if (!keyword.test(name)) return 0
   // "PASS: test_login" is the line of a test run, and PWD is the folder a shell stands in.
   if (name === 'PASS') return 1
   if (/public[_-]?key(?:[_-]?token)?$/i.test(name)) return 0
@@ -36,7 +39,7 @@ const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\.{3}.*|(?:%[s
   String.raw`[~^<>=]{0,2}\s?v?\d+(?:\.(?:\d+|x|\*)){1,3}(?:[-+](?:alpha|beta|rc|pre|next|canary|dev|snapshot)?[.-]?\d{0,8}(?:\.\d{1,8})*)?|(?:var|local|data|module|each|self|[a-z]+_[a-z_]+)(?:\.[a-z_][\w-]*|\[[^\]]*\])+|\*[a-z][a-z_-]*`,
   'null|nil|none|true|false|undefined|yes|no|on|off|empty|unset|required|optional|include|omit|same-origin|basic|bearer|digest|wrong|incorrect|correct|invalid|valid|expired|missing|hidden|masked|redacted|filtered|changed|unchanged|encrypted|hash(?:ed)?|inherit|read|write|todo|tbd|change[-_ ]?(?:me|it)|jwt|uuid(?:v\\d)?|ulid|guid|plain(?:text)?|md5|sha-?\\d+|bcrypt|scrypt|argon2\\w*|pbkdf2|base64(?:url)?|hex|binary|utf-?(?:8|16|32)(?:[-_]?[lb]e)?|latin-?1|(?:us-?)?ascii|iso-8859-\\d+|windows-\\d+|cp\\d+|shift[_-]?jis|euc-jp', String.raw`strings?|text|numbers?|integer|int|boolean|bool|object|array|date|uuid|bytes|blob|(?:n?var|n)?char(?:\(\d+\))?`,
   String.raw`(?:(?:required|nullable|sometimes|string|confirmed|bail|filled|current_password|(?:min|max|size|between|regex|same|different|unique|exists)(?::[^|]*)?)(?:\||$))+`,
-  String.raw`(?:vault|env|file|op|ssm|secrets?|secretsmanager|keyvault|sops|arn):\S+|/(?:run|var|etc|mnt|opt|home|usr)/\S*|https?://[^\s@]*`].join('|') + ')$', 'i')
+  String.raw`(?:vault|env|file|op|ssm|secrets?|secretsmanager|keyvault|sops|arn):\S+|/(?:run|var|etc|mnt|opt|home|usr)/\S*`].join('|') + ')$', 'i')
 const amount = /^(?:\d{1,3}|\d{1,6}\s?(?:ms|s|m|h|d|w|min|sec|hours?|days?|\/\s?\w+)|\d{1,3}\s?-\s?\d{1,3})$/i
 // Versions, dates, sizes, error codes, addresses of pages, names of columns, paths with a variable and patterns are written by people as well.
 const ordinary = /\$\{?[A-Za-z_]|\{\w*\}|%\w+%|%[sd]|A-Z|a-z|0-9|\bid_ed25519\b|^(?:v?\d+(?:\.\d+)+\S*|\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\S*|\d+[a-z]{1,4}|https?:\S+|0x[0-9a-f]{1,8}|#[0-9a-f]{3,8}|b64(?:enc|dec)|sha\d{1,3}(?:sum)?)$/i
@@ -69,6 +72,8 @@ const caption = /^[A-Z][A-Za-z']*(?:[ ,]+[\w'()+]+){2,}[.!?:]*$/, label = /^(?:(
 export function isSecret(level, text, loose) {
   if (level === 9) return true
   const value = text.replace(/(?:\\[nrt])+$/, '')
+  // An address without a user in it is a place, unless one of its parts is a key.
+  if (/^https?:\/\/[^\s@]*$/i.test(value)) return level > 0 && value.split(/[/?&=#]/).slice(3).some(part => part.length >= 16 && looksMade(part))
   // A setting may be as short as it likes. Elsewhere two letters are a name, a size or a mark.
   if (!level || (value.length < 4 && loose && !(level === 3 && ['log', 'data'].includes(loose))) || placeholder.test(value) || /[^\x00-\x7f]/.test(value) || amount.test(value) || (/^[a-z][\w.-]*(?:\/[\w.-]+)+$/i.test(value) && isSpelled(value))) return false
   if (looksMade(value)) return true
@@ -95,7 +100,7 @@ export const shapes = [/\b(?:Bearer|Basic)\s+(?=[\w+/=.~-]*[\d=])(?<value>[\w+/=
 // Passwords that are typed into a command, where no name stands beside them. Such a value ends with its quotation mark or with the word.
 // It may go on over several lines, each but the last one ending with "\", "^" or a backtick.
 export const typed = [/\b(?:curl|wget|https?|xh)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s(?:-u|--user)[ =]*(?<open>["'])?[^\s:"']+:(?!\/\/)(?<value>[^\s"']+)/dg, /\b(?:mysql|mysqldump|mysqladmin|mariadb)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-p(?!["']?\d{2,5}:\d)(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bsshpass(?:\s|[\\^`]\r?\n)+-p\s*(?<open>["'])?(?<value>[^\s"']+)/dg,
-  /\b(?:docker|podman|az|oc)\s+login\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-p[ =]*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:sqlcmd|bcp|osql|isql)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-P\s*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:secrets?\s+(?:set|create|add|put)|put-parameter|add-generic-password)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s(?:--value|--body|--plaintext|-w)[ =]+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bpsexec\b[^\n]{0,200}?\s-p\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dgi, /\bexpect\b[^\n]{0,60}passw[^\n]{0,40}\r?\n\s*send\s+(?:--\s+)?(?<open>["'])(?<value>(?:(?!\\[rn])[^\s"'])+)/dgi, /\bnet\s+use\b[^\n]{0,200}?\\\\\S+\s+(?<value>[^\s/]\S*)(?=\s+\/user:)/dgi]
+  /\b(?:docker|podman|az|oc)\s+login\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-p[ =]*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:sqlcmd|bcp|osql|isql)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-P\s*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:secrets?\s+(?:set|create|add|put)|put-parameter(?=(?:[\\^`]\r?\n|[^\n]){0,400}SecureString)|add-generic-password)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s(?:--value|--body|--plaintext|-w)[ =]+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bpsexec\b[^\n]{0,200}?\s-p\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dgi, /\bexpect\b[^\n]{0,60}passw[^\n]{0,40}\r?\n\s*send\s+(?:--\s+)?(?<open>["'])(?<value>(?:(?!\\[rn])[^\s"'])+)/dgi, /\bnet\s+use\b[^\n]{0,200}?\\\\\S+\s+(?<value>[^\s/]\S*)(?=\s+\/user:)/dgi]
 // Others are followed by a sign that ends them. In an address the password may hold an "@" itself. In quotation marks it goes on to the same mark.
 const VALUE = String.raw`(?<q>["'])(?<value>(?:(?!\k<q>)[^\\\r\n]|\\.)+)`, BY = String.raw`\b(?:create|alter|grant|connect\s+to)\b[^\n;]{0,200}?\bidentified\s+(?:with\s+["']?\w+["']?\s+)?(?:by|as)\s+(?:values\s+)?`
 const TEXT = String.raw`(?:N?["'][^"'\r\n]*["']|[^,()"'\r\n]*)`

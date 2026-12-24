@@ -27,7 +27,7 @@ function quoteLines(lines, shown, [from, to], expect, first, limit) {
 // What a quotation hides is remembered, so that it stays hidden wherever it stands from now on, and no sentence of the notes repeats it. `raw` are the lines with everything in them, `hide(true)` hides only the values that belong to a name.
 function remember(memory, path, raw, hide, from = 0, to = raw.length) {
   let all, tied, common
-  if (memory) for (let i = from; i < to; i++) if (isEnvFile(path)) memory.learn(path, raw[i], []); else if ((all ??= hide(false).ranges)[i]?.length) memory.learn(path, raw[i], all[i], (tied ??= hide(true).ranges)[i], () => common ??= commonIn(raw))
+  if (memory) for (let i = from; i < to; i++) if (isEnvFile(path)) memory.learn(path, raw[i], []); else if ((all ??= hide(false).ranges)[i]?.length) memory.learn(path, raw[i], all[i], (tied ??= hide(true).ranges)[i], () => common ??= commonIn(raw, all))
 }
 
 // Reading tools report absolute paths. Accept them when they point into the expected folder.

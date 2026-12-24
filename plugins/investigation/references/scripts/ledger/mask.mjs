@@ -143,9 +143,10 @@ const isNotable = value => (value.length >= 8 && !isWord(value) && !isName(value
 const weakness = value => !isSecret(3, value) || isNothing(value) ? undefined : isPeculiar(value) && value.length >= 8 && !isMail(value) ? false : isPeculiar(value) || isNotable(value) ? true : undefined
 const bare = word => isSecret(3, word) ? word.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '') : word
 // The words that settings hold under ordinary names, such as MYSQL_DATABASE: shop_app. A password that is the same word gives nothing away there, and nobody could read the rest without them.
-export function commonIn(rows) {
+// `ranges` tell where these lines hide something. Such a line is no ordinary entry, whatever its own name is: "value: …" below "name: DB_PASSWORD".
+export function commonIn(rows, ranges) {
   const found = new Set()
-  for (const row of rows) for (const { groups: { name, value } } of [...row.matchAll(/^\s*(?:-\s+)?(?:export\s+)?["']?(?<name>[\w.$-]{2,100})["']?\s*(?:=>|[:=])\s*["']?(?<value>[^\s"'#,;]{2,100})["']?\s*,?\s*(?:#.*)?$/g), ...row.matchAll(/\b(?:name|key)\s*=\s*["'](?<name>[^"']{2,100})["']\s+value\s*=\s*["'](?<value>[^\s"']{2,100})["']/gi)]) if (!keyword.test(name) && !isMixture(value)) found.add(value)
+  for (const [i, row] of rows.entries()) if (!ranges[i]?.length) for (const { groups: { name, value } } of [...row.matchAll(/^\s*(?:-\s+)?(?:export\s+)?["']?(?<name>[\w.$-]{2,100})["']?\s*(?:=>|[:=])\s*["']?(?<value>[^\s"'#,;]{2,100})["']?\s*,?\s*(?:#.*)?$/g), ...row.matchAll(/\b(?:name|key)\s*=\s*["'](?<name>[^"']{2,100})["']\s+value\s*=\s*["'](?<value>[^\s"']{2,100})["']/gi)]) if (!keyword.test(name) && !isMixture(value)) found.add(value)
   return found
 }
 

@@ -14,7 +14,7 @@ import { openRepository } from './git.mjs'
 import { listCommits, showCommit, showSince } from './history.mjs'
 import { basisOf, evaluate, isLeft, LEVELS, restsOn } from './level.mjs'
 import { readAddress } from './links.mjs'
-import { cover, HIDDEN, isMixture, knownSecrets } from './mask.mjs'
+import { cover, HIDDEN, hiddenRanges, isMixture, knownSecrets, recall } from './mask.mjs'
 import { applyNotes } from './notes.mjs'
 import { isAlive } from './place.mjs'
 import { compareScans, hintsOf, inspectAll } from './recheck.mjs'
@@ -24,7 +24,6 @@ import { keyword, looksMade } from './secrets.mjs'
 import { placesOf } from './spans.mjs'
 import { addProgress, baseOf, ChangedError, checkStart, createLedger, createTask, homeOf, inCloud, keepOut, load, pause, RULES, save, taskIds, writeGenerated, writeNew } from './store.mjs'
 import { inEnglish, localDate, SKIP_WORDS, some, span, speaksOfHome, STATUS_NAMES } from './words.mjs'
-import { between, contextsOf } from './veil.mjs'
 
 const allowed = {
   start: ['topic', 'task', 'depth', 'previous', 'from', 'at', 'history'], copy: ['task', 'from', 'as', 'at', 'history'], add: ['task', 'notes'], history: ['task', 'repo', 'path', 'lines', 'find', 'at', 'commit', 'limit', 'since'], show: ['task', 'q', 'state', 'limit'], brief: ['task', 'for', 'targets', 'lens', 'q'],
@@ -91,12 +90,12 @@ function openTask(root, id, { writes = false } = {}) {
   // What the settings of today give away, and what was hidden before. A word that the user has declared public may be shown.
   let words
   let names
-  // Where a recorded line held a hidden value, a generated one that stands there now is a secret as well. A long name between the same words is none.
+  // Where a recorded line held a hidden value, a generated one that stands in the same line now is a secret as well. All its other words have to be the same, and they have to say something: "value: ****" stands below many names.
   const finders = new Map(), again = (text, path) => {
     if (!path) return []
-    if (!finders.has(path)) { const lines = [...ledger.evidence.filter(e => e.path === path && e.excerpt).flatMap(e => e.excerpt.split('\n')), ...state.hits.filter(hit => hit.path === path).map(hit => hit.text)].filter(line => line.includes(HIDDEN)); finders.set(path, lines.length ? between(contextsOf(lines)) : null) }
-    const find = finders.get(path), found = []; let start = 0
-    if (find) for (const row of text.split('\n')) { found.push(...find(row).filter(range => looksMade(row.slice(...range))).map(([from, to]) => [start + from, start + to])); start += row.length + 1 }
+    if (!finders.has(path)) { const lines = [...ledger.evidence.filter(e => e.path === path && e.excerpt).flatMap(e => e.excerpt.split('\n')), ...state.hits.filter(hit => hit.path === path).map(hit => hit.text)].map(line => line.trim()).filter(line => line.includes(HIDDEN) && !line.includes('…') && line.replace(/(?<![A-Za-z])(?:value|default|data|text|content|string|key|name|id|x)(?![A-Za-z])|[^A-Za-z\x80-\uffff]/gi, '').length >= 4); finders.set(path, [...new Set(lines)]) }
+    const known = finders.get(path), found = []; let start = 0
+    if (known.length) for (const row of text.split('\n')) { const line = row.trim(), at = start + row.indexOf(line); for (const one of known) if (line !== one && recall(one)(line)) for (const [from, to] of hiddenRanges(line, one) ?? []) if (looksMade(line.slice(from, to))) found.push([at + from, at + to]); start += row.length + 1 }
     return found
   }
   const isName = state.memory.isName = word => (names ??= namesIn(state.dir, repos)).has(word)

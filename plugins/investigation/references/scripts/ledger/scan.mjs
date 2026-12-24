@@ -254,7 +254,7 @@ export function runAll(repo, jobs, listing, known = []) {
         // Two searches cut a long line differently. The mark says that it is the same line.
         const hit = { path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), ...(likes.get(shown[n].trim()).length > 1 && { unit: contextOf(lines, [n + 1, n + 1], path).unit }), file: whole, code: rest, ...(silent.has(n) && { comment: true }), ...(text !== lines[n].trim() && known.memory && { seal: known.memory.seal(lines[n].trim()) }), ...(veil && { veil }) }
         // No copy of the hit and no file gets these: the line with everything in it, and what has to be remembered of it.
-        Object.defineProperties(hit, { raw: { value: lines[n].trim() }, learn: { value: () => { if (shown[n] !== lines[n]) known.memory?.learn(path, lines[n], ranges[n], page.tied()[n], page.common) } } })
+        Object.defineProperties(hit, { raw: { value: lines[n].trim() }, learn: { value: () => { if (shown[n] !== lines[n]) known.memory?.learn(path, lines[n], ranges[n], page.tied()[n], () => page.common()) } } })
         result.hits.push(hit)
       }
     }
@@ -278,7 +278,7 @@ function pageOf(path, text, known) {
   return {
     lines,
     details: () => details ??= { lines, ...hide(false), copies: countCopies(lines), silent: commentsIn(path, lines), ...fileOf(lines, path), veil: known.memory && isVeiled(lines, path) ? known.memory.seal(secretsOf(path, text)) : undefined },
-    tied: () => tied ??= hide(true).ranges, common: () => common ??= commonIn(lines)
+    tied: () => tied ??= hide(true).ranges, common() { return common ??= commonIn(lines, this.details().ranges) }
   }
 }
 

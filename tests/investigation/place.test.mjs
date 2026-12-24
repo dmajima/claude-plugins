@@ -50,12 +50,18 @@ test('a function that nobody touched has moved at most, whatever is put in or ta
     for (const now of [head + first + more + fee + tail, head + fee + tail, head + first + fee + '\n' + more + tail, head + more + fee + tail, head + more + more.replaceAll('tax', 'vat').replaceAll('Tax', 'Vat') + first + fee + tail]) assert.equal(state(now), now.startsWith(head + first + fee) ? 'same' : 'moved', path + '\n' + now)
     // It is another one once a word in it changed, wherever it stands. A copy beside it takes nothing away from the one that stayed.
     for (const now of [head + first + more + fee.replace(from, to) + tail, head + first + more + tail]) assert.equal(state(now), 'changed', path + '\n' + now); assert.notEqual(state(head + first + fee + '\n' + fee + tail), 'moved')
+    // It went to the other end, and its old neighbours stand together now. In a function or as a whole one, the same surroundings show that it is the same.
+    const others = ['One', 'Two', 'Three'].map(name => more.replaceAll('tax', name).replaceAll('Tax', name)).join(''); assert.equal(state(head + fee + '\n' + others + first + tail), 'moved', path)
     // One line of it, with the new function right above
     assert.equal(state(head + first + more + fee + tail, 1), 'moved', path)
   }
   // The other half of a list: here nothing but the neighbours tells the place, and those of one side stayed with the line.
   const list = n => Array.from({ length: 6 }, (_, i) => `${n}${i} = ${i}\n`).join(''); assert.equal(look('a.properties', list('a') + 'limit = 5000\n' + list('b'), 'limit', text => text.replace('limit', list('new') + list('more') + 'limit')).state, 'moved')
   assert.equal(look('a.properties', list('a') + 'limit = 5000\n' + list('b') + list('c'), 'limit', text => text.replace('limit = 5000', 'limit = 8000') + 'limit = 5000\n').state, 'changed')
+  // In a list without heads the surroundings are the same everywhere.
+  assert.equal(look('a.properties', list('a') + 'limit = 5000\n' + list('b'), 'limit', () => list('a') + list('b') + list('c') + list('d') + 'limit = 5000\n').state, 'changed')
+  // Of two procedures with the same words the one that stayed is meant.
+  const procedure = (name, n) => `CREATE PROCEDURE ${name} @total INT AS\nBEGIN\n  SELECT ${n};\n  SELECT total FROM ${name};\nEND;\nGO\n\n`, procedures = names => names.map((name, i) => procedure(name, name.length)).join(''); assert.notEqual(look('a.sql', procedures(['Load', 'Count', 'Send', 'Check']), 'SELECT 5', () => procedures(['Load', 'Count', 'Count', 'Send', 'Check']), 4).state, 'moved')
   const state = (text, now) => look('a.properties', text, 'limit', () => now).state, limit = 'limit = 5000\n', one = list('a') + limit + list('b')
   // Somebody has copied the line as well, or one of two is gone. Then the new lines beside it do not tell enough.
   assert.equal(state(one, list('a') + list('new') + list('more') + limit + list('b') + limit), 'changed'); assert.equal(state(one + list('c') + limit + list('d'), list('a') + list('new') + list('more') + limit + list('b') + list('c') + list('d')), 'changed')

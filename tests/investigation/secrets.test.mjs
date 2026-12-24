@@ -85,6 +85,14 @@ test('a value is hidden when a function gets it, when it goes on below, and when
     ['a.md', 'python run.py -t http \\\n  -u https://example.com/mcp'], ['a.md', 'Log in or sign up with `name` or `mail`'], ['a.md', 'ログイン確認とコンソールの操作（`TC-01` / `TC-02`）'], ['a.txt', 'd_.*\t\tPOSIX, dirent.h\npw_.*\t\tPOSIX, pwd.h\nsa_.*\t\tPOSIX, signal.h'], ['a.sql', "INSERT INTO logs (id, name) VALUES (1, MD5('sunflower'));"]])
 })
 
+test('names in a list, other fields and other options are no value, and which name it is may stand in brackets', () => {
+  leaves([['a.md', 'ログインは `checkAccount`、`issueSessionTicket` の順に呼ぶ。'], ['a.md', 'Log in with `email`, `username` or `phone`'], ['a.md', 'ログインは `LoginController` / `AuthenticationService` が担当する'], ['a.js', "document.getElementById('@P@').setAttribute('aria-invalid', 'true')"], ['a.js', "const hidden = ['--@P@', '--username', '--host']"],
+    ['a.sh', 'aws ssm put-parameter --name /shop/region --value ap-northeast-1 --type String'], ['a.md', 'Take it from the Secret `shop-db` of the cluster'], ['a.log', '{"message":"@T@ issued","userId":"u-8f3a91c2","requestId":"3f2a9c1e-7b4d-4e8a-9c0f-5d6e7f8a9b0c"}']], {})
+  assert.equal(mask(fill('{"message":"@T@ issued","requestId":"req-8f3a91c2","@T@":"@V@"}', V), { path: 'a.log', people: true }), fill('{"message":"@T@ issued","requestId":"req-8f3a91c2","@T@":"****"}'))
+  hides([['a.md', '| 項目 | 値 |\n|---|---|\n| パスワード（本番） | @V@ |'], ['a.csv', 'ID,氏名,パスワード（初期）\n1,bob,@V@'], ['a.yml', 'WEBHOOK_@S@: https://chat.example.com/hooks/@V@@V@', 'WEBHOOK_@S@: @V@'], ['A.java', 'driver.findElement(By.id("@P@")).sendKeys("@V@");'], ['a.tsx', "await user.type(screen.getByLabelText('Password'), '@V@')"], ['a.rb', "fill_in '@P@', with: '@V@'"], ['a.sh', 'tool --@P@ \\\n  @V@ --verbose'], ['a.java', '.accessTokenSecret("@V@")']].map(([path, text, left]) => [path, text, ...(left ? [left] : [])]))
+  assert.equal(secrecy('(' + P + ')'), 3); assert.equal(secrecy('（パスワード）'), 0); assert.equal(secrecy('Password (staging)'), 3)
+})
+
 test('tickets, memos and what a program prints hide a value behind every kind of label', () => {
   const told = row => mask(fill(row, V), { path: 'a.log', people: true })
   for (const row of ['API Key: @V@', 'Secret Access Key: @V@', '**API Key:** @V@', '**API Key**: @V@', '**Password:** @V@', '    [@P@] => @V@', '["@P@"]=> string(12) "@V@"', 'パスワード（初期）: @V@', '認証キー：@V@', 'ＰＷ：@V@', "@P@: '@V@'"]) { assert.equal(told(row), fill(row, '****'), row); assert.ok(hasSecret(fill(row, V)), row) }

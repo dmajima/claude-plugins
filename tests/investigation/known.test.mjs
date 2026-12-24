@@ -182,6 +182,22 @@ describe('what turns out to be a secret after it was recorded', { concurrency: 6
     // The whole of it, or most of what nobody would say by chance, is still refused.
     for (const find of ['admin1234', 'min1234', 'shop_app9x']) await t.reject(/the search words hold a value that is hidden as a secret|scans\[0\]\.find: looks like a secret value/, { scans: [{ id: 'S9', q: 'Q1', find }] })
   })
+  test('a value that stands under a name such as "value" is remembered, and its neighbours under the same name stay readable', async () => {
+    const key = P.toUpperCase(), phrase = ['orange', 'river', 'stone'].join('-'), files = value => ({
+      'app.yaml': `env:\n  - name: DB_${key}\n    value: ${value}\n  - name: IMAGE\n    value: registry.local/shop:build-7c9f1ab2\n`, 'task.json': `{ "environment": [\n  { "name": "DB_${key}",\n    "value": "${value}" },\n  { "name": "IMAGE",\n    "value": "registry.local/shop:build-7c9f1ab2" }\n] }\n`, 'vars.tf': `variable "db_${P}" {\n  default = "${value}"\n}\nvariable "image" {\n  default = "registry.local/shop:build-7c9f1ab2"\n}\n` })
+    for (const [path, text] of Object.entries(files(phrase))) {
+      const root = project({ [path]: text, 'ops.md': `Say ${phrase} at the door.\n- build-7c9f1ab2: the fee was corrected\n` }), t = await open(root), rows = text.trimEnd().split('\n').length, image = text.split('\n').findIndex(row => row.includes('build-')) + 1
+      await t.add(notes({ evidence: [quote('E1', path, `1-${image - 2}`, key === 'x' ? '' : /name|variable/.exec(text)[0])], scans: [{ id: 'S1', q: 'Q1', find: 'Say' }] })); await t.add({ evidence: [quote('E2', path, `${image - 1}-${rows}`, 'build-'), quote('E3', 'ops.md', '1-2', 'door')], claims: [{ id: 'C1', q: 'Q1', text: 'The image is build-7c9f1ab2', supports: ['E2'] }] })
+      const [first, second_, third] = t.ledger().evidence.map(e => e.excerpt); assert.ok(first.includes('****') && !first.includes(phrase), path); assert.ok(second_.includes('build-7c9f1ab2'), path); assert.equal(third, 'Say **** at the door.\n- build-7c9f1ab2: the fee was corrected', path)
+      await t.reject(/looks like a secret value|hidden as a secret/, { scans: [{ id: 'S9', q: 'Q1', find: phrase }] })
+    }
+  })
+  test('the rows of a table that hides one column keep the others, and a refusal shows which word it means', async () => {
+    const root = project({ 'conf.yml': `${P}: ${strong}\n` }), t = await open(root), row = (n, id) => `${n},user${n}@example.com,1200,tx-${id},ok\n`; put(t.dir, 'inputs/pay.csv', 'id,email,amount,transaction_id,status\n' + row(101, '7f3a91c2') + row(102, '9b1c44de') + row(103, '2d8e07fa')); put(t.dir, 'inputs/app.log', 'pay start tx-2d8e07fa\n'); const data = (id, lines, path = 'inputs/pay.csv', expect = 'tx-') => ({ ...quote(id, path, lines, expect), kind: path.endsWith('csv') ? 'data' : 'log', origin: 'ops' })
+    await t.add(notes({ evidence: [data('E1', '1-2'), quote('E9', 'conf.yml', 1, P)] })); await t.add({ evidence: [data('E2', '3-4'), data('E3', '1', 'inputs/app.log', 'pay')], claims: [{ id: 'C1', q: 'Q1', text: 'tx-9b1c44de failed', supports: ['E2'] }] })
+    assert.deepEqual(t.ledger().evidence.map(e => e.excerpt), ['id,email,amount,transaction_id,status\n101,****,1200,tx-7f3a91c2,ok', `${P}: ****`, '102,****,1200,tx-9b1c44de,ok\n103,****,1200,tx-2d8e07fa,ok', 'pay start tx-2d8e07fa'])
+    await t.reject(/claims\[0\]\.text: looks like a secret value\. Describe it without the value\. It is what the stars stand for here: The key is \*{4}, says Bob$/m, { claims: [{ id: 'C2', q: 'Q1', text: `The key is ${strong}, says Bob`, supports: ['E1'] }] })
+  })
   test('the words of a person and of a request are kept with the value hidden, and a sentence about them is refused', async () => {
     const root = project({ 'conf.yml': `${P}: ${strong}\n` }), t = await open(root), told = { id: 'E2', kind: 'person', who: 'operator', when: '2026-12-25', quote: `It runs with ${strong} since May`, fact: 'It runs since May' }
     await t.reject(/evidence\[1\]\.fact: looks like a secret value/, notes({ evidence: [quote('E1', 'conf.yml', 1, P), { ...told, fact: `It runs with ${strong}` }] }))

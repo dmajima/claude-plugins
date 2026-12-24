@@ -2,7 +2,7 @@
 import { decode, InputError, need } from './files.mjs'
 import { KIND_NAMES } from './kinds.mjs'
 import { readAddress } from './links.mjs'
-import { hasSecret } from './mask.mjs'
+import { hasSecret, HIDDEN, mask } from './mask.mjs'
 
 const str = max => v => typeof v === 'string' && v.trim() && v.length <= max ? null : `must be text of 1 to ${max} characters`
 const id = letters => v => typeof v === 'string' && new RegExp(`^[${letters}][1-9]\\d{0,3}$`).test(v) ? null : `must be an ID such as ${letters[0]}1`
@@ -88,9 +88,10 @@ export const isContact = text => /^(?:[+(]?\d[\d ()-]{7,}|[^\s@]+@[\w-]+(?:\.[\w
 export const openTo = (questions, spans) => { const words = new Set((questions ?? []).flatMap(q => q?.public ?? []).filter(isContact)); return words.size ? text => spans(text).filter(range => !words.has(text.slice(...range))) : spans }
 // The words of a request are kept as they came, with what is known hidden in them. Only what speaks of a secret by itself is refused there.
 const isRequest = at => ['title', 'request', 'origin'].includes(at)
+const cutAround = text => { const at = text.indexOf(HIDDEN); return `${at > 60 ? '…' : ''}${text.slice(Math.max(0, at - 60), at + 80)}…` }
 export function findSecrets(value, at, known, errors) {
   if (typeof value === 'string') {
-    if (hasSecret(value, isRequest(at) ? [] : known)) errors.push(`${at}: looks like a secret value. Describe it without the value`)
+    if (hasSecret(value, isRequest(at) ? [] : known)) { const shown = mask(value, { notes: true, known }); errors.push(`${at}: looks like a secret value. Describe it without the value${shown === value || !shown.replace(/[*\s]/g, '') ? '' : `. It is what the stars stand for here: ${shown.length > 160 ? cutAround(shown) : shown}`}`) }
   } else if (value && typeof value === 'object') {
     for (const [key, item] of Object.entries(value)) findSecrets(item, Array.isArray(value) ? `${at}[${key}]` : at ? `${at}.${key}` : key, known, errors)
   }
