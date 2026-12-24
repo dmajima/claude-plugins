@@ -196,7 +196,7 @@ git checkout main
 | 1 | 「ログイン画面を仕様から設計し、モックも管理したい」 | 画面 ID（例 `S001_login`）を決め、機能仕様（`draft`）と画面設計書 `specs/screens/S001_login.md` を作り、画面一覧に登録します |
 | 2 | 「S001_login のモックを作って」 | `mocks/S001_login.html` を作り、画面一覧と設計書から辿れるようにします |
 | 3 | 「S001_login のモックを画像で確認したい」 | 依頼したときだけ `specs/assets/S001_login.png` を撮影します |
-| 4 | 「画面の状態を確認して」 | 設計書・雛形・モック・画像の更新漏れを、画面と理由ごとに示します |
+| 4 | 「どの画面の設計やモックが古いか確認して」 | 登録した画面ごとに、設計書・雛形・モック・画像の更新漏れと理由を示します |
 | 5 | 「この組み合わせを第 2 版として保存」「受け取った第 2 版を確認」 | 別のホストや担当に渡す版を、同じ作業 ID で保存・照合します |
 
 たとえば入力エラーの文言を設計書で変えると、その画面に「設計書変更・モック要確認」と表示されます。モックを直して記録すると、古い画像がある画面は「再撮影候補」になります。画面の資料だけの変更は、製品コードの鮮度（通知のコミット数）に数えません。モックができても、実装の裏付けがなければ仕様は `agreed` のままです。
@@ -244,7 +244,8 @@ git checkout main
 
 ## 画面の操作で保証する範囲
 
-- 撮影環境を作るときを除き、プラグインのコードは外部に接続しません。版の確認と撮影で起動する git には、案件の Git の設定とオブジェクトを読ませません（[git を実行する前の検査](references/git-check.md)）。ハーネスの検査と進捗管理は、利用者の通常の Git を使います
+- 画面の作成・版の保存と照合・撮影では、撮影環境を作るときを除き、外部に接続しません。版の確認と撮影で起動する git には、案件の Git の設定とオブジェクトを読ませません（[git を実行する前の検査](references/git-check.md)）
+- ハーネスの検査・差分の一覧・画面の登録と記録・進捗管理は、利用者の通常の Git を使います。履歴の一部だけを持つ複製（`git clone --filter`）では、足りない履歴を Git が案件のリモートから取りに行くことがあります。開始時の通知では取りに行かず、数えられなければ何も通知しません
 - 撮影は、`mocks/` の HTML を端末の中だけで PNG にします。Chromium の外部への接続は、要求の横取り、オフライン、名前解決の無効化、届かないプロキシ（127.0.0.1 の 9 番ポートに待ち受けがないことが前提）、JavaScript 無効で止めます。サンドボックスは、描画の処理が乗っ取られた場合に、そこから直接通信するのを妨げる層です
 - 外部への接続が 0 件であることは、合成のモックを使い、Chromium headless shell 161.0.8219.4（[照合値](references/scripts/setup/browsers.json)の版）を Windows 11 と WSL の Ubuntu 26.04 で短い時間観測した範囲で確かめています
 - 例外は撮影環境を作るときだけです。承認を得たうえで、PyPI と Playwright の配布元から部品を取得します。プロジェクトのデータは送りません
@@ -301,9 +302,26 @@ git checkout main
 
 ### 元に戻す
 
-1. 追加の更新を止め、画面の登録のあとに加えた変更を確かめます
+1. 追加の更新を止め（自動更新を使っている場合は `autoUpdate` を `false` にします）、画面の登録のあとに加えた変更を確かめます
 2. 画面を登録した案件では、登録のコミットを取り消すか、`.sync-state.json` の `harness_spec_version`、`.agent/references/design/`、`references/README.md` と機能仕様の管理欄を、登録前の内容に一緒に戻します。旧版のハーネスは構成仕様 `2.1` を受け付けません
-3. 控えておいた版の `project-harness` と `design-bridge` を入れ直し、検査と保存版の照合をやり直します
+3. 前の版を、別の名前のカタログとして用意します。2 つのプラグインの前の版（`project-harness` 3.1.22 と `design-bridge` 0.8.0）は、コミット `f3de06bb` にそろっています
+
+   ```sh
+   git clone https://github.com/dmajima/claude-plugins.git <置き場所>
+   git -C <置き場所> checkout f3de06bb
+   ```
+
+   複製した `.claude-plugin/marketplace.json`（Claude Code）と `.agents/plugins/marketplace.json`（Codex）の先頭にある `name` の末尾に `-old` を付けます。同じ名前のまま入れ替えようとして今の登録を外すと、Claude Code では、このマーケットプレイスから入れたほかのプラグインもすべて取り除かれます
+
+4. 新しい版を取り除いてから、前の版を入れます
+
+   | 操作 | Claude Code | Codex |
+   |---|---|---|
+   | 新しい版を取り除く | `/plugin uninstall project-harness@dmajima-claude-plugins` | `codex plugin remove project-harness@dmajima-codex-plugins` |
+   | 前の版のカタログを足す | `/plugin marketplace add <置き場所>` | `codex plugin marketplace add <置き場所>` |
+   | 入れる | `/plugin install project-harness@dmajima-claude-plugins-old` と `/plugin install design-bridge@dmajima-claude-plugins-old` | `codex plugin add project-harness@dmajima-codex-plugins-old` と `codex plugin add design-bridge@dmajima-codex-plugins-old` |
+
+5. 新しいセッションで旧名が起動できることを確かめ、ハーネスの検査と保存版の照合をやり直します
 
 新しい版で作った構成仕様 `2.1` のハーネスは、旧版では使えません。
 

@@ -10,7 +10,12 @@
 |------|------|-----------|
 | [harness.mjs](harness.mjs) / [work.mjs](work.mjs) | 中立ハーネスの初期化・検査・基準からの差分の分類、作業進捗管理（Node.js 22 以上） | 全スキル |
 | [screens.mjs](screens.mjs) | 画面の検査・候補の一覧・登録・解除・記録・管理欄の更新。書き込みはプレビューのあとに `--apply --expect` で行う | 全スキル |
-| `screens/` | 台帳の読み取り（`registry.mjs`）・管理欄（`links.mjs`）・作業ツリーの判定（`inspect.mjs`）・製品コードの差分の分類（[drift.mjs](screens/drift.mjs)） | screens.mjs、harness.mjs、validate/validate_harness.sh、hooks/count-drift.mjs |
+| [screens/registry.mjs](screens/registry.mjs) | 台帳の形式の検査と書き出し、画面 ID から決まる固定のパス | screens.mjs、`screens/` のほかの処理 |
+| [screens/links.mjs](screens/links.mjs) | 画面一覧・主仕様・画面設計書の管理欄の読み取りと書き換え | screens.mjs、screens/inspect.mjs |
+| [screens/inspect.mjs](screens/inspect.mjs) | 台帳と作業ツリーの照合（画面ごとの状態・理由・次の操作） | screens.mjs、harness.mjs（validate_harness.sh は screens.mjs を通す） |
+| [screens/drift.mjs](screens/drift.mjs) | 製品コードの乖離数と、基準からの差分の分類 | harness.mjs、hooks/count-drift.mjs |
+| [project-files.mjs](project-files.mjs) | 案件のファイルの読み書き（リンクを通らない、確認後の変更で止まる）と、案件の外を作業フォルダにした git の起動 | harness.mjs、screens.mjs、sync-state.mjs、hooks/count-drift.mjs |
+| [sync-state.mjs](sync-state.mjs) | 同期状態（構成仕様の版・基準・閾値）の検査と、新しいハーネスに書く版 | harness.mjs、screens.mjs |
 | [local-design.mjs](local-design.mjs) | 画面設計書とモックの版の確認・保存・照合 | local-design、bridge-mock |
 | [git-boundary.mjs](git-boundary.mjs) | リポジトリ情報（`.git`・Git ディレクトリ）の検査と、案件の Git の設定を読ませない git への確認 | local-design.mjs、setup/check-workspace.mjs |
 | [setup/check-workspace.mjs](setup/check-workspace.mjs) | 撮影環境の構築・確認・撤去の本体（所有の記録、取得の制限、照合） | setup/ の入口、mock-capture の `launch.mjs` |
@@ -22,6 +27,7 @@
 | [hooks/codex_freshness.sh](hooks/codex_freshness.sh) | 共通の通知処理に固定引数 `codex` を渡す | `adapters/codex.json` |
 | [hooks/read-state.mjs](hooks/read-state.mjs) | 通知用に JSON を検証し、基準と閾値を返す | hooks/freshness_check.sh |
 | [hooks/count-drift.mjs](hooks/count-drift.mjs) | 閾値を上限に、製品コードの乖離数を数える | hooks/freshness_check.sh |
+| [validate/check-state.mjs](validate/check-state.mjs) | 同期状態の形式と構成仕様の版を、harness.mjs と同じ検査で確かめる | validate/validate_harness.sh |
 | [validate/validate_harness.sh](validate/validate_harness.sh) | 生成済みハーネスの健全性検証（索引一致・frontmatter・行数・プレースホルダ・秘匿値・到達性・state・status 妥当値・画面の不整合） | harness-init / harness-define / harness-update の検証フェーズ |
 
 ## 利用ルール

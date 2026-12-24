@@ -4,8 +4,8 @@ import { lstatSync, readdirSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { sha256 } from '../project-files.mjs'
 import { stateFile } from '../sync-state.mjs'
-import { absent, findSection, hasLink, indexBody, indexRow, outside, parentLink, screenTargets, specBody } from './links.mjs'
-import { Invalid, indexFile, managedPaths, maxRegistry, parentFile, parseRegistry, pathsOf, refs, registryFile, sameName,
+import { absent, bodyOf, findSection, hasLink, indexBody, indexRow, outside, parentLink, screenTargets, specBody } from './links.mjs'
+import { Invalid, Newer, indexFile, managedPaths, maxRegistry, parentFile, parseRegistry, pathsOf, refs, registryFile, sameName,
   templates, validId, validSpec } from './registry.mjs'
 
 const MiB = 1024 * 1024
@@ -16,6 +16,7 @@ const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 // [level, message, what to do next]
 const texts = {
   'registry-invalid': ['error', '台帳を読めない', 'Git の履歴（git log -- ' + registryFile + '）から直前の内容を確認してから戻す。手で直したときは、もう一度検査する'],
+  'registry-newer': ['error', '台帳が、このプラグインより新しい版で書かれている', 'プラグインを更新する。台帳を戻したり書き換えたりしない'],
   'registry-missing': ['error', '画面一覧はあるが台帳がない', '台帳を Git の履歴から確認してから戻す。登録の途中で止まったときは、同じ register をもう一度プレビューする'],
   'index-missing': ['error', '台帳はあるが画面一覧がない', 'refresh をプレビューし、確認してから適用する'],
   'index-mismatch': ['error', '画面の表が台帳と一致しない', 'refresh をプレビューし、確認してから適用する'],
@@ -44,6 +45,7 @@ const texts = {
   'capture-missing': ['info', '未撮影', '画像は任意。必要なら mock-capture で撮る'],
   'link-missing': ['info', '設計書からモックか画像に辿れない', '差分を確認してから refresh --link で設計書にリンクを加える'],
   'link-dangling': ['review', '文書の本文に、まだないファイルへのリンクがある', 'リンク先を確認する。管理欄の外は自動で直さない'],
+  'form-only': ['info', '中身は記録時と同じ（改行・管理欄・主仕様の frontmatter だけの違い）', '対応は要らない。改行が違う場合は、.gitattributes で固定してから取り出し直す。記録し直さない'],
   'index-stale': ['info', '画面一覧の更新が必要', 'refresh をプレビューし、確認してから適用する'],
   ignored: ['review', '共有する資料が Git で無視されている', '除外規則を確認する。自動では変更しない'],
   unregistered: ['info', '未登録候補', '画面として管理するなら、対象を確認してから register する']
@@ -52,8 +54,6 @@ export function finding(code, paths, more = '', next = '') {
   const [level, message, step] = texts[code]
   return { code, level, paths, message: message + more, next: next || step }
 }
-const eolOnly = '（改行コードだけの違い）'
-const eolNext = '共有時の改行規約（.gitattributes）を確認してから、record で記録し直す'
 
 export function reasonOf(error) {
   const message = String(error?.message)
@@ -77,15 +77,29 @@ export function textOf(found) {
   try { return utf8.decode(found.data) } catch (error) { found.problem = reasonOf(error) }
 }
 
+// The digest of what a document says, worked out where it is asked for. undefined when it cannot be read.
+const sections = { spec: 'screens', screen: 'links' }
+export function bodySha256(found, kind) {
+  if (found.body === undefined) {
+    const text = textOf(found)
+    const body = text === undefined ? undefined : bodyOf(text, sections[kind])
+    found.body = body === undefined ? null : sha256(body)
+  }
+  return found.body ?? undefined
+}
+
 // Whether only the line endings differ from the recorded content.
 function sameButEndings(data, recorded) {
   const lf = data.toString('latin1').replaceAll('\r\n', '\n')
   return [lf, lf.replaceAll('\n', '\r\n')].some(text => sha256(Buffer.from(text, 'latin1')) === recorded)
 }
 
-// What a mock is made from. The value is taken before the work and has to be the same when it is recorded.
-export const inputsOf = (id, now) => now.spec.sha256 && now.screen.sha256 ?
-  sha256(JSON.stringify([id, now.spec.sha256, now.screen.sha256, now.tokens.sha256 ?? null, now.layout.sha256 ?? null])) : null
+// What a mock is made from. The value is taken before the work and has to be the same when it is recorded. Another
+// screen of the same specification may be registered in between.
+export function inputsOf(id, now) {
+  const [spec, screen] = ['spec', 'screen'].map(kind => bodySha256(now[kind], kind))
+  return spec && screen ? sha256(JSON.stringify([id, spec, screen, now.tokens.sha256 ?? null, now.layout.sha256 ?? null])) : null
+}
 
 // Reads each file once.
 export function openLook(files) {
@@ -216,16 +230,25 @@ const states = { 'capture-html-changed': '再撮影候補', 'capture-resource-ch
 const stateOf = findings => order[Math.min(...findings.map(({ code, level }) => order.indexOf(level === 'error' ? '不整合' :
   states[code] ?? (level === 'review' ? '要確認' : '記録時から変更なし'))), order.length - 1)]
 
-function screenFindings(files, entry, now, unregistered) {
+// form takes the files whose content is the recorded one in another form.
+function screenFindings(files, entry, now, unregistered, form) {
   const { id, mock, capture } = entry
   const paths = { spec: refs + entry.spec, ...pathsOf(id), ...templates }
   const found = []
   const add = (...args) => found.push(finding(...args))
   const unsafe = kind => now[kind].problem && add('unsafe-path', [paths[kind]], '（' + now[kind].problem + '）')
+  // Whether a file is the recorded one, in the same form or in another.
+  const same = (path, file, recorded, only = () => sameButEndings(file.data, recorded)) => {
+    if (file.sha256 === recorded) return true
+    if (!file.data || !recorded || !only()) return false
+    form.add(path)
+    return true
+  }
   const changed = (code, kind, recorded, more = '') => {
-    if (now[kind].sha256 === recorded) return
-    if (recorded && sameButEndings(now[kind].data, recorded)) add(code, [paths[kind]], more + eolOnly, eolNext)
-    else add(code, [paths[kind]], more)
+    if (!same(paths[kind], now[kind], recorded)) add(code, [paths[kind]], more)
+  }
+  const document = (code, kind) => {
+    if (!same(paths[kind], now[kind], mock[kind + 'Sha256'], () => bodySha256(now[kind], kind) === mock[kind + 'BodySha256'])) add(code, [paths[kind]])
   }
   // A file of another name that still has the recorded content, or the names that are not registered.
   const others = (kind, recorded) => {
@@ -244,8 +267,8 @@ function screenFindings(files, entry, now, unregistered) {
   for (const kind of ['tokens', 'layout']) unsafe(kind)
 
   if (mock) {
-    if (now.spec.data) changed('spec-changed', 'spec', mock.specSha256)
-    if (now.screen.data) changed('screen-changed', 'screen', mock.screenSha256)
+    if (now.spec.data) document('spec-changed', 'spec')
+    if (now.screen.data) document('screen-changed', 'screen')
     for (const kind of ['tokens', 'layout']) {
       const recorded = mock[kind + 'Sha256']
       if (now[kind].missing && recorded) add('template-lost', [paths[kind]])
@@ -261,7 +284,7 @@ function screenFindings(files, entry, now, unregistered) {
     else if (now.png.data && now.png.sha256 !== capture.pngSha256) add('png-edited', [paths.png])
     if (now.html.data) changed('capture-html-changed', 'html', capture.htmlSha256)
     if (!capture.resources) add('capture-inputs-unknown', [paths.png])
-    const moved = (capture.resources ?? []).filter(item => now.resource(item.path).sha256 !== item.sha256).map(item => item.path)
+    const moved = (capture.resources ?? []).filter(item => !same(item.path, now.resource(item.path), item.sha256)).map(item => item.path)
     if (moved.length) add('capture-resource-changed', moved)
   } else if (now.png.missing) add('capture-missing', [paths.png])
   else if (now.png.data) add('capture-unverified', [paths.png])
@@ -377,7 +400,7 @@ export function inspect(files, { ids, full = false, ignored = () => undefined } 
     if (text === undefined) throw new Invalid(registry.problem)
     entries = parseRegistry(text).screens
   } catch (error) {
-    project.push(finding('registry-invalid', [registryFile], '（' + reasonOf(error) + '）'))
+    project.push(finding(error instanceof Newer ? 'registry-newer' : 'registry-invalid', [registryFile], '（' + reasonOf(error) + '）'))
     return result(true)
   }
   if (stateVersion(files) === '2.0') project.push(finding('state-version', [stateFile, registryFile]))
@@ -387,10 +410,11 @@ export function inspect(files, { ids, full = false, ignored = () => undefined } 
   let free
   const unregistered = () => free ??= candidates(files, entries.map(entry => entry.id)).screens.filter(item => !item.registered)
   const all = entries.map(entry => {
-    const findings = screenFindings(files, entry, now.get(entry.id), unregistered)
-    return { id: entry.id, spec: entry.spec, state: stateOf(findings), inputs: inputsOf(entry.id, now.get(entry.id)), findings }
-  })
-  const screens = all.filter(({ id }) => !ids || ids.includes(id))
+    const form = new Set()
+    const findings = screenFindings(files, entry, now.get(entry.id), unregistered, form)
+    return { form, screen: { id: entry.id, spec: entry.spec, state: stateOf(findings), inputs: inputsOf(entry.id, now.get(entry.id)), findings } }
+  }).filter(({ screen }) => !ids || ids.includes(screen.id))
+  const screens = all.map(({ screen }) => screen)
   const reported = new Set(screens.flatMap(({ findings }) => findings.filter(item => gone.has(item.code)).flatMap(item => item.paths)))
 
   const place = item => (item.level === 'error' ? project : notes).push(item)
@@ -432,6 +456,8 @@ export function inspect(files, { ids, full = false, ignored = () => undefined } 
     const paths = { ...pathsOf(entry.id), ...templates }
     return Object.keys(own).filter(kind => own[kind].data).map(kind => paths[kind])
   }))]
+  const form = new Set(all.flatMap(item => [...item.form]))
+  if (form.size) place(finding('form-only', [...form].sort()))
   const hidden = ignored(shared)
   if (hidden?.length) place(finding('ignored', hidden))
   if (full) {

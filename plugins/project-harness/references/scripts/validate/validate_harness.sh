@@ -96,17 +96,10 @@ if [ ! -f "$state_file" ]; then
     fail ".sync-state.json が存在しない"
 elif ! command -v node >/dev/null 2>&1; then
     fail "同期基準の検証には Node.js が必要"
-elif node -e '
-    const raw = require("node:fs").readFileSync(0)
-    const state = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw))
-    if (typeof state?.last_synced_commit !== "string" ||
-        !/^[0-9a-f]{40}$/i.test(state.last_synced_commit) ||
-        !Number.isInteger(state.threshold_commits) || state.threshold_commits <= 0 ||
-        state.threshold_commits >= 1e9) process.exit(1)
-' < "$state_file" 2>/dev/null; then
-    pass ".sync-state.json の JSON と基準 SHA、閾値は妥当"
+elif problem=$(node "$(dirname "${BASH_SOURCE[0]}")/check-state.mjs" < "$state_file" 2>/dev/null); then
+    pass ".sync-state.json の JSON・構成仕様の版・基準 SHA・閾値は妥当"
 else
-    fail ".sync-state.json の JSON または同期基準が不正"
+    fail ".sync-state.json の JSON か同期基準が不正、または知らない構成仕様の版${problem:+: $problem}"
 fi
 
 # --- 4. frontmatter の必須フィールド（title / sources / updated） ---

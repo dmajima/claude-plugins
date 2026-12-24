@@ -114,6 +114,7 @@ const harnessScripts = {
       `git.feed('', 'diff-tree', '-r', '-z', '-M', '--name-status', baseline, head)`,
       `git('rev-list', '--full-history', '--max-count=1', range, '--', registryFile)`,
       `git('rev-list', '--count', range, ...pathspec)`,
+      `git('rev-list', range, ...pathspec)`,
       `git('rev-list', range, ...pathspec)`
     ]
   },
@@ -168,9 +169,13 @@ const harnessScripts = {
   },
   'references/scripts/validate/validate_harness.sh': {
     processes: [
-      `elif node -e '`,
-      'if ! screens=$(node "$(dirname "${BASH_SOURCE[0]}")/../screens.mjs" check --root "$target" --lines 2>/dev/null) && [ -z "$screens" ]; then'
+      'if ! screens=$(node "$(dirname "${BASH_SOURCE[0]}")/../screens.mjs" check --root "$target" --lines 2>/dev/null) && [ -z "$screens" ]; then',
+      'elif problem=$(node "$(dirname "${BASH_SOURCE[0]}")/check-state.mjs" < "$state_file" 2>/dev/null); then'
     ]
+  },
+  'references/scripts/validate/check-state.mjs': {
+    imports: ['node:fs', '../sync-state.mjs'],
+    processes: []
   }
 }
 

@@ -36,6 +36,15 @@ export const outside = (text, kind) => {
   return section ? text.slice(0, section.rows[section.begin].start) + text.slice(section.rows[section.end].end) : text
 }
 
+// What a document says: without the section kept here, the header of a specification and the form of its line ends.
+// undefined while the marks are broken.
+export function bodyOf(text, kind) {
+  let body
+  try { body = outside(text, kind) } catch { return undefined }
+  body = body.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n')
+  return (kind === 'screens' ? body.replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '') : body).trim()
+}
+
 // The text with the given lines in its section. No lines take the section away, together with the empty line
 // that was put before it.
 export function withSection(text, kind, body) {

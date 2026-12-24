@@ -62,8 +62,9 @@ function changes(git, pairs) {
 const managed = ({ status, path }, before, after) =>
   (status === 'A' || before.has(path)) && (status === 'D' || after.has(path))
 
-// Which of the commits change the product. All of them already change something outside the harness.
-function classify(git, commits, registries) {
+// Which of the commits change the product. All of them already change something outside the harness. seen takes the
+// changed paths by what they belonged to at that time, and then every commit is looked at.
+function classify(git, commits, registries, seen) {
   const parents = new Map(words(git.feed(commits.join('\n') + '\n', 'rev-list', '--no-walk=unsorted', '--parents', '--stdin')
     .toString('utf8')).map(line => line.split(' ')).map(([commit, ...rest]) => [commit, rest]))
   const names = [...new Set(commits.flatMap(commit => [commit, ...parents.get(commit)]))]
@@ -73,21 +74,26 @@ function classify(git, commits, registries) {
   const trees = new Map(names.map((name, i) => [name, found[2 * i + 1].name])).set(emptyTree, emptyTree)
   // Where no registry says anything, the commit counts as it always did.
   const pairs = commits.flatMap(commit => (parents.get(commit).length ? parents.get(commit) : [emptyTree])
-    .map(parent => ({ commit, parent }))).filter(({ commit, parent }) => states.get(commit).size || states.get(parent).size)
+    .map(parent => ({ commit, parent }))).filter(({ commit, parent }) => seen || states.get(commit).size || states.get(parent).size)
   const differences = pairs.length ? changes(git, pairs.map(({ commit, parent }) => [trees.get(parent), trees.get(commit)])) : []
   // A commit whose difference to one of its parents lies in the design alone brings no product change of its own.
   const design = new Set(pairs.filter(({ commit, parent }, i) =>
     differences[i].every(change => managed(change, states.get(parent), states.get(commit)))).map(pair => pair.commit))
+  if (seen) for (const [i, { commit, parent }] of pairs.entries()) {
+    // What a merge brings from one side was looked at where it was made.
+    if (parents.get(commit).length > 1) continue
+    for (const change of differences[i]) (managed(change, states.get(parent), states.get(commit)) ? seen.design : seen.product).add(change.path)
+  }
   return commits.filter(commit => !design.has(commit)).length
 }
 
 // Commits whose lists of paths are too long together are taken in smaller parts. One that is too long alone
 // changes far more than the screens.
-function count(git, commits, registries) {
-  try { return classify(git, commits, registries) } catch (error) {
+function count(git, commits, registries, seen) {
+  try { return classify(git, commits, registries, seen) } catch (error) {
     if (error.code !== 'ENOBUFS') throw error
     const half = commits.length >> 1
-    return half ? count(git, commits.slice(0, half), registries) + count(git, commits.slice(half), registries) : 1
+    return half ? count(git, commits.slice(0, half), registries, seen) + count(git, commits.slice(half), registries, seen) : 1
   }
 }
 
@@ -122,17 +128,24 @@ export function reaches(git, baseline, head, threshold) {
 }
 
 const inHarness = path => harness.some(entry => path === entry || path.startsWith(entry + '/'))
-// The whole difference between two commits, sorted by what it belongs to.
+// The whole difference between two commits, sorted by what it belongs to. A file belongs to the design when it only
+// changed while its screen was registered, so the list holds what the count is about.
 export function splitChanges(git, baseline, head) {
-  const [before, after] = openRegistries(git)(objects(git, [baseline, head].map(name => name + ':' + registryFile)))
+  const seen = { product: new Set(), design: new Set() }
+  const range = baseline + '..' + head
+  if (registered(git, range, head)) {
+    const commits = words(git('rev-list', range, ...pathspec))
+    const registries = openRegistries(git)
+    for (let i = 0; i < commits.length; i += batch) count(git, commits.slice(i, i + batch), registries, seen)
+  }
   const output = git.feed('', 'diff-tree', '-r', '-z', '-M', '--name-status', baseline, head).toString('utf8').split('\0')
-  const kind = (path, state) => inHarness(path) ? 'harness' : state.has(path) ? 'design' : 'product'
+  const kind = path => inHarness(path) ? 'harness' : seen.design.has(path) && !seen.product.has(path) ? 'design' : 'product'
   const result = { product: [], design: [], harness: [] }
   for (let i = 0; i + 1 < output.length; i++) {
     const status = output[i][0]
     const from = output[++i]
     const path = status === 'R' ? output[++i] : from
-    const kinds = [...(status === 'A' ? [] : [kind(from, before)]), ...(status === 'D' ? [] : [kind(path, after)])]
+    const kinds = [kind(from), kind(path)]
     // Both sides have to be the harness's or the design's own to leave the product.
     const to = kinds.includes('product') ? 'product' : kinds.includes('design') ? 'design' : 'harness'
     result[to].push(status === 'R' ? { status, from, path } : { status, path })

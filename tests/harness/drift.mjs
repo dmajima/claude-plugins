@@ -133,11 +133,11 @@ async function expectParts({ project, baseline, marks }, tools) {
   assert.ok(countProduct(parts(0), baseline, head) > count)
 }
 
-function expectSplit({ project, baseline, marks }) {
+function expectSplit({ project, baseline, marks }, tools = plugin) {
   // The whole difference, sorted: a rename leaves the product only when both of its names are managed.
   const at = name => marks.find(item => item.name === name).head
   const before = name => marks[marks.findIndex(item => item.name === name) - 1].head
-  return load(plugin).then(({ gitAt, splitChanges }) => {
+  return load(tools).then(({ gitAt, splitChanges }) => {
     const git = gitAt(project.root)
     const one = name => splitChanges(git, before(name), at(name))
     assert.deepEqual(one('a mock together with the product'), { product: [{ status: 'M', path: 'src/app.txt' }], design: [{ status: 'M', path: mock(S1) }], harness: [] })
@@ -156,7 +156,15 @@ function expectSplit({ project, baseline, marks }) {
     const { product, design, harness, ...rest } = project.harness(['changes'])
     assert.deepEqual([rest, { product, design, harness }], [{ baseline, head: marks.at(-1).head }, splitChanges(git, baseline, marks.at(-1).head)])
     for (const list of [product, design, harness]) assert.ok(list.length)
-    assert.ok(product.every(item => ![doc, mock, image].some(kind => item.path === kind(S1))))
+    // Sorted like the count: a file that changed before its screen was registered is among the product's changes,
+    // and one that was registered from the start is not.
+    assert.ok([doc, mock].every(kind => product.some(item => item.path === kind(S1))))
+    assert.ok([doc, mock].every(kind => design.some(item => item.path === kind('画面一覧')) && !product.some(item => item.path === kind('画面一覧'))))
+    assert.deepEqual(splitChanges(git, at('the registration'), at('the document, the image and both templates')).design.map(item => item.path).sort(),
+      [doc(S1), image(S1), mock(S1), 'mocks/_layout.html', 'mocks/_tokens.html'].sort())
+    // The registration may lie between the baseline and the change.
+    const [first, last] = [at('documents that nobody registered yet'), at('a registered mock alone')]
+    assert.deepEqual([splitChanges(git, first, last).product, splitChanges(git, first, last).design.map(item => item.path)], [[], [mock(S1)]])
     project.harness(['changes', '--apply'], /read only/)
   })
 }
@@ -230,6 +238,27 @@ function notices() {
   const bare = create(home, '構築前', {}, { init: false })
   for (const host of ['claude', 'codex']) assert.equal(hook(host, bare), '')
   assert.ok(!project.exists('y'))
+}
+
+// A notice comes without being asked for, so it never lets Git fetch what a partial clone lacks. The same count
+// without the settings of the hook does, which shows that something was missing.
+function partialClone() {
+  const origin = withScreens(create(home, '元の 案件'))
+  origin.git('config', 'uploadpack.allowFilter', 'true')
+  for (const [args, name] of [[['register', ...both], 'both screens'], [['unregister', '--screen', S2], 'one screen'], [['register', ...both], 'both again']]) {
+    origin.apply(args)
+    origin.put('src/app.txt', name)
+    origin.commit(name)
+  }
+  const copy = open(join(home, '部分 複製'), home)
+  execFileSync('git', ['clone', '-q', '--no-local', '--filter=blob:none', pathToFileURL(origin.root).href, copy.root], { ...origin.options, stdio: 'pipe' })
+  const missing = () => copy.git('rev-list', '--objects', '--all', '--missing=print').split('\n').filter(line => line.startsWith('?')).length
+  const before = missing()
+  assert.ok(before > 0)
+  const hook = execFileSync(bash, ['--noprofile', '--norc', forward(join(plugin, 'references/scripts/hooks/codex_freshness.sh'))], { ...copy.options, cwd: copy.root }).trim()
+  assert.deepEqual([hook, missing()], ['', before])
+  const asked = copy.node('hooks/count-drift.mjs', [copy.root, copy.state().last_synced_commit, '1'])
+  assert.deepEqual([asked.stdout, missing() < before], ['reached', true])
 }
 
 // Without a registry anywhere, the count is the one that Git gives and always gave, merges included.
@@ -325,7 +354,9 @@ async function longHistory(commits = 6000) {
 }
 
 const weakened = [
-  ['a registered mock alone', 'screens/drift.mjs', '.filter(({ commit, parent }) => states.get(commit).size || states.get(parent).size)', '.filter(() => false)'],
+  ['a registered mock alone', 'screens/drift.mjs', '.filter(({ commit, parent }) => seen || states.get(commit).size || states.get(parent).size)', '.filter(() => false)'],
+  ['the list of changes', 'screens/drift.mjs', 'seen.design.has(path) && !seen.product.has(path)', 'seen.design.has(path)'],
+  ['the list of changes', 'screens/drift.mjs', '({ commit, parent }) => seen || states', '({ commit, parent }) => states'],
   ['a mock together with the product', 'screens/drift.mjs', 'differences[i].every(', 'differences[i].some('],
   ['a mock that is not registered', 'screens/registry.mjs', 'for (const path of Object.values(pathsOf(id))) paths.add(path)\n  return paths', "for (const path of Object.values(pathsOf(id))) paths.add(path)\n  return { size: paths.size, has: path => paths.has(path) || path.startsWith('mocks/') }"],
   ['a screen registered and added at once', 'screens/drift.mjs', "(status === 'A' || before.has(path))", 'before.has(path)'],
@@ -359,9 +390,10 @@ try {
   await timed('a registry that came and went', () => cameAndWent())
   await timed('the whole difference by what it belongs to', () => expectSplit(built))
   await timed('acceptance 03: the check and both notices agree' + (bash ? '' : ' (notices skipped: pass the path of bash)'), notices)
+  if (bash) await timed('a notice fetches nothing for a partial clone', partialClone)
   await timed('a long history of mocks', () => longHistory())
   await timed('weakened copies are noticed', async () => {
-    const apart = { 'in parts': tools => expectParts(built, tools), 'came and went': cameAndWent }
+    const apart = { 'in parts': tools => expectParts(built, tools), 'came and went': cameAndWent, 'the list of changes': tools => expectSplit(built, tools) }
     for (const [i, [step, file, from, to]] of weakened.entries()) {
       assert.ok(Object.hasOwn(apart, step) || built.marks.some(item => item.name === step), step)
       const tools = changedPlugin(home, 'weak-' + i, [[file, from, to]])

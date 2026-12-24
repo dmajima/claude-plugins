@@ -12,6 +12,8 @@ const registryVersion = 1
 
 // The reason is shown to the user.
 export class Invalid extends Error {}
+// Written by a later version of this plugin. What helps then is the opposite of what helps a broken registry.
+export class Newer extends Invalid {}
 function check(ok, reason) {
   if (!ok) throw new Invalid(reason)
 }
@@ -39,6 +41,9 @@ export function validSpec(value) {
 // The documents of a screen have fixed places. The registry never names an output.
 export const pathsOf = id => ({ screen: `specs/screens/${id}.md`, html: `mocks/${id}.html`, png: `specs/assets/${id}.png` })
 
+// The first five are the digests of whole files. The two of a body tell a change of what the document says from one of
+// its line ends, of the section kept in it or of the header of a specification.
+const mockKeys = ['specSha256', 'specBodySha256', 'screenSha256', 'screenBodySha256', 'tokensSha256', 'layoutSha256', 'htmlSha256']
 const hash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const shown = value => JSON.stringify(String(value).slice(0, 60))
@@ -73,6 +78,9 @@ export function parseRegistry(text) {
   let data
   try { data = JSON.parse(text.replace(/^\uFEFF/, '')) } catch { throw new Invalid('JSON として読めない') }
   check(object(data), 'オブジェクトでない')
+  if (Number.isInteger(data.version) && data.version > registryVersion) {
+    throw new Newer('台帳の版は ' + data.version + '、このプラグインが読めるのは ' + registryVersion + ' まで')
+  }
   check(data.version === registryVersion, '版 ' + shown(data.version) + ' には対応していない（対応する版は ' + registryVersion + '）')
   keys(data, ['version', 'screens'], '台帳')
   check(Array.isArray(data.screens), 'screens が配列でない')
@@ -91,7 +99,7 @@ export function parseRegistry(text) {
     names.set(id.toLowerCase(), id).set(id.toUpperCase(), id)
     check(validSpec(spec), id + ' の主仕様 ' + shown(spec) + ' を使えない（specs/<機能>.md か specs/<パッケージ>/<機能>.md）')
     if (mock !== null) {
-      keys(mock, ['specSha256', 'screenSha256', 'tokensSha256', 'layoutSha256', 'htmlSha256'], id + ' の mock')
+      keys(mock, mockKeys, id + ' の mock')
       for (const [key, value] of Object.entries(mock)) {
         check(hash(value) || (value === null && ['tokensSha256', 'layoutSha256'].includes(key)), id + ' の mock.' + key + ' の形が違う')
       }
@@ -110,8 +118,7 @@ const order = (a, b) => a < b ? -1 : a > b ? 1 : 0
 export function renderRegistry({ screens }) {
   return JSON.stringify({ version: registryVersion, screens: screens.toSorted((a, b) => order(a.id, b.id)).map(({ id, spec, mock, capture }) => ({
     id, spec,
-    mock: mock && { specSha256: mock.specSha256, screenSha256: mock.screenSha256, tokensSha256: mock.tokensSha256,
-      layoutSha256: mock.layoutSha256, htmlSha256: mock.htmlSha256 },
+    mock: mock && Object.fromEntries(mockKeys.map(key => [key, mock[key]])),
     capture: capture && { htmlSha256: capture.htmlSha256, pngSha256: capture.pngSha256,
       resources: capture.resources && capture.resources.toSorted((a, b) => order(a.path, b.path)).map(({ path, sha256 }) => ({ path, sha256 })) }
   })) }, null, 2) + '\n'

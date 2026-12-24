@@ -1,7 +1,7 @@
 // One Git root: paths that stay below it and pass through no link, and git started outside it.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -71,5 +71,20 @@ export function openFiles(root) {
       throw error
     }
   }
-  return { root, inside, stat, bytes, read, replace }
+  // Does the work while the lock file is there, so that no other process does the same. Two that both read before
+  // either wrote would each report a change that the other takes back.
+  function exclusive(file, work) {
+    const path = inside(file)
+    const made = mkdirSync(dirname(path), { recursive: true })
+    try { writeFileSync(path, process.pid + '\n', { flag: 'wx' }) } catch (error) {
+      assert(error.code !== 'EEXIST', 'Locked: ' + file)
+      throw error
+    }
+    try { return work() } finally {
+      rmSync(path)
+      // A folder that was made for the lock alone goes again.
+      if (made) try { rmdirSync(dirname(path)) } catch {}
+    }
+  }
+  return { root, inside, stat, bytes, read, replace, exclusive }
 }

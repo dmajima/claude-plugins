@@ -29,7 +29,7 @@ fs.renameSync = (from, to) => {
   return renameSync(from, to)
 }
 fs.writeFileSync = (path, data, options) => {
-  if (!String(path).endsWith('.draft') && String(FAIL_AT) === String(++writes)) throw Object.assign(Error('simulated'), { code: 'EACCES' })
+  if (!/\\.(draft|lock)$/.test(path) && String(FAIL_AT) === String(++writes)) throw Object.assign(Error('simulated'), { code: 'EACCES' })
   if (OTHER_WRITER && String(path).startsWith(OTHER_WRITER + '.')) writeFileSync(OTHER_WRITER, fs.readFileSync(OTHER_WRITER, 'utf8') + 'ほかの人の変更\\n')
   return writeFileSync(path, data, options)
 }
@@ -51,7 +51,7 @@ async function registryRules(tools) {
     'system-designs/x.md', '', 'specs/' + 'x'.repeat(201) + '.md', undefined, 1]) assert.ok(!validSpec(bad), String(bad))
 
   const hash = '0'.repeat(64)
-  const mocked = { specSha256: hash, screenSha256: hash, tokensSha256: null, layoutSha256: hash, htmlSha256: hash }
+  const mocked = { specSha256: hash, specBodySha256: hash, screenSha256: hash, screenBodySha256: hash, tokensSha256: null, layoutSha256: hash, htmlSha256: hash }
   const shot = { htmlSha256: hash, pngSha256: hash, resources: [{ path: 'mocks/css/a.css', sha256: hash }] }
   const entry = (id, more = {}) => ({ id, spec: 'specs/x.md', mock: null, capture: null, ...more })
   const registry = (...screens) => ({ version: 1, screens })
@@ -71,7 +71,7 @@ async function registryRules(tools) {
   for (const [bad, reason] of [
     ['', /JSON/], ['{', /JSON/], ['[]', /オブジェクトでない/], ['null', /オブジェクトでない/], ['{"version":1,"screens":[],"version":1}', /重複/],
     ['{"version":1,"screens":[{"id":"A","id":"B","spec":"specs/x.md","mock":null,"capture":null}]}', /重複/],
-    [{ version: 2, screens: [] }, /版 "2" には対応していない/], [{ version: '1', screens: [] }, /対応していない/], [{ screens: [] }, /対応していない/],
+    [{ version: 2, screens: [] }, /台帳の版は 2、このプラグインが読めるのは 1 まで/], [{ version: 0, screens: [] }, /版 "0" には対応していない/], [{ version: '1', screens: [] }, /対応していない/], [{ screens: [] }, /対応していない/],
     [{ version: 1 }, /キー screens がない/], [{ version: 1, screens: {} }, /配列でない/], [{ version: 1, screens: [], more: 1 }, /知らないキー "more"/],
     [registry(null), /オブジェクトでない/], [registry(without(entry('A'), 'mock')), /キー mock がない/], [registry(entry('A', { html: 'x.html' })), /知らないキー "html"/],
     [registry(entry('_tokens')), /画面 ID "_tokens"/], [registry(entry('../x')), /画面 ID/], [registry(entry('nul')), /画面 ID/], [registry(entry(1)), /画面 ID/],
@@ -172,7 +172,10 @@ async function inspectionRules(tools) {
   const table = rows => '# 画面一覧\n\n' + list(['| 画面 ID | 機能仕様 | 画面設計書 | モック | 画像 |', '|---|---|---|---|---|', ...rows])
   const specTable = ids => ['## 画面', '', '画面ごとの表示・操作・状態は、画面設計書を正本とする。', '', '| 画面 ID | 画面設計書 |', '|---|---|',
     ...ids.map(id => `| ${id} | [${doc(id)}](../../../${doc(id)}) |`)]
-  const recorded = id => ({ specSha256: digest(login), screenSha256: digest(doc(id)), tokensSha256: digest('mocks/_tokens.html'),
+  // What a document says, worked out here on its own: no kept section, no header of a specification, plain line ends.
+  const said = (path, name) => sha256(project.load(path).replaceAll('\r\n', '\n').replace(name === 'screens' ? /^---\n[^]*?\n---\n/ : /^(?!)/, '')
+    .replace(RegExp('<!-- project-harness:' + name + ':begin -->[^]*<!-- project-harness:' + name + ':end -->'), '').trim())
+  const recorded = id => ({ specSha256: digest(login), specBodySha256: said(login, 'screens'), screenSha256: digest(doc(id)), screenBodySha256: said(doc(id), 'links'), tokensSha256: digest('mocks/_tokens.html'),
     layoutSha256: digest('mocks/_layout.html'), htmlSha256: digest(mock(id)) })
   const shot = id => ({ htmlSha256: digest(mock(id)), pngSha256: digest(image(id)), resources: [{ path: 'mocks/css/site.css', sha256: digest('mocks/css/site.css') }] })
   // Puts a file back after a change.
@@ -205,6 +208,13 @@ async function inspectionRules(tools) {
   const calm = ['記録時から変更なし', 'capture-missing', 'link-missing']
   assert.deepEqual(read(S2), calm)
   const css = 'mocks/css/site.css'
+  const formOnly = (path, body) => during(path, body, () => {
+    assert.deepEqual([read(S1), read(S2), look().ok], [['記録時から変更なし'], calm, true], path)
+    const [note, ...more] = look().notes
+    assert.deepEqual([note?.code, note?.paths, more], ['form-only', [path], []])
+    assert.match(note.next, /\.gitattributes.*記録し直さない/)
+    assert.deepEqual(look({ ids: [S2] }).notes.length, [login, 'mocks/_tokens.html', 'mocks/_layout.html'].includes(path) ? 1 : 0, 'only what concerns the screen that was asked for')
+  })
   for (const [path, first, second] of [
     [login, ['要確認', 'spec-changed'], ['要確認', 'spec-changed', 'capture-missing', 'link-missing']],
     [doc(S1), ['要確認', 'screen-changed'], calm],
@@ -220,13 +230,16 @@ async function inspectionRules(tools) {
       const [found] = look().screens[0].findings
       assert.deepEqual([found.paths.length, found.paths[0], found.level], [1, path, 'review'])
     })
-    // Different line endings are a difference too, but the reason says that nothing else is.
-    if (path !== image(S1)) during(path, project.load(path).replaceAll('\n', '\r\n'), () => {
-      const found = look().screens[0].findings[0]
-      assert.ok(path === css || found.message.includes('改行コードだけの違い'), path + ' ' + found.message)
-      assert.ok(path === css || found.next.includes('.gitattributes'))
-    })
+    // Different line endings are found as well. Nothing else changed, so the state stays and a note names the file.
+    if (path !== image(S1)) {
+      formOnly(path, project.load(path).replaceAll('\n', '\r\n'))
+      during(path, (project.load(path) + '追記\n').replaceAll('\n', '\r\n'), () => assert.deepEqual([read(S1), read(S2)], [first, second], path))
+    }
   }
+  // So do the header of a specification and its table of screens. A document of a screen has no header of ours.
+  formOnly(login, project.load(login).replace('sources: []', 'sources:\n  - src/login/**').replace('status: agreed', 'status: implemented').replace('2026-12-25', '2027-01-08'))
+  formOnly(login, '\uFEFF' + project.load(login).replace(/\n+<!-- project-harness[^]*/, '\n\n\n' + list(specTable([S1, S2]))))
+  during(doc(S1), '---\ntitle: x\n---\n' + project.load(doc(S1)), () => assert.deepEqual(read(S1), ['要確認', 'screen-changed']))
   during(doc(S1), project.load(doc(S1)) + '文言\n', () => assert.match(look().screens[0].findings[0].message, /^設計書変更・モック要確認$/))
   during(mock(S1), html(S1, '別'), () => assert.match(look().screens[0].findings[1].message, /再撮影候補/))
   // Several reasons stand side by side.
@@ -330,12 +343,15 @@ async function inspectionRules(tools) {
   })
   assert.equal(describe({ screen: 'A', message: 'm', paths: ['a\u001b[31m\nb\u202ec'], next: 'n' }), 'A: m（a?[31m?b?c） → n')
   // A registry that cannot be used names its reason, and nothing is guessed from the files.
-  for (const [body, reason] of [['{', /JSON/], [JSON.stringify({ version: 9, screens: [] }), /版 "9"/], [Buffer.from([0xff, 0xfe]), /UTF-8/]]) {
+  // One that a later version of the plugin wrote is not broken, and must not be taken back.
+  for (const [body, reason, code, next] of [['{', /JSON/, 'registry-invalid', /git log/], [Buffer.from([0xff, 0xfe]), /UTF-8/, 'registry-invalid', /git log/],
+    [JSON.stringify({ version: 'x', screens: [] }), /版 "x"/, 'registry-invalid', /git log/],
+    [JSON.stringify({ version: 9, screens: [], more: {} }), /台帳の版は 9/, 'registry-newer', /^プラグインを更新する。台帳を戻したり書き換えたりしない$/]]) {
     during(files.registry, body, () => {
       const found = look()
-      assert.deepEqual([found.managed, found.ok, found.errors.map(item => item.code), found.screens], [true, false, ['registry-invalid'], []])
+      assert.deepEqual([found.managed, found.ok, found.errors.map(item => item.code), found.screens], [true, false, [code], []])
       assert.match(found.errors[0].message, reason)
-      assert.match(found.errors[0].next, /git log/)
+      assert.match(found.errors[0].next, next)
     })
   }
   project.put(files.state, JSON.stringify({ harness_spec_version: '2.0' }))
@@ -563,6 +579,18 @@ function commandRules() {
   project.screens(['refresh'], /Git で共有できない/)
   project.put('.gitignore', rules.replace('/specs/assets/\n', ''))
   assert.deepEqual(project.check().notes, [])
+
+  // The baseline belongs to the product. One that HEAD does not reach stops the check of the harness and the change
+  // of the version, but no work on the screens.
+  const current = project.load(files.state)
+  project.put(files.state, current.replace(baseline, '0'.repeat(40)))
+  project.harness(['check', '--host', 'both'], /Unreachable baseline/)
+  assert.deepEqual(project.apply(['refresh']).files, [])
+  project.apply(['record', '--screen', S1, '--mock', '--clear'])
+  recordMock(project, S1)
+  project.put(files.state, project.load(files.state).replace('"2.1"', '"2.0"'))
+  project.screens(['refresh'], /Unreachable baseline/)
+  project.put(files.state, current)
 
   // The version, the baseline, the dates and the threshold of the product were never touched.
   assert.equal(project.load(files.state), old.replace('"2.0"', '"2.1"'))
@@ -857,9 +885,16 @@ function conflictRules() {
   const good = project.load(files.registry)
   project.put(files.registry, good.replace('"version": 1', '"version": 2'))
   const broken = project.tree()
-  for (const command of [['refresh'], ['unregister', '--screen', S1], ['register', '--screen', S2 + '=specs/login-screen.md']]) project.screens(command, /台帳を読めない.*版 "2"/)
+  for (const command of [['refresh'], ['unregister', '--screen', S1], ['register', '--screen', S2 + '=specs/login-screen.md']]) project.screens(command, /台帳の版は 2.*プラグインを更新する/)
   assert.deepEqual(project.tree(), broken)
   project.put(files.registry, good)
+  // Another process at work: nothing is written, and the lock of someone else stays.
+  project.put(files.registry + '.lock', '1\n')
+  const locked = project.tree()
+  const waiting = ['unregister', '--screen', S1]
+  project.screens([...waiting, '--apply', '--expect', project.screens(waiting).plan], /ほかの更新が進行中（.*screens\.json\.lock）。何も変えていない/)
+  assert.deepEqual(project.tree(), locked)
+  project.remove(files.registry + '.lock')
   const marked = project.load(login)
   project.put(login, marked.replace('screens:end', 'screens:begin'))
   project.screens(['refresh'], /目印が壊れている.*login-screen\.md/)
@@ -933,8 +968,15 @@ async function weakened() {
     [sectionRules, [links, 'begin.length !== 1 || end.length !== 1 || begin[0] > end[0]', 'begin.length !== end.length']],
     [sectionRules, [links, "const eol = text.includes('\\r\\n') ? '\\r\\n' : '\\n'\n  const section", "const eol = '\\n'\n  const section"]],
     [sectionRules, [links, 'if (text.includes(parentLink)) return text', '']],
-    [inspectionRules, [inspection, "changed('spec-changed', 'spec', mock.specSha256)", 'undefined']],
-    [inspectionRules, [inspection, "changed('screen-changed', 'screen', mock.screenSha256)", 'undefined']],
+    [inspectionRules, [inspection, "document('spec-changed', 'spec')", 'undefined']],
+    [inspectionRules, [inspection, "document('screen-changed', 'screen')", 'undefined']],
+    [inspectionRules, [inspection, "bodySha256(now[kind], kind) === mock[kind + 'BodySha256']", 'true']],
+    [inspectionRules, [inspection, "bodySha256(now[kind], kind) === mock[kind + 'BodySha256']", 'false']],
+    [inspectionRules, [inspection, 'only = () => sameButEndings(file.data, recorded)', 'only = () => false']],
+    [inspectionRules, [inspection, "if (form.size) place(finding('form-only', [...form].sort()))", '']],
+    [inspectionRules, [inspection, "error instanceof Newer ? 'registry-newer' : 'registry-invalid'", "'registry-invalid'"]],
+    [inspectionRules, [links, "(kind === 'screens' ? body.replace(/^---\\n[\\s\\S]*?\\n---(?:\\n|$)/, '') : body)", 'body']],
+    [inspectionRules, [links, "(kind === 'screens' ? body.replace(", '(true ? body.replace(']],
     [inspectionRules, [inspection, "changed(kind + '-changed', kind, recorded,", '(() => {})(kind, recorded,']],
     [inspectionRules, [inspection, "changed('html-edited', 'html', mock.htmlSha256)", 'undefined']],
     [inspectionRules, [inspection, "changed('capture-html-changed', 'html', capture.htmlSha256)", 'undefined']],
@@ -968,18 +1010,28 @@ async function weakened() {
       project.apply(['register', ...both])
       project.screens(['record', '--screen', S1, '--mock', '--inputs', 'a'.repeat(64)], /着手前/)
     }],
-    'the record follows any change': [['screens.mjs', 'if (mock?.[key] === sha256(old)) mock[key]', 'if (mock) mock[key]'], project => {
+    'the record follows any change': [['screens.mjs', "if (mock && [mock[name + 'Sha256'] === sha256(old), mock[name + 'BodySha256'] === said].includes(true))", 'if (mock)'], project => {
       project.apply(['register', ...both])
       recordMock(project, S1)
       project.put(doc(S1), page(S1, '変更'))
       project.apply(['refresh', '--link', '--screen', S1])
       assert.ok(project.codes(S1).includes('screen-changed'))
     }],
-    'the record does not follow the section': [['screens.mjs', "follow('screenSha256', old, body, [entry])", ''], project => {
+    'the record does not follow the section': [['screens.mjs', "follow('screen', 'links', old, body, [entry])", ''], project => {
       project.apply(['register', ...both])
       recordMock(project, S1)
       project.apply(['refresh', '--link', '--screen', S1])
-      assert.ok(!project.codes(S1).includes('screen-changed'))
+      assert.deepEqual([project.codes(S1).includes('screen-changed'), project.check().notes], [false, []])
+    }],
+    'two processes write at once': [['screens.mjs', 'return files.exclusive(lock, apply)', 'return apply()'], project => {
+      const { plan } = project.screens(['register', ...both])
+      project.put(files.registry + '.lock', '1\n')
+      project.screens(['register', ...both, '--apply', '--expect', plan], /進行中/)
+    }],
+    'the baseline of the product stops the screens': [['screens.mjs', 'if (made.changes.has(stateFile)) checkBaseline', 'checkBaseline'], project => {
+      project.apply(['register', ...both])
+      project.put(files.state, project.load(files.state).replace(/"last_synced_commit": "[^"]+"/, '"last_synced_commit": "' + '0'.repeat(40) + '"'))
+      recordMock(project, S1)
     }],
     'another writer loses the change': [['project-files.mjs', 'assert(read(file) === old,', 'assert(true,'], project => {
       const { plan } = project.screens(['register', ...both])

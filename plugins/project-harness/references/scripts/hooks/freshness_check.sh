@@ -15,6 +15,9 @@
 
 set -u
 
+# 利用者の操作なしに動くので、git に外部へ接続させない（部分的な複製で足りない履歴を取りに行かない）
+export GIT_ALLOW_PROTOCOL=none GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+
 debug() {
     [ -n "${PROJECT_HARNESS_DEBUG:-}" ] && printf '[project-harness/freshness] %s\n' "$1" >&2
     return 0

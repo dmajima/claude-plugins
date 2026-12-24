@@ -5,9 +5,9 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { gitAt, openFiles, sha256 } from './project-files.mjs'
-import { candidates, describe, existsOf, ignoredBy, inputsOf, inspect, limits, look, lostOf, openLook, reasonOf, specsWithSection, textOf, visible } from './screens/inspect.mjs'
-import { findSection, indexBody, indexRow, screenBody, specBody, withParentEntry, withSection } from './screens/links.mjs'
-import { Invalid, checkResources, indexFile, maxRegistry, parentFile, parseRegistry, pathsOf, refs, registryFile, renderRegistry, sameName, validId, validSpec } from './screens/registry.mjs'
+import { bodySha256, candidates, describe, existsOf, ignoredBy, inputsOf, inspect, limits, look, lostOf, openLook, reasonOf, specsWithSection, textOf, visible } from './screens/inspect.mjs'
+import { bodyOf, findSection, indexBody, indexRow, screenBody, specBody, withParentEntry, withSection } from './screens/links.mjs'
+import { Invalid, Newer, checkResources, indexFile, maxRegistry, parentFile, parseRegistry, pathsOf, refs, registryFile, renderRegistry, sameName, validId, validSpec } from './screens/registry.mjs'
 import { checkBaseline, parseState, specVersion, stateFile } from './sync-state.mjs'
 
 class Usage extends Error {}
@@ -57,7 +57,8 @@ function current(files) {
   const body = textOf(found)
   check(body !== undefined, '台帳を読めない（' + found.problem + '）: ' + registryFile)
   try { return { text: body, screens: parseRegistry(body).screens } } catch (error) {
-    throw new Invalid('台帳を読めない（' + reasonOf(error) + '）: ' + registryFile + '。Git の履歴から直前の内容を確認してから戻す')
+    throw new Invalid(error instanceof Newer ? error.message + ': ' + registryFile + '。プラグインを更新する。台帳を戻したり書き換えたりしない' :
+      '台帳を読めない（' + reasonOf(error) + '）: ' + registryFile + '。Git の履歴から直前の内容を確認してから戻す')
   }
 }
 
@@ -145,7 +146,8 @@ function edit(args, files, { text: known, screens }, notes) {
     file('screen', '画面設計書', paths.screen)
     for (const kind of ['tokens', 'layout']) check(!now[kind].problem, '共通雛形を使えない（' + now[kind].problem + '）')
     check(args.inputs === inputsOf(entry.id, now), '着手前に控えた入力と、今の主仕様・画面設計書・共通雛形が違う。変更を確認してから、check で inputs を取り直す')
-    entry.mock = { specSha256: now.spec.sha256, screenSha256: now.screen.sha256, tokensSha256: now.tokens.sha256 ?? null,
+    entry.mock = { specSha256: now.spec.sha256, specBodySha256: bodySha256(now.spec, 'spec'), screenSha256: now.screen.sha256,
+      screenBodySha256: bodySha256(now.screen, 'screen'), tokensSha256: now.tokens.sha256 ?? null,
       layoutSha256: now.layout.sha256 ?? null, htmlSha256: now.html.sha256 }
     return { next, touched, used: entry.mock }
   }
@@ -187,9 +189,11 @@ function plan(args, files) {
   const changes = new Map()
   const change = (path, old, body) => { if (old !== body) changes.set(path, { old, body }) }
   // A section that this plugin writes into a document must not make the mock look out of date, as long as the
-  // document was the recorded one right before. Any other difference stays as it is.
-  const follow = (key, old, body, entries) => {
-    for (const { mock } of entries) if (mock?.[key] === sha256(old)) mock[key] = sha256(body)
+  // document said right before what was recorded. Any other difference stays as it is.
+  const follow = (name, kind, old, body, entries) => {
+    if (old === body) return
+    const said = sha256(bodyOf(old, kind))
+    for (const { mock } of entries) if (mock && [mock[name + 'Sha256'] === sha256(old), mock[name + 'BodySha256'] === said].includes(true)) mock[name + 'Sha256'] = sha256(body)
   }
   const lookAt = openLook(files)
   const now = new Map(next.map(entry => [entry.id, lookAt(entry)]))
@@ -198,7 +202,7 @@ function plan(args, files) {
     const old = document(files, path, '画面設計書')
     const body = section(path, () => withSection(old, 'links', screenBody(entry.id, old, existsOf(now.get(entry.id)))))
     change(path, old, body)
-    follow('screenSha256', old, body, [entry])
+    follow('screen', 'links', old, body, [entry])
   }
   for (const spec of [...new Set([...before.screens, ...next].map(entry => entry.spec).concat(specsWithSection(files)))].sort()) {
     const path = refs + spec
@@ -207,7 +211,7 @@ function plan(args, files) {
     const entries = next.filter(entry => entry.spec === spec)
     const body = section(path, () => withSection(old, 'screens', specBody(spec, entries.map(entry => entry.id).sort(), id => Boolean(now.get(id).screen.data))))
     change(path, old, body)
-    follow('specSha256', old, body, entries)
+    follow('spec', 'screens', old, body, entries)
   }
   const index = files.read(indexFile, limits.text)
   // A list whose registry is gone is taken up again, and the screens that it loses by this are named.
@@ -289,7 +293,7 @@ function run(args) {
     const wanted = ids(args)
     const found = inspect(files, { ids: wanted.length ? wanted : undefined, full: args.full, ignored: ignoredBy(git) })
     const known = found.screens.map(screen => screen.id)
-    if (!found.errors.some(error => ['registry-missing', 'registry-invalid'].includes(error.code))) {
+    if (!found.errors.some(error => ['registry-missing', 'registry-invalid', 'registry-newer'].includes(error.code))) {
       for (const id of wanted) check(known.includes(id), '画面 ' + id + ' は台帳に登録されていない')
     }
     return found
@@ -300,20 +304,34 @@ function run(args) {
   check(isTop(), top ? notTop : 'Git のリポジトリでない')
   const state = files.read(stateFile)
   check(state !== null, 'ハーネスの同期状態がない: ' + stateFile + '。先にハーネスを用意する（初回コミットを保留しているときは、そのあとで行う）')
-  // An unknown version, a broken baseline or one that HEAD does not reach stops the command before any change.
+  // An unknown version or a broken baseline stops the command before any change.
   const { baseline } = parseState(state)
-  checkBaseline(git, baseline, git('rev-parse', '--verify', 'HEAD^{commit}'))
-  // The plan looks at every path first: Git gives an error of its own for one that lies behind a symbolic link.
-  const made = plan(args, files)
-  const { status } = git.ask('', 'check-ignore', '--no-index', '--', registryFile, indexFile)
-  check(status !== 0, '台帳と画面一覧を Git で共有できない（無視されている）。除外規則を確認する（自動では変更しない）')
-  check(status === 1, '台帳と画面一覧が Git で無視されていないかを確かめられない')
-  const answer = mode => ({ mode, command: args.command, plan: made.plan, files: made.files, screens: made.touched,
+  const ready = () => {
+    // The plan looks at every path first: Git gives an error of its own for one that lies behind a symbolic link.
+    const made = plan(args, files)
+    const { status } = git.ask('', 'check-ignore', '--no-index', '--', registryFile, indexFile)
+    check(status !== 0, '台帳と画面一覧を Git で共有できない（無視されている）。除外規則を確認する（自動では変更しない）')
+    check(status === 1, '台帳と画面一覧が Git で無視されていないかを確かめられない')
+    // The baseline is the product's. Only a change of the version asks for one that HEAD reaches.
+    if (made.changes.has(stateFile)) checkBaseline(git, baseline, git('rev-parse', '--verify', 'HEAD^{commit}'))
+    return made
+  }
+  const answer = (mode, made) => ({ mode, command: args.command, plan: made.plan, files: made.files, screens: made.touched,
     ...(made.notes.length && { notes: made.notes }) })
-  if (!args.apply) return answer('preview')
-  check(args.expect === made.plan, 'プレビューのあとで内容が変わった。もう一度プレビューして確認する')
-  write(files, made)
-  return answer('apply')
+  if (!args.apply) return answer('preview', ready())
+  const apply = () => {
+    const made = ready()
+    check(args.expect === made.plan, 'プレビューのあとで内容が変わった。もう一度プレビューして確認する')
+    write(files, made)
+    return answer('apply', made)
+  }
+  // What stops a preview stops here as well, before a lock is put anywhere.
+  ready()
+  const lock = registryFile + '.lock'
+  try { return files.exclusive(lock, apply) } catch (error) {
+    throw String(error.message).startsWith('Locked: ') ? new Invalid('ほかの更新が進行中（' + lock + '）。何も変えていない。終わるのを待ってからプレビューし直す。' +
+      '動いているものがないのに残っている場合は、確認してからこのファイルを消す') : error
+  }
 }
 
 // One line for each finding, for validate_harness.sh: the level, a tab and the text.

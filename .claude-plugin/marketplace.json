@@ -293,7 +293,7 @@
     {
       "name": "project-harness",
       "source": "./plugins/project-harness",
-      "description": ".agent ハーネス（仕様・設計・検証環境の文書体系）の構築と開発変更の同期、画面設計書・HTML モック・画面イメージの作成と対応の管理を担う環境整備プラグイン。要件定義からの仕様先行作成にも対応",
+      "description": ".agent ハーネス（仕様・設計・検証環境の文書）の構築とコード変更の同期、画面設計書・モック・画像の作成と対応の管理を担う。仕様の先行作成にも対応",
       "category": "developer-tools",
       "author": {
         "name": "dmajima"

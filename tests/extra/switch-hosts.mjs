@@ -48,7 +48,9 @@ function publish(name) {
 publish('old')
 
 const profiles = Object.fromEntries(hosts.map(host => [host, profile(root, host, 'local')]))
-const ids = Object.fromEntries(hosts.map(host => [host, name => name + '@' + json(join(active, catalogs[host])).name]))
+// The catalogue that the packages come from. The old ones come from a second one after the rollback.
+let suffix = ''
+const ids = Object.fromEntries(hosts.map(host => [host, name => name + '@' + json(join(active, catalogs[host])).name + suffix]))
 const legacyNames = Object.fromEntries(hosts.map(host => [host, 'design-bridge@' + json(join(active, catalogs[host])).name]))
 // Where the host reads the plugin from.
 function installed(host, name) {
@@ -236,10 +238,18 @@ assert.match(read('.agent/references/specs/login-screen.md'), /^status: agreed$/
 console.log('PASS registration, records, drift and versions between the hosts without the old package')
 
 // Back to the old release. It refuses the new harness version, and works again once the registration is undone.
-publish('old')
+// The steps are those of README.md: the new package goes, and the old ones come from a catalogue of another name.
+// Taking the marketplace away instead would uninstall every other plugin that Claude Code has from it.
+const previous = join(root, 'old catalogue')
+cpSync(releases.old, previous, { recursive: true })
+for (const file of Object.values(catalogs)) {
+  const catalog = json(join(previous, file))
+  writeFileSync(join(previous, file), JSON.stringify({ ...catalog, name: catalog.name + '-old' }, null, 2) + '\n')
+}
+for (const host of hosts) remove(host, ids[host]('project-harness'))
+suffix = '-old'
 for (const host of hosts) {
-  refresh(host)
-  if (host === 'claude') remove(host, ids.claude('project-harness'))
+  profiles[host].run('plugin', 'marketplace', 'add', previous)
   for (const name of ['project-harness', 'design-bridge']) add(host, name)
   assert.deepEqual([installed(host, 'project-harness').version, installed(host, 'design-bridge').version], ['3.1.22', '0.8.0'])
   script(host, 'project-harness', 'harness.mjs', ['check', '--root', project, '--host', 'both'], /Review harness version/)
