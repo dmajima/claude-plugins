@@ -65,7 +65,7 @@ export function recall(recorded) {
 }
 
 // What stands behind each "****" of a line.
-export function hiddenIn(line, shown) {
+export function hiddenParts(line, shown) {
   const parts = shown.split(HIDDEN), found = []
   let at = parts[0].length
   for (const part of parts.slice(1)) {
@@ -74,8 +74,9 @@ export function hiddenIn(line, shown) {
     found.push(line.slice(at, end))
     at = end + part.length
   }
-  return found.filter(isPeculiar)
+  return found
 }
+export const hiddenIn = (line, shown) => hiddenParts(line, shown).filter(isPeculiar)
 
 // A long line was stored in part, with "…" where it was cut.
 export const recallPart = text => recall(text.replace(/^…/, HIDDEN).replace(/…$/, HIDDEN))

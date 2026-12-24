@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { commentsIn, partsOf } from '../../plugins/investigation/references/scripts/ledger/comments.mjs'
+import { hideValues } from '../../plugins/investigation/references/scripts/ledger/files.mjs'
 import { mask } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
 import { fileOf, isVeiled } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
 import { compare, describe } from '../../plugins/investigation/references/scripts/ledger/place.mjs'
@@ -70,9 +71,24 @@ test('no sign of a quoted file becomes another one without a word about it, and 
       if (!isTold(found) || (remarks.has(at) ? found.elsewhere !== 'remarks' : found.elsewhere === 'remarks')) wrong.push(`${text.split('\n')[line - 1]} (${line}): "${text[at]}" ${JSON.stringify(found)}`)
     }
     assert.deepEqual(wrong, [], path)
-    // Another blank inside a text is another text.
-    assert.equal(look(path, item, text + '\n\n').elsewhere, undefined, path)
+    // Blanks at the end are told as such, and never as a hidden value, whether the version that was quoted is at hand or not.
+    for (const now of [text + '\n', text.trimEnd(), text.trimEnd() + ' \n']) for (const old of [undefined, text]) assert.equal(look(path, item, now, old).elsewhere, 'remarks', path)
   }
+})
+
+test('what looks like a remark, a blank or a matter of taste, and is none', () => {
+  const told = ([path, text, word, from, to]) => { const now = text.replace(from, () => to); assert.notEqual(now, text, path); const { state, elsewhere } = look(path, quote(path, text, word).item, now, text); return elsewhere || state }, rows = [
+    ['a.tsx', "export function Price({ value }) {\n  const style = 'currency'\n  audit(value)\n  log(value)\n  notify(value)\n  return format(value, 550)\n}\n", '550', "'currency'", "'percent'", 'around'], ['a.tsx', 'export const Price = ({ value }) => (\n  <FormattedNumber style="currency" value={value} />\n)\n\nexport const fee = 550\n', '550', '"currency"', '"percent"', 'code'],
+    ['a.tsx', 'export const Price = ({ value }) => (\n  <p className="wide">{value}</p>\n)\n\nexport const fee = 550\n', '550', '"wide"', '"narrow"', 'remarks'], ['a.jsp', '<jsp:useBean id="cart" class="com.shop.Cart" />\n<p>\n  550\n</p>\n', '550', 'shop.Cart', 'shop.Bag', 'code'], ['a.html', '<p class="wide">\n  1\n</p>\n<p>\n  550\n</p>\n', '550', '"wide"', '"narrow"', 'remarks'], ['a.php', '<p class="wide">\n  1\n</p>\n<p>\n  550\n</p>\n', '550', '"wide"', '"narrow"', 'remarks'], ['a.js', 'let size = 1, className="wide"\nlog(1)\nlog(2)\nlog(3)\nconst fee = 550\n', '550', '"wide"', '"narrow"', 'code'],
+    ['a.asp', '<!--#include file="fee.asp"-->\n<p>\n  550\n</p>\n', '550', 'fee.asp', 'tax.asp', 'code'], ['a.shtml', '<!--#include virtual="/fee.html" -->\n<p>\n  550\n</p>\n', '550', 'fee.html', 'tax.html', 'code'], ['a.html', '<!-- the fee -->\n<p>\n  550\n</p>\n', '550', 'the fee', 'the tax', 'remarks'],
+    ['a.rb', '# frozen_string_literal: true\n\nclass Fee\n  LIMIT = 550\nend\n', '550', ': true', ': false', 'code'], ['a.rb', '# the limit: 5000\n\nclass Fee\n  LIMIT = 550\nend\n', '550', '5000', '6000', 'remarks'], ['a.py', '# -*- coding: cp932 -*-\nimport os\n\nFEE = 550\n', '550', 'cp932', 'utf-8', 'code'], ['a.py', '# hard coding: no\nimport os\n\nFEE = 550\n', '550', 'no', 'yes', 'remarks'],
+    ['a.js', 'const a = b |\n  // why\n  c\nlog(1)\nlog(2)\nconst fee = 550\n', '550', 'why', 'how', 'remarks'], ['a.py', 'def f():\n    """How much\n\n    in yen\n    """\n    return 1\n\n\nFEE = 550\n', '550', 'in yen', 'in yen\n    or more', 'remarks'],
+    ['a.yml', 'text: |\n  # Fees\n  free\nother: 1\nmore: 2\nfee: 550\n', '550', '# Fees', '# Rates', 'code'], ['a.yml', '# Fees\ntext: 1\nother: 1\nmore: 2\nfee: 550\n', '550', '# Fees', '# Rates', 'remarks'], ['a.sh', 'curl \\\n  -d a=1 \\\n  http://x\n\nfee=550\n', '550', 'a=1 \\\n', 'a=1 \\ \n', 'code'], ['a.sh', 'cat <<EOF\n[ ]\nEOF\n\nfee=550\n', '550', '[ ]', '{ }', 'code'],
+    ['a.py', 'MAIL = """To: a\n\nHello"""\nFEE = 550\n', '550', 'a\n\nHello', 'a\nHello', 'code'], ['makefile', 'fee:\n\techo 1\n\nall:\n\techo 550\n', '550', '\techo 1', '    echo 1', 'code'], ['a.tsv', 'a\t\t1\nfee\t550\n', '550', 'a\t\t1', 'a\t1', 'code'], ['a.cs', 'class A {\n  void Log() {\n    Write();\n  }\n  int Fee() {\n    return 550;\n  }\n}\n', '550', '  }\n}\n', '  }\n', 'code']]
+  assert.deepEqual(rows.map(told), rows.map(row => row[5]))
+  // In the quoted line itself
+  for (const [path, line, now] of [['a.sh', 'curl -d a=550 \\', 'curl -d a=550 \\ '], ['a.tsv', 'fee\t\t550', 'fee\t550'], ['a.tsv', 'fee\t550', 'fee 550']]) { const { state, note } = look(path, quote(path, line + '\nx\n', '550').item, now + '\nx\n', line + '\nx\n'); assert.deepEqual([state, note], ['changed', 'a blank that means something changed'], line) }
+  assert.equal(look('a.js', quote('a.js', 'fee( 550 )\n', '550').item, 'fee(  550 )\n').state, 'spaces')
 })
 
 test('blanks count inside a text, and so does the kind of a blank', () => {
@@ -102,11 +118,17 @@ test('a value that the ledger hides is compared with the version that was quoted
   assert.deepEqual(of(look('a.js', item, far, js)), ['same', 'hidden', undefined]); assert.deepEqual(of(look('a.js', own, near, js)), ['changed', undefined, 'a hidden value changed'])
   // Without that version nobody can tell, and that is what the reader hears.
   assert.deepEqual([near, far, js].map(now => look('a.js', item, now).elsewhere), ['veiled', 'veiled', 'veiled']); assert.equal(look('a.js', item, js, js).elsewhere, undefined)
+  // A remark that changed as well does not cover it up.
+  const noted = '// a\n' + js, own2 = quote('a.js', noted, '550').item, also = nth => '// b\n' + swap(js, nth)
+  assert.deepEqual(of(look('a.js', own2, also(1), noted)), ['around', undefined, 'a hidden value in the same function or section changed']); assert.deepEqual([look('a.js', own2, also(0), noted), look('a.js', own2, '// b\n' + js, noted), look('a.js', own2, also(0)), look('a.js', own2, '// b\n' + js)].map(found => found.elsewhere), ['hidden', 'remarks', 'veiled', 'veiled'])
   assert.equal(look('a.js', own, near).note, 'its hidden part cannot be compared'); assert.deepEqual(of(look('a.js', own, far, js)), ['same', 'hidden', undefined]); assert.equal(look('a.js', item, near).note, undefined)
   // An environment file is hidden as a whole, and four stars that somebody wrote hide nothing.
   assert.deepEqual(fileOf(['PIN=1234'], '.env'), fileOf(['PIN=5678'], '.env')); assert.notDeepEqual(fileOf(['PIN=1234'], '.env'), fileOf(['PIN_2=1234'], '.env')); assert.deepEqual([isVeiled(['PIN=1234'], '.env'), isVeiled(['PIN=****'], '.env'), isVeiled(['# a'], '.env'), isVeiled(['a ****'], 'a.md'), isVeiled(js.split('\n'), 'a.js')], [true, true, false, false, true])
+  // In a text of YAML as well: no digest knows the value, and the version that was quoted does.
+  const yaml = secret => `data:\n  conf: |\n    # keys\n    password = ${secret} # ours\n    limit = 5000\n  other: 1\n`; assert.deepEqual(fileOf(yaml(word).split('\n'), 'a.yml'), fileOf(yaml(next).split('\n'), 'a.yml')); assert.equal(look('a.yml', quote('a.yml', yaml(word), '5000').item, yaml(next), yaml(word)).elsewhere, 'hidden')
+  const env = '# keys\nA=1\n\n# more\nB=2\nC=3\n', first = quote('.env', hideValues(env), 'A=').item; assert.deepEqual([env.replace('# more', '# other'), env.replace('B=2', 'B=4'), env.replace('B=2', 'D=2'), env + '\n'].map(now => look('.env', first, now, env).elsewhere), ['remarks', 'hidden', 'code', 'remarks'])
   // Another version of the plugin may hide more or read other lines. A file that is the same stays the same, and one that nobody can read is an error.
-  const other = { ...item, unit: '4:000000000000', scope: '4:000000000000', rest: '4:0', whole: '4:0' }; assert.deepEqual(of(look('a.js', other, js, js)), ['same', undefined, undefined]); assert.throws(() => compare(item, 'a.js', Buffer.from([0x81, 0x00, 0xff, 0xfe, 0x00]), null), /decode|binary|text/)
+  const other = { ...item, unit: '5:000000000000', scope: '5:000000000000', rest: '5:0', whole: '5:0' }; assert.deepEqual(of(look('a.js', other, js, js)), ['same', undefined, undefined]); assert.throws(() => compare(item, 'a.js', Buffer.from([0x81, 0x00, 0xff, 0xfe, 0x00]), null), /decode|binary|text/)
   // Another encoding and other line ends hold the same words.
   const text = `// 送料の計算\nconst token = "${word}"\nconst fee = 550 // 円\n`, sjis = Buffer.from('2f2f20919797bf82cc8c768e5a0a', 'hex'), rest = Buffer.concat([Buffer.from(`const token = "${word}"\nconst fee = 550 // `), Buffer.from('897e0a', 'hex')]), old = Buffer.concat([sjis, rest]), kept = { ...quote('a.js', text, '550').item, encoding: 'shift_jis' }
   for (const now of [Buffer.from(text), Buffer.from(text.replaceAll('\n', '\r\n')), old]) assert.deepEqual(of(compare(kept, 'a.js', now, old)), ['same', undefined, undefined])

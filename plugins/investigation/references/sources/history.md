@@ -11,6 +11,8 @@
 | 1 ファイルの履歴。名前が変わる前も含む | `--path src/Order/Shipping.cs` |
 | 1 つのコミットの説明と、変えたファイル | `--commit 1a2b3c4` |
 | そのコミットが 1 ファイルに加えた変更 | `--commit 1a2b3c4 --path src/Order/Shipping.cs` |
+| 引用したファイルの、記録したあとの違い。コミットしていない変更も含む | `--since E1` |
+| 検索で出たファイルの、記録したあとの違い | `--since S1 --path src/Order/Shipping.cs` |
 
 足した複製なら `--repo api`、別の版からさかのぼるなら `--at v2.3` を付ける。
 

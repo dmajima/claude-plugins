@@ -150,6 +150,8 @@ export function evaluate(ledger, hits, states = new Map()) {
     if (shaken.length) cap('around', { ids: shaken })
     const unseen = ground.filter(key => states.get(key) === 'blind')
     if (unseen.length) cap('blind', { ids: unseen })
+    const away = ground.filter(key => states.get(key) === 'away')
+    if (away.length) cap('away', { ids: away })
     for (const s of searches) if (!isFresh(s.id)) cap('scan-changed', { ids: [s.id] })
     for (const e of openAgainst(c)) cap(isFresh(e) ? 'doubt' : 'counter-stale', { ids: [e] })
     for (const p of parts) if (!p.replacedBy && p.level !== 'confirmed') cap('part', { ids: [p.id], level: p.level })
@@ -288,6 +290,11 @@ export function evaluate(ledger, hits, states = new Map()) {
     const unsorted = hits.filter(h => h.q === q.id && !h.as).length
     if (unsorted) todo.push({ code: 'unsorted', count: unsorted })
     for (const s of ledger.scans) if (s.q === q.id && !isFresh(s.id)) todo.push({ code: 'scan-changed', ids: [s.id] })
+    // A search guards the answer also where no claim names it. Nobody knows whether these still find the same.
+    for (const state of ['blind', 'away']) {
+      const ids = ledger.scans.filter(s => s.q === q.id && states.get(s.id) === state).map(s => s.id)
+      if (ids.length && level) { held.push({ code: state, ids }); level = lower(level, 'likely') }
+    }
     if (q.type === 'compare') {
       const { missing } = openCells(q.matrix)
       if (missing.length) todo.push({ code: 'empty-cells', text: missing })

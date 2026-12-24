@@ -141,6 +141,8 @@ export function decode(bytes, label) {
   return best && { ...best, ...other }
 }
 
+// Whatever the encoding is: the same bytes give the same text, and words of ASCII can be read in it.
+export const anyText = bytes => (decode(bytes) ?? decode(bytes, 'latin1')).text
 export const unify = text => text.replaceAll('\r\n', '\n')
 export function toLines(text) {
   const lines = unify(text).split('\n')

@@ -125,10 +125,10 @@ function fromFile(spec, repo, { known, secrets }) {
   if (!spec.at && repo.git && repo.isCommitted(path, content.whole, content.encoding)) commit = repo.head
   const lines = toLines(content.text), shown = toLines(mask(content.text, { path, known }))
   quoteLines(lines, shown, wanted, spec.expect, 1, LIMITS.lines, secrets)
-  const part = shown.slice(from - 1, to).join('\n')
+  const part = shown.slice(from - 1, to).join('\n'), all = content.text.split('\n')
   need(from === to || part.length <= LIMITS.chars, `quote at most ${LIMITS.chars} characters. Narrow the range`)
   const quotation = clip(part, spec.expect)
-  return { path, lines: wanted, expect: spec.expect, encoding: content.encoding, ...(content.lossy && { lossy: true }), commit, ...(spec.at && { pinned: true, at: spec.at }), ...describe(path, lines, shown, wanted, quotation.excerpt, spec.expect), ...quotation }
+  return { path, lines: wanted, expect: spec.expect, encoding: content.encoding, ...(content.lossy && { lossy: true }), commit, ...(spec.at && { pinned: true, at: spec.at }), ...describe(path, all, shown.concat(all.slice(shown.length)), wanted, quotation.excerpt, spec.expect), ...quotation }
 }
 
 // Files that the investigation saved are not part of the repository, and personal data in them must be hidden.

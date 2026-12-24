@@ -13,7 +13,8 @@ const unescaped = r`(?<=(?<!\\)(?:\\\\)*)`
 const strings = [quote('"'), quote("'")], slashes = [line(r`(?<![:\\])\/\/`), block(r`\/\*`, r`\*\/`)], triple = long('"""', '"""')
 // A text down to a line with its own name: <<EOF. What looks like a comment in it is a part of the text. "plain" is no mark at all, whatever it holds.
 const here = open => ({ type: 'here', open }), link = { type: 'plain', open: r`\burl\(\s*[^"')\s][^)]*\)?` }
-const hash = line(r`(?<![^\s;{}(),|&])#(?!!)`), hashOrPart = line(r`(?<![^\s;{}(),|&])#(?![!{])`), page = block('<!--', '-->'), off = { type: 'off', open: r`^\s*#\s*if\s+(?:0|false)\b` }
+// A server reads "<!--#include file=…", Ruby "# frozen_string_literal: true", and Python "# coding: cp932".
+const hash = line(r`(?<![^\s;{}(),|&])#(?!!)`), hashOrPart = line(r`(?<![^\s;{}(),|&])#(?![!{])`), page = block('<!--(?!#)', '-->'), magic = r`\s*(?:-\*-\s*)?(?:frozen_string_literal|warn_indent|shareable_constant_value|(?:en)?coding)\s*[:=]\s*[\w.-]+\s*(?:-\*-)?\s*$`, off = { type: 'off', open: r`^\s*#\s*if\s+(?:0|false)\b` }
 // A server runs its program even where the page around it is a comment.
 const served = inner => ({ ...page, close: `-->|${inner.open}`, inner })
 const parts = [zone(r`<script\b[^>]*>`, 'js', r`<\/script`), zone(r`<style\b[^>]*>`, 'scss', r`<\/style`)], php = zone(r`<\?(?!xml)(?:php\b|=)?`, 'php', r`\?>`), java = zone('<%(?!--)[!=@]?', 'java', '%>'), net = zone('<%(?!--)[#=:@$]?', 'cs', '%>')
@@ -23,7 +24,7 @@ const kinds = {
   go: [line(r`(?<![:\\])\/\/(?!go:|\s*\+build\b)`), slashes[1], long('`', '`'), ...strings], js: [{ ...block(r`\{\s*\/\*`, r`\*\/(?:\s*\})?`), braced: true }, ...slashes, { type: 'template', open: '`' }, { type: 'regex', open: r`\/` }, ...strings], css: [block(r`\/\*`, r`\*\/`), ...strings], scss: [link, ...slashes, ...strings], json: [...slashes, quote('"')],
   php: [here(r`<<<\s*["']?[A-Za-z_]\w*["']?`), ...slashes, line(r`#(?!\[)`), ...strings], tf: [here(r`<<-?\s*"?[A-Za-z_]\w*"?`), ...slashes, hash, quote('"')], // A text of SQL may hold a whole program. MySQL writes \'s in it, and in SQL Server a folder may end with a "\".
   sql: [block(r`\{#`, r`#\}`), line('--'), line(r`^\s*#(?=\s)`), block(r`\/\*(?![!+])`, r`\*\/`), quote('"'), long("'", r`(?:\\'(?=\w)|''|[^'])*'(?!')`, { flags: 'y', within: 2000 })], lua: [block(r`--\[\[`, r`\]\]`), line('--'), ...strings], hs: [block(r`\{-`, r`-\}`), line('--'), quote('"')],
-  py: [line('#(?!!)'), long(r`\b[rubft]{1,2}"""|"""`, unescaped + '"""', { explains: true }), long(r`\b[rubft]{1,2}'''|'''`, unescaped + "'''", { explains: true }), ...strings], rb: [here(r`<<[-~]?(?:["'\x60]\w+["'\x60]|[A-Z][A-Z0-9_]*)`), block(r`^=begin\b`, r`^=end\b.*`), hashOrPart, ...strings], pl: [block(r`^=(?:pod|head\d|over|item|begin|for|encoding)\b`, r`^=cut\b.*`), hash, ...strings],
+  py: [line(`#(?!!|${magic})`), long(r`\b[rubft]{1,2}"""|"""`, unescaped + '"""', { explains: true }), long(r`\b[rubft]{1,2}'''|'''`, unescaped + "'''", { explains: true }), ...strings], rb: [here(r`<<[-~]?(?:["'\x60]\w+["'\x60]|[A-Z][A-Z0-9_]*)`), block(r`^=begin\b`, r`^=end\b.*`), line(r`(?<![^\s;{}(),|&])#(?![!{]|${magic})`), ...strings], pl: [block(r`^=(?:pod|head\d|over|item|begin|for|encoding)\b`, r`^=cut\b.*`), hash, ...strings],
   sh: [here(r`(?<!<)<<-?\s*["'\\]?[A-Za-z_]\w*["']?`), { type: 'plain', open: r`\\.|\$\{[^}]*\}` }, line(r`(?<![^\s;()|&])#(?!!)`), long('"', r`(?:\\.|[^"\\])*"`, { flags: 'y', within: 200 }), long(r`\$'`, r`(?:\\.|[^'\\])*'`, { flags: 'y', within: 200 }), long("'", r`[^']*'`, { flags: 'y', within: 200 })],
   // The words of a pattern or of an address may hold a "#".
   list: [line(r`^\s*[#;]`)], yaml: [block(r`\{#`, r`#\}`), line(r`(?<!\S)#(?!!)`), ...strings], jl: [block('#=', '=#'), triple, hash, quote('"')], nim: [block(r`#\[`, r`\]#`), triple, hash, quote('"')], plain: [triple, long("'''", "'''"), hashOrPart, ...strings], ps1: [block('<#', '#>'), long(r`@"\s*$`, r`^"@`), long(r`@'\s*$`, r`^'@`), { type: 'plain', open: r`\$\{[^}]*\}|\x60.|^["']@` }, hash, long('"', r`(?:\x60.|""|[^"\x60])*"(?!")`, { flags: 'y', within: 60 }), long("'", r`(?:''|[^'])*'(?!')`, { flags: 'y', within: 60 })], ini: [line(r`^\s*[#;]`)], properties: [line(r`^\s*[#!]`)], bat: [line(r`^\s*@?(?:rem(?!\S)|::)`)], vb: [line(r`^\s*rem(?!\S)`), { ...quote('"'), body: /(?:""|[^"])*"?/y }, line("'")],
@@ -72,6 +73,13 @@ export function partsOf(path, lines) {
   return known.get(path)
 }
 export const commentsIn = (path, lines) => partsOf(path, lines).silent
+// A line without its comments, read once, however many there are.
+export function strip(line, asides = [], gap = '') {
+  const parts = []
+  let at = 0
+  for (const [from, to] of asides) { parts.push(line.slice(at, from)); at = to }
+  return parts.join(gap) + (parts.length ? gap : '') + line.slice(at)
+}
 
 function read(base, lines) {
   const found = new Set(), inside = new Set(), served = new Set(), bare = [], asides = new Map()
@@ -88,7 +96,7 @@ function read(base, lines) {
   }
   lines.forEach((text, i) => {
     let at = 0, note = false, live = false, next = null, code = ''
-    const say = words => { live ||= Boolean(words.trim()); code += words }, pass = (from, to) => { if (to > from) asides.set(i, [...(asides.get(i) ?? []), [from, to]]) }
+    const say = words => { live ||= Boolean(words.trim()); code += words }, pass = (from, to) => { if (to > from) { if (!asides.has(i)) asides.set(i, []); asides.get(i).push([from, to]) } }
     if (stack.at(-1).until && !stack.at(-1).note) inside.add(i)
     if (stack.some(part => part.program)) served.add(i)
     while (at < text.length) {

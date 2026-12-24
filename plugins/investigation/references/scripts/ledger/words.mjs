@@ -29,6 +29,7 @@ const table = {
   unsupported: [() => 'no support', () => '根拠がない'],
   stale: [r => `${ids(r)} is ${r.state}`, r => `根拠 ${ids(r)} が記録したときの内容と違う`],
   around: [r => `what stands around ${ids(r)} changed. Read it again and quote it under a new ID`, r => `根拠 ${ids(r)} のまわり（囲む条件、同じ関数や節、置き場所のどれか）が、記録したあとに変わった`],
+  away: [r => `the repository of ${ids(r)} is not available here, so nothing was compared. Give that folder a name under "repos" again`, r => `${ids(r)} のリポジトリが手元にないため、今の内容と照合していない`],
   blind: [r => `an older version of the plugin recorded ${ids(r)}, so nobody can tell whether what stands around it changed. Read it, then record it again under a new ID`, r => `${ids(r)} は前の版のプラグインの記録で、まわりが変わったかどうかを照合できない`],
   doubt: [r => `open objection ${ids(r)}`, r => `間接的な反証 ${ids(r)} が残っている`],
   'counter-stale': [r => `objection ${ids(r)} must be checked again`, r => `反証 ${ids(r)} の場所が変わったため、確かめ直しが必要`],

@@ -45,6 +45,9 @@
 | [case-37](case-37_hidden_value_not_comparable.md) | 伏せた値が変わったかを、比べられない | 伏せた値を含むファイルで、比べる元がコミットにない |
 | [case-38](case-38_folder_has_uncommitted_changes.md) | 渡されたフォルダに、コミットされていない変更がある | 複製したフォルダのファイルが、コミットされずに変わっている |
 | [case-39](case-39_secret_file_added.md) | 秘密を含みうるファイルが増えた | 前の調査のあとに、秘密を含みうるファイルが増えた |
+| [case-40](case-40_repository_not_here.md) | 名前を付けたリポジトリが手元にない | 根拠のあるリポジトリが、記録した場所にない |
+| [case-41](case-41_no_earlier_version.md) | 記録したときの版が残っていない | 変わったファイルの、記録したときの内容がコミットにない |
+| [case-42](case-42_nobody_to_ask.md) | 質問できないのに、聞かないと決まらない所がある | `--non-interactive` で、利用者に聞くことでしか決まらない変化がある |
 
 ## 確かめ方
 

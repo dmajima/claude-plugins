@@ -46,6 +46,18 @@ test('every reason has wording in both languages', () => {
   }
 })
 
+test('every line that the comparison can print is explained, in words that the script really uses', () => {
+  const skill = read('skills/recheck-findings/SKILL.md'), told = skill.slice(skill.indexOf('### 2.'), skill.indexOf('### 3.')), sources = all.filter(path => /\/ledger\/.*\.mjs$/.test(path)).map(read).join('\n')
+  const phrases = [...told.matchAll(/^\| ((?:`[^`]+` ?)+) \|/gm)].flatMap(([, cell]) => [...cell.matchAll(/`([^`]+)`/g)].map(([, text]) => text)), extra = [...told.matchAll(/^- `([^`]+)`:/gm)].map(([, text]) => text)
+  assert.ok(phrases.length > 25 && extra.length > 3)
+  for (const phrase of [...phrases, ...extra]) for (const part of phrase.split(/\b[A-Z]?\d\w*|…|"|^S1 finds /).map(text => text.replace(/^ *(?:finds )?| +$/g, '')).filter(text => text.length > 3)) assert.ok(sources.includes(part), `${phrase}: "${part}"`)
+  // The other way round: the states, the hints and what is said about a search. A new one needs a row.
+  const kinds = ['spaces', 'moved', 'around', 'changed', 'missing', 'ambiguous', 'by hand', 'as taken', 'not compared', 'a line next to it changed', 'a hidden value', 'its hidden part cannot be compared', 'an older version of the plugin recorded it', 'not in the current history', 'needs another look',
+    'changed outside the function', 'other remarks, blanks or looks', 'another hidden value', 'nobody can tell here whether one of']
+  const lines = [...sources.matchAll(/lines\.push\(`\$\{s\.id\} ([a-z][a-z ]+[a-z])/g)].map(([, text]) => text.split(' ').slice(0, 4).join(' '))
+  assert.ok(lines.length >= 7 && /^const HINTS = \{(?: \w+: '[^']+',?){4} \}$/m.test(sources)); for (const text of [...kinds, ...lines]) assert.ok(told.includes(text), text)
+})
+
 test('a role either reads the repository or the web, never both', () => {
   const tools = name => read(`agents/${name}.md`).match(/^tools: (.+)$/m)[1].split(/, */)
   for (const name of ['claim-refuter', 'rival-analyst']) assert.deepEqual(tools(name), ['Read', 'Grep', 'Glob'])

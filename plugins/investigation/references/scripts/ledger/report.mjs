@@ -208,6 +208,7 @@ function renderEvidence(quoted, places, baseOf, pageOf) {
     if (page) out.push(`[サーバーで開く（版 ${e.commit.slice(0, 10)}）](${page})`, '')
     if (moved) out.push(`記録したときは ${code(e.path + ':' + span(e.lines))} にあった。`, '')
     if (place.state === 'around') out.push('**引用した行は同じだが、そのまわりが変わっている。** 読み直しが要る。', '')
+    else if (place.state === 'away') out.push('**このリポジトリが手元にないため、今の内容とは照合していない。** 下は記録時の引用。', '')
     else if (!isAlive(place.state)) out.push('**記録したあとに内容が変わっている。** 下は記録時の引用。', '')
     if (e.excerpt) out.push(...fence(e.excerpt, e.kind === 'file' ? languageOf(e.path) : e.kind === 'commit' ? 'diff' : 'text'), ...(e.cut ? ['（長いため、一部だけ）'] : []), ...(e.lossy ? ['（読めない文字を � に置き換えた）'] : []), '')
     if (e.quote) out.push(...e.quote.split('\n').map(line => '> ' + prose(line)), '>', '> （書き写し。機械では照合していない）', '')

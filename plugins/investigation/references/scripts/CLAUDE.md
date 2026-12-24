@@ -15,7 +15,8 @@
 | [ledger/notes.mjs](ledger/notes.mjs) | notes の取り込み、書き換えの制限 |
 | [ledger/capture.mjs](ledger/capture.mjs) | 原本からの引用の取り出し |
 | [ledger/change.mjs](ledger/change.mjs) | コミットの変更の取り出しと、その変更が今も残っているかの確認 |
-| [ledger/history.mjs](ledger/history.mjs) | 変更履歴の参照。リポジトリの設定に書かれたプログラムを動かさない |
+| [ledger/history.mjs](ledger/history.mjs) | 変更履歴と、記録したあとの差分の参照。リポジトリの設定に書かれたプログラムを動かさない |
+| [ledger/diff.mjs](ledger/diff.mjs) | 2 つの版の行の対応付け |
 | [ledger/place.mjs](ledger/place.mjs) | 引用を今の内容から探し直し、同じ意味のままかを見る |
 | [ledger/outline.mjs](ledger/outline.mjs) | 行を囲む条件と、同じ関数、文、節、一覧の 1 件を、字下げとかっこと言語ごとの印から見分ける |
 | [ledger/kinds.mjs](ledger/kinds.mjs) | 根拠の種類ごとの必須項目と、直接か間接かの判断 |
@@ -47,7 +48,8 @@
 - 確度の規則を変えるときは、[confidence.md](../confidence.md) を先に直し、`store.mjs` の `RULES` を上げる。過去の台帳を開くと、規則が違うことが表示される
 - 引用のまわりの決め方（`outline.mjs`、`comments.mjs`）を変えるときは、`outline.mjs` の `READING` を上げる。伏せ方（`mask.mjs`、`spans.mjs`、`secrets.mjs`）で伏せる範囲を変えるときも同じ。上げないと、コミットされていない内容の引用と検索が、変わっていないのに「まわりが変わった」と出る。上げると、前の版の記録は「照合できない」になり、ファイルが変わっていれば有力までになる
 - コメントの読み方（`comments.mjs`）を変えたら、公開された大きなリポジトリで、言語の解析器の答えと比べる。コードをコメントと読むと、その行の変化が「コメントの変化」になってしまう。例: JavaScript は acorn、Python は `tokenize` と `ast`、C# と PowerShell は PowerShell 7 に付いている解析器、シェルは、コメントを消した写しと `bash --pretty-print` の出力を比べる
-- 見分けの規則は必ず何かを見落とす。どの規則に載らない変化も、`place.mjs` の `compare` が全文の比較で知らせる。この知らせを条件付きにしない
+- まとまりの見分け（`outline.mjs`）を変えたら、公開されたコードで、言語の構文木から「同じ関数」と「別の関数」を決め、1 語ずつ変えて、見落としと誤反応を変更の前後で数える。1 つの書き方を直すと、ほかの書き方が崩れることがある
+- 見分けの規則は必ず何かを見落とす。どの規則に載らない変化も、`place.mjs` の `kindOfChange` が全文の比較で知らせる（引用、コミット、検索のどれも）。この知らせを条件付きにしない。知らせの文を足したら、[再検証のスキル](../../skills/recheck-findings/SKILL.md) の表に扱いを足す
 - 伏せる書き方を足すときは `spans.mjs`、名前と値の見分けは `secrets.mjs`。公開された大きなリポジトリで新旧を比べ、ふつうの行を伏せていないかを確かめる
 - 台帳の形を変えるときは `FORMAT` を上げ、`store.mjs` の `upgrades` に旧版からの変換を足す。過去の調査を読めなくしない
 - 根拠の種類を足すときは `kinds.mjs` に定義し、取り込みを `capture.mjs`、照合を `recheck.mjs`、表示を `brief.mjs` と `report.mjs`、説明を [ledger.md](../ledger.md) の 3 章と [confidence.md](../confidence.md) の 2 章に足す

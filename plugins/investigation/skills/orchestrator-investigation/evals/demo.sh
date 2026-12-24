@@ -73,10 +73,11 @@ step '6. 報告書（結論の部分）'
 run report --task "$task"
 sed -n '/^## 結論/,/^確度の読み方/p' "$root/.agent/.local/work/$task/report.md"
 
-step '7. コードが変わったあとの再検証'
+step '7. コードが変わったあとの再検証。何が変わったかは、コミットの前でも見える'
 printf '<add key="Shipping.FreeLimit" value="10000" />\n' > "$root/web.config"
 { echo '// moved down by one line'; cat "$root/src/Shipping.cs"; } > "$notes/moved.cs" && mv "$notes/moved.cs" "$root/src/Shipping.cs"
 run recheck --task "$task"
+run history --task "$task" --since E2
 
 step '8. 報告書は、調べた時点の記録として残る'
 run report --task "$task" && exit 1
@@ -95,7 +96,7 @@ run add --task "$task" --notes workspace/notes-01.json
 run show --task "$task" --q Q1 --state in
 
 step '10. 手元にない対象は、空のフォルダから複製して調べる（ここでは、上のフォルダをサーバーの代わりに使う）'
-git_ remote add origin https://github.com/example-org/shop.git && git_ update-ref refs/remotes/origin/main HEAD
+git_ checkout -q -- . && git_ remote add origin https://github.com/example-org/shop.git && git_ update-ref refs/remotes/origin/main HEAD
 root_=$root; root=$empty
 out=$(run start --topic shop --from "$root_"); echo "$out" | grep -E '^(target|base)'; task=${out#task }; task=${task%%$'\n'*}
 cat > "$root/.agent/.local/work/$task/workspace/notes-01.json" <<'JSON'

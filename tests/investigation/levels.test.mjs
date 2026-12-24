@@ -80,6 +80,14 @@ test('a search answers for all that it left out, and what an older version recor
   const found = as => [{ q: 'Q1', path: 'a.cs', line: 1, nth: 0, text: 'a', by: ['S1'], as }], sorted = as => codes(levelOf(ledger({ scans: [scan('S1', 'a', { total: 1 })], evidence: [code('E1')], claims: [claim({ supports: ['E1', 'S1'] })], briefs: [brief('B1')], reviews: [review('B1', 'upheld')] }), 'C1', found(as))); assert.deepEqual([sorted('in'), sorted('out')], [[], ['empty-scan']])
   const behind = judged({ scans: [scan('S1', 'a', { skipped: { uncommitted: ['x.json'], ignored: ['y.json'] } }), scan('S2', 'b')], claims: [none] }); assert.deepEqual(behind.reasons.map(r => [r.code, r.text]), [['left-behind', ['x.json']], ['unread', ['y.json']]])
   const plain = { evidence: [code('E1')], claims: [claim({ supports: ['E1'] })] }; assert.deepEqual([judged(plain).level, codes(judged(plain, new Map([['E1', 'blind']])))], ['confirmed', ['blind']])
+  // What lies in a repository that is not here neither changed nor stayed the same. A search holds its question back, also when no claim names it.
+  for (const state of ['blind', 'away']) {
+    const l = issue(ledger({ ...plain, questions: [{ id: 'Q1', type: 'explain', text: 'q', answer: 'C1' }, { id: 'Q2', type: 'explain', text: 'r', answer: 'C1' }], scans: [scan('S1', 'a')], ...upheld('C1') })), at = (...states) => { const { claims, questions } = evaluate(l, [], new Map(states)); return [claims.get('C1').level, ...questions.map(q => [q.level, q.status, q.held.map(h => h.code)])] }
+    assert.deepEqual(at(), ['confirmed', ['confirmed', 'answered', []], ['confirmed', 'answered', []]]); assert.deepEqual(at(['S1', state]), ['confirmed', ['likely', 'answered', [state]], ['confirmed', 'answered', []]])
+    assert.deepEqual(at(['E1', state]), ['likely', ['likely', 'answered', []], ['likely', 'answered', []]])
+    // Without an answer there is no level to hold back.
+    l.questions[0].answer = undefined; assert.deepEqual(at(['S1', state])[1], [null, 'open', []])
+  }
   for (const [copies, level] of [[{ '': { left: ['a.cs'] } }, 'likely'], [{ '': { left: ['b.cs'] } }, 'confirmed'], [{ other: { left: ['a.cs'] } }, 'confirmed']]) assert.equal(judged({ ...plain, copies }).level, level)
   assert.equal(judged({ ...plain, evidence: [code('E1', { pinned: true })], copies: { '': { left: ['a.cs'] } } }).level, 'confirmed')
 })

@@ -35,6 +35,44 @@ test('no line of the same function changes unnoticed, however the function is wr
   sweep('a.rb', 'class Shipping\n«  def fee(total)\n    limit = 5000\n    audit(total)\n    notify(total)\n    log(total)\n    total >= limit ? 0 : 550\n  end»\n\n  def next(value)\n    value\n  end\nend\n')
 })
 
+// [path, text, a word of the quoted line, what becomes something else, what it becomes]. With the version that was quoted at hand.
+const states = rows => rows.map(([path, text, word, from, to]) => {
+  const lines = text.split('\n'), i = lines.findIndex(line => line.includes(word)), now = text.replace(from, () => to); assert.ok(i >= 0 && now !== text, `${path}: ${word}, ${from}`)
+  return compare({ lines: [i + 1, i + 1], excerpt: lines[i], ...describe(path, lines, lines, [i + 1, i + 1], lines[i]) }, path, Buffer.from(now), Buffer.from(text)).state
+})
+const every = (rows, state) => assert.deepEqual(states(rows), rows.map(() => state), rows.map(([path, , word]) => path + ' ' + word).join(', '))
+
+test('a function that takes its parameters apart is one function, from the first of them to its end', () => {
+  const params = '  total,\n  limit = 5000,\n  member,\n', next = '\n\nexport function next(value) {\n  return value + 1\n}\n'
+  for (const [head, middle, tail] of [['export function Fee({', '}: Props) {', '}'], ['export async function fee({', '}: P): Promise<number> {', '}'], ['export const fee = ({', '}) => {', '}'], ['export const Fee: React.FC<Props> = ({', '}) => {', '}'], ['export const Fee = memo(function Fee({', '}: Props) {', '})'], ['export const Fee = forwardRef<A, B>(({', '}, ref) => {', '})'],
+    ['export default iterate(({', '}) => {', '})'], ['module.exports = function ({', '} = {}) {', '}'], ['function fee([', ']) {', '}'], ['function fee({', '})\n{', '}']]) sweep('a.tsx', `«${head}\n${params}${middle}\n${body}${tail}»${next}`)
+  sweep('a.ts', `class Shipping {\n«  fee({\n${params.replace(/^/gm, '  ').trimEnd()}\n  }: P) {\n${body.replace(/^/gm, '  ').trimEnd()}\n  }»\n\n  replaceAll(value) {\n    return value\n  }\n}\n`)
+  // Other heads that go over several lines, whatever the last of them begins with.
+  sweep('a.js', `class Diff {\n«  fee(total, member,\n  // all of them\n  options = {}) {\n${body.replace(/^/gm, '  ').trimEnd()}\n  }»\n\n  next(value) {\n    return value\n  }\n}\n`)
+  sweep('a.cs', 'class Shop\n{\n«    private Task Fee(Writer writer, string total,\n        bool[] flags, Client client)\n    {\n        Task task = writer.Write(total);\n        Audit(client);\n        return Done(task, flags);\n    }»\n\n    private int Next(int value)\n    {\n        return value;\n    }\n}\n')
+  // The first line of the file, and more than one line that stands no deeper than it
+  sweep('a.js', `«function fee(total,\nmember,\noptions = {}) {\n${body}}»${next}`)
+  // A blank line parts nothing.
+  sweep('a.js', `class Shipping {\n«  fee(total, member) {\n    const limit = 5000\n\n    audit(total)\n    notify(total)\n\n    if (member) {\n\n      return 0\n    }\n\n    return total >= limit ? 0 : 550\n  }»\n\n  next(value) {\n    return value\n  }\n}\n`)
+  // A method that is called like a word of go.mod, and one that hands out its values one by one
+  sweep('a.js', 'class Prefix {\n«  replace(text, prefix) {\n    if (prefix === "moz") {\n      return text.concat("available")\n    }\n    return text.concat("stretch")\n  }»\n\n  *parts(value) {\n    yield value\n  }\n}\n')
+  sweep('a.js', 'class Lexer {\n«  *parse(source) {\n    const limit = 5000\n    yield* this.count(limit)\n    yield* this.spaces(source)\n  }»\n\n  *parts(value) {\n    yield value\n  }\n}\n')
+  // One that hands back an object or a list
+  for (const [open, close] of [['({', '})'], ['createKey({', '})'], ['[', ']']]) sweep('a.js', `«const options = (total, member) => ${open}\n  limit: member ? 0 : 5000,\n  fee: total,\n  name: member.name\n${close}»\n\nconst next = value => value\n`)
+  // Options that stand before a function belong to a call, and so does a whole module that another function gets.
+  every([['a.js', 'route({\n  limit: 5000,\n  path: "/fee"\n}, () => {\n  audit(1)\n  send(2)\n})\n', 'limit', 'send(2)', 'send(3)'], ['a.js', 'route({\n  limit: 5000,\n  path: "/fee"\n}, function ()\n{\n  audit(1)\n  send(2)\n})\n', 'limit', 'send(2)', 'send(3)'], ['a.js', 'export const useCart = create((set) => ({\n  limit: 5000,\n  add: item => set(item),\n  clear: () => set([])\n}))\n', 'limit', 'set([])', 'set(null)']], 'same')
+  // The whole condition above a block counts, and not another block inside of it.
+  every([['a.js', 'try {\n  use(5000)\n  audit(1)\n  log(2)\n  send(3)\n} catch (e) {\n}\n', '5000', 'send(3)', 'send(4)'], ['a.js', 'if (total >= 5000 &&\n    isMember(user)) {\n  use(1)\n  audit(2)\n}\n', 'use(1)', 'isMember(user)', 'isGuest(user)'], ['a.js', 'if (total >= 5000 &&\n    known({\n      user\n    }) &&\n    open) {\n  use(1)\n  audit(2)\n}\n', 'use(1)', 'open)', 'closed)']], 'around')
+})
+
+test('a line without words can say something as well', () => {
+  const react = end => `export function Cart({ user }) {\n  useEffect(() => {\n    fetch('/cart?user=' + user)\n      .then(setItems)\n  ${end}\n  return null\n}\n`
+  every([['a.tsx', react('}, [])'), 'fetch(', '}, [])', '})'], ['a.tsx', react('})'), 'fetch(', '  })\n', '  }, [])\n'], ['a.js', 'const conf = function () {\n  const limit = 5000\n  return { limit }\n}\n\nuse(conf)\n', '5000', '}\n\nuse', '}()\n\nuse'], ['a.js', 'function load(names) {\n  const all = names ||\n    []\n  return all\n}\n', 'return all', '[]', '{}'],
+    ['a.py', 'def fee(total):\n    limit = max(\n        5000,\n        total,\n    )\n    rate = 550\n    return limit\n', '550', '    )\n    rate', '    ),\n    rate'], ['a.c', 'int run(void) {\n  int fee = 550;\n  while (wait())\n    ;\n  charge(fee);\n}\n', '550', '    ;\n', '']], 'around')
+  // A semicolon behind a call is a matter of taste, and so is a comma behind the last entry of a list.
+  every([['a.js', 'function fee() {\n  audit(\n    1,\n    2\n  )\n  log(1)\n  notify(1)\n  tell(1)\n  return 550\n}\n', '550', '  )\n  log', '  );\n  log'], ['a.py', 'def fee():\n    audit([\n        (\n            1\n        )\n    ])\n    log(1)\n    notify(1)\n    tell(1)\n    return 550\n', '550', '        )\n    ])', '        ),\n    ])']], 'same')
+})
+
 test('a statement of SQL is one piece, and a script brings its variables along', () => {
   const next = '\n\nSELECT name\nFROM other;\n'
   for (const text of ['«SELECT o.id,\n       o.total\nFROM orders o\nINNER JOIN members m ON m.id = o.member_id\nWHERE o.total >= 5000\n  AND o.deleted = 0\nORDER BY o.id;»', "«UPDATE customer\nSET rank = 'gold'\nWHERE total >= 50000\n  AND deleted = 0;»", '«WITH paid AS (\n  SELECT id, total\n  FROM orders\n  WHERE paid = 1\n)\n\nSELECT id\nFROM paid\nWHERE total >= 5000;»', '«CREATE TABLE fees (\n  id INT NOT NULL,\n  amount INT NOT NULL,\n  region INT NOT NULL\n);»',
@@ -165,6 +203,23 @@ test('another entry of a list, a schema or a package is nobody\'s business', () 
   all([['shop.pls', 'CREATE PACKAGE BODY shop AS\n  PROCEDURE fee IS\n  BEGIN\n    v := 550;\n  END fee;\nEND shop;\n/\n', '550', 'BODY shop', 'BODY old_shop'], ['web.php', 'Route::middleware("auth")->group(function () {\n    Route::get("/a", A::class);\n    Route::get("/b", A::class);\n    Route::get("/c", A::class);\n    Route::get("/fee", A::class);\n});\n', '/fee', '"auth"', '"guest"'], ['config.ts', 'export const CONFIG = {\n  FREE_LIMIT: 5000,\n  A: 1,\n  B: 2,\n  C: 3,\n  enabled: true,\n}\n', 'FREE_LIMIT', 'enabled: true', 'enabled: false']], 'around')
 })
 
+test('another entry of a list is another matter, however the list is written, and a line is found again when one more entry comes in front of it', () => {
+  const entry = (open, name, fee, close) => `  ${open}\n    "name": "${name}",\n    "policy": {\n      "install": "ok",\n      "extra": 1,\n      "auth": "ON",\n      "scope": "all",\n      "mode": "on"\n    },\n    "fee": ${fee}\n  ${close}`, list = (...rows) => `{ "plans": [\n${rows.join(',\n')}\n] }\n`, [a, b, c] = [['a', 100], ['b', 550], ['c', 700]].map(([name, fee]) => entry('{', name, fee, '}')), text = list(a, b, c)
+  every([['a.json', text, '550', '100', '101'], ['a.json', text, '550', '"a"', '"x"'], ['a.json', text, '550', c, c + ',\n' + entry('{', 'd', 1, '}')], ['a.json', text, '100', '700', '701']], 'same'); every([['a.json', text, '550', '"b"', '"x"'], ['a.json', text, '550', '"plans"', '"rules"']], 'around')
+  for (const word of ['550', '"name": "b"', '100']) every([['a.json', text, word, a, entry('{', 'z', 9, '}') + ',\n' + a]], 'moved')
+  // The same lines stand in every entry, and the old number belongs to another one now.
+  const nested = (now, nth, old = text) => { const lines = old.split('\n'), n = lines.flatMap((line, i) => line.includes('"auth"') ? [i + 1] : [])[nth], { state, lines: at } = compare({ lines: [n, n], excerpt: lines[n - 1], ...describe('a.json', lines, lines, [n, n], lines[n - 1]) }, 'a.json', Buffer.from(now), Buffer.from(old)); return [state, at?.[0] - n] }, z = entry('{', 'z', 9, '}')
+  assert.deepEqual([0, 1, 2].map(nth => nested(list(z, a, b, c), nth)), [['moved', 11], ['moved', 11], ['moved', 11]]); assert.deepEqual(nested(list(b, c), 1), ['moved', -11]); assert.deepEqual(nested(list(a, b, c.replace('700', '701')), 1), ['same', 0]); assert.equal(nested(list(a, b.replace('"b"', '"x"'), c), 1)[0], 'around')
+  // Two entries that are the same in all their lines: when one of them changes, nobody points to the other. In another list, the same entry is another one.
+  assert.equal(nested(list(b.replace('550', '551'), b), 0, list(b, b))[0], 'around'); const two = (...rows) => `${list(...rows).slice(0, -3)},\n"old": [\n${[a, b, c].join(',\n')}\n] }\n`; assert.deepEqual(nested(two(z, a, b, c), 1, two(a, b, c)), ['moved', 11])
+  const rows = (open, close, name = 'name') => (before, after) => `${before}\n  ${open}\n    ${name} "a"\n    fee 100\n  ${close},\n  ${open}\n    ${name} "b"\n    fee 550\n  ${close},\n${after}\n`
+  every([['a.rs', rows('Plan {', '}')('const PLANS: &[Plan] = &[', '];'), '550', '100', '101'], ['a.go', rows('{', '}')('var plans = []Plan{', '}'), '550', '100', '101'], ['a.php', rows('[', ']')('$plans = [', '];'), '550', '100', '101'], ['a.py', rows('{', '}')('PLANS = [', ']'), '550', '100', '101'], ['a.c', rows('{', '}')('struct plan plans[] = {', '};'), '550', '100', '101'], ['a.kt', 'val plans = listOf(\n    Plan("a", 100),\n    Plan("b", 550),\n    Plan("c", 700)\n)\n', '550', '100', '101'],
+    ['a.css', ':root {\n  --limit: 550px;\n  --blue: #00f;\n  --red: #f00;\n}\n', '550', '#f00', '#e00'], ['a.scss', '$sizes: (\n  "small": 550px,\n  "wide": 900px,\n  "huge": 1200px\n);\n', '550', '1200', '1201'], ['a.tf', 'locals {\n  limit = 5000\n  name  = "shop"\n  zone  = "tokyo"\n}\n', '5000', 'tokyo', 'osaka'], ['a.gradle', 'android {\n    compileSdk 34\n    defaultConfig {\n        minSdk 24\n        targetSdk 34\n        versionCode 12\n    }\n}\n', 'minSdk', '12', '13'],
+    ['a.ts', '@Component({\n  selector: "app-cart",\n  imports: [Fee, Tax]\n})\nexport class Cart {\n  total() {\n    audit(1)\n    return 550\n  }\n}\n', '550', 'Tax]', 'Tax, Rate]'], ['a.js', 'exports.Cart = class {\n  total() {\n    return 550\n  }\n\n  other() {\n    return 1\n  }\n}\n', '550', 'return 1', 'return 2'], ['a.js', 'const Cart = class {\n  total() {\n    return 550\n  }\n\n  other() {\n    return 1\n  }\n}\n', '550', 'return 1', 'return 2']], 'same')
+  // A style sheet and a build script still have parts that belong together.
+  every([['a.css', '.a {\n  width: 550px;\n  color: red;\n  margin: 0;\n  display: block;\n}\n', '550', 'block', 'none'], ['a.gradle', 'task pack {\n    doLast {\n        copyAll 5000\n        sign()\n        send()\n        clean()\n    }\n}\n', '5000', 'clean()', 'purge()'], ['a.ts', '@Controller({ path: "fees" })\nexport class Cart {\n  total() {\n    audit(1)\n    log(1)\n    return 550\n  }\n}\n', '550', '"fees"', '"rates"']], 'around')
+})
+
 test('what a search has found stands under all of its heads, and under nothing else', () => {
   const under = (path, text, from, to) => { assert.ok(text.includes(from), path + ' ' + from); const scope = text => { const lines = text.split('\n'); return scopeOf(lines, lines.findIndex(line => line.includes('legacyFee')) + 1, path) }; return scope(text) !== scope(text.replace(from, () => to)) }
   const tag = (...attributes) => `<div>\n  <p\n    ${attributes.join('\n    ')}>\n    {{ legacyFee }}\n  </p>\n</div>\n`, jsx = (...attributes) => `const A = () => (\n  <p\n    ${attributes.join('\n    ')}\n    {legacyFee}\n  </p>\n)\n`
@@ -197,6 +252,10 @@ test('what a search has found stands under all of its heads, and under nothing e
     // Where the brackets do not fit together, nothing is concluded from them.
     ['a.js', 'function a() {\nx()\n\nlegacyFee()\n', 'function a', 'function b'], ['a.js', 'function a() {\nx()\n)\nlegacyFee()\n}\n', 'function a', 'function b']
   ]) assert.equal(under(path, text, from, to), false, `${path}: ${from}`)
+})
+
+test('what stands in one branch says nothing about a line in the other', () => {
+  const text = (one, head = 'if (a) {') => `function fee(a) {\n  ${head}\n    log(${one})\n    send(1)\n  } else {\n\n    use(limit)\n  }\n}\n`, scope = text => scopeOf(text.split('\n'), 7, 'a.js'); assert.deepEqual([scope(text(1)) === scope(text(2)), scope(text(1)) === scope(text(1, 'if (b) {'))], [true, false])
 })
 
 test('a chain of conditions counts as far as its hundredth one, and so do the heads around a line', () => {
@@ -306,6 +365,8 @@ test('a file with tens of thousands of entries is read entry by entry, and quick
   const list = n => ['[ {', ...Array.from({ length: n }, (_, i) => [`  "id" : ${i},`, `  "a" : 1,`, `  "b" : 1,`, `  "c" : 1,`, `  "fee" : ${550 + i}`, '}, {']).flat().slice(0, -1), '} ]', ''], big = list(20000), at = big.findIndex(line => line.includes(': 15550')), now = quoted('a.json', big, at), first = quoted('a.json', big, 5)
   assert.deepEqual([now(big.with(at - 4, '  "id" : 7,')), now(big.with(at - 10, '  "id" : 7,')), now(big.with(at + 2, '  "id" : 7,')), first(big.with(1, '  "id" : 7,')), first(big.with(7, '  "id" : 7,'))], ['around', 'same', 'same', 'around', 'same'])
   const few = ['const a = [{', '  x: 1', '}, {', '  y: 2', '}]'], between = lines => scopeOf(lines, 3, 'a.js'); assert.deepEqual([between(few) === between(few.with(1, '  x: 3')), between(few) === between(few.with(0, 'const b = [{'))], [true, false])
+  // A page on one line, with a remark in each of its parts
+  const page = '<li class="item"><a href="/a">Item <!-- -->1<!-- --> yen</a></li>'.repeat(12000) + '<p>free from 5000</p>', start = Date.now(), item = { lines: [1, 1], excerpt: '…' + page.slice(-400), expect: '5000', ...describe('a.html', [page, ''], [page, ''], [1, 1], '…' + page.slice(-400), '5000') }; assert.equal(compare(item, 'a.html', Buffer.from(page + '\nx\n'), Buffer.from(page + '\n')).state, 'same'); assert.ok(Date.now() - start < 4000, `${Date.now() - start} ms`)
   // Neither "#if" nor the lines above a line are worked out again for every line that is found.
   const header = Array.from({ length: 60000 }, (_, i) => i % 10 === 0 ? '#ifdef A' + i : i % 10 === 9 ? '#endif' : `#define FEE_${i} ${i}`), chain = ['def fee(x):', ...Array.from({ length: 4000 }, (_, i) => [`    ${i ? 'elif' : 'if'} x == ${i}:`, `        return fee(${i})`]).flat()], rows = ['export const rows = [{', ...Array.from({ length: 8000 }, (_, i) => [`  id: ${i},`, `  fee: ${i}`, '}, {']).flat(), '}]']
   const deep = [...Array.from({ length: 3000 }, (_, i) => ' '.repeat(i) + '{ "a": ['), ' '.repeat(3000) + '"fee"', ...Array.from({ length: 3000 }, (_, i) => ' '.repeat(2999 - i) + ']}')], began = Date.now(); scopeOf(deep, 3001, 'a.json'); assert.ok(Date.now() - began < 3000, `${Date.now() - began} ms`)

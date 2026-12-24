@@ -104,7 +104,7 @@ export function follow(repo, { commit, path, encoding, lines, signs, numbers, pl
   })
   // The line in question tells more than the rest of the change around it.
   const own = runs.findIndex(run => run.sign === signs[hit] && numbers[hit] >= run.lines[0] && numbers[hit] <= run.lines[1]), said = signs[hit] && own >= 0 && natureOf(path, read(signs[hit] === '+' ? after : before).lines, numbers[hit], numbers[hit])
-  return { nature: said || (natures.find(nature => nature === 'code') ?? natures[0]), stands: stand.every(Boolean), ...(around.length && { near: around.join(' ') }), ...(now && fileOf(read(now).lines, named)), ...(now && isVeiled(read(now).lines, named) && { veiled: repo.isCommitted(named, read(now).lines.join('\n'), encoding) ? repo.head : true }) }
+  return { nature: said || (natures.find(nature => nature === 'code') ?? natures[0]), stands: stand.every(Boolean), ...(around.length && { near: around.join(' ') }), ...(now && { ...fileOf(read(now).lines, named), ...(isVeiled(read(now).lines, named) && { veiled: true }), ...(named !== path && { named }), ...(repo.isCommitted(named, read(now).lines.join('\n'), encoding) && { seen: repo.head }) }) }
 }
 
 // The name that a file got after a commit, when Git can tell.
@@ -116,5 +116,5 @@ export function renamedTo(repo, commit, path) {
 
 // The file as it is now, also under another name.
 const open = (repo, name) => { try { return readFile(locate(repo.root, name).full, LIMITS.fileBytes) } catch (error) { if (error instanceof InputError) return null; throw error } }
-const nameNow = (repo, commit, path) => open(repo, path) ? path : renamedTo(repo, commit, path) ?? path
+export const nameNow = (repo, commit, path) => open(repo, path) ? path : renamedTo(repo, commit, path) ?? path
 const present = (repo, commit, path) => open(repo, nameNow(repo, commit, path))

@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { commentsIn } from './comments.mjs'
-import { contentOf, decode, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, readFile, unify } from './files.mjs'
+import { anyText, contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, readFile, unify } from './files.mjs'
 import { hiddenIn, mask } from './mask.mjs'
 import { fileOf, isComparable, isVeiled, scopeOf } from './outline.mjs'
 
@@ -214,7 +214,9 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
       // ASCII words can still be found in an unknown single-byte encoding.
       skip(left.filter(i => !jobs[i].ascii), path, 'unreadable')
       left = left.filter(i => jobs[i].ascii)
-      texts = [unify(bytes.toString('latin1'))]
+      const text = unify(anyText(bytes))
+      isStored = () => stored ??= Boolean(repo.git) && repo.isCommitted(path, text, 'latin1')
+      texts = [text]
     }
     const pages = texts.map(text => pageOf(path, text, known))
     for (const i of left) {
@@ -242,12 +244,12 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
 }
 
 // A file as it was in a commit, and as it is now. The ledger holds no secret, so only this tells whether one of them changed.
-export function versions(repo, commit, path) {
+export function versions(repo, commit, path, today = path) {
   if (!repo.git || !commit) return {}
-  const read = bytes => bytes ? unify(decode(bytes)?.text ?? '') : undefined
-  try { return { then: read(repo.blob(commit, path)), now: read(readFile(locate(repo.root, path).full, LIMITS.fileBytes)) } } catch (error) { if (error instanceof InputError) return {}; throw error }
+  const read = bytes => bytes ? unify(anyText(bytes)) : undefined
+  try { return { then: read(repo.blob(commit, path)), now: read(readFile(locate(repo.root, today).full, LIMITS.fileBytes)) } } catch (error) { if (error instanceof InputError) return {}; throw error }
 }
-export const isUntouched = (repo, commit, path) => { const { then, now } = versions(repo, commit, path); return then !== undefined && then === now }
+export const isUntouched = (repo, commit, path, today) => { const { then, now } = versions(repo, commit, path, today); return then !== undefined && then === now }
 
 // What a hit needs beside its line is worked out once per file, and only for files with a hit.
 function pageOf(path, text, known) {
