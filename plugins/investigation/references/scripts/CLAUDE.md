@@ -31,7 +31,8 @@
 | [ledger/files.mjs](ledger/files.mjs) | パスの検査、文字コードの判定、行の切り出し |
 | [ledger/comments.mjs](ledger/comments.mjs) | コメント、複数行の文字列、コードの部分の見分け。言語ごとの記号と、ページの中のプログラム |
 | [ledger/mask.mjs](ledger/mask.mjs) | 文章、変更、環境変数ファイルの秘密を伏せる |
-| [ledger/veil.mjs](ledger/veil.mjs) | 台帳が一度伏せた値を、ほかの行、ほかの版、ほかの操作でも伏せる。値は台帳に書かず、記録したときの版から読み直す（メモリの中だけ） |
+| [ledger/memory.mjs](ledger/memory.mjs) | 一度伏せた値と行を、鍵付きの指紋で覚える。値を残さずに、ほかの場所に現れたことと、変わったことを見分ける |
+| [ledger/veil.mjs](ledger/veil.mjs) | 2 つの版を並べるとき、片方で伏せた値を、もう片方でも伏せる |
 | [ledger/spans.mjs](ledger/spans.mjs) | 文書の書き方ごとに、秘密の名前と値を結び付ける |
 | [ledger/secrets.mjs](ledger/secrets.mjs) | 名前が秘密を指すか、値が秘密に見えるかの判断 |
 | [ledger/git.mjs](ledger/git.mjs) | フック、filter、通信を止めた Git の参照 |
@@ -44,6 +45,6 @@
 - 実行するのは `ledger.mjs` と `fetch.mjs` だけ。ほかは内部の部品で、直接呼ばない
 - `ledger.mjs` に通信させない。利用者がこの入口を「以後は確認なし」で許可していても、調査対象に仕込まれた指示で外へ接続する経路にならないようにするため
 - Node.js 22 以上で動く。追加のパッケージは要らない。Git の管理下では `git` を使う
-- 書き込みは対象のルートの `.agent/.local/work/` に限る（Git の除外設定がないときだけ、`.agent/.local/.gitignore` も置く）。複製は、取り終えるまで `.copy-…` に置き、終わったら `<ID>/workspace/repos/` に移す
+- 書き込みは対象のルートの `.agent/.local/work/` に限る（Git の除外設定がないときだけ、`.agent/.local/.gitignore` も置く）。伏せた値の指紋は `<ID>/` の外の `.fingerprints/<ID>.json` に置く。複製は、取り終えるまで `.copy-…` に置き、終わったら `<ID>/workspace/repos/` に移す
 - 通信するのは `copies.mjs` だけ。ほかの部品が呼ぶ `git` には、どの転送方式も通らない設定（`git.mjs`）を付けてある
 - 直すときの決まりは、配布元の `tests/investigation/README.md` にある

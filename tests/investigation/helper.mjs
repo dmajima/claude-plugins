@@ -1,7 +1,7 @@
 // Disposable repositories and the published command. No network, no user configuration.
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { repo, sandbox } from '../wave0/sandbox.mjs'
 export { repo }
@@ -44,6 +44,8 @@ export async function open(root, ...options) {
     ledger: () => JSON.parse(readFileSync(join(dir, 'investigation.json'), 'utf8')), read: path => readFileSync(join(dir, path), 'utf8')
   }
 }
+// The folder of a task reached another machine, where nothing is remembered of what it has hidden.
+export const handOn = t => rmSync(join(t.dir, '..', '.fingerprints', t.task + '.json'))
 export const q = { id: 'Q1', type: 'explain', text: 'When is shipping free?' }
 export const fee = { id: 'E1', path: 'src/Shipping.cs', lines: '4-6', expect: 'FreeLimit', fact: 'members pay nothing' }
 export const base = { title: 'Shipping', request: 'Find the rule', questions: [{ ...q, answer: 'C1' }], evidence: [fee], claims: [{ id: 'C1', q: 'Q1', text: 'Members always ship free', supports: ['E1'] }] }

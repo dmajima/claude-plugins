@@ -22,8 +22,8 @@ export function mask(text, options = {}) {
 // the key above a block may stand far from the change. So take each line from the file `before` or `after`, where the secrets of all of it are hidden.
 // Where these are not at hand, look at the lines of the patch without their signs, once as they were and once as they became, because a name on one line
 // may belong to an old and a new value below it.
-export function maskPatch(patch, { path, known, before, after, head: heading }) {
-  const veil = (text, options) => mask(isEnvFile(path) ? hideValues(text) : text, { path, known, ...options }).split('\n')
+export function maskPatch(patch, { path, known, before, after, tied, head: heading }) {
+  const veil = (text, options) => mask(isEnvFile(path) ? hideValues(text) : text, { path, known, tied, ...options }).split('\n')
   let inside = false, old = 0, now = 0
   const rows = patch.split('\n').map(line => {
     const head = /^@@ (?:-(\d+)\S* \+(\d+)\S* )?.*?@@ ?/.exec(line)
@@ -78,7 +78,6 @@ export function hiddenRanges(line, shown) {
   return found
 }
 export const hiddenParts = (line, shown) => (hiddenRanges(line, shown) ?? []).map(([from, to]) => line.slice(from, to))
-export const hiddenIn = (line, shown) => hiddenParts(line, shown).filter(isPeculiar)
 
 // A long line is stored in part, with "…" where it was cut. What was cut off can be anything, like a hidden value. Earlier versions of the plugin also cut through a mark.
 export const wholePart = text => text.replace(/^…(?:\*{1,3}(?!\*))?/, HIDDEN).replace(/(?:(?<!\*)\*{1,3})?…$/, HIDDEN)
@@ -93,13 +92,20 @@ export function cutOut(text, from, to) {
 // A value that nobody writes by chance, so meeting it again means the same secret.
 export const isPeculiar = value => looksMade(value) || (value.length >= 12 && /[^\W_]/.test(value) && !isWords(value)) || (value.length >= 16 && /^[A-Za-z]+$/.test(value)) || (value.length >= 6 && /[A-Za-z]\d|\d[A-Za-z]/.test(value) && !/^[A-Za-z]+\d$/.test(value))
 
+// A long mixture of capitals, small letters and digits is a secret, whatever stands beside it.
+export const isMixture = value => value.length >= 12 && !value.includes('://') && looksMade(value) && [/[a-z]/, /[A-Z]/, /\d/].every(kind => kind.test(value))
+
+// The values of one line that count as secrets wherever they stand: those that belong to a name, and those that nobody writes by hand. A word that merely stands beside a name may be anything.
+// `shown` is the line with everything hidden, `tied` the one with only what belongs to a name. The rest of a file can keep a rule from seeing a line, so it is looked at alone as well.
+export const valuesIn = (path, raw, shown, tied) => isEnvFile(path) ? [...secretsIn([raw])] : raw === shown ? [] : [...new Set([...hiddenParts(raw, tied).filter(isPeculiar), ...spansOf(raw, { path, tied: true }).filter(isPeculiar), ...hiddenParts(raw, shown).filter(isMixture)])]
+
 // Values from the lines of an environment file, used only to notice them elsewhere. Never printed. Most of what stands there is no secret, such as a region or an address.
 export function secretsIn(rows) {
   const values = new Set()
   for (const row of rows) {
     const [, name = '', right = ''] = /^\s*#?\s*(?:export\s+)?([\w.]+)\s*=\s*(.*?)\s*$/.exec(row) ?? [], value = /^(["'])(.*?)\1/.exec(right)?.[2] ?? right.replace(/\s+#.*$/, '')
-    // A plain word such as "postgres" says little and would block every mention of the word. A long mixture is a secret under any name.
-    if (secrecy(name) ? isSecret(3, value) && isPeculiar(value) : value.length >= 12 && !value.includes('://') && looksMade(value) && [/[a-z]/, /[A-Z]/, /\d/].every(kind => kind.test(value))) values.add(value)
+    // A plain word such as "postgres" says little and would block every mention of the word.
+    if (secrecy(name) ? isSecret(3, value) && isPeculiar(value) : isMixture(value)) values.add(value)
     for (const inner of spansOf(right || row, { path: 'a.txt' })) if (looksMade(inner)) values.add(inner)
   }
   return values

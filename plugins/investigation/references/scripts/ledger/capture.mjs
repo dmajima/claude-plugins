@@ -2,13 +2,12 @@
 import { cleanPath, contentOf, decode, digest, hideValues, isEnvFile, isSecretFile, LIMITS, locate, need, parseRange, readFile, sliceLines, toLines, unify } from './files.mjs'
 import { changeOf, lineOf, settle } from './change.mjs'
 import { hostOf, isWritten, kindOf } from './kinds.mjs'
-import { cutOut, hiddenIn, isTable, mask, maskPatch } from './mask.mjs'
-import { describe } from './place.mjs'
+import { cutOut, isTable, mask, maskPatch } from './mask.mjs'
+import { describe, sealsOf } from './place.mjs'
 
 const HIDDEN_WORDS = 'is hidden in the quotation as a secret or a personal detail, and the ledger would keep it. Choose other words of these lines, or write them as they are shown, with ****'
 // `shown` are the same lines with their secrets hidden. The ledger keeps the expected words, so they must be readable there.
-// `secrets` collects what was hidden, so that no sentence of the notes repeats it.
-function quoteLines(lines, shown, [from, to], expect, first, limit, secrets) {
+function quoteLines(lines, shown, [from, to], expect, first, limit) {
   const last = first + lines.length - 1
   need(to <= last, `lines ${from}-${to} are past the end (the last line is ${last})`)
   need(to - from + 1 <= limit, `quote at most ${limit} lines. Narrow the range to what the fact needs`)
@@ -21,9 +20,14 @@ function quoteLines(lines, shown, [from, to], expect, first, limit, secrets) {
     need(near.every(n => shown[n - first].includes(start)), `"expect" is not in lines ${from}-${to}. It is on line ${near.join(', ')}, and there it ${HIDDEN_WORDS}`)
     need(false, `"${expect.slice(0, 60)}" is not in lines ${from}-${to}` + (near.length ? `. It is on line ${near.join(', ')}` : ' or anywhere nearby'))
   }
-  part.forEach((line, i) => { if (line !== visible[i]) hiddenIn(line, visible[i]).forEach(value => secrets?.add(value)) })
   // Two letters are common in code, but two Japanese characters are already a word.
   need(expect.trim().length >= (/[^\x00-\x7f]/.test(expect) ? 2 : 3) || (part.length === 1 && visible[0].trim() === expect.trim()), 'expect must be at least 3 characters (2 in Japanese), or the whole line')
+}
+
+// What a quotation hides is remembered, so that it stays hidden wherever it stands from now on, and no sentence of the notes repeats it. `raw` are the lines with everything in them, `tied` those where only the values that belong to a name are hidden.
+function remember(memory, path, raw, shown, tied, from = 0, to = raw.length) {
+  let other
+  if (memory) for (let i = from; i < to; i++) if (raw[i] !== shown[i]) memory.learn(path, raw[i], shown[i], (other ??= tied())[i])
 }
 
 // Reading tools report absolute paths. Accept them when they point into the expected folder.
@@ -56,7 +60,11 @@ export function capture(given, context) {
     const { url, title, quote, accessed, published, version } = spec
     return { ...base, url, title, quote, accessed, ...(published && { published }), ...(version && { version }) }
   }
-  if (kind === 'person') return { ...base, who: spec.who, when: spec.when, quote: mask(spec.quote, { people: true, known: context.known }) }
+  if (kind === 'person') {
+    const [quote, tied] = [false, true].map(tied => mask(spec.quote, { people: true, known: context.known, tied }))
+    remember(context.memory, '', spec.quote.split('\n'), quote.split('\n'), () => tied.split('\n'))
+    return { ...base, who: spec.who, when: spec.when, quote }
+  }
   need(!kindOf(spec).own || !home?.copy, `this file belongs to a copied repository. Leave out "kind"${name ? `, write "repo": "${name}"` : ''} and give the path inside it: ${home && inside(home.root, spec.path)}`)
   if (kindOf(spec).own) return { ...base, ...fromTask(spec, kind, context) }
 
@@ -66,10 +74,11 @@ export function capture(given, context) {
   return { ...base, ...(spec.repo && { repo: spec.repo }), ...(kind === 'commit' ? fromCommit(spec, repo, context) : fromFile(spec, repo, context)) }
 }
 
-function fromCommit(spec, repo, { known, secrets }) {
+function fromCommit(spec, repo, { known, memory }) {
   const commit = repo.commitOf(spec.commit)
   const [date, subject = ''] = (decode(repo.raw('show', '-s', '--format=%cI%n%s', commit))?.text ?? '').trimEnd().split('\n')
   const record = { commit, date, subject: mask(subject, { known, people: true }) }
+  remember(memory, '', [subject], [record.subject], () => [mask(subject, { known, people: true, tied: true })])
   if (!spec.path) {
     need(!spec.expect || subject.includes(spec.expect), `"${spec.expect}" is not in the subject of the commit. Add "path" to quote a change`)
     return record
@@ -80,13 +89,15 @@ function fromCommit(spec, repo, { known, secrets }) {
   need(hit >= 0, `"${spec.expect}" is not in the change to ${path}`)
   const shown = toLines(maskPatch(change.text, { ...change, known }))
   need(!spec.expect || shown[hit].includes(spec.expect), `"expect" ${HIDDEN_WORDS}`)
-  change.lines.forEach((line, i) => { if (line !== shown[i]) hiddenIn(line, shown[i]).forEach(value => secrets?.add(value)) })
-  const found = settle(repo, change, hit)
+  // The sign in front belongs to the change, and not to the line.
+  const bare = lines => lines.map(line => line.replace(/^[ +-]/, ''))
+  remember(memory, path, bare(change.lines), bare(shown), () => bare(toLines(maskPatch(change.text, { ...change, known, tied: true }))))
+  const found = settle(repo, change, hit, memory)
   return { ...record, path, ...(spec.expect && { expect: spec.expect }), ...(spec.encoding && { encoding: spec.encoding }), ...found,
     ...clip(shown.slice(...found.rows).join('\n'), spec.expect) }
 }
 
-function fromTask(spec, kind, { dir, known, secrets }) {
+function fromTask(spec, kind, { dir, known, memory }) {
   const wanted = parseRange(spec.lines)
   const [from, to] = wanted
   const wish = cleanPath(inside(dir, spec.path))
@@ -104,14 +115,15 @@ function fromTask(spec, kind, { dir, known, secrets }) {
   const text = settings ? hideValues(unify(decoded.text)) : unify(decoded.text)
   // The first line of a table names its columns. It tells which of them hold a secret, however far down the quotation stands.
   const head = isTable(wish) && slice.first > 1 ? decode(sliceLines(bytes, 1, 1, 0).bytes, spec.encoding)?.text.trim() : undefined
-  const shown = toLines(mask(text, { path: file.path, people: true, known, head }))
-  quoteLines(toLines(text), shown, wanted, spec.expect, slice.first, ['run', 'doc'].includes(kind) ? LIMITS.lines : LIMITS.logLines, secrets)
+  const hide = tied => toLines(mask(text, { path: file.path, people: true, known, head, tied })), shown = hide()
+  quoteLines(toLines(text), shown, wanted, spec.expect, slice.first, ['run', 'doc'].includes(kind) ? LIMITS.lines : LIMITS.logLines)
+  remember(memory, file.path, toLines(unify(decoded.text)), shown, () => hide(true), from - slice.first, to - slice.first + 1)
   const extra = kind === 'run' ? { command: spec.command, where: spec.where, approved: spec.approved } : { origin: spec.origin }
   return { path: file.path, lines: wanted, expect: spec.expect, ...extra, encoding: decoded.encoding, ...(decoded.lossy && { lossy: true }), digest: digest(bytes),
     ...clip(shown.slice(from - slice.first, to - slice.first + 1).join('\n'), spec.expect) }
 }
 
-function fromFile(spec, repo, { known, secrets }) {
+function fromFile(spec, repo, { known, memory }) {
   const wanted = parseRange(spec.lines), [from, to] = wanted, wish = inside(repo.root, spec.path)
   const file = spec.at ? null : locate(repo.root, wish), path = file?.path ?? cleanPath(wish)
   refuseTaskFiles(path)
@@ -123,12 +135,13 @@ function fromFile(spec, repo, { known, secrets }) {
   const holds = text => toLines(text).slice(from - 1, to).join('\n').includes(spec.expect)
   if (content.other && !holds(content.text) && holds(content.other)) content = contentOf(path, bytes, 'shift_jis')
   if (!spec.at && repo.git && repo.isCommitted(path, content.whole, content.encoding)) commit = repo.head
-  const lines = toLines(content.text), shown = toLines(mask(content.text, { path, known }))
-  quoteLines(lines, shown, wanted, spec.expect, 1, LIMITS.lines, secrets)
+  const hide = tied => toLines(mask(content.text, { path, known, tied })), lines = toLines(content.text), shown = hide()
+  quoteLines(lines, shown, wanted, spec.expect, 1, LIMITS.lines)
   const part = shown.slice(from - 1, to).join('\n'), all = content.text.split('\n')
   need(from === to || part.length <= LIMITS.chars, `quote at most ${LIMITS.chars} characters. Narrow the range`)
-  const quotation = clip(part, spec.expect)
-  return { path, lines: wanted, expect: spec.expect, encoding: content.encoding, ...(content.lossy && { lossy: true }), commit, ...(spec.at && { pinned: true, at: spec.at }), ...describe(path, all, shown.concat(all.slice(shown.length)), wanted, quotation.excerpt, spec.expect), ...quotation }
+  remember(memory, path, toLines(content.whole), shown, () => hide(true), from - 1, to)
+  const quotation = clip(part, spec.expect), seals = memory && sealsOf(memory, path, content.whole, all, wanted, quotation)
+  return { path, lines: wanted, expect: spec.expect, encoding: content.encoding, ...(content.lossy && { lossy: true }), commit, ...(spec.at && { pinned: true, at: spec.at }), ...describe(path, all, shown.concat(all.slice(shown.length)), wanted, quotation.excerpt, spec.expect), ...(seals && { seals }), ...quotation }
 }
 
 // Files that the investigation saved are not part of the repository, and personal data in them must be hidden.

@@ -14,11 +14,13 @@ import { listCommits, showCommit, showSince } from './history.mjs'
 import { basisOf, evaluate, isLeft, LEVELS, restsOn } from './level.mjs'
 import { readAddress } from './links.mjs'
 import { knownSecrets } from './mask.mjs'
+import { cover } from './memory.mjs'
 import { applyNotes } from './notes.mjs'
 import { isAlive } from './place.mjs'
-import { compareScans, hintsOf, inspectAll, quotedSecrets } from './recheck.mjs'
+import { compareScans, hintsOf, inspectAll } from './recheck.mjs'
 import { renderExternal, renderReport } from './report.mjs'
 import { listFiles, sealed, unread } from './scan.mjs'
+import { placesOf } from './spans.mjs'
 import { addProgress, baseOf, ChangedError, checkStart, createLedger, createTask, homeOf, inCloud, keepOut, load, pause, RULES, save, taskIds, writeGenerated, writeNew } from './store.mjs'
 import { inEnglish, localDate, SKIP_WORDS, some, span, speaksOfHome, STATUS_NAMES } from './words.mjs'
 
@@ -29,7 +31,9 @@ const allowed = {
 // Runs before anything is saved or said.
 let check = () => {}
 const keep = state => { check(); save(state) }
-const print = (...lines) => { check(); say(...lines) }, say = (...lines) => console.log(lines.flat().filter(line => line !== null && line !== undefined).join('\n'))
+// Whatever leaves this program passes here: no value that is known goes out, wherever it came from.
+let veil = text => text
+const print = (...lines) => { check(); say(...lines) }, say = (...lines) => console.log(veil(lines.flat().filter(line => line !== null && line !== undefined).join('\n')))
 const matches = (value, pattern, name) => { need(value === undefined || pattern.test(value), 'invalid --' + name); return value }
 const slashes = path => path.replaceAll('\\', '/')
 const stateOf = q => `${q.id} ${q.status}${q.level ? ' ' + q.level : ''}${q.written ? ' (as written in documents, not checked in the system)' : ''}`
@@ -78,8 +82,12 @@ function openTask(root, id, { writes = false } = {}) {
   }
   refresh()
   if (ledger.rules !== RULES) notices.push(`recorded under level rules ${ledger.rules}. Levels are worked out again under rules ${RULES} and may differ from the old report`)
-  let known
-  return { repo, state, repos, refresh, notices, forget: () => { known = undefined }, get known() { return known ??= [...new Set([...knownSecrets(envFiles(state.dir, repos)), ...quotedSecrets(state, repos)])] } }
+  // What the settings of today give away, and what was hidden before
+  let words
+  const known = { memory: state.memory, get words() { return words ??= knownSecrets(envFiles(state.dir, repos)) }, spans: text => [...placesOf(known.words, text), ...state.memory.spans(text)] }
+  veil = text => cover(text, known.spans(text))
+  if (ledger.keys?.some(name => name !== state.memory.name)) notices.push(`what this ledger has hidden is remembered only where it was recorded (.agent/.local/work/.fingerprints/${ledger.id}.json there). Here such a value is hidden only where a name or the settings tell that it is one, and nobody can tell whether it changed`)
+  return { repo, state, repos, refresh, notices, known, forget: () => { words = undefined } }
 }
 
 // Their values may turn up in a log or a sentence, wherever the file with the value lies.
@@ -195,7 +203,7 @@ const operations = {
       const repo = copy?.repo ?? home, told = about(repo), folder = copy && folderOf(copy.name), id = args.task ?? createTask(home, topic, repo)
       // The address of the pages belongs to the repository that was looked at then.
       const page = before && copy?.record.from === earlier?.from && before.ledger.pages[''], others = Object.entries(before?.ledger.copies ?? {}).filter(([name, item]) => name && !item.foreign)
-      const dir = createLedger(home, id, { depth: args.depth ?? 'standard', previous: args.previous ?? null, joined: Boolean(args.task), title: before?.ledger.title, about: repo, pages: page ? { '': page } : {}, copies: copy ? { '': { ...copy.record, folder } } : {} })
+      const dir = createLedger(home, id, { depth: args.depth ?? 'standard', previous: args.previous ?? null, memory: before?.memory, joined: Boolean(args.task), title: before?.ledger.title, about: repo, pages: page ? { '': page } : {}, copies: copy ? { '': { ...copy.record, folder } } : {} })
       const root = copy ? placeCopy(dir, folder, copy) : home.root
       print(`task ${id}`, `folder ${dir}`, `write notes to ${slashes(dir)}/workspace/notes-01.json`,
         `copy the shape of ${slashes(fileURLToPath(new URL('../../templates/', import.meta.url)))}{evidence,cause,impact}.json`,
@@ -269,12 +277,14 @@ const operations = {
     const result = applyNotes(task.state, parseNotes(readFileSync(file.full), task.known), task)
     task.refresh()
     const lines = summary(task)
+    task.state.memory.hold()
     keep(task.state)
     print(result.evidence.map(e => `${e.id} ${e.path ? `${e.path}${e.lines ? ':' + span(e.lines) : ''}` : e.commit?.slice(0, 10) ?? e.url ?? e.who}` +
       `${weakness(e)}${e.kind === 'file' && !e.commit && task.repo.git ? ' (uncommitted)' : ''}` +
       `${e.excerpt ? ' | ' + (e.excerpt.split('\n').find(line => line.trim())?.trim().slice(0, 80) ?? '') : ''}${e.cut ? ' (cut: too long)' : ''}${e.lossy ? ' (some characters could not be read)' : ''}`),
     result.scans.map(s => `${s.id} ${s.total} hit(s), ${s.files} file(s) searched${s.repo ? ' in ' + s.repo : ''}, ${s.added} new` + (s.total > s.limit ? `. TOO MANY: nothing was kept. Narrow the words or the paths under a new ID with "replaces": "${s.id}"` : '') +
       (s.missed.length ? ` | unread ${s.missed.length}: ${s.missed.slice(0, 5).join(', ')}` : '') + (sealed(s).length ? ` | not opened, may hold secrets ${sealed(s).length}: ${sealed(s).slice(0, 5).join(', ')}` : '') + (s.office || s.assets ? ` | not searched: ${[s.office && `${s.office} Office or PDF`, s.assets && `${s.assets} image or binary`].filter(Boolean).join(', ')}` : '')),
+    result.hidden?.length ? `a value that is hidden now also stood in ${result.hidden.join(', ')}, and is hidden there as well` : null,
     result.sorted.map(s => `sorted ${s.count} as ${s.as}: ${s.match}`),
     result.counters.map(c => `${c.target} counterexample recorded as ${c.ids.join(', ')}`), lines)
   },
@@ -327,7 +337,7 @@ const operations = {
     const result = issueBrief(state, { role: args.for, targets: args.targets?.split(','), lens: args.lens, question: args.q, repos: task.repos })
     // Take the number in the ledger first. A file without a ledger entry would block that number.
     keep(state)
-    const [path] = result.files.map(file => writeNew(state.dir, file.name, file.text))
+    const [path] = result.files.map(file => writeNew(state.dir, file.name, veil(file.text)))
     // The web role has no tool to read files, so its request is passed on as text.
     print(`${result.id} for ${args.for}${result.targets.length ? ': ' + result.targets.join(', ') : ''}`, `file ${slashes(path)}`,
       result.doubtful?.length ? `these words may be internal names. Pass the text on only if they are public: ${some(result.doubtful)}` : null,
@@ -349,7 +359,7 @@ const operations = {
       need(!absent.length, `${absent.join(', ')} speak(s) of a repository that is not here, so nobody can tell whether the answer still holds. Give its place under "repos" with "add", and make the draft again`)
       need(!changed.size, again + '\n' + lines.join('\n'))
       const { text, look, told, left } = renderExternal(state, task.repos)
-      return print(`draft ${slashes(writeGenerated(state.dir, prefix + 'report-external.md', text))}`, left.length ? `left out because they have no answer yet: ${left.join(', ')}. Tell the user` : null,
+      return print(`draft ${slashes(writeGenerated(state.dir, prefix + 'report-external.md', veil(text)))}`, left.length ? `left out because they have no answer yet: ${left.join(', ')}. Tell the user` : null,
         look.length ? `these words may be internal names. Show them to the user: ${some(look)}` : null, told.length ? `declared public: ${some(told)}. Show them to the user as well` : null, beside, 'A person must read it before it is sent')
     }
     const { text, questions, links } = renderReport(state, task.repos), name = prefix + 'report.md'
@@ -359,7 +369,7 @@ const operations = {
     need(!sunk.length || !existsSync(join(state.dir, name)), `${name} is kept, because ${[...state.states.values()].some(now => ['changed', 'missing', 'ambiguous', 'around'].includes(now)) ? 'the sources changed after it was made' : 'nobody can tell whether the sources changed after it was made'} (${gone.join(', ')}) and ${sunk.map(q => `${q.id} would fall to ${q.level ?? 'no answer'}`).join(', ')}. ` +
       `To describe the new state, start a follow-up with --previous ${state.ledger.id}. To go on with this investigation, quote the changed places again${changed.size ? ' and add the same searches again' : ''}\n` + lines.join('\n'))
     check()
-    const file = writeGenerated(state.dir, name, text)
+    const file = writeGenerated(state.dir, name, veil(text))
     const finished = questions.every(q => q.status === 'answered')
     if (!state.ledger.joined) addProgress(state.dir, { status: finished ? '完了' : '引き継ぎ待ち', done: `調査報告書を生成（${questions.map(q => `${q.id} ${STATUS_NAMES[q.status]}`).join('、')}）`,
       next: state.ledger.next[0]?.text ?? (finished ? 'なし' : '台帳の不足（show で確認）を埋める'), artifact: 'report.md' })
@@ -443,7 +453,7 @@ const operations = {
 export function main({ network = false } = {}) {
   try { run(network) } catch (error) {
     // Input mistakes are explained. Anything else is a defect and keeps its trace.
-    console.error(error instanceof InputError || error.code?.startsWith?.('ERR_PARSE_ARGS') ? 'ERROR\n' + error.message : error)
+    console.error(error instanceof InputError || error.code?.startsWith?.('ERR_PARSE_ARGS') ? 'ERROR\n' + veil(error.message) : error)
     process.exitCode = 1
   }
 }
@@ -461,6 +471,7 @@ function run(network) {
   // Commands started side by side take turns: whoever comes second works on the new state.
   for (let attempt = 1; ; attempt++) {
     check = () => {}
+    veil = text => text
     try { return operations[operation]({ ...values, root: values.root ?? '.' }) } catch (error) {
       // Windows shuts a folder for a moment while it gets another name.
       let changed = error instanceof ChangedError || /cannot change to .+repos/.test(error.message)

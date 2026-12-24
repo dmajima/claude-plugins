@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { commentsIn, partsOf } from '../../plugins/investigation/references/scripts/ledger/comments.mjs'
 import * as files from '../../plugins/investigation/references/scripts/ledger/files.mjs'
 import { hasSecret, knownSecrets, mask, maskPatch, recall, recallPart } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
-import { scopeOf } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
+import { READING, scopeOf } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
 import { compare, describe, place } from '../../plugins/investigation/references/scripts/ledger/place.mjs'
 import { mergeHits, sortHits } from '../../plugins/investigation/references/scripts/ledger/hits.mjs'
 import { listFiles, prepare, runAll, search, toMatcher, unread } from '../../plugins/investigation/references/scripts/ledger/scan.mjs'
@@ -366,13 +366,13 @@ test('words that stand only in a remark behind the code do not show what the cod
 test('the lines around a line decide what it stands under', () => {
   const scope = (text, from, path = 'a.cs') => scopeOf(text.split('\n'), from, path)
   const file = (body, name = 'Fee') => `class Shop\n{\n  decimal ${name}()\n  {\n${body}  }\n}\n`, plain = scope(file('    return 1;\n'), 5)
-  assert.match(plain, /^7:[0-9a-f]{12}$/)
+  assert.match(plain, new RegExp(`^${READING}:[0-9a-f]{12}$`))
   // Line breaks, braces, comments and closed blocks beside it change nothing.
   for (const [name, text, from] of [['spaces', file('    return 1;\n').replaceAll('  ', '\t'), 5], ['a brace on the same line', 'class Shop {\n  decimal Fee() {\n    return 1;\n  }\n}\n', 3], ['a comment', file('// old limit\n    return 1;\n'), 6], ['a closed block', file('    if (a)\n    {\n      b();\n    }\n    return 1;\n'), 9], ['a closed #if', file('#if DEBUG\n    Log();\n#endif\n    return 1;\n'), 8]]) assert.equal(scope(text, from), plain, name)
   for (const [name, text, from] of [['another method', file('    return 1;\n', 'Tax'), 5], ['a condition', file('    if (a)\n    {\n      return 1;\n    }\n'), 7], ['#if', file('#if TRIAL\n    return 1;\n#endif\n'), 6], ['#else', file('#if TRIAL\n    Log();\n#else\n    return 1;\n#endif\n'), 8]]) assert.notEqual(scope(text, from), plain, name)
   // At the left edge nothing encloses a line, except "#if". A heading of a document is no such thing.
-  assert.deepEqual([scope('a = 1\nb = 2\n', 2, 'a.ini'), scope('# if\ntext\n', 2, 'a.py'), scope('a();\nb();\n', 2)], ['7:', '7:', '7:'])
-  assert.notEqual(scope('#if X\nb();\n#endif\n', 2), '7:')
+  assert.deepEqual([scope('a = 1\nb = 2\n', 2, 'a.ini'), scope('# if\ntext\n', 2, 'a.py'), scope('a();\nb();\n', 2)], Array(3).fill(READING + ':'))
+  assert.notEqual(scope('#if X\nb();\n#endif\n', 2), READING + ':')
   // The parent key matters in settings.
   assert.notEqual(scope('prod:\n  limit: 5\n', 2, 'a.yml'), scope('test:\n  limit: 5\n', 2, 'a.yml'))
 })

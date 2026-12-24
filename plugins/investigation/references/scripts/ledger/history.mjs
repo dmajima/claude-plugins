@@ -5,12 +5,13 @@ import { changeOf, nameNow } from './change.mjs'
 import { differences } from './diff.mjs'
 import { cleanPath, contentOf, decode, InputError, isSecretFile, LIMITS, locate, need, parseRange, readFile, toLines } from './files.mjs'
 import { kindOf } from './kinds.mjs'
-import { HIDDEN, hiddenParts, hiddenRanges, mask, maskPatch } from './mask.mjs'
+import { HIDDEN, hiddenParts, hiddenRanges, mask, maskPatch, valuesIn } from './mask.mjs'
+import { cover } from './memory.mjs'
 import { fileOf, headsOf, isVeiled } from './outline.mjs'
-import { isAlive } from './place.mjs'
+import { isAlive, secretsOf } from './place.mjs'
 import { linesWith } from './scan.mjs'
 import { inCloud } from './store.mjs'
-import { acrossChanges, linesOfChange, marksOf, stayHidden } from './veil.mjs'
+import { acrossChanges, linesOfChange, stayHidden } from './veil.mjs'
 
 const EDGE = ' (the history of this copy begins here, so this commit seems to have written everything)'
 const read = bytes => decode(bytes)?.text ?? bytes.toString('latin1')
@@ -71,8 +72,6 @@ export function showSince({ state, repos, known }, id, { path, limit = 200 }) {
   const later = item.pinned && repo.git ? repo.find(item.at) : null, next = later !== commit ? later : null, today = place?.path ?? (old && !next ? nameNow(repo, commit, name) : name)
   const recorded = isScan ? mine.map(hit => ({ n: hit.line, text: hit.text })) : (item.excerpt ?? '').split('\n').map((text, i) => ({ n: item.lines && item.lines[0] + i, text })), quoted = rows => recorded.length ? [`recorded in ${id}:`, ...show(recorded, 40, { others: rows })] : []
   const words = item.kind === 'commit' ? whatCame(item.excerpt) : recorded
-  // What the ledger hides in this file, whoever recorded it
-  const { marks = [] } = marksOf(state).get(JSON.stringify([item.repo ?? '', name])) ?? {}
   let bytes
   try {
     const file = next ? null : locate(repo.root, today)
@@ -93,7 +92,7 @@ export function showSince({ state, repos, known }, id, { path, limit = 200 }) {
   const target = next ? next.slice(0, 10) + (today === name ? '' : ' ' + today) : today !== name ? today : `the ${repo.copy ? 'copy' : 'file'} as it is now`
   if (!old) {
     const now = read(today, bytes, words.map(row => row.text))
-    stayHidden(null, now, marks)
+    stayHidden(null, now)
     const found = isScan ? linesWith(item, now.rows) : [], isPart = isScan && (now.lossy || !decode(bytes)), pairs = pairUp(now, words, place)
     return [`${name}: ${why}`, ...quoted([...pairs.keys()].map(n => now.shown[n - 1])), ...(isScan && !found.length ? [`${id} finds nothing in ${target}${isPart ? ', as far as it can be read' : ''}`] : []),
       ...(place?.many === 1 ? [`Only line ${place.lines[0]} still fits, and nobody can tell whether it is the one that ${id} quoted`] : place?.many ? [`${id} fits ${place.many} places now, and nobody can tell which one was quoted: line ${place.lines.toSorted((a, b) => a - b).join(', ')}${place.many > place.lines.length ? ' and others' : ''}. The closest one is shown`] : []),
@@ -101,9 +100,8 @@ export function showSince({ state, repos, known }, id, { path, limit = 200 }) {
       ...(now.secrets().length ? ['It holds hidden values, and nobody can tell here whether one of them changed'] : [])]
   }
   const before = read(name, old, words.map(row => row.text)), now = read(today, bytes, before.shown)
-  const isExact = isScan ? mine.length > 0 && mine.every(hit => hit.file === fileOf(before.rows, name).whole && (hit.committed || !isVeiled(before.rows, name))) : Boolean(seen)
-  // What was a secret when it was recorded, or is one in one of the two versions, is one in both, also when nothing else tells so any more.
-  stayHidden(before, now, marks)
+  const isExact = isScan ? mine.length > 0 && mine.every(hit => hit.file === fileOf(before.rows, name).whole && (!isVeiled(before.rows, name) || state.memory.isSame(hit.veil, secretsOf(name, before.rows.join('\n'))))) : Boolean(seen)
+  stayHidden(before, now)
   return [`${name}, ${commit.slice(0, 10)} -> ${target}`, ...(isExact ? [] : [`Whatever was not committed when ${id} was recorded is shown here as well`, ...quoted([...pairUp(now, words, place).keys()].map(n => now.shown[n - 1]))]),
     ...showChanges(before, now, limit) ?? [`nothing in it is different${isExact ? '' : ` from ${commit.slice(0, 10)}. Whatever was not committed then is gone`}`]]
 }
@@ -119,17 +117,21 @@ const print = row => typeof row === 'string' ? row : row.sign === '@' ? `@@ line
 const show = (rows, limit, { others, advice = '' } = {}) => most(narrow(rows.slice(0, limit + 200), others), limit, `${rows.length - limit} more${advice}`).map(print), raise = { advice: '. Raise --limit' }
 function openFile(path, bytes, encoding, known) {
   const { whole, text, lossy } = contentOf(path, bytes, encoding), rows = whole.split('\n'), shown = mask(text, { path, known }).split('\n'), size = rows.length - (rows.at(-1) ? 0 : 1)
-  const hidden = n => hiddenParts(rows[n], shown[n])
+  const hidden = n => hiddenParts(rows[n], shown[n]), found = new Set()
   return {
     path, rows, shown, size, lossy, hidden,
     secrets: () => [...new Set(rows.flatMap((_, n) => hidden(n)))],
+    // What is a secret wherever it stands in this file: what belongs to a name, and what nobody writes by hand. A word that merely stands beside a name may be anything.
+    values() {
+      const tied = mask(text, { path, known, tied: true }).split('\n')
+      return [...found, ...rows.flatMap((row, n) => shown[n] === row ? [] : [...hiddenParts(row, tied[n]), ...valuesIn(path, row, shown[n], tied[n])])]
+    },
     // Hide more of a line. Returns whether that made a difference.
-    cover(n, more) {
+    cover(n, more, { isValue = false } = {}) {
       if (!more.length) return false
-      const old = shown[n], row = rows[n], all = [...hiddenRanges(row, old) ?? [[0, row.length]], ...more].sort((a, b) => a[0] - b[0]), kept = []
-      for (const [from, to] of all) if (kept.length && from <= kept.at(-1)[1]) kept.at(-1)[1] = Math.max(kept.at(-1)[1], to); else kept.push([from, to])
-      let at = 0
-      shown[n] = kept.map(([from, to]) => { const text = row.slice(at, from) + HIDDEN; at = to; return text }).join('') + row.slice(at)
+      const old = shown[n], row = rows[n]
+      if (isValue) for (const range of more) found.add(row.slice(...range))
+      shown[n] = cover(row, [...hiddenRanges(row, old) ?? [[0, row.length]], ...more])
       return shown[n] !== old
     },
     // What stands above a part and is not shown with it: a key, a function, a heading. The line in question counts, because the lines before it may belong to something else.

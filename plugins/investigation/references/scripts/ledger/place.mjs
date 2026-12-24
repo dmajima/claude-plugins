@@ -101,7 +101,7 @@ const rows = (lines, [from, to]) => lines.slice(from - 1, to).join('\n')
 const indents = text => text.split('\n').map(line => line.trim() ? /^\s*/.exec(line)[0] : '').join('\n')
 
 // Words that read the same may still mean something else: in a comment, under another condition, or behind a value that was hidden.
-export function compare(item, path, bytes, old) {
+export function compare(item, path, bytes, old, memory) {
   const was = wholeOf(old, item.encoding)
   // The file is the one that was quoted, whatever this version of the plugin makes of it.
   if (was && was.text === wholeOf(bytes, item.encoding)?.text) return { state: 'same', lines: item.lines }
@@ -119,19 +119,21 @@ export function compare(item, path, bytes, old) {
   const cut = text => text.split('\n').map(line => /\\[ \t]+$/.test(line)).join()
   if (found.state === 'spaces' && (/\.(?:tsv|tab)$/i.test(path) || cut(rows(all, found.lines)) !== cut(item.excerpt))) return { state: 'changed', note: 'a blank that means something changed' }
   if (item.nature === 'code' && kindAt(path, all, found.lines, item.expect) === 'comment') return silent
-  // What was hidden is not in the ledger. The version it was taken from still tells whether it changed.
-  const hidden = item.excerpt.includes(HIDDEN), is = wholeOf(bytes, encoding)
-  if (hidden && was && squeeze(rows(was.lines, item.lines)) !== squeeze(rows(is.lines, found.lines))) return { state: 'changed', note: 'a hidden value changed' }
+  // What is not in the ledger is sealed there. On another machine the version it was taken from still tells whether it changed.
+  const hidden = item.excerpt.includes(HIDDEN), is = wholeOf(bytes, encoding), isAsBefore = (key, now, then) => memory?.isSame(item.seals?.[key], now()) ?? (was ? then() === now() : undefined)
+  const isSame = hidden || item.cut ? isAsBefore('lines', () => squeeze(rows(is.lines, found.lines)), () => squeeze(rows(was.lines, item.lines))) : true
+  if (isSame === false) return { state: 'changed', note: hidden ? 'a hidden value changed' : 'the line is long, and a part that is not shown changed' }
   const now = { scope: scopeOf(all, firstWritten(all, found.lines), path), ...contextOf(all, found.lines, path) }, differs = key => isComparable(now[key], item[key]) && now[key] !== item[key]
   if (differs('scope')) return { ...found, state: 'around', note: 'it stands under other lines now, such as a new condition or another method' }
   if (differs('unit')) return { ...found, state: 'around', note: 'something else in the same function or section changed' }
-  if (was && secretsOf(path, was.text) !== secretsOf(path, is.text) && isComparable(now.unit, item.unit) && bareUnit(was.lines, item.lines, path) !== bareUnit(is.lines, found.lines, path)) return { ...found, state: 'around', note: 'a hidden value in the same function or section changed' }
+  const isVeil = isVeiled(all, path), isKept = isVeil || item.seals?.file ? isAsBefore('file', () => secretsOf(path, is.text), () => secretsOf(path, was.text)) : true
+  if (isKept === false && isComparable(now.unit, item.unit) && isAsBefore('unit', () => bareUnit(is.lines, found.lines, path), () => bareUnit(was.lines, item.lines, path)) === false) return { ...found, state: 'around', note: 'a hidden value in the same function or section changed' }
   // The rules above may miss something. So whatever they make of the file: when one sign in it is another one, that is told.
-  const elsewhere = kindOfChange(item, now, { path, was: was?.text, is: is.text, isVeiled: isVeiled(all, path) })
+  const elsewhere = kindOfChange(item, now, isKept)
   // Older versions of the plugin looked at other lines, or at none. Unless the whole file is the same, nobody knows what they stood for.
   if (elsewhere && !isComparable(now.unit, item.unit)) return { ...found, blind: true, note: 'an older version of the plugin recorded it, so the lines around it cannot be compared' }
   const hint = elsewhere && { elsewhere }
-  if (hidden && !was) return { ...found, ...hint, note: 'its hidden part cannot be compared' }
+  if (isSame === undefined) return { ...found, ...hint, note: 'its hidden part cannot be compared' }
   return { ...found, ...hint, ...(beside && found.state !== 'spaces' && { note: 'a line next to it changed' }) }
 }
 // The same line may stand in every entry of a list. When one more entry comes in front, another one has the old number. If the old surroundings stand somewhere else now, and stood there just once in both versions, the line went along with them.
@@ -143,20 +145,23 @@ function follow(found, item, path, now, then) {
   return here.length === 1 && before.length === 1 ? { state: 'moved', lines: [here[0], here[0] + block.length - 1] } : null
 }
 
-// The hidden values of a file, only to compare two versions of it in memory.
+// The hidden values of a file, only to compare two versions of it. They are sealed before they go anywhere.
 const secrets = new Map()
-function secretsOf(path, text) {
+export function secretsOf(path, text) {
   const name = path + '\n' + text, inRows = () => { const shown = hideValues(text).split('\n'); return text.split('\n').filter((line, i) => line !== shown[i]) }
   if (!secrets.has(name)) secrets.set(name, (isEnvFile(path) ? inRows() : spansOf(text, { path })).join('\n'))
   return secrets.get(name)
 }
 // What is different in a file. "code": something else in the program. "hidden": a value that the ledger does not show. "remarks": as far as anybody can tell, only remarks, blanks or looks.
-// "veiled": the file holds hidden values, and the version that would tell whether one of them changed is not at hand. Whatever else changed does not cover that up: "code+veiled", "remarks+veiled".
-// `was` and `is` are the two versions with everything in them.
-export function kindOfChange(old, now, { path, was, is, isVeiled }) {
-  const isKnown = typeof was === 'string'
-  if (isKnown && was === is) return false
-  const kind = now.rest !== old.rest ? 'code' : isKnown && secretsOf(path, was) !== secretsOf(path, is) ? 'hidden' : (isKnown || now.whole !== old.whole) && 'remarks'
-  return isKnown || !isVeiled ? kind : kind ? kind + '+veiled' : 'veiled'
+// "veiled": the file holds hidden values, and nothing here tells whether one of them changed. Whatever else changed does not cover that up: "code+veiled", "remarks+veiled".
+// `isKept` says whether the hidden values are still the same, and is undefined where nobody can tell.
+export function kindOfChange(old, now, isKept) {
+  const kind = now.rest !== old.rest ? 'code' : isKept === false ? 'hidden' : now.whole !== old.whole && 'remarks'
+  return isKept !== undefined ? kind : kind ? kind + '+veiled' : 'veiled'
+}
+// Seals of what the ledger does not show, for a quotation: the lines themselves, what belongs to the same function or section, and all hidden values of the file. `text` holds everything, `shown` is what the rules make of it.
+export function sealsOf(memory, path, text, shown, range, { excerpt, cut }) {
+  const lines = text.split('\n'), isPart = cut || excerpt.includes(HIDDEN), isVeil = isVeiled(shown, path)
+  return isPart || isVeil ? { ...(isPart && { lines: memory.seal(squeeze(rows(lines, range))) }), ...(isVeil && { unit: memory.seal(bareUnit(lines, range, path)), file: memory.seal(secretsOf(path, text)) }) } : undefined
 }
 const isInside = (lines, [from, to], path) => { const { inside } = partsOf(path, lines); for (let n = from; n <= to; n++) if (inside.has(n - 1)) return true; return false }

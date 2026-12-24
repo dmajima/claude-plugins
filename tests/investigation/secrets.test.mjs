@@ -1,7 +1,7 @@
 // What is hidden and what is left alone. Every value is put together here, so no scanner takes this file for a leak.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hasSecret, hiddenIn, isPeculiar, knownSecrets, mask, maskPatch } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
+import { hasSecret, hiddenParts, isPeculiar, knownSecrets, mask, maskPatch, valuesIn } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
 import { hideValues, isEnvFile } from '../../plugins/investigation/references/scripts/ledger/files.mjs'
 import { isSecret, isWords, looksMade, secrecy } from '../../plugins/investigation/references/scripts/ledger/secrets.mjs'
 import { put } from './helper.mjs'
@@ -252,6 +252,7 @@ test('a sentence of the notes may name a secret, but not spell it', () => {
 })
 
 test('what stands behind the stars can be told from the untouched line', () => {
+  const hiddenIn = (line, shown) => hiddenParts(line, shown).filter(isPeculiar)
   assert.deepEqual(hiddenIn(`a: ${V} b: ${V}2 c`, 'a: **** b: **** c'), [V, V + '2'])
   assert.deepEqual([hiddenIn('a: word', 'a: ****'), hiddenIn('other', 'a: **** b'), hiddenIn(`a: ${V}`, 'a: ****')], [[], [], [V]]); assert.deepEqual([hiddenIn(`f("${V}")${V}")`, 'f("****")'), hiddenIn(`a: ${V} b`, 'a: **** c')], [[`${V}")${V}`], []])
   assert.deepEqual(['postgres', 'admin1', 'hunter2x', 'correcthorsebattery', 'winter-sale-2'].map(isPeculiar), [false, false, true, true, true])
@@ -264,4 +265,18 @@ test('environment files give away only what cannot be an ordinary word', () => {
   const root = sandbox('inv-')
   put(root, '.env', `# old ${T}: ${a}\nAPI_${T.toUpperCase()}=${b} # since May\nDB_${P.toUpperCase()}=postgres\nJOB_${P.toUpperCase()}=correcthorsebattery\nURL=postgres://app:${c}@db/x\nLOGIN="${d}" # x\nREGION=ap-northeast-1\nTITLE=MyShopFrontend24\nBUILD=2026AB12CD34EF\nHOST=ip-10-0-0-1x7.ec2.internal\nNAME=MyShopFrontend\n#SMTP_PASS=${e}\n`)
   assert.deepEqual(knownSecrets([root + '/.env']).sort(), [a, b, c, d, e, 'correcthorsebattery'].sort())
+})
+
+test('a name right behind another one is seen, on the next line and on the same one', () => {
+  // The name in front speaks of no secret. It must not take the right one along as if that were its type.
+  const word = ['open', 'sesame'].join('')
+  for (const [path, form] of [['a.yml', 'db:\n  password: "#"\n  host: db01'], ['a.yml', "mail:\n\n  password: '#'"], ['a.py', 'if ready:\n    password = "#"'], ['a.py', 'try:\n    db_password = "#"\nexcept:'], ['a.kt', 'val conf:\n  Password = "#"'], ['a.rb', 'x ? a : password = "#"'], ['a.txt', 'db:\n  password: "#"'], ['a.ts', 'const dbPassword: string = "#"'], ['a.js', 'user: { password: "#" }']]) assert.equal(mask(form.replace('#', word), { path }), form.replace('#', '****'), form)
+  for (const [path, form] of [['a.yml', 'db:\n  title: "opensesame"'], ['a.ts', 'let title: string = "opensesame"'], ['a.html', '<input type="password" name="opensesame">']]) assert.equal(mask(form, { path }), form)
+})
+
+test('of one line only what belongs to a name, or what nobody writes by hand, is a secret elsewhere', () => {
+  const V = ['s3cr', 'etValue1'].join(''), of = (path, row) => valuesIn(path, row, mask(row, { path }), mask(row, { path, tied: true }))
+  assert.deepEqual(of('a.sh', 'mysqldump --password="$P" --default-character-set=utf8mb4 shop'), []); assert.deepEqual(of('a.sh', `mysqldump --password="$P" --set=${V} shop`), [V]); assert.deepEqual(of('a.yml', `password: ${V}`), [V]); assert.deepEqual(of('a.yml', 'password: opensesame'), []); assert.deepEqual(of('a.yml', 'open'), [])
+  // The heading above keeps the rules from reading this line together with the others. Alone it tells enough.
+  const text = `db:\n  api_key: "pBz8kRpxHKb"\n`; assert.deepEqual(valuesIn('a.yml', '  api_key: "pBz8kRpxHKb"', '  api_key: "****"', '  api_key: "pBz8kRpxHKb"'), ['pBz8kRpxHKb']); assert.ok(!mask(text, { path: 'a.yml' }).includes('pBz8'))
 })

@@ -37,4 +37,4 @@
 ## 関連ケース
 
 - [根拠の一部が変わった](case-02_changed_evidence.md)（分岐: `changed` か `missing` の根拠に頼る主張がある）
-- [伏せた値が変わったかを、比べられない](case-37_hidden_value_not_comparable.md)（分岐: 伏せた値を含むファイルで、比べる元がコミットにない）
+- [伏せた値が変わったかを、比べられない](case-37_hidden_value_not_comparable.md)（分岐: 伏せた値を含むファイルで、台帳をほかの端末から受け取った）

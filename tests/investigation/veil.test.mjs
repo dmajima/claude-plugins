@@ -1,17 +1,18 @@
-// What the ledger hid once stays hidden, and nothing else does. The values are made up here.
+// What was hidden once stays hidden, and nothing else does. The values are made up here.
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { cutOut, recallPart, secretsIn } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
-import { acrossChanges, between, contextsOf, linesOfChange, marksOf, recalled, stayHidden, valuesOf } from '../../plugins/investigation/references/scripts/ledger/veil.mjs'
+import { cutOut, mask, recallPart, secretsIn } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
+import { cover, openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
+import { acrossChanges, between, contextsOf, linesOfChange, stayHidden } from '../../plugins/investigation/references/scripts/ledger/veil.mjs'
 import { sandbox } from '../wave0/sandbox.mjs'
-import { commit, git, open, project, put } from './helper.mjs'
+import { commit, git, handOn, open, project, put, result } from './helper.mjs'
 
 const v = n => ['s3cr', 'etValue', n].join(''), pass = ['correcthorse', 'batterystaple'].join('')
 const Q = [{ id: 'Q1', type: 'explain', text: 'q' }], notes = more => ({ title: 't', request: 'r', questions: Q, ...more }), env = '.' + 'env', ignore = { '.gitignore': `/.agent/.local/\n/${env}\n` }
-const all = t => { const ledger = t.ledger(); return JSON.stringify(ledger) + (ledger.hits ? readFileSync(join(t.dir, ledger.hits), 'utf8') : '') }
+const all = t => { const ledger = t.ledger(); return JSON.stringify(ledger) + (ledger.hits ? readFileSync(join(t.dir, ledger.hits), 'utf8') : '') }, memoryOf = t => join(t.dir, '..', '.fingerprints', t.task + '.json')
 
 test('a quoted change is read line by line, with the numbers of both versions, also when the quotation begins in the middle of it', () => {
   const head = 'diff --git a/a.sql b/a.sql\nindex 1234567..89abcde 100644\n--- a/a.sql\n+++ b/a.sql\n', first = '@@ -3,3 +3,3 @@ select\n one\n--- two\n+++ 2\n three\n\\ No newline at end of file'
@@ -32,16 +33,6 @@ test('a part of a long line never ends inside a mark, and the sign beside the ma
   const line = `x use("${v(1)}", 5) y`; assert.deepEqual(['…use("****", 5) y', 'x use("**…', '…**", 5) y', 'x use("****…', 'x use("****", 5)…'].map(part => recallPart(part)(line)), [true, true, true, true, true]); assert.equal(recallPart('…use("****", 6) y')(line), false)
 })
 
-test('a recorded line is found again by its words, and a line with hardly a word only where the value looks like one', () => {
-  const rows = [`  use("${v(1)}", 5)`, 'use("${KEY}", 5)', 'use("sesame", 5)', `- ${v(2)}`, '- free from 5000 yen', `"${v(3)}",`, '"fee": "free from 5000 yen",', 'use("a1b2c3d", 1) || use("x", 5)'], found = (lines, isWanted = () => true) => recalled(rows, lines, isWanted).map(([line, i, from, to]) => [line, i, rows[i].slice(from, to)])
-  assert.deepEqual(found(['use("****", 5)']), [['use("****", 5)', 0, v(1)], ['use("****", 5)', 2, 'sesame']]); assert.deepEqual(found(['use("****", 5)'], (value, line, at) => at === 3), [['use("****", 5)', 2, 'sesame']])
-  assert.deepEqual(found(['- ****', '"****",', '- ****']), [['- ****', 3, v(2)], ['"****",', 5, v(3)]]); assert.deepEqual(found(['****']).map(([, i]) => i), [])
-  assert.deepEqual(recalled(['user1,', 'user1,x', 'user', '', 'user1,sesame'], ['user1,****', 'user1,****,x'], () => true).map(([line, i, from, to]) => [line, i, from, to]), [['user1,****', 1, 6, 7], ['user1,****', 4, 6, 12]]); assert.deepEqual(recalled([`${v(1)} ${v(2)}`, `${v(1)}(1)`, 'sesame', v(3)], ['****'], () => true).map(([, i]) => i), [3])
-  assert.deepEqual([['ab ****', ['ab sesame']], ['abc ****', ['abc sesame']]].map(([line, text]) => recalled(text, [line], () => true).length), [0, 1])
-  // What was cut off is no hidden value.
-  assert.deepEqual(found(['…se("****", 5)', 'use("****"…']).map(([line, i, value]) => [line, i, value]).filter(([, i]) => i === 0), [['…se("****", 5)', 0, v(1)], ['use("****"…', 0, v(1)]])
-})
-
 test('between the same words stands a value again, to its quotation mark, to the end of the word or to the end of the line', () => {
   const of = (line, row) => between(contextsOf([line].flat()))(row).map(([from, to]) => row.slice(from, to))
   for (const [line, row, ...values] of [['use("****", 5)', `let a = use("${v(1)}", 6)`, v(1)], ['use("****", 5)', `use("${v(1)}", 5) + use("${v(2)}", 7)`, v(1), v(2)], ['key ****', `my key ${v(1)}`, v(1)], ['key ****', `key ${v(1)} # ours`, `${v(1)} # ours`], ['use("****…', `use("${v(1)}", 6)`, v(1)], ['…se(****)', `use(${v(1)}, 6)`, `${v(1)}, 6`], ['make(****)', `make(${v(1)}; go`, v(1)], ['key: ****', `key: "${v(1)}" // x`, `"${v(1)}" // x`], ['key: ****', `key: "${v(1)}"`, v(1)], ['key: ****,', `key: '${v(1)}'`, v(1)],
@@ -49,52 +40,42 @@ test('between the same words stands a value again, to its quotation mark, to the
   assert.deepEqual(between(contextsOf(['nothing here']))(`nothing ${v(1)}`), [])
 })
 
-// The ledger, the versions of its files and the files of today, all of them in memory.
-function known({ evidence = [], hits = [], scans = [], places = {}, versions = {}, today = {}, newer = [] }) {
-  const state = { ledger: { evidence, scans }, hits, places: new Map(Object.entries(places)) }, asked = [], split = text => [text].flat().map(one => one.split('\n'))
-  const read = (repo, { commit, path }) => { asked.push(commit ?? 'today'); const text = commit ? versions[commit]?.[path] : today[path]; return text === undefined ? [] : split(text) }
-  return { values: [...valuesOf([...marksOf(state).values()], read, (repo, paths, commits) => { asked.push(['newer', paths, commits]); return newer.flatMap(split) })].sort(), asked }
-}
-const quote = (lines, excerpt, more = {}) => ({ id: 'E1', kind: 'file', path: 'a.yml', lines, excerpt, commit: 'c1', ...more }), hit = (line, text, more = {}) => ({ q: 'Q1', path: 'a.yml', line, text, by: ['S1'], ...more })
-
-test('the recorded lines are gathered by repository and file, and only those of files in a repository', () => {
-  const item = more => ({ id: 'E1', kind: 'file', path: 'a.yml', lines: [1, 1], excerpt: 'key: ****', commit: null, ...more }), files = marksOf({ ledger: { evidence: [item(), item({ id: 'E2', lines: [7, 7], excerpt: 'token: ****' }), item({ id: 'E3', repo: 'api' }), item({ id: 'E4', path: 'b.yml', excerpt: 'open' }), item({ id: 'E5', kind: 'log', path: 'inputs/a.log' }), { id: 'E6', kind: 'web', url: 'https://x.example', quote: '****' }, { id: 'E7', kind: 'commit', commit: 'c1' }], scans: [{ id: 'S1', commit: 'c2' }, { id: 'S2' }] },
-    hits: [{ path: 'a.yml', line: 9, text: '  "****"', by: ['S1', 'S2'], committed: true }, { path: 'a.yml', line: 10, text: 'open', by: ['S1'] }, { path: 'a.yml', line: 12, text: 'x ****', by: ['S1'] }], places: new Map([['E1', { state: 'moved', lines: [3, 3], path: 'c.yml' }], ['E2', { state: 'changed', lines: [4, 4] }]]) })
-  assert.deepEqual([...files.values()].map(({ repo, path, today, marks, shown }) => ({ repo, path, today: [...today], shown, marks: marks.map(({ line, n, today, versions }) => [line, n, today, versions]) })), [
-    { repo: '', path: 'a.yml', today: ['c.yml', 'a.yml'], shown: ['key: ****', 'token: ****', '  "****"', 'open', 'x ****'], marks: [['key: ****', 1, 3, []], ['token: ****', 7, undefined, []], ['"****"', 9, undefined, [{ commit: 'c2', path: 'a.yml', n: 9 }]], ['x ****', 12, undefined, [{ commit: 'c2', path: 'a.yml' }]]] }, { repo: 'api', path: 'a.yml', today: ['a.yml'], shown: ['key: ****'], marks: [['key: ****', 1, undefined, []]] }])
+test('a value is known again wherever it stands, and so is its line, but no word that merely stood beside a name', () => {
+  const memory = openMemory(), shown = text => cover(text, memory.spans(text))
+  memory.learn('a.yml', `  password: ${v(1)};`, '  password: ****'); assert.equal(shown(`dump db01 ${v(1)} --fast\nhttps://app:${v(1)}@db ${v(2)}\n${v(1)}${v(1)}`), `dump db01 **** --fast\nhttps://app:****@db ${v(2)}\n****`)
+  // A plain word says too little to be hidden everywhere. Its own line is another matter, at any place.
+  memory.learn('users.csv', 'bob,maplegate', 'bob,****'); assert.equal(shown('x\n  bob,maplegate\nmaplegate street\nbob,maplegate,1'), 'x\n  bob,****\nmaplegate street\nbob,maplegate,1')
+  const row = 'dump --password="$P" --charset=utf8mb4', mixture = ['Ab1Cd2', 'Ef3Gh4'].join(''); memory.learn('b.sh', row, row.replace('utf8mb4', '****'), row); assert.equal(shown(`${row}\nCHARSET=utf8mb4`), 'dump --password="$P" --charset=****\nCHARSET=utf8mb4')
+  memory.learn('c.sh', `${row} ${mixture}`, `${row} ****`, `${row} ${mixture}`); assert.equal(shown(`go ${mixture}`), 'go ****')
+  // Of an environment file only the secrets count, and none of its lines. What is shown in full teaches nothing.
+  memory.learn('settings.env', 'MODE=production', 'MODE=****'); memory.learn('settings.env', `API_KEY=${v(3)}`, 'API_KEY=****'); memory.learn('d', `open ${v(4)}`, `open ${v(4)}`); assert.equal(shown(`MODE=production ${v(3)} ${v(4)}`), `MODE=production **** ${v(4)}`)
+  // A remark behind the value, an address around it, and a value with a sign that ends it
+  for (const [n, text] of [[5, `${v(5)} # ours`], [6, `postgres://app:${v(6)}@db/shop`], [7, `${v(7)},`]]) { memory.learn('e.yml', `url: ${text}`, 'url: ****'); assert.ok(!shown(`go ${v(n)}!`).includes(v(n)), text) }
+  // The words of a longer value count for themselves: neither a plain one nor a variable is a secret.
+  memory.learn('f.yml', `password: sunflower ${v(8)}`, 'password: ****'); memory.learn('g.yml', `password: \${SOME_LONG_VALUE_1} ${v(9)}`, 'password: ****'); assert.equal(shown('sunflower oil, ${SOME_LONG_VALUE_1}'), 'sunflower oil, ${SOME_LONG_VALUE_1}')
+  // A line of the settings is no secret either, and neither are stars that somebody wrote, or two lines that do not belong together.
+  assert.equal(shown('MODE=production'), 'MODE=production'); const none = openMemory(); none.learn('a.md', 'Price: **** yen', 'Price: **** yen'); none.learn('a.md', 'one', 'two ****'); assert.ok(!none.isDirty)
 })
 
-test('a value is read from the line that was recorded, whatever stands in the file of today', () => {
-  // Another value stands behind the same words today, and one of two entries that look alike is gone.
-  const old = `db:\n  password: ${v(1)}\nmail:\n  password: ${v(2)}\n`
-  assert.deepEqual(known({ evidence: [quote([1, 4], 'db:\n  password: ****\nmail:\n  password: ****')], versions: { c1: { 'a.yml': old } }, today: { 'a.yml': `db:\n  password: ${v(3)}\n` } }), { values: [v(1), v(2)], asked: ['c1', 'c1'] })
-  assert.deepEqual(known({ hits: [hit(4, 'password: ****', { committed: true })], scans: [{ id: 'S1', commit: 'c1' }], versions: { c1: { 'a.yml': old } }, today: { 'a.yml': '' } }).values, [v(2)])
-  // A quoted change holds lines of two versions.
-  const change = quote(undefined, 'index 1..2\n@@ -2 +2 @@\n-  password: ****\n+  password: ****', { kind: 'commit' }); assert.deepEqual(known({ evidence: [change], versions: { c1: { 'a.yml': old }, 'c1^1': { 'a.yml': `db:\n  password: ${v(4)}\n` } } }).values, [v(1), v(4)])
-  // A remark behind the value, and an address around it
-  assert.deepEqual(known({ evidence: [quote([1, 1], 'password: ****')], versions: { c1: { 'a.yml': `password: ${v(1)} # ours` } } }).values, [v(1), `${v(1)} # ours`]); assert.ok(known({ evidence: [quote([1, 1], 'url: ****')], versions: { c1: { 'a.yml': `url: postgres://app:${v(1)}@db/shop` } } }).values.includes(v(1)))
-  // A plain word would block every mention of it, and a variable is no value.
-  assert.deepEqual(known({ evidence: [quote([1, 2], 'password: ****\nkey: ****')], versions: { c1: { 'a.yml': 'password: sesame\nkey: ${SOME_LONG_VALUE_1}' } } }).values, [])
-  // Stars that somebody wrote hide nothing. A file can be read in two ways, and the right one is not the first.
-  assert.deepEqual(known({ evidence: [quote([1, 3], 'a\n****\nfee: **** yen')], versions: { c1: { 'a.yml': 'a\n****\nfee: **** yen' } }, today: { 'a.yml': `a\n${v(1)}\nfee: ${v(2)} yen` } }), { values: [], asked: ['c1', 'c1'] })
-  assert.deepEqual(known({ evidence: [quote([1, 1], 'ｶﾅ use("****")')], versions: { c1: { 'a.yml': [`渦 use("${v(1)}")`, `ｶﾅ use("${v(1)}")`] } } }).values, [v(1)])
+test('the file keeps fingerprints only, which say nothing without their key', () => {
+  const memory = openMemory(); assert.ok(memory.isEmpty && !memory.isDirty); memory.learn('a.yml', `password: ${v(1)}`, 'password: ****'); memory.learn('a.yml', `password: ${pass}`, 'password: ****'); const seal = memory.seal('a line'), text = JSON.stringify(memory)
+  assert.ok(!/s3cret|Value1|correcthorse|password/.test(text)); assert.deepEqual([...memory.fresh], [v(1), pass]); assert.ok(!memory.isEmpty && memory.isDirty)
+  const again = openMemory(JSON.parse(text)), other = openMemory(); assert.equal(mask(`go ${v(1)} ${pass}`, { known: again }), 'go **** ****'); assert.deepEqual([again.isDirty, again.isEmpty, again.fresh.size], [false, false, 0]); again.learn('b', `x ${v(1)}`, 'x ****'); assert.equal(again.fresh.size, 0); assert.ok(again.isDirty)
+  assert.deepEqual([again.isSame(seal, 'a line'), again.isSame(seal, 'another'), other.isSame(seal, 'a line'), again.isSame(undefined, 'a line'), again.isMine(undefined)], [true, false, undefined, undefined, false]); assert.equal(other.spans(v(1)).length, 0)
+  other.learn('a.yml', `password: ${v(1)}`, 'password: ****'); assert.notDeepEqual(JSON.parse(JSON.stringify(other)).values, JSON.parse(text).values)
 })
 
-test('without that version a line that reads the same has to do, then the lines close to its place, then the files that came since', () => {
-  const loose = quote([2, 2], 'use("****", 5)', { commit: null }), at = (text, more) => known({ evidence: [loose], today: { 'a.yml': text }, ...more })
-  assert.deepEqual(at(`x\ny\nuse("${v(1)}", 5)`), { values: [v(1)], asked: ['today'] }); assert.deepEqual(at('x\nuse("plain", 5)').values, [])
-  // A version that is shorter than it was said to be
-  assert.deepEqual(known({ hits: [hit(9, 'use("****", 5)', { committed: true })], scans: [{ id: 'S1', commit: 'c1' }], versions: { c1: { 'a.yml': `use("${v(1)}", 5)` } }, today: {} }).values, [v(1)])
-  // The version of the last commit may hold the line, although the file held something else as well when it was searched.
-  assert.deepEqual(known({ hits: [hit(9, 'use("****", 5)')], scans: [{ id: 'S1', commit: 'c1' }], versions: { c1: { 'a.yml': `use("${v(1)}", 5)` } }, today: {} }).values, [v(1)])
-  // Edited behind the value, in front of it, or in the number of its name. A long word counts there as well.
-  assert.deepEqual([`use("${v(1)}", 6)`, `let a = use("${v(1)}")`, `use("${pass}", 6)`].map(row => at('x\n' + row).values), [[v(1)], [v(1)], [pass]]); assert.deepEqual(known({ evidence: [quote([1, 1], 'key a5 = "****"', { commit: null })], today: { 'a.yml': `key a6 = "${v(1)}"` } }).values, [v(1)])
-  assert.deepEqual(known({ evidence: [quote([1, 1], '- ****', { commit: null })], today: { 'a.yml': `# new\n- ${v(1)} // seen` } }).values, [v(1)])
-  // Far away it is another line, and what the ledger shows is no secret.
-  assert.deepEqual(at('x\n'.repeat(60) + `use("${v(1)}", 6)`).values, []); assert.deepEqual(at('x\n'.repeat(31) + `use("${v(1)}", 6)`).values, [v(1)]); assert.deepEqual(known({ evidence: [loose], hits: [hit(3, `use("${v(2)}", 7)`)], today: { 'a.yml': `x\nuse("${v(2)}", 8)` } }).values, [])
-  // A line that begins otherwise, and a plain word where the value was, are no answer. Then the files that came since are asked.
-  assert.deepEqual(known({ evidence: [quote([1, 1], '- ****', { commit: null })], today: { 'a.yml': `zz${v(2)}` } }).values, []); assert.deepEqual(at('x\nuse("sesame", 6)', { newer: [`use("${v(1)}", 5)`] }).values, [v(1)])
-  const moved = at('x', { newer: [`go\nuse("${v(1)}", 5)`, `use("${v(2)}", 6)`] }); assert.deepEqual(moved, { values: [v(1)], asked: ['today', ['newer', ['a.yml'], []]] }); assert.deepEqual(known({ evidence: [quote([1, 1], '- ****', { commit: null })], today: {}, newer: [`- ${v(1)}`] }), { values: [], asked: ['today'] })
+test('every place of a value is found, and no other one', () => {
+  let seed = 7; const random = n => { seed = (seed * 48271) % 2147483647; return seed % n }, pick = list => list[random(list.length)], word = (size, signs = 'abcXYZ019-_=/+.') => Array.from({ length: size }, () => pick([...signs])).join('')
+  let met = 0
+  for (let round = 0; round < 60; round++) {
+    const values = Array.from({ length: 1 + random(12) }, (_, i) => `k${i}Q` + word(6 + random(14)) + '7z'), memory = openMemory(); for (const value of values) memory.learn('a', 'key: ' + value, 'key: ****')
+    const kept = [...memory.fresh], text = Array.from({ length: 40 }, () => pick([word(random(9), 'abZ019-日ｶ😀é'), ' ', '\n', pick(values), pick(values).slice(1), pick(values).slice(0, -1)])).join(''), places = kept.flatMap(value => { const found = []; for (let at = text.indexOf(value); at >= 0; at = text.indexOf(value, at + 1)) found.push(`${at} ${at + value.length}`); return found })
+    met += places.length; assert.deepEqual([...new Set(memory.spans(text).map(place => place.join(' ')))].sort(), [...new Set(places)].sort())
+  }
+  assert.ok(met > 300, String(met))
+  // Many values of many lengths in a long text
+  const memory = openMemory(); for (let i = 0; i < 300; i++) memory.learn('a', `key: ${v(i)}${'x'.repeat(i % 20)}`, 'key: ****'); const long = 'const fee = (total, member) => member ? 0 : 550\n'.repeat(40000), started = Date.now(); assert.equal(memory.spans(long + v(120)).length, 1); assert.ok(Date.now() - started < 15000)
 })
 
 test('of an environment file only the secrets are kept, although all of it is hidden', () => {
@@ -104,22 +85,74 @@ test('of an environment file only the secrets are kept, although all of it is hi
   const mixture = ['Ab1Cd2', 'Ef3Gh4'].join(''), of = row => [...secretsIn([row])]
   for (const row of ['BUILD=' + mixture, `postgres://app:${mixture}@db/x`, `export API_KEY="${mixture}" # x`, `API_KEY=${mixture} # x`]) assert.deepEqual(of(row), [mixture], row)
   for (const row of ['BUILD=' + mixture.slice(1), 'BUILD=https://x.example/' + mixture, 'BUILD=' + mixture.toLowerCase(), 'BUILD=' + mixture.toUpperCase(), 'BUILD=AbCdEfGhIjKlMnOp', 'API_KEY=opensesame', 'API_KEY=${KEY_1234567890}']) assert.deepEqual(of(row), [], row)
-  const rows = text.split('\n').map((row, i) => hit(i + 1, row.replace(/=.*/, '=****'), { path: 'settings.env', committed: true })); assert.deepEqual(known({ hits: rows, scans: [{ id: 'S1', commit: 'c1' }], versions: { c1: { 'settings.env': text } } }), { values: [v(1), v(2), v(3)], asked: ['c1'] })
 })
 
 test('two versions of a file hide the same, and an ordinary line stays readable', () => {
-  const file = (rows, shown) => ({ rows, shown: [...shown], hidden: 0, secrets() { return this.rows.flatMap((row, i) => row === this.shown[i] ? [] : [v(1), v(2), 'sesame'].filter(value => row.includes(value) && !this.shown[i].includes(value))) }, cover(i, more) { const old = this.shown[i]; for (const [from, to] of more.toSorted((a, b) => b[0] - a[0])) this.shown[i] = this.shown[i].length === this.rows[i].length ? this.rows[i].slice(0, from) + '****' + this.rows[i].slice(to) : this.shown[i]; return this.shown[i] !== old } })
-  const stars = '/********/', before = file([`- ${v(1)}`, '- sesame', 'open("sesame")', stars], ['- ****', '- ****', 'open("sesame")', stars]), now = file([`go ${v(1)}`, '- sesame', 'sesame oil', "'sesame'", stars], [`go ${v(1)}`, '- sesame', 'sesame oil', "'sesame'", stars]); stayHidden(before, now, [])
+  const file = (rows, shown) => ({ rows, shown: [...shown], hidden: 0, values() { return this.rows.flatMap((row, i) => row === this.shown[i] ? [] : [v(1), v(2), 'sesame'].filter(value => row.includes(value) && !this.shown[i].includes(value))) }, cover(i, more) { const old = this.shown[i]; for (const [from, to] of more.toSorted((a, b) => b[0] - a[0])) this.shown[i] = this.shown[i].length === this.rows[i].length ? this.rows[i].slice(0, from) + '****' + this.rows[i].slice(to) : this.shown[i]; return this.shown[i] !== old } })
+  const stars = '/********/', before = file([`- ${v(1)}`, '- sesame', 'open("sesame")', stars], ['- ****', '- ****', 'open("sesame")', stars]), now = file([`go ${v(1)}`, '- sesame', 'sesame oil', "'sesame'", stars], [`go ${v(1)}`, '- sesame', 'sesame oil', "'sesame'", stars]); stayHidden(before, now)
   assert.deepEqual([before.shown, now.shown], [['- ****', '- ****', 'open("****")', stars], ['go ****', '- ****', 'sesame oil', "'****'", stars]])
-  // Without an earlier version the recorded line in its own place is hidden, also when its value is a plain word.
-  const mark = (line, n, today) => ({ line, n, today, versions: [] }), alone = file(['name sesame', 'name sesame', 'name other'], ['name sesame', 'name sesame', 'name other']); stayHidden(null, alone, [mark('name ****', 5, 2)]); assert.deepEqual(alone.shown, ['name sesame', 'name ****', 'name other']); stayHidden(null, alone, [mark('name ****', 1)]); assert.deepEqual(alone.shown, ['name ****', 'name ****', 'name other'])
-  const sure = file(['name sesame'], ['name sesame']); stayHidden(null, sure, [{ ...mark('name ****', 1), versions: [{ commit: 'c1', n: 1 }] }]); assert.deepEqual(sure.shown, ['name sesame'])
+  const alone = file([`go ${v(1)}`, `x ${v(1)}`], ['go ****', `x ${v(1)}`]); stayHidden(null, alone); assert.deepEqual(alone.shown, ['go ****', 'x ****'])
   // Across a change the same words lead to a value on the other side. Stars of the file itself lead nowhere.
   const a = file([`use("${v(1)}", 5)`, 'Price: ****', `go ${v(1)}`], [`use("${v(1)}", 5)`, 'Price: ****', `go ${v(1)}`]), b = file([`use("${v(2)}", 5)`, 'Price: offer-2026x', `go ${v(1)}`], ['use("****", 5)', 'Price: offer-2026x', `go ${v(1)}`]); acrossChanges(a, b, [[0, 2, 0, 2]])
   assert.deepEqual([a.shown, b.shown], [['use("****", 5)', 'Price: ****', 'go ****'], ['use("****", 5)', 'Price: offer-2026x', 'go ****']])
 })
 
 describe('hidden values and the commands', { concurrency: 6 }, () => {
+  test('what a quotation has hidden stays hidden without a commit, without the settings, and after the line was moved, changed or taken away', async context => {
+    const plain = realpathSync(mkdtempSync(join(tmpdir(), 'inv-plain-'))); context.after(() => rmSync(plain, { recursive: true, force: true, maxRetries: 10 }))
+    const word = ['Maple', 'gate77'].join(''), text = `use("${v(1)}", 5)\n- ${word}\nopen("zone12")\nopen("${v(2)}")\n`
+    for (const root of [project({ ...ignore, 'a.js': `// old\n${text}` }), project(ignore), plain]) {
+      put(root, env, `API_KEY=${v(1)}\nLIST_SECRET=${word}\nOPEN_TOKEN=${v(2)}\n`); put(root, 'a.js', text); const t = await open(root), look = async () => { const out = await t.do('history', '--since', 'E1') + await t.do('recheck') + await t.do('show') + all(t); for (const value of [v(1), v(2), word]) assert.ok(!out.includes(value), value); return out }
+      await t.add(notes({ evidence: [{ id: 'E1', path: 'a.js', lines: '1-4', expect: 'zone12', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'open(' }] })); assert.equal(t.ledger().evidence[0].excerpt, 'use("****", 5)\n- ****\nopen("zone12")\nopen("****")'); rmSync(join(root, env))
+      assert.match(await look(), /open\("zone12"\)/); put(root, 'a.js', 'x()\n'.repeat(50) + text); await look(); put(root, 'a.js', `x()\n${text.replace(', 5', ', 6').replace('- ', '* ')}`); await look(); put(root, 'a.js', 'use(process.env.API_KEY, 5)\n'); put(root, 'b.sh', `run ${v(2)} ${word}\n`)
+      await look(); await t.add({ evidence: [{ id: 'E2', path: 'b.sh', lines: 1, expect: 'run', fact: 'f' }] }); assert.match(await look(), /run \*{4} \*{4}/)
+    }
+  })
+
+  test('a value stays known however often its line is searched again, and when its version or its repository is gone', async () => {
+    const yml = n => `db:\n  password: ${v(n)}\n`, api = project({ 'conf.yml': yml(3) }), root = project({ 'conf.yml': yml(1), 'backup.sh': `dump db01 ${v(1)} ${v(2)} ${v(3)} --fast\n` }), t = await open(root), scans = [{ id: 'S1', q: 'Q1', find: 'password' }], look = async () => (await t.do('history', '--commit', git(root, 'rev-list', '--max-parents=0', 'HEAD'), '--path', 'backup.sh')).match(/^\+dump.+$/m)[0]
+    await t.add(notes({ repos: [{ name: 'api', root: api }], scans: [...scans, { id: 'S9', q: 'Q1', repo: 'api', find: 'password' }] })); assert.equal(await look(), `+dump db01 **** ${v(2)} **** --fast`)
+    // Another line in front, another search, another password under the same search
+    put(root, 'conf.yml', '# a\n# b\n' + yml(1)); commit(root, 'remarks'); await t.add({ scans: [{ id: 'S2', q: 'Q1', regex: 'pass.ord' }] }); assert.equal(await look(), `+dump db01 **** ${v(2)} **** --fast`)
+    put(root, 'conf.yml', yml(2)); commit(root, 'another password'); await t.add({ scans }); renameSync(api, api + '-gone'); assert.equal(await look(), '+dump db01 **** **** **** --fast'); assert.ok(!all(t).includes(v(1)))
+  })
+
+  test('the values in a long change are remembered, although only a part of it is quoted', async () => {
+    const line = n => `{"pad":"${'abc '.repeat(700)}","apiKey":"${v(n)}","limit":5000,"more":"${'def '.repeat(700)}"}\n`, root = project({ 'conf.json': line(1) }); put(root, 'conf.json', line(2)); const sha = commit(root, 'another key'), t = await open(root)
+    await t.add(notes({ evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'conf.json', expect: 'limit', fact: 'f' }] })); assert.match(t.ledger().evidence[0].excerpt, /"apiKey":"\*{4}"/); put(root, 'go.sh', `run ${v(1)} ${v(2)}\n`); await t.add({ scans: [{ id: 'S1', q: 'Q1', find: 'run ' }] }); assert.ok(!all(t).includes(v(1)) && !all(t).includes(v(2)))
+  })
+
+  test('a word that stands beside the name of a secret can be written and quoted, and is hidden only in that line', async () => {
+    const line = 'mysqldump -h db --password="$DB_PASSWORD" --default-character-set=utf8mb4 shop', root = project({ 'dump.sh': line + '\n', 'schema.sql': 'create table a (b int) CHARSET=utf8mb4;\n' }), t = await open(root)
+    await t.add(notes({ scans: [{ id: 'S1', q: 'Q1', find: 'DB_PASSWORD' }] })); assert.ok(all(t).includes('--default-character-set=****'))
+    await t.add({ evidence: [{ id: 'E1', path: 'schema.sql', lines: 1, expect: 'utf8mb4', fact: 'The tables use utf8mb4' }], claims: [{ id: 'C1', q: 'Q1', text: 'The tables use utf8mb4', supports: ['E1'] }] }); assert.equal(t.ledger().evidence[0].excerpt, 'create table a (b int) CHARSET=utf8mb4;')
+  })
+
+  test('what was recorded before anybody knew better is hidden as well, in the same request and in earlier ones', async () => {
+    const root = project({ 'a/backup.sh': `dump db01 ${v(1)} --fast\n`, 'conf.yml': `password: ${v(1)}\n`, 'b.sh': `run ${v(2)}\n` }), t = await open(root), quote = (id, path, expect) => ({ id, path, lines: 1, expect, fact: 'f' })
+    assert.match(await t.add(notes({ evidence: [quote('E1', 'a/backup.sh', 'dump'), quote('E2', 'conf.yml', 'password')], scans: [{ id: 'S1', q: 'Q1', find: 'dump' }] })), /^a value that is hidden now also stood in E1, and is hidden there as well$/m); assert.ok(!all(t).includes(v(1))); assert.equal(t.ledger().evidence[0].excerpt, 'dump db01 **** --fast'); assert.match(await t.do('recheck'), /^nothing changed$/m)
+    // A sentence, a search and a draft for outside that were written before
+    await t.add({ evidence: [quote('E3', 'b.sh', 'run')], scans: [{ id: 'S2', q: 'Q1', find: v(2) }], questions: [{ id: 'Q1', answer: 'C1', plain: `It goes to ${v(2)}` }], claims: [{ id: 'C1', q: 'Q1', text: `It goes to ${v(2)}`, supports: ['E3'] }] }); assert.ok(all(t).includes(v(2)))
+    put(root, 'late.yml', `password: ${v(2)}\n`); assert.match(await t.add({ evidence: [quote('E4', 'late.yml', 'password')] }), /^a value that is hidden now also stood in Q1, C1, E3, S2, and is hidden there as well$/m); assert.ok(!all(t).includes(v(2)))
+    put(root, 'b.sh', `run ${v(4)}\n`); assert.match(await t.do('recheck'), /^E3 changed: b\.sh:1 \(a hidden value changed\)$/m); put(root, 'b.sh', `run ${v(2)}\n`); assert.doesNotMatch(await t.do('recheck'), /^E3/m)
+    assert.match(await t.do('recheck'), /^S2 failed: its words held a value that is hidden by now, so they are gone\. Search for the name of its key under a new ID$/m);
+    const u = await open(root), answer = { questions: [{ ...Q[0], answer: 'C1', plain: `It runs with ${v(2)}` }], claims: [{ id: 'C1', q: 'Q1', text: 'It runs', supports: ['E3'] }], gaps: [{ q: 'Q1', text: 'Not reviewed', needs: 'a review', effect: 'It may be another one' }] }; await u.add(notes({ ...answer, evidence: [quote('E3', 'b.sh', 'run')] })); await u.do('report', '--for', 'external'); assert.ok(u.read('report-external.md').includes(v(2)))
+    await u.add({ evidence: [quote('E4', 'late.yml', 'password')] }); await u.do('report', '--for', 'external'); assert.ok(!u.read('report-external.md').includes(v(2)))
+    // The settings of today are asked at every way out, whatever the ledger holds.
+    await t.add({ claims: [{ id: 'C2', q: 'Q1', text: `Later it goes to ${v(5)}`, supports: ['E3'] }] }); put(root, env, `API_KEY=${v(5)}\n`); const out = await t.do('show') + await t.do('recheck') + await t.do('brief', '--for', 'claim-refuter', '--targets', 'C2'); assert.ok(!out.includes(v(5))); await t.do('report'); assert.ok(!t.read('report.md').includes(v(5))); assert.ok(!t.read('workspace/brief-B1.md').includes(v(5)))
+    // The next request, whatever it is about, takes it out of the ledger as well, and then it stays known without the settings.
+    assert.match(await t.add({ next: [{ text: 'Ask the owner' }] }), /^a value that is hidden now also stood in C2, and is hidden there as well$/m); assert.ok(!all(t).includes(v(5))); rmSync(join(root, env)); await t.reject(/claims\[0\]\.text: looks like a secret value/, { claims: [{ id: 'C3', q: 'Q1', text: `Now ${v(5)}`, supports: ['E3'] }] })
+  })
+
+  test('the fingerprints lie beside the task folders, go on to a follow-up, and are missed where they are not', async () => {
+    const root = project({ 'conf.yml': `password: ${v(1)}\n`, 'b.sh': `go ${v(1)}\n` }), t = await open(root); assert.ok(!existsSync(memoryOf(t))); await t.add(notes({ evidence: [{ id: 'E1', path: 'conf.yml', lines: 1, expect: 'password', fact: 'f' }] }))
+    const none = await open(root); await none.add(notes({ evidence: [{ id: 'E1', path: 'docs/spec.md', lines: 1, expect: 'free', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'free' }] })); await none.do('recheck'); await none.do('report'); assert.ok(!existsSync(memoryOf(none)))
+    assert.ok(!readFileSync(memoryOf(t), 'utf8').includes(v(1))); assert.ok(!readdirSync(t.dir, { recursive: true }).some(name => /fingerprint/.test(name))); rmSync(join(root, 'conf.yml')); const later = await open(root, '--previous', t.task); assert.match(await later.do('history', '--commit', 'HEAD', '--path', 'b.sh'), /^\+go \*{4}$/m)
+    writeFileSync(memoryOf(t), '{'); await t.refuse(/\.json cannot be read\. It tells what must stay hidden\. Restore it, or delete it when it is lost for good/, 'show'); handOn(t); const missed = /^what this ledger has hidden is remembered only where it was recorded \(\.agent\/\.local\/work\/\.fingerprints\/\S+\.json there\)\./m; for (const operation of ['show', 'recheck']) assert.match(await t.do(operation), missed)
+    // What is recorded here from now on is remembered here. The rest is still missed.
+    put(root, 'here.yml', `password: ${v(6)}\n`); await t.add({ evidence: [{ id: 'E2', path: 'here.yml', lines: 1, expect: 'password', fact: 'f' }] }); assert.match(await t.do('show'), missed); assert.equal(t.ledger().keys.length, 2)
+  })
+
   test('a repository that is registered together with its first quotation hides the values of its own settings', async () => {
     const api = project({ ...ignore, 'src/a.txt': 'x\n' }), root = project(), t = await open(root), repos = [{ name: 'api', root: api }]; put(api, env, `KEY_1=${v(1)}\n`); put(api, 'src/a.txt', `use("${v(1)}", 5)\n`); commit(api, 'use')
     const quoted = { id: 'E1', repo: 'api', path: 'src/a.txt', lines: 1, expect: 'use(', fact: 'f' }; await t.reject(/evidence\[0\]\.fact: looks like a secret value/, notes({ repos, evidence: [{ ...quoted, fact: `It is ${v(1)}` }] })); assert.ok(!all(t).includes(v(1)))
@@ -142,7 +175,7 @@ describe('hidden values and the commands', { concurrency: 6 }, () => {
 
   test('a search meets hidden values before the first commit, and a word that only the heading of a table makes a secret', async () => {
     const root = sandbox('inv-'); git(root, 'init', '-q', '-b', 'main'); put(root, '.gitignore', '/.agent/.local/\n'); for (let i = 0; i < 6; i++) put(root, `c${i}.yml`, `password: ${v(i)}\n`); put(root, 'users.csv', `name,password\nbob,${v(9)}\n`)
-    const t = await open(root); assert.match(await t.add(notes({ scans: [{ id: 'S1', q: 'Q1', find: 'password' }] })), /^S1 7 hit\(s\)/m); await t.reject(/scans\[0\]: the search words hold a value that is hidden as a secret \(users\.csv:2\)/, { scans: [{ id: 'S2', q: 'Q1', find: v(9) }] }); assert.match(await t.do('recheck'), /^S1 finds lines in 7 file\(s\) with hidden values, and nobody can tell/m)
+    const t = await open(root); assert.match(await t.add(notes({ scans: [{ id: 'S1', q: 'Q1', find: 'password' }] })), /^S1 7 hit\(s\)/m); await t.reject(/scans\[0\]: the search words hold a value that is hidden as a secret \(users\.csv:2\)/, { scans: [{ id: 'S2', q: 'Q1', find: v(9) }] }); assert.match(await t.do('recheck'), /^nothing changed$/m); handOn(t); assert.match(await t.do('recheck'), /^S1 finds lines in 7 file\(s\) with hidden values, and nobody can tell/m)
   })
 
   test('a line keeps its verdict when more is known as a secret than at that time', async () => {

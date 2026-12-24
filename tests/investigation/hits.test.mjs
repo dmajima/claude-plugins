@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { align, lastRead, mergeHits } from '../../plugins/investigation/references/scripts/ledger/hits.mjs'
+import { align, mergeHits, pastOf } from '../../plugins/investigation/references/scripts/ledger/hits.mjs'
 import { READING } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
-import { commit, open, project, put, result } from './helper.mjs'
+import { commit, handOn, open, project, put, result } from './helper.mjs'
 
 const v = n => ['s3cr', 'etValue', n].join(''), yml = value => `db:\n  user: shop\n  password: ${value}\n  pool: 5\n`
 const many = n => Array.from({ length: n }, (_, i) => `"option${i}":"value${i}"`).join(',')
@@ -21,7 +21,7 @@ async function confirmed(root, scans, label) {
 }
 
 test('lines are matched by their numbers, by their words, and among equal ones by their place and order', () => {
-  const stamp = READING + ':', row = (line, text, more) => ({ path: 'a', line, text, raw: text, ...more }), past = lastRead(), show = ({ pairs, unclear }) => [[...pairs].map(([now, old]) => `${old.line}>${now.line}`), [...unclear].map(now => now.line)]
+  const stamp = READING + ':', row = (line, text, more) => ({ path: 'a', line, text, raw: text, ...more }), past = pastOf(), show = ({ pairs, unclear }) => [[...pairs].map(([now, old]) => `${old.line}>${now.line}`), [...unclear].map(now => now.line)]
   const same = { file: stamp + 'x' }, a = { scope: stamp + 'a' }, b = { scope: stamp + 'b' }
   // In the same file only the number counts, however equal the words are.
   assert.deepEqual(show(align([row(2, 'x', same), row(7, 'x', same)], [row(7, 'x', same), row(9, 'x', same)], past)), [['7>7'], []])
@@ -58,8 +58,8 @@ describe('hits', { concurrency: 8 }, () => {
     const root = project({ 'app.yml': yml(v(1)) }), scans = [search('S1', 'password'), search('S2', 'passwd')], t = await confirmed(root, scans, 'plain text')
     for (const value of ['${DB_PASSWORD}', v(2)]) { put(root, 'app.yml', yml(value)); const out = await t.do('recheck'); assert.match(out, /^S1 1 -> 1 hit\(s\)\n {2}~ app\.yml:3 password: .+ \(a hidden value in it changed\)\nC1 needs another look: S1 changed$/m); assert.match(out, /^Q1 partial likely against/m); assert.ok(!out.includes(v(2))) }
     commit(root, 'another password'); assert.match(await t.add({ scans }), /^S1 1 hit\(s\), \d+ file\(s\) searched, 1 new$/m)
-    // Never committed, so nobody can tell more than that it is shown in another way.
-    const loose = project(); put(loose, 'new.yml', yml(v(1))); const u = await open(loose); await u.add(notes({ scans })); put(loose, 'new.yml', yml('${DB_PASSWORD}')); assert.match(await u.do('recheck'), /^ {2}~ new\.yml:3 password: \$\{DB_PASSWORD\} \(its hidden part cannot be compared\)$/m)
+    // Never committed. Handed on, nobody can tell more than that it is shown in another way.
+    const loose = project(); put(loose, 'new.yml', yml(v(1))); const u = await open(loose); await u.add(notes({ scans })); put(loose, 'new.yml', yml(v(2))); assert.match(await u.do('recheck'), /^ {2}~ new\.yml:3 password: \*{4} \(a hidden value in it changed\)$/m); put(loose, 'new.yml', yml('${DB_PASSWORD}')); handOn(u); assert.match(await u.do('recheck'), /^ {2}~ new\.yml:3 password: \$\{DB_PASSWORD\} \(its hidden part cannot be compared\)$/m)
   })
 
   test('another search changes neither what a reviewer has seen nor what was compared', async () => {

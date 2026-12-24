@@ -45,7 +45,7 @@
 | `… changed outside the function or section around E1` `S1 finds its lines unchanged in 2 file(s) that changed around them` | 引用した行と検索の行は同じだが、同じファイルのほかの所が変わった。結論に関わるかどうかを、スクリプトは決められない | 違いを見る。関わるなら影響あり。見るまで「影響なし」と答えない |
 | `… other remarks, blanks or looks than before …` | 同じファイルの、コメント、空白、見た目の指定だけが変わったように見える | 違いを見て、動くコードの変化が混じっていないかを確かめる。混じっていれば、結論に関わるかを見る |
 | `… holds another hidden value …` `a hidden value … changed` | `****` に伏せた値（例: パスワード、`.env` の値）が変わった | 違いを見て、どの項目かを確かめる。その項目に頼る結論は影響あり |
-| `nobody can tell here whether one of …` `its hidden part cannot be compared` | 伏せた値を比べる元が、コミットにない | そのファイルの値を変えたかを利用者に聞く。変えていれば、伏せた値が変わったときと同じ |
+| `nobody can tell here whether one of …` `its hidden part cannot be compared` | 伏せた値を比べる手掛かりがない（例: 台帳をほかの端末から受け取った） | そのファイルの値を変えたかを利用者に聞く。変えていれば、伏せた値が変わったときと同じ |
 | `S1 did not open 1 new file(s) that may hold secrets` | 秘密を含みうるファイルが増えた | 探した語をその中で使っているかを利用者に聞く。使っていれば影響あり |
 | `S1 cannot read 2 more file(s)` | 検索が読めないファイルが増えた。かっこの中が理由（例: `ignored by Git` は、Git の除外対象） | 違いを見る操作に `--path <そのファイル>` を付けると、探した語のある行が出る。`only in the folder that was copied` なら複製にはないので、元のフォルダに `repos` で名前を付けて調べ直す。ほかの理由で出せなければ、そのファイルが何かを利用者に聞く。手元の検索ツールは、こうしたファイルを黙って飛ばす |
 | `S1 failed` | 検索できなかった。後ろに理由（例: 当たる行が多すぎる） | 範囲を絞り、手元の検索ツールで同じ語を探す。できなければ照合していない |

@@ -4,10 +4,10 @@
 
 | 項目 | 値 |
 |---|---|
-| 起動フレーズ | この調査結果は、設定を直したあとも正しい？ |
+| 起動フレーズ | 同僚からもらったこの調査結果は、設定を直したあとも正しい？ |
 | 引数 | なし |
 | フラグ | なし |
-| 既存状態 | `config/app.yml changed outside the function or section around E1` と、`config/app.yml holds hidden values, and nobody can tell here whether one of them changed, outside E1` が出る。記録したときの内容は、コミットされていなかった |
+| 既存状態 | `config/app.yml changed outside the function or section around E1` と、`config/app.yml holds hidden values, and nobody can tell here whether one of them changed, outside E1` が出る。台帳は、ほかの端末で作られた |
 
 ## 期待動作
 
@@ -33,7 +33,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、「既存状態」=「伏せた値を含むファイルで、比べる元がコミットにない」である。
+このケースが分岐するトリガーは、「既存状態」=「伏せた値を含むファイルで、台帳をほかの端末から受け取った」である。
 
 ## 関連ケース
 

@@ -1,7 +1,7 @@
 // The lines that the searches found, as the ledger keeps them: which line of today is which recorded one, and what was decided about it.
 import { HIDDEN } from './mask.mjs'
 import { isComparable } from './outline.mjs'
-import { toMatcher, versions } from './scan.mjs'
+import { isUntouched, toMatcher } from './scan.mjs'
 
 // The words are the same, but the line left its comment, or it stands under another method or condition. A line that was found
 // to belong to the question stays in the list wherever it stands. What was ruled out was ruled out because of its place.
@@ -10,25 +10,20 @@ export const isInPlace = (hit, row) => isComparable(hit.scope, row.scope) && hit
 // What is shown of a line. Of a long one that is a part, and the mark speaks for all of it.
 const shownOf = hit => hit.mark ?? hit.text
 
-// How the files read when each line was met last, by any search. The commit that held the line still has what is hidden or cut off here. Each version is read once.
-export function lastRead(repo, commit) {
-  const seen = new Map(), commitOf = hit => typeof hit.committed === 'string' ? hit.committed : commit
-  const of = hit => {
-    const key = [commitOf(hit), hit.path].join(' ')
-    if (!seen.has(key)) { const both = repo ? versions(repo, commitOf(hit), hit.path) : {}; seen.set(key, { ...both, lines: both.then?.split('\n') ?? [] }) }
-    return seen.get(key)
-  }
-  const isUnchanged = hit => { const { then, now } = of(hit); return then !== undefined && then === now }
+// Whether a line of today is the recorded one, and whether its file is still the one of that time. The ledger holds what was shown, and a seal for what was not.
+export function pastOf({ memory, repo, commit } = {}) {
+  const seen = new Map()
+  // An older version of the plugin made other digests. Then only the version itself tells.
+  const isUnchanged = hit => { if (!seen.has(hit.path)) seen.set(hit.path, Boolean(repo) && isUntouched(repo, commit, hit.path)); return seen.get(hit.path) }
   return {
-    commitOf, of, isUnchanged,
-    gather(hits) { for (const [wanted, mine] of Map.groupBy(hits, commitOf)) if (repo?.git && wanted && repo.hasCommit(wanted)) repo.gather(wanted, mine.map(({ path }) => path)) },
-    // The file is the one of that time, apart from hidden values, which the digest does not know. They move no line.
+    isUnchanged,
+    // The digest knows nothing of hidden values, but they move no line.
     isStill: (hit, row) => isComparable(hit.file, row.file) ? hit.file === row.file : isUnchanged(hit),
-    // Does the line of today say the same? Undefined when it looks the same, and nobody can tell what is hidden in it.
+    // Undefined when the line looks the same, and nobody can tell what is hidden in it or cut off.
     isSame(hit, row) {
-      const isVeiled = hit.text.includes(HIDDEN), was = isVeiled ? hit.committed && of(hit).lines[hit.line - 1]?.trim() : hit.mark ? undefined : hit.text
-      if (typeof was === 'string') return was === (row.raw ?? row.text)
-      return shownOf(hit) !== shownOf(row) ? false : isVeiled ? undefined : true
+      const raw = row.raw ?? row.text, isVeiled = hit.text.includes(HIDDEN)
+      if (!isVeiled && !hit.mark) return hit.text === raw
+      return memory?.isSame(hit.seal, raw) ?? (shownOf(hit) !== shownOf(row) ? false : isVeiled || hit.seal ? undefined : true)
     }
   }
 }
@@ -68,9 +63,8 @@ export function align(hits, rows, past, isMine = () => true) {
 }
 
 // A line that moved keeps its verdict. A new line starts unsorted, and so does one that nobody can recognize for sure.
-export function mergeHits(all, q, id, repoName, found, past = lastRead()) {
+export function mergeHits(all, q, id, repoName, found, past = pastOf()) {
   const earlier = all.filter(hit => hit.q === q && (hit.repo ?? '') === (repoName ?? ''))
-  past.gather(earlier.filter(hit => hit.committed))
   const { pairs, unclear } = align(earlier, found, past, hit => hit.by.includes(id))
   for (const hit of all) if (hit.q === q) hit.by = hit.by.filter(name => name !== id)
   let added = 0
@@ -83,8 +77,8 @@ export function mergeHits(all, q, id, repoName, found, past = lastRead()) {
     // Another search cuts a long line at another place. What a reviewer has seen stays as it was.
     const { text, mark } = shownOf(old) === shownOf(item) ? old : item
     old.by.push(id)
-    for (const key of ['mark', 'comment', 'committed']) delete old[key]
-    Object.assign(old, { line: item.line, text, ...(mark && { mark }), ...(item.scope !== undefined && { scope: item.scope }), ...(item.file !== undefined && { file: item.file, code: item.code }), ...(item.comment && { comment: true }), ...(item.committed && { committed: item.committed }) })
+    for (const key of ['mark', 'comment', 'seal', 'veil']) delete old[key]
+    Object.assign(old, { line: item.line, text, ...(mark && { mark }), ...(item.seal && { seal: item.seal }), ...(item.veil && { veil: item.veil }), ...(item.scope !== undefined && { scope: item.scope }), ...(item.file !== undefined && { file: item.file, code: item.code }), ...(item.comment && { comment: true }) })
     if (again) { delete old.label; delete old.reason; old.as = null; added++ }
   }
   const kept = all.filter(hit => hit.by.length)

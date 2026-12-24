@@ -9,12 +9,13 @@ import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { lineOf } from '../../plugins/investigation/references/scripts/ledger/change.mjs'
 import { openRepository } from '../../plugins/investigation/references/scripts/ledger/git.mjs'
-import { base, commit, fails, fee, git, ok, open, project, put, q, result, source } from './helper.mjs'
+import { READING } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
+import { base, commit, fails, fee, git, handOn, ok, open, project, put, q, result, source } from './helper.mjs'
 
 // Give the hits of a ledger the form that an older version of the plugin wrote: digests of another reading, and none of the program alone.
 const sum = text => createHash('sha256').update(text).digest('hex')
 function age(t, reading) {
-  const rows = readFileSync(join(t.dir, t.ledger().hits), 'utf8').replace(/"(scope|file)":"7:/g, `"$1":"${reading}:`).replace(/,"code":"[^"]*"/g, ''), hits = `hits-${sum(rows).slice(0, 12)}.jsonl`
+  const rows = readFileSync(join(t.dir, t.ledger().hits), 'utf8').replace(new RegExp(`"(scope|file)":"${READING}:`, 'g'), `"$1":"${reading}:`).replace(/,"code":"[^"]*"/g, ''), hits = `hits-${sum(rows).slice(0, 12)}.jsonl`
   writeFileSync(join(t.dir, hits), rows); rewrite(t, ledger => { ledger.hits = hits })
 }
 function rewrite(t, change) {
@@ -130,10 +131,11 @@ describe('recheck', { concurrency: 8 }, () => {
     put(root, 'note.cs', files['note.cs'].replace('****', '#'))
     const out = await t.do('recheck')
     for (const line of [/^E1 changed: fee\.py:2-3 \(the indentation changed\)$/m, /^E2 changed: fee\.js:2 \(it is inside a comment now\)$/m, /^E3 changed: app\.yml:2 \(a hidden value changed\)$/m, /^E4 changed: api\.js:1$/m, /^E5 changed: note\.cs:1 \(a hidden value changed\)$/m]) assert.match(out, line)
-    // Without a recorded version there is nothing to compare a hidden value with, and the result says so.
+    // No commit holds this one. The seal tells whether it changed, and where nobody can read the seal, the result says so.
     put(root, 'local.yml', 'password: local-value-1\n')
     await t.add({ evidence: [{ id: 'E6', path: 'local.yml', lines: 1, expect: 'password', fact: 'f' }] })
-    assert.match(await t.do('recheck'), /^E6 same: local\.yml:1 \(its hidden part cannot be compared\)$/m)
+    assert.doesNotMatch(await t.do('recheck'), /^E6/m); put(root, 'local.yml', 'password: local-value-2\n'); assert.match(await t.do('recheck'), /^E6 changed: local\.yml:1 \(a hidden value changed\)$/m)
+    handOn(t); for (const n of [1, 2]) { put(root, 'local.yml', `password: local-value-${n}\n`); assert.match(await t.do('recheck'), /^E6 same: local\.yml:1 \(its hidden part cannot be compared\)$/m) }
   })
 
   test('a commit counts while its change is in the file', async () => {
@@ -441,7 +443,7 @@ describe('recheck', { concurrency: 8 }, () => {
   test('a version that was searched without being committed is not taken for the committed one, and a renamed file is still compared', async () => {
     const value = n => ['s3cr', 'etValue', n].join(''), text = (n, extra = '') => `export const conf = {\n  apiKey: "${value(n)}",\n  a: 1,\n  b: 1,\n  c: 1,\n  d: 1,\n  limit: 5000\n}\n${extra}`, root = project({ 'conf.js': text(1) }); put(root, 'conf.js', text(2)); const t = await open(root)
     await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], scans: [{ id: 'S1', q: 'Q1', find: 'limit' }] }); put(root, 'conf.js', text(1))
-    assert.match(await t.do('recheck'), /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell here whether one of the values changed: conf\.js$/m)
+    assert.match(await t.do('recheck'), /^S1 finds its lines unchanged in 1 file\(s\) that changed around them: conf\.js$/m)
     assert.match(await t.do('history', '--since', 'S1', '--path', 'conf.js'), /^Whatever was not committed when S1 was recorded is shown here as well\nrecorded in S1:\n {6}7 limit: 5000\nnothing in it is different from \w{10}\. Whatever was not committed then is gone$/m)
     // The commit names the file as it was called then. The ledger remembers what it was called when it was quoted.
     put(root, 'conf.js', text(1).replace('5000', '6000')); const sha = commit(root, 'raise'); git(root, 'mv', 'conf.js', 'settings.js'); commit(root, 'rename'); await t.add({ evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'conf.js', expect: 'limit: 6000', fact: 'f' }] })
@@ -469,7 +471,7 @@ describe('recheck', { concurrency: 8 }, () => {
 
   test('a remark that changed beside values that nobody can compare is told by every command', async () => {
     const value = ['s3cr', 'etValue'].join(''), text = remark => `// ${remark}\nexport const conf = {\n  apiKey: "${value}"\n}\nexport function fee(total) {\n  return total >= 5000 ? 0 : 550\n}\n`, root = project(); put(root, 'conf.js', text('old')); const t = await open(root)
-    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'conf.js', lines: 6, expect: '5000', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'total >=' }] })
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'conf.js', lines: 6, expect: '5000', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'total >=' }] }); handOn(t)
     const told = [/^conf\.js has other remarks, blanks or looks than before, as far as anybody can tell, outside E1$/m, /^S1 finds its lines unchanged in 1 file\(s\) with other remarks, blanks or looks than before, as far as anybody can tell: conf\.js$/m], unsure = [/^conf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1$/m, /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell here whether one of the values changed: conf\.js$/m]
     let out = await t.do('recheck'); for (const pattern of unsure) assert.match(out, pattern); for (const pattern of told) assert.doesNotMatch(out, pattern); assert.doesNotMatch(await t.do('show'), told[0])
     put(root, 'conf.js', text('new')); out = await t.do('recheck'); for (const pattern of [...told, ...unsure]) assert.match(out, pattern); assert.match(await t.do('show'), told[0]); out = await t.do('report'); for (const pattern of told) assert.match(out, pattern); for (const pattern of unsure) assert.doesNotMatch(out, pattern)
@@ -507,13 +509,15 @@ describe('recheck', { concurrency: 8 }, () => {
     // The same search, added again, still knows the version. A line that also went to another place is named once.
     put(root, 'conf.js', text(1, 1)); await t.add({ scans: [{ id: 'S1', q: 'Q1', find: 'apiKey' }], sort: [{ q: 'Q1', match: '**', as: 'out', reason: 'a setting' }] }); put(root, 'conf.js', text(2, 1)); assert.match(await t.do('recheck'), /^ {2}~ conf\.js:2 .+ \(a hidden value in it changed\)$/m)
     put(root, 'conf.js', text(2, 1).replace('conf =', 'settings =')); out = await t.do('recheck'); assert.equal(out.match(/^ {2}~ conf\.js:2 /gm).length, 1); put(root, 'conf.js', text(2, 1))
-    // Searched before it was committed: nobody can tell what stood there, and nobody claims to know.
+    // Searched before it was committed, and handed on: nobody can tell what stood there, and nobody claims to know.
     const later = await open(root); await later.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Where?' }], evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'conf.js', expect: 'limit: 5000', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'apiKey' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }] })
+    assert.match(await later.do('recheck'), /^nothing changed$/m); put(root, 'conf.js', text(3, 1)); out = await later.do('recheck'); assert.match(out, /^conf\.js holds another hidden value than before, outside E1$/m); assert.match(out, /^ {2}~ conf\.js:2 .+ \(a hidden value in it changed\)$/m); handOn(later)
     for (const now of [text(2, 1), text(3, 1)]) { put(root, 'conf.js', now); out = await later.do('recheck'); assert.match(out, /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell here whether one of the values changed: conf\.js$/m); assert.match(out, /^conf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1$/m); assert.doesNotMatch(out, /needs another look/) }
     put(root, 'conf.js', text(3, 1).replace('c: 3', 'c: 4')); out = await later.do('recheck'); assert.match(out, /^S1 finds its lines unchanged in 1 file\(s\) that changed around them: conf\.js\nS1 finds lines in 1 file\(s\) with hidden values, and nobody can tell here whether one of the values changed: conf\.js$/m); put(root, 'conf.js', text(2, 1))
-    await later.add({ scans: [{ id: 'S1', q: 'Q1', find: 'apiKey' }] }); assert.match(await later.do('recheck'), /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell/m)
+    // Searched again on that machine, the line has a seal of its own there. The quotation still has the old one.
+    await later.add({ scans: [{ id: 'S1', q: 'Q1', find: 'apiKey' }] }); out = await later.do('recheck'); assert.doesNotMatch(out, /^S1/m); assert.match(out, /^conf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1$/m)
     // A file that no commit holds
-    put(root, 'more.js', `const more = { apiKey: "${value(4)}" }\n`); await later.add({ scans: [{ id: 'S2', q: 'Q1', find: 'const more' }], sort: [{ q: 'Q1', match: 'more.js', as: 'in', label: 'use' }] }); assert.match(await later.do('recheck'), /^S2 finds lines in 1 file\(s\) with hidden values, .+: more\.js$/m)
+    put(root, 'more.js', `const more = { apiKey: "${value(4)}" }\n`); await later.add({ scans: [{ id: 'S2', q: 'Q1', find: 'const more' }], sort: [{ q: 'Q1', match: 'more.js', as: 'in', label: 'use' }] }); assert.doesNotMatch(await later.do('recheck'), /^S2/m); put(root, 'more.js', `const more = { apiKey: "${value(5)}" }\n`); assert.match(await later.do('recheck'), /^ {2}~ more\.js:1 .+ \(a hidden value in it changed\)$/m); handOn(later); assert.match(await later.do('recheck'), /^S2 finds lines in 1 file\(s\) with hidden values, .+: more\.js$/m)
     assert.match(await later.do('show'), /^Q1 /m)
   })
 
@@ -523,7 +527,7 @@ describe('recheck', { concurrency: 8 }, () => {
     git(root, 'commit', '-q', '--amend', '-m', 'again'); git(root, 'reflog', 'expire', '--expire=now', '--all'); git(root, 'gc', '-q', '--prune=now'); put(other, 'conf.js', files['conf.js'] + 'log(1)\n')
     // Only a copy can be taken again.
     assert.match(await t.do('history', '--since', 'E1'), /^conf\.js: the version that E1 saw \(\w{10}\) is not here any more\nrecorded in E1:\n {6}5 {3}return 550\nthe file as it is now:\n@@ line 1\n[^]*\n {6}2 {3}apiKey: "\*{4}"\n/)
-    const out = await t.do('recheck'); assert.match(out, /^conf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1$/m); assert.match(out, /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell/m); assert.match(out, /^api conf\.js changed outside the function or section around E2$/m)
+    assert.doesNotMatch(await t.do('recheck'), /^conf\.js|^S1/m); handOn(t); const out = await t.do('recheck'); assert.match(out, /^conf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1$/m); assert.match(out, /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell/m); assert.match(out, /^api conf\.js changed outside the function or section around E2$/m)
   })
 
   test('an answer that rests on the earlier wording of a claim is affected as well', async () => {
@@ -570,7 +574,8 @@ describe('recheck', { concurrency: 8 }, () => {
     const value = ['s3cr', 'etValue'].join(''), text = 'const conf = {\n  apiKey: "' + value + '"\n}\nfunction fee(total) {\n  audit(total)\n  return total >= 5000 ? 0 : 550\n}\n'; put(root, 'conf.js', text)
     const t = await open(root), look = async now => { put(root, 'conf.js', now); return t.do('recheck') }; assert.match(t.out, /^base none \(not a Git repository\)$/m)
     await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'Free from?', answer: 'C1' }], evidence: [{ id: 'E1', path: 'conf.js', lines: 6, expect: '5000', fact: 'free from 5000' }], scans: [{ id: 'S1', q: 'Q1', find: 'apiKey' }], sort: [{ q: 'Q1', match: '**', as: 'out', reason: 'a setting' }], claims: [{ id: 'C1', q: 'Q1', text: 'Free from 5000', supports: ['E1'] }] })
-    // Without a version to compare with, nobody can tell whether a hidden value is the same.
+    // Handed on, and without a version to compare with, nobody can tell whether a hidden value is the same.
+    assert.match(await look(text), /^nothing changed$/m); assert.match(await look(text.replace(value, value + 9)), /^conf\.js holds another hidden value than before, outside E1$/m); handOn(t)
     const same = await look(text); assert.match(same, /^conf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1$/m); assert.match(same, /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell here/m); assert.match(same, /^no claim is affected/m)
     const beside = await look(text.replace('apiKey', 'timeout: 1,\n  apiKey')); assert.match(beside, /^conf\.js changed outside the function or section around E1\nconf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1\nS1 finds its lines unchanged in 1 file\(s\) that changed around them: conf\.js\nS1 finds lines in 1 file\(s\) with hidden values, and nobody can tell here whether one of the values changed: conf\.js$/m); assert.match(beside, /^To see what changed: history --since E1, .+\. Whether an answer rests on what changed elsewhere cannot be told here$/m)
     const shown = await t.do('history', '--since', 'E1'); assert.match(shown, /^conf\.js: this folder has no history\nrecorded in E1:\n {6}6 {3}return total >= 5000 \? 0 : 550\nthe file as it is now:\n@@ line 1\n {6}1 const conf = \{\n {6}2 {3}timeout: 1,\n {6}3 {3}apiKey: "\*{4}"\n/); assert.ok(!shown.includes(value))

@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { commentsIn } from './comments.mjs'
 import { anyText, CLOSED, contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, readFile, unify } from './files.mjs'
-import { cutOut, HIDDEN, hiddenIn, mask, secretsIn } from './mask.mjs'
+import { cutOut, mask, valuesIn } from './mask.mjs'
 import { fileOf, isVeiled, scopeOf } from './outline.mjs'
+import { secretsOf } from './place.mjs'
 
 export const MAX_HITS = 2000
 const BUDGET = 60000
@@ -154,6 +155,7 @@ function shorten(line, spec) {
 
 // Check one request before any file is read. A search that is run `again` may find that its folder is gone.
 export function prepare(spec, listing, { again = false } = {}) {
+  need(!spec.lost, 'its words held a value that is hidden by now, so they are gone. Search for the name of its key under a new ID')
   need((spec.find === undefined) !== (spec.regex === undefined), 'give either "find" or "regex"')
   need(!/[\r\n]/.test(spec.find ?? spec.regex), 'the search looks at one line at a time, so the words must not contain a line break')
   need(!spec.word || !spec.find || /^[\x20-\x7e]*$/.test(spec.find), '"word" needs spaces or signs around a name. Leave it out for Japanese words')
@@ -174,16 +176,13 @@ export function prepare(spec, listing, { again = false } = {}) {
 
 // One pass over the files answers all requests, because reading a large repository is the slow part.
 // Words are looked for in the untouched text, and only the masked line is kept. A name that stands in no file but the settings must not seem unused.
-// Each hit also carries the untouched line, for comparison in memory only. A search that is only run `again` to compare does not ask whether a file is committed.
-export function runAll(repo, jobs, listing, known = [], { again = false } = {}) {
+// Each hit also carries the untouched line, for comparison in memory only.
+export function runAll(repo, jobs, listing, known = []) {
   const results = jobs.map(() => ({ files: 0, assets: 0, office: 0, total: 0, hits: [], skipped: {} }))
   const skip = (list, path, reason) => { for (const i of list) (results[i].skipped[reason] ??= []).push(path) }
   const asking = (path, names) => jobs.flatMap((job, i) => job.chosen(path, names) ? [i] : [])
   for (const [path, reason] of listing.skipped) skip(asking(path, [path, path + '/']), path, reason)
 
-  // Only Git tells whether a file with hidden values is the one of the last commit. It is asked about many files at once.
-  let open = [], held = 0
-  const settle = () => { if (repo.git && repo.head) repo.gather(repo.head, open.map(({ path }) => path)); for (const { hits, isStored } of open) if (isStored()) for (const hit of hits) hit.committed = repo.head; open = []; held = 0 }
   const behindLink = linkFinder(repo.root), started = Date.now()
   for (const path of listing.files) {
     let left = asking(path)
@@ -218,10 +217,9 @@ export function runAll(repo, jobs, listing, known = [], { again = false } = {}) 
       return false
     })
     if (!left.length) continue
-    let texts, stored, isStored = () => false
+    let texts
     try {
       const content = contentOf(path, bytes)
-      isStored = () => stored ??= Boolean(repo.git) && repo.isCommitted(path, content.whole, content.encoding)
       texts = [content.whole, content.other].filter(text => text !== undefined)
       // Search what can be read, and say that a word may hide in the damaged part.
       if (content.lossy) skip(left, path, 'damaged')
@@ -231,11 +229,9 @@ export function runAll(repo, jobs, listing, known = [], { again = false } = {}) 
       // ASCII words can still be found in an unknown single-byte encoding.
       skip(left.filter(i => !jobs[i].ascii), path, 'unreadable')
       left = left.filter(i => jobs[i].ascii)
-      const text = unify(anyText(bytes))
-      isStored = () => stored ??= Boolean(repo.git) && repo.isCommitted(path, text, 'latin1')
-      texts = [text]
+      texts = [unify(anyText(bytes))]
     }
-    const pages = texts.map(text => pageOf(path, text, known)), unsure = []
+    const pages = texts.map(text => pageOf(path, text, known))
     for (const i of left) {
       const result = results[i]
       let found, page
@@ -248,22 +244,18 @@ export function runAll(repo, jobs, listing, known = [], { again = false } = {}) 
       result.files++
       result.total += found.length
       if (!found.length || result.total > MAX_HITS) continue
-      const { lines, shown, copies, silent, whole, rest, veiled } = page.details()
+      const { lines, shown, copies, silent, whole, rest, veil } = page.details()
       for (const n of found) {
         const text = shorten(shown[n], jobs[i].spec)
-        if (shown[n] !== lines[n] && (isEnvFile(path) ? [...secretsIn([lines[n]])] : hiddenIn(lines[n], shown[n])).some(value => spells(jobs[i].spec, value))) result.secret ??= `${path}:${n + 1}`
+        if (shown[n] !== lines[n] && valuesIn(path, lines[n], shown[n], page.tied()[n]).some(value => spells(jobs[i].spec, value))) result.secret ??= `${path}:${n + 1}`
         // Two searches cut a long line differently. The mark says that it is the same line.
-        const hit = { path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), file: whole, code: rest, ...(silent.has(n) && { comment: true }) }
-        // No copy of the hit and no file gets these two.
-        Object.defineProperties(hit, { raw: { value: lines[n].trim() }, veiled: { value: veiled } })
+        const hit = { path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), file: whole, code: rest, ...(silent.has(n) && { comment: true }), ...(text !== lines[n].trim() && known.memory && { seal: known.memory.seal(lines[n].trim()) }), ...(veil && { veil }) }
+        // No copy of the hit and no file gets these: the line with everything in it, and what has to be remembered of it.
+        Object.defineProperties(hit, { raw: { value: lines[n].trim() }, learn: { value: () => { if (shown[n] !== lines[n]) known.memory?.learn(path, lines[n], shown[n], page.tied()[n]) } } })
         result.hits.push(hit)
-        if (!again && (veiled || text.includes(HIDDEN))) unsure.push(hit)
       }
     }
-    if (unsure.length) { open.push({ path, hits: unsure, isStored }); held += bytes.length }
-    if (held > 5e7) settle()
   }
-  settle()
   return results.map(result => result.total > MAX_HITS ? { ...result, hits: [] } : result)
 }
 
@@ -278,10 +270,11 @@ export const isUntouched = (repo, commit, path, today) => { const { then, now } 
 // What a hit needs beside its line is worked out once per file, and only for files with a hit.
 function pageOf(path, text, known) {
   const lines = text.split('\n')
-  let details
+  let details, tied
   return {
     lines,
-    details: () => details ??= { lines, shown: mask(isEnvFile(path) ? hideValues(text) : text, { path, known }).split('\n'), copies: countCopies(lines), silent: commentsIn(path, lines), ...fileOf(lines, path), veiled: isVeiled(lines, path) }
+    details: () => details ??= { lines, shown: mask(isEnvFile(path) ? hideValues(text) : text, { path, known }).split('\n'), copies: countCopies(lines), silent: commentsIn(path, lines), ...fileOf(lines, path), veil: known.memory && isVeiled(lines, path) ? known.memory.seal(secretsOf(path, text)) : undefined },
+    tied: () => tied ??= mask(isEnvFile(path) ? hideValues(text) : text, { path, known, tied: true }).split('\n')
   }
 }
 

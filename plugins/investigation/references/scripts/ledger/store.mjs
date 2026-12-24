@@ -2,8 +2,9 @@
 import { randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { digest, InputError, need } from './files.mjs'
+import { openMemory } from './memory.mjs'
 import { READING } from './outline.mjs'
 
 // FORMAT is the shape of the file, RULES the way levels are worked out from it. READING, in outline.mjs, is the way the lines around a quotation are read. A ledger names all three, because an older plugin cannot judge what a newer one wrote.
@@ -138,13 +139,23 @@ function replace(path, text) {
   try { patiently(() => renameSync(draft, path)) } catch (error) { unlinkSync(draft); throw error }
 }
 
+// What was hidden is remembered beside the task folders, and not in them, because this file must not be handed on with one of them.
+const MEMORY = '.fingerprints'
+function readMemory(dir, id) {
+  const folder = enter(dirname(dir), [MEMORY]), file = folder && join(folder, id + '.json'), info = file && lstatSync(file, { throwIfNoEntry: false })
+  if (!info) return openMemory()
+  need(info.isFile() && info.nlink === 1, 'unexpected link: ' + file)
+  try { return openMemory(JSON.parse(readFileSync(file, 'utf8'))) } catch { need(false, `${file} cannot be read. It tells what must stay hidden. Restore it, or delete it when it is lost for good`) }
+}
+const writeMemory = (dir, id, memory) => replace(join(enter(dirname(dir), [MEMORY], true), id + '.json'), JSON.stringify(memory) + '\n')
+
 const seal = ledger => digest(JSON.stringify({ ...ledger, seal: undefined }))
 // Where a ledger was recorded. One that came with a repository must not open other folders of this machine.
 export const homeOf = root => digest(root)
 const FILE = 'investigation.json'
 
 export const baseOf = repo => repo.git ? { branch: repo.branch, commit: repo.head } : null
-export function createLedger(repo, id, { depth, previous = null, joined = false, title = '', about = repo, copies = {}, pages = {} }, now = new Date()) {
+export function createLedger(repo, id, { depth, previous = null, joined = false, title = '', about = repo, copies = {}, pages = {}, memory }, now = new Date()) {
   checkStart(repo.root, id)
   const dir = taskFolder(repo.root, id)
   for (const name of ['workspace', 'inputs', 'evidence']) enter(dir, [name], true)
@@ -152,6 +163,8 @@ export function createLedger(repo, id, { depth, previous = null, joined = false,
     created: now.toISOString(), updated: now.toISOString(), base: baseOf(about),
     home: homeOf(repo.root), repos: {}, copies, pages, questions: [], claims: [], evidence: [], scans: [], briefs: [], reviews: [], gaps: [], next: [], hits: null }
   ledger.seal = seal(ledger)
+  // What the investigation before this one has hidden stays hidden here.
+  if (memory && !memory.isEmpty) writeMemory(dir, id, memory)
   writeFileSync(join(dir, FILE), JSON.stringify(ledger, null, 2) + '\n', { flag: 'wx' })
   return dir
 }
@@ -192,7 +205,7 @@ function read(dir, file, id) {
     need(ledger.hits === `hits-${digest(rows).slice(0, 12)}.jsonl`, ledger.hits + ' was edited by hand')
     hits = rows.split('\n').filter(Boolean).map(row => JSON.parse(row))
   }
-  return { dir, ledger, hits, read: digest(text) }
+  return { dir, ledger, hits, memory: readMemory(dir, id), read: digest(text) }
 }
 
 // Another command saved first. The caller may start over from the new state.
@@ -204,6 +217,8 @@ export function save(state, now = new Date()) {
   const file = join(dir, FILE)
   locked(dir, FILE, () => {
     if (digest(readFileSync(file, 'utf8')) !== state.read) throw new ChangedError('the ledger changed while this command was running. Run it again')
+    // The ledger names every key that was used for it. On another machine it is another one.
+    if (state.memory?.isDirty) { writeMemory(dir, ledger.id, state.memory); ledger.keys = [...new Set([...ledger.keys ?? [], state.memory.name])] }
     const old = ledger.hits
     const rows = hits.map(hit => JSON.stringify(hit) + '\n').join('')
     ledger.hits = rows ? `hits-${digest(rows).slice(0, 12)}.jsonl` : null

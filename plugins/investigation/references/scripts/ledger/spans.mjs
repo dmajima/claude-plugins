@@ -81,6 +81,18 @@ function kindOf(path, text) {
 
 // PWD is the folder a shell stands in, unless something else than a path follows.
 const weigh = (name, value) => /^\$?(?:OLD)?PWD$/.test(name) && !/^(?:[.~]|[a-z]:)*[\\/]|^[$%]/i.test(value) ? 3 : secrecy(name)
+// What a rule finds. A name that speaks of no secret takes nothing along, because the right one may stand right behind it: "db:", and "password: …" in the next line.
+function* walk(rule, text) {
+  const next = new RegExp(rule)
+  for (let found; (found = next.exec(text));) {
+    yield found
+    const { name, value } = found.groups, end = next.lastIndex, from = name !== undefined && !weigh(name, value) ? found.indices.groups.name[1] : end
+    // Go back to the next word that could be such a name. It stands close by, and a line without an end is not read again and again.
+    let at = from < end && end - from <= 1000 ? text.slice(from, end + 40).search(keyword) : -1
+    if (at >= 0) for (at += from; at > from && /[\w.$@-]/.test(text[at - 1]);) at--
+    next.lastIndex = Math.max(found.index + 1, at < 0 ? end : Math.min(at, end))
+  }
+}
 // A value goes on to the end of its quotation marks, or to the next blank. What stands behind a comma in it must not stay readable.
 const closing = { '"': '"', "'": "'", '`': '`', '「': '」' }
 function endOf(text, from, to, open = text[from - 1]) {
@@ -101,9 +113,19 @@ export function finder(words) {
   return (line, at) => { for (const size of heads.get(line.slice(at, at + 2)) ?? []) { const word = line.slice(at, at + size); if (words.has(word)) return word } }
 }
 const finders = new WeakMap()
+// Where these values stand in a text, as [from, to]
+export function placesOf(values, text) {
+  const found = []
+  if (values.length < 20) { for (const value of values) for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + value.length)) found.push([at, at + value.length]); return found }
+  if (!finders.has(values)) finders.set(values, finder(new Map(values.map(value => [value, true]))))
+  const find = finders.get(values)
+  for (let at = 0; at < text.length;) { const value = find(text, at); if (value) found.push([at, at + value.length]); at += value?.length ?? 1 }
+  return found
+}
 
 // people: a log, data or a statement. notes: a sentence that an author wrote. head: the first line of a table that is shown in part.
-export function findSpans(text, { path = '', people = false, known = [], notes = false, head } = {}) {
+// tied: only the values that belong to a name, without those that merely stand in its line. known: values, or the places of what is known in a text.
+export function findSpans(text, { path = '', people = false, known = [], notes = false, tied = false, head } = {}) {
   const found = [], kind = notes || people ? 'open' : kindOf(path, text), loose = people ? 'log' : { code: 'code', prose: 'code', open: 'code', captions: 'captions', data: 'data' }[kind]
   // What closes the text around a value is not a part of it.
   const add = (start, value) => {
@@ -112,7 +134,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
     if (kept) found.push([start, start + kept.length])
   }
   const run = (rules, part, offset, { level, soft = loose, whole = false, most = 3 } = {}) => {
-    for (const one of rules) for (const { groups, indices } of part.matchAll(one)) {
+    for (const one of rules) for (const { groups, indices } of walk(one, part)) {
       const [from, to] = indices.groups.value, value = groups.value.trim()
       if (isSecret(level ?? Math.min(most, weigh(groups.name, value)), value, soft)) add(offset + from, part.slice(from, whole ? endOf(part, from, to, groups.open) : to))
     }
@@ -145,7 +167,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
       // On a page, the words between its tags
       else if (talks && !people) for (const { 0: part, index } of rows[i].matchAll(/[^<>]+(?=<|$)/g)) words(part, starts[i] + index)
       if (said) { inSentence(said.groups.said, starts[i] + said.indices.groups.said[0], add, { code: true }); words(said.groups.said, starts[i] + said.indices.groups.said[0]) }
-      nearName(rows[i], starts[i], add, { whole: ['settings', 'shell', 'captions'].includes(kind) || Boolean(fenced?.has(i)) })
+      if (!tied) nearName(rows[i], starts[i], add, { whole: ['settings', 'shell', 'captions'].includes(kind) || Boolean(fenced?.has(i)) })
       underName(rows, i, starts, add)
     }
   }
@@ -155,12 +177,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
     for (const match of text.matchAll(card)) if (luhn(match[0].replace(/\D/g, ''))) add(match.index, match[0])
     for (const match of text.matchAll(phone)) if (/^(?:0[1-9]\d{8,9}|81[1-9]\d{8,9}|(?!0|81)\d{10,13})$/.test(match[0].normalize('NFKC').replace(/\D/g, ''))) { const open = /^\((?!.*\))/.test(match[0]) ? 1 : 0; add(match.index + open, match[0].slice(open)) }
   }
-  if (known.length < 20) for (const value of known) for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + value.length)) found.push([at, at + value.length])
-  else {
-    if (!finders.has(known)) finders.set(known, finder(new Map(known.map(value => [value, true]))))
-    const find = finders.get(known)
-    for (let at = 0; at < text.length;) { const value = find(text, at); if (value) found.push([at, at + value.length]); at += value?.length ?? 1 }
-  }
+  for (const range of Array.isArray(known) ? placesOf(known, text) : known.spans(text)) found.push(range)
   // Several rules may see the same value, one of them more of it than another.
   const merged = []
   for (const [start, end] of found.sort((a, b) => a[0] - b[0])) {

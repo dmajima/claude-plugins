@@ -1,7 +1,7 @@
 // What one commit changed in one file, and whether that change is still there.
 import { decode, InputError, LIMITS, locate, natureOf, need, readFile, toLines, unify } from './files.mjs'
 import { aroundOf, fileOf, isVeiled, NOWHERE } from './outline.mjs'
-import { compare, describe, findLoosely, isAlive, isTelling, linesOf } from './place.mjs'
+import { compare, describe, findLoosely, isAlive, isTelling, linesOf, secretsOf } from './place.mjs'
 
 export function changeOf(repo, commit, path, encoding) {
   need(!repo.isEdge(commit), `the history of this copy begins with ${commit.slice(0, 8)}, which seems to add every line. What it changed cannot be told without the whole history`)
@@ -46,7 +46,7 @@ export function lineOf({ lines, signs }, expect) {
 }
 
 // Quote as much around the expected words as is still there: a page, a few lines, or the line itself. A removed line stands together with what took its place.
-export function settle(repo, change, hit) {
+export function settle(repo, change, hit, memory) {
   const pages = [[12, 24], [5, 6], [0, 1]].map(([up, down]) => [Math.max(0, hit - up), Math.min(change.lines.length, hit + down)])
   if (change.signs[hit] === '-') {
     let to = hit + 1
@@ -55,15 +55,15 @@ export function settle(repo, change, hit) {
   }
   let first
   for (const rows of pages) {
-    const result = { rows, ...follow(repo, change, rows, hit) }
+    const result = { rows, ...follow(repo, change, rows, hit, memory) }
     if (result.stands) return result
     first ??= result
   }
   return first
 }
 
-// Every added line in the given rows must still be there, and no removed line may be back.
-export function follow(repo, { commit, path, encoding, lines, signs, numbers, places }, [from, to], hit) {
+// Every added line in the given rows must still be there, and no removed line may be back. "veil" seals the hidden values of the file as it is now.
+export function follow(repo, { commit, path, encoding, lines, signs, numbers, places }, [from, to], hit, memory) {
   const runs = []
   for (let i = from; i < to; i++) {
     if (!signs[i] || !lines[i].slice(1).trim()) continue
@@ -104,7 +104,7 @@ export function follow(repo, { commit, path, encoding, lines, signs, numbers, pl
   })
   // The line in question tells more than the rest of the change around it.
   const own = runs.findIndex(run => run.sign === signs[hit] && numbers[hit] >= run.lines[0] && numbers[hit] <= run.lines[1]), said = signs[hit] && own >= 0 && natureOf(path, read(signs[hit] === '+' ? after : before).lines, numbers[hit], numbers[hit])
-  return { nature: said || (natures.find(nature => nature === 'code') ?? natures[0]), stands: stand.every(Boolean), ...(around.length && { near: around.join(' ') }), ...(now && { ...fileOf(read(now).lines, named), ...(isVeiled(read(now).lines, named) && { veiled: true }), ...(named !== path && { named }), ...(repo.isCommitted(named, read(now).lines.join('\n'), encoding) && { seen: repo.head }) }) }
+  return { nature: said || (natures.find(nature => nature === 'code') ?? natures[0]), stands: stand.every(Boolean), ...(around.length && { near: around.join(' ') }), ...(now && { ...fileOf(read(now).lines, named), ...(isVeiled(read(now).lines, named) && { veil: memory?.seal(secretsOf(named, read(now).lines.join('\n'))) ?? '' }), ...(named !== path && { named }), ...(repo.isCommitted(named, read(now).lines.join('\n'), encoding) && { seen: repo.head }) }) }
 }
 
 // The name that a file got between a commit and a later one, when Git can tell.
