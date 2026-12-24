@@ -6,7 +6,7 @@ import { isUntouched, toMatcher } from './scan.mjs'
 // The words are the same, but the line left its comment, or it stands under another method or condition. A line that was found
 // to belong to the question stays in the list wherever it stands. What was ruled out was ruled out because of its place.
 export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old.comment) !== Boolean(now.comment) || (old.as !== 'in' && isComparable(old.scope, now.scope) && old.scope !== now.scope))
-export const isInPlace = (hit, row) => isComparable(hit.scope, row.scope) && hit.scope === row.scope
+export const isInPlace = (hit, row) => hit.scope !== undefined && hit.scope === row.scope
 // What is shown of a line. Of a long one that is a part, and the mark speaks for all of it.
 const shownOf = hit => hit.mark ?? hit.text
 
@@ -19,11 +19,11 @@ export function pastOf({ memory, repo, commit } = {}) {
     isUnchanged,
     // The digest knows nothing of hidden values, but they move no line.
     isStill: (hit, row) => isComparable(hit.file, row.file) ? hit.file === row.file : isUnchanged(hit),
-    // Undefined when the line looks the same, and nobody can tell what is hidden in it or cut off.
+    // Undefined when the line looks the same, and nobody can tell what is hidden in it, also in the part that was cut off.
     isSame(hit, row) {
       const raw = row.raw ?? row.text, isVeiled = hit.text.includes(HIDDEN)
       if (!isVeiled && !hit.mark) return hit.text === raw
-      return memory?.isSame(hit.seal, raw) ?? (shownOf(hit) !== shownOf(row) ? false : isVeiled || hit.seal ? undefined : true)
+      return memory?.isSame(hit.seal, raw) ?? (shownOf(hit) !== shownOf(row) ? false : isVeiled || hit.veil ? undefined : true)
     }
   }
 }
@@ -48,7 +48,7 @@ export function align(hits, rows, past, isMine = () => true) {
     if (!old.length) return
     // Once the number of equal lines is another one, nobody can say which of them is new.
     if (old.length !== now.length && (now.length > old.length || new Set(old.map(hit => hit.as)).size > 1)) for (const row of now) unclear.add(row)
-    for (const [scope, mine] of Map.groupBy(now, row => row.scope)) if (scope !== undefined) assign(old.filter(hit => isInPlace(hit, mine[0])), mine)
+    for (const mine of Map.groupBy(now, row => row.scope).values()) assign(old.filter(hit => isInPlace(hit, mine[0])), mine)
     assign(freeHits(old), freeRows(now))
   }
   for (const [path, found] of Map.groupBy(rows, row => row.path)) {

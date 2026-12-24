@@ -58,9 +58,9 @@ test('a value is known again wherever it stands, and so is its line, but no word
 })
 
 test('the file keeps fingerprints only, which say nothing without their key', () => {
-  const memory = openMemory(); assert.ok(memory.isEmpty && !memory.isDirty); memory.learn('a.yml', `password: ${v(1)}`, 'password: ****'); memory.learn('a.yml', `password: ${pass}`, 'password: ****'); const seal = memory.seal('a line'), text = JSON.stringify(memory)
-  assert.ok(!/s3cret|Value1|correcthorse|password/.test(text)); assert.deepEqual([...memory.fresh], [v(1), pass]); assert.ok(!memory.isEmpty && memory.isDirty)
-  const again = openMemory(JSON.parse(text)), other = openMemory(); assert.equal(mask(`go ${v(1)} ${pass}`, { known: again }), 'go **** ****'); assert.deepEqual([again.isDirty, again.isEmpty, again.fresh.size], [false, false, 0]); again.learn('b', `x ${v(1)}`, 'x ****'); assert.equal(again.fresh.size, 0); assert.ok(again.isDirty)
+  const memory = openMemory(); assert.ok(memory.isEmpty && !memory.isDirty); memory.learn('a.yml', `password: ${v(1)}`, 'password: ****'); memory.learn('a.yml', `password: ${pass}`, 'password: ****'); memory.learn('users.csv', 'bob,maplegate', 'bob,****'); const seal = memory.seal('a line'), text = JSON.stringify(memory)
+  assert.ok(!/s3cret|Value1|correcthorse|password|maple|bob/.test(text)); assert.deepEqual([...memory.fresh], [v(1), pass]); assert.ok(!memory.isEmpty && memory.isDirty)
+  const again = openMemory(JSON.parse(text)), other = openMemory(); assert.equal(mask(`go ${v(1)} ${pass}`, { known: again }), 'go **** ****'); assert.deepEqual([v(1), 'bob,maplegate', 'maplegate'].map(row => mask(row, { known: again })), ['****', 'bob,****', 'maplegate']); assert.deepEqual([again.isDirty, again.isEmpty, again.fresh.size], [false, false, 0]); again.learn('b', `x ${v(1)}`, 'x ****'); assert.equal(again.fresh.size, 0); assert.ok(again.isDirty)
   assert.deepEqual([again.isSame(seal, 'a line'), again.isSame(seal, 'another'), other.isSame(seal, 'a line'), again.isSame(undefined, 'a line'), again.isMine(undefined)], [true, false, undefined, undefined, false]); assert.equal(other.spans(v(1)).length, 0)
   other.learn('a.yml', `password: ${v(1)}`, 'password: ****'); assert.notDeepEqual(JSON.parse(JSON.stringify(other)).values, JSON.parse(text).values)
 })
@@ -107,6 +107,11 @@ describe('hidden values and the commands', { concurrency: 6 }, () => {
       assert.match(await look(), /open\("zone12"\)/); put(root, 'a.js', 'x()\n'.repeat(50) + text); await look(); put(root, 'a.js', `x()\n${text.replace(', 5', ', 6').replace('- ', '* ')}`); await look(); put(root, 'a.js', 'use(process.env.API_KEY, 5)\n'); put(root, 'b.sh', `run ${v(2)} ${word}\n`)
       await look(); await t.add({ evidence: [{ id: 'E2', path: 'b.sh', lines: 1, expect: 'run', fact: 'f' }] }); assert.match(await look(), /run \*{4} \*{4}/)
     }
+  })
+
+  test('the lines close to a quotation, which the ledger keeps as well, stay hidden', async () => {
+    const root = project(ignore); put(root, env, [1, 2, 3, 4].map(n => `KEY_${n}=${v(n)}\n`).join('')); put(root, 'a.js', [`use("${v(4)}")`, `use("${v(1)}")`, 'a()', 'b()', 'fee(5000)', 'c()', 'd()', `use("${v(2)}")`, `use("${v(3)}")`].join('\n') + '\n')
+    const t = await open(root); await t.add(notes({ evidence: [{ id: 'E1', path: 'a.js', lines: 5, expect: '5000', fact: 'f' }] })); rmSync(join(root, env)); const out = await t.do('history', '--since', 'E1'); assert.deepEqual([1, 2, 3, 4].map(n => out.includes(v(n))), [false, false, true, true]); assert.ok(!all(t).includes(v(1)))
   })
 
   test('a value stays known however often its line is searched again, and when its version or its repository is gone', async () => {

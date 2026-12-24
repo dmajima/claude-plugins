@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { align, mergeHits, pastOf } from '../../plugins/investigation/references/scripts/ledger/hits.mjs'
+import { align, isElsewhere, mergeHits, pastOf } from '../../plugins/investigation/references/scripts/ledger/hits.mjs'
+import { openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
 import { READING } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
 import { commit, handOn, open, project, put, result } from './helper.mjs'
 
@@ -35,8 +36,18 @@ test('lines are matched by their numbers, by their words, and among equal ones b
   const veiled = (line, raw) => ({ path: 'a', line, text: 'k: ****', raw }), old = [veiled(1), veiled(3)]
   assert.deepEqual(show(align(old, [veiled(3, 'k: 1'), veiled(5, 'k: 2')], past)), [['1>3', '3>5'], []]); assert.deepEqual(show(align(old, [veiled(3, 'k: 1')], past, () => false)), [[], []]); assert.deepEqual(show(align(old, [row(3, 'k: ${KEY}')], past)), [[], []])
   assert.deepEqual(show(align([row(1, `k: ${v(1)}`)], [{ ...veiled(4, `k: ${v(1)}`) }, { ...veiled(5, `k: ${v(2)}`) }], past)), [['1>4'], []])
+  assert.deepEqual(show(align([row(10, 'x'), row(20, 'x')], [row(15, 'x')], past)), [['10>15'], []])
+  // Of a long line the mark speaks for all that was shown. Only where the file holds hidden values something else may be in it.
+  const long = more => ({ text: 'a…', mark: 'm', raw: 'a b', ...more }); assert.deepEqual([past.isSame(long(), long({ raw: 'a c' })), past.isSame(long({ veil: 'x' }), long()), past.isSame(long(), long({ mark: 'n' })), past.isSame(long({ text: 'k: ****…' }), long({ text: 'k: ****…' }))], [true, undefined, false, undefined])
+  const memory = openMemory(), sealed = long({ seal: memory.seal('a b'), veil: 'x' }); assert.deepEqual([pastOf({ memory }).isSame(sealed, long()), pastOf({ memory }).isSame(sealed, long({ raw: 'a c' })), pastOf({ memory: openMemory() }).isSame(sealed, long())], [true, false, undefined])
   const { hits, added } = mergeHits([{ q: 'Q1', ...row(1, 'x'), by: ['S1'], as: 'in', label: 'l' }], 'Q1', 'S2', undefined, [row(1, 'x', same), row(8, 'y', same)])
   assert.deepEqual([added, hits.map(({ line, by, as }) => [line, by, as])], [1, [[1, ['S1', 'S2'], 'in'], [8, ['S2'], null]]])
+})
+
+test('what was ruled out is judged again at another place, and what belongs to the question only when it went into a remark or out of one', () => {
+  const at = (scope, more) => ({ ...(scope && { scope: READING + ':' + scope }), ...more }), cases = [[at('a', { as: 'in' }), at('b'), false], [at('a', { as: 'out' }), at('b'), true], [at('a', { as: 'unsure' }), at('b'), true], [at('a', { as: 'out' }), at('a'), false], [at('a', { as: 'in' }), at('a', { comment: true }), true], [at('a', { as: 'in', comment: true }), at('a'), true], [{ scope: '1:a', as: 'out' }, at('b'), false], [{ as: 'out', comment: true }, at('b'), false]]
+  for (const [old, now, expected] of cases) assert.equal(isElsewhere(old, now), expected, JSON.stringify([old, now]))
+  const { hits, added } = mergeHits([{ q: 'Q1', path: 'a', line: 1, text: 'fee()', by: ['S1'], as: 'in', label: 'use', ...at('a') }], 'Q1', 'S1', undefined, [{ path: 'a', line: 1, text: 'fee()', raw: 'fee()', ...at('a', { comment: true }) }]); assert.deepEqual([added, hits[0].as, hits[0].comment], [1, null, true])
 })
 
 describe('hits', { concurrency: 8 }, () => {

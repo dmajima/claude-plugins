@@ -34,9 +34,11 @@ const kindAt = (path, lines, [from, to], expect) => {
   const kinds = rows.map(row => { const nature = natureOf(path, lines, row, row); return nature === 'code' && !live(row).includes(expect) ? 'comment' : nature })
   return !kinds.length ? natureOf(path, lines, from, to) : kinds.includes('code') ? 'code' : kinds[0]
 }
+// So many lines above and below a quotation are recorded with it.
+export const NEAR = 3
 // All that is needed to find a quotation again. `shown` are the lines with their secrets hidden.
 export const describe = (path, lines, shown, [from, to], excerpt, expect) => ({ nature: kindAt(path, lines, [from, to], expect), scope: scopeOf(lines, firstWritten(lines, [from, to]), path), ...contextOf(lines, [from, to], path),
-  copies: findBlock(shown, excerpt.split('\n')).length, before: shown.slice(Math.max(0, from - 4), from - 1), after: shown.slice(to, to + 3) })
+  copies: findBlock(shown, excerpt.split('\n')).length, before: shown.slice(Math.max(0, from - 1 - NEAR), from - 1), after: shown.slice(to, to + NEAR) })
 
 // The arguments of a function cannot be a hundred thousand.
 const greatest = numbers => numbers.reduce((a, b) => Math.max(a, b), -Infinity)

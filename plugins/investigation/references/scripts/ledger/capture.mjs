@@ -3,7 +3,7 @@ import { cleanPath, contentOf, decode, digest, hideValues, isEnvFile, isSecretFi
 import { changeOf, lineOf, settle } from './change.mjs'
 import { hostOf, isWritten, kindOf } from './kinds.mjs'
 import { cutOut, isTable, mask, maskPatch } from './mask.mjs'
-import { describe, sealsOf } from './place.mjs'
+import { describe, NEAR, sealsOf } from './place.mjs'
 
 const HIDDEN_WORDS = 'is hidden in the quotation as a secret or a personal detail, and the ledger would keep it. Choose other words of these lines, or write them as they are shown, with ****'
 // `shown` are the same lines with their secrets hidden. The ledger keeps the expected words, so they must be readable there.
@@ -139,7 +139,9 @@ function fromFile(spec, repo, { known, memory }) {
   quoteLines(lines, shown, wanted, spec.expect, 1, LIMITS.lines)
   const part = shown.slice(from - 1, to).join('\n'), all = content.text.split('\n')
   need(from === to || part.length <= LIMITS.chars, `quote at most ${LIMITS.chars} characters. Narrow the range`)
-  remember(memory, path, toLines(content.whole), shown, () => hide(true), from - 1, to)
+  // The ledger also keeps the lines close to a quotation, to find it again.
+  const whole = toLines(content.whole)
+  remember(memory, path, whole, shown, () => hide(true), Math.max(0, from - 1 - NEAR), Math.min(whole.length, to + NEAR))
   const quotation = clip(part, spec.expect), seals = memory && sealsOf(memory, path, content.whole, all, wanted, quotation)
   return { path, lines: wanted, expect: spec.expect, encoding: content.encoding, ...(content.lossy && { lossy: true }), commit, ...(spec.at && { pinned: true, at: spec.at }), ...describe(path, all, shown.concat(all.slice(shown.length)), wanted, quotation.excerpt, spec.expect), ...(seals && { seals }), ...quotation }
 }
