@@ -474,6 +474,71 @@ class DepsIngest(IngestBase):
                 self.assertEqual((finding["source"]["aliases"], finding["source"]["data_source"]), (listed or [], "osv"))
 
 
+class DepsVersions(IngestBase):
+    """同じ部品の版が 2 つ以上あり、同じ勧告（か、侵害版の一覧の同じ項目）に当たるとき、版ごとに 1 件にする（1 件も落とさず、版を取り違えない）"""
+
+    # 1 行目が {、2 行目が "packages" なので、下の記載は 3 行目から始まる
+    TOP, NEST = '"node_modules/%s": {\n      "version": "%s"', '"node_modules/app/node_modules/%s": {\n      "version": "%s"'
+
+    def read(self, number, packages, quotes, placed=True):
+        """([(勧告の ID, 名前, 版, 行)], 取り込まなかった理由)。packages は (記載の形, 名前, 版)"""
+        path = "%d/package-lock.json" % number
+        self.env.write_target(path, '{\n  "packages": {\n%s\n  }\n}\n' % ",\n".join("    %s\n    }" % (form % (name, version)) for form, name, version in packages))
+        advisory = {
+            "advisory_id": "GHSA-2222-3333-4444", "aliases": [], "record_ids": ["GHSA-2222-3333-4444"], "detail_status": "ok", "cvss": [], "severity_label": None, "cwe_ids": [],
+            "kev_status": "not_applicable", "kev": None, "epss_status": "missing", "epss": None, "fetched_at": "2026-11-23T00:00:00Z", "data_source": "osv", "compromised": [],
+        }
+        known = [{"ecosystem": "npm", "name": name, "version": version} for _form, name, version in packages]
+        self.env.write_intel({"schema": "bb.intel-results/1", "packages": [dict(package, status="ok", advisories=[advisory]) for package in known]})
+        listed = [dict(package, advisories=[], compromised=["CMP-001"], locations=[{"path": path, "line": 3 + 3 * index}] if placed else []) for index, package in enumerate(known)]
+        ids = ["GHSA-2222-3333-4444", "CMP-001"]
+        packet = {"agent": "dependency-analyst", "area": "deps", "viewpoint_ids": ["VP-INC-SC-01"], "advisory_ids": ids, "packages": listed}
+        items = [support.item("VP-INC-SC-01", path, quote, advisory_ids=ids) for quote in quotes]
+        name = "p%04d" % number
+        envelope = self.ingest(support.output_doc(name, items, agent="dependency-analyst"), packet_id=name, packet=packet)
+        found = [finding for finding in self.view()["findings"].values() if finding["location"]["path"] == path]
+        return sorted(
+            (finding["source"]["advisory_id"], finding["location"]["package"]["name"], finding["location"]["package"]["version"], finding["location"]["line_start"]) for finding in found
+        ), [item["reason"] for item in envelope["data"]["rejected"]]
+
+    def test_versions(self):
+        top, nest = self.TOP, self.NEST
+        two = [(top, "evil", "1.0.1"), (nest, "evil", "11.0.1")]
+        both = [("evil", "1.0.1", 3), ("evil", "11.0.1", 6)]
+        near = [(top, "evil", "1.0.1"), (nest, "evil", "1.0.1-beta.1")]
+        same = [(top, "evil", "2.0.0"), (top, "evil-core", "2.0.0")]  # 1 つの勧告が、名前の違う 2 つの部品に当たる
+        whole = "%s\n    },\n    %s" % (top % two[0][1:], nest % two[1][1:])
+        rows = (
+            ("版ごとに引用", two, [top % two[0][1:], nest % two[1][1:]], True, both, []),
+            ("版ごとに引用（所在が無い）", two, [top % two[0][1:], nest % two[1][1:]], False, both, []),
+            ("片方だけ引用", two, [nest % two[1][1:]], True, both[1:], []),
+            ("2 つの版にまたがる引用", two, [whole], True, [("evil", "1.0.1", 3), ("evil", "11.0.1", 3)], []),
+            ("所在が無く、2 つの版にまたがる引用", two, [whole], False, [], ["ambiguous_package"]),
+            ("所在が無く、引用に版が無い", two, ['"node_modules/evil": {'], False, [], ["ambiguous_package"]),
+            ("引用に版が無くても、所在で分かる", two, ['"node_modules/evil": {'], True, both[:1], []),
+            ("ほかの版の一部に見える版（所在が無い）", near, [top % near[0][1:], nest % near[1][1:]], False, [("evil", "1.0.1", 3), ("evil", "1.0.1-beta.1", 6)], []),
+            ("名前の違う 2 つの部品", same, [top % same[0][1:], top % same[1][1:]], True, [("evil", "2.0.0", 3), ("evil-core", "2.0.0", 6)], []),
+            ("同じ引用が 2 つの部品の所にある", same, ['"version": "2.0.0"\n    }'], True, [], ["ambiguous_package"]),
+        )
+        for number, (what, packages, quotes, placed, expected, rejected) in enumerate(rows, 1):
+            with self.subTest(what=what):
+                found, reasons = self.read(number, packages, quotes, placed)
+                self.assertEqual(found, sorted((advisory,) + row for advisory in ("CMP-001", "GHSA-2222-3333-4444") for row in expected))
+                self.assertEqual(reasons, rejected)
+
+    def test_versions_in_two_files(self):
+        """別の lockfile にある別の版も、それぞれの版で残す（照会していない実行。packet の一覧との一致だけ）"""
+        rows = (("a/requirements.txt", "8.3.41"), ("b/requirements.txt", "8.3.42"))
+        packages, items = [], []
+        for path, version in rows:
+            self.env.write_target(path, "ultralytics==%s\n" % version)
+            packages.append({"ecosystem": "PyPI", "name": "ultralytics", "version": version, "advisories": [], "compromised": ["CMP-05"], "locations": [{"path": path, "line": 1}]})
+            items.append(support.item("VP-INC-SC-01", path, "ultralytics==%s" % version, advisory_ids=["CMP-05"]))
+        packet = {"agent": "dependency-analyst", "area": "deps", "viewpoint_ids": ["VP-INC-SC-01"], "advisory_ids": ["CMP-05"], "packages": packages}
+        self.ingest(support.output_doc("p0002", items, agent="dependency-analyst"), packet_id="p0002", packet=packet)
+        self.assertEqual(sorted((finding["location"]["path"], finding["location"]["package"]["version"]) for finding in self.view()["findings"].values()), sorted(rows))
+
+
 class RetestSelect(IngestBase):
     def test_b22_selection(self):
         findings = [

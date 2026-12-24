@@ -789,17 +789,16 @@ def _nearest(spans, near_line):
     return min(spans, key=lambda span: (0 if span[0] <= near_line <= span[1] else min(abs(span[0] - near_line), abs(span[1] - near_line)), span[0]))
 
 
-def locate_quote(text, quote, near_line=None):
-    """正規化した本文 text の中の引用 quote の行の範囲。{line_start, line_end, occurrences} か {error}。
-    改行の違い・行末の空白・前後の空行・インデントの違い・Unicode の合成の違い（NFC）を同じとみなす。
-    同じ引用が複数あるときは near_line（候補の行）に近いもの、無ければ最初のもの"""
+def quote_spans(text, quote):
+    """正規化した本文 text の中の引用 quote の行の範囲の並び [(始め, 終わり)]。引用が使えないか、見つからなければ誤りの符号（文字列）。
+    改行の違い・行末の空白・前後の空行・インデントの違い・Unicode の合成の違い（NFC）を同じとみなす"""
     if not isinstance(quote, str) or len(quote) > QUOTE_MAX_CHARS:
-        return {"error": "quote_too_long"}
+        return "quote_too_long"
     lines = _quote_lines(quote)
     if not lines:
-        return {"error": "quote_empty"}
+        return "quote_empty"
     if len(lines) > QUOTE_MAX_LINES:
-        return {"error": "quote_too_long"}
+        return "quote_too_long"
     file_lines = [line.rstrip(" \t\f\v") for line in text.split("\n")]
     hay = "\n".join(file_lines)
     needle = "\n".join(lines)
@@ -829,9 +828,14 @@ def locate_quote(text, quote, near_line=None):
                 spans.append((begin + 1, begin + count))
                 if len(spans) >= 1000:
                     break
-    if not spans:
-        return {"error": "unverified_quote"}
-    spans = sorted(set(spans))
+    return sorted(set(spans)) or "unverified_quote"
+
+
+def locate_quote(text, quote, near_line=None):
+    """引用の位置 {line_start, line_end, occurrences} か {error}。同じ引用が複数あるときは near_line（候補の行）に近いもの、無ければ最初のもの"""
+    spans = quote_spans(text, quote)
+    if isinstance(spans, str):
+        return {"error": spans}
     chosen = _nearest(spans, near_line)
     return {"line_start": chosen[0], "line_end": chosen[1], "occurrences": len(spans)}
 
@@ -1477,20 +1481,62 @@ def _intel_failed(deps, run_id):
 
 
 def advisory_index(deps, run_id, packet):
-    """勧告の ID（と別名）→ [(依存, 勧告)]。照会の結果（B19）を先に使い、packet の packages の勧告と
+    """勧告の ID（と別名）→ [(依存, 勧告)]（同じ勧告に当たる依存は、版ごとに全部）。照会の結果（B19）を先に使い、packet の packages の勧告と
     既知の侵害版の一致（compromised の項目の ID）で補う"""
     index = _intel_index(deps, run_id) or {}
+    queried = frozenset(index)
     for package in packet.packages:
         for advisory in package.get("advisories") or []:
             if not isinstance(advisory, dict) or not isinstance(advisory.get("advisory_id"), str):
                 continue
             for name in [advisory["advisory_id"]] + [alias for alias in advisory.get("aliases") or [] if isinstance(alias, str)]:
-                if name not in index:
-                    index[name] = [(package, advisory)]
+                if name not in queried:
+                    index.setdefault(name, []).append((package, advisory))
         for entry_id in package.get("compromised") or []:
-            if isinstance(entry_id, str) and entry_id not in index:
-                index[entry_id] = [(package, {"advisory_id": entry_id, "aliases": [], "data_source": "compromised"})]
+            if isinstance(entry_id, str):
+                index.setdefault(entry_id, []).append((package, {"advisory_id": entry_id, "aliases": [], "data_source": "compromised"}))
     return index
+
+
+def _package_key(package):
+    return package.get("ecosystem"), package.get("name"), package.get("version")
+
+
+def _written_in(quote, package, version=True):
+    """引用に、依存の名前（と版）が書いてあるか。版は、ほかの版の一部（11.0.1 や 1.0.1-beta の中の 1.0.1）では当てない"""
+    _ecosystem, name, number = _package_key(package)
+    if not isinstance(name, str) or name.lower() not in quote.lower():
+        return False
+    return not version or re.search(r"(?<![0-9A-Za-z.])%s(?![0-9A-Za-z+-]|\.(?:[0-9]|post|dev))" % re.escape(str(number)), quote) is not None
+
+
+def _quoted_packages(entries, packet, rel, text, item, located):
+    """勧告に当たる依存 entries のうち、引用が指すもの [(依存, 勧告, 位置)]（決まらなければ空）。同じ部品の版が 2 つ以上あると（package-lock.json の
+    入れ子など）、同じ勧告が版ごとに当たる。packet が版ごとに持つ所在の行が、引用の範囲にあるものを選ぶ（引用が 2 つの版にまたがれば、どちらも
+    選ぶ）。所在で決まらなければ、引用に書いてある名前と版で決める"""
+    packages = {}
+    for package, advisory in entries:
+        packages.setdefault(_package_key(package), (package, advisory))
+    if len(packages) == 1:
+        return [pair + (located,) for pair in packages.values()]
+    spans = quote_spans(text, item["quote"])
+    places = {}
+    for package in packet.packages:
+        for place in package.get("locations") or []:
+            if isinstance(place, dict) and isinstance(place.get("path"), str) and fingerprint.normalize_path(place["path"]) == rel and isinstance(place.get("line"), int):
+                places.setdefault(_package_key(package), []).append(place["line"])
+    found = []
+    for key, pair in packages.items():
+        span = next((span for span in spans for line in places.get(key, []) if span[0] <= line <= span[1]), None)
+        if span:
+            found.append(pair + ({"line_start": span[0], "line_end": span[1], "occurrences": len(spans)},))
+    if found:
+        return found
+    for version in (True, False):
+        written = [pair + (located,) for pair in packages.values() if _written_in(item["quote"], pair[0], version)]
+        if len(written) == 1:
+            return written
+    return []
 
 
 def _source_of(advisory):
@@ -1536,88 +1582,87 @@ def _source_of(advisory):
     }
 
 
-def _advisory_findings(ingest, index, item, packet, viewpoint, intel):
-    """依存の勧告の指摘（勧告ごとに 1 件）。[(finding, snippet)] か (None, 理由)"""
+def _advisory_finding(ingest, item, viewpoint, rel, package, advisory, place):
+    """依存の勧告の指摘 1 件（package の版の、rel の place の行の記載）"""
+    ecosystem, name, version = _package_key(package)
+    normalized = "%s %s %s" % (ecosystem, name, version)
+    rule_key = "advisory:" + advisory["advisory_id"]
+    fp = fingerprint.compute(rule_key, rel, "", normalized)
+    flow, unverified = _dataflow(ingest, item.get("dataflow"))
+    level, basis = ("firm", "dataflow_traced") if flow and not unverified else ("tentative", "advisory_match")
+    # 悪性と報告された部品は、使い方によらず危険なので、依存の記録の引用（照合済み）が示す版の一致で足りる
+    level = _cap("firm" if severity.malicious({"source": _source_of(advisory)}) else level, _ceiling(viewpoint))
+    location = {
+        "kind": "package",
+        "path": rel,
+        "line_start": place["line_start"],
+        "line_end": place["line_end"],
+        "symbol": "",
+        "config_key": None,
+        "package": {"ecosystem": ecosystem[:64], "name": name[:256], "version": version[:64]},
+    }
+    detection = {
+        "rule_id": None,
+        "class": viewpoint["id"],
+        "location": {"path": rel, "line_start": place["line_start"], "line_end": place["line_end"], "symbol": ""},
+        "fingerprint": fp,
+        "condition": {
+            "kind": "advisory",
+            "path": rel,
+            "ecosystem": ecosystem,
+            "name": name,
+            "version": version,
+            "advisory_id": advisory["advisory_id"],
+        },
+    }
+    analysis = {
+        "agent": ingest.agent,
+        "packet_id": ingest.packet_id,
+        "candidate_id": item.get("candidate_id"),
+        "rationale": _clean_text(item.get("rationale") or "", TEXT_MAX_CHARS),
+        "dataflow": flow,
+        "dataflow_unverified": unverified,
+        "quote_occurrences": place["occurrences"],
+    }
+    return _base_finding(
+        ingest,
+        "deps",
+        viewpoint,
+        None,
+        location,
+        detection,
+        (level, basis),
+        severity.from_advisory(advisory),
+        item,
+        analysis,
+        extra_cwe=[value for value in advisory.get("cwe_ids") or [] if isinstance(value, str)],
+        source=_source_of(advisory),
+        title_extra="%s %s（%s）" % (name, version, advisory["advisory_id"]),
+    )
+
+
+def _advisory_findings(ingest, item, packet, viewpoint, intel):
+    """依存の勧告の指摘（勧告と、それに当たる依存の版ごとに 1 件）。[(finding, snippet)] か (None, 理由)"""
     rel, text, located = verify_quote(ingest.ctx, item.get("path"), item.get("quote"), ingest.cache)
     if rel is None:
         return None, located
-    quote_lower = (item.get("quote") or "").lower()
     out = []
     done = set()
     for advisory_id in item.get("advisory_ids") or []:
         entries = intel.get(advisory_id) or []
         if not entries:
             return None, "advisory_unknown"
-        packages = {}
-        for package, advisory in entries:
-            key = (package.get("ecosystem"), package.get("name"), package.get("version"))
-            packages.setdefault(key, (package, advisory))
-        if len(packages) > 1:
-            named = dict((key, value) for key, value in packages.items() if isinstance(key[1], str) and key[1].lower() in quote_lower)
-            packages = named if len(named) == 1 else packages
-        if len(packages) != 1:
+        chosen = _quoted_packages(entries, packet, rel, text, item, located)
+        if not chosen:
             return None, "ambiguous_package"
-        (ecosystem, name, version), (package, advisory) = list(packages.items())[0]
-        if not all(isinstance(value, str) and value for value in (ecosystem, name, version)):
-            return None, "advisory_unknown"
-        if advisory["advisory_id"] in done:
-            continue
-        done.add(advisory["advisory_id"])
-        normalized = "%s %s %s" % (ecosystem, name, version)
-        rule_key = "advisory:" + advisory["advisory_id"]
-        fp = fingerprint.compute(rule_key, rel, "", normalized)
-        flow, unverified = _dataflow(ingest, item.get("dataflow"))
-        level, basis = ("firm", "dataflow_traced") if flow and not unverified else ("tentative", "advisory_match")
-        # 悪性と報告された部品は、使い方によらず危険なので、依存の記録の引用（照合済み）が示す版の一致で足りる
-        level = _cap("firm" if severity.malicious({"source": _source_of(advisory)}) else level, _ceiling(viewpoint))
-        location = {
-            "kind": "package",
-            "path": rel,
-            "line_start": located["line_start"],
-            "line_end": located["line_end"],
-            "symbol": "",
-            "config_key": None,
-            "package": {"ecosystem": ecosystem[:64], "name": name[:256], "version": version[:64]},
-        }
-        detection = {
-            "rule_id": None,
-            "class": viewpoint["id"],
-            "location": {"path": rel, "line_start": located["line_start"], "line_end": located["line_end"], "symbol": ""},
-            "fingerprint": fp,
-            "condition": {
-                "kind": "advisory",
-                "path": rel,
-                "ecosystem": ecosystem,
-                "name": name,
-                "version": version,
-                "advisory_id": advisory["advisory_id"],
-            },
-        }
-        analysis = {
-            "agent": ingest.agent,
-            "packet_id": ingest.packet_id,
-            "candidate_id": item.get("candidate_id"),
-            "rationale": _clean_text(item.get("rationale") or "", TEXT_MAX_CHARS),
-            "dataflow": flow,
-            "dataflow_unverified": unverified,
-            "quote_occurrences": located["occurrences"],
-        }
-        finding = _base_finding(
-            ingest,
-            "deps",
-            viewpoint,
-            None,
-            location,
-            detection,
-            (level, basis),
-            severity.from_advisory(advisory),
-            item,
-            analysis,
-            extra_cwe=[value for value in advisory.get("cwe_ids") or [] if isinstance(value, str)],
-            source=_source_of(advisory),
-            title_extra="%s %s（%s）" % (name, version, advisory["advisory_id"]),
-        )
-        out.append((finding, (text, located["line_start"], located["line_end"])))
+        for package, advisory, place in chosen:
+            key = _package_key(package)
+            if not all(isinstance(value, str) and value for value in key):
+                return None, "advisory_unknown"
+            if (advisory["advisory_id"], key) in done:
+                continue
+            done.add((advisory["advisory_id"], key))
+            out.append((_advisory_finding(ingest, item, viewpoint, rel, package, advisory, place), (text, place["line_start"], place["line_end"])))
     if not out:
         return None, "advisory_unknown"
     return out, None
@@ -1673,7 +1718,7 @@ def _process_agent(ingest, doc, packet):
             if not intel_loaded:
                 intel = advisory_index(ingest.deps, ingest.run_id, packet)
                 intel_loaded = True
-            built, why = _advisory_findings(ingest, index, item, packet, viewpoint, intel)
+            built, why = _advisory_findings(ingest, item, packet, viewpoint, intel)
             if built is None:
                 ingest.reject(index, why, vid)
                 continue

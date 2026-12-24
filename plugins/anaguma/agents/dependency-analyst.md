@@ -133,7 +133,7 @@ anaguma プラグインの依存の診断で、照会の結果を解釈する読
 |---|---|
 | items | packet の packages の各依存の、勧告（advisories の advisory_id）と侵害版の一致（依存の compromised の値）ごとに 1 件。500 件まで。勧告の中の compromised は、その勧告が一覧の項目に当たる印なので、別の 1 件にしない |
 | verdict | `finding` か `blocked` |
-| path・quote | lockfile の相対パスと、パッケージ名を含む宣言の逐語の抜粋。同じ勧告が複数の依存にあるときは、どの依存かが分かるようにパッケージ名を quote に含める |
+| path・quote | lockfile の相対パスと、パッケージ名と版の両方を含む宣言の逐語の抜粋。同じ勧告が 2 つ以上の依存や版にあるときは、依存と版ごとに 1 件に分け、quote はその版の記載だけにする。同じ版が 2 つ以上の lockfile にあるときも、lockfile ごとに 1 件に分ける |
 | advisory_ids | packet の advisory_ids の中の値（勧告の advisory_id か、侵害版の一致の ID）を 1 件ずつ。16 件まで |
 | dataflow | 示せた経路の各段（20 段まで）。各段の quote も逐語にする。示せなければ空の配列 |
 | remediation | 修正版の版は fixed_versions の値だけを写す。推移的な依存は、親の依存の更新か固定（constraints・overrides）の案にする。侵害版の一致は、安全な版への固定と、影響の期間にインストール・実行した環境の秘密の入れ替えを書く |
