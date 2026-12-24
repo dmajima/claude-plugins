@@ -734,6 +734,17 @@ def is_do_not_read(name):
 _READ_REASONS = {"missing": "missing", "link": "link", "too_large": "too_large", "not_file": "not_file", "outside": "outside"}
 
 
+def _excluded_by_real_name(target, path, parts):
+    """Windows の短い名前（8.3。例: AGENT~1）で書かれたパスが、実体の名前では読まない所なら、その理由（読めた後に呼ぶ。途中にリンクが
+    無いことは、読む段で確かめてある）"""
+    if os.name != "nt" or not any("~" in part for part in parts):
+        return None
+    real = os.path.relpath(os.path.realpath(path), os.path.realpath(target)).replace("\\", "/").split("/")
+    if ".git" in real or names.in_output_root(real):
+        return "path_excluded"
+    return "do_not_read" if is_do_not_read(real[-1]) else None
+
+
 def read_target_text(ctx, rel, cache=None):
     """対象の中のファイルを読み（リンクを追わない・2 MiB まで・読まない対象を開かない）、(正規化した本文, None) か (None, 理由)"""
     try:
@@ -755,7 +766,8 @@ def read_target_text(ctx, rel, cache=None):
         except safe_io.SafeIOError as exc:
             result = (None, _READ_REASONS.get(exc.kind, "unreadable"))
         else:
-            text, why = decode_bytes(data)
+            why = _excluded_by_real_name(ctx.target_realpath, path, parts)
+            text, why = decode_bytes(data) if why is None else (None, why)
             result = (fingerprint.normalize_text(text), None) if text is not None else (None, why)
     if cache is not None:
         cache[rel] = result

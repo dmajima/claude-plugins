@@ -16,7 +16,7 @@ import unittest
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
 import inventory_support as support  # noqa: E402
-from core import BBError, paths, registry, safe_io, window  # noqa: E402
+from core import BBError, names, paths, registry, safe_io, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 from inventory import inventory, work  # noqa: E402
 
@@ -249,7 +249,7 @@ class Flow(unittest.TestCase):
         self.assertIn(work.READ_PATH_INSTRUCTION, body["instructions"])
         self.assertIn(work.REREAD_INSTRUCTION, body["instructions"])
         self.assertIn("Grep・Glob の path には、target.root の下の絶対パスを入れてください", work.READ_PATH_INSTRUCTION)
-        self.assertIn("Grep の glob に、フォルダにも当たる形（* や **/* だけ）を入れないでください", work.READ_PATH_INSTRUCTION)
+        self.assertIn("Grep の glob に、フォルダにも当たる形（* や **/* だけ）と、[ ] と \\ を入れないでください", work.READ_PATH_INSTRUCTION)
         self.assertIn("範囲の外で止められた所を、別の綴りで読み直さないでください", work.REREAD_INSTRUCTION)
         self.assertIn("対象の中を target.root の下の絶対パスで指すのはかまいません", work.REREAD_INSTRUCTION)
         for phrase in ("SubagentHandback の message", "全文", "「上記のとおり」", "「直前の応答のとおり」"):
@@ -265,6 +265,9 @@ class Flow(unittest.TestCase):
         body = self.home.read_packet("p0001")
         self.assertEqual(body["do_not_read"], {"items": [".agent/.local/plugins/anaguma/", nested, "data/dump.sql"], "total": 3})
         self.assertEqual([path for path in body["paths"] if path.startswith("sub/")], [])
+        # フックが glob つきの検索を照らす一覧にも入る（区切りの無い相対）
+        doc = safe_io.read_json(os.path.join(paths.tmp_dir(self.home.deps, RUN), names.OWN_PLACES_FILE))
+        self.assertEqual(doc, {"schema": names.OWN_PLACES_SCHEMA, "run_id": RUN, "places": [nested.rstrip("/")]})
 
     def test_order_until_done(self):
         prepare(self.home, SAMPLE)

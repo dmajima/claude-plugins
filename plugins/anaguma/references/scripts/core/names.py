@@ -42,6 +42,10 @@ def in_output_root(parts):
     return any(tuple(folded[start : start + size]) == OUTPUT_ROOT_RELATIVE for start in range(len(folded) - size + 1))
 
 
+# 在庫（B15）が見つけた、対象の中の置き場所の一覧（作業フォルダの tmp/ に書く。フックが、glob つきの検索がそこへ降りるかを見る）
+OWN_PLACES_FILE, OWN_PLACES_SCHEMA = "own-places.json", "bb.own-places/1"
+
+
 def command(name):
     """コマンドの綴り（/<名前>:<name>）"""
     return COMMAND_PREFIX + name

@@ -567,6 +567,7 @@ AGENT_READ_TOOLS = ("Read", "Grep", "Glob")
 SCOPE_TEXT_MAX = 4096
 # Glob の波括弧を展開した綴りの数の上限（超えたら止める）
 SCOPE_EXPANSIONS_MAX = 256
+OWN_PLACES_MAX_BYTES = 1024 * 1024
 # Glob の式で展開が始まり得る文字（extglob は @( !( +( の組。*( ?( は * ? で当たる）。逃がしの \\ は Windows でない OS だけ（Windows は区切り）
 _SCOPE_GLOB_START = frozenset("*?[{")
 _SCOPE_EXTGLOB = frozenset("@!+")
@@ -662,13 +663,13 @@ def _own_output(text, roots):
 
 
 # Grep の glob の式の部品（1 文字の部品は、その文字そのもの）
-_GLOB_ONE, _GLOB_CLASS, _GLOB_STAR, _GLOB_DIRS, _GLOB_REST = "one", "class", "star", "dirs", "rest"
+_GLOB_ONE, _GLOB_STAR, _GLOB_DIRS, _GLOB_REST = "one", "star", "dirs", "rest"
 _GLOB_EMPTY = (_GLOB_STAR, _GLOB_DIRS, _GLOB_REST)  # 0 文字にも当たる部品
 
 
 def _glob_parts(pattern):
     """Grep の glob の 1 つの式（.gitignore と同じ書き方）の部品の並び。途中か先頭に / があれば起点から、無ければどの深さの名前にも当てる。
-    文字の組（[…]）は、どの 1 文字にも当たるとみなす（止める側）。大文字小文字は区別しない"""
+    大文字小文字は区別しない（文字の組と逃がしのある式は、_grep_globs が先に止める）"""
     text = pattern.strip("/").casefold()
     out = [] if "/" in pattern.rstrip("/") else [_GLOB_DIRS]
     index = 0
@@ -684,19 +685,16 @@ def _glob_parts(pattern):
             ch = _GLOB_STAR
         elif ch == "?":
             ch = _GLOB_ONE
-        elif ch == "[" and text.find("]", index + 2) > 0:
-            ch, step = _GLOB_CLASS, text.find("]", index + 2) + 1 - index
-        elif ch == "\\" and index + 1 < len(text):
-            ch, step = text[index + 1], 2
         if ch not in _GLOB_EMPTY or not out or out[-1] != ch:
             out.append(ch)
         index += step
     return out
 
 
-def _glob_selects(pattern, path):
-    """glob の 1 つの式が、path（/ 区切りの相対）か、その途中のフォルダのどれかを選ぶか。当たり得る位置の集合を 1 文字ずつ進めるので、
-    長い式でも後戻りで遅くならない"""
+def _glob_selects(pattern, path, skip=0):
+    """glob の 1 つの式が、path（/ 区切りの相対）か、その途中のフォルダのどれかを選ぶか（skip は、見ない頭の部分の長さ）。当たり得る位置の
+    集合を 1 文字ずつ進めるので、長い式でも後戻りで遅くならない"""
+    path = path.casefold()
     parts = _glob_parts(pattern)
     if sum(1 for part in parts if part not in _GLOB_EMPTY) > len(path):
         return False
@@ -714,7 +712,7 @@ def _glob_selects(pattern, path):
 
     places = spread([(0, False)])
     for index, ch in enumerate(path):
-        if ch == "/" and (goal, False) in places:
+        if ch == "/" and index > skip and (goal, False) in places:
             return True
         moved = set()
         for at, _inside in places:
@@ -723,7 +721,7 @@ def _glob_selects(pattern, path):
                 moved.add((at, ch != "/"))
             elif part == _GLOB_REST or (part == _GLOB_STAR and ch != "/"):
                 moved.add((at, False))
-            elif part == _GLOB_CLASS or part == ch or (part == _GLOB_ONE and ch != "/"):
+            elif part == ch or (part == _GLOB_ONE and ch != "/"):
                 moved.add((at + 1, False))
         places = spread(moved)
         if not places:
@@ -732,18 +730,23 @@ def _glob_selects(pattern, path):
 
 
 def _grep_globs(value):
-    """Grep の glob の式の並び（空白と、波括弧の外のカンマで分け、波括弧を展開する。カンマの無い組〔{a}〕は中身と同じ意味なので、
-    波括弧を外す）。除く式〔!〕は、名前に ! の無い途中のフォルダには当たらない。決められなければ None"""
-    if not isinstance(value, str) or len(value) > SCOPE_TEXT_MAX or _has_control(value):
+    """Grep の glob の式の並び（空白〔JS の trim と同じ文字〕と、波括弧の外のカンマで分け、波括弧を展開する。カンマの無い組〔{a}〕は中身と
+    同じ意味なので、波括弧を外す）。除く式〔!〕は、名前に ! の無い途中のフォルダには当たらない。文字の組（[ ]）・逃がしか Windows の
+    区切り（\\）・閉じない波括弧のある式は、分け方と意味を ripgrep と同じに読めないので、決めずに None（呼び手が止める）"""
+    if not isinstance(value, str) or len(value) > SCOPE_TEXT_MAX or _has_control(value) or "[" in value or "\\" in value:
         return None
     pieces, depth, current = [], 0, ""
     for ch in value:
         depth += {"{": 1, "}": -1}.get(ch, 0)
-        if ch.isspace() or (ch == "," and depth <= 0):
+        if depth < 0:
+            return None
+        if ch in JS_TRIM_CHARS or (ch == "," and depth == 0):
             pieces.append(current)
             current = ""
         else:
             current += ch
+    if depth:
+        return None
     out = []
     for piece in pieces + [current]:
         if piece:
@@ -754,15 +757,35 @@ def _grep_globs(value):
     return out
 
 
-def _reaches_own_output(tool, tool_input, texts):
+def _own_places(win):
+    """対象の中の成果物の置き場所の絶対パスの並び: 対象の直下の物と、在庫（B15）が見つけた入れ子のリポジトリの物（作業フォルダの
+    tmp/own-places.json。サブエージェントは在庫の後にだけ動くので、無い・読めないときは None〔決められない〕）"""
+    target, work = win.get("target_realpath"), (win.get("work") or {}).get("root")
+    places = [os.path.join(target, *names.OUTPUT_ROOT_RELATIVE)]
+    try:
+        doc = safe_io.read_json(os.path.join(work, "tmp", names.OWN_PLACES_FILE), base=work, max_bytes=OWN_PLACES_MAX_BYTES)
+        if doc["schema"] != names.OWN_PLACES_SCHEMA:
+            return None
+        return places + [os.path.join(target, *path.split("/")) for path in doc["places"]]
+    except (jsonio.JsonError, safe_io.SafeIOError, OSError, KeyError, TypeError, AttributeError, ValueError):
+        return None
+
+
+def _reaches_own_output(tool, tool_input, texts, win):
     """サブエージェントの Grep・Glob（起点は texts の絶対パス）が、在る成果物の置き場所の中へ降りるか:
     - 起点が、置き場所までの途中のフォルダ（.agent・.agent/.local・.agent/.local/plugins。どの深さでも）
-    - 起点の下に置き場所があり、Grep の glob が、途中のフォルダのどれかを選ぶ（ripgrep の glob は .gitignore の除外より優先するので、
-      `*` や `.agent/**` を付けると、除外したフォルダの中も返る。Claude Code 2.1.357 で確かめた。2026-12-24）
+    - 起点の下に置き場所（入れ子のリポジトリの物を含む）があり、Grep の glob が、.agent から先のフォルダのどれかを選ぶ（ripgrep の glob は
+      .gitignore の除外より優先するので、`*` や `.agent/**` を付けると、除外したフォルダの中も返る。Claude Code 2.1.357 で確かめた。
+      2026-12-24）。入れ子の一覧が無い・読めないときは、glob つきの Grep を止める
     glob の無い Grep と Glob が、対象の根などの上のフォルダから降りるのは止めない（対象の全体を探せなくなる。ops/limits.md）"""
     own = names.OUTPUT_ROOT_RELATIVE
     if tool not in ("Grep", "Glob"):
         return False
+    globs = places = None
+    if tool == "Grep" and tool_input.get("glob") not in (None, ""):
+        globs, places = _grep_globs(tool_input["glob"]), _own_places(win)
+        if places is None:
+            return True
     for text in texts:
         try:
             base = os.path.realpath(text)
@@ -772,10 +795,12 @@ def _reaches_own_output(tool, tool_input, texts):
         for depth in range(1, len(own)):
             if tuple(parts[-depth:]) == own[:depth] and os.path.lexists(os.path.join(base, *own[depth:])):
                 return True
-        if tool == "Grep" and tool_input.get("glob") not in (None, "") and os.path.lexists(os.path.join(base, *own)):
-            globs = _grep_globs(tool_input["glob"])
-            if globs is None or any(_glob_selects(item, names.OUTPUT_ROOT_SLASH) for item in set(globs)):
-                return True
+        for place in [os.path.join(base, *own)] + places if places is not None else ():
+            if safe_io.is_within(place, base) and os.path.lexists(place):
+                rel = os.path.relpath(place, base).replace("\\", "/")
+                skip = max(len(rel) - len(names.OUTPUT_ROOT_SLASH) - 1, 0)
+                if globs is None or any(_glob_selects(item, rel, skip) for item in set(globs)):
+                    return True
     return False
 
 
@@ -950,7 +975,7 @@ def agent_read_ok(tool, tool_input, cwd, win, windows=None, plugin_root=None):
     gate = _gate_real(plugin_root, windows) if plugin_root is not None else None
     if not all(_scope_inside(text, roots, windows, gate) and not _own_output(text, roots) for text in texts):
         return False
-    return not _reaches_own_output(tool, tool_input, texts)
+    return not _reaches_own_output(tool, tool_input, texts, win)
 
 
 def _below_spelling(file_path, area):

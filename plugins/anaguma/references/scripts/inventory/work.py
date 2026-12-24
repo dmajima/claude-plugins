@@ -130,7 +130,8 @@ _RETRY_INSTRUCTION = (
 # 作業フォルダの下だけを通す。作業ディレクトリは対象の外なので、path を省いた Grep・Glob は範囲の外として止められる
 READ_PATH_INSTRUCTION = (
     "Grep・Glob の path には、target.root の下の絶対パスを入れてください（省くと、範囲の外として止められます）。Grep の glob に、フォルダにも当たる形"
-    "（* や **/* だけ）を入れないでください（do_not_read の場所まで降りるので止められます。*.py のように拡張子で絞るのはかまいません）"
+    "（* や **/* だけ）と、[ ] と \\ を入れないでください（do_not_read の場所まで降り得るので止められます。*.py や *.{js,ts} のように拡張子で"
+    "絞るのはかまいません）"
 )
 REREAD_INSTRUCTION = "範囲の外で止められた所を、別の綴りで読み直さないでください。対象の中を target.root の下の絶対パスで指すのはかまいません"
 _COMMON_INSTRUCTIONS = (
@@ -567,8 +568,7 @@ def build_packet(deps, run_id, record, inventory_doc, candidates, ruleset, queue
                        if isinstance(entry, dict) and entry.get("kind") == "template" and entry.get("status") == "scanned")
     # 本プラグインの成果物（報告書と承諾の記録）の置き場所は、在庫が降りないので、ここで足す（入れ子のリポジトリの物は、在庫が
     # 飛ばしたフォルダから）
-    nested = set(item["path"] + "/" for item in inventory_doc.get("skipped", [])
-                 if isinstance(item, dict) and names.in_output_root(item["path"].split("/")) and item["path"].casefold() != names.OUTPUT_ROOT_SLASH)
+    nested = set(path + "/" for path in inventory_mod.own_places(inventory_doc) if path.casefold() != names.OUTPUT_ROOT_SLASH)
     do_not_read = [names.OUTPUT_ROOT_SLASH + "/"] + sorted(nested) + sorted(entry["path"] for entry in inventory_doc.get("files", [])
                                                                             if isinstance(entry, dict) and entry.get("do_not_read"))
     links = sorted(item["path"] for item in inventory_doc.get("links", []) if isinstance(item, dict))

@@ -17,8 +17,8 @@ do_not_read（evidence/do-not-read.json。ダンプ・ログ・バックアッ�
 （TARGET_LINK_NETWORK）。その実行の記録が無い・読めない・形が違うときと、記録の status が
 ok でないとき（B06 が検査不能で終えた）も同じく止める。
 
-生成物と依存のフォルダ（.git・node_modules・venv・__pycache__・.claude/.local・.agent/.local〔本プラグインの報告書と承諾を
-含む〕など SKIP_DIRS と、package.json の隣の
+生成物と依存のフォルダ（.git・node_modules・venv・__pycache__・.claude/.local など SKIP_DIRS と、本プラグインの報告書と承諾の
+置き場所〔どの深さの .agent/.local/plugins/<名前> も〕と、package.json の隣の
 dist・build、*.csproj の隣の bin・obj）は降りずに skipped に理由つきで残す（範囲の規則による除外。黙って省かない）。
 
 作業フォルダの tmp/inventory.json（schema bb.inventory/1）:
@@ -36,6 +36,7 @@ dist・build、*.csproj の隣の bin・obj）は降りずに skipped に理由�
 - languages: [言語]（技術スタック。seed の言語と seed の外の言語・テンプレート。ファイルの多い順）・language_counts: {seed の言語: 件数}・
   out_of_release_scope: {seed_language: {言語: 件数}, lockfile_format: 件数}
 - reasons・reason_counts・seed（版・規則の数・除いた規則・規則の誤り）・candidates_file・candidates_sha256
+作業フォルダの tmp/own-places.json（core/names.py の OWN_PLACES_FILE）: run_id・places: [対象からの相対]（飛ばした本プラグインの置き場所）
 作業フォルダの tmp/candidates.json（schema bb.candidates/1）: run_id・created_at・items: [{id, path, line, column, length,
 rule_id, kind, language, viewpoint_ids, areas, symbol}]（一致した値は持たない）
 """
@@ -843,6 +844,12 @@ def _special_kind(st):
 # ---------------------------------------------------------------- 作業フォルダのファイル
 
 
+def own_places(doc):
+    """在庫が飛ばした、本プラグインの成果物（報告書と承諾）の置き場所の相対の並び（対象の直下の物と、入れ子のリポジトリの物。昇順）"""
+    found = [item.get("path") for item in doc.get("skipped") or [] if isinstance(item, dict)]
+    return sorted(path for path in found if isinstance(path, str) and names.in_output_root(path.split("/")))
+
+
 def inventory_path(deps, run_id):
     return os.path.join(paths.tmp_dir(deps, run_id), INVENTORY_FILE)
 
@@ -1110,6 +1117,8 @@ def main(argv, deps=None, limits=None):
         "candidates_sha256": jsonio.sha256_hex(cand_data),
     })
     inv_data = safe_io.write_json(inventory_path(deps, run_id), doc, roots)
+    places = {"schema": names.OWN_PLACES_SCHEMA, "run_id": run_id, "places": own_places(doc)}
+    safe_io.write_json(os.path.join(paths.tmp_dir(deps, run_id), names.OWN_PLACES_FILE), places, roots)
     counts = doc["counts"]
     state = window.load_state(deps, run_id)
     state["budgets"]["inventory"] = {"files": counts["files"], "bytes": counts["bytes_read"],
