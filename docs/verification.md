@@ -10,6 +10,7 @@
 | 生成と掲載 | 生成のプレビュー、登録・解除、README の同期、不整合時の停止 | `node tests/wave1/generation.mjs` と `node tests/wave1/checks.mjs` |
 | プラグインの廃止 | 別のプラグインへの統合による廃止だけを認め、移管漏れ、片方のホストだけの切り替え、版の据え置き、案内の漏れ、無関係な削除を止める | `node tests/wave1/retirement.mjs`（カタログと版の検査に `--base` を付けて使う） |
 | 進捗の引き継ぎ | 同じ作業 ID と成果物で両方向に再開し、複数候補、古い内容、リンク先の逸脱を拒否する | `node tests/wave0/handoff.mjs` と `node tests/wave0/handoff.mjs --generated` |
+| 旧版の案件との互換性 | 旧版で作った[架空の利用先](../tests/fixtures/projects/README.md)で、ハーネスの検査と再初期化、両ホストの通知、作業の再開、保存版の確認・照合が変わらない。期待値は旧版の出力で固定する | `node tests/harness/compat.mjs <Bash の絶対パス>` |
 | 操作名の対応 | [コマンド対応表](commands.md) と両ホストで公開されるスキルを照合する | `node tests/continuity/portability.mjs` と `node tests/repair/router.mjs` |
 | 導入後の変換 | 合成した日本語、表、画像を含む Markdown を HTML に変換し、引き継ぎ後も内容と出力先を確認する | [手動 CLI 試験](../.github/workflows/plugin-checks.yml) の `tests/continuity/flow.mjs` |
 

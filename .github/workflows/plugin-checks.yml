@@ -58,6 +58,8 @@ jobs:
       - run: node tests/wave2/cleanup.mjs
       - shell: bash
         run: node tests/wave2/harness.mjs "$(command -v bash)"
+      - shell: bash
+        run: node tests/harness/compat.mjs "$(command -v bash)"
       - run: node tests/wave3/handoff.mjs
       - run: node tests/native/legacy.mjs
       - run: node tests/continuity/legacy.mjs
