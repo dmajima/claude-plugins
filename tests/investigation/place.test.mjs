@@ -56,6 +56,11 @@ test('a function that nobody touched has moved at most, whatever is put in or ta
   // The other half of a list: here nothing but the neighbours tells the place, and those of one side stayed with the line.
   const list = n => Array.from({ length: 6 }, (_, i) => `${n}${i} = ${i}\n`).join(''); assert.equal(look('a.properties', list('a') + 'limit = 5000\n' + list('b'), 'limit', text => text.replace('limit', list('new') + list('more') + 'limit')).state, 'moved')
   assert.equal(look('a.properties', list('a') + 'limit = 5000\n' + list('b') + list('c'), 'limit', text => text.replace('limit = 5000', 'limit = 8000') + 'limit = 5000\n').state, 'changed')
+  const state = (text, now) => look('a.properties', text, 'limit', () => now).state, limit = 'limit = 5000\n', one = list('a') + limit + list('b')
+  // Somebody has copied the line as well, or one of two is gone. Then the new lines beside it do not tell enough.
+  assert.equal(state(one, list('a') + list('new') + list('more') + limit + list('b') + limit), 'changed'); assert.equal(state(one + list('c') + limit + list('d'), list('a') + list('new') + list('more') + limit + list('b') + list('c') + list('d')), 'changed')
+  // Both sides stand around another value, and one line of them came along with the old one.
+  assert.equal(state(one, list('a') + 'limit = 8000\n' + list('b') + 'a5 = 5\n' + limit), 'changed')
 })
 
 test('a line that was taken away here and added to a similar block elsewhere has not moved there', () => {

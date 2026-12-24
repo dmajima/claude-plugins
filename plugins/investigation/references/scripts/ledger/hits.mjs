@@ -118,7 +118,7 @@ export function mergeHits(all, q, id, repoName, found, past = pastOf()) {
     // Another search cuts a long line at another place, and by now more of it may be hidden. What a reviewer has seen stays as it was.
     const { text, mark } = shownOf(old) === shownOf(item) || (old.mark && isComparable(old.file, old.file) && past.isSame(old, item)) ? old : item
     old.by.push(id)
-    for (const key of ['mark', 'comment', 'seal', 'veil']) delete old[key]
+    for (const key of ['mark', 'comment', 'seal', 'veil', 'unit']) delete old[key]
     Object.assign(old, { line: item.line, text, ...(mark && { mark }), ...(item.seal && { seal: item.seal }), ...(item.veil && { veil: item.veil }), ...(item.scope !== undefined && { scope: item.scope }), ...(item.unit !== undefined && { unit: item.unit }), ...(item.file !== undefined && { file: item.file, code: item.code }), ...(item.comment && { comment: true }) })
     if (again) { delete old.label; delete old.reason; old.as = null; added++ }
   }
