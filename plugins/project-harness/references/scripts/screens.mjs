@@ -303,9 +303,11 @@ function run(args) {
   // An unknown version, a broken baseline or one that HEAD does not reach stops the command before any change.
   const { baseline } = parseState(state)
   checkBaseline(git, baseline, git('rev-parse', '--verify', 'HEAD^{commit}'))
-  check(git.ask('', 'check-ignore', '--no-index', '--', registryFile, indexFile).status === 1,
-    '台帳と画面一覧を Git で共有できない（無視されている）。除外規則を確認する（自動では変更しない）')
+  // The plan looks at every path first: Git gives an error of its own for one that lies behind a symbolic link.
   const made = plan(args, files)
+  const { status } = git.ask('', 'check-ignore', '--no-index', '--', registryFile, indexFile)
+  check(status !== 0, '台帳と画面一覧を Git で共有できない（無視されている）。除外規則を確認する（自動では変更しない）')
+  check(status === 1, '台帳と画面一覧が Git で無視されていないかを確かめられない')
   const answer = mode => ({ mode, command: args.command, plan: made.plan, files: made.files, screens: made.touched,
     ...(made.notes.length && { notes: made.notes }) })
   if (!args.apply) return answer('preview')
