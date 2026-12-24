@@ -450,16 +450,39 @@ class Detail(unittest.TestCase):
                 self.assertIn(follow, summary)
 
     def test_listed_guess_beside_a_pending_recheck(self):
-        """追跡済みの側が修正確認待ちで、KEV に載った推定が未対応のとき: 先に行うのは推定の確認（直ちに）。修正確認待ちの再確認は、診断担当者の対応
-        事項に 1 回だけ出し、どちらも重ねない"""
+        """追跡済みの側が修正確認待ちで、KEV に載った推定が未対応のとき（別の箇所と、同じ箇所）: 先に行うのは推定の確認（直ちに）。修正確認待ちの
+        再確認は、診断担当者の対応事項に、その指摘の重大度の目安で 1 回だけ出し、どちらも重ねない・落とさない"""
         pending = {"state": "fix_pending", "regression": {"result": "indeterminate", "reasons": ["NO_ENV"]}}
-        given = [dict(npm(1, "lib", "low"), **pending), dict(npm(2, "lib", "low", "tentative", kev=True), path="b/package-lock.json")]
-        _env, summary, detail, ids = render({"asset": "self", "findings": given})
-        line = next(line for line in summary.split("\n") if line.startswith("1. "))
-        self.assertIn("（該当箇所 1 か所（1-1。推定）。指摘 ID %s）。対応内容: 推定の確認。対応の目安: 直ちに。担当: 診断担当者。" % ids[1], line)
-        self.assertIn("対応: 推定の確認／直ちに／診断担当者） | High |", detail)
-        follow = [line for line in summary.split("\n") if line.startswith("- 診断担当者の対応事項: ")]
-        self.assertEqual([("推定の指摘の確認" in line, "修正確認待ちの再確認（該当箇所 1-2）" in line) for line in follow[:2]], [(False, True), (False, False)])
+        for other, place in (({"path": "b/package-lock.json"}, "1-2"), ({"line": [1, 1]}, "1-1")):
+            with self.subTest(other=other):
+                given = [dict(npm(1, "lib", "low"), **pending), dict(npm(2, "lib", "low", "tentative", kev=True), **other)]
+                _env, summary, detail, ids = render({"asset": "self", "findings": given})
+                line = next(line for line in summary.split("\n") if line.startswith("1. "))
+                self.assertIn("（該当箇所 1 か所（1-1。推定）。指摘 ID %s）。対応内容: 推定の確認。対応の目安: 直ちに。担当: 診断担当者。" % ids[1], line)
+                self.assertIn("対応: 推定の確認／直ちに／診断担当者） | High |", detail)
+                follow = [line for line in summary.split("\n") if line.startswith("- 診断担当者の対応事項: ")]
+                self.assertEqual([("推定の指摘の確認" in line, "修正確認待ちの再確認（該当箇所 %s）。対応の目安: 余裕のあるときに。" % place in line) for line in follow[:2]], [(False, True), (False, False)])
+
+    def test_no_recheck_while_something_is_left_to_fix(self):
+        """同じ箇所に、未対応と修正確認待ちの追跡済みがあるとき: 先に直すので、再確認の案内は出さない（どちらの ID も、修正の対象に書く）"""
+        pending = {"state": "fix_pending", "regression": {"result": "indeterminate", "reasons": ["NO_ENV"]}}
+        given = [npm(1, "lib", "medium"), dict(npm(2, "lib", "low"), line=[1, 1], **pending)]
+        _env, summary, _detail, ids = render({"asset": "self", "findings": given})
+        self.assertIn("（該当箇所 1 か所（1-1）。指摘 ID %s・%s）。対応内容: 部品の更新・置き換え。対応の目安: 計画的に" % (ids[0], ids[1]), summary)
+        self.assertNotIn("修正確認待ちの再確認", summary)
+
+    def test_recheck_beside_a_guess_at_the_same_place(self):
+        """同じ箇所に、修正確認待ちの追跡済みと、推定の未対応があるとき（KEV に載っていない）: 再確認は優先対応事項だけ、推定の確認は診断担当者の対応
+        事項だけに出す。優先対応事項に入り切らなければ、どちらも診断担当者の対応事項に出す"""
+        pending = {"state": "fix_pending", "regression": {"result": "indeterminate", "reasons": ["NO_ENV"]}}
+        given = [dict(npm(1, "lib", "low"), **pending), dict(npm(2, "lib", "low", "tentative"), line=[1, 1])]
+        ahead = [{"n": n, "path": "src/%d.py" % n, "viewpoint": "VP-ASW-%02d" % n} for n in (3, 4, 5)]
+        for more, recheck, place in ((), False, "1-1"), (ahead, True, "4-1"):
+            with self.subTest(ahead=len(more)):
+                _env, summary, _detail, _ids = render({"asset": "self", "findings": given + list(more)})
+                self.assertEqual("修正確認待ちの再確認（該当箇所 %s）" % place in summary, recheck)
+                self.assertIn("推定の指摘の確認と、確度の見直し（該当箇所 %s。" % place, summary)
+                self.assertEqual("対応内容: 再確認。対応の目安: 余裕のあるときに。担当: 診断担当者。" in summary, not recheck)
 
     def test_more_listed_guesses_than_the_first_three(self):
         """KEV に載った推定の指摘が優先対応事項に入り切らないとき: 残りは「このほか」に KEV 掲載と対応を書き、確認は診断担当者の対応事項に出す（黙って
@@ -500,10 +523,12 @@ class Detail(unittest.TestCase):
         self.assertNotIn(sections.KEV_GUESS_NOTE, detail)
 
     def test_listed_and_accepted(self):
-        """受容した指摘の重大度も、引き上げた後の値で書く"""
+        """受容した指摘の重大度も、引き上げた後の値と KEV 掲載の印で書く（受容した後に掲載されたことに気付けるように）"""
         accepted = {"state": "accepted", "suppression": {"kind": "accepted", "reason": "理由", "expires": "2027-03-31"}}
         detail = render({"asset": "self", "findings": [dict(npm(1, "lib", "low", kev=True), **accepted)]})[2]
-        self.assertIn("\n  - 重大度: Critical\n", part(detail, "#### 受容", "#### "))
+        self.assertIn("\n  - 重大度: Critical（%s）\n" % findings.KEV_MARK, part(detail, "#### 受容", "#### "))
+        plain = render({"asset": "self", "findings": [dict(npm(1, "lib", "low"), **accepted)]})[2]
+        self.assertIn("\n  - 重大度: Low\n", part(plain, "#### 受容", "#### "))
 
     def test_kev_that_could_not_be_checked(self):
         """KEV への掲載を確かめられなかった依存は、重大度を変えずに、その件数を留意事項に書く（低く見えているおそれを黙らない）。無ければ書かない"""
@@ -524,6 +549,17 @@ class Detail(unittest.TestCase):
             self.assertIn("\n| 未対応 | 2 か所 | Critical 1・Low 1 |\n| 未対応（推定） | 1 か所 | High 1 |\n", text)
             self.assertIn("\n| 合計 | 3 か所 | Critical 1・High 1・Low 1 |\n", text)
         self.assertEqual([line.split(" | ")[2] for line in part(detail, "### 指摘一覧", "### ").split("\n") if line.startswith("| **")], ["Critical", "High", "Low"])
+
+    def test_listed_guess_counts_in_the_priority(self):
+        """追跡済みの Low と、KEV に載った推定が 1 つの部品にあるとき: 優先対応事項の順は、一覧と同じ（推定の分も High として数える）。修正済みの版は、
+        推定の勧告の物も書く（更新する版を決めるのに要る）"""
+        advisories = [{"advisory_id": "GHSA-0000-0000-000%d" % n, "aliases": [], "fixed_versions": [version]} for n, version in ((1, "1.0.1"), (2, "1.2.0"))]
+        known = {"intel_results": {"packages": [{"ecosystem": "npm", "name": "lib", "version": "1.0.0", "advisories": advisories}]}}
+        given = [npm(1, "lib", "low"), dict(npm(2, "lib", "low", "tentative", kev=True), line=[1, 1]), {"n": 3, "path": "src/a.py", "level": "medium"}]
+        _env, summary, _detail, _ids = render({"asset": "self", "findings": given, "tmp": known})
+        lines = [line for line in summary.split("\n") if line.startswith(("1. ", "2. "))]
+        self.assertEqual([line[:8] for line in lines], ["1. 指摘 1「", "2. 指摘 2「"])
+        self.assertIn("修正済みの版（照会元の値）: 1.2.0（GHSA-0000-0000-0002）、1.0.1（GHSA-0000-0000-0001）。どの勧告も直る版に更新してください", lines[0])
 
     def test_order_of_the_places(self):
         """1 つの指摘の中の該当箇所も、同じ重大度なら KEV に載ったものを先にする"""

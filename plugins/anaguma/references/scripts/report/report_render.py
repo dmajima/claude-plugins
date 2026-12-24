@@ -970,7 +970,7 @@ class Report(sections.ReportSections):
 
     @staticmethod
     def firm_views(group):
-        """対応が必要で、確度が追跡済み以上の指摘"""
+        """対応が必要で、確度が追跡済み以上の指摘（指摘の親か、該当箇所の）"""
         return [view for view in group.views if view["state"] in ACTIVE_STATES and view["confidence"] in ("firm", "confirmed")]
 
     def main_task(self, group):
@@ -1094,10 +1094,12 @@ class Report(sections.ReportSections):
         text = findings_mod.HANDLING_SEP.join(value.partition("（")[0] for value in self.handling(group))
         return (findings_mod.KEV_MARK + "。" if self.has_kev(group) else "") + text
 
-    def recheck_spots(self):
-        """再確認が必要な該当箇所のうち、優先対応事項の「再確認」に出していないもの"""
+    def recheck_targets(self):
+        """再確認が必要な該当箇所と、その対象の指摘 [(箇所, 指摘の並び)]: 確度が追跡済み以上の指摘が、どれも修正確認待ちの箇所（同じ箇所に推定の未対応が
+        あっても落とさない）。優先対応事項の「再確認」に出したものは除く"""
         shown = frozenset(group.number for group, _views in self.recommended()[:TOP_N] if self.main_task(group)[0] == findings_mod.NEED_RECHECK)
-        return [spot for spot in self.active_spots() if findings_mod.need_of(spot) == findings_mod.NEED_RECHECK and spot.group.number not in shown]
+        out = [(spot, self.firm_views(spot)) for spot in self.active_spots() if spot.group.number not in shown]
+        return [(spot, firm) for spot, firm in out if firm and all(view["state"] == "fix_pending" for view in firm)]
 
     def follow_up_items(self):
         """診断担当者の対応事項（推定の指摘の確認・修正確認待ちの再確認・未実施の診断）。優先対応事項とは別に、あれば必ず出す"""
@@ -1117,12 +1119,12 @@ class Report(sections.ReportSections):
                     "reason": "確認前に修正を依頼すると、不要な対応に工数を使うため（ほかの該当箇所の修正は、待たずに進められます）",
                 }
             )
-        spots = self.recheck_spots()
-        if spots:
-            level = max((findings_mod.level_of(spot.views) for spot in spots), key=severity.order_rank)
+        targets = self.recheck_targets()
+        if targets:
+            level = max((findings_mod.level_of(firm) for _spot, firm in targets), key=severity.order_rank)
             items.append(
                 {
-                    "what": "修正確認待ちの再確認（該当箇所 %s）" % _numbers([spot.number for spot in spots]),
+                    "what": "修正確認待ちの再確認（該当箇所 %s）" % _numbers([spot.number for spot, _firm in targets]),
                     "when": WHEN_LABELS.get(level, WHEN_UNKNOWN),
                     "reason": "修正されたかを、まだ判定できていないため",
                 }

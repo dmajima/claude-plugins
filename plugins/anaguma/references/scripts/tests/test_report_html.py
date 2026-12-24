@@ -440,6 +440,22 @@ class Summary(HtmlCase):
         self.assertIn("<b>4</b> 件<small>うち推定だけのもの 1 件</small></p>", page)
         self.assertNotIn("うち推定だけのもの", self.render({"asset": "self", "findings": [MIXED[1]]})[1])
 
+    def test_numbers_of_the_raised_level(self):
+        """KEV で引き上げた後の重大度で、全体の状況の札・件数の表・一覧・絞り込みの値がそろう（台帳の重大度のままの欄を残さない）。修正済みの版は、
+        優先対応事項に、対象の勧告の物を書く"""
+
+        def package(n, confidence, kev):
+            given = dict(PACKAGE, name="p%d" % n, kev=kev, epss=None)
+            return {"n": n, "path": "package.json", "line": [n, n], "area": "deps", "viewpoint": "VP-INC-FW-01", "level": "low", "confidence": confidence, "package": given}
+
+        _envelope, page, _detail, reader, _fixture = self.render({"asset": "self", "findings": [package(1, "firm", True), package(2, "tentative", True), package(3, "firm", False)]})
+        chips = page[page.index('<ul class="levels"') :]
+        chips = re.findall(r'<li><span class="lv s-[a-z]+">([^<]+)</span><span class="word">[^<]*</span><b>([0-9]+)</b> 件', chips[: chips.index("</ul>")])
+        self.assertEqual(chips, [("Critical", "1"), ("High", "1"), ("Low", "1")])
+        self.assertEqual(re.findall(r'<tr class="s-([a-z]+)" data-f="f[0-9]+">', part_of(page, "list")), ["critical", "high", "low"])
+        self.assertEqual(sorted(set(reader.attrs("data-level"))), ["critical", "high", "low"])
+        self.assertEqual(re.findall(r'<li class="s-([a-z]+)"><p class="no">', part_of(page, "priority")), ["critical", "high", "low"])
+
     @staticmethod
     def headline(page):
         """「対応が必要な指摘」の数"""

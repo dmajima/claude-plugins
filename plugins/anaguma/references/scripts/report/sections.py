@@ -21,7 +21,7 @@ from inventory import inventory as inventory_mod
 from inventory import work as work_mod
 from ledger import acceptance, coverage, severity
 from report import links
-from report.findings import WITHDRAWN_LABEL, moment_of
+from report.findings import KEV_MARK, WITHDRAWN_LABEL, moment_of
 from report.parts import Entry, Field, Heading, Links, Mark, Para, See, Table, Text
 from report.parts import count_of as _count
 from report.parts import dict_of as _dict
@@ -678,7 +678,7 @@ class ReportSections(object):
         finding = view["finding"]
         suppression = finding.get("suppression") if isinstance(finding.get("suppression"), dict) else {}
         details = [
-            Field("重大度", severity.label(view["level"])),
+            Field("重大度", severity.label(view["level"]) + ("（%s）" % KEV_MARK if severity.kev_listed(finding) else "")),
             Field("期限", suppression["expires"] + after if suppression.get("expires") else "記録なし"),
             Field("理由", suppression.get("reason") or "記録なし"),
             Field("決めた者の役割", suppression.get("approver_role") or "記録なし"),
