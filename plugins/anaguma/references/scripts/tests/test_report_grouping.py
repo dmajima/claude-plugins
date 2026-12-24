@@ -587,6 +587,32 @@ class Detail(unittest.TestCase):
         self.assertIn("| **2** | **%s**（該当箇所 1 か所。対応: 推定の確認／修正を依頼する前／診断担当者） | Low |" % (PACKAGE_TITLE % "lib"), apart)
         self.assertNotIn(sections.PRESSING_NOTE, detail)
 
+    def test_fixed_version_is_not_in_use(self):
+        """修正確認済みの版は、題名・今使っている版・勧告の数に入れない（侵害された版が今もあるように読めないように）。どれも修正確認済みなら、指摘した
+        ときの事として書く"""
+        fixed = {"state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
+        evil = dict(npm(1, "lib", "unrated", advisory="MAL-2026-0001", flow=False, version="1.0.1"), **fixed)
+        other = dict(npm(2, "lib", "medium", version="1.0.2"), path="b/package-lock.json")
+        mixed = render({"asset": "self", "findings": [evil, other]})[2]
+        self.assertIn("### 指摘 1 %s\n" % (PACKAGE_TITLE % "lib"), mixed)
+        self.assertIn("- 使っている lib（npm）の版 1.0.2 は、公開された勧告 1 件に当たります（1 か所）。\n- %s\n" % findings.DEPS_TRACED, mixed)
+        done = render({"asset": "self", "findings": [evil]})[2]
+        self.assertIn("### 指摘 1 依存 lib（npm）の侵害された版（悪性のコードの報告）\n", done)
+        self.assertIn("- 指摘したときに使っていた lib（npm）の版 1.0.1 は、公開された勧告 1 件に当たります（1 か所）。\n- %s\n" % findings.DEPS_MALICIOUS_FIXED, done)
+        self.assertNotIn(findings.DEPS_MALICIOUS, mixed + done)
+
+    def test_same_incident_is_counted_once(self):
+        """侵害版の一覧の項目と、そのもとになった勧告は、同じ 1 件の勧告と数える（別名の重ならない勧告は、別に数える）"""
+        entry = next(entry for entry in knowledge.load("compromised")["entries"] if entry["identifiers"]["ghsa"] and entry["identifiers"]["pysec"])
+        (ghsa,), (pysec,) = entry["identifiers"]["ghsa"], entry["identifiers"]["pysec"]
+        listed = npm(1, "lib", "unrated", advisory=entry["id"], data_source="compromised", flow=False)
+        by_name = dict(npm(2, "lib", "high", advisory=ghsa, flow=False), line=[1, 1])  # 前の版の台帳の形（別名に一覧の項目が無い）
+        by_alias = dict(npm(3, "lib", "high", advisory=pysec, aliases=[entry["id"]], flow=False), line=[1, 1])
+        other = dict(npm(4, "lib", "low"), line=[1, 1])
+        for given, count in (([listed], 1), ([listed, by_name], 1), ([by_name, by_alias], 2), ([by_name, by_alias, listed], 1), ([listed, by_alias, other], 2)):
+            with self.subTest(given=[item["n"] for item in given]):
+                self.assertIn("は、公開された勧告 %d 件に当たります（1 か所）。" % count, render({"asset": "self", "findings": given})[2])
+
     def test_listed_and_accepted(self):
         """受容した指摘の重大度も、引き上げた後の値と KEV 掲載の印で書く（受容した後に掲載されたことに気付けるように）"""
         accepted = {"state": "accepted", "suppression": {"kind": "accepted", "reason": "理由", "expires": "2027-03-31"}}

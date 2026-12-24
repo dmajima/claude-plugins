@@ -146,7 +146,7 @@ class Handling(unittest.TestCase):
         items = [package(n, kind, folder) for n, (kind, folder) in enumerate(zip(kinds, folders), 1)] + [other(n, level) for n, level in others]
         report = report_render.Report(dict(self.material, findings=[self.finding(item) for item in items]))
         want = Expected(kinds, folders, others)
-        title = TITLES[any(kind[2] == MAL for kind in kinds)]
+        title = TITLES[any(kind[2] == MAL for kind in [kind for kind in kinds if kind[0] in LEFT] or kinds)]  # 残っている問題の名前
         leaders = dict((group.number, min(int(view["id"][-4:]) for view in group.views)) for group in report.groups)
         number = next(number for number, leader in leaders.items() if leader == 1)
         group = report.groups[number - 1]

@@ -57,6 +57,7 @@ UNSEEN_OF = {"static": "コードの指摘", "config": "設定の指摘"}  # 上
 # 依存は、勧告ごとに根拠が違う（使っている所まで追跡したか、名前と版の一致だけか）ので、指摘ごとに書く
 DEPS_TRACED = "影響する機能を呼び出す所を、コードで追跡しました（動かしての確認はしていません）。"
 DEPS_MALICIOUS = "悪性のコードを含むと報告された版と、名前と版が一致しました。影響する機能を呼び出しているかによらず、対応が必要です。"
+DEPS_MALICIOUS_FIXED = "悪性のコードを含むと報告された版と、名前と版が一致していました。"  # どれも修正確認済みのとき
 DEPS_LOST = "前の診断では追跡済みでしたが、今の分析では、影響する機能を呼び出す所を照合し切れていません。今も呼び出しているかは確認していません。"
 DEPS_UNSEEN = "名前と版の一致だけに基づきます。影響する機能が実際に呼ばれるか（到達性）は確認していません。"
 EVIDENCE_LABELS = {
@@ -299,10 +300,11 @@ class FindingContent(object):
         return self.r.vp.get(viewpoint_id) or {}
 
     def key_title(self, key, views):
-        """鍵の題名（問題の名前）。観点は consequences.py の名前、依存はパッケージの名前（views はその鍵の指摘を 1 件以上含む並び）"""
+        """鍵の題名（問題の名前）。観点は consequences.py の名前、依存はパッケージの名前（views はその鍵の指摘を 1 件以上含む並び）。侵害された版が
+        修正確認済みで、ほかの脆弱性だけが残っているときは、残っている問題の名前にする"""
         if key[0] == grouping.KIND_VIEWPOINT:
             return self.problem(key[1])
-        own = [view for view in views if grouping.key_of(view) == key]
+        own = unresolved([view for view in views if grouping.key_of(view) == key])
         package = grouping.package_of(own[0])
         what = "侵害された版（悪性のコードの報告）" if any(self.is_malicious(view) for view in own) else "既知の脆弱性"
         return "依存 %s（%s）の%s" % (package.get("name"), package.get("ecosystem"), what)
@@ -674,18 +676,12 @@ class FindingContent(object):
 
     def overview_items(self, group):
         """指摘の要点（数と、ほかの指摘との関係）。依存は、使われ方をどこまで確かめたかも書く（対応の判断に要るため）"""
-        count = len(group.spots)
         items = []
         if group.kind == grouping.KIND_PACKAGE:
-            package = grouping.package_of(group.own_views()[0])
-            advisories = _distinct((view["finding"].get("source") or {}).get("advisory_id") for view in group.own_views())
-            versions = _distinct(grouping.package_of(view).get("version") for view in group.own_views())
-            items.append(
-                Text("使っている %s（%s）の版 %s は、公開された勧告 %d 件に当たります（%d か所）。" % (package.get("name"), package.get("ecosystem"), _join(versions), len(advisories), count))
-            )
+            items.append(self.usage_item(group))
             items += self.reach_items(group)
         else:
-            items.append(Text("「%s」に当たる記述を、%d か所で検出しました。" % (self.title(group), count)))
+            items.append(Text("「%s」に当たる記述を、%d か所で検出しました。" % (self.title(group), len(group.spots))))
         for key, _count_of in group.also():
             numbers = [spot.number for spot in group.spots if key in spot.also()]
             shown = _join(numbers[:ALSO_SHOWN] + (["ほか %d か所" % (len(numbers) - ALSO_SHOWN)] if len(numbers) > ALSO_SHOWN else []))
@@ -694,16 +690,41 @@ class FindingContent(object):
             items.append(Text("指摘 %d の該当箇所 %s も、この指摘に当たります（重ねて書かず、指摘 %d に記載しています）。" % (spot.group.number, spot.number, spot.group.number)))
         return items
 
+    def usage_item(self, group):
+        """依存の、使っている版が当たる勧告の数。修正確認済みの版は、今使っている版に数えない（どれも修正確認済みなら、指摘したときの事として書く）"""
+        views = unresolved(group.own_views())
+        package, ids = grouping.package_of(views[0]), frozenset(view["id"] for view in views)
+        versions = _distinct(grouping.package_of(view).get("version") for view in views)
+        count = sum(1 for spot in group.spots if any(view["id"] in ids for view in spot.views))
+        lead = "使っている" if views[0]["state"] in ACTIVE_STATES else "指摘したときに使っていた"
+        return Text(
+            "%s %s（%s）の版 %s は、公開された勧告 %d 件に当たります（%d か所）。"
+            % (lead, package.get("name"), package.get("ecosystem"), _join(versions), self.advisory_count(views), count)
+        )
+
+    def advisory_count(self, views):
+        """公開された勧告の数。同じ事案の物（別名が重なる物。本プラグインの侵害版の一覧の項目は、もとになった勧告と同じ物）は 1 件と数える"""
+        reported, found = self.r.m.get("compromised_names") or {}, []
+        for view in views:
+            source = view["finding"].get("source") or {}
+            own = source.get("advisory_id") or view["id"]
+            names = frozenset([own] + list(source.get("aliases") or []) + list(reported.get(own) or []))
+            same = [other for other in found if other & names]
+            found = [other for other in found if not other & names] + [names.union(*same)]
+        return len(found)
+
     @staticmethod
     def reach_items(group):
         """依存の、使っている所をどこまで確かめたか（悪性と報告された版・経路を追跡した勧告・確度は追跡済みだが今の分析では照合し切れない勧告・名前と
         版の一致だけの勧告を分ける）"""
-        order = (DEPS_MALICIOUS, DEPS_TRACED, DEPS_LOST, DEPS_UNSEEN)
+        views = unresolved(group.own_views())
+        harmful = DEPS_MALICIOUS if views[0]["state"] in ACTIVE_STATES else DEPS_MALICIOUS_FIXED
+        order = (harmful, DEPS_TRACED, DEPS_LOST, DEPS_UNSEEN)
         told = dict((note, []) for note in order)
-        for view in unresolved(group.own_views()):
+        for view in views:
             finding = view["finding"]
             note = DEPS_TRACED if severity.applies(finding) else DEPS_LOST if severity.traced(finding) else DEPS_UNSEEN
-            told[DEPS_MALICIOUS if severity.malicious(finding) else note].append((finding.get("source") or {}).get("advisory_id") or view["id"])
+            told[harmful if severity.malicious(finding) else note].append((finding.get("source") or {}).get("advisory_id") or view["id"])
         used = [note for note in order if told[note]]
         if len(used) == 1:
             return [Text(used[0])]
