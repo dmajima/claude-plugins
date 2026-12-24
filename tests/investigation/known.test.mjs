@@ -133,6 +133,9 @@ describe('what is known from then on', () => {
   test('a line that repeats the same name thousands of times is read in a moment', () => {
     const started = Date.now(); for (const path of ['a.txt', 'a.yml']) assert.equal(mask(`${P}=`.repeat(15000) + strong, { path }), `${P}=****`)
     assert.ok(Date.now() - started < 5000)
+    // A picture that is written into one line of a page holds such names by chance. Twice as much of it takes twice as long, and not four times. This much would take many minutes otherwise.
+    const picture = 'iVBORkeyw0KGgoAuthAAPass'.repeat(50000), page = { 'a.html': `<p>a</p>\n<img src="data:image/png;base64,${picture}">\n<p>b</p>`, 'a.svg': `<svg>\n<image href="data:image/png;base64,${picture}"/>\n</svg>`, 'a.xml': `<a>\n<data>${picture}</data>\n</a>`, 'a.css': `a { background: url(data:${picture}) }`, 'a.json': `{ "logo": "${picture}" }`, 'a.md': `![x](data:${picture})`, 'a.eml': picture }, began = Date.now()
+    for (const [path, text] of Object.entries(page)) mask(text, { path, people: path === 'a.eml' }); assert.ok(Date.now() - began < 30000, `${Date.now() - began} ms`)
   })
 })
 

@@ -189,8 +189,8 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
       // Tables and notes stand between "```" and in plain texts as well.
       if (written || fenced?.has(i) || kind === 'settings' || people) inCells(rows, i, starts[i], add)
       if (written || fenced?.has(i)) words(rows[i], starts[i])
-      // On a page, the words between its tags
-      else if (talks && !people) for (const { 0: part, index } of rows[i].matchAll(/[^<>]+(?=<|$)/g)) words(part, starts[i] + index)
+      // On a page, the words between its tags. What a ">" follows stands in one. A picture may be written into a line, so nothing here may look back.
+      else if (talks && !people) for (const { 0: part, index } of rows[i].matchAll(/[^<>]+/g)) if (rows[i][index + part.length] !== '>') words(part, starts[i] + index)
       if (said) { inSentence(said.groups.said, starts[i] + said.indices.groups.said[0], add, { code: true }); words(said.groups.said, starts[i] + said.indices.groups.said[0]) }
       if (!tied) nearName(rows[i], starts[i], add, { whole: ['settings', 'shell', 'captions'].includes(kind) || Boolean(fenced?.has(i)) })
       underName(rows, i, starts, add, { isBare: kind !== 'code' })
