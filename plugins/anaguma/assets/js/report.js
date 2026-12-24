@@ -1,6 +1,6 @@
 // HTML の報告書の動き（references/scripts/report/report_html.py がページの中に埋め込む。通信も保存もしない）
 // - 指摘の絞り込み（文字・重大度・状態・確度）と、一覧・詳細・目次・升目の表示の切り替え。印刷では CSS が隠した物も出す
-// - 目次の今の位置の強調と、狭い画面での目次の開け閉め
+// - 目次の今の位置の強調と、狭い画面での目次の開け閉め（上の帯に、今の場所の名前を出す）
 // - 番号や ID へのリンクで、閉じている該当箇所を開く。印刷の前にすべて開き、後で元に戻す
 // - 文は textContent だけで扱い、HTML を組み立てない。このスクリプトが動かなくても、目次・本文・開け閉めは使える
 (function () {
@@ -270,7 +270,7 @@
       node.inert = open;
     });
   }
-  window.matchMedia("(min-width: 76rem)").addEventListener("change", function () {
+  window.matchMedia("(min-width: 72rem)").addEventListener("change", function () {
     setToc(false);
   });
   opener.addEventListener("click", function () {
@@ -311,6 +311,13 @@
   var entries = entriesOf(toc.querySelector("ol"));
   var current = null;
   var waiting = false;
+  // 目次の項目の名前（マスの頭文字と読み上げの文を除いた、番号と題名）
+  function nameOf(link) {
+    var parts = all("span:not(.sq):not(.vh)", link).map(function (node) {
+      return node.textContent;
+    });
+    return parts.length ? parts.join(" ") : link.textContent;
+  }
   function lastAbove(items, line) {
     var found = null;
     items.forEach(function (entry) {
@@ -337,6 +344,7 @@
     });
     current = found;
     current.link.setAttribute("aria-current", "location");
+    byId("toc-now").textContent = nameOf(current.link);
     for (var item = current.link.closest("li"); item; item = item.parentElement.closest("li")) {
       item.classList.add("now");
     }

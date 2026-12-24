@@ -419,7 +419,7 @@ class RenderTable(unittest.TestCase):
             for absent in ("資産の区分", "資産区分", "プラグインの版", "参照資料の版"):
                 self.assertNotIn(absent, text)
         self.assertRegex(detail, "(?m)^- 検査の状態: フック.*・Claude Code .+。")
-        self.assertRegex(page, "検査の状態: フック[^。]+・権限モード[^。・]+。")
+        self.assertRegex(page, "検査の状態フック[^。]+・権限モード[^。・]+。")
         self.assertNotRegex(page, "Claude Code (?:[0-9]|版不明)")
         self.check_page(fixture, envelope, listed)
         return summary, detail
@@ -713,13 +713,13 @@ class RenderRecords(unittest.TestCase):
         """診断したコードの版（開始前の対象の記録の HEAD）を、詳細の実施概要と HTML の表紙に出す。無ければ無いと書く"""
         commit = "0123456789abcdef" * 2 + "01234567"
         rows = (
-            ({"method": "git", "git": {"head": commit}}, "コミット 0123456789ab（作業ツリーの中身を診断しています。コミットしていない変更も含みます）"),
-            ({"method": "walk", "git": None}, "Git の版の記録なし（作業ツリーの中身を診断しています）"),
-            ({"method": "git", "git": {"head": "<b>x</b>"}}, "Git の版の記録なし（作業ツリーの中身を診断しています）"),
-            ({"method": "git", "git": {"head": commit}, "run_id": OTHER_RUN}, "記録なし"),
-            (None, "記録なし"),
+            ({"method": "git", "git": {"head": commit}}, "コミット 0123456789ab", "作業ツリーの中身を診断しています。コミットしていない変更も含みます"),
+            ({"method": "walk", "git": None}, "Git の版の記録なし", "作業ツリーの中身を診断しています"),
+            ({"method": "git", "git": {"head": "<b>x</b>"}}, "Git の版の記録なし", "作業ツリーの中身を診断しています"),
+            ({"method": "git", "git": {"head": commit}, "run_id": OTHER_RUN}, "記録なし", None),
+            (None, "記録なし", None),
         )
-        for record, expected in rows:
+        for record, expected, note in rows:
             with self.subTest(record=record):
                 fixture = Fixture({"asset": "self", "findings": [{"n": 1}]})
                 self.addCleanup(fixture.close)
@@ -728,8 +728,8 @@ class RenderRecords(unittest.TestCase):
                     with open(path, "w", encoding="utf-8") as handle:
                         json.dump(dict({"schema": "bb.tree/1", "run_id": RUN}, **record), handle)
                 envelope = self.render(fixture.env)
-                self.assertIn("- 対象の版: %s\n" % expected, read_reports(envelope)[1].decode("utf-8"))
-                self.assertIn("<dt>対象の版</dt><dd>%s</dd>" % expected, read_page(envelope))
+                self.assertIn("- 対象の版: %s\n" % (expected + ("（%s）" % note if note else "")), read_reports(envelope)[1].decode("utf-8"))
+                self.assertIn("<dt>対象の版</dt><dd>%s</dd>" % (expected + ("<small>%s</small>" % note if note else "")), read_page(envelope))
 
     def test_report_only_points_to_the_run_that_looked(self):
         """報告書だけの実行は「未実施の観点を再実行」を勧めず、どこまで調べたかを、前に診断した実行の報告書で示す。診断の報告書も、前に

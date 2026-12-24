@@ -112,9 +112,15 @@ def _line_numbers(value, limit=10):
     return _join("%d" % item for item in value[:limit] if isinstance(item, int) and not isinstance(item, bool))
 
 
+def labelled(line):
+    """「見出し: 文」の形の 1 行の部品（Markdown の行は Text と同じ。HTML は見出しを左にそろえる）"""
+    label, sep, text = line.partition(": ")
+    return Field(label, text) if sep and text and "。" not in label else Text(line)
+
+
 def stop_items(stop):
     """理由コードの 3 要素（何が起きたか・影響・次の手段）の部品"""
-    return [Text(line) for line in reasons.display_lines(stop)]
+    return [labelled(line) for line in reasons.display_lines(stop)]
 
 
 class ReportSections(object):
@@ -236,27 +242,27 @@ class ReportSections(object):
             Field("外部照会の内訳", self.intel_text()),
             Field("期間", "%s 〜 %s" % (began, local_time(m["now"], self.tz))),
             Field("対話・非対話", run_log.ATTENDED_LABELS.get(m["attended"], "判定不能")),
-            Text(self.b2_line() if versions else _CLIENT.sub("", self.b2_line())),
-            Text(self.permission_text()),
+            labelled(self.b2_line() if versions else _CLIENT.sub("", self.b2_line())),
+            labelled(self.permission_text()),
         ]
         collation = m["collation"]
         if isinstance(collation, dict) and (collation.get("sent") or collation.get("planned")):
-            items += [Text(line) for line in run_log.collation_lines(collation)]
+            items += [labelled(line) for line in run_log.collation_lines(collation)]
         inventory = m["tmp"]["inventory"]
         if isinstance(inventory, dict):
-            items += [Text(line) for line in self.inventory_summary(inventory)]
+            items += [labelled(line) for line in self.inventory_summary(inventory)]
         elif not m["report_only"]:
             items.append(Text("調べたファイルの記録がありません（%s）" % ("読めません" if m["tmp_status"]["inventory"] == "invalid" else "この実行では作っていません")))
         items += [
             Field("誤検知の測定", BENCH_NOTE),
-            Text(reference_dates_text(m["freshness"])),
+            labelled(reference_dates_text(m["freshness"])),
         ]
         # 依存を診断した実行では、照合に使った侵害版の一覧の件数を出し、一致しないことの意味を添える（依存の勧告の照会は別に働く）
         deps_run = "deps" in (m["args"].get("areas") or []) or isinstance(m["tmp"]["intel_results"], dict)
         if m.get("compromised_count") == 0 and deps_run:
-            items.append(Text(COMPROMISED_EMPTY_NOTE))
+            items.append(labelled(COMPROMISED_EMPTY_NOTE))
         elif m.get("compromised_count") and deps_run:
-            items.append(Text(COMPROMISED_NOTE % m["compromised_count"]))
+            items.append(labelled(COMPROMISED_NOTE % m["compromised_count"]))
         return items
 
     @staticmethod
@@ -369,15 +375,20 @@ class ReportSections(object):
 
     # ---- 網羅の状況 ----
 
-    def revision_text(self):
-        """診断したコードの版（開始前の対象の記録〔B06〕の HEAD のコミット。診断したのは作業ツリーの中身）"""
+    def revision(self):
+        """(診断したコードの版, 断りか None)。開始前の対象の記録〔B06〕の HEAD のコミット。診断したのは作業ツリーの中身"""
         if self.m["report_only"]:
-            return "記録なし（この実行では診断していません）"
+            return "記録なし", "この実行では診断していません"
         record = _dict(self.m["tmp"].get("tree"))
         head = _dict(record.get("git")).get("head")
         if isinstance(head, str) and _COMMIT.fullmatch(head):
-            return "コミット %s（作業ツリーの中身を診断しています。コミットしていない変更も含みます）" % head[:12]
-        return "Git の版の記録なし（作業ツリーの中身を診断しています）" if record else "記録なし"
+            return "コミット " + head[:12], "作業ツリーの中身を診断しています。コミットしていない変更も含みます"
+        return ("Git の版の記録なし", "作業ツリーの中身を診断しています") if record else ("記録なし", None)
+
+    def revision_text(self):
+        """診断したコードの版の 1 行の文"""
+        text, note = self.revision()
+        return "%s（%s）" % (text, note) if note else text
 
     def previous_text(self):
         """前回の報告書を指す文"""

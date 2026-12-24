@@ -5,6 +5,7 @@
 # - 中身は詳細（detail.md）と同じ部品から作るので、指摘・該当箇所・ID が過不足なく載る。題名と所在を省略しない
 # - 顧客に渡す版なので、提出前の確認（FT-L）と契約の未確認の警告（FT-W）を入れない
 # - 動き（report.js）が使う id・class・属性・値が、ページと一致する。絞り込んだまま印刷しても、隠した物が紙に出る
+# - 場所の地図と調べた範囲の図のマスが、文と表の数と一致する。引用の行番号が対象のファイルと合う。AI が書いた文に必ず印が付く
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -41,6 +42,22 @@ MIXED = [
     {"n": 6, "path": "src/e.py", "viewpoint": "VP-ASW-02", "level": "low", "confidence": "tentative"},
 ]
 CUSTOMER = {"asset": "customer", "consent": {"selected": ["ai"]}, "findings": MIXED}
+# 該当箇所の多い指摘を足した物（初めから開く数を超えるので、まとめて開くボタンが出る）
+MANY = MIXED + [{"n": number, "path": "src/m%d.py" % number, "line": [number, number]} for number in range(20, 24)]
+
+
+MAP_ROW = re.compile(r'<tr><th scope="row">([^<]+)</th><td class="n"><b>([0-9]+)</b> (?:か所|件)</td><td class="cells">(.*?)</td></tr>', re.S)
+MAP_LABELS = {"st-open": "直す場所", "guess": "直す前に人が確かめる場所（推定）", "st-pending": "再確認を待つ場所（修正確認待ち）", "st-fixed": "直ったことを確かめた場所"}
+
+
+def map_rows(page):
+    """場所の地図の行 [(言い方, 数, [(該当箇所の id, マスの class の並び)])]"""
+    table = page[page.index('<table class="map') :]
+    table = table[: table.index("</table>")]
+    return [
+        (label, int(count), [(place, classes.split()) for place, classes in re.findall(r'href="#(f[0-9]+-[0-9]+)"[^>]*><span class="sq ([^"]+)"', cells)])
+        for label, count, cells in MAP_ROW.findall(table)
+    ]
 
 
 class HtmlCase(unittest.TestCase):
@@ -77,7 +94,7 @@ class Structure(HtmlCase):
         self.assertEqual(sections, [section_id for section_id, _title, _short in report_html.SECTIONS])
         toc = page[page.index('<nav class="toc"') : page.index("</nav>")]
         findings = [attrs["id"] for tag, attrs in reader.tags if tag == "article"]
-        spots = [attrs["id"] for tag, attrs in reader.tags if attrs.get("class") == "spot"]
+        spots = [attrs["id"] for attrs in reader.with_class("spot")]
         for place in sections + findings + spots:
             self.assertIn('href="#%s"' % place, toc)
         facts = envelope["data"]["facts"]
@@ -88,7 +105,7 @@ class Structure(HtmlCase):
         # 絞り込みの対象（data-f・data-s）は、在る指摘と該当箇所だけを指す
         self.assertEqual(sorted(set(reader.attrs("data-f"))), sorted(findings))
         self.assertEqual(sorted(set(reader.attrs("data-s"))), sorted(spots))
-        rows = [attrs for _tag, attrs in reader.tags if attrs.get("class") == "spot"]
+        rows = reader.with_class("spot")
         self.assertTrue(all(attrs["data-level"] in findings_mod.LEVELS and attrs["data-state"] in report_html.STATE_CLASSES for attrs in rows))
 
     def test_same_findings_as_the_detail(self):
@@ -101,7 +118,7 @@ class Structure(HtmlCase):
         headings = re.findall(r"^### 指摘 ([0-9]+)[:：]? *(.+)$", detail, re.M)
         self.assertTrue(headings)
         for number, title in headings:
-            self.assertIn("指摘 %s%s" % (number, re.sub(r"\\(.)", r"\1", title)), text)
+            self.assertIn("指摘 %s %s" % (number, re.sub(r"\\(.)", r"\1", title)), text)
 
     def test_no_findings(self):
         _envelope, _page, _detail, reader, _fixture = self.render({"asset": "self"})
@@ -116,8 +133,9 @@ class Structure(HtmlCase):
         _envelope, page, _detail, reader, _fixture = self.render({"asset": "self", "findings": [accepted]})
         text = "".join(reader.text)
         accepted_too = "指摘は 0 件です。ほかに、理由と期限を決めて対応を見送ったもの（受容）が 1 件あります。直したものではありません。"
-        # 結論・一覧・詳細の 3 か所。ほかの「0 件」は、提言の元になる指摘の数だけ
-        self.assertEqual((text.count(accepted_too), text.count("指摘は 0 件です。")), (3, 4))
+        # 一覧と詳細の 2 か所。結論は、見出し（0 件）と地図の行で示す。ほかの「0 件」は、提言の元になる指摘の数だけ
+        self.assertEqual((text.count(accepted_too), text.count("指摘は 0 件です。")), (2, 3))
+        self.assertEqual(map_rows(page), [("対応を見送ったもの（受容）", 1, [])])
         self.assertIn("確度が「追跡済み」以上の、直していない指摘は 0 件です。", text)
         self.assertIn('<a href="#decisions">受容と撤回</a>', page)
 
@@ -146,9 +164,9 @@ class Behaviour(HtmlCase):
         self.style = safe_io.read_text(os.path.join(paths.plugin_root(), *report_html.CSS_FILE))
 
     def test_ids(self):
-        reader = self.render({"asset": "self", "findings": MIXED})[3]
+        reader = self.render({"asset": "self", "findings": MANY})[3]
         wanted = set(re.findall(r'byId\("([^"]+)"\)', self.script))
-        self.assertEqual(wanted, {"filter", "q", "hits", "filtered", "filtered-text", "toggle", "toc", "toc-open", "toc-close"})
+        self.assertEqual(wanted, {"filter", "q", "hits", "filtered", "filtered-text", "toggle", "toc", "toc-open", "toc-close", "toc-now"})
         self.assertEqual(sorted(wanted - set(reader.attrs("id"))), [])
 
     def test_selectors(self):
@@ -168,12 +186,16 @@ class Behaviour(HtmlCase):
             self.assertIn(name, names)
 
     def test_first_places_stay_when_filtered(self):
-        """「まず直すこと」の該当箇所は、一覧の絞り込みで隠さない（目印 data-s を付けない）。一覧の側の升目には付く"""
+        """「まず直すこと」の該当箇所と、結論の場所の地図は、一覧の絞り込みで隠さない（目印 data-s を付けない）。一覧の側の升目には付く"""
         page = self.render({"asset": "self", "findings": MIXED})[1]
         first = page[page.index('<section class="section" id="first"') :]
         first = first[: first.index("</section>")]
         self.assertIn('class="places"', first)
         self.assertNotIn("data-s=", first)
+        conclusion = page[page.index('<section class="section" id="conclusion"') :]
+        conclusion = conclusion[: conclusion.index("</section>")]
+        self.assertIn('class="box"', conclusion)
+        self.assertNotIn("data-s=", conclusion)
         listing = page[page.index('<section class="section" id="index"') :]
         self.assertIn("data-s=", listing[: listing.index("</section>")])
 
@@ -202,13 +224,18 @@ class Behaviour(HtmlCase):
         """ID とパスで探すと、その該当箇所だけが残る: 親の側で箇所ごとの値を集めた所（内訳の行・升目・再確認の命令・戻るリンク）には、
         検索から外す印 data-skip が付いている"""
         page = self.render({"asset": "self", "findings": MIXED})[1]
-        block = page[page.index('<article class="finding" id="f') :]
-        parent = block[: block.index('<div class="spots">')]
-        bare = re.sub(r"<(li|p|dt|dd)\b[^>]*\bdata-skip\b[^>]*>.*?</\1>", "", parent, flags=re.S)
-        self.assertIn("BB-", parent)
-        self.assertNotIn("BB-", bare)
-        self.assertNotRegex(bare, r"(?:src|web)/|requirements\.txt")
-        self.assertIn("要点", bare)
+        blocks = re.findall(r'<article class="finding .*?</article>', page, re.S)
+        self.assertEqual(len(blocks), 4)
+        self.assertTrue(any('<p class="marks"' in block for block in blocks))
+        for block in blocks:
+            # 該当箇所の並びを除いた、親の側（見出し・影響・直し方と、該当箇所の後ろの確かめ方・資料・記録）
+            parent = block[: block.index('<div class="spots">')] + block[block.index('<div class="verify">') :]
+            bare = re.sub(r"<(div|p)\b[^>]*\bdata-skip\b[^>]*>.*?</\1>", "", parent, flags=re.S)
+            self.assertIn("BB-", parent)
+            self.assertNotIn("BB-", bare)
+            self.assertNotRegex(bare, r"(?:src|web)/|requirements\.txt")
+            self.assertIn("起こり得ること", bare)
+            self.assertRegex(bare, "CWE-|A03:2025")
 
     def test_print_shows_what_the_filter_hid(self):
         """絞り込んだまま印刷しても、隠した指摘・該当箇所・一覧の行・升目が紙に出る。目次の引き出しと絞り込みの欄は出さない"""
@@ -219,6 +246,189 @@ class Behaviour(HtmlCase):
         self.assertRegex(rules, r"\.toc, \.toc-open, \.filter, \.filtered,[^{}]*\{ display: none !important")
         self.assertIn(".print-toc { display: block;", rules)
         self.assertIn(".print-toc { display: none; }", self.style[: self.style.index("@media print")])
+
+
+class Conclusion(HtmlCase):
+    """結論: 見出しの数・重大度の札・場所の地図・調べた範囲の図"""
+
+    def test_map_has_every_place_once(self):
+        """どの該当箇所も、要ることに合う 1 つの行に 1 回だけ出る。行の数はマスの数と同じで、重大度の高い順に並ぶ"""
+        accepted = {"n": 9, "state": "accepted", "viewpoint": "VP-ASW-04", "suppression": {"kind": "accepted", "reason": "理由", "expires": "2027-03-31"}}
+        # 番号の順と重大度の順が違う形にする（高い指摘の中の低い箇所が、次の指摘の箇所より先に来る）
+        more = [{"n": 7, "path": "src/f.py", "level": "low"}, {"n": 8, "path": "src/g.py", "level": "medium", "viewpoint": "VP-ASW-04"}, accepted]
+        envelope, page, _detail, reader, _fixture = self.render({"asset": "self", "findings": MIXED + more})
+        spots = dict((attrs["id"], attrs) for attrs in reader.with_class("spot"))
+        rows = map_rows(page)
+        self.assertEqual(rows.pop(), ("対応を見送ったもの（受容）", 1, []))
+        self.assertEqual([label for label, _count, _cells in rows], list(MAP_LABELS.values()))
+        self.assertEqual(sorted(place for _label, _count, cells in rows for place, _classes in cells), sorted(spots))
+        for label, count, cells in rows:
+            with self.subTest(row=label):
+                self.assertEqual(count, len(cells))
+                levels = [findings_mod.LEVELS.index(spots[place]["data-level"]) for place, _classes in cells]
+                self.assertEqual(levels, sorted(levels))
+                for place, classes in cells:
+                    attrs = spots[place]
+                    self.assertIn("s-" + attrs["data-level"], classes)
+                    self.assertIn(report_html.STATE_CLASSES[attrs["data-state"]], classes)
+                    kind = "guess" if attrs["data-state"] == "open" and attrs["data-trust"] == "tentative" else report_html.STATE_CLASSES[attrs["data-state"]]
+                    self.assertEqual(label, MAP_LABELS[kind])
+        facts = envelope["data"]["facts"]
+        self.assertEqual(sum(count for _label, count, _cells in rows), facts["spots"])
+
+    def test_headline_and_levels(self):
+        """見出しの「直っていない指摘」の数は、重大度の札の合計と、直した箇所だけの指摘を除いた数に等しい。1 件以上なら 0 件の断りを出さない"""
+        page = self.render({"asset": "self", "findings": MIXED})[1]
+        total = int(re.search(r'<section class="section" id="conclusion"><h2>直っていない指摘は ([0-9]+) 件です</h2>', page).group(1))
+        chips = page[page.index('<ul class="levels"') :]
+        chips = re.findall(r'<li><span class="lv s-[a-z]+">([^<]+)</span><b>([0-9]+)</b> 件</li>', chips[: chips.index("</ul>")])
+        self.assertEqual(sum(int(count) for _level, count in chips), total)
+        self.assertEqual([level for level, _count in chips], ["Critical", "High", "Low"])
+        self.assertNotIn(report_html.NOTHING_LEFT, page)
+
+    def test_nothing_left(self):
+        """直っていない指摘が 0 件なら、見出しのすぐ下で、安全の証明ではないことと、調べていない範囲を示す"""
+        fixed = {"n": 1, "state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
+        for findings in ([], [fixed]):
+            with self.subTest(findings=len(findings)):
+                page = self.render({"asset": "self", "findings": findings})[1]
+                self.assertIn('<h2>直っていない指摘は 0 件です</h2><p class="lead">%s</p>' % report_html.NOTHING_LEFT, page)
+
+    def test_size_of_the_squares(self):
+        """場所が増えたら、マスを小さくする（画面が地図だけで埋まらないように）"""
+        for sizes, expected in ((((6, ""), (9, " mid")), "map"), (((5, ""), (9, " mid")), "map mid"), (((1, ""), (5, " mid")), "map small")):
+            with self.subTest(sizes=sizes), mock.patch.object(report_html, "MAP_SIZES", sizes):
+                self.assertIn('<table class="%s">' % expected, self.render({"asset": "self", "findings": MIXED})[1])
+
+    def test_coverage_squares(self):
+        """調べた範囲の図のマスの数は、凡例の数・文の数と一致する。診断をしていない報告書（再確認と、報告書だけの実行）には図を出さない"""
+        coverage = [["VP-ASW-01", "finding", None], ["VP-ASW-02", "clean", None], ["VP-ASW-03", "clean", None]]
+        page = self.render({"asset": "self", "findings": MIXED[:1], "events": [{"name": "ledger_ingest", "coverage": coverage}]})[1]
+        squares = page[page.index('<div class="dots"') :]
+        squares = re.findall(r'<i class="([a-z]+)"></i>', squares[: squares.index("</div>")])
+        keys = dict(re.findall(r'<li><i class="([a-z]+)" aria-hidden="true"></i>[^<]+ <b>([0-9]+)</b></li>', page))
+        self.assertEqual(sorted(keys), ["done", "outside", "undone"])
+        for kind, count in keys.items():
+            self.assertEqual(squares.count(kind), int(count), kind)
+        self.assertEqual(int(keys["done"]), 3)
+        self.assertIn("観点表の %d 項目のうち、判定できたのは 3 項目です（未実施 %s・対象外 %s。" % (len(squares), keys["undone"], keys["outside"]), page)
+        for spec in (
+            {"asset": "self", "mode": "retest", "findings": MIXED[:1], "events": [{"name": "retest_selected", "finding_ids": [1]}]},
+            {"asset": "self", "args": {"report_only": True, "areas": []}, "findings": MIXED[:1]},
+        ):
+            with self.subTest(spec=sorted(spec)):
+                page = self.render(spec)[1]
+                self.assertNotIn('class="dots"', page)
+                self.assertIn("<h3>調べた範囲</h3>", page)
+
+
+class Blocks(HtmlCase):
+    """指摘と該当箇所の中身の書き方"""
+
+    REMEDIATION = {"diff": "-old(name)\n+new(name)\n  same()\n", "root_fix": "根本の案の文", "mitigation": "保険の案の文", "regression_test": "def test_x():\n    pass\n"}
+
+    @staticmethod
+    def code_rows(page, caption):
+        """見出しが caption のコードの枠ごとの、行の [(属性の文字列, 中身)]"""
+        frames = re.findall(r"<figure class=\"code\"><figcaption>(.*?)</figcaption><pre tabindex=\"0\"><code>(.*?)</code></pre></figure>", page, re.S)
+        return [re.findall(r"<span([^>]*)>(.*?)</span>", body, re.S) for head, body in frames if '<span class="k">%s</span>' % caption in head]
+
+    def test_line_numbers(self):
+        """引用には、対象のファイルの行番号を付ける。行の数が所在と合わない引用（伏せて減った・途中で切った）と、差分・テスト案には付けない"""
+        item = {"n": 1, "path": "src/a.py", "line": [41, 43], "remediation": self.REMEDIATION}
+        for snippet, expected in (
+            ("a = 1\n\nrun(a)\n", [' data-n="41"', ' data-n="42"', ' data-n="43"']),
+            ("a = 1\n\nrun(a)", [' data-n="41"', ' data-n="42"', ' data-n="43"']),
+            ("a = 1\nrun(a)\n", ["", ""]),
+        ):
+            with self.subTest(snippet=snippet):
+                page = self.render({"asset": "self", "findings": [dict(item, snippet=snippet)]})[1]
+                quotes = self.code_rows(page, "コード")
+                self.assertEqual([[attributes for attributes, _text in rows] for rows in quotes], [expected])
+                self.assertEqual([text for _attributes, text in quotes[0]], [line or " " for line in snippet.rstrip("\n").split("\n")])
+                for caption in ("修正案（差分）", "恒久テストのコード案"):
+                    self.assertNotIn("data-n", str(self.code_rows(page, caption)))
+
+    def test_changed_lines_are_marked(self):
+        page = self.render({"asset": "self", "findings": [{"n": 1, "remediation": self.REMEDIATION}]})[1]
+        self.assertEqual(
+            self.code_rows(page, "修正案（差分）"), [[(' class="del"', "-old(name)"), (' class="add"', "+new(name)"), ("", "  same()")]]
+        )
+
+    def test_written_by_ai_is_always_marked(self):
+        """AI が書いた文（説明・修正案・テスト案）の見出しには、親でも該当箇所でも必ず印が付く。引用には付けない"""
+        same = dict(self.REMEDIATION, diff="-a\n+b\n")
+        findings = [
+            {"n": 1, "path": "src/a.py", "snippet": "x\n", "rationale": "説明の文", "remediation": same},
+            {"n": 2, "path": "src/b.py", "snippet": "y\n", "rationale": "説明の文", "remediation": same},
+            {"n": 3, "path": "src/c.py", "viewpoint": "VP-ASW-05", "rationale": "説明の文", "remediation": self.REMEDIATION},
+        ]
+        page = self.render({"asset": "self", "findings": findings})[1]
+        heads = re.findall(r'<(?:p class="cap"|figcaption)><span class="k">([^<]+)</span>(.*?)</(?:p|figcaption)>', page, re.S)
+        marks = {"コード": "", "なぜ問題か": report_html.AI_TEXT}
+        marks.update((name, report_html.AI_PLAN) for name in ("修正案（差分）", "根本的解決", "保険的対策", "恒久テストのコード案"))
+        self.assertEqual(set(name for name, _rest in heads), set(marks))
+        for name, rest in heads:
+            self.assertEqual(re.findall(r'<span class="ai">([^<]+)</span>', rest), [marks[name]] if marks[name] else [], name)
+        # 案は、共通の物が親に 1 回と、違う物が該当箇所に出る
+        self.assertEqual([name for name, _rest in heads].count("根本的解決"), 2)
+        self.assertIn('<span class="where">すべての該当箇所に共通</span>', page)
+
+    def test_common_notes_are_written_once(self):
+        """どの指摘にも同じ断りは、詳細の初めに 1 回だけ書く"""
+        reader = self.render({"asset": "self", "findings": MIXED})[3]
+        text = "".join(reader.text)
+        for note in (findings_mod.IMPACT_NOTE, findings_mod.UNCHANGED_NOTE, "「%s」「%s」の印がある文は AI が書いたもので、確かめていません" % (report_html.AI_TEXT, report_html.AI_PLAN)):
+            self.assertEqual(text.count(note), 1, note)
+
+    def test_records_are_folded_not_dropped(self):
+        """本文に出さない物（ID・確度・根拠・検証・理由コード・案が無いこと）は、折りたたみの「記録」に必ずある"""
+        page = self.render({"asset": "self", "findings": MIXED})[1]
+        spots = dict(re.findall(r'<details class="spot [^>]*id="(f[0-9]+-[0-9]+)"(.*?)</details></div></details>', page, re.S))
+        self.assertEqual(len(spots), len(MIXED))
+        for place, block in spots.items():
+            with self.subTest(place=place):
+                body, record = block.split('<details class="fold record">')
+                for word in ("確度の根拠", "BB-", "修正案とテスト案"):
+                    self.assertIn(word, record)
+                    self.assertNotIn(word, body)
+                # 重大度の根拠は記録に、依存の助言の値（KEV・EPSS・CVSS）は直すかどうかの判断に要るので本文に出す
+                package = "requirements.txt" in block
+                self.assertEqual("<h5>重大度の根拠</h5>" in record, not package)
+                self.assertEqual("掲載あり" in body, package)
+                self.assertNotIn("掲載あり", record)
+        pending = [block for block in spots.values() if "再確認の結果" in block and "DYNAMIC_NOT_PERFORMED" in block]
+        self.assertEqual(len(pending), 1)
+        body, record = pending[0].split('<details class="fold record">')
+        self.assertIn("再確認の結果", body)
+        self.assertNotIn("DYNAMIC_NOT_PERFORMED", body)
+
+    def test_second_viewpoint_has_its_own_part(self):
+        """1 か所が 2 つの観点に当たるとき、観点の名前を見出しにして分け、親と違う観点の直し方を見出しつきで出す"""
+        same = {"path": "src/a.py", "line": [3, 4], "snippet": "run(a)\nrun(b)\n"}
+        findings = [dict(same, n=1, rationale="1 つめの説明"), dict(same, n=2, viewpoint="VP-IPA20-05", rationale="2 つめの説明"), {"n": 3, "path": "src/b.py"}]
+        page = self.render({"asset": "self", "findings": findings})[1]
+        block = page[page.index('id="f1-1"') :]
+        block = block[: block.index('<details class="fold record">')]
+        owners = re.findall(r'<p class="owner">([^<]+)</p>', block)
+        self.assertEqual(owners, ["SQL インジェクション", "20 ヶ条 5: 不必要なエラーメッセージを返していないか"])
+        second = block[block.index(owners[1]) :]
+        self.assertIn("2 つめの説明", second)
+        self.assertNotIn("1 つめの説明", second)
+        self.assertIn('<p class="cap"><span class="k">%s</span></p>' % findings_mod.FIX_LABEL, second)
+        # 親の「直し方」の見出しの下では、同じ意味の見出しを重ねない
+        answer = page[page.index('<div class="answer">') :]
+        self.assertNotIn(findings_mod.FIX_LABEL, answer[: answer.index('<div class="spots">')])
+
+    def test_which_places_are_open(self):
+        """該当箇所が少ない指摘は全部を、多い指摘は初めの 1 か所だけを、初めから開いておく"""
+        many = [{"n": number, "path": "src/m%d.py" % number, "line": [number, number]} for number in range(1, 5)]
+        few = [{"n": 5, "path": "web/a.html", "viewpoint": "VP-ASW-05"}, {"n": 6, "path": "web/b.html", "viewpoint": "VP-ASW-05"}]
+        reader = self.render({"asset": "self", "findings": many + few})[3]
+        self.assertEqual([(attrs["id"], "open" in attrs) for attrs in reader.with_class("spot")],
+                         [("f1-1", True), ("f1-2", False), ("f1-3", False), ("f1-4", False), ("f2-1", True), ("f2-2", True)])
+        self.assertIn("toggle", reader.attrs("id"))
+        self.assertNotIn("toggle", self.render({"asset": "self", "findings": few})[3].attrs("id"))
 
 
 class Customer(HtmlCase):
@@ -237,6 +447,9 @@ class Customer(HtmlCase):
         self.assertIn(warning, envelope["display"])
         for absent in (fixedtext.get("FT-L"), warning, "提出前の確認", "確認者の役割: （記入）"):
             self.assertNotIn(absent, text)
+        # 顧客の環境への動的確認の断りは、結論の注記と、調べた範囲の節の小見出しの下に 1 回ずつ
+        self.assertEqual(text.count(report_render.CUSTOMER_DYNAMIC_LINE), 2)
+        self.assertEqual(text.count(fixedtext.get("FT-M.customer")), 1)
 
 
 class SelfContained(HtmlCase):

@@ -92,7 +92,7 @@ WHO_LABELS = {"static": "開発の担当者", "config": "開発と運用の担�
 WHO_NOTE = "。「誰が」は役割です。どちらの会社が行うかは、契約と体制に合わせて決めてください"
 # 該当箇所に要ること（findings.need_of）の言い方。結論に、この順に並べる
 NEED_LABELS = (
-    (findings_mod.NEED_FIX, "直す場所 "),
+    (findings_mod.NEED_FIX, "直す場所"),
     (findings_mod.NEED_CONFIRM, "直す前に人が確かめる場所（推定）"),
     (findings_mod.NEED_RECHECK, "再確認を待つ場所（修正確認待ち）"),
 )
@@ -739,16 +739,29 @@ class Report(sections.ReportSections):
             return ""
         return "ほかに、理由と期限を決めて対応を見送ったもの（受容）が %d 件あります。直したものではありません。" % len(self.accepted)
 
+    def needs(self):
+        """該当箇所に要ることの並び [(要ること, 言い方, 該当箇所)]（在る物だけ。NEED_LABELS の順）。結論の文と HTML の図が同じ数になるように使う"""
+        found = [(need, label.strip(), [spot for spot in self.spots if findings_mod.need_of(spot) == need]) for need, label in NEED_LABELS]
+        return [item for item in found if item[2]]
+
     def conclusion(self):
         """結論の文: 直っていない指摘（親）の数と重大度・場所ごとに要ること・対応を見送った数"""
         groups = self.active_groups()
         if not groups:
             return "直っていない指摘は 0 件です。" + self.accepted_sentence()
         levels = findings_mod.tally([findings_mod.level_of(group.views) for group in groups], severity.label, SEVERITY_ROWS)
-        needs = [findings_mod.need_of(spot) for spot in self.spots]
-        places = "・".join("%s%d か所" % (label, needs.count(need)) for need, label in NEED_LABELS if need in needs)
+        places = "・".join("%s%s%d か所" % (label, "" if label.endswith("）") else " ", len(spots)) for _need, label, spots in self.needs())
         text = "直っていない指摘は %d 件です（指摘ごとのいちばん高い重大度: %s）。場所で数えると、%sです。" % (len(groups), levels, places)
         return text + self.accepted_sentence()
+
+    def coverage_shares(self):
+        """観点表の項目の内訳 [(判定できた・未実施・対象外の数)]。診断の報告書だけ（再確認と、報告書だけの実行は None）"""
+        cov = self.coverage
+        if cov["kind"] != "audit" or self.m["report_only"]:
+            return None
+        judged = sum(1 for row in cov["rows"] if row["result"] in ("clean", "finding"))
+        undone = len(cov["not_performed"])
+        return judged, undone, len(cov["rows"]) - judged - undone
 
     def coverage_sentence(self):
         """どこまで調べたかの文（結論に続けて出す。調べていない項目の規模が分かるように、全体の数と並べる）"""
@@ -761,8 +774,8 @@ class Report(sections.ReportSections):
         if self.m["report_only"]:
             where = "どこまで調べたかは、診断を行った実行の報告書（%s）を見てください。" % self.m["audited_label"] if self.m["audited_label"] else ""
             return "この実行は%sで、診断はしていません。%s" % (REPORT_ONLY_LABEL, where)
-        judged = sum(1 for row in cov["rows"] if row["result"] in ("clean", "finding"))
-        rest = [("未実施", len(cov["not_performed"])), ("対象外", sum(1 for row in cov["rows"] if row["result"] in ("unsupported", "not_applicable", "out_of_scope")))]
+        judged, undone, outside = self.coverage_shares()
+        rest = [("未実施", undone), ("対象外", outside)]
         text = "観点表の %d 項目のうち、判定できたのは %d 項目です" % (len(cov["rows"]), judged)
         shown = ["%s %d" % (label, count) for label, count in rest if count]
         if cov["partial"]:
@@ -857,9 +870,9 @@ class Report(sections.ReportSections):
             return text + "（重大度の入力が欠けているか本プラグインの基準で決められないため、大きさは人が確かめる必要があります）"
         return text
 
-    def first_note(self):
+    def first_note(self, caveat=consequences.CAVEAT):
         """「まず直すこと」の下に添える断り（影響は一般の説明・「誰が」は役割）"""
-        return consequences.CAVEAT + (WHO_NOTE if self.customer else "")
+        return caveat + (WHO_NOTE if self.customer else "")
 
     def recommended(self):
         """提言にする指摘: 直していない・確度が追跡済み以上の該当箇所がある親と、その箇所の指摘 [(親, 指摘の並び)]。並びは、提言にする

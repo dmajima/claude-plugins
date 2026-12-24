@@ -16,7 +16,8 @@ from report import mask
 Text = collections.namedtuple("Text", "text")  # 1 つの文
 Field = collections.namedtuple("Field", "label text")  # 見出しと 1 つの文
 Prose = collections.namedtuple("Prose", "label text")  # 見出しと、エージェント・利用者の複数行の文
-Code = collections.namedtuple("Code", "label text lang")  # 見出しと、コード・差分・逐語の引用
+# 見出しと、コード・差分・逐語の引用（start は、対象のファイルでの初めの行の番号。分からなければ None。HTML だけが使う）
+Code = collections.namedtuple("Code", "label text lang start", defaults=(None,))
 Links = collections.namedtuple("Links", "label items")  # 見出しと、((表示, URL か None), …)
 # 機械の値（プラグインの定数と台帳の ID だけから組み立てた文）。Mark は理由コード、Command は利用者が打つ命令
 Mark = collections.namedtuple("Mark", "label text")
