@@ -89,6 +89,8 @@ describe('what is known from then on', () => {
 
   test('neither the beginning of a call nor the names of cookies are values', () => {
     assert.equal(after('app.min.js', `o.setPassword=function(e,p){e.${P}="";return p}`)('on("click", function(e) {'), 'on("click", function(e) {'); assert.equal(after('a.yml', `${P}: ${strong}(x,y`)(`go ${strong}(x,y now`), 'go **** now')
+    // In a packed program pieces of the code stand where a value could stand. In a line that somebody wrote they are values.
+    const packed = row => `${'a.b(1);'.repeat(200)}${row};${'c.d(2);'.repeat(20)}`; for (const piece of ['{serializedName:', 'before{content:', 'Math.log1p']) assert.equal(after('a.txt', packed(`x.${P}=${piece}`))(`go ${piece} serializedName now`), `go ${piece} serializedName now`); assert.equal(after('a.txt', packed(`x.${P}=${strong}`))(`go ${strong} now`), 'go **** now'); assert.equal(after('a.yml', `${P}: maple(rain-42`)('go maple(rain-42 now'), 'go **** now')
     const cookies = after('a.txt', `Cookie: theme=dark; sid=${strong}; lang=ja-JP`), set = after('a.log', `Set-Cookie: sid=${strong}; Path=/shop; HttpOnly; SameSite=Lax`); for (const shown of [cookies, set]) assert.equal(shown(`document.cookie = "theme=dark"; HttpOnly SameSite=Lax ${strong}`), 'document.cookie = "theme=dark"; HttpOnly SameSite=Lax ****')
   })
 

@@ -128,6 +128,8 @@ const isAlphabet = value => value.length >= 16 && [...value].filter((_, i) => va
 const isPlace = value => /^(?:~|\.{1,2}|[A-Za-z]:|\$\{?\w+\}?|%\w+%)(?:[\\/]{1,2}[\w.@ $%-]+)+[\\/]?$/.test(value) || (/^[\w.-]*(?:[\\/]{1,2}[\w.@ $%-]+)+[\\/]?$/.test(value) && (/\.[a-z]\w{0,4}$/i.test(value) || isSpelled(value))) || /^(?:(?:[a-z][\w+.-]*:)?\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?\/[^\s@]*$/i.test(value)
 // The first and the last line of a key are the same in all of them.
 const isFrame = value => /^\W*-{4,}(?:BEGIN|END)\b[A-Z0-9 ]*\W*$/.test(value)
+// "{serializedName:", "before{content" and "Math.log1p"
+const isPiece = value => /^[{([]?[A-Za-z_$][\w$]*(?:\.[\w$]+)*[:({&*]|^[A-Za-z_$][\w$]*(?:\.[\w$]+)+$/.test(value)
 const isNothing = value => isPattern(value) || isAlphabet(value) || isPlace(value) || isFrame(value) || isType(value) || isSentence(value) || /^[A-Za-z_][\w.$]*\([^()]*\)(?:\.\w+\([^()]*\))*$/.test(value)
 // A long mixture of capitals, small letters and digits is a secret, whatever stands beside it, and so is a long run of letters and digits. The number of a commit is none.
 export const isMixture = value => looksMade(value) && !isClass(value) && !isNothing(value) && /\d/.test(value) && ((value.length >= 10 && !value.includes('://') && /[a-z]/.test(value) && /[A-Z]/.test(value)) || (/^[A-Za-z0-9]{16,}$/.test(value) && !/^[0-9a-f]{40}$/.test(value)))
@@ -145,25 +147,27 @@ const bare = word => isSecret(3, word) ? word.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-
 export function valuesIn(path, raw, ranges, tied) {
   if (isEnvFile(path)) return secretsIn([raw])
   const found = new Map(), at = range => raw.slice(...range)
-  for (const range of tied) namedIn(at(range), found)
-  for (const range of ranges) mixturesIn(at(range), found)
+  // In a packed program a piece of code may stand where a value could stand.
+  const isOdd = raw.length > 1000 ? isPiece : undefined
+  for (const range of tied) namedIn(at(range), found, isOdd)
+  for (const range of ranges) mixturesIn(at(range), found, isOdd)
   return found
 }
 const put = (found, value) => { const isWeak = weakness(value); if (isWeak !== undefined) found.set(value, isWeak) }
-const mixturesIn = (text, found) => { for (const value of partsOf(text)) if (isMixture(value)) found.set(value, false) }
+const mixturesIn = (text, found, isOdd) => { for (const value of partsOf(text, isOdd)) if (isMixture(value)) found.set(value, false) }
 // A value as it stands, without the marks that a text puts around it, and without any sign around it
-const formsOf = word => isNothing(word) ? [] : [word, word.replace(/^[*_~`"',;]+|[*_~`"',;]+$/g, ''), bare(word)], partsOf = text => [text, ...text.split(/[\s,;|&"'`<>()[\]{}=:@/?#]+/)].flatMap(formsOf)
+const formsOf = (word, isOdd = () => false) => isNothing(word) || isOdd(word) ? [] : [word, word.replace(/^[*_~`"',;]+|[*_~`"',;]+$/g, ''), bare(word)], partsOf = (text, isOdd) => [text, ...text.split(/[\s,;|&"'`<>()[\]{}=:@/?#]+/)].flatMap(word => formsOf(word, isOdd))
 // What stands behind a name: the value, with more words behind it, a sign that ends it, or marks around it.
-function namedIn(given, found) {
+function namedIn(given, found, isOdd) {
   // "theme=dark; sid=…": of a list of pairs only the values count.
-  if (/^[\w.-]{1,60}=[^;]*;/.test(given.trim())) return given.split(';').filter(pair => /=/.test(pair) && !/^\s*(?:path|domain|expires|max-age|samesite)=/i.test(pair)).forEach(pair => namedIn(pair.slice(pair.indexOf('=') + 1), found))
+  if (/^[\w.-]{1,60}=[^;]*;/.test(given.trim())) return given.split(';').filter(pair => /=/.test(pair) && !/^\s*(?:path|domain|expires|max-age|samesite)=/i.test(pair)).forEach(pair => namedIn(pair.slice(pair.indexOf('=') + 1), found, isOdd))
   const text = given.trim().replace(/(?:\\[nrt])+$/, ''), [first] = text.split(/\s/), [, second = ''] = /^[^\s/]+\/(\S+)$/.exec(text) ?? []
   // "name/value" may be hidden as a whole.
   // A comma may end the value, or part the words in brackets: function(e,p)
   const [start] = first.split(/[,;|]/), isWhole = /^[^()[\]{}]*$/.test(start) || start === first
-  for (const value of [text, first, isWhole ? start : '', second].flatMap(formsOf)) put(found, value)
+  for (const value of [text, first, isWhole ? start : '', second].flatMap(word => formsOf(word, isOdd))) put(found, value)
   // The other words of it count when nobody writes them by hand: the next cookie, an older password in a remark, the one inside of an address.
-  for (const value of partsOf(text)) if (looksMade(value)) put(found, value)
+  for (const value of partsOf(text, isOdd)) if (looksMade(value)) put(found, value)
   for (const value of spansOf(text, { path: 'a.txt' })) put(found, value)
 }
 

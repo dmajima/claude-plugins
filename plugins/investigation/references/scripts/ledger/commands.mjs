@@ -142,8 +142,9 @@ function summary({ state }, { isFull = false } = {}) {
 }
 
 // Search again. A report must not speak of a list that has grown since.
+const inRepo = ({ repo }) => repo ? `[${repo}] ` : ''
 function rescan({ state, repos, known }) {
-  const near = state.near = new Map(), lines = [], changed = new Map(), hints = [], blind = [], away = [], show = (sign, h) => `  ${sign} ${h.path}:${h.line} ${h.text.slice(0, 100)}${h.note ? ` (${h.note})` : ''}`
+  const near = state.near = new Map(), lines = [], changed = new Map(), hints = [], blind = [], away = [], show = (sign, h) => `  ${sign} ${inRepo(h)}${h.path}:${h.line} ${h.text.slice(0, 100)}${h.note ? ` (${h.note})` : ''}`
   for (const s of compareScans(state, repos, known)) {
     if (s.error) { lines.push(`${s.id} failed: ${s.error}`); changed.set(s.id, `${s.id} failed`); continue }
     if (s.away) { away.push(s.id); lines.push(`${s.id} not compared: repository "${s.away}" is not available here`); continue }
@@ -410,7 +411,7 @@ const operations = {
     for (const e of ledger.evidence) {
       const now = state.places.get(e.id)
       if (now.state === 'same' && !now.manual && !now.taken && !now.note) continue
-      const place = e.path ? `${e.path}${e.lines ? ':' + span(e.lines) : ''}` : e.url ?? e.who ?? e.commit.slice(0, 10), here = now.lines && `${now.path ?? e.path}:${span(now.lines)}`
+      const place = e.path ? `${inRepo(e)}${e.path}${e.lines ? ':' + span(e.lines) : ''}` : e.url ?? e.who ?? e.commit.slice(0, 10), here = now.lines && `${inRepo(e)}${now.path ?? e.path}:${span(now.lines)}`
       if (now.manual) { lines.push(`${e.id} by hand: ${place}${e.accessed ? ` (read on ${e.accessed})` : ''}`); continue }
       if (now.taken && now.state === 'same') { lines.push(`${e.id} as taken: ${place} (${now.note ?? `${e.kind}, ${e.origin ?? e.where}`})`); continue }
       lines.push(`${e.id} ${now.state === 'away' ? 'not compared' : now.state}: ${place}${here && here !== place && !['changed', 'ambiguous'].includes(now.state) ? ` -> ${here}` : ''}${now.note ? ` (${now.note})` : ''}`)
@@ -438,15 +439,16 @@ const operations = {
     }
     const named = [...affected].filter(([key]) => !isOld(key))
     // A search that no claim cites still guards the answer: new lines may override the quoted ones.
-    const loose = ledger.scans.filter(s => changed.has(s.id) && !ledger.claims.some(c => !claims.get(c.id).replacedBy && basisOf(c, ledger).includes(s.id)))
+    const isCited = s => ledger.claims.some(c => !claims.get(c.id).replacedBy && basisOf(c, ledger).includes(s.id)), answerOf = s => ledger.questions.find(q => q.id === s.q)?.answer
+    const loose = ledger.scans.filter(s => changed.has(s.id) && (!isCited(s) || (answerOf(s) && !affected.has(answerOf(s)))))
     // Nothing here can tell whether a page or a person still says the same, or whether a value that was taken from a database is still there.
-    const open = (id, ...marks) => restsOn(id, ledger).filter(key => marks.some(mark => state.places.get(key)?.[mark])), isOpen = key => ['manual', 'taken', 'blind'].some(mark => state.places.get(key)?.[mark]) || state.states.get(key) === 'away'
+    const open = (id, ...marks) => restsOn(id, ledger).filter(key => marks.some(mark => state.places.get(key)?.[mark])), isOpen = key => ['manual', 'taken', 'blind'].some(mark => state.places.get(key)?.[mark]) || ['blind', 'away'].includes(state.states.get(key))
     const byHand = ledger.claims.filter(c => !claims.get(c.id).replacedBy && restsOn(c.id, ledger).some(isOpen)).map(c => `${c.id} (${restsOn(c.id, ledger).filter(isOpen).join(', ')})`)
     const say = id => `  ${id}: ${quote(ledger.claims.find(c => c.id === id))}`
     print(`${ledger.id} "${ledger.title}" recorded at ${ledger.base?.commit?.slice(0, 10) ?? 'no commit'}, now ${task.repo.head?.slice(0, 10) ?? 'no commit'}`, notices,
       `${ledger.evidence.length} evidence, ${ledger.scans.length} scan(s) compared`, lines.length ? lines : 'nothing changed',
-      named.flatMap(([key, why]) => [`${key} needs another look: ${why.join('; ')}`, say(key)]), loose.map(s => `${s.q} needs another look: ${changed.get(s.id)}. No claim cites it, but it guards the answer`),
-      byHand.length ? `not compared: ${byHand.join(', ')}. These rest on pages, statements, results, data or a fixed version${[...state.places.values()].some(place => place.blind) ? ', or on lines that an older version of the plugin recorded without those around them' : ''}${[...state.states.values()].includes('away') ? ', or on a repository that is not here' : ''}. To speak about today, take them again` : null,
+      named.flatMap(([key, why]) => [`${key} needs another look: ${why.join('; ')}`, say(key)]), loose.map(s => `${s.q} needs another look: ${changed.get(s.id)}. ${isCited(s) ? 'The answer does not cite it' : 'No claim cites it'}, but it guards the answer`),
+      byHand.length ? `not compared: ${byHand.join(', ')}. These rest on pages, statements, results, data or a fixed version${[...state.states.values()].includes('blind') ? ', or on lines that an older version of the plugin recorded without those around them' : ''}${[...state.states.values()].includes('away') ? ', or on a repository that is not here' : ''}. To speak about today, take them again` : null,
       named.length || loose.length ? null : `no claim is affected${byHand.length ? ' by the files' : ''}${hinted ? ', as far as the lines around the quotations tell' : ''}`,
       [(changed.size > 0 || hinted) && 'To see what changed: history --since E1, or history --since S1 --path <file>', hinted && 'Whether an answer rests on what changed elsewhere cannot be told here'].filter(Boolean).join('. ') || null,
       questions.flatMap(q => {

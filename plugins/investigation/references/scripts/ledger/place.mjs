@@ -45,8 +45,8 @@ export const describe = (path, lines, shown, [from, to], excerpt, expect, isCut)
 const greatest = numbers => numbers.reduce((a, b) => Math.max(a, b), -Infinity)
 
 // Report "moved" only when the text is surely the one that was quoted. An equal line somewhere else must never hide
-// that the original was changed, so every doubt ends in "changed" or "ambiguous".
-export function place(lines, item) {
+// that the original was changed, so every doubt ends in "changed" or "ambiguous". `isOriginal` tells whether the lines from there on hold what the seal of the quotation holds, when nothing else in its file did.
+export function place(lines, item, isOriginal) {
   const block = item.excerpt.split('\n'), last = lines.length - block.length + 1
   const [from] = item.lines
   // The next line says more about a place than the third one.
@@ -58,6 +58,9 @@ export function place(lines, item) {
   const at = (state, start) => ({ state, lines: [start, start + block.length - 1], beside: score(start) < total })
 
   const found = findBlock(lines, block, item.cut), home = found.includes(from), mostly = start => score(start) * 2 > total
+  // Lines look alike when their values are hidden. The seal still tells them apart. But when another value stands among the old neighbours now, that is what happened to the quotation.
+  const sure = isOriginal ? found.filter(isOriginal) : []
+  if (sure.length === 1 && (score(sure[0]) === total || total < 3 || !found.some(start => score(start) === total))) return at(sure[0] === from ? 'same' : 'moved', sure[0])
   if (home && (item.copies === 1 || mostly(from))) return at('same', from)
   // Walk away from a place and meet the old neighbours in their old order. A few lines may have been put in between.
   const company = (start, size = block.length) => [-1, 1].reduce((sum, way) => {
@@ -72,9 +75,9 @@ export function place(lines, item) {
   }, 0)
   if (found.length && found.length >= item.copies) {
     const kept = found.map(start => company(start)), most = greatest(kept), start = found[kept.indexOf(most)]
-    // Where the old neighbours stand together without these words, they were taken away or replaced.
+    // Where the old neighbours stand together without these words, they were taken away or replaced. In a list such neighbours are common, so that says nothing when all of them went along with the words.
     const vacant = () => { for (let gap = 1; gap <= lines.length + 1; gap++) if (Math.abs(gap - start) > 10 + block.length && company(gap, 0) >= most) return true; return false }
-    if (most * 2 > total && kept.filter(sum => sum === most).length === 1 && !vacant()) return at(start === from ? 'same' : 'moved', start)
+    if (most * 2 > total && kept.filter(sum => sum === most).length === 1 && (score(start) === total || !vacant())) return at(start === from ? 'same' : 'moved', start)
   }
   const loose = findLoosely(lines, block, item.cut)
   if (!found.length) return loose.length === 1 && block.some(line => line.trim()) ? at('spaces', loose[0]) : { state: 'changed' }
@@ -112,7 +115,8 @@ export function compare(item, path, bytes, old, memory) {
   if (was && !isComparable(item.unit, item.unit)) { const { lines } = linesOf(path, old, item.encoding); item = { ...item, scope: scopeOf(lines, firstWritten(lines, item.lines), path), ...contextOf(lines, item.lines, path) } }
   const readings = [undefined, item.encoding].flatMap(name => { try { return [linesOf(path, bytes, name)] } catch (error) { if (error instanceof InputError) return []; throw error } })
   if (!readings.length) contentOf(path, bytes)
-  const placed = readings.map(({ lines, encoding }) => ({ encoding, all: lines, ...place(lines, item) }))
+  const sealed = (lines, start) => memory.seal(squeeze(rows(lines, [start, start + item.lines[1] - item.lines[0]])))
+  const placed = readings.map(({ lines, encoding }) => ({ encoding, all: lines, ...place(lines, item, item.seals?.only && memory?.isMine(item.seals.lines) ? start => sealed(wholeOf(bytes, encoding).lines, start) === item.seals.lines : undefined) }))
   const { all, encoding, beside, ...first } = placed.find(result => isAlive(result.state)) ?? placed[0]
   const silent = { state: 'changed', note: 'it is inside a comment now' }, size = item.lines[1] - item.lines[0], found = follow(first, item, path, all, was?.lines) ?? first
   if (!isAlive(found.state)) {
@@ -169,7 +173,9 @@ export function kindOfChange(old, now, isKept) {
 }
 // Seals of what the ledger does not show, for a quotation: the lines themselves, what belongs to the same function or section, and all hidden values of the file. `text` holds everything, `shown` is what the rules make of it.
 export function sealsOf(memory, path, text, shown, range, { excerpt, cut }) {
-  const lines = text.split('\n'), isPart = cut || excerpt.includes(HIDDEN), isVeil = isVeiled(shown, path)
-  return isPart || isVeil ? { ...(isPart && { lines: memory.seal(squeeze(rows(lines, range))) }), ...(isVeil && { unit: memory.seal(bareUnit(lines, range, path)), file: memory.seal(secretsOf(path, text)) }) } : undefined
+  const lines = text.split('\n'), isPart = cut || excerpt.includes(HIDDEN), isVeil = isVeiled(shown, path), quoted = squeeze(rows(lines, range)), size = range[1] - range[0], first = squeeze(lines[range[0] - 1])
+  // "only": no other lines of the file read the same, with everything in them.
+  const isOnly = () => { let count = 0; for (let from = 1; from + size <= lines.length; from++) if (squeeze(lines[from - 1]) === first && squeeze(rows(lines, [from, from + size])) === quoted) count++; return count === 1 }
+  return isPart || isVeil ? { ...(isPart && { lines: memory.seal(quoted), ...(isOnly() && { only: true }) }), ...(isVeil && { unit: memory.seal(bareUnit(lines, range, path)), file: memory.seal(secretsOf(path, text)) }) } : undefined
 }
 const isInside = (lines, [from, to], path) => { const { inside } = partsOf(path, lines); for (let n = from; n <= to; n++) if (inside.has(n - 1)) return true; return false }

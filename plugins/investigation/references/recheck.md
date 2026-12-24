@@ -56,7 +56,7 @@
 | `by hand` `as taken` | Web、証言、ログ、データ、実行結果。今とは比べられない | Web のページは、開き直して、引用した文が今もあるかを見る。ほかは照合していないとし、日付と、確かめ直す方法（本人に聞く、取り直す）を示す |
 | `pinned to 1a2b3c4d` | 版を固定した引用。`and the current files differ from it` が付けば、今のファイルに同じ文がない。`and the file is … now` なら、名前だけが変わった | その版についての結論なら影響なし。今についての結論なら、違いを見て決める |
 | `this folder has no history any more` | 履歴のないフォルダでは、版を固定した引用とコミットの引用を、今とは比べられない | 照合していないとする |
-| `not compared: C1 (E1, E2)` | かっこの中の根拠に頼る主張 | この行では決めない。`E1` と `E2` の行の扱いで決まる |
+| `not compared: C1 (E1, S2)` | かっこの中の根拠か検索に頼る主張 | この行では決めない。`E1` と `S2` の行の扱いで決まる |
 | `E1 not compared` `S1 not compared` | リポジトリが手元にない | 今の場所を利用者に聞き、`repos` の同じ名前に書いて（`add`）照合し直す。`the copy of … is gone` も出ていれば、その行のコマンドで取り直す |
 | `an older version of the plugin recorded it` `S1 was recorded by an older version` | 前の版のプラグインの記録で、引用した版もコミットになく、変わったファイルのまわりを比べられない | 違いを見て、引用した箇所と、示されたファイルの行を読み直す。意味が変わっていれば影響あり |
 

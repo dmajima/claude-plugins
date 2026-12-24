@@ -61,7 +61,7 @@ describe('recheck', { concurrency: 8 }, () => {
     // What is not here did not change. Nobody can tell, and whatever rests on it is no longer certain. A text for somebody outside does not leave it out silently.
     await t.refuse(/E3, S2 speak\(s\) of a repository that is not here, so nobody can tell whether the answer still holds\. Give its place under "repos" with "add", and make the draft again/, 'report', '--for', 'external')
     const away = await t.do('recheck')
-    assert.match(away, /^E3 not compared: api\/b\.cs:1 \(repository "api" is not available here\)$[\s\S]*^S2 not compared: repository "api" is not available here$/m); assert.match(away, /^not compared: C2 \(E3, S2\)\. .+, or on a repository that is not here\. .+\nno claim is affected by the files\n[^]*\nQ2 answered likely against the current files\n {2}C2: the api has a limit\n {2}rests on E3 \[api\] api\/b\.cs:1 \(not compared\), S2 search for "in api"$/m)
+    assert.match(away, /^E3 not compared: \[api\] api\/b\.cs:1 \(repository "api" is not available here\)$[\s\S]*^S2 not compared: repository "api" is not available here$/m); assert.match(away, /^not compared: C2 \(E3, S2\)\. .+, or on a repository that is not here\. .+\nno claim is affected by the files\n[^]*\nQ2 answered likely against the current files\n {2}C2: the api has a limit\n {2}rests on E3 \[api\] api\/b\.cs:1 \(not compared\), S2 search for "in api"$/m)
     assert.match(await t.do('show'), /^ {2}C2 likely \| the repository of E3 is not available here, so nothing was compared\. Give that folder a name under "repos" again$/m)
     // Reading an old ledger writes nothing, not even the rule that keeps it out of Git. Writing sees to it.
     put(root, '.gitignore', 'node_modules/\n')
@@ -418,6 +418,31 @@ describe('recheck', { concurrency: 8 }, () => {
     put(root, 'src/b.js', old); put(root, 'src/c.js', 'use(free_limit)\nrun(1)\n'); age(t, 2); assert.match(await t.do('recheck'), /^nothing changed$/m)
     put(root, 'src/b.js', old.replace('if (false) {', 'if (enabled) {')); out = await t.do('recheck')
     assert.match(out, /^S1 was recorded by an older version of the plugin, so where its lines stand cannot be compared in src\/b\.js\. Read the lines that were ruled out there$/m); assert.match(out, /^Q1 answered likely against the current files$/m)
+  })
+
+  test('lines that look alike because of what is hidden in them are told apart, also when the whole line is hidden', async () => {
+    const value = n => ['s3cr', 'etValue', n].join(''), P = 'pass' + 'word', js = list => `function a() {\n${list.map(n => `  const ${P} = "${value(n)}"\n`).join('')}}\n`, yml = list => `${P}s:\n${list.map(n => `  - ${value(n)}\n`).join('')}`
+    const root = project({ 'a.js': js([1, 2, 3, 4]), 'b.yml': yml([1, 2, 3, 4]) }), t = await open(root); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'a.js', lines: 4, expect: P, fact: 'f' }, { id: 'E2', path: 'b.yml', lines: 4, expect: '****', fact: 'f' }] }); assert.equal(t.ledger().evidence[1].excerpt, '  - ****')
+    put(root, 'a.js', 'import x\n' + js([2, 5, 3, 4])); put(root, 'b.yml', '# top\n' + yml([6, 1, 2, 3, 4])); const moved = await t.do('recheck'); assert.match(moved, /^E1 (?:moved|around): a\.js:4 -> a\.js:5/m); assert.match(moved, /^E2 (?:moved|around): b\.yml:4 -> b\.yml:6/m); assert.doesNotMatch(moved, /^E\d (?:changed|ambiguous)/m)
+    // Another value in its place is no other line that moved there.
+    put(root, 'a.js', js([1, 2, 7, 4])); put(root, 'b.yml', yml([1, 2, 7, 4])); const changed = await t.do('recheck'); for (const id of ['E1', 'E2']) assert.match(changed, new RegExp(`^${id} changed: `, 'm'))
+    // When the same value stands twice, one of the two may have gone.
+    put(root, 'a.js', js([3, 2, 3, 4])); const u = await open(root); await u.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'a.js', lines: 4, expect: P, fact: 'f' }] }); assert.equal(u.ledger().evidence[0].seals.only, undefined); put(root, 'a.js', js([3, 2, 8, 4])); assert.match(await u.do('recheck'), /^E1 (?:changed|ambiguous)/m)
+  })
+
+  test('some lines of an entry are found again when another entry comes in above it, however alike the entries are', async () => {
+    const entry = name => `    {\n      "name": "${name}",\n      "source": "./plugins/${name}",\n      "policy": {\n        "installation": "AVAILABLE",\n        "authentication": "ON_INSTALL"\n      },\n      "category": "Tools"\n    }`, list = (...names) => `{\n  "plugins": [\n${names.map(entry).join(',\n')}\n  ]\n}\n`
+    const root = project({ 'plugins.json': list('alpha', 'beta', 'gamma', 'delta') }), t = await open(root); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'plugins.json', lines: '21-24', expect: 'gamma', fact: 'f' }, { id: 'E2', path: 'plugins.json', lines: '21-23', expect: 'gamma', fact: 'f' }] })
+    put(root, 'plugins.json', list('new', 'alpha', 'beta', 'gamma', 'delta')); const moved = await t.do('recheck'); assert.match(moved, /^E1 moved: plugins\.json:21-24 -> plugins\.json:30-33$/m); assert.match(moved, /^E2 moved: plugins\.json:21-23 -> plugins\.json:30-32$/m); assert.match(moved, /^no claim is affected/m)
+    put(root, 'plugins.json', list('new', 'alpha', 'beta', 'other', 'delta')); assert.match(await t.do('recheck'), /^E1 changed: plugins\.json:21-24$/m)
+  })
+
+  test('a search that nobody can compare is named with the claims that rest on it, and one that guards the answer is named although another claim cites it', async () => {
+    const js = 'function a() {\n  return fee(1)\n}\n', root = project({ 'a.js': js }), scan = (id, find) => ({ id, q: 'Q1', find }), claim = (id, ...supports) => ({ id, q: 'Q1', role: 'absent', text: `${id} says none`, supports }), start = more => ({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Is it used?', answer: 'C1' }], ...more })
+    const t = await open(root); await t.add(start({ scans: [scan('S1', 'fee('), scan('S2', 'return fee')], sort: [{ q: 'Q1', match: '**', as: 'out', reason: 'r' }], claims: [claim('C1', 'S1', 'S2')] })); age(t, 3); put(root, 'a.js', js.replace('  return', '  if (off) return 0\n  return')); const old = await t.do('recheck'); assert.match(old, /^S1 was recorded by an older version of the plugin/m); assert.match(old, /^not compared: C1 \(S1, S2\)\. These rest on .+ an older version of the plugin recorded/m); assert.match(old, /^no claim is affected by the files/m)
+    const u = await open(root); await u.add(start({ scans: [scan('S1', 'oldFee'), scan('S2', 'old_fee'), scan('S3', 'legacyFee')], claims: [claim('C1', 'S1', 'S2'), claim('C2', 'S3')] })); put(root, 'b.js', 'legacyFee(3)\n'); const now = await u.do('recheck'); assert.match(now, /^C2 needs another look: S3 changed$/m); assert.match(now, /^Q1 needs another look: S3 changed\. The answer does not cite it, but it guards the answer$/m)
+    // Once the answer itself is named, nothing more has to be said about its question.
+    put(root, 'c.js', 'oldFee(3)\n'); const both = await u.do('recheck'); assert.match(both, /^C1 needs another look: S1 changed$/m); assert.doesNotMatch(both, /guards the answer/)
   })
 
   test('a search that is added again keeps no verdict about a place that changed', async () => {

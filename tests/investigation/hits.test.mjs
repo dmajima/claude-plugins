@@ -1,6 +1,7 @@
 // Which line of today is which recorded one. A verdict stays with its line, no hit is lost, and what changed is named. The values are made up here.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +16,11 @@ const many = n => Array.from({ length: n }, (_, i) => `"option${i}":"value${i}"`
 const search = (id, words, more) => ({ id, q: 'Q1', ...(words instanceof RegExp ? { regex: words.source } : { find: words }), ...more }), sorted = (match, as, why, more) => ({ q: 'Q1', match, as, ...(as === 'in' ? { label: why } : { reason: why }), ...more })
 const notes = more => ({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Where?', ...(more.claims && { answer: 'C1' }) }], ...more })
 const hitsOf = t => readFileSync(join(t.dir, t.ledger().hits), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)), list = t => hitsOf(t).map(hit => `${hit.path}:${hit.line} ${hit.as ?? '-'} ${hit.label ?? hit.reason ?? '-'} ${hit.by}`)
+// The marks of an older version of the plugin cannot be compared with those of today.
+function age(t) {
+  const next = t.ledger(), rows = readFileSync(join(t.dir, next.hits), 'utf8').replaceAll(`":"${READING}:`, '":"3:'), sum = text => createHash('sha256').update(text).digest('hex'), hits = `hits-${sum(rows).slice(0, 12)}.jsonl`
+  put(t.dir, hits, rows); next.hits = hits; put(t.dir, 'investigation.json', JSON.stringify({ ...next, seal: sum(JSON.stringify({ ...next, seal: undefined })) }, null, 2) + '\n')
+}
 // Every line of a list was sorted, and a reviewer has agreed.
 async function confirmed(root, scans, label) {
   const t = await open(root)
@@ -60,6 +66,29 @@ test('what was ruled out is judged again at another place, and what belongs to t
 })
 
 describe('hits', { concurrency: 8 }, () => {
+  test('the number of a line belongs to the version that its search has seen, also in the ledger of an older version of the plugin', async () => {
+    const js = 'log("start")\nfee(1)\nsave()\n', root = project({ 'a.js': js }), t = await open(root); await t.add(notes({ scans: [search('S1', 'fee('), search('S2', 'log(')], sort: [sorted('a.js:2', 'in', 'a use'), sorted('a.js:1', 'out', 'only a log')] }))
+    // Another line above it, and only one of the two searches has seen that.
+    put(root, 'a.js', 'import x\n' + js); commit(root, 'an import'); await t.add({ scans: [search('S2', 'log(')], sort: [sorted('a.js:2', 'out', 'only a log', { text: 'log' })] }); const before = ['a.js:2 out only a log S2', 'a.js:2 in a use S1']; assert.deepEqual(list(t).toSorted(), before.toSorted())
+    age(t); assert.match(await t.add({ scans: [search('S2', 'log(')] }), /, 0 new$/m); assert.deepEqual(list(t).toSorted(), before.toSorted())
+    // A file that is still the one of that time keeps what was ruled out there, whatever search meets the line.
+    age(t); assert.match(await t.add({ scans: [search('S3', /l.g\(/)] }), /, 0 new$/m); assert.ok(list(t).includes('a.js:2 out only a log S2,S3')); assert.match(await t.add({ scans: [search('S1', 'fee(')] }), /, 0 new$/m); assert.ok(list(t).includes('a.js:3 in a use S1'))
+  })
+
+  test('a search still hears of a hidden value that changed, when another search has met the line since then', async () => {
+    const root = project({ 'app.yml': yml(v(1)) }), t = await confirmed(root, [search('S1', 'password'), search('S2', 'pass_word')], 'sets it'); put(root, 'app.yml', yml(v(2))); assert.match(await t.add({ scans: [search('S3', /pass.ord/)] }), /^S3 1 hit\(s\), \d+ file\(s\) searched, 1 new$/m)
+    const out = await t.do('recheck'); assert.match(out, /^ {2}~ app\.yml:3 password: \*{4} \(a hidden value in it changed\)$/m); assert.match(out, /^C1 needs another look: S1 changed$/m); assert.doesNotMatch(out, /S3 1 ->/)
+    // Added again, it sees the line of today, and there is one line for both.
+    await t.add({ scans: [search('S1', 'password')] }); assert.deepEqual(list(t), ['app.yml:3 - - S3,S1']); assert.match(await t.do('recheck'), /^nothing changed$/m)
+  })
+
+  test('what is hidden later on changes no line, whether it held stars of its own or was too long to be shown', async () => {
+    const root = project({ 'run.sh': `login --mask **** --with ${v(1)}\n`, 'a.js': `const conf = { freeLimit: 5000, ${many(30)}, send: go(${v(1)}), oldFee: 1 }\n`, 'conf.txt': `password: ${v(1)}\n` }), t = await confirmed(root, [search('S1', /login|freeLimit/), search('S2', 'free_limit')], 'l')
+    assert.match(await t.add({ evidence: [{ id: 'E1', path: 'conf.txt', lines: 1, expect: 'password', fact: 'f' }] }), /^a value that is hidden now also stood in S1, and is hidden there as well/m); assert.ok(!hitsOf(t).some(hit => hit.text.includes(v(1)))); assert.match(await t.do('recheck'), /^nothing changed$/m)
+    // Another search cuts the long line at another place. The approval holds, because nobody has to read it again.
+    assert.match(await t.add({ scans: [search('S3', 'oldFee')] }), /, 0 new$/m); assert.match(await t.do('show'), /^ {2}C1 confirmed$/m); put(root, 'run.sh', `login --mask **** --with ${v(2)}\n`); assert.match(await t.do('recheck'), /^ {2}~ run\.sh:1 .+ \(a hidden value in it changed\)$/m)
+  })
+
   test('a line that another search has found stays, with its verdict, however alike the new one looks', async () => {
     const root = project({ 'config/app.yml': `main:\n  password: \${DB_PASSWORD}\ntest:\n  password: ${v(1)}\n`, 'conf.yml': `a:\n  password: ${v(2)}\nb:\n  password: ${v(3).toUpperCase()}\n` }), t = await open(root)
     await t.add(notes({ scans: [search('S1', /password: [a-z0-9]/, { in: ['config/**'] })], sort: [sorted('**', 'in', 'written in the file')] })); assert.deepEqual(list(t), ['config/app.yml:4 in written in the file S1'])

@@ -7,7 +7,7 @@ import { kindOf } from './kinds.mjs'
 import { recall, recallPart } from './mask.mjs'
 import { isComparable } from './outline.mjs'
 import { compare, isAlive, kindOfChange, secretsOf } from './place.mjs'
-import { align, isElsewhere, isInPlace, pastOf } from './hits.mjs'
+import { align, commitsOf, isElsewhere, isInPlace, pastOf } from './hits.mjs'
 import { isUntouched, listFiles, prepare, runAll, sealed, toMatcher, unread, versions } from './scan.mjs'
 
 // Are the hidden values of a file still those of an earlier version? Undefined where that version is not at hand.
@@ -127,7 +127,7 @@ export function compareScans(state, repos, known) {
         results.set(scan.id, { id: scan.id, error: error.message })
       }
     }
-    runAll(repo, jobs, listing, known).forEach((now, i) => results.set(mine[i].id, { ...difference(mine[i], state.hits.filter(hit => hit.by.includes(mine[i].id)), now, state.ledger.rules, repo, state.memory), ...shrunk(mine[i], now, listing) }))
+    runAll(repo, jobs, listing, known).forEach((now, i) => results.set(mine[i].id, { ...difference(mine[i], state.hits.filter(hit => hit.by.includes(mine[i].id)), now, state.ledger.rules, repo, state.memory, commitsOf(state.ledger.scans)), ...shrunk(mine[i], now, listing) }))
   }
   return state.ledger.scans.map(scan => results.get(scan.id) ?? { id: scan.id, away: scan.repo })
 }
@@ -138,8 +138,8 @@ function shrunk(scan, now, { files }) {
   return { gone, ...(!gone.length && scan.files > 2 && now.files * 2 < scan.files && { fewer: [scan.files, now.files] }) }
 }
 
-function difference(scan, before, now, rules, repo, memory) {
-  const past = pastOf({ memory, repo, commit: scan.commit })
+function difference(scan, before, now, rules, repo, memory, commitOf) {
+  const past = pastOf({ memory, repo, commitOf })
   const { pairs: same } = align(before, now.hits, past), pairs = [...same].map(([row, hit]) => [hit, row]), shifted = [], removed = []
   const tell = (row, note) => shifted.push(Object.assign(row, { note })), found = new Set(pairs.map(([hit]) => hit)), left = Map.groupBy(now.hits.filter(row => !same.has(row)), row => row.path)
   for (const [hit, row] of pairs) {
@@ -166,7 +166,7 @@ function difference(scan, before, now, rules, repo, memory) {
     if (kind) for (const part of kind.split('+')) told[part].add(hit.path)
   }
   // An older version of the plugin looked at other lines, or at none. Then a line that was ruled out because of its place has to be read again, unless its file is the same.
-  const doubtful = new Set(pairs.filter(([hit, row]) => hit.as !== 'in' && !isComparable(hit.scope, row.scope)).map(([hit]) => hit.path)), blind = doubtful.size ? [...doubtful].filter(path => !isUntouched(repo, scan.commit, path)) : []
+  const blind = [...new Set(pairs.filter(([hit, row]) => hit.as !== 'in' && !isComparable(hit.scope, row.scope) && !past.isUnchanged(hit)).map(([hit]) => hit.path))]
   // A file that could not be read this time may hold the word.
   // Ledgers under the first rules did not list what Git ignores.
   const known = new Set([...unread(scan), ...(rules < 2 ? now.skipped.ignored ?? [] : [])]), shut = new Set(sealed(scan)), lost = Object.entries(now.skipped).flatMap(([reason, paths]) => { const missed = new Set(unread({ skipped: { [reason]: paths } })); return paths.filter(path => missed.has(path) && !known.has(path)).map(path => ({ path, reason })) }), closed = sealed(now).filter(path => !shut.has(path))

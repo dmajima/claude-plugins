@@ -2,9 +2,10 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { decode } from './files.mjs'
+import { isWhole } from './hits.mjs'
 import { pinOf } from './level.mjs'
 import { cover, HIDDEN } from './mask.mjs'
-import { squeeze } from './outline.mjs'
+import { isComparable, squeeze } from './outline.mjs'
 
 // Names, versions and seals are no text, and a word that the user has declared public may be shown.
 const NO_TEXT = new Set(['id', 'q', 'path', 'named', 'commit', 'seen', 'repo', 'digest', 'seals', 'seal', 'veil', 'scope', 'unit', 'near', 'rest', 'whole', 'file', 'code', 'mark', 'targets', 'public'])
@@ -27,8 +28,8 @@ export function amend({ ledger, hits, memory }, places, values = []) {
   // Whoever approved a claim has seen the same words. That a part of them is hidden from now on does not end the approval.
   const claimOf = key => ledger.claims.find(claim => claim.id === key), approved = ledger.briefs.flatMap(brief => Object.entries(brief.targets ?? {}).filter(([key, pin]) => claimOf(key) && pinOf(claimOf(key), ledger, hits) === pin).map(([key]) => [brief, key]))
   // What was shown in full until now gets a seal, because the words alone no longer tell whether it is the same.
-  for (const e of ledger.evidence) if (e.kind === 'file' && !e.cut && !e.excerpt.includes(HIDDEN) && places(e.excerpt).length) e.seals = { ...e.seals, lines: memory.seal(squeeze(e.excerpt)) }
-  for (const hit of hits) if (!hit.mark && !hit.text.includes(HIDDEN) && places(hit.text).length) hit.seal = memory.seal(hit.text)
+  for (const e of ledger.evidence) if (e.kind === 'file' && !e.cut && !e.seals?.lines && (!e.excerpt.includes(HIDDEN) || isComparable(e.unit, e.unit)) && places(e.excerpt).length) e.seals = { ...e.seals, lines: memory.seal(squeeze(e.excerpt)), ...(e.copies === 1 && { only: true }) }
+  for (const hit of hits) if (isWhole(hit) && places(hit.text).length) hit.seal = memory.seal(hit.text)
   const hide = (value, id, key, isCut) => {
     if (NO_TEXT.has(key)) return value
     if (typeof value === 'string') { const ranges = inText(value, isCut); if (ranges.length) found.add(id); return ranges.length ? cover(value, ranges) : value }

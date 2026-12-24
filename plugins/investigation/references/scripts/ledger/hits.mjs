@@ -12,13 +12,15 @@ export const isInPlace = (hit, row) => hit.scope !== undefined && hit.scope === 
 // What is shown of a line. Of a long one that is a part, and the mark speaks for all of it.
 const shownOf = hit => hit.mark ?? hit.text
 // All words of the line are in the ledger. Stars without a seal stood in the file itself, unless an older version of the plugin recorded them.
-const isWhole = hit => !hit.mark && (!hit.text.includes(HIDDEN) || (hit.seal === undefined && isComparable(hit.file, hit.file)))
+export const isWhole = hit => !hit.mark && (!hit.text.includes(HIDDEN) || (hit.seal === undefined && isComparable(hit.file, hit.file)))
 
 // Whether a line of today is the recorded one, and whether its file is still the one of that time. The ledger holds what was shown, and a seal for what was not.
-export function pastOf({ memory, repo, commit } = {}) {
+// `commitOf` names the version in which a line was recorded. Several searches may have found it, and the last one brought it up to date.
+export const commitsOf = scans => { const commits = new Map(scans.map(scan => [scan.id, scan.commit])); return hit => commits.get(hit.by.at(-1)) }
+export function pastOf({ memory, repo, commitOf = () => undefined } = {}) {
   const seen = new Map(), rawOf = row => row.raw ?? row.text
   // An older version of the plugin made other digests. Then only the version itself tells.
-  const isUnchanged = hit => { if (!seen.has(hit.path)) seen.set(hit.path, Boolean(repo) && isUntouched(repo, commit, hit.path)); return seen.get(hit.path) }
+  const isUnchanged = hit => { const commit = commitOf(hit), key = commit + ':' + hit.path; if (!seen.has(key)) seen.set(key, Boolean(repo && commit) && isUntouched(repo, commit, hit.path)); return seen.get(key) }
   // What tells a line apart: its words, or their seal. Where nobody can read the seal, only what it looks like.
   const keyOf = hit => isWhole(hit) ? 'words ' + hit.text : memory?.isMine(hit.seal) ? 'seal ' + hit.seal : null, look = hit => 'look ' + shownOf(hit)
   // Undefined when the line looks the same, and nobody can tell what is hidden in it, also in the part that was cut off.
@@ -74,8 +76,9 @@ export function align(hits, rows, past, isMine = () => true) {
     if (old.length === 1 && now.length === 1) assign(freeHits(old), freeRows(now))
   }
   for (const [path, found] of Map.groupBy(rows, row => row.path)) {
-    const still = new Map(), moved = []
-    for (const hit of byPath.get(path) ?? []) if (past.isStill(hit, found[0])) still.set(hit.line, hit); else moved.push(hit)
+    const still = new Map(), moved = [], rowAt = new Map(found.map(row => [row.line, row])), isOther = hit => rowAt.has(hit.line) && past.isSame(hit, rowAt.get(hit.line)) === false
+    // The number of a line tells as long as its file is the one of that time. Of two hits with one number, the one that reads like the line is meant.
+    for (const hit of byPath.get(path) ?? []) if (!past.isStill(hit, found[0]) || (!isComparable(hit.file, found[0].file) && isOther(hit))) moved.push(hit); else if (!still.has(hit.line) || isOther(still.get(hit.line))) still.set(hit.line, hit)
     for (const row of found) if (still.has(row.line)) pair(row, still.get(row.line))
     if (!moved.length) continue
     const like = past.index(moved)
@@ -95,18 +98,19 @@ export function align(hits, rows, past, isMine = () => true) {
 // "drift" tells which files other searches had seen in another state, because their hits are brought up to date here.
 export function mergeHits(all, q, id, repoName, found, past = pastOf()) {
   const earlier = all.filter(hit => hit.q === q && (hit.repo ?? '') === (repoName ?? '')), drift = []
-  const { pairs, unclear } = align(earlier, found, past, hit => hit.by.includes(id))
+  const { pairs, unclear } = align(earlier, found, past, hit => hit.by.includes(id)), kinds = new Map([...pairs].map(([item, old]) => [item, past.kindOf(old, item)]))
   for (const hit of all) hit.by = hit.by.filter(name => name !== id)
   let added = 0
   for (const item of found) {
     const old = pairs.get(item)
-    if (!old) { all.push({ q, ...(repoName && { repo: repoName }), ...item, by: [id], as: null }); added++; continue }
-    const kind = past.kindOf(old, item)
+    // The value behind the stars is another one by now. The other searches saw the line as it was, and their claims have to hear of that.
+    if (!old || (old.by.length && past.isSame(old, item) === false)) { all.push({ q, ...(repoName && { repo: repoName }), ...item, by: [id], as: null }); added++; continue }
+    const kind = kinds.get(item)
     // What was ruled out was ruled out because of its place. When the program in its file is another one, or nobody can tell, somebody has to judge again.
     const again = old.as && (unclear.has(item) || past.isSame(old, item) === false || isElsewhere(old, item) || (old.as !== 'in' && item.code !== undefined && /code|hidden|old/.test(kind)))
     if (kind) for (const other of old.by) drift.push([other, item.path, { file: old.file, code: old.code, ...(old.veil && { veil: old.veil }) }])
-    // Another search cuts a long line at another place. What a reviewer has seen stays as it was.
-    const { text, mark } = shownOf(old) === shownOf(item) ? old : item
+    // Another search cuts a long line at another place, and by now more of it may be hidden. What a reviewer has seen stays as it was.
+    const { text, mark } = shownOf(old) === shownOf(item) || (old.mark && isComparable(old.file, old.file) && past.isSame(old, item)) ? old : item
     old.by.push(id)
     for (const key of ['mark', 'comment', 'seal', 'veil']) delete old[key]
     Object.assign(old, { line: item.line, text, ...(mark && { mark }), ...(item.seal && { seal: item.seal }), ...(item.veil && { veil: item.veil }), ...(item.scope !== undefined && { scope: item.scope }), ...(item.file !== undefined && { file: item.file, code: item.code }), ...(item.comment && { comment: true }) })
