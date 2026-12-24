@@ -1756,6 +1756,14 @@ def _merge_redetected(existing, draft, ingest):
     return op, merged
 
 
+def _adopt_call_sites(finding, evidence, unverified):
+    """依存の指摘を検証が追跡済みと確定したとき: 分析に照合済みの経路が無ければ、検証の引用のうち依存の記録の外にあるものを、影響する機能を呼び出す所
+    として入れる（検証は、経路の全段を引用で示せたときだけ追跡済みを返す）。照合できない引用が混ざっていれば入れない"""
+    sites = [dict(step, note="別の AI による検証で示された所") for step in evidence if step["path"] != finding["location"]["path"]]
+    if sites and not unverified and finding.get("analysis") and not severity.path_known(finding):
+        finding["analysis"].update({"dataflow": sites, "dataflow_unverified": 0})
+
+
 def _apply_verdicts(ingest, doc, packet, current):
     """finding-verifier の判定を指摘に反映する（却下には照合できた所在が要る）。撤回で移った先が拒否のセル（誤検知 × 解消）に
     当たるときだけ最新の回帰結果を null にする"""
@@ -1792,7 +1800,12 @@ def _apply_verdicts(ingest, doc, packet, current):
         current_level = updated["confidence"]["level"]
         if current_level != "confirmed":
             if decision == "confirm":
-                _set_confidence(updated, _cap(verdict["confidence"], _ceiling(viewpoint)), "verifier_confirm", ingest.now, ingest.run_id)
+                level = _cap(verdict["confidence"], _ceiling(viewpoint))
+                if updated["area"] == "deps" and level == "firm" and not severity.malicious(updated):
+                    # 依存は、呼び出す所を引用で示せなければ、確度を上げない（KEV に載ったものの重大度が、これで変わる）。悪性と報告された部品は除く
+                    _adopt_call_sites(updated, evidence, unverified)
+                    level = level if severity.path_known(updated) else current_level
+                _set_confidence(updated, level, "verifier_confirm", ingest.now, ingest.run_id)
             elif decision in ("downgrade", "needs_human"):
                 _set_confidence(updated, "tentative", "verifier_" + decision, ingest.now, ingest.run_id)
         updated["verification"] = {

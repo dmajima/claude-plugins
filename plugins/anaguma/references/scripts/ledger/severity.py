@@ -253,11 +253,22 @@ def traced(finding):
     return (finding.get("confidence") or {}).get("level") in TRACED
 
 
-def applies(finding):
-    """依存の指摘で、影響を受ける条件に該当すると確認できているか: 確度が追跡済み以上で、影響する機能を呼び出す所（照合済みの経路）の記録が、今の
-    分析にある。確度は再検出で下がらないので、確度だけで決めると、呼び出しが無くなった後も該当すると読んでしまう"""
+def malicious(finding):
+    """悪性と報告された部品（OSV の MAL- の勧告か、既知の侵害版の一覧との一致）か。影響する機能を呼び出しているかによらず危険なので、経路で分けない"""
+    source = finding.get("source") or {}
+    return str(source.get("advisory_id") or "").startswith("MAL-") or source.get("data_source") == "compromised"
+
+
+def path_known(finding):
+    """今の分析に、照合済みの経路（依存は、影響する機能を呼び出す所）の記録があるか"""
     analysis = finding.get("analysis") or {}
-    return traced(finding) and bool(analysis.get("dataflow")) and not analysis.get("dataflow_unverified")
+    return bool(analysis.get("dataflow")) and not analysis.get("dataflow_unverified")
+
+
+def applies(finding):
+    """依存の指摘で、影響を受ける条件に該当すると確認できているか: 確度が追跡済み以上で、呼び出す所の記録が今の分析にある。確度は再検出で下がらない
+    ので、確度だけで決めると、呼び出しが無くなった後も該当すると読んでしまう"""
+    return traced(finding) and path_known(finding)
 
 
 def recorded_level(finding):

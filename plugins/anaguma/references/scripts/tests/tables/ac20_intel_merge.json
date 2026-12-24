@@ -179,6 +179,16 @@
         {"advisory_id": "CVE-2024-0005", "detail_status": "unavailable"},
         {"advisory_id": "GHSA-2222-3333-4444", "detail_status": "unavailable"}
       ]}
+    },
+    {
+      "id": "ac20-unavailable-004",
+      "title": "取得できなかった ID を別名に含み、CVE が分からない勧告は、詳細が一部だけ（KEV を確かめられない）",
+      "input": {"package": ["PyPI", "requests"], "unavailable": ["GHSA-2222-3333-4444"], "records": [
+        {"id": "PYSEC-2024-10", "aliases": ["GHSA-2222-3333-4444"]}
+      ]},
+      "expect": {"withdrawn": [], "advisories": [
+        {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["PYSEC-2024-10"], "record_ids": ["PYSEC-2024-10"], "detail_status": "partial"}
+      ]}
     }
   ]
 }

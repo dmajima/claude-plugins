@@ -63,7 +63,7 @@ targets の各項目について、Q1 から順に `pass`・`fail`・`unknown`�
 
 | 状況 | decision | confidence |
 |---|---|---|
-| Q1〜Q6 が pass で、Q7 が pass か n_a | `confirm` | 経路の全段を逐語の引用で示せたら `firm`、一部だけなら `tentative` |
+| Q1〜Q6 が pass で、Q7 が pass か n_a | `confirm` | 経路の全段を逐語の引用で示せたら `firm`、一部だけなら `tentative`。依存の指摘は、勧告の影響する機能を呼び出す所を、対象のコードの引用（evidence）で示せたときだけ `firm`（依存の記録の引用だけなら `tentative`。スクリプトも確度を上げない）。悪性と報告された版（advisory の ID が MAL- か CMP-）は、記録の版が一致していれば `firm` にしてよい |
 | 反証（防御が効いていること）を所在と逐語の引用で示せる | `withdraw` | `tentative` |
 | 影響を証明できない・経路が一部だけで、反証も無い | `downgrade` | `tentative` |
 | 元の根拠が成立しない疑い・第三者の問題の疑い（Q3 が fail）・前提の権限が現実的でない（Q4 が fail）・仕様どおりの疑い（Q5 が fail） | `needs_human` | `tentative` |

@@ -112,6 +112,12 @@
       "expect": {"kev_status": "unknown", "kev": null}
     },
     {
+      "id": "ac20-kev-018",
+      "title": "詳細が一部だけ取れた勧告も、CVE が分からなければ unknown",
+      "input": {"advisory_cves": [], "detail_status": "partial", "kev": {"catalogVersion": "2026.11.20", "released_days_ago": 0, "vulnerabilities": [{"cveID": "CVE-2021-44228"}]}},
+      "expect": {"kev_status": "unknown", "kev": null}
+    },
+    {
       "id": "ac20-kev-017",
       "title": "詳細を取れなくても、ID そのものが CVE なら掲載を確かめられる",
       "input": {"advisory_cves": ["CVE-2021-44228"], "detail_status": "unavailable", "kev": {"catalogVersion": "2026.11.20", "released_days_ago": 0, "vulnerabilities": [{"cveID": "CVE-2021-44228"}]}},

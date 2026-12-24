@@ -282,6 +282,88 @@ class VerifierIngest(IngestBase):
         self.assertEqual(envelope["data"]["rejected"], [{"index": 0, "reason": "id_outside_packet"}])
 
 
+class DepsVerifier(IngestBase):
+    """依存の指摘の検証: 影響する機能を呼び出す所を、対象のコードの引用で示したときだけ、追跡済みに上げ、その所を分析に入れる（KEV に載ったものは critical）"""
+
+    CALL, LOCK = "return requests.get(URL, verify=False)", "requests==2.31.0"
+
+    def setUp(self):
+        IngestBase.setUp(self)
+        self.env.write_target("requirements.txt", self.LOCK + "\n")
+        self.env.write_target("src/pay.py", "import requests\n\n\ndef pay():\n    %s\n" % self.CALL)
+        advisory = {
+            "advisory_id": "GHSA-9wx4-h78v-vm56", "aliases": ["CVE-2024-35195"], "record_ids": ["GHSA-9wx4-h78v-vm56"], "detail_status": "ok", "cvss": [],
+            "severity_label": {"level": "medium", "source": "GHSA-9wx4-h78v-vm56"}, "cwe_ids": [], "kev_status": "listed",
+            "kev": {"date_added": "2026-01-15", "due_date": "2026-02-05", "catalog_version": "2026.11.20"}, "epss_status": "missing", "epss": None,
+            "fetched_at": "2026-11-23T00:00:00Z", "data_source": "osv",
+        }
+        self.env.write_intel({"schema": "bb.intel-results/1", "packages": [{"ecosystem": "PyPI", "name": "requests", "version": "2.31.0", "status": "ok", "advisories": [advisory]}]})
+        self.found = self.analyse("p0001", [])
+
+    def analyse(self, packet_id, dataflow):
+        """解釈の担当の出力を取り込む"""
+        packet = {"agent": "dependency-analyst", "area": "deps", "viewpoint_ids": ["VP-INC-FW-01"], "advisory_ids": ["GHSA-9wx4-h78v-vm56"]}
+        item = support.item("VP-INC-FW-01", "requirements.txt", self.LOCK, advisory_ids=["GHSA-9wx4-h78v-vm56"], dataflow=dataflow)
+        self.ingest(support.output_doc(packet_id, [item], agent="dependency-analyst"), packet_id=packet_id, packet=packet)
+        return list(self.view()["findings"].values())[0]
+
+    def verify(self, packet_id, *quotes, **given):
+        """検証の担当の出力を取り込む（quotes は (パス, 引用)）"""
+        fid = self.found["finding_id"]
+        verdict = {
+            "target_ref": fid, "gates": dict(("q%d" % number, "pass") for number in range(1, 8)), "decision": given.get("decision", "confirm"),
+            "confidence": given.get("confidence", "firm"), "evidence": [{"path": path, "quote": quote} for path, quote in quotes], "note": "所在を確かめた",
+        }
+        doc = {"schema": "bb.verifier-output/1", "packet_id": packet_id, "agent": "finding-verifier", "verdicts": [verdict]}
+        packet = {"schema": "bb.packet/1", "agent": "finding-verifier", "area": "verify", "target_refs": [fid], "targets": [{"target_ref": fid, "path": "requirements.txt"}]}
+        self.ingest(doc, packet_id=packet_id, packet=packet)
+        return self.view()["findings"][fid]
+
+    def shape(self, finding):
+        flow = [(step["path"], step["line_start"]) for step in finding["analysis"]["dataflow"]]
+        return finding["confidence"]["level"], severity.level_of(finding), flow
+
+    def test_call_site_shown_by_the_verifier(self):
+        self.assertEqual(self.shape(self.found), ("tentative", "high", []))
+        lock, call = ("requirements.txt", self.LOCK), ("src/pay.py", self.CALL)
+        rows = (
+            ((lock,), {}, ("tentative", "high", [])),  # 依存の記録の引用だけ
+            ((), {}, ("tentative", "high", [])),  # 引用なし
+            ((lock, call, ("src/pay.py", "requests.post(URL)")), {}, ("tentative", "high", [])),  # 照合できない引用が混ざっている
+            ((lock, call), {"confidence": "tentative"}, ("tentative", "high", [])),  # 経路の一部だけと答えた
+            ((lock, call), {"decision": "downgrade"}, ("tentative", "high", [])),
+            ((lock, call), {}, ("firm", "critical", [("src/pay.py", 5)])),
+        )
+        for number, (quotes, given, expected) in enumerate(rows, 2):
+            with self.subTest(number=number):
+                finding = self.verify("p%04d" % number, *quotes, **given)
+                self.assertEqual(self.shape(finding), expected)
+        self.assertEqual(finding["analysis"]["dataflow"][0]["note"], "別の AI による検証で示された所")
+        # 次の検出の分析に経路が無ければ、確度はそのままで、重大度は「分からない」に戻る。引用の無い検証では、該当すると読まない
+        self.found = self.analyse("p0010", [])
+        self.assertEqual(self.shape(self.found), ("firm", "high", []))
+        self.assertEqual(self.shape(self.verify("p0011", lock)), ("firm", "high", []))
+
+    def test_reported_as_malicious(self):
+        """悪性と報告された版は、使い方によらず危険なので、版の一致の引用だけで追跡済みに上げる"""
+        line = '"node_modules/evil-pkg": {"version": "1.0.1"}'
+        self.env.write_target("package-lock.json", '{\n  "packages": {\n    %s\n  }\n}\n' % line)
+        known = {"ecosystem": "npm", "name": "evil-pkg", "version": "1.0.1", "advisories": [], "compromised": ["CMP-001"], "locations": [{"path": "package-lock.json", "line": 3}]}
+        packet = {"agent": "dependency-analyst", "area": "deps", "viewpoint_ids": ["VP-INC-SC-01"], "advisory_ids": ["CMP-001"], "packages": [known]}
+        item = support.item("VP-INC-SC-01", "package-lock.json", line, advisory_ids=["CMP-001"])
+        self.ingest(support.output_doc("p0002", [item], agent="dependency-analyst"), packet_id="p0002", packet=packet)
+        self.found = next(finding for finding in self.view()["findings"].values() if finding["source"]["advisory_id"] == "CMP-001")
+        self.assertEqual(self.shape(self.found), ("tentative", "unrated", []))
+        self.assertEqual(self.shape(self.verify("p0003", ("package-lock.json", line))), ("firm", "unrated", []))
+
+    def test_path_of_the_analyst_is_kept(self):
+        """解釈の担当が示した経路は、検証の引用と取り替えない"""
+        self.found = self.analyse("p0002", [{"path": "src/pay.py", "quote": self.CALL, "note": "影響する機能の呼び出し"}])
+        finding = self.verify("p0003", ("src/pay.py", "import requests"))
+        self.assertEqual(self.shape(finding), ("firm", "critical", [("src/pay.py", 5)]))
+        self.assertEqual(finding["analysis"]["dataflow"][0]["note"], "影響する機能の呼び出し")
+
+
 class DepsIngest(IngestBase):
     def test_advisory_finding_from_intel_results(self):
         self.env.write_target("requirements.txt", "requests==2.31.0\nflask==3.0.0\n")
