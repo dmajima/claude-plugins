@@ -329,7 +329,7 @@ class Records(Base):
         safe_io.ensure_dir(folder, roots)
         for name in files.values():
             safe_io.write_text(os.path.join(folder, name), "x\n", roots)
-        outputs.save_report(target_dir, RUN, folder, files, dict((key, "0" * 64) for key in files), 1, jsonio.iso_utc(NOW), roots)
+        outputs.save_report(target_dir, RUN, folder, files, dict((key, "0" * 64) for key in files), 1, jsonio.iso_utc(NOW), roots, outputs.COVERAGE_AUDIT)
         self.assertEqual(outputs.unknown_reports(place, target_dir), [])
         planted = (("20261224_reports", ("Report_app_20261224_9.html", "notes.txt")), ("20261101_reports", ("detail.md", "summary_2.md", "REPORT_app.HTML")),
                    ("20261103_REPORTS", ("a.htm", ".hidden")), ("2026_reports", ("detail.md",)), ("consents", ("detail.md",)))
@@ -338,7 +338,16 @@ class Records(Base):
             for name in items:
                 safe_io.write_text(os.path.join(place.path(day), name), "x\n", roots)
         # 名前や拡張子を変えた物も、フォルダの大文字小文字の違う綴りも数える
-        self.assertEqual(outputs.unknown_reports(place, target_dir), [("20261101_reports", 3), ("20261103_reports", 2), ("20261224_reports", 2)])
+        self.assertEqual(outputs.unknown_reports(place, target_dir), [("20261101_reports", 3), ("20261103_reports", 2), ("20261224_reports", 2), (None, 1)])
+        # リンクの yyyyMMdd_reports は、中を見ずに 1 と数える。直下のファイルも数える（consents は数えない）
+        safe_io.write_text(place.path("Report_app_20261101.html"), "x\n", roots)
+        elsewhere = self.folder("elsewhere-reports")
+        for number in range(3):
+            with open(os.path.join(elsewhere, "%d.md" % number), "w", encoding="utf-8") as handle:
+                handle.write("x\n")
+        make_dir_link(place.path("20261102_reports"), elsewhere)
+        self.assertEqual(outputs.unknown_reports(place, target_dir)[1:3], [("20261102_reports", 1), ("20261103_reports", 2)])
+        self.assertEqual(outputs.unknown_reports(place, target_dir)[-1], (None, 2))
 
     def test_reports_folder_name(self):
         self.assertEqual(outputs.reports_dir_name(date(2026, 12, 4)), "20261204_reports")
@@ -359,7 +368,7 @@ class Records(Base):
         folder, files = outputs.choose_report(place, target_dir, RUN, day)
         self.assertEqual(files, {"html": "Report_My.App_20261224_3.html", "summary": "summary_3.md", "detail": "detail_3.md"})
         roots = safe_io.Roots([self.root])
-        outputs.save_report(target_dir, RUN, folder, files, dict((key, "0" * 64) for key in files), 1, jsonio.iso_utc(NOW), roots)
+        outputs.save_report(target_dir, RUN, folder, files, dict((key, "0" * 64) for key in files), 1, jsonio.iso_utc(NOW), roots, outputs.COVERAGE_AUDIT)
         # 日をまたいで同じ実行の報告書を作り直しても、同じ名前
         self.assertEqual(outputs.choose_report(place, target_dir, RUN, date(2026, 12, 25)), (folder, files))
         self.assertEqual(outputs.choose_report(place, target_dir, OTHER_RUN, date(2026, 12, 25))[0], place.path("20261225_reports"))
@@ -387,6 +396,7 @@ class Records(Base):
             "files": {"html": "Report_app_20261224.html", "summary": "summary.md", "detail": "detail.md"},
             "sha256": dict((name, "0" * 64) for name in outputs.REPORT_FILES),
             "ledger_seq": 3,
+            "coverage": outputs.COVERAGE_RETEST,
         }
         for run_id, doc in ((RUN, record), (OTHER_RUN, dict(record, run_id=RUN))):
             path = outputs.report_record_path(target_dir, run_id)

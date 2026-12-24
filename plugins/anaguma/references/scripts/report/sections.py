@@ -13,7 +13,7 @@ if hasattr(sys.stderr, "reconfigure"):
 import re
 from datetime import timezone
 
-from core import fixedtext, jsonio, names, reasons
+from core import fixedtext, jsonio, reasons
 from inventory import inventory as inventory_mod
 from inventory import work as work_mod
 from ledger import acceptance, coverage
@@ -435,8 +435,8 @@ class ReportSections(object):
                     )
                 )
             items += self.customer_dynamic_items()
-            if self.m["previous_report"] and not self.m["report_only"]:
-                items.append(Para("網羅の状況は、この実行で調べた分だけです。前の実行で調べた分は、その報告書を見てください（前回の報告書: %s）。" % self.previous_text()))
+            if self.m["audited_label"] and not self.m["report_only"]:
+                items.append(Para("網羅の状況は、この実行で調べた分だけです。前の診断で調べた分は、その報告書を見てください（%s）。" % self.m["audited_label"]))
             rows, note = self.area_rows()
             items += [Heading("診断の種類"), Table(("診断の種類", "状況", "判定できた観点"), rows, ())]
             if note:
@@ -471,9 +471,8 @@ class ReportSections(object):
         if not attention:
             items.append(Text("調べたファイルの範囲で、注意の記録は 0 件です"))
         # 本プラグインの前の報告書と承諾の記録の置き場所（入れ子のリポジトリの物を含む）は、読まずに所在だけを示す
-        own = [item for item in inventory.get("skipped") or [] if isinstance(item, dict) and item.get("reason") == "local_data" and names.in_output_root(str(item.get("path")).split("/"))]
-        for item in own:
-            items.append(Field(item.get("path") or "所在なし", "前の報告書と承諾の記録の置き場所なので、読んでいません"))
+        for path in inventory_mod.own_places(inventory):
+            items.append(Field(path, "報告書と承諾の置き場所の名前なので、読んでいません（中身は確かめていません）"))
         for item in attention:
             detail = []
             if _count(item.get("count")):

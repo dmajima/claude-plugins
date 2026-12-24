@@ -41,7 +41,7 @@ REPORT_GROUPS = {
 REASON_LABELS = {
     "area_not_selected": "診断の種類を選んでいない",
     "undetermined": "判定の記録なし",
-    "no_files": "診断する種類のファイルが見つからない",
+    "no_files": "この版で調べられる種類のファイルが無い",
     "blocked": "判定できなかった（エージェントの出力の不正・判定の保留）",
     "llm_exclusion": "エージェントの除外の提案（スクリプトの範囲の規則で決めていない）",
     "limit_exceeded": "診断全体の上限で未完了",

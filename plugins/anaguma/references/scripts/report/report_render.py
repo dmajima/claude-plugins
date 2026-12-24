@@ -166,8 +166,11 @@ def _evidence(ctx, finding):
         return None, "unreadable"
 
 
-def _previous_report(ctx, run_id):
+def _previous_report(ctx, run_id, coverage=None):
+    """この実行より前の、報告書のある最新の実行（無ければ None）。coverage を渡せば、その網羅の状況の報告書だけから選ぶ"""
     runs = [name for name in outputs.reported_runs(ctx.target_dir) if name != run_id]
+    if coverage is not None:
+        runs = [name for name in runs if (outputs.load_report(ctx.target_dir, name) or {}).get("coverage") == coverage]
     return max(runs) if runs else None
 
 
@@ -284,6 +287,7 @@ def collect(deps, run_id):
     table = severity.load()
     today = now.astimezone(tz).date()
     previous = _previous_report(ctx, run_id)
+    audited = _previous_report(ctx, run_id, outputs.COVERAGE_AUDIT)
     return {
         "run_id": run_id,
         "ctx": ctx,
@@ -292,6 +296,7 @@ def collect(deps, run_id):
         "args": args,
         "mode": state["mode"],
         "report_only": args.get("report_only") is True,
+        "covers": outputs.COVERAGE_NONE if args.get("report_only") is True else outputs.COVERAGE_RETEST if state["mode"] == "retest" else outputs.COVERAGE_AUDIT,
         "now": now,
         "today": today,
         "tz": tz,
@@ -324,6 +329,7 @@ def collect(deps, run_id):
         "previous_report": previous,
         # 前回の報告書を指す文（実行 ID と、置き場所のフォルダとファイルの名前）
         "previous_label": outputs.report_label(ctx.target_dir, previous) if previous else None,
+        "audited_label": outputs.report_label(ctx.target_dir, audited) if audited else None,  # 前に診断した実行（網羅の状況がある報告書）
         "attended": scope_common.attended_value(state),
         "permission_mode": scope_common.permission_mode(deps, run_id),
         "entry": _entry(deps, run_id),
@@ -783,7 +789,7 @@ class Report(sections.ReportSections):
             judged = sum(1 for item in cov["items"] if item["performed"] and item["result"] != "indeterminate")
             return "再確認の対象 %d 件のうち、判定できたのは %d 件です。" % (len(cov["items"]), judged)
         if self.m["report_only"]:
-            where = "どこまで調べたかは、診断を行った実行の報告書（%s）を見てください。" % self.previous_text() if self.m["previous_report"] else ""
+            where = "どこまで調べたかは、診断を行った実行の報告書（%s）を見てください。" % self.m["audited_label"] if self.m["audited_label"] else ""
             return "この実行は%sで、診断はしていません。%s" % (REPORT_ONLY_LABEL, where)
         judged = sum(1 for row in cov["rows"] if row["result"] in ("clean", "finding"))
         rest = [("未実施", len(cov["not_performed"])), ("対象外", sum(1 for row in cov["rows"] if row["result"] in ("unsupported", "not_applicable", "out_of_scope")))]
@@ -813,9 +819,9 @@ class Report(sections.ReportSections):
         parts = ["表の数は、該当箇所（問題のある場所）の数です%s。" % ("（受容の列だけは台帳の ID の数）" if self.accepted else "")]
         if self.groups:
             parts.append("1 つの指摘に、場所が 2 つ以上あることがあります。直したものを含めると、指摘 %d 件・該当箇所 %d か所（台帳の ID %d 件）です。" % (len(self.groups), len(self.spots), len(self.listed)))
-        tentative = [spot.number for spot in self.spots if findings_mod.spot_waiting(spot)]
+        tentative = [spot.number for spot in self.spots if findings_mod.has_waiting(spot)]
         if tentative:
-            parts.append("推定で、人の確認が要る箇所: %s。" % _numbers(tentative))
+            parts.append("推定の指摘があり、人の確認が要る箇所: %s。" % _numbers(tentative))
         unknown = frozenset(view["id"] for view in self.indeterminate)
         unjudged = [spot.number for spot in self.spots if any(view["id"] in unknown for view in spot.views)]
         if unjudged:
@@ -839,13 +845,30 @@ class Report(sections.ReportSections):
         return None
 
     def fixes_of(self, views):
-        """依存の指摘の、修正が入った版（照会元の値。助言ごとの値を重ねずに並べる。照会の結果に無ければ空）"""
-        out = []
+        """依存の指摘の、修正が入った版の文（照会元の値。どの助言が直る版かを添える。照会の結果に 1 つも無ければ空）"""
+        fixes, missing = [], 0
         for view in views:
-            package = grouping.package_of(view)
-            found = self.fixed_versions(package, (view["finding"].get("source") or {}).get("advisory_id")) if package else None
-            out += [version for version in found or [] if version not in out]
-        return out[:FIXED_VERSIONS_SHOWN]
+            package, advisory = grouping.package_of(view), (view["finding"].get("source") or {}).get("advisory_id")
+            versions = _join(self.fixed_versions(package, advisory) or []) if package else ""
+            same = next((ids for shown, ids in fixes if shown == versions), None)
+            if not versions:
+                missing += 1
+            elif same is not None:
+                same.append(advisory)
+            else:
+                fixes.append((versions, [advisory]))
+        if not fixes:
+            return ""
+
+        def advisories(ids):
+            return _join(ids[:IDS_SHOWN] + (["ほか %d 件" % (len(ids) - IDS_SHOWN)] if len(ids) > IDS_SHOWN else []))
+
+        text = "、".join("%s（%s）" % (versions, advisories(ids)) for versions, ids in fixes[:IDS_SHOWN])
+        if len(fixes) > IDS_SHOWN:
+            text += "、ほか %d とおり（詳細の修正案にあります）" % (len(fixes) - IDS_SHOWN)
+        if len(fixes) > 1:
+            text += "。どの助言も直る版に上げてください"
+        return text + ("。修正が入った版の記録が無い助言が %d 件あります" % missing if missing else "")
 
     def impact_sentence(self, group, views):
         """直さないときに起こり得ることの文（views は group の指摘。親の観点の、直していない指摘から決める。句点なし）"""
@@ -879,6 +902,16 @@ class Report(sections.ReportSections):
                 out.append((group, views))
         return sorted(out, key=lambda item: min(ranks[view["id"]] for view in item[1]))
 
+    def _recommended_name(self, group, views):
+        """提言の題名: 親の指摘。提言にする指摘が、親の観点の物でない（同じ場所に当たった別の観点の物だけ）なら、その観点の名前で書く"""
+        keys = []
+        for view in views:
+            key = grouping.key_of(view)
+            keys += [key] if key not in keys else []
+        if group.key in keys:
+            return "指摘 %d「%s」" % (group.number, self.finding_content.title(group))
+        return "指摘 %d の該当箇所で見つかった%s" % (group.number, "".join("「%s」" % self.finding_content.key_title(key, views) for key in keys))
+
     def recommendation_items(self):
         """上位 3 提言の材料（指摘の親ごと。文は伏せる前）"""
         items = []
@@ -896,9 +929,9 @@ class Report(sections.ReportSections):
                     "number": group.number,
                     "level": level,
                     "who": "診断の担当者" if pending_only else WHO_LABELS.get(views[0]["area"], "開発の担当者"),
-                    "what": "指摘 %d「%s」%s" % (group.number, self.finding_content.title(group), action),
+                    "what": self._recommended_name(group, views) + action,
                     "ids": "該当箇所 %d か所。%s" % (len(spots), _join(ids + [more])),
-                    "fixed": _join(self.fixes_of(views)),
+                    "fixed": self.fixes_of(views),
                     "spots": spots,
                     "unsure": unsure,
                     "when": WHEN_LABELS.get(level, "人が重大度を決めてから"),
@@ -916,7 +949,7 @@ class Report(sections.ReportSections):
         items = []
         if self.waiting:
             urgent = any(view["level"] in ("critical", "high") or self.is_kev(view) for view in self.waiting)
-            numbers = [spot.number for spot in self.spots if findings_mod.spot_waiting(spot)]
+            numbers = [spot.number for spot in self.spots if findings_mod.has_waiting(spot)]
             levels = findings_mod.tally([view["level"] for view in self.waiting], severity.label, SEVERITY_ROWS)
             where = "該当箇所 %s。" % _numbers(numbers) if numbers else ""
             items.append(
@@ -1312,17 +1345,24 @@ def write_reports(deps, m, texts):
     places = [place]
     with registry.lock(deps, ctx.target_key + outputs.REPORT_LOCK_SUFFIX):
         try:
-            folder, files, problem = _write_files(place, m, texts, last=place.kind == outputs.KIND_HOME)
-        except WRITE_ERRORS:
-            if place.kind == outputs.KIND_HOME:
+            try:
+                folder, files, problem = _write_files(place, m, texts, last=place.kind == outputs.KIND_HOME)
+            except WRITE_ERRORS:
+                if place.kind == outputs.KIND_HOME:
+                    raise
+                place = outputs.home_side(deps, ctx.target_key, ctx.target_realpath)
+                places.append(place)
+                folder, files, problem = _write_files(place, m, texts, last=True)
+            digests = dict((key, jsonio.sha256_hex(texts[key].encode("utf-8"))) for key in files)
+            try:
+                outputs.save_report(
+                    ctx.target_dir, m["run_id"], folder, files, digests, m["ledger_rows"], jsonio.iso_utc(m["now"]), ctx.roots(deps), m["covers"]
+                )
+            except WRITE_ERRORS:
+                _discard(folder, files.values(), place.roots())
                 raise
-            place = outputs.home_side(deps, ctx.target_key, ctx.target_realpath)
-            places.append(place)
-            folder, files, problem = _write_files(place, m, texts, last=True)
-        digests = dict((key, jsonio.sha256_hex(texts[key].encode("utf-8"))) for key in files)
-        outputs.save_report(
-            ctx.target_dir, m["run_id"], folder, files, digests, m["ledger_rows"], jsonio.iso_utc(m["now"]), ctx.roots(deps)
-        )
+        except OSError as exc:
+            raise safe_io.SafeIOError("io", "報告書を書けませんでした（%s）。ディスクの空きと、置き場所の権限を確かめてください" % _failure(exc))
     return {
         "folder": safe_io.to_slash(folder),
         "paths": dict((key, safe_io.to_slash(os.path.join(folder, name))) for key, name in files.items()),
@@ -1337,7 +1377,7 @@ def _unknown_lines(found):
     """置き場所にある、この端末の記録に無いファイルの知らせ（無ければ空）"""
     if not found:
         return []
-    where = _numbers(["%s に %d 件" % item for item in found])
+    where = _numbers(["%s に %d 件" % (folder or "置き場所の直下", count) for folder, count in found])
     return ["注意: 報告書の保存先に、この端末の診断の記録に無いファイルが %d 件あります（%s）。自分で置いた物でなければ、出所を確かめるまで開かず、渡さないでください"
             % (sum(count for _day, count in found), where)]
 

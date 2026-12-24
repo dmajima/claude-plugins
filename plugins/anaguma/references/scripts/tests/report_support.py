@@ -51,12 +51,12 @@ def canaries():
     }
 
 
-def add_report_record(target_dir, run_id, roots, day="20261101"):
+def add_report_record(target_dir, run_id, roots, day="20261101", coverage=outputs.COVERAGE_AUDIT):
     """{対象フォルダ}/runs/<run_id>/report.json を置く（報告書のファイルは作らない）"""
     names = {"html": "Report_app_%s.html" % day, "summary": "summary.md", "detail": "detail.md"}
     digests = dict((name, "0" * 64) for name in names)
     folder = os.path.join(target_dir, "output", day + "_reports")
-    outputs.save_report(target_dir, run_id, folder, names, digests, 0, "2026-11-01T00:00:00.000Z", roots)
+    outputs.save_report(target_dir, run_id, folder, names, digests, 0, "2026-11-01T00:00:00.000Z", roots, coverage)
 
 
 def _data(value):

@@ -126,7 +126,7 @@ class SessionEndOutputs(unittest.TestCase):
         digests = dict((name, "0" * 64) for name in files)
         for folder, away in ((home.path("20261224_reports"), True), (place.path("20261224_reports"), False)):
             with self.subTest(away=away):
-                outputs.save_report(target_dir, RUN, folder, files, digests, 1, "2026-12-24T00:00:00.000Z", roots)
+                outputs.save_report(target_dir, RUN, folder, files, digests, 1, "2026-12-24T00:00:00.000Z", roots, outputs.COVERAGE_AUDIT)
                 display = dispatch.session_end(deps, RUN)["display"]
                 self.assertEqual(display[1], "報告書と承諾の保存先: " + safe_io.to_slash(place.dir))
                 self.assertEqual(dispatch.OUTPUT_ELSEWHERE % safe_io.to_slash(folder) in display, away)

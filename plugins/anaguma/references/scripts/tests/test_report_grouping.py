@@ -190,7 +190,9 @@ class Aggregates(unittest.TestCase):
             ([view(1, state="fixed")], None),
             ([view(1, line=here), view(2, XSS, line=here, confidence="tentative")], findings.NEED_FIX),
             ([view(1, line=here, state="fix_pending"), view(2, XSS, line=here)], findings.NEED_FIX),
-            ([view(1, line=here, state="fix_pending"), view(2, XSS, line=here, confidence="tentative")], findings.NEED_RECHECK),
+            ([view(1, line=here, state="fix_pending"), view(2, XSS, line=here, confidence="tentative")], findings.NEED_CONFIRM),
+            ([view(1, line=here, state="fix_pending"), view(2, XSS, line=here, state="fix_pending", confidence="tentative")], findings.NEED_RECHECK),
+            ([view(1, line=here, state="fix_pending"), view(2, XSS, line=here, state="fixed")], findings.NEED_RECHECK),
             ([view(1, line=here, state="fixed"), view(2, XSS, line=here, confidence="tentative")], findings.NEED_CONFIRM),
         )
         for views, expected in rows:
@@ -321,7 +323,7 @@ class Detail(unittest.TestCase):
         self.assertEqual((facts["groups"], facts["spots"], facts["findings"]), (2, 3, 4))
         self.assertIn("指摘 2 件・該当箇所 3 か所（台帳の ID 4 件。", "\n".join(env["display"]))
         self.assertIn("直っていない指摘は 2 件です（指摘ごとのいちばん高い重大度: High 2）。場所で数えると、直す場所 2 か所・直す前に人が確かめる場所（推定）1 か所です。", summary)
-        self.assertIn("推定で、人の確認が要る箇所: 2-1。", summary)
+        self.assertIn("推定の指摘があり、人の確認が要る箇所: 2-1。", summary)
         self.assertIn("1. 誰が: 開発の担当者。何を: 指摘 1「SQL インジェクション」を修正する（該当箇所 2 か所。%s・%s・%s）。" % (ids[0], ids[1], ids[2]), summary)
         parent = part(detail, "### 指摘 1 SQL インジェクション", "### 指摘 2")
         self.assertIn("| 該当箇所 | 2 か所（1-1〜1-2） |", parent)
@@ -403,7 +405,8 @@ class Detail(unittest.TestCase):
         advisories = [{"advisory_id": "GHSA-9wx4-h78v-vm56", "aliases": [], "fixed_versions": ["2.32.0"]}, {"advisory_id": "PYSEC-2023-74", "aliases": [], "fixed_versions": ["2.31.0", "2.32.0"]}]
         known = {"intel_results": {"packages": [{"ecosystem": "PyPI", "name": "requests", "version": "2.0.0", "advisories": advisories}]}}
         _env, summary, _detail, ids = render({"asset": "self", "findings": [package(1, "GHSA-9wx4-h78v-vm56", "high"), package(2, "PYSEC-2023-74", "medium")], "tmp": known})
-        self.assertIn("（該当箇所 1 か所。%s・%s。修正が入った版（照会元の値）: 2.32.0・2.31.0）。目安: " % (ids[0], ids[1]), summary)
+        fixed = "修正が入った版（照会元の値）: 2.32.0（GHSA-9wx4-h78v-vm56）、2.31.0・2.32.0（PYSEC-2023-74）。どの助言も直る版に上げてください"
+        self.assertIn("（該当箇所 1 か所。%s・%s。%s）。目安: " % (ids[0], ids[1], fixed), summary)
         malicious = render({"asset": "self", "findings": [package(1, "MAL-2024-0001", "critical")]})[2]
         self.assertIn("### 指摘 1 依存 requests（PyPI）の侵害された版（悪性のコードの報告）", malicious)
 
@@ -438,7 +441,32 @@ class Detail(unittest.TestCase):
         self.assertNotIn("SQL インジェクション", part(detail, "### 確認済み", "### 人の確認待ち"))
         self.assertIn("**SQL インジェクション**", part(detail, "### 人の確認待ち", "## 4"))
         self.assertIn("何を: 推定（人の確認待ち）の指摘を確かめ、確度を見直す（該当箇所 1-1。", summary)
-        self.assertIn("推定で、人の確認が要る箇所: 1-1。", summary)
+        self.assertIn("推定の指摘があり、人の確認が要る箇所: 1-1。", summary)
+
+    def test_open_tentative_beside_a_pending_one(self):
+        """1 か所に、未対応の推定と修正確認待ちがあるとき: 件数の表の「未対応」と結論が合い、推定の指摘の箇所の番号が必ず出る"""
+        pending = {"state": "fix_pending", "regression": {"result": "indeterminate", "reasons": ["NON_INTERACTIVE"]}}
+        given = [dict(pending, n=1, line=[5, 5]), {"n": 2, "line": [5, 5], "viewpoint": XSS, "confidence": "tentative"}]
+        env, summary, _detail, ids = render({"asset": "self", "findings": given})
+        self.assertEqual(env["data"]["facts"]["spots"], 1)
+        self.assertIn("| 合計 | 1 | 0 | 0 | 0 |", summary)
+        self.assertIn("場所で数えると、直す前に人が確かめる場所（推定）1 か所です。", summary)
+        self.assertIn("推定の指摘があり、人の確認が要る箇所: 1-1。", summary)
+        self.assertIn("何を: 推定（人の確認待ち）の指摘を確かめ、確度を見直す（該当箇所 1-1。台帳の ID 1 件: High 1）", summary)
+        self.assertIn("の修正を再確認する（該当箇所 1 か所。%s）" % ids[0], summary)
+
+    def test_title_follows_the_recommended_finding(self):
+        """親の観点がどれも推定で、同じ場所の別の観点だけが追跡済みのとき: 提言の題名・ID・影響を、その観点にそろえる"""
+        given = [
+            {"n": 1, "path": "src/a.py", "line": [5, 5], "confidence": "tentative"}, {"n": 2, "path": "src/b.py", "line": [7, 7], "confidence": "tentative"},
+            {"n": 3, "path": "src/a.py", "line": [5, 5], "viewpoint": XSS},
+        ]
+        _env, summary, detail, ids = render({"asset": "self", "findings": given})
+        self.assertIn("### 指摘 1 SQL インジェクション", detail)
+        line = next(line for line in summary.split("\n") if line.startswith("1. 誰が:"))
+        self.assertIn("何を: 指摘 1 の該当箇所で見つかった「クロスサイト・スクリプティング」を修正する（該当箇所 1 か所。%s。ほかに推定の 1-2 は、人が確かめてから直す）" % ids[2], line)
+        self.assertIn(consequences.of(XSS), line)
+        self.assertNotIn(consequences.of(SQL), line)
 
     def test_impact_is_of_the_parent(self):
         """影響の文は親の観点の文。同じ場所に当たった別の観点の文は、分けて添える（重大度が高くても、親の文と取り替えない）"""
@@ -448,6 +476,26 @@ class Detail(unittest.TestCase):
         self.assertIn("- 一般に起こり得ること: %s。" % consequences.of(SQL), parent)
         self.assertIn("- あわせて指摘した観点「クロスサイト・スクリプティング」で一般に起こり得ること: %s。" % consequences.of(XSS), parent)
         self.assertIn("放置したときの影響: " + consequences.of(SQL), summary)
+
+    def test_fixed_versions_per_advisory(self):
+        """提言の「修正が入った版」: 同じ版の助言をまとめ、記録の無い助言と、入り切らない分の数を必ず示す"""
+
+        def text(fixes):
+            advisories = [{"advisory_id": "GHSA-0000-0000-000%d" % n, "aliases": [], "fixed_versions": versions} for n, versions in enumerate(fixes)]
+            known = {"intel_results": {"packages": [{"ecosystem": "npm", "name": "lib", "version": "1.0.0", "advisories": advisories}]}}
+            package = {"ecosystem": "npm", "name": "lib", "version": "1.0.0", "kev": False, "epss": None, "cvss": []}
+            rows = [{"n": n + 1, "area": "deps", "viewpoint": "VP-INC-FW-01", "path": "package-lock.json", "line": [3, 3], "package": dict(package, advisory=item["advisory_id"])} for n, item in enumerate(advisories)]
+            summary = render({"asset": "self", "findings": rows, "tmp": known})[1]
+            found = [line for line in summary.split("\n") if line.startswith("1. 誰が:")][0]
+            return found[found.index("修正が入った版") : found.index("）。目安:")] if "修正が入った版" in found else ""
+
+        head = "修正が入った版（照会元の値）: "
+        self.assertEqual(text([["1.2.0"], ["1.2.0"]]), head + "1.2.0（GHSA-0000-0000-0000・GHSA-0000-0000-0001）")
+        self.assertEqual(text([["1.2.0"], []]), head + "1.2.0（GHSA-0000-0000-0000）。修正が入った版の記録が無い助言が 1 件あります")
+        self.assertEqual(text([[], []]), "")
+        many = text([["1.%d.0" % n] for n in range(5)])
+        self.assertTrue(many.endswith("1.2.0（GHSA-0000-0000-0002）、ほか 2 とおり（詳細の修正案にあります）。どの助言も直る版に上げてください"), many)
+        self.assertTrue(text([["1.2.0"]] * 5).endswith("GHSA-0000-0000-0002・ほか 2 件）"))
 
     def test_recheck_is_done_by_the_auditor(self):
         """修正確認待ちだけの指摘の提言は、修正でなく再確認。行うのは診断の担当者"""

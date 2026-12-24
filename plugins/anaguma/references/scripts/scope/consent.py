@@ -634,7 +634,7 @@ def _numbered(folder, name, data):
                 return candidate, True
         except safe_io.SafeIOError:
             continue
-    raise BBError("承諾の記録の名前の番号が上限に達しました", exit_code=1)
+    raise safe_io.SafeIOError("exists", "同じ名前のファイルの番号が上限に達しました")
 
 
 def _put(place, name, data):

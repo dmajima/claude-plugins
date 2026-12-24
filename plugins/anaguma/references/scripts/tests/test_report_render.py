@@ -676,8 +676,17 @@ class RenderRecords(unittest.TestCase):
             envelope = self.render(fixture.env)
         self.assertIn(report_render.HTML_FAILED % "PermissionError", envelope["display"])
 
+    def test_record_cannot_be_written(self):
+        """実行 ID との対応の記録だけを書けないときは、書いた 3 ファイルも残さずに止める（次の実行が「記録に無い物」と知らせることになる）"""
+        env = self.repository({"asset": "self", "findings": [{"n": 1}]})
+        for error in (safe_io.SafeIOError("io", "記録を書けません"), OSError(28, "No space left on device")):
+            with self.subTest(error=error.__class__.__name__):
+                with mock.patch.object(outputs, "save_report", side_effect=error), self.assertRaises(safe_io.SafeIOError):
+                    report_render.main(["report", "render", "--run", RUN], env.deps)
+                self.assertEqual([name for _folder, _dirs, files in os.walk(os.path.join(env.target, ".agent")) for name in files], [])
+
     def test_unknown_reports_are_announced_after_going_home(self):
-        """対象の中に書けずホーム側に置いた後も、対象の側に初めから入っていた物を知らせる"""
+        """対象の中に書けずホーム側に置いた後も、対象の側に初めから入っていた物（書くのを妨げた、フォルダの名前のファイルも）を知らせる"""
         env = self.repository({"asset": "self", "findings": [{"n": 1}]})
         place = outputs.prepare(env.deps, env.key, env.target)
         os.makedirs(place.path("20261101_reports"))
@@ -687,7 +696,7 @@ class RenderRecords(unittest.TestCase):
             handle.write("file")
         lines = [line for line in self.render(env)["display"] if "記録に無いファイル" in line]
         self.assertEqual(len(lines), 1)
-        self.assertIn("1 件あります（20261101_reports に 1 件）", lines[0])
+        self.assertIn("2 件あります（20261101_reports に 1 件・20261123_reports に 1 件）", lines[0])
 
     def test_names_of_the_other_writers(self):
         """対象の版は、開始前の対象の記録（B06）のファイルから読む。名前と形の版が、書き手と同じ"""
@@ -716,13 +725,38 @@ class RenderRecords(unittest.TestCase):
                 self.assertIn("<dt>対象の版</dt><dd>%s</dd>" % expected, read_page(envelope))
 
     def test_report_only_points_to_the_run_that_looked(self):
-        """報告書だけの実行は、診断していないので「未実施の観点を再実行」を勧めず、どこまで調べたかを前回の報告書で示す"""
-        spec = {"asset": "self", "args": {"report_only": True, "areas": []}, "findings": [{"n": 1}], "previous_report": OTHER_RUN}
-        fixture = Fixture(spec)
-        self.addCleanup(fixture.close)
-        summary = read_reports(self.render(fixture.env))[0].decode("utf-8")
-        self.assertNotIn("範囲を絞って再実行", summary)
-        self.assertIn("どこまで調べたかは、診断を行った実行の報告書（%s）を見てください。" % OTHER_RUN, summary)
+        """報告書だけの実行は「未実施の観点を再実行」を勧めず、どこまで調べたかを、前に診断した実行の報告書で示す。診断の報告書も、前に
+        診断した実行を示す。間の再確認と報告書だけの実行は指さない。前の診断が分からなければ、案内しない"""
+        runs = (("r20261101T000000Z-00000001", outputs.COVERAGE_AUDIT), ("r20261102T000000Z-00000002", outputs.COVERAGE_RETEST), ("r20261103T000000Z-00000003", outputs.COVERAGE_NONE))
+        for report_only, records, expected in ((True, runs, runs[0][0]), (True, runs[1:], None), (False, runs, runs[0][0]), (False, (), None)):
+            with self.subTest(report_only=report_only, records=len(records)):
+                fixture = Fixture({"asset": "self", "findings": [{"n": 1}], "args": {"report_only": True, "areas": []} if report_only else {}})
+                self.addCleanup(fixture.close)
+                env = fixture.env
+                for run_id, coverage in records:
+                    rsupport.add_report_record(env.target_dir, run_id, env.ctx().roots(env.deps), coverage=coverage)
+                summary, detail = (data.decode("utf-8") for data in read_reports(self.render(env)))
+                self.assertEqual("範囲を絞って再実行" in summary, not report_only)
+                label = "（%s（20261101_reports/Report_app_20261101.html））" % expected
+                self.assertEqual("どこまで調べたかは、診断を行った実行の報告書" + label + "を見てください。" in summary, report_only and expected is not None)
+                self.assertEqual("前の診断で調べた分は、その報告書を見てください" + mask.inline(label) in detail, not report_only and expected is not None)
+                self.assertEqual(outputs.load_report(env.target_dir, RUN)["coverage"], outputs.COVERAGE_NONE if report_only else outputs.COVERAGE_AUDIT)
+
+    def test_nothing_can_be_written(self):
+        """対象の側にもホーム側にも書けないときは、理由を出して終える（終了コード 13）。途中のファイルと、この実行の報告書の記録を残さない"""
+        env = self.repository({"asset": "self", "findings": [{"n": 1}]})
+
+        def write(path, text, roots):
+            raise OSError(28, "No space left on device", path)
+
+        with mock.patch.object(safe_io, "write_text", side_effect=write), self.assertRaises(BBError) as caught:
+            report_render.main(["report", "render", "--run", RUN], env.deps)
+        self.assertEqual(caught.exception.exit_code, 13)
+        self.assertIn("報告書を書けませんでした（OSError）", str(caught.exception))
+        self.assertNotIn(env.target, str(caught.exception))
+        self.assertIsNone(outputs.load_report(env.target_dir, RUN))
+        for root in (env.target, outputs.output_home(env.deps)):
+            self.assertEqual([name for _folder, _dirs, files in os.walk(root) for name in files if name.endswith((".html", ".md")) and "report" in _folder], [])
 
     def test_unknown_reports_are_announced(self):
         """対象に初めから入っていた報告書の形のファイルを、画面で知らせる（ファイルの名前は対象の側が決められるので出さない）"""
@@ -911,7 +945,7 @@ class CoverageText(unittest.TestCase):
         """診断する種類のファイルが無くて packet が 0 件だった段は、「判定の記録なし」でなく、その理由を書く"""
         phases = {"static": {"planned": True, "packets": 0, "reason": None}, "config": {"planned": False, "packets": 0, "reason": None}, "deps": {"planned": True, "packets": 0, "reason": "not_in_areas"}}
         detail = self.compose({"asset": "self", "tmp": {"work": {"limit": None, "phases": phases}}})[2]
-        self.assertIn("| 静的 | 未実施（診断する種類のファイルが見つからない） | ", detail)
+        self.assertIn("| 静的 | 未実施（この版で調べられる種類のファイルが無い） | ", detail)
         self.assertIn("| 設定 | 未実施（判定の記録なし） | ", detail)
         self.assertIn("| 依存 | 未実施（照会していない） | ", detail)
 
@@ -927,8 +961,8 @@ class CoverageText(unittest.TestCase):
         """読まなかった前の報告書と承諾の置き場所（入れ子のリポジトリの物を含む）の所在を示す"""
         skipped = [{"path": "node_modules", "reason": "dependencies"}, {"path": "sub/.agent/.local/plugins/anaguma", "reason": "local_data"}, {"path": ".claude/.local", "reason": "local_data"}]
         detail = self.compose({"asset": "self", "tmp": {"inventory": {"complete": True, "skipped": skipped}}})[2]
-        self.assertIn("- sub/.agent/.local/plugins/anaguma: 前の報告書と承諾の記録の置き場所なので、読んでいません", detail)
-        self.assertEqual(detail.count("前の報告書と承諾の記録の置き場所なので"), 1)
+        self.assertIn("- sub/.agent/.local/plugins/anaguma: 報告書と承諾の置き場所の名前なので、読んでいません（中身は確かめていません）", detail)
+        self.assertEqual(detail.count("置き場所の名前なので、読んでいません"), 1)
 
     def test_who_is_a_role_for_a_customer(self):
         """顧客の資産では、「誰が」は役割で、どちらの会社が行うかは決めていない旨を添える"""

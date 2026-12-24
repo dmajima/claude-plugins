@@ -393,6 +393,14 @@ class SavedConsent(unittest.TestCase):
         self.assertIn("承諾の記録の、人が読む写しを保存できませんでした（PermissionError）。判定に使う記録は保存しました", lines)
         self.assertEqual(consent_mod.load_consent(self.home.deps, self.loc), (doc, registry.FILE_OK))
 
+    def test_names_are_used_up(self):
+        """対象が同じ名前の別のファイルを上限まで置いていても、承諾の記録は残り、写せなかった理由が出る"""
+        with mock.patch.object(consent_mod, "MAX_COPIES", 1):
+            doc, lines = self.save(self.source("承諾書.pdf", b"x"))
+        self.assertIn("承諾書の写しを保存できませんでした（同じ名前のファイルの番号が上限に達しました）", lines)
+        self.assertEqual(consent_mod.load_consent(self.home.deps, self.loc), (doc, registry.FILE_OK))
+        self.assertIsNone(doc["document"])
+
     def test_document_limits(self):
         path = os.path.join(self.files, "大きい.pdf")
         with open(path, "wb") as handle:

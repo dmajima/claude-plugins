@@ -36,6 +36,8 @@ RECORD_SCHEMA = "bb.output/1"
 REPORT_SCHEMA = "bb.report/1"
 REPORT_NAME = "report.json"
 LEGACY_REPORTS_DIR = "reports"  # 版 0.1.0 の報告書の置き場所（対象フォルダの直下）
+# その報告書に、どの網羅の状況があるか（診断・再確認・どちらも無い〔report-only〕）。次の報告書が、前に診断した実行を案内するのに使う
+COVERAGE_AUDIT, COVERAGE_RETEST, COVERAGE_NONE = "audit", "retest", "none"
 LOCK_NAME = "outputs"
 DEFAULT_NAME = "target"
 NAME_MAX_CHARS = 64
@@ -92,6 +94,7 @@ REPORT = schema.Obj(
         "files": _per_file(schema.Str(min_len=1, max_len=255)),
         "sha256": _per_file(schema.Str(pattern=schema.SHA256)),
         "ledger_seq": schema.Int(minimum=0),
+        "coverage": schema.Str(enum=(COVERAGE_AUDIT, COVERAGE_RETEST, COVERAGE_NONE)),
     }
 )
 
@@ -409,7 +412,7 @@ def choose_report(output, target_dir, run_id, day):
     raise safe_io.SafeIOError("exists", "同じ日の報告書の番号が上限に達しました")
 
 
-def save_report(target_dir, run_id, folder, files, digests, ledger_seq, now, roots):
+def save_report(target_dir, run_id, folder, files, digests, ledger_seq, now, roots, coverage):
     """その実行の報告書の記録を書く（報告書のファイルを書き終えた後に呼ぶ）"""
     doc = {
         "schema": REPORT_SCHEMA,
@@ -419,6 +422,7 @@ def save_report(target_dir, run_id, folder, files, digests, ledger_seq, now, roo
         "files": dict(files),
         "sha256": dict(digests),
         "ledger_seq": ledger_seq,
+        "coverage": coverage,
     }
     errors = schema.validate(doc, REPORT)
     if errors:
@@ -455,24 +459,28 @@ def load_report(target_dir, run_id):
 
 
 def unknown_reports(output, target_dir):
-    """置き場所の yyyyMMdd_reports/ にある物のうち、この端末の診断の記録（runs/*/report.json）に無い物の [(フォルダの名前, 数)]（昇順）。
+    """置き場所の yyyyMMdd_reports/ と直下にある物のうち、この端末の診断の記録（runs/*/report.json）に無い物の
+    [(フォルダの名前か None〔直下〕, 数)]。
     対象のリポジトリに初めから入っていた偽の報告書を、本プラグインの物と取り違えないための知らせに使う（名前や拡張子を変えた物も数える）。
     ファイルの名前は対象の側が決められるので返さない。フォルダの名前は 8 桁の数字と _reports だけで、大文字小文字の違う綴りも見る
-    （大文字小文字を区別しない所では、そこへ書くことになるため）"""
+    （大文字小文字を区別しない所では、そこへ書くことになるため）。リンクのフォルダは、中を見ずに 1 と数える"""
     known = set()
     for run_id in safe_io.listdir(os.path.join(target_dir, "runs")):
         record = load_report(target_dir, run_id)
         if record is not None:
             known.update(os.path.normcase(os.path.join(record["dir"], name)) for name in record["files"].values())
-    found = []
+    found, direct = [], 0
     for day in sorted(safe_io.listdir(output.dir)):
         folder = output.path(day)
-        if not is_reports_dir_name(day.lower()) or not safe_io.is_dir_nofollow(folder):
+        if not is_reports_dir_name(day.lower()):
+            direct += 1 if day.lower() != CONSENTS_DIR else 0
             continue
-        count = sum(1 for name in safe_io.listdir(folder) if os.path.normcase(os.path.join(folder, name)) not in known)
+        count = 1
+        if safe_io.is_dir_nofollow(folder):
+            count = sum(1 for name in safe_io.listdir(folder) if os.path.normcase(os.path.join(folder, name)) not in known)
         if count:
             found.append((day.lower(), count))
-    return found
+    return found + ([(None, direct)] if direct else [])
 
 
 def has_report(target_dir, run_id):

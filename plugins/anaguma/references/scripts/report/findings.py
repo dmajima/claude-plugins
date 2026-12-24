@@ -112,6 +112,11 @@ def spot_waiting(spot):
     return bool(active) and all(is_waiting(view) for view in active)
 
 
+def has_waiting(spot):
+    """該当箇所に、人の確認待ちの指摘が 1 件でもあるか（追跡済みの指摘と同じ場所の物を含む）"""
+    return any(is_waiting(view) for view in spot.views)
+
+
 def group_waiting(group):
     """直していない該当箇所が、すべて推定か（直した箇所は数えない）"""
     active = [spot for spot in group.spots if spot.active]
@@ -122,14 +127,15 @@ NEED_FIX, NEED_CONFIRM, NEED_RECHECK = "fix", "confirm", "recheck"
 
 
 def need_of(spot):
-    """該当箇所に要ること: 直す・直す前に人が確かめる（推定だけの箇所）・再確認を待つ（修正確認待ちだけの箇所）。直した箇所は None"""
+    """該当箇所に要ること: 直す・直す前に人が確かめる（未対応が推定だけか、直していない指摘がどれも推定の箇所）・再確認を待つ（未対応が
+    残っていない箇所）。直した箇所は None"""
     active = [view for view in spot.views if view["state"] in ACTIVE_STATES]
     if not active:
         return None
-    traced = [view for view in active if view["confidence"] != "tentative"]
-    if not traced:
-        return NEED_CONFIRM
-    return NEED_FIX if any(view["state"] == "open" for view in traced) else NEED_RECHECK
+    left = [view for view in active if view["state"] == "open"]
+    if any(not is_waiting(view) for view in left):
+        return NEED_FIX
+    return NEED_CONFIRM if left or spot_waiting(spot) else NEED_RECHECK
 
 
 def tally(values, label_of, order):
