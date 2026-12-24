@@ -1,7 +1,7 @@
 // What a quotation teaches about the values that it hides, and what becomes of the ledger when a value turns out to be a secret later on. The values are made up here.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { amend } from '../../plugins/investigation/references/scripts/ledger/amend.mjs'
@@ -169,6 +169,13 @@ test('one field alone is enough to amend a ledger, and only what was readable in
 })
 
 describe('what turns out to be a secret after it was recorded', { concurrency: 6 }, () => {
+  test('where a value was hidden, the next one is a secret as well, and a printed result knows its columns far below them', async () => {
+    const code = value => `export function connect(limit) {\n  return open('${value}', limit)\n}\n`, root = project({ 'src/a.js': code(strong), '.env': `APP_${'SEC' + 'RET'}=${strong}\n` }), t = await open(root), third = ['Hq5T', 'v3Bn8LmW'].join(''), kept = () => readdirSync(t.dir).filter(name => /^(?:investigation\.json|hits-)/.test(name)).map(name => t.read(name)).join('\n')
+    await t.add(notes({ evidence: [quote('E1', 'src/a.js', '1-3', 'connect')], scans: [{ id: 'S1', q: 'Q1', find: 'open(' }] })); assert.ok(!kept().includes(strong))
+    // Nobody has told the settings yet.
+    put(root, 'src/a.js', code(second)); const out = await t.do('recheck') + await t.do('history', '--since', 'E1') + await t.add({ scans: [{ id: 'S1' }], evidence: [quote('E2', 'src/a.js', '1-3', 'connect')] }); assert.ok(!out.includes(second)); assert.ok(!kept().includes(second)); assert.match(out, /^ {2}~ src\/a\.js:2 return open\('\*{4}', limit\) \(a hidden value in it changed\)$/m)
+    put(t.dir, 'inputs/users.txt', `id  name  ${P}\n--- ----- ------------\n` + Array.from({ length: 700 }, (_, i) => `${100 + i} bob   ${i === 600 ? third : 'x'.repeat(12)}\n`).join('')); await t.add({ evidence: [{ ...quote('E3', 'inputs/users.txt', 603, 'bob'), kind: 'data', origin: 'ops' }] }); assert.equal(t.ledger().evidence[2].excerpt, '700 bob   ****')
+  })
   test('the words of a person and of a request are kept with the value hidden, and a sentence about them is refused', async () => {
     const root = project({ 'conf.yml': `${P}: ${strong}\n` }), t = await open(root), told = { id: 'E2', kind: 'person', who: 'operator', when: '2026-12-25', quote: `It runs with ${strong} since May`, fact: 'It runs since May' }
     await t.reject(/evidence\[1\]\.fact: looks like a secret value/, notes({ evidence: [quote('E1', 'conf.yml', 1, P), { ...told, fact: `It runs with ${strong}` }] }))

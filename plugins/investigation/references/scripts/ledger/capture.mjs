@@ -112,8 +112,8 @@ function fromTask(spec, kind, { dir, known, memory }) {
   const decoded = decode(slice.bytes, spec.encoding)
   need(decoded, 'cannot decode this file. Give "encoding", e.g. utf-8 or shift_jis')
   const text = settings ? hideValues(unify(decoded.text)) : unify(decoded.text)
-  // The first line of a table names its columns. It tells which of them hold a secret, however far down the quotation stands.
-  const head = isTable(wish) && slice.first > 1 ? decode(sliceLines(bytes, 1, 1, 0).bytes, spec.encoding)?.text.trim() : undefined
+  // The first lines of a table name its columns. They tell which of them hold a secret, however far down the quotation stands.
+  const head = slice.first > 1 ? unify(decode(sliceLines(bytes, 1, 6, 0).bytes, spec.encoding)?.text ?? '').split('\n').slice(0, 6).join('\n') : undefined
   const hide = tied => veilRows(text, { path: file.path, people: true, known, head, tied }), shown = toLines(hide(false).shown.join('\n'))
   quoteLines(toLines(text), shown, wanted, spec.expect, slice.first, ['run', 'doc'].includes(kind) ? LIMITS.lines : LIMITS.logLines)
   remember(memory, file.path, toLines(unify(decoded.text)), hide, from - slice.first, to - slice.first + 1)

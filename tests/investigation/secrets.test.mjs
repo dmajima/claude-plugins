@@ -65,6 +65,44 @@ test('lists of passwords, memos and requests hide every value, and a table of ty
   leaves([['a.md', '| Parameter | Type |\n| --- | --- |\n| @P@ | SecureString |\n| @T@ | Uint8Array |'], ['a.md', '| 列 | 型 | 必須 |\n|---|---|---|\n| @P@ | VARCHAR2(255) | YES |'], ['a.py', '@S@s = (variables.get(name, "") for name in SECRETS)'], ['a.py', '@S@s = [item for item, compiled in found]'], ['a.sh', 'curl -H "Authorization: Bearer $TOKEN" https://x.example/'], ['a.js', 'headers.Authorization = `Bearer ${token}`'], ['a.yml', '@T@s: [read, write]'], ['a.txt', 'パスワード string\nパスワード VARCHAR(20)']])
 })
 
+test('a name is known however its words are written together, and other words that end alike are none', () => {
+  for (const [level, names] of Object.entries({
+    3: ['DB_PW', 'login_pw', 'userPw', 'db.pw', 'dbpass', 'sshpass', 'storePass', 'str' + 'PassWord', 'pass_word', 'passPhrase', 'PASS_PHRASE', 'PASS' + 'WORD_ADMIN', P + '_confirmation', S + '-string', 'シークレットキー', 'パスフレーズ', 'パスワード', '合言葉', 'ＰＷ'],
+    2: ['ENCRYPT_KEY', 'aesKey', 'cipher_key', 'sign_key', '認証キー', '暗号化キー', 'ライセンスキー', 'api key'], 0: ['bypass', 'compass', 'surpass', 'keypad', 'primary_key', 'sort_key', 'pwa', 'PWD', 'キー', P + '_file', P + 'Length'] })) for (const name of names) assert.equal(secrecy(name), Number(level), name)
+})
+
+test('a value is hidden when a function gets it, when it goes on below, and when it is typed into a field', () => {
+  hides([
+    ['a.php', "'@P@' => Hash::make('@V@'),"], ['a.php', "'@P@' => static::$@P@ ??= Hash::make('@V@'),"], ['a.php', "$user->setPassword($hasher->hashPassword($user, '@V@'));"], ['a.js', "@P@: await bcrypt.hash('@V@', 10),"], ['a.ts', "const @P@ = await hash('@V@', 12)"], ['a.rb', "@P@_digest: BCrypt::Password.create('@V@')"],
+    ['A.java', '.@P@(passwordEncoder().encode("@V@"))'], ['A.cs', 'Password = new SecureString("@V@")'], ['a.go', 'Password: aws.String("@V@"),'], ['A.java', 'new Credentials("app", "@V@")'], ['a.py', '@P@ = \\\n    "@V@"'], ['a.sql', "INSERT INTO users (name, @P@) VALUES ('bob', crypt('@V@', gen_salt('bf')));"], ['a.sql', "UPDATE users SET @P@ = MD5('@V@') WHERE id = 1;"],
+    ['a.sql', "MERGE INTO users USING dual ON (id = 1) WHEN NOT MATCHED THEN INSERT (id, @P@) VALUES (1, '@V@');"], ['a.sql', 'COPY public.users (id, name, @P@) FROM stdin;\n1\tbob\t@V@\n2\teve\t@V@\n\\.\nselect 1;'],
+    ['a.kts', '@P@.set("@V@")'], ['a.ts', "await page.fill('#@P@', '@V@')"], ['a.js', "cy.get('#@P@').type('@V@')"], ['a.js', "document.getElementById('@P@').value = '@V@'"], ['a.py', 'driver.find_element(By.ID, "@P@").send_keys("@V@")'], ['a.jsx', '<Input type="@P@" defaultValue="@V@" />'],
+    ['a.yaml', 'args: ["--user", "app", "--@P@", "@V@"]'], ['a.yaml', 'args:\n  - --@P@\n  - @V@\n  - --verbose'], ['a.json', '"args": ["--@P@", "@V@"],'], ['a.yaml', '@P@: {{ .Values.db.@P@ | default "@V@" | b64enc }}'], ['a.xml', '<Administrator@P@><Value>@V@</Value></Administrator@P@>'],
+    ['a.sh', 'curl -X POST \\\n  -u deploy:@V@ \\\n  https://ci.example.com/job'], ['a.md', '```bash\nmysql -h db1 \\\n  -u root \\\n  -p@V@ \\\n  shop\n```'], ['a.ps1', 'docker login `\n  -u app `\n  -p @V@ registry.example.com'], ['a.bat', 'sqlcmd -S db ^\n  -U sa ^\n  -P @V@'], ['Dockerfile', 'RUN sshpass \\\n  -p @V@ ssh web1'],
+    ['a.sh', 'aws ssm put-parameter --name /db/x --value "@V@" --type SecureString'], ['a.sh', 'gh secret set DB_X --body "@V@"'], ['a.sh', 'expect "@P@:"\nsend "@V@"'], ['a.md', 'Log in as `admin` / `@V@` at https://stg.example.com'], ['a.md', 'ログイン情報は `admin` / `@V@`']
+  ])
+  // What the function is given may also be the place of the secret, the name of a kind, or another field.
+  leaves([['a.js', "@P@: await getPassword('shop-db-main')"], ['a.js', "@P@: Buffer.from(@P@, 'utf8').toString('base64')"], ['a.py', '@P@ = @P@.encode("latin1")'], ['a.py', '@P@ = hashlib.new("sha256")'], ['a.ts', "await page.fill('#name', 'sunflower')"], ['a.ts', "expect(@P@).toBe(form.value)"], ['a.yaml', 'args: ["--user", "sunflower"]'], ['a.yaml', 'args:\n  - --@P@-file\n  - /run/db'],
+    ['a.md', 'python run.py -t http \\\n  -u https://example.com/mcp'], ['a.md', 'Log in or sign up with `name` or `mail`'], ['a.md', 'ログイン確認とコンソールの操作（`TC-01` / `TC-02`）'], ['a.txt', 'd_.*\t\tPOSIX, dirent.h\npw_.*\t\tPOSIX, pwd.h\nsa_.*\t\tPOSIX, signal.h'], ['a.sql', "INSERT INTO logs (id, name) VALUES (1, MD5('sunflower'));"]])
+})
+
+test('tickets, memos and what a program prints hide a value behind every kind of label', () => {
+  const told = row => mask(fill(row, V), { path: 'a.log', people: true })
+  for (const row of ['API Key: @V@', 'Secret Access Key: @V@', '**API Key:** @V@', '**API Key**: @V@', '**Password:** @V@', '    [@P@] => @V@', '["@P@"]=> string(12) "@V@"', 'パスワード（初期）: @V@', '認証キー：@V@', 'ＰＷ：@V@', "@P@: '@V@'"]) { assert.equal(told(row), fill(row, '****'), row); assert.ok(hasSecret(fill(row, V)), row) }
+  for (const row of ['API Key: rotate it', 'the key: 12 items', '**Note:** see below']) assert.equal(told(row), fill(row, V)); assert.ok(!hasSecret('API Key: rotate it every month'))
+})
+
+test('a column is known below a title, behind a comma too many, and far below its name', () => {
+  hides([['a.csv', 'Users 2026-12\nid,name,@P@\n1,bob,@V@'], ['a.csv', 'id,address,@P@\n1,"1-2, Chuo",@V@\n3,x']])
+  // Where a comma without quotation marks stands, nobody can tell. One cell too many is hidden then.
+  assert.equal(mask(fill('id,address,@P@\n2,1-2, Chuo,@V@', V), { path: 'a.csv' }), fill('id,address,@P@\n2,1-2, ****,****'))
+  const rows = (from, line) => Array.from({ length: 5 }, (_, i) => line(from + i)).join('\n'), below = (head, line, path = 'a.txt') => mask(rows(600, line), { path, people: true, head })
+  assert.equal(below(fill('id  name  @P@\n--- ----- ------------'), n => `${n} bob   ${V}`), rows(600, n => `${n} bob   ****`)); assert.equal(below(fill('| id | name | @P@ |\n|---|---|---|'), n => `| ${n} | bob | ${V} |`), rows(600, n => `| ${n} | bob | **** |`)); assert.equal(below(fill('Users\nid,name,@P@'), n => `${n},bob,${V}`, 'a.csv'), rows(600, n => `${n},bob,****`))
+  // One column alone, and a title that has a line below it
+  hides([['a.txt', '@P@\n--------\n@V@\n@V@\n(2 rows)'], ['a.txt', 'id  name  @P@\n--- ----- ------------\n1   bob   @V@\n']]); leaves([['a.md', 'The @P@\n-------\nIt is kept in the vault.\nAsk them.'], ['a.md', '@P@\n--------\nkept\n'], ['a.txt', '@P@\n--------\nIt is kept in the vault.\nAsk'], ['a.txt', 'The @P@\n-------\nIt is kept.\nAsk']])
+  assert.equal(below('id  name  mail\n--- ----- ------------', n => `${n} bob   sunflower`), rows(600, n => `${n} bob   sunflower`))
+})
+
 test('where a request goes, where a secret lies, and what was said to be missing stay readable', () => {
   leaves([['default.conf', '  proxy_pass http://app-server-01:8080;\n  fastcgi_pass php:9000;\n  fastcgi_pass unix:/run/php8.2-fpm.sock;\n  uwsgi_pass django1;\n  grpc_pass grpc://x1:50051;'], ['httpd.conf', 'ProxyPass /api http://app-server-01:8080/api'], ['a.yml', 'proxy_pass: http://app-server-01:8080\n@T@: https://idp.example.com/oauth/token'],
     ...['getSecret("shop-db-password")', 'client.getSecretValue("prod/shop/db")', "config.get_secret('db-main-password')", 'fetchToken("my-app")', 'this.vault.readPassword("shop-db-password")'].map(row => ['a.js', row])])

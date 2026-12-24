@@ -14,16 +14,17 @@ import { openRepository } from './git.mjs'
 import { listCommits, showCommit, showSince } from './history.mjs'
 import { basisOf, evaluate, isLeft, LEVELS, restsOn } from './level.mjs'
 import { readAddress } from './links.mjs'
-import { cover, isMixture, knownSecrets } from './mask.mjs'
+import { cover, HIDDEN, isMixture, knownSecrets } from './mask.mjs'
 import { applyNotes } from './notes.mjs'
 import { isAlive } from './place.mjs'
 import { compareScans, hintsOf, inspectAll } from './recheck.mjs'
 import { renderExternal, renderReport } from './report.mjs'
 import { listFiles, sealed, unread } from './scan.mjs'
-import { secrecy } from './secrets.mjs'
+import { keyword, looksMade } from './secrets.mjs'
 import { placesOf } from './spans.mjs'
 import { addProgress, baseOf, ChangedError, checkStart, createLedger, createTask, homeOf, inCloud, keepOut, load, pause, RULES, save, taskIds, writeGenerated, writeNew } from './store.mjs'
 import { inEnglish, localDate, SKIP_WORDS, some, span, speaksOfHome, STATUS_NAMES } from './words.mjs'
+import { between, contextsOf } from './veil.mjs'
 
 const allowed = {
   start: ['topic', 'task', 'depth', 'previous', 'from', 'at', 'history'], copy: ['task', 'from', 'as', 'at', 'history'], add: ['task', 'notes'], history: ['task', 'repo', 'path', 'lines', 'find', 'at', 'commit', 'limit', 'since'], show: ['task', 'q', 'state', 'limit'], brief: ['task', 'for', 'targets', 'lens', 'q'],
@@ -90,8 +91,16 @@ function openTask(root, id, { writes = false } = {}) {
   // What the settings of today give away, and what was hidden before. A word that the user has declared public may be shown.
   let words
   let names
+  // Where a recorded line held a hidden value, a generated one that stands there now is a secret as well. A long name between the same words is none.
+  const finders = new Map(), again = (text, path) => {
+    if (!path) return []
+    if (!finders.has(path)) { const lines = [...ledger.evidence.filter(e => e.path === path && e.excerpt).flatMap(e => e.excerpt.split('\n')), ...state.hits.filter(hit => hit.path === path).map(hit => hit.text)].filter(line => line.includes(HIDDEN)); finders.set(path, lines.length ? between(contextsOf(lines)) : null) }
+    const find = finders.get(path), found = []; let start = 0
+    if (find) for (const row of text.split('\n')) { found.push(...find(row).filter(range => looksMade(row.slice(...range))).map(([from, to]) => [start + from, start + to])); start += row.length + 1 }
+    return found
+  }
   const isName = state.memory.isName = word => (names ??= namesIn(state.dir, repos)).has(word)
-  const known = { memory: state.memory, get words() { return words ??= knownSecrets(envFiles(state.dir, repos)) }, spans: text => openTo(ledger.questions, text => [...placesOf(known.words, text, isName), ...state.memory.spans(text)])(text) }
+  const known = { memory: state.memory, get words() { return words ??= knownSecrets(envFiles(state.dir, repos)) }, spans: (text, path) => openTo(ledger.questions, text => [...placesOf(known.words, text, isName), ...state.memory.spans(text), ...again(text, path)])(text) }
   veil = text => cover(text, known.spans(text))
   // The settings may know more by now than when something was recorded. No command shows any of it, not even a part, and the ledger does not keep it either.
   const inSettings = openTo(ledger.questions, text => placesOf(known.words, text, isName)), amended = amend(state, inSettings, [...known.words.keys()])
@@ -120,7 +129,7 @@ function quotationsOf({ ledger, places }) {
 function namesIn(dir, repos) {
   const names = new Set()
   for (const repo of repos.values()) for (const path of [repo.root, ...listFiles(repo).files]) for (const name of path.split(/[\\/]/)) names.add(name).add(name.replace(/\.\w+$/, ''))
-  for (const file of envFiles(dir, repos)) for (const row of (decode(readFileSync(file))?.text ?? '').split(/\r?\n/)) { const [, name, value] = /^\s*(?:export\s+)?([\w.]+)\s*=\s*["']?([^\s"'#]+)/.exec(row) ?? []; if (value && !secrecy(name) && !isMixture(value)) names.add(value) }
+  for (const file of envFiles(dir, repos)) for (const row of (decode(readFileSync(file))?.text ?? '').split(/\r?\n/)) { const [, name, value] = /^\s*(?:export\s+)?([\w.]+)\s*=\s*["']?([^\s"'#]+)/.exec(row) ?? []; if (value && !keyword.test(name) && !isMixture(value)) names.add(value) }
   return names
 }
 
