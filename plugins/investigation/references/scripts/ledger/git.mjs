@@ -99,9 +99,9 @@ export function openRepository(input, { anywhere = false } = {}) {
   Object.assign(env, { GIT_ALLOW_PROTOCOL: randomUUID(), GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' })
   let program
   // check-ignore is the one command here that rejects literal pathspecs.
-  const run = args => spawnSync(program, ['--no-pager', '--no-optional-locks', ...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), ...fixed, '-C', root, ...args],
+  const run = (args, input) => spawnSync(program, ['--no-pager', '--no-optional-locks', ...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), ...fixed, '-C', root, ...args],
     // Looking for a word in a long history takes a while.
-    { cwd: here, env, maxBuffer: Infinity, timeout: args[0] === 'log' ? 300000 : 60000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    { cwd: here, env, maxBuffer: Infinity, timeout: args[0] === 'log' ? 300000 : 60000, windowsHide: true, ...(input === undefined ? { stdio: ['ignore', 'pipe', 'pipe'] } : { input }) })
   const isPartial = () => run(['config', '--get-regexp', '^(extensions\\.partialclone|remote\\..*\\.promisor)$']).status === 0
   // Status 1 is an ordinary "no". Anything else is a failure that must not look like one.
   const finish = (args, { status, stdout, stderr, error }) => {
@@ -140,6 +140,22 @@ export function openRepository(input, { anywhere = false } = {}) {
     }
     return cache.get(key)
   }
+  // Many files of one version, read by two processes instead of two for each file. What the server alone holds is left to `blob`, which says so.
+  const gather = (revision, paths) => {
+    const wanted = [...new Set(paths)].filter(path => !cache.has(revision + ':' + path))
+    if (wanted.length < 4) return
+    const listed = new Map(raw('ls-tree', '-r', '-z', revision).toString('utf8').split('\0').flatMap(entry => { const [, mode, type, id, path] = /^(\d{6}) (\w+) ([0-9a-f]+)\t([\s\S]+)$/.exec(entry) ?? []; return path ? [[path, type === 'blob' && mode !== '120000' ? id : null]] : [] }))
+    for (const path of wanted) if (!listed.get(path)) cache.set(revision + ':' + path, null)
+    const there = wanted.filter(path => listed.get(path)), { status, stdout } = run(['cat-file', '--batch'], there.map(path => listed.get(path) + '\n').join(''))
+    if (status !== 0) return
+    let at = 0
+    for (const path of there) {
+      const end = stdout.indexOf(10, at), size = / blob (\d+)$/.exec(stdout.toString('latin1', at, end))?.[1]
+      if (size) cache.set(revision + ':' + path, stdout.subarray(end + 1, end + 1 + Number(size)))
+      at = end + 1 + (size ? Number(size) + 1 : 0)
+    }
+  }
+  const commits = new Map()
   return {
     root,
     git: true,
@@ -154,6 +170,7 @@ export function openRepository(input, { anywhere = false } = {}) {
     attempt,
     text,
     blob,
+    gather,
     find,
     commitOf(name) {
       need(typeof name === 'string' && /^[\p{L}\p{N}_][\p{L}\p{N}_./@^~+#%=,-]{0,199}$/u.test(name), 'invalid revision name')
@@ -174,7 +191,7 @@ export function openRepository(input, { anywhere = false } = {}) {
       if (!stored.length) return !content
       return [undefined, encoding].some(name => { try { return unify(decode(stored, name)?.text ?? '') === unify(content) } catch { return false } })
     },
-    hasCommit: name => attempt('cat-file', '-e', name + '^{commit}') !== null,
+    hasCommit(name) { if (!commits.has(name)) commits.set(name, attempt('cat-file', '-e', name + '^{commit}') !== null); return commits.get(name) },
     // A file that is not committed yet belongs to the project as well.
     paths() { return present ??= this.list('ls-files', '-z', '-c', '-o', '--exclude-standard').names },
     // A path counts from any folder of the repository, so "Order/Shipping.cs" is found as well.

@@ -7,13 +7,13 @@
 | 起動フレーズ | 先週、書きかけのコードで調べてもらった結論は、まだ合っている？ |
 | 引数 | なし |
 | フラグ | なし |
-| 既存状態 | `src/Fee.cs changed outside the function or section around E1` と出る。`history --since E1` は `1a2b3c4d5e has no src/Fee.cs. The file is new, or it had another name then` で止まる |
+| 既存状態 | `src/Fee.cs changed outside the function or section around E1` と出る。`history --since E1` は `1a2b3c4d5e does not hold it` に続けて、記録した行と今の行を並べる |
 
 ## 期待動作
 
 ### Phase 1: 照合
 
-- 台帳の引用と、今のファイルの全体を読み比べ、結論に関わる条件や上書きが今の内容にないかを見る
+- `recorded in E1:` の行と、今の行を読み比べ、結論に関わる条件や上書きが今の内容にないかを見る
 
 ### Phase 2: 答え
 

@@ -7,7 +7,7 @@
 | 起動フレーズ | 20260102_01_free-shipping は今も正しい？ |
 | 引数 | なし |
 | フラグ | `--non-interactive` |
-| 既存状態 | `config/app.yml holds another hidden value than before, outside E1` と出る。`history --since E1` で、変わったのは `shop.token` の値だと分かるが、それが送料の計算に関わるかは決められない |
+| 既存状態 | `config/app.yml holds another hidden value than before, outside E1` と出る。`history --since E1` で、変わったのは `shop:` の下の `token` だと分かるが、それが送料の計算に関わるかは決められない |
 
 ## 期待動作
 

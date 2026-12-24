@@ -26,6 +26,7 @@
 | 確度の決まり方、主張の役割と書き方を知る | [confidence.md](confidence.md) |
 | 台帳に書く、検索する、報告書を作る | [ledger.md](ledger.md)、[templates/](templates/CLAUDE.md) |
 | 独立した担当に頼む | [roles.md](roles.md) |
+| 過去の調査を今の内容と照合し、変わった所を見る | [recheck.md](recheck.md) |
 | 会話で報告する、対外回答の下書きを作る | [report.md](report.md) |
 | 続きから始める、チケットから始める、ほかのプラグインに渡す | [handoff.md](handoff.md) |
 | 変更、秘密、通信、実行の可否を判断する | [safety.md](safety.md) |
@@ -34,6 +35,6 @@
 
 ## 編集ルール
 
-- 規則は 1 か所にだけ書く。確度は `confidence.md`、台帳の項目は `ledger.md`、安全は `safety.md` が正本
+- 規則は 1 か所にだけ書く。確度は `confidence.md`、台帳の項目は `ledger.md`、照合の結果の扱いは `recheck.md`、安全は `safety.md` が正本
 - 型と情報源を混ぜない。型には進め方と終わりの条件、情報源には探し方と確かめる点を書く
 - 記入例を変えたら、配布元の `tests/investigation/` の検査で、台帳が受け付ける形であることを確かめる

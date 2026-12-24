@@ -22,7 +22,7 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 | `show` | 問いと主張の文、確度、不足、根拠の今の場所を示す。検索はやり直さない。`--q Q1` で検索結果を一覧にする | `--state unsorted / in / out / unsure / unread`（`unread` は調べていないものの全部）、`--limit` |
 | `brief` | 独立した担当への依頼書を作る | `--for`、`--targets C1,C2`、`--lens support / counter`、`--q`（[roles.md](roles.md)） |
 | `report` | 検索をやり直して変化がないかを見たうえで、報告書を作り、進捗に追記する。根拠が変わって答えの確度が下がるときは、前の報告書を残して止まる | `--for external`（対外回答の下書き。検索結果が変わっていれば止まる） |
-| `recheck` | 過去の台帳を今の内容と照合する。書き込まない（出力の読み方は [再検証のスキル](../skills/recheck-findings/SKILL.md)） | |
+| `recheck` | 過去の台帳を今の内容と照合する。書き込まない（[照合の結果の読み方](recheck.md)） | |
 | `list` | このリポジトリの過去の調査を新しい順に示す。確度は記録したときのもの | |
 
 `.agent/.local/` が Git の除外対象でなければ、`start` がそのフォルダの中に、中身をすべて除外する `.gitignore` を置く。差分にもコミットにも出ない。プロジェクトの `.gitignore` と `.git` は変わらないので、利用者に聞かずに始めてよい。
@@ -131,6 +131,6 @@ Q1 [explain] partial likely | todo: K2 open: 上書きする設定の有無
 - 問いの状態は `answered`（回答済み）、`partial`（確認の残りあり）、`open`（未回答）。続く語が確度
 - `todo` は回答済みにするための不足、`held down` は答えの確度を下げている確認項目、主張の `|` の後は確定に足りない条件
 - `(uncommitted)` は、コミットされていない内容を引用したという印
-- `… changed outside the function or section around E1` は、引用したファイルの離れた所が、記録したあとに変わったという知らせ。`show` と `report` にも出る。ほかの知らせの意味と扱いは、[再検証のスキル](../skills/recheck-findings/SKILL.md) の手順 2 の表にある
+- `… changed outside the function or section around E1` は、引用したファイルの離れた所が、記録したあとに変わったという知らせ。`show` と `report` にも出る。ほかの知らせの意味と扱いは、[照合の結果の読み方](recheck.md) にある
 
 台帳と検索結果のファイルは手で直さない。直すと以後の操作が止まる。

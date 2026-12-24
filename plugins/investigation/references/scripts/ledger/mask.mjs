@@ -77,6 +77,8 @@ export function hiddenParts(line, shown) {
   return found
 }
 export const hiddenIn = (line, shown) => hiddenParts(line, shown).filter(isPeculiar)
+// The same for a line of which only a part was kept, with "…" where it was cut.
+export const hiddenInPart = (line, shown) => hiddenParts(line, shown.replace(/^…/, HIDDEN).replace(/…$/, HIDDEN)).slice(shown.startsWith('…') ? 1 : 0, shown.endsWith('…') ? -1 : undefined).filter(isPeculiar)
 
 // A long line was stored in part, with "…" where it was cut.
 export const recallPart = text => recall(text.replace(/^…/, HIDDEN).replace(/…$/, HIDDEN))

@@ -1,12 +1,13 @@
 // The history of a repository, as far as an investigation needs it.
 import assert from 'node:assert/strict'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { differences } from '../../plugins/investigation/references/scripts/ledger/diff.mjs'
 import { sandbox } from '../wave0/sandbox.mjs'
-import { commit, git, open, project, put, source } from './helper.mjs'
+import { commit, git, ok, open, project, put, source } from './helper.mjs'
 
 const short = id => id.slice(0, 10), listed = out => out.trim().split('\n').map(row => row.slice(0, 10))
 
@@ -39,7 +40,32 @@ describe('history', { concurrency: 8 }, () => {
     assert.match(await look('E1', '--limit', '3'), /^conf\.js.+\n@@ line 1\n.+\n-.+\n\.\.\. 8 more\. Raise --limit\n$/)
     // A file that got another name is followed.
     git(root, 'mv', 'conf.js', 'settings.js'); commit(root, 'rename'); for (const args of [['E1'], ['E2'], ['S1', '--path', 'conf.js']]) assert.match(await look(...args), /^conf\.js, \w{10} -> settings\.js\n@@ line 1\n/)
-    for (const [pattern, ...args] of [[/E9 is not in this ledger/, 'E9'], [/E3 does not quote a file of a repository/, 'E3'], [/\w{10} has no open\.js\. The file is new, or it had another name then/, 'E4'], [/\w{10} has no settings\.js\. The file is new, or/, 'S1', '--path', 'settings.js'], [/give --path with a file in which S1 finds something/, 'S1'], [/E1 names its file already\. Leave out --path/, 'E1', '--path', 'conf.js'], ...[['--commit', sha], ['--repo', 'api'], ['--lines', '1'], ['--find', 'x'], ['--at', 'HEAD']].map(more => [/--since goes with --path and --limit only/, 'E1', ...more]), [/invalid --since/, 'x']]) await refuse(pattern, ...args)
+    for (const [pattern, ...args] of [[/E9 is not in this ledger/, 'E9'], [/E3 does not quote a file of a repository/, 'E3'], [/give --path with a file that S1 searched/, 'S1'], [/E1 names its file already\. Leave out --path/, 'E1', '--path', 'conf.js'], ...[['--commit', sha], ['--repo', 'api'], ['--lines', '1'], ['--find', 'x'], ['--at', 'HEAD']].map(more => [/--since goes with --path and --limit only/, 'E1', ...more]), [/invalid --since/, 'x']]) await refuse(pattern, ...args)
+  })
+
+  test('without an earlier version, what was recorded stands beside the lines of today, and nothing hidden is shown', async () => {
+    const value = n => ['s3cr', 'etValue', n].join(''), root = project({ '.gitignore': '/.agent/.local/\nlocal/\n' }), rows = Array.from({ length: 100 }, (_, i) => `run(${i + 1})`), yml = n => `shop:\n  name: demo\npayment:\n  password: ${value(n)}\n  retries: 3\n`, t = await open(root), look = (...args) => t.do('history', '--since', ...args)
+    put(root, 'long.js', rows.join('\n') + '\n'); put(root, 'new.yml', yml(1)); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'long.js', lines: 50, expect: 'run(50)', fact: 'f' }, { id: 'E2', path: 'new.yml', lines: 4, expect: 'password', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'legacyFee' }, { id: 'S2', q: 'Q1', find: 'run(9' }] })
+    const why = `${short(git(root, 'rev-parse', 'HEAD'))} does not hold it. It was not committed then, or it had another name`, around = (from, to, change = {}) => Array.from({ length: to - from + 1 }, (_, i) => `${String(from + i).padStart(7)} ${change[from + i] ?? rows[from + i - 1]}\n`).join('')
+    put(root, 'long.js', rows.with(51, 'stop(52)').join('\n') + '\n'); assert.equal(await look('E1'), `long.js: ${why}\nrecorded in E1:\n     50 run(50)\nthe file as it is now:\n@@ line 35\n${around(35, 65, { 52: 'stop(52)' })}`)
+    // The places that a search names now lie close together or far apart. One that is gone still shows where it stood.
+    assert.equal(await look('S2', '--path', 'long.js'), `long.js: ${why}\nrecorded in S2:\n${[9, ...Array.from({ length: 10 }, (_, i) => 90 + i)].map(n => around(n, n)).join('')}the file as it is now:\n@@ line 1\n${around(1, 24)}@@ line 75\n${around(75, 100)}`)
+    put(root, 'long.js', rows.map(row => row.replace('run(9', 'walk(9')).join('\n') + '\n'); assert.match(await look('S2', '--path', 'long.js'), /^S2 finds nothing in the file as it is now\nthe file as it is now:\n@@ line 1\n[^]*\n {5}90 walk\(90\)\n/m); assert.match(await look('S2', '--path', 'long.js', '--limit', '3'), /\n {6}2 run\(2\)\n\.\.\. 49 more\. Raise --limit\n$/)
+    put(root, 'new.yml', yml(2)); const out = await look('E2'); assert.match(out, /^recorded in E2:\n {6}4 {3}password: \*{4}\nthe file as it is now:\n@@ line 1\n {6}1 shop:\n {6}2 {3}name: demo\n {6}3 payment:\n {6}4 {3}password: \*{4}\n {6}5 {3}retries: 3\n$/m); assert.ok(!out.includes(value(1)) && !out.includes(value(2)))
+    // A file that Git leaves out turned up later. The search names it, and shows what it finds there.
+    put(root, 'local/more.json', `{\n${'  "a": 1,\n'.repeat(70)}  "legacyFee": 1,\n  "password": "${value(3)}"\n}\n`); put(root, 'local/other.json', '{}\n'); assert.match(await t.do('recheck'), /^S1 cannot read 1 more file\(s\): local \(ignored by Git\)$/m)
+    assert.match(await look('S1', '--path', 'local'), /^local: this is a folder\. Give --path with one of the files in it\n$/); assert.match(await look('S1', '--path', 'local/other.json'), /^local\/other\.json: .+\nS1 finds nothing in the file as it is now\n$/); assert.match(await look('S1', '--path', 'local/gone.json'), /^local\/gone\.json: file not found: local\/gone\.json\n$/)
+    const more = await look('S1', '--path', 'local/more.json'); assert.match(more, /^local\/more\.json: .+\nthe file as it is now:\n@@ line 57\n[^]*\n {5}72 {3}"legacyFee": 1,\n {5}73 {3}"password": "\*{4}"\n {5}74 \}\n$/); assert.ok(!more.includes(value(3)))
+    put(root, 'k8s/secret.yaml', 'a: legacyFee\n'); await t.refuse(/files that hold secrets are neither quoted nor searched: k8s\/secret\.yaml/, 'history', '--since', 'S1', '--path', 'k8s/secret.yaml'); rmSync(join(root, 'new.yml')); assert.match(await look('E2'), /^new\.yml: file not found: new\.yml\nrecorded in E2:\n {6}4 {3}password: \*{4}\n$/)
+  })
+
+  test('a part names what it stands under, for the line that changed and not for those shown before it', async () => {
+    const pad = Array.from({ length: 4 }, (_, i) => `  p${i}: 1\n`).join(''), yml = `shop:\n  list:\n    - a\n    - b\n  token: x\n${pad}mail:\n${pad}  host: a\n  port: 25\n`, md = '# Rules\n\n## Fees\n\none\ntwo\nthree\nfour 5000\n\n## Islands\n\none\ntwo\nthree\nfour 800\n', root = project({ 'a.yml': yml, 'spec.md': md }), t = await open(root), heads = async id => (await t.do('history', '--since', id)).split('\n').filter(row => row.startsWith('@@'))
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'a.yml', lines: 2, expect: 'list', fact: 'f' }, { id: 'E2', path: 'spec.md', lines: 1, expect: 'Rules', fact: 'f' }] })
+    put(root, 'a.yml', yml.replace('token: x', 'token: y')); assert.deepEqual(await heads('E1'), ['@@ line 3, under shop:']); put(root, 'a.yml', yml.replace('host: a', 'host: b')); assert.deepEqual(await heads('E1'), ['@@ line 13, under mail:'])
+    // A line that only went away stood in the earlier version, where the numbers are others.
+    put(root, 'a.yml', yml.replace('    - a\n    - b\n', '').replace('  port: 25\n', '')); assert.deepEqual(await heads('E1'), ['@@ line 1', '@@ line 12, under mail:'])
+    put(root, 'spec.md', md.replace('four 800', 'four 900').replace('5000', '8000')); assert.deepEqual(await heads('E2'), ['@@ line 6, under # Rules > ## Fees', '@@ line 13, under # Rules > ## Islands'])
   })
 
   test('what was not committed at that time is named, values that were hidden then stay hidden, and long lines are cut where they differ', async () => {
@@ -49,13 +75,66 @@ describe('history', { concurrency: 8 }, () => {
     // The secret is another one now, and nothing tells any more that the old one was a secret.
     put(root, '.env', `API_KEY=${value(2)}\n`); put(root, 'conf.js', `use("${value(2)}", 5)\nrun()\n`)
     for (const args of [['E1'], ['S1', '--path', 'conf.js']]) { const out = await look(...args); assert.match(out, /^conf\.js, \w{10} -> the file as it is now\n@@ line 1\n- {5}1 use\("\*{4}", 5\)\n\+ {5}1 use\("\*{4}", 5\) \(a hidden value in it is new or changed\)\n {6}2 run\(\)\n$/); assert.ok(!out.includes(value(1)) && !out.includes(value(2))) }
-    for (const args of [['E2'], ['S2', '--path', 'old.js']]) assert.match(await look(...args), new RegExp(`^old\\.js, \\w{10} -> the file as it is now\nWhat was not committed when ${args[0]} was recorded is shown here as well\n@@ line 1\n {6}1 fee\\(1\\)\n- {5}2 fee\\(2\\)\n\\+ {5}2 fee\\(5\\)\n`))
+    for (const args of [['E2'], ['S2', '--path', 'old.js']]) assert.match(await look(...args), new RegExp(`^old\\.js, \\w{10} -> the file as it is now\nWhatever was not committed when ${args[0]} was recorded is shown here as well\nrecorded in ${args[0]}:\n(?: {6}\\d fee.+\n)*? {6}2 fee\\(5\\)\n(?: {6}3 .+\n)?@@ line 1\n {6}1 fee\\(1\\)\n- {5}2 fee\\(2\\)\n\\+ {5}2 fee\\(5\\)\n`))
     put(root, 'packed.js', wide(8000)); assert.match(await look('E3'), /^- {5}1 …x{60,80}";var limit=4000;var b="y+…\n\+ {5}1 …x{60,80}";var limit=8000;var b="y+…\n$/m)
     assert.match(await t.do('history', '--commit', commit(root, 'raise'), '--path', 'packed.js'), /^@@ -1 \+1 @@\n-…x{60,80}";var limit=4000;var b="y+…\n\+…x{60,80}";var limit=8000;var b="y+…\n$/m)
     // More lines came than went: each long one is cut, and the last ones have nothing to stand against.
-    put(root, 'packed.js', wide(9000) + wide(1) + 'short\n'); const more = await look('E3'); assert.match(more, /limit=9000;[^]*\n\+ {5}2 var a="x+…\n\+ {5}3 short\n$/); assert.ok(more.split('\n').every(line => line.length < 420))
+    put(root, 'packed.js', wide(9000) + wide(1) + 'short\n'); const more = await look('E3'); assert.match(more, /limit=9000;[^]*\n\+ {5}2 …x+";var limit=1;var b="y+…\n\+ {5}3 short\n$/); assert.ok(more.split('\n').every(line => line.length < 420))
     // Lines that only changed places hold no other value.
     put(root, '.env', `API_KEY=${value(1)}\n`); put(root, 'conf.js', `run()\nuse("${value(1)}", 5)\n`); assert.doesNotMatch(await look('E1'), /new or changed/)
+  })
+
+  test('every part of a long line that differs is shown or counted, whatever stands around the line', async () => {
+    const pad = n => '\u3042'.repeat(n), text = (...limits) => limits.map((limit, i) => `${pad(300)}${i + 1}:${limit}\u5186`).join('') + pad(300), root = project({ 'spec.md': `# Fees\n\n${text(5000, 8000)}\n`, 'data.csv': Array.from({ length: 30 }, (_, i) => `v${i}:${pad(200)}`).join(';') + '\n', 'same.md': `top\n${text(1)}\nb\n` }), t = await open(root), look = (id, ...more) => t.do('history', '--since', id, ...more), rowsOf = out => out.split('\n').filter(row => /^[+-]/.test(row))
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'spec.md', lines: 3, expect: '1:5000', fact: 'f' }, { id: 'E2', path: 'data.csv', lines: 1, expect: 'v0:', fact: 'f' }, { id: 'E3', path: 'same.md', lines: 1, expect: 'top', fact: 'f' }] })
+    put(root, 'spec.md', `# Fees\n\n${text(6000, 9000)}\n`); let [gone, came, ...rest] = rowsOf(await look('E1')); assert.deepEqual(rest, []); for (const [row, sign, a, b] of [[gone, '-', 5000, 8000], [came, '+', 6000, 9000]]) assert.match(row, new RegExp(`^\\${sign} {5}3 …\\u3042{70,80}1:${a}\\u5186\\u3042{70,80}…\\u3042{70,80}2:${b}\\u5186\\u3042{70,80}…$`))
+    const sha = commit(root, 'raise both'); assert.deepEqual(rowsOf(await t.do('history', '--commit', sha, '--path', 'spec.md')).slice(2).map(row => row.replace(/^([+-])/, '$1     3 ')), [gone, came])
+    // One more line in front of it: the counterpart is the one that looks alike.
+    put(root, 'spec.md', `# Fees\n\nnew: ${'\u3044'.repeat(500)}\n${text(5000, 9000)}\n`); [gone, , came, ...rest] = rowsOf(await look('E1')); assert.deepEqual(rest, []); assert.match(gone, /^- {5}3 …\u3042{70,80}2:8000/); assert.match(came, /^\+ {5}4 …\u3042{70,80}2:9000/)
+    const [, head, count, tail] = /^\+ {5}3 new: (\u3044{190,200})…\[(\d+) more signs\]…(\u3044{200})$/.exec(rowsOf(await look('E1'))[1]); assert.equal(head.length + Number(count) + tail.length, 500)
+    // So many parts that not all of them are shown
+    put(root, 'data.csv', Array.from({ length: 30 }, (_, i) => `w${i}:${pad(200)}`).join(';') + '\n'); const csv = rowsOf(await look('E2')).at(-1); assert.match(csv, /… \(18 more parts of this line differ\)$/); assert.equal(csv.match(/w\d+:/g).length, 12)
+    // The same long line beside a change, and lines that went away or came without a counterpart
+    put(root, 'same.md', `c\n${text(1)}\nb\n`); assert.match(await look('E3'), /^ {6}2 \u3042{300}1:1\u5186\u3042{96}…\[204 more signs\]$/m); put(root, 'same.md', 'top\nb\n'); assert.match(rowsOf(await look('E3'))[0], /^- {5}2 \u3042{200}…\[204 more signs\]…\u3042{200}$/)
+    put(root, 'same.md', `top\n${text(1).slice(0, 380)}\nb\n`); assert.match(rowsOf(await look('E3'))[1], /^\+ {5}2 \u3042{300}1:1\u5186\u3042{76}$/)
+    // A line of half a million letters, and two of which nobody compares all words
+    const huge = n => `${'x '.repeat(120000)}${n}${' y'.repeat(120000)}\n`; put(root, 'same.md', huge(1)); commit(root, 'huge'); const next = await open(root); await next.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'same.md', lines: 1, expect: 'x x', fact: 'f' }] }); put(root, 'same.md', huge(2)); assert.match(rowsOf(await next.do('history', '--since', 'E1')).at(-1), /^\+ {5}1 …(?: x|x ){20,}2 y[ y]+…$/)
+    put(root, 'same.md', 'x' + 'z '.repeat(150000) + 'y\n'); assert.match(rowsOf(await next.do('history', '--since', 'E1')).at(-1), /^\+ {5}1 xz [z ]+…\[299\d{3} more signs\]…[z ]+y$/)
+  })
+
+  test('without an earlier version a long line stands beside the recorded one, with the parts that differ', async () => {
+    const plain = realpathSync(mkdtempSync(join(tmpdir(), 'inv-plain-'))), pad = '\u3042'.repeat(500), text = n => `${pad}${n}\u5186${pad}\n`
+    try {
+      put(plain, 'spec.md', 'a\n' + text(5000)); const t = await open(plain); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'spec.md', lines: 2, expect: '5000', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'a' }] })
+      assert.match(await t.do('history', '--since', 'E1'), /^ {6}2 \u3042{400}…\[605 more signs\]\nthe file as it is now:\n@@ line 1\n {6}1 a\n {6}2 \u3042{400}…\[605 more signs\]\n$/m)
+      put(plain, 'spec.md', 'a\n' + text(6000)); assert.match(await t.do('history', '--since', 'E1'), /^recorded in E1:\n {6}2 …\u3042{80}5000\u5186\u3042{76}…\nthe file as it is now:\n@@ line 1\n {6}1 a\n {6}2 …\u3042{80}6000\u5186\u3042{76}…\n$/m)
+    } finally { rmSync(plain, { recursive: true, force: true, maxRetries: 10 }) }
+  })
+
+  test('a hidden value that went elsewhere, changed places or was written without its name is told and stays hidden', async () => {
+    const value = n => ['s3cr', 'etValue', n].join(''), conf = (first, second, tail = '') => `export const conf = {\n  primaryPassword: "${first}",\n  secondaryPassword: "${second}",\n  a: 1,\n  b: 1,\n  c: 1,\n  d: 1,\n${tail}}\n`, note = ' (a hidden value in it is new or changed)', root = project({ 'conf.js': conf(value(1), value(2)), 'dev.yml': `dev:\n  password: ${value(1)}\nprod:\n  password: ${value(2)}\n` }), t = await open(root)
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'conf.js', lines: 1, expect: 'conf', fact: 'f' }, { id: 'E2', path: 'dev.yml', lines: 1, expect: 'dev', fact: 'f' }] })
+    const came = async (id, path, text) => { put(root, path, text); const out = await t.do('history', '--since', id); for (const n of [1, 2, 3]) assert.ok(!out.includes(value(n)), out); assert.ok(!out.includes('sesame'), out); return out.split('\n').filter(row => row.startsWith('+')).map(row => row.slice(8)) }
+    assert.deepEqual(await came('E1', 'conf.js', conf(value(2), value(1))), ['  primaryPassword: "****",' + note, '  secondaryPassword: "****",' + note]); assert.deepEqual(await came('E2', 'dev.yml', `dev:\n  password: ${value(2)}\nprod:\n  password: ${value(1)}\n`), ['prod:', '  password: ****' + note])
+    const moved = n => conf(value(1), value(2)).replace(`  primaryPassword: "${value(1)}",\n`, '').replace('  d: 1,\n', `  d: 1,\n  primaryPassword: "${value(n)}",\n`); assert.deepEqual(await came('E1', 'conf.js', moved(1)), ['  primaryPassword: "****",']); assert.deepEqual(await came('E1', 'conf.js', moved(3)), ['  primaryPassword: "****",' + note])
+    // One entry more: the order says nothing any more, and an old value under a new name is no new one.
+    assert.deepEqual(await came('E2', 'dev.yml', `dev:\n  password: ${value(1)}\ntest:\n  password: ${value(3)}\nprod:\n  password: ${value(2)}\n`), ['test:', '  password: ****' + note]); assert.deepEqual(await came('E1', 'conf.js', conf(value(1), value(2), `  thirdPassword: "${value(2)}",\n`)), ['  thirdPassword: "****",']); assert.deepEqual(await came('E1', 'conf.js', conf(value(1), value(2), `  thirdPassword: "${value(3)}",\n`)), ['  thirdPassword: "****",' + note])
+    // Without its name nothing tells that this is the value from before, but the earlier version does. A plain word is hidden between quotation marks only.
+    assert.deepEqual(await came('E1', 'conf.js', conf(value(1), value(2), `  open: connect("${value(1)}"),\n`)), ['  open: connect("****"),']); put(root, 'conf.js', conf('sesame', value(2))); commit(root, 'plain'); const later = await open(root); await later.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'conf.js', lines: 1, expect: 'conf', fact: 'f' }] })
+    put(root, 'conf.js', conf('sesame', value(2)).replace('primaryPassword: "sesame"', 'open: connect("sesame")').replace('a: 1', 'sesames: 1')); const out = await later.do('history', '--since', 'E1'); assert.match(out, /^\+ {5}2 {3}open: connect\("\*{4}"\),$/m); assert.match(out, /^\+ {5}4 {3}sesames: 1,$/m)
+  })
+
+  test('a value that was known from the settings stays hidden when only a part of its line was kept, or when it was not committed yet', async () => {
+    const value = n => ['s3cr', 'etValue', n].join(''), long = n => `start("${'x '.repeat(200)}"); use("${value(n)}", 5); end("${'y '.repeat(200)}")\n`, wide = n => `${'a '.repeat(2500)}use("${value(n)}", 5)${' b'.repeat(2500)}\n`, root = project({ 'long.js': long(1), 'wide.js': wide(1), 'new.js': `use("${value(1)}", 3)\nrun()\n` }); put(root, '.env', `API_KEY=${value(1)}\n`); put(root, 'new.js', `use("${value(1)}", 5)\nrun()\n`); const t = await open(root)
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'wide.js', lines: 1, expect: 'use(', fact: 'f' }, { id: 'E2', path: 'new.js', lines: 1, expect: 'use(', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'use(' }] }); assert.ok(t.ledger().evidence[0].cut)
+    put(root, '.env', `API_KEY=${value(2)}\n`); put(root, 'long.js', long(2)); put(root, 'wide.js', wide(2)); put(root, 'new.js', `use("${value(2)}", 5)\nrun()\n`)
+    for (const args of [['S1', '--path', 'long.js'], ['S1', '--path', 'wide.js'], ['E1'], ['E2'], ['S1', '--path', 'new.js']]) { const out = await t.do('history', '--since', ...args); assert.ok(!out.includes(value(1)) && !out.includes(value(2)), out); assert.match(out, /^\+ {5}1 .* \(a hidden value in it is new or changed\)$/m) }
+  })
+
+  test('a file that is written in another encoding by now is read in that one', async () => {
+    const text = n => `// 送料の計算\nfee(${n})\nend(1)\n`, sjis = n => Buffer.concat([Buffer.from('2f2f20919797bf82cc8c768e5a0a', 'hex'), Buffer.from(`fee(${n})\nend(1)\n`)]), wide = n => Buffer.from('\ufeff' + text(n), 'utf16le'), root = project({ 'a.js': text(1), 'b.js': sjis(1) }), t = await open(root), quote = (id, path) => ({ id, path, lines: 1, expect: '送料', fact: 'f' })
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [quote('E1', 'a.js'), quote('E2', 'b.js')], scans: [{ id: 'S1', q: 'Q1', find: '送料' }] })
+    for (const [id, path, now] of [['E1', 'a.js', sjis(2)], ['E1', 'a.js', wide(2)], ['E2', 'b.js', Buffer.from(text(2))], ['E2', 'b.js', wide(2)], ['S1', 'a.js', sjis(2)]]) { put(root, path, now); assert.match(await t.do('history', '--since', id, ...(id === 'S1' ? ['--path', path] : [])), /\n@@ line 1\n {6}1 \/\/ 送料の計算\n- {5}2 fee\(1\)\n\+ {5}2 fee\(2\)\n {6}3 end\(1\)\n$/, id + ' ' + path) }
   })
 
   test('only the line whose hidden value is another one says so, and the last lines of a file and of a line are shown', async () => {
@@ -70,7 +149,7 @@ describe('history', { concurrency: 8 }, () => {
   test('the version that was seen counts, whatever happened before it, and a file that was moved without a commit is found', async () => {
     const many = (...rows) => rows.join('\n') + '\n', root = project({ 'a.js': many('fee(1)', 'x', 'x', 'x', 'x', 'x', 'end(1)'), 'b.js': 'other(1)\n' }), side = project({ 'api.js': 'api(1)\n' }); put(side, 'new.js', 'api(2)\n')
     put(root, 'a.js', many('fee(2)', 'x', 'x', 'x', 'x', 'x', 'end(1)')); const sha = commit(root, 'raise'); put(root, 'a.js', many('fee(2)', 'x', 'x', 'x', 'x', 'x', 'end(2)')); const seen = commit(root, 'end'); put(root, 'b.js', many('other(1)', 'fee(3)', 'fee(4)'))
-    const t = await open(root), look = (...args) => t.do('history', '--since', ...args), refuse = (pattern, ...args) => t.refuse(pattern, 'history', '--since', ...args), note = 'What was not committed when'
+    const t = await open(root), look = (...args) => t.do('history', '--since', ...args), refuse = (pattern, ...args) => t.refuse(pattern, 'history', '--since', ...args), note = 'Whatever was not committed when'
     await t.add({ title: 't', request: 'r', repos: [{ name: 'api', root: side }], questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'a.js', expect: 'fee(2)', fact: 'f' }, { id: 'E2', path: 'a.js', lines: 1, expect: 'fee', fact: 'f' }, { id: 'E3', repo: 'api', path: 'new.js', lines: 1, expect: 'api', fact: 'f' }, { id: 'E4', kind: 'commit', commit: sha, fact: 'f' }, { id: 'E5', path: 'b.js', lines: 3, expect: 'fee(4)', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'fee(2' }] })
     // Between the quoted commit and the day it was quoted, the file changed once more. That is no news.
     assert.equal(await look('E1'), `a.js, ${short(seen)} -> the file as it is now\nnothing in it is different\n`); assert.ok(!(await look('S1', '--path', 'a.js')).includes(note)); assert.ok((await look('S1', '--path', 'docs/spec.md')).includes(note))
@@ -78,9 +157,9 @@ describe('history', { concurrency: 8 }, () => {
     put(root, 'a.js', many('fee(2)', 'x', 'x', 'x', 'x', 'x', 'end(3)')); await t.add({ scans: [{ id: 'S2', q: 'Q1', find: 'end(3' }] }); assert.ok(!(await look('S1', '--path', 'a.js')).includes(note)); assert.ok((await look('S2', '--path', 'a.js')).includes(note))
     // The line stands below the end of the version in the commit, also one with a hidden value.
     put(root, 'lib/b.js', 'x\n'); commit(root, 'lib'); put(root, 'lib/b.js', `x\ny\nz\nconst apiKey = "${['s3cr', 'etValue'].join('')}"\n`); const later = await open(root); await later.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'lib/b.js', lines: 4, expect: 'const apiKey', fact: 'f' }] })
-    assert.match(await later.do('history', '--since', 'E1'), /^What was not committed when E1 was recorded is shown here as well\n@@ line 1\n[^]*\n\+ {5}4 const apiKey = "\*{4}"\n$/m); put(root, 'lib/b.js', 'x\n')
-    assert.match(await look('E5'), /^b\.js, \w{10} -> the file as it is now\nWhat was not committed when E5 was recorded is shown here as well\n@@ line 1\n {6}1 other\(1\)\n\+ {5}2 fee\(3\)\n\+ {5}3 fee\(4\)\n$/)
-    await refuse(/new\.js had changes that were not committed when E3 was recorded, and no commit from that time is known/, 'E3'); await refuse(/E4 does not quote a file of a repository/, 'E4')
+    assert.match(await later.do('history', '--since', 'E1'), /^Whatever was not committed when E1 was recorded is shown here as well\nrecorded in E1:\n {6}4 const apiKey = "\*{4}"\n@@ line 1\n[^]*\n\+ {5}4 const apiKey = "\*{4}" \(a hidden value in it is new or changed\)\n$/m); put(root, 'lib/b.js', 'x\n')
+    assert.match(await look('E5'), /^b\.js, \w{10} -> the file as it is now\nWhatever was not committed when E5 was recorded is shown here as well\nrecorded in E5:\n {6}3 fee\(4\)\n@@ line 1\n {6}1 other\(1\)\n\+ {5}2 fee\(3\)\n\+ {5}3 fee\(4\)\n$/)
+    assert.match(await look('E3'), /^new\.js: it had changes that were not committed when E3 was recorded, and no commit from that time is known\nrecorded in E3:\n {6}1 api\(2\)\nthe file as it is now:\n@@ line 1\n {6}1 api\(2\)\n$/); await refuse(/E4 does not quote a file of a repository/, 'E4')
     put(root, 'lib/a.js', many('fee(2)', 'x', 'x', 'x', 'x', 'x', 'end(4)')); rmSync(join(root, 'a.js')); assert.match(await look('E2'), new RegExp(`^a\\.js, ${short(seen)} -> lib/a\\.js\n@@ line 5\n`))
   })
 
@@ -90,18 +169,24 @@ describe('history', { concurrency: 8 }, () => {
     put(root, 'a.js', 'fee(2)\n'); const now = commit(root, 'two'); put(root, 'a.js', 'fee(3)\n')
     assert.match(await look('E1'), /-> the file as it is now\n@@ line 1\n- {5}1 fee\(1\)\n\+ {5}1 fee\(3\)\n$/)
     git(root, 'branch', '-f', 'side', now); assert.match(await look('E1'), new RegExp(`^a\\.js, ${short(old)} -> ${short(now)}\n@@ line 1\n- {5}1 fee\\(1\\)\n\\+ {5}1 fee\\(2\\)\n$`)); assert.match(await look('E2'), /\+ {5}1 fee\(3\)\n$/)
-    git(root, 'checkout', '-qf', 'side'); git(root, 'rm', '-q', 'a.js'); commit(root, 'gone'); await t.refuse(/\w{10} has no a\.js any more/, 'history', '--since', 'E1')
+    git(root, 'checkout', '-qf', 'side'); git(root, 'rm', '-q', 'a.js'); commit(root, 'gone'); assert.match(await look('E1'), /^a\.js: \w{10} has no a\.js any more\nrecorded in E1:\n {6}1 fee\(1\)\n$/)
     // A copy without the history holds one version only. Once it is taken again, the quoted one is gone.
     const from = project({ 'a.js': 'fee(1)\n' }), home = project(), short1 = await open(home, '--from', from, '--history', 'none'); await short1.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'a.js', lines: 1, expect: 'fee', fact: 'f' }] })
     assert.match(await short1.do('history', '--since', 'E1'), /^a\.js, \w{10} -> the copy as it is now\nnothing in it is different\n$/); put(from, 'a.js', 'fee(2)\n'); commit(from, 'two'); await short1.do('copy')
-    await short1.refuse(/the version that E1 saw \(\w{10}\) is not here any more\. Take the copy again with --history all/, 'history', '--since', 'E1'); await short1.do('copy', '--history', 'all'); assert.match(await short1.do('history', '--since', 'E1'), /-> the copy as it is now\n@@ line 1\n- {5}1 fee\(1\)\n\+ {5}1 fee\(2\)\n$/)
+    assert.match(await short1.do('history', '--since', 'E1'), /^a\.js: the version that E1 saw \(\w{10}\) is not here any more\. Take the copy again with --history all to compare with it\nrecorded in E1:\n {6}1 fee\(1\)\nthe copy as it is now:\n@@ line 1\n {6}1 fee\(2\)\n$/); await short1.do('copy', '--history', 'all'); assert.match(await short1.do('history', '--since', 'E1'), /-> the copy as it is now\n@@ line 1\n- {5}1 fee\(1\)\n\+ {5}1 fee\(2\)\n$/)
+  })
+
+  test('a repository that holds only a part of its history says how to get the rest', async context => {
+    const origin = project({ 'a.js': 'fee(1)\n' }), t = await open(origin); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'a.js', lines: 1, expect: 'fee', fact: 'f' }] }); put(origin, 'a.js', 'fee(2)\n'); commit(origin, 'two')
+    const base = sandbox('inv-shallow-'), part = join(base, 'part'); context.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 10 })); git(origin, 'clone', '-q', '--depth', '1', pathToFileURL(origin).href, part); cpSync(join(origin, '.agent'), join(part, '.agent'), { recursive: true })
+    const look = () => ok(part, 'history', '--task', t.task, '--since', 'E1'); assert.match(await look(), /^a\.js: the version that E1 saw \(\w{10}\) is not here\. This repository holds only a part of its history, and "git fetch --unshallow" brings the rest\nrecorded in E1:\n {6}1 fee\(1\)\nthe file as it is now:\n@@ line 1\n {6}1 fee\(2\)\n$/)
+    git(part, 'fetch', '-q', '--unshallow'); assert.match(await look(), /\n- {5}1 fee\(1\)\n\+ {5}1 fee\(2\)\n$/)
   })
 
   test('a folder without Git, or without a commit, has no earlier version', async context => {
     const plain = realpathSync(mkdtempSync(join(tmpdir(), 'inv-plain-'))), fresh = sandbox('inv-'); context.after(() => rmSync(plain, { recursive: true, force: true, maxRetries: 10 })); git(fresh, 'init', '-q', '-b', 'main')
-    for (const root of [plain, fresh]) { put(root, 'a.js', 'fee(1)\n'); const t = await open(root); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'a.js', lines: 1, expect: 'fee', fact: 'f' }] }); await t.refuse(/this folder has no history/, 'history', '--since', 'E1') }
+    for (const root of [plain, fresh]) { put(root, 'a.js', 'fee(1)\n'); const t = await open(root); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'a.js', lines: 1, expect: 'fee', fact: 'f' }] }); assert.match(await t.do('history', '--since', 'E1'), /^a\.js: this folder has no history\nrecorded in E1:\n {6}1 fee\(1\)\nthe file as it is now:\n@@ line 1\n {6}1 fee\(1\)\n$/) }
   })
-
 
   test('finds the commit that brought a word, changed a line or belongs to a file under its old name', async () => {
     const root = project(), first = git(root, 'rev-parse', 'HEAD')

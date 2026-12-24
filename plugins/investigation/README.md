@@ -89,13 +89,13 @@ B で導入した場合は、`source` を `{ "source": "directory", "path": "<lo
 
 ### 調べるリポジトリに同梱する
 
-調べるリポジトリのルートで、次を実行します。1 行目の写し先は、Claude Code なら `.claude`、Codex なら `.agents` です。写したものをコミットして push すると、クラウドにも届きます。更新するときも同じ操作です。写し先の `references/` に同じ名前のファイル（例: `CLAUDE.md`）があると上書きされるので、コミットの前に `git status` と `git diff` で確かめてください。新しい版でなくなったファイルは残ります。Windows では Git Bash で実行します。
+調べるリポジトリのルートで、次を実行します。1 行目の写し先は、Claude Code なら `.claude`、Codex なら `.agents` です。写したものをコミットして push すると、クラウドにも届きます。更新するときも同じ操作です。写し先に同じ名前のファイル（例: `references/report.md`）があると上書きされるので、コミットの前に `git status` と `git diff` で確かめてください。新しい版でなくなったファイルは残ります。Windows では Git Bash で実行します。
 
 ```bash
-to=.agents
+to=.agents from=../claude-plugins/plugins/investigation
 git -C ../claude-plugins pull --ff-only || git clone --depth 1 https://github.com/dmajima/claude-plugins ../claude-plugins
-mkdir -p "$to/references" && cp -r ../claude-plugins/plugins/investigation/{skills,agents,references} "$to/"
-cp ../claude-plugins/plugins/investigation/LICENSE "$to/references/"
+mkdir -p "$to/references" && cp -r "$from"/{skills,agents} "$to/"
+cp -r "$from"/references/{hosts,scripts,sources,templates,types} "$from"/references/[!CR]*.md "$from"/LICENSE "$to/references/"
 ```
 
 始め方は `/orchestrator-investigation 送料無料になる条件`、Codex は `$orchestrator-investigation` です（`investigation:` は付きません）。この形で読み込まれることは、両ホストの CLI で確かめています。
@@ -216,7 +216,7 @@ investigation/
 ├── .claude-plugin/ .codex-plugin/  # ホストごとの plugin.json
 ├── agents/ commands/             # 担当の定義と、Claude Code のコマンド
 ├── references/
-│   ├── *.md                      # 索引、進め方、確度、台帳、担当、報告、受け渡し、安全
+│   ├── *.md                      # 索引、進め方、確度、台帳、照合、担当、報告、受け渡し、安全
 │   ├── types/ sources/           # 問いの型と、情報源ごとの手順
 │   ├── templates/ hosts/         # 台帳の記入例と、ホストやアプリで異なる操作
 │   └── scripts/                  # 台帳スクリプト

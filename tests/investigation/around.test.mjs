@@ -141,6 +141,26 @@ test('a statement that leaves its block is told, although no word changed', () =
   const wide = after('a.cs', c, '550', c, c.replaceAll('    ', '  ')); assert.deepEqual([wide.state, wide.elsewhere], ['spaces', 'remarks'])
 })
 
+test('a function of a style sheet is one, and a list of its variables is none', () => {
+  every([['a.scss', '@function fee($total) {\n  $limit: 5000;\n  @if $total >= $limit { @return 0; }\n  @return 550;\n}\n', '5000', '550', '600'], ['a.scss', '@mixin box($pad) {\n  $size: 5000px;\n  width: $size;\n  padding: $pad;\n}\n', '5000', 'padding', 'margin'], ['a.scss', '.a {\n  @include wide {\n    color: red;\n  }\n}\n@mixin wide {\n  @media (min-width: 1px) {\n    $size: 5000px;\n    width: $size;\n    padding: 1px;\n  }\n}\n', '5000', 'padding', 'margin'],
+    ['a.sass', '=box($pad)\n  $size: 5000px\n  width: $size\n  padding: $pad\n', '5000', 'padding', 'margin'], ['a.less', '.box(@pad) {\n  @size: 5000px;\n  width: @size;\n  padding: @pad;\n}\n', '5000', 'padding', 'margin'], ['a.less', '#ns() when (@on = true) {\n  @size: 5000px;\n  width: @size;\n  padding: 1px;\n}\n', '5000', 'padding', 'margin']], 'around')
+  every([['a.scss', '.box:not(.small) {\n  $size: 5000px;\n  $pad: 1px;\n  $gap: 2px;\n}\n', '5000', 'gap: 2px', 'gap: 3px'], ['a.less', '@size: 5000px;\n@pad: 1px;\n@gap: 2px;\n', '5000', 'gap: 2px', 'gap: 3px']], 'same')
+})
+
+test('a call that only leads to an object does not tie its entries together, and any other call does', () => {
+  const store = (open, close) => `export const useStore = ${open}\n    (set, get) => ({\n      count: 5000,\n      up: () => set({ count: 1 }),\n      down: () => set({ count: 2 })\n    })${close}\n`, config = 'export default config(\n  {\n    files: ["a"],\n    rules: {\n      "x": 1\n    }\n  },\n  {\n    files: ["b"],\n    rules: {\n      "y": 5000\n    }\n  }\n)\n'
+  every([['a.js', store('create(\n  persist(', ',\n    { name: "x" }\n  )\n)'), '5000', 'count: 2', 'count: 3'], ['a.ts', store('create<State>()(\n  devtools(', '\n  )\n)'), '5000', 'count: 2', 'count: 3'], ['a.js', config, '5000', '"x": 1', '"x": 2'], ['a.js', config.replace('export default', 'const all ='), '5000', '"x": 1', '"x": 2'], ['a.py', 'conf = Obj(\n    required={\n        "a": 5000,\n        "b": 2,\n        "c": 3,\n    },\n    strict=True,\n)\n', '5000', '"c": 3', '"c": 4']], 'same')
+  every([['a.js', config, '5000', '["b"]', '["c"]'], ['a.js', 'export function fee(\n  total,\n  {\n    limit = 5000,\n    member\n  } = {}\n) {\n  return total >= limit ? 0 : 550\n}\n', '5000', '550', '600'], ['a.py', 'def fee(\n    total,\n    limits={\n        "a": 5000,\n    },\n) -> int:\n    return 550\n', '5000', '550', '600'], ['a.go', 'var _ = cache.Set(\n\t"limit",\n\t5000,\n\tttl,\n\tzone,\n\tkey,\n)\n', '5000', 'key', 'other'], ['a.scala', 'val a = Set(\n  5000,\n  1,\n  2,\n  3)\nval b = cache.Set(\n  6000,\n  1,\n  2,\n  7)\n', '6000', '7', '8']], 'around')
+  every([['a.scala', 'val a = mutable.Set(\n  5000,\n  1,\n  2,\n  3)\n', '5000', '3)', '4)']], 'same')
+})
+
+test('what a module hands out is one statement, unless it is an object, and a block of a script is one as well', () => {
+  const run = (head, tail = '}') => `${head}\n    use 5000\n    sign()\n    send()\n    clean()\n${tail}\n`, controller = '@Controller({\n  path: "fees",\n  tag: "x",\n  canActivate: () => isMember()\n})\nexport class FeeController {\n  @Get()\n  fee() {\n    audit(1)\n    return 550\n  }\n}\n'
+  every([['a.js', 'exports.fee = pick(\n  5000,\n  2,\n  3,\n  550\n)\n\nexports.next = 1\n', '5000', '550', '600'], ['a.js', 'module.exports = total >= 5000\n  ? 0\n  : 550\n\nnext(1)\n', '5000', '550', '600'], ['a.js', 'exports.CHARS = exports.LETTERS\n  .concat(exports.MARKS)\n  .concat(["5000"]);\nexports.next = 1\n', '5000', 'MARKS', 'SIGNS'], ['a.gradle', run('try {', '} catch (e) {\n    log(e)\n}'), '5000', 'clean()', 'purge()'], ['a.gradle', run('if (free) {\n    log 1\n}\nelse {'), '5000', 'clean()', 'purge()'], ['a.kts', run('run {'), '5000', 'clean()', 'purge()'],
+    ['a.ts', controller, '550', '"fees"', '"rates"'], ['a.ts', controller, '550', 'isMember()', 'isGuest()']], 'around')
+  every([['a.js', 'module.exports = {\n  a: 5000,\n  b: 1,\n  c: 2\n}\n', '5000', 'c: 2', 'c: 3'], ['a.js', 'exports.next = 5000\nexports.fee = 1\nexports.last = 2\n', '5000', 'last = 2', 'last = 3'], ['a.gradle', run('ext {'), '5000', 'clean()', 'purge()'], ['a.kts', run('kotlin {'), '5000', 'clean()', 'purge()'], ['a.ts', controller, '550', 'tag: "x"', 'tag: "y"']], 'same')
+})
+
 test('a head that goes over several lines counts as a whole', () => {
   const py = `@requires_role("admin")\ndef fee(\n    total: int,\n    limit: int = 5000,\n) -> int:\n    if total >= limit:\n        return 0\n${said.replaceAll(';', '')}    return 550\n\n\ndef other() -> int:\n    return 1\n`
   const ts = `export function fee(\n  total: number,\n  limit = 5000,\n): number {\n  if (total >= limit) return 0\n${said.replaceAll('    ', '  ')}  return 550\n}\n`, props = `export const Cart = ({\n  total,\n  limit = 5000,\n}: Props) => {\n${said.replaceAll('    ', '  ')}  return total >= limit ? 0 : 550\n}\n`

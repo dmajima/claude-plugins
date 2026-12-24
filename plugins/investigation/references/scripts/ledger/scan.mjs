@@ -1,5 +1,5 @@
 // Search every readable file and keep every hit. Ordinary search tools miss Shift_JIS text silently.
-import { lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
@@ -46,7 +46,9 @@ const CLOSET = /(?:^|\/)(?:secrets?|credentials?|certs?|private|\.ssh|\.gnupg|\.
 
 // The skills may be bundled with the project that they investigate. Their own examples must not turn up among its lines.
 const HOME = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
-const OWN = /^(?:references\/(?:(?:CLAUDE|README|confidence|handoff|ledger|report|roles|safety|workflow)\.md$|LICENSE$|(?:hosts|scripts|sources|templates|types)\/)|skills\/(?:orchestrator-investigation|recheck-findings)\/|agents\/(?:claim-refuter|rival-analyst|source-researcher)\.md$)/
+// Where only the parts were copied, these two names belong to the project.
+const isWhole = ['.claude-plugin', '.codex-plugin'].some(name => existsSync(join(HOME, name, 'plugin.json')))
+const OWN = new RegExp(`^(?:references/(?:(?:${isWhole ? 'CLAUDE|README|' : ''}confidence|handoff|ledger|recheck|report|roles|safety|workflow)\\.md$|LICENSE$|(?:hosts|scripts|sources|templates|types)/)|skills/(?:orchestrator-investigation|recheck-findings)/|agents/(?:claim-refuter|rival-analyst|source-researcher)\\.md$)`)
 function ownIn(root) {
   const inner = relative(root, HOME).replaceAll('\\', '/')
   return inner && !isAbsolute(inner) && !inner.startsWith('..') ? path => path.startsWith(inner + '/') && OWN.test(path.slice(inner.length + 1)) : () => false
@@ -128,6 +130,14 @@ function matchLines(lines, { spec, regex }) {
   if (!spec.regex && !spec.word && !spec.ignoreCase) return lines.flatMap((line, i) => line.includes(spec.find) ? [i] : [])
   Object.assign(context, { lines, source: regex.source, flags: regex.flags })
   return [...script.runInContext(context, { timeout: PER_FILE })]
+}
+
+// The lines of one file, known by its text alone, in which a search finds its words.
+export function linesWith(spec, lines) {
+  try { return matchLines(lines, { spec, regex: buildRegex(spec) }).map(i => i + 1) } catch (error) {
+    if (error.code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw error
+    throw new InputError('the expression takes too long in this file')
+  }
 }
 
 function shorten(line, spec) {
@@ -245,7 +255,7 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
 
 // A file as it was in a commit, and as it is now. The ledger holds no secret, so only this tells whether one of them changed.
 export function versions(repo, commit, path, today = path) {
-  if (!repo.git || !commit) return {}
+  if (!repo.git || !commit || !repo.hasCommit(commit)) return {}
   const read = bytes => bytes ? unify(anyText(bytes)) : undefined
   try { return { then: read(repo.blob(commit, path)), now: read(readFile(locate(repo.root, today).full, LIMITS.fileBytes)) } } catch (error) { if (error instanceof InputError) return {}; throw error }
 }

@@ -38,7 +38,7 @@
 | [case-30](case-30_continue_a_copied_investigation.md) | 複製した調査の、変わった分を調べ直す | 調べ直す対象が、サーバーから複製したものである |
 | [case-31](case-31_affected_when_continued.md) | 続きを始めたら、済んだ分も変わっていた | 残りのある調査で、済んだ主張の根拠も変わっていた |
 | [case-32](case-32_line_next_to_it_changed.md) | 引用の隣の行だけが変わった | 引用した行と同じ関数は変わらず、隣の行だけが変わった |
-| [case-33](case-33_file_no_longer_readable.md) | 検索で読めないファイルが増えた | 前は読めたファイルを、検索が読めなくなった |
+| [case-33](case-33_file_not_searched.md) | 検索が読まないファイルが増えた | 検索が読まないファイルが増えた |
 | [case-34](case-34_searched_files_changed_elsewhere.md) | 検索の行は同じで、ファイルのほかの所が変わった | 検索の結果は同じで、同じファイルの離れた所が変わった |
 | [case-35](case-35_hidden_value_changed.md) | 伏せた値が変わった | 台帳に載せない値だけが変わった |
 | [case-36](case-36_remarks_only.md) | コメントか空白だけが変わったように見える | 引用したファイルの、コメントか空白か見た目だけが変わったように見える |
@@ -48,7 +48,15 @@
 | [case-40](case-40_repository_not_here.md) | 名前を付けたリポジトリが手元にない | 根拠のあるリポジトリが、記録した場所にない |
 | [case-41](case-41_no_earlier_version.md) | 記録したときの版が残っていない | 変わったファイルの、記録したときの内容がコミットにない |
 | [case-42](case-42_nobody_to_ask.md) | 質問できないのに、聞かないと決まらない所がある | `--non-interactive` で、利用者に聞くことでしか決まらない変化がある |
+| [case-43](case-43_environment_file_found.md) | 環境変数のファイルに、探した語が増えた | `.env` に、探した語の行が増えた |
+| [case-44](case-44_commit_not_in_history.md) | 引用したコミットが、今のブランチにない | 引用したコミットが、今のブランチの履歴にない |
+| [case-45](case-45_codex_app_copy.md) | Codex のアプリで、複製を取り直す | 複製の取り直しに、通信の許可が要る |
+| [case-46](case-46_cloud_recheck.md) | クラウドで照合する | 作業フォルダのない、使い捨ての環境で照合する |
+| [case-47](case-47_unchanged_non_interactive.md) | 変わっていない。質問もできない | `--non-interactive` で、根拠が変わっていない |
+| [case-48](case-48_document_non_interactive.md) | 台帳のない文書を、質問せずに検証する | `--non-interactive` で、台帳のない文書の検証を頼まれた |
+| [case-49](case-49_foreign_address_non_interactive.md) | 渡された台帳のアドレスに、断りなくつながない | `--non-interactive` で、つなぐ先を利用者に確かめられない |
+| [case-50](case-50_too_many_lines_now.md) | 検索に当たる行が多くなりすぎた | 前の検索をやり直せない |
 
 ## 確かめ方
 
-各ケースの「起動フレーズ」を入力し、期待動作と期待出力を人が照らし合わせる。照合の動きは[受付のスキルの実演](../../orchestrator-investigation/evals/demo.sh)でも見られる。
+各ケースの「起動フレーズ」を入力し、期待動作と期待出力を人が照らし合わせる。終了状態の「成功」は、頼まれたことに答えたか、聞き返して返事を待っている状態、「停止」は、足りないものがあって答えを出さずに終えた状態を指す。照合の動きは[受付のスキルの実演](../../orchestrator-investigation/evals/demo.sh)でも見られる。

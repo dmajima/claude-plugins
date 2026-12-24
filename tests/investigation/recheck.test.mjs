@@ -6,12 +6,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { lineOf } from '../../plugins/investigation/references/scripts/ledger/change.mjs'
+import { openRepository } from '../../plugins/investigation/references/scripts/ledger/git.mjs'
 import { base, commit, fails, fee, git, ok, open, project, put, q, result, source } from './helper.mjs'
 
 // Give the hits of a ledger the form that an older version of the plugin wrote: digests of another reading, and none of the program alone.
 const sum = text => createHash('sha256').update(text).digest('hex')
 function age(t, reading) {
-  const rows = readFileSync(join(t.dir, t.ledger().hits), 'utf8').replace(/"(scope|file)":"5:/g, `"$1":"${reading}:`).replace(/,"code":"[^"]*"/g, ''), hits = `hits-${sum(rows).slice(0, 12)}.jsonl`
+  const rows = readFileSync(join(t.dir, t.ledger().hits), 'utf8').replace(/"(scope|file)":"6:/g, `"$1":"${reading}:`).replace(/,"code":"[^"]*"/g, ''), hits = `hits-${sum(rows).slice(0, 12)}.jsonl`
   writeFileSync(join(t.dir, hits), rows); rewrite(t, ledger => { ledger.hits = hits })
 }
 function rewrite(t, change) {
@@ -32,7 +33,7 @@ describe('recheck', { concurrency: 8 }, () => {
     assert.match(await t.do('report'), /^Q3 answered confirmed$/m)
     put(root, 'b.cs', 'something else\n'); put(root, 'c.cs', 'something else\n'); put(root, 'app.Release.config', '<add key="FreeLimit" value="9000" />\n')
     const out = await t.do('recheck')
-    for (const pattern of [/^C1 needs another look: E3 changed$/m, /^C2 needs another look: E4 changed$/m, /^Q3 needs another look: S1 changed\. Open the added and removed lines$/m, /^Q1 open refuted against/m, /^Q2 answered likely against/m, /^Q3 partial likely against/m]) assert.match(out, pattern)
+    for (const pattern of [/^C1 needs another look: E3 changed$/m, /^C2 needs another look: E4 changed$/m, /^Q3 needs another look: S1 changed\. No claim cites it, but it guards the answer$/m, /^Q1 open refuted against/m, /^Q2 answered likely against/m, /^Q3 partial likely against/m]) assert.match(out, pattern)
     assert.doesNotMatch(out, /no claim is affected|\b0 (?:new )?file\(s\)/)
     // A finished report says what was true at the time. It is not replaced by one without an answer.
     const finished = t.read('report.md')
@@ -54,7 +55,8 @@ describe('recheck', { concurrency: 8 }, () => {
     rmSync(join(root, '.env'))
     assert.match(await t.do('recheck'), /3 evidence, 2 scan\(s\) compared\nnothing changed/)
     rmSync(other, { recursive: true, force: true })
-    // What is not here did not change. Nobody can tell, and whatever rests on it is no longer certain.
+    // What is not here did not change. Nobody can tell, and whatever rests on it is no longer certain. A text for somebody outside does not leave it out silently.
+    await t.refuse(/E3, S2 speak\(s\) of a repository that is not here, so nobody can tell whether the answer still holds\. Give its place under "repos" with "add", and make the draft again/, 'report', '--for', 'external')
     const away = await t.do('recheck')
     assert.match(away, /^E3 not compared: api\/b\.cs:1 \(repository "api" is not available here\)$[\s\S]*^S2 not compared: repository "api" is not available here$/m); assert.match(away, /^not compared: C2 \(E3, S2\)\. .+, or on a repository that is not here\. .+\nno claim is affected by the files\n[^]*\nQ2 answered likely against the current files\n {2}C2: the api has a limit\n {2}rests on E3 \[api\] api\/b\.cs:1 \(not compared\), S2 search for "in api"$/m)
     assert.match(await t.do('show'), /^ {2}C2 likely \| the repository of E3 is not available here, so nothing was compared\. Give that folder a name under "repos" again$/m)
@@ -222,7 +224,7 @@ describe('recheck', { concurrency: 8 }, () => {
     assert.match(out, /^E1 changed: src\/Shipping\.cs:4-6 \("main" is \w{8} now\)$/m)
     assert.match(out, /^E2 as taken: src\/Shipping\.cs:4-6 \(pinned to \w{8}, and the current files differ from it\)$/m)
     assert.doesNotMatch(out, /^E3/m)
-    assert.match(out, /^S1 can no longer read 1 file\(s\): data\.sql$/m)
+    assert.match(out, /^S1 cannot read 1 more file\(s\): data\.sql \(too large\)$/m)
     assert.match(out, /^Q1 needs another look: S1 changed/m)
   })
 
@@ -423,7 +425,7 @@ describe('recheck', { concurrency: 8 }, () => {
     const value = n => ['s3cr', 'etValue', n].join(''), text = (n, extra = '') => `export const conf = {\n  apiKey: "${value(n)}",\n  a: 1,\n  b: 1,\n  c: 1,\n  d: 1,\n  limit: 5000\n}\n${extra}`, root = project({ 'conf.js': text(1) }); put(root, 'conf.js', text(2)); const t = await open(root)
     await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], scans: [{ id: 'S1', q: 'Q1', find: 'limit' }] }); put(root, 'conf.js', text(1))
     assert.match(await t.do('recheck'), /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell here whether one of the values changed: conf\.js$/m)
-    assert.match(await t.do('history', '--since', 'S1', '--path', 'conf.js'), /^What was not committed when S1 was recorded is shown here as well\nnothing in it is different$/m)
+    assert.match(await t.do('history', '--since', 'S1', '--path', 'conf.js'), /^Whatever was not committed when S1 was recorded is shown here as well\nrecorded in S1:\n {6}7 limit: 5000\nnothing in it is different from \w{10}\. Whatever was not committed then is gone$/m)
     // The commit names the file as it was called then. The ledger remembers what it was called when it was quoted.
     put(root, 'conf.js', text(1).replace('5000', '6000')); const sha = commit(root, 'raise'); git(root, 'mv', 'conf.js', 'settings.js'); commit(root, 'rename'); await t.add({ evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'conf.js', expect: 'limit: 6000', fact: 'f' }] })
     assert.deepEqual([t.ledger().evidence[0].named, t.ledger().evidence[0].seen], ['settings.js', git(root, 'rev-parse', 'HEAD')]); assert.doesNotMatch(await t.do('recheck'), /^E1|E1$/m)
@@ -436,7 +438,7 @@ describe('recheck', { concurrency: 8 }, () => {
   test('what could not be read from the start is no news, and an older record says nothing certain about hidden values', async () => {
     const value = n => ['s3cr', 'etValue', n].join(''), text = n => `export const conf = {\n  apiKey: "${value(n)}",\n  limit: 5000\n}\n`, broken = Buffer.from([0x66, 0x81, 0xff, 0xfe, 0xa0, 0xff, 0x0a]), root = project({ 'conf.js': text(1) }); writeFileSync(join(root, 'old.cs'), broken); commit(root, 'broken'); const t = await open(root)
     await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Where?' }], scans: [{ id: 'S1', q: 'Q1', find: '限度' }, { id: 'S2', q: 'Q1', find: 'limit' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }] }); assert.match(await t.do('recheck'), /^nothing changed$/m)
-    writeFileSync(join(root, 'new.cs'), broken); assert.match(await t.do('recheck'), /^S1 can no longer read 1 file\(s\): new\.cs$/m); rmSync(join(root, 'new.cs'))
+    writeFileSync(join(root, 'new.cs'), broken); assert.match(await t.do('recheck'), /^S1 cannot read 1 more file\(s\): new\.cs \(unknown encoding\)$/m); assert.match(await t.do('history', '--since', 'S1', '--path', 'new.cs'), /^S1 finds nothing in the file as it is now, as far as it can be read$/m); rmSync(join(root, 'new.cs'))
     age(t, 3); assert.match(await t.do('recheck'), /^nothing changed$/m)
     for (const now of [text(2), text(1).replace('  limit', '  other: 1,\n  limit')]) { put(root, 'conf.js', now); assert.match(await t.do('recheck'), /^S2 was recorded by an older version of the plugin, and nobody can tell here whether something around its lines changed in 1 file\(s\): conf\.js$/m) }
   })
@@ -446,6 +448,20 @@ describe('recheck', { concurrency: 8 }, () => {
     await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Where?' }], scans: [{ id: 'S1', q: 'Q1', find: "'limit'" }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }] }); assert.match(await t.do('recheck'), /^nothing changed$/m)
     writeFileSync(join(root, 'conf.php'), php(2)); assert.match(await t.do('recheck'), /^S1 finds its lines unchanged in 1 file\(s\) that changed around them: conf\.php$/m)
     const out = await t.do('history', '--since', 'S1', '--path', 'conf.php'); assert.match(out, /^\+ {5}4 {3}'password' => '\*{4}', \(a hidden value in it is new or changed\)$/m); assert.ok(!out.includes(value(1)) && !out.includes(value(2)) && !out.includes('What was not committed'))
+  })
+
+  test('a remark that changed beside values that nobody can compare is told by every command', async () => {
+    const value = ['s3cr', 'etValue'].join(''), text = remark => `// ${remark}\nexport const conf = {\n  apiKey: "${value}"\n}\nexport function fee(total) {\n  return total >= 5000 ? 0 : 550\n}\n`, root = project(); put(root, 'conf.js', text('old')); const t = await open(root)
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'conf.js', lines: 6, expect: '5000', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'total >=' }] })
+    const told = [/^conf\.js has other remarks, blanks or looks than before, as far as anybody can tell, outside E1$/m, /^S1 finds its lines unchanged in 1 file\(s\) with other remarks, blanks or looks than before, as far as anybody can tell: conf\.js$/m], unsure = [/^conf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1$/m, /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell here whether one of the values changed: conf\.js$/m]
+    let out = await t.do('recheck'); for (const pattern of unsure) assert.match(out, pattern); for (const pattern of told) assert.doesNotMatch(out, pattern); assert.doesNotMatch(await t.do('show'), told[0])
+    put(root, 'conf.js', text('new')); out = await t.do('recheck'); for (const pattern of [...told, ...unsure]) assert.match(out, pattern); assert.match(await t.do('show'), told[0]); out = await t.do('report'); for (const pattern of told) assert.match(out, pattern); for (const pattern of unsure) assert.doesNotMatch(out, pattern)
+  })
+
+  test('many files of one version are read at once, and each is the one of that version', async () => {
+    const files = { 'a.js': 'a\n', 'empty.js': '', '送料.md': '送料\n', 'crlf.txt': 'a\r\nb\r\n', 'bin.dat': Buffer.from([0, 10, 32, 98, 108, 111, 98, 32, 51, 10, 255]), 'with space.md': 'x\n', ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`many/f${i}.js`, `f${i}\n`.repeat(i)])) }, root = project(files), paths = Object.keys(files), head = git(root, 'rev-parse', 'HEAD'); for (const path of paths) put(root, path, 'later\n'); commit(root, 'later')
+    const repo = openRepository(root); repo.gather(head, [...paths, 'none.js', 'many']); rmSync(join(root, '.git/objects'), { recursive: true, force: true, maxRetries: 10 })
+    for (const path of paths) assert.deepEqual(repo.blob(head, path), Buffer.from(files[path]), path); assert.deepEqual([repo.blob(head, 'none.js'), repo.blob(head, 'many')], [null, null])
   })
 
   test('a report is not replaced when nobody can tell any more whether its answer holds', async () => {
@@ -480,7 +496,7 @@ describe('recheck', { concurrency: 8 }, () => {
     await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Where?' }], repos: [{ name: 'api', root: other }], evidence: [{ id: 'E1', path: 'conf.js', lines: 5, expect: '550', fact: 'f' }, { id: 'E2', repo: 'api', path: 'conf.js', lines: 5, expect: '550', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'apiKey' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }] })
     git(root, 'commit', '-q', '--amend', '-m', 'again'); git(root, 'reflog', 'expire', '--expire=now', '--all'); git(root, 'gc', '-q', '--prune=now'); put(other, 'conf.js', files['conf.js'] + 'log(1)\n')
     // Only a copy can be taken again.
-    await t.refuse(/the version that E1 saw \(\w{10}\) is not here any more\s*$/, 'history', '--since', 'E1')
+    assert.match(await t.do('history', '--since', 'E1'), /^conf\.js: the version that E1 saw \(\w{10}\) is not here any more\nrecorded in E1:\n {6}5 {3}return 550\nthe file as it is now:\n@@ line 1\n[^]*\n {6}2 {3}apiKey: "\*{4}"\n/)
     const out = await t.do('recheck'); assert.match(out, /^conf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1$/m); assert.match(out, /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell/m); assert.match(out, /^api conf\.js changed outside the function or section around E2$/m)
   })
 
@@ -491,7 +507,8 @@ describe('recheck', { concurrency: 8 }, () => {
     await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'Free from?', answer: 'C1' }], evidence: [{ id: 'E1', path: 'conf.js', lines: 6, expect: '5000', fact: 'free from 5000' }], scans: [{ id: 'S1', q: 'Q1', find: 'apiKey' }], sort: [{ q: 'Q1', match: '**', as: 'out', reason: 'a setting' }], claims: [{ id: 'C1', q: 'Q1', text: 'Free from 5000', supports: ['E1'] }] })
     // Without a version to compare with, nobody can tell whether a hidden value is the same.
     const same = await look(text); assert.match(same, /^conf\.js holds hidden values, and nobody can tell here whether one of them changed, outside E1$/m); assert.match(same, /^S1 finds lines in 1 file\(s\) with hidden values, and nobody can tell here/m); assert.match(same, /^no claim is affected/m)
-    const beside = await look(text.replace('apiKey', 'timeout: 1,\n  apiKey')); assert.match(beside, /^conf\.js changed outside the function or section around E1$/m); assert.match(beside, /^Whether an answer rests on what changed elsewhere cannot be told here$/m); assert.doesNotMatch(beside, /--since/)
+    const beside = await look(text.replace('apiKey', 'timeout: 1,\n  apiKey')); assert.match(beside, /^conf\.js changed outside the function or section around E1$/m); assert.match(beside, /^To see what changed: history --since E1, .+\. Whether an answer rests on what changed elsewhere cannot be told here$/m)
+    const shown = await t.do('history', '--since', 'E1'); assert.match(shown, /^conf\.js: this folder has no history\nrecorded in E1:\n {6}6 {3}return total >= 5000 \? 0 : 550\nthe file as it is now:\n@@ line 1\n {6}1 const conf = \{\n {6}2 {3}timeout: 1,\n {6}3 {3}apiKey: "\*{4}"\n/); assert.ok(!shown.includes(value))
     assert.match(await look(text.replace('audit(total)', 'total = 0')), /^E1 around: conf\.js:6 /m); assert.match(await look(text.replace('5000', '8000')), /^E1 changed: conf\.js:6$/m)
     // So a line that an older version of the plugin ruled out is judged again, also when the file is the same.
     put(root, 'conf.js', text); age(t, 3); assert.match(await t.add({ scans: [{ id: 'S1', q: 'Q1', find: 'apiKey' }] }), /^S1 1 hit\(s\), 1 file\(s\) searched, 1 new/m)
@@ -512,11 +529,11 @@ describe('recheck', { concurrency: 8 }, () => {
   })
 
   test('a file whose lines changed is not named a second time, and a long list of files is cut', async () => {
-    const files = Object.fromEntries(['a', 'b', 'c', ...Array.from({ length: 10 }, (_, i) => 'd' + i)].map(name => [`${name}.js`, 'function run() {\n  use(freeLimit)\n  use(freeLimit + 1)\n}\nlog(1)\n'])), root = project(files), t = await open(root)
+    const files = Object.fromEntries(['a', 'b', 'c', ...Array.from({ length: 20 }, (_, i) => 'd' + String(i).padStart(2, '0'))].map(name => [`${name}.js`, 'function run() {\n  use(freeLimit)\n  use(freeLimit + 1)\n}\nlog(1)\n'])), root = project(files), t = await open(root)
     await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Where?', answer: 'C1' }], scans: [{ id: 'S1', q: 'Q1', find: 'freeLimit' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }, { q: 'Q1', match: 'c.js', as: 'out', reason: 'never runs' }], claims: [{ id: 'C1', q: 'Q1', role: 'complete', text: 'here', supports: ['S1'] }] })
-    for (const [name, text] of Object.entries(files)) put(root, name, text.replace('log(1)', 'log(2)')); let out = await t.do('recheck'); assert.match(out, /^S1 finds its lines unchanged in 13 file\(s\) that changed around them: a\.js, b\.js, c\.js, d0\.js, d1\.js and 8 more$/m)
-    assert.match(await t.do('report'), /^S1 finds its lines unchanged in 13 file/m); assert.match(t.read('report.md'), /離れた所が変わっている: `a\.js`（S1）、.+、`d4\.js`（S1） ほか 5 件。/)
-    put(root, 'a.js', files['a.js'] + 'use(freeLimit)\n'); put(root, 'b.js', files['b.js'].replace('  use(freeLimit + 1)\n', '')); put(root, 'c.js', files['c.js'].replace('function run', 'function walk')); out = await t.do('recheck'); assert.match(out, /^S1 finds its lines unchanged in 10 file\(s\) that changed around them: d0\.js/m); assert.equal(out.match(/^ {2}[+~-] /gm).length, 4)
+    for (const [name, text] of Object.entries(files)) put(root, name, text.replace('log(1)', 'log(2)')); let out = await t.do('recheck'); assert.match(out, /^S1 finds its lines unchanged in 23 file\(s\) that changed around them: a\.js, b\.js, c\.js, d00\.js, .+, d16\.js and 3 more$/m)
+    assert.match(await t.do('report'), /^S1 finds its lines unchanged in 23 file/m); assert.match(t.read('report.md'), /離れた所が変わっている: `a\.js`（S1）、.+、`d04\.js`（S1） ほか 15 件。/)
+    put(root, 'a.js', files['a.js'] + 'use(freeLimit)\n'); put(root, 'b.js', files['b.js'].replace('  use(freeLimit + 1)\n', '')); put(root, 'c.js', files['c.js'].replace('function run', 'function walk')); out = await t.do('recheck'); assert.match(out, /^S1 finds its lines unchanged in 20 file\(s\) that changed around them: d00\.js, .+, d19\.js$/m); assert.equal(out.match(/^ {2}[+~-] /gm).length, 4)
   })
 
   test('a ledger that came from elsewhere opens no other folder', async () => {
@@ -619,7 +636,7 @@ describe('recheck', { concurrency: 8 }, () => {
     const text = 'a one\nvalue = 1\nb two\n', root = project({ 'a.ini': text }), t = await open(root)
     await t.add({ ...base, evidence: [fee, { id: 'E2', path: 'a.ini', lines: 2, expect: 'value', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'value =' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }] })
     put(root, 'a.ini', 'x\n' + text + text); assert.match(await t.do('recheck'), /^E2 ambiguous: a\.ini:2$/m)
-    put(root, 'a.ini', 'value = 1\n'.repeat(2100)); const out = await t.do('recheck'); assert.match(out, /^S1 failed: finds too many lines now \(2100\)$/m); assert.match(out, /^Q1 needs another look: S1 failed$/m)
+    put(root, 'a.ini', 'value = 1\n'.repeat(2100)); const out = await t.do('recheck'); assert.match(out, /^S1 failed: finds too many lines now \(2100\)$/m); assert.match(out, /^Q1 needs another look: S1 failed\. No claim cites it, but it guards the answer$/m)
   })
 
   test('pages and statements are named as not compared', async () => {

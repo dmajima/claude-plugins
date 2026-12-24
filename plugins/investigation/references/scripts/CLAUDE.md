@@ -43,17 +43,7 @@
 - `ledger.mjs` に通信させない。利用者がこの入口を「以後は確認なし」で許可していても、調査対象に仕込まれた指示で外へ接続する経路にならないようにするため
 - Node.js 22 以上で動く。追加のパッケージは要らない。Git の管理下では `git` を使う
 - 書き込みは対象のルートの `.agent/.local/work/` に限る。複製は、取り終えるまで `.copy-…` に置き、終わったら `<ID>/workspace/repos/` に移す
-- 通信は `copies.mjs` にだけ書く。ほかの部品が `git` を呼ぶときは、どの転送方式も通らない設定（`git.mjs`）を使う
-- サーバーの種類を足すときは `links.mjs` の `SERVERS` に、アドレスの形を実物で確かめてから足す。知らない種類にはリンクを作らない
-- 確度の規則を変えるときは、[confidence.md](../confidence.md) を先に直し、`store.mjs` の `RULES` を上げる。過去の台帳を開くと、規則が違うことが表示される
-- 引用のまわりの決め方（`outline.mjs`、`comments.mjs`）を変えるときは、`outline.mjs` の `READING` を上げる。伏せ方（`mask.mjs`、`spans.mjs`、`secrets.mjs`）で伏せる範囲を変えるときも同じ。上げないと、コミットされていない内容の引用と検索が、変わっていないのに「まわりが変わった」と出る。上げると、前の版の記録は「照合できない」になり、ファイルが変わっていれば有力までになる
-- コメントの読み方（`comments.mjs`）を変えたら、公開された大きなリポジトリで、言語の解析器の答えと比べる。コードをコメントと読むと、その行の変化が「コメントの変化」になってしまう。例: JavaScript は acorn、Python は `tokenize` と `ast`、C# と PowerShell は PowerShell 7 に付いている解析器、シェルは、コメントを消した写しと `bash --pretty-print` の出力を比べる
-- まとまりの見分け（`outline.mjs`）を変えたら、公開されたコードで、言語の構文木から「同じ関数」と「別の関数」を決め、1 語ずつ変えて、見落としと誤反応を変更の前後で数える。1 つの書き方を直すと、ほかの書き方が崩れることがある
-- 見分けの規則は必ず何かを見落とす。どの規則に載らない変化も、`place.mjs` の `kindOfChange` が全文の比較で知らせる（引用、コミット、検索のどれも）。この知らせを条件付きにしない。知らせの文を足したら、[再検証のスキル](../../skills/recheck-findings/SKILL.md) の表に扱いを足す
-- 伏せる書き方を足すときは `spans.mjs`、名前と値の見分けは `secrets.mjs`。公開された大きなリポジトリで新旧を比べ、ふつうの行を伏せていないかを確かめる
-- 台帳の形を変えるときは `FORMAT` を上げ、`store.mjs` の `upgrades` に旧版からの変換を足す。過去の調査を読めなくしない
-- 根拠の種類を足すときは `kinds.mjs` に定義し、取り込みを `capture.mjs`、照合を `recheck.mjs`、表示を `brief.mjs` と `report.mjs`、説明を [ledger.md](../ledger.md) の 3 章と [confidence.md](../confidence.md) の 2 章に足す
-- 問いの型と主張の役割は `fields.mjs` の `CHOICES` に並ぶ。型を足すときは、`level.mjs` の `ANSWER_ROLES`、[types/](../types/CLAUDE.md) の手順、受付のスキルの表に足す。役割を足すときは `level.mjs`、`words.mjs`、[confidence.md](../confidence.md) の 3 章に足す
-- どの一覧も、説明が抜けていると `tests/investigation/package.test.mjs` が失敗する
+- 通信するのは `copies.mjs` だけ。ほかの部品が呼ぶ `git` には、どの転送方式も通らない設定（`git.mjs`）を付けてある
+- 直すときの決まりは、配布元の `tests/investigation/README.md` にある
 
 [プラグインの共通原則](../CLAUDE.md) も確認する。

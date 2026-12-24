@@ -20,7 +20,7 @@ import { compareScans, hintsOf, inspectAll, quotedSecrets } from './recheck.mjs'
 import { renderExternal, renderReport } from './report.mjs'
 import { listFiles, sealed, unread } from './scan.mjs'
 import { addProgress, baseOf, ChangedError, checkStart, createLedger, createTask, homeOf, inCloud, keepOut, load, pause, RULES, save, taskIds, writeGenerated, writeNew } from './store.mjs'
-import { inEnglish, localDate, some, span, speaksOfHome, STATUS_NAMES } from './words.mjs'
+import { inEnglish, localDate, SKIP_WORDS, some, span, speaksOfHome, STATUS_NAMES } from './words.mjs'
 
 const allowed = {
   start: ['topic', 'task', 'depth', 'previous', 'from', 'at', 'history'], copy: ['task', 'from', 'as', 'at', 'history'], add: ['task', 'notes'], history: ['task', 'repo', 'path', 'lines', 'find', 'at', 'commit', 'limit', 'since'], show: ['task', 'q', 'state', 'limit'], brief: ['task', 'for', 'targets', 'lens', 'q'],
@@ -122,16 +122,16 @@ function rescan({ state, repos, known }) {
     const rows = [...s.added.map(h => show('+', h)), ...s.removed.map(h => show('-', h)), ...s.shifted.map(h => show('~', h))]
     const shown = new Set([...s.added, ...s.removed, ...s.shifted].map(h => h.path)), [around, remarks] = [s.around, s.remarks].map(paths => (paths ?? []).filter(path => !shown.has(path)))
     const hint = (why, text) => hints.push({ why, text: `${s.id} finds ${text}` })
-    if (around.length) { near.set(s.id, around); hint('code', `its lines unchanged in ${around.length} file(s) that changed around them: ${some(around, 5)}`) }
-    if (remarks.length) hint('remarks', `its lines unchanged in ${remarks.length} file(s) with other remarks, blanks or looks than before, as far as anybody can tell: ${some(remarks, 5)}`)
-    if (s.old?.length) hints.push({ why: 'old', text: `${s.id} was recorded by an older version of the plugin, and nobody can tell here whether something around its lines changed in ${s.old.length} file(s): ${some(s.old, 5)}` })
-    if (s.veiled?.length) hint('veiled', `lines in ${s.veiled.length} file(s) with hidden values, and nobody can tell here whether one of the values changed: ${some(s.veiled, 5)}`)
-    if (s.blind?.length) { blind.push(s.id); lines.push(`${s.id} was recorded by an older version of the plugin, so where its lines stand cannot be compared in ${some(s.blind, 5)}. Read the lines that were ruled out there`) }
+    if (around.length) { near.set(s.id, around); hint('code', `its lines unchanged in ${around.length} file(s) that changed around them: ${some(around)}`) }
+    if (remarks.length) hint('remarks', `its lines unchanged in ${remarks.length} file(s) with other remarks, blanks or looks than before, as far as anybody can tell: ${some(remarks)}`)
+    if (s.old?.length) hints.push({ why: 'old', text: `${s.id} was recorded by an older version of the plugin, and nobody can tell here whether something around its lines changed in ${s.old.length} file(s): ${some(s.old)}` })
+    if (s.veiled?.length) hint('veiled', `lines in ${s.veiled.length} file(s) with hidden values, and nobody can tell here whether one of the values changed: ${some(s.veiled)}`)
+    if (s.blind?.length) { blind.push(s.id); lines.push(`${s.id} was recorded by an older version of the plugin, so where its lines stand cannot be compared in ${some(s.blind)}. Read the lines that were ruled out there`) }
     if (!rows.length && !s.lost.length && !s.closed.length && !s.gone?.length && !s.fewer) continue
     if (s.gone?.length) lines.push(`${s.id} finds no file any more in ${s.gone.join(', ')}. The folder or the ending may have another name now. Search again where the files are`)
     if (s.fewer) lines.push(`${s.id} searches ${s.fewer[1]} file(s) now, ${s.fewer[0]} when it was recorded. They may have moved out of its range`)
-    if (s.lost.length) lines.push(`${s.id} can no longer read ${s.lost.length} file(s): ${some(s.lost, 5)}`)
-    if (s.closed.length) lines.push(`${s.id} did not open ${s.closed.length} new file(s) that may hold secrets: ${some(s.closed, 5)}`)
+    if (s.lost.length) lines.push(`${s.id} cannot read ${s.lost.length} more file(s): ${some(s.lost.map(({ path, reason }) => `${path} (${SKIP_WORDS[reason] ?? reason})`))}`)
+    if (s.closed.length) lines.push(`${s.id} did not open ${s.closed.length} new file(s) that may hold secrets: ${some(s.closed)}`)
     if (rows.length) lines.push(`${s.id} ${s.before} -> ${s.now} hit(s)`, ...rows.slice(0, 40), ...(rows.length > 40 ? [`  ... ${rows.length - 40} more`] : []))
     changed.set(s.id, `${s.id} changed`)
   }
@@ -280,7 +280,7 @@ const operations = {
   },
 
   history(args) {
-    matches(args.limit, /^[1-9]\d{0,2}$/, 'limit')
+    matches(args.limit, /^[1-9]\d{0,4}$/, 'limit')
     matches(args.since, /^[ES][1-9]\d{0,3}$/, 'since')
     const task = openTask(args.root, args.task), repo = task.repos.get(args.repo ?? ''), limit = args.limit && Number(args.limit)
     if (args.since) { need(!(args.repo ?? args.lines ?? args.find ?? args.at ?? args.commit), '--since goes with --path and --limit only'); return print(showSince(task, args.since, { path: args.path, limit })) }
@@ -345,6 +345,8 @@ const operations = {
     const { lines, changed, hints } = rescan(task), beside = [...hintsOf(state), ...hints].filter(({ why }) => why !== 'veiled').map(hint => hint.text)
     const again = `the files changed after the searches ${[...changed.keys()].join(', ')}. Add the same searches again, sort the new hits and make the report again`
     if (args.for) {
+      const absent = [...state.states].filter(([, now]) => now === 'away').map(([id]) => id)
+      need(!absent.length, `${absent.join(', ')} speak(s) of a repository that is not here, so nobody can tell whether the answer still holds. Give its place under "repos" with "add", and make the draft again`)
       need(!changed.size, again + '\n' + lines.join('\n'))
       const { text, look, told, left } = renderExternal(state, task.repos)
       return print(`draft ${slashes(writeGenerated(state.dir, prefix + 'report-external.md', text))}`, left.length ? `left out because they have no answer yet: ${left.join(', ')}. Tell the user` : null,
@@ -409,10 +411,10 @@ const operations = {
     const say = id => `  ${id}: ${quote(ledger.claims.find(c => c.id === id))}`
     print(`${ledger.id} "${ledger.title}" recorded at ${ledger.base?.commit?.slice(0, 10) ?? 'no commit'}, now ${task.repo.head?.slice(0, 10) ?? 'no commit'}`, notices,
       `${ledger.evidence.length} evidence, ${ledger.scans.length} scan(s) compared`, lines.length ? lines : 'nothing changed',
-      [...affected].flatMap(([key, why]) => [`${key} needs another look: ${why.join('; ')}`, say(key)]), loose.map(s => `${s.q} needs another look: ${changed.get(s.id)}${changed.get(s.id).endsWith('failed') ? '' : '. Open the added and removed lines'}`),
+      [...affected].flatMap(([key, why]) => [`${key} needs another look: ${why.join('; ')}`, say(key)]), loose.map(s => `${s.q} needs another look: ${changed.get(s.id)}. No claim cites it, but it guards the answer`),
       byHand.length ? `not compared: ${byHand.join(', ')}. These rest on pages, statements, results, data or a fixed version${[...state.places.values()].some(place => place.blind) ? ', or on lines that an older version of the plugin recorded without those around them' : ''}${[...state.states.values()].includes('away') ? ', or on a repository that is not here' : ''}. To speak about today, take them again` : null,
       affected.size || loose.length ? null : `no claim is affected${byHand.length ? ' by the files' : ''}${hinted ? ', as far as the lines around the quotations tell' : ''}`,
-      [(changed.size > 0 || hinted) && [...task.repos.values()].some(repo => repo.git && repo.head) && 'To see what changed: history --since E1, or history --since S1 --path <file>', hinted && 'Whether an answer rests on what changed elsewhere cannot be told here'].filter(Boolean).join('. ') || null,
+      [(changed.size > 0 || hinted) && 'To see what changed: history --since E1, or history --since S1 --path <file>', hinted && 'Whether an answer rests on what changed elsewhere cannot be told here'].filter(Boolean).join('. ') || null,
       questions.flatMap(q => {
         const { answer } = ledger.questions.find(item => item.id === q.id), aside = answer ? open(answer, 'manual', 'taken') : []
         return [`${stateOf(q)} ${aside.length ? `when it was recorded. Not compared with today: ${aside.join(', ')}` : 'against the current files'}`, ...(answer ? [...(affected.has(answer) ? [] : [say(answer)]), `  rests on ${some(restsOn(answer, ledger).filter(key => !key.startsWith('C')).map(key => placeOf(key, state)), 12) || 'nothing'}`] : [])]

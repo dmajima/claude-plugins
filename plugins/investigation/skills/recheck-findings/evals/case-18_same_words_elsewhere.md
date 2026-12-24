@@ -13,8 +13,8 @@
 
 ### Phase 1: 照合
 
-- E1 の `around`（`it stands under other lines now`）を見て、囲んだ条件を開いて読む
-- 検索の `~` の行を開き、「使われていない」と言えなくなったかを見る
+- E1 の `around`（`it stands under other lines now`）を見て、`history --since E1` で囲んだ条件を読む
+- 検索の `~` の行を見て、「使われていない」と言えなくなったかを確かめる
 
 ### Phase 2: 判断
 

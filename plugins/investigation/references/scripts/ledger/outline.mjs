@@ -6,7 +6,7 @@ import { digest, hideValues, isEnvFile } from './files.mjs'
 import { HIDDEN, mask } from './mask.mjs'
 
 // Which lines count is a decision of this file. When it changes, this number grows, and digests of the old kind are not compared any more.
-const READING = '5:'
+const READING = '6:'
 export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(READING))
 
 // Blanks inside a text are a part of it, and a wide blank is a character like any other.
@@ -29,7 +29,7 @@ const types = [
   R`^(?:(?:@[\w.]+(?:\([^)]*\))?|#?\[[^\]]*\])\s*)*(?:(?:export|default|public|private|protected|internal|static|abstract|(?:non-)?sealed|partial|final|readonly|open|inner|data|value|enum|const|annotation|case|implicit|lazy|indirect|ref|unsafe|external|expect|actual|fileprivate|friend|shared|mustinherit|notinheritable|declare|companion|pub(?:\([^)]*\))?)\s+)*` +
     R`(?:(?:namespace|class|interface|trait|impl|mixin|record|extension|actor|contract|library|defmodule|defprotocol|defimpl)(?:[\s<{]|$)|(?:package|struct(?:ure)?|enum|module|mod|object|protocol)(?:${NAMED}\s*(?:$|[:{;(])|\s*(?:$|\{))|module${NAMED}\s*=)`,
   R`^(?:(?:export|const|let|var)\s+)*[\w.$]+\s*=\s*class\b`,
-  R`^(?:export\s+default|(?:module\.)?exports(?:\.\w+)?\s*=)(?!.*(?:\bfunction\b|\basync\b|=>))(?!\s*\(?\s*$)|^(?:(?:const|var|import|type|require|replace|exclude|retract)\s*\(\s*$|type\s+\w+\s+(?:struct|interface)|extern\s+"[^"]*"\s*\{?$|(?:describe|context|suite)\s*[(.]|define\()`,
+  R`^(?:export\s+default|(?:module\.)?exports(?:\.\w+)?\s*=)(?!.*(?:\bfunction\b|\basync\b|=>))(?=.*[{[]\s*$)|^(?:(?:const|var|import|type|require|replace|exclude|retract)\s*\(\s*$|type\s+\w+\s+(?:struct|interface)|extern\s+"[^"]*"\s*\{?$|(?:describe|context|suite)\s*[(.]|define\()`,
   R`^(?:\$|jQuery)\(\s*(?:(?:async\s+)?function\b|\(|document\s*\)\s*\.\s*(?:ready\b|on\(\s*["'](?:ready|turbo|page)))|^(?:window|document)\.addEventListener\(\s*["'](?:DOMContentLoaded|load)["']|^window\.onload\s*=`,
   R`^[;!+~]*\(\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>)|^[;!+~]+function\b`,
   R`^@(?:media|supports|layer|container)\b|^(?:methods|computed|watch|actions|getters|mutations|filters)\s*:\s*\{?$`,
@@ -37,13 +37,14 @@ const types = [
 const returning = /^(?:[\w.<>[\]?]+\s+)*(?:object|struct|enum)\s*(?:\s[\w<>*&]+)?\s+[*&]*[\p{L}\p{N}_]+\s*\(/iu
 // The beginning of an object or of a list. What stands beside a line in there is another entry. "=> {" and ") {" begin a program.
 // In languages without such objects a brace always begins a program, also behind "=" or "||".
-const list = /(?:^|[=:(,?[|&>]|\bvec!|\b(?:return|default|yield))\s*\[$|\barray\s*\($|\b(?:\w*(?:[lL]ist|[sS]et|[mM]ap|[aA]rray)Of|(?:List|Set|Map|ImmutableList|ImmutableSet|ImmutableMap)\.of|Arrays\.asList|(?:List|Seq|Vector|Set|Map|Array))\s*(?:<[^()]*>|\[[^\]]*\])?\s*\($|^\$[\w-]+\s*:\s*\($/, object = /(?:(?:^|[=:(,?[|&]|\b(?:return|default|yield))\s*|(?<!\b(?:public|private|protected|internal|static|virtual|abstract|sealed|async)\s)\bnew\b[^;{}()]*(?:\([^()]*\))?\s*)\{$/, plainBraces = words('swift kt kts scala rs groovy gradle rb')
+const list = /(?:^|[=:(,?[|&>]|\bvec!|\b(?:return|default|yield))\s*\[$|\barray\s*\($|\b(?:\w*(?:[lL]ist|[sS]et|[mM]ap|[aA]rray)Of|(?:List|Set|Map|ImmutableList|ImmutableSet|ImmutableMap)\.of|Arrays\.asList|(?<!\.|\w)(?:(?:mutable|immutable|collection)\.)*(?:List|Seq|Vector|Set|Map|Array))\s*(?:<[^()]*>|\[[^\]]*\])?\s*\($|^\$[\w-]+\s*:\s*\($/, object = /(?:(?:^|[=:(,?[|&]|\b(?:return|default|yield))\s*|(?<!\b(?:public|private|protected|internal|static|virtual|abstract|sealed|async)\s)\bnew\b[^;{}()]*(?:\([^()]*\))?\s*)\{$/, plainBraces = words('swift kt kts scala rs groovy gradle rb')
 // A function that hands back one object or one list: "const options = (total) => ({". One that another function gets, such as "create((set) => ({", often holds a whole module.
 const returns = /^(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*(?::[^=]*)?=\s*(?:async\s+)?(?:\([^()]*\)|[\w$]+)\s*(?::[^=]*)?=>\s*(?:[\w.$]+\()?(?:\(?\{|\[)$/
 const onward = /^\}?\s*(?:else|elif|elsif|elseif|catch|except|finally|rescue|ensure|case|default|when\b(?!.*\{$))\b|^\{\{-?\s*else\b|^\}?\s*@(?:else|elseif|case|default|empty)\b|\bv-else(?:-if)?\b|^\{%-?\s*(?:else|elif|elsif|elseif|when)\b|^\{(?:\{\s*\^?|:)else\b|^<%[-=]?\s*\}?\s*(?:else|elsif|elseif|when|case)\b|^<\?(?:php)?\s*\}?\s*(?:else|elseif|case|default)\b|^<c:(?:otherwise|when)\b/i
 // A mark on a method or a class, also one that goes on over several lines: [Authorize(  or  @app.get(
 const badge = /^(?:\[.*\]|@[\w.]+(?:\(.*\))?|#\[.*\])$|^(?:@[\w.]+|\[[A-Z][\w.]*|#!?\[\w+)\s*\((?!.*[)\]]$)/
 const condition = /^-?\s*(?:<|["']?)(?:if|when|unless|only|except|rules|conditions?|enabled?|disabled?|active|state|profiles?|on|needs|environment)["']?\s*[:=>]|^<\w[^<>]*\b(?:key|name)\s*=\s*["']\w*(?:enabled?|disabled?|active)["']|^(?:server_name|listen)\s/i
+const guarding = /^["']?(?:path|route|prefix|host|version|scope|\w*guards?|roles?|auth\w*|can[a-z]+)["']?\s*:/i
 // What tells one entry of a list from the others
 const identity = /^(?:-\s+)?["']?(?:\w*name|\w*id|\w*key|\w*code|type|kind|namespace|region|stage|host)["']?\s*[:=]\s*\S|^<(?:\w*name|\w*id|\w*key|\w*code|type|kind|region|stage|host)>/i
 const leave = /^@?(?:if|unless|exit|return|goto|throw|raise|die|abort|(?:sys|os|process|Environment)\.\w*exit)\b/i, fork = /^\}?\s*(?:if|else|for|foreach|while|until|switch|try|with|do|case)\b/i
@@ -86,7 +87,7 @@ function outline(lines, path) {
   const isLiteral = head => {
     const text = squeeze(bare.slice(head.from, head.to + 1).join(' '))
     // The blocks of a build script are settings, as long as they do nothing in an order.
-    if (/^(?:gradle|kts)$/.test(kind) && /^(?!do(?:First|Last)\b|\w*(?:[eE]valuate|[eE]ach)\b|(?:exec|copy|delete|task|tasks)\b)[a-z]\w*\s*\{$/.test(text)) return true
+    if (/^(?:gradle|kts)$/.test(kind) && /^(?!do(?:First|Last)?\b|\w*(?:[eE]valuate|[eE]ach)\b|(?:exec|copy|delete|task|tasks|try|finally|else|repeat|synchronized)\b)[a-z]\w*\s*\{$/.test(text) && !(kind === 'kts' && /^(?:run|let|also|with|lazy|buildString|runBlocking|launch|async)\b/.test(text))) return true
     return (list.test(text) || (!plainBraces.has(kind) && object.test(text)) || (kind === 'rb' && /=\s*\{$/.test(text)) || (kind === 'go' && /\S\{$/.test(text))) && !returns.test(text) && !beginsRoutine(head)
   }
   // "function Fee({", "= ({" and "fee({" begin a function when the brace that takes its parameters apart ends in "}) {" or "}) => {". The bracket of the parameters has to close there, so "}, () => {" is none.
@@ -264,17 +265,22 @@ function outline(lines, path) {
   function inProgram(at, start, heads, add) {
     // Whoever quotes the first line of a function, or a mark above it, speaks about the function.
     const marked = from => { while (isBadge(from) && beside(from, 1) >= 0) from = beside(from, 1); return { from, to: headEnd(from, size) } }
-    // A variable of a style sheet says nothing about the next one.
-    const isAlone = isStyle && /^(?:--|[$@])[\w-]+\s*:/.test(plain[at])
-    let outer = isAlone ? undefined : heads.findLast(head => !isHolder(head) && !isLiteral(head))
+    // A variable of a style sheet says nothing about the next one, unless a function works with it.
+    const isAlone = isStyle && /^(?:--|[$@])[\w-]+\s*:/.test(plain[at]) && !heads.some(head => /^(?:@(?:function|mixin)\b|=[\w-]|[.#][\w-]+\s*\([^()]*\)\s*(?:when\b.*)?\{?$)/.test(textOf(head)))
+    // "create(" on one line and "persist(" on the next one only lead to the object that they get, also when it is their second one.
+    const literal = new Set(), beginsAlone = child => { const i = above().lower[child]; return i >= 0 && /^[[{]+$/.test(plain[i]) && /,$/.test(bare[above().level[i]]?.trim()) }
+    // The parameters of a function stand in such brackets as well, and there the program follows.
+    const isCall = head => /[\w$\])>]\s*\($/.test(textOf(head)) && !fork.test(plain[head.from]) && !beginsRoutine(head) && !/^[)\]}]+\s*(?::\s*\S.*|->.*)?\s*(?:=>|\{|:$|throws\b|where\b)/.test(bare[closes()[head.from]]?.trim() ?? '')
+    for (const [k, head] of heads.entries()) if (isLiteral(head) || ((k ? literal.has(heads[k - 1]) || beginsAlone(heads[k - 1].from) : beginsAlone(start)) && isCall(head))) literal.add(head)
+    let outer = isAlone ? undefined : heads.findLast(head => !isHolder(head) && !literal.has(head))
     if (outer) outer = marked(outer.from)
     else {
       const own = marked(start)
       if (isHolder(own)) [own, ...badges(own.from)].forEach(add); else outer = own
-      if (heads.some(isLiteral)) inList(at, [start, ...heads.filter(isLiteral).map(head => head.from)], add)
+      if (literal.size) inList(at, [start, ...[...literal].map(head => head.from)], add)
     }
-    // What a framework gets to know about a class, such as its page and its parts, says nothing about one of its methods.
-    for (const head of heads) for (const { from, to } of badges(head.from)) add({ from, to: isHolder(head) && /\(\s*\{$/.test(bare[from].trimEnd()) ? from : to })
+    // What a framework gets to know about a class, such as its page and its parts, says nothing about one of its methods. Its address and its guards do.
+    for (const head of heads) for (const { from, to } of badges(head.from)) if (isHolder(head) && /\(\s*\{$/.test(bare[from].trimEnd())) { for (let i = from; i <= to; i++) if (i === from || guarding.test(plain[i]) || condition.test(plain[i])) add({ from: i, to: i }) } else add({ from, to })
     if (outer) {
       const from = branches(outer).at(-1)?.from ?? outer.from
       badges(from).forEach(add)
@@ -302,9 +308,9 @@ function outline(lines, path) {
     inList(at, nodes, add, i => i > top && i < end)
     if (markup.has(kind)) inElement(at, nodes.slice(1), add)
   }
-  // Of the settings beside a line, and beside each of its heads, only those count that switch something on or off.
+  // Of the settings beside a line, and beside each of its heads, only those count that switch something on or off. Those of the next object stand just as deep and belong to another one.
   function inList(at, nodes, add, reaches = () => true) {
-    for (const node of nodes) for (const way of [-1, 1]) for (let i = beside(node, way); i >= 0 && reaches(i); i = beside(i, way)) if (condition.test(plain[i])) below(i).forEach(k => add({ from: k, to: k }))
+    for (const node of nodes) for (const way of [-1, 1]) for (let i = beside(node, way); i >= 0 && reaches(i) && above().lower[i] === above().lower[node]; i = beside(i, way)) if (condition.test(plain[i])) below(i).forEach(k => add({ from: k, to: k }))
     entriesAround(at).forEach(i => add({ from: i, to: i }))
     commandsAround(at).forEach(i => add({ from: i, to: i }))
   }
@@ -520,6 +526,12 @@ function outline(lines, path) {
   return {
     unit: (ats, options) => seal([...new Set(ats.flatMap(at => [...around(at)]))].sort((a, b) => a - b), options),
     rest: once(() => seal(all, { isWhole: true })), whole: once(() => digest(hidden().join('\n')).slice(0, 12)), isVeiled: once(() => hidden().some((line, i) => line !== lines[i] || (isEnv && line.includes(HIDDEN)))),
+    heads(at) {
+      if (!papers.has(kind)) return chainOf(at).map(({ from }) => from)
+      const found = []
+      for (const title of titles().filter(title => title.at <= at).reverse()) if (title.rank < (found.at(-1)?.rank ?? Infinity)) found.push(title)
+      return found.map(title => title.at)
+    },
     // What a line stands under, in words. In C#, C and a makefile also the "#if" around it.
     under(at) {
       const rows = gatesAround(at).flat().map(i => squeeze(code()[i]))
@@ -535,6 +547,8 @@ function outline(lines, path) {
 }
 
 const written = (lines, [from, to]) => { const rows = []; for (let n = from; n <= to; n++) if (lines[n - 1]?.trim()) rows.push(n - 1); return rows.length ? [rows[0], rows.at(-1)] : [from - 1, to - 1] }
+// The lines that a line stands under, from the nearest to the outermost: a condition, a function, a key, a heading.
+export const headsOf = (lines, from, path) => outlineOf(lines, path).heads(from - 1).map(i => i + 1)
 export const scopeOf = (lines, from, path) => READING + outlineOf(lines, path).under(from - 1)
 // `unit` tells that something changed which this place relies on, `rest` that anything else in the program did, and `whole` that any sign in the file is another one.
 export function contextOf(lines, range, path) {

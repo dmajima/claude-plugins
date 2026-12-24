@@ -11,10 +11,11 @@ export const ROLE_NAMES = { fact: '事実', cause: '原因', absent: '不在', c
 export const VERDICT_NAMES = { upheld: '支持', weakened: '言い過ぎ', refuted: '否定', undecided: '判断できず' }
 export const REVIEWER_NAMES = { 'claim-refuter': '反証の担当', 'source-researcher': '外部資料の担当', 'rival-analyst': '別の原因を挙げる担当' }
 export const SKIP_NAMES = { submodule: 'サブモジュール', link: 'リンク', sparse: '取り出していないファイル（sparse checkout）', closed: '開けないファイルやフォルダ', uncommitted: '複製元のフォルダにだけある、コミットされていない内容', ignored: 'Git の除外対象', generated: '生成物や道具のフォルダ', 'too-large': '5 MB 超', timeout: '時間切れ', binary: 'バイナリ', unreadable: '文字コード不明', damaged: '壊れた文字を含むファイル', pointer: 'Git LFS に置かれ、中身を取っていないファイル', twin: '大文字と小文字だけが違う名前があり、取り出せないファイル', own: 'この調査の道具自身のファイル', secret: '秘密情報のファイル' }
+export const SKIP_WORDS = { submodule: 'a submodule', link: 'a link', sparse: 'not checked out', closed: 'cannot be opened', uncommitted: 'only in the folder that was copied', ignored: 'ignored by Git', 'too-large': 'too large', timeout: 'no time left', binary: 'binary', unreadable: 'unknown encoding', damaged: 'partly unreadable', pointer: 'only a note about it is here, as Git LFS leaves it', twin: 'its name differs from another one only in upper and lower case' }
 
-// A long list says how much of it is not shown.
 // Does anything in it speak about the main repository?
 export const speaksOfHome = ledger => [...ledger.evidence, ...ledger.scans].some(item => !item.repo && ['file', 'commit', undefined].includes(item.kind))
+// A long list says how much of it is not shown.
 export const some = (list, most = 20) => list.slice(0, most).join(', ') + (list.length > most ? ` and ${list.length - most} more` : '')
 export const span = lines => lines[0] === lines[1] ? String(lines[0]) : lines.join('-')
 export const localDate = iso => { const d = new Date(iso); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-') }

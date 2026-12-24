@@ -47,15 +47,22 @@ test('every reason has wording in both languages', () => {
 })
 
 test('every line that the comparison can print is explained, in words that the script really uses', () => {
-  const skill = read('skills/recheck-findings/SKILL.md'), told = skill.slice(skill.indexOf('### 2.'), skill.indexOf('### 3.')), sources = all.filter(path => /\/ledger\/.*\.mjs$/.test(path)).map(read).join('\n')
+  const told = read('references/recheck.md'), sources = all.filter(path => /\/ledger\/.*\.mjs$/.test(path)).map(read).join('\n')
   const phrases = [...told.matchAll(/^\| ((?:`[^`]+` ?)+) \|/gm)].flatMap(([, cell]) => [...cell.matchAll(/`([^`]+)`/g)].map(([, text]) => text)), extra = [...told.matchAll(/^- `([^`]+)`:/gm)].map(([, text]) => text)
   assert.ok(phrases.length > 25 && extra.length > 3)
   for (const phrase of [...phrases, ...extra]) for (const part of phrase.split(/\b[A-Z]?\d\w*|…|"|^S1 finds /).map(text => text.replace(/^ *(?:finds )?| +$/g, '')).filter(text => text.length > 3)) assert.ok(sources.includes(part), `${phrase}: "${part}"`)
   // The other way round: the states, the hints and what is said about a search. A new one needs a row.
-  const kinds = ['spaces', 'moved', 'around', 'changed', 'missing', 'ambiguous', 'by hand', 'as taken', 'not compared', 'a line next to it changed', 'a hidden value', 'its hidden part cannot be compared', 'an older version of the plugin recorded it', 'not in the current history', 'needs another look',
-    'changed outside the function', 'other remarks, blanks or looks', 'another hidden value', 'nobody can tell here whether one of']
+  const kinds = ['same', 'spaces', 'moved', 'around', 'changed', 'missing', 'ambiguous', 'by hand', 'as taken', 'not compared', 'a line next to it changed', 'a hidden value', 'its hidden part cannot be compared', 'an older version of the plugin recorded it', 'not in the current history', 'its commit is not in the current history, but the change is in the file', 'needs another look',
+    'changed outside the function', 'other remarks, blanks or looks', 'another hidden value', 'nobody can tell here whether one of', 'pinned to', 'does not hold it', 'has no history', 'the version that', 'finds nothing in', 'as far as it can be read', 'Whatever was not committed when', 'is new or changed', 'recorded in']
   const lines = [...sources.matchAll(/lines\.push\(`\$\{s\.id\} ([a-z][a-z ]+[a-z])/g)].map(([, text]) => text.split(' ').slice(0, 4).join(' '))
   assert.ok(lines.length >= 7 && /^const HINTS = \{(?: \w+: '[^']+',?){4} \}$/m.test(sources)); for (const text of [...kinds, ...lines]) assert.ok(told.includes(text), text)
+})
+
+test('what the README copies into a project is all that belongs there', () => {
+  const [, folders] = /cp -r "\$from"\/references\/\{([^}]+)\} "\$from"\/references\/\[!CR\]\*\.md "\$from"\/LICENSE /.exec(read('README.md')), entries = readdirSync(join(root, 'references'), { withFileTypes: true })
+  assert.deepEqual(folders.split(',').sort(), entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()); assert.deepEqual(entries.filter(entry => entry.isFile() && /^[CR]/.test(entry.name)).map(entry => entry.name).sort(), ['CLAUDE.md', 'README.md'])
+  // The search leaves these files out, because they are the ones of the plugin. A new one needs a word there.
+  const own = read('references/scripts/ledger/scan.mjs'); for (const { name } of entries) assert.ok(own.includes(name.replace(/\.md$/, '')), name)
 })
 
 test('a role either reads the repository or the web, never both', () => {
