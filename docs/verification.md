@@ -8,6 +8,7 @@
 |---|---|---|
 | カタログと版 | 両ホストから同じディレクトリを参照し、各マニフェスト、版、導入コマンドが一致する | `node plugins/extension-toolkit/references/scripts/native/check.mjs --root . --base "$(git rev-parse main)"` |
 | 生成と掲載 | 生成のプレビュー、登録・解除、README の同期、不整合時の停止 | `node tests/wave1/generation.mjs` と `node tests/wave1/checks.mjs` |
+| プラグインの廃止 | 別のプラグインへの統合による廃止だけを認め、移管漏れ、片方のホストだけの切り替え、版の据え置き、案内の漏れ、無関係な削除を止める | `node tests/wave1/retirement.mjs`（カタログと版の検査に `--base` を付けて使う） |
 | 進捗の引き継ぎ | 同じ作業 ID と成果物で両方向に再開し、複数候補、古い内容、リンク先の逸脱を拒否する | `node tests/wave0/handoff.mjs` と `node tests/wave0/handoff.mjs --generated` |
 | 操作名の対応 | [コマンド対応表](commands.md) と両ホストで公開されるスキルを照合する | `node tests/continuity/portability.mjs` と `node tests/repair/router.mjs` |
 | 導入後の変換 | 合成した日本語、表、画像を含む Markdown を HTML に変換し、引き継ぎ後も内容と出力先を確認する | [手動 CLI 試験](../.github/workflows/plugin-checks.yml) の `tests/continuity/flow.mjs` |

@@ -49,6 +49,7 @@ jobs:
       - run: node tests/validation/usage.mjs
       - run: node tests/wave1/generation.mjs
       - run: node tests/wave1/checks.mjs
+      - run: node tests/wave1/retirement.mjs
       - run: node tests/wave0/handoff.mjs && node tests/wave0/handoff.mjs --generated
       - shell: bash
         run: bash tests/wave1/hooks.sh

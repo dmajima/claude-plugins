@@ -172,6 +172,50 @@ function checkPackage(root, name) {
   return manifests
 }
 
+// Reviewed retirements (ADR-036): the skills of the old package moved into another one. Any other deletion stops.
+const retirements = new Map([
+  ['design-bridge', { into: 'project-harness', skills: ['bridge-mock', 'local-design', 'mock-capture'] }]
+])
+
+// Return the package that took over, or stop and name what is missing. check() has already refused a leftover
+// folder, catalogue entry or README row, and verifyGit compares the versions of the package that took over.
+function checkRetirement(root, git, commit, plugins, name) {
+  const { into, skills } = retirements.get(name) ?? {}
+  requireThat(into, `Review deletion: ${name}`)
+  const need = (condition, reason) => requireThat(condition, `Review deletion: ${name} (${reason})`)
+  // A plain file with the old name is not a package folder, so check() does not see it.
+  need(!existsSync(inside(root, 'plugins/' + name)), 'still in plugins/')
+  const [before, after] = [name, into].map(plugin => `plugins/${plugin}/`)
+  const base = git('ls-tree', '-r', '--name-only', '-z', commit, '--', before, after).split('\0')
+  const lists = (catalog, text, plugin) => parse(text, catalog).plugins.some(entry => entry.name === plugin)
+  for (const host of hosts) {
+    for (const file of [manifest(name, host), manifest(into, host)]) need(base.includes(file), `not in base: ${file}`)
+    const catalog = catalogs[host]
+    need(lists(catalog, git('show', commit + ':' + catalog), name), `not registered in base: ${catalog}`)
+    need(lists(catalog, read(root, catalog), into), `${into} not registered: ${catalog}`)
+    const { skills: shown = './skills/' } = plugins.get(into)[host]
+    need(['./skills', './skills/'].includes(shown), `${into} limits its skills: ${manifest(into, host)}`)
+  }
+  const old = base.filter(path => path.startsWith(before)).map(path => path.slice(before.length))
+  const had = old.flatMap(path => /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1] ?? []).sort()
+  need(had.join() === [...skills].sort().join(), `skills in base differ from the review: ${had.join(', ')}`)
+  // Scripts call each other by relative path, so a file keeps its place. Not compared by path: a README that was
+  // merged, references (checkSkills follows the links to them) and evals (counted below, they may be renamed).
+  const free = /(^|\/)(README\.md|references\/.+\.md)$|^skills\/[^/]+\/evals\//
+  const lost = old.filter(path => !free.test(path) && !statSync(inside(root, after + path), { throwIfNoEntry: false })?.isFile())
+  need(!lost.length, `not moved to ${into}: ${lost.join(', ')}`)
+  const fewer = skills.filter(skill => {
+    const folder = inside(root, `${after}skills/${skill}/evals`)
+    const kept = existsSync(folder) ? readdirSync(folder, { recursive: true, withFileTypes: true }).filter(e => e.isFile()) : []
+    return kept.length < old.filter(path => path.startsWith(`skills/${skill}/evals/`)).length
+  })
+  need(!fewer.length, `fewer evals in ${into}: ${fewer.join(', ')}`)
+  const lines = read(root, after + 'README.md').split('\n').map(line => line.match(/[a-z0-9-]+:[a-z0-9-]+/g) ?? [])
+  const silent = skills.filter(skill => !lines.some(line => [name, into].every(plugin => line.includes(`${plugin}:${skill}`))))
+  need(!silent.length, `no old and new name on one line of ${after}README.md: ${silent.join(', ')}`)
+  return into
+}
+
 function verifyGit(root, base, plugins) {
   const git = (...args) => readGit(root, ...args)
   requireThat(rootPath(git('rev-parse', '--show-toplevel')) === root, 'Expected repository root')
@@ -194,9 +238,17 @@ function verifyGit(root, base, plugins) {
     git('diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--name-only', '-z', commit, '--', 'plugins'),
     git('ls-files', '--others', '--exclude-standard', '-z', '--', 'plugins')
   ].flatMap(s => s.split('\0'))
-  for (const name of new Set(paths.filter(Boolean).map(p => p.split('/')[1]))) {
+  const changed = new Set(paths.filter(Boolean).map(p => p.split('/')[1]))
+  const retired = []
+  for (const name of changed) {
     const current = plugins.get(name)
-    requireThat(current, `Review deletion: ${name}`)
+    if (!current) {
+      const into = checkRetirement(root, git, commit, plugins, name)
+      // Its version must rise even when nothing else in it changed. The loop also visits an added name.
+      changed.add(into)
+      retired.push(`${name} -> ${into}`)
+      continue
+    }
     for (const host of hosts) {
       const file = manifest(name, host)
       if (!git('ls-tree', '--name-only', commit, '--', file)) continue
@@ -207,6 +259,7 @@ function verifyGit(root, base, plugins) {
       requireThat(i >= 0 && next[i] > old[i], `Version did not increase: ${file}`)
     }
   }
+  for (const move of retired) console.log(`Accepted retirement: ${move} (ADR-036)`)
 }
 
 function check() {
