@@ -103,7 +103,7 @@ class IntelChecks(object):
         rendered = flow.last_envelope("report render")
         head = [line for line in rendered["display"] if line.startswith("指摘 ")]
         self.assertEqual(len(head), 1, rendered["display"])
-        self.assertIn("（台帳の ID %d 件。" % len(findings), head[0])
+        self.assertIn("（指摘 ID %d 件。" % len(findings), head[0])
         facts = rendered["data"]["facts"]
         self.assertTrue(head[0].startswith("指摘 %d 件・該当箇所 %d か所" % (facts["groups"], facts["spots"])), head[0])
         self.assertEqual(facts["findings"], len(findings))

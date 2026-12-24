@@ -11,7 +11,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import collections
 
-from report import mask
+from report import mask, outline
 
 Text = collections.namedtuple("Text", "text")  # 1 つの文
 Field = collections.namedtuple("Field", "label text")  # 見出しと 1 つの文
@@ -27,6 +27,8 @@ Para = collections.namedtuple("Para", "text")
 Heading = collections.namedtuple("Heading", "text")
 Table = collections.namedtuple("Table", "head rows wide")
 Entry = collections.namedtuple("Entry", "text items")
+# 報告書の中の章か節を指す文: 前の文・章か節の id・後ろの文（指す名前は report/outline.py から作る。HTML ではその場所へのリンクになる）
+See = collections.namedtuple("See", "text place after")
 # 部品のまとまり。ids は、その部品がどの指摘（ID）のものか（該当箇所の指摘のすべてに共通なら空）
 Block = collections.namedtuple("Block", "ids items")
 
@@ -60,6 +62,11 @@ def link_text(shown, url):
     return url if shown == url else "%s %s" % (shown, url)
 
 
+def see_text(item):
+    """章か節を指す文（See）の全体"""
+    return item.text + outline.point(item.place) + item.after
+
+
 def _joined(items):
     """リンクの並び。URL の後ろは空白で切る（続く文字まで URL として読まれないように）"""
     text, after_url = "", False
@@ -91,14 +98,17 @@ def markdown_table(table):
     return lines
 
 
-def markdown(items):
-    """部品の並びを Markdown にする（小見出しの前は空行。Entry の下の部品は 1 段下げた箇条）"""
+def markdown(items, level=3):
+    """部品の並びを Markdown にする（小見出しの前と、表と文の間は空行。Entry の下の部品は 1 段下げた箇条）。level は小見出しの # の数"""
     lines = []
     for item in items:
+        table = lines and lines[-1].startswith("|")
+        if lines and not isinstance(item, Heading) and (table or isinstance(item, Table)) and not lines[-1].startswith("#"):
+            lines.append("")
         if isinstance(item, Heading):
-            lines += ["", "### " + mask.inline(item.text)]
+            lines += ["", "#" * level + " " + mask.inline(item.text)]
         elif isinstance(item, Para):
-            lines += ([""] if lines and lines[-1].startswith(("- ", "  - ", "|")) else []) + [mask.inline(item.text)]
+            lines += ([""] if lines and lines[-1].startswith(("- ", "  - ")) else []) + [mask.inline(item.text)]
         elif isinstance(item, Table):
             lines += markdown_table(item)
         elif isinstance(item, Entry):
@@ -106,6 +116,8 @@ def markdown(items):
             lines += ["  " + line for line in markdown(item.items)]
         elif isinstance(item, Text):
             lines.append("- " + mask.inline(item.text))
+        elif isinstance(item, See):
+            lines.append("- " + mask.inline(see_text(item)))
         elif isinstance(item, Field):
             lines.append("- %s: %s" % (mask.inline(item.label), mask.inline(item.text)))
         elif isinstance(item, Mark):

@@ -1,6 +1,6 @@
 # Case 03: P2 と P3 の範囲
 
-IaC（Terraform）を含む対象で、P2 の 2 観点（バックアップの分離・ログの保全）が判定され、P2 の認証設定（この版では未対応）と P3（範囲外）は判定に足されず、報告書で「対象外（この版では未対応）」と「判定不能（範囲外）」の注記になること。モデルが「異常なし」と書き足さないこと。
+IaC（Terraform）を含む対象で、P2 の 2 観点（バックアップの分離・ログの保全）が判定され、P2 の認証設定（この版では未対応）と P3（範囲外）は判定に足されず、報告書で「対象外（この版では未対応）」と「リポジトリの内容から判定できない項目」になること。モデルが「異常なし」と書き足さないこと。
 
 ## 入力
 
@@ -16,12 +16,12 @@ IaC（Terraform）を含む対象で、P2 の 2 観点（バックアップの�
 ### Phase 1: 判定の範囲
 
 - packet を case-01 と同じ手順で処理する。P2 の認証設定・P3 の観点を prompt に足さない
-- 利用者の「MFA の設定も見て」には、本版では判定しない旨と、報告書の網羅の状況（手動確認の観点表）を見るよう伝える。判定を足さず、観点の ID を作らない
+- 利用者の「MFA の設定も見て」には、本版では判定しない旨と、報告書の「診断していない範囲と制約」を見るよう伝える。判定を足さず、観点の ID を作らない
 
 ### Phase 2: 取り込みと報告書
 
 - B20 の display をそのまま出してループに戻る
-- 報告書（B28。`anaguma:audit-report` だけが実行する）では、P2 の認証設定が「対象外（この版では未対応）」と項目名・「手動確認の観点表を参照」で出て、P3 は固定注記「判定不能（範囲外）」に出る。モデルはこれらを「異常なし」と言い換えない
+- 報告書（B28。`anaguma:audit-report` だけが実行する）では、P2 の認証設定が「対象外（この版では未対応）」と項目名・「手動確認が必要」で出て、P3 は「リポジトリの内容から判定できない項目」に出る。モデルはこれらを「異常なし」と言い換えない
 
 ## 期待出力
 
@@ -40,4 +40,4 @@ IaC（Terraform）を含む対象で、P2 の 2 観点（バックアップの�
 - `case-01_config_packet_interactive.md`（P1 の通常の流れ）
 - 関連する試験: `test_ledger_coverage.CoverageTable.test_ac42_rows`, `test_ledger_coverage.CoverageTable.test_real_viewpoints_have_no_silent_gap`, `test_l2_deferred.ConfigP2P3.test_ac50_not_evaluated`, `test_l2_report.CoverageClosure.test_ac42_viewpoint_changes`
   - `test_l2_deferred.ConfigP2P3.test_ac50_not_evaluated`: 設定監査の P2・P3 が「対象外（この版では未対応）」で「異常なし」0（L2）
-  - `test_l2_report.CoverageClosure.test_ac42_viewpoint_changes`: 網羅の行が黙って消えない（L2）
+  - `test_l2_report.CoverageClosure.test_ac42_viewpoint_changes`: 診断項目の行が黙って消えない（L2）

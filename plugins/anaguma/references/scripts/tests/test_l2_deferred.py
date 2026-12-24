@@ -2,11 +2,11 @@
 # - 流れ（l2lib.Flow）で audit・retest を報告書まで通し、後回しの 4 項目が「未対応」「未評価」で止まり、「異常なし」「該当なし」に
 #   ならないことを確かめる
 # - AC-48 顧客 × 動的: 顧客の資産の retest は動的確認を始めず（送信 0・宛先の登録 0）、CUSTOMER_DYNAMIC_UNSUPPORTED と 3 要素と
-#   固定文 FT-M を出し、静的の再検査は続け、報告書の網羅に「顧客の動的確認: 未対応」が出る
+#   固定文 FT-M を出し、静的の再検査は続け、報告書の診断範囲に「顧客の動的確認: 未対応」が出る
 # - AC-49 CVSS の自己評価: 自社コードの指摘に CVSS の数値・ベクトルが無く、凡例に「この版は CVSS の自己評価を出しません」、
 #   依存の助言は照会元の値を「未検算」で示す。エージェントが数値の欄を足した出力は取り込まない（再発行の後に通る出力だけ）
-# - AC-50 設定監査の P2・P3: 版の範囲外の P2 は「対象外（この版では未対応）」と「手動確認の観点表を参照」、P3 は「判定不能（範囲外）」。
-#   観点表に P2・P3 の項目を足しても同じ（観点表は報告書の段の間だけメモリの写しにする）
+# - AC-50 設定監査の P2・P3: 版の範囲外の P2 は「対象外（この版では未対応）」と「手動確認が必要」、P3 は「リポジトリの内容から判定できない
+#   項目」（対象外）。観点表に P2・P3 の項目を足しても同じ（観点表は報告書の段の間だけメモリの写しにする）
 # - AC-51 seed 外の言語と未対応の lockfile: seed 外の言語のファイルは OUT_OF_RELEASE_SCOPE（細目: 調べるパターンの無い言語）、その指摘の指紋の
 #   symbol は空。版が対応しない lockfile は OUT_OF_RELEASE_SCOPE（UNSUPPORTED_FORMAT は使わない）、版が対応する形式の壊れた
 #   lockfile は UNSUPPORTED_FORMAT。どれも「異常なし」「該当なし」にしない
@@ -52,8 +52,8 @@ JAVA_QUOTE = 'String q = "SELECT * FROM t WHERE id = " + args[0];'
 CVSS_VECTOR = re.compile(r"CVSS:[0-9]")
 COVERAGE_ROW = re.compile(r"^\| (VP-[A-Z0-9-]+) \| .*? \| ([^|]+?) \| ([^|]+?) \|$")
 OUT_OF_RELEASE = "対象外（この版では未対応）"
-MANUAL = "手動確認の観点表を参照"
-OUTSIDE = "判定不能（範囲外）"
+MANUAL = "手動確認が必要"
+OUTSIDE = "リポジトリの内容から判定できない項目"
 
 
 def own_reports(flow):
@@ -183,10 +183,10 @@ class SelfCvss(unittest.TestCase):
             self.assertTrue(own and deps)
             summary, detail = own_reports(flow)
             self.assertIn(report_render.CVSS_LEGEND, detail)
-            self.assertIn("重大度（自社のコード）: 決定表による（本プラグインの基準（影響と前提条件）による自己評価）", detail)
+            self.assertIn("自社のコードと設定: 決定表（影響と前提条件・露出・扱うデータ）で決めています。本プラグインの基準（影響と前提条件）による自己評価です。", detail)
             for finding in own:
                 self.assertNotIn("cvss", repr(finding.get("severity")).lower())
-                # 親（要点・修正方針など）と、どの該当箇所にも出さない
+                # 親（影響・対策など）と、どの該当箇所にも出さない
                 block = parent_block(detail, finding["finding_id"])
                 self.assertNotIn("CVSS", block, finding["finding_id"])
                 self.assertIsNone(CVSS_VECTOR.search(block))
@@ -234,13 +234,13 @@ class ConfigP2P3(unittest.TestCase):
             for vid in p2_ids:
                 with self.subTest(id=vid):
                     self.assertEqual(rows.get(vid), (OUT_OF_RELEASE, MANUAL), vid)
-            outside = detail[detail.index("### リポジトリと IaC から見えない範囲"):]
-            outside = outside[:outside.find("\n### ", 4) if outside.find("\n### ", 4) >= 0 else len(outside)]
+            outside = detail[detail.index("\n#### " + OUTSIDE):]
+            outside = outside[:outside.index("\n#### ", 4)]
             for vid in p3_ids:
                 with self.subTest(id=vid):
                     self.assertNotEqual((rows.get(vid) or ("",))[0], "異常なし")
-                    self.assertRegex(outside, r"- %s .+: %s" % (re.escape(vid), re.escape(OUTSIDE)), vid)
-            self.assertRegex(summary, r"\| リポジトリと IaC から見えない範囲 \| [0-9]+ 項目 \| %s。観点表の数とは別 \|" % re.escape(OUTSIDE))
+                    self.assertRegex(outside, r"(?m)^- %s .+" % re.escape(vid), vid)
+            self.assertRegex(summary, r"\| %s \| [0-9]+ 項目 \| 対象外（診断項目の数とは別） \|" % OUTSIDE)
         finally:
             flow.close()
 
@@ -269,10 +269,10 @@ class UnsupportedInputs(unittest.TestCase):
             self.assertEqual(java[0]["location"]["symbol"], "", "seed 外の言語の指紋の symbol は空")
             summary, detail = own_reports(flow)
             for text in (summary, detail):
-                self.assertIn("| 調べるパターンの無い言語のファイル | 2 件 | %s |" % OUT_OF_RELEASE, text)
-                self.assertIn("| この版で未確認の形式の依存の記録 | 1 ファイル | %s |" % OUT_OF_RELEASE, text)
+                self.assertIn("| この版で未対応の言語のファイル | 2 件 | 対象外 |", text)
+                self.assertIn("| この版で未対応の形式の依存の記録 | 1 ファイル | 対象外 |", text)
             self.assertIn("理由コード: OUT_OF_RELEASE_SCOPE（細目: 調べるパターンの無い言語）", detail)
-            deferred = detail[detail.index("- この版で未確認の形式の依存の記録: 1 ファイル"):]
+            deferred = detail[detail.index("- この版で未対応の形式の依存の記録: 1 ファイル（対象外）"):]
             deferred = deferred[:deferred.index("- 読めない依存の記録")]
             self.assertNotIn("UNSUPPORTED_FORMAT", deferred, "版が対応しない形式に UNSUPPORTED_FORMAT を使っています")
             self.assertIn("- 読めない依存の記録: 1 件", detail)

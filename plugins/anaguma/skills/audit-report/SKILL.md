@@ -15,7 +15,7 @@ anaguma の audit・retest で、報告書の段を進める手順である。�
 ## 責務
 
 - B28 `report render --run <R>` を実行する。B28 は本スキルだけが実行し、1 実行で 1 回だけ。命令は常に `bash "<ENTRY>" report render --run <R>`（ENTRY は B01 の data.entry）
-- B28 の display（3 ファイルの絶対パス・件数と網羅の状況・提出前の確認）を、行の中身と順序を変えずに出す
+- B28 の display（3 ファイルの絶対パス・件数と診断範囲・提出前の確認）を、行の中身と順序を変えずに出す
 - 提出前の確認（人が提出の前に確かめる一覧。固定文 FT-L〔確かめる 3 項目の文〕・FT-W〔顧客との取り決めの未確認の警告〕・FT-F2〔取扱注意の短縮版〕を含む。資産の区分ごとの構成は [references/rules.md](references/rules.md) の 2 章）を、質問にせず display のまま出す
 - 終了コードで扱いを分け、B28 の封筒を戻りの合図として orchestrator-audit に戻す
 

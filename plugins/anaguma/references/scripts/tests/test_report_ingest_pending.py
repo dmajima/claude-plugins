@@ -5,7 +5,7 @@ _limit_records）と同じ形で、その packet の範囲を未判定にする:
 - 観点: packet のファイルの viewpoint_ids（読めなければその段の観点すべて）に未判定（not_ingested）の記録を足す。同じ観点にほかの
   packet の「異常なし」があっても「異常なし」にしない（指摘ありは「実施済み（一部未判定）」、それ以外は「未実施（取り込みの
   終わっていない packet …）」）。その段の「診断の種類」は 「未実施」。上限で止めた段は上限の表示を先にする
-- ファイル: 詳細の冒頭の一覧に packet・担当・段・試行・ファイル（10 件まで。残りは件数）。要約には件数だけ（所在を出さない）
+- ファイル: 詳細の診断範囲の章の一覧に packet・担当・段・試行・ファイル（10 件まで。残りは件数）。要約には件数だけ（所在を出さない）
 - 封筒: display に 1 行、data.not_ingested に packet の ID
 材料は tests/test_report_render.py の Fixture で作る（一時フォルダの中だけ。通信をしない）
 """
@@ -26,7 +26,7 @@ if _TESTS not in sys.path:
 import test_report_render as trr  # noqa: E402
 from core import knowledge, output  # noqa: E402
 from ledger import coverage  # noqa: E402
-from report import mask, report_render  # noqa: E402
+from report import mask, report_render, sections  # noqa: E402
 
 RUN = trr.RUN
 AUDIT = [item for item in knowledge.items("viewpoints") if item.get("release") == "0.1.0" and item.get("coverage_scope") == "audit"]
@@ -93,7 +93,7 @@ class Pending(unittest.TestCase):
         for vid in [vid for vid in STATIC_ONLY if vid not in PENDING_VPS] + CONFIG_ONLY:
             with self.subTest(viewpoint=vid):
                 self.assertEqual(rows[vid]["result"], "clean")
-        self.assertEqual(report.coverage_line(), "網羅の状況: 注記付き（未実施 %d 件）" % len(PENDING_VPS))
+        self.assertEqual(report.coverage_line(), "診断範囲: 未完了（未実施 %d 項目）" % len(PENDING_VPS))
 
     def test_finding_viewpoint_is_partial(self):
         report, _summary, _detail = self.compose(self.fixture(found=PENDING_VPS[0]))
@@ -109,7 +109,7 @@ class Pending(unittest.TestCase):
         notice = "取り込みの終わっていない packet が 1 件あります"
         self.assertIn(notice, summary)
         self.assertIn(notice, detail)
-        # 所在は詳細の冒頭の一覧だけ（要約にファイルを出さない。一覧の所在は記号を逃がして埋め込む）
+        # 所在は詳細の一覧だけ（要約にファイルを出さない。一覧の所在は記号を逃がして埋め込む）
         for path in FILES:
             self.assertNotIn(path, summary)
             self.assertNotIn(mask.inline(path), summary)
@@ -119,11 +119,11 @@ class Pending(unittest.TestCase):
         self.assertIn("static-reviewer・静的 の段・1 回目の試行・結果の取り込み待ち", listed[0])
         self.assertIn("ファイル 12 件", listed[0])
         self.assertIn("ほか 2 件", listed[0])
-        self.assertIn("観点 %d 件" % len(PENDING_VPS), listed[0])
+        self.assertIn("診断項目 %d 件" % len(PENDING_VPS), listed[0])
         self.assertIn(mask.inline(FILES[0]), listed[0])
         self.assertIn(mask.inline(FILES[9]), listed[0])
         self.assertNotIn(mask.inline(FILES[10]), listed[0])
-        self.assertIn("| 静的 | %s |" % SKIPPED, detail)
+        self.assertIn("| %s | %s |" % (sections.AREA_TEXTS["static"], SKIPPED), detail)
         for vid in PENDING_VPS:
             row = [line for line in detail.splitlines() if line.startswith("| %s |" % vid)]
             self.assertEqual(len(row), 1, vid)
@@ -139,7 +139,7 @@ class Pending(unittest.TestCase):
                 self.assertNotEqual(rows[vid]["result"], "clean")
         for vid in CONFIG_ONLY:
             self.assertEqual(rows[vid]["result"], "clean", vid)
-        self.assertIn("packet のファイルを読めないため、その段の観点すべて", detail)
+        self.assertIn("packet のファイルを読めないため、その段の診断項目すべて", detail)
         # ファイルは作業の状態の files（10 件まで）
         self.assertIn("ファイル 12 件", detail)
 

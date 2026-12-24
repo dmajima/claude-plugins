@@ -5,7 +5,7 @@
 #   Python の監査フックで open・rename・remove などを記録して確かめる）、報告は 40 行以内で先頭 1 行が状態と件数、
 #   送信は GET だけ・許可リストの URL と robots.txt だけ、同じ入力の 2 回で同じ報告（冪等）
 # - AC-27: 時計を進めた通しで、期限切れの項目が走査の一覧と点検の報告に出て止まらない。audit の報告書（要約と詳細）には
-#   確認の目安を過ぎた資料の件数・内訳・添え書きを出さず、詳細の実施概要に「参照資料の確認日: 最も古い確認日 X」を出す
+#   確認の目安を過ぎた資料の件数・内訳・添え書きを出さず、詳細の付録に「参照資料の確認日: 最も古い確認日 X」を出す
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -27,6 +27,7 @@ if HERE not in sys.path:
 import l2lib  # noqa: E402
 from core import paths, safe_io  # noqa: E402
 from refresh import refresh_scan  # noqa: E402
+from report import sections  # noqa: E402
 from stubs import snapshot_fetch  # noqa: E402
 
 START = datetime(2026, 11, 23, 3, 0, 0, tzinfo=timezone.utc)
@@ -201,7 +202,7 @@ class RefreshExpiry(RefreshChecks, unittest.TestCase):
         finally:
             flow.close()
         # audit の報告書（要約と詳細）には、確認の目安を過ぎた資料の件数・内訳・添え書きを出さない（点検の報告にだけ出る）。
-        # 診断は止まらず、詳細の実施概要に最も古い確認日の 1 行が出る。欄の不正と読めない資産が無いので、冒頭の注記に参照資料の行は無い。
+        # 診断は止まらず、詳細の付録に最も古い確認日の 1 行が出る。欄の不正と読めない資産が無いので、留意事項に参照資料の行は無い。
         # 点検は必要なときに行うので、点検の記録（前回の成功日）と点検の状態の警告も出さない
         oldest = scan["data"]["summary"]["oldest_reviewed"]
         self.assertEqual((scan["data"]["summary"]["invalid"], scan["data"]["summary"]["asset_errors"]), (0, []))
@@ -220,11 +221,11 @@ class RefreshExpiry(RefreshChecks, unittest.TestCase):
                     texts[path] = handle.read()
             for path, text in texts.items():
                 for word in ("目安を過ぎ", "確認の目安", "参照資料の鮮度", "（内訳: ", "前回の成功日", "点検の状態", "期限切れ %d 件" % expired,
-                             "次回予定日", "- 診断に使った資料（観点表・出典一覧など）: "):
+                             "次回予定日", sections.REFERENCE_NOTE):
                     self.assertNotIn(word, text, path)
             self.assertNotIn("最も古い確認日", texts[summary[0]])
             dated = [line for line in texts[detail[0]].split("\n") if "最も古い確認日" in line]
-            self.assertEqual(dated, ["- 参照資料の確認日: 最も古い確認日 %s" % oldest], "詳細の実施概要に参照資料の確認日の行がありません")
+            self.assertEqual(dated, ["- 参照資料の確認日: 最も古い確認日 %s" % oldest], "詳細の付録に参照資料の確認日の行がありません")
         finally:
             audit.close()
 

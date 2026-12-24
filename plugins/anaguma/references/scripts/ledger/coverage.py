@@ -29,7 +29,7 @@ LABELS = {
     "unsupported": "対象外（この版では未対応）",
     "not_performed": "未実施",
 }
-# 報告書の網羅の状況の語（実施済み = 異常なし・指摘あり / 対象外 = 対象外・範囲外 / 未実施）
+# 報告書の診断範囲（項目別の結果）の区分の語（実施済み = 異常なし・指摘あり / 対象外 = 対象外・範囲外 / 未実施）
 REPORT_GROUPS = {
     "clean": "実施済み",
     "finding": "実施済み",
@@ -48,9 +48,9 @@ REASON_LABELS = {
     "not_ingested": "取り込みの終わっていない packet",
     "not_queried": "照会していない",
     "unverified_quote": "引用を対象の内容と照合できなかった",
-    "finding_unverified": "網羅の欄の「指摘あり」に、照合できた指摘が無い",
+    "finding_unverified": "「指摘あり」の記録に、照合できた指摘が無い",
     "id_outside_packet": "packet が示した一覧の外の ID",
-    "viewpoint_unknown": "観点表に無い・この版で判定しない観点",
+    "viewpoint_unknown": "診断項目の一覧に無いか、この版で判定しない項目",
     "location_missing": "所在が無い",
     "out_of_release_language": "調べるパターンの無い言語",
     "lookup_failed": "照会の失敗",

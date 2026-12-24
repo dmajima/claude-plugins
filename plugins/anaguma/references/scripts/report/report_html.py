@@ -1,18 +1,21 @@
 # HTML の報告書（Report_{対象の名前}_yyyyMMdd.html）
 # - 顧客への報告とエンジニアの確認の両方に使う 1 ファイル。中身は詳細（detail.md）と同じ部品（findings.py・sections.py）から作る。
 #   Markdown の変換はしない（台帳の値から直接組み立てる）
-# - 構成: 表紙（対象・取扱注意・顧客・作成日）→ 結論（最初に行うこと・場所の地図・調べた範囲・読み方）→ まず直すこと → 指摘一覧（絞り込み）→
-#   指摘の詳細 → 調べた範囲と調べていない範囲（網羅の状況）→ 受容と撤回 → 付録（実施概要・見方・用語・出典）。追従する目次から、
-#   どの指摘にも移れる。黙って省かない: 上位の提言に入らない指摘・推定の箇所・絞り込み中であることを必ず示し、印刷では隠した物も出す
-# - 場所の地図: 1 マス = 該当箇所 1 か所。要ること（直す・確かめてから直す・再確認を待つ）の行に、重大度の色と頭文字のマスを並べ、
-#   押すとその場所へ移る。同じマスを、目次・一覧・指摘の見出し・該当箇所の見出しにも使う
-# - 本文は「起こり得ること・直し方・コード」に絞る。どの指摘にも同じ断りは、詳細の初めに 1 回だけ書く。ID・確度・重大度の根拠・
-#   検証の記録などは「記録」に折りたたむ（印刷のときは開く）。AI が書いた文には、見出しの横に必ず印を付ける。推定の断りだけは
-#   折りたたみに入れず、指摘の見出しの下に必ず出す（確かめる前に、直す依頼に使われないように）
+# - 構成: 表紙 → outline.py の章立て（1 総括 → 2 診断の概要 → 3 指摘一覧 → 4 指摘の詳細 → 5 診断範囲 → 付録）。章と節の名前は詳細・要約と
+#   同じ。追従する目次から、どの章・節・指摘にも移れる。黙って省かない: 優先対応事項に入らない指摘の数・推定の該当箇所・絞り込み中である
+#   ことを必ず示し、印刷では隠した物も出す
+# - 顧客に渡す形なので、診断担当者だけが使う物（理由コード・検証 7 問の結果・観点表の説明文・受託側の手元の記録）は入れない（詳細にある。
+#   除くのは findings.for_customer と、sections の operator=False）
+# - 該当箇所の図: 1 マス = 該当箇所 1 か所。状態ごとの行に、重大度の色と頭文字のマスを並べ、押すとその該当箇所へ移る。同じマスを、目次・一覧・
+#   指摘の見出し・該当箇所の見出しにも使う
+# - どの指摘にも同じ断りは、4 章の初めに 1 回だけ書く。ID・重大度の根拠・確度の根拠は「判定の根拠」に折りたたむ（印刷のときは開く）。
+#   AI が書いた文には、見出しの横に必ず印を付ける。推定の断りだけは折りたたみに入れず、指摘の見出しの下に必ず出す（確認の前に、修正の
+#   依頼に使われないように）
 # - 1 ファイルで完結する。見た目（assets/css/report.css）と動き（assets/js/report.js）を中に埋め込み、外部の読み込みをしない。
 #   CSP（meta）で、埋め込んだ 2 つのハッシュのほかは、スクリプト・スタイル・画像・通信・フォームの送信のどれも動かないようにする
 # - 文はどれも _line か _block を通す（隠し文字を印に → 伏せる → HTML のエスケープ）。対象・エージェント・利用者の文を、タグ・
-#   URL・id・スクリプトにしない（属性に入れるのは、エスケープした升目の説明〔title〕だけ）。リンクは links.py の決まった形の URL と、台帳の ID から作るページの中の場所だけ
+#   URL・id・スクリプトにしない（属性に入れるのは、エスケープした升目の説明〔title〕だけ）。リンクは links.py の決まった形の URL と、台帳の
+#   ID と章立てから作るページの中の場所だけ
 # - 提出前の確認（FT-L）と契約の未確認の警告（FT-W）は、受託側が顧客に渡す前に見る物なので、ここには入れない（画面と詳細に出す）
 # - ローカルの絶対パスを入れない
 import sys
@@ -32,15 +35,15 @@ import re
 from core import BBError, fixedtext, paths, safe_io, schema
 from ledger import severity, state_map
 from report import findings as findings_mod
-from report import grouping, links, mask
-from report.parts import Code, Command, Entry, Field, Heading, Links, Mark, Para, Prose, Table, Text
+from report import grouping, mask, outline, sections
+from report.parts import Code, Command, Entry, Field, Heading, Links, Mark, Para, Prose, See, Table, Text
 
 CSS_FILE = ("assets", "css", "report.css")
 JS_FILE = ("assets", "js", "report.js")
 ASSET_MAX_BYTES = 256 * 1024
 FOLD_ROWS = 12  # これより行の多い表と、これより多い並びは折りたたむ（印刷のときは開く）
 OPEN_SPOTS = 3  # 該当箇所がこの数までの指摘は、どの箇所も初めから開いておく（多い指摘は初めの 1 か所だけ）
-MAP_SIZES = ((30, ""), (120, " mid"))  # 場所の地図のマスの大きさ（この数までの class。超えたら small）
+MAP_SIZES = ((30, ""), (120, " mid"))  # 該当箇所の図のマスの大きさ（この数までの class。超えたら small）
 # 升目の頭文字と CSS の名前（重大度・状態）。推定の箇所は頭文字の後ろに ? を付ける
 LEVEL_MARKS = {"critical": "C", "high": "H", "medium": "M", "low": "L"}
 NO_LEVEL_MARK = "未"  # 未分類・未評価
@@ -48,60 +51,22 @@ TENTATIVE_MARK = "?"
 STATE_CLASSES = {"open": "st-open", "fix_pending": "st-pending", "fixed": "st-fixed"}
 DONE_MARK = "済"
 TRUST_LABELS = (("confirmed", "追跡済み・再現済み"), ("tentative", "推定"))
-PLACES_SHOWN = 5  # 「まず直すこと」に並べる場所の数（残りは件数）
-# 指摘の見出し表のうち、見出しの所に出す行（残りは「記録」に入れる）。どれも箇所ごとの値を集めた物なので、検索の対象から外す
+PLACES_SHOWN = 5  # 優先対応事項に並べる該当箇所の数（残りは件数）
+# 指摘の見出しの下に出す行（詳細の見出し表のうち。ほかの行は「参考情報」に出す）。どれも該当箇所ごとの値を集めた物なので、検索の対象から外す
 HEAD_ROWS = frozenset(("該当箇所", "重大度", "確度", "状態"))
-# HTML での短い見出し。AI が書いた文であることは、見出しの横の印（AI_TEXT・AI_PLAN）で必ず示す
-AI_TEXT = "AI の説明・未検証"
-AI_PLAN = "AI の案・未検証"
-SHORT_LABELS = {
-    findings_mod.QUOTE_LABEL: ("コード", None),
-    findings_mod.RATIONALE_LABEL: ("なぜ問題か", AI_TEXT),
-    findings_mod.NOTE_LABEL: ("検証の注記", AI_TEXT),
-    findings_mod.WITHDRAWN_LABEL: ("誤検知の原因", AI_TEXT),
-}
-PLAN_LABELS = {"差分": "修正案（差分）"}  # AI の案の見出しのうち、そのままでは何の差分か分からない物
-# 見出し（「起こり得ること」「直し方」）と同じ意味なので、HTML では見出しを付けずに文だけを出す部品
-BARE_LABELS = frozenset((findings_mod.IMPACT_LABEL, findings_mod.FIX_LABEL))
-# 本文に要らない「無い」の知らせ（「記録」に入れる）
-QUIET = frozenset((Text(findings_mod.NO_PROPOSAL), Field(findings_mod.TEST_LABEL, "案がありません")))
-# どの指摘にも同じ断り（詳細の初めに 1 回だけ書く）
-COMMON_NOTES = (Text(findings_mod.IMPACT_NOTE), Text(findings_mod.UNCHANGED_NOTE))
-# 見出しを短くした（「一般に」「参考」を外した）分を、ここで断る
-GENERAL_NOTE = "「起こり得ること」と、「直し方」の初めの文は、観点ごとの一般的な説明です（参考）。この対象で実際に起きるかは、確度が「再現済み」の物のほかは試していません"
-_ALSO_HEAD, _ALSO_TAIL = findings_mod.ALSO_IMPACT_LABEL.split("%s")
-# 目次と節（id, 見出し, 目次での短い見出し）。指摘の詳細の下には指摘と該当箇所が並ぶ
-SECTIONS = (
-    ("conclusion", "結論", "結論"),
-    ("first", "まず直すこと", "まず直すこと"),
-    ("index", "指摘一覧", "指摘一覧"),
-    ("details", "指摘の詳細", "指摘の詳細"),
-    ("coverage", "調べた範囲と調べていない範囲（網羅の状況）", "調べた範囲（網羅の状況）"),
-    ("decisions", "受容と撤回", "受容と撤回"),
-    ("appendix", "付録", "付録"),
-)
-IN_COVERAGE = "一覧は「調べた範囲と調べていない範囲」"  # 未実施の一覧の場所の案内
-NOTHING_LEFT = "安全の証明ではありません。調べていない範囲があります（下の「調べた範囲」）。"  # 直っていない指摘が 0 件のとき
-ONLY_GUESSES = "どれも推定（まだ確かめていない指摘）です。診断の担当者が確かめるまで、直す依頼に使わないでください。"  # 推定の指摘だけのとき
-# 重大度の英語の横に添える語（IPA の CVSS v3 の深刻度の語。頭文字だけでは、専門でない読み手に重さが伝わらない）
-LEVEL_WORDS = {"critical": "緊急", "high": "重要", "medium": "警告", "low": "注意"}
-# 場所の地図の行に添える説明
-NEED_NOTES = {
-    findings_mod.NEED_FIX: "弱点の場所を確かめました",
-    findings_mod.NEED_CONFIRM: "診断の担当者が、先に確かめます",
-    findings_mod.NEED_RECHECK: "直したことを、まだ確かめていません",
-}
-# 再確認の結果の、平易な 1 文（後ろに、記録のままの結果と理由を続ける）
+# 本文に要らない「無い」の知らせ（「判定の根拠」に入れる）
+QUIET = frozenset((Text(findings_mod.NO_PROPOSAL), Field(findings_mod.TEST_LABEL, "なし")))
+NOTHING_LEFT = "安全の証明ではありません。診断していない範囲があります"  # 対応が必要な指摘が 0 件のとき（後ろに、場所の案内を続ける）
+ONLY_GUESSES = "いずれも推定の指摘です。診断担当者が確認するまで、修正の依頼に使わないでください。"  # 推定の指摘だけのとき
+# 再確認の結果の、平易な 1 文（後ろに、記録のままの結果を続ける）
 RECHECK_WORDS = {
-    "resolved": "直ったことを確かめました。確かめた範囲は、下の行のとおりです。",
-    "partial": "一部だけ直っています。",
-    "unresolved": "まだ直っていません。",
-    "indeterminate": "直ったかどうかを決められませんでした。直った数には入れていません。",
+    "resolved": "修正を確認しました。確認した範囲は、下の行のとおりです。",
+    "partial": "一部だけ修正されています。",
+    "unresolved": "まだ修正されていません。",
+    "indeterminate": "修正されたかどうかを判定できませんでした。修正確認済みには数えていません。",
 }
-RECHECK_LIKELY = "修正は入っている見込みですが、動いている環境での確かめが済んでいないので、「修正確認済み」にしていません。"
-RETEST_SHOWN = "再確認の命令（診断の担当者が、新しいセッションで使う"  # 顧客の側が打つ命令と読まれないようにする
-NEVER_FOLDED = frozenset(("用語",))  # 結論からのリンクの先なので、行が多くても折りたたまない小見出し
-BELOW = "下の「未実施の観点」"  # 「調べた範囲と調べていない範囲」の中での案内
+RECHECK_LIKELY = "修正は入っている見込みですが、動いている環境での確認が済んでいないため、「修正確認済み」にしていません。"
+NEVER_FOLDED = frozenset(("用語",))  # 行が多くても折りたたまない表（初めの列の名前）
 _FINDING_ID = re.compile(schema.FINDING_ID)
 
 
@@ -134,6 +99,11 @@ def _state(spot):
 def _level(spot):
     """該当箇所の重大度（属性に書く語。一覧のほかは未評価として扱う）"""
     return spot.level if spot.level in findings_mod.LEVELS else "unrated"
+
+
+def _checked(status):
+    """修正確認済みの状態の文から、確認した範囲だけを取り出す（「修正確認済み（静的のみ）（版は未検証）」→「静的のみ・版は未検証」）"""
+    return "・".join(re.findall(r"（([^（）]+)）", status)) or "記録なし"
 
 
 def _distinct_names(values):
@@ -173,19 +143,12 @@ class Page(object):
     # ---- 部品 ----
 
     def _label(self, label):
-        """見出し（HTML での短い言い方と、AI が書いた物の印）"""
-        shown, tag = SHORT_LABELS.get(label, (label, None))
-        rest = ""
-        if findings_mod.PROPOSAL_NOTE in label:
-            shown, _note, rest = label.partition(findings_mod.PROPOSAL_NOTE)
-            shown, tag = PLAN_LABELS.get(shown, shown), AI_PLAN
-        elif label.startswith(_ALSO_HEAD) and label.endswith(_ALSO_TAIL):
-            shown = "「%s」では" % label[len(_ALSO_HEAD) : -len(_ALSO_TAIL)]
-        elif label.startswith(findings_mod.RETEST_HEAD):
-            shown = RETEST_SHOWN + label[len(findings_mod.RETEST_HEAD) :]
-        out = '<span class="k">%s</span>' % self._line(shown)
-        if tag:
-            out += ' <span class="ai">%s</span>' % self._line(tag)
+        """見出し（AI が書いた物の印は札にし、その後ろの但し書きは小さくする）"""
+        tag = next((mark for mark in (findings_mod.AI_TEXT, findings_mod.AI_PLAN) if "（%s）" % mark in label), None)
+        if tag is None:
+            return '<span class="k">%s</span>' % self._line(label)
+        shown, _mark, rest = label.partition("（%s）" % tag)
+        out = '<span class="k">%s</span> <span class="ai">%s</span>' % (self._line(shown), self._line(tag))
         return out + (' <span class="where">%s</span>' % self._line(rest.strip("（）")) if rest else "")
 
     def _value(self, item):
@@ -221,17 +184,26 @@ class Page(object):
             out.append("<span%s%s>%s\n</span>" % (' class="%s"' % kind if kind else "", mark, html.escape(line, quote=True)))
         return "".join(out)
 
-    def _list(self, items, bare=False):
-        """部品の並び。見出しのある 1 行の物は 2 列の組、文は段落（続けば箇条）、複数行の物は見出しつきのまとまりにする。
-        bare=True は、上の見出しと同じ意味の見出し（BARE_LABELS）を省く"""
+    def _see(self, place):
+        """章か節への、ページの中のリンク（名前は outline.py。文の中で場所を案内する所）"""
+        return '<a href="#%s">%s</a>' % (place, self._line(outline.point(place)))
+
+    def _sentence(self, item):
+        """1 文の部品（Text・See・Entry）の中身"""
+        if isinstance(item, See):
+            return self._line(item.text) + self._see(item.place) + self._line(item.after)
+        return self._line(item.text) + (self._list(item.items) if isinstance(item, Entry) else "")
+
+    def _list(self, items):
+        """部品の並び。見出しのある 1 行の物は 2 列の組、文は段落（続けば箇条）、複数行の物は見出しつきのまとまりにする"""
         out, run = [], []
 
         def flush():
             if not run:
                 return
-            if isinstance(run[0], (Text, Entry)):
-                rows = [self._line(item.text) + (self._list(item.items) if isinstance(item, Entry) else "") for item in run]
-                if len(rows) == 1 and isinstance(run[0], Text):
+            if isinstance(run[0], (Text, See, Entry)):
+                rows = [self._sentence(item) for item in run]
+                if len(rows) == 1 and not isinstance(run[0], Entry):
                     out.append("<p>%s</p>" % rows[0])
                 else:
                     out.append('<ul class="items">%s</ul>' % "".join("<li>%s</li>" % row for row in rows))
@@ -246,13 +218,12 @@ class Page(object):
                 flush()
                 out.append(self._figure(item))
                 continue
-            if isinstance(item, Field) and item.label in BARE_LABELS:
-                if not bare:
-                    flush()
-                    out.append(self._figure(Prose(item.label, item.text)))
-                    continue
-                item = Text(item.text)
-            if run and isinstance(run[0], (Text, Entry)) != isinstance(item, (Text, Entry)):
+            if isinstance(item, Field) and item.label == findings_mod.FIX_LABEL:
+                # 一般的な対策は、AI の案（根本的解決・保険的対策）と同じ形で並べる
+                flush()
+                out.append(self._figure(Prose(item.label, item.text)))
+                continue
+            if run and isinstance(run[0], (Text, See, Entry)) != isinstance(item, (Text, See, Entry)):
                 flush()
             run.append(item)
         flush()
@@ -262,44 +233,35 @@ class Page(object):
         """折りたたみ（印刷のときは開く）"""
         return '<details class="%s"><summary>%s</summary><div class="inside">%s</div></details>' % (name, self._line(title), body)
 
-    def _table(self, table, caption=None):
+    def _table(self, table):
         head = "".join('<th scope="col">%s</th>' % self._line(name) for name in table.head)
         rows = "".join(
             "<tr><th scope=\"row\" class=\"plain\">%s</th>%s</tr>" % (self._line(row[0]), "".join("<td>%s</td>" % self._line(value) for value in row[1:])) for row in table.rows
         )
-        title = "<caption>%s</caption>" % self._line(caption) if caption else ""
-        return '<div class="scroll"><table>%s<thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (title, head, rows)
+        return '<div class="scroll"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, rows)
 
-    # 小見出し → id（ほかの節から移れるように）
-    ANCHORS = {"用語": "terms"}
-
-    def _flow(self, items, level=3):
-        """節の部品の並び（小見出し・段落・表・箇条）。行の多い表は、小見出しを付けた折りたたみに入れる"""
+    def _flow(self, items):
+        """節の部品の並び（小見出し・段落・表・箇条）。行の多い表と並びは折りたたむ"""
         out = []
         pending = []
-        heading = None
 
         def flush():
             if pending:
                 body = self._list(pending)
                 count = sum(1 for item in pending if isinstance(item, Entry)) or len(pending)
-                out.append(self._fold("%d 件の一覧" % count, body) if len(pending) > FOLD_ROWS else body)
+                out.append(self._fold("一覧（%d 件）" % count, body) if len(pending) > FOLD_ROWS else body)
                 del pending[:]
 
         for item in items:
             if isinstance(item, (Heading, Para, Table)):
                 flush()
             if isinstance(item, Heading):
-                heading = item.text
-                anchor = ' id="%s"' % self.ANCHORS[item.text] if item.text in self.ANCHORS else ""
-                out.append("<h%d%s>%s</h%d>" % (level, anchor, self._line(item.text), level))
+                out.append("<h4>%s</h4>" % self._line(item.text))
             elif isinstance(item, Para):
                 out.append("<p>%s</p>" % self._line(item.text))
             elif isinstance(item, Table):
                 body = self._table(item)
-                if len(item.rows) > FOLD_ROWS and heading not in NEVER_FOLDED:
-                    body = self._fold("%d 件の一覧" % len(item.rows), body)
-                out.append(body)
+                out.append(self._fold("一覧（%d 件）" % len(item.rows), body) if len(item.rows) > FOLD_ROWS and item.head[0] not in NEVER_FOLDED else body)
             else:
                 pending.append(item)
         flush()
@@ -325,7 +287,7 @@ class Page(object):
         return "重大度 %s・確度 %s・状態 %s" % (severity.label(spot.level), state_map.confidence_label(spot.confidence), self.r.spot_status(spot))
 
     def _square(self, spot, filtered=True):
-        """該当箇所への升目のリンク（場所の地図と、指摘の見出し）。filtered=False は、一覧の絞り込みで隠さない所（場所の地図。マスの下に番号も書く）"""
+        """該当箇所への升目のリンク（該当箇所の図と、指摘の見出し）。filtered=False は、一覧の絞り込みで隠さない所（図。マスの下に番号も書く）"""
         place = self._spot_id(spot)
         return '<a class="box" href="#%s"%s title="%s">%s%s<span class="vh">%s（%s）</span></a>' % (
             place,
@@ -339,7 +301,7 @@ class Page(object):
 
     def _places(self, spots, limit=None, filtered=True):
         """該当箇所の並び（升目・番号・所在。それぞれの箇所へのリンク）。推定と、直しかけ・直した箇所は、語でも示す（確かめた範囲も）。
-        filtered=False は、一覧の絞り込みに合わせて隠さない所（「まず直すこと」）"""
+        filtered=False は、一覧の絞り込みに合わせて隠さない所（優先対応事項）"""
         rows = []
         for spot in spots[:limit]:
             words = ["推定"] if self._trust(spot) == "tentative" else []
@@ -368,29 +330,127 @@ class Page(object):
     def _spot_id(spot):
         return "f" + spot.number
 
-    # ---- 節 ----
+    # ---- 表紙 ----
 
     def _cover(self):
         r = self.r
-        revision, note = r.revision()
-        rows = [("顧客", r.customer["name"], None)] if r.customer else []
-        rows += [("作成", r.created_text(), None), ("対象の版", revision, note)]
-        # 読み手がすぐに要らない照会用の値は、小さな 1 行にまとめる（結論を最初の画面に入れるため）
+        rows = [("顧客", r.customer["name"])] if r.customer else []
+        rows += [("種別", r.mode_text()), ("作成日時", r.created_text())]
+        # 読み手がすぐに要らない照会用の値は、小さな 1 行にまとめる（全体の状況を最初の画面に入れるため）
         small = [("承諾の参照", r.customer["document_ref"]), ("承諾の記録", r.customer["recorded_day"])] if r.customer else []
-        small += [("実行", r.mode_text()), ("実行 ID", r.m["run_id"])]
+        small += [("実行 ID", r.m["run_id"])]
         small += [("前回の報告書", r.previous_text())] if r.m["previous_report"] else []
-        cells = "".join(
-            "<div><dt>%s</dt><dd>%s%s</dd></div>" % (self._line(name), self._line(value), "<small>%s</small>" % self._line(more) if more else "") for name, value, more in rows
-        )
-        refs = "".join("<div><dt>%s</dt><dd>%s</dd></div>" % (self._line(name), self._line(value)) for name, value in small)
+
+        def cells(pairs):
+            return "".join("<div><dt>%s</dt><dd>%s</dd></div>" % (self._line(name), self._line(value)) for name, value in pairs)
+
         return (
             '<header class="cover"><p class="handling" role="note"><strong>取扱注意</strong><span>%s</span></p>'
             '<h1><span class="kind">セキュリティ診断 報告書</span> <span class="target">%s</span></h1><dl class="meta">%s</dl><dl class="refs">%s</dl></header>'
-            % (self._line(fixedtext.get("FT-F1")), self._line(r.display_name()), cells, refs)
+            % (self._line(fixedtext.get("FT-F1")), self._line(r.display_name()), cells(rows), cells(small))
         )
 
+    # ---- 1 総括 ----
+
+    def _map(self):
+        """該当箇所の図: 1 マス = 該当箇所 1 か所。状態ごとの行に、重大度の高い順に並べ、押すとその該当箇所へ移る。受容した数も同じ表に置く"""
+        r = self.r
+        by_number = dict((spot.number, spot) for content in r.contents for spot in content.spots)
+        rows = [(name, need, [by_number[spot.number] for spot in spots]) for name, need, spots in r.state_rows()]
+        left = sum(len(spots) for _name, _need, spots in rows)
+        done = [spot for content in r.contents for spot in content.spots if _state(spot) == "fixed"]
+        if done:
+            # どこまで確認したか（静的だけなど）を、必ず添える
+            rows.append((findings_mod.STATE_LABELS["fixed"], "確認した範囲: " + "・".join(_distinct_names(_checked(r.spot_status(spot)) for spot in done)), done))
+        size = next((name for limit, name in MAP_SIZES if len(by_number) <= limit), " small")
+        out = [
+            '<tr><th scope="row">%s<small>%s</small></th><td class="n"><b>%d</b> か所</td><td class="cells"><div class="cells-in">%s</div></td></tr>'
+            % (self._line(name), self._line(note), len(spots), "".join(self._square(spot, filtered=False) for spot in sorted(spots, key=lambda spot: findings_mod.LEVELS.index(_level(spot)))))
+            for name, note, spots in rows
+        ]
+        if r.accepted:
+            out.append(
+                '<tr><th scope="row">%s<small>対応しないことを承認済み</small></th><td class="n"><b>%d</b> 件</td><td class="cells">理由・承認者の役割・期限は%sにあります。</td></tr>'
+                % (findings_mod.STATE_LABELS["accepted"], len(r.accepted), self._see("closed"))
+            )
+        if not out:
+            return ""
+        # 指摘の数（上の見出し）と該当箇所の数（マス）の関係を、図の前に書く
+        caption = "1 マスが該当箇所 1 か所で、選ぶと詳細へ移ります。" if by_number else "受容した指摘の数"
+        if left:
+            caption = "対応が必要な該当箇所は %d か所です（1 つの指摘に 2 か所以上あることがあります）。" % left + caption
+        return '<table class="map%s"><caption%s>%s</caption><tbody>%s</tbody></table>%s' % (
+            size, "" if by_number else ' class="vh"', self._line(caption), "".join(out), self._legend(r.contents) if by_number else ""
+        )
+
+    def _status(self):
+        """全体の状況: 対応が必要な指摘の数 → 重大度ごとの数 → 該当箇所の図。0 件のときと推定だけのときは、その断りを数のすぐ下に置く"""
+        r = self.r
+        groups = r.active_groups()
+        levels = collections.Counter(findings_mod.level_of(group.views) for group in groups)
+        chips = "".join(
+            '<li>%s<span class="word">%s</span><b>%d</b> 件</li>' % (self._severity(level), sections.LEVEL_WORDS.get(level, ""), levels[level]) for level in findings_mod.LEVELS if levels[level]
+        )
+        lead = ""
+        if not groups:
+            lead = '<p class="lead">%s（%sを参照）。</p>' % (self._line(NOTHING_LEFT), self._see("limits"))
+        elif not r.recommendation_items():
+            lead = '<p class="lead">%s</p>' % self._line(ONLY_GUESSES)
+        return '<p class="headline">対応が必要な指摘 <b>%d</b> 件</p>%s%s%s' % (
+            len(groups), '<ul class="levels" aria-label="対応が必要な指摘の、重大度ごとの数">%s</ul>' % chips if chips else "", lead, self._map()
+        )
+
+    def _priority(self):
+        """優先対応事項: 上位 3 件 → 入らなかった指摘の数 → 診断担当者の対応事項"""
+        r = self.r
+        contents = dict((content.number, content) for content in r.contents)
+        rows = []
+        for item in r.recommendation_items():
+            # 該当箇所の中身（所在の文など）は、同じ番号の SpotContent から取る
+            by_number = dict((spot.number, spot) for spot in contents[item["number"]].spots)
+            spots = [by_number[spot.number] for spot in item["spots"]]
+            body = self._few_places(spots)
+            if item["fixed"]:
+                body += '<p class="fixed"><b>%s</b> %s</p>' % (self._line(findings_mod.FIXED_IN_LABEL), self._line(item["fixed"]))
+            if item["unsure"]:
+                body += '<div class="unsure"><p>推定の該当箇所（診断担当者の確認後に対応）</p>%s</div>' % self._few_places([by_number[spot.number] for spot in item["unsure"]])
+            who = "".join("<div><dt>%s</dt><dd>%s</dd></div>" % (name, self._line(item[key])) for name, key in (("対応内容", "action"), ("対応の目安", "when"), ("担当", "who")))
+            rows.append(
+                '<li class="%s"><p class="no"><small>指摘</small> %d</p><div class="what"><h4><a href="#f%d">%s</a> %s</h4><p>%s。</p>%s</div><dl class="who">%s</dl></li>'
+                % (_level_class(item["level"]), item["number"], item["number"], self._line(item["title"]), self._severity(item["level"]), self._line(item["impact"]), body, who)
+            )
+        out = '<ol class="first">%s</ol><p class="small">%s。</p>' % ("".join(rows), self._line(r.priority_note())) if rows else self._list(r.priority_empty_items())
+        rest = r.rest_item()
+        out += self._list([rest]) if rest else ""
+        follow = r.follow_up_items()
+        if follow:
+            rows = "".join(
+                '<li><p>%s</p><p class="small">対応の目安: %s。理由: %s。</p></li>' % (self._line(item["what"]), self._line(item["when"]), self._line(item["reason"])) for item in follow
+            )
+            out += '<h4>診断担当者の対応事項</h4><ul class="follow">%s</ul>' % rows
+        return out
+
+    def _few_places(self, spots):
+        """該当箇所の並びの初めの分と、残りの数"""
+        more = "<p>ほか %d か所</p>" % (len(spots) - PLACES_SHOWN) if len(spots) > PLACES_SHOWN else ""
+        return self._places(spots, PLACES_SHOWN, filtered=False) + more
+
+    # ---- 2 診断の概要 ----
+
+    def _criteria(self):
+        """評価基準: 重大度の表だけは、報告書の中で使う札を付ける。ほかは詳細と同じ部品"""
+        items = self.r.criteria_items()
+        rows = "".join(
+            '<tr><th scope="row" class="plain">%s <span class="word">%s</span></th><td>%s</td></tr>' % (self._severity(level), word, sections.WHEN_LABELS[level]) for level, word in sections.LEVEL_WORDS.items()
+        )
+        rows += '<tr><th scope="row" class="plain">%s</th><td>%s</td></tr>' % tuple(self._line(value) for value in items[1].rows[-1])
+        head = "".join('<th scope="col">%s</th>' % self._line(name) for name in items[1].head)
+        return self._flow(items[:1]) + '<div class="scroll"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, rows) + self._flow(items[2:])
+
+    # ---- 3 指摘一覧 ----
+
     def _counts(self):
-        """重大度 × 状態の表（該当箇所の数）"""
+        """件数の内訳: 重大度 × 状態の表（該当箇所の数）と、数の読み方"""
         table = self.r.counts()
         columns = findings_mod.STATE_LABELS
         states = ("open", "fix_pending", "fixed", "accepted")
@@ -408,124 +468,9 @@ class Page(object):
         total = "".join('<td class="num">%d</td>' % totals[state] for state in states)
         rows.append('<tr class="total"><th scope="row">合計</th>%s</tr>' % total)
         return (
-            '<div class="scroll"><table class="counts"><caption class="vh">該当箇所（問題のある場所）の数（重大度と状態）</caption><thead><tr><th scope="col">重大度</th>%s</tr></thead><tbody>%s</tbody></table></div>'
-            % (head, "".join(rows))
+            '<div class="scroll"><table class="counts"><caption class="vh">重大度と状態ごとの、該当箇所の数</caption><thead><tr><th scope="col">重大度</th>%s</tr></thead><tbody>%s</tbody></table></div><p class="small">%s</p>'
+            % (head, "".join(rows), self._line(self.r.count_note()))
         )
-
-    def _headline(self):
-        """結論の見出し（直っていない指摘の数）"""
-        return "直っていない指摘は %d 件です" % len(self.r.active_groups())
-
-    def _map(self):
-        """場所の地図: 1 マス = 該当箇所 1 か所。要ることごとの行に、重大度の高い順に並べ、押すとその場所へ移る。対応を見送った数も同じ表に置く"""
-        r = self.r
-        by_number = dict((spot.number, spot) for content in r.contents for spot in content.spots)
-        rows = [(label, NEED_NOTES[need], [by_number[spot.number] for spot in spots]) for need, label, spots in r.needs()]
-        left = sum(len(spots) for _label, _note, spots in rows)
-        done = [spot for content in r.contents for spot in content.spots if _state(spot) == "fixed"]
-        if done:
-            # どこまで確かめたか（静的だけなど）を、必ず添える
-            rows.append(("修正確認済みの場所", "・".join(_distinct_names(r.spot_status(spot) for spot in done)), done))
-        size = next((name for limit, name in MAP_SIZES if len(by_number) <= limit), " small")
-        out = [
-            '<tr><th scope="row">%s<small>%s</small></th><td class="n"><b>%d</b> か所</td><td class="cells"><div class="cells-in">%s</div></td></tr>'
-            % (self._line(label), self._line(note), len(spots), "".join(self._square(spot, filtered=False) for spot in sorted(spots, key=lambda spot: findings_mod.LEVELS.index(_level(spot)))))
-            for label, note, spots in rows
-        ]
-        if r.accepted:
-            out.append(
-                '<tr><th scope="row">対応を見送ったもの（受容）<small>直したものではありません</small></th><td class="n"><b>%d</b> 件</td>'
-                '<td class="cells">承認した人の役割・理由・期限は、<a href="#decisions">受容と撤回</a>にあります。</td></tr>' % len(r.accepted)
-            )
-        if not out:
-            return ""
-        # 指摘の数（見出し）と場所の数（マス）の関係を、図の前に書く
-        caption = "1 マスが 1 か所です。マスから、その場所へ移れます。" if by_number else "対応を見送った数"
-        if left:
-            caption = "場所で数えると %d か所です（1 つの指摘に、場所が 2 つ以上あることがあります）。" % left + caption
-        return '<table class="map%s"><caption%s>%s</caption><tbody>%s</tbody></table>%s' % (
-            size, "" if by_number else ' class="vh"', self._line(caption), "".join(out), self._legend(r.contents) if by_number else ""
-        )
-
-    def _share(self):
-        """調べた範囲の図（観点表の項目 1 つが 1 マス）と文。診断の報告書のほかは文だけ"""
-        r = self.r
-        shares = r.coverage_shares()
-        figure = ""
-        if shares:
-            names = ("判定できた", "未実施", "対象外")
-            kinds = ("done", "undone", "outside")
-            dots = "".join('<i class="%s"></i>' % kind for kind, count in zip(kinds, shares) for _index in range(count))
-            keys = "".join('<li><i class="%s" aria-hidden="true"></i>%s <b>%d</b></li>' % (kind, name, count) for kind, name, count in zip(kinds, names, shares))
-            figure = '<div class="dots" aria-hidden="true">%s</div><ul class="keys">%s</ul>' % (dots, keys)
-        return '<div class="share"><h3>調べた範囲</h3>%s<p>%s<a href="#coverage">調べた範囲と調べていない範囲</a>を見てください。</p></div>' % (figure, self._line(r.coverage_sentence()))
-
-    def _lead(self):
-        """見出しと重大度の札の下の文: 最初に行うこと（提言の 1 件め）。0 件のときと推定だけのときは、その断り"""
-        r = self.r
-        if not r.active_groups():
-            return '<p class="lead">%s</p>' % self._line(NOTHING_LEFT)
-        items = r.recommendation_items()
-        if not items:
-            return '<p class="lead">%s</p>' % self._line(ONLY_GUESSES)
-        item = items[0]
-        return '<p class="lead"><b>最初に行うこと</b><a href="#f%d">%s</a>（%s・%s）。%s。</p>' % (
-            item["number"], self._line(item["what"]), self._line(item["when"]), self._line(item["who"]), self._line(item["impact"])
-        )
-
-    def _conclusion(self):
-        r = self.r
-        levels = collections.Counter(findings_mod.level_of(group.views) for group in r.active_groups())
-        chips = "".join(
-            '<li>%s<span class="word">%s</span><b>%d</b> 件</li>' % (self._severity(level), LEVEL_WORDS.get(level, ""), levels[level]) for level in findings_mod.LEVELS if levels[level]
-        )
-        reading = [Text(r.method_sentence())] + [Text(fixedtext.get(ft)) for ft in ("FT-C1", "FT-C2", "FT-C3")]
-        figures = '%s<p class="small">%s</p>' % (self._counts(), self._line(r.count_note()))
-        return "%s%s%s%s%s%s" % (
-            '<ul class="levels" aria-label="指摘ごとの、いちばん高い重大度">%s</ul>' % chips if chips else "",
-            self._lead(),
-            self._map(),
-            '<div class="halves">%s<div class="reading"><h3>この結果の読み方</h3>%s<p>語の意味は<a href="#terms">用語</a>にあります。</p></div></div>' % (self._share(), self._list(reading)),
-            '<div class="notes"><h3>注記</h3>%s</div>' % self._list(r.note_items(IN_COVERAGE, contract=False)),
-            self._fold("件数の表（重大度と状態）", figures),
-        )
-
-    def _first(self):
-        r = self.r
-        contents = dict((content.number, content) for content in r.contents)
-        rows = []
-        for item in r.recommendation_items():
-            # 該当箇所の中身（所在の文など）は、同じ番号の SpotContent から取る
-            by_number = dict((spot.number, spot) for spot in contents[item["number"]].spots)
-            spots = [by_number[spot.number] for spot in item["spots"]]
-            more = "<p>ほか %d か所</p>" % (len(spots) - PLACES_SHOWN) if len(spots) > PLACES_SHOWN else ""
-            body = "%s%s" % (self._places(spots, PLACES_SHOWN, filtered=False), more)
-            if item["fixed"]:
-                body += '<p class="fixed"><b>%s</b> %s</p>' % (self._line(findings_mod.FIXED_IN_LABEL), self._line(item["fixed"]))
-            if item["unsure"]:
-                unsure = [by_number[spot.number] for spot in item["unsure"]]
-                more = "<p>ほか %d か所</p>" % (len(unsure) - PLACES_SHOWN) if len(unsure) > PLACES_SHOWN else ""
-                body += '<div class="unsure"><p>診断の担当者が確かめてから直す場所（推定）</p>%s%s</div>' % (self._places(unsure, PLACES_SHOWN, filtered=False), more)
-            rows.append(
-                '<li class="%s"><div class="what"><h3><a href="#f%d">%s</a> %s</h3><p>%s。</p>%s</div><dl class="who"><div><dt>目安</dt><dd>%s</dd></div><div><dt>誰が</dt><dd>%s</dd></div></dl></li>'
-                % (_level_class(item["level"]), item["number"], self._line(item["what"]), self._severity(item["level"]), self._line(item["impact"]), body, self._line(item["when"]), self._line(item["who"]))
-            )
-        out = ['<ol class="first">%s</ol><p class="small">%s。</p>' % ("".join(rows), self._line(r.first_note(labelled=False))) if rows else "<p>%s</p>" % self._line("確度が「追跡済み」以上の、直していない指摘は 0 件です。推定の指摘と調べていない範囲は、下の一覧で確かめてください。")]
-        rest = r.rest_items()
-        if rest:
-            # 上の提言と足すと、見出しの「直っていない指摘」の数になる（推定だけの指摘も落とさない）
-            rows = "".join(
-                '<li><a href="#f%d"><span class="no">%d</span><span class="t">%s</span></a><span class="tags">%s%s</span><span class="when">%s</span></li>'
-                % (item["number"], item["number"], self._line(item["title"]), self._severity(item["level"]), '<span class="guess-word">推定</span>' if item["waiting"] else "", self._line(item["when"]))
-                for item in rest
-            )
-            out.append('<h3>ほかの、直っていない指摘（%d 件）</h3><ul class="rest">%s</ul>' % (len(rest), rows))
-        follow = r.follow_up_items()
-        if follow:
-            out.append("<h3>診断の担当者が続けて行うこと</h3>")
-            rows = "".join("<li><p>%s</p><p class=\"small\">目安: %s。%s。</p></li>" % (self._line(item["what"]), self._line(item["when"]), self._line(item["impact"])) for item in follow)
-            out.append('<ul class="follow">%s</ul>' % rows)
-        return "".join(out)
 
     def _filter(self):
         """絞り込み（report.js が動くときだけ見せる）。報告書にある値だけを選べるようにする。何も選ばない欄は絞り込まない（初めは全部を表示）"""
@@ -549,7 +494,7 @@ class Page(object):
             boxes.append("<fieldset><legend>%s</legend>%s</fieldset>" % (title, inputs))
         return (
             '<form class="filter" id="filter" role="search" hidden>'
-            '<label class="q" for="q">探す<input type="search" id="q" autocomplete="off" placeholder="パス・ID・観点・CWE・CVE など"></label>'
+            '<label class="q" for="q">探す<input type="search" id="q" autocomplete="off" placeholder="パス・ID・診断項目・CWE・CVE など"></label>'
             '%s'
             '<p class="result"><output id="hits" for="q" aria-live="polite"></output><button type="reset" class="btn">絞り込みを解除する</button></p></form>'
             % ('<div class="axes">%s</div><p class="hint">選んだものだけを表示します。何も選ばない欄は、全部を表示します。</p>' % "".join(boxes) if boxes else "")
@@ -558,26 +503,23 @@ class Page(object):
     @staticmethod
     def _trust(spot):
         """該当箇所の確度（属性に書く語）。未対応で残っているのが推定だけの箇所は、同じ場所の直しかけの指摘が追跡済みでも、推定として扱う
-        （場所の地図の行と、マスの「?」を合わせる）"""
+        （図の行と、マスの「?」を合わせる）"""
         return "tentative" if spot.confidence == "tentative" or findings_mod.need_of(spot.spot) == findings_mod.NEED_CONFIRM else "confirmed"
 
     def _index(self):
-        contents = self.r.contents
-        if not contents:
-            accepted = "%s（<a href=\"#decisions\">受容と撤回</a>）" % self._line(self.r.accepted_sentence()) if self.r.accepted else ""
-            return '<p>指摘は 0 件です。%s安全の証明ではありません。調べていない範囲は「<a href="#coverage">調べた範囲と調べていない範囲</a>」を見てください。</p>' % accepted
+        """指摘の一覧: 絞り込みと、指摘（親）の行の中に該当箇所（子）を並べた表"""
+        r = self.r
+        if not r.contents:
+            return "<p>指摘は 0 件です。%s%s（%sを参照）。</p>" % (self._line(r.accepted_sentence()), self._line(NOTHING_LEFT), self._see("limits"))
         bodies = []
-        for title, group in (
-            ("弱点を確かめた指摘（経路を追えたか再現できた箇所があるものと、直したもの）", [content for content in contents if not content.waiting]),
-            ("これから確かめる指摘（直していない箇所が、どれも推定のもの）", [content for content in contents if content.waiting]),
-        ):
+        for title, group in r.listed_contents():
             if not group:
                 continue
             rows = []
             for content in group:
+                cells = dict(state=dict(content.rows)["状態"], trust=findings_mod.confidence_tally(content))
                 rows.append(
-                    '<tr class="%s" data-f="f%d"><th scope="row">%d<span class="vh"> %s</span></th><td class="title"><a href="#f%d">%s</a>%s</td>'
-                    '<td class="lv-cell">%s</td><td class="state">%s</td></tr>'
+                    '<tr class="%s" data-f="f%d"><th scope="row">%d<span class="vh"> %s</span></th><td class="title"><a href="#f%d">%s</a>%s</td><td class="lv-cell">%s</td>%s</tr>'
                     % (
                         _level_class(content.level),
                         content.number,
@@ -587,37 +529,39 @@ class Page(object):
                         self._line(content.title),
                         self._places(content.spots),
                         self._severity(content.level),
-                        "".join("<span>%s</span>" % self._line(part) for part in dict(content.rows)["状態"].split("・")),
+                        "".join('<td class="%s">%s</td>' % (name, "".join("<span>%s</span>" % self._line(part) for part in cells[name].split("・"))) for name in ("trust", "state")),
                     )
                 )
-            bodies.append('<tbody><tr class="group"><th scope="rowgroup" colspan="4">%s</th></tr>%s</tbody>' % (self._line(title), "".join(rows)))
-        head = "".join('<th scope="col">%s</th>' % name for name in ("番号", "指摘と該当箇所", "重大度", "状態"))
+            bodies.append('<tbody><tr class="group"><th scope="rowgroup" colspan="5">%s</th></tr>%s</tbody>' % (self._line(title), "".join(rows)))
+        head = "".join('<th scope="col">%s</th>' % name for name in ("番号", "指摘と該当箇所", "重大度", "確度", "状態"))
         return '<p class="small">%s</p>%s<table class="index"><thead><tr>%s</tr></thead>%s</table>' % (
-            self._line("同じ内容の指摘を 1 つにまとめ、該当箇所をその下に並べています。並び順は KEV の掲載、EPSS、重大度の順で、直した指摘だけのものは後ろです。"),
+            self._line("%s。" % sections.ORDER_NOTE),
             self._filter(),
             head,
             "".join(bodies),
         )
 
     def _legend(self, contents):
-        """マスの見方（報告書にある物だけ）"""
+        """マスの見方（報告書にある物だけ。語の意味は「評価基準」に書く）"""
         spots = [spot for content in contents for spot in content.spots]
         cells = []
         shown = set(_level(spot) for spot in spots if _state(spot) != "fixed")  # 直した箇所のマスは、重大度の色を持たない
         for level in findings_mod.LEVELS:
             if level in shown:
-                word = LEVEL_WORDS.get(level)
+                word = sections.LEVEL_WORDS.get(level)
                 cells.append("<span>%s%s</span>" % (self._mark(level), self._line(severity.label(level) + ("（%s）" % word if word else ""))))
         for state, name in (("open", "塗り = 未対応"), ("fix_pending", "枠だけ = 修正確認待ち"), ("fixed", "済 = 修正確認済み")):
             if any(_state(spot) == state for spot in spots):
                 letter = DONE_MARK if state == "fixed" else ""  # 塗り方の見本なので、重大度の色と頭文字を使わない
                 cells.append('<span><span class="sq s-none %s" aria-hidden="true">%s</span>%s</span>' % (STATE_CLASSES[state], letter, self._line(name)))
         if any(self._trust(spot) == "tentative" for spot in spots):
-            cells.append('<span><span class="sq s-none guess" aria-hidden="true">?</span>%s</span>' % self._line("点線と ? = 推定（まだ確かめていない）"))
+            cells.append('<span><span class="sq s-none guess" aria-hidden="true">?</span>%s</span>' % self._line("点線と ? = 推定"))
         return '<div class="legend">%s</div>' % "".join(cells)
 
-    def _record(self, spot, quiet):
-        """該当箇所の記録（ID の表・重大度の根拠・確度の根拠と検証）。本文の後ろに折りたたむ"""
+    # ---- 4 指摘の詳細 ----
+
+    def _grounds(self, spot, quiet):
+        """該当箇所の、判定の根拠（ID の表・重大度の根拠・確度の根拠と検証の結果・案が無いこと）。本文の後ろに折りたたむ"""
         rows = []
         for finding_id, what, level, confidence, status in spot.rows:
             anchor = ' id="%s"' % finding_id if _FINDING_ID.fullmatch(finding_id) else ""
@@ -625,20 +569,15 @@ class Page(object):
                 '<tr%s><td class="fit"><code>%s</code></td><td>%s</td><td>%s</td><td class="fit">%s</td><td>%s</td></tr>'
                 % (anchor, self._line(finding_id), self._line(what), self._severity(level), self._line(state_map.confidence_label(confidence)), self._line(status))
             )
-        head = "".join('<th scope="col">%s</th>' % name for name in ("ID", "観点・助言", "重大度", "確度", "状態"))
+        head = "".join('<th scope="col">%s</th>' % name for name in ("指摘 ID", "診断項目・助言", "重大度", "確度", "状態"))
         body = ['<div class="scroll"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, "".join(rows))]
-        shown = set(item for block in spot.recheck for item in block.items if not isinstance(item, Mark))
-        for heading, blocks in (("重大度の根拠", [] if grouping.package_of(spot.spot.view) else spot.severity), ("確度の根拠と検証", spot.uncertainty)):
-            inner = []
-            for block in blocks:
-                items = [item for item in block.items if item not in shown]
-                if items:
-                    inner.append(self._owner(spot, block.ids) + self._list(items))
+        for heading, blocks in (("重大度の根拠", [] if grouping.package_of(spot.spot.view) else spot.severity), ("確度の根拠", spot.grounds)):
+            inner = [self._owner(spot, block.ids) + self._list(items) for block, items in ((block, findings_mod.for_customer(block.items)) for block in blocks) if items]
             if inner:
                 body.append("<h5>%s</h5>%s" % (heading, "".join(inner)))
         if quiet:
-            body.append("<h5>修正案とテスト案</h5>%s" % "".join(self._owner(spot, ids) + self._list(items) for ids, items in quiet.items()))
-        return self._fold("%s の記録（ID・確度・重大度の根拠）" % spot.number, "".join(body), "fold record")
+            body.append("<h5>%s</h5>%s" % (findings_mod.PROPOSAL_HEAD, "".join(self._owner(spot, ids) + self._list(items) for ids, items in quiet.items())))
+        return self._fold("%s の%s（指摘 ID・重大度・確度）" % (spot.number, findings_mod.GROUNDS_HEAD), "".join(body), "fold grounds")
 
     def _owner(self, spot, ids):
         """1 か所に指摘が 2 件以上あるときの、どの指摘の中身かの見出し（全部に共通なら空）。推定の指摘だけの中身なら、その印を付ける"""
@@ -652,18 +591,16 @@ class Page(object):
         )
 
     def _recheck(self, spot, block):
-        """再確認の結果のまとまり: 平易な 1 文 → 記録のままの結果と理由（理由コードは「記録」に出す）"""
-        items = [item for item in block.items if not isinstance(item, Mark)]
-        if not items:
-            return ""
+        """再確認の結果: 平易な 1 文 → 記録のままの結果（判定不能の理由の 3 要素と理由コードは、詳細にだけ出す）"""
         view = next(view for view in spot.spot.views if view["regression"] and (not block.ids or view["id"] in block.ids))
         word = RECHECK_LIKELY if self.r.dynamic_not_performed(view) else RECHECK_WORDS.get(view["regression"].get("result"), "")
-        return '<div class="said recheck"><p class="cap">再確認の結果</p>%s<div class="small"><p>%s</p>%s</div></div>' % (
-            "<p>%s</p>" % self._line(word) if word else "", self._line(items[0].text), self._list(items[1:])
+        return '<div class="said recheck"><p class="cap">%s</p>%s<p class="small">%s</p></div>' % (
+            findings_mod.RECHECK_HEAD, "<p>%s</p>" % self._line(word) if word else "", self._line(block.items[0].text)
         )
 
     def _spot(self, content, spot, opened):
-        """該当箇所: コード → なぜ問題か → 修正案（指摘が 2 件以上なら、指摘ごとに）→ 記録。依存は、助言ごとの値と原典へのリンクを本文に出す"""
+        """該当箇所: 該当コード → 問題点 → 修正案（指摘が 2 件以上なら、指摘ごとに）→ 再確認の結果 → 判定の根拠。依存は、助言ごとの値と
+        原典へのリンクを本文に出す"""
         blocks, quiet = collections.OrderedDict(), collections.OrderedDict()
         advisories = spot.severity if grouping.package_of(spot.spot.view) else []
         for part in (spot.basis, advisories, spot.remedy, spot.tests):
@@ -699,7 +636,7 @@ class Page(object):
                 words,
                 self._line(self.r.spot_status(spot)),
                 "".join(body),
-                self._record(spot, quiet),
+                self._grounds(spot, quiet),
             )
         )
 
@@ -712,120 +649,102 @@ class Page(object):
 
         waiting = [spot for spot in content.spots if findings_mod.has_waiting(spot.spot)]
         unsure = [spot for spot in waiting if self._trust(spot) == "tentative"]
-        mixed = [spot for spot in waiting if spot not in unsure]  # 直す指摘と推定の指摘が、同じ場所にある
+        mixed = [spot for spot in waiting if spot not in unsure]  # 対応する指摘と推定の指摘が、同じ該当箇所にある
         text = ""
         if unsure:
             subject = "この指摘" if content.waiting else names(unsure) + " "
-            text = "%sは推定です（まだ確かめていません）。診断の担当者が確かめるまで、直す依頼に使わないでください。" % subject
+            text = "%sは推定です。診断担当者が確認するまで、修正の依頼に使わないでください。" % subject
         if mixed:
-            text += "%s には、直す指摘のほかに、推定の指摘もあります（該当箇所の中の「推定」の印）。" % names(mixed)
+            text += "%s には、推定の指摘も含まれます（「推定」の印が付いたもの）。" % names(mixed)
         return '<p class="caution" data-skip>%s</p>' % self._line(text) if text else ""
 
     def _finding(self, content):
+        """指摘（親）1 件: 想定される影響・対策 → 該当箇所 → 修正後の確認方法 → 参考情報"""
         number = content.number
         rows = dict(content.rows)
-        notes = frozenset(COMMON_NOTES)
-        # 「この観点に当たる記述を N か所で検出しました」は見出しの行と同じ中身なので、自社のコードの指摘では出さない
-        skip = 0 if content.group.kind == grouping.KIND_PACKAGE else 1
-        overview = [item for item in content.overview[skip:] if not (isinstance(item, Field) and item.label == findings_mod.DETECTION_LABEL)]
-        verify = [item for item in content.verify if not (isinstance(item, Field) and item.label == findings_mod.VERIFY_LABEL)]
-        record = [Field(name, value) for name, value in content.rows if name not in HEAD_ROWS]
-        record += [item for item in content.overview[skip:] + content.verify if item not in overview and item not in verify]
-        if content.group.kind == grouping.KIND_PACKAGE:
-            overview = overview + content.unseen  # 到達性を確かめていないことは、直すかどうかの判断に要るので、その場にも出す
-        related = [Links("基準", tuple(content.references))] if content.references else []
-        packages = links.package_links(content.group)
-        related += [packages] if packages else []
-        related += content.attributions
+        # 「X に当たる記述を N か所で検出しました」は見出しの行と同じ中身なので、自社のコードの指摘では出さない
+        overview = content.overview[0 if content.group.kind == grouping.KIND_PACKAGE else 1 :]
+        verify = findings_mod.for_customer(content.verify)
+        related = findings_mod.for_customer(content.related) + [Field(name, value) for name, value in content.rows if name not in HEAD_ROWS]
         many = len(content.spots) > OPEN_SPOTS
         squares = "".join(self._square(spot) for spot in content.spots) if len(content.spots) > 1 else ""
         return "".join((
-            '<article class="finding %s" id="f%d"><header><h3><a class="num" href="#f%d"><span class="vh">指摘 </span>%d</a> <span class="title">%s</span></h3>' % (_level_class(content.level), number, number, number, self._line(content.title)),
+            '<article class="finding %s" id="f%d"><header><h3><a class="num" href="#f%d"><small>指摘</small> %d</a> <span class="title">%s</span></h3>' % (_level_class(content.level), number, number, number, self._line(content.title)),
             '<p class="facts" data-skip>%s<span>%s</span><span>%s</span><span>%s</span></p>'
-            % (self._severity(content.level), self._line(rows["該当箇所"]), self._line(rows["状態"]), self._line("確度: " + findings_mod.confidence_tally(content))),
+            % (self._severity(content.level), self._line("該当箇所: %d か所" % len(content.spots)), self._line("状態: " + rows["状態"]), self._line("確度: " + findings_mod.confidence_tally(content))),
             self._caution(content),
             '<p class="marks" data-skip>%s</p>' % squares if squares else "",
             "</header>",
-            '<div class="brief"><div class="problem"><h4>起こり得ること</h4>%s%s</div><div class="answer"><h4>直し方</h4>%s</div></div>'
-            % (self._list([item for item in content.impact if item not in notes], bare=True), '<div class="small">%s</div>' % self._list(overview) if overview else "", self._list([item for item in content.remedy if item not in notes], bare=True)),
-            '<div class="spots"><h4>該当箇所</h4>%s</div>' % "".join(self._spot(content, spot, not many or index == 0) for index, spot in enumerate(content.spots)),
-            '<div class="verify"><h4>直した後の確かめ方</h4>%s</div>' % self._list(verify) if verify else "",
-            '<div class="sources"><h4>関連する資料</h4>%s</div>' % self._list(related) if related else "",
-            self._fold("指摘 %d の記録（観点と基準など）" % number, self._list(record), "fold record"),
-            '<p class="back" data-skip><a href="#index">指摘一覧へ戻る</a></p></article>',
+            '<div class="brief"><div class="problem"><h4>%s</h4>%s%s</div><div class="answer"><h4>%s</h4>%s</div></div>'
+            % (findings_mod.IMPACT_HEAD, self._list(content.impact), '<div class="small">%s</div>' % self._list(overview) if overview else "", findings_mod.REMEDY_HEAD, self._list(content.remedy)),
+            '<div class="spots"><h4>%s</h4>%s</div>' % (findings_mod.SPOTS_HEAD, "".join(self._spot(content, spot, not many or index == 0) for index, spot in enumerate(content.spots))),
+            '<div class="verify"><h4>%s</h4>%s</div>' % (findings_mod.VERIFY_HEAD, self._list(verify)) if verify else "",
+            '<div class="sources"><h4>%s</h4>%s</div>' % (findings_mod.RELATED_HEAD, self._list(related)),
+            '<p class="back" data-skip><a href="#list">一覧へ戻る</a></p></article>',
         ))
 
-    def _details(self):
-        contents = self.r.contents
-        if not contents:
-            return "<p>指摘は 0 件です。%s</p>" % self._line(self.r.accepted_sentence()) if self.r.accepted else "<p>指摘は 0 件です。</p>"
-        many = any(len(content.spots) > OPEN_SPOTS for content in contents)
+    def _common(self):
+        """4 章の初め: 共通の留意事項・絞り込み中の知らせ・まとめて開くボタン（指摘が無ければ、その旨だけ）"""
+        r = self.r
+        if not r.contents:
+            return "<p>指摘は 0 件です。%s</p>" % self._line(r.accepted_sentence())
+        many = any(len(content.spots) > OPEN_SPOTS for content in r.contents)
         button = '<p><button type="button" class="btn" id="toggle" hidden>該当箇所をすべて開く</button></p>' if many else ""
         # 絞り込み中であることを、一覧から離れた所でも示す（report.js が中身を入れて見せる）
         notice = '<p class="filtered" id="filtered" hidden><span id="filtered-text"></span> <button type="reset" form="filter" class="btn">絞り込みを解除する</button></p>'
-        # どの指摘にも同じ断りは、ここに 1 回だけ書く（指摘ごとにくり返さない）
-        found = set(item.text for content in contents for item in content.unseen)
-        areas = [area for area in findings_mod.UNSEEN_OF if findings_mod.UNSEEN_LABELS[area] in found]
-        # 見ていない範囲は分野で違うので、2 つ以上なら、どの分野の指摘の話かを書く
-        unseen = [Text(("%s: " % findings_mod.UNSEEN_OF[area] if len(areas) > 1 else "") + findings_mod.UNSEEN_LABELS[area]) for area in areas]
-        shared = [Text("コードの引用は、対象のファイルと照合し、秘密と個人情報を伏せたものです。「%s」「%s」の印がある文は AI が書いたもので、確かめていません" % (AI_TEXT, AI_PLAN))]
-        common = '<div class="notes"><h3>どの指摘にも共通すること</h3>%s</div>' % self._list(shared + [Text(GENERAL_NOTE)] + list(COMMON_NOTES) + unseen)
-        return common + notice + button + "".join(self._finding(content) for content in contents)
+        return self._list(r.finding_content.common_items()) + notice + button
 
-    def _undone(self):
-        """終わっていないこと: 取り込みの終わっていない packet・判定できていない再確認の対象と、未実施の観点の表（題名と理由。多ければ折りたたむ）"""
-        body = self._list(self.r.undone_items(viewpoints=False))
-        rows = self.r.undone_rows()
-        if not rows:
-            return body
-        return body + self._flow([Heading("未実施の観点"), Table(("観点 ID", "観点", "調べていない理由"), rows, ())])
+    # ---- 5 診断範囲 ----
 
-    def _coverage(self):
+    def _covered(self):
+        """診断した範囲: 文 → 図（診断項目 1 つが 1 マス。診断の報告書だけ）→ 診断の種類ごとの状況"""
+        items = self.r.covered_items()
+        shares = self.r.coverage_shares()
+        figure = ""
+        if shares:
+            names = (("done", "判定した項目"), ("undone", "未実施"), ("outside", "対象外"))
+            dots = "".join('<i class="%s"></i>' % kind for (kind, _name), count in zip(names, shares) for _index in range(count))
+            keys = "".join('<li><i class="%s" aria-hidden="true"></i>%s <b>%d</b></li>' % (kind, name, count) for (kind, name), count in zip(names, shares))
+            figure = '<div class="share"><div class="dots" aria-hidden="true">%s</div><ul class="keys">%s</ul></div>' % (dots, keys)
+        return self._flow(items[:1]) + figure + self._flow(items[1:])
+
+    def _section(self, name):
+        """節の中身"""
         r = self.r
-        rows = r.outside_rows(reasons_at=BELOW, list_at="下の「診断の種類」", attention_at="下の「読めなかった・注意」")
-        fixed = [Text(fixedtext.get("FT-R1")), Text(fixedtext.get("FT-R2"))]
-        # 初めの小見出しより前の文（網羅の状況の 1 行など）は表の前に、顧客の環境への動的確認の断りは小見出しを付けて表の後ろに置く
-        dynamic = r.customer_dynamic_items()
-        items = [item for item in r.coverage_items() if item not in dynamic]
-        lead = next((index for index, item in enumerate(items) if isinstance(item, Heading)), len(items))
-        return "<p>%s</p>%s%s%s%s%s" % (
-            self._line(r.coverage_sentence()),
-            self._flow(items[:lead]),
-            self._list(fixed),
-            self._table(Table(("範囲", "件数", "扱い"), rows, ()), "調べていない範囲"),
-            self._undone(),
-            self._flow(([Heading("顧客の環境への動的確認")] + dynamic if dynamic else []) + items[lead:]),
-        )
-
-    def _appendix(self):
-        r = self.r
-        def ordered(items):
-            """見出しのある行を先に、文だけの行を後に（同じ種類の中の順は保つ）"""
-            return sorted(items, key=lambda item: isinstance(item, Text))
-
-        return '<h3>実施概要</h3>%s<h3>重大度・確度・伏せた値の見方</h3>%s<div class="small-print">%s</div>' % (
-            self._list(ordered(r.overview_items(operator=False))),
-            self._list(ordered(r.legend_items())),
-            self._flow([Heading("この報告書について")] + r.appendix_items()),
-        )
+        own = {"status": self._status, "priority": self._priority, "counts": self._counts, "list": self._index, "common": self._common, "covered": self._covered, "criteria": self._criteria}
+        if name in own:
+            return own[name]()
+        items = {
+            "notes": lambda: r.note_items(operator=False),
+            "target": lambda: r.target_items(operator=False),
+            "method": lambda: r.method_items(operator=False),
+            "closed": r.suppression_items,
+            "limits": lambda: r.limit_items(operator=False),
+            "results": lambda: r.result_items(operator=False),
+            "terms": r.term_items,
+            "sources": r.source_items,
+            "disclaimer": r.disclaimer_items,
+        }
+        return self._flow(items[name]())
 
     # ---- 目次とページ ----
 
     def _toc(self):
-        subs = []
+        """追従する目次（章 → 節。4 章は、節の後ろに指摘と該当箇所）"""
+        findings = []
         for content in self.r.contents:
             spots = "".join(
                 '<li data-s="%s"><a href="#%s"><span class="n">%s</span><span>%s</span></a></li>' % (self._spot_id(spot), self._spot_id(spot), spot.number, self._line(spot.place))
                 for spot in content.spots
             )
-            subs.append(
-                '<li data-f="f%d"><a href="#f%d">%s<span class="n">%d</span><span>%s</span></a><ol class="subs">%s</ol></li>'
+            findings.append(
+                '<li class="item" data-f="f%d"><a href="#f%d">%s<span class="n">%d</span><span>%s</span></a><ol class="subs">%s</ol></li>'
                 % (content.number, content.number, self._spoken_mark(content.level, content.waiting), content.number, self._line(content.title), spots)
             )
         rows = []
-        for section_id, _title, short in SECTIONS:
-            inner = '<ol class="subs">%s</ol>' % "".join(subs) if section_id == "details" and subs else ""
-            rows.append('<li><a href="#%s">%s</a>%s</li>' % (section_id, short, inner))
+        for chapter, _number, _title, names in outline.CHAPTERS:
+            subs = "".join('<li><a href="#%s">%s</a></li>' % (name, title) for name, title in names) + ("".join(findings) if chapter == "details" else "")
+            rows.append('<li class="chapter"><a href="#%s">%s</a><ol class="subs">%s</ol></li>' % (chapter, outline.chapter(chapter), subs))
         return (
             '<nav class="toc" id="toc" aria-labelledby="toc-title"><button type="button" class="toc-close" id="toc-close">閉じる</button>'
             '<p class="name"><b>%s</b> セキュリティ診断 報告書</p><h2 class="vh" id="toc-title">目次</h2><ol>%s</ol></nav>'
@@ -833,47 +752,36 @@ class Page(object):
         )
 
     def _print_toc(self):
-        """印刷と PDF だけに出す目次（表紙の後ろ。節と指摘。画面と読み上げには出さない）"""
+        """印刷と PDF だけに出す目次（表紙の後ろ。章・節・指摘。画面と読み上げには出さない）"""
+        findings = "".join(
+            '<li><a href="#f%d">指摘 %d %s（%s%s）</a></li>' % (content.number, content.number, self._line(content.title), self._line(severity.label(content.level)), "・推定" if content.waiting else "")
+            for content in self.r.contents
+        )
         rows = []
-        for section_id, title, _short in SECTIONS:
-            subs = ""
-            if section_id == "details" and self.r.contents:
-                subs = "<ol>%s</ol>" % "".join(
-                    '<li><a href="#f%d">指摘 %d %s（%s%s）</a></li>' % (content.number, content.number, self._line(content.title), self._line(severity.label(content.level)), "・推定" if content.waiting else "")
-                    for content in self.r.contents
-                )
-            rows.append('<li><a href="#%s">%s</a>%s</li>' % (section_id, title, subs))
+        for chapter, _number, _title, names in outline.CHAPTERS:
+            subs = "".join('<li><a href="#%s">%s</a></li>' % (name, title) for name, title in names) + (findings if chapter == "details" else "")
+            rows.append('<li><a href="#%s">%s</a><ol>%s</ol></li>' % (chapter, outline.chapter(chapter), subs))
         return '<div class="print-toc"><h2>目次</h2><ol>%s</ol></div>' % "".join(rows)
 
     def build(self):
         """ページの全体"""
         css, script = _asset(CSS_FILE), _asset(JS_FILE)
         policy = "default-src 'none'; style-src %s; script-src %s; base-uri 'none'; form-action 'none'" % (_digest(css), _digest(script))
-        body = {
-            "conclusion": self._conclusion(),
-            "first": self._first(),
-            "index": self._index(),
-            "details": self._details(),
-            "coverage": self._coverage(),
-            "decisions": self._flow(self.r.suppression_items()),
-            "appendix": self._appendix(),
-        }
-        def heading(section_id, title):
-            """節の見出し（結論は数の文。後ろの括弧の言い換えは小さく）"""
-            if section_id == "conclusion":
-                return self._line(self._headline())
-            head, sep, rest = title.partition("（")
-            return head + ('<span class="sub">%s%s</span>' % (sep, rest) if sep else "")
-
-        sections = "".join('<section class="section" id="%s"><h2>%s</h2>%s</section>\n' % (section_id, heading(section_id, title), body[section_id]) for section_id, title, _short in SECTIONS)
+        chapters = []
+        for chapter, number, title, names in outline.CHAPTERS:
+            head = ('<span class="no">%s</span> ' % number if number else "") + title
+            body = "".join('<h3 id="%s">%s</h3>%s' % (name, heading, self._section(name)) for name, heading in names)
+            if chapter == "details":
+                body += "".join(self._finding(content) for content in self.r.contents)
+            chapters.append('<section class="section" id="%s"><h2>%s</h2>%s</section>\n' % (chapter, head, body))
         title = self._line("セキュリティ診断 報告書 %s" % self.r.display_name())
         return (
             '<!DOCTYPE html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n'
             '<meta http-equiv="Content-Security-Policy" content="%s">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="referrer" content="no-referrer">\n'
             '<meta name="robots" content="noindex, nofollow, noarchive">\n<title>%s</title>\n<style>%s</style>\n</head>\n<body>\n'
-            '<a class="skip" href="#conclusion">本文へ移る</a>\n%s\n<main class="page">\n%s\n%s\n%s</main>\n<script>%s</script>\n</body>\n</html>\n'
-            % (html.escape(policy, quote=True), title, css, self._toc(), self._cover(), self._print_toc(), sections, script)
+            '<a class="skip" href="#%s">本文へ移る</a>\n%s\n<main class="page">\n%s\n%s\n%s</main>\n<script>%s</script>\n</body>\n</html>\n'
+            % (html.escape(policy, quote=True), title, css, outline.CHAPTERS[0][0], self._toc(), self._cover(), self._print_toc(), "".join(chapters), script)
         )
 
 

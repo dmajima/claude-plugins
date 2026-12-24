@@ -2,9 +2,9 @@
 refresh/refresh_scan.py の freshness_summary。AC-27）の L1。
 
 確認の目安（next_review_due）を過ぎた資料の件数・資産ごとの内訳・添え書きは、報告書（要約と詳細）のどこにも出さない
-（目安を過ぎた資料は、メンテナの点検のコマンドの報告に「要更新 期限切れ」として出る）。冒頭の注記（要約と詳細）には、
+（目安を過ぎた資料は、メンテナの点検のコマンドの報告に「要更新 期限切れ」として出る）。留意事項（要約と詳細）には、
 資料の記入の不備か読めない資産があるときだけ「参照資料: 記入の不備 N 件・読めない資産 N 件」（0 の項は書かない）を出す。
-詳細の実施概要には「参照資料の確認日: 最も古い確認日 X」の 1 行を出し、記入の不備・読めない資産が 0 でなければ同じ行に
+詳細の付録の参照資料には「参照資料の確認日: 最も古い確認日 X」の 1 行を出し、記入の不備・読めない資産が 0 でなければ同じ行に
 件数を足す。点検の記録（last_checked）・次回の予定日・点検の状態の警告は出さない。
 通しの試験の材料は tests/test_report_render.py の Fixture で作り、鮮度の材料だけを差し替える（通信をしない）。
 """
@@ -27,7 +27,7 @@ import refresh_support  # noqa: E402
 import test_report_render as trr  # noqa: E402
 from core import jsonio, knowledge, output  # noqa: E402
 from refresh import refresh_scan  # noqa: E402
-from report import report_render, sections  # noqa: E402
+from report import outline, report_render, sections  # noqa: E402
 
 RUN = trr.RUN
 SPEC = {"asset": "self", "findings": [{"n": 1}]}
@@ -49,11 +49,11 @@ def past_due_day():
     return datetime.date.fromisoformat(min(dues)) + datetime.timedelta(days=1)
 
 
-def section(detail, heading):
-    """詳細の ## の節（見出しから次の ## まで）の行"""
-    start = detail.index(heading + "\n")
-    end = detail.find("\n## ", start + len(heading))
-    return detail[start : end if end >= 0 else len(detail)].split("\n")
+def section(detail, name):
+    """詳細の節（report/outline.py の節の id。見出しから次の章か節まで）の行"""
+    start = detail.index("\n### " + outline.section(name) + "\n") + 1
+    ends = [detail.find(mark, start) for mark in ("\n## ", "\n### ")]
+    return detail[start : min([end for end in ends if end >= 0] or [len(detail)])].split("\n")
 
 
 def reference_lines(text):
@@ -62,23 +62,23 @@ def reference_lines(text):
 
 
 class ReferenceText(unittest.TestCase):
-    """冒頭の注記と実施概要の行の部品"""
+    """留意事項と付録の行の部品"""
 
     BASE = {"oldest_reviewed": "2026-11-22", "invalid": 0, "asset_errors": []}
 
     def test_note_only_for_problems(self):
-        """冒頭の注記の行は、記入の不備か読めない資産があるときだけ（0 の項は書かない）"""
+        """留意事項の行は、記入の不備か読めない資産があるときだけ（0 の項は書かない）"""
         self.assertIsNone(sections.reference_note(self.BASE))
         # 目安を過ぎた件数と資産ごとの件数が材料にあっても出さない
         past_due = dict(self.BASE, expired=38, by_asset={"sources": {"total": 36, "expired": 12, "invalid": 0}})
         self.assertIsNone(sections.reference_note(past_due))
-        self.assertEqual(sections.reference_note(dict(past_due, invalid=2)), "診断に使った資料（観点表・出典一覧など）: 記入の不備 2 件")
+        self.assertEqual(sections.reference_note(dict(past_due, invalid=2)), "診断に使った資料（診断項目の一覧・出典一覧など）: 記入の不備 2 件")
         self.assertEqual(sections.reference_note(dict(past_due, asset_errors=["sources"])), sections.REFERENCE_NOTE + "読めない資産 1 件")
         self.assertEqual(sections.reference_note(dict(past_due, invalid=2, asset_errors=["sources", "standards"])),
                          sections.REFERENCE_NOTE + "記入の不備 2 件・読めない資産 2 件")
 
     def test_dates_text(self):
-        """実施概要の行は最も古い確認日。記入の不備・読めない資産が 0 でなければ同じ行に件数を足す"""
+        """付録の行は最も古い確認日。記入の不備・読めない資産が 0 でなければ同じ行に件数を足す"""
         self.assertEqual(sections.reference_dates_text(dict(self.BASE, expired=38)), "参照資料の確認日: 最も古い確認日 2026-11-22")
         self.assertEqual(sections.reference_dates_text(dict(self.BASE, invalid=3)), "参照資料の確認日: 最も古い確認日 2026-11-22・記入の不備 3 件")
         self.assertEqual(sections.reference_dates_text(dict(self.BASE, oldest_reviewed=None, invalid=2, asset_errors=["sources"])),
@@ -147,13 +147,13 @@ class ReportedReferences(unittest.TestCase):
             for line in reference_lines(text):
                 self.assertNotIn("%d 件" % material["expired"], line, name)
                 self.assertNotIn("件", line, name)
-        # 冒頭の注記に参照資料の行は無く、詳細の実施概要に確認日の 1 行だけ
+        # 留意事項に参照資料の行は無く、詳細の付録に確認日の 1 行だけ
         self.assertEqual(reference_lines(summary), [])
         self.assertEqual(reference_lines(detail), [DATE_LINE + material["oldest_reviewed"]])
-        self.assertIn(DATE_LINE + material["oldest_reviewed"], section(detail, "## 2 実施概要"))
+        self.assertIn(DATE_LINE + material["oldest_reviewed"], section(detail, "sources"))
 
     def test_problems_shown(self):
-        """資料の記入の不備と読めない資産は、要約と詳細の冒頭の注記と、詳細の実施概要に件数が出る（0 の項は書かない）"""
+        """資料の記入の不備と読めない資産は、要約と詳細の留意事項と、詳細の付録に件数が出る（0 の項は書かない）"""
         base = refresh_scan.scan(past_due_day())["summary"]
         self.assertGreater(base["expired"], 0)
         cases = (
@@ -165,12 +165,12 @@ class ReportedReferences(unittest.TestCase):
             with self.subTest(counts=counts):
                 summary, detail, _today = self.render(dict(base, **change))
                 self.assertIn(NOTE_HEAD + counts, summary.split("\n"))
-                self.assertIn(NOTE_HEAD + counts, section(detail, "## 冒頭の注記"))
-                self.assertIn("%s%s・%s" % (DATE_LINE, base["oldest_reviewed"], counts), section(detail, "## 2 実施概要"))
+                self.assertIn(NOTE_HEAD + counts, section(detail, "notes"))
+                self.assertIn("%s%s・%s" % (DATE_LINE, base["oldest_reviewed"], counts), section(detail, "sources"))
                 self.assert_hidden(summary, detail)
 
     def test_overview_date_line(self):
-        """実物の知識資産の材料で、詳細の実施概要に「参照資料の確認日: 最も古い確認日 X」が出る（要約には出ない）。報告書は、資産に
+        """実物の知識資産の材料で、詳細の付録に「参照資料の確認日: 最も古い確認日 X」が出る（要約には出ない）。報告書は、資産に
         記録した日付の最も新しい日に作る（それより前の日では、確認日が未来の日付として欄の不正に数える）"""
         recorded = refresh_support.recorded_through()
         summary, detail, today = self.render(on=recorded)
@@ -178,7 +178,7 @@ class ReportedReferences(unittest.TestCase):
         expected = refresh_scan.scan(today)["summary"]
         self.assertEqual((expected["invalid"], expected["asset_errors"]), (0, []))
         jsonio.parse_date(expected["oldest_reviewed"])
-        self.assertIn(DATE_LINE + expected["oldest_reviewed"], section(detail, "## 2 実施概要"))
+        self.assertIn(DATE_LINE + expected["oldest_reviewed"], section(detail, "sources"))
         self.assertEqual(reference_lines(detail), [DATE_LINE + expected["oldest_reviewed"]])
         self.assertEqual(reference_lines(summary), [])
         self.assert_hidden(summary, detail)

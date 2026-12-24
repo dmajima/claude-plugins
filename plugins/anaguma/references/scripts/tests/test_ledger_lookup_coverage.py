@@ -26,7 +26,7 @@ import ledger_support as support  # noqa: E402
 import scope as scope_common  # noqa: E402
 from core import window  # noqa: E402
 from ledger import ledger  # noqa: E402
-from report import report_render  # noqa: E402
+from report import outline, report_render, sections  # noqa: E402
 from scope import plan as plan_mod  # noqa: E402
 from scope import scope_guard  # noqa: E402
 
@@ -37,7 +37,7 @@ ARGS = {
     "finding_ids": [], "report_id": None, "need_target": False,
 }
 COVERAGE_ROW = re.compile(r"^\| (VP-[A-Z0-9-]+) \| .*? \| ([^|]+?) \| ([^|]+?) \|$")
-AREA_ROW = re.compile(r"^\| 依存 \| ([^|]+?) \| [^|]+ \|$")  # 診断の種類・状況・判定できた観点
+AREA_ROW = re.compile(r"^\| %s \| ([^|]+?) \| [^|]+ \|$" % re.escape(sections.AREA_TEXTS["deps"]))  # 診断の種類・状況・判定した診断項目
 FAILED_ROW = "| 照会に失敗した依存 | %d 件 | 判定不能（照会の失敗） |"
 
 
@@ -215,7 +215,7 @@ class LookupFailureCoverage(unittest.TestCase):
 
     @staticmethod
     def coverage_rows(detail):
-        """網羅の表の観点の行（観点 ID → (結果, 区分)）と、「診断の種類」の表の依存の行"""
+        """「項目別の結果」の表の行（観点 ID → (結果, 区分)）と、「診断した範囲」の表の依存の行"""
         rows = {}
         area = None
         section = None
@@ -227,7 +227,7 @@ class LookupFailureCoverage(unittest.TestCase):
             if match:
                 rows[match.group(1)] = (match.group(2).strip(), match.group(3).strip())
             match = AREA_ROW.match(line)
-            if match and section == "### 診断の種類":
+            if match and section == "### " + outline.section("covered"):
                 area = match.group(1).strip()
         return rows, area
 

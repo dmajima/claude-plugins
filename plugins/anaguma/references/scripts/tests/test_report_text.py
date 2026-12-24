@@ -1,6 +1,6 @@
-# 報告書の文の部品の試験: 観点ごとの「一般に起こり得ること」（report/consequences.py）と、利用者の端末の場所を文から外す部品
-# （report/local_paths.py）
-# - 起こり得ることの文は、この版で判定するどの観点にもあり、観点表に無い ID が残っていない。断定しない形で、短い
+# 報告書の文の部品の試験: 観点ごとの「想定される影響」（report/consequences.py）と、利用者の端末の場所を文から外す部品
+# （report/local_paths.py）・章立て（report/outline.py）
+# - 影響の文は、この版で判定するどの観点にもあり、観点表に無い ID が残っていない。断定しない形で、短い
 # - 端末の場所は、区切りと大文字小文字とドライブの綴りが違っても外す。似た名前の別の場所・相対パス・URL は変えない
 import sys
 
@@ -17,8 +17,8 @@ _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS, os.path.dirname(_TESTS)]
 
-from core import knowledge  # noqa: E402
-from report import consequences, local_paths, mask  # noqa: E402
+from core import fixedtext, knowledge  # noqa: E402
+from report import consequences, local_paths, mask, outline, parts  # noqa: E402
 
 
 class Consequences(unittest.TestCase):
@@ -38,10 +38,41 @@ class Consequences(unittest.TestCase):
                 self.assertEqual(text, " ".join(text.split()))
                 self.assertEqual(mask.mask(text), text)
         # 断りは、起きることを確かめていないと書く。検証環境で再現した指摘があるときは、それを除く
-        for labelled, subject in ((True, "「放置したときの影響」"), (False, "「…おそれがあります」の文")):
-            self.assertTrue(consequences.caveat(labelled).startswith(subject))
-            self.assertTrue(consequences.caveat(labelled).endswith("この対象で実際に起きるかは試していません"))
-            self.assertTrue(consequences.caveat(labelled, True).endswith("この対象で実際に起きるかは、検証環境で再現したもののほかは試していません"))
+        self.assertTrue(consequences.caveat().startswith("想定される影響は、一般的な説明です。"))
+        self.assertTrue(consequences.caveat().endswith("この対象で実際に起きるかは確認していません"))
+        self.assertTrue(consequences.caveat(True).endswith("この対象で実際に起きるかは、検証環境で再現したもののほかは確認していません"))
+
+
+class Markdown(unittest.TestCase):
+    def test_tables_are_separated(self):
+        """表の前後の文との間に空行を置く（続けて書くと、表として読まれない・文が表の行に見える）。小見出しの直後には置かない"""
+        table = parts.Table(("a", "b"), [("1", "2")], ())
+        lines = parts.markdown([parts.Text("前"), table, parts.Text("後"), parts.Heading("見出し"), table, parts.Para("段落"), parts.Text("箇条")], level=4)
+        self.assertEqual(lines, ["- 前", "", "| a | b |", "|---|---|", "| 1 | 2 |", "", "- 後", "", "#### 見出し", "| a | b |", "|---|---|", "| 1 | 2 |", "", "段落", "- 箇条"])
+
+    def test_places_in_the_report(self):
+        """章か節を指す文は、章立ての名前から作る"""
+        self.assertEqual(parts.markdown([parts.See("一覧は", "index", "を参照してください。")]), ["- 一覧は「3 指摘一覧」を参照してください。"])
+
+
+class Outline(unittest.TestCase):
+    def test_names_are_unique_and_the_numbers_are_only_on_chapters(self):
+        """章と節の id と名前は 1 つずつで、番号は章だけに 1 から順に付く。要約の節は、章立ての中の節の抜き出し"""
+        chapters = [chapter[0] for chapter in outline.CHAPTERS]
+        names = [name for chapter in outline.CHAPTERS for name, _title in chapter[3]]
+        titles = [chapter[2] for chapter in outline.CHAPTERS] + [title for chapter in outline.CHAPTERS for _name, title in chapter[3]]
+        self.assertEqual(len(set(chapters + names)), len(chapters) + len(names))
+        self.assertEqual(len(set(titles)), len(titles))
+        self.assertEqual([chapter[1] for chapter in outline.CHAPTERS], ["1", "2", "3", "4", "5", ""])
+        self.assertEqual([title for title in titles if any(mark.isdigit() for mark in title)], [])
+        self.assertEqual([name for name in outline.DIGEST if name not in names], [])
+        self.assertEqual(outline.point("index"), "「3 指摘一覧」")
+        self.assertEqual(outline.point("appendix"), "「付録」")
+        self.assertEqual(outline.point("limits"), "「5 診断範囲」の「診断していない範囲と制約」")
+
+    def test_the_fixed_text_points_to_a_section(self):
+        """固定文 FT-C1 が指す節の名前は、章立てにある"""
+        self.assertIn("（「%s」を参照）" % outline.section("limits"), fixedtext.get("FT-C1"))
 
 
 class LocalPlaces(unittest.TestCase):

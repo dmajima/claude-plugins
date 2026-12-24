@@ -36,7 +36,7 @@ RECORD_SCHEMA = "bb.output/1"
 REPORT_SCHEMA = "bb.report/1"
 REPORT_NAME = "report.json"
 LEGACY_REPORTS_DIR = "reports"  # 版 0.1.0 の報告書の置き場所（対象フォルダの直下）
-# その報告書に、どの網羅の状況があるか（診断・再確認・どちらも無い〔report-only〕）。次の報告書が、前に診断した実行を案内するのに使う
+# その報告書に、どの診断範囲の記載があるか（診断・再確認・どちらも無い〔report-only〕）。次の報告書が、前に診断した実行を案内するのに使う
 COVERAGE_AUDIT, COVERAGE_RETEST, COVERAGE_NONE = "audit", "retest", "none"
 LOCK_NAME = "outputs"
 DEFAULT_NAME = "target"

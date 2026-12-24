@@ -336,7 +336,7 @@ def b2_line(hook, permission_mode, client_version):
 
 
 def harness_note(permission_mode):
-    """実行記録の先頭行と報告書の実施概要に付ける注記（auto・bypassPermissions のとき）"""
+    """実行記録の先頭行と、詳細の「診断方法」に付ける注記（auto・bypassPermissions のとき）"""
     return HARNESS_NOTE if permission_mode in PERMISSION_MODES_WITHOUT_HARNESS else None
 
 

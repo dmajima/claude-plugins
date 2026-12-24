@@ -11,7 +11,7 @@
 - 根拠: IPA IPA-20-19／OWASP A02:2025／事案 CF-01・CF-05／関連: VP-P3-06・VP-IPA20-19／seed: —
 - 検出の観点: リポジトリと IaC から分かるのは定義だけで、実際の設定は見ない
 - 修正方針: 利用者がクラウドの実環境の設定を確かめる
-- 確かめ方: 毎回「判定不能（範囲外）」として固定注記に出す。指摘表の行にしない
+- 確かめ方: 毎回、報告書の「リポジトリの内容から判定できない項目」に出す。指摘の一覧の行にしない
 - 鮮度: 版 事案の調査 2026-11-22 時点（識別子は OSV・NVD・GitHub の API と KEV catalogVersion 2026.11.20 で照合）／確認日 2026-11-22／層 年次（400 日）／次回確認の目安 2027-12-27／出典 https://cloud.google.com/blog/topics/threat-intelligence/unc5537-snowflake-data-theft-extortion・https://www.wiz.io/blog/exposed-moltbook-database-reveals-millions-of-api-keys
 
 ### VP-P3-02 VPN などのネットワーク機器（エッジ機器）
@@ -28,7 +28,7 @@
 - 根拠: OWASP A09:2025／事案 JP-04／関連: VP-INC-JP-04／seed: —
 - 検出の観点: リポジトリと IaC から見えない
 - 修正方針: 利用者が EDR と監視の適用の範囲を確かめる
-- 確かめ方: 毎回「判定不能（範囲外）」として固定注記に出す。指摘表の行にしない
+- 確かめ方: 毎回、報告書の「リポジトリの内容から判定できない項目」に出す。指摘の一覧の行にしない
 - 鮮度: 版 事案の調査 2026-11-22 時点（識別子は OSV・NVD・GitHub の API と KEV catalogVersion 2026.11.20 で照合）／確認日 2026-11-22／層 年次（400 日）／次回確認の目安 2027-12-27／出典 https://prtimes.jp/main/html/rd/p/000000500.000021550.html・https://www.itmedia.co.jp/news/article/2512/12/1251212106/
 
 ### VP-P3-04 特権アカウント・委託先アカウントの運用
@@ -36,7 +36,7 @@
 - 根拠: IPA IPA-20-11／OWASP A07:2025／事案 JP-04・CF-01・CF-02／関連: VP-INC-JP-05・VP-INC-CF-03／seed: —
 - 検出の観点: リポジトリと IaC から見えない
 - 修正方針: 利用者が特権・委託先のアカウントを棚卸しする
-- 確かめ方: 毎回「判定不能（範囲外）」として固定注記に出す。指摘表の行にしない
+- 確かめ方: 毎回、報告書の「リポジトリの内容から判定できない項目」に出す。指摘の一覧の行にしない
 - 鮮度: 版 事案の調査 2026-11-22 時点（識別子は OSV・NVD・GitHub の API と KEV catalogVersion 2026.11.20 で照合）／確認日 2026-11-22／層 年次（400 日）／次回確認の目安 2027-12-27／出典 https://prtimes.jp/main/html/rd/p/000000500.000021550.html・https://www.itmedia.co.jp/news/article/2512/12/1251212106/・https://cloud.google.com/blog/topics/threat-intelligence/unc5537-snowflake-data-theft-extortion・https://www.microsoft.com/en-us/security/blog/2024/01/25/midnight-blizzard-guidance-for-responders-on-nation-state-attack/
 
 ### VP-P3-05 復旧の訓練
@@ -44,7 +44,7 @@
 - 根拠: 事案 JP-03・JP-04／関連: VP-INC-JP-03／seed: —
 - 検出の観点: リポジトリと IaC から見えない
 - 修正方針: 利用者が復旧の手順と訓練の記録を確かめる
-- 確かめ方: 毎回「判定不能（範囲外）」として固定注記に出す。指摘表の行にしない
+- 確かめ方: 毎回、報告書の「リポジトリの内容から判定できない項目」に出す。指摘の一覧の行にしない
 - 鮮度: 版 事案の調査 2026-11-22 時点（識別子は OSV・NVD・GitHub の API と KEV catalogVersion 2026.11.20 で照合）／確認日 2026-11-22／層 年次（400 日）／次回確認の目安 2027-12-27／出典 https://www.asahigroup-holdings.com/en/newsroom/detail/20251127-0204.html・https://www.asahigroup-holdings.com/en/newsroom/detail/20260218-0201.html・https://prtimes.jp/main/html/rd/p/000000500.000021550.html・https://www.itmedia.co.jp/news/article/2512/12/1251212106/
 
 ### VP-P3-06 IaC と実環境のずれ
@@ -52,5 +52,5 @@
 - 根拠: OWASP A02:2025／事案 JP-03／関連: VP-P3-01／seed: —
 - 検出の観点: IaC の定義と実環境の状態の差は見ない
 - 修正方針: 利用者がずれを検出する仕組みを運用する
-- 確かめ方: 毎回「判定不能（範囲外）」として固定注記に出す。指摘表の行にしない
+- 確かめ方: 毎回、報告書の「リポジトリの内容から判定できない項目」に出す。指摘の一覧の行にしない
 - 鮮度: 版 事案の調査 2026-11-22 時点（識別子は OSV・NVD・GitHub の API と KEV catalogVersion 2026.11.20 で照合）／確認日 2026-11-22／層 年次（400 日）／次回確認の目安 2027-12-27／出典 https://www.asahigroup-holdings.com/en/newsroom/detail/20251127-0204.html・https://www.asahigroup-holdings.com/en/newsroom/detail/20260218-0201.html

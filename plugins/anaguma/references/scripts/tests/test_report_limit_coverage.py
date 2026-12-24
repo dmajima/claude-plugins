@@ -22,7 +22,7 @@ if _TESTS not in sys.path:
 import test_report_render as trr  # noqa: E402
 from core import knowledge, output  # noqa: E402
 from ledger import coverage  # noqa: E402
-from report import report_render  # noqa: E402
+from report import report_render, sections  # noqa: E402
 
 RUN = trr.RUN
 AUDIT = [item for item in knowledge.items("viewpoints") if item.get("release") == "0.1.0" and item.get("coverage_scope") == "audit"]
@@ -91,7 +91,7 @@ class LimitCoverage(unittest.TestCase):
             with self.subTest(found=found):
                 code, lines = render_detail(found)
                 self.assertEqual(code, 0)
-                self.assertEqual(len([line for line in lines if line.startswith("| 静的 | %s |" % skipped)]), 1)
+                self.assertEqual(len([line for line in lines if line.startswith("| %s | %s |" % (sections.AREA_TEXTS["static"], skipped))]), 1)
                 for vid in STATIC_ONLY:
                     row = [line for line in lines if line.startswith("| %s |" % vid)]
                     self.assertEqual(len(row), 1, vid)
@@ -107,7 +107,7 @@ class LimitCoverage(unittest.TestCase):
         cov = report.coverage
         rows = dict((row["viewpoint_id"], row) for row in cov["rows"])
         self.assertEqual(cov["area_status"]["static"], {"status": "skipped", "reason": "limit_exceeded"})
-        self.assertIn("| 静的 | 未実施（%s） |" % coverage.REASON_LABELS["limit_exceeded"], detail)
+        self.assertIn("| %s | 未実施（%s） |" % (sections.AREA_TEXTS["static"], coverage.REASON_LABELS["limit_exceeded"]), detail)
         for vid in STATIC:
             row = rows[vid]
             with self.subTest(viewpoint=vid):
@@ -123,7 +123,7 @@ class LimitCoverage(unittest.TestCase):
             self.assertEqual(rows[vid]["result"], "clean", vid)
         self.assertEqual(
             report.coverage_line(),
-            "網羅の状況: 注記付き（未実施 %d 件・一部未判定 1 件）" % (len(STATIC) - 1),
+            "診断範囲: 未完了（未実施 %d 項目・一部未判定 1 項目）" % (len(STATIC) - 1),
         )
 
     def test_ld79_without_limit_unchanged(self):
@@ -142,7 +142,7 @@ class LimitCoverage(unittest.TestCase):
         rows = dict((row["viewpoint_id"], row) for row in cov["rows"])
         failed = coverage.lookup_failed_reason(2)
         self.assertEqual(cov["area_status"]["deps"], {"status": "skipped", "reason": failed})
-        self.assertIn("| 依存 | 未実施（%s） |" % coverage.reason_label(failed), detail)
+        self.assertIn("| %s | 未実施（%s） |" % (sections.AREA_TEXTS["deps"], coverage.reason_label(failed)), detail)
         for vid in DEPS:
             self.assertEqual((rows[vid]["result"], rows[vid]["reason"]), ("not_performed", failed), vid)
         self.assertEqual((rows[STATIC[2]]["result"], rows[STATIC[2]]["reason"]), ("not_performed", "limit_exceeded"))

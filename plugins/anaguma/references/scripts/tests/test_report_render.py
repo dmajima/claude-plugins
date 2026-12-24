@@ -2,7 +2,7 @@
 AC-49・AC-50・INV-11・INV-13・INV-19・INV-50）。表は tables/ac29_report_render.json。
 
 一時の対象・登録簿・台帳・実行記録・作業フォルダの材料を ledger_support.Env の上に作り、B28 を直接か dispatch 経由で呼ぶ。
-全行で共通に確かめること（要約 50 行以内・総合判定の語なし・「該当なし」なし・7 部の順・固定文の逐語・要約にコードと所在なし・
+全行で共通に確かめること（要約 50 行以内・総合判定の語なし・「該当なし」なし・章と節の順・固定文の逐語・要約にコードと所在なし・
 ローカルの絶対パスなし・表は 5 列以内で、題名・所在・値の列〔UNCUT_COLUMNS〕のほかは 1 セル 40 字以内・どの指摘の ID も該当箇所の
 表に 1 回だけ出る）は check_common が持つ。HTML の報告書も、どの行でも同じ材料から作って check_page で確かめる（形の誤りなし・
 指摘と該当箇所と ID が過不足なし・固定文・秘密とローカルの絶対パスなし・顧客に渡さない警告なし）。
@@ -29,11 +29,12 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 import git_marker  # noqa: E402
 import ledger_support as support  # noqa: E402
 import report_support as rsupport  # noqa: E402
-from core import BBError, fixedtext, jsonio, knowledge, output, outputs, paths, registry, safe_io, window  # noqa: E402
+from core import BBError, fixedtext, jsonio, knowledge, output, outputs, paths, reasons, registry, safe_io, window  # noqa: E402
 from core import names as core_names  # noqa: E402
 from entry import dispatch  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
 from ledger import severity  # noqa: E402
+from report import findings as findings_mod  # noqa: E402
 from report import mask, report_render, sections  # noqa: E402
 from runlog import run_log  # noqa: E402
 import scope as scope_common  # noqa: E402
@@ -54,12 +55,27 @@ ARGS = {
         "finding_ids": [], "report_id": None, "need_target": False,
     },
 }
-SECTIONS = ("# 診断の報告書（詳細）", "## 冒頭の注記", "## 1 要約", "## 2 実施概要", "## 3 指摘一覧", "## 4 指摘詳細", "## 5 網羅の状況", "## 6 撤回・受容", "## 7 付録")
+# 章立て（利用者と決めた形。outline.py を変えるときは、ここも直す）
+CHAPTERS = (
+    ("1 総括", ("全体の状況", "優先対応事項", "留意事項")),
+    ("2 診断の概要", ("診断対象", "診断方法", "評価基準")),
+    ("3 指摘一覧", ("件数の内訳", "指摘の一覧", "受容・撤回した指摘")),
+    ("4 指摘の詳細", ("共通の留意事項",)),
+    ("5 診断範囲", ("診断した範囲", "診断していない範囲と制約", "項目別の結果")),
+    ("付録", ("用語", "参照資料", "免責事項")),
+)
+SUMMARY_HEADS = ["全体の状況", "優先対応事項", "留意事項", "件数の内訳", "診断していない範囲と制約"]
 SUMMARY_FT = ("FT-F2", "FT-R1", "FT-R2", "FT-C1", "FT-C2", "FT-C3")
 # 表の見出し（初めの 2 列）→ 省略しない列。ほかの列と、ここに無い表のセルは 40 字以内
 UNCUT_COLUMNS = {
-    ("番号", "指摘と該当箇所"): 1, ("項目", "内容"): 1, ("ID", "観点・助言"): 1, ("ID", "題名"): 1, ("観点 ID", "観点"): 1, ("用語", "意味"): 1,
+    ("番号", "指摘と該当箇所"): 1, ("項目", "内容"): 1, ("指摘 ID", "診断項目・助言"): 1, ("指摘 ID", "題名"): 1, ("ID", "診断項目"): 1, ("用語", "意味"): 1, ("確度", "意味"): 1,
+    ("状態", "意味"): 1,
 }
+# 報告書では使わない語（同じ物の別の名前と、内部の名前）。利用者と決めた語は 該当箇所・推定・未実施・対象外・受容・診断項目・診断範囲・指摘 ID
+OLD_WORDS = re.compile(
+    r"直っていない|直す場所|確かめてから直す|これから確かめる|人の確認待ち|見送った|受容済み|調べていない|調べた範囲|見えない範囲|範囲外|網羅の状況|注記付き|観点|台帳の ID|"
+    r"誰が|放置したとき|修正が入った版（|起こり得ること|直し方|確かめ方|の担当者。|まず直すこと|エージェントの案|エージェントの説明"
+)
 DETAIL_FT = ("FT-F1", "FT-R1", "FT-R2", "FT-C1", "FT-C2", "FT-C3", "FT-D1", "FT-D2", "FT-D3", "FT-D4")
 # 総合判定の語（固定文 FT-C1 の「安全の証明ではありません」や、IPA の資料名の「安全な〜」は判定の語ではない）
 VERDICT = re.compile(r"PASS|(?<![A-Za-z])OK(?![A-Za-z])|問題な[しい]|問題は?ありません|安全(?:です|である|と判断|を確認|と評価|でした)|合格|総合判定")
@@ -389,12 +405,15 @@ class RenderTable(unittest.TestCase):
                         else:
                             self.assertLessEqual(len(cell), mask.CELL_MAX_CHARS, line)
                 in_table = line.startswith("|")
-        positions = []
-        lines = detail.split("\n")
-        for heading in SECTIONS:
-            self.assertIn(heading, lines, heading)
-            positions.append(lines.index(heading))
-        self.assertEqual(positions, sorted(positions), "7 部の順")
+        # 章と節の名前と順が、詳細・要約（節の抜き出し）・HTML で同じ
+        heads = [line for line in rsupport.split_fences(detail)[0].split("\n") if re.match(r"#{2,3} (?!指摘 [0-9]+ )", line)]
+        wanted = [line for chapter, names in CHAPTERS for line in ["## " + chapter] + ["### " + name for name in names]]
+        self.assertEqual(heads, (["## 顧客と承諾", "## 提出前の確認"] if fixture.spec["asset"] == "customer" else []) + wanted)
+        self.assertEqual([line[3:] for line in summary.split("\n") if line.startswith("## ")], SUMMARY_HEADS)
+        self.assertTrue(summary.startswith("# セキュリティ診断 報告書（要約）: "))
+        self.assertTrue(detail.startswith("# セキュリティ診断 報告書（詳細）: "))
+        self.assertIsNone(OLD_WORDS.search(summary))
+        self.assertIsNone(OLD_WORDS.search(rsupport.split_fences(detail)[0]))
         for ft in SUMMARY_FT:
             self.assertIn(fixedtext.get(ft), summary, ft)
         for ft in DETAIL_FT:
@@ -402,7 +421,7 @@ class RenderTable(unittest.TestCase):
         listed = [item for item in fixture.spec.get("findings") or [] if item.get("state", "open") in ("open", "fix_pending", "fixed")]
         for item in listed:
             # どの指摘も、いずれか 1 つの該当箇所の表に 1 回だけ出る（集約で消えない・重ねて書かない）
-            rows = detail[detail.index("\n## 4 指摘詳細") : detail.index("\n## 5 網羅の状況")]
+            rows = detail[detail.index("\n## 4 指摘の詳細") : detail.index("\n## 5 診断範囲")]
             self.assertEqual(rows.count("\n| %s |" % fixture.finding_id(item["n"])), 1, item)
         if listed:
             self.assertIn(fixedtext.get("FT-E1"), detail)
@@ -435,6 +454,13 @@ class RenderTable(unittest.TestCase):
         self.assertIsNone(VERDICT.search(text), "HTML: 総合判定の語")
         self.assertNotIn("該当なし", text)
         self.assertNotIn("{{", text)
+        self.assertIsNone(OLD_WORDS.search(text))
+        heads = [html.unescape(re.sub("<[^>]+>", "", head)) for head in re.findall(r'<h2>(.*?)</h2>|<h3 id="[a-z]+">(.*?)</h3>', page[page.index('<section') :]) for head in head if head]
+        self.assertEqual(heads, [line for chapter, names in CHAPTERS for line in (chapter,) + names])
+        # 診断担当者だけが使う物は、詳細にだけ出す: 理由コード・検証 7 問の結果・観点表の説明文
+        for absent in ("理由コード", findings_mod.GATES_LABEL, findings_mod.DETECTION_LABEL, findings_mod.VERIFY_LABEL, "何が起きたか", "次の手段"):
+            self.assertNotIn(absent, text)
+        self.assertEqual([code for code in reasons.book().by_code if re.search(r"\b%s\b" % code, text)], [])
         for base in (fixture.env.tmp, safe_io.to_slash(fixture.env.tmp)):
             self.assertNotIn(base, html.unescape(page), "HTML: ローカルの絶対パス")
         for ft in ("FT-F1",) + SUMMARY_FT[1:] + DETAIL_FT[-4:]:
@@ -712,7 +738,7 @@ class RenderRecords(unittest.TestCase):
         self.assertEqual((report_render.TREE_RECORD, report_render.TREE_SCHEMA), (tree_guard.BEFORE_NAME, tree_guard.SCHEMA))
 
     def test_revision_of_the_target(self):
-        """診断したコードの版（開始前の対象の記録の HEAD）を、詳細の実施概要と HTML の表紙に出す。無ければ無いと書く"""
+        """診断したコードの版（開始前の対象の記録の HEAD）を、詳細と HTML の診断対象に出す。無ければ無いと書く"""
         commit = "0123456789abcdef" * 2 + "01234567"
         rows = (
             ({"method": "git", "git": {"head": commit}}, "コミット 0123456789ab", "作業ツリーの中身を診断しています。コミットしていない変更も含みます"),
@@ -730,8 +756,9 @@ class RenderRecords(unittest.TestCase):
                     with open(path, "w", encoding="utf-8") as handle:
                         json.dump(dict({"schema": "bb.tree/1", "run_id": RUN}, **record), handle)
                 envelope = self.render(fixture.env)
-                self.assertIn("- 対象の版: %s\n" % (expected + ("（%s）" % note if note else "")), read_reports(envelope)[1].decode("utf-8"))
-                self.assertIn("<dt>対象の版</dt><dd>%s</dd>" % (expected + ("<small>%s</small>" % note if note else "")), read_page(envelope))
+                shown = expected + ("（%s）" % note if note else "")
+                self.assertIn("- 対象の版: %s\n" % shown, read_reports(envelope)[1].decode("utf-8"))
+                self.assertIn('<dt><span class="k">対象の版</span></dt><dd>%s</dd>' % shown, read_page(envelope))
 
     def test_versions_of_the_tool_are_not_written(self):
         """プラグインと参照資料の版を、どのファイルにも書かない（版に目印の値を入れて確かめる）"""
@@ -750,7 +777,7 @@ class RenderRecords(unittest.TestCase):
             self.assertNotIn("96.95.94", text)
 
     def test_report_only_points_to_the_run_that_looked(self):
-        """報告書だけの実行は「未実施の観点を再実行」を勧めず、どこまで調べたかを、前に診断した実行の報告書で示す。診断の報告書も、前に
+        """報告書だけの実行は「未実施の診断項目の診断」を勧めず、診断範囲を、前に診断した実行の報告書で示す。診断の報告書も、前に
         診断した実行を示す。間の再確認と報告書だけの実行は指さない。前の診断が分からなければ、案内しない"""
         runs = (("r20261101T000000Z-00000001", outputs.COVERAGE_AUDIT), ("r20261102T000000Z-00000002", outputs.COVERAGE_RETEST), ("r20261103T000000Z-00000003", outputs.COVERAGE_NONE))
         for report_only, records, expected in ((True, runs, runs[0][0]), (True, runs[1:], None), (False, runs, runs[0][0]), (False, (), None)):
@@ -763,8 +790,8 @@ class RenderRecords(unittest.TestCase):
                 summary, detail = (data.decode("utf-8") for data in read_reports(self.render(env)))
                 self.assertEqual("範囲を絞って再実行" in summary, not report_only)
                 label = "（%s（20261101_reports/Report_app_20261101.html））" % expected
-                self.assertEqual("どこまで調べたかは、診断を行った実行の報告書" + label + "を見てください。" in summary, report_only and expected is not None)
-                self.assertEqual("前の診断で調べた分は、その報告書を見てください" + mask.inline(label) in detail, not report_only and expected is not None)
+                self.assertEqual("診断範囲は、診断を行った実行の報告書" + mask.inline(label) + "を参照してください。" in summary, report_only and expected is not None)
+                self.assertEqual("前の診断の範囲は、その報告書を参照してください" + mask.inline(label) in detail, not report_only and expected is not None)
                 self.assertEqual(outputs.load_report(env.target_dir, RUN)["coverage"], outputs.COVERAGE_NONE if report_only else outputs.COVERAGE_AUDIT)
 
     def test_nothing_can_be_written(self):
@@ -942,7 +969,7 @@ class CoverageText(unittest.TestCase):
     def test_kinds(self):
         """診断の種類の行: 全部を判定できたときだけ「実施済み」・選んでいない種類の判定は、ほかの種類の物と添える・足しても合わない旨の注"""
         every = {"name": "ledger_ingest", "coverage_all": "clean"}
-        note = "種類ごとの数を足しても、判定できた観点の数（"
+        note = "種類ごとの数の合計は、判定した診断項目の数（"
         audit = [item for item in knowledge.items("viewpoints") if item.get("release") == "0.1.0" and item.get("coverage_scope") == "audit"]
         only = next(item["id"] for item in audit if item["areas"] == ["static"])
         both = next(item["id"] for item in audit if item["areas"] == ["static", "config"])
@@ -970,27 +997,51 @@ class CoverageText(unittest.TestCase):
         """診断する種類のファイルが無くて packet が 0 件だった段は、「判定の記録なし」でなく、その理由を書く"""
         phases = {"static": {"planned": True, "packets": 0, "reason": None}, "config": {"planned": False, "packets": 0, "reason": None}, "deps": {"planned": True, "packets": 0, "reason": "not_in_areas"}}
         detail = self.compose({"asset": "self", "tmp": {"work": {"limit": None, "phases": phases}}})[2]
-        self.assertIn("| 静的 | 未実施（この版で調べられる種類のファイルが無い） | ", detail)
-        self.assertIn("| 設定 | 未実施（判定の記録なし） | ", detail)
-        self.assertIn("| 依存 | 未実施（照会していない） | ", detail)
+        for area, reason in (("static", "この版で調べられる種類のファイルが無い"), ("config", "判定の記録なし"), ("deps", "照会していない")):
+            self.assertIn("| %s | 未実施（%s） | " % (sections.AREA_TEXTS[area], reason), detail)
 
     def test_numbers_of_the_summary(self):
-        """見えない範囲の項目は、観点表の数とは別と書く（足して合わないと読まれないように）"""
+        """リポジトリの内容から判定できない項目は、診断項目の数とは別と書く（足して合わないと読まれないように）"""
         report, summary, detail = self.compose({"asset": "self"})
         outside = len(report.coverage["fixed_notes"])
-        self.assertIn("ほかに、リポジトリから見えないので判定できない範囲が %d 項目あります。" % outside, summary)
-        self.assertIn("| リポジトリと IaC から見えない範囲 | %d 項目 | 判定不能（範囲外）。観点表の数とは別 |" % outside, summary)
+        self.assertIn("ほかに、リポジトリの内容から判定できない項目が %d 項目あります（対象外）。" % outside, summary)
+        self.assertIn("| リポジトリの内容から判定できない項目 | %d 項目 | 対象外（診断項目の数とは別） |" % outside, summary)
         self.assertIn("人の専門家による確認は含みません", detail)
 
     def test_own_places_are_listed(self):
         """読まなかった前の報告書と承諾の置き場所（入れ子のリポジトリの物を含む）の所在を示す"""
         skipped = [{"path": "node_modules", "reason": "dependencies"}, {"path": "sub/.agent/.local/plugins/anaguma", "reason": "local_data"}, {"path": ".claude/.local", "reason": "local_data"}]
         detail = self.compose({"asset": "self", "tmp": {"inventory": {"complete": True, "skipped": skipped}}})[2]
-        self.assertIn("- sub/.agent/.local/plugins/anaguma: 報告書と承諾の置き場所の名前なので、読んでいません（中身は確かめていません）", detail)
+        self.assertIn("- sub/.agent/.local/plugins/anaguma: 報告書と承諾の置き場所の名前なので、読んでいません（中身は確認していません）", detail)
         self.assertEqual(detail.count("置き場所の名前なので、読んでいません"), 1)
 
+    def test_summary_fits_at_its_longest(self):
+        """要約の行がいちばん多くなる材料（顧客・優先対応事項 3 件と、このほかの指摘・推定と未実施・重大度の全部の行・注記の多い実行）でも、
+        50 行以内に収め、決めた節をどれも落とさない"""
+        levels = ("critical", "high", "medium", "low", "unrated", "unclassified")
+        findings = [{"n": n, "path": "src/%d.py" % n, "viewpoint": "VP-ASW-0%d" % n, "level": level, "confidence": "tentative" if n == 6 else "firm"} for n, level in enumerate(levels, 1)]
+        spec = {
+            "asset": "customer", "consent": {"selected": []}, "findings": findings,
+            "tmp": {
+                "preflight": {"report_notes": ["FT-K1", "FT-K2"]},
+                "work": {"limit": {"which": "agents", "label": "エージェントの起動の回数", "value": 40, "at": "p0003", "incomplete": 3}, "packets": []},
+                "inventory": {"complete": True, "attention": [{"path": "src/x.py", "kind": "bidi", "detail": None, "count": 2, "lines": [3, 9]}],
+                              "out_of_release_scope": {"seed_language": {"php": 4}, "lockfile_format": 1}},
+                "intel_results": {"counts": {"packages": 5, "failed": 2, "partial": 0, "not_approved": 1, "with_advisories": 0}},
+            },
+        }
+        summary = self.compose(spec)[1]
+        self.assertEqual(summary.count("\n"), report_render.SUMMARY_MAX_LINES)
+        self.assertEqual([line[3:] for line in summary.split("\n") if line.startswith("## ")], SUMMARY_HEADS)
+        for kept in ("\n3. ", "\n- このほか、対応が必要な指摘が 3 件あります", "推定の指摘の確認と、確度の見直し", "未実施の診断項目 59 項目の診断", "| 未評価 |", "| ほかの範囲 | "):
+            self.assertIn(kept, summary)
+        # 詰めた分（この実行の注記）も、1 行につないで残す
+        joined = next(line for line in summary.split("\n") if fixedtext.get("FT-K1") in line)
+        for note in (report_render.HOOK_NOTE, fixedtext.get("FT-K2"), sections.CUSTOMER_DYNAMIC_LINE):
+            self.assertIn("／" + note, joined)
+
     def test_who_is_a_role_for_a_customer(self):
-        """顧客の資産では、「誰が」は役割で、どちらの会社が行うかは決めていない旨を添える"""
+        """顧客の資産では、「担当」は役割で、どちらの会社が行うかは決めていない旨を添える"""
         for asset, expected in (("customer", True), ("self", False)):
             with self.subTest(asset=asset):
                 summary = self.compose({"asset": asset, "consent": {"selected": []}, "findings": [{"n": 1}]})[1]
@@ -999,7 +1050,7 @@ class CoverageText(unittest.TestCase):
 
 class CompromisedListNote(unittest.TestCase):
     """既知の侵害版の一覧の件数の注記: 依存を診断した実行で、一覧が 0 件のときだけ、0 件の意味（侵害版が無いことを意味しない）を
-    実施概要に添える。項目がある一覧（配布物は持ち主の判定で「使う」となった項目を持つ）と、件数を読めないときは添えない"""
+    診断方法に添える。項目がある一覧（配布物は持ち主の判定で「使う」となった項目を持つ）と、件数を読めないときは添えない"""
 
     def tearDown(self):
         output.configure(sanitizer=None)

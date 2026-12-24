@@ -306,7 +306,7 @@
   });
 
   // 今の位置: 画面の上から 3 割の線より上に始まる見出しのうち、いちばん下のもの
-  // 節 → 指摘 → 該当箇所の順に、今の節の中だけを見る（件数が多くても、位置を読む要素を増やさない）
+  // 章 → 節か指摘 → 該当箇所の順に、今の章の中だけを見る（件数が多くても、位置を読む要素を増やさない）
   function entriesOf(list) {
     return !list ? [] : Array.prototype.map.call(list.children, function (item) {
       var link = item.querySelector("a");
@@ -337,6 +337,7 @@
     var found = lastAbove(entries, window.innerHeight * 0.3) || entries[0];
     if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
       found = entries[entries.length - 1];
+      found = found.items[found.items.length - 1] || found;
     }
     if (!found || found === current) {
       return;
