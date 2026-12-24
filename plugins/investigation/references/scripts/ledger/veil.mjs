@@ -1,5 +1,5 @@
 // Two versions of one file, side by side: what one of them hides, the other one hides as well. What was hidden at any time before is in the memory, see memory.mjs.
-import { HIDDEN, hiddenRanges, isPeculiar } from './mask.mjs'
+import { HIDDEN, isPeculiar } from './mask.mjs'
 import { letters } from './outline.mjs'
 import { isSecret } from './secrets.mjs'
 import { finder } from './spans.mjs'
@@ -60,8 +60,10 @@ function everywhere(files) {
 
 // A line that did not change is shown in the same way in both versions, also when only one of them tells that something in it is a secret. There may be no earlier version.
 export function stayHidden(before, now) {
-  const same = new Map(before?.rows.flatMap((row, i) => before.shown[i] !== row ? [[row, before.shown[i]]] : []))
-  now.rows.forEach((row, i) => { if (same.has(row)) now.cover(i, hiddenRanges(row, same.get(row)) ?? [[0, row.length]]) })
+  for (const [from, to] of before ? [[before, now], [now, before]] : []) {
+    const same = new Map(from.rows.flatMap((row, i) => from.ranges[i].length ? [[row, from.ranges[i]]] : []))
+    to.rows.forEach((row, i) => { if (same.has(row)) to.cover(i, same.get(row)) })
+  }
   everywhere([before, now].filter(Boolean))
 }
 

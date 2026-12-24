@@ -57,6 +57,8 @@ export function isWords(value, digits = 0) {
     return part.length / humps.length >= 2.5 && humps.every(hump => { const vowels = hump.replace(/[^aeiouy]/gi, '').length; return hump.length < 6 || (hump.length <= 15 ? vowels > 0 || /^[A-Z]{1,8}$/.test(hump) : vowels / hump.length >= 0.35) })
   })
 }
+// The folders of a path are words. A generated value may hold "/" as well, and mixes capitals, small letters and digits.
+export const isSpelled = value => isWords(value, 1) && ![/[a-z]/, /[A-Z]/, /\d/].every(kind => kind.test(value))
 // Nobody writes this by hand: letters and digits mixed, or a long run without the shape of words.
 export const looksMade = value => value.length >= 6 && /^[!-~]+$/.test(value) && /[A-Za-z]/.test(value) && !isOrdinary(value) && !isWords(value, 1) && (/\d/.test(value) || value.length >= 12)
 const caption = /^[A-Z][A-Za-z']*(?:[ ,]+[\w'()+]+){2,}[.!?:]*$/, label = /^(?:(?:current|new|old|your|the|forgot|reset|show|enter)[ _-]?)*(?:passwords?|passwd|pwd|secrets?|credentials?|passphrase|pass|pw)\s?[?:]?$/i
@@ -66,7 +68,7 @@ export function isSecret(level, text, loose) {
   if (level === 9) return true
   const value = text.replace(/(?:\\[nrt])+$/, '')
   // A setting may be as short as it likes. Elsewhere two letters are a name, a size or a mark.
-  if (!level || (value.length < 4 && loose && !(level === 3 && ['log', 'data'].includes(loose))) || placeholder.test(value) || /[^\x00-\x7f]/.test(value) || amount.test(value) || (/^[a-z][\w.-]*(?:\/[\w.-]+)+$/i.test(value) && isWords(value, 1))) return false
+  if (!level || (value.length < 4 && loose && !(level === 3 && ['log', 'data'].includes(loose))) || placeholder.test(value) || /[^\x00-\x7f]/.test(value) || amount.test(value) || (/^[a-z][\w.-]*(?:\/[\w.-]+)+$/i.test(value) && isSpelled(value))) return false
   if (looksMade(value)) return true
   if (level === 1 || label.test(value) || (loose && caption.test(value)) || (level === 2 && (/^\d{1,6}$|\s/.test(value) || /^[a-z][\w-]*(?:\.[a-z][\w-]*)+$/i.test(value)))) return false
   if (loose === 'captions') return false

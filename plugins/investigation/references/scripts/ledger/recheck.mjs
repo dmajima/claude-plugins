@@ -2,7 +2,7 @@
 // a page or a statement, and a log, a result or a version that shows what was true when it was taken. `blind` marks what an older version
 // of the plugin recorded without the lines around it.
 import { changeOf, follow, lineOf, renamedTo, settle } from './change.mjs'
-import { digest, InputError, LIMITS, locate, readFile } from './files.mjs'
+import { decode, digest, InputError, LIMITS, locate, readFile, sliceLines, unify } from './files.mjs'
 import { kindOf } from './kinds.mjs'
 import { recall, recallPart } from './mask.mjs'
 import { isComparable } from './outline.mjs'
@@ -14,6 +14,11 @@ import { isUntouched, listFiles, prepare, runAll, sealed, toMatcher, unread, ver
 function isKeptSince(repo, commit, path, today) {
   const { then, now } = versions(repo, commit, path, today)
   return then === undefined || now === undefined ? undefined : secretsOf(path, then) === secretsOf(today, now)
+}
+// Do the quoted lines of a log still say the same around what is hidden? Only where nobody can read the seal of the whole file.
+function stillReads(item, bytes) {
+  const [from, to] = item.lines, { bytes: part, first } = sliceLines(bytes, from, to, 0), lines = unify(decode(part, item.encoding)?.text ?? '').split('\n').slice(from - first), block = item.excerpt.split('\n')
+  return block.every((line, i) => (item.cut ? recallPart : recall)(line)(lines[i] ?? ''))
 }
 const NO_HISTORY = 'this folder has no history any more', MOVED = 'the file was moved or renamed'
 function inspect(item, context) {
@@ -35,7 +40,7 @@ function look(item, { repos, dir, names, files, base, memory }) {
     const note = !inHistory && { note: 'not in the current history' }
     // Without a file nothing was quoted, and the first formats did not say whether the change still stood.
     if (item.stands === undefined) return { state: 'same', ...note }
-    const change = changeOf(repo, item.commit, item.path, item.encoding), hit = lineOf(change, item.expect)
+    const change = changeOf(repo, item.commit, item.path, item.encoding), hit = item.hit ?? lineOf(change, item.expect)
     // The first formats did not record which rows they quoted.
     const now = item.rows ? follow(repo, change, item.rows, hit, memory) : settle(repo, change, hit, memory), path = now.named ?? item.path
     if (now.stands && !item.stands) return { state: 'around', path, isBack: true, note: 'the change had been taken back, and is in the file again' }
@@ -55,7 +60,10 @@ function look(item, { repos, dir, names, files, base, memory }) {
     const elsewhere = kindOfChange(item, now, isKept)
     return { state: 'same', path, ...note, ...(elsewhere && { elsewhere }) }
   }
-  if (kind.own) return { state: digest(readFile(locate(dir, item.path).full, LIMITS.taskBytes)) === item.digest ? 'same' : 'changed', taken: true }
+  if (kind.own) {
+    const bytes = readFile(locate(dir, item.path).full, LIMITS.taskBytes), sum = digest(bytes), isSame = /^[0-9a-f]{64}$/.test(item.digest) ? sum === item.digest : memory.isSame(item.digest, sum) ?? stillReads(item, bytes)
+    return { state: isSame ? 'same' : 'changed', taken: true }
+  }
   // The recorded version may be gone, for example in a fresh clone of a rewritten history.
   const old = (() => { try { return item.commit && repo.git ? repo.blob(item.commit, item.path) : null } catch (error) { if (error instanceof InputError) return null; throw error } })()
   const bytesOf = file => { if (!files.has(file.full)) files.set(file.full, readFile(file.full, LIMITS.fileBytes)); return files.get(file.full) }

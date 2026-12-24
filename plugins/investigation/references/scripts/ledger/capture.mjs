@@ -2,7 +2,7 @@
 import { cleanPath, contentOf, decode, digest, hideValues, isEnvFile, isSecretFile, LIMITS, locate, need, parseRange, readFile, sliceLines, toLines, unify } from './files.mjs'
 import { changeOf, lineOf, settle } from './change.mjs'
 import { hostOf, isWritten, kindOf } from './kinds.mjs'
-import { cutOut, isTable, mask, maskPatch } from './mask.mjs'
+import { cutOut, HIDDEN, isTable, veilPatch, veilRows } from './mask.mjs'
 import { describe, NEAR, sealsOf } from './place.mjs'
 
 const HIDDEN_WORDS = 'is hidden in the quotation as a secret or a personal detail, and the ledger would keep it. Choose other words of these lines, or write them as they are shown, with ****'
@@ -24,10 +24,10 @@ function quoteLines(lines, shown, [from, to], expect, first, limit) {
   need(expect.trim().length >= (/[^\x00-\x7f]/.test(expect) ? 2 : 3) || (part.length === 1 && visible[0].trim() === expect.trim()), 'expect must be at least 3 characters (2 in Japanese), or the whole line')
 }
 
-// What a quotation hides is remembered, so that it stays hidden wherever it stands from now on, and no sentence of the notes repeats it. `raw` are the lines with everything in them, `tied` those where only the values that belong to a name are hidden.
-function remember(memory, path, raw, shown, tied, from = 0, to = raw.length) {
-  let other
-  if (memory) for (let i = from; i < to; i++) if (raw[i] !== shown[i]) memory.learn(path, raw[i], shown[i], (other ??= tied())[i])
+// What a quotation hides is remembered, so that it stays hidden wherever it stands from now on, and no sentence of the notes repeats it. `raw` are the lines with everything in them, `hide(true)` hides only the values that belong to a name.
+function remember(memory, path, raw, hide, from = 0, to = raw.length) {
+  let all, tied
+  if (memory) for (let i = from; i < to; i++) if (isEnvFile(path)) memory.learn(path, raw[i], []); else if ((all ??= hide(false).ranges)[i]?.length) memory.learn(path, raw[i], all[i], (tied ??= hide(true).ranges)[i])
 }
 
 // Reading tools report absolute paths. Accept them when they point into the expected folder.
@@ -61,9 +61,9 @@ export function capture(given, context) {
     return { ...base, url, title, quote, accessed, ...(published && { published }), ...(version && { version }) }
   }
   if (kind === 'person') {
-    const [quote, tied] = [false, true].map(tied => mask(spec.quote, { people: true, known: context.known, tied }))
-    remember(context.memory, '', spec.quote.split('\n'), quote.split('\n'), () => tied.split('\n'))
-    return { ...base, who: spec.who, when: spec.when, quote }
+    const hide = tied => veilRows(spec.quote, { people: true, known: context.known, tied })
+    remember(context.memory, '', spec.quote.split('\n'), hide)
+    return { ...base, who: spec.who, when: spec.when, quote: hide(false).shown.join('\n') }
   }
   need(!kindOf(spec).own || !home?.copy, `this file belongs to a copied repository. Leave out "kind"${name ? `, write "repo": "${name}"` : ''} and give the path inside it: ${home && inside(home.root, spec.path)}`)
   if (kindOf(spec).own) return { ...base, ...fromTask(spec, kind, context) }
@@ -77,23 +77,24 @@ export function capture(given, context) {
 function fromCommit(spec, repo, { known, memory }) {
   const commit = repo.commitOf(spec.commit)
   const [date, subject = ''] = (decode(repo.raw('show', '-s', '--format=%cI%n%s', commit))?.text ?? '').trimEnd().split('\n')
-  const record = { commit, date, subject: mask(subject, { known, people: true }) }
-  remember(memory, '', [subject], [record.subject], () => [mask(subject, { known, people: true, tied: true })])
+  const named = tied => veilRows(subject, { known, people: true, tied }), record = { commit, date, subject: named(false).shown[0] }
+  remember(memory, '', [subject], named)
   if (!spec.path) {
     need(!spec.expect || subject.includes(spec.expect), `"${spec.expect}" is not in the subject of the commit. Add "path" to quote a change`)
     return record
   }
   const path = cleanPath(inside(repo.root, spec.path))
   need(!isSecretFile(path), 'files that hold secrets are neither quoted nor searched: ' + path)
-  const change = changeOf(repo, commit, path, spec.encoding), hit = lineOf(change, spec.expect)
+  const change = changeOf(repo, commit, path, spec.encoding), hide = tied => veilPatch(change.text, { ...change, known, tied }), shown = hide(false).shown.slice(0, change.lines.length)
+  // The words may be written as they are shown, with stars.
+  const own = lineOf(change, spec.expect), hit = own < 0 ? lineOf({ ...change, lines: shown }, spec.expect) : own
   need(hit >= 0, `"${spec.expect}" is not in the change to ${path}`)
-  const shown = toLines(maskPatch(change.text, { ...change, known }))
   need(!spec.expect || shown[hit].includes(spec.expect), `"expect" ${HIDDEN_WORDS}`)
   // The sign in front belongs to the change, and not to the line.
-  const bare = lines => lines.map(line => line.replace(/^[ +-]/, ''))
-  remember(memory, path, bare(change.lines), bare(shown), () => bare(toLines(maskPatch(change.text, { ...change, known, tied: true }))))
+  const bare = ({ rows, ranges }) => ({ ranges: rows.map((row, i) => /^[ +-]/.test(row) ? ranges[i].map(([from, to]) => [from - 1, to - 1]) : ranges[i]) })
+  remember(memory, path, change.lines.map(line => line.replace(/^[ +-]/, '')), tied => bare(hide(tied)))
   const found = settle(repo, change, hit, memory)
-  return { ...record, path, ...(spec.expect && { expect: spec.expect }), ...(spec.encoding && { encoding: spec.encoding }), ...found,
+  return { ...record, path, hit, ...(spec.expect && { expect: spec.expect }), ...(spec.encoding && { encoding: spec.encoding }), ...found,
     ...clip(shown.slice(...found.rows).join('\n'), spec.expect) }
 }
 
@@ -115,12 +116,14 @@ function fromTask(spec, kind, { dir, known, memory }) {
   const text = settings ? hideValues(unify(decoded.text)) : unify(decoded.text)
   // The first line of a table names its columns. It tells which of them hold a secret, however far down the quotation stands.
   const head = isTable(wish) && slice.first > 1 ? decode(sliceLines(bytes, 1, 1, 0).bytes, spec.encoding)?.text.trim() : undefined
-  const hide = tied => toLines(mask(text, { path: file.path, people: true, known, head, tied })), shown = hide()
+  const hide = tied => veilRows(text, { path: file.path, people: true, known, head, tied }), shown = toLines(hide(false).shown.join('\n'))
   quoteLines(toLines(text), shown, wanted, spec.expect, slice.first, ['run', 'doc'].includes(kind) ? LIMITS.lines : LIMITS.logLines)
-  remember(memory, file.path, toLines(unify(decoded.text)), shown, () => hide(true), from - slice.first, to - slice.first + 1)
+  remember(memory, file.path, toLines(unify(decoded.text)), hide, from - slice.first, to - slice.first + 1)
+  const quotation = clip(shown.slice(from - slice.first, to - slice.first + 1).join('\n'), spec.expect), sum = digest(bytes)
   const extra = kind === 'run' ? { command: spec.command, where: spec.where, approved: spec.approved } : { origin: spec.origin }
-  return { path: file.path, lines: wanted, expect: spec.expect, ...extra, encoding: decoded.encoding, ...(decoded.lossy && { lossy: true }), digest: digest(bytes),
-    ...clip(shown.slice(from - slice.first, to - slice.first + 1).join('\n'), spec.expect) }
+  return { path: file.path, lines: wanted, expect: spec.expect, ...extra, encoding: decoded.encoding, ...(decoded.lossy && { lossy: true }),
+    // Of a short log everything else may be known, and then its digest would tell what is hidden.
+    digest: memory && quotation.excerpt.includes(HIDDEN) ? memory.seal(sum) : sum, ...quotation }
 }
 
 function fromFile(spec, repo, { known, memory }) {
@@ -135,13 +138,13 @@ function fromFile(spec, repo, { known, memory }) {
   const holds = text => toLines(text).slice(from - 1, to).join('\n').includes(spec.expect)
   if (content.other && !holds(content.text) && holds(content.other)) content = contentOf(path, bytes, 'shift_jis')
   if (!spec.at && repo.git && repo.isCommitted(path, content.whole, content.encoding)) commit = repo.head
-  const hide = tied => toLines(mask(content.text, { path, known, tied })), lines = toLines(content.text), shown = hide()
+  const hide = tied => veilRows(content.text, { path, known, tied }), lines = toLines(content.text), shown = toLines(hide(false).shown.join('\n'))
   quoteLines(lines, shown, wanted, spec.expect, 1, LIMITS.lines)
   const part = shown.slice(from - 1, to).join('\n'), all = content.text.split('\n')
   need(from === to || part.length <= LIMITS.chars, `quote at most ${LIMITS.chars} characters. Narrow the range`)
   // The ledger also keeps the lines close to a quotation, to find it again.
   const whole = toLines(content.whole)
-  remember(memory, path, whole, shown, () => hide(true), Math.max(0, from - 1 - NEAR), Math.min(whole.length, to + NEAR))
+  remember(memory, path, whole, hide, Math.max(0, from - 1 - NEAR), Math.min(whole.length, to + NEAR))
   const quotation = clip(part, spec.expect), seals = memory && sealsOf(memory, path, content.whole, all, wanted, quotation)
   return { path, lines: wanted, expect: spec.expect, encoding: content.encoding, ...(content.lossy && { lossy: true }), commit, ...(spec.at && { pinned: true, at: spec.at }), ...describe(path, all, shown.concat(all.slice(shown.length)), wanted, quotation.excerpt, spec.expect, quotation.cut), ...(seals && { seals }), ...quotation }
 }

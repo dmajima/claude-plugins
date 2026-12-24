@@ -32,6 +32,7 @@
 | [ledger/comments.mjs](ledger/comments.mjs) | コメント、複数行の文字列、コードの部分の見分け。言語ごとの記号と、ページの中のプログラム |
 | [ledger/mask.mjs](ledger/mask.mjs) | 文章、変更、環境変数ファイルの秘密を伏せる |
 | [ledger/memory.mjs](ledger/memory.mjs) | 一度伏せた値と行を、鍵付きの指紋で覚える。値を残さずに、ほかの場所に現れたことと、変わったことを見分ける |
+| [ledger/amend.mjs](ledger/amend.mjs) | あとから秘密だと分かった値を、台帳の中で伏せ直す。値が残っている作業フォルダのファイルを挙げる |
 | [ledger/veil.mjs](ledger/veil.mjs) | 2 つの版を並べるとき、片方で伏せた値を、もう片方でも伏せる |
 | [ledger/spans.mjs](ledger/spans.mjs) | 文書の書き方ごとに、秘密の名前と値を結び付ける |
 | [ledger/secrets.mjs](ledger/secrets.mjs) | 名前が秘密を指すか、値が秘密に見えるかの判断 |

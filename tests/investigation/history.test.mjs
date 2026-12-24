@@ -55,7 +55,7 @@ describe('history', { concurrency: 8 }, () => {
     // The places that a search names now lie close together or far apart. One that is gone still shows where it stood.
     assert.equal(await look('S2', '--path', 'long.js'), `long.js: ${why}\nrecorded in S2:\n${[9, ...Array.from({ length: 10 }, (_, i) => 90 + i)].map(n => around(n, n)).join('')}the file as it is now:\n@@ line 1\n${around(1, 24)}@@ line 75\n${around(75, 100)}`)
     put(root, 'long.js', rows.map(row => row.replace('run(9', 'walk(9')).join('\n') + '\n'); assert.match(await look('S2', '--path', 'long.js'), /^S2 finds nothing in the file as it is now\nthe file as it is now:\n@@ line 1\n[^]*\n {5}90 walk\(90\)\n/m); assert.match(await look('S2', '--path', 'long.js', '--limit', '3'), /\n {6}2 run\(2\)\n\.\.\. 49 more\. Raise --limit\n$/)
-    put(root, 'new.yml', yml(2)); const out = await look('E2'); assert.match(out, /^recorded in E2:\n {6}4 {3}password: \*{4}\nthe file as it is now:\n@@ line 1\n {6}1 shop:\n {6}2 {3}name: demo\n {6}3 payment:\n {6}4 {3}password: \*{4}\n {6}5 {3}retries: 3\nIt holds hidden values, and nobody can tell here whether one of them changed\n$/m); assert.ok(!out.includes(value(1)) && !out.includes(value(2)))
+    put(root, 'new.yml', yml(2)); const out = await look('E2'); assert.match(out, /^recorded in E2:\n {6}4 {3}password: \*{4}\nthe file as it is now:\n@@ line 1\n {6}1 shop:\n {6}2 {3}name: demo\n {6}3 payment:\n {6}4 {3}password: \*{4}\n {6}5 {3}retries: 3\nThe hidden values in the recorded lines are not the same as then\n$/m); assert.ok(!out.includes(value(1)) && !out.includes(value(2)))
     // A file that Git leaves out turned up later. The search names it, and shows what it finds there.
     put(root, 'local/more.json', `{\n${'  "a": 1,\n'.repeat(70)}  "legacyFee": 1,\n  "password": "${value(3)}"\n}\n`); put(root, 'local/other.json', '{}\n'); assert.match(await t.do('recheck'), /^S1 cannot read 1 more file\(s\): local \(ignored by Git\)$/m)
     assert.match(await look('S1', '--path', 'local'), /^local: this is a folder\. Give --path with one of the files in it\n$/); assert.match(await look('S1', '--path', 'local/other.json'), /^local\/other\.json: .+\nS1 finds nothing in the file as it is now\n$/); assert.match(await look('S1', '--path', 'local/gone.json'), /^local\/gone\.json: file not found: local\/gone\.json\n$/)
@@ -161,7 +161,7 @@ describe('history', { concurrency: 8 }, () => {
     const value = ['s3cr', 'etValue'].join(''), plain = realpathSync(mkdtempSync(join(tmpdir(), 'inv-plain-'))), text = n => `export const conf = {\n  password: "${value}",\n  driver: "sesame",\n  secret: "sesame",\n  retries: ${n}\n}\nopen("${value}", ${n})\n`
     try {
       put(plain, 'conf.js', text(3)); const t = await open(plain); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'conf.js', lines: 5, expect: 'retries', fact: 'f' }] }); put(plain, 'conf.js', text(4))
-      assert.match(await t.do('history', '--since', 'E1'), /\n {6}2 {3}password: "\*{4}",\n {6}3 {3}driver: "\*{4}",\n {6}4 {3}secret: "\*{4}",\n {6}5 {3}retries: 4\n {6}6 \}\n {6}7 open\("\*{4}", 4\)\nIt holds hidden values, and nobody can tell here whether one of them changed\n$/)
+      assert.match(await t.do('history', '--since', 'E1'), /\n {6}2 {3}password: "\*{4}",\n {6}3 {3}driver: "\*{4}",\n {6}4 {3}secret: "\*{4}",\n {6}5 {3}retries: 4\n {6}6 \}\n {6}7 open\("\*{4}", 4\)\nThe hidden values in it are the same as then\n$/)
       put(plain, 'conf.js', ''); assert.match(await t.do('history', '--since', 'E1'), /\n {6}5 {3}retries: 3\nthe file as it is now is empty\n$/)
     } finally { rmSync(plain, { recursive: true, force: true, maxRetries: 10 }) }
   })
@@ -169,7 +169,7 @@ describe('history', { concurrency: 8 }, () => {
   test('a long name between the same words as a hidden value is no secret', async () => {
     const value = ['s3cr', 'etValue'].join(''), text = (name, n) => `make("${name}", ${n})\nmake("NUMERICIDENTIFIER", ${n})\nmake("another-plain-name", 1)\n`, root = project({ '.gitignore': '/.agent/.local/\n/.env\n' }), t = await open(root)
     put(root, '.env', `API_KEY=${value}\n`); put(root, 'a.js', text(value, 1)); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], scans: [{ id: 'S1', q: 'Q1', find: 'make(' }] }); put(root, 'a.js', text(value, 2))
-    assert.match(await t.do('history', '--since', 'S1', '--path', 'a.js'), /\n {6}1 make\("\*{4}", 2\)\n {6}2 make\("NUMERICIDENTIFIER", 2\)\n {6}3 make\("another-plain-name", 1\)\n/)
+    assert.match(await t.do('history', '--since', 'S1', '--path', 'a.js'), /\n {6}1 make\("\*{4}", 2\)\n {6}2 make\("NUMERICIDENTIFIER", 2\)\n {6}3 make\("another-plain-name", 1\)\nIt holds hidden values, and nobody can tell here whether one of them changed\n$/)
     // Two of them on one line look like one long value.
     put(root, 'b.js', `make("${value}")\n`); await t.add({ evidence: [{ id: 'E1', path: 'b.js', lines: 1, expect: 'make', fact: 'f' }] }); put(root, 'b.js', `make("${value}")\nmake("notes12.txt") && make("list5.txt")\n`); assert.match(await t.do('history', '--since', 'E1'), /\n {6}1 make\("\*{4}"\)\n {6}2 make\("notes12\.txt"\) && make\("list5\.txt"\)\n/)
   })

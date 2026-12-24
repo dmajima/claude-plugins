@@ -22,6 +22,8 @@
 |---|---|
 | `@@ line 8, under …` | 続く行の始まりと、それが何の中にあるか（関数、設定の項目、見出し）。`-` は前の行、`+` は今の行 |
 | `a hidden value in it is new or changed` | その行の、伏せた値が変わった。値は出ない |
+| `The hidden values … are not the same as then` | 比べる版はないが、指紋で見て、伏せた値が当時と違う（変わった、増えた、なくなった）。`…` は場所（記録した行の中、その外、どちらとも言えないときは `in it`） |
+| `The hidden values in it are the same as then` | 比べる版はないが、指紋で見て、伏せた値は当時と同じ |
 | `nothing in it is different` | そのファイルは、比べた版と同じ。`Whatever was not committed then is gone` が付けば、記録したときにあった、コミットしていない変更がなくなっている |
 | `Whatever was not committed when E1 was recorded …` | 記録したときの内容がコミットと同じだったかを確かめられない（コミットしていない変更があった、検索に当たる行がなかった、前の版のプラグインが記録した）。比べた相手はコミットなので、`recorded in E1:` が出ていれば、それとも読み比べる |
 | `… does not hold it` `this folder has no history` `no commit from that time is known` `the version that E1 saw …` | 比べる版がない（例: コミットしたことのないファイル、Git を使っていないフォルダ、取り直した複製）。`recorded in E1:` の行と、今の行を読み比べる。版を取り戻す方法が示されていれば、先にそれを行う。ただし、利用者のリポジトリで `git fetch --unshallow` を自分で動かさず、利用者に頼む。動かしてよいのは、クラウドが用意した使い捨ての複製だけ |

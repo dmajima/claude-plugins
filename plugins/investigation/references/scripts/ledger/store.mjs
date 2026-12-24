@@ -1,6 +1,6 @@
 // The task folder, its lock and atomic replacement. Nothing outside the task folder is written.
 import { randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { digest, InputError, need } from './files.mjs'
@@ -155,16 +155,16 @@ export const homeOf = root => digest(root)
 const FILE = 'investigation.json'
 
 export const baseOf = repo => repo.git ? { branch: repo.branch, commit: repo.head } : null
-export function createLedger(repo, id, { depth, previous = null, joined = false, title = '', about = repo, copies = {}, pages = {}, memory }, now = new Date()) {
+export function createLedger(repo, id, { depth, previous = null, joined = false, title = '', about = repo, copies = {}, pages = {}, memory, keys }, now = new Date()) {
   checkStart(repo.root, id)
   const dir = taskFolder(repo.root, id)
   for (const name of ['workspace', 'inputs', 'evidence']) enter(dir, [name], true)
   const ledger = { format: FORMAT, rules: RULES, reading: READING, id, title: title || '', request: '', origin: '', depth, previous, joined,
     created: now.toISOString(), updated: now.toISOString(), base: baseOf(about),
-    home: homeOf(repo.root), repos: {}, copies, pages, questions: [], claims: [], evidence: [], scans: [], briefs: [], reviews: [], gaps: [], next: [], hits: null }
+    home: homeOf(repo.root), ...(keys && { keys }), repos: {}, copies, pages, questions: [], claims: [], evidence: [], scans: [], briefs: [], reviews: [], gaps: [], next: [], hits: null }
   ledger.seal = seal(ledger)
-  // What the investigation before this one has hidden stays hidden here.
-  if (memory && !memory.isEmpty) writeMemory(dir, id, memory)
+  // What the investigation before this one has hidden stays hidden here. An older one with the same number is gone, and nobody needs its fingerprints any more.
+  if (memory && !memory.isEmpty) writeMemory(dir, id, memory); else { const folder = enter(dirname(dir), [MEMORY]); if (folder) rmSync(join(folder, id + '.json'), { force: true }) }
   writeFileSync(join(dir, FILE), JSON.stringify(ledger, null, 2) + '\n', { flag: 'wx' })
   return dir
 }

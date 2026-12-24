@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { commentsIn } from './comments.mjs'
 import { anyText, CLOSED, contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, readFile, unify } from './files.mjs'
-import { cutOut, mask, valuesIn } from './mask.mjs'
+import { cutOut, valuesIn, veilRows } from './mask.mjs'
 import { fileOf, isVeiled, scopeOf } from './outline.mjs'
 import { secretsOf } from './place.mjs'
 
@@ -244,14 +244,14 @@ export function runAll(repo, jobs, listing, known = []) {
       result.files++
       result.total += found.length
       if (!found.length || result.total > MAX_HITS) continue
-      const { lines, shown, copies, silent, whole, rest, veil } = page.details()
+      const { lines, shown, ranges, copies, silent, whole, rest, veil } = page.details()
       for (const n of found) {
         const text = shorten(shown[n], jobs[i].spec)
-        if (shown[n] !== lines[n] && valuesIn(path, lines[n], shown[n], page.tied()[n]).some(value => spells(jobs[i].spec, value))) result.secret ??= `${path}:${n + 1}`
+        if (shown[n] !== lines[n] && [...valuesIn(path, lines[n], ranges[n], page.tied()[n]).keys()].some(value => spells(jobs[i].spec, value))) result.secret ??= `${path}:${n + 1}`
         // Two searches cut a long line differently. The mark says that it is the same line.
         const hit = { path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), file: whole, code: rest, ...(silent.has(n) && { comment: true }), ...(text !== lines[n].trim() && known.memory && { seal: known.memory.seal(lines[n].trim()) }), ...(veil && { veil }) }
         // No copy of the hit and no file gets these: the line with everything in it, and what has to be remembered of it.
-        Object.defineProperties(hit, { raw: { value: lines[n].trim() }, learn: { value: () => { if (shown[n] !== lines[n]) known.memory?.learn(path, lines[n], shown[n], page.tied()[n]) } } })
+        Object.defineProperties(hit, { raw: { value: lines[n].trim() }, learn: { value: () => { if (shown[n] !== lines[n]) known.memory?.learn(path, lines[n], ranges[n], page.tied()[n]) } } })
         result.hits.push(hit)
       }
     }
@@ -270,11 +270,12 @@ export const isUntouched = (repo, commit, path, today) => { const { then, now } 
 // What a hit needs beside its line is worked out once per file, and only for files with a hit.
 function pageOf(path, text, known) {
   const lines = text.split('\n')
+  const hide = tied => { const { shown, ranges } = veilRows(isEnvFile(path) ? hideValues(text) : text, { path, known, tied }); return { shown, ranges } }
   let details, tied
   return {
     lines,
-    details: () => details ??= { lines, shown: mask(isEnvFile(path) ? hideValues(text) : text, { path, known }).split('\n'), copies: countCopies(lines), silent: commentsIn(path, lines), ...fileOf(lines, path), veil: known.memory && isVeiled(lines, path) ? known.memory.seal(secretsOf(path, text)) : undefined },
-    tied: () => tied ??= mask(isEnvFile(path) ? hideValues(text) : text, { path, known, tied: true }).split('\n')
+    details: () => details ??= { lines, ...hide(false), copies: countCopies(lines), silent: commentsIn(path, lines), ...fileOf(lines, path), veil: known.memory && isVeiled(lines, path) ? known.memory.seal(secretsOf(path, text)) : undefined },
+    tied: () => tied ??= hide(true).ranges
   }
 }
 

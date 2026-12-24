@@ -4,14 +4,17 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renam
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { cutOut, mask, recallPart, secretsIn } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
-import { cover, openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
+import { cover, cutOut, hiddenRanges, mask, recallPart, secretsIn } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
+import { openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
+import { isApart } from '../../plugins/investigation/references/scripts/ledger/spans.mjs'
 import { acrossChanges, between, contextsOf, linesOfChange, stayHidden } from '../../plugins/investigation/references/scripts/ledger/veil.mjs'
 import { sandbox } from '../wave0/sandbox.mjs'
 import { commit, git, handOn, open, project, put, result } from './helper.mjs'
 
 const v = n => ['s3cr', 'etValue', n].join(''), pass = ['correcthorse', 'batterystaple'].join('')
 const Q = [{ id: 'Q1', type: 'explain', text: 'q' }], notes = more => ({ title: 't', request: 'r', questions: Q, ...more }), env = '.' + 'env', ignore = { '.gitignore': `/.agent/.local/\n/${env}\n` }
+// Remember what a line hides. `tied` is the line with only those values hidden that belong to a name.
+const learn = (memory, path, raw, shown, tied = shown) => { const at = line => line === raw ? [] : hiddenRanges(raw, line) ?? []; memory.learn(path, raw, at(shown), at(tied)) }
 const all = t => { const ledger = t.ledger(); return JSON.stringify(ledger) + (ledger.hits ? readFileSync(join(t.dir, ledger.hits), 'utf8') : '') }, memoryOf = t => join(t.dir, '..', '.fingerprints', t.task + '.json')
 
 test('a quoted change is read line by line, with the numbers of both versions, also when the quotation begins in the middle of it', () => {
@@ -42,53 +45,53 @@ test('between the same words stands a value again, to its quotation mark, to the
 
 test('a value is known again wherever it stands, and so is its line, but no word that merely stood beside a name', () => {
   const memory = openMemory(), shown = text => cover(text, memory.spans(text))
-  memory.learn('a.yml', `  password: ${v(1)};`, '  password: ****'); assert.equal(shown(`dump db01 ${v(1)} --fast\nhttps://app:${v(1)}@db ${v(2)}\n${v(1)}${v(1)}`), `dump db01 **** --fast\nhttps://app:****@db ${v(2)}\n****`)
+  learn(memory, 'a.yml', `  password: ${v(1)};`, '  password: ****'); assert.equal(shown(`dump db01 ${v(1)} --fast\nhttps://app:${v(1)}@db ${v(2)}\n${v(1)}${v(1)}`), `dump db01 **** --fast\nhttps://app:****@db ${v(2)}\n****`)
   // A plain word says too little to be hidden everywhere. Its own line is another matter, at any place.
-  memory.learn('users.csv', 'bob,maplegate', 'bob,****'); assert.equal(shown('x\n  bob,maplegate\nmaplegate street\nbob,maplegate,1'), 'x\n  bob,****\nmaplegate street\nbob,maplegate,1')
-  const row = 'dump --password="$P" --charset=utf8mb4', mixture = ['Ab1Cd2', 'Ef3Gh4'].join(''); memory.learn('b.sh', row, row.replace('utf8mb4', '****'), row); assert.equal(shown(`${row}\nCHARSET=utf8mb4`), 'dump --password="$P" --charset=****\nCHARSET=utf8mb4')
-  memory.learn('c.sh', `${row} ${mixture}`, `${row} ****`, `${row} ${mixture}`); assert.equal(shown(`go ${mixture}`), 'go ****')
+  learn(memory, 'users.csv', 'bob,maplegate', 'bob,****'); assert.equal(shown('x\n  bob,maplegate\nmaplegate street\nbob,maplegate,1'), 'x\n  bob,****\nmaplegate street\nbob,maplegate,1')
+  const row = 'dump --password="$P" --charset=utf8mb4', mixture = ['Ab1Cd2', 'Ef3Gh4'].join(''); learn(memory, 'b.sh', row, row.replace('utf8mb4', '****'), row); assert.equal(shown(`${row}\nCHARSET=utf8mb4`), 'dump --password="$P" --charset=****\nCHARSET=utf8mb4')
+  learn(memory, 'c.sh', `${row} ${mixture}`, `${row} ****`, `${row} ${mixture}`); assert.equal(shown(`go ${mixture}`), 'go ****')
   // Of an environment file only the secrets count, and none of its lines. What is shown in full teaches nothing.
-  memory.learn('settings.env', 'MODE=production', 'MODE=****'); memory.learn('settings.env', `API_KEY=${v(3)}`, 'API_KEY=****'); memory.learn('d', `open ${v(4)}`, `open ${v(4)}`); assert.equal(shown(`MODE=production ${v(3)} ${v(4)}`), `MODE=production **** ${v(4)}`)
+  learn(memory, 'settings.env', 'MODE=production', 'MODE=****'); learn(memory, 'settings.env', `API_KEY=${v(3)}`, 'API_KEY=****'); learn(memory, 'd', `open ${v(4)}`, `open ${v(4)}`); assert.equal(shown(`MODE=production ${v(3)} ${v(4)}`), `MODE=production **** ${v(4)}`)
   // A remark behind the value, an address around it, and a value with a sign that ends it
-  for (const [n, text] of [[5, `${v(5)} # ours`], [6, `postgres://app:${v(6)}@db/shop`], [7, `${v(7)},`]]) { memory.learn('e.yml', `url: ${text}`, 'url: ****'); assert.ok(!shown(`go ${v(n)}!`).includes(v(n)), text) }
+  for (const [n, text] of [[5, `${v(5)} # ours`], [6, `postgres://app:${v(6)}@db/shop`], [7, `${v(7)},`]]) { learn(memory, 'e.yml', `url: ${text}`, 'url: ****'); assert.ok(!shown(`go ${v(n)}!`).includes(v(n)), text) }
   // The words of a longer value count for themselves: neither a plain one nor a variable is a secret.
-  memory.learn('f.yml', `password: sunflower ${v(8)}`, 'password: ****'); memory.learn('g.yml', `password: \${SOME_LONG_VALUE_1} ${v(9)}`, 'password: ****'); assert.equal(shown('sunflower oil, ${SOME_LONG_VALUE_1}'), 'sunflower oil, ${SOME_LONG_VALUE_1}')
+  learn(memory, 'f.yml', `password: sunflower ${v(8)}`, 'password: ****'); learn(memory, 'g.yml', `password: \${SOME_LONG_VALUE_1} ${v(9)}`, 'password: ****'); assert.equal(shown('sunflower oil, ${SOME_LONG_VALUE_1}'), 'sunflower oil, ${SOME_LONG_VALUE_1}')
   // A line of the settings is no secret either, and neither are stars that somebody wrote, or two lines that do not belong together.
-  assert.equal(shown('MODE=production'), 'MODE=production'); const none = openMemory(); none.learn('a.md', 'Price: **** yen', 'Price: **** yen'); none.learn('a.md', 'one', 'two ****'); assert.ok(!none.isDirty)
+  assert.equal(shown('MODE=production'), 'MODE=production'); const none = openMemory(); learn(none, 'a.md', 'Price: **** yen', 'Price: **** yen'); learn(none, 'a.md', 'one', 'two ****'); assert.ok(!none.isDirty)
 })
 
 test('the file keeps fingerprints only, which say nothing without their key', () => {
-  const memory = openMemory(); assert.ok(memory.isEmpty && !memory.isDirty); memory.learn('a.yml', `password: ${v(1)}`, 'password: ****'); memory.learn('a.yml', `password: ${pass}`, 'password: ****'); memory.learn('users.csv', 'bob,maplegate', 'bob,****'); const seal = memory.seal('a line'), text = JSON.stringify(memory)
-  assert.ok(!/s3cret|Value1|correcthorse|password|maple|bob/.test(text)); assert.deepEqual([...memory.fresh], [v(1), pass]); assert.ok(!memory.isEmpty && memory.isDirty)
-  const again = openMemory(JSON.parse(text)), other = openMemory(); assert.equal(mask(`go ${v(1)} ${pass}`, { known: again }), 'go **** ****'); assert.deepEqual([v(1), 'bob,maplegate', 'maplegate'].map(row => mask(row, { known: again })), ['****', 'bob,****', 'maplegate']); assert.deepEqual([again.isDirty, again.isEmpty, again.fresh.size], [false, false, 0]); again.learn('b', `x ${v(1)}`, 'x ****'); assert.equal(again.fresh.size, 0); assert.ok(again.isDirty)
+  const memory = openMemory(); assert.ok(memory.isEmpty && !memory.isDirty); learn(memory, 'a.yml', `password: ${v(1)}`, 'password: ****'); learn(memory, 'a.yml', `password: ${pass}`, 'password: ****'); learn(memory, 'users.csv', 'bob,maplegate', 'bob,****'); const seal = memory.seal('a line'), text = JSON.stringify(memory)
+  assert.ok(!/s3cret|Value1|correcthorse|password|maple|bob/.test(text)); assert.deepEqual([...memory.fresh.keys()], [v(1), pass]); assert.ok(!memory.isEmpty && memory.isDirty)
+  const again = openMemory(JSON.parse(text)), other = openMemory(); assert.equal(mask(`go ${v(1)} ${pass}`, { known: again }), 'go **** ****'); assert.deepEqual([v(1), 'bob,maplegate', 'maplegate'].map(row => mask(row, { known: again })), ['****', 'bob,****', 'maplegate']); assert.deepEqual([again.isDirty, again.isEmpty, again.fresh.size], [false, false, 0]); learn(again, 'b', `x ${v(1)}`, 'x ****'); assert.equal(again.fresh.size, 0); assert.ok(again.isDirty)
   assert.deepEqual([again.isSame(seal, 'a line'), again.isSame(seal, 'another'), other.isSame(seal, 'a line'), again.isSame(undefined, 'a line'), again.isMine(undefined)], [true, false, undefined, undefined, false]); assert.equal(other.spans(v(1)).length, 0)
-  other.learn('a.yml', `password: ${v(1)}`, 'password: ****'); assert.notDeepEqual(JSON.parse(JSON.stringify(other)).values, JSON.parse(text).values)
+  learn(other, 'a.yml', `password: ${v(1)}`, 'password: ****'); assert.notDeepEqual(JSON.parse(JSON.stringify(other)).values, JSON.parse(text).values)
 })
 
 test('every place of a value is found, and no other one', () => {
   let seed = 7; const random = n => { seed = (seed * 48271) % 2147483647; return seed % n }, pick = list => list[random(list.length)], word = (size, signs = 'abcXYZ019-_=/+.') => Array.from({ length: size }, () => pick([...signs])).join('')
   let met = 0
   for (let round = 0; round < 60; round++) {
-    const values = Array.from({ length: 1 + random(12) }, (_, i) => `k${i}Q` + word(6 + random(14)) + '7z'), memory = openMemory(); for (const value of values) memory.learn('a', 'key: ' + value, 'key: ****')
-    const kept = [...memory.fresh], text = Array.from({ length: 40 }, () => pick([word(random(9), 'abZ019-日ｶ😀é'), ' ', '\n', pick(values), pick(values).slice(1), pick(values).slice(0, -1)])).join(''), places = kept.flatMap(value => { const found = []; for (let at = text.indexOf(value); at >= 0; at = text.indexOf(value, at + 1)) found.push(`${at} ${at + value.length}`); return found })
+    const values = Array.from({ length: 1 + random(12) }, (_, i) => `k${i}Q` + word(6 + random(14)) + '7z'), memory = openMemory(); for (const value of values) learn(memory, 'a', 'key: ' + value, 'key: ****')
+    const kept = [...memory.fresh], text = Array.from({ length: 40 }, () => pick([word(random(9), 'abZ019-日ｶ😀é'), ' ', '\n', pick(values), pick(values).slice(1), pick(values).slice(0, -1)])).join(''), places = kept.flatMap(([value, isWeak]) => { const found = []; for (let at = text.indexOf(value); at >= 0; at = text.indexOf(value, at + 1)) if (!isWeak || isApart(text, at, at + value.length)) found.push(`${at} ${at + value.length}`); return found })
     met += places.length; assert.deepEqual([...new Set(memory.spans(text).map(place => place.join(' ')))].sort(), [...new Set(places)].sort())
   }
   assert.ok(met > 300, String(met))
   // Many values of many lengths in a long text
-  const memory = openMemory(); for (let i = 0; i < 300; i++) memory.learn('a', `key: ${v(i)}${'x'.repeat(i % 20)}`, 'key: ****'); const long = 'const fee = (total, member) => member ? 0 : 550\n'.repeat(40000), started = Date.now(); assert.equal(memory.spans(long + v(120)).length, 1); assert.ok(Date.now() - started < 15000)
+  const memory = openMemory(); for (let i = 0; i < 300; i++) learn(memory, 'a', `key: ${v(i)}${'x'.repeat(i % 20)}`, 'key: ****'); const long = 'const fee = (total, member) => member ? 0 : 550\n'.repeat(40000), started = Date.now(); assert.equal(memory.spans(long + v(120)).length, 1); assert.ok(Date.now() - started < 15000)
 })
 
 test('of an environment file only the secrets are kept, although all of it is hidden', () => {
   const text = `AWS_REGION=ap-northeast-1\nAPI_BASE_URL=https://api.example.com/v1\nAPI_KEY=${v(1)}\nDATABASE_URL=postgres://app:${v(2)}@db/shop\n# OLD_TOKEN="${v(3)}"\nLIMIT=5000`
-  assert.deepEqual([...secretsIn(text.split('\n'))].sort(), [v(1), v(2), v(3)])
-  // Under any name a long mixture is one. An address, a word, a variable and what is only half of a mixture are none.
-  const mixture = ['Ab1Cd2', 'Ef3Gh4'].join(''), of = row => [...secretsIn([row])]
-  for (const row of ['BUILD=' + mixture, `postgres://app:${mixture}@db/x`, `export API_KEY="${mixture}" # x`, `API_KEY=${mixture} # x`]) assert.deepEqual(of(row), [mixture], row)
-  for (const row of ['BUILD=' + mixture.slice(1), 'BUILD=https://x.example/' + mixture, 'BUILD=' + mixture.toLowerCase(), 'BUILD=' + mixture.toUpperCase(), 'BUILD=AbCdEfGhIjKlMnOp', 'API_KEY=opensesame', 'API_KEY=${KEY_1234567890}']) assert.deepEqual(of(row), [], row)
+  assert.deepEqual([...secretsIn(text.split('\n')).keys()].sort(), [v(1), v(2), v(3)])
+  // Under any name a long mixture is one, also at the end of an address. A word, a variable and what is only half of a mixture are none.
+  const mixture = ['Ab1Cd2', 'Ef3Gh4'].join(''), of = row => [...secretsIn([row]).keys()]
+  for (const row of ['BUILD=' + mixture, 'HOOK=https://x.example/' + mixture, `postgres://app:${mixture}@db/x`, `export API_KEY="${mixture}" # x`, `API_KEY=${mixture} # x`]) assert.deepEqual(of(row), [mixture], row)
+  for (const row of ['BUILD=' + mixture.slice(3), 'BUILD=' + mixture.toLowerCase(), 'BUILD=' + mixture.toUpperCase(), 'BUILD=AbCdEfGhIjKlMnOp', 'API_KEY=opensesame', 'API_KEY=${KEY_1234567890}']) assert.deepEqual(of(row), [], row)
 })
 
 test('two versions of a file hide the same, and an ordinary line stays readable', () => {
-  const file = (rows, shown) => ({ rows, shown: [...shown], hidden: 0, values() { return this.rows.flatMap((row, i) => row === this.shown[i] ? [] : [v(1), v(2), 'sesame'].filter(value => row.includes(value) && !this.shown[i].includes(value))) }, cover(i, more) { const old = this.shown[i]; for (const [from, to] of more.toSorted((a, b) => b[0] - a[0])) this.shown[i] = this.shown[i].length === this.rows[i].length ? this.rows[i].slice(0, from) + '****' + this.rows[i].slice(to) : this.shown[i]; return this.shown[i] !== old } })
+  const file = (rows, shown) => ({ rows, shown: [...shown], ranges: rows.map((row, i) => row === shown[i] ? [] : hiddenRanges(row, shown[i])), values() { return this.rows.flatMap((row, i) => row === this.shown[i] ? [] : [v(1), v(2), 'sesame'].filter(value => row.includes(value) && !this.shown[i].includes(value))) }, cover(i, more) { const old = this.shown[i]; for (const [from, to] of more.toSorted((a, b) => b[0] - a[0])) this.shown[i] = this.shown[i].length === this.rows[i].length ? this.rows[i].slice(0, from) + '****' + this.rows[i].slice(to) : this.shown[i]; return this.shown[i] !== old } })
   const stars = '/********/', before = file([`- ${v(1)}`, '- sesame', 'open("sesame")', stars], ['- ****', '- ****', 'open("sesame")', stars]), now = file([`go ${v(1)}`, '- sesame', 'sesame oil', "'sesame'", stars], [`go ${v(1)}`, '- sesame', 'sesame oil', "'sesame'", stars]); stayHidden(before, now)
   assert.deepEqual([before.shown, now.shown], [['- ****', '- ****', 'open("****")', stars], ['go ****', '- ****', 'sesame oil', "'****'", stars]])
   const alone = file([`go ${v(1)}`, `x ${v(1)}`], ['go ****', `x ${v(1)}`]); stayHidden(null, alone); assert.deepEqual(alone.shown, ['go ****', 'x ****'])
@@ -138,7 +141,7 @@ describe('hidden values and the commands', { concurrency: 6 }, () => {
     assert.match(await t.add(notes({ evidence: [quote('E1', 'a/backup.sh', 'dump'), quote('E2', 'conf.yml', 'password')], scans: [{ id: 'S1', q: 'Q1', find: 'dump' }] })), /^a value that is hidden now also stood in E1, and is hidden there as well$/m); assert.ok(!all(t).includes(v(1))); assert.equal(t.ledger().evidence[0].excerpt, 'dump db01 **** --fast'); assert.match(await t.do('recheck'), /^nothing changed$/m)
     // A sentence, a search and a draft for outside that were written before
     await t.add({ evidence: [quote('E3', 'b.sh', 'run')], scans: [{ id: 'S2', q: 'Q1', find: v(2) }], questions: [{ id: 'Q1', answer: 'C1', plain: `It goes to ${v(2)}` }], claims: [{ id: 'C1', q: 'Q1', text: `It goes to ${v(2)}`, supports: ['E3'] }] }); assert.ok(all(t).includes(v(2)))
-    put(root, 'late.yml', `password: ${v(2)}\n`); assert.match(await t.add({ evidence: [quote('E4', 'late.yml', 'password')] }), /^a value that is hidden now also stood in Q1, C1, E3, S2, and is hidden there as well$/m); assert.ok(!all(t).includes(v(2)))
+    put(root, 'late.yml', `password: ${v(2)}\n`); assert.match(await t.add({ evidence: [quote('E4', 'late.yml', 'password')] }), /^a value that is hidden now also stood in Q1, C1, E3, S2, and is hidden there as well\. It still stands in workspace\/n\d+\.json\. Make a report again, and take it out of the other files$/m); assert.ok(!all(t).includes(v(2)))
     put(root, 'b.sh', `run ${v(4)}\n`); assert.match(await t.do('recheck'), /^E3 changed: b\.sh:1 \(a hidden value changed\)$/m); put(root, 'b.sh', `run ${v(2)}\n`); assert.doesNotMatch(await t.do('recheck'), /^E3/m)
     assert.match(await t.do('recheck'), /^S2 failed: its words held a value that is hidden by now, so they are gone\. Search for the name of its key under a new ID$/m);
     const u = await open(root), answer = { questions: [{ ...Q[0], answer: 'C1', plain: `It runs with ${v(2)}` }], claims: [{ id: 'C1', q: 'Q1', text: 'It runs', supports: ['E3'] }], gaps: [{ q: 'Q1', text: 'Not reviewed', needs: 'a review', effect: 'It may be another one' }] }; await u.add(notes({ ...answer, evidence: [quote('E3', 'b.sh', 'run')] })); await u.do('report', '--for', 'external'); assert.ok(u.read('report-external.md').includes(v(2)))
@@ -146,14 +149,14 @@ describe('hidden values and the commands', { concurrency: 6 }, () => {
     // The settings of today are asked at every way out, whatever the ledger holds.
     await t.add({ claims: [{ id: 'C2', q: 'Q1', text: `Later it goes to ${v(5)}`, supports: ['E3'] }] }); put(root, env, `API_KEY=${v(5)}\n`); const out = await t.do('show') + await t.do('recheck') + await t.do('brief', '--for', 'claim-refuter', '--targets', 'C2'); assert.ok(!out.includes(v(5))); await t.do('report'); assert.ok(!t.read('report.md').includes(v(5))); assert.ok(!t.read('workspace/brief-B1.md').includes(v(5)))
     // The next request, whatever it is about, takes it out of the ledger as well, and then it stays known without the settings.
-    assert.match(await t.add({ next: [{ text: 'Ask the owner' }] }), /^a value that is hidden now also stood in C2, and is hidden there as well$/m); assert.ok(!all(t).includes(v(5))); rmSync(join(root, env)); await t.reject(/claims\[0\]\.text: looks like a secret value/, { claims: [{ id: 'C3', q: 'Q1', text: `Now ${v(5)}`, supports: ['E3'] }] })
+    assert.match(out, /^a value that is hidden now also stood in C2, and is hidden there as well\. It still stands in workspace\/n\d+\.json\. Make a report again, and take it out of the other files$/m); await t.add({ next: [{ text: 'Ask the owner' }] }); assert.ok(!all(t).includes(v(5))); rmSync(join(root, env)); await t.reject(/claims\[0\]\.text: looks like a secret value/, { claims: [{ id: 'C3', q: 'Q1', text: `Now ${v(5)}`, supports: ['E3'] }] })
   })
 
   test('the fingerprints lie beside the task folders, go on to a follow-up, and are missed where they are not', async () => {
     const root = project({ 'conf.yml': `password: ${v(1)}\n`, 'b.sh': `go ${v(1)}\n` }), t = await open(root); assert.ok(!existsSync(memoryOf(t))); await t.add(notes({ evidence: [{ id: 'E1', path: 'conf.yml', lines: 1, expect: 'password', fact: 'f' }] }))
     const none = await open(root); await none.add(notes({ evidence: [{ id: 'E1', path: 'docs/spec.md', lines: 1, expect: 'free', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'free' }] })); await none.do('recheck'); await none.do('report'); assert.ok(!existsSync(memoryOf(none)))
     assert.ok(!readFileSync(memoryOf(t), 'utf8').includes(v(1))); assert.ok(!readdirSync(t.dir, { recursive: true }).some(name => /fingerprint/.test(name))); rmSync(join(root, 'conf.yml')); const later = await open(root, '--previous', t.task); assert.match(await later.do('history', '--commit', 'HEAD', '--path', 'b.sh'), /^\+go \*{4}$/m)
-    writeFileSync(memoryOf(t), '{'); await t.refuse(/\.json cannot be read\. It tells what must stay hidden\. Restore it, or delete it when it is lost for good/, 'show'); handOn(t); const missed = /^what this ledger has hidden is remembered only where it was recorded \(\.agent\/\.local\/work\/\.fingerprints\/\S+\.json there\)\./m; for (const operation of ['show', 'recheck']) assert.match(await t.do(operation), missed)
+    writeFileSync(memoryOf(t), '{'); await t.refuse(/\.json cannot be read\. It tells what must stay hidden\. Restore it, or delete it when it is lost for good/, 'show'); handOn(t); const missed = /^what this ledger has hidden is remembered only where it was recorded \(\.agent\/\.local\/work\/\.fingerprints\/ there\)\./m; for (const operation of ['show', 'recheck']) assert.match(await t.do(operation), missed)
     // What is recorded here from now on is remembered here. The rest is still missed.
     put(root, 'here.yml', `password: ${v(6)}\n`); await t.add({ evidence: [{ id: 'E2', path: 'here.yml', lines: 1, expect: 'password', fact: 'f' }] }); assert.match(await t.do('show'), missed); assert.equal(t.ledger().keys.length, 2)
   })

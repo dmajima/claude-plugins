@@ -1,19 +1,17 @@
 // Apply the notes to the ledger: all of them or none.
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { amend, leftIn } from './amend.mjs'
 import { capture, inside } from './capture.mjs'
 import { InputError, need } from './files.mjs'
-import { findSecrets, REQUIRED } from './fields.mjs'
+import { findSecrets, openTo, REQUIRED } from './fields.mjs'
 import { openRepository } from './git.mjs'
 import { isWritten, kindOf } from './kinds.mjs'
 import { basisOf, pinOf } from './level.mjs'
 import { readAddress } from './links.mjs'
-import { HIDDEN, mask } from './mask.mjs'
-import { cover } from './memory.mjs'
-import { squeeze } from './outline.mjs'
+import { mask } from './mask.mjs'
 import { mergeHits, pastOf, sortHits } from './hits.mjs'
 import { listFiles, MAX_HITS, prepare, runAll, toMatcher, unread } from './scan.mjs'
-import { placesOf } from './spans.mjs'
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const sameFields = (a, b) => same(Object.entries(a).sort(), Object.entries(b).sort())
@@ -41,7 +39,7 @@ export function applyNotes(state, notes, context) {
     for (const field of REQUIRED[list]) if (item[field] === undefined) errors.push(`${at}.${field}: is required`)
   }
   // The words of a request are kept as they came, but not the addresses and numbers of people in them.
-  for (const field of ['title', 'request', 'origin']) if (notes[field]) ledger[field] = mask(notes[field], { people: true })
+  for (const field of ['title', 'request', 'origin']) if (notes[field]) ledger[field] = mask(notes[field], { people: true, known: context.known })
   if (notes.depth) {
     if (ledger.depth === 'deep' && notes.depth === 'standard') errors.push('depth: cannot be lowered. Start a new task instead')
     else ledger.depth = notes.depth
@@ -176,11 +174,9 @@ export function applyNotes(state, notes, context) {
   for (const item of notes.claims ?? []) if (find('claims', item.id)) checkRewriting(find('claims', item.id), ledger, errors)
 
   // What was hidden just now must not come back in a sentence about it, and must not stay where it was recorded before anybody knew.
-  const { fresh } = state.memory, values = [...fresh]
   // The words of a person come in here themselves, and only what is made of them stays.
-  if (values.length) findSecrets(JSON.parse(JSON.stringify(notes, (_, item) => item?.kind === 'person' ? { ...item, quote: undefined } : item)), '', values, errors)
-  // The settings may know more today than they did then.
-  report.hidden = hideAgain(state, [...new Set([...values, ...context.known.words ?? []])])
+  const { fresh } = state.memory, recent = openTo(ledger.questions, state.memory.recent)
+  if (fresh.size) { findSecrets(JSON.parse(JSON.stringify(notes, (_, item) => item?.kind === 'person' ? { ...item, quote: undefined } : item)), '', { spans: recent }, errors); report.hidden = amend(state, recent, [...fresh.keys()]); report.left = leftIn(state.dir, recent) }
 
   // Entries that failed above are declared, so only references to nothing are reported here.
   const declared = ['questions', 'claims', 'evidence', 'scans', 'gaps'].flatMap(list => (notes[list] ?? []).map(item => item.id))
@@ -226,28 +222,6 @@ function addScans(specs, { state, context, find, put, complete, attempt, report 
       report.scans.push({ ...record, added: merged.added, missed: unread(record) })
     }))
   }
-}
-
-// Names, versions and seals are no text. Everything else that the ledger keeps may hold a value.
-const NO_TEXT = new Set(['id', 'q', 'path', 'named', 'commit', 'seen', 'repo', 'digest', 'seals', 'seal', 'veil', 'scope', 'unit', 'near', 'rest', 'whole', 'file', 'code', 'mark'])
-function hideAgain({ ledger, hits, memory }, values) {
-  const found = new Set()
-  if (!values.length) return []
-  const hide = (value, id, key) => {
-    if (NO_TEXT.has(key)) return value
-    if (typeof value === 'string') { const places = placesOf(values, value); if (places.length) found.add(id); for (const place of places) memory.keep(value.slice(...place)); return places.length ? cover(value, places) : value }
-    if (value && typeof value === 'object') for (const [name, item] of Object.entries(value)) { const next = hide(item, value.id ?? id, Array.isArray(value) ? key : name); if (next !== item) value[name] = next }
-    return value
-  }
-  // What was shown in full until now gets a seal, because the words alone no longer tell whether it is the same.
-  for (const e of ledger.evidence) if (e.kind === 'file' && !e.cut && !e.excerpt.includes(HIDDEN) && placesOf(values, e.excerpt).length) e.seals = { ...e.seals, lines: memory.seal(squeeze(e.excerpt)) }
-  for (const hit of hits) if (!hit.mark && !hit.text.includes(HIDDEN) && placesOf(values, hit.text).length) hit.seal = memory.seal(hit.text)
-  for (const list of ['questions', 'claims', 'evidence', 'gaps', 'next', 'briefs', 'reviews']) hide(ledger[list], list, list)
-  for (const field of ['title', 'request', 'origin']) ledger[field] = hide(ledger[field], field, field)
-  for (const hit of hits) hide(hit, hit.by[0], 'hit')
-  // These words are what the search looks for. Without them it cannot be run again.
-  for (const scan of ledger.scans) for (const field of ['find', 'regex']) if (scan[field] && placesOf(values, scan[field]).length) { scan[field] = cover(scan[field], placesOf(values, scan[field])); scan.lost = true; found.add(scan.id) }
-  return [...found]
 }
 
 function openObjections(ledger, id) {

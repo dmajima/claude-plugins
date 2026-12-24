@@ -3,11 +3,10 @@
 import { inside } from './capture.mjs'
 import { changeOf, nameNow } from './change.mjs'
 import { differences } from './diff.mjs'
-import { cleanPath, contentOf, decode, InputError, isSecretFile, LIMITS, locate, need, parseRange, readFile, toLines } from './files.mjs'
+import { cleanPath, contentOf, decode, InputError, isEnvFile, isSecretFile, LIMITS, locate, need, parseRange, readFile, toLines } from './files.mjs'
 import { kindOf } from './kinds.mjs'
-import { HIDDEN, hiddenParts, hiddenRanges, mask, maskPatch, valuesIn } from './mask.mjs'
-import { cover } from './memory.mjs'
-import { fileOf, headsOf, isVeiled } from './outline.mjs'
+import { cover, HIDDEN, hiddenRanges, join, mask, maskPatch, valuesIn, veilRows } from './mask.mjs'
+import { fileOf, headsOf, isComparable, isVeiled } from './outline.mjs'
 import { isAlive, secretsOf } from './place.mjs'
 import { linesWith } from './scan.mjs'
 import { inCloud } from './store.mjs'
@@ -93,17 +92,31 @@ export function showSince({ state, repos, known }, id, { path, limit = 200 }) {
   if (!old) {
     const now = read(today, bytes, words.map(row => row.text))
     stayHidden(null, now)
-    const found = isScan ? linesWith(item, now.rows) : [], isPart = isScan && (now.lossy || !decode(bytes)), pairs = pairUp(now, words, place)
+    const found = isScan ? linesWith(item, now.rows) : [], isPart = isScan && (now.lossy || !decode(bytes)), pairs = pairUp(now, words, place), { memory } = state
+    // The seals still tell whether a hidden value is another one by now. A line whose other words changed as well has another seal in any case, so it tells nothing.
+    const was = isScan ? item.seen?.[name] ?? mine[0] : item, isKept = isKeptIn(now, name, { mark: was?.file ?? was?.whole, veil: isScan ? was?.veil : item.veil ?? item.seals?.file }, memory)
+    const seals = Map.groupBy(mine.filter(hit => memory.isMine(hit.seal)), hit => hit.text.trim()), isNew = n => { const text = now.shown[n - 1].trim(), then = pairs.get(n)?.trim() === text && seals.get(text); return Boolean(then) && !then.some(({ seal }) => seal === memory.seal(now.rows[n - 1].trim())) }
+    const where = (isScan ? [...pairs.keys()].some(isNew) : place?.note === 'a hidden value changed') ? 'in the recorded lines' : isKept === false && (/\bhidden\b/.test(place?.elsewhere) || /hidden value in the same/.test(place?.note)) ? 'outside of the recorded lines' : isKept === false && 'in it'
     return [`${name}: ${why}`, ...quoted([...pairs.keys()].map(n => now.shown[n - 1])), ...(isScan && !found.length ? [`${id} finds nothing in ${target}${isPart ? ', as far as it can be read' : ''}`] : []),
       ...(place?.many === 1 ? [`Only line ${place.lines[0]} still fits, and nobody can tell whether it is the one that ${id} quoted`] : place?.many ? [`${id} fits ${place.many} places now, and nobody can tell which one was quoted: line ${place.lines.toSorted((a, b) => a - b).join(', ')}${place.many > place.lines.length ? ' and others' : ''}. The closest one is shown`] : []),
-      ...(!now.size ? [`${target} is empty`] : found.length + pairs.size ? [`${target}:`, ...showPlaces(now, [...found, ...pairs.keys()], pairs, limit)] : []),
-      ...(now.secrets().length ? ['It holds hidden values, and nobody can tell here whether one of them changed'] : [])]
+      ...(!now.size ? [`${target} is empty`] : found.length + pairs.size ? [`${target}:`, ...showPlaces(now, [...found, ...pairs.keys()], pairs, limit, n => isNew(n) ? ' (a hidden value in it is new or changed)' : '')] : []),
+      ...(!now.size ? [] : where ? [`The hidden values ${where} are not the same as then`] : !now.secrets().length ? [] : [isKept ? 'The hidden values in it are the same as then' : 'It holds hidden values, and nobody can tell here whether one of them changed'])]
   }
   const before = read(name, old, words.map(row => row.text)), now = read(today, bytes, before.shown)
   const isExact = isScan ? mine.length > 0 && mine.every(hit => hit.file === fileOf(before.rows, name).whole && (!isVeiled(before.rows, name) || state.memory.isSame(hit.veil, secretsOf(name, before.rows.join('\n'))))) : Boolean(seen)
   stayHidden(before, now)
   return [`${name}, ${commit.slice(0, 10)} -> ${target}`, ...(isExact ? [] : [`Whatever was not committed when ${id} was recorded is shown here as well`, ...quoted([...pairUp(now, words, place).keys()].map(n => now.shown[n - 1]))]),
     ...showChanges(before, now, limit) ?? [`nothing in it is different${isExact ? '' : ` from ${commit.slice(0, 10)}. Whatever was not committed then is gone`}`]]
+}
+
+// Whether a file still hides the values that it hid when it was recorded. undefined: nobody can tell, because an older version of the plugin or another machine made the record.
+function isKeptIn(file, name, { mark, veil }, memory) {
+  if (!isComparable(mark, mark) || (veil !== undefined && !memory.isMine(veil))) return undefined
+  const ruled = isVeiled(file.rows, name) ? secretsOf(name, file.rows.join('\n')) : undefined
+  if (veil !== (ruled === undefined ? undefined : memory.seal(ruled))) return false
+  // What is hidden only because it is known from somewhere else is not in that seal.
+  const parts = new Set(ruled?.split('\n'))
+  return file.secrets().every(value => parts.has(value)) || undefined
 }
 
 // The lines that a quoted change brought into the file. Where it only took lines away, those around them still tell the place.
@@ -116,22 +129,25 @@ const print = row => typeof row === 'string' ? row : row.sign === '@' ? `@@ line
 // A few lines more than are shown, because the counterpart of the last one may stand behind it.
 const show = (rows, limit, { others, advice = '' } = {}) => most(narrow(rows.slice(0, limit + 200), others), limit, `${rows.length - limit} more${advice}`).map(print), raise = { advice: '. Raise --limit' }
 function openFile(path, bytes, encoding, known) {
-  const { whole, text, lossy } = contentOf(path, bytes, encoding), rows = whole.split('\n'), shown = mask(text, { path, known }).split('\n'), size = rows.length - (rows.at(-1) ? 0 : 1)
-  const hidden = n => hiddenParts(rows[n], shown[n]), found = new Set()
+  const { whole, text, lossy } = contentOf(path, bytes, encoding), rows = whole.split('\n'), { shown, ranges } = veilRows(text, { path, known }), size = rows.length - (rows.at(-1) ? 0 : 1)
+  // The values of an environment file are gone before anything else looks at it. What stood there, only a look at both tells.
+  if (isEnvFile(path)) rows.forEach((row, n) => { ranges[n] = row === shown[n] ? [] : hiddenRanges(row, shown[n]) ?? [[0, row.length]] })
+  const hidden = n => ranges[n].map(range => rows[n].slice(...range)), found = new Set()
   return {
-    path, rows, shown, size, lossy, hidden,
+    path, rows, shown, ranges, size, lossy, hidden,
     secrets: () => [...new Set(rows.flatMap((_, n) => hidden(n)))],
     // What is a secret wherever it stands in this file: what belongs to a name, and what nobody writes by hand. A word that merely stands beside a name may be anything.
     values() {
-      const tied = mask(text, { path, known, tied: true }).split('\n')
-      return [...found, ...rows.flatMap((row, n) => shown[n] === row ? [] : [...hiddenParts(row, tied[n]), ...valuesIn(path, row, shown[n], tied[n])])]
+      const tied = isEnvFile(path) ? ranges : veilRows(text, { path, known, tied: true }).ranges
+      return [...found, ...rows.flatMap((row, n) => ranges[n].length ? [...tied[n].map(range => row.slice(...range)), ...valuesIn(path, row, ranges[n], tied[n]).keys()] : [])]
     },
     // Hide more of a line. Returns whether that made a difference.
     cover(n, more, { isValue = false } = {}) {
       if (!more.length) return false
       const old = shown[n], row = rows[n]
       if (isValue) for (const range of more) found.add(row.slice(...range))
-      shown[n] = cover(row, [...hiddenRanges(row, old) ?? [[0, row.length]], ...more])
+      ranges[n] = join([...ranges[n], ...more])
+      shown[n] = cover(row, ranges[n])
       return shown[n] !== old
     },
     // What stands above a part and is not shown with it: a key, a function, a heading. The line in question counts, because the lines before it may belong to something else.
@@ -154,14 +170,14 @@ function pairUp(now, rows, place) {
 }
 
 // Without the earlier version nothing can be told apart, so the lines around the places are shown as they are. `pairs` tells what was recorded of a line.
-function showPlaces(file, places, pairs, limit) {
+function showPlaces(file, places, pairs, limit, note) {
   const parts = [], rows = []
   for (const at of file.size <= 60 ? [1] : places.sort((a, b) => a - b)) {
     const from = Math.max(1, at - 15), to = file.size <= 60 ? file.size : Math.min(file.size, at + 15)
     if (parts.length && from <= parts.at(-1).to + 1) parts.at(-1).to = to
     else parts.push({ at, from, to })
   }
-  for (const { at, from, to } of parts) { rows.push({ sign: '@', n: from, text: '', above: () => file.above(at, from) }); for (let n = from; n <= to; n++) rows.push({ n, text: file.shown[n - 1], was: pairs.get(n) }) }
+  for (const { at, from, to } of parts) { rows.push({ sign: '@', n: from, text: '', above: () => file.above(at, from) }); for (let n = from; n <= to; n++) rows.push({ n, text: file.shown[n - 1], was: pairs.get(n), note: () => note(n) }) }
   return show(rows, limit, raise)
 }
 

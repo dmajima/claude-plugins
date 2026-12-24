@@ -82,9 +82,15 @@ function findRepeats(notes, errors) {
   }
 }
 
+// A telephone number or an address that a log has hidden may still be the one that the user gives to everybody.
+export const isContact = text => /^(?:[+(]?\d[\d ()-]{7,}|[^\s@]+@[\w-]+(?:\.[\w-]+)+)$/.test(text.trim())
+// The places of what is known, without those of the words that these questions declare public
+export const openTo = (questions, spans) => { const words = new Set((questions ?? []).flatMap(q => q?.public ?? []).filter(isContact)); return words.size ? text => spans(text).filter(range => !words.has(text.slice(...range))) : spans }
+// The words of a request are kept as they came, with what is known hidden in them. Only what speaks of a secret by itself is refused there.
+const isRequest = at => ['title', 'request', 'origin'].includes(at)
 export function findSecrets(value, at, known, errors) {
   if (typeof value === 'string') {
-    if (hasSecret(value, known)) errors.push(`${at}: looks like a secret value. Describe it without the value`)
+    if (hasSecret(value, isRequest(at) ? [] : known)) errors.push(`${at}: looks like a secret value. Describe it without the value`)
   } else if (value && typeof value === 'object') {
     for (const [key, item] of Object.entries(value)) findSecrets(item, Array.isArray(value) ? `${at}[${key}]` : at ? `${at}.${key}` : key, known, errors)
   }
@@ -100,7 +106,7 @@ export function parseNotes(bytes, known) {
   notes = tidy(rules, notes)
   validate(rules, notes, '', errors)
   if (!errors.length) findRepeats(notes, errors)
-  findSecrets(notes, '', known, errors)
+  findSecrets(notes, '', known.spans ? { spans: openTo(notes.questions, known.spans) } : known, errors)
   need(!errors.length, errors.join('\n'))
   return notes
 }

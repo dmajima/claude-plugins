@@ -408,7 +408,7 @@ test('a name of the code is not a secret, but a generated value is', () => {
 test('values from a local environment file are noticed wherever they appear', () => {
   const value = j('v3ry', 'Pr1vate')
   const { root } = folder({ '.env': `API_KEY="${value}"\nNAME=application-name\nTOKEN=short\nAPI_TOKEN=development-key\nDB_PASSWORD=postgres\nSECRETS_PROVIDER=aws-secrets-manager-2\n` }), known = knownSecrets([join(root, '.env'), join(root, 'none.env')])
-  assert.deepEqual(known, [value])
+  assert.deepEqual([...known.keys()], [value])
   assert.ok(hasSecret('the value is ' + value, known))
   assert.equal(mask('call(' + value + ')', { known }), 'call(****)')
 })

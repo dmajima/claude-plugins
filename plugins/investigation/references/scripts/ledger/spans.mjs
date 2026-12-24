@@ -11,6 +11,8 @@ const beside = [
   rule(NAME + R`(?:["'\])]*\s*(?::\s*[&*]?[A-Za-z][\w.<>[\]|?]{0,40}\s*|\{[^{}\n]{0,80}\}\s*)?(?:=>|:=|[?+|]{0,2}=|!?={2,3}|:|\|\||\?\?|\bor\b)\s*|\s+(?:as\s+)?string\s*=\s*)` + QUOTED), rule(R`(?<![\w.$@-])(?!pass\b)(?<name>[\w.$@-]{1,200})(?:\s*\(\s*|[ \t]+)` + QUOTED),
   // Handed to a function beside its name, and compared: define('DB_PASSWORD', '…'), headers.set("X-Api-Key", "…"), password.equals("…")
   rule(R`(?:\b|_)(?:define|(?:get|set|put)?_?env(?:iron(?:ment)?(?:\.get|variable)?)?|get\w*|set\w*|add\w*|put|fetch|append|header)\s*\(\s*["'](?<name>[\w.-]{1,200})["']\s*,\s*` + QUOTED), rule(R`(?<![\w.$@-])(?<name>[\w.$@-]{1,200}?)\.(?:equals\w*|compareTo\w*)\s*\(\s*` + QUOTED),
+  // What to take when nothing is given: getenv("DB_PASSWORD") ?: "…", .unwrap_or("…"), .orElse("…"), default="…", | default('…'), fetch("DB_PASSWORD") { "…" }
+  rule(NAME + R`(?:<[\w-]+>)?["'\])}]*\s*(?:\?:|\/\/|\.(?:unwrap_or(?:_else)?|or_else|orElse(?:Get)?|getOrElse|getOrDefault|default|fallback)\s*\((?:\s*\|_?\||\s*\(\)\s*->)?|(?:,\s*[\w.]+\s*=\s*[^,()"']{1,60})?,\s*default(?:_value)?\s*=|\|\s*default\s*\(|\{(?=\s*["'][^"'{}]*["']\s*\}))\s*` + QUOTED),
   // One step further in: "password": ["…"], "credentials": { "value": "…" }
   rule(NAME + R`["']?\s*[:=]\s*(?:[[(]|\{\s*["']?(?:value|text|data|plain|raw)["']?\s*:)\s*` + QUOTED),
   // JSON inside a string or a log, a number, and the default of a variable
@@ -47,7 +49,7 @@ const certain = [rule(SPOKEN + R`(?:は|が)[、,]?\s*["'\x60「]?(?<value>[!-~]
 const likely = [rule(VERBLESS + WHOSE + R`{0,6}\s+(?=["'\x60]?(?<value>[^\s"'\x60,;()<>]{6,200})(?![\w(]))`), rule(SPOKEN + R`(?:は|が|を)?\s*["'\x60「]?(?<value>[^\s"'\x60\x80-\uffff]{6,200})`)]
 const couple = [rule(R`\b(?:id|user(?:name)?|login|account|mail)\s*[/／・]\s*(?:pw|pwd|pass(?:word)?|パスワード)\s*[:：=は]?\s*["'\x60「]?[^\s/／"'\x60]{1,100}\s*[/／]\s*(?<value>[!-~]{3,200})`), rule(R`(?:ユーザー?(?:名|ID)?|アカウント)\s*[/／・と]\s*パスワード\s*[:：=は]?\s*["'\x60「]?[!-~]{1,100}?\s*[/／]\s*(?<value>[!-~]{3,200})`)]
 // "- password: `…` (production)" gives a value, "password: must hold a digit" does not.
-const sentence = rule(R`(?<![\w.$@/-])(?<name>${TWO}[\w.-]{1,200})[*_\x60]{0,3}(?<sign>\s*(?:::|[:：=＝])\s*)(?:\*\*|_)?(?<open>[\x60"「])?(?<value>(?![*&])[!-~]{4,200}?)(?=(?<end>[\x60"」*]|\s*$|\s*[^\x00-\x7f]|\s+[/|(]|\s*(?:\*\/|-->))|\s)`)
+const sentence = rule(R`(?<![\w.$@/-])(?<name>${TWO}[\w.-]{1,200})[*_\x60]{0,3}(?:\s?\([\w -]{1,40}\)[*_\x60]{0,3})?(?<sign>\s*(?:::|[:：=＝])(?:[*_]{1,3}|<\/\w{1,10}>)?\s*)(?:\*{1,2}|_{1,2})?(?<open>[\x60"「])?(?<value>(?![*&])[!-~]{4,200}?)(?=(?<end>[\x60"」*]|\s*$|\s*[^\x00-\x7f]|\s+[/|(]|\s*(?:\*\/|-->))|\s)`)
 // The part of a line that talks to people. A wrong guess only means that a line of code is read as a sentence too.
 const remark = /(?:^\s*(?:\/\/+|\/\*+|\*+(?=\s)|#+|;+|--+|'|%+|<!--|@\*|rem\s)|[\s;,(){}>](?:\/\/+|\/\*+|#+(?=\s)|--+(?=\s)|<!--))\s*(?<said>\S.*)$/di
 
@@ -82,7 +84,8 @@ function kindOf(path, text) {
 // PWD is the folder a shell stands in, unless something else than a path follows.
 const weigh = (name, value) => /^\$?(?:OLD)?PWD$/.test(name) && !/^(?:[.~]|[a-z]:)*[\\/]|^[$%]/i.test(value) ? 3 : secrecy(name)
 // What a rule finds. A name that speaks of no secret takes nothing along, because the right one may stand right behind it: "db:", and "password: …" in the next line.
-function* walk(rule, text) {
+// `past.end` is set by whoever hides a long value: "password=password=…" may go on for thousands of signs, and nothing in it has to be looked at again.
+function* walk(rule, text, past = { end: 0 }) {
   const next = new RegExp(rule)
   for (let found; (found = next.exec(text));) {
     yield found
@@ -90,7 +93,7 @@ function* walk(rule, text) {
     // Go back to the next word that could be such a name. It stands close by, and a line without an end is not read again and again.
     let at = from < end && end - from <= 1000 ? text.slice(from, end + 40).search(keyword) : -1
     if (at >= 0) for (at += from; at > from && /[\w.$@-]/.test(text[at - 1]);) at--
-    next.lastIndex = Math.max(found.index + 1, at < 0 ? end : Math.min(at, end))
+    next.lastIndex = Math.max(found.index + 1, at < 0 ? end : Math.min(at, end), past.end)
   }
 }
 // A value goes on to the end of its quotation marks, or to the next blank. What stands behind a comma in it must not stay readable.
@@ -113,13 +116,15 @@ export function finder(words) {
   return (line, at) => { for (const size of heads.get(line.slice(at, at + 2)) ?? []) { const word = line.slice(at, at + size); if (words.has(word)) return word } }
 }
 const finders = new WeakMap()
-// Where these values stand in a text, as [from, to]
+// Does this part stand as a word of its own?
+export const isApart = (text, from, to) => !(/\w/.test(text[from - 1] ?? '') && /\w/.test(text[from])) && !(/\w/.test(text[to] ?? '') && /\w/.test(text[to - 1]))
+// Where these values stand in a text, as [from, to]. In a Map, those that count only as words of their own are marked with true.
 export function placesOf(values, text) {
-  const found = []
-  if (values.length < 20) { for (const value of values) for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + value.length)) found.push([at, at + value.length]); return found }
-  if (!finders.has(values)) finders.set(values, finder(new Map(values.map(value => [value, true]))))
+  const found = [], isMap = values instanceof Map, list = isMap ? [...values.keys()] : values, put = (value, at) => { if (!isMap || !values.get(value) || isApart(text, at, at + value.length)) found.push([at, at + value.length]) }
+  if (list.length < 20) { for (const value of list) for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + value.length)) put(value, at); return found }
+  if (!finders.has(values)) finders.set(values, finder(isMap ? values : new Map(list.map(value => [value, true]))))
   const find = finders.get(values)
-  for (let at = 0; at < text.length;) { const value = find(text, at); if (value) found.push([at, at + value.length]); at += value?.length ?? 1 }
+  for (let at = 0; at < text.length;) { const value = find(text, at); if (value) put(value, at); at += value?.length ?? 1 }
   return found
 }
 
@@ -134,9 +139,14 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
     if (kept) found.push([start, start + kept.length])
   }
   const run = (rules, part, offset, { level, soft = loose, whole = false, most = 3 } = {}) => {
-    for (const one of rules) for (const { groups, indices } of walk(one, part)) {
-      const [from, to] = indices.groups.value, value = groups.value.trim()
-      if (isSecret(level ?? Math.min(most, weigh(groups.name, value)), value, soft)) add(offset + from, part.slice(from, whole ? endOf(part, from, to, groups.open) : to))
+    for (const one of rules) {
+      const past = { end: 0 }
+      for (const { groups, indices } of walk(one, part, past)) {
+        const [from, to] = indices.groups.value, value = groups.value.trim()
+        if (!isSecret(level ?? Math.min(most, weigh(groups.name, value)), value, soft)) continue
+        add(offset + from, part.slice(from, whole ? endOf(part, from, to, groups.open) : to))
+        if (to - from > 1000) past.end = to
+      }
     }
   }
   const words = (part, offset) => { run(certain, part, offset, { whole: true }); run(likely, part, offset, { most: 1 }); run(couple, part, offset, { level: 3, whole: true }) }
@@ -177,7 +187,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
     for (const match of text.matchAll(card)) if (luhn(match[0].replace(/\D/g, ''))) add(match.index, match[0])
     for (const match of text.matchAll(phone)) if (/^(?:0[1-9]\d{8,9}|81[1-9]\d{8,9}|(?!0|81)\d{10,13})$/.test(match[0].normalize('NFKC').replace(/\D/g, ''))) { const open = /^\((?!.*\))/.test(match[0]) ? 1 : 0; add(match.index + open, match[0].slice(open)) }
   }
-  for (const range of Array.isArray(known) ? placesOf(known, text) : known.spans(text)) found.push(range)
+  for (const range of known.spans ? known.spans(text) : placesOf(known, text)) found.push(range)
   // Several rules may see the same value, one of them more of it than another.
   const merged = []
   for (const [start, end] of found.sort((a, b) => a[0] - b[0])) {

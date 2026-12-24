@@ -4,17 +4,17 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { amend, leftIn } from './amend.mjs'
 import { issueBrief } from './brief.mjs'
 import { inside } from './capture.mjs'
 import { checkPlace, folderOf, isFolder, openCopy, placeCopy, sourceOf, staysHere, takeCopy } from './copies.mjs'
-import { parseNotes } from './fields.mjs'
+import { openTo, parseNotes } from './fields.mjs'
 import { InputError, isEnvFile, locate, need } from './files.mjs'
 import { openRepository } from './git.mjs'
 import { listCommits, showCommit, showSince } from './history.mjs'
 import { basisOf, evaluate, isLeft, LEVELS, restsOn } from './level.mjs'
 import { readAddress } from './links.mjs'
-import { knownSecrets } from './mask.mjs'
-import { cover } from './memory.mjs'
+import { cover, knownSecrets } from './mask.mjs'
 import { applyNotes } from './notes.mjs'
 import { isAlive } from './place.mjs'
 import { compareScans, hintsOf, inspectAll } from './recheck.mjs'
@@ -62,6 +62,10 @@ function patientCopy(dir, record) {
   }
 }
 
+// Whoever reads the conversation has seen it already. That is for the user to hear.
+const amendedIn = (ids, files) => `${ids.length ? `a value that is hidden now also stood in ${ids.join(', ')}, and is hidden there as well` : 'a value that is hidden now was written down before'}${files.length ? `. It still stands in ${some(files)}. Make a report again, and take it out of the other files` : ''}`
+// Another machine recorded this ledger or the one before it, or the fingerprints are gone.
+const isForgotten = ({ ledger, memory }) => Boolean(ledger.keys?.some(name => name !== memory.name)), FORGOTTEN = 'what this ledger has hidden is remembered only where it was recorded (.agent/.local/work/.fingerprints/ there). Here such a value is hidden only where a name or the settings tell that it is one, and nobody can tell whether it changed'
 function openTask(root, id, { writes = false } = {}) {
   const home = openRepository(root)
   if (writes) keepOut(home)
@@ -82,12 +86,17 @@ function openTask(root, id, { writes = false } = {}) {
   }
   refresh()
   if (ledger.rules !== RULES) notices.push(`recorded under level rules ${ledger.rules}. Levels are worked out again under rules ${RULES} and may differ from the old report`)
-  // What the settings of today give away, and what was hidden before
+  // What the settings of today give away, and what was hidden before. A word that the user has declared public may be shown.
   let words
-  const known = { memory: state.memory, get words() { return words ??= knownSecrets(envFiles(state.dir, repos)) }, spans: text => [...placesOf(known.words, text), ...state.memory.spans(text)] }
+  const known = { memory: state.memory, get words() { return words ??= knownSecrets(envFiles(state.dir, repos)) }, spans: text => openTo(ledger.questions, text => [...placesOf(known.words, text), ...state.memory.spans(text)])(text) }
   veil = text => cover(text, known.spans(text))
-  if (ledger.keys?.some(name => name !== state.memory.name)) notices.push(`what this ledger has hidden is remembered only where it was recorded (.agent/.local/work/.fingerprints/${ledger.id}.json there). Here such a value is hidden only where a name or the settings tell that it is one, and nobody can tell whether it changed`)
-  return { repo, state, repos, refresh, notices, known, forget: () => { words = undefined } }
+  // The settings may know more by now than when something was recorded. No command shows any of it, not even a part.
+  const inSettings = openTo(ledger.questions, text => placesOf(known.words, text)), amended = amend(state, inSettings, [...known.words.keys()])
+  for (const [value, isWeak] of amended.length ? known.words : []) state.memory.keep(value, isWeak)
+  const missed = amended.length ? [amendedIn(amended, leftIn(state.dir, inSettings))] : []
+  if (isForgotten(state)) missed.push(FORGOTTEN)
+  notices.push(...missed)
+  return { repo, state, repos, refresh, notices, missed, known, forget: () => { words = undefined } }
 }
 
 // Their values may turn up in a log or a sentence, wherever the file with the value lies.
@@ -203,11 +212,12 @@ const operations = {
       const repo = copy?.repo ?? home, told = about(repo), folder = copy && folderOf(copy.name), id = args.task ?? createTask(home, topic, repo)
       // The address of the pages belongs to the repository that was looked at then.
       const page = before && copy?.record.from === earlier?.from && before.ledger.pages[''], others = Object.entries(before?.ledger.copies ?? {}).filter(([name, item]) => name && !item.foreign)
-      const dir = createLedger(home, id, { depth: args.depth ?? 'standard', previous: args.previous ?? null, memory: before?.memory, joined: Boolean(args.task), title: before?.ledger.title, about: repo, pages: page ? { '': page } : {}, copies: copy ? { '': { ...copy.record, folder } } : {} })
+      const dir = createLedger(home, id, { depth: args.depth ?? 'standard', previous: args.previous ?? null, memory: before?.memory, keys: before?.ledger.keys, joined: Boolean(args.task), title: before?.ledger.title, about: repo, pages: page ? { '': page } : {}, copies: copy ? { '': { ...copy.record, folder } } : {} })
       const root = copy ? placeCopy(dir, folder, copy) : home.root
       print(`task ${id}`, `folder ${dir}`, `write notes to ${slashes(dir)}/workspace/notes-01.json`,
         `copy the shape of ${slashes(fileURLToPath(new URL('../../templates/', import.meta.url)))}{evidence,cause,impact}.json`,
         copy ? [`target ${slashes(root)} (a copy of ${copy.record.from}). Paths in the notes start there`, ...copy.warnings] : null, told,
+        before && isForgotten(before) ? FORGOTTEN : null,
         others.map(([name, item]) => `the investigation before also looked at ${name}, a copy of ${item.from}. If you need it again: copy --task ${id} --from ${item.from}${item.at ? ' --at ' + item.at : ''} --as ${name}`),
         inCloud ? 'this session runs in the cloud, and its folders are deleted some time after it. Hand the report over before you finish' : null)
     } finally { copy?.discard() }
@@ -284,7 +294,7 @@ const operations = {
       `${e.excerpt ? ' | ' + (e.excerpt.split('\n').find(line => line.trim())?.trim().slice(0, 80) ?? '') : ''}${e.cut ? ' (cut: too long)' : ''}${e.lossy ? ' (some characters could not be read)' : ''}`),
     result.scans.map(s => `${s.id} ${s.total} hit(s), ${s.files} file(s) searched${s.repo ? ' in ' + s.repo : ''}, ${s.added} new` + (s.total > s.limit ? `. TOO MANY: nothing was kept. Narrow the words or the paths under a new ID with "replaces": "${s.id}"` : '') +
       (s.missed.length ? ` | unread ${s.missed.length}: ${s.missed.slice(0, 5).join(', ')}` : '') + (sealed(s).length ? ` | not opened, may hold secrets ${sealed(s).length}: ${sealed(s).slice(0, 5).join(', ')}` : '') + (s.office || s.assets ? ` | not searched: ${[s.office && `${s.office} Office or PDF`, s.assets && `${s.assets} image or binary`].filter(Boolean).join(', ')}` : '')),
-    result.hidden?.length ? `a value that is hidden now also stood in ${result.hidden.join(', ')}, and is hidden there as well` : null,
+    result.hidden?.length || result.left?.length ? amendedIn(result.hidden, result.left) : null, task.missed,
     result.sorted.map(s => `sorted ${s.count} as ${s.as}: ${s.match}`),
     result.counters.map(c => `${c.target} counterexample recorded as ${c.ids.join(', ')}`), lines)
   },
@@ -293,13 +303,13 @@ const operations = {
     matches(args.limit, /^[1-9]\d{0,4}$/, 'limit')
     matches(args.since, /^[ES][1-9]\d{0,3}$/, 'since')
     const task = openTask(args.root, args.task), repo = task.repos.get(args.repo ?? ''), limit = args.limit && Number(args.limit)
-    if (args.since) { need(!(args.repo ?? args.lines ?? args.find ?? args.at ?? args.commit), '--since goes with --path and --limit only'); return print(showSince(task, args.since, { path: args.path, limit })) }
+    if (args.since) { need(!(args.repo ?? args.lines ?? args.find ?? args.at ?? args.commit), '--since goes with --path and --limit only'); return print(task.missed, showSince(task, args.since, { path: args.path, limit })) }
     need(repo, `unknown repo name: ${args.repo}`)
     need(repo.git && repo.head, 'this folder has no history')
     // Reading tools report the whole path of a file in a copy.
     const path = args.path && inside(repo.root, args.path)
     need(!args.commit || !(args.lines ?? args.find ?? args.at), '--commit goes with --path only')
-    print(args.commit ? showCommit(repo, args.commit, path, task.known) : listCommits(repo, { ...args, path, limit }, task.known))
+    print(task.missed, args.commit ? showCommit(repo, args.commit, path, task.known) : listCommits(repo, { ...args, path, limit }, task.known))
   },
 
   show(args) {
@@ -320,7 +330,7 @@ const operations = {
     const files = new Map()
     for (const h of rows) files.set(h.path, (files.get(h.path) ?? 0) + 1)
     let last
-    print(`${args.q} ${wanted}: ${rows.length} hit(s) in ${files.size} file(s)`, rows.slice(0, limit).flatMap(h => {
+    print(task.missed, `${args.q} ${wanted}: ${rows.length} hit(s) in ${files.size} file(s)`, rows.slice(0, limit).flatMap(h => {
       const head = h.path === last ? [] : [`${h.repo ? `[${h.repo}] ` : ''}${h.path} (${files.get(h.path)})`]
       last = h.path
       return [...head, `  ${h.line}: ${h.text.slice(0, 160)}${h.comment ? ' (comment)' : ''}`]
@@ -339,7 +349,7 @@ const operations = {
     keep(state)
     const [path] = result.files.map(file => writeNew(state.dir, file.name, veil(file.text)))
     // The web role has no tool to read files, so its request is passed on as text.
-    print(`${result.id} for ${args.for}${result.targets.length ? ': ' + result.targets.join(', ') : ''}`, `file ${slashes(path)}`,
+    print(task.missed, `${result.id} for ${args.for}${result.targets.length ? ': ' + result.targets.join(', ') : ''}`, `file ${slashes(path)}`,
       result.doubtful?.length ? `these words may be internal names. Pass the text on only if they are public: ${some(result.doubtful)}` : null,
       result.told?.length ? `declared public: ${some(result.told)}. Tell the user` : null,
       args.for === 'source-researcher' ? '--- pass on the text below ---\n' + result.text : null)
@@ -359,7 +369,7 @@ const operations = {
       need(!absent.length, `${absent.join(', ')} speak(s) of a repository that is not here, so nobody can tell whether the answer still holds. Give its place under "repos" with "add", and make the draft again`)
       need(!changed.size, again + '\n' + lines.join('\n'))
       const { text, look, told, left } = renderExternal(state, task.repos)
-      return print(`draft ${slashes(writeGenerated(state.dir, prefix + 'report-external.md', veil(text)))}`, left.length ? `left out because they have no answer yet: ${left.join(', ')}. Tell the user` : null,
+      return print(task.missed, `draft ${slashes(writeGenerated(state.dir, prefix + 'report-external.md', veil(text)))}`, left.length ? `left out because they have no answer yet: ${left.join(', ')}. Tell the user` : null,
         look.length ? `these words may be internal names. Show them to the user: ${some(look)}` : null, told.length ? `declared public: ${some(told)}. Show them to the user as well` : null, beside, 'A person must read it before it is sent')
     }
     const { text, questions, links } = renderReport(state, task.repos), name = prefix + 'report.md'
@@ -372,10 +382,10 @@ const operations = {
     const file = writeGenerated(state.dir, name, veil(text))
     const finished = questions.every(q => q.status === 'answered')
     if (!state.ledger.joined) addProgress(state.dir, { status: finished ? '完了' : '引き継ぎ待ち', done: `調査報告書を生成（${questions.map(q => `${q.id} ${STATUS_NAMES[q.status]}`).join('、')}）`,
-      next: state.ledger.next[0]?.text ?? (finished ? 'なし' : '台帳の不足（show で確認）を埋める'), artifact: 'report.md' })
+      next: state.ledger.next[0] && veil(state.ledger.next[0].text) || (finished ? 'なし' : '台帳の不足（show で確認）を埋める'), artifact: 'report.md' })
     // Whoever reads the answer has no such folder. With these addresses the quoted lines open anywhere.
     const far = task.repo.copy || state.ledger.pages[''] || inCloud
-    print(`report ${slashes(file)}`, state.ledger.joined ? 'progress.md belongs to another task and was left alone' : null, lines, beside,
+    print(task.missed, `report ${slashes(file)}`, state.ledger.joined ? 'progress.md belongs to another task and was left alone' : null, lines, beside,
       changed.size ? again : null, questions.map(stateOf), far && links.length ? ['for the conversation, because its reader has no such folder:', ...links.slice(0, 8).map(link => '  ' + link)] : null,
       inCloud ? 'this folder is deleted some time after the session. Hand the report over now' : null)
   },
