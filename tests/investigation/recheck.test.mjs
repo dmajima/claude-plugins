@@ -56,7 +56,7 @@ describe('recheck', { concurrency: 8 }, () => {
     rmSync(other, { recursive: true, force: true })
     // What is not here did not change. Nobody can tell, and whatever rests on it is no longer certain.
     const away = await t.do('recheck')
-    assert.match(away, /^E3 not compared: api\/b\.cs:1 \(repository "api" is not available here\)$[\s\S]*^S2 not compared: repository "api" is not available here$/m); assert.match(away, /^not compared: C2 \(E3, S2\)\. .+, or on a repository that is not here\. .+\nno claim is affected by the files\n.+\nQ2 answered likely against/m)
+    assert.match(away, /^E3 not compared: api\/b\.cs:1 \(repository "api" is not available here\)$[\s\S]*^S2 not compared: repository "api" is not available here$/m); assert.match(away, /^not compared: C2 \(E3, S2\)\. .+, or on a repository that is not here\. .+\nno claim is affected by the files\n[^]*\nQ2 answered likely against the current files\n {2}C2: the api has a limit\n {2}rests on E3 \[api\] api\/b\.cs:1 \(not compared\), S2 search for "in api"$/m)
     assert.match(await t.do('show'), /^ {2}C2 likely \| the repository of E3 is not available here, so nothing was compared\. Give that folder a name under "repos" again$/m)
     // Reading an old ledger writes nothing, not even the rule that keeps it out of Git. Writing sees to it.
     put(root, '.gitignore', 'node_modules/\n')
@@ -70,7 +70,7 @@ describe('recheck', { concurrency: 8 }, () => {
     // That format did not name what Git ignores, so an ignored file is no news.
     put(root, 'local.json', '{}\n')
     // Nor did it record what stands around a line, so nobody says that nothing there changed, and the level says so too.
-    assert.match(await ok(root, 'show', '--task', id), /Q1 \[explain\] answered likely\n {2}C1 likely \| an older version of the plugin recorded E1, so nobody can tell whether what stands around it changed\. Read it, then record it again under a new ID\n/)
+    assert.match(await ok(root, 'show', '--task', id), /Q1 \[explain\] answered likely\n {2}When is shipping free\?\n {2}C1 likely \| an older version of the plugin recorded E1, so nobody can tell whether what stands around it changed\. Read it, then record it again under a new ID\n {4}Members always ship free \[E1 src\/Shipping\.cs:4-6\]\n/)
     assert.match(await ok(root, 'recheck', '--task', id), /1 evidence, 1 scan\(s\) compared\nE1 same: src\/Shipping\.cs:4-6 \(an older version of the plugin recorded it, so the lines around it cannot be compared\)\nS1 was recorded by an older version of the plugin, and nobody can tell here whether something around its lines changed in 2 file\(s\): app\.config, src\/Shipping\.cs\nnot compared: C1 \(E1\)\. .+ older version .+\nno claim is affected by the files, as far as .+\n.+\nQ1 answered likely against the current files\n/)
     const next = await ok(root, 'start', '--previous', id)
     assert.match(next, /^task \d{8}_01_first-format$/m)
@@ -602,6 +602,17 @@ describe('recheck', { concurrency: 8 }, () => {
     git(join(root, 'lib'), '-c', 'protocol.file.allow=always', 'pull', '-q'); const sha = commit(root, 'raise lib'), t = await open(root)
     assert.match(await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'commit', commit: sha, path: 'lib', expect: 'Subproject', fact: 'f' }] }), /^E2 lib \(this change has no text to compare, indirect\)/m)
     assert.match(await t.do('recheck'), /nothing changed/)
+  })
+
+  test('at the end stand the words of each answer and the places it rests on, with the numbers of today', async () => {
+    const root = project(), t = await open(root), long = 'Members pay nothing. '.repeat(12).trim()
+    await t.add({ ...base, questions: [{ ...q, answer: 'C2' }, { id: 'Q2', type: 'explain', text: 'And there?' }], evidence: [fee, { id: 'E2', path: 'docs/spec.md', lines: 1, expect: '5000', fact: 'f' }, { id: 'E3', kind: 'person', who: 'Shop owner', when: '2026-12-01', quote: 'yes', fact: 'f' }], claims: [base.claims[0], { id: 'C2', q: 'Q1', text: long, supports: ['C1', 'E2', 'E3'] }], scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }] })
+    assert.match(await t.do('recheck'), /^Q1 partial likely when it was recorded\. Not compared with today: E3\n {2}C2: (?:Members pay nothing\. ){9}Members pay…\n {2}rests on E1 src\/Shipping\.cs:4-6, E2 docs\/spec\.md:1, E3 Shop owner\nQ2 open against the current files\nThe old/m)
+    // The line went two lines down, and the other one has other words now. Whoever is affected is told in words as well, once.
+    put(root, 'src/Shipping.cs', '// a\n// b\n' + source); put(root, 'docs/spec.md', 'free from 8000\n'); const out = await t.do('recheck')
+    assert.match(out, /^C2 needs another look: E2 changed\n {2}C2: Members/m); assert.equal(out.match(/ {2}C2: /g).length, 1); assert.match(out, /^ {2}rests on E1 src\/Shipping\.cs:6-8, E2 docs\/spec\.md:1 \(changed\), E3 Shop owner$/m)
+    // So does "show", for every claim that still counts.
+    await t.add({ claims: [{ id: 'C3', q: 'Q1', text: 'Members never pay', supports: ['E1'], replaces: 'C1' }] }); assert.match(await t.do('show'), /^Q1 \[explain\] .+\n {2}When is shipping free\?\n {2}C1 replaced by C3\n {2}C2 .+\n {4}(?:Members pay nothing\. ){9}Members pay… \[C1, E2 docs\/spec\.md:1 \(changed\), E3 Shop owner\]\n {2}C3 .+\n {4}Members never pay \[E1 src\/Shipping\.cs:6-8\]\nQ2 /m)
   })
 
   test('a quotation that fits several places names none, and a search that finds too much says so', async () => {

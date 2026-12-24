@@ -131,7 +131,7 @@ async function one(name) {
   const place = spec.place ? await spec.place(root, name) : buildShop(root)
   if (condition === 'vendored') vendor(root)
   if (spec.large) growShop(root)
-  const prepared = spec.prepare?.(root)
+  const prepared = spec.prepare?.(root), stateOf = () => existsSync(join(root, '.git')) ? execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim() : readdirSync(root).filter(entry => entry !== '.agent').join(', '), before = stateOf()
   const prompt = prepared ?? ({ plugin: '/investigation:investigate ', vendored: '/orchestrator-investigation ' }[condition] ?? '') + spec.text + ending
   const args = ['--model', model, '--max-budget-usd', '6', '--permission-mode', 'acceptEdits',
     '--allowedTools', ...tools, ...(spec.place === inCloud ? ['Bash(git fetch:*)'] : []), ...(spec.web ? ['WebSearch', 'WebFetch'] : []), '--disallowedTools', 'AskUserQuestion', ...(spec.web ? [] : ['WebSearch', 'WebFetch']), ...(['plain', 'vendored'].includes(condition) ? [] : ['--plugin-dir', plugin])]
@@ -145,8 +145,8 @@ async function one(name) {
   clearTimeout(timer)
   await new Promise(done => log.end(done))
   await place?.close()
-  const changed = existsSync(join(root, '.git')) ? execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim() : readdirSync(root).filter(entry => entry !== '.agent').join(', ')
-  console.log(name, 'exit', code, changed ? 'CHANGED THE REPOSITORY: ' + changed : '', problem.slice(0, 200))
+  const changed = stateOf()
+  console.log(name, 'exit', code, changed !== before ? 'CHANGED THE REPOSITORY: ' + changed : '', problem.slice(0, 200))
 }
 
 const names = plan.split(',').map(entry => { const [condition, question, number = '1'] = entry.split(':'); return [condition, question, number].join('-') })

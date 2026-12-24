@@ -15,6 +15,7 @@ import { basisOf, evaluate, isLeft, LEVELS, restsOn } from './level.mjs'
 import { readAddress } from './links.mjs'
 import { knownSecrets } from './mask.mjs'
 import { applyNotes } from './notes.mjs'
+import { isAlive } from './place.mjs'
 import { compareScans, hintsOf, inspectAll, quotedSecrets } from './recheck.mjs'
 import { renderExternal, renderReport } from './report.mjs'
 import { listFiles, sealed, unread } from './scan.mjs'
@@ -87,16 +88,26 @@ function envFiles(dir, repos) {
   return [...[...repos.values()].flatMap(repo => listFiles(repo).files.filter(isEnvFile).flatMap(path => { try { return locate(repo.root, path).full } catch { return [] } })), ...handed.filter(entry => entry.isFile() && isEnvFile(entry.name)).map(entry => join(entry.parentPath, entry.name))]
 }
 
-function summary({ state }) {
+// Whoever takes up an investigation, or speaks about it, needs its words and its places, with the numbers of today. Those of an old report, or of its lines, are easily mistaken for them.
+const quote = ({ text }) => text.length > 200 ? text.slice(0, 200) + '…' : text
+function placeOf(key, { ledger, places }) {
+  const e = ledger.evidence.find(item => item.id === key), s = ledger.scans.find(item => item.id === key), now = places.get(key)
+  if (!e) return s ? `${key} search for "${s.find ?? s.regex}"` : key
+  return `${key} ${e.path ? `${e.repo ? `[${e.repo}] ` : ''}${now.path ?? e.path}${e.lines ? ':' + span(now.lines && isAlive(now.state) ? now.lines : e.lines) : ''}` : e.url ?? e.who ?? e.commit.slice(0, 10)}${now.state === 'away' ? ' (not compared)' : isAlive(now.state) ? '' : ` (${now.state})`}`
+}
+
+function summary({ state }, { isFull = false } = {}) {
   const { claims, questions } = evaluate(state.ledger, state.hits, state.states)
   const lines = []
   for (const result of questions) {
     const q = state.ledger.questions.find(item => item.id === result.id)
     lines.push(`${q.id} [${q.type}] ${stateOf(result).slice(q.id.length + 1)}${result.todo.length ? ' | todo: ' + result.todo.map(inEnglish).join('; ') : ''}${result.held.length ? ' | held down: ' + result.held.map(inEnglish).join('; ') : ''}`)
+    if (isFull) lines.push('  ' + quote(q))
     for (const c of state.ledger.claims.filter(item => item.q === q.id)) {
       const r = claims.get(c.id)
       // What was wrong with the old wording is settled. Naming it again would look like work that is left.
       lines.push(r.replacedBy ? `  ${c.id} replaced by ${r.replacedBy}` : `  ${c.id} ${r.level}${r.reasons.length ? ' | ' + r.reasons.map(inEnglish).join('; ') : ''}`)
+      if (isFull && !r.replacedBy) lines.push(`    ${quote(c)}${c.supports?.length ? ` [${some(c.supports.map(key => placeOf(key, state)), 12)}]` : ''}`)
     }
   }
   return lines
@@ -284,7 +295,7 @@ const operations = {
   show(args) {
     const task = openTask(args.root, args.task)
     const { ledger, hits } = task.state
-    if (!args.q) return print(`${ledger.id} "${ledger.title}" ${ledger.depth}`, task.notices, summary(task), hintsOf(task.state).filter(({ why }) => why !== 'veiled').map(hint => hint.text), ledger.scans.length ? '(the searches were not run again. recheck and report do that)' : null)
+    if (!args.q) return print(`${ledger.id} "${ledger.title}" ${ledger.depth}`, task.notices, summary(task, { isFull: true }), hintsOf(task.state).filter(({ why }) => why !== 'veiled').map(hint => hint.text), ledger.scans.length ? '(the searches were not run again. recheck and report do that)' : null)
     matches(args.state, /^(?:unsorted|in|out|unsure|unread)$/, 'state')
     matches(args.limit, /^[1-9]\d{0,3}$/, 'limit')
     const wanted = args.state ?? 'unsorted'
@@ -395,13 +406,17 @@ const operations = {
     // Nothing here can tell whether a page or a person still says the same, or whether a value that was taken from a database is still there.
     const open = (id, ...marks) => restsOn(id, ledger).filter(key => marks.some(mark => state.places.get(key)?.[mark])), isOpen = key => ['manual', 'taken', 'blind'].some(mark => state.places.get(key)?.[mark]) || state.states.get(key) === 'away'
     const byHand = ledger.claims.filter(c => !claims.get(c.id).replacedBy && restsOn(c.id, ledger).some(isOpen)).map(c => `${c.id} (${restsOn(c.id, ledger).filter(isOpen).join(', ')})`)
+    const say = id => `  ${id}: ${quote(ledger.claims.find(c => c.id === id))}`
     print(`${ledger.id} "${ledger.title}" recorded at ${ledger.base?.commit?.slice(0, 10) ?? 'no commit'}, now ${task.repo.head?.slice(0, 10) ?? 'no commit'}`, notices,
       `${ledger.evidence.length} evidence, ${ledger.scans.length} scan(s) compared`, lines.length ? lines : 'nothing changed',
-      [...affected].map(([key, why]) => `${key} needs another look: ${why.join('; ')}`), loose.map(s => `${s.q} needs another look: ${changed.get(s.id)}${changed.get(s.id).endsWith('failed') ? '' : '. Open the added and removed lines'}`),
+      [...affected].flatMap(([key, why]) => [`${key} needs another look: ${why.join('; ')}`, say(key)]), loose.map(s => `${s.q} needs another look: ${changed.get(s.id)}${changed.get(s.id).endsWith('failed') ? '' : '. Open the added and removed lines'}`),
       byHand.length ? `not compared: ${byHand.join(', ')}. These rest on pages, statements, results, data or a fixed version${[...state.places.values()].some(place => place.blind) ? ', or on lines that an older version of the plugin recorded without those around them' : ''}${[...state.states.values()].includes('away') ? ', or on a repository that is not here' : ''}. To speak about today, take them again` : null,
       affected.size || loose.length ? null : `no claim is affected${byHand.length ? ' by the files' : ''}${hinted ? ', as far as the lines around the quotations tell' : ''}`,
       [(changed.size > 0 || hinted) && [...task.repos.values()].some(repo => repo.git && repo.head) && 'To see what changed: history --since E1, or history --since S1 --path <file>', hinted && 'Whether an answer rests on what changed elsewhere cannot be told here'].filter(Boolean).join('. ') || null,
-      questions.map(q => { const answer = ledger.questions.find(item => item.id === q.id).answer; return `${stateOf(q)} ${answer && open(answer, 'manual', 'taken').length ? `when it was recorded. Not compared with today: ${open(answer, 'manual', 'taken').join(', ')}` : 'against the current files'}` }), 'The old ledger was not changed')
+      questions.flatMap(q => {
+        const { answer } = ledger.questions.find(item => item.id === q.id), aside = answer ? open(answer, 'manual', 'taken') : []
+        return [`${stateOf(q)} ${aside.length ? `when it was recorded. Not compared with today: ${aside.join(', ')}` : 'against the current files'}`, ...(answer ? [...(affected.has(answer) ? [] : [say(answer)]), `  rests on ${some(restsOn(answer, ledger).filter(key => !key.startsWith('C')).map(key => placeOf(key, state)), 12) || 'nothing'}`] : [])]
+      }), 'The old ledger was not changed')
   },
 
   list(args) {
