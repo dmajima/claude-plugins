@@ -8,13 +8,16 @@
 
 | パス | 用途 | 呼び出し元 |
 |------|------|-----------|
-| [harness.mjs](harness.mjs) / [work.mjs](work.mjs) | 中立ハーネスの初期化・検査、作業進捗管理（Node.js 22 以上） | harness-project |
+| [harness.mjs](harness.mjs) / [work.mjs](work.mjs) | 中立ハーネスの初期化・検査・基準からの差分の分類、作業進捗管理（Node.js 22 以上） | 全スキル |
+| [screens.mjs](screens.mjs) | 画面の検査・候補の一覧・登録・解除・記録・管理欄の更新。書き込みはプレビューのあとに `--apply --expect` で行う | 全スキル |
+| `screens/` | 台帳の読み取り（`registry.mjs`）・管理欄（`links.mjs`）・作業ツリーの判定（`inspect.mjs`）・製品コードの差分の分類（[drift.mjs](screens/drift.mjs)） | screens.mjs、harness.mjs、validate/validate_harness.sh、hooks/count-drift.mjs |
 | [legacy-preview.mjs](legacy-preview.mjs) | 明示した旧配置の読み取り専用診断 | harness-project |
 | [progress-anchor.mjs](progress-anchor.mjs) | 旧形式・現行形式の基準と成果物リンクの照合 | work.mjs |
 | [hooks/freshness_check.sh](hooks/freshness_check.sh) | SessionStart で乖離コミット数が閾値に達したときに harness-update を推奨する | `adapters/claude-code.json` と `hooks/codex_freshness.sh` |
 | [hooks/codex_freshness.sh](hooks/codex_freshness.sh) | 共通の通知処理に固定引数 `codex` を渡す | `adapters/codex.json` |
 | [hooks/read-state.mjs](hooks/read-state.mjs) | 通知用に JSON を検証し、基準と閾値を返す | hooks/freshness_check.sh |
-| [validate/validate_harness.sh](validate/validate_harness.sh) | 生成済みハーネスの健全性検証（索引一致・frontmatter・行数・プレースホルダ・秘匿値・到達性・state・status 妥当値） | harness-init / harness-define / harness-update の検証フェーズ |
+| [hooks/count-drift.mjs](hooks/count-drift.mjs) | 閾値を上限に、製品コードの乖離数を数える | hooks/freshness_check.sh |
+| [validate/validate_harness.sh](validate/validate_harness.sh) | 生成済みハーネスの健全性検証（索引一致・frontmatter・行数・プレースホルダ・秘匿値・到達性・state・status 妥当値・画面の不整合） | harness-init / harness-define / harness-update の検証フェーズ |
 
 ## 利用ルール
 
@@ -24,10 +27,12 @@
 4. **状態ファイルの値を信頼しない**: `.sync-state.json` の値はシェルで評価せず、形式検証（SHA は 7〜40 桁の 16 進、閾値は 1 以上 9 桁以内の整数）を経てから使う
 5. **ホストごとの起点**: 通知対象は Codex では cwd、Claude Code では `CLAUDE_PROJECT_DIR`（未設定時は cwd）から Git ルートを解決する
 6. **対象プロジェクトを汚染しない**: 検査目的のスクリプトは一時ファイルを対象リポジトリ内に作らない
-7. **仕様変更は sync-spec.md が先**: 判定ロジック・出力仕様を変える場合は [../sync-spec.md](../sync-spec.md) 節 3、検証項目を変える場合は [../authoring-spec.md](../authoring-spec.md) 節 6 を先に更新し、スクリプトを追随させる
+7. **仕様変更は sync-spec.md が先**: 判定ロジック・出力仕様を変える場合は [../sync-spec.md](../sync-spec.md) 節 3、検証項目を変える場合は [../authoring-spec.md](../authoring-spec.md) 節 6、画面の台帳・判定・操作を変える場合は [../screen-spec.md](../screen-spec.md) を先に更新し、スクリプトを追随させる
+8. **新しく書くスクリプトは、案件のフォルダから子プロセスを起動しない**: git には対象のルートを `-C` で渡し、作業フォルダはスクリプトの場所にする。Windows で、案件に置かれた実行ファイルが代わりに起動されるのを防ぐ
+9. **判定は 1 か所に置く**: 検査・通知・検証スクリプトで同じ条件を別々に書かない。画面の判定は `screens/`、乖離数は `screens/drift.mjs` を使う
 
 ## 関連フォルダ
 
 | フォルダ | 関係 |
 |---------|------|
-| [../](../) | スクリプトが実装する仕様（`sync-spec.md` 節 3 / `authoring-spec.md` 節 6）の格納元 |
+| [../](../) | スクリプトが実装する仕様（`sync-spec.md` 節 2.2・3 / `authoring-spec.md` 節 6 / `screen-spec.md`）の格納元 |

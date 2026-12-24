@@ -10,15 +10,16 @@
 | [legacy-preview.md](legacy-preview.md) | 両ホストで明示指定した旧配置の読み取り専用診断と復旧手順 |
 | [structure-spec.md](structure-spec.md) | 対象プロジェクトに構築する `.agent` ハーネスの構成仕様（フォルダ定義・README.md 階層索引・frontmatter と sources 記法・`status` ライフサイクル・命名・アーカイブ規則・モノレポ対応・骨格生成順序・仕様バージョン） |
 | [authoring-spec.md](authoring-spec.md) | ドキュメント作成・索引維持・検証の共通規則（記載の原則と根拠種別・秘匿情報の非記載・未信頼入力の扱い・書き込み境界・検証項目） |
-| [sync-spec.md](sync-spec.md) | 同期状態（`.sync-state.json`）・差分検出フロー・実装追随（spec-first 仕様への実装の紐付け）・SessionStart 鮮度検知フック・全量監査モードの仕様 |
-| [templates/](templates/) | 対象プロジェクトへ配置するドキュメント雛形 12 種 |
-| [scripts/](scripts/) | フック実スクリプト（`hooks/freshness_check.sh`）と検証スクリプト（`validate/validate_harness.sh`） |
+| [sync-spec.md](sync-spec.md) | 同期状態（`.sync-state.json`）・差分検出フロー・実装追随（spec-first 仕様への実装の紐付け）・画面の資料の除外・SessionStart 鮮度検知フック・全量監査モードの仕様 |
+| [screen-spec.md](screen-spec.md) | 画面の台帳・管理欄・記録・判定と、登録・記録・修復の手順（画面を登録した案件だけで使う） |
+| [templates/](templates/) | 対象プロジェクトへ配置するドキュメント雛形 14 種 |
+| [scripts/](scripts/) | 骨格の作成と検査（`harness.mjs`）、画面の操作（`screens.mjs`）、進捗管理（`work.mjs`）、フック（`hooks/`）、検証（`validate/validate_harness.sh`） |
 
 ## SSOT とスキルの分担
 
 | 知識 | 置き場所 |
 |------|---------|
-| ハーネス構成の定義 / 書き方と検証の共通規則 / 同期の仕組み / ドキュメント雛形 / スクリプト | 本ディレクトリ（SSOT） |
+| ハーネス構成の定義 / 書き方と検証の共通規則 / 同期の仕組み / 画面の管理 / ドキュメント雛形 / スクリプト | 本ディレクトリ（SSOT） |
 | 初期構築の実行手順・調査エージェント運用 | `skills/harness-init/references/` |
 | 仕様先行作成（spec-first）の実行手順・資料調査エージェント運用 | `skills/harness-define/references/` |
 | 差分反映・実装追随の実行手順・反映エージェント運用 | `skills/harness-update/references/` |
@@ -40,6 +41,7 @@
 | `.agent/references/conventions/` | コーディング規約・命名・配置・コミット / PR 規約 |
 | `.agent/references/architecture/` | システム構成・モジュール依存・データモデル |
 | `.agent/references/decisions/` | ADR（設計判断記録） |
+| `.agent/references/design/` | 画面一覧と台帳（任意。画面を登録したときに `screens.mjs` が作る） |
 | `.agent/references/glossary.md` | ドメイン用語集 |
 | `.agent/references/.sync-state.json` | 同期状態（最終同期コミット・通知閾値） |
 
@@ -48,5 +50,5 @@
 1. ハーネスにフォルダ種別を追加する場合は [structure-spec.md](structure-spec.md) 節 9.1 の更新対象チェックリストに従う（節 2・3・5.1・templates・仕様バージョンを一括で更新する）
 2. 追加種別の雛形を [templates/](templates/) に作成し、テンプレートの索引を更新する
 3. 生成・同期の手順（`skills/harness-init/references/procedures.md` / `skills/harness-define/references/procedures.md` / `skills/harness-update/references/procedures.md`）を追随させる
-4. 同期の判定ロジックを変える場合は [sync-spec.md](sync-spec.md) を更新し、[scripts/hooks/freshness_check.sh](scripts/hooks/freshness_check.sh) を追随させる
+4. 同期の判定ロジックを変える場合は [sync-spec.md](sync-spec.md) を更新し、[scripts/screens/drift.mjs](scripts/screens/drift.mjs) と [scripts/hooks/freshness_check.sh](scripts/hooks/freshness_check.sh) を追随させる。画面の判定を変える場合は [screen-spec.md](screen-spec.md) を先に更新する
 5. 検証項目を変える場合は [authoring-spec.md](authoring-spec.md) 節 6 を更新し、[scripts/validate/validate_harness.sh](scripts/validate/validate_harness.sh) を追随させる

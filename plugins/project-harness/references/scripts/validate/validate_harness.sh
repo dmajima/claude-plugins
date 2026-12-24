@@ -241,6 +241,25 @@ while IFS= read -r -d '' doc; do
 done < <(find "$refs_root" -name '*.md' -type f -print0)
 [ "$status_ng" -eq 0 ] && pass "status フィールドは妥当（不在 = implemented 扱い）"
 
+# --- 9. 画面の管理（screen-spec.md。画面を登録していない案件には何も求めない） ---
+# 判定は harness.mjs の check と同じモジュールに任せる。HEAD がない案件（初回コミット前）でも動く。
+report "[9] 画面の管理"
+if ! screens=$(node "$(dirname "${BASH_SOURCE[0]}")/../screens.mjs" check --root "$target" --lines 2>/dev/null) && [ -z "$screens" ]; then
+    # 答えがないときだけの扱い。不整合の終了コードには、下の行が付いてくる。
+    if [ -e "$refs_root/design/screens.json" ]; then
+        fail "画面の台帳を検査できない（Node.js 22 以上が必要）"
+    else
+        pass "画面の台帳なし"
+    fi
+fi
+while IFS=$'\t' read -r level text; do
+    case "$level" in
+        NG) fail "$text" ;;
+        OK) pass "$text" ;;
+        ?*) report "  --  $text" ;;
+    esac
+done <<< "$screens"
+
 report ""
 if [ "$violations" -eq 0 ]; then
     report "検証結果: 全項目合格"

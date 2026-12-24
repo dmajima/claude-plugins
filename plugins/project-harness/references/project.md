@@ -1,6 +1,6 @@
 # 共通ハーネスの操作
 
-スキルから相対位置を確認し、`HARNESS` に [ハーネス操作](scripts/harness.mjs)、`WORK` に [進捗管理](scripts/work.mjs) の絶対パスを指定する。`ROOT` は利用者が明示した Git リポジトリのルート。省略する場合はその worktree から実行する。別 worktree の進捗の自動共有は想定しない。
+スキルから相対位置を確認し、`HARNESS` に [ハーネス操作](scripts/harness.mjs)、`WORK` に [進捗管理](scripts/work.mjs)、`SCREENS` に [画面の操作](scripts/screens.mjs) の絶対パスを指定する。`ROOT` は利用者が明示した Git リポジトリのルート。省略する場合はその worktree から実行する。別 worktree の進捗の自動共有は想定しない。
 
 ## プロジェクトの初期化と検査
 
@@ -16,6 +16,17 @@ node "$HARNESS" check --root "$ROOT" --host codex
 5. `.agent/project.md` と `.agent/references/` は Git 管理する。`/.agent/.local/` は全体を除外し、既追跡の場合は作業を止める。不要なファイルをまとめて追加しない。
 
 同期基準はこの案件の仕様書に反映したコード範囲を示す。プラグインの配布版、カタログの登録や個別タスクの完了に合わせて進めない。
+
+## 基準からの差分と画面の状態
+
+```sh
+node "$HARNESS" changes --root "$ROOT"
+node "$SCREENS" check --root "$ROOT"
+```
+
+- `changes` は、同期基準から HEAD までの差分を製品コード・画面の資料・管理ファイルに分けて出す。どちらも読み取り専用で、作業 ID もブラウザも要らない。
+- 画面を登録した案件では、`harness.mjs check` の結果にも画面の状態が `screens` として加わる。台帳や画面設計書に不整合があれば失敗するが、乖離数は同じ出力で確認できる。画面を登録していない案件の結果は変わらない。
+- 状態の読み方、登録・記録・修復の手順は[画面管理仕様](screen-spec.md)に従う。画面一覧は `.agent/references/design/README.md` にある。
 
 ## 作業の引き継ぎ
 

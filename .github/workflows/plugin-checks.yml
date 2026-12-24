@@ -60,6 +60,12 @@ jobs:
         run: node tests/wave2/harness.mjs "$(command -v bash)"
       - shell: bash
         run: node tests/harness/compat.mjs "$(command -v bash)"
+      - name: Check the managed screens and the count of product changes
+        shell: bash
+        run: |
+          set -eu
+          node tests/harness/screens.mjs "$(command -v bash)"
+          node tests/harness/drift.mjs "$(command -v bash)"
       - run: node tests/wave3/handoff.mjs
       - run: node tests/native/legacy.mjs
       - run: node tests/continuity/legacy.mjs

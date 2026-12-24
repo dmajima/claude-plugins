@@ -31,20 +31,25 @@ const designFiles = ['references/local-design.md', 'references/git-check.md', 'r
 //   every line that starts git, node or another interpreter. Spaces and line breaks count as one space.
 const harnessScripts = {
   'references/scripts/harness.mjs': {
-    imports: ['node:child_process', 'node:crypto', 'node:fs', 'node:path', 'node:util'],
+    imports: [
+      'node:fs',
+      'node:path',
+      'node:util',
+      './project-files.mjs',
+      './screens/drift.mjs',
+      './screens/inspect.mjs',
+      './screens/registry.mjs',
+      './sync-state.mjs'
+    ],
     processes: [
-      `execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })`,
-      `gitAt(process.cwd(), 'rev-parse', '--show-toplevel')`,
-      `gitAt(root, ...args)`,
       `git('rev-parse', '--show-toplevel')`,
       `git('rev-parse', '--verify', 'HEAD^{commit}')`,
-      `spawnSync('git', ['check-ignore', '--no-index', '--', ...paths], { cwd: root, encoding: 'utf8' })`,
       `git('ls-files', '--', '.agent/.local/')`,
       `git('ls-files', '-i', '-c', '-o', '--exclude-standard', '--', refs)`,
-      `spawnSync('git', ['merge-base', '--is-ancestor', baseline, head], { cwd: root })`,
-      `git('rev-list', '--count', baseline + '..' + head, '--', '.', ':(exclude).agent', ':(exclude).claude/references', ` +
-        `':(exclude).claude/CLAUDE.md', ':(exclude)AGENTS.md', ':(exclude)CLAUDE.md', ':(exclude).gitignore')`,
-      `git('rev-parse', 'HEAD')`
+      `git('rev-parse', 'HEAD')`,
+      'gitAt(process.cwd())',
+      'gitAt(root)',
+      `git.ask('', 'check-ignore', '--no-index', '--', ...paths)`
     ]
   },
   'references/scripts/work.mjs': {
@@ -86,7 +91,67 @@ const harnessScripts = {
       `git('rev-parse', 'HEAD')`
     ]
   },
-  'references/scripts/hooks/read-state.mjs': { imports: ['node:fs'], processes: [] },
+  'references/scripts/project-files.mjs': {
+    imports: ['node:child_process', 'node:crypto', 'node:fs', 'node:path', 'node:url'],
+    processes: [
+      `execFileSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args], { ...options, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })`,
+      `execFileSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args], { ...options, input: Buffer.from(input), stdio: ['pipe', 'pipe', 'pipe'] })`,
+      `spawnSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args], { ...options, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] })`
+    ]
+  },
+  'references/scripts/sync-state.mjs': {
+    imports: ['./project-files.mjs'],
+    processes: [`git.ask('', 'merge-base', '--is-ancestor', baseline, head)`]
+  },
+  'references/scripts/screens/drift.mjs': {
+    imports: ['./registry.mjs'],
+    processes: [
+      "git.feed(names.join('\\n') + '\\n', 'cat-file', '--batch-check=%(objectname) %(objecttype) %(objectsize)')",
+      "git.feed(readable.join('\\n') + '\\n', 'cat-file', '--batch')",
+      "git.feed(pairs.map(pair => pair.join(' ') + '\\n').join(''), 'diff-tree', '--stdin', '-r', '-z', '--no-renames', '--name-status', ...pathspec)",
+      "git.feed(commits.join('\\n') + '\\n', 'rev-list', '--no-walk=unsorted', '--parents', '--stdin')",
+      `git('rev-list', '--count', '--max-count=' + threshold, range, ...pathspec)`,
+      `git('rev-list', '--max-count=' + size, '--skip=' + skip, range, ...pathspec)`,
+      `git.feed('', 'diff-tree', '-r', '-z', '-M', '--name-status', baseline, head)`,
+      `git('rev-list', '--full-history', '--max-count=1', range, '--', registryFile)`,
+      `git('rev-list', '--count', range, ...pathspec)`,
+      `git('rev-list', range, ...pathspec)`
+    ]
+  },
+  'references/scripts/screens/inspect.mjs': {
+    imports: ['node:fs', 'node:path', '../project-files.mjs', '../sync-state.mjs', './links.mjs', './registry.mjs'],
+    processes: ["git.ask(paths.join('\\0') + '\\0', 'check-ignore', '-z', '--stdin')"]
+  },
+  'references/scripts/screens/links.mjs': {
+    imports: ['node:path', './registry.mjs'],
+    processes: []
+  },
+  'references/scripts/screens/registry.mjs': {
+    imports: [],
+    processes: []
+  },
+  'references/scripts/screens.mjs': {
+    imports: [
+      'node:fs',
+      'node:path',
+      'node:util',
+      './project-files.mjs',
+      './screens/inspect.mjs',
+      './screens/links.mjs',
+      './screens/registry.mjs',
+      './sync-state.mjs'
+    ],
+    processes: [
+      'gitAt(root)',
+      `git('rev-parse', '--show-toplevel')`,
+      `git('rev-parse', '--verify', 'HEAD^{commit}')`,
+      `git.ask('', 'check-ignore', '--no-index', '--', registryFile, indexFile)`
+    ]
+  },
+  'references/scripts/hooks/read-state.mjs': {
+    imports: ['node:fs'],
+    processes: []
+  },
   'references/scripts/hooks/codex_freshness.sh': {
     processes: ['bash "$(dirname -- "${BASH_SOURCE[0]}")/freshness_check.sh" codex || exit 0']
   },
@@ -95,10 +160,19 @@ const harnessScripts = {
       'repo_root=$(git -C "$base_dir" rev-parse --show-toplevel 2>/dev/null) || {',
       'state_pair=$(node "$(dirname "${BASH_SOURCE[0]}")/read-state.mjs" < "$state_file" 2>/dev/null) || {',
       'git -C "$repo_root" merge-base --is-ancestor "$last_synced" HEAD 2>/dev/null || {',
-      'drift=$(git -C "$repo_root" rev-list --count --max-count="$threshold" "${last_synced}..HEAD" -- . \\'
+      'answer=$(node "$(dirname "${BASH_SOURCE[0]}")/count-drift.mjs" "$repo_root" "$last_synced" "$threshold" 2>/dev/null) || {'
     ]
   },
-  'references/scripts/validate/validate_harness.sh': { processes: ["elif node -e '"] }
+  'references/scripts/hooks/count-drift.mjs': {
+    imports: ['../project-files.mjs', '../screens/drift.mjs'],
+    processes: ['gitAt(root)']
+  },
+  'references/scripts/validate/validate_harness.sh': {
+    processes: [
+      `elif node -e '`,
+      'if ! screens=$(node "$(dirname "${BASH_SOURCE[0]}")/../screens.mjs" check --root "$target" --lines 2>/dev/null) && [ -z "$screens" ]; then'
+    ]
+  }
 }
 
 // The repository layout rules allow agents/ and assets/, but they are refused here on purpose: an agent

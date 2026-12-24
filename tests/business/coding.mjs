@@ -114,7 +114,7 @@ export async function run({ host, installed, root, env, python, bash, cases, rec
   const docs=paths.filter(p=>p!==state).map(p=>[p,hash(read(p).replace(/^updated: \d{4}-\d\d-\d\d$/m,'updated: DATE'))])
   const baseline=JSON.parse(read(state))
   assert.equal(baseline.last_synced_commit,before)
-  assert.equal(baseline.harness_spec_version,'2.0')
+  assert.equal(baseline.harness_spec_version,'2.1')
   task(init,1,{docs,version:baseline.harness_spec_version},'初期化、索引・全フォルダ・同期元を検証。仕様本文の執筆を除く')
   for(const [name,no] of [[init,2],[define,3]]) {
     const repeated=run('init --apply')
