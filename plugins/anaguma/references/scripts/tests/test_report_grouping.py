@@ -404,7 +404,7 @@ class Detail(unittest.TestCase):
         heads = [line for line in summary.split("\n") if line[:3] in ("1. ", "2. ", "3. ")]
         self.assertEqual([title in line for title, line in zip(titles, heads)], [True, True, True])
         self.assertIn("指摘 6「%s」（KEV 掲載。部品の更新・置き換え／余裕のあるときに／開発担当者）" % titles[5], summary)
-        self.assertIn("重大度の高い順に並べています。", detail)
+        self.assertIn("並び順は重大度の高い順で、同じ重大度の中では、", detail)
 
     def test_nothing_is_cut_silently(self):
         """優先対応事項に入らない指摘は、数・番号・題名・対応を示す（3 件で全部に見えないように）。多ければ残りを数で示し、推定だけの物は必ず番号を出す"""
