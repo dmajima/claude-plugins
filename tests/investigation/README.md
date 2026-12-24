@@ -23,7 +23,7 @@ node --test "tests/investigation/*.test.mjs"
 | [veil.test.mjs](veil.test.mjs) | 一度伏せた値が、設定が消えたあとや、ほかの行と版でも出ないこと。普通の行まで伏せないこと。指紋のファイルから値が読めないこと |
 | [known.test.mjs](known.test.mjs) | 引用がどの値を覚え、何を覚えないか。あとから秘密だと分かった値の伏せ直し。指紋がないときの知らせ |
 | [remote.test.mjs](remote.test.mjs) [server.mjs](server.mjs) | 手元の試験用サーバーからの複製 |
-| [safety.test.mjs](safety.test.mjs) | 作業フォルダの外に書かないこと、リポジトリの設定に書かれたプログラムを動かさないこと |
+| [safety.test.mjs](safety.test.mjs) [watch.mjs](watch.mjs) | 作業フォルダの外に書かないこと、リポジトリの設定に書かれたプログラムを動かさないこと。`watch` は、コマンドが起動したプログラムと、触れてはならない場所を書き出す。かかった時間では確かめない |
 | [package.test.mjs](package.test.mjs) | 手順書、記入例、一覧と、スクリプトの食い違い |
 | [fixtures/](fixtures/make.mjs) | 公開した版で作った台帳の見本。あとの版で開いても、確定のままかを `recheck.test.mjs` が見る |
 

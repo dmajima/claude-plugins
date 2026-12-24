@@ -12,6 +12,9 @@ const outside = (root, path) => {
   return isAbsolute(inner) || inner.startsWith('..')
 }
 
+// While Git keeps a record of its own (trace2), it sometimes ends well on Windows without having said a word, and nothing found is what that looks like. So whoever has switched that on does without it here.
+export const SILENT = { GIT_TRACE2: '0', GIT_TRACE2_EVENT: '0', GIT_TRACE2_PERF: '0' }
+
 // Windows looks in the current directory before PATH. Resolve the program first and run it from here.
 export function findGit(root) {
   const name = process.platform === 'win32' ? 'git.exe' : 'git'
@@ -96,7 +99,7 @@ export function openRepository(input, { anywhere = false } = {}) {
   // The settings of the user may come with the environment, as in a cloud session. Everything else there could lead Git to another folder or program.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_(?!CONFIG_)/i.test(key)))
   // The repository can allow a transport in its own settings, but not over this variable. A name that nobody can guess allows none.
-  Object.assign(env, { GIT_ALLOW_PROTOCOL: randomUUID(), GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' })
+  Object.assign(env, SILENT, { GIT_ALLOW_PROTOCOL: randomUUID(), GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' })
   let program
   // check-ignore is the one command here that rejects literal pathspecs.
   const run = (args, input) => spawnSync(program, ['--no-pager', '--no-optional-locks', ...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), ...fixed, '-C', root, ...args],

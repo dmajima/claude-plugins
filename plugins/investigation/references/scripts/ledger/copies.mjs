@@ -6,7 +6,7 @@ import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, st
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decode, InputError, isAsset, isEnvFile, isNear, linkFinder, need, unify } from './files.mjs'
-import { findGit, openRepository } from './git.mjs'
+import { findGit, openRepository, SILENT } from './git.mjs'
 import { readAddress } from './links.mjs'
 import { mask } from './mask.mjs'
 import { listFiles } from './scan.mjs'
@@ -55,7 +55,7 @@ function runner(program, folder) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !MISLEADING.test(key)))
   // Nobody sits here to type a password. Large files stay on the server. Messages in English can be recognised.
   // These scripts may lie inside the repository that is investigated. Its settings are not those of the user.
-  Object.assign(env, { GIT_CEILING_DIRECTORIES: dirname(here), GIT_ALLOW_PROTOCOL: folder ? 'file' : 'https:http:ssh', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_LFS_SKIP_SMUDGE: '1', LC_ALL: 'C' })
+  Object.assign(env, SILENT, { GIT_CEILING_DIRECTORIES: dirname(here), GIT_ALLOW_PROTOCOL: folder ? 'file' : 'https:http:ssh', GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_LFS_SKIP_SMUDGE: '1', LC_ALL: 'C' })
   const run = (args, options = [], more) => spawnSync(program, ['--no-pager', ...options, ...args], { cwd: here, env: { ...env, ...more }, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 30 * 60 * 1000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   const ssh = env.GIT_SSH_COMMAND ?? (run(['config', '--get', 'core.sshCommand']).stdout?.trim() || 'ssh')
   if (!env.GIT_SSH && /(?:^|[\\/"'\s])ssh(?:\.exe)?["']?(?:\s|$)/i.test(ssh)) env.GIT_SSH_COMMAND = ssh + ' -oBatchMode=yes'

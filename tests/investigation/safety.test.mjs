@@ -219,13 +219,12 @@ describe('safety', { concurrency: 8 }, () => {
   // On Windows a path to a share sends the name and a hash of the password of the user to that computer.
   test('settings that point to another computer are refused before Git reads them', { skip: process.platform !== 'win32' }, async () => {
     const origin = project(), base = sandbox('inv-'), plain = readFileSync(join(origin, '.git/config'), 'utf8'), far = '//files.invalid/share/x', slashed = path => path.replaceAll('\\', '/')
-    // Git itself writes down what it was asked to do.
     let serial = 0
     const watched = async (root, args, script) => {
-      const log = join(base, ++serial + '.trace'), settings = join(base, serial + '.cfg'); writeFileSync(settings, `[trace2]\n\teventTarget = ${slashed(log)}\n`); const result = await runWith({ GIT_CONFIG_GLOBAL: settings, ...(script && { script }) }, root, ...args)
-      return { ...result, calls: existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(row => JSON.parse(row)).filter(row => row.event === 'start').map(row => row.argv.join(' ')) : [] }
+      const log = join(base, ++serial + '.txt'); writeFileSync(log, ''); const result = await runWith({ NODE_OPTIONS: '--import ' + new URL('watch.mjs', import.meta.url), WATCHED: log, ...(script && { script }) }, root, ...args), seen = readFileSync(log, 'utf8').split('\n').filter(Boolean).map(row => JSON.parse(row))
+      return { ...result, calls: seen.filter(([what]) => what === 'run').map(([, ...words]) => words.join(' ')), touched: seen.filter(([what]) => what === 'touch').map(([, path]) => path) }
     }
-    const refused = async (root, args, pattern, script) => { const { code, err, calls } = await watched(root, args, script); assert.equal(code, 1); assert.match(err, pattern); assert.deepEqual(calls.filter(call => script ? /files\.invalid/.test(call) : !/ config --file .* --no-includes /.test(call)), [], 'what Git was asked before: ' + err) }
+    const refused = async (root, args, pattern, script) => { const { code, out, err, calls, touched } = await watched(root, args, script); assert.equal(code, 1, [args.join(' '), root, out, ...calls].join('\n')); assert.match(err, pattern); assert.deepEqual(calls.filter(call => script ? /files\.invalid/.test(call) : !/ config --file .* --no-includes /.test(call)), [], 'what Git was asked before: ' + err); assert.deepEqual(touched, []) }
     const config = text => dir => writeFileSync(join(dir, '.git/config'), plain + text + '\n'), lent = text => dir => put(dir, '.git/objects/info/alternates', text + '\n'), pointer = text => dir => { rmSync(join(dir, '.git'), { recursive: true, force: true }); put(dir, '.git', text + '\n') }
     const settings = /in the Git settings of this repository points to another computer/, list = /the list of borrowed objects of this repository points to another computer/, folder = /"\.git" of this repository points to another computer/
     const second = project(); lent('/\\files.invalid/share/x')(second)
@@ -246,6 +245,12 @@ describe('safety', { concurrency: 8 }, () => {
     const fine = join(base, 'fine'); cpSync(origin, fine, { recursive: true }); config('[include]\n\tpath = ../more.cfg')(fine); put(fine, 'more.cfg', `[remote "origin"]\n\turl = ${far}\n[branch "main"]\n\tremote = ${far}\n[core]\n\texcludesFile = //?/C:/none\n`)
     jobs.push(async () => { const { code, calls } = await watched(fine, ['list']); assert.equal(code, 0); assert.ok(calls.some(call => / rev-parse /.test(call))) })
     await Promise.all(Array.from({ length: 6 }, async () => { while (jobs.length) await jobs.shift()() }))
+  })
+
+  test('Git keeps no record of its own while it is asked, because its answers can get lost beside it', async () => {
+    const root = project(), base = sandbox('inv-'), log = join(base, 'trace.txt').replaceAll('\\', '/'), settings = join(base, 'git.cfg'); writeFileSync(settings, ['eventTarget', 'normalTarget', 'perfTarget'].map(name => `[trace2]\n\t${name} = ${log}\n`).join(''))
+    execFileSync('git', ['status'], { cwd: root, env: { ...env, GIT_CONFIG_GLOBAL: settings }, stdio: 'ignore' }); assert.ok(existsSync(log)); rmSync(log)
+    for (const args of [['list'], ['start', '--topic', 't', '--from', project()]]) assert.equal((await runWith({ GIT_CONFIG_GLOBAL: settings }, root, ...args)).code, 0, args[0]); assert.ok(!existsSync(log))
   })
 
   test('the computer that a path names is known in every way to write it', () => {

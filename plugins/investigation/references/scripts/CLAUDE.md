@@ -36,7 +36,7 @@
 | [ledger/veil.mjs](ledger/veil.mjs) | 2 つの版を並べるとき、片方で伏せた値を、もう片方でも伏せる |
 | [ledger/spans.mjs](ledger/spans.mjs) | 文書の書き方ごとに、秘密の名前と値を結び付ける |
 | [ledger/secrets.mjs](ledger/secrets.mjs) | 名前が秘密を指すか、値が秘密に見えるかの判断 |
-| [ledger/git.mjs](ledger/git.mjs) | フック、filter、通信を止めた Git の参照 |
+| [ledger/git.mjs](ledger/git.mjs) | フック、filter、通信、実行の記録（trace2）を止めた Git の参照。Windows では、記録を取る Git の出力が、成功のまま空になることがある |
 | [ledger/copies.mjs](ledger/copies.mjs) | サーバーか手元のフォルダからの複製。通信するのはこの部品だけ |
 | [ledger/links.mjs](ledger/links.mjs) | リポジトリのアドレスの読み取りと、サーバーで開ける固定リンク |
 | [ledger/store.mjs](ledger/store.mjs) | 作業フォルダ、排他、保存 |
