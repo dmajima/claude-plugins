@@ -343,6 +343,7 @@ const operations = {
     const task = openTask(args.root, args.task)
     const { ledger, hits } = task.state
     if (!args.q) return print(`${ledger.id} "${ledger.title}" ${ledger.depth}`, task.notices, summary(task, { isFull: true }), hintsOf(task.state).filter(({ why }) => why !== 'veiled').map(hint => hint.text), ledger.scans.length ? '(the searches were not run again. recheck and report do that)' : null)
+    need(ledger.questions.some(q => q.id === args.q), `there is no question ${args.q}. This ledger has: ${ledger.questions.map(q => q.id).join(', ') || 'none'}`)
     matches(args.state, /^(?:unsorted|in|out|unsure|unread)$/, 'state')
     matches(args.limit, /^[1-9]\d{0,3}$/, 'limit')
     const wanted = args.state ?? 'unsorted'
@@ -395,10 +396,10 @@ const operations = {
       const absent = [...state.states].filter(([, now]) => now === 'away').map(([id]) => id)
       need(!absent.length, `${absent.join(', ')} speak(s) of a repository that is not here, so nobody can tell whether the answer still holds. Give its place under "repos" with "add", and make the draft again`)
       need(!changed.size, again + '\n' + lines.join('\n'))
-      const { text, look, told, left } = renderExternal(state, task.repos)
       // A reader outside must not get the old state as an answer.
       const old = [...new Set(state.ledger.questions.flatMap(q => q.answer ? restsOn(q.answer, state.ledger) : []))].filter(id => quotations.changed.has(id))
       need(!old.length, `what the answer rests on changed after it was recorded, so the draft would tell the old state. Quote these places again, write the answer anew, and make the draft again:\n${tell(old).join('\n')}`)
+      const { text, look, told, left } = renderExternal(state, task.repos)
       return print(task.missed, `draft ${slashes(writeGenerated(state.dir, prefix + 'report-external.md', veil(text)))}`, left.length ? `left out because they have no answer yet: ${left.join(', ')}. Tell the user` : null,
         look.length ? `these words may be internal names. Show them to the user: ${some(look)}` : null, told.length ? `declared public: ${some(told)}. Show them to the user as well` : null, beside, 'A person must read it before it is sent')
     }

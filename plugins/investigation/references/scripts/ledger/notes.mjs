@@ -36,7 +36,7 @@ export function applyNotes(state, notes, context) {
     else ledger[list].push(record)
   }
   const complete = (list, item, at) => {
-    for (const field of REQUIRED[list]) if (item[field] === undefined) errors.push(`${at}.${field}: is required`)
+    const absent = REQUIRED[list].filter(field => item[field] === undefined); errors.push(...absent.map(field => `${at}.${field}: is required`)); return !absent.length
   }
   // The words of a request are kept as they came, but not the addresses and numbers of people in them.
   for (const field of ['title', 'request', 'origin']) if (notes[field]) ledger[field] = mask(notes[field], { people: true, known: context.known })
@@ -171,7 +171,7 @@ export function applyNotes(state, notes, context) {
     ledger.next = notes.next
   }
 
-  for (const item of notes.claims ?? []) if (find('claims', item.id)) checkRewriting(find('claims', item.id), ledger, errors)
+  for (const item of notes.claims ?? []) if (find('claims', item.id)?.text) checkRewriting(find('claims', item.id), ledger, errors)
 
   // What was hidden just now must not come back in a sentence about it, and must not stay where it was recorded before anybody knew.
   // The words of a person come in here themselves, and only what is made of them stays.
@@ -199,7 +199,7 @@ function addScans(specs, { state, context, find, put, complete, attempt, report 
     need(given.id, 'id is required')
     // What is not written stays as it was. Leaving out more paths is still the same search. An approval ends all the same, because the reviewer saw the wider one.
     const { files, assets, office, total, skipped, commit: _, limit, seen, not: left = [], ...before } = find('scans', given.id) ?? {}, spec = { ...before, ...(left.length && { not: left }), ...given }, { not: leaves = [], replaces, ...asked } = spec, { replaces: taken, ...was } = before
-    complete('scans', spec, `scans[${i}]`)
+    if (!complete('scans', spec, `scans[${i}]`)) return
     const repo = context.repos.get(spec.repo ?? '')
     need(repo, 'unknown repo name: ' + spec.repo)
     need(!before.id || (sameFields(was, asked) && (!taken || taken === replaces) && left.every(glob => leaves.includes(glob))), 'this ID was used for a different search. Use a new ID')
@@ -239,7 +239,7 @@ function reach(ledger, id, seen = new Set()) {
 const plainly = text => text.normalize('NFKC').toLowerCase().replace(/[\s、。「」『』()"']|[.,](?=\s|$)/g, '')
 // A new wording must not get rid of what spoke for caution, and the old wording must not come back under a new name.
 function checkRewriting(claim, ledger, errors) {
-  const twin = ledger.claims.find(c => c.id !== claim.id && c.q === claim.q && plainly(c.text) === plainly(claim.text) && ledger.reviews.some(r => r.target === c.id && ['weakened', 'refuted'].includes(r.verdict)))
+  const twin = ledger.claims.find(c => c.id !== claim.id && c.q === claim.q && c.text && plainly(c.text) === plainly(claim.text) && ledger.reviews.some(r => r.target === c.id && ['weakened', 'refuted'].includes(r.verdict)))
   if (twin) {
     const { brief, verdict } = ledger.reviews.find(r => r.target === twin.id && ['weakened', 'refuted'].includes(r.verdict))
     errors.push(`${claim.id}: says the same as ${twin.id}, which ${brief} called ${verdict === 'weakened' ? 'overstated' : 'wrong'}. Write what can still be said${openObjections(ledger, twin.id).length ? `, or answer the counterexample under "settled" of ${twin.id}` : ''}`)

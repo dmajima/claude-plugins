@@ -55,6 +55,9 @@ describe('ledger', { concurrency: 8 }, () => {
     await fails(/topic may contain/, root, 'start', '--topic', '../x')
     await fails(/no such task/, root, 'show', '--task', '20260101_02_none')
     await fails(/invalid task ID/, root, 'show', '--task', '../../x')
+    const t = await open(root); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'a' }, { id: 'Q2', type: 'explain', text: 'b' }], claims: [{ id: 'C1', q: 'Q1', text: 'It is free', supports: [] }] }); await t.refuse(/^there is no question Q9\. This ledger has: Q1, Q2$/m, 'show', '--q', 'Q9')
+    // What was forgotten is named, also where the rest of the entry would be used.
+    await t.reject(/^claims\[0\]\.text: is required$/m, { claims: [{ id: 'C2', q: 'Q1', supports: [] }] }); await t.reject(/^scans\[0\]\.q: is required$/m, { scans: [{ id: 'S1', find: 'limit' }] })
     await fails(/--notes does not belong to list\. list takes --root$/m, root, 'list', '--notes', 'x'); await fails(/^Unknown option '--external'\. report takes --task, --for, --root$/m, root, 'report', '--external'); await fails(/^Option '--task' argument is ambiguous\. show takes --task, --q, --state, --limit, --root$/m, root, 'show', '--task'); await fails(/^Unknown option '--bar'\. Use one of: start, copy, add, /m, root, 'foo', '--bar', '1')
   })
 

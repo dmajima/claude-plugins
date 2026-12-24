@@ -1,6 +1,6 @@
 // What one commit changed in one file, and whether that change is still there.
 import { decode, InputError, LIMITS, locate, natureOf, need, readFile, toLines, unify } from './files.mjs'
-import { aroundOf, fileOf, isVeiled, NOWHERE } from './outline.mjs'
+import { aroundOf, fileOf, isSetting, isVeiled, NOWHERE, scopeOf } from './outline.mjs'
 import { compare, describe, findLoosely, isAlive, isTelling, linesOf, secretsOf } from './place.mjs'
 
 export function changeOf(repo, commit, path, encoding) {
@@ -99,8 +99,10 @@ export function follow(repo, { commit, path, encoding, lines, signs, numbers, pl
     }
     if (now && after) watch(place)
     // Some removed words are still there right after the commit, for example where it only indented them. They tell nothing.
-    const count = bytes => bytes ? findLoosely(read(bytes).lines, block).length : 0
-    return alive(after) || !(alive(now) || (isTelling(item.excerpt) && count(now) > count(after)))
+    const placesIn = bytes => bytes ? findLoosely(read(bytes).lines, block) : []
+    // A setting is known by the names above it. The same words below another name are another setting.
+    if (isSetting(path) && item.scope.split(':')[1]) { const under = bytes => placesIn(bytes).filter(from => scopeOf(read(bytes).lines, from, path) === item.scope).length; return under(now) <= under(after) }
+    return alive(after) || !(alive(now) || (isTelling(item.excerpt) && placesIn(now).length > placesIn(after).length))
   })
   // The line in question tells more than the rest of the change around it.
   const own = runs.findIndex(run => run.sign === signs[hit] && numbers[hit] >= run.lines[0] && numbers[hit] <= run.lines[1]), said = signs[hit] && own >= 0 && natureOf(path, read(signs[hit] === '+' ? after : before).lines, numbers[hit], numbers[hit])

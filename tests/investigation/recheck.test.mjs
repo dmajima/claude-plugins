@@ -22,6 +22,14 @@ function rewrite(t, change) {
   const next = t.ledger(); change(next); writeFileSync(join(t.dir, 'investigation.json'), JSON.stringify({ ...next, seal: sum(JSON.stringify({ ...next, seal: undefined })) }, null, 2) + '\n')
 }
 
+test('a log that goes on, and a setting that another entry takes over, change nothing in what was quoted', async () => {
+  const yml = (shop, more = '') => `services:\n  shop:\n    image: registry.example/shipping:${shop}\n    restart: always\n${more}`, root = project({ 'compose.yml': yml('1.4') }); put(root, 'compose.yml', yml('1.5')); const sha = commit(root, 'raise it'), t = await open(root), log = 'start\norder 12 failed\nend\n'; put(t.dir, 'inputs/a.log', log)
+  await t.add({ title: 't', request: 'r', questions: [q], evidence: [{ id: 'E1', kind: 'log', path: 'inputs/a.log', lines: 2, expect: 'order', fact: 'f', origin: 'ops' }, { id: 'E2', kind: 'commit', commit: sha, path: 'compose.yml', expect: 'shipping:1.5', fact: 'f' }] }); const look = async () => (await t.do('recheck')).split('\n').filter(row => /^E\d/.test(row))
+  assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (log, ops)']); put(t.dir, 'inputs/a.log', log + 'start again\n'); assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (the quoted lines are the same, and something else in the file changed)']); put(t.dir, 'inputs/a.log', log.replace('12', '13')); assert.deepEqual(await look(), ['E1 changed: inputs/a.log:2']); put(t.dir, 'inputs/a.log', log)
+  // The words that the commit took away stand below another name now. Below their own name they would take the change back.
+  put(root, 'compose.yml', yml('1.5', '  legacy:\n    image: registry.example/shipping:1.4\n    restart: always\n')); assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (log, ops)']); put(root, 'compose.yml', yml('1.4')); assert.match((await look())[1], /^E2 changed: compose\.yml/)
+})
+
 test('a report names the quotations that changed, and no draft tells an outsider the old state', async () => {
   const code = more => `function fee(total) {\n${more}  if (total >= limit) return 0\n  return 550\n}\n`, root = project({ 'src/fee.js': code(''), 'limit.conf': 'limit = 8000\n', 'other.conf': 'color = red\n' }), t = await open(root), draft = () => t.do('report', '--for', 'external'), stops = pattern => t.refuse(pattern, 'report', '--for', 'external')
   await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'When is it free?', plain: 'From 8,000 yen on', answer: 'C1' }], gaps: [{ id: 'G1', q: 'Q1', text: 'the screen', needs: 'ask', effect: 'The screen may hold another value' }], claims: [{ id: 'C1', q: 'Q1', text: 'It is free from 8000 on', supports: ['E1', 'E2'] }],

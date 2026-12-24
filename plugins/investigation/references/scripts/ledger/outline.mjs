@@ -19,6 +19,7 @@ const words = text => new Set(text.split(' ')), R = String.raw
 
 const markup = words('xml config csproj vbproj fsproj props targets plist resx'), sectioned = words('ini toml conf cnf cfg service editorconfig')
 const settings = new Set([...markup, ...sectioned, ...words('json json5 jsonc yaml yml properties')])
+export const isSetting = path => settings.has(kindName(path))
 const pages = words('html htm xhtml vue svelte astro cshtml vbhtml razor aspx ascx master jsp tag erb rhtml ejs phtml liquid twig j2 jinja jinja2 njk hbs handlebars mustache asp')
 const statements = words('sql psql pls plsql prc pkb pks')
 const braced = words('cs csx c cc cpp cxx h hpp hh m mm java kt kts scala swift groovy gradle dart go js mjs cjs jsx ts mts cts tsx php rs css scss less')
@@ -521,7 +522,6 @@ function outline(lines, path) {
     return rows.length ? digest(rows.join('\n')).slice(0, 12) : ''
   }
 
-  // Many lines of a file stand under the same ones.
   // Many lines stand in the same function, and it is sealed only once.
   const units = new Map(), unitOf = (rows, options) => {
     let sum = 0
@@ -530,6 +530,7 @@ function outline(lines, path) {
     if (!units.has(key)) units.set(key, seal(rows, options))
     return units.get(key)
   }
+  // Many lines of a file stand under the same ones.
   const seals = new Map(), sealed = text => { if (!seals.has(text)) seals.set(text, text && digest(mask(text, { path })).slice(0, 12)); return seals.get(text) }
   const all = lines.map((_, i) => i)
   return {

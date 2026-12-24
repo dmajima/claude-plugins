@@ -103,7 +103,7 @@ export function showSince({ state, repos, known }, id, { path, limit = 200 }) {
       ...(!now.size ? [] : where ? [`The hidden values ${where} are not the same as then`] : !now.secrets().length ? [] : [isKept ? 'The hidden values in it are the same as then' : 'It holds hidden values, and nobody can tell here whether one of them changed'])]
   }
   const before = read(name, old, words.map(row => row.text)), now = read(today, bytes, before.shown)
-  const isExact = isScan ? mine.length > 0 && mine.every(hit => hit.file === fileOf(before.rows, name).whole && (!isVeiled(before.rows, name) || state.memory.isSame(hit.veil, secretsOf(name, before.rows.join('\n'))))) : Boolean(seen)
+  const isExact = isScan ? mine.length > 0 && (item.seen?.[name] ? [item.seen[name]] : mine).every(hit => hit.file === fileOf(before.rows, name).whole && (!isVeiled(before.rows, name) || state.memory.isSame(hit.veil, secretsOf(name, before.rows.join('\n'))))) : Boolean(seen)
   stayHidden(before, now)
   return [`${name}, ${commit.slice(0, 10)} -> ${target}`, ...(isExact ? [] : [`Whatever was not committed when ${id} was recorded is shown here as well`, ...quoted([...pairUp(now, words, place).keys()].map(n => now.shown[n - 1]))]),
     ...showChanges(before, now, limit) ?? [`nothing in it is different${isExact ? '' : ` from ${commit.slice(0, 10)}. Whatever was not committed then is gone`}`]]

@@ -4,7 +4,7 @@
 import { changeOf, follow, lineOf, renamedTo, settle } from './change.mjs'
 import { decode, digest, InputError, LIMITS, locate, readFile, sliceLines, unify } from './files.mjs'
 import { kindOf } from './kinds.mjs'
-import { recall, recallPart } from './mask.mjs'
+import { HIDDEN, recall, recallPart } from './mask.mjs'
 import { isComparable } from './outline.mjs'
 import { compare, isAlive, kindOfChange, secretsOf } from './place.mjs'
 import { align, commitsOf, isElsewhere, isInPlace, pastOf } from './hits.mjs'
@@ -62,7 +62,9 @@ function look(item, { repos, dir, names, files, base, memory }) {
   }
   if (kind.own) {
     const bytes = readFile(locate(dir, item.path).full, LIMITS.taskBytes), sum = digest(bytes), isSame = /^[0-9a-f]{64}$/.test(item.digest) ? sum === item.digest : memory.isSame(item.digest, sum) ?? stillReads(item, bytes)
-    return { state: isSame ? 'same' : 'changed', taken: true }
+    // The seal of the whole file also breaks when a log goes on, or when lines above are cut off. The quoted ones may still be there, word for word.
+    const isThere = !isSame && !item.excerpt.includes(HIDDEN) && !item.cut && stillReads(item, bytes)
+    return { state: isSame || isThere ? 'same' : 'changed', taken: true, ...(isThere && { note: 'the quoted lines are the same, and something else in the file changed' }) }
   }
   // The recorded version may be gone, for example in a fresh clone of a rewritten history.
   const old = (() => { try { return item.commit && repo.git ? repo.blob(item.commit, item.path) : null } catch (error) { if (error instanceof InputError) return null; throw error } })()
