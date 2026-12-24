@@ -217,16 +217,28 @@ class Behaviour(HtmlCase):
         self.assertNotRegex(page, "状態 修正確認済み[^（]")
 
     def test_listed_in_kev_is_marked(self):
-        """一覧は重大度の高い順なので、KEV に載った指摘は、一覧の重大度の欄と、優先対応事項に入らなかった指摘の並びに、語で示す（ほかの指摘には付けない）"""
-        low = {"n": 9, "path": "package.json", "line": [3, 3], "area": "deps", "viewpoint": "VP-INC-FW-01", "level": "low", "package": dict(PACKAGE, name="low-kev", kev=True)}
-        page = self.render({"asset": "self", "findings": MIXED + [low]})[1]
+        """KEV に載った指摘は、一覧の重大度の欄と、優先対応事項に入らなかった指摘の並びに、語で示す（ほかの指摘には付けない）。該当するか分からない
+        推定の指摘も、重大度の順に（後ろの組に分けずに）並べ、推定の印を付ける"""
+
+        def package(n, confidence):
+            return {"n": n, "path": "package.json", "line": [n, n], "area": "deps", "viewpoint": "VP-INC-FW-01", "level": "low", "confidence": confidence, "package": dict(PACKAGE, name="p%d" % n, kev=True)}
+
+        page = self.render({"asset": "self", "findings": MIXED + [package(7, "firm"), package(8, "tentative"), package(9, "tentative")]})[1]
         rows = re.findall(r'<tr class="s-([a-z]+)" data-f="f([0-9]+)">(.*?)</tr>', part_of(page, "list"), re.S)
-        firm = [level for level, _number, body in rows if "追跡済み" in body and "修正確認済み 1</span></td>" not in body]
-        self.assertEqual(firm, sorted(firm, key=findings_mod.LEVELS.index))
+        main = [level for level, _number, body in rows if "追跡済み" in body or "KEV" in body]
+        self.assertEqual(main, ["critical", "critical", "high", "high", "high", "high"])
+        self.assertEqual([number for _level, number, body in rows if "KEV" in body and "<span>推定 1</span>" in body], ["3", "4"])
+        self.assertIn('<th scope="rowgroup" colspan="6">%s</th>' % (sections.LIST_GROUPS[0] + sections.KEV_GUESS_NOTE), part_of(page, "list"))
         marked = [number for _level, number, body in rows if '<span class="kev">%s</span>' % findings_mod.KEV_MARK in body]
         self.assertEqual(marked, [number for _level, number, body in rows if "依存 " in body])
-        self.assertEqual(len(marked), 2)
-        self.assertIn('</a> <span class="note">%s。部品の更新・置き換え／' % findings_mod.KEV_MARK, part_of(page, "priority"))
+        self.assertEqual(len(marked), 4)
+        priority = part_of(page, "priority")
+        self.assertIn('</a> <span class="note">%s。推定の確認／直ちに／診断担当者</span>' % findings_mod.KEV_MARK, priority)
+        # 優先対応事項の 3 件めは、該当するか分からない KEV の指摘。該当箇所に推定の印が付き、「推定の該当箇所」の欄に重ねない
+        third = re.findall(r'<li class="s-[a-z]+"><p class="no">.*?</dl></li>', priority, re.S)[2]
+        self.assertIn('<span class="note" aria-hidden="true">推定</span>', third)
+        self.assertNotIn('class="unsure"', third)
+        self.assertIn("影響を受ける条件に該当するかは、まだ確認できていません", third)
 
     def test_filter_values(self):
         """絞り込みの選択肢は、該当箇所の属性の値とちょうど同じ（選べない値があると、その箇所だけを出せない）。初めは何も選んでいない（全部を
@@ -483,6 +495,8 @@ class Summary(HtmlCase):
         """推定の指摘だけなら、数のすぐ下に、修正の依頼に使わない旨を出す。ほかでは出さない"""
         self.assertIn('</ul><p class="lead">%s</p>' % report_html.ONLY_GUESSES, self.render({"asset": "self", "findings": [MIXED[1]]})[1])
         self.assertNotIn(report_html.ONLY_GUESSES, self.render({"asset": "self", "findings": MIXED})[1])
+        # KEV に載った推定の指摘が優先対応事項に出ていても、推定だけなら断る
+        self.assertIn(report_html.ONLY_GUESSES, self.render({"asset": "self", "findings": [dict(MIXED[3], confidence="tentative")]})[1])
 
     def test_criteria_use_the_same_marks(self):
         """評価基準の重大度の表は、本文と同じ札と語を使い、対応の目安が優先対応事項と同じ。確度と状態の名前は、台帳の表示の語"""

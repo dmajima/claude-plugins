@@ -4,10 +4,14 @@
 #   入力の欄が欠けたら unrated（未評価。低く付けない）、base_risk が null（基準で決められない）なら unclassified（未分類）、
 #   露出・データが unknown なら厳しい側の行（倒した軸を basis.assumed_strict に記録して報告書の前提に出す）
 # - 依存（source = advisory）: 照会元の重大度の区分を使う（CVSS は版・ベクトル・出典・取得日つきで「未検算」と示すだけで、
-#   0.1.0 は計算しない）。区分が無ければ unrated。KEV・EPSS は段を変えず、同じ重大度の中の並び順と、その理由（raised_by）にだけ使う
+#   0.1.0 は計算しない）。区分が無ければ unrated。台帳には照会元の区分のまま残し、使うときに level_of で KEV の掲載を加味する（下）。EPSS は段を変えず、同じ重大度の
+#   中の並び順にだけ使う
+# - KEV（実際に悪用された脆弱性の一覧）に載った依存（level_of）: 影響を受ける条件に該当すると確認できたもの（影響する機能の呼び出しまで、コードで
+#   追跡できたもの。確度が追跡済み以上）は critical、該当するか分からないもの（名前と版の一致だけ。推定）は high。照会元の区分の方が高ければ、
+#   下げない。報告書・並び順・受容の確認・再確認の対象の変種・北極星指標のどれも、台帳の値でなく level_of を使う
 # - 決定表は読み込みのたびに、行の値を derivation（基点・1 段上げ・上限）から計算し直して一致を確かめる
 #
-# 報告書（report）が使う関数: load()・label(level)・rank(level)・at_least(level, "high")・priority_key(finding)・notices()
+# 報告書（report）が使う関数: load()・label(level)・rank(level)・at_least(level, "high")・level_of(finding)・priority_key(finding)・notices()
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -34,6 +38,8 @@ EXPOSURES = ("public_unauth", "public_auth", "internal", "unknown")
 DATA_CLASSES = ("personal", "credential", "payment", "other", "unknown")
 SOURCES = ("decision_table", "advisory")
 CVSS_NOTE = "未検算"
+KEV_APPLIES, KEV_UNKNOWN = "critical", "high"  # KEV に載った依存の重大度（該当すると確認できたもの・分からないもの）
+TRACED = ("firm", "confirmed")  # 影響する機能の呼び出しまで追跡できた確度
 _CACHE = {}
 
 
@@ -204,8 +210,8 @@ def notices(table=None):
 
 
 def from_advisory(advisory):
-    """依存の指摘の重大度。照会元の区分（severity_label）をそのまま使い、無ければ unrated。
-    CVSS は計算しない（0.1.x）。KEV・EPSS は段を変えず raised_by に入れる"""
+    """依存の指摘の、台帳に残す重大度。照会元の区分（severity_label）をそのまま使い、無ければ unrated。
+    CVSS は計算しない（0.1.x）。KEV・EPSS は raised_by に入れる（KEV の掲載による引き上げは level_of）"""
     advisory = advisory or {}
     label_doc = advisory.get("severity_label") or {}
     level = label_doc.get("level") if label_doc.get("level") in LEVELS else "unrated"
@@ -225,12 +231,36 @@ def from_advisory(advisory):
     return {"level": level, "source": "advisory", "basis": basis, "raised_by": raised}
 
 
+def kev_listed(finding):
+    """KEV（実際に悪用された脆弱性の一覧）に載っている指摘か（掲載を確かめられなかったものは含まない）"""
+    return ((finding.get("source") or {}).get("kev") or {}).get("listed") is True
+
+
+def traced(finding):
+    """影響する機能の呼び出し（自社のコードは、入力から危険な処理まで）を、コードで追跡できた指摘か"""
+    return (finding.get("confidence") or {}).get("level") in TRACED
+
+
+def recorded_level(finding):
+    """台帳の重大度（自社のコードと設定は決定表、依存は照会元の区分）"""
+    return (finding.get("severity") or {}).get("level")
+
+
+def level_of(finding):
+    """指摘の重大度。KEV に載った依存は、影響を受ける条件に該当すると確認できたものを critical、分からないものを high とする（台帳の重大度の方が
+    高ければ下げない）。確度が後から変われば、値も変わる"""
+    level = recorded_level(finding)
+    if not kev_listed(finding):
+        return level
+    raised = KEV_APPLIES if traced(finding) else KEV_UNKNOWN
+    return raised if rank(raised) > rank(level) else level
+
+
 def priority_key(finding):
     """並び順（重大度 → KEV の掲載 → EPSS の値）。重大度は order_rank の順（未分類・未評価は High の後で、Medium と Low より前）。KEV と EPSS は、
     同じ重大度の中の順にだけ使う（重大度の低い物を、高い物より先に並べない）"""
     source = finding.get("source") or {}
-    kev = 0 if (source.get("kev") or {}).get("listed") else 1
+    kev = 0 if kev_listed(finding) else 1
     epss = (source.get("epss") or {}).get("score")
     score = -(epss if isinstance(epss, (int, float)) and not isinstance(epss, bool) else -1.0)
-    level = (finding.get("severity") or {}).get("level")
-    return (-order_rank(level), kev, score, finding.get("finding_id") or "")
+    return (-order_rank(level_of(finding)), kev, score, finding.get("finding_id") or "")

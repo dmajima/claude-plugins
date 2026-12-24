@@ -549,6 +549,16 @@ class JudgeFlow(Base):
         self.assertEqual(other["last_regression"]["result"], "unresolved")
         self.assertEqual(other["last_regression"]["range"], "static_only")
 
+    def test_listed_in_kev_is_in_the_high_variant(self):
+        """「重大度が High 以上の指摘だけ」の変種は、報告書と同じ重大度で選ぶ（KEV に載った依存は、照会元の区分が Medium でも入る）"""
+
+        def finding(level, confidence, listed):
+            return {"severity": {"level": level}, "confidence": {"level": confidence}, "source": {"kev": {"listed": listed}}}
+
+        findings = {"a": finding("medium", "firm", True), "b": finding("medium", "tentative", True), "c": finding("medium", "firm", False), "d": finding("high", "firm", None)}
+        variants = judge._variants("open", {}, [{"finding_id": fid} for fid in sorted(findings)], findings)
+        self.assertEqual(variants[1], {"label": "重大度が High 以上の指摘だけ", "finding_ids": ["a", "b", "d"]})
+
     def test_arguments_make_no_variants(self):
         before = self.write({"conf/nginx.conf": NGINX, "conf/site.conf": NGINX})
         ids = self.seed([dict(CONFIG_SPEC), dict(CONFIG_SPEC, path="conf/site.conf", level="medium")], before)

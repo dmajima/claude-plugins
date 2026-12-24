@@ -96,6 +96,7 @@ from inventory import inventory as inventory_mod
 from inventory import seed as seed_mod
 from ledger import fingerprint
 from ledger import ledger as ledger_mod
+from ledger import severity
 from runlog import run_log
 from scope import consent as consent_mod
 from scope import plan as plan_mod
@@ -1170,7 +1171,7 @@ def _variants(selection_scope, args, requests, findings):
         return []
     label = "最新の報告の未解消すべて" if selection_scope == "latest_report" else "未解消のすべて"
     variants = [{"label": label, "finding_ids": ids}]
-    high = [fid for fid in ids if ((findings.get(fid) or {}).get("severity") or {}).get("level") in ("critical", "high")]
+    high = [fid for fid in ids if severity.at_least(severity.level_of(findings.get(fid) or {}), "high")]
     if high and len(high) < len(ids):
         variants.append({"label": "重大度が High 以上の指摘だけ", "finding_ids": high})
     return variants

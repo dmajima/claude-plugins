@@ -361,12 +361,13 @@ class Report(sections.ReportSections):
         self.pending = [item for item in m.get("pending") or [] if isinstance(item, dict) and isinstance(item.get("id"), str)]
         self.coverage = self._coverage()
         self.customer = self._customer()
-        # 指摘（親）と該当箇所（子）: 確度が追跡済み以上の該当箇所がある親の後に、推定だけの親を置き、この順に番号を付ける
+        # 指摘（親）と該当箇所（子）: 重大度の高い順。推定だけの親は後ろの組に分け、この順に番号を付ける。KEV に載った物がある親は、推定だけでも
+        # 重大度の順に入れる（該当するか分からなくても High として扱い、先に確かめるため）
         self.finding_content = findings_mod.FindingContent(self)
         groups = grouping.build(self.listed)
-        self.confirmed_groups = [group for group in groups if not findings_mod.group_waiting(group)]
-        self.waiting_groups = [group for group in groups if findings_mod.group_waiting(group)]
-        self.groups = grouping.assign_numbers(self.confirmed_groups + self.waiting_groups)
+        self.main_groups = [group for group in groups if not findings_mod.group_waiting(group) or self.has_kev(group)]
+        self.waiting_groups = [group for group in groups if findings_mod.group_waiting(group) and not self.has_kev(group)]
+        self.groups = grouping.assign_numbers(self.main_groups + self.waiting_groups)
         self.contents = [self.finding_content.group(group) for group in self.groups]
         self.spots = [spot for group in self.groups for spot in group.spots]
 
@@ -389,7 +390,7 @@ class Report(sections.ReportSections):
             "note": note,
             "display": self.smap.display(finding, self.today, self.tz),
             "confidence": finding["confidence"]["level"],
-            "level": finding["severity"]["level"],
+            "level": severity.level_of(finding),
             "area": finding["area"],
             "regression": regression,
             "codes": self._codes((regression or {}).get("reasons")),
@@ -946,8 +947,12 @@ class Report(sections.ReportSections):
         if first["area"] == "deps" or (finding.get("severity") or {}).get("source") == "advisory":
             if any(self.finding_content.is_malicious(view) for view in views):
                 return "悪性のコードを含むと報告された部品を使い続けることになり、情報を盗まれる・端末やサーバを操作されるおそれがあります"
-            kev = any(self.is_kev(view) for view in views)
-            return "公開されている弱点（既知の脆弱性）のある部品を使い続けることになり、その弱点を突かれるおそれがあります%s" % ("（KEV 掲載: 実際に悪用された報告があります）" if kev else "")
+            listed = [view for view in views if self.is_kev(view)]
+            known = ""
+            if listed:
+                used = any(severity.traced(view["finding"]) for view in listed)
+                known = "（KEV 掲載: 実際に悪用された報告があります。%s）" % ("影響する機能を呼び出す所も、コードで確認しました" if used else "影響を受ける条件に該当するかは、まだ確認できていません")
+            return "公開されている弱点（既知の脆弱性）のある部品を使い続けることになり、その弱点を突かれるおそれがあります" + known
         text = consequences.of(finding["class"]["viewpoint_id"])
         if text is None:
             return "影響の大きさは、人が確認する必要があります"
@@ -965,9 +970,15 @@ class Report(sections.ReportSections):
         """対応が必要で、確度が追跡済み以上の指摘"""
         return [view for view in group.views if view["state"] in ACTIVE_STATES and view["confidence"] in ("firm", "confirmed")]
 
-    def urgent(self, views):
-        """推定の指摘の確認を急ぐか（重大度が High 以上か、KEV に載っている指摘がある）"""
-        return any(view["level"] in ("critical", "high") or self.is_kev(view) for view in views)
+    def decisive_views(self, group):
+        """優先対応事項と対応の目安を決める指摘: 対応が必要で、確度が追跡済み以上のものと、KEV に載ったもの（該当するか分からない推定のものも、
+        High として扱い、確認を急ぐ）"""
+        return [view for view in group.views if view["state"] in ACTIVE_STATES and (severity.traced(view["finding"]) or self.is_kev(view))]
+
+    @staticmethod
+    def urgent(views):
+        """推定の指摘の確認を急ぐか（重大度が High 以上の指摘がある。KEV に載った指摘は、どれも High 以上）"""
+        return any(severity.at_least(view["level"], "high") for view in views)
 
     def first_step(self, views):
         """修正を待たずに行う対応の (対応内容, 短い名前)（無ければ None）"""
@@ -982,9 +993,9 @@ class Report(sections.ReportSections):
         if not views:
             waiting = [view for view in group.views if findings_mod.is_waiting(view)]
             return ("推定の確認", "直ちに" if self.urgent(waiting) else WHEN_GUESS, AUDITOR) if waiting else None
-        when = WHEN_LABELS.get(findings_mod.level_of(views), WHEN_UNKNOWN)
         if all(view["state"] == "fix_pending" for view in views):
-            return "再確認", when, AUDITOR
+            return "再確認", WHEN_LABELS.get(findings_mod.level_of(views), WHEN_UNKNOWN), AUDITOR
+        when = WHEN_LABELS.get(findings_mod.level_of(self.decisive_views(group)), WHEN_UNKNOWN)
         action, short = ("部品の更新・置き換え", "更新") if group.kind == grouping.KIND_PACKAGE else ("修正", "修正")
         first = self.first_step(views)
         if first:
@@ -993,10 +1004,10 @@ class Report(sections.ReportSections):
         return action, when, WHO_LABELS.get(views[0]["area"], DEVELOPER)
 
     def recommended(self):
-        """優先対応事項にする指摘: 対応が必要で、確度が追跡済み以上の該当箇所がある親と、その箇所の指摘 [(親, 指摘の並び)]。並びは、ここに
-        入る指摘だけの並び順（修正確認済みの指摘と推定の指摘は、順を上げない）"""
+        """優先対応事項にする指摘: 対応が必要で、確度が追跡済み以上か KEV に載った該当箇所がある親と、その箇所の指摘 [(親, 指摘の並び)]。並びは、
+        ここに入る指摘だけの並び順（修正確認済みの指摘と、KEV に載っていない推定の指摘は、順を上げない）"""
         ranks = dict((view["id"], rank) for rank, view in enumerate(self.listed))
-        out = [(group, self.firm_views(group)) for group in self.confirmed_groups]
+        out = [(group, self.decisive_views(group)) for group in self.main_groups]
         return sorted((item for item in out if item[1]), key=lambda item: min(ranks[view["id"]] for view in item[1]))
 
     def _recommended_titles(self, group, views):
@@ -1016,7 +1027,8 @@ class Report(sections.ReportSections):
         for group, views in self.recommended()[:TOP_N]:
             chosen = frozenset(view["id"] for view in views)
             spots = [spot for spot in group.spots if any(view["id"] in chosen for view in spot.views)]
-            unsure = [spot for spot in group.spots if findings_mod.spot_waiting(spot)]
+            unsure = [spot for spot in group.spots if findings_mod.spot_waiting(spot) and spot not in spots]
+            guess = "" if self.firm_views(group) else "。推定"
             ids = [view["id"] for view in views[:IDS_SHOWN]]
             more = "ほか %d 件" % (len(views) - IDS_SHOWN) if len(views) > IDS_SHOWN else ""
             titles, own = self._recommended_titles(group, views)
@@ -1029,7 +1041,7 @@ class Report(sections.ReportSections):
                     "title": _join(titles) + ("" if own else "（指摘 %d の該当箇所）" % group.number),
                     "action": action,
                     "what": "指摘 %d%s%s" % (group.number, "" if own else " の該当箇所にある", "".join("「%s」" % title for title in titles)),
-                    "ids": "該当箇所 %d か所（%s）。指摘 ID %s" % (len(spots), _numbers([spot.number for spot in spots]), _join(ids + [more])),
+                    "ids": "該当箇所 %d か所（%s%s）。指摘 ID %s" % (len(spots), _numbers([spot.number for spot in spots]), guess, _join(ids + [more])),
                     "fixed": self.fixes_of(views),
                     "spots": spots,
                     "unsure": unsure,
@@ -1070,15 +1082,18 @@ class Report(sections.ReportSections):
     def follow_up_items(self):
         """診断担当者の対応事項（推定の指摘の確認・修正確認待ちの再確認・未実施の診断）。優先対応事項とは別に、あれば必ず出す"""
         items = []
-        if self.waiting:
-            urgent = self.urgent(self.waiting)
-            numbers = [spot.number for spot in self.spots if findings_mod.has_waiting(spot)]
-            levels = findings_mod.tally([view["level"] for view in self.waiting], severity.label, SEVERITY_ROWS)
-            where = "該当箇所 %s。" % _numbers(numbers) if numbers else ""
+        # 優先対応事項の「推定の確認」に出した指摘（KEV に載った推定のもの）は、重ねて書かない
+        asked = frozenset(view["id"] for group, views in self.recommended()[:TOP_N] if not self.firm_views(group) for view in views)
+        waiting = [view for view in self.waiting if view["id"] not in asked]
+        if waiting:
+            left = frozenset(view["id"] for view in waiting)
+            numbers = [spot.number for spot in self.spots if any(view["id"] in left for view in spot.views)]
+            levels = findings_mod.tally([view["level"] for view in waiting], severity.label, SEVERITY_ROWS)
+            where = "%s該当箇所 %s。" % ("優先対応事項のほかに、" if asked else "", _numbers(numbers))
             items.append(
                 {
-                    "what": "推定の指摘の確認と、確度の見直し（%s指摘 ID %d 件: %s）" % (where, len(self.waiting), levels),
-                    "when": "直ちに（重大度が High 以上か、KEV に載っている指摘を含むため）" if urgent else WHEN_GUESS,
+                    "what": "推定の指摘の確認と、確度の見直し（%s指摘 ID %d 件: %s）" % (where, len(waiting), levels),
+                    "when": "直ちに（重大度が High 以上の指摘を含むため）" if self.urgent(waiting) else WHEN_GUESS,
                     "reason": "確認前に修正を依頼すると、不要な対応に工数を使うため（ほかの該当箇所の修正は、待たずに進められます）",
                 }
             )
@@ -1108,7 +1123,7 @@ class Report(sections.ReportSections):
 
     @staticmethod
     def is_kev(view):
-        return ((view["finding"].get("source") or {}).get("kev") or {}).get("listed") is True
+        return severity.kev_listed(view["finding"])
 
     def has_kev(self, group):
         """対応が必要な指摘（無ければ全部）に、KEV に載った物があるか"""
@@ -1313,7 +1328,10 @@ class Report(sections.ReportSections):
 
     def listed_contents(self):
         """指摘一覧の 2 つの組 [(組の名前, 指摘の並び)]"""
-        return list(zip(sections.LIST_GROUPS, ([content for content in self.contents if not content.waiting], [content for content in self.contents if content.waiting])))
+        apart = frozenset(group.number for group in self.waiting_groups)
+        main = [content for content in self.contents if content.number not in apart]
+        note = sections.KEV_GUESS_NOTE if any(content.waiting for content in main) else ""
+        return [(sections.LIST_GROUPS[0] + note, main), (sections.LIST_GROUPS[1], [content for content in self.contents if content.number in apart])]
 
     def list_lines(self):
         lines = ["%s%s" % (sections.ORDER_NOTE, sections.NUMBER_NOTE)]

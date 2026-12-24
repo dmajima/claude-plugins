@@ -273,7 +273,7 @@ def evaluate(proposal, canonical, findings, today):
         row["entry_sha256"] = digest
         if finding is not None:
             row["finding_id"] = finding.get("finding_id")
-            row["severity"] = (finding.get("severity") or {}).get("level")
+            row["severity"] = severity.level_of(finding)
         if jsonio.parse_date(entry["expires"]) < today:
             row["status"] = "expired"
         elif finding is None:

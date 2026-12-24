@@ -413,7 +413,7 @@ class Page(object):
         lead = ""
         if not groups:
             lead = '<p class="lead">%s（%sを参照）。</p>' % (self._line(NOTHING_LEFT), self._see("limits"))
-        elif not r.recommendation_items():
+        elif guesses == len(groups):
             lead = '<p class="lead">%s</p>' % self._line(ONLY_GUESSES)
         premise = '<p class="premise">%s内訳は%sを参照してください。</p>' % (self._line(r.premise()), self._see("coverage"))
         return '<p class="headline">対応が必要な指摘 <b>%d</b> 件%s</p>%s%s%s%s' % (

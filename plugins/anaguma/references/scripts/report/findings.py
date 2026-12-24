@@ -399,7 +399,13 @@ class FindingContent(object):
             source = finding.get("source") or {}
             items.append(links.advisory_links(source))
             origin = "（%s）" % basis["label_source"] if basis.get("label_source") else ""
-            items.append(Field("重大度 " + label, "照会元の区分" + origin))
+            recorded = severity.recorded_level(finding)
+            if view["level"] == recorded:
+                items.append(Field("重大度 " + label, "照会元の区分" + origin))
+            else:
+                given = "照会元の区分%sは %s ですが" % (origin, severity.label(recorded)) if recorded in severity.LEVELS else "照会元に重大度の区分はありませんが"
+                reason = "影響する機能を呼び出す所を、コードで追跡できた" if severity.traced(finding) else "影響を受ける条件に該当するかを、確認できていない"
+                items.append(Field("重大度 " + label, "%s、KEV（実際に悪用された脆弱性の一覧）に掲載されていて、%sので、%s にしています" % (given, reason, label)))
             if view["level"] == "unrated":
                 items.append(Text("照会元に重大度の区分が無いため「未評価」です（低くは付けていません）"))
             for item in source.get("cvss") or []:

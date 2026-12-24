@@ -96,6 +96,8 @@ STATE_MEANINGS = (
 )
 ACTIVE_NOTE = "「対応が必要な指摘」は、状態が未対応か修正確認待ちの指摘です。指摘の重大度と確度は、対応が必要な該当箇所のうち、いちばん高いものです。"
 # 指摘一覧の 2 つの組（番号はこの順に付く）と、まとめ方と並び順の文
+KEV_GUESS_NOTE = "（KEV に掲載された指摘は、推定だけのものも、ここに入れています）"
+KEV_RULE = "ただし、KEV（実際に悪用された脆弱性の一覧）に掲載されたものは、影響する機能を呼び出す所を確認できれば Critical、確認できていなければ High とします（照会元の区分の方が高ければ、下げません）。"
 LIST_GROUPS = ("確度が追跡済み以上の指摘と、修正確認済みの指摘", "推定だけの指摘（対応が必要な該当箇所が、すべて推定のもの）")
 ORDER_NOTE = "同じ内容の指摘を 1 つにまとめ、該当箇所をその下に並べています。並び順は重大度の高い順で、同じ重大度の中では、KEV に掲載されたもの、EPSS の値が高いものを先にしています。修正確認済みだけの指摘は後ろに置いています。"
 NUMBER_NOTE = "番号（指摘 1・該当箇所 1-1 など）は、この報告書の中だけのものです。ほかの報告書と見比べるときと、再確認（retest）を依頼するときは、指摘 ID を使ってください。"
@@ -293,7 +295,7 @@ class ReportSections(object):
                 % ("".join("%sです。" % notice for notice in self.m["decision_notices"]), CVSS_LEGEND),
             ),
         ]
-        items.append(Field("決め方（依存の指摘）", "照会元の区分です。CVSS は照会元の値（版・ベクトル・出典・取得日）を FIRST の仕様のまま示し、未検算です"))
+        items.append(Field("決め方（依存の指摘）", "照会元の区分です。" + KEV_RULE + "CVSS は照会元の値（版・ベクトル・出典・取得日）を FIRST の仕様のまま示し、未検算です"))
         if self.m["decision_status"] == "draft":
             items.append(Text("重大度は目安です%s。最終の重大度は、対象の責任者が、業務への影響に照らして決めてください。" % ("（決定表の値は見直しの途中です）" if operator else "")))
         items += [Heading("確度"), Table(("確度", "意味"), CONFIDENCE_MEANINGS, (1,)), Heading("状態"), Table(("状態", "意味"), STATE_MEANINGS, (1,)), Text(ACTIVE_NOTE)]

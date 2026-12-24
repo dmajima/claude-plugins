@@ -32,6 +32,12 @@ def expected_level(base_risk, exposure, data_class):
     return ORDER[min(step, 3)]
 
 
+def kev_finding(name, level, confidence="firm", listed=False, epss=None):
+    """並び順と重大度の試験の指摘（要る欄だけ）。listed は KEV に載っているか（None は、掲載を確かめられなかった）"""
+    source = {"kev": {"listed": listed}, "epss": {"score": epss} if epss is not None else None}
+    return {"finding_id": name, "severity": {"level": level}, "confidence": {"level": confidence}, "source": source}
+
+
 class DecisionTable(unittest.TestCase):
     def setUp(self):
         self.table = severity.load()
@@ -123,20 +129,33 @@ class DecisionTable(unittest.TestCase):
                     severity.DecisionTable(mutated)
 
     def test_priority_order(self):
-        """並び順は重大度の高い順。KEV の掲載と EPSS の値は、同じ重大度の中の順にだけ使う（重大度の低い物を、高い物より先に並べない）"""
-
-        def finding(name, level, kev=None, epss=None):
-            source = None if kev is None and epss is None else {"kev": {"listed": bool(kev)}, "epss": {"score": epss} if epss is not None else None}
-            return {"finding_id": name, "severity": {"level": level}, "source": source}
-
+        """並び順は重大度の高い順（KEV に載ったものは、引き上げた後の重大度）。同じ重大度の中では、KEV に載ったもの、EPSS の値が高いものを先にする。
+        EPSS だけでは、重大度の高い物を追い越さない"""
         findings = [
-            finding("low-kev", "low", True, 0.99), finding("medium-epss", "medium", False, 0.9), finding("unrated", "unrated"), finding("high-code", "high"),
-            finding("high-epss-low", "high", False, 0.1), finding("high-kev", "high", True, 0.05), finding("high-epss-high", "high", False, 0.8), finding("critical-code", "critical"),
-            finding("low-code", "low"), finding("high-code-2", "high"),
+            kev_finding("low-kev-used", "low", "firm", True, 0.01), kev_finding("medium-kev-guess", "medium", "tentative", True, 0.02), kev_finding("medium-epss", "medium", "firm", False, 0.9),
+            kev_finding("unrated", "unrated"), kev_finding("high-code", "high"), kev_finding("high-epss-low", "high", "firm", False, 0.1), kev_finding("high-kev-guess", "high", "tentative", True, 0.05),
+            kev_finding("high-epss-high", "high", "firm", False, 0.8), kev_finding("critical-code", "critical"), kev_finding("low-code", "low"), kev_finding("high-code-2", "high"),
         ]
-        expected = ["critical-code", "high-kev", "high-epss-high", "high-epss-low", "high-code", "high-code-2", "unrated", "medium-epss", "low-kev", "low-code"]
+        expected = ["low-kev-used", "critical-code", "high-kev-guess", "medium-kev-guess", "high-epss-high", "high-epss-low", "high-code", "high-code-2", "unrated", "medium-epss", "low-code"]
         for given in (findings, findings[::-1]):
             self.assertEqual([item["finding_id"] for item in sorted(given, key=severity.priority_key)], expected)
+
+    def test_listed_in_kev_raises_the_level(self):
+        """KEV に載った依存は、影響する機能の呼び出しまで追跡できたもの（確度が追跡済み以上）を critical、名前と版の一致だけのもの（推定）を high と
+        する。照会元の区分の方が高ければ下げない。載っていないもの・掲載を確かめられなかったものは変えない。台帳の値は変えない"""
+        rows = (
+            ("low", "firm", True, "critical"), ("medium", "confirmed", True, "critical"), ("critical", "firm", True, "critical"), ("unrated", "firm", True, "critical"),
+            ("low", "tentative", True, "high"), ("medium", "tentative", True, "high"), ("high", "tentative", True, "high"), ("critical", "tentative", True, "critical"),
+            ("unrated", "tentative", True, "high"), ("medium", "firm", False, "medium"), ("medium", "tentative", None, "medium"), ("unrated", "firm", False, "unrated"),
+        )
+        for recorded, confidence, listed, expected in rows:
+            with self.subTest(recorded=recorded, confidence=confidence, listed=listed):
+                finding = kev_finding("x", recorded, confidence, listed)
+                self.assertEqual(severity.level_of(finding), expected)
+                self.assertEqual((severity.recorded_level(finding), finding["severity"]["level"]), (recorded, recorded))
+        # 自社のコードと設定（照会元の記録が無い）・欄の欠けた指摘でも落ちない
+        self.assertEqual(severity.level_of({"severity": {"level": "high"}, "source": None}), "high")
+        self.assertIsNone(severity.level_of({}))
 
 
 if __name__ == "__main__":

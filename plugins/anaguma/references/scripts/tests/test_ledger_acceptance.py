@@ -489,6 +489,17 @@ class NonLevelAcceptance(FlowBase):
         self.assertEqual([row["finding_id"][-4:] for row in confirm["high"] + confirm["high_overflow"]], ["0005", "0001", "0002"])
         self.assertEqual([row["finding_id"][-4:] for row in confirm["lower"]], ["0003", "0004"])
 
+    def test_listed_in_kev_is_one_by_one(self):
+        """KEV に載った依存は、照会元の区分が Medium や Low でも High 以上として扱うので、まとめて採用に入れず、1 件ずつ確かめる候補にする"""
+        listed = {"kev": {"listed": True, "date_added": None, "due_date": None, "catalog_version": None}, "epss": None}
+        findings = [dict(support.make_finding(self.env, number, level="medium", confidence=confidence), source=source)
+                    for number, confidence, source in ((1, "firm", listed), (2, "tentative", listed), (3, "firm", dict(listed, kev=dict(listed["kev"], listed=False))))]
+        entries = [{"fingerprint": item["fingerprint"], "expires": "2027-06-30", "kind": "accepted"} for item in findings]
+        rows = [{"status": "unconfirmed", "severity": acceptance.severity.level_of(item), "finding_id": item["finding_id"], "entry": entry} for item, entry in zip(findings, entries)]
+        confirm = acceptance.confirm_candidates(rows)
+        self.assertEqual([row["severity"] for row in confirm["high"]], ["critical", "high"])
+        self.assertEqual([row["finding_id"][-4:] for row in confirm["lower"]], ["0003"])
+
     def test_priority_order_puts_non_levels_before_low(self):
         from ledger import severity
 

@@ -95,7 +95,7 @@ def compute(findings, reported_runs=None, period=None, tz=None):
         if (finding.get("confidence") or {}).get("level") not in DENOMINATOR_CONFIDENCE:
             excluded["tentative"] += 1
             continue
-        level = (finding.get("severity") or {}).get("level")
+        level = severity.level_of(finding)
         if level in severity.NON_LEVELS or level not in severity.ALL_LEVELS:
             excluded["unrated"] += 1
             continue

@@ -254,6 +254,15 @@ def part(text, start, *ends):
 REMEDY = {"diff": "-a\n+b\n", "root_fix": "値をプレースホルダで渡す", "mitigation": "", "regression_test": "assert bound()\n"}
 
 
+PACKAGE_TITLE = "依存 %s（npm）の既知の脆弱性"
+
+
+def npm(n, name, level, confidence="firm", **extra):
+    """依存の指摘 1 件（package-lock.json の n 行。extra は kev・epss など）"""
+    item = dict({"ecosystem": "npm", "name": name, "version": "1.0.0", "advisory": "GHSA-0000-0000-000%d" % n, "kev": False, "epss": None, "cvss": []}, **extra)
+    return {"n": n, "area": "deps", "viewpoint": "VP-INC-FW-01", "path": "package-lock.json", "line": [n, n], "level": level, "confidence": confidence, "package": item}
+
+
 class Detail(unittest.TestCase):
     def tearDown(self):
         output.configure(sanitizer=None)
@@ -382,29 +391,54 @@ class Detail(unittest.TestCase):
         self.assertIn("- 診断担当者の対応事項: 推定の指摘の確認と、確度の見直し（該当箇所 4-1。指摘 ID 1 件: Critical 1）。対応の目安: 直ちに", summary)
 
     def test_order_is_by_severity(self):
-        """優先対応事項・一覧・詳細は、重大度の高い順。KEV に載った依存も、EPSS の値が高い依存も、重大度の高いコードの指摘を追い越さない（同じ重大度の
-        中でだけ先に並べる）。KEV の掲載は、並びだけでは分からないので、一覧と、優先対応事項に入らなかった指摘の並びに書く"""
-
-        def package(n, name, level, **extra):
-            item = dict({"ecosystem": "npm", "name": name, "version": "1.0.0", "advisory": "GHSA-0000-0000-000%d" % n, "kev": False, "epss": None, "cvss": []}, **extra)
-            return {"n": n, "area": "deps", "viewpoint": "VP-INC-FW-01", "path": "package-lock.json", "line": [n, n], "level": level, "package": item}
+        """優先対応事項・一覧・詳細は、重大度の高い順で、同じ重大度の中では KEV に載ったものが先。KEV に載った依存は、影響する機能の呼び出しを追跡
+        できれば Critical、分からなければ（推定でも）High として、重大度の順に入れる。EPSS だけでは、重大度の高い指摘を追い越さない"""
 
         given = [
-            package(1, "low-kev", "low", kev=True, epss=0.97), package(2, "high-epss", "high", epss=0.9), package(3, "high-kev", "high", kev=True),
+            npm(1, "kev-used", "low", kev=True, epss=0.01), npm(2, "high-epss", "high", epss=0.9), npm(3, "kev-guess", "medium", "tentative", kev=True),
             {"n": 4, "path": "src/a.py", "level": "critical"}, {"n": 5, "path": "src/b.py", "viewpoint": XSS, "level": "high"},
-            {"n": 6, "path": "src/c.py", "viewpoint": ERRORS, "level": "medium"},
+            {"n": 6, "path": "src/c.py", "viewpoint": ERRORS, "level": "medium"}, {"n": 7, "path": "src/d.py", "viewpoint": "VP-ASW-03", "level": "critical", "confidence": "tentative"},
         ]
-        _env, summary, detail, _ids = render({"asset": "self", "findings": given})
-        package_title = "依存 %s（npm）の既知の脆弱性"
-        titles = ["SQL インジェクション", package_title % "high-kev", package_title % "high-epss", consequences.name_of(XSS), consequences.name_of(ERRORS), package_title % "low-kev"]
+        _env, summary, detail, ids = render({"asset": "self", "findings": given})
+        titles = [PACKAGE_TITLE % "kev-used", "SQL インジェクション", PACKAGE_TITLE % "kev-guess", PACKAGE_TITLE % "high-epss", consequences.name_of(XSS), consequences.name_of(ERRORS),
+                  consequences.name_of("VP-ASW-03")]
         self.assertEqual([line.split(" ", 3)[3] for line in detail.split("\n") if line.startswith("### 指摘 ") and line[7].isdigit()], [mask.inline(title) for title in titles])
         rows = [line.split(" | ") for line in part(detail, "### 指摘一覧", "### ").split("\n") if line.startswith("| **")]
-        self.assertEqual([row[2] for row in rows], ["Critical", "High", "High", "High", "Medium", "Low"])
-        self.assertEqual(["か所。KEV 掲載。対応: " in row[1] for row in rows], [False, True, False, False, False, True])
+        # KEV に載っていない推定だけの指摘は、重大度が高くても、今までどおり後ろの組に分ける
+        self.assertEqual([row[2] for row in rows], ["Critical", "Critical", "High", "High", "High", "Medium", "Critical"])
+        self.assertEqual(["か所。KEV 掲載。対応: " in row[1] for row in rows], [True, False, True, False, False, False, False])
+        groups = [line[5:] for line in part(detail, "### 指摘一覧", "### ").split("\n") if line.startswith("#### ")]
+        self.assertEqual(groups, [sections.LIST_GROUPS[0] + sections.KEV_GUESS_NOTE, sections.LIST_GROUPS[1]])
         heads = [line for line in summary.split("\n") if line[:3] in ("1. ", "2. ", "3. ")]
         self.assertEqual([title in line for title, line in zip(titles, heads)], [True, True, True])
-        self.assertIn("指摘 6「%s」（KEV 掲載。部品の更新・置き換え／余裕のあるときに／開発担当者）" % titles[5], summary)
+        self.assertIn("対応内容: 部品の更新・置き換え。対応の目安: 直ちに。担当: 開発担当者（依存関係の管理）。", heads[0])
+        self.assertIn("（該当箇所 1 か所（3-1。推定）。指摘 ID %s）。対応内容: 推定の確認。対応の目安: 直ちに。担当: 診断担当者。" % ids[2], heads[2])
         self.assertIn("並び順は重大度の高い順で、同じ重大度の中では、", detail)
+        # 優先対応事項の「推定の確認」に出した指摘は、診断担当者の対応事項に重ねない（残りの推定は、必ず出す）
+        self.assertIn("推定の指摘の確認と、確度の見直し（優先対応事項のほかに、該当箇所 7-1。指摘 ID 1 件: Critical 1）。対応の目安: 直ちに（重大度が High 以上の指摘を含むため）。", summary)
+
+    def test_reason_of_the_level_of_a_listed_package(self):
+        """KEV で重大度を引き上げたときは、照会元の区分と、引き上げた理由（呼び出しを追跡できたか、分からないか）を書く。引き上げていなければ書かない"""
+        rows = (
+            ("low", "firm", True, "- 重大度 Critical: 照会元の区分（GHSA）は Low ですが、KEV（実際に悪用された脆弱性の一覧）に掲載されていて、影響する機能を呼び出す所を、コードで追跡できたので、Critical にしています"),
+            ("medium", "tentative", True, "- 重大度 High: 照会元の区分（GHSA）は Medium ですが、KEV（実際に悪用された脆弱性の一覧）に掲載されていて、影響を受ける条件に該当するかを、確認できていないので、High にしています"),
+            ("unrated", "tentative", True, "- 重大度 High: 照会元に重大度の区分はありませんが、KEV（実際に悪用された脆弱性の一覧）に掲載されていて、影響を受ける条件に該当するかを、確認できていないので、High にしています"),
+            ("critical", "tentative", True, "- 重大度 Critical: 照会元の区分（GHSA）"), ("medium", "firm", False, "- 重大度 Medium: 照会元の区分（GHSA）"),
+        )
+        for level, confidence, listed, expected in rows:
+            with self.subTest(level=level, confidence=confidence, listed=listed):
+                detail = render({"asset": "self", "findings": [npm(1, "lib", level, confidence, kev=listed)]})[2]
+                self.assertIn("\n%s\n" % expected, detail)
+                self.assertIn("ただし、KEV（実際に悪用された脆弱性の一覧）に掲載されたものは、影響する機能を呼び出す所を確認できれば Critical、確認できていなければ High とします", detail)
+
+    def test_listed_advisory_that_is_not_confirmed_beside_another(self):
+        """1 つの部品に、追跡済みの勧告（KEV に載っていない）と、KEV に載った推定の勧告があるとき: 部品の重大度と対応の目安は High として扱い、対応
+        内容は部品の更新のまま。影響の文に、該当するかは確認できていないと書く"""
+        given = [npm(1, "lib", "medium"), dict(npm(2, "lib", "low", "tentative", kev=True), line=[1, 1])]
+        _env, summary, detail, _ids = render({"asset": "self", "findings": given})
+        self.assertIn("| 重大度 | High |", detail)
+        self.assertIn("対応内容: 部品の更新・置き換え。対応の目安: 次のリリースまで。担当: 開発担当者（依存関係の管理）。", summary)
+        self.assertIn("（KEV 掲載: 実際に悪用された報告があります。影響を受ける条件に該当するかは、まだ確認できていません）", summary)
 
     def test_nothing_is_cut_silently(self):
         """優先対応事項に入らない指摘は、数・番号・題名・対応を示す（3 件で全部に見えないように）。多ければ残りを数で示し、推定だけの物は必ず番号を出す"""
@@ -552,9 +586,10 @@ class Detail(unittest.TestCase):
         env, summary, detail, ids = render({"asset": "self", "findings": [package(1, "GHSA-9wx4-h78v-vm56", "high", kev=True), package(2, "PYSEC-2023-74", "medium")]})
         self.assertEqual((env["data"]["facts"]["groups"], env["data"]["facts"]["spots"]), (1, 1))
         self.assertIn("指摘 1「依存 requests（PyPI）の既知の脆弱性」（該当箇所 1 か所（1-1）。", summary)
-        self.assertIn("公開されている弱点（既知の脆弱性）のある部品を使い続けることになり、その弱点を突かれるおそれがあります（KEV 掲載: 実際に悪用された報告があります）", summary)
+        self.assertIn("公開されている弱点（既知の脆弱性）のある部品を使い続けることになり、その弱点を突かれるおそれがあります（KEV 掲載: 実際に悪用された報告があります。"
+                      "影響する機能を呼び出す所も、コードで確認しました）", summary)
         block = part(detail, "##### 1-1 requirements.txt（3 行）の requests 2.0.0", "##### 1-2", "## 5")
-        self.assertIn("| %s | GHSA-9wx4-h78v-vm56 | High |" % ids[0], block)
+        self.assertIn("| %s | GHSA-9wx4-h78v-vm56 | Critical |" % ids[0], block)
         self.assertIn("| %s | PYSEC-2023-74 | Medium |" % ids[1], block)
         self.assertIn("- 勧告: GHSA-9wx4-h78v-vm56 https://github.com/advisories/GHSA-9wx4-h78v-vm56", block)
         self.assertIn("- 勧告: PYSEC-2023-74 https://osv.dev/vulnerability/PYSEC-2023-74", block)
