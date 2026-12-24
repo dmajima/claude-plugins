@@ -4,8 +4,11 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
+import { amend } from '../../plugins/investigation/references/scripts/ledger/amend.mjs'
+import { pinOf } from '../../plugins/investigation/references/scripts/ledger/level.mjs'
 import { cover, isMixture, knownSecrets, mask, secretsIn, valuesIn, veilPatch, veilRows } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
 import { openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
+import { READING } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
 import { sandbox } from '../wave0/sandbox.mjs'
 import { commit, handOn, open, project, put, result, run } from './helper.mjs'
 
@@ -13,8 +16,8 @@ const strong = ['Zk4m', 'Q8tR2wXc'].join(''), second = ['Kd7L', 'm2Qp9RsT4'].joi
 const Q = { id: 'Q1', type: 'explain', text: 'q' }, notes = more => ({ title: 't', request: 'r', questions: [Q], ...more }), quote = (id, path, lines, expect) => ({ id, path, lines, expect, fact: 'f' })
 const everything = t => { const ledger = t.ledger(); return JSON.stringify(ledger) + (ledger.hits ? readFileSync(join(t.dir, ledger.hits), 'utf8') : '') }
 // Remember line `n` of a text, and see what is hidden in another one from then on.
-function after(path, text, n = 0) {
-  const memory = openMemory(), rangesOf = tied => veilRows(text, { path, tied }).ranges[n]
+function after(path, text, n = 0, { people = false } = {}) {
+  const memory = openMemory(), rangesOf = tied => veilRows(text, { path, tied, people }).ranges[n]
   memory.learn(path, text.split('\n')[n], rangesOf(false), rangesOf(true))
   return other => cover(other, memory.spans(other))
 }
@@ -26,8 +29,8 @@ describe('what is known from then on', () => {
   test('a value tells by itself how much it says', () => {
     const word = (...parts) => parts.join(''), table = {
       strong: [strong, strong + '!', low, 'Ab1Cd2Ef', word('Zk0-9', 'mQ8tR2w'), word('qwrtzp', 'sdfghjklmn'), '8f14e45fceea167a', word('Zk4mQ8/', 'tR2wXcLm9='), '/' + strong, word('Qwrtz2', 'Bcdfghkl9'), 'P@ssw0rd!', 'abcd1234', 'keyboard-cat-9x', 'Summer2026', word('!QAZ', '2wsx')],
-      weak: ['ab12cd', 'Ab1Cd2E', 'a1b2c', 'x9k2', word('eztfkl', 'qcskaces'), word('1a^', '&*(9'), word('planet', '-summer-', 'stone'), word('diQw', 'kkRc'), word('vjtg', 'hhxg'), word('VJTG', 'HHXGQ'), '62787528', word('Maple', '@', 'Garden'), 'hanako.suzuki@example.com', 'hanako77@example.com', 'a@b.cc', 'sunflower!', 'open sesame now', '12345678', 'monkey-river-stone'],
-      none: ['admin1', 'db01', 'maplecloud', 'administrator', 'Password' + '1', 'Uint8Array', 'Utf8JsonReader', 'must be at least 8 characters', 'please enter your name', 'sunflower', 'Shipping', 'MAINTENANCE', 'ab-cd', 'ab_cd-e', '1234567', 'vjtghhx', 'user' + 'Password', 'my sec' + 'ret key', 'work.sec' + 'ret', 'A-Za-z0-9', '[A-Za-z0-9+/=]+', '(?i)(' + P, '[^,;]{8,}x1', '\\bfoo\\s1ab', '[Ii][Dd]_x1', '0123456789abcdef', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', '-----BEGIN', '-----END RSA PRIVATE' + ' KEY-----', 'Math.random().toString(36)', '//example.com/mcp/v1', 'https://api.example.com/v1/orders-2', 'hooks.example.com/T0/B1x', '$HOME/keys/app-1', 'C:\\\\keys\\\\app-1.pem', '/etc/app/key-1.pem', 'keys/Prod2024Key1.pfx', '/app/keys/main', 'reset-pass' + 'word', 'development-key']
+      weak: ['ab12cd', 'Ab1Cd2E', 'a1b2c', 'x9k2', word('eztfkl', 'qcskaces'), word('1a^', '&*(9'), word('planet', '-summer-', 'stone'), word('diQw', 'kkRc'), word('vjtg', 'hhxg'), word('VJTG', 'HHXGQ'), '62787528', word('Maple', '@', 'Garden'), 'hanako.suzuki@example.com', 'hanako77@example.com', 'a@b.cc', 'sunflower!', 'open sesame now', word('correct horse ', 'battery staple'), '12345678', 'monkey-river-stone'],
+      none: ['a1b', 'admin1', 'db01', 'maplecloud', 'administrator', 'Password' + '1', 'Uint8Array', 'Utf8JsonReader', 'must be at least 8 characters', 'please enter your name', 'sunflower', 'Shipping', 'MAINTENANCE', 'ab-cd', 'ab_cd-e', '1234567', 'vjtghhx', 'user' + 'Password', 'my sec' + 'ret key', 'work.sec' + 'ret', 'A-Za-z0-9', '[A-Za-z0-9+/=]+', '(?i)(' + P, '[^,;]{8,}x1', '\\bfoo\\s1ab', '[Ii][Dd]_x1', '0123456789abcdef', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', '-----BEGIN', '-----END RSA PRIVATE' + ' KEY-----', 'Math.random().toString(36)', '//example.com/mcp/v1', 'https://api.example.com/v1/orders-2', 'hooks.example.com/T0/B1x', '$HOME/keys/app-1', 'C:\\\\keys\\\\app-1.pem', '/etc/app/key-1.pem', 'keys/Prod2024Key1.pfx', '/app/keys/main', 'reset-pass' + 'word', 'development-key']
     }
     for (const [wanted, values] of Object.entries(table)) assert.deepEqual(values.filter(value => strength(value) !== wanted).map(value => value + ' ' + strength(value)), [], wanted)
   })
@@ -88,10 +91,10 @@ describe('what is known from then on', () => {
   })
 
   test('neither the beginning of a call nor the names of cookies are values', () => {
-    assert.equal(after('app.min.js', `o.setPassword=function(e,p){e.${P}="";return p}`)('on("click", function(e) {'), 'on("click", function(e) {'); assert.equal(after('a.yml', `${P}: ${strong}(x,y`)(`go ${strong}(x,y now`), 'go **** now')
+    assert.equal(after('app.min.js', `x=s.replace(/"/g,"");y=/"/g;o.setPassword=function(e,p){e.${P}="";return p}`)('on("click", function(e) {'), 'on("click", function(e) {'); assert.equal(after('a.yml', `${P}: ${strong}(x,y`)(`go ${strong}(x,y now`), 'go **** now')
     // In a packed program pieces of the code stand where a value could stand. In a line that somebody wrote they are values.
     const packed = row => `${'a.b(1);'.repeat(200)}${row};${'c.d(2);'.repeat(20)}`; for (const piece of ['{serializedName:', 'before{content:', 'Math.log1p']) assert.equal(after('a.txt', packed(`x.${P}=${piece}`))(`go ${piece} serializedName now`), `go ${piece} serializedName now`); assert.equal(after('a.txt', packed(`x.${P}=${strong}`))(`go ${strong} now`), 'go **** now'); assert.equal(after('a.yml', `${P}: maple(rain-42`)('go maple(rain-42 now'), 'go **** now')
-    const cookies = after('a.txt', `Cookie: theme=dark; sid=${strong}; lang=ja-JP`), set = after('a.log', `Set-Cookie: sid=${strong}; Path=/shop; HttpOnly; SameSite=Lax`); for (const shown of [cookies, set]) assert.equal(shown(`document.cookie = "theme=dark"; HttpOnly SameSite=Lax ${strong}`), 'document.cookie = "theme=dark"; HttpOnly SameSite=Lax ****')
+    const cookies = after('a.txt', `Cookie: theme=dark; sid=${strong}; lang=ja-JP`), set = after('a.log', `Set-Cookie: sid=${strong}; Path=/shop; HttpOnly; SameSite=Lax`); for (const shown of [cookies, set, after('a.log', `GET / Cookie: theme=dark-mode; sid=${strong}; lang=ja-JP`, 0, { people: true }), after('a.log', `Set-Cookie: sid=${strong}; Path=/shop-front; HttpOnly; SameSite=Lax-strict`, 0, { people: true })]) assert.equal(shown(`document.cookie = "theme=dark"; HttpOnly SameSite=Lax ${strong}`), 'document.cookie = "theme=dark"; HttpOnly SameSite=Lax ****')
   })
 
   test('of the settings, a value that nobody writes by hand counts under any name, and a key goes on over several lines', () => {
@@ -109,6 +112,8 @@ describe('what is known from then on', () => {
     const forms = v => [`${P}: ${v}`, `${P}: ${v}, user: app`, `"${P}": "${v}",`, `const ${P} = "${v}"`, `DB_${U}=${v}`, `<${P}>${v}</${P}>`, `# ${P}: ${v}`, `* ${P}: **${v}**`, `| ${P} | ${v} |`, `| ${P} | **${v}** |`, `パスワードは ${v} です`, `mysql -u root -p${v} shop`, `<add key="${P}" value="${v}" />`, `'${P}' => '${v}',`, `Server=db;Uid=a;Pwd=${v};`, `postgres://app:${v}@db/shop`, `$p = getenv('DB_${U}') ?: '${v}';`, `The ${P} is "${v}".`, `INSERT INTO users (name, ${P}) VALUES ('bob', '${v}');`, `**Password:** ${v}`, `requirepass ${v}`, `user admin ${P} ${v}`, `ID/PW: admin/${v}`, `Authorization: Bearer ${v}`, `api_${T}: ${v} # since May`]
     let hidden = 0
     for (const path of ['a.yml', 'a.md', 'a.txt', 'a.conf', 'a.log', 'a.xml']) for (const v of values) for (const [n, row] of forms(v).entries()) {
+      // Words behind the name of a token are the name of something more often than a secret.
+      if (v === values[0] && row.startsWith('api_')) continue
       const patch = `@@ -6,1 +6,1 @@ ${row}\n-  - a\n+  - b`, before = ['top', row, '  1', '  2', '  3', '  - a'].join('\n'), change = `@@ -1,2 +1,3 @@\n x\n+${row}\n y`
       for (const [role, veil] of [['file', tied => veilRows(row, { path, tied })], ['log', tied => veilRows(row, { path, tied, people: true })], ['added', tied => veilPatch(change, { path, tied, after: `x\n${row}\ny` })], ...(/^\w/.test(row) ? [['heading', tied => veilPatch(patch, { path, tied, before })]] : [])]) {
         const all = veil(false), { ranges } = veil(true), memory = openMemory(); if (all.shown.join('\n').includes(v)) continue
@@ -129,6 +134,23 @@ describe('what is known from then on', () => {
     const started = Date.now(); for (const path of ['a.txt', 'a.yml']) assert.equal(mask(`${P}=`.repeat(15000) + strong, { path }), `${P}=****`)
     assert.ok(Date.now() - started < 5000)
   })
+})
+
+test('a ledger loses such a value wherever it stands as text, also a piece of it at the end of a long line', () => {
+  const memory = openMemory(), unit = READING + ':u', evidence = (id, excerpt, more) => ({ id, kind: 'file', path: `src/${strong}.js`, unit, copies: 1, excerpt, fact: 'f', ...more }), hit = (line, text, more) => ({ q: 'Q1', path: 'a', line, file: READING + ':f', text, by: ['S1'], ...more })
+  const [first, last] = [strong.slice(0, 5), strong.slice(-5)], ledger = { rules: 8, title: `Why ${strong}`, request: 'r', origin: `by ${strong}`, questions: [{ id: 'Q1', type: 'explain', text: `q ${strong}`, public: [strong], checks: [{ id: 'K1', text: strong }] }], claims: [{ id: 'C1', q: 'Q1', text: `It is ${strong}`, supports: ['E1'] }, { id: 'C2', q: 'Q1', text: 'It runs', supports: ['E2'] }], gaps: [], next: [{ text: `Ask ${strong}` }], reviews: [], briefs: [],
+    scans: [{ id: 'S1', q: 'Q1', find: strong }, { id: 'S2', q: 'Q1', find: 'run' }], evidence: [evidence('E1', `go ${strong}`), evidence('E2', `…${last} run ${first}…`, { cut: true }), evidence('E3', `${last} run ${first}`), evidence('E4', `…${strong.slice(-3)} run ${strong.slice(0, 3)}…`, { cut: true }), evidence('E5', `**** ${strong}`, { copies: 2 }), evidence('E6', 'nothing')] }
+  const hits = [hit(1, `run ${strong}`, { label: `l ${strong}`, as: 'in' }), hit(2, `…${last} x ${first}…`, { mark: 'm' }), hit(3, `${last} x ${first}`), hit(4, `**** ${strong}`), hit(5, 'plain')]
+  const pinned = id => pinOf(ledger.claims.find(claim => claim.id === id), ledger, hits); ledger.briefs = [{ id: 'B1', for: 'claim-refuter', targets: { C1: pinned('C1'), C2: 'another one', C9: 'gone' } }]
+  const places = text => { const found = []; for (let at = text.indexOf(strong); at >= 0; at = text.indexOf(strong, at + 1)) found.push([at, at + strong.length]); return found }
+  assert.deepEqual(amend({ ledger, hits, memory }, places, [strong]).toSorted(), ['C1', 'E1', 'E2', 'E5', 'K1', 'Q1', 'S1', 'next', 'origin', 'title'])
+  assert.deepEqual(ledger.evidence.map(e => e.excerpt), ['go ****', '…**** run ****…', `${last} run ${first}`, `…${strong.slice(-3)} run ${strong.slice(0, 3)}…`, '**** ****', 'nothing']); assert.deepEqual(hits.map(({ text }) => text), ['run ****', '…**** x ****…', `${last} x ${first}`, '**** ****', 'plain'])
+  assert.deepEqual([ledger.title, ledger.request, ledger.origin, ledger.questions[0].text, ledger.questions[0].checks[0].text, ledger.claims[0].text, ledger.next[0].text, hits[0].label], ['Why ****', 'r', 'by ****', 'q ****', '****', 'It is ****', 'Ask ****', 'l ****'])
+  // Names and what the user gives to everybody stay. A search without its words cannot be run again.
+  assert.deepEqual([ledger.questions[0].public, ledger.evidence[0].path, ledger.scans[0], ledger.scans[1].find], [[strong], `src/${strong}.js`, { id: 'S1', q: 'Q1', find: '****', lost: true }, 'run'])
+  // Only what was readable in full until now can be sealed, and an approval goes on for the same words.
+  assert.deepEqual(ledger.evidence.map(e => e.seals), [{ lines: memory.seal(`go ${strong}`), only: true }, undefined, undefined, undefined, { lines: memory.seal(`**** ${strong}`) }, undefined]); assert.deepEqual(hits.map(one => one.seal), [memory.seal(`run ${strong}`), undefined, undefined, memory.seal(`**** ${strong}`), undefined])
+  assert.deepEqual(ledger.briefs[0].targets, { C1: pinned('C1'), C2: 'another one', C9: 'gone' }); assert.deepEqual(amend({ ledger, hits, memory }, places, [strong]), [])
 })
 
 describe('what turns out to be a secret after it was recorded', { concurrency: 6 }, () => {

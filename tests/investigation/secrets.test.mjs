@@ -47,12 +47,22 @@ test('a value in quotation marks goes on to the same mark, and one of YAML to a 
 
 test('an entry of a list is no heading of a table', () => {
   leaves([['main.tf', 'ignore_changes = [\n  @P@,\n  engine_version,\n  allocated_storage,\n]'], ['a.sql', 'select\n  id,\n  @P@,\n  created_at,\n  updated_at\nfrom users'], ['a.txt', '@P@,\nengine_version,\n']]); hides([['a.csv', 'name,@P@\nbob,@V@\n'], ['a.csv', '@P@,name\n@V@,bob\n']])
+  // Neither is a sentence with commas in it.
+  leaves([['a.txt', 'The @P@, as the user has given it, is checked\nfirst, second, third']]); assert.equal(mask(`| ${P} | opensesame |`, { path: 'a.log', people: true }), `| ${P} | **** |`)
 })
 
 test('a manual that somebody handed over is read like one of the repository, and the lines of a log are not', () => {
   const rows = [['ops.md', '| 項目 | 値 | 備考 |\n| --- | --- | --- |\n| 管理者パスワード | @V@ | 本番 |\n'], ['ops.md', '**Password:** @V@\n'], ['ops.md', '**API Key** (staging): @V@\n'], ['ops.md', '```yaml\n- name: DB_@PP@\n  value: @V@\n```\n'], ['app.yml', '@P@: |\n  @V@\n', '@P@: |\n@V@\n'], ['page.html', '<b>Password:</b> @V@\n']]
   hides(rows, { made: true, people: true }); hides([...rows, ['page.html', '<pre>@P@=@V@</pre>\n']], { made: true })
   for (const path of ['app.log', 'app.txt', 'catalina.out', 'app.log.1', 'access']) assert.match(mask(`${P}: must be changed by bob`, { path, people: true }), / be changed by bob$/, path)
+})
+
+test('lists of passwords, memos and requests hide every value, and a table of types hides none', () => {
+  const [a, b] = [V, j('open', 'sesame')]
+  for (const [path, before, after] of [['a.yml', '@P@s: [X, Y]', '@P@s: [****, ****]'], ['a.yml', 'admin_@P@s:\n  - X\n  - "Y"\n  - name: Z', 'admin_@P@s:\n  - ****\n  - "****"\n  - name: Z'], ['a.js', 'const @P@s = ["X", \'Y\', other, get("z")]', 'const @P@s = ["****", \'****\', other, get("z")]'], ['a.md', '| @P@ |\n|---|\n| X |\n| Y |', '| @P@ |\n|---|\n| **** |\n| **** |'],
+    ['memo.txt', 'ユーザー名　admin\nパスワード　X\n・パスワード　Y', 'ユーザー名　admin\nパスワード　****\n・パスワード　****'], ['memo.txt', 'DB_USER\tadmin\nDB_@PP@\tX\n@P@\tY', 'DB_USER\tadmin\nDB_@PP@\t****\n@P@\t****']]) for (const [x, y] of [[a, b], [b, a]]) assert.equal(mask(fill(before, '').replace('X', () => x).replace('Y', () => y), { path }), fill(after, ''), before)
+  for (const [path, row, shown] of [['a.sh', `curl -H "Authorization: Bearer ab12cd7" https://x.example/`, 'curl -H "Authorization: Bearer ****" https://x.example/'], ['a.js', "fetch(u, { headers: { 'Authorization': 'Token 62787528974' } })", "fetch(u, { headers: { 'Authorization': 'Token ****' } })"]]) assert.equal(mask(row, { path }), shown)
+  leaves([['a.md', '| Parameter | Type |\n| --- | --- |\n| @P@ | SecureString |\n| @T@ | Uint8Array |'], ['a.md', '| 列 | 型 | 必須 |\n|---|---|---|\n| @P@ | VARCHAR2(255) | YES |'], ['a.py', '@S@s = (variables.get(name, "") for name in SECRETS)'], ['a.py', '@S@s = [item for item, compiled in found]'], ['a.sh', 'curl -H "Authorization: Bearer $TOKEN" https://x.example/'], ['a.js', 'headers.Authorization = `Bearer ${token}`'], ['a.yml', '@T@s: [read, write]'], ['a.txt', 'パスワード string\nパスワード VARCHAR(20)']])
 })
 
 test('notes about a login hide the word that they give away', () => {
