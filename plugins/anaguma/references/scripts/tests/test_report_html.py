@@ -332,6 +332,16 @@ class Behaviour(HtmlCase):
         self.assertIn(".print-toc { display: block;", rules)
         self.assertIn(".print-toc { display: none; }", self.style[: self.style.index("@media print")])
 
+    def test_print_keeps_headings_with_their_content(self):
+        """印刷で、見出しだけがページの終わりに残らない（一覧の組の見出しの行を含む）。表の行は途中で切らない"""
+        rules = self.style[self.style.index("@media print") :]
+        for name, selectors in (("break-after", ("h3", "h4", ".finding > header", ".spot > summary", ".index tr.group")), ("break-inside", ("tr", ".first > li"))):
+            listed = re.search(r"\n  ([^{}\n]+) \{ %s: avoid; \}" % name, rules).group(1).split(", ")
+            for selector in selectors:
+                with self.subTest(rule=name, selector=selector):
+                    self.assertIn(selector, listed)
+        self.assertIn('<tr class="group">', self.render({"asset": "self", "findings": MIXED})[1])
+
 
 class Summary(HtmlCase):
     """総括（対応が必要な指摘の数・重大度の札・該当箇所の図・優先対応事項・留意事項）と、診断範囲の図"""

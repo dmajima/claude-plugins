@@ -451,7 +451,7 @@ dl.do dd { font-weight: 600; }
   .section { margin-top: 3rem; }
   #summary, #index, #details, #coverage, #appendix { margin-top: 0; break-before: page; }
   .finding { margin-top: 2.5rem; padding-left: 1.25rem; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-  h2, h3, h4, h5, .finding > header, .spot > summary, .owner, .cap, figcaption { break-after: avoid; }
+  h2, h3, h4, h5, .finding > header, .spot > summary, .owner, .cap, figcaption, .index tr.group { break-after: avoid; }
   tr, .pairs > div, .first > li, .meta > div, .share, .brief, .levels, .legend { break-inside: avoid; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   pre code { width: auto; }
