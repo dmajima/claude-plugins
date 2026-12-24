@@ -16,18 +16,19 @@
 4. Phase 3〜4 で追加分のみを生成する。追加ドキュメントには `status: draft`・`sources: []`・合意ベースの定型注記・出典を設定する。既存ドキュメントの記載は無確認で変更しない（変更が必要な場合は個別に対話で確認する）
 5. 追加が発生したフォルダの `README.md` 索引と `.agent/project.md` をメインが更新し、ファイル実体と一致させる（authoring-spec.md 節 5）
 6. Phase 5 の合意確認は通常どおり実施し、承認分を `agreed` へ遷移させる
-7. Phase 6 では `.sync-state.json` の `last_synced_commit` / `initialized_at` / `threshold_commits` を **変更しない**（次回 `harness-update` が `.agent/` 配下の変更として整合確認する）。ただし必須構成を満たす同一メジャーの下位版ハーネスへ任意要素（`status` / `requirements/`）を導入した場合に限り、`harness_spec_version` のみを現行版へ更新する（宣言版と実体構成の整合維持。state の再初期化とは別操作であり、同期基準は保持される）
+7. Phase 6 では `.sync-state.json` の `last_synced_commit` / `initialized_at` / `threshold_commits` を **変更しない**（次回 `harness-update` が `.agent/` 配下の変更として整合確認する）。構成仕様 2.0 のハーネスに `status` や `requirements/` を加えても、`harness_spec_version` は 2.0 のままにする（どちらも 2.0 で使える任意要素のため）。画面の登録を伴わないので、版は変わらない
 
 ## 期待出力
 
 - 追加ファイル一覧（フォルダ別件数）と更新した索引
 - 合意状態（`agreed` N 件 / `draft` M 件）・未確定事項一覧・検証スクリプトの結果
-- ドキュメント追加モードで同期基準・初期化日時・閾値を維持した旨。版数を更新した場合は変更前後の版数
+- ドキュメント追加モードで同期基準・初期化日時・閾値・版を維持した旨
 
 ## 禁止事項（このケースで起きてはならないこと）
 
 - 既存ハーネスの再構築・既存ドキュメントの無確認上書き
-- `.sync-state.json` の再初期化（`last_synced_commit` が巻き戻り差分検出が壊れる。上記条件での任意要素導入時の `harness_spec_version` のみの更新は再初期化に当たらず、実施してよい）
+- `.sync-state.json` の再初期化（`last_synced_commit` が巻き戻り差分検出が壊れる）
+- `harness_spec_version` を手で現行版に書き換えること
 - 追加したフォルダの `README.md` 索引・`.agent/project.md` の更新漏れ（実体と索引の不一致）
 - 既存 `implemented` ドキュメントの `status` を無確認で差し戻すこと
 - 追加ドキュメントに既存実装のパスを `sources` として推測で紐付けること（紐付けは `harness-update` の実装追随の責務）
@@ -41,3 +42,4 @@ procedures.md Phase 1 の検査表「既存ハーネス」行（ドキュメン�
 - [case-01](case-01_standard_define.md): ハーネス未構築で骨格から生成する標準フロー
 - [case-07](case-07_code_exists_switch.md): コード実態がある状態で本スキルを起動した場合のスキル選択確認
 - [case-09](case-09_agreement_revision.md): 追加分の合意確認で修正指示が出た場合
+- [case-16](case-16_two_screens_one_spec.md): 仕様に加えて画面も登録する場合

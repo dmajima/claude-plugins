@@ -10,3 +10,6 @@
 | [case-02](case-02_resume.md) | 引き継ぎと競合 |
 | [case-03_start_task.md](case-03_start_task.md) | 新規作業の開始 |
 | [case-04_legacy_preview.md](case-04_legacy_preview.md) | 旧配置の診断 |
+| [case-05_screens_check.md](case-05_screens_check.md) | 登録した画面の状態の確認（読み取り専用。作業 ID・ブラウザ不要） |
+| [case-06_no_screens.md](case-06_no_screens.md) | 画面を登録していない案件での確認（何も作らない） |
+| [case-07_screens_broken.md](case-07_screens_broken.md) | 画面の台帳が壊れている案件での確認（修復はしない） |
