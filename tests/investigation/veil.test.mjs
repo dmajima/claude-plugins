@@ -70,8 +70,8 @@ test('the file keeps fingerprints only, which say nothing without their key', ()
 
 test('many known words are looked for at once, the weak ones only where they stand alone', () => {
   for (const more of [0, 30]) {
-    const words = new Map([...Array.from({ length: more }, (_, i) => [`other${i}word`, i % 2 === 0]), ['maple-rain', true], ['k3y7', false], ['k3y7m2q9', false]]), of = text => placesOf(words, text).map(place => text.slice(...place))
-    assert.deepEqual([of('go maple-rain now'), of('go maple-rains'), of('xmaple-rain'), of('"maple-rain"'), of('xk3y7s'), of('')], [['maple-rain'], [], [], ['maple-rain'], ['k3y7'], []]); assert.ok(of('xk3y7m2q9s').includes('k3y7m2q9')); assert.equal(cover('xk3y7m2q9s', placesOf(words, 'xk3y7m2q9s')), 'x****s')
+    const words = new Map([...Array.from({ length: more }, (_, i) => [`other${i}word`, i % 2 === 0]), ['maple-rain', true], ['k3y7', false], ['k3y7m2q9', false], ['elm-7x', true], ['elm', false]]), of = text => placesOf(words, text).map(place => text.slice(...place))
+    assert.deepEqual([of('go maple-rain now'), of('go maple-rains'), of('xmaple-rain'), of('"maple-rain"'), of('xk3y7s'), of('')], [['maple-rain'], [], [], ['maple-rain'], ['k3y7'], []]); assert.ok(of('xk3y7m2q9s').includes('k3y7m2q9')); assert.deepEqual([of('elm-7xs'), of('elm-7x').includes('elm-7x')], [['elm'], true]); assert.equal(cover('xk3y7m2q9s', placesOf(words, 'xk3y7m2q9s')), 'x****s')
   }
   // Signs at the ends part a word from what stands beside it.
   assert.deepEqual([isApart('a-b-c', 1, 4), isApart('ab-c', 1, 4), isApart('a-bc', 1, 3), isApart('ab', 0, 2)], [true, false, false, true])

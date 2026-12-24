@@ -31,7 +31,7 @@ const assigned = rule(NAME + R`=(?=(?<value>(?!\$\()[^\s"'\x60,;&|<>()]+))`), he
 // "パスワード": "…", **パスワード**: …, 【パスワード】…
 const named = rule(SPOKEN + R`["'\x60*_」』】\])）]{0,4}\s*(?:[:：=＝]|(?<=】))\s*[*_]{0,3}\s*["'\x60「『]?(?<value>[!-~]{4,200}?)(?=["'\x60」』\s]|[^!-~]|$)`)
 const lines = [
-  rule(R`^[ \t]*(?:[-+][ \t]*)?(?:(?:export|set|setx|env|arg|local|readonly|declare)[ \t]+)?["']?(?<name>[\w.$@-]{1,200})["']?[ \t]*[:?+]?[:=：＝][ \t]*(?<value>[^\s"'#;](?:(?![ \t]+(?:[#;]|[^\x00-\x7f])|["'][,;]?[ \t]*$)[^\r\n])*)`, 'dgim')
+  rule(R`^[ \t]*(?:[-+][ \t]*)?(?:(?:export|set|setx|env|arg|local|readonly|declare)[ \t]+)?["']?(?<name>[\w.$@-]{1,200})["']?[ \t]*[:?+]?(?:=>|[:=：＝](?!>))[ \t]*(?<value>[^\s"'#;](?:(?![ \t]+(?:[#;]|[^\x00-\x7f])|["'][,;]?[ \t]*$)[^\r\n])*)`, 'dgim')
 ]
 const plain = [
   /^[ \t]*(?:SetEnv|setenv|env|export|setx?|fastcgi_param|uwsgi_param|proxy_set_header|add_header|RequestHeader[ \t]+set)[ \t]+["']?(?<name>[\w.-]{1,200})["']?[ \t]+["']?(?<value>[^\s"';=][^\s"';]*)/dgim,
@@ -41,7 +41,7 @@ const plain = [
   /(?<![\w-])name["']?\s*:\s*["']?(?<name>[\w.-]{1,200})["']?[ \t]*,?\s*["']?value["']?\s*:[ \t]*(?<value>[^\s#"'][^\r\n#]*)/dgi, /(?<![\w-])value["']?\s*:[ \t]*(?<value>[^\s#"'][^\r\n#]*?)[ \t]*\r?\n\s*["']?name["']?\s*:\s*["']?(?<name>[\w.-]{1,200})/dgi
 ]
 // "password …" alone on its line, as in the settings of many servers, and "password: …" with one word up to the end of the line
-const spaced = [/^[ \t]*(?<name>[\w.-]{1,200})[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)[ \t]*;?[ \t]*(?:#[^\r\n]*)?$/dgim, /^(?:[^#;"'\r\n]*[ \t])?(?<name>[\w.-]{0,60}passw(?:or)?d)[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)/dgim], ending = rule(R`(?<![\w.$@/-])(?<name>[\w.$@-]{1,200})[ \t]*[:=](?![-=+?])[ \t]*(?=(?<value>(?:(?![;,&][\w .-]{1,40}[=:])[^\s"'\x60<>」』）】。、])+)[ \t]*(?:$|[;,&」』）】。、]))`, 'dgim')
+const spaced = [/^[ \t]*(?<name>[\w.-]{1,200})[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)[ \t]*;?[ \t]*(?:#[^\r\n]*)?$/dgim, /^(?:[^#;"'\r\n]*[ \t])?(?<name>[\w.-]{0,60}passw(?:or)?d)[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)/dgim], ending = rule(R`(?<![\w.$@/-])(?<name>[\w.$@-]{1,200})[ \t]*(?:=>|[:=](?![-=+?>]))[ \t]*(?=(?<value>(?:(?![;,&][\w .-]{1,40}[=:])[^\s"'\x60<>」』）】。、])+)[ \t]*(?:$|[;,&」』）】。、]))`, 'dgim')
 const reported = rule(NAME + R`\s*[:=：＝]\s*(?<value>[^\s"',;&]+)`), encoded = rule(R`(?<![\w.$-])(?<name>[\w.-]{1,200})%3D(?<value>[^\s%&"']+)`)
 // ---- In sentences. "The password is wrong" and 「パスワードは必須です」 tell nothing. Where a sentence can only mean the value, any word is one. Elsewhere it must look generated.
 // "cannot pass it to …"
@@ -115,18 +115,18 @@ export function finder(words) {
   const heads = new Map()
   for (const word of words.keys()) { const head = word.slice(0, 2); heads.set(head, (heads.get(head) ?? new Set()).add(word.length)) }
   for (const [head, sizes] of heads) heads.set(head, [...sizes].sort((a, b) => b - a))
-  return (line, at) => { for (const size of heads.get(line.slice(at, at + 2)) ?? []) { const word = line.slice(at, at + size); if (words.has(word)) return word } }
+  return (line, at, fits = () => true) => { for (const size of heads.get(line.slice(at, at + 2)) ?? []) { const word = line.slice(at, at + size); if (words.has(word) && fits(word, at)) return word } }
 }
 const finders = new WeakMap()
 // Does this part stand as a word of its own?
 export const isApart = (text, from, to) => !(/\w/.test(text[from - 1] ?? '') && /\w/.test(text[from])) && !(/\w/.test(text[to] ?? '') && /\w/.test(text[to - 1]))
 // Where these values stand in a text, as [from, to]. In a Map, those that count only as words of their own are marked with true.
 export function placesOf(values, text) {
-  const found = [], isMap = values instanceof Map, list = isMap ? [...values.keys()] : values, put = (value, at) => { if (!isMap || !values.get(value) || isApart(text, at, at + value.length)) found.push([at, at + value.length]) }
-  if (list.length < 20) { for (const value of list) for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + value.length)) put(value, at); return found }
-  if (!finders.has(values)) finders.set(values, finder(isMap ? values : new Map(list.map(value => [value, true]))))
+  const words = values instanceof Map ? values : new Map(values.map(value => [value, false])), fits = (value, at) => !words.get(value) || isApart(text, at, at + value.length), found = []
+  if (words.size < 20) { for (const value of words.keys()) for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + value.length)) if (fits(value, at)) found.push([at, at + value.length]); return found }
+  if (!finders.has(values)) finders.set(values, finder(words))
   const find = finders.get(values)
-  for (let at = 0; at < text.length;) { const value = find(text, at); if (value) put(value, at); at += value?.length ?? 1 }
+  for (let at = 0; at < text.length;) { const value = find(text, at, fits); if (value) found.push([at, at + value.length]); at += value?.length ?? 1 }
   return found
 }
 
@@ -157,7 +157,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
 
   const rows = text.split('\n'), starts = [0]
   for (const row of rows) starts.push(starts.at(-1) + row.length + 1)
-  const { fenced, coded } = kind === 'prose' ? fences(rows) : {}, talks = /(?:^|\/)[^./]+$|\.(?:txt|text|log|out|eml|x?html?)$/i.test(path), silent = kind === 'code' && keyword.test(text) ? commentsIn(path, rows) : null
+  const { fenced, coded } = kind === 'prose' ? fences(rows) : {}, talks = ['settings', 'markup'].includes(kind) || /\.x?html?$/i.test(path), silent = kind === 'code' && keyword.test(text) ? commentsIn(path, rows) : null
   for (const [from, to] of regions(rows, fenced)) {
     const part = rows.slice(from, to).join('\n'), at = starts[from], open = ['settings', 'shell', 'open'].includes(kind) || fenced?.has(from)
     run(beside, part, at); run([named], part, at, { whole: true }); inTags(part, at, add, { page: kind === 'code', soft: loose })
@@ -178,8 +178,9 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
       const written = kind === 'prose' && !fenced.has(i) && !coded.has(i), said = written || kind === 'open' || kind === 'data' ? null : remark.exec(rows[i]) ?? (silent?.has(i) ? /(?<said>\S.*)$/d.exec(rows[i]) : null)
       if (written) inSentence(rows[i], starts[i], add)
       else if (kind === 'settings') inSentence(rows[i], starts[i], add, { code: true })
-      // Between "```" stand tables and notes as well.
-      if (written || fenced?.has(i)) { inCells(rows, i, starts[i], add); words(rows[i], starts[i]) }
+      // Tables and notes stand between "```" and in plain texts as well.
+      if (written || fenced?.has(i) || kind === 'settings') inCells(rows, i, starts[i], add)
+      if (written || fenced?.has(i)) words(rows[i], starts[i])
       // On a page, the words between its tags
       else if (talks && !people) for (const { 0: part, index } of rows[i].matchAll(/[^<>]+(?=<|$)/g)) words(part, starts[i] + index)
       if (said) { inSentence(said.groups.said, starts[i] + said.indices.groups.said[0], add, { code: true }); words(said.groups.said, starts[i] + said.indices.groups.said[0]) }

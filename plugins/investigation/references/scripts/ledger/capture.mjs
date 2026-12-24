@@ -85,14 +85,12 @@ function fromCommit(spec, repo, { known, memory }) {
   }
   const path = cleanPath(inside(repo.root, spec.path))
   need(!isSecretFile(path), 'files that hold secrets are neither quoted nor searched: ' + path)
-  const change = changeOf(repo, commit, path, spec.encoding), hide = tied => veilPatch(change.text, { ...change, known, tied }), shown = hide(false).shown.slice(0, change.lines.length)
+  const change = changeOf(repo, commit, path, spec.encoding), hide = tied => veilPatch(change.text, { ...change, known, tied }), veiled = hide(false), shown = veiled.shown.slice(0, change.lines.length)
   // The words may be written as they are shown, with stars.
   const own = lineOf(change, spec.expect), hit = own < 0 ? lineOf({ ...change, lines: shown }, spec.expect) : own
   need(hit >= 0, `"${spec.expect}" is not in the change to ${path}`)
   need(!spec.expect || shown[hit].includes(spec.expect), `"expect" ${HIDDEN_WORDS}`)
-  // The sign in front belongs to the change, and not to the line.
-  const bare = ({ rows, ranges }) => ({ ranges: rows.map((row, i) => /^[ +-]/.test(row) ? ranges[i].map(([from, to]) => [from - 1, to - 1]) : ranges[i]) })
-  remember(memory, path, change.lines.map(line => line.replace(/^[ +-]/, '')), tied => bare(hide(tied)))
+  remember(memory, path, veiled.rows, tied => tied ? hide(true) : veiled)
   const found = settle(repo, change, hit, memory)
   return { ...record, path, hit, ...(spec.expect && { expect: spec.expect }), ...(spec.encoding && { encoding: spec.encoding }), ...found,
     ...clip(shown.slice(...found.rows).join('\n'), spec.expect) }
