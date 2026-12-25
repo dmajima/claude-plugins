@@ -69,20 +69,39 @@ test('a verdict stays with the entry in which its line stands', () => {
     'a.json': rows => '{\n  "jobs": [\n' + rows.map(n => `    {\n      "name": "${n}",\n      "uses": "mailer",\n      "retries": 3\n    }`).join(',\n') + '\n  ]\n}\n', 'a.ini': rows => rows.map(n => `[${n}]\nuses = mailer\nretries = 3\n`).join('\n'), 'a.yml': rows => 'jobs:\n' + rows.map(n => `  - name: ${n}\n    uses: mailer\n    retries: 3\n`).join(''),
     'a.js': rows => 'export const jobs = [\n' + rows.map(n => `  {\n    name: '${n}',\n    uses: 'mailer',\n    retries: 3\n  }`).join(',\n') + '\n]\n', 'a.sql': rows => rows.map(n => `CREATE PROCEDURE ${n}\nAS\nBEGIN\n  EXEC send 'mailer';\nEND\nGO\n`).join('\n'), 'a.xml': rows => '<jobs>\n' + rows.map(n => `  <job>\n    <name>${n}</name>\n    <uses>mailer</uses>\n  </job>`).join('\n') + '\n</jobs>\n', 'a.md': rows => '# Jobs\n\n' + rows.map(n => `## ${n}\n\nIt uses the mailer.\n`).join('\n')
   }
-  const root = project(Object.fromEntries(Object.keys(lists).map(path => [path, 'x\n']))), repo = openRepository(root), find = (path, text) => { put(root, path, text); const listing = listFiles(repo); return runAll(repo, [prepare({ id: 'S1', q: 'Q1', find: 'mailer', in: [path] }, listing)], listing)[0].hits }
+  const root = project(Object.fromEntries([...Object.keys(lists), ...'a.toml b.json a.py b.py a.go a.cs b.cs a.test.js b.md c.yml b.xml b.html c.json c.cs'.split(' ')].map(path => [path, 'x\n']))), repo = openRepository(root), find = (path, text) => { put(root, path, text); const listing = listFiles(repo); return runAll(repo, [prepare({ id: 'S1', q: 'Q1', find: 'mailer', in: [path] }, listing)], listing)[0].hits }
   const then = ['Alpha', 'Bravo', 'Charlie'], entryOf = (write, rows, line) => rows.findLast(name => write(rows).split('\n').findIndex(row => row.includes(name)) < line)
   for (const [path, write] of Object.entries(lists)) for (const [now, kept] of [[['Bravo', 'Charlie', 'Delta'], ['Bravo']], [['Charlie', 'Alpha', 'Bravo'], ['Alpha', 'Bravo']], [['Bravo', 'Charlie'], ['Bravo']], [['Delta', 'Alpha', 'Bravo', 'Charlie'], ['Alpha', 'Bravo']]]) {
     const old = mergeHits([], 'Q1', 'S1', undefined, find(path, write(then)), pastOf()).hits; for (const hit of old) { const name = entryOf(write, then, hit.line); Object.assign(hit, name === 'Charlie' ? { as: 'out', reason: name } : { as: 'in', label: name }) }
     // What was ruled out is judged again, because the rest of its file is another one.
     const { hits } = mergeHits(old, 'Q1', 'S1', undefined, find(path, write(now)), pastOf()), seen = hits.map(hit => [entryOf(write, now, hit.line), hit.label ?? hit.reason ?? null]); assert.deepEqual(seen, now.map(name => [name, kept.includes(name) ? name : null]), `${path} ${now}`)
   }
-  // An entry that was edited where it stands is still the same one. Without the marks of the entries, as an older version recorded them, nobody can say.
-  const write = lists['a.json'], edited = write(then).replace('"retries": 3', '"retries": 5'), again = isOld => { const old = mergeHits([], 'Q1', 'S1', undefined, find('a.json', write(then)), pastOf()).hits; old.forEach((hit, i) => { hit.as = 'in'; hit.label = then[i]; if (isOld) delete hit.unit }); return mergeHits(old, 'Q1', 'S1', undefined, find('a.json', edited), pastOf()).hits.map(hit => hit.label ?? null) }
-  assert.deepEqual([again(false), again(true)], [then, [null, null, null]])
+  // Its name tells what a line belongs to, also where only one line of its kind stands in the file. Whoever edits the rest of an entry leaves it what it is, and whoever gives it another name, or puts another one there, does not.
+  const others = {
+    ...lists, 'a.toml': rows => rows.map(n => `[[jobs]]\nuses = "mailer"\nname = "${n}"\nretries = 3\n`).join('\n'), 'b.json': rows => `{\n${rows.map(n => `  "${n}": {\n    "uses": "mailer",\n    "retries": 3\n  }`).join(',\n')}\n}\n`, 'a.py': rows => 'jobs = [\n' + rows.map(n => `    dict(\n        uses="mailer",\n        name="${n}",\n        retries=3,\n    ),\n`).join('') + ']\n', 'b.py': rows => rows.map(n => `def ${n}(total):\n    retries = 3\n    send("mailer")\n`).join('\n\n'),
+    'a.go': rows => 'var jobs = []Job{\n' + rows.map(n => `\t{\n\t\tName: "${n}",\n\t\tUses: "mailer",\n\t\tRetries: 3,\n\t},\n`).join('') + '}\n', 'a.cs': rows => 'class Jobs\n{\n    List<Job> all = new List<Job>\n    {\n' + rows.map(n => `        new Job\n        {\n            Uses = "mailer",\n            Name = "${n}",\n            Retries = 3,\n        },\n`).join('') + '    };\n}\n', 'b.cs': rows => 'class Jobs\n{\n' + rows.map(n => `    public void ${n}(int retries = 3)\n    {\n        Send("mailer");\n    }\n`).join('\n') + '}\n',
+    'a.test.js': rows => rows.map(n => `it('sends ${n}', () => {\n  const retries = 3\n  send('mailer')\n})\n`).join('\n'), 'b.md': rows => '# Jobs\n\n' + rows.map((n, i) => `## ${i + 1}. ${n}\n\nIt uses the mailer.\n\nretries: 3\n`).join('\n'), 'c.yml': rows => rows.map(n => `kind: Job\nmetadata:\n  name: ${n}\nspec:\n  uses: mailer\n  retries: 3\n`).join('---\n'), 'b.xml': rows => '<jobs>\n' + rows.map(n => `  <job name="${n}" retries="3">\n    <uses>mailer</uses>\n  </job>`).join('\n') + '\n</jobs>\n', 'b.html': rows => rows.map(n => `<form id="${n}">\n  <p>the mailer</p>\n  <p>3</p>\n</form>`).join('\n') + '\n'
+  }
+  for (const [path, write] of Object.entries(others)) for (const as of ['in', 'unsure']) {
+    const at = (rows, name) => { const all = write(rows).split('\n'), hits = all.map((row, i) => row.includes('mailer') ? i : -1).filter(i => i >= 0); return all.map((row, i) => row.includes('mailer') && i !== hits[rows.indexOf(name)] ? row.replace('mailer', 'nobody') : row).join('\n') }
+    const after = text => { const old = mergeHits([], 'Q1', 'S1', undefined, find(path, at(then, 'Alpha')), pastOf()).hits; assert.equal(old.length, 1, path); Object.assign(old[0], { as, ...(as === 'in' ? { label: 'l' } : { reason: 'l' }) }); const { hits } = mergeHits(old, 'Q1', 'S1', undefined, find(path, text), pastOf()); assert.equal(hits.length, 1, path); return hits[0].as }
+    assert.deepEqual([after(at(['Bravo', 'Charlie', 'Delta'], 'Delta')), after(at(['Delta', 'Bravo', 'Charlie'], 'Delta')), after(at(then, 'Bravo'))], [null, null, null], `${path} ${as}`)
+    if (as === 'in') assert.deepEqual([after(at(['Bravo', 'Charlie', 'Alpha'], 'Alpha')), after(at(then, 'Alpha').replaceAll('3', '5')), after(at(['Delta', ...then], 'Alpha'))], ['in', 'in', 'in'], path)
+  }
+  // An entry without a name is known by its words, and a brace on a line of its own opens the list or the entry.
+  const bare = (...rows) => '{\n  "jobs": [\n' + rows.map(([uses, n]) => `    {\n      "uses": "${uses}",\n      "retries": ${n}\n    }`).join(',\n') + '\n  ]\n}\n', again = (path, was, now) => { const old = mergeHits([], 'Q1', 'S1', undefined, find(path, was), pastOf()).hits; for (const hit of old) Object.assign(hit, { as: 'in', label: 'l' }); return mergeHits(old, 'Q1', 'S1', undefined, find(path, now), pastOf()).hits.map(hit => hit.as) }
+  assert.deepEqual([again('c.json', bare(['mailer', 3], ['other', 1]), bare(['mailer', 3], ['other', 2])), again('c.json', bare(['mailer', 3], ['other', 1]), bare(['mailer', 4], ['other', 1]))], [['in'], [null]])
+  const cs = n => `class A\n{\n    List<Job> all = new List<Job>\n    {\n        new Job { Uses = "mailer" },\n        new Job { Uses = "other", Retries = ${n} },\n    };\n}\n`; assert.deepEqual(again('c.cs', cs(1), cs(2)), ['in'])
 })
 
-test('what was ruled out is judged again at another place, and what belongs to the question only when it went into a remark or out of one', () => {
-  const at = (scope, more) => ({ ...(scope && { scope: READING + ':' + scope }), ...more }), cases = [[at('a', { as: 'in' }), at('b'), false], [at('a', { as: 'out' }), at('b'), true], [at('a', { as: 'unsure' }), at('b'), true], [at('a', { as: 'out' }), at('a'), false], [at('a', { as: 'in' }), at('a', { comment: true }), true], [at('a', { as: 'in', comment: true }), at('a'), true], [{ scope: '1:a', as: 'out' }, at('b'), false], [{ as: 'out', comment: true }, at('b'), false]]
+test('a long list in which every entry holds the line is read within seconds', () => {
+  const range = n => Array.from({ length: n }, (_, i) => i), text = 'openapi: 3.0.0\npaths:\n' + range(600).map(s => `  /item${s}:\n    get:\n      summary: s${s}\n      parameters:\n` + range(3).map(p => `        - name: p${p}\n          in: query\n          required: true\n          schema:\n            type: string\n`).join('') + range(12).map(k => `      x-note${k}: n${k}\n`).join('')).join('')
+  const root = project({ 'api.yml': text, 'api.xml': '<jobs>\n' + range(1800).map(k => `  <job>\n    <name>n${k}</name>\n    <in>in: query</in>\n    <retries>${k}</retries>\n  </job>\n`).join('') + '</jobs>\n' }), repo = openRepository(root), listing = listFiles(repo), began = Date.now()
+  assert.deepEqual(runAll(repo, ['api.yml', 'api.xml'].map((path, i) => prepare({ id: 'S' + i, q: 'Q1', find: 'in: query', in: [path] }, listing)), listing).map(({ hits }) => [hits.length, new Set(hits.map(hit => hit.home)).size]), [[1800, 1800], [1800, 1800]]); assert.ok(Date.now() - began < 8000, `took ${Date.now() - began} ms`)
+})
+
+test('what was ruled out is judged again at another place, and what belongs to the question only when it went into a remark, out of one, or to another name', () => {
+  const at = (scope, more) => ({ ...(scope && { scope: READING + ':' + scope }), ...more }), cases = [[at('a', { as: 'in', home: 'x' }), at('a', { home: 'y' }), true], [at('a', { as: 'in', home: 'x' }), at('b', { home: 'x' }), false], [{ scope: '1:a', home: '1:x', as: 'in' }, at('a', { home: 'y' }), false], [at('a', { as: 'in' }), at('b'), false], [at('a', { as: 'out' }), at('b'), true], [at('a', { as: 'unsure' }), at('b'), true], [at('a', { as: 'out' }), at('a'), false], [at('a', { as: 'in' }), at('a', { comment: true }), true], [at('a', { as: 'in', comment: true }), at('a'), true], [{ scope: '1:a', as: 'out' }, at('b'), false], [{ as: 'out', comment: true }, at('b'), false]]
   for (const [old, now, expected] of cases) assert.equal(isElsewhere(old, now), expected, JSON.stringify([old, now]))
   const { hits, added } = mergeHits([{ q: 'Q1', path: 'a', line: 1, text: 'fee()', by: ['S1'], as: 'in', label: 'use', ...at('a') }], 'Q1', 'S1', undefined, [{ path: 'a', line: 1, text: 'fee()', raw: 'fee()', ...at('a', { comment: true }) }]); assert.deepEqual([added, hits[0].as, hits[0].comment], [1, null, true])
   // Another program around it, and nothing else: what was ruled out is judged again, the rest stays. A line that nobody has sorted yet is no new one.
@@ -93,6 +112,29 @@ test('what was ruled out is judged again at another place, and what belongs to t
 })
 
 describe('hits', { concurrency: 8 }, () => {
+  const jobs = rows => '{\n  "jobs": [\n' + rows.map(([name, uses]) => `    {\n      "name": "${name}",\n      "uses": "${uses}"\n    }`).join(',\n') + '\n  ]\n}\n'
+  test('when the only use goes and another one comes, the answer falls and no draft tells the old one', async () => {
+    for (const as of ['in', 'out']) {
+      const root = project({ 'jobs.json': jobs([['TestAlpha', 'old-mailer'], ['Reminder', 'mailer']]) }), t = await open(root), scans = [search('S1', 'old-mailer'), search('S2', 'OldMailer')]
+      await t.add(notes({ questions: [{ id: 'Q1', type: 'impact', text: 'Is it used?', plain: 'No', answer: 'C1' }], scans, sort: [sorted('**', as, 'only a test')], claims: [{ id: 'C1', q: 'Q1', role: 'complete', text: 'Only a test uses it', supports: ['S1', 'S2'] }] })); await t.do('brief', '--for', 'claim-refuter'); assert.match(await t.add({ reviews: [result('B1', 'C1', 'upheld')] }), /^ {2}C1 confirmed$/m); assert.match(await t.do('report', '--for', 'external'), /^draft /m)
+      put(root, 'jobs.json', jobs([['Reminder', 'mailer'], ['MonthlyBill', 'old-mailer']])); const out = await t.do('recheck'); assert.match(out, /^ {2}~ jobs\.json:9 "uses": "old-mailer" \(in another function, section or entry now\)$/m); assert.match(out, /^C1 needs another look: S1 changed$/m); assert.match(out, /^Q1 partial likely against/m)
+      await t.refuse(/the files changed after the searches S1\. Add the same searches again/, 'report', '--for', 'external'); assert.match(await t.add({ scans }), /^S1 1 hit\(s\), \d+ file\(s\) searched, 1 new$/m); assert.ok(list(t).includes('jobs.json:9 - - S1'))
+    }
+  })
+
+  test('in a file that nobody has committed, a ledger of an older version keeps its verdicts as long as every line stands where it stood', async () => {
+    const root = project(), scans = [search('S1', 'mailer')], all = ['Alpha', 'Bravo', 'Charlie'].map(name => [name, 'mailer']); put(root, 'jobs.json', jobs(all)); const t = await open(root)
+    await t.add(notes({ scans, sort: [sorted('jobs.json:5', 'in', 'a'), sorted('jobs.json:9', 'in', 'b'), sorted('jobs.json:13', 'out', 'c')] })); age(t); const out = await t.do('recheck'); assert.doesNotMatch(out, /^ {2}[+~-] /m); assert.match(out, /^S1 was recorded by an older version of the plugin, so where its lines stand cannot be compared in jobs\.json\. Read the lines that were ruled out there$/m)
+    assert.match(await t.add({ scans }), /^S1 3 hit\(s\), \d+ file\(s\) searched, 1 new$/m); assert.deepEqual(list(t), ['jobs.json:5 in a S1', 'jobs.json:9 in b S1', 'jobs.json:13 - - S1'])
+    // Once one of them is gone, the numbers tell nothing any more.
+    age(t); put(root, 'jobs.json', jobs(all.slice(1))); assert.match(await t.do('recheck'), /^ {2}- jobs\.json:/m)
+  })
+
+  test('a line that is gone does not stand in the report as if it were there', async () => {
+    const root = project({ 'jobs.json': jobs([['Alpha', 'mailer'], ['Bravo', 'mailer']]) }), t = await open(root); await t.add(notes({ scans: [search('S1', 'mailer')], sort: [sorted('jobs.json:5', 'in', 'a'), sorted('jobs.json:9', 'in', 'b')] }))
+    put(root, 'jobs.json', jobs([['Bravo', 'mailer']])); await t.do('report'); assert.match(t.read('report.md'), /^\| `jobs\.json:5`（今はない） \| `"uses": "mailer"` \| a \|\n\| `jobs\.json:5` \| `"uses": "mailer"` \| b \|$/m)
+  })
+
   test('the number of a line belongs to the version that its search has seen, also in the ledger of an older version of the plugin', async () => {
     const js = 'log("start")\nfee(1)\nsave()\n', root = project({ 'a.js': js }), t = await open(root); await t.add(notes({ scans: [search('S1', 'fee('), search('S2', 'log(')], sort: [sorted('a.js:2', 'in', 'a use'), sorted('a.js:1', 'out', 'only a log')] }))
     // Another line above it, and only one of the two searches has seen that.

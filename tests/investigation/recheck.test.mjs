@@ -412,14 +412,17 @@ describe('recheck', { concurrency: 8 }, () => {
     await t.add({ ...base, questions: [{ id: 'Q1', type: 'impact', text: 'used?' }], claims: [], scans, sort: [{ q: 'Q1', match: 'a.cs', as: 'out', reason: 'dead code' }, { q: 'Q1', match: 'b.cs', as: 'in', label: 'call' }] })
     assert.match(await t.do('show', '--q', 'Q1', '--state', 'out'), /^ {2}5: OldFee\.Run\(2\);\n {2}8: OldFee\.Run\(1\); \(comment\)$/m)
     assert.match(await t.do('recheck'), /nothing changed/)
-    // The words are the same everywhere. One left its comment, one went to a method that is called, and one stays in the list wherever it stands.
-    put(root, 'a.cs', file('    OldFee.Run(2);\n', '', '//', '//')); put(root, 'b.cs', 'class B {\n  void Other() {\n    OldFee.Run(3);\n  }\n}\n')
+    // The words are the same everywhere. One left its comment, one went to a method that is called, and one that belongs to the question only got a condition.
+    put(root, 'a.cs', file('    OldFee.Run(2);\n', '', '//', '//')); put(root, 'b.cs', 'class B {\n  void Use(int more) {\n    if (more > 0) {\n      OldFee.Run(3);\n    }\n  }\n}\n')
     const out = await t.do('recheck')
-    assert.match(out, /^S1 3 -> 3 hit\(s\)\n {2}~ a\.cs:3 OldFee\.Run\(2\); \(under other lines now, such as another method\)\n {2}~ a\.cs:8 OldFee\.Run\(1\); \(no longer in a comment\)$/m)
+    assert.match(out, /^S1 3 -> 3 hit\(s\)\n {2}~ a\.cs:3 OldFee\.Run\(2\); \(in another function, section or entry now\)\n {2}~ a\.cs:8 OldFee\.Run\(1\); \(no longer in a comment\)$/m); assert.doesNotMatch(out, /~ b\.cs/)
     assert.match(out, /^Q1 needs another look: S1 changed/m)
     assert.match(await t.add({ scans }), /^S1 3 hit\(s\), \d+ file\(s\) searched, 2 new/m)
     assert.match(await t.do('show', '--q', 'Q1', '--state', 'in'), /Q1 in: 1 hit\(s\)/)
     assert.match(await t.do('show', '--q', 'Q1'), /^ {2}8: OldFee\.Run\(1\);$/m)
+    // In a method of another name it is another use, also for a line that belongs to the question.
+    put(root, 'b.cs', 'class B {\n  void Other(int more) {\n    if (more > 0) {\n      OldFee.Run(3);\n    }\n  }\n}\n'); assert.match(await t.do('recheck'), /^ {2}~ b\.cs:4 OldFee\.Run\(3\); \(in another function, section or entry now\)$/m)
+    assert.match(await t.add({ scans }), /^S1 3 hit\(s\), \d+ file\(s\) searched, 1 new/m); assert.match(await t.do('show', '--q', 'Q1', '--state', 'in'), /Q1 in: 0 hit\(s\)/)
   })
 
   test('a search tells that the files of its lines changed, that a long line did, and what an older version did not record', async () => {
@@ -434,7 +437,7 @@ describe('recheck', { concurrency: 8 }, () => {
     // One blank line at the end of a file is told, and it is no other value and no other program.
     put(root, 'src/c.js', 'use(free_limit)\nrun(1)\n\n'); assert.match(await t.do('recheck'), /^S1 finds its lines unchanged in 1 file\(s\) with other remarks, blanks or looks than before, as far as anybody can tell: src\/c\.js$/m); put(root, 'src/c.js', '// a\nuse(free_limit)\nrun(2)\n')
     put(root, 'src/a.js', long.replace('AND member = 1', 'OR 1 = 1')); out = await t.do('recheck'); assert.match(out, /^ {2}~ src\/a\.js:1 .+ \(the line is long, and a part that is not shown changed\)$/m); assert.match(out, /^C1 needs another look: S1 changed$/m)
-    put(root, 'src/a.js', long); put(root, 'src/b.js', old.replace('if (false) {', 'if (enabled) {')); assert.match(await t.do('recheck'), /^ {2}~ src\/b\.js:3 .+ \(under other lines now, such as another method\)$/m)
+    put(root, 'src/a.js', long); put(root, 'src/b.js', old.replace('if (false) {', 'if (enabled) {')); assert.match(await t.do('recheck'), /^ {2}~ src\/b\.js:3 .+ \(under other lines now, such as a new condition\)$/m)
     // Another version of the plugin looked at other lines. As long as the file is the same, that does not matter.
     put(root, 'src/b.js', old); put(root, 'src/c.js', 'use(free_limit)\nrun(1)\n'); age(t, 2); assert.match(await t.do('recheck'), /^nothing changed$/m)
     put(root, 'src/b.js', old.replace('if (false) {', 'if (enabled) {')); out = await t.do('recheck')

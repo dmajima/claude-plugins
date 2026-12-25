@@ -148,13 +148,13 @@ function difference(scan, before, now, rules, repo, memory, commitOf) {
     const isSame = past.isSame(hit, row)
     if (Boolean(hit.comment) !== Boolean(row.comment)) tell(row, row.comment ? 'in a comment now' : 'no longer in a comment')
     else if (isSame === false) tell(row, 'a hidden value in it changed')
-    else if (isElsewhere(hit, row)) tell(row, 'under other lines now, such as another method')
+    else if (isElsewhere(hit, row)) tell(row, hit.home !== row.home ? 'in another function, section or entry now' : 'under other lines now, such as a new condition')
   }
   // A line that reads the same around what is hidden or cut off here is the old one with something new in it.
   for (const hit of before) if (!found.has(hit)) {
     const reads = (hit.mark ? recallPart : recall)(hit.text), rows = (left.get(hit.path) ?? []).filter(row => (row.text === hit.text || reads(row.raw)) && !past.isSame(hit, row)), near = rows.filter(row => isInPlace(hit, row))
     const [row] = (near.length ? near : rows).toSorted((a, b) => Math.abs(a.line - hit.line) - Math.abs(b.line - hit.line))
-    if (!row) { removed.push(hit); continue }
+    if (!row) { removed.push(hit); hit.gone = true; continue }
     left.set(hit.path, left.get(hit.path).filter(other => other !== row))
     pairs.push([hit, row])
     tell(row, hit.mark && row.mark && hit.mark !== row.mark ? 'the line is long, and a part that is not shown changed' : past.isSame(hit, row) === false && memory.isMine(hit.seal) ? 'a hidden value in it changed' : 'its hidden part cannot be compared')

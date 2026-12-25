@@ -191,7 +191,7 @@ function renderHits(q, rows, several) {
     const labels = new Map()
     for (const h of mine) if (as === 'in' && h.label) labels.set(h.label, (labels.get(h.label) ?? 0) + 1)
     out.push(`**${title} ${sizeOf(mine)}**${labels.size > 1 ? `（${[...labels].map(([label, n]) => `${inline(label)} ${n}`).join('、')}）` : ''}`, '', `| 場所 | 内容 | ${as === 'in' ? '分類' : '理由'} |`, '|---|---|---|')
-    for (const h of mine.slice(0, 300)) out.push(`| ${codeCell(`${h.repo ? h.repo + ' ' : ''}${h.path}:${h.now ?? h.line}`)} | ${codeCell(h.text)}${h.comment ? '（コメント）' : ''} | ${cell((as === 'in' ? h.label : h.reason) ?? '—')} |`)
+    for (const h of mine.slice(0, 300)) out.push(`| ${codeCell(`${h.repo ? h.repo + ' ' : ''}${h.path}:${h.now ?? h.line}`)}${h.gone && !h.now ? '（今はない）' : ''} | ${codeCell(h.text)}${h.comment ? '（コメント）' : ''} | ${cell((as === 'in' ? h.label : h.reason) ?? '—')} |`)
     if (mine.length > 300) out.push('', `ほか ${mine.length - 300} 件。全件は台帳の hits ファイルにある。`)
     out.push('')
   }

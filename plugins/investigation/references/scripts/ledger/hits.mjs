@@ -5,10 +5,9 @@ import { isComparable } from './outline.mjs'
 import { kindOfChange } from './place.mjs'
 import { isUntouched, toMatcher } from './scan.mjs'
 
-// The words are the same, but the line left its comment, or it stands under another method or condition. A line that was found
-// to belong to the question stays in the list wherever it stands. What was ruled out was ruled out because of its place.
-export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old.comment) !== Boolean(now.comment) || (old.as !== 'in' && isComparable(old.scope, now.scope) && old.scope !== now.scope))
-export const isInPlace = (hit, row) => hit.scope !== undefined && hit.scope === row.scope
+// The words are the same, but the line left its comment, or it stands in another function, section or entry. What was ruled out was ruled out because of its place, so there another condition around it counts as well.
+export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old.comment) !== Boolean(now.comment) || (isComparable(old.scope, now.scope) && (old.home !== now.home || (old.as !== 'in' && old.scope !== now.scope))))
+export const isInPlace = (hit, row) => hit.scope !== undefined && hit.scope === row.scope && hit.home === row.home
 // What is shown of a line. Of a long one that is a part, and the mark speaks for all of it.
 const shownOf = hit => hit.mark ?? hit.text
 // All words of the line are in the ledger. Stars without a seal stood in the file itself, unless an older version of the plugin recorded them.
@@ -66,16 +65,12 @@ export function align(hits, rows, past, isMine = () => true) {
   }
   const place = (old, now) => {
     if (!old.length) return
-    for (const all of Map.groupBy(now, row => row.scope).values()) {
-      const before = old.filter(hit => hit.scope === all[0].scope), only = (list, unit) => { const same = list.filter(item => item.unit === unit); return same.length === 1 ? same[0] : null }
-      // The entry or the function in which a line stands tells it apart from its likes, as long as nobody edits that.
-      if (before.length > 1) for (const row of all) { const hit = row.unit !== undefined && only(before, row.unit); if (hit && only(all, row.unit)) pair(row, hit) }
-      const there = freeHits(before), mine = freeRows(all), isMixed = new Set(before.map(hit => JSON.stringify([hit.as, hit.label, hit.reason]))).size > 1
-      if (!there.length || !mine.length) continue
-      // Once the number of equal lines in one place is another one, nobody can say which of them is new, or which went away. The same goes for an entry that stands on the other side of its neighbours now, and for a list whose entries nobody has told apart.
-      const isCrossed = () => { const order = [...before].sort((a, b) => a.line - b.line), pairsNow = all.filter(row => pairs.has(row)).map(row => [order.indexOf(pairs.get(row)), row.line]); return there.some((hit, i) => pairsNow.some(([k, at]) => order.indexOf(hit) < k !== mine[i].line < at)) }
-      const isUntold = before.some(hit => hit.unit === undefined && hit.code !== all[0].code)
-      if (there.length !== mine.length ? mine.length > there.length || isMixed : isMixed && (isUntold || isCrossed())) for (const row of mine) unclear.add(row)
+    // First those under the same lines, and then those that only got another condition.
+    for (const key of [item => [item.home, item.scope].join(), item => item.home]) for (const mine of Map.groupBy(freeRows(now), key).values()) {
+      const there = freeHits(old).filter(hit => key(hit) === key(mine[0])), isMixed = new Set(there.map(hit => JSON.stringify([hit.as, hit.label, hit.reason]))).size > 1
+      if (!there.length) continue
+      // Once the number of equal lines in one place is another one, nobody can say which of them is new, or which went away.
+      if (there.length !== mine.length && (mine.length > there.length || isMixed)) for (const row of mine) unclear.add(row)
       assign(there, mine)
     }
     // Under other lines only the single one of its kind is surely the same. Of several, one may have gone and another one may have come.
@@ -83,6 +78,9 @@ export function align(hits, rows, past, isMine = () => true) {
   }
   for (const [path, found] of Map.groupBy(rows, row => row.path)) {
     const still = new Map(), moved = [], rowAt = new Map(found.map(row => [row.line, row])), isOther = hit => rowAt.has(hit.line) && past.isSame(hit, rowAt.get(hit.line)) === false
+    // An older version of the plugin made other marks, and without a commit nobody can read that file again. When every line still stands where it stood, the numbers tell.
+    const own = (byPath.get(path) ?? []).filter(isMine)
+    if (own.length && own.length === found.length && !isComparable(own[0].file, found[0].file) && !past.isUnchanged(own[0]) && own.every(hit => rowAt.has(hit.line) && shownOf(hit) === shownOf(rowAt.get(hit.line)) && !isOther(hit))) { for (const hit of own) pair(rowAt.get(hit.line), hit); continue }
     // The number of a line tells as long as its file is the one of that time. Of two hits with one number, the one that reads like the line is meant.
     for (const hit of byPath.get(path) ?? []) if (!past.isStill(hit, found[0]) || (!isComparable(hit.file, found[0].file) && isOther(hit))) moved.push(hit); else if (!still.has(hit.line) || isOther(still.get(hit.line))) still.set(hit.line, hit)
     for (const row of found) if (still.has(row.line)) pair(row, still.get(row.line))
@@ -118,8 +116,8 @@ export function mergeHits(all, q, id, repoName, found, past = pastOf()) {
     // Another search cuts a long line at another place, and by now more of it may be hidden. What a reviewer has seen stays as it was.
     const { text, mark } = shownOf(old) === shownOf(item) || (old.mark && isComparable(old.file, old.file) && past.isSame(old, item)) ? old : item
     old.by.push(id)
-    for (const key of ['mark', 'comment', 'seal', 'veil', 'unit']) delete old[key]
-    Object.assign(old, { line: item.line, text, ...(mark && { mark }), ...(item.seal && { seal: item.seal }), ...(item.veil && { veil: item.veil }), ...(item.scope !== undefined && { scope: item.scope }), ...(item.unit !== undefined && { unit: item.unit }), ...(item.file !== undefined && { file: item.file, code: item.code }), ...(item.comment && { comment: true }) })
+    for (const key of ['mark', 'comment', 'seal', 'veil']) delete old[key]
+    Object.assign(old, { line: item.line, text, ...(mark && { mark }), ...(item.seal && { seal: item.seal }), ...(item.veil && { veil: item.veil }), ...(item.scope !== undefined && { scope: item.scope }), ...(item.home !== undefined && { home: item.home }), ...(item.file !== undefined && { file: item.file, code: item.code }), ...(item.comment && { comment: true }) })
     if (again) { delete old.label; delete old.reason; old.as = null; added++ }
   }
   const kept = all.filter(hit => hit.by.length)

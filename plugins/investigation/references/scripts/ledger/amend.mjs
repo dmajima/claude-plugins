@@ -8,7 +8,7 @@ import { cover, HIDDEN } from './mask.mjs'
 import { isComparable, squeeze } from './outline.mjs'
 
 // Names, versions and seals are no text, and a word that the user has declared public may be shown.
-const NO_TEXT = new Set(['id', 'q', 'path', 'named', 'commit', 'seen', 'repo', 'digest', 'seals', 'seal', 'veil', 'scope', 'unit', 'near', 'rest', 'whole', 'file', 'code', 'mark', 'targets', 'public'])
+const NO_TEXT = new Set(['id', 'q', 'path', 'named', 'commit', 'seen', 'repo', 'digest', 'seals', 'seal', 'veil', 'scope', 'home', 'unit', 'near', 'rest', 'whole', 'file', 'code', 'mark', 'targets', 'public'])
 // The end of a long line may cut a value in two. Four signs of it are enough to be hidden as well.
 function edgesOf(text, values) {
   const found = [], head = text.startsWith('…') ? 1 : 0, tail = text.endsWith('…') ? text.length - 1 : text.length

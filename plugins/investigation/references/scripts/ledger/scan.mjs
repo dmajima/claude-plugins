@@ -6,7 +6,7 @@ import vm from 'node:vm'
 import { commentsIn } from './comments.mjs'
 import { anyText, CLOSED, contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, linkFinder, locate, need, readFile, unify } from './files.mjs'
 import { commonIn, cutOut, spansOf, valuesIn, veilRows } from './mask.mjs'
-import { contextOf, fileOf, isVeiled, scopeOf } from './outline.mjs'
+import { fileOf, homeOf, isVeiled, scopeOf } from './outline.mjs'
 import { secretsOf } from './place.mjs'
 import { isWords } from './secrets.mjs'
 
@@ -245,14 +245,14 @@ export function runAll(repo, jobs, listing, known = []) {
       result.files++
       result.total += found.length
       if (!found.length || result.total > MAX_HITS) continue
-      const { lines, shown, ranges, copies, silent, whole, rest, veil } = page.details(), likes = Map.groupBy(found, n => shown[n].trim())
+      const { lines, shown, ranges, copies, silent, whole, rest, veil } = page.details()
       for (const n of found) {
         const text = shorten(shown[n], jobs[i].spec)
         // The search words must not say what is hidden beside them. An ordinary word may be searched for, although it may be somebody's password as well.
         const behind = () => (isEnvFile(path) ? spansOf(lines[n], { path: 'a.txt', tied: true }) : page.tied()[n].map(range => lines[n].slice(...range))).filter(value => !isWords(value, 1))
         if (shown[n] !== lines[n] && [...valuesIn(path, lines[n], ranges[n], page.tied()[n]).keys(), ...behind()].some(value => !page.common().has(value) && spells(jobs[i].spec, value, page.common()))) result.secret ??= `${path}:${n + 1}`
         // Two searches cut a long line differently. The mark says that it is the same line.
-        const hit = { path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), ...(likes.get(shown[n].trim()).length > 1 && { unit: contextOf(lines, [n + 1, n + 1], path).unit }), file: whole, code: rest, ...(silent.has(n) && { comment: true }), ...(text !== lines[n].trim() && known.memory && { seal: known.memory.seal(lines[n].trim()) }), ...(veil && { veil }) }
+        const hit = { path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), home: homeOf(lines, n + 1, path), file: whole, code: rest, ...(silent.has(n) && { comment: true }), ...(text !== lines[n].trim() && known.memory && { seal: known.memory.seal(lines[n].trim()) }), ...(veil && { veil }) }
         // No copy of the hit and no file gets these: the line with everything in it, and what has to be remembered of it.
         Object.defineProperties(hit, { raw: { value: lines[n].trim() }, learn: { value: () => { if (shown[n] !== lines[n]) known.memory?.learn(path, lines[n], ranges[n], page.tied()[n], () => page.common()) } } })
         result.hits.push(hit)
