@@ -104,11 +104,12 @@ export function isSecret(level, text, loose) {
 }
 
 // What may stand behind a value in a Japanese text: a note, the end, or what became of it. Before any other word the text goes on about something else: "Keycloak で管理"
-export const isEnded = rest => /^\s*(?:$|[（）()【】［］\[\]「」『』〔〕、。，．,.;；:：※＊*#＃←→⇒✕×○◯●✓✔!！?？\/／|｜・-]|(?:変更|設定|発行|登録|確認)済|有効|無効|初期|仮|暫定|共通|要変更|固定|旧|新|現|本番|検証|開発|テスト|\d{4}[-/.年]|\d{1,2}[/月]|(?:or|and)\b|です|でした|だ(?:$|。|と)|である|(?:と|に)な[りっる]|(?:を|へ|に)(?:変更|更新|設定|統一|リセット|戻)|で(?:統一|お願い|ログイン|サインイン|入|接続)|と(?:伝え|連絡|しま))/.test(rest)
+export const isEnded = rest => /^\s*(?:$|[（）()【】［］\[\]「」『』〔〕、。，．,.;；:：※＊*#＃←→⇒✕×○◯●✓✔!！?？\/／|｜・-]|(?:変更|設定|発行|登録|確認)済|有効|無効|初期|仮|暫定|共通|要変更|固定|旧|新|現|本番|検証|開発|テスト|\d{4}[-/.年]|\d{1,2}[/月]|[^\s\x00-\x7f]{1,8}(?:用|停止|画面)(?=$|[\s、。（(])|(?:or|and)\b|です|でした|だ(?:$|。|と)|である|(?:と|に)な[りっる]|(?:を|へ|に)(?:変更|更新|設定|統一|リセット|戻)|で(?:固定|統一|共通|お願い|ログイン|サインイン|入|接続)|と(?:伝え|連絡|しま))/.test(rest)
 
 // Below such a name, or behind "：", any note may follow: "… 毎月変更". Particles, and what is done with a password, show that the text goes on about something else. `isSigned`: 「パスワード：… を使用」 still gives the value.
-const isGoingOn = /^\s*(?:[ぁ-ん]|参照|連携|認証|管理(?!者)|格納|保管|保存|共有|経由|(?:利用|使用)(?!中)|ハッシュ|暗号|方式|形式|以[上下内]|文字|桁|権限|画面|必須|任意|不要|不可|生成|自動|発行|取得|入力|送信|受信|対応|同期|準拠|互換|コマンド|ファイル|コンソール|環境変数|キー)/
-export const isNoted = (rest, isSigned) => isEnded(rest) || !isGoingOn.test(rest) || /^\s?(?:など|の(?:よう|まま|はず|予定)|らしい|かも|と同じ|を入力)/.test(rest) || (isSigned && /^\s?(?:を(?:使|ご?利用)|で(?:$|[\r\n。、]))/.test(rest))
+const isGoingOn = /^\s*(?:[ぁ-ん]|参照|連携|認証|管理(?!者)|格納|保管|保存|共有(?!中)|経由|(?:利用|使用)(?!中)|ハッシュ|暗号|方式|形式|以[上下内]|文字|桁|生成|自動|発行|取得|入力|送信|受信|対応|同期|準拠|互換|コマンド|ファイル|コンソール|環境変数|キー)/
+// 「…　権限：管理者」: behind a blank the next name begins.
+export const isNoted = (rest, isSigned) => isEnded(rest) || !isGoingOn.test(rest) || /^\s?(?:など|の(?:よう|まま|はず|予定)|らしい|かも|と同じ|を入力)|^\s+[^\s\x00-\x7f：:、。]{1,10}\s?[：:]/.test(rest) || (isSigned && /^\s?(?:を(?:使|ご?利用)|で(?:$|[\r\n。、]))/.test(rest))
 
 // Values that are known by their own shape, without any name beside them.
 export const formats = [
@@ -128,6 +129,12 @@ export const shapes = [/\b(?:Bearer|Basic)\s+(?=[\w+/=.~-]*[\d=])(?<value>[\w+/=
 // Passwords that are typed into a command, where no name stands beside them. Such a value ends with its quotation mark or with the word.
 // It may go on over several lines, each but the last one ending with "\", "^" or a backtick.
 export const typed = [
+  // The key of a wireless network
+  /\bSSID\b[^\n]{0,80}?(?:\r?\n[^\n]{0,20}?)?(?<![A-Za-z])(?:KEY|キー|PSK)\s*[:：=]\s*(?<open>["'])?(?<value>[^\s"']{8,63})/dgi,
+  // net use … /user:name …, 7z -p…, rar -hp…, lftp -u name,…, xfreerdp /p:…, openssl enc -k …, mysqladmin … password …, echo … | docker login --password-stdin
+  /\bnet\s+use\b[^\n]{0,200}?\s\/user:["']?[\w.@\\-]{1,60}["']?\s+(?<open>["'])?(?<value>[^\s"'\/*][^\s"']*)/dgi, /\b(?:7z[ar]?|(?:un)?rar)\b[^\n]{0,200}?\s-h?p(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\blftp\b[^\n]{0,200}?\s(?:-u|--user)[ =]*["']?[\w.@\\-]{1,60},(?<value>[^\s"']+)/dg, /\b\w*freerdp\w*\b[^\n]{0,300}?\s\/p:(?<open>["'])?(?<value>[^\s"'][^\s"']*)/dgi,
+  /\bopenssl\b[^\n]{0,300}?\s-[kK]\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bmysqladmin\b[^\n]{0,200}?\spassword\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg,
+  /\b(?:echo|printf|Write-Output)\s+(?:-n\s+)?(?:["']%s["']\s+)?(?<open>["'])?(?<value>[^\s"'$|-][^\s"'|]*)["']?\s*\|\s*(?:\w+\s+[^\n|]{0,300}(?:--password-stdin|--with-token|--passphrase-fd)\b|(?:sudo\s+)?passwd\b[^\n|]{0,60}--stdin|sudo\s+(?:-\w+\s+){0,3}-\w*S\b|(?:sudo\s+)?(?:kinit|cryptsetup)\b)/dg,
   // mongo -p …, redis-cli -a …, ldapsearch -w …, zip -P …, schtasks /rp …, smbclient -U name%…, net user name …, sqlldr name/…
   /\bmongo\w{0,10}\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-p\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bredis-cli\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-a\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bldap(?:search|modify|add|delete|passwd|whoami|compare)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-w\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:un)?zip\b[^\n]{0,200}?\s-P\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg,
   /\bschtasks\b[^\n]{0,300}?\s\/rp\s+(?<open>["'])?(?<value>[^\s"'\/][^\s"']*)/dgi, /\bsmbclient\b[^\n]{0,200}?\s-U\s*["']?[\w.\\-]{1,60}%(?<value>[^\s"']+)/dg, /\bnet\s+user\s+["']?[\w.-]{1,60}["']?\s+(?<value>[^\s\/"'*]\S*)/dgi, /\b(?:sqlldr|expd?p?|impd?p?|rman|connect)\s+(?:userid=|target\s+)?["']?[\w.-]{1,60}\/(?<value>[^\s@"'\/]{1,200})(?=@|["']?\s+\w+=|["']?\s*(?:;|$))/dgim,/\b(?:curl|wget|https?|xh)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s(?:-u|--user)[ =]*(?<open>["'])?[^\s:"']+:(?!\/\/)(?<value>[^\s"']+)/dg, /\b(?:mysql|mysqldump|mysqladmin|mariadb)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-p(?!["']?\d{2,5}:\d)(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bsshpass(?:\s|[\\^`]\r?\n)+-p\s*(?<open>["'])?(?<value>[^\s"']+)/dg,
@@ -139,6 +146,6 @@ export const placed = [
   // What AWS keeps for others, and the first password of MySQL
   /\bSecureString(?:["']?,?\s*["']?Value["']?\s*[:=]\s*["']?|[\s|]{2,200}Value[ \t]*\|[ \t]*|\t)(?<value>[^\s"',|]{4,4000})/dg, /\btemporary password is generated for \S{1,200}?: (?<value>\S{4,200})/dg, /\b331[ -][^\n]{0,200}\n[^\nA-Za-z]{0,20}PASS[ \t]+(?<value>\S{3,200})/dg,/\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@"'<>]{0,200}:(?<value>(?:[^\s/"'<>]|'(?=[^\s/"']{1,100}@)){1,200})(?=@)/dgi, /\bsqlplus\b[^\n/]{0,100}?\s[\w.-]+\/(?<value>[^\s@"']+)(?=@)/dg, /\bjdbc:oracle:\w+:[^\s/:@"']+\/(?<value>[^\s@"']+)(?=@)/dg,
   new RegExp(String.raw`\bConvertTo-SecureString\s+(?:-String\s+)?` + VALUE, 'dgi'), new RegExp(String.raw`(?:\b(?:PasswordAuthentication|HTTPBasicAuth|\w{0,40}Credentials?|auth\(\)(?:\.preemptive\(\))?\.basic)\s*|\bauth\s*=\s*)\(\s*${TEXT}\s*,\s*` + VALUE, 'dg'), /\becho\s+["']?[\w.-]+:(?<value>[^\s"']+)["']?\s*\|\s*(?:sudo\s+)?chpasswd/dg,
-  new RegExp(BY + VALUE, 'dgim'), new RegExp(BY + String.raw`(?<value>[^\s"';,()]+)(?=\s*(?:[;)/"'\x60]|$)|\s+(?:account|default|temporary|profile|quota|password|container|replace|with|and|require|using)\b)`, 'dgim'),
+  new RegExp(String.raw`\bset\s+password\b[^\n=;]{0,200}=\s*(?:password\s*\(\s*)?` + VALUE, 'dgi'), new RegExp(BY + VALUE, 'dgim'), new RegExp(BY + String.raw`(?<value>[^\s"';,()]+)(?=\s*(?:[;)/"'\x60]|$)|\s+(?:account|default|temporary|profile|quota|password|container|replace|with|and|require|using)\b)`, 'dgim'),
   // By their place alone: connect(host, user, password), and a login of SQL Server
   new RegExp(String.raw`\b(?:mysqli?_(?:p?connect|real_connect)|mysqli|PDO|(?:PDO|mysqli)->__construct|getConnection|ldap_bind|odbc_connect|(?:pymysql|MySQLdb)\.connect)\s*\(\s*${TEXT}\s*,\s*${TEXT}\s*,\s*` + VALUE, 'dg'), new RegExp(String.raw`\b(?:sp_addlogin\s+|oci_p?connect\s*\(\s*)(?:@loginame\s*=\s*)?${TEXT}\s*,\s*(?:@passwd\s*=\s*)?N?` + VALUE, 'dgi')]

@@ -21,12 +21,14 @@ function headingOf(cells, above) {
 const isNamed = heading => Boolean(heading?.topics.some(isSecretTopic)), isName = ([, cell]) => isCommon(cell) || isSecretTopic(topicOf(cell))
 // "| ID | app | PW | … |": names and values by turns
 const isPaired = cells => cells.length % 2 === 0 && cells.filter((cell, k) => k % 2 === 0 && isFilled(cell[1])).length > 1 && cells.every((cell, k) => k % 2 ? !isName(cell) && !(isJapanese(cell[1]) && isSecretTopic(topicOf(cells[k - 1][1]))) : (isName(cell) && !isData(cell[1])) || !isFilled(cell[1]))
-// "| ID | app | PW | … |" above "| URL | … | | |": "app" may be a name as well, so nobody can tell whether the first row names the columns. Then both count.
-const isEither = (...rows) => rows.every(cells => cells.length % 2 === 0 && cells.every((cell, k) => k % 2 || isName(cell) || !isFilled(cell[1])))
-// Does this row name the columns, although no sign of the format says so? `next`: the row below it. `isFree`: nothing above it belongs to the same table, or only a title does.
-function isNaming(cells, next, isFree, isResult, above) {
+// "app" is a name as well, so in "| ID | app | PW | … |" it may stand between two of them.
+const isTurning = cells => cells.length % 2 === 0 && cells.every((cell, k) => k % 2 || isName(cell) || !isFilled(cell[1]))
+// Such a row names the columns nevertheless when a value stands below the name of a secret: "id,nickname,password,birthday"
+const holdsBelow = (cells, later) => { const topics = topicsOf(cells); return later.some(row => row.length === cells.length && row.some((cell, k) => isSecretTopic(topics[k]) && !isName(cell) && (isData(cell[1]) || isSingle(cell[1])))) }
+// Does this row name the columns, although no sign of the format says so? `next`: the row below it, `later`: some more of them. `isFree`: nothing above it belongs to the same table, or only a title does.
+function isNaming(cells, next, isFree, { isResult, above, isList, later = () => [next] } = {}) {
   const own = cells.filter(([, cell]) => isFilled(cell))
-  if (!next || own.length < 2 || !own.some(([, cell]) => isTelling(cell)) || own.some(([, cell]) => isData(cell)) || isDescribed(cells) || isPaired(cells)) return false
+  if (!next || own.length < 2 || !own.some(([, cell]) => isTelling(cell)) || own.some(([, cell]) => isData(cell)) || isDescribed(cells)) return false
   const topics = topicsOf(cells), secrets = topics.flatMap((topic, k) => isSecretTopic(topic) && !(topic.isPass && isResult?.(k, above?.cells[k]?.[1] ?? '')) ? [k] : [])
   if (!secrets.length) return false
   // Below the name of a secret stands a value, and no name of something else: "| password | パスワード |" above "| email | メール |" are two fields.
@@ -34,8 +36,9 @@ function isNaming(cells, next, isFree, isResult, above) {
   const isStrict = cells.every(([, cell], k) => !isFilled(cell) || isSecretTopic(topics[k]) || isCommon(cell))
   // Names are written in one language: "| login | パスワード | password |" translates a word.
   const isEven = new Set(own.filter(([, cell]) => !/^(?:.*ID|No\.?|URL|DB|IP|PW)$/i.test(clean(cell))).map(([, cell]) => isJapanese(cell))).size < 2
-  // "| パスワード | … |" is rather one name and its value.
-  if (cells[secrets[0]] === own[0]) return isFree && isStrict && isEven
+  if ((isPaired(cells) || (isTurning(cells) && !isStrict)) && !holdsBelow(cells, later())) return false
+  // "| パスワード | … |" is rather one name and its value, unless a value begins the next rows as well.
+  if (cells[secrets[0]] === own[0]) return isFree && isEven && (isStrict || (!isList && isPlain(own[0][1]) && !(next[secrets[0]] && isName(next[secrets[0]])) && holdsBelow([own[0]], later().map(row => row.slice(secrets[0], secrets[0] + 1)))))
   return isFree ? isStrict || !isListed : isStrict && !isListed && isEven
 }
 
@@ -94,11 +97,11 @@ function inRows(lines, above, add, loose, give, following) {
     const isFree = isApart || (!isFull && (!n || !heading || heading.hasGap)), next = lines[n + 1]?.cells ?? following
     // One column alone, two pairs in every row, and names that everybody uses
     const isOne = isThin && (!n || isApart) && next && isPlain(cells[0][1]) && !isData(cells[0][1]) && isSecretTopic(topicOf(cells[0][1])), isPairs = next && isPaired(cells) && isPaired(next), isUsual = !heading && filled(cells) > 2 && cells.every(([, cell]) => isCommon(cell))
-    if ((isSure && !isPairs) || isOne || isUsual || isNaming(cells, next, isFree, isResult, heading)) {
+    if ((isSure && !isPairs) || isOne || isUsual || isNaming(cells, next, isFree, { isResult, above: heading, later: () => lines.slice(n + 1, n + 20).map(line => line.cells) })) {
       give(n)
       // People leave the names out, and write the first pair where they belong.
       const isPair = cells.some(([, cell]) => isData(cell))
-      if (isPair || (!isSure && isEither(cells, next))) alongRow(cells, null, offset, add, loose)
+      if (isPair || (!isSure && cells.length === 2 && !isName(cells[1]))) alongRow(cells, null, offset, add, loose)
       heading = isPair && isSecretTopic(topicOf(cells[0][1])) ? null : headingOf(cells, heading); isFull = false
       return
     }
@@ -138,28 +141,30 @@ function inPipes(given, starts, add, isCoded, titles, read) {
   for (const [b, block] of blocks.entries()) {
     const isNext = earlier && block[0] - earlier.end <= 2
     if (!isNext && !block.some(i => keyword.test(rows[i]) || /ログイン|アカウント|認証|接続|login|account/i.test(rows[i]))) continue
-    const bodies = new Map(block.map(i => [i, rows[i].replace(/^[\s>]+/, gap => gap.replaceAll('>', ' '))])), isLine = i => bodies.has(i) && isRuled(bodies.get(i)), isLed = i => /^\s*\|/.test(bodies.get(i))
+    // Below the names "|-|-|" is a line. Further down it is a row of which nothing is known.
+    const bodies = new Map(block.map(i => [i, rows[i].replace(/^[\s>]+/, gap => gap.replaceAll('>', ' '))])), isLine = i => bodies.has(i) && isRuled(bodies.get(i)) && (i - block[0] < 2 || /[-=]{2}/.test(bodies.get(i))), isLed = i => /^\s*\|/.test(bodies.get(i))
     let written = block.filter(i => !isLine(i))
     // A command above its result holds "|" as well.
     const ruled = block.filter(isLine), led = written.findIndex(isLed)
     if (led > 0 && (!ruled.length || ruled.some(i => /^\s*[|]?\+/.test(bodies.get(i))))) written = written.slice(led)
     if (!written.length) continue
-    const isOpen = isLed(written[0]), size = barred(bodies.get(written[0]), 0, isOpen).length
+    // In a table with "|h", "||…||" is a row whose first and last cells are blank.
+    const isOpen = isLed(written[0]), size = barred(bodies.get(written[0]), 0, isOpen).length, ending = /\|\s*h\s*$/, hasEnding = written.some(i => ending.test(bodies.get(i)))
     const lines = written.map(i => {
-      const body = bodies.get(i), isDouble = /^\s*\|\|(?:[^|]*\|\|)+\s*$/.test(body), isMarked = /\|\s*h\s*$/.test(body)
-      return { i, offset: starts[i], isDouble, isMarked, cells: barred(body, size, isOpen, isDouble ? '||' : '|').slice(0, isMarked ? -1 : undefined).map(([at, cell]) => { const sign = style.exec(cell)?.[0].length ?? 0; return [at + sign, cell.slice(sign)] }) }
+      const body = bodies.get(i), isDouble = !hasEnding && /^\s*\|\|(?:[^|]*\|\|)+\s*$/.test(body), isEnding = ending.test(body), cells = barred(body, size, isOpen, isDouble ? '||' : '|').slice(0, isEnding ? -1 : undefined), signs = cells.map(([, cell]) => style.exec(cell)?.[0] ?? '')
+      return { i, offset: starts[i], isDouble, isMarked: isEnding || signs.every(sign => /[_~]/.test(sign)), cells: cells.map(([at, cell], k) => [at + signs[k].length, cell.slice(signs[k].length)]) }
     })
     // The names stand above the first line that has as many parts as there are names. A title above them has fewer.
-    let isFound = false
+    let hasNames = false
     lines.forEach((line, n) => {
       const { i, cells, isDouble, isMarked } = line, next = lines[n + 1]?.cells, below = isLine(i + 1) ? bodies.get(i + 1) : null
       line.isApart = below !== null
-      line.isSure = isMarked || (next && cells.length > 1 && (isDouble || (line.isApart && !isFound && [next.length, below.split(/[|+]/).filter(part => /[-=]/.test(part)).length].includes(cells.length))))
-      isFound ||= line.isSure && line.isApart
+      line.isSure = isMarked || (next && cells.length > 1 && (isDouble || (line.isApart && !hasNames && [next.length, below.split(/[|+]/).filter(part => /[-=]/.test(part)).length].includes(cells.length))))
+      hasNames ||= Boolean(line.isSure)
     })
     // In a program "|" stands between types: only a line below the names makes a table of it.
-    if (isCoded(written[0]) && !isFound) continue
     const top = lines.findIndex(line => line.isSure && line.isApart), table = top > 0 && !isOpen ? lines.slice(top) : lines
+    if (isCoded(written[0]) && top < 0) continue
     for (const { i } of table) read.add(i)
     // A blank line may stand inside of the table, even below the names.
     const [after] = blocks[b + 1] ?? [], following = after - block.at(-1) <= 2 ? barred(rows[after], size, isOpen) : undefined
@@ -171,7 +176,7 @@ function inPipes(given, starts, add, isCoded, titles, read) {
 // A cell in quotation marks may go on over several lines: they are one row then, if the row has as many cells as there are names.
 function joined(rows, i, mark, size) {
   // Once the cells that end here are taken away, one that begins with "\"" is left. An inch mark opens none: 5" screen
-  if (!/(?:^|[,;])\s{0,3}"/.test(rows[i].replace(/(?<=^|[,;])\s{0,3}"(?:[^"]|"")*"(?=\s{0,3}(?:[,;]|$))/g, ''))) return null
+  if (!/(?:^|[,;\t]) {0,3}"/.test(rows[i].replace(/(?<=^|[,;\t]) {0,3}"(?:[^"]|"")*"(?=[ \r]{0,3}(?:[,;\t]|$))/g, ''))) return null
   for (let k = i + 1, text = rows[i]; k < rows.length && k < i + 50; k++) {
     text += '\n' + rows[k]
     if (text.split('"').length % 2 === 0) continue
@@ -183,9 +188,10 @@ function joined(rows, i, mark, size) {
 function inLists(rows, starts, add, { isFile, isRead, titles, read }) {
   let heading = null, isBegun = false, isPaused = false, done = -1
   const bare = (row, mark) => cellsOf(row, mark).map(([at, cell]) => [at, cell.trim().replace(/^"([^]*)"$/, '$1').split('\n').map(part => part.trim()).join(' ')])
-  const isNames = (row, next, isSure) => {
+  const later = (i, mark) => rows.slice(i, i + 20).map(row => bare(row, mark))
+  const isNames = (row, next, isSure, i) => {
     const mark = markOf(row), cells = bare(row, mark), below = cellsOf(next ?? '', mark), topics = topicsOf(cells), hasSecret = topics.some(isSecretTopic)
-    if (isPaired(cells)) return null
+    if (isPaired(cells) && !holdsBelow(cells, later(i, mark))) return null
     // One column alone
     if (cells.length < 2) return isSure && hasSecret && next?.trim() && !next.includes(mark) ? { mark, cells } : null
     // The name of a secret among them settles it, as long as the row holds nothing generated, and begins with a number only before two names at least. A date may stand beside them, or in the title above them.
@@ -201,7 +207,11 @@ function inLists(rows, starts, add, { isFile, isRead, titles, read }) {
   const take = found => { isBegun = true; isPaused = false; heading = { ...headingOf(found.cells, heading), mark: found.mark, isPair: found.isPair } }
   const isPointing = row => keyword.test(row) || /値|本番|検証|変更後|\bvalue|\bprod|\bstaging/i.test(row)
   // Another table may begin right below the first one, or below a title that has as many cells.
-  const renames = (i, mark, isFree) => { if (!isTelling(rows[i])) return null; const cells = bare(rows[i], mark); return (mark !== ',' || cells.every(([, cell]) => isPlain(cell))) && isNaming(cells, bare(rows[i + 1] ?? '', mark), isFree) ? { mark, cells } : null }
+  const renames = (i, mark, isFree) => {
+    if (!isTelling(rows[i])) return null
+    const cells = bare(rows[i], mark), next = bare(rows[i + 1] ?? '', mark)
+    return (mark !== ',' || cells.every(([, cell]) => isPlain(cell))) && isNaming(cells, next, isFree, { isList: mark === ',', later: () => later(i + 1, mark) }) ? { mark, cells } : null
+  }
   // The rows around a row that have as many cells
   const reach = (i, mark, size, most) => { const isIt = k => k >= 0 && k < rows.length && cellsOf(rows[k], mark).length === size; let from = i, to = i; while (i - from < most && isIt(from - 1)) from--; while (to - i < most && isIt(to + 1)) to++; return [from, to] }
   const nearby = (i, mark, size) => { const [from, to] = reach(i, mark, size, 50); return rows.slice(from, to + 1).map(row => cellsOf(row, mark)) }
@@ -209,13 +219,13 @@ function inLists(rows, starts, add, { isFile, isRead, titles, read }) {
   rows.forEach((row, i) => {
     if (i <= done) return
     // Behind a blank line another list may begin.
-    if (!isRead(i, row) || (isFile && i && !rows[i - 1].trim() && keyword.test(row) && isNames(row, rows[i + 1], true))) heading = null
+    if (!isRead(i, row) || (isFile && i && !rows[i - 1].trim() && keyword.test(row) && isNames(row, rows[i + 1], true, i + 1))) heading = null
     if (!isRead(i, row)) return
     // In a text a list may go on behind a blank line. Whether it does nobody can tell, so only a generated word counts there.
     if (heading && !isFile && !row.trim()) { isPaused = true; return }
     if (heading && isPaused) {
       const cells = cellsOf(row, heading.mark)
-      if (cells.length === heading.cells.length && !(isPointing(row) && isNames(row, rows[i + 1], false))) return cells.forEach(([at, cell], k) => { if (isSecretTopic(heading.topics[k])) inCell({ levels: [1] }, cell, starts[i] + at, add) })
+      if (cells.length === heading.cells.length && !(isPointing(row) && isNames(row, rows[i + 1], false, i + 1))) return cells.forEach(([at, cell], k) => { if (isSecretTopic(heading.topics[k])) inCell({ levels: [1] }, cell, starts[i] + at, add) })
       heading = null
     }
     if (heading) {
@@ -223,7 +233,7 @@ function inLists(rows, starts, add, { isFile, isRead, titles, read }) {
       if (whole) done = whole.end
       // Behind the last tab nothing may be left.
       if (isFile || cells.length === heading.cells.length || (heading.mark === '\t' && cells.length > 1)) {
-        const found = renames(i, heading.mark, heading.hasGap)
+        const found = renames(i, heading.mark, heading.hasGap || filled(cellsOf(rows[i - 1], heading.mark)) < 2)
         if (found) { take(found); titles.add(i); return }
         read.add(i); inBody(cells, heading, starts[i], add, undefined, more(i, cells, heading.mark))
         return
@@ -234,12 +244,13 @@ function inLists(rows, starts, add, { isFile, isRead, titles, read }) {
       heading = null
     }
     // In a text a list begins behind a line of another kind. "password,varchar,not null" in the middle of one names no columns.
-    const mark = markOf(row), size = cellsOf(row, mark).length, isInside = size > 1 && i > 0 && isRead(i - 1, rows[i - 1]) && !keyword.test(rows[i - 1]) && isAlike(cellsOf(rows[i - 1], mark), size)
+    const mark = markOf(row), size = cellsOf(row, mark).length, isInside = size > 1 && i > 0 && isRead(i - 1, rows[i - 1]) && isAlike(cellsOf(rows[i - 1], mark), size)
     const isStart = isFile ? !isBegun || (i > 0 && !rows[i - 1].trim() && keyword.test(row)) : isPointing(row) && !isInside
     let found = null
     if (isStart) {
       const whole = joined(rows, i)
-      found = isNames(whole?.text ?? row, rows[(whole?.end ?? i) + 1], isFile)
+      const last = whole?.end ?? i
+      found = isNames(whole?.text ?? row, rows[last + 1], isFile, last + 1)
       if (found && whole) done = whole.end
       // A file that begins with a row of data has no names.
       if (isData(cellsOf(row, mark)[0][1])) isBegun = true
@@ -265,11 +276,11 @@ function inLists(rows, starts, add, { isFile, isRead, titles, read }) {
 }
 
 // ---- Columns that are printed one below the other
-// With a line of dashes below the names. A wide character counts as one or as two, whichever makes the columns fit.
-const dashes = /^\s*(?:-{2,}(?:\s+-{2,})+|={2,}(?:\s+={2,})+)\s*$/, isWide = c => /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/.test(c)
+// With a line of dashes below the names. A wide character counts as one or as two, and so does a sign such as "※", whichever makes the columns fit.
+const dashes = /^\s*(?:-{2,}(?:\s+-{2,})+|={2,}(?:\s+={2,})+)\s*$/, isWide = c => /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/.test(c), isSign = c => isWide(c) || /[\u00a7-\u00d7\u2010-\u203e\u2100-\u27bf]/.test(c)
 function printed(row, columns) {
-  const placeOf = column => { let width = 0, i = 0; while (i < row.length && width < column) width += isWide(row[i++]) ? 2 : 1; return i }, fits = places => places.filter(at => at && at < row.length && /\s/.test(row[at - 1]) && /\S/.test(row[at])).length
-  const narrow = columns, wide = columns.map(placeOf), places = fits(wide) > fits(narrow) ? wide : narrow
+  const placesOf = isTwo => columns.map(column => { let width = 0, i = 0; while (i < row.length && width < column) width += isTwo(row[i++]) ? 2 : 1; return i }), fits = places => places.filter(at => at && at < row.length && /\s/.test(row[at - 1]) && /\S/.test(row[at])).length
+  const places = [placesOf(isWide), placesOf(isSign)].reduce((best, other) => fits(other) > fits(best) ? other : best, columns)
   return places.map((from, k) => [...row.matchAll(/\S+/g)].filter(({ 0: word, index }) => index < (places[k + 1] ?? Infinity) && index + word.length > from).map(({ 0: word, index }) => [index, word]))
 }
 // Of one column alone, its name and every value are one word. Otherwise it is a title with a line below it, and a text follows.
@@ -293,9 +304,9 @@ function inColumns(rows, starts, add, isRead, titles) {
   rows.forEach((row, i) => {
     if (!keyword.test(row) || !isRead(i, row) || /[|─-╿]/.test(row) || !gap.test(row.trim())) return
     // Below a command or a title the names have to be plain ones.
-    const cells = split(row), below = split(rows[i + 1] ?? ''), isFree = !rows[i - 1]?.trim() || !isRead(i - 1, rows[i - 1])
+    const cells = split(row), below = split(rows[i + 1] ?? ''), isFree = !isRead(i - 1, rows[i - 1] ?? '') || split(rows[i - 1] ?? '').length < 2
     // "+  password: …" in a change is a sign and a setting.
-    if (below.length !== cells.length || cells.some(([, cell]) => /[:=]/.test(plainly(cell))) || !isNaming(cells, below, isFree)) return
+    if (below.length !== cells.length || cells.some(([, cell]) => /[:=]/.test(plainly(cell))) || !isNaming(cells, below, isFree, { later: () => rows.slice(i + 1, i + 20).map(split) })) return
     titles.add(i)
     const levels = topicsOf(cells).map(({ levels }) => Math.max(...levels))
     for (let k = i + 1; rows[k]?.trim(); k++) {

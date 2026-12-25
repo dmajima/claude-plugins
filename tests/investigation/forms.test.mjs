@@ -123,7 +123,9 @@ test('a note in a cell, in front of the value or behind it, does not hide the va
   // A weak password, a short number, and one with a bracket in it
   for (const value of [P + '1', '4821', 'Zk4m(Q8t']) for (const text of ['| ID | パスワード |\n|---|---|\n| app | @ |\n', '| 項目 | 値 |\n|---|---|\n| パスワード | @ |\n']) hides('docs/a.md', text, {}, [value])
   hides('inputs/a.csv', `id,name,${P}\n1,app,@\n`, given, ['4821']); leaves('docs/a.md', `| 項目 | 列 |\n|---|---|\n| パスワード | login_${P} |\n`)
-  for (const note of ['のはず', 'と同じ', 'を入力', 'かもしれません', '毎月変更', '使用中', '期限切れ', '廃止', '山田', '後で変更', '管理者用', '全環境共通', 'ログイン後に変更']) { hides('docs/a.md', `| 環境 | パスワード |\n|---|---|\n| 検証 | @ ${note} |\n`); hides('docs/a.md', `| 項目 | 値 |\n|---|---|\n| パスワード | @ ${note} |\n`, {}, [MADE, WORD]) }
+  for (const cell of ['@ [1]', '@\\*', '仮 @(admin)', '※@\\*', 'PW：@ [1]']) hides('docs/a.md', `| 環境 | パスワード |\n|---|---|\n| 検証 | ${cell} |\n`, {}, [MADE, WORD, PHRASE])
+  hides('docs/a.md', `| 環境 | パスワード |\n|---|---|\n| 検証 | @ |\n`, {}, [`${P}-${MADE}`])
+  for (const note of ['　権限は管理者', '　権限：管理者', '共有中', 'で固定', '画面から変更可', '必須', '不要になった', '管理画面', '参照用', '利用停止', 'のはず', 'と同じ', 'を入力', 'かもしれません', '毎月変更', '使用中', '期限切れ', '廃止', '山田', '後で変更', '管理者用', '全環境共通', 'ログイン後に変更']) { hides('docs/a.md', `| 環境 | パスワード |\n|---|---|\n| 検証 | @ ${note} |\n`); hides('docs/a.md', `| 項目 | 値 |\n|---|---|\n| パスワード | @ ${note} |\n`, {}, [MADE, WORD]) }
   for (const told of ['Keycloak で管理', 'Vault を参照', 'LastPass 共有', 'Cognito 連携', 'Keychain に保存', 'Argon ハッシュ']) leaves('docs/a.md', `| 環境 | パスワード |\n|---|---|\n| 検証 | ${told} |\n`)
   for (const cell of ['@ 変更済み', '@ 要変更', '@【初期】', '@（仮）', '旧 @ 新 @', '・@', '@ または @', '{{@}}', '@ [詳細](https://example.com/x)', '[@](https://example.com/x)', '(@)', 'ex) @']) hides('docs/a.md', `| 環境 | パスワード |\n|---|---|\n| 検証 | ${cell} |\n`)
   hides('docs/a.md', '| パスワード | @ 変更済み |\n', {}, [MADE]); hides('docs/a.md', `| ID | ${P} |\n|---|---|\n| app | a\\|@ |\n`.replace('a\\|@', '@')); leaves('docs/a.md', '| 環境 | パスワード |\n|---|---|\n| 検証 | Keycloak で管理 |\n| 本番 | 1Password を見る |\n')
@@ -135,6 +137,31 @@ test('a row may lack its last cells, and a page may write its names in ordinary 
   hides('docs/a.md', '| ID | パスワード | 備考 |\n|---|---|---|\n| app | @ |\n| web | @ | 仮 |\n', {}, [MADE]); hides('inputs/mail.html', `<table><tr><td>ID</td><td>${P}</td></tr><tr><td>app</td><td>@</td></tr></table>`, given)
   hides('dump.sql', `INSERT INTO M_USER (USER_ID, PWD) VALUES ('app', '@');`); hides('a.xml', '<user><id>app</id><PWD>@</PWD></user>')
   for (const name of ['変更前', '変更後', '旧', '新', '入力値', '入力例', 'デフォルト値', 'Default value', '本番(prod)']) hides('docs/a.md', `| 項目 | ${name} |\n|---|---|\n| ホスト | db1 |\n| パスワード | @ |\n`)
+})
+
+test('a heading is one, however unusual the names beside the password are', () => {
+  const tables = [['id,nickname,password,birthday', '1,taro,@,1990-01-01', '2,hana,@,1992-05-10'], ['user,plan,password,expires', 'app01,gold,@,2027-03-31', 'app02,free,@,2027-03-31'], ['host,protocol,password,timeout', 'sftp01,sftp,@,30', 'sftp02,sftp,@,30'], ['ID,フリガナ,パスワード,性別', '1,ヤマダ,@,男', '2,スズキ,@,女'], ['id,gender,password,birthday,email,point', '1,M,@,1990-01-01,taro,120', '2,F,@,1991-01-01,hana,30']]
+  const write = {
+    'data/a.csv': rows => rows.map(row => row.join(',')), 'data/b.csv': rows => rows.map(row => row.map(cell => `"${cell}"`).join(',')), 'data/a.tsv': rows => rows.map(row => row.join('\t')), 'inputs/a.txt': rows => rows.map(row => row.join('\t')), 'inputs/b.txt': rows => rows.map(row => row.join(',')), 'inputs/c.txt': rows => rows.map(row => `|${row.join('|')}|`), 'inputs/d.txt': rows => rows.map(row => row.join(';')), 'inputs/e.txt': rows => rows.map(row => row.join('|')), 'inputs/f.txt': rows => rows.map(row => row.map(cell => cell.padEnd(14)).join('  ').trimEnd()),
+    'docs/a.md': rows => ['```', ...rows.map(row => row.join(',')), '```'], 'docs/a.html': rows => ['<table>', ...rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`), '</table>']
+  }
+  for (const table of tables) for (const [path, lines] of Object.entries(write)) hides(path, lines(table.map(row => row.split(','))).join('\n') + '\n', path.startsWith('inputs/') ? given : {})
+  // The password may stand first, as in the output of a command. A list of fields looks the same, and holds no value.
+  for (const text of ['|パスワード|対象|更新者|\n|@|検証環境|山田|\n', `|${P}|note|count|\n|@|shared|12|\n`, 'PASSWORD       PLAN    EXPIRES\n@   gold    2027-03-31\n', 'パスワード     対象\n@   検証環境\n']) hides('inputs/a.txt', text, given)
+  hides('inputs/a.txt', '$ kubeadm token list\nTOKEN          TTL   EXPIRES\n@   23h   2026-12-26T10:00:00Z\n', given, [MADE, SIGNS]); hides('inputs/a.txt', 'アクセストークン,No.\n@,1\n', given, [MADE]); hides('inputs/a.txt', 'パスワード※   No.   更新日\n-------------- ----- ------------\n@      2     2026-12-01\n', given, [MADE, WORD])
+  leaves('inputs/a.txt', `|${P}|x|\n|sunflower words|y|\n`, given); leaves('inputs/a.txt', `|${P}|パスワード|\n|email|メール|\n`, given); leaves('inputs/a.txt', 'd_.*\t\tPOSIX, dirent.h\npw_.*\t\tPOSIX, pwd.h\nsa_.*\t\tPOSIX, signal.h', given)
+  leaves('inputs/a.txt', 'データ\t保存先\t期間\t備考\nセッション\tRedis\t30 分\tsession: で始まるキー\nパスワード再設定のトークン\tMySQL\t24 時間\tpassword_resets\nCookie\tブラウザー\t1 年\tremember_me\n', given)
+  // The first user may have none, and a second table may follow below a title.
+  hides('inputs/a.txt', '|ID|会員|パスワード|初回|\n|app|x||y|\n|web|x|@|y|\n', given); hides('data/a.csv', 'サーバー一覧,,,\nサーバー名,IP,OS,備考\nweb01,192.168.10.11,AlmaLinux 9,\n,,,\nアカウント一覧,,,\n対象,ID,パスワード,フリガナ\nweb01,root,@,\n')
+})
+
+test('a row of dashes is no line, and a cell may go on in the next line', () => {
+  const rows = (...own) => own.map(row => row + '\n').join('')
+  for (const names of ['|環境|ID|パスワード|h', '|_. 環境|_. ID|_. パスワード|', '||環境||ID||パスワード||', '|環境|ID|パスワード|']) for (const none of ['|-|-|-|', '||-|-|']) for (const [path, options] of [['inputs/ticket.txt', given], ['docs/a.md', {}]]) hides(path, rows(names, '|検証|app01|@|', none, '|本番|app02|@|'), options)
+  for (const none of ['| - | - | - |', '|---|---|---|', '| | | - |']) hides('docs/a.md', rows('| 環境 | ID | パスワード |', '|---|---|---|', '| 検証 | app01 | @ |', none, '| 本番 | app02 | @ |'))
+  hides('inputs/ticket.txt', rows('|氏名|パスワード（初期）|フリガナ|h', '||@||', '|山田|@|ヤマダ|'), given)
+  // Excel puts such a cell into quotation marks.
+  hides('inputs/a.txt', 'ID\tパスワード\t備考\napp01\t@\t"1 行目\n2 行目"\napp02\t@\t共通\n', given); hides('inputs/a.txt', '環境\tID\t"パスワード\n（初期）"\t備考\n検証\tapp01\t@\t共通\n', given); hides('data/a.tsv', 'ID\t備考\tパスワード\napp01\t"1 行目\n2 行目"\t@\napp02\t共通\t@\n')
 })
 
 test('a table between "```" is read whatever the language is called', () => {
@@ -276,6 +303,15 @@ test('what stands in quotation marks ends with them, and a note of the investiga
   hides('docs/a.md', `- ${P}: "@"\n`, {}, ['Qx7m;K2=vR9t']); hides('docs/a.md', `${P}: @ (old); user=app\n`, {}, [MADE]); hides('docs/a.md', `${P}: @;user=app\n`, {}, [MADE]); hides('docs/a.md', `**${P}: "@"**\n`, {}, [MADE, WORD]); hides('inputs/a.txt', '<b>DB_PASSWORD</b>: "@"\n', given)
 })
 
+test('the next name behind a blank, other verbs, and a line around the value do not keep it in sight', () => {
+  for (const next of ['権限：管理者', '利用者：山田', '発行日：2026/12/01', '画面：管理画面', '保管場所：金庫', '方式：SFTP']) for (const gap of ['　', ' ']) for (const [path, options] of [['docs/a.md', {}], ['inputs/a.txt', given]]) hides(path, `検証環境です。\n\nパスワード：@${gap}${next}\n`, options)
+  for (const text of ['DB_PASSWORDの値は @ です。', 'パスワードの値を @ に変更しました。', '〔パスワード〕@', 'パスワード … @', 'パスワードは @ に変えました。', 'DB_PASSWORD には「@」を入れる。', 'パスワード @ を入力してログインします。', 'パスワード変更：@ → @', 'パスワード: @ → @', 'ID\napp01\nパスワード\n@', '[ID]\napp01\n[PW]\n@', 'ログイン情報：app01 / @', 'Basic認証（app01 / @）', '`admin` / `@` でログインする。', 'admin / @ でログインできます。', 'SSID：guest-wifi\nKEY：@', 'ID/PW：app01 / @', 'ID・パスワード：app01／@', 'ユーザー/パスワード: app01/@']) for (const [path, options] of [['docs/a.md', {}], ['inputs/a.txt', given]]) hides(path, `接続先です。\n\n${text}\n\n`, options, [MADE, WORD])
+  for (const line of ['---', '━━━━━━', '＝＝＝＝', '－－－']) hides('inputs/mail.txt', `パスワードは以下になります。\n${line}\n@\n${line}\n`, given)
+  // Only when a second word follows is the first one the name of the user.
+  for (const text of [`ID/PW: @, see the wiki`, `user/${P}: @ (temporary)`, 'ID/PW：@ / 変更済み']) hides('inputs/a.txt', text + '\n', given, [MADE, WORD])
+  leaves('inputs/a.txt', '"Password:" may also be left out\n', given); leaves('inputs/a.txt', '認証：user / admin\n', given)
+})
+
 test('marks around the name, and around the value, change nothing', () => {
   const around = [text => text, text => `\`${text}\``, text => `**${text}**`, text => `「${text}」`, text => `【${text}】`], within = [' @ ', '`@`', ' `@` ', '「@」', '『@』', ' **@** ']
   const sentences = [(name, value) => `${name}は${value}です。`, (name, value) => `${name}を${value}に変更する。`, (name, value) => `${name}が${value}に変わりました。`, (name, value) => `${name}に${value}を設定する。`, (name, value) => `${name}：${value}`]
@@ -314,6 +350,12 @@ test('what a command prints or takes tells the password by its place', () => {
   for (const text of ['mongo -u app -p @ db1/shop', 'redis-cli -h cache1 -a @ ping', 'ldapsearch -x -D cn=admin -w @ -b dc=example', 'net user app @ /add', 'schtasks /create /tn a /tr a.bat /ru app /rp @', 'smbclient //srv/share -U app%@', 'sqlldr app/@ control=a.ctl', 'zip -P @ a.zip a.txt']) for (const [path, options] of [['docs/a.md', {}], ['inputs/a.txt', given]]) hides(path, '```\n$ ' + text + '\n```\n', options, [MADE, WORD])
   for (const text of ['exp userid=app/VALUE@ORCL file=a.dmp', 'impdp app/VALUE@ORCL directory=DP dumpfile=a.dmp', 'SQL> connect app/VALUE@db1', '[Note] A temporary password is generated for root@localhost: VALUE']) for (const value of [MADE, WORD]) assert.ok(!mask(text.replace('VALUE', value), { path: 'inputs/a.txt', people: true }).includes(value), text)
   hides('inputs/plan.txt', '      ~ password = "@" -> "@"\n', given, [WORD, MADE])
+})
+
+test('more commands that take a password by its place', () => {
+  for (const text of ['net use Z: \\\\srv01\\share /user:app01 @', '7z a -p@ a.7z b', '7z x a.7z -p"@"', 'unrar x -p@ a.rar', 'rar a -hp@ a.rar b', 'lftp -u app01,@ sftp://x.example.com', 'xfreerdp /v:x /u:app01 /p:@', 'openssl enc -aes-256-cbc -k @ -in a', "echo '@' | docker login -u app01 --password-stdin r.example.com", 'echo "@" | sudo -S apt update', 'echo @ | passwd --stdin app01', "printf '%s' '@' | docker login --password-stdin", 'mysqladmin -u root password @']) for (const [path, options] of [['a.sh', {}], ['inputs/a.txt', given]]) hides(path, text + '\n', options)
+  for (const [path, options] of [['a.sql', {}], ['inputs/a.txt', given]]) hides(path, "SET PASSWORD FOR 'app' = '@';\n", options)
+  leaves('a.sh', 'echo "$PW" | sudo -S ls\ncat p.txt | docker login --password-stdin\necho done | tee log\n')
 })
 
 test('the name of a scheme alone, and a caption of a page, are no value', () => {

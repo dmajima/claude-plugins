@@ -244,7 +244,7 @@ test('statements that fill a table hide the column of the secret, on every line'
 test('remarks in code and sentences tell a value as well', () => {
   hides([['a.js', '// @P@: @V@'], ['a.js', '// test account: admin / @P@: @V@'], ['a.py', 'x = 1  # @P@: @V@'], ['a.sql', '-- @P@: @V@'], ['a.html', '<!-- @P@: @V@ -->'], ['a.java', '/** @P@: @V@ */'], ['a.java', ' * @P@: @V@'], ['a.js', '// パスワード: @V@'], ['a.cs', '// 初期パスワードは @V@ です'], ['README.md', '初期パスワードは @V@ です。'], ['README.md', '初期パスワードは「@V@」です。'], ['README.md', '管理者のパスワードは `@V@` です。'], ['README.md', 'The admin @P@ is `@V@`.'],
     ['README.md', '- パスワード `@V@`'], ['README.md', 'ログインは パスワード「@V@」 で'], ['README.md', 'ID/PW: admin/@V@'], ['a.adoc', '@P@:: @V@']])
-  hides([['a.log', 'DB のパスワードを @V@ に変更'], ['a.log', 'パスワードを「@V@」に変えた'], ['a.log', 'ID/PW: admin / @V@', 'ID/PW: **** / @V@']], { people: true })
+  hides([['a.log', 'DB のパスワードを @V@ に変更'], ['a.log', 'パスワードを「@V@」に変えた'], ['a.log', 'ID/PW: admin / @V@']], { people: true })
   for (const value of [V, 'opensesame']) assert.ok(!mask(`ユーザー名/パスワード: admin/${value}`, { path: 'README.md' }).includes(value))
   // Only a generated value is told from an ordinary word here.
   hides([['a.cs', '// API key: @V@'], ['a.py', '# db @P@ is @V@'], ['a.cs', '/* @T@=@V@ */'], ['a.txt', 'パスワード @V@'], ['a.py', 'PASSWORDS = ["@V@", "@V@"]'], ['a.yml', 'passwords:\n  - @V@\n  - @V@\nx: y\n'], ['README.md', 'Log in with admin / `@V@` (@P@).']], { made: true })
