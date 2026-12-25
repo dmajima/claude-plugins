@@ -395,7 +395,7 @@ test('an answer that is held down by a check says so', () => {
 // An approval speaks about what the reviewer saw. Each change below was once missed.
 test('an approval ends when anything it covered is replaced', () => {
   const matrix = { criteria: [{ id: 'X1', text: 'c' }], options: [{ id: 'O1', text: 'a' }, { id: 'O2', text: 'b' }], cells: [{ c: 'X1', o: 'O1', text: 'x', by: ['E1'] }, { c: 'X1', o: 'O2', text: 'y', by: ['E2'] }], pick: 'O1' }
-  const rows = () => [{ q: 'Q1', path: 'a', line: 1, nth: 0, text: 'x', by: ['S1'], as: 'in' }, { q: 'Q1', path: 'b', line: 1, nth: 0, text: 'x', by: ['S1'], as: 'out' }]
+  const rows = () => [{ q: 'Q1', path: 'a', line: 1, nth: 0, text: 'x', by: ['S1'], as: 'in' }, { q: 'Q1', path: 'b', line: 1, nth: 0, text: 'x', by: ['S1'], as: 'out', label: 'test', reason: 'never runs' }]
   const build = (role, extra) => ledger({ questions: [{ id: 'Q1', type: 'explain', text: 'q', matrix: structuredClone(matrix) }], evidence: [code('E1', { excerpt: 'a' }), code('E2', { excerpt: 'b' }), { id: 'E3', kind: 'log', excerpt: 'c' }, code('E4', { excerpt: 'd' })],
     scans: [scan('S1', 'Foo'), scan('S2', 'bar')], claims: [{ id: 'C1', q: 'Q1', role, text: 't', ...extra }, { id: 'C2', q: 'Q1', role: 'cause', text: 'r', supports: ['E1'], against: ['E4'] }, { id: 'C3', q: 'Q1', text: 'p', supports: ['E1'] }], ...upheld('C1', 'C3') })
   const after = (l, change) => { const hits = rows(); assert.equal(evaluate(issue(l, hits), hits).claims.get('C1').level, 'confirmed', 'before the change'); change(l, hits); return codes(evaluate(l, hits).claims.get('C1')) }
@@ -406,6 +406,8 @@ test('an approval ends when anything it covered is replaced', () => {
     ['another observation', cause(), l => { l.evidence[2].excerpt = 'z' }], ['another reason against the rival is cited', cause(), l => { claim(l).supports.push('E2') }],
     ['a hit sorted out', list(), (l, hits) => { hits[0].as = 'out' }], ['a new hit', list(), (l, hits) => { hits.push({ ...hits[0], path: 'c', as: 'in' }) }], ['another search', list(), l => { l.scans[0].not = ['x/**'] }],
     ['another question', asked(), l => { l.questions[0].text = 'z' }], ['another kind of question', asked(), l => { l.questions[0].type = 'compare' }], ['another explanation', asked(), l => { l.questions[0].plain = 'z' }], ['a line that left its comment', list(), (l, hits) => { hits[1].comment = true }],
+    // Whoever gives a reason beside a label has given both to the reviewer.
+    ...[['another reason', hit => { hit.reason = 'z' }], ['another label', hit => { hit.label = 'z' }]].map(([name, change]) => [name, Object.assign(list(), { rules: 9 }), (l, hits) => change(hits[1])]),
     ['another pick', choice(), l => { l.questions[0].matrix.pick = 'O2' }], ['another cell', choice(), l => { l.questions[0].matrix.cells[1].text = 'z' }], ['evidence of a cell', choice(), l => { l.evidence[1].excerpt = 'z' }]
   ]) assert.ok(after(l, change).includes('review-outdated'), name)
   // A page weighs more once its place is called official, and nobody has judged that yet. Another place changes nothing.

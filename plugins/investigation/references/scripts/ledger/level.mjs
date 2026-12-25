@@ -68,7 +68,7 @@ export function pinOf(claim, ledger, hits) {
   const told = !answer ? [] : ledger.rules < 3 ? [question.assumed].filter(list => list?.length) : [question.type, question.text, question.plain ?? null, question.assumed ?? []]
   return digest(JSON.stringify([claim.q, claim.role ?? 'fact', claim.text, [...(claim.depends ?? [])].sort(), claim.settled ?? [],
     keys.map(key => [key, content(key)]), ...rivals.map(rival => [rival.id, [...(rival.against ?? [])].sort(), rival.settled ?? []]),
-    hitsOf(claim, ledger, hits).map(h => JSON.stringify([h.repo ?? '', h.path, h.nth, h.text, h.as, ...(h.comment ? ['comment'] : []), ...(h.since ? ['since ' + h.since] : []), ...(ledger.rules >= 9 ? [h.label ?? h.reason ?? ''] : [])])).sort(), criteria, options, cells, pick, ...told]))
+    hitsOf(claim, ledger, hits).map(h => JSON.stringify([h.repo ?? '', h.path, h.nth, h.text, h.as, ...(h.comment ? ['comment'] : []), ...(h.since ? ['since ' + h.since] : []), ...(ledger.rules >= 9 ? h.label && h.reason ? [h.label, h.reason] : [h.label ?? h.reason ?? ''] : [])])).sort(), criteria, options, cells, pick, ...told]))
 }
 
 // A copy holds what was committed. In the folder that it was taken from, this file has other words.

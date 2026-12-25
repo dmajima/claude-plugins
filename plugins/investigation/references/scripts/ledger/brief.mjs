@@ -103,8 +103,8 @@ export function issueBrief(state, { role, targets, lens, question, repos }) {
   }
   lines.push('## 返す形式', '', `${open.join('、')} のそれぞれに 1 件ずつ書く。JSON だけを返す。反例がなければ \`counter\` は空の配列にする。上に挙げた根拠そのものが食い違うなら、\`{ "evidence": "E4", "fact": "食い違う点" }\` のように番号で示してよい。`, '', '```json', shape(id, open, false), '```')
   // Keep a copy of the list, because the ledger replaces its own file when hits are sorted again.
-  const rows = hits.filter(h => listed.has(h)).map(h => [h.as ?? '未仕分け', `${h.repo ? `[${h.repo}] ` : ''}${h.path}:${h.line}`, h.label ?? h.reason ?? '', (h.comment ? '（コメント）' : '') + h.text].join('\t'))
-  return finish(lines, { targets: open, files: rows.length ? [{ name: `brief-${id}-hits.tsv`, text: '仕分け\t場所\t分類か理由\t内容\n' + rows.join('\n') + '\n' }] : [] })
+  const rows = hits.filter(h => listed.has(h)).map(h => [h.as ?? '未仕分け', `${h.repo ? `[${h.repo}] ` : ''}${h.path}:${h.line}`, [h.label, h.reason].filter(Boolean).join(' / '), (h.comment ? '（コメント）' : '') + h.text].join('\t'))
+  return finish(lines, { targets: open, files: rows.length ? [{ name: `brief-${id}-hits.tsv`, text: '仕分け\t場所\t分類、理由\t内容\n' + rows.join('\n') + '\n' }] : [] })
 }
 
 const objectionsTo = (c, ledger) => [...new Set([...(c.against ?? []), ...ledger.reviews.filter(r => r.target === c.id).flatMap(r => r.counter ?? [])])]
