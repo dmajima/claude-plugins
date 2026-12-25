@@ -100,7 +100,8 @@ export function isSecret(level, text, loose) {
   if (looksMade(value)) return true
   if (level === 1 || label.test(value) || (loose && caption.test(value)) || (level === 2 && (/^\d{1,6}$|\s/.test(value) || /^[a-z][\w-]*(?:\.[a-z][\w-]*)+$/i.test(value)))) return false
   if (loose === 'captions') return false
-  return level === 3 ? loose !== 'code' || !code.test(value) : !['code', 'log'].includes(loose) || !(isWords(value, 1) || isOrdinary(value))
+  // SHOP2026 is a password, and RFC2616 is none.
+  return level === 3 ? loose !== 'code' || !code.test(value) || /^(?!RFC|ISO|CVE|JIS|PKCS)[A-Z]+-?\d{4,}$/.test(value) : !['code', 'log'].includes(loose) || !(isWords(value, 1) || isOrdinary(value))
 }
 
 // What may stand behind a value in a Japanese text: a note, the end, or what became of it. Before any other word the text goes on about something else: "Keycloak で管理"
@@ -129,8 +130,12 @@ export const shapes = [/\b(?:Bearer|Basic)\s+(?=[\w+/=.~-]*[\d=])(?<value>[\w+/=
 // Passwords that are typed into a command, where no name stands beside them. Such a value ends with its quotation mark or with the word.
 // It may go on over several lines, each but the last one ending with "\", "^" or a backtick.
 export const typed = [
-  // The key of a wireless network
-  /\bSSID\b[^\n]{0,80}?(?:\r?\n[^\n]{0,20}?)?(?<![A-Za-z])(?:KEY|キー|PSK)\s*[:：=]\s*(?<open>["'])?(?<value>[^\s"']{8,63})/dgi,
+  // The key of a wireless network, and how Windows shows it. htpasswd -b file name …
+  /\bSSID\b[^\n]{0,80}?(?:\r?\n[^\n]{0,20}?)?(?<![A-Za-z])(?:KEY|キー|PSK)\s*[:：=]\s*(?<open>["'])?(?<value>[^\s"']{8,63})/dgi, /^[ \t]*(?:Key Content|主要なコンテンツ)[ \t]*:[ \t]*(?<value>\S{8,63})/dgim, /\bhtpasswd\s+(?:-\w+\s+)*-\w*b\w*\s+(?:-\w+\s+)*(?:[^\s;|&]+\s+){1,2}(?<open>["'])?(?<value>[^\s"'-][^\s"']*)(?=["']?\s*(?:$|[;&|]))/dgm,
+  // mc alias set local http://… shop …
+  /\bmc\s+(?:alias\s+set|config\s+host\s+add)\s+\S+\s+\S+\s+\S+\s+["']?(?<value>[^\s"']+)/dgi,
+  // setx DB_PASSWORD …
+  /\bsetx\s+["']?(?:\w*_)?(?:PASS(?:WD|WORD|PHRASE)?|PWD?|SECRET|TOKEN)["']?\s+(?<open>["'])?(?<value>[^\s"'\/%$][^\s"']*)/dgi,
   // net use … /user:name …, 7z -p…, rar -hp…, lftp -u name,…, xfreerdp /p:…, openssl enc -k …, mysqladmin … password …, echo … | docker login --password-stdin
   /\bnet\s+use\b[^\n]{0,200}?\s\/user:["']?[\w.@\\-]{1,60}["']?\s+(?<open>["'])?(?<value>[^\s"'\/*][^\s"']*)/dgi, /\b(?:7z[ar]?|(?:un)?rar)\b[^\n]{0,200}?\s-h?p(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\blftp\b[^\n]{0,200}?\s(?:-u|--user)[ =]*["']?[\w.@\\-]{1,60},(?<value>[^\s"']+)/dg, /\b\w*freerdp\w*\b[^\n]{0,300}?\s\/p:(?<open>["'])?(?<value>[^\s"'][^\s"']*)/dgi,
   /\bopenssl\b[^\n]{0,300}?\s-[kK]\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bmysqladmin\b[^\n]{0,200}?\spassword\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg,

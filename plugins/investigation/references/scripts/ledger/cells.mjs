@@ -48,7 +48,13 @@ export const topicOf = kept(cell => {
 export const isSecretTopic = ({ levels, isLogin }) => isLogin || levels.some(Boolean)
 // "PASS" is a password, or the result of a test. Then others say "FAIL".
 export const isPass = headed(/^pass(?:ed)?$/i), isFailing = headed(/^(?:fail(?:ed|ures?)?|ng|skip(?:ped)?|warn(?:ings?)?|pending|blocked|失敗|不合格|保留|reject(?:ed)?|approved?|conditional.*|needs .*)$/i), isJudged = headed(/^(?:results?|status|verdict|outcome|結果|判定|評価|合否)$/i)
-export const topicsOf = cells => { const isCount = cells.some(([, cell]) => isFailing(cell)); return cells.map(([, cell]) => isCount && isPass(cell) ? { levels: [0] } : topicOf(cell)) }
+// Beside "ID" it is a password, and short numbers below it count. So is 「パス」, which means the path of a file elsewhere.
+export const topicsOf = cells => {
+  const isCount = cells.some(([, cell]) => isFailing(cell)), isSomebody = cells.some(([, cell]) => isWhose(cell))
+  return cells.map(([, cell]) => isSomebody && clean(cell) === 'パス' ? { levels: [3] } : !isPass(cell) ? topicOf(cell) : isCount ? { levels: [0] } : { ...topicOf(cell), isPass: !isSomebody })
+}
+// Whatever stands below such a name, or beside it in the same row, is the name of something as well: "login_password" in the column 「物理名」
+export const isNamer = headed(/^(?:(?:物理|論理|列|カラム|項目|変数|属性|キー|パラメータ|引数|フィールド)名?|(?:db|テーブル)?\s?(?:カラム|列)名?|環境変数|セレクター?|プロパティ|(?:[a-z]+[_ ])?(?:name|key|id|field|column|variable|var|param(?:eter)?|property|attribute|selector)s?)$/i)
 
 // Names that stand above columns everywhere
 const common = /^(?:(?:id|no\.?|#|name|user|login|account|e?-?mail|tel\.?|phone|fax|host|server|port|ur[il]|ip|address|role|type|kind|category|notes?|memo|remarks?|comments?|status|state|region|env(?:ironment)?|stage|db|database|schema|service|site|system|app(?:lication)?|project|group|team|dep(?:artmen)?t|owner|description|purpose|permissions?|scope|use|usage|date|age|amount|bucket)|(?:(?:user|login|account|first|last|full|host|server|db|site|service|system|project|group)[_ ]?)?(?:id|name)|(?:e?-?mail|ip) address|\w+_(?:id|no|at|on|by|name|date|time|type|flg|flag|count))$/i
@@ -65,7 +71,7 @@ const isTrait = cell => /^(?:(?:not )?null|nullable|(?:n?var)?char(?:acter)?2?(?
 export const isDescribed = cells => cells.some(([, cell]) => isTrait(cell))
 // Beside the name of a field one column may hold the value, or name the place that it belongs to. Others tell the type, what it is for, or who changed it when.
 export const isPlace = headed(/(?:値|例|設定)$|^(?:(?:設定|登録|入力|記載)?内容|入力|サンプル|デフォルト|バリュー|values?|default(?: value)?|current|examples?|sample|本番|検証|開発|ステージング|テスト|ローカル|共通|旧|新|現[行在状]?|(?:変更|修正|移行|更新)[前後]|prod(?:uction)?|staging|stg|dev(?:elopment)?|test|local|qa|uat|old|new|before|after|\d{1,3}|[a-z]{2,8}\d{1,3}|.+(?:環境|店|社|用|系|号機|拠点|サーバー?|server|env))$/i)
-export const isTold = headed(aspect, /^(?:(?:データ)?型|種類|形式|書式|説明|備考|用途|規則|必須|文字数|画面|(?:列|変数|項目|物理|論理)名|in|(?:data ?)?type|format|description|notes?|remarks?|required|nullable|null\??|rules?|length|桁数?)$/i)
+export const isTold = headed(aspect, /^(?:(?:データ)?型|種類|形式|書式|説明|備考|用途|規則|必須|文字数|画面|(?:列|変数|項目|物理|論理)名|メモ|コメント|担当者?|注意|補足|in|(?:data ?)?type|format|description|notes?|memo|comments?|remarks?|required|nullable|null\??|rules?|length|桁数?)$/i)
 
 // "旧: …" in a column of remarks
 export const isFormer = cell => /(?:旧|新|元|前回|以前|変更[前後]|初期|仮|\b(?:old|new|previous|former|initial))\s*[:：]\s*[!-~]/i.test(cell)
@@ -89,7 +95,7 @@ function peeled(text) {
 }
 // "旧: …<br>新: …", "`…` / `…`", "… → …", "… または …", "ID: … PW: …"
 const parting = /<br\s*\/?>|\s+[/／|]\s+|\s*(?:→|⇒|->|、|，|または|もしくは|および|及び)\s*|\s*と\s*(?=[!-~])|\s+(?=(?:id|pwd?|pass(?:word)?|user(?:name)?|login|mail)\s*[:：=])/gi
-const told = /^(?:(?<name>[^\s:：]{1,20}?)\s*(?:：\s*|:\s+|(?<=[^\x00-\x7f]):\s*)|(?<known>id|pwd?|pass(?:word)?|user(?:name)?|login|mail)(?:\s*[:=]\s*|\s+))(?=\S)/i, bullet = /^\s*(?:(?:[-*・･•]|\d{1,2}[.)]|[①-⑳]|(?:ex|例)[)）.])\s*(?=[^\s*]))?/i
+const told = /^(?:(?<name>[^\s:：（(【〔［[※／]{1,20}?)\s*(?:：\s*|:\s+|(?<=[^\x00-\x7f]):\s*)|(?<known>id|pwd?|pass(?:word)?|user(?:name)?|login|mail)(?:\s*[:=]\s*|\s+))(?=\S)/i, bullet = /^\s*(?:(?:[-*・･•]|\d{1,2}[.)]|[①-⑳]|(?:ex|例)[)）.])\s*(?=[^\s*]))?/i
 // Tags and the address of a link become blanks, so every word keeps its place. The text of the link stands in brackets, as a remark would.
 const bared = text => /[<\]]/.test(text) ? text.replace(tags, tag => ' '.repeat(tag.length)).replace(/\[([^[\]]+)\]\([^()]*\)/g, (link, inner) => `(${inner})`.padEnd(link.length)) : text
 // "… (admin)", "… [1]", "…\*": a remark or a footnote behind the value
@@ -108,28 +114,32 @@ export function* wordsIn(given, isBeside) {
     let isTaken = false
     for (const { 0: run, index } of rest.matchAll(/[!-~]+/g)) {
       const lead = /^[)\]}>,.;:]*/.exec(run)[0].length, bare = run.slice(lead).replace(/[([{<,;:]+$/, '').replace(remark, ''), [from, to] = peeled(bare), value = bare.slice(from, to)
-      if (/^[\x00-\x7f]*$/.test(rest) && !looksMade(value)) continue
-      // What stands in brackets behind it is a remark.
-      const isRemark = isTaken && /[（(【[]/.test(rest.slice(0, index).replace(/（[^（）]*）|\([^()]*\)|【[^【】]*】|\[[^[\]]*\]/g, ''))
-      yield { at: at + index + lead + from, value, name, after: rest.slice(index + run.length), isRemark }
+      if (!value || (/^[\x00-\x7f]*$/.test(rest) && !looksMade(value))) continue
+      // What stands in brackets behind it is a remark, unless it is an older value: 「…（旧: …）」
+      const lately = rest.slice(0, index).replace(/（[^（）]*）|\([^()]*\)|【[^【】]*】|\[[^[\]]*\]/g, ''), isInside = isTaken && /[（(【[]/.test(lately), isRemark = isInside && !/(?:旧|以前|前回?|変更[前後]|元|新|\b(?:old|new|previous|former|was))\s*[:：は]?\s*$/i.test(lately)
+      yield { at: at + index + lead + from, value, name, after: rest.slice(index + run.length), isRemark, isInside }
       isTaken = true
     }
   }
 }
 
 // Beside a name a sentence, a call or a pattern may stand as well, and names of other things.
-const isSaid = value => !looksMade(value) && /[()|]|\\[bBdDsSwWnrt.+*?()[\]{}\/]|\[.*\]/.test(value), isIdentifier = value => /^[A-Z]{2,8}$|[a-z][A-Z]|^\w+(?:[._]\w+)+$/.test(value)
+// userPassword, btnLogin: every part is a word, or one of the usual short forms.
+const abbreviated = /^(?:id|db|pw|pwd|no|my|is|to|in|on|or|by|of|btn|txt|tbx?|hdn|lbl|cbx?|ddl|str|cfg|ctrl|https?|s?ftp|smtp|ssl|tls|ssh|sso|jwt|css|sql|gcp|flg|cnt|nm|kbn|cd|dt|msg|src|dst|len)$/i
+const isSaid = value => !looksMade(value) && /[()|]|\\[bBdDsSwWnrt.+*?()[\]{}\/]|\[.*\]/.test(value), isIdentifier = value => /^[A-Z]{2,8}$|^\w+(?:[._]\w+)+$/.test(value) || (/^[A-Za-z]*[a-z][A-Z][A-Za-z]*\d{0,2}$/.test(value) && (!/\d$/.test(value) || keyword.test(value)) && value.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+/g).every(part => (part.length > 2 && /[aeiouy]/i.test(part) && !/^[A-Z]{5,}$/.test(part)) || abbreviated.test(part)))
 // `isBeside`: the name stands before the value in the same row, and not above it.
-function isValue({ value, name, after, isRemark }, { level, isPass }, loose, isBeside, isList) {
+function isValue({ value, name, after, isRemark }, { level, isPass }, loose, { isBeside, isList, isNames }) {
   // "ID: app01" or a date beside the password
   if (!level || identity.test(name ?? '') || isDate(value) || (isPass && /^(?:\d{1,5}|ok|clean|done|ng|fail(?:ed)?|skipped|blocked|n\/a)$/i.test(value))) return false
-  const isUnsure = isRemark || !isNoted(after) || (isBeside && (isList || after) && isIdentifier(value)), most = isUnsure ? 1 : level
-  // "login_password" is the name of a column, and a number below "token" counts them.
-  if ((/[_-]/.test(value) && secrecy(value) === 3 && !looksMade(value)) || (most === 2 && /^\d{1,7}$/.test(value)) || (isBeside && isSaid(value))) return false
+  // "userPassword (camel case)" names something. A note in Japanese, a footnote and "(temporary)" say something about a value.
+  const isTelling = /^[!-~ ]+$/.test(after) && !/^(?:\[\d{1,2}\]|[\\*]+\d*|\((?:temp(?:orary)?|tmp|initial|default|old|new|exp(?:ires?|iry)?|until|shared|common|current|test|prod(?:uction)?|staging|dev)\b.*\))$/i.test(after)
+  const isUnsure = isRemark || !isNoted(after) || (isBeside && (isList || isTelling) && isIdentifier(value)), most = isUnsure ? 1 : level
+  // A number below "token" counts them.
+  if ((isNames && /[_-]/.test(value) && secrecy(value) === 3) || (most === 2 && /^\d{1,7}$/.test(value)) || (isBeside && isSaid(value))) return false
   return isSecret(most, value, loose)
 }
 // One plain word, as passwords in a row for several places are
-export const isSingle = cell => { const words = [...wordsIn(cell, true)]; return words.length === 1 && isValue(words[0], { level: 3 }, 'code', true, true) }
+export const isSingle = cell => { const words = [...wordsIn(cell, true)]; return words.length === 1 && isValue(words[0], { level: 3 }, 'code', { isBeside: true, isList: true }) }
 // The parts of a cell that speaks of several things: "app / …", "app:…", "app …"
 const signs = [/\s*<br\s*\/?>\s*/gi, /\s+[/／|]\s+/g, /\s*[/／・]\s*/g, /\s*[、，]\s*|,\s+/g, /,/g, /\s*[:：]\s*/g, /\s+/g]
 function partsOf(text, size, isLoose) {
@@ -145,10 +155,10 @@ function partsOf(text, size, isLoose) {
   return [[0, text]]
 }
 // The secrets of one cell below such a name or beside it
-export function inCell({ levels, isLogin, isLoose, isPass }, text, offset, add, loose, isBeside = false) {
+export function inCell({ levels, isLogin, isLoose, isPass }, text, offset, add, loose, { isBeside = false, isNames = false } = {}) {
   const most = Math.max(...levels)
   if (text.length > LONG) { const value = text.trim(); if (!/\s/.test(value) && isSecret(most, value, loose)) add(offset + text.indexOf(value), value); return }
-  const take = (part, at, level) => { const words = [...wordsIn(part, isBeside)]; for (const word of words) if (isValue(word, { level, isPass }, loose, isBeside, words.length > 1)) add(offset + at + word.at, word.value) }
+  const take = (part, at, level) => { const words = [...wordsIn(part, isBeside)]; for (const word of words) if (isValue(word, { level, isPass }, loose, { isBeside, isNames, isList: words.filter(({ isInside }) => !isInside).length > 1 })) add(offset + at + word.at, word.value) }
   if (levels.length < 2 && !isLogin) return take(text, 0, most)
   const parts = partsOf(text, Math.max(levels.length, 2), isLoose)
   // One word alone may be any of them.

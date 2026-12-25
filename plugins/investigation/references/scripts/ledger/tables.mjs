@@ -1,6 +1,6 @@
 // Where a table holds the values of secrets: a document, a ticket, CSV, the output of a query, a dump, a page.
 // The name stands at the head of the column, or before the value in the same row. `add(place, value)` gets what is found.
-import { clean, filled, inCell, isCommon, isData, isDescribed, isFailing, isFilled, isFormer, isJapanese, isJudged, isLabel, isPass, isPlace, isPlain, isSecretTopic, isSingle, isTelling, isTold, isWhose, levelOf, topicOf, topicsOf } from './cells.mjs'
+import { clean, filled, inCell, isCommon, isData, isDescribed, isFailing, isFilled, isFormer, isJapanese, isJudged, isLabel, isNamer, isPass, isPlace, isPlain, isSecretTopic, isSingle, isTelling, isTold, isWhose, levelOf, topicOf, topicsOf } from './cells.mjs'
 import { isSecret, keyword, looksMade, plainly } from './secrets.mjs'
 
 // ---- Rows
@@ -19,6 +19,8 @@ function headingOf(cells, above) {
   return { cells: names, topics: topicsOf(names), hasGap: names.some(([, cell]) => !isFilled(cell)) }
 }
 const isNamed = heading => Boolean(heading?.topics.some(isSecretTopic)), isName = ([, cell]) => !isData(cell) && (isCommon(cell) || isSecretTopic(topicOf(cell)))
+// What a list of settings holds beside a password
+const isItem = cell => /^(?:time_?zone|charset|encoding|locale|driver|timeout|version|protocol|path|pool(?:_?size)?|ssl|tls|prefix|engine|collation|endpoint|debug|mode|format|level|interval|retries|cache|domain|realm|issuer|audience|callback|from|sender|queue|topic|channel|cluster|namespace|container|image|branch|os|region|(?:max|min)_?\w+|\w+_(?:url|path|host|port|name|size|limit)|.*(?:バージョン|プロトコル|スキーマ|リージョン|ゾーン|文字コード|照合順序|タイムアウト|方式|ドメイン|エンドポイント|ドライバー?|ブランチ|上限|サイズ))$/i.test(clean(cell)), isEntry = cell => isName(cell) || isItem(cell[1])
 // "| ID | app | PW | … |": names and values by turns
 const isPaired = cells => cells.length % 2 === 0 && cells.filter((cell, k) => k % 2 === 0 && isFilled(cell[1])).length > 1 && cells.every((cell, k) => k % 2 ? !isName(cell) && !(isJapanese(cell[1]) && isSecretTopic(topicOf(cells[k - 1][1]))) : isName(cell) || !isFilled(cell[1]))
 // "app" is a name as well, so in "| ID | app | PW | … |" it may stand between two of them.
@@ -38,13 +40,25 @@ function isNaming(cells, next, isFree, { isResult, above, isList, later = () => 
   const isEven = new Set(own.filter(([, cell]) => !/^(?:.*ID|No\.?|URL|DB|IP|PW)$/i.test(clean(cell))).map(([, cell]) => isJapanese(cell))).size < 2
   if ((isPaired(cells) || (isTurning(cells) && !isStrict)) && !holdsBelow(cells, later())) return false
   // "| パスワード | … |" is rather one name and its value, unless a value begins the next rows as well.
-  if (cells[secrets[0]] === own[0]) return isFree && isEven && (isStrict || (!isList && isPlain(own[0][1]) && !(next[secrets[0]] && isName(next[secrets[0]])) && holdsBelow([own[0]], later().map(row => row.slice(secrets[0], secrets[0] + 1)))))
+  if (cells[secrets[0]] === own[0]) {
+    // "| password | パスワード |" above "| nickname | ニックネーム |" translates.
+    const [at] = secrets, holds = k => holdsBelow([cells[k]], later().map(row => row.slice(k, k + 1))), isItems = next[at] && (isName(next[at]) || isItem(next[at][1])), isTranslated = secrets.some(k => isJapanese(cells[k][1]) !== isJapanese(cells[at][1]) && !holds(k))
+    return isFree && ((isStrict && isEven) || (!isList && !isTranslated && isPlain(own[0][1]) && !isItems && isFilled(next[at]?.[1] ?? '') && holds(at)))
+  }
   return isFree ? isStrict || !isListed : isStrict && !isListed && isEven
 }
 
+// "Pass" above "tsubaki99" is a password, whatever else stands there, and a short number below it counts as well. So is 「パス」 where nothing below it is a path.
+const settled = (heading, rows) => ({ ...heading, topics: heading.topics.map((topic, k) => {
+  const isShort = clean(heading.cells[k][1]) === 'パス' && !isSecretTopic(topic); if (!isShort && !topic.isPass) return topic
+  const values = rows.flatMap(cells => cells[k] && isFilled(cells[k][1]) ? [clean(cells[k][1])] : []), isMixed = value => /[a-z]{3}.*\d|\d.*[a-z]{3}/i.test(value) || looksMade(value)
+  if (isShort) return values.some(isMixed) && !values.some(value => /[\/\\.>]/.test(value)) ? { levels: [3] } : topic
+  return values.some(value => (isMixed(value) || /[a-z]{6}|[a-z]+-[a-z]+-/i.test(value)) && !isFailing(value) && !isPass(value)) ? { ...topic, isPass: false } : topic
+}) })
+
 // One row below the names. Where it has more cells than there are names, a sign inside of a value has moved the others: look from both ends, and at whatever nobody writes by hand. Of a shorter row the last cells were left out.
 function inRow(cells, topics, offset, add, loose) {
-  if (cells.length <= topics.length) return cells.forEach(([at, cell], k) => inCell(isSecretTopic(topics[k]) ? topics[k] : { levels: [cells.length < topics.length ? 1 : 0] }, cell, offset + at, add, loose))
+  if (cells.length <= topics.length) return cells.forEach(([at, cell], k) => inCell(isSecretTopic(topics[k]) ? topics[k] : { levels: [cells.length < topics.length ? 1 : 0] }, cell, offset + at, add, loose, { isNames: k > 0 && isNamer(cells[0][1]) }))
   const levels = topics.map(topic => Math.max(...topic.levels)), shift = topics.length - cells.length
   cells.forEach(([at, cell], k) => inCell({ levels: [Math.max(levels[k] ?? 0, levels[k + shift] ?? 0) || 1] }, cell, offset + at, add, loose))
 }
@@ -53,6 +67,8 @@ function inRow(cells, topics, offset, add, loose) {
 const FAR = 40
 function alongRow(cells, heading, offset, add, loose, { isResult, kinds } = {}) {
   const own = cells.flatMap(([, cell], k) => isFilled(cell) ? [k] : []), nameOf = k => heading?.cells[k]?.[1] ?? '', isEven = isPaired(cells) || isPaired(own.map(k => cells[k]))
+  // Below "ユーザー名,yamada" stands no column of names: that row is a pair as well.
+  const isBare = !isDescribed(cells) && (!heading || (!isNamed(heading) && own.length > 0 && (isItem(nameOf(own[0])) || /(?:ユーザー名|ログインID|host|user|ホスト名?|サーバー?名?|ポート|port|DB名|database|schema|担当者?|環境)$/i.test(clean(nameOf(own[0]))))))
   for (const [turn, n] of own.entries()) {
     const name = cells[n][1]
     if (!isTelling(name)) continue
@@ -66,12 +82,14 @@ function alongRow(cells, heading, offset, add, loose, { isResult, kinds } = {}) 
     const open = others.filter(k => !isTold(nameOf(k)) && !heading?.topics[k]?.levels.some(Boolean)), isFirst = isEven || n === own[0] || (heading ? isLabel(nameOf(n)) : Math.max(...topic.levels) > 2)
     // The value stands in a column such as "値", in all of them if each cell is one word, or in the only one with a name of its own: "| 項目 | 東京 | 担当 |"
     const places = open.filter(k => isPlace(nameOf(k))), rare = open.filter(k => !isCommon(nameOf(k))), isEach = heading && (loose || own.length === cells.length) && open.every(k => isSingle(cells[k][1]))
-    const chosen = places.length ? places : !isFirst ? [] : isEach ? open : rare.length === 1 ? rare : []
+    // Without any names above it, the values are what stands right behind the name: "| パスワード | … | … | 初回変更あり |"
+    const nearest = isBare && isPlain(name) ? open.filter(k => !(isPlace(cells[k][1]) && !/\d/.test(cells[k][1])) && !isCommon(cells[k][1])) : [], end = nearest.findIndex(k => !isSingle(cells[k][1]))
+    const chosen = [...(places.length ? places : !isFirst ? [] : isEach ? open : rare.length === 1 ? rare : []), ...(isFirst || n === own[0] ? nearest.slice(0, end >>> 0) : [])]
     // A column of remarks holds the value where the other cells hold none: "| パスワード | 変更済み | 旧: … |"
     const isGiven = open.some(k => /[!-~]/.test(cells[k][1]))
     for (const k of others) {
       const [at, cell] = cells[k], isValue = chosen.includes(k) || isFormer(cell)
-      if (isValue || !isGiven || !isTold(nameOf(k))) inCell(isValue ? topic : { levels: [1] }, cell, offset + at, add, loose, true)
+      if (isValue || !isGiven || !isTold(nameOf(k))) inCell(isValue ? topic : { levels: [1] }, cell, offset + at, add, loose, { isBeside: true, isNames: isNamer(nameOf(k)) })
     }
   }
 }
@@ -80,7 +98,10 @@ function inBody(cells, heading, offset, add, loose, more) {
   if (isNamed(heading)) {
     // "| APIキー | 値 |": the first cell of each row says whose it is, and may name something else.
     const [first] = heading.topics, places = heading.cells.flatMap(([, cell], k) => isPlace(cell) && !isSecretTopic(heading.topics[k]) ? [k] : []), isOther = isName(cells[0]) || isWhose(cells[0][1])
-    inRow(cells, !places.length ? heading.topics : heading.topics.map((topic, k) => !k && isOther ? { levels: [0] } : places.includes(k) && !isOther ? first : topic), offset, add, loose)
+    // In "| パスワード | お店 |" the first column holds it, and the other one tells where.
+    const isHeld = k => isSingle(cells[0][1]) && !/(?:値|内容|values?)$/i.test(clean(heading.cells[k][1]))
+    // Of 「接続情報」 nobody knows which part is the secret, and in a column of its own each value has its name beside it.
+    inRow(cells, !places.length ? heading.topics : heading.topics.map((topic, k) => !k && isOther ? { levels: [0] } : places.includes(k) && !isOther && !first.isLogin && !isHeld(k) ? first : topic), offset, add, loose)
   }
   if (cells.some(([, cell]) => isTelling(cell))) alongRow(cells, heading, offset, add, loose, more)
 }
@@ -97,12 +118,14 @@ function inRows(lines, above, add, loose, give, following) {
     const isFree = isApart || (!isFull && (!n || !heading || heading.hasGap)), next = lines[n + 1]?.cells ?? following
     // One column alone, two pairs in every row, and names that everybody uses
     const isOne = isThin && (!n || isApart) && next && isPlain(cells[0][1]) && !isData(cells[0][1]) && isSecretTopic(topicOf(cells[0][1])), isPairs = next && isPaired(cells) && isPaired(next), isUsual = !heading && filled(cells) > 2 && cells.every(([, cell]) => isCommon(cell))
-    if ((isSure && !isPairs) || isOne || isUsual || isNaming(cells, next, isFree, { isResult, above: heading, later: () => lines.slice(n + 1, n + 20).map(line => line.cells) })) {
+    // <th>Password</th><td>…</td>: this row has its name in front.
+    const isBegun = kinds?.includes('h') && kinds.includes('d')
+    if ((isSure && !isPairs) || isOne || isUsual || (!isBegun && isNaming(cells, next, isFree, { isResult, above: heading, later: () => lines.slice(n + 1, n + 20).map(line => line.cells) }))) {
       give(n)
       // People leave the names out, and write the first pair where they belong.
       const isPair = cells.some(([, cell]) => isData(cell))
       if (isPair || (!isSure && cells.length === 2 && !isName(cells[1]))) alongRow(cells, null, offset, add, loose)
-      heading = isPair && isSecretTopic(topicOf(cells[0][1])) ? null : headingOf(cells, heading); isFull = false
+      heading = isPair && isSecretTopic(topicOf(cells[0][1])) ? null : settled(headingOf(cells, heading), lines.slice(n + 1, n + 50).map(line => line.cells)); isFull = false
       return
     }
     // A title has fewer cells than the rows below it.
@@ -140,7 +163,7 @@ function inPipes(given, starts, add, isCoded, titles, read) {
   const blocks = [...pipes(rows)]
   for (const [b, block] of blocks.entries()) {
     const isNext = earlier && block[0] - earlier.end <= 2
-    if (!isNext && !block.some(i => keyword.test(rows[i]) || /ログイン|アカウント|認証|接続|login|account/i.test(rows[i]))) continue
+    if (!isNext && !block.some(i => keyword.test(rows[i]) || /ログイン|アカウント|認証|接続|login|account|パス(?![ァ-ヴー])/i.test(rows[i]))) continue
     // Below the names "|-|-|" is a line. Further down it is a row of which nothing is known.
     const bodies = new Map(block.map(i => [i, rows[i].replace(/^[\s>]+/, gap => gap.replaceAll('>', ' '))])), isLine = i => bodies.has(i) && isRuled(bodies.get(i)) && (i - block[0] < 2 || /[-=]{2}/.test(bodies.get(i))), isLed = i => /^\s*\|/.test(bodies.get(i))
     let written = block.filter(i => !isLine(i))
@@ -150,9 +173,12 @@ function inPipes(given, starts, add, isCoded, titles, read) {
     if (!written.length) continue
     // In a table with "|h", "||…||" is a row whose first and last cells are blank.
     const isOpen = isLed(written[0]), size = barred(bodies.get(written[0]), 0, isOpen).length, ending = /\|\s*h\s*$/, hasEnding = written.some(i => ending.test(bodies.get(i)))
+    // In Jira "||パスワード|…|" has its name in front, as long as every row begins so. Otherwise the first cell is blank.
+    const isLeading = !hasEnding && written.every(i => /^\s*\|\|[^|]+\|(?!\|)/.test(bodies.get(i)))
     const lines = written.map(i => {
-      const body = bodies.get(i), isDouble = !hasEnding && /^\s*\|\|(?:[^|]*\|\|)+\s*$/.test(body), isEnding = ending.test(body), cells = barred(body, size, isOpen, isDouble ? '||' : '|').slice(0, isEnding ? -1 : undefined), signs = cells.map(([, cell]) => style.exec(cell)?.[0] ?? '')
-      return { i, offset: starts[i], isDouble, isMarked: isEnding || signs.every(sign => /[_~]/.test(sign)), cells: cells.map(([at, cell], k) => [at + signs[k].length, cell.slice(signs[k].length)]) }
+      const body = bodies.get(i), isDouble = !hasEnding && /^\s*\|\|(?:[^|]*\|\|)+\s*$/.test(body), isEnding = ending.test(body), cells = barred(isLeading ? body.replace('||', ' |') : body, size, isOpen, isDouble ? '||' : '|').slice(0, isEnding ? -1 : undefined), signs = cells.map(([, cell]) => style.exec(cell)?.[0] ?? '')
+      const isMarked = isEnding || signs.every(sign => /[_~]/.test(sign)), kinds = isLeading || (!isMarked && signs.some(sign => /[_~]/.test(sign))) ? signs.map((sign, k) => (isLeading && !k) || /[_~]/.test(sign) ? 'h' : 'd') : undefined
+      return { i, offset: starts[i], isDouble, isMarked, kinds, cells: cells.map(([at, cell], k) => [at + signs[k].length, cell.slice(signs[k].length)]) }
     })
     // The names stand above the first line that has as many parts as there are names. A title above them has fewer.
     let hasNames = false
@@ -197,15 +223,19 @@ function inLists(rows, starts, add, { isFile, isRead, titles, read }) {
     // The name of a secret among them settles it, as long as the row holds nothing generated, and begins with a number only before two names at least. A date may stand beside them, or in the title above them.
     const isSettled = hasSecret && (!isData(cells[0][1]) || (cells.length > 2 && isSecretTopic(topics.at(-1)) && /^\d{1,3}$/.test(clean(cells[0][1])))), isNumber = cell => /^[\d.,:/\s-]*$/.test(clean(cell))
     if (filled(cells) < 2 || (!isSure && isDescribed(cells)) || cells.some(([, cell]) => isData(cell) && !(isSettled && (isSure ? !looksMade(clean(cell)) : isNumber(cell))))) return null
-    // "smtp_password,…" above "smtp_host,…" is the first pair of a list, and names no column.
-    const isPair = cells.length === 2 && isSecretTopic(topics[0]) && !isCommon(cells[1][1])
-    if (isPair && (isName(below[0]) || (isSure && (isData(cells[1][1]) || !next?.trim() || /^\W*[A-Za-z][\w-]*[_.][\w.-]*\W*$/.test(below[0][1]))))) return null
+    // "smtp_password,…" above "smtp_host,…" is the first pair of a list, and names no column. A remark may stand behind each.
+    const isLed = isSecretTopic(topics[0]) && !isSecretTopic(topics[1]) && !isCommon(cells[1][1]), isPair = cells.length === 2 && isLed
+    if (isLed && below[0] && isEntry(below[0])) return null
+    // No two columns have the same name, unless each secret stands beside its user. Below the names there is a row at least.
+    const words = cells.map(([, cell]) => clean(cell)).filter(Boolean)
+    if (cells.length > 2 && isSure && ((!hasSecret && new Set(words).size < words.length) || (isLed && !next?.trim()))) return null
+    if (isPair && (isSure && (isData(cells[1][1]) || !next?.trim() || /^\W*[A-Za-z][\w-]*[_.][\w.-]*\W*$/.test(below[0][1])))) return null
     if (!isSure && !(cells.every(([, cell]) => isPlain(cell) && !cell.includes('/')) || (below.length === cells.length && (mark === '\t' || mark === '|' || (cells.length > 2 && /^[\s"']*(?:[A-Za-z]{0,6}-?\d+|[\d.,:/-]+)["'\s]*$/.test(below[0][1]))) && cells.every(([, cell], k) => isPlain(cell) || !isSecretTopic(topics[k]))))) return null
     return { mark, cells, isPair }
   }
   const isAlike = (cells, size) => cells.length === size && filled(cells) > 1
-  const take = found => { isBegun = true; isPaused = false; heading = { ...headingOf(found.cells, heading), mark: found.mark, isPair: found.isPair } }
-  const isPointing = row => keyword.test(row) || /値|本番|検証|変更後|\bvalue|\bprod|\bstaging/i.test(row)
+  const take = (found, i) => { isBegun = true; isPaused = false; heading = { ...settled(headingOf(found.cells, heading), rows.slice(i + 1, i + 50).map(row => cellsOf(row, found.mark))), mark: found.mark, isPair: found.isPair } }
+  const isPointing = row => keyword.test(row) || /値|本番|検証|変更後|パス(?![ァ-ヴー])|\bvalue|\bprod|\bstaging/i.test(row)
   // Another table may begin right below the first one, or below a title that has as many cells.
   const renames = (i, mark, isFree) => {
     if (!isTelling(rows[i])) return null
@@ -234,7 +264,7 @@ function inLists(rows, starts, add, { isFile, isRead, titles, read }) {
       // Behind the last tab nothing may be left.
       if (isFile || cells.length === heading.cells.length || (heading.mark === '\t' && cells.length > 1)) {
         const found = renames(i, heading.mark, heading.hasGap || filled(cellsOf(rows[i - 1], heading.mark)) < 2)
-        if (found) { take(found); titles.add(i); return }
+        if (found) { take(found, i); titles.add(i); return }
         read.add(i); inBody(cells, heading, starts[i], add, undefined, more(i, cells, heading.mark))
         return
       }
@@ -252,11 +282,11 @@ function inLists(rows, starts, add, { isFile, isRead, titles, read }) {
       const last = whole?.end ?? i
       found = isNames(whole?.text ?? row, rows[last + 1], isFile, last + 1)
       if (found && whole) done = whole.end
-      // A file that begins with a row of data has no names.
-      if (isData(cellsOf(row, mark)[0][1])) isBegun = true
+      // A file that begins with a row of data has no names. Nor has one that begins with a secret.
+      const cells = bare(row, mark); if (isData(cells[0][1]) || (!found && filled(cells) > 1 && isSecretTopic(topicOf(cells[0][1])))) isBegun = true
     } else if (size > 1) { const [from] = reach(i, mark, size, 20); found = renames(i, mark, rows.slice(from, i).every(row => filled(cellsOf(row, mark)) < size)) }
     if (found) {
-      take(found)
+      take(found, Math.max(done, i))
       // Two words alone may be a name and its value as well.
       if (!heading.isPair && isNamed(heading)) for (let k = i; k <= Math.max(done, i); k++) titles.add(k)
       return
@@ -267,10 +297,12 @@ function inLists(rows, starts, add, { isFile, isRead, titles, read }) {
     if (isFile) return alongRow(cells, null, starts[i], add, undefined, more(i, cells, mark))
     // password,…  Alone it may be a sentence. Beside "host,…" it is one pair of a list.
     if (size === 2) {
-      const [[, name], [at, cell]] = cells, isPair = k => { const [first, second, ...more] = cellsOf(rows[k] ?? '', mark); return !more.length && second && isName(first) && !isName(second) && /^\s*\S+\s*$/.test(second[1]) }
+      const [[, name], [at, cell]] = cells, isPair = k => { const [first, second, ...more] = cellsOf(rows[k] ?? '', mark); return !more.length && second && isEntry(first) && !isName(second) && (k === i ? /^\s*\S+\s*$/ : /^\s*\S+(?: \S+){0,3}\s*$/).test(second[1]) }
       if (isPlain(name) && isSecretTopic(topicOf(name))) inCell(isPair(i) && (isPair(i - 1) || isPair(i + 1)) ? topicOf(name) : { levels: [1] }, cell, starts[i] + at, add)
     }
     // In the middle of a list the name may stand before the value. The first line of the list tells what the others are.
+    const below = cellsOf(rows[i + 1] ?? '', mark)
+    if (size > 2 && isStart && !isPaired(cells) && below.length === size && isName(cells[0]) && isEntry(below[0])) return alongRow(cells, null, starts[i], add, undefined, more(i, cells, mark))
     if (size > 2 && (!isStart || isPaired(cells))) { const names = cellsOf(rows[reach(i, mark, size, 200)[0]], mark); alongRow(cells, names.some(([, cell]) => isData(cell)) ? null : headingOf(names), starts[i], add, undefined, more(i, cells, mark)) }
   })
 }

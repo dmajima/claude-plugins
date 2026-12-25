@@ -50,3 +50,17 @@ test('of many settings only the value of the secret is hidden, in a file, in a p
     check(path, write(some(names, size).map((name, k) => k === at ? [pick(secrets), value] : [name, own[name] ?? pick(common)])).join('\n') + '\n', [value], options)
   }
 })
+
+test('in a list without any names above it, the values stand behind the name of the secret', () => {
+  const others = [['ホスト', 'db01'], ['ホスト名', 'web01'], ['ポート', '3306'], ['ユーザー名', 'yamada'], ['DB名', 'shop'], ['スキーマ', 'public'], ['バージョン', '15'], ['OS', 'Windows Server 2022'], ['タイムゾーン', 'Asia/Tokyo'], ['接続方式', 'SSH'], ['リージョン', 'ap-northeast-1'], ['ログインID', 'app01'], ['host', 'db01'], ['port', '5432'], ['user', 'shop'], ['timezone', 'Asia/Tokyo'], ['database', 'shop'], ['担当者', '山田'], ['環境', '検証']]
+  const secrets = ['パスワード', 'DBパスワード', '初期パスワード', 'パスワード（初期）', 'PW', 'DB PW', 'Password', 'db_password', 'client_secret'], remarks = ['', '-', '共通', '変更済み', '担当に確認', '2026/12/01', '読み取り専用'], given = { people: true }
+  const page = (row, sign) => `<tr><${sign}>${row[0]}</${sign}>${row.slice(1).map(cell => `<td>${cell}</td>`).join('')}</tr>`
+  const kinds = [
+    ['docs/a.md', row => `|${row.join('|')}|`], ['inputs/a.txt', row => `| ${row.join(' | ')} |`, given], ['docs/a.md', ([name, ...cells]) => `|~${name}|${cells.join('|')}|`], ['inputs/a.txt', ([name, ...cells]) => `|_. ${name} | ${cells.join(' | ')} |`, given], ['inputs/a.txt', ([name, ...cells]) => `||${name}|${cells.join('|')}|`, given],
+    ['a.csv', row => row.join(',')], ['a.tsv', row => row.join('\t')], ['inputs/a.txt', row => row.join('\t'), given], ['a.html', row => page(row, 'th')], ['a.html', row => page(row, 'td')]
+  ]
+  for (let round = 0; round < rounds; round++) for (const [path, write, options] of kinds) {
+    const size = 2 + random(4), at = random(size), width = 1 + random(2), hasRemark = random(2) === 1, values = Array.from({ length: width }, secret), rows = some(others, size).map(([name, value], k) => [...(k === at ? [pick(secrets), ...values] : [name, ...values.map(() => value)]), ...(hasRemark ? [pick(remarks)] : [])])
+    check(path, (path.endsWith('.html') ? ['<table>', ...rows.map(write), '</table>'] : rows.map(write)).join('\n') + '\n', values, options)
+  }
+})
