@@ -35,7 +35,9 @@ function scalar(source) {
   if (text.startsWith('"')) {
     const end = /^"(?:[^"\\]|\\.)*"/.exec(text)?.[0]
     if (!end || !/^\s*(#.*)?$/.test(text.slice(end.length))) throw Error('二重引用符の書き方')
-    return JSON.parse(end.replace(/\\(?!["\\/bfnrtu])/g, '\\\\'))
+    // JSON と同じ書き方だけを読む。YAML だけのエスケープ（\\x、\\e など）は、読む側によって結果が変わり得る。
+    if (/\\(?!["\\/bfnrt]|u[0-9a-fA-F]{4})/.test(end.replaceAll('\\\\', ''))) throw Error('二重引用符の中のエスケープ')
+    return JSON.parse(end)
   }
   if (text.startsWith("'")) {
     const end = /^'(?:[^']|'')*'/.exec(text)?.[0]

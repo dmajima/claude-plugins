@@ -62,16 +62,17 @@ export function inspectOutput(target, name, files, report, model = null) {
   inspectNotes(target, files, root, report, model)
 }
 
-// 「動作を確認した版」に、版の番号が添えてある行。表なら、見出しの下の行も見る。コードの中の例は数えない。
+// 「動作を確認した版」に、版の番号が添えてある行。見出しなら次の見出しまで、表なら下の行も見る。コードの中の例は数えない。
 function findVerified(text) {
-  let fence = null, table = false
+  let fence = null, table = false, section = false
   for (const [i, line] of text.split('\n').entries()) {
     const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
     if (fence) { if (mark?.startsWith(fence)) fence = null; continue }
     if (mark) { fence = mark; continue }
     const row = line.trimStart().startsWith('|')
     const named = /動作を確認した版|確認済みの版|動作確認済み/.test(line)
-    if ((named || (table && row)) && /\d+\.\d+/.test(line)) return i + 1
+    if (/^#{1,6}\s/.test(line)) section = named
+    if ((named || section || (table && row)) && /\d+\.\d+/.test(line)) return i + 1
     table = row && (table || named)
   }
   return null

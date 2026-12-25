@@ -28,9 +28,14 @@ export function checkTexts(files, directory, report) {
   const spelled = new Map()
   for (const [path, data] of files) {
     const where = `${directory}/${path}`
-    const lower = path.toLowerCase()
-    if (spelled.has(lower)) report.add('PATH_CASE', where, spelled.get(lower))
-    spelled.set(lower, path)
+    // 途中のディレクトリの大小文字の違いも、Windows では 1 つに重なる。
+    for (let at = path.indexOf('/'); ; at = path.indexOf('/', at + 1)) {
+      const part = at < 0 ? path : path.slice(0, at)
+      const known = spelled.get(part.toLowerCase())
+      if (known !== undefined && (known !== part || at < 0)) report.add('PATH_CASE', where, known)
+      if (known === undefined) spelled.set(part.toLowerCase(), part)
+      if (at < 0) break
+    }
     if (!isText(path)) continue
     let text
     try { text = decode(data) } catch {

@@ -21,10 +21,13 @@ function patiently(work) {
   }
 }
 
+// 書きかけは作業域に置く。名前を変える直前に止まっても、対象のディレクトリに残らず、recover が片付ける。
 function writeAtomic(root, path, data) {
   const full = inside(root, path)
   mkdirSync(dirname(full), { recursive: true })
-  const draft = join(dirname(full), `.${randomUUID()}.draft`)
+  const drafts = inside(root, `${workArea}/drafts`)
+  mkdirSync(drafts, { recursive: true })
+  const draft = join(drafts, randomUUID())
   try {
     const descriptor = openSync(draft, 'wx', 0o644)
     try {
@@ -72,6 +75,7 @@ function clear(root) {
   const area = inside(root, workArea)
   rmSync(join(area, 'journal.json'), { force: true })
   rmSync(join(area, 'before'), { recursive: true, force: true })
+  rmSync(join(area, 'drafts'), { recursive: true, force: true })
 }
 
 function restore(root, changes) {
@@ -132,7 +136,8 @@ export function applyChanges(root, operation, changes, { onStep = () => {} } = {
 }
 
 // 強制終了で残った変更を戻す。人が後から直したファイルには触れず、残りとして知らせる。
-export function recover(root, { apply = false, confirmed = false } = {}) {
+// acceptCurrent は、そのファイルを今の内容のまま認めて、残りを戻して片付ける。
+export function recover(root, { apply = false, confirmed = false, acceptCurrent = false } = {}) {
   const area = inside(root, workArea)
   const owner = readOwner(root)
   const alive = owner && owner.machine === machine() && running(owner.pid)
@@ -146,7 +151,7 @@ export function recover(root, { apply = false, confirmed = false } = {}) {
     return { ...change, state: now === change.before ? 'unchanged' : now === change.after ? 'restore' : 'conflict' }
   })
   if (!apply) return { operation: journal.operation, plan, applied: false }
-  const conflicts = restore(root, plan.map(({ path, after, backup }) => ({ path, after, before: backup ? readFileSync(join(area, backup)) : null })))
+  const conflicts = restore(root, plan.filter(({ state }) => !(acceptCurrent && state === 'conflict')).map(({ path, after, backup }) => ({ path, after, before: backup ? readFileSync(join(area, backup)) : null })))
   if (!conflicts.length) clear(root)
   rmSync(join(area, 'lock'), { recursive: true, force: true })
   return { operation: journal.operation, plan, applied: true, conflicts }

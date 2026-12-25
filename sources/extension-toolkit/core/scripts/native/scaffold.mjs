@@ -14,21 +14,21 @@ const usage = `使い方: node scaffold.mjs <操作> [--root <リポジトリ>] 
 
 作る      create --name --author --description [--skill] [--target 配布先,…] [--category] [--marketplace] [--year] [--copyright-holder]
 足す      add-skill --name --skill --description [--target]          add-mcp --name --server [--command --arg … | --url] [--target]
-          add-hook --name --feature --kind advice|context|guard|lifecycle --target 配布先,… --event イベント[:matcher] … --description [--timeout]
+          add-hook --name --feature --kind advice|context|guard|lifecycle --target 配布先,… --event [配布先/]イベント[:matcher] … --description [--timeout] [--marker 目印 …]
           add-agent --name --agent --description [--model --tools]   add-command --name --command --skill --description [--hint]
 生成      plan --name | --all        build --name | --all [--apply]        validate --name | --all [--base コミット] [--verbose]
 移行      import --name [--from コミット] [--keep-existing] [--ours パス …]     switch --name [--candidate]
 掲載      register | sync-readme | unregister --name --target 配布先,…
           withdraw --name --reason [--mode remove|replace] [--target] [--from コミット --version x.y.z] [--with-shared]
 台帳      record --name --type test|pending|release|approved|listed|exception|correction|created [--input ファイル | -] [--from-validate --reason]
-復元      recover [--confirmed]
+復元      recover [--confirmed] [--accept-current]
 
 配布先は portable・codex・copilot・claude-code。旧構成の --host claude|codex|both も使える。
 書く操作の既定はプレビュー。終了コードは、0 合格、1 不合格か失敗、2 未検査あり。`
 
 const text = ['root', 'shared-root', 'name', 'skill', 'server', 'command', 'url', 'feature', 'kind', 'agent', 'model', 'tools', 'hint', 'author', 'description', 'category', 'marketplace', 'year', 'copyright-holder', 'target', 'host', 'timeout', 'base', 'from', 'mode', 'version', 'reason', 'type', 'input', 'at']
-const list = ['arg', 'event', 'ours']
-const flag = ['apply', 'json', 'all', 'verbose', 'keep-existing', 'candidate', 'with-shared', 'from-validate', 'confirmed', 'help']
+const list = ['arg', 'event', 'marker', 'ours']
+const flag = ['apply', 'json', 'all', 'verbose', 'keep-existing', 'candidate', 'with-shared', 'from-validate', 'confirmed', 'accept-current', 'help']
 
 function print(args, value, lines) { console.log(args.json ? JSON.stringify(value) : lines.join('\n')) }
 
@@ -154,8 +154,8 @@ function main() {
     return finish(root, 'record', record(root, args, input, { shared }), args)
   }
   if (operation === 'recover') {
-    const result = recover(root, { apply: args.apply, confirmed: args.confirmed })
-    print(args, { ok: !result.conflicts?.length, ...result }, [...result.plan.map(({ path, state }) => `${{ unchanged: 'そのまま', restore: '戻す', conflict: '後から変わっている' }[state]} ${path}`), result.plan.length ? (result.applied ? '戻した' : '--apply を付けると戻す') : '残っている変更は無い'])
+    const result = recover(root, { apply: args.apply, confirmed: args.confirmed, acceptCurrent: args['accept-current'] })
+    print(args, { ok: !result.conflicts?.length, ...result }, [...result.plan.map(({ path, state }) => `${{ unchanged: 'そのまま', restore: '戻す', conflict: args['accept-current'] ? '今の内容を残す' : '後から変わっている' }[state]} ${path}`), result.plan.length ? (result.conflicts?.length ? '後から変わったファイルがあるので、片付けていない。前の内容に戻してからやり直すか、今の内容でよければ --accept-current を付ける' : result.applied ? '戻した' : '--apply を付けると戻す') : '残っている変更は無い'])
     return result.conflicts?.length ? 1 : 0
   }
   throw Error(`知らない操作: ${operation}\n\n${usage}`)

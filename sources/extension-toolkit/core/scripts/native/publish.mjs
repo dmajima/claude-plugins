@@ -2,8 +2,8 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { catalogEntry, catalogText, checkCatalogSources, dependents, dropEntry, loadCatalog, newCatalog, putEntry, removeRow, supportBlock, syncRow, syncSupport } from './catalog.mjs'
-import { adapterOf, catalogs, coreOf, decode, exists, gitBlobs, gitTree, importOf, isDirectory, ledgerOf, listDigest, listFiles, parse, parseVersion, read, readBytes, sourceOf, targetTitles, targets, tryGit } from './files.mjs'
+import { catalogEntry, catalogText, dependents, dropEntry, hostOf, legacySource, loadCatalog, newCatalog, putEntry, removeRow, sourceOfEntry, supportBlock, syncRow, syncSupport } from './catalog.mjs'
+import { adapterOf, catalogs, coreOf, decode, gitBlobs, gitTree, importOf, isDirectory, ledgerOf, listDigest, listFiles, outputOf, parse, parseVersion, read, readBytes, sourceOf, targetTitles, targets, tryGit } from './files.mjs'
 import { appendEvent, foldLedger, frozenDigest, ledgerText, readLedger } from './ledger.mjs'
 import { line, Plan, placeOutputs, requireSource, selectTargets, templateRoot } from './operations.mjs'
 import { Report } from './reasons.mjs'
@@ -48,19 +48,24 @@ function updateReadme(plan, root, change) {
 }
 
 // 新しい配布物を案内するプラグインだけを表に入れる。取り込んだだけのものは、まだ旧構成を配っている。
-export function supportText(root, shared, extra) {
-  const models = [], states = {}
+// catalogOf と stateOf は、書く前の計画の内容を渡すためのもの。省けば、置いてある内容を見る。
+export function supportText(root, shared, { catalogOf = target => { try { return loadCatalog(root, target)?.data } catch { return null } }, stateOf = name => foldLedger(readLedger(root, name)) } = {}) {
+  const items = []
   for (const name of sourceNames(root)) {
-    const state = extra?.[name] ?? foldLedger(readLedger(root, name))
-    if (!['switched', 'created'].includes(state.state) && !(state.state === 'old' && !isDirectory(root, `plugins/${name}`)) && !state.listings.copilot) continue
+    const listed = Object.fromEntries(Object.keys(catalogs).map(target => [target, (catalogOf(target)?.plugins ?? []).some(entry => entry.name === name && sourceOfEntry(target, entry) === `./${outputOf(target, name)}`)]))
+    const state = stateOf(name)
+    if (!Object.values(listed).some(Boolean) && state.state !== 'switched' && isDirectory(root, `plugins/${name}`)) continue
     const built = build(root, name, new Report(), { shared })
-    if (built) { models.push(built.model); states[name] = state }
+    if (built) items.push({ model: built.model, outputs: built.outputs, state, listed })
   }
-  return models.length ? supportBlock(models, states) : null
+  return items.length ? supportBlock(items) : null
 }
 
-function refreshSupport(plan, root, shared, extra) {
-  const block = supportText(root, shared, extra)
+function refreshSupport(plan, root, shared, states = {}) {
+  const block = supportText(root, shared, {
+    catalogOf: target => plan.current(catalogs[target]) ? parse(decode(plan.current(catalogs[target])), catalogs[target]) : null,
+    stateOf: name => states[name] ?? foldLedger(readLedger(root, name))
+  })
   if (block) updateReadme(plan, root, text => syncSupport(text, block))
 }
 
@@ -75,7 +80,9 @@ function putCatalog(plan, root, target, model, { marketplace } = {}) {
   const adapter = model.adapters[target]
   if (!adapter?.settings.catalog) throw Error(`${targetTitles[target]}は、このプラグインの掲載先に無い`)
   const catalog = plan.current(catalogs[target]) ? { data: parse(decode(plan.current(catalogs[target])), catalogs[target]) } : null
-  const id = adapter.settings.catalog.id
+  const { id } = adapter.settings.catalog
+  // --marketplace は、名前の先頭（example → example-claude-plugins）か、カタログの名前そのもの。
+  if (marketplace !== undefined && ![marketplace, `${marketplace}-${hostOf[target] ?? target}-plugins`].includes(id)) throw Error(`--marketplace ${marketplace} が、adapter.json の掲載先 ${id} と違う`)
   if (!catalog && marketplace === undefined && target !== 'copilot') throw Error(`カタログが無い: ${catalogs[target]}。--marketplace を指定すると、新しく作る`)
   const data = catalog?.data ?? newCatalog(target, id, model.manifest.author?.name ?? id)
   if (data.name !== id) throw Error(`カタログの名前 ${data.name} が、adapter.json の ${id} と違う`)
@@ -94,7 +101,8 @@ export function register(root, args, { shared } = {}) {
   const { model } = requireBuilt(root, name, shared)
   const plan = new Plan(root)
   for (const target of chosen) putCatalog(plan, root, target, model, args)
-  refreshSupport(plan, root, shared, { [name]: { ...state, listings: { ...state.listings, ...Object.fromEntries(chosen.map(target => [target, { status: 'listed' }])) } } })
+  refreshSupport(plan, root, shared, { [name]: state })
+  if (chosen.some(target => target !== 'copilot') && state.state !== 'old') plan.notes.push('既存の 2 ホストへの掲載には、必須機能の実測合格が要る。台帳に無ければ、検査は不合格になる')
   return plan
 }
 
@@ -106,8 +114,12 @@ export function syncReadme(root, args, { shared } = {}) {
   for (const target of selectTargets(args)) {
     if (target === 'portable' || target === 'copilot') continue
     const catalog = loadCatalog(root, target)
-    if (!catalog?.data.plugins.some(entry => entry.name === name)) throw Error(`掲載していない: ${target} の ${name}`)
-    updateReadme(plan, root, text => syncRow(text, target, catalog.data.name, { name, version: model.manifest.version, description: line(args.description ?? model.adapters[target].settings.display?.description ?? model.manifest.description, 'description'), replaceDescription: args.description !== undefined }))
+    const entry = catalog?.data.plugins.find(item => item.name === name)
+    if (!entry) throw Error(`掲載していない: ${target} の ${name}`)
+    // 切り替える前は、旧構成を配っている。README には、配っているほうの版を書く。
+    const old = `plugins/${name}/.${hostOf[target]}-plugin/plugin.json`
+    const version = sourceOfEntry(target, entry) === legacySource(name) ? parse(read(root, old), old).version : model.manifest.version
+    updateReadme(plan, root, text => syncRow(text, target, catalog.data.name, { name, version, description: line(args.description ?? model.adapters[target].settings.display?.description ?? model.manifest.description, 'description'), replaceDescription: args.description !== undefined }))
   }
   refreshSupport(plan, root, shared)
   return plan
@@ -124,9 +136,10 @@ function dropCatalog(plan, root, target, name) {
   if (target !== 'copilot' && plan.current(readme)) updateReadme(plan, root, text => removeRow(text, target, catalog.data.name, name))
 }
 
-export function unregister(root, args) {
+export function unregister(root, args, { shared } = {}) {
   const plan = new Plan(root)
   for (const target of selectTargets(args)) dropCatalog(plan, root, target, args.name)
+  refreshSupport(plan, root, shared)
   return plan
 }
 
@@ -189,6 +202,7 @@ export function withdraw(root, args, { shared } = {}) {
     for (const target of chosen) dropCatalog(plan, root, target, name)
     event = { type: 'withdrawn', at: now(args), mode: 'removed', catalogs: chosen, reason }
   } else if (args.mode === 'replace') {
+    if (foldLedger(ledger).state === 'imported') throw Error('差し替えられるのは、新しい配布物を掲載しているプラグインだけ。取り込み済みのプラグインは、旧構成の側を直して版を上げる')
     if (chosen.length !== listed.length) throw Error('差し替えは、載っている全てのカタログで同時に行う')
     const commit = tryGit(root, 'rev-parse', '--verify', '--quiet', `${args.from}^{commit}`)
     if (!commit) throw Error('--from で、正常だったコミットを指定する')

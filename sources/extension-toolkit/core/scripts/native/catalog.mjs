@@ -96,8 +96,9 @@ export const sharedHeader = '| プラグイン | 説明 | バージョン | Code
 export const unlisted = '—'
 
 // 導入コマンドの表を読む。共通表（6 列）と、ホスト別の表（4 列）の両方に対応する。
+// 見出しだけがあって、知らない形の表が続くときは、別の表を足さずに止まる。
 export function readmeListing(lines, target, market) {
-  let active = false, common = false, found = false, header = -1, fence
+  let active = false, common = false, found = false, header = -1, fence, first = false
   for (const [i, raw] of lines.entries()) {
     const line = raw.trim()
     if (fence) {
@@ -111,9 +112,14 @@ export function readmeListing(lines, target, market) {
     }
     if (/^#{1,6}\s/.test(line)) {
       common = line === '## プラグイン一覧'
+      first = common || line === listingTitle(target)
       active = line === listingTitle(target) || (target === 'claude-code' && common)
       if (active && found) throw Error(`README の一覧が 2 つある: ${target}`)
       found ||= active
+    }
+    if (first && line.startsWith('|')) {
+      if (![listingHeader, sharedHeader].includes(line)) throw Error(`README の一覧の見出しの行が、決まった形と違う: ${line}`)
+      first = false
     }
     if (common && line === sharedHeader && !active) {
       if (found) throw Error(`README の一覧が 2 つある: ${target}`)
@@ -188,18 +194,20 @@ export function removeRow(text, target, market, name) {
 const supportBegin = '<!-- generated:support:begin -->'
 const supportEnd = '<!-- generated:support:end -->'
 
-// 配布先ごとの、最低対応版・動作を確認した版・制限。動作を確認した版は台帳から求める。
-export function supportBlock(models, states) {
+// 配布先ごとの、最低対応版・動作を確認した版・制限。動作を確認した版は、今の配布物（同じ tree SHA）の結果だけを台帳から求める。
+// items は { model, outputs, state, listed: 配布先 → カタログに載せているか }。
+export function supportBlock(items) {
   const rows = []
-  for (const model of models) {
+  for (const { model, outputs, state, listed } of items) {
     for (const target of targets) {
       const adapter = model.adapters[target]
       if (!adapter) continue
       const { host } = adapter.settings
-      const passed = (states[model.name]?.results ?? []).filter(result => result.target === target && result.stage === 'c' && result.verdict === 'pass' && result.hostVersion)
+      const { tree } = outputs.find(output => output.target === target) ?? {}
+      const passed = state.results.filter(result => result.target === target && result.stage === 'c' && result.verdict === 'pass' && result.hostVersion && result.trees[target] === tree)
       const verified = [...new Set(passed.map(result => `${result.hostVersion}（${result.os ?? 'OS の記録なし'}）`))].sort()
       const limits = Object.entries(model.classes[target].reasons).map(([id, reason]) => `\`${id}\`: ${reason}`)
-      const place = target === 'portable' ? `ディレクトリ \`${outputOf(target, model.name)}\`` : target === 'copilot' ? `\`${installCommand(target, model.name, adapter.settings.catalog.id)}\`` : '上の表'
+      const place = target === 'portable' ? `ディレクトリ \`${outputOf(target, model.name)}\`` : !listed[target] ? '掲載していない' : target === 'copilot' ? `\`${installCommand(target, model.name, adapter.settings.catalog.id)}\`` : '上の表'
       rows.push(`| \`${model.name}\` | ${targetTitles[target]} | ${place} | ${host.name}${host.minimumVersion ? ` ${host.minimumVersion} 以上` : ''} | ${verified.join('、') || '未実測'} | ${limits.join('。') || 'なし'} |`)
     }
   }

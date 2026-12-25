@@ -126,6 +126,7 @@ export function create(root, args) {
     plan.write(`${folder}/readme.md`, installGuide(target, name, market).replaceAll('dmajima/claude-plugins', '<このカタログの場所>'))
     plan.write(`${folder}/host.md`, genericNotes(target))
   }
+  plan.notes.push('新しいプラグインの Skill は、全て公開範囲の拡大に当たる。公開する前に、台帳の承認待ち（record --type pending --from-validate）に書く')
   plan.notes.push(`次に build --name ${name} --apply で配布物を作る。カタログへの登録は register で別に行う`)
   return plan
 }
@@ -217,9 +218,14 @@ export function addHook(root, args) {
   const data = current ? parse(current, definitions) : { formatVersion: 1, features: {} }
   if (data.features[feature]) throw Error(`既にある機能: ${feature}`)
   const module = `scripts/hooks/${feature}.mjs`
-  const entry = { kind: args.kind, summary, module, shared: ['launch'], ...(args.kind === 'guard' && { markers: 'always' }) }
+  // 配布先ごとに道具の名前が違うので、「配布先/イベント:matcher」の形で分けて指定できる。
+  const specs = target => args.event.flatMap(spec => { const [, only, rest] = /^(portable|codex|copilot|claude-code)\/(.+)$/.exec(spec) ?? [null, null, spec]; return only === null || only === target ? [rest] : [] })
+  for (const target of chosen) if (!specs(target).length) throw Error(`${target} のイベントが指定されていない`)
+  if (args.marker && args.kind !== 'guard') throw Error('--marker は、守り（guard）だけに使う')
+  const watched = [...new Set(chosen.flatMap(specs).map(spec => spec.split(':')[0]))]
+  const entry = { kind: args.kind, summary, module, shared: ['launch'], ...(args.kind === 'guard' && { markers: args.marker ? Object.fromEntries(watched.map(event => [event, args.marker])) : 'always' }) }
   plan.write(definitions, { ...data, features: { ...data.features, [feature]: entry } }, { update: true })
-  plan.write(`${coreOf(name)}/${module}`, template('feature.mjs.tmpl', { summary, feature, plugin: name, states: args.kind === 'guard' ? 'allow・deny・error' : 'ok・finding・skipped・error' }))
+  plan.write(`${coreOf(name)}/${module}`, template('feature.mjs.tmpl', { summary, feature, plugin: name, states: { guard: 'allow・deny・error（deny と error には、理由コードを付ける）', context: '追加する文脈（context）・skipped・error', lifecycle: 'ok・skipped・error', advice: 'ok・finding・skipped・error' }[args.kind] }))
   placeShared(plan, 'launch')
   for (const target of chosen) {
     const folder = adapterOf(target, name)
@@ -228,7 +234,7 @@ export function addHook(root, args) {
     const registered = read(root, path)
     const hooks = registered ? parse(registered, path) : { formatVersion: 1, features: {} }
     const events = {}
-    for (const spec of args.event) {
+    for (const spec of specs(target)) {
       const [event, ...rest] = spec.split(':')
       const spelled = target === 'copilot' ? event[0].toLowerCase() + event.slice(1) : event
       if (!hookEvents[target].includes(spelled)) throw Error(`${target} に無いイベント: ${spelled}`)
@@ -255,6 +261,7 @@ export function addHook(root, args) {
       plan.write(notes, `${decode(plan.current(notes)).trimEnd()}\n\n## 保護が無いこと\n\nこの配布物は、守り \`${feature}\`（${summary}）を含まない。保護は無い。守りを前提にする操作の前に、このことを利用者に示す。\n`, { update: true })
     }
   }
+  if (args.kind === 'guard' && !args.marker) plan.notes.push('目印が無いので、いつも守る。Node.js の無い端末では、対象の道具が全て止まる。守る対象があるときだけ働かせるには、--marker で、利用者単位の領域からの相対の目印を指定する')
   plan.notes.push('共通処理は雛形のまま。判定を書き、run.mjs の入出力を確かめる。フックが増えるので、台帳の承認待ちに書く')
   return plan
 }

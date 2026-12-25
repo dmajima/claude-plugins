@@ -28,6 +28,7 @@ function verify(input) {
   const task = scoped ? resolve(workspace, '../../..') : dirname(workspace)
   const root = resolve(task, '../../../..')
   if (basename(workspace) !== 'workspace' || dirname(task) !== join(root, '.agent/.local/work') || !taskId(basename(task))) stop('.agent/.local/work/<作業 ID>/workspace でない')
+  if (!existsSync(task)) stop('作業フォルダが無い')
   if (realpathSync.native(task) !== task) stop('リンクか別の綴りを通っている')
   const regular = file => {
     const info = lstatSync(file, { throwIfNoEntry: false })

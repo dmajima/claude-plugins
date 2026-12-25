@@ -89,10 +89,11 @@ export const reasons = {
   OUTPUT_MODE: ['generated', 'error', '配布物の mode が 100644 でない'],
   MAP_CHANGED: ['generated', 'error', '対応表が、再生成した結果と違う'],
   // 版
-  BASE_UNAVAILABLE: ['version', 'skipped', '比較の基準を取得できないので、版と公開範囲の変化を確かめていない'],
+  BASE_UNAVAILABLE: ['version', 'skipped', '比較の基準を取得できないので、版の変化を確かめていない'],
   VERSION_NOT_RAISED: ['version', 'error', '配布物が変わったのに、版が上がっていない'],
   VERSION_REUSED: ['version', 'error', '一度使った版の番号を、違う内容で使っている'],
   // 公開範囲
+  SCOPE_UNCHECKED: ['scope', 'skipped', '比較の基準を取得できないので、公開範囲の変化を確かめていない'],
   SCOPE_UNDECLARED: ['scope', 'error', '公開範囲の拡大が、台帳の承認待ちに書かれていない'],
   SCOPE_GROWN: ['scope', 'info', '公開範囲の拡大（台帳の承認待ちに記載あり）'],
   // 証跡
@@ -102,6 +103,7 @@ export const reasons = {
   // 台帳
   LEDGER_MISSING: ['ledger', 'info', '台帳が無い'],
   LEDGER_SCHEMA: ['ledger', 'error', '台帳が Schema に合わないか、番号が続いていない'],
+  LEDGER_UNCHECKED: ['ledger', 'skipped', '比較の基準を取得できないので、台帳が追記だけであることを確かめていない'],
   LEDGER_REWRITTEN: ['ledger', 'error', '台帳の既存の記録が書き換えられている'],
   LEDGER_STATE: ['ledger', 'error', '台帳の状態と、実際の配置が合わない'],
   FROZEN_CHANGED: ['ledger', 'error', '凍結した旧構成が変わっている。import で取り込み直す'],

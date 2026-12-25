@@ -162,8 +162,11 @@ export function validatePlugin(root, name, report, { shared, base, sourceOnly = 
   checkState(root, name, state, report)
   const commit = resolveBase(root, base)
   let grown = []
-  if (!commit) report.add('BASE_UNAVAILABLE', name, base ? `--base ${base}` : '')
-  else {
+  if (!commit) {
+    report.add('BASE_UNAVAILABLE', name, base ? `--base ${base}` : '')
+    report.add('SCOPE_UNCHECKED', name)
+    if (ledger) report.add('LEDGER_UNCHECKED', ledgerOf(name))
+  } else {
     const known = checkAppendOnly(root, commit, name, ledger, report)
     checkVersion(root, commit, name, built, ledger, report)
     grown = checkScope(root, commit, name, built, ledger, known, report)

@@ -31,3 +31,14 @@ test('V100-10 入口が、同じコミットの生成器・検査器を呼ぶ', 
   assert.match(run('layout').stderr, /layout\.mjs/)
   assert.equal(run('no-such-operation').status, 1)
 })
+
+test('V100-10 取り決めの文書に、全ての理由コードが、今の意味で載っている', async () => {
+  const { reasons } = await import(new URL('../../../sources/extension-toolkit/core/scripts/native/reasons.mjs', import.meta.url))
+  const text = readFileSync(join(repo, 'docs/restructure/contracts.md'), 'utf8')
+  const missing = Object.entries(reasons).filter(([code, [, , meaning]]) => !text.split('\n').some(line => line.startsWith(`| \`${code}\` |`) && line.includes(meaning.replaceAll('|', '\\|')))).map(([code]) => code)
+  assert.deepEqual(missing, [])
+  // 廃止したコードが、表に残っていないこと。
+  const section = text.split('\n## 4. ')[1].split('\n## 5. ')[0]
+  const listed = [...section.matchAll(/^\| `([A-Z_]+)` \|/gm)].map(([, code]) => code)
+  assert.deepEqual(listed.filter(code => !Object.hasOwn(reasons, code)), [])
+})
