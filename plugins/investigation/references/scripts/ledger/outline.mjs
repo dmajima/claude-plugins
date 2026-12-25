@@ -6,7 +6,7 @@ import { digest, hideValues, isEnvFile, settle } from './files.mjs'
 import { HIDDEN, mask } from './mask.mjs'
 
 // Which lines count is a decision of this file. When it changes, this number grows, and digests of the old kind are not compared any more.
-export const READING = 44
+export const READING = 45
 const stamp = READING + ':'
 export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(stamp))
 // Where a block begins like its neighbour, what stands in it tells the two apart. A block without such a neighbour keeps its words in reserve, because one may come: "<name>/<words>,<words>/<numbers of those that count>".
@@ -729,7 +729,12 @@ function outline(lines, path) {
         isOpen &&= !(named().length > 0 && isOnlyPath(from)) && !isOnlyEntry(from)
       }
     }
-    const nameOfTag = from => [...textOf({ from, to: tagEnd(from, size) }).slice(0, 2000).matchAll(/(?<![\w:.-])([\w:.-]{1,80})\s*=\s*("[^"]*"|'[^']*')/g)].filter(([, name]) => isNaming(name) || isBound(name) || (markup.has(kind) && speaking.has(lastWord(name))) || (/^xslt?$/.test(kind) && /^(?:match|mode)$/.test(name))).map(([part]) => part).join(' ')
+    const nameOfTag = from => {
+      const text = textOf({ from, to: tagEnd(from, size) }).slice(0, 2000)
+      // <Directory "/srv/shop"> and <match shop.**> are named by what stands behind the word.
+      const bare = settings.has(kind) && /^<\w+\s+(?![\w:.-]+\s*=)([^<>]+)>/.exec(text)?.[1].trim()
+      return bare || [...text.matchAll(/(?<![\w:.-])([\w:.-]{1,80})\s*=\s*("[^"]*"|'[^']*')/g)].filter(([, name]) => isNaming(name) || isBound(name) || (markup.has(kind) && speaking.has(lastWord(name))) || (/^xslt?$/.test(kind) && /^(?:match|mode)$/.test(name))).map(([part]) => part).join(' ')
+    }
     const openIn = text => [...text].reduce((open, c) => open + (c === '(') - (c === ')'), 0)
     // The first line of a block stands for the block. Like any other line in it, it belongs to another one as soon as other things stand in there.
     if (!papers.has(kind) && !statements.has(kind) && begin(at) === at) {

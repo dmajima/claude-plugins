@@ -529,6 +529,24 @@ test('the names of the columns may stand far above the part that is shown', () =
   show('INSERT INTO `users` (`id`, `name`, `password`) VALUES\n', rows(i => `(${i}, 'user${i}', '@'),`)); show('INSERT INTO a (id) VALUES (1);\nCOPY users (id, name, password) FROM stdin;\n', rows(i => `${i}\tuser${i}\t@`)); show('<table>\n<tr><th>ID</th><th>パスワード</th></tr>\n', rows(i => `<tr><td>user${i}</td><td>@</td></tr>`))
 })
 
+test('nothing but a gap may stand between the name and the value, whatever mark begins the line', () => {
+  for (const mark of ['', '　', '・', '■', '- ', '① ', '(1) ', '2. ', '> ', '> - ', '>> ']) for (const name of ['パスワード', 'PW', '初期PW', 'DBパスワード', '**パスワード**', 'パスワード（初期）']) hides('inputs/mail.txt', `接続情報です。\n\n${mark}${name}　@\n`, given)
+  // In a document a word may stand there for the name of a field, so only a value with a digit is one.
+  for (const mark of ['- ', '* ', '1. ', '> ', '・']) for (const [name, end] of [['パスワード', ''], ['初期PW', '<br>'], ['**DBパスワード**', '<br/>']]) hides('docs/a.md', `${mark}${name} @${end}\n`, {}, [MADE, DIGITS, 'shop.2026'])
+  for (const text of ['- パスワード password', '- パスワード LoginForm', '- パスワード #1234', '- パスワード 2.1.0', '・パスワード user.password', '・パスワード policy', '- パスワード `password`']) leaves('docs/a.md', text)
+  for (const text of ['PW mismatch', 'PW reset', '・PW incorrect', '> PW policy']) leaves('inputs/app.log', text + '\n', given)
+})
+
+test('the rows below decide whether a row names columns or holds a name and its value', () => {
+  // A page, Jira with a leading number, a first cell that says where the password is, and settings of several places
+  hides('inputs/a.html', '<table><tr><th>項目</th><th>認証方式</th></tr>\n<tr><td>パスワード</td><td>@</td></tr></table>', given); hides('inputs/a.txt', '||5|root パスワード|@|\n||7|ssl|true|\n', given); hides('data/a.csv', 'パスワード,システム,備考\n別途メール,勤怠,共通\n@,経費,共通\n')
+  for (const item of ['DB_CHARSET', 'db_charset', 'ssl_mode']) hides('docs/a.md', `|password|@|@|\n|${item}|abc|def|\n`)
+  // Neither 「担当者」 nor 「分類」 stands above a password, and the other settings stay.
+  hides('data/a.tsv', '担当者\t鈴木\nDB_PASSWORD\t@\n契約プラン\tPro', {}, [...ALL, 'Sakura01']); hides('inputs/a.csv', '分類,項目,値\nメール,FTP パスワード,@\n管理画面,host,db01\n管理画面,port,5432\n', given); hides('inputs/a.csv', '種別,パスワード,パスワード,ID\nFTP,@,,yamada\nSSH,未設定,@,yamada\n', given)
+  hides('inputs/a.txt', '|PW|環境|\n|abc @|検証|\n|def @|本番|\n'.replaceAll(/abc |def /g, ''), given)
+  leaves('inputs/a.txt', '|PASS|初期値|\n|○|guest|\n', given); leaves('inputs/a.csv', '権限,セッションキー,主キー,パラメータ,パス\n管理者,login_user,○,token,/members\n', given); leaves('inputs/a.md', '| Cookie名 | テーブル | カラム |\n| --- | --- | --- |\n| sid | users | password |\n| theme | orders | user_id |\n', given)
+})
+
 test('the password of a README and of a comparison stands behind the user, or before its name', () => {
   hides('README.md', 'Default credentials: `admin` / `@`'); hides('README.md', 'The default username/password is `admin`/`@`.'); hides('docs/a.md', 'パスワード - @', {}, [MADE])
   hides('src/A.java', 'if ("@".equals(password)) {'); hides('src/a.php', "if ('@' === $password) {"); leaves('src/a.js', "if ('admin' === user.name) {"); hides('docs/a.md', '【パスワード】 @（旧：@）'); hides('web/a.html', '<p>パスワード：@<br></p>')

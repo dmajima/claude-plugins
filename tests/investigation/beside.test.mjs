@@ -260,6 +260,16 @@ test('another branch, another entry and another package say nothing about a line
   ])
 })
 
+test('a name may stand behind the word that begins a block, and another list may use the same one', () => {
+  const lists = rows('Alpha:', '- id: 1', '  «uses: mailer»', '  note: x', 'Bravo:', '- id: 1', '  uses: mailer', '  note: z'), folders = rows('<Directory "/a">', '    «Options None»', '    Require all granted', '</Directory>', '<Directory "/b">', '    Options None', '    Require all denied', '</Directory>'), sinks = rows('<match shop.a>', '  @type file', '  «path /var/log/x»', '</match>', '<match shop.b>', '  @type file', '  path /var/log/x', '</match>')
+  // A line of two letters, as "ok", stands in many blocks sooner or later.
+  const page = name => ['<div>', `  <h2>${name}</h2>`, ...many(12, i => `  <p>${i}</p>`)], html = rows('<body>', ...page('a'), '  ok', '  «<b>x</b>»', '</div>', ...page('b'), '  <b>x</b>', '</div>', '</body>')
+  all([
+    ['a.yml', lists, 'note: x', 'note: y', READ, KEPT], ['a.yml', lists, 'Alpha:', 'Delta:', READ, AGAIN], ['httpd.conf', folders, 'granted', 'denied', READ, KEPT], ['httpd.conf', folders, '"/a"', '"/c"', READ, AGAIN], ['httpd.conf', folders, '"/b"', '"/c"', FINE, KEPT], ['httpd.conf', folders, '<Directory "/a">\n    Options None\n    Require all granted\n</Directory>\n', '', READ, AGAIN],
+    ['fluent.conf', sinks, 'shop.a', 'shop.c', READ, AGAIN], ['fluent.conf', sinks, '<match shop.a>\n  @type file\n  path /var/log/x\n</match>\n', '', READ, AGAIN], ['a.html', html, '  <b>x</b>\n</div>\n</body>', '  ok\n  <b>x</b>\n</div>\n</body>', FINE, KEPT]
+  ])
+})
+
 test('a condition beside a line, or on the second line above it, decides about it', () => {
   const step = rows('on: push', 'jobs:', '  deploy:', '    steps:', '      - name: Deploy', "        if: github.ref == 'main'", '        «run: ./deploy.sh»', '      - run: a')
   all([
