@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { commentsIn } from '../../plugins/investigation/references/scripts/ledger/comments.mjs'
 import { compare, describe, place } from '../../plugins/investigation/references/scripts/ledger/place.mjs'
+import { worked } from './clock.mjs'
 
 const lineOf = (text, word) => text.split('\n').findIndex(line => line.includes(word)) + 1
 // Quote the line with the word, edit the file, and look for the quotation again.
@@ -158,6 +159,6 @@ test('a page that is commented out is noticed in every kind of template', () => 
 })
 
 test('a quotation is found again among more equal lines than a function takes arguments', () => {
-  const lines = [...Array.from({ length: 200000 }, () => '0,0,0'), 'total,1,2'], item = { lines: [200000, 200000], excerpt: '0,0,0', copies: 200000, before: lines.slice(-5, -2), after: ['total,1,2'] }, started = Date.now()
-  assert.equal(place(lines, item).state, 'same'); assert.deepEqual(place(['1,1,1', ...lines.slice(2)], item), { state: 'moved', lines: [199999, 199999], beside: false }); assert.deepEqual(place(['1,1,1', '2,2,2', ...lines], item), { state: 'same', lines: [200000, 200000], beside: true }); assert.ok(Date.now() - started < 20000)
+  const lines = [...Array.from({ length: 200000 }, () => '0,0,0'), 'total,1,2'], item = { lines: [200000, 200000], excerpt: '0,0,0', copies: 200000, before: lines.slice(-5, -2), after: ['total,1,2'] }, started = worked()
+  assert.equal(place(lines, item).state, 'same'); assert.deepEqual(place(['1,1,1', ...lines.slice(2)], item), { state: 'moved', lines: [199999, 199999], beside: false }); assert.deepEqual(place(['1,1,1', '2,2,2', ...lines], item), { state: 'same', lines: [200000, 200000], beside: true }); assert.ok(worked() - started < 20000)
 })

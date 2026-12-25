@@ -11,6 +11,7 @@ import { openRepository } from '../../plugins/investigation/references/scripts/l
 import { openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
 import { READING } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
 import { listFiles, prepare, runAll } from '../../plugins/investigation/references/scripts/ledger/scan.mjs'
+import { worked } from './clock.mjs'
 import { commit, handOn, open, project, put, result } from './helper.mjs'
 
 const v = n => ['s3cr', 'etValue', n].join(''), yml = value => `db:\n  user: shop\n  password: ${value}\n  pool: 5\n`
@@ -98,13 +99,13 @@ test('a verdict stays with the entry in which its line stands', () => {
   assert.deepEqual([again('c.json', bare(['mailer', 3], ['other', 1]), bare(['mailer', 3], ['other', 2])), again('c.json', bare(['mailer', 3], ['other', 1]), bare(['mailer', 4], ['other', 1]))], [['in'], [null]])
   const cs = n => `class A\n{\n    List<Job> all = new List<Job>\n    {\n        new Job { Uses = "mailer" },\n        new Job { Uses = "other", Retries = ${n} },\n    };\n}\n`; assert.deepEqual(again('c.cs', cs(1), cs(2)), ['in'])
   // A tag may hold a whole picture.
-  const tag = n => `<jobs>\n  <job name="a" ${'a0'.repeat(100000)}\n  >\n    <uses>mailer</uses>\n    <retries>${n}</retries>\n  </job>\n</jobs>\n`, began = Date.now(); assert.deepEqual(again('b.xml', tag(1), tag(2)), ['in']); assert.ok(Date.now() - began < 15000, `took ${Date.now() - began} ms`)
+  const tag = n => `<jobs>\n  <job name="a" ${'a0'.repeat(100000)}\n  >\n    <uses>mailer</uses>\n    <retries>${n}</retries>\n  </job>\n</jobs>\n`, began = worked(); assert.deepEqual(again('b.xml', tag(1), tag(2)), ['in']); assert.ok(worked() - began < 15000, `took ${worked() - began} ms`)
 })
 
 test('a long list in which every entry holds the line is read within seconds', () => {
   const range = n => Array.from({ length: n }, (_, i) => i), text = 'openapi: 3.0.0\npaths:\n' + range(600).map(s => `  /item${s}:\n    get:\n      summary: s${s}\n      parameters:\n` + range(3).map(p => `        - name: p${p}\n          in: query\n          required: true\n          schema:\n            type: string\n`).join('') + range(12).map(k => `      x-note${k}: n${k}\n`).join('')).join('')
-  const root = project({ 'api.yml': text, 'api.xml': '<jobs>\n' + range(1800).map(k => `  <job>\n    <name>n${k}</name>\n    <in>in: query</in>\n    <retries>${k}</retries>\n  </job>\n`).join('') + '</jobs>\n', 'one.sql': 'SELECT\n' + range(1800).map(k => `  CASE WHEN x = 'in: query' THEN ${k} END AS c${k},\n`).join('') + '  1\nFROM t;\n' }), repo = openRepository(root), listing = listFiles(repo), began = Date.now()
-  assert.deepEqual(runAll(repo, ['api.yml', 'api.xml', 'one.sql'].map((path, i) => prepare({ id: 'S' + i, q: 'Q1', find: 'in: query', in: [path] }, listing)), listing).map(({ hits }) => [hits.length, new Set(hits.map(hit => hit.home)).size]), [[1800, 1800], [1800, 1800], [1800, 1]]); assert.ok(Date.now() - began < 8000, `took ${Date.now() - began} ms`)
+  const root = project({ 'api.yml': text, 'api.xml': '<jobs>\n' + range(1800).map(k => `  <job>\n    <name>n${k}</name>\n    <in>in: query</in>\n    <retries>${k}</retries>\n  </job>\n`).join('') + '</jobs>\n', 'one.sql': 'SELECT\n' + range(1800).map(k => `  CASE WHEN x = 'in: query' THEN ${k} END AS c${k},\n`).join('') + '  1\nFROM t;\n' }), repo = openRepository(root), listing = listFiles(repo), began = worked()
+  assert.deepEqual(runAll(repo, ['api.yml', 'api.xml', 'one.sql'].map((path, i) => prepare({ id: 'S' + i, q: 'Q1', find: 'in: query', in: [path] }, listing)), listing).map(({ hits }) => [hits.length, new Set(hits.map(hit => hit.home)).size]), [[1800, 1800], [1800, 1800], [1800, 1]]); assert.ok(worked() - began < 8000, `took ${worked() - began} ms`)
 })
 
 test('a line is judged again at another place, under another condition, and when it went into a remark or out of one', () => {

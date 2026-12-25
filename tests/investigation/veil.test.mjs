@@ -8,6 +8,7 @@ import { cover, cutOut, hiddenRanges, mask, recallPart, secretsIn } from '../../
 import { openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
 import { isApart, placesOf } from '../../plugins/investigation/references/scripts/ledger/spans.mjs'
 import { acrossChanges, between, contextsOf, linesOfChange, stayHidden } from '../../plugins/investigation/references/scripts/ledger/veil.mjs'
+import { worked } from './clock.mjs'
 import { commit, git, handOn, open, project, put, result, sandbox } from './helper.mjs'
 
 const v = n => ['s3cr', 'etValue', n].join(''), pass = ['correcthorse', 'batterystaple'].join('')
@@ -87,7 +88,7 @@ test('every place of a value is found, and no other one', () => {
   }
   assert.ok(met > 300, String(met))
   // Many values of many lengths in a long text
-  const memory = openMemory(); for (let i = 0; i < 300; i++) learn(memory, 'a', `key: ${v(i)}${'x'.repeat(i % 20)}`, 'key: ****'); const long = 'const fee = (total, member) => member ? 0 : 550\n'.repeat(40000), started = Date.now(); assert.equal(memory.spans(long + v(120)).length, 1); assert.ok(Date.now() - started < 15000)
+  const memory = openMemory(); for (let i = 0; i < 300; i++) learn(memory, 'a', `key: ${v(i)}${'x'.repeat(i % 20)}`, 'key: ****'); const long = 'const fee = (total, member) => member ? 0 : 550\n'.repeat(40000), started = worked(); assert.equal(memory.spans(long + v(120)).length, 1); assert.ok(worked() - started < 15000)
 })
 
 test('of an environment file only the secrets are kept, although all of it is hidden', () => {

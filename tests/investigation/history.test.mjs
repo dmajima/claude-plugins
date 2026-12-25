@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { differences } from '../../plugins/investigation/references/scripts/ledger/diff.mjs'
+import { worked } from './clock.mjs'
 import { commit, git, ok, open, project, put, runWith, sandbox, source } from './helper.mjs'
 
 const short = id => id.slice(0, 10), listed = out => out.trim().split('\n').map(row => row.slice(0, 10))
@@ -20,10 +21,10 @@ test('two versions of a file are compared without losing a line', () => {
   for (let n = 0; n < 2000; n++) { const words = 1 + random(6), some = () => Array.from({ length: random(9) }, () => 'w' + random(words)); differs(some(), some()) }
   assert.equal(differs(['a', 'b', 'c', 'd'], ['a', 'x', 'c', 'd', 'e']), 3); assert.equal(differs(['x', 'a', 'b'], ['a', 'b', 'x']), 2); assert.equal(differs(['x', 'a', 'b', 'a', 'y'], ['z', 'a', 'a', 'w']), 5)
   // Long files are read by the lines that stand in them once. Without any, one follows the other.
-  const long = Array.from({ length: 30000 }, (_, i) => 'line ' + (i % 3 ? i : 'same')), edited = long.flatMap((line, i) => i % 97 === 5 ? [] : i % 101 === 7 ? [line, 'new ' + i] : [line]), began = Date.now()
+  const long = Array.from({ length: 30000 }, (_, i) => 'line ' + (i % 3 ? i : 'same')), edited = long.flatMap((line, i) => i % 97 === 5 ? [] : i % 101 === 7 ? [line, 'new ' + i] : [line]), began = worked()
   assert.ok(differs(long, edited) < 1000); assert.equal(differs(long, [...long.slice(20000), ...long.slice(0, 20000)]), 20000); assert.equal(differs(long.map((_, i) => 'x' + i % 5), long.map((_, i) => 'y' + i % 5)), 60000)
   // Behind the last line that stands only once, equal lines still count.
-  const tail = Array.from({ length: 900 }, () => 'same'); assert.ok(differs([...long, 'p', ...tail, 'q'], [...edited, ...tail, 'r']) < 1000); assert.ok(Date.now() - began < 10000)
+  const tail = Array.from({ length: 900 }, () => 'same'); assert.ok(differs([...long, 'p', ...tail, 'q'], [...edited, ...tail, 'r']) < 1000); assert.ok(worked() - began < 10000)
 })
 
 describe('history', { concurrency: 8 }, () => {

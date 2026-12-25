@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { commentsIn } from '../../plugins/investigation/references/scripts/ledger/comments.mjs'
 import { homeOf, isSameHome, scopeOf } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
 import { compare, describe } from '../../plugins/investigation/references/scripts/ledger/place.mjs'
+import { worked } from './clock.mjs'
 
 const letters = line => (line.match(/[\p{L}\p{N}]/gu) ?? []).length
 const quoted = (path, lines, i) => { const range = [i + 1, i + 1]; return now => compare({ lines: range, excerpt: lines[i], ...describe(path, lines, lines, range, lines[i]) }, path, Buffer.from(now.join('\n')), null).state }
@@ -390,11 +391,11 @@ test('a file with tens of thousands of entries is read entry by entry, and quick
   assert.deepEqual([now(big.with(at - 4, '  "id" : 7,')), now(big.with(at - 10, '  "id" : 7,')), now(big.with(at + 2, '  "id" : 7,')), first(big.with(1, '  "id" : 7,')), first(big.with(7, '  "id" : 7,'))], ['around', 'same', 'same', 'around', 'same'])
   const few = ['const a = [{', '  x: 1', '}, {', '  y: 2', '}]'], between = lines => scopeOf(lines, 3, 'a.js'); assert.deepEqual([between(few) === between(few.with(1, '  x: 3')), between(few) === between(few.with(0, 'const b = [{'))], [true, false])
   // A page on one line, with a remark in each of its parts
-  const page = '<li class="item"><a href="/a">Item <!-- -->1<!-- --> yen</a></li>'.repeat(12000) + '<p>free from 5000</p>', start = Date.now(), item = { lines: [1, 1], excerpt: '…' + page.slice(-400), cut: true, expect: '5000', ...describe('a.html', [page, ''], [page, ''], [1, 1], '…' + page.slice(-400), '5000', true) }; assert.equal(compare(item, 'a.html', Buffer.from(page + '\nx\n'), Buffer.from(page + '\n')).state, 'same'); assert.ok(Date.now() - start < 4000, `${Date.now() - start} ms`)
+  const page = '<li class="item"><a href="/a">Item <!-- -->1<!-- --> yen</a></li>'.repeat(12000) + '<p>free from 5000</p>', start = worked(), item = { lines: [1, 1], excerpt: '…' + page.slice(-400), cut: true, expect: '5000', ...describe('a.html', [page, ''], [page, ''], [1, 1], '…' + page.slice(-400), '5000', true) }; assert.equal(compare(item, 'a.html', Buffer.from(page + '\nx\n'), Buffer.from(page + '\n')).state, 'same'); assert.ok(worked() - start < 4000, `${worked() - start} ms`)
   // Neither "#if" nor the lines above a line are worked out again for every line that is found.
   const header = Array.from({ length: 60000 }, (_, i) => i % 10 === 0 ? '#ifdef A' + i : i % 10 === 9 ? '#endif' : `#define FEE_${i} ${i}`), chain = ['def fee(x):', ...Array.from({ length: 4000 }, (_, i) => [`    ${i ? 'elif' : 'if'} x == ${i}:`, `        return fee(${i})`]).flat()], rows = ['export const rows = [{', ...Array.from({ length: 8000 }, (_, i) => [`  id: ${i},`, `  fee: ${i}`, '}, {']).flat(), '}]']
-  const deep = [...Array.from({ length: 3000 }, (_, i) => ' '.repeat(i) + '{ "a": ['), ' '.repeat(3000) + '"fee"', ...Array.from({ length: 3000 }, (_, i) => ' '.repeat(2999 - i) + ']}')], began = Date.now(); scopeOf(deep, 3001, 'a.json'); assert.ok(Date.now() - began < 3000, `${Date.now() - began} ms`)
-  for (const [path, lines] of [['a.h', header], ['a.py', chain], ['a.js', rows]]) { const began = Date.now(); for (let n = lines.length - 3000; n < lines.length; n++) scopeOf(lines, n, path); assert.ok(Date.now() - began < 10000, `${path}: ${Date.now() - began} ms`) }
+  const deep = [...Array.from({ length: 3000 }, (_, i) => ' '.repeat(i) + '{ "a": ['), ' '.repeat(3000) + '"fee"', ...Array.from({ length: 3000 }, (_, i) => ' '.repeat(2999 - i) + ']}')], began = worked(); scopeOf(deep, 3001, 'a.json'); assert.ok(worked() - began < 3000, `${worked() - began} ms`)
+  for (const [path, lines] of [['a.h', header], ['a.py', chain], ['a.js', rows]]) { const began = worked(); for (let n = lines.length - 3000; n < lines.length; n++) scopeOf(lines, n, path); assert.ok(worked() - began < 10000, `${path}: ${worked() - began} ms`) }
 })
 
 // What a line belongs to: "HERE" is the line, and each row says whether it still belongs to the same thing once the first words read like the second ones.
