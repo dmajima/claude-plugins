@@ -48,10 +48,15 @@ export const topicOf = kept(cell => {
 export const isSecretTopic = ({ levels, isLogin }) => isLogin || levels.some(Boolean)
 // "PASS" is a password, or the result of a test. Then others say "FAIL".
 export const isPass = headed(/^pass(?:ed)?$/i), isFailing = headed(/^(?:fail(?:ed|ures?)?|ng|skip(?:ped)?|warn(?:ings?)?|pending|blocked|失敗|不合格|保留|reject(?:ed)?|approved?|conditional.*|needs .*)$/i), isJudged = headed(/^(?:results?|status|verdict|outcome|結果|判定|評価|合否)$/i)
+const isCounted = headed(/^(?:total|tests?|cases?|count|duration|coverage|rate|合計|総数|件数|実行数|所要時間|カバレッジ)$/i)
+// Who gets in. The ID of a screen and the name of a table log in nowhere.
+const isVisitor = headed(/^(?:(?:ログイン|ユーザー?|利用者|会議|ミーティング|meeting|login|user|account|zoom|teams|guest)?[ _-]?(?:ID|名)|uid|user(?:[_ ]?(?:id|name))?|login(?:[_ ]?(?:id|name))?|account(?:[_ ]?(?:id|name))?|ログイン|ユーザー?|アカウント|利用者|メール(?:アドレス)?|e?-?mail(?: address)?|SSID|ネットワーク名)$/i)
+// 「未設定」 and 「別途メール」 stand where a value would stand, and name nothing.
+export const isAbsent = headed(/^(?:未|別途|別紙|同上|同左|非公開|なし$|無し$|要確認|変更済|初期値の|後日)/)
 // Beside "ID" it is a password, and short numbers below it count. So is 「パス」, which means the path of a file elsewhere.
 export const topicsOf = cells => {
-  const isCount = cells.some(([, cell]) => isFailing(cell)), isSomebody = cells.some(([, cell]) => isWhose(cell))
-  return cells.map(([, cell]) => isSomebody && clean(cell) === 'パス' ? { levels: [3] } : !isPass(cell) ? topicOf(cell) : isCount ? { levels: [0] } : { ...topicOf(cell), isPass: !isSomebody })
+  const isCount = cells.some(([, cell]) => isFailing(cell)), isSomebody = cells.some(([, cell]) => isVisitor(cell)), isResult = !isSomebody || cells.some(([, cell]) => isCounted(cell))
+  return cells.map(([, cell]) => isSomebody && clean(cell) === 'パス' ? { levels: [3] } : !isPass(cell) ? topicOf(cell) : isCount ? { levels: [0] } : { ...topicOf(cell), isPass: isResult })
 }
 // Whatever stands below such a name, or beside it in the same row, is the name of something as well: "login_password" in the column 「物理名」
 export const isNamer = headed(/^(?:(?:物理|論理|列|カラム|項目|変数|属性|キー|パラメータ|引数|フィールド)名?|(?:db|テーブル)?\s?(?:カラム|列)名?|環境変数|セレクター?|プロパティ|(?:[a-z]+[_ ])?(?:name|key|id|field|column|variable|var|param(?:eter)?|property|attribute|selector)s?)$/i)
@@ -70,8 +75,8 @@ export const isPlain = cell => !/[:=()[\]{}<>'";*&]|(?<!^no)\.$|_$/i.test(plainl
 const isTrait = cell => /^(?:(?:not )?null|nullable|(?:n?var)?char(?:acter)?2?(?: varying)?(?:\(.*\))?|(?:big|small|tiny)?int(?:eger)?(?:\(\d+\))?|bool(?:ean)?|string|object|array|timestamp\b.*|(?:number|numeric|decimal)\(.*\)|primary key|unique|pk|fk|text(?:box|area)?|input|checkbox|radio|select|dropdown|必須|任意|不可)$/i.test(clean(cell))
 export const isDescribed = cells => cells.some(([, cell]) => isTrait(cell))
 // Beside the name of a field one column may hold the value, or name the place that it belongs to. Others tell the type, what it is for, or who changed it when.
-export const isPlace = headed(/(?:値|例|設定)$|^(?:(?:設定|登録|入力|記載)?内容|入力|サンプル|デフォルト|バリュー|values?|default(?: value)?|current|examples?|sample|本番|検証|開発|ステージング|テスト|ローカル|共通|旧|新|現[行在状]?|(?:変更|修正|移行|更新)[前後]|prod(?:uction)?|staging|stg|dev(?:elopment)?|test|local|qa|uat|old|new|before|after|\d{1,3}|[a-z]{2,8}\d{1,3}|.+(?:環境|店|社|用|系|号機|拠点|サーバー?|server|env))$/i)
-export const isTold = headed(aspect, /^(?:(?:データ)?型|種類|形式|書式|説明|備考|用途|規則|必須|文字数|画面|(?:列|変数|項目|物理|論理)名|メモ|コメント|担当者?|注意|補足|in|(?:data ?)?type|format|description|notes?|memo|comments?|remarks?|required|nullable|null\??|rules?|length|桁数?)$/i)
+export const isPlace = headed(/(?:値|例|設定)$|^(?:(?:設定|登録|入力|記載)?内容|入力|サンプル|デフォルト|バリュー|values?|default(?: value)?|current|examples?|sample|本番|検証|開発|ステージング|プロダクション|テスト|ローカル|共通|旧|新|次期|現[行在状]?|(?:変更|修正|移行|更新)[前後]|prod(?:uction)?|prd|stag(?:e|ing)|stg|dev(?:elopment)?|test|local|qa|uat|old|new|before|after|\d{1,3}|[a-z]{2,8}\d{1,3}|.+(?:環境|店|社|用|系|号機|拠点|サーバー?|server|env))$/i)
+export const isTold = headed(aspect, /^(?:(?:データ)?型|種類|形式|書式|説明|備考|用途|規則|必須|文字数|画面|(?:列|変数|項目|物理|論理)名|メモ|コメント|担当者?|注意|補足|コミット|チケット|メソッド|テーブル|ファイル|クラス|関数|ポート|commit|revision|ticket|issue|method|table|file|class|function|port|in|(?:data ?)?type|format|description|notes?|memo|comments?|remarks?|required|nullable|null\??|rules?|length|桁数?)$/i)
 
 // "旧: …" in a column of remarks
 export const isFormer = cell => /(?:旧|新|元|前回|以前|変更[前後]|初期|仮|\b(?:old|new|previous|former|initial))\s*[:：]\s*[!-~]/i.test(cell)
@@ -97,7 +102,7 @@ function peeled(text) {
 const parting = /<br\s*\/?>|\s+[/／|]\s+|\s*(?:→|⇒|->|、|，|または|もしくは|および|及び)\s*|\s*と\s*(?=[!-~])|\s+(?=(?:id|pwd?|pass(?:word)?|user(?:name)?|login|mail)\s*[:：=])/gi
 const told = /^(?:(?<name>[^\s:：（(【〔［[※／]{1,20}?)\s*(?:：\s*|:\s+|(?<=[^\x00-\x7f]):\s*)|(?<known>id|pwd?|pass(?:word)?|user(?:name)?|login|mail)(?:\s*[:=]\s*|\s+))(?=\S)/i, bullet = /^\s*(?:(?:[-*・･•]|\d{1,2}[.)]|[①-⑳]|(?:ex|例)[)）.])\s*(?=[^\s*]))?/i
 // Tags and the address of a link become blanks, so every word keeps its place. The text of the link stands in brackets, as a remark would.
-const bared = text => /[<\]]/.test(text) ? text.replace(tags, tag => ' '.repeat(tag.length)).replace(/\[([^[\]]+)\]\([^()]*\)/g, (link, inner) => `(${inner})`.padEnd(link.length)) : text
+const bared = given => { const text = given.replace(/^(\s*)"([^"]*)"(\s*)$/, '$1 $2 $3'); return /[<\]]/.test(text) ? text.replace(tags, tag => ' '.repeat(tag.length)).replace(/\[([^[\]]+)\]\([^()]*\)/g, (link, inner) => `(${inner})`.padEnd(link.length)) : text }
 // "… (admin)", "… [1]", "…\*": a remark or a footnote behind the value
 const remark = /(?<=\S)(?:\s+(?:\([^()]*\)|\[[^[\]]*\])|\([a-z][a-z ]{2,30}\)|\[\d{1,2}\]|\\\*+\d*)\s*$/i
 const isDate = value => /^\d{1,4}[-/.]\d{1,2}(?:[-/.]\d{1,4})?$|^\d{1,2}:\d{2}(?::\d{2})?$/.test(value)
@@ -116,7 +121,7 @@ export function* wordsIn(given, isBeside) {
       const lead = /^[)\]}>,.;:]*/.exec(run)[0].length, bare = run.slice(lead).replace(/[([{<,;:]+$/, '').replace(remark, ''), [from, to] = peeled(bare), value = bare.slice(from, to)
       if (!value || (/^[\x00-\x7f]*$/.test(rest) && !looksMade(value))) continue
       // What stands in brackets behind it is a remark, unless it is an older value: 「…（旧: …）」
-      const lately = rest.slice(0, index).replace(/（[^（）]*）|\([^()]*\)|【[^【】]*】|\[[^[\]]*\]/g, ''), isInside = isTaken && /[（(【[]/.test(lately), isRemark = isInside && !/(?:旧|以前|前回?|変更[前後]|元|新|\b(?:old|new|previous|former|was))\s*[:：は]?\s*$/i.test(lately)
+      const lately = rest.slice(0, index).replace(/（[^（）]*）|\([^()]*\)|【[^【】]*】|\[[^[\]]*\]/g, ''), isInside = /[（(【[]/.test(lately), isRemark = isTaken && isInside && !/(?:旧|以前|前回?|変更[前後]|元|新|\b(?:old|new|previous|former|was))\s*[:：は]?\s*$/i.test(lately)
       yield { at: at + index + lead + from, value, name, after: rest.slice(index + run.length), isRemark, isInside }
       isTaken = true
     }
@@ -139,7 +144,9 @@ function isValue({ value, name, after, isRemark }, { level, isPass }, loose, { i
   return isSecret(most, value, loose)
 }
 // One plain word, as passwords in a row for several places are
-export const isSingle = cell => { const words = [...wordsIn(cell, true)]; return words.length === 1 && isValue(words[0], { level: 3 }, 'code', { isBeside: true, isList: true }) }
+// What stands below these looks generated, and is no secret.
+export const isNumbered = headed(/(?:コミット|ハッシュ値?|チケット|型番|シリアル(?:番号)?|MACアドレス|インスタンス(?:ID)?|commit|revision|hash|sha|ticket|issue|uuid|serial|mac(?: address)?|instance(?: id)?)$/i)
+export const isSingle = cell => { const all = [...wordsIn(cell, true)], own = all.filter(({ isInside }) => !isInside), words = own.length ? own : all; return words.length === 1 && isValue(words[0], { level: 3 }, 'code', { isBeside: true, isList: true }) }
 // The parts of a cell that speaks of several things: "app / …", "app:…", "app …"
 const signs = [/\s*<br\s*\/?>\s*/gi, /\s+[/／|]\s+/g, /\s*[/／・]\s*/g, /\s*[、，]\s*|,\s+/g, /,/g, /\s*[:：]\s*/g, /\s+/g]
 function partsOf(text, size, isLoose) {

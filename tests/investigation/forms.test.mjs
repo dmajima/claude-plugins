@@ -484,5 +484,52 @@ test('each condition about lists, marks and notes has a form that needs it', () 
   // What stands two lines above the name has to be the user, and a condition or a place names no password.
   leaves('docs/a.md', lines('Menu', 'Home', '', 'Password:', 'profile')); leaves('docs/a.md', lines('パスワード：必須', '検証：db01.example.com', '本番：db02.example.com')); hides('docs/a.md', 'パスワード：検証環境は @、本番環境は @ です')
   leaves('src/a.py', 'user, password = row, secretvalue'); leaves('src/a.py', '# - 環境変数 PWD（呼び出し元の bash の論理パス）: POSIX の os.getcwd() は物理パスを返す'); leaves('docs/a.md', lines('|パスワード|name|共通|', '|ホスト|db01|-|')); leaves('docs/a.md', lines('| Suite | Pass |', '|---|---|', '| unit | 4821 |', '| e2e | passed |'))
+  for (const name of ['JWT_SECRET', 'DB_PASSWORD']) for (const value of ['my.secret.key', 'shop.prod.key', 'server.key']) assert.equal(mask(`${name}=${value}\n`, { path: 'app.env' }), `${name}=****\n`)
   leaves('src/a.js', "const skipped = { secret: ['cert.pem'] }"); leaves('src/a.js', 'auth.basic = { username: creds.username, password: creds.password }')
+})
+
+test('the column of places, of counts and of notes stays, and so do two words that name two things', () => {
+  const table = (...rows) => rows.map((row, i) => `| ${row.join(' | ')} |` + (i ? '' : '\n' + `|${row.map(() => '---').join('|')}|`)).join('\n') + '\n', forms = [['docs/a.md', table], ['data/a.csv', (...rows) => rows.map(row => row.join(',')).join('\n') + '\n'], ['web/a.html', (...rows) => `<table>\n${rows.map((row, i) => `<tr>${row.map(cell => i ? `<td>${cell}</td>` : `<th>${cell}</th>`).join('')}</tr>`).join('\n')}\n</table>\n`]]
+  for (const [path, write] of forms) {
+    for (const place of ['/api/v1/orders', 'D:\\work\\app2', 'orders/detail', 'index2.html']) for (const name of ['API名', '画面ID', 'URL', 'ログインID']) leaves(path, write([name, 'メソッド', 'パス'], ['orders', 'POST', place]))
+    leaves(path, write(['ID', 'Pass', 'Total'], ['checkout', '1025', '1025'])); leaves(path, write(['論理名', 'メソッド'], ['パスワード', 'POST'])); if (path === 'docs/a.md') leaves(path, write(['カラム', 'コミット'], ['password', '26eb7887']))
+    // An odd word where a value would stand names no column.
+    hides(path, write(['システム', 'パスワード', 'チケット'], ['勤怠', '未設定', 'SHOP-1234'], ['経費', '@', 'SHOP-1235'])); hides(path, write(['ID', 'パス', '担当'], ['app01', '@（有効期限：2026/12/31）', '佐藤']))
+  }
+  for (const line of ['接続情報（primary / replica）は設定ファイルにある', '認証情報（access / refresh）', 'Basic認証（nginx / Apache）', '接続情報：db01 / 3306', 'パスワード変更画面のタイトルを「Settings」に変更', 'パスワード欄の幅を「200px」に変更']) { leaves('docs/a.md', line); assert.equal(mask(line, { notes: true }), line) }
+  leaves('docs/a.md', '```\nAPI_KEY=your_key_here\nTUNNEL_TOKEN=PASTE_TOKEN_HERE\n```\n')
+})
+
+test('a table without any sign for its names is read by the values below them, whatever stands behind those', () => {
+  const bars = (...rows) => rows.map(row => `|${row.join('|')}|`).join('\n') + '\n', notes = ['（仮）', ' (temporary)', '（有効期限：2026/12/31）', '<br>（変更後 new-one）', ' ※初回のみ']
+  for (const note of notes) for (const head of [['ID', 'パスワード', '権限', 'プラン'], ['ID', 'PWD', 'user_id', 'チケット'], ['Password', '備考'], ['**パスワード**', 'テーブル', '氏名'], ['パスワード', 'フォルダ', '初期パスワード']]) {
+    const at = head.findIndex(name => /pass|pwd|パスワード/i.test(name)), row = value => head.map((_, k) => k === at ? value : k ? '共通' : 'app01'), text = bars(head, row('@' + note), row('同上'), row('@' + note))
+    for (const value of [MADE, WORD, PHRASE]) { const shown = mask(text.replaceAll('@', value), { path: 'inputs/ticket.txt', people: true }); assert.ok(!shown.includes(value), shown); assert.ok(shown.includes('|' + head.join('|') + '|') && shown.includes('共通'), shown) }
+  }
+  // The first cells below a name are blank, and in a file of settings nothing stands above them at all.
+  hides('inputs/ticket.txt', bars(['BASIC認証PW', 'シリアル', 'IP'], ['', 'JP7731', '192.0.2.10'], ['@', 'SN2039', '192.0.2.11']), given); hides('data/a.csv', 'APP_ENV,production,production\nbucket,shop-files,shop-files\ndb.password,@,@\nDB_USER,shop,shop\nssl,true,true\n')
+  hides('docs/a.md', '|  |  |\n| --- | --- |\n| パスフレーズ | @ |\n| cache.ttl | 3600 |\n'); hides('inputs/a.txt', 'PW\t@\ncache.ttl\t3600\nlog_level\tinfo\n', given); hides('data/a.csv', '初期パスワード,リージョン\n@,東京\n', {}, [MADE, 'sun_flower'])
+  // The marks of each row tell the name from the values.
+  for (const [lead, end] of [['|~', '|'], ['|_. ', ' |']]) hides('inputs/a.txt', [['PW', '@'], ['log_level', 'info'], ['encoding', 'UTF-8']].map(([name, value]) => `${lead}${name}${end}${value}${end}`).join('\n') + '\n', given); hides('inputs/a.txt', '|~メール|パスワード|@|\n|~メール|OS|Windows Server 2022|\n', given)
+})
+
+test('a code such as TEST01 is a password where one has to stand, and nothing else is', () => {
+  const codes = ['TEST01', 'ABC123', 'KEIRI01', 'SHOP-01']
+  hides('inputs/t.txt', '|環境|ID|PW|h\n|検証|app|@|\n', given, codes); for (const text of ['- PW: @', '初期パスワードは @ です。', '```\nDB_PASSWORD=@\n```', '| 環境 | PW |\n|---|---|\n| 検証 | @ |\n']) hides('docs/a.md', text, {}, codes); hides('src/a.php', "$password = '@';", {}, codes); hides('src/a.sql', "UPDATE users SET password = '@' WHERE id = 1;", {}, codes)
+  leaves('docs/a.md', 'PASS TC-01'); leaves('docs/a.md', '| 規格 | パスワード |\n|---|---|\n| 参照 | RFC2616 |\n'); leaves('docs/a.md', '- PW: SHA256')
+})
+
+test('the columns of several places are known by many names, and two values may stand behind a wide gap', () => {
+  for (const [one, other] of [['STG', 'PRD'], ['Stage', 'Prod'], ['現行', '次期'], ['ステージング', 'プロダクション'], ['検証', '本番']]) { hides('docs/a.md', `| 項目 | ${one} | ${other} |\n|---|---|---|\n| パスワード | @ | @ |\n`); hides('inputs/a.txt', `項目\t${one}\t${other}\nパスワード\t@\t@\n`, given) }
+  hides('inputs/a.txt', 'パスワード：@　@', given); hides('docs/a.md', '- SMTPパスワード: @  @')
+})
+
+test('the names of the columns may stand far above the part that is shown', () => {
+  const rows = write => Array.from({ length: 6 }, (_, i) => write(i)).join('\n') + '\n', show = (head, text) => { for (const value of ALL) assert.equal(mask(text.replaceAll('@', value), { path: 'inputs/a.sql', people: true, head }), text.replaceAll('@', '****'), text) }
+  show('INSERT INTO `users` (`id`, `name`, `password`) VALUES\n', rows(i => `(${i}, 'user${i}', '@'),`)); show('INSERT INTO a (id) VALUES (1);\nCOPY users (id, name, password) FROM stdin;\n', rows(i => `${i}\tuser${i}\t@`)); show('<table>\n<tr><th>ID</th><th>パスワード</th></tr>\n', rows(i => `<tr><td>user${i}</td><td>@</td></tr>`))
+})
+
+test('the password of a README and of a comparison stands behind the user, or before its name', () => {
+  hides('README.md', 'Default credentials: `admin` / `@`'); hides('README.md', 'The default username/password is `admin`/`@`.'); hides('docs/a.md', 'パスワード - @', {}, [MADE])
+  hides('src/A.java', 'if ("@".equals(password)) {'); hides('src/a.php', "if ('@' === $password) {"); leaves('src/a.js', "if ('admin' === user.name) {"); hides('docs/a.md', '【パスワード】 @（旧：@）'); hides('web/a.html', '<p>パスワード：@<br></p>')
 })

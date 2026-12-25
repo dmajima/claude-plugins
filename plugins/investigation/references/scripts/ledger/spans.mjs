@@ -30,6 +30,8 @@ const beside = [
   rule(NAME + R`\.(?:set|val|value|setValue)\s*\(\s*` + QUOTED), rule(R`(?:\b|_)(?:fill|type|input|send_?keys)\w{0,20}\s*\(\s*["'](?:[#.]|\w*\[name=["']?)?(?<name>[\w\x80-\uffff-]{1,200})["'\]]*\s*,\s*` + QUOTED), rule(R`["'](?:[#.]|\w*\[name=["']?)?(?<name>[\w\x80-\uffff-]{1,200})["'\]]*\s*\){1,3}\s*\.(?:val|value|type|fill|send_?keys|set(?:value|text|input)?)\s*(?:=|\()\s*` + QUOTED),
   // user.type(screen.getByLabelText('Password'), '…'), fireEvent.change(…, { target: { value: '…' } }), fill_in 'password', with: '…'
   rule(R`(?:\b|_)(?:fill|type|input|change)\w{0,20}\s*\(\s*[\w.$]{1,80}\(\s*["'](?<name>[\w\x80-\uffff -]{1,60})["'][^()\n]{0,60}\)\s*,\s*(?:\{\s*target:\s*\{\s*value:\s*)?` + QUOTED), rule(R`\bfill_in\s*\(?\s*["':](?<name>[\w\x80-\uffff -]{1,60})["']?\s*,\s*with:\s*` + QUOTED),
+  // Compared the other way round: "…".equals(password), '…' === $password
+  /(?<q>["'])(?<value>(?:\\.|(?!\k<q>)[^\\\r\n]){1,200})\k<q>\s*(?:\.equals(?:IgnoreCase)?\s*\(\s*|[!=]={1,2}\s*)(?:this\.|\$?\w{1,40}(?:\.|->)){0,3}\$?(?<name>[\w$]{1,80})/dg,
   // The arguments of a container: ["--password", "…"]
   rule(R`["']--?(?<name>[a-z][\w-]{0,60})["']\s*,\s*(?!["']-)` + QUOTED),
   // JSON inside a string or a log, a number, and the default of a variable
@@ -93,9 +95,9 @@ const FIELD = R`(?:の?(?:入力)?欄|(?:は|も)?(?:とも|共)に?)?`, FROM = 
 const certain = [...pointed.slice(0, -1),
   // "Your temporary password is: …", 「パスワードですが、本日「…」に変更しました」, 「■PW　…」
   rule(VERBLESS + R`(?:\s?\([\w -]{1,40}\))?\s+(?:is|was)(?:\s+now)?\s?:\s{1,4}["'\x60“]?(?<value>[!-~]{4,200}?)(?=["'\x60”]?[.,]?\s*$)`, 'dgim'),
-  phrase(SPOKEN + R`[^。\r\n「『“]{0,29}[^。\r\n「『“の欄][「『“](?<value>[!-~]{4,200}?)(?=[」』”]${GAP}(?:に|へ|と)${GAP}(?:変更|更新|リセット|再設定|な(?:り|っ)|し(?:ま|て|た)))`, 'dgim'),
+  phrase(SPOKEN + R`(?:です|は|が|を|について|につき)[^。\r\n「『“]{0,25}[^。\r\n「『“の欄][「『“](?<value>[!-~]{4,200}?)(?=[」』”]${GAP}(?:に|へ|と)${GAP}(?:変更|更新|リセット|再設定|な(?:り|っ)|し(?:ま|て|た)))`, 'dgim'),
   phrase(R`^[ \t\u3000>]*[■●◆○〇◎※★☆▼▲□◇・][ \t\u3000]*(?<name>[^\s\x00-\x7f]{0,8}(?:パスワード|ＰＷ|PWD?|PASS(?:WORD)?|[Pp]assword))(?:[（(][^（）()\r\n]{1,20}[）)])?[ \t\u3000]+(?<value>(?!<|&lt;)[!-~]{4,200})[ \t\u3000]*$`, 'dgm'), ...EITHER.flatMap(name => [rule(name + R`(?:は|が)[、,]?${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${WRAP}${ENDS})`, 'dgim'), phrase(name + R`(?:は|が)[、,]?${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}${LOOSE})`), phrase(name + R`を${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${WRAP}(?:に|へ)${GAP}(?:変|更新|再?設定|リセット|戻|差し替え|置き換え|しま|した|して))`), phrase(name + R`(?:に|には|として)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}を?(?:設定|使|入力|指定|登録|ご?利用|入れ|セット|記入))`), phrase(name + R`(?:は|が|を)?${GAP}[「『](?<value>[!-~]{4,200}?)(?=[」』](?!\s*(?:の(?:よう|形|列|欄|項目)|など|といった|という|列|欄|項目|テーブル|カラム|キー|フィールド|画面|ボタン|メニュー)))`)]), ...EITHER.flatMap(name => [phrase(name + FIELD + R`に${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}(?:と|を)?${GAP}(?:入力|記入|入れ))`), rule(name + R`(?:は|も)?(?:とも|共)に?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}(?:です|でした|$|[。、]))`, 'dgim'), phrase(name + R`(?:を|が|は)${GAP}${OPEN}[!-~]{4,200}?${FROM}(?<value>[!-~]{4,200}?)${INTO}`), phrase(name + R`(?:を|が|は)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${FROM}[!-~]{4,200}?${INTO})`)]), rule(SPOKEN + R`${GAP}(?<value>[!-~]{4,200}?)(?=${GAP}(?:で(?:ログイン|サインイン|入|接続)|を入力))`), rule(SPOKEN + R`${GAP}["'](?<value>(?![)\],.;])[!-~]{4,200}?)(?=["'])`), rule(SPOKEN + R`${GAP}\x60(?<value>[^\s\x60._()\x80-\uffff]{4,200})(?=\x60)`)]
-const likely = [...EITHER.map(name => rule(name + R`(?:は|が|を)[、,]?${WRAP}${OPEN}(?<value>[!-~]{6,200}?)(?=["'\x60]?(?:\s|$|[^!-~]))`)), rule(SPOKEN + R`(?:は|が|を|には|として|について(?:は|も)?|${GAP}(?:[-=]>|→|⇒|[（(](?:[^（）()\x00-\x7f]{1,12}(?:は|[:：]))?))?[）)＞】』」]{0,2}(?:[、/／]|,(?![^\s,]{0,200},))?${GAP}${OPEN}(?![|<;,:=])(?<value>[^\s"'\x60\x80-\uffff]{6,200})`), rule(VERBLESS + R`(?:'s|[^\S\r\n]{1,4}[-–—]|${GAP}(?:は|が|を|には|として|について(?:は|も)?|->|→|⇒))[、,]?${GAP}${OPEN}(?<value>[^\s"'\x60,;()<>]{6,200})`)]
+const likely = [...EITHER.map(name => rule(name + R`(?:は|が|を)[、,]?${WRAP}${OPEN}(?<value>[!-~]{6,200}?)(?=["'\x60]?(?:\s|$|[^!-~]))`)), rule(SPOKEN + R`(?:は|が|を|には|として|について(?:は|も)?|[ \t\u3000]{1,2}[-–—][ \t\u3000]|${GAP}(?:[-=]>|→|⇒|[（(](?:[^（）()\x00-\x7f]{1,12}(?:は|[:：]))?))?[）)＞】』」]{0,2}(?:[、/／]|,(?![^\s,]{0,200},))?${GAP}${OPEN}(?![|<;,:=])(?<value>[^\s"'\x60\x80-\uffff]{6,200})`), rule(VERBLESS + R`(?:'s|[^\S\r\n]{1,4}[-–—]|${GAP}(?:は|が|を|には|として|について(?:は|も)?|->|→|⇒))[、,]?${GAP}${OPEN}(?<value>[^\s"'\x60,;()<>]{6,200})`)]
 // The same in English. Below a name at the end of a line the first row of a table may stand: id|name|password
 const inEnglish = [pointed.at(-1), rule(VERBLESS + LINK + R`{1,6}\s+(?=${QUOTED})`)], perhaps = [rule(VERBLESS + WHOSE + R`{0,6}\s+(?!(?<=\n)[^\s|]{0,200}\|)(?=["'\x60]?(?![\w.-]{1,60}=[^=\s])(?<value>[^\s"'\x60,;()<>]{6,200})(?![\w(]))`)]
 // "password changed from … to …"
@@ -103,8 +105,10 @@ const turned = R`\s+(?:(?:was|has|been|is)\s+){0,2}(?:changed|reset|updated|rota
 // 「パスワード変更: … → …」, 「パスワード: … → …」
 const arrow = R`${CLOSE}${NOTE}${GAP}(?:→|⇒|[-=]>)${GAP}${OPEN}`, changes = sign => [rule(SPOKEN + R`(?:の?(?:変更|更新|リセット))?${GAP}${sign}${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${arrow}[!-~])`), rule(SPOKEN + R`(?:の?(?:変更|更新|リセット))?${GAP}${sign}${GAP}${OPEN}[!-~]{4,200}?${arrow}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}(?:$|[^!-~]))`, 'dgim')], replaced = changes('は?')
 const LATIN = R`(?<![\w.$@-])(?<name>[^\s\x00-\x7f]{0,6}(?:PW|PASS(?:WD|WORD)?|[Pp]assword))`, exchanged = [...changes('[:：]'), ...changes('[:：]').map(one => rule(one.source.replace(SPOKEN, () => LATIN).replaceAll('(?:→|⇒|[-=]>)', '(?:→|⇒)'), one.flags))]
+// 「パスワード：…（旧: …）」
+const former = [SPOKEN, LATIN].map(name => rule(name + R`${GAP}[:：]${GAP}${OPEN}[!-~]{4,200}?${CLOSE}${GAP}[（(](?:旧|以前|前回?|変更[前後]|元|新|old|previous|former|was|new)${GAP}[:：は]?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}[）)])`))
 // 「PW：… ／ …」, 「パスワード：… または …」
-const another = [SPOKEN, LATIN.replace(R`[^\s\x00-\x7f]{0,6}`, R`[^\s\x00-\x7f／・＆、，：]{0,6}`)].map(name => phrase(R`(?<![/／・と&＆、,])` + name + R`${GAP}[:：]${GAP}${OPEN}[!-~]{4,200}?${CLOSE}${NOTE}(?:${GAP}[／、]${GAP}|[ \t\u3000]{1,4}\/[ \t\u3000]{1,4}|${GAP}(?:または|もしくは|又は|あるいは)${GAP})${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}(?:$|[^!-~\s:：=]))`))
+const another = [SPOKEN, LATIN.replace(R`[^\s\x00-\x7f]{0,6}`, R`[^\s\x00-\x7f／・＆、，：]{0,6}`)].map(name => phrase(R`(?<![/／・と&＆、,])` + name + R`${GAP}[:：]${GAP}${OPEN}[!-~]{4,200}?${CLOSE}${NOTE}(?:${GAP}[／、]${GAP}|[ \t\u3000]{1,4}\/[ \t\u3000]{1,4}|[ \t]?\u3000[ \t\u3000]{0,3}|[ \t]{2,4}|${GAP}(?:または|もしくは|又は|あるいは)${GAP})${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}(?:$|[^!-~\s:：=]))`))
 // 「パスワード → …」, 「DB_PASSWORD（値: …）」, 「パスワード（…）でログイン」, 「パスワード[…]」
 const given = [phrase(R`^[\s・■●◆○◇□※*>-]*[^\s\x00-\x7f]{0,8}?` + SPOKEN + R`${GAP}(?:→|⇒|[-=]>)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}(?!\()${NOTE}\s*$)`), ...EITHER.map(name => rule(name + R`[（(]${GAP}(?:(?:初期|設定)?値|value)${GAP}[:：=は]?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}[）)])`)), phrase(SPOKEN + R`[（(](?<value>[!-~]{4,200}?)(?=[）)]${GAP}(?:で|を(?:使|ご?利用|入力)))`), phrase(SPOKEN + R`[\[［](?<value>[!-~]{4,200}?)(?=[\]］])`)]
 // "Use … as the password", and in quotation marks any word
@@ -117,9 +121,10 @@ const ENTER = R`(?:\b(?:log(?:ged)?\s?[io]n|sign(?:ed)?\s?in|logon)\b|ログイ�
 const login = [[rule(ENTER + R`(["'\x60])(?:admin\w*|root|user\w*|demo\w*|test\w*|guest\w*|sample\w*|[\w.+-]+@[\w.-]+)\1\s*[/／、,]\s*\1(?!(?:(?:admin|root|user|demo|test|guest|sample)\w*|\w*(?:pw|pass|password|name|id|mail))\1)(?<value>[!-~]{3,200}?)(?=\1)`), 3], [rule(ENTER + R`(["'\x60])[\w.@+-]{1,100}\1\s*(?:[/／、,と]|and)\s*\1(?<value>[!-~]{3,200}?)(?=\1)`), 1]]
 // Whoever such a word names, the next word is the password, unless it names somebody as well: "app01 / …"
 const SOMEBODY = R`(?:admin\w*|root|user\w*|demo\w*|test\w*|guest\w*|sample\w*|[a-z]{2,12}[-_]?\d{1,4}|[\w.+-]+@[\w.-]+)`, SECRETLY = R`["'\x60」]?${GAP}[/／]${GAP}["'\x60「]?(?!(?:${SOMEBODY}|\w*(?:pw|pass|password|name|id|mail))(?![\w.-]))(?<value>[^\s/"'\x60,;()<>\x80-\uffff]{4,200})`
-login.push([rule(R`(?:(?:ログイン|サインイン|アカウント|認証|接続)情報|(?:basic|digest|ベーシック)[ ]?認証)${GAP}(?:[:：は]|[（(])${GAP}["'\x60「]?(?!https?:)[\w.@+-]{1,60}${SECRETLY}(?=["'\x60」]?(?:\s|$|[^!-~]))`), 3], [rule(R`(?:(?:ログイン|サインイン|アカウント|認証|接続)(?:情報)?|\blogin|\baccount)${GAP}[:：は（(]${GAP}["'\x60「]?${SOMEBODY}${SECRETLY}(?=["'\x60」]?(?:\s|$|[^!-~]))`), 3], [rule(R`(?<![\w/.:-])${SOMEBODY}${SECRETLY}["'\x60」]?\s*(?:で|を使って|に?て)\s*(?:ログイン|サインイン)`), 3])
+login.push([rule(R`(?:(?:ログイン|サインイン|アカウント)情報${GAP}(?:[:：は]|[（(])|(?:(?:認証|接続)情報|(?:basic|digest|ベーシック)[ ]?認証)${GAP}[:：は])${GAP}["'\x60「]?(?!https?:)[\w.@+-]{1,60}(?!["'\x60」]?${GAP}[/／]${GAP}\d{1,5}(?!\d))${SECRETLY}(?=["'\x60」]?(?:\s|$|[^!-~]))`), 3], [rule(R`(?!接続[^/／\r\n]{0,80}[/／]\s*\d{1,5}(?!\d))(?:(?:ログイン|サインイン|アカウント|認証|接続)(?:情報)?|\blogin|\baccount)${GAP}[:：は（(]${GAP}["'\x60「]?${SOMEBODY}${SECRETLY}(?=["'\x60」]?(?:\s|$|[^!-~]))`), 3], [rule(R`(?<![\w/.:-])${SOMEBODY}${SECRETLY}["'\x60」]?\s*(?:で|を使って|に?て)\s*(?:ログイン|サインイン)`), 3])
+login.push([rule(R`\b(?:credentials?|user(?:name)?\s?(?:\/|and|&)\s?pass(?:word)?)\b[^\n\x60'":]{0,30}(?::|\bis\b|\bare\b)\s*(["'\x60])[^"'\x60\n]{1,60}\1\s*(?:\/|,|and|:)\s*(["'\x60])(?<value>[^"'\x60\s]{3,200}?)(?=\2)`), 3])
 const WHO = R`(?:(?<![\w-])(?:id|user(?:name)?|login|account|e?-?mail)|ユーザー?(?:名|ID)?|ログイン(?:名|ID)?|アカウント|メール(?:アドレス)?)`, WORD = R`(?:pwd?|pass(?:w(?:or)?d)?|P\/W|パス(?:ワード)?|ＰＷ)`, ONE = R`(?:(?![/,:="'\x60()<>])[!-~]){1,100}`
-const TITLE = R`[^\s:：=\x00-\x7f]{0,6}(?<name>[\w-]{0,20}?${WORD})(?![\w-])(?:[（(][^（）()\r\n]{1,20}[）)])?${GAP}`, SIGN = R`(?:[:：=＝はが→]|[-=]>)`
+const TITLE = R`[^\s:：=\x00-\x7f]{0,6}(?<name>[\w-]{0,20}?${WORD})(?![\w-])(?:[（(][^（）()\r\n]{1,20}[）)])?${GAP}`, SIGN = R`(?:[:：=＝はが→]|[-=]>|\bis\b|\bare\b)`
 const BOTH = R`(?:${WHO}${GAP}(?:[/／・と&＆]|and)${GAP}${TITLE}${SIGN}?${WRAP}|${WHO}${GAP}[、,，]${GAP}${TITLE.replace('?<name>', '?:')}${SIGN}${GAP})["'\x60「『(（]?` + ONE, SECOND = R`(?<value>(?!<|&lt;)(?:(?![;,&][\w .-]{1,40}[=:])[!-~]){3,200}?)(?=["'\x60」』]?[,;.)]{0,3}(?:\s|$|[^!-~])|[;,&][\w .-]{1,40}[=:])`, LAST = R`(?<value>(?!<|&lt;|(?:host|port|user(?:name)?|role|db|database|server|status|ip|url|type|env|code|result|reason|from|to|at|time|date)[=:])[!-~]{3,200}?)(?=["'\x60」』]?[.)）]{0,2}(?:\s*$|[ ]?[^!-~\s]))`
 // 「ID: app／PW: …」 and 「ID／PW: app／…」. A comma may stand in any sentence, so there the line has to end or to go on in Japanese.
 const couple = [rule(WHO + R`\s?[:：=＝]\s?["'\x60「『]?${ONE}["'\x60」』]?(?:[ \t\u3000]?[/／、,，・][ \t\u3000]?|[ \t\u3000]{1,4})(?<name>${WORD})\s?[:：=＝]\s?["'\x60「『]?` + SECOND), rule(BOTH + R`["'\x60」』]?${GAP}[/／・]${GAP}["'\x60「『]?` + SECOND), rule(BOTH + R`["'\x60」』]?${GAP}[、,，と]${GAP}["'\x60「『]?` + LAST, 'dgim'),
@@ -254,6 +259,11 @@ export function placesOf(values, text, isName = () => false) {
   return found
 }
 
+// Of the lines above the part that is shown, those that name the columns of a dump or of a page
+const leadsOf = head => ({
+  insert: [...(head ?? '').matchAll(/\binsert\s+(?:(?:\w+\s+){0,2}?[\w.$"`[\]\x80-\uffff]+\s*)?\([^()]{1,4000}\)\s*(?:output\s[^()]{0,200}?)?values?/gi)].at(-1)?.[0], copy: [...(head ?? '').matchAll(/^COPY\s+[\w."]+\s*\([^()]{1,4000}\)\s+FROM\s+stdin[^\n]*/gim)].at(-1)?.[0],
+  page: [...(head ?? '').matchAll(/<tr\b[^>]*>(?:(?!<\/tr>|<tr\b)[\s\S]){0,20000}<\/tr>/gi)].map(([row]) => row).filter(row => /<th\b/i.test(row)).slice(-1).map(row => '<table>' + row)[0]
+})
 // people: a log, data or a statement. notes: a sentence that an author wrote. head: the first line of a table that is shown in part.
 // tied: only the values that belong to a name, without those that merely stand in its line. known: values, or the places of what is known in a text.
 // subject: the text begins with the subject of a commit.
@@ -278,9 +288,10 @@ export function findSpans(whole, { path = '', people = false, known = [], notes 
         if (indices.groups.name && (isTitle(placeOf(indices.groups.name[0])) || (isTalk && isFirst(part, indices.groups.name[0], indices.groups.value[0])))) continue
         // In a Japanese text the value ends where the other letters begin: 「PW：…（仮）」. A word before 「で」 belongs to a sentence: 「Keycloak で管理」
         // `app` / `…`: what stands in quotation marks ends with them.
-        const [from] = indices.groups.value, inner = enclosed(part, from, groups.value), first = cut?.exec(inner)?.[0] ?? inner, lead = native.exec(first)[0], own = lead.length < first.length ? lead.replace(/\s*[([{<]$/, '') : lead, to = from + (own.trim().length > 3 ? own : first).length, value = closed(part.slice(from, to).trim()), named = indices.groups.name, rest = part.slice(to, to + 20), isPart = !isSaid && /^[\u3000-\u9fff\uff00-\uffef]/.test(rest) && !isNoted(rest, true)
+        const [from] = indices.groups.value, inner = enclosed(part, from, groups.value).replace(/(?<=.{3})<(?:br|\/\w{1,10})\s*\/?>.*$/is, ''), first = cut?.exec(inner)?.[0] ?? inner, lead = native.exec(first)[0], own = lead.length < first.length ? lead.replace(/\s*[([{<]$/, '') : lead, to = from + (own.trim().length > 3 ? own : first).length, value = closed(part.slice(from, to).trim()), named = indices.groups.name, rest = part.slice(to, to + 20), isPart = !isSaid && /^[\u3000-\u9fff\uff00-\uffef]/.test(rest) && !isNoted(rest, true)
         if (!isSecret(level ?? Math.min(most, (isSaid ? weighSaid : weigh)(groups.name, value), isPart || isToldAbout(part.slice(named[1], from)) ? 1 : 3), value, soft) || isRound(part, named?.[0], groups.name) || placeOf(from) === scoped) continue
-        if (isWhere(value)) continue
+        // A line of settings holds the value itself, however it looks.
+        if (value[0] === '|' || (soft && isWhere(value))) continue
         if (one.isLoose && (isPlace(value) || topic.test(value))) continue
         // getSecret("shop-db-password") tells where the secret lies.
         if (groups.callee !== undefined && !turning.test(groups.callee)) continue
@@ -295,13 +306,14 @@ export function findSpans(whole, { path = '', people = false, known = [], notes 
       }
     }
   }
-  const japanese = (part, offset) => { run([...certain, ...given, ...exchanged, ...another], part, offset, { whole: true, isSaid: true }); run([...likely, ...replaced], part, offset, { most: 1 }) }
+  const japanese = (part, offset) => { run([...certain, ...given, ...exchanged, ...former, ...another], part, offset, { whole: true, isSaid: true }); run([...likely, ...replaced], part, offset, { most: 1 }) }
   const words = (part, offset) => { japanese(part, offset); run(inEnglish, part, offset, { whole: true, isSaid: true }); run([...perhaps, ...changed], part, offset, { most: 1 }); run([handed], part, offset, { level: 1 }); run([quotedAs], part, offset, { level: 3 }); pairs(part, offset) }
   const pairs = (part, offset) => { run(couple, part, offset, { level: 3, whole: true }); run([coupled], part, offset, { level: 1 }) }
-  run(formats, text, 0, { level: 9 }); run(shapes, text, 0, { level: 1 }); run(typed, text, 0, { level: 3, soft: undefined, whole: true }); run(placed, text, 0, { level: 3, soft: undefined })
+  run(formats, text, 0, { level: 9 }); run(shapes, text, 0, { level: 1 }); run(typed, text, 0, { level: 3, soft: null, whole: true }); run(placed, text, 0, { level: 3, soft: null })
   // Where the columns have names, those tell what the other values are.
-  const told = /\binsert\b/i.test(text) ? inInserts(text, add) : []
-  if (/^COPY\s/im.test(text)) inCopies(text, add)
+  const leads = leadsOf(head), beyond = (lead, read) => { if (!lead) return read(text, add); const shift = lead.length + 1; return (read(lead + '\n' + text, (start, value) => { if (start >= shift) add(start - shift, value) }) ?? []).map(place => place.map(at => at - shift)) }
+  const told = leads.insert || /\binsert\b/i.test(text) ? beyond(leads.insert, inInserts) : []
+  if (leads.copy || /^COPY\s/im.test(text)) beyond(leads.copy, inCopies)
   for (const [one, level] of login) run([one], text, 0, { level })
   if (!['code', 'data', 'captions'].includes(kind)) run(signedIn, text, 0, { level: 1 })
 
@@ -310,7 +322,7 @@ export function findSpans(whole, { path = '', people = false, known = [], notes 
   const { fenced, coded, shown } = kind === 'prose' ? fences(rows) : {}
   // Tables stand between "```", in plain texts and in notes as well, but in no program.
   if (!['code', 'captions', 'shell', 'markup', 'data'].includes(kind)) titles = inTables(rows, starts, head, add, { isFile: isTable(path), isRead: (i, row) => kind !== 'prose' || fenced.has(i) || (shown.has(i) && !row.includes(',')), isCoded: i => Boolean(coded?.has(i)) })
-  if (/<t[hr]\b/i.test(text)) for (const at of inPages(text, add)) for (let i = starts.findIndex((start, k) => (starts[k + 1] ?? Infinity) > at[0]); i < rows.length && starts[i] < at[1]; i++) titles.add(i)
+  if (/<t[hr]\b/i.test(text)) for (const at of beyond(leads.page, inPages)) for (let i = starts.findIndex((start, k) => (starts[k + 1] ?? Infinity) > at[0]); i < rows.length && starts[i] < at[1]; i++) titles.add(i)
   const isPage = /\.x?html?$/i.test(path), talks = isPage || ['settings', 'markup'].includes(kind), silent = kind === 'code' && keyword.test(text) ? commentsIn(path, rows) : null
   for (const [from, to] of regions(rows, fenced)) {
     const part = rows.slice(from, to).join('\n'), at = starts[from], open = ['settings', 'shell', 'open'].includes(kind) || fenced?.has(from)
@@ -324,7 +336,7 @@ export function findSpans(whole, { path = '', people = false, known = [], notes 
     if (!people && !notes) run([bearer], part, at, { level: 2 })
     if (people) { run([reported, assigned, option], part, at, { whole: true }); run([encoded], part, at) }
     // In a shell the value ends with the word. A line of settings belongs to it as a whole.
-    else if (open && !notes) { if (kind !== 'shell') run(lines, part, at, { soft: undefined, cut: fenced && command }); run(plain, part, at, { soft: undefined }); run([assigned, option], part, at, { soft: undefined, whole: true, isSaid: kind === 'shell' }); run([ending], part, at, { soft: 'code', whole: true }); if (/(?:\.(?:conf|cnf|cfg|ini|ovpn)|rc)$/i.test(path)) run(spaced, part, at, { soft: undefined }) }
+    else if (open && !notes) { if (kind !== 'shell') run(lines, part, at, { soft: null, cut: fenced && command }); run(plain, part, at, { soft: null }); run([assigned, option], part, at, { soft: null, whole: true, isSaid: kind === 'shell' }); run([ending], part, at, { soft: 'code', whole: true }); if (/(?:\.(?:conf|cnf|cfg|ini|ovpn)|rc)$/i.test(path)) run(spaced, part, at, { soft: null }) }
     // Between the tags of XML and in its comments a line may be a setting or a sentence. One word at its end is no sentence.
     else if (kind === 'markup') run([ending], part, at)
     // The options of PowerShell need no quotation marks either.

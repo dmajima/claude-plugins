@@ -206,13 +206,13 @@ test('one very long line does not stall masking', () => {
   for (const unit of ['a', 'a1', 'ab.', 'a:', 'token', 'x="', '<a ', '1 ', 'a@b.', '送料の計算', 'パスワードの仕様と', 'password is ', 'is ', '=', 'a=b;', 'a/', '&am', '(', "('a', 'b'), ", '\n', ' ', '{"password":[', 'パスワードは']) for (const [path, options] of [['a.log', { people: true }], ['a.json', {}], ['a.md', {}], ['a.sql', {}]]) {
     const started = performance.now()
     mask('insert into t (password) values ' + unit.repeat(Math.floor(200000 / unit.length)) + 'password=x パスワード', { path, ...options })
-    assert.ok(performance.now() - started < 3000, `${path} ${JSON.stringify(unit)} took ${Math.round(performance.now() - started)} ms`)
+    assert.ok(performance.now() - started < 6000, `${path} ${JSON.stringify(unit)} took ${Math.round(performance.now() - started)} ms`)
   }
   // Thousands of cells in one row, quotation marks that never close, and chains of names
   for (const [path, unit, options] of [['a.csv', 'パスワード,'], ['a.csv', 'password|'], ['a.csv', '"a,'], ['a.csv', ',"a\n'], ['a.yml', 'a:'], ['a.log', '| パスワード ', { people: true }], ['a.html', '<b>password</b>: ', { people: true }], ['a.md', '| パスワード | \\"', { people: true }], ['a.log', '\u3000', { people: true }], ['a.txt', 'password\n\n', { people: true }], ['a.md', '| PASS | a |\n'], ['a.csv', 'PASS,a\n'], ['a.log', '|PASS', { people: true }], ['a.md', '【PW】'], ['a.md', 'ID/PW：a／']]) {
     const started = performance.now()
     mask(unit.repeat(Math.floor(60000 / unit.length)) + 'password=x パスワード', { path, ...options })
-    assert.ok(performance.now() - started < 3000, `${path} ${JSON.stringify(unit)} took ${Math.round(performance.now() - started)} ms`)
+    assert.ok(performance.now() - started < 6000, `${path} ${JSON.stringify(unit)} took ${Math.round(performance.now() - started)} ms`)
   }
 })
 

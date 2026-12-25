@@ -53,7 +53,7 @@ const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\S*\*{3}\S*|\.
   String.raw`[[(<]\s?(?:[a-z _-]{0,20}(?:filtered|redacted|hidden|masked|removed|omitted|secret|password|token|key|value|here|your|empty|none|unset|encrypted|sensitive|protected|private|credentials?)[a-z _-]{0,20})\s?[\])>]`,
   // The version of a package, a name defined elsewhere, and an alias of YAML
   String.raw`[~^<>=]{0,2}\s?v?\d+(?:\.(?:\d+|x|\*)){1,3}(?:[-+](?:alpha|beta|rc|pre|next|canary|dev|snapshot)?[.-]?\d{0,8}(?:\.\d{1,8})*)?|(?:var|local|data|module|each|self|[a-z]+_[a-z_]+|process\.env|import\.meta\.env|os\.environ|env|secrets|config|settings)(?:\.[a-z_][\w-]*|\[[^\]]*\])+|\*[a-z][a-z_-]*|(?:~|\.{1,2})[\\/]\S*`,
-  'null|not null|nil|none|true|false|undefined|yes|no|on|off|empty|unset|required|optional|include|omit|same-origin|basic|bearer|digest|wrong|incorrect|correct|invalid|valid|expired|missing|hidden|masked|redacted|filtered|changed|unchanged|encrypted|hash(?:ed)?|inherit|read|write|todo|tbd|change[-_ ]?(?:me|it)|jwt|uuid(?:v\\d)?|ulid|guid|plain(?:text)?|' + technical + '|1password|keepassx?c?|lastpass|bitwarden|dashlane', String.raw`strings?|text|numbers?|integer|int|boolean|bool|object|array|date|uuid|bytes|blob|(?:n?var|n)?char(?:\(\d+\))?`,
+  '\\{\\w*|(?:your|paste|insert|enter|replace)[-_ ][\\w-]*|[\\w-]+[-_]here|get|post|put|patch|delete|null|not null|nil|none|true|false|undefined|yes|no|on|off|empty|unset|required|optional|include|omit|same-origin|basic|bearer|digest|wrong|incorrect|correct|invalid|valid|expired|missing|hidden|masked|redacted|filtered|changed|unchanged|encrypted|hash(?:ed)?|inherit|read|write|todo|tbd|change[-_ ]?(?:me|it)|jwt|uuid(?:v\\d)?|ulid|guid|plain(?:text)?|' + technical + '|1password|keepassx?c?|lastpass|bitwarden|dashlane', String.raw`strings?|text|numbers?|integer|int|boolean|bool|object|array|date|uuid|bytes|blob|(?:n?var|n)?char(?:\(\d+\))?`,
   String.raw`(?:(?:required|nullable|sometimes|string|confirmed|bail|filled|current_password|(?:min|max|size|between|regex|same|different|unique|exists)(?::[^|]*)?)(?:\||$))+`,
   String.raw`(?:vault|env|file|op|ssm|secrets?|secretsmanager|keyvault|sops|arn):\S+|/(?:run|var|etc|mnt|opt|home|usr)/\S*`].join('|') + ')$', 'i')
 const amount = /^(?:\d{1,3}|\d{1,6}\s?(?:ms|s|m|h|d|w|min|sec|hours?|days?|\/\s?\w+)|\d{1,3}\s?-\s?\d{1,3})$/i
@@ -89,7 +89,7 @@ const bracketed = /^[[(<]\s?[a-z][a-z _-]{2,30}\s?[\])>]$/i
 const caption = /^[A-Z][A-Za-z']*(?:[ ,]+[\w'()+]+){2,}[.!?:]*$/, label = /^(?:(?:current|new|old|your|the|forgot|reset|show|enter)[ _-]?)*(?:passwords?|passwd|pwd|secrets?|credentials?|passphrase|pass|pw)\s?[?:]?$/i
 
 // users.password_hash, X-Api-Key and password.txt tell where the secret lies.
-export const isWhere = value => /^X-[A-Z][\w-]+$|^[\w./\\-]+\.(?:txt|md|ya?ml|json|env|ini|conf|cfg|properties|xml|toml|xlsx?|docx?|csv|pdf|pem|key|crt|cer|pfx|p12|jks|kdbx|php|cs|java|[cm]?[jt]sx?|py|rb|go|sh|ps1)$/i.test(value) || (/^[a-z]\w*\.[a-z]\w*[a-z]$/.test(value) && secrecy(value.split('.')[1]) === 3)
+export const isWhere = value => /^X-[A-Z][\w-]+$|^(?:[\w-]+|[\w.\\/-]*[\\/][\w.-]+)\.(?:txt|md|ya?ml|json|env|ini|conf|cfg|properties|xml|toml|xlsx?|docx?|csv|pdf|pem|key|crt|cer|pfx|p12|jks|kdbx|php|cs|java|[cm]?[jt]sx?|py|rb|go|sh|ps1)$/i.test(value) || (/^[a-z]\w*\.[a-z]\w*[a-z]$/.test(value) && secrecy(value.split('.')[1]) === 3)
 
 // `loose`: the text holds names and captions as often as values, as in "code" and in translated "captions". In a "log" a password is a password, but a token may be "expired". "data" is JSON: values throughout, with a sentence here and there.
 export function isSecret(level, text, loose) {
@@ -103,8 +103,8 @@ export function isSecret(level, text, loose) {
   if (looksMade(value)) return true
   if (level === 1 || label.test(value) || (loose && caption.test(value)) || (level === 2 && (/^\d{1,6}$|\s/.test(value) || /^[a-z][\w-]*(?:\.[a-z][\w-]*)+$/i.test(value)))) return false
   if (loose === 'captions') return false
-  // SHOP2026 is a password, and RFC2616 is none.
-  return level === 3 ? loose !== 'code' || !code.test(value) || /^(?!RFC|ISO|CVE|JIS|PKCS)[A-Z]+-?\d{4,}$/.test(value) : !['code', 'log'].includes(loose) || !(isWords(value, 1) || isOrdinary(value))
+  // TEST01 and SHOP2026 are passwords, and RFC2616 is none.
+  return level === 3 ? loose !== 'code' || !code.test(value) || /^(?!RFC|ISO|CVE|JIS|PKCS|KB\d|TC-?\d)[A-Z]{2,}-?\d{2,}$/.test(value) : !['code', 'log'].includes(loose) || !(isWords(value, 1) || isOrdinary(value))
 }
 
 // What may stand behind a value in a Japanese text: a note, the end, or what became of it. Before any other word the text goes on about something else: "Keycloak で管理"
