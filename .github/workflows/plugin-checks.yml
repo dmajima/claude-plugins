@@ -134,7 +134,7 @@ jobs:
     # What project-harness does with old projects and with screens. It takes about as long as the job above, so it
     # runs beside it. The tests start very many short processes, which takes longest on Windows.
     if: github.event.repository.visibility == 'public'
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
