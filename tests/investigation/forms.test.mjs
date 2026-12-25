@@ -537,6 +537,62 @@ test('nothing but a gap may stand between the name and the value, whatever mark 
   for (const text of ['PW mismatch', 'PW reset', '・PW incorrect', '> PW policy']) leaves('inputs/app.log', text + '\n', given)
 })
 
+// ---- What stands in the documents of real work
+test('of two names before two values the second one is the password, whatever the first one names', () => {
+  // Several such lines stand below each other, and a line with three names between them changes nothing.
+  hides('inputs/a.txt', 'SSID/PW: GUEST-5G / @\n社員番号／パスワード：E10023／@\n-スキーマ／パスワード：SCOTT／@\n- 会員番号/パスワード: 100482 / @\nユーザー名とパスワード：scott／@\n', given); hides('docs/a.md', '- SSID／パスワード：GUEST-5G／@\n- client_id/client_secret: orders-web / @\n- クライアントID／シークレット：bx-20984／@\n', {}, [MADE])
+  assert.equal(mask('ID・PW：scott／tiger\nホスト／ユーザー／パスワード：db01／sato／tiger88', { path: 'inputs/a.txt', people: true }).split('\n')[0], 'ID・PW：scott／****')
+  for (const value of [MADE, WORD]) assert.equal(mask(`旧パスワード／新パスワード：himawari1／${value}`, { path: 'docs/a.md' }), '旧パスワード／新パスワード：****／****')
+})
+
+test('behind an account and a slash a word with a digit or a sign is the password', () => {
+  const values = [MADE, SIGNS, CAPS, 'grafana' + 2026, 'momiji-' + 1123]
+  for (const who of ['admin', 'root', 'user01', 'tomcat', 'ORD_APP', 'setupadmin']) hides('docs/a.md', `- Grafana: ${who} / @\n`, {}, values); hides('inputs/a.txt', '-管理者：tomcat／@\nelastic / @ です\nDB: 10.7.1.30:1521/ORDPDB（ORD_APP / @）\n', given, values); hides('docs/a.md', '| 環境 | 管理者 |\n|---|---|\n| 検証 | admin / @ |\n', {}, values)
+  for (const value of values) assert.equal(mask(`$this->info('admin@example.com / ${value}');`, { path: 'src/a.php' }), "$this->info('admin@example.com / ****');"); hides('web/a.html', '<!-- 検証用: admin / @ -->', {}, values); hides('inputs/a.eml', 'Login is acme-integration / @', given, [MADE])
+  for (const text of ['admin / user01', 'root / db01.example.jp', 'E2E_USER / E2E_PASS が未設定', '`DOMAIN\\user` / `user@domain` / `user`', 'admin / 2026-12-25', 'user / v1.2.3', 'admin と user / guest']) { leaves('docs/a.md', text); leaves('inputs/a.txt', text, given) }
+  leaves('src/a.py', '(root / "claude_agent_sdk-0.2.0.dist-info").mkdir()'); leaves('src/a.js', 'const share = user / total2024')
+})
+
+test('a password in a failed login is no result of a test, and any word may stand before "pass"', () => {
+  for (const text of ['ERROR FTP login failed: host=ftp.example.com user=ftpcorp pass=@', 'WARN connect failed: user=shop001 pass=@ reason=timeout']) hides('inputs/a.log', text, given, [MADE, WORD, 'wakaba' + 9]); leaves('inputs/a.log', 'summary: pass = 12, fail = 3', given)
+  for (const name of ['BKPASS', 'ZIPPASS', 'APPPASS', 'LDAP_BINDPW']) hides('.github/a.sh', `export ${name}=@\n`); hides('etc/nslcd.conf', 'bindpw @\n'); hides('src/a.php', "$webpass = '@';", {}, [MADE, WORD])
+  for (const text of ['const minipass_1 = require("minipass")', "GIT_ASKPASS: 'echo',", 'getpass = fallback_getpass', 'const renderPass = "shadow"', 'bypass: "always"']) leaves('src/a.js', text)
+  for (const value of ['hs1023', 'Rs-2026-kaE', 'es1234', 'aes2026']) hides('config/a.yml', 'password: @\n', {}, [value]); leaves('config/a.yml', 'password_algorithm: HS256\ntoken: rs512\n')
+  // The keys of WordPress hold every sign there is.
+  const noise = ['T3$kGm&9Xz^4Vq*7Wb(1Nc)6Rj-0Ph_e', 'p9~Rd2=Ln5;Xk8:Vt3<Zm6>Qw1?Hb4,']; for (const name of ['SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_SALT']) hides('wp-config.php', `define( '${name}', '@' );`, {}, noise); leaves('src/a.js', "const token = `Basic ${Buffer.from(`${name}:${word}`).toString('base64')}`")
+})
+
+test('commands, routers and libraries take a password by its place', () => {
+  const quoted = [MADE, WORD, SIGNS]
+  hides('docs/a.md', '```sh\nopenssl genrsa -aes256 -passout pass:@ -out a.key 2048\nopenssl pkcs12 -in a.pfx -passin pass:@ -passout pass:@\ncmdkey /add:nas2 /user:svc /pass:@\nrabbitmqctl add_user billing @\n```\n', {}, quoted); hides('docker-compose.yml', 'healthcheck:\n  test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p@"]\n', {}, quoted)
+  hides('conf/users.acl', 'user default on >@ ~* +@all\n'.replace('+@all', '+all'), {}, quoted); hides('test/a.http', 'GET https://stg.example.jp/\nAuthorization: Basic stg @\n', {}, quoted)
+  hides('docs/router.txt', 'enable secret @\nusername admin password 0 @\nlogin password @\nadministrator password @\nipsec ike pre-shared-key 1 text @\n', {}, quoted); leaves('docs/a.md', 'We need a username and password authentication.\n\nlogin password policy\n'); hides('inputs/a.tsv', 'username\tenabled\tpassword\tlocked\napp01\t1\t@\t0\napp02\t1\t@\t0\n', given)
+  hides('inputs/a.txt', '$ gcloud secrets versions access latest --secret=orders\n@\n', given, quoted); hides('src/A.cs', 'var a = await users.CreateAsync(admin, "@");\nusing var ftp = new FtpClient("ftp.example.com", "ftpcorp", "@", 21);', {}, quoted); hides('src/A.java', '  static final String USER = "app";\n  static final String PASS = "@";\n', {}, quoted)
+  hides('src/a.kt', 'fun old() = mapOf("url" to "http://10.30.2.8", "password" to "@")', {}, quoted); hides('src/a.ts', "const password = isDev ? '@' : ''", {}, quoted)
+  // The next line belongs to another command.
+  leaves('docs/a.bat', 'net use \\\\nas2\\backup$ /user:svc_backup\nrobocopy D:\\share Z:\\share /MIR\n')
+})
+
+test('settings that are kept in a table, in a template and in a plan name the password some way off', () => {
+  hides('db/seed.sql', "INSERT INTO settings (k, v) VALUES\n('smtp.host', 'mail01'),\n('smtp.password', '@');\nUPDATE settings SET v = '@' WHERE k = 'smtp.password';\n", {}, [MADE, WORD]); leaves('db/a.sql', "SELECT 1 FROM c WHERE name IN ('password', 'email');\n('smtp.password', 'varchar')")
+  hides('inputs/a.txt', '*** 1. row ***\n  setting_key: smtp.password\nsetting_value: @\n', given); hides('cfn/db.yaml', 'Parameters:\n  DBMasterPassword:\n    Type: String\n    NoEcho: true\n    Default: @\n  InstanceClass:\n    Default: db.r6g.large\n', {}, [MADE, WORD, PHRASE]); hides('infra/a.tf', 'resource "aws_ssm_parameter" "a" {\n  name  = "/orders/db_password"\n  type  = "SecureString"\n  value = "@"\n}\n', {}, [MADE, WORD])
+  leaves('inputs/a.txt', "      SMTP_PASSWORD:  <set to the key 'password' in secret 'smtp'>  Optional: false\n", given); leaves('docs/a.md', '| Secret | Where | Interval |\n|---|---|---|\n| Stripe key | AWS SSM | 365 days |\n| smtp | k8s | 180 days |\n')
+})
+
+test('the remark beside a password may name the one before, and a mail may tell of both', () => {
+  hides('inputs/a.csv', '"システム","ID","PW","備考"\n"受発注","admin","@","旧: @"\n"在庫","zaiko","@","3 拠点で共用"\n', given); hides('docs/a.md', '| ID | パスワード | 備考 |\n|---|---|---|\n| admin | @ | 旧：@ |\n')
+  hides('inputs/a.txt', '共有フォルダの接続パスワードを変更します。\n\n　変更前：@\n　変更後：@\n\n以上\n', given); hides('docs/a.md', 'The rotation of `DB_PASSWORD` failed, and somebody changed it from `@` to `@` by hand.', {}, [MADE, WORD, 'cK8-old-' + 3391])
+  for (const text of ['PFX のパスワードは @ とする。', 'サーバーのパスワードは @ だよ', 'PFX のパスワードを @ にする。', '旧パスワード（@）は本日無効にする。', '管理者パスワード：@']) hides('docs/a.md', text, {}, [MADE, WORD]); hides('docs/a.md', '初期の設定ファイルにはパスワード（@）が残っている。', {}, [MADE])
+  hides('docs/a.md', 'The password is @ (rotated 2026-10-15).', {}, [MADE, 'Blue-Harbor-' + 42]); hides('inputs/a.eml', '- New password for the staging login: @\n', given, [MADE, 'Marble_Fox_' + 31]); leaves('docs/a.md', 'The password is required, and the password is SHA256-hashed.')
+  hides('inputs/a.txt', '事前共有鍵: @', given); const wide = [...MADE].map(sign => String.fromCharCode(sign.charCodeAt(0) + 0xfee0)).join(''); assert.equal(mask(`管理者パスワード　：${wide}`, { path: 'inputs/a.txt', people: true }), '管理者パスワード　：****')
+})
+
+test('a page, a commit, an error and a parameter in the same line stay readable', () => {
+  const log = token => `10.8.0.44 - - "GET /api/v2/orders/100482?limit=5&access_token=${token}&next=%2Forders HTTP/1.1" 200 1832`; assert.equal(mask(log(MADE), { path: 'inputs/a.log', people: true }), log('****')); leaves('docs/a.md', 'End-to-end tests need the `E2E_PASSWORD` variable, see `docs/e2e.md`.')
+  leaves('inputs/a.txt', '$ git log --oneline\n9d02c1f chore: rotate the db password\n3f9c2ab fix: order of allocation (#4821)\n', given); for (const path of ['docs/a.md', 'docs/a.rst']) leaves(path, "``ERROR 1045: Access denied for user 'root' (using password: YES)`` means that the volume is old.")
+  assert.equal(mask(`+        'password' => env('DB_PASSWORD', '${MADE}'),`, { path: 'inputs/a.diff', people: true }), "+        'password' => env('DB_PASSWORD', '****'),"); hides('inputs/a.textile', 'PGPASSWORD=@ psql -h 10.12.0.7 -U portal -d portal_stg', given, [MADE, WORD])
+})
+
 test('the rows below decide whether a row names columns or holds a name and its value', () => {
   // A page, Jira with a leading number, a first cell that says where the password is, and settings of several places
   hides('inputs/a.html', '<table><tr><th>項目</th><th>認証方式</th></tr>\n<tr><td>パスワード</td><td>@</td></tr></table>', given); hides('inputs/a.txt', '||5|root パスワード|@|\n||7|ssl|true|\n', given); hides('data/a.csv', 'パスワード,システム,備考\n別途メール,勤怠,共通\n@,経費,共通\n')

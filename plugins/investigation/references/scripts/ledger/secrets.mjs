@@ -1,7 +1,7 @@
 // Which names speak of a secret, and which values look like one. Unknown shapes remain, so nobody may claim that a text is clean.
 
 const set = words => new Set(words.split(' '))
-export const keyword = /pass|pwd|pw(?![a-z])|(?<![\w/])p\/w(?![\w/])|secret|token|key|cred|auth|sess|cookie|\bsid\b|パス(?:[ \u3000]?ワ[ー－―‐-]ド|\s?[:：=＝])|パスフレーズ|パスコード|暗証番号|合言葉|ＰＷ|トークン|キー|シークレット|秘密鍵|ﾊﾟｽ|ﾄｰｸﾝ|ｷｰ|[Ｐｐ][ＡａＷｗ]/i
+export const keyword = /pass|pwd|pw(?![a-z])|(?<![\w/])p\/w(?![\w/])|secret|token|key|cred|auth|sess|cookie|\bsid\b|salt(?![a-z])|共有鍵|\bpsk\b|パス(?:[ \u3000]?ワ[ー－―‐-]ド|\s?[:：=＝])|パスフレーズ|パスコード|暗証番号|合言葉|ＰＷ|トークン|キー|シークレット|秘密鍵|ﾊﾟｽ|ﾄｰｸﾝ|ｷｰ|[Ｐｐ][ＡａＷｗ]/i
 // Full-width letters and half-width kana write the same names: ＰＷ, ﾊﾟｽﾜｰﾄﾞ, （ and ：
 export const plainly = text => /[^\x00-\x7f]/.test(text) ? text.normalize('NFKC') : text
 // Words at the end of a name that only say which one it is: DB_PASSWORD_PROD, tokenValue, password2.
@@ -11,8 +11,9 @@ const strict = set('secret private master signing encryption decryption validati
 // resetPassword and invalidToken speak about a password or a token. existingSecret names the place of one.
 const about = set('reset forgot forgotten lost recover show hide toggle change update confirm confirmation repeat retype verify check validate valid validation error errors message msg label title hint help invalid wrong incorrect bad expired missing required min max enter input no has is existing pull image tls use')
 
-// Written together with what it opens: dbpass, sshpass, userpw. "bypass" and "compass" open nothing.
-const joined = /^(?:db|user|login|admin|root|my|sql|mysql|pg|postgres|ora|oracle|redis|mongo|ssh|smtp|mail|ftp|sftp|ldap|vpn|wifi|rdp|vnc|svn|git|store|key|keystore|trust|truststore|cert|pfx|p12|jks|account|acct|client|server|svc|sys|sa|old|new)(?:pass|pw)$/
+// Written together with what it opens: dbpass, sshpass, bindpw, zippass. "bypass" and "compass" open nothing, "renderpass" and "firstpass" are rounds, "askpass" and "getpass" ask for one, and "proxypass" hands a request on.
+const rounds = 'mini|ask|get|set|read|show|input|prompt|gen|make|check|verify|enter|send|use|need|by|com|en(?:com)?|tres|sur|over|under|through|sub|pre|post|re|multi|single|one|two|three|first|second|third|last|next|final|each|every|all|no|low|high|band|render|shader|shadow|depth|colou?r|main|blur|blit|light|lighting|geometry|proxy|fastcgi|uwsgi|scgi|grpc|memcached|tests|should|must|can|will|did|does|is|has|not|do|to|and|or|if'
+const joined = new RegExp(`^(?!(?:${rounds})pass$)(?:[a-z]{2,20}|p12)(?:pass|pw)$`), isRounds = new RegExp(`^(?:render|shader|shadow|depth|colou?r|blur|blit|light|lighting|geometry|sub|pre|post|multi|single|first|second|third|next|final|low|high|band)$`)
 // What a note in brackets may tell about a password. "90 日" is only how long it lasts.
 export const aspect = /(?:日付|日時|(?<!\d\s?)日|期限|場所|保管先|方式|形式|種類|型|桁数|文字数|長さ|(?:変更|更新|登録|設定|作成|担当)者|有無|条件|要件|規則|ルール|ポリシー|備考|説明|用途|状態|頻度|回数|名前|名|発行元|ヘッダー|コード|最終更新)$|\b(?:names?|issuer|stored(?: in)?|header|column|date|time|type|format|length|policy|rules?|hint|owner|location|expir\w*|(?:last|when) (?:updated|changed)|(?:updated|changed|issued) (?:at|on|by|in)|count|status|hash(?:ed)?|algorithm)$/i
 // 0: an ordinary name. 1: only a generated value is taken for a secret. 2: a token or a key. 3: a password, which may be any word.
@@ -25,10 +26,12 @@ export function secrecy(given) {
   // "PASS: test_login" is the line of a test run, and PWD is the folder a shell stands in.
   if (name === 'PASS') return 1
   if (/public[_-]?key(?:[_-]?token)?$/i.test(name)) return 0
+  // The settings of WordPress, and the key that both ends of a tunnel know
+  if (/(?:^|_)(?:auth|logged_in|nonce)_(?:key|salt)$|[a-z]_?salt$|(?:^|[_\s-])(?:psk|pre-?shared[_\s-]?key)$/i.test(name) && !/pass|pwd|pw/i.test(name)) return 2
   if (/^\$?(?:OLD)?PWD$/.test(name)) return 0
   name = name.replace(/[\s_-]?(?:\d{1,3}|旧|新|初期|仮|本番|検証|開発|テスト|管理者?|確認用?|共通|共用)$/, '')
   if (/[^\x00-\x7f]/.test(name)) {
-    if (/(?:パスワード|パスフレーズ|パスコード|暗証番号|合言葉|シークレット(?:キー)?|秘密鍵)$/.test(name)) return 3
+    if (/(?:パスワード|パスフレーズ|パスコード|暗証番号|合言葉|シークレット(?:キー)?|秘密鍵|共有鍵)$/.test(name)) return 3
     if (/トークン$|(?:API|アクセス|秘密|共有|署名|マスター|認証|ライセンス|暗号化?)\s?キー$/i.test(name)) return 2
     // 初期PW, 管理者 Password. A test has a result as well: 「判定 pass」
     const tail = /[!-~][ -~]*$/.exec(name)?.[0] ?? ''
@@ -38,18 +41,18 @@ export function secrecy(given) {
   while (words.length > 1 && which.test(words.at(-1))) words.pop()
   const last = words.at(-1).replace(/\d+$/, ''), before = words.at(-2), distant = words.slice(0, -1).some(word => about.has(word)) || (last === 'secret' && before === 'password')
   // By chance a generated value ends like such a name: Jh26DWJhd6p3Pw
-  if (/^(?:pass|pw)$/.test(last) && /\d[A-Za-z]+\d/.test(name)) return 0
+  if (/^(?:pass|pw)$/.test(last) && (/\d[A-Za-z]+\d/.test(name) || isRounds.test(before))) return 0
   if (/(?:password|passwd|passphrase|passcode|pwd|secret|secretkey|privatekey)$|^(?:pass|pw|requirepass|masterauth)$/.test(last) || joined.test(last) || (last === 'key' && (strict.has(before) || words.includes('secret')))) return distant ? 1 : 3
   if (/(?:tokens?|apikey|accesskey|accountkey|credentials?)$/.test(last) || (last === 'key' && openers.has(before))) return distant ? 1 : 2
   return /(?:sessid|sessionid|aspxauth)$|^(?:auth|cookie|sid)$/.test(last) || (last === 'id' && before === 'session') || (last === 'session' && before) ? 1 : 0
 }
 
 // Names of algorithms, of character sets and of their sorting
-const technical = 'password_(?:bcrypt|argon2id?|default)|oauth\\d?|md5|sha-?\\d+|bcrypt(?:\\(\\d+\\))?|scrypt|argon2\\w*|pbkdf2|base64(?:url)?|hex|binary|utf-?(?:8|16|32)(?:mb[34])?(?:[-_]?\\w+)?|(?:id_)?(?:ed|x|curve)25519|ed448|secp\\d{3}[kr]1|(?:rsa|aes|ecdsa|hs|rs|es)-?\\d{3,4}(?:-[a-z]{3})?|latin-?1|(?:us-?)?ascii|iso-8859-\\d+|windows-\\d+|cp\\d+|shift[_-]?jis|euc-jp'
+const technical = 'password_(?:bcrypt|argon2id?|default)|oauth\\d?|md5|sha-?\\d+|bcrypt(?:\\(\\d+\\))?|scrypt|argon2\\w*|pbkdf2|base64(?:url)?|hex|binary|utf-?(?:8|16|32)(?:mb[34])?(?:[-_]?\\w+)?|(?:id_)?(?:ed|x|curve)25519|ed448|secp\\d{3}[kr]1|rsa-?(?:512|1024|2048|3072|4096)|aes-?(?:128|192|256)(?:-[a-z]{3})?|(?:ecdsa|hs|rs|es|ps)-?(?:256|384|512)k?|latin-?1|(?:us-?)?ascii|iso-8859-\\d+|windows-\\d+|cp\\d+|shift[_-]?jis|euc-jp'
 // What stands where a value could stand: nothing, a variable, a type, a rule, or the place where the value is kept.
 const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\S*\*{3}\S*|\.{3}.*|(?:%[sdx@])+|x{3,}|<[^>]*>|\{\{?[^{}]*\}?\}`, String.raw`\$\{?[\w.:-]+\}?|\$[({].*|%\w+%|%\(\w+\)s|\{\d+\}|!(?:ref|sub|getatt|importvalue|join|select|split|findinmap|if|equals|and|or|not|base64|cidr|condition|transform|getazs|length|tojsonstring|vault|reference|include\w*|secret|env(?:_var)?|file|unsafe|binary|str|int|bool|float|null|input)\b.*|ENC\(.*|#\{[^}]*\}#?|__[A-Z][A-Z0-9_]*__`,
-  // A call, and what a program has hidden already: [FILTERED], (hidden)
-  String.raw`[\w.$:>-]+\(\)`,
+  // A call, what a program has hidden already: [FILTERED], (hidden), and how Kubernetes describes a secret: "<set to the key …"
+  String.raw`[\w.$:>-]+\(\)|[a-z_$][\w$]{3,}(?:(?:\.|->|::)[\w$]+)*\([\w.$[\]'", ]*\)|<set`,
   String.raw`[[(<]\s?(?:[a-z _-]{0,20}(?:filtered|redacted|hidden|masked|removed|omitted|secret|password|token|key|value|here|your|empty|none|unset|encrypted|sensitive|protected|private|credentials?)[a-z _-]{0,20})\s?[\])>]`,
   // The version of a package, a name defined elsewhere, and an alias of YAML
   String.raw`[~^<>=]{0,2}\s?v?\d+(?:\.(?:\d+|x|\*)){1,3}(?:[-+](?:alpha|beta|rc|pre|next|canary|dev|snapshot)?[.-]?\d{0,8}(?:\.\d{1,8})*)?|(?:var|local|data|module|each|self|[a-z]+_[a-z_]+|process\.env|import\.meta\.env|os\.environ|env|secrets|config|settings)(?:\.[a-z_][\w-]*|\[[^\]]*\])+|\*[a-z][a-z_-]*|(?:~|\.{1,2})[\\/]\S*`,
@@ -83,7 +86,9 @@ export function isWords(value, digits = 0) {
 // The folders of a path are words. A generated value may hold "/" as well, and mixes capitals, small letters and digits.
 export const isSpelled = value => isWords(value, 1) && ![/[a-z]/, /[A-Z]/, /\d/].every(kind => kind.test(value))
 // Nobody writes this by hand: letters and digits mixed, or a long run without the shape of words.
-export const looksMade = value => value.length >= 6 && /^[!-~]+$/.test(value) && /[A-Za-z]/.test(value) && !isOrdinary(value) && !isWords(value, 1) && (/\d/.test(value) || value.length >= 12)
+export const looksMade = value => value.length >= 6 && /^[!-~]+$/.test(value) && /[A-Za-z]/.test(value) && (isNoise(value) || (!isOrdinary(value) && !isWords(value, 1) && (/\d/.test(value) || value.length >= 12)))
+// A long value may hold "$a" or "{b" by chance. No pattern and no address has that many different signs without a class such as A-Z or \d, and in a program words stand between them.
+const isNoise = value => value.length >= 20 && !/A-Z|a-z|0-9|\\[dws]|\(\?|:\/\/|[{]{2}|\$\{|[A-Za-z]{6}/.test(value) && [/[a-z]/, /[A-Z]/, /\d/].every(kind => kind.test(value)) && new Set(value.match(/[^A-Za-z0-9]/g)).size >= 5
 // In a log the brackets may stand around the value itself: password=[…]. Elsewhere they hold a name: tokens = [first]
 const bracketed = /^[[(<]\s?[a-z][a-z _-]{2,30}\s?[\])>]$/i
 const caption = /^[A-Z][A-Za-z']*(?:[ ,]+[\w'()+]+){2,}[.!?:]*$/, label = /^(?:(?:current|new|old|your|the|forgot|reset|show|enter)[ _-]?)*(?:passwords?|passwd|pwd|secrets?|credentials?|passphrase|pass|pw)\s?[?:]?$/i
@@ -140,13 +145,21 @@ export const typed = [
   // setx DB_PASSWORD …
   /\bsetx\s+["']?(?:\w*_)?(?:PASS(?:WD|WORD|PHRASE)?|PWD?|SECRET|TOKEN)["']?\s+(?<open>["'])?(?<value>[^\s"'\/%$][^\s"']*)/dgi,
   // net use … /user:name …, 7z -p…, rar -hp…, lftp -u name,…, xfreerdp /p:…, openssl enc -k …, mysqladmin … password …, echo … | docker login --password-stdin
-  /\bnet\s+use\b[^\n]{0,200}?\s\/user:["']?[\w.@\\-]{1,60}["']?\s+(?<open>["'])?(?<value>[^\s"'\/*][^\s"']*)/dgi, /\b(?:7z[ar]?|(?:un)?rar)\b[^\n]{0,200}?\s-h?p(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\blftp\b[^\n]{0,200}?\s(?:-u|--user)[ =]*["']?[\w.@\\-]{1,60},(?<value>[^\s"']+)/dg, /\b\w*freerdp\w*\b[^\n]{0,300}?\s\/p:(?<open>["'])?(?<value>[^\s"'][^\s"']*)/dgi,
-  /\bopenssl\b[^\n]{0,300}?\s-[kK]\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bmysqladmin\b[^\n]{0,200}?\spassword\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg,
+  /\bnet\s+use\b[^\n]{0,200}?\s\/user:["']?[\w.@\\-]{1,60}["']?[ \t]+(?<open>["'])?(?<value>[^\s"'\/*][^\s"']*)/dgi, /\b(?:7z[ar]?|(?:un)?rar)\b[^\n]{0,200}?\s-h?p(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\blftp\b[^\n]{0,200}?\s(?:-u|--user)[ =]*["']?[\w.@\\-]{1,60},(?<value>[^\s"']+)/dg, /\b\w*freerdp\w*\b[^\n]{0,300}?\s\/p:(?<open>["'])?(?<value>[^\s"'][^\s"']*)/dgi,
+  /\bopenssl\b[^\n]{0,300}?\s-[kK]\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /(?<=\s)-pass(?:in|out)?\s+["']?pass:(?<open>["'])?(?<value>[^\s"']+)/dg, /\bcmdkey\b[^\n]{0,200}?\s\/pass:(?<open>["'])?(?<value>[^\s"']+)/dgi,
+  // rabbitmqctl add_user name …, the users of Redis, the health check of a container, a REST client, and what a command prints on the next line
+  /\brabbitmqctl\b[^\n]{0,120}?\s(?:add_user|change_password|authenticate_user)\s+["']?[\w.@-]{1,60}["']?[ \t]+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /^[ \t]*(?:(?:\w+[>\]]\s*)?ACL\s+SETUSER|user)\s+[\w.@-]{1,60}\s(?:[^\n]{0,200}?\s)?>(?<value>[^\s>]+)/dgim, /["']mysql\w*["'](?:\s*,\s*["'][^"'\n]{0,80}["']){0,12}?\s*,\s*["']-p(?<value>[^\s"'][^"'\n]*)/dg,
+  /^Authorization:[ \t]*(?:Basic|Digest)[ \t]+[\w.@-]{1,60}[ \t]+(?<value>[^\s]{3,200})[ \t]*$/dgim, /^[^\n]{0,80}[$#>][ \t][^\n]{0,200}\b(?:gcloud\s+secrets\s+versions\s+access|aws\s+secretsmanager\s+get-secret-value|aws\s+ssm\s+get-parameters?\b[^\n]{0,200}--with-decryption|vault\s+(?:kv\s+get|read)\b[^\n]{0,100}-field[= ]\S*(?:pass|secret|token|key)|az\s+keyvault\s+secret\s+show|op\s+read|pass\s+show|kubectl\s+get\s+secret\b[^\n]{0,200}base64\s+(?:-d|--decode|-D))[^\n]*\r?\n(?<value>[^\s{}[\]]{4,200})[ \t]*$/dgm,
+  // The settings of a router: "enable secret 5 …", "username admin password 0 …", "ipsec ike pre-shared-key 1 text …"
+  ...[/^[ \t]*(?:(?:login|administrator)\s+password|enable\s+(?:secret|password))[ \t]+(?:(?:encrypted|level[ \t]+\d{1,2})[ \t]+)?(?:\d[ \t]+)?(?<value>\S{3,128})[ \t]*$/dgim, /^[ \t]*(?:\S{1,40}[>#][ \t]*)?username (?!(?:and|or|with)\b)[\w.-]{1,40} (?:privilege \d{1,2} )?(?:password|secret) (?:\d )?(?<value>\S{3,128})[ \t]*$/dgim, /\bpre-shared-key[ \t]+(?:\d{1,5}[ \t]+)?(?:(?:ascii-text|text|hexadecimal|local|remote)[ \t]+)?["']?(?<value>[^\s"']{4,128})/dgi, /\b(?:crypto[ \t]+isakmp[ \t]+key[ \t]+(?:\d[ \t]+)?(?=\S+[ \t]+address\b)|snmp-server[ \t]+community[ \t]+(?!public\b|private\b))(?<value>\S{3,128})/dgi].map(one => Object.assign(one, { isLoose: true })),
+  // Handed over by its place: users.CreateAsync(admin, "…"), new SftpClient(host, user, "…"), and PASS right below USER
+  /\b(?:CreateAsync|AddPasswordAsync|CheckPassword(?:SignIn)?Async|PasswordSignInAsync|ResetPasswordAsync|ChangePasswordAsync|(?:createUser|signIn)WithEmailAndPassword)\s*\([^;\n]{1,160}?,\s*(?<open>["'])(?<value>[^"'\n]{3,200})(?=["']\s*[,)])/dg, /\bnew\s+(?:[\w.]{1,40}\.)?(?:Sftp|Ssh|Scp|Ftp|AsyncFtp)Client\s*\(\s*[^,()\n]{1,100},\s*(?:\d{1,5}\s*,\s*)?[^,()\n]{1,100},\s*(?<open>["'])(?<value>[^"'\n]{3,200})(?=["']\s*[,)])/dg,
+  /\b(?:USER(?:NAME)?|LOGIN|UID|ID)\b["']?\s*(?:=>|[:=,])\s*(?<q>["'])[^"'\n]{1,80}\k<q>[^\n]{0,20}\r?\n[^\n]{0,80}\bPASS\b["']?\s*(?:=>|[:=,])\s*(?<open>["'])(?<value>[^"'\n]{3,200})(?=\k<open>)/dg, /\bmysqladmin\b[^\n]{0,200}?\spassword\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg,
   /\b(?:echo|printf|Write-Output)\s+(?:-n\s+)?(?:["']%s["']\s+)?(?<open>["'])?(?<value>[^\s"'$|-][^\s"'|]*)["']?\s*\|\s*(?:\w+\s+[^\n|]{0,300}(?:--password-stdin|--with-token|--passphrase-fd)\b|(?:sudo\s+)?passwd\b[^\n|]{0,60}--stdin|sudo\s+(?:-\w+\s+){0,3}-\w*S\b|(?:sudo\s+)?(?:kinit|cryptsetup)\b)/dg,
   // mongo -p …, redis-cli -a …, ldapsearch -w …, zip -P …, schtasks /rp …, smbclient -U name%…, net user name …, sqlldr name/…
   /\bmongo\w{0,10}\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-p\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bredis-cli\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-a\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bldap(?:search|modify|add|delete|passwd|whoami|compare)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-w\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:un)?zip\b[^\n]{0,200}?\s-P\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg,
   /\bschtasks\b[^\n]{0,300}?\s\/rp\s+(?<open>["'])?(?<value>[^\s"'\/][^\s"']*)/dgi, /\bsmbclient\b[^\n]{0,200}?\s-U\s*["']?[\w.\\-]{1,60}%(?<value>[^\s"']+)/dg, /\bnet\s+user\s+["']?[\w.-]{1,60}["']?\s+(?<value>[^\s\/"'*]\S*)/dgi, /\b(?:sqlldr|expd?p?|impd?p?|rman|connect)\s+(?:userid=|target\s+)?["']?[\w.-]{1,60}\/(?<value>[^\s@"'\/]{1,200})(?=@|["']?\s+\w+=|["']?\s*(?:;|$))/dgim,/\b(?:curl|wget|https?|xh)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s(?:-u|--user)[ =]*(?<open>["'])?[^\s:"']+:(?!\/\/)(?<value>[^\s"']+)/dg, /\b(?:mysql|mysqldump|mysqladmin|mariadb)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-p(?!["']?\d{2,5}:\d)(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bsshpass(?:\s|[\\^`]\r?\n)+-p\s*(?<open>["'])?(?<value>[^\s"']+)/dg,
-  /\b(?:docker|podman|az|oc)\s+login\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-p[ =]*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:sqlcmd|bcp|osql|isql)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-P\s*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:secrets?\s+(?:set|create|add|put)|put-parameter(?!(?:[\\^`]\r?\n|[^\n]){0,400}--type[ =]+["']?String)(?=(?:[\\^`]\r?\n|[^\n]){0,400}(?:SecureString|--name[ =]+["']?\S{0,200}(?:pass|pwd|secret|token|key|cred)))|add-generic-password)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s(?:--value|--body|--plaintext|-w)[ =]+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bpsexec\b[^\n]{0,200}?\s-p\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dgi, /\bexpect\b[^\n]{0,60}passw[^\n]{0,40}\r?\n\s*send\s+(?:--\s+)?(?<open>["'])(?<value>(?:(?!\\[rn])[^\s"'])+)/dgi, /\bnet\s+use\b[^\n]{0,200}?\\\\\S+\s+(?<value>[^\s/]\S*)(?=\s+\/user:)/dgi]
+  /\b(?:docker|podman|az|oc)\s+login\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-p[ =]*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:sqlcmd|bcp|osql|isql)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-P\s*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:secrets?\s+(?:set|create|add|put)|put-parameter(?!(?:[\\^`]\r?\n|[^\n]){0,400}--type[ =]+["']?String)(?=(?:[\\^`]\r?\n|[^\n]){0,400}(?:SecureString|--name[ =]+["']?\S{0,200}(?:pass|pwd|secret|token|key|cred)))|add-generic-password)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s(?:--value|--body|--plaintext|-w)[ =]+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bpsexec\b[^\n]{0,200}?\s-p\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dgi, /\bexpect\b[^\n]{0,60}passw[^\n]{0,40}\r?\n\s*send\s+(?:--\s+)?(?<open>["'])(?<value>(?:(?!\\[rn])[^\s"'])+)/dgi, /\bnet\s+use\b[^\n]{0,200}?\\\\\S+[ \t]+(?<value>[^\s/]\S*)(?=[ \t]+\/user:)/dgi]
 // Others are followed by a sign that ends them. In an address the password may hold an "@" itself. In quotation marks it goes on to the same mark.
 const VALUE = String.raw`(?<q>["'])(?<value>(?:(?!\k<q>)[^\\\r\n]|\\.)+)`, BY = String.raw`\b(?:create|alter|grant|connect\s+to)\b[^\n;]{0,200}?\bidentified\s+(?:with\s+["']?\w+["']?\s+)?(?:by|as)\s+(?:values\s+)?`
 const TEXT = String.raw`(?:N?["'][^"'\r\n]*["']|[^,()"'\r\n]*)`

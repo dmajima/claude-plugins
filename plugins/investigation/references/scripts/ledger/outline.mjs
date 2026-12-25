@@ -6,7 +6,7 @@ import { digest, hideValues, isEnvFile, settle } from './files.mjs'
 import { HIDDEN, mask } from './mask.mjs'
 
 // Which lines count is a decision of this file. When it changes, this number grows, and digests of the old kind are not compared any more.
-export const READING = 45
+export const READING = 46
 const stamp = READING + ':'
 export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(stamp))
 // Where a block begins like its neighbour, what stands in it tells the two apart. A block without such a neighbour keeps its words in reserve, because one may come: "<name>/<words>,<words>/<numbers of those that count>".
@@ -54,11 +54,11 @@ const returns = /^(?:export\s+)?(?:const|let|var)\s+[\w$]+\s*(?::[^=]*)?=\s*(?:a
 const onward = /^\}?\s*(?:else|elif|elsif|elseif|catch|except|finally|rescue|ensure|case(?!\b.*\sin\s*$)|default|when\b(?!.*\{$))\b|^\{\{-?\s*else\b|^\}?\s*@(?:else|elseif|case|default|empty)\b|\bv-else(?:-if)?\b|^\{%-?\s*(?:else|elif|elsif|elseif|when)\b|^\{(?:\{\s*\^?|:)else\b|^<%[-=]?\s*\}?\s*(?:else|elsif|elseif|when|case)\b|^<\?(?:php)?\s*\}?\s*(?:else|elseif|case|default)\b|^<(?:[\w.-]+:)?(?:otherwise|when)\b/i
 // A mark on a method or a class, also one that goes on over several lines: [Authorize(  or  @app.get(  But "@media (…) {" and "@if (…) {" begin a block.
 const badge = /^(?!@\w+\s*\((?:[^()]|\([^()]*\))*\)\s*\{$)(?:(?:\[.*\]|@[\w.]+(?:\(.*\))?|#\[.*\])$|(?:@[\w.]+|\[[A-Z][\w.]*|#!?\[\w+)\s*\((?!.*[)\]]$))/
-const condition = /^-?\s*(?:<|["']?)(?:if|when|unless|only|except|rules|conditions?|enabled?|disabled?|active|state|profiles?|on|needs|environment)["']?\s*[:=>]|^<\w[^<>]*\b(?:key|name)\s*=\s*["']\w*(?:enabled?|disabled?|active)["']|^(?:server_?name|serveralias|listen)\s/i
+const condition = /^-?\s*(?:<|["']?)(?:if|when|unless|only|except|rules|conditions?|enabled?|disabled?|active|suspend(?:ed)?|paused?|trigger|state|profiles?|on|needs|environment)["']?\s*[:=>]|^<\w[^<>]*\b(?:key|name)\s*=\s*["']\w*(?:enabled?|disabled?|active)["']|^(?:server_?name|serveralias|listen)\s/i
 // Whoever stands in one of these is a part of the condition, and what stands beside belongs to it as well. A list called "rules" holds many of them.
 const ruling = /^(?:-\s+)?["']?(?:if|when|unless|only|except|conditions?)["']?\s*[:=]/i, defining = /^["']?Conditions["']?\s*:/, isCondition = text => condition.test(text) && !defining.test(text)
 // Of these, the ones that decide whether a line counts at all. In JSON "rules" and "state" are data like any other.
-const deciding = { yaml: /^-?\s*["']?(?:if|when|unless|only|except|rules|conditions?|on|profiles?|enabled?|disabled?|active)["']?\s*:/i, other: /^(?:["']?\w*(?:enabled?|disabled?|active)["']?\s*[:=]\s*["']?\w|<\w*(?:enabled?|disabled?|active)>|["']?(?:if|when|unless)["']?\s*[:=]\s*\S)/i }
+const deciding = { yaml: /^-?\s*["']?(?:if|when|unless|only|except|rules|conditions?|on|profiles?|enabled?|disabled?|active|suspend(?:ed)?|paused?|trigger)["']?\s*:/i, other: /^(?:["']?\w*(?:enabled?|disabled?|active)["']?\s*[:=]\s*["']?\w|<\w*(?:enabled?|disabled?|active)>|["']?(?:if|when|unless)["']?\s*[:=]\s*\S)/i }
 const guarding = /^["']?(?:path|route|prefix|host|version|scope|\w*guards?|roles?|auth\w*|can[a-z]+)["']?\s*:/i
 // What tells one entry of a list from the others
 const identity = /^(?:-\s+)?["']?(?:\w*name|\w*id|\w*key|\w*code|type|kind|namespace|region|stage|host)["']?\s*[:=]\s*\S|^<(?:\w*name|\w*id|\w*key|\w*code|type|kind|region|stage|host)>/i
@@ -420,8 +420,20 @@ function outline(lines, path) {
     }
     return [top, end]
   }
+  // The conditions of a unit of systemd stand in another section and decide about all of it. In a file of properties "mail.enabled" switches everything that begins with "mail.".
+  const gates = once(() => {
+    const units = [], switches = new Map()
+    if (/^(?:service|timer|socket|mount|automount|network|netdev)$/.test(kind)) units.push(...all.filter(i => /^(?:condition|assert)\w+\s*=/i.test(plain[i])))
+    if (kind === 'properties') for (const i of all) { const name = /^([\w.-]+)\.(?:enabled?|disabled?|active)\s*[:=]/i.exec(plain[i])?.[1]; if (name) switches.set(name, [...(switches.get(name) ?? []), i]) }
+    return { units, switches }
+  })
+  function gatesOf(at) {
+    const { units, switches } = gates(), parts = switches.size ? /^[\w.-]+(?=\s*[:=])/.exec(plain[at])?.[0].split('.') ?? [] : []
+    return [...units, ...parts.flatMap((_, n) => switches.get(parts.slice(0, n + 1).join('.')) ?? [])].filter(i => i !== at)
+  }
   function inSettings(at, nodes, add) {
     const [top, end] = reachOf(at)
+    gatesOf(at).forEach(i => add({ from: i, to: i }))
     // [[rules]] begins one entry of a list.
     if (top >= 0) add({ from: top, to: /^\s*\[\[/.test(lines[top]) && end - top <= 40 ? end - 1 : top })
     inList(at, nodes, add, i => i > top && i < end)
@@ -949,7 +961,7 @@ function outline(lines, path) {
       // The line itself may be the "else".
       for (const before of branches({ from: begin(at) })) rows.push(textOf(before))
       // In settings a condition stands beside what it decides about.
-      if (settings.has(kind)) { const [top, end] = reachOf(at); for (const i of switchesOf([begin(at), ...chainOf(at).map(head => head.from)], i => i > top && i < end, i => deciding[isYaml ? 'yaml' : 'other'].test(plain[i]))) rows.push(squeeze(code()[i])) }
+      if (settings.has(kind)) { const [top, end] = reachOf(at); for (const i of switchesOf([begin(at), ...chainOf(at).map(head => head.from)], i => i > top && i < end, i => deciding[isYaml ? 'yaml' : 'other'].test(plain[i]))) rows.push(squeeze(code()[i])); for (const i of gatesOf(at)) rows.push(squeeze(code()[i])) }
       for (let i = at - 1; /^rewritecond\b/i.test(plain[i]); i--) rows.push(squeeze(code()[i]))
       for (const block of holding(at)) rows.push(...block.map(i => squeeze(code()[i])))
       return sealed(rows.join('\n'))

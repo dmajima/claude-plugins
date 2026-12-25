@@ -279,6 +279,15 @@ test('a condition beside a line, or on the second line above it, decides about i
   ])
 })
 
+test('a job that is suspended, a step that waits for somebody, a unit and a prefix of properties have conditions of their own', () => {
+  const props = rows('mail.enabled=true', '«mail.host=smtp1.example.net»', 'db.enabled=true', 'db.host=db1'), cron = rows('kind: CronJob', 'metadata:', '  name: fee', 'spec:', '  suspend: false', '  schedule: "0 3 * * *"', '  jobTemplate:', '    spec:', '      «image: fee:1»')
+  const steps = rows('steps:', '- step:', '    name: Deploy', '    trigger: manual', '    script:', '    - «./deploy.sh»', '- step:', '    name: Test', '    trigger: automatic', '    script:', '    - ./test.sh'), unit = rows('[Unit]', 'Description=Fee', 'ConditionPathExists=/opt/fee', '', '[Service]', '«ExecStart=/opt/fee/run»', 'Restart=always')
+  all([
+    ['application.properties', props, 'mail.enabled=true', 'mail.enabled=false', READ, AGAIN], ['application.properties', props, 'db.enabled=true', 'db.enabled=false', FINE, KEPT], ['application.properties', props, 'db.host=db1', 'db.host=db2', FINE, KEPT], ['cron.yaml', cron, 'suspend: false', 'suspend: true', READ, AGAIN], ['cron.yaml', cron, '"0 3', '"0 4', FINE, KEPT],
+    ['bitbucket-pipelines.yml', steps, 'trigger: manual', 'trigger: other', READ, AGAIN], ['bitbucket-pipelines.yml', steps, 'trigger: automatic', 'trigger: other', FINE, KEPT], ['fee.service', unit, 'ists=/opt/fee', 'ists=/opt/fee2', READ, AGAIN], ['fee.service', unit, 'Restart=always', 'Restart=no', FINE, KEPT], ['fee.service', unit, 'Description=Fee', 'Description=Fees', FINE, KEPT]
+  ])
+})
+
 test('a condition of the next entry, and a list that is called like a condition, decide nothing', () => {
   const alerts = rows('groups:', '- name: shop', '  rules:', '  - alert: HighError', '    expr: errors > 1', '    «for: 5m»', '  - alert: SlowApi', '    expr: latency > 2'), steps = rows('steps:', "  - if: ref == 'x'", '    «run: ./a.sh»', "  - if: ref == 'y'", '    run: ./b.sh')
   all([

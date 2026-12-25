@@ -107,6 +107,8 @@ function inBody(cells, heading, offset, add, loose, more) {
     const isHeld = k => isSingle(cells[0][1]) && !/(?:値|内容|values?)$/i.test(clean(heading.cells[k][1]))
     // Of 「接続情報」 nobody knows which part is the secret, and in a column of its own each value has its name beside it.
     inRow(cells, heading.topics.map((topic, k) => !k && isOther ? { levels: [0] } : places.includes(k) && !isOther && !first.isLogin && !isHeld(k) ? first : topic), offset, add, loose)
+    // The remark about a password may name the one before: 「旧: …」
+    const topic = heading.topics.find(isSecretTopic); if (cells.length === heading.cells.length) for (const [k, [at, cell]] of cells.entries()) if (!isSecretTopic(heading.topics[k]) && isTold(heading.cells[k][1]) && isFormer(cell)) inCell(topic, cell, offset + at, add, loose, { isBeside: true })
   }
   if (cells.some(([, cell]) => isTelling(cell))) alongRow(cells, heading, offset, add, loose, more)
 }

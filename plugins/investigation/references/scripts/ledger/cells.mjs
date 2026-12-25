@@ -54,7 +54,10 @@ const isVisitor = headed(/^(?:(?:ログイン|ユーザー?|利用者|会議|ミ
 // 「未設定」 and 「別途メール」 stand where a value would stand, and name nothing.
 export const isAbsent = headed(/^(?:未|別途|別紙|同上|同左|非公開|なし$|無し$|要確認|変更済|初期値の|後日)/)
 // Beside "ID" it is a password, and short numbers below it count. So is 「パス」, which means the path of a file elsewhere.
+// A list of secrets tells where each one lies. Then their names stand below "Secret": "| Secret | Stored in | Rotation |"
+const isKept = cell => /^(?:secrets?|tokens?|keys?|api keys?|credentials?|シークレット|トークン|(?:API)?\s?キー|秘密情報|認証情報)$/i.test(clean(cell)), isPlaceOf = cell => /\b(?:stored|location|where|place)\b|場所|保管|置き場/i.test(clean(cell))
 export const topicsOf = cells => {
+  if (cells.some(([, cell]) => isKept(cell)) && cells.some(([, cell]) => isPlaceOf(cell))) return cells.map(([, cell]) => isKept(cell) ? { levels: [1] } : topicOf(cell))
   const isCount = cells.some(([, cell]) => isFailing(cell)), isSomebody = cells.some(([, cell]) => isVisitor(cell)), isResult = !isSomebody || cells.some(([, cell]) => isCounted(cell))
   return cells.map(([, cell]) => isSomebody && clean(cell) === 'パス' ? { levels: [3] } : !isPass(cell) ? topicOf(cell) : isCount ? { levels: [0] } : { ...topicOf(cell), isPass: isResult })
 }

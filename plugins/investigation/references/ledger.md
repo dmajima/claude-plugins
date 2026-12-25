@@ -54,7 +54,7 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 | `assumed` | 置いた前提。依頼をどう読んだか。`["「会員」は、ログイン中の人とみなす"]` |
 | `diagram` `terms` | mermaid の図、用語の表 `[{ "term": "…", "meaning": "…" }]` |
 | `official` | 公式とみなす場所。`example.com`、`github.com/owner` |
-| `public` | 利用者に確かめた、外の読み手に見せてよい語。`["KX-2000", "support@example.com"]`。Web の依頼書と対外回答の下書きで、止まらなくなる。使った語は画面に出るので、利用者に伝える |
+| `public` | 利用者に確かめた、外の読み手に見せてよい語。`["KX-2000", "support@<貴社のドメイン>"]`。Web の依頼書と対外回答の下書きで、止まらなくなる。使った語は画面に出るので、利用者に伝える |
 | `matrix` | 比較表。[compare](types/compare.md) で使う |
 
 ### evidence（根拠）
@@ -119,7 +119,7 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
   |---|---|
   | コメントと空白だけ | 引き継ぐ |
   | 行が、別の名前のものの中に移った。関数、見出し、項目の名前を変えた | やり直し |
-  | 囲む条件か、関数の引数。設定では、隣に書いた条件（例: `if:`、`when:`、`enabled`、Apache の `RewriteCond`） | やり直し |
+  | 囲む条件か、関数の引数。設定では、隣に書いた条件（例: `if:`、`when:`、`enabled`、`suspend`、Apache の `RewriteCond`、systemd の `ConditionPathExists=`） | やり直し |
   | 名前で区別できないもの（次の項目）の中身 | やり直し |
   | 同じ所にある、同じ行の数 | 同じ数なら、順番どおりに引き継ぐ。増えたか、減って分類が食い違えば、やり直し |
   | 伏せた値か、長い行の示していない部分 | やり直し |
@@ -128,7 +128,8 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 - 項目の名前とみなすのは、決まった語で終わるキーと属性（例: `name`、`id`、`path`、`host`、`jobName`）と、囲みの始まりの語（例: Apache の `<Directory "/a">` の `"/a"`）。名前で区別できないものは、中身が同じ間だけ同じものとみなす。40 行を超えるものと、13 行以上のタグは、ほかの塊にない 1 行で見分ける。中身まで同じものがほかにあれば、それを囲む塊の中身でも見分ける
   - 名前のない項目、同じ名前で並んでいる項目（例: しきい値だけが違う 2 つの `- alert: HighLatency`）
   - 書き出しの行が同じで並んでいる塊と文（例: Terraform の 2 つの `ingress {`、`add(Fee.builder()` で始まる 2 つの文）
-- 次のものでは、別のものへの入れ替わりに気づけない: コメントだけで区切った設定（例: `# 週次` の下の `uses=mailer`）、見た目の `class` だけで分けた HTML、名前のない SQL のブロック（`DO $$`）、名前のない塊が 1 つだけのときの、中身の入れ替わり
+- 次のものでは、別のものへの入れ替わりに気づけない: コメントだけで区切った設定（例: `# 週次` の下の `uses=mailer`）、見た目の `class` だけで分けた HTML、名前のない SQL のブロック（`DO $$`）、空行だけで区切った記録（例: LDIF、`.po`）、名前のない塊が 1 つだけのときの、中身の入れ替わり
+- 次の変化は、仕分けでは見ない: 表の列の見出し、Terraform と、PHP や JavaScript で書いた設定の `enabled`、Jenkinsfile の `when { }`、IIS の `<conditions>`。これらに頼る分類は、その行を引用しておくと、変わったときに引用のほうで分かる
 
 ### reviews、gaps、next
 
