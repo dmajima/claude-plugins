@@ -1,5 +1,5 @@
 // What stands in the cells of a table: the name of a column or of a row, and the words that may be values.
-import { aspect, isNoted, isSecret, isWhere, keyword, looksMade, plainly, secrecy } from './secrets.mjs'
+import { aspect, isNoted, isSaidInstead, isSecret, isWhere, keyword, looksMade, plainly, secrecy } from './secrets.mjs'
 
 // A longer cell is a text, or one value without a blank.
 const LONG = 300
@@ -138,7 +138,7 @@ const isSaid = value => !looksMade(value) && /[()|]|\\[bBdDsSwWnrt.+*?()[\]{}\/]
 // `isBeside`: the name stands before the value in the same row, and not above it.
 function isValue({ value, name, after, isRemark }, { level, isPass }, loose, { isBeside, isList, isNames }) {
   // "ID: app01" or a date beside the password
-  if (!level || identity.test(name ?? '') || isDate(value) || (isPass && /^(?:\d{1,5}|ok|clean|done|ng|pass(?:ed)?|success|fail(?:ed)?|skipped|blocked|n\/a)$/i.test(value))) return false
+  if (!level || isSaidInstead(value) || identity.test(name ?? '') || isDate(value) || (isPass && /^(?:\d{1,5}|ok|clean|done|ng|pass(?:ed)?|success|fail(?:ed)?|skipped|blocked|n\/a)$/i.test(value))) return false
   // "userPassword (camel case)" names something. A note in Japanese, a footnote and "(temporary)" say something about a value.
   const isTelling = /^[!-~ ]+$/.test(after) && !/^(?:\[\d{1,2}\]|[\\*]+\d*|\((?:temp(?:orary)?|tmp|initial|default|old|new|exp(?:ires?|iry)?|until|shared|common|current|test|prod(?:uction)?|staging|dev)\b.*\))$/i.test(after)
   const isUnsure = isRemark || !isNoted(after) || (isBeside && (isList || isTelling) && isIdentifier(value)), most = isUnsure ? 1 : level

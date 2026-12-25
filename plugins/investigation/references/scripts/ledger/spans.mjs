@@ -23,7 +23,7 @@ const beside = [
   // password = isDev ? '…' : '', and the pair of Kotlin: mapOf("password" to "…")
   rule(NAME + R`\s*[:=]\s*[^\n"'\x60;]{0,80}\?\s*` + QUOTED), rule(R`(?<=Of\([^\n]{0,400})["'](?<name>[\w.-]{1,200})["']\s+to\s+` + QUOTED),
   // The rows of a table of settings: ('smtp.password', '…'), SET value = '…' WHERE key = 'smtp.password', and in Terraform the name some lines above the value
-  /^[ \t]*(?:INSERT\b[^\n]{0,300}?\bVALUES\b[ \t]*)?\([ \t]*(?:(?:\d+|NULL|N?'[^'\r\n]{0,60}')[ \t]*,[ \t]*){0,4}?N?'(?<name>[\w-]{1,60}[._-](?:password|passwd|pwd|pass|passphrase|secret|token|(?:api|access|private)[_.-]?key))'[ \t]*,[ \t]*N?'(?<value>(?:[^'\\\r\n]|''|\\.){1,200})(?=')/dgim, /\bSET\s+(?:(?:[\w."`[\]]{1,60}\s*=\s*(?:N?'(?:[^'\\\r\n]|''|\\.){0,200}'|[^,'";\r\n]{1,80})\s*,\s*){0,6}?[\w."`[\]]{0,40}(?:val|content|param|text|data)[\w."`[\]]{0,20}|[\w."`[\]]{1,60}(?=\s*=\s*N?'(?:[^'\\\r\n]|''|\\.){1,200}'\s*WHERE\b))\s*=\s*N?'(?<value>(?:[^'\\\r\n]|''|\\.){1,200})'[^;]{0,300}?\bWHERE\b[^;]{0,200}?=\s*N?'(?<name>[\w.-]{1,100})'/dgi,
+  /^[ \t]*(?:INSERT\b[^\n]{0,300}?\bVALUES\b[ \t]*)?\([ \t]*(?:(?:\d+|NULL|N?'(?!(?:[a-z]{2}(?:[-_][a-z]{2})?|labels?|messages?|captions?|text|i18n|l10n|lang\w*|locale)')[^'\r\n]{0,60}')[ \t]*,[ \t]*){0,4}?N?'(?<name>[\w-]{1,60}[._-](?:password|passwd|pwd|pass|passphrase|secret|token|(?:api|access|private)[_.-]?key))'[ \t]*,[ \t]*N?'(?!(?:passwor[dt]|kennwort|mot de passe|contrase(?:n|ñ)a|senha|parola|has(?:l|ł)o|wachtwoord|l(?:o|ö)senord|(?:insert|creat|updat|delet|modifi|chang|rotat|view)ed?)')(?<value>(?:[^'\\\r\n]|''|\\.){1,200})(?=')/dgim,
   /(?<![\w-])name\s*=\s*"(?<name>[\w./-]{1,200})"[ \t]*\r?\n(?:[ \t]*(?!name\b|value\b)\w+[ \t]*=[^\n]{0,200}\n){0,4}?[ \t]*value\s*=\s*"(?<value>[^"\r\n]+)(?=")/dg,
   // sessionSecret: z.string().min(16).default('…')
   rule(NAME + R`\s*:\s*[A-Za-z_$][\w$]{0,30}\.[\w$]{1,30}\([^\n]{0,160}?\.default\(\s*` + QUOTED),
@@ -103,7 +103,7 @@ const phrase = (source, flags = 'dgim') => Object.assign(rule(source, flags), { 
 // 「旧パスワード（passwordOld）」, 「パスワード（txtPassword1）を入力」, 「パスワード（SCR-006）の画面」: the name of a field, the number of a screen or of a ticket
 const isField = value => /^(?:txt|lbl|btn|chk|ddl|hdn|pnl|frm|fld|inp|tb|cmb)[A-Z_]\w*$|^(?:password|passwd|pwd|pass|pw)_?[12]$/.test(value) || /^(?:[A-Z]{2,6}-(?!20\d\d$)\d{2,6}|[A-Z]\d{3,5}(?:-\d{1,2})?|(?:(?:PR|MR)?#|No\.?\s?)\d+)$/.test(value) || (/^[a-z][A-Za-z_]*\d?$/.test(value) && (parts => parts.length > 1 && parts.some(part => /^(?:pass(?:word|wd|phrase|code)?|pwd|pw|secret|token|key)$/i.test(part)))(value.replace(/\d$/, '').split(/_+|(?<=[a-z])(?=[A-Z])/)))
 // Beside a user there may stand a ticket, a machine, a commit, a job and a product as well: SHOP-2207, WIN-7QK2M9, 3f9c2ab, e2e-shard-2, iPhone16Pro
-const isThing = value => /^(?:[A-Z][A-Z\d]{1,11}(?:-[A-Z\d]{2,12}){1,3}|(?:PR|MR|GH|No\.?)?#\d+|\d{4}-\d\d-\d\d\S*|ext\.?\d+)$/.test(value) || (/^(?:[0-9a-f]{7}|[0-9a-f]{40})$/.test(value) && /\d[a-f]+\d|[a-f]\d+[a-f]/.test(value)) || /^(?:iphone|ipad|pixel|galaxy|windows|android|ios|macos|chrome|firefox|safari|python|oracle|postgres(?:ql)?|mysql|ubuntu|centos|rhel|debian)[\w.-]*$/i.test(value)
+const isThing = value => /^(?:[A-Z]{2,12}(?:-[A-Z\d]{2,12}){1,3}|[A-Z][A-Z\d]{1,11}(?:-\d{1,8}){1,3}|[A-Z]{2,5}\d{6,10}|[A-Z]-\d{6,8}-\d{1,4}|(?:PR|MR|GH|No\.?)?#\d+|\d{4}-\d\d-\d\d\S*|ext\.?\d+)$/.test(value) || (/^(?:[0-9a-f]{7}|[0-9a-f]{40})$/.test(value) && /\d[a-f]+\d|[a-f]\d+[a-f]/.test(value)) || /^(?:iphone|ipad|pixel|galaxy|windows|android|ios|macos|chrome|firefox|safari|python|oracle|postgres(?:ql)?|mysql|ubuntu|centos|rhel|debian)(?!\w*(?:19|20)\d\d$)(?!\d{3}$)[\w.-]*$/i.test(value)
   || (/^[a-z\d._-]+$/.test(value) && /(?:^|[-_.])(?:e2e|unit|integration|lint|build|tests?|checks?|deploy|jobs?\d*|shard|stage|step|node\d*|daily|weekly|monthly|nightly|batch|cron|worker|v\d[\w.]*|rc\.?\d*|beta|alpha|linux|windows|macos|ubuntu|x64|x86|arm64|amd64)(?=[-_.]|$)/.test(value))
 // "…;Password=" + password + ";…": here the quotation mark ends a text, and what follows belongs to the program.
 const isJoined = (text, from, value) => {
@@ -129,6 +129,8 @@ const certain = [...pointed.slice(0, -1),
   phrase(R`^[ \t\u3000>]*[■●◆○〇◎※★☆▼▲□◇・][ \t\u3000]*(?<name>[^\s\x00-\x7f]{0,8}(?:パスワード|ＰＷ|PWD?|PASS(?:WORD)?|[Pp]assword))(?:[（(][^（）()\r\n]{1,20}[）)])?[ \t\u3000]+(?<value>(?!<|&lt;)[!-~]{4,200})[ \t\u3000]*$`, 'dgm'),
   // 「- パスワード …」 In a document a word there may be the name of a field, and "#123" is a ticket.
   phrase(R`^[ \t\u3000]*${POINT}{1,3}` + NAMED + R`[ \t\u3000]+${OPEN}(?<value>(?=[!-~]*\d)(?!<|&lt;|#\d+(?!\S))` + ALONE, 'dgm'), ...EITHER.flatMap(name => [rule(name + R`(?:は|が)[、,]?${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${WRAP}${ENDS})`, 'dgim'), phrase(name + R`(?:は|が)[、,]?${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}${LOOSE})`), phrase(name + R`を${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${WRAP}(?:(?:に|へ)${GAP}(?:変|更新|再?設定|リセット|戻|差し替え|置き換え|しま|した|して|する)|と${GAP}(?:変更|更新|再?設定|しま|した|する)))`), phrase(name + R`(?:に|には|として)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}を?(?:設定|使|入力|指定|登録|ご?利用|入れ|セット|記入))`), phrase(name + R`(?:は|が|を)?${GAP}[「『](?<value>[!-~]{4,200}?)(?=[」』](?!\s*(?:の(?:よう|形|列|欄|項目)|など|といった|という|列|欄|項目|テーブル|カラム|キー|フィールド|画面|ボタン|メニュー)))`)]), ...EITHER.flatMap(name => [phrase(name + FIELD + R`に${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}(?:と|を)?${GAP}(?:入力|記入|入れ))`), rule(name + R`(?:は|も)?(?:とも|共)に?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}(?:です|でした|$|[。、]))`, 'dgim'), phrase(name + R`(?:を|が|は)${GAP}${OPEN}[!-~]{4,200}?${FROM}(?<value>[!-~]{4,200}?)${INTO}`), phrase(name + R`(?:を|が|は)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${FROM}[!-~]{4,200}?${INTO})`)]), rule(SPOKEN + R`${GAP}(?<value>[!-~]{4,200}?)(?=${GAP}(?:で(?:ログイン|サインイン|入|接続)|を入力))`), rule(SPOKEN + R`${GAP}["'](?<value>(?![)\],.;])[!-~]{4,200}?)(?=["'])`), rule(SPOKEN + R`${GAP}\x60(?<value>[^\s\x60._()\x80-\uffff]{4,200})(?=\x60)`)]
+// 「パスワードは … で、2019 年から変わっていない」
+const going = EITHER.map(name => rule(name + R`(?:は|が)[、,]?${WRAP}${OPEN}(?<value>(?=[!-~]*\d)(?=[!-~]*[A-Za-z])[!-~]{6,200}?)(?=${CLOSE}${NOTE}${GAP}で[、,])`))
 const likely = [...EITHER.map(name => rule(name + R`(?:は|が|を)[、,]?${WRAP}${OPEN}(?<value>[!-~]{6,200}?)(?=["'\x60]?(?:\s|$|[^!-~]))`)), rule(SPOKEN + R`(?:は|が|を|には|として|について(?:は|も)?|[ \t\u3000]{1,2}[-–—][ \t\u3000]|${GAP}(?:[-=]>|→|⇒|[（(](?:[^（）()\x00-\x7f]{1,12}(?:は|[:：]))?))?[）)＞】』」]{0,2}(?:[、/／]|,(?![^\s,]{0,200},))?${GAP}${OPEN}(?![|<;,:=])(?<value>[^\s"'\x60\x80-\uffff]{6,200})`), rule(VERBLESS + R`(?:'s|[^\S\r\n]{1,4}[-–—]|${GAP}(?:は|が|を|には|として|について(?:は|も)?|->|→|⇒))[、,]?${GAP}${OPEN}(?<value>[^\s"'\x60,;()<>]{6,200})`)]
 // The same in English. Below a name at the end of a line the first row of a table may stand: id|name|password
 // "Your temporary password is …", where a digit in the word tells it from "required", and "New password for the staging login: …" up to the end of the line
@@ -145,7 +147,7 @@ const former = [SPOKEN, LATIN].map(name => rule(name + R`${GAP}[:：]${GAP}${OPE
 // 「PW：… ／ …」, 「パスワード：… または …」
 const another = [SPOKEN, LATIN.replace(R`[^\s\x00-\x7f]{0,6}`, R`[^\s\x00-\x7f／・＆、，：]{0,6}`)].map(name => phrase(R`(?<![/／・と&＆、,])` + name + R`${GAP}[:：]${GAP}${OPEN}[!-~]{4,200}?${CLOSE}${NOTE}(?:${GAP}[／、]${GAP}|[ \t\u3000]{1,4}\/[ \t\u3000]{1,4}|[ \t]?\u3000[ \t\u3000]{0,3}|[ \t]{2,4}|${GAP}(?:または|もしくは|又は|あるいは)${GAP})${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}(?:$|[^!-~\s:：=]))`))
 // 「パスワード → …」, 「DB_PASSWORD（値: …）」, 「パスワード（…）でログイン」, 「パスワード[…]」
-const given = [phrase(R`^[\s・■●◆○◇□※*>-]*[^\s\x00-\x7f]{0,8}?` + SPOKEN + R`${GAP}(?:→|⇒|[-=]>)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}(?!\()${NOTE}\s*$)`), ...EITHER.map(name => rule(name + R`[（(]${GAP}(?:(?:初期|設定)?値|value)${GAP}[:：=は]?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}[）)])`)), near(SPOKEN + R`[（(](?<value>[!-~]{4,200}?)(?=[）)]${GAP}(?:で|を(?:使|ご?利用|入力)))`), near(SPOKEN + R`[\[［](?<value>[!-~]{4,200}?)(?=[\]］])`),
+const given = [phrase(R`^[\s・■●◆○◇□※*>-]*[^\s\x00-\x7f]{0,8}?` + SPOKEN + R`${GAP}(?:→|⇒|[-=]>)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}(?!\()${NOTE}\s*$)`), ...EITHER.map(name => rule(name + R`[（(]${GAP}(?:(?:初期|設定)?値|value)${GAP}[:：=は]?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}[）)])`)), near(SPOKEN + R`[（(](?<value>[!-~]{4,200}?)(?=[）)]${GAP}を入力)`), Object.assign(near(SPOKEN + R`[（(](?<value>[!-~]{4,200}?)(?=[）)]${GAP}(?:で|を(?:使|ご?利用)))`), { isUsed: true }), near(SPOKEN + R`[\[［](?<value>[!-~]{4,200}?)(?=[\]］])`),
   // 「旧パスワード（…）は無効にする」, and without such a word only a value with a digit: 「パスワード（…）が残っている」
   near(R`(?:旧|古い|以前の|前の|元の|新しい|新|現在の|今の)` + SPOKEN + R`[（(](?<value>[!-~]{4,200}?)(?=[）)])`), near(SPOKEN + R`[（(](?<value>(?=[!-~]*\d)(?=[!-~]*[A-Za-z])[!-~]{6,200}?)(?=[）)](?:は|が|の(?!列|欄|項目)|に|も|を|と))`)]
 // "Use … as the password", and in quotation marks any word
@@ -156,7 +158,7 @@ const handed = /\b(?:use|using|enter|type)\s+["'`]?(?<value>[^\s"'`,;()<>]{6,200
 // Log in as `admin` / `…`  Behind the name of a user any word is the password. Two other names may be two classes, so there it has to look generated.
 const ENTER = R`(?:\b(?:log(?:ged)?\s?[io]n|sign(?:ed)?\s?in|logon)\b|ログイン|サインイン)(?:[\s:：は]|as|with|using|user|id|情報|名|には|用)*`
 // Somebody else, or one of several servers, jobs and versions: "admin / web01". "admin123" and "Sakura01" are passwords.
-const OTHER = R`(?:(?:admin(?:istrator)?|root|user|demo|test|guest|sample|operator|editor|viewer|reader|writer|manager|member|staff)(?:[-_]?\d{1,2}|_[a-z]\w{0,20}|s)?|(?:web|www|db|app|ap|api|srv|svr|sv|server|host|node|vm|pc|nas|fs|gw|lb|fw|sw|rt|ns|dns|mx|mail|ftp|sftp|proxy|cache|redis|mysql|batch|job|worker|master|slave|primary|replica|shard|group|grp|team|usr|adm|dev|stg|staging|prod|prd|qa|uat|ci|bot|svc|service|site|shop|store|client|tenant|account|kiosk|case|step|phase|page|item|num|ver|version|rev|build|release|sprint|line|room|floor|tel|ext|port|slot|disk|eth|vlan|zone|area|rack|unit|part|chapter|sheet|table|col|row|key|tab|fig|windows|win|ios|es)[-_]?\d{1,4}|[\w.+-]+@[\w-]+\.[\w.-]+)`
+const OTHER = R`(?:(?:admin(?:istrator)?|root|user|demo|test|guest|sample|operator|editor|viewer|reader|writer|manager|member|staff)(?:[-_]?\d{1,2}|_[a-z]\w{0,20}|s)?|(?:[a-z\d]{2,8}-){0,2}(?:web|www|db|app|ap|api|srv|svr|sv|server|host|node|vm|pc|nas|fs|gw|lb|fw|sw|rt|ns|dns|mx|mail|ftp|sftp|proxy|cache|redis|mysql|batch|bat|job|worker|master|slave|primary|replica|shard|group|grp|team|usr|adm|dev|stg|staging|prod|prd|qa|uat|ci|bot|svc|service|site|shop|store|client|tenant|account|kiosk|case|step|phase|page|item|num|ver|version|rev|build|release|sprint|line|room|floor|tel|ext|port|slot|disk|eth|vlan|zone|area|rack|unit|part|chapter|sheet|table|col|row|key|tab|fig|windows|win|ios|es)[-_]?(?:\d{1,3}|0\d{3})|[\w.+-]+@[\w-]+\.[\w.-]+)`
 const login = [[rule(ENTER + R`(["'\x60])(?:\w{0,20}(?:admin|user|demo|test|guest|sample)\w{0,20}|root|[\w.+-]+@[\w.-]+)\1\s*[/／、,]\s*\1(?!(?:${OTHER}|\w*(?:pw|pass|password|name|id|mail))\1)(?<value>[!-~]{3,200}?)(?=\1)`), 3], [rule(ENTER + R`(["'\x60])[\w.@+-]{1,100}\1\s*(?:[/／、,と]|and)\s*\1(?<value>[!-~]{3,200}?)(?=\1)`), 1]]
 // Whoever such a word names, the next word is the password, unless it names somebody as well: "app01 / …"
 const SOMEBODY = R`(?:admin\w*|root|user\w*|demo\w*|test\w*|guest\w*|sample\w*|[a-z]{2,12}[-_]?\d{1,4}|[\w.+-]+@[\w.-]+)`, SECRETLY = R`["'\x60」]?${GAP}[/／]${GAP}["'\x60「]?(?!(?:${OTHER}|\w*(?:pw|pass|password|name|id|mail))(?![\w.-]))(?<value>[^\s/"'\x60,;()<>\x80-\uffff]{4,200})`
@@ -325,7 +327,8 @@ const leadsOf = head => ({
 export function findSpans(whole, { path = '', people = false, known = [], notes = false, tied = false, head, subject = false } = {}) {
   // The blanks of a page. Every other sign stays where it was.
   // Full-width letters and digits are read like the others.
-  const text = whole.replace(/&(?:nbsp|emsp|ensp|thinsp|#160|#xa0|#12288|#x3000);/gi, sign => ' '.repeat(sign.length)).replace(/(?<![０-９Ａ-Ｚａ-ｚ])ＰＷ(?![０-９Ａ-Ｚａ-ｚ])|[０-９Ａ-Ｚａ-ｚ]/g, sign => sign === 'ＰＷ' ? sign : String.fromCharCode(sign.charCodeAt(0) - 0xfee0))
+  // In reStructuredText two backticks stand for one.
+  const text = whole.replace(/&(?:nbsp|emsp|ensp|thinsp|#160|#xa0|#12288|#x3000);/gi, sign => ' '.repeat(sign.length)).replace(/(?<!`)``(?!`)([^`\n]{1,300})``(?!`)/g, (_, inner) => ' `' + inner + '` ').replace(/(?<![０-９Ａ-Ｚａ-ｚ])ＰＷ(?![０-９Ａ-Ｚａ-ｚ])|[０-９Ａ-Ｚａ-ｚ]/g, sign => sign === 'ＰＷ' ? sign : String.fromCharCode(sign.charCodeAt(0) - 0xfee0))
   const found = [], kind = notes || people ? 'open' : kindOf(path, text), isTalk = !['code', 'data', 'captions'].includes(kind), loose = people ? 'log' : { code: 'code', prose: 'code', open: 'code', captions: 'captions', data: 'data' }[kind]
   const add = (start, value) => { const kept = closed(value); if (kept) found.push([start, start + kept.length]) }
   // The words behind the scope of a commit: "password: allow symbols"
@@ -348,7 +351,7 @@ export function findSpans(whole, { path = '', people = false, known = [], notes 
         if (named && /^[0-9a-f]{7,40}$/.test(value) && /\n/.test(part.slice(named[1], from)) && /(?:^|\n)[ \t*|\\/_]*[0-9a-f]{7,40}[ \t][^\n]*$|\bgit[ \t][^\n]*$/.test(part.slice(Math.max(0, named[0] - 300), named[0]))) continue
         // A line of settings holds the value itself, however it looks.
         if (value[0] === '|' || (soft && isWhere(value)) || isJoined(part, from, value)) continue
-        if (one.isLoose && (isPlace(value) || topic.test(value) || (one.isNear && isField(value)) || (one.isAside && isThing(value)))) continue
+        if (one.isLoose && (isPlace(value) || topic.test(value) || (one.isNear && isField(value) && !(one.isUsed && /\d$/.test(value))) || (one.isAside && isThing(value)))) continue
         // getSecret("shop-db-password") tells where the secret lies.
         if (groups.callee !== undefined && !turning.test(groups.callee)) continue
         // "the Secret `shop-db`" of Kubernetes is the name of a place. "Secret": "…" in a file of settings is the value.
@@ -366,7 +369,7 @@ export function findSpans(whole, { path = '', people = false, known = [], notes 
       }
     }
   }
-  const japanese = (part, offset) => { run([...certain, ...given, ...exchanged, ...former, ...another], part, offset, { whole: true, isSaid: true }); run([...likely, ...replaced], part, offset, { most: 1 }) }
+  const japanese = (part, offset) => { run([...certain, ...going, ...given, ...exchanged, ...former, ...another], part, offset, { whole: true, isSaid: true }); run([...likely, ...replaced], part, offset, { most: 1 }) }
   const words = (part, offset) => { japanese(part, offset); run(inEnglish, part, offset, { whole: true, isSaid: true }); run([...perhaps, ...changed], part, offset, { most: 1 }); run([handed], part, offset, { level: 1 }); run([quotedAs], part, offset, { level: 3 }); pairs(part, offset) }
   const pairs = (part, offset) => { run(couple, part, offset, { level: 3, whole: true }); run([coupled], part, offset, { level: 1 }) }
   run(formats, text, 0, { level: 9 }); run(shapes, text, 0, { level: 1 }); run(typed, text, 0, { level: 3, soft: null, whole: true }); run(placed, text, 0, { level: 3, soft: null })
@@ -374,6 +377,7 @@ export function findSpans(whole, { path = '', people = false, known = [], notes 
   const leads = leadsOf(head), beyond = (lead, read) => { if (!lead) return read(text, add); const shift = lead.length + 1; return (read(lead + '\n' + text, (start, value) => { if (start >= shift) add(start - shift, value) }) ?? []).map(place => place.map(at => at - shift)) }
   const told = leads.insert || /\binsert\b/i.test(text) ? beyond(leads.insert, inInserts) : []
   if (leads.copy || /^COPY\s/im.test(text)) beyond(leads.copy, inCopies)
+  if (/\bset\b[^;]{0,4000}?\bwhere\b/i.test(text)) inUpdates(text, add)
   for (const [one, level] of login) run([one], text, 0, { level })
   if (!['code', 'data', 'captions'].includes(kind)) run(signedIn, text, 0, { level: 1 })
   // In a program the two stand in quotation marks. A page and a template hold words as well.
@@ -560,6 +564,18 @@ function inTuple(row, offset, add) {
   for (const [n, { 0: value, index }] of [...found.groups.values.matchAll(/"[^"]*"|'[^']*'|[\w.$-]+/g)].entries()) if (/^["']./.test(value) && isSecret(secrecy(names[n]), value.slice(1, -1), 'code')) add(offset + from + index + 1, value.slice(1, -1))
 }
 
+// UPDATE settings SET updated_by = '…', value = '…' WHERE name = 'smtp.password': the column that holds the setting, and without such a name the first one that is not kept by the program itself
+const updating = /\bSET\s(?<sets>(?:[^;']|'(?:[^'\\]|''|\\.){0,400}'(?!')){1,2000}?)\bWHERE\b(?<where>(?:[^;']|'(?:[^'\\]|''|\\.){0,400}'(?!')){1,600})/dgi
+const holding = /^(?:\w+_)?(?:v|val(?:ue)?s?|contents?|params?|text|data|atai|naiyo|settei)(?:_\w+)?$|(?:Value|Val|Content|Param)$/, keeping = /^(?:upd|ins|cre|reg|mod|del|last|valid)|(?:_|[a-z](?=[A-Z]))(?:by|at|on|date|time|user|status|flag|flg|version|ver|memo|notes?|remarks?|comments?|name|label|category|group|type|kind|sort|order|no|id|cd|code)$|^(?:status|version|memo|notes?|remarks?|comments?|name|label|category|type|kind|context|scope|env\w*)$/i
+function inUpdates(text, add) {
+  for (const { groups, indices } of text.matchAll(updating)) {
+    const names = [...groups.where.matchAll(/=\s*N?'([\w.-]{1,100})'/g)].map(([, name]) => name).filter(name => secrecy(name) > 1); if (!names.length) continue
+    const sets = [...groups.sets.matchAll(/([\w.\x80-\uffff]{1,60})["`\]]?\s*=\s*N?'((?:[^'\\]|''|\\.){1,400})'/dg)].map(found => ({ column: found[1].split('.').at(-1), value: found[2], at: found.indices[2][0] }))
+    const own = sets.find(({ column }) => holding.test(column)) ?? sets.find(({ column }) => !keeping.test(column) && !secrecy(column))
+    if (own && names.some(name => isSecret(secrecy(name), own.value, 'data'))) add(indices.groups.sets[0] + own.at, own.value)
+  }
+}
+
 // The value alone on the next line, also between "```"
 function belowPointer(rows, i, starts, add) {
   const [name, least] = pointing.map(([one, most]) => [one.exec(rows[i])?.groups.name, most]).find(([name]) => name) ?? []
@@ -577,7 +593,7 @@ function belowPointer(rows, i, starts, add) {
   // A line may have a name of its own, which tells what it holds: "LoginId=…" below [Auth]
   const put = (at, { groups: { value }, indices }, most) => {
     const title = /^[A-Za-z][A-Za-z_.-]{2,60}(?==[^=])/.exec(value)?.[0], start = starts[at] + indices.groups.value[0]
-    if (title && isWords(title, 1)) { const own = value.slice(title.length + 1); if (looksMade(own) && !hasOwnName(title + '=')) add(start + title.length + 1, own); return true }
+    if (title && isWords(title, 1)) { const own = value.slice(title.length + 1); if (looksMade(own) && !hasOwnName(title + '=') && !/(?:^|[_.-])(?:user(?:name)?|login|account|uid|id|e?-?mail|name|port|url|path)$/i.test(title)) add(start + title.length + 1, own); return true }
     if (!isSecret(Math.min(most, weighSaid(name, value)), value, most > 1 ? 'code' : undefined)) return false
     add(start, value); return true
   }
