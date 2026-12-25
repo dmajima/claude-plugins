@@ -1,7 +1,7 @@
 // Which names speak of a secret, and which values look like one. Unknown shapes remain, so nobody may claim that a text is clean.
 
 const set = words => new Set(words.split(' '))
-export const keyword = /pass|pwd|pw(?![a-z])|secret|token|key|cred|auth|sess|cookie|\bsid\b|パス[ \u3000]?ワード|パスフレーズ|パスコード|暗証番号|合言葉|ＰＷ|トークン|キー|シークレット|秘密鍵|ﾊﾟｽ|ﾄｰｸﾝ|ｷｰ|[Ｐｐ][ＡａＷｗ]/i
+export const keyword = /pass|pwd|pw(?![a-z])|(?<![\w/])p\/w(?![\w/])|secret|token|key|cred|auth|sess|cookie|\bsid\b|パス(?:[ \u3000]?ワ[ー－―‐-]ド|\s?[:：=＝])|パスフレーズ|パスコード|暗証番号|合言葉|ＰＷ|トークン|キー|シークレット|秘密鍵|ﾊﾟｽ|ﾄｰｸﾝ|ｷｰ|[Ｐｐ][ＡａＷｗ]/i
 // Full-width letters and half-width kana write the same names: ＰＷ, ﾊﾟｽﾜｰﾄﾞ, （ and ：
 export const plainly = text => /[^\x00-\x7f]/.test(text) ? text.normalize('NFKC') : text
 // Words at the end of a name that only say which one it is: DB_PASSWORD_PROD, tokenValue, password2.
@@ -47,12 +47,12 @@ export function secrecy(given) {
 // Names of algorithms, of character sets and of their sorting
 const technical = 'oauth\\d?|md5|sha-?\\d+|bcrypt(?:\\(\\d+\\))?|scrypt|argon2\\w*|pbkdf2|base64(?:url)?|hex|binary|utf-?(?:8|16|32)(?:mb[34])?(?:[-_]?\\w+)?|(?:id_)?(?:ed|x|curve)25519|ed448|secp\\d{3}[kr]1|(?:rsa|aes|ecdsa|hs|rs|es)-?\\d{3,4}(?:-[a-z]{3})?|latin-?1|(?:us-?)?ascii|iso-8859-\\d+|windows-\\d+|cp\\d+|shift[_-]?jis|euc-jp'
 // What stands where a value could stand: nothing, a variable, a type, a rule, or the place where the value is kept.
-const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\.{3}.*|(?:%[sdx@])+|x{3,}|<[^>]*>|\{\{?[^{}]*\}?\}`, String.raw`\$\{?[\w.:-]+\}?|\$[({].*|%\w+%|%\(\w+\)s|\{\d+\}|!(?:ref|sub|getatt|importvalue|join|select|split|findinmap|if|equals|and|or|not|base64|cidr|condition|transform|getazs|length|tojsonstring|vault|reference|include\w*|secret|env(?:_var)?|file|unsafe|binary|str|int|bool|float|null|input)\b.*|ENC\(.*|#\{[^}]*\}#?|__[A-Z][A-Z0-9_]*__`,
+const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\S*\*{3}\S*|\.{3}.*|(?:%[sdx@])+|x{3,}|<[^>]*>|\{\{?[^{}]*\}?\}`, String.raw`\$\{?[\w.:-]+\}?|\$[({].*|%\w+%|%\(\w+\)s|\{\d+\}|!(?:ref|sub|getatt|importvalue|join|select|split|findinmap|if|equals|and|or|not|base64|cidr|condition|transform|getazs|length|tojsonstring|vault|reference|include\w*|secret|env(?:_var)?|file|unsafe|binary|str|int|bool|float|null|input)\b.*|ENC\(.*|#\{[^}]*\}#?|__[A-Z][A-Z0-9_]*__`,
   // A call, and what a program has hidden already: [FILTERED], (hidden)
   String.raw`[\w.$:>-]+\(\)`,
   String.raw`[[(<]\s?(?:[a-z _-]{0,20}(?:filtered|redacted|hidden|masked|removed|omitted|secret|password|token|key|value|here|your|empty|none|unset|encrypted|sensitive|protected|private|credentials?)[a-z _-]{0,20})\s?[\])>]`,
   // The version of a package, a name defined elsewhere, and an alias of YAML
-  String.raw`[~^<>=]{0,2}\s?v?\d+(?:\.(?:\d+|x|\*)){1,3}(?:[-+](?:alpha|beta|rc|pre|next|canary|dev|snapshot)?[.-]?\d{0,8}(?:\.\d{1,8})*)?|(?:var|local|data|module|each|self|[a-z]+_[a-z_]+)(?:\.[a-z_][\w-]*|\[[^\]]*\])+|\*[a-z][a-z_-]*`,
+  String.raw`[~^<>=]{0,2}\s?v?\d+(?:\.(?:\d+|x|\*)){1,3}(?:[-+](?:alpha|beta|rc|pre|next|canary|dev|snapshot)?[.-]?\d{0,8}(?:\.\d{1,8})*)?|(?:var|local|data|module|each|self|[a-z]+_[a-z_]+|process\.env|import\.meta\.env|os\.environ|env|secrets|config|settings)(?:\.[a-z_][\w-]*|\[[^\]]*\])+|\*[a-z][a-z_-]*|(?:~|\.{1,2})[\\/]\S*`,
   'null|not null|nil|none|true|false|undefined|yes|no|on|off|empty|unset|required|optional|include|omit|same-origin|basic|bearer|digest|wrong|incorrect|correct|invalid|valid|expired|missing|hidden|masked|redacted|filtered|changed|unchanged|encrypted|hash(?:ed)?|inherit|read|write|todo|tbd|change[-_ ]?(?:me|it)|jwt|uuid(?:v\\d)?|ulid|guid|plain(?:text)?|' + technical + '|1password|keepassx?c?|lastpass|bitwarden|dashlane', String.raw`strings?|text|numbers?|integer|int|boolean|bool|object|array|date|uuid|bytes|blob|(?:n?var|n)?char(?:\(\d+\))?`,
   String.raw`(?:(?:required|nullable|sometimes|string|confirmed|bail|filled|current_password|(?:min|max|size|between|regex|same|different|unique|exists)(?::[^|]*)?)(?:\||$))+`,
   String.raw`(?:vault|env|file|op|ssm|secrets?|secretsmanager|keyvault|sops|arn):\S+|/(?:run|var|etc|mnt|opt|home|usr)/\S*`].join('|') + ')$', 'i')
@@ -106,6 +106,10 @@ export function isSecret(level, text, loose) {
 // What may stand behind a value in a Japanese text: a note, the end, or what became of it. Before any other word the text goes on about something else: "Keycloak で管理"
 export const isEnded = rest => /^\s*(?:$|[（）()【】［］\[\]「」『』〔〕、。，．,.;；:：※＊*#＃←→⇒✕×○◯●✓✔!！?？\/／|｜・-]|(?:変更|設定|発行|登録|確認)済|有効|無効|初期|仮|暫定|共通|要変更|固定|旧|新|現|本番|検証|開発|テスト|\d{4}[-/.年]|\d{1,2}[/月]|(?:or|and)\b|です|でした|だ(?:$|。|と)|である|(?:と|に)な[りっる]|(?:を|へ|に)(?:変更|更新|設定|統一|リセット|戻)|で(?:統一|お願い|ログイン|サインイン|入|接続)|と(?:伝え|連絡|しま))/.test(rest)
 
+// Below such a name, or behind "：", any note may follow: "… 毎月変更". Particles, and what is done with a password, show that the text goes on about something else. `isSigned`: 「パスワード：… を使用」 still gives the value.
+const isGoingOn = /^\s*(?:[ぁ-ん]|参照|連携|認証|管理(?!者)|格納|保管|保存|共有|経由|(?:利用|使用)(?!中)|ハッシュ|暗号|方式|形式|以[上下内]|文字|桁|権限|画面|必須|任意|不要|不可|生成|自動|発行|取得|入力|送信|受信|対応|同期|準拠|互換|コマンド|ファイル|コンソール|環境変数|キー)/
+export const isNoted = (rest, isSigned) => isEnded(rest) || !isGoingOn.test(rest) || (isSigned && /^\s?(?:を(?:使|ご?利用|入力)|など|で(?:$|[\r\n。、])|の(?:よう|まま|はず|予定)|らしい|かも|と同じ)/.test(rest))
+
 // Values that are known by their own shape, without any name beside them.
 export const formats = [
   // Without its last line, a key goes on as long as the lines look like one.
@@ -123,12 +127,17 @@ export const formats = [
 export const shapes = [/\b(?:Bearer|Basic)\s+(?=[\w+/=.~-]*[\d=])(?<value>[\w+/=.~-]{12,})/dgi, /\b(?<value>sk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,})/dg]
 // Passwords that are typed into a command, where no name stands beside them. Such a value ends with its quotation mark or with the word.
 // It may go on over several lines, each but the last one ending with "\", "^" or a backtick.
-export const typed = [/\b(?:curl|wget|https?|xh)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s(?:-u|--user)[ =]*(?<open>["'])?[^\s:"']+:(?!\/\/)(?<value>[^\s"']+)/dg, /\b(?:mysql|mysqldump|mysqladmin|mariadb)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-p(?!["']?\d{2,5}:\d)(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bsshpass(?:\s|[\\^`]\r?\n)+-p\s*(?<open>["'])?(?<value>[^\s"']+)/dg,
+export const typed = [
+  // mongo -p …, redis-cli -a …, ldapsearch -w …, zip -P …, schtasks /rp …, smbclient -U name%…, net user name …, sqlldr name/…
+  /\bmongo\w{0,10}\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-p\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bredis-cli\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-a\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bldap(?:search|modify|add|delete|passwd|whoami|compare)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-w\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:un)?zip\b[^\n]{0,200}?\s-P\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg,
+  /\bschtasks\b[^\n]{0,300}?\s\/rp\s+(?<open>["'])?(?<value>[^\s"'\/][^\s"']*)/dgi, /\bsmbclient\b[^\n]{0,200}?\s-U\s*["']?[\w.\\-]{1,60}%(?<value>[^\s"']+)/dg, /\bnet\s+user\s+["']?[\w.-]{1,60}["']?\s+(?<value>[^\s\/"'*]\S*)/dgi, /\b(?:sqlldr|expd?p?|impd?p?|rman|connect)\s+(?:userid=|target\s+)?["']?[\w.-]{1,60}\/(?<value>[^\s@"'\/]{1,200})(?=@|["']?\s+\w+=|["']?\s*(?:;|$))/dgim,/\b(?:curl|wget|https?|xh)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s(?:-u|--user)[ =]*(?<open>["'])?[^\s:"']+:(?!\/\/)(?<value>[^\s"']+)/dg, /\b(?:mysql|mysqldump|mysqladmin|mariadb)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-p(?!["']?\d{2,5}:\d)(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bsshpass(?:\s|[\\^`]\r?\n)+-p\s*(?<open>["'])?(?<value>[^\s"']+)/dg,
   /\b(?:docker|podman|az|oc)\s+login\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-p[ =]*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:sqlcmd|bcp|osql|isql)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s-P\s*(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:secrets?\s+(?:set|create|add|put)|put-parameter(?!(?:[\\^`]\r?\n|[^\n]){0,400}--type[ =]+["']?String)(?=(?:[\\^`]\r?\n|[^\n]){0,400}(?:SecureString|--name[ =]+["']?\S{0,200}(?:pass|pwd|secret|token|key|cred)))|add-generic-password)\b(?:[\\^`]\r?\n|[^\n]){0,300}?\s(?:--value|--body|--plaintext|-w)[ =]+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dg, /\bpsexec\b[^\n]{0,200}?\s-p\s+(?<open>["'])?(?<value>[^\s"'-][^\s"']*)/dgi, /\bexpect\b[^\n]{0,60}passw[^\n]{0,40}\r?\n\s*send\s+(?:--\s+)?(?<open>["'])(?<value>(?:(?!\\[rn])[^\s"'])+)/dgi, /\bnet\s+use\b[^\n]{0,200}?\\\\\S+\s+(?<value>[^\s/]\S*)(?=\s+\/user:)/dgi]
 // Others are followed by a sign that ends them. In an address the password may hold an "@" itself. In quotation marks it goes on to the same mark.
 const VALUE = String.raw`(?<q>["'])(?<value>(?:(?!\k<q>)[^\\\r\n]|\\.)+)`, BY = String.raw`\b(?:create|alter|grant|connect\s+to)\b[^\n;]{0,200}?\bidentified\s+(?:with\s+["']?\w+["']?\s+)?(?:by|as)\s+(?:values\s+)?`
 const TEXT = String.raw`(?:N?["'][^"'\r\n]*["']|[^,()"'\r\n]*)`
-export const placed = [/\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@"'<>]{0,200}:(?<value>(?:[^\s/"'<>]|'(?=[^\s/"']{1,100}@)){1,200})(?=@)/dgi, /\bsqlplus\b[^\n/]{0,100}?\s[\w.-]+\/(?<value>[^\s@"']+)(?=@)/dg, /\bjdbc:oracle:\w+:[^\s/:@"']+\/(?<value>[^\s@"']+)(?=@)/dg,
+export const placed = [
+  // What AWS keeps for others, and the first password of MySQL
+  /\bSecureString(?:["']?,?\s*["']?Value["']?\s*[:=]\s*["']?|[\s|]{2,200}Value[ \t]*\|[ \t]*|\t)(?<value>[^\s"',|]{4,4000})/dg, /\btemporary password is generated for \S{1,200}?: (?<value>\S{4,200})/dg, /\b331[ -][^\n]{0,200}\n[^\nA-Za-z]{0,20}PASS[ \t]+(?<value>\S{3,200})/dg,/\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@"'<>]{0,200}:(?<value>(?:[^\s/"'<>]|'(?=[^\s/"']{1,100}@)){1,200})(?=@)/dgi, /\bsqlplus\b[^\n/]{0,100}?\s[\w.-]+\/(?<value>[^\s@"']+)(?=@)/dg, /\bjdbc:oracle:\w+:[^\s/:@"']+\/(?<value>[^\s@"']+)(?=@)/dg,
   new RegExp(String.raw`\bConvertTo-SecureString\s+(?:-String\s+)?` + VALUE, 'dgi'), new RegExp(String.raw`(?:\b(?:PasswordAuthentication|HTTPBasicAuth|\w{0,40}Credentials?|auth\(\)(?:\.preemptive\(\))?\.basic)\s*|\bauth\s*=\s*)\(\s*${TEXT}\s*,\s*` + VALUE, 'dg'), /\becho\s+["']?[\w.-]+:(?<value>[^\s"']+)["']?\s*\|\s*(?:sudo\s+)?chpasswd/dg,
   new RegExp(BY + VALUE, 'dgim'), new RegExp(BY + String.raw`(?<value>[^\s"';,()]+)(?=\s*(?:[;)/"'\x60]|$)|\s+(?:account|default|temporary|profile|quota|password|container|replace|with|and|require|using)\b)`, 'dgim'),
   // By their place alone: connect(host, user, password), and a login of SQL Server

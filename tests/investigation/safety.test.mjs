@@ -320,6 +320,11 @@ describe('safety', { concurrency: 8 }, () => {
     put(t.dir, 'inputs/users.csv', 'id,name,password\n' + Array.from({ length: 600 }, (_, i) => row(i + 1)).join('\n') + '\n')
     await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'data', path: 'inputs/users.csv', lines: '501-502', expect: 'guest500', origin: 'operator', fact: 'f' }] })
     assert.equal(t.ledger().evidence[1].excerpt, '500,guest500,****\n501,guest501,****')
+    // In a text without blank lines the table may begin far below the top. The names may be Japanese, in the encoding of an old system.
+    const notes = Array.from({ length: 90 }, (_, i) => `note ${i + 1}`), rows = Array.from({ length: 600 }, (_, i) => row(i + 1).replaceAll(',', '\t')), sheet = names => [...notes, names, ...rows].join('\n') + '\n'
+    put(t.dir, 'inputs/users.txt', sheet('id\tname\tpassword')); put(t.dir, 'inputs/old.txt', Buffer.concat([Buffer.from(notes.join('\n') + '\nid\tname\t'), Buffer.from([0x83, 0x70, 0x83, 0x58, 0x83, 0x8f, 0x81, 0x5b, 0x83, 0x68]), Buffer.from('\n' + rows.join('\n') + '\n')]))
+    await t.add({ evidence: ['users', 'old'].map((name, i) => ({ id: `E${i + 3}`, kind: 'data', path: `inputs/${name}.txt`, lines: '591-592', expect: 'guest500', origin: 'operator', fact: 'f' })) })
+    assert.deepEqual(t.ledger().evidence.slice(2).map(e => e.excerpt), Array(2).fill('500\tguest500\t****\n501\tguest501\t****'))
   })
 
   test('personal data in statements and saved files is hidden', async () => {
