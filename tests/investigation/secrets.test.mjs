@@ -345,6 +345,7 @@ test('environment files are known by many names, and hide values that go over se
 })
 
 test('a name tells how much its value weighs', () => {
+  assert.deepEqual([j('Jh26DWJhd', '6p3Pw'), 'adminPw', 'db1_s3_pw', 'smtp2Pass'].map(secrecy), [0, 3, 3, 3])
   for (const name of ['password', 'DbPassword', 'dbpassword', 'DB_PASSWORD_PROD', 'password2', 'pwd', 'clientSecret', 'encryptionKey', 'secret_access_key', 'パスワード', '共有シークレット']) assert.equal(secrecy(name), 3, name)
   for (const name of ['token', 'authToken', 'apiKey', 'API-KEY', 'googleapikey', 'accessKey2', 'credentials', 'private_token', 'password_token', 'APIキー', 'アクセストークン']) assert.equal(secrecy(name), 2, name)
   for (const name of ['resetPassword', 'passwordSecret', 'existingSecret', 'invalid_token', 'sid', 'session_id', 'auth', 'PASS', 'user_session', 'api_session']) assert.equal(secrecy(name), 1, name)
