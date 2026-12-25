@@ -135,7 +135,7 @@ const harnessScripts = {
     processes: []
   },
   'references/scripts/screens/registry.mjs': {
-    imports: [],
+    imports: ['../project-files.mjs'],
     processes: []
   },
   'references/scripts/screens.mjs': {

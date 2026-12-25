@@ -23,8 +23,14 @@ const doc = id => 'specs/screens/' + id + '.md', mock = id => 'mocks/' + id + '.
 const preload = join(home, 'interfere.cjs')
 writeFileSync(preload, `'use strict'
 const fs = require('node:fs')
-const { FAIL_AT, OTHER_WRITER } = process.env
-const { renameSync, writeFileSync } = fs
+const { FAIL_AT, KEEP, OTHER_WRITER } = process.env
+const { renameSync, unlinkSync, writeFileSync } = fs
+let refused = 0
+fs.unlinkSync = path => {
+  const [name, times] = KEEP?.split('*') ?? []
+  if (KEEP && String(path).endsWith(name) && refused++ < Number(times ?? Infinity)) throw Object.assign(Error('simulated'), { code: 'EBUSY' })
+  return unlinkSync(path)
+}
 let writes = 0
 fs.renameSync = (from, to) => {
   if (String(FAIL_AT) === String(++writes)) throw Object.assign(Error('simulated'), { code: 'EACCES' })
@@ -54,8 +60,8 @@ async function registryRules(tools) {
     'system-designs/x.md', '', 'specs/' + 'x'.repeat(201) + '.md', undefined, 1]) assert.ok(!validSpec(bad), String(bad))
 
   const hash = '0'.repeat(64)
-  const mocked = { specSha256: hash, specBodySha256: hash, screenSha256: hash, screenBodySha256: hash, tokensSha256: null, layoutSha256: hash, htmlSha256: hash }
-  const shot = { htmlSha256: hash, pngSha256: hash, resources: [{ path: 'mocks/css/a.css', sha256: hash }] }
+  const mocked = { specSha256: hash, specBodySha256: hash, screenSha256: hash, screenBodySha256: hash, tokensSha256: null, layoutSha256: hash, htmlSha256: hash, valuesSha256: hash }
+  const shot = { htmlSha256: hash, pngSha256: hash, resources: [{ path: 'mocks/css/a.css', sha256: hash }], valuesSha256: hash }
   const entry = (id, more = {}) => ({ id, spec: 'specs/x.md', mock: null, capture: null, ...more })
   const registry = (...screens) => ({ version: 1, screens })
   for (const good of [registry(), registry(entry('A', { mock: mocked, capture: shot })), registry(entry('A', { capture: { ...shot, resources: null } })),
@@ -73,10 +79,15 @@ async function registryRules(tools) {
   assert.equal(renderRegistry(registry()), '{\n  "version": 1,\n  "screens": []\n}\n')
   assert.deepEqual(renderRegistry(registry(entry('A', { mock: mocked, capture: shot }), entry('B'))).split('\n').map(line => line.replace(/[0-9a-f]{64}/g, '…')), [
     '{', '  "version": 1,', '  "screens": [', '    {', '      "id": "A",', '      "spec": "specs/x.md",',
-    '      "mock": {"specSha256":"…","specBodySha256":"…","screenSha256":"…","screenBodySha256":"…","tokensSha256":null,"layoutSha256":"…","htmlSha256":"…"},',
-    '      "capture": {"htmlSha256":"…","pngSha256":"…","resources":[{"path":"mocks/css/a.css","sha256":"…"}]}', '    },',
+    '      "mock": {"specSha256":"…","specBodySha256":"…","screenSha256":"…","screenBodySha256":"…","tokensSha256":null,"layoutSha256":"…","htmlSha256":"…","valuesSha256":"…"},',
+    '      "capture": {"htmlSha256":"…","pngSha256":"…","resources":[{"path":"mocks/css/a.css","sha256":"…"}],"valuesSha256":"…"}', '    },',
     '    {', '      "id": "B",', '      "spec": "specs/x.md",', '      "mock": null,', '      "capture": null', '    }', '  ]', '}', ''])
   const without = (value, key) => Object.fromEntries(Object.entries(value).filter(([name]) => name !== key))
+  // A record gets the digest of its values when it is new. One that has a digest keeps it, so that no rewriting makes a
+  // record good that is not.
+  const [fresh] = parseRegistry(renderRegistry(registry(entry('A', { mock: without(mocked, 'valuesSha256'), capture: without(shot, 'valuesSha256') })))).screens
+  assert.deepEqual([fresh.mock.valuesSha256, fresh.capture.valuesSha256], [without(mocked, 'valuesSha256'), without(shot, 'valuesSha256')].map(values => sha256(JSON.stringify(values))))
+  assert.equal(parseRegistry(renderRegistry(registry(entry('A', { mock: mocked })))).screens[0].mock.valuesSha256, hash)
   for (const [bad, reason] of [
     ['', /JSON/], ['{', /JSON/], ['[]', /オブジェクトでない/], ['null', /オブジェクトでない/], ['{"version":1,"screens":[],"version":1}', /重複/],
     ['{"version":1,"screens":[{"id":"A","id":"B","spec":"specs/x.md","mock":null,"capture":null}]}', /重複/],
@@ -89,6 +100,7 @@ async function registryRules(tools) {
     [registry(entry('A', { mock: {} })), /mock にキー/], [registry(entry('A', { mock: undefined })), /mock/], [registry(entry('A', { mock: { ...mocked, more: hash } })), /知らないキー/],
     [registry(entry('A', { mock: { ...mocked, specSha256: null } })), /mock.specSha256/], [registry(entry('A', { mock: { ...mocked, htmlSha256: hash.slice(1) } })), /mock.htmlSha256/],
     [registry(entry('A', { mock: { ...mocked, tokensSha256: 'F'.repeat(64) } })), /mock.tokensSha256/],
+    [registry(entry('A', { mock: without(mocked, 'valuesSha256') })), /キー valuesSha256/], [registry(entry('A', { capture: { ...shot, valuesSha256: null } })), /capture.valuesSha256/],
     [registry(entry('A', { capture: { ...shot, pngSha256: null } })), /capture.pngSha256/], [registry(entry('A', { capture: without(shot, 'resources') })), /キー resources/],
     ...['css/a.css', 'mocks/../secret', 'mocks//a', 'mocks/a\\b', 'mocks/C:a', 'mocks/A.html', '/mocks/a', 'mocks/'].map(path =>
       [registry(entry('A', { capture: { ...shot, resources: [{ path, sha256: hash }] } })), /resources のパス/]),
@@ -119,8 +131,10 @@ async function sectionRules(tools) {
     assert.equal(changed, more.replace('a' + eol + 'b', 'c'))
     assert.deepEqual(findSection(changed, 'screens').body, ['', 'c', ''])
     assert.equal(outside(changed, 'screens'), text + (last ? '' : eol) + eol + '後' + eol)
-    // Taking the section away leaves the text that was there before it was added.
-    assert.equal(withSection(changed, 'screens', null), text + (last ? '' : eol) + '後' + eol)
+    // Taking the section away leaves the text that was there before it was added, and what follows it stays a paragraph.
+    assert.equal(withSection(changed, 'screens', null), text + (last ? '' : eol) + eol + '後' + eol)
+    assert.equal(withSection(changed, 'screens', null), outside(changed, 'screens'))
+    assert.equal(withSection(added, 'screens', null), text + (last ? '' : eol))
     assert.equal(withSection(text, 'screens', null), text)
   }
   // A formatter pads the cells, widens the delimiter row and moves the empty lines. The same table stays as it is
@@ -192,7 +206,9 @@ async function workbench(tools) {
   const registry = change => {
     const screens = [S1, S2].map(id => ({ id, spec: 'specs/login-screen.md', mock: null, capture: null }))
     change?.(Object.fromEntries(screens.map(entry => [entry.id, entry])), screens)
-    project.put(files.registry, JSON.stringify({ version: 1, screens }))
+    const sealed = values => values && { ...values, valuesSha256: values.valuesSha256 ?? sha256(JSON.stringify({ ...values,
+      ...(values.resources && { resources: values.resources.toSorted((a, b) => a.path < b.path ? -1 : 1) }) })) }
+    project.put(files.registry, JSON.stringify({ version: 1, screens: screens.map(({ mock, capture, ...entry }) => ({ ...entry, mock: sealed(mock), capture: sealed(capture) })) }))
   }
   const cells = (id, htmlCell = `[${id}.html](../../../${mock(id)})`, pngCell = '未撮影') =>
     `| ${id} | [specs/login-screen.md](../specs/login-screen.md) | [${id}.md](../../../${doc(id)}) | ${htmlCell} | ${pngCell} |`
@@ -328,6 +344,15 @@ async function inspectionRules(tools) {
   })
   project.remove('mocks/css/base.css')
   registry(screens => { screens[S1].mock = recorded(S1); screens[S1].capture = shot(S1); screens[S2].mock = recorded(S2) })
+  // Values that were never recorded together say nothing, although each of them fits the files that are there now.
+  const [mocked, taken] = [recorded(S1), shot(S1)]
+  registry(screens => { screens[S1].mock = { ...mocked, valuesSha256: sha256(JSON.stringify({ ...mocked, htmlSha256: 'a'.repeat(64) })) }
+    screens[S1].capture = { ...taken, valuesSha256: sha256(JSON.stringify({ ...taken, pngSha256: 'a'.repeat(64) })) }; screens[S2].mock = recorded(S2) })
+  assert.deepEqual([read(S1), read(S2), look().ok], [['未照合', 'mock-unverified', 'capture-unverified'], calm, true])
+  for (const { message } of look().screens[0].findings) assert.match(message, /未照合（記録の値の組み合わせが、記録したときのものでない/)
+  during(mock(S1), null, () => assert.ok(read(S1).includes('mock-lost')))
+  during(image(S1), null, () => assert.ok(read(S1).includes('capture-lost')))
+  registry(screens => { screens[S1].mock = recorded(S1); screens[S1].capture = shot(S1); screens[S2].mock = recorded(S2) })
   // The candidates for a repair: the same content under another name, or the files that are not registered.
   during(doc(S1), null, () => {
     project.put(doc('S009_other'), 'x')
@@ -436,8 +461,13 @@ async function inspectionRules(tools) {
     [undefined, 'sources: [mocks/S001_login.html]', true], [undefined, 'sources: [src/**]', false], [undefined, 'sources: []', false]
   ]) during(login, status ? header(status, sources) : header('x', sources).replace('status: x\n', ''), () => assert.deepEqual(errors(), bad ? ['sources-design-only'] : [], sources))
 
+  // For a whole project a long list is cut, and says so.
+  const { describe, summary } = await load(tools, 'screens/inspect.mjs')
+  const paths = Array.from({ length: 25 }, (_, i) => 'p' + i), item = { code: 'x', paths, message: 'm', next: 'n' }
+  assert.deepEqual(summary({ managed: true, ok: true, errors: [{ ...item, screen: null, screens: paths }], notes: [item, { ...item, paths: ['p'] }], screens: [] }), { managed: true, ok: true, states: {}, screens: [],
+    errors: [{ code: 'x', screen: null, paths: paths.slice(0, 10), screens: paths.slice(0, 10), message: 'm（ほか 15 件）', next: 'n' }],
+    notes: [{ code: 'x', paths: paths.slice(0, 10), message: 'm（ほか 15 件）', next: 'n' }, { code: 'x', paths: ['p'], message: 'm', next: 'n' }] })
   // A target that is written in code points is named as it is written, and lines for a person hold no controls.
-  const { describe } = await load(tools, 'screens/inspect.mjs')
   during(doc(S1), page(S1) + '[x](%1b%5b31m%20%E6%8C%87%E7%A4%BA.md)\n', () => {
     const { paths } = look().screens[0].findings.find(item => item.code === 'link-dangling')
     assert.deepEqual(paths, [doc(S1), 'specs/screens/%1b%5b31m%20%E6%8C%87%E7%A4%BA.md'])
@@ -669,6 +699,9 @@ function commandRules() {
     for (const path of paths) project.put(path, project.load(path).replace(/\r?\n/g, '\r\n'))
     for (const args of [['register', ...both], ['refresh'], ['refresh', '--link', '--screen', S1, '--screen', S2]]) assert.deepEqual(project.screens(args).files, [], args.join(' '))
     assert.deepEqual([project.check().ok, project.check().screens.map(item => item.state)], [true, [S1, S2].map(() => '記録時から変更なし')])
+    // Nor where a formatter gave every value a line of its own.
+    project.put(files.registry, JSON.stringify(JSON.parse(project.load(files.registry)), null, 2) + '\n')
+    assert.deepEqual([project.screens(['refresh']).files, project.check().screens.map(item => item.state)], [[], [S1, S2].map(() => '記録時から変更なし')])
     for (const [path, body] of kept) project.put(path, body)
   }
 
@@ -1005,17 +1038,23 @@ function repairRules() {
 // --- Two branches that recorded the same screen --------------------------------------------------------------------
 // Each side looked at its own files. Git must not make a record out of both that nobody ever looked at, whatever the
 // two sides changed, and whichever record is kept, the check names what it does not cover.
-async function branchRules(tools = plugin) {
+async function branchRules(tools = plugin, formatted = false) {
   const project = withScreens(create(home, '分岐 ' + Math.random().toString(36).slice(2), {}, { tools }))
   const { git } = project
+  const commit = message => {
+    if (formatted) project.put(files.registry, JSON.stringify(JSON.parse(project.load(files.registry)), null, 2) + '\n')
+    return project.commit(message)
+  }
   project.apply(['register', ...both])
   for (const id of [S1, S2]) recordMock(project, id)
   project.put(image(S1), png('1'))
   recordCapture(project, S1, captured(project, S1))
-  const base = project.commit('recorded')
+  project.put(doc('S003_menu'), page('S003_menu'))
+  const base = commit('recorded')
   const change = { spec: () => project.put(login, project.load(login).replace('目的と', '目的・')), screen: () => project.put(doc(S1), project.load(doc(S1)).replace('項目', '別の項目')),
     tokens: () => project.put('mocks/_tokens.html', '<style>:root { --main: #654321 }</style>\n'), layout: () => project.put('mocks/_layout.html', '<main class="wide"></main>\n'),
     html: () => project.put(mock(S1), html(S1, '別の画面')), css: () => project.put('mocks/css/site.css', 'p { color: red }\n'), png: () => project.put(image(S1), png('2')) }
+  let mixed = 0
   const record = { mock: () => recordMock(project, S1), capture: () => recordCapture(project, S1, captured(project, S1)) }
   for (const [ours, theirs, kind] of [['screen', 'html', 'mock'], ['spec', 'html', 'mock'], ['tokens', 'html', 'mock'], ['spec', 'layout', 'mock'], ['html', 'css', 'capture'], ['css', 'png', 'capture']]) {
     for (const [name, what] of [['ours', ours], ['theirs', theirs]]) {
@@ -1023,7 +1062,7 @@ async function branchRules(tools = plugin) {
       change[what]()
       record[kind]()
       assert.ok(!project.codes(S1).some(code => code.startsWith(kind === 'mock' ? 'spec-' : 'capture-')), what)
-      project.commit(what)
+      commit(what)
     }
     git('checkout', '-q', 'ours')
     const merged = spawnSync('git', ['-C', project.root, '-c', 'user.name=Sample', '-c', 'user.email=sample@example.invalid', 'merge', '-q', '--no-edit', 'theirs'], project.options)
@@ -1035,7 +1074,24 @@ async function branchRules(tools = plugin) {
       assert.deepEqual([ok, found.findings.some(item => item.level === 'review')], [true, true], pair + ' with the record of ' + side)
     }
     git('merge', '--abort')
+    // Settled by a rule for the lines in conflict, the rest comes from both sides. Where a formatter gave every value a
+    // line, that is one record out of two, which nothing may make a good one any more.
+    for (const rule of ['ours', 'theirs']) {
+      git('merge', '-q', '--no-edit', '-X', rule, 'theirs')
+      const { screens: [found], ok } = project.check(S1)
+      const unverified = () => project.check(S1).screens[0].findings.some(item => item.code === kind + '-unverified' && /混ざった/.test(item.message))
+      assert.deepEqual([ok, found.findings.some(item => item.level === 'review')], [true, true], pair + ' settled for ' + rule)
+      if (unverified()) {
+        mixed++
+        project.screens(['refresh'])
+        project.apply(['register', '--screen', 'S003_menu=specs/login-screen.md'])
+        assert.ok(unverified(), 'writing the file made a good record of it')
+      }
+      git('reset', '-q', '--hard', 'HEAD~1')
+    }
   }
+  assert.equal(mixed > 1, formatted, mixed + ' records were mixed')
+  if (formatted) return
   // Different screens still come together without a conflict.
   for (const [name, id] of [['ours', S1], ['theirs', S2]]) {
     git('checkout', '-q', '-B', name, base)
@@ -1155,13 +1211,24 @@ function conflictRules() {
   for (const command of [['refresh'], ['unregister', '--screen', S1], ['register', '--screen', S2 + '=specs/login-screen.md']]) project.screens(command, /台帳の版は 2.*プラグインを更新する/)
   assert.deepEqual(project.tree(), broken)
   project.put(files.registry, good)
-  // Another process at work: nothing is written, and the lock of someone else stays.
-  project.put(files.registry + '.lock', '1\n')
+  // Another process at work: nothing is written, and the lock of someone else stays. It lies where Git ignores it.
+  const lock = '.agent/.local/plugins/project-harness/screens.lock'
+  assert.equal(project.git('check-ignore', '--no-index', '--', lock), lock)
+  project.put(lock, '1\n')
   const locked = project.tree()
   const waiting = ['unregister', '--screen', S1]
-  project.screens([...waiting, '--apply', '--expect', project.screens(waiting).plan], /ほかの更新が進行中（.*screens\.json\.lock）。何も変えていない/)
+  project.screens([...waiting, '--apply', '--expect', project.screens(waiting).plan], /ほかの更新が進行中（.*screens\.lock）。何も変えていない/)
   assert.deepEqual(project.tree(), locked)
-  project.remove(files.registry + '.lock')
+  project.remove('.agent/.local')
+  // One that cannot be taken away does not undo what was done, and is named.
+  const busy = project.node('screens.mjs', [...waiting, '--apply', '--expect', project.screens(waiting).plan, '--root', project.root], { preload, env: { KEEP: 'screens.lock' } })
+  assert.deepEqual([busy.status, JSON.parse(busy.stdout).mode, /screens\.lock を消せなかった/.test(busy.stderr), project.exists(lock)], [0, 'apply', true, true], busy.stderr)
+  assert.ok(!project.load(files.registry).includes(S1))
+  project.remove('.agent/.local')
+  // One that is held for a moment goes.
+  const again = ['register', '--screen', S1 + '=specs/login-screen.md']
+  const held = project.node('screens.mjs', [...again, '--apply', '--expect', project.screens(again).plan, '--root', project.root], { preload, env: { KEEP: 'screens.lock*3' } })
+  assert.deepEqual([held.status, held.stderr, project.exists(lock)], [0, '', false])
   const marked = project.load(login)
   project.put(login, marked.replace('screens:end', 'screens:begin'))
   project.screens(['refresh'], /目印が壊れている.*login-screen\.md/)
@@ -1274,9 +1341,13 @@ async function weakened([at, of]) {
     [registryRules, [registry, 'data.screens.length <= maxScreens', 'true']],
     // Each value in a line of its own, as JSON is usually written.
     [branchRules, [registry, 'JSON.stringify(value)).join(', "JSON.stringify(value, null, 2)).join("]],
+    [tools => branchRules(tools, true), [registry, 'record.valuesSha256 === undefined || record.valuesSha256 === digestOf(kind, record)', 'true']],
+    [tools => branchRules(tools, true), [registry, 'record.valuesSha256 ?? digestOf(kind, record)', 'digestOf(kind, record)']],
+    [inspectionRules, [inspection, "entry.capture ? mixed : ''", "''"]],
     [sectionRules, [links, 'begin.length !== 1 || end.length !== 1 || begin[0] > end[0]', 'begin.length !== end.length']],
     [sectionRules, [links, "const eol = text.includes('\\r\\n') ? '\\r\\n' : '\\n'\n  const section", "const eol = '\\n'\n  const section"]],
     [sectionRules, [links, 'if (text.includes(parentLink)) return text', '']],
+    [sectionRules, [links, " && !rows[end + 1]?.text ? begin - 1 : begin", ' ? begin - 1 : begin']],
     [sectionRules, [links, "if (plainRows(section.body).join('\\n') === plainRows(body).join('\\n')) return text", '']],
     [inspectionRules, [links, "cells(line).map(cell => /^:?-+:?$/.test(cell) ? '---' : cell)", 'cells(line)']],
     [inspectionRules, [links, 'lines.map(plainRow).filter(Boolean)', 'lines']],
@@ -1321,8 +1392,8 @@ async function weakened([at, of]) {
     [inspectionRules, [inspection, 'now.png.sha256 !== capture.pngSha256', 'false']],
     [inspectionRules, [inspection, "if (now.png.missing) lost('capture-lost'", "if (false) lost('capture-lost'"]],
     [inspectionRules, [inspection, "if (now.html.missing) lost('mock-lost'", "if (false) lost('mock-lost'"]],
-    [inspectionRules, [inspection, "add('mock-unverified', [paths.html])", 'undefined']],
-    [inspectionRules, [inspection, "add('capture-unverified', [paths.png])", 'undefined']],
+    [inspectionRules, [inspection, "add('mock-unverified', [paths.html], entry.mock ? mixed : '')", 'undefined']],
+    [inspectionRules, [inspection, "add('capture-unverified', [paths.png], entry.capture ? mixed : '')", 'undefined']],
     [inspectionRules, [inspection, "if (!capture.resources) add('capture-inputs-unknown', [paths.png])", '']],
     [inspectionRules, [inspection, 'if (!section && !broken) return result(false)', 'if (!section) return result(false)\n    if (section) return result(false)']],
     [inspectionRules, [inspection, "if (path.startsWith('../') || !there(path.replace(/\\/$/, ''))) paths.add(", 'if (false) paths.add(']],
@@ -1376,14 +1447,24 @@ async function weakened([at, of]) {
       project.apply(['register', ...both])
       project.screens(['check', '--screen', 'S009_none'], /登録されていない/)
     }],
-    'the line ends of a checkout count as a change': [['screens.mjs', "before.text?.includes('\\r\\n') ? registry.replaceAll('\\n', '\\r\\n') : registry", 'registry'], project => {
-      project.apply(['register', ...both])
+    'the line ends of a checkout are lost': [['screens.mjs', "before.text?.includes('\\r\\n') ? registry.replaceAll('\\n', '\\r\\n') : registry", 'registry'], project => {
+      project.apply(['register', ...both.slice(0, 2)])
       project.put(files.registry, project.load(files.registry).replaceAll('\n', '\r\n'))
+      project.apply(['register', ...both.slice(2)])
+      assert.ok(!/[^\r]\n/.test(project.load(files.registry)))
+    }],
+    'the layout of a formatter counts as a change': [['screens.mjs', 'same ? before.text : before', 'before'], project => {
+      project.apply(['register', ...both])
+      project.put(files.registry, JSON.stringify(JSON.parse(project.load(files.registry)), null, 2))
       assert.deepEqual(project.screens(['refresh']).files, [])
     }],
     'ignored files are recorded in silence': [['screens.mjs', 'if (hidden?.length) {', 'if (false) {'], project => {
       project.put('.gitignore', project.load('.gitignore') + '/mocks/\n')
       assert.equal(project.screens(['register', ...both]).notes?.[0].code, 'ignored')
+    }],
+    'a lock that stays undoes the answer': [['project-files.mjs', 'if (!takeAway(path)) stuck(file)', 'if (!takeAway(path)) unlinkSync(path)'], project => {
+      const { plan } = project.screens(['register', ...both])
+      assert.equal(project.node('screens.mjs', ['register', ...both, '--apply', '--expect', plan, '--root', project.root], { preload, env: { KEEP: 'screens.lock' } }).status, 0)
     }],
     'a line of the user in the section is lost': [['screens.mjs', 'check(!section(path, () => foreignLines(old)).length,', 'check(true,'], project => {
       project.apply(['register', ...both, '--link'])
@@ -1394,7 +1475,7 @@ async function weakened([at, of]) {
       project.apply(['register', ...both])
       project.screens(['record', '--screen', S1, '--mock', '--inputs', 'a'.repeat(64)], /着手前/)
     }],
-    'the record follows any change': [['screens.mjs', "if (mock && [mock[name + 'Sha256'] === sha256(old), mock[name + 'BodySha256'] === said].includes(true))", 'if (mock)'], project => {
+    'the record follows any change': [['screens.mjs', "if (mock && isWhole('mock', mock) && [mock[name + 'Sha256'] === sha256(old), mock[name + 'BodySha256'] === said].includes(true))", 'if (mock)'], project => {
       project.apply(['register', ...both])
       recordMock(project, S1)
       project.put(doc(S1), page(S1, '変更'))
@@ -1407,9 +1488,9 @@ async function weakened([at, of]) {
       project.apply(['refresh', '--link', '--screen', S1])
       assert.deepEqual([project.codes(S1).includes('screen-changed'), project.check().notes], [false, []])
     }],
-    'two processes write at once': [['screens.mjs', 'return files.exclusive(lock, apply)', 'return apply()'], project => {
+    'two processes write at once': [['screens.mjs', 'return files.exclusive(lock, apply, stuck)', 'return apply()'], project => {
       const { plan } = project.screens(['register', ...both])
-      project.put(files.registry + '.lock', '1\n')
+      project.put('.agent/.local/plugins/project-harness/screens.lock', '1\n')
       project.screens(['register', ...both, '--apply', '--expect', plan], /進行中/)
     }],
     'the baseline of the product stops the screens': [['screens.mjs', 'if (made.changes.has(stateFile)) checkBaseline', 'checkBaseline'], project => {
@@ -1492,6 +1573,7 @@ try {
     await timed('acceptance 04: shared files, documents, mocks and images change after a version was saved', sharedRules)
     await timed('repairs: renamed, archived and lost files, a registry taken away, candidates', repairRules)
     await timed('branches: the same screen recorded on both sides is a conflict', () => branchRules())
+    await timed('branches: the same where a formatter gives every value a line', () => branchRules(plugin, true))
     await timed('conflicts: changed inputs, other writers, a stop at each file, links, broken registries', conflictRules)
     if (bash) await timed('validate_harness.sh and harness.mjs say the same, also before the first commit', validatorRules)
     else console.log('SKIP validate_harness.sh: pass the path of bash')

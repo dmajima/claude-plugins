@@ -218,7 +218,7 @@ function heavy() {
   const base = project.commit('screens')
   const hash = '0'.repeat(64)
   const screens = Array.from({ length: 50 }, (_, i) => ({ id: i ? 'S' + i : S1, spec: 'specs/login-screen.md', mock: null,
-    capture: { htmlSha256: hash, pngSha256: hash, resources: Array.from({ length: 500 }, (_, k) => ({ path: 'mocks/' + i + '/' + k, sha256: hash })) } }))
+    capture: { htmlSha256: hash, pngSha256: hash, resources: Array.from({ length: 500 }, (_, k) => ({ path: 'mocks/' + i + '/' + k, sha256: hash })), valuesSha256: hash } }))
   const registry = (revision, size) => {
     const text = JSON.stringify({ version: 1, screens: screens.with(1, { ...screens[1], id: 'R' + revision }) }, null, 1)
     return text + ' '.repeat(Math.max(0, size - text.length))

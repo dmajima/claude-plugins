@@ -8,7 +8,7 @@ import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync,
 import { isAbsolute, join } from 'node:path'
 import { repo } from '../wave0/sandbox.mjs'
 import { digest, workspace } from './fixtures.mjs'
-import { S1, S2, S3, accountHome, changed, disk, doc, entrances, forward, hosts, html, paths, plugin, png, reasons, refs, report, says, snapshot, words } from './acceptance-tools.mjs'
+import { S1, S2, S3, accountHome, changed, disk, doc, entrances, forward, hosts, html, named, paths, plugin, png, reasons, refs, report, says, snapshot, words } from './acceptance-tools.mjs'
 
 const [bash, ...wanted] = process.argv.slice(2)
 assert.ok(bash && isAbsolute(bash), 'Give the absolute path of bash')
@@ -197,9 +197,7 @@ const scenarios = [
       })
       sound(fresh)
       for (const { id, mock } of fresh.registry().screens) {
-        // The five digests that chapter 3 names. Whatever else a record holds is the plugin's own affair.
-        const { specSha256, screenSha256, tokensSha256, layoutSha256, htmlSha256 } = mock
-        assert.deepEqual({ specSha256, screenSha256, tokensSha256, layoutSha256, htmlSha256 }, { specSha256: fresh.sha(paths.spec), screenSha256: fresh.sha(doc(id)), tokensSha256: null, layoutSha256: null, htmlSha256: fresh.sha(html(id)) })
+        assert.deepEqual(named.mock(mock), { specSha256: fresh.sha(paths.spec), screenSha256: fresh.sha(doc(id)), tokensSha256: null, layoutSha256: null, htmlSha256: fresh.sha(html(id)) })
       }
       const { htmlSha256, pngSha256, resources } = fresh.registry().screens[0].capture
       assert.deepEqual([htmlSha256, pngSha256], [fresh.sha(html(S1)), fresh.sha(png(S1))])
@@ -441,7 +439,7 @@ const scenarios = [
 
   ['05', 'a link to an image is no change of the design, and a change that was not reflected stays visible', condition => {
     const project = settled('検証 05')
-    const recorded = id => project.registry().screens.find(item => item.id === id).mock
+    const recorded = id => named.mock(project.registry().screens.find(item => item.id === id).mock)
     const before = { [S1]: recorded(S1), [S2]: recorded(S2) }
     condition('「画像リンクだけを追記」 to one screen, 「別の画面では未反映の設計変更も残す」', () => {
       project.write(doc(S1), project.text(doc(S1)).replace('メールアドレスを入力してください', 'メールアドレスを入れてください'))

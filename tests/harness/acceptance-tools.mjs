@@ -20,6 +20,12 @@ export const doc = id => `specs/screens/${id}.md`, html = id => `mocks/${id}.htm
 export const words = { unchanged: '記録時から変更なし', documentChanged: '設計書変更・モック要確認', mockToCheck: 'モック要確認',
   compare: '突合', capture: '再撮影候補', difference: '差分確認', unverified: '未照合', unknown: '未確認', noMock: '未作成', noImage: '未撮影' }
 
+// The values of a record that chapter 3 of the instruction names. What else a record holds is the plugin's own affair.
+export const named = {
+  mock: ({ specSha256, screenSha256, tokensSha256, layoutSha256, htmlSha256 }) => ({ specSha256, screenSha256, tokensSha256, layoutSha256, htmlSha256 }),
+  capture: ({ htmlSha256, pngSha256, resources }) => ({ htmlSha256, pngSha256, resources })
+}
+
 // { path: SHA-256 } of everything below a folder: '' for a folder, and a link by its target, without following it.
 // Git writes its index and objects on its own.
 export function snapshot(root) {

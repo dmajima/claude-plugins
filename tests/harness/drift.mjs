@@ -202,6 +202,56 @@ function expectSplit({ project, baseline, marks }, tools = plugin) {
   })
 }
 
+// A branch that was merged with the product before the baseline and is merged with it again after that: the merge is the
+// same as the side that it takes the product from, and adds nothing.
+async function mergedAgain(tools = plugin) {
+  const { countProduct, gitAt, reaches, splitChanges } = await load(tools)
+  const project = withScreens(create(home, '合流 ' + Math.random().toString(36).slice(2)))
+  const { git } = project
+  project.apply(['register', ...both])
+  project.commit('screens')
+  git('checkout', '-q', '-b', 'design')
+  project.put('.agent/references/specs/login-screen.md', project.load('.agent/references/specs/login-screen.md').replace('目的と', '目的・'))
+  project.commit('the specification alone')
+  const product = text => { git('checkout', '-q', 'main'); project.put('src/app.txt', text); return project.commit('product') }
+  const join = () => { git('checkout', '-q', 'design'); git('merge', '-q', '--no-ff', '--no-edit', 'main') }
+  product('two\n')
+  join()
+  const baseline = product('three\n')
+  git('checkout', '-q', 'design')
+  project.put(mock(S1), html(S1, 'design'))
+  project.commit('a mock alone')
+  join()
+  const at = gitAt(project.root)
+  for (const last of ['the branch', 'main']) {
+    assert.deepEqual([countProduct(at, baseline, 'HEAD'), reaches(at, baseline, 'HEAD', 1), splitChanges(at, baseline, 'HEAD').product], [0, false, []], last)
+    git('checkout', '-q', 'main')
+    git('merge', '-q', '--no-ff', '--no-edit', 'design')
+  }
+}
+
+// What a merge changes itself is the product's while its registry is broken, although no other commit changed it then.
+async function brokenMerge(tools = plugin) {
+  const { countProduct, gitAt, splitChanges } = await load(tools)
+  const project = withScreens(create(home, '壊れた合流 ' + Math.random().toString(36).slice(2)))
+  const { git } = project
+  project.apply(['register', ...both])
+  const baseline = project.commit('screens'), registry = project.load(files.registry)
+  for (const side of ['one', 'two']) {
+    git('checkout', '-q', '-b', side, baseline)
+    project.put(mock(S1), html(S1, side))
+    project.commit('a mock alone')
+  }
+  assert.throws(() => git('merge', '-q', '--no-edit', 'one'), 'without a conflict this shows nothing')
+  project.put(mock(S1), html(S1, 'both'))
+  project.put(files.registry, '{')
+  project.commit('merge')
+  project.put(files.registry, registry)
+  project.commit('repaired')
+  const at = gitAt(project.root)
+  assert.deepEqual([countProduct(at, baseline, 'HEAD'), splitChanges(at, baseline, 'HEAD')], [1, { product: [{ status: 'M', path: mock(S1), registered: true }], design: [], harness: [] }])
+}
+
 // A branch from before the registration comes in after it. For its side every file of a screen is new, but no commit there
 // or in the merge changed one, so a mock that changed on the other side alone stays with the design.
 async function lateBranch(tools = plugin) {
@@ -462,7 +512,9 @@ const weakened = [
   ['an unrelated history of screens alone', 'screens/drift.mjs', '(parents.get(commit).length ? parents.get(commit) : [emptyTree])', 'parents.get(commit)'],
   ['the list of changes', 'screens/drift.mjs', 'every(name => latest.has(name))', 'every(() => false)'],
   ['the list of changes', 'screens/drift.mjs', 'every(name => latest.has(name))', 'every(() => true)'],
-  ['late branch', 'screens/drift.mjs', '    if (parents.get(commit).length > 1) continue\n', ''],
+  ['late branch', 'screens/drift.mjs', 'for (const path of product[0]) if (product.every(paths => paths.has(path)))', 'for (const path of product.flatMap(paths => [...paths]))'],
+  ['merged again', 'screens/drift.mjs', '(differences[i].length || parents.get(commit).length > 1) &&', 'differences[i].length &&'],
+  ['broken merge', 'screens/drift.mjs', 'if (product.every(paths => paths.has(path))) seen.product.add(path)', 'if (sides.length === 1) seen.product.add(path)'],
   ['late branch', 'screens/drift.mjs', 'commits.slice(0, half), registries, seen) + count(git, commits.slice(half), registries, seen)', 'commits.slice(0, half), registries) + count(git, commits.slice(half), registries)'],
   ['turned back', 'screens/drift.mjs', 'return found || Number(turnedBack(git, baseline, head, registries))', 'return found'],
   ['turned back', 'screens/drift.mjs', 'const last = () => threshold === 1 &&', 'const last = () => false &&'],
@@ -486,12 +538,14 @@ try {
   await timed('a registry that came and went', () => cameAndWent())
   await timed('a merge that takes the product back', () => turnedBack())
   await timed('a branch from before the registration, and the list of changes', () => lateBranch())
+  await timed('a branch that takes the product twice', () => mergedAgain())
+  await timed('a merge with a broken registry', () => brokenMerge())
   await timed('the whole difference by what it belongs to', () => expectSplit(built))
   await timed('acceptance 03: the check and both notices agree' + (bash ? '' : ' (notices skipped: pass the path of bash)'), notices)
   if (bash) await timed('a count that fails stops no session', failingCount)
   await timed('a long history of mocks', () => longHistory())
   await timed('weakened copies are noticed', async () => {
-    const apart = { 'turned back': turnedBack, 'late branch': lateBranch, 'a failing count': failingCount, 'in parts': tools => expectParts(built, tools), 'came and went': cameAndWent, 'the list of changes': tools => expectSplit(built, tools) }
+    const apart = { 'turned back': turnedBack, 'late branch': lateBranch, 'merged again': mergedAgain, 'broken merge': brokenMerge, 'a failing count': failingCount, 'in parts': tools => expectParts(built, tools), 'came and went': cameAndWent, 'the list of changes': tools => expectSplit(built, tools) }
     for (const [i, [step, file, from, to]] of weakened.entries()) {
       assert.ok(Object.hasOwn(apart, step) || built.marks.some(item => item.name === step), step)
       const tools = changedPlugin(home, 'weak-' + i, [[file, from, to]])

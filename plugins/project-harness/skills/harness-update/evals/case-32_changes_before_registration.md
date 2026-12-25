@@ -40,3 +40,4 @@
 - [case-02](case-02_no_drift.md): 乖離ゼロ
 - [case-23](case-23_screens_unverified.md): 取り込んだ既存のモックと画像が未照合
 - [case-31](case-31_mixed_commit.md): 製品コードとモックが混ざったコミット
+- [case-33](case-33_changed_and_undone.md): 変えて元に戻した場合

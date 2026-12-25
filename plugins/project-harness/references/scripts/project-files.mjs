@@ -1,7 +1,7 @@
 // One Git root: paths that stay below it and pass through no link, and git started outside it.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -79,24 +79,31 @@ export function openFiles(root) {
       assert(read(file) === old, 'Concurrent edit' + (keep ? ', retained draft: ' + draft : ': ' + file))
       renameSync(draft, path)
     } catch (error) {
-      if (!keep) rmSync(draft, { force: true })
+      if (!keep) try { unlinkSync(draft) } catch {} // What went wrong first is what has to be said.
       throw error
     }
   }
+  // Whether the file is gone. Another program that looks at it, such as a virus scanner, can hold it for a moment.
+  function takeAway(path) {
+    for (let tries = 1; ; tries++) {
+      try { unlinkSync(path); return true } catch (error) {
+        if (error.code === 'ENOENT') return true
+        if (tries > 5) return false
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+    }
+  }
   // Does the work while the lock file is there, so that no other process does the same. Two that both read before
-  // either wrote would each report a change that the other takes back.
-  function exclusive(file, work) {
+  // either wrote would each report a change that the other takes back. A file that cannot be taken away again undoes
+  // nothing of the work: stuck is told.
+  function exclusive(file, work, stuck) {
     const path = inside(file)
-    const made = mkdirSync(dirname(path), { recursive: true })
+    mkdirSync(dirname(path), { recursive: true })
     try { writeFileSync(path, process.pid + '\n', { flag: 'wx' }) } catch (error) {
       assert(error.code !== 'EEXIST', 'Locked: ' + file)
       throw error
     }
-    try { return work() } finally {
-      rmSync(path)
-      // A folder that was made for the lock alone goes again.
-      if (made) try { rmdirSync(dirname(path)) } catch {}
-    }
+    try { return work() } finally { if (!takeAway(path)) stuck(file) }
   }
   return { root, inside, stat, bytes, read, replace, exclusive }
 }

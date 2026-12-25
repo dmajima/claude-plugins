@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util'
 import { gitAt, openFiles, sha256, toJson, visible } from './project-files.mjs'
 import { bodySha256, candidates, describe, existsOf, finding, ignoredBy, inputsOf, inspect, limits, look, lostOf, openLook, reasonOf, specsWithSection, textOf } from './screens/inspect.mjs'
 import { bodyOf, findSection, foreignLines, idsIn, indexBody, indexRow, screenBody, specBody, withParentEntry, withSection } from './screens/links.mjs'
-import { Invalid, Newer, checkResources, indexFile, maxRegistry, maxScreens, parentFile, parseRegistry, pathsOf, refs, registryFile, renderRegistry, sameName, templates, validId, validSpec } from './screens/registry.mjs'
+import { Invalid, Newer, checkResources, indexFile, isWhole, maxRegistry, maxScreens, parentFile, parseRegistry, pathsOf, refs, registryFile, renderRegistry, sameName, templates, validId, validSpec } from './screens/registry.mjs'
 import { checkBaseline, parseState, specVersion, stateFile } from './sync-state.mjs'
 
 class Usage extends Error {}
@@ -22,6 +22,8 @@ const commands = {
 const text = ['root', 'expect', 'inputs', 'task', 'entry']
 const flags = ['apply', 'full', 'lines', 'link', 'mock', 'capture', 'reviewed', 'clear']
 const digest = value => /^[0-9a-f]{64}$/.test(value ?? '')
+// Two commands that write at once would undo each other. The place is the plugin's own, and Git ignores it.
+const lock = '.agent/.local/plugins/project-harness/screens.lock'
 const taskName = /^\d{8}_(?!00)\d{2}_[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u
 
 function read() {
@@ -155,8 +157,8 @@ function edit(args, files, { text: known, screens }, notes) {
   file('png', '画像', paths.png)
   if (args.reviewed) {
     // Without a rendering nobody knows which files it used. The ones of the last record are taken as they are now.
-    const last = entry.capture?.resources?.map(({ path }) => ({ path, sha256: now.resource(path).sha256 }))
-    entry.capture = { htmlSha256: now.html.sha256, pngSha256: now.png.sha256, resources: last?.every(item => item.sha256) ? last : null }
+    const last = entry.capture && isWhole('capture', entry.capture) && entry.capture.resources?.map(({ path }) => ({ path, sha256: now.resource(path).sha256 }))
+    entry.capture = { htmlSha256: now.html.sha256, pngSha256: now.png.sha256, resources: last && last.every(item => item.sha256) ? last : null }
     return { next, touched, used: entry.capture }
   }
   const log = '.agent/.local/work/' + args.task + '/capture-log.jsonl'
@@ -194,7 +196,11 @@ function plan(args, files) {
   const follow = (name, kind, old, body, entries) => {
     if (old === body) return
     const said = sha256(bodyOf(old, kind))
-    for (const { mock } of entries) if (mock && [mock[name + 'Sha256'] === sha256(old), mock[name + 'BodySha256'] === said].includes(true)) mock[name + 'Sha256'] = sha256(body)
+    for (const { mock } of entries) if (mock && isWhole('mock', mock) && [mock[name + 'Sha256'] === sha256(old), mock[name + 'BodySha256'] === said].includes(true)) {
+      mock[name + 'Sha256'] = sha256(body)
+      mock[name + 'BodySha256'] = sha256(bodyOf(body, kind))
+      delete mock.valuesSha256 // Worked out anew when it is written.
+    }
   }
   const lookAt = openLook(files)
   const now = new Map(next.map(entry => [entry.id, lookAt(entry)]))
@@ -230,8 +236,10 @@ function plan(args, files) {
   change(parentFile, parent, withParentEntry(parent))
   const registry = renderRegistry({ screens: next })
   check(Buffer.byteLength(registry) <= maxRegistry, '台帳が大きくなりすぎる。何も変えていない')
-  // The line ends that a checkout gave the file stay, so that the same command changes nothing.
-  change(registryFile, before.text, before.text?.includes('\r\n') ? registry.replaceAll('\n', '\r\n') : registry)
+  // A file that says the same stays as it is, whatever a formatter or a checkout made of it, and one that changes keeps
+  // its line ends.
+  const same = before.text !== null && renderRegistry(before) === registry
+  change(registryFile, before.text, same ? before.text : before.text?.includes('\r\n') ? registry.replaceAll('\n', '\r\n') : registry)
   // Only the version changes, and only here: the baseline, the dates and the threshold belong to the product.
   const raised = state.replace(/("harness_spec_version"\s*:\s*")2\.0(")/g, (_, a, b) => a + specVersion + b)
   check(parseState(raised).version === specVersion, '構成仕様の版だけを書き換えられない: ' + stateFile)
@@ -340,8 +348,8 @@ function run(args) {
   }
   // What stops a preview stops here as well, before a lock is put anywhere.
   ready()
-  const lock = registryFile + '.lock'
-  try { return files.exclusive(lock, apply) } catch (error) {
+  const stuck = () => console.error(lock + ' を消せなかった。残っていると次の更新が止まるので、ほかに動いている操作がないことを確かめてから消す')
+  try { return files.exclusive(lock, apply, stuck) } catch (error) {
     throw String(error.message).startsWith('Locked: ') ? new Invalid('ほかの更新が進行中（' + lock + '）。何も変えていない。終わるのを待ってからプレビューし直す。' +
       '動いているものがないのに残っている場合は、確認してからこのファイルを消す') : error
   }

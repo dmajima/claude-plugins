@@ -9,7 +9,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { isAbsolute, join, resolve } from 'node:path'
 import { repo } from '../wave0/sandbox.mjs'
 import { digest, workspace } from './fixtures.mjs'
-import { S1, S2, S3, accountHome, changed, doc, entrances, forward, html, paths, plugin, png, reasons, report, says, snapshot, words } from './acceptance-tools.mjs'
+import { S1, S2, S3, accountHome, changed, doc, entrances, forward, html, named, paths, plugin, png, reasons, report, says, snapshot, words } from './acceptance-tools.mjs'
 
 const [python, bash, ...wanted] = process.argv.slice(2)
 assert.ok(python && bash && isAbsolute(bash), 'Give a Python 3.12 to 3.14 interpreter and the absolute path of bash')
@@ -128,7 +128,7 @@ const scenarios = [
       for (const id of [S1, S2]) {
         assert.equal(shots[id].result, 'written')
         record(project, id, shots[id])
-        assert.deepEqual(entry(project, id).capture, { htmlSha256: project.sha(html(id)), pngSha256: project.sha(png(id)),
+        assert.deepEqual(named.capture(entry(project, id).capture), { htmlSha256: project.sha(html(id)), pngSha256: project.sha(png(id)),
           resources: (id === S1 ? [css, logo] : [css]).map(path => ({ path, sha256: project.sha(path) })) })
         assert.equal(project.screen(id).state, words.unchanged, reasons(project.screen(id)))
       }
@@ -205,7 +205,7 @@ const scenarios = [
         assert.deepEqual([placed.inputs, project.sha(png(S2))], ['changed', outcome.pngSha256])
         record(project, S2, placed)
         // The record is the one of the rendering, not of what lies there now.
-        assert.deepEqual(entry(project, S2).capture, rendered)
+        assert.deepEqual(named.capture(entry(project, S2).capture), rendered)
         assert.ok(says(project.screen(S2), words.capture, path), reasons(project.screen(S2)))
         captureAgain()
       }

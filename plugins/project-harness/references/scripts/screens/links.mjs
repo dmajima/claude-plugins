@@ -69,7 +69,7 @@ export const plainRows = lines => lines.map(plainRow).filter(Boolean)
 export const idsIn = lines => [...new Set(lines.map(line => cells(line)[0]).filter(validId))]
 
 // The text with the given lines in its section, or as it is when they are there already in another layout. No lines
-// take the section away, together with the empty line that was put before it.
+// take the section away, together with the empty line that was put before it, unless that one parts what is left.
 export function withSection(text, kind, body) {
   const eol = text.includes('\r\n') ? '\r\n' : '\n'
   const section = findSection(text, kind)
@@ -83,7 +83,7 @@ export function withSection(text, kind, body) {
     if (plainRows(section.body).join('\n') === plainRows(body).join('\n')) return text
     return text.slice(0, rows[begin].end) + ['', ...body, ''].map(line => line + eol).join('') + text.slice(rows[end].start)
   }
-  const first = begin > 0 && rows[begin - 1].text === '' ? begin - 1 : begin
+  const first = begin > 0 && rows[begin - 1].text === '' && !rows[end + 1]?.text ? begin - 1 : begin
   return text.slice(0, rows[first].start) + text.slice(rows[end].end)
 }
 

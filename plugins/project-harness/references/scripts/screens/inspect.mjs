@@ -5,7 +5,7 @@ import { join, posix } from 'node:path'
 import { sha256, visible } from '../project-files.mjs'
 import { stateFile } from '../sync-state.mjs'
 import { absent, bodyOf, cells, findSection, hasLink, idsIn, indexBody, indexRow, outside, parentLink, plainRows, screenTargets, specBody } from './links.mjs'
-import { Invalid, Newer, indexFile, managedPaths, maxRegistry, parentFile, parseRegistry, pathsOf, refs, registryFile, sameName,
+import { Invalid, Newer, indexFile, isWhole, managedPaths, maxRegistry, parentFile, parseRegistry, pathsOf, refs, registryFile, sameName,
   templates, validId, validSpec } from './registry.mjs'
 
 const MiB = 1024 * 1024
@@ -243,7 +243,10 @@ const stateOf = findings => order[Math.min(...findings.map(({ code, level }) => 
 // unregistered and holding are asked for the candidates of a repair. form takes the files whose content is the recorded
 // one in another form.
 function screenFindings(files, entry, now, { unregistered, holding }, form) {
-  const { id, mock, capture } = entry
+  const { id } = entry
+  // A record whose values do not belong together says nothing.
+  const [mock, capture] = ['mock', 'capture'].map(kind => entry[kind] && isWhole(kind, entry[kind]) ? entry[kind] : null)
+  const mixed = '（記録の値の組み合わせが、記録したときのものでない。ブランチの統合か手作業で混ざった）'
   const text = textOf(now.screen)
   textOf(now.spec) // A document that is not UTF-8 is one that cannot be used.
   const paths = { spec: refs + entry.spec, ...pathsOf(id), ...templates }
@@ -291,8 +294,8 @@ function screenFindings(files, entry, now, { unregistered, holding }, form) {
     }
     if (now.html.missing) lost('mock-lost', 'html', mock.htmlSha256)
     else if (now.html.data) changed('html-edited', 'html', mock.htmlSha256)
-  } else if (now.html.missing) add('mock-missing', [paths.html])
-  else if (now.html.data) add('mock-unverified', [paths.html])
+  } else if (now.html.missing) entry.mock ? lost('mock-lost', 'html') : add('mock-missing', [paths.html])
+  else if (now.html.data) add('mock-unverified', [paths.html], entry.mock ? mixed : '')
 
   if (capture) {
     if (now.png.missing) lost('capture-lost', 'png', capture.pngSha256)
@@ -306,8 +309,8 @@ function screenFindings(files, entry, now, { unregistered, holding }, form) {
     const asked = away.length > 0 && !here.length && same(paths.html, now.html, capture.htmlSha256)
     if (asked) add('resource-lost', away)
     else if (here.length + away.length) add('capture-resource-changed', [...here, ...away], away.length ? '（なくなったファイル: ' + away.join('、') + '）' : '')
-  } else if (now.png.missing) add('capture-missing', [paths.png])
-  else if (now.png.data) add('capture-unverified', [paths.png])
+  } else if (now.png.missing) entry.capture ? lost('capture-lost', 'png') : add('capture-missing', [paths.png])
+  else if (now.png.data) add('capture-unverified', [paths.png], entry.capture ? mixed : '')
 
   if (text !== undefined) {
     const to = screenTargets(id)
@@ -533,11 +536,13 @@ export function inspect(files, { ids, full = false, ignored = () => undefined } 
 }
 
 // The same answer in short, for a look at a whole project: how many screens are in each state, and which reasons the
-// ones have that are not as they were recorded.
-export function summary({ screens, ...rest }) {
+// ones have that are not as they were recorded. Of a long list the first ten are enough.
+const brief = ({ paths, screens, message, ...item }) => ({ ...item, message: message + (paths.length > 10 ? '（ほか ' + (paths.length - 10) + ' 件）' : ''),
+  paths: paths.slice(0, 10), ...(screens && { screens: screens.slice(0, 10) }) })
+export function summary({ screens, errors, notes, ...rest }) {
   const states = {}
   for (const { state } of screens) states[state] = (states[state] ?? 0) + 1
-  return { ...rest, states, screens: screens.filter(({ state }) => state !== order.at(-1))
+  return { ...rest, errors: errors.map(brief), notes: notes.map(brief), states, screens: screens.filter(({ state }) => state !== order.at(-1))
     .map(({ id, state, findings }) => ({ id, state, codes: findings.map(({ code }) => code) })) }
 }
 

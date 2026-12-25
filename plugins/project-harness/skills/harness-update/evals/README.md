@@ -38,6 +38,7 @@
 | [case-30_screens_non_interactive.md](case-30_screens_non_interactive.md) | 非対話で画面に要確認・不整合がある | Phase 1 画面の検査 + screen-spec 節 9 |
 | [case-31_mixed_commit.md](case-31_mixed_commit.md) | 製品コードとモックが混ざったコミットの数え方 | sync-spec 節 2.2 |
 | [case-32_changes_before_registration.md](case-32_changes_before_registration.md) | 残った差分が、登録より前に変わった画面の資料だけ（反映せずに基準を進める） | sync-spec 節 2.2 + Phase 5 手順 4 |
+| [case-33_changed_and_undone.md](case-33_changed_and_undone.md) | 変えて元に戻したので、件数はあるが差分の一覧は空（反映せずに基準を進める） | sync-spec 節 2 手順 7 + Phase 5 手順 4 |
 
 ## 実行確認方法
 

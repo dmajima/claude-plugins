@@ -143,13 +143,16 @@ function classify(git, commits, registries, seen) {
   const pairs = commits.flatMap(commit => (parents.get(commit).length ? parents.get(commit) : [emptyTree])
     .map(parent => ({ commit, parent }))).filter(({ commit, parent }) => seen || states.get(commit).size || states.get(parent).size)
   const differences = changes(git, pairs.map(({ commit, parent }) => [trees.get(parent), trees.get(commit)]))
-  // A commit whose difference to one of its parents lies in the design alone brings no product change of its own.
-  const design = new Set(pairs.filter(({ commit, parent }, i) => differences[i].length &&
+  // A commit whose difference to one of its parents lies in the design alone brings no product change of its own. For a
+  // merge that can be no difference at all. Any other commit without one is not understood, and counts.
+  const design = new Set(pairs.filter(({ commit, parent }, i) => (differences[i].length || parents.get(commit).length > 1) &&
     differences[i].every(change => managed(change, states.get(parent), states.get(commit)))).map(pair => pair.commit))
-  if (seen) for (const [i, { commit, parent }] of pairs.entries()) {
-    // What a merge brings from one side was looked at where it was made.
-    if (parents.get(commit).length > 1) continue
-    for (const change of differences[i]) (managed(change, states.get(parent), states.get(commit)) ? seen.design : seen.product).add(change.path)
+  if (seen) for (const sides of Map.groupBy(pairs.keys(), i => pairs[i].commit).values()) {
+    const [product, own] = [false, true].map(wanted => sides.map(i => new Set(differences[i]
+      .filter(change => managed(change, states.get(pairs[i].parent), states.get(pairs[i].commit)) === wanted).map(change => change.path))))
+    // What a merge took from one side was looked at where it was made. What differs from every side came with the merge.
+    for (const path of product[0]) if (product.every(paths => paths.has(path))) seen.product.add(path)
+    if (sides.length === 1) for (const path of own[0]) seen.design.add(path)
   }
   return commits.filter(commit => !design.has(commit)).length
 }
