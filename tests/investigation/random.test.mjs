@@ -14,7 +14,7 @@ const secret = () => pick([made, made, () => pick(['sunflower', 'opensesame', 'm
 const check = (path, text, values, options) => assert.equal(mask(text, { path, ...options }), values.reduce((left, value) => left.replaceAll(value, '****'), text), `seed ${seed}, ${path}\n${text}`)
 
 test('of a table only the column of the secret is hidden, whatever stands beside it', () => {
-  const names = ['ID', 'No.', '番号', '氏名', '氏名(カナ)', 'user_name', 'ログインID', 'role', '権限', '環境', 'host', 'ホスト名', 'URL', 'port', 'status', '登録日時(JST)', 'created_at', '備考', 'b2b_flg', '削除フラグ(0/1)', 'Tel.', 'amount', '件数', '種別', 'schema']
+  const names = ['ID', 'No.', '番号', '氏名', '氏名(カナ)', 'user_name', 'ログインID', 'role', '権限', '環境', 'host', 'ホスト名', 'URL', 'port', 'status', '登録日時(JST)', 'created_at', '備考', 'b2b_flg', '削除フラグ(0/1)', 'Tel.', 'amount', '件数', '種別', 'schema', 'nickname', 'birthday', 'plan', 'expires', 'gender', 'フリガナ', '性別', '対象', '更新者', 'プラン', '部門※']
   const secrets = ['パスワード', '初期パスワード', 'password', 'PASSWORD', 'PW', 'passwd', 'db_password', 'パスワード（初期）', 'client_secret', '秘密鍵', '暗証番号', 'login_password']
   const cells = ['1', '42', '1001', 'x', '○', '山田', '鈴木 花子', 'app01', 'admin', '検証', 'true', '2026-12-01', '2026/12/01 10:00', 'https://stg.example.com/', 'db1.example.com', '3306', 'OK', '有効', 'なし', 'ap-northeast-1', 'v1.2.3', 'see the wiki']
   const wide = text => [...text].reduce((sum, c) => sum + (c > '\u1100' ? 2 : 1), 0), pad = rows => { const size = rows[0].map((_, k) => Math.max(...rows.map(row => wide(row[k])))); return [rows.map(row => row.map((cell, k) => cell + ' '.repeat(size[k] - wide(cell)))), size] }
@@ -24,10 +24,12 @@ test('of a table only the column of the secret is hidden, whatever stands beside
     ['inputs/ticket.md', rows => [`|${rows[0].join('|')}|h`, ...rows.slice(1).map(row => `|${row.join('|')}|`)], given], ['inputs/ticket.txt', rows => [`||${rows[0].join('||')}||`, ...rows.slice(1).map(row => `|${row.join('|')}|`)], given],
     ['a.csv', rows => rows.map(row => row.join(','))], ['inputs/a.csv', rows => rows.map(row => row.map(quoted).join(',')), given], ['a.csv', rows => rows.map(row => row.join(';'))], ['a.tsv', rows => rows.map(row => row.join('\t'))], ['inputs/a.txt', rows => rows.map(row => row.join('\t')), given], ['inputs/r.txt', rows => rows.map(row => row.join('|')), given],
     ['inputs/r.txt', rows => { const [lines, size] = pad(rows), line = `+${size.map(n => '-'.repeat(n + 2)).join('+')}+`; return [line, bars(lines[0]), line, ...lines.slice(1).map(bars), line] }, given], ['inputs/r.txt', rows => { const [lines, size] = pad(rows); return [` ${lines[0].join(' | ')}`, size.map(n => '-'.repeat(n + 2)).join('+'), ...lines.slice(1).map(row => ` ${row.join(' | ')}`)] }, given],
-    ['a.html', rows => ['<table>', `<tr>${rows[0].map(cell => `<th>${cell}</th>`).join('')}</tr>`, ...rows.slice(1).map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`), '</table>']]
+    ['a.html', rows => ['<table>', `<tr>${rows[0].map(cell => `<th>${cell}</th>`).join('')}</tr>`, ...rows.slice(1).map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`), '</table>']],
+    // Without any sign for the names. They are written in one language then.
+    ['b.html', rows => ['<table>', ...rows.map(row => `<tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr>`), '</table>'], {}, true], ['inputs/a.txt', rows => rows.map(row => `|${row.join('|')}|`), given, true], ['inputs/a.txt', rows => pad(rows)[0].map(row => row.join('   ').trimEnd()), given, true]
   ]
-  for (let round = 0; round < rounds; round++) for (const [path, write, options] of kinds) {
-    const size = 3 + random(4), at = random(size), head = some(names, size).map((name, k) => k === at ? pick(secrets) : name), values = Array.from({ length: 1 + random(4) }, secret)
+  for (let round = 0; round < rounds; round++) for (const [path, write, options, isBare] of kinds) {
+    const isJapanese = random(2) === 1, isOwn = name => !isBare || /[^\x00-\x7f]/.test(name) === isJapanese, pool = names.filter(isOwn), size = 3 + random(4), at = random(size), head = some(pool, size).map((name, k) => k === at ? pick(secrets.filter(isOwn)) : name), values = Array.from({ length: 1 + random(4) }, secret)
     check(path, write([head, ...values.map(value => head.map((_, k) => k === at ? value : pick(cells)))]).join('\n') + '\n', values, options)
   }
 })

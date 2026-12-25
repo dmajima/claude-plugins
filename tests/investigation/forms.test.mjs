@@ -121,7 +121,7 @@ test('a cell of a page may reach over several columns and rows, and a printed ta
 
 test('a note in a cell, in front of the value or behind it, does not hide the value from the rules', () => {
   // A weak password, a short number, and one with a bracket in it
-  for (const value of [P + '1', '4821', 'Zk4m(Q8t']) for (const text of ['| ID | パスワード |\n|---|---|\n| app | @ |\n', '| 項目 | 値 |\n|---|---|\n| パスワード | @ |\n']) hides('docs/a.md', text, {}, [value])
+  hides('docs/a.md', '| ID | パスワード |\n|---|---|\n| app | @ |\n', {}, ['sun(fl)ower']); for (const value of [P + '1', '4821', 'Zk4m(Q8t']) for (const text of ['| ID | パスワード |\n|---|---|\n| app | @ |\n', '| 項目 | 値 |\n|---|---|\n| パスワード | @ |\n']) hides('docs/a.md', text, {}, [value])
   hides('inputs/a.csv', `id,name,${P}\n1,app,@\n`, given, ['4821']); leaves('docs/a.md', `| 項目 | 列 |\n|---|---|\n| パスワード | login_${P} |\n`)
   for (const cell of ['@ [1]', '@\\*', '仮 @(admin)', '※@\\*', 'PW：@ [1]']) hides('docs/a.md', `| 環境 | パスワード |\n|---|---|\n| 検証 | ${cell} |\n`, {}, [MADE, WORD, PHRASE])
   hides('docs/a.md', `| 環境 | パスワード |\n|---|---|\n| 検証 | @ |\n`, {}, [`${P}-${MADE}`])
@@ -152,7 +152,10 @@ test('a heading is one, however unusual the names beside the password are', () =
   leaves('inputs/a.txt', `|${P}|x|\n|sunflower words|y|\n`, given); leaves('inputs/a.txt', `|${P}|パスワード|\n|email|メール|\n`, given); leaves('inputs/a.txt', 'd_.*\t\tPOSIX, dirent.h\npw_.*\t\tPOSIX, pwd.h\nsa_.*\t\tPOSIX, signal.h', given)
   leaves('inputs/a.txt', 'データ\t保存先\t期間\t備考\nセッション\tRedis\t30 分\tsession: で始まるキー\nパスワード再設定のトークン\tMySQL\t24 時間\tpassword_resets\nCookie\tブラウザー\t1 年\tremember_me\n', given)
   // The first user may have none, and a second table may follow below a title.
-  hides('inputs/a.txt', '|ID|会員|パスワード|初回|\n|app|x||y|\n|web|x|@|y|\n', given); hides('data/a.csv', 'サーバー一覧,,,\nサーバー名,IP,OS,備考\nweb01,192.168.10.11,AlmaLinux 9,\n,,,\nアカウント一覧,,,\n対象,ID,パスワード,フリガナ\nweb01,root,@,\n')
+  hides('inputs/a.txt', '|ID|会員|パスワード|初回|\n|app|x||y|\n|web|x|@|y|\n', given); hides('inputs/a.txt', `| ID | app01 | ${P} | @ |\n| ID | web01 | ${P} | @ |\n`, given); assert.ok(!mask(`| ${P} | ${WORD} |\n| staging | db1 |\n`, { path: 'inputs/a.txt', people: true }).includes(WORD))
+  // A generated word may end like the name of a column by chance, and a sign such as "※" is one column wide or two.
+  hides('inputs/a.txt', `plan   ${P}   amount\n1   @   x\n`, given, [['tk7jY8', 'fsdb'].join('')]); hides('inputs/a.txt', '|秘密鍵|更新者|性別|\n|@|OK|app01|\n', given, [['52jb2ZB', 'yqaiD'].join('')]); for (const line of ['-------------- -----', '------------- -----']) hides('inputs/a.txt', `パスワード※   No.\n${line}\n@   2\n`, given, [MADE])
+  hides('data/a.csv', 'サーバー一覧,,,\nサーバー名,IP,OS,備考\nweb01,192.168.10.11,AlmaLinux 9,\n,,,\nアカウント一覧,,,\n対象,ID,パスワード,フリガナ\nweb01,root,@,\n')
 })
 
 test('a row of dashes is no line, and a cell may go on in the next line', () => {
@@ -251,7 +254,7 @@ test('every condition of the rules has a form that needs it', () => {
   // One column alone, usual names without a line below them, a grid, and a title of the whole table
   hides('docs/a.md', '| DB_PASSWORD=@ |\n| x |\n', {}, [MADE]); hides('docs/a.md', '| パスワード: @ |\n'); hides('docs/a.md', '| パスワード: @ |\n| x |\n'); hides('inputs/a.txt', '| ID | PASS |\n| app | @ |\n', given); hides('inputs/a.txt', '| ID | 担当 | PASS |\n| app |\n| web | x | @ |\n', given)
   for (const text of ['| 項目 | 値 | 備考 |\n| パスワード | @ | 毎月変更 |\n', '| 項目 | 環境 | 値 |\n| パスワード | staging | @ |\n', '| x | 1 | y |\n| 項目 | 値 | 備考 |\n| パスワード | @ | 毎月変更 |\n']) { hides('inputs/a.txt', text, given); hides('docs/a.md', text) }
-  hides('inputs/a.txt', '+-----+-----+\n| ID | パスワード |\n+-----+-----+\n| app | @ |\n+-----+-----+\n| web | @ |\n+-----+-----+\n', given); hides('docs/a.md', '| 接続先一覧 |\n|---|---|---|\n| 店 | パスワード | 初回 |\n| 東京 | @ | x |\n'); leaves('docs/a.md', '| ID | パスワード |\n|---|---|\n')
+  hides('inputs/a.txt', '+-----+-----+\n| ID | パスワード |\n+-----+-----+\n| app | @ |\n+-----+-----+\n| web | @ |\n+-----+-----+\n', given); hides('docs/a.md', '| 接続先一覧 |\n|---|---|---|\n| 店 | パスワード | 初回 |\n| 東京 | @ | x |\n'); hides('docs/a.md', '| 接続先一覧 | 2026 |\n|---|---|---|\n| 店 | パスワード | 初回 |\n| 東京 | @ | x |\n'); leaves('docs/a.md', '| ID | パスワード |\n|---|---|\n')
   // Lists: a first pair, a name with a note, rows behind tabs, and rows of another width
   hides('a.csv', `${P},@\nfoo,bar\n`, {}, [MADE, DIGITS]); hides('inputs/a.txt', `${P},folder\n@,web\n`, given, ['open_sesame']); hides('inputs/a.txt', `id\tname\n1\tapp\n\nid\t${P} [new]\n1\t@\n`, given); hides('inputs/a.txt', `${P}\tid\n@\tapp\nsunflower\n`, given)
   leaves('inputs/a.txt', `x\nf(id), ${P}, name\nq, sunflower, z\n`, given); leaves('inputs/a.txt', `x,y,z\n${P},sunflower\nport,1,y\n`, given); leaves('inputs/a.txt', `apple,tree\n${P},sunflower\ncherry,tree\n`, given); leaves('inputs/a.txt', `host,db1\n${P},email\n`, given); hides('inputs/a.txt', `host\n${P},@\nport,x\n`, given, [WORD, DIGITS])
@@ -305,11 +308,11 @@ test('what stands in quotation marks ends with them, and a note of the investiga
 
 test('the next name behind a blank, other verbs, and a line around the value do not keep it in sight', () => {
   for (const next of ['権限：管理者', '利用者：山田', '発行日：2026/12/01', '画面：管理画面', '保管場所：金庫', '方式：SFTP']) for (const gap of ['　', ' ']) for (const [path, options] of [['docs/a.md', {}], ['inputs/a.txt', given]]) hides(path, `検証環境です。\n\nパスワード：@${gap}${next}\n`, options)
-  for (const text of ['DB_PASSWORDの値は @ です。', 'パスワードの値を @ に変更しました。', '〔パスワード〕@', 'パスワード … @', 'パスワードは @ に変えました。', 'DB_PASSWORD には「@」を入れる。', 'パスワード @ を入力してログインします。', 'パスワード変更：@ → @', 'パスワード: @ → @', 'ID\napp01\nパスワード\n@', '[ID]\napp01\n[PW]\n@', 'ログイン情報：app01 / @', 'Basic認証（app01 / @）', '`admin` / `@` でログインする。', 'admin / @ でログインできます。', 'SSID：guest-wifi\nKEY：@', 'ID/PW：app01 / @', 'ID・パスワード：app01／@', 'ユーザー/パスワード: app01/@']) for (const [path, options] of [['docs/a.md', {}], ['inputs/a.txt', given]]) hides(path, `接続先です。\n\n${text}\n\n`, options, [MADE, WORD])
+  for (const text of ['DB_PASSWORDの値は @ です。', 'パスワードの値を @ に変更しました。', '〔パスワード〕@', '【パスワード：】@', 'パスワード … @', 'パスワードは @ に変えました。', 'DB_PASSWORD には「@」を入れる。', 'パスワード @ を入力してログインします。', 'パスワード変更：@ → @', 'パスワード: @ → @', 'ID\napp01\nパスワード\n@', '[ID]\napp01\n[PW]\n@', 'ログイン情報：app01 / @', 'Basic認証（app01 / @）', '`admin` / `@` でログインする。', 'admin / @ でログインできます。', 'SSID：guest-wifi\nKEY：@', 'ID/PW：app01 / @', 'ID・パスワード：app01／@', 'ユーザー/パスワード: app01/@']) for (const [path, options] of [['docs/a.md', {}], ['inputs/a.txt', given]]) hides(path, `接続先です。\n\n${text}\n\n`, options, [MADE, WORD])
   for (const line of ['---', '━━━━━━', '＝＝＝＝', '－－－']) hides('inputs/mail.txt', `パスワードは以下になります。\n${line}\n@\n${line}\n`, given)
   // Only when a second word follows is the first one the name of the user.
   for (const text of [`ID/PW: @, see the wiki`, `user/${P}: @ (temporary)`, 'ID/PW：@ / 変更済み']) hides('inputs/a.txt', text + '\n', given, [MADE, WORD])
-  leaves('inputs/a.txt', '"Password:" may also be left out\n', given); leaves('inputs/a.txt', '認証：user / admin\n', given)
+  leaves('inputs/a.txt', '"Password:" may also be left out\n', given); leaves('inputs/a.txt', '認証：user / admin\n', given); leaves('docs/a.md', 'ID\n利用者の番号です。\nパスワード\nsunflower\n'); hides('docs/a.md', 'パスワードは @ → @\n', {}, [MADE])
 })
 
 test('marks around the name, and around the value, change nothing', () => {

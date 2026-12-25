@@ -18,13 +18,13 @@ function headingOf(cells, above) {
   const names = above?.cells.length === cells.length ? cells.map((cell, k) => isFilled(cell[1]) ? cell : above.cells[k]) : cells
   return { cells: names, topics: topicsOf(names), hasGap: names.some(([, cell]) => !isFilled(cell)) }
 }
-const isNamed = heading => Boolean(heading?.topics.some(isSecretTopic)), isName = ([, cell]) => isCommon(cell) || isSecretTopic(topicOf(cell))
+const isNamed = heading => Boolean(heading?.topics.some(isSecretTopic)), isName = ([, cell]) => !isData(cell) && (isCommon(cell) || isSecretTopic(topicOf(cell)))
 // "| ID | app | PW | … |": names and values by turns
-const isPaired = cells => cells.length % 2 === 0 && cells.filter((cell, k) => k % 2 === 0 && isFilled(cell[1])).length > 1 && cells.every((cell, k) => k % 2 ? !isName(cell) && !(isJapanese(cell[1]) && isSecretTopic(topicOf(cells[k - 1][1]))) : (isName(cell) && !isData(cell[1])) || !isFilled(cell[1]))
+const isPaired = cells => cells.length % 2 === 0 && cells.filter((cell, k) => k % 2 === 0 && isFilled(cell[1])).length > 1 && cells.every((cell, k) => k % 2 ? !isName(cell) && !(isJapanese(cell[1]) && isSecretTopic(topicOf(cells[k - 1][1]))) : isName(cell) || !isFilled(cell[1]))
 // "app" is a name as well, so in "| ID | app | PW | … |" it may stand between two of them.
 const isTurning = cells => cells.length % 2 === 0 && cells.every((cell, k) => k % 2 || isName(cell) || !isFilled(cell[1]))
 // Such a row names the columns nevertheless when a value stands below the name of a secret: "id,nickname,password,birthday"
-const holdsBelow = (cells, later) => { const topics = topicsOf(cells); return later.some(row => row.length === cells.length && row.some((cell, k) => isSecretTopic(topics[k]) && !isName(cell) && (isData(cell[1]) || isSingle(cell[1])))) }
+const holdsBelow = (cells, later) => { const topics = topicsOf(cells); return later.some(row => row.length === cells.length && row.some((cell, k) => isSecretTopic(topics[k]) && !isName(cell) && (isData(cell[1]) || /^[!-~]{4,200}$/.test(clean(cell[1]))))) }
 // Does this row name the columns, although no sign of the format says so? `next`: the row below it, `later`: some more of them. `isFree`: nothing above it belongs to the same table, or only a title does.
 function isNaming(cells, next, isFree, { isResult, above, isList, later = () => [next] } = {}) {
   const own = cells.filter(([, cell]) => isFilled(cell))
@@ -105,8 +105,8 @@ function inRows(lines, above, add, loose, give, following) {
       heading = isPair && isSecretTopic(topicOf(cells[0][1])) ? null : headingOf(cells, heading); isFull = false
       return
     }
-    // A title has one cell alone.
-    isFull ||= cells.length > 1 && filled(cells) === cells.length
+    // A title has fewer cells than the rows below it.
+    isFull ||= cells.length > 1 && filled(cells) === cells.length && !(cells.length < next?.length)
     inBody(cells, heading, offset, add, loose, { isResult, kinds })
   })
   return heading
@@ -306,7 +306,9 @@ function inColumns(rows, starts, add, isRead, titles) {
     // Below a command or a title the names have to be plain ones.
     const cells = split(row), below = split(rows[i + 1] ?? ''), isFree = !isRead(i - 1, rows[i - 1] ?? '') || split(rows[i - 1] ?? '').length < 2
     // "+  password: …" in a change is a sign and a setting.
-    if (below.length !== cells.length || cells.some(([, cell]) => /[:=]/.test(plainly(cell))) || !isNaming(cells, below, isFree, { later: () => rows.slice(i + 1, i + 20).map(split) })) return
+    if (below.length !== cells.length || cells.some(([, cell]) => /[:=]/.test(plainly(cell))) ) return
+    const later = rows.slice(i + 1, i + 20).map(split)
+    if (!isNaming(cells, below, isFree, { isResult: resultsOf([cells, ...later]), later: () => later })) return
     titles.add(i)
     const levels = topicsOf(cells).map(({ levels }) => Math.max(...levels))
     for (let k = i + 1; rows[k]?.trim(); k++) {

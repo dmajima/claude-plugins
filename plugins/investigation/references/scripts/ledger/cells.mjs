@@ -52,8 +52,10 @@ export const topicsOf = cells => { const isCount = cells.some(([, cell]) => isFa
 
 // Names that stand above columns everywhere
 const common = /^(?:(?:id|no\.?|#|name|user|login|account|e?-?mail|tel\.?|phone|fax|host|server|port|ur[il]|ip|address|role|type|kind|category|notes?|memo|remarks?|comments?|status|state|region|env(?:ironment)?|stage|db|database|schema|service|site|system|app(?:lication)?|project|group|team|dep(?:artmen)?t|owner|description|purpose|permissions?|scope|use|usage|date|age|amount|bucket)|(?:(?:user|login|account|first|last|full|host|server|db|site|service|system|project|group)[_ ]?)?(?:id|name)|(?:e?-?mail|ip) address|\w+_(?:id|no|at|on|by|name|date|time|type|flg|flag|count))$/i
-const nouns = /(?:ID|番号|No\.?|氏名|名前?|名称|ユーザー?|ログイン|アカウント|メール|アドレス|電話|環境|ホスト|サーバー?|接続先|ポート|権限|ロール|役割|部署|所属|担当者?|用途|備考|メモ|説明|種別|種類|区分|分類|状態|ステータス|日付?|期限|システム|サイト|サービス|管理者|利用者|拠点|店舗|会社|画面|項目|値|内容|設定|DB|コード|URL)$/i
-export const isCommon = headed(common, nouns), isJapanese = cell => /[^\x00-\x7f]/.test(clean(cell))
+const nouns = /(?:番号|氏名|名前?|名称|ユーザー?|ログイン|アカウント|メール|アドレス|電話|環境|ホスト|サーバー?|接続先|ポート|権限|ロール|役割|部署|所属|担当者?|用途|備考|メモ|説明|種別|種類|区分|分類|状態|ステータス|日付?|期限|システム|サイト|サービス|管理者|利用者|拠点|店舗|会社|画面|項目|値|内容|設定|コード)$/
+// "shopDB", "user_id" and "会員ID". A generated word may end with such letters by chance.
+const short = /(?:^|[^A-Za-z\d]|[a-z\d](?=[A-Z]))(?:I[Dd]|id|N[Oo]\.?|no\.?|DB|Db|db|URL|Url|url)$|^[A-Z_]+(?:ID|NO|DB|URL)$/
+export const isCommon = headed(common, nouns, short), isJapanese = cell => /[^\x00-\x7f]/.test(clean(cell))
 // Names hold no dates, addresses and generated words. "b2b_flg" and "md5sum" are names, although letters and digits are mixed in them. Many capitals among small letters belong to no name.
 export const isData = kept(cell => { if (cell.length > LONG) return true; const text = withoutNote(clean(cell)); return /^\d[\dA-F]*$|^[\d.,:/\s-]*\d[\d.,:/\s-]*$/.test(text) || /@|:\/\/|(?:\S+\s+){4}/.test(text) || text.split(/\s+/).some(word => looksMade(word) && !(/^[A-Za-z]+(?:\d{1,3}[A-Za-z]*){0,2}(?:[_-][A-Za-z]*\d{0,3}[A-Za-z]*)*$/.test(word) && word.replace(/\D/g, '').length < 5 && (!/[a-z]/.test(word) || word.replace(/[^A-Z]/g, '').length < 4))) })
 // A comma may stand in any sentence and in any program. The cells of a list are plain words, with a note at most.

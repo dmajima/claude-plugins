@@ -129,7 +129,7 @@ function plainNames(text) {
     // "Password:" in quotation marks is the caption of a field.
     if (!secrecy(name) || (/["'`]/.test(open) && /[:：]$/.test(name))) return whole
     // 【PW】 stands like "PW:" before a value.
-    const sign = (/[】〕＞≫》]/.test(close) || (/[］\]>]/.test(close) && /[^\x00-\x7f]|^[A-Z]{2,5}$/.test(name))) && next && !/[:=(]$/.test(next) ? ':' : ' '
+    const sign = (/[】〕＞≫》]/.test(close) || (/[］\]>]/.test(close) && /[^\x00-\x7f]|^[A-Z]{2,5}$/.test(name))) && next && !/[:=(]$/.test(next) && !/[:：]$/.test(name) ? ':' : ' '
     return ' '.repeat(open.length) + name + sign.padEnd(close.length)
   }).replace(new RegExp(R`(?:${SPOKEN}[ \t\u3000]{0,2}(?:…{1,4}|・{2,6}|[；;]|=>)|(?<![\w.$@-])(?:PW|PASS|password)[ \t\u3000]{0,2}(?:…{1,4}|・{2,6}))(?=[ \t\u3000]{0,4}[!-~「『])`, 'gi'), whole => { const name = whole.replace(/(?:…+|・+|[；;]|=>)$/, ''); return name + ':'.padEnd(whole.length - name.length) })
 }
