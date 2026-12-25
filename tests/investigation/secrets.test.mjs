@@ -417,3 +417,60 @@ test('of one line only what belongs to a name, or what nobody writes by hand, is
   // The heading above keeps the rules from reading this line together with the others. Alone it tells enough.
   const text = `db:\n  api_key: "pBz8kRpxHKb"\n`; assert.deepEqual([...valuesIn('a.yml', '  api_key: "pBz8kRpxHKb"', [[12, 23]], [])], [['pBz8kRpxHKb', false]]); assert.ok(!mask(text, { path: 'a.yml' }).includes('pBz8'))
 })
+
+// ---- What people write in tickets, memos and manuals. "@V@" is a generated value and an ordinary word in turn, see `hides`.
+test('a Japanese sentence gives the value away under an English name as well', () => {
+  for (const name of ['@P@', 'Password', 'PW', 'pw', 'pass', 'Pass', 'PASS', 'DB_@PP@', 'passwd', 'root の @P@', '管理者の PW', 'パスワード', '初期パスワード']) for (const row of ['N は @V@ です。', 'Nは@V@です', 'N は、@V@ でした。', 'N が @V@ だと聞いた', 'N は「@V@」です。', 'N は『@V@』', 'N は `@V@` です。', 'N は @V@ になります。', 'N は @V@ に設定しています。', 'N は @V@ で統一しています。', 'N は @V@', 'N は @V@。', 'N を @V@ に変更しました。', 'N を「@V@」に戻した', 'N は以下です。\n@V@', 'N は次のとおりです。\n・@V@', 'N は以下をお使いください。\n\n@V@', 'N↓\n@V@', 'N をお知らせします。\n@V@']) for (const [path, options] of [['inputs/memo.txt', { people: true }], ['docs/ops.md', {}]])
+    for (const value of [V, 'opensesame']) assert.equal(mask(fill(row.replace('N', name), value), { path, ...options }), fill(row.replace('N', name), '****'), `${path}: ${row} (${name}, ${value})`)
+  // What else is said about a password: a rule, a column, a file, another setting, an example
+  for (const row of ['PW は必須です。', 'PW は 8 文字以上です。', '@P@ は @P@_hash 列に入る。', '@P@ は `config/app.yml` に設定しています。', '@P@ は app.config["DB_@PP@"] に設定する', '@P@ は「user_@P@」列です', 'パスワードは「Password1」のような形なら通る', '@P@ を @P@_hash に変更する', '@P@ は bcrypt でハッシュ化する', 'パスワードは utf8mb4_bin で比べる', '秘密鍵は ed25519 を使う', '@T@ は TokenV2 で表す', 'パスワードは以下です。\n\n- 8 文字以上', '@P@ は AUTH_MODE で切り替える']) for (const [path, options] of [['inputs/memo.txt', { people: true }], ['docs/ops.md', {}], ['x', { notes: true }]]) assert.equal(mask(fill(row, V), { path, ...options }), fill(row, V), `${path}: ${row}`)
+})
+
+test('two words behind "login" are a user and a password, and two classes are not', () => {
+  for (const row of ['Log in as `admin` / `@V@` at http://localhost:8080.', 'Login: `admin`, `@V@`', 'ログインは `admin`、`@V@` で行う。', 'Sign in with "user1" / "@V@"', 'ログインは `a@example.com` / `@V@`']) for (const value of [V, 'opensesame', '62787528']) assert.equal(mask(fill(row, value), { path: 'README.md' }), fill(row, '****'), row)
+  // Without marks around them only a value that nobody writes by hand counts, because two folders look the same.
+  hides([['README.md', 'ログイン情報: app / @V@'], ['README.md', 'ログイン: app/@V@'], ['README.md', 'アカウント: app / @V@'], ['README.md', 'app / @V@ でログインする'], ['README.md', 'Login: app / @V@'], ['README.md', 'Login with app / @V@'], ['README.md', 'Use app/@V@ to log in'], ['README.md', 'creds: app:@V@'], ['README.md', 'ID とパスワードは以下です。\napp\n@V@'], ['README.md', 'ID とパスワードは以下です。\napp / @V@'], ['README.md', 'ID・パスワード：app・@V@']], { made: true })
+  leaves([['a.md', 'ログインは `LoginController`、`AuthenticationService` が担当する。'], ['a.md', 'ログインは `user_id` / `login_pw` の 2 項目'], ['a.md', 'ログイン: src/auth/login.ts'], ['a.md', 'Login: `admin` / `guest`'], ['a.md', 'アカウント: 管理/一般'], ['a.md', 'ログイン画面: views/login']])
+})
+
+test('the usual ways to write one value in English are known', () => {
+  for (const row of ['The password is: @V@', "My password's @V@", 'Password - @V@', 'Password – @V@', 'Password (staging): @V@', 'パスワード／@V@', '(パスワード) @V@', '＜パスワード＞@V@', '〇パスワード　@V@', 'パスワード @V@ でログインできる。']) assert.equal(mask(fill(row, V), { path: 'inputs/memo.txt', people: true }), fill(row, '****'), row)
+  for (const value of [V, 'opensesame']) assert.equal(mask(`Use "${value}" as the ${P}`, { path: 'a.md' }), `Use "****" as the ${P}`)
+  // Under a title only a value that nobody writes by hand counts.
+  hides([['a.md', '## パスワード\n\n@V@\n'], ['a.md', '**@P@**\n@V@\n'], ['inputs/memo.txt', '■パスワード\n@V@\n']], { made: true }); leaves([['a.md', '## パスワード\n\nopensesame\n'], ['a.md', '## Password\n\nIt is kept in the vault.\n']])
+})
+
+test('the test of a screen may name its field in Japanese or by a symbol', () => hides([
+  ['a.spec.ts', "await page.getByLabel('パスワード').fill('@V@')"], ['a.spec.ts', "await page.getByLabel('Password').fill('@V@')"], ['login_spec.rb', "fill_in 'パスワード', with: '@V@'"], ['login_spec.rb', "fill_in :@P@, with: '@V@'"], ['a.test.tsx', "fireEvent.change(screen.getByLabelText('Password'), { target: { value: '@V@' } })"], ['a.test.tsx', "await user.type(screen.getByLabelText('パスワード'), '@V@')"]
+]))
+
+test('a name such as Secret holds a value in settings, and the name of a place in a sentence', () => {
+  for (const value of [V, ['maple', 'river', 'stone'].join('-')]) for (const [path, row] of [['appsettings.json', '"Jwt": { "Secret": "@V@" }'], ['a.yml', 'Secret: @V@'], ['a.cs', 'Secret = "@V@"'], ['a.yml', 'x: ["--Secret", "@V@"]'], ['a.php', "define('Secret', '@V@');"]]) assert.equal(mask(fill(row, value), { path }), fill(row, '****'), row)
+  leaves([['a.md', 'It reads the Secret `shop-db` of the cluster.'], ['a.md', 'the Secret "shop-db-prod" is mounted']])
+})
+
+test('commands and connections of other kinds hide the value alone', () => {
+  hides([['a.md', '```sh\nPG@PP@=@V@ psql -h db1 -U app shop\n```'], ['a.md', '```\nMYSQL_PWD=@V@ mysqldump -u app shop > a.sql\n```'], ['a.md', '```\nexport DB_@PP@=@V@ && npm start\n```'], ['a.sh', 'aws ssm put-parameter --name /shop/db/@P@ --value @V@ --overwrite'], ['a.yml', 'dsn: app:@V@@tcp(db1:3306)/shop?parseTime=true'], ['a.log', 'connect app:@V@@tcp(db1:3306)/shop ok']])
+  assert.equal(mask(fill("#0 /app/Connector.php(70): PDO->__construct('mysql:host=db1', 'app', '@V@', Array)", V), { path: 'a.log', people: true }), "#0 /app/Connector.php(70): PDO->__construct('mysql:host=db1', 'app', '****', Array)")
+  // More than one word may be the value where no command follows.
+  assert.equal(mask(`\`\`\`\nDB_${P.toUpperCase()}=blue horse battery\n\`\`\``, { path: 'a.md' }), `\`\`\`\nDB_${P.toUpperCase()}=****\n\`\`\``)
+  leaves([['a.sh', 'aws ssm put-parameter --name /shop/region --value ap-northeast-1 --type String'], ['a.sh', 'aws ssm put-parameter --name /shop/region --value ap-northeast-1 --overwrite']])
+  // Square brackets may stand around a value, and around what a program has put in its place.
+  assert.equal(mask(`login user=[bob] ${P}=[opensesame] ok`, { path: 'a.log', people: true }), `login user=[bob] ${P}=**** ok`); leaves([['a.log', `login ${P}=[FILTERED] ${T}=[redacted] ok`]], { people: true })
+})
+
+test('a link to a line of a commit is no secret, and one with a key in it is', () => {
+  const sha = '3f2a9c1d2e4b5a6978879605f4e3d2c1b0a99887'
+  for (const row of [`トークンは https://github.com/acme/shop/blob/${sha}/src/token.ts#L4 で作る。`, 'token: https://console.example.com/iam?project=shop-prod-123456', `token: https://github.com/acme/shop/commit/${sha}`, 'token: https://support.example.com/articles/360045678912-Token-auth']) for (const options of [{ path: 'a.md' }, { path: 'inputs/a.txt', people: true }, { notes: true }]) assert.equal(mask(row, options), row)
+  hides([['a.yml', '@T@: https://hooks.example.com/x/@V@@V@', '@T@: @V@']], { made: true })
+})
+
+test('full-width letters and other dashes make no difference to an address and a number', () => {
+  const log = row => mask(row, { path: 'inputs/a.log', people: true })
+  for (const row of ['０９０−１２３４−５６７８', '090−1234−5678', '０３－１２３４－５６７８', 'ｈａｎａｋｏ＠ｅｘａｍｐｌｅ．ｊｐ']) assert.equal(log(`連絡先 ${row} まで`), '連絡先 **** まで', row)
+  assert.equal(log('単価＠100 円、合計＠5'), '単価＠100 円、合計＠5')
+})
+
+test('a log about a token keeps the numbers of the trace', () => leaves([
+  ['a.log', '{"level":"error","pod":"shop-api-7d9f8b6c5-x2x9q","msg":"@T@ expired","trace":"8f3a91c27b4d4e8a","span":"b7f3a91c55d0"}']
+], { people: true }))

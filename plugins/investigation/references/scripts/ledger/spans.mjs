@@ -1,9 +1,12 @@
 // Where the values of secrets stand in a text. secrets.mjs judges names and values, this module knows the ways in which the two are written together.
 import { commentsIn, familyOf, kindName } from './comments.mjs'
-import { formats, isSecret, isWords, keyword, looksMade, placed, secrecy, shapes, typed } from './secrets.mjs'
+import { aspect, formats, isSecret, isWords, keyword, looksMade, placed, secrecy, shapes, typed } from './secrets.mjs'
+import { inCopies, inInserts, inPages, inTables } from './tables.mjs'
 
 const R = String.raw, rule = (source, flags = 'dgi') => new RegExp(source, flags)
-const NAME = R`(?<![\w.$@-])(?:\$env:)?(?<name>[\w.$@-]{1,200})`, SPOKEN = R`(?<name>(?:パスワード|パスフレーズ|パスコード|暗証番号|シークレット(?:キー)?|秘密鍵|合言葉|ＰＷ|トークン|(?:API|アクセス|秘密|共有|署名|マスター|認証|ライセンス|暗号化?)\s?キー))(?:[（(][^（）()\r\n]{1,20}[）)])?`
+const NAME = R`(?<![\w.$@-])(?:\$env:)?(?<name>[\w.$@-]{1,200})`, SPOKEN = R`(?<name>(?:パスワード|パスフレーズ|パスコード|暗証番号|シークレット(?:キー)?|秘密鍵|合言葉|ＰＷ|トークン|(?:API|アクセス|秘密|共有|署名|マスター|認証|ライセンス|暗号化?)[ \u3000]?キー)(?:[ \u3000]?\d{1,2}(?![\w.-])|[_＿](?:旧|新|初期|本番|検証|開発)|[ \u3000](?:初期|本番|検証|開発)(?=\s*[:：]))?)(?:[（(][^（）()\r\n]{1,20}[）)])?`
+// A few blanks within one line. Without a limit, two of these in a row would try every way to share a long run of them.
+const GAP = R`[^\S\r\n]{0,4}`
 // "API key" and "Access Key" are names of two words.
 const TWO = R`(?:(?:api|access|secret|private|client|account|signing|encryption|shared|master)[ ])?`
 const QUOTED = R`(?:[@$]{1,2}|[rubfln]{1,2})?(?<q>["'\x60])(?<value>(?:\\.|(?!\k<q>)[^\\\r\n])+)(?=\k<q>)`
@@ -20,17 +23,19 @@ const beside = [
   // Handed to a function that hashes or encodes it: 'password' => Hash::make('…'), password = MD5('…'), .password(encoder.encode("…"))
   rule(NAME + R`["'\]]*\s*(?:=>|[?|]{0,2}[:=]|\()\s*(?:(?:await|new|yield)\s+)?(?<callee>[\w$\\.:>-]{1,80}(?:\(\)[\w$\\.:>-]{1,60})?)\s*\(\s*(?:[\w$.>-]{1,60}\s*,\s*)?` + QUOTED),
   // password.set("…"), and what a test types into a field: fill('#password', '…'), $('#password').val('…'), getElementById('password').value = '…'
-  rule(NAME + R`\.(?:set|val|value|setValue)\s*\(\s*` + QUOTED), rule(R`(?:\b|_)(?:fill|type|input|send_?keys)\w{0,20}\s*\(\s*["'](?:[#.]|\w*\[name=["']?)?(?<name>[\w-]{1,200})["'\]]*\s*,\s*` + QUOTED), rule(R`["'](?:[#.]|\w*\[name=["']?)?(?<name>[\w-]{1,200})["'\]]*\s*\){1,3}\s*\.(?:val|value|type|fill|send_?keys|set(?:value|text|input)?)\s*(?:=|\()\s*` + QUOTED),
-  // user.type(screen.getByLabelText('Password'), '…'), fill_in 'password', with: '…'
-  rule(R`(?:\b|_)(?:fill|type|input)\w{0,20}\s*\(\s*[\w.$]{1,80}\(\s*["'](?<name>[\w -]{1,60})["'][^()\n]{0,60}\)\s*,\s*` + QUOTED), rule(R`\bfill_in\s*\(?\s*["'](?<name>[\w -]{1,60})["']\s*,\s*with:\s*` + QUOTED),
+  rule(NAME + R`\.(?:set|val|value|setValue)\s*\(\s*` + QUOTED), rule(R`(?:\b|_)(?:fill|type|input|send_?keys)\w{0,20}\s*\(\s*["'](?:[#.]|\w*\[name=["']?)?(?<name>[\w\x80-\uffff-]{1,200})["'\]]*\s*,\s*` + QUOTED), rule(R`["'](?:[#.]|\w*\[name=["']?)?(?<name>[\w\x80-\uffff-]{1,200})["'\]]*\s*\){1,3}\s*\.(?:val|value|type|fill|send_?keys|set(?:value|text|input)?)\s*(?:=|\()\s*` + QUOTED),
+  // user.type(screen.getByLabelText('Password'), '…'), fireEvent.change(…, { target: { value: '…' } }), fill_in 'password', with: '…'
+  rule(R`(?:\b|_)(?:fill|type|input|change)\w{0,20}\s*\(\s*[\w.$]{1,80}\(\s*["'](?<name>[\w\x80-\uffff -]{1,60})["'][^()\n]{0,60}\)\s*,\s*(?:\{\s*target:\s*\{\s*value:\s*)?` + QUOTED), rule(R`\bfill_in\s*\(?\s*["':](?<name>[\w\x80-\uffff -]{1,60})["']?\s*,\s*with:\s*` + QUOTED),
   // The arguments of a container: ["--password", "…"]
   rule(R`["']--?(?<name>[a-z][\w-]{0,60})["']\s*,\s*(?!["']-)` + QUOTED),
   // JSON inside a string or a log, a number, and the default of a variable
-  rule(NAME + R`\\+["']\s*[:=]\s*\\+["'](?<value>(?:(?!\\+["'])[^\r\n])+)(?=\\+["'])`), rule(NAME + R`\\+["']\s*[:=]\s*(?<value>[^\s"'\\,}&]+)`), rule(NAME + R`["']\s*:\s*(?<value>\d{4,20})(?=\s*[,}\]\r\n])`), rule(R`\$\{(?<name>[\w.]{1,200}):?[-=?+:]?(?<value>[^{}"'\s]+)(?=\})`),
+  rule(NAME + R`\\+["']\s*[:=]\s*\\+["'](?<value>(?:(?!\\+["'])[^\r\n]){1,2000})(?=\\+["'])`), rule(NAME + R`\\+["']\s*[:=]\s*(?<value>[^\s"'\\,}&]+)`), rule(NAME + R`["']\s*:\s*(?<value>\d{4,20})(?=\s*[,}\]\r\n])`), rule(R`\$\{(?<name>[\w.]{1,200}):?[-=?+:]?(?<value>[^{}"'\s]+)(?=\})`),
   // Neighbours in XML and on a page
   /&lt;(?<name>[\w:.-]{1,100})(?:\s[^&]*)?&gt;(?<value>[^&\s]+)(?=&lt;\/)/dg, /<key>(?<name>[^<]{1,200})<\/key>\s*<string>(?<value>[^<]+)/dgi, /<(?:t[hd]|dt|label|strong|b)\b[^<>]*>\s*(?<name>[^<>]{2,60}?)\s*[:：]?\s*<\/\w+>\s*<(?:td|dd|code|span)\b[^<>]*>\s*(?:<code>)?(?<value>[^\s<>\x80-\uffff]{4,200})(?=\s*<\/)/dgi,
   // <name>db.password</name> <value>…</value>, <param-name>…</param-name> <param-value>…</param-value>, with another element between them at most
   /<(?:[\w:.-]{0,60}[-_:.])?(?:name|key)>\s*(?<name>[^<>]{1,200}?)\s*<\/[\w:.-]{1,80}>\s*(?:<!--[^<>]{0,300}-->\s*)?(?:<(?<other>[\w:.-]{1,60})>[^<>]{0,300}<\/\k<other>>\s*){0,2}<(?:[\w:.-]{0,60}[-_:.])?(?:value|string|text)\b[^<>]{0,200}>\s*(?:<!\[CDATA\[)?(?<value>[^<]{1,2000}?)(?=\s*(?:\]\]>|<))/dgi,
+  // The answer of Redis: 3) "password" and on the next line 4) "…"
+  /^\s*\d+\)\s*"(?<name>[\w.-]{1,200})"[ \t]*\r?\n\s*\d+\)\s*"(?<value>[^"\r\n]+)(?=")/dgim,
   // Lists of names and values, and the variable of a template
   rule(R`(?<![\w-])(?:name|key|\w{1,40}Key)["']?\s*[:=]\s*["']?(?<name>[\w.-]{1,200})["']?[ \t]*,?\s*["']?(?:value|\w{1,40}Value)["']?\s*[:=][ \t]*` + QUOTED), rule(R`(?<![\w-])(?:value|\w{1,40}Value)["']?\s*[:=][ \t]*` + QUOTED + R`["'],?\s*["']?(?:name|key|\w{1,40}Key)["']?\s*[:=]\s*["']?(?<name>[\w.-]{1,200})`),
   /\bvariable\s+"(?<name>[^"]{1,200})"\s*\{[^{}]*?\bdefault\s*=\s*"(?<value>[^"]+)(?=")/dg
@@ -55,25 +60,35 @@ const plain = [
 // Where nginx and Apache pass a request on
 const onward = /^(?:proxypass\w*|(?:proxy|fastcgi|uwsgi|scgi|grpc|memcached)_pass)$/i
 const spaced = [/^[ \t]*(?!(?:proxy|fastcgi|uwsgi|scgi|grpc|memcached)_pass\b)(?<name>[\w.-]{1,200})[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)[ \t]*;?[ \t]*(?:#[^\r\n]*)?$/dgim, /^(?:[^#;"'\r\n]*[ \t])?(?<name>[\w.-]{0,60}passw(?:or)?d)[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)/dgim], ending = rule(R`(?<![\w.$@/-])(?<name>[\w.$@-]{1,200})[ \t]*(?:=>|[:=](?![-=+?>]))[ \t]*(?=(?<value>(?:(?![;,&][\w .-]{1,40}[=:])[^\s"'\x60<>」』）】。、])+)[ \t]*(?:$|[;,&」』）】。、]))`, 'dgim')
-const memo = [rule(R`^[ \t\u3000]*(?:[・■●◆○*-][ \t\u3000]*)?` + SPOKEN + R`[ \t\u3000]+(?<value>[!-~]{4,200})[ \t\u3000]*$`, 'dgim'), /^[ \t]*(?<name>[\w.-]{1,200})[ ]*\t[ \t]*(?<value>[^\s"'=:;#{*][^\s;]*)[ \t]*$/dgim]
-const LABEL = R`(?<![\w.$@-])(?<name>${TWO}[\w.$@-]{1,200})["'\]*_\x60]{0,3}\s*(?:=>|[:=：＝](?!>))[*_]{0,3}\s*(?:string\(\d+\)\s*)?`
+const memo = [rule(R`^[ \t\u3000]*(?:[・■●◆○〇◎※*-][ \t\u3000]*)?` + SPOKEN + R`[ \t\u3000]+(?<value>[!-~]{4,200})[ \t\u3000]*$`, 'dgim'), /^[ \t]*(?<name>[\w.-]{1,200})[ ]*\t[ \t]*(?<value>[^\s"'=:;#{*][^\s;]*)[ \t]*$/dgim]
+const LABEL = R`(?<![\w.$@-])(?<name>${TWO}[\w.$@-]{1,200})["'\]*_\x60]{0,3}(?:\s?\([\w -]{1,40}\))?\s*(?:=>|[:=：＝](?!>))[*_]{0,3}\s*(?:string\(\d+\)\s*)?`
 const reported = rule(LABEL + R`["'\x60]?(?<value>[^\s"',;&\x60]+)`), encoded = rule(R`(?<![\w.$-])(?<name>[\w.-]{1,200})%3D(?<value>[^\s%&"']+)`)
 // ---- In sentences. "The password is wrong" and 「パスワードは必須です」 tell nothing. Where a sentence can only mean the value, any word is one. Elsewhere it must look generated.
 // "cannot pass it to …"
 const VERBLESS = R`(?<![\w.$@-])(?!pass\b)(?<name>${TWO}[\w.$@-]{0,199}[\w$@-])`
-const LINK = R`(?:\s+(?:hash|value|is|was|to|now|set|changed|reset|has|been|be|as))`, WHOSE = R`(?:\s+(?:hash|value|is|was|to|now|set|changed|reset|has|been|be|as|(?:for|of|on)\s+(?:(?:the|this|user|account|login)\s+)?[^\s"'\x60=:,;]{1,60}))`
+const LINK = R`(?:\s+(?:hash|value|is:?|was:?|to|now|set|changed|reset|has|been|be|as))`, WHOSE = R`(?:\s+(?:hash|value|is:?|was:?|to|now|set|changed|reset|has|been|be|as|(?:for|of|on)\s+(?:(?:the|this|user|account|login)\s+)?[^\s"'\x60=:,;]{1,60}))`
+// Of a name in English "pass" is one as well, once a Japanese sentence speaks of it: 「PW は … です」
+const EITHER = [SPOKEN + GAP, VERBLESS.replace(R`(?!pass\b)`, '') + GAP], OPEN = R`["'\x60「『【（(＜]?`, CLOSE = R`["'\x60」』】）)＞]?`
 // 「パスワードは次のとおりです。」 and "The password is as follows:" point at the value: behind them, or alone on the next line.
-const POINTS = [SPOKEN + R`(?:[（(][^（）()]{1,40}[）)])?(?:は|が)?[、,]?\s*(?:次|以下|下記|こちら|これ)(?:の(?:とおり|通り|もの|値|文字列))?(?:です|でした|である|だ|になります|となります|を(?:使|ご?利用|入力|設定)[^。:：\s]{0,14})?`, VERBLESS + R`(?:\s?\([\w -]{1,40}\))?(?:\s+(?:for|of)\s+[\w .-]{1,40}?)?\s+(?:is|was)\s+(?:now\s+)?(?:as\s+follows|below|the\s+following|this|here)`]
+const POINTS = [...EITHER.map(name => name + R`(?:[（(][^（）()]{1,40}[）)])?(?:(?:は|が)?[、,]?\s*(?:次|以下|下記|こちら|これ)(?:の(?:とおり|通り|もの|値|文字列))?(?:です|でした|である|だ|になります|となります|を(?:お?使|ご?利用|ご使用|入力|設定|指定)[^。:：\s]{0,14})?|を(?:お?知らせ|ご?連絡|お?送り|ご?送付|ご?共有|ご?通知)[^。:：\s]{0,14}|は?\s*↓)`), VERBLESS + R`(?:\s?\([\w -]{1,40}\))?(?:\s+(?:for|of)\s+[\w .-]{1,40}?)?\s+(?:is|was)\s+(?:now\s+)?(?:as\s+follows|below|the\s+following|this|here)`]
 const pointed = POINTS.map(words => rule(words + R`\s*(?:[:：。.]|->|→|⇒)\s*["'\x60「]?(?<value>[!-~]{4,200}?)(?=["'\x60」]?[.。]?\s*$)`, 'dgim'))
-// "Enter your password here:" and "Password:" may also stand above a button, so behind them only a generated word is the value.
-const pointing = [...POINTS.map(words => [words + R`\s*[:：。.]?\s*$`, 3]), [SPOKEN + R`\s*[:：]\s*$`, 1], [VERBLESS + R`(?:\s+(?:as\s+follows|below|here))?\s*[:.]\s*$`, 1]].map(([words, most]) => [new RegExp(words, 'i'), most])
-const certain = [...pointed, rule(SPOKEN + R`(?:は|が)[、,]?\s*["'\x60「]?(?<value>[!-~]{4,200}?)(?=["'\x60」]?\s*(?:です|でした|である|だった|だ(?:。|$)))`), rule(SPOKEN + R`を\s*["'\x60「]?(?<value>[!-~]{4,200}?)(?=["'\x60」]?\s*(?:に|へ)\s*(?:変|更新|リセット|戻|差し替え|置き換え))`), rule(VERBLESS + LINK + R`{1,6}\s+(?=${QUOTED})`), rule(SPOKEN + R`\s*["'「](?<value>[!-~]{4,200}?)(?=["'」])`), rule(SPOKEN + R`\s*\x60(?<value>[^\s\x60._()\x80-\uffff]{4,200})(?=\x60)`)]
-const likely = [rule(VERBLESS + WHOSE + R`{0,6}\s+(?=["'\x60]?(?<value>[^\s"'\x60,;()<>]{6,200})(?![\w(]))`), rule(SPOKEN + R`(?:は|が|を|には|として|について(?:は|も)?|\s*(?:->|→|⇒|[（(](?:[^（）()\x00-\x7f]{1,12}(?:は|[:：]))?))?[、,]?\s*["'\x60「]?(?<value>[^\s"'\x60\x80-\uffff]{6,200})`), rule(VERBLESS + R`\s*(?:->|→|⇒)\s*["'\x60]?(?<value>[^\s"'\x60,;()<>]{6,200})`)]
-// "Use … as the password"
+// "Enter your password here:" and "Password:" may also stand above a button, and a title above a text. So behind them only a generated word is the value.
+const pointing = [...POINTS.map(words => [words + R`\s*[:：。.]?\s*$`, 3]), [SPOKEN + R`\s*[:：]\s*$`, 1], [VERBLESS + R`(?:\s+(?:as\s+follows|below|here))?\s*[:.]\s*$`, 1], ...EITHER.map(name => [R`^[\s#>*・■●◆○〇◎※【\[-]*` + name + R`[\s*_】\]]*$`, 1])].map(([words, most]) => [new RegExp(words, 'i'), most])
+const ENDS = R`(?:です|でした|である|だった|だ(?:。|$|と))`, LOOSE = R`(?:(?:と|に)な(?:り|っ|る)|(?:に|へ|を)(?:設定|変更|更新|統一)|で(?:統一|お願い)|と(?:伝え|連絡|しま)|。|$)`
+// Before the looser endings a file, a member of something and a name such as user_password stand for other reasons.
+const phrase = source => Object.assign(rule(source, 'dgim'), { isLoose: true }), isPlace = value => /^(?:[A-Za-z]+(?:_[A-Za-z]+)+|[\w./-]+\.(?:ya?ml|json|env|ini|conf|cfg|properties|txt|md|xml|toml|[cm]?[jt]sx?|py|cs|java|go|rb|php|sh|pem|key)|[\w$]+(?:\.[\w$]+)+|.*[[\]()].*)$/.test(value)
+const certain = [...pointed, ...EITHER.flatMap(name => [rule(name + R`(?:は|が)[、,]?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}${ENDS})`, 'dgim'), phrase(name + R`(?:は|が)[、,]?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}${LOOSE})`), phrase(name + R`を${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}(?:に|へ)${GAP}(?:変|更新|設定|リセット|戻|差し替え|置き換え))`), phrase(name + R`(?:は|が|を)?${GAP}[「『](?<value>[!-~]{4,200}?)(?=[」』](?!\s*(?:の(?:よう|形|列|欄|項目)|など|といった|という|列|欄|項目|テーブル|カラム|キー|フィールド|画面|ボタン|メニュー)))`)]), rule(SPOKEN + R`${GAP}(?<value>[!-~]{4,200}?)(?=${GAP}で(?:ログイン|サインイン|入|接続))`), rule(VERBLESS + LINK + R`{1,6}\s+(?=${QUOTED})`), rule(SPOKEN + R`${GAP}["'](?<value>[!-~]{4,200}?)(?=["'])`), rule(SPOKEN + R`${GAP}\x60(?<value>[^\s\x60._()\x80-\uffff]{4,200})(?=\x60)`)]
+// Below a name at the end of a line the first row of a table may stand: id|name|password
+const likely = [rule(VERBLESS + WHOSE + R`{0,6}\s+(?!(?<=\n)[^\s|]{0,200}\|)(?=["'\x60]?(?<value>[^\s"'\x60,;()<>]{6,200})(?![\w(]))`), rule(SPOKEN + R`(?:は|が|を|には|として|について(?:は|も)?|${GAP}(?:->|→|⇒|[（(](?:[^（）()\x00-\x7f]{1,12}(?:は|[:：]))?))?[）)＞】』」]{0,2}[、,/／]?${GAP}${OPEN}(?!\|)(?<value>[^\s"'\x60\x80-\uffff]{6,200})`), rule(VERBLESS + R`(?:'s|\s+[-–—]|${GAP}(?:は|が|を|には|として|について(?:は|も)?|->|→|⇒))[、,]?${GAP}${OPEN}(?<value>[^\s"'\x60,;()<>]{6,200})`)]
+// "Use … as the password", and in quotation marks any word
+const quotedAs = /\b(?:use|using|enter|type)\s+(["'`])(?<value>[!-~]{4,200}?)\1\s+as\s+(?:(?:the|your|its|a|new|initial|temporary|default)\s+){0,3}(?:password|passphrase|passcode)\b/dgi
+// 「ログイン情報: app / …」 "Login: app / …"  Two words behind such a name, and the second one looks generated.
+const signedIn = [/(?:ログイン|サインイン|アカウント|認証|接続)(?:情報)?\s*[:：は]\s*["'`「]?[\w.@+-]{1,60}["'`」]?\s*[/／・:]\s*["'`「]?(?<value>[!-~]{6,200}?)(?=["'`」]?(?:\s|$|[^!-~]))/dgi, /(?<![\w/.:-])[\w.@+-]{1,60}\s*[/／]\s*(?<value>[^\s/"'`,;()<>\x80-\uffff]{6,200})\s*(?:で|を使って|に?て)\s*(?:ログイン|サインイン)/dgi, /\b(?:log(?:ged)?\s?in|login|sign(?:ed)?\s?in|account|cred(?:ential)?s?)(?:\s*:|\s+(?:with|as|using))\s*[\w.@+-]{1,60}\s*[/:]\s*(?<value>[^\s/"'`,;()<>]{6,200})/dgi, /\buse\s+[\w.@+-]{1,60}\s*\/\s*(?<value>[^\s/"'`,;()<>]{6,200})\s+to\s+(?:log|sign)/dgi]
 const handed = /\b(?:use|using|enter|type)\s+["'`]?(?<value>[^\s"'`,;()<>]{6,200})["'`]?\s+as\s+(?:(?:the|your|its|a|new|initial|temporary|default)\s+){0,3}(?:password|passphrase|passcode|secret|token)\b/dgi
-// Log in as `admin` / `…`
-const login = /(?:\b(?:log(?:ged)?\s?[io]n|sign(?:ed)?\s?in|logon)\b|ログイン|サインイン)(?:[\s:：は]|as|with|using|user|id|情報|名|には|用)*(["'`])[\w.@+-]{1,100}\1\s*\/\s*\1(?<value>[!-~]{3,200}?)(?=\1)/dgi
-const couple = [rule(R`\b(?:id|user(?:name)?|login|account|mail)\s*[/／・]\s*(?:pw|pwd|pass(?:word)?|パスワード)\s*[:：=は]?\s*["'\x60「]?[^\s/／"'\x60]{1,100}\s*[/／]\s*(?<value>[!-~]{3,200})`), rule(R`(?:ユーザー?(?:名|ID)?|ログイン(?:名|ID)?|アカウント|メール(?:アドレス)?)\s*[/／・と]\s*パスワード\s*[:：=は]?\s*["'\x60「]?[!-~]{1,100}?\s*[/／]\s*(?<value>[!-~]{3,200})`)]
+// Log in as `admin` / `…`  Behind the name of a user any word is the password. Two other names may be two classes, so there it has to look generated.
+const ENTER = R`(?:\b(?:log(?:ged)?\s?[io]n|sign(?:ed)?\s?in|logon)\b|ログイン|サインイン)(?:[\s:：は]|as|with|using|user|id|情報|名|には|用)*`
+const login = [[rule(ENTER + R`(["'\x60])(?:admin\w*|root|user\w*|demo\w*|test\w*|guest\w*|sample\w*|[\w.+-]+@[\w.-]+)\1\s*[/／、,]\s*\1(?!(?:(?:admin|root|user|demo|test|guest|sample)\w*|\w*(?:pw|pass|password|name|id|mail))\1)(?<value>[!-~]{3,200}?)(?=\1)`), 3], [rule(ENTER + R`(["'\x60])[\w.@+-]{1,100}\1\s*(?:[/／、,と]|and)\s*\1(?<value>[!-~]{3,200}?)(?=\1)`), 1]]
+const couple = [rule(R`\b(?:id|user(?:name)?|login|account|mail)\s*[/／・]\s*(?:pw|pwd|pass(?:word)?|パスワード)\s*[:：=は]?\s*["'\x60「]?[^\s/／"'\x60]{1,100}\s*[/／]\s*(?<value>[!-~]{3,200})`), rule(R`(?:\bID|ユーザー?(?:名|ID)?|ログイン(?:名|ID)?|アカウント|メール(?:アドレス)?)\s*[/／・と]\s*パスワード\s*[:：=は]?\s*["'\x60「]?[!-~]{1,100}?\s*[/／・]\s*(?<value>[!-~]{3,200})`)]
 // "- password: `…` (production)" gives a value, "password: must hold a digit" does not.
 const sentence = rule(R`(?<![\w.$@-])(?<name>${TWO}[\w.-]{1,200})[*_\x60]{0,3}(?:\s?\([\w -]{1,40}\)[*_\x60]{0,3})?(?<sign>\s*(?:::|[:：=＝])(?:[*_]{1,3}|<\/\w{1,10}>)?\s*)(?:\*{1,2}|_{1,2})?(?<open>[\x60"「])?(?<value>(?![*&])[!-~]{4,200}?)(?=(?<end>[\x60"」*]|\s*$|\s*[^\x00-\x7f]|\s+[/|(]|\s*(?:\*\/|-->))|\s)`)
 // The part of a line that talks to people. A wrong guess only means that a line of code is read as a sentence too.
@@ -82,8 +97,8 @@ const remark = /(?:^\s*(?:\/\/+|\/\*+|\*+(?=\s)|#+|;+|--+|'|%+|<!--|@\*|rem\s)|[
 // "Authorization: Bearer …" in a command or in a program
 const bearer = /\bAuthorization["']?\s*[:=,]\s*["']*(?:Bearer|Token|ApiKey)\s+(?<value>[^\s"'`,\]\\]{6,})/dgi
 const headers = [/\bAuthorization["']?\s*[:=]\s*[["']*(?:(?:Token|ApiKey|Digest|Negotiate|NTLM|Bearer|Basic|AWS4-HMAC-SHA256)\s+)?(?<value>[^\s"',\]]{6,})/dgi, /\b(?:Set-)?Cookie["']?\s*[:=]\s*[["']*(?<value>[^\s"'\]=;]+=[^"'\]\r\n]*)/dgi, /[\s;+](?:connect\.sid|[\w-]{1,40}_session|\.ASPXAUTH)=(?<value>[^\s;&"']+)/dgi]
-const personal = [/(?<value>(?<![\w.+-])(?!git@)[\w.+-]{1,64}(?:@|%40)[\w-]{1,63}(?:\.[\w-]{1,63}){0,4}\.[a-z]{2,24})(?![\w-])/dgi]
-const phone = /(?<![\w.０-９+-])(?:\+81|\+\d{1,3}|\(?[0０])[\d０-９()（）‐－ー -]{7,18}[\d０-９](?![\w０-９-])/g, card = /(?<![\d-])(?:[3-6]|2[2-7])(?:\d[ -]?){10,17}\d(?![\d-])/g
+const personal = [/(?<value>(?<![\w.+-])(?!git@)[\w.+-]{1,64}(?:@|%40)[\w-]{1,63}(?:\.[\w-]{1,63}){0,4}\.[a-z]{2,24})(?![\w-])/dgi, /(?<value>[\w０-９Ａ-Ｚａ-ｚ＿．＋－.+-]{1,64}＠[\w０-９Ａ-Ｚａ-ｚ－-]{1,63}(?:[．.][\w０-９Ａ-Ｚａ-ｚ－-]{1,63}){1,5})/dg]
+const phone = /(?<![\w.０-９+-])(?:\+81|\+\d{1,3}|\(?[0０])[\d０-９()（）‐－−–ー -]{7,18}[\d０-９](?![\w０-９-])/g, card = /(?<![\d-])(?:[3-6]|2[2-7])(?:\d[ -]?){10,17}\d(?![\d-])/g
 const isCard = digits => /^(?:3(?:0[0-5]|[689]\d)\d{11}|3[47]\d{13}|(?:[456]\d|35|2[2-7])\d{14}|[456]\d{16,18})$/.test(digits) && luhn(digits)
 const luhn = digits => [...digits].reverse().reduce((sum, c, i) => sum + (i % 2 ? (c * 2) % 10 + Math.floor(c / 5) : +c), 0) % 10 === 0
 
@@ -111,7 +126,13 @@ function kindOf(path, text) {
 }
 
 // PWD is the folder a shell stands in, unless something else than a path follows.
+// 「パスワード（変更日）: …」 tells about the password.
+const isToldAbout = between => { const inside = /^[\s"'`*_]{0,3}[（(]([^（）()]{1,40})[）)]/.exec(between)?.[1]; return inside !== undefined && aspect.test(inside) }
+// In a document "PGPASSWORD=… psql -h db1" is a command, and the first word alone is the value.
+const command = /^\S+(?=\s+(?:&&|\|\|?\s|[\w./-]+\s(?:[^\r\n]{0,200}\s)?--?[a-z]))/i
 const weigh = (name, value) => /^\$?(?:OLD)?PWD$/.test(name) && !/^(?:[.~]|[a-z]:)*[\\/]|^[$%]/i.test(value) ? 3 : secrecy(name)
+// Alone this name marks a line of a test run. In a sentence that gives the value it is a name like any other: 「PASS は … です」
+const weighSaid = (name, value) => name === 'PASS' ? 3 : weigh(name, value)
 // What a rule finds. What stands in the place of the value may be the name of the next pair: "db:" or "token:", and "password": "…" in the next line. So the next search begins behind the name.
 // Whoever reads along sets `past.end` to the end of a long value: "password=password=…" may go on for thousands of signs, and nothing in it has to be looked at again.
 function* walk(rule, text, past) {
@@ -168,15 +189,17 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
   const add = (start, value) => { const kept = closed(value); if (kept) found.push([start, start + kept.length]) }
   // The words behind the scope of a commit: "password: allow symbols"
   const scoped = subject ? /^[\w.-]+(?:\([\w./-]+\))?!?:\s+(?=[A-Za-z]+\s+\S)/.exec(text)?.[0].length : undefined
-  const run = (rules, part, offset, { level, soft = loose, whole = false, most = 3 } = {}) => {
+  const run = (rules, part, offset, { level, soft = loose, whole = false, most = 3, cut, isSaid } = {}) => {
     for (const one of rules) {
       const past = { end: 0 }
       for (const { groups, indices } of walk(one, part, past)) {
-        const [from, to] = indices.groups.value, value = closed(groups.value.trim()), named = indices.groups.name
-        if (!isSecret(level ?? Math.min(most, weigh(groups.name, value)), value, soft) || isRound(part, named?.[0] ?? 0, groups.name) || offset + from === scoped) continue
+        const first = cut?.exec(groups.value)?.[0], [from, until] = indices.groups.value, to = first ? from + first.length : until, value = closed((first ?? groups.value).trim()), named = indices.groups.name
+        if (!isSecret(level ?? Math.min(most, (isSaid ? weighSaid : weigh)(groups.name, value), named && isToldAbout(part.slice(named[1], from)) ? 1 : 3), value, soft) || isRound(part, named?.[0] ?? 0, groups.name) || offset + from === scoped) continue
+        if (one.isLoose && isPlace(value)) continue
         // getSecret("shop-db-password") tells where the secret lies.
         if (groups.callee !== undefined && !turning.test(groups.callee)) continue
-        if (groups.name === 'Secret' && /^[a-z\d]+(?:-[a-z\d]+)+$/.test(value) && isWords(value, 1)) continue
+        // "the Secret `shop-db`" of Kubernetes is the name of a place. "Secret": "…" in a file of settings is the value.
+        if (groups.name === 'Secret' && /^\s+["'`]$/.test(part.slice(named[1], from)) && /^[a-z\d]+(?:-[a-z\d]+)+$/.test(value) && isWords(value, 1)) continue
         if (named && ((getter.test(groups.name) && /^\s*\(\s*["'`]$/.test(part.slice(named[1], from))) || getter.test(groups.callee?.replace(/.*(?:::|->)/, ''))) && isWords(value, 1)) continue
         // Hidden here, but no reason to hide them elsewhere: "credentials: shop-prod-profile" names an account.
         if (tied && level === undefined && weigh(groups.name, value) < 3 && /[-_.:/]/.test(value) && isWords(value, 1)) continue
@@ -185,26 +208,30 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
       }
     }
   }
-  const words = (part, offset) => { run(certain, part, offset, { whole: true }); run(likely, part, offset, { most: 1 }); run([handed], part, offset, { level: 1 }); run(couple, part, offset, { level: 3, whole: true }) }
+  const words = (part, offset) => { run(certain, part, offset, { whole: true, isSaid: true }); run(likely, part, offset, { most: 1 }); run([handed], part, offset, { level: 1 }); run([quotedAs], part, offset, { level: 3 }); run(couple, part, offset, { level: 3, whole: true }) }
   run(formats, text, 0, { level: 9 }); run(shapes, text, 0, { level: 1 }); run(typed, text, 0, { level: 3, soft: undefined, whole: true }); run(placed, text, 0, { level: 3, soft: undefined })
   if (/\binsert\b/i.test(text)) inInserts(text, add)
   if (/^COPY\s/im.test(text)) inCopies(text, add)
-  run([login], text, 0, { level: 1 })
+  for (const [one, level] of login) run([one], text, 0, { level })
+  if (!['code', 'data', 'captions'].includes(kind)) run(signedIn, text, 0, { level: 1 })
 
   const rows = text.split('\n'), starts = [0]
   for (const row of rows) starts.push(starts.at(-1) + row.length + 1)
-  const { fenced, coded } = kind === 'prose' ? fences(rows) : {}, isPage = /\.x?html?$/i.test(path), talks = isPage || ['settings', 'markup'].includes(kind), silent = kind === 'code' && keyword.test(text) ? commentsIn(path, rows) : null
+  const { fenced, coded } = kind === 'prose' ? fences(rows) : {}
+  // Tables stand between "```", in plain texts and in notes as well, but in no program.
+  const titles = ['code', 'captions', 'shell', 'markup', 'data'].includes(kind) ? new Set() : inTables(rows, starts, head, add, { isFile: isTable(path), isRead: i => kind !== 'prose' || fenced.has(i), isPiped: i => !coded?.has(i) })
+  const isPage = /\.x?html?$/i.test(path), talks = isPage || ['settings', 'markup'].includes(kind), silent = kind === 'code' && keyword.test(text) ? commentsIn(path, rows) : null
   for (const [from, to] of regions(rows, fenced)) {
     const part = rows.slice(from, to).join('\n'), at = starts[from], open = ['settings', 'shell', 'open'].includes(kind) || fenced?.has(from)
     run(beside, part, at); run([named], part, at, { whole: true }); inTags(part, at, add, { page: kind === 'code', soft: loose })
     // Text inside quotation marks may be a header, an address, a command or the settings of a connection.
-    for (const { groups, indices } of part.matchAll(/(?<q>["'`])(?<value>(?:\\.|(?!\k<q>)[^\\\r\n])+)\k<q>/dg)) if (keyword.test(groups.value)) { const start = at + indices.groups.value[0]; run([assigned, header], groups.value, start, { soft: 'code', whole: true }); inConnection(groups.value, start, add) }
+    for (const { groups, indices } of part.matchAll(/(?<q>["'`])(?<value>(?:\\.|(?!\k<q>)[^\\\r\n]){1,2000})\k<q>/dg)) if (keyword.test(groups.value)) { const start = at + indices.groups.value[0]; run([assigned, header], groups.value, start, { soft: 'code', whole: true }); inConnection(groups.value, start, add) }
     if (people || notes) words(part, at)
     if (kind === 'settings' || people) run(memo, part, at)
     if (!people && !notes) run([bearer], part, at, { level: 2 })
     if (people) { run([reported, assigned, option], part, at, { whole: true }); run([encoded], part, at) }
     // In a shell the value ends with the word. A line of settings belongs to it as a whole.
-    else if (open && !notes) { if (kind !== 'shell') run(lines, part, at, { soft: undefined }); run(plain, part, at, { soft: undefined }); run([assigned, option], part, at, { soft: undefined, whole: true }); run([ending], part, at, { soft: 'code', whole: true }); if (/(?:\.(?:conf|cnf|cfg|ini|ovpn)|rc)$/i.test(path)) run(spaced, part, at, { soft: undefined }) }
+    else if (open && !notes) { if (kind !== 'shell') run(lines, part, at, { soft: undefined, cut: fenced && command }); run(plain, part, at, { soft: undefined }); run([assigned, option], part, at, { soft: undefined, whole: true }); run([ending], part, at, { soft: 'code', whole: true }); if (/(?:\.(?:conf|cnf|cfg|ini|ovpn)|rc)$/i.test(path)) run(spaced, part, at, { soft: undefined }) }
     // Between the tags of XML and in its comments a line may be a setting or a sentence. One word at its end is no sentence.
     else if (kind === 'markup') run([ending], part, at)
     // The options of PowerShell need no quotation marks either.
@@ -216,18 +243,16 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
       const written = kind === 'prose' && !fenced.has(i) && !coded.has(i), said = written || kind === 'open' || kind === 'data' ? null : remark.exec(rows[i]) ?? (silent?.has(i) ? /(?<said>\S.*)$/d.exec(rows[i]) : null)
       if (written) inSentence(rows[i], starts[i], add)
       else if (kind === 'settings' || isPage) inSentence(rows[i], starts[i], add, { code: true, page: isPage })
-      // Tables and notes stand between "```" and in plain texts as well.
-      if (written || fenced?.has(i) || kind === 'settings' || people) inCells(rows, i, starts[i], add)
       if (written || fenced?.has(i)) words(rows[i], starts[i])
       // On a page, the words between its tags. What a ">" follows stands in one. A picture may be written into a line, so nothing here may look back.
       else if (talks && !people) for (const { 0: part, index } of rows[i].matchAll(/[^<>]+/g)) if (rows[i][index + part.length] !== '>') words(part, starts[i] + index)
       if (said) { inSentence(said.groups.said, starts[i] + said.indices.groups.said[0], add, { code: true }); words(said.groups.said, starts[i] + said.indices.groups.said[0]) }
-      if (!tied) nearName(rows[i], starts[i], add, { whole: ['settings', 'shell', 'captions'].includes(kind) || Boolean(fenced?.has(i)) })
+      if (!tied && !titles.has(i)) nearName(rows[i], starts[i], add, { whole: ['settings', 'shell', 'captions'].includes(kind) || Boolean(fenced?.has(i)) })
       underName(rows, i, starts, add, { isBare: kind !== 'code' })
       if (kind !== 'code') belowPointer(rows, i, starts, add)
     }
   }
-  if (!['code', 'captions', 'shell', 'markup', 'data'].includes(kind)) inColumns(rows, starts, head, add, { table: isTable(path), listed: i => kind !== 'prose' || fenced.has(i) })
+  if (/<t[hr]\b/i.test(text) && !['data', 'shell'].includes(kind)) inPages(text, add)
   if (people) {
     run(personal, text, 0, { level: 9 })
     for (const match of text.matchAll(card)) if (isCard(match[0].replace(/\D/g, ''))) add(match.index, match[0])
@@ -297,37 +322,6 @@ function inTags(text, offset, add, { page, soft }) {
   }
 }
 
-// insert into users (name, password) values ('a', '…'), ('b', '…')
-function inInserts(text, add) {
-  for (const { 1: columns, 0: whole, index } of text.matchAll(/\binsert\s+(?:(?:\w+\s+){0,2}?[\w.$"`[\]\x80-\uffff]+\s*)?\(([^()]{1,4000})\)\s*(?:output\s[^()]*?)?values?\s*/gi)) {
-    const levels = columns.split(',').map(name => secrecy(name.trim().replace(/^["'`[]+|["'`\]]+$/g, '')))
-    if (!levels.some(Boolean)) continue
-    const cell = /\s*(?:N?'(?<value>(?:[^'\\]|\\.|'')*)'|\w{1,40}\s*\((?<call>(?:[^()]|\([^()]*\))*)\)|(?:[^,()']|\((?:[^()]|\([^()]*\))*\))*)\s*(?<end>[,)])/dy
-    for (let at = index + whole.length, open, item; (open = /^\s*,?\s*\(/.exec(text.slice(at, at + 200)));) {
-      cell.lastIndex = at + open[0].length
-      for (let k = 0; (item = cell.exec(text)); k++) {
-        if (item.groups.value && isSecret(levels[k] ?? 0, item.groups.value)) add(item.indices.groups.value[0], item.groups.value)
-        // MD5('…'), HASHBYTES('SHA2_256', '…')
-        if (item.groups.call && levels[k]) for (const { 1: value, indices } of item.groups.call.matchAll(/'((?:[^'\\]|\\.|'')*)'/dg)) if (isSecret(levels[k], value, 'code')) add(item.indices.groups.call[0] + indices[1][0], value)
-        if (item.groups.end === ')') break
-      }
-      if (!item) break
-      at = cell.lastIndex
-    }
-  }
-}
-
-// COPY users (id, name, password) FROM stdin; and one row for each line, up to "\."
-function inCopies(text, add) {
-  for (const { 1: columns, 0: whole, index } of text.matchAll(/^COPY\s+[\w."]+\s*\(([^()]{1,4000})\)\s+FROM\s+stdin[^\n]*\n/gim)) {
-    const levels = columns.split(',').map(name => secrecy(name.trim().replace(/^"|"$/g, '')))
-    if (levels.some(Boolean)) for (let at = index + whole.length, end; at < text.length && !text.startsWith('\\.', at); at = end + 1) {
-      end = text.indexOf('\n', at); if (end < 0) end = text.length
-      let from = at; for (const [k, cell] of text.slice(at, end).split('\t').entries()) { if (isSecret(levels[k] ?? 0, cell)) add(from, cell); from += cell.length + 1 }
-    }
-  }
-}
-
 // A generated value in the same line as such a name belongs to it, whatever stands between them: getenv("DB_PASSWORD", "…"), SetEnv, a declaration.
 const token = /(?:(?!["'`<>()[\]{}|,;=:]|&\w+=)[!-~]){6,}(?:={1,2}(?![\w"'`$({[]))?/g
 function made(part, offset, add, isFree = () => true) {
@@ -336,10 +330,10 @@ function made(part, offset, add, isFree = () => true) {
 // Functions that turn a value into something else
 const turning = /hash|crypt|encode|decode|md5|sha\d|digest|make|pbkdf2|argon2|password|secure|(?:aws|to|ptr)\.\w{0,20}string/i
 const getter = /(?:^|\.)(?:[gG]et|[fF]etch|[rR]ead|[lL]oad|[fF]ind|[lL]ook_?[uU]p|[rR]esolve|[rR]etrieve|[dD]escribe|[lL]ist|[hH]as|[dD]elete|[rR]emove)(?![a-z])[\w$]*$/
-const quoted = row => [...row.matchAll(/(?<q>["'`])(?<text>(?:\\.|(?!\k<q>)[^\\])+)\k<q>/dg)].map(({ groups, indices }) => [indices.groups.text[0], groups.text])
+const quoted = row => [...row.matchAll(/(?<q>["'`])(?<text>(?:\\.|(?!\k<q>)[^\\]){1,2000})\k<q>/dg)].map(({ groups, indices }) => [indices.groups.text[0], groups.text])
 // A few names say that their value is no secret, whatever else the line speaks of: requestId, trace_id, transcript_path, version, commit, and the public half of a key, as in "… Tokens.Jwt, PublicKeyToken=…".
 // Any other name may stand for the secret itself: {"message":"password changed","new":"…"}
-const single = new Set(['commit', 'revision', 'version', 'build']), joint = new Set([...single, 'id', 'ids', 'uuid', 'guid', 'sha', 'path', 'file'])
+const single = new Set(['commit', 'revision', 'version', 'build', 'trace', 'traceparent', 'span', 'pod', 'hostname']), joint = new Set([...single, 'id', 'ids', 'uuid', 'guid', 'sha', 'path', 'file'])
 const hasOwnName = before => {
   const name = /([\w.$-]{2,60})["']?\s*[:=]\s*["'`]?$/.exec(before)?.[1] ?? '', parts = name.split(/[_.$-]+|(?<=[a-z\d])(?=[A-Z])/).filter(Boolean)
   return /public[_-]?key(?:[_-]?token)?$/i.test(name) || (!keyword.test(name) && (parts.length > 1 ? joint : single).has(parts.at(-1)?.toLowerCase()))
@@ -366,10 +360,13 @@ function underName(rows, i, starts, add, { isBare }) {
 function belowPointer(rows, i, starts, add) {
   const [name, most] = pointing.map(([one, most]) => [one.exec(rows[i])?.groups.name, most]).find(([name]) => name) ?? []
   if (!name) return
-  const next = rows.slice(i + 1, i + 5).findIndex(row => /[^\s`~>]/.test(row.replace(/^\s*(?:```|~~~).*$/, ''))), k = i + 1 + next
-  if (next < 0) return
-  const { groups, indices } = /^[\s>]*(?:[-*・][ \t\u3000]+)?["'`「*]{0,3}(?<value>[!-~]{4,200}?)["'`」*]{0,3}\s*$/d.exec(rows[k]) ?? {}
-  if (groups && isSecret(Math.min(most, weigh(name, groups.value)), groups.value, 'code')) add(starts[k] + indices.groups.value[0], groups.value)
+  const below = Array.from({ length: 4 }, (_, k) => i + 1 + k).filter(k => /[^\s`~>]/.test((rows[k] ?? '').replace(/^\s*(?:```|~~~).*$/, ''))), isPair = /(?:\bID|ユーザー?(?:名|ID)?|アカウント|\buser(?:name)?|\blogin)\s*(?:と|・|、|,|\/|／|and)\s*\S*$/i.test(rows[i].slice(0, rows[i].search(keyword)))
+  if (!below.length) return
+  // 「ID とパスワードは以下です。」 gives two words: in one line, or the second one below the first.
+  const both = isPair && /^[\s>]*(?:[-*・]\s*)?[\w.@+-]{1,60}\s*[/／]\s*(?<value>[!-~]{4,200})\s*$/d.exec(rows[below[0]])
+  if (both) { if (isSecret(Math.min(most, weighSaid(name, both.groups.value)), both.groups.value, 'code')) add(starts[below[0]] + both.indices.groups.value[0], both.groups.value); return }
+  const k = below[isPair && below.length > 1 ? 1 : 0], { groups, indices } = /^[\s>]*(?:[-*][ \t\u3000]+|・[ \t\u3000]*)?["'`「*]{0,3}(?<value>[!-~]{4,200}?)["'`」*]{0,3}\s*$/d.exec(rows[k]) ?? {}
+  if (groups && isSecret(Math.min(most, weighSaid(name, groups.value)), groups.value, 'code')) add(starts[k] + indices.groups.value[0], groups.value)
 }
 // "In the second pass: `bind2` …" speaks of a round.
 const isRound = (text, at, name) => /^pass$/i.test(name) && /\b(?:first|second|third|fourth|last|final|next|each|every|one|two|single|another|initial|extra) $/i.test(text.slice(Math.max(0, at - 10), at))
@@ -381,73 +378,9 @@ function inSentence(row, offset, add, { code = false, page = false } = {}) {
     if (isRound(row, indices.groups.name[0], groups.name) || (row[indices.groups.name[0] - 1] === '/' && value.includes('/')) || (code && (row[from - 1] === '*' || /^["']/.test(value)))) continue
     // In a line of code that somebody has switched off, a call or a member of something is no value.
     if (code && (/[()]/.test(value) || /^[a-z_$][\w$]*(?:\.[\w$]+)+$/i.test(value) || (!looksMade(value) && (/\s/.test(groups.sign) && /=/.test(groups.sign))))) continue
-    if (isSecret(groups.name === 'pass' ? 1 : weigh(groups.name, value), value, 'code') && (groups.end !== undefined || looksMade(value))) add(offset + from, code ? value : row.slice(from, end))
+    if (isSecret(groups.name === 'pass' || isToldAbout(row.slice(indices.groups.name[1], from)) ? 1 : weigh(groups.name, value), value, 'code') && (groups.end !== undefined || looksMade(value))) add(offset + from, code ? value : row.slice(from, end))
   }
 }
-// | DB_PASSWORD | … |  In a wider table its heading tells which column holds the value. Elsewhere in such a row only a generated word counts.
-function inCells(rows, i, offset, add) {
-  const isRow = k => /^\s*\|/.test(rows[k] ?? '')
-  if (!isRow(i)) return
-  let top = i
-  while (isRow(top - 1)) top--
-  const parts = k => cellsOf(rows[k], '|').slice(1).map(([at, cell]) => ({ at, cell, text: cell.trim().replace(/^[*_`]+|[*_`]+$/g, '') })), headed = isRow(top + 1) && ruled.test(rows[top + 1])
-  if (headed && i <= top + 1) return
-  // A column may tell the type of a field, or what it is for.
-  const cells = parts(i), isTold = headed ? parts(top).map(({ text }) => /^(?:(?:データ)?型|種類|形式|書式|説明|備考|用途|規則|必須|(?:data ?)?type|format|description|notes?|remarks?|required|rules?|length|桁数?)$/i.test(text)) : [], valued = headed ? parts(top).findIndex(({ text }) => /^(?:値|設定値|設定内容|内容|初期値|既定値|現在値|values?|default|current)$/i.test(text)) : -1, narrow = cells.filter(({ text }) => text).length <= 2
-  cells.forEach(({ text: name }, n) => {
-    const level = secrecy(name)
-    if (level) cells.forEach(({ at, cell, text }, k) => {
-      if (k > n && !isTold[k] && !/\s/.test(text) && (k === (valued > n ? valued : narrow ? n + 1 : -1) ? isSecret(level, text, 'code') : looksMade(text))) add(offset + at + cell.indexOf(text), text)
-    })
-  })
-}
-// A column whose heading names a secret: CSV, the output of a query, a table of a document. `table`: the whole file is one, and its first line is the heading.
-const ruled = /^[\s|:+-]*-[\s|:+-]*$/, trimmed = cell => cell.trim().replace(/^["'`*]+|["'`*]+$/g, '')
-// The place of each cell. In CSV a comma may stand inside quotation marks.
-const cellsOf = (row, mark) => mark === ',' || mark === ';' ? [...row.matchAll(mark === ',' ? /(?<=^|,)(?:"(?:[^"]|"")*"|[^,])*/g : /(?<=^|;)(?:"(?:[^"]|"")*"|[^;])*/g)].map(({ 0: cell, index }) => [index, cell]) : row.split(mark).reduce(([cells, at], cell) => [[...cells, [at, cell]], at + cell.length + 1], [[], 0])[0]
-// A result that is printed in columns, with a line of dashes below the names. A wide character counts as one or as two, whichever makes the columns fit.
-const dashes = /^\s*-{2,}(?:\s+-{2,})+\s*$/, isWide = c => /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/.test(c)
-function printed(row, columns) {
-  const placeOf = column => { let width = 0, i = 0; while (i < row.length && width < column) width += isWide(row[i++]) ? 2 : 1; return i }, fits = places => places.filter(at => at && at < row.length && /\s/.test(row[at - 1]) && /\S/.test(row[at])).length
-  const narrow = columns, wide = columns.map(placeOf), places = fits(wide) > fits(narrow) ? wide : narrow
-  return places.map((from, k) => [...row.matchAll(/\S+/g)].filter(({ 0: word, index }) => index < (places[k + 1] ?? Infinity) && index + word.length > from).map(({ 0: word, index }) => [index, word]))
-}
-// Of one column alone, its name and every value are one word. Otherwise it is a title with a line below it, and a text follows.
-const isPrinted = (row, next) => dashes.test(next) || (/^\s*\S+\s*$/.test(row) && /^\s*-{4,}\s*$/.test(next))
-// `rows` begin with the first line below the dashes.
-function inPrinted([names, line], rows, starts, add) {
-  const columns = [...line.matchAll(/-{2,}/g)].map(({ index }) => index), levels = printed(names, columns).map(words => secrecy(words.map(([, word]) => word).join(' ')))
-  if (levels.some(Boolean)) for (let row = 0; row < rows.length && rows[row].trim() && (columns.length > 1 || !/\S\s+\S/.test(rows[row])); row++) printed(rows[row], columns).forEach((words, k) => { for (const [at, word] of words) if (isSecret(levels[k], word)) add(starts[row] + at, word) })
-}
-function inColumns(rows, starts, head, add, { table, listed }) {
-  const open = (row, next, i) => {
-    if (i >= 0 && listed(i) && isPrinted(row, next)) inPrinted([row, next], rows.slice(i + 2), starts.slice(i + 2), add)
-    for (const mark of [...(ruled.test(next) && row.includes('|') ? ['|'] : []), ...(i < 0 || listed(i) ? ['\t', ',', ';'] : [])]) {
-      const names = cellsOf(row, mark).map(([, cell]) => trimmed(cell))
-      // "password," alone on its line is an entry of a list.
-      if (names.filter(Boolean).length > (mark === '|' ? 0 : 1) && names.every(name => name.length <= 60 && !looksMade(name) && !/[:=()[\]{}<>'"/;]|(?:\S+\s+){4}|[_.]$/.test(name))) return { mark, secret: names.map(secrecy) }
-    }
-    return null
-  }
-  // `head`: the first lines of a long file of which only a part is read here. The names of the columns may stand below a title.
-  const above = head?.split('\n') ?? [], isTold = (row, i) => keyword.test(row) && (!table || cellsOf(row, [',', '\t', ';'].find(mark => row.includes(mark)) ?? ',').length > 1)
-  let heading = null, begun = false
-  above.forEach((row, i) => { if (heading || !isTold(row, i)) return; if (isPrinted(row, above[i + 1] ?? '')) inPrinted([row, above[i + 1]], rows, starts, add); heading = open(row, above[i + 1] ?? '', -1); begun = true })
-  if (table && above.length) begun = true
-  rows.forEach((row, i) => {
-    if (heading) {
-      const cells = cellsOf(row, heading.mark)
-      if (cells.length === heading.secret.length) return cells.forEach(([at, cell], k) => { const text = trimmed(cell); if (isSecret(heading.secret[k], text, heading.mark === '|' ? 'code' : undefined)) add(starts[i] + at + cell.indexOf(text), text) })
-      // A comma without quotation marks moves the cells behind it. So look from both ends, and at whatever looks generated.
-      if (table && heading.secret.some(Boolean)) cells.forEach(([at, cell], k) => { const text = trimmed(cell), level = cells.length < heading.secret.length ? 0 : Math.max(heading.secret[k] ?? 0, heading.secret[heading.secret.length - cells.length + k] ?? 0); if (isSecret(level || 1, text)) add(starts[i] + at + cell.indexOf(text), text) })
-      if (table || ruled.test(row)) return
-    }
-    heading = keyword.test(row) && !(table && begun) ? open(row, rows[i + 1] ?? '', i) : null
-    // A title above the names has one cell.
-    begun ||= Boolean(row.trim()) && cellsOf(row, [',', '\t', ';'].find(mark => row.includes(mark)) ?? ',').length > 1
-  })
-}
-
 // In a sentence, a value without quotation marks counts only when it looks generated. Names such as parseJwt2 are code.
 const bare = rule(LABEL + R`(?<value>(?=[^\s"',;&()]*[A-Za-z])(?=[^\s"',;&()]*\d)[^\s"',;&()]{8,})`, 'gi')
 export const speaksSecret = (text, known = []) => findSpans(text, { known, notes: true }).length > 0 || [...text.matchAll(bare)].some(({ groups }) => secrecy(groups.name) && isSecret(1, groups.value))
