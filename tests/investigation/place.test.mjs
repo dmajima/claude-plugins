@@ -26,6 +26,18 @@ const md = '# Shipping\n\n## Free\n\nMembers and guests differ.\n\nDetails follo
 const xml = '<configuration>\n  <appSettings>\n    <add key="A" value="1" />\n    <add key="FreeLimit" value="5000" />\n    <add key="B" value="2" />\n  </appSettings>\n</configuration>\n'
 const sh = '#!/bin/sh\nset -e\necho one\necho two\necho three\n./deploy.sh production\n'
 
+// A section of settings has no depth, and still its lines belong together.
+test('a whole section that went to another place in its file has only moved', () => {
+  const parts = {
+    'a.toml': ['[report]\ntimeout = "30"\nenabled = "true"\nlevel = "info"', '[total]\nenabled = "true"\npath = "/data/total"', '[mail]\nqueue = "default"\nport = "1433"', '[tax]\nretry = "3"\nqueue = "default"'], 'a.ini': ['[close]\nretry = 3\nhost = db\nport = 1433', '[total]\ntimeout = 30\nlevel = info', '[export]\nqueue = default\nhost = db\nenabled = true', '[tax]\nhost = db\nretry = 3'],
+    'a.md': ['## Close\n\nIt retries.\n\nIt returns 0.', '## Total\n\nIt adds up.\n\nIt returns 0.', '## Export\n\nIt writes a file.\n\nIt retries.', '## Tax\n\nIt returns 0.']
+  }, order = (path, list) => list.map(i => parts[path][i]).join('\n\n') + '\n'
+  const move = (path, word, list, size) => [path, order(path, [0, 1, 2, 3]), word, () => order(path, list), size]
+  says([move('a.toml', '/data/total', [0, 2, 3, 1]), move('a.ini', '[export]', [2, 0, 1, 3], 2), move('a.ini', 'enabled', [0, 1, 3, 2]), move('a.md', '## Tax', [3, 0, 1, 2])], 'moved')
+  // The same words in another section are not simply the quoted ones.
+  says([['a.ini', order('a.ini', [0, 1, 2, 3]), 'enabled', text => text.replace('enabled = true\n', '').replace('level = info', 'level = info\nenabled = true')]], 'around')
+})
+
 // A quotation whose value is hidden looks like its neighbours. The seal tells which one it was: here the line `original`.
 test('the seal finds a line with a hidden value, unless another value stands in its old place', () => {
   const head = ['first: a', 'second: b', 'third: c'], tail = ['fourth: d', 'fifth: e', 'sixth: f'], key = 'key: ****', text = [...head, key, ...tail], item = { lines: [4, 4], excerpt: key, ...describe('a.yml', text, text, [4, 4], key) }, found = (lines, original) => { const { state, lines: at } = place(lines, item, start => start === original); return [state, at?.[0]] }

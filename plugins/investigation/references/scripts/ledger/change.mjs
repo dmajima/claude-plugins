@@ -100,9 +100,9 @@ export function follow(repo, { commit, path, encoding, lines, signs, numbers, pl
     if (now && after) watch(place)
     // Some removed words are still there right after the commit, for example where it only indented them. They tell nothing.
     const placesIn = bytes => bytes ? findLoosely(read(bytes).lines, block) : []
-    // A setting is known by the names above it. The same words below another name are another setting. In JSON the comma behind it only tells whether another one follows.
+    // A setting is known by the names above it. The same words below another name are another setting. The comma behind it only tells whether another one follows.
     if (isSetting(path) && (item.scope.split(':')[1] || isTelling(item.excerpt) || /^\s*["']?[\w.-]+["']?\s*[:=]/.test(item.excerpt))) {
-      const bare = lines => /\.json\w?$/i.test(path) ? lines.map(line => line.replace(/,\s*$/, '')) : lines, section = sectionOf(all, range[0], path)
+      const bare = lines => lines.map(line => line.replace(/,\s*$/, '')), section = sectionOf(all, range[0], path)
       const under = bytes => bytes ? findLoosely(bare(read(bytes).lines), bare(block)).filter(from => scopeOf(read(bytes).lines, from, path) === item.scope && sectionOf(read(bytes).lines, from, path) === section).length : 0
       return under(now) <= under(after)
     }

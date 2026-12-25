@@ -6,7 +6,7 @@ import { digest, hideValues, isEnvFile } from './files.mjs'
 import { HIDDEN, mask } from './mask.mjs'
 
 // Which lines count is a decision of this file. When it changes, this number grows, and digests of the old kind are not compared any more.
-export const READING = 20
+export const READING = 21
 const stamp = READING + ':'
 export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(stamp))
 
@@ -532,7 +532,8 @@ function outline(lines, path) {
     const told = [], say = i => told.push(wordsOf(code()[i])), bareOf = head => rowsOf(head).map(i => bare[i]).join(' ')
     // The line itself may be the name.
     const names = (rows, isDirect) => { const found = rows.filter(i => isDirect(i) && isName(plain[i])); found.filter(i => i !== at).forEach(say); return found.length > 0 }
-    const inEntries = (reaches = () => true) => { for (const [n, { from, body, isShort, isDirect }] of entriesOf(at).entries()) if (reaches(from) && !names(body, isDirect) && !n && isShort) body.forEach(say) }
+    // Only of the nearest entry all words count, and only when no function stands between it and the line.
+    const inEntries = (list, isNear = () => true) => { for (const [n, { from, body, isShort, isDirect }] of list.entries()) if (!names(body, isDirect) && !n && isShort && isNear(from)) body.forEach(say) }
     const nameOfTag = text => [...text.slice(0, 2000).matchAll(/([\w:.-]+)\s*=\s*("[^"]*"|'[^']*')/g)].filter(([, name]) => isNaming(name)).map(([part]) => part).join(' ')
     const openIn = text => [...text].reduce((open, c) => open + (c === '(') - (c === ')'), 0)
     if (papers.has(kind)) {
@@ -541,7 +542,7 @@ function outline(lines, path) {
       // The title of the whole document says nothing about one of its parts.
       for (const title of all.filter(title => title.at < at).reverse()) if (title.rank < rank) { rank = title.rank; if (!isWhole(title)) told.push(unnumbered(plain[title.at])) }
       // A point below another point of a list
-      for (const { from } of chainOf(at)) if (/^(?:[-*+・]|\d{1,2}[.)])\s/.test(plain[from])) told.push(plain[from].replace(/^\S+\s+/, ''))
+      for (let i = at, level = depth[at]; level > 0 && i >= 0 && !all.some(title => title.at === i && i < at); i--) if (plain[i] && depth[i] < level) { level = depth[i]; if (/^(?:[-*+・]|\d{1,2}[.)])\s/.test(plain[i])) told.push(plain[i].replace(/^\S+\s+/, '')) }
     } else if (statements.has(kind)) { if (!routineAt(at, ({ from }) => told.push(/\b(?:proc(?:edure)?|function|trigger|view|package(?:\s+body)?|event)\s+([^\s(]+)/i.exec(bare[from])?.[1] ?? plain[from]))) statementOf(at).rows.forEach(say) }
     else if (settings.has(kind)) {
       const heads = chainOf(at)
@@ -559,7 +560,7 @@ function outline(lines, path) {
         say(top)
         if (/^\s*\[\[/.test(lines[top]) && !names(body, () => true) && body.length <= 40) body.forEach(say)
       }
-      inEntries()
+      inEntries(entriesOf(at))
       if (/^ya?ml$/.test(kind)) documents()[at].forEach(say)
     } else {
       const heads = chainOf(at), literal = literalsOf(heads, begin(at)), holds = head => literal.has(head) || isCall(head) || /[[{(,]\s*\{$/.test(textOf(head)), outer = heads.find(head => !holds(head)), own = []
@@ -569,8 +570,9 @@ function outline(lines, path) {
         // Job(name="weekly", …) over several lines
         if (isCall(head) && (!outer || head.from > outer.from)) { const body = Array.from({ length: Math.max(0, Math.min(closes()[head.from], size) - head.to - 1) }, (_, k) => head.to + 1 + k).filter(says), direct = body.reduce((least, i) => Math.min(least, depth[i]), Infinity); names(body, i => depth[i] === direct) }
       }
-      // The brace below "jobs = new List<Job>" opens the list and no entry.
-      if (heads.some(holds)) inEntries(from => (!outer || from > outer.to) && !own.some(head => head.from < from && from <= head.to && !/[[({]$/.test(bare[head.from].trimEnd())))
+      // The brace below "jobs = new List<Job>", below a method or a condition opens that, and no entry.
+      const isOpened = from => heads.some(head => head.from < from && from <= head.to && !/[[({]$/.test(bare[head.from].trimEnd()) && (own.includes(head) || !holds(head)))
+      if (heads.some(holds)) inEntries(entriesOf(at).filter(({ from }) => !isOpened(from)), from => !outer || from > outer.to)
     }
     return told
   }

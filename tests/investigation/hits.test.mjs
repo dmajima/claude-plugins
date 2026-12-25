@@ -6,7 +6,7 @@ import { once } from 'node:events'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { align, isElsewhere, mergeHits, pastOf } from '../../plugins/investigation/references/scripts/ledger/hits.mjs'
+import { align, isElsewhere, isInPlace, mergeHits, pastOf } from '../../plugins/investigation/references/scripts/ledger/hits.mjs'
 import { openRepository } from '../../plugins/investigation/references/scripts/ledger/git.mjs'
 import { openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
 import { READING } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
@@ -42,6 +42,9 @@ test('lines are matched by their numbers, by their words, and among equal ones b
   assert.deepEqual(show(align([row(10, 'x'), row(20, 'x'), row(30, 'x')], [row(19, 'x'), row(29, 'x')], past)), [['20>19', '30>29'], []])
   assert.deepEqual(show(align([row(10, 'x'), row(20, 'x')], [row(5, 'x'), row(11, 'x'), row(21, 'x')], past)), [['10>11', '20>21'], [5, 11, 21]])
   assert.deepEqual(show(align([row(1, 'x', { as: 'in' }), row(2, 'x', { as: 'out' })], [row(2, 'x')], past)), [['2>2'], [2]])
+  // As many as before in one function stay in their order, also with different verdicts. In an entry of another name nothing is the same.
+  const mixed = [row(10, 'x', { ...a, as: 'in' }), row(20, 'x', { ...a, as: 'out' })]; assert.deepEqual(show(align(mixed, [row(12, 'x', a), row(22, 'x', a)], past)), [['10>12', '20>22'], []]); assert.deepEqual(show(align(mixed, [row(12, 'x', { ...a, home: 'h' }), row(22, 'x', { ...a, home: 'h' })], past)), [[], []])
+  assert.deepEqual([isInPlace({ ...a, home: 'h' }, { ...a, home: 'h' }), isInPlace({ ...a, home: 'h' }, { ...a, home: 'i' }), isInPlace({ ...a, home: 'h' }, { ...b, home: 'h' }), isInPlace({ home: 'h' }, { home: 'h' })], [true, false, false, false])
   // What is hidden may differ. Only the same search can tell something by the order, and a line that is shown in another way is not recognized.
   const veiled = (line, raw) => ({ path: 'a', line, text: 'k: ****', raw }), old = [veiled(1), veiled(3)]
   assert.deepEqual(show(align(old, [veiled(3, 'k: 1'), veiled(5, 'k: 2')], past)), [['1>3', '3>5'], []]); assert.deepEqual(show(align(old, [veiled(3, 'k: 1')], past, () => false)), [[], []]); assert.deepEqual(show(align(old, [row(3, 'k: ${KEY}')], past)), [[], []])
@@ -121,6 +124,8 @@ describe('hits', { concurrency: 8 }, () => {
       await t.add(notes({ questions: [{ id: 'Q1', type: 'impact', text: 'Is it used?', plain: 'No', answer: 'C1' }], scans, sort: [sorted('**', as, 'only a test')], claims: [{ id: 'C1', q: 'Q1', role: 'complete', text: 'Only a test uses it', supports: ['S1', 'S2'] }] })); await t.do('brief', '--for', 'claim-refuter'); assert.match(await t.add({ reviews: [result('B1', 'C1', 'upheld')] }), /^ {2}C1 confirmed$/m); assert.match(await t.do('report', '--for', 'external'), /^draft /m)
       put(root, 'jobs.json', jobs([['Reminder', 'mailer'], ['MonthlyBill', 'old-mailer']])); const out = await t.do('recheck'); assert.match(out, /^ {2}~ jobs\.json:9 "uses": "old-mailer" \(in another function, section or entry now\)$/m); assert.match(out, /^C1 needs another look: S1 changed$/m); assert.match(out, /^Q1 partial likely against/m)
       await t.refuse(/the files changed after the searches S1\. Add the same searches again/, 'report', '--for', 'external'); assert.match(await t.add({ scans }), /^S1 1 hit\(s\), \d+ file\(s\) searched, 1 new$/m); assert.ok(list(t).includes('jobs.json:9 - - S1'))
+      // Judged once more, it stands where it belongs.
+      await t.add({ sort: [sorted('**', as, 'the monthly bill')] }); assert.match(await t.do('recheck'), /^nothing changed$/m)
     }
   })
 
@@ -128,6 +133,10 @@ describe('hits', { concurrency: 8 }, () => {
     const root = project(), scans = [search('S1', 'mailer')], all = ['Alpha', 'Bravo', 'Charlie'].map(name => [name, 'mailer']); put(root, 'jobs.json', jobs(all)); const t = await open(root)
     await t.add(notes({ scans, sort: [sorted('jobs.json:5', 'in', 'a'), sorted('jobs.json:9', 'in', 'b'), sorted('jobs.json:13', 'out', 'c')] })); age(t); const out = await t.do('recheck'); assert.doesNotMatch(out, /^ {2}[+~-] /m); assert.match(out, /^S1 was recorded by an older version of the plugin, so where its lines stand cannot be compared in jobs\.json\. Read the lines that were ruled out there$/m)
     assert.match(await t.add({ scans }), /^S1 3 hit\(s\), \d+ file\(s\) searched, 1 new$/m); assert.deepEqual(list(t), ['jobs.json:5 in a S1', 'jobs.json:9 in b S1', 'jobs.json:13 - - S1'])
+    // Every entry takes four lines, so with a new one at the top each number still holds the same words, and yet it is another entry.
+    age(t); put(root, 'jobs.json', jobs([['Zero', 'mailer'], ...all])); await t.add({ scans }); assert.deepEqual(list(t), [5, 9, 13, 17].map(line => `jobs.json:${line} - - S1`)); put(root, 'jobs.json', jobs(all)); await t.add({ scans, sort: [sorted('**', 'in', 'a')] })
+    // Two lines that differ have changed their places.
+    const two = names => names.map(name => `${name} mailer\n`).join(''); put(root, 'b.txt', two(['send', 'stop'])); await t.add({ scans, sort: [sorted('b.txt:1', 'in', 'sends'), sorted('b.txt:2', 'in', 'stops')] }); age(t); put(root, 'b.txt', two(['stop', 'send'])); await t.add({ scans }); assert.ok(!list(t).includes('b.txt:1 in sends S1')); put(root, 'b.txt', two(['send', 'stop'])); await t.add({ scans, sort: [sorted('**', 'in', 'a')] })
     // Once one of them is gone, the numbers tell nothing any more.
     age(t); put(root, 'jobs.json', jobs(all.slice(1))); assert.match(await t.do('recheck'), /^ {2}- jobs\.json:/m)
   })

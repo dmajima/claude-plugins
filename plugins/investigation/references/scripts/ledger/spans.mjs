@@ -189,7 +189,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
   run(formats, text, 0, { level: 9 }); run(shapes, text, 0, { level: 1 }); run(typed, text, 0, { level: 3, soft: undefined, whole: true }); run(placed, text, 0, { level: 3, soft: undefined })
   if (/\binsert\b/i.test(text)) inInserts(text, add)
   if (/^COPY\s/im.test(text)) inCopies(text, add)
-  if (kind !== 'code' && kind !== 'captions') run([login], text, 0, { level: 1 })
+  run([login], text, 0, { level: 1 })
 
   const rows = text.split('\n'), starts = [0]
   for (const row of rows) starts.push(starts.at(-1) + row.length + 1)
@@ -224,7 +224,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
       if (said) { inSentence(said.groups.said, starts[i] + said.indices.groups.said[0], add, { code: true }); words(said.groups.said, starts[i] + said.indices.groups.said[0]) }
       if (!tied) nearName(rows[i], starts[i], add, { whole: ['settings', 'shell', 'captions'].includes(kind) || Boolean(fenced?.has(i)) })
       underName(rows, i, starts, add, { isBare: kind !== 'code' })
-      if (written || people || notes || (kind === 'settings' && /(?:^|\/)[^.]*$|\.(?:txt|text|memo|eml)$/i.test(path))) belowPointer(rows, i, starts, add)
+      if (kind !== 'code') belowPointer(rows, i, starts, add)
     }
   }
   if (!['code', 'captions', 'shell', 'markup', 'data'].includes(kind)) inColumns(rows, starts, head, add, { table: isTable(path), listed: i => kind !== 'prose' || fenced.has(i) })
@@ -366,10 +366,10 @@ function underName(rows, i, starts, add, { isBare }) {
 function belowPointer(rows, i, starts, add) {
   const [name, most] = pointing.map(([one, most]) => [one.exec(rows[i])?.groups.name, most]).find(([name]) => name) ?? []
   if (!name) return
-  let k = i + 1
-  while (k < rows.length && k <= i + 4 && !/[^\s`~>]/.test(rows[k].replace(/^\s*(?:```|~~~).*$/, ''))) k++
-  const { groups, indices } = /^[\s>]*(?:[-*・][ \t\u3000]+)?["'`「*]{0,3}(?<value>[!-~]{4,200}?)["'`」*]{0,3}\s*$/d.exec(rows[k] ?? '') ?? {}
-  if (groups && k <= i + 4 && isSecret(Math.min(most, weigh(name, groups.value)), groups.value, 'code')) add(starts[k] + indices.groups.value[0], groups.value)
+  const next = rows.slice(i + 1, i + 5).findIndex(row => /[^\s`~>]/.test(row.replace(/^\s*(?:```|~~~).*$/, ''))), k = i + 1 + next
+  if (next < 0) return
+  const { groups, indices } = /^[\s>]*(?:[-*・][ \t\u3000]+)?["'`「*]{0,3}(?<value>[!-~]{4,200}?)["'`」*]{0,3}\s*$/d.exec(rows[k]) ?? {}
+  if (groups && isSecret(Math.min(most, weigh(name, groups.value)), groups.value, 'code')) add(starts[k] + indices.groups.value[0], groups.value)
 }
 // "In the second pass: `bind2` …" speaks of a round.
 const isRound = (text, at, name) => /^pass$/i.test(name) && /\b(?:first|second|third|fourth|last|final|next|each|every|one|two|single|another|initial|extra) $/i.test(text.slice(Math.max(0, at - 10), at))

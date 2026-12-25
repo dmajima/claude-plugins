@@ -181,6 +181,10 @@ describe('what turns out to be a secret after it was recorded', { concurrency: 6
     assert.deepEqual(t.ledger().evidence.map(e => e.excerpt), [compose('****').trimEnd(), "GRANT ALL ON shop_app.* TO 'shop_app'@'%';"])
     // The whole of it, or most of what nobody would say by chance, is still refused.
     for (const find of ['admin1234', 'min1234', 'shop_app9x']) await t.reject(/the search words hold a value that is hidden as a secret|scans\[0\]\.find: looks like a secret value/, { scans: [{ id: 'S9', q: 'Q1', find }] })
+    // The same in XML. A value that nobody would choose for a name stays a secret, whatever else holds it.
+    const xml = project({ 'web.config': `<add key="DbName" value="shop_app" />\n<add key="Db${P}" value="shop_app" />\n`, 'init.sql': "GRANT ALL ON shop_app.* TO 'x';\n", 'c.yml': `seed: ${strong}\n${P}: ${strong}\n`, 'd.txt': `say ${strong}\n` }), u = await open(xml)
+    await u.add(notes({ evidence: [quote('E1', 'web.config', '1-2', 'add'), quote('E2', 'c.yml', '1-2', 'seed')], scans: [{ id: 'S1', q: 'Q1', find: 'shop' }] })); await u.add({ evidence: [quote('E3', 'init.sql', 1, 'GRANT'), quote('E4', 'd.txt', 1, 'say')] })
+    assert.deepEqual(u.ledger().evidence.map(e => e.excerpt), [`<add key="DbName" value="shop_app" />\n<add key="Db${P}" value="****" />`, `seed: ****\n${P}: ****`, "GRANT ALL ON shop_app.* TO 'x';", 'say ****'])
   })
   test('a value that stands under a name such as "value" is remembered, and its neighbours under the same name stay readable', async () => {
     const key = P.toUpperCase(), phrase = ['orange', 'river', 'stone'].join('-'), files = value => ({
@@ -197,6 +201,10 @@ describe('what turns out to be a secret after it was recorded', { concurrency: 6
     await t.add(notes({ evidence: [data('E1', '1-2'), quote('E9', 'conf.yml', 1, P)] })); await t.add({ evidence: [data('E2', '3-4'), data('E3', '1', 'inputs/app.log', 'pay')], claims: [{ id: 'C1', q: 'Q1', text: 'tx-9b1c44de failed', supports: ['E2'] }] })
     assert.deepEqual(t.ledger().evidence.map(e => e.excerpt), ['id,email,amount,transaction_id,status\n101,****,1200,tx-7f3a91c2,ok', `${P}: ****`, '102,****,1200,tx-9b1c44de,ok\n103,****,1200,tx-2d8e07fa,ok', 'pay start tx-2d8e07fa'])
     await t.reject(/claims\[0\]\.text: looks like a secret value\. Describe it without the value\. It is what the stars stand for here: The key is \*{4}, says Bob$/m, { claims: [{ id: 'C2', q: 'Q1', text: `The key is ${strong}, says Bob`, supports: ['E1'] }] })
+    // Of a long text only what stands around it
+    const more = 'And there is more to be said. '.repeat(8), told = (text, pattern) => t.reject(pattern, { claims: [{ id: 'C2', q: 'Q1', text, supports: ['E1'] }] }); await told(`The key is ${strong}. ${more}`, /for here: The key is \*{4}\. And there is more .{20,80}…$/m); await told(`${more}The key is ${strong}. ${more}`, /for here: ….{30,60}The key is \*{4}\. And there is more .{20,80}…$/m)
+    // Where nothing but the value was written, there is nothing to show.
+    await told(strong, /Describe it without the value$/m)
   })
   test('the words of a person and of a request are kept with the value hidden, and a sentence about them is refused', async () => {
     const root = project({ 'conf.yml': `${P}: ${strong}\n` }), t = await open(root), told = { id: 'E2', kind: 'person', who: 'operator', when: '2026-12-25', quote: `It runs with ${strong} since May`, fact: 'It runs since May' }
