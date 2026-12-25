@@ -1,7 +1,7 @@
 {
   "format": 2,
   "rules": 8,
-  "reading": 19,
+  "reading": 20,
   "id": "20260102_01_ledger-v2",
   "title": "Shipping",
   "request": "Find the rule, its uses, and why 5000 is not free",
@@ -15,7 +15,7 @@
     "branch": "main",
     "commit": "1111111111111111111111111111111111111111"
   },
-  "home": "7939e784089c64d9cbd2a8aab688621e8bb2786cd0c904377e3fa176fe7e63d5",
+  "home": "9def060f17f7691391aa6f00f3606f37fe665c1fd00cf391208f0f04455d33de",
   "keys": [],
   "repos": {},
   "copies": {},
@@ -130,10 +130,10 @@
       "encoding": "utf-8",
       "commit": "1111111111111111111111111111111111111111",
       "nature": "code",
-      "scope": "19:91a0848ba19b",
-      "unit": "19:aec1d5570a59",
-      "rest": "19:0fd193448a9f",
-      "whole": "19:83fcf86b65fb",
+      "scope": "20:91a0848ba19b",
+      "unit": "20:aec1d5570a59",
+      "rest": "20:0fd193448a9f",
+      "whole": "20:83fcf86b65fb",
       "copies": 1,
       "before": [
         "class Shipping {",
@@ -160,10 +160,10 @@
       "encoding": "utf-8",
       "commit": "1111111111111111111111111111111111111111",
       "nature": "code",
-      "scope": "19:",
-      "unit": "19:a9386ca0a378",
-      "rest": "19:a9386ca0a378",
-      "whole": "19:f8cff8ed0c69",
+      "scope": "20:",
+      "unit": "20:a9386ca0a378",
+      "rest": "20:a9386ca0a378",
+      "whole": "20:f8cff8ed0c69",
       "copies": 1,
       "before": [],
       "after": [
@@ -291,6 +291,6 @@
   ],
   "gaps": [],
   "next": [],
-  "hits": "hits-969f6eae08d7.jsonl",
-  "seal": "f920af9e1cff7d2b9b1ecee40277a73ce60ed2fa7e358b226e46fd2580c685fc"
+  "hits": "hits-90816ab7ff1d.jsonl",
+  "seal": "a43af94a22836578064e94ce0fb34bf8b0dc5eb48d3205cd879b9412fd984f38"
 }

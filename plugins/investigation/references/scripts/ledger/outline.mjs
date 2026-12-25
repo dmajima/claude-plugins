@@ -6,7 +6,7 @@ import { digest, hideValues, isEnvFile } from './files.mjs'
 import { HIDDEN, mask } from './mask.mjs'
 
 // Which lines count is a decision of this file. When it changes, this number grows, and digests of the old kind are not compared any more.
-export const READING = 19
+export const READING = 20
 const stamp = READING + ':'
 export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(stamp))
 
@@ -52,8 +52,8 @@ const identity = /^(?:-\s+)?["']?(?:\w*name|\w*id|\w*key|\w*code|type|kind|names
 // "jobName", "order_id" and "path" name the entry in which they stand, and so do <name>…</name> and name="…".
 const naming = new Set(['name', 'id', 'key', 'code', 'title', 'label', 'path', 'route', 'slug']), isNaming = word => naming.has(word.split(/[_.:-]|(?<=[a-z\d])(?=[A-Z])/).at(-1).toLowerCase())
 const isName = text => { const [, field, tag] = /^(?:-\s+)?["']?([\w.:-]+)["']?\s*(?::|=>?)\s*[^\s=]|^<([\w.:-]+)>\s*[^\s<]/.exec(text) ?? []; return isNaming(field ?? tag ?? '') }
-// Of a head only the name that it gives: a function without its parameters, a class without what it extends, a test with what it is called, a heading without its number.
-const nameIn = text => /^[^"'`()]*\(\s*(["'`])(?:\\.|(?!\1).)+\1/.exec(text)?.[0]
+// Of a head only the name that it gives: a function without its parameters, a class without what it extends, a test with what it is called, a heading without its number. A head may be a whole program in one line, and its name stands at its beginning.
+const nameIn = head => nameAt(head.slice(0, 400)), nameAt = text => /^[^"'`()]*\(\s*(["'`])(?:\\.|(?!\1).)+\1/.exec(text)?.[0]
   ?? /\b(?:class|interface|struct|record|enum|namespace|module|trait|object|protocol|extension|package|function\*?|func|fun|fn|def|sub)\s+(?:\([^()]*\)\s*)?([\p{L}\p{N}_$.:~-]+)/iu.exec(text)?.[1]
   ?? /^(?:(?:export|default|const|let|var|static|public|private|protected|internal|readonly|async|local|my|our)\s+)*["']?([\p{L}\p{N}_$.@-]+)["']?(?:\s*(?::[^=]*)?=(?!=)|:(?!:))/u.exec(text)?.[1]
   ?? [...text.matchAll(/([\p{L}_$~][\p{L}\p{N}_$.:~]*)\s*(?:<[^<>()]*>)?\s*\(/gu)].map(([, name]) => name).find(name => !/^(?:async|func|function)$/.test(name)) ?? text
@@ -533,13 +533,15 @@ function outline(lines, path) {
     // The line itself may be the name.
     const names = (rows, isDirect) => { const found = rows.filter(i => isDirect(i) && isName(plain[i])); found.filter(i => i !== at).forEach(say); return found.length > 0 }
     const inEntries = (reaches = () => true) => { for (const [n, { from, body, isShort, isDirect }] of entriesOf(at).entries()) if (reaches(from) && !names(body, isDirect) && !n && isShort) body.forEach(say) }
-    const nameOfTag = text => [...text.matchAll(/([\w:.-]+)\s*=\s*("[^"]*"|'[^']*')/g)].filter(([, name]) => isNaming(name)).map(([part]) => part).join(' ')
+    const nameOfTag = text => [...text.slice(0, 2000).matchAll(/([\w:.-]+)\s*=\s*("[^"]*"|'[^']*')/g)].filter(([, name]) => isNaming(name)).map(([part]) => part).join(' ')
     const openIn = text => [...text].reduce((open, c) => open + (c === '(') - (c === ')'), 0)
     if (papers.has(kind)) {
       const all = titles(), least = Math.min(...all.map(title => title.rank)), isWhole = title => title.rank === least && all.filter(other => other.rank === least).length === 1
       let rank = all.find(title => title.at === at)?.rank ?? Infinity
       // The title of the whole document says nothing about one of its parts.
       for (const title of all.filter(title => title.at < at).reverse()) if (title.rank < rank) { rank = title.rank; if (!isWhole(title)) told.push(unnumbered(plain[title.at])) }
+      // A point below another point of a list
+      for (const { from } of chainOf(at)) if (/^(?:[-*+・]|\d{1,2}[.)])\s/.test(plain[from])) told.push(plain[from].replace(/^\S+\s+/, ''))
     } else if (statements.has(kind)) { if (!routineAt(at, ({ from }) => told.push(/\b(?:proc(?:edure)?|function|trigger|view|package(?:\s+body)?|event)\s+([^\s(]+)/i.exec(bare[from])?.[1] ?? plain[from]))) statementOf(at).rows.forEach(say) }
     else if (settings.has(kind)) {
       const heads = chainOf(at)
