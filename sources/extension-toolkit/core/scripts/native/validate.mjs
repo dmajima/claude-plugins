@@ -1,5 +1,5 @@
 // 1 つのプラグインの検証。正本、組み立てた結果、置いてある配布物、台帳を、区分ごとに判定する。
-import { byteOrder, compareVersions, coreOf, decode, exists, gitText, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, parse, readBytes, tryGit, treeSha } from './files.mjs'
+import { compareVersions, coreOf, decode, exists, gitText, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, readBytes, tryGit, treeSha } from './files.mjs'
 import { buildMap, emitTarget } from './emit.mjs'
 import { expansions, filesAt } from './exposure.mjs'
 import { inspectOutput } from './inspect.mjs'
@@ -152,5 +152,14 @@ export function validatePlugin(root, name, report, { shared, base, sourceOnly = 
   return { ...built, base: commit, state, grown }
 }
 
-export const sortNames = names => [...names].sort(byteOrder)
-export { parse }
+// 同じホストの最低対応版は、全てのプラグインで同じ値にする。
+export function checkHostVersions(models, report) {
+  const known = {}
+  for (const model of models) {
+    for (const [target, adapter] of Object.entries(model.adapters)) {
+      const version = adapter.settings?.host?.minimumVersion
+      const first = known[target] ??= { version, name: model.name }
+      if (first.version !== version) report.add('HOST_VERSION', `${adapter.directory}/adapter.json`, `${first.name} は ${first.version}、${model.name} は ${version}`)
+    }
+  }
+}

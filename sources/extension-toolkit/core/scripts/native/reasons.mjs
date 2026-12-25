@@ -106,8 +106,21 @@ export const reasons = {
   // カタログ
   CATALOG_FORM: ['catalog', 'error', 'カタログの書式か、項目が正しくない'],
   CATALOG_SOURCE: ['catalog', 'error', 'カタログの参照先が、そのプラグインの状態と配布先に合わない'],
-  CATALOG_README: ['catalog', 'error', 'カタログと、ルートの README の表が合わない']
+  CATALOG_README: ['catalog', 'error', 'カタログと、ルートの README の表が合わない'],
+  CATALOG_SUPPORT: ['catalog', 'error', 'ルートの README の、対応する版と制限の表が古い。sync-readme で直す'],
+  // 旧構成（plugins/<名前>/）
+  LEGACY_PACKAGE: ['legacy', 'error', '旧構成のプラグインが、旧構成の決まりに合わない'],
+  LEGACY_VERSION: ['legacy', 'error', '旧構成のプラグインの版が上がっていないか、確認していない削除がある'],
+  // リポジトリ自身の作業領域
+  WORK_TRACKED: ['repository', 'error', '作業領域（.agent/.local/ か、除外した .agent/）に、追跡済みのファイルがある'],
+  WORK_IGNORED: ['repository', 'error', '管理対象の .agent/ のファイルが、除外の設定に入っている'],
+  WORK_UNIGNORED: ['repository', 'warning', '.agent/.local/ が Git の除外の設定に入っていない']
 }
+
+// validate が 1 つのプラグインについて判定する区分と、check がリポジトリ全体について判定する区分。
+export const pluginCategories = { standard: '規格', release: 'リリース条件', layout: '配置', semantic: '意味', native: '固有形式', safety: '安全', generated: '生成差分', version: '版', scope: '公開範囲', evidence: '証跡', ledger: '台帳', catalog: 'カタログ' }
+export const repositoryCategories = { catalog: 'カタログ', legacy: '旧構成', repository: '作業領域', ...pluginCategories }
+export const verdictLabels = { pass: '合格', fail: '不合格', 'not-checked': '未検査' }
 
 const order = ['error', 'skipped', 'warning', 'info']
 
@@ -129,9 +142,9 @@ export class Report {
   // 0 合格、1 不合格、2 未検査あり
   get exitCode() { return this.failed ? 1 : this.has('skipped') ? 2 : 0 }
 
-  verdicts() {
+  verdicts(categories = pluginCategories) {
     const result = {}
-    for (const [category] of Object.values(reasons)) {
+    for (const category of Object.keys(categories)) {
       const found = this.items.filter(item => item.category === category)
       result[category] = found.some(item => item.severity === 'error') ? 'fail' : found.some(item => item.severity === 'skipped') ? 'not-checked' : 'pass'
     }
@@ -145,7 +158,17 @@ export class Report {
 
   lines({ verbose = false } = {}) {
     const labels = { error: '不合格', skipped: '未検査', warning: '警告', info: '報告' }
-    return this.sorted().filter(item => verbose || item.severity !== 'info')
-      .map(item => `${labels[item.severity]} ${item.code} ${item.where}: ${item.meaning}${item.detail ? `（${item.detail}）` : ''}`)
+    // 配布先だけが違う同じ指摘は、1 行にまとめる。
+    const rows = new Map()
+    for (const item of this.sorted().filter(item => verbose || item.severity !== 'info')) {
+      const [, target, rest] = /^distributions\/([a-z-]+)\/(.+)$/.exec(item.where) ?? []
+      const key = JSON.stringify([item.code, rest ?? item.where, item.detail])
+      if (!rows.has(key)) rows.set(key, { item, rest, targets: [] })
+      if (target) rows.get(key).targets.push(target)
+    }
+    return [...rows.values()].map(({ item, rest, targets }) => {
+      const where = targets.length > 1 ? `distributions/{${targets.join(',')}}/${rest}` : item.where
+      return `${labels[item.severity]} ${item.code} ${where}: ${item.meaning}${item.detail ? `（${item.detail}）` : ''}`
+    })
   }
 }

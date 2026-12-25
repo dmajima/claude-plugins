@@ -133,13 +133,15 @@ function inspectDepth(files, root, report) {
   for (const path of files.keys()) {
     if (!/^skills\/[^/]+\/SKILL\.md$/.test(path)) continue
     const first = new Set(targetsOf(path))
+    const deep = []
     for (const from of first) {
       if (/(^|\/)(SKILL|README)\.md$/.test(from)) continue
       for (const to of targetsOf(from)) {
         const sibling = to.slice(0, to.lastIndexOf('/')) === from.slice(0, from.lastIndexOf('/'))
-        if (!first.has(to) && to !== path && !sibling && !/(^|\/)(SKILL|README)\.md$/.test(to)) report.add('REFERENCE_DEPTH', `${root}/${path}`, `${from} から ${to}`)
+        if (!first.has(to) && to !== path && !sibling && !/(^|\/)(SKILL|README)\.md$/.test(to)) deep.push(`${from} から ${to}`)
       }
     }
+    if (deep.length) report.add('REFERENCE_DEPTH', `${root}/${path}`, `${deep.length} 件。例: ${deep[0]}`)
   }
 }
 

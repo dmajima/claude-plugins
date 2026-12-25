@@ -7,8 +7,8 @@ import { planImport } from './importer.mjs'
 import { appendEvent, frozenDigest, ledgerText, readLedger } from './ledger.mjs'
 import { addAgent, addCommand, addHook, addMcp, addSkill, create, Plan, placeOutputs, requireSource } from './operations.mjs'
 import { record, register, sourceNames, switchPlugin, syncReadme, unregister, withdraw } from './publish.mjs'
-import { Report } from './reasons.mjs'
-import { build, validatePlugin } from './validate.mjs'
+import { pluginCategories, Report, verdictLabels } from './reasons.mjs'
+import { build, checkHostVersions, validatePlugin } from './validate.mjs'
 
 const usage = `使い方: node scaffold.mjs <操作> [--root <リポジトリ>] [--name <プラグイン>] [--apply] [--json]
 
@@ -58,27 +58,19 @@ function names(root, args) {
 }
 
 function runValidate(root, args, shared) {
-  const results = []
-  let code = 0
-  const minimum = {}
-  for (const name of names(root, args)) {
+  const results = names(root, args).map(name => {
     const report = new Report()
-    const result = validatePlugin(root, name, report, { shared, base: args.base })
-    for (const [target, adapter] of Object.entries(result?.model.adapters ?? {})) {
-      const { host } = adapter.settings
-      const known = minimum[target] ??= { version: host.minimumVersion, name }
-      if (known.version !== host.minimumVersion) report.add('HOST_VERSION', `${adapter.directory}/adapter.json`, `${known.name} は ${known.version}、${name} は ${host.minimumVersion}`)
-    }
-    code = report.exitCode === 1 || code === 1 ? 1 : Math.max(code, report.exitCode)
-    results.push({ name, report, result })
-  }
-  const labels = { pass: '合格', fail: '不合格', 'not-checked': '未検査' }
-  const titles = { standard: '規格', release: 'リリース条件', layout: '配置', semantic: '意味', native: '固有形式', safety: '安全', generated: '生成差分', version: '版', scope: '公開範囲', evidence: '証跡', ledger: '台帳', catalog: 'カタログ' }
+    return { name, report, result: validatePlugin(root, name, report, { shared, base: args.base }) }
+  })
+  // 食い違いは、後から読んだほうのプラグインの指摘にする。
+  results.forEach(({ report }, i) => checkHostVersions(results.slice(0, i + 1).map(item => item.result?.model).filter(Boolean), report))
+  const codes = results.map(({ report }) => report.exitCode)
+  const code = codes.includes(1) ? 1 : codes.includes(2) ? 2 : 0
   print(args, {
     ok: code === 0, exitCode: code,
     plugins: results.map(({ name, report, result }) => ({ name, base: result?.base ?? null, verdicts: report.verdicts(), items: report.sorted(), outputs: Object.fromEntries((result?.outputs ?? []).map(({ target, tree, digest, files, bytes }) => [target, { tree, digest, files: files.size, bytes }])) }))
   }, results.flatMap(({ name, report, result }) => [
-    `${name}（基準 ${result?.base?.slice(0, 12) ?? 'なし'}）: ${Object.entries(report.verdicts()).map(([category, verdict]) => `${titles[category]} ${labels[verdict]}`).join('、')}`,
+    `${name}（基準 ${result?.base?.slice(0, 12) ?? 'なし'}）: ${Object.entries(report.verdicts()).map(([category, verdict]) => `${pluginCategories[category]} ${verdictLabels[verdict]}`).join('、')}`,
     ...(result?.outputs ?? []).map(({ target, tree, files, bytes }) => `  ${target.padEnd(11)} ${files.size} 件 ${bytes} バイト tree ${tree}`),
     ...report.lines({ verbose: args.verbose }).map(line => `  ${line}`)
   ]).concat({ 0: '合格', 1: '不合格', 2: '未検査あり' }[code]))

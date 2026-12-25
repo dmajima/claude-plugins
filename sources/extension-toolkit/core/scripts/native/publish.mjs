@@ -51,16 +51,21 @@ function updateReadme(plan, root, change) {
   plan.write(readme, change(text), { update: true })
 }
 
-function refreshSupport(plan, root, shared, extra) {
+// 新しい配布物を案内するプラグインだけを表に入れる。取り込んだだけのものは、まだ旧構成を配っている。
+export function supportText(root, shared, extra) {
   const models = [], states = {}
   for (const name of sourceNames(root)) {
     const state = extra?.[name] ?? foldLedger(readLedger(root, name))
     if (!['switched', 'created'].includes(state.state) && !(state.state === 'old' && !isDirectory(root, `plugins/${name}`)) && !state.listings.copilot) continue
-    const report = new Report()
-    const built = build(root, name, report, { shared })
+    const built = build(root, name, new Report(), { shared })
     if (built) { models.push(built.model); states[name] = state }
   }
-  if (models.length) updateReadme(plan, root, text => syncSupport(text, supportBlock(models, states)))
+  return models.length ? supportBlock(models, states) : null
+}
+
+function refreshSupport(plan, root, shared, extra) {
+  const block = supportText(root, shared, extra)
+  if (block) updateReadme(plan, root, text => syncSupport(text, block))
 }
 
 const claudeDependencies = (root, data) => name => {

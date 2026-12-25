@@ -1,27 +1,37 @@
-import { existsSync, readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+// 1 つのディレクトリの配置だけを確かめる。正本・アダプター・配布物・旧構成のどれを渡してもよい。
+// node layout.mjs <sources/名前 | client-adapters/対象/名前 | distributions/対象/名前 | plugins/名前>
+import { realpathSync } from 'node:fs'
+import { basename, dirname, resolve } from 'node:path'
+import { isDirectory, listFiles, outputOf, readBytes, targets } from './files.mjs'
+import { inspectOutput } from './inspect.mjs'
+import { legacyLayout } from './legacy.mjs'
+import { loadPlugin } from './model.mjs'
+import { Report } from './reasons.mjs'
 
-if (!process.argv[2]) throw Error('Supply a plugin directory')
-const plugin = resolve(process.argv[2])
-function validate(dir, allowed) {
-  for (const name of readdirSync(dir)) {
-    if (!allowed.includes(name)) {
-      console.error('Unexpected entry', join(dir, name))
-      process.exitCode = 1
-    }
+function main(input) {
+  if (!input) throw Error('使い方: node layout.mjs <確かめるディレクトリ>')
+  const path = realpathSync.native(resolve(input))
+  const name = basename(path)
+  const parent = basename(dirname(path))
+  const report = new Report()
+  if (['client-adapters', 'distributions'].includes(basename(dirname(dirname(path)))) && targets.includes(parent)) {
+    const root = resolve(path, '../../..')
+    if (basename(dirname(dirname(path))) === 'client-adapters') loadPlugin(root, name, report)
+    else inspectOutput(parent, name, new Map(listFiles(root, outputOf(parent, name)).map(({ path: file }) => [file, readBytes(root, `${outputOf(parent, name)}/${file}`)])), report)
+  } else if (parent === 'sources' && isDirectory(resolve(path, '../..'), `sources/${name}`)) loadPlugin(resolve(path, '../..'), name, report)
+  else {
+    const found = legacyLayout(path)
+    for (const line of found) console.error(line)
+    if (!found.length) console.log('合格（旧構成の配置）')
+    return found.length ? 1 : 0
   }
-  const scripts = join(dir, 'references/scripts')
-  if (existsSync(scripts)) {
-    for (const name of ['knowledge', 'lib', 'bin', 'py', 'sh']) {
-      if (existsSync(join(scripts, name))) {
-        console.error('Use a task name', join(scripts, name))
-        process.exitCode = 1
-      }
-    }
-  }
+  const items = report.sorted().filter(item => item.category === 'layout')
+  for (const { code, where, meaning, detail } of items) console.error(`不合格 ${code} ${where}: ${meaning}${detail ? `（${detail}）` : ''}`)
+  if (!items.length) console.log('合格（配置）')
+  return items.length ? 1 : 0
 }
-validate(plugin, '.claude-plugin .codex-plugin adapters commands skills agents hooks mcp references assets evals README.md LICENSE'.split(' '))
-const skills = join(plugin, 'skills')
-if (existsSync(skills)) for (const name of readdirSync(skills)) {
-  validate(join(skills, name), 'SKILL.md README.md references agents evals assets'.split(' '))
+
+try { process.exitCode = main(process.argv[2]) } catch (error) {
+  console.error(error.message)
+  process.exitCode = 1
 }
