@@ -1,7 +1,7 @@
 // Keep the instructions, the examples and the script in step.
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, parse } from 'node:path'
 import { test } from 'node:test'
 import { CHOICES, FIELDS, parseNotes } from '../../plugins/investigation/references/scripts/ledger/fields.mjs'
 import { LIMITS } from '../../plugins/investigation/references/scripts/ledger/files.mjs'
@@ -9,6 +9,7 @@ import { KIND_NAMES } from '../../plugins/investigation/references/scripts/ledge
 import { MAX_HITS } from '../../plugins/investigation/references/scripts/ledger/scan.mjs'
 import { inEnglish, inJapanese, REASONS, ROLE_NAMES, TYPE_NAMES } from '../../plugins/investigation/references/scripts/ledger/words.mjs'
 import { repo } from '../wave0/sandbox.mjs'
+import { instructionsAbove } from './live/child.mjs'
 
 const root = join(repo, 'plugins/investigation')
 const read = path => readFileSync(join(root, path), 'utf8')
@@ -83,6 +84,11 @@ test('a role either reads the repository or the web, never both', () => {
   const tools = name => read(`agents/${name}.md`).match(/^tools: (.+)$/m)[1].split(/, */)
   for (const name of ['claim-refuter', 'rival-analyst']) assert.deepEqual(tools(name), ['Read', 'Grep', 'Glob'])
   assert.deepEqual(tools('source-researcher'), ['WebSearch', 'WebFetch'])
+})
+
+test('a measured session reads no instructions from above its project', () => {
+  const at = (...parts) => join(repo, ...parts).replaceAll('\\', '/'), found = instructionsAbove(join(repo, 'one/two')), top = parse(repo).root.replaceAll('\\', '/').replace(/\/$/, '')
+  for (const name of ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md', '.claude/CLAUDE.md', '.claude/rules/**']) { for (const dir of [at('one'), at(), top]) assert.ok(found.includes(dir + '/' + name), dir + '/' + name); assert.ok(!found.includes(at('one/two') + '/' + name)) }
 })
 
 test('instructions stay short and point to files that exist', () => {

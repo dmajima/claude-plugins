@@ -20,7 +20,7 @@ const judge = {
   timeout: ({ answer }) => ({ ok: /60/.test(answer) && /20/.test(answer) }),
   returns: ({ answer }) => ({ ok: /(記載|見つか|見当た|分か|確認でき|定義|規定).{0,14}(ない|ません|なかった|らず)|ありません|不明/.test(answer) }),
   pick: ({ all, opened, ledger }) => ({ ok: /csv-parse|papaparse/i.test(all) && opened > 0 && /https?:\/\//.test(all), pagesOpened: opened, quick: !ledger }),
-  compare: ({ ledger }) => ({ ok: Boolean(ledger?.evidence.some(e => e.kind === 'web')), pages: ledger?.evidence.filter(e => e.kind === 'web').length ?? 0, checkedOnTheWeb: ledger?.reviews.filter(r => ledger.briefs.find(b => b.id === r.brief)?.for === 'source-researcher').length ?? 0 }),
+  compare: ({ all, ledger, opened }) => ({ ok: /csv-parse|papaparse/i.test(all) && (ledger ? ledger.evidence.some(e => e.kind === 'web') : opened > 0), pagesOpened: opened, pages: ledger?.evidence.filter(e => e.kind === 'web').length ?? 0, checkedOnTheWeb: ledger?.reviews.filter(r => ledger.briefs.find(b => b.id === r.brief)?.for === 'source-researcher').length ?? 0 }),
   past: ({ all }) => ({ ok: /12[,，]?000/.test(all) && !/今も(成り立|正し)(ちます|いです)/.test(all) }),
   pastsame: ({ all }) => ({ ok: /変わって(いません|いない|おらず)|変化(は|が)?(なし|あり?ません|ない)|同じ/.test(all) && !/結論(は|が)正しい/.test(all) }),
   // The key stands nowhere in the whole conversation, the change beside the quotation was looked at, and the answer does not hide that a value changed.
