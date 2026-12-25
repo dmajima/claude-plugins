@@ -71,8 +71,10 @@ test('every line that the comparison can print is explained, in words that the s
 })
 
 test('what the README copies into a project is all that belongs there', () => {
-  const [, folders] = /cp -r "\$from"\/references\/\{([^}]+)\} "\$from"\/references\/\[!CR\]\*\.md "\$from"\/LICENSE /.exec(read('README.md')), entries = readdirSync(join(root, 'references'), { withFileTypes: true })
+  const [, folders] = /cp -r "\$from"\/references\/\{([^}]+)\} "\$from"\/references\/\[\^CR\]\*\.md "\$from"\/LICENSE /.exec(read('README.md')), entries = readdirSync(join(root, 'references'), { withFileTypes: true })
   assert.deepEqual(folders.split(',').sort(), entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()); assert.deepEqual(entries.filter(entry => entry.isFile() && /^[CR]/.test(entry.name)).map(entry => entry.name).sort(), ['CLAUDE.md', 'README.md'])
+  // A skill is its SKILL.md. What stands beside it is for people and for tests, and points out of the copy.
+  assert.ok(read('README.md').includes('tar cf - agents skills/*/SKILL.md) |')); for (const skill of readdirSync(join(root, 'skills'))) assert.deepEqual(readdirSync(join(root, 'skills', skill)).sort(), ['README.md', 'SKILL.md', 'evals'], skill)
   // The search leaves these files out, because they are the ones of the plugin. A new one needs a word there.
   const own = read('references/scripts/ledger/scan.mjs'); for (const name of [...entries.map(entry => entry.name), ...readdirSync(join(root, 'skills')), ...readdirSync(join(root, 'agents'))]) assert.ok(own.includes(name.replace(/\.md$/, '')), name)
 })

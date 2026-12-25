@@ -32,7 +32,7 @@
 
 ## カスタマイズ
 
-- 型ごとの手順は [types/](../../references/types/CLAUDE.md)、情報源ごとの探し方は [sources/](../../references/sources/CLAUDE.md) にあります。チームの事情（よく使う設定の置き場所、画面の仕組み）を足すなら、対象のリポジトリの `AGENTS.md` や `CLAUDE.md` に書くほうが、ほかの作業でも役立ちます
+- 型ごとの手順は [types/](../../references/types/)、情報源ごとの探し方は [sources/](../../references/sources/) にあります。チームの事情（よく使う設定の置き場所、画面の仕組み）を足すなら、対象のリポジトリの `AGENTS.md` や `CLAUDE.md` に書くほうが、ほかの作業でも役立ちます
 - [評価ケース](evals/README.md) に、期待する振る舞いをまとめています
 
 ## ファイル構成

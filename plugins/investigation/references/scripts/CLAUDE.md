@@ -51,4 +51,4 @@
 - Node.js 22 以上で動く。追加のパッケージは要らない。Git の管理下では `git` を使う
 - 書き込みは対象のルートの `.agent/.local/work/` に限る（Git の除外設定がないときだけ、`.agent/.local/.gitignore` も置く）。伏せた値の指紋は `<ID>/` の外の `.fingerprints/<ID>.json` に置く。複製は、取り終えるまで `.copy-…` に置き、終わったら `<ID>/workspace/repos/` に移す
 - 通信するのは `copies.mjs` だけ。ほかの部品が呼ぶ `git` には、どの転送方式も通らない設定（`git.mjs`）を付けてある
-- 直すときの決まりは、配布元の `tests/investigation/README.md` にある
+- 直すときの決まりは、配布元の `tests/investigation/` にある

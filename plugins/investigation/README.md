@@ -94,8 +94,8 @@ B で導入した場合は、`source` を `{ "source": "directory", "path": "<lo
 ```bash
 to=.agents from=../claude-plugins/plugins/investigation
 git -C ../claude-plugins pull --ff-only || git clone --depth 1 https://github.com/dmajima/claude-plugins ../claude-plugins
-mkdir -p "$to/references" && cp -r "$from"/{skills,agents} "$to/"
-cp -r "$from"/references/{hosts,scripts,sources,templates,types} "$from"/references/[!CR]*.md "$from"/LICENSE "$to/references/"
+mkdir -p "$to/references" && (cd "$from" && tar cf - agents skills/*/SKILL.md) | tar xf - -C "$to"
+cp -r "$from"/references/{hosts,scripts,sources,templates,types} "$from"/references/[^CR]*.md "$from"/LICENSE "$to/references/"
 ```
 
 始め方は `/orchestrator-investigation 送料無料になる条件`、Codex は `$orchestrator-investigation` です（`investigation:` は付きません）。この形で読み込まれることは、両ホストの CLI で確かめています。

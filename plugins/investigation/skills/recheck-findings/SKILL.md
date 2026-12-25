@@ -53,7 +53,11 @@ description: 過去の調査や調査報告・回答文の根拠を今のコー�
 
 ### 2. 照合する
 
-`show` に `target is a copy of …` か `api is a copy of …` と出たら、サーバーか手元のフォルダから複製して調べたもの。先に `node "$FETCH" copy --root "$ROOT" --task "$ID"` で、すべての複製を最新に取り直す（`FETCH` は [通信する入口](../../references/scripts/fetch.mjs) の絶対パス。つながらないときは [手元にないリポジトリ](../../references/sources/remote.md)）。取り直せなければ、前に取った時点との照合にしかならないことを答えに書く。`the copy of … is gone` と出たら、その行に示されたコマンドで取り直す。`not recorded here` か `not recorded in this folder` とあれば、渡された台帳に書いてあるアドレスなので、つないでよいかを先に利用者に聞く。
+`show` に次の行が出たら、照合の前に片付ける。
+
+- `target is a copy of …` か `api is a copy of …`: サーバーか手元のフォルダから複製して調べたもの。先に `node "$FETCH" copy --root "$ROOT" --task "$ID"` で、すべての複製を最新に取り直す（`FETCH` は [通信する入口](../../references/scripts/fetch.mjs) の絶対パス。つながらないときは [手元にないリポジトリ](../../references/sources/remote.md)）。取り直せなければ、前に取った時点との照合にしかならないことを答えに書く
+- `the copy of … is gone`: その行に示されたコマンドで取り直す
+- `not recorded here` か `not recorded in this folder`: 渡された台帳に書いてあるアドレスなので、つないでよいかを先に利用者に聞く
 
 次に `node "$LEDGER" recheck --root "$ROOT" --task "$ID"` を実行する。待ち時間の上限と打ち方は、[Claude Code](../../references/hosts/claude-code.md) か [Codex](../../references/hosts/codex.md) の表に合わせる。過去の台帳には何も書き込まない。
 
