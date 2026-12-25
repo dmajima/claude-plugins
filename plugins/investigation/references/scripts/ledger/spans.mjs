@@ -10,7 +10,7 @@ const GAP = R`[^\S\r\n]{0,4}`
 // A mail breaks its lines anywhere, also behind 「パスワードは」.
 const WRAP = GAP + R`(?:\r?\n${GAP})?`
 // "API key" and "Access Key" are names of two words.
-const TWO = R`(?:(?:api|access|secret|private|client|account|signing|encryption|shared|master)[ ](?!(?:is|was|are|were|has|had|for|of|on|in|to|and|or|by|with|as|at|from|now|will|must|should|can|may)\b))?`
+const TWO = R`(?:(?:api|access|secret|private|client|account|signing|encryption|shared|pre-?shared|master)[ ](?!(?:is|was|are|were|has|had|for|of|on|in|to|and|or|by|with|as|at|from|now|will|must|should|can|may)\b))?`
 const QUOTED = R`(?:[@$]{1,2}|[rubfln]{1,2})?(?<q>["'\x60])(?<value>(?:\\.|(?!\k<q>)[^\\\r\n])+)(?=\k<q>)`
 
 // ---- Side by side in any text: password = "…", "password": "…", const password: string = "…", setPassword("…"), storePassword '…'
@@ -23,8 +23,10 @@ const beside = [
   // password = isDev ? '…' : '', and the pair of Kotlin: mapOf("password" to "…")
   rule(NAME + R`\s*[:=]\s*[^\n"'\x60;]{0,80}\?\s*` + QUOTED), rule(R`(?<=Of\([^\n]{0,400})["'](?<name>[\w.-]{1,200})["']\s+to\s+` + QUOTED),
   // The rows of a table of settings: ('smtp.password', '…'), SET value = '…' WHERE key = 'smtp.password', and in Terraform the name some lines above the value
-  /^[ \t]*(?:INSERT\b[^\n]{0,300}?\bVALUES\b[ \t]*)?\([ \t]*(?:\d+[ \t]*,[ \t]*)?N?'(?<name>[\w-]{1,60}[._-](?:password|passwd|pwd|pass|passphrase|secret|token|(?:api|access|private)[_.-]?key))'[ \t]*,[ \t]*N?'(?<value>(?:[^'\\\r\n]|''|\\.){1,200})(?=')/dgim, /\bSET\s+[\w."`[\]]{1,60}\s*=\s*N?'(?<value>(?:[^'\\\r\n]|''|\\.){1,200})'[^;]{0,300}?\bWHERE\b[^;]{0,200}?=\s*N?'(?<name>[\w.-]{1,100})'/dgi,
+  /^[ \t]*(?:INSERT\b[^\n]{0,300}?\bVALUES\b[ \t]*)?\([ \t]*(?:(?:\d+|NULL|N?'[^'\r\n]{0,60}')[ \t]*,[ \t]*){0,4}?N?'(?<name>[\w-]{1,60}[._-](?:password|passwd|pwd|pass|passphrase|secret|token|(?:api|access|private)[_.-]?key))'[ \t]*,[ \t]*N?'(?<value>(?:[^'\\\r\n]|''|\\.){1,200})(?=')/dgim, /\bSET\s+(?:(?:[\w."`[\]]{1,60}\s*=\s*(?:N?'(?:[^'\\\r\n]|''|\\.){0,200}'|[^,'";\r\n]{1,80})\s*,\s*){0,6}?[\w."`[\]]{0,40}(?:val|content|param|text|data)[\w."`[\]]{0,20}|[\w."`[\]]{1,60}(?=\s*=\s*N?'(?:[^'\\\r\n]|''|\\.){1,200}'\s*WHERE\b))\s*=\s*N?'(?<value>(?:[^'\\\r\n]|''|\\.){1,200})'[^;]{0,300}?\bWHERE\b[^;]{0,200}?=\s*N?'(?<name>[\w.-]{1,100})'/dgi,
   /(?<![\w-])name\s*=\s*"(?<name>[\w./-]{1,200})"[ \t]*\r?\n(?:[ \t]*(?!name\b|value\b)\w+[ \t]*=[^\n]{0,200}\n){0,4}?[ \t]*value\s*=\s*"(?<value>[^"\r\n]+)(?=")/dg,
+  // sessionSecret: z.string().min(16).default('…')
+  rule(NAME + R`\s*:\s*[A-Za-z_$][\w$]{0,30}\.[\w$]{1,30}\([^\n]{0,160}?\.default\(\s*` + QUOTED),
   // What a plan of Terraform changes: password = "…" -> "…"
   rule(NAME + R`["']?\s*[:=]\s*(?:"[^"\r\n]{0,400}"|'[^'\r\n]{0,400}')\s*(?:[-=]>|→)\s*` + QUOTED),
   // One step further in: "password": ["…"], "credentials": { "value": "…" }
@@ -97,7 +99,22 @@ const pointed = POINTS.map(words => rule(words + R`\s*(?:[:：。.]|->|→|⇒)\
 const pointing = [...POINTS.map(words => [words + R`\s*[:：。.]?\s*$`, 3]), [R`(?<name>[\w./-]{0,80}(?:password|secret|token|api[_-]?key))["'\x60]?\s*(?:の(?:値|中身|内容)|を(?:表示|確認|開))[^\n]{0,40}$`, 1], [SPOKEN + R`\s*[:：]\s*$`, 1], [VERBLESS + R`(?:\s+(?:as\s+follows|below|here))?\s*[:：.]\s*$`, 1], ...EITHER.map(name => [R`^[\s#>*・■●◆○〇◎※【\[-]*(?:[^\s:：=、。,;（）()|]{1,20}[ \u3000]?){0,2}?` + name + R`[\s*_】\]]*$`, 1])].map(([words, most]) => [new RegExp(words, 'i'), most])
 const ENDS = R`(?:です|でした|である|だった|だ(?:。|$|と|よ|ね|が|けど|から)|な(?:ので|んで))`, LOOSE = R`(?:(?:と|に)な(?:り|っ|る)|(?:に|へ|を)(?:設定|変更|更新|統一)|で(?:統一|お願い)|に(?:し(?:ま|て|た)|する|変[わえ])|のまま|と(?:伝え|連絡|しま|する|した|聞)|を(?:使|ご?利用)|。|、|，|$)`, NOTE = R`(?:[（(][^（）()\r\n]{0,20}[）)])?`
 // Before the looser endings a file, a member of something and a name such as user_password stand for other reasons.
-const phrase = (source, flags = 'dgim') => Object.assign(rule(source, flags), { isLoose: true }), isPlace = value => /^(?:[A-Z]{2,6}|[A-Za-z]+(?:_[A-Za-z]+)+|[A-Z][A-Z\d]*(?:_[A-Z\d]+)+|[\w./-]+\.(?:ya?ml|json|env|ini|conf|cfg|properties|txt|md|xml|toml|[cm]?[jt]sx?|py|cs|java|go|rb|php|sh|pem|key)|v?\d+(?:\.\d+)+|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+|.*[[\]()].*)$/.test(value)
+const phrase = (source, flags = 'dgim') => Object.assign(rule(source, flags), { isLoose: true }), near = source => Object.assign(phrase(source), { isNear: true }), aside = source => Object.assign(phrase(source), { isAside: true }), isPlace = value => /^(?:[A-Z]{2,6}|[A-Za-z]+(?:_[A-Za-z]+)+|[A-Z][A-Z\d]*(?:_[A-Z\d]+)+|[\w./-]+\.(?:ya?ml|json|env|ini|conf|cfg|properties|txt|md|xml|toml|[cm]?[jt]sx?|py|cs|java|go|rb|php|sh|pem|key)|v?\d+(?:\.\d+)+|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+|.*[[\]()].*)$/.test(value)
+// 「旧パスワード（passwordOld）」, 「パスワード（txtPassword1）を入力」, 「パスワード（SCR-006）の画面」: the name of a field, the number of a screen or of a ticket
+const isField = value => /^(?:txt|lbl|btn|chk|ddl|hdn|pnl|frm|fld|inp|tb|cmb)[A-Z_]\w*$|^(?:password|passwd|pwd|pass|pw)_?[12]$/.test(value) || /^(?:[A-Z]{2,6}-(?!20\d\d$)\d{2,6}|[A-Z]\d{3,5}(?:-\d{1,2})?|(?:(?:PR|MR)?#|No\.?\s?)\d+)$/.test(value) || (/^[a-z][A-Za-z_]*\d?$/.test(value) && (parts => parts.length > 1 && parts.some(part => /^(?:pass(?:word|wd|phrase|code)?|pwd|pw|secret|token|key)$/i.test(part)))(value.replace(/\d$/, '').split(/_+|(?<=[a-z])(?=[A-Z])/)))
+// Beside a user there may stand a ticket, a machine, a commit, a job and a product as well: SHOP-2207, WIN-7QK2M9, 3f9c2ab, e2e-shard-2, iPhone16Pro
+const isThing = value => /^(?:[A-Z][A-Z\d]{1,11}(?:-[A-Z\d]{2,12}){1,3}|(?:PR|MR|GH|No\.?)?#\d+|\d{4}-\d\d-\d\d\S*|ext\.?\d+)$/.test(value) || (/^(?:[0-9a-f]{7}|[0-9a-f]{40})$/.test(value) && /\d[a-f]+\d|[a-f]\d+[a-f]/.test(value)) || /^(?:iphone|ipad|pixel|galaxy|windows|android|ios|macos|chrome|firefox|safari|python|oracle|postgres(?:ql)?|mysql|ubuntu|centos|rhel|debian)[\w.-]*$/i.test(value)
+  || (/^[a-z\d._-]+$/.test(value) && /(?:^|[-_.])(?:e2e|unit|integration|lint|build|tests?|checks?|deploy|jobs?\d*|shard|stage|step|node\d*|daily|weekly|monthly|nightly|batch|cron|worker|v\d[\w.]*|rc\.?\d*|beta|alpha|linux|windows|macos|ubuntu|x64|x86|arm64|amd64)(?=[-_.]|$)/.test(value))
+// "…;Password=" + password + ";…": here the quotation mark ends a text, and what follows belongs to the program.
+const isJoined = (text, from, value) => {
+  const mark = text[from - 1] ?? ''; if (!/["']/.test(mark)) return false
+  // password || ' host=db1': the next piece of the same text
+  if (/^[\s;,&]/.test(text[from]) && /(?:\|\||[+&.])\s*$/.test(text.slice(Math.max(0, from - 12), from - 1))) return true
+  if (!/^(?:[+&.]|\|\|)/.test(value)) return false
+  if (/^\S{1,2}\s.*(?:\s(?:[+&.]|\|\|)|[([,])$/.test(value)) return true
+  const before = text.slice(Math.max(0, from - 400), from - 1)
+  return before.slice(before.lastIndexOf('\n') + 1).split(mark).length % 2 === 0
+}
 // What people say about passwords, and no password: 「■パスワード policy」, 「ID … PW reset」
 const topic = /^(?:polic(?:y|ies)|reset|incorrect|invalid|mismatch(?:ed)?|wrong|required|missing|failed|failure|changed|updated|attempts?|manager|management|rules?|hash\w*|fields?|change|settings?|expir\w*|formats?|length|strength|storage|encryption|flow|forms?|pages?|screens?|rotation|generator|validation|authentication|update|config\w*|team|list|table|column|errors?|check|forgot\w*|remember|confirm\w*|security|profile|console|portal|dashboard|options?|menu|button)$/i
 // 「パスワード欄に … と入力」, 「ID、パスワードともに …」, 「パスワードを … から … に変更」
@@ -111,11 +128,11 @@ const certain = [...pointed.slice(0, -1),
   phrase(SPOKEN + R`(?:です|は|が|を|について|につき)[^。\r\n「『“]{0,25}[^。\r\n「『“の欄][「『“](?<value>[!-~]{4,200}?)(?=[」』”]${GAP}(?:に|へ|と)${GAP}(?:変更|更新|リセット|再設定|な(?:り|っ)|し(?:ま|て|た)))`, 'dgim'),
   phrase(R`^[ \t\u3000>]*[■●◆○〇◎※★☆▼▲□◇・][ \t\u3000]*(?<name>[^\s\x00-\x7f]{0,8}(?:パスワード|ＰＷ|PWD?|PASS(?:WORD)?|[Pp]assword))(?:[（(][^（）()\r\n]{1,20}[）)])?[ \t\u3000]+(?<value>(?!<|&lt;)[!-~]{4,200})[ \t\u3000]*$`, 'dgm'),
   // 「- パスワード …」 In a document a word there may be the name of a field, and "#123" is a ticket.
-  phrase(R`^[ \t\u3000]*${POINT}{1,3}` + NAMED + R`[ \t\u3000]+${OPEN}(?<value>(?=[!-~]*\d)(?!<|&lt;|#\d+(?!\S))` + ALONE, 'dgm'), ...EITHER.flatMap(name => [rule(name + R`(?:は|が)[、,]?${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${WRAP}${ENDS})`, 'dgim'), phrase(name + R`(?:は|が)[、,]?${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}${LOOSE})`), phrase(name + R`を${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${WRAP}(?:に|へ|と)${GAP}(?:変|更新|再?設定|リセット|戻|差し替え|置き換え|しま|した|して|する))`), phrase(name + R`(?:に|には|として)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}を?(?:設定|使|入力|指定|登録|ご?利用|入れ|セット|記入))`), phrase(name + R`(?:は|が|を)?${GAP}[「『](?<value>[!-~]{4,200}?)(?=[」』](?!\s*(?:の(?:よう|形|列|欄|項目)|など|といった|という|列|欄|項目|テーブル|カラム|キー|フィールド|画面|ボタン|メニュー)))`)]), ...EITHER.flatMap(name => [phrase(name + FIELD + R`に${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}(?:と|を)?${GAP}(?:入力|記入|入れ))`), rule(name + R`(?:は|も)?(?:とも|共)に?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}(?:です|でした|$|[。、]))`, 'dgim'), phrase(name + R`(?:を|が|は)${GAP}${OPEN}[!-~]{4,200}?${FROM}(?<value>[!-~]{4,200}?)${INTO}`), phrase(name + R`(?:を|が|は)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${FROM}[!-~]{4,200}?${INTO})`)]), rule(SPOKEN + R`${GAP}(?<value>[!-~]{4,200}?)(?=${GAP}(?:で(?:ログイン|サインイン|入|接続)|を入力))`), rule(SPOKEN + R`${GAP}["'](?<value>(?![)\],.;])[!-~]{4,200}?)(?=["'])`), rule(SPOKEN + R`${GAP}\x60(?<value>[^\s\x60._()\x80-\uffff]{4,200})(?=\x60)`)]
+  phrase(R`^[ \t\u3000]*${POINT}{1,3}` + NAMED + R`[ \t\u3000]+${OPEN}(?<value>(?=[!-~]*\d)(?!<|&lt;|#\d+(?!\S))` + ALONE, 'dgm'), ...EITHER.flatMap(name => [rule(name + R`(?:は|が)[、,]?${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${WRAP}${ENDS})`, 'dgim'), phrase(name + R`(?:は|が)[、,]?${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}${LOOSE})`), phrase(name + R`を${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${WRAP}(?:(?:に|へ)${GAP}(?:変|更新|再?設定|リセット|戻|差し替え|置き換え|しま|した|して|する)|と${GAP}(?:変更|更新|再?設定|しま|した|する)))`), phrase(name + R`(?:に|には|として)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}を?(?:設定|使|入力|指定|登録|ご?利用|入れ|セット|記入))`), phrase(name + R`(?:は|が|を)?${GAP}[「『](?<value>[!-~]{4,200}?)(?=[」』](?!\s*(?:の(?:よう|形|列|欄|項目)|など|といった|という|列|欄|項目|テーブル|カラム|キー|フィールド|画面|ボタン|メニュー)))`)]), ...EITHER.flatMap(name => [phrase(name + FIELD + R`に${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}(?:と|を)?${GAP}(?:入力|記入|入れ))`), rule(name + R`(?:は|も)?(?:とも|共)に?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}(?:です|でした|$|[。、]))`, 'dgim'), phrase(name + R`(?:を|が|は)${GAP}${OPEN}[!-~]{4,200}?${FROM}(?<value>[!-~]{4,200}?)${INTO}`), phrase(name + R`(?:を|が|は)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${FROM}[!-~]{4,200}?${INTO})`)]), rule(SPOKEN + R`${GAP}(?<value>[!-~]{4,200}?)(?=${GAP}(?:で(?:ログイン|サインイン|入|接続)|を入力))`), rule(SPOKEN + R`${GAP}["'](?<value>(?![)\],.;])[!-~]{4,200}?)(?=["'])`), rule(SPOKEN + R`${GAP}\x60(?<value>[^\s\x60._()\x80-\uffff]{4,200})(?=\x60)`)]
 const likely = [...EITHER.map(name => rule(name + R`(?:は|が|を)[、,]?${WRAP}${OPEN}(?<value>[!-~]{6,200}?)(?=["'\x60]?(?:\s|$|[^!-~]))`)), rule(SPOKEN + R`(?:は|が|を|には|として|について(?:は|も)?|[ \t\u3000]{1,2}[-–—][ \t\u3000]|${GAP}(?:[-=]>|→|⇒|[（(](?:[^（）()\x00-\x7f]{1,12}(?:は|[:：]))?))?[）)＞】』」]{0,2}(?:[、/／]|,(?![^\s,]{0,200},))?${GAP}${OPEN}(?![|<;,:=])(?<value>[^\s"'\x60\x80-\uffff]{6,200})`), rule(VERBLESS + R`(?:'s|[^\S\r\n]{1,4}[-–—]|${GAP}(?:は|が|を|には|として|について(?:は|も)?|->|→|⇒))[、,]?${GAP}${OPEN}(?<value>[^\s"'\x60,;()<>]{6,200})`)]
 // The same in English. Below a name at the end of a line the first row of a table may stand: id|name|password
 // "Your temporary password is …", where a digit in the word tells it from "required", and "New password for the staging login: …" up to the end of the line
-const inEnglish = [pointed.at(-1), rule(VERBLESS + LINK + R`{1,6}\s+(?=${QUOTED})`), rule(R`\b(?<name>pass(?:word|phrase|code))[ \t]+(?:(?:for|of)[ \t]+[\w .'-]{1,40}?[ \t]+)?(?:is|was)[ \t]+(?:(?:now|still)[ \t]+)?["'\x60]?(?!(?:sha|md5|bcrypt|scrypt|argon|aes|base64|utf|pbkdf|at\b))(?<value>(?=[!-~]*\d)(?=[!-~]*[A-Za-z])[^\s"'\x60,;()<>]{6,200}?)(?=["'\x60]?[.,;)]{0,2}(?:\s|$))`, 'dgi'), rule(R`\b(?<name>pass(?:word|phrase|code)|api key)[ \t](?:for|of)[ \t][\w .'-]{1,40}?[ \t]?[:：][ \t]*["'\x60]?(?<value>(?=[!-~]*[\d!#$%&*@^_])[^\s"'\x60,;()<>]{6,200})(?=["'\x60]?[.,;)]?[ \t]*(?:$|[（(]))`, 'dgim')]
+const inEnglish = [pointed.at(-1), rule(R`\b(?<name>pass(?:word|phrase|code))[ \t]+(?:(?:was|is|got|has[ ]been|will[ ]be)[ \t]+)?(?:changed|reset|updated|set|rotated)[ \t]+to[ \t]+["'\x60]?(?!(?:sha|md5|bcrypt|scrypt|argon|aes|base64|utf|pbkdf)\S*(?:\s|$))(?<value>(?=[!-~]*\d)(?=[!-~]*[A-Za-z])[^\s"'\x60,;()<>]{6,200}?)(?=["'\x60]?[.,;)]{0,2}(?:\s|$))`, 'dgi'), rule(VERBLESS + LINK + R`{1,6}\s+(?=${QUOTED})`), rule(R`\b(?<name>pass(?:word|phrase|code))[ \t]+(?:(?:for|of)[ \t]+[\w .'-]{1,40}?[ \t]+)?(?:is|was)[ \t]+(?:(?:now|still)[ \t]+)?["'\x60]?(?!(?:sha|md5|bcrypt|scrypt|argon|aes|base64|utf|pbkdf|at\b))(?<value>(?=[!-~]*\d)(?=[!-~]*[A-Za-z])[^\s"'\x60,;()<>]{6,200}?)(?=["'\x60]?[.,;)]{0,2}(?:\s|$))`, 'dgi'), rule(R`\b(?<name>pass(?:word|phrase|code)|api key)[ \t](?:for|of)[ \t][\w .'-]{1,40}?[ \t]?[:：][ \t]*["'\x60]?(?<value>(?=[!-~]*[\d!#$%&*@^_])[^\s"'\x60,;()<>]{6,200})(?=["'\x60]?[.,;)]?[ \t]*(?:$|[（(]))`, 'dgim')]
 // In a list of commits "chore: rotate the password" stands above the number of the next one.
 const perhaps = [rule(VERBLESS + WHOSE + R`{0,6}\s+(?!(?<=\n)[^\s|]{0,200}\|)(?=["'\x60]?(?![\w.-]{1,60}=[^=\s])(?<value>[^\s"'\x60,;()<>]{6,200})(?![\w(]))`)]
 // "password changed from … to …"
@@ -128,9 +145,9 @@ const former = [SPOKEN, LATIN].map(name => rule(name + R`${GAP}[:：]${GAP}${OPE
 // 「PW：… ／ …」, 「パスワード：… または …」
 const another = [SPOKEN, LATIN.replace(R`[^\s\x00-\x7f]{0,6}`, R`[^\s\x00-\x7f／・＆、，：]{0,6}`)].map(name => phrase(R`(?<![/／・と&＆、,])` + name + R`${GAP}[:：]${GAP}${OPEN}[!-~]{4,200}?${CLOSE}${NOTE}(?:${GAP}[／、]${GAP}|[ \t\u3000]{1,4}\/[ \t\u3000]{1,4}|[ \t]?\u3000[ \t\u3000]{0,3}|[ \t]{2,4}|${GAP}(?:または|もしくは|又は|あるいは)${GAP})${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}(?:$|[^!-~\s:：=]))`))
 // 「パスワード → …」, 「DB_PASSWORD（値: …）」, 「パスワード（…）でログイン」, 「パスワード[…]」
-const given = [phrase(R`^[\s・■●◆○◇□※*>-]*[^\s\x00-\x7f]{0,8}?` + SPOKEN + R`${GAP}(?:→|⇒|[-=]>)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}(?!\()${NOTE}\s*$)`), ...EITHER.map(name => rule(name + R`[（(]${GAP}(?:(?:初期|設定)?値|value)${GAP}[:：=は]?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}[）)])`)), phrase(SPOKEN + R`[（(](?<value>[!-~]{4,200}?)(?=[）)]${GAP}(?:で|を(?:使|ご?利用|入力)))`), phrase(SPOKEN + R`[\[［](?<value>[!-~]{4,200}?)(?=[\]］])`),
+const given = [phrase(R`^[\s・■●◆○◇□※*>-]*[^\s\x00-\x7f]{0,8}?` + SPOKEN + R`${GAP}(?:→|⇒|[-=]>)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}(?!\()${NOTE}\s*$)`), ...EITHER.map(name => rule(name + R`[（(]${GAP}(?:(?:初期|設定)?値|value)${GAP}[:：=は]?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}[）)])`)), near(SPOKEN + R`[（(](?<value>[!-~]{4,200}?)(?=[）)]${GAP}(?:で|を(?:使|ご?利用|入力)))`), near(SPOKEN + R`[\[［](?<value>[!-~]{4,200}?)(?=[\]］])`),
   // 「旧パスワード（…）は無効にする」, and without such a word only a value with a digit: 「パスワード（…）が残っている」
-  phrase(R`(?:旧|古い|以前の|前の|元の|新しい|新|現在の|今の)` + SPOKEN + R`[（(](?<value>[!-~]{4,200}?)(?=[）)])`), phrase(SPOKEN + R`[（(](?<value>(?=[!-~]*\d)(?=[!-~]*[A-Za-z])[!-~]{6,200}?)(?=[）)](?:は|が|の(?!列|欄|項目)|に|も|を|と))`)]
+  near(R`(?:旧|古い|以前の|前の|元の|新しい|新|現在の|今の)` + SPOKEN + R`[（(](?<value>[!-~]{4,200}?)(?=[）)])`), near(SPOKEN + R`[（(](?<value>(?=[!-~]*\d)(?=[!-~]*[A-Za-z])[!-~]{6,200}?)(?=[）)](?:は|が|の(?!列|欄|項目)|に|も|を|と))`)]
 // "Use … as the password", and in quotation marks any word
 const quotedAs = /\b(?:use|using|enter|type)\s+(["'`])(?<value>[!-~]{4,200}?)\1\s+as\s+(?:(?:the|your|its|a|new|initial|temporary|default)\s+){0,3}(?:password|passphrase|passcode)\b/dgi
 // 「ログイン情報: app / …」 "Login: app / …"  Two words behind such a name, and the second one looks generated.
@@ -138,14 +155,16 @@ const signedIn = [/(?:ログイン|サインイン|アカウント|認証|接続
 const handed = /\b(?:use|using|enter|type)\s+["'`]?(?<value>[^\s"'`,;()<>]{6,200})["'`]?\s+as\s+(?:(?:the|your|its|a|new|initial|temporary|default)\s+){0,3}(?:password|passphrase|passcode|secret|token)\b/dgi
 // Log in as `admin` / `…`  Behind the name of a user any word is the password. Two other names may be two classes, so there it has to look generated.
 const ENTER = R`(?:\b(?:log(?:ged)?\s?[io]n|sign(?:ed)?\s?in|logon)\b|ログイン|サインイン)(?:[\s:：は]|as|with|using|user|id|情報|名|には|用)*`
-const login = [[rule(ENTER + R`(["'\x60])(?:admin\w*|root|user\w*|demo\w*|test\w*|guest\w*|sample\w*|[\w.+-]+@[\w.-]+)\1\s*[/／、,]\s*\1(?!(?:(?:admin|root|user|demo|test|guest|sample)\w*|\w*(?:pw|pass|password|name|id|mail))\1)(?<value>[!-~]{3,200}?)(?=\1)`), 3], [rule(ENTER + R`(["'\x60])[\w.@+-]{1,100}\1\s*(?:[/／、,と]|and)\s*\1(?<value>[!-~]{3,200}?)(?=\1)`), 1]]
+// Somebody else, or one of several servers, jobs and versions: "admin / web01". "admin123" and "Sakura01" are passwords.
+const OTHER = R`(?:(?:admin(?:istrator)?|root|user|demo|test|guest|sample|operator|editor|viewer|reader|writer|manager|member|staff)(?:[-_]?\d{1,2}|_[a-z]\w{0,20}|s)?|(?:web|www|db|app|ap|api|srv|svr|sv|server|host|node|vm|pc|nas|fs|gw|lb|fw|sw|rt|ns|dns|mx|mail|ftp|sftp|proxy|cache|redis|mysql|batch|job|worker|master|slave|primary|replica|shard|group|grp|team|usr|adm|dev|stg|staging|prod|prd|qa|uat|ci|bot|svc|service|site|shop|store|client|tenant|account|kiosk|case|step|phase|page|item|num|ver|version|rev|build|release|sprint|line|room|floor|tel|ext|port|slot|disk|eth|vlan|zone|area|rack|unit|part|chapter|sheet|table|col|row|key|tab|fig|windows|win|ios|es)[-_]?\d{1,4}|[\w.+-]+@[\w-]+\.[\w.-]+)`
+const login = [[rule(ENTER + R`(["'\x60])(?:\w{0,20}(?:admin|user|demo|test|guest|sample)\w{0,20}|root|[\w.+-]+@[\w.-]+)\1\s*[/／、,]\s*\1(?!(?:${OTHER}|\w*(?:pw|pass|password|name|id|mail))\1)(?<value>[!-~]{3,200}?)(?=\1)`), 3], [rule(ENTER + R`(["'\x60])[\w.@+-]{1,100}\1\s*(?:[/／、,と]|and)\s*\1(?<value>[!-~]{3,200}?)(?=\1)`), 1]]
 // Whoever such a word names, the next word is the password, unless it names somebody as well: "app01 / …"
-const SOMEBODY = R`(?:admin\w*|root|user\w*|demo\w*|test\w*|guest\w*|sample\w*|[a-z]{2,12}[-_]?\d{1,4}|[\w.+-]+@[\w.-]+)`, SECRETLY = R`["'\x60」]?${GAP}[/／]${GAP}["'\x60「]?(?!(?:${SOMEBODY}|\w*(?:pw|pass|password|name|id|mail))(?![\w.-]))(?<value>[^\s/"'\x60,;()<>\x80-\uffff]{4,200})`
+const SOMEBODY = R`(?:admin\w*|root|user\w*|demo\w*|test\w*|guest\w*|sample\w*|[a-z]{2,12}[-_]?\d{1,4}|[\w.+-]+@[\w.-]+)`, SECRETLY = R`["'\x60」]?${GAP}[/／]${GAP}["'\x60「]?(?!(?:${OTHER}|\w*(?:pw|pass|password|name|id|mail))(?![\w.-]))(?<value>[^\s/"'\x60,;()<>\x80-\uffff]{4,200})`
 login.push([rule(R`(?:(?:ログイン|サインイン|アカウント)情報${GAP}(?:[:：は]|[（(])|(?:(?:認証|接続)情報|(?:basic|digest|ベーシック)[ ]?認証)${GAP}[:：は])${GAP}["'\x60「]?(?!https?:)[\w.@+-]{1,60}(?!["'\x60」]?${GAP}[/／]${GAP}\d{1,5}(?!\d))${SECRETLY}(?=["'\x60」]?(?:\s|$|[^!-~]))`), 3], [rule(R`(?!接続[^/／\r\n]{0,80}[/／]\s*\d{1,5}(?!\d))(?:(?:ログイン|サインイン|アカウント|認証|接続)(?:情報)?|\blogin|\baccount)${GAP}[:：は（(]${GAP}["'\x60「]?${SOMEBODY}${SECRETLY}(?=["'\x60」]?(?:\s|$|[^!-~]))`), 3], [rule(R`(?<![\w/.:-])${SOMEBODY}${SECRETLY}["'\x60」]?\s*(?:で|を使って|に?て)\s*(?:ログイン|サインイン)`), 3])
 login.push([rule(R`\b(?:credentials?|user(?:name)?\s?(?:\/|and|&)\s?pass(?:word)?)\b[^\n\x60'":]{0,30}(?::|\bis\b|\bare\b)\s*(["'\x60])[^"'\x60\n]{1,60}\1\s*(?:\/|,|and|:)\s*(["'\x60])(?<value>[^"'\x60\s]{3,200}?)(?=\2)`), 3])
 // admin / …, 「管理者：… ／ …」: behind an account any word with a digit in it is the password. Two short names with numbers may be two servers.
-const ACCOUNT = R`(?<![\w/.:@$-])(?:\w{0,20}(?:admin|operator|reader|writer|user|batch|guest|demo|tester)\w{0,6}|administrator|root|tomcat|elastic|postgres|oracle|manager|test\w{0,6}|\w{1,20}_(?:app|ro|rw|adm|usr|svc)|[\w.+-]{1,60}@[\w-]{1,60}(?:\.[\w-]{1,30}){1,4})`
-const SLASH = R`(?:[ \t]{1,3}[/／][ \t]{1,3}|／)`, whoever = [[R`(?:["'\x60」]${SLASH}["'\x60「]|${SLASH})`, R`(?=["'\x60」]?(?:\s|$|[^!-~]|[)<.,]))`], [SLASH, R`(?=["'])`]].map(([between, end]) => phrase(ACCOUNT + between + R`(?!(?:[a-z]{2,12}[-_]?\d{1,3}|(?:user|admin|test|demo|guest|app|web|db|api|batch|svc|stg|dev|prod)\w*|v?\d[\d.:-]*\w{0,3}|[\w.+-]+@[\w-]+\.[\w.-]+|[\w.+-]{3,}@[a-z][a-z.-]*|[\w-]+(?:\.[a-z][\w-]*)+)(?=["'\x60」]?(?:\s|$|[^!-~]|[)<.,|])))(?<value>(?=[!-~]*[A-Za-z])(?=[!-~]*[\d!#$%&^*~?@])[^\s/"'\x60,;()<>|=\x80-\uffff]{6,60})` + end))
+const ACCOUNT = R`(?<![\w/.:@$-])(?:\w{0,20}(?:admin|operator|reader|writer|viewer|editor|user|batch|guest|demo|tester)\w{0,6}|administrator|root|tomcat|elastic|postgres|oracle|manager|test\w{0,6}|\w{1,20}_(?:app|ro|rw|adm|usr|svc)|[\w.+-]{1,60}@[\w-]{1,60}(?:\.[\w-]{1,30}){1,4})`
+const SLASH = R`(?:[ \t]{1,3}[/／][ \t]{1,3}|／)`, whoever = [[R`(?:["'\x60」]${SLASH}["'\x60「]|${SLASH})`, R`(?=["'\x60」]?(?:\s|$|[^!-~]|[)<.,]))`], [SLASH, R`(?=["'])`]].map(([between, end]) => aside(ACCOUNT + between + R`(?!(?:${OTHER}|v?\d[\d.:-]*\w{0,3}|[\w.+-]{3,}@[a-z][a-z.-]*|[\w-]+(?:\.[a-z][\w-]*)+)(?=["'\x60」]?(?:\s|$|[^!-~]|[)<.,|])))(?<value>(?=[!-~]*[A-Za-z])(?=[!-~]*[\d!#$%&^*~?@])[^\s/"'\x60,;()<>|=\x80-\uffff]{6,60})` + end))
 login.push([rule(R`\b(?:login|account|credentials?)\s+(?:is|are)\s+[\w.@+-]{1,60}\s*\/\s*(?<value>[^\s/"'\x60,;()<>]{6,200})`), 1])
 const WHO = R`(?:(?<![\w-])(?:id|user(?:name)?|login|account|e?-?mail)|ユーザー?(?:名|ID)?|ログイン(?:名|ID)?|アカウント|メール(?:アドレス)?)`, WORD = R`(?:pwd?|pass(?:w(?:or)?d)?|P\/W|パス(?:ワード)?|ＰＷ|(?:client_?|app_?)?secret|シークレット|暗証番号)`,
 // 「SSID／パスワード：…／…」: whatever the first of the two names of a line is, unless it names a secret itself: 「旧パスワード／新パスワード」
@@ -328,14 +347,14 @@ export function findSpans(whole, { path = '', people = false, known = [], notes 
         // In a list of commits every line begins with a number, the one that speaks of a password as well, and the command stands above it.
         if (named && /^[0-9a-f]{7,40}$/.test(value) && /\n/.test(part.slice(named[1], from)) && /(?:^|\n)[ \t*|\\/_]*[0-9a-f]{7,40}[ \t][^\n]*$|\bgit[ \t][^\n]*$/.test(part.slice(Math.max(0, named[0] - 300), named[0]))) continue
         // A line of settings holds the value itself, however it looks.
-        if (value[0] === '|' || (soft && isWhere(value))) continue
-        if (one.isLoose && (isPlace(value) || topic.test(value))) continue
+        if (value[0] === '|' || (soft && isWhere(value)) || isJoined(part, from, value)) continue
+        if (one.isLoose && (isPlace(value) || topic.test(value) || (one.isNear && isField(value)) || (one.isAside && isThing(value)))) continue
         // getSecret("shop-db-password") tells where the secret lies.
         if (groups.callee !== undefined && !turning.test(groups.callee)) continue
         // "the Secret `shop-db`" of Kubernetes is the name of a place. "Secret": "…" in a file of settings is the value.
         if (/^secret$/i.test(groups.name) && /^\s+["'`]$/.test(part.slice(named[1], from)) && (/\bin $/i.test(part.slice(Math.max(0, named[0] - 4), named[0])) ? /^[a-z\d][a-z\d.-]*$/.test(value) : groups.name === 'Secret' && /^[a-z\d]+(?:-[a-z\d]+)+$/.test(value)) && isWords(value, 1)) continue
         // gcloud secrets versions access latest --secret=orders-db: which one of them to show
-        if (/^-*secret(?:-(?:id|name))?$/i.test(groups.name) && /\b(?:gcloud\s+secrets|aws\s+secretsmanager|az\s+keyvault)\b[^\n]*$/.test(part.slice(Math.max(0, named[0] - 200), named[0]))) continue
+        if (/^-*secret(?:-(?:id|name))?$/i.test(groups.name) && /\b(?:gcloud|aws|az)\b[^\n]{0,120}?\s(?:secrets|secretsmanager|keyvault)\b[^\n]*$/.test(part.slice(Math.max(0, named[0] - 200), named[0]))) continue
         // 'password' => env('DB_PASSWORD', '…'): the call goes on behind the bracket, and what it takes is found by itself.
         if (/^[A-Za-z_$][\w.$:>-]*\($/.test(part.slice(from, to)) && /["'`]/.test(part[to] ?? '')) continue
         if (named && ((getter.test(groups.name) && /^\s*\(\s*["'`]$/.test(part.slice(named[1], from))) || getter.test(groups.callee?.replace(/.*(?:::|->)/, ''))) && isWords(value, 1)) continue
@@ -488,7 +507,7 @@ function made(part, offset, add, isFree = () => true) {
 }
 // The name of a setting may hold digits among its letters: neo4j_password, fs.s3a.secret.key, k8sHost. It stands before its sign. Anywhere else it ends with what it holds, is written in one manner, and only the usual abbreviations hold a digit: "adm1n_pass" is a password.
 const isTitled = (piece, rest) => {
-  const parts = piece.split(/[_.$-]+|(?<=[a-z\d])(?=[A-Z])/).filter(Boolean); if (parts.length < 2 || !parts.some(part => /^[A-Za-z]{3,}$/.test(part))) return false
+  const parts = piece.split(/[_.$-]+|(?<=[a-z\d])(?=[A-Z])/).filter(Boolean); if (parts.length < 2 || !parts.some(part => /^(?:[A-Za-z]{3,}|PW|Pw|pw)$/.test(part))) return false
   if (/^["'`]?(?:\s*(?:[:=]|=>|\]\s*[:=])|\s+value\s*=)/.test(rest)) return parts.every(part => /^(?:[A-Za-z]{1,12}\d{0,4}|[A-Za-z]{1,5}\d{1,2}[A-Za-z]{1,4}\d?)$/.test(part))
   return secrecy(piece) > 1 && parts.every(part => /^(?:[a-z]{1,12}\d{0,3}|[a-z]\d{1,2}[a-z]{1,2}|neo4j|log4j2)$/i.test(part)) && /^(?:[^A-Z]+|[^a-z]+|[A-Za-z][a-z\d]*(?:[A-Z][a-z]+)+)$/.test(piece)
 }
@@ -554,11 +573,18 @@ function belowPointer(rows, i, starts, add) {
   // 「ID とパスワードは以下です。」 gives two words: in one line, or the second one below the first.
   const both = /^[\s>]*(?:[-*・]\s*)?[\w.@+-]{1,60}\s*[/／]\s*(?<value>[!-~]{4,200})\s*$/d.exec(rows[below[0]])
   if (both) { if (isSecret(Math.min(most, weighSaid(name, both.groups.value)), both.groups.value, 'code')) add(starts[below[0]] + both.indices.groups.value[0], both.groups.value); return }
-  const alone = /^[\s>]*(?:[-*][ \t\u3000]+|・[ \t\u3000]*)?["'`「*]{0,3}(?<value>[!-~]{4,200}?)["'`」*]{0,3}\s*$/d, level = value => Math.min(most, weighSaid(name, value))
+  const alone = /^[\s>]*(?:[-*][ \t\u3000]+|・[ \t\u3000]*)?["'`「*]{0,3}(?<value>[!-~]{4,200}?)["'`」*]{0,3}\s*$/d
+  // A line may have a name of its own, which tells what it holds: "LoginId=…" below [Auth]
+  const put = (at, { groups: { value }, indices }, most) => {
+    const title = /^[A-Za-z][A-Za-z_.-]{2,60}(?==[^=])/.exec(value)?.[0], start = starts[at] + indices.groups.value[0]
+    if (title && isWords(title, 1)) { const own = value.slice(title.length + 1); if (looksMade(own) && !hasOwnName(title + '=')) add(start + title.length + 1, own); return true }
+    if (!isSecret(Math.min(most, weighSaid(name, value)), value, most > 1 ? 'code' : undefined)) return false
+    add(start, value); return true
+  }
   let k = below[isPair && below.length > 1 ? 1 : 0], one = alone.exec(rows[k])
-  if (one && isSecret(level(one.groups.value), one.groups.value, 'code')) add(starts[k] + one.indices.groups.value[0], one.groups.value)
+  if (one) put(k, one, most)
   // A column of generated words may follow.
-  while (one && k < i + 200 && (one = alone.exec(rows[++k] ?? '')) && isSecret(Math.min(1, level(one.groups.value)), one.groups.value)) add(starts[k] + one.indices.groups.value[0], one.groups.value)
+  while (one && k < i + 200 && (one = alone.exec(rows[++k] ?? '')) && put(k, one, Math.min(1, most)));
 }
 // "In the second pass: `bind2` …" speaks of a round, and "pass = case-11, fail = case-12" of the results of tests.
 const results = /(?<![\w-])(?:fail(?:ed)?|ng|blocked|skip(?:ped)?)["'`*]*\s*[:=＝：]/i

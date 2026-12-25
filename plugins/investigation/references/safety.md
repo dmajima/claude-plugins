@@ -26,12 +26,12 @@
 - 秘密の値を、会話、台帳、報告書、依頼書に書かない。「どのキーが設定されているか」だけを書く。`fact`、`plain`、`expect`、検索語、`command` にも書かない
 - スクリプトが伏せるのは次のものだけで、よくある書き方を対象にしている。書き方の組み合わせによっては、次に当たるものも残る。「伏せ字済みなので安全」と言わない
   - 秘密を指す名前の値
-    - 英語: `password`、`passwd`、`pwd`、`pass`、`pw`、`passphrase`、`passcode`、`secret`、`token`、`credential`、`api_key`、`access_key`、`private_key`、`secret_key`、`encrypt_key`、`salt` で終わる名前（例: `DB_PW`、`zippass`、`bindpw`、「初期PW」）と、Redis の `requirepass` `masterauth`、WordPress の `AUTH_KEY` などの鍵、`PSK`。`bypass` や `renderPass` のように、別の意味になる語は除く
+    - 英語: `password`、`passwd`、`pwd`、`pass`、`pw`、`passphrase`、`passcode`、`secret`、`token`、`credential`、`api_key`、`access_key`、`private_key`、`secret_key`、`encrypt_key`、`salt` で終わる名前（例: `DB_PW`、`zippass`、`bindpw`、「初期PW」）と、Redis の `requirepass` `masterauth`、WordPress の `AUTH_KEY` などの鍵、`PSK`。`bypass` のように別の意味になる語は除き、`renderPass` や `first_pass` のような処理の段階の名前では、機械が作ったように見える値だけを伏せる
     - 日本語: 「パスワード」「パスフレーズ」「暗証番号」「合言葉」「シークレット」「秘密鍵」「共有鍵」「トークン」「API キー」で終わる名前
     - 後ろに、どれのことかを示す語が付いていてもよい（例: `PASSWORD_ADMIN`、`password_confirmation`、「パスワード（初期）」）。名前に付いた印（例: 「…」、【…】、`**…**`）と、全角か半角かは問わない
     - 見る場所: 設定、コード（関数に渡す `Hash::make('…')` や、画面の試験で欄に入れる値も）、何行かに分けたコマンド、XML の属性と要素、JSON、SQL、表の列と行（CSV、文書とチケットの表、照会の結果、HTML の表。「ID/PW」のように 2 つのことを書いた列と、「… 変更済み」のように注記を添えたセルも）
     - 例外: かっこの中が、値でなく属性を指す名前（例: 「パスワード（変更日）」「パスワード（保管場所）」）では、機械が作ったように見える値だけを伏せる。`pass` は、`fail` と並ぶときと、「結果」の列にあるときは、試験の結果とみなして伏せない。秘密の置き場所を指す値（例: `cert.pem`、`X-Api-Key`、`users.password_hash`）は、設定ファイルの外では伏せない
-  - 注釈や文章で、値だと分かる言い方をしたもの（例: `password: …`、「PW：…（仮）」「パスワードは … です」「PW は … です」「DB_PASSWORD を … に変更」「パスワードを … から … に変更」「ID/PW：app／…」「ログイン情報：app01 / …」、「パスワードは以下です。」の次の行に単独で書いた値、「ログインは `admin` / `…`」、「・パスワード …」のように名前と値だけを書いた行）。「admin / …」のように、利用者名と分かる語と斜線の後ろにある、数字か記号を含む語
+  - 注釈や文章で、値だと分かる言い方をしたもの（例: `password: …`、「PW：…（仮）」「パスワードは … です」「PW は … です」「DB_PASSWORD を … に変更」「パスワードを … から … に変更」「ID/PW：app／…」「ログイン情報：app01 / …」、「パスワードは以下です。」の次の行に単独で書いた値、「ログインは `admin` / `…`」、「・パスワード …」のように名前と値だけを書いた行）。「admin / …」のように、利用者名と分かる語と斜線の後ろにある、数字か記号を含む語（数字だけの語と、`web01` や `SHOP-2207` のように、サーバーや番号と分かるものは除く）
   - 名前がなくても、決まった場所にあるもの。コマンドに打ったパスワード（例: `curl -u`、`mysql -p`、`redis-cli -a`、`openssl -passout`、`sqlplus 利用者/…`、`net user`）、ルーターの設定（例: `enable secret`、`pre-shared-key`）、設定の表の行（例: `('smtp.password', '…')`）と、コマンドの出力（例: AWS のパラメータの `SecureString` の値、MySQL が最初に作る一時パスワード）。無線 LAN の `SSID` に続く `KEY` の値
   - その名前と同じ行にある、機械が作ったように見える値（英字と数字が混ざった長い語）。設定とスクリプトの行、文書の表の行、コードの引用符の中に限る。値の名前が、番号・版・場所・形式を指すもの（例: `requestId`、`image`、`charset`）は除く
   - 既知の形のトークン、秘密鍵、接続文字列と URL の中のパスワード。`.env` の値
