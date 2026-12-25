@@ -31,16 +31,27 @@ test('a log that goes on, and a setting that another entry takes over, change no
 })
 
 test('a report names the quotations that changed, and no draft tells an outsider the old state', async () => {
-  const code = more => `function fee(total) {\n${more}  if (total >= limit) return 0\n  return 550\n}\n`, root = project({ 'src/fee.js': code(''), 'limit.conf': 'limit = 8000\n', 'other.conf': 'color = red\n' }), t = await open(root), draft = () => t.do('report', '--for', 'external'), stops = pattern => t.refuse(pattern, 'report', '--for', 'external')
-  await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'When is it free?', plain: 'From 8,000 yen on', answer: 'C1' }], gaps: [{ id: 'G1', q: 'Q1', text: 'the screen', needs: 'ask', effect: 'The screen may hold another value' }], claims: [{ id: 'C1', q: 'Q1', text: 'It is free from 8000 on', supports: ['E1', 'E2'] }],
-    evidence: [{ id: 'E1', path: 'src/fee.js', lines: 2, expect: 'limit', fact: 'f' }, { id: 'E2', path: 'limit.conf', lines: 1, expect: '8000', fact: 'f' }, { id: 'E3', path: 'other.conf', lines: 1, expect: 'color', fact: 'f' }] })
+  const code = more => `function fee(total) {\n${more}  if (total >= limit) return 0\n  return 550\n}\n`, root = project({ 'src/fee.js': code(''), 'limit.conf': 'limit = 8000\n', 'other.conf': 'color = red\n', 'rank.conf': 'rank = gold\n', 'area.conf': 'area = all\n' }), t = await open(root), draft = () => t.do('report', '--for', 'external'), stops = pattern => t.refuse(pattern, 'report', '--for', 'external')
+  await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'When is it free?', plain: 'From 8,000 yen on', answer: 'C1', checks: [{ id: 'K1', text: 'the rank', by: ['C2'] }] }], gaps: [{ id: 'G1', q: 'Q1', text: 'the screen', needs: 'ask', effect: 'The screen may hold another value' }, { id: 'G2', q: 'Q1', text: 'the area', needs: 'look', by: ['C3'] }],
+    claims: [{ id: 'C1', q: 'Q1', text: 'It is free from 8000 on', supports: ['E1', 'E2'] }, { id: 'C2', q: 'Q1', text: 'Every rank pays', supports: ['E4'] }, { id: 'C3', q: 'Q1', text: 'It is so everywhere', supports: ['E5'] }],
+    evidence: [{ id: 'E1', path: 'src/fee.js', lines: 2, expect: 'limit', fact: 'f' }, { id: 'E2', path: 'limit.conf', lines: 1, expect: '8000', fact: 'f' }, { id: 'E3', path: 'other.conf', lines: 1, expect: 'color', fact: 'f' }, { id: 'E4', path: 'rank.conf', lines: 1, expect: 'gold', fact: 'f' }, { id: 'E5', path: 'area.conf', lines: 1, expect: 'area', fact: 'f' }] })
   assert.match(await draft(), /^draft /m); assert.doesNotMatch(await t.do('report'), /^E\d /m)
   // Nothing in the answer rests on the color.
   put(root, 'other.conf', 'color = blue\n'); assert.match(await draft(), /^E3 changed: other\.conf:1$/m); assert.match(await t.do('report'), /^E3 changed: other\.conf:1$/m)
   put(root, 'limit.conf', 'limit = 9000\n'); await stops(/so the draft would tell the old state\. Quote these places again, write the answer anew, and make the draft again:\nE2 changed: limit\.conf:1$/m); assert.match(await t.do('report'), /^E2 changed: limit\.conf:1\nE3 changed: other\.conf:1$/m)
   put(root, 'limit.conf', 'limit = 8000\n'); put(root, 'src/fee.js', code('  if (closed) return 990\n')); await stops(/^E1 around: src\/fee\.js:2 -> src\/fee\.js:3 \(/m); assert.match(await t.do('report'), /^E1 around: /m)
+  // What the answer does not cite can turn it over as well: a point that was checked, and one that was closed later.
+  put(root, 'src/fee.js', code('')); put(root, 'rank.conf', 'rank = none\n'); await stops(/^E4 changed: rank\.conf:1$/m); put(root, 'rank.conf', 'rank = gold\n'); put(root, 'area.conf', 'area = Tokyo\n'); await stops(/^E5 changed: area\.conf:1$/m); put(root, 'area.conf', 'area = all\n')
   // A line that only went to another place says the same.
   put(root, 'src/fee.js', '// 1\n// 2\n' + code('')); assert.match(await draft(), /^draft /m)
+})
+
+test('what was quoted before it was committed may be told to outsiders once it is', async () => {
+  const root = project({ 'limit.conf': 'limit = 5000\n' }); put(root, 'limit.conf', 'limit = 8000\n'); const t = await open(root), stops = () => t.refuse(/^Q1 rests on lines that are not committed: E1\. The reader has another version\./m, 'report', '--for', 'external')
+  await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'When is it free?', plain: 'From 8,000 yen on', answer: 'C1' }], gaps: [{ id: 'G1', q: 'Q1', text: 'the screen', needs: 'ask', effect: 'The screen may hold another value' }], claims: [{ id: 'C1', q: 'Q1', text: 'It is free from 8000 on', supports: ['E1'] }], evidence: [{ id: 'E1', path: 'limit.conf', lines: 1, expect: '8000', fact: 'f' }] })
+  await stops(); commit(root, 'raise it'); assert.match(await t.do('report', '--for', 'external'), /^draft /m)
+  // Somebody works on that file again. The quoted line is the same, and what the reader has is not what lies here.
+  put(root, 'limit.conf', 'limit = 8000\nmode = test\n'); await stops()
 })
 
 describe('recheck', { concurrency: 8 }, () => {

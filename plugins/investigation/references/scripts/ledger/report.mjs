@@ -1,7 +1,7 @@
 // Render the ledger. Quotations come from the ledger, so a report cannot drift from its evidence.
 import { extname } from 'node:path'
 import { matrixLines } from './brief.mjs'
-import { need } from './files.mjs'
+import { decode, InputError, LIMITS, locate, need, readFile } from './files.mjs'
 import { hostOf, kindOf } from './kinds.mjs'
 import { linkOf, readAddress } from './links.mjs'
 import { basisOf, evaluate, pinOf, restsOn } from './level.mjs'
@@ -252,7 +252,8 @@ export function renderExternal(state, repos) {
   need(answered.length, 'no question has an answer yet')
   for (const q of answered) need(q.plain, `${q.id}.plain is required. Write the answer in the reader's words`)
   // Nobody outside has what is not committed yet.
-  for (const q of answered) { const own = restsOn(q.answer, ledger).filter(id => { const e = ledger.evidence.find(item => item.id === id); return e?.kind === 'file' && !e.commit && repos.get(e.repo ?? '')?.git }); need(!own.length, `${q.id} rests on lines that are not committed: ${own.join(', ')}. The reader has another version. Quote the one they have (at), or commit first`) }
+  const isLeft = e => { const repo = repos.get(e.repo ?? ''), path = state.places.get(e.id)?.path ?? e.path; try { return !repo.isCommitted(path, decode(readFile(locate(repo.root, path).full, LIMITS.fileBytes), e.encoding)?.text ?? '', e.encoding) } catch (error) { if (error instanceof InputError) return true; throw error } }
+  for (const q of answered) { const own = restsOn(q.answer, ledger).filter(id => { const e = ledger.evidence.find(item => item.id === id); return e?.kind === 'file' && !e.commit && repos.get(e.repo ?? '')?.git && isLeft(e) }); need(!own.length, `${q.id} rests on lines that are not committed: ${own.join(', ')}. The reader has another version. Quote the one they have (at), or commit first`) }
   // A tag or a commit stays what it was. Nobody may read it as the system of today.
   const past = q => restsOn(q.answer, ledger).some(id => { const e = ledger.evidence.find(item => item.id === id), repo = e && !e.url && repos.get(e.repo ?? ''); return e?.pinned || Boolean(repo?.copy && !repo.branch) })
   const out = ['# ご回答（下書き）', '', '> 送る前に、内容、言い回し、社内の情報が残っていないことを人が確かめる。題名の「（下書き）」、この注意書き、末尾のコメント行は消してから送る。', '']
