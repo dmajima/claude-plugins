@@ -1,0 +1,88 @@
+{
+  "formatVersion": 1,
+  "name": "extension-toolkit",
+  "skills": [
+    "agent-toolkit",
+    "command-toolkit",
+    "environment-setup-toolkit",
+    "extension-review",
+    "hook-toolkit",
+    "marketplace-publish",
+    "marketplace-toolkit",
+    "mit-license-toolkit",
+    "native-toolkit",
+    "plugin-toolkit",
+    "readme-toolkit",
+    "skill-toolkit"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:agent-toolkit",
+        "skill:command-toolkit",
+        "skill:environment-setup-toolkit",
+        "skill:extension-review",
+        "skill:hook-toolkit",
+        "skill:marketplace-publish",
+        "skill:marketplace-toolkit",
+        "skill:mit-license-toolkit",
+        "skill:native-toolkit",
+        "skill:plugin-toolkit",
+        "skill:readme-toolkit",
+        "skill:skill-toolkit"
+      ]
+    },
+    "codex": {
+      "required": [
+        "skill:agent-toolkit",
+        "skill:command-toolkit",
+        "skill:environment-setup-toolkit",
+        "skill:extension-review",
+        "skill:hook-toolkit",
+        "skill:marketplace-publish",
+        "skill:marketplace-toolkit",
+        "skill:mit-license-toolkit",
+        "skill:native-toolkit",
+        "skill:plugin-toolkit",
+        "skill:readme-toolkit",
+        "skill:skill-toolkit"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:agent-toolkit",
+        "skill:command-toolkit",
+        "skill:environment-setup-toolkit",
+        "skill:extension-review",
+        "skill:hook-toolkit",
+        "skill:marketplace-publish",
+        "skill:marketplace-toolkit",
+        "skill:mit-license-toolkit",
+        "skill:native-toolkit",
+        "skill:plugin-toolkit",
+        "skill:readme-toolkit",
+        "skill:skill-toolkit"
+      ]
+    },
+    "claude-code": {
+      "required": [
+        "skill:agent-toolkit",
+        "skill:command-toolkit",
+        "skill:environment-setup-toolkit",
+        "skill:extension-review",
+        "skill:hook-toolkit",
+        "skill:marketplace-publish",
+        "skill:marketplace-toolkit",
+        "skill:mit-license-toolkit",
+        "skill:native-toolkit",
+        "skill:plugin-toolkit",
+        "skill:readme-toolkit",
+        "skill:skill-toolkit"
+      ]
+    }
+  }
+}

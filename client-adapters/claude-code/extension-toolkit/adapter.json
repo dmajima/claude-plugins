@@ -1,0 +1,28 @@
+{
+  "formatVersion": 1,
+  "target": "claude-code",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Claude Code",
+    "minimumVersion": "2.1.295",
+    "surfaces": [
+      "端末",
+      "デスクトップアプリ"
+    ],
+    "requirements": [
+      "Windows では Git Bash が要る。Git Bash の無い Windows は対象外"
+    ]
+  },
+  "runtimes": [],
+  "catalog": {
+    "file": ".claude-plugin/marketplace.json",
+    "id": "dmajima-claude-plugins"
+  },
+  "display": {
+    "description": "Claude Code と Codex の拡張の作成・レビュー・掲載管理を支援",
+    "category": "developer-tools"
+  }
+}

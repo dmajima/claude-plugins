@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "target": "portable",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Agent Plugins v1.0.0 に対応したクライアント",
+    "minimumVersion": null
+  },
+  "runtimes": []
+}

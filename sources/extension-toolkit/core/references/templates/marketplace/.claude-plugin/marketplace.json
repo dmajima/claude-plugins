@@ -1,0 +1,9 @@
+{
+  "name": "{marketplace-name}",
+  "owner": {
+    "name": "{owner-name}"
+  },
+  "description": "{description}",
+  "allowCrossMarketplaceDependenciesOn": [],
+  "plugins": []
+}

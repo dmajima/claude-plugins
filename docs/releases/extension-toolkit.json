@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "plugin": "extension-toolkit",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-25T16:30:21Z",
+      "source": {
+        "commit": "56618a56b7053d8464e0dca9fd4afbc91563317c",
+        "tree": "b4538e0734d26850438e02d2f4c7fb13199dbb44",
+        "version": "2.5.2"
+      },
+      "frozen": {
+        "digest": "ff9da441e2bbbe6ea1f95777faac9fd21f29b29a67f9a4a6139f408b40d8e5f8",
+        "files": 296
+      }
+    }
+  ]
+}

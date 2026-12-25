@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "extension-toolkit",
+  "version": "2.5.2",
+  "description": "プラグイン・コマンド・スキル・エージェント・フックの作成、検査、公開支援",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "skill-toolkit",
+    "plugin-toolkit",
+    "command-toolkit",
+    "agent-toolkit",
+    "hook-toolkit",
+    "readme-toolkit",
+    "environment-setup-toolkit",
+    "marketplace-toolkit",
+    "mit-license-toolkit",
+    "extension-review",
+    "marketplace-publish",
+    "scaffolding"
+  ]
+}

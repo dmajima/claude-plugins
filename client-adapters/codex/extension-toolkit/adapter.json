@@ -1,0 +1,30 @@
+{
+  "formatVersion": 1,
+  "target": "codex",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Codex",
+    "minimumVersion": "0.175.0",
+    "surfaces": [
+      "CLI",
+      "desktop（手動導入）"
+    ]
+  },
+  "runtimes": [],
+  "catalog": {
+    "file": ".agents/plugins/marketplace.json",
+    "id": "dmajima-codex-plugins"
+  },
+  "display": {
+    "displayName": "Extension Toolkit",
+    "category": "Productivity",
+    "interface": {
+      "defaultPrompt": [
+        "このリポジトリのプラグインとカタログを検査してください。"
+      ]
+    }
+  }
+}
