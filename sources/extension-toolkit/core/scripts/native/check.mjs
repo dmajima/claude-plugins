@@ -8,6 +8,7 @@ import { foldLedger, readLedger } from './ledger.mjs'
 import { checkCodexDependencies, checkLegacyPackage, checkLegacyVersions, hosts, targetOf } from './legacy.mjs'
 import { supportText } from './publish.mjs'
 import { Report, repositoryCategories, verdictLabels } from './reasons.mjs'
+import { checkChangedSecrets } from './secrets.mjs'
 import { resolveBase, sourceNames, validatePlugin } from './validate.mjs'
 
 const usage = '使い方: node check.mjs [--root <リポジトリ>] [--base <コミット>] [--shared-root <共有の正本を持つリポジトリ>] [--json] [--verbose]'
@@ -162,6 +163,7 @@ function main() {
     const old = new Map([...plugins].filter(([, plugin]) => plugin.old).map(([name, plugin]) => [name, plugin.old]))
     const switched = new Set([...plugins].filter(([, plugin]) => plugin.state === 'switched').map(([name]) => name))
     retired.push(...checkLegacyVersions(root, base, old, switched, (name, message) => report.add('LEGACY_VERSION', `plugins/${name}`, message)))
+    checkChangedSecrets(root, base, report)
   }
 
   const states = { old: '旧のみ', created: '新規', imported: '取り込み済み', switched: '切替済み' }

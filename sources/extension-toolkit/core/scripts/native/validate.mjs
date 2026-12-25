@@ -1,6 +1,6 @@
 // 1 つのプラグインの検証。正本、組み立てた結果、置いてある配布物、台帳を、区分ごとに判定する。
 import { readdirSync } from 'node:fs'
-import { adapterOf, compareVersions, coreOf, decode, exists, gitText, inside, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, parse, read, readBytes, sharedRoot, sourceOf, tryGit, treeSha } from './files.mjs'
+import { adapterOf, compareVersions, coreOf, decode, exists, gitText, importOf, inside, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, parse, read, readBytes, sharedRoot, sourceOf, tryGit, treeSha } from './files.mjs'
 import { listsOutput } from './catalog.mjs'
 import { buildMap, emitTarget } from './emit.mjs'
 import { expansions, filesAt } from './exposure.mjs'
@@ -8,6 +8,7 @@ import { inspectOutput } from './inspect.mjs'
 import { checkAppendOnly, foldLedger, frozenDigest, readLedger } from './ledger.mjs'
 import { loadPlugin } from './model.mjs'
 import { outputRules } from './rules.mjs'
+import { checkSecrets } from './secrets.mjs'
 
 // 比べる基準。--base が無ければ、公開の枝（origin/main、main）との分かれ目を使う。取れなければ null。
 export function resolveBase(root, given) {
@@ -24,6 +25,7 @@ export function build(root, name, report, { shared } = {}) {
   const model = loadPlugin(root, name, report, { shared })
   if (!model) return null
   checkHostVersions(root, model, report)
+  checkSecrets(root, [sourceOf(name), ...Object.values(model.adapters).map(adapter => adapter.directory), ledgerOf(name), importOf(name)], report)
   const outputs = Object.keys(model.classes).filter(target => model.adapters[target]).map(target => {
     const output = emitTarget(model, target, report)
     inspectOutput(target, name, output.files, report, model)

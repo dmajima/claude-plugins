@@ -81,6 +81,9 @@ export const reasons = {
   INVISIBLE_TEXT: ['safety', 'error', '見えない文字（双方向の制御、ゼロ幅など）がある'],
   HOST_EXPANSION: ['safety', 'error', 'SKILL.md の本文に、Claude Code が置換・実行する形がある'],
   HOST_EXPANSION_NOTE: ['safety', 'info', '同梱資料に、Claude Code の置換・実行の形がある（説明なら問題ない）'],
+  SECRET_VALUE: ['safety', 'error', '秘密値の形をした文字列がある（値は表示しない）'],
+  PERSONAL_DATA: ['safety', 'error', '証跡に、個人の値（利用者のホームのパスか、メールアドレス）がある'],
+  PERSONAL_LIKELY: ['safety', 'info', '個人の値かもしれない文字列がある。人が確かめる'],
   // 生成差分
   OUTPUT_ABSENT: ['generated', 'error', '配布物が生成されていない'],
   OUTPUT_MISSING: ['generated', 'error', '再生成すると出るファイルが、配布物に無い'],
