@@ -1,7 +1,7 @@
 {
   "format": 2,
-  "rules": 8,
-  "reading": 22,
+  "rules": 9,
+  "reading": 23,
   "id": "20260102_01_ledger-v2",
   "title": "Shipping",
   "request": "Find the rule, its uses, and why 5000 is not free",
@@ -15,7 +15,7 @@
     "branch": "main",
     "commit": "1111111111111111111111111111111111111111"
   },
-  "home": "698c036f179b6cad179dca49333283dcf22825a2506c0724e8049e37fefcec78",
+  "home": "e9a4c177a878bd22b0ecc42f36ae807f6804a043c31ca954efeb62d070dc38cc",
   "keys": [],
   "repos": {},
   "copies": {},
@@ -130,10 +130,10 @@
       "encoding": "utf-8",
       "commit": "1111111111111111111111111111111111111111",
       "nature": "code",
-      "scope": "22:91a0848ba19b",
-      "unit": "22:aec1d5570a59",
-      "rest": "22:0fd193448a9f",
-      "whole": "22:83fcf86b65fb",
+      "scope": "23:91a0848ba19b",
+      "unit": "23:aec1d5570a59",
+      "rest": "23:0fd193448a9f",
+      "whole": "23:83fcf86b65fb",
       "copies": 1,
       "before": [
         "class Shipping {",
@@ -160,10 +160,10 @@
       "encoding": "utf-8",
       "commit": "1111111111111111111111111111111111111111",
       "nature": "code",
-      "scope": "22:",
-      "unit": "22:a9386ca0a378",
-      "rest": "22:a9386ca0a378",
-      "whole": "22:f8cff8ed0c69",
+      "scope": "23:",
+      "unit": "23:a9386ca0a378",
+      "rest": "23:a9386ca0a378",
+      "whole": "23:f8cff8ed0c69",
       "copies": 1,
       "before": [],
       "after": [
@@ -221,7 +221,7 @@
         "C1": "7aa6a5605c7ace9e2b1b570f181f41817c09f888cb807e4ba880524e0b55981a",
         "C2": "78b8d217e00130ea82b2d32da42b859bf606be1b819626b3e6a7d4e98f0e4400",
         "C3": "de8a929633201280103e643a2b81b2d99124e8ea8ab5ab3913a2be85e93fddbc",
-        "C4": "580c56af18f1fc747278ebfd8b3aad69c7c039d79aa5a9c7182b5bb9065850da",
+        "C4": "6935f683b6e1c3e4100c3fb675fbdfb8e276ebd1adfb95e6eb93c8579e522725",
         "C5": "e9200b435e545ec4c9e682534283aa02e07d6e13df807556ea4607ae9df9dce7"
       },
       "at": "2026-01-02T00:00:00.000Z"
@@ -291,6 +291,6 @@
   ],
   "gaps": [],
   "next": [],
-  "hits": "hits-aa4206544ec4.jsonl",
-  "seal": "19a90333239fb5e56727d823ffe7c2a29646221bc747751d78d937952519707e"
+  "hits": "hits-7d27708ffec2.jsonl",
+  "seal": "9482bb170ac9130562e50c8ed2a5c99c2dc5c1a80ef5c7315cc8f5890cc26b3d"
 }

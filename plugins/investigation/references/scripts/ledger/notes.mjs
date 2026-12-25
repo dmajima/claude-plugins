@@ -214,7 +214,7 @@ function addScans(specs, { state, context, find, put, complete, attempt, report 
       need(!secret, `the search words hold a value that is hidden as a secret (${secret}), and the ledger would keep them. Search for the name of its key`)
       const record = { ...spec, commit: repo.head, limit: MAX_HITS, ...counts }
       for (const hit of hits) hit.learn()
-      const merged = mergeHits(state.hits, spec.q, spec.id, spec.repo, hits, pastOf({ memory: state.memory, repo, commitOf: commitsOf(state.ledger.scans) }))
+      const merged = mergeHits(state.hits, spec.q, spec.id, spec.repo, hits, pastOf({ memory: state.memory, repo, commitOf: commitsOf(state.ledger.scans) }), state.ledger.briefs.length)
       state.hits = merged.hits
       put('scans', record)
       // The hits are up to date now. What the other searches had seen of these files stays with them, so that their claims still hear of the change.

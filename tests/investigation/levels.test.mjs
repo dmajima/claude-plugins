@@ -510,3 +510,11 @@ test('an answer out of documents is marked as such', () => {
   assert.deepEqual(codes(levelOf(ledger({ evidence: [{ id: 'E2', kind: 'doc' }], claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E2'] }] }))), ['indirect'])
   assert.deepEqual(codes(levelOf(ledger({ evidence: [code('E1'), { id: 'E2', kind: 'doc' }, code('E3')], claims: [{ id: 'C1', q: 'Q1', role: 'cause', text: 't', supports: ['E1', 'E2'], rivals: ['C2'] }, { id: 'C2', q: 'Q1', role: 'cause', text: 'r', supports: ['E1'], against: ['E3'] }], briefs: [brief('B1')], reviews: [review('B1', 'upheld')] }))), ['no-observation'])
 })
+
+test('an approval covers what the reviewer read about each line: why it was sorted so, and that it was there', () => {
+  const hit = more => [{ q: 'Q1', path: 'a.json', line: 5, nth: 0, text: '"uses": "mailer"', by: ['S1'], as: 'in', label: 'only a test', ...more }], l = rules => ({ ...ledger({ scans: [{ id: 'S1', q: 'Q1', find: 'mailer', files: 1, total: 1, limit: 2000 }], claims: [{ id: 'C1', q: 'Q1', role: 'complete', text: 'c', supports: ['S1'] }], ...upheld('C1') }), rules })
+  const isKept = (rules, now) => pinOf(l(rules).claims[0], l(rules), hit()) === pinOf(l(rules).claims[0], l(rules), hit(now))
+  assert.deepEqual([{}, { line: 9 }, { label: 'the monthly bill' }, { since: 1 }, { as: 'out' }].map(now => isKept(9, now)), [true, true, false, false, false])
+  // Under the earlier rules the reason was no part of an approval, and those that were given stay. A line that came later was never approved.
+  assert.deepEqual([{ label: 'the monthly bill' }, { since: 1 }].map(now => isKept(8, now)), [true, false])
+})

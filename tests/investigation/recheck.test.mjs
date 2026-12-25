@@ -49,6 +49,13 @@ test('a report names the quotations that changed, and no draft tells an outsider
   put(root, 'src/fee.js', '// 1\n// 2\n' + code('')); assert.match(await draft(), /^draft /m)
 })
 
+test('an objection that was answered may change, but not what answered it', async () => {
+  const root = project({ 'limit.conf': 'limit = 8000\n', 'legacy.conf': 'limit = 5000\n', 'load.js': "load('limit.conf')\n" }), t = await open(root), at = (id, path, expect) => ({ id, path, lines: 1, expect, fact: 'f' })
+  await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'When is it free?', plain: 'From 8,000 yen on', answer: 'C1' }], gaps: [{ id: 'G1', q: 'Q1', text: 'the screen', needs: 'ask', effect: 'The screen may hold another value' }], evidence: [at('E1', 'limit.conf', '8000'), at('E2', 'legacy.conf', '5000'), at('E3', 'load.js', 'load')], claims: [{ id: 'C1', q: 'Q1', text: 'It is free from 8000 on', supports: ['E1'], against: ['E2'], settled: [{ against: 'E2', by: ['E3'], why: 'nobody loads it' }] }] })
+  put(root, 'legacy.conf', '# see limit.conf\n'); assert.match(await t.do('report', '--for', 'external'), /^draft .+\nE2 changed: legacy\.conf:1$/m)
+  put(root, 'load.js', "load('legacy.conf')\n"); await t.refuse(/so the draft would tell the old state\..+\nE3 changed: load\.js:1$/m, 'report', '--for', 'external')
+})
+
 test('what was quoted before it was committed may be told to outsiders once it is', async () => {
   const root = project({ 'limit.conf': 'limit = 5000\n' }); put(root, 'limit.conf', 'limit = 8000\n'); const t = await open(root), stops = () => t.refuse(/^Q1 rests on lines that are not committed: E1\. The reader has another version\./m, 'report', '--for', 'external')
   await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'When is it free?', plain: 'From 8,000 yen on', answer: 'C1' }], gaps: [{ id: 'G1', q: 'Q1', text: 'the screen', needs: 'ask', effect: 'The screen may hold another value' }], claims: [{ id: 'C1', q: 'Q1', text: 'It is free from 8000 on', supports: ['E1'] }], evidence: [{ id: 'E1', path: 'limit.conf', lines: 1, expect: '8000', fact: 'f' }] })
@@ -59,9 +66,11 @@ test('what was quoted before it was committed may be told to outsiders once it i
 
 test('a setting that a commit took away is back wherever it stands under its own names', async () => {
   const json = rows => `{\n  "shop": {\n${rows.map(row => '    ' + row).join(',\n')}\n  }\n}\n`, all = ['"limit": 5000', '"rank": "gold"', '"area": "all"'], ini = (a, b) => `[shop]\nrank = gold\n${a}[test]\narea = all\n${b}`, limit = 'limit = 5000\n'
-  for (const [path, was, without, more] of [['a.json', json(all), json(all.slice(1)), [[json([...all.slice(1), all[0]]), false], [json([all[1], all[0], all[2]]), false], [json(all), false], [json([...all.slice(1), '"limit": 8000']), true]]], ['b.json', json([...all.slice(1), all[0]]), json(all.slice(1)), [[json(all), false]]], ['c.json', '[\n  "shop-a.example.com",\n  "limit-b.example.com"\n]\n', '[\n  "shop-a.example.com"\n]\n', [['[\n  "limit-b.example.com",\n  "shop-a.example.com"\n]\n', false]]], ['d.json', '{\n  "use": [\n    "a",\n    "limit"\n  ]\n}\n', '{\n  "use": [\n    "a"\n  ]\n}\n', [['{\n  "use": [\n    "limit",\n    "a"\n  ]\n}\n', false], ['{\n  "use": [\n    "a"\n  ],\n  "not": [\n    "limit"\n  ]\n}\n', true]]],
+  const list = (a, b) => `{\n  "jobs": [\n${[a, b].map((uses, i) => `    {\n      "id": "j${i}"${uses ? ',\n      "limit": 1' : ''}\n    }`).join(',\n')}\n  ]\n}\n`
+  for (const [path, was, without, more] of [['l.json', list(true, false), list(false, false), [[list(false, true), true], [list(true, false), false], [list(true, true), false]]], ['a.json', json(all), json(all.slice(1)), [[json([...all.slice(1), all[0]]), false], [json([all[1], all[0], all[2]]), false], [json(all), false], [json([...all.slice(1), '"limit": 8000']), true]]], ['b.json', json([...all.slice(1), all[0]]), json(all.slice(1)), [[json(all), false]]], ['c.json', '[\n  "shop-a.example.com",\n  "limit-b.example.com"\n]\n', '[\n  "shop-a.example.com"\n]\n', [['[\n  "limit-b.example.com",\n  "shop-a.example.com"\n]\n', false]]], ['d.json', '{\n  "use": [\n    "a",\n    "limit"\n  ]\n}\n', '{\n  "use": [\n    "a"\n  ]\n}\n', [['{\n  "use": [\n    "limit",\n    "a"\n  ]\n}\n', false], ['{\n  "use": [\n    "a"\n  ],\n  "not": [\n    "limit"\n  ]\n}\n', true]]],
     ['a.ini', ini(limit, ''), ini('', ''), [[ini(limit, ''), false], [ini('', limit), true], [ini(limit, limit), false]]], ['a.properties', 'a=1\n' + limit + 'b=2\n', 'a=1\nb=2\n', [['a=1\nb=2\n' + limit, false], ['a=1\nb=2\nc=3\n', true]]]]) {
     const root = project({ [path]: was }); put(root, path, without); const sha = commit(root, 'take it away'), t = await open(root); await t.add({ title: 't', request: 'r', questions: [q], evidence: [{ id: 'E1', kind: 'commit', commit: sha, path, expect: 'limit', fact: 'f' }] })
+    // The same setting in another entry says nothing about the one that lost it.
     for (const [now, stands] of more) { put(root, path, now); assert.equal(!/^E1 changed: .+ \(the change is no longer in the file\)$/m.test(await t.do('recheck')), stands, `${path}\n${now}`) }
   }
 })
@@ -435,15 +444,14 @@ describe('recheck', { concurrency: 8 }, () => {
     await t.add({ ...base, questions: [{ id: 'Q1', type: 'impact', text: 'used?' }], claims: [], scans, sort: [{ q: 'Q1', match: 'a.cs', as: 'out', reason: 'dead code' }, { q: 'Q1', match: 'b.cs', as: 'in', label: 'call' }] })
     assert.match(await t.do('show', '--q', 'Q1', '--state', 'out'), /^ {2}5: OldFee\.Run\(2\);\n {2}8: OldFee\.Run\(1\); \(comment\)$/m)
     assert.match(await t.do('recheck'), /nothing changed/)
-    // The words are the same everywhere. One left its comment, one went to a method that is called, and one that belongs to the question only got a condition.
+    // The words are the same everywhere. One left its comment, one went to a method that is called, and one got a condition.
     put(root, 'a.cs', file('    OldFee.Run(2);\n', '', '//', '//')); put(root, 'b.cs', 'class B {\n  void Use(int more) {\n    if (more > 0) {\n      OldFee.Run(3);\n    }\n  }\n}\n')
     const out = await t.do('recheck')
-    assert.match(out, /^S1 3 -> 3 hit\(s\)\n {2}~ a\.cs:3 OldFee\.Run\(2\); \(in another function, section or entry now\)\n {2}~ a\.cs:8 OldFee\.Run\(1\); \(no longer in a comment\)$/m); assert.doesNotMatch(out, /~ b\.cs/)
+    assert.match(out, /^S1 3 -> 3 hit\(s\)\n {2}~ a\.cs:3 OldFee\.Run\(2\); \(in another function, section or entry now\)\n {2}~ a\.cs:8 OldFee\.Run\(1\); \(no longer in a comment\)\n {2}~ b\.cs:4 OldFee\.Run\(3\); \(under other lines now, such as a new condition\)$/m)
     assert.match(out, /^Q1 needs another look: S1 changed/m)
-    assert.match(await t.add({ scans }), /^S1 3 hit\(s\), \d+ file\(s\) searched, 2 new/m)
-    assert.match(await t.do('show', '--q', 'Q1', '--state', 'in'), /Q1 in: 1 hit\(s\)/)
+    assert.match(await t.add({ scans }), /^S1 3 hit\(s\), \d+ file\(s\) searched, 3 new/m)
     // From now on the condition belongs to its place, whatever somebody decides about it.
-    await t.add({ sort: [{ q: 'Q1', match: 'b.cs', as: 'out', reason: 'off' }] }); assert.doesNotMatch(await t.do('recheck'), /~ b\.cs/); await t.add({ sort: [{ q: 'Q1', match: 'b.cs', as: 'in', label: 'call' }] })
+    await t.add({ sort: [{ q: 'Q1', match: 'b.cs', as: 'in', label: 'call' }] }); assert.doesNotMatch(await t.do('recheck'), /~ b\.cs/)
     assert.match(await t.do('show', '--q', 'Q1'), /^ {2}8: OldFee\.Run\(1\);$/m)
     // In a method of another name it is another use, also for a line that belongs to the question.
     put(root, 'b.cs', 'class B {\n  void Other(int more) {\n    if (more > 0) {\n      OldFee.Run(3);\n    }\n  }\n}\n'); assert.match(await t.do('recheck'), /^ {2}~ b\.cs:4 OldFee\.Run\(3\); \(in another function, section or entry now\)$/m)

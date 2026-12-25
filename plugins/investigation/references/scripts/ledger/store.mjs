@@ -10,7 +10,7 @@ import { READING } from './outline.mjs'
 
 // FORMAT is the shape of the file, RULES the way levels are worked out from it. READING, in outline.mjs, is the way the lines around a quotation are read. A ledger names all three, because an older plugin cannot judge what a newer one wrote.
 const FORMAT = 2
-export const RULES = 8
+export const RULES = 9
 // When FORMAT grows, add a function that turns the old shape into the next one. Old investigations must stay readable.
 const upgrades = { 1: ledger => ({ ...ledger, format: 2, copies: {}, pages: {} }) }
 export const WORK = ['.agent', '.local', 'work']

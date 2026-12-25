@@ -26,6 +26,13 @@ export function restsOn(id, ledger, seen = new Set()) {
   return [...seen]
 }
 
+// The same without the objections that somebody has answered. As long as the answer holds, they may change or go away.
+export function leansOn(id, ledger, seen = new Set()) {
+  const claim = ledger.claims.find(item => item.id === id), answered = new Set((claim?.settled ?? []).map(item => item.against))
+  for (const key of claim ? basisOf(claim, ledger) : []) if (!answered.has(key) && !seen.has(key)) { seen.add(key); leansOn(key, ledger, seen) }
+  return [...seen]
+}
+
 // The pages behind a claim, wherever they stand: also in its table, in an objection, and against a rival.
 export function pagesOf(claim, ledger) {
   const rivals = (claim.rivals ?? []).map(id => ledger.claims.find(c => c.id === id)).filter(Boolean)
@@ -61,7 +68,7 @@ export function pinOf(claim, ledger, hits) {
   const told = !answer ? [] : ledger.rules < 3 ? [question.assumed].filter(list => list?.length) : [question.type, question.text, question.plain ?? null, question.assumed ?? []]
   return digest(JSON.stringify([claim.q, claim.role ?? 'fact', claim.text, [...(claim.depends ?? [])].sort(), claim.settled ?? [],
     keys.map(key => [key, content(key)]), ...rivals.map(rival => [rival.id, [...(rival.against ?? [])].sort(), rival.settled ?? []]),
-    hitsOf(claim, ledger, hits).map(h => JSON.stringify([h.repo ?? '', h.path, h.nth, h.text, h.as, ...(h.comment ? ['comment'] : [])])).sort(), criteria, options, cells, pick, ...told]))
+    hitsOf(claim, ledger, hits).map(h => JSON.stringify([h.repo ?? '', h.path, h.nth, h.text, h.as, ...(h.comment ? ['comment'] : []), ...(h.since ? ['since ' + h.since] : []), ...(ledger.rules >= 9 ? [h.label ?? h.reason ?? ''] : [])])).sort(), criteria, options, cells, pick, ...told]))
 }
 
 // A copy holds what was committed. In the folder that it was taken from, this file has other words.

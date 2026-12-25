@@ -5,8 +5,8 @@ import { isComparable } from './outline.mjs'
 import { kindOfChange } from './place.mjs'
 import { isUntouched, toMatcher } from './scan.mjs'
 
-// The words are the same, but the line left its comment, or it stands in another function, section or entry. What was ruled out was ruled out because of its place, so there another condition around it counts as well.
-export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old.comment) !== Boolean(now.comment) || (isComparable(old.scope, now.scope) && (old.home !== now.home || (old.as !== 'in' && old.scope !== now.scope))))
+// The words are the same, but the line left its comment, or it stands in another function, section or entry, or under another condition. What somebody decided about it may rest on that. No list of names is complete, so what stands above the line counts as well.
+export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old.comment) !== Boolean(now.comment) || (isComparable(old.scope, now.scope) && (old.home !== now.home || old.scope !== now.scope)))
 export const isInPlace = (hit, row) => hit.scope !== undefined && hit.scope === row.scope && hit.home === row.home
 // What is shown of a line. Of a long one that is a part, and the mark speaks for all of it.
 const shownOf = hit => hit.mark ?? hit.text
@@ -98,9 +98,9 @@ export function align(hits, rows, past, isMine = () => true) {
   return { pairs, unclear }
 }
 
-// A line that moved keeps its verdict. A new line starts unsorted, and so does one that nobody can recognize for sure.
+// A line that moved keeps its verdict. A new line starts unsorted, and so does one that nobody can recognize for sure. `since` counts the requests for a review so far: whoever approved something before has not seen that line there.
 // "drift" tells which files other searches had seen in another state, because their hits are brought up to date here.
-export function mergeHits(all, q, id, repoName, found, past = pastOf()) {
+export function mergeHits(all, q, id, repoName, found, past = pastOf(), since = 0) {
   const earlier = all.filter(hit => hit.q === q && (hit.repo ?? '') === (repoName ?? '')), drift = []
   const { pairs, unclear } = align(earlier, found, past, hit => hit.by.includes(id)), kinds = new Map([...pairs].map(([item, old]) => [item, past.kindOf(old, item)]))
   for (const hit of all) hit.by = hit.by.filter(name => name !== id)
@@ -108,7 +108,7 @@ export function mergeHits(all, q, id, repoName, found, past = pastOf()) {
   for (const item of found) {
     const old = pairs.get(item)
     // The value behind the stars is another one by now. The other searches saw the line as it was, and their claims have to hear of that.
-    if (!old || (old.by.length && past.isSame(old, item) === false)) { all.push({ q, ...(repoName && { repo: repoName }), ...item, by: [id], as: null }); added++; continue }
+    if (!old || (old.by.length && past.isSame(old, item) === false)) { all.push({ q, ...(repoName && { repo: repoName }), ...item, by: [id], as: null, ...(since && { since }) }); added++; continue }
     const kind = kinds.get(item)
     // What was ruled out was ruled out because of its place. When the program in its file is another one, or nobody can tell, somebody has to judge again.
     const again = old.as && (unclear.has(item) || past.isSame(old, item) === false || isElsewhere(old, item) || (old.as !== 'in' && item.code !== undefined && /code|hidden|old/.test(kind)))
@@ -118,7 +118,7 @@ export function mergeHits(all, q, id, repoName, found, past = pastOf()) {
     old.by.push(id)
     for (const key of ['mark', 'comment', 'seal', 'veil']) delete old[key]
     Object.assign(old, { line: item.line, text, ...(mark && { mark }), ...(item.seal && { seal: item.seal }), ...(item.veil && { veil: item.veil }), ...(item.scope !== undefined && { scope: item.scope }), ...(item.home !== undefined && { home: item.home }), ...(item.file !== undefined && { file: item.file, code: item.code }), ...(item.comment && { comment: true }) })
-    if (again) { delete old.label; delete old.reason; old.as = null; added++ }
+    if (again) { delete old.label; delete old.reason; Object.assign(old, { as: null, ...(since && { since }) }); added++ }
   }
   const kept = all.filter(hit => hit.by.length)
   kept.sort((a, b) => a.q.localeCompare(b.q) || (a.repo ?? '').localeCompare(b.repo ?? '') || a.path.localeCompare(b.path) || a.line - b.line)

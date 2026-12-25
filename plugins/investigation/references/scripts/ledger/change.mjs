@@ -1,6 +1,6 @@
 // What one commit changed in one file, and whether that change is still there.
 import { decode, InputError, LIMITS, locate, natureOf, need, readFile, toLines, unify } from './files.mjs'
-import { aroundOf, fileOf, isSetting, isVeiled, NOWHERE, scopeOf, sectionOf } from './outline.mjs'
+import { aroundOf, fileOf, isSetting, isVeiled, nameOf, NOWHERE, scopeOf } from './outline.mjs'
 import { compare, describe, findLoosely, isAlive, isTelling, linesOf, secretsOf } from './place.mjs'
 
 export function changeOf(repo, commit, path, encoding) {
@@ -102,8 +102,8 @@ export function follow(repo, { commit, path, encoding, lines, signs, numbers, pl
     const placesIn = bytes => bytes ? findLoosely(read(bytes).lines, block) : []
     // A setting is known by the names above it. The same words below another name are another setting. The comma behind it only tells whether another one follows.
     if (isSetting(path) && (item.scope.split(':')[1] || isTelling(item.excerpt) || /^\s*["']?[\w.-]+["']?\s*[:=]/.test(item.excerpt))) {
-      const bare = lines => lines.map(line => line.replace(/,\s*$/, '')), section = sectionOf(all, range[0], path)
-      const under = bytes => bytes ? findLoosely(bare(read(bytes).lines), bare(block)).filter(from => scopeOf(read(bytes).lines, from, path) === item.scope && sectionOf(read(bytes).lines, from, path) === section).length : 0
+      const bare = lines => lines.map(line => line.replace(/,\s*$/, '')), name = nameOf(all, range[0], path)
+      const under = bytes => bytes ? findLoosely(bare(read(bytes).lines), bare(block)).filter(from => scopeOf(read(bytes).lines, from, path) === item.scope && (name === null || nameOf(read(bytes).lines, from, path) === name)).length : 0
       return under(now) <= under(after)
     }
     return alive(after) || !(alive(now) || (isTelling(item.excerpt) && placesIn(now).length > placesIn(after).length))

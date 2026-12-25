@@ -12,7 +12,7 @@ import { openTo, parseNotes } from './fields.mjs'
 import { decode, InputError, isEnvFile, locate, need } from './files.mjs'
 import { openRepository } from './git.mjs'
 import { listCommits, showCommit, showSince } from './history.mjs'
-import { basisOf, evaluate, isLeft, LEVELS, restsOn } from './level.mjs'
+import { basisOf, evaluate, isLeft, leansOn, LEVELS, restsOn } from './level.mjs'
 import { readAddress } from './links.mjs'
 import { cover, HIDDEN, hiddenRanges, isMixture, knownSecrets, recall } from './mask.mjs'
 import { applyNotes } from './notes.mjs'
@@ -407,7 +407,7 @@ const operations = {
       // A reader outside must not get the old state as an answer.
       // The points that can turn the answer over, and the open points that were closed, count as much as what it cites.
       const closed = q => [...(q.checks ?? []).flatMap(check => check.by ?? []), ...state.ledger.gaps.filter(gap => gap.q === q.id).map(gap => gap.id)].flatMap(id => id.startsWith('G') ? state.ledger.gaps.find(gap => gap.id === id)?.by ?? [] : [id])
-      const old = [...new Set(state.ledger.questions.flatMap(q => q.answer ? [q.answer, ...closed(q)].flatMap(id => restsOn(id, state.ledger)) : []))].filter(id => quotations.changed.has(id))
+      const old = [...new Set(state.ledger.questions.flatMap(q => q.answer ? [q.answer, ...closed(q)].flatMap(id => leansOn(id, state.ledger)) : []))].filter(id => quotations.changed.has(id))
       need(!old.length, `what the answer rests on changed after it was recorded, so the draft would tell the old state. Quote these places again, write the answer anew, and make the draft again:\n${tell(old).join('\n')}`)
       const { text, look, told, left } = renderExternal(state, task.repos)
       return print(task.missed, `draft ${slashes(writeGenerated(state.dir, prefix + 'report-external.md', veil(text)))}`, left.length ? `left out because they have no answer yet: ${left.join(', ')}. Tell the user` : null,
