@@ -102,18 +102,20 @@ export function openRepository(input, { anywhere = false } = {}) {
   Object.assign(env, SILENT, { GIT_ALLOW_PROTOCOL: randomUUID(), GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' })
   let program
   // check-ignore is the one command here that rejects literal pathspecs.
-  const run = (args, input) => spawnSync(program, ['--no-pager', '--no-optional-locks', ...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), ...fixed, '-C', root, ...args],
+  const ask = (args, input) => spawnSync(program, ['--no-pager', '--no-optional-locks', ...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), ...fixed, '-C', root, ...args],
     // Looking for a word in a long history takes a while.
     { cwd: here, env, maxBuffer: Infinity, timeout: args[0] === 'log' ? 300000 : 60000, windowsHide: true, ...(input === undefined ? { stdio: ['ignore', 'pipe', 'pipe'] } : { input }) })
+  // On Windows a program sometimes does not even start while the machine is busy. It ends with a number of the system then, and says nothing. Git only reads here, so ask it once more.
+  const run = (args, input) => { const answer = ask(args, input); return answer.status > 255 ? ask(args, input) : answer }
   const isPartial = () => run(['config', '--get-regexp', '^(extensions\\.partialclone|remote\\..*\\.promisor)$']).status === 0
   // Status 1 is an ordinary "no". Anything else is a failure that must not look like one.
-  const finish = (args, { status, stdout, stderr, error }) => {
+  const finish = (args, { status, signal, stdout, stderr, error }) => {
     if (status === 0 && !error) return stdout
     if (status === 1 && !error) return null
     // Every version of Git says it in other words.
     need(!(/not allowed|lazy fetch|promisor|bad file|missing|unable to read|not a valid object/i.test(stderr?.toString('utf8') ?? '') && isPartial()), 'this repository is a partial clone: what is asked for lies only on its server. Take a copy of that server with fetch.mjs')
     need(!/dubious ownership/.test(stderr?.toString('utf8') ?? ''), `this folder belongs to another user of this machine, so Git does not read it. If the user trusts it, they run in a terminal of their own: git config --global --add safe.directory "${root.replaceAll('\\', '/')}"`)
-    need(false, `git ${args[0]} failed: ` + (stderr?.toString('utf8').trim().split('\n')[0] || error?.code || 'no message'))
+    need(false, `git ${args[0]} failed: ` + (stderr?.toString('utf8').trim().split('\n')[0] || error?.code || `it ended with ${signal ?? status} and said nothing`))
   }
   const raw = (...args) => finish(args, run(args))
   const attempt = (...args) => {
