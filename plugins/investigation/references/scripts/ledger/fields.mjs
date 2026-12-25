@@ -8,7 +8,7 @@ const str = max => v => typeof v === 'string' && v.trim() && v.length <= max ? n
 const id = letters => v => typeof v === 'string' && new RegExp(`^[${letters}][1-9]\\d{0,3}$`).test(v) ? null : `must be an ID such as ${letters[0]}1`
 const one = (...names) => v => names.includes(v) ? null : 'must be one of: ' + names.join(', ')
 const flag = v => typeof v === 'boolean' ? null : 'must be true or false'
-const day = v => /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(v) ? null : 'must be a date such as 2026-01-31'
+const day = v => typeof v === 'string' && /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(v) ? null : 'must be a date such as 2026-01-31'
 const range = v => typeof v === 'string' || Number.isInteger(v) || (Array.isArray(v) && v.length === 2 && v.every(Number.isInteger)) ? null : 'must look like "120-145"'
 const host = v => typeof v === 'string' && /^(?:https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(?:\/[\w./-]*)?$/i.test(v) ? null : 'must be a host such as example.com or github.com/owner'
 
@@ -22,7 +22,7 @@ const source = {
 export const CHOICES = { types: ['explain', 'cause', 'impact', 'compare'], roles: ['fact', 'cause', 'absent', 'complete', 'choice', 'documented'] }
 const rules = {
   title: str(120), request: str(8000), origin: str(300), depth: one('standard', 'deep'), page,
-  repos: [{ name: v => /^[a-z][a-z0-9-]{0,19}$/.test(v) ? null : 'must be a short lower-case name', root: str(500), page }],
+  repos: [{ name: v => typeof v === 'string' && /^[a-z][a-z0-9-]{0,19}$/.test(v) ? null : 'must be a short lower-case name', root: str(500), page }],
   questions: [{ id: id('Q'), type: one(...CHOICES.types), text: str(500), checks: [{ id: id('K'), text: str(300), by: [id('CG')] }],
     answer: id('C'), assumed: [str(300)], plain: str(6000), diagram: str(6000), terms: [{ term: str(80), meaning: str(300) }], official: [host], public: [str(80)],
     matrix: { criteria: [{ id: id('X'), text: str(300), must: flag }], options: [{ id: id('O'), text: str(200), version: str(100), official: [host] }],

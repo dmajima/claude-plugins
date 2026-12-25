@@ -82,6 +82,8 @@ describe('ledger', { concurrency: 8 }, () => {
       /evidence\[4\]: path is required/, /C1\.q: Q9 does not exist/, /C1\.supports: E8 does not exist/, /sort\[0\]: matches no hit/]) assert.match(error, pattern)
     assert.doesNotMatch(error, /E1 does not exist/)
     await t.reject(/evidence\[0\]\.line: unknown field\. Allowed: .*lines/, { evidence: [{ ...fee, line: 3 }] })
+    // An object in the place of a word, even one that looks like it could be read as a word
+    for (const [notes, place] of [[{ repos: { name: { toString: 'x' } } }, 'repos\\[0\\]\\.name: must be a short lower-case name'], [{ evidence: [{ ...fee, accessed: { toString: 'x' } }] }, 'evidence\\[0\\]\\.accessed: must be a date']]) await t.reject(new RegExp(place), notes)
     await t.reject(/notes are not valid JSON/, '{ "a": ')
     await t.reject(/control character/, '{ "evidence": [{ "id": "E1", "path": "src\\bin.cs", "lines": 1, "expect": "abc", "fact": "f" }] }')
     await t.reject(/must be one of: explain/, { questions: [{ ...q, type: 'why' }] })
