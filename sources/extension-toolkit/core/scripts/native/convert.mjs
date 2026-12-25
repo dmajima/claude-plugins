@@ -49,13 +49,13 @@ export function convertLegacy(name, files, entries = {}) {
   const folderInOutput = path => path === '' ? '' : placeInOutput(path + '/x')?.slice(0, -2)
 
   // 旧構成での相対の綴りを、新しい置き場どうしの相対に書き換える。実在しないものは null。
-  function moved(from, spelled) {
+  function moved(from, spelled, folderToo = true) {
     const [path, tail = ''] = spelled.split(/(?=#)/)
     let target
     try { target = posix.normalize(posix.join(posix.dirname(from), decodeURIComponent(path))).replace(/\/$/, '') } catch { return null }
     if (target === '.') target = ''
     if (target.startsWith('..')) return null
-    const place = files.has(target) ? placeInOutput(target) : folders.has(target) ? folderInOutput(target) : undefined
+    const place = files.has(target) ? placeInOutput(target) : folderToo && folders.has(target) ? folderInOutput(target) : undefined
     if (place === undefined || place === null) return null
     const slash = path.endsWith('/') ? '/' : ''
     const result = relativeTo(placeInOutput(from) ?? from, place) + slash
@@ -80,12 +80,14 @@ export function convertLegacy(name, files, entries = {}) {
 
   function convertScript(path, text) {
     const result = text.split('\n').map((line, i) => {
+      // ディレクトリだけの綴り（../.. など）は、自分の位置を基準にしている行でだけ直す。ほかの値に対する相対かもしれない。
+      const located = selfLocation.test(line)
       const changed = line.replace(/(?<![\w./\\$}])(\.\.?\/[^\s'"`()<>|;,$*?]*)/g, spelled => {
-        const next = moved(path, spelled)
+        const next = moved(path, spelled, located)
         if (next === null && spelled.startsWith('../')) note(path, i + 1, `相対パスを確かめる: ${spelled}`)
         return next ?? spelled
       })
-      if (selfLocation.test(line) && placeInOutput(path) !== path) note(path, i + 1, `置き場が変わる。自分の位置からの数え方を確かめる: ${line.trim().slice(0, 120)}`)
+      if (located && placeInOutput(path) !== path) note(path, i + 1, `置き場が変わる。自分の位置からの数え方を確かめる: ${line.trim().slice(0, 120)}`)
       return changed
     }).join('\n')
     return mention(result)

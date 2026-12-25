@@ -112,7 +112,7 @@
     "sources/extension-toolkit/core/scripts/native/hook-events.json": "5be417b48ea2c6f13d52490182638f62f4182f24bdbbd46c000445370316091e",
     "sources/extension-toolkit/core/scripts/native/layout.mjs": "0729a49048db789a782633a809d1f8cfaf717ca262cf4f108e316f350d641689",
     "sources/extension-toolkit/core/scripts/native/scaffold.mjs": "caff40b1c80b7265cc22a2730cc5a7668eec267e5417fe28ffb3bbfed8eec382",
-    "sources/extension-toolkit/core/scripts/setup/check-workspace.mjs": "0c5ffe4090c0a57593e25033febd3863e6a4e0f7046c0af8117d62b9c4dac3d0",
+    "sources/extension-toolkit/core/scripts/setup/check-workspace.mjs": "a9c2f1394a64d3779aa239b8909a2ebabf8b10e89723ca9d204af93abb36f041",
     "sources/extension-toolkit/core/scripts/setup/requirements.txt": "c528c077c23221c23518004b7ad66ef5b12610187b9a273b25485eb0b356d357",
     "sources/extension-toolkit/core/scripts/setup/setup_venv.sh": "e82c7fb7bebfe6800ac4887e0cf6adcfa402e20e50b759855e06c8361e94e981",
     "sources/extension-toolkit/core/scripts/setup/teardown_venv.sh": "2bbd1e6d24dd02a1c328c410b65875827099356f8aaa862850a5ede2de6149e6",
