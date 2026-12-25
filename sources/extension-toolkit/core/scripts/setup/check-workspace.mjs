@@ -1,141 +1,141 @@
-// Called before setup and teardown. Never infer a project from the plugin install path.
+// 作業用の Python 環境を作る・消す前に、置き場が正しい作業フォルダであることを確かめる。
+// 対象のプロジェクトを、プラグインの導入先から推測しない。
 import { execFileSync } from 'node:child_process'
-import { lstatSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const scripts = dirname(fileURLToPath(import.meta.url))
 const plugin = 'extension-toolkit'
+// Windows は、起こす側の作業ディレクトリの実行ファイルを PATH より先に探す。開いたリポジトリを作業ディレクトリにしない。
+process.env.NoDefaultCurrentDirectoryInExePath = '1'
 
-function check(input, persistent = false) {
+// 作業 ID は yyyyMMdd_nn_作業内容。暦に無い日付と、00 の番号は受けない。
+function taskId(name) {
+  const [, year, month, day] = /^(\d{4})(\d{2})(\d{2})_(?!00)\d{2}_[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u.exec(name) ?? []
+  if (!year || name.endsWith('.') || name !== name.normalize('NFC')) return false
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)))
+  return date.getUTCMonth() === Number(month) - 1 && date.getUTCDate() === Number(day)
+}
+
+// 正しい作業フォルダなら { ignored } を返す。ignored は、.agent/.local/ が Git の除外の設定に入っているか。Git の外では null。
+function verify(input) {
+  const stop = reason => { throw Error(`作業フォルダとして使えない: ${reason}`) }
+  if (/(^|[\\/])\.\.([\\/]|$)/.test(input)) stop('.. を含む')
   const workspace = resolve(input)
-  // A delegated plugin can keep its own interpreter under the same task and progress file.
-  const scoped = !persistent && basename(dirname(workspace)) === plugin &&
-    basename(resolve(workspace, '../../references')) === 'workspace'
-  const task = scoped ? resolve(workspace, '../..') : dirname(workspace)
-  const work = dirname(task)
-  const root = persistent ? resolve(workspace, '../../../..') : resolve(work, '../..')
-  const local = persistent && basename(resolve(workspace, '../..')) === '.claude' ? '.claude' : '.agent'
-  if (persistent) {
-    if (plugin !== 'design-bridge' || workspace !== join(root, local, '.local/plugins/design-bridge') ||
-        !existsSync(join(root, '.git'))) return false
-    for (let dir = work; dir !== root; dir = dirname(dir)) {
-      if (lstatSync(dir, { throwIfNoEntry: false }) && realpathSync.native(dir) !== dir) return false
-    }
-  } else if (basename(workspace) !== 'workspace' || work !== join(root, '.agent/.local/work') ||
-      !/^\d{8}_(?!00)\d{2}_[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u.test(basename(task)) || basename(task).endsWith('.') ||
-      realpathSync.native(task) !== task || /(^|[\\/])\.\.([\\/]|$)/.test(input)) return false
-  function regular(file) {
-    const info = lstatSync(file)
-    return info.isFile() && info.nlink === 1 && realpathSync.native(file) === file
+  // 委譲されたプラグインは、同じ作業の workspace/<プラグイン名>/workspace に、自分の環境を持てる。
+  const scoped = basename(dirname(workspace)) === plugin && basename(resolve(workspace, '../..')) === 'workspace'
+  const task = scoped ? resolve(workspace, '../../..') : dirname(workspace)
+  const root = resolve(task, '../../../..')
+  if (basename(workspace) !== 'workspace' || dirname(task) !== join(root, '.agent/.local/work') || !taskId(basename(task))) stop('.agent/.local/work/<作業 ID>/workspace でない')
+  if (realpathSync.native(task) !== task) stop('リンクか別の綴りを通っている')
+  const regular = file => {
+    const info = lstatSync(file, { throwIfNoEntry: false })
+    return info?.isFile() && info.nlink === 1 && realpathSync.native(file) === file
   }
-  if (!persistent && !regular(join(task, 'progress.md'))) return false
+  if (!regular(join(task, 'progress.md'))) stop('progress.md が無いか、通常のファイルでない')
   const venv = join(workspace, '.venv')
-  const chain = scoped ? [join(task, 'workspace'), dirname(workspace), workspace, venv] : [workspace, venv]
-  for (const path of chain) {
+  for (const path of [...(scoped ? [join(task, 'workspace'), dirname(workspace)] : []), workspace, venv]) {
     const info = lstatSync(path, { throwIfNoEntry: false })
-    if (info && (!info.isDirectory() || info.isSymbolicLink() || realpathSync.native(path) !== path)) return false
-    if (path === venv && info && !regular(join(path, 'pyvenv.cfg'))) return false
+    if (info && (!info.isDirectory() || info.isSymbolicLink() || realpathSync.native(path) !== path)) stop('途中にリンクか、ディレクトリでないものがある')
   }
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)))
-  const git = (...args) => execFileSync('git', ['-c', 'core.fsmonitor=false', ...args], {
-    cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8'
-  }).trim()
+  if (existsSync(venv) && !regular(join(venv, 'pyvenv.cfg'))) stop('.venv が Python の環境でない')
+
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
+  const git = (...args) => execFileSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.fsmonitor=false', ...args], { cwd: scripts, env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 30000 }).trim()
   for (let dir = root; ; dir = dirname(dir)) {
     if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) {
-      if (dir !== root || realpathSync.native(git('rev-parse', '--show-toplevel')) !== root) return false
-      git('check-ignore', '-q', '--no-index', '--', local + '/.local/')
-      return !git('ls-files', '--', local + '/.local/')
+      if (dir !== root || realpathSync.native(git('rev-parse', '--show-toplevel')) !== root) stop('Git のルートの直下でない')
+      if (git('ls-files', '--', '.agent/.local/')) stop('.agent/.local/ に、Git が追跡しているファイルがある')
+      try { git('check-ignore', '-q', '--no-index', '--', '.agent/.local/') } catch { return { ignored: false } }
+      return { ignored: true }
     }
-    if (dirname(dir) === dir) return true
+    if (dirname(dir) === dir) return { ignored: null }
   }
 }
 
+const usage = `使い方: node check-workspace.mjs <workspace>
+        node check-workspace.mjs setup -WorkDir <workspace> [-RequirementsPath <file>] [-MinPythonVersion X.Y] [--install-existing]
+        node check-workspace.mjs teardown -WorkDir <workspace> [--apply]`
 
-function usage() {
-  console.error('Expected -WorkDir <workspace> and valid setup or teardown flags')
-  process.exit(2)
-}
-function main([action, ...args]) {
-  if (!['setup', 'teardown'].includes(action)) {
-    if (!check(action)) throw Error('Expected a verified task workspace')
-    return
-  }
-  const setup = action === 'setup'
-  let work, project, req, minimum, apply = false, install = false, skipBrowser = false
-  function take() {
-    const value = args.shift()
-    if (!value || value.startsWith('-')) usage()
-    return value
-  }
+function options(setup, args) {
+  const names = { '-WorkDir': 'work', '--work-dir': 'work', ...(setup && { '-RequirementsPath': 'requirements', '--requirements-path': 'requirements', '-MinPythonVersion': 'minimum', '--min-python-version': 'minimum' }) }
+  const flags = setup ? { '--install-existing': 'install' } : { '--apply': 'apply' }
+  const order = setup ? ['work', 'requirements', 'minimum'] : ['work']
+  const found = {}
+  const wrong = () => { throw Object.assign(Error(usage), { exitCode: 2 }) }
+  const set = (key, value) => { if (!value || value.startsWith('-') || found[key]) wrong(); found[key] = value }
   while (args.length) {
     const key = args.shift()
-    if (['-WorkDir', '--work-dir'].includes(key) && !work) work = take()
-    else if (setup && ['-RequirementsPath', '--requirements-path'].includes(key) && !req) req = take()
-    else if (setup && ['-MinPythonVersion', '--min-python-version'].includes(key) && !minimum) minimum = take()
-    else if (setup && key === '--install-existing') install = true
-    else if (!setup && key === '--apply') apply = true
-    else if (key === '--project-root' && plugin === 'design-bridge' && !project) project = take()
-    else if (setup && key === '--skip-browser' && plugin === 'design-bridge') skipBrowser = true
-    else if (key.startsWith('-') || !key) usage()
-    else if (!work) work = key
-    else if (setup && !req) req = key
-    else if (setup && !minimum) minimum = key
-    else usage()
+    if (names[key]) set(names[key], args.shift())
+    else if (flags[key]) found[flags[key]] = true
+    else set(order.find(name => !found[name]) ?? wrong(), key)
   }
-  if (!!project === !!work || (minimum && !/^\d+\.\d+(?:\.\d+)?$/.test(minimum))) usage()
-  if (project) {
-    const legacy = !existsSync(join(project, '.agent/design-bridge.json')) &&
-      existsSync(join(project, '.claude/design-bridge.json'))
-    work = join(project, legacy ? '.claude' : '.agent', '.local/plugins/design-bridge')
+  if (!found.work || (found.minimum && !/^\d+\.\d+(?:\.\d+)?$/.test(found.minimum))) wrong()
+  return found
+}
+
+function main([action, ...args]) {
+  if (!['setup', 'teardown'].includes(action)) {
+    if (!action || args.length) throw Object.assign(Error(usage), { exitCode: 2 })
+    return report(verify(action))
   }
-  let verified = false
-  try { verified = check(work, !!project) } catch { /* invalid workspace */ }
-  if (!verified) throw Error('Expected a verified task workspace and a regular virtual environment')
-  const venv = resolve(work, '.venv')
+  const setup = action === 'setup'
+  const given = options(setup, args)
+  const state = verify(given.work)
+  const venv = resolve(given.work, '.venv')
+  // 作ったプラグインの印。ほかのプラグインや利用者の環境を、書き換えたり消したりしない。
   const marker = join(venv, '.agent-venv-owner')
   const owner = JSON.stringify([plugin, venv])
+  const owned = () => {
+    const info = lstatSync(marker, { throwIfNoEntry: false })
+    return info?.isFile() && info.nlink === 1 && realpathSync.native(marker) === marker && readFileSync(marker, 'utf8') === owner
+  }
   const existing = existsSync(venv)
   if (!setup) {
-    if (!existing) return console.log('Absent', venv)
-    if (!apply) return console.log('Preview only, --apply required', venv)
-    const info = lstatSync(marker, { throwIfNoEntry: false })
-    if (!info?.isFile() || info.nlink !== 1 || readFileSync(marker, 'utf8') !== owner || !check(work, !!project))
-      throw Error('Refusing to remove an unowned environment')
-    rmSync(venv, { recursive: true })
-    return console.log('Removed', venv)
+    if (!existing) console.log(`環境は無い: ${venv}`)
+    else if (!given.apply) console.log(`プレビュー。--apply を付けると消す: ${venv}`)
+    else {
+      if (!owned()) throw Error(`このプラグインが作った環境でないので、消さない: ${venv}`)
+      rmSync(venv, { recursive: true })
+      console.log(`消した: ${venv}`)
+    }
+    return report(state)
   }
   if (existing) {
-    const info = lstatSync(marker, { throwIfNoEntry: false })
-    const owned = info?.isFile() && info.nlink === 1 && realpathSync.native(marker) === marker &&
-      readFileSync(marker, 'utf8') === owner
-    if (!owned) throw Error('Preserved unowned environment. Do not use or modify it. Select the plugin workspace.')
-    if (!install) return console.log('Preserved existing environment. Verify dependencies before use', venv)
+    if (!owned()) throw Error(`このプラグインが作った環境でないので、使わない。workspace/${plugin}/workspace を指定する: ${venv}`)
+    if (!given.install) {
+      console.log(`既にある環境を残した。依存がそろっているかを確かめてから使う: ${venv}`)
+      return report(state)
+    }
   }
-  req = resolve(req || join(scripts, 'requirements.txt'))
-  if (!lstatSync(req).isFile()) throw Error('Invalid requirements file')
+  const requirements = resolve(given.requirements ?? join(scripts, 'requirements.txt'))
+  if (!lstatSync(requirements, { throwIfNoEntry: false })?.isFile()) throw Error(`依存の一覧が無い: ${requirements}`)
   const python = join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
-  const run = (cmd, ...argv) => execFileSync(cmd, argv, { stdio: 'inherit' })
+  const run = (command, ...argv) => execFileSync(command, argv, { cwd: scripts, stdio: 'inherit' })
   let launcher = python
   if (!existing) {
     launcher = process.platform === 'win32' ? 'python' : 'python3'
-    try { execFileSync(launcher, ['--version'], { stdio: 'ignore' }) } catch { launcher = 'python' }
+    try { execFileSync(launcher, ['--version'], { cwd: scripts, stdio: 'ignore' }) } catch { launcher = 'python' }
   }
-  if (minimum) run(launcher, '-I', '-c', 'import sys;sys.stdout.reconfigure(encoding="utf-8");sys.exit(sys.version_info[:3] < tuple(map(int,sys.argv[1].split("."))))', minimum)
+  if (given.minimum) run(launcher, '-I', '-c', 'import sys;sys.stdout.reconfigure(encoding="utf-8");sys.exit(sys.version_info[:3] < tuple(map(int,sys.argv[1].split("."))))', given.minimum)
   if (!existing) {
-    mkdirSync(work, { recursive: true })
-    mkdirSync(venv)
+    mkdirSync(venv, { recursive: true })
     run(launcher, '-m', 'venv', venv)
-    if (!check(work, !!project)) throw Error('Invalid new environment')
+    verify(given.work)
     writeFileSync(marker, owner, { flag: 'wx' })
   }
-  run(python, '-I', '-m', 'pip', 'install', '-r', req)
-  if (plugin === 'design-bridge' && !skipBrowser) run(python, '-I', '-m', 'playwright', 'install', 'chromium')
-  console.log('Ready', python)
+  run(python, '-I', '-m', 'pip', 'install', '--disable-pip-version-check', '-r', requirements)
+  console.log(`使える: ${python}`)
+  return report(state)
 }
+
+// 除外の設定に入っていないだけなら止めない。尋ねるのは、呼び出した手順の側。
+function report({ ignored }) {
+  if (ignored === false) console.log('ignored: false（.agent/.local/ が Git の除外の設定に入っていない。.gitignore に /.agent/.local/ を足すかを、利用者に確かめる）')
+}
+
 try { main(process.argv.slice(2)) } catch (error) {
   console.error(error.message)
-  process.exitCode = 1
+  process.exitCode = error.exitCode ?? 1
 }
