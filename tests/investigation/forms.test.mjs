@@ -415,7 +415,11 @@ test('signs of a ticket before the names, and a user before the password, tell w
 
 test('a short name such as "Pass" is judged by the whole column below it', () => {
   const table = (names, ...rows) => [names, names.map(() => '---'), ...rows].map(row => `| ${row.join(' | ')} |`).join('\n') + '\n'
-  hides('docs/a.md', table(['会議', 'ID', 'Pass'], ['定例', '912 345 678', '@']), {}, ['4821', MADE]); hides('docs/a.md', table(['部屋', 'Pass'], ['A', '4821'], ['B', '@']).replace('4821', '@'), {}, [MADE, WORD, PHRASE])
+  hides('docs/a.md', table(['会議', 'ID', 'Pass'], ['定例', '912 345 678', '@']), {}, ['4821', MADE]);   // One password among them makes a password of the short number and of the plain word beside it.
+  const all = (path, text, ...values) => assert.equal(mask(text, { path }), values.reduce((left, value) => left.replaceAll(value, '****'), text), text)
+  for (const value of [MADE, WORD, PHRASE, 'shop2026']) for (const name of ['Pass', 'pass']) all('docs/a.md', table(['部屋', name], ['A', '4821'], ['B', value]), '4821', value)
+  for (const value of [MADE, 'shop2026']) { all('docs/a.md', table(['サーバー', 'パス'], ['web01', value], ['web02', 'himawari']), value, 'himawari'); all('data/a.csv', `サーバー,パス\nweb01,${value}\nweb02,himawari\n`, value, 'himawari') }
+  leaves('docs/a.md', table(['部屋', 'Pass'], ['A', '4821'], ['B', 'skipped'])); leaves('docs/a.md', table(['サーバー', 'パス'], ['web01', 'himawari'])); leaves('docs/a.md', table(['画面', 'パス'], ['会員', 'himawari'], ['注文', 'order/index2']))
   leaves('docs/a.md', table(['Suite', 'Pass'], ['unit', '4821'], ['e2e', '12'])); leaves('docs/a.md', table(['Suite', 'Pass', 'Fail'], ['checkout2', '4821', '0']))
   hides('docs/a.md', table(['サーバー', 'パス'], ['web01', '@']), {}, [MADE, 'shop2026']); hides('docs/a.md', table(['ID', 'パス'], ['web01', '@']))
   for (const path of ['members/index2', '/var/www/html5', 'C:\\inetpub\\w3', '設定 > 会員2']) leaves('docs/a.md', table(['画面', 'パス'], ['会員一覧', path]))
@@ -452,4 +456,33 @@ test('in a program each value of a list belongs to the name at the same place', 
 test('a note in brackets changes nothing, whatever signs it holds', () => {
   for (const value of ['SunFlower', 'himawari_2026', 'shop.2026']) for (const note of [' (初期)', ' (temporary)', '（2026/12/31 まで）', '（大文字の S）', '（末尾は数字の 1）', ' （読み: ひまわり）', ' [1]']) hides('docs/a.md', `| 項目 | 値 |\n|---|---|\n| パスワード | @${note} |\n`, {}, [value])
   leaves('docs/a.md', '| 項目 | 名前 |\n|---|---|\n| パスワード | loginPassword (camel case) |\n')
+})
+
+test('what people say about a password, and the names beside it, are no value', () => {
+  for (const line of ['■パスワード policy', '- パスワードは管理画面の「Settings」に設定します', 'パスワードは、管理画面の「Settings」に変更しました', 'パスワード：本番 team に確認', 'パスワード：開発チームに確認', 'パスワード\n検証：別途連絡\n本番：なし']) leaves('docs/a.md', line)
+  leaves('inputs/a.txt', 'ID admin PW reset', given); leaves('docs/a.md', '|password|input|text|\n|host|db01|\n')
+  // The first row names a column of a database, and no column of this list.
+  for (const row of [['password', 'users.password_hash'], ['API キー', 'X-Api-Key'], ['password', 'パスワード', '文字列']]) for (const [path, sign, options] of [['inputs/a.txt', '\t', given], ['data/a.csv', ',']]) leaves(path, `${row.join(sign)}\nホスト${sign}db01${row.length > 2 ? sign : ''}\n`, options)
+})
+
+test('each condition about lists, marks and notes has a form that needs it', () => {
+  const lines = (...rows) => rows.join('\n') + '\n', all = (path, text, values, options) => assert.equal(mask(text, { path, ...options }), values.reduce((left, value) => left.replaceAll(value, '****'), text), text)
+  // The first row is a pair, whatever it names. Two equal cells are no names either.
+  for (const first of ['ユーザー,app01,shop', '有効期限,90日,30日', 'DB名,shop,shop', 'タイムアウト,30,30']) for (const sign of [',', '\t']) hides(sign === ',' ? 'data/a.csv' : 'data/a.tsv', lines(first, 'pwd,@,@').replaceAll(',', sign))
+  hides('inputs/a.txt', lines('種別,旧,新,更新日', 'DB PW,@,@,2026/12/01', 'ホスト,db01,db01,山田'), given); hides('inputs/a.txt', lines('検証環境の接続情報です。', 'OS\tAmazon Linux 2023', 'DBパスワード\t@'), given); hides('data/a.csv', lines('接続情報,value,説明', 'ポート,5432,-', 'bucket,shop-files,共通', 'Password,@,共通', 'ログインID,admin,読み取り専用'))
+  hides('inputs/a.txt', lines('項目\t値', 'ホスト\tdb01', 'パスワード\t@ [1]'), given); hides('inputs/a.txt', lines('system,パスワード', '検証,4821').replace('4821', '@'), given, ['4821'])
+  // Two columns of secrets in two languages, one of them empty
+  hides('inputs/a.txt', lines('|Password|パスワード|機器|', '|@|@|web01|', '|@|@|web02|'), given); hides('docs/a.md', lines('|パスワード|新パスワード|備考|', '|@||共通|'))
+  // Jira without names above, the end of a heading in Backlog, and a name that looks like data
+  hides('inputs/a.txt', lines('||password|@|@|', '||Expires|abc|def|'), given); hides('docs/a.md', lines('|Item|現在の値|メモ|h', '|Passwd|@|必須|')); hides('inputs/a.txt', lines('|_. 2026-10 |_. PW |', '| a | @ |'), given)
+  // A table whose first pair stands where the names belong
+  hides('docs/a.md', lines('| パスワード | @ |', '|---|---|', '| host | db01 |'), {}, [MADE]); hides('docs/a.md', lines('| パスワード | 値 |', '|---|---|', '| 本番 | @ |'))
+  // Letters without any order, and names of fields
+  for (const value of ['PYGYBgMhhAR92', 'KHEffSPV59', 'YzzhZar92YYS', 'ieveAx25QS', 'PYGYBgMhhAR']) all('docs/a.md', lines(`|PW|${value}|共通|`, '|ホスト|db01|-|'), [value])
+  for (const name of ['userPassword', 'btnLogin', 'txtPassword1', 'SMTPAuthPassword']) leaves('docs/a.md', lines('| 項目 | 内容 |', '|---|---|', `| パスワード | ${name} (camel case) |`))
+  for (const name of ['login_password', 'loginPassword']) leaves('docs/a.md', lines('| 項目 | 物理名 |', '|---|---|', `| パスワード | ${name} |`)); hides('docs/a.md', lines('| 項目 | キー |', '|---|---|', '| パスワード | @ |'), {}, [MADE, WORD, 'himawari_2026']); hides('inputs/a.txt', lines('項目\t値', 'パスワード\t@（仮）'), given, ['sakura.mochi'])
+  // What stands two lines above the name has to be the user, and a condition or a place names no password.
+  leaves('docs/a.md', lines('Menu', 'Home', '', 'Password:', 'profile')); leaves('docs/a.md', lines('パスワード：必須', '検証：db01.example.com', '本番：db02.example.com')); hides('docs/a.md', 'パスワード：検証環境は @、本番環境は @ です')
+  leaves('src/a.py', 'user, password = row, secretvalue'); leaves('src/a.py', '# - 環境変数 PWD（呼び出し元の bash の論理パス）: POSIX の os.getcwd() は物理パスを返す'); leaves('docs/a.md', lines('|パスワード|name|共通|', '|ホスト|db01|-|')); leaves('docs/a.md', lines('| Suite | Pass |', '|---|---|', '| unit | 4821 |', '| e2e | passed |'))
+  leaves('src/a.js', "const skipped = { secret: ['cert.pem'] }"); leaves('src/a.js', 'auth.basic = { username: creds.username, password: creds.password }')
 })

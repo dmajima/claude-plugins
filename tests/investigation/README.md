@@ -19,8 +19,8 @@ node --test "tests/investigation/*.test.mjs"
 | [place.test.mjs](place.test.mjs) [around.test.mjs](around.test.mjs) [told.test.mjs](told.test.mjs) | 引用のまわりの見分け。`told` は 1 文字ずつ変えて、知らせのない変化がないかを見る |
 | [content.test.mjs](content.test.mjs) | 文字コード、行の範囲、検索 |
 | [secrets.test.mjs](secrets.test.mjs) [tables.test.mjs](tables.test.mjs) [forms.test.mjs](forms.test.mjs) [names.test.mjs](names.test.mjs) | 伏せる値と、伏せない値。`tables` は表（文書、チケット、CSV、照会の結果、画面）、`forms` は 1 つのパスワードの書き方の違い（見出し、注記、文、改行）、`names` は外に出る文章の中の名前 |
-| [random.test.mjs](random.test.mjs) | 見出し、項目、値を乱数で並べた表と設定（毎回同じ並び）で、秘密の値だけが伏せられ、ほかは 1 文字も変わらないこと。伏せる規則を直したら `ROUNDS=1500 SEED=7` のように増やして流す |
-| [beside.test.mjs](beside.test.mjs) | 隣の行、隣の項目、見出しの変化が、引用と仕分けに関わるときと、関わらないとき。書き出しが同じで並んだ塊を、入れ替え、差し替え、足し、消したときに、判断が自分の塊に付いていくこと（20 の書式） |
+| [random.test.mjs](random.test.mjs) | 見出し、項目、値を乱数で並べた表、設定、見出しのない一覧（毎回同じ並び）で、秘密の値だけが伏せられ、ほかは 1 文字も変わらないこと。伏せる規則を直したら `ROUNDS=1500 SEED=7` のように増やして流す |
+| [beside.test.mjs](beside.test.mjs) | 隣の行、隣の項目、見出しの変化が、引用と仕分けに関わるときと、関わらないとき。書き出しが同じで並んだ塊を、入れ替え、差し替え、足し、消したときに、判断が自分の塊に付いていくこと（33 の書式） |
 | [hits.test.mjs](hits.test.mjs) | 今のどの行が、記録したどの行か。仕分けが別の行に付かず、ヒットが消えないこと |
 | [veil.test.mjs](veil.test.mjs) | 一度伏せた値が、設定が消えたあとや、ほかの行と版でも出ないこと。普通の行まで伏せないこと。指紋のファイルから値が読めないこと |
 | [known.test.mjs](known.test.mjs) | 引用がどの値を覚え、何を覚えないか。伏せた所に入れ替わった値。あとから秘密だと分かった値の伏せ直し。指紋がないときの知らせ |

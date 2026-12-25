@@ -45,7 +45,7 @@ export function secrecy(given) {
 }
 
 // Names of algorithms, of character sets and of their sorting
-const technical = 'oauth\\d?|md5|sha-?\\d+|bcrypt(?:\\(\\d+\\))?|scrypt|argon2\\w*|pbkdf2|base64(?:url)?|hex|binary|utf-?(?:8|16|32)(?:mb[34])?(?:[-_]?\\w+)?|(?:id_)?(?:ed|x|curve)25519|ed448|secp\\d{3}[kr]1|(?:rsa|aes|ecdsa|hs|rs|es)-?\\d{3,4}(?:-[a-z]{3})?|latin-?1|(?:us-?)?ascii|iso-8859-\\d+|windows-\\d+|cp\\d+|shift[_-]?jis|euc-jp'
+const technical = 'password_(?:bcrypt|argon2id?|default)|oauth\\d?|md5|sha-?\\d+|bcrypt(?:\\(\\d+\\))?|scrypt|argon2\\w*|pbkdf2|base64(?:url)?|hex|binary|utf-?(?:8|16|32)(?:mb[34])?(?:[-_]?\\w+)?|(?:id_)?(?:ed|x|curve)25519|ed448|secp\\d{3}[kr]1|(?:rsa|aes|ecdsa|hs|rs|es)-?\\d{3,4}(?:-[a-z]{3})?|latin-?1|(?:us-?)?ascii|iso-8859-\\d+|windows-\\d+|cp\\d+|shift[_-]?jis|euc-jp'
 // What stands where a value could stand: nothing, a variable, a type, a rule, or the place where the value is kept.
 const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\S*\*{3}\S*|\.{3}.*|(?:%[sdx@])+|x{3,}|<[^>]*>|\{\{?[^{}]*\}?\}`, String.raw`\$\{?[\w.:-]+\}?|\$[({].*|%\w+%|%\(\w+\)s|\{\d+\}|!(?:ref|sub|getatt|importvalue|join|select|split|findinmap|if|equals|and|or|not|base64|cidr|condition|transform|getazs|length|tojsonstring|vault|reference|include\w*|secret|env(?:_var)?|file|unsafe|binary|str|int|bool|float|null|input)\b.*|ENC\(.*|#\{[^}]*\}#?|__[A-Z][A-Z0-9_]*__`,
   // A call, and what a program has hidden already: [FILTERED], (hidden)
@@ -87,6 +87,9 @@ export const looksMade = value => value.length >= 6 && /^[!-~]+$/.test(value) &&
 // In a log the brackets may stand around the value itself: password=[…]. Elsewhere they hold a name: tokens = [first]
 const bracketed = /^[[(<]\s?[a-z][a-z _-]{2,30}\s?[\])>]$/i
 const caption = /^[A-Z][A-Za-z']*(?:[ ,]+[\w'()+]+){2,}[.!?:]*$/, label = /^(?:(?:current|new|old|your|the|forgot|reset|show|enter)[ _-]?)*(?:passwords?|passwd|pwd|secrets?|credentials?|passphrase|pass|pw)\s?[?:]?$/i
+
+// users.password_hash, X-Api-Key and password.txt tell where the secret lies.
+export const isWhere = value => /^X-[A-Z][\w-]+$|^[\w./\\-]+\.(?:txt|md|ya?ml|json|env|ini|conf|cfg|properties|xml|toml|xlsx?|docx?|csv|pdf|pem|key|crt|cer|pfx|p12|jks|kdbx|php|cs|java|[cm]?[jt]sx?|py|rb|go|sh|ps1)$/i.test(value) || (/^[a-z]\w*\.[a-z]\w*[a-z]$/.test(value) && secrecy(value.split('.')[1]) === 3)
 
 // `loose`: the text holds names and captions as often as values, as in "code" and in translated "captions". In a "log" a password is a password, but a token may be "expired". "data" is JSON: values throughout, with a sentence here and there.
 export function isSecret(level, text, loose) {

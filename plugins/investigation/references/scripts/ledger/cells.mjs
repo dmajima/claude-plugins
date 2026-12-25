@@ -1,5 +1,5 @@
 // What stands in the cells of a table: the name of a column or of a row, and the words that may be values.
-import { aspect, isNoted, isSecret, keyword, looksMade, plainly, secrecy } from './secrets.mjs'
+import { aspect, isNoted, isSecret, isWhere, keyword, looksMade, plainly, secrecy } from './secrets.mjs'
 
 // A longer cell is a text, or one value without a blank.
 const LONG = 300
@@ -67,7 +67,7 @@ export const isData = kept(cell => { if (cell.length > LONG) return true; const 
 // A comma may stand in any sentence and in any program. The cells of a list are plain words, with a note at most.
 export const isPlain = cell => !/[:=()[\]{}<>'";*&]|(?<!^no)\.$|_$/i.test(plainly(cell.trim().replace(/^"(.*)"$/, '$1').replace(/[*※]$/, '')).replace(/(?:\s+\([^()"'`=]*|(?<=[^\x00-\x7f])\([^()"'`=]*|\([^()\x00-\x7f][^()"'`=]*)\)$|(?:\s+|(?<=[^\x00-\x7f]))[[【〔][^[\]【】〔〕"'`=]*[\]】〕]$/, ''))
 // "PASSWORD  NOT NULL" and "password | varchar(255) | …" describe one column. Such a row names no others, even where nothing is left of the rows above it.
-const isTrait = cell => /^(?:(?:not )?null|nullable|(?:n?var)?char(?:acter)?2?(?: varying)?(?:\(.*\))?|(?:big|small|tiny)?int(?:eger)?(?:\(\d+\))?|bool(?:ean)?|string|object|array|timestamp\b.*|(?:number|numeric|decimal)\(.*\)|primary key|unique|pk|fk|必須|任意|不可)$/i.test(clean(cell))
+const isTrait = cell => /^(?:(?:not )?null|nullable|(?:n?var)?char(?:acter)?2?(?: varying)?(?:\(.*\))?|(?:big|small|tiny)?int(?:eger)?(?:\(\d+\))?|bool(?:ean)?|string|object|array|timestamp\b.*|(?:number|numeric|decimal)\(.*\)|primary key|unique|pk|fk|text(?:box|area)?|input|checkbox|radio|select|dropdown|必須|任意|不可)$/i.test(clean(cell))
 export const isDescribed = cells => cells.some(([, cell]) => isTrait(cell))
 // Beside the name of a field one column may hold the value, or name the place that it belongs to. Others tell the type, what it is for, or who changed it when.
 export const isPlace = headed(/(?:値|例|設定)$|^(?:(?:設定|登録|入力|記載)?内容|入力|サンプル|デフォルト|バリュー|values?|default(?: value)?|current|examples?|sample|本番|検証|開発|ステージング|テスト|ローカル|共通|旧|新|現[行在状]?|(?:変更|修正|移行|更新)[前後]|prod(?:uction)?|staging|stg|dev(?:elopment)?|test|local|qa|uat|old|new|before|after|\d{1,3}|[a-z]{2,8}\d{1,3}|.+(?:環境|店|社|用|系|号機|拠点|サーバー?|server|env))$/i)
@@ -130,12 +130,12 @@ const isSaid = value => !looksMade(value) && /[()|]|\\[bBdDsSwWnrt.+*?()[\]{}\/]
 // `isBeside`: the name stands before the value in the same row, and not above it.
 function isValue({ value, name, after, isRemark }, { level, isPass }, loose, { isBeside, isList, isNames }) {
   // "ID: app01" or a date beside the password
-  if (!level || identity.test(name ?? '') || isDate(value) || (isPass && /^(?:\d{1,5}|ok|clean|done|ng|fail(?:ed)?|skipped|blocked|n\/a)$/i.test(value))) return false
+  if (!level || identity.test(name ?? '') || isDate(value) || (isPass && /^(?:\d{1,5}|ok|clean|done|ng|pass(?:ed)?|success|fail(?:ed)?|skipped|blocked|n\/a)$/i.test(value))) return false
   // "userPassword (camel case)" names something. A note in Japanese, a footnote and "(temporary)" say something about a value.
   const isTelling = /^[!-~ ]+$/.test(after) && !/^(?:\[\d{1,2}\]|[\\*]+\d*|\((?:temp(?:orary)?|tmp|initial|default|old|new|exp(?:ires?|iry)?|until|shared|common|current|test|prod(?:uction)?|staging|dev)\b.*\))$/i.test(after)
   const isUnsure = isRemark || !isNoted(after) || (isBeside && (isList || isTelling) && isIdentifier(value)), most = isUnsure ? 1 : level
   // A number below "token" counts them.
-  if ((isNames && /[_-]/.test(value) && secrecy(value) === 3) || (most === 2 && /^\d{1,7}$/.test(value)) || (isBeside && isSaid(value))) return false
+  if (isWhere(value) || (isNames && secrecy(value) === 3) || (most === 2 && /^\d{1,7}$/.test(value)) || (isBeside && isSaid(value))) return false
   return isSecret(most, value, loose)
 }
 // One plain word, as passwords in a row for several places are

@@ -1,6 +1,6 @@
 {
   "name": "investigation",
-  "version": "0.9.57",
+  "version": "0.9.58",
   "description": "仕様・原因・影響範囲・技術の調査と再検証を行い、必要なら引用と確度で裏付ける調査専用プラグイン",
   "license": "MIT",
   "author": {
