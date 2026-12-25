@@ -1,5 +1,5 @@
 // What stands in the cells of a table: the name of a column or of a row, and the words that may be values.
-import { aspect, isEnded, isNoted, isSecret, keyword, looksMade, plainly, secrecy } from './secrets.mjs'
+import { aspect, isNoted, isSecret, keyword, looksMade, plainly, secrecy } from './secrets.mjs'
 
 // A longer cell is a text, or one value without a blank.
 const LONG = 300
@@ -22,7 +22,9 @@ const tags = /<\/?(?:a|b|code|del|div|em|font|i|ins|li|ol|p|s|small|span|strong|
 export const clean = kept(cell => cell.length > LONG ? '' : plainly(cell.replace(/\s*<br\s*\/?>\s*(?=[（(])/gi, ' ').replace(breaks, '/').replace(tags, '').replace(/\*\*|`/g, '')).trim().replace(/^[*_`"'「『〔【<[]+/, '').replace(/[\s*_`"'」』〕>:※†]+$/, '')
   .replace(/^([^【】〔〕[\]]*)[】〕\]]$/, '$1').replace(/\s*[【〔[]([^【】〔〕[\]]*)[】〕\]]?$/, '($1)').replace(/(?<=[^\x00-\x7f])\s+(?=[^\x00-\x7f])/g, ''))
 const withoutNote = name => name.replace(/\s*\([^()]*\)$/, ''), headed = (...patterns) => kept(cell => { const name = withoutNote(clean(cell)); return patterns.some(pattern => pattern.test(name)) })
-export const levelOf = name => /^(?:PWD|pass)$/i.test(withoutNote(name)) ? 3 : name === 'パス' ? 1 : /\b(?:to|must|should|will|can|cannot|not) pass$/i.test(name) ? 0 : secrecy(name)
+// 「パスワードの値」 and "password value" are the password.
+const valued = /(?<=.)(?:の?(?:設定|初期|現在の?)?(?:値|文字列)|\s(?:value|string))$/i
+export const levelOf = given => { const name = given.replace(valued, ''); return /^(?:PWD|pass)$/i.test(withoutNote(name)) ? 3 : name === 'パス' ? 1 : /\b(?:to|must|should|will|can|cannot|not) pass$/i.test(name) ? 0 : secrecy(name) }
 // Whoever logs in, and where: such a word is no secret.
 const identity = /(?:^|[^A-Za-z])(?:id|uid|user|login|account|e?-?mail|url|host)$|(?:user|login)_?(?:name|id)$|(?:ユーザー?|ログイン|アカウント|メール|アドレス|名)$/i
 const between = /\s*(?:[/・&+:,、|]|\bor\b|\band\b|と)\s*/, together = /(?:ログイン|サインイン|アカウント|認証|接続)情報$|(?:basic|digest|ベーシック)\s?認証$|^(?:login|account|access|auth)\s?info(?:rmation)?$|^credentials?$/i
@@ -51,18 +53,18 @@ export const topicsOf = cells => { const isCount = cells.some(([, cell]) => isFa
 // Names that stand above columns everywhere
 const common = /^(?:(?:id|no\.?|#|name|user|login|account|e?-?mail|tel\.?|phone|fax|host|server|port|ur[il]|ip|address|role|type|kind|category|notes?|memo|remarks?|comments?|status|state|region|env(?:ironment)?|stage|db|database|schema|service|site|system|app(?:lication)?|project|group|team|dep(?:artmen)?t|owner|description|purpose|permissions?|scope|use|usage|date|age|amount|bucket)|(?:(?:user|login|account|first|last|full|host|server|db|site|service|system|project|group)[_ ]?)?(?:id|name)|(?:e?-?mail|ip) address|\w+_(?:id|no|at|on|by|name|date|time|type|flg|flag|count))$/i
 const nouns = /(?:ID|番号|No\.?|氏名|名前?|名称|ユーザー?|ログイン|アカウント|メール|アドレス|電話|環境|ホスト|サーバー?|接続先|ポート|権限|ロール|役割|部署|所属|担当者?|用途|備考|メモ|説明|種別|種類|区分|分類|状態|ステータス|日付?|期限|システム|サイト|サービス|管理者|利用者|拠点|店舗|会社|画面|項目|値|内容|設定|DB|コード|URL)$/i
-export const isCommon = headed(common, nouns), isJapanese = cell => /[^\x00-\x7f]/.test(clean(cell)), isColumn = cell => isJapanese(cell) || isCommon(cell)
+export const isCommon = headed(common, nouns), isJapanese = cell => /[^\x00-\x7f]/.test(clean(cell))
 // Names hold no dates, addresses and generated words. "b2b_flg" and "md5sum" are names, although letters and digits are mixed in them. Many capitals among small letters belong to no name.
-export const isData = kept(cell => { if (cell.length > LONG) return true; const text = withoutNote(clean(cell)); return /^\d[\dA-F]*$|^[\d.,:/\s-]*\d[\d.,:/\s-]*$/.test(text) || /@|:\/\//.test(text) || (text.length > 60 && /\W/.test(text)) || /(?:\S+\s+){4}/.test(text) || text.split(/\s+/).some(word => looksMade(word) && !(/^[A-Za-z]+(?:\d{1,3}[A-Za-z]*){0,2}(?:[_-][A-Za-z]*\d{0,3}[A-Za-z]*)*$/.test(word) && word.replace(/\D/g, '').length < 5 && (!/[a-z]/.test(word) || word.replace(/[^A-Z]/g, '').length < 4))) })
+export const isData = kept(cell => { if (cell.length > LONG) return true; const text = withoutNote(clean(cell)); return /^\d[\dA-F]*$|^[\d.,:/\s-]*\d[\d.,:/\s-]*$/.test(text) || /@|:\/\/|(?:\S+\s+){4}/.test(text) || text.split(/\s+/).some(word => looksMade(word) && !(/^[A-Za-z]+(?:\d{1,3}[A-Za-z]*){0,2}(?:[_-][A-Za-z]*\d{0,3}[A-Za-z]*)*$/.test(word) && word.replace(/\D/g, '').length < 5 && (!/[a-z]/.test(word) || word.replace(/[^A-Z]/g, '').length < 4))) })
 // A comma may stand in any sentence and in any program. The cells of a list are plain words, with a note at most.
-export const isPlain = cell => !/[:=()[\]{}<>'";*&]|[_.]$/.test(plainly(cell.trim().replace(/^"(.*)"$/, '$1').replace(/[*※]$/, '')).replace(/(?:\s+\([^()"'`=]*|(?<=[^\x00-\x7f])\([^()"'`=]*|\([^()\x00-\x7f][^()"'`=]*)\)$/, ''))
+export const isPlain = cell => !/[:=()[\]{}<>'";*&]|[_.]$/.test(plainly(cell.trim().replace(/^"(.*)"$/, '$1').replace(/[*※]$/, '')).replace(/(?:\s+\([^()"'`=]*|(?<=[^\x00-\x7f])\([^()"'`=]*|\([^()\x00-\x7f][^()"'`=]*)\)$|(?:\s+|(?<=[^\x00-\x7f]))[[【〔][^[\]【】〔〕"'`=]*[\]】〕]$/, ''))
 // "PASSWORD  NOT NULL" and "password | varchar(255) | …" describe one column. Such a row names no others, even where nothing is left of the rows above it.
-const isTrait = cell => /^(?:(?:not )?null|nullable|(?:n?var)?char(?:acter)?2?(?: varying)?(?:\(.*\))?|(?:big|small|tiny)?int(?:eger)?(?:\(\d+\))?|bool(?:ean)?|timestamp\b.*|(?:number|numeric|decimal)\(.*\)|primary key|unique|pk|fk|必須|任意|不可)$/i.test(clean(cell)), isType = cell => /^(?:text|string|number|float|double|date(?:time2?)?|time|uuid|json|bytes?|[bc]lob)$/i.test(clean(cell))
-export const isDescribed = cells => cells.some(([, cell]) => isTrait(cell)) || (isSecretTopic(topicOf(cells[0]?.[1] ?? '')) && cells.slice(1).some(([, cell]) => isType(cell)))
+const isTrait = cell => /^(?:(?:not )?null|nullable|(?:n?var)?char(?:acter)?2?(?: varying)?(?:\(.*\))?|(?:big|small|tiny)?int(?:eger)?(?:\(\d+\))?|bool(?:ean)?|timestamp\b.*|(?:number|numeric|decimal)\(.*\)|primary key|unique|pk|fk|必須|任意|不可)$/i.test(clean(cell))
+export const isDescribed = cells => cells.some(([, cell]) => isTrait(cell))
 // Beside the name of a field one column may hold the value, or name the place that it belongs to. Others tell the type, what it is for, or who changed it when.
 export const isPlace = headed(/(?:値|例|設定)$|^(?:(?:設定|登録|入力|記載)?内容|入力|サンプル|デフォルト|バリュー|values?|default(?: value)?|current|examples?|sample|本番|検証|開発|ステージング|テスト|ローカル|共通|旧|新|現[行在状]?|(?:変更|修正|移行|更新)[前後]|prod(?:uction)?|staging|stg|dev(?:elopment)?|test|local|qa|uat|old|new|before|after|\d{1,3}|[a-z]{2,8}\d{1,3}|.+(?:環境|店|社|用|系|号機|拠点|サーバー?|server|env))$/i)
 export const isTold = headed(aspect, /^(?:(?:データ)?型|種類|形式|書式|説明|備考|用途|規則|必須|文字数|画面|(?:列|変数|項目|物理|論理)名|in|(?:data ?)?type|format|description|notes?|remarks?|required|nullable|null\??|rules?|length|桁数?)$/i)
-export const isAbout = cell => isTold(cell) || (isCommon(cell) && !isPlace(cell))
+
 // "旧: …" in a column of remarks
 export const isFormer = cell => /(?:旧|新|元|前回|以前|変更[前後]|初期|仮|\b(?:old|new|previous|former|initial))\s*[:：]\s*[!-~]/i.test(cell)
 export const isLabel = headed(/(?:項目|名称?|キー|変数|設定|パラメータ|種別|種類|区分|分類|属性|対象|情報)$|(?:^|[\s_])(?:key|name|param(?:eter)?|setting|variable|field|property|option|item|type|kind)s?$/i)
@@ -77,7 +79,7 @@ function peeled(text) {
     while (to > from && /\s/.test(text[to - 1])) to--
     const pair = pairs.find(([open, close]) => {
       if (to - from <= open.length + close.length || !text.startsWith(open, from) || !text.endsWith(close, to)) return false
-      const inner = text.slice(from + open.length, to - close.length); return !inner.includes(open) && !inner.includes(close)
+      return !text.slice(from + open.length, to - close.length).includes(close)
     })
     if (!pair) return [from, to]
     from += pair[0].length; to -= pair[1].length
@@ -102,7 +104,7 @@ export function* wordsIn(given, isBeside) {
     let isTaken = false
     for (const { 0: run, index } of rest.matchAll(/[!-~]+/g)) {
       const lead = /^[)\]}>,.;:]*/.exec(run)[0].length, bare = run.slice(lead).replace(/[([{<,;:]+$/, ''), [from, to] = peeled(bare), value = bare.slice(from, to)
-      if (isDate(value) || (/^[\x00-\x7f]*$/.test(rest) && !looksMade(value))) continue
+      if (/^[\x00-\x7f]*$/.test(rest) && !looksMade(value)) continue
       // What stands in brackets behind it is a remark.
       const isRemark = isTaken && /[（(【[]/.test(rest.slice(0, index).replace(/（[^（）]*）|\([^()]*\)|【[^【】]*】|\[[^[\]]*\]/g, ''))
       yield { at: at + index + lead + from, value, name, after: rest.slice(index + run.length), isRemark }
@@ -111,29 +113,28 @@ export function* wordsIn(given, isBeside) {
   }
 }
 
-// Beside a name a sentence, a call or a pattern may stand as well, and names of other things.
+// A sentence, a call or a pattern may stand there as well, and names of other things.
 const isSaid = value => !looksMade(value) && /[()|]|\\[bBdDsSwWnrt.+*?()[\]{}\/]|\[.*\]/.test(value), isIdentifier = value => /^[A-Z]{2,8}$|[a-z][A-Z]|^\w+(?:[._]\w+)+$/.test(value)
 // `isBeside`: the name stands before the value in the same row, and not above it.
 function isValue({ value, name, after, isRemark }, { level, isPass }, loose, isBeside, isList) {
-  const own = name ? levelOf(name) : 0
   // "ID: app01" or a date beside the password
   if (!level || identity.test(name ?? '') || isDate(value) || (isPass && /^(?:\d{1,5}|ok|clean|done|ng|fail(?:ed)?|skipped|blocked|n\/a)$/i.test(value))) return false
-  const isUnsure = isRemark || !(isBeside ? isEnded : isNoted)(after) || (isBeside && (isList || after) && isIdentifier(value)), most = isUnsure ? 1 : own || level
+  const isUnsure = isRemark || !isNoted(after) || (isBeside && (isList || after) && isIdentifier(value)), most = isUnsure ? 1 : level
   // "login_password" is the name of a column, and a number below "token" counts them.
-  if ((/[_-]/.test(value) && secrecy(value) === 3 && !looksMade(value)) || (most === 2 && /^\d{1,7}$/.test(value)) || (isBeside && isSaid(value))) return false
+  if ((/[_-]/.test(value) && secrecy(value) === 3) || (most === 2 && /^\d{1,7}$/.test(value)) || isSaid(value)) return false
   return isSecret(most, value, loose)
 }
 // One plain word, as passwords in a row for several places are
 export const isSingle = cell => { const words = [...wordsIn(cell, true)]; return words.length === 1 && isValue(words[0], { level: 3 }, 'code', true, true) }
 // The parts of a cell that speaks of several things: "app / …", "app:…", "app …"
-const signs = [/\s*<br\s*\/?>\s*/gi, /\s+[/／|]\s+/g, /\s*[/／・]\s*/g, /\s*[、，,]\s*/g, /\s*[:：]\s*/g, /\s+/g]
+const signs = [/\s*<br\s*\/?>\s*/gi, /\s+[/／|]\s+/g, /\s*[/／・]\s*/g, /\s*[、，]\s*|,\s+/g, /,/g, /\s*[:：]\s*/g, /\s+/g]
 function partsOf(text, size, isLoose) {
   const lead = text.length - text.trimStart().length, inner = text.trim()
   if (!/:\/\/\S+$/.test(inner)) for (const [k, sign] of signs.entries()) {
     const cuts = [...inner.matchAll(sign)].slice(0, size - 1)
-    // "ID PW" may be one name. Then a blank and a comma may stand inside of the value.
+    // "ID PW" may be one name. Then a comma, a colon and a blank may stand inside of the value.
     // "Apache 認証ファイル" is no pair either.
-    if (!cuts.length || (k > 2 && isLoose) || (k === signs.length - 1 && !/^[!-~]/.test(inner.slice(cuts[0].index).trimStart()))) continue
+    if (!cuts.length || (k > 3 && isLoose) || (k === signs.length - 1 && !/^[!-~]/.test(inner.slice(cuts[0].index).trimStart()))) continue
     const starts = [0, ...cuts.map(cut => cut.index + cut[0].length)], ends = [...cuts.map(cut => cut.index), inner.length]
     return starts.map((at, n) => [lead + at, inner.slice(at, ends[n])])
   }

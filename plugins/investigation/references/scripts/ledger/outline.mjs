@@ -6,7 +6,7 @@ import { digest, hideValues, isEnvFile, settle } from './files.mjs'
 import { HIDDEN, mask } from './mask.mjs'
 
 // Which lines count is a decision of this file. When it changes, this number grows, and digests of the old kind are not compared any more.
-export const READING = 35
+export const READING = 36
 const stamp = READING + ':'
 export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(stamp))
 // Where a block begins like its neighbour, what stands in it tells the two apart. A block without such a neighbour keeps its words in reserve, because one may come: "<name>/<words>,<words>/<numbers of those that count>".
@@ -60,7 +60,7 @@ const guarding = /^["']?(?:path|route|prefix|host|version|scope|\w*guards?|roles
 // What tells one entry of a list from the others
 const identity = /^(?:-\s+)?["']?(?:\w*name|\w*id|\w*key|\w*code|type|kind|namespace|region|stage|host)["']?\s*[:=]\s*\S|^<(?:\w*name|\w*id|\w*key|\w*code|type|kind|region|stage|host)>/i
 // "jobName", "order_id" and "path" name the entry in which they stand, and so do <name>…</name> and name="…".
-const naming = new Set(['name', 'id', 'key', 'code', 'title', 'label', 'path', 'route', 'slug', 'url', 'uri', 'href', 'email']), lastWord = word => word.split(/[_.:-]|(?<=[a-z\d])(?=[A-Z])/).at(-1).toLowerCase(), isNaming = word => naming.has(lastWord(word))
+const naming = new Set(['name', 'id', 'key', 'code', 'title', 'label', 'alert', 'path', 'route', 'slug', 'url', 'uri', 'href', 'email']), lastWord = word => word.split(/[_.:-]|(?<=[a-z\d])(?=[A-Z])/).at(-1).toLowerCase(), isNaming = word => naming.has(lastWord(word))
 // In a file of settings an element is also known by what it speaks of: <PackageReference Include="…">, <bean class="…">
 const speaking = new Set(['include', 'update', 'remove', 'ref', 'for', 'class', 'src', 'type'])
 const isName = text => { const [, field, tag] = /^(?:-\s+)?["']?([\w.:-]+)["']?\s*(?::|=>?)\s*[^\s=]|^<([\w.:-]+)>\s*[^\s<]/.exec(text) ?? []; return isNaming(field ?? tag ?? '') }
@@ -170,7 +170,7 @@ function outline(lines, path) {
       lower.push(!isLevel || !isItem(i) ? open[k] : isItem(near) ? lower[near] : near)
       // The statement before such a step may end with a bracket on a line of its own. It begins further up.
       let prior = near
-      if (isLevel && isStep(i)) while (prior >= 0 && /^(?:[)\]}]+|end)$/.test(bare[prior].trim()) && !isTail(prior) && depth[level[prior]] === depth[i]) prior = level[prior]
+      while (/^(?:[)\]}]+|end)$/.test(bare[prior]?.trim()) && depth[level[prior]] === depth[i]) prior = level[prior]
       openers.push(begun()[i] >= 0 ? begun()[i] : !isLevel ? -1 : isTail(prior) ? openers[prior] : prior)
       begins.push(inside.has(i) ? begins[i - 1] : i)
       // Whatever stands no less deep than this line is out of sight from now on.
@@ -197,7 +197,7 @@ function outline(lines, path) {
       for (const c of bare[i]) if ('([{'.includes(c)) open.push({ c, i }); else if (')]}'.includes(c)) open.pop()
       const last = open.at(-1)
       // "if a &&" and "case 1," go on in the next line, also without a bracket.
-      if ((!last || (last.c === '{' && (at === size || closes()[last.i] >= at))) && !(last ? /\\$/ : /(?:\\|&&|\|\||\b(?:and|or|not|andalso|orelse))$|^\s*(?:case|when)\b.*,$/i).test(bare[i])) return i
+      if ((!last || (last.c === '{' && (at === size || closes()[last.i] >= at))) && !/(?:\\|&&|\|\||\b(?:and|or|not|andalso|orelse))$|^\s*(?:case|when)\b.*,$/i.test(bare[i])) return i
     }
     return from
   }
@@ -252,7 +252,7 @@ function outline(lines, path) {
         if (/^[[({]+$/.test(plain[i]) && /,$/.test(bare[near]?.trim()) && closes()[near] > i) { brace = null; i = above().lower[i] } else { brace ??= i; i = near }
         continue
       }
-      if (first >= 0 && isTurn(i)) heads.push({ from: i, to: i })
+      if (isTurn(i)) heads.push({ from: i, to: i })
       heads.push(first >= 0 ? { from: first, to: isShort(i) ? first : brace ?? i } : { from: i, to: brace ?? headEnd(i, child) })
       child = first >= 0 ? first : i
       i = above().lower[i]
@@ -325,14 +325,12 @@ function outline(lines, path) {
   }
   // One statement, one value or one paragraph may go on over several lines that stand equally deep: behind "\", "|" or "&&", in a long text of YAML or TOML, up to the semicolon of nginx, between two tags of a page.
   // A RewriteCond decides about the rule below it.
-  const isEnded = i => /[;{}]\s*$/.test(bare[i]), isNginx = once(() => kind === 'conf' && bare.some(line => /[^\s;];\s*$/.test(line))), isLine = i => i >= 0 && i < size && plain[i] !== ''
+  const isNginx = once(() => kind === 'conf' && bare.some(line => /[^\s;];\s*$/.test(line)))
   const joins = i => {
-    if (!isLine(i) || !isLine(i + 1)) return false
-    if (scalars().has(i) && scalars().has(i + 1)) return true
-    if (inside.has(i + 1) && settings.has(kind)) return true
-    if (/(?:^|[^\\])\\$/.test(bare[i]) || (/^(?:sh|bash|zsh|ksh|dockerfile|ps1|psm1)$/.test(kind) && /(?:\||&&)$/.test(bare[i].trimEnd())) || (/^(?:bat|cmd)$/.test(kind) && /\^$/.test(bare[i])) || (/^psm?1$/.test(kind) && /`$/.test(lines[i]))) return true
-    if (/^rewritecond\b/i.test(plain[i]) && /^rewrite(?:cond|rule)\b/i.test(plain[i + 1])) return true
-    if (isNginx() && !isEnded(i) && says(i) && says(i + 1)) return true
+    if (!plain[i] || !plain[i + 1]) return false
+    if (scalars().has(i + 1) || inside.has(i + 1)) return true
+    if (/(?:(?:^|[^\\])\\|\||&&|\^)\s*$/.test(bare[i]) || (/^psm?1$/.test(kind) && /`$/.test(lines[i])) || /^rewritecond\b/i.test(plain[i])) return true
+    if (isNginx() && !/[;{}]\s*$/.test(bare[i])) return true
     // A paragraph of a page goes on behind <br>, and in small letters.
     const isWords = k => /^(?:[^<{@%]|<(?:a|b|br|code|em|i|small|span|strong|u)\b)/i.test(plain[k])
     return pages.has(kind) && isPage(i) && isWords(i + 1) && ((isWords(i) && depth[i] === depth[i + 1]) || (/^<(p|li|td|th|dd|dt|blockquote|figcaption)\b[^<>]*>\s*\S/i.test(plain[i]) && !new RegExp(`</${/^<(\w+)/.exec(plain[i])[1]}>`, 'i').test(plain[i])))
@@ -342,9 +340,9 @@ function outline(lines, path) {
     while (at - from < 60 && joins(from - 1)) from--
     while (to - at < 60 && joins(to)) to++
     // The remarks of a script in YAML do nothing.
-    const found = Array.from({ length: to - from + 1 }, (_, k) => from + k).filter(i => i === at || !(scalars().has(i) && plain[i][0] === '#'))
+    const found = Array.from({ length: to - from + 1 }, (_, k) => from + k).filter(i => !(scalars().has(i) && plain[i][0] === '#'))
     // Whoever quotes the name of a list or of a longer text speaks about all of it.
-    if (settings.has(kind) && !markup.has(kind) && (/[:=]\s*(?:[|>][+-]?\d?[+-]?|[[{])?$/.test(bare[at].trimEnd()))) { let end = at + 1; while (end < size && end - at <= 41 && (!plain[end] || depth[end] > depth[at] || (depth[end] === depth[at] && isItem(end) && !isItem(at)))) end++; if (end - at <= 41) for (let i = at + 1; i < end; i++) found.push(i) }
+    if (settings.has(kind) && /[:=]\s*(?:[|>][+-]?\d?[+-]?|[[{])?$/.test(bare[at].trimEnd())) { let end = at + 1; while (end < size && end - at <= 41 && (!plain[end] || depth[end] > depth[at] || (depth[end] === depth[at] && isItem(end) && !isItem(at)))) end++; if (end - at <= 41) for (let i = at + 1; i < end; i++) found.push(i) }
     return found
   }
   // "location / {" of nginx and <Directory …> of Apache are entries: what stands in them belongs together.
@@ -430,9 +428,10 @@ function outline(lines, path) {
     return found
   }
   // Of the settings beside a line, and beside each of its heads, only those count that switch something on or off. Those of the next object stand just as deep and belong to another one.
+  // An entry may begin with its condition: "- when: …". That of the next entry has nothing to do with this one, and a list called "rules" is no condition for what stands in it.
   function switchesOf(nodes, reaches, isMeant = () => true) {
-    const found = []
-    for (const node of nodes) for (const way of [-1, 1]) for (let i = nextSwitch(node, way); i >= 0 && reaches(i); i = nextSwitch(i, way)) if (isMeant(i)) found.push(...below(i))
+    const found = nodes.filter(i => isItem(i) && condition.test(plain[i]) && isMeant(i))
+    for (const node of nodes) for (const way of [-1, 1]) for (let i = nextSwitch(node, way); i >= 0 && reaches(i); i = nextSwitch(i, way)) if (!isItem(i) && !nodes.includes(i) && isMeant(i)) found.push(...below(i))
     return found
   }
   function inList(at, nodes, add, reaches = () => true) {
@@ -469,15 +468,16 @@ function outline(lines, path) {
     let end = from + 1
     while (end < size && (!solid(end) || depth[end] > depth[from])) end++
     while (end > from + 1 && !solid(end - 1)) end--
-    const body = Array.from({ length: end - from }, (_, k) => from + k).filter(says), direct = body.reduce((least, k) => k > from ? Math.min(least, depth[k]) : least, Infinity), isDirect = k => k === from || (depth[k] === direct && !isItem(k))
+    // "jobs": [{  belongs to the list, and not to its first entry.
+    const body = Array.from({ length: end - from }, (_, k) => from + k).filter(i => says(i) && !(i === from && /\[\s*\{$/.test(bare[i].trim()))), direct = body.reduce((least, k) => k > from ? Math.min(least, depth[k]) : least, Infinity), isDirect = k => k === from || (depth[k] === direct && !isItem(k))
     return { from, body, isShort: end - from <= 40, isDirect, named: once(() => namedIn(body, isDirect)) }
   })
   // An entry belongs together. Of the entries around it, and of a whole document of Kubernetes, only what names them.
   function entriesAround(at) {
-    const found = new Set()
+    const found = new Set(), heads = new Set(chainOf(at).map(({ from }) => from))
     for (const [n, { body, isShort, isDirect }] of entriesOf(at).entries()) for (const k of body) if ((!n && isShort) || (isDirect(k) && (!n || identity.test(plain[k])))) found.add(k)
       // An entry may carry the condition of all that it holds, also behind it.
-      else if (isDirect(k) && condition.test(plain[k].replace(/^-\s+/, ''))) below(k).forEach(row => found.add(row))
+      else if (isDirect(k) && !heads.has(k) && condition.test(plain[k].replace(/^-\s+/, ''))) below(k).forEach(row => found.add(row))
     if (!/^ya?ml$/.test(kind)) return found
     for (const i of documents()[at]) found.add(i)
     return found
@@ -636,7 +636,12 @@ function outline(lines, path) {
   // Blocks that begin with the same words, one beside the other: two "ingress {" of one resource, two calls of $.ajax({. What stands in them tells which is which.
   const beginningAt = memo(from => textOf({ from, to: isCall({ from, to: from }) ? from : headEnd(from, size) })), hasTwin = memo(from => [-1, 1].some(way => { for (let i = beside(from, way), n = 0; i >= 0 && n < 50; i = beside(i, way), n++) if (beginningAt(i) === beginningAt(from)) return true; return false }))
   const lastBeside = (from, isIt, goesOn = () => true) => { for (let i = beside(from, -1), n = 0; i >= 0 && n < 20 && goesOn(i); i = beside(i, -1), n++) if (isIt(i)) return i; return -1 }
-  const captionOf = memo(from => lastBeside(from, i => caption.test(plain[i])))
+  // A heading and a caption may have their words on lines of their own.
+  const captionEnd = memo(from => {
+    const tag = /^<(?:dt|legend|summary|th|caption|figcaption|h[1-6])\b/i.exec(plain[from])?.[0].slice(1)
+    for (let i = tagEnd(from, size) + 1; tag && i < size && i < from + 9; i++) { if (plain[i].startsWith('</' + tag)) return i; if (/^<\/?(?!(?:a|b|br|code|em|i|small|span|strong|u)\b)[a-z]/i.test(plain[i])) break }
+    return from
+  }), isCaption = i => caption.test(plain[i]) || captionEnd(i) > i, captionOf = memo(from => lastBeside(from, isCaption)), captionAt = from => textOf({ from, to: captionEnd(from) })
   // What a line belongs to, by its name: the function, the section or the entry of a list. An entry without a name is known by all of its words.
   // Conditions, loops and the looks of a page name nothing. A call that gets a block does only when it is given a name: it("sends the bill", () => {
   function homeOf(at) {
@@ -687,7 +692,7 @@ function outline(lines, path) {
         const { body, named, outer } = blockOf(top)
         say(top)
         const isListed = /^\s*\[\[/.test(lines[top]), known = named()
-        if (!(isListed && names(known))) either(isListed || sections().get(plain[top]) > 1, known.length ? known.filter(i => i !== at) : body.length <= 40 ? body : beginningOf(body))
+        if (!(isListed && names(known))) either(sections().get(plain[top]) > 1, known.length ? known.filter(i => i !== at) : body.length <= 40 ? body : beginningOf(body))
         // [jobs.mail] below [[jobs]] belongs to the last one of these.
         if (outer >= 0) names(blockOf(outer).named())
       }
@@ -696,9 +701,9 @@ function outline(lines, path) {
     } else {
       // What a page is called, and the words beside its fields, say nothing about its program. A caption names what comes behind it, and not the next caption.
       const heads = chainOf(at), isRun = served.has(at) || (pages.has(kind) && heads.some(isRoutine)), nodes = isTagged && !isRun ? [begin(at), ...heads.map(head => head.from)] : []
-      const captions = [...nodes.slice(caption.test(plain[nodes[0]] ?? '') ? 1 : 0).map(captionOf).filter(i => i >= 0 && !isTitleOfAll(i)), ...nodes.slice(1).filter(from => /^<label\b/i.test(plain[from])).flatMap(from => entryAt(from).body.filter(i => !/^[<{@]/.test(plain[i])))]
+      const captions = [...nodes.slice(isCaption(nodes[0]) ? 1 : 0).map(captionOf).filter(i => i >= 0 && !isTitleOfAll(i)), ...nodes.slice(1).filter(from => /^<label\b/i.test(plain[from])).flatMap(from => entryAt(from).body.filter(i => !/^[<{@]/.test(plain[i])))]
       let isTwin = false
-      names(captions)
+      told.push(...captions.filter(i => i !== at).map(captionAt))
       const literal = literalsOf(heads, begin(at)), holds = head => literal.has(head) || isCall(head) || /[[{(,]\s*\{$/.test(textOf(head)), outer = heads.find(head => !holds(head)), own = []
       for (const head of heads) {
         const text = textOf(head), isTag = /^<[\w:.-]/.test(text), name = isTag ? nameOfTag(head.from) : ''
@@ -726,7 +731,7 @@ function outline(lines, path) {
       if (/^(?:vb|bas|vbs|cls)$/.test(kind) && !heads.length) { const top = routinesInBasic()[at]; if (top >= 0 && !/^end\b/i.test(plain[top])) told.push(nameIn(plain[top])) }
       // On a page the last heading, in a Dockerfile the stage, and in a batch file the label
       const title = isRun ? -1 : titled()[at]
-      if (title >= 0) told.push(kind === 'dockerfile' ? stageOf(plain[title]) : wordsOf(code()[title]))
+      if (title >= 0) told.push(kind === 'dockerfile' ? stageOf(plain[title]) : captionAt(title))
       // The brace below "jobs = new List<Job>", below a method or a condition opens that, and no entry.
       const isOpened = from => heads.some(head => head.from < from && from <= head.to && !/[[({]$/.test(bare[head.from].trimEnd()) && (own.includes(head) || !holds(head)))
       if (heads.some(holds)) inEntries(entriesOf(at).filter(({ from }) => !isOpened(from)), from => !outer || from > outer.to)
@@ -740,23 +745,23 @@ function outline(lines, path) {
   const bolds = once(() => lastAbove(i => /^(?:\*\*[^*]+\*\*|__[^_]+__)\s*[:：]?$/.test(plain[i]))), tops = once(() => lastAbove(i => /^\s*\[.+\]/.test(lines[i]), true))
   const folds = once(() => lastAbove(i => /^(?:<details\b[^>]*>\s*)?<summary\b|^<\/details>/i.test(plain[i]))), routinesInBasic = once(() => lastAbove(i => /^(?:(?:public|private|friend|static|shared)\s+)*(?:sub|function|property\s+\w+)\s+\w|^end\s+(?:sub|function|property)\b/i.test(plain[i])))
   // A heading holds up to the next one. The only <h1> is the title of the whole page and says nothing about one of its parts, and neither does a heading in a section that has ended.
-  const rankOf = i => pages.has(kind) && !served.has(i) ? Number(/<h([1-6])\b/i.exec(lines[i])?.[1] ?? 0) : 0, isSole = once(() => lines.filter((_, i) => rankOf(i) === 1).length === 1), isTitleOfAll = i => rankOf(i) === 1 && isSole()
+  const rankOf = i => served.has(i) ? 0 : Number(/<h([1-6])\b/i.exec(lines[i])?.[1]), isSole = once(() => lines.filter((_, i) => rankOf(i) === 1).length === 1), isTitleOfAll = i => rankOf(i) === 1 && isSole()
   const titled = once(() => {
     if (!pages.has(kind)) { const isIt = i => kind === 'dockerfile' ? /^\s*from\s/i.test(lines[i]) : /^(?:bat|cmd)$/.test(kind) && /^:[A-Za-z]/.test(plain[i]); return lastAbove(isIt).map((title, i) => isIt(i) ? -1 : title) }
     const found = []
     let title = -1
     for (let i = 0; i < size; i++) {
       // The element around the heading has ended, and it held more than the heading.
-      if (title >= 0 && solid(i) && depth[i] <= (depth[above().lower[title]] ?? -1) && isFilled(title)) title = -1
+      if (solid(i) && depth[i] <= depth[above().lower[title]] && isFilled(title)) title = -1
       const own = rankOf(i)
       found.push(own ? -1 : title)
       if (own) title = isTitleOfAll(i) ? -1 : i
     }
     return found
   })
-  const isFilled = memo(title => { let count = 0; for (let i = title + 1; i < size && (!solid(i) || depth[i] >= depth[title]); i++) if (says(i) && !plain[i].startsWith('</')) count++; return count > 0 })
+  const isFilled = memo(title => { let count = 0; for (let i = captionEnd(title) + 1; i < size && (!solid(i) || depth[i] >= depth[title]); i++) if (says(i) && !plain[i].startsWith('</')) count++; return count > 0 })
   // "FROM node:20 AS build" begins the stage "build". Another version of the image is no other stage.
-  const stageOf = line => /\sas\s+(\S+)/i.exec(line)?.[1] ?? /^from\s+(?:--\S+\s+)*([^\s:@]+(?::\d+\/[^\s:@]+)?)/i.exec(line)?.[1] ?? line
+  const stageOf = line => /\sas\s+(\S+)/i.exec(line)?.[1] ?? /^from\s+(?:--\S+\s+)*([^\s:@]+(?::\d+\/[^\s:@]+)?)/i.exec(line)?.[1]
   // How often each heading of a section stands in the file
   const sections = once(() => { const found = new Map(); for (const line of plain) if (line[0] === '[') found.set(line, (found.get(line) ?? 0) + 1); return found })
   const blockOf = memo(top => {
@@ -851,8 +856,8 @@ function outline(lines, path) {
       // The line itself may be the "else".
       for (const before of branches({ from: begin(at) })) rows.push(textOf(before))
       // In settings a condition stands beside what it decides about.
-      if (settings.has(kind)) { const [top, end] = reachOf(at); for (const i of switchesOf([begin(at), ...chainOf(at).map(head => head.from)], i => i > top && i < end, i => deciding[isYaml ? 'yaml' : 'other'].test(plain[i]))) if (i !== at) rows.push(squeeze(code()[i])) }
-      for (let i = at - 1; /^rewriterule\b/i.test(plain[at]) && /^rewritecond\b/i.test(plain[i] ?? ''); i--) rows.push(squeeze(code()[i]))
+      if (settings.has(kind)) { const [top, end] = reachOf(at); for (const i of switchesOf([begin(at), ...chainOf(at).map(head => head.from)], i => i > top && i < end, i => deciding[isYaml ? 'yaml' : 'other'].test(plain[i]))) rows.push(squeeze(code()[i])) }
+      for (let i = at - 1; /^rewritecond\b/i.test(plain[i]); i--) rows.push(squeeze(code()[i]))
       for (const block of holding(at)) rows.push(...block.map(i => squeeze(code()[i])))
       return sealed(rows.join('\n'))
     }

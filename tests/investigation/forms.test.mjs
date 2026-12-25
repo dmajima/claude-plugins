@@ -52,6 +52,18 @@ test('the names stand below a command, a title or another table, and above the f
   hides('inputs/a.txt', '---------------------\n|   GetParameters   |\n+-------------------+\n||   Parameters    ||\n|+----+----+-----+|\n|| Name | Type | Value ||\n|+----+----+-----+|\n|| /shop/db/password | SecureString | @ ||\n|+----+----+-----+|\n', given)
   hides('docs/a.md', '| 検証環境 | | |\n|---|---|---|\n| ID | パスワード | 備考 |\n| app | @ | |\n| web | @ | 仮 |\n'); hides('docs/a.md', '| 検証環境 |\n|---|\n| ID | パスワード | 備考 |\n| app | @ | |\n'); hides('docs/a.md', '| | |\n|---|---|\n| ID | パスワード |\n| app | @ |\n'); hides('docs/a.md', '| 環境 | ログイン情報 | ログイン情報 |\n|---|---|---|\n| 環境 | ID | パスワード |\n| 検証 | app | @ |\n')
   hides('inputs/a.txt', '環境\tログイン情報\t\n\tID\tパスワード\n検証\tapp\t@\n', given); hides('inputs/a.txt', 'システム名\t会員サイト\t\n環境\t検証\t\nID\tパスワード\t備考\napp\t@\t共通\n', given); hides('data/a.tsv', 'システム名\t会員サイト\t\nID\tパスワード\t備考\napp\t@\t共通\n')
+  // The name above a blank cell holds, in a table and in a list. A blank first cell is no command, and what stands above the names is one.
+  hides('docs/a.md', '| 環境 | DB | | APIキー |\n|---|---|---|---|\n| | ID | パスワード | |\n| 検証 | app | none | @ |\n', {}, [MADE]); hides('inputs/a.txt', '環境\tDB\t\tAPIキー\n\tID\tパスワード\t\n検証\tapp\tnone\t@\n', given, [MADE]); hides('docs/a.md', '| 環境 | 接続先 | 認証 |\n|---|---|---|\n| | ID | パスワード |\n| 検証 | app | @ |\n')
+  hides('inputs/a.txt', ` id | login | ${P}\n----+-------+-------\n    | app | @\n`, given); hides('inputs/a.txt', `$ mysql -t shop -e 'select shop_cd, ${P} from users' | head\n+---------+------+\n| shop_cd | ${P} |\n+---------+------+\n| A1 | @ |\n+---------+------+\n`, given); hides('inputs/a.txt', `$ cat users.txt | head\n|店番|${P}|\n|1|@|\n`, given); leaves('inputs/a.txt', `$ show ${P} | head\n id | name\n----+------\n 1 | bob\n`, given)
+  // A row of the table before does not hold for the next one, and a list of a page or a program is none.
+  leaves('inputs/a.txt', '項目,設定値,備考\nホスト,db1,x\nビルド,' + ['8f3a91c2', '7b4d4e8a'].join('') + ',y,z\n', given)
+  leaves('docs/a.md', '説明\n\n```html\nNAME   PASSWORD\nbob    62787528\n```\n')
+  // "password,…" beside "host,…" is a pair of a list. In a sentence a comma parts something else.
+  hides('inputs/a.txt', 'host,db1\npassword,@\n', given, [WORD, DIGITS]); hides('inputs/a.txt', 'password,@\nhost,db1\n', given, [WORD, DIGITS])
+  leaves('inputs/a.txt', 'name,address\npassword,email\n', given); leaves('inputs/a.txt', 'The user name, a host,\npassword, or nothing. Once Git has acquired both a username and a\npassword, it runs.\n', given); leaves('inputs/a.txt', 'password,sunflower\n', given)
+  // Names of one's own stand below a title, behind a blank line, and above a second line
+  hides('docs/a.md', '| 環境 | 接続 | |\n|---|---|---|\n| お店 | ID | パスワード |\n| A | app | @ |\n'); hides('docs/a.md', '| 項目 | 値 |\n|---|---|\n| a | b |\n\n| お店 | パスワード |\n| 1号店 | @ |\n'); hides('docs/a.md', '| 項目 | 内容 |\n|---|---|\n| URL | x |\n| お店 | パスワード |\n|---|---|\n| A | @ |\n'); hides('a.html', '<table><tr><th colspan="2">検証環境</th></tr><tr><td>お店</td><td>パスワード</td></tr><tr><td>A</td><td>@</td></tr></table>')
+  hides('inputs/a.txt', 'お店     PASSWORD\nA店     @\n', given, [MADE, WORD]); hides('docs/a.md', '```\nSHOP     PASSWORD\nakiba    @\n```\n', {}, [MADE, WORD]); hides('a.html', '<tr><th>ID</th><th>パスワード</th></tr>\n<tr><td>app</td><td>@</td></tr>\n')
   // Another table right below the first one: with a line of its own, or by its names alone
   hides('docs/a.md', '| 項目 | 内容 |\n|---|---|\n| URL | https://stg.example.com/ |\n| ID | パスワード |\n|---|---|\n| app | @ |\n'); for (const [path, options] of [['inputs/a.txt', given], ['a.tsv', {}]]) hides(path, 'サーバー名\tIP\t用途\nweb01\t192.168.1.10\tWeb\nユーザー\tパスワード\t用途\nroot\t@\t管理\n', options)
   hides('data/a.csv', `server,ip,use\nweb01,192.168.1.10,web\nuser,${P},use\nroot,@,admin\n`); hides('docs/a.md', '| サーバー | IP | 用途 |\n|---|---|---|\n| web01 | 192.168.1.10 | Web |\n| **ユーザー** | **パスワード** | **用途** |\n| root | @ | 管理 |\n')
@@ -62,6 +74,10 @@ test('without any sign for the names, a row that can hold nothing else names the
   for (const [path, options] of [['docs/a.md', {}], ['inputs/a.txt', given]]) { hides(path, '|ID|パスワード|\n|app|@|\n', options); hides(path, '|環境|ID|パスワード|\n|検証|app|@|\n|本番|web|@|\n', options); hides(path, '|パスワード|ID|\n|@|app|\n', options); hides(path, '|_. ID |_. パスワード |\n| app | @ |\n', options); hides(path, '|~ID|~パスワード|\n|app|>. @|\n'.replace('>. ', ''), options) }
   for (const above of ['$ list-users', '利用者の一覧です。', '[users]', 'a, b', '2026-12-25  10:00:00']) hides('inputs/a.txt', `${above}\nNAME   PASSWORD\nbob    @\neve    @\n`, given)
   hides('inputs/a.txt', '$ kubectl get users\nNAME   LOGIN   PASSWORD   AGE\nbob    app   @   3d\n', given)
+  hides('docs/a.md', '|ID|決済手段|PW|\n|app|カード|@|\n'); hides('docs/a.md', '|お店|パスワード|\n|A店|password|\n|B店|@|\n'); hides('docs/a.md', `|ID|${P}|\n|admin|${P}|\n|web|@|\n`); hides('docs/a.md', '|用途|備考|\n|パスワード|@|\n')
+  // The first of two names is rather the name of the second one, and nothing stands beside a name alone.
+  assert.equal(mask('|パスワード|system|\n|備考|x|\n', { path: 'docs/a.md' }), '|パスワード|****|\n|備考|x|\n'); leaves('docs/a.md', '| パスワード | |\n| nginx | on |\n'); leaves('docs/a.md', '|field|\n|password|\n|nickname|\n')
+  leaves('docs/a.md', '| field | password |\n| field | email |\n| field | nickname |\n'); leaves('docs/a.md', '| entity | field |\n|---|---|\n| user | name |\n| user | password |\n| user | email |\n| user | nickname |\n')
   // Rows about one thing each, results, and one name in two languages name no columns.
   leaves('docs/a.md', '| password | パスワード |\n| email | メール |\n| nickname | あだ名 |\n'); leaves('docs/a.md', '| 列 | 名前 |\n|---|---|\n| id | ID |\n| password | パスワード |\n| role | 権限 |\n| plan | sunflower |\n'); leaves('docs/a.md', '| 画面 | 日本語 | 英語 |\n|---|---|---|\n| login | パスワード | password |\n| login | 送信 | submit |\n')
   leaves('docs/a.md', '| 条件 | 判定 |\n|---|---|\n| 閾値以下 | `pass`（値を記録する） |\n| 計測不能 | `blocked` + reason（時間切れ） |\n'); leaves('inputs/README.txt', '├── auth/\n│   ├── login.sh   # 入口（環境変数 PB_EMAIL/PB_PASSWORD）\n│   └── urlkey.py  # urlKey ⇔ UUID（検証）\n', given)
@@ -70,18 +86,25 @@ test('without any sign for the names, a row that can hold nothing else names the
 test('names and values may stand by turns in one row', () => {
   for (const [path, options] of [['docs/a.md', {}], ['inputs/a.md', given]]) { hides(path, '| | | | |\n|---|---|---|---|\n| ID | app01 | パスワード | @ |\n| URL | https://stg.example.com/ | 備考 | |\n', options); hides(path, '| ID | app01 | パスワード | @ |\n|---|---|---|---|\n| URL | https://stg.example.com/ | 備考 | |\n', options) }
   hides('inputs/a.txt', 'ID\tapp01\tパスワード\t@\n', given); hides('data/a.csv', 'ID,app01,パスワード,@\nURL,https://stg.example.com/,備考,\n'); hides('a.html', '<table><tr><th>ID</th><td>app01</td><th>パスワード</th><td>@</td></tr></table>'); hides('a.html', '<table><tr><th>パスワード</th><td>@</td><th>権限</th><td>admin</td></tr></table>')
+  hides('a.html', '<table><tr><th>パスワード</th><td>@</td><th>利用開始</th><td>monday</td></tr></table>'); hides('inputs/a.txt', '||ID|app01||PW|@|\n', given); hides('docs/a.md', '| | | | |\n|---|---|---|---|\n| ID | | PW | @ |\n'); hides('docs/a.md', '| | | | |\n|---|---|---|---|\n| ID | app01 | パスワード | @ |\n| 店 | 1 | 予備 | 2 |\n')
+  // A heading may look like that as well, as long as the rows below it do not.
+  hides('docs/a.md', `| ID | method | ${P} | policy |\n|---|---|---|---|\n| app | form | @ | strong |\n`)
   leaves('inputs/a.md', '- When a text holds a credential, key, token, or\n  a password, hide it.\n', given); leaves('docs/a.md', '| 項目 | 値 | 項目 | 値 |\n|---|---|---|---|\n| パスワード | none | ホスト | db1.example.com |\n')
 })
 
 test('PASS above a column or before a value is a password, unless the table tells the results of tests', () => {
   for (const text of ['| 項目 | 値 |\n|---|---|\n| ID | test |\n| PASS | @ |\n', '| 項目 | 内容 |\n|---|---|\n| ID | app01 |\n| PASS | @ |\n| 疎通確認 | OK |\n', '| No | ID | PASS | 期待値 | 結果 |\n|---|---|---|---|---|\n| 1 | test01 | @ | ログインできる | OK |\n', '| ID | pass | 件数 |\n|---|---|---|\n| test01 | @ | 3 |\n', '| test | user | pass |\n|---|---|---|\n| T01 | app01 | @ |\n', '| ID | pass | error |\n|---|---|---|\n| test01 | @ | なし |\n']) { hides('docs/a.md', text); hides('inputs/a.md', text, given) }
   hides('data/a.csv', 'No,ID,PASS,結果\n1,test01,@,OK\n2,test02,@,NG\n'); hides('inputs/a.txt', 'No\tID\tPASS\t結果\n1\ttest01\t@\tOK\n2\ttest02\t@\tNG\n', given); hides('docs/a.md', '| 環境 | 項目 | 値 |\n|---|---|---|\n| 検証 | ID | app |\n| 検証 | PASS | @ |\n| 本番 | ID | web |\n| 本番 | PASS | @ |\n')
+  hides('docs/a.md', '| 項目 | 値 |\n|---|---|\n| パスワード | @ |\n| NG | なし |\n'); hides('inputs/a.txt', 'ID\tapp\t共通\nPASS\t@\t共通\n', given, [MADE]); leaves('docs/a.md', '| case | pass | fail |\n|---|---|---|\n| login | chrome | safari |\n')
   leaves('docs/a.md', '| case | pass |\n|---|---|\n| login | ok |\n| logout | clean |\n'); leaves('docs/a.md', '| suite | pass | total |\n|---|---|---|\n| unit | 12045 | 12050 |\n'); leaves('docs/a.md', '| テスト | 結果 | 担当 |\n|---|---|---|\n| login | PASS | yamada |\n'); leaves('docs/a.md', '| PASS | login_test |\n| PASS | logout_test |\n')
 })
 
 test('the column that holds the value is known by its name, or because nothing else can hold it', () => {
   for (const heads of ['項目 | 現在', '項目 | 現状', '項目 | 修正後', '項目 | 現在の設定', '項目 | 登録内容', '項目 | バリュー', '項目 | 東京']) hides('docs/a.md', `| ${heads} | 備考 |\n|---|---|---|\n| ユーザー | app | 共通 |\n| パスワード | @ | 毎月変更 |\n`)
   hides('docs/a.md', '| No. | 項目 | 設定 | 備考 |\n|---|---|---|---|\n| 1 | パスワード | @ | |\n'); hides('docs/a.md', '| 項目 | 管理者 | 一般 |\n|---|---|---|\n| ID | app | web |\n| パスワード | @ | @ |\n'); hides('docs/a.md', '| 環境 | 種別 | 文字列 |\n|---|---|---|\n| 検証 | パスワード | @ |\n'); hides('docs/a.md', '| 項目 | 東京 | 担当 |\n|---|---|---|\n| パスワード | @ | 山田 |\n')
+  // Without names above them the cells themselves tell, for a password. A blank cell belongs to a table, and not to a list in a program.
+  hides('docs/a.md', '| 検証 | パスワード | @ |\n| 検証 | ホスト | db1 |\n'); hides('docs/a.md', '| 項目 | 東京 | 大阪 | 福岡 |\n|---|---|---|---|\n| パスワード | @ | | @ |\n'); leaves('inputs/a.py', '     "splituser",\n     "splitpasswd", "splitport", "splitquery", "splittag",\n     "splittype", "splitvalue", ]\n', given); leaves('inputs/a.py', '     "urlencode", "splitattr", "splithost", "splitnport",\n     "splitpasswd", "splitport", "splitquery", "splittag",\n     "splittype", "splituser", "splitvalue", ]),\n', given)
+  leaves('docs/a.md', '| 接続情報 | 値 |\n|---|---|\n| 決済 | sunflower |\n'); hides('docs/a.md', '| パスワード | 値 |\n|---|---|\n| | @ |\n')
   // A column of remarks counts where the value stands nowhere else, or where the remark says so.
   hides('docs/a.md', '| 項目 | 値 | 備考 |\n|---|---|---|\n| パスワード | 変更済み | 旧: @ |\n'); hides('docs/a.md', '| 項目 | 値 | 備考 |\n|---|---|---|\n| パスワード | none | 旧：@ |\n'); hides('docs/a.md', '| 項目 | 状態 | 備考 |\n|---|---|---|\n| パスワード | 発行済み | @ |\n', {}, [MADE]); hides('docs/a.md', '| 項目 | 説明 |\n|---|---|\n| パスワード | @ |\n', {}, [MADE])
   leaves('docs/a.md', '| サービス | 認証方式 | ホスト |\n|---|---|---|\n| 決済 | パスワード | pay.example.com |\n'); hides('inputs/a.txt', '環境\tID\tパスワード\t備考\n検証\tapp\t@\n本番\tweb\t@\t仮\n', given); hides('docs/a.md', '| サービス | APIキー |\n|---|---|\n| 決済 | @ |\n', {}, [MADE, DIGITS])
@@ -97,7 +120,10 @@ test('a cell of a page may reach over several columns and rows, and a printed ta
 })
 
 test('a note in a cell, in front of the value or behind it, does not hide the value from the rules', () => {
-  for (const note of ['毎月変更', '使用中', '期限切れ', '廃止', '山田', '後で変更', '管理者用', '全環境共通', 'ログイン後に変更']) hides('docs/a.md', `| 環境 | パスワード |\n|---|---|\n| 検証 | @ ${note} |\n`)
+  // A weak password, a short number, and one with a bracket in it
+  for (const value of [P + '1', '4821', 'Zk4m(Q8t']) for (const text of ['| ID | パスワード |\n|---|---|\n| app | @ |\n', '| 項目 | 値 |\n|---|---|\n| パスワード | @ |\n']) hides('docs/a.md', text, {}, [value])
+  hides('inputs/a.csv', `id,name,${P}\n1,app,@\n`, given, ['4821']); leaves('docs/a.md', `| 項目 | 列 |\n|---|---|\n| パスワード | login_${P} |\n`)
+  for (const note of ['のはず', 'と同じ', 'を入力', 'かもしれません', '毎月変更', '使用中', '期限切れ', '廃止', '山田', '後で変更', '管理者用', '全環境共通', 'ログイン後に変更']) { hides('docs/a.md', `| 環境 | パスワード |\n|---|---|\n| 検証 | @ ${note} |\n`); hides('docs/a.md', `| 項目 | 値 |\n|---|---|\n| パスワード | @ ${note} |\n`, {}, [MADE, WORD]) }
   for (const told of ['Keycloak で管理', 'Vault を参照', 'LastPass 共有', 'Cognito 連携', 'Keychain に保存', 'Argon ハッシュ']) leaves('docs/a.md', `| 環境 | パスワード |\n|---|---|\n| 検証 | ${told} |\n`)
   for (const cell of ['@ 変更済み', '@ 要変更', '@【初期】', '@（仮）', '旧 @ 新 @', '・@', '@ または @', '{{@}}', '@ [詳細](https://example.com/x)', '[@](https://example.com/x)', '(@)', 'ex) @']) hides('docs/a.md', `| 環境 | パスワード |\n|---|---|\n| 検証 | ${cell} |\n`)
   hides('docs/a.md', '| パスワード | @ 変更済み |\n', {}, [MADE]); hides('docs/a.md', `| ID | ${P} |\n|---|---|\n| app | a\\|@ |\n`.replace('a\\|@', '@')); leaves('docs/a.md', '| 環境 | パスワード |\n|---|---|\n| 検証 | Keycloak で管理 |\n| 本番 | 1Password を見る |\n')
@@ -191,6 +217,24 @@ test('every condition of the rules has a form that needs it', () => {
   hides('inputs/a.md', '<table>\n<tr><th>パスワード</th><td>@<br>@</td></tr>\n</table>', given, [DIGITS])
   hides('docs/a.md', '<table>\n<tr><th>PWD</th><td>@</td></tr>\n</table>', {}, [WORD])
   hides('docs/a.html', '<table>\n<tr><th>パスワード</th><td>@（初回変更）</td></tr>\n</table>', {}, [DIGITS])
+  // Pairs of names and values, and a first row that looks like them
+  hides('inputs/a.txt', '| 担当 | 山田 | PW | @ |\n| 部署 | 営業 | 内線 | 1234 |\n', given); hides('inputs/a.txt', '| ID | 会員 | パスワード | 初回 |\n| app | x | @ | y |\n', given); for (const text of ['| ID | app | PW | @ |\n| URL | x | | |\n', '| URL | x | | |\n| ID | app | PW | @ |\n']) hides('inputs/a.txt', text, given)
+  // The first column names the secret, and another one holds it.
+  for (const name of ['パスワードの値', 'PW値', `${P} value`, 'パスワードの初期値', 'パスワード文字列']) hides('docs/a.md', `| 環境 | ${name} |\n|---|---|\n| 検証 | @ |\n`); hides('docs/a.md', '| パスワード | 設定 |\n|---|---|\n| @ | 本番 |\n'); hides('docs/a.md', '| 接続情報 | 値 | パスワード |\n|---|---|---|\n| ホスト | db1 | @ |\n'); hides('docs/a.md', '| パスワード | 値 | 用途 |\n|---|---|---|\n| 決済 | @ | batch |\n'); hides('docs/a.md', '| 項目 | 現在 | 前回 |\n|---|---|---|\n| パスワード | @ | 旧: @ |\n')
+  // One column alone, usual names without a line below them, a grid, and a title of the whole table
+  hides('docs/a.md', '| DB_PASSWORD=@ |\n| x |\n', {}, [MADE]); hides('docs/a.md', '| パスワード: @ |\n'); hides('docs/a.md', '| パスワード: @ |\n| x |\n'); hides('inputs/a.txt', '| ID | PASS |\n| app | @ |\n', given); hides('inputs/a.txt', '| ID | 担当 | PASS |\n| app |\n| web | x | @ |\n', given)
+  for (const text of ['| 項目 | 値 | 備考 |\n| パスワード | @ | 毎月変更 |\n', '| 項目 | 環境 | 値 |\n| パスワード | staging | @ |\n', '| x | 1 | y |\n| 項目 | 値 | 備考 |\n| パスワード | @ | 毎月変更 |\n']) { hides('inputs/a.txt', text, given); hides('docs/a.md', text) }
+  hides('inputs/a.txt', '+-----+-----+\n| ID | パスワード |\n+-----+-----+\n| app | @ |\n+-----+-----+\n| web | @ |\n+-----+-----+\n', given); hides('docs/a.md', '| 接続先一覧 |\n|---|---|---|\n| 店 | パスワード | 初回 |\n| 東京 | @ | x |\n'); leaves('docs/a.md', '| ID | パスワード |\n|---|---|\n')
+  // Lists: a first pair, a name with a note, rows behind tabs, and rows of another width
+  hides('a.csv', `${P},@\nfoo,bar\n`, {}, [MADE, DIGITS]); hides('inputs/a.txt', `${P},folder\n@,web\n`, given, ['open_sesame']); hides('inputs/a.txt', `id\tname\n1\tapp\n\nid\t${P} [new]\n1\t@\n`, given); hides('inputs/a.txt', `${P}\tid\n@\tapp\nsunflower\n`, given)
+  leaves('inputs/a.txt', `x\nf(id), ${P}, name\nq, sunflower, z\n`, given); leaves('inputs/a.txt', `x,y,z\n${P},sunflower\nport,1,y\n`, given); leaves('inputs/a.txt', `apple,tree\n${P},sunflower\ncherry,tree\n`, given); leaves('inputs/a.txt', `host,db1\n${P},email\n`, given); hides('inputs/a.txt', `host\n${P},@\nport,x\n`, given, [WORD, DIGITS])
+  { const made = ['8f3a91c2', '7b4d4e8a'].join(''); leaves('inputs/a.txt', `x y\nbuild,token-${made}\nz\n`, given); leaves('inputs/a.txt', `id,kind,build\nlogin,FAIL,x\ncart,PASS,${made}\n`, given); leaves('inputs/a.txt', `ID   PW   NOTE\nbuild-${made}   x\n`, given) }
+  // Two parts in one cell, whatever stands between them. Only a comma without a blank may be a part of the value.
+  for (const value of ['app01、@', 'app01, @', 'app01 / @', 'app01<br>@']) hides('inputs/a.md', `| 環境 | URL | ID PW |\n|---|---|---|\n| 検証 | https://stg.example.com/ | ${value} |\n`, given, [CAPS, MADE]); hides('inputs/a.md', '| 環境 | URL | PW/ID |\n|---|---|---|\n| 検証 | https://stg.example.com/ | @<br>@ |\n', given, [CAPS, MADE])
+  hides('inputs/a.md', '| 環境 | URL | ID PW |\n|---|---|---|\n| 検証 | https://stg.example.com/ | @ |\n', given, ['Zk4m,Q8t'])
+  // Columns that say something else beside the name and the value
+  hides('docs/a.md', '| Name | Required | Default | Description |\n|---|---|---|---|\n| ユーザー | yes | app |  |\n| パスワード | yes | @ |  |\n', {}, [MIXED, WORD]); hides('docs/a.md', '| 分類 | 項目 | 値 |\n|---|---|---|\n| DB | ユーザー | app |\n| DB | パスワード | @ |\n'); hides('inputs/a.md', '| 項目 | 1 | 2 |\n|---|---|---|\n| ID | app | app |\n| パスワード | @ | @ |\n', given)
+  leaves('inputs/a.md', '| 条件 | 判定 |\n|---|---|\n| a ≦ b | `pass`（results[] に書く） |\n| a > b | `fail`（results[] に書く） |\n', given)
   // The two names of a column, and the cells below it
   hides('docs/a.md', '| 環境 | 管理画面（ID/PW） |\n|---|---|\n| 検証 | app01 / @ |\n'); hides('docs/a.md', '| 環境 | ログイン情報 |\n|---|---|\n| 検証 | @ |\n', {}, [MADE]); leaves('docs/a.md', '| 環境 | ログイン情報 |\n|---|---|\n| 検証 | wiki / see the page |\n'); leaves('docs/a.md', '| 環境 | ID/PW |\n|---|---|\n| 検証 | https://example.com/wiki |\n'); leaves('docs/a.md', '| `.htpasswd` / `*.htpasswd` | Apache 認証ファイル |\n| `.env` | x |\n')
   hides('docs/a.md', '| 環境 | パスワード |\n|---|---|\n| 検証 | @ 2026/12/01 変更 |\n'); hides('docs/a.md', '| 環境 | パスワード |\n|---|---|\n| 検証 | @（admin） |\n'); leaves('docs/a.md', '| password | userPassword (camel case) |\n'); assert.ok(!mask('| 環境 | パスワード |\n|---|---|\n| 検証 | ' + MADE + ': valid until May |\n', { path: 'docs/a.md' }).includes(MADE))
@@ -224,6 +268,14 @@ test('a sentence gives the value away in every form', () => {
   hides('docs/a.md', '- ID: app/PW: @\n- ID:app/PW:@\n'); hides('docs/a.md', 'The secret is @\n', {}, [MADE]); leaves('docs/a.md', `docs/${P}: Overview of the rules\n`); leaves('docs/a.md', 'パスワードは Keycloak で管理します。\nパスワードは必須です。\nパスワードを必須にしました。\n')
 })
 
+test('what stands in quotation marks ends with them, and a note of the investigation hides as much', () => {
+  for (const name of ['ID/PW', 'ID/管理者PW', 'ID / パスワード', '管理者ID/管理者PW', `user/${P}`]) { hides('docs/a.md', `${name}: \`app\` / \`@\`\n`); hides('docs/a.md', `- ${name}: "app"、"@"\n`, {}, [MADE, WORD]) }
+  hides('docs/a.md', `{'user': 'app', '${P}': '@'}\n`); hides('inputs/db.go', `cfg := Config{User: "app", Password: "@"}\n`, given); hides('docs/a.md', `${P}: "ab\\"cd@"\n`.replace('ab\\"cd', ''), {}, [MADE, WORD])
+  const note = { notes: true }; hides(undefined, '初期PW＝@', note, [MADE]); hides(undefined, '管理者PW: @', note, [MADE, CAPS]); hides(undefined, '初期PW：@ です。', note, [MADE]); hides(undefined, 'PASS: @', note, [MADE]); hides(undefined, 'ID/PW: `app` / `@`', note); leaves(undefined, 'PASS: 542 tests', note)
+  hides('inputs/a.txt', `【${P}】: @\n`, given); hides('inputs/a.txt', '接続先です。\nPW: @ から変更\n', given)
+  hides('docs/a.md', `- ${P}: "@"\n`, {}, ['Qx7m;K2=vR9t']); hides('docs/a.md', `${P}: @ (old); user=app\n`, {}, [MADE]); hides('docs/a.md', `${P}: @;user=app\n`, {}, [MADE]); hides('docs/a.md', `**${P}: "@"**\n`, {}, [MADE, WORD]); hides('inputs/a.txt', '<b>DB_PASSWORD</b>: "@"\n', given)
+})
+
 test('marks around the name, and around the value, change nothing', () => {
   const around = [text => text, text => `\`${text}\``, text => `**${text}**`, text => `「${text}」`, text => `【${text}】`], within = [' @ ', '`@`', ' `@` ', '「@」', '『@』', ' **@** ']
   const sentences = [(name, value) => `${name}は${value}です。`, (name, value) => `${name}を${value}に変更する。`, (name, value) => `${name}が${value}に変わりました。`, (name, value) => `${name}に${value}を設定する。`, (name, value) => `${name}：${value}`]
@@ -234,6 +286,7 @@ test('marks around the name, and around the value, change nothing', () => {
 
 test('the name of a password may be written in many ways, with other signs before its value', () => {
   for (const text of ['【PW】@', '【PW】 @', '【PW】：@', '【パスワード】@', '【初期パスワード】@', '【ID】app01\n【PW】@', '【ID】app01 【PW】@', '[PW] @', '[パスワード] @', '＜パスワード＞@', '≪パスワード≫@', 'P/W：@', 'P/W: @', 'Ｐａｓｓｗｏｒｄ：@', 'ﾊﾟｽﾜｰﾄﾞ：@', 'パスワ－ド：@', 'パスワード；@', 'パスワード…@', 'パスワード……@', 'パスワード・・・@', 'PW…@', 'パスワード → @', '・パスワード ⇒ @']) for (const [path, options] of [['docs/a.md', {}], ['inputs/a.txt', given]]) hides(path, `接続先です。\n\n${text}\n`, options, [MADE, WORD])
+  hides('docs/a.md', '```\n【PW】@\n```\n', {}, [MADE, WORD]); hides('docs/a.md', 'host:db1,password:@\n', {}, [MADE, WORD]); hides('inputs/a.patch', '+  password: @\n+  user: app\n', given, [MADE, WORD]); hides('inputs/Login.test.js', "await page.getByLabel('パスワード').fill('@')", given, [DIGITS]); hides('docs/a.md', `The ${P} is as follows: "@"\n`, {}, ['4821']); hides('inputs/a.md', 'User(id=1, name=app, password=@, role=admin)\n', given, [SIGNS]);
   leaves('docs/a.md', '- [password] refactor\n- [token] refresh\n'); leaves('docs/a.md', '# 秘密鍵 → trigger\n'); leaves('docs/a.md', '[password](https://example.com/rules)\n'); leaves('inputs/a.txt', 'トークン → refreshToken()\n', given)
 })
 
@@ -247,7 +300,7 @@ test('a name and a password side by side are told apart', () => {
   for (const text of ['ID：app01／PASS：@', 'ID:app01,PW:@', 'ID=app01, PASS=@', 'user:app01 pass:@', 'ID：app01，PW：@']) for (const [path, options] of [['docs/a.md', {}], ['inputs/a.txt', given]]) hides(path, text + '\n', options, [MADE, WORD])
   hides('docs/a.md', 'PW:@ ID:app01\n'); hides('docs/a.md', 'Basic認証のIDとパスワードは app と @ です。\n', {}, [MADE, WORD])
   // Whichever of the two it is: at least the password is hidden.
-  for (const text of ['ID/PWは app01/@ です', 'IDとパスワード：app01、@', 'ID/パスワード: app01 @', 'ID&PW：app01 @', 'ID、PW：app01、@', 'ログイン（`admin`/`@`）', 'Basic認証（app/@）', '管理者アカウント `admin` / `@` でログインします。']) for (const [path, options] of [['docs/a.md', {}], ['inputs/a.txt', given]]) assert.ok(!mask(text.replace('@', MADE) + '\n', { path, ...options }).includes(MADE), text)
+  for (const text of ['ID/PWは app01/@ です', 'ID/管理者PW: `app` / `@`', 'IDとパスワード：app01、@', 'ID/パスワード: app01 @', 'ID&PW：app01 @', 'ID、PW：app01、@', 'ログイン（`admin`/`@`）', 'Basic認証（app/@）', '管理者アカウント `admin` / `@` でログインします。']) for (const [path, options] of [['docs/a.md', {}], ['inputs/a.txt', given]]) assert.ok(!mask(text.replace('@', MADE) + '\n', { path, ...options }).includes(MADE), text)
   hides('inputs/a.txt', 'ID app01\nPW @\n', given, [MADE, WORD]); hides('docs/a.md', '■ID app01\n■PW @\n', {}, [MADE, WORD]); leaves('inputs/a.md', '- user name\n- password policy\n', given); leaves('inputs/a.py', 'def login(self, user=None, password=None, usenetrc=True):\n', given); leaves('inputs/a.py', '    username=username,\n    password=password,\n    num_pools=self._pool_connections,\n', given)
   leaves('docs/a.md', '実ユーザー名/パスワードを直書きした**ハードコード**・auth と mock を分ける\n'); leaves('inputs/a.html', '<pre>login &lt;username&gt;\npassword &lt;password&gt;</pre>\n', given)
 })

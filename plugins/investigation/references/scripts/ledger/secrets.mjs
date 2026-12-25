@@ -108,7 +108,7 @@ export const isEnded = rest => /^\s*(?:$|[（）()【】［］\[\]「」『』�
 
 // Below such a name, or behind "：", any note may follow: "… 毎月変更". Particles, and what is done with a password, show that the text goes on about something else. `isSigned`: 「パスワード：… を使用」 still gives the value.
 const isGoingOn = /^\s*(?:[ぁ-ん]|参照|連携|認証|管理(?!者)|格納|保管|保存|共有|経由|(?:利用|使用)(?!中)|ハッシュ|暗号|方式|形式|以[上下内]|文字|桁|権限|画面|必須|任意|不要|不可|生成|自動|発行|取得|入力|送信|受信|対応|同期|準拠|互換|コマンド|ファイル|コンソール|環境変数|キー)/
-export const isNoted = (rest, isSigned) => isEnded(rest) || !isGoingOn.test(rest) || (isSigned && /^\s?(?:を(?:使|ご?利用|入力)|など|で(?:$|[\r\n。、])|の(?:よう|まま|はず|予定)|らしい|かも|と同じ)/.test(rest))
+export const isNoted = (rest, isSigned) => isEnded(rest) || !isGoingOn.test(rest) || /^\s?(?:など|の(?:よう|まま|はず|予定)|らしい|かも|と同じ|を入力)/.test(rest) || (isSigned && /^\s?(?:を(?:使|ご?利用)|で(?:$|[\r\n。、]))/.test(rest))
 
 // Values that are known by their own shape, without any name beside them.
 export const formats = [
