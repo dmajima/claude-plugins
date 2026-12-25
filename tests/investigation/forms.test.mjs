@@ -607,3 +607,42 @@ test('the password of a README and of a comparison stands behind the user, or be
   hides('README.md', 'Default credentials: `admin` / `@`'); hides('README.md', 'The default username/password is `admin`/`@`.'); hides('docs/a.md', 'パスワード - @', {}, [MADE])
   hides('src/A.java', 'if ("@".equals(password)) {'); hides('src/a.php', "if ('@' === $password) {"); leaves('src/a.js', "if ('admin' === user.name) {"); hides('docs/a.md', '【パスワード】 @（旧：@）'); hides('web/a.html', '<p>パスワード：@<br></p>')
 })
+
+// ---- What stands around a value
+test('what encloses a command in a sentence stays, whatever stands behind it', () => {
+  const commands = ['mysql -u app -p@', 'mysql -u app -p@ shop', 'curl https://x.example/a -u app:@', 'openssl enc -aes-256-cbc -k @', 'cmdkey /add:nas2 /user:svc /pass:@', 'net user sato @', 'redis-cli -a @', 'export DB_PASSWORD=@']
+  for (const [open, close] of [['`', '`'], ['<code>', '</code>'], ['「', '」'], ['（', '）'], ['"', '"']]) for (const end of [' を使う', 'を使う', '。', '']) for (const command of commands) hides('docs/a.md', `接続は ${open}${command}${close}${end}`)
+  for (const path of ['a.ps1', 'a.bat', 'src/A.cs']) hides(path, 'cmdkey /add:nas2 /user:svc /pass:@\n')
+  // The last word of these would be a word of the sentence, if nothing enclosed it.
+  for (const [open, close] of [['`', '`'], ['<code>', '</code>'], ['「', '」'], ['（', '）']]) for (const command of ['htpasswd -b .htpasswd sato @', 'net use Z: \\\\nas2\\share @']) hides('docs/a.md', `接続は ${open}${command}${close} を使う`)
+  hides('docs/a.md', '`enable secret @` を設定し、`username admin password 0 @` を足す。'); hides('docs/a.bat', 'net use \\\\nas2\\share @\nnet use Z: \\\\nas2\\share @ /persistent:yes\nnet use Z: \\\\nas2\\share @ & echo ok\n')
+  hides('docs/a.md', 'Then run net use \\\\nas2\\share @ /user:app01'); for (const rest of ['> nul', '>nul 2>&1', '*', '|| exit /b 1', '/delete', '%PW%', '']) leaves('docs/a.bat', `net use Z: \\\\nas2\\share ${rest}\n`); leaves('docs/a.md', 'Then run net use Z: \\\\nas2\\share again.')
+  for (const text of ['Enable secret scanning', 'enable secret scanning', 'Enable password protection', '`enable password rotation` を選ぶ']) leaves('docs/a.md', text)
+  hides('docs/a.md', '```sh\ndb_password=@ psql -h db1 -U app\n```', {}, [MADE, WORD]); hides('docs/a.md', '```\npassword: @\n```', {}, ['my sunflower -x42']); for (const [path, text] of [['config/a.ini', 'password=@\n'], ['config/a.yml', 'DB_PASSWORD: @\n']]) hides(path, text, {}, ['my sunflower -x42'])
+})
+
+test('the name of a setting stays readable when digits stand among its letters', () => {
+  const forms = { 'config/a.yml': name => `${name}: @\n`, '.env': name => `${name}=@\n`, 'config/a.json': name => `{ "k8s_host": "db1", "${name}": "@", "s3_region": "ap1" }`, 'src/a.py': name => `config["${name}"] = "@"`, 'web.config': name => `<add key="${name}" value="@" />`, 'docs/a.md': name => `| 名前 | 値 |\n|---|---|\n| ${name} | @ |\n` }
+  for (const [path, write] of Object.entries(forms)) for (const name of ['neo4j_password', 'k8sPassword', 'fs.s3a.secret.key', 'log4j2.password', 'e2e_password', 'web01a_password', 'NEO4J_PASSWORD']) hides(path, write(name))
+  for (const name of ['b2b_api_key', 'l2tp_psk', 'L2TP_PSK', 'i18n_token']) for (const path of ['config/a.yml', 'config/a.json', 'src/a.py', 'docs/a.md']) hides(path, forms[path](name), {}, [MADE])
+  hides('docs/a.md', '`neo4j_password` に `@` を設定する'); hides('inputs/a.log', '10:01 connect k8s_cluster=prod1 b2b_mode=on user=app password=@', given)
+  // A weak password looks similar, but stands where no name can stand. A token may stand before its owner.
+  hides('src/a.py', 'login(password, "@")', {}, ['adm1n_' + 'pass', 'Adm1n_' + 'Pass', 's3cret_' + 'pass', 'a8F3kQ_' + 'token', 'k8s_' + 'orange', 'b2b_' + 'auth']); hides('config/a.json', '{"tokens": {"@": "sato"}}', {}, [MADE, 'kqxrvt' + 'zwmpbn'])
+})
+
+test('the length of a value, its signs and its name decide together', () => {
+  // Beside a weak name only a value counts that nobody writes by hand. A format, a pattern and the way to an element hold many signs as well.
+  hides('config/a.yml', "session_id: '@'\n", {}, ['aB3' + 'x9Q', 'kQxRvT' + 'zWmPbN', 'T3$kGm&9Xz' + '^4Vq*7Wb(1']); for (const value of ['%Y/%m/%d-%H:%M:%S.%f', '#,##0.00_);[RED](#,##0.00)', 'tr:nth-child(2n+1)>td,#a', 'f(x1)[B]{c}<2>', '$a1+$b2+$c3+$D4+$e5+$f6']) leaves('config/a.yml', `session_id: '${value}'\n`)
+  hides('config/a.yml', 'first_password: @\npost_secret: @\nlast_pwd: @\n'); hides('config/a.yml', 'password_salt: @\n', {}, ['48' + 151]); hides('config/a.yml', 'password: @\n', {}, ['kJ8' + 'mQ(']); leaves('config/a.ini', 'password=dev環境と同じ\n'); leaves('src/a.cs', '// password:;Encrypt=True\n')
+  hides('docs/a.md', 'Log in with secret "@".'); hides('docs/a.md', 'Secret "@"', {}, [MADE, WORD]); hides('inputs/a.txt', 'Error: key "password" not found in secret "@"', {}, ['x7k2m9' + 'qp4w']); leaves('inputs/a.txt', 'Error: key "password" not found in secret "orders-db"')
+  leaves('locales/en.json', '{\n  "hint": "admin / shop01"\n}\n'); hides('inputs/a.txt', 'crypto isakmp key @ address 203.0.113.5\ncrypto isakmp key 6 @ address 203.0.113.5\nsnmp-server community @ RO\n', {}, [MADE, WORD]); hides('docs/a.md', '接続用のパスワード（@）は、毎月変える。', {}, ['hima' + 'wari7'])
+})
+
+test('a table of secrets, a remark and a change are read for what they are', () => {
+  hides('docs/a.md', '| Secret | 保管場所 | パスワード |\n|---|---|---|\n| orders-db | Vault | @ |\n'); hides('docs/a.md', '| 場所 | ユーザー | パス |\n|---|---|---|\n| 本館 | sato | @ |\n'); hides('docs/a.md', '| 利用者 | パスワード | 部署 |\n|---|---|---|\n| sato | @ | 旧: eigyo2 |\n')
+  // A note in brackets belongs to no call, a number below the name is a password, and only a list of commits has numbers above it as well.
+  for (const note of ['(temporary)', '(old)', '(dev)']) { hides('inputs/a.txt', `ID：app01\nPW：@\n`, given, [MADE, WORD, 'himawari' + '_2026', 'sakura' + '.mochi', 'shop' + '.2026', 'getsu' + 'ga', 'reading' + 'glass'].map(value => value + note)); hides('config/a.yml', 'password: @\n', {}, [`himawari_2026${note}`]) }
+  for (const [path, options] of [['docs/a.md', {}], ['inputs/a.txt', given]]) { hides(path, '- 【パスワード】：\n@ (temporary)\n', options, ['12345678', 'abcd1234']); hides(path, 'Basic認証のID/PWは stg/@ です', options, [MADE, 'Asagao' + '#2026']) }
+  hides('inputs/a.txt', '* 9d02c1f chore: the new db password\n@ from now on\n', given, [MADE]); hides('inputs/a.txt', '* 9d02c1f chore: password: @ for all\n', given, [MADE, '3f9c2ab' + '4e1']); leaves('inputs/a.txt', '* 9d02c1f chore: rotate the db password\n* 3f9c2ab fix: order of allocation (#4821)\n', given); leaves('inputs/a.txt', '$ git log --oneline -8 -- src/auth\n9d02c1f fix: lock the account\n', given);   for (const call of ['get_auth_from_url(new_proxies[scheme])', 'unquote(password)', '_splitpasswd(user)', 'random.choice(API_KEYS)', 'self._get_credentials(original_url)', "request.headers.get('X-Name')", 'netrc.authenticators(host)', 'Boolean(FOCUS)']) leaves('inputs/a.log', `    username, password = ${call}`, given)
+  hides('docs/a.md', '接続パスワードを変更します。\n\n\n\n変更前：@\n旧：@\n新：@\n変更後：@\n'); leaves('docs/a.md', 'パスワードの変更は次の環境で行う。\n本番: web01\n検証: web02\n'); leaves('docs/a.md', 'パスワードの入力欄の幅\n旧：w120px\n新：w240px\n')
+})

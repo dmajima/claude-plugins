@@ -177,7 +177,7 @@ function plainNames(text) {
   }).replace(new RegExp(R`(?:${SPOKEN}[ \t\u3000]{0,2}(?:…{1,4}|・{2,6}|[；;]|=>)|(?<![\w.$@-])(?:PW|PASS|password)[ \t\u3000]{0,2}(?:…{1,4}|・{2,6}))(?=[ \t\u3000]{0,4}[!-~「『])`, 'gi'), whole => { const name = whole.replace(/(?:…+|・+|[；;]|=>)$/, ''); return name + ':'.padEnd(whole.length - name.length) })
 }
 // "- password: `…` (production)" gives a value, "password: must hold a digit" does not.
-const sentence = rule(R`(?<![\w.$@-])(?<name>${TWO}[\w.-]{1,200})[*_\x60]{0,3}(?:(?:\s?\([\w ,./-]{1,40}\)|\s?[（(][^（）()\r\n]{0,20}[^\x00-\x7f][^（）()\r\n]{0,20}[）)])[*_\x60]{0,3})?(?<sign>\s*(?:::|[:：=＝])(?:[*_]{1,3}|<\/\w{1,10}>)?\s*)(?:\*{1,2}|_{1,2})?(?<open>[\x60"「『“‘])?(?<value>(?![*&])[!-~]{4,200}?)(?=(?<end>[\x60"」』”’*]|\s*$|\s*[(\[]?[^\x00-\x7f]|\s+[/|(]|\s+(?:id|user(?:name)?|login|mail)\s*[:：=]|\s*(?:\*\/|-->))|\s)`)
+const sentence = rule(R`(?<![\w.$@-])(?<name>${TWO}[\w.-]{1,200})[*_\x60]{0,3}(?:(?:\s?\([\w ,./-]{1,40}\)|\s?[（(][^（）()\r\n]{0,20}[^\x00-\x7f][^（）()\r\n]{0,20}[）)])[*_\x60]{0,3})?(?<sign>\s*(?:::|[:：=＝])(?:[*_]{1,3}|<\/\w{1,10}>)?\s*)(?:\*{1,2}|_{1,2})?(?<open>[\x60"「『“‘])?(?<value>(?![*&])[!-~]{4,200}?)(?=(?<end>[\x60"」』”’*]|<\/\w{1,10}>|\s*$|\s*[(\[]?[^\x00-\x7f]|\s+[/|(]|\s+(?:id|user(?:name)?|login|mail)\s*[:：=]|\s*(?:\*\/|-->))|\s)`)
 // "<b>パスワード</b>は <span>…</span> です": the text without the tags inside of a line, and where each of its signs stood. A "`" stands for the tag of a piece of code.
 const inlined = /<\/?(?:strong|b|span|code|em|font|i|u|a|label)\b[^<>]{0,300}>/gi
 function untagged(text) {
@@ -252,10 +252,16 @@ const firstOf = couple.slice(1, 4).map(one => new RegExp(one, one.flags.replace(
 function isFirst(text, name, from) {
   // The first name of a line stands behind its beginning, so the look back holds that sign as well.
   const start = Math.max(0, name - 50), near = start + Math.max(0, text.slice(start, name).lastIndexOf('\n')), lead = couplesOf.exec(text.slice(near, name))
-  // The couple has to begin with that name. Another one may stand in the next line.
-  return Boolean(lead) && firstOf.some(one => { const found = one.exec(text.slice(near + lead.index, from + 300)); return found?.index === 0 && near + lead.index + found.indices.groups.value[0] > from })
+  // The couple has to begin before that name. Another one may stand in the next line.
+  return Boolean(lead) && firstOf.some(one => { const at = near + lead.index, found = one.exec(text.slice(at, from + 300)); return found !== null && at + found.index <= name && at + found.indices.groups.value[0] > from })
 }
-const enclosed = (text, from, value) => { const mark = closing[text[from - 1]]; return mark ? value.split(new RegExp(String.raw`(?<!\\)${mark}`))[0] : value }
+// A command stands between backticks as a whole, and its last word may be the value: `mysql -u app -p…`
+const untilTick = (text, from, to) => {
+  const at = text.slice(from, to).indexOf('`'); if (at < 0) return to
+  const before = text.slice(Math.max(0, from - 1000), from)
+  return before.slice(before.lastIndexOf('\n') + 1).split('`').length % 2 ? to : from + at
+}
+const enclosed = (text, from, value) => { const mark = closing[text[from - 1]]; return mark ? value.split(new RegExp(String.raw`(?<!\\)${mark}`))[0] : value.slice(0, untilTick(text, from, from + value.length) - from) }
 function endOf(text, from, to, open = text[from - 1]) {
   const mark = closing[open]
   if (mark) {
@@ -263,7 +269,7 @@ function endOf(text, from, to, open = text[from - 1]) {
     while (at < text.length && text[at] !== mark && text[at] !== '\n') at += text[at] === '\\' && !/[」』]/.test(mark) ? 2 : 1
     if (text[at] === mark) return at
   }
-  const end = to + /^(?:(?!<\/?[a-z][\w-]{0,20}\s?\/?>)(?:[^\s"'`,;&|<>()[\]{}\\\x80-\uffff]|[^\s\w\\\x80-\uffff](?![\s,;)\]}>"'`]|$|\w{1,6};|["']?[\w.-]{1,40}(?: [\w.-]{1,40})?["']?\s*[=:])))*/i.exec(text.slice(to, to + 300))[0].length
+  const end = untilTick(text, to, to + /^(?:(?!<\/?[a-z][\w-]{0,20}\s?\/?>)(?:[^\s"'`,;&|<>()[\]{}\\\x80-\uffff]|(?!["'`][^\x00-\x7f])[^\s\w\\\x80-\uffff](?![\s,;)\]}>"'`]|$|\w{1,6};|["']?[\w.-]{1,40}(?: [\w.-]{1,40})?["']?\s*[=:])))*/i.exec(text.slice(to, to + 300))[0].length)
   // The bracket of a note in Japanese stays: 「…(検証)」
   return end > to && /[([{<]/.test(text[end - 1]) ? end - 1 : end
 }
@@ -319,7 +325,8 @@ export function findSpans(whole, { path = '', people = false, known = [], notes 
         // `app` / `…`: what stands in quotation marks ends with them.
         const [from] = indices.groups.value, inner = enclosed(part, from, groups.value).replace(/(?<=.{3})<(?:br|\/\w{1,10})\s*\/?(?:>.*)?$/is, ''), first = (typeof cut === 'function' ? cut(groups.name, part.slice(indices.groups.name?.[1], from)) : cut)?.exec(inner)?.[0] ?? inner, lead = native.exec(first)[0], own = lead.length < first.length ? lead.replace(/\s*[([{<]$/, '') : lead, to = from + (own.trim().length > 3 ? own : first).length, value = closed(part.slice(from, to).trim()), named = indices.groups.name, rest = part.slice(to, to + 20), isPart = !isSaid && /^[\u3000-\u9fff\uff00-\uffef]/.test(rest) && !isNoted(rest, true)
         if (!isSecret(level ?? Math.min(most, (isSaid ? weighSaid : weigh)(groups.name, value), isPart || isToldAbout(part.slice(named[1], from)) ? 1 : 3), value, soft) || isRound(part, named?.[0], groups.name) || placeOf(from) === scoped) continue
-        if (named && /^[0-9a-f]{7,40}$/.test(value) && /\n/.test(part.slice(named[1], from)) && /^[ \t]+\S/.test(rest)) continue
+        // In a list of commits every line begins with a number, the one that speaks of a password as well, and the command stands above it.
+        if (named && /^[0-9a-f]{7,40}$/.test(value) && /\n/.test(part.slice(named[1], from)) && /(?:^|\n)[ \t*|\\/_]*[0-9a-f]{7,40}[ \t][^\n]*$|\bgit[ \t][^\n]*$/.test(part.slice(Math.max(0, named[0] - 300), named[0]))) continue
         // A line of settings holds the value itself, however it looks.
         if (value[0] === '|' || (soft && isWhere(value))) continue
         if (one.isLoose && (isPlace(value) || topic.test(value))) continue
@@ -351,7 +358,7 @@ export function findSpans(whole, { path = '', people = false, known = [], notes 
   for (const [one, level] of login) run([one], text, 0, { level })
   if (!['code', 'data', 'captions'].includes(kind)) run(signedIn, text, 0, { level: 1 })
   // In a program the two stand in quotation marks. A page and a template hold words as well.
-  if (/\s\/\s|／/.test(text) && kind !== 'captions') run([whoever[['code', 'data', 'shell'].includes(kind) && !/\.(?:x?html?|cshtml|razor|vue|jsp|erb|blade\.php)$/i.test(path) ? 1 : 0]], text, 0, { level: 3, soft: 'log' })
+  if (/\s\/\s|／/.test(text)) run([whoever[['code', 'data', 'shell'].includes(kind) && !/\.(?:x?html?|cshtml|razor|vue|jsp|erb|blade\.php)$/i.test(path) ? 1 : 0]], text, 0, { level: 3, soft: 'log' })
 
   const rows = text.split('\n')
   for (const row of rows) starts.push(starts.at(-1) + row.length + 1)
@@ -373,7 +380,7 @@ export function findSpans(whole, { path = '', people = false, known = [], notes 
     if (!people && !notes) run([bearer], part, at, { level: 2 })
     if (people) { run([reported, assigned, option], part, at, { whole: true }); run([encoded], part, at) }
     // In a shell the value ends with the word. A line of settings belongs to it as a whole.
-    else if (open && !notes) { if (kind !== 'shell') run(lines, part, at, { soft: null, cut: fenced ? command : (name, sign) => sign === '=' && /^[A-Z][A-Z\d_]*$/.test(name) ? command : null }); run(plain, part, at, { soft: null }); run([assigned, option], part, at, { soft: null, whole: true, isSaid: kind === 'shell' }); run([ending], part, at, { soft: 'code', whole: true }); if (/(?:\.(?:conf|cnf|cfg|ini|ovpn)|rc)$/i.test(path)) run(spaced, part, at, { soft: null }) }
+    else if (open && !notes) { if (kind !== 'shell') run(lines, part, at, { soft: null, cut: (name, sign) => sign === '=' && (fenced || /^[A-Z][A-Z\d_]*$/.test(name)) ? command : null }); run(plain, part, at, { soft: null }); run([assigned, option], part, at, { soft: null, whole: true, isSaid: kind === 'shell' }); run([ending], part, at, { soft: 'code', whole: true }); if (/(?:\.(?:conf|cnf|cfg|ini|ovpn)|rc)$/i.test(path)) run(spaced, part, at, { soft: null }) }
     // Between the tags of XML and in its comments a line may be a setting or a sentence. One word at its end is no sentence.
     else if (kind === 'markup') run([ending], part, at)
     // The options of PowerShell need no quotation marks either.
@@ -477,7 +484,13 @@ function inTags(text, offset, add, { page, soft }) {
 const token = /(?:(?!["'`<>()[\]{}|,;=:]|&\w+=)[!-~]){6,}(?:={1,2}(?![\w"'`$({[]))?/g
 function made(part, offset, add, isFree = () => true) {
   // The path of a page, its parameters and the name of a file are none.
-  for (const { 0: piece, index } of part.matchAll(token)) { const lead = /^[-+*/\\.@$]*/.exec(piece)[0].length; if (looksMade(piece.slice(lead)) && !/\?|^%2F|^\/[a-z][\w.-]*\//i.test(piece) && !isWhere(piece) && isFree(index)) add(offset + index + lead, piece.slice(lead)) }
+  for (const { 0: piece, index } of part.matchAll(token)) { const lead = /^[-+*/\\.@$]*/.exec(piece)[0].length; if (looksMade(piece.slice(lead)) && !/\?|^%2F|^\/[a-z][\w.-]*\//i.test(piece) && !isWhere(piece) && !isTitled(piece.slice(lead), part.slice(index + piece.length, index + piece.length + 20)) && isFree(index)) add(offset + index + lead, piece.slice(lead)) }
+}
+// The name of a setting may hold digits among its letters: neo4j_password, fs.s3a.secret.key, k8sHost. It stands before its sign. Anywhere else it ends with what it holds, is written in one manner, and only the usual abbreviations hold a digit: "adm1n_pass" is a password.
+const isTitled = (piece, rest) => {
+  const parts = piece.split(/[_.$-]+|(?<=[a-z\d])(?=[A-Z])/).filter(Boolean); if (parts.length < 2 || !parts.some(part => /^[A-Za-z]{3,}$/.test(part))) return false
+  if (/^["'`]?(?:\s*(?:[:=]|=>|\]\s*[:=])|\s+value\s*=)/.test(rest)) return parts.every(part => /^(?:[A-Za-z]{1,12}\d{0,4}|[A-Za-z]{1,5}\d{1,2}[A-Za-z]{1,4}\d?)$/.test(part))
+  return secrecy(piece) > 1 && parts.every(part => /^(?:[a-z]{1,12}\d{0,3}|[a-z]\d{1,2}[a-z]{1,2}|neo4j|log4j2)$/i.test(part)) && /^(?:[^A-Z]+|[^a-z]+|[A-Za-z][a-z\d]*(?:[A-Z][a-z]+)+)$/.test(piece)
 }
 // Functions that turn a value into something else
 const turning = /hash|crypt|encode|decode|md5|sha\d|digest|make|pbkdf2|argon2|password|secure|(?:aws|to|ptr)\.\w{0,20}string/i
@@ -496,7 +509,7 @@ function nearName(row, offset, add, { whole }) {
   const isFree = at => !hasOwnName(row.slice(Math.max(0, at - 80), at))
   if (whole) made(row, offset, add, isFree)
   // A password may hold the signs that part words.
-  else for (const [start, part] of quoted(row)) if (!isFree(start)) continue; else if (/^[^\s=:/]{8,64}$/.test(part) && looksMade(part)) add(offset + start, part); else made(part, offset + start, add, index => isFree(start + index))
+  else for (const [start, part] of quoted(row)) if (!isFree(start)) continue; else if (/^[^\s=:/]{8,64}$/.test(part) && looksMade(part)) { if (!isTitled(part, row.slice(start + part.length, start + part.length + 20))) add(offset + start, part) } else made(part, offset + start, add, index => isFree(start + index))
 }
 // passwords: with a list of values, on this line or on the lines below it
 // Every item of a list counts by itself. One that names something else, as in "- name: …", is no value, and neither is a bare word in a program.

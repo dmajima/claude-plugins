@@ -288,6 +288,17 @@ test('a job that is suspended, a step that waits for somebody, a unit and a pref
   ])
 })
 
+test('a switch in a name with dots decides about the names that begin like it, in every kind of settings', () => {
+  const elastic = (first, second) => rows('cluster.name: shop', 'xpack.security.enabled: true', first, second), two = rows('mail.enabled=true', 'mail.active=true', '«mail.host=smtp1»'), note = rows('mail.enabled=true', '«# the host of mails»', 'mail.host=smtp1')
+  all([
+    ['elasticsearch.yml', elastic('«xpack.security.http.ssl.mode: full»', 'network.host: 0.0.0.0'), 'enabled: true', 'enabled: false', READ, AGAIN], ['elasticsearch.yml', elastic('xpack.security.http.ssl.mode: full', '«network.host: 0.0.0.0»'), 'enabled: true', 'enabled: false', FINE, KEPT], ['php.ini', rows('[opcache]', 'opcache.enable=1', '«opcache.memory=128»'), 'enable=1', 'enable=0', READ, AGAIN],
+    ['application.properties', two, 'mail.enabled=true', 'mail.enabled=false', READ, AGAIN], ['application.properties', two, 'mail.active=true', 'mail.active=false', READ, AGAIN], ['application.properties', note, 'smtp1', 'smtp2', FINE, KEPT],
+    // Only a unit of systemd has such names for its conditions. The next section and the lines above the first one are apart. In a program the line itself tells of it.
+    ['src/a.js', rows('const mail = {', '  enabled: true,', "  «host: 'smtp1',»", '}'), 'enabled: true', 'enabled: false', READ, KEPT],
+    ['app.ini', rows('[mail]', 'ConditionMode=1', '«host=smtp1»'), 'Mode=1', 'Mode=2', FINE, KEPT], ['app.ini', rows('[mail]', '«host=smtp1»', '[db]', 'enabled=1'), 'enabled=1', 'enabled=0', FINE, KEPT], ['app.ini', rows('enabled=1', '[mail]', '«host=smtp1»'), 'enabled=1', 'enabled=0', FINE, KEPT], ['app.ini', rows('[mail]', '«host=smtp1»', 'enabled=1', '[db]', 'host=db1'), 'enabled=1', 'enabled=0', READ, AGAIN]
+  ])
+})
+
 test('a condition of the next entry, and a list that is called like a condition, decide nothing', () => {
   const alerts = rows('groups:', '- name: shop', '  rules:', '  - alert: HighError', '    expr: errors > 1', '    «for: 5m»', '  - alert: SlowApi', '    expr: latency > 2'), steps = rows('steps:', "  - if: ref == 'x'", '    «run: ./a.sh»', "  - if: ref == 'y'", '    run: ./b.sh')
   all([

@@ -6,7 +6,7 @@ import { digest, hideValues, isEnvFile, settle } from './files.mjs'
 import { HIDDEN, mask } from './mask.mjs'
 
 // Which lines count is a decision of this file. When it changes, this number grows, and digests of the old kind are not compared any more.
-export const READING = 46
+export const READING = 47
 const stamp = READING + ':'
 export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(stamp))
 // Where a block begins like its neighbour, what stands in it tells the two apart. A block without such a neighbour keeps its words in reserve, because one may come: "<name>/<words>,<words>/<numbers of those that count>".
@@ -420,11 +420,11 @@ function outline(lines, path) {
     }
     return [top, end]
   }
-  // The conditions of a unit of systemd stand in another section and decide about all of it. In a file of properties "mail.enabled" switches everything that begins with "mail.".
+  // The conditions of a unit of systemd stand in another section and decide about all of it. Where names hold dots, "mail.enabled" switches everything that begins with "mail.".
   const gates = once(() => {
     const units = [], switches = new Map()
     if (/^(?:service|timer|socket|mount|automount|network|netdev)$/.test(kind)) units.push(...all.filter(i => /^(?:condition|assert)\w+\s*=/i.test(plain[i])))
-    if (kind === 'properties') for (const i of all) { const name = /^([\w.-]+)\.(?:enabled?|disabled?|active)\s*[:=]/i.exec(plain[i])?.[1]; if (name) switches.set(name, [...(switches.get(name) ?? []), i]) }
+    for (const i of all) { const name = /^([\w.-]+)\.(?:enabled?|disabled?|active)\s*[:=]/i.exec(plain[i])?.[1]; if (name) switches.set(name, [...(switches.get(name) ?? []), i]) }
     return { units, switches }
   })
   function gatesOf(at) {
