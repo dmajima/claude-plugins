@@ -632,6 +632,7 @@ function outline(lines, path) {
   const seals = new Map(), sealed = text => { if (!seals.has(text)) seals.set(text, text && digest(mask(text, { path })).slice(0, 12)); return seals.get(text) }
   const all = lines.map((_, i) => i)
   return {
+    isAlone: ([from, to]) => [from, to].every(at => [...around(at)].every(i => i >= from && i <= to)),
     unit: (ats, options) => unitOf([...new Set(ats.flatMap(at => [...around(at)]))].sort((a, b) => a - b), options),
     rest: once(() => seal(all, { isWhole: true })), whole: once(() => digest(hidden().join('\n')).slice(0, 12)), isVeiled: once(() => hidden().some((line, i) => line !== lines[i] || (isEnv && line.includes(HIDDEN)))),
     heads(at) {
@@ -666,6 +667,10 @@ export function contextOf(lines, range, path) {
   const file = outlineOf(lines, path)
   return { unit: stamp + file.unit(written(lines, range)), rest: stamp + file.rest(), whole: stamp + file.whole() }
 }
+// Does nothing around these lines belong to them?
+export const isAlone = (lines, range, path) => outlineOf(lines, path).isAlone(written(lines, range))
+// The "[name]" above a line of a file such as INI, whose settings stand no deeper than that
+export const sectionOf = (lines, from, path) => sectioned.has(kindName(path)) ? squeeze(lines.slice(0, from).findLast(line => /^\s*\[.+\]/.test(line)) ?? '') : ''
 // The same with every secret in it. Only for two versions of a file that are compared in memory.
 export const bareUnit = (lines, range, path) => outlineOf(lines, path).unit(written(lines, range), { raw: true })
 export const fileOf = (lines, path) => { const file = outlineOf(lines, path); return { rest: stamp + file.rest(), whole: stamp + file.whole() } }

@@ -1,6 +1,6 @@
 // What one commit changed in one file, and whether that change is still there.
 import { decode, InputError, LIMITS, locate, natureOf, need, readFile, toLines, unify } from './files.mjs'
-import { aroundOf, fileOf, isSetting, isVeiled, NOWHERE, scopeOf } from './outline.mjs'
+import { aroundOf, fileOf, isSetting, isVeiled, NOWHERE, scopeOf, sectionOf } from './outline.mjs'
 import { compare, describe, findLoosely, isAlive, isTelling, linesOf, secretsOf } from './place.mjs'
 
 export function changeOf(repo, commit, path, encoding) {
@@ -100,8 +100,12 @@ export function follow(repo, { commit, path, encoding, lines, signs, numbers, pl
     if (now && after) watch(place)
     // Some removed words are still there right after the commit, for example where it only indented them. They tell nothing.
     const placesIn = bytes => bytes ? findLoosely(read(bytes).lines, block) : []
-    // A setting is known by the names above it. The same words below another name are another setting.
-    if (isSetting(path) && item.scope.split(':')[1]) { const under = bytes => placesIn(bytes).filter(from => scopeOf(read(bytes).lines, from, path) === item.scope).length; return under(now) <= under(after) }
+    // A setting is known by the names above it. The same words below another name are another setting. In JSON the comma behind it only tells whether another one follows.
+    if (isSetting(path) && (item.scope.split(':')[1] || isTelling(item.excerpt) || /^\s*["']?[\w.-]+["']?\s*[:=]/.test(item.excerpt))) {
+      const bare = lines => /\.json\w?$/i.test(path) ? lines.map(line => line.replace(/,\s*$/, '')) : lines, section = sectionOf(all, range[0], path)
+      const under = bytes => bytes ? findLoosely(bare(read(bytes).lines), bare(block)).filter(from => scopeOf(read(bytes).lines, from, path) === item.scope && sectionOf(read(bytes).lines, from, path) === section).length : 0
+      return under(now) <= under(after)
+    }
     return alive(after) || !(alive(now) || (isTelling(item.excerpt) && placesIn(now).length > placesIn(after).length))
   })
   // The line in question tells more than the rest of the change around it.

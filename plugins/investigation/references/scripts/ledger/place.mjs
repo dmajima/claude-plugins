@@ -2,7 +2,7 @@
 import { partsOf, strip } from './comments.mjs'
 import { contentOf, decode, hideValues, InputError, isEnvFile, natureOf, unify } from './files.mjs'
 import { HIDDEN, hiddenParts, mask, recall, recallPart } from './mask.mjs'
-import { bareUnit, contextOf, isComparable, isVeiled, letters, scopeOf, squeeze } from './outline.mjs'
+import { bareUnit, contextOf, isAlone, isComparable, isVeiled, letters, scopeOf, squeeze } from './outline.mjs'
 
 // Braces and blank lines say nothing about a place.
 export const isTelling = text => letters(text) >= 12
@@ -158,7 +158,7 @@ export function compare(item, path, bytes, old, memory) {
 function follow(found, item, path, now, then) {
   const isOnly = item.copies === 1
   if (!(then || isOnly) || !isComparable(item.scope, item.unit)) return null
-  const block = item.excerpt.split('\n'), second = block.findIndex((line, i) => i > firstWritten(block, [1, block.length]) - 1 && line.trim()), isHeld = from => /:./.test(item.scope) || (second > 0 && scopeOf(now, from + second, path) !== item.scope), isThere = (lines, from) => { const range = [from, from + block.length - 1]; return scopeOf(lines, firstWritten(lines, range), path) === item.scope && contextOf(lines, range, path).unit === item.unit }
+  const block = item.excerpt.split('\n'), second = block.findIndex((line, i) => i > firstWritten(block, [1, block.length]) - 1 && line.trim()), isHeld = from => /:./.test(item.scope) || (second > 0 && scopeOf(now, from + second, path) !== item.scope) || !isAlone(now, [from, from + block.length - 1], path), isThere = (lines, from) => { const range = [from, from + block.length - 1]; return scopeOf(lines, firstWritten(lines, range), path) === item.scope && contextOf(lines, range, path).unit === item.unit }
   // Somebody may have copied the whole function. The one that stayed is still the quoted one.
   if (isAlive(found.state) && (isThere(now, found.lines[0]) || (isOnly && found.lines[0] === item.lines[0]))) return null
   const [here, before] = [now, isOnly ? null : then].map(lines => { if (!lines) return [0]; const all = findBlock(lines, block, item.cut); return all.length > 200 ? [] : all.filter(from => isThere(lines, from)) })

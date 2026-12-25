@@ -25,7 +25,9 @@ function rewrite(t, change) {
 test('a log that goes on, and a setting that another entry takes over, change nothing in what was quoted', async () => {
   const yml = (shop, more = '') => `services:\n  shop:\n    image: registry.example/shipping:${shop}\n    restart: always\n${more}`, root = project({ 'compose.yml': yml('1.4') }); put(root, 'compose.yml', yml('1.5')); const sha = commit(root, 'raise it'), t = await open(root), log = 'start\norder 12 failed\nend\n'; put(t.dir, 'inputs/a.log', log)
   await t.add({ title: 't', request: 'r', questions: [q], evidence: [{ id: 'E1', kind: 'log', path: 'inputs/a.log', lines: 2, expect: 'order', fact: 'f', origin: 'ops' }, { id: 'E2', kind: 'commit', commit: sha, path: 'compose.yml', expect: 'shipping:1.5', fact: 'f' }] }); const look = async () => (await t.do('recheck')).split('\n').filter(row => /^E\d/.test(row))
-  assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (log, ops)']); put(t.dir, 'inputs/a.log', log + 'start again\n'); assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (the quoted lines are the same, and something else in the file changed)']); put(t.dir, 'inputs/a.log', log.replace('12', '13')); assert.deepEqual(await look(), ['E1 changed: inputs/a.log:2']); put(t.dir, 'inputs/a.log', log)
+  assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (log, ops)']); put(t.dir, 'inputs/a.log', log + 'start again\n'); assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (the quoted lines are the same, and something else in the file changed)']); put(t.dir, 'inputs/a.log', 'boot\nload\n' + log); assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (the quoted lines are the same and stand at 4 now, because something else in the file changed)'])
+  // Two lines that read the same tell nobody which of them was meant.
+  put(t.dir, 'inputs/a.log', 'boot\nload\n' + log + log); assert.deepEqual(await look(), ['E1 changed: inputs/a.log:2']); put(t.dir, 'inputs/a.log', log.replace('12', '13')); assert.deepEqual(await look(), ['E1 changed: inputs/a.log:2']); put(t.dir, 'inputs/a.log', log)
   // The words that the commit took away stand below another name now. Below their own name they would take the change back.
   put(root, 'compose.yml', yml('1.5', '  legacy:\n    image: registry.example/shipping:1.4\n    restart: always\n')); assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (log, ops)']); put(root, 'compose.yml', yml('1.4')); assert.match((await look())[1], /^E2 changed: compose\.yml/)
 })
@@ -52,6 +54,14 @@ test('what was quoted before it was committed may be told to outsiders once it i
   await stops(); commit(root, 'raise it'); assert.match(await t.do('report', '--for', 'external'), /^draft /m)
   // Somebody works on that file again. The quoted line is the same, and what the reader has is not what lies here.
   put(root, 'limit.conf', 'limit = 8000\nmode = test\n'); await stops()
+})
+
+test('a setting that a commit took away is back wherever it stands under its own names', async () => {
+  const json = rows => `{\n  "shop": {\n${rows.map(row => '    ' + row).join(',\n')}\n  }\n}\n`, all = ['"limit": 5000', '"rank": "gold"', '"area": "all"'], ini = (a, b) => `[shop]\nrank = gold\n${a}[test]\narea = all\n${b}`, limit = 'limit = 5000\n'
+  for (const [path, was, without, more] of [['a.json', json(all), json(all.slice(1)), [[json([...all.slice(1), all[0]]), false], [json([all[1], all[0], all[2]]), false], [json(all), false], [json([...all.slice(1), '"limit": 8000']), true]]], ['b.json', json([...all.slice(1), all[0]]), json(all.slice(1)), [[json(all), false]]], ['a.ini', ini(limit, ''), ini('', ''), [[ini(limit, ''), false], [ini('', limit), true], [ini(limit, limit), false]]], ['a.properties', 'a=1\n' + limit + 'b=2\n', 'a=1\nb=2\n', [['a=1\nb=2\n' + limit, false], ['a=1\nb=2\nc=3\n', true]]]]) {
+    const root = project({ [path]: was }); put(root, path, without); const sha = commit(root, 'take it away'), t = await open(root); await t.add({ title: 't', request: 'r', questions: [q], evidence: [{ id: 'E1', kind: 'commit', commit: sha, path, expect: 'limit', fact: 'f' }] })
+    for (const [now, stands] of more) { put(root, path, now); assert.equal(!/^E1 changed: .+ \(the change is no longer in the file\)$/m.test(await t.do('recheck')), stands, `${path}\n${now}`) }
+  }
 })
 
 describe('recheck', { concurrency: 8 }, () => {

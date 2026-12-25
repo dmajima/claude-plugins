@@ -6,7 +6,7 @@ import { decode, digest, InputError, LIMITS, locate, readFile, sliceLines, unify
 import { kindOf } from './kinds.mjs'
 import { HIDDEN, recall, recallPart } from './mask.mjs'
 import { isComparable } from './outline.mjs'
-import { compare, isAlive, kindOfChange, secretsOf } from './place.mjs'
+import { compare, findBlock, isAlive, kindOfChange, secretsOf } from './place.mjs'
 import { align, commitsOf, isElsewhere, isInPlace, pastOf } from './hits.mjs'
 import { isUntouched, listFiles, prepare, runAll, sealed, toMatcher, unread, versions } from './scan.mjs'
 
@@ -63,8 +63,10 @@ function look(item, { repos, dir, names, files, base, memory }) {
   if (kind.own) {
     const bytes = readFile(locate(dir, item.path).full, LIMITS.taskBytes), sum = digest(bytes), isSame = /^[0-9a-f]{64}$/.test(item.digest) ? sum === item.digest : memory.isSame(item.digest, sum) ?? stillReads(item, bytes)
     // The seal of the whole file also breaks when a log goes on, or when lines above are cut off. The quoted ones may still be there, word for word.
-    const isThere = !isSame && !item.excerpt.includes(HIDDEN) && !item.cut && stillReads(item, bytes)
-    return { state: isSame || isThere ? 'same' : 'changed', taken: true, ...(isThere && { note: 'the quoted lines are the same, and something else in the file changed' }) }
+    if (isSame || item.excerpt.includes(HIDDEN) || item.cut) return { state: isSame ? 'same' : 'changed', taken: true }
+    if (stillReads(item, bytes)) return { state: 'same', taken: true, note: 'the quoted lines are the same, and something else in the file changed' }
+    const block = item.excerpt.split('\n'), [from, ...others] = findBlock(unify(decode(bytes, item.encoding)?.text ?? '').split('\n'), block)
+    return from && !others.length ? { state: 'same', taken: true, note: `the quoted lines are the same and stand at ${from}${block.length > 1 ? '-' + (from + block.length - 1) : ''} now, because something else in the file changed` } : { state: 'changed', taken: true }
   }
   // The recorded version may be gone, for example in a fresh clone of a rewritten history.
   const old = (() => { try { return item.commit && repo.git ? repo.blob(item.commit, item.path) : null } catch (error) { if (error instanceof InputError) return null; throw error } })()
