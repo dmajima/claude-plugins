@@ -1,4 +1,4 @@
-// The capture environment of design-bridge. git runs for real. Python, venv, ensurepip, pip and the browser
+// The capture environment of mock-capture. git runs for real. Python, venv, ensurepip, pip and the browser
 // installer are replaced, and every network call throws, so no interpreter and no network take part.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
@@ -8,7 +8,7 @@ import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, linkSync, 
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { repo, sandbox } from '../wave0/sandbox.mjs'
 
-const plugin = process.argv[2] && process.argv[2] !== '--links' ? resolve(process.argv[2]) : join(repo, 'plugins/design-bridge')
+const plugin = process.argv[2] && process.argv[2] !== '--links' ? resolve(process.argv[2]) : join(repo, 'plugins/project-harness')
 const links = process.argv.includes('--links')
 const win = process.platform === 'win32'
 // Also the home of the user, so the record of environments stays inside this sandbox.

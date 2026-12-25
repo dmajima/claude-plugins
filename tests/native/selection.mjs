@@ -12,12 +12,11 @@ const all = {
   'credentials-manager': 'credentials-manager credentials-reader local-vault',
   'deep-code-review': 'code-review code-review-architecture code-review-frontend code-review-implementation code-review-security code-review-spec-inference code-review-testing env-setup local-review pr-review',
   'deep-test': 'local-report orchestrator-test test-analyze test-design test-environment test-fixture test-report test-review test-run-functional test-run-integration test-run-performance test-run-scenario test-run-security test-run-unit test-setup',
-  'design-bridge': 'bridge-mock local-design mock-capture',
   'extension-toolkit': 'agent-toolkit command-toolkit environment-setup-toolkit extension-review hook-toolkit marketplace-publish marketplace-toolkit mit-license-toolkit native-toolkit plugin-toolkit readme-toolkit skill-toolkit',
   'investigation': 'orchestrator-investigation recheck-findings',
   'maintenance': 'cleanup-workspace plugin-updater sync-settings',
   'meeting-minutes': 'docx-renderer local-minutes md-renderer minutes-composer minutes-reviewer transcript-converter',
-  'project-harness': 'harness-define harness-init harness-project harness-update',
+  'project-harness': 'bridge-mock harness-define harness-init harness-project harness-update local-design mock-capture',
   'session-usage': 'local-usage usage-report',
   'skill-router': 'skill-router suggest-skill'
 }

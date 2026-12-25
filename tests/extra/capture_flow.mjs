@@ -11,7 +11,7 @@ import { repo, sandbox } from '../wave0/sandbox.mjs'
 
 assert.ok(process.argv[2], 'Give the path of a Python 3.12 to 3.14 interpreter')
 const python = resolve(process.argv[2])
-const plugin = process.argv[3] ? resolve(process.argv[3]) : join(repo, 'plugins/design-bridge')
+const plugin = process.argv[3] ? resolve(process.argv[3]) : join(repo, 'plugins/project-harness')
 const bash = process.argv[4]
 const win = process.platform === 'win32'
 // The record of environments is looked up in HOME, which is the sandbox here.
@@ -81,7 +81,8 @@ require('node:module').syncBuiltinESMExports()
   write(join(project, '.gitignore'), '/.agent/.local/\n')
   write(join(work, 'progress.md'), '# 進捗\n')
   write(join(project, 'specs/screens/S001.md'), '# S001\n')
-  write(join(project, 'mocks/S001.html'), '<!doctype html><meta charset="utf-8"><p>試験</p>\n')
+  const mock = '<!doctype html><meta charset="utf-8"><p>試験</p>\n'
+  write(join(project, 'mocks/S001.html'), mock)
 
   const workspace = join(setupFolder, 'check-workspace.mjs')
   function setup(...args) {
@@ -118,9 +119,19 @@ require('node:module').syncBuiltinESMExports()
   }
 
   const image = join(project, 'specs/assets/S001.png')
+  // The summary names the last line of the log by its digest. Only that line lists the files that were used.
+  function logged(outcome) {
+    const line = readFileSync(join(work, 'capture-log.jsonl'), 'utf8').trimEnd().split('\n').at(-1)
+    assert.equal(outcome.recordSha256, sha256(line))
+    assert.equal(Object.hasOwn(outcome, 'resources'), false)
+    const { inputs, mockSha256, resources } = JSON.parse(line)
+    assert.deepEqual([outcome.inputs, outcome.mockSha256], [inputs, mockSha256])
+    return { inputs, mockSha256, resources }
+  }
   const written = capture('--screen', 'S001')
   assert.deepEqual([written.exitCode, written.screens[0].result], [0, 'written'], JSON.stringify(written))
   assert.equal(readFileSync(image, 'utf8'), 'PNG S001.html')
+  assert.deepEqual(logged(written.screens[0]), { inputs: 'current', mockSha256: sha256(mock), resources: [] })
   // Capture leaves the environment as recorded: no bytecode, so the next check still passes.
   assert.equal(bytecode(join(state, '.venv')), false)
   assert.equal(verified().ok, true, JSON.stringify(verified()))
@@ -131,12 +142,26 @@ require('node:module').syncBuiltinESMExports()
   assert.deepEqual([waiting.exitCode, confirm.result, confirm.existingSha256], [3, 'confirm', sha256('edited by hand')])
   assert.equal(readFileSync(image, 'utf8'), 'edited by hand')
   assert.equal(readFileSync(join(project, confirm.pendingImage), 'utf8'), 'PNG S001.html')
+  const record = join(work, 'capture-pending/S001.json')
+  const waits = { version: 1, task, screen: 'S001', existingSha256: confirm.existingSha256, pngSha256: confirm.pngSha256,
+    mockSha256: sha256(mock), resources: [] }
+  assert.equal(readFileSync(record, 'utf8'), JSON.stringify(waits) + '\n')
   // The approval passes through the shell unchanged, and the waiting bytes are put in place.
   const replaced = capture('--screen', 'S001', '--replace', 'S001=' + confirm.existingSha256 + ':' + confirm.pngSha256)
   assert.deepEqual([replaced.exitCode, replaced.screens[0].replaced, readFileSync(image, 'utf8')], [0, true, 'PNG S001.html'])
   assert.equal(existsSync(join(project, confirm.pendingImage)), false)
+  assert.equal(existsSync(record), false)
+  assert.deepEqual(logged(replaced.screens[0]), { inputs: 'current', mockSha256: sha256(mock), resources: [] })
   const lines = readFileSync(join(work, 'capture-log.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line))
   assert.deepEqual([lines.length, lines.at(-1).replaced, lines.at(-1).browserSha256], [4, true, tree])
+  // A mock that changes while its image waits: the approved image is put in place, named as rendered from the old one.
+  writeFileSync(image, 'edited again')
+  const [again] = capture('--screen', 'S001').screens
+  writeFileSync(join(project, 'mocks/S001.html'), mock + '<p>変更</p>\n')
+  const late = capture('--screen', 'S001', '--replace', 'S001=' + again.existingSha256 + ':' + again.pngSha256)
+  assert.deepEqual([late.exitCode, late.screens[0].result, readFileSync(image, 'utf8')], [0, 'written', 'PNG S001.html'])
+  assert.deepEqual(logged(late.screens[0]), { inputs: 'changed', mockSha256: sha256(mock), resources: [] })
+  writeFileSync(join(project, 'mocks/S001.html'), mock)
 
   // Positive control: without -B the capture refuses to run, before it could write bytecode into the environment.
   const launcher = join(scripts, 'launch.mjs')

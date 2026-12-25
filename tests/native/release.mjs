@@ -30,13 +30,17 @@ execFileSync('tar', ['-xf', '-'], { cwd: active, env: cc.env, input: archive })
 // Plugins first listed after the legacy release must be absent from its catalogue.
 // Name them here explicitly. Every other entry is still compared in full.
 const added = ['anaguma', 'investigation']
+// Plugins whose skills joined another one since. Their entry is gone, and only the legacy catalogue lists them.
+const joined = { 'design-bridge': 'project-harness' }
 // Check the retired external allowlist separately, preserving all other registration fields.
 function registration(source) {
   const { plugins, allowCrossMarketplaceDependenciesOn, ...catalog } = json(join(source, market))
   assert.deepEqual(allowCrossMarketplaceDependenciesOn,
     source === active ? ['anthropic-agent-skills', 'claude-plugins-official'] : undefined)
   assert.deepEqual(plugins.map(p => p.name).filter(n => added.includes(n)), source === active ? [] : added)
-  return { ...catalog, plugins: plugins.filter(p => !added.includes(p.name)).map(({ description, ...entry }) => {
+  assert.deepEqual(plugins.map(p => p.name).filter(n => Object.hasOwn(joined, n)), source === active ? Object.keys(joined) : [])
+  for (const into of Object.values(joined)) assert.ok(plugins.some(p => p.name === into), into)
+  return { ...catalog, plugins: plugins.filter(p => !added.includes(p.name) && !Object.hasOwn(joined, p.name)).map(({ description, ...entry }) => {
     assert.ok(typeof description === 'string' && description.trim())
     if (entry.name === 'credentials-manager') {
       const keyword = source === active ? 'auto-apply' : 'explicit-confirmation'
@@ -44,15 +48,11 @@ function registration(source) {
       // The catalog no longer advertises automatically applying credentials.
       entry.keywords = entry.keywords.map(k=>k===keyword ? 'explicit-confirmation' : k)
     }
-    if (entry.name === 'design-bridge') {
-      if (source === active) {
-        // The external design service and its hooks are gone, and playwright is no longer advertised.
-        const retired = ['claude-design', 'design-system', 'playwright', 'hooks']
-        assert.ok(retired.every(k => entry.keywords.includes(k)))
-        entry.keywords = entry.keywords.filter(k => !retired.includes(k))
-      }
-      // The catalog now lists screenshot where the manifest does, so only the set of keywords is compared.
-      entry.keywords = [...entry.keywords].sort()
+    if (entry.name === 'project-harness') {
+      // The screen design skills joined this plugin, and their keywords with them.
+      const design = ['design', 'design-bridge', 'screen-design', 'screen-spec', 'mockup', 'screenshot', 'ui']
+      assert.ok(design.every(k => entry.keywords.includes(k) === (source !== active)))
+      entry.keywords = entry.keywords.filter(k => !design.includes(k))
     }
     return entry
   }) }

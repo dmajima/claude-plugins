@@ -1,5 +1,5 @@
 'use strict'
-// For the tests of design-bridge: the record of capture environments is kept in the account's home folder, so
+// For the tests of the design skills: the record of capture environments is kept in the account's home folder, so
 // HOME stands in for it, in this process and in the node children that it starts with execFileSync.
 const cp = require('node:child_process')
 const os = require('node:os')

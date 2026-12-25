@@ -89,18 +89,6 @@
       "category": "Productivity"
     },
     {
-      "name": "design-bridge",
-      "source": {
-        "source": "local",
-        "path": "./plugins/design-bridge"
-      },
-      "policy": {
-        "installation": "AVAILABLE",
-        "authentication": "ON_INSTALL"
-      },
-      "category": "Productivity"
-    },
-    {
       "name": "extension-toolkit",
       "source": {
         "source": "local",

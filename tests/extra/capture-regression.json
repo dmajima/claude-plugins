@@ -38,6 +38,44 @@
       "regressionSha256": "dd7fdb4d4faaa5e272b354a338c6e7febde362632b710c44085f3cadc8cd2d3c",
       "result": "PASS",
       "vulnerabilities": "2026-12-23 に確認。OSV（api.osv.dev）: playwright 1.66.1 と greenlet 3.5.6 の既知の脆弱性は 0 件。Chrome Releases: headless shell の 161.0.8219.4 は 2026-12-16 の Beta の版で、最新の安定版は 159.0.8154.112（2026-12-17、セキュリティ修正 16 件、悪用の報告なし）。安定版の修正がこの版に含まれるかは公開情報から確かめられない。撮影はローカルのモックだけを JavaScript なし、サンドボックスあり、ネットワーク遮断で描画するため、影響しうるのは画像・フォント・CSS の解析の不具合に限られる。依存の見直しの期限は 2027-01-31。"
+    },
+    {
+      "environment": "win32-x64",
+      "date": "2026-12-25",
+      "os": "Windows-11-10.0.26300-SP0",
+      "machine": "AMD64",
+      "mode": "project",
+      "python": "3.12.13",
+      "playwright": "1.66.1",
+      "chromium": "161.0.8219.4",
+      "browserTree": "9316c5cd7ce268cd3b696d6064d4f7b9523c0996c9e5d74b5e9285c41d40772b",
+      "requirementsSha256": "c2371cc0cd261d5fccff15210c167c619719f691917559c4cb8c21341b15802e",
+      "browsersSha256": "b384efc70317648106def05631f4f31769735a90455a2c40ab1e7b8c223093db",
+      "captureSha256": "c1c08ed1efb7673628b101c0570b68d68775d4adb38845f1a52ee60386296a28",
+      "launcherSha256": "245f6ebfc061728e98202be8d0ed0d9031800a2d1688cb807d4a1b6d49f3eef9",
+      "wrapperSha256": "3db33118ec4f8356cbc85bd7bfe73c6f75efd510933f2c6c7c5ad73c3f1ba71a",
+      "regressionSha256": "64d89f60ce800ceb8f5e6c36f4614044b5f2cd8aac88bf9951a72dbb7ed534bb",
+      "result": "PASS",
+      "vulnerabilities": "部品の版は 2026-12-23 の確認時から変えていない（playwright 1.66.1・greenlet 3.5.6 の既知の脆弱性は 0 件。headless shell は同じ 161.0.8219.4）。今回は公開情報の再確認をしていない"
+    },
+    {
+      "environment": "linux-x64",
+      "date": "2026-12-25",
+      "os": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+      "machine": "x86_64",
+      "mode": "project",
+      "python": "3.14.4",
+      "playwright": "1.66.1",
+      "chromium": "161.0.8219.4",
+      "browserTree": "22e8fc88e8c7a3af3b4328971562616411cd261184036473b3d6ecfc479513e5",
+      "requirementsSha256": "c2371cc0cd261d5fccff15210c167c619719f691917559c4cb8c21341b15802e",
+      "browsersSha256": "b384efc70317648106def05631f4f31769735a90455a2c40ab1e7b8c223093db",
+      "captureSha256": "c1c08ed1efb7673628b101c0570b68d68775d4adb38845f1a52ee60386296a28",
+      "launcherSha256": "245f6ebfc061728e98202be8d0ed0d9031800a2d1688cb807d4a1b6d49f3eef9",
+      "wrapperSha256": "3db33118ec4f8356cbc85bd7bfe73c6f75efd510933f2c6c7c5ad73c3f1ba71a",
+      "regressionSha256": "64d89f60ce800ceb8f5e6c36f4614044b5f2cd8aac88bf9951a72dbb7ed534bb",
+      "result": "PASS",
+      "vulnerabilities": "部品の版は 2026-12-23 の確認時から変えていない（playwright 1.66.1・greenlet 3.5.6 の既知の脆弱性は 0 件。headless shell は同じ 161.0.8219.4）。今回は公開情報の再確認をしていない"
     }
   ]
 }

@@ -41,7 +41,16 @@ refs_root="$harness_root/references"
 violations=0
 # report はメッセージ中の制御文字（改行・ESC 等）を除去し 1024 バイトで打ち切る。
 # ファイル名・frontmatter 値は未信頼入力であり、無加工で転記するとレポートへの偽装行注入経路になるため。
-report() { printf '%s' "$1" | LC_ALL=C tr -d '\000-\037\177' | cut -b -1024; printf '\n'; }
+# 端末に見えない文字（C1 制御文字・ゼロ幅・書字方向・異体字セレクタ・タグ文字など）は ? にする。見えないまま読み手のモデルに渡るため。
+# 消すと、壊れた UTF-8 の名前では前後のバイトがつながり、見えない文字が新しくできることがある。
+# 範囲は project-files.mjs の visible と同じで、UTF-8 のバイト列で書く（一致は tests/harness/hostile.mjs が確かめる）。
+unseen=$'s/\xc2[\x80-\x9f\xad]/?/g;s/\xcd\x8f/?/g;s/\xd8[\x80-\x85\x9c]/?/g;s/\xdb\x9d/?/g;s/\xdc\x8f/?/g'
+unseen+=$';s/\xe0\xa2[\x90\x91]/?/g;s/\xe0\xa3\xa2/?/g;s/\xe1\x85[\x9f\xa0]/?/g;s/\xe1\x9e[\xb4\xb5]/?/g;s/\xe1\xa0[\x8b-\x8f]/?/g'
+unseen+=$';s/\xe2\x80[\x8b-\x8f\xa8-\xae]/?/g;s/\xe2\x81[\xa0-\xaf]/?/g;s/\xe3\x85\xa4/?/g'
+unseen+=$';s/\xef\xb8[\x80-\x8f]/?/g;s/\xef\xbb\xbf/?/g;s/\xef\xbe\xa0/?/g;s/\xef\xbf[\xb0-\xbb]/?/g'
+unseen+=$';s/\xf0\x91\x82\xbd/?/g;s/\xf0\x91\x83\x8d/?/g;s/\xf0\x93\x90[\xb0-\xbf]/?/g;s/\xf0\x9b\xb2[\xa0-\xa3]/?/g'
+unseen+=$';s/\xf0\x9d\x85[\xb3-\xba]/?/g;s/\xf3\xa0[\x80-\xbf][\x80-\xbf]/?/g'
+report() { printf '%s' "$1" | LC_ALL=C tr -d '\000-\037\177' | LC_ALL=C sed "$unseen" | cut -b -1024; printf '\n'; }
 fail() { report "  NG  $1"; violations=$((violations + 1)); }
 pass() { report "  OK  $1"; }
 
@@ -96,17 +105,10 @@ if [ ! -f "$state_file" ]; then
     fail ".sync-state.json が存在しない"
 elif ! command -v node >/dev/null 2>&1; then
     fail "同期基準の検証には Node.js が必要"
-elif node -e '
-    const raw = require("node:fs").readFileSync(0)
-    const state = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw))
-    if (typeof state?.last_synced_commit !== "string" ||
-        !/^[0-9a-f]{40}$/i.test(state.last_synced_commit) ||
-        !Number.isInteger(state.threshold_commits) || state.threshold_commits <= 0 ||
-        state.threshold_commits >= 1e9) process.exit(1)
-' < "$state_file" 2>/dev/null; then
-    pass ".sync-state.json の JSON と基準 SHA、閾値は妥当"
+elif problem=$(node "$(dirname "${BASH_SOURCE[0]}")/check-state.mjs" < "$state_file" 2>/dev/null); then
+    pass ".sync-state.json の JSON・構成仕様の版・基準 SHA・閾値は妥当"
 else
-    fail ".sync-state.json の JSON または同期基準が不正"
+    fail ".sync-state.json の JSON か同期基準が不正、または知らない構成仕様の版${problem:+: $problem}"
 fi
 
 # --- 4. frontmatter の必須フィールド（title / sources / updated） ---
@@ -178,14 +180,26 @@ else
     pass "未置換プレースホルダなし"
 fi
 
+# 画面の検査は screens.mjs に任せる。結果は [9] で示し、[7] では FILE の行（登録済みで読める画面設計書とモック）を使う。
+screens=$(node "$(dirname "${BASH_SOURCE[0]}")/../screens.mjs" check --root "$target" --lines 2>/dev/null) || :
+
 # --- 7. 秘匿値パターンの混入 ---
 # パターンは authoring-spec.md 節 2 の表と対応させて維持する（表を変更したら本パターンも追随）。
 # password/pwd の値部は ASCII 印字 4 文字以上に限定し、「password: 環境変数から取得」等の説明文を誤検出しない。
 report "[7] 秘匿値パターン"
 # password/pwd は大文字小文字を問わず検出する（DB_PASSWORD= 等の全大文字形を含む。authoring-spec 節 2 の宣言どおり）。
 # 値部は「< で始まらない ASCII 印字 4 文字以上」に限定し、<REDACTED> / <設定値> と日本語説明文を誤検出しない。
-secret_pat='(sk-[A-Za-z0-9]{16,}|gh[opusr]_[A-Za-z0-9]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{16,}|-----BEGIN [A-Z ]*(PRIVATE KEY|CERTIFICATE|PGP)|[Aa]uthorization:[[:space:]]*(Bearer|Basic)[[:space:]]+[A-Za-z0-9._~+/=-]{8,}|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd][[:space:]]*[:=][[:space:]]*[^<[:space:]][A-Za-z0-9!-~]{3,}|[Pp][Ww][Dd][[:space:]]*[:=][[:space:]]*[^<[:space:]][A-Za-z0-9!-~]{3,})'
+token_pat='sk-[A-Za-z0-9]{16,}|gh[opusr]_[A-Za-z0-9]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{16,}'
+secret_pat='('"$token_pat"'|-----BEGIN [A-Z ]*(PRIVATE KEY|CERTIFICATE|PGP)|[Aa]uthorization:[[:space:]]*(Bearer|Basic)[[:space:]]+[A-Za-z0-9._~+/=-]{8,}|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd][[:space:]]*[:=][[:space:]]*[^<[:space:]][A-Za-z0-9!-~]{3,}|[Pp][Ww][Dd][[:space:]]*[:=][[:space:]]*[^<[:space:]][A-Za-z0-9!-~]{3,})'
 sec=$(grep -rlE "$secret_pat" "$refs_root" "$harness_root/project.md" 2>/dev/null || true)
+# 登録した画面設計書とモックは、形で分かる鍵とトークンだけを調べる。パスワードや証明書の語は画面の項目名や入力例と重なる。
+# 前の文字も見て、埋め込んだ画像（base64）の途中にたまたま現れる並びを除く。
+files=$(printf '%s\n' "$screens" | grep $'^FILE\t' | cut -f 2-)
+if [ -n "$files" ]; then
+    shown=$(cd "$target" && printf '%s\n' "$files" | tr '\n' '\0' |
+        xargs -0 grep -lE "(^|[^A-Za-z0-9+/_-])($token_pat|-----BEGIN [A-Z ]*PRIVATE KEY)" -- 2>/dev/null || true)
+    [ -n "$shown" ] && sec="${sec:+$sec$'\n'}$shown"
+fi
 if [ -n "$sec" ]; then
     # ヒアストリングで回す（パイプのサブシェルだと violations 加算が失われるため）。1 ファイル = 1 違反として数える
     while IFS= read -r f; do
@@ -240,6 +254,26 @@ while IFS= read -r -d '' doc; do
     fi
 done < <(find "$refs_root" -name '*.md' -type f -print0)
 [ "$status_ng" -eq 0 ] && pass "status フィールドは妥当（不在 = implemented 扱い）"
+
+# --- 9. 画面の管理（screen-spec.md。画面を登録していない案件には何も求めない） ---
+# 判定は harness.mjs の check と同じモジュールに任せる。HEAD がない案件（初回コミット前）でも動く。
+report "[9] 画面の管理"
+if [ -z "$screens" ]; then
+    # 答えがないときだけの扱い。不整合の終了コードには、下の行が付いてくる。
+    if [ -e "$refs_root/design/screens.json" ]; then
+        fail "画面の台帳を検査できない（Node.js 22 以上が必要）"
+    else
+        pass "画面の台帳なし"
+    fi
+fi
+while IFS=$'\t' read -r level text; do
+    case "$level" in
+        NG) fail "$text" ;;
+        OK) pass "$text" ;;
+        FILE) ;;
+        ?*) report "  --  $text" ;;
+    esac
+done <<< "$screens"
 
 report ""
 if [ "$violations" -eq 0 ]; then

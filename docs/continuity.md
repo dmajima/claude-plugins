@@ -4,12 +4,12 @@
 
 カタログは [Claude Code](../.claude-plugin/marketplace.json) と [Codex](../.agents/plugins/marketplace.json) に分け、配布先は同じ `plugins/<名前>/` とする。共通スキルは双方が同じ `SKILL.md` と資料を使う。起動は Claude Code が `/プラグイン名:スキル名`、Codex が `$プラグイン名:スキル名`。互換インポートは使わない。
 
-全15本の96スキルを両ホストで選択できる。必要なプラグインを個別に導入し、名前と引数は [コマンド56件の対応表](commands.md) で確認する。共通のスキルを直接呼べるため、相手のホストや互換インポートは不要。ただし anaguma の 0.1.x は診断に Claude Code が要る（8 スキルは直接呼ばずにコマンドから起動し、Codex では開始の時に止まる。0.2.0 で対応する予定）。接続先の利用権限、ホストごとの承認、依存ソフトの有無で実行できる範囲は変わる。
+全14本の96スキルを両ホストで選択できる。必要なプラグインを個別に導入し、名前と引数は [コマンド56件の対応表](commands.md) で確認する。共通のスキルを直接呼べるため、相手のホストや互換インポートは不要。ただし anaguma の 0.1.x は診断に Claude Code が要る（8 スキルは直接呼ばずにコマンドから起動し、Codex では開始の時に止まる。0.2.0 で対応する予定）。接続先の利用権限、ホストごとの承認、依存ソフトの有無で実行できる範囲は変わる。
 
 | プラグイン | 共通スキル | 担当する業務 | 実行条件と境界 |
 |---|---:|---|---|
 | extension-toolkit | 12 | 拡張の作成、役割・コマンド・フックの設計、検査、登録、公開支援 | [配布物](../plugins/extension-toolkit/references/authoring.md) が対象。案件の初期化や仕様同期は行わない。公開は別途許可が必要 |
-| project-harness | 4 | 要件・仕様の整備、案件のコード差分の文書反映、鮮度通知、進捗管理 | 案件の文書が対象。プラグインの版や登録を変更しない |
+| project-harness | 7 | 要件・仕様の整備、案件のコード差分の文書反映、鮮度通知、進捗管理。画面設計書・モックのローカルでの作成、機能仕様との対応と更新漏れの確認、版の保存と受領版の照合、モックの撮影 | 案件の文書が対象。プラグインの版や登録を変更しない。画面は[管理の仕様](../plugins/project-harness/references/screen-spec.md)・[ローカルの受け渡し](../plugins/project-harness/references/local-design.md)・[撮影](../plugins/project-harness/skills/mock-capture/references/procedures.md)だけを扱う。外部の設計サービスへの送信と取得の機能はなく、版の保存は送信ではない。撮影は案件ごとの撮影環境（Python 3.12〜3.14 と Chromium）が要り、構築は承認を得て行う |
 | coding | 11 | 案件規約、設計・実装の進行と8言語の規約適用 | 必須の独立レビューを手配できない工程は保留する |
 | investigation | 2 | 仕様・原因・影響範囲・技術の調査、過去の調査の再検証 | 調査対象は変更しない。標準以上は [台帳](../plugins/investigation/references/ledger.md) に記録し、独立した反証がなければ「確定」にしない。[手元にないリポジトリ](../plugins/investigation/references/sources/remote.md) は作業フォルダに複製する。クラウドでは作業フォルダが後で消えるため、[報告書の残し方](../plugins/investigation/references/report.md) を選んでもらう |
 | maintenance | 3 | 作業整理、更新、設定の取得と反映 | 設定をホスト間で自動コピーしない。Codex の案件限定更新には案件別の既存プロファイルが必要。整理の共通処理は候補と保護理由の表示まで |
@@ -20,7 +20,6 @@
 | anaguma | 8 | 範囲と承諾の確認、コード・依存・設定の診断と報告、修正後の再確認、参照資料の点検 | 自分・自社と書面の承諾がある顧客の資産だけが対象。対象のコードと設定は変更しない（報告書と承諾の記録だけを、対象の `.agent/.local/plugins/anaguma/` に置く）。Claude Code は権限モード auto で使う。診断したセッションは封印されるので、続きは新しいセッションの retest で行う。0.1.x の Codex は開始の時に止まる（0.2.0 で対応する予定） |
 | connector | 9 | 7サービス18操作、事前確認、レンダリング確認 | 接続可能なサービス、対象、操作、権限を確認する。事前確認による実行許可の発行はない |
 | credentials-manager | 3 | OS 保管手順、指定済み JSON の管理・照会、秘密値の入力注意 | 実操作は本人の非公開端末。旧ストアの自動選択、値や承認の共有はしない |
-| design-bridge | 3 | 設計書・モックのローカルでの作成、版の保存と受領版の照合、モックの撮影 | [ローカルの受け渡し](../plugins/design-bridge/references/local-design.md)と[撮影](../plugins/design-bridge/skills/mock-capture/references/procedures.md)だけを扱う。外部の設計サービスへの送信と取得の機能はなく、版の保存は送信ではない。撮影は案件ごとの撮影環境（Python 3.12〜3.14 と Chromium）が要り、構築は承認を得て行う |
 | session-usage | 2 | 現在または指定したセッションの使用量と匿名 CSV 集計 | ホスト固有の記録方式を区別し、履歴は統合しない |
 | skill-router | 2 | 自動と手動の推薦、索引・キャッシュ・トグル管理 | Codex は Python 3.11 以上。標準の導入先で版を一意に特定できない場合は自動推薦を保留する |
 

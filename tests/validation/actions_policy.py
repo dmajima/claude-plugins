@@ -27,10 +27,11 @@ class ActionsPolicy(unittest.TestCase):
             "workflow_dispatch": "",
         })
         jobs = self.workflow["jobs"]
-        self.assertEqual(set(jobs), {"packages", "isolated-cli"})
-        self.assertEqual(jobs["packages"]["if"], PUBLIC)
-        self.assertEqual(jobs["packages"]["runs-on"], "${{ matrix.os }}")
-        self.assertEqual(jobs["packages"]["strategy"]["matrix"], {"os": ["ubuntu-latest", "windows-latest"]})
+        self.assertEqual(set(jobs), {"packages", "screens", "isolated-cli"})
+        for name in ("packages", "screens"):
+            self.assertEqual(jobs[name]["if"], PUBLIC)
+            self.assertEqual(jobs[name]["runs-on"], "${{ matrix.os }}")
+            self.assertEqual(jobs[name]["strategy"]["matrix"], {"os": ["ubuntu-latest", "windows-latest"]})
         self.assertEqual(jobs["isolated-cli"]["if"], PUBLIC + " && github.event_name == 'workflow_dispatch'")
         self.assertEqual(jobs["isolated-cli"]["runs-on"], "ubuntu-latest")
 

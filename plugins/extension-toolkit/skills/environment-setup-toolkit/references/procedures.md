@@ -17,7 +17,7 @@ Bash 側は `--work-dir`、`--requirements-path`、`--min-python-version` と旧
 
 [配置・保護条件](python-venv.md) を確認する。依存定義はプラグインごとに一つ。実行入口、`check-workspace.mjs`、必要な依存定義の不足時は対象の配布元で修正を案内する。別のプラグイン名が埋め込まれた検査処理を流用しない。
 
-`design-bridge` の撮影環境には、この文書の `check` / `setup` / `teardown` / `refresh` を適用しない。同プラグインの撮影環境の手順（プラグイン内の `references/capture-environment.md`）に従う。入口は引数も承認の手順も異なる。
+`project-harness` の撮影環境には、この文書の `check` / `setup` / `teardown` / `refresh` を適用しない。同プラグインの撮影環境の手順（プラグイン内の `references/capture-environment.md`）に従う。入口は引数も承認の手順も異なる。
 
 ## 2. check と既存環境の確認
 

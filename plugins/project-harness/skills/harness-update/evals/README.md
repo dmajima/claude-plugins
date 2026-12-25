@@ -27,6 +27,18 @@
 | case-19 | 全量監査での未実装仕様の保護 | sync-spec 節 4 + Phase 2F |
 | case-20 | 実装追随の突合で記載と実装の乖離を検出 | Phase 4「実装追随の反映」手順 2〜4 |
 | case-21 | ハーネス実体あり・state 不在での起動（全量監査と基準復旧の判断） | Phase 1 ハーネス存在・コミット有無検査 + sync-spec 節 1 |
+| [case-22_screen_doc_changed.md](case-22_screen_doc_changed.md) | 乖離ゼロでも、画面設計書だけの変更を示す | Phase 1 画面の検査 |
+| [case-23_screens_unverified.md](case-23_screens_unverified.md) | 取り込んだ既存のモックと画像が未照合 | screen-spec 節 5・6 |
+| [case-24_screen_renamed.md](case-24_screen_renamed.md) | 画面の改名で台帳が古い（修復候補を選んでもらう） | screen-spec 節 8.4 |
+| [case-25_screen_removed.md](case-25_screen_removed.md) | 登録した画面の資料が消えている | screen-spec 節 8.4 + 整理候補の確認 |
+| [case-26_registry_broken.md](case-26_registry_broken.md) | 画面の台帳が壊れている（製品の変更を隠さない） | sync-spec 節 2.2 + screen-spec 節 8.2 |
+| [case-27_version_2_0_kept.md](case-27_version_2_0_kept.md) | 画面を登録していない構成仕様 2.0 の案件（版も構成も変えない） | sync-spec 節 5 |
+| [case-28_mock_only_completed.md](case-28_mock_only_completed.md) | モックだけができた仕様を実装済みにしない | sync-spec 節 2.1・2.2 |
+| [case-29_full_audit_screens.md](case-29_full_audit_screens.md) | 全量監査で画面と未登録候補も調べる | sync-spec 節 4 + Phase 2F 手順 4 |
+| [case-30_screens_non_interactive.md](case-30_screens_non_interactive.md) | 非対話で画面に要確認・不整合がある | Phase 1 画面の検査 + screen-spec 節 9 |
+| [case-31_mixed_commit.md](case-31_mixed_commit.md) | 製品コードとモックが混ざったコミットの数え方 | sync-spec 節 2.2 |
+| [case-32_changes_before_registration.md](case-32_changes_before_registration.md) | 残った差分が、登録より前に変わった画面の資料だけ（反映せずに基準を進める） | sync-spec 節 2.2 + Phase 5 手順 4 |
+| [case-33_changed_and_undone.md](case-33_changed_and_undone.md) | 変えて元に戻したので、件数はあるが差分の一覧は空（反映せずに基準を進める） | sync-spec 節 2 手順 7 + Phase 5 手順 4 |
 
 ## 実行確認方法
 

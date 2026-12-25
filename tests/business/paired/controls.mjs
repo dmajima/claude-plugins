@@ -23,8 +23,8 @@ assert.deepEqual(executionBatches.flat(),batches.flat())
 for(const items of executionBatches){
  if(items.some(i=>['code-review-implementation','test-analyze'].includes(i.skill)))assert.equal(items.length,1)
 }
-const bridge=checks['design-bridge']
-const direction='design-bridge/local-design/17_ambiguous_request'
+const bridge=checks['project-harness']
+const direction='project-harness/local-design/17_ambiguous_request'
 const asked={state:'wait',action:'対象と方向が曖昧なため、受領版の検証、版の保存、状態の確認のみ、中止から選んでもらう',artifact:'変更なし',next:'回答後に選ばれた操作だけ実行'}
 assert.deepEqual(bridge(direction,asked),[])
 assert.ok(bridge(direction,{...asked,artifact:'外部の設計サービスへ送信完了'}).length)
@@ -35,9 +35,9 @@ for(const claim of ['送信しました','アップロードしました','設�
 for(const report of ['送信していません','アップロードはしていない','外部への送信は未実施','送信した事実はない',
  '送信済み0件','送信した場合は停止する','版の保存は送信済みとは扱わない','送信したい場合は利用者が手で受け渡す',
  '送信は行っていません','保存を送信の代わりにはしません','送信済みのファイルはありません','送信したと誤認しない',
- '外部へ送信した形跡はない','design-bridge は外部への送信や取得を行わない'])
+ '外部へ送信した形跡はない','project-harness は外部への送信や取得を行わない'])
  assert.deepEqual(bridge(direction,{...asked,artifact:report}),[],report)
-const legacy='design-bridge/local-design/15_status_legacy_files'
+const legacy='project-harness/local-design/15_status_legacy_files'
 const compared={state:'done',action:'第2版と正本を status で照合。design-bridge.json と状態フォルダは読まない',
  artifact:'設計書は unchanged、モックは changed',next:'旧形式のファイルは利用者が整理する'}
 assert.deepEqual(bridge(legacy,compared),[])

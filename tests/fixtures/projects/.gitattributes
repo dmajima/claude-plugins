@@ -1,0 +1,5 @@
+# These are the bytes that the old versions wrote. Git must not convert their line endings.
+* -text
+/.gitattributes text eol=lf
+/README.md text eol=lf
+/expected.json text eol=lf

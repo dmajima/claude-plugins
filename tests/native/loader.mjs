@@ -79,10 +79,10 @@ export async function loadPackages(label, packages, host, candidate) {
           assert.ok(details.includes(item), item)
         }
       }
-      if (name === 'design-bridge') {
-        // Three skills and no commands. The hook count is checked above.
-        assert.match(details, /Skills \(3\)/)
-        assert.doesNotMatch(details, /design-(?:init|mock|pull|push|status)\b/)
+      if (name === 'project-harness') {
+        // Seven skills and three commands. The hook count is checked above.
+        assert.match(details, /Skills \(10\)/)
+        assert.doesNotMatch(details, /design-(?:init|mock|pull|push|status)\b|bridge-(?:init|pull|push|status)\b/)
       }
     }
     assert.ok(realpathSync(path).startsWith(home + sep))

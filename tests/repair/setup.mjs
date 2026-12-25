@@ -8,7 +8,7 @@ const cwd = sandbox('venv-')
 assert.equal(spawnSync('git', ['init','-q'],{cwd}).status,0)
 writeFileSync(join(cwd,'.gitignore'),'/.agent/.local/\n')
 const bash = process.argv[2] || 'bash'
-// design-bridge builds only its capture environment from --project-root; tests/extra/design.mjs covers it.
+// project-harness builds only the capture environment from --project-root; tests/extra/design-setup.mjs covers it.
 for (const plugin of 'extension-toolkit connector credentials-manager meeting-minutes convert-doc skill-router deep-test'.split(' ')) {
   const ws = join(cwd, '.agent/.local/work/20261214_01_test_'+plugin+'/workspace')
   const path = ws.replaceAll('\\','/')

@@ -16,6 +16,7 @@
 - 「実装前に仕様を作って」「コードのないプロジェクトにハーネスを作って」
 - 「この資料から仕様設計書を起こして」
 - 「新機能の仕様を先行作成して」（構築済みハーネスへの追加）
+- 「ログイン画面を仕様から設計し、モックも管理したい」（仕様・画面設計書・画面の登録）
 - `$project-harness:harness-define`（Codex）または `/project-harness:harness-define`（Claude Code の短縮コマンドは `/project-harness:define`）
 
 [共通手順](../../references/project.md) に従い、対象のホストだけを選びます。引き継ぎは同じ Git 作業ツリーで `work.mjs resume` に同じ ID を渡し、`.agent/.local/work/<ID>/progress.md` と成果物を照合します。
@@ -28,7 +29,12 @@
 4. `requirements/` + `specs/` 等の仕様先行ドキュメント（`status: draft`）とハーネス骨格が生成される
 5. 生成内容の合意確認で承認したドキュメントが `status: agreed` になる
 6. コミットが 1 つもない場合、`.agent/` 配下の初回コミットで同期基準が確立される
-7. 実装開始後は `harness-update` の実装追随が `sources` 紐付けと `implemented` 昇格を提案する
+7. 画面を管理する場合は、画面設計書が `specs/screens/` に作られ、画面一覧に登録される
+8. 実装開始後は `harness-update` の実装追随が `sources` 紐付けと `implemented` 昇格を提案する
+
+### 画面も一緒に設計する場合
+
+画面 ID（例 `S001_login`）、表示項目、必須条件、操作、遷移、入力エラー、表示状態と、モックを作るかどうかを確認されます。合意は主仕様の `status` で表し、HTML がなくても設計を進められます。モックの作成は `bridge-mock`、画像の撮影は `mock-capture` に、必要になったときに依頼します。モックができても、実装の裏付けがなければ仕様は `agreed` のままです。画面のない案件では、何も聞かれず、何も作られません。
 
 ### コードがあるプロジェクトとの使い分け
 
@@ -61,6 +67,7 @@ Claude Code  /project-harness:define
     ├── flows/                 # 画面遷移・導線（同上）
     ├── architecture/          # 決定済みの構成方針（あれば）
     ├── decisions/             # 決定済みの技術判断（あれば）
+    ├── design/                # 画面一覧と台帳（画面を管理する場合だけ）
     └── glossary.md            # ヒアリングで得たドメイン用語
 ```
 
@@ -84,6 +91,7 @@ updated: 2026-08-29
 | ハーネスのフォルダ構成・`status` ライフサイクル・骨格生成順序 | プラグイン共有 `references/structure-spec.md`（SSOT） |
 | 記載の原則（合意根拠の扱い）・秘匿情報・検証項目 | プラグイン共有 `references/authoring-spec.md`（SSOT） |
 | 実装追随（実装開始後の紐付け）の仕組み | プラグイン共有 `references/sync-spec.md`（SSOT） |
+| 画面の台帳・判定・登録の手順 | プラグイン共有 `references/screen-spec.md`（SSOT） |
 | 生成ドキュメントの雛形（要件定義書含む） | プラグイン共有 `references/templates/` 配下 |
 | 資料調査・生成エージェントの観点 | `references/agents.md` |
 | 実行手順の詳細 | `references/procedures.md` |

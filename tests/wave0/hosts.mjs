@@ -23,7 +23,7 @@ const version = metadata('codex').version
 const markets = Object.fromEntries(hosts.map(h => [h, json(join(repo, catalog[h]))]))
 const cx = markets.codex.plugins.filter(p => p.name === 'convert-doc')
 const cc = markets.claude.plugins
-assert.equal(cc.length, 15)
+assert.equal(cc.length, 14)
 assert.deepEqual(cx.map(p => p.name), ['convert-doc'])
 assert.deepEqual(cx[0].source, { source: 'local', path: './' + folder })
 assert.equal(cc.find(p => p.name === 'convert-doc').source, cx[0].source.path)
