@@ -11,7 +11,7 @@ const ENOUGH = 6, REACH = 60
 function leadOf(given) {
   const text = given.slice(-500).replace(tag, tag => '\0'.repeat(tag.length)).replace(/["'`]/g, '"').replace(/\s*([^\w\s\x80-\uffff])\s*|\s+/g, (gap, sign) => sign ?? ' '), near = text.slice(-REACH)
   for (let from = near.length - ENOUGH; from >= 0; from--) if ((!from || !/[A-Za-z]/.test(near[from - 1]) || !/[A-Za-z]/.test(near[from])) && weigh(near.slice(from)) >= ENOUGH) return near.slice(from)
-  return text.length <= REACH && given.length <= 500 && weigh(text) >= 4 ? text : null
+  return weigh(text) >= 4 ? text : null
 }
 
 // What stands before each of these places in its line, unless that is very long

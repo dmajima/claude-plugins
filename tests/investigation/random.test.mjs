@@ -8,8 +8,8 @@ const rounds = Number(process.env.ROUNDS ?? 60), seed = Number(process.env.SEED 
 let state = seed
 const random = below => { state = (state + 0x6D2B79F5) | 0; let t = Math.imul(state ^ (state >>> 15), 1 | state); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % below }, pick = list => list[random(list.length)]
 const some = (list, size) => { const found = new Set(); while (found.size < size) found.add(pick(list)); return [...found] }
-// Nobody writes these by hand: small and capital letters with digits between them
-const made = () => { const signs = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'; let value; do value = Array.from({ length: 10 + random(6) }, () => pick(signs)).join(''); while (!/\d.*\d/.test(value) || !/[a-z]/.test(value) || !/[A-Z]/.test(value)); return value }
+// Nobody writes these by hand: small and capital letters with digits between them. One that ends like a name by chance, as in "…Pw", would be taken for one.
+const made = () => { const signs = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'; let value; do value = Array.from({ length: 10 + random(6) }, () => pick(signs)).join(''); while (!/\d.*\d/.test(value) || !/[a-z]/.test(value) || !/[A-Z]/.test(value) || /p(?:w|ass)\d*$/i.test(value)); return value }
 const secret = () => pick([made, made, () => pick(['sunflower', 'opensesame', 'maplegate']), () => pick(['maple-river-stone', 'green-apple-tree']), () => String(10000000 + random(89999999)), () => pick(['P@ssw0rd!', 'Summer#2026'])])()
 const check = (path, text, values, options) => assert.equal(mask(text, { path, ...options }), values.reduce((left, value) => left.replaceAll(value, '****'), text), `seed ${seed}, ${path}\n${text}`)
 

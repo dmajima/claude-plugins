@@ -14,7 +14,7 @@ const about = set('reset forgot forgotten lost recover show hide toggle change u
 // Written together with what it opens: dbpass, sshpass, userpw. "bypass" and "compass" open nothing.
 const joined = /^(?:db|user|login|admin|root|my|sql|mysql|pg|postgres|ora|oracle|redis|mongo|ssh|smtp|mail|ftp|sftp|ldap|vpn|wifi|rdp|vnc|svn|git|store|key|keystore|trust|truststore|cert|pfx|p12|jks|account|acct|client|server|svc|sys|sa|old|new)(?:pass|pw)$/
 // What a note in brackets may tell about a password. "90 日" is only how long it lasts.
-export const aspect = /(?:日付|日時|(?<!\d\s?)日|期限|場所|保管先|方式|形式|種類|型|桁数|文字数|長さ|変更者|担当者|作成者|有無|条件|要件|規則|ルール|ポリシー|備考|説明|用途|状態|頻度|回数|名前|名|発行元|ヘッダー|コード|最終更新)$|\b(?:names?|issuer|stored(?: in)?|header|column|date|time|type|format|length|policy|rules?|hint|owner|location|expir\w*|(?:last|when) (?:updated|changed)|(?:updated|changed|issued) (?:at|on|by|in)|count|status|hash(?:ed)?|algorithm)$/i
+export const aspect = /(?:日付|日時|(?<!\d\s?)日|期限|場所|保管先|方式|形式|種類|型|桁数|文字数|長さ|(?:変更|更新|登録|設定|作成|担当)者|有無|条件|要件|規則|ルール|ポリシー|備考|説明|用途|状態|頻度|回数|名前|名|発行元|ヘッダー|コード|最終更新)$|\b(?:names?|issuer|stored(?: in)?|header|column|date|time|type|format|length|policy|rules?|hint|owner|location|expir\w*|(?:last|when) (?:updated|changed)|(?:updated|changed|issued) (?:at|on|by|in)|count|status|hash(?:ed)?|algorithm)$/i
 // 0: an ordinary name. 1: only a generated value is taken for a secret. 2: a token or a key. 3: a password, which may be any word.
 export function secrecy(given) {
   if (!keyword.test(given)) return 0

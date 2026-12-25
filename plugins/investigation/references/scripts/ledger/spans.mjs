@@ -33,7 +33,7 @@ const beside = [
   // JSON inside a string or a log, a number, and the default of a variable
   rule(NAME + R`\\+["']\s*[:=]\s*\\+["'](?<value>(?:(?!\\+["'])[^\r\n]){1,2000})(?=\\+["'])`), rule(NAME + R`\\+["']\s*[:=]\s*(?<value>[^\s"'\\,}&]+)`), rule(NAME + R`["']\s*:\s*(?<value>\d{4,20})(?=\s*[,}\]\r\n])`), rule(R`\$\{(?<name>[\w.]{1,200}):?[-=?+:]?(?<value>[^{}"'\s]+)(?=\})`),
   // Neighbours in XML and on a page
-  /&lt;(?<name>[\w:.-]{1,100})(?:\s[^&]*)?&gt;(?<value>[^&\s]+)(?=&lt;\/)/dg, /<key>(?<name>[^<]{1,200})<\/key>\s*<string>(?<value>[^<]+)/dgi, /<(?:t[hd]|dt|label|strong|b)\b[^<>]*>\s*(?<name>[^<>]{2,60}?)\s*[:：]?\s*<\/\w+>\s*<(?:t[dh]|dd|code|span)\b[^<>]*>\s*(?:<code>)?(?<value>[^\s<>\x80-\uffff]{4,200})(?=\s*<\/)/dgi,
+  /&lt;(?<name>[\w:.-]{1,100})(?:\s[^&]*)?&gt;(?<value>[^&\s]+)(?=&lt;\/)/dg, /<(?:t[hd]|dt|label|strong|b)\b[^<>]*>\s*(?<name>[^<>]{2,60}?)\s*[:：]?\s*<\/\w+>\s*<(?:t[dh]|dd|code|span)\b[^<>]*>\s*(?:<code>)?(?<value>[^\s<>\x80-\uffff]{4,200})(?=\s*<\/)/dgi,
   // <name>db.password</name> <value>…</value>, <param-name>…</param-name> <param-value>…</param-value>, with another element between them at most
   /<(?:[\w:.-]{0,60}[-_:.])?(?:name|key)>\s*(?<name>[^<>]{1,200}?)\s*<\/[\w:.-]{1,80}>\s*(?:<!--[^<>]{0,300}-->\s*)?(?:<(?<other>[\w:.-]{1,60})>[^<>]{0,300}<\/\k<other>>\s*){0,2}<(?:[\w:.-]{0,60}[-_:.])?(?:value|string|text)\b[^<>]{0,200}>\s*(?:<!\[CDATA\[)?(?<value>[^<]{1,2000}?)(?=\s*(?:\]\]>|<))/dgi,
   // The answer of Redis: 3) "password" and on the next line 4) "…"
@@ -84,7 +84,7 @@ const pointing = [...POINTS.map(words => [words + R`\s*[:：。.]?\s*$`, 3]), [S
 const ENDS = R`(?:です|でした|である|だった|だ(?:。|$|と))`, LOOSE = R`(?:(?:と|に)な(?:り|っ|る)|(?:に|へ|を)(?:設定|変更|更新|統一)|で(?:統一|お願い)|に(?:しま|変わ)|のまま|と(?:伝え|連絡|しま|聞)|を(?:使|ご?利用)|。|、|，|$)`, NOTE = R`(?:[（(][^（）()\r\n]{0,20}[）)])?`
 // Before the looser endings a file, a member of something and a name such as user_password stand for other reasons.
 const phrase = source => Object.assign(rule(source, 'dgim'), { isLoose: true }), isPlace = value => /^(?:[A-Z]{2,6}|[A-Za-z]+(?:_[A-Za-z]+)+|[\w./-]+\.(?:ya?ml|json|env|ini|conf|cfg|properties|txt|md|xml|toml|[cm]?[jt]sx?|py|cs|java|go|rb|php|sh|pem|key)|[\w$]+(?:\.[\w$]+)+|.*[[\]()].*)$/.test(value)
-const certain = [...pointed, ...EITHER.flatMap(name => [rule(name + R`(?:は|が)[、,]?${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${WRAP}${ENDS})`, 'dgim'), phrase(name + R`(?:は|が)[、,]?${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}${LOOSE})`), phrase(name + R`を${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${WRAP}(?:に|へ)${GAP}(?:変|更新|設定|リセット|戻|差し替え|置き換え|しま|した|して))`), phrase(name + R`(?:に|には|として)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}を?(?:設定|使|入力|指定|登録|ご?利用))`), phrase(name + R`(?:は|が|を)?${GAP}[「『](?<value>[!-~]{4,200}?)(?=[」』](?!\s*(?:の(?:よう|形|列|欄|項目)|など|といった|という|列|欄|項目|テーブル|カラム|キー|フィールド|画面|ボタン|メニュー)))`)]), rule(SPOKEN + R`${GAP}(?<value>[!-~]{4,200}?)(?=${GAP}で(?:ログイン|サインイン|入|接続))`), rule(VERBLESS + LINK + R`{1,6}\s+(?=${QUOTED})`), rule(SPOKEN + R`${GAP}["'](?<value>[!-~]{4,200}?)(?=["'])`), rule(SPOKEN + R`${GAP}\x60(?<value>[^\s\x60._()\x80-\uffff]{4,200})(?=\x60)`)]
+const certain = [...pointed, ...EITHER.flatMap(name => [rule(name + R`(?:は|が)[、,]?${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${WRAP}${ENDS})`, 'dgim'), phrase(name + R`(?:は|が)[、,]?${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${GAP}${LOOSE})`), phrase(name + R`を${WRAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${NOTE}${WRAP}(?:に|へ)${GAP}(?:変|更新|再?設定|リセット|戻|差し替え|置き換え|しま|した|して))`), phrase(name + R`(?:に|には|として)${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}を?(?:設定|使|入力|指定|登録|ご?利用))`), phrase(name + R`(?:は|が|を)?${GAP}[「『](?<value>[!-~]{4,200}?)(?=[」』](?!\s*(?:の(?:よう|形|列|欄|項目)|など|といった|という|列|欄|項目|テーブル|カラム|キー|フィールド|画面|ボタン|メニュー)))`)]), rule(SPOKEN + R`${GAP}(?<value>[!-~]{4,200}?)(?=${GAP}で(?:ログイン|サインイン|入|接続))`), rule(VERBLESS + LINK + R`{1,6}\s+(?=${QUOTED})`), rule(SPOKEN + R`${GAP}["'](?<value>[!-~]{4,200}?)(?=["'])`), rule(SPOKEN + R`${GAP}\x60(?<value>[^\s\x60._()\x80-\uffff]{4,200})(?=\x60)`)]
 // Below a name at the end of a line the first row of a table may stand: id|name|password
 const likely = [...EITHER.map(name => rule(name + R`(?:は|が|を)[、,]?${WRAP}${OPEN}(?<value>[!-~]{6,200}?)(?=["'\x60]?(?:\s|$|[^!-~]))`)), rule(VERBLESS + WHOSE + R`{0,6}\s+(?!(?<=\n)[^\s|]{0,200}\|)(?=["'\x60]?(?![\w.-]{1,60}=[^=\s])(?<value>[^\s"'\x60,;()<>]{6,200})(?![\w(]))`), rule(SPOKEN + R`(?:は|が|を|には|として|について(?:は|も)?|${GAP}(?:->|→|⇒|[（(](?:[^（）()\x00-\x7f]{1,12}(?:は|[:：]))?))?[）)＞】』」]{0,2}(?:[、/／]|,(?![^\s,]{0,200},))?${GAP}${OPEN}(?![|<;,])(?<value>[^\s"'\x60\x80-\uffff]{6,200})`), rule(VERBLESS + R`(?:'s|[^\S\r\n]{1,4}[-–—]|${GAP}(?:は|が|を|には|として|について(?:は|も)?|->|→|⇒))[、,]?${GAP}${OPEN}(?<value>[^\s"'\x60,;()<>]{6,200})`)]
 // "Use … as the password", and in quotation marks any word
@@ -219,8 +219,8 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
       for (const { groups, indices } of walk(one, part, past)) {
         if (indices.groups.name && isTitle(placeOf(indices.groups.name[0]))) continue
         // In a Japanese text the value ends where the other letters begin: 「PW：…（仮）」. A word before 「で」 belongs to a sentence: 「Keycloak で管理」
-        const first = cut?.exec(groups.value)?.[0] ?? groups.value, own = native.exec(first)[0], [from] = indices.groups.value, to = from + (own.trim().length > 3 ? own : first).length, value = closed(part.slice(from, to).trim()), named = indices.groups.name, isPart = !groups.q && /^[\u3000-\u9fff\uff00-\uffef]/.test(part[to] ?? '') && !isEnded(part.slice(to, to + 20))
-        if (!isSecret(level ?? Math.min(most, (isSaid ? weighSaid : weigh)(groups.name, value), isPart || (named && isToldAbout(part.slice(named[1], from))) ? 1 : 3), value, soft) || isRound(part, named?.[0] ?? 0, groups.name) || placeOf(from) === scoped) continue
+        const first = cut?.exec(groups.value)?.[0] ?? groups.value, own = native.exec(first)[0], [from] = indices.groups.value, to = from + (own.trim().length > 3 ? own : first).length, value = closed(part.slice(from, to).trim()), named = indices.groups.name, isPart = !isSaid && /^[\u3000-\u9fff\uff00-\uffef]/.test(part[to]) && !isEnded(part.slice(to, to + 20))
+        if (!isSecret(level ?? Math.min(most, (isSaid ? weighSaid : weigh)(groups.name, value), isPart || isToldAbout(part.slice(named[1], from)) ? 1 : 3), value, soft) || isRound(part, named?.[0], groups.name) || placeOf(from) === scoped) continue
         if (one.isLoose && isPlace(value)) continue
         // getSecret("shop-db-password") tells where the secret lies.
         if (groups.callee !== undefined && !turning.test(groups.callee)) continue
@@ -230,7 +230,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
         // Hidden here, but no reason to hide them elsewhere: "credentials: shop-prod-profile" names an account.
         if (tied && level === undefined && weigh(groups.name, value) < 3 && /[-_.:/]/.test(value) && isWords(value, 1)) continue
         const kept = closed(part.slice(from, whole ? endOf(part, from, to, groups.open) : to))
-        if (kept) found.push([placeOf(from), placeOf(from + kept.length - 1) + 1])
+        found.push([placeOf(from), placeOf(from + kept.length - 1) + 1])
         if (to - from > 1000) past.end = to
       }
     }
@@ -274,9 +274,10 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
       else if (kind === 'settings' || isPage) inSentence(rows[i], starts[i], add, { code: true, page: isPage })
       // A line may be broken behind 「パスワードは」.
       if (written || fenced?.has(i)) words(/(?:は|が|を)[、,]?\s*$/.test(rows[i]) ? rows.slice(i, i + 3).join('\n') : rows[i], starts[i])
-      if (written && /<\/(?:strong|b|span|code|em|font)>/i.test(rows[i])) { const bare = untagged(rows[i]), placeOf = at => starts[i] + bare.at(at); words(bare.text, placeOf); run([named, stated], bare.text, placeOf, { soft: 'code', whole: true }) }
-      // On a page, the words between its tags. What a ">" follows stands in one. A picture may be written into a line, so nothing here may look back.
-      else if (talks && !people) { const line = untagged(rows[i]); for (const { 0: part, index } of line.text.matchAll(/[^<>]+/g)) if (line.text[index + part.length] !== '>') { const placeOf = at => starts[i] + line.at(index + at); words(part, placeOf); run([named], part, placeOf, { whole: true }) } }
+      // <p>パスワードは <code>…</code> です。</p>  in a document, and in the page that a program makes
+      if (/<\/(?:strong|b|span|code|em|font)>/i.test(rows[i])) { const bare = untagged(rows[i]), placeOf = at => starts[i] + bare.at(at); words(bare.text, placeOf); run([named, stated], bare.text, placeOf, { soft: 'code', whole: true }) }
+      // On a page, the words between its tags. A picture may be written into a line, so nothing here may look back.
+      else if (talks) { const line = untagged(rows[i]); for (const { 0: part, index } of line.text.matchAll(/[^<>]+/g)) { const placeOf = at => starts[i] + line.at(index + at); words(part, placeOf); run([named], part, placeOf, { whole: true }) } }
       if (said) { inSentence(said.groups.said, starts[i] + said.indices.groups.said[0], add, { code: true }); words(said.groups.said, starts[i] + said.indices.groups.said[0]) }
       if (!tied && !told.some(([from, to]) => from <= starts[i] + rows[i].length && to >= starts[i])) nearName(rows[i], starts[i], add, { whole: ['settings', 'shell', 'captions'].includes(kind) || Boolean(fenced?.has(i)) })
       underName(rows, i, starts, add, { isBare: kind !== 'code' })
