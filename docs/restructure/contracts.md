@@ -1,0 +1,224 @@
+# 設定・台帳・共通処理の取り決め
+
+書式の正本は Schema（`sources/extension-toolkit/core/scripts/native/schemas/toolkit/`）で、ここには考え方と一覧だけを書く。どの設定にも `formatVersion`（今は 1）があり、知らない版と未知のキーは不合格にする。
+
+## 1. 設定ファイル
+
+| ファイル | Schema | 決めること |
+|---|---|---|
+| `sources/<名前>/targets.json` | `targets` | 公開する Skill・MCP・機能、共有スクリプト（`shared`）、制限（`restrictions`）、依存、同梱の指定（`bundle`）、配布先ごとの必須・任意・未対応（理由つき） |
+| `sources/<名前>/core/features.json` | `features` | 機能ごとの種類（`advice`・`context`・`guard`・`lifecycle`）、共通処理、要るファイル、守りの目印 |
+| `client-adapters/<対象>/<名前>/adapter.json` | `adapter` | OS、ホストの最低対応版と面、ランタイム、掲載先、表示の上書き、manifest への追加 |
+| `client-adapters/<対象>/<名前>/hooks.json` | `hooks` | 機能ごとの登録（イベント・matcher・時間切れ）。command・shell・失敗のときの扱いは、生成器が決める |
+| `client-adapters/<対象>/<名前>/skills/<Skill>.json`・`agents/<役割>.json` | `overlay` | frontmatter に重ねる項目 |
+| `docs/releases/<名前>.json` | `ledger` | 台帳 |
+
+### 1.1 制限の種類
+
+| 種類 | 意味 | Claude Code | Copilot CLI | Codex・標準版 |
+|---|---|---|---|---|
+| `internal` | 利用者が直接起動できない | `user-invocable: false` | `user-invocable: false` | 表せない |
+| `manual` | モデルが自分では起動しない | `disable-model-invocation: true` | `disable-model-invocation: true` | 表せない |
+| `deny-tools` | 使えない道具を決める | `disallowed-tools` | 表せない | 表せない |
+
+表せない配布先では、その Skill を未対応にする。宣言が無いのに制限が書いてある場合と、宣言があるのに制限を重ねない場合は、どちらも生成エラーになる。
+
+## 2. 台帳
+
+追記だけのイベントの列。状態は、先頭から畳んで求める（[ADR 0004](../adr/0004-ledger.md)）。
+
+| 種類 | 書く操作 | 主な内容 |
+|---|---|---|
+| `created` | `record` | 新構成で新しく作った |
+| `imported` | `import` | 取り込み元の main のコミット・tree SHA・版、凍結した旧構成の要約値 |
+| `switched` | `switch` | 版、カタログごとの参照先、撤去した旧構成 |
+| `withdrawn` | `withdraw` | 取り下げか差し替えか、カタログ、理由、差し替えた版と元のコミット |
+| `release` | `record` | 版ごとの、配布先の tree SHA・要約値・件数・容量、生成器の要約値と Node.js の版 |
+| `pending` | `record` | 承認待ちの項目と理由。制限付き承認では、影響と代わりの手順 |
+| `approved` | `record` | 承認した項目の番号と、マージの記録 |
+| `listed` | `record` | カタログごとの掲載の結果 |
+| `test` | `record` | 試験 ID・段・対象・配布先・機能・ホスト・版・面・OS・導入経路ごとの判定、観測したこと、証跡と保存期間 |
+| `exception` | `record` | 例外の理由、先に掲載した版、実測の期限、凍結した旧構成の新しい要約値 |
+| `correction` | `record` | 前の記録の訂正 |
+
+判定の区分は `pass`（実測合格）・`limited`（制限付き承認）・`unsupported`（未対応）・`not-run`（未実施）・`fail`（不合格）・`not-applicable`（対象外）。`pass` には観測したこと、ほかには理由が要る。
+
+## 3. 生成器と検査器の終了コード
+
+| コード | 意味 |
+|---|---|
+| 0 | 合格。書く操作では、プレビューか適用が済んだ |
+| 1 | 不合格、または失敗。書く操作では、何も書いていない |
+| 2 | 未検査あり（比較の基準が取れない）。CI では失敗として扱う |
+
+`--json` を付けると、理由コードつきの JSON を 1 行で返す。
+
+## 4. 生成器と検査器の理由コード
+
+| コード | 区分 | 重さ | 意味 |
+|---|---|---|---|
+| `MANIFEST_SCHEMA` | 規格 | 不合格 | manifest が Agent Plugins v1.0.0 の Schema に合わない |
+| `MCP_SCHEMA` | 規格 | 不合格 | mcp.json が Agent Plugins v1.0.0 の Schema に合わない |
+| `MCP_URL` | 規格 | 不合格 | リモートの URL が規格に合わない（絶対の HTTP(S)、ユーザー情報とフラグメントなし、HTTP はループバックだけ） |
+| `MCP_CWD` | 規格 | 不合格 | cwd が、基準のディレクトリ（プラグインのルートかデータ領域）の外に出る |
+| `MCP_HEADERS` | 規格 | 不合格 | ヘッダーの名前が大小文字を除いて重なっているか、書式に合わない |
+| `SKILL_FRONTMATTER` | 規格 | 不合格 | SKILL.md の frontmatter を読めない |
+| `SKILL_FIELD` | 規格 | 不合格 | 正本の frontmatter に標準でない項目がある。ホスト固有の項目はアダプターに置く |
+| `SKILL_NAME` | 規格 | 不合格 | Skill の name が書式に合わないか、ディレクトリ名と違う |
+| `SKILL_DESCRIPTION` | 規格 | 不合格 | Skill の description が 1〜1024 文字でない |
+| `SKILL_COMPATIBILITY` | 規格 | 不合格 | Skill の compatibility が 1〜500 文字でない |
+| `SKILL_METADATA` | 規格 | 不合格 | Skill の metadata が文字列どうしの対応でない |
+| `RELEASE_FIELD` | リリース条件 | 不合格 | リリースに要る項目（版・説明・作者名・ライセンス）が無い |
+| `RELEASE_NAME` | リリース条件 | 不合格 | 名前が、このマーケットプレイスの書式（英小文字で始まる kebab-case、Windows の予約名でない）に合わない |
+| `RELEASE_LICENSE` | リリース条件 | 不合格 | ライセンスが MIT でないか、LICENSE の本文・著作権の行が正しくない |
+| `RELEASE_NOTICES` | リリース条件 | 不合格 | 第三者の資料の出典台帳と、ライセンスの本文がそろっていない |
+| `LAYOUT_ENTRY` | 配置 | 不合格 | 許可していないファイルかディレクトリがある |
+| `LAYOUT_REQUIRED` | 配置 | 不合格 | 必須のファイルが無い |
+| `LAYOUT_FORBIDDEN` | 配置 | 不合格 | その配布先に置かないものが混ざっている |
+| `LAYOUT_SCRIPTS` | 配置 | 不合格 | スクリプトの置き場が決まりに合わない |
+| `PATH_LINK` | 配置 | 不合格 | シンボリックリンクかジャンクションがある |
+| `PATH_NAME` | 配置 | 不合格 | どれかの OS で使えない名前がある |
+| `PATH_CASE` | 配置 | 不合格 | 大小文字だけが違うパスがある |
+| `PATH_DUPLICATE` | 配置 | 不合格 | 同じ出力先に 2 つ以上のファイルが向いている |
+| `MODE_EXECUTABLE` | 配置 | 不合格 | 実行属性を持つファイルがある |
+| `TEXT_ENCODING` | 配置 | 不合格 | UTF-8 として読めない |
+| `TEXT_BOM` | 配置 | 不合格 | BOM が付いている |
+| `TEXT_NEWLINE` | 配置 | 不合格 | 改行が LF でない |
+| `TEXT_ASCII` | 配置 | 不合格 | .ps1 に ASCII でない文字がある |
+| `SOURCE_JSON` | 意味 | 不合格 | JSON として読めない |
+| `TARGETS_SCHEMA` | 意味 | 不合格 | targets.json が Schema に合わない |
+| `FEATURES_SCHEMA` | 意味 | 不合格 | features.json が Schema に合わない |
+| `ADAPTER_SCHEMA` | 意味 | 不合格 | adapter.json が Schema に合わない |
+| `HOOKS_SCHEMA` | 意味 | 不合格 | アダプターの hooks.json が Schema に合わない |
+| `OVERLAY_SCHEMA` | 意味 | 不合格 | frontmatter に重ねる項目が Schema に合わない |
+| `NAME_MISMATCH` | 意味 | 不合格 | targets.json・plugin.json・カタログ・ディレクトリの名前が一致しない |
+| `ADAPTER_MISSING` | 意味 | 不合格 | 対象のアダプターが無いか、対象の指定が違う |
+| `ID_UNCLASSIFIED` | 意味 | 不合格 | 許可一覧の項目が、必須・任意・未対応のどれにも分類されていない |
+| `ID_DUPLICATED` | 意味 | 不合格 | 同じ項目が 2 つ以上に分類されている |
+| `ID_UNKNOWN` | 意味 | 不合格 | 許可一覧に無い項目を分類している |
+| `SKILL_MISSING` | 意味 | 不合格 | 許可した Skill の実体が無い |
+| `SKILL_UNLISTED` | 意味 | 報告 | 正本にあるが、許可一覧に無い Skill。出力しない |
+| `SKILL_LINES` | 意味 | 不合格 | SKILL.md が 200 行を超えている |
+| `MCP_FILE` | 意味 | 不合格 | MCP サーバーの定義が指す同梱ファイルが、配布物に無い |
+| `MCP_MISSING` | 意味 | 不合格 | 許可した MCP サーバーの定義が無い |
+| `FEATURE_UNDEFINED` | 意味 | 不合格 | 許可した固有機能の定義が features.json に無い |
+| `FEATURE_FILE` | 意味 | 不合格 | 固有機能に要るファイルが無い |
+| `FEATURE_UNREGISTERED` | 意味 | 不合格 | 出力する固有機能の登録が、アダプターの hooks.json に無い |
+| `FEATURE_UNEXPECTED` | 意味 | 不合格 | アダプターの hooks.json に、定義の無い機能か、出力しない機能の登録がある |
+| `SHARED_MISSING` | 意味 | 不合格 | 共有スクリプトの正本が無いか、targets.json の shared に指定が無い |
+| `RESTRICTION_UNEXPRESSED` | 意味 | 不合格 | 制限の宣言があるのに、制限を重ねずに出力しようとしている |
+| `RESTRICTION_UNDECLARED` | 意味 | 不合格 | アダプターに制限の指定があるのに、restrictions に宣言が無い |
+| `REFERENCE_BROKEN` | 意味 | 不合格 | リンク先が配布物の中に無い |
+| `REFERENCE_FORM` | 意味 | 不合格 | 相対でないリンクか、配布物の外を指すリンク |
+| `REFERENCE_DEPTH` | 意味 | 警告 | SKILL.md から 2 段以上先の資料への参照 |
+| `HOST_NOTES` | 意味 | 不合格 | 補足（references/host.md）が要るのに無いか、守りが無いことが書かれていない |
+| `README_MARKER` | 意味 | 不合格 | README の差し込み位置が無いか、2 つ以上ある |
+| `COMMAND_COLLISION` | 意味 | 不合格 | コマンドと Skill の名前が重なっている |
+| `BUNDLE_INVALID` | 意味 | 不合格 | bundle の指定が正しくない |
+| `HOST_VERSION` | 意味 | 不合格 | 同じホストの最低対応版が、プラグインの間でそろっていない |
+| `DEPENDENCY_UNRESOLVED` | 意味 | 不合格 | 依存するプラグインが同じカタログに無い |
+| `VERIFIED_VERSION` | 意味 | 不合格 | 「動作を確認した版」が配布物に入っている。台帳に書き、ルートの README にだけ出す |
+| `INTERFACE_FIELD` | 固有形式 | 不合格 | Codex の interface に、導出される項目がそろっていない |
+| `HOOK_EVENT` | 固有形式 | 不合格 | そのホストに無いイベント |
+| `HOOK_HANDLER` | 固有形式 | 不合格 | フックの登録の形が正しくないか、生成器が決める項目を書いている |
+| `GUARD_UNSUPPORTED` | 固有形式 | 不合格 | 拒否を保証できない配布先に、守りを出力しようとしている |
+| `OVERLAY_FIELD` | 固有形式 | 不合格 | そのホストが持たない frontmatter の項目 |
+| `MANIFEST_FIELD` | 固有形式 | 不合格 | manifest の追加項目に、生成器が決める項目か、置けない項目がある |
+| `MCP_SSE` | 固有形式 | 不合格 | sse は、対象の対応を実測で確かめるまで使わない |
+| `MCP_COMMAND` | 固有形式 | 不合格 | 同梱の実行ファイル（./ で始まる command）は使わない |
+| `MCP_CLAUDE_CWD` | 固有形式 | 不合格 | Claude Code 版では、既定と違う cwd を使わない |
+| `MCP_CLAUDE_VARIABLE` | 固有形式 | 不合格 | Claude Code が環境変数として展開する、2 変数以外の ${…} がある |
+| `INVISIBLE_TEXT` | 安全 | 不合格 | 見えない文字（双方向の制御、ゼロ幅など）がある |
+| `HOST_EXPANSION` | 安全 | 不合格 | SKILL.md の本文に、Claude Code が置換・実行する形がある |
+| `HOST_EXPANSION_NOTE` | 安全 | 報告 | 同梱資料に、Claude Code の置換・実行の形がある（説明なら問題ない） |
+| `SECRET_VALUE` | 安全 | 不合格 | 秘密値の形をした文字列がある（値は表示しない） |
+| `PERSONAL_DATA` | 安全 | 不合格 | 証跡に、個人の値（利用者のホームのパスか、メールアドレス）がある |
+| `PERSONAL_LIKELY` | 安全 | 報告 | 個人の値かもしれない文字列がある。人が確かめる |
+| `OUTPUT_ABSENT` | 生成差分 | 不合格 | 配布物が生成されていない |
+| `OUTPUT_MISSING` | 生成差分 | 不合格 | 再生成すると出るファイルが、配布物に無い |
+| `OUTPUT_STALE` | 生成差分 | 不合格 | 再生成すると消えるファイルが、配布物に残っている |
+| `OUTPUT_CHANGED` | 生成差分 | 不合格 | 配布物の内容が、再生成した結果と違う（手で直したか、生成し直していない） |
+| `OUTPUT_MODE` | 生成差分 | 不合格 | 配布物の mode が 100644 でない |
+| `MAP_CHANGED` | 生成差分 | 不合格 | 対応表が、再生成した結果と違う |
+| `BASE_UNAVAILABLE` | 版 | 未検査 | 比較の基準を取得できないので、版の変化を確かめていない |
+| `VERSION_NOT_RAISED` | 版 | 不合格 | 配布物が変わったのに、版が上がっていない |
+| `VERSION_REUSED` | 版 | 不合格 | 一度使った版の番号を、違う内容で使っている |
+| `SCOPE_UNCHECKED` | 公開範囲 | 未検査 | 比較の基準を取得できないので、公開範囲の変化を確かめていない |
+| `SCOPE_UNDECLARED` | 公開範囲 | 不合格 | 公開範囲の拡大が、台帳の承認待ちに書かれていない |
+| `SCOPE_GROWN` | 公開範囲 | 報告 | 公開範囲の拡大（台帳の承認待ちに記載あり） |
+| `EVIDENCE_PENDING` | 証跡 | 報告 | 実測合格の記録が無い組み合わせがある（掲載の前に要る） |
+| `EVIDENCE_REQUIRED` | 証跡 | 不合格 | 掲載する配布物に、同じ内容での実測合格の記録が無い組み合わせがある |
+| `EVIDENCE_FAILED` | 証跡 | 不合格 | 不合格の記録がある |
+| `LEDGER_MISSING` | 台帳 | 報告 | 台帳が無い |
+| `LEDGER_SCHEMA` | 台帳 | 不合格 | 台帳が Schema に合わないか、番号が続いていない |
+| `LEDGER_UNCHECKED` | 台帳 | 未検査 | 比較の基準を取得できないので、台帳が追記だけであることを確かめていない |
+| `LEDGER_REWRITTEN` | 台帳 | 不合格 | 台帳の既存の記録が書き換えられている |
+| `LEDGER_STATE` | 台帳 | 不合格 | 台帳の状態と、実際の配置が合わない |
+| `FROZEN_CHANGED` | 台帳 | 不合格 | 凍結した旧構成が変わっている。import で取り込み直す |
+| `CATALOG_FORM` | カタログ | 不合格 | カタログの書式か、項目が正しくない |
+| `CATALOG_SOURCE` | カタログ | 不合格 | カタログの参照先が、そのプラグインの状態と配布先に合わない |
+| `CATALOG_README` | カタログ | 不合格 | カタログと、ルートの README の表が合わない |
+| `CATALOG_SUPPORT` | カタログ | 不合格 | ルートの README の、対応する版と制限の表が古い。sync-readme で直す |
+| `LEGACY_PACKAGE` | 旧構成 | 不合格 | 旧構成のプラグインが、旧構成の決まりに合わない |
+| `LEGACY_VERSION` | 旧構成 | 不合格 | 旧構成のプラグインの版が上がっていないか、確認していない削除がある |
+| `WORK_TRACKED` | 作業領域 | 不合格 | 作業領域（.agent/.local/ か、除外した .agent/）に、追跡済みのファイルがある |
+| `WORK_IGNORED` | 作業領域 | 不合格 | 管理対象の .agent/ のファイルが、除外の設定に入っている |
+| `WORK_UNIGNORED` | 作業領域 | 警告 | .agent/.local/ が Git の除外の設定に入っていない |
+
+## 5. ランチャー
+
+引数は `<種類> <入口の絶対パス> <機能 ID> [<目印>...]`。起こし方と限界は [ADR-105](../../sources/extension-toolkit/core/references/architecture/decisions-101-108.md)、実測は [互換表](compatibility.md)。
+
+| 項目 | 決まり |
+|---|---|
+| 種類 | `advice`・`context`・`lifecycle`・`guard` |
+| 目印 | ホームからの相対。`.agent/.local/plugins/<名前>/…` か、旧配置の `.claude/.local/plugins/<名前>/…`。階層の中の `*` だけを展開する。渡して 1 つも無ければ、`node` を起こさずに 0 で終える |
+| 終了コード | 0 = 通す、2 = 守りが止める。ほかは使わない |
+| 理由コード（標準エラー出力） | `KIND_UNKNOWN`・`HOME_UNKNOWN`・`MARKER_INVALID`・`MARKER_UNREADABLE`・`NODE_MISSING`・`ENTRY_INVALID`・`ENTRY_MISSING`・`LAUNCHER_INVALID`（PowerShell 版は `LAUNCHER_FAILED`）・`ENTRY_FAILED` |
+
+守りは、理由コードのどれでも 2 で終える。ほかの種類は 0 で終え、理由だけを残す。
+
+## 6. フックの共通処理
+
+助言の入力と出力。手動検査と CI は `scripts/hooks/cli.mjs` に同じ形の JSON を渡す。
+
+```text
+入力: { formatVersion: 1, feature, worktree, paths, compare: worktree|index|all|stop, until }
+出力: { formatVersion: 1, feature, status: ok|finding|skipped|error, reasons: [{ code, count }], count, skills: [...], detail: [...] }
+```
+
+- モデルに渡すのは、固定文・理由コード・件数・Skill の名前だけ。`detail` は利用者だけに見せ、秘密らしい名前を伏せ、1 件 200 文字・10 件までにする。
+- 終了コードは、手動検査では `ok` が 0、`finding` が 1、`skipped` と `error` が 2。フックの入口としては、いつも 0。
+
+| コード | 状態 | 意味 |
+|---|---|---|
+| `SOURCE_EDIT` | 知らせる | 編集するパスに、拡張の正本がある |
+| `CATALOG_EDIT` | 知らせる | 編集するパスに、カタログがある |
+| `GENERATED_EDIT` | 知らせる | 編集するパスに、生成物の distributions/ がある |
+| `FROZEN_EDIT` | 知らせる | 編集するパスに、凍結中の plugins/<名前>/ がある。正本は sources/<名前>/ |
+| `VERSION_NOT_RAISED` | 知らせる | 変更のあるプラグインの版が、比較の基準から上がっていない |
+| `VERSION_INVALID` | 知らせる | 版が、数値 3 要素の形でない |
+| `VERSION_MISMATCH` | 知らせる | 旧構成で、ホストごとのマニフェストの版が食い違う |
+| `NOT_TARGET` | 未検査 | 編集するパスか、作業ツリーの中に、対象のプラグインが無い |
+| `NOT_COMMIT` | 未検査 | git の直後に commit が続く形の命令でない |
+| `GIT_MISSING` | 未検査 | git が見つからない |
+| `WORKTREE_MISSING` | 未検査 | Git の作業ツリーの中でないか、git が作業ツリーと認めない |
+| `WORKTREE_AMBIGUOUS` | 未検査 | 編集するパスが、2 つ以上の作業ツリーに分かれる |
+| `PATH_OUTSIDE` | 未検査 | 編集するパスに、作業ツリーの外のものが混ざる |
+| `PATH_UNSUPPORTED` | 未検査 | ネットワークの場所など、触らないことにしているパスがある |
+| `DIRECTORY_UNKNOWN` | 未検査 | commit を動かす場所（cd の先）を読み取れない |
+| `BASE_UNAVAILABLE` | 未検査 | 比較の基準にする commit が無い |
+| `INPUT_INVALID` | 失敗 | 入力の形が正しくない |
+| `TIME_LIMIT` | 失敗 | 締め切りを過ぎた |
+| `GIT_FAILED` | 失敗 | git が失敗したか、出力が上限を超えた |
+| `GIT_CONFIG_UNSAFE` | 失敗 | リポジトリの Git の設定に、打ち消せない命令がある |
+| `TARGETS_UNREADABLE` | 失敗 | targets.json を読めない |
+| `VERSION_UNREADABLE` | 失敗 | 今のマニフェストを読めない |
+| `BASE_UNREADABLE` | 失敗 | 比較の基準のマニフェストから、版を読めない |
+| `CHECK_FAILED` | 失敗 | 上のどれでもない失敗 |
+
+文脈の追加は「追加する文脈・`skipped`・`error`」、守りは「`allow`・`deny`・`error` と理由コード」、開始と終了は「`ok`・`skipped`・`error`」を返す。入出力の Schema は、それを使うプラグインを取り込むときに決める。
+
+## 7. 作業 ID・進捗・設定
+
+操作・結果・理由コードの正本は [work の説明](../../sources/_shared/work/README.md)。終了コードは、成功が 0、それ以外が 1。

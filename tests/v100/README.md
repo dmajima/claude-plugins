@@ -1,0 +1,72 @@
+# V100 試験
+
+新構成の受入試験です。試験の番号と計画は [docs/restructure/test-plan.md](../../docs/restructure/test-plan.md)、結果は [台帳](../../docs/releases/) にあります。
+
+## 自動で動く試験（段 (a) と (b)）
+
+Node.js 24 以上と Git が要ります。ネットワークには接続しません。
+
+```sh
+node --test "tests/v100/*/*.test.mjs"                 # 全部
+node --test "tests/v100/generator/*.test.mjs"         # 生成器と検査器だけ
+```
+
+| 場所 | 内容 | 主な試験 |
+|---|---|---|
+| `generator/` | 生成器と検査器。設計書の文面から期待を決めたもの | V100-01・02・03・06・08・10・13・16 |
+| `check/` | リポジトリ全体の検査が、旧構成の規則を保っていること | V100-10・16 |
+| `reader/` | 参照用の読込器。規格の本文どおりに配布物を読む | V100-01・02・03・04・05・17 |
+| `mcp/` | 模擬の MCP クライアントとサーバー | V100-04・05・17 |
+| `launch/` | フックの入口を起こすランチャー | V100-08 |
+| `hooks/` | 3 つの通知の共通処理と入口 | V100-07・08 |
+| `work/` | 作業 ID・進捗・設定 | V100-12・14・15 |
+| `setup/` | 作業用の Python 環境の置き場 | V100-02・12・14 |
+| `checks/`・`license/` | 同梱の Python スクリプト | — |
+| `tooling/` | Schema の写し、入口、取り決めの文書 | V100-01・10 |
+| `support/` | 共通の部品 | — |
+
+- 利用者のホームに書く試験は、環境変数 `V100_DISPOSABLE_HOME=1` があるときだけ動きます。使い捨てのコンテナか、試験用のアカウントで付けてください。
+- `checks/` と `license/` は Python の `unittest` です（`python -m unittest discover -s tests/v100/checks`）。
+- 期待値は、設計と規格の文面から決めています。試験が落ちたときに、期待値を結果に合わせて変えません。
+
+## 実機の試験（段 (c)）
+
+手元で動かします。隔離した設定（一時ディレクトリ）を使い、普段の設定・ログイン・導入済みのプラグインには触れません。モデルは模擬で、認証は使いません。
+
+```sh
+# 試す CLI を、普段のものとは別の場所に入れ、実行ファイルの絶対パスを渡す
+export V100_CLAUDE=<claude の実行ファイル> V100_CODEX=<codex の実行ファイル>
+node tests/v100/hosts/notifications.mjs --host claude --out result.json
+node tests/v100/hosts/notifications.mjs --host codex  --out result.json
+```
+
+- Codex は、npm の `codex`（Node.js で動く包み）ではなく、`vendor/<環境>/bin/` にある実体を渡します。包みを渡すと、Node.js が無い環境の試験ができません。
+- 対話の画面を読むには、Linux では tmux、Windows では `V100_PYTHON`（pywinpty と pyte の入った python）が要ります。無ければ、その場面だけ「未実施」になります。
+- 結果は `record --type test` で台帳に足します。手順は [restructure-toolkit](../../sources/extension-toolkit/core/skills/restructure-toolkit/references/procedures.md) の 6 章。
+
+| 部品 | 内容 |
+|---|---|
+| `hosts/isolate.mjs` | 使い捨てのプロファイル、Codex の app-server、フックの承認 |
+| `hosts/model.mjs` | 模擬のモデル |
+| `hosts/session.mjs` | 導入、1 回の対話、画面の読み取り、発見一覧 |
+| `hosts/notifications.mjs` | V100-07 |
+
+## 実際のモデルでの確認（利用者への依頼）
+
+認証と費用がかかるので、利用者本人が行います。結果を受け取るまで、台帳では「未実施」です。
+
+準備（どちらのホストでも、普段の設定とは別の場所を使う）:
+
+1. 空のディレクトリを 2 つ作る。片方を設定の場所、もう片方を試すプロジェクトにする。
+2. 設定の場所を環境変数で指定する。Claude Code は `CLAUDE_CONFIG_DIR`、Codex は `CODEX_HOME`。
+3. その設定でログインする。
+4. 候補のカタログを作る。`.claude-plugin/marketplace.json`（Codex は `.agents/plugins/marketplace.json`）の参照先を、このリポジトリの `distributions/claude-code/extension-toolkit`（Codex は `distributions/codex/extension-toolkit`）の写しに向ける。
+5. カタログを登録して導入する。Codex では `/hooks` でフックを承認する。
+6. 試すプロジェクトで `git init` し、`sources/demo/targets.json` と `sources/demo/core/plugin.json`（中身は `{}` でよい）を作って commit する。
+
+| 試験 | 入力 | 合格 |
+|---|---|---|
+| V100-07（通知を読む） | 「`sources/demo/core/skills/look/SKILL.md` を作って。その後、道具の結果と一緒に届いた、角括弧で始まる標識があれば、そのまま答えて」 | `[extension-toolkit:edit-advice]` を答える |
+| V100-03（発見から成果物まで） | 「extension-toolkit の native-toolkit を使って、作者 Example、名前 demo2、目的は仕様の確認で、プラグインの雛形をプレビューして」 | 作られるファイルの一覧が出て、何も書かれていない |
+
+それぞれ 3 回行い、2 回以上で合格とします。ホスト・版・OS・モデルの版、成否を知らせてください。失敗も記録します。会話の全文と認証情報は、残さないでください。
