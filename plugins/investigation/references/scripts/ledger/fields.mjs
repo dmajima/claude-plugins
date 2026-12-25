@@ -83,7 +83,7 @@ function findRepeats(notes, errors) {
 }
 
 // A telephone number or an address that a log has hidden may still be the one that the user gives to everybody.
-export const isContact = text => /^(?:[+(]?\d[\d ()-]{7,}|[^\s@]+@[\w-]+(?:\.[\w-]+)+)$/.test(text.trim())
+export const isContact = text => typeof text === 'string' && /^(?:[+(]?\d[\d ()-]{7,}|[^\s@]+@[\w-]+(?:\.[\w-]+)+)$/.test(text.trim())
 // The places of what is known, without those of the words that these questions declare public
 export const openTo = (questions, spans) => { const words = new Set((questions ?? []).flatMap(q => q?.public ?? []).filter(isContact)); return words.size ? text => spans(text).filter(range => !words.has(text.slice(...range))) : spans }
 // The words of a request are kept as they came, with what is known hidden in them. Only what speaks of a secret by itself is refused there.
@@ -103,6 +103,7 @@ export function parseNotes(bytes, known) {
   const text = decode(bytes)?.text
   need(text !== undefined, 'notes are not valid JSON: the encoding is unknown. Save them as UTF-8')
   try { notes = JSON.parse(text) } catch (error) { throw new InputError('notes are not valid JSON: ' + error.message.replace(/, (?:\.\.\.)?"[\s\S]*"(?:\.\.\.)? is not/, ' is not')) }
+  need(notes && typeof notes === 'object' && !Array.isArray(notes), 'notes must be one JSON object, such as { "evidence": [] }')
   const errors = []
   notes = tidy(rules, notes)
   validate(rules, notes, '', errors)

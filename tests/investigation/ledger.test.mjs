@@ -471,6 +471,7 @@ describe('ledger', { concurrency: 8 }, () => {
     const t = await open(root)
     await t.reject(/questions\[0\]\.id: is required/, { questions: [{ type: 'explain', text: 'q' }] })
     await t.reject(/checks : id and text are required/, { questions: [{ ...q, checks: [{ text: 'a' }] }] })
+    await t.reject(/notes must be one JSON object, such as \{ "evidence": \[\] \}/, 'null'); await t.reject(/questions\[0\]\.public/, { questions: [{ ...q, public: [2000] }] })
     await t.add({ ...base, evidence: [fee, { id: 'E2', path: 'long.js', lines: 1, expect: 'FreeLimit', fact: 'f' }], scans: [{ id: 'S1', find: 'FreeLimit' }] })
     const cut = t.ledger().evidence[1]
     assert.ok(cut.cut && cut.excerpt.includes('FreeLimit') && cut.excerpt.length < 2100)
