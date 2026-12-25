@@ -21,7 +21,7 @@ node --test "tests/investigation/*.test.mjs"
 | [secrets.test.mjs](secrets.test.mjs) [names.test.mjs](names.test.mjs) | 伏せる値と、外に出る文章の中の名前 |
 | [hits.test.mjs](hits.test.mjs) | 今のどの行が、記録したどの行か。仕分けが別の行に付かず、ヒットが消えないこと |
 | [veil.test.mjs](veil.test.mjs) | 一度伏せた値が、設定が消えたあとや、ほかの行と版でも出ないこと。普通の行まで伏せないこと。指紋のファイルから値が読めないこと |
-| [known.test.mjs](known.test.mjs) | 引用がどの値を覚え、何を覚えないか。あとから秘密だと分かった値の伏せ直し。指紋がないときの知らせ |
+| [known.test.mjs](known.test.mjs) | 引用がどの値を覚え、何を覚えないか。伏せた所に入れ替わった値。あとから秘密だと分かった値の伏せ直し。指紋がないときの知らせ |
 | [remote.test.mjs](remote.test.mjs) [server.mjs](server.mjs) | 手元の試験用サーバーからの複製 |
 | [safety.test.mjs](safety.test.mjs) [watch.mjs](watch.mjs) | 作業フォルダの外に書かないこと、リポジトリの設定に書かれたプログラムを動かさないこと。`watch` は、コマンドが起動したプログラムと、触れてはならない場所を書き出す。かかった時間では確かめない |
 | [package.test.mjs](package.test.mjs) | 手順書、記入例、一覧と、スクリプトの食い違い |

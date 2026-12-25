@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { amend } from '../../plugins/investigation/references/scripts/ledger/amend.mjs'
+import { heirsOf } from '../../plugins/investigation/references/scripts/ledger/heirs.mjs'
 import { pinOf } from '../../plugins/investigation/references/scripts/ledger/level.mjs'
 import { cover, isMixture, knownSecrets, mask, secretsIn, valuesIn, veilPatch, veilRows } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
 import { openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
@@ -138,6 +139,31 @@ describe('what is known from then on', () => {
   })
 })
 
+describe('what took the place of a hidden value', () => {
+  const found = (lines, text) => [...new Set(heirsOf([lines].flat())(text).map(([from, to]) => text.slice(from, to)))], phrase = ['maple', 'river', 'stone'].join('-')
+  test('the words before it tell the place, whatever else changed in that line', () => {
+    for (const [line, now] of [['画面には app / **** で入る（11 月に変更）。', `画面には app / ${second} で入る（12 月に変更）。`], ['  return connect("db1", "****", 30)', `\treturn connect("db1", "${second}", 60) // 2026-12-01`], ['"login": "****"', `  "login": "${second}",`], ['合い札は 「****」', `合い札は 「${second}」 です`], ['The door opens with ****.', `Ask Bob. The door opens with ${second} since May`], ['a **** b then the gate wants **** too', `x\nnow the gate wants ${second}, please\ny`]]) assert.deepEqual(found(line, now), [second], now)
+    // Where all the other words are the same, any word is the value.
+    for (const value of [second, phrase, 'sunflower', '62787528']) assert.deepEqual(found('画面には app / **** で入る。', `x\n  画面には app / ${value} で入る。\ny`), [value])
+    // Each of two values, and in the text of many lines the right place of each
+    const text = `a\n  try ${second} or ${strong} here\n`; assert.deepEqual(heirsOf(['try **** or **** here'])(text).map(([from, to]) => text.slice(from, to)).sort(), [second, strong])
+  })
+  test('where these words say too little, or another word stands there, nothing is taken for one', () => {
+    for (const [line, now] of [['value: ****', 'value: registry.local/shop:build-20261201-7c9f1ab'], ['- name: "****"', '- name: "t1a2b3c4d5"'], ['default = "****"', 'default = "ami-0a1b2c3d4e5f67890"'], ['101,****,0012,A12B34C5', '102,b77k21m3,0012,A12B34C5'], ['id: **** x', 'id: 7c9f1ab2 y'], ['The door opens with ****', 'The window opens to 7c9f1ab2'], ['The door opens with **** at noon', 'The door opens with care and a key'], ['The door opens with ****', `The door opens with ****`], ['The door opens with… ****', `The door opens with… ${second}`], ['no star here', `no star here ${second}`], ['order 1001 mail=**** item=A12B34C5', 'order 1002 mail=none item=B77K21M3']]) assert.deepEqual(found(line, now), [], now)
+    assert.deepEqual(found([], second), [])
+  })
+  test('a line beside it is no such line: one that the ledger shows, and one of the same kind while the earlier value still stands', () => {
+    const at = (text, word) => [[text.indexOf(word), text.indexOf(word) + word.length]], shown = (lines, text, sure) => heirsOf(lines)(text, sure).map(([from, to]) => text.slice(from, to))
+    assert.deepEqual(shown(['login("bob", "****")', 'login("bob", "wrong-one")'], 'login("bob", "wrong-one")\nlogin("bob", "other-one")'), ['other-one'])
+    const both = `x\n  login("bob", "${strong}")\n  login("bob", "other-one")\n  login("bob", "${second}")\n`; assert.deepEqual([...new Set(shown(['login("bob", "****")'], both, at(both, strong)))], [strong, second]); assert.ok(shown(['login("bob", "****")'], both).includes('other-one'))
+    // It counts where the earlier value stands, not that it stands anywhere.
+    const moved = `say ${strong}\nlogin("bob", "other-one")`; assert.deepEqual(shown(['login("bob", "****")'], moved, at(moved, strong)), ['other-one']); const far = 'y'.repeat(600) + `${strong}\nlogin("bob", "other-one")`; assert.deepEqual(shown(['login("bob", "****")'], far, at(far, strong)), ['other-one'])
+  })
+  test('thousands of recorded lines cost no time', () => {
+    const rows = Array.from({ length: 20000 }, (_, i) => `row ${i} of the great table holds ${second}${i} at its end`), began = Date.now(), all = heirsOf(rows.slice(0, 2000).map(row => row.replace(/\S+ at its end$/, '**** at its end')))(rows.join('\n')); assert.equal(new Set(all.map(([from]) => from)).size, 20000); assert.ok(Date.now() - began < 5000, `${Date.now() - began} ms`)
+  })
+})
+
 test('a ledger loses such a value wherever it stands as text, also a piece of it at the end of a long line', () => {
   const memory = openMemory(), unit = READING + ':u', evidence = (id, excerpt, more) => ({ id, kind: 'file', path: `src/${strong}.js`, unit, copies: 1, excerpt, fact: 'f', ...more }), hit = (line, text, more) => ({ q: 'Q1', path: 'a', line, file: READING + ':f', text, by: ['S1'], ...more })
   const [first, last] = [strong.slice(0, 5), strong.slice(-5)], ledger = { rules: 8, title: `Why ${strong}`, request: 'r', origin: `by ${strong}`, questions: [{ id: 'Q1', type: 'explain', text: `q ${strong}`, public: [strong], checks: [{ id: 'K1', text: strong }] }], claims: [{ id: 'C1', q: 'Q1', text: `It is ${strong}`, supports: ['E1'] }, { id: 'C2', q: 'Q1', text: 'It runs', supports: ['E2'] }], gaps: [], next: [{ text: `Ask ${strong}` }], reviews: [], briefs: [],
@@ -174,6 +200,16 @@ describe('what turns out to be a secret after it was recorded', { concurrency: 6
     // Nobody has told the settings yet.
     put(root, 'src/a.js', code(second)); const out = await t.do('recheck') + await t.do('history', '--since', 'E1') + await t.add({ scans: [{ id: 'S1' }], evidence: [quote('E2', 'src/a.js', '1-3', 'connect')] }); assert.ok(!out.includes(second)); assert.ok(!kept().includes(second)); assert.match(out, /^ {2}~ src\/a\.js:2 return open\('\*{4}', limit\) \(a hidden value in it changed\)$/m)
     put(t.dir, 'inputs/users.txt', `id  name  ${P}\n--- ----- ------------\n` + Array.from({ length: 700 }, (_, i) => `${100 + i} bob   ${i === 600 ? third : 'x'.repeat(12)}\n`).join('')); await t.add({ evidence: [{ ...quote('E3', 'inputs/users.txt', 603, 'bob'), kind: 'data', origin: 'ops' }] }); assert.equal(t.ledger().evidence[2].excerpt, '700 bob   ****')
+  })
+  test('a new value stays hidden although another word of its line changed too, in every operation that shows or records it', async () => {
+    const page = (value, month) => `# Shop\n\n画面には app / ${value} で入る（${month} 月に変更）。\n困ったら運用担当に聞く。\n`, conf = value => `db:\n  ${P}: ${value}\n  host: db1\n`
+    for (const value of [second, ['maple', 'river', 'stone'].join('-')]) {
+      const root = project({ 'docs/env.md': page(strong, 11), 'conf.yml': conf(strong) }), t = await open(root), month = value === second ? 12 : 11
+      await t.add(notes({ evidence: [quote('E1', 'conf.yml', '1-3', 'host'), quote('E2', 'docs/env.md', '3-4', '画面')], scans: [{ id: 'S1', q: 'Q1', find: '画面' }] }))
+      put(root, 'docs/env.md', page(value, month)); put(root, 'conf.yml', conf(value))
+      const out = await t.do('recheck') + await t.do('history', '--since', 'E2') + await t.add({ scans: [{ id: 'S1' }], evidence: [quote('E3', 'docs/env.md', '3-4', '画面')] }) + await t.do('show', '--q', 'Q1')
+      assert.ok(!out.includes(value) && !everything(t).includes(value), value); assert.equal(t.ledger().evidence[2].excerpt, page('****', month).split('\n').slice(2, 4).join('\n'))
+    }
   })
   test('a password that is an ordinary word of the same settings leaves these readable, and people may look for ordinary words', async () => {
     const compose = value => `db:\n  environment:\n    MYSQL_DATABASE: shop_app\n    MYSQL_USER: shop_app\n    MYSQL_${P.toUpperCase()}: ${value}\n`, root = project({ 'compose.yml': compose('shop_app'), 'init.sql': "GRANT ALL ON shop_app.* TO 'shop_app'@'%';\n", 'b.yml': compose('shop_app9x'), 'users.txt': 'admin and shop_app\n', '.env': `DB_${P.toUpperCase()}=admin1234\n` }), t = await open(root)

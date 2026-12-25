@@ -35,6 +35,7 @@
 | [ledger/amend.mjs](ledger/amend.mjs) | あとから秘密だと分かった値を、台帳の中で伏せ直す。値が残っている作業フォルダのファイルを挙げる |
 | [ledger/veil.mjs](ledger/veil.mjs) | 2 つの版を並べるとき、片方で伏せた値を、もう片方でも伏せる |
 | [ledger/spans.mjs](ledger/spans.mjs) | 文書の書き方ごとに、秘密の名前と値を結び付ける |
+| [ledger/heirs.mjs](ledger/heirs.mjs) | 引用した行の、値を伏せた所に入った別の値 |
 | [ledger/secrets.mjs](ledger/secrets.mjs) | 名前が秘密を指すか、値が秘密に見えるかの判断 |
 | [ledger/git.mjs](ledger/git.mjs) | フック、filter、通信、実行の記録（trace2）を止めた Git の参照。Windows では、記録を取る Git の出力が、成功のまま空になることがある |
 | [ledger/copies.mjs](ledger/copies.mjs) | サーバーか手元のフォルダからの複製。通信するのはこの部品だけ |

@@ -11,16 +11,17 @@ import { checkPlace, folderOf, isFolder, openCopy, placeCopy, sourceOf, staysHer
 import { openTo, parseNotes } from './fields.mjs'
 import { decode, InputError, isEnvFile, locate, need } from './files.mjs'
 import { openRepository } from './git.mjs'
+import { heirsOf } from './heirs.mjs'
 import { listCommits, showCommit, showSince } from './history.mjs'
 import { basisOf, evaluate, isLeft, leansOn, LEVELS, restsOn } from './level.mjs'
 import { readAddress } from './links.mjs'
-import { cover, HIDDEN, hiddenRanges, isMixture, knownSecrets, recall } from './mask.mjs'
+import { cover, isMixture, knownSecrets } from './mask.mjs'
 import { applyNotes } from './notes.mjs'
 import { isAlive } from './place.mjs'
 import { compareScans, hintsOf, inspectAll } from './recheck.mjs'
 import { renderExternal, renderReport } from './report.mjs'
 import { listFiles, sealed, unread } from './scan.mjs'
-import { keyword, looksMade } from './secrets.mjs'
+import { keyword } from './secrets.mjs'
 import { placesOf } from './spans.mjs'
 import { addProgress, baseOf, ChangedError, checkStart, createLedger, createTask, homeOf, inCloud, keepOut, load, pause, RULES, save, taskIds, writeGenerated, writeNew } from './store.mjs'
 import { inEnglish, localDate, SKIP_WORDS, some, span, speaksOfHome, STATUS_NAMES } from './words.mjs'
@@ -90,16 +91,14 @@ function openTask(root, id, { writes = false } = {}) {
   // What the settings of today give away, and what was hidden before. A word that the user has declared public may be shown.
   let words
   let names
-  // Where a recorded line held a hidden value, a generated one that stands in the same line now is a secret as well. All its other words have to be the same, and they have to say something: "value: ****" stands below many names.
-  const finders = new Map(), again = (text, path) => {
+  // Where a recorded line of this file held a hidden value, another one may have taken its place.
+  const finders = new Map(), again = (text, path, sure) => {
     if (!path) return []
-    if (!finders.has(path)) { const lines = [...ledger.evidence.filter(e => e.path === path && e.excerpt).flatMap(e => e.excerpt.split('\n')), ...state.hits.filter(hit => hit.path === path).map(hit => hit.text)].map(line => line.trim()).filter(line => line.includes(HIDDEN) && !line.includes('…') && line.replace(/(?<![A-Za-z])(?:value|default|data|text|content|string|key|name|id|x)(?![A-Za-z])|[^A-Za-z\x80-\uffff]/gi, '').length >= 4); finders.set(path, [...new Set(lines)]) }
-    const known = finders.get(path), found = []; let start = 0
-    if (known.length) for (const row of text.split('\n')) { const line = row.trim(), at = start + row.indexOf(line); for (const one of known) if (line !== one && recall(one)(line)) for (const [from, to] of hiddenRanges(line, one) ?? []) if (looksMade(line.slice(from, to))) found.push([at + from, at + to]); start += row.length + 1 }
-    return found
+    if (!finders.has(path)) finders.set(path, heirsOf([...ledger.evidence.filter(e => e.path === path && e.excerpt).flatMap(e => e.excerpt.split('\n')), ...state.hits.filter(hit => hit.path === path).map(hit => hit.text)]))
+    return finders.get(path)(text, sure)
   }
   const isName = state.memory.isName = word => (names ??= namesIn(state.dir, repos)).has(word)
-  const known = { memory: state.memory, get words() { return words ??= knownSecrets(envFiles(state.dir, repos)) }, spans: (text, path) => openTo(ledger.questions, text => [...placesOf(known.words, text, isName), ...state.memory.spans(text), ...again(text, path)])(text) }
+  const known = { memory: state.memory, get words() { return words ??= knownSecrets(envFiles(state.dir, repos)) }, spans: (text, path) => openTo(ledger.questions, text => { const sure = [...placesOf(known.words, text, isName), ...state.memory.spans(text)]; return [...sure, ...again(text, path, sure)] })(text) }
   veil = text => cover(text, known.spans(text))
   // The settings may know more by now than when something was recorded. No command shows any of it, not even a part, and the ledger does not keep it either.
   const inSettings = openTo(ledger.questions, text => placesOf(known.words, text, isName)), amended = amend(state, inSettings, [...known.words.keys()])
