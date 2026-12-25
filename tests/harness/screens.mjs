@@ -335,6 +335,11 @@ async function inspectionRules(tools) {
     assert.deepEqual([read(S1), look().ok], [['要確認', 'html-edited', 'capture-html-changed', 'capture-resource-changed'], true])
     assert.match(look().screens[0].findings.at(-1).message, /なくなったファイル: mocks\/css\/site\.css/)
   }))
+  // The same goes for one that was edited elsewhere and may still ask for the file, which is named then as well.
+  during(css, null, () => during(mock(S1), html(S1, '別の画面'), () => {
+    assert.deepEqual([read(S1), look().ok], [['要確認', 'html-edited', 'capture-html-changed', 'capture-resource-changed'], true])
+    assert.match(look().screens[0].findings.at(-1).message, /なくなったファイル: mocks\/css\/site\.css/)
+  }))
   project.put('mocks/css/base.css', '@import "site.css";\n')
   registry(screens => { screens[S1].mock = recorded(S1); screens[S2].mock = recorded(S2)
     screens[S1].capture = { ...shot(S1), resources: [...shot(S1).resources, { path: 'mocks/css/base.css', sha256: digest('mocks/css/base.css') }] } })
@@ -570,6 +575,19 @@ async function limitRules(tools) {
       const at = performance.now()
       look()
       assert.ok(performance.now() - at < 4000, path + ' ' + body.slice(-20) + ' took ' + Math.round(performance.now() - at) + ' ms')
+    })
+  }
+  // However often a document names a file, it is looked for once, and so is one that is not there.
+  const { inspect } = await load(tools, 'screens/inspect.mjs'), opened = (await load(tools, 'project-files.mjs')).openFiles(project.root)
+  let asked = 0
+  const counting = { ...opened, stat: path => { asked++; return opened.stat(path) } }
+  const rows = Array.from({ length: 5000 }, (_, i) => '| X' + i + ' | [a](b' + i + '.md) |\n').join('')
+  for (const [path, body] of [[doc(S1), page(S1) + '[a](../../src/app.txt) [b](missing.md) '.repeat(20000)],
+    [files.index, project.load(files.index).replace('<!-- project-harness:screens:end -->', rows + '\n$&')]]) {
+    during(path, body, () => {
+      asked = 0
+      assert.ok(inspect(counting).ok === (path === doc(S1)))
+      assert.ok(asked < 200, asked + ' lookups for ' + path)
     })
   }
 }
@@ -1086,6 +1104,12 @@ async function branchRules(tools = plugin, formatted = false) {
         project.screens(['refresh'])
         project.apply(['register', '--screen', 'S003_menu=specs/login-screen.md'])
         assert.ok(unverified(), 'writing the file made a good record of it')
+        // Nor does whoever confirms the image: which files it was made with, nobody knows any more.
+        if (kind === 'capture') {
+          project.apply(['record', '--screen', S1, '--capture', '--reviewed'])
+          const { capture } = JSON.parse(project.load(files.registry)).screens.find(item => item.id === S1)
+          assert.deepEqual([capture.resources, project.codes(S1).includes('capture-inputs-unknown')], [null, true])
+        }
       }
       git('reset', '-q', '--hard', 'HEAD~1')
     }
@@ -1220,6 +1244,13 @@ function conflictRules() {
   project.screens([...waiting, '--apply', '--expect', project.screens(waiting).plan], /ほかの更新が進行中（.*screens\.lock）。何も変えていない/)
   assert.deepEqual(project.tree(), locked)
   project.remove('.agent/.local')
+  // Where the place of the lock leads out of the project, nothing is written, neither there nor here.
+  const away = join(home, 'away')
+  mkdirSync(away)
+  symlinkSync(away, project.at('.agent/.local'), folderLink)
+  project.screens([...waiting, '--apply', '--expect', project.screens(waiting).plan], /Unexpected link/)
+  assert.deepEqual([readdirSync(away), project.load(files.registry)], [[], good])
+  unlinkSync(project.at('.agent/.local'))
   // One that cannot be taken away does not undo what was done, and is named.
   const busy = project.node('screens.mjs', [...waiting, '--apply', '--expect', project.screens(waiting).plan, '--root', project.root], { preload, env: { KEEP: 'screens.lock' } })
   assert.deepEqual([busy.status, JSON.parse(busy.stdout).mode, /screens\.lock を消せなかった/.test(busy.stderr), project.exists(lock)], [0, 'apply', true, true], busy.stderr)
@@ -1307,7 +1338,7 @@ function validatorRules() {
   writeFileSync(join(shim, 'node'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
   const blind = spawnSync(bash, ['--noprofile', '--norc', '-c', 'PATH="$1:$PATH" exec "$BASH" "$2" --host both .', 'x', forward(shim).replace(/^([A-Za-z]):/, (_, drive) => '/' + drive.toLowerCase()), forward(validator)], { ...project.options, cwd: project.root })
   assert.equal(blind.status, 1)
-  assert.match(blind.stdout, /画面の台帳を検査できない/)
+  assert.match(blind.stdout, /NG {2}画面の台帳を検査できない/)
   project.put(files.registry, '{')
   said(1, /NG {2}台帳を読めない（JSON/)
   // Before the first commit there is no baseline and no HEAD, and the documents are checked all the same.
@@ -1343,6 +1374,7 @@ async function weakened([at, of]) {
     [branchRules, [registry, 'JSON.stringify(value)).join(', "JSON.stringify(value, null, 2)).join("]],
     [tools => branchRules(tools, true), [registry, 'record.valuesSha256 === undefined || record.valuesSha256 === digestOf(kind, record)', 'true']],
     [tools => branchRules(tools, true), [registry, 'record.valuesSha256 ?? digestOf(kind, record)', 'digestOf(kind, record)']],
+    [tools => branchRules(tools, true), ['screens.mjs', "entry.capture && isWhole('capture', entry.capture) && ", 'entry.capture && ']],
     [inspectionRules, [inspection, "entry.capture ? mixed : ''", "''"]],
     [sectionRules, [links, 'begin.length !== 1 || end.length !== 1 || begin[0] > end[0]', 'begin.length !== end.length']],
     [sectionRules, [links, "const eol = text.includes('\\r\\n') ? '\\r\\n' : '\\n'\n  const section", "const eol = '\\n'\n  const section"]],
@@ -1358,6 +1390,8 @@ async function weakened([at, of]) {
     [inspectionRules, [links, "...(kind === 'links' ? foreignLines(text) : [])", '']],
     [inspectionRules, [links, "[mockLine(id), imageLine(id)].includes(line.replace(/^[*+] /, '- '))", 'true']],
     [sectionRules, [links, "rows.findLast(({ text }) => text.trimEnd().endsWith('|') && /^\\s*\\|.*\\]\\([^()\\s/]+\\/README\\.md\\)/.test(text))", "last(/^\\s*\\|.*\\]\\([^()\\s/]+\\/README\\.md\\).*\\|\\s*$/)"]],
+    [limitRules, [inspection, 'stat: once(given.stat)', 'stat: given.stat']],
+    [limitRules, [inspection, 'broken.length && targets(path, now.get(id)).some(({ name }) => broken.includes(name))', 'brokenLinks(files, path, [now.get(id)]).some(item => broken.includes(item))']],
     [limitRules, [inspection, '/^\\s*-\\s+([^]*)$/', '/^\\s*-\\s+(.*)$/']],
     [inspectionRules, [links, "body.replace(/\\n{3,}/g, '\\n\\n').trim()", 'body.trim()']],
     [inspectionRules, [inspection, 'textOf(now.spec) //', '//']],
@@ -1396,7 +1430,7 @@ async function weakened([at, of]) {
     [inspectionRules, [inspection, "add('capture-unverified', [paths.png], entry.capture ? mixed : '')", 'undefined']],
     [inspectionRules, [inspection, "if (!capture.resources) add('capture-inputs-unknown', [paths.png])", '']],
     [inspectionRules, [inspection, 'if (!section && !broken) return result(false)', 'if (!section) return result(false)\n    if (section) return result(false)']],
-    [inspectionRules, [inspection, "if (path.startsWith('../') || !there(path.replace(/\\/$/, ''))) paths.add(", 'if (false) paths.add(']],
+    [inspectionRules, [inspection, "if (path.startsWith('../') || !there(path.replace(/\\/$/, ''))) names.add(", 'if (false) names.add(']],
     [inspectionRules, [inspection, "status === 'implemented' && designOnly(files, sources, design)", 'false']],
     [inspectionRules, [inspection, "if (stateVersion(files) === '2.0')", 'if (false)']],
     [inspectionRules, [inspection, "if (!parent?.includes(parentLink))", 'if (false)']],
@@ -1492,6 +1526,15 @@ async function weakened([at, of]) {
       const { plan } = project.screens(['register', ...both])
       project.put('.agent/.local/plugins/project-harness/screens.lock', '1\n')
       project.screens(['register', ...both, '--apply', '--expect', plan], /進行中/)
+    }],
+    'the lock follows a link': [['project-files.mjs', "const path = inside(file)\n    mkdirSync(dirname(path), { recursive: true })\n    try { writeFileSync(path, process.pid", "const path = join(root, file)\n    mkdirSync(dirname(path), { recursive: true })\n    try { writeFileSync(path, process.pid"], project => {
+      const { plan } = project.screens(['register', ...both])
+      const away = join(home, 'away ' + Math.random().toString(36).slice(2))
+      mkdirSync(away)
+      project.remove('.agent/.local')
+      symlinkSync(away, project.at('.agent/.local'), folderLink)
+      assert.equal(project.node('screens.mjs', ['register', ...both, '--apply', '--expect', plan, '--root', project.root]).status, 1)
+      assert.deepEqual(readdirSync(away), [])
     }],
     'the baseline of the product stops the screens': [['screens.mjs', 'if (made.changes.has(stateFile)) checkBaseline', 'checkBaseline'], project => {
       project.apply(['register', ...both])

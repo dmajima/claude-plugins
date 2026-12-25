@@ -30,9 +30,9 @@ function noticed(project, tools) {
   return said[0]
 }
 // The answer of a script within a time that a small repository never needs.
-function ask(project, script, args, env) {
+function ask(project, script, args, env, wait = patience) {
   const run = spawnSync(process.execPath, [join(project.tools, 'references/scripts', script), ...args, '--root', project.root],
-    { ...project.options, timeout: patience, env: { ...project.env, ...env } })
+    { ...project.options, timeout: wait, env: { ...project.env, ...env } })
   assert.notEqual(run.status, null, script + ' ' + args.join(' ') + ' did not end')
   return { ...run, json: run.stdout ? JSON.parse(run.stdout) : {} }
 }
@@ -189,7 +189,8 @@ function refused({ root, back }, commit, tools) {
   project.git('update-ref', 'refs/heads/main', commit)
   try {
     assert.equal(ask(project, 'harness.mjs', ['check', '--host', 'both']).json.drift, 2)
-    const { status, stderr } = ask(project, 'harness.mjs', ['changes'])
+    // The reason is what counts here. A hundred folders are a hundred questions to Git, which take their time.
+    const { status, stderr } = ask(project, 'harness.mjs', ['changes'], {}, 4 * patience)
     assert.deepEqual([status, /More than 100000 files.*more than 100 folders deep/.test(stderr)], [1, true], stderr)
   } finally { project.git('update-ref', 'refs/heads/main', back) }
 }

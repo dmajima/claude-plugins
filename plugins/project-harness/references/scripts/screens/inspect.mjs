@@ -99,6 +99,21 @@ function sameButEndings(data, recorded) {
   return [lf, lf.replaceAll('\n', '\r\n')].some(text => sha256(Buffer.from(text, 'latin1')) === recorded)
 }
 
+// The answers of a function, each asked for once. What it throws is thrown again.
+function once(ask) {
+  const known = new Map()
+  return key => {
+    if (!known.has(key)) {
+      let found
+      try { found = { value: ask(key) } } catch (error) { found = { error } }
+      known.set(key, found)
+    }
+    const { value, error } = known.get(key)
+    if (error) throw error
+    return value
+  }
+}
+
 // What a mock is made from. The value is taken before the work and has to be the same when it is recorded. Another
 // screen of the same specification may be registered in between.
 export function inputsOf(id, now) {
@@ -331,21 +346,27 @@ function screenFindings(files, entry, now, { unregistered, holding }, form) {
   return found
 }
 
-// The links that name something that is not there. Only relative targets inside the project count.
-function brokenLinks(files, from, body) {
-  const paths = new Set()
-  const there = path => { try { return Boolean(files.stat(path)) } catch { return false } }
+// Where the links of a text lead, as a path from the root and as the name to show. Only relative ones count.
+function* targets(from, text) {
   const full = to => posix.normalize(posix.join(posix.dirname(from), to))
-  for (const [, raw] of body.join('\n').matchAll(/\]\(((?:[^()\s]|\([^()\s]*\))*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?\)/g)) {
+  for (const [, raw] of text.matchAll(/\]\(((?:[^()\s]|\([^()\s]*\))*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?\)/g)) {
     const to = raw.replace(/^<(.*)>$/, '$1').split(/[?#]/)[0]
     if (!to || /^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(to)) continue
     let path
     try { path = full(decodeURIComponent(to)) } catch { path = full(to) }
     // Shown as a name, not as the text that an encoded target could spell out.
-    if (path.startsWith('../') || !there(path.replace(/\/$/, ''))) paths.add((/[\s\p{Cc}]/u.test(path) ? full(to) : path).slice(0, 300))
-    if (paths.size === 20) break
+    yield { path, name: (/[\s\p{Cc}]/u.test(path) ? full(to) : path).slice(0, 300) }
   }
-  return [...paths]
+}
+// The links that name something that is not there, or outside the project.
+function brokenLinks(files, from, body) {
+  const names = new Set()
+  const there = path => { try { return Boolean(files.stat(path)) } catch { return false } }
+  for (const { path, name } of targets(from, body.join('\n'))) {
+    if (path.startsWith('../') || !there(path.replace(/\/$/, ''))) names.add(name)
+    if (names.size === 20) break
+  }
+  return [...names]
 }
 
 // Without the examples in code, whose links lead nowhere on purpose. Each line is looked at once, however long the
@@ -396,7 +417,7 @@ function compareTable(files, path, section, wanted, reported) {
   const broken = brokenLinks(files, path, body).filter(item => !reported.has(item))
   const [now, then] = [body, expected].map(lines => new Map(lines.map(line => [cells(line)[0], line])))
   const differ = idsIn([...body, ...expected]).filter(id => now.get(id) !== then.get(id))
-  const astray = differ.filter(id => now.has(id) && brokenLinks(files, path, [now.get(id)]).some(item => broken.includes(item)))
+  const astray = differ.filter(id => now.has(id) && broken.length && targets(path, now.get(id)).some(({ name }) => broken.includes(name)))
   return [...(broken.length ? [about(finding('link-broken', [path, ...broken]), astray)] : []),
     ...(!matching ? [about(finding('index-mismatch', [path]), differ)] : stale ? [about(finding('index-stale', [path]), differ)] : [])]
 }
@@ -424,7 +445,9 @@ function stateVersion(files) {
 }
 
 // ids narrows the screens that are reported. ignored answers which of the given files Git ignores, or undefined.
-export function inspect(files, { ids, full = false, ignored = () => undefined } = {}) {
+export function inspect(given, { ids, full = false, ignored = () => undefined } = {}) {
+  // A document can name one file a hundred thousand times, and it is looked for once.
+  const files = { ...given, stat: once(given.stat) }
   const project = [], notes = []
   const result = (managed, screens = []) => {
     const errors = [...screens.flatMap(({ id, findings }) => findings.filter(item => item.level === 'error')

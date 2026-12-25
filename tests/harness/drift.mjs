@@ -471,6 +471,50 @@ async function turnedBack(tools = plugin) {
   assert.deepEqual([countProduct(at, file, 'HEAD'), reaches(at, file, 'HEAD', 1), splitChanges(at, file, 'HEAD').product.map(item => item.path)], [1, true, [mock(S1)]])
 }
 
+// A branch from before the registration takes in the screens. What the merge brings there was registered on the side
+// that it comes from.
+async function earlySide(tools = plugin) {
+  const { countProduct, gitAt, splitChanges } = await load(tools)
+  const project = withScreens(create(home, '早い枝 ' + Math.random().toString(36).slice(2)))
+  const { git } = project
+  const before = project.commit('documents that nobody registered yet')
+  project.apply(['register', ...both])
+  const baseline = project.commit('registered')
+  project.put(mock(S1), html(S1, 'one'))
+  project.commit('a mock alone')
+  git('checkout', '-q', '-b', 'early', before)
+  project.put('src/side.txt', 'side\n')
+  project.commit('side')
+  git('merge', '-q', '--no-ff', '--no-edit', 'main')
+  const at = gitAt(project.root)
+  assert.deepEqual([countProduct(at, baseline, 'HEAD'), splitChanges(at, baseline, 'HEAD')], [2, { product: [{ status: 'A', path: 'src/side.txt' }], design: [{ status: 'M', path: mock(S1) }], harness: [] }])
+}
+
+// A branch that only changed the harness takes in the product and drops it again. No commit is left to count, and the
+// product is not the one of the baseline all the same. A project without screens keeps the count of Git.
+async function dropped(tools = plugin) {
+  const { countProduct, gitAt, reaches } = await load(tools)
+  for (const screens of [true, false]) {
+    const project = withScreens(create(home, '捨てた製品 ' + Math.random().toString(36).slice(2)))
+    const { git } = project
+    if (screens) project.apply(['register', ...both])
+    const old = project.commit('start')
+    project.put('src/app.txt', 'two\n')
+    const baseline = project.commit('product')
+    git('checkout', '-q', '-b', 'old', old)
+    project.put('.agent/references/glossary.md', project.load('.agent/references/glossary.md') + '\n追記\n')
+    project.commit('the harness alone')
+    git('merge', '-q', '-s', 'ours', '--no-edit', 'main')
+    const at = gitAt(project.root)
+    assert.deepEqual([countProduct(at, baseline, 'HEAD'), reaches(at, baseline, 'HEAD', 1)], screens ? [1, true] : [0, false], 'with screens: ' + screens)
+    if (!screens) continue
+    // Also where the difference is more than Git answers at once.
+    let found
+    try { found = countProduct(inParts(at, 0), baseline, 'HEAD') } catch (error) { found = error.code }
+    assert.equal(found, 1)
+  }
+}
+
 // The documents of a screen that was only registered for a while: neither end knows it, but the commits do. A merge
 // makes no difference to that.
 async function forAWhile(tools = plugin) {
@@ -607,6 +651,10 @@ const weakened = [
   ['turned back', 'screens/drift.mjs', 'design: file && ', 'design: '],
   ['for a while', 'screens/drift.mjs', '(seen.design.has(path) || ends', '(ends'],
   ['taken away', 'screens/drift.mjs', 'parents.get(commit).length < 2', 'sides.length === 1'],
+  ['early side', 'screens/drift.mjs', 'if (others.every(side => side.has(path))) seen.product.add(path)', 'seen.product.add(path)'],
+  ['dropped', 'screens/drift.mjs', "if (error.code !== 'ENOBUFS') throw error\n    return true", 'throw error'],
+  ['dropped', 'screens/drift.mjs', '< threshold) return last()', '< threshold) return false'],
+  ['dropped', 'screens/drift.mjs', 'threshold === 1 && registered(git, range, head) && ', 'threshold === 1 && '],
   ...(bash ? [['a failing count', 'hooks/freshness_check.sh', 'debug "drift count failed"\n    exit 0', 'debug "drift count failed"\n    exit 1']] : [])
 ]
 
@@ -629,13 +677,15 @@ try {
   await timed('a branch that takes the product twice', () => mergedAgain())
   await timed('a screen that was registered for a while', () => forAWhile())
   await timed('a merge that takes the registry away', () => takenAway())
+  await timed('a branch from before the registration that takes in the screens', () => earlySide())
+  await timed('a branch of the harness alone that drops the product', () => dropped())
   await timed('a merge with a broken registry', () => brokenMerge())
   await timed('the whole difference by what it belongs to', () => expectSplit(built))
   await timed('acceptance 03: the check and both notices agree' + (bash ? '' : ' (notices skipped: pass the path of bash)'), notices)
   if (bash) await timed('a count that fails stops no session', failingCount)
   await timed('a long history of mocks', () => longHistory())
   await timed('weakened copies are noticed', async () => {
-    const apart = { 'turned back': turnedBack, 'for a while': forAWhile, 'taken away': takenAway, 'late branch': lateBranch, 'merged again': mergedAgain, 'broken merge': brokenMerge, 'a failing count': failingCount, 'in parts': tools => expectParts(built, tools), 'came and went': cameAndWent, 'the list of changes': tools => expectSplit(built, tools) }
+    const apart = { 'turned back': turnedBack, 'for a while': forAWhile, 'taken away': takenAway, 'early side': earlySide, dropped, 'late branch': lateBranch, 'merged again': mergedAgain, 'broken merge': brokenMerge, 'a failing count': failingCount, 'in parts': tools => expectParts(built, tools), 'came and went': cameAndWent, 'the list of changes': tools => expectSplit(built, tools) }
     for (const [i, [step, file, from, to]] of weakened.entries()) {
       assert.ok(Object.hasOwn(apart, step) || built.marks.some(item => item.name === step), step)
       const tools = changedPlugin(home, 'weak-' + i, [[file, from, to]])
