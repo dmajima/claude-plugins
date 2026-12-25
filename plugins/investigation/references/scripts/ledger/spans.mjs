@@ -80,7 +80,7 @@ const ENDS = R`(?:です|でした|である|だった|だ(?:。|$|と))`, LOOSE
 const phrase = source => Object.assign(rule(source, 'dgim'), { isLoose: true }), isPlace = value => /^(?:[A-Za-z]+(?:_[A-Za-z]+)+|[\w./-]+\.(?:ya?ml|json|env|ini|conf|cfg|properties|txt|md|xml|toml|[cm]?[jt]sx?|py|cs|java|go|rb|php|sh|pem|key)|[\w$]+(?:\.[\w$]+)+|.*[[\]()].*)$/.test(value)
 const certain = [...pointed, ...EITHER.flatMap(name => [rule(name + R`(?:は|が)[、,]?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}${ENDS})`, 'dgim'), phrase(name + R`(?:は|が)[、,]?${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}${LOOSE})`), phrase(name + R`を${GAP}${OPEN}(?<value>[!-~]{4,200}?)(?=${CLOSE}${GAP}(?:に|へ)${GAP}(?:変|更新|設定|リセット|戻|差し替え|置き換え))`), phrase(name + R`(?:は|が|を)?${GAP}[「『](?<value>[!-~]{4,200}?)(?=[」』](?!\s*(?:の(?:よう|形|列|欄|項目)|など|といった|という|列|欄|項目|テーブル|カラム|キー|フィールド|画面|ボタン|メニュー)))`)]), rule(SPOKEN + R`${GAP}(?<value>[!-~]{4,200}?)(?=${GAP}で(?:ログイン|サインイン|入|接続))`), rule(VERBLESS + LINK + R`{1,6}\s+(?=${QUOTED})`), rule(SPOKEN + R`${GAP}["'](?<value>[!-~]{4,200}?)(?=["'])`), rule(SPOKEN + R`${GAP}\x60(?<value>[^\s\x60._()\x80-\uffff]{4,200})(?=\x60)`)]
 // Below a name at the end of a line the first row of a table may stand: id|name|password
-const likely = [rule(VERBLESS + WHOSE + R`{0,6}\s+(?!(?<=\n)[^\s|]{0,200}\|)(?=["'\x60]?(?<value>[^\s"'\x60,;()<>]{6,200})(?![\w(]))`), rule(SPOKEN + R`(?:は|が|を|には|として|について(?:は|も)?|${GAP}(?:->|→|⇒|[（(](?:[^（）()\x00-\x7f]{1,12}(?:は|[:：]))?))?[）)＞】』」]{0,2}[、,/／]?${GAP}${OPEN}(?!\|)(?<value>[^\s"'\x60\x80-\uffff]{6,200})`), rule(VERBLESS + R`(?:'s|[^\S\r\n]{1,4}[-–—]|${GAP}(?:は|が|を|には|として|について(?:は|も)?|->|→|⇒))[、,]?${GAP}${OPEN}(?<value>[^\s"'\x60,;()<>]{6,200})`)]
+const likely = [rule(VERBLESS + WHOSE + R`{0,6}\s+(?!(?<=\n)[^\s|]{0,200}\|)(?=["'\x60]?(?<value>[^\s"'\x60,;()<>]{6,200})(?![\w(]))`), rule(SPOKEN + R`(?:は|が|を|には|として|について(?:は|も)?|${GAP}(?:->|→|⇒|[（(](?:[^（）()\x00-\x7f]{1,12}(?:は|[:：]))?))?[）)＞】』」]{0,2}[、,/／]?${GAP}${OPEN}(?![|<;])(?<value>[^\s"'\x60\x80-\uffff]{6,200})`), rule(VERBLESS + R`(?:'s|[^\S\r\n]{1,4}[-–—]|${GAP}(?:は|が|を|には|として|について(?:は|も)?|->|→|⇒))[、,]?${GAP}${OPEN}(?<value>[^\s"'\x60,;()<>]{6,200})`)]
 // "Use … as the password", and in quotation marks any word
 const quotedAs = /\b(?:use|using|enter|type)\s+(["'`])(?<value>[!-~]{4,200}?)\1\s+as\s+(?:(?:the|your|its|a|new|initial|temporary|default)\s+){0,3}(?:password|passphrase|passcode)\b/dgi
 // 「ログイン情報: app / …」 "Login: app / …"  Two words behind such a name, and the second one looks generated.
@@ -190,10 +190,14 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
   const add = (start, value) => { const kept = closed(value); if (kept) found.push([start, start + kept.length]) }
   // The words behind the scope of a commit: "password: allow symbols"
   const scoped = subject ? /^[\w.-]+(?:\([\w./-]+\))?!?:\s+(?=[A-Za-z]+\s+\S)/.exec(text)?.[0].length : undefined
+  // The names of columns stand side by side, and none of them is the value of its neighbour.
+  let titles = new Set(), starts = [0]
+  const isTitle = at => { if (!titles.size) return false; let low = 0, high = starts.length; while (high - low > 1) { const middle = (low + high) >> 1; if (starts[middle] <= at) low = middle; else high = middle } return titles.has(low) }
   const run = (rules, part, offset, { level, soft = loose, whole = false, most = 3, cut, isSaid } = {}) => {
     for (const one of rules) {
       const past = { end: 0 }
       for (const { groups, indices } of walk(one, part, past)) {
+        if (indices.groups.name && isTitle(offset + indices.groups.name[0])) continue
         const first = cut?.exec(groups.value)?.[0], [from, until] = indices.groups.value, to = first ? from + first.length : until, value = closed((first ?? groups.value).trim()), named = indices.groups.name
         if (!isSecret(level ?? Math.min(most, (isSaid ? weighSaid : weigh)(groups.name, value), named && isToldAbout(part.slice(named[1], from)) ? 1 : 3), value, soft) || isRound(part, named?.[0] ?? 0, groups.name) || offset + from === scoped) continue
         if (one.isLoose && isPlace(value)) continue
@@ -216,11 +220,12 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
   for (const [one, level] of login) run([one], text, 0, { level })
   if (!['code', 'data', 'captions'].includes(kind)) run(signedIn, text, 0, { level: 1 })
 
-  const rows = text.split('\n'), starts = [0]
+  const rows = text.split('\n')
   for (const row of rows) starts.push(starts.at(-1) + row.length + 1)
   const { fenced, coded } = kind === 'prose' ? fences(rows) : {}
   // Tables stand between "```", in plain texts and in notes as well, but in no program.
-  const titles = ['code', 'captions', 'shell', 'markup', 'data'].includes(kind) ? new Set() : inTables(rows, starts, head, add, { isFile: isTable(path), isRead: i => kind !== 'prose' || fenced.has(i), isPiped: i => !coded?.has(i) })
+  if (!['code', 'captions', 'shell', 'markup', 'data'].includes(kind)) titles = inTables(rows, starts, head, add, { isFile: isTable(path), isRead: i => kind !== 'prose' || fenced.has(i), isPiped: i => !coded?.has(i) })
+  if (/<t[hr]\b/i.test(text)) for (const at of inPages(text, add)) for (let i = starts.findIndex((start, k) => (starts[k + 1] ?? Infinity) > at[0]); i < rows.length && starts[i] < at[1]; i++) titles.add(i)
   const isPage = /\.x?html?$/i.test(path), talks = isPage || ['settings', 'markup'].includes(kind), silent = kind === 'code' && keyword.test(text) ? commentsIn(path, rows) : null
   for (const [from, to] of regions(rows, fenced)) {
     const part = rows.slice(from, to).join('\n'), at = starts[from], open = ['settings', 'shell', 'open'].includes(kind) || fenced?.has(from)
@@ -240,7 +245,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
     if (open) inConnection(part, at, add, people)
     if (people) run(headers, part, at, { level: 9 })
     for (let i = from; i < to; i++) {
-      if (!keyword.test(rows[i])) continue
+      if (!keyword.test(rows[i]) || titles.has(i)) continue
       const written = kind === 'prose' && !fenced.has(i) && !coded.has(i), said = written || kind === 'open' || kind === 'data' ? null : remark.exec(rows[i]) ?? (silent?.has(i) ? /(?<said>\S.*)$/d.exec(rows[i]) : null)
       if (written) inSentence(rows[i], starts[i], add)
       else if (kind === 'settings' || isPage) inSentence(rows[i], starts[i], add, { code: true, page: isPage })
@@ -248,12 +253,11 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
       // On a page, the words between its tags. What a ">" follows stands in one. A picture may be written into a line, so nothing here may look back.
       else if (talks && !people) for (const { 0: part, index } of rows[i].matchAll(/[^<>]+/g)) if (rows[i][index + part.length] !== '>') words(part, starts[i] + index)
       if (said) { inSentence(said.groups.said, starts[i] + said.indices.groups.said[0], add, { code: true }); words(said.groups.said, starts[i] + said.indices.groups.said[0]) }
-      if (!tied && !titles.has(i)) nearName(rows[i], starts[i], add, { whole: ['settings', 'shell', 'captions'].includes(kind) || Boolean(fenced?.has(i)) })
+      if (!tied) nearName(rows[i], starts[i], add, { whole: ['settings', 'shell', 'captions'].includes(kind) || Boolean(fenced?.has(i)) })
       underName(rows, i, starts, add, { isBare: kind !== 'code' })
       if (kind !== 'code') belowPointer(rows, i, starts, add)
     }
   }
-  if (/<t[hr]\b/i.test(text)) inPages(text, add)
   if (people) {
     run(personal, text, 0, { level: 9 })
     for (const match of text.matchAll(card)) if (isCard(match[0].replace(/\D/g, ''))) add(match.index, match[0])

@@ -15,6 +15,16 @@ test('signs and digits in the name of another column do not keep the table from 
   }
 })
 
+test('the names of columns stand side by side, and none of them is the value of its neighbour', () => {
+  const head = ['パスフレーズ', 'b2b_flg', 'server', 'created_at'], row = ['@', '1', 'db1', '2026-12-01'], both = write => [head, row].map(write).join('\n') + '\n'
+  for (const mark of [',', ';', '\t', '|']) hides('inputs/r.txt', both(cells => cells.join(mark)), given)
+  hides('a.csv', both(cells => cells.map(cell => `"${cell}"`).join(','))); hides('a.csv', both(cells => cells.join(';'))); hides('docs/a.md', `| ${head.join(' | ')} |\n|---|---|---|---|\n| ${row.join(' | ')} |\n`); hides('inputs/a.md', `|${head.join('|')}|\n|---|---|---|---|\n|${row.join('|')}|\n`, given)
+  hides('docs/a.md', `<table><tr>${head.map(cell => `<th>${cell}</th>`).join('')}</tr><tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr></table>`); hides('inputs/r.txt', `${P}     b2b_flg port\n------------ ------- ----\n@ 1       3306\n`, given, [MADE]); hides('inputs/r.txt', ` ${P}  | note\n-----------+------\n @ | x1\n`, given)
+  hides('a.csv', `${P},created_at\n@,2026-12-01\n`); hides('inputs/r.txt', `${P}\thost\n@\tdb1\n`, given); hides('inputs/r.txt', '担当者,passwd\ntx-7f3a91c2,@\n', given); hides('inputs/r.txt', `role|${P}|削除フラグ(0/1)|ID\na b|@|3306|○\n`, given)
+  // A pair in two columns is no pair of names, and neither is a sentence.
+  hides('inputs/memo.txt', `${P}\t@\n`, given); hides('a.csv', `${P},@\nuser,bob\n`, {}, [DIGITS]); hides('inputs/memo.txt', `the new ${P} is @, for bob\nthe user, eve\n`, given, [MADE])
+})
+
 test('a title may stand above the names, and only the cell below the name is hidden', () => {
   for (const [path, options] of [['a.csv'], ['inputs/a.csv', given]]) {
     hides(path, '利用者一覧,,\nID,氏名,パスワード\n1,山田,@\n2,鈴木,@\n', options); hides(path, '利用者一覧,,,出力日,2026/12/01\nID,氏名,パスワード,備考,\n1,山田,@,,\n', options); hides(path, '利用者一覧\nID,氏名,パスワード\n1,山田,@\n', options); hides(path, 'ID,ログインID,パスワード\n1,yamada01,@\n2,suzuki02,@\n', options)
@@ -124,8 +134,8 @@ test('names that nothing marks as such have to look like names', () => {
 
 test('pairs of a name and a value are no table of columns', () => {
   hides('a.csv', `smtp_${P},@\nsmtp_host,mail1\n`); hides('a.csv', `smtp_host,mail1\nsmtp_${P},@\n`); hides('a.csv', `DB_${P.toUpperCase()},@\n`); hides('a.csv', `db.${P};@\ndb.host;db1\n`)
-  // Below the name of a column stand values.
-  hides('a.csv', `${P},name\n@,bob\n@,eve\n`)
+  // Below the name of a column stand values, also when the first of them is missing.
+  hides('a.csv', `${P},folder\n-,web\n@,web\n`.replace('folder', 'bucket')); hides('a.csv', `${P},金額\n,web\n@,web\n`);  hides('a.csv', `${P},name\n@,bob\n@,eve\n`)
 })
 
 test('a list in a text ends at a blank line, and another one may follow', () => {
