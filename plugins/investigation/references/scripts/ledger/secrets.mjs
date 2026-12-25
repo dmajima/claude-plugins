@@ -22,7 +22,7 @@ export function secrecy(name) {
   if (name === 'PASS') return 1
   if (/public[_-]?key(?:[_-]?token)?$/i.test(name)) return 0
   if (/^\$?(?:OLD)?PWD$/.test(name)) return 0
-  if (/[^\x00-\x7f]/.test(name)) name = name.replace(/[\s_＿-]?(?:[\d０-９]{1,3}|旧|新|初期|仮|本番|検証|開発|テスト|管理者?|確認用?|共通|共用)$/, '')
+  name = name.replace(/[\s_＿-]?(?:[\d０-９]{1,3}|旧|新|初期|仮|本番|検証|開発|テスト|管理者?|確認用?|共通|共用)$/, '')
   if (/[^\x00-\x7f]/.test(name)) return /パスワード$|パスフレーズ$|パスコード$|暗証番号$|合言葉$|ＰＷ$|シークレット(?:キー)?$|秘密鍵$/.test(name) ? 3 : /トークン$|(?:API|アクセス|秘密|共有|署名|マスター|認証|ライセンス|暗号化?)\s?キー$/i.test(name) ? 2 : 0
   const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').toLowerCase().replace(/(?<![a-z])pass[^a-z0-9]+(?=(?:words?|phrases?|wd|codes?)(?![a-z]))/g, 'pass').split(/[^a-z0-9]+/).filter(Boolean)
   while (words.length > 1 && which.test(words.at(-1))) words.pop()
@@ -55,7 +55,7 @@ export function isWords(value, digits = 0) {
   return parts.length > 0 && parts.filter(part => /[A-Za-z]\d|\d[A-Za-z]/.test(part)).length < 3 && parts.every(part => {
     if (/^\d{1,5}[a-z]{0,2}$/i.test(part)) return Boolean(digits)
     // TokenV2
-    if (digits) part = part.replace(/(?<=[a-z]{3})V\d{1,2}$/, '')
+    part = part.replace(/(?<=[a-z]{3})V\d{1,2}$/, '')
     if (!/^[A-Za-z]+(?:\d{1,3}[A-Za-z]*)?$/.test(part) || (!digits && /\d/.test(part))) return false
     if ((/^[A-Za-z]+\d{1,3}$/.test(part) && part.length <= 5) || /^[A-Z]{2,6}s$/.test(part)) return true
     // s3Bucket is a name, s3cret is not.
@@ -78,7 +78,7 @@ export function isSecret(level, text, loose) {
   const value = text.replace(/(?:\\[nrt])+$/, '')
   // An address without a user in it is a place, unless one of its parts is a key.
   // The number of a commit in it, and words with a number between them, are none.
-  if (/^https?:\/\/[^\s@]*$/i.test(value)) return level > 0 && value.replace(/(?<=\/(?:blob|tree|raw|commits?|blame)\/)[0-9a-f]{7,64}(?=[/?#]|$)/gi, '').split(/[/?&=#]/).slice(3).some(part => part.length >= 16 && looksMade(part) && !(/[-_.]/.test(part) && part.split(/[-_.]+/).every(word => /^\d*$/.test(word) || isWords(word))))
+  if (/^https?:\/\/[^\s@]*$/i.test(value)) return level > 0 && value.replace(/(?<=\/(?:blob|tree|raw|commits?|blame)\/)[0-9a-f]{7,64}(?=[/?#]|$)/gi, '').split(/[/?&=#]/).slice(3).some(part => part.length >= 16 && looksMade(part) && !part.split(/[-_.]+/).every(word => /^\d*$/.test(word) || isWords(word)))
   // A setting may be as short as it likes. Elsewhere two letters are a name, a size or a mark.
   if (!level || (value.length < 4 && loose && !(level === 3 && ['log', 'data'].includes(loose))) || placeholder.test(value) || /[^\x00-\x7f]/.test(value) || amount.test(value) || (/^[a-z][\w.-]*(?:\/[\w.-]+)+$/i.test(value) && isSpelled(value))) return false
   if (looksMade(value)) return true

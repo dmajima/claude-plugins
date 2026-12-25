@@ -73,3 +73,74 @@ test('what a table tells about a secret stays readable', () => {
   leaves('docs/a.md', '| 名前 | 型 | 説明 |\n|---|---|---|\n| password | string | hashed |\n'); leaves('docs/a.md', `| 名前 | 説明 |\n|---|---|\n| ${P} | ${'long words of a manual '.repeat(20)}|\n`)
   leaves('inputs/memo.txt', `The ${P}, the name and the mail\nare needed, please, now\n`, given)
 })
+
+// Every condition below was once taken out, and no test noticed.
+test('a first row that holds data already gives no names to the columns', () => {
+  // By chance its second word is the name of a secret. Below it stand ordinary words.
+  for (const first of ['2026-12-01', '12:30', '1.024', 'bob@example.com', 'https://example.com/a', 'she asked for a new one']) { leaves('a.csv', `${first},token\n${first},renewed\n`); leaves('r.txt', `${first}\ttoken\n${first}\trenewed\n`) }
+  assert.ok(mask('8f3a91c27b4d4e8a,token\n8f3a91c27b4d4e8a,renewed\n', { path: 'a.csv' }).endsWith('\n8f3a91c27b4d4e8a,renewed\n'))
+  leaves('inputs/memo.txt', 'token, name (new), mail\nrenewed, and bob has none\n', given)
+})
+
+test('a cell counts by the name before it, not by a word that merely looks like one', () => {
+  const table = rows => `| 項目 | 値 | 前回 |\n|---|---|---|\n${rows}\n`, narrow = rows => `| 項目 | 値 |\n|---|---|\n${rows}\n`
+  leaves('docs/a.md', narrow('| https://idp.example.com/oauth/token | refresh |')); leaves('docs/a.md', narrow('| trace | 8f3a91c27b4d4e8a |\n| password | 8 文字以上 |')); leaves('docs/a.md', table('| 8f3a91c27b4d4e8a | token | 変更した |'))
+  // Of a row with more cells, the one below "値" is the value, whatever word it is. The others count when nobody writes them by hand.
+  hides('docs/a.md', table('| DB_PASSWORD | @ | rotate |')); hides('docs/a.md', table('| DB_PASSWORD | x | @ |'), {}, [MADE]); leaves('docs/a.md', table('| DB_PASSWORD | x | build-7c9f1ab2 |').replace('前回', '備考')); leaves('docs/a.md', table('| DB_PASSWORD | x | rotate |')); hides('docs/a.md', '| 検証 | DB_PASSWORD | @ |\n| 本番 | DB_PASSWORD | x |\n', {}, [MADE])
+})
+
+test('two things in one name leave open what a cell with one word holds, and a cell may tell it by itself', () => {
+  hides('docs/a.md', '| 環境 | ID/PW |\n|---|---|\n| 検証 | @ |\n', {}, [MADE]); leaves('docs/a.md', '| 環境 | ID/PW |\n|---|---|\n| 検証 | 同上 |\n| 本番 | none-yet |\n'); hides('docs/a.md', '| 環境 | URL/ID/PW |\n|---|---|\n| 検証 | https://stg.example.com / app01 / @ |\n', {}, [MADE])
+  hides('docs/a.md', '| 環境 | ログイン情報 |\n|---|---|\n| 検証 | ID: app01<br>PW: @ |\n'); hides('docs/a.md', '| 環境 | アカウント情報 |\n|---|---|\n| 検証 | パスワード：@ |\n')
+  // A passphrase holds blanks. Beside a name several words are a description.
+  hides('docs/a.md', '| 環境 | パスワード |\n|---|---|\n| 検証 | @ |\n', {}, ['blue horse battery']); leaves('docs/a.md', '| パスワード | blue horse battery |\n')
+})
+
+test('a very long cell is one value or a description', () => {
+  const long = [MADE, 'Zz9y'].join('').repeat(30), told = 'what this one is good for, '.repeat(20)
+  hides('a.csv', 'id,access_token\n1,@\n', {}, [long]); hides('docs/a.md', '| ID | access_token |\n|---|---|\n| 1 | @ |\n', {}, [long]); leaves('docs/a.md', `| ID | password |\n|---|---|\n| 1 | ${told}|\n`); leaves('docs/a.md', `| ${told} password | sunflower |\n|---|---|\n| 1 | x |\n`)
+})
+
+test('lines with a bar are a table only where something shows it', () => {
+  hides('inputs/r.txt', ` id | name | ${P}  \n----+------+------------\n  1 | bob  | @\n  2 | eve  | @\n(2 rows)\n`, given); hides('docs/a.md', '環境 | パスワード\n--- | ---\n検証 | @\n本番 | @\n開発 | @\n')
+  leaves('inputs/memo.txt', `ls -l | sort\ncut -f1 | ${P} | sunflower | tee x\n`, given); leaves('docs/a.md', '```ts\ntype Field =\n  | \'password\' | \'sunflower\'\n  | \'token\' | \'renewed\'\n```\n')
+  // The first lines of a long result tell the names, also when rows stand below them. A table of its own does not take them over.
+  const head = `| No. | name | ${P} |\n|---|---|---|\n| 1 | bob | x |\n| 2 | eve | y |`
+  assert.equal(mask(`| 600 | bob | ${WORD} |\n| 601 | eve | ${WORD} |`, { path: 'inputs/r.txt', people: true, head }), '| 600 | bob | **** |\n| 601 | eve | **** |'); leaves('inputs/r.txt', `| 600 | bob | x |\n\nThe roles:\n\n| 1 | bob | ${WORD} |`.replace('| 600 | bob | x |', 'done'), { ...given, head })
+})
+
+test('a row with more or fewer cells than there are names is read from both ends', () => {
+  hides('a.csv', 'id,address,password\n1,Chuo,@\n2,"1-2, Chuo",@\n'); assert.equal(mask(`id,address,password\n2,1-2, Chuo,${WORD}\n`, { path: 'a.csv' }), 'id,address,password\n2,1-2, ****,****\n'); hides('a.csv', 'id,address,password\n3,@\n', {}, [MADE])
+  hides('docs/a.md', '| ID | 名前 | パスワード |\n|---|---|---|\n| 1 | app | @ | x |\n', {}, [MADE]); hides('docs/a.md', '| ID | 名前 | パスワード |\n|---|---|---|\n| 1 | @ |\n', {}, [MADE]); hides('docs/a.md', '| ID | 名前 | パスワード |\n|---|---|---|\n| 1 | x \\| y | @ |\n'.replace('x \\| y', 'x | y'))
+  // Without a name of a secret above them nothing is hidden.
+  leaves('a.csv', 'id,name,role\n1,8f3a91c27b4d4e8a,admin,x\n'); leaves('docs/a.md', '| ID | 名前 |\n|---|---|\n| 1 | 8f3a91c27b4d4e8a | x |\n')
+})
+
+test('pairs of a name and a value are no table of columns', () => {
+  hides('a.csv', `smtp_${P},@\nsmtp_host,mail1\n`); hides('a.csv', `smtp_host,mail1\nsmtp_${P},@\n`); hides('a.csv', `DB_${P.toUpperCase()},@\n`); hides('a.csv', `db.${P};@\ndb.host;db1\n`)
+  // Below the name of a column stand values.
+  hides('a.csv', `${P},name\n@,bob\n@,eve\n`)
+})
+
+test('a list in a text ends at a blank line, and another one may follow', () => {
+  for (const [path, options] of [['inputs/memo.txt', given], ['r.txt', {}]]) {
+    hides(path, `id,name,${P}\n1,bob,@\n2,eve,@\n\nplease, call, someone\n\nid,name,access_token\n3,joe,@\n`, options, [MADE]); leaves(path, `id,name,${P}\n\nplease, call, someone\n`, options); hides(path, `id\tname\t${P}\n------------------------\n1\tbob\t@\n`, options)
+    // Signs in the other names, and a line of a sentence with as many commas
+    hides(path, `No.,ID,${P}\n1,app,@\n2,web,@\n`, options); leaves(path, `Reset the ${P}, please.\nIt is kept, she said.\n`, options); leaves(path, 'id, password rule, role\n1, password, renewed\n', options)
+  }
+  assert.equal(mask(`600\tbob\t${WORD}\n601\teve\t${WORD}`, { path: 'inputs/r.txt', people: true, head: `id\tname\t${P}\n1\ta\tb\n2\tc\td` }), '600\tbob\t****\n601\teve\t****')
+  // Of a long file only the first lines tell the names, whatever stands in the part that is read.
+  assert.equal(mask(`z,renewed,${WORD}`, { path: 'a.csv', head: `No.,name,${P}\nx,token,y` }), 'z,renewed,****'); leaves('a.csv', 'x,token,y\nz,renewed,w', { head: '1,2,3\n4,5,6' }); leaves('inputs/r.txt', '+---+---+\n(2 rows)', { ...given, head: `| id | ${P} |\n|---|---|\n| 1 | x |` })
+})
+
+test('the smaller kinds of tables are read as well', () => {
+  hides('docs/a.md', '|ID|パスワード|h\n|app|@|\n'); hides('docs/a.md', '| ID | 名前 | パスワード |\n| 1 | app | @ |\n| 2 | web | @ |\n'); hides('a.html', `<table><tr><th>${P}</th></tr><tr><td>@</td></tr></table>`)
+  // Quoted from the middle of a record, and with a name of one letter beside it
+  hides('inputs/r.txt', `name     | bob\n${P} | @\n`, given); hides('inputs/r.txt', 'N   PASSWORD\n1   @\n', given)
+  leaves('a.html', `<table><tr><th>ID</th><th>${P}</th></tr></table><table><tr><td>app</td><td>${WORD}</td></tr></table>`); leaves('docs/a.md', `The ${P} | sunflower\n`); leaves('a.txt', `How to set the ${P}\n-----------------------\nSummary\n`); leaves('inputs/r.txt', `id  name  ${P}\n--- ----- ------------\n1   bob   none\n\nsee the   wiki first\n`, given); leaves('inputs/a.txt', 'PASSWORD..........|netrw-passwd|\n', given)
+})
+
+test('a name in a table of names, and what a note says about one, stay readable', () => {
+  leaves('docs/a.md', '| 種類 | トークン |\n|---|---|\n| password | renewed |\n'); leaves('docs/a.md', '| 環境 | パスワード | 説明 |\n|---|---|---|\n| 検証 | なし | password: the word of the user |\n'); leaves('a.csv', 'id,password,note\n1,none,"token: ask the team"\n')
+  leaves('docs/a.md', '| password | b2b_flg |\n|---|---|\n| x | 1 |\n'); leaves('docs/a.md', '| パスワード | 2026-12-01 |\n|---|---|\n| 変更 | x |\n'); leaves('a.csv', '1,token,renewed\n2,user,bob\n'.replace('token', 'tokens'))
+})

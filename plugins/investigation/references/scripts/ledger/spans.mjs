@@ -127,7 +127,7 @@ function kindOf(path, text) {
 
 // PWD is the folder a shell stands in, unless something else than a path follows.
 // 「パスワード（変更日）: …」 tells about the password.
-const isToldAbout = between => { const inside = /^[\s"'`*_]{0,3}[（(]([^（）()]{1,40})[）)]/.exec(between)?.[1]; return inside !== undefined && aspect.test(inside) }
+const isToldAbout = between => aspect.test(/^[\s"'`*_]{0,3}[（(]([^（）()]{1,40})[）)]/.exec(between)?.[1] ?? '')
 // In a document "PGPASSWORD=… psql -h db1" is a command, and the first word alone is the value.
 const command = /^\S+(?=\s+(?:&&|\|\|?\s|[\w./-]+\s(?:[^\r\n]{0,200}\s)?--?[a-z]))/i
 const weigh = (name, value) => /^\$?(?:OLD)?PWD$/.test(name) && !/^(?:[.~]|[a-z]:)*[\\/]|^[$%]/i.test(value) ? 3 : secrecy(name)
@@ -252,7 +252,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
       if (kind !== 'code') belowPointer(rows, i, starts, add)
     }
   }
-  if (/<t[hr]\b/i.test(text) && !['data', 'shell'].includes(kind)) inPages(text, add)
+  if (/<t[hr]\b/i.test(text)) inPages(text, add)
   if (people) {
     run(personal, text, 0, { level: 9 })
     for (const match of text.matchAll(card)) if (isCard(match[0].replace(/\D/g, ''))) add(match.index, match[0])
@@ -363,7 +363,7 @@ function belowPointer(rows, i, starts, add) {
   const below = Array.from({ length: 4 }, (_, k) => i + 1 + k).filter(k => /[^\s`~>]/.test((rows[k] ?? '').replace(/^\s*(?:```|~~~).*$/, ''))), isPair = /(?:\bID|ユーザー?(?:名|ID)?|アカウント|\buser(?:name)?|\blogin)\s*(?:と|・|、|,|\/|／|and)\s*\S*$/i.test(rows[i].slice(0, rows[i].search(keyword)))
   if (!below.length) return
   // 「ID とパスワードは以下です。」 gives two words: in one line, or the second one below the first.
-  const both = isPair && /^[\s>]*(?:[-*・]\s*)?[\w.@+-]{1,60}\s*[/／]\s*(?<value>[!-~]{4,200})\s*$/d.exec(rows[below[0]])
+  const both = /^[\s>]*(?:[-*・]\s*)?[\w.@+-]{1,60}\s*[/／]\s*(?<value>[!-~]{4,200})\s*$/d.exec(rows[below[0]])
   if (both) { if (isSecret(Math.min(most, weighSaid(name, both.groups.value)), both.groups.value, 'code')) add(starts[below[0]] + both.indices.groups.value[0], both.groups.value); return }
   const k = below[isPair && below.length > 1 ? 1 : 0], { groups, indices } = /^[\s>]*(?:[-*][ \t\u3000]+|・[ \t\u3000]*)?["'`「*]{0,3}(?<value>[!-~]{4,200}?)["'`」*]{0,3}\s*$/d.exec(rows[k]) ?? {}
   if (groups && isSecret(Math.min(most, weighSaid(name, groups.value)), groups.value, 'code')) add(starts[k] + indices.groups.value[0], groups.value)
