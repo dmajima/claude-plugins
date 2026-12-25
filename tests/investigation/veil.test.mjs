@@ -140,9 +140,9 @@ describe('hidden values and the commands', { concurrency: 6 }, () => {
   })
 
   test('a word that stands beside the name of a secret can be written and quoted, and is hidden only in that line', async () => {
-    const line = 'mysqldump -h db --password="$DB_PASSWORD" --default-character-set=utf8mb4 shop', root = project({ 'dump.sh': line + '\n', 'schema.sql': 'create table a (b int) CHARSET=utf8mb4;\n' }), t = await open(root)
-    await t.add(notes({ scans: [{ id: 'S1', q: 'Q1', find: 'DB_PASSWORD' }] })); assert.ok(all(t).includes('--default-character-set=****'))
-    await t.add({ evidence: [{ id: 'E1', path: 'schema.sql', lines: 1, expect: 'utf8mb4', fact: 'The tables use utf8mb4' }], claims: [{ id: 'C1', q: 'Q1', text: 'The tables use utf8mb4', supports: ['E1'] }] }); assert.equal(t.ledger().evidence[0].excerpt, 'create table a (b int) CHARSET=utf8mb4;')
+    const line = 'mysqldump -h db --password="$DB_PASSWORD" --label=dump7c9f1ab2 --default-character-set=utf8mb4 shop', root = project({ 'dump.sh': line + '\n', 'schema.sql': 'create table dump7c9f1ab2 (b int) CHARSET=utf8mb4;\n' }), t = await open(root)
+    await t.add(notes({ scans: [{ id: 'S1', q: 'Q1', find: 'DB_PASSWORD' }] })); assert.ok(all(t).includes('--label=**** --default-character-set=utf8mb4'))
+    await t.add({ evidence: [{ id: 'E1', path: 'schema.sql', lines: 1, expect: 'utf8mb4', fact: 'dump7c9f1ab2 uses utf8mb4' }], claims: [{ id: 'C1', q: 'Q1', text: 'The table dump7c9f1ab2 uses utf8mb4', supports: ['E1'] }] }); assert.equal(t.ledger().evidence[0].excerpt, 'create table dump7c9f1ab2 (b int) CHARSET=utf8mb4;')
   })
 
   test('what was recorded before anybody knew better is hidden as well, in the same request and in earlier ones', async () => {

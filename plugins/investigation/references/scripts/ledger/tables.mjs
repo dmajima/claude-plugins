@@ -214,13 +214,15 @@ export function inPages(text, add) {
 }
 
 // ---- Dumps
-// insert into users (name, password) values ('a', '…'), ('b', '…')
+// insert into users (name, password) values ('a', '…'), ('b', '…')  The answer tells which parts of the text have such columns.
 export function inInserts(text, add) {
+  const found = []
   for (const { 1: columns, 0: whole, index } of text.matchAll(/\binsert\s+(?:(?:\w+\s+){0,2}?[\w.$"`[\]\x80-\uffff]+\s*)?\(([^()]{1,4000})\)\s*(?:output\s[^()]*?)?values?\s*/gi)) {
     const levels = columns.split(',').map(name => secrecy(name.trim().replace(/^["'`[]+|["'`\]]+$/g, '')))
     if (!levels.some(Boolean)) continue
     const cell = /\s*(?:N?'(?<value>(?:[^'\\]|\\.|'')*)'|\w{1,40}\s*\((?<call>(?:[^()]|\([^()]*\))*)\)|(?:[^,()']|\((?:[^()]|\([^()]*\))*\))*)\s*(?<end>[,)])/dy
-    for (let at = index + whole.length, open, item; (open = /^\s*,?\s*\(/.exec(text.slice(at, at + 200)));) {
+    let at = index + whole.length
+    for (let open, item; (open = /^\s*,?\s*\(/.exec(text.slice(at, at + 200)));) {
       cell.lastIndex = at + open[0].length
       for (let k = 0; (item = cell.exec(text)); k++) {
         if (item.groups.value && isSecret(levels[k] ?? 0, item.groups.value)) add(item.indices.groups.value[0], item.groups.value)
@@ -231,7 +233,9 @@ export function inInserts(text, add) {
       if (!item) break
       at = cell.lastIndex
     }
+    found.push([index, at])
   }
+  return found
 }
 // COPY users (id, name, password) FROM stdin; and one row for each line, up to "\."
 export function inCopies(text, add) {

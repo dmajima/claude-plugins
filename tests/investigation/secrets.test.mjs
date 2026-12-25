@@ -480,3 +480,10 @@ test('full-width letters and other dashes make no difference to an address and a
 test('a log about a token keeps the numbers of the trace', () => leaves([
   ['a.log', '{"level":"error","pod":"shop-api-7d9f8b6c5-x2x9q","msg":"@T@ expired","trace":"8f3a91c27b4d4e8a","span":"b7f3a91c55d0"}']
 ], { people: true }))
+
+test('of several pairs in one line only the value of the secret is hidden', () => {
+  hides([['a.json', '{ "image": "registry.local/shop:build-7c9f1ab2x", "@P@": "@V@", "charset": "utf8mb4_bin", "collation": "utf8mb4_0900_ai_ci", "requestId": "8f14e45fceea167a" }'], ['a.sql', "INSERT INTO settings (host, @P@, request_id) VALUES ('db1', '@V@', '8f14e45fceea167a');"], ['a.sh', 'mysqldump --@P@=@V@ --default-character-set=utf8mb4 shop']])
+  hides([['a.log', 'start cache_ttl=sid @P@=@V@ locale=ja-JP'], ['a.log', 'start x-csrf-@T@ @P@=@V@ locale=ja-JP']], { people: true })
+  // Any other name may stand for the secret, and so may a value whose column says nothing.
+  hides([['a.log', '{"message":"@P@ changed","new":"@V@"}'], ['a.sql', "INSERT INTO settings (name, value) VALUES ('smtp_@P@', '@V@');"]], { made: true })
+})
