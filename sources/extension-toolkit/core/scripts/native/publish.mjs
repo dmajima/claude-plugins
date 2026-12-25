@@ -7,7 +7,7 @@ import { adapterOf, catalogs, coreOf, decode, exists, gitBlobs, gitTree, importO
 import { appendEvent, foldLedger, frozenDigest, ledgerText, readLedger } from './ledger.mjs'
 import { line, Plan, placeOutputs, requireSource, selectTargets, templateRoot } from './operations.mjs'
 import { Report } from './reasons.mjs'
-import { build, validatePlugin } from './validate.mjs'
+import { build, sourceNames, validatePlugin } from './validate.mjs'
 
 const readme = 'README.md'
 const now = args => args.at ?? new Date().toISOString().replace(/\.\d+Z$/, 'Z')
@@ -18,10 +18,6 @@ function requireBuilt(root, name, shared) {
   const built = build(root, name, report, { shared })
   if (!built || report.failed) throw Error(`正本に誤りがある:\n${failed(report)}`)
   return built
-}
-
-export function sourceNames(root) {
-  return isDirectory(root, 'sources') ? [...new Set(listFiles(root, 'sources').map(({ path }) => /^([^/_][^/]*)\/targets\.json$/.exec(path)?.[1]).filter(Boolean))].sort() : []
 }
 
 // 計画した正本から、配布物を組み立てる。置いてある正本には触れず、写しの上で行う。
@@ -147,7 +143,7 @@ export function switchPlugin(root, args, { shared } = {}) {
   const result = validatePlugin(root, name, report, { shared, base: args.base })
   if (!result || report.failed) throw Error(`検査に合格していない:\n${failed(report)}`)
   const missing = report.items.filter(item => item.code === 'EVIDENCE_PENDING').map(item => item.detail)
-  if (missing.length && !args.candidate) throw Error(`必須機能の実測合格が台帳に無い: ${missing.join('、')}。候補として試すときだけ --candidate を付ける`)
+  if (missing.length && !args.candidate) throw Error(`実測合格が台帳に無い: ${missing.join('、')}。候補として試すときだけ --candidate を付ける`)
   const { model } = result
   const plan = new Plan(root)
   const listed = []
@@ -169,7 +165,7 @@ export function switchPlugin(root, args, { shared } = {}) {
       return output.files.has(next) ? `](distributions/${output.target}/${name}/${next}${anchor})` : whole
     }))
   }
-  const event = { type: 'switched', at: now(args), version: model.manifest.version, catalogs: listed, removed: state.frozen, ...(args.candidate && { note: `候補としての切替。実測合格の無い必須機能: ${missing.join('、') || 'なし'}` }) }
+  const event = { type: 'switched', at: now(args), version: model.manifest.version, catalogs: listed, removed: state.frozen, ...(args.candidate && { note: `候補としての切替。実測合格の無い組み合わせ: ${missing.join('、') || 'なし'}` }) }
   const next = appendEvent(ledger, name, event)
   plan.write(ledgerOf(name), ledgerText(next), { update: true })
   refreshSupport(plan, root, shared, { [name]: foldLedger(next) })
@@ -260,4 +256,3 @@ export function record(root, args, input, { shared } = {}) {
   return plan
 }
 
-export { checkCatalogSources, exists }

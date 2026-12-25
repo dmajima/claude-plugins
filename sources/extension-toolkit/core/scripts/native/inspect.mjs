@@ -43,8 +43,9 @@ export function inspectOutput(target, name, files, report, model = null) {
     const where = `${root}/${path}`
     const hidden = findInvisible(text)
     if (hidden) report.add('INVISIBLE_TEXT', where, `${hidden.line} 行目の ${hidden.code}`)
-    if (path === 'README.md' && /動作を確認した版[^\n]*\d+\.\d+/.test(text)) report.add('VERIFIED_VERSION', where)
     if (!path.endsWith('.md')) continue
+    const verified = findVerified(text)
+    if (verified) report.add('VERIFIED_VERSION', where, `${verified} 行目`)
     const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]
     const parsed = skill ? checkSkillText(skill, text, where, report, { source: false }) : null
     const expansion = findExpansion(skill ? parsed?.body ?? '' : text)
@@ -59,6 +60,21 @@ export function inspectOutput(target, name, files, report, model = null) {
   }
   inspectDepth(files, root, report)
   inspectNotes(target, files, root, report, model)
+}
+
+// 「動作を確認した版」に、版の番号が添えてある行。表なら、見出しの下の行も見る。コードの中の例は数えない。
+function findVerified(text) {
+  let fence = null, table = false
+  for (const [i, line] of text.split('\n').entries()) {
+    const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
+    if (fence) { if (mark?.startsWith(fence)) fence = null; continue }
+    if (mark) { fence = mark; continue }
+    const row = line.trimStart().startsWith('|')
+    const named = /動作を確認した版|確認済みの版|動作確認済み/.test(line)
+    if ((named || (table && row)) && /\d+\.\d+/.test(line)) return i + 1
+    table = row && (table || named)
+  }
+  return null
 }
 
 function inspectCodex(manifest, files, where, report) {

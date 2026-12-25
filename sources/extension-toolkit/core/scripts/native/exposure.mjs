@@ -5,7 +5,8 @@ import { parseFrontmatter } from './text.mjs'
 
 const words = value => (Array.isArray(value) ? value : String(value).split(/[,\s]+(?![^(]*\))/)).map(item => item.trim()).filter(Boolean)
 const parseJson = data => { try { return JSON.parse(decode(data)) } catch { return null } }
-const fields = data => { try { return parseFrontmatter(decode(data)).fields } catch { return {} } }
+// 旧構成のファイルには、BOM と CRLF のものがある。
+const fields = data => { try { return parseFrontmatter(decode(data).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')).fields } catch { return {} } }
 
 // files は Map(パス → 内容)。「種別:名前」の集合を返す。
 export function exposureOf(target, files) {

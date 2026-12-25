@@ -1,5 +1,5 @@
 // 3 つのカタログと、ルートの README の表。
-import { catalogs, isDirectory, json, outputOf, parse, read, targetTitles, targets } from './files.mjs'
+import { catalogs, exists, isDirectory, json, outputOf, parse, read, sourceOf, targetTitles, targets } from './files.mjs'
 import { foldLedger, readLedger } from './ledger.mjs'
 
 export const hostOf = { 'claude-code': 'claude', codex: 'codex' }
@@ -49,6 +49,11 @@ export function dependents(data, name, dependenciesOf) {
   })).map(entry => entry.name)
 }
 
+// カタログが、そのプラグインの新しい配布物を指しているか。
+export function listsOutput(root, target, name) {
+  try { return loadCatalog(root, target)?.data.plugins.some(entry => entry.name === name && sourceOfEntry(target, entry) === newSource(target, name)) ?? false } catch { return false }
+}
+
 // カタログの参照先を、プラグインの状態に照らす（設計書 5.4 節）。
 export function checkCatalogSources(root, report) {
   for (const target of Object.keys(catalogs)) {
@@ -70,7 +75,7 @@ export function checkCatalogSources(root, report) {
       const source = sourceOfEntry(target, entry)
       const { state } = foldLedger(readLedger(root, entry.name))
       const legacy = isDirectory(root, `plugins/${entry.name}`)
-      const fresh = isDirectory(root, `sources/${entry.name}`)
+      const fresh = exists(root, `${sourceOf(entry.name)}/targets.json`)
       const allowed = state === 'switched' || state === 'created' ? [newSource(target, entry.name)]
         : state === 'imported' ? [legacySource(entry.name)]
           : fresh ? [newSource(target, entry.name), ...(legacy ? [legacySource(entry.name)] : [])] : [legacySource(entry.name)]

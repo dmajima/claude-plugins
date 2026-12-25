@@ -741,6 +741,14 @@
         "followUp": {
           "type": "string",
           "minLength": 1
+        },
+        "version": {
+          "$ref": "#/$defs/version",
+          "description": "例外として先に掲載した版。実測は、期限までに後から行う"
+        },
+        "due": {
+          "$ref": "#/$defs/time",
+          "description": "後から行う実測の期限"
         }
       },
       "required": [
@@ -750,7 +758,7 @@
         "reason"
       ],
       "additionalProperties": false,
-      "description": "安全上の修正の例外。凍結した旧構成の新しい要約値を書く"
+      "description": "例外の手順（設計書 11.4 節）。安全上の修正と、悪意のある内容の除去に限る"
     },
     "correction": {
       "type": "object",

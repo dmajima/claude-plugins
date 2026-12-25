@@ -22,15 +22,26 @@ export function readLedger(root, name, report) {
 
 // 先頭から畳む。state は old（台帳なし）・created・imported・switched。
 export function foldLedger(ledger) {
-  const state = { state: ledger ? 'created' : 'old', frozen: null, source: null, listings: {}, pending: [], releases: [], results: [], exceptions: [] }
+  // published は、一度でも掲載した版。urgent は、実測を後に回した緊急の差し替えと例外の版（設計書 11.4 節）。
+  const state = { state: ledger ? 'created' : 'old', frozen: null, source: null, listings: {}, pending: [], releases: [], results: [], published: new Set(), urgent: new Set() }
   for (const event of ledger?.events ?? []) {
     if (event.type === 'imported') Object.assign(state, { state: 'imported', frozen: event.frozen, source: event.source })
     if (event.type === 'switched') {
       Object.assign(state, { state: 'switched', frozen: null })
       for (const { catalog, source } of event.catalogs) state.listings[catalog] = { status: 'listed', source, version: event.version }
+      state.published.add(event.version)
     }
     if (event.type === 'withdrawn') for (const catalog of event.catalogs) state.listings[catalog] = event.mode === 'removed' ? { status: 'withdrawn' } : { ...state.listings[catalog], status: 'listed', version: event.version }
+    if (event.type === 'withdrawn' && event.mode === 'replaced') {
+      state.published.add(event.version)
+      state.urgent.add(event.version)
+    }
+    if (event.type === 'listed') {
+      state.listings[event.catalog] = { ...state.listings[event.catalog], status: 'listed', version: event.version }
+      state.published.add(event.version)
+    }
     if (event.type === 'exception' && event.frozen) state.frozen = event.frozen
+    if (event.type === 'exception' && event.version) state.urgent.add(event.version)
     if (event.type === 'release') state.releases.push(event)
     if (event.type === 'pending') state.pending.push({ ...event, approved: false })
     if (event.type === 'approved') for (const item of state.pending) if (event.approves.includes(item.seq)) item.approved = true

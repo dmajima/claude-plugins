@@ -154,6 +154,8 @@ export function addMcp(root, args) {
   requireSource(root, name)
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(args.server ?? '')) throw Error('--server は英数字・_・- の 64 文字まで')
   const plan = new Plan(root)
+  if (args.url && args.command) throw Error('--url と --command は、どちらか一方だけ')
+  if (args.command !== undefined && !/^[^\s/\\$]+$/.test(args.command)) throw Error('--command は、実行名 1 つだけ。引数は --arg で渡し、同梱の実行ファイル（./ で始まる形）は使わない')
   const server = args.url ? { type: 'streamable-http', url: args.url } : { type: 'stdio', command: args.command ?? 'node', args: args.arg ?? [`\${PLUGIN_ROOT}/scripts/${args.server}/serve.mjs`] }
   const path = `${coreOf(name)}/mcp.json`
   const current = read(root, path)
@@ -163,12 +165,25 @@ export function addMcp(root, args) {
   const problems = validateSchema(schemas.mcp, next)
   if (problems.length) throw Error(`MCP の定義が正しくない: ${problems[0].path} ${problems[0].message}`)
   plan.write(path, next, { update: true })
+  // 実装を指定しなければ、応答だけをする雛形を置く。定義だけがあって、実体の無い状態を作らない。
+  if (server.type === 'stdio' && args.command === undefined && args.arg === undefined) {
+    plan.write(`${coreOf(name)}/scripts/${identifier(args.server)}/serve.mjs`, template('serve.mjs.tmpl', { server: args.server }))
+    needNode(plan, name, '同梱の MCP サーバーに使う。無いと、サーバーは起動しない')
+  }
   plan.edit(`${sourceOf(name)}/targets.json`, value => {
     const chosen = selectTargets(args, Object.keys(value.targets))
     return { ...value, mcpServers: [...value.mcpServers, args.server], targets: Object.fromEntries(Object.entries(value.targets).map(([target, entry]) => [target, classify(entry, `mcp:${args.server}`, chosen.includes(target), '公開の対象に指定していない')])) }
   })
-  plan.notes.push('サーバーの実装は、Git などの外部の命令を起動しない。MCP 2026-07-28 版に対応させる')
+  plan.notes.push('サーバーの実装は、Git などの外部の命令を起動しない。MCP 2026-07-28 版に対応させる。公開する範囲が増えるので、台帳の承認待ちに書く')
   return plan
+}
+
+// Node.js が要ることを、全ての配布先の動作要件に書く。
+function needNode(plan, name, purpose, chosen = targets) {
+  for (const target of chosen) {
+    const path = `${adapterOf(target, name)}/adapter.json`
+    if (plan.current(path)) plan.edit(path, value => value.runtimes.some(item => item.command === 'node') ? value : { ...value, runtimes: [...value.runtimes, nodeRuntime(purpose)] })
+  }
 }
 
 // 共有のランチャーを、対象のリポジトリの正本へ置く。既にあれば、内容が違っても変えない。
@@ -226,12 +241,20 @@ export function addHook(root, args) {
       const root_ = target === 'claude-code' ? '..' : '../..'
       plan.write(run, template('run.mjs.tmpl', { host: hosts[target].name, root: root_, limit: String(Math.max(1000, timeout * 1000 - 3000)), modules: `  '${feature}': () => import('${root_}/${module}')` }))
     } else plan.notes.push(`${run} に、${feature} の読み込みを足す`)
-    plan.edit(`${folder}/adapter.json`, value => value.runtimes.some(item => item.command === 'node') ? value : { ...value, runtimes: [...value.runtimes, nodeRuntime('フックに使う。無いと、助言は調べずに通す')] })
   }
+  needNode(plan, name, args.kind === 'guard' ? 'フックに使う。無いと、守りの対象があるときの操作は止まる' : 'フックに使う。無いと、調べずに通す', chosen)
   plan.edit(`${sourceOf(name)}/targets.json`, value => ({
     ...value, features: [...value.features, feature], shared: [...new Set([...value.shared, 'launch'])],
     targets: Object.fromEntries(Object.entries(value.targets).map(([target, item]) => [target, classify(item, `hook:${feature}`, chosen.includes(target), target === 'portable' ? '標準版は固有機能を持たない' : args.kind === 'guard' ? '拒否を保証できない' : '登録していない')]))
   }))
+  // 守りを出さない配布先の補足に、保護が無いことを書く。Skill は、操作の前にこれを示す。
+  if (args.kind === 'guard') {
+    for (const target of Object.keys(parse(decode(plan.current(`${sourceOf(name)}/targets.json`)), 'targets.json').targets)) {
+      const notes = `${adapterOf(target, name)}/host.md`
+      if (chosen.includes(target) || !plan.current(notes)) continue
+      plan.write(notes, `${decode(plan.current(notes)).trimEnd()}\n\n## 保護が無いこと\n\nこの配布物は、守り \`${feature}\`（${summary}）を含まない。保護は無い。守りを前提にする操作の前に、このことを利用者に示す。\n`, { update: true })
+    }
+  }
   plan.notes.push('共通処理は雛形のまま。判定を書き、run.mjs の入出力を確かめる。フックが増えるので、台帳の承認待ちに書く')
   return plan
 }

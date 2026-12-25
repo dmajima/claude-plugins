@@ -4,11 +4,11 @@ import { parseArgs } from 'node:util'
 import { applyChanges, recover } from './apply.mjs'
 import { byteOrder, ledgerOf, rootPath } from './files.mjs'
 import { planImport } from './importer.mjs'
-import { appendEvent, frozenDigest, ledgerText, readLedger } from './ledger.mjs'
+import { appendEvent, foldLedger, frozenDigest, ledgerText, readLedger } from './ledger.mjs'
 import { addAgent, addCommand, addHook, addMcp, addSkill, create, Plan, placeOutputs, requireSource } from './operations.mjs'
-import { record, register, sourceNames, switchPlugin, syncReadme, unregister, withdraw } from './publish.mjs'
+import { record, register, switchPlugin, syncReadme, unregister, withdraw } from './publish.mjs'
 import { pluginCategories, Report, verdictLabels } from './reasons.mjs'
-import { build, checkHostVersions, validatePlugin } from './validate.mjs'
+import { build, sourceNames, validatePlugin } from './validate.mjs'
 
 const usage = `使い方: node scaffold.mjs <操作> [--root <リポジトリ>] [--name <プラグイン>] [--apply] [--json]
 
@@ -62,8 +62,6 @@ function runValidate(root, args, shared) {
     const report = new Report()
     return { name, report, result: validatePlugin(root, name, report, { shared, base: args.base }) }
   })
-  // 食い違いは、後から読んだほうのプラグインの指摘にする。
-  results.forEach(({ report }, i) => checkHostVersions(results.slice(0, i + 1).map(item => item.result?.model).filter(Boolean), report))
   const codes = results.map(({ report }) => report.exitCode)
   const code = codes.includes(1) ? 1 : codes.includes(2) ? 2 : 0
   print(args, {
@@ -105,6 +103,8 @@ function runBuild(root, args, shared, apply) {
 
 function runImport(root, args) {
   const { name } = args
+  const { state } = foldLedger(readLedger(root, name))
+  if (['switched', 'created'].includes(state)) throw Error(`${name} は${state === 'switched' ? '切替済み' : '新構成で作ったもの'}なので、旧構成から取り込まない。旧構成へは戻さない`)
   const result = planImport(root, name, { from: args.from, keepExisting: args['keep-existing'], ours: args.ours })
   const summary = { again: result.again, source: result.source, kept: result.kept, merged: result.merged, conflicts: result.conflicts.map(({ path, reason }) => ({ path, reason })), review: result.review }
   if (result.conflicts.length) {

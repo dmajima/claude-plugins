@@ -101,6 +101,10 @@ function emitMcp(model, target, out) {
     if (typeof server?.cwd === 'string' && escapes(server.cwd)) out.report.add('MCP_CWD', where, `${id} の ${server.cwd}`)
     // Windows の環境変数は、大小文字を区別しない。
     for (const key of Object.keys(server?.env ?? {})) if (/^plugin_(root|data)$/i.test(key)) out.report.add('MCP_SCHEMA', where, `${id} の env に予約名 ${key}`)
+    for (const arg of server?.args ?? []) {
+      const path = /^\$\{PLUGIN_ROOT\}\/([^$]+)$/.exec(arg)?.[1]
+      if (path && !out.files.has(posix.normalize(path)) && ![...out.files.keys()].some(known => known.startsWith(posix.normalize(path).replace(/\/?$/, '/')))) out.report.add('MCP_FILE', where, `${id} の ${path}`)
+    }
     if (typeof server?.url === 'string') checkRemote(server, `${where} の ${id}`, out.report)
   }
   if (out.report.items.some(item => item.where.startsWith(where) && item.severity === 'error')) return

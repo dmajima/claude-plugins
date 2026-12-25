@@ -3,12 +3,12 @@
 import { readdirSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { catalogEntry, checkCatalogSources, loadCatalog, readmeListing, sourceOfEntry } from './catalog.mjs'
-import { catalogs, compareVersions, exists, identifier, inside, isDirectory, parseVersion, read, readGit, rootPath, tryGit } from './files.mjs'
+import { catalogs, compareVersions, exists, identifier, inside, isDirectory, parseVersion, read, readGit, rootPath, targets, tryGit } from './files.mjs'
 import { foldLedger, readLedger } from './ledger.mjs'
 import { checkCodexDependencies, checkLegacyPackage, checkLegacyVersions, hosts, targetOf } from './legacy.mjs'
-import { sourceNames, supportText } from './publish.mjs'
+import { supportText } from './publish.mjs'
 import { Report, repositoryCategories, verdictLabels } from './reasons.mjs'
-import { checkHostVersions, resolveBase, validatePlugin } from './validate.mjs'
+import { resolveBase, sourceNames, validatePlugin } from './validate.mjs'
 
 const usage = '使い方: node check.mjs [--root <リポジトリ>] [--base <コミット>] [--shared-root <共有の正本を持つリポジトリ>] [--json] [--verbose]'
 
@@ -125,9 +125,11 @@ function main() {
   }
   if (!plugins.size) throw Error('プラグインが無い')
   for (const top of ['client-adapters', 'distributions']) {
-    for (const target of folders(root, top)) for (const name of folders(root, `${top}/${target}`)) if (!plugins.get(name)?.model) report.add('LAYOUT_ENTRY', `${top}/${target}/${name}`, `正本 sources/${name} が無い`)
+    for (const target of folders(root, top)) {
+      if (!targets.includes(target)) report.add('LAYOUT_ENTRY', `${top}/${target}`, `配布先は ${targets.join('・')}`)
+      else for (const name of folders(root, `${top}/${target}`)) if (!plugins.get(name)?.model) report.add('LAYOUT_ENTRY', `${top}/${target}/${name}`, `正本 sources/${name} が無い`)
+    }
   }
-  checkHostVersions([...plugins.values()].map(plugin => plugin.model).filter(Boolean), report)
 
   checkCatalogSources(root, report)
   const lines = (read(root, 'README.md') ?? '').split(/\r?\n/)

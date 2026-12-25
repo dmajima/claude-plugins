@@ -1,5 +1,7 @@
 // 1 つのプラグインの検証。正本、組み立てた結果、置いてある配布物、台帳を、区分ごとに判定する。
-import { compareVersions, coreOf, decode, exists, gitText, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, readBytes, tryGit, treeSha } from './files.mjs'
+import { readdirSync } from 'node:fs'
+import { adapterOf, compareVersions, coreOf, decode, exists, gitText, inside, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, parse, read, readBytes, sharedRoot, sourceOf, tryGit, treeSha } from './files.mjs'
+import { listsOutput } from './catalog.mjs'
 import { buildMap, emitTarget } from './emit.mjs'
 import { expansions, filesAt } from './exposure.mjs'
 import { inspectOutput } from './inspect.mjs'
@@ -21,6 +23,7 @@ export function resolveBase(root, given) {
 export function build(root, name, report, { shared } = {}) {
   const model = loadPlugin(root, name, report, { shared })
   if (!model) return null
+  checkHostVersions(root, model, report)
   const outputs = Object.keys(model.classes).filter(target => model.adapters[target]).map(target => {
     const output = emitTarget(model, target, report)
     inspectOutput(target, name, output.files, report, model)
@@ -90,9 +93,8 @@ function checkVersion(root, base, name, built, ledger, report) {
   } catch { /* 版の書式の誤りは、manifest の検査が報告する */ }
   // 台帳にある版と同じ番号なら、内容も同じでなければならない。まだ掲載していない版の記録は、その後の版で置き換わる。
   const state = foldLedger(ledger)
-  const published = new Set(Object.values(state.listings).map(listing => listing.version).filter(Boolean))
   for (const release of state.releases) {
-    if (release.version !== version || !published.has(version)) continue
+    if (release.version !== version || !state.published.has(version)) continue
     for (const output of built.outputs) if (release.outputs[output.target] && release.outputs[output.target].tree !== output.tree) report.add('VERSION_REUSED', where, `${version} の ${output.target}`)
   }
 }
@@ -105,16 +107,30 @@ function checkScope(root, base, name, built, ledger, known, report) {
   return grown
 }
 
-// 必須機能の実測。掲載していない配布物では、足りないことを知らせるだけにする。
-function checkEvidence(name, built, state, report) {
-  const live = state.state === 'switched'
+// 既存の 2 ホストの実測。対応と表記した OS とホストの面の全てで、同じ内容（tree SHA）の合格が要る。
+// 任意の機能は、影響と代わりの手順を承認待ちに書いた制限付き承認でもよい。掲載していなければ、足りないことを知らせるだけにする。
+function checkEvidence(root, name, built, ledger, state, report) {
+  const where = ledgerOf(name)
+  const agreed = new Set(state.pending.filter(event => event.impact && event.alternative).flatMap(event => event.items))
   for (const target of ['claude-code', 'codex']) {
     const output = built.outputs.find(item => item.target === target)
-    if (!output) continue
-    for (const id of built.model.classes[target].required) {
-      const found = state.results.filter(result => result.stage === 'c' && result.target === target && result.feature === id && result.trees[target] === output.tree)
-      if (found.some(result => result.verdict === 'fail')) report.add('EVIDENCE_FAILED', ledgerOf(name), `${target} の ${id}`)
-      else if (!found.some(result => result.verdict === 'pass')) report.add(live && state.listings[target]?.status === 'listed' ? 'EVIDENCE_REQUIRED' : 'EVIDENCE_PENDING', ledgerOf(name), `${target} の ${id}`)
+    const settings = built.model.adapters[target]?.settings
+    if (!output || !settings) continue
+    const live = ledger !== null && listsOutput(root, target, name) && !state.urgent.has(built.model.manifest.version)
+    const places = (settings.os ?? []).flatMap(os => (settings.host?.surfaces?.length ? settings.host.surfaces : [undefined]).map(surface => ({ os, surface })))
+    for (const id of built.model.classes[target].enabled) {
+      // 同じ組み合わせを試し直したときは、後の結果を使う。
+      const last = new Map()
+      for (const result of state.results) {
+        if (result.stage === 'c' && result.target === target && result.feature === id && result.trees[target] === output.tree) last.set(JSON.stringify([result.id, result.os, result.surface, result.route]), result)
+      }
+      const found = [...last.values()]
+      const optional = !built.model.classes[target].required.includes(id)
+      const accepted = optional && agreed.has(`${target}/${id}`) ? ['pass', 'limited'] : ['pass']
+      const failures = found.filter(result => result.verdict === 'fail')
+      const missing = places.filter(({ os, surface }) => !found.some(result => accepted.includes(result.verdict) && result.os === os && (surface === undefined || result.surface === surface)))
+      if (failures.length) report.add('EVIDENCE_FAILED', where, `${target} の ${id}: ${failures.map(result => `${result.id} ${result.os ?? ''} ${result.surface ?? ''}`.trim()).join('、')}`)
+      else if (missing.length) report.add(live ? 'EVIDENCE_REQUIRED' : 'EVIDENCE_PENDING', where, `${target} の ${id}: ${missing.map(({ os, surface }) => [os, surface].filter(Boolean).join('・')).join('、')}`)
     }
   }
 }
@@ -138,6 +154,7 @@ function checkState(root, name, state, report) {
 export function validatePlugin(root, name, report, { shared, base, sourceOnly = false } = {}) {
   const built = build(root, name, report, { shared })
   if (!built || sourceOnly) return built && { ...built, base: null, state: null, grown: [] }
+  checkSourceModes(root, built.model, report)
   compareOutputs(root, name, built, report)
   const ledger = readLedger(root, name, report)
   if (!ledger) report.add('LEDGER_MISSING', ledgerOf(name))
@@ -151,18 +168,28 @@ export function validatePlugin(root, name, report, { shared, base, sourceOnly = 
     checkVersion(root, commit, name, built, ledger, report)
     grown = checkScope(root, commit, name, built, ledger, known, report)
   }
-  checkEvidence(name, built, state, report)
+  checkEvidence(root, name, built, ledger, state, report)
   return { ...built, base: commit, state, grown }
 }
 
-// 同じホストの最低対応版は、全てのプラグインで同じ値にする。
-export function checkHostVersions(models, report) {
-  const known = {}
-  for (const model of models) {
-    for (const [target, adapter] of Object.entries(model.adapters)) {
-      const version = adapter.settings?.host?.minimumVersion
-      const first = known[target] ??= { version, name: model.name }
-      if (first.version !== version) report.add('HOST_VERSION', `${adapter.directory}/adapter.json`, `${first.name} は ${first.version}、${model.name} は ${version}`)
+export const sourceNames = root => isDirectory(root, 'sources') ? readdirSync(inside(root, 'sources'), { withFileTypes: true })
+  .filter(entry => entry.isDirectory() && !entry.name.startsWith('_') && exists(root, `sources/${entry.name}/targets.json`)).map(entry => entry.name).sort() : []
+
+// 同じホストの最低対応版は、全てのプラグインで同じ値にする（設計書 5.5 節）。
+function checkHostVersions(root, model, report) {
+  for (const [target, adapter] of Object.entries(model.adapters)) {
+    const version = adapter.settings?.host?.minimumVersion
+    for (const other of sourceNames(root)) {
+      const path = `${adapterOf(target, other)}/adapter.json`
+      let known
+      try { known = other === model.name || !exists(root, path) ? null : parse(read(root, path), path).host } catch { continue /* そのプラグインの検査が報告する */ }
+      if (known && known.minimumVersion !== version) report.add('HOST_VERSION', `${adapter.directory}/adapter.json`, `${model.name} は ${version}、${other} は ${known.minimumVersion}`)
     }
   }
+}
+
+// 実行属性は、Git の索引の mode を正とする。正本に付いていると、配布物へ写したときの mode が端末で変わる。
+function checkSourceModes(root, model, report) {
+  const places = [sourceOf(model.name), ...Object.values(model.adapters).map(adapter => adapter.directory), ...model.selection.shared.map(item => `${sharedRoot}/${item}`)]
+  for (const place of places) for (const [path, mode] of indexModes(root, place)) if (mode !== '100644') report.add('MODE_EXECUTABLE', path, mode)
 }

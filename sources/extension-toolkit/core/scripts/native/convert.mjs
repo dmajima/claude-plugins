@@ -8,7 +8,9 @@ import { isExternal, isText, links, parseFrontmatter } from './text.mjs'
 const standardFields = ['name', 'description', 'license', 'compatibility', 'metadata']
 const scriptFile = /\.(mjs|cjs|js|py|sh|ps1)$/
 // 自分の位置からプラグインのルートを求める書き方。置き場が 1 段浅くなるので、人が確かめる。
-const selfLocation = /parents\[\d+\]|\.parent\.parent|dirname\(dirname|BASH_SOURCE|PSScriptRoot|import\.meta\.(url|dirname)|__dirname|__file__/
+const selfLocation = /parents\[\d+\]|\.parent\.parent|dirname\(dirname|dirname\s+(?:--\s+)?["']?\$(?:0|\{0)|\$\{0%|BASH_SOURCE|PSScriptRoot|import\.meta\.(url|dirname)|__dirname|__file__/
+// 変数や命令の結果に続く相対の綴り。何を基準にするかを、機械では決められない。
+const afterValue = /[\w}")\]]\/\.\.(?:\/|$)/
 
 const hostDefaults = {
   portable: { host: { name: 'Agent Plugins v1.0.0 に対応したクライアント', minimumVersion: null } },
@@ -87,6 +89,7 @@ export function convertLegacy(name, files, entries = {}) {
         if (next === null && spelled.startsWith('../')) note(path, i + 1, `相対パスを確かめる: ${spelled}`)
         return next ?? spelled
       })
+      if (!located && afterValue.test(line) && placeInOutput(path) !== path) note(path, i + 1, `値に続く相対パスを確かめる: ${line.trim().slice(0, 120)}`)
       if (located && placeInOutput(path) !== path) note(path, i + 1, `置き場が変わる。自分の位置からの数え方を確かめる: ${line.trim().slice(0, 120)}`)
       return changed
     }).join('\n')

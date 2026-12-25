@@ -47,6 +47,7 @@ export const reasons = {
   SKILL_MISSING: ['semantic', 'error', '許可した Skill の実体が無い'],
   SKILL_UNLISTED: ['semantic', 'info', '正本にあるが、許可一覧に無い Skill。出力しない'],
   SKILL_LINES: ['semantic', 'error', 'SKILL.md が 200 行を超えている'],
+  MCP_FILE: ['semantic', 'error', 'MCP サーバーの定義が指す同梱ファイルが、配布物に無い'],
   MCP_MISSING: ['semantic', 'error', '許可した MCP サーバーの定義が無い'],
   FEATURE_UNDEFINED: ['semantic', 'error', '許可した固有機能の定義が features.json に無い'],
   FEATURE_FILE: ['semantic', 'error', '固有機能に要るファイルが無い'],
@@ -64,7 +65,7 @@ export const reasons = {
   BUNDLE_INVALID: ['semantic', 'error', 'bundle の指定が正しくない'],
   HOST_VERSION: ['semantic', 'error', '同じホストの最低対応版が、プラグインの間でそろっていない'],
   DEPENDENCY_UNRESOLVED: ['semantic', 'error', '依存するプラグインが同じカタログに無い'],
-  VERIFIED_VERSION: ['semantic', 'error', '「動作を確認した版」が配布物に入っている。ルートの README にだけ書く'],
+  VERIFIED_VERSION: ['semantic', 'error', '「動作を確認した版」が配布物に入っている。台帳に書き、ルートの README にだけ出す'],
   // 固有の形式
   INTERFACE_FIELD: ['native', 'error', 'Codex の interface に、導出される項目がそろっていない'],
   HOOK_EVENT: ['native', 'error', 'そのホストに無いイベント'],
@@ -95,9 +96,9 @@ export const reasons = {
   SCOPE_UNDECLARED: ['scope', 'error', '公開範囲の拡大が、台帳の承認待ちに書かれていない'],
   SCOPE_GROWN: ['scope', 'info', '公開範囲の拡大（台帳の承認待ちに記載あり）'],
   // 証跡
-  EVIDENCE_PENDING: ['evidence', 'info', '必須機能に、実測合格の記録が無い（掲載の前に要る）'],
-  EVIDENCE_REQUIRED: ['evidence', 'error', '掲載する配布物に、同じ内容での実測合格の記録が無い'],
-  EVIDENCE_FAILED: ['evidence', 'error', '必須機能に、不合格の記録がある'],
+  EVIDENCE_PENDING: ['evidence', 'info', '実測合格の記録が無い組み合わせがある（掲載の前に要る）'],
+  EVIDENCE_REQUIRED: ['evidence', 'error', '掲載する配布物に、同じ内容での実測合格の記録が無い組み合わせがある'],
+  EVIDENCE_FAILED: ['evidence', 'error', '不合格の記録がある'],
   // 台帳
   LEDGER_MISSING: ['ledger', 'info', '台帳が無い'],
   LEDGER_SCHEMA: ['ledger', 'error', '台帳が Schema に合わないか、番号が続いていない'],
