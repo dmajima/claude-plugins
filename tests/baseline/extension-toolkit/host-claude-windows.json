@@ -1,0 +1,110 @@
+{
+ "source": {
+  "commit": "56618a56b7053d8464e0dca9fd4afbc91563317c",
+  "tree": "b4538e0734d26850438e02d2f4c7fb13199dbb44",
+  "version": "2.5.2"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "2.1.358 (Claude Code)"
+ },
+ "discovered": {
+  "skills": [
+   "extension-toolkit:agent-toolkit",
+   "extension-toolkit:command-toolkit",
+   "extension-toolkit:environment-setup-toolkit",
+   "extension-toolkit:extension-review",
+   "extension-toolkit:hook-toolkit",
+   "extension-toolkit:marketplace-publish",
+   "extension-toolkit:marketplace-toolkit",
+   "extension-toolkit:mit-license-toolkit",
+   "extension-toolkit:native-toolkit",
+   "extension-toolkit:plugin-toolkit",
+   "extension-toolkit:readme-toolkit",
+   "extension-toolkit:skill-toolkit"
+  ],
+  "commands": [
+   "extension-toolkit:agent-toolkit",
+   "extension-toolkit:command-toolkit",
+   "extension-toolkit:environment-setup-toolkit",
+   "extension-toolkit:extension",
+   "extension-toolkit:extension-review",
+   "extension-toolkit:hook-toolkit",
+   "extension-toolkit:marketplace-publish",
+   "extension-toolkit:marketplace-toolkit",
+   "extension-toolkit:mit-license-toolkit",
+   "extension-toolkit:native-toolkit",
+   "extension-toolkit:plugin-toolkit",
+   "extension-toolkit:readme-toolkit",
+   "extension-toolkit:skill-toolkit"
+  ],
+  "agents": [
+   "extension-toolkit:description-trigger-reviewer",
+   "extension-toolkit:evals-coverage-reviewer",
+   "extension-toolkit:marketplace-fit-reviewer",
+   "extension-toolkit:plugin-structure-reviewer"
+  ],
+  "plugins": [
+   "cc-plugin-agents-md",
+   "cc-plugin-flag",
+   "cc-plugin-flag-gate",
+   "cc-plugin-plugin-authoring",
+   "cc-plugin-privacy",
+   "cc-plugin-verbs",
+   "extension-toolkit"
+  ],
+  "mcpServers": []
+ },
+ "trust": null,
+ "results": [
+  {
+   "id": "claude-all",
+   "repository": "stale",
+   "exit": 0,
+   "hooks": [
+    {
+     "subtype": "hook_response",
+     "hook_event": "PreToolUse",
+     "exit_code": 0,
+     "outcome": "success",
+     "stdout": "",
+     "stderr": "[extension-toolkit hook] プラグイン/スキル領域への直接 Edit/Write を検知 (情報提示のみ・編集は許可):\n  推奨スキル: skill-toolkit (または該当する *-toolkit)\n\n新規作成・大規模改修・構造変更を伴う場合は、上記 toolkit を経由することで\n構造規約遵守・パスポータビリティ検査・evals 整合などの品質ガードが通ります。\n軽微な編集 (typo / コメント / 1~数行修正) は直接編集で問題ありません。\n\n参考ルーティング:\n  SKILL.md -> skill-toolkit / commands/*.md -> command-toolkit /\n  agents/*.md -> agent-toolkit / hooks/*・adapters/* -> hook-toolkit /\n  LICENSE -> mit-license-toolkit / README.md -> readme-toolkit / plugin.json -> plugin-toolkit /\n  marketplace.json -> marketplace-toolkit /\n  references/scripts/setup/ -> environment-setup-toolkit /\n  公開 -> marketplace-publish / レビュー -> extension-review\n\nなお、バージョン更新漏れは Stop フック (check_version_bump.sh) で\nセッション終了時に検出されます。\n"
+    },
+    {
+     "subtype": "hook_response",
+     "hook_event": "PreToolUse",
+     "exit_code": 0,
+     "outcome": "success",
+     "stdout": "{\r\n  \"hookSpecificOutput\": {\r\n    \"hookEventName\": \"PreToolUse\",\r\n    \"additionalContext\": \"[extension-toolkit hook] バージョン更新漏れの可能性を検出:\\n  - demo: plugins/demo/.claude-plugin/plugin.json の version が HEAD より増加していません (1.0.0 → 1.0.0)\\n  - demo: plugins/demo/.codex-plugin/plugin.json の version が HEAD より増加していません (1.0.0 → 1.0.0)\\nversioning.md の方針: すべてのコミットで plugin.json の version を更新する。\\nコミット前に該当プラグインの plugin.json の版とステージ内容を確認してください。\\n (更新基準: メジャー = 新スキル/新コマンド/新 SSOT、マイナー = 既存拡張、パッチ = バグ修正等)\"\r\n  }\r\n}\r\n",
+     "stderr": ""
+    },
+    {
+     "subtype": "hook_response",
+     "hook_event": "Stop",
+     "exit_code": 0,
+     "outcome": "success",
+     "stdout": "",
+     "stderr": "[extension-toolkit hook] バージョン更新漏れの可能性を検出:\n  - demo: plugins/demo/.claude-plugin/plugin.json の version が HEAD より増加していません (1.0.0 → 1.0.0)\n  - demo: plugins/demo/.codex-plugin/plugin.json の version が HEAD より増加していません (1.0.0 → 1.0.0)\nversioning.md の方針: すべてのコミットで plugin.json の version を更新する。\nコミット前に該当プラグインの plugin.json の版とステージ内容を確認してください。\n (更新基準: メジャー = 新スキル/新コマンド/新 SSOT、マイナー = 既存拡張、パッチ = バグ修正等)\n"
+    }
+   ],
+   "model": {
+    "推奨スキル": false,
+    "version が HEAD より増加していません": true,
+    "バージョン更新漏れの可能性": true
+   },
+   "user": {
+    "informational": []
+   }
+  }
+ ],
+ "screens": [
+  {
+   "id": "claude-stop",
+   "repository": "stale",
+   "wait": "バージョン更新漏れの可能性",
+   "found": false,
+   "screen": " ▐▛███▛█   Claude Code v2.1.358\r\n▝▜██████▀  Sonnet 5.6 · API Usage Billing\r\n ▝▝   ▝▝   <repo>\r\n❯ 検体の手順を進めてください。\r\n● done\r\n✻ Worked for 0s · done <時刻>\r\n──────\r\n❯\r\n──────\r\n  ⏵⏵ accept edits on (shift+tab to cycle)\r\n"
+  }
+ ]
+}

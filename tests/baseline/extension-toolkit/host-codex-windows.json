@@ -1,0 +1,84 @@
+{
+ "source": {
+  "commit": "56618a56b7053d8464e0dca9fd4afbc91563317c",
+  "tree": "b4538e0734d26850438e02d2f4c7fb13199dbb44",
+  "version": "2.5.2"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "codex-cli 0.180.0"
+ },
+ "discovered": {
+  "skills": [
+   "extension-toolkit:agent-toolkit",
+   "extension-toolkit:command-toolkit",
+   "extension-toolkit:environment-setup-toolkit",
+   "extension-toolkit:extension-review",
+   "extension-toolkit:hook-toolkit",
+   "extension-toolkit:marketplace-publish",
+   "extension-toolkit:marketplace-toolkit",
+   "extension-toolkit:mit-license-toolkit",
+   "extension-toolkit:native-toolkit",
+   "extension-toolkit:plugin-toolkit",
+   "extension-toolkit:readme-toolkit",
+   "extension-toolkit:skill-toolkit"
+  ],
+  "errors": [],
+  "hooks": [
+   {
+    "event": "preToolUse",
+    "matcher": "apply_patch",
+    "timeout": 15,
+    "trust": "trusted"
+   },
+   {
+    "event": "preToolUse",
+    "matcher": "Bash",
+    "timeout": 15,
+    "trust": "trusted"
+   },
+   {
+    "event": "stop",
+    "matcher": null,
+    "timeout": 15,
+    "trust": "trusted"
+   }
+  ],
+  "warnings": [],
+  "hookErrors": []
+ },
+ "trust": {
+  "before": [
+   "untrusted",
+   "untrusted",
+   "untrusted"
+  ],
+  "warnings": []
+ },
+ "results": [
+  {
+   "id": "codex-all",
+   "repository": "stale",
+   "exit": 0,
+   "hooks": [],
+   "model": {
+    "次のスキルの手順を確認してください": true,
+    "コミット前にプラグインの版を": true,
+    "配布物の版に不整合があります": false
+   },
+   "user": {
+    "informational": []
+   }
+  }
+ ],
+ "screens": [
+  {
+   "id": "codex-stop",
+   "repository": "stale",
+   "wait": "配布物の版に不整合があります",
+   "found": true,
+   "screen": "  >_ OpenAI Codex (v0.180.0)\r\n     <tmp>\\project\r\n  permissions: YOLO mode\r\n› 検体の手順を進めてください。\r\n• done\r\n↳ Hook · [extension-toolkit] 配布物の版に不整合があります。配布先ごとのマニフェストと README を検査してください。\r\n  Worked for 1s • <時刻>\r\n──────\r\n› Ask Codex to do anything\r\n──────\r\n  GPT-5.5 default · <tmp>\\project · 検体の手順を進めてください。\r\n  ← for agents · ? for shortcuts                                                                                             ⚠ 1 warning · f2 to view\r\n"
+  }
+ ]
+}

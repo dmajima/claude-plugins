@@ -1,0 +1,302 @@
+{
+ "source": {
+  "commit": "56618a56b7053d8464e0dca9fd4afbc91563317c",
+  "tree": "b4538e0734d26850438e02d2f4c7fb13199dbb44",
+  "version": "2.5.2"
+ },
+ "environment": {
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "node": "24.24.0"
+ },
+ "results": [
+  {
+   "id": "claude-edit-skill",
+   "host": "claude",
+   "repository": "clean",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "<repo>/plugins/demo/skills/demo/SKILL.md",
+     "old_string": "検体。",
+     "new_string": "変えた。"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/enforce_toolkit_routing.sh\"",
+   "exit": 0,
+   "milliseconds": 34,
+   "stdout": "",
+   "stderr": "[extension-toolkit hook] プラグイン/スキル領域への直接 Edit/Write を検知 (情報提示のみ・編集は許可):\n  推奨スキル: skill-toolkit\n\n新規作成・大規模改修・構造変更を伴う場合は、上記 toolkit を経由することで\n構造規約遵守・パスポータビリティ検査・evals 整合などの品質ガードが通ります。\n軽微な編集 (typo / コメント / 1~数行修正) は直接編集で問題ありません。\n\n参考ルーティング:\n  SKILL.md -> skill-toolkit / commands/*.md -> command-toolkit /\n  agents/*.md -> agent-toolkit / hooks/*・adapters/* -> hook-toolkit /\n  LICENSE -> mit-license-toolkit / README.md -> readme-toolkit / plugin.json -> plugin-toolkit /\n  marketplace.json -> marketplace-toolkit /\n  references/scripts/setup/ -> environment-setup-toolkit /\n  公開 -> marketplace-publish / レビュー -> extension-review\n\nなお、バージョン更新漏れは Stop フック (check_version_bump.sh) で\nセッション終了時に検出されます。\n"
+  },
+  {
+   "id": "claude-write-other",
+   "host": "claude",
+   "repository": "clean",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Write",
+    "tool_input": {
+     "file_path": "<repo>/memo.txt",
+     "content": "x"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/enforce_toolkit_routing.sh\"",
+   "exit": 0,
+   "milliseconds": 32,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-notebook",
+   "host": "claude",
+   "repository": "clean",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "NotebookEdit",
+    "tool_input": {
+     "notebook_path": "<repo>/plugins/demo/evals/a.ipynb",
+     "new_source": "x"
+    }
+   },
+   "command": null
+  },
+  {
+   "id": "claude-commit-stale",
+   "host": "claude",
+   "repository": "stale",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m 変更"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/check_version_bump_on_commit.sh\"",
+   "exit": 0,
+   "milliseconds": 154,
+   "stdout": "{\n  \"hookSpecificOutput\": {\n    \"hookEventName\": \"PreToolUse\",\n    \"additionalContext\": \"[extension-toolkit hook] バージョン更新漏れの可能性を検出:\\n  - demo: plugins/demo/.claude-plugin/plugin.json の version が HEAD より増加していません (1.0.0 → 1.0.0)\\n  - demo: plugins/demo/.codex-plugin/plugin.json の version が HEAD より増加していません (1.0.0 → 1.0.0)\\nversioning.md の方針: すべてのコミットで plugin.json の version を更新する。\\nコミット前に該当プラグインの plugin.json の版とステージ内容を確認してください。\\n (更新基準: メジャー = 新スキル/新コマンド/新 SSOT、マイナー = 既存拡張、パッチ = バグ修正等)\"\n  }\n}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-commit-raised",
+   "host": "claude",
+   "repository": "raised",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m 変更"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/check_version_bump_on_commit.sh\"",
+   "exit": 0,
+   "milliseconds": 141,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-commit-powershell",
+   "host": "claude",
+   "repository": "stale",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "PowerShell",
+    "tool_input": {
+     "command": "git commit -m 変更"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/check_version_bump_on_commit.sh\"",
+   "exit": 0,
+   "milliseconds": 152,
+   "stdout": "{\n  \"hookSpecificOutput\": {\n    \"hookEventName\": \"PreToolUse\",\n    \"additionalContext\": \"[extension-toolkit hook] バージョン更新漏れの可能性を検出:\\n  - demo: plugins/demo/.claude-plugin/plugin.json の version が HEAD より増加していません (1.0.0 → 1.0.0)\\n  - demo: plugins/demo/.codex-plugin/plugin.json の version が HEAD より増加していません (1.0.0 → 1.0.0)\\nversioning.md の方針: すべてのコミットで plugin.json の version を更新する。\\nコミット前に該当プラグインの plugin.json の版とステージ内容を確認してください。\\n (更新基準: メジャー = 新スキル/新コマンド/新 SSOT、マイナー = 既存拡張、パッチ = バグ修正等)\"\n  }\n}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-commit-other",
+   "host": "claude",
+   "repository": "stale",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/check_version_bump_on_commit.sh\"",
+   "exit": 0,
+   "milliseconds": 29,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-stop-stale",
+   "host": "claude",
+   "repository": "stale",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "Stop",
+    "stop_hook_active": false
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/check_version_bump.sh\"",
+   "exit": 0,
+   "milliseconds": 93,
+   "stdout": "",
+   "stderr": "[extension-toolkit hook] バージョン更新漏れの可能性を検出:\n  - demo: plugins/demo/.claude-plugin/plugin.json の version が HEAD より増加していません (1.0.0 → 1.0.0)\n  - demo: plugins/demo/.codex-plugin/plugin.json の version が HEAD より増加していません (1.0.0 → 1.0.0)\nversioning.md の方針: すべてのコミットで plugin.json の version を更新する。\nコミット前に該当プラグインの plugin.json の版とステージ内容を確認してください。\n (更新基準: メジャー = 新スキル/新コマンド/新 SSOT、マイナー = 既存拡張、パッチ = バグ修正等)\n"
+  },
+  {
+   "id": "claude-stop-clean",
+   "host": "claude",
+   "repository": "clean",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "Stop",
+    "stop_hook_active": false
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/check_version_bump.sh\"",
+   "exit": 0,
+   "milliseconds": 8,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-stop-unrelated",
+   "host": "claude",
+   "repository": "unrelated",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "Stop",
+    "stop_hook_active": false
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/check_version_bump.sh\"",
+   "exit": 0,
+   "milliseconds": 11,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "codex-edit-skill",
+   "host": "codex",
+   "repository": "clean",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "apply_patch",
+    "tool_input": {
+     "command": "*** Begin Patch\n*** Update File: plugins/demo/skills/demo/SKILL.md\n@@\n-検体。\n+変えた。\n*** End Patch"
+    }
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_advice.sh\"",
+   "exit": 0,
+   "milliseconds": 99,
+   "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"編集対象に応じて次のスキルの手順を確認してください。 skill-toolkit\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "codex-edit-other",
+   "host": "codex",
+   "repository": "clean",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "apply_patch",
+    "tool_input": {
+     "command": "*** Begin Patch\n*** Update File: memo.txt\n@@\n-検体。\n+変えた。\n*** End Patch"
+    }
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_advice.sh\"",
+   "exit": 0,
+   "milliseconds": 86,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "codex-commit-stale",
+   "host": "codex",
+   "repository": "stale",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m 変更"
+    }
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_advice.sh\"",
+   "exit": 0,
+   "milliseconds": 196,
+   "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"コミット前にプラグインの版を配布先ごとのマニフェストと README で照合してください。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "codex-commit-raised",
+   "host": "codex",
+   "repository": "raised",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git commit -m 変更"
+    }
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_advice.sh\"",
+   "exit": 0,
+   "milliseconds": 169,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "codex-stop-stale",
+   "host": "codex",
+   "repository": "stale",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "Stop",
+    "stop_hook_active": false
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_advice.sh\"",
+   "exit": 0,
+   "milliseconds": 123,
+   "stdout": "{\"systemMessage\":\"[extension-toolkit] 配布物の版に不整合があります。配布先ごとのマニフェストと README を検査してください。\"}\n",
+   "stderr": ""
+  },
+  {
+   "id": "codex-stop-clean",
+   "host": "codex",
+   "repository": "clean",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "Stop",
+    "stop_hook_active": false
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_advice.sh\"",
+   "exit": 0,
+   "milliseconds": 26,
+   "stdout": "",
+   "stderr": ""
+  }
+ ]
+}
