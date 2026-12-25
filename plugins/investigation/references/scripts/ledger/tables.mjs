@@ -9,7 +9,8 @@ function cellsOf(row, mark) {
   let at = 0
   return row.split(mark).map(cell => { const found = [at, cell]; at += cell.length + mark.length; return found })
 }
-const markOf = row => [',', '\t', ';', '|'].toSorted((a, b) => row.split(b).length - row.split(a).length)[0]
+// sqlite prints "id|name". With blanks around it the sign belongs to another kind of table.
+const markOf = row => [',', '\t', ';', ...(/^\||\|$|\s\||\|\s/.test(row) ? [] : ['|'])].toSorted((a, b) => row.split(b).length - row.split(a).length)[0]
 // "**パスワード**<br>（初期）※" is the name of a password.
 const clean = cell => cell.replace(/<br\s*\/?>/gi, ' ').replace(/^[\s*_`"'「『【]+|[\s*_`"'」』】※＊†]+$/g, '').replace(/[【\[]([^【】[\]]*)$/, '（$1）')
 
@@ -18,7 +19,7 @@ const together = /^(?:ログイン|アカウント|認証|接続)\s?情報$|^(?:
 const LONG = 300, nothing = { levels: [0] }
 function topicOf(cell) {
   if (cell.length > LONG) return nothing
-  const name = clean(cell), parts = name.split(/\s*(?:[/／・＆&]|\bor\b|と)\s*/), levelOf = part => part === 'PASS' ? 3 : secrecy(part)
+  const name = clean(cell), parts = name.split(/\s*(?:[/／・＆&]|\bor\b|と)\s*/), levelOf = part => part === 'PASS' ? 3 : /\b(?:to|must|should|will|can|cannot|not) pass$/i.test(part) ? 0 : secrecy(part)
   return parts.length > 1 && parts.some(levelOf) ? { levels: parts.map(levelOf) } : { levels: [levelOf(name)], isLogin: together.test(name) }
 }
 const isSecretTopic = ({ levels, isLogin }) => isLogin || levels.some(Boolean)
@@ -55,7 +56,7 @@ function inRow(cells, topics, offset, add, loose) {
   cells.forEach(([at, cell], k) => { const text = cell.trim().replace(/^["'`*]+|["'`*]+$/g, ''), level = shift > 0 ? 0 : Math.max(levels[k] ?? 0, levels[k + shift] ?? 0); if (isSecret(level || 1, text, loose)) add(offset + at + cell.indexOf(text), text) })
 }
 // Names hold no dates, addresses and generated words. "b2b_flg" and "md5sum" are names, although letters and digits are mixed in them.
-const isData = cell => { if (cell.length > LONG) return true; const text = clean(cell).replace(/[（(][^（）()]*[）)]/g, ''); return /^[\d.,:/\s-]*\d[\d.,:/\s-]*$/.test(text) || /@|:\/\//.test(text) || (text.length > 60 && /\W/.test(text)) || /(?:\S+\s+){4}/.test(text) || (looksMade(text) && !(/^[A-Za-z]+(?:\d{1,3}[A-Za-z]*){0,2}(?:[_ -][A-Za-z]*\d{0,3}[A-Za-z]*)*$/.test(text) && text.replace(/\D/g, '').length < 5)) }
+const isData = cell => { if (cell.length > LONG) return true; const text = clean(cell).replace(/[（(][^（）()]*[）)]/g, ''); return /^\d[\dA-F]*$|^[\d.,:/\s-]*\d[\d.,:/\s-]*$/.test(text) || /@|:\/\//.test(text) || (text.length > 60 && /\W/.test(text)) || /(?:\S+\s+){4}/.test(text) || (looksMade(text) && !(/^[A-Za-z]+(?:\d{1,3}[A-Za-z]*){0,2}(?:[_ -][A-Za-z]*\d{0,3}[A-Za-z]*)*$/.test(text) && text.replace(/\D/g, '').length < 5)) }
 const filled = cells => cells.filter(([, cell]) => /[^\s*_`"']/.test(cell)).length
 const isRuled = row => /^[\s|:+-]*-[\s|:+-]*$/.test(row)
 // Lines that are drawn with signs of their own: ├────┼────┤
@@ -95,14 +96,14 @@ function inPipes(given, starts, head, add, isRead, titles) {
     let heading = null, isAbove = false
     if (isSure || isMarked || isDouble) heading = split(first, isDouble ? '||' : '|')
     else if (first === 0 && last >= 0) { heading = cellsOf(above[last], '|'); isAbove = true }
-    else if (written.length > 1 && split(first).length > 4 && split(first).length === split(written[1]).length && !split(first).some(([, cell]) => isData(cell)) && split(first).some(([, cell]) => isSecretTopic(topicOf(cell)))) heading = split(first)
+    // Nothing shows that the first row holds names, and "pass" alone is the result of a test as well.
+    else if (written.length > 1 && split(first).length > 4 && split(first).length === split(written[1]).length && !split(first).some(([, cell]) => isData(cell)) && split(first).some(([, cell]) => !/^\W*pass\W*$/i.test(cell) && isSecretTopic(topicOf(cell)))) heading = split(first)
     const topics = heading?.map(([, cell]) => topicOf(cell)) ?? [], isNamed = topics.some(isSecretTopic)
     for (const i of written) {
       // People leave the names out, and write the first pair where they belong.
       if (heading && i === first && !isAbove) { titles.add(i); if (split(i).some(([, cell]) => isData(cell))) alongRow(split(i), null, starts[i], (at, value) => { if (looksMade(value)) add(at, value) }, 'code'); continue }
       const cells = split(i)
-      if (isNamed) inRow(cells, topics, starts[i], add, 'code')
-      if (!isNamed || cells.length !== topics.length) alongRow(cells, heading, starts[i], add, 'code')
+      if (isNamed) inRow(cells, topics, starts[i], add, 'code'); else alongRow(cells, heading, starts[i], add, 'code')
     }
   }
 }
@@ -112,27 +113,27 @@ function inLists(rows, starts, head, add, { isFile, isRead, titles }) {
   let heading = null, topics = [], isBegun = false
   const isNames = (row, next, isSure) => {
     const mark = markOf(row), cells = cellsOf(row, mark), below = cellsOf(next ?? '', mark)
-    // A name of a secret among them settles it, as long as the row does not begin with a number and holds nothing generated.
+    // In a file of such rows the name of a secret among them settles it, as long as the row does not begin with a number and holds nothing generated. A date may stand in the title above them.
     const isSettled = isSure && !isData(cells[0][1]) && cells.some(([, cell]) => isSecretTopic(topicOf(cell)))
     if (filled(cells) < 2 || cells.some(([, cell]) => isData(cell) && !(isSettled && !looksMade(clean(cell))))) return null
     // "smtp_password,…" above "smtp_host,…" is the first pair of a list, and names no column.
     if (isSure && cells.length === 2 && isSecretTopic(topicOf(cells[0][1])) && /^\W*(?:[A-Za-z][\w-]*[_.][\w.-]*\W*)?$/.test(below[0][1])) return null
     // Outside of a file of its own kind a comma may stand in any sentence.
     const isPlain = cell => !/[:=()[\]{}<>'";*]|[_.]$/.test(cell.trim().replace(/[（(][^（）()]*[）)]$/, ''))
-    if (!isSure && !(cells.every(([, cell]) => isPlain(cell) && !/\/|(?:\S+\s+){4}/.test(cell)) || ((mark === '\t' || cells.length > 2) && below.length === cells.length && cells.every(([, cell]) => isPlain(cell) || !isSecretTopic(topicOf(cell)))))) return null
+    if (!isSure && !(cells.every(([, cell]) => isPlain(cell) && !cell.includes('/')) || (below.length === cells.length && (mark === '\t' || (cells.length > 2 && isData(below[0][1]))) && cells.every(([, cell]) => isPlain(cell) || !isSecretTopic(topicOf(cell)))))) return null
     return { mark, cells }
   }
   const take = found => { if (!found) return; isBegun = true; heading = found; topics = found.cells.map(([, cell]) => topicOf(cell)) }
   const above = head?.split('\n') ?? []
   above.forEach((row, i) => { if (isFile ? !isBegun : !heading && keyword.test(row)) take(isNames(row, above[i + 1], isFile)) })
-  if (isFile && head) isBegun = true
+  if (head) isBegun = true
   rows.forEach((row, i) => {
-    if (!isRead(i) || !row.trim()) { if (!isFile) heading = null; return }
+    if (!isRead(i)) { heading = null; return }
     if (heading) {
       const cells = cellsOf(row, heading.mark)
       if (isFile || cells.length === topics.length) {
         if (topics.some(isSecretTopic)) inRow(cells, topics, starts[i], add)
-        else if (isFile && keyword.test(row)) alongRow(cells, heading.cells, starts[i], add)
+        else if (keyword.test(row)) alongRow(cells, heading.cells, starts[i], add)
         return
       }
       if (isRuled(row)) return

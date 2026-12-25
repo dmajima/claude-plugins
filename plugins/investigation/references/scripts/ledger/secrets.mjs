@@ -61,7 +61,7 @@ export function isWords(value, digits = 0) {
     // s3Bucket is a name, s3cret is not.
     if (/^[A-Za-z]{1,2}\d{1,2}[a-z]{3,}/.test(part)) return false
     const humps = part.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g)
-    if (part.length <= 2) return part === part.toLowerCase() || part === part.toUpperCase()
+    if (part.length <= 2) return /^(?:[A-Z]?[a-z]+|[A-Z]+)$/.test(part)
     // A word has vowels, unless it is an abbreviation. Words written together have many of them.
     return part.length / humps.length >= 2.5 && humps.every(hump => { const vowels = hump.replace(/[^aeiouy]/gi, '').length; return hump.length < 6 || (hump.length <= 15 ? vowels > 0 || /^[A-Z]{1,8}$/.test(hump) : vowels / hump.length >= 0.35) })
   })
@@ -70,6 +70,8 @@ export function isWords(value, digits = 0) {
 export const isSpelled = value => isWords(value, 1) && ![/[a-z]/, /[A-Z]/, /\d/].every(kind => kind.test(value))
 // Nobody writes this by hand: letters and digits mixed, or a long run without the shape of words.
 export const looksMade = value => value.length >= 6 && /^[!-~]+$/.test(value) && /[A-Za-z]/.test(value) && !isOrdinary(value) && !isWords(value, 1) && (/\d/.test(value) || value.length >= 12)
+// In a log the brackets may stand around the value itself: password=[…]. Elsewhere they hold a name: tokens = [first]
+const bracketed = /^[[(<]\s?[a-z][a-z _-]{2,30}\s?[\])>]$/i
 const caption = /^[A-Z][A-Za-z']*(?:[ ,]+[\w'()+]+){2,}[.!?:]*$/, label = /^(?:(?:current|new|old|your|the|forgot|reset|show|enter)[ _-]?)*(?:passwords?|passwd|pwd|secrets?|credentials?|passphrase|pass|pw)\s?[?:]?$/i
 
 // `loose`: the text holds names and captions as often as values, as in "code" and in translated "captions". In a "log" a password is a password, but a token may be "expired". "data" is JSON: values throughout, with a sentence here and there.
@@ -80,7 +82,7 @@ export function isSecret(level, text, loose) {
   // The number of a commit in it, and words with a number between them, are none.
   if (/^https?:\/\/[^\s@]*$/i.test(value)) return level > 0 && value.replace(/(?<=\/(?:blob|tree|raw|commits?|blame)\/)[0-9a-f]{7,64}(?=[/?#]|$)/gi, '').split(/[/?&=#]/).slice(3).some(part => part.length >= 16 && looksMade(part) && !part.split(/[-_.]+/).every(word => /^\d*$/.test(word) || isWords(word)))
   // A setting may be as short as it likes. Elsewhere two letters are a name, a size or a mark.
-  if (!level || (value.length < 4 && loose && !(level === 3 && ['log', 'data'].includes(loose))) || placeholder.test(value) || /[^\x00-\x7f]/.test(value) || amount.test(value) || (/^[a-z][\w.-]*(?:\/[\w.-]+)+$/i.test(value) && isSpelled(value))) return false
+  if (!level || (value.length < 4 && loose && !(level === 3 && ['log', 'data'].includes(loose))) || placeholder.test(value) || (loose !== 'log' && bracketed.test(value)) || /[^\x00-\x7f]/.test(value) || amount.test(value) || (/^[a-z][\w.-]*(?:\/[\w.-]+)+$/i.test(value) && isSpelled(value))) return false
   if (looksMade(value)) return true
   if (level === 1 || label.test(value) || (loose && caption.test(value)) || (level === 2 && (/^\d{1,6}$|\s/.test(value) || /^[a-z][\w-]*(?:\.[a-z][\w-]*)+$/i.test(value)))) return false
   if (loose === 'captions') return false

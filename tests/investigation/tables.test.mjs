@@ -17,7 +17,7 @@ test('signs and digits in the name of another column do not keep the table from 
 
 test('a title may stand above the names, and only the cell below the name is hidden', () => {
   for (const [path, options] of [['a.csv'], ['inputs/a.csv', given]]) {
-    hides(path, '利用者一覧,,\nID,氏名,パスワード\n1,山田,@\n2,鈴木,@\n', options); hides(path, '利用者一覧\nID,氏名,パスワード\n1,山田,@\n', options); hides(path, 'ID,ログインID,パスワード\n1,yamada01,@\n2,suzuki02,@\n', options)
+    hides(path, '利用者一覧,,\nID,氏名,パスワード\n1,山田,@\n2,鈴木,@\n', options); hides(path, '利用者一覧,,,出力日,2026/12/01\nID,氏名,パスワード,備考,\n1,山田,@,,\n', options); hides(path, '利用者一覧\nID,氏名,パスワード\n1,山田,@\n', options); hides(path, 'ID,ログインID,パスワード\n1,yamada01,@\n2,suzuki02,@\n', options)
     hides(path, `key,value\nsmtp_host,mail1\nsmtp_${P},@\n`, options); hides(path, `"No.","${P}","note"\n"1","@","a, b"\n`, options); hides(path, `id;name;${P}\n1;bob;@\n`, options)
   }
   // Only a part of a long file is read. Its first lines tell what the columns mean.
@@ -106,7 +106,8 @@ test('lines with a bar are a table only where something shows it', () => {
   leaves('inputs/memo.txt', `ls -l | sort\ncut -f1 | ${P} | sunflower | tee x\n`, given); leaves('docs/a.md', '```ts\ntype Field =\n  | \'password\' | \'sunflower\'\n  | \'token\' | \'renewed\'\n```\n')
   // The first lines of a long result tell the names, also when rows stand below them. A table of its own does not take them over.
   const head = `| No. | name | ${P} |\n|---|---|---|\n| 1 | bob | x |\n| 2 | eve | y |`
-  assert.equal(mask(`| 600 | bob | ${WORD} |\n| 601 | eve | ${WORD} |`, { path: 'inputs/r.txt', people: true, head }), '| 600 | bob | **** |\n| 601 | eve | **** |'); leaves('inputs/r.txt', `| 600 | bob | x |\n\nThe roles:\n\n| 1 | bob | ${WORD} |`.replace('| 600 | bob | x |', 'done'), { ...given, head })
+  assert.equal(mask(`| 600 | bob | ${WORD} |\n| 601 | eve | ${WORD} |`, { path: 'inputs/r.txt', people: true, head }), '| 600 | bob | **** |\n| 601 | eve | **** |'); leaves('inputs/r.txt', `done\n\nThe roles:\n\n| 1 | token | ${WORD} |`, { ...given, head })
+  assert.equal(mask(`| 600 | bob | ${WORD} |`, { path: 'inputs/r.txt', people: true, head: `| a | b |\n|---|---|\n| 1 | x |\n\n${head}` }), '| 600 | bob | **** |')
 })
 
 test('a row with more or fewer cells than there are names is read from both ends', () => {
@@ -114,6 +115,11 @@ test('a row with more or fewer cells than there are names is read from both ends
   hides('docs/a.md', '| ID | 名前 | パスワード |\n|---|---|---|\n| 1 | app | @ | x |\n', {}, [MADE]); hides('docs/a.md', '| ID | 名前 | パスワード |\n|---|---|---|\n| 1 | @ |\n', {}, [MADE]); hides('docs/a.md', '| ID | 名前 | パスワード |\n|---|---|---|\n| 1 | x \\| y | @ |\n'.replace('x \\| y', 'x | y'))
   // Without a name of a secret above them nothing is hidden.
   leaves('a.csv', 'id,name,role\n1,8f3a91c27b4d4e8a,admin,x\n'); leaves('docs/a.md', '| ID | 名前 |\n|---|---|\n| 1 | 8f3a91c27b4d4e8a | x |\n')
+})
+
+test('names that nothing marks as such have to look like names', () => {
+  leaves('docs/a.md', `| 1 | app | ${P} |\n| 2 | web | sunflower |\n`); leaves('inputs/memo.txt', `docs/${P}, name\nsunflower, b\n`, given); assert.ok(mask('bob,password,8f3a91c27b4d4e8a\neve,renewed,1\n', { path: 'a.csv' }).endsWith('\neve,renewed,1\n'))
+  hides('r.txt', `No.\t${P}\n1\t@\n`); hides('a.csv', `${P},name,mail\n@,bob,none\n`, {}, ['open_sesame']); hides('inputs/memo.txt', `id, ${P} rule, role\n1, ${P}, @\n`, given, [MADE])
 })
 
 test('pairs of a name and a value are no table of columns', () => {
@@ -135,9 +141,17 @@ test('a list in a text ends at a blank line, and another one may follow', () => 
 
 test('the smaller kinds of tables are read as well', () => {
   hides('docs/a.md', '|ID|パスワード|h\n|app|@|\n'); hides('docs/a.md', '| ID | 名前 | パスワード |\n| 1 | app | @ |\n| 2 | web | @ |\n'); hides('a.html', `<table><tr><th>${P}</th></tr><tr><td>@</td></tr></table>`)
+  hides('docs/a.md', `-[ RECORD 1 ]----\nname     | bob\n${P} | @\n`); hides('a.html', `<table><tr><th>ID</th><th>${P}</th></tr><tr></tr><tr><td>app</td><td>@</td></tr></table>`); leaves('dump.sql', `COPY users (id, ${P}) FROM stdin;\n\\.\n\n2\t${WORD}\n`); hides('dump.sql', `COPY users (id, ${P}) FROM stdin;\n1\t@\n2\t@\n\\.\n`)
   // Quoted from the middle of a record, and with a name of one letter beside it
   hides('inputs/r.txt', `name     | bob\n${P} | @\n`, given); hides('inputs/r.txt', 'N   PASSWORD\n1   @\n', given)
   leaves('a.html', `<table><tr><th>ID</th><th>${P}</th></tr></table><table><tr><td>app</td><td>${WORD}</td></tr></table>`); leaves('docs/a.md', `The ${P} | sunflower\n`); leaves('a.txt', `How to set the ${P}\n-----------------------\nSummary\n`); leaves('inputs/r.txt', `id  name  ${P}\n--- ----- ------------\n1   bob   none\n\nsee the   wiki first\n`, given); leaves('inputs/a.txt', 'PASSWORD..........|netrw-passwd|\n', given)
+})
+
+// Whole files that a user has handed over: a program, a manual, a list. In each of these a word was hidden that nobody would miss.
+test('a program, a manual and a list that somebody handed over keep their words', () => {
+  for (const [path, text] of [['a.py', 'def weak_password_hash(text):\n    if re.search(X, text):\n        return 1\n'], ['a.py', 'def password(self):\n    return self._userinfo[1]\n'], ['a.py', '    password (bool): Enable password entry.\n'], ['a.py', '    vars.append((prefix + token, prefix, value))\n    vars.sort((prefix, token, value))\n'], ['a.py', '# Investigate, the second pass, and refute.\nassert (m["a"], m["b"]) == (9, 3000)\n'], ['a.js', "const bos = { type: 'bos' };\nconst tokens = [bos];\n"],
+    ['a.md', '| `pass` | 対象 | 対象外 |\n| `fail` | 対象 | **対象** |\n'], ['a.md', '| PASS | 指摘なし |\n| WARN | 軽微 |\n'], ['a.md', '| Matcher type | Condition to pass |\n|---|---|\n| `string` | Exact match |\n'], ['a.md', '| 種別 | personal | credential |\n|---|---|---|\n| public | Critical | Critical |\n'], ['a.md', '| Bearer | OAuth Bearer Token |\n| PEM | 秘密鍵ヘッダ（RSA / EC / OPENSSH 等） |\n'],
+    ['a.md', '- Sensitive files: `.env`, `credentials`, `x.pem`\n- Generated files: `node_modules/`, `dist/`, `build/`\n'], ['a.md', '- Clear cached auth tokens\n- Re-authenticate\n'], ['a.txt', '33BA\t\tSQUARED PW\n33BB\t\tSQUARED NW\n'], ['a.txt', 'summarized by an earlier pass (verify anything): sunflower\n']]) leaves(`inputs/${path}`, text, given)
 })
 
 test('a name in a table of names, and what a note says about one, stay readable', () => {
