@@ -104,7 +104,7 @@ function inspectHooks(target, files, root, report) {
   if (value === undefined) return report.add('SOURCE_JSON', where)
   const flat = Object.entries(value?.hooks ?? {}).flatMap(([event, groups]) => groups.flatMap(group => target === 'copilot' ? [{ event, group, item: group }] : group.hooks.map(item => ({ event, group, item }))))
   if (!flat.length) report.add('HOOK_HANDLER', where, '登録が空')
-  const seen = new Set()
+  const seen = []
   for (const { event, group, item } of flat) {
     const line = target === 'copilot' ? item.bash : item.command
     const shape = /^\/bin\/bash -p "([^"]+)\/scripts\/_shared\/launch\/launch\.sh" (advice|context|lifecycle|guard) "\1\/([^"]+)" ([a-z0-9-]+)((?: "[^"]+")*)$/.exec(line ?? '')
@@ -114,12 +114,21 @@ function inspectHooks(target, files, root, report) {
     }
     if (target !== 'copilot' && item.onFailure !== (shape[2] === 'guard' ? 'block' : 'continue')) report.add('HOOK_HANDLER', where, `${event} の onFailure`)
     if (target === 'claude-code' && item.shell !== 'bash') report.add('HOOK_HANDLER', where, `${event} の shell`)
-    // 同じ判定が 1 回のイベントで 2 回出ないように、イベント・matcher・機能の組は 1 つだけにする。
-    const key = JSON.stringify([event, group.matcher ?? '', shape[4]])
-    if (seen.has(key)) report.add('HOOK_HANDLER', where, `${event} の ${shape[4]} が 2 つある`)
-    seen.add(key)
+    // 同じ判定が 1 回のイベントで 2 回出ないように、同じ機能の登録の matcher を重ねない。
+    const matcher = (target === 'copilot' ? item.matcher : group.matcher) ?? ''
+    if (seen.some(known => known.event === event && known.feature === shape[4] && overlaps(known.matcher, matcher))) report.add('HOOK_HANDLER', where, `${event} の ${shape[4]} が、同じ対象で 2 回動く`)
+    seen.push({ event, feature: shape[4], matcher })
   }
   for (const path of [`${hooks}/run.mjs`, 'scripts/_shared/launch/launch.sh', 'scripts/_shared/launch/launch.ps1', 'scripts/_shared/launch/entry.mjs']) if (!files.has(path)) report.add('FEATURE_FILE', `${root}/${path}`)
+}
+
+// 2 つの matcher が、同じ道具に当たり得るか。名前の並びでない正規表現は、相手の名前に当てて確かめる。
+function overlaps(a, b) {
+  if (['', '*', '.*'].includes(a) || ['', '*', '.*'].includes(b) || a === b) return true
+  const names = text => /^[\w-]+(?:\|[\w-]+)*$/.test(text) ? text.split('|') : null
+  const hits = (pattern, list) => { try { return list.some(name => new RegExp(`^(?:${pattern})$`).test(name)) } catch { return false } }
+  const [left, right] = [names(a), names(b)]
+  return Boolean((right && hits(a, right)) || (left && hits(b, left)))
 }
 
 // 手順や部品がランチャーを材料として使うプラグイン（extension-toolkit）では、フックの無い配布先にも置く。
@@ -127,7 +136,7 @@ function usesLauncher(files) {
   return [...files].some(([path, data]) => !path.startsWith('scripts/_shared/launch/') && isText(path) && data.includes('_shared/launch'))
 }
 
-// SKILL.md が直接リンクする資料を 1 段とする。同じフォルダの中の、分けたファイルどうしの参照は数えない。
+// SKILL.md が直接リンクする資料を 1 段とする。分けたファイルどうしの、互いの参照は数えない。
 function inspectDepth(files, root, report) {
   const targetsOf = path => files.has(path) ? links(decode(files.get(path))).filter(({ raw }) => !isExternal(raw)).map(({ raw }) => resolveLink(path, raw)).filter(found => found?.endsWith('.md') && files.has(found)) : []
   for (const path of files.keys()) {
@@ -137,7 +146,8 @@ function inspectDepth(files, root, report) {
     for (const from of first) {
       if (/(^|\/)(SKILL|README)\.md$/.test(from)) continue
       for (const to of targetsOf(from)) {
-        const sibling = to.slice(0, to.lastIndexOf('/')) === from.slice(0, from.lastIndexOf('/'))
+        // 分けたファイルどうしの、互いの参照だけを数えない。片方向なら、深い参照として数える。
+        const sibling = to.slice(0, to.lastIndexOf('/')) === from.slice(0, from.lastIndexOf('/')) && targetsOf(to).includes(from)
         if (!first.has(to) && to !== path && !sibling && !/(^|\/)(SKILL|README)\.md$/.test(to)) deep.push(`${from} から ${to}`)
       }
     }

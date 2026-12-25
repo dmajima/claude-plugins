@@ -3,7 +3,7 @@ import { adapterEntries, adapterRequired, agentOverlayFields, allowedManifestFie
   handlerFields, hookEvents, managedManifestFields, restrictionFields, schemas, skillEntries, skillLineLimit, skillOverlayFields, skillRequired } from './rules.mjs'
 import { adapterOf, catalogs, coreOf, decode, identifier, listFiles, parseVersion, portableName, readBytes, sourceOf, targets } from './files.mjs'
 import { validateSchema } from './schema.mjs'
-import { isText, parseFrontmatter } from './text.mjs'
+import { findExpansion, isText, parseFrontmatter } from './text.mjs'
 
 export const testPath = path => /(^|\/)(tests?|__tests__)\//.test(path) || /(^|\/)(test_[^/]+\.(py|sh)|[^/]+\.test\.(mjs|js|cjs|ts))$/.test(path)
 const top = path => path.split('/')[0]
@@ -76,6 +76,8 @@ export function checkScriptFolders(files, directory, report) {
 function checkManifest(manifest, name, directory, report) {
   const where = `${directory}/plugin.json`
   for (const problem of validateSchema(schemas.plugin, manifest)) report.add('MANIFEST_SCHEMA', where, `${problem.path} ${problem.message}`)
+  // 名前空間は逆ドメイン名（規格 8 章）。Schema は値の型しか見ない。
+  for (const key of Object.keys(manifest?.extensions ?? {})) if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i.test(key)) report.add('MANIFEST_SCHEMA', where, `extensions の ${key} は逆ドメイン名でない`)
   if (manifest?.name !== name) report.add('NAME_MISMATCH', where, `${manifest?.name} と ${name}`)
   try { identifier(manifest?.name) } catch { report.add('RELEASE_NAME', where, String(manifest?.name)) }
   if (!nonempty(manifest?.description)) report.add('RELEASE_FIELD', where, 'description')
@@ -101,13 +103,14 @@ export function checkSkillText(name, text, where, report, { source }) {
     report.add('SKILL_FRONTMATTER', where, error.message)
     return null
   }
-  const { fields } = parsed
+  const { fields, others } = parsed
   if (source) for (const key of Object.keys(fields)) if (!standardFields.includes(key)) report.add('SKILL_FIELD', where, key)
   const length = value => typeof value === 'string' ? [...value].length : 0
-  if (fields.name !== name || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || length(name) > 64) report.add('SKILL_NAME', where, String(fields.name))
-  if (length(fields.description) < 1 || length(fields.description) > 1024) report.add('SKILL_DESCRIPTION', where, `${length(fields.description)} 文字`)
+  if (fields.name !== name || others.includes('name') || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || length(name) > 64) report.add('SKILL_NAME', where, String(fields.name))
+  if (others.includes('description') || length(fields.description) < 1 || length(fields.description) > 1024) report.add('SKILL_DESCRIPTION', where, `${length(fields.description)} 文字`)
   if (fields.compatibility !== undefined && (length(fields.compatibility) < 1 || length(fields.compatibility) > 500)) report.add('SKILL_COMPATIBILITY', where, `${length(fields.compatibility)} 文字`)
-  if (fields.metadata !== undefined && (typeof fields.metadata !== 'object' || Array.isArray(fields.metadata))) report.add('SKILL_METADATA', where)
+  const loose = others.filter(key => key.startsWith('metadata.'))
+  if (fields.metadata !== undefined && (typeof fields.metadata !== 'object' || Array.isArray(fields.metadata) || loose.length)) report.add('SKILL_METADATA', where, loose.length ? `${loose.join('・')} は、引用符で囲む` : '')
   const lines = text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
   if (lines > skillLineLimit) report.add('SKILL_LINES', where, `${lines} 行`)
   return parsed
@@ -250,7 +253,7 @@ export function loadPlugin(root, name, report, { shared = { root, directory: 'so
   for (const key of ['skills', 'mcpServers', 'features', 'shared', 'dependencies']) if (!Array.isArray(selection[key])) return null
   const manifest = readJson(files, 'plugin.json', core, report)
   const definitions = readJson(files, 'features.json', core, report, 'features', 'FEATURES_SCHEMA')
-  const mcp = readJson(files, 'mcp.json', core, report)
+  const mcp = readJson(files, 'mcp.json', core, report, 'mcp', 'MCP_SCHEMA')
   if (!manifest) return null
   checkManifest(manifest, name, core, report)
   checkLicense(files, core, report)
@@ -286,7 +289,7 @@ export function loadPlugin(root, name, report, { shared = { root, directory: 'so
       if (extra.length || fields.name !== path.slice(7, -3) || !nonempty(fields.description)) report.add('SKILL_FIELD', `${core}/${path}`, '役割定義は name（ファイル名と一致）と description だけ')
     } catch (error) { report.add('SKILL_FRONTMATTER', `${core}/${path}`, error.message) }
   }
-  for (const server of selection.mcpServers) if (!mcp?.mcpServers?.[server]) report.add('MCP_MISSING', `${core}/mcp.json`, server)
+  for (const server of selection.mcpServers) if ((!files.has('mcp.json') || mcp?.mcpServers) && !mcp?.mcpServers?.[server]) report.add('MCP_MISSING', `${core}/mcp.json`, server)
 
   const sharedNames = new Set(selection.shared)
   for (const id of selection.features) {
@@ -314,6 +317,13 @@ export function loadPlugin(root, name, report, { shared = { root, directory: 'so
   }
   for (const [target, adapter] of Object.entries(model.adapters)) {
     for (const id of Object.keys(adapter.skills)) if (!selection.skills.includes(id)) report.add('ID_UNKNOWN', `${adapter.directory}/skills/${id}.json`)
+    // 名前つきの引数（$名前）も、Claude Code が本文で置き換える。
+    for (const [id, overlay] of Object.entries(adapter.skills)) {
+      const names = [overlay.arguments ?? []].flat().flatMap(item => String(item).split(/\s+/)).filter(item => /^\w+$/.test(item))
+      const text = files.get(`skills/${id}/SKILL.md`)?.toString('utf8')
+      const hit = names.length && text ? findExpansion(text, names) : null
+      if (hit) report.add('HOST_EXPANSION', `${core}/skills/${id}/SKILL.md`, `${hit.line} 行目の ${hit.form}`)
+    }
     for (const id of Object.keys(adapter.agents)) if (!files.has(`agents/${id}.md`)) report.add('ID_UNKNOWN', `${adapter.directory}/agents/${id}.json`)
     if (target !== 'claude-code' && adapter.commands.length) report.add('LAYOUT_ENTRY', `${adapter.directory}/commands`)
   }
@@ -325,7 +335,10 @@ export function loadPlugin(root, name, report, { shared = { root, directory: 'so
 // sources/<名前>/ の直下は targets.json と core/ だけ。
 function readTop(root, source, report) {
   const files = new Map()
-  for (const { path } of listFiles(root, source)) {
+  const problems = []
+  const found = listFiles(root, source, problems)
+  for (const { path } of problems) if (!path.startsWith('core/')) report.add('PATH_LINK', `${source}/${path}`)
+  for (const { path } of found) {
     if (path.startsWith('core/')) continue
     if (path !== 'targets.json') report.add('LAYOUT_ENTRY', `${source}/${path}`)
     else files.set(path, readBytes(root, `${source}/${path}`))

@@ -1,8 +1,8 @@
 // 読み込んだ正本から、配布先ごとのファイル一式を組み立てる。書き出しはしない。
+import { posix } from 'node:path'
 import { byteOrder, decode, json, listDigest, sha256, targetTitles, treeSha } from './files.mjs'
-import { agentOverlayFields, guideMarker, handler, hostNotes, mcpSchemaUri, outputRules, pluginSchemaUri, requirementsMarker, schemas } from './rules.mjs'
+import { agentOverlayFields, guideMarker, handler, hostNotes, mcpSchemaUri, outputRules, pluginSchemaUri, requirementsMarker } from './rules.mjs'
 import { testPath } from './model.mjs'
-import { validateSchema } from './schema.mjs'
 import { isExternal, links, overlayFrontmatter, resolveLink } from './text.mjs'
 
 const pick = (source, keys) => Object.fromEntries(keys.filter(key => source[key] !== undefined).map(key => [key, source[key]]))
@@ -57,6 +57,9 @@ function claudeManifest(model, adapter) {
   }
 }
 
+// cwd は、展開した後も、基準のディレクトリの中に収まること（規格 7.2.1）。
+const escapes = cwd => posix.normalize(cwd.replace(/^(?:\$\{PLUGIN_(?:ROOT|DATA)\}|\.)(?:\/|$)/, '').replaceAll('\\', '/') || '.').split('/')[0] === '..'
+
 const loopback = host => host === 'localhost' || /^127(?:\.\d{1,3}){3}$/.test(host) || host === '[::1]'
 function checkRemote(server, where, report) {
   let url
@@ -89,12 +92,15 @@ function emitMcp(model, target, out) {
   if (!selected.length) return
   const where = `${model.core}/mcp.json`
   const standard = { $schema: mcpSchemaUri, mcpServers: Object.fromEntries(selected.map(id => [id, model.mcp.mcpServers[id]])) }
-  for (const problem of validateSchema(schemas.mcp, { ...standard, ...pick(model.mcp, Object.keys(model.mcp).filter(key => key !== 'mcpServers')) })) out.report.add('MCP_SCHEMA', where, `${problem.path} ${problem.message}`)
+  // 書式は loadPlugin が見ている。ここでは、Schema に書けない意味の決まりを見る。
   for (const id of selected) {
     const server = standard.mcpServers[id]
     if (server?.type === 'sse') out.report.add('MCP_SSE', where, id)
     if (typeof server?.command === 'string' && server.command.startsWith('./')) out.report.add('MCP_COMMAND', where, id)
     if (typeof server?.command === 'string' && /[\s/\\$]/.test(server.command) && !server.command.startsWith('./')) out.report.add('MCP_SCHEMA', where, `${id} の command は実行名 1 つ`)
+    if (typeof server?.cwd === 'string' && escapes(server.cwd)) out.report.add('MCP_CWD', where, `${id} の ${server.cwd}`)
+    // Windows の環境変数は、大小文字を区別しない。
+    for (const key of Object.keys(server?.env ?? {})) if (/^plugin_(root|data)$/i.test(key)) out.report.add('MCP_SCHEMA', where, `${id} の env に予約名 ${key}`)
     if (typeof server?.url === 'string') checkRemote(server, `${where} の ${id}`, out.report)
   }
   if (out.report.items.some(item => item.where.startsWith(where) && item.severity === 'error')) return

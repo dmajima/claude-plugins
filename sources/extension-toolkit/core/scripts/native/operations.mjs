@@ -269,7 +269,11 @@ export function placeOutputs(root, name, built) {
   for (const target of targets) {
     const directory = outputOf(target, name)
     const output = built.outputs.find(item => item.target === target)
-    if (isDirectory(root, directory)) for (const { path } of listFiles(root, directory)) if (!output?.files.has(path)) plan.remove(`${directory}/${path}`)
+    if (isDirectory(root, directory)) {
+      const problems = []
+      for (const { path } of listFiles(root, directory, problems)) if (!output?.files.has(path)) plan.remove(`${directory}/${path}`)
+      if (problems.length) throw Error(`配布物の中に、リンクか通常でないファイルがある。中身を確かめて取り除く: ${problems.map(({ path }) => `${directory}/${path}`).join('、')}`)
+    }
     if (output) for (const [path, data] of output.files) plan.write(`${directory}/${path}`, data, { update: true })
   }
   plan.write(`docs/maps/${name}.json`, built.map, { update: true })

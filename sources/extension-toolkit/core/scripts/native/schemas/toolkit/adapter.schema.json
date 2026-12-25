@@ -143,7 +143,17 @@
         },
         "interface": {
           "type": "object",
-          "description": "そのホストだけの表示項目（Codex の defaultPrompt など）"
+          "description": "そのホストだけの表示項目（Codex の defaultPrompt など）。表示名と分類は display の項目に書く。開発者名と Web サイトは core/plugin.json から決まり、上書きできない",
+          "propertyNames": {
+            "not": {
+              "enum": [
+                "displayName",
+                "category",
+                "developerName",
+                "websiteUrl"
+              ]
+            }
+          }
         }
       },
       "required": [],

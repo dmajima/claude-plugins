@@ -5,6 +5,7 @@ export const reasons = {
   MANIFEST_SCHEMA: ['standard', 'error', 'manifest が Agent Plugins v1.0.0 の Schema に合わない'],
   MCP_SCHEMA: ['standard', 'error', 'mcp.json が Agent Plugins v1.0.0 の Schema に合わない'],
   MCP_URL: ['standard', 'error', 'リモートの URL が規格に合わない（絶対の HTTP(S)、ユーザー情報とフラグメントなし、HTTP はループバックだけ）'],
+  MCP_CWD: ['standard', 'error', 'cwd が、基準のディレクトリ（プラグインのルートかデータ領域）の外に出る'],
   MCP_HEADERS: ['standard', 'error', 'ヘッダーの名前が大小文字を除いて重なっているか、書式に合わない'],
   SKILL_FRONTMATTER: ['standard', 'error', 'SKILL.md の frontmatter を読めない'],
   SKILL_FIELD: ['standard', 'error', '正本の frontmatter に標準でない項目がある。ホスト固有の項目はアダプターに置く'],

@@ -16,14 +16,19 @@ export function findInvisible(text) {
 }
 
 // Claude Code が、Skill の本文に対して置換・実行する形。
-const expansion = /\$ARGUMENTS\b|\$\d|\$\{CLAUDE_|!`/
-export function findExpansion(text) {
+// 複数行の実行は、```! で始まるコードブロックで書かれる。names は、アダプターの arguments が宣言した引数の名前。
+const expansion = /\$ARGUMENTS\b|\$\d|\$\{CLAUDE_|!`|^\s*(?:`{3,}|~{3,})\s*!/
+export function findExpansion(text, names = []) {
+  const named = names.length ? new RegExp(`\\$(?:${names.join('|')})\\b`) : null
   for (const [i, line] of text.split('\n').entries()) {
-    const hit = expansion.exec(line)
+    const hit = expansion.exec(line) ?? named?.exec(line)
     if (hit) return { line: i + 1, form: hit[0] }
   }
   return null
 }
+
+// 引用符の無い値のうち、YAML が文字列と読まないもの（数・真偽・null・日付）。
+const otherType = /^(?:~|null|true|false|yes|no|on|off|[-+]?(?:\d[\d_]*(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?|0[xo][\da-f]+|[-+]?\.(?:inf|nan)|\d{4}-\d{1,2}-\d{1,2}(?:[Tt ].*)?)$/i
 
 function scalar(source) {
   const text = source.trim()
@@ -43,11 +48,13 @@ function scalar(source) {
 }
 
 // frontmatter のうち、この設計が使う形だけを読む（スカラー、ブロック、1 段の対応、文字列の並び）。
-// { fields, body, bodyLine, raw } を返す。読めない書き方は例外にする。
+// { fields, others, body, bodyLine, raw } を返す。others は、値が文字列でない項目の名前。読めない書き方は例外にする。
 export function parseFrontmatter(text) {
   const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text)
   if (!match) throw Error('frontmatter が無い')
   const fields = {}
+  const others = []
+  const typed = (name, source) => { if (otherType.test(source.replace(/\s+#.*$/, '').trim())) others.push(name) }
   const lines = match[1].split('\n')
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
@@ -69,6 +76,7 @@ export function parseFrontmatter(text) {
     } else if (value && !value.startsWith('#')) {
       if (block.some(l => l.trim())) throw Error(`${key} の値が続きの行を持つ`)
       fields[key] = scalar(value)
+      typed(key, value)
     } else {
       const items = block.filter(l => l.trim() && !/^\s*#/.test(l))
       if (items.length && items.every(l => /^\s*- /.test(l))) fields[key] = items.map(l => scalar(l.replace(/^\s*- /, '')))
@@ -78,12 +86,13 @@ export function parseFrontmatter(text) {
           const pair = /^\s+([^\s:][^:]*):[ \t]+(.+)$/.exec(item)
           if (!pair) throw Error(`${key} の下を読めない`)
           fields[key][pair[1]] = scalar(pair[2])
+          typed(`${key}.${pair[1]}`, pair[2])
         }
       }
     }
   }
   const body = text.slice(match[0].length)
-  return { fields, body, bodyLine: match[0].split('\n').length, raw: match[1] }
+  return { fields, others, body, bodyLine: match[0].split('\n').length, raw: match[1] }
 }
 
 const safeWord = /^[A-Za-z][A-Za-z0-9 ,._()/-]*$/
