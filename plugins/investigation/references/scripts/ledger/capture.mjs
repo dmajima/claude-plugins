@@ -96,6 +96,16 @@ function fromCommit(spec, repo, { known, memory }) {
     ...clip(shown.slice(...found.rows).join('\n'), spec.expect) }
 }
 
+// The first lines of a table name its columns. They tell which of them hold a secret, however far down the quotation stands. In a text the table begins behind a blank line above it, or behind an earlier one if there are blank lines in it.
+function topOf(bytes, end, isWhole) {
+  const linesOf = (from, stop) => { let to = from; for (let line = 0; line < 60 && to < stop; line++) { const at = bytes.indexOf(10, to); to = at < 0 || at >= stop ? stop : at + 1 } return bytes.subarray(from, to) }, parts = []
+  if (isWhole) return linesOf(0, end)
+  for (let stop = end, n = 0; stop > 0 && n < 3; n++) {
+    const [at, size] = ['\n\n', '\n\r\n'].map(gap => [stop >= gap.length ? bytes.lastIndexOf(gap, stop - gap.length) : -1, gap.length]).sort((a, b) => b[0] - a[0])[0]
+    parts.unshift(linesOf(at < 0 ? 0 : at + size, stop), Buffer.from('\n')); stop = at + 1
+  }
+  return Buffer.concat(parts.slice(0, -1))
+}
 function fromTask(spec, kind, { dir, known, memory }) {
   const wanted = parseRange(spec.lines)
   const [from, to] = wanted
@@ -112,8 +122,7 @@ function fromTask(spec, kind, { dir, known, memory }) {
   const decoded = decode(slice.bytes, spec.encoding)
   need(decoded, 'cannot decode this file. Give "encoding", e.g. utf-8 or shift_jis')
   const text = settings ? hideValues(unify(decoded.text)) : unify(decoded.text)
-  // The first lines of a table name its columns. They tell which of them hold a secret, however far down the quotation stands.
-  const head = slice.first > 1 ? unify(decode(sliceLines(bytes, 1, 6, 0).bytes, spec.encoding)?.text ?? '').split('\n').slice(0, 6).join('\n') : undefined
+  const head = slice.first > 1 ? unify(decode(topOf(bytes, slice.bytes.byteOffset - bytes.byteOffset, isTable(file.path)), spec.encoding)?.text ?? '').replace(/\n$/, '') : undefined
   const hide = tied => veilRows(text, { path: file.path, people: true, known, head, tied }), shown = toLines(hide(false).shown.join('\n'))
   quoteLines(toLines(text), shown, wanted, spec.expect, slice.first, ['run', 'doc'].includes(kind) ? LIMITS.lines : LIMITS.logLines)
   remember(memory, file.path, toLines(unify(decoded.text)), hide, from - slice.first, to - slice.first + 1)

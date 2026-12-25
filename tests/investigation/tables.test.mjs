@@ -21,6 +21,8 @@ test('the names of columns stand side by side, and none of them is the value of 
   hides('a.csv', both(cells => cells.map(cell => `"${cell}"`).join(','))); hides('a.csv', both(cells => cells.join(';'))); hides('docs/a.md', `| ${head.join(' | ')} |\n|---|---|---|---|\n| ${row.join(' | ')} |\n`); hides('inputs/a.md', `|${head.join('|')}|\n|---|---|---|---|\n|${row.join('|')}|\n`, given)
   hides('docs/a.md', `<table><tr>${head.map(cell => `<th>${cell}</th>`).join('')}</tr><tr>${row.map(cell => `<td>${cell}</td>`).join('')}</tr></table>`); hides('inputs/r.txt', `${P}     b2b_flg port\n------------ ------- ----\n@ 1       3306\n`, given, [MADE]); hides('inputs/r.txt', ` ${P}  | note\n-----------+------\n @ | x1\n`, given)
   hides('a.csv', `${P},created_at\n@,2026-12-01\n`); hides('inputs/r.txt', `${P}\thost\n@\tdb1\n`, given); hides('inputs/r.txt', '担当者,passwd\ntx-7f3a91c2,@\n', given); hides('inputs/r.txt', `role|${P}|削除フラグ(0/1)|ID\na b|@|3306|○\n`, given)
+  // A generated value among the names shows that they are none.
+  const loud = MADE.toUpperCase(); assert.ok(!mask(`USER      ADMIN\nPASSWORD  ${loud}\n`, { path: 'inputs/r.txt', people: true }).includes(loud)); hides('a.html', `<table><tr><th>${P}</th><th>@</th></tr></table>`, {}, [MADE])
   // A pair in two columns is no pair of names, and neither is a sentence.
   hides('inputs/memo.txt', `${P}\t@\n`, given); hides('a.csv', `${P},@\nuser,bob\n`, {}, [DIGITS]); hides('inputs/memo.txt', `the new ${P} is @, for bob\nthe user, eve\n`, given, [MADE])
 })
@@ -100,7 +102,7 @@ test('a cell counts by the name before it, not by a word that merely looks like 
 })
 
 test('two things in one name leave open what a cell with one word holds, and a cell may tell it by itself', () => {
-  hides('docs/a.md', '| 環境 | ID/PW |\n|---|---|\n| 検証 | @ |\n', {}, [MADE]); leaves('docs/a.md', '| 環境 | ID/PW |\n|---|---|\n| 検証 | 同上 |\n| 本番 | none-yet |\n'); hides('docs/a.md', '| 環境 | URL/ID/PW |\n|---|---|\n| 検証 | https://stg.example.com / app01 / @ |\n', {}, [MADE])
+  hides('docs/a.md', '| 環境 | ID/PW |\n|---|---|\n| 検証 | @ |\n'); leaves('docs/a.md', '| 環境 | ID/PW |\n|---|---|\n| 検証 | 同上 |\n| 本番 | none |\n'); hides('docs/a.md', '| 環境 | URL/ID/PW |\n|---|---|\n| 検証 | https://stg.example.com / app01 / @ |\n', {}, [MADE])
   hides('docs/a.md', '| 環境 | ログイン情報 |\n|---|---|\n| 検証 | ID: app01<br>PW: @ |\n'); hides('docs/a.md', '| 環境 | アカウント情報 |\n|---|---|\n| 検証 | パスワード：@ |\n')
   // A passphrase holds blanks. Beside a name several words are a description.
   hides('docs/a.md', '| 環境 | パスワード |\n|---|---|\n| 検証 | @ |\n', {}, ['blue horse battery']); leaves('docs/a.md', '| パスワード | blue horse battery |\n')
@@ -152,6 +154,8 @@ test('a list in a text ends at a blank line, and another one may follow', () => 
 test('the smaller kinds of tables are read as well', () => {
   hides('docs/a.md', '|ID|パスワード|h\n|app|@|\n'); hides('docs/a.md', '| ID | 名前 | パスワード |\n| 1 | app | @ |\n| 2 | web | @ |\n'); hides('a.html', `<table><tr><th>${P}</th></tr><tr><td>@</td></tr></table>`)
   hides('docs/a.md', `-[ RECORD 1 ]----\nname     | bob\n${P} | @\n`); hides('a.html', `<table><tr><th>ID</th><th>${P}</th></tr><tr></tr><tr><td>app</td><td>@</td></tr></table>`); leaves('dump.sql', `COPY users (id, ${P}) FROM stdin;\n\\.\n\n2\t${WORD}\n`); hides('dump.sql', `COPY users (id, ${P}) FROM stdin;\n1\t@\n2\t@\n\\.\n`)
+  // By chance the first cell ends like the name of a password.
+  { const chance = ['uYBmD5', 'CgrPw9'].join(''); assert.equal(mask(`client_id|role|note\n${chance}|admin|x\n`, { path: 'inputs/r.txt', people: true }), `client_id|role|note\n${chance}|admin|x\n`); assert.equal(mask(`${chance} | admin\n`, { path: 'inputs/r.txt', people: true }), `${chance} | admin\n`) }
   // Quoted from the middle of a record, and with a name of one letter beside it
   hides('inputs/r.txt', `name     | bob\n${P} | @\n`, given); hides('inputs/r.txt', 'N   PASSWORD\n1   @\n', given)
   leaves('a.html', `<table><tr><th>ID</th><th>${P}</th></tr></table><table><tr><td>app</td><td>${WORD}</td></tr></table>`); leaves('docs/a.md', `The ${P} | sunflower\n`); leaves('a.txt', `How to set the ${P}\n-----------------------\nSummary\n`); leaves('inputs/r.txt', `id  name  ${P}\n--- ----- ------------\n1   bob   none\n\nsee the   wiki first\n`, given); leaves('inputs/a.txt', 'PASSWORD..........|netrw-passwd|\n', given)

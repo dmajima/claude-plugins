@@ -91,14 +91,14 @@ function openTask(root, id, { writes = false } = {}) {
   // What the settings of today give away, and what was hidden before. A word that the user has declared public may be shown.
   let words
   let names
-  // Where a recorded line of this file held a hidden value, another one may have taken its place.
+  // Where a recorded line of this file held a hidden value, another one may have taken its place. That is a guess, so it is hidden there only, and not learned (`tied`) for other places.
   const finders = new Map(), again = (text, path, sure) => {
     if (!path) return []
     if (!finders.has(path)) finders.set(path, heirsOf([...ledger.evidence.filter(e => e.path === path && e.excerpt).flatMap(e => e.excerpt.split('\n')), ...state.hits.filter(hit => hit.path === path).map(hit => hit.text)]))
     return finders.get(path)(text, sure)
   }
   const isName = state.memory.isName = word => (names ??= namesIn(state.dir, repos)).has(word)
-  const known = { memory: state.memory, get words() { return words ??= knownSecrets(envFiles(state.dir, repos)) }, spans: (text, path) => openTo(ledger.questions, text => { const sure = [...placesOf(known.words, text, isName), ...state.memory.spans(text)]; return [...sure, ...again(text, path, sure)] })(text) }
+  const known = { memory: state.memory, get words() { return words ??= knownSecrets(envFiles(state.dir, repos)) }, spans: (text, path, tied) => openTo(ledger.questions, text => { const sure = [...placesOf(known.words, text, isName), ...state.memory.spans(text)]; return tied ? sure : [...sure, ...again(text, path, sure)] })(text) }
   veil = text => cover(text, known.spans(text))
   // The settings may know more by now than when something was recorded. No command shows any of it, not even a part, and the ledger does not keep it either.
   const inSettings = openTo(ledger.questions, text => placesOf(known.words, text, isName)), amended = amend(state, inSettings, [...known.words.keys()])

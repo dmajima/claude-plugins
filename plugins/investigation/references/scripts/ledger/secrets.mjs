@@ -1,7 +1,9 @@
 // Which names speak of a secret, and which values look like one. Unknown shapes remain, so nobody may claim that a text is clean.
 
 const set = words => new Set(words.split(' '))
-export const keyword = /pass|pwd|pw(?![a-z])|secret|token|key|cred|auth|sess|cookie|\bsid\b|パスワード|パスフレーズ|パスコード|暗証番号|合言葉|ＰＷ|トークン|キー|シークレット|秘密鍵/i
+export const keyword = /pass|pwd|pw(?![a-z])|secret|token|key|cred|auth|sess|cookie|\bsid\b|パス[ \u3000]?ワード|パスフレーズ|パスコード|暗証番号|合言葉|ＰＷ|トークン|キー|シークレット|秘密鍵|ﾊﾟｽ|ﾄｰｸﾝ|ｷｰ|[Ｐｐ][ＡａＷｗ]/i
+// Full-width letters and half-width kana write the same names: ＰＷ, ﾊﾟｽﾜｰﾄﾞ, （ and ：
+export const plainly = text => /[^\x00-\x7f]/.test(text) ? text.normalize('NFKC') : text
 // Words at the end of a name that only say which one it is: DB_PASSWORD_PROD, tokenValue, password2.
 const which = /^(?:values?|val|base|hash(?:ed)?|salt|plain|raw|prod(?:uction)?|dev(?:elopment)?|stg|staging|test|old|new|current|primary|secondary|default|admin|root|guest|readonly|rw|ro|backup|replica|master|slave|smtp|mail|ftp|ssh|db|string|digest|confirm|confirmation|\d+)$/
 const openers = set('api access account private secret client master app auth sign signing signature encrypt encryption decrypt decryption crypt cipher aes des rsa validation shared hmac jwt subscription storage license service deploy webhook')
@@ -11,19 +13,27 @@ const about = set('reset forgot forgotten lost recover show hide toggle change u
 
 // Written together with what it opens: dbpass, sshpass, userpw. "bypass" and "compass" open nothing.
 const joined = /^(?:db|user|login|admin|root|my|sql|mysql|pg|postgres|ora|oracle|redis|mongo|ssh|smtp|mail|ftp|sftp|ldap|vpn|wifi|rdp|vnc|svn|git|store|key|keystore|trust|truststore|cert|pfx|p12|jks|account|acct|client|server|svc|sys|sa|old|new)(?:pass|pw)$/
-export const aspect = /日付|日時|日$|更新|期限|場所|保管|方式|形式|種類|型$|桁数|文字数|長さ|変更者|担当者|作成者|有無|条件|要件|規則|ルール|ポリシー|備考|説明|用途|状態|頻度|回数|名前|名$|発行元|ヘッダー|エラー|\b(?:names?|issuer|stored|header|column|date|time|type|format|length|policy|rules?|hint|owner|location|expir\w*|updated|changed|count|status|hash(?:ed)?|algorithm)\b/i
+// What a note in brackets may tell about a password. "90 日" is only how long it lasts.
+export const aspect = /(?:日付|日時|(?<!\d\s?)日|期限|場所|保管先|方式|形式|種類|型|桁数|文字数|長さ|変更者|担当者|作成者|有無|条件|要件|規則|ルール|ポリシー|備考|説明|用途|状態|頻度|回数|名前|名|発行元|ヘッダー|コード|最終更新)$|\b(?:names?|issuer|stored(?: in)?|header|column|date|time|type|format|length|policy|rules?|hint|owner|location|expir\w*|(?:last|when) (?:updated|changed)|(?:updated|changed|issued) (?:at|on|by|in)|count|status|hash(?:ed)?|algorithm)$/i
 // 0: an ordinary name. 1: only a generated value is taken for a secret. 2: a token or a key. 3: a password, which may be any word.
-export function secrecy(name) {
-  if (!keyword.test(name)) return 0
+export function secrecy(given) {
+  if (!keyword.test(given)) return 0
+  let name = plainly(given).replace(/[\s:*※]+$/, '')
   // Which one it is may stand in brackets: パスワード（初期）, Password (staging). What is told about it is another thing: パスワード（変更日）
-  const [inBrackets, inside] = /(?<=[^\W_]|[^\x00-\x7f])\s*[（(]([^（）()]{1,40})[）)]\s*$/.exec(name) ?? ['', '']
+  const [inBrackets, inside] = /(?<=[^\W_]|[^\x00-\x7f])\s*\(([^()]{1,40})\)$/.exec(name) ?? ['', '']
   if (inBrackets) return Math.min(secrecy(name.slice(0, -inBrackets.length)), aspect.test(inside) ? 1 : 3)
   // "PASS: test_login" is the line of a test run, and PWD is the folder a shell stands in.
   if (name === 'PASS') return 1
   if (/public[_-]?key(?:[_-]?token)?$/i.test(name)) return 0
   if (/^\$?(?:OLD)?PWD$/.test(name)) return 0
-  name = name.replace(/[\s_＿-]?(?:[\d０-９]{1,3}|旧|新|初期|仮|本番|検証|開発|テスト|管理者?|確認用?|共通|共用)$/, '')
-  if (/[^\x00-\x7f]/.test(name)) return /パスワード$|パスフレーズ$|パスコード$|暗証番号$|合言葉$|ＰＷ$|シークレット(?:キー)?$|秘密鍵$/.test(name) ? 3 : /トークン$|(?:API|アクセス|秘密|共有|署名|マスター|認証|ライセンス|暗号化?)\s?キー$/i.test(name) ? 2 : 0
+  name = name.replace(/[\s_-]?(?:\d{1,3}|旧|新|初期|仮|本番|検証|開発|テスト|管理者?|確認用?|共通|共用)$/, '')
+  if (/[^\x00-\x7f]/.test(name)) {
+    if (/(?:パスワード|パスフレーズ|パスコード|暗証番号|合言葉|シークレット(?:キー)?|秘密鍵)$/.test(name)) return 3
+    if (/トークン$|(?:API|アクセス|秘密|共有|署名|マスター|認証|ライセンス|暗号化?)\s?キー$/i.test(name)) return 2
+    // 初期PW, 管理者 Password. A test has a result as well: 「判定 pass」
+    const tail = /[!-~][ -~]*$/.exec(name)?.[0] ?? ''
+    return !/^pass$/i.test(tail) ? tail === 'PWD' ? 3 : secrecy(tail) : /(?:ログイン|管理者?|ユーザー?|初期|認証|仮|旧|新|現|共通)\s?pass$/i.test(name) ? 3 : 1
+  }
   const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').toLowerCase().replace(/(?<![a-z])pass[^a-z0-9]+(?=(?:words?|phrases?|wd|codes?)(?![a-z]))/g, 'pass').split(/[^a-z0-9]+/).filter(Boolean)
   while (words.length > 1 && which.test(words.at(-1))) words.pop()
   const last = words.at(-1).replace(/\d+$/, ''), before = words.at(-2), distant = words.slice(0, -1).some(word => about.has(word)) || (last === 'secret' && before === 'password')
@@ -35,7 +45,7 @@ export function secrecy(name) {
 }
 
 // Names of algorithms, of character sets and of their sorting
-const technical = 'md5|sha-?\\d+|bcrypt|scrypt|argon2\\w*|pbkdf2|base64(?:url)?|hex|binary|utf-?(?:8|16|32)(?:mb[34])?(?:[-_]?\\w+)?|(?:id_)?(?:ed|x|curve)25519|ed448|secp\\d{3}[kr]1|(?:rsa|aes|ecdsa|hs|rs|es)-?\\d{3,4}(?:-[a-z]{3})?|latin-?1|(?:us-?)?ascii|iso-8859-\\d+|windows-\\d+|cp\\d+|shift[_-]?jis|euc-jp'
+const technical = 'oauth\\d?|md5|sha-?\\d+|bcrypt(?:\\(\\d+\\))?|scrypt|argon2\\w*|pbkdf2|base64(?:url)?|hex|binary|utf-?(?:8|16|32)(?:mb[34])?(?:[-_]?\\w+)?|(?:id_)?(?:ed|x|curve)25519|ed448|secp\\d{3}[kr]1|(?:rsa|aes|ecdsa|hs|rs|es)-?\\d{3,4}(?:-[a-z]{3})?|latin-?1|(?:us-?)?ascii|iso-8859-\\d+|windows-\\d+|cp\\d+|shift[_-]?jis|euc-jp'
 // What stands where a value could stand: nothing, a variable, a type, a rule, or the place where the value is kept.
 const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\.{3}.*|(?:%[sdx@])+|x{3,}|<[^>]*>|\{\{?[^{}]*\}?\}`, String.raw`\$\{?[\w.:-]+\}?|\$[({].*|%\w+%|%\(\w+\)s|\{\d+\}|!(?:ref|sub|getatt|importvalue|join|select|split|findinmap|if|equals|and|or|not|base64|cidr|condition|transform|getazs|length|tojsonstring|vault|reference|include\w*|secret|env(?:_var)?|file|unsafe|binary|str|int|bool|float|null|input)\b.*|ENC\(.*|#\{[^}]*\}#?|__[A-Z][A-Z0-9_]*__`,
   // A call, and what a program has hidden already: [FILTERED], (hidden)
@@ -43,7 +53,7 @@ const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\.{3}.*|(?:%[s
   String.raw`[[(<]\s?(?:[a-z _-]{0,20}(?:filtered|redacted|hidden|masked|removed|omitted|secret|password|token|key|value|here|your|empty|none|unset|encrypted|sensitive|protected|private|credentials?)[a-z _-]{0,20})\s?[\])>]`,
   // The version of a package, a name defined elsewhere, and an alias of YAML
   String.raw`[~^<>=]{0,2}\s?v?\d+(?:\.(?:\d+|x|\*)){1,3}(?:[-+](?:alpha|beta|rc|pre|next|canary|dev|snapshot)?[.-]?\d{0,8}(?:\.\d{1,8})*)?|(?:var|local|data|module|each|self|[a-z]+_[a-z_]+)(?:\.[a-z_][\w-]*|\[[^\]]*\])+|\*[a-z][a-z_-]*`,
-  'null|nil|none|true|false|undefined|yes|no|on|off|empty|unset|required|optional|include|omit|same-origin|basic|bearer|digest|wrong|incorrect|correct|invalid|valid|expired|missing|hidden|masked|redacted|filtered|changed|unchanged|encrypted|hash(?:ed)?|inherit|read|write|todo|tbd|change[-_ ]?(?:me|it)|jwt|uuid(?:v\\d)?|ulid|guid|plain(?:text)?|' + technical + '|1password|keepassx?c?|lastpass|bitwarden|dashlane', String.raw`strings?|text|numbers?|integer|int|boolean|bool|object|array|date|uuid|bytes|blob|(?:n?var|n)?char(?:\(\d+\))?`,
+  'null|not null|nil|none|true|false|undefined|yes|no|on|off|empty|unset|required|optional|include|omit|same-origin|basic|bearer|digest|wrong|incorrect|correct|invalid|valid|expired|missing|hidden|masked|redacted|filtered|changed|unchanged|encrypted|hash(?:ed)?|inherit|read|write|todo|tbd|change[-_ ]?(?:me|it)|jwt|uuid(?:v\\d)?|ulid|guid|plain(?:text)?|' + technical + '|1password|keepassx?c?|lastpass|bitwarden|dashlane', String.raw`strings?|text|numbers?|integer|int|boolean|bool|object|array|date|uuid|bytes|blob|(?:n?var|n)?char(?:\(\d+\))?`,
   String.raw`(?:(?:required|nullable|sometimes|string|confirmed|bail|filled|current_password|(?:min|max|size|between|regex|same|different|unique|exists)(?::[^|]*)?)(?:\||$))+`,
   String.raw`(?:vault|env|file|op|ssm|secrets?|secretsmanager|keyvault|sops|arn):\S+|/(?:run|var|etc|mnt|opt|home|usr)/\S*`].join('|') + ')$', 'i')
 const amount = /^(?:\d{1,3}|\d{1,6}\s?(?:ms|s|m|h|d|w|min|sec|hours?|days?|\/\s?\w+)|\d{1,3}\s?-\s?\d{1,3})$/i
@@ -92,6 +102,9 @@ export function isSecret(level, text, loose) {
   if (loose === 'captions') return false
   return level === 3 ? loose !== 'code' || !code.test(value) : !['code', 'log'].includes(loose) || !(isWords(value, 1) || isOrdinary(value))
 }
+
+// What may stand behind a value in a Japanese text: a note, the end, or what became of it. Before any other word the text goes on about something else: "Keycloak で管理"
+export const isEnded = rest => /^\s*(?:$|[（）()【】［］\[\]「」『』〔〕、。，．,.;；:：※＊*#＃←→⇒✕×○◯●✓✔!！?？\/／|｜・-]|(?:変更|設定|発行|登録|確認)済|有効|無効|初期|仮|暫定|共通|要変更|固定|旧|新|現|本番|検証|開発|テスト|\d{4}[-/.年]|\d{1,2}[/月]|(?:or|and)\b|です|でした|だ(?:$|。|と)|である|(?:と|に)な[りっる]|(?:を|へ|に)(?:変更|更新|設定|統一|リセット|戻)|で(?:統一|お願い|ログイン|サインイン|入|接続)|と(?:伝え|連絡|しま))/.test(rest)
 
 // Values that are known by their own shape, without any name beside them.
 export const formats = [

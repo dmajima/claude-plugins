@@ -18,7 +18,7 @@ node --test "tests/investigation/*.test.mjs"
 | [history.test.mjs](history.test.mjs) | 変更履歴と、記録したあとに変わった所 |
 | [place.test.mjs](place.test.mjs) [around.test.mjs](around.test.mjs) [told.test.mjs](told.test.mjs) | 引用のまわりの見分け。`told` は 1 文字ずつ変えて、知らせのない変化がないかを見る |
 | [content.test.mjs](content.test.mjs) | 文字コード、行の範囲、検索 |
-| [secrets.test.mjs](secrets.test.mjs) [tables.test.mjs](tables.test.mjs) [names.test.mjs](names.test.mjs) | 伏せる値と、伏せない値。`tables` は表（文書、チケット、CSV、照会の結果、画面）、`names` は外に出る文章の中の名前 |
+| [secrets.test.mjs](secrets.test.mjs) [tables.test.mjs](tables.test.mjs) [forms.test.mjs](forms.test.mjs) [names.test.mjs](names.test.mjs) | 伏せる値と、伏せない値。`tables` は表（文書、チケット、CSV、照会の結果、画面）、`forms` は 1 つのパスワードの書き方の違い（見出し、注記、文、改行）、`names` は外に出る文章の中の名前 |
 | [random.test.mjs](random.test.mjs) | 見出し、項目、値を乱数で並べた表と設定（毎回同じ並び）で、秘密の値だけが伏せられ、ほかは 1 文字も変わらないこと。伏せる規則を直したら `ROUNDS=1500 SEED=7` のように増やして流す |
 | [hits.test.mjs](hits.test.mjs) | 今のどの行が、記録したどの行か。仕分けが別の行に付かず、ヒットが消えないこと |
 | [veil.test.mjs](veil.test.mjs) | 一度伏せた値が、設定が消えたあとや、ほかの行と版でも出ないこと。普通の行まで伏せないこと。指紋のファイルから値が読めないこと |

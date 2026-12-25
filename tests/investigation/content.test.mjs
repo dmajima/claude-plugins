@@ -208,6 +208,12 @@ test('one very long line does not stall masking', () => {
     mask('insert into t (password) values ' + unit.repeat(Math.floor(200000 / unit.length)) + 'password=x パスワード', { path, ...options })
     assert.ok(performance.now() - started < 3000, `${path} ${JSON.stringify(unit)} took ${Math.round(performance.now() - started)} ms`)
   }
+  // Thousands of cells in one row, quotation marks that never close, and chains of names
+  for (const [path, unit, options] of [['a.csv', 'パスワード,'], ['a.csv', 'password|'], ['a.csv', '"a,'], ['a.csv', ',"a\n'], ['a.yml', 'a:'], ['a.log', '| パスワード ', { people: true }], ['a.html', '<b>password</b>: ', { people: true }], ['a.md', '| パスワード | \\"', { people: true }], ['a.log', '\u3000', { people: true }], ['a.txt', 'password\n\n', { people: true }]]) {
+    const started = performance.now()
+    mask(unit.repeat(Math.floor(60000 / unit.length)) + 'password=x パスワード', { path, ...options })
+    assert.ok(performance.now() - started < 3000, `${path} ${JSON.stringify(unit)} took ${Math.round(performance.now() - started)} ms`)
+  }
 })
 
 function folder(entries) {
