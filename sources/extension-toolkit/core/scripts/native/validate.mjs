@@ -1,0 +1,156 @@
+// 1 つのプラグインの検証。正本、組み立てた結果、置いてある配布物、台帳を、区分ごとに判定する。
+import { byteOrder, compareVersions, coreOf, decode, exists, gitText, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, parse, readBytes, tryGit, treeSha } from './files.mjs'
+import { buildMap, emitTarget } from './emit.mjs'
+import { expansions, filesAt } from './exposure.mjs'
+import { inspectOutput } from './inspect.mjs'
+import { checkAppendOnly, foldLedger, frozenDigest, readLedger } from './ledger.mjs'
+import { loadPlugin } from './model.mjs'
+import { outputRules } from './rules.mjs'
+
+// 比べる基準。--base が無ければ、公開の枝（origin/main、main）との分かれ目を使う。取れなければ null。
+export function resolveBase(root, given) {
+  if (given) return tryGit(root, 'rev-parse', '--verify', '--quiet', `${given}^{commit}`) || null
+  for (const branch of ['origin/main', 'main']) {
+    const found = tryGit(root, 'merge-base', 'HEAD', branch)
+    if (found) return found
+  }
+  return null
+}
+
+// 正本から組み立て、結果そのものを検査する。
+export function build(root, name, report, { shared } = {}) {
+  const model = loadPlugin(root, name, report, { shared })
+  if (!model) return null
+  const outputs = Object.keys(model.classes).filter(target => model.adapters[target]).map(target => {
+    const output = emitTarget(model, target, report)
+    inspectOutput(target, name, output.files, report, model)
+    return output
+  })
+  return { model, outputs, map: buildMap(model, outputs) }
+}
+
+function indexModes(root, directory) {
+  const modes = new Map()
+  const text = tryGit(root, 'ls-files', '-s', '-z', '--', directory + '/')
+  for (const line of text?.split('\0') ?? []) {
+    const found = /^(\d+) [0-9a-f]+ \d\t([\s\S]+)$/.exec(line)
+    if (found) modes.set(found[2], found[1])
+  }
+  return modes
+}
+
+// 置いてある配布物と、組み立てた結果を、パス・内容・mode で比べる。
+export function compareOutputs(root, name, built, report) {
+  for (const output of built.outputs) {
+    const directory = outputOf(output.target, name)
+    if (!isDirectory(root, directory)) {
+      report.add('OUTPUT_ABSENT', directory)
+      continue
+    }
+    const problems = []
+    const placed = listFiles(root, directory, problems)
+    for (const { path } of problems) report.add('PATH_LINK', `${directory}/${path}`)
+    const modes = indexModes(root, directory)
+    for (const { path, executable } of placed) {
+      const where = `${directory}/${path}`
+      const mode = modes.get(where)
+      if (executable || (mode !== undefined && mode !== '100644')) report.add('OUTPUT_MODE', where, mode ?? '実行属性')
+      if (!output.files.has(path)) report.add('OUTPUT_STALE', where)
+      else if (!readBytes(root, where).equals(output.files.get(path))) report.add('OUTPUT_CHANGED', where)
+    }
+    const known = new Set(placed.map(item => item.path))
+    for (const path of output.files.keys()) if (!known.has(path)) report.add('OUTPUT_MISSING', `${directory}/${path}`)
+  }
+  for (const target of Object.keys(outputRules)) if (!built.model.classes[target] && isDirectory(root, outputOf(target, name))) report.add('OUTPUT_STALE', outputOf(target, name), 'targets.json に無い配布先')
+  const map = exists(root, mapOf(name)) ? decode(readBytes(root, mapOf(name))) : null
+  if (map !== json(built.map)) report.add('MAP_CHANGED', mapOf(name), map === null ? '無い' : '')
+}
+
+// 配布物の内容が変わったら、版が上がっていること。番号を、違う内容で使い回さないこと。
+function checkVersion(root, base, name, built, ledger, report) {
+  const where = `${coreOf(name)}/plugin.json`
+  const version = built.model.manifest.version
+  const manifestAt = path => { const text = gitText(root, base, path); try { return text && JSON.parse(text.replace(/^\uFEFF/, '')).version } catch { return null } }
+  const before = manifestAt(where)
+  try {
+    if (before) {
+      const changed = built.outputs.filter(output => {
+        const files = filesAt(root, base, outputOf(output.target, name))
+        return files.size && treeSha(files) !== output.tree
+      })
+      if (changed.length && compareVersions(version, before) <= 0) report.add('VERSION_NOT_RAISED', where, `${before} から ${version}。${changed.map(output => output.target).join('・')} が変わった`)
+    } else {
+      // 旧構成から作り替えた最初の版は、旧構成の版より上にする。
+      const old = manifestAt(`plugins/${name}/.claude-plugin/plugin.json`) ?? manifestAt(`plugins/${name}/.codex-plugin/plugin.json`)
+      if (old && compareVersions(version, old) <= 0) report.add('VERSION_NOT_RAISED', where, `旧構成の ${old} から ${version}`)
+    }
+  } catch { /* 版の書式の誤りは、manifest の検査が報告する */ }
+  // 台帳にある版と同じ番号なら、内容も同じでなければならない。まだ掲載していない版の記録は、その後の版で置き換わる。
+  const state = foldLedger(ledger)
+  const published = new Set(Object.values(state.listings).map(listing => listing.version).filter(Boolean))
+  for (const release of state.releases) {
+    if (release.version !== version || !published.has(version)) continue
+    for (const output of built.outputs) if (release.outputs[output.target] && release.outputs[output.target].tree !== output.tree) report.add('VERSION_REUSED', where, `${version} の ${output.target}`)
+  }
+}
+
+// 増えた公開範囲が、この変更で足した承認待ちに全て書かれていること。
+function checkScope(root, base, name, built, ledger, known, report) {
+  const grown = expansions(root, base, name, built.outputs)
+  const declared = new Set((ledger?.events ?? []).slice(known).filter(event => event.type === 'pending').flatMap(event => event.items))
+  for (const item of grown) report.add(declared.has(item) ? 'SCOPE_GROWN' : 'SCOPE_UNDECLARED', ledgerOf(name), item)
+  return grown
+}
+
+// 必須機能の実測。掲載していない配布物では、足りないことを知らせるだけにする。
+function checkEvidence(name, built, state, report) {
+  const live = state.state === 'switched'
+  for (const target of ['claude-code', 'codex']) {
+    const output = built.outputs.find(item => item.target === target)
+    if (!output) continue
+    for (const id of built.model.classes[target].required) {
+      const found = state.results.filter(result => result.stage === 'c' && result.target === target && result.feature === id && result.trees[target] === output.tree)
+      if (found.some(result => result.verdict === 'fail')) report.add('EVIDENCE_FAILED', ledgerOf(name), `${target} の ${id}`)
+      else if (!found.some(result => result.verdict === 'pass')) report.add(live && state.listings[target]?.status === 'listed' ? 'EVIDENCE_REQUIRED' : 'EVIDENCE_PENDING', ledgerOf(name), `${target} の ${id}`)
+    }
+  }
+}
+
+function checkState(root, name, state, report) {
+  const legacy = isDirectory(root, `plugins/${name}`)
+  const where = ledgerOf(name)
+  if (state.state === 'switched' && legacy) report.add('LEDGER_STATE', where, `切替済みなのに plugins/${name} が残っている`)
+  if (state.state === 'imported') {
+    if (!legacy) report.add('LEDGER_STATE', where, `取り込み済みなのに plugins/${name} が無い`)
+    else {
+      const now = frozenDigest(root, 'HEAD', name)
+      if (now && now.digest !== state.frozen.digest) report.add('FROZEN_CHANGED', `plugins/${name}`)
+      const dirty = tryGit(root, 'status', '--porcelain', '--untracked-files=no', '--', `plugins/${name}`)
+      if (dirty) report.add('FROZEN_CHANGED', `plugins/${name}`, 'コミットしていない変更')
+    }
+  }
+}
+
+// base は「--base の値」。取得できなければ、版と公開範囲を未検査にする。
+export function validatePlugin(root, name, report, { shared, base, sourceOnly = false } = {}) {
+  const built = build(root, name, report, { shared })
+  if (!built || sourceOnly) return built && { ...built, base: null, state: null, grown: [] }
+  compareOutputs(root, name, built, report)
+  const ledger = readLedger(root, name, report)
+  if (!ledger) report.add('LEDGER_MISSING', ledgerOf(name))
+  const state = foldLedger(ledger)
+  checkState(root, name, state, report)
+  const commit = resolveBase(root, base)
+  let grown = []
+  if (!commit) report.add('BASE_UNAVAILABLE', name, base ? `--base ${base}` : '')
+  else {
+    const known = checkAppendOnly(root, commit, name, ledger, report)
+    checkVersion(root, commit, name, built, ledger, report)
+    grown = checkScope(root, commit, name, built, ledger, known, report)
+  }
+  checkEvidence(name, built, state, report)
+  return { ...built, base: commit, state, grown }
+}
+
+export const sortNames = names => [...names].sort(byteOrder)
+export { parse }

@@ -1,0 +1,81 @@
+// 配布物が利用者とモデルに見せるもの。増えたものを、公開範囲の拡大として数える（設計書 8.2 節）。
+import { decode, gitBlobs, gitTree, outputOf } from './files.mjs'
+import { hookEvents, outputRules, restrictionFields } from './rules.mjs'
+import { parseFrontmatter } from './text.mjs'
+
+const words = value => (Array.isArray(value) ? value : String(value).split(/[,\s]+(?![^(]*\))/)).map(item => item.trim()).filter(Boolean)
+const parseJson = data => { try { return JSON.parse(decode(data)) } catch { return null } }
+const fields = data => { try { return parseFrontmatter(decode(data)).fields } catch { return {} } }
+
+// files は Map(パス → 内容)。「種別:名前」の集合を返す。
+export function exposureOf(target, files) {
+  const found = new Set()
+  for (const [path, data] of files) {
+    const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]
+    if (skill) {
+      found.add(`skill:${skill}`)
+      const extra = fields(data)
+      for (const tool of extra['allowed-tools'] === undefined ? [] : words(extra['allowed-tools'])) found.add(`allowed-tool:${skill}:${tool}`)
+      // 制限が無いことも、見せている範囲として数える。制限を外すと 1 件増える。
+      for (const [kind, by] of Object.entries(restrictionFields)) {
+        const field = by[target]
+        if (field && !(Object.hasOwn(extra, field[0]) && field[1](extra[field[0]] === 'true' ? true : extra[field[0]] === 'false' ? false : extra[field[0]]))) found.add(`unrestricted:${skill}:${kind}`)
+      }
+    }
+    const command = /^commands\/([^/]+)\.md$/.exec(path)?.[1]
+    if (command) found.add(`command:${command}`)
+    const agent = /^agents\/([^/]+)\.md$/.exec(path)?.[1]
+    if (agent) {
+      const tools = fields(data).tools
+      for (const tool of tools === undefined ? [] : words(tools)) found.add(`agent-tool:${agent}:${tool}`)
+      if (tools === undefined && target === 'claude-code') found.add(`agent-tool:${agent}:*`)
+    }
+  }
+  const rules = outputRules[target]
+  if (rules.hooks) {
+    for (const [event, groups] of Object.entries(parseJson(files.get(`${rules.hooks}/hooks.json`) ?? Buffer.from('null'))?.hooks ?? {})) {
+      for (const group of groups) for (const part of String(group.matcher ?? '*').split('|')) found.add(`hook:${event}:${part}`)
+    }
+  }
+  for (const [id, server] of Object.entries(parseJson(files.get(rules.mcp) ?? Buffer.from('null'))?.mcpServers ?? {})) found.add(`mcp:${id}:${server.command ?? server.url}`)
+  return found
+}
+
+// 旧構成の plugins/<名前> が、同じホストに見せていたもの。最初の生成で、何が増えたかを比べる基準になる。
+export function legacyExposure(target, files) {
+  const found = new Set()
+  const host = { 'claude-code': 'claude', codex: 'codex' }[target]
+  if (!host) return found
+  const manifest = parseJson(files.get(`.${host}-plugin/plugin.json`) ?? Buffer.from('null'))
+  if (!manifest) return found
+  const renamed = new Map([...files].map(([path, data]) => [path.replace(/^adapters\/claude-commands\//, 'commands/'), data]))
+  const only = /^\.\/skills\/([a-z0-9-]+)\/?$/.exec(manifest.skills)?.[1]
+  const visible = new Map([...renamed].filter(([path]) => (target === 'claude-code' || !path.startsWith('commands/')) && (!only || !path.startsWith('skills/') || path.startsWith(`skills/${only}/`)) && !path.endsWith('.json')))
+  for (const item of exposureOf(target, visible)) found.add(item)
+  const hooks = parseJson(files.get(`adapters/${target}.json`) ?? files.get('hooks/hooks.json') ?? Buffer.from('null'))
+  for (const [event, groups] of Object.entries(hooks?.hooks ?? {})) for (const group of groups) for (const part of String(group.matcher ?? '*').split('|')) found.add(`hook:${event}:${part}`)
+  return found
+}
+
+function filesAt(root, commit, directory) {
+  const tree = gitTree(root, commit, directory)
+  const blobs = gitBlobs(root, tree.map(entry => entry.oid))
+  return new Map(tree.map(entry => [entry.path, blobs.get(entry.oid)]))
+}
+
+// 基準のコミットと比べて増えたもの。「<配布先>/<種別>:<名前>」の一覧。
+export function expansions(root, base, name, outputs) {
+  const grown = []
+  for (const output of outputs) {
+    let before = exposureOf(output.target, filesAt(root, base, outputOf(output.target, name)))
+    if (!before.size) before = legacyExposure(output.target, filesAt(root, base, `plugins/${name}`))
+    for (const item of exposureOf(output.target, output.files)) {
+      // 新しい Skill そのものを数えるので、その Skill に制限が無いことは重ねて数えない。
+      const fresh = /^unrestricted:([^:]+):/.exec(item)?.[1]
+      if (!before.has(item) && !(fresh && !before.has(`skill:${fresh}`))) grown.push(`${output.target}/${item}`)
+    }
+  }
+  return grown.sort()
+}
+
+export { filesAt, hookEvents }

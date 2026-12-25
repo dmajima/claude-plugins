@@ -1,0 +1,25 @@
+// {{host}} のフックの入口。ホストの入力を共通処理の形へ変え、結果をホストの形式で返す。
+// 引数は <種類> <機能 ID>。起動の行は生成器が作る。
+const [kind, feature] = process.argv.slice(2)
+const modules = {
+{{modules}}
+}
+
+try {
+  const { serve } = await import('{{root}}/scripts/_shared/launch/entry.mjs')
+  const load = modules[feature]
+  await serve({
+    kind, feature, limitMs: {{limit}},
+    handler: async (input, until) => {
+      const { run, message } = await load()
+      const result = await run({ formatVersion: 1, feature, event: input.hook_event_name, cwd: input.cwd, tool: input.tool_name, input: input.tool_input, until })
+      if (kind === 'guard') return result.status === 'allow' ? '' : { block: message(result) }
+      if (result.status !== 'finding' && result.status !== 'context') return ''
+      return JSON.stringify(input.hook_event_name === 'Stop' ? { systemMessage: message(result) }
+        : { hookSpecificOutput: { hookEventName: input.hook_event_name, additionalContext: message(result) } })
+    }
+  })
+} catch {
+  process.stderr.write(`[${feature}] ${kind === 'guard' ? 'blocked' : 'not checked'}: ENTRY_LOAD\n`)
+  process.exit(kind === 'guard' ? 2 : 0)
+}
