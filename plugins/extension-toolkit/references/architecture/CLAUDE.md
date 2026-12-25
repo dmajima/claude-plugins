@@ -13,6 +13,7 @@
 | [`decisions-021-033.md`](decisions-021-033.md) | ADR-021〜033 | 後期判断（フレッシュ起動・venv 統合・CLAUDE.md 等） |
 | [`decisions-034.md`](decisions-034.md) | ADR-034 | ホスト別の配布と共通の生成手順 |
 | [`decisions-035.md`](decisions-035.md) | ADR-035 | Claude Code のフックで起動した bash 自身（`"$BASH"`・`"$BASH" -p`）から入口を起こす例外 |
+| [`decisions-036.md`](decisions-036.md) | ADR-036 | 配布の検査で、別のプラグインへの統合による廃止だけを認める条件 |
 
 ## 利用ルール
 

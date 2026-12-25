@@ -9,7 +9,7 @@
 - 作業 ID のディレクトリと、その直下の通常ファイル `progress.md` が必要。新規構築時の `workspace` と `.venv` は未作成でもよい。リンクや別名を通る作業先、`..` を含む指定は使わない。
 - Git 管理下では対象ルートとリポジトリの最上位が一致し、`.agent/.local/` が除外され、その配下に追跡ファイルがないことを確認する。上位のリポジトリ内に別の作業ルートを仮定しない。
 - 既存の `workspace` と `.venv` は実ディレクトリで、既存環境には通常ファイル `pyvenv.cfg` が必要。`progress.md` と `pyvenv.cfg` のリンクや多重リンクは拒否される。
-- `design-bridge` の撮影環境は、ここの作業先ではなく `<案件>/.agent/.local/plugins/design-bridge/capture/` に同プラグインの手順で作る。撤去はこの作業の終了処理に含めない。
+- `project-harness` の撮影環境は、ここの作業先ではなく `<案件>/.agent/.local/plugins/design-bridge/capture/`（名前は互換のため旧プラグインのまま）に同プラグインの手順で作る。撤去はこの作業の終了処理に含めない。
 
 ## Python と版の確認
 

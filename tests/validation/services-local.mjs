@@ -113,7 +113,7 @@ put(progress, '- 状態　進行中')
 put(spec, 'never-echo')
 put(mock, '<p>never-echo</p>')
 const design = (action, args = [], status = 0) =>
-  run(['--require', guard, script('design-bridge/references/scripts/local-design.mjs'),
+  run(['--require', guard, script('project-harness/references/scripts/local-design.mjs'),
     action, '--root', root, '--task', id, '--screen', 'S001', ...args], status)
 const plan = design('snapshot')
 assert.equal(plan.preview, true)

@@ -66,7 +66,7 @@
 - [外部連携](../plugins/connector/references/service-context.md) はサービスと操作 ID、引数、対象、承認を照合する。事前確認と実行を区別する。
 - [レビュー](../plugins/deep-code-review/references/execution-context.md) で PR を指定した場合は `pr-review` に同じモードを渡す。作業ツリー整理は一覧の提示と今回の承認が必要。
 - [再テスト](../plugins/deep-test/references/test-retest-arguments.md) は `retest full`、`retest ng-only`、`retest ids=…` から選ぶ。中断した run の再開は `retest` の代わりに `resume` を渡す。
-- [設計資料の受け渡し](../plugins/design-bridge/references/local-design.md) はローカルのファイルだけを扱い、`design-bridge:local-design` などの共通スキル名で呼ぶ。外部の設計サービスへの送信と取得の機能はなく、`design-*` のコマンドもない。
+- [設計資料の受け渡し](../plugins/project-harness/references/local-design.md) と [画面の管理](../plugins/project-harness/references/screen-spec.md) はローカルのファイルだけを扱い、`project-harness:local-design`・`project-harness:bridge-mock`・`project-harness:mock-capture` の共通スキル名で呼ぶ。同名のコマンドはない。旧名 `design-bridge:<スキル名>` は使えないので、所属を `project-harness` に読み替える。外部の設計サービスへの送信と取得の機能はない。
 - 認証の管理は対象と公開可能な別名だけを指定する。一覧・照会は `credentials-reader` に渡し、値を入力しない。
 - [議事録](../plugins/meeting-minutes/references/work.md) は `minutes-md` と `minutes-docx` で通し処理を選ぶ。外部入力の利用には別途取得許可が必要。
 - [拡張の作成と検査](../plugins/extension-toolkit/references/authoring.md) は対象種別ごとのスキルに振り分ける。登録・配布と案件文書の管理は独立している。

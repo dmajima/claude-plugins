@@ -49,6 +49,7 @@ jobs:
       - run: node tests/validation/usage.mjs
       - run: node tests/wave1/generation.mjs
       - run: node tests/wave1/checks.mjs
+      - run: node tests/wave1/retirement.mjs
       - run: node tests/wave0/handoff.mjs && node tests/wave0/handoff.mjs --generated
       - shell: bash
         run: bash tests/wave1/hooks.sh
@@ -111,7 +112,8 @@ jobs:
           "$py" -I -B tests/extra/vault.py
           "$py" -I -B tests/extra/capture_static.py
           "$py" -I -B tests/extra/capture_unit.py
-          node tests/extra/capture_flow.mjs "$py" plugins/design-bridge "$(command -v bash)"
+          node tests/extra/capture_flow.mjs "$py" plugins/project-harness "$(command -v bash)"
+          node tests/harness/router-switch.mjs "$py"
       - name: Check advisory hooks with synthetic inputs
         shell: bash
         run: node tests/wave4/credentials.mjs "$(command -v bash)"
@@ -120,12 +122,60 @@ jobs:
       - run: node tests/wave4/connector.mjs
       - run: node plugins/connector/skills/github/evals/check-routes.mjs
       - run: node tests/native/standalone.test.mjs
-      - run: node tests/extra/design.mjs plugins/design-bridge --links
+      - run: node tests/extra/design.mjs plugins/project-harness --links
       - shell: bash
-        run: node tests/extra/design-capture.mjs plugins/design-bridge "$(command -v bash)"
-      - run: node tests/extra/design-setup.mjs plugins/design-bridge --links
+        run: node tests/extra/design-capture.mjs plugins/project-harness "$(command -v bash)"
+      - run: node tests/extra/design-setup.mjs plugins/project-harness --links
+      - run: node tests/harness/capture-compat.mjs plugins/project-harness
       # Last: the browser regression record and the review date of the pinned browser, which need a person.
       - run: node tests/extra/capture-record.mjs
+
+  screens:
+    # What project-harness does with old projects and with screens. It takes about as long as the job above, so it
+    # runs beside it. The tests start very many short processes, which takes longest on Windows.
+    if: github.event.repository.visibility == 'public'
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Check old projects, managed screens, the count of product changes and prepared repositories
+        shell: bash
+        run: |
+          set -eu
+          node tests/harness/compat.mjs "$(command -v bash)"
+          node tests/harness/screens.mjs "$(command -v bash)"
+          node tests/harness/drift.mjs "$(command -v bash)"
+          node tests/harness/hostile.mjs "$(command -v bash)"
+      - name: Accept the merged plugin without a network or a browser
+        shell: bash
+        env:
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: utf-8
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -eu
+          mkdir -p .agent/.local/work
+          task=$(mktemp -d .agent/.local/work/acceptance-XXXXXX)
+          venv="$PWD/$task/workspace/.venv"
+          python -m venv "$venv"
+          py="$venv/bin/python"
+          if [[ -f "$venv/Scripts/python.exe" ]]; then py="$venv/Scripts/python.exe"; fi
+          node tests/harness/acceptance.mjs "$(command -v bash)"
+          node tests/harness/acceptance-capture.mjs "$py" "$(command -v bash)"
 
   isolated-cli:
     # The CLI fixtures use loopback responses. Live tests and reviews stay local.
@@ -173,6 +223,7 @@ jobs:
           node tests/wave3/hosts.mjs "$py"
           node tests/wave3/hosts.mjs "$py" --candidate
           node tests/extra/catalog.mjs
+          node tests/extra/switch-hosts.mjs
           node tests/native/individual.mjs claude "$py" "$(command -v bash)"
           node tests/native/individual.mjs codex "$py" "$(command -v bash)"
           node tests/parity/dispatch.mjs codex

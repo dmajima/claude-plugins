@@ -20,6 +20,10 @@
 | case-12 | gitignore の 2 段階検査（ハーネス本体の無視検出・`.agent/.local/` 登録確認） | structure-spec.md 節 10 手順 7 |
 | case-13 | ルート CLAUDE.md の到達性確保（最小スタブ作成 / import 追記 / 拒否時は既知の未達） | structure-spec.md 節 4.1・節 10 手順 8 + authoring-spec.md 節 6.1 |
 | [case-14_missing_source.md](case-14_missing_source.md) | 非対話で資料なし | 生成なし。中断理由と再開手順。 |
+| [case-15_screen_design.md](case-15_screen_design.md) | 画面を仕様から設計して登録（対話。モックがなくても合意できる） | Phase 3 画面ごとの確認 + Phase 6 画面の登録 |
+| [case-16_two_screens_one_spec.md](case-16_two_screens_one_spec.md) | 1 つの仕様に 2 画面を登録（構成仕様 2.0 → 2.1、再実行の差分ゼロ） | Phase 6 画面の登録 + screen-spec 節 7.2 |
+| [case-17_screens_no_commits.md](case-17_screens_no_commits.md) | コミット 0 件で画面も設計（登録は同期状態ができてから） | Phase 6 画面の登録の順序 |
+| [case-18_screens_non_interactive.md](case-18_screens_non_interactive.md) | 非対話で画面の対象が決まらない（設計と登録を保留） | 実行モード判定 + screen-spec 節 9 |
 
 ## 実行確認方法
 

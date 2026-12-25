@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Static check of capture.py of design-bridge: what it imports, which browser calls it makes and with what.
+"""Static check of capture.py of project-harness: what it imports, which browser calls it makes and with what.
 
 It guards against an accidental change; a deliberate or obfuscated one is for review to stop.
 Positive controls change one line of a copy and expect a finding. Standard library only.
@@ -16,7 +16,7 @@ import ast
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-PLUGIN = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else REPO / 'plugins' / 'design-bridge'
+PLUGIN = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else REPO / 'plugins' / 'project-harness'
 SCRIPT = PLUGIN / 'skills' / 'mock-capture' / 'references' / 'scripts' / 'capture' / 'capture.py'
 
 IMPORTS = sorted(['import sys', 'import argparse', 'import hashlib', 'import json', 'import os', 'import re',
@@ -49,7 +49,8 @@ CONSTANTS = {
 # The limits and the served types, as written.
 WRITTEN = {
     'MAX_ENTRIES': '2000', 'MAX_DEPTH': '16', 'MAX_FILE': '16 * 1024 * 1024', 'MAX_TOTAL': '128 * 1024 * 1024',
-    'MAX_TEXT': '8 * 1024 * 1024', 'MAX_IMAGE': '64 * 1024 * 1024', 'MAX_SCREENS': '100', 'MAX_REQUESTS': '500',
+    'MAX_TEXT': '8 * 1024 * 1024', 'MAX_IMAGE': '64 * 1024 * 1024', 'MAX_RECORD': '4 * 1024 * 1024',
+    'MAX_SCREENS': '100', 'MAX_REQUESTS': '500',
     'MAX_VIEWPORT': '4096', 'MAX_HEIGHT': '20000', 'MAX_LEFTOVERS': '20',
     'TYPES': "{'.html': HTML, '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', "
              "'.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': SVG, '.ico': 'image/x-icon', "
@@ -191,6 +192,7 @@ CONTROLS = [
     ('constant: MAX_HEIGHT', 'MAX_HEIGHT = 20000', 'MAX_HEIGHT = 200000'),
     ('constant: MAX_REQUESTS', 'MAX_REQUESTS = 500  # of one page', 'MAX_REQUESTS = 10 ** 9'),
     ('constant: MAX_IMAGE', 'MAX_IMAGE = 64 * 1024 * 1024', 'MAX_IMAGE = 64 * 1024 * 1024 * 1024'),
+    ('constant: MAX_RECORD', 'MAX_RECORD = 4 * 1024 * 1024', 'MAX_RECORD = 4 * 1024 * 1024 * 1024'),
     ('constant: TYPES', "'.svg': SVG,", "'.svg': 'text/xml',"),
     ('attribute: set_content', 'page.on(', "page.set_content('<p>')\n        page.on("),
     ('sys.path', 'sys.path.append(site_packages)', 'sys.path.insert(0, root)'),

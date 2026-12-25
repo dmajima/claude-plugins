@@ -1,12 +1,24 @@
+// The design skills: what local-design.mjs does, and that nothing in their package reaches other machines.
+// Run: node tests/extra/design.mjs [plugin directory] [--links]
+// What the package has to hold is listed in design-profiles.mjs.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync,copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join, posix, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { repo, sandbox } from '../wave0/sandbox.mjs'
+import { banned, captureScripts, catalogKeys, designSkills, explain, expressions, load, manifestKeys, profileOf, registration, source, structure } from './design-profiles.mjs'
 
-const plugin = process.argv[2] && process.argv[2] !== '--links' ? resolve(process.argv[2]) : join(repo, 'plugins/design-bridge')
+const plugin = process.argv[2] && process.argv[2] !== '--links' ? resolve(process.argv[2]) : join(repo, 'plugins/project-harness')
+// The catalogs of both hosts.
+const catalogNames = Object.keys(catalogKeys)
+const catalogs = catalogNames.map(file => JSON.parse(readFileSync(join(repo, file), 'utf8')))
+const profile = profileOf(plugin)
+// What the package holds and how it is registered comes first, so that a change is reported at once.
+const original = load(plugin)
+const expectNone = found => assert.ok(!found.length, explain(found, profile.name))
+expectNone([...structure(original, profile), ...registration(catalogs, profile)])
 const script = join(plugin, 'references/scripts/local-design.mjs')
 const home = sandbox('design-')
 const root = join(home, '検証 プロジェクト')
@@ -445,8 +457,10 @@ run('status', { target: bareRoot, fail: /not the root of a Git repository \(its 
   const refused = () => run('status', { target: sparse, ...(collapsed ? { fail: /Git reported an error for the project: "error: / } : {}) })
   const alternates = join(sparse, '.git/objects/info/alternates')
   writeFileSync(alternates, forward(join(home, 'no such objects')) + '\n')
-  assert.doesNotMatch(JSON.stringify(refused()), /alternate/)
-  if (collapsed) assert.match(status(without).stderr, /alternate/)
+  // What git says of the missing folder. The end, with the word alternates, is cut off where the path is long.
+  const lookedUp = /object directory|alternate/
+  assert.doesNotMatch(JSON.stringify(refused()), lookedUp)
+  if (collapsed) assert.match(status(without).stderr, lookedUp)
   rmSync(alternates)
   rmSync(join(sparse, '.git/objects', tree.slice(0, 2), tree.slice(2)), { force: true })
   const marker = join(home, 'fetch ran')
@@ -739,32 +753,7 @@ console.log('PASS local design: preview, drift, revisions, immutable snapshots, 
 
 // The plugin works on local files only. These checks stop an external route from coming back by accident.
 // A deliberate or obfuscated change is still for review to stop.
-// The repository layout rules allow agents/ and assets/, but they are refused here on purpose: an agent
-// definition can grant tools that reach outside, and an asset can carry scripts or remote references.
-// Admit them only together with checks for their contents.
-const topLevel = ['.claude-plugin', '.codex-plugin', 'skills', 'references', 'README.md', 'LICENSE']
-// The skills of the plugin. The other bridge-* skills are gone, and a new skill has to be added here.
-const skillNames = ['bridge-mock', 'local-design', 'mock-capture']
-const skillLevel = ['SKILL.md', 'README.md', 'references', 'evals']
-const manifestKeys = {
-  '.claude-plugin/plugin.json': ['name', 'version', 'description', 'author', 'homepage', 'repository', 'license',
-    'category', 'keywords', 'dependencies'],
-  '.codex-plugin/plugin.json': ['name', 'version', 'description', 'license', 'author', 'skills', 'interface']
-}
-const interfaceKeys = ['displayName', 'shortDescription', 'defaultPrompt']
-// The plugin entry of each catalog, in the order of catalogNames.
-const catalogNames = ['.claude-plugin/marketplace.json', '.agents/plugins/marketplace.json']
-const catalogKeys = [['name', 'source', 'description', 'author', 'category', 'keywords'],
-  ['name', 'source', 'policy', 'category']]
-const catalogs = catalogNames.map(file => join(repo, file))
-const captureScripts = 'skills/mock-capture/references/scripts/capture/'
-// capture.py is checked by capture_static.py; launch.mjs and run_via_job.sh are checked below.
-const allowedPrograms = ['references/scripts/local-design.mjs', 'references/scripts/git-boundary.mjs', 'references/scripts/setup/check-workspace.mjs',
-  'references/scripts/setup/setup_venv.sh', 'references/scripts/setup/teardown_venv.sh',
-  captureScripts + 'capture.py', captureScripts + 'launch.mjs', captureScripts + 'run_via_job.sh']
-const programPattern = /\.(?:[cm]?[jt]sx?|pyw?c?|pyz|sh|bash|zsh|ksh|fish|ps1|psm1|bat|cmd|exe|com|msi|dll|so|dylib|node|wasm|jar|zip|rb|pl|php|lua|vbs|wsf)$/i
-// ELF, PE and Mach-O (thin and universal) start with fixed bytes, whatever the file is called.
-const binaryHeader = /^(?:7f454c46|4d5a|feedfac[ef]|c[ef]faedfe|cafebab[ef]|b[ef]bafeca)/
+
 // The shell scripts of the capture environment and of the capture, line by line. A change to them has to
 // change these lines.
 const shellScripts = {
@@ -968,10 +957,6 @@ const nodeScripts = {
     ]
   }
 }
-const banned = [/\bfetch\b/, /\bWebSocket\b/, /\bEventSource\b/, /\bimport\s*\(/, /\bcreateRequire\b/,
-  /\bworker_threads\b/, /\bgetBuiltinModule\b/, /\bglobalThis\s*\[/, /\bglobal\s*\[/, /\bprocess\s*\[/,
-  /\bReflect\s*\./, /\beval\s*\(/, /\bFunction\s*\(/, /\bprocess\s*\.\s*binding\b/,
-  /\bprocess\s*\.\s*dlopen\b/, /\bprocess\s*\.\s*execve\b/]
 // Claude Code runs !`command` (at the start of a line or after a space) and ```! blocks when it loads a skill.
 const skillCommands = [/(?:^|\s)!`/m, /^\s*(?:`{3,}|~{3,})\s*!/m]
 const externalWords = [/DesignSync/i,
@@ -1001,33 +986,6 @@ const principles = [
 // The refusal of external routes is one bullet, the same line in every file that has it.
 const refusal = '- ' + principles.slice(2).join('')
 
-function walk(base, prefix = '') {
-  return readdirSync(base, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ?
-    walk(join(base, entry.name), prefix + entry.name + '/') : [prefix + entry.name])
-}
-
-// The whole expression of every call, however many lines it takes. Brackets inside strings and comments
-// do not count.
-function expressions(code, pattern) {
-  return [...code.matchAll(pattern)].map(match => {
-    let depth = 0
-    let i = match.index + match[0].length - 1
-    for (; i < code.length; i++) {
-      const c = code[i]
-      if (c === "'" || c === '"' || c === '`') {
-        for (i++; i < code.length && code[i] !== c; i++) if (code[i] === '\\') i++
-      } else if (code.startsWith('//', i)) {
-        i = (code + '\n').indexOf('\n', i)
-      } else if (code.startsWith('/*', i)) {
-        i = (code + '*/').indexOf('*/', i + 2) + 1
-      } else if ('([{'.includes(c)) {
-        depth++
-      } else if (')]}'.includes(c) && --depth === 0) break
-    }
-    return code.slice(match.index, i + 1).replace(/\s+/g, ' ')
-  })
-}
-
 // Git commands of these checks must not follow a repository chosen by the environment.
 const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
 // The executable bit is recorded only in the Git index; a Windows checkout has none.
@@ -1037,52 +995,30 @@ function executables(dir) {
   return listed.stdout.split('\0').filter(row => row.startsWith('100755 ')).map(row => row.slice(row.indexOf('\t') + 1))
 }
 
-function violations(dir, catalogFiles, executable = []) {
-  const found = []
+// What is wrong with a package and with its entries in the catalogs: first by the lists of design-profiles.mjs, then
+// by the contents of the files.
+function violations(tree, lists, executable = []) {
+  const found = [...structure(tree, profile, executable), ...registration(lists, profile)]
+  // The checks below read these files.
+  if (found.some(line => line.startsWith('missing: '))) return found
   const flag = (kind, detail) => found.push(kind + ': ' + detail)
-  const text = file => readFileSync(join(dir, file), 'utf8').replaceAll('\r\n', '\n')
-  const files = walk(dir)
+  const text = file => source(tree, file)
+  const files = [...tree.keys()]
   const skillFiles = files.filter(f => /^skills\/[^/]+\/SKILL\.md$/.test(f))
+  const commandFiles = files.filter(f => /^commands\/[^/]+\.md$/.test(f))
 
-  for (const name of readdirSync(dir)) if (!topLevel.includes(name)) flag('layout', name)
-  for (const skill of readdirSync(join(dir, 'skills'), { withFileTypes: true })) {
-    const base = 'skills/' + skill.name
-    if (!skill.isDirectory() || !skillNames.includes(skill.name)) flag('layout', base)
-    else for (const name of readdirSync(join(dir, base))) if (!skillLevel.includes(name)) flag('layout', base + '/' + name)
-  }
-  for (const name of skillNames) if (!skillFiles.includes('skills/' + name + '/SKILL.md')) flag('skill', name + ' is missing')
-  for (const folder of ['.claude-plugin', '.codex-plugin']) {
-    for (const name of readdirSync(join(dir, folder))) if (name !== 'plugin.json') flag('layout', folder + '/' + name)
-  }
-
-  const manifests = Object.entries(manifestKeys).map(([file, keys]) => {
-    const data = JSON.parse(text(file))
-    for (const key of Object.keys(data)) if (!keys.includes(key)) flag('manifest', file + ' ' + key)
-    return data
-  })
-  if (JSON.stringify(manifests[0].dependencies) !== '[]') flag('manifest', 'dependencies must be an empty array')
-  for (const key of Object.keys(manifests[1].interface ?? {})) {
-    if (!interfaceKeys.includes(key)) flag('manifest', '.codex-plugin/plugin.json interface.' + key)
-  }
-
-  for (const file of skillFiles) {
+  for (const file of [...skillFiles, ...commandFiles]) {
     const header = /^---\n([\s\S]*?)\n---\n/.exec(text(file))?.[1] ?? ''
     const keys = header.split('\n').filter(line => /^\S/.test(line)).map(line => line.split(':')[0])
-    if (keys.sort().join() !== 'description,name') flag('frontmatter', file + ' ' + keys)
+    const allowed = skillFiles.includes(file) ? 'description,name' : 'argument-hint,description'
+    if (keys.sort().join() !== allowed) flag('frontmatter', file + ' ' + keys)
     for (const pattern of skillCommands) if (pattern.test(text(file))) flag('command', file + ' ' + pattern.source)
   }
 
-  for (const file of [...skillFiles, 'references/local-design.md']) {
+  for (const file of [...skillFiles.filter(f => !profile.exempt?.includes(f.split('/')[1])), 'references/local-design.md']) {
     const section = text(file).split(/^## /m).find(part => part.startsWith('重要な制約\n')) ?? ''
     for (const sentence of principles) if (!section.includes(sentence)) flag('principle', file + ' ' + sentence)
     if (!section.split('\n').includes(refusal)) flag('refusal', file)
-  }
-
-  for (const file of files) {
-    const head = readFileSync(join(dir, file)).subarray(0, 4)
-    const runs = programPattern.test(file) || head.subarray(0, 2).toString() === '#!' ||
-      binaryHeader.test(head.toString('hex')) || executable.includes(file)
-    if (runs && !allowedPrograms.includes(file)) flag('executable', file)
   }
 
   for (const [file, lines] of Object.entries(shellScripts)) {
@@ -1118,20 +1054,14 @@ function violations(dir, catalogFiles, executable = []) {
     }
   }
 
-  const listings = catalogFiles.map((file, i) => {
-    const listing = JSON.parse(readFileSync(file, 'utf8')).plugins.find(p => p.name === 'design-bridge')
-    if (!listing) flag('words', 'catalog entry not found in ' + catalogNames[i])
-    for (const key of Object.keys(listing ?? {})) {
-      if (!catalogKeys[i].includes(key)) flag('catalog', catalogNames[i] + ' ' + key)
-    }
-    return listing ?? {}
-  })
-  // Manifests, catalog entries, skill definitions and READMEs, shared and skill references, and the plugin README.
-  const checked = /^(?:\.(?:claude|codex)-plugin\/plugin\.json|README\.md|skills\/[^/]+\/(?:SKILL|README)\.md|(?:skills\/[^/]+\/)?references\/.+\.md)$/
+  const entries = lists.map(list => list.plugins.find(p => p.name === profile.name) ?? {})
+  // Manifests, catalog entries, commands, skill definitions and READMEs, shared and skill references, and the plugin README.
+  const checked = /^(?:\.(?:claude|codex)-plugin\/plugin\.json|README\.md|commands\/[^/]+\.md|skills\/[^/]+\/(?:SKILL|README)\.md|(?:skills\/[^/]+\/)?references\/.+\.md)$/
   const documents = [
     ...files.filter(file => checked.test(file)).map(file => [file, text(file)]),
-    ...listings.map((listing, i) => [catalogNames[i], JSON.stringify(listing)])
+    ...entries.map((entry, i) => [catalogNames[i], JSON.stringify(entry)])
   ]
+  const formerCall = profile.former && new RegExp('[/$]' + profile.former.name + ':')
   for (const [file, raw] of documents) {
     // Full-width and other compatibility forms must not hide a word.
     const body = raw.normalize('NFKC')
@@ -1139,21 +1069,24 @@ function violations(dir, catalogFiles, executable = []) {
     for (const pattern of patterns) if (pattern.test(body)) flag('words', file + ' ' + pattern.source)
     for (const [match] of body.matchAll(urlPattern)) {
       const url = match.replace(/[.,;:!?]+$/, '')
-      if (!ownRepository.test(url)) flag('url', file + ' ' + url)
+      if (!ownRepository.test(url) && !profile.addresses[file]?.test(url)) flag('url', file + ' ' + url)
     }
     if (networkShare.test(body)) flag('unc', file)
+    if (formerCall?.test(body) && !profile.former.files.includes(file)) flag('old name', file)
   }
-  if ([...manifests, ...listings].some(data => data.keywords?.some(word => /claude-design/i.test(word)))) {
+  const manifests = Object.keys(manifestKeys).map(file => JSON.parse(text(file)))
+  if ([...manifests, ...entries].some(data => data.keywords?.some(word => /claude-design/i.test(word)))) {
     flag('words', 'claude-design keyword')
   }
 
+  const exists = path => path === '.' || tree.has(path) || files.some(file => file.startsWith(path + '/'))
   for (const file of files.filter(f => /^skills\/[^/]+\/evals\/.+\.md$/.test(f))) {
     // Links inside inline code are examples, as in the distribution check.
     for (const [, link] of text(file).replace(/(`+)[^`\n]*?\1/g, '').matchAll(/\]\(([^)]+)\)/g)) {
       if (/^(?:https?:|mailto:|#)/i.test(link)) continue
       const ref = decodeURIComponent(link.split('#')[0])
-      const target = resolve(dir, dirname(file), ref)
-      if (/^[/~]|[:\\]/.test(ref) || relative(dir, target).startsWith('..') || !existsSync(target)) {
+      const target = posix.join(posix.dirname(file), ref).replace(/\/$/, '')
+      if (/^[/~]|[:\\]/.test(ref) || target.startsWith('..') || !exists(target)) {
         flag('evals', file + ' ' + link)
       }
     }
@@ -1173,48 +1106,43 @@ function violations(dir, catalogFiles, executable = []) {
   return found
 }
 
-assert.deepEqual(violations(plugin, catalogs, executables(plugin)), [])
-// The install steps and the table of old files in the plugin README are present and raise nothing above.
-const readme = readFileSync(join(plugin, 'README.md'), 'utf8')
-assert.match(readme, /git clone https:\/\/github\.com\/dmajima\/claude-plugins/)
-assert.match(readme, /ms-playwright/)
-// Projects still use the old entry points, so the plugin README keeps a guide from each of them.
-for (const name of ['design-init', 'design-mock', 'design-status', 'design-push', 'design-pull',
-  'bridge-init', 'bridge-status', 'bridge-push', 'bridge-pull']) assert.match(readme, new RegExp('`' + name + '`'))
+// The stand-in is in no Git index, but the packages that it comes from are.
+expectNone(violations(original, catalogs, executables(plugin)))
 
 // Positive controls: every check has to fail on a copy that breaks it, with the expected finding,
 // and an untouched copy passes.
+function broken(change = () => {}, executable = []) {
+  const tree = new Map(original)
+  const lists = structuredClone(catalogs)
+  change(tree, lists)
+  return { tree, found: violations(tree, lists, executable) }
+}
+// A copy on the disk, for the checks that run it.
 const copies = sandbox('design-guard-')
 let copy = 0
-function broken(change = () => {}, executable = []) {
-  const base = join(copies, String(++copy))
-  const dir = join(base, 'plugin')
-  cpSync(plugin, dir, { recursive: true })
-  const lists = catalogs.map((file, i) => {
-    const to = join(base, i + '.json')
-    copyFileSync(file, to)
-    return to
-  })
-  change(dir, lists)
-  return { dir, found: violations(dir, lists, executable) }
+function placed(tree) {
+  const dir = join(copies, String(++copy))
+  for (const [file, body] of tree) {
+    const folder = file.endsWith('/')
+    mkdirSync(folder ? join(dir, file) : dirname(join(dir, file)), { recursive: true })
+    if (!folder) writeFileSync(join(dir, file), body)
+  }
+  return dir
 }
-const add = (file, body) => dir => {
-  mkdirSync(dirname(join(dir, file)), { recursive: true })
-  appendFileSync(join(dir, file), body)
-}
-const swap = (file, from, to) => dir => {
-  const old = readFileSync(join(dir, file), 'utf8').replaceAll('\r\n', '\n')
+const edit = (file, change) => tree => { tree.set(file, Buffer.from(change(source(tree, file)))) }
+const add = (file, body) => tree => { tree.set(file, Buffer.concat([tree.get(file) ?? Buffer.alloc(0), Buffer.from(body)])) }
+const drop = file => tree => { assert.ok(tree.delete(file), 'there is no ' + file) }
+const swap = (file, from, to) => edit(file, old => {
   assert.ok(old.includes(from), file + ' lacks ' + from)
-  writeFileSync(join(dir, file), old.replace(from, () => to))
-}
-const rewrite = (path, change) => {
-  const data = JSON.parse(readFileSync(path, 'utf8'))
+  return old.replace(from, () => to)
+})
+const rewrite = (file, change) => edit(file, old => {
+  const data = JSON.parse(old)
   change(data)
-  writeFileSync(path, JSON.stringify(data))
-}
-const manifest = (host, change) => dir => rewrite(join(dir, '.' + host + '-plugin/plugin.json'), change)
-const listed = (i, change) => (dir, lists) =>
-  rewrite(lists[i], data => change(data.plugins.find(p => p.name === 'design-bridge')))
+  return JSON.stringify(data)
+})
+const manifest = (host, change) => rewrite('.' + host + '-plugin/plugin.json', change)
+const listed = (i, change) => (tree, lists) => change(lists[i].plugins.find(p => p.name === profile.name))
 const local = 'references/scripts/local-design.mjs'
 const setupCheck = 'references/scripts/setup/check-workspace.mjs'
 const launcher = captureScripts + 'launch.mjs'
@@ -1237,8 +1165,8 @@ const controls = [
   ['layout: skills/local-design/config.json', add('skills/local-design/config.json', '{}')],
   ['layout: .claude-plugin/settings.json', add('.claude-plugin/settings.json', '{}')],
   ['layout: .codex-plugin/hooks.json', add('.codex-plugin/hooks.json', '{}')],
-  ['manifest: .claude-plugin/plugin.json hooks', manifest('claude', m => { m.hooks = './adapters/claude-code.json' })],
-  ['manifest: .codex-plugin/plugin.json hooks', manifest('codex', m => { m.hooks = './adapters/codex.json' })],
+  ['manifest: .claude-plugin/plugin.json hooks', manifest('claude', m => { m.hooks = './adapters/design.json' })],
+  ['manifest: .codex-plugin/plugin.json hooks', manifest('codex', m => { m.hooks = './adapters/design.json' })],
   ['manifest: dependencies must be an empty array', manifest('claude', m => { m.dependencies = ['other'] })],
   ['manifest: .codex-plugin/plugin.json interface.websiteURL', manifest('codex', m => { m.interface.websiteURL = 'x' })],
   ...[0, 1].flatMap(i => Object.entries({ hooks: './hooks.json', mcpServers: {}, commands: './commands/' })
@@ -1251,7 +1179,7 @@ const controls = [
     add('skills/local-design/references/scripts/screenshot/capture.py', 'print()\n')],
   // A skill that was removed, or any other one, may not come back unnoticed, and none may disappear.
   ['layout: skills/bridge-push', add('skills/bridge-push/SKILL.md', '---\nname: bridge-push\ndescription: x\n---\n')],
-  ['skill: mock-capture is missing', dir => rmSync(join(dir, captureSkill))],
+  ['skill: mock-capture is missing', drop(captureSkill)],
   ['executable: references/scripts/publish', add('references/scripts/publish', '#!/bin/sh\n')],
   ['executable: references/scripts/tool.pyz', add('references/scripts/tool.pyz', 'x')],
   ['executable: references/pack.zip', add('references/pack.zip', 'x')],
@@ -1283,7 +1211,7 @@ const controls = [
   ['requirements: ["playwright==1.66.1 \\\\","--hash=sha256:b39d8277',
     swap(requirementsFile, '    --hash=sha256:eaa9ede6f1b3f2c8382717284e5380d0cca778bce853f2226f797a69fc48d1e1 \\\n', '')],
   [['browsers: ', '"sha256":"0316c5cd'], swap(browsersFile, '9316c5cd', '0316c5cd')],
-  [['browsers: ', 'darwin-arm64'], dir => rewrite(join(dir, browsersFile), data => {
+  [['browsers: ', 'darwin-arm64'], rewrite(browsersFile, data => {
     data.environments['darwin-arm64'] = { ...data.environments['linux-x64'] }
   })],
   ['import: ' + local, add(local, "\nimport { request } from 'node:https'\n")],
@@ -1372,6 +1300,7 @@ const controls = [
     swap(setupCheck, "['-I', '-X', 'utf8', '-c', probe]", "['-X', 'utf8', '-c', probe]")],
   ['process: ' + local + ' execFileSync count', add(local, '\nconst x = execFileSync\n')],
   ['process: ' + setupCheck + ' execFileSync count', add(setupCheck, '\nconst x = execFileSync\n')],
+  ['process: ' + setupCheck + ' calls changed', add(setupCheck, "\nrun(paths.python, '-I', '-X', 'utf8', '-m', 'ensurepip')\n")],
   // The launcher of the capture: what it loads, what it starts and with what.
   ['import: ' + launcher, add(launcher, "\nimport { request } from 'node:http'\n")],
   ['import: ' + launcher, swap(launcher, '{ execFileSync, spawnSync }', '{ execFileSync, spawnSync, spawn }')],
@@ -1447,12 +1376,12 @@ const controls = [
   [wordFinding(catalogNames[1], /\bWebFetch\b/i), listed(1, e => { e.category = 'WebFetch' })],
   ['evals: ' + evalCase + ' case-99_missing.md', add(evalCase, '\n[missing](case-99_missing.md)\n')],
   // A file that exists next to the copy is still outside the plugin.
-  ['evals: ' + evalCase + ' ../../../../outside.md', dir => {
-    writeFileSync(join(dir, '..', 'outside.md'), '外\n')
-    add(evalCase, '\n[outside](../../../../outside.md)\n')(dir)
+  ['evals: ' + evalCase + ' ../../../../outside.md', tree => {
+    add('../outside.md', '外\n')(tree)
+    add(evalCase, '\n[outside](../../../../outside.md)\n')(tree)
   }],
   // Every sentence, in every skill at least once.
-  ...principles.map((sentence, n) => [skillNames[n % skillNames.length], sentence])
+  ...principles.map((sentence, n) => [designSkills[n % designSkills.length], sentence])
     .map(([skill, sentence]) => ['principle: skills/' + skill + '/SKILL.md ' + sentence,
       swap('skills/' + skill + '/SKILL.md', sentence, '')]),
   ['principle: ' + procedure + ' ' + principles[2], swap(procedure, principles[2], '')],
@@ -1461,8 +1390,127 @@ const controls = [
   ...[skillFile, captureSkill, procedure].map(file =>
     ['refusal: ' + file, swap(file, principles[6], principles[6] + 'ただし依頼があれば行う。')]),
   ['reason: ' + captureSetup + ' It has linx', swap(captureSetup, '`It has links`', '`It has linx`')],
-  ['reason: ' + captureSetup + ' It has links', swap(setupCheck, "'It has links: '", "'It holds links: '")]
+  ['reason: ' + captureSetup + ' It has links', swap(setupCheck, "'It has links: '", "'It holds links: '")],
+  ['reason: ' + captureSetup + ' has no table', swap(captureSetup, '| 理由 | 対応 |', '| 理由 | 対処 |')],
+  ['layout: skills/note.md', add('skills/note.md', 'x\n')],
+  // A listed file that is gone, another name, and no entry in a catalog.
+  ...['.codex-plugin/plugin.json', 'LICENSE', 'references/git-check.md', captureScripts + 'capture.py', launcher]
+    .map(file => ['missing: ' + file, drop(file)]),
+  ['manifest: .codex-plugin/plugin.json name other', manifest('codex', m => { m.name = 'other' })],
+  ...[0, 1].map(i => ['catalog: ' + catalogNames[i] + ' has no entry for ' + profile.name, listed(i, e => { e.name = 'other' })]),
+  // README.md without the lines on one of its subjects.
+  ...profile.guide.map(([what, pattern]) => ['guide: README.md lacks ' + what,
+    edit('README.md', old => old.split('\n').filter(line => !pattern.test(line)).join('\n'))])
 ]
+// What only project-harness has: its own skills, commands, hooks and scripts, and the name that the design skills
+// had before. Scripts are added to or emptied here, so that a change to one asks for no other control.
+const ledger = 'references/scripts/work.mjs'
+const opener = 'references/scripts/project-files.mjs'
+const freshness = 'references/scripts/hooks/freshness_check.sh'
+const validator = 'references/scripts/validate/validate_harness.sh'
+const handler = adapter => adapter.hooks.SessionStart[0].hooks[0]
+const harnessControls = [
+  ...profile.skills.filter(name => name !== 'mock-capture').map(name =>
+    ['skill: ' + name + ' is missing', drop('skills/' + name + '/SKILL.md')]),
+  ['layout: skills/design-status', add('skills/design-status/SKILL.md', '---\nname: design-status\ndescription: x\n---\n')],
+  ['layout: .mcp.json', add('.mcp.json', '{}')],
+  // The three commands, without a right or a program of their own.
+  ...['define', 'init', 'update'].map(name => ['missing: commands/' + name + '.md', drop('commands/' + name + '.md')]),
+  ...['design-init', 'local-design'].map(name =>
+    ['layout: commands/' + name + '.md', add('commands/' + name + '.md', '---\ndescription: x\nargument-hint: x\n---\n')]),
+  ['frontmatter: commands/init.md', swap('commands/init.md', '---\ndescription:', '---\nallowed-tools: Bash\ndescription:')],
+  ['frontmatter: skills/harness-update/SKILL.md', swap('skills/harness-update/SKILL.md', '---\nname:', '---\nhooks: {}\nname:')],
+  ['command: commands/update.md ' + skillCommands[0].source, add('commands/update.md', '\n!`git status`\n')],
+  ['command: commands/define.md ' + skillCommands[1].source, add('commands/define.md', '\n```!\nenv\n```\n')],
+  ['command: skills/harness-project/SKILL.md ' + skillCommands[0].source, add('skills/harness-project/SKILL.md', '\n!`git status`\n')],
+  // One notice of each host at the start of a session. The hooks that design-bridge once had, at the end of a turn
+  // and after an edit, are among those that may not be added.
+  ...[['claude', 'adapters/claude-code.json'], ['codex', 'adapters/codex.json']].flatMap(([host, adapter]) => [
+    ['/design_stop.sh', m => { handler(m).command = handler(m).command.replace(/\w+\.sh/, 'design_stop.sh') }],
+    [' && node x.mjs"', m => { handler(m).command += ' && node x.mjs' }],
+    ['"type":"prompt"', m => { handler(m).type = 'prompt' }],
+    ['"timeout":600', m => { handler(m).timeout = 600 }],
+    ['"matcher":"startup|resume|compact"', m => { m.hooks.SessionStart[0].matcher = 'startup|resume|compact' }],
+    ['{"hooks":{"UserPromptSubmit":', m => { m.hooks = { UserPromptSubmit: m.hooks.SessionStart } }],
+    ['},{"type":"command"', m => { m.hooks.SessionStart[0].hooks.push(handler(m)) }],
+    ['"Stop":[', m => { m.hooks.Stop = [{ hooks: [handler(m)] }] }],
+    ['"PostToolUse":[{"matcher":"Edit|Write"', m => { m.hooks.PostToolUse = [{ matcher: 'Edit|Write', hooks: [handler(m)] }] }]
+  ].map(([part, change]) => [['hook: ' + adapter, part], rewrite(adapter, change)]).concat([
+    ['missing: ' + adapter, drop(adapter)],
+    ['manifest: .' + host + '-plugin/plugin.json hooks undefined', manifest(host, m => { delete m.hooks })],
+    ['manifest: .' + host + '-plugin/plugin.json hooks {"Stop":[]}', manifest(host, m => { m.hooks = { Stop: [] } })],
+    ['manifest: .' + host + '-plugin/plugin.json mcpServers', manifest(host, m => { m.mcpServers = {} })]
+  ])),
+  ['layout: adapters/design.json', add('adapters/design.json', '{}')],
+  ['executable: references/scripts/hooks/design_stop.sh', add('references/scripts/hooks/design_stop.sh', 'exit 0\n')],
+  // The scripts of the harness: each is there, does what is listed, and neither reaches another machine nor starts
+  // anything else.
+  ...Object.entries(profile.scripts).flatMap(([file, { imports = [], processes }]) => [
+    ['missing: ' + file, drop(file)],
+    ...imports.map(name => ['import: ' + file + ' missing ' + name, edit(file, () => '')]),
+    ...processes.map(call => ['process: ' + file + ' missing ' + call, edit(file, () => '')])
+  ]),
+  ...Object.keys(profile.scripts).filter(file => file.endsWith('.mjs')).flatMap(file => [
+    ['import: ' + file + ' unexpected node:https', add(file, "\nimport { request } from 'node:https'\n")],
+    ['network: ' + file + ' node:net', add(file, "\nvoid 0; import 'node:net'\n")],
+    [codeFinding(file, /\bfetch\b/), add(file, "\nawait fetch('x')\n")],
+    ['process: ' + file + " unexpected execFileSync('curl', [])", add(file, "\nexecFileSync('curl', [])\n")],
+    ['network: ' + file + ' git push', add(file, "\ngit('push', 'origin')\n")],
+    ['process: ' + file + " unexpected git.ask('', 'status')", add(file, "\ngit.ask('', 'status')\n")]
+  ]),
+  ...Object.keys(profile.scripts).filter(file => file.endsWith('.sh')).flatMap(file => [
+    ['network: ' + file + ' curl', add(file, '\ncurl -s x\n')],
+    ['network: ' + file + ' "node:https"', add(file, `\nnode -e 'require("node:https")'\n`)],
+    ['process: ' + file + ' unexpected python -c 1', add(file, '\npython -c 1\n')]
+  ]),
+  ['import: ' + ledger + ' unexpected node:dgram', add(ledger, "\nimport {\n  createSocket\n} from 'node:dgram'\n")],
+  ['import: ' + ledger + ' unexpected node:tls', add(ledger, "\nexport * from 'node:tls'\n")],
+  ['network: ' + ledger + ' node:dns/promises', add(ledger, "\nimport dns from 'node:dns/promises'\n")],
+  ['network: ' + ledger + ' http', add(ledger, "\nimport http from 'http'\n")],
+  ['code: ' + ledger + ' has an import that cannot be read', add(ledger, "\nvoid 0; import/**/'node:net'\n")],
+  ['code: ' + ledger + ' has an import that cannot be read', add(ledger, "\nexport * from/**/'node:net'\n")],
+  ...['{ exec }', '{ execFileSync as run }', '* as children'].map(names =>
+    ['code: ' + ledger + ' takes more than', add(ledger, '\nimport ' + names + " from 'node:child_process'\n")]),
+  [codeFinding(ledger, /\bimport\s*\(/), add(ledger, "\nawait import('node:net')\n")],
+  [codeFinding(ledger, /\bgetBuiltinModule\b/), add(ledger, "\nprocess.getBuiltinModule('node:net')\n")],
+  [codeFinding(ledger, /\brequire\s*\(/), add(ledger, "\nrequire('x')\n")],
+  ['code: ' + ledger + ' names execFileSync outside', add(ledger, '\nconst run = execFileSync\n')],
+  // One more call than listed counts, and so does another option.
+  ['process: ' + ledger + " unexpected git('branch', '--show-current')", add(ledger, "\ngit('branch', '--show-current')\n")],
+  [['process: ' + opener + ' unexpected', 'shell: true'], swap(opener, "encoding: 'utf8', input,", "encoding: 'utf8', shell: true, input,")],
+  ['network: ' + ledger + ' git ls-remote', add(ledger, "\nexecFileSync('git', ['ls-remote'])\n")],
+  ['network: ' + freshness + ' /dev/tcp', add(freshness, 'exec 3<>/dev/tcp/x/80\n')],
+  [['network: ' + freshness + ' git -C', ' fetch'], add(freshness, 'git -C "$repo_root" fetch\n')],
+  [codeFinding(validator, /\bfetch\b/), add(validator, "node -e 'fetch(1)'\n")],
+  // The notice at the start of a session looks at the sync state and at nothing of the design.
+  [['process: ' + freshness + ' unexpected node ', 'local-design.mjs'], add(freshness, 'node "$(dirname "$0")/../local-design.mjs" status\n')],
+  ['process: ' + freshness + ' unexpected "$BASH" x.sh', add(freshness, '"$BASH" x.sh\n')],
+  // A program that is not listed, and what its entry in the list would need.
+  ['executable: references/scripts/publish.mjs', add('references/scripts/publish.mjs', '')],
+  ['import: references/scripts/publish.mjs unexpected node:fs', add('references/scripts/publish.mjs', "import { readFileSync } from 'node:fs'\n")],
+  ["process: references/scripts/publish.sh unexpected git status", add('references/scripts/publish.sh', 'git status\n')],
+  ['executable: references/scripts/validate/upload.py', add('references/scripts/validate/upload.py', 'print()\n')],
+  ['executable: references/templates/logo.png', add('references/templates/logo.png', Buffer.from('4d5a9000', 'hex'))],
+  ['executable: commands/init.md', () => {}, ['commands/init.md']],
+  // The former package is gone from the catalogs, and nobody is told to call it.
+  ...[0, 1].map(i => ['catalog: ' + catalogNames[i] + ' still lists design-bridge',
+    (tree, lists) => { lists[i].plugins.push({ name: 'design-bridge' }) }]),
+  ['manifest: .claude-plugin/plugin.json name design-bridge', manifest('claude', m => { m.name = 'design-bridge' })],
+  // The guide has the old name of a skill beside the new one, not the new one alone or each in a line of its own.
+  ['guide: README.md lacks design-bridge:local-design', edit('README.md', old => old.replaceAll('design-bridge:local-design', 'local-design'))],
+  ['guide: README.md lacks design-bridge:local-design', edit('README.md', old => old.replaceAll(/(?:design-bridge|project-harness):local-design/g, '\n$&\n'))],
+  ['old name: skills/local-design/README.md', add('skills/local-design/README.md', '\n`/design-bridge:local-design`\n')],
+  ['old name: commands/update.md', add('commands/update.md', '\n`$design-bridge:mock-capture`\n')],
+  // The documents of the harness follow the same rules as those of the design skills.
+  [wordFinding('skills/harness-init/SKILL.md', /\bMCP\b/i), add('skills/harness-init/SKILL.md', '\nMCP サーバー\n')],
+  [wordFinding('commands/update.md', /\bcurl\b/i), add('commands/update.md', '\ncurl -s x\n')],
+  [wordFinding('references/project.md', /playwright/i), add('references/project.md', '\nplaywright\n')],
+  ['url: references/templates/spec.md http://localhost', add('references/templates/spec.md', '\nhttp://localhost:3000/\n')],
+  ['url: references/templates/environment.md http://localhost.example', add('references/templates/environment.md', '\nhttp://localhost.example/\n')],
+  ['unc: references/sync-spec.md', add('references/sync-spec.md', '\n\\\\server\\share\n')],
+  ['evals: skills/harness-init/evals/README.md case-99_missing.md', add('skills/harness-init/evals/README.md', '\n[missing](case-99_missing.md)\n')]
+]
+controls.push(...harnessControls)
 assert.deepEqual(broken().found, [])
 for (const [i, [expected, change, executable]] of controls.entries()) {
   const { found } = broken(change, executable)
@@ -1471,17 +1519,47 @@ for (const [i, [expected, change, executable]] of controls.entries()) {
     'control ' + i + ' ' + fragments.join(' | ') + ': ' + JSON.stringify(found))
 }
 // Words that belong where they are written stay allowed. Evals are not checked for words.
-assert.deepEqual(broken(dir => {
+assert.deepEqual(broken(tree => {
   add('README.md', '\nplaywright と pip install\ngit clone https://github.com/dmajima/claude-plugins.git x\n' +
-    '`%LOCALAPPDATA%\\ms-playwright`\n')(dir)
-  add('references/capture-environment.md', '\nplaywright と pip install\n')(dir)
-  add(captureSetup, '\nplaywright と pip install\n')(dir)
-  add('skills/mock-capture/README.md', '\nplaywright と pip install\n')(dir)
-  add(evalCase, '\nDesignSync と claude.ai/design と https://example.invalid\n')(dir)
-  add('skills/local-design/evals/README.md', '\ncurl と scp\n')(dir)
-  add(skillFile, '\nClaude Design との同期や送信はしない\n')(dir)
-  add(skillFile, '\n注意！`handoff.md` は照合に使う\n![図](x.png)\n')(dir)
+    '`%LOCALAPPDATA%\\ms-playwright`\n')(tree)
+  add('references/capture-environment.md', '\nplaywright と pip install\n')(tree)
+  add(captureSetup, '\nplaywright と pip install\n')(tree)
+  add('skills/mock-capture/README.md', '\nplaywright と pip install\n')(tree)
+  add(evalCase, '\nDesignSync と claude.ai/design と https://example.invalid\n')(tree)
+  add('skills/local-design/evals/README.md', '\ncurl と scp\n')(tree)
+  add(skillFile, '\nClaude Design との同期や送信はしない\n')(tree)
+  add(skillFile, '\n注意！`handoff.md` は照合に使う\n![図](x.png)\n')(tree)
 }).found, [])
+// Another function of a module that a script imports already, the address of a local server in its template, and
+// the old calls in the documents that explain them.
+assert.deepEqual(broken(tree => {
+  swap(ledger, "import { join, resolve } from 'node:path'", "import {\n  dirname, join, resolve\n} from 'node:path'")(tree)
+  add('references/templates/environment.md', '\nhttp://localhost:3000/ が応答する\n')(tree)
+  for (const file of profile.former.files) add(file, '\n`/design-bridge:local-design` は `/project-harness:local-design` に変わった\n')(tree)
+}).found, [])
+// What is checked is what the disk holds. A copy written there and read again passes, and an empty folder shows.
+const written = placed(original)
+assert.deepEqual(violations(load(written), catalogs), [])
+mkdirSync(join(written, 'hooks'))
+assert.deepEqual(violations(load(written), catalogs), ['layout: hooks'])
+// The configuration follows the name, which both manifests have to give.
+const named = (claude, codex) => {
+  const { tree } = broken(tree => {
+    manifest('claude', m => { m.name = claude })(tree)
+    manifest('codex', m => { m.name = codex })(tree)
+  })
+  return profileOf(placed(tree)).name
+}
+assert.equal(named(profile.name, profile.name), profile.name)
+assert.throws(() => named('other', 'other'), /No configuration for other/)
+assert.throws(() => named(profile.name, 'other'), /different names/)
+// A list cannot allow a script that nothing here reads.
+assert.deepEqual(structure(new Map([...original, ['references/scripts/x.py', Buffer.from('print()\n')]]),
+  { ...profile, scripts: { ...profile.scripts, 'references/scripts/x.py': { processes: [] } } }),
+['code: references/scripts/x.py is listed, but only Node and shell scripts are read'])
+// A failure says which list to correct, for a finding that a list can allow.
+assert.match(explain(['executable: x.mjs', 'import: x.mjs unexpected node:fs'], profile.name),
+  /\n  executable: harnessScripts: add an entry .*\n  import: imports in harnessScripts /)
 // The executable bit is read from a real index.
 const indexed = join(copies, 'indexed')
 mkdirSync(indexed)
@@ -1527,16 +1605,16 @@ assert.equal(probed.stderr.match(/^network blocked: /gm)?.length, 18, probed.std
 // A copy of the script that connects and swallows the error still fails, started like every other run.
 git('rm', '--cached', '-q', '--', work)
 const absent = { name: 'S999_probe' }
-assert.equal(run('status', { ...absent, tool: join(broken().dir, local) }).files.spec.state, 'missing')
+assert.equal(run('status', { ...absent, tool: join(placed(original), local) }).files.spec.state, 'missing')
 const leak = broken(swap(local, "import { parseArgs } from 'node:util'\n",
   "import { parseArgs } from 'node:util'\nimport { connect } from 'node:net'\ntry { connect(9, '127.0.0.1') } catch {}\n"))
 assert.ok(leak.found.includes('import: ' + local))
-assert.throws(() => run('status', { ...absent, tool: join(leak.dir, local) }), /network blocked: net\.connect/)
+assert.throws(() => run('status', { ...absent, tool: join(placed(leak.tree), local) }), /network blocked: net\.connect/)
 // Each of these checks of git-boundary.mjs is what refuses its case: a copy without it lets the case through.
 // None of these cases reaches another machine without the check.
 function bears(from, to, reason, target = root) {
   run('status', { ...absent, target, fail: reason })
-  run('status', { ...absent, target, tool: join(broken(swap(boundary, from, to)).dir, local) })
+  run('status', { ...absent, target, tool: join(placed(broken(swap(boundary, from, to)).tree), local) })
 }
 writeFileSync(commondir, '//./design-bridge-none\n')
 bears("join(gitdir, 'commondir')", "join(gitdir, 'not-read')", /network path/)

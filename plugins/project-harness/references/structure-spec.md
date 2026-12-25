@@ -2,7 +2,7 @@
 
 `project-harness` プラグインが対象プロジェクトに構築・維持する `.agent` フォルダ構成の単一情報源。
 `harness-init` / `harness-update` の両スキルはこの仕様に従って生成・更新を行う。
-ドキュメントの書き方・索引維持・検証の共通規則は [authoring-spec.md](authoring-spec.md)、同期の仕組みは [sync-spec.md](sync-spec.md) が保有する。
+ドキュメントの書き方・索引維持・検証の共通規則は [authoring-spec.md](authoring-spec.md)、同期の仕組みは [sync-spec.md](sync-spec.md)、画面の台帳と鮮度は [screen-spec.md](screen-spec.md) が保有する。
 
 ## 1. 目的（ハーネスエンジニアリング）
 
@@ -10,7 +10,7 @@ AI エージェントが対象プロジェクトで自律的・正確に働く�
 
 | 要素 | 役割 | 対応フォルダ |
 |------|------|-------------|
-| 地図 | プロジェクトの全体像・どこに何があるか | `project.md` / `architecture/` / `specs/` / `flows/` |
+| 地図 | プロジェクトの全体像・どこに何があるか | `project.md` / `architecture/` / `specs/` / `flows/` / `design/`（任意） |
 | 検証手段 | 変更を自己検証するコマンド・手順 | `environments/` |
 | ルール | 出力をプロジェクト標準に揃える規約 | `conventions/` |
 | 判断履歴 | 既存判断の背景・用語の統一 | `decisions/` / `glossary.md` |
@@ -51,6 +51,9 @@ AI エージェントが対象プロジェクトで自律的・正確に働く�
         ├── decisions/
         │   ├── README.md
         │   └── ADR-NNN_*.md   # 設計判断記録
+        ├── design/            # 任意（節 2.1）。画面を登録したときだけ作る
+        │   ├── README.md      # 画面一覧
+        │   └── screens.json   # 画面の台帳
         └── glossary.md        # ドメイン用語集（単一ファイル）
 ```
 
@@ -60,13 +63,14 @@ AI エージェントが対象プロジェクトで自律的・正確に働く�
 |------|------|------|
 | 必須 | `specs/` / `system-designs/` / `flows/` / `environments/` / `conventions/` / `architecture/` / `decisions/` / `glossary.md` | すべてのハーネスが持つ。`harness-update` の仕様バージョン照合（[sync-spec.md](sync-spec.md) 節 5）で不足時に補完提案の対象となる |
 | 任意 | `requirements/` | spec-first 運用（`harness-define` によるプログラム実態がない状態からの要件定義・仕様先行作成）時に生成する。**仕様バージョン照合での補完提案の対象外**（コードから逆生成できないため、code-first で構築された既存ハーネスに空フォルダを増やさない）。code-first のハーネスへ後から追加してもよい（`harness-define` で要件定義を追加する場合） |
+| 任意 | `design/` | 利用者が選んだ画面を登録したときだけ、`screens.mjs` が作る（[screen-spec.md](screen-spec.md)）。画面のない案件・登録していない案件には作らず、補完提案の対象にもしない |
 
 ## 3. 各フォルダの定義
 
 | フォルダ | 内容 | ファイル粒度 |
 |---------|------|-------------|
 | `requirements/`（任意） | 要件定義書（背景・目的・スコープ・機能要求・非機能要求・制約前提）。機能要求と `specs/` 配下の仕様設計書の対応表を持ち、要求から仕様へのトレーサビリティを保つ | 初期は `requirements.md` 1 ファイル。要求分類・サブシステム単位で分割してよい |
-| `specs/` | 画面遷移・画面構成・業務ルール・アプリ動作まで踏み込んだ仕様設計書 | 機能・画面単位で 1 ファイル |
+| `specs/` | 画面遷移・画面構成・業務ルール・アプリ動作まで踏み込んだ仕様設計書。画面を登録した場合、画面固有の記述は画面設計書に置いてリンクする | 機能・画面単位で 1 ファイル |
 | `system-designs/` | `specs/` の仕様に対応した詳細設計書。実装において詳細化すべき設計情報（クラス構成・処理フロー・データアクセス・例外方針） | 対応する spec 単位で 1 ファイル |
 | `flows/` | アプリ・サイトの画面位置とアクセス手順（URL・ナビゲーション経路・到達前提条件・権限） | 業務フロー・導線単位で 1 ファイル |
 | `environments/` | ビルド・テスト・リント・起動・デプロイのコマンドと手順、環境変数、ローカル環境構築、デバッグ方法 | 環境・用途単位（例: `local-dev.md` / `test.md` / `ci-cd.md`） |
@@ -74,6 +78,7 @@ AI エージェントが対象プロジェクトで自律的・正確に働く�
 | `architecture/` | システム構成図・モジュール依存関係・データモデル（mermaid 図解を推奨） | 視点単位（例: `overview.md` / `data-model.md`） |
 | `decisions/` | ADR（Architecture Decision Record）。採用した技術・構造の背景と理由 | 判断 1 件 = 1 ファイル（`ADR-NNN_<slug>.md`、NNN は 001 からの連番） |
 | `glossary.md` | ドメイン用語・ユビキタス言語の定義 | 単一ファイル |
+| `design/`（任意） | 画面一覧と台帳。画面ごとの項目・操作・状態は、ここではなくリポジトリの `specs/screens/` にある画面設計書を正とする | 画面一覧と台帳の 2 ファイル |
 
 ## 4. README.md 階層索引規則（段階的開示）
 
@@ -137,6 +142,7 @@ updated: <YYYY-MM-DD>
 | `**` | 0 階層以上の任意の深さにマッチする（`src/**/*.ts` は `src/a.ts` と `src/x/y/a.ts` の両方にマッチ） |
 | 末尾 `/` | ディレクトリ配下全体を指す。`src/auth/` は `src/auth/**` と等価として扱う |
 | 拡張子なしのパス | ファイル実体を指す（`src/auth/login.ts`）。ディレクトリを指す意図なら末尾 `/` を付ける |
+| 製品コードだけ | 登録した画面の設計書・モック・画像と共通雛形は書かない。画面の資料は台帳が結び、実装の裏付けにはならない（[sync-spec.md](sync-spec.md) 節 2.1・2.2） |
 | エントリ数 | 1 ドキュメントあたり **5 エントリ以内** を目安とする。超える場合は共通の親ディレクトリでまとめるか、ドキュメントの分割を検討する |
 
 粒度の指針:
@@ -206,6 +212,7 @@ spec-first 運用（実装より先に仕様を書く）のために、frontmatt
 |------|------|
 | 選択したルート入口 | 節 4.1 に従って既存の記述を保持し、共通索引への参照を追加する |
 | `docs/` 等の既存ドキュメントが存在 | 取り込み候補としてユーザに提示。取り込む場合も **元ファイルは変更しない**（コピー・要約のみ） |
+| ルートに `specs/screens/`・`mocks/`・`specs/assets/` がある | 利用者の資料として、移動・転記・分割をしない。選ばれた画面だけを登録してリンクする（[screen-spec.md](screen-spec.md) 節 7.2） |
 | `.agent/references/` が既存 | `harness-init` は再構築確認（保持マージ / 退避 / 破棄）、`harness-update` は節 9 の仕様バージョン照合で不足構成を補完する |
 
 ## 8. 大規模・モノレポ対応
@@ -232,7 +239,7 @@ references/specs/
 
 ## 9. 仕様バージョンと拡張手順
 
-`.sync-state.json` の `harness_spec_version`（[sync-spec.md](sync-spec.md) 節 1）が、そのハーネスがどの版の本仕様で構築されたかを示す。現行版は **2.0**。
+`.sync-state.json` の `harness_spec_version`（[sync-spec.md](sync-spec.md) 節 1）が、そのハーネスがどの版の本仕様で構築されたかを示す。現行版は **2.1**。検査は 2.0 と 2.1 を受け入れる。
 
 `harness_spec_version` が指すのは **本ファイル（structure-spec.md）の版のみ** である。[authoring-spec.md](authoring-spec.md) / [sync-spec.md](sync-spec.md) はプラグイン側の実行時仕様であり生成物に構造として埋め込まれないため、版を持たない。
 
@@ -240,12 +247,13 @@ references/specs/
 
 | 版 | 追加内容 |
 |----|---------|
+| 2.1 | 任意フォルダ `design/`（画面一覧と台帳。節 2.1）。画面を登録しない 2.0 のハーネスは 2.0 のままで正しい |
 | 2.0 | `.agent/project.md` と `.agent/references/` の階層別 README を正本にする。旧配置の自動移行は行わない |
 | 1.2 | frontmatter `status` フィールド（節 5.2）・`requirements/` フォルダ（節 2.1）・骨格生成順序の共通化（節 10）。**いずれも任意要素**（下記） |
 | 1.1 | アーカイブ規則・sources グロブ記法の明確化ほか |
 | 1.0 | 初版 |
 
-**任意要素**: `status` フィールドと `requirements/` フォルダは「あってもなくても正しいハーネス」として扱う任意要素であり、[sync-spec.md](sync-spec.md) 節 5 のマイナー移行における **補完提案の対象外** とする（既存の code-first ハーネスに不要なフィールド・空フォルダを増やさないため）。任意要素は spec-first 運用（`harness-define`）で利用するときに初めて生成される。
+**任意要素**: `status` フィールド・`requirements/` フォルダ・`design/` フォルダは「あってもなくても正しいハーネス」として扱う任意要素であり、[sync-spec.md](sync-spec.md) 節 5 のマイナー移行における **補完提案の対象外** とする（既存のハーネスに不要なフィールド・空フォルダを増やさないため）。`status` と `requirements/` は spec-first 運用（`harness-define`）で、`design/` は画面の登録で初めて生成される。
 
 ### 9.1 フォルダ種別を追加する場合の更新対象
 
@@ -257,6 +265,7 @@ references/specs/
 - [ ] `templates/` に雛形を追加し、`templates/CLAUDE.md` のファイル一覧へ登録
 - [ ] `templates/claude-md-references.md`（生成される索引の雛形）のフォルダ一覧
 - [ ] 本ファイル 節 9 冒頭の現行版と節 9.0（版履歴・任意要素）を繰り上げ
+- [ ] `scripts/harness.mjs` が新規に書く版と、検査で受け入れる版
 - [ ] `sync-spec.md` 節 1 の `.sync-state.json` 例示（`harness_spec_version` の値）
 - [ ] `skills/harness-init/references/procedures.md` Phase 5 の初期化 JSON 例（`harness_spec_version` の値）
 - [ ] `references/README.md`（人間向けインデックス）の構成表
@@ -266,7 +275,7 @@ references/specs/
 | 改定内容 | バージョン | 既存ハーネスへの移行 |
 |---------|-----------|-------------------|
 | 必須のフォルダ種別・frontmatter フィールドの追加 | マイナー繰り上げ（例: 1.1 → 1.2） | `harness-update` が不足構成を検出し、ユーザ承認のうえ補完する（[sync-spec.md](sync-spec.md) 節 5） |
-| **任意要素**（任意フォルダ・任意フィールド。節 9.0）の追加 | マイナー繰り上げ | **補完しない**（存在しなくても正しいハーネスのため）。`harness-update` は版数の追随のみ行う |
+| **任意要素**（任意フォルダ・任意フィールド。節 9.0）の追加 | マイナー繰り上げ | **補完しない**（存在しなくても正しいハーネスのため）。版は、その要素を導入する操作だけが上げる。2.0 → 2.1 は画面の登録の適用だけが行い、`harness-update` は版を変えない |
 | 既存フォルダ・既存フィールドの意味変更・破壊的変更 | メジャー繰り上げ（1.x → 2.0） | `harness-init` の再構築（保持マージ）で移行する。`harness-update` は移行不可である旨を報告する |
 
 ## 10. 骨格生成順序（harness-init / harness-define 共通）
@@ -275,7 +284,7 @@ references/specs/
 
 コミット済みの新規対象では、[共通手順](project.md) の `harness.mjs init --root "$ROOT" --host "$HOST"` を先にプレビューする。手順 7・8 の判断を先に済ませ、変更一式が承認範囲に入る場合のみ `--apply` で骨格を作る。以下は成果物の確認順序。既に生成されたファイルは内容を保持して補い、初期化を繰り返さない。コミット 0 件から始める `harness-define` のみ、初回コミットまで手順 6 を保留して手動で骨格を用意する。
 
-1. フォルダ作成: `references/{specs,system-designs,flows,environments,conventions,architecture,decisions}/`（必須構成。`requirements/` は spec-first 運用時のみ追加。節 2.1）
+1. フォルダ作成: `references/{specs,system-designs,flows,environments,conventions,architecture,decisions}/`（必須構成。`requirements/` は spec-first 運用時のみ追加し、`design/` は骨格に含めない。節 2.1）
 2. 葉のドキュメント生成: [templates/](templates/) の雛形から生成し、`{...}` プレースホルダを全置換する
 3. 各フォルダの `README.md` 索引生成（ファイル実体と一致させる）
 4. `references/README.md` 生成
@@ -286,8 +295,4 @@ references/specs/
    - `/.agent/.local/` が `.gitignore` に含まれるか。含まれない場合は追記を提案。`git check-ignore --no-index` で実効ルールを確認し、`git ls-files -- .agent/.local/` が空でない場合は自動修正せず停止する
 8. 選択した入口の到達性確保（節 4.1。ユーザ承認必須・非対話モードでは報告のみ）
 
-部分的に構築された対象は自動初期化せず、既存の基準と記載を保全し、不足分を報告する。基準がなければ [同期仕様](sync-spec.md) 節 1 に従う。
-
-## 11. 記載品質
-
-ドキュメントの書き方（根拠主義・秘匿値の非記載・`TODO:` の扱い・図解・粒度）と、索引維持・検証の共通規則は [authoring-spec.md](authoring-spec.md) が保有する。
+部分的に構築された対象は自動初期化せず、既存の基準と記載を保全し、不足分を報告する。基準がなければ [同期仕様](sync-spec.md) 節 1 に従う。画面の登録は、骨格と同期状態がそろい、主仕様と画面設計書ができてから行う（[screen-spec.md](screen-spec.md) 節 7.2）。

@@ -19,6 +19,11 @@
 | case-11 | 未コミット変更がある状態での初期構築 | Phase 5 同期基準の説明責任 |
 | case-12 | 検証コマンド実行の承認ゲート | Phase 4 検証コマンドの実行 |
 | case-13 | ルート CLAUDE.md 不在時の到達性確保（最小スタブ作成） | structure-spec 節 4.1 |
+| [case-14_screen_candidates.md](case-14_screen_candidates.md) | 画面と既存資料の対応候補を示し、選んだ画面だけ登録（対話） | Phase 5 画面の登録 手順 1・4 |
+| [case-15_screen_draft_from_code.md](case-15_screen_draft_from_code.md) | 設計書のない画面に、コードを根拠とする草案を提案 | Phase 5 画面の登録 手順 2 |
+| [case-16_screens_non_interactive.md](case-16_screens_non_interactive.md) | 非対話では候補を報告するだけ | Phase 5 画面の登録 末尾 + screen-spec 節 9 |
+| [case-17_no_screens_project.md](case-17_no_screens_project.md) | 画面のない案件では何も作らない | screen-spec 節 1 |
+| [case-18_register_only.md](case-18_register_only.md) | 構築済み（構成仕様 2.0）のハーネスに、既存の画面だけを登録 | Phase 1 既存ハーネス検査 + screen-spec 節 7.2・8.5 |
 
 ## 実行確認方法
 

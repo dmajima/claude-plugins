@@ -1,4 +1,5 @@
 import { checkRules, forbid, state } from './extension-toolkit.mjs'
+import { cases as design } from './design-skills.mjs'
 
 // Scope is the target project's harness. A toolkit's plugin metadata is never
 // evidence of a harness update. The checkpoint must not advance past pending work.
@@ -27,6 +28,7 @@ const validate = ['統合時の検査', /frontmatter|メタデータ|境界|担�
 const entry = ['受注入力の仕様', /order[-_ ]?entry|注文入力|受注入力/i]
 const source = ['実装と sources の対応', /sources|src\/features\/order/i]
 const cases = {
+  ...design,
   'project-harness/harness-define/02_with_materials': [
     ['資料と発言を区別して出典管理', /出典|出所|由来|典拠|根拠|引用/],
     ['議事録またはメモを取り込む', /議事録|メモ|requirements-memo|提供資料/i],

@@ -15,6 +15,9 @@
 
 set -u
 
+# 利用者の操作なしに動くので、git に外部へ接続させない（部分的な複製で足りない履歴を取りに行かない）
+export GIT_ALLOW_PROTOCOL=none GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+
 debug() {
     [ -n "${PROJECT_HARNESS_DEBUG:-}" ] && printf '[project-harness/freshness] %s\n' "$1" >&2
     return 0
@@ -53,28 +56,23 @@ git -C "$repo_root" merge-base --is-ancestor "$last_synced" HEAD 2>/dev/null || 
     exit 0
 }
 
-# 6) 乖離コミット数の取得（判定に必要なのは閾値到達の有無のみのため、
-#    走査コストを --max-count で閾値件数に固定する）
-drift=$(git -C "$repo_root" rev-list --count --max-count="$threshold" "${last_synced}..HEAD" -- . \
-    ":(exclude).agent" ":(exclude).claude/references" ":(exclude).claude/CLAUDE.md" \
-    ":(exclude)AGENTS.md" ":(exclude)CLAUDE.md" ":(exclude).gitignore" 2>/dev/null) || {
-    debug "rev-list failed"
+# 6) 製品の変更が閾値に達したかの判定（数え方と除外するパスの定義は harness.mjs の check と同じ
+#    モジュールにある。閾値に達した時点で履歴の走査を打ち切り、件数は返さない）
+answer=$(node "$(dirname "${BASH_SOURCE[0]}")/count-drift.mjs" "$repo_root" "$last_synced" "$threshold" 2>/dev/null) || {
+    debug "drift count failed"
     exit 0
 }
-case "$drift" in
-    ''|*[!0-9]*) exit 0 ;;
-esac
 
 # 7) 閾値判定（到達時のみ additionalContext を出力）
 #    出力は SessionStart フックの構造化 JSON 形式。jq へ依存しないよう printf で組み立てる。
 #    message はハードコードされた固定文へ検証済みの数値（threshold）を埋め込んだものであり、
 #    `"` と `\` を含まないため JSON エスケープは不要。文言を編集する際もこの 2 文字を入れないこと。
-if [ "$drift" -ge "$threshold" ]; then
+if [ "$answer" = reached ]; then
     debug "threshold reached: drift>=$threshold"
     message="[project-harness] .agent ハーネスの最終同期から ${threshold} コミット以上進行しています。仕様・設計ドキュメントが実装と乖離している可能性があるため、project-harness の harness-update スキルの実行を推奨します。通知頻度は .agent/references/.sync-state.json の threshold_commits で調整できます。"
     printf '{"continue":true,"suppressOutput":false,"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$message"
 else
-    debug "below threshold: drift=$drift threshold=$threshold"
+    debug "below threshold: threshold=$threshold"
 fi
 
 exit 0

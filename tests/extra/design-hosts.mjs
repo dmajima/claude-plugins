@@ -7,8 +7,9 @@ import { loadPackages } from '../native/loader.mjs'
 import { sandbox } from '../wave0/sandbox.mjs'
 
 const candidate = process.argv.includes('--candidate')
-const packages = { 'design-bridge': {
-  skill: 'local-design', markers: ['設計書とモックの引き継ぎ', 'references/scripts/local-design.mjs']
+const packages = { 'project-harness': {
+  skill: 'local-design', markers: ['設計書とモックの引き継ぎ', 'references/scripts/local-design.mjs'],
+  hooks: 1, sessionStart: true
 } }
 const hosts = {}
 for (const host of ['codex', 'claude']) {
@@ -34,7 +35,7 @@ const progress = join(root, base, 'progress.md')
 writeFileSync(progress, '# 画面確認\n- 状態　進行中\n')
 function run(host, mode, revision, ...args) {
   const { cwd, env, installed } = hosts[host]
-  const tool = join(installed['design-bridge'], 'references/scripts/local-design.mjs')
+  const tool = join(installed['project-harness'], 'references/scripts/local-design.mjs')
   return JSON.parse(execFileSync(process.execPath, [tool, mode, '--root', root, '--task', task,
     '--screen', screen, '--revision', revision, ...args], { cwd, env, encoding: 'utf8' }))
 }

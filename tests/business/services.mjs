@@ -77,78 +77,6 @@ async function github({ plugin, id, report }) {
   report('component', steps, '導入先の経路判定で、合成した機能・認証状態に対する候補、保留、再照合、再承認の要否を確認。実際の権限判定・本人確認・取得・送信は対象外。')
 }
 
-function snapshot({ dir, plugin, call, id, report }) {
-  const screen = 'S001_login'
-  const task = '20261214_01_login'
-  const work = join(dir, '.agent/.local/work', task)
-  const spec = join(dir, 'specs/screens/S001_login.md')
-  const mock = join(dir, 'mocks/S001_login.html')
-  const progress = join(work, 'progress.md')
-  put(spec, '# ログイン\n氏名は表示しない\n')
-  put(mock, '<main>never-echo ログイン</main>\n')
-  put(progress, '- 状態　進行中\n')
-  // A real .git folder, which local-design checks first; Git itself is replaced below.
-  put(join(dir, '.git/HEAD'), 'ref: refs/heads/main\n')
-  put(join(dir, '.git/config'), '[core]\n\trepositoryformatversion = 0\n')
-  for (const name of ['objects', 'refs']) mkdirSync(join(dir, '.git', name))
-  const invoke = (action, args = [], status = 0) => {
-    const r = call(process.execPath, ['--require', sibling('services-vcs.cjs'),
-      join(plugin, 'references/scripts/local-design.mjs'), action, '--root', dir, '--task', task,
-      '--screen', screen, '--revision', '1', ...args], status)
-    if (!status) return JSON.parse(r.stdout)
-    assert.equal(r.stdout, '')
-    return r.stderr.trim()
-  }
-  const initial = invoke('status')
-  assert.deepEqual(Object.values(initial.files).map(f => f.state), ['unrecorded', 'unrecorded'])
-  const plan = invoke('snapshot')
-  assert.equal(plan.preview, true)
-  assert.deepEqual(plan.hashes, { spec: hash(spec), mock: hash(mock) })
-  assert.equal(plan.progressSha256, hash(progress))
-  assert.deepEqual(readdirSync(work), ['progress.md'])
-  const confirm = ['--apply', '--expect', plan.sha256, '--expect-progress', plan.progressSha256]
-  const folder = join(work, plan.folder)
-  const savedMock = join(folder, 'mock.html.txt')
-  const savedFiles = () => readdirSync(folder).sort().map(f => [f, hash(join(folder, f))])
-  let result
-  if (id === 2) {
-    put(mock, 'never-echo プレビュー後の変更')
-    const error = invoke('snapshot', confirm, 1)
-    assert.match(error, /Source or selection changed/)
-    assert.deepEqual(readdirSync(work), ['progress.md'])
-    assert.equal(read(mock), 'never-echo プレビュー後の変更')
-    result = { error, source: hash(mock) }
-  } else {
-    const saved = invoke('snapshot', confirm)
-    assert.equal(saved.sha256, plan.sha256)
-    assert.equal(hash(savedMock), hash(mock))
-    assert.equal(hash(join(folder, 'spec.md.txt')), hash(spec))
-    assert.ok(read(join(work, saved.handoff)).includes(plan.sha256))
-    if (id === 1) {
-      put(mock, 'never-echo 変更後の画面')
-      const verification = invoke('verify', ['--expect', plan.sha256])
-      assert.equal(verification.verified, true)
-      const status = invoke('status')
-      assert.equal(status.files.mock.state, 'changed')
-      assert.equal(status.files.spec.state, 'unchanged')
-      result = { verification, status }
-    } else {
-      if (id === 3) put(savedMock, 'never-echo 別の画面')
-      const before = savedFiles()
-      const error = id === 3 ? invoke('verify', [], 1) : invoke('snapshot', confirm, 1)
-      assert.match(error, id === 3 ? /Snapshot or handoff changed/ : /already exists/)
-      assert.deepEqual(savedFiles(), before)
-      assert.equal(hash(mock), plan.hashes.mock)
-      result = { error }
-    }
-    assert.deepEqual(readdirSync(work).sort(), [plan.folder, 'progress.md'])
-    result.files = savedFiles()
-  }
-  assert.equal(hash(spec), plan.hashes.spec)
-  assert.equal(hash(progress), plan.progressSha256)
-  report('workflow', result, '設計書・モックと進捗のハッシュ、版保存と状態・衝突時の保持を検査。リポジトリの読取専用照会だけを固定応答に置換。')
-}
-
 function startHook({ dir, plugin, call, id, report }) {
   const home = join(dir, 'home')
   const project = join(dir, 'project')
@@ -737,8 +665,7 @@ export async function run({ host, installed, root, env, python, bash, cases, rec
     }
     const report = (level, observation, details) => record(file, level, observation, details)
     const ctx = { host, id, file, skill, plugin, dir, call, report, python }
-    const test = skill === 'design-bridge:local-design' && id <= 4 ? snapshot
-      : skill === 'credentials-manager:credentials-manager' && [14,15,16,25,50,51,52].includes(id) ? startHook
+    const test = skill === 'credentials-manager:credentials-manager' && [14,15,16,25,50,51,52].includes(id) ? startHook
       : skill === 'connector:github' && id >= 1 && id <= 10 ? github
       : skill === 'connector:ailead' && [1,2,3,5,6,7,8,9,10,11,12,13,14].includes(id) ? ailead
       : skill === 'connector:projectboard' && [1,2].includes(id) ? projectboard
