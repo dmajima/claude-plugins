@@ -18,8 +18,9 @@ const settings = until => ({ cwd: here, windowsHide: true, maxBuffer: 64 * 1024 
 
 export const sha256 = data => createHash('sha256').update(data).digest('hex')
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+// A name can hold a line break, and what is said about it stays one line.
 export function assert(test, message) {
-  if (!test) throw Error(message)
+  if (!test) throw Error(message.replace(/[\r\n]/g, '?'))
 }
 
 // Names and texts come from the project. What neither a person nor a terminal shows, though a model reads it, is
@@ -39,6 +40,8 @@ export function gitAt(dir, until) {
   // For the questions that git answers with its exit code.
   git.ask = (input, ...args) => spawnSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args],
     { ...settings(until), encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] })
+  // For long work between two questions, which has to be done by then as well.
+  git.inTime = () => { if (until && Date.now() > until) throw Object.assign(Error('No time is left'), { code: 'ETIMEDOUT' }) }
   return git
 }
 

@@ -7,6 +7,7 @@
 // paths. So trees are compared one level at a time, only the folders that can hold managed files are opened, and
 // the registries are read in parts.
 import { posix } from 'node:path'
+import { sha256 } from '../project-files.mjs'
 import { foldersOf, managedFolders, managedPaths, maxRegistry, parseRegistry, registryFile } from './registry.mjs'
 
 // The harness itself, with the places that earlier versions used.
@@ -63,7 +64,8 @@ function openRegistries(git, lacking) {
   const shared = new Map()
   let kept = 0
   function share(paths) {
-    const key = [...paths].join('\n')
+    // Long texts of one length all look the same to a Map until it compares them, so it gets their digest.
+    const key = sha256([...paths].join('\n'))
     if (!shared.has(key) && (kept += paths.size) <= maxKept) shared.set(key, paths)
     return shared.get(key) ?? none
   }
@@ -82,6 +84,7 @@ function openRegistries(git, lacking) {
       const data = git.feed(lines(part.map(item => item.name)), 'cat-file', '--batch')
       let at = 0
       for (const { name, size } of part) {
+        git.inTime()
         const start = data.indexOf(10, at) + 1
         try {
           known.set(name, share(managedPaths(parseRegistry(new TextDecoder('utf-8', { fatal: true }).decode(data.subarray(start, start + size))))))
@@ -130,7 +133,8 @@ const managed = ({ status, path, file }, before, after) => file &&
   (status === 'A' || before.has(path)) && (status === 'D' || after.has(path))
 
 // Which of the commits change the product. All of them already change something outside the harness. seen takes the
-// changed paths by what they belonged to at that time, and then every commit is looked at.
+// changed paths by what they belonged to at that time: those of the design, and where it asks for them those of the
+// product too, for which every commit is looked at.
 function classify(git, commits, registries, seen) {
   const parents = new Map(words(git.feed(lines(commits), 'rev-list', '--no-walk=unsorted', '--parents', '--stdin'))
     .map(line => line.split(' ')).map(([commit, ...rest]) => [commit, rest]))
@@ -141,18 +145,20 @@ function classify(git, commits, registries, seen) {
   const states = new Map(registries(names.map((_, i) => found[2 * i + 1])).map((state, i) => [names[i], state])).set(emptyTree, none)
   // Where no registry says anything, the commit counts as it always did.
   const pairs = commits.flatMap(commit => (parents.get(commit).length ? parents.get(commit) : [emptyTree])
-    .map(parent => ({ commit, parent }))).filter(({ commit, parent }) => seen || states.get(commit).size || states.get(parent).size)
+    .map(parent => ({ commit, parent }))).filter(({ commit, parent }) => seen.product || states.get(commit).size || states.get(parent).size)
   const differences = changes(git, pairs.map(({ commit, parent }) => [trees.get(parent), trees.get(commit)]))
   // A commit whose difference to one of its parents lies in the design alone brings no product change of its own. For a
   // merge that can be no difference at all. Any other commit without one is not understood, and counts.
   const design = new Set(pairs.filter(({ commit, parent }, i) => (differences[i].length || parents.get(commit).length > 1) &&
     differences[i].every(change => managed(change, states.get(parent), states.get(commit)))).map(pair => pair.commit))
-  if (seen) for (const sides of Map.groupBy(pairs.keys(), i => pairs[i].commit).values()) {
-    const [product, own] = [false, true].map(wanted => sides.map(i => new Set(differences[i]
-      .filter(change => managed(change, states.get(pairs[i].parent), states.get(pairs[i].commit)) === wanted).map(change => change.path))))
+  for (const sides of Map.groupBy(pairs.keys(), i => pairs[i].commit).values()) {
+    const paths = wanted => sides.map(i => new Set(differences[i]
+      .filter(change => managed(change, states.get(pairs[i].parent), states.get(pairs[i].commit)) === wanted).map(change => change.path)))
     // What a merge took from one side was looked at where it was made. What differs from every side came with the merge.
-    for (const path of product[0]) if (product.every(paths => paths.has(path))) seen.product.add(path)
-    if (sides.length === 1) for (const path of own[0]) seen.design.add(path)
+    if (sides.length === 1) for (const path of paths(true)[0]) seen.design.add(path)
+    if (!seen.product) continue
+    const [first, ...others] = paths(false)
+    for (const path of first) if (others.every(side => side.has(path))) seen.product.add(path)
   }
   return commits.filter(commit => !design.has(commit)).length
 }
@@ -167,15 +173,19 @@ function count(git, commits, registries, seen) {
   }
 }
 
-// A merge can take the files of a side that is older than the baseline, and Git leaves such a merge out of its walk. So
-// where no commit counts, the product at both ends decides. Everything that a registry at one of them manages is design.
-function turnedBack(git, baseline, head, registries) {
-  if (git('rev-list', '--merges', '--max-count=1', baseline + '..' + head) === '') return false
+// What differs outside the harness between the two ends, by what it belongs to. A merge can take the files of a side that
+// is older than the baseline, and Git leaves such a merge out of its walk. So a file that no commit of the walk changed
+// is design where a registry at one of the ends manages it.
+function between(git, baseline, head, registries, seen) {
   const ends = registries(objects(git, [baseline, head].map(commit => commit + ':' + posix.dirname(registryFile))))
-  try {
-    const [found] = changes(git, [[baseline, head].map(commit => git('rev-parse', '--verify', commit + '^{tree}'))])
-    return found.some(({ path, file }) => !file || !ends.some(paths => paths.has(path)))
-  } catch (error) {
+  const [found] = changes(git, [[baseline, head].map(commit => git('rev-parse', '--verify', commit + '^{tree}'))])
+  return found.map(({ path, file }) => ({ path, design: file && !seen.product?.has(path) && (seen.design.has(path) || ends.some(paths => paths.has(path))) }))
+}
+
+// Where no commit counts, the product can still have been taken back by a merge.
+function turnedBack(git, baseline, head, registries, seen) {
+  if (git('rev-list', '--merges', '--max-count=1', baseline + '..' + head) === '') return false
+  try { return between(git, baseline, head, registries, seen).some(({ design }) => !design) } catch (error) {
     if (error.code !== 'ENOBUFS') throw error
     return true
   }
@@ -190,24 +200,24 @@ export function countProduct(git, baseline, head, lacking = new Set()) {
   // Without one, Git counts by itself, and no commit has to be looked at.
   if (!registered(git, range, head)) return Number(git('rev-list', '--count', range, ...pathspec))
   const commits = words(git('rev-list', range, ...pathspec))
-  const registries = openRegistries(git, lacking)
+  const registries = openRegistries(git, lacking), seen = { design: new Set() }
   let found = 0
-  for (let i = 0; i < commits.length; i += batch) found += count(git, commits.slice(i, i + batch), registries)
-  return found || Number(turnedBack(git, baseline, head, registries))
+  for (let i = 0; i < commits.length; i += batch) found += count(git, commits.slice(i, i + batch), registries, seen)
+  return found || Number(turnedBack(git, baseline, head, registries, seen))
 }
 
 // Whether the count reaches the threshold. The walk stops there.
 export function reaches(git, baseline, head, threshold) {
   const range = baseline + '..' + head
-  const registries = openRegistries(git, new Set())
+  const registries = openRegistries(git, new Set()), seen = { design: new Set() }
   // Where nothing was found, the check still finds one change in a merge that took the product back.
-  const last = () => threshold === 1 && registered(git, range, head) && turnedBack(git, baseline, head, registries)
+  const last = () => threshold === 1 && registered(git, range, head) && turnedBack(git, baseline, head, registries, seen)
   // The classification only takes commits away, so most sessions end here.
   if (Number(git('rev-list', '--count', '--max-count=' + threshold, range, ...pathspec)) < threshold) return last()
   let found = 0
   for (let skip = 0, size = Math.min(Math.max(threshold, 50), batch); ; skip += size, size = Math.min(size * 4, batch)) {
     const commits = words(git('rev-list', '--max-count=' + size, '--skip=' + skip, range, ...pathspec))
-    if (commits.length) found += count(git, commits, registries)
+    if (commits.length) found += count(git, commits, registries, seen)
     if (found >= threshold) return true
     if (commits.length < size) return last()
   }
@@ -230,16 +240,17 @@ function checkSize(git, trees) {
 
 const inHarness = path => harness.some(entry => path === entry || path.startsWith(entry + '/'))
 // The whole difference between two commits, sorted by what it belongs to. A file belongs to the design when it only
-// changed while its screen was registered, so the list holds what the count is about.
+// changed while its screen was registered, so the list holds what the count is about. The count and the list decide alike.
 export function splitChanges(git, baseline, head, lacking = new Set()) {
   const seen = { product: new Set(), design: new Set() }
   const range = baseline + '..' + head
-  let latest = none
+  let latest = none, design = none
   checkSize(git, [baseline, head].map(commit => git('rev-parse', '--verify', commit + '^{tree}')))
   if (registered(git, range, head)) {
     const commits = words(git('rev-list', range, ...pathspec))
     const registries = openRegistries(git, lacking)
-    for (let i = 0; i < commits.length; i += batch) count(git, commits.slice(i, i + batch), registries, seen);
+    for (let i = 0; i < commits.length; i += batch) count(git, commits.slice(i, i + batch), registries, seen)
+    design = new Set(between(git, baseline, head, registries, seen).filter(item => item.design).map(item => item.path));
     [latest] = registries(objects(git, [head + ':' + posix.dirname(registryFile)]))
   }
   const list = renames => git.feed('', 'diff-tree', '-r', '-z', renames, '--ignore-submodules=none', '--name-status', baseline, head)
@@ -247,7 +258,7 @@ export function splitChanges(git, baseline, head, lacking = new Set()) {
   // A renamed file that was edited as well is only known by its contents, which a partial clone may lack.
   try { output = list('-M') } catch { output = list('-M100%') }
   output = output.toString('utf8').split('\0')
-  const kind = path => inHarness(path) ? 'harness' : seen.design.has(path) && !seen.product.has(path) ? 'design' : 'product'
+  const kind = path => inHarness(path) ? 'harness' : design.has(path) ? 'design' : 'product'
   const result = { product: [], design: [], harness: [] }
   for (let i = 0; i + 1 < output.length; i++) {
     const status = output[i][0]

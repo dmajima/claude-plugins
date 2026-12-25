@@ -106,7 +106,7 @@ const harnessScripts = {
     processes: [`git.ask('', 'merge-base', '--is-ancestor', baseline, head)`]
   },
   'references/scripts/screens/drift.mjs': {
-    imports: ['./registry.mjs', 'node:path'],
+    imports: ['./registry.mjs', 'node:path', '../project-files.mjs'],
     processes: [
       `git('rev-list', '--count', '--max-count=' + threshold, range, ...pathspec)`,
       `git('rev-list', '--max-count=' + size, '--skip=' + skip, range, ...pathspec)`,
@@ -123,7 +123,8 @@ const harnessScripts = {
       `git.feed('', 'diff-tree', '-r', '-z', renames, '--ignore-submodules=none', '--name-status', baseline, head)`,
       `git('rev-parse', '--verify', commit + '^{tree}')`,
       `git('rev-list', '--merges', '--max-count=1', baseline + '..' + head)`,
-      `git('rev-parse', '--verify', commit + '^{tree}')`
+      `git('rev-parse', '--verify', commit + '^{tree}')`,
+      'git.inTime()'
     ]
   },
   'references/scripts/screens/inspect.mjs': {

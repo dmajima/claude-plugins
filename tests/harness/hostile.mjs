@@ -247,7 +247,7 @@ async function light({ root, base }, tools) {
     import { countProduct, reaches } from ${JSON.stringify(pathToFileURL(join(tools, 'references/scripts/screens/drift.mjs')).href)}
     const [root, base] = process.argv.slice(1)
     let most = 0
-    const git = gitAt(root), counted = Object.assign((...args) => git(...args), { ask: git.ask, feed: (...args) => {
+    const git = gitAt(root), counted = Object.assign((...args) => git(...args), git, { feed: (...args) => {
       const answer = git.feed(...args)
       most = Math.max(most, answer.length)
       return answer
@@ -283,6 +283,45 @@ function sparing({ root, base }, tools) {
   assert.deepEqual([run.status, run.stdout.trim()], [0, '0 true'], run.stderr.slice(-400))
 }
 
+// Many versions whose lists are long and differ only at their end, on one branch in length as well and on the other not.
+// Neither may take much longer than the other.
+function alike() {
+  const project = withScreens(create(home, '似た台帳'))
+  const base = project.commit('screens')
+  const data = text => 'data ' + Buffer.byteLength(text) + '\n' + text + '\n'
+  const stream = [], long = 'x'.repeat(70)
+  const registry = last => JSON.stringify({ version: 1, screens: [S1, ...Array.from({ length: 150 }, (_, i) => 'S' + i + long), last].map(id => ({ id, spec: 'specs/login-screen.md', mock: null, capture: null })) })
+  for (const [branch, name] of [['long', i => 'R' + i], ['short', i => 'R' + 'y'.repeat(i % 60) + i]]) {
+    for (let i = 1000; i < 3000; i++) stream.push('commit refs/heads/' + branch + '\ncommitter Sample <sample@example.invalid> ' + (1800000000 + i) + ' +0000\n' + data('c') +
+      (i > 1000 ? '' : 'from ' + base + '\n') + 'M 100644 inline ' + files.registry + '\n' + data(registry(name(i))) + 'M 100644 inline ' + mock(S1) + '\n' + data('edit ' + i))
+  }
+  const made = spawnSync('git', ['-C', project.root, 'fast-import', '--quiet', '--force'], { ...project.options, input: stream.join('') })
+  assert.equal(made.status, 0, made.stderr)
+  return { root: project.root, base }
+}
+async function even({ root, base }, tools) {
+  const { gitAt, countProduct } = { ...await import(pathToFileURL(join(tools, 'references/scripts/project-files.mjs')).href), ...await import(pathToFileURL(join(tools, 'references/scripts/screens/drift.mjs')).href) }
+  const time = (branch, until) => {
+    const from = performance.now()
+    let found
+    try { found = countProduct(gitAt(root, until), base, branch) } catch (error) { found = error.code }
+    return [found, performance.now() - from]
+  }
+  const [[one, short], [two, long]] = [time('short'), time('long')]
+  // The first commit brings the registry and a mock that was there before it.
+  assert.deepEqual([one, two], [1, 1])
+  assert.ok(long < 3 * short + 1000, Math.round(long) + ' ms, and ' + Math.round(short) + ' ms where the lengths differ')
+}
+// Whatever takes long between two questions to Git ends in time as well.
+async function inTime({ root, base }, tools) {
+  const { gitAt, countProduct } = { ...await import(pathToFileURL(join(tools, 'references/scripts/project-files.mjs')).href), ...await import(pathToFileURL(join(tools, 'references/scripts/screens/drift.mjs')).href) }
+  const from = performance.now()
+  assert.throws(() => countProduct(gitAt(root, Date.now() + 3000), base, 'long'), error => error.code === 'ETIMEDOUT')
+  assert.ok(performance.now() - from < 5000, 'it went on for ' + Math.round(performance.now() - from) + ' ms')
+}
+// Each version takes a hundredth of a second here.
+const slow = ['screens/drift.mjs', 'const key = sha256(', 'for (const at = performance.now(); performance.now() - at < 10;);\n    const key = sha256(']
+
 // --- The end of a count that nobody waits for any more ------------------------------------------------------------
 async function late({ origin }, tools) {
   const { gitAt } = await import(pathToFileURL(join(tools, 'references/scripts/project-files.mjs')).href)
@@ -309,7 +348,7 @@ function untouched(root, tools) {
   assert.doesNotMatch(stderr, /Git check failed/)
 }
 // What a terminal does not show, but a model reads, is spelled out in every answer. The value stays the same.
-const unseen = ['a\u009bb', 'a\u202eb', 'a\u2028b', 'a\u200bb', 'a\u{e0049}\u{e007f}b', 'a\u3164b']
+const unseen = ['a\u009bb', 'a\u202eb', 'a\u2028b', 'a\u200bb', 'a\u{e0049}\u{e007f}b', 'a\u3164b', ...(win ? [] : ['a\nb'])]
 function spelled() {
   const project = withScreens(create(home, '見えない文字'))
   project.apply(['register', ...both])
@@ -336,8 +375,21 @@ function visible(root, tools) {
   project.put(odd, 'x')
   try {
     const refused = ask(project, 'harness.mjs', ['check', '--host', 'both'])
-    assert.deepEqual([refused.status, /Unindexed document: a\?b/.test(refused.stderr), raw.test(refused.stderr.trimEnd().replaceAll('\n', ''))], [1, true, false], refused.stderr)
+    assert.deepEqual([refused.status, /Unindexed document: a\?b/.test(refused.stderr), raw.test(refused.stderr.trimEnd())], [1, true, false], refused.stderr)
   } finally { project.remove(odd) }
+}
+// validate_harness.sh works without them on bytes, and has to know the same ones. What a control of ASCII is, it finds
+// out in another way.
+async function sameUnseen(tools) {
+  const { visible } = await import(pathToFileURL(join(tools, 'references/scripts/project-files.mjs')).href)
+  const all = Array.from({ length: 0x110000 - 0x20 }, (_, i) => i + 0x20).filter(code => ![0x3f, 0x7f].includes(code) && (code < 0xd800 || code > 0xdfff))
+  const lines = []
+  while (all.length) lines.push(String.fromCodePoint(...all.splice(0, 1000)))
+  const { status, stdout, stderr } = spawnSync(bash, ['--noprofile', '--norc', '-c', 'eval "$(grep "^unseen" "$1")"; LC_ALL=C sed "$unseen"', '-', forward(join(tools, 'references/scripts/validate/validate_harness.sh'))],
+    { input: lines.join('\n') + '\n', encoding: 'utf8', maxBuffer: 2 ** 26, windowsHide: true, timeout: 4 * patience })
+  assert.equal(status, 0, stderr)
+  const differ = stdout.trimEnd().split('\n').flatMap((line, i) => line === visible(lines[i]).replaceAll('?', '') ? [] : [lines[i].codePointAt(0).toString(16)])
+  assert.deepEqual(differ, [], 'not the same characters from these on')
 }
 
 const started = performance.now()
@@ -364,11 +416,15 @@ try {
   await timed('registries of 70 MiB together, and one byte too many', () => light(weight, plugin))
   const crowd = many()
   await timed('two thousand screens in each of many registries', () => sparing(crowd, plugin))
+  const twins = alike()
+  await timed('two thousand long lists that differ at their end', () => even(twins, plugin))
+  await timed('work between two questions ends in time', () => inTime(twins, changedPlugin(home, 'slow', [slow])))
   await timed('no answer in time: a notice stays silent', () => late(clones, plugin))
   const program = win ? placed() : undefined
   if (win) await timed('a git.exe of the project', () => untouched(program, plugin))
   const names = spelled()
   await timed('characters that nobody sees', () => visible(names, plugin))
+  if (bash) await timed('the same characters for the validation', () => sameUnseen(plugin))
   const drift = 'screens/drift.mjs', project = 'project-files.mjs'
   const cases = [
     [tools => trapped(snare, tools), [project, "{ GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }", '{}']],
@@ -386,8 +442,12 @@ try {
     [tools => light(weight, tools), ['screens/registry.mjs', 'maxRegistry = 4 * 1024 * 1024', 'maxRegistry = 5 * 1024 * 1024']],
     [tools => late(clones, tools), [project, 'timeout: Math.max(1, until - Date.now()), ', '']],
     [tools => sparing(crowd, tools), [drift, '(kept += paths.size) <= maxKept', 'true']],
+    [tools => even(twins, tools), [drift, "sha256([...paths].join('\\n'))", "[...paths].join('\\n')"]],
+    [tools => inTime(twins, tools), slow, [drift, '        git.inTime()\n', '']],
     [tools => ending(large, tools), hasty, ['harness.mjs', "assert(error.code !== 'ETIMEDOUT', ", 'assert(true, ']],
     [tools => visible(names, tools), ['harness.mjs', 'console.error(visible(error.message))', 'console.error(error.message)']],
+    ...(win ? [] : [[tools => visible(names, tools), [project, "throw Error(message.replace(/[\\r\\n]/g, '?'))", 'throw Error(message)']]]),
+    ...(bash ? [[sameUnseen, ['validate/validate_harness.sh', 's/\\xe3\\x85\\xa4//g', 's/\\xe3\\x85\\xa5//g']]] : []),
     ...(win ? [[tools => untouched(program, tools), [project, "process.env.NoDefaultCurrentDirectoryInExePath = '1'\n", ''], [project, 'cwd: here, windowsHide: true, maxBuffer', 'windowsHide: true, maxBuffer'],
       ['work.mjs', 'const root = resolve(', 'process.chdir(args.root)\n  const root = resolve(']]] : []),
     [tools => visible(names, tools), [project, 'JSON.stringify(value).replace(unseen, ', "JSON.stringify(value).replace(/(?!)/g, "]]

@@ -8,7 +8,7 @@ import { cpSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { sandbox } from '../wave0/sandbox.mjs'
-import { both, changedPlugin, create, files, forward, html, open, plugin, withScreens } from './lib.mjs'
+import { both, changedPlugin, create, files, forward, html, open, page, plugin, withScreens } from './lib.mjs'
 
 const bash = process.argv[2]
 assert.ok(bash || !process.env.CI, 'CI has to pass the path of bash')
@@ -147,7 +147,7 @@ async function expectCounts({ project, baseline, marks }, tools, wanted) {
 }
 
 // Git with a limit on what it answers at once.
-const inParts = (git, most) => Object.assign((...args) => git(...args), { ask: git.ask, feed: (input, ...args) => {
+const inParts = (git, most) => Object.assign((...args) => git(...args), git, { feed: (input, ...args) => {
   if (args[0] === 'diff-tree' && input.trim().split('\n').length > most) throw Object.assign(Error('too long'), { code: 'ENOBUFS' })
   return git.feed(input, ...args)
 } })
@@ -275,6 +275,20 @@ async function lateBranch(tools = plugin) {
   assert.equal(countProduct(at, baseline, 'HEAD'), 2)
   for (const asked of [at, inParts(at, 3)]) {
     assert.deepEqual(splitChanges(asked, baseline, 'HEAD'), { product: [{ status: 'A', path: 'src/side.txt' }], design: [{ status: 'M', path: mock(S1) }], harness: [] })
+  }
+  // What came before a registration in the range stays the product's, also where Git answers in parts.
+  const id = 'S003_menu'
+  project.put(doc(id), page(id))
+  project.put(mock(id), html(id))
+  project.commit('more documents that nobody registered yet')
+  project.apply(['register', '--screen', id + '=specs/login-screen.md'])
+  for (const text of ['one', 'two', 'three']) {
+    project.commit(text)
+    project.put(mock(id), html(id, text))
+  }
+  project.commit('a mock alone')
+  for (const asked of [at, inParts(at, 6)]) {
+    assert.deepEqual(splitChanges(asked, baseline, 'HEAD').product, [...[mock(id), doc(id)].map(path => ({ status: 'A', path, registered: true })), { status: 'A', path: 'src/side.txt' }])
   }
 }
 
@@ -430,6 +444,59 @@ async function turnedBack(tools = plugin) {
     project.commit('a mock alone')
     assert.deepEqual([countProduct(at, baseline, 'HEAD'), reaches(at, baseline, 'HEAD', 1)], [0, false])
   }
+  // A merge that takes back mocks alone changes nothing of the product, and the list says the same.
+  const project = withScreens(create(home, '戻ったモック ' + Math.random().toString(36).slice(2)))
+  const { git } = project, at = gitAt(project.root)
+  project.apply(['register', ...both])
+  const old = project.commit('screens')
+  project.put(mock(S1), html(S1, 'new side'))
+  const baseline = project.commit('a mock alone')
+  git('checkout', '-q', '-B', 'main', old)
+  project.put(mock(S2), html(S2, 'old side'))
+  project.commit('another mock alone')
+  git('merge', '-q', '-s', 'ours', '--no-edit', baseline)
+  assert.deepEqual([countProduct(at, baseline, 'HEAD'), splitChanges(at, baseline, 'HEAD')], [0, { product: [], design: [S1, S2].map(id => ({ status: 'M', path: mock(id) })), harness: [] }])
+  // A link in the place of a mock is not one, whoever brought it back.
+  git('checkout', '-q', '-f', '-B', 'main', old)
+  const blob = git('rev-parse', 'HEAD:' + mock(S1))
+  const [linked, file] = ['120000', '100644'].map(mode => {
+    git('update-index', '--cacheinfo', mode + ',' + blob + ',' + mock(S1))
+    git('commit', '-q', '-m', mode)
+    return git('rev-parse', 'HEAD')
+  })
+  git('checkout', '-q', '-f', '-B', 'main', linked)
+  project.put(mock(S2), html(S2, 'the side of the link'))
+  git('commit', '-q', '-m', 'another mock alone', '--', mock(S2))
+  git('merge', '-q', '-s', 'ours', '--no-edit', file)
+  assert.deepEqual([countProduct(at, file, 'HEAD'), reaches(at, file, 'HEAD', 1), splitChanges(at, file, 'HEAD').product.map(item => item.path)], [1, true, [mock(S1)]])
+}
+
+// The documents of a screen that was only registered for a while: neither end knows it, but the commits do. A merge
+// makes no difference to that.
+async function forAWhile(tools = plugin) {
+  const { countProduct, gitAt, reaches, splitChanges } = await load(tools)
+  const project = withScreens(create(home, 'しばらくの画面 ' + Math.random().toString(36).slice(2)))
+  const { git } = project, at = gitAt(project.root), id = 'S003_menu'
+  project.apply(['register', ...both])
+  const baseline = project.commit('screens')
+  project.put(doc(id), page(id))
+  project.put(mock(id), html(id))
+  project.apply(['register', '--screen', id + '=specs/login-screen.md'])
+  project.commit('another screen')
+  project.apply(['unregister', '--screen', id])
+  project.commit('without it')
+  const expected = [0, false, [], [doc(id), mock(id)].sort()]
+  const answer = () => {
+    const { product, design } = splitChanges(at, baseline, 'HEAD')
+    return [countProduct(at, baseline, 'HEAD'), reaches(at, baseline, 'HEAD', 1), product, design.map(item => item.path).filter(path => path.includes(id)).sort()]
+  }
+  assert.deepEqual(answer(), expected)
+  git('checkout', '-q', '-b', 'side')
+  project.put(mock(S1), html(S1, 'side'))
+  project.commit('a mock alone')
+  git('checkout', '-q', 'main')
+  git('merge', '-q', '--no-ff', '--no-edit', 'side')
+  assert.deepEqual(answer(), expected, 'after a merge')
 }
 
 // A long history of mocks: exact, and the notice stops as soon as it knows. Made with fast-import.
@@ -458,7 +525,7 @@ async function longHistory(commits = 6000) {
       looked += answer ? answer.split('\n').length : 0
     }
     return answer
-  }, { feed: git.feed, ask: git.ask })
+  }, git)
   const timed = run => {
     const at = performance.now()
     const value = run()
@@ -486,9 +553,9 @@ async function longHistory(commits = 6000) {
 }
 
 const weakened = [
-  ['a registered mock alone', 'screens/drift.mjs', '.filter(({ commit, parent }) => seen || states.get(commit).size || states.get(parent).size)', '.filter(() => false)'],
-  ['the list of changes', 'screens/drift.mjs', 'seen.design.has(path) && !seen.product.has(path)', 'seen.design.has(path)'],
-  ['the list of changes', 'screens/drift.mjs', '({ commit, parent }) => seen || states', '({ commit, parent }) => states'],
+  ['a registered mock alone', 'screens/drift.mjs', '.filter(({ commit, parent }) => seen.product || states.get(commit).size || states.get(parent).size)', '.filter(() => false)'],
+  ['the list of changes', 'screens/drift.mjs', '!seen.product?.has(path) && (', '('],
+  ['the list of changes', 'screens/drift.mjs', '({ commit, parent }) => seen.product || states', '({ commit, parent }) => states'],
   ['a mock together with the product', 'screens/drift.mjs', 'differences[i].every(', 'differences[i].some('],
   ['a mock that is not registered', 'screens/registry.mjs', 'for (const path of Object.values(pathsOf(id))) paths.add(path)\n  return paths', "for (const path of Object.values(pathsOf(id))) paths.add(path)\n  const own = paths.has.bind(paths)\n  paths.has = path => own(path) || path.startsWith('mocks/')\n  return paths"],
   ['a screen registered and added at once', 'screens/drift.mjs', "(status === 'A' || before.has(path))", 'before.has(path)'],
@@ -512,13 +579,15 @@ const weakened = [
   ['an unrelated history of screens alone', 'screens/drift.mjs', '(parents.get(commit).length ? parents.get(commit) : [emptyTree])', 'parents.get(commit)'],
   ['the list of changes', 'screens/drift.mjs', 'every(name => latest.has(name))', 'every(() => false)'],
   ['the list of changes', 'screens/drift.mjs', 'every(name => latest.has(name))', 'every(() => true)'],
-  ['late branch', 'screens/drift.mjs', 'for (const path of product[0]) if (product.every(paths => paths.has(path)))', 'for (const path of product.flatMap(paths => [...paths]))'],
+  ['late branch', 'screens/drift.mjs', 'for (const path of first) if (others.every(side => side.has(path)))', 'for (const path of [first, ...others].flatMap(side => [...side]))'],
   ['merged again', 'screens/drift.mjs', '(differences[i].length || parents.get(commit).length > 1) &&', 'differences[i].length &&'],
-  ['broken merge', 'screens/drift.mjs', 'if (product.every(paths => paths.has(path))) seen.product.add(path)', 'if (sides.length === 1) seen.product.add(path)'],
-  ['late branch', 'screens/drift.mjs', 'commits.slice(0, half), registries, seen) + count(git, commits.slice(half), registries, seen)', 'commits.slice(0, half), registries) + count(git, commits.slice(half), registries)'],
-  ['turned back', 'screens/drift.mjs', 'return found || Number(turnedBack(git, baseline, head, registries))', 'return found'],
+  ['broken merge', 'screens/drift.mjs', 'if (others.every(side => side.has(path))) seen.product.add(path)', 'if (!others.length) seen.product.add(path)'],
+  ['late branch', 'screens/drift.mjs', 'commits.slice(0, half), registries, seen) + count(git, commits.slice(half), registries, seen)', 'commits.slice(0, half), registries, nobody) + count(git, commits.slice(half), registries, nobody)'.replaceAll('nobody', '{ design: new Set(), product: new Set() }')],
+  ['turned back', 'screens/drift.mjs', 'return found || Number(turnedBack(git, baseline, head, registries, seen))', 'return found'],
   ['turned back', 'screens/drift.mjs', 'const last = () => threshold === 1 &&', 'const last = () => false &&'],
-  ['turned back', 'screens/drift.mjs', '!file || !ends.some(paths => paths.has(path))', 'true'],
+  ['turned back', 'screens/drift.mjs', '|| ends.some(paths => paths.has(path))', ''],
+  ['turned back', 'screens/drift.mjs', 'design: file && ', 'design: '],
+  ['for a while', 'screens/drift.mjs', '(seen.design.has(path) || ends', '(ends'],
   ...(bash ? [['a failing count', 'hooks/freshness_check.sh', 'debug "drift count failed"\n    exit 0', 'debug "drift count failed"\n    exit 1']] : [])
 ]
 
@@ -539,13 +608,14 @@ try {
   await timed('a merge that takes the product back', () => turnedBack())
   await timed('a branch from before the registration, and the list of changes', () => lateBranch())
   await timed('a branch that takes the product twice', () => mergedAgain())
+  await timed('a screen that was registered for a while', () => forAWhile())
   await timed('a merge with a broken registry', () => brokenMerge())
   await timed('the whole difference by what it belongs to', () => expectSplit(built))
   await timed('acceptance 03: the check and both notices agree' + (bash ? '' : ' (notices skipped: pass the path of bash)'), notices)
   if (bash) await timed('a count that fails stops no session', failingCount)
   await timed('a long history of mocks', () => longHistory())
   await timed('weakened copies are noticed', async () => {
-    const apart = { 'turned back': turnedBack, 'late branch': lateBranch, 'merged again': mergedAgain, 'broken merge': brokenMerge, 'a failing count': failingCount, 'in parts': tools => expectParts(built, tools), 'came and went': cameAndWent, 'the list of changes': tools => expectSplit(built, tools) }
+    const apart = { 'turned back': turnedBack, 'for a while': forAWhile, 'late branch': lateBranch, 'merged again': mergedAgain, 'broken merge': brokenMerge, 'a failing count': failingCount, 'in parts': tools => expectParts(built, tools), 'came and went': cameAndWent, 'the list of changes': tools => expectSplit(built, tools) }
     for (const [i, [step, file, from, to]] of weakened.entries()) {
       assert.ok(Object.hasOwn(apart, step) || built.marks.some(item => item.name === step), step)
       const tools = changedPlugin(home, 'weak-' + i, [[file, from, to]])

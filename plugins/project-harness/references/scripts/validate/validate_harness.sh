@@ -41,8 +41,14 @@ refs_root="$harness_root/references"
 violations=0
 # report はメッセージ中の制御文字（改行・ESC 等）を除去し 1024 バイトで打ち切る。
 # ファイル名・frontmatter 値は未信頼入力であり、無加工で転記するとレポートへの偽装行注入経路になるため。
-# 端末に見えない文字（C1 制御文字・ゼロ幅・書字方向・タグ文字など）も除く。見えないまま読み手のモデルに渡るため。
-unseen=$'s/\xc2[\x80-\x9f\xad]//g;s/\xe2\x80[\x8b-\x8f\xa8-\xae]//g;s/\xe2\x81[\xa0-\xaf]//g;s/\xef\xbb\xbf//g;s/\xf3\xa0[\x80-\x87][\x80-\xbf]//g'
+# 端末に見えない文字（C1 制御文字・ゼロ幅・書字方向・異体字セレクタ・タグ文字など）も除く。見えないまま読み手のモデルに渡るため。
+# 範囲は project-files.mjs の visible と同じで、UTF-8 のバイト列で書く（一致は tests/harness/hostile.mjs が確かめる）。
+unseen=$'s/\xc2[\x80-\x9f\xad]//g;s/\xcd\x8f//g;s/\xd8[\x80-\x85\x9c]//g;s/\xdb\x9d//g;s/\xdc\x8f//g'
+unseen+=$';s/\xe0\xa2[\x90\x91]//g;s/\xe0\xa3\xa2//g;s/\xe1\x85[\x9f\xa0]//g;s/\xe1\x9e[\xb4\xb5]//g;s/\xe1\xa0[\x8b-\x8f]//g'
+unseen+=$';s/\xe2\x80[\x8b-\x8f\xa8-\xae]//g;s/\xe2\x81[\xa0-\xaf]//g;s/\xe3\x85\xa4//g'
+unseen+=$';s/\xef\xb8[\x80-\x8f]//g;s/\xef\xbb\xbf//g;s/\xef\xbe\xa0//g;s/\xef\xbf[\xb0-\xbb]//g'
+unseen+=$';s/\xf0\x91\x82\xbd//g;s/\xf0\x91\x83\x8d//g;s/\xf0\x93\x90[\xb0-\xbf]//g;s/\xf0\x9b\xb2[\xa0-\xa3]//g'
+unseen+=$';s/\xf0\x9d\x85[\xb3-\xba]//g;s/\xf3\xa0[\x80-\xbf][\x80-\xbf]//g'
 report() { printf '%s' "$1" | LC_ALL=C tr -d '\000-\037\177' | LC_ALL=C sed "$unseen" | cut -b -1024; printf '\n'; }
 fail() { report "  NG  $1"; violations=$((violations + 1)); }
 pass() { report "  OK  $1"; }

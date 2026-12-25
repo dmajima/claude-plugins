@@ -76,6 +76,7 @@
 | `.agent/project.md`・`.agent/references/` 配下 | 生成・更新の対象。ただし `references/design/` の台帳と画面一覧の表、目印で囲んだ管理欄は `screens.mjs` だけが書く |
 | 選ばれた画面の設計書 `specs/screens/<画面ID>.md` | `harness-init`・`harness-define` で、利用者が対象と差分を確認した範囲だけを新規作成・編集する。通常のコード同期では直さない |
 | `mocks/`・`specs/assets/` | `harness-*` のスキルは書かない。依頼されたときに、下の表のスキルだけが書く |
+| `.agent/.local/plugins/project-harness/` | `screens.mjs` が、適用中のロックだけを置く。終わると消す |
 | 選択したルート入口・`.gitignore` | ユーザ承認を得た場合のみ変更する（[structure-spec.md](structure-spec.md) 節 4.1 / [sync-spec.md](sync-spec.md) 節 6） |
 | 対象プロジェクトのソースコード・既存ドキュメント | **変更しない**（読み取りのみ。取り込みはコピー・要約） |
 | 上記以外のパス | 書き込まない |
