@@ -87,10 +87,22 @@ test('a value is hidden when a function gets it, when it goes on below, and when
 
 test('names in a list, other fields and other options are no value, and which name it is may stand in brackets', () => {
   leaves([['a.md', 'ログインは `checkAccount`、`issueSessionTicket` の順に呼ぶ。'], ['a.md', 'Log in with `email`, `username` or `phone`'], ['a.md', 'ログインは `LoginController` / `AuthenticationService` が担当する'], ['a.js', "document.getElementById('@P@').setAttribute('aria-invalid', 'true')"], ['a.js', "const hidden = ['--@P@', '--username', '--host']"],
-    ['a.sh', 'aws ssm put-parameter --name /shop/region --value ap-northeast-1 --type String'], ['a.md', 'Take it from the Secret `shop-db` of the cluster'], ['a.log', '{"message":"@T@ issued","userId":"u-8f3a91c2","requestId":"3f2a9c1e-7b4d-4e8a-9c0f-5d6e7f8a9b0c"}']], {})
+    ['a.sh', 'aws ssm put-parameter --name /shop/region --value ap-northeast-1 --type String'], ['a.md', 'Take it from the Secret `shop-db` of the cluster'], ['web.config', '<assembly name="System.IdentityModel.Tokens.Jwt" publicKeyToken="31bf3856ad364e35" culture="neutral" />'], ['a.log', "Could not load file or assembly 'System.IdentityModel.Tokens.Jwt, Version=5.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35'"], ['a.log', '{"message":"@T@ issued","userId":"u-8f3a91c2","requestId":"3f2a9c1e-7b4d-4e8a-9c0f-5d6e7f8a9b0c"}']], {})
   assert.equal(mask(fill('{"message":"@T@ issued","requestId":"req-8f3a91c2","@T@":"@V@"}', V), { path: 'a.log', people: true }), fill('{"message":"@T@ issued","requestId":"req-8f3a91c2","@T@":"****"}'))
   hides([['a.md', '| 項目 | 値 |\n|---|---|\n| パスワード（本番） | @V@ |'], ['a.csv', 'ID,氏名,パスワード（初期）\n1,bob,@V@'], ['a.yml', 'WEBHOOK_@S@: https://chat.example.com/hooks/@V@@V@', 'WEBHOOK_@S@: @V@'], ['A.java', 'driver.findElement(By.id("@P@")).sendKeys("@V@");'], ['a.tsx', "await user.type(screen.getByLabelText('Password'), '@V@')"], ['a.rb', "fill_in '@P@', with: '@V@'"], ['a.sh', 'tool --@P@ \\\n  @V@ --verbose'], ['a.java', '.accessTokenSecret("@V@")']].map(([path, text, left]) => [path, text, ...(left ? [left] : [])]))
+  // A name that may stand for the secret itself frees nothing.
+  hides([['a.log', '{"message":"@P@ changed","new":"@V@"}'], ['a.log', '{"message":"@P@ changed","to":"@V@","userId":"7"}'], ['a.log', '{"msg":"@T@ issued","jwt":"@V@"}'], ['a.log', '{"msg":"@T@ issued","id":"@V@"}'], ['a.md', 'The @P@ is as follows: "@V@"'], ['a.md', "API @T@, valid until May: '@V@'"], ['a.ts', "check(@P@, { expected: '@V@' })"], ['a.py', 'reset_@P@(user, {"new": "@V@"})'], ['a.log', "sql: select @T@ from t -- found: '@V@'"]], { made: true })
+  leaves([['a.log', '{"msg":"@T@ issued","traceId":"8f3a91c27b4d4e8a","order_id":"o-7b4d4e8a","version":"build-7c9f1ab2","commitSha":"8f3a91c27b4d4e8a"}'], ['a.log', '@T@ refresh failed trace_id=8f3a91c27b4d4e8a']], {})
   assert.equal(secrecy('(' + P + ')'), 3); assert.equal(secrecy('（パスワード）'), 0); assert.equal(secrecy('Password (staging)'), 3)
+})
+
+test('words that point at the value hide what stands behind them, or alone on the next line', () => {
+  const both = ['a.md', 'a.txt', 'inputs/mail.eml']
+  hides(both.flatMap(path => ['パスワードは次のとおり: @V@', 'パスワードは以下です。\n@V@', '新しいパスワードはこちらです → @V@', 'パスワード（検証用）は以下のとおりです。\n\n    @V@\n\n以上', 'パスワードは下記\n```\n@V@\n```', 'The @P@ is as follows:\n\n> @V@', 'The @P@ for staging is below.\n- `@V@`'].map(text => [path, text])))
+  hides(both.flatMap(path => ['トークンは次の値: `@V@`', 'API キーは次のものを使う。`@V@`', 'パスワードには @V@ を設定', 'パスワードについては @V@ を使ってください', 'パスワード（初期値は @V@）', 'New @P@ → @V@', 'Please use @V@ as the new @P@', 'Password:\n\n@V@', 'Enter this @P@ below:\n@V@'].map(text => [path, text])), { made: true })
+  leaves(['パスワードは以下の条件を満たすこと。\n\n- 8 文字以上', 'トークンの取得方法は以下のとおり。\n\n`getToken()`', 'パスワードの設定は以下のとおり。\nhttps://example.com/docs/password', 'トークンは以下のとおり。\n\nAuthorization', 'Enter your password here.\n\nContinue', 'Password:\n\nLogin', 'The password is as follows:\n\nstring', 'パスワードには SHA-256 を使用する', 'パスワードについては bcrypt を使う', 'トークンとして JWT を使う', 'トークン → refreshToken()', 'トークンについては RFC6750 を参照', 'Use bcrypt as the password hash', 'token → user'].flatMap(text => both.map(path => [path, text])))
+  // Only what stands alone there is the value.
+  const next = mask(fill('パスワードは以下です。\n\n次の行に続く @V@ を見る\n', V), { path: 'a.md' }); assert.ok(next.includes(V))
 })
 
 test('tickets, memos and what a program prints hide a value behind every kind of label', () => {
