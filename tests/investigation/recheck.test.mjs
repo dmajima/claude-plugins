@@ -22,60 +22,59 @@ function rewrite(t, change) {
   const next = t.ledger(); change(next); writeFileSync(join(t.dir, 'investigation.json'), JSON.stringify({ ...next, seal: sum(JSON.stringify({ ...next, seal: undefined })) }, null, 2) + '\n')
 }
 
-test('a log that goes on, and a setting that another entry takes over, change nothing in what was quoted', async () => {
-  const yml = (shop, more = '') => `services:\n  shop:\n    image: registry.example/shipping:${shop}\n    restart: always\n${more}`, root = project({ 'compose.yml': yml('1.4') }); put(root, 'compose.yml', yml('1.5')); const sha = commit(root, 'raise it'), t = await open(root), log = 'start\norder 12 failed\nend\n'; put(t.dir, 'inputs/a.log', log)
-  await t.add({ title: 't', request: 'r', questions: [q], evidence: [{ id: 'E1', kind: 'log', path: 'inputs/a.log', lines: 2, expect: 'order', fact: 'f', origin: 'ops' }, { id: 'E2', kind: 'commit', commit: sha, path: 'compose.yml', expect: 'shipping:1.5', fact: 'f' }] }); const look = async () => (await t.do('recheck')).split('\n').filter(row => /^E\d/.test(row))
-  assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (log, ops)']); put(t.dir, 'inputs/a.log', log + 'start again\n'); assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (the quoted lines are the same, and something else in the file changed)']); put(t.dir, 'inputs/a.log', 'boot\nload\n' + log); assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (the quoted lines are the same and stand at 4 now, because something else in the file changed)'])
-  await t.add({ evidence: [{ id: 'E3', kind: 'log', path: 'inputs/a.log', lines: '3-4', expect: 'order', fact: 'f', origin: 'ops' }] }); put(t.dir, 'inputs/a.log', 'boot\n' + log); assert.equal((await look()).at(-1), 'E3 as taken: inputs/a.log:3-4 (the quoted lines are the same and stand at 2-3 now, because something else in the file changed)')
-  // Two lines that read the same tell nobody which of them was meant.
-  put(t.dir, 'inputs/a.log', 'boot\nload\n' + log + log); assert.deepEqual(await look(), ['E1 changed: inputs/a.log:2', 'E3 as taken: inputs/a.log:3-4 (the quoted lines are the same, and something else in the file changed)']); put(t.dir, 'inputs/a.log', log.replace('12', '13')); assert.equal((await look())[0], 'E1 changed: inputs/a.log:2'); put(t.dir, 'inputs/a.log', 'boot\nload\n' + log)
-  // The words that the commit took away stand below another name now. Below their own name they would take the change back.
-  put(root, 'compose.yml', yml('1.5', '  legacy:\n    image: registry.example/shipping:1.4\n    restart: always\n')); assert.ok(!(await look()).some(row => row.startsWith('E2'))); put(root, 'compose.yml', yml('1.4')); assert.match((await look())[1], /^E2 changed: compose\.yml/)
-})
-
-test('a report names the quotations that changed, and no draft tells an outsider the old state', async () => {
-  const code = more => `function fee(total) {\n${more}  if (total >= limit) return 0\n  return 550\n}\n`, root = project({ 'src/fee.js': code(''), 'limit.conf': 'limit = 8000\n', 'other.conf': 'color = red\n', 'rank.conf': 'rank = gold\n', 'area.conf': 'area = all\n' }), t = await open(root), draft = () => t.do('report', '--for', 'external'), stops = pattern => t.refuse(pattern, 'report', '--for', 'external')
-  await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'When is it free?', plain: 'From 8,000 yen on', answer: 'C1', checks: [{ id: 'K1', text: 'the rank', by: ['C2'] }, { id: 'K2', text: 'the shop' }] }, { id: 'Q2', type: 'explain', text: 'And abroad?', checks: [{ id: 'K1', text: 'the fee', by: ['C4'] }] }], gaps: [{ id: 'G1', q: 'Q1', text: 'the screen', needs: 'ask', effect: 'The screen may hold another value' }, { id: 'G2', q: 'Q1', text: 'the area', needs: 'look', by: ['C3'] }],
-    claims: [{ id: 'C1', q: 'Q1', text: 'It is free from 8000 on', supports: ['E1', 'E2'] }, { id: 'C2', q: 'Q1', text: 'Every rank pays', supports: ['E4'] }, { id: 'C3', q: 'Q1', text: 'It is so everywhere', supports: ['E5'] }, { id: 'C4', q: 'Q2', text: 'It is red there', supports: ['E3'] }],
-    evidence: [{ id: 'E1', path: 'src/fee.js', lines: 2, expect: 'limit', fact: 'f' }, { id: 'E2', path: 'limit.conf', lines: 1, expect: '8000', fact: 'f' }, { id: 'E3', path: 'other.conf', lines: 1, expect: 'color', fact: 'f' }, { id: 'E4', path: 'rank.conf', lines: 1, expect: 'gold', fact: 'f' }, { id: 'E5', path: 'area.conf', lines: 1, expect: 'area', fact: 'f' }] })
-  assert.match(await draft(), /^draft /m); assert.doesNotMatch(await t.do('report'), /^E\d /m)
-  // Nothing in the answer rests on the color. Another question does, but it has no answer yet, so the draft does not speak of it.
-  put(root, 'other.conf', 'color = blue\n'); assert.match(await draft(), /^E3 changed: other\.conf:1$/m); assert.match(await t.do('report'), /^E3 changed: other\.conf:1$/m)
-  put(root, 'limit.conf', 'limit = 9000\n'); await stops(/so the draft would tell the old state\. Quote these places again, write the answer anew, and make the draft again:\nE2 changed: limit\.conf:1$/m); assert.match(await t.do('report'), /^E2 changed: limit\.conf:1\nE3 changed: other\.conf:1$/m)
-  put(root, 'limit.conf', 'limit = 8000\n'); put(root, 'src/fee.js', code('  if (closed) return 990\n')); await stops(/^E1 around: src\/fee\.js:2 -> src\/fee\.js:3 \(/m); assert.match(await t.do('report'), /^E1 around: /m)
-  // What the answer does not cite can turn it over as well: a point that was checked, and one that was closed later.
-  put(root, 'src/fee.js', code('')); put(root, 'rank.conf', 'rank = none\n'); await stops(/^E4 changed: rank\.conf:1$/m); put(root, 'rank.conf', 'rank = gold\n'); put(root, 'area.conf', 'area = Tokyo\n'); await stops(/^E5 changed: area\.conf:1$/m); put(root, 'area.conf', 'area = all\n')
-  // A line that only went to another place says the same.
-  put(root, 'src/fee.js', '// 1\n// 2\n' + code('')); assert.match(await draft(), /^draft /m)
-})
-
-test('an objection that was answered may change, but not what answered it', async () => {
-  const root = project({ 'limit.conf': 'limit = 8000\n', 'legacy.conf': 'limit = 5000\n', 'load.js': "load('limit.conf')\n" }), t = await open(root), at = (id, path, expect) => ({ id, path, lines: 1, expect, fact: 'f' })
-  await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'When is it free?', plain: 'From 8,000 yen on', answer: 'C1' }], gaps: [{ id: 'G1', q: 'Q1', text: 'the screen', needs: 'ask', effect: 'The screen may hold another value' }], evidence: [at('E1', 'limit.conf', '8000'), at('E2', 'legacy.conf', '5000'), at('E3', 'load.js', 'load')], claims: [{ id: 'C1', q: 'Q1', text: 'It is free from 8000 on', supports: ['E1'], against: ['E2'], settled: [{ against: 'E2', by: ['E3'], why: 'nobody loads it' }] }] })
-  put(root, 'legacy.conf', '# see limit.conf\n'); assert.match(await t.do('report', '--for', 'external'), /^draft .+\nE2 changed: legacy\.conf:1$/m)
-  put(root, 'load.js', "load('legacy.conf')\n"); await t.refuse(/so the draft would tell the old state\..+\nE3 changed: load\.js:1$/m, 'report', '--for', 'external')
-})
-
-test('what was quoted before it was committed may be told to outsiders once it is', async () => {
-  const root = project({ 'limit.conf': 'limit = 5000\n' }); put(root, 'limit.conf', 'limit = 8000\n'); const t = await open(root), stops = () => t.refuse(/^Q1 rests on lines that are not committed: E1\. The reader has another version\./m, 'report', '--for', 'external')
-  await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'When is it free?', plain: 'From 8,000 yen on', answer: 'C1' }], gaps: [{ id: 'G1', q: 'Q1', text: 'the screen', needs: 'ask', effect: 'The screen may hold another value' }], claims: [{ id: 'C1', q: 'Q1', text: 'It is free from 8000 on', supports: ['E1'] }], evidence: [{ id: 'E1', path: 'limit.conf', lines: 1, expect: '8000', fact: 'f' }] })
-  await stops(); commit(root, 'raise it'); assert.match(await t.do('report', '--for', 'external'), /^draft /m)
-  // Somebody works on that file again. The quoted line is the same, and what the reader has is not what lies here.
-  put(root, 'limit.conf', 'limit = 8000\nmode = test\n'); await stops()
-})
-
-test('a setting that a commit took away is back wherever it stands under its own names', async () => {
-  const json = rows => `{\n  "shop": {\n${rows.map(row => '    ' + row).join(',\n')}\n  }\n}\n`, all = ['"limit": 5000', '"rank": "gold"', '"area": "all"'], ini = (a, b) => `[shop]\nrank = gold\n${a}[test]\narea = all\n${b}`, limit = 'limit = 5000\n'
-  const list = (a, b) => `{\n  "jobs": [\n${[a, b].map((uses, i) => `    {\n      "id": "j${i}"${uses ? ',\n      "limit": 1' : ''}\n    }`).join(',\n')}\n  ]\n}\n`
-  for (const [path, was, without, more] of [['l.json', list(true, false), list(false, false), [[list(false, true), true], [list(true, false), false], [list(true, true), false]]], ['a.json', json(all), json(all.slice(1)), [[json([...all.slice(1), all[0]]), false], [json([all[1], all[0], all[2]]), false], [json(all), false], [json([...all.slice(1), '"limit": 8000']), true]]], ['b.json', json([...all.slice(1), all[0]]), json(all.slice(1)), [[json(all), false]]], ['c.json', '[\n  "shop-a.example.com",\n  "limit-b.example.com"\n]\n', '[\n  "shop-a.example.com"\n]\n', [['[\n  "limit-b.example.com",\n  "shop-a.example.com"\n]\n', false]]], ['d.json', '{\n  "use": [\n    "a",\n    "limit"\n  ]\n}\n', '{\n  "use": [\n    "a"\n  ]\n}\n', [['{\n  "use": [\n    "limit",\n    "a"\n  ]\n}\n', false], ['{\n  "use": [\n    "a"\n  ],\n  "not": [\n    "limit"\n  ]\n}\n', true]]],
-    ['a.ini', ini(limit, ''), ini('', ''), [[ini(limit, ''), false], [ini('', limit), true], [ini(limit, limit), false]]], ['a.properties', 'a=1\n' + limit + 'b=2\n', 'a=1\nb=2\n', [['a=1\nb=2\n' + limit, false], ['a=1\nb=2\nc=3\n', true]]]]) {
-    const root = project({ [path]: was }); put(root, path, without); const sha = commit(root, 'take it away'), t = await open(root); await t.add({ title: 't', request: 'r', questions: [q], evidence: [{ id: 'E1', kind: 'commit', commit: sha, path, expect: 'limit', fact: 'f' }] })
-    // The same setting in another entry says nothing about the one that lost it.
-    for (const [now, stands] of more) { put(root, path, now); assert.equal(!/^E1 changed: .+ \(the change is no longer in the file\)$/m.test(await t.do('recheck')), stands, `${path}\n${now}`) }
-  }
-})
-
 describe('recheck', { concurrency: 8 }, () => {
+  test('a log that goes on, and a setting that another entry takes over, change nothing in what was quoted', async () => {
+    const yml = (shop, more = '') => `services:\n  shop:\n    image: registry.example/shipping:${shop}\n    restart: always\n${more}`, root = project({ 'compose.yml': yml('1.4') }); put(root, 'compose.yml', yml('1.5')); const sha = commit(root, 'raise it'), t = await open(root), log = 'start\norder 12 failed\nend\n'; put(t.dir, 'inputs/a.log', log)
+    await t.add({ title: 't', request: 'r', questions: [q], evidence: [{ id: 'E1', kind: 'log', path: 'inputs/a.log', lines: 2, expect: 'order', fact: 'f', origin: 'ops' }, { id: 'E2', kind: 'commit', commit: sha, path: 'compose.yml', expect: 'shipping:1.5', fact: 'f' }] }); const look = async () => (await t.do('recheck')).split('\n').filter(row => /^E\d/.test(row))
+    assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (log, ops)']); put(t.dir, 'inputs/a.log', log + 'start again\n'); assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (the quoted lines are the same, and something else in the file changed)']); put(t.dir, 'inputs/a.log', 'boot\nload\n' + log); assert.deepEqual(await look(), ['E1 as taken: inputs/a.log:2 (the quoted lines are the same and stand at 4 now, because something else in the file changed)'])
+    await t.add({ evidence: [{ id: 'E3', kind: 'log', path: 'inputs/a.log', lines: '3-4', expect: 'order', fact: 'f', origin: 'ops' }] }); put(t.dir, 'inputs/a.log', 'boot\n' + log); assert.equal((await look()).at(-1), 'E3 as taken: inputs/a.log:3-4 (the quoted lines are the same and stand at 2-3 now, because something else in the file changed)')
+    // Two lines that read the same tell nobody which of them was meant.
+    put(t.dir, 'inputs/a.log', 'boot\nload\n' + log + log); assert.deepEqual(await look(), ['E1 changed: inputs/a.log:2', 'E3 as taken: inputs/a.log:3-4 (the quoted lines are the same, and something else in the file changed)']); put(t.dir, 'inputs/a.log', log.replace('12', '13')); assert.equal((await look())[0], 'E1 changed: inputs/a.log:2'); put(t.dir, 'inputs/a.log', 'boot\nload\n' + log)
+    // The words that the commit took away stand below another name now. Below their own name they would take the change back.
+    put(root, 'compose.yml', yml('1.5', '  legacy:\n    image: registry.example/shipping:1.4\n    restart: always\n')); assert.ok(!(await look()).some(row => row.startsWith('E2'))); put(root, 'compose.yml', yml('1.4')); assert.match((await look())[1], /^E2 changed: compose\.yml/)
+  })
+
+  test('a report names the quotations that changed, and no draft tells an outsider the old state', async () => {
+    const code = more => `function fee(total) {\n${more}  if (total >= limit) return 0\n  return 550\n}\n`, root = project({ 'src/fee.js': code(''), 'limit.conf': 'limit = 8000\n', 'other.conf': 'color = red\n', 'rank.conf': 'rank = gold\n', 'area.conf': 'area = all\n' }), t = await open(root), draft = () => t.do('report', '--for', 'external'), stops = pattern => t.refuse(pattern, 'report', '--for', 'external')
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'When is it free?', plain: 'From 8,000 yen on', answer: 'C1', checks: [{ id: 'K1', text: 'the rank', by: ['C2'] }, { id: 'K2', text: 'the shop' }] }, { id: 'Q2', type: 'explain', text: 'And abroad?', checks: [{ id: 'K1', text: 'the fee', by: ['C4'] }] }], gaps: [{ id: 'G1', q: 'Q1', text: 'the screen', needs: 'ask', effect: 'The screen may hold another value' }, { id: 'G2', q: 'Q1', text: 'the area', needs: 'look', by: ['C3'] }],
+      claims: [{ id: 'C1', q: 'Q1', text: 'It is free from 8000 on', supports: ['E1', 'E2'] }, { id: 'C2', q: 'Q1', text: 'Every rank pays', supports: ['E4'] }, { id: 'C3', q: 'Q1', text: 'It is so everywhere', supports: ['E5'] }, { id: 'C4', q: 'Q2', text: 'It is red there', supports: ['E3'] }],
+      evidence: [{ id: 'E1', path: 'src/fee.js', lines: 2, expect: 'limit', fact: 'f' }, { id: 'E2', path: 'limit.conf', lines: 1, expect: '8000', fact: 'f' }, { id: 'E3', path: 'other.conf', lines: 1, expect: 'color', fact: 'f' }, { id: 'E4', path: 'rank.conf', lines: 1, expect: 'gold', fact: 'f' }, { id: 'E5', path: 'area.conf', lines: 1, expect: 'area', fact: 'f' }] })
+    assert.match(await draft(), /^draft /m); assert.doesNotMatch(await t.do('report'), /^E\d /m)
+    // Nothing in the answer rests on the color. Another question does, but it has no answer yet, so the draft does not speak of it.
+    put(root, 'other.conf', 'color = blue\n'); assert.match(await draft(), /^E3 changed: other\.conf:1$/m); assert.match(await t.do('report'), /^E3 changed: other\.conf:1$/m)
+    put(root, 'limit.conf', 'limit = 9000\n'); await stops(/so the draft would tell the old state\. Quote these places again, write the answer anew, and make the draft again:\nE2 changed: limit\.conf:1$/m); assert.match(await t.do('report'), /^E2 changed: limit\.conf:1\nE3 changed: other\.conf:1$/m)
+    put(root, 'limit.conf', 'limit = 8000\n'); put(root, 'src/fee.js', code('  if (closed) return 990\n')); await stops(/^E1 around: src\/fee\.js:2 -> src\/fee\.js:3 \(/m); assert.match(await t.do('report'), /^E1 around: /m)
+    // What the answer does not cite can turn it over as well: a point that was checked, and one that was closed later.
+    put(root, 'src/fee.js', code('')); put(root, 'rank.conf', 'rank = none\n'); await stops(/^E4 changed: rank\.conf:1$/m); put(root, 'rank.conf', 'rank = gold\n'); put(root, 'area.conf', 'area = Tokyo\n'); await stops(/^E5 changed: area\.conf:1$/m); put(root, 'area.conf', 'area = all\n')
+    // A line that only went to another place says the same.
+    put(root, 'src/fee.js', '// 1\n// 2\n' + code('')); assert.match(await draft(), /^draft /m)
+  })
+
+  test('an objection that was answered may change, but not what answered it', async () => {
+    const root = project({ 'limit.conf': 'limit = 8000\n', 'legacy.conf': 'limit = 5000\n', 'load.js': "load('limit.conf')\n" }), t = await open(root), at = (id, path, expect) => ({ id, path, lines: 1, expect, fact: 'f' })
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'When is it free?', plain: 'From 8,000 yen on', answer: 'C1' }], gaps: [{ id: 'G1', q: 'Q1', text: 'the screen', needs: 'ask', effect: 'The screen may hold another value' }], evidence: [at('E1', 'limit.conf', '8000'), at('E2', 'legacy.conf', '5000'), at('E3', 'load.js', 'load')], claims: [{ id: 'C1', q: 'Q1', text: 'It is free from 8000 on', supports: ['E1'], against: ['E2'], settled: [{ against: 'E2', by: ['E3'], why: 'nobody loads it' }] }] })
+    put(root, 'legacy.conf', '# see limit.conf\n'); assert.match(await t.do('report', '--for', 'external'), /^draft .+\nE2 changed: legacy\.conf:1$/m)
+    put(root, 'load.js', "load('legacy.conf')\n"); await t.refuse(/so the draft would tell the old state\..+\nE3 changed: load\.js:1$/m, 'report', '--for', 'external')
+  })
+
+  test('what was quoted before it was committed may be told to outsiders once it is', async () => {
+    const root = project({ 'limit.conf': 'limit = 5000\n' }); put(root, 'limit.conf', 'limit = 8000\n'); const t = await open(root), stops = () => t.refuse(/^Q1 rests on lines that are not committed: E1\. The reader has another version\./m, 'report', '--for', 'external')
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'When is it free?', plain: 'From 8,000 yen on', answer: 'C1' }], gaps: [{ id: 'G1', q: 'Q1', text: 'the screen', needs: 'ask', effect: 'The screen may hold another value' }], claims: [{ id: 'C1', q: 'Q1', text: 'It is free from 8000 on', supports: ['E1'] }], evidence: [{ id: 'E1', path: 'limit.conf', lines: 1, expect: '8000', fact: 'f' }] })
+    await stops(); commit(root, 'raise it'); assert.match(await t.do('report', '--for', 'external'), /^draft /m)
+    // Somebody works on that file again. The quoted line is the same, and what the reader has is not what lies here.
+    put(root, 'limit.conf', 'limit = 8000\nmode = test\n'); await stops()
+  })
+
+  test('a setting that a commit took away is back wherever it stands under its own names', async () => {
+    const json = rows => `{\n  "shop": {\n${rows.map(row => '    ' + row).join(',\n')}\n  }\n}\n`, all = ['"limit": 5000', '"rank": "gold"', '"area": "all"'], ini = (a, b) => `[shop]\nrank = gold\n${a}[test]\narea = all\n${b}`, limit = 'limit = 5000\n'
+    const list = (a, b) => `{\n  "jobs": [\n${[a, b].map((uses, i) => `    {\n      "id": "j${i}"${uses ? ',\n      "limit": 1' : ''}\n    }`).join(',\n')}\n  ]\n}\n`
+    for (const [path, was, without, more] of [['l.json', list(true, false), list(false, false), [[list(false, true), true], [list(true, false), false], [list(true, true), false]]], ['a.json', json(all), json(all.slice(1)), [[json([...all.slice(1), all[0]]), false], [json([all[1], all[0], all[2]]), false], [json(all), false], [json([...all.slice(1), '"limit": 8000']), true]]], ['b.json', json([...all.slice(1), all[0]]), json(all.slice(1)), [[json(all), false]]], ['c.json', '[\n  "shop-a.example.com",\n  "limit-b.example.com"\n]\n', '[\n  "shop-a.example.com"\n]\n', [['[\n  "limit-b.example.com",\n  "shop-a.example.com"\n]\n', false]]], ['d.json', '{\n  "use": [\n    "a",\n    "limit"\n  ]\n}\n', '{\n  "use": [\n    "a"\n  ]\n}\n', [['{\n  "use": [\n    "limit",\n    "a"\n  ]\n}\n', false], ['{\n  "use": [\n    "a"\n  ],\n  "not": [\n    "limit"\n  ]\n}\n', true]]],
+      ['a.ini', ini(limit, ''), ini('', ''), [[ini(limit, ''), false], [ini('', limit), true], [ini(limit, limit), false]]], ['a.properties', 'a=1\n' + limit + 'b=2\n', 'a=1\nb=2\n', [['a=1\nb=2\n' + limit, false], ['a=1\nb=2\nc=3\n', true]]]]) {
+      const root = project({ [path]: was }); put(root, path, without); const sha = commit(root, 'take it away'), t = await open(root); await t.add({ title: 't', request: 'r', questions: [q], evidence: [{ id: 'E1', kind: 'commit', commit: sha, path, expect: 'limit', fact: 'f' }] })
+      // The same setting in another entry says nothing about the one that lost it.
+      for (const [now, stands] of more) { put(root, path, now); assert.equal(!/^E1 changed: .+ \(the change is no longer in the file\)$/m.test(await t.do('recheck')), stands, `${path}\n${now}`) }
+    }
+  })
   test('a changed answer to an objection, a changed cell and new hits all call for another look', async () => {
     const root = project({ 'a.cs': 'counter line\n', 'b.cs': 'answer line\n', 'c.cs': 'cell line\n' })
     const t = await open(root)
