@@ -6,7 +6,7 @@ import { digest, hideValues, isEnvFile } from './files.mjs'
 import { HIDDEN, mask } from './mask.mjs'
 
 // Which lines count is a decision of this file. When it changes, this number grows, and digests of the old kind are not compared any more.
-export const READING = 32
+export const READING = 33
 const stamp = READING + ':'
 export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(stamp))
 
@@ -54,8 +54,8 @@ const naming = new Set(['name', 'id', 'key', 'code', 'title', 'label', 'path', '
 // In a file of settings an element is also known by what it speaks of: <PackageReference Include="…">, <bean class="…">
 const speaking = new Set(['include', 'update', 'remove', 'ref', 'for', 'class', 'src', 'type'])
 const isName = text => { const [, field, tag] = /^(?:-\s+)?["']?([\w.:-]+)["']?\s*(?::|=>?)\s*[^\s=]|^<([\w.:-]+)>\s*[^\s<]/.exec(text) ?? []; return isNaming(field ?? tag ?? '') }
-// On a page a caption stands before what it names. A field is also known by what it is bound to.
-const caption = /^<(?:label|dt|legend|summary|th|caption|figcaption|strong|b|h[1-6])\b|^<%=?\s*\w+\.label\b|^@Html\.(?:Label|DisplayName)/i, isBound = name => /(?:^|[-:])(?:model|for)$|^htmlFor$/i.test(name)
+// On a page a caption stands on a line of its own before what it names. A <label> that goes on over several lines names what is in it. A field is also known by what it is bound to.
+const caption = /^<(?:label|dt|legend|summary|th|caption|figcaption|strong|b|h[1-6])\b[^<>]*(?:\/>|>.*\S)|^<%=?\s*\w+\.label\b|^@Html\.(?:Label|DisplayName)/i, isBound = name => /(?:^|[-:])(?:model|for)$|^htmlFor$/i.test(name)
 // .Property(o => o.Note)  and on the next line  .HasMaxLength(20): the earlier step says what the later one speaks of.
 const step = /^\??\.[\w$]+(?:<[^()]*>)?\(.*(?:["'`]|=>\s*\w+\.\w+\s*[,)])/
 // Of a head only the name that it gives: a function without its parameters, a class without what it extends, a test with what it is called, a heading without its number. A head may be a whole program in one line, and its name stands at its beginning.
@@ -395,10 +395,10 @@ function outline(lines, path) {
     }
     return found
   }
-  // The entries of the lists around a line, from the nearest to the outermost: a step of a job, a record of data. `isDirect` tells which of their lines stand in no smaller part.
+  // The entries of the lists around a line, from the nearest to the outermost: a step of a job, a record of data. A "[" behind a comma or another bracket begins one, and below a key it opens the list. `isDirect` tells which of their lines stand in no smaller part.
   function entriesOf(at) {
     const found = []
-    for (let i = at, level = Infinity; i >= 0 && level > 0; i--) if (depth[i] < level && (i === at || solid(i))) { level = depth[i]; if (/^(?:\s*-(?:\s|$)|\s+(?:@?\{|\[|\(|array\()\s*$)/.test(lines[i]) || isBetween(i) || /\[\s*\{$/.test(bare[i].trim())) found.push(entryAt(i)) }
+    for (let i = at, level = Infinity; i >= 0 && level > 0; i--) if (depth[i] < level && (i === at || solid(i))) { level = depth[i]; if (/^(?:\s*-(?:\s|$)|\s+@?\{\s*$)/.test(lines[i]) || (/^\s+(?:\[|\(|array\()\s*$/.test(lines[i]) && /[[(,]$/.test(bare[written(i - 1)]?.trim())) || isBetween(i) || /\[\s*\{$/.test(bare[i].trim())) found.push(entryAt(i)) }
     // "- delete" is no entry that could tell where the line stands. The one around it does.
     return found.filter(({ from, body }) => from !== at || body.length > 1)
   }
@@ -628,11 +628,9 @@ function outline(lines, path) {
       inEntries(entriesOf(at))
       if (/^ya?ml$/.test(kind)) documents()[at].forEach(say)
     } else {
-      const heads = chainOf(at), nodes = isTagged ? [begin(at), ...heads.map(head => head.from)] : [], captions = nodes.map(captionOf).filter(i => i >= 0)
+      const heads = chainOf(at), nodes = isTagged ? [begin(at), ...heads.map(head => head.from)] : [], captions = [...nodes.map(captionOf).filter(i => i >= 0), ...nodes.slice(1).filter(from => /^<label\b/i.test(plain[from])).flatMap(from => entryAt(from).body.filter(i => !/^[<{@]/.test(plain[i])))]
       let isTwin = false
       names(captions)
-      // <label> with its words in it
-      for (const from of nodes.slice(1)) if (/^<label\b/i.test(plain[from])) names(entryAt(from).body.filter(i => !/^[<{@]/.test(plain[i])))
       const literal = literalsOf(heads, begin(at)), holds = head => literal.has(head) || isCall(head) || /[[{(,]\s*\{$/.test(textOf(head)), outer = heads.find(head => !holds(head)), own = []
       for (const head of heads) {
         const text = textOf(head), isTag = /^<[\w:.-]/.test(text), name = isTag ? nameOfTag(head.from) : ''
@@ -761,7 +759,7 @@ function outline(lines, path) {
       const rows = gatesAround(at).flat().map(i => squeeze(code()[i]))
       for (const head of chainOf(at)) {
         // The first field of an entry stands above the others only because it comes first.
-        rows.push(settings.has(kind) && /^-\s+["']?[\w.-]+["']?\s*:\s*\S/.test(plain[head.from]) && !identity.test(plain[head.from]) ? '-' : (papers.has(kind) ? unnumbered(textOf(head)) : textOf(head)).replace(/[\s{(:]+$/, ''))
+        rows.push(settings.has(kind) && /^-\s+["']?[\w.-]+["']?\s*:\s*\S/.test(plain[head.from]) && !identity.test(plain[head.from]) ? '-' : (papers.has(kind) ? unnumbered(textOf(head)) : textOf(head)).replace(/[\s{[(:]+$/, ''))
         for (const before of branches(head)) rows.push(textOf(before))
         for (const i of stacked(head.from)) rows.push(wordsOf(code()[i]))
       }
