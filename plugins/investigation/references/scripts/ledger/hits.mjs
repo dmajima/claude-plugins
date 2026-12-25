@@ -1,13 +1,13 @@
 // The lines that the searches found, as the ledger keeps them: which line of today is which recorded one, and what was decided about it.
-import { need } from './files.mjs'
+import { need, settle } from './files.mjs'
 import { HIDDEN } from './mask.mjs'
-import { isComparable } from './outline.mjs'
+import { homesIn, isComparable, isSameHome } from './outline.mjs'
 import { kindOfChange } from './place.mjs'
 import { isUntouched, toMatcher } from './scan.mjs'
 
 // The words are the same, but the line left its comment, or it stands in another function, section or entry, or under another condition. What somebody decided about it may rest on that. No list of names is complete, so what stands above the line counts as well.
-export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old.comment) !== Boolean(now.comment) || (isComparable(old.scope, now.scope) && (old.home !== now.home || old.scope !== now.scope)))
-export const isInPlace = (hit, row) => hit.scope !== undefined && hit.scope === row.scope && hit.home === row.home
+export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old.comment) !== Boolean(now.comment) || (isComparable(old.scope, now.scope) && (!isSameHome(old.home, now.home) || old.scope !== now.scope)))
+export const isInPlace = (hit, row) => hit.scope !== undefined && hit.scope === row.scope && isSameHome(hit.home, row.home)
 // What is shown of a line. Of a long one that is a part, and the mark speaks for all of it.
 const shownOf = hit => hit.mark ?? hit.text
 // All words of the line are in the ledger. Stars without a seal stood in the file itself, unless an older version of the plugin recorded them.
@@ -17,15 +17,15 @@ export const isWhole = hit => !hit.mark && (!hit.text.includes(HIDDEN) || (hit.s
 // `commitOf` names the version in which a line was recorded. Several searches may have found it, and the last one brought it up to date.
 export const commitsOf = scans => { const commits = new Map(scans.map(scan => [scan.id, scan.commit])); return hit => commits.get(hit.by.at(-1)) }
 export function pastOf({ memory, repo, commitOf = () => undefined } = {}) {
-  const seen = new Map(), rawOf = row => row.raw ?? row.text
+  const seen = new Map(), rawOf = row => row.raw ?? row.text, saying = (item, text) => 'words ' + settle(item.path, text)
   // An older version of the plugin made other digests. Then only the version itself tells.
   const isUnchanged = hit => { const commit = commitOf(hit), key = commit + ':' + hit.path; if (!seen.has(key)) seen.set(key, Boolean(repo && commit) && isUntouched(repo, commit, hit.path)); return seen.get(key) }
   // What tells a line apart: its words, or their seal. Where nobody can read the seal, only what it looks like.
-  const keyOf = hit => isWhole(hit) ? 'words ' + hit.text : memory?.isMine(hit.seal) ? 'seal ' + hit.seal : null, look = hit => 'look ' + shownOf(hit)
+  const keyOf = hit => isWhole(hit) ? saying(hit, hit.text) : memory?.isMine(hit.seal) ? 'seal ' + hit.seal : null, look = hit => 'look ' + shownOf(hit)
   // Undefined when the line looks the same, and nobody can tell what is hidden in it, also in the part that was cut off.
   const isSame = (hit, row) => {
     const key = keyOf(hit)
-    if (key) return key === 'words ' + rawOf(row) || (Boolean(hit.seal) && key === 'seal ' + memory.seal(rawOf(row)))
+    if (key) return key === saying(row, rawOf(row)) || (Boolean(hit.seal) && key === 'seal ' + memory.seal(rawOf(row)))
     return shownOf(hit) !== shownOf(row) ? false : hit.text.includes(HIDDEN) || hit.veil ? undefined : true
   }
   return {
@@ -35,7 +35,7 @@ export function pastOf({ memory, repo, commitOf = () => undefined } = {}) {
     // Those of many recorded lines that may be this one, without asking each of them
     index(hits) {
       const byKey = Map.groupBy(hits, hit => keyOf(hit) ?? look(hit)), of = key => byKey.get(key) ?? []
-      return row => [...of('words ' + rawOf(row)), ...(memory ? of('seal ' + memory.seal(rawOf(row))) : []), ...of(look(row))]
+      return row => [...of(saying(row, rawOf(row))), ...(memory ? of('seal ' + memory.seal(rawOf(row))) : []), ...of(look(row))]
     },
     // What is different in the file of a line, in the words of kindOfChange, or "old" where an older version of the plugin made other digests
     kindOf(hit, row) {
@@ -66,7 +66,8 @@ export function align(hits, rows, past, isMine = () => true) {
   const place = (old, now) => {
     if (!old.length) return
     // First those under the same lines, and then those that only got another condition.
-    for (const key of [item => [item.home, item.scope].join(), item => item.home]) for (const mine of Map.groupBy(freeRows(now), key).values()) {
+    const homeOf = homesIn([...old, ...now].map(({ home }) => home))
+    for (const key of [item => [homeOf(item.home), item.scope].join(), item => homeOf(item.home)]) for (const mine of Map.groupBy(freeRows(now), key).values()) {
       const there = freeHits(old).filter(hit => key(hit) === key(mine[0])), isMixed = new Set(there.map(hit => JSON.stringify([hit.as, hit.label, hit.reason]))).size > 1
       if (!there.length) continue
       // Once the number of equal lines in one place is another one, nobody can say which of them is new, or which went away.
@@ -86,7 +87,7 @@ export function align(hits, rows, past, isMine = () => true) {
     for (const row of found) if (still.has(row.line)) pair(row, still.get(row.line))
     if (!moved.length) continue
     const like = past.index(moved)
-    for (const now of Map.groupBy(freeRows(found), row => row.raw ?? row.text).values()) place(freeHits(like(now[0])).filter(hit => past.isSame(hit, now[0])), now)
+    for (const now of Map.groupBy(freeRows(found), row => settle(row.path, row.raw ?? row.text)).values()) place(freeHits(like(now[0])).filter(hit => past.isSame(hit, now[0])), now)
     // Where nobody can tell, only the list of the same search says something by its order.
     for (const now of Map.groupBy(freeRows(found), shownOf).values()) {
       const maybe = freeHits(like(now[0])).filter(hit => past.isSame(hit, now[0]) === undefined)

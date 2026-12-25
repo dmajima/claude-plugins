@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { commentsIn } from '../../plugins/investigation/references/scripts/ledger/comments.mjs'
-import { homeOf, scopeOf } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
+import { homeOf, isSameHome, scopeOf } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
 import { compare, describe } from '../../plugins/investigation/references/scripts/ledger/place.mjs'
 
 const letters = line => (line.match(/[\p{L}\p{N}]/gu) ?? []).length
@@ -452,12 +452,12 @@ test('a line belongs to what has a name, whatever else is edited in there', () =
     // How a page looks tells nothing.
     ['a.html', '<form id="a" class="x">\n  <p>HERE</p>\n</form>\n', ['id="a"', 'id="b"', false], ['class="x"', 'class="y"', true], ['<form', '<div', true]], ['a.css', '@media (max-width: 1px) {\n  .a:hover {\n    HERE: red;\n  }\n}\n', ['.a:hover', '.a:focus', false], ['1px', '2px', false]]
   ]
-  for (const [path, text, ...edits] of cases) for (const [from, to, isSame] of edits) { assert.equal(text.split(from).length, 2, `${from} in ${text}`); assert.equal(home(path, text) === home(path, text.replace(from, () => to)), isSame, `${path}: ${from} -> ${to}\n${text}`) }
+  for (const [path, text, ...edits] of cases) for (const [from, to, isSame] of edits) { assert.equal(text.split(from).length, 2, `${from} in ${text}`); assert.equal(isSameHome(home(path, text), home(path, text.replace(from, () => to))), isSame, `${path}: ${from} -> ${to}\n${text}`) }
 })
 
 // Each of these once let a verdict go over to a neighbour, because both of them begin with the same words.
 test('entries and blocks that begin alike are told apart by what stands in them, before them or above them', () => {
-  const home = (path, text) => { const rows = text.split('\n'); return [homeOf, scopeOf].map(of => of(rows, rows.findIndex(row => row.includes('HERE')) + 1, path)).join() }
+  const home = (path, text) => { const rows = text.split('\n'); return [homeOf, scopeOf].map(of => of(rows, rows.findIndex(row => row.includes('HERE')) + 1, path)) }, isOne = (a, b) => isSameHome(a[0], b[0]) && a[1] === b[1]
   const cases = [
     // A list of YAML may stand as deep as its key. An item of one word is known by the entry around it, and a remark or a line of a template at the left edge ends nothing.
     ['role.yaml', 'rules:\n- apiGroups:\n  - ""\n  resources:\n  - pods\n  verbs:\n  - HERE\n- apiGroups:\n  - apps\n', ['- pods', '- secrets', false], ['verbs:', 'urls:', false], ['- apps', '- batch', true]], ['a.yml', 'containers:\n- image: HERE\n', ['containers:', 'initContainers:', false]], ['a.yml', 'on:\n  push:\n    branches:\n    - HERE\n    tags:\n    - a\n', ['branches:', 'branches-ignore:', false], ['tags:', 'paths:', true]],
@@ -492,7 +492,7 @@ test('entries and blocks that begin alike are told apart by what stands in them,
   // Each of these was found by breaking one condition, which no other case noticed.
   cases.push(
     ['a.xml', '<jobs>\n<job name="a">\n<on/>\n<uses>HERE</uses>\n</job>\n<job name="b">\n<uses>x</uses>\n</job>\n</jobs>\n', ['"a"', '"c"', false], ['"b"', '"c"', true]], ['a.html', '<ul>\n<li>a\n<li>HERE\n<li>b\n</ul>\n', ['<li>a', '<li>c', true]], ['a.cs', 'class A\n{\n    void F(int a)\n    {\n        switch (a)\n        {\n            case 2:\n            // both\n            case 1:\n                HERE();\n                break;\n        }\n    }\n}\n', ['case 2:', 'case 3:', false]],
-    ['a.txt', '1. Take the tray.\nIt is HERE\n', ['tray', 'cup', true]], ['a.txt', '1. take a\n   and b\n   and c\n2. HERE\n', ['take a', 'take b', true]], ['a.md', '# S\n\n1. Fees\nuses HERE\n', ['Fees', 'Sums', true]], ['a.md', '# S\nFees:\nHERE\n', ['Fees:', 'Sums:', false]], ['a.md', '---\ntext: |\n  a\n\n  b:\n  - HERE\n---\n\n# S\n', ['b:', 'c:', true]], ['a.md', '# S\n\n- a\n\n  b:\nHERE\n', ['b:', 'c:', true]],
+    ['a.txt', '1. Take the tray.\nIt is HERE\n', ['tray', 'cup', true]], ['a.txt', '2 errors found\nHERE\n', ['errors', 'faults', true]], ['a.txt', '2.1 Fees\nHERE\n\n2.2 Tax\nx\n', ['Fees', 'Sums', false], ['Tax', 'Vat', true]], ['a.txt', '3 送料\nHERE\n\n4 税\nx\n', ['送料', '料金', false], ['税', '割引', true]], ['a.txt', '1. take a\n   and b\n   and c\n2. HERE\n', ['take a', 'take b', true]], ['a.md', '# S\n\n1. Fees\nuses HERE\n', ['Fees', 'Sums', true]], ['a.md', '# S\nFees:\nHERE\n', ['Fees:', 'Sums:', false]], ['a.md', '---\ntext: |\n  a\n\n  b:\n  - HERE\n---\n\n# S\n', ['b:', 'c:', true]], ['a.md', '# S\n\n- a\n\n  b:\nHERE\n', ['b:', 'c:', true]],
     ['a.sql', 'SELECT a,\n  (SELECT max(x) FROM t) AS m,\n  HERE\nFROM o;\n', ['max(x)', 'min(x)', false]], ['a.cs', 'class A\n{\n    void On(B b)\n    {\n        b.One()\n            .Property(o => o.Note)\n            .Max(1);\n        b.Two()\n            .Max(HERE);\n    }\n}\n', ['o.Note', 'o.Code', true]], ['a.yml', 'spec:\n  a: 1\n  default: HERE\n', ['a: 1', 'a: 2', true]],
     ['a.java', 'class C {\n    void f() {\n        jobs.add(Job.builder()\n            .name("a")\n            .uses("x")\n            .take(HERE)\n            .wait(1));\n        jobs.add(Job.builder()\n            .name("b"));\n    }\n}\n', ['"x"', '"y"', false], ['wait(1)', 'wait(2)', true], ['"b"', '"c"', true]], ['a.js', 'async function f() {\n  await db.make({\n    a: 1,\n    b: HERE\n  })\n  await db.make({\n    a: 2\n  })\n}\n', ['a: 1', 'a: 3', false], ['a: 2', 'a: 3', true]], ['a.js', "register({\n  name: 'a',\n  run() {\n    HERE()\n  }\n})\n", ["'a'", "'b'", false]],
     ['a.json', '{\n  "jobs":\n  [\n    {\n      "name": "a",\n      "uses": "HERE"\n    },\n    {\n      "name": "b"\n    }\n  ]\n}\n', ['"a"', '"c"', false], ['"b"', '"c"', true]],
@@ -501,7 +501,7 @@ test('entries and blocks that begin alike are told apart by what stands in them,
     ['httpd.conf', '<VirtualHost *:80>\n    ServerName a\n    DocumentRoot HERE\n    Options 1\n</VirtualHost>\n', ['ServerName a', 'ServerName c', false], ['Options 1', 'Options 2', true]], ['a.tsx', 'export function F() {\n  return (\n    <label>\n      <i>\n        Fee\n      </i>\n      <Icon n="1" />\n      <Input kind="HERE" />\n    </label>\n  )\n}\n', ['Fee', 'Sum', false], ['n="1"', 'n="2"', true]],
     ['a.html', '<div>\n  <div>\n' + Array.from({ length: 14 }, (_, i) => '    <p>n' + i + '</p>\n').join('') + '    <p>HERE</p>\n  </div>\n  <div>\n    <p>x</p>\n  </div>\n</div>\n', ['<p>n7<', '<p>m7<', true]], ['a.bas', 'Sub Weekly()\n    Send "x"\nEnd Sub\nSub Daily()\n    If a Then\n        Send "HERE"\n    End If\nEnd Sub\n', ['Weekly', 'Monthly', true], ['Daily', 'Hourly', false]]
   )
-  for (const [path, text, ...edits] of cases) for (const [from, to, isSame] of edits) { assert.equal(text.split(from).length, 2, from + ' in ' + text); assert.equal(home(path, text) === home(path, text.replace(from, () => to)), isSame, path + ': ' + from + ' -> ' + to + '\n' + text) }
+  for (const [path, text, ...edits] of cases) for (const [from, to, isSame] of edits) { assert.equal(text.split(from).length, 2, from + ' in ' + text); assert.equal(isOne(home(path, text), home(path, text.replace(from, () => to))), isSame, path + ': ' + from + ' -> ' + to + '\n' + text) }
 })
 
 test('a quotation tells when its heading, its caption or its stage got another name', () => {

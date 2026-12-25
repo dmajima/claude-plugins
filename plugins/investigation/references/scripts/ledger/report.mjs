@@ -138,7 +138,7 @@ function renderAnswer(q, result, { ledger, hits, claims, gaps, byId, levelOf, be
   const why = [...new Set([...(answer ? reasonsOf(answer.id) : []), ...result.todo.map(inJapanese), ...result.held.map(inJapanese), ...(result.gap ? ['分かっていない項目がある（下の「分かっていないこと」）'] : [])])]
   if (why.length) out.push('- 確定でない理由:', ...why.map(reason => `  - ${inline(reason)}`))
   const ground = new Set(answer ? restsOn(answer.id, ledger) : []), moved = [...Map.groupBy(beside.filter(({ ids }) => ids.some(id => ground.has(id))), ({ path }) => path)].map(([path, rows]) => `${code(path)}（${rows.flatMap(({ ids }) => ids).join(', ')}）`)
-  if (usable && moved.length) out.push(`- 記録したあとに、根拠か検索の行と同じファイルの、離れた所が変わっている: ${moved.slice(0, 8).join('、')}${moved.length > 8 ? ` ほか ${moved.length - 8} 件` : ''}。答えに関わるかどうかは、差分を見て確かめる必要がある`)
+  if (usable && moved.length) out.push(`- 記録したあとに、根拠か検索の行と同じファイルの、ほかの所（すぐ隣の行のこともある）が変わっている: ${moved.slice(0, 8).join('、')}${moved.length > 8 ? ` ほか ${moved.length - 8} 件` : ''}。答えに関わるかどうかは、差分を見て確かめる必要がある`)
   if (q.assumed?.length) out.push('- 置いた前提:', ...q.assumed.map(text => `  - ${inline(text)}`))
   const own = hits.filter(h => h.q === q.id)
   if (own.length) out.push(`- 洗い出し: ${[['in', '該当'], ['unsure', '要確認'], ['out', '対象外'], [null, '未仕分け']].map(([as, name]) => [name, own.filter(h => (h.as ?? null) === as)]).filter(([, rows]) => rows.length).map(([name, rows]) => `${name} ${sizeOf(rows)}`).join('、')}`)

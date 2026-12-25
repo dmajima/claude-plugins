@@ -5,7 +5,7 @@ import { changeOf, follow, lineOf, renamedTo, settle } from './change.mjs'
 import { decode, digest, InputError, LIMITS, locate, readFile, sliceLines, unify } from './files.mjs'
 import { kindOf } from './kinds.mjs'
 import { HIDDEN, recall, recallPart } from './mask.mjs'
-import { isComparable } from './outline.mjs'
+import { isComparable, isSameHome } from './outline.mjs'
 import { compare, findBlock, isAlive, kindOfChange, secretsOf } from './place.mjs'
 import { align, commitsOf, isElsewhere, isInPlace, pastOf } from './hits.mjs'
 import { isUntouched, listFiles, prepare, runAll, sealed, toMatcher, unread, versions } from './scan.mjs'
@@ -150,7 +150,7 @@ function difference(scan, before, now, rules, repo, memory, commitOf) {
     const isSame = past.isSame(hit, row)
     if (Boolean(hit.comment) !== Boolean(row.comment)) tell(row, row.comment ? 'in a comment now' : 'no longer in a comment')
     else if (isSame === false) tell(row, 'a hidden value in it changed')
-    else if (isElsewhere(hit, row)) tell(row, hit.home !== row.home ? 'in another function, section or entry now' : 'under other lines now, such as a new condition')
+    else if (isElsewhere(hit, row)) tell(row, !isSameHome(hit.home, row.home) ? 'in another function, section or entry now' : 'under other lines now, such as a new condition')
   }
   // A line that reads the same around what is hidden or cut off here is the old one with something new in it.
   for (const hit of before) if (!found.has(hit)) {

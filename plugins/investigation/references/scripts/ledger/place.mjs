@@ -1,8 +1,8 @@
 // Find a quotation again, and tell whether it can still mean the same.
 import { partsOf, strip } from './comments.mjs'
-import { contentOf, decode, hideValues, InputError, isEnvFile, natureOf, unify } from './files.mjs'
+import { contentOf, decode, hideValues, InputError, isEnvFile, natureOf, settle, unify } from './files.mjs'
 import { HIDDEN, hiddenParts, mask, recall, recallPart } from './mask.mjs'
-import { bareUnit, contextOf, homeOf, isAlone, isComparable, isVeiled, letters, scopeOf, squeeze } from './outline.mjs'
+import { bareUnit, contextOf, homeOf, isAlone, isComparable, isSameHome, isVeiled, letters, scopeOf, squeeze } from './outline.mjs'
 
 // Braces and blank lines say nothing about a place.
 export const isTelling = text => letters(text) >= 12
@@ -27,6 +27,7 @@ export const linesOf = (path, bytes, encoding) => once(bytes, `${encoding} ${pat
 // The same with every secret in it. Only for two versions of a file that are compared in memory.
 const wholeOf = (bytes, encoding) => bytes ? once(bytes, 'all ' + encoding, () => { const read = decode(bytes, encoding), text = read && unify(read.text); return read && { text, lines: text.split('\n') } }) : null
 
+const settled = (path, lines) => settle(path, ',') ? lines : lines.map(line => settle(path, line))
 const firstWritten = (lines, [from, to]) => { for (let n = from; n < to; n++) if (lines[n - 1]?.trim()) return n; return to }
 // A comment above a declaration stays a comment. What counts are the lines that hold the expected words, and there the part that holds them.
 const kindAt = (path, lines, [from, to], expect) => {
@@ -41,7 +42,7 @@ export const NEAR = 3
 const standingOf = (lines, range, path) => { const from = firstWritten(lines, range); return { scope: scopeOf(lines, from, path), home: homeOf(lines, from, path), ...contextOf(lines, range, path) } }
 // All that is needed to find a quotation again. `shown` are the lines with their secrets hidden.
 export const describe = (path, lines, shown, [from, to], excerpt, expect, isCut) => ({ nature: kindAt(path, lines, [from, to], expect), ...standingOf(lines, [from, to], path),
-  copies: findBlock(shown, excerpt.split('\n'), isCut).length, before: shown.slice(Math.max(0, from - 1 - NEAR), from - 1), after: shown.slice(to, to + NEAR) })
+  copies: findBlock(settled(path, shown), settled(path, excerpt.split('\n')), isCut).length, before: shown.slice(Math.max(0, from - 1 - NEAR), from - 1), after: shown.slice(to, to + NEAR) })
 
 // The arguments of a function cannot be a hundred thousand.
 const greatest = numbers => numbers.reduce((a, b) => Math.max(a, b), -Infinity)
@@ -124,14 +125,17 @@ export function compare(item, path, bytes, old, memory) {
   const readings = [undefined, item.encoding].flatMap(name => { try { return [linesOf(path, bytes, name)] } catch (error) { if (error instanceof InputError) return []; throw error } })
   if (!readings.length) contentOf(path, bytes)
   const sealed = (lines, start) => memory.seal(squeeze(rows(lines, [start, start + item.lines[1] - item.lines[0]])))
-  const placed = readings.map(({ lines, encoding }) => ({ encoding, all: lines, ...place(lines, item, item.seals?.only && memory?.isMine(item.seals.lines) ? start => sealed(wholeOf(bytes, encoding).lines, start) === item.seals.lines : undefined) }))
+  const plainItem = { ...item, excerpt: settled(path, item.excerpt.split('\n')).join('\n'), before: settled(path, item.before), after: settled(path, item.after) }
+  const placed = readings.map(({ lines, encoding }) => ({ encoding, all: lines, ...place(settled(path, lines), plainItem, item.seals?.only && memory?.isMine(item.seals.lines) ? start => sealed(wholeOf(bytes, encoding).lines, start) === item.seals.lines : undefined) }))
   const { all, encoding, beside, ...first } = placed.find(result => isAlive(result.state)) ?? placed[0]
   const silent = { state: 'changed', note: 'it is inside a comment now' }, size = item.lines[1] - item.lines[0], found = follow(first, item, path, all, was?.lines) ?? first
   if (!isAlive(found.state)) {
     const again = item.nature === 'code' ? findBlock(all, item.excerpt.split('\n'), item.cut) : []
     return again.length && again.every(from => natureOf(path, all, from, from + size) === 'comment') ? silent : found
   }
-  if (found.state === 'spaces' && (layout.test(path) || isInside(all, found.lines, path)) && indents(rows(all, found.lines)) !== indents(item.excerpt)) return { state: 'changed', note: 'the indentation changed' }
+  // Where every line around it stands as deep as before, only the width of a step is another one.
+  const now = standingOf(all, found.lines, path), differs = key => isComparable(now[key], item[key]) && now[key] !== item[key], isStanding = isComparable(now.unit, item.unit) && !differs('scope') && !differs('unit')
+  if (found.state === 'spaces' && (isInside(all, found.lines, path) || (layout.test(path) && !isStanding)) && indents(rows(all, found.lines)) !== indents(item.excerpt)) return { state: 'changed', note: 'the indentation changed' }
   // A blank behind the last "\" ends the line there, and in a table every tab begins a column.
   const cut = text => text.split('\n').map(line => /\\[ \t]+$/.test(line)).join()
   if (found.state === 'spaces' && (/\.(?:tsv|tab)$/i.test(path) || cut(rows(all, found.lines)) !== cut(item.excerpt))) return { state: 'changed', note: 'a blank that means something changed' }
@@ -141,10 +145,9 @@ export function compare(item, path, bytes, old, memory) {
   const isSame = hidden || item.cut ? isAsBefore('lines', () => squeeze(rows(is.lines, found.lines)), () => squeeze(rows(was.lines, item.lines))) : true
   // What is shown of a long line still stands. The rest of it is a part of its surroundings.
   if (isSame === false) return item.cut ? { ...found, state: 'around', note: 'the line is long, and a part that is not shown changed' } : { state: 'changed', note: 'a hidden value changed' }
-  const now = standingOf(all, found.lines, path), differs = key => isComparable(now[key], item[key]) && now[key] !== item[key]
   if (differs('scope')) return { ...found, state: 'around', note: 'it stands under other lines now, such as a new condition or another method' }
   if (differs('unit')) return { ...found, state: 'around', note: 'something else in the same function or section changed' }
-  if (differs('home')) return { ...found, state: 'around', note: 'it stands under another heading or in another entry now' }
+  if (differs('home') && !isSameHome(now.home, item.home)) return { ...found, state: 'around', note: 'it stands under another heading or in another entry now' }
   // Without that seal the file held no hidden value when it was quoted, unless an older version of the plugin did that.
   const isVeil = isVeiled(all, path), isKept = isAsBefore('file', () => secretsOf(path, is.text), () => secretsOf(path, was.text)) ?? (item.seals?.file ? undefined : !isVeil || (isComparable(item.unit, item.unit) ? false : undefined))
   if (isKept === false && isComparable(now.unit, item.unit) && isAsBefore('unit', () => bareUnit(is.lines, found.lines, path), () => bareUnit(was.lines, item.lines, path)) === false) return { ...found, state: 'around', note: 'a hidden value in the same function or section changed' }

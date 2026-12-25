@@ -38,14 +38,16 @@ const fillers = { erb: [block('<%#', '%>'), zone('<%[-=]?', 'rb', '-?%>')], ejs:
 const names = {
   c: 'c cc cpp cxx h hpp hh m mm proto thrift sol zig', rs: 'rs', cs: 'cs csx', java: 'java kt kts scala swift', groovy: 'groovy gradle jenkinsfile', dart: 'dart', go: 'go', js: 'js mjs cjs jsx ts mts cts tsx', css: 'css', scss: 'scss less sass styl', json: 'json jsonc json5 prisma', phtml: 'php phtml inc',
   tf: 'tf tfvars hcl', sql: 'sql psql pls plsql prc', lua: 'lua', hs: 'hs elm', py: 'py pyi pyw bzl bazel', rb: 'rb rake gemfile rakefile vagrantfile podfile', pl: 'pl pm t', ps1: 'ps1 psm1 psd1', ini: 'ini conf cnf cfg service timer socket mount automount network netdev desktop hosts inventory htaccess', properties: 'properties', bat: 'bat cmd', vb: 'vb bas vbs cls', lisp: 'lisp el clj cljs scm',
-  sh: 'sh bash zsh ksh fish mk makefile gnumakefile dockerfile containerfile envrc', list: 'gitignore dockerignore gitattributes editorconfig npmrc codeowners ssh_config sshd_config crontab', yaml: 'yml yaml', jl: 'jl', nim: 'nim', cmake: 'cmake cmakelists', plain: 'toml lock pipfile r ex exs graphql gql env robots', ml: 'ml mli fs fsx fsi pas', tex: 'tex erl hrl', pug: 'pug jade haml slim',
+  sh: 'sh bash zsh ksh fish mk makefile gnumakefile dockerfile containerfile envrc', list: 'gitignore dockerignore gitattributes editorconfig npmrc codeowners ssh_config sshd_config crontab', yaml: 'yml yaml', jl: 'jl', nim: 'nim', cmake: 'cmake cmakelists', plain: 'toml lock pipfile r ex exs graphql gql env robots requirements', ml: 'ml mli fs fsx fsi pas', tex: 'tex erl hrl', pug: 'pug jade haml slim',
   markup: 'html htm xhtml xml xaml config csproj vbproj fsproj props targets svg plist resx nuspec wsdl xsd xsl xslt vue svelte astro', jsp: 'jsp jspx tag', aspx: 'aspx ascx master asax ashx', asp: 'asp', razor: 'cshtml vbhtml razor',
   erb: 'erb rhtml', ejs: 'ejs', liquid: 'liquid', twig: 'twig j2 jinja jinja2 njk', hbs: 'hbs handlebars mustache', tmpl: 'tmpl gotmpl gohtml tpl'
 }
 const byName = new Map(Object.entries(names).flatMap(([kind, list]) => list.split(' ').map(name => [name, kind])))
 
 export const familyOf = ending => byName.get(ending)
-export const kindName = path => { const name = path.split('/').at(-1).toLowerCase(); return /^(?:cargo|poetry|uv|pdm)\.lock$|^pipfile$/.test(name) ? 'toml' : extname(name).slice(1) || name.replace(/^\./, '') }
+// Tools read some texts, whatever their ending says.
+const tooled = [[/^(?:cargo|poetry|uv|pdm)\.lock$|^pipfile$/, 'toml'], [/^cmakelists\.txt$/, 'cmake'], [/^robots\.txt$/, 'robots'], [/^(?:.*[-_.])?(?:requirements|constraints)(?:[-_.].*)?\.txt$|^requirements\/[^/]+\.txt$/, 'requirements']]
+export const kindName = path => { const name = path.split('/').at(-1).toLowerCase(), last = path.split('/').slice(-2).join('/').toLowerCase(); return tooled.find(([sign]) => sign.test(name) || sign.test(last))?.[1] ?? (extname(name).slice(1) || name.replace(/^\./, '')) }
 const compiled = new Map()
 // All marks of a kind in one pattern, so that a long line is read once.
 function reader(key, rules, close) {

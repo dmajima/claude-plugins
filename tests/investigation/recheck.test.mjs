@@ -667,15 +667,15 @@ describe('recheck', { concurrency: 8 }, () => {
 
   test('whoever shows, reports or sends an answer hears of a change elsewhere in the quoted file', async () => {
     const root = project(), t = await open(root), told = /^src\/Shipping\.cs changed outside the function or section around E1$/m
-    await t.add({ ...base, questions: [{ ...q, answer: 'C1', plain: '会員は送料無料です' }] }); await t.do('brief', '--for', 'claim-refuter'); await t.add({ reviews: [result('B1', 'C1', 'upheld')] }); await t.do('report'); assert.doesNotMatch(await t.do('show'), told); assert.doesNotMatch(t.read('report.md'), /離れた所/)
+    await t.add({ ...base, questions: [{ ...q, answer: 'C1', plain: '会員は送料無料です' }] }); await t.do('brief', '--for', 'claim-refuter'); await t.add({ reviews: [result('B1', 'C1', 'upheld')] }); await t.do('report'); assert.doesNotMatch(await t.do('show'), told); assert.doesNotMatch(t.read('report.md'), /ほかの所（すぐ/)
     put(root, 'src/Shipping.cs', source.replace('}\n}\n', '}\n  decimal Rate = 2;\n}\n'))
     for (const out of [await t.do('show'), await t.do('report'), await t.do('report', '--for', 'external')]) assert.match(out, told)
-    assert.match(t.read('report.md'), /^- 記録したあとに、根拠か検索の行と同じファイルの、離れた所が変わっている: `src\/Shipping\.cs`（E1）。答えに関わるかどうかは、差分を見て確かめる必要がある$/m)
+    assert.match(t.read('report.md'), /^- 記録したあとに、根拠か検索の行と同じファイルの、ほかの所（すぐ隣の行のこともある）が変わっている: `src\/Shipping\.cs`（E1）。答えに関わるかどうかは、差分を見て確かめる必要がある$/m)
     // The same goes for the lines that a search has found, and one file is named once.
     await t.add({ scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }], evidence: [{ ...fee, id: 'E2' }], claims: [{ id: 'C2', q: 'Q1', text: 'Members always ship free, wherever the limit is read', supports: ['E2', 'S1'] }], questions: [{ id: 'Q1', answer: 'C2' }] })
-    put(root, 'src/Shipping.cs', source.replace('}\n}\n', '}\n  decimal Rate = 3;\n}\n')); await t.do('report'); assert.match(t.read('report.md'), /離れた所が変わっている: `src\/Shipping\.cs`（E1, E2, S1）。/)
+    put(root, 'src/Shipping.cs', source.replace('}\n}\n', '}\n  decimal Rate = 3;\n}\n')); await t.do('report'); assert.match(t.read('report.md'), /ほかの所（すぐ隣の行のこともある）が変わっている: `src\/Shipping\.cs`（E1, E2, S1）。/)
     // A remark alone does not change an answer, so the report keeps quiet about it.
-    put(root, 'src/Shipping.cs', source.replace('}\n}\n', '}\n  decimal Rate = 2;\n}\n').replace('// free from 5000', '// free from there on')); await t.do('report'); assert.doesNotMatch(t.read('report.md'), /離れた所/); const out = await t.do('recheck')
+    put(root, 'src/Shipping.cs', source.replace('}\n}\n', '}\n  decimal Rate = 2;\n}\n').replace('// free from 5000', '// free from there on')); await t.do('report'); assert.doesNotMatch(t.read('report.md'), /ほかの所（すぐ/); const out = await t.do('recheck')
     assert.match(out, /^src\/Shipping\.cs has other remarks, blanks or looks than before, as far as anybody can tell, outside E2$/m); assert.match(out, /^S1 finds its lines unchanged in 1 file\(s\) with other remarks, blanks or looks than before, as far as anybody can tell: src\/Shipping\.cs$/m)
   })
 
@@ -683,7 +683,7 @@ describe('recheck', { concurrency: 8 }, () => {
     const files = Object.fromEntries(['a', 'b', 'c', ...Array.from({ length: 20 }, (_, i) => 'd' + String(i).padStart(2, '0'))].map(name => [`${name}.js`, 'function run() {\n  use(freeLimit)\n  use(freeLimit + 1)\n}\nlog(1)\n'])), root = project(files), t = await open(root)
     await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'Where?', answer: 'C1' }], scans: [{ id: 'S1', q: 'Q1', find: 'freeLimit' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }, { q: 'Q1', match: 'c.js', as: 'out', reason: 'never runs' }], claims: [{ id: 'C1', q: 'Q1', role: 'complete', text: 'here', supports: ['S1'] }] })
     for (const [name, text] of Object.entries(files)) put(root, name, text.replace('log(1)', 'log(2)')); let out = await t.do('recheck'); assert.match(out, /^S1 finds its lines unchanged in 23 file\(s\) that changed around them: a\.js, b\.js, c\.js, d00\.js, .+, d16\.js and 3 more$/m)
-    assert.match(await t.do('report'), /^S1 finds its lines unchanged in 23 file/m); assert.match(t.read('report.md'), /離れた所が変わっている: `a\.js`（S1）、.+、`d04\.js`（S1） ほか 15 件。/)
+    assert.match(await t.do('report'), /^S1 finds its lines unchanged in 23 file/m); assert.match(t.read('report.md'), /ほかの所（すぐ隣の行のこともある）が変わっている: `a\.js`（S1）、.+、`d04\.js`（S1） ほか 15 件。/)
     put(root, 'a.js', files['a.js'] + 'use(freeLimit)\n'); put(root, 'b.js', files['b.js'].replace('  use(freeLimit + 1)\n', '')); put(root, 'c.js', files['c.js'].replace('function run', 'function walk')); out = await t.do('recheck'); assert.match(out, /^S1 finds its lines unchanged in 20 file\(s\) that changed around them: d00\.js, .+, d19\.js$/m); assert.equal(out.match(/^ {2}[+~-] /gm).length, 4)
   })
 

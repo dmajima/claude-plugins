@@ -195,6 +195,9 @@ export function sliceLines(bytes, from, to, margin = 200) {
   return { bytes: bytes.subarray(start, end), first }
 }
 
+// In JSON the comma behind an entry only says that another one follows.
+export const settle = (path, line) => /\.(?:json[5c]?|jsonl|webmanifest|har)$/i.test(path) ? line.replace(/,(?=\s*$)/, '') : line
+
 const documents = new Set('md markdown mdx txt text rst adoc asciidoc org log tex ltx textile wiki rtf puml plantuml pu wsd mmd mermaid drawio dot gv bpmn'.split(' '))
 // A page, a table or an API description in a folder of documents says what was meant. A program there runs all the same.
 const shelf = /^(?:(?!(?:src|app|lib|web|www|public|views?|pages|templates?|resources|static)\/)[^/]+\/)?(?:docs?|documents?|documentation|manuals?|設計[^/]*|仕様[^/]*|要件[^/]*|資料|文書|ドキュメント|マニュアル)\//i, paper = new Set('html htm xml svg csv tsv json yaml yml ipynb'.split(' '))
@@ -202,7 +205,7 @@ const shelf = /^(?:(?!(?:src|app|lib|web|www|public|views?|pages|templates?|reso
 export function natureOf(path, lines, from = 1, to = lines.length) {
   const name = path.split('/').at(-1).toLowerCase(), ext = kindName(path)
   // Tools read these, whatever their ending says.
-  if (/^(?:cmakelists|robots|(?:.*[-_.])?(?:requirements|constraints)(?:[-_.].*)?)\.txt$/.test(name)) return 'code'
+  if (/\.txt$/.test(name) && ext !== 'txt') return 'code'
   if (documents.has(ext) || (paper.has(ext) && shelf.test(path)) || /^(?:readme|license|changelog|contributing|authors|notice)$/.test(ext)) return 'document'
   // Nothing loads an example or a leftover copy.
   if (/\.(?:example|sample|bak|orig|old)(?:\.[a-z0-9]+)?$/.test(name)) return 'document'
