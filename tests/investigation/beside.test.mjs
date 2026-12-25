@@ -47,6 +47,9 @@ test('blocks that begin alike keep their own verdicts when they change places, g
     // The difference stands in a later line of the statement, in a long text, behind "else", in the block around two equal ones, or far below the beginning.
     'Seed.java': ['class Seed {\n    void run() {', n => `        add(Fee.builder()\n            .kind(Kind.${n})\n            .free(true)\n            .build());`, '    }\n}'], 'job.py': ['def run(cur):', n => `    cur.execute("""\n        UPDATE orders\n        SET fee = 0\n        WHERE kind = '${n}'\n    """)`, '    commit()'], 'job.js': ['async function run(db) {', n => `  await db.query(\`\n    UPDATE orders\n    SET fee = 0\n    WHERE kind = '${n}'\n  \`)`, '}'],
     'Job.cs': ['class Job\n{\n    void Run()\n    {', n => `        if (order.IsMember)\n        {\n            order.Lock();\n        }\n        else\n        {\n            Save(${n});\n        }`, '    }\n}'], 'Check.java': ['class Check {\n    void run() {', n => `        if (order.isMember() &&\n            order.is(${n})) {\n            order.lock();\n        }`, '    }\n}'], 'fees.json': ['{\n  "rules": [', n => `    {\n      "conditions": [\n        {\n          "field": "member",\n          "value": true\n        }\n      ],\n      "fee": "${n}"\n    },`, '    {}\n  ]\n}'],
+    // The same name twice, so what stands below it tells
+    'alerts.yml': ['groups:\n  - name: shop\n    rules:', n => `      - alert: HighLatency\n        expr: latency > 1\n        for: 5m\n        labels:\n          severity: ${n}`, ''], 'log4net.config': ['<log4net>\n  <appender name="File">', n => `    <filter type="log4net.Filter.LoggerMatchFilter">\n      <acceptOnMatch value="false" />\n      <loggerToMatch value="${n}" />\n    </filter>`, '  </appender>\n</log4net>'], 'routes.json': ['{\n  "routes": [', n => `    {\n      "url": "/fees",\n      "auth": true,\n      "method": "${n}"\n    },`, '    {}\n  ]\n}'],
+    'routes.toml': ['', n => `[[routes]]\npath = "/fees"\nauth = true\nmethod = "${n}"\n`, ''], 'routes.ts': ['export const routes = [', n => `  {\n    path: '/fees',\n    auth: true,\n    method: '${n}',\n  },`, ']'], 'far.html': ['<main>', n => `  <div>\n${Array.from({ length: 44 }, (_, i) => `    <p>line ${i}</p>`).join('\n')}\n    <p>${n}</p>\n  </div>`, '</main>'],
     'fees.yaml': ['rules:', n => `  - when:\n      - field: member\n        value: true\n    fee: ${n}`, ''], 'card.html': ['<main>', n => `  <div>\n    <div>\n      <p>free</p>\n      <p>always</p>\n    </div>\n    <p>${n}</p>\n  </div>`, '</main>'], 'long.html': ['<main>', n => `  <div>\n${Array.from({ length: 14 }, (_, i) => `    <p>line ${i}</p>`).join('\n')}\n    <p>${n}</p>\n  </div>`, '</main>'], 'deep.html': ['<main>', n => `  <div>\n    <div>\n      <p>free</p>\n      <p>${n}</p>\n    </div>\n  </div>`, '</main>'], 'same.html': ['<main>', n => `  <section>\n    <h2>Fees</h2>\n    <input name="${n}">\n    <p>free</p>\n  </section>`, '</main>'],
     'sql.py': ['def run(cur):', n => `    sql = """\n        UPDATE orders\n        SET fee = 0\n        WHERE kind = '${n}'\n    """\n    run(sql, "${n}")`, '    commit()'], 'fees.xml': ['<rules>', n => `  <rule>\n    <when>\n      <member>true</member>\n    </when>\n    <fee>${n}</fee>\n  </rule>`, '</rules>']
   }
@@ -78,6 +81,21 @@ test('a condition counts as a whole, also for a line that stands in it, and so d
     // GitLab takes the first rule that fits. What stands behind it does nothing for it, and elsewhere nobody knows what the order means.
     ['.gitlab-ci.yml', ci, 'when: never', 'when: always', READ, KEPT], ['.gitlab-ci.yml', ci, 'when: on_success', 'when: never', FINE, KEPT], ['ingress.yml', rows('spec:', '  rules:', '    - host: a.example.com', '      service: shop', '    - host: b.example.com', '      «service: mailer»'), 'service: shop', 'service: cart', FINE, KEPT],
     ['fees.feature', rows('Feature: Fees', '', '  Background:', '    Given a member', '', '  Scenario: order', '    «Then it is free»', '', '  Scenario: gift', '    Then it costs 550'), 'a member', 'a guest', READ, KEPT]
+  ])
+})
+
+test('what somebody adds or edits beside a line does not make another one of its block', () => {
+  const section = (size, own, title = '送料', kind = 'panel') => ['  <section class="' + kind + '">', ...(title ? [`    <h2>${title}</h2>`] : []), own, ...many(size - 3 - (title ? 1 : 0), i => `    <p>説明 ${title}${kind} ${i}</p>`), '  </section>']
+  for (const size of [11, 12, 13, 39, 40, 41]) all([['fee.html', rows('<main>', ...section(size, '    «<p>無料</p>»'), ...section(9, '    <p>無料</p>', '返品'), '</main>'), '  </section>\n  <section class="panel">\n    <h2>返品', '    <p>追記</p>\n  </section>\n  <section class="panel">\n    <h2>返品', FINE, KEPT]])
+  const ingress = rows('kind: Ingress', 'spec:', '  rules:', '    - host: a.example.com', '      http:', '        paths:', '          - path: /', '            «pathType: Prefix»', '    - host: b.example.com', '      http:', '        paths:', '          - path: /', '            pathType: Prefix')
+  const cfn = own => rows('Conditions:', ...['  IsProd: !Equals [!Ref Env, prod]', '  IsTest: !Equals [!Ref Env, test]'].map((row, i) => i === own ? '  «' + row.trim() + '»' : row), 'Resources:', '  Web:', '    Type: AWS::S3::Bucket', own < 0 ? '    «Condition: IsProd»' : '    Condition: IsProd')
+  const task = rows('{', '  "tasks": [', '    {', '      "name": "web",', '      «"environment": [»', '        { "name": "A" }', '      ]', '    },', '    {', '      "name": "job",', '      "environment": [', '        { "name": "B" }', '      ]', '    }', '  ]', '}')
+  all([
+    ['ingress.yaml', ingress, '    - host: b', '          - path: /api\n            pathType: Exact\n    - host: b', FINE, KEPT], ['ingress.yaml', ingress, 'b.example', 'c.example', FINE, KEPT], ['ingress.yaml', ingress, 'a.example', 'c.example', READ, AGAIN],
+    ...[0, -1].map(own => ['template.yaml', cfn(own), 'Resources:', '  IsDev: !Equals [!Ref Env, dev]\nResources:', FINE, KEPT]), ['task.json', task, '{ "name": "A" }', '{ "name": "A" },\n        { "name": "C" }', READ, KEPT],
+    // One line of a long block may change. Which one tells the block from its neighbour does not matter, as long as it is another one.
+    ['cart.html', rows('<body>', '  <div class="top">', '    <a href="/">shop</a>', '  </div>', '  <div class="content">', '    <p>カートの中身</p>', ...many(14, i => `    <p>説明 ${i}</p>`), '    «<button disabled>購入</button>»', '  </div>', '</body>'), 'カートの中身', 'お買い物かごの中身', FINE, KEPT],
+    ['fees.xsl', rows('<xsl:stylesheet>', '  <xsl:template match="member">', '    «<fee>0</fee>»', '  </xsl:template>', '  <xsl:template match="guest">', '    <fee>550</fee>', '  </xsl:template>', '</xsl:stylesheet>'), '550', '600', FINE, KEPT], ['fees.xsl', rows('<xsl:stylesheet>', '  <xsl:template match="member">', '    «<fee>0</fee>»', '  </xsl:template>', '</xsl:stylesheet>'), '"member"', '"guest"', READ, AGAIN]
   ])
 })
 
@@ -144,10 +162,10 @@ test('calls that begin alike are told apart by what they get, line by line', () 
     const file = kinds => kinds.map(write).join('').split('\n'), found = verdicts(path, file(['MEMBER', 'VIP']), words[path], file(['GUEST', 'VIP']))
     assert.deepEqual(found.map(hit => hit.label ?? null), [null, found[1].label], path); assert.ok(found[1].label, path)
   }
-  // The difference may come late. Of something very long only the beginning counts.
+  // The difference may come late.
   const fees = (own, n) => rows('Fee(', ...many(n, i => `    a${i}=1,`), '    kind="a",', ')', 'Fee(', '    «a0=1,»', ...many(n - 1, i => `    a${i + 1}=1,`), `    kind="${own}",`, ')')
   all([
-    ['a.py', fees('b', 2), '"b"', '"c"', READ, AGAIN], ['a.py', fees('b', 14), '"b"', '"c"', READ, AGAIN], ['a.py', fees('b', 45), '"b"', '"c"', READ, KEPT], ['a.ini', rows('[job]', 'a=1', 'b=2', 'c=3', '[job]', 'a=1', '«b=2»', 'c=4'), 'c=4', 'c=5', READ, AGAIN],
+    ['a.py', fees('b', 2), '"b"', '"c"', READ, AGAIN], ['a.py', fees('b', 14), '"b"', '"c"', READ, AGAIN], ['a.py', fees('b', 45), '"b"', '"c"', READ, AGAIN], ['a.ini', rows('[job]', 'a=1', 'b=2', 'c=3', '[job]', 'a=1', '«b=2»', 'c=4'), 'c=4', 'c=5', READ, AGAIN],
     ['a.xml', rows('<rules>', '  <rule>', '    <a>1</a>', '    «<b>2</b>»', '    <c>3</c>', '  </rule>', '  <rule>', '    <a>1</a>', '    <b>2</b>', '    <c>4</c>', '  </rule>', '</rules>'), '<c>3', '<c>5', READ, AGAIN]
   ])
 })

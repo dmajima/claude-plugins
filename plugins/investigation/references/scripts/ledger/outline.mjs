@@ -6,7 +6,7 @@ import { digest, hideValues, isEnvFile, settle } from './files.mjs'
 import { HIDDEN, mask } from './mask.mjs'
 
 // Which lines count is a decision of this file. When it changes, this number grows, and digests of the old kind are not compared any more.
-export const READING = 43
+export const READING = 44
 const stamp = READING + ':'
 export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(stamp))
 // Where a block begins like its neighbour, what stands in it tells the two apart. A block without such a neighbour keeps its words in reserve, because one may come: "<name>/<words>,<words>/<numbers of those that count>".
@@ -56,14 +56,14 @@ const onward = /^\}?\s*(?:else|elif|elsif|elseif|catch|except|finally|rescue|ens
 const badge = /^(?!@\w+\s*\((?:[^()]|\([^()]*\))*\)\s*\{$)(?:(?:\[.*\]|@[\w.]+(?:\(.*\))?|#\[.*\])$|(?:@[\w.]+|\[[A-Z][\w.]*|#!?\[\w+)\s*\((?!.*[)\]]$))/
 const condition = /^-?\s*(?:<|["']?)(?:if|when|unless|only|except|rules|conditions?|enabled?|disabled?|active|state|profiles?|on|needs|environment)["']?\s*[:=>]|^<\w[^<>]*\b(?:key|name)\s*=\s*["']\w*(?:enabled?|disabled?|active)["']|^(?:server_?name|serveralias|listen)\s/i
 // Whoever stands in one of these is a part of the condition, and what stands beside belongs to it as well. A list called "rules" holds many of them.
-const ruling = /^(?:-\s+)?["']?(?:if|when|unless|only|except|conditions?)["']?\s*[:=]/i
+const ruling = /^(?:-\s+)?["']?(?:if|when|unless|only|except|conditions?)["']?\s*[:=]/i, defining = /^["']?Conditions["']?\s*:/, isCondition = text => condition.test(text) && !defining.test(text)
 // Of these, the ones that decide whether a line counts at all. In JSON "rules" and "state" are data like any other.
 const deciding = { yaml: /^-?\s*["']?(?:if|when|unless|only|except|rules|conditions?|on|profiles?|enabled?|disabled?|active)["']?\s*:/i, other: /^(?:["']?\w*(?:enabled?|disabled?|active)["']?\s*[:=]\s*["']?\w|<\w*(?:enabled?|disabled?|active)>|["']?(?:if|when|unless)["']?\s*[:=]\s*\S)/i }
 const guarding = /^["']?(?:path|route|prefix|host|version|scope|\w*guards?|roles?|auth\w*|can[a-z]+)["']?\s*:/i
 // What tells one entry of a list from the others
 const identity = /^(?:-\s+)?["']?(?:\w*name|\w*id|\w*key|\w*code|type|kind|namespace|region|stage|host)["']?\s*[:=]\s*\S|^<(?:\w*name|\w*id|\w*key|\w*code|type|kind|region|stage|host)>/i
 // "jobName", "order_id" and "path" name the entry in which they stand, and so do <name>…</name> and name="…".
-const naming = new Set(['name', 'id', 'key', 'code', 'title', 'label', 'alert', 'path', 'route', 'slug', 'url', 'uri', 'href', 'email']), lastWord = word => word.split(/[_.:-]|(?<=[a-z\d])(?=[A-Z])/).at(-1).toLowerCase(), isNaming = word => naming.has(lastWord(word))
+const naming = new Set(['name', 'id', 'key', 'code', 'title', 'label', 'alert', 'path', 'route', 'slug', 'url', 'uri', 'href', 'email', 'host', 'hostname']), lastWord = word => word.split(/[_.:-]|(?<=[a-z\d])(?=[A-Z])/).at(-1).toLowerCase(), isNaming = word => naming.has(lastWord(word))
 // In a file of settings an element is also known by what it speaks of: <PackageReference Include="…">, <bean class="…">
 const speaking = new Set(['include', 'update', 'remove', 'ref', 'for', 'class', 'src', 'type'])
 const isName = text => { const [, field, tag] = /^(?:-\s+)?["']?([\w.:-]+)["']?\s*(?::|=>?)\s*[^\s=]|^<([\w.:-]+)>\s*[^\s<]/.exec(text) ?? []; return isNaming(field ?? tag ?? '') }
@@ -130,7 +130,7 @@ function outline(lines, path) {
   const code = once(() => lines.map((line, i) => { const text = strip(line, asides.get(i)); return /\\[ \t]+$/.test(text) ? text.trimEnd() + ' |' : settle(path, text.trimEnd()) }))
   // A head may hold the parameters of a function, or a whole other function before "}, function () {". Then only its two ends count.
   const rowsOf = ({ from, to }) => to - from <= 20 ? Array.from({ length: to - from + 1 }, (_, k) => from + k) : [from, to], textAt = memo(key => { const [from, to] = key.split(' ').map(Number); return wordsOf(rowsOf({ from, to }).map(i => code()[i]).join(' ')) }), textOf = ({ from, to }) => textAt(`${from} ${to}`)
-  const isHolder = head => { const text = textOf(head); return kind === 'feature' ? /^(?:Feature|Rule|機能|ルール)\s*[:：]/.test(text) : (/^(?:vb|bas|vbs|cls)$/.test(kind) ? holderInBasic : holder).test(text) && !returning.test(text) && !beginsRoutine(head) }
+  const isHolder = head => { const text = textOf(head); return /^xslt?$/.test(kind) ? /^<xsl:(?:stylesheet|transform)\b/.test(text) : kind === 'feature' ? /^(?:Feature|Rule|機能|ルール)\s*[:：]/.test(text) : (/^(?:vb|bas|vbs|cls)$/.test(kind) ? holderInBasic : holder).test(text) && !returning.test(text) && !beginsRoutine(head) }
   const isLiteral = head => {
     const text = squeeze(bare.slice(head.from, head.to + 1).join(' '))
     // The blocks of a build script are settings, as long as they do nothing in an order.
@@ -274,7 +274,7 @@ function outline(lines, path) {
   }
   const beside = (from, way) => {
     let i = from + way
-    while (i >= 0 && i < size && (depth[i] > depth[from] || !solid(i) || isLone(i) || (isItem(i) && !isItem(from) && depth[i] === depth[from]))) i += way
+    while (i >= 0 && i < size && (depth[i] > depth[from] || !solid(i) || (isLone(i) && depth[i] === depth[from]) || (isItem(i) && !isItem(from) && depth[i] === depth[from]))) i += way
     if (depth[i] !== depth[from]) return -1
     return way < 0 && isTail(i) && opener(i) >= 0 ? opener(i) : i
   }
@@ -282,7 +282,7 @@ function outline(lines, path) {
   function branches({ from }) {
     // <choose> … <otherwise>, also in the settings of a program
     if (settings.has(kind) && !/^<(?:[\w.-]+:)?(?:otherwise|when)\b/i.test(plain[from])) return []
-    const found = [], wordOf = i => /^\w*/.exec(plain[i])[0].toLowerCase(), single = /^(?:case|when)$/.test(wordOf(from)) && wordOf(from)
+    const found = [], wordOf = i => /^(?:<(?:[\w.-]+:)?)?(\w*)/.exec(plain[i])[1].toLowerCase(), single = /^(?:case|when)$/.test(wordOf(from)) && wordOf(from)
     const isElse = i => onward.test(plain[i]) || (/^<\w/.test(plain[i]) && /\bv-else(?:-if)?\b/.test(textOf({ from: i, to: tagEnd(i, size) })))
     for (let i = from; found.length < MOST && isElse(i);) {
       let k = beside(i, -1)
@@ -446,7 +446,7 @@ function outline(lines, path) {
       passed.push(i)
       const next = beside(i, way)
       if (!(next >= 0) || above().lower[next] !== above().lower[node] || (isYaml && /^---/.test(lines[next]))) found = -1
-      else if (condition.test(plain[next]) && !isItem(next)) found = next
+      else if (isCondition(plain[next]) && !isItem(next)) found = next
       else i = next
     }
     for (const one of passed) steps.set(key(one), found)
@@ -457,8 +457,8 @@ function outline(lines, path) {
   function switchesOf(nodes, reaches, isMeant = () => true) {
     const found = nodes.filter(i => isItem(i) && condition.test(plain[i]) && isMeant(i))
     // The first line of an entry stands less deep than its other fields.
-    if (isItem(nodes[0])) { const [first] = nodes, inner = depth[first] + /^-\s*/.exec(plain[first])[0].length; for (let i = first + 1; i < size && i <= first + 60 && (!plain[i] || depth[i] > depth[first]); i++) if (depth[i] === inner && condition.test(plain[i]) && isMeant(i)) found.push(...below(i)) }
-    for (const node of nodes.slice(1)) if (ruling.test(plain[node])) found.push(...below(node))
+    if (isItem(nodes[0])) { const [first] = nodes, inner = depth[first] + /^-\s*/.exec(plain[first])[0].length; for (let i = first + 1; i < size && i <= first + 60 && (!plain[i] || depth[i] > depth[first]); i++) if (depth[i] === inner && isCondition(plain[i]) && isMeant(i)) found.push(...below(i)) }
+    for (const node of nodes.slice(1)) if (ruling.test(plain[node]) && !defining.test(plain[node])) found.push(...below(node))
     for (const node of nodes) for (const way of [-1, 1]) for (let i = nextSwitch(node, way); i >= 0 && reaches(i); i = nextSwitch(i, way)) if (isMeant(i)) found.push(...below(i))
     return found
   }
@@ -509,7 +509,7 @@ function outline(lines, path) {
     const found = new Set(), heads = new Set(chainOf(at).map(({ from }) => from))
     for (const [n, { body, isShort, isDirect }] of entriesOf(at).entries()) for (const k of body) if ((!n && isShort) || (isDirect(k) && (!n || identity.test(plain[k])))) found.add(k)
       // An entry may carry the condition of all that it holds, also behind it.
-      else if (isDirect(k) && !heads.has(k) && condition.test(plain[k].replace(/^-\s+/, ''))) below(k).forEach(row => found.add(row))
+      else if (isDirect(k) && !heads.has(k) && isCondition(plain[k].replace(/^-\s+/, ''))) below(k).forEach(row => found.add(row))
     if (!/^ya?ml$/.test(kind)) return found
     for (const i of documents()[at]) found.add(i)
     return found
@@ -698,13 +698,17 @@ function outline(lines, path) {
   })
   // What may tell a block from one that begins alike: the marks above it, the names in it, the first words of a long part of a page, and at last all of its words. The first of these counts that its neighbours do not have as well.
   const saying = rows => ({ rows, words: rows.map(i => plain[i]).join('\n') }), called = /^\??\.(?:with|set)?(?:name|id|key|code|title|path|url|label)\w*\(\s*["'`]/i
-  const choicesOf = memo(from => { const { body, isShort, named } = wholeOf(from), few = beginningOf(body); return [marksOf(from), named(), body.filter(i => called.test(plain[i])), /^<[\w:.-]/.test(plain[from]) && body.length > 12 ? few : [], isShort ? body : few].filter(rows => rows.length).map(saying) })
+  // Which of the lines that only this block has does not matter, as long as it is the same one next time, and as an edit seldom meets it.
+  const rank = memo(i => { let sum = 7; for (const c of plain[i]) sum = (Math.imul(sum, 31) + c.codePointAt(0)) | 0; return Math.imul(sum ^ (sum >>> 15), 0x2c1b3c6d) >>> 0 }), rareIn = (from, body) => { const others = new Set(twinsOf(from).flatMap(i => wholeOf(i).body.map(k => plain[k]))), own = body.filter(i => letters(plain[i]) > 2 && !others.has(plain[i])); return own.length ? [own.reduce((least, i) => rank(i) < rank(least) ? i : least)] : [] }
+  const choicesOf = memo(from => { const { body, isShort, named } = wholeOf(from), isLong = !isShort || (/^<[\w:.-]/.test(plain[from]) && body.length > 12); return [marksOf(from), named(), body.filter(i => called.test(plain[i])), isLong ? rareIn(from, body) : [], isShort ? body : beginningOf(body)].filter(rows => rows.length).map(saying) })
   const tellingOf = memo(from => { const own = choicesOf(from); return own.find(({ words }) => twinsOf(from).every(i => !choicesOf(i).some(other => other.words === words))) ?? own.at(-1) ?? saying([]) })
   // A caption in a block names it, as long as its neighbours have other ones.
   const titleOf = memo(from => { const own = wholeOf(from).body.find(isCaption); return own === undefined ? '' : captionAt(own) }), isTitled = memo(from => titleOf(from) !== '' && twinsOf(from).every(i => titleOf(i) !== titleOf(from)))
   // Does no other block of the file begin and speak like this one? Otherwise what stands around it has to tell them apart.
   const alike = once(() => Map.groupBy(all.filter(solid), beginningAt)), numbers = memo(beginning => Map.groupBy(alike().get(beginning) ?? [], i => tellingOf(i).words)), isOnly = from => (numbers(beginningAt(from)).get(tellingOf(from).words)?.length ?? 1) < 2
-  const sayingOf = memo(from => { const { body, isShort, named } = entryAt(from), known = named(); return saying(known.length ? known : isShort ? body : beginningOf(body)) }), entries = once(() => Map.groupBy(all.filter(beginsEntry), i => sayingOf(i).words)), isOnlyEntry = from => entries().get(sayingOf(from).words).length < 2
+  const wordsOfEntry = memo(from => { const { body, isShort } = entryAt(from); return saying(isShort ? body : beginningOf(body)) }), entries = once(() => Map.groupBy(all.filter(beginsEntry), i => wordsOfEntry(i).words)), isOnlyEntry = from => entries().get(wordsOfEntry(from).words).length < 2
+  // The names of an entry and of all that stands around it
+  const pathOf = memo(from => [...chainOf(from).map(textOf).filter(text => !/^-(?:\s|$)/.test(text)), ...entriesOf(from).flatMap(({ named }) => named().map(i => plain[i])), ...(isYaml ? documents()[from].map(i => plain[i]) : [])].join('\n')), paths = once(() => Map.groupBy(all.filter(i => beginsEntry(i) && entryAt(i).named().length), pathOf)), isOnlyPath = from => paths().get(pathOf(from)).length < 2
   // What a line belongs to, by its name: the function, the section or the entry of a list. An entry without a name is known by all of its words.
   // Conditions, loops and the looks of a page name nothing. A call that gets a block does only when it is given a name: it("sends the bill", () => {
   function homeOf(at) {
@@ -720,11 +724,12 @@ function outline(lines, path) {
     const inEntries = (list, isNear = () => true) => {
       let isOpen = true
       for (const [n, { from, body, isShort, named }] of list.entries()) {
-        if (names(named())); else if (n) either(isOpen, sayingOf(from).rows); else if (isNear(from)) words(body, isShort)
-        isOpen &&= !isOnlyEntry(from)
+        // Two entries of one name, as two alerts for two limits, are told apart by what they say.
+        if (names(named())) either(isOpen && !isOnlyPath(from), wordsOfEntry(from).rows); else if (n) either(isOpen, wordsOfEntry(from).rows); else if (isNear(from)) words(body, isShort)
+        isOpen &&= !(named().length > 0 && isOnlyPath(from)) && !isOnlyEntry(from)
       }
     }
-    const nameOfTag = from => [...textOf({ from, to: tagEnd(from, size) }).slice(0, 2000).matchAll(/(?<![\w:.-])([\w:.-]{1,80})\s*=\s*("[^"]*"|'[^']*')/g)].filter(([, name]) => isNaming(name) || isBound(name) || (markup.has(kind) && speaking.has(lastWord(name)))).map(([part]) => part).join(' ')
+    const nameOfTag = from => [...textOf({ from, to: tagEnd(from, size) }).slice(0, 2000).matchAll(/(?<![\w:.-])([\w:.-]{1,80})\s*=\s*("[^"]*"|'[^']*')/g)].filter(([, name]) => isNaming(name) || isBound(name) || (markup.has(kind) && speaking.has(lastWord(name))) || (/^xslt?$/.test(kind) && /^(?:match|mode)$/.test(name))).map(([part]) => part).join(' ')
     const openIn = text => [...text].reduce((open, c) => open + (c === '(') - (c === ')'), 0)
     // The first line of a block stands for the block. Like any other line in it, it belongs to another one as soon as other things stand in there.
     if (!papers.has(kind) && !statements.has(kind) && begin(at) === at) {
@@ -761,7 +766,8 @@ function outline(lines, path) {
         const name = nameOfTag(head.from), { tag, named, isTwin } = elementOf(head.from)
         if (names(serversIn(head.from))) continue
         // The parts of an <ItemGroup> have nothing to do with each other.
-        if (name) told.push(name); else if (!names(named()) && !/group$/i.test(tag)) either(isOpen && (isTwin() || hasTwin(head.from)), tellingOf(head.from).rows)
+        if (name) told.push(name)
+        if (name ? twinsOf(head.from).some(i => nameOfTag(i) === name) : !names(named()) && !/group$/i.test(tag)) either(isOpen && (isTwin() || hasTwin(head.from)), tellingOf(head.from).rows)
         isOpen &&= !isOnly(head.from)
       }
       const top = sectioned.has(kind) ? tops()[at] : -1
@@ -769,7 +775,8 @@ function outline(lines, path) {
         const { body, named, outer } = blockOf(top)
         say(top)
         const isListed = /^\s*\[\[/.test(lines[top]), known = named()
-        if (!(isListed && names(known))) either(sections().get(plain[top]) > 1, known.length ? known.filter(i => i !== at) : body.length <= 40 ? body : beginningOf(body))
+        const rows = body.length <= 40 ? body : beginningOf(body)
+        if (isListed && names(known)) either(isShared(top), rows); else either(sections().get(plain[top]) > 1, known.length ? known.filter(i => i !== at) : rows)
         // [jobs.mail] below [[jobs]] belongs to the last one of these.
         if (outer >= 0) names(blockOf(outer).named())
       }
@@ -847,6 +854,8 @@ function outline(lines, path) {
     const body = Array.from({ length: end - top - 1 }, (_, k) => top + 1 + k).filter(says), list = /^\s*\[([\w"'-]+(?:\.[\w"'-]+)*)\.[\w"'-]+\]/.exec(lines[top])?.[1]
     return { body, named: once(() => namedIn(body, () => true)), outer: list ? lines.findLastIndex((line, i) => i < top && line.trim().startsWith(`[[${list}]]`)) : -1 }
   })
+  // Does another section of the same heading have the same names?
+  const labelOf = top => [top, ...blockOf(top).named()].map(i => plain[i]).join('\n'), labels = once(() => Map.groupBy(all.filter(i => /^\[\[.+\]/.test(plain[i])), labelOf)), isShared = top => labels().get(labelOf(top)).length > 1
   const argumentsOf = memo(key => { const [from, to] = key.split(' ').map(Number), body = Array.from({ length: Math.max(0, Math.min(closes()[from], size) - to - 1) }, (_, k) => to + 1 + k).filter(says), direct = body.reduce((least, i) => Math.min(least, depth[i]), Infinity); const found = namedIn(body, i => depth[i] === direct); return found.length || !/^(["'`])[^"'`]*\1,?$/.test(plain[body[0]] ?? '') ? found : [body[0]] })
   const serversIn = memo(from => { const found = []; for (let i = from + 1; i < size && (!plain[i] || depth[i] > depth[from]); i++) if (/^(?:server_?name|serveralias|listen)\s/i.test(plain[i]) && above().lower[i] === from) found.push(i); return found })
 
