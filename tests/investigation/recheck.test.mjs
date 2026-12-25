@@ -667,9 +667,11 @@ describe('recheck', { concurrency: 8 }, () => {
 
   test('whoever shows, reports or sends an answer hears of a change elsewhere in the quoted file', async () => {
     const root = project(), t = await open(root), told = /^src\/Shipping\.cs changed outside the function or section around E1$/m
-    await t.add({ ...base, questions: [{ ...q, answer: 'C1', plain: '会員は送料無料です' }] }); await t.do('brief', '--for', 'claim-refuter'); await t.add({ reviews: [result('B1', 'C1', 'upheld')] }); await t.do('report'); assert.doesNotMatch(await t.do('show'), told); assert.doesNotMatch(t.read('report.md'), /ほかの所（すぐ/)
+    await t.add({ ...base, questions: [{ ...q, answer: 'C1', plain: '会員は送料無料です' }] }); await t.do('brief', '--for', 'claim-refuter'); await t.add({ reviews: [result('B1', 'C1', 'upheld')] }); await t.do('report'); assert.doesNotMatch(await t.do('show'), told); assert.doesNotMatch(t.read('report.md'), /ほかの所（すぐ/); await t.do('report', '--for', 'external'); assert.doesNotMatch(t.read('report-external.md'), /ほかの所/)
     put(root, 'src/Shipping.cs', source.replace('}\n}\n', '}\n  decimal Rate = 2;\n}\n'))
     for (const out of [await t.do('show'), await t.do('report'), await t.do('report', '--for', 'external')]) assert.match(out, told)
+    // Whoever sends the draft reads it there, without the name of the file.
+    assert.match(t.read('report-external.md'), /^> 調べたあとで、根拠のあるファイルか、検索で見つけた行のあるファイルの、ほかの所が変わっている。/m); assert.doesNotMatch(t.read('report-external.md'), /Shipping/)
     assert.match(t.read('report.md'), /^- 記録したあとに、根拠か検索の行と同じファイルの、ほかの所（すぐ隣の行のこともある）が変わっている: `src\/Shipping\.cs`（E1）。答えに関わるかどうかは、差分を見て確かめる必要がある$/m)
     // The same goes for the lines that a search has found, and one file is named once.
     await t.add({ scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }], evidence: [{ ...fee, id: 'E2' }], claims: [{ id: 'C2', q: 'Q1', text: 'Members always ship free, wherever the limit is read', supports: ['E2', 'S1'] }], questions: [{ id: 'Q1', answer: 'C2' }] })

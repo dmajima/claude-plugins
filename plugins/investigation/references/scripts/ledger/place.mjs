@@ -2,7 +2,7 @@
 import { partsOf, strip } from './comments.mjs'
 import { contentOf, decode, hideValues, InputError, isEnvFile, natureOf, settle, unify } from './files.mjs'
 import { HIDDEN, hiddenParts, mask, recall, recallPart } from './mask.mjs'
-import { bareUnit, contextOf, homeOf, isAlone, isComparable, isSameHome, isVeiled, letters, scopeOf, squeeze } from './outline.mjs'
+import { bareUnit, contextOf, firstWritten, homeOf, isAlone, isComparable, isSameHome, isVeiled, letters, scopeOf, squeeze } from './outline.mjs'
 
 // Braces and blank lines say nothing about a place.
 export const isTelling = text => letters(text) >= 12
@@ -28,7 +28,7 @@ export const linesOf = (path, bytes, encoding) => once(bytes, `${encoding} ${pat
 const wholeOf = (bytes, encoding) => bytes ? once(bytes, 'all ' + encoding, () => { const read = decode(bytes, encoding), text = read && unify(read.text); return read && { text, lines: text.split('\n') } }) : null
 
 const settled = (path, lines) => settle(path, ',') ? lines : lines.map(line => settle(path, line))
-const firstWritten = (lines, [from, to]) => { for (let n = from; n < to; n++) if (lines[n - 1]?.trim()) return n; return to }
+
 // A comment above a declaration stays a comment. What counts are the lines that hold the expected words, and there the part that holds them.
 const kindAt = (path, lines, [from, to], expect) => {
   const { asides } = partsOf(path, lines), live = row => strip(lines[row - 1], asides.get(row - 1), ' ')
@@ -84,6 +84,8 @@ export function place(lines, item, isOriginal) {
   if (found.length && found.length >= item.copies) {
     const kept = found.map(start => company(start)), most = greatest(kept), start = found[kept.indexOf(most)]
     if (most * 2 > total && kept.filter(sum => sum === most).length === 1 && (score(start) === total || !vacant(start, most))) return at(start === from ? 'same' : 'moved', start)
+    // Of the old neighbours some are gone from the file, and all others still stand beside the only place.
+    if (most && found.length === 1 && most === near.filter(n => lines.some(line => n.is(line))).reduce((sum, n) => sum + n.weight, 0)) return at(start === from ? 'same' : 'moved', start)
   }
   const loose = findLoosely(lines, block, item.cut)
   if (!found.length) return loose.length === 1 && block.some(line => line.trim()) ? at('spaces', loose[0]) : { state: 'changed' }
@@ -164,7 +166,7 @@ export function compare(item, path, bytes, old, memory) {
 function follow(found, item, path, now, then) {
   const isOnly = item.copies === 1
   if (!(then || isOnly) || !isComparable(item.scope, item.unit)) return null
-  const block = item.excerpt.split('\n'), second = block.findIndex((line, i) => i > firstWritten(block, [1, block.length]) - 1 && line.trim()), isHeld = from => /:./.test(item.scope) || (second > 0 && scopeOf(now, from + second, path) !== item.scope) || !isAlone(now, [from, from + block.length - 1], path), isThere = (lines, from) => { const range = [from, from + block.length - 1]; return scopeOf(lines, firstWritten(lines, range), path) === item.scope && contextOf(lines, range, path).unit === item.unit }
+  const block = item.excerpt.split('\n'), second = block.findIndex((line, i) => i > firstWritten(block, [1, block.length]) - 1 && line.trim()), isHeld = from => /:./.test(item.scope) || (second > 0 && scopeOf(now, from + second, path) !== item.scope) || !isAlone(now, [from, from + block.length - 1], path), isThere = (lines, from) => { const { scope, unit, home } = standingOf(lines, [from, from + block.length - 1], path); return scope === item.scope && unit === item.unit && isSameHome(home, item.home) }
   // Somebody may have copied the whole function. The one that stayed is still the quoted one.
   if (isAlive(found.state) && (isThere(now, found.lines[0]) || (isOnly && found.lines[0] === item.lines[0]))) return null
   const [here, before] = [now, isOnly ? null : then].map(lines => { if (!lines) return [0]; const all = findBlock(lines, block, item.cut); return all.length > 200 ? [] : all.filter(from => isThere(lines, from)) })

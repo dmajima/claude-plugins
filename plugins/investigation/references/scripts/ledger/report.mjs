@@ -245,7 +245,8 @@ function renderMethod(ledger, quoted, repos) {
 }
 
 // A draft for people outside the team. Refuse it when internal details can be recognised.
-export function renderExternal(state, repos) {
+// `isMoved`: something else changed in a file that the answer rests on. The names of such files do not belong here.
+export function renderExternal(state, repos, { isMoved = false } = {}) {
   const { ledger, hits, states } = state
   const { questions, gaps: open } = evaluate(ledger, hits, states)
   const answered = ledger.questions.filter((q, i) => questions[i].status !== 'open')
@@ -256,7 +257,7 @@ export function renderExternal(state, repos) {
   for (const q of answered) { const own = restsOn(q.answer, ledger).filter(id => { const e = ledger.evidence.find(item => item.id === id); return e?.kind === 'file' && !e.commit && repos.get(e.repo ?? '')?.git && isLeft(e) }); need(!own.length, `${q.id} rests on lines that are not committed: ${own.join(', ')}. The reader has another version. Quote the one they have (at), or commit first`) }
   // A tag or a commit stays what it was. Nobody may read it as the system of today.
   const past = q => restsOn(q.answer, ledger).some(id => { const e = ledger.evidence.find(item => item.id === id), repo = e && !e.url && repos.get(e.repo ?? ''); return e?.pinned || Boolean(repo?.copy && !repo.branch) })
-  const out = ['# ご回答（下書き）', '', '> 送る前に、内容、言い回し、社内の情報が残っていないことを人が確かめる。題名の「（下書き）」、この注意書き、末尾のコメント行は消してから送る。', '']
+  const out = ['# ご回答（下書き）', '', '> 送る前に、内容、言い回し、社内の情報が残っていないことを人が確かめる。題名の「（下書き）」、この注意書き、末尾のコメント行は消してから送る。', ...(isMoved ? ['>', '> 調べたあとで、根拠のあるファイルか、検索で見つけた行のあるファイルの、ほかの所が変わっている。今も同じ答えになるかを確かめてから送る。'] : []), '']
   for (const q of answered) {
     const result = questions[ledger.questions.indexOf(q)]
     out.push(`## ${inline(q.text)}`, '', prose(q.plain), '')

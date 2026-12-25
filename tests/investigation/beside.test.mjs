@@ -18,17 +18,75 @@ function verdicts(path, lines, words, now) {
   return mergeHits(hits, 'Q1', 'S1', undefined, find(path, now, words)).hits
 }
 // [path, text with «the line», what changes, what it becomes, whether the quotation has to be read again, whether the verdict has to be given again]
-const [READ, FINE, AGAIN, KEPT] = [true, false, true, false]
+const [READ, FINE, AGAIN, KEPT] = [true, false, true, false], isFine = state => ['same', 'moved', 'spaces'].includes(state)
 function all(cases) {
   for (const [path, marked, from, to, isRead, isAgain] of cases) {
     const text = marked.replace(/[«»]/g, ''), lines = text.split('\n'), n = marked.split('\n').findIndex(line => line.includes('«')) + 1, told = `${path}: ${from} -> ${to}\n${marked}`
     assert.equal(text.split(from).length, 2, told)
     const now = text.replace(from, () => to).split('\n'), words = lines[n - 1].trim()
-    assert.equal(!['same', 'moved', 'spaces'].includes(quote(path, lines, n, now)), isRead, 'quotation, ' + told)
+    assert.equal(!isFine(quote(path, lines, n, now)), isRead, 'quotation, ' + told)
     assert.equal(!verdicts(path, lines, words, now).some(hit => hit.as && hit.label === 'line ' + n), isAgain, 'verdict, ' + told)
   }
 }
+// The same for a quotation of several lines
+function ranges(cases) {
+  for (const [path, marked, from, to, isRead] of cases) {
+    const text = marked.replace(/[«»]/g, ''), lines = text.split('\n'), own = marked.split('\n'), range = [own.findIndex(line => line.includes('«')) + 1, own.findIndex(line => line.includes('»')) + 1], excerpt = lines.slice(range[0] - 1, range[1]).join('\n'), told = `${path}: ${from} -> ${to}\n${marked}`
+    assert.equal(text.split(from).length, 2, told); assert.equal(!isFine(compare({ lines: range, excerpt, ...describe(path, lines, lines, range, excerpt, lines[range[0] - 1]) }, path, Buffer.from(text.replace(from, () => to)), null).state), isRead, told)
+  }
+}
 const rows = (...lines) => lines.join('\n') + '\n', many = (n, write) => Array.from({ length: n }, (_, i) => write(i))
+
+test('blocks that begin alike keep their own verdicts when they change places, go away or make room for others', () => {
+  const T = 'Tools', forms = {
+    'Tools.tsx': [`export function ${T}() {\n  return (\n    <div>`, n => `      <Button\n        disabled={!canEdit}\n        onClick={${n}}\n      >\n        Go\n      </Button>`, '    </div>\n  )\n}'], 'Tools.vue': ['<template>\n  <div>', n => `    <button\n      :disabled="!canEdit"\n      @click="${n}"\n    >\n      Go\n    </button>`, '  </div>\n</template>'], 'main.xml': ['<LinearLayout>', n => `    <Button\n        android:enabled="false"\n        android:onClick="${n}" />`, '</LinearLayout>'], 'view.xaml': ['<Grid>', n => `  <Button\n    IsEnabled="False"\n    Click="${n}" />`, '</Grid>'],
+    'Tools.kt': ['fun Tools(canEdit: Boolean) {\n    Row {', n => `        Button(\n            enabled = canEdit,\n            onClick = { ${n}() },\n        ) {\n            Text("Go")\n        }`, '    }\n}'], 'main.tf': ['resource "aws_security_group" "web" {', n => `  ingress {\n    protocol = "tcp"\n    from_port = ${n}\n  }`, '}'], 'a.js': ['function load() {', n => `  $.ajax({\n    type: 'POST',\n    url: '/${n}'\n  })`, '}'], 'Page.tsx': ['export function Page() {', n => `  useEffect(() => {\n    setReady(true)\n    ${n}()\n  }, [])`, '  return null\n}'],
+    'Program.cs': ['var app = builder.Build();', n => `app.Use(async (context, next) =>\n{\n    await next();\n    ${n}(context);\n});`, 'app.Run();'], 'Fees.cs': ['public class Fees\n{\n    static readonly Dictionary<string, Fee> All = new Dictionary<string, Fee>\n    {', n => `        {\n            "${n}",\n            new Fee(true, 0)\n        },`, '    };\n}'], 'Batch.java': ['class Batch {\n    void run() {', n => `        try {\n            ${n}.send();\n            count++;\n        } catch (IOException e) {\n            log.error("failed", e);\n        }`, '    }\n}'], 'a.py': ['plan = Plan()', n => `plan.add(\n    free=True,\n    kind=${n},\n)`, 'plan.run()'],
+    'shop/api.py': ['app = Flask(__name__)', n => `@app.route("/${n}", methods=["POST"])\n@login_required\ndef _():\n    save(request.json)\n    return "", 204\n`, 'app.run()'], 'nginx.conf': ['http {', n => `  server {\n    listen 80;\n    server_name ${n}.example.com;\n  }`, '}'], 'httpd.conf': ['Listen 80', n => `<VirtualHost *:80>\n    DocumentRoot /var/www\n    ServerName ${n}.example.com\n</VirtualHost>`, ''], 'pom.xml': ['<dependencies>', n => `  <dependency>\n    <groupId>org.shop</groupId>\n    <artifactId>${n}</artifactId>\n  </dependency>`, '</dependencies>'], 'a.go': ['func run() {', n => `\tgo func() {\n\t\tdefer wg.Done()\n\t\t${n}()\n\t}()`, '}'],
+    'cart.html': ['<main>', n => `  <section>\n    <h2>${n}</h2>\n    <p>free</p>\n  </section>`, '</main>'], 'rules.feature': ['Feature: Fees', n => `\n  Scenario: ${n}\n    Given a cart\n    Then it is free`, '']
+  }
+  for (const [path, [head, write, foot]] of Object.entries(forms)) {
+    const file = names => { const rows = [], own = []; for (const [text, name] of [[head], ...names.map(name => [write(name), name]), [foot]]) for (const row of text.split('\n')) { rows.push(row); own.push(name) } return { rows, own } }, old = file(['alpha', 'bravo', 'carol']), body = write('X').split('\n')
+    for (const names of [['bravo', 'alpha', 'carol'], ['carol', 'alpha', 'bravo'], ['alpha', 'delta', 'carol'], ['delta', 'bravo', 'carol'], ['bravo', 'carol'], ['delta', 'alpha', 'bravo', 'carol'], ['alpha', 'bravo', 'carol', 'delta']]) {
+      const now = file(names), told = `${path}, ${names}`
+      for (const [k, row] of body.entries()) {
+        const words = row.trim()
+        if (/X/.test(row) || (words.match(/[\p{L}\d]/gu) ?? []).length < 3 || /^<\//.test(words) || old.rows.filter(line => line.trim() === words).length !== 3) continue
+        const first = mergeHits([], 'Q1', 'S1', undefined, find(path, old.rows, words)).hits; for (const hit of first) Object.assign(hit, { as: 'in', label: old.own[hit.line - 1] })
+        for (const hit of mergeHits(first, 'Q1', 'S1', undefined, find(path, now.rows, words)).hits) assert.equal(hit.as ? hit.label : 'delta', now.own[hit.line - 1], `verdict, ${told}: ${words}`)
+        // A quotation out of the first block is found in that block, or has to be read again.
+        const n = old.own.indexOf('alpha') + k + 1, at = compare({ lines: [n, n], excerpt: old.rows[n - 1], ...describe(path, old.rows, old.rows, [n, n], old.rows[n - 1], old.rows[n - 1]) }, path, Buffer.from(now.rows.join('\n')), Buffer.from(old.rows.join('\n')))
+        if (isFine(at.state)) assert.equal(now.own[at.lines[0] - 1], 'alpha', `quotation, ${told}: ${words}`)
+      }
+    }
+  }
+})
+
+test('from one brace to the other: what stands above the first one counts', () => {
+  const cs = rows('public class Orders : Controller', '{', '    [Authorize(Roles = "Admin")]', '    public IActionResult Delete(int id)', '    «{', '        _orders.Delete(id);', '        return Ok();', '    }»', '', '    public IActionResult List()', '    {', '        return View();', '    }', '}'), api = rows('app.MapDelete("/orders/{id}",', '    async (int id) =>', '    {', '        «await db.Delete(id);', '        return Results.Ok();»', '    })', '.RequireAuthorization("Admin");', '', 'app.Run();')
+  ranges([
+    ['Orders.cs', cs, '"Admin"', '"Staff"', READ], ['Orders.cs', cs, 'Delete(int id)', 'Archive(int id)', READ], ['Orders.cs', cs, 'View()', 'View(1)', FINE], ['a.php', rows('<?php', 'class A', '{', '    #[IsGranted("ADMIN")]', '    public function delete(int $id)', '    «{', '        $this->drop($id);', '    }»', '}'), 'ADMIN', 'USER', READ], ['a.c', rows('static int fee(int total)', '«{', '    return total;', '}»'), 'int total', 'int points', READ],
+    // What follows behind the block belongs to the statement as well.
+    ['Program.cs', api, '"Admin"', '"Staff"', READ], ['Program.cs', api, '.RequireAuthorization("Admin");', ';', READ], ['Program.cs', api, 'app.Run()', 'app.Start()', FINE]
+  ])
+})
+
+test('a mark belongs to the function below it, with its parameters', () => {
+  const mvc = (get, post) => rows('public class Orders : Controller', '{', ...get, '    public IActionResult Edit(int id)', '    {', '        return View(id);', '    }', '', '    [HttpPost]', ...post, '    public IActionResult Edit(int id, Order order)', '    {', '        return Save(order);', '    }', '}').split('\n'), mark = '    [Authorize(Roles = "Admin")]'
+  for (const [old, now] of [[mvc([mark], []), mvc([], [mark])], [mvc([], [mark]), mvc([mark], [])]]) assert.deepEqual(verdicts('Orders.cs', old, mark.trim(), now).map(hit => hit.label ?? null), [null])
+  all([['A.cs', rows('public class A', '{', '    «[Obsolete]»', '    public int Fee(int total)', '    {', '        return Sum();', '    }', '}'), 'int total', 'int points', READ, AGAIN], ['a.css', rows('@media (max-width: 600px) {', '  «.menu {»', '    display: none;', '  }', '}', '@media (max-width: 900px) {', '  .menu {', '    display: none;', '  }', '}'), '900', '1200', FINE, KEPT]])
+})
+
+test('files of other kinds are read entry by entry as well', () => {
+  const project = rows('<Project>', '  <PropertyGroup>', '    «<Level>4</Level>»', '  </PropertyGroup>', '  <ItemGroup>', '    <None Include="a" />', '  </ItemGroup>', '</Project>')
+  all([
+    ...['Shop.vcxproj', 'Shop.sqlproj', 'Shop.pubxml', 'Shop.runsettings', 'a.xsd', 'logo.svg'].map(path => [path, project, '"a"', '"b"', FINE, KEPT]), ['fees.feature', rows('Feature: Fees', '', '  Scenario: member', '    «Then it is free»', '', '  Scenario: guest', '    Then it costs 550'), '550', '600', FINE, KEPT], ['fees.feature', rows('Feature: Fees', '', '  Scenario: member', '    Given a member', '    «Then it is free»'), 'a member', 'a guest', READ, KEPT],
+    // A list such as .gitignore holds no steps of a statement, and neither does a script of the shell.
+    ...['.gitignore', '.dockerignore', '.github/CODEOWNERS'].map(path => [path, rows('dist', '*.log', '«.env»'), '*.log', '*.tmp', FINE, KEPT]), ['a.sh', rows('cd app', '«.venv/bin/python run.py»'), 'cd app', 'cd web', FINE, KEPT],
+    // The names of the columns decide about every row.
+    ['fees.csv', rows('kind,free', '«member,5000»', 'guest,8000'), 'kind,free', 'kind,fee', READ, KEPT], ['fees.csv', rows('kind,free', '«member,5000»', 'guest,8000'), 'guest,8000', 'guest,9000', FINE, KEPT], ['fees.html', rows('<table>', '  <tr>', '    <th>free</th>', '  </tr>', '  <tr>', '    «<td>5000</td>»', '  </tr>', '</table>'), '<th>free', '<th>fee', READ, KEPT], ['fees.html', rows('<table>', '  <tr>', '    <td>1</td>', '  </tr>', '  <tr>', '    «<td>5000</td>»', '  </tr>', '</table>'), '<td>1', '<td>2', FINE, KEPT]
+  ])
+})
 
 test('a step on a line of its own belongs to the statement above it', () => {
   const endpoint = (name, tail) => `app.MapPost("/${name}", async (Db db) =>\n{\n    await db.Save();\n    return Results.Ok();\n})\n${tail}\n\n`
@@ -89,7 +147,7 @@ test('a heading holds until its section ends, however far away it stands', () =>
     // Its words may stand on lines of their own.
     ['a.tsx', rows('export function F() {', '  return (', '    <section>', '      <h2 className="x">', '        Fees', '      </h2>', '      «<Tax />»', '    </section>', '  )', '}'), 'Fees', 'Costs', READ, AGAIN], ['a.html', rows('<h2>Fees</h2>', '«<p>free</p>»', '<h2>', '  Days', '</h2>'), 'Days', 'Time', FINE, KEPT],
     ['a.html', rows('<section>', '  <h2 class="x">', '    Fees', '  </h2>', '  <div>', '    «<p>free</p>»', '  </div>', '</section>'), 'Fees', 'Costs', READ, AGAIN], ['a.html', rows('<header>', '  <h2>', '    Fees', '  </h2>', '</header>', '<div>', '  «<p>free</p>»', '</div>'), 'Fees', 'Costs', READ, AGAIN],
-    ['a.html', rows('<label for="name">Name</label>', '«<input id="name">»'), 'Name<', 'Your name<', READ, AGAIN], ['a.tsx', component, 'Fees', 'Costs', READ, AGAIN], ['a.tsx', component, 'kind="a"', 'kind="b"', READ, KEPT],
+    ['a.html', rows('<label for="name">Name</label>', '«<input id="name">»'), 'Name<', 'Your name<', READ, AGAIN], ['a.html', rows('<form>', '  <label for="mail">Mail</label>', '  <input id="mail">', '  «<button type="submit">Send</button>»', '</form>'), '>Mail', '>Address', FINE, KEPT], ['a.tsx', component, 'Fees', 'Costs', READ, AGAIN], ['a.tsx', component, 'kind="a"', 'kind="b"', READ, KEPT],
     // Only one <h1> speaks for the whole page.
     ['a.html', rows('<h1>Fees</h1>', '«<p>free</p>»', '<h1>Days</h1>', '<p>3</p>'), 'Fees', 'Costs', READ, AGAIN], ['a.html', rows('<main>', '  <h1>Guide</h1>', '  <div>', '    «<p>free</p>»', '  </div>', '</main>'), 'Guide', 'Help', FINE, KEPT], ['a.html', rows('<h1>Guide</h1>', '«<p>free</p>»', '<script>', "show('<h1>no</h1>')", '</script>'), 'Guide', 'Help', FINE, KEPT],
     // In a plain text a number begins a heading, and also a step of a list or a sentence.
@@ -109,6 +167,8 @@ test('one statement, one value and one paragraph belong together over several li
     ['nginx.conf', rows('server {', '  location / {', '    «proxy_pass http://a;»', '', '    allow 10.0.0.1;', '  }', '}'), '10.0.0.1', '10.0.0.2', READ, KEPT], ['public/.htaccess', rows('«RewriteCond %{HTTPS} off»', 'RewriteRule ^ https://x/ [R=301]'), 'https://x', 'https://y', READ, KEPT], ['public/.htaccess', rows('RewriteCond %{HTTPS} off', '«RewriteCond %{HTTP_HOST} x»', 'RewriteRule ^ https://x/ [R=301]'), 'off', 'on', READ, AGAIN],
     ['a.bat', rows('«call a ^»', '  /b'), '/b', '/c', READ, KEPT], ['a.ps1', rows('«Send-A `»', '-B 1'), '-B 1', '-B 2', READ, KEPT], ['a.html', rows('<p>', '  «Shipping is free.»', '  #1 is Okinawa.', '</p>'), 'Okinawa', 'Kyoto', READ, KEPT],
     ['a.html', 'Shipping is free.\n«Not to Okinawa.»', 'free', 'cheap', READ, KEPT],
+    // Two links, and two rules of a style on one line each, are no paragraph.
+    ['a.html', rows('<nav>', '  «<a href="/a">A</a>»', '  <a href="/b">B</a>', '</nav>'), '"/b"', '"/c"', FINE, KEPT], ['a.html', rows('<style>', '«.a { x: 1 }»', '.b { x: 1 }', '</style>'), '.b', '.c', FINE, KEPT],
     // What only stands below it is none of them.
     ['deploy.sh', rows('«sort a»', 'echo done'), 'echo done', 'echo ok', FINE, KEPT], ['Dockerfile', rows('FROM node', '«RUN npm ci»', 'COPY a b'), 'COPY a b', 'COPY a c', FINE, KEPT], ['a.bat', rows('«call a»', 'call b'), 'call b', 'call c', FINE, KEPT], ['a.ps1', rows('«Send-A»', 'Send-B'), 'Send-B', 'Send-C', FINE, KEPT], ['a.ts', rows('const a = `x`', '«const b = 1»'), '`x`', '`y`', FINE, KEPT], ['a.html', rows('<script>', '«let a = 1»', 'let b = 2', '</script>'), 'b = 2', 'b = 3', FINE, KEPT],
     ['a.conf', rows('[remote "a"]', '«url = x»', 'fetch = y'), 'fetch = y', 'fetch = z', FINE, KEPT], ['a.toml', rows('[shop]', 'note = """', '«Shipping is free.»', '', 'Not to Okinawa.', '"""'), 'Not to Okinawa', 'Not at all', FINE, KEPT], ['public/.htaccess', rows('RewriteRule ^a$ /b', '«RewriteRule ^c$ /d»'), '^a$', '^z$', FINE, KEPT],
@@ -125,6 +185,12 @@ test('a section of settings, and one entry of a list', () => {
     ['a.ini', rows('[Fees]', '«free = 5000»'), 'Fees', 'Costs', READ, AGAIN], ['pyproject.toml', rows('[project]', 'name = "shop"', '«version = "1"»'), '"shop"', '"store"', FINE, KEPT], ['a.toml', job, '"a"', '"c"', READ, AGAIN], ['a.toml', job, 'x = 1', 'x = 2', READ, KEPT], ['a.toml', rows('[[jobs]]', 'name = "a"', '«retries = 3»', ...many(45, i => `x${i} = 1`), 'last = 1'), 'last = 1', 'last = 2', FINE, KEPT],
     ['a.ini', rows('[a]', '«x = 1»', 'enabled = false'), 'false', 'true', READ, AGAIN], ['a.ini', rows('[a]', 'enabled = false', '[b]', '«x = 1»'), 'false', 'true', FINE, KEPT], ['a.ini', rows('[a]', '«x = 1»', '[b]', 'enabled = false'), 'false', 'true', FINE, KEPT],
     ['a.yml', rows('jobs:', '- needs: build', '  name: a', '  «run: ./a.sh»'), 'build', 'test', READ, KEPT], ['a.json', rows('[', '  {', '    «"name": "a",»', '    "steps": [{', '      "x": 1', '    }]', '  }', ']'), '"steps"', '"jobs"', READ, KEPT],
+    // The first line of an entry, and what switches the entry on. Another entry and another document have their own.
+    ['flags.yml', rows('flags:', '  - «name: free»', '    enabled: true', '  - name: gift', '    enabled: true').replace('- «name: free»', '«- name: free»'), 'enabled: true\n  - name: gift', 'enabled: false\n  - name: gift', READ, AGAIN], ['ci.yml', rows('steps:', "  - if: os == 'a'", '    run: ./lint.sh', '  - run: npm test', '  «- run: ./deploy.sh»'), "'a'", "'b'", FINE, KEPT], ['rbac.yml', rows('kind: Role', 'metadata:', '  name: a', 'rules:', '- verbs: ["get"]', '---', 'kind: Role', 'metadata:', '  «name: b»', 'rules:', '- verbs: ["list"]'), '"get"', '"watch"', FINE, KEPT],
+    // The brace below "= new()" opens the list and is no entry of it.
+    ['A.cs', rows('class A', '{', '    static readonly Dictionary<string, int> Fees = new()', '    {', '        ["guest"] = 550,', '        «["member"] = 0,»', '    };', '}'), '550', '600', FINE, KEPT], ['fees.ps1', rows('$fees = @{', '  guest = 550', '  «member = 0»', '}'), '550', '600', FINE, KEPT], ['fees.ps1', rows('$fees = @(', "  'guest'", "  «'member'»", ')'), 'guest', 'staff', FINE, KEPT],
+    // The last line of a list without any heads, when the one above it goes away
+    ...['a.properties', 'a.yml'].map(path => [path, rows('alpha: 1', 'bravo: 2', 'carol: 3', '«delta: 4»'), 'carol: 3\n', '', FINE, KEPT]),
     // What stands deeper in the entry around it belongs to something else there.
     ['a.yml', rows('jobs:', '- name: a', '  other:', '    enabled: true', '  steps:', '  - name: b', '    «run: x»'), 'true', 'false', FINE, KEPT], ['a.yml', rows('jobs:', '- name: a', '  other:', '    x: 1', '  steps:', '  - name: b', '    «run: y»'), 'x: 1', 'x: 2', FINE, KEPT],
     ['a.ini', rows('[job]', ...many(45, i => `a${i}=1`), 'last=1', '[job]', '«a0=1»', ...many(44, i => `a${i + 1}=1`), 'last=2'), 'last=2', 'last=3', FINE, KEPT],
@@ -141,7 +207,7 @@ test('another branch, another entry and another package say nothing about a line
     ['server.js', app, 'app.listen', 'app.use((req, res, next) => {\n  log(req)\n  next()\n})\n\napp.listen', FINE, KEPT], ['server.js', app.replace('app.listen', 'app.use((req, res, next) => {\n  log(req)\n  next()\n})\n\napp.listen'), '\napp.use((req, res, next) => {\n  log(req)\n  next()\n})\n', '', FINE, KEPT],
     // The words of the other branch. The function around both has to be read again, and the verdict stays.
     ['Cart.tsx', rows('export function Cart({ items }) {', '  return (', '    <div>', '      {items.length === 0 ? (', '        <p>empty</p>', '      ) : (', '        «<Fee free />»', '      )}', '    </div>', '  )', '}'), 'empty', 'nothing', READ, KEPT], ['Cart.tsx', rows('export function Cart({ items }) {', '  return (', '    <div>', '      {items.length === 0 ? (', '        <p>empty</p>', '      ) : (', '        «<Fee free />»', '      )}', '    </div>', '  )', '}'), '=== 0', '=== 1', READ, AGAIN], ['Cart.tsx', rows('export function Cart({ items }) {', '  return (', '    <div>', '      {items.length === 0 ? (', '        <p>empty</p>', '      ) : (', '        «<Fee free />»', '      )}', '    </div>', '  )', '}'), '<p>empty</p>\n      ) : (\n        <Fee free />', '<Fee free />\n      ) : (\n        <p>empty</p>', READ, AGAIN],
-    ['view.xaml', rows('<Grid>', '  <StackPanel>', '    «<TextBlock Text="x" />»', '    <Button Text="y" />', '  </StackPanel>', '</Grid>'), '"y"', '"z"', READ, KEPT], ['Cart.vue', rows('<template>', '  <p>{{ fee }}</p>', '</template>', '<script>', '  function fee() {', '    «return 0»', '  }', '  function tax() {', '    return 1', '  }', '</script>'), 'return 1', 'return 2', FINE, KEPT],
+    ['view.xaml', rows('<Grid>', '  <StackPanel>', '    «<TextBlock Text="x" />»', '    <Button Text="y" />', '  </StackPanel>', '</Grid>'), '"y"', '"z"', FINE, KEPT], ['Cart.vue', rows('<template>', '  <p>{{ fee }}</p>', '</template>', '<script>', '  function fee() {', '    «return 0»', '  }', '  function tax() {', '    return 1', '  }', '</script>'), 'return 1', 'return 2', FINE, KEPT],
     ['deploy.ps1', rows('if ($Env -eq "dev") {', '    Write-Host "dev"', '}', 'else {', '    «Publish-Shop»', '}'), 'Write-Host "dev"', 'Write-Host "no"', READ, KEPT], ['deploy.ps1', rows('if ($Env -eq "dev") {', '    Write-Host "dev"', '}', 'else {', '    «Publish-Shop»', '}'), '-eq "dev"', '-eq "test"', READ, AGAIN],
     ['requirements.txt', rows('Django==4.2.7', '«requests==2.31.0»', 'pytz==2023.3'), 'Django==4.2.7', 'Django==4.2.8', FINE, KEPT], ['requirements/base.txt', rows('Django==4.2.7', '«requests==2.31.0»'), 'Django==4.2.7', 'Django==4.2.8', FINE, KEPT], ['CMakeLists.txt', rows('add_library(a a.c)', '«add_library(b b.c)»'), 'a.c', 'c.c', FINE, KEPT], ['robots.txt', rows('User-agent: *', 'Disallow: /a', '«Disallow: /b»'), '/a', '/c', FINE, KEPT],
     ['spec/fee_spec.rb', rows('RSpec.describe Fee do', "  it 'is free' do", '    «expect(fee).to eq 0»', '  end', '', "  it 'costs' do", '    expect(fee).to eq 550', '  end', 'end'), '550', '600', FINE, KEPT], ['Vagrantfile', rows("Vagrant.configure('2') do |config|", '  «config.vm.box = "a"»', '  config.vm.hostname = "b"', 'end'), '"b"', '"c"', FINE, KEPT]
