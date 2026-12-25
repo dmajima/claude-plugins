@@ -378,18 +378,22 @@ function visible(root, tools) {
     assert.deepEqual([refused.status, /Unindexed document: a\?b/.test(refused.stderr), raw.test(refused.stderr.trimEnd())], [1, true, false], refused.stderr)
   } finally { project.remove(odd) }
 }
-// validate_harness.sh works without them on bytes, and has to know the same ones. What a control of ASCII is, it finds
-// out in another way.
+// validate_harness.sh replaces the same ones, on bytes. What a control of ASCII is, it takes away before that. In a name
+// that is not UTF-8, what is left on both sides must not make another one.
 async function sameUnseen(tools) {
   const { visible } = await import(pathToFileURL(join(tools, 'references/scripts/project-files.mjs')).href)
   const all = Array.from({ length: 0x110000 - 0x20 }, (_, i) => i + 0x20).filter(code => ![0x3f, 0x7f].includes(code) && (code < 0xd800 || code > 0xdfff))
   const lines = []
   while (all.length) lines.push(String.fromCodePoint(...all.splice(0, 1000)))
-  const { status, stdout, stderr } = spawnSync(bash, ['--noprofile', '--norc', '-c', 'eval "$(grep "^unseen" "$1")"; LC_ALL=C sed "$unseen"', '-', forward(join(tools, 'references/scripts/validate/validate_harness.sh'))],
-    { input: lines.join('\n') + '\n', encoding: 'utf8', maxBuffer: 2 ** 26, windowsHide: true, timeout: 4 * patience })
-  assert.equal(status, 0, stderr)
-  const differ = stdout.trimEnd().split('\n').flatMap((line, i) => line === visible(lines[i]).replaceAll('?', '') ? [] : [lines[i].codePointAt(0).toString(16)])
+  const shown = input => {
+    const { status, stdout, stderr } = spawnSync(bash, ['--noprofile', '--norc', '-c', 'eval "$(grep "^unseen" "$1")"; LC_ALL=C sed "$unseen"', '-', forward(join(tools, 'references/scripts/validate/validate_harness.sh'))],
+      { input, maxBuffer: 2 ** 26, windowsHide: true, timeout: 4 * patience })
+    assert.equal(status, 0, stderr)
+    return stdout
+  }
+  const differ = shown(lines.join('\n') + '\n').toString('utf8').trimEnd().split('\n').flatMap((line, i) => line === visible(lines[i]) ? [] : [lines[i].codePointAt(0).toString(16)])
   assert.deepEqual(differ, [], 'not the same characters from these on')
+  for (const [name, hidden] of [['c2e2808b9b', 'c29b'], ['e280efbbbfae', 'e280ae']]) assert.ok(!shown(Buffer.from(name + '0a', 'hex')).toString('hex').includes(hidden), name)
 }
 
 const started = performance.now()
@@ -447,7 +451,7 @@ try {
     [tools => ending(large, tools), hasty, ['harness.mjs', "assert(error.code !== 'ETIMEDOUT', ", 'assert(true, ']],
     [tools => visible(names, tools), ['harness.mjs', 'console.error(visible(error.message))', 'console.error(error.message)']],
     ...(win ? [] : [[tools => visible(names, tools), [project, "throw Error(message.replace(/[\\r\\n]/g, '?'))", 'throw Error(message)']]]),
-    ...(bash ? [[sameUnseen, ['validate/validate_harness.sh', 's/\\xe3\\x85\\xa4//g', 's/\\xe3\\x85\\xa5//g']]] : []),
+    ...(bash ? [[sameUnseen, ['validate/validate_harness.sh', 's/\\xe3\\x85\\xa4/?/g', 's/\\xe3\\x85\\xa5/?/g']]] : []),
     ...(win ? [[tools => untouched(program, tools), [project, "process.env.NoDefaultCurrentDirectoryInExePath = '1'\n", ''], [project, 'cwd: here, windowsHide: true, maxBuffer', 'windowsHide: true, maxBuffer'],
       ['work.mjs', 'const root = resolve(', 'process.chdir(args.root)\n  const root = resolve(']]] : []),
     [tools => visible(names, tools), [project, 'JSON.stringify(value).replace(unseen, ', "JSON.stringify(value).replace(/(?!)/g, "]]

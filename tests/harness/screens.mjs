@@ -1280,7 +1280,7 @@ function validatorRules() {
   project.put(refs + 'specs/a\u009b\u200b\u202e\u{e0049}b.md', spec('x'))
   const { status, stdout } = run()
   assert.equal(status, 1)
-  assert.match(stdout, /ab\.md/)
+  assert.match(stdout, /a\?{4}b\.md/)
   assert.doesNotMatch(stdout, /[\u0080-\u009f\u200b-\u200f\u2028-\u202e\u{e0000}-\u{e007f}]/u)
   project.remove(refs + 'specs/a\u009b\u200b\u202e\u{e0049}b.md')
   for (const path of [doc(S1), mock(S2)]) {

@@ -499,6 +499,24 @@ async function forAWhile(tools = plugin) {
   assert.deepEqual(answer(), expected, 'after a merge')
 }
 
+// A merge into a branch without screens that takes away the registry, and with it documents that were registered after
+// the baseline: only one of its sides has a registry, and it is a merge all the same.
+async function takenAway(tools = plugin) {
+  const { countProduct, gitAt, reaches, splitChanges } = await load(tools)
+  const project = withScreens(create(home, '外した合流 ' + Math.random().toString(36).slice(2)))
+  const { git } = project, at = gitAt(project.root), gone = [mock(S2), doc(S2)]
+  const early = project.commit('documents that nobody registered yet')
+  project.apply(['register', ...both.slice(0, 2)])
+  const baseline = project.commit('one screen')
+  project.apply(['register', ...both.slice(2)])
+  project.commit('both screens')
+  git('checkout', '-q', '-b', 'early', early)
+  git('merge', '-q', '--no-ff', '--no-commit', 'main')
+  git('rm', '-q', '-r', '-f', '--', '.agent/references/design', ...gone)
+  git('commit', '-q', '-m', 'without screens')
+  assert.deepEqual([countProduct(at, baseline, 'HEAD'), reaches(at, baseline, 'HEAD', 1), splitChanges(at, baseline, 'HEAD').product], [1, true, gone.map(path => ({ status: 'D', path }))])
+}
+
 // A long history of mocks: exact, and the notice stops as soon as it knows. Made with fast-import.
 async function longHistory(commits = 6000) {
   const project = withScreens(create(home, '長い履歴'))
@@ -588,6 +606,7 @@ const weakened = [
   ['turned back', 'screens/drift.mjs', '|| ends.some(paths => paths.has(path))', ''],
   ['turned back', 'screens/drift.mjs', 'design: file && ', 'design: '],
   ['for a while', 'screens/drift.mjs', '(seen.design.has(path) || ends', '(ends'],
+  ['taken away', 'screens/drift.mjs', 'parents.get(commit).length < 2', 'sides.length === 1'],
   ...(bash ? [['a failing count', 'hooks/freshness_check.sh', 'debug "drift count failed"\n    exit 0', 'debug "drift count failed"\n    exit 1']] : [])
 ]
 
@@ -609,13 +628,14 @@ try {
   await timed('a branch from before the registration, and the list of changes', () => lateBranch())
   await timed('a branch that takes the product twice', () => mergedAgain())
   await timed('a screen that was registered for a while', () => forAWhile())
+  await timed('a merge that takes the registry away', () => takenAway())
   await timed('a merge with a broken registry', () => brokenMerge())
   await timed('the whole difference by what it belongs to', () => expectSplit(built))
   await timed('acceptance 03: the check and both notices agree' + (bash ? '' : ' (notices skipped: pass the path of bash)'), notices)
   if (bash) await timed('a count that fails stops no session', failingCount)
   await timed('a long history of mocks', () => longHistory())
   await timed('weakened copies are noticed', async () => {
-    const apart = { 'turned back': turnedBack, 'for a while': forAWhile, 'late branch': lateBranch, 'merged again': mergedAgain, 'broken merge': brokenMerge, 'a failing count': failingCount, 'in parts': tools => expectParts(built, tools), 'came and went': cameAndWent, 'the list of changes': tools => expectSplit(built, tools) }
+    const apart = { 'turned back': turnedBack, 'for a while': forAWhile, 'taken away': takenAway, 'late branch': lateBranch, 'merged again': mergedAgain, 'broken merge': brokenMerge, 'a failing count': failingCount, 'in parts': tools => expectParts(built, tools), 'came and went': cameAndWent, 'the list of changes': tools => expectSplit(built, tools) }
     for (const [i, [step, file, from, to]] of weakened.entries()) {
       assert.ok(Object.hasOwn(apart, step) || built.marks.some(item => item.name === step), step)
       const tools = changedPlugin(home, 'weak-' + i, [[file, from, to]])

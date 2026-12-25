@@ -151,11 +151,11 @@ function classify(git, commits, registries, seen) {
   // merge that can be no difference at all. Any other commit without one is not understood, and counts.
   const design = new Set(pairs.filter(({ commit, parent }, i) => (differences[i].length || parents.get(commit).length > 1) &&
     differences[i].every(change => managed(change, states.get(parent), states.get(commit)))).map(pair => pair.commit))
-  for (const sides of Map.groupBy(pairs.keys(), i => pairs[i].commit).values()) {
+  for (const [commit, sides] of Map.groupBy(pairs.keys(), i => pairs[i].commit)) {
     const paths = wanted => sides.map(i => new Set(differences[i]
       .filter(change => managed(change, states.get(pairs[i].parent), states.get(pairs[i].commit)) === wanted).map(change => change.path)))
     // What a merge took from one side was looked at where it was made. What differs from every side came with the merge.
-    if (sides.length === 1) for (const path of paths(true)[0]) seen.design.add(path)
+    if (parents.get(commit).length < 2) for (const path of paths(true)[0]) seen.design.add(path)
     if (!seen.product) continue
     const [first, ...others] = paths(false)
     for (const path of first) if (others.every(side => side.has(path))) seen.product.add(path)

@@ -42,7 +42,7 @@ function run() {
   const { inside, read } = files
   function ignored(paths, expected) {
     const { status, stdout } = git.ask('', 'check-ignore', '--no-index', '--', ...paths)
-    assert(status === (expected ? 0 : 1), 'Review ignore rules: ' + (stdout?.trim().split('\n').filter(Boolean) ?? paths).join(', '))
+    assert(status === (expected ? 0 : 1), 'Review ignore rules: ' + (stdout?.trim().replaceAll('\n', ', ') || paths.join(', ')))
   }
   const changes = new Map()
   function append(file, text) {

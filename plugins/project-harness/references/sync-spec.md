@@ -176,7 +176,7 @@ SessionStart フックの構造化 JSON を stdout へ出力する（jq に依�
 
 ## 6. 書き込み範囲
 
-同期処理が変更してよいのは `.agent/project.md` と `.agent/references/` 配下のみ。ルートの画面設計書・モック・画像は、通常の同期では直さない。選択したルート入口・`.gitignore` の変更はユーザ承認を要する（[authoring-spec.md](authoring-spec.md) 節 4）。対象プロジェクトのソースコードは変更しない（反映方向はコード → ドキュメントの一方向）。
+同期処理が変更してよいのは `.agent/project.md` と `.agent/references/` 配下のみ（`screens.mjs` が適用中だけ `.agent/.local/` に置くロックを除く）。ルートの画面設計書・モック・画像は、通常の同期では直さない。選択したルート入口・`.gitignore` の変更はユーザ承認を要する（[authoring-spec.md](authoring-spec.md) 節 4）。対象プロジェクトのソースコードは変更しない（反映方向はコード → ドキュメントの一方向）。
 
 ## 7. 同期の全体像
 
