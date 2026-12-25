@@ -101,8 +101,8 @@ test('a verdict stays with the entry in which its line stands', () => {
 
 test('a long list in which every entry holds the line is read within seconds', () => {
   const range = n => Array.from({ length: n }, (_, i) => i), text = 'openapi: 3.0.0\npaths:\n' + range(600).map(s => `  /item${s}:\n    get:\n      summary: s${s}\n      parameters:\n` + range(3).map(p => `        - name: p${p}\n          in: query\n          required: true\n          schema:\n            type: string\n`).join('') + range(12).map(k => `      x-note${k}: n${k}\n`).join('')).join('')
-  const root = project({ 'api.yml': text, 'api.xml': '<jobs>\n' + range(1800).map(k => `  <job>\n    <name>n${k}</name>\n    <in>in: query</in>\n    <retries>${k}</retries>\n  </job>\n`).join('') + '</jobs>\n' }), repo = openRepository(root), listing = listFiles(repo), began = Date.now()
-  assert.deepEqual(runAll(repo, ['api.yml', 'api.xml'].map((path, i) => prepare({ id: 'S' + i, q: 'Q1', find: 'in: query', in: [path] }, listing)), listing).map(({ hits }) => [hits.length, new Set(hits.map(hit => hit.home)).size]), [[1800, 1800], [1800, 1800]]); assert.ok(Date.now() - began < 8000, `took ${Date.now() - began} ms`)
+  const root = project({ 'api.yml': text, 'api.xml': '<jobs>\n' + range(1800).map(k => `  <job>\n    <name>n${k}</name>\n    <in>in: query</in>\n    <retries>${k}</retries>\n  </job>\n`).join('') + '</jobs>\n', 'one.sql': 'SELECT\n' + range(1800).map(k => `  CASE WHEN x = 'in: query' THEN ${k} END AS c${k},\n`).join('') + '  1\nFROM t;\n' }), repo = openRepository(root), listing = listFiles(repo), began = Date.now()
+  assert.deepEqual(runAll(repo, ['api.yml', 'api.xml', 'one.sql'].map((path, i) => prepare({ id: 'S' + i, q: 'Q1', find: 'in: query', in: [path] }, listing)), listing).map(({ hits }) => [hits.length, new Set(hits.map(hit => hit.home)).size]), [[1800, 1800], [1800, 1800], [1800, 1]]); assert.ok(Date.now() - began < 8000, `took ${Date.now() - began} ms`)
 })
 
 test('what was ruled out is judged again at another place, and what belongs to the question only when it went into a remark, out of one, or to another name', () => {

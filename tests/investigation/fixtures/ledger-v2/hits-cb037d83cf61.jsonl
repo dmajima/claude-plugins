@@ -1,4 +1,0 @@
-{"q":"Q2","path":"app.config","line":1,"nth":0,"text":"<add key=\"FreeLimit\" value=\"8000\" />","scope":"21:","home":"21:","file":"21:f8cff8ed0c69","code":"21:a9386ca0a378","by":["S1"],"as":"in","label":"sets it"}
-{"q":"Q2","path":"docs/spec.md","line":1,"nth":0,"text":"free from 5000","scope":"21:","home":"21:","file":"21:21bec0bf7852","code":"21:145ddf9cad09","by":["S2"],"as":"out","reason":"a document"}
-{"q":"Q2","path":"src/Shipping.cs","line":2,"nth":0,"text":"// free from 5000","scope":"21:a7786a4f54e7","home":"21:ad5751430e29","file":"21:83fcf86b65fb","code":"21:0fd193448a9f","comment":true,"by":["S2"],"as":"in","label":"reads it"}
-{"q":"Q2","path":"src/Shipping.cs","line":4,"nth":0,"text":"var limit = config.Get(\"FreeLimit\", 5000);","scope":"21:91a0848ba19b","home":"21:a2b4cbcd667f","file":"21:83fcf86b65fb","code":"21:0fd193448a9f","by":["S1","S2"],"as":"in","label":"reads it"}

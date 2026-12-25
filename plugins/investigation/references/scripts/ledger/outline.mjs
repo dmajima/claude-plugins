@@ -6,7 +6,7 @@ import { digest, hideValues, isEnvFile } from './files.mjs'
 import { HIDDEN, mask } from './mask.mjs'
 
 // Which lines count is a decision of this file. When it changes, this number grows, and digests of the old kind are not compared any more.
-export const READING = 21
+export const READING = 22
 const stamp = READING + ':'
 export const isComparable = (a, b) => [a, b].every(seal => seal?.startsWith(stamp))
 
@@ -402,14 +402,15 @@ function outline(lines, path) {
     return all
   })
   // What stands between the two tags of an element. `isTwin` tells whether it stands beside others of its name. Many lines stand in the same one.
-  const elements = new Map(), elementOf = from => { if (!elements.has(from)) elements.set(from, elementAt(from)); return elements.get(from) }
+  const namedIn = (rows, isDirect) => rows.filter(i => isDirect(i) && isName(plain[i])), elements = new Map(), elementOf = from => { if (!elements.has(from)) elements.set(from, elementAt(from)); return elements.get(from) }
   function elementAt(from) {
     const tag = /^<([\w:.-]+)/.exec(plain[from])[1], start = tagEnd(from, size)
     let end = start + 1
     while (end < size && (!plain[end] || depth[end] > depth[from])) end++
     const body = Array.from({ length: end - start - 1 }, (_, k) => start + 1 + k).filter(says), direct = body.reduce((least, i) => Math.min(least, depth[i]), Infinity)
     const stands = way => { let i = beside(from, way); while (i >= 0 && plain[i].startsWith('</')) i = beside(i, way); return i >= 0 && new RegExp(`^<${tag.replace(/\./g, '\\.')}[\\s>/]`).test(plain[i]) }
-    return { tag, start, body, isDirect: i => depth[i] === direct, isTwin: () => stands(-1) || stands(1) }
+    const isDirect = i => depth[i] === direct
+    return { tag, start, body, isDirect, named: once(() => namedIn(body, isDirect)), isTwin: () => stands(-1) || stands(1) }
   }
   // An element that stands beside others of its name is one entry. One that holds words between its tags, such as a statement of SQL, belongs together as well.
   function inElement(at, nodes, add) {
@@ -453,6 +454,7 @@ function outline(lines, path) {
     }
     return found
   })
+  const headings = once(() => { const all = titles(), least = all.reduce((least, title) => Math.min(least, title.rank), Infinity); return { least, isSingle: all.filter(title => title.rank === least).length === 1, places: new Set(all.map(title => title.at)) } })
   function sectionAt(at, add) {
     const all = titles(), mine = all.findLast(title => title.at <= at), end = all.find(title => title.at > at && (!mine || title.rank <= mine.rank))?.at ?? size, from = mine?.at ?? 0
     for (let level = mine?.rank ?? 0, k = all.indexOf(mine) - 1; k >= 0 && level > 1; k--) if (all[k].rank < level) { add({ from: all[k].at, to: all[k].at }); level = all[k].rank }
@@ -476,7 +478,9 @@ function outline(lines, path) {
   }
 
   const isBatch = i => /^\s*(?:go|\/)\s*$/i.test(lines[i]), isClosed = i => /;\s*$/.test(bare[i]), isMarked = once(() => lines.some((_, i) => isClosed(i))), starts = once(statementsIn)
+  const hasRoutine = once(() => lines.some(line => routine.test(line)))
   function routineAt(at, add) {
+    if (!hasRoutine()) return false
     const over = i => /^\s*(?:go|\/|delimiter\s+;)\s*$/i.test(lines[i])
     let top = at
     while (top >= 0 && !routine.test(lines[top]) && !(top < at && over(top))) top--
@@ -531,26 +535,30 @@ function outline(lines, path) {
   function homeOf(at) {
     const told = [], say = i => told.push(wordsOf(code()[i])), bareOf = head => rowsOf(head).map(i => bare[i]).join(' ')
     // The line itself may be the name.
-    const names = (rows, isDirect) => { const found = rows.filter(i => isDirect(i) && isName(plain[i])); found.filter(i => i !== at).forEach(say); return found.length > 0 }
+    const names = found => { found.filter(i => i !== at).forEach(say); return found.length > 0 }
     // Only of the nearest entry all words count, and only when no function stands between it and the line.
-    const inEntries = (list, isNear = () => true) => { for (const [n, { from, body, isShort, isDirect }] of list.entries()) if (!names(body, isDirect) && !n && isShort && isNear(from)) body.forEach(say) }
+    const inEntries = (list, isNear = () => true) => { for (const [n, { from, body, isShort, isDirect }] of list.entries()) if (!names(namedIn(body, isDirect)) && !n && isShort && isNear(from)) body.forEach(say) }
     const nameOfTag = text => [...text.slice(0, 2000).matchAll(/([\w:.-]+)\s*=\s*("[^"]*"|'[^']*')/g)].filter(([, name]) => isNaming(name)).map(([part]) => part).join(' ')
     const openIn = text => [...text].reduce((open, c) => open + (c === '(') - (c === ')'), 0)
     if (papers.has(kind)) {
-      const all = titles(), least = Math.min(...all.map(title => title.rank)), isWhole = title => title.rank === least && all.filter(other => other.rank === least).length === 1
-      let rank = all.find(title => title.at === at)?.rank ?? Infinity
+      const all = titles(), { least, isSingle, places } = headings()
+      let k = all.findLastIndex(title => title.at <= at), rank = Infinity
+      if (all[k]?.at === at) rank = all[k--].rank
       // The title of the whole document says nothing about one of its parts.
-      for (const title of all.filter(title => title.at < at).reverse()) if (title.rank < rank) { rank = title.rank; if (!isWhole(title)) told.push(unnumbered(plain[title.at])) }
+      for (; k >= 0 && rank > least; k--) if (all[k].rank < rank) { rank = all[k].rank; if (rank > least || !isSingle) told.push(unnumbered(plain[all[k].at])) }
       // A point below another point of a list
-      for (let i = at, level = depth[at]; level > 0 && i >= 0 && !all.some(title => title.at === i && i < at); i--) if (plain[i] && depth[i] < level) { level = depth[i]; if (/^(?:[-*+・]|\d{1,2}[.)])\s/.test(plain[i])) told.push(plain[i].replace(/^\S+\s+/, '')) }
-    } else if (statements.has(kind)) { if (!routineAt(at, ({ from }) => told.push(/\b(?:proc(?:edure)?|function|trigger|view|package(?:\s+body)?|event)\s+([^\s(]+)/i.exec(bare[from])?.[1] ?? plain[from]))) statementOf(at).rows.forEach(say) }
-    else if (settings.has(kind)) {
+      for (let i = at, level = depth[at]; level > 0 && i >= 0 && !(i < at && places.has(i)); i--) if (plain[i] && depth[i] < level) { level = depth[i]; if (/^(?:[-*+・]|\d{1,2}[.)])\s/.test(plain[i])) told.push(plain[i].replace(/^\S+\s+/, '')) }
+    } else if (statements.has(kind)) {
+      const isIn = routineAt(at, ({ from }) => told.push(/\b(?:proc(?:edure)?|function|trigger|view|package(?:\s+body)?|event)\s+([^\s(]+)/i.exec(bare[from])?.[1] ?? plain[from])), rows = isIn ? [] : statementOf(at).rows
+      // Of a long statement only its beginning
+      for (const i of rows.length <= 40 ? rows : rows.slice(0, 1)) say(i)
+    } else if (settings.has(kind)) {
       const heads = chainOf(at)
       for (const [k, head] of heads.entries()) {
         const text = textOf(head)
         if (!/^<[\w:.-]/.test(text)) { if (!/^-(?:\s|$)/.test(text) && !fork.test(text)) told.push(text.replace(/[\s{[(:]+$/, '')); continue }
-        const name = nameOfTag(text), { body, isDirect, isTwin } = elementOf(head.from)
-        if (name) told.push(name); else if (!names(body, isDirect) && !k && body.length <= 40 && isTwin()) body.forEach(say)
+        const name = nameOfTag(text), { body, named, isTwin } = elementOf(head.from)
+        if (name) told.push(name); else if (!names(named()) && !k && body.length <= 40 && isTwin()) body.forEach(say)
       }
       const top = sectioned.has(kind) ? lines.findLastIndex((line, i) => i <= at && /^\s*\[.+\]/.test(line)) : -1
       if (top >= 0) {
@@ -558,7 +566,7 @@ function outline(lines, path) {
         while (end < size && !/^\s*\[.+\]/.test(lines[end])) end++
         const body = Array.from({ length: end - top - 1 }, (_, k) => top + 1 + k).filter(says)
         say(top)
-        if (/^\s*\[\[/.test(lines[top]) && !names(body, () => true) && body.length <= 40) body.forEach(say)
+        if (/^\s*\[\[/.test(lines[top]) && !names(namedIn(body, () => true)) && body.length <= 40) body.forEach(say)
       }
       inEntries(entriesOf(at))
       if (/^ya?ml$/.test(kind)) documents()[at].forEach(say)
@@ -568,7 +576,7 @@ function outline(lines, path) {
         const text = textOf(head), isTag = /^<[\w:.-]/.test(text)
         if (isTag ? nameOfTag(text) : /[\p{L}\p{N}]/u.test(text) && !fork.test(text) && !onward.test(text) && !/^(?:return|yield|await|throw|new|using|lock|synchronized|unless)\b/.test(text) && (openIn(bareOf(head)) <= 0 || /["'`]/.test(text))) { told.push(isTag ? nameOfTag(text) : isStyle ? text : nameIn(text.replace(/[\s{[(:]+$/, ''))); own.push(head) }
         // Job(name="weekly", …) over several lines
-        if (isCall(head) && (!outer || head.from > outer.from)) { const body = Array.from({ length: Math.max(0, Math.min(closes()[head.from], size) - head.to - 1) }, (_, k) => head.to + 1 + k).filter(says), direct = body.reduce((least, i) => Math.min(least, depth[i]), Infinity); names(body, i => depth[i] === direct) }
+        if (isCall(head) && (!outer || head.from > outer.from)) { const body = Array.from({ length: Math.max(0, Math.min(closes()[head.from], size) - head.to - 1) }, (_, k) => head.to + 1 + k).filter(says), direct = body.reduce((least, i) => Math.min(least, depth[i]), Infinity); names(namedIn(body, i => depth[i] === direct)) }
       }
       // The brace below "jobs = new List<Job>", below a method or a condition opens that, and no entry.
       const isOpened = from => heads.some(head => head.from < from && from <= head.to && !/[[({]$/.test(bare[head.from].trimEnd()) && (own.includes(head) || !holds(head)))
