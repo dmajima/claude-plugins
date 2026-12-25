@@ -2,7 +2,8 @@ name: Plugin checks
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    # The restructuring branch collects the phase branches before one merge into main.
+    branches: [main, restructure/agent-plugins-v1]
   push:
     branches: [main]
 
