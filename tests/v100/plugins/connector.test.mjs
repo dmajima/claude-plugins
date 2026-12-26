@@ -5,8 +5,8 @@
 // Python を使う試験は、環境変数 V100_PLUGIN_PYTHON に、requests の入った Python の絶対パスがあるときだけ動く。
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { appendFileSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { linkDirectory } from '../support/links.mjs'
@@ -462,6 +462,25 @@ process.exitCode = status`
     if (windows) await available(file, lookup, { env: { PATH: `"${gitPrograms}"` } })
     git(root, 'add', '-f', '--', file)
     await refused(file, lookup, { env: exposed })
+  })
+
+  // 索引でフォルダを 1 つにまとめていて（sparse index）、その木が足りないと、git は誤りを書き、一覧から落としたまま 0 で終わる。
+  test('Git が索引を読み切れないときは、追跡されていないとみなさずに止まる', async t => {
+    const { root, file, original } = inside(t)
+    mkdirSync(join(root, 'src'), { recursive: true })
+    writeFileSync(join(root, 'src/a.txt'), 'a\n')
+    git(root, 'add', '-f', '--', 'src/a.txt', file)
+    git(root, 'commit', '-qm', '検体')
+    git(root, 'sparse-checkout', 'init', '--cone', '--sparse-index')
+    git(root, 'sparse-checkout', 'set', 'src')
+    const top = slashed(relative(root, file)).split('/')[0]
+    assert.ok(git(root, 'ls-files', '--sparse').split('\n').includes(top + '/'), 'フォルダが 1 つにまとまっていないので、試験になっていない')
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, original, { mode: 0o600 })
+    await refused(file, lookup)
+    const lost = git(root, 'rev-parse', 'HEAD:' + top)
+    rmSync(join(root, '.git/objects', lost.slice(0, 2), lost.slice(2)), { force: true })
+    await refused(file, lookup)
   })
 
   test('所有者の違うリポジトリの中のファイルは、環境変数で信頼を渡されているときだけ使う。ほかの設定は引き継がない', async t => {

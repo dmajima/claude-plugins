@@ -1,5 +1,5 @@
 // Explicit, existing JSON stores only. The host never chooses a path.
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { accessSync, closeSync, constants, existsSync, fstatSync, openSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -49,9 +49,14 @@ function selectedFile(temporary) {
     if (hasGitMarker(dir)) {
       inCheckout = true
       const program = locate('git')
-      const git = (...args) => execFileSync(program, ['--no-optional-locks', '-C', dir, '-c', 'core.fsmonitor=false', ...args], {
-        cwd: here, env: gitEnvironment(), timeout: 30000, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore']
-      })
+      // 索引や木を読み切れないと、git は誤りを書き、足りない一覧を返したまま 0 で終わることがある。答えとして扱わない。
+      const git = (...args) => {
+        const { error, status, stdout, stderr } = spawnSync(program, ['--no-optional-locks', '-C', dir, '-c', 'core.fsmonitor=false', ...args], {
+          cwd: here, env: gitEnvironment(), timeout: 30000, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']
+        })
+        check(!error && status === 0 && !/^(?:error|fatal|BUG): /m.test(stderr))
+        return stdout
+      }
       check(realpathSync.native(git('rev-parse', '--show-toplevel').trim()) === dir)
       // Never operate through an ambiguous alternate index, in either direction.
       if (process.env.GIT_INDEX_FILE) {
@@ -102,10 +107,9 @@ function run() {
     const value = item[field] || (field === 'username' && /^(ntlm|basic):(.+)$/.exec(item.auth_method)?.[2])
     check(validValue(value))
     if (values['private-pipe']) {
-      // Windows の Node.js は、どちらにも必ず false を返すので、Windows では使えない。種類の値で見分けると、
-      // Git Bash の設定によっては端末もパイプに見え、値が画面に出る。
+      // Windows では使えない。Git Bash の設定によっては端末もパイプに見え、値が画面に出る。
       const output = fstatSync(1)
-      check(output.isFIFO() || output.isSocket())
+      check(process.platform !== 'win32' && (output.isFIFO() || output.isSocket()))
       process.stdout.write(value + '\n')
     } else console.log('available')
     return

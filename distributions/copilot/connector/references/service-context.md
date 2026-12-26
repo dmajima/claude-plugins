@@ -44,15 +44,15 @@
 | `backlog-read` | 課題の検索・取得、コメントの取得、共有ファイルの一覧（名前・サイズ・更新日時など） | コメントの投稿（`backlog-post`）、メタ情報の更新（`backlog-update`）、ファイルのダウンロード（非対応） |
 | `backlog-update` | 依頼されたフィールドだけの更新（ステータス・担当者・優先度・期限など）。更新と同時に付けるコメントを含む | コメントだけの投稿（`backlog-post`） |
 | `github-post` | 行コメント、Pending Review、PR 全体のコメント、既存のコメントへの返信、スレッドの resolve・unresolve | 読み取りだけの依頼（`github-read`） |
-| `github-read` | PR の情報、変更ファイルの一覧・差分・コミットの履歴、レビュースレッドの一覧 | 書き込み（`github-post`） |
+| `github-read` | PR の情報、変更ファイルの一覧・差分・コミットの履歴、レビュースレッドと PR 全体のコメントの一覧 | 書き込み（`github-post`） |
 | `google-post` | ファイルの新規作成、テキスト・CSV のアップロード、既存のファイルのコピー | 読み取りだけの依頼（`google-read`） |
 | `google-read` | ファイルの検索・内容の読み取り、最近のファイルの一覧、メタデータ・権限の確認 | ファイルの作成・コピー（`google-post`） |
 | `projectboard-post` | 依頼された 1 件のタスクの追加。複数の追加は、本人の明示の指示と、対象の一覧の承認があるときだけ | 既存のタスクの更新（`projectboard-update`） |
-| `projectboard-read` | タスクの取得、特定のタスクの参照、CSV 化 | タスクの追加（`projectboard-post`）・更新（`projectboard-update`）、シート全体の構造解析（`projectboard-sheet`） |
+| `projectboard-read` | シートの一覧、タスクの取得、特定のタスクの参照、CSV 化 | タスクの追加（`projectboard-post`）・更新（`projectboard-update`）、シート全体の構造解析（`projectboard-sheet`） |
 | `projectboard-sheet` | シート全体の構造解析（WBS ツリー・依存関係・クリティカルパス・サマリ。読み取り専用） | タスクの追加（`projectboard-post`）・更新（`projectboard-update`） |
 | `projectboard-update` | 指定されたフィールドだけの更新。複数のタスクの更新は、本人の明示の指示と、対象の一覧の承認があるときだけ | タスクの追加（`projectboard-post`） |
 | `slack-post` | メッセージの送信・下書き・予約、リアクションの追加、Canvas の作成・更新 | 読み取りだけの依頼（`slack-read`） |
-| `slack-read` | チャンネル・メッセージ・ユーザーの検索、チャンネルのメッセージの読み取り。プライベートチャンネルと DM の検索は、本人の同意を得てから | 書き込み（`slack-post`） |
+| `slack-read` | チャンネル・メッセージ・ユーザーの検索、チャンネルのメッセージ・スレッド・ユーザー情報・Canvas の読み取り。プライベートチャンネルと DM の検索は、本人の同意を得てから | 書き込み（`slack-post`） |
 
 範囲の外にあって、操作 ID も「非対応」も書かれていないものは、操作 ID を付けずに頼み直してもらう。
 

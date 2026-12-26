@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "bfcef31de20d954580d674260b28d2e94bfe49bd",
-      "digest": "9dc78e2c860c151f7ba6a9f87a7784d5e729fb2a590972806ffa6f13d7b81a9c",
+      "tree": "3f02b6c1834afb16bbc7457ff461072f2c398ed9",
+      "digest": "616c7290662a4de24e26e1a591491ba81998e261623db750a9c89621de83c139",
       "files": 100,
-      "bytes": 645619,
+      "bytes": 646505,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -28,10 +28,10 @@
       ]
     },
     "codex": {
-      "tree": "75a9eb606e70bbaa972030cb3456b021ed7781dd",
-      "digest": "fbedb410973eccbcea29b5c07ef5aa71459bdc9fe0bc0fdfbd9e8b9620600192",
+      "tree": "3e5b7f85502235e496420eba8ce76dec21aba6d8",
+      "digest": "c9b3238aeb7ca9e5b724b75a418e5db182535ca50c3ee69e7bdc7baf3f9e5403",
       "files": 100,
-      "bytes": 646398,
+      "bytes": 647284,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -51,10 +51,10 @@
       ]
     },
     "copilot": {
-      "tree": "7d5cce75ba76ae4655f589681d73b3138a25ca9d",
-      "digest": "2c7c47d4a30a108588aa0ad7f79873671bcb2d963d520bc88af33a1b7db7f0b5",
+      "tree": "659581b4bab4ace35e4db5bda2f21faca9993edd",
+      "digest": "ff7f4578f8803ca3b52a72db9d3444c29a83aca298795d3cec0f944e6ff7df64",
       "files": 100,
-      "bytes": 645992,
+      "bytes": 646878,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -74,10 +74,10 @@
       ]
     },
     "claude-code": {
-      "tree": "8a37c3503b7a344d528651355678d5ac916c2741",
-      "digest": "5095aba0a885158d02488da8150f7ae6758e40f3d456a1c4289b562d08d466f2",
+      "tree": "41d0c39142e94363a5d1b5165031f9db953d5d5c",
+      "digest": "ba0ca7b1578c010c2ddbd016be46a91ae5461b80cceaf3e8868604bb9e5249d5",
       "files": 118,
-      "bytes": 673636,
+      "bytes": 674522,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -543,7 +543,7 @@
     },
     {
       "path": "references/service-context.md",
-      "sha256": "fac9bc869a33dd627ceba1915c515dd9d801e8b69b65ac72a01e24427af8b77e",
+      "sha256": "f12ecfe762bc44a9a9df3f97b4b93b9a5a2f7efe235e6b899e99106ea7ef3dd2",
       "mode": "100644",
       "from": "sources/connector/core/references/service-context.md",
       "how": "copy",
@@ -608,7 +608,7 @@
     },
     {
       "path": "scripts/_shared/venv/setup_venv.sh",
-      "sha256": "03c8822a01b5a05ef9e3ebbb72b964adf6bbcae2f0b71d8048825ec8cd19b0a3",
+      "sha256": "4a9d6d4d463aa7c7b49a45ea0fcb160f30fe3ca316df5baba1ffa4eef9b96b27",
       "mode": "100644",
       "from": "sources/_shared/venv/setup_venv.sh",
       "how": "share",
@@ -621,7 +621,7 @@
     },
     {
       "path": "scripts/_shared/venv/teardown_venv.sh",
-      "sha256": "41e808bea040d699fbb8d0e257d57777862f57ebd8e12868f45f0538c13c1be6",
+      "sha256": "1d2dbebcd672a2dd61da3cbc31fb3918a747c2339e1fee826f61456f7fb6beae",
       "mode": "100644",
       "from": "sources/_shared/venv/teardown_venv.sh",
       "how": "share",
@@ -829,7 +829,7 @@
     },
     {
       "path": "scripts/credentials/store.mjs",
-      "sha256": "a0fc6c4dae2fc37d329680fd4fcdd0fcfbfb3e845ae9f21c5bb5208535c794a2",
+      "sha256": "f711483caa2e6e550e002cf9b78366849271c51ce70383e33e3b0e5faa0e4c9b",
       "mode": "100644",
       "from": "sources/connector/core/scripts/credentials/store.mjs",
       "how": "copy",
