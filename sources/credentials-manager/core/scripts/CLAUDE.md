@@ -9,18 +9,18 @@
 | 参照先 | 内容 |
 |---|---|
 | [local_vault.py](local_vault.py) | ホスト別の操作計画と利用者本人の操作 |
-| [requirements-vault.txt](requirements-vault.txt) | 本人操作に必要な依存パッケージ |
-| [hooks/codex_start.sh](hooks/codex_start.sh) | Codex のセッション開始時の案内 |
-| [hooks/detect_credentials_in_prompt.sh](hooks/detect_credentials_in_prompt.sh) | 入力に含まれる秘密値への注意喚起 |
-| [hooks/install_rule_template.sh](hooks/install_rule_template.sh) | Claude Code のルールの初回配置 |
-| [hooks/preempt_credentials_check.sh](hooks/preempt_credentials_check.sh) | ツール使用前の認証確認 |
-| [setup/check-workspace.mjs](setup/check-workspace.mjs) | 作業先・既存環境・所有印の検証 |
-| [setup/requirements.txt](setup/requirements.txt) | 仮想環境の依存パッケージ |
-| [setup/setup_venv.sh](setup/setup_venv.sh) | 作業単位の仮想環境の準備 |
-| [setup/teardown_venv.sh](setup/teardown_venv.sh) | 所有と承認を確認した仮想環境の整理 |
-| [hooks/lib/credential_files.sh](hooks/lib/credential_files.sh) | 保護対象ファイルの判定 |
-| [hooks/lib/credential_patterns.sh](hooks/lib/credential_patterns.sh) | 秘密値を検出する共通パターン |
-| [hooks/tests/test_hooks.sh](hooks/tests/test_hooks.sh) | 通知と初期化の回帰試験 |
+| [rules/install-rule-template.mjs](rules/install-rule-template.mjs) | Claude Code の規則のひな形の配置。利用者が置く先を指定して頼んだときだけ動かす |
+| [hooks/start-notice.mjs](hooks/start-notice.mjs) | セッションの開始時の注意 |
+| [hooks/prompt-check.mjs](hooks/prompt-check.mjs) | 利用者の入力に含まれる秘密値への注意喚起 |
+| [hooks/tool-check.mjs](hooks/tool-check.mjs) | 道具を使う直前の、認証情報を扱い得る操作への注意喚起 |
+| [hooks/secrets.mjs](hooks/secrets.mjs) | 秘密値の形の定義（入力と道具の両方の検出で使う） |
+| [hooks/files.mjs](hooks/files.mjs) | 認証情報のファイルを指すパス・語・パターンの判定 |
+| [hooks/result.mjs](hooks/result.mjs) | 理由コードの一覧、知らせる語句、結果の形 |
+| [setup/requirements.txt](setup/requirements.txt) | 本人の操作に要る依存の一覧 |
+| [_shared/venv/setup_venv.sh](_shared/venv/setup_venv.sh) / [_shared/venv/teardown_venv.sh](_shared/venv/teardown_venv.sh) | 作業単位の仮想環境の準備と整理 |
+| [_shared/work/work.mjs](_shared/work/work.mjs) | 作業 ID の採番・再開・進捗の更新（[手順](_shared/work/guide.md)） |
+
+`_shared/` は、複数のプラグインで共有するスクリプトの写しで、生成した配布物の中だけにある。`hooks/` の処理は、フックの入口から呼ばれる。検出する範囲は [detection.md](../references/detection.md) にある。
 
 ## 利用ルール
 
@@ -28,7 +28,8 @@
 
 ## 作業用仮想環境
 
-[実行範囲の検査](setup/check-workspace.mjs) に Node.js と Git、シェルの実行に Bash を使う。`-WorkDir` は指定された作業 ID の `workspace`、`-RequirementsPath` は [依存定義](setup/requirements.txt) のパスとする。
+[作業フォルダの検査](_shared/venv/check-workspace.mjs) に Node.js と Git、シェルの実行に Bash を使う。`-WorkDir` は指定された作業 ID の `workspace` とする。
 
-- [準備](setup/setup_venv.sh) は `-WorkDir <workspace> -RequirementsPath <file>` を使う。既存の環境は維持し、依存の再導入を明示した場合だけ `--install-existing` を指定する。
-- [整理](setup/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認する。削除には所有印と `--apply` の両方が必要。
+- [準備](_shared/venv/setup_venv.sh) は `-WorkDir <workspace>` を使う。プレビューだけなら `--no-packages` を付ける。既存の環境は維持し、依存の導入や再導入を明示した場合だけ `--install-existing` を指定する。
+- [整理](_shared/venv/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認する。削除には所有印と `--apply` の両方が必要。
+- 追跡済みのファイルか、経路のリンクがあれば止まる。Git の除外の設定に入っていないだけなら、`ignored: false` と表示して続ける。

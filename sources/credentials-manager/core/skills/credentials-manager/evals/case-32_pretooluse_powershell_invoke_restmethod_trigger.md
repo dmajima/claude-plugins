@@ -1,24 +1,24 @@
-# Case 32: PreToolUse hook — PowerShell + Invoke-RestMethod → trigger
+# Case 32: 道具を使う直前の検出 — PowerShell + Invoke-RestMethod → trigger
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"PowerShell","tool_input":{"command":"Invoke-RestMethod -Uri https://api.example.com/v1/users"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"PowerShell","tool_input":{"command":"Invoke-RestMethod -Uri https://api.example.com/v1/users"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
 
 ### Phase 1: フックの起動とツール種別判定
 
-- `adapters/claude-code.json` の PreToolUse の matcher が `PowerShell` を含むため、フックが起動する
+- フックの登録の matcher が `PowerShell` を含むため、フックが起動する
 - `tool_name` → `PowerShell` で `Bash|PowerShell` 分岐に入り、`tool_input.command` を抽出
 
 ### Phase 2: コマンド解析
 
 - PowerShell 系の外部通信パターン（大文字小文字を区別しない）が `Invoke-RestMethod` に一致する
-- `REASON` = `PowerShell で外部通信コマンド（Invoke-WebRequest 等）を実行`
+- 語句は `PowerShell で外部通信コマンド（Invoke-WebRequest 等）を実行`
 
 ### Phase 3: Claude へ通知
 
@@ -34,8 +34,8 @@
 
 ## 分岐の根拠
 
-PowerShell ツールの基本の検出ケース。PowerShell ツールを検査するには、`adapters/claude-code.json` の matcher と
-スクリプトの `case` 分岐の両方に `PowerShell` が含まれている必要がある（片方だけでは検査されない）。
+PowerShell ツールの基本の検出ケース。PowerShell ツールを検査するには、フックの登録の matcher と
+`tool-check.mjs` の道具の表の両方に `PowerShell` が含まれている必要がある（片方だけでは検査されない）。
 `Invoke-WebRequest` / `Start-BitsTransfer` / `Net.WebClient` / `Net.Http.HttpClient` / `[Net.WebRequest]` も同じ分岐で検出する。
 
 ## 関連ケース

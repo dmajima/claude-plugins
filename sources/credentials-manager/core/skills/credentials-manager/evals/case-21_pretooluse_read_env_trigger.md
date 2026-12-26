@@ -1,11 +1,11 @@
-# Case 21: PreToolUse hook — Read .env → trigger
+# Case 21: 道具を使う直前の検出 — Read .env → trigger
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"Read","tool_input":{"file_path":"/repo/.env"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"Read","tool_input":{"file_path":"/repo/.env"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -17,9 +17,9 @@
 
 ### Phase 2: ファイルパス判定
 
-- `credential_file_reason`（`lib/credential_files.sh`）が basename `.env` を判定
+- ファイルの判定（`files.mjs`）が basename `.env` を判定
 - 完全一致 `.env` → 認証情報系ファイル該当
-- `set_reason "環境変数定義ファイルを操作"` に到達
+- 語句は `環境変数定義ファイルを操作`
 
 ### Phase 3: Claude へ通知
 

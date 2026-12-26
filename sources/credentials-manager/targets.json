@@ -7,8 +7,16 @@
     "local-vault"
   ],
   "mcpServers": [],
-  "features": [],
-  "shared": [],
+  "features": [
+    "start-notice",
+    "prompt-check",
+    "tool-check"
+  ],
+  "shared": [
+    "launch",
+    "venv",
+    "work"
+  ],
   "dependencies": [],
   "targets": {
     "portable": {
@@ -16,13 +24,21 @@
         "skill:credentials-manager",
         "skill:credentials-reader",
         "skill:local-vault"
-      ]
+      ],
+      "unsupported": {
+        "hook:start-notice": "標準版はホスト固有のフックを持たない。認証情報の扱い方は、各スキルの制約に従う",
+        "hook:prompt-check": "標準版はホスト固有のフックを持たない。入力に秘密値の形があれば、スキルの手順が止まる",
+        "hook:tool-check": "標準版はホスト固有のフックを持たない。通信や認証情報のファイルの操作は、その前に手動で確かめる"
+      }
     },
     "codex": {
       "required": [
         "skill:credentials-manager",
         "skill:credentials-reader",
-        "skill:local-vault"
+        "skill:local-vault",
+        "hook:start-notice",
+        "hook:prompt-check",
+        "hook:tool-check"
       ]
     },
     "copilot": {
@@ -30,13 +46,21 @@
         "skill:credentials-manager",
         "skill:credentials-reader",
         "skill:local-vault"
-      ]
+      ],
+      "unsupported": {
+        "hook:start-notice": "Copilot CLI で、開始時の文がモデルに届くことを確かめていない。認証情報の扱い方は、各スキルの制約に従う",
+        "hook:prompt-check": "Copilot CLI で、入力に応じた文がモデルに届くことを確かめていない。入力に秘密値の形があれば、スキルの手順が止まる",
+        "hook:tool-check": "Copilot CLI で、道具の前の知らせがモデルに届くことを確かめていない。通信や認証情報のファイルの操作は、その前に手動で確かめる"
+      }
     },
     "claude-code": {
       "required": [
         "skill:credentials-manager",
         "skill:credentials-reader",
-        "skill:local-vault"
+        "skill:local-vault",
+        "hook:start-notice",
+        "hook:prompt-check",
+        "hook:tool-check"
       ]
     }
   }

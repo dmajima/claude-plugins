@@ -1,12 +1,12 @@
-# Case 45: PreToolUse hook — Write のコンテンツに PEM 形式の秘密鍵 → trigger
+# Case 45: 道具を使う直前の検出 — Write のコンテンツに PEM 形式の秘密鍵 → trigger
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) 例 1 | `{"tool_name":"Write","tool_input":{"file_path":"/repo/id.txt","content":"<PEM の先頭行>\nMIIE..."}}`（先頭行は、ハイフン 5 個に挟まれた `BEGIN RSA PRIVATE KEY`） |
-| stdin (Claude → hook) 例 2 | 例 1 の先頭行が PGP の秘密鍵の形（`PRIVATE KEY` の後に ` BLOCK` が続く）のもの |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） 例 1 | `{"tool_name":"Write","tool_input":{"file_path":"/repo/id.txt","content":"<PEM の先頭行>\nMIIE..."}}`（先頭行は、ハイフン 5 個に挟まれた `BEGIN RSA PRIVATE KEY`） |
+| フックへの入力（道具の部分） 例 2 | 例 1 の先頭行が PGP の秘密鍵の形（`PRIVATE KEY` の後に ` BLOCK` が続く）のもの |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -17,8 +17,8 @@
 
 ### Phase 2: パターン照合
 
-- UserPromptSubmit のフックと共通のパターン（`lib/credential_patterns.sh` の `CRED_PEM_PATTERN`）で照合する
-- 例 1・例 2: PEM の先頭行に一致 → `REASON` = `Write のコンテンツに PEM 形式の秘密鍵を検出`
+- 入力の検出と共通のパターン（`secrets.mjs`）で照合する
+- 例 1・例 2: PEM の先頭行に一致 → 語句は `Write のコンテンツに PEM 形式の秘密鍵を検出`
 
 ### Phase 3: Claude へ通知
 

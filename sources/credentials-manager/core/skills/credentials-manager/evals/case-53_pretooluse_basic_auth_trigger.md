@@ -1,11 +1,11 @@
-# Case 53: PreToolUse hook — シェルのコマンドに Basic 認証ヘッダ → trigger
+# Case 53: 道具を使う直前の検出 — シェルのコマンドに Basic 認証ヘッダ → trigger
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"Bash","tool_input":{"command":"echo \"Authorization: Basic <base64 で 16 文字以上>\""}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"Bash","tool_input":{"command":"echo \"Authorization: Basic <base64 で 16 文字以上>\""}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -17,8 +17,8 @@
 
 ### Phase 2: パターン照合
 
-- UserPromptSubmit のフックと共通のパターン（`lib/credential_patterns.sh` の `CRED_BASIC_PATTERN`）で照合する
-- `Basic` の後に空白と 16 文字以上の base64 文字が続く → `REASON` = `Bash コマンドに Basic 認証ヘッダらしい文字列を検出`
+- 入力の検出と共通のパターン（`secrets.mjs`）で照合する
+- `Basic` の後に空白と 16 文字以上の base64 文字が続く → 語句は `Bash コマンドに Basic 認証ヘッダらしい文字列を検出`
   （英字で始まる語句の前には空白を入れる）
 
 ### Phase 3: Claude へ通知

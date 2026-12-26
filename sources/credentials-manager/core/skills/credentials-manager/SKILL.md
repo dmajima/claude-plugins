@@ -1,6 +1,7 @@
 ---
 name: credentials-manager
 description: "OS 保管先の本人操作をプレビューする。明示された既存 JSON 保管先では管理と修復の手順を示す。「認証情報を登録したい」「保存済みの項目を更新して」「認証情報を修復」で使う。Use when planning credential changes or JSON store repair. SKIP when checking presence (credentials-reader) or requesting secret values."
+compatibility: 手順のプレビューに Python 3.11 以上、その環境の準備と作業の記録に Node.js 24 以上・Git 2.25 以上・Bash 4 以上が要る。
 ---
 
 # 認証情報の管理手順を確認する
@@ -23,11 +24,11 @@ OS 保管先の本人操作をプレビューする。明示された既存 JSON
 
 - 通常は下記の OS 保管先の手順を使う。実値を会話に求めない。実値を受け取った場合は再掲・記録・処理せず停止する。
 - 利用者が既存の JSON 保管先と操作を明示した場合だけ [専用手順](references/claude-store.md) を使い、ここで分岐する。委譲された場合、`Claude Code の既存 JSON 保管先` に続く部分を操作として解釈する。OS 用の別名やプレビューは不要。コマンドや他スキル経由でも元の依頼範囲を確認する。フック通知・通信の依頼・候補の検出だけでは旧保管先を選択しない。
-- 両ホストとも旧保管先・個人設定を自動探索しない。旧保管先の依頼を処理できない場合は停止し、別の保管先に切り替えない。データと承認を移行しない。
+- どのホストでも、旧保管先・個人設定を自動探索しない。旧保管先の依頼を処理できない場合は停止し、別の保管先に切り替えない。データと承認を移行しない。
 
 ## 前提
 
-Codex と Claude Code では [local-vault の共通手順](../../references/local-vault.md) を優先する。利用中のホスト（`codex` または `claude`）、操作、機密を含まない別名だけを確認する。別のホストや保管先の認可・登録内容を引き継がない。
+[local-vault の共通手順](../../references/local-vault.md) を優先する。利用中のホスト、操作、機密を含まない別名だけを確認する。ホストの値は [ホスト別の補足](../../references/host.md) にある。別のホストや保管先の認可・登録内容を引き継がない。
 
 ## 実行フロー
 
@@ -39,7 +40,7 @@ Codex と Claude Code では [local-vault の共通手順](../../references/loca
 
 対象作業がある場合だけ `.agent/.local/work/<ID>/progress.md` の目的・次の作業を照合する。記録は「プレビュー済み」「本人確認待ち」などの工程に限る。別名・URL・値の断片・入力ログ・保管先の内容を残さない。再開時には現ホストで対象と権限を再確認する。
 
-既存の進捗を更新する主担当は同じ作業フォルダに `progress.md.lock` ディレクトリを排他的に作り、読取時の SHA-256 と再照合する。一致時だけ対象ブランチと基準コミットの行を重複させず一時ファイルから原子的に置換する。競合時は別名の下書きだけを残して停止し、自分の排他だけを解放する。
+再開と記録の更新は、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) に従い、主担当だけが行う。
 
 ## 重要な制約
 
@@ -47,4 +48,7 @@ Codex と Claude Code では [local-vault の共通手順](../../references/loca
 
 ## 参照
 
-[OS 保管先の操作](../../references/local-vault.md)
+- [OS 保管先の操作](../../references/local-vault.md)
+- [ホスト別の補足](../../references/host.md)
+- 自動の通知（`[credentials-manager:…]`）の意味を確かめるときだけ読む: [検出する範囲](../../references/detection.md)
+- 既存の JSON 保管先が明示されたときだけ読む: [管理の手順](references/claude-store.md)、[操作の仕様](references/operations.md)、[書き込み時の制約](references/security.md)、[完了前チェック](../../references/completion-checklist.md)

@@ -1,6 +1,7 @@
 ---
 name: local-vault
 description: "ホスト別の OS 保管先に対する本人操作の手順と対象の別名をプレビューする。実値は扱わない。「OS保管先の手順」「キーチェーンの登録を準備」「端末の保管先を確認」で使う。Use when planning a local vault operation by alias. SKIP when using an existing JSON store (credentials-manager) or transferring secrets."
+compatibility: 手順のプレビューに Python 3.11 以上、その環境の準備と作業の記録に Node.js 24 以上・Git 2.25 以上・Bash 4 以上が要る。
 ---
 
 # OS 保管先の明示操作
@@ -27,7 +28,7 @@ description: "ホスト別の OS 保管先に対する本人操作の手順と�
 
 ## 実行フロー
 
-1. [入力と手順](../../references/local-vault.md) を読む。依頼された操作、利用中のホスト、公開できる短い別名を確定する。対話時に限り、不明な項目だけを尋ねる。秘密値を会話に求めない。
+1. [入力と手順](../../references/local-vault.md) と [ホスト別の補足](../../references/host.md) を読む。依頼された操作、利用中のホスト、公開できる短い別名を確定する。対話時に限り、不明な項目だけを尋ねる。秘密値を会話に求めない。
 2. このスキルから [実行ファイル](../../scripts/local_vault.py) の絶対パスを解決する。準備済みの仮想環境がある場合はプレビューだけを実行できる。環境がなければ手順を提示する。
 3. 操作名、ホスト、別名と、利用者自身が非公開の端末で実行する手順を伝える。プレビューだけで登録済み・削除済みと報告しない。
 
@@ -37,4 +38,7 @@ description: "ホスト別の OS 保管先に対する本人操作の手順と�
 
 ## 参照
 
-[OS 保管先の操作](../../references/local-vault.md)
+- [OS 保管先の操作](../../references/local-vault.md)
+- [ホスト別の補足](../../references/host.md)
+- 作業の記録を引き継ぐときだけ読む: [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)
+- 自動の通知（`[credentials-manager:…]`）の意味を確かめるときだけ読む: [検出する範囲](../../references/detection.md)

@@ -2,7 +2,7 @@
 
 ## 目的と範囲
 
-Claude Code と Codex の両方で使う。保管先と操作を明示した上で、認証情報の有無確認と管理手順を案内する。
+どのホストでも使う。保管先と操作を明示した上で、認証情報の有無確認と管理手順を案内する。
 
 ## 原則
 
@@ -16,7 +16,9 @@ Claude Code と Codex の両方で使う。保管先と操作を明示した上�
 
 | 参照先 | 内容 |
 |---|---|
+| [host.md](host.md) | ホスト別の補足（ホストの値、スキルの呼び方、自動の通知の有無） |
 | [completion-checklist.md](completion-checklist.md) | 管理・確認操作の完了判定 |
 | [local-vault.md](local-vault.md) | OS 保管先のプレビューと本人による操作 |
+| [detection.md](detection.md) | 自動の通知が検出する範囲と、分かっている検出漏れ |
 | [scripts/](../scripts/) | 同梱処理とその実行条件 |
 | [templates/](templates/) | ルール文書の雛形 |

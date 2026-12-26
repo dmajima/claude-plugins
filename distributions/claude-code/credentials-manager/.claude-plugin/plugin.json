@@ -1,0 +1,26 @@
+{
+  "name": "credentials-manager",
+  "version": "4.0.0",
+  "description": "本人による認証情報の管理・有無確認を支援し、旧保管先は明示した操作に限定する",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "credentials",
+    "secrets",
+    "api-key",
+    "token",
+    "auth",
+    "url-match",
+    "manual-approval",
+    "hooks",
+    "rule-template",
+    "session-start",
+    "pre-tool-use",
+    "credentials-reader",
+    "credentials-manager",
+    "manage-command",
+    "interactive-ui"
+  ]
+}

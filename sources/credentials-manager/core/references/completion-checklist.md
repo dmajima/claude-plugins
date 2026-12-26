@@ -1,6 +1,6 @@
 # 既存 JSON 保管先の完了前チェック（本人が指定した既存ストア）
 
-[参照](../skills/credentials-reader/references/claude-store.md)、[管理](../skills/credentials-manager/references/claude-store.md)、[対話メニュー](../commands/manage.md) の終了時に確認する。OS 保管先は [共通手順](local-vault.md) に従う。
+参照（[credentials-reader](../skills/credentials-reader/SKILL.md)）、管理（[credentials-manager](../skills/credentials-manager/SKILL.md)）、対話メニュー（[ホスト別の補足](host.md)）の終了時に確認する。OS 保管先は [共通手順](local-vault.md) に従う。
 
 - 旧保管先、スコープ、目的、操作、対象が明示され、今回の対象だけに承認がある。
 - 通知・通信の依頼・既定値・別のホストの承認を利用許可とみなしていない。

@@ -1,11 +1,11 @@
-# Case 30: PreToolUse hook — Bash + 認証情報らしい環境変数の export → trigger
+# Case 30: 道具を使う直前の検出 — Bash + 認証情報らしい環境変数の export → trigger
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"Bash","tool_input":{"command":"export GITHUB_TOKEN=<dummy>"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"Bash","tool_input":{"command":"export GITHUB_TOKEN=<dummy>"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -17,7 +17,7 @@
 ### Phase 2: コマンド解析
 
 - 変数名 `GITHUB_TOKEN` が認証情報キーワード `TOKEN` を含むため、環境変数 export パターンにマッチする
-- `REASON` = `Bash で認証情報らしい環境変数を設定`
+- 語句は `Bash で認証情報らしい環境変数を設定`
 
 ### Phase 3: 出力
 

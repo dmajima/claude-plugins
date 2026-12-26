@@ -1,12 +1,12 @@
-# Case 44: PreToolUse hook — 語の途中の sk- / メタデータだけに含まれる語 → no-op
+# Case 44: 道具を使う直前の検出 — 語の途中の sk- / メタデータだけに含まれる語 → no-op
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) 例 1 | `{"tool_name":"Bash","tool_input":{"command":"cat docs/task-management-system.md"}}` |
-| stdin (Claude → hook) 例 2 | `{"tool_name":"Write","cwd":"C:/work/task-management-system-v2","tool_input":{"file_path":"/repo/a.txt","content":"hello"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） 例 1 | `{"tool_name":"Bash","tool_input":{"command":"cat docs/task-management-system.md"}}` |
+| フックへの入力（道具の部分） 例 2 | `{"tool_name":"Write","cwd":"C:/work/task-management-system-v2","tool_input":{"file_path":"/repo/a.txt","content":"hello"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -20,7 +20,7 @@
 
 - 例 1: `task-management-system` の中の `sk-` で始まる部分は、直前が英字（`a`）のため既知のトークン形式に一致しない
 - 例 2: `tool_input` の文字列にはパターンが無い。`cwd` の語は照合しない
-- いずれも `REASON` が空のまま `exit 0`
+- いずれも 何も知らせず、終了コード 0 で終える
 
 ## 期待出力
 

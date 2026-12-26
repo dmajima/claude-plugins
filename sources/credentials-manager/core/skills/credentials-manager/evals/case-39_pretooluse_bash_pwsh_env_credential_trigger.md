@@ -1,11 +1,11 @@
-# Case 39: PreToolUse hook — Bash + `pwsh -c "$env:GITHUB_TOKEN = ..."` → trigger
+# Case 39: 道具を使う直前の検出 — Bash + `pwsh -c "$env:GITHUB_TOKEN = ..."` → trigger
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"Bash","tool_input":{"command":"pwsh -c \"$env:GITHUB_TOKEN = '<dummy>'\""}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"Bash","tool_input":{"command":"pwsh -c \"$env:GITHUB_TOKEN = '<dummy>'\""}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -18,7 +18,7 @@
 
 - Bash の `export` / `set` パターンには一致しない
 - PowerShell / Windows の環境変数設定パターンは Bash のコマンドにも適用され、`$env:GITHUB_TOKEN = ...` に一致する
-- `REASON` = `Bash で認証情報らしい環境変数を設定`
+- 語句は `Bash で認証情報らしい環境変数を設定`
 
 ### Phase 3: Claude へ通知
 

@@ -1,11 +1,11 @@
-# Case 38: PreToolUse hook — PowerShell + 認証情報と無関係な環境変数の設定 → no-op
+# Case 38: 道具を使う直前の検出 — PowerShell + 認証情報と無関係な環境変数の設定 → no-op
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"PowerShell","tool_input":{"command":"$env:MSYS_NO_PATHCONV = 1; Get-Location"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"PowerShell","tool_input":{"command":"$env:MSYS_NO_PATHCONV = 1; Get-Location"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -18,7 +18,7 @@
 
 - `$env:NAME = ...` 形式の代入だが、変数名 `MSYS_NO_PATHCONV` は認証情報キーワードを含まない
 - `Get-Location` も外部通信コマンドではない
-- `REASON` が空のまま `exit 0`
+- 何も知らせず、終了コード 0 で終える
 
 ## 期待出力
 

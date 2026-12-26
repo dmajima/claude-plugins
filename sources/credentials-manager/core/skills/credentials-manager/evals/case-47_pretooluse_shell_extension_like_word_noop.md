@@ -1,13 +1,13 @@
-# Case 47: PreToolUse hook — シェルのコマンドに拡張子に似た語（jq のパス・変数のプロパティ）→ no-op
+# Case 47: 道具を使う直前の検出 — シェルのコマンドに拡張子に似た語（jq のパス・変数のプロパティ）→ no-op
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) 例 1 | `{"tool_name":"Bash","tool_input":{"command":"jq -r '.key' data.json"}}` |
-| stdin (Claude → hook) 例 2 | `{"tool_name":"Bash","tool_input":{"command":"jq -r '.data.key' data.json"}}` |
-| stdin (Claude → hook) 例 3 | `{"tool_name":"PowerShell","tool_input":{"command":"Get-ChildItem Env: \| ForEach-Object { $_.Key }"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） 例 1 | `{"tool_name":"Bash","tool_input":{"command":"jq -r '.key' data.json"}}` |
+| フックへの入力（道具の部分） 例 2 | `{"tool_name":"Bash","tool_input":{"command":"jq -r '.data.key' data.json"}}` |
+| フックへの入力（道具の部分） 例 3 | `{"tool_name":"PowerShell","tool_input":{"command":"Get-ChildItem Env: \| ForEach-Object { $_.Key }"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -18,11 +18,11 @@
 
 ### Phase 2: コマンド解析
 
-- 手掛かりの語（`.key`）を含むため、トークンごとにファイル系ツールと同じ規則（`credential_file_reason` をシェルのトークンとして呼ぶ）で判定する
+- 手掛かりの語（`.key`）を含むため、トークンごとにファイル系ツールと同じ規則（`fileCode` に、シェルの語であることを伝えて呼ぶ）で判定する
 - 例 1: `.key` は拡張子の前に語幹が無いため、秘密鍵の拡張子として扱わない
 - 例 2: `.data.key` は `.` で始まり、パスの区切りを含まないため、jq のパスとみなし、拡張子では判定しない
 - 例 3: PowerShell の `$_.Key` は `$` で始まり、パスの区切りを含まないため、変数のプロパティとみなし、拡張子では判定しない（Bash の `$name.key` は変数 + 拡張子のファイル名として判定する）
-- `REASON` が空のまま `exit 0`
+- 何も知らせず、終了コード 0 で終える
 
 ## 期待出力
 

@@ -1,11 +1,11 @@
-# Case 31: PreToolUse hook — Read README.md → no-op
+# Case 31: 道具を使う直前の検出 — Read README.md → no-op
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"Read","tool_input":{"file_path":"C:/repo/README.md"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"Read","tool_input":{"file_path":"C:/repo/README.md"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -19,7 +19,7 @@
 - ファイル名 `readme.md` は `.env` 系・認証情報ストア・秘密鍵・クラウド認証のいずれにも該当しない
 - 拡張子 `.md` は秘密鍵 / 証明書の拡張子リストに含まれない
 - `Read` はコンテンツを持たないため、シークレットパターンの照合は行わない
-- `REASON` が空のまま `exit 0`
+- 何も知らせず、終了コード 0 で終える
 
 ## 期待出力
 

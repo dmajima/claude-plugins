@@ -1,11 +1,11 @@
-# Case 35: PreToolUse hook — PowerShell + `$env:GITHUB_TOKEN = ...` → trigger
+# Case 35: 道具を使う直前の検出 — PowerShell + `$env:GITHUB_TOKEN = ...` → trigger
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"PowerShell","tool_input":{"command":"$env:GITHUB_TOKEN = \"<dummy>\""}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"PowerShell","tool_input":{"command":"$env:GITHUB_TOKEN = \"<dummy>\""}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -17,7 +17,7 @@
 ### Phase 2: コマンド解析
 
 - `$env:NAME = ...` 形式の代入で、変数名 `GITHUB_TOKEN` が認証情報キーワード `TOKEN` を含む
-- `REASON` = `PowerShell で認証情報らしい環境変数を設定`
+- 語句は `PowerShell で認証情報らしい環境変数を設定`
 
 ### Phase 3: Claude へ通知
 

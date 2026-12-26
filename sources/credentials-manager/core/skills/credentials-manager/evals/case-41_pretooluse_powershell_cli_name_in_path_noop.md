@@ -1,11 +1,11 @@
-# Case 41: PreToolUse hook — PowerShell + CLI 名を含むパス → no-op
+# Case 41: 道具を使う直前の検出 — PowerShell + CLI 名を含むパス → no-op
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"PowerShell","tool_input":{"command":"Set-Location C:\\repos\\gh-pages; git status"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"PowerShell","tool_input":{"command":"Set-Location C:\\repos\\gh-pages; git status"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -19,7 +19,7 @@
 - `\gh-pages` は CLI 名 `gh` の直前にパス区切りがあるが、直後に `-` が続くため一致しない
   （CLI 名の直後に許すのは空白・引用符・行末のみ）
 - `git` は外部通信 CLI の一覧に含まれない
-- `REASON` が空のまま `exit 0`
+- 何も知らせず、終了コード 0 で終える
 
 ## 期待出力
 

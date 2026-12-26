@@ -1,12 +1,12 @@
-# Case 33: PreToolUse hook — PowerShell + 行頭の irm / 小文字表記 → trigger
+# Case 33: 道具を使う直前の検出 — PowerShell + 行頭の irm / 小文字表記 → trigger
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) 例 1 | `{"tool_name":"PowerShell","tool_input":{"command":"irm https://api.example.com/v1/users"}}` |
-| stdin (Claude → hook) 例 2 | `{"tool_name":"PowerShell","tool_input":{"command":"invoke-restmethod https://api.example.com/v1/users"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） 例 1 | `{"tool_name":"PowerShell","tool_input":{"command":"irm https://api.example.com/v1/users"}}` |
+| フックへの入力（道具の部分） 例 2 | `{"tool_name":"PowerShell","tool_input":{"command":"invoke-restmethod https://api.example.com/v1/users"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -20,7 +20,7 @@
 - 例 1: 別名 `irm` / `iwr` は、行頭・空白・`;` `|` `&` `(` `{` `=`・引用符の直後にあり、空白・`(`・引用符・行末が続く場合に一致する
   （`$r=irm ...` / `{irm ...}` / `irm('...')` / `& 'irm' ...` / `powershell -c "irm ..."` も同じ）
 - 例 2: PowerShell 系のコマンド名は大文字小文字を区別せずに照合する
-- いずれも `REASON` = `PowerShell で外部通信コマンド（Invoke-WebRequest 等）を実行`
+- いずれも 語句は `PowerShell で外部通信コマンド（Invoke-WebRequest 等）を実行`
 
 ### Phase 3: Claude へ通知
 

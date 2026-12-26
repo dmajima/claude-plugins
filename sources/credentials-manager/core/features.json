@@ -1,0 +1,46 @@
+{
+  "formatVersion": 1,
+  "features": {
+    "start-notice": {
+      "kind": "context",
+      "summary": "セッションの開始時に、認証情報の扱い方をモデルに知らせる",
+      "module": "scripts/hooks/start-notice.mjs",
+      "requires": [
+        "references/templates/rules/security/credentials-management.md",
+        "scripts/hooks/files.mjs",
+        "scripts/hooks/prompt-check.mjs",
+        "scripts/hooks/result.mjs",
+        "scripts/hooks/secrets.mjs",
+        "scripts/hooks/tool-check.mjs"
+      ],
+      "shared": [
+        "launch"
+      ]
+    },
+    "prompt-check": {
+      "kind": "context",
+      "summary": "利用者の入力に、秘密値の形をした文字列があることをモデルに知らせる",
+      "module": "scripts/hooks/prompt-check.mjs",
+      "requires": [
+        "scripts/hooks/result.mjs",
+        "scripts/hooks/secrets.mjs"
+      ],
+      "shared": [
+        "launch"
+      ]
+    },
+    "tool-check": {
+      "kind": "advice",
+      "summary": "道具を使う直前に、認証情報を扱い得る呼び出しであることをモデルに知らせる",
+      "module": "scripts/hooks/tool-check.mjs",
+      "requires": [
+        "scripts/hooks/files.mjs",
+        "scripts/hooks/result.mjs",
+        "scripts/hooks/secrets.mjs"
+      ],
+      "shared": [
+        "launch"
+      ]
+    }
+  }
+}

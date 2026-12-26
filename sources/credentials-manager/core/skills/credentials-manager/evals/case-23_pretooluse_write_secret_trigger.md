@@ -1,11 +1,11 @@
-# Case 23: PreToolUse hook — Write コンテンツにシークレットパターン → trigger
+# Case 23: 道具を使う直前の検出 — Write コンテンツにシークレットパターン → trigger
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"Write","tool_input":{"file_path":"/tmp/notes.txt","content":"github_token=ghp_abcdefghijklmnop1234567890"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"Write","tool_input":{"file_path":"/tmp/notes.txt","content":"github_token=<ghp_ の後に英数字が 26 文字続く架空の値>"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -17,14 +17,14 @@
 
 ### Phase 2: ファイルパス判定
 
-- `credential_file_reason`（`lib/credential_files.sh`）で basename `notes.txt` は認証情報系ファイル該当なし
-- `REASON` 未設定のまま次の判定へ
+- ファイルの判定（`files.mjs`）で basename `notes.txt` は認証情報系ファイル該当なし
+- ここでは決めず、次の判定へ進む
 
 ### Phase 3: コンテンツ判定
 
-- `tool_name != Read` のため、`tool_input` の文字列（内容・置換の前後・パス）を改行で連結して、共通のパターン（`lib/credential_patterns.sh`）で照合する。`cwd` 等のメタデータは照合しない
+- `tool_name != Read` のため、`tool_input` の文字列（内容・置換の前後・パス）を改行で連結して、共通のパターン（`secrets.mjs`）で照合する。`cwd` 等のメタデータは照合しない
 - `ghp_<20+ 文字>` にマッチ（直前が `=` のため、語の途中ではない）
-- `REASON` = `Write のコンテンツに認証情報パターンを検出`
+- 語句は `Write のコンテンツに認証情報パターンを検出`
 
 ### Phase 4: Claude へ通知
 

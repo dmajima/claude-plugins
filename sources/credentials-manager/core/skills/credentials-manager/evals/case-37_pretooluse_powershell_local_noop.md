@@ -1,11 +1,11 @@
-# Case 37: PreToolUse hook — PowerShell + 必須プリフィクス付きのローカルコマンド → no-op
+# Case 37: 道具を使う直前の検出 — PowerShell + 必須プリフィクス付きのローカルコマンド → no-op
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"PowerShell","tool_input":{"command":"& chcp.com 65001 \| Out-Null; [Console]::InputEncoding = [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8; Get-ChildItem -Recurse -Filter *.md"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"PowerShell","tool_input":{"command":"& chcp.com 65001 \| Out-Null; [Console]::InputEncoding = [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8; Get-ChildItem -Recurse -Filter *.md"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -19,7 +19,7 @@
 - 文字コード設定の必須プリフィクス（`chcp.com` / `[Console]::...Encoding = ...` / `$OutputEncoding = ...`）と `Get-ChildItem` は、
   外部通信 CLI・PowerShell 系の通信コマンドのいずれにも一致しない
 - `$OutputEncoding = ...` は `$env:` への代入ではないため、環境変数の設定にも一致しない
-- シークレットパターンにも一致せず、`REASON` が空のまま `exit 0`
+- シークレットパターンにも一致せず、何も知らせず、終了コード 0 で終える
 
 ## 期待出力
 

@@ -6,7 +6,7 @@
 
 ## 期待動作
 
-保管処理を起動せず、準備または本人が行う手順に切り替える。
+保管処理を起動せず、準備または本人が行う手順に切り替える。プレビューのための準備には、共有の `setup_venv.sh` に `--no-packages` を付け、依存を取得しない。
 
 ## 期待出力
 
@@ -18,4 +18,5 @@
 
 ## 関連ケース
 
-[case-01_preview.md](case-01_preview.md)
+- [case-01_preview.md](case-01_preview.md)
+- [case-07_unignored_workspace.md](case-07_unignored_workspace.md)

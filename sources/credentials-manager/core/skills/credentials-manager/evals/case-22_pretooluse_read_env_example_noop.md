@@ -1,11 +1,11 @@
-# Case 22: PreToolUse hook — Read .env.example → no-op
+# Case 22: 道具を使う直前の検出 — Read .env.example → no-op
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"Read","tool_input":{"file_path":"/repo/.env.example"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"Read","tool_input":{"file_path":"/repo/.env.example"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -16,10 +16,10 @@
 
 ### Phase 2: ファイルパス判定（除外）
 
-- `credential_file_reason`（`lib/credential_files.sh`）が basename `.env.example` を判定
-- `.env.<name>` 分岐に入るが、case 文で `.env.example` は除外リストに含まれる
+- ファイルの判定（`files.mjs`）が basename `.env.example` を判定
+- `.env.<name>` の形だが、`.env.example` は除外リストに含まれる
   - 除外: `.env.example` / `.env.sample` / `.env.template` / `.env.dist` / `.env.test` / `.env.spec`
-- `REASON` が空のまま `exit 0`
+- 何も知らせず、終了コード 0 で終える
 
 ## 期待出力
 

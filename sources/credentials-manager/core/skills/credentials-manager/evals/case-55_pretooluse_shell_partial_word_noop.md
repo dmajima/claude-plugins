@@ -1,11 +1,11 @@
-# Case 55: PreToolUse hook — シェルのコマンドで認証情報系ファイルの名前の一部だけが一致 → no-op
+# Case 55: 道具を使う直前の検出 — シェルのコマンドで認証情報系ファイルの名前の一部だけが一致 → no-op
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"Bash","tool_input":{"command":"ls sources/credentials-manager/core/skills"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"Bash","tool_input":{"command":"ls sources/credentials-manager/core/skills"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -18,7 +18,7 @@
 
 - 手掛かりの語（`credential`）を含むため、トークンごとにファイル系ツールと同じ規則で判定する
 - `sources/credentials-manager/core/skills` は、ファイル名の完全一致・拡張子・特殊ディレクトリのいずれにも該当しない
-- `REASON` が空のまま `exit 0`
+- 何も知らせず、終了コード 0 で終える
 
 ## 期待出力
 

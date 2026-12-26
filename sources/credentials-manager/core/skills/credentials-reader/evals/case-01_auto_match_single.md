@@ -8,7 +8,7 @@
 | 引数 | なし |
 | フラグ | なし |
 | 既存状態 | `credentials.json` に `openai-api-key`（domains=`["api.openai.com"]`、auth_method=`header:Authorization:Bearer`）が 1 件保存済み |
-| グローバルルール | **`~/.claude/rules/security/credentials-management.md` は不在** |
+| 規則のファイル | 認証情報の取り扱いの規則は、どこにも置かれていない |
 
 ## 期待動作
 

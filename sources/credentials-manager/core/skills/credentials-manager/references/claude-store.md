@@ -12,4 +12,4 @@
 6. `repair` は破損時の独立した依頼のみ受け付ける。保全・復旧・初期化に別々の判断が必要。無断で初期化しない。
 7. [安全上の制約](security.md) と [完了前チェック](../../../references/completion-checklist.md) を確認する。手順を提示しただけで実施済みとは伝えない。
 
-参照には [参照手順](../../credentials-reader/references/claude-store.md) を使う。対話メニューは [manage](../../../commands/manage.md) から利用できる。
+参照には [credentials-reader](../../credentials-reader/SKILL.md) を使う。対話メニューの有無と入口は [ホスト別の補足](../../../references/host.md) にある。

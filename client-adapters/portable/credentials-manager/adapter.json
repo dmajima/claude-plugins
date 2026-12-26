@@ -9,5 +9,34 @@
     "name": "Agent Plugins v1.0.0 に対応したクライアント",
     "minimumVersion": null
   },
-  "runtimes": []
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "作業 ID・進捗と、作業用の Python の環境の準備に使う",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.25",
+      "purpose": "作業 ID・進捗と、作業用の Python の環境や既存 JSON の保管先が Git に入らないことの確認に使う",
+      "check": "git --version"
+    },
+    {
+      "name": "Bash",
+      "command": "bash",
+      "minimumVersion": "4",
+      "purpose": "作業用の Python の環境の準備に使う。Windows では Git Bash",
+      "check": "bash --version"
+    },
+    {
+      "name": "Python",
+      "command": "python",
+      "minimumVersion": "3.11",
+      "purpose": "OS の保管先の操作のプレビューと、本人が端末で行う実際の操作（local_vault.py）だけに使う",
+      "check": "python --version"
+    }
+  ]
 }

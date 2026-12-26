@@ -1,28 +1,28 @@
-# Case 48: PreToolUse hook — Grep / Glob で認証情報系ファイルを検索 → trigger
+# Case 48: 道具を使う直前の検出 — Grep / Glob で認証情報系ファイルを検索 → trigger
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) 例 1 | `{"tool_name":"Grep","tool_input":{"pattern":"API_KEY","path":"/repo/.env"}}` |
-| stdin (Claude → hook) 例 2 | `{"tool_name":"Glob","tool_input":{"pattern":"**/*.pem"}}` |
-| stdin (Claude → hook) 例 3 | `{"tool_name":"Glob","tool_input":{"pattern":"**/{.env,*.pem}"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） 例 1 | `{"tool_name":"Grep","tool_input":{"pattern":"API_KEY","path":"/repo/.env"}}` |
+| フックへの入力（道具の部分） 例 2 | `{"tool_name":"Glob","tool_input":{"pattern":"**/*.pem"}}` |
+| フックへの入力（道具の部分） 例 3 | `{"tool_name":"Glob","tool_input":{"pattern":"**/{.env,*.pem}"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
 
 ### Phase 1: フックの起動とツール種別判定
 
-- `adapters/claude-code.json` の matcher が `Grep` / `Glob` を含むため、フックが起動する
+- フックの登録の matcher が `Grep` / `Glob` を含むため、フックが起動する
 - `tool_name` → `Grep` / `Glob` の分岐に入る
 
 ### Phase 2: 検索対象の判定
 
-- Grep は `path` と `glob`、Glob は `path` と `pattern` を、ファイル系ツールと同じ規則で判定する（`credential_pattern_reason`。波括弧を展開した候補ごとに `credential_file_reason` で判定する）
-- 例 1: `path` が `.env` → `REASON` = `Grep で環境変数定義ファイルを操作`
-- 例 2: `pattern` の末尾が `*.pem`（ワイルドカード付きの拡張子）→ `REASON` = `Glob で秘密鍵 / 証明書らしい拡張子のファイルを操作`
-- 例 3: 波括弧を展開した `**/.env` と `**/*.pem` のうち、先に判定した `**/.env` が該当する → `REASON` = `Glob で環境変数定義ファイルを操作`
+- Grep は `path` と `glob`、Glob は `path` と `pattern` を、ファイル系ツールと同じ規則で判定する（`searchCode`。波括弧を展開した候補ごとに `fileCode` で判定する）
+- 例 1: `path` が `.env` → 語句は `Grep で環境変数定義ファイルを操作`
+- 例 2: `pattern` の末尾が `*.pem`（ワイルドカード付きの拡張子）→ 語句は `Glob で秘密鍵 / 証明書らしい拡張子のファイルを操作`
+- 例 3: 波括弧を展開した `**/.env` と `**/*.pem` のうち、先に判定した `**/.env` が該当する → 語句は `Glob で環境変数定義ファイルを操作`
 
 ### Phase 3: Claude へ通知
 
@@ -47,5 +47,5 @@ Grep の `pattern` は検索する正規表現であり、ファイルを指さ�
 
 ## 関連ケース
 
-- `case-21_pretooluse_read_env_trigger.md`（同じファイルを ファイル閲覧機能で読むケース）
+- `case-21_pretooluse_read_env_trigger.md`（同じファイルを Read ツールで読むケース）
 - `case-49_pretooluse_grep_glob_noop.md`（対比：no-op のケース）

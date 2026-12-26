@@ -1,11 +1,11 @@
-# Case 54: PreToolUse hook — シェルで .env の雛形（.env.example 等）を操作 → no-op
+# Case 54: 道具を使う直前の検出 — シェルで .env の雛形（.env.example 等）を操作 → no-op
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"Bash","tool_input":{"command":"cat .env.example"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"Bash","tool_input":{"command":"cat .env.example"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -18,7 +18,7 @@
 
 - 手掛かりの語（`.env`）を含むため、トークンごとにファイル系ツールと同じ規則で判定する
 - `.env.example` は `.env.<name>` の形だが、除外リスト（`.example` / `.sample` / `.template` / `.dist` / `.test` / `.spec`）に該当する
-- `REASON` が空のまま `exit 0`
+- 何も知らせず、終了コード 0 で終える
 
 ## 期待出力
 
@@ -35,5 +35,5 @@
 
 ## 関連ケース
 
-- `case-22_pretooluse_read_env_example_noop.md`（同じ除外リストを ファイル閲覧機能で判定するケース）
+- `case-22_pretooluse_read_env_example_noop.md`（同じ除外リストを Read ツールで判定するケース）
 - `case-46_pretooluse_shell_credential_file_trigger.md`（対比：trigger するケース）

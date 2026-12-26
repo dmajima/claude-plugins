@@ -21,4 +21,4 @@
 
 ## 関連ケース
 
-- [case-14 SessionStart hook — user スコープでテンプレート初回配置](case-14_session_start_user_scope.md)
+- [case-26 更新の差分確認](case-26_update_with_confirm.md)

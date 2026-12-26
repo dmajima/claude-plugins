@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "features": {
+    "start-notice": {
+      "SessionStart": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "timeout": 10
+            }
+          ]
+        }
+      ]
+    },
+    "prompt-check": {
+      "UserPromptSubmit": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "timeout": 10
+            }
+          ]
+        }
+      ]
+    },
+    "tool-check": {
+      "PreToolUse": [
+        {
+          "matcher": "Bash|apply_patch|mcp__.*|WebFetch|WebSearch",
+          "hooks": [
+            {
+              "type": "command",
+              "timeout": 10
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

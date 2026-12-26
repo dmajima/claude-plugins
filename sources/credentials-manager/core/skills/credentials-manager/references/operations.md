@@ -1,8 +1,8 @@
 # 管理操作仕様（save / update / delete / repair）
 
-両ホストで既存の JSON 保管先が明示された場合の専用資料。OS 保管先のプレビューは [共通手順](../../../references/local-vault.md) を使う。
+既存の JSON 保管先が明示された場合の専用資料。どのホストでも同じ保管先を使う。OS 保管先のプレビューは [共通手順](../../../references/local-vault.md) を使う。
 
-[既存ストアの手順](claude-store.md) の書き込み操作を定義する。有無の確認と一覧は [参照手順](../../credentials-reader/references/claude-store.md) を使う。
+[既存ストアの手順](claude-store.md) の書き込み操作を定義する。有無の確認と一覧は [credentials-reader](../../credentials-reader/SKILL.md) を使う。
 
 ## 1. ストアファイル形式
 
@@ -59,4 +59,4 @@
 
 破損を検知しても自動処置しない。本人が修復を依頼した場合のみ、上書きしない退避先と Git 除外を確認する。`credentials.json.bak.<timestamp>` に保全して検証し、失敗時は中止する。復元を優先し、空ストアの初期化は損失範囲を説明して別に明示承認を得た場合だけ行う。非対話では操作しない。
 
-参照スキルとの境界は [引き継ぎ](../../credentials-reader/references/handoff.md) に従う。対象や操作を確定できない場合、会話への秘密入力で代替しない。
+参照スキルとの境界は [credentials-reader](../../credentials-reader/SKILL.md) の引き継ぎの資料に従う。対象や操作を確定できない場合、会話への秘密入力で代替しない。

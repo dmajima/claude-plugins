@@ -1,11 +1,11 @@
-# Case 19: PreToolUse hook — Bash + curl → trigger
+# Case 19: 道具を使う直前の検出 — Bash + curl → trigger
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"Bash","tool_input":{"command":"curl -H \"Authorization: Bearer X\" https://api.example.com/data"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"Bash","tool_input":{"command":"curl -H \"Authorization: Bearer X\" https://api.example.com/data"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -18,7 +18,7 @@
 ### Phase 2: コマンド解析
 
 - 単語境界つき正規表現で `curl` を検出 → 外部通信コマンド該当
-- `REASON` = `Bash で外部通信 / 認証付きクライアント / IaC / シークレット管理 CLI を実行`
+- 語句は `Bash で外部通信 / 認証付きクライアント / IaC / シークレット管理 CLI を実行`
 
 ### Phase 3: Claude へ通知
 

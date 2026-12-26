@@ -1,12 +1,12 @@
-# Case 46: PreToolUse hook — シェルで認証情報系ファイルを操作 → trigger
+# Case 46: 道具を使う直前の検出 — シェルで認証情報系ファイルを操作 → trigger
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) 例 1 | `{"tool_name":"Bash","tool_input":{"command":"cat .env"}}` |
-| stdin (Claude → hook) 例 2 | `{"tool_name":"PowerShell","tool_input":{"command":"Get-Content $HOME\\.aws\\credentials"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） 例 1 | `{"tool_name":"Bash","tool_input":{"command":"cat .env"}}` |
+| フックへの入力（道具の部分） 例 2 | `{"tool_name":"PowerShell","tool_input":{"command":"Get-Content $HOME\\.aws\\credentials"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
@@ -19,9 +19,9 @@
 
 - 外部通信・環境変数の設定・シークレットパターンには一致しない
 - コマンドが認証情報系ファイルの手掛かりの語（`.env` / `.aws` 等）を含むため、空白・区切り・括弧・引用符・`=` でトークンに分け、
-  ファイル系ツールと同じ規則（`credential_file_reason`）で各トークンを判定する
-- 例 1: `.env` → `REASON` = `Bash で環境変数定義ファイルを操作`
-- 例 2: `$HOME\.aws\credentials` → `REASON` = `PowerShell で AWS 認証情報ファイル (~/.aws/...) を操作`
+  ファイル系ツールと同じ規則（`fileCode`）で各トークンを判定する
+- 例 1: `.env` → 語句は `Bash で環境変数定義ファイルを操作`
+- 例 2: `$HOME\.aws\credentials` → 語句は `PowerShell で AWS 認証情報ファイル (~/.aws/...) を操作`
 
 ### Phase 3: Claude へ通知
 
@@ -42,5 +42,5 @@
 
 ## 関連ケース
 
-- `case-21_pretooluse_read_env_trigger.md`（同じファイルを ファイル閲覧機能で読むケース）
+- `case-21_pretooluse_read_env_trigger.md`（同じファイルを Read ツールで読むケース）
 - `case-47_pretooluse_shell_extension_like_word_noop.md`（対比：no-op のケース）

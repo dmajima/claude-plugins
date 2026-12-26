@@ -1,6 +1,6 @@
 # credentials-reader の評価
 
-Claude Code の [既存 JSON の参照](../references/claude-store.md) とフック通知の境界を確認する。両ホストの共通手順は [local-vault の評価](../../local-vault/evals/README.md) を参照する。
+[既存 JSON の参照](../references/claude-store.md) と、自動の通知の境界を確認する。OS 保管先の共通手順は [local-vault の評価](../../local-vault/evals/README.md) を参照する。
 
 ## ケース一覧
 

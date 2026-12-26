@@ -21,4 +21,4 @@
 
 ## 関連ケース
 
-- [case-29 PreToolUse hook — Bash + 認証情報と無関係な環境変数の export → no-op](case-29_pretooluse_bash_env_noncredential_noop.md)
+- [case-29 道具を使う直前の検出 — Bash + 認証情報と無関係な環境変数の export → no-op](case-29_pretooluse_bash_env_noncredential_noop.md)

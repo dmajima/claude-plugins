@@ -1,18 +1,18 @@
-# Case 18: PreToolUse hook — WebFetch 呼び出し → trigger
+# Case 18: 道具を使う直前の検出 — WebFetch 呼び出し → trigger
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| トリガー | PreToolUse hook |
-| stdin (Claude → hook) | `{"tool_name":"WebFetch","tool_input":{"url":"https://api.openai.com/v1/models","prompt":"get models"}}` |
+| トリガー | 道具を使う直前（`tool-check`） |
+| フックへの入力（道具の部分） | `{"tool_name":"WebFetch","tool_input":{"url":"https://api.openai.com/v1/models","prompt":"get models"}}` |
 | 既存状態 | 任意 |
 
 ## 期待動作
 
 ### Phase 1: ツール種別判定
 
-- `preempt_credentials_check.sh` が `tool_name` を抽出 → `WebFetch`
+- `tool-check` が `tool_name` を抽出 → `WebFetch`
 - `WebFetch | WebSearch` 分岐に該当 → 常に対象
 
 ### Phase 2: Claude へ通知
