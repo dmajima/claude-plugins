@@ -4,7 +4,7 @@
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) に従います。
+このファイルは **人間向けのリファレンス** です。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) に従います。
 
 [プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
 
@@ -17,9 +17,9 @@
 - 「この資料から仕様設計書を起こして」
 - 「新機能の仕様を先行作成して」（構築済みハーネスへの追加）
 - 「ログイン画面を仕様から設計し、モックも管理したい」（仕様・画面設計書・画面の登録）
-- `$project-harness:harness-define`（Codex）または `/project-harness:harness-define`（Claude Code の短縮コマンドは `/project-harness:define`）
+- スキル名での起動（`harness-define`）。ホストごとの起動の書き方は、[プラグインの README](../../README.md) の導入手順にあります。
 
-[共通手順](../../references/project.md) に従い、対象のホストだけを選びます。引き継ぎは同じ Git 作業ツリーで `work.mjs resume` に同じ ID を渡し、`.agent/.local/work/<ID>/progress.md` と成果物を照合します。
+[共通手順](../../references/project.md) に従い、使うホストの入口だけを選びます。続きは、同じ Git 作業ツリーで作業 ID を伝えて頼みます。`.agent/.local/work/<作業 ID>/progress.md` と成果物を照合してから再開します。
 
 ### 入力 → 出力の流れ
 
@@ -49,10 +49,7 @@
 
 入力:
 
-```text
-Codex  $project-harness:harness-define
-Claude Code  /project-harness:define
-```
+> 要件定義から始めたい。この資料から仕様設計書を起こして。
 
 出力（対象プロジェクト側）:
 
@@ -100,12 +97,9 @@ updated: 2026-08-29
 
 ```text
 skills/harness-define/
-├── SKILL.md                   # スキル定義（両ホスト共通）
+├── SKILL.md                   # スキル定義
 ├── README.md                  # 本ファイル（人間向け）
-├── references/
-│   ├── procedures.md          # Phase 1〜7 の詳細手順
-│   └── agents.md              # 資料調査・生成エージェントの運用定義
-└── evals/
-    ├── README.md
-    └── case-*.md              # 動作分岐の期待挙動
+└── references/
+    ├── procedures.md          # Phase 1〜7 の詳細手順
+    └── agents.md              # 資料調査・生成エージェントの運用定義
 ```

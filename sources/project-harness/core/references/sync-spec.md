@@ -1,7 +1,7 @@
 # 同期仕様（SSOT）
 
 開発・修正で生じた変更を `.agent` ハーネスへ随時反映するための状態管理・差分検出・鮮度検知の仕様。
-`harness-init` / `harness-define`（初期構築）・`harness-update`（差分反映）・両ホストの SessionStart フック（鮮度通知）はこの仕様に従う。
+`harness-init` / `harness-define`（初期構築）・`harness-update`（差分反映）・開始時の通知（フック）はこの仕様に従う。
 ハーネスの構成定義は [structure-spec.md](structure-spec.md)、ドキュメントの書き方・検証は [authoring-spec.md](authoring-spec.md)、画面の設計書・モック・画像の鮮度は [screen-spec.md](screen-spec.md) が保有する。
 
 ## 1. .sync-state.json
@@ -28,7 +28,7 @@
 | `last_synced_commit` | 最後にハーネスへ反映済みのコミット SHA（full）。新規構築時に記録する。以降は製品変更の反映と検証が完了し、保留がなく、調査時の HEAD が変わっていない場合のみ更新 |
 | `last_synced_at` | 最終同期日時 |
 | `initialized_at` | 初期構築（`harness-init` / `harness-define`）の実行日時（初期化以降変更しない） |
-| `threshold_commits` | 共通の鮮度検査で更新を推奨する製品変更コミット数の閾値（既定 10。spec-first 運用では `harness-define` が大きめの初期値 30 を設定する — 仕様のみのフェーズでは 製品コードの変更に対する通知頻度を下げるため）。**1 以上 9 桁以内の整数のみ有効**。共通検査は不正値で停止する。両ホストの任意通知では 10 を代用する。通知を止めたい場合は十分大きい値（例: `100000`）を設定する |
+| `threshold_commits` | 共通の鮮度検査で更新を推奨する製品変更コミット数の閾値（既定 10。spec-first 運用では `harness-define` が大きめの初期値 30 を設定する — 仕様のみのフェーズでは 製品コードの変更に対する通知頻度を下げるため）。**1 以上 9 桁以内の整数のみ有効**。共通検査は不正値で停止する。開始時の通知では 10 を代用する。通知を止めたい場合は十分大きい値（例: `100000`）を設定する |
 
 画面の登録・記録・管理欄の更新では、`last_synced_commit`・`last_synced_at`・`initialized_at`・`threshold_commits` を変えない。画面の鮮度と製品コードの鮮度は別に管理する。
 
@@ -110,48 +110,33 @@
 
 `git status` で未コミット変更を検出した場合、反映対象には含めず「未コミット変更が N 件あるため、コミット後に再実行すると反映される」旨を報告する（同期基準はコミット SHA のため、作業途中の状態を state に記録できない）。画面の検査は作業ツリーを見るので、未コミットの設計書やモックの変更も検出する。
 
-## 3. 共通の鮮度検査とホスト別通知
+## 3. 共通の鮮度検査と開始時の通知
 
-両ホストで [共通手順](project.md) の `node "$HARNESS" check --root "$ROOT" --host "$HOST"` を明示実行し、`drift`、`threshold`、`stale` を確認する。画面を管理する案件では、画面の状態の要約が `screens` に加わる（`states` は状態ごとの件数、`screens` は記録時から変わった画面の状態と理由の code）。対象のファイルと次の操作は `screens.mjs check` で調べる。画面に不整合があれば、`drift` を出したうえで失敗する。通知や利用者設定を前提にしない。
+どのホストでも、[共通手順](project.md) の `node "$HARNESS" check --root "$ROOT" --host "$HOST"` を明示実行し、`drift`、`threshold`、`stale` を確認する。画面を管理する案件では、画面の状態の要約が `screens` に加わる（`states` は状態ごとの件数、`screens` は記録時から変わった画面の状態と理由の code）。対象のファイルと次の操作は `screens.mjs check` で調べる。画面に不整合があれば、`drift` を出したうえで失敗する。通知や利用者設定を前提にしない。
 
-### 両ホストの任意通知（SessionStart）
+### 開始時の通知（フックの `sync-notice`）
 
-Claude Code は [共通の通知スクリプト](../scripts/hooks/freshness_check.sh) を直接呼び、Codex は [専用の入口](../scripts/hooks/codex_freshness.sh) から固定引数 `codex` を渡す。両ホストの環境変数が混在しても、起動した入口に従って対象を決める。
-登録は `adapters/claude-code.json` と `adapters/codex.json`（matcher `startup|resume`、timeout 15 秒）。
+セッションの開始（`startup` と `resume`）に、[通知の処理](../scripts/hooks/sync-notice.mjs) が下の順に調べ、閾値に達していれば、`harness-update` を勧める文をモデルに渡す。Claude Code 版と Codex 版が登録を持ち、ほかの配布物には無い（上の検査を手動で行う）。
 
-| ステップ | 動作 | 失敗時 |
-|---------|------|-------|
-| 1 | Claude Code のプロジェクトディレクトリ（未設定時と Codex では cwd）を基準にリポジトリルートを解決する | 無出力終了 |
-| 2 | `.agent/references/.sync-state.json` の存在を確認する | 無出力終了（ハーネス未導入プロジェクトへは無干渉） |
-| 3 | state から `last_synced_commit` / `threshold_commits` を読む（[両ホスト共通の JSON 検査](../scripts/hooks/read-state.mjs)） | 無出力終了 |
-| 4 | 値の形式を検証する（SHA は 7〜40 桁の 16 進、閾値は 1 以上 9 桁以内の整数）。数値型以外の閾値は無効とする | 無出力終了 / 閾値は既定 10 へ |
-| 5 | `git merge-base --is-ancestor <sha> HEAD` で HEAD からの到達可能性（祖先関係）を確認する。オブジェクトの存在だけを見る `cat-file -e` では、rebase で切り離された旧コミットが gc されるまで通過してしまうため使わない | 無出力終了（rebase / force-push / シャロークローン / SHA 不在時） |
-| 6 | [count-drift.mjs](../scripts/hooks/count-drift.mjs) で乖離数を数える。下記の除外と節 2.2 の規則を使い、閾値に達したら打ち切る。画面の描画・進捗の探索・書き込み・外部への接続はしない（節 2.3）。10 秒で数え終わらなければ打ち切る | 無出力終了 |
-| 7 | 乖離数が閾値に達した場合のみ通知を出力する | — |
+| 順 | 動作 | 満たさないとき（理由コード） |
+|---|---|---|
+| 1 | 対象のフォルダから Git のルートを決める。Claude Code は、セッションを始めたプロジェクト（分からなければ作業ディレクトリ）、Codex は作業ディレクトリ | 何も出さない（`WORKTREE_MISSING`） |
+| 2 | `.agent/references/.sync-state.json` があるか。経路のリンクはたどらない | 何も出さない（`HARNESS_MISSING`）。ハーネスの無い案件に干渉しない |
+| 3 | `last_synced_commit`（7〜40 桁の 16 進）と `threshold_commits`（1 以上 9 桁以内の整数）を読む | 基準を読めなければ何も出さない（`STATE_INVALID`）。閾値だけが不正なら、既定の 10 とする |
+| 4 | 基準のコミットが、`HEAD` の祖先か（`git merge-base --is-ancestor`）。オブジェクトの有無だけでは、rebase で切り離された古いコミットが、消えるまで通ってしまう | 何も出さない（`BASE_UNREACHABLE`） |
+| 5 | 乖離数が閾値に達しているか。節 2.2 の規則で数え、達したところで打ち切る。画面の描画・進捗の探索はしない（節 2.3） | 何も出さない（`BELOW_THRESHOLD`） |
 
-鮮度通知は `.agent/`、旧ハーネスの索引と資料、ルートの入口と `.gitignore` を除外する。移行だけのコミットを製品の変更と数えない。製品コードを含む混在コミットは対象。差分反映では管理ファイルと製品を分け、管理ファイルは索引の整合も確認する。登録した画面の資料は節 2.2 の規則で除く。除外条件の実装は [scripts/screens/drift.mjs](../scripts/screens/drift.mjs) にそろえる。
+どの失敗でも終了コード 0 で終え、セッションの開始を止めない。12 秒で終わらなければ打ち切る（ホストの打ち切りは 15 秒）。何も出さなかった理由は、標準エラー出力に `[sync-notice] not checked: <理由コード>` の形で残る（見方は[ホスト別の補足](host.md)）。
 
-### 出力形式
-
-SessionStart フックの構造化 JSON を stdout へ出力する（jq に依存せず `printf` で組み立てる。埋め込むのは検証済みの数値のみ）。
-
-```json
-{"continue":true,"suppressOutput":false,"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"..."}}
-```
-
-### 設計原則
-
-- **フェイルオープン**: git 失敗・JSON 破損・SHA 不明・値の形式不正のいずれでも exit 0 で素通りし、セッション開始をブロックしない
-- **無干渉**: ハーネス未導入プロジェクトでは一切出力しない
-- **値を信頼しない**: state は対象リポジトリの管理下にあるため、シェルで評価せず形式検証を経てから使う
-- **軽量**: Git と既存の Node.js 22 以上で処理し、追加のパッケージを使わない
-- **診断可能**: 環境変数 `PROJECT_HARNESS_DEBUG` を設定すると、どのステップで終了したかを stderr へ出力する
+- 乖離数からは、`.agent/`、旧ハーネスの索引と資料、ルートの入口、`.gitignore` を除く。移行だけのコミットは、製品の変更と数えない。製品のコードを含む混ざったコミットは数える。登録した画面の資料は、節 2.2 の規則で除く。実装は [drift.mjs](../scripts/screens/drift.mjs) の 1 か所にそろえる。
+- 状態のファイルと履歴は、対象のリポジトリが決める値なので信頼しない。形を確かめてから使い、モデルに渡す文に入れるのは、確かめた閾値の数だけにする。
+- 何も書かず、外部へ接続しない。要るのは Git と Node.js だけ。
 
 ## 4. 全量監査モード（--full）
 
 `sources: []` のドキュメント（用語集・根拠ファイルのない ADR 等）は差分検出の対象外であり、通常の update では更新機会がない。これらを含めた整合確認は全量監査モードで行う。
 
-| 起動 | Codex の `$project-harness:harness-update --full` または Claude Code の `/project-harness:update --full` |
+| 起動 | `harness-update` スキルに `--full` を付ける（起動の書き方は[ホスト別の補足](host.md)） |
 |------|------|
 | 動作 | 差分検出をスキップし、`references/` 配下 **全ドキュメント** の記載内容とソース実態を突合して乖離を洗い出す |
 | 画面 | 画面を管理する案件では `screens.mjs check --full` を実行し、登録した全画面、未登録候補、削除・改名、共通雛形、画面一覧を監査する。未登録候補の確認は、画面を管理している案件の固定の配置に限る |
@@ -184,8 +169,8 @@ SessionStart フックの構造化 JSON を stdout へ出力する（jq に依�
 flowchart LR
     A[harness-init<br>コード解析ベース] -->|初期構築 + state 初期化| B[.agent ハーネス]
     H[harness-define<br>対話・資料ベース] -->|骨格 + 仕様先行作成<br>status: draft/agreed| B
-    C[開発・修正コミット] -->|両ホストで明示実行| D{harness.mjs check}
-    C -->|両ホストの任意通知| I[SessionStart]
+    C[開発・修正コミット] -->|明示実行| D{harness.mjs check}
+    C -->|登録のあるホストの通知| I[セッションの開始]
     I -->|閾値到達| E
     D -->|閾値到達| E[update 推奨通知]
     E --> F[harness-update]

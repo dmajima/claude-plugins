@@ -1,8 +1,9 @@
-// Explicit Claude Code migration rehearsal only. No hook, fallback discovery or apply mode.
+// Compares an old layout (.claude/) that the user names with the current one. No hook, fallback discovery or apply mode.
 import { spawnSync } from 'node:child_process'
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { gitEnvironment } from './_shared/work/repository.mjs'
 
 // As in project-files.mjs: a program placed in the project never runs in place of git.
 process.env.NoDefaultCurrentDirectoryInExePath = '1'
@@ -29,15 +30,18 @@ function preview() {
   const root = resolve(args.root)
   check(root === realpathSync.native(root), 'Unexpected root alias or link')
 
-  // Ignore inherited Git redirections, optional index writes, lazy fetches and fsmonitor.
-  const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
-    GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
-    GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none', GIT_NO_REPLACE_OBJECTS: '1' }
+  // Ignore inherited Git redirections, optional index writes, lazy fetches and fsmonitor. Of the caller only the way to
+  // the programs is kept, English messages, and the trust in the repository (safe.directory) that a host hands over in GIT_ variables. The
+  // home folder is not: the settings and the ignore file there would take part.
+  const kept = Object.entries(gitEnvironment()).filter(([name]) => /^(?:PATH|SystemRoot|LC_ALL|GIT_.*)$/i.test(name))
+  const env = { ...Object.fromEntries(kept), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+    GIT_OPTIONAL_LOCKS: '0', GIT_NO_REPLACE_OBJECTS: '1' }
   const gitAsk = (...params) => spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...params],
     { cwd: import.meta.dirname, encoding: 'utf8', env, windowsHide: true })
   function git(...params) {
     const result = gitAsk(...params)
-    check(result.status === 0, 'Git check failed: ' + params[0])
+    // Git can fail to read a part of the index, say so and still end with 0. Such a list is no answer.
+    check(result.status === 0 && !/^(?:error|fatal|BUG): /m.test(result.stderr), 'Git check failed: ' + params[0])
     return result.stdout.trimEnd()
   }
   check(realpathSync.native(git('rev-parse', '--show-toplevel')) === root, 'Expected the Git root')
@@ -45,7 +49,8 @@ function preview() {
   const head = git('rev-parse', '--verify', 'HEAD^{commit}')
   check(branch, 'Detached HEAD')
   check(!git('ls-files', '--', '.claude/.local', '.agent/.local'), 'Tracked local data')
-  check(!git('status', '--porcelain=v1', '-z'), 'Uncommitted changes')
+  // The local data is no change of the project, also where Git does not ignore it.
+  check(!git('status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ':(exclude).agent/.local', ':(exclude).claude/.local'), 'Uncommitted changes')
   const report = { preview: true, kind, head, files: [], holds: [] }
   function inspect(relative, directory = false) {
     let path = root
@@ -87,14 +92,23 @@ function preview() {
   }
 
   inspect('.agent/.local', true)
-  const ignore = inspect('.gitignore') && decode(read('.gitignore')).split(/\r?\n/)
-  if (!ignore?.includes('/.agent/.local/')) report.holds.push('Missing /.agent/.local/ rule')
-  else git('check-ignore', '--no-index', '-q', '--', '.agent/.local/')
+  inspect('.gitignore')
+  // Nothing is written here, so a folder that Git does not ignore is a note and no reason to hold. A project can take
+  // back the rule for a part of it, so the question is about the place of the tasks. Git does not look past a link
+  // there; then the folder as a whole answers.
+  function exclusion(folder, place) {
+    const ask = path => gitAsk('check-ignore', '--no-index', '-q', '--', path).status
+    const asked = ask(place)
+    const status = asked > 1 ? ask(folder) : asked
+    check(status === 0 || status === 1, 'Git check failed: check-ignore')
+    if (status === 1) (report.notes ??= []).push('Not ignored by Git: ' + folder)
+  }
+  exclusion('.agent/.local/', '.agent/.local/work/' + (work ? args.task + '/' : ''))
   if (work) {
     const source = args.legacy + '/' + args.task
     const target = '.agent/.local/work/' + args.task
     check(inspect(source, true), 'Missing task')
-    git('check-ignore', '--no-index', '-q', '--', '.claude/.local/')
+    exclusion('.claude/.local/', source + '/')
     const exists = inspect(target, true)
     const selected = ['progress.md', ...args.artifact]
     for (const file of selected) {

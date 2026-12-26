@@ -12,7 +12,36 @@
       "CLI"
     ]
   },
-  "runtimes": [],
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "ハーネスの作成と検査、画面の台帳、版の保存と照合、作業 ID と進捗、撮影に使う",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.30",
+      "purpose": "対象のリポジトリの確認と、最後の同期からの変更を数えるのに使う",
+      "check": "git --version"
+    },
+    {
+      "name": "Bash",
+      "command": "bash",
+      "minimumVersion": "4",
+      "purpose": "ハーネスの検証スクリプトと、モックの撮影・撮影環境の構築と撤去に使う。Windows では Git Bash のものを使う",
+      "check": "bash --version"
+    },
+    {
+      "name": "Python",
+      "command": "python",
+      "minimumVersion": "3.12",
+      "purpose": "モックを撮影する環境を作るときだけ使う。3.12〜3.14 の 64 bit 版に限る",
+      "check": "python --version"
+    }
+  ],
   "catalog": {
     "file": ".github/plugin/marketplace.json",
     "id": "dmajima-copilot-plugins"

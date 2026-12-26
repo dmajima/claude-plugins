@@ -1,6 +1,7 @@
 ---
 name: bridge-mock
 description: "画面設計書と既存のトンマナから、外部に依存しない HTML モック（mocks/<画面ID>.html）を作成・修正する。「画面モックを作成」「設計書からモック生成」「モックを修正」「トンマナの雛形を作成」「基礎レイアウトの雛形を用意」で起動する。Use when building or editing a screen mock or style and layout templates. SKIP when preparing, checking or versioning designs (local-design) or rendering PNGs (mock-capture)."
+compatibility: Node.js 24 以上と Git 2.30 以上が要る。
 ---
 
 # 画面設計書から HTML モックを生成する
@@ -21,7 +22,7 @@ description: "画面設計書と既存のトンマナから、外部に依存し
 
 ## 実行モード判定
 
-非対話は、`--non-interactive` の指定があるか、利用者に質問して回答を受け取れない実行（`claude -p` や `codex exec` などの一括実行）の場合。それ以外は、引数がそろっていても対話。
+非対話は、`--non-interactive` の指定があるか、利用者に質問して回答を受け取れない実行（一括実行。例は[ホスト別の補足](../../references/host.md)）の場合。それ以外は、引数がそろっていても対話。
 
 | 入力 | 動作 |
 |---|---|
@@ -33,7 +34,7 @@ description: "画面設計書と既存のトンマナから、外部に依存し
 
 ## 前提
 
-Codex と Claude Code の共通処理では [local-design の共通手順](../../references/local-design.md) を使う。指定された Git ルート、画面生成時の画面 ID と版、`.agent/.local/work/<ID>/progress.md` の目的・ブランチ・次の作業を照合する。[local-design.mjs](../../scripts/local-design.mjs) はスキルからの相対位置で解決する。曖昧な対象や壊れた記録、リンク経由のパスは処理しない。
+[設計の共通手順](../../references/local-design.md) を使う。指定された Git ルート、画面生成時の画面 ID と版、`.agent/.local/work/<ID>/progress.md` の目的・ブランチ・次の作業を照合する。[local-design.mjs](../../scripts/local-design.mjs) はスキルからの相対位置で解決する。進捗の読み書きは[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)に従う。`status` の結果に `ignored: false` があれば、[共通手順](../../references/project.md#除外の設定に入っていないとき)に従って確かめ、断られても続ける。曖昧な対象や壊れた記録、リンク経由のパスは処理しない。
 
 ## 実行フロー
 
@@ -54,4 +55,4 @@ Codex と Claude Code の共通処理では [local-design の共通手順](../..
 
 ## 参照
 
-[共通の設計管理](../../references/local-design.md)、[生成規則](references/generation-rules.md)、[画面管理仕様](../../references/screen-spec.md)
+[設計の共通手順](../../references/local-design.md)、[生成規則](references/generation-rules.md)、[画面管理仕様](../../references/screen-spec.md)、[git を実行する前の検査](../../references/git-check.md)、[撮影環境の構築と撤去](../../references/capture-environment.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、[ホスト別の補足](../../references/host.md)

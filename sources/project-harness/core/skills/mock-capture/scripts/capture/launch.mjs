@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const setup = join(here, '../../../../../scripts/setup')
+const setup = join(here, '../../../../scripts/setup')
 // Windows searches a bare command name in the working directory before PATH unless this is set in the
 // spawning process. Child processes start from this folder, never from the project.
 process.env.NoDefaultCurrentDirectoryInExePath = '1'

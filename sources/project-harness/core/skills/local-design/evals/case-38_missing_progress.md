@@ -33,4 +33,4 @@
 
 ## 関連ケース
 
-[配置が未準備の状態確認](case-14_status_not_prepared.md)・[進捗と依頼が食い違う](case-39_progress_mismatch.md)・[Git の除外がない](case-40_local_data_not_ignored.md)
+[配置が未準備の状態確認](case-14_status_not_prepared.md)・[進捗と依頼が食い違う](case-39_progress_mismatch.md)・[`.agent/.local/` が追跡済み](case-68_local_data_tracked.md)

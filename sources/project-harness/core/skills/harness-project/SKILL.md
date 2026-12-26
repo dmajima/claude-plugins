@@ -1,11 +1,12 @@
 ---
 name: harness-project
 description: 対象の Git プロジェクトに共通ハーネスを作り、規約・同期基準・画面の対応を検査して作業進捗を記録・再開する。「共通索引を作成」「仕様の鮮度を確認」「どの画面の設計やモックが古いか確認」「同じタスクを再開」で使う。Use when initializing a project index, checking which screens are out of date, or resuming a task. SKIP when migrating existing data or defining new requirements (harness-define).
+compatibility: Node.js 24 以上と Git 2.30 以上が要る。
 ---
 
 # 共通ハーネスと作業の引き継ぎ
 
-旧配置の診断を依頼されたときは同梱の `../../references/legacy-preview.md` に従い、指定されたパスだけを読み取り専用で検査する。
+旧配置の診断を依頼されたときは[旧配置の移行候補の確認](../../references/legacy-preview.md)に従い、指定されたパスだけを読み取り専用で検査する。
 
 ## 責務
 
@@ -21,7 +22,7 @@ description: 対象の Git プロジェクトに共通ハーネスを作り、�
 
 ## 前提
 
-Node.js 22 以上と Git。対象プロジェクトのルートを確認する。インストール先と作業先を分ける。鮮度と画面の確認には、作業 ID もブラウザも要らない。
+Node.js 24 以上と Git。対象プロジェクトのルートを確認する。インストール先と作業先を分ける。鮮度と画面の確認には、作業 ID もブラウザも要らない。
 
 ## 実行モード判定
 
@@ -30,10 +31,11 @@ Node.js 22 以上と Git。対象プロジェクトのルートを確認する�
 ## 実行フロー
 
 1. [共通の手順](../../references/project.md) を読み、対象の `.agent/project.md` と関連する索引があれば先に確認する。
-2. 初期化と同期検査は [harness.mjs](../../scripts/harness.mjs)、進捗管理は [work.mjs](../../scripts/work.mjs)、画面の検査は [screens.mjs](../../scripts/screens.mjs) をスキルの位置から解決する。指定された操作だけを実行する。
+2. 初期化と同期検査は [harness.mjs](../../scripts/harness.mjs)、作業の開始・再開・記録は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、画面の検査は [screens.mjs](../../scripts/screens.mjs) をスキルの位置から解決する。指定された操作だけを実行する。
 3. 画面の確認では `screens.mjs check` を実行し、[画面管理仕様](../../references/screen-spec.md) 節 6 に従って、画面 ID・理由・対象のファイル・次の操作を示す。画面が多いときは、`harness.mjs check` の要約で状態ごとの件数を示してから、`--screen` で絞って調べる。画面一覧 `.agent/references/design/README.md` の場所も案内する。画面を登録していない案件では「登録された画面はない」とだけ伝え、台帳やフォルダを作らない。登録・記録・修復はこのスキルでは行わない。
-4. 再開時は同じ作業の `progress.md` と成果物を確認する。進捗とプロジェクト全体の同期基準を分ける。
-5. 変更ファイル、同期基準と乖離、画面の状態、作業 ID、成果物の場所、未確認事項を操作に応じて報告する。画面の状態と、製品コードの乖離は分けて示す。
+4. `.agent/.local/` が Git の除外の設定に入っていなければ（結果の `ignored: false`）、[共通の手順](../../references/project.md#除外の設定に入っていないとき)に従う。鮮度や差分を見るだけなら、尋ねずに 1 行で伝える。初期化や作業の記録に進むなら、足すかを確かめ、断られても続ける。
+5. 再開時は同じ作業の `progress.md` と成果物を確認する。進捗とプロジェクト全体の同期基準を分ける。
+6. 変更ファイル、同期基準と乖離、画面の状態、作業 ID、成果物の場所、未確認事項を操作に応じて報告する。画面の状態と、製品コードの乖離は分けて示す。
 
 ## 重要な制約
 
@@ -41,4 +43,4 @@ Node.js 22 以上と Git。対象プロジェクトのルートを確認する�
 
 ## 参照
 
-[初期化・検査・引き継ぎと停止条件](../../references/project.md)、[画面の状態の読み方](../../references/screen-spec.md)
+[初期化・検査・引き継ぎと停止条件](../../references/project.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、[画面の状態の読み方](../../references/screen-spec.md)、[ホスト別の補足](../../references/host.md)

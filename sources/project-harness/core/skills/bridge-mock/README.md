@@ -4,15 +4,11 @@
 
 ## このドキュメントについて
 
-これは人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+これは人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
-## 導入手順
+## 使い方
 
-[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
-
-## 利用方法
-
-Claude Code では `/project-harness:bridge-mock`、Codex では `$project-harness:bridge-mock` に同じ Git 作業ツリーと作業 ID を指定します。「S001_login のモックを作成」と依頼すると、対応する設計書からモックを生成します。[ローカル操作](../../references/local-design.md) には Node.js 22 以上と Git が必要です。ログインや外部送信は行いません。外部の設計サービスへの送信と取得の機能はありません。
+Git の作業ツリーと作業 ID を指定して「S001_login のモックを作成」と依頼すると、対応する設計書からモックを生成します。ホストごとの起動の書き方は、[プラグインの README](../../README.md) の導入手順にあります。[ローカル操作](../../references/local-design.md) には Node.js 24 以上と Git が必要です。ログインや外部送信は行いません。外部の設計サービスへの送信と取得の機能はありません。
 
 ### トリガーフレーズ例
 
@@ -73,11 +69,8 @@ Claude Code では `/project-harness:bridge-mock`、Codex では `$project-harne
 
 ```text
 skills/bridge-mock/
-├── SKILL.md                      # スキル定義（両ホスト共通）
+├── SKILL.md                      # スキル定義
 ├── README.md                     # 本ファイル（人間向け）
-├── references/
-│   └── generation-rules.md       # 生成規則
-└── evals/
-    ├── README.md
-    └── case-*.md                 # 動作分岐の期待挙動
+└── references/
+    └── generation-rules.md       # 生成規則
 ```

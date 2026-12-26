@@ -20,8 +20,8 @@ AI エージェントが対象プロジェクトで自律的・正確に働く�
 
 ```text
 <target-repo>/
-├── AGENTS.md                  # Codex の入口。選択時のみ
-├── CLAUDE.md                  # Claude Code の入口。選択時のみ
+├── AGENTS.md                  # AGENTS.md を読むホストの入口。選択時のみ
+├── CLAUDE.md                  # CLAUDE.md を読むホストの入口。選択時のみ
 └── .agent/
     ├── project.md              # プロジェクト概要・技術スタック（常時読込・簡潔に保つ）
     └── references/
@@ -292,7 +292,7 @@ references/specs/
 6. `.sync-state.json` 初期化（[sync-spec.md](sync-spec.md) 節 1。`harness_spec_version` は節 9 の現行版）
 7. gitignore 検査（2 段階。いずれも `.agent/` 外への書き込みのためユーザ承認必須・非対話モードでは報告のみ）:
    - `git check-ignore -q --no-index .agent/project.md` でハーネス本体が無視されていないか。無視されている場合は親の除外を解消し `/.agent/.local/` を維持する変更を提案（拒否時は「ローカル専用ハーネスとなりチームで同期状態を共有できない」旨を報告に明記）
-   - `/.agent/.local/` が `.gitignore` に含まれるか。含まれない場合は追記を提案。`git check-ignore --no-index` で実効ルールを確認し、`git ls-files -- .agent/.local/` が空でない場合は自動修正せず停止する
+   - `/.agent/.local/` が `.gitignore` に含まれるか。含まれない場合は追記を提案する。断られたときと非対話では、`init` に `--gitignore skip` を付けて続ける（[共通手順](project.md#除外の設定に入っていないとき)）。`git check-ignore --no-index` で実効ルールを確認し、`git ls-files -- .agent/.local/` が空でない場合は自動修正せず停止する
 8. 選択した入口の到達性確保（節 4.1。ユーザ承認必須・非対話モードでは報告のみ）
 
 部分的に構築された対象は自動初期化せず、既存の基準と記載を保全し、不足分を報告する。基準がなければ [同期仕様](sync-spec.md) 節 1 に従う。画面の登録は、骨格と同期状態がそろい、主仕様と画面設計書ができてから行う（[screen-spec.md](screen-spec.md) 節 7.2）。

@@ -1,6 +1,6 @@
 # git を実行する前の検査
 
-案件の中身は第三者が書いたものでありうる。Git の設定はプログラム、ほかの設定ファイル、別の端末の場所を指定でき（Windows では別の端末の場所を読むと資格情報が送られうる）、sparse index は git にオブジェクトを読ませる（alternates の場所や partial clone の取得元まで辿る）。そこで [git-boundary.mjs](../scripts/git-boundary.mjs) は、案件の Git の設定とオブジェクトを git に読ませずに、`.agent/.local/` が除外対象かつ未追跡であることを確かめる。[local-design.mjs](../scripts/local-design.mjs) と [check-workspace.mjs](../scripts/setup/check-workspace.mjs) はこの同じ関数を使う。ホストがすでに案件で git を起動している場合があり、これはプラグイン自身の git の実行に対する境界である。
+案件の中身は第三者が書いたものでありうる。Git の設定はプログラム、ほかの設定ファイル、別の端末の場所を指定でき（Windows では別の端末の場所を読むと資格情報が送られうる）、sparse index は git にオブジェクトを読ませる（alternates の場所や partial clone の取得元まで辿る）。そこで [git-boundary.mjs](../scripts/git-boundary.mjs) は、案件の Git の設定とオブジェクトを git に読ませずに、`.agent/.local/` が追跡されていないことを確かめ、除外されているかを調べる。追跡されていれば拒否し、除外されていないことは、拒否せずに状態として返す。[local-design.mjs](../scripts/local-design.mjs) と [check-workspace.mjs](../scripts/setup/check-workspace.mjs) はこの同じ関数を使う。ホストがすでに案件で git を起動している場合があり、これはプラグイン自身の git の実行に対する境界である。
 
 ## 確認の手順
 
@@ -8,9 +8,9 @@
 2. 問い合わせのたびに、一時フォルダに最小の Git ディレクトリを作る（`HEAD`、空の `objects` と `refs`、固定の `config`、案件の `info/exclude` の写し）。終わったら消す（消せなくても結果は変えない）。
 3. その Git ディレクトリを `--git-dir`、案件のルートを `--work-tree`、案件の `index` を `GIT_INDEX_FILE` に渡し、次の 2 つだけを実行する。どちらにも `core.excludesFile=/dev/null` を付け、継承した `GIT_*` の環境変数は渡さず、時間は 30 秒までとする。
    - `ls-files -z -- ':(icase).agent'`。出力に `.agent`、`.agent/.local`（ファイル、リンク、サブモジュール）か `.agent/.local/` で始まるパスがあれば追跡ありとする。大文字と小文字は区別しない。出力が上限（256 MiB）を超えた場合も追跡ありとする。
-   - `check-ignore --no-index -- .agent/.local/`。`core.ignorecase` を true と false にして 2 回実行し、両方で除外されていることを求める（案件の設定はどちらにもできるため）。
+   - `check-ignore --no-index -- <書く場所>/`。書く場所は、設計の版では `.agent/.local/work/<作業 ID>/`、撮影環境では `.agent/.local/plugins/design-bridge/capture/`。一部だけ除外を取り消した案件（`/.agent/.local/*` と `!/.agent/.local/work/` など）があるので、`.agent/.local/` の全体では尋ねない。`core.ignorecase` を true と false にして 2 回実行し、両方で除外されているときだけ、除外されているとする（案件の設定はどちらにもできるため）。
 
-この git が読むのは、案件の `index`（split index の共有部分を含む）、`info/exclude` の写し、作業ツリーの `.gitignore` と、利用者自身の Git の設定（端末全体の設定を含む）である。案件の Git の設定（`config`、`config.worktree`、include 先）とオブジェクト（`objects`、alternates）は読まない。`core.excludesFile` は案件と利用者のどちらの設定でも使わず、利用者の既定の除外ファイルも読まない（案件の設定で利用者の除外ファイルを差し替えると、利用者の git では除外されなくなるため）。`.agent/.local/` は `.gitignore` か `.git/info/exclude` に書く。利用者の設定の `includeIf` は案件の場所では一致しない（git には一時フォルダの Git ディレクトリを渡すため）。
+この git が読むのは、案件の `index`（split index の共有部分を含む）、`info/exclude` の写し、作業ツリーの `.gitignore` と、利用者自身の Git の設定（端末全体の設定を含む）である。案件の Git の設定（`config`、`config.worktree`、include 先）とオブジェクト（`objects`、alternates）は読まない。`core.excludesFile` は案件と利用者のどちらの設定でも使わず、利用者の既定の除外ファイルも読まない（案件の設定で利用者の除外ファイルを差し替えると、利用者の git では除外されなくなるため）。`.agent/.local/` の除外は `.gitignore` か `.git/info/exclude` に書く。利用者の設定の `includeIf` は案件の場所では一致しない（git には一時フォルダの Git ディレクトリを渡すため）。
 
 ## 拒否する案件
 
@@ -21,10 +21,14 @@
 - `index`、`sharedindex`、`info`、`info/exclude` がリンクである
 - `config` がファイルでない（リンクを含む）か 1 MiB を超える。`info/exclude` が 1 MiB、`index` と `sharedindex` が 256 MiB を超える
 - `config` の `objectformat` の値が `sha1` でない（SHA-256 のリポジトリ）。git は形式の違う index を読み違えうるため、プラグインがこの値だけを調べる（設定としては使わない）
-- `.agent/.local/` が除外されていないか、`.agent`・`.agent/.local` かその下が追跡されている
+- `.agent`・`.agent/.local` かその下が追跡されている
 - git が `error:` や `fatal:` を出した（sparse index の案件を含む。git は読めない部分を落として終了コード 0 で終わることがある）、30 秒以内に答えない
 
 案件の設定にほかの設定ファイルや別の端末の場所があっても、git が読まないので拒否しない。
+
+## 除外されていない案件
+
+`.agent/.local/` が除外されていないだけなら、続ける。版の確認・保存・照合と、撮影環境の確認の結果に `ignored: false` が付くので、[共通手順](project.md#除外の設定に入っていないとき)に従う。読むだけなら、尋ねずに伝える。書く前には、`.gitignore` に 1 行を足すかを利用者に確かめ、断られても続ける。除外の行は、大文字と小文字も合わせて書く。
 
 ## 受け入れる残り
 

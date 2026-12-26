@@ -162,9 +162,9 @@ function answer(result, statuses) {
   return result
 }
 
-// The questions, with a Git directory made for them: what git tracks of .agent, and whether it ignores
-// .agent/.local/ with core.ignorecase on and off.
-function ask(root, { index, exclude }) {
+// The questions, with a Git directory made for them: what git tracks of .agent, and whether it ignores the place
+// with core.ignorecase on and off. Returns the second answer.
+function ask(root, { index, exclude }, place) {
   // No GIT_ variable of the caller, so no other repository, index or setting takes part. Messages stay in
   // English, and nothing is fetched.
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:GIT_|LC_ALL$)/i.test(key)))
@@ -190,30 +190,32 @@ function ask(root, { index, exclude }) {
     check(listed.error?.code !== 'ENOBUFS' && !answer(listed, [0]).stdout.split('\0').some(path => localData.test(path)),
       'Tracked local data: git tracks .agent, .agent/.local or a file below it in the project')
     // The project's settings can turn core.ignorecase either way, and a rule can count one way only.
-    for (const value of ['true', 'false']) {
-      const ignored = answer(git('-c', 'core.ignorecase=' + value, 'check-ignore', '-q', '--no-index', '--', '.agent/.local/'), [0, 1])
-      check(ignored.status === 0, '.agent/.local/ of the project is not ignored by Git')
-    }
+    return ['true', 'false'].every(value => answer(
+      git('-c', 'core.ignorecase=' + value, 'check-ignore', '-q', '--no-index', '--', place), [0, 1]).status === 0)
   } finally {
     // A folder left behind must not replace the answer.
     try { rmSync(gitdir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch {}
   }
 }
 
-// The reason to refuse the project, or undefined when its repository information passes and git, reading neither
-// its Git settings nor its objects, finds .agent/.local/ ignored and nothing of it tracked. Call it before the
-// plugin writes there or trusts what is there. It does not promise that the user's own git sees the same in a
-// .git that someone else prepared (the limits are listed in CLAUDE.md beside this file).
-export function gitProblem(root) {
+// What git, reading neither the Git settings of the project nor its objects, says about .agent/.local/. Either
+// { problem }, the reason to refuse the project: its repository information does not pass, or git tracks a part of
+// the folder. Or { ignored }, whether git ignores the place below it that the caller writes to, a relative path with a
+// slash at its end and no link on the way. A project can take back the rule for a part of the folder, so the folder as
+// a whole is not asked about. That git does not ignore the place refuses nothing. It is a state that the caller
+// reports, and the skill asks the user about it. Call it before the plugin writes there or trusts what is there. It
+// does not promise that the user's own git sees the same in a .git that someone else prepared (the limits are listed
+// in references/git-check.md).
+export function gitBoundary(root, place) {
   let found
   try {
     found = inspect(root)
   } catch (error) {
-    return error instanceof Refused ? error.message : 'The repository information of the project cannot be read'
+    return { problem: error instanceof Refused ? error.message : 'The repository information of the project cannot be read' }
   }
   try {
-    ask(root, found)
+    return { ignored: ask(root, found, place) }
   } catch (error) {
-    return error instanceof Refused ? error.message : 'Git could not be asked about the project (' + error.code + ')'
+    return { problem: error instanceof Refused ? error.message : 'Git could not be asked about the project (' + error.code + ')' }
   }
 }

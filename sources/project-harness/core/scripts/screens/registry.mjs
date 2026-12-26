@@ -24,8 +24,7 @@ function check(ok, reason) {
 }
 
 const reserved = /^(con|prn|aux|nul|(com|lpt)[0-9\u00b9\u00b2\u00b3])$/i
-// The rule of local-design.mjs and capture.py. tests/extra/design-ids.json holds the names that all of them
-// have to accept and refuse.
+// The rule of local-design.mjs and capture.py. A test has the names that all of them have to accept and refuse.
 export const validId = value => typeof value === 'string' &&
   /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,79}$/u.test(value) && !reserved.test(value)
 // Names that a file system without case would take for one file.

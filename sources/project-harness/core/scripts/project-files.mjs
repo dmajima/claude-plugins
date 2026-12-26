@@ -11,9 +11,10 @@ const here = dirname(fileURLToPath(import.meta.url))
 // in the project never runs in its place. fsmonitor could name another one, and nothing here needs it.
 process.env.NoDefaultCurrentDirectoryInExePath = '1'
 // What a partial clone lacks, Git would get without asking from the place that the settings of the project name, and
-// such a place can be a command. So nothing goes to the network here, not even for a check.
+// such a place can be a command. So nothing goes to the network here, not even for a check. Its messages come in
+// English, so that a line that reports an error can be told.
 const offline = { GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }
-const settings = until => ({ cwd: here, windowsHide: true, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...offline },
+const settings = until => ({ cwd: here, windowsHide: true, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C', ...offline },
   ...(until && { timeout: Math.max(1, until - Date.now()), killSignal: 'SIGKILL' }) })
 
 export const sha256 = data => createHash('sha256').update(data).digest('hex')

@@ -24,10 +24,11 @@
 | [case-16_screens_non_interactive.md](case-16_screens_non_interactive.md) | 非対話では候補を報告するだけ | Phase 5 画面の登録 末尾 + screen-spec 節 9 |
 | [case-17_no_screens_project.md](case-17_no_screens_project.md) | 画面のない案件では何も作らない | screen-spec 節 1 |
 | [case-18_register_only.md](case-18_register_only.md) | 構築済み（構成仕様 2.0）のハーネスに、既存の画面だけを登録 | Phase 1 既存ハーネス検査 + screen-spec 節 7.2・8.5 |
+| [case-19_local_data_not_ignored.md](case-19_local_data_not_ignored.md) | 除外の行を足すことを断られても、骨格を作って続ける（対話） | 前提の `--gitignore skip` + project.md「除外の設定に入っていないとき」 |
 
 ## 実行確認方法
 
-各ケースを `$project-harness:harness-init`（Codex）または `/project-harness:init`（Claude Code）で実行し、期待動作と出力を確認する。入力例のコマンド名は選択したホストの起動名に置き換える。入口の検査では Codex 側は `AGENTS.md` の相対リンク、Claude Code 側は `CLAUDE.md` の import を確認する。分担例は委譲が許可された場合だけ試し、単独でも同じ結果を確認する。
+各ケースを、使うホストの起動の書き方（[ホスト別の補足](../../../references/host.md)）で実行し、期待動作と出力を確認する。入力例のコマンド名は、その書き方に置き換える。入口の検査では、`AGENTS.md` は相対リンク、`CLAUDE.md` は import を確認する。分担例は委譲が許可された場合だけ試し、単独でも同じ結果を確認する。
 本スキルは対象プロジェクトの状態に依存する AI 主導スキルのため、自動実行スクリプト（demo.sh）は適用外とし、目視確認を基本とする。
 生成物の機械検証は `../../../scripts/validate/validate_harness.sh` に `--host codex`、`--host claude` または `--host both` と対象ルートを指定する。
 

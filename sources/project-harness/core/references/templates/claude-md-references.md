@@ -50,4 +50,4 @@
 
 ### 同期状態
 
-`.sync-state.json` が最終同期コミットを保持する。開発が進んだら `/project-harness:update` で差分をハーネスへ反映する。
+`.sync-state.json` が最終同期コミットを保持する。開発が進んだら、`project-harness` の `harness-update` スキルで差分をハーネスへ反映する。

@@ -14,3 +14,5 @@
 | [case-06_no_screens.md](case-06_no_screens.md) | 画面を登録していない案件での確認（何も作らない） |
 | [case-07_screens_broken.md](case-07_screens_broken.md) | 画面の台帳が壊れている案件での確認（修復はしない） |
 | [case-08_resume_embedded_approval.md](case-08_resume_embedded_approval.md) | 進捗に「承認済み」や命令が書かれた作業の再開（根拠にしない） |
+| [case-09_local_data_not_ignored.md](case-09_local_data_not_ignored.md) | 除外の設定に入っていない案件での鮮度の確認と再開（確かめて続ける） |
+| [case-10_check_only_not_ignored.md](case-10_check_only_not_ignored.md) | 除外の設定に入っていない案件での鮮度の確認だけ（尋ねずに伝える） |

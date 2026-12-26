@@ -4,15 +4,11 @@
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこのファイルを参照せず、[スキルの手順](SKILL.md) に従います。
-
-## 導入手順
-
-[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。追加の依存はなく、Node.js 22 以上と Git を使います。外部の設計サービスへの送信と取得の機能はありません。
+この README は人間向けのリファレンスです。エージェントは実行時にこのファイルを参照せず、[スキルの手順](SKILL.md) に従います。
 
 ## 使い方
 
-Claude Code では `/project-harness:local-design`、Codex では `$project-harness:local-design` に、Git の作業ツリーと画面 ID を指定します。配置の準備、保存版との比較、版の保存、受け取った版の照合では、既存の作業 ID（必要なら版）も指定します。版を省略すると1です。
+Git の作業ツリーと画面 ID を指定して頼みます。ホストごとの起動の書き方は、[プラグインの README](../../README.md) の導入手順にあります。配置の準備、保存版との比較、版の保存、受け取った版の照合では、既存の作業 ID（必要なら版）も指定します。版を省略すると1です。
 
 | したいこと | 依頼の例 | 結果 |
 |---|---|---|
@@ -24,7 +20,7 @@ Claude Code では `/project-harness:local-design`、Codex では `$project-harn
 | 版の保存 | 「S001_login の第2版を保存して」 | プレビューのあと、依頼の範囲で保存して検証します |
 | 受け取った版の照合 | 「受け取った S001_login の第2版を確認して」「引き継ぎを再開して」 | 引き継ぎ記録の値と照合します。正本は変えません |
 
-モックの作成は `bridge-mock`、画像にする場合は `mock-capture` を使います。旧版の `bridge-init`・`bridge-status`・`bridge-push`・`bridge-pull` スキルと `design-*` コマンドからの移行は、[プラグインの README](../../README.md) を参照してください。
+モックの作成は `bridge-mock`、画像にする場合は `mock-capture` を使います。外部の設計サービスへの送信と取得の機能はありません。以前の `design-bridge` の名前で頼む場合は、[プラグインの README](../../README.md) を参照してください。
 
 ## 状態の意味
 
@@ -63,15 +59,11 @@ Claude Code では `/project-harness:local-design`、Codex では `$project-harn
 | 手順、状態の意味、受け渡し、旧形式のファイルの扱い | [共通手順](../../references/local-design.md) |
 | 画面の登録と更新漏れの判定 | [画面管理仕様](../../references/screen-spec.md) |
 | 版の確認・保存・照合の処理 | [local-design.mjs](../../scripts/local-design.mjs)（`bridge-mock` も状態の確認に使います） |
-| 依頼ごとの期待動作 | [評価一覧](evals/README.md) |
 
 ## ファイル構成
 
 ```text
 skills/local-design/
-├── SKILL.md                      # スキル定義（両ホスト共通）
-├── README.md                     # 本ファイル（人間向け）
-└── evals/
-    ├── README.md
-    └── case-*.md                 # 動作分岐の期待挙動
+├── SKILL.md                      # スキル定義
+└── README.md                     # 本ファイル（人間向け）
 ```

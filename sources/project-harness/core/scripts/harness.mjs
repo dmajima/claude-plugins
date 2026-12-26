@@ -23,7 +23,8 @@ const links = { claude: '@.agent/project.md', codex: '開始時は [共通索引
 function run() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { root: { type: 'string' }, host: { type: 'string' }, apply: { type: 'boolean' }, threshold: { type: 'string' } }
+    options: { root: { type: 'string' }, host: { type: 'string' }, apply: { type: 'boolean' }, threshold: { type: 'string' },
+      gitignore: { type: 'string' } }
   })
   const [command] = positionals
   const init = command === 'init'
@@ -31,6 +32,8 @@ function run() {
   assert(init || !values.apply, command + ' is read only')
   assert(values.threshold === undefined || (init && /^[1-9]\d{0,8}$/.test(values.threshold)),
     'Specify --threshold 1..999999999 only when initialising')
+  assert(values.gitignore === undefined || (init && ['add', 'skip'].includes(values.gitignore)),
+    'Specify --gitignore add|skip only when initialising')
   const hosts = values.host === 'both' ? Object.keys(entrances) : values.host ? [values.host] : []
   assert((!init || hosts.length) && hosts.every(h => Object.hasOwn(entrances, h)), 'Specify --host codex|claude|both')
   const root = resolve(values.root ?? gitAt(process.cwd())('rev-parse', '--show-toplevel'))
@@ -40,9 +43,9 @@ function run() {
   const head = git('rev-parse', '--verify', 'HEAD^{commit}')
   const files = openFiles(root)
   const { inside, read } = files
-  function ignored(paths, expected) {
+  function shared(paths) {
     const { status, stdout } = git.ask('', 'check-ignore', '--no-index', '--', ...paths)
-    assert(status === (expected ? 0 : 1), 'Review ignore rules: ' + (stdout?.trim().replaceAll('\n', ', ') || paths.join(', ')))
+    assert(status === 1, 'Review ignore rules: ' + (stdout?.trim().replaceAll('\n', ', ') || paths.join(', ')))
   }
   const changes = new Map()
   function append(file, text) {
@@ -52,13 +55,25 @@ function run() {
     changes.set(file, { old, text: prefix + text.replaceAll('\n', eol) })
   }
   const ignore = read('.gitignore') ?? ''
-  const local = '.agent/.local/'
   inside('.agent/.local')
-  assert(!git('ls-files', '--', '.agent/.local/'), 'Tracked local data')
-  if (!ignore.split(/\r?\n/).includes('/.agent/.local/')) {
-    assert(init, 'Missing /.agent/.local/ rule')
-    append('.gitignore', '/.agent/.local/\n')
-  } else ignored([local], true)
+  // Git can fail to read a part of the index, say so and still end with 0. Such a list is no answer.
+  const tracked = git.ask('', 'ls-files', '--', '.agent/.local/')
+  assert(tracked.status === 0 && !/^(?:error|fatal|BUG): /m.test(tracked.stderr), 'Git cannot list what it tracks in .agent/.local/')
+  assert(!tracked.stdout, 'Tracked local data')
+  // That Git does not ignore the local data stops nothing. The answer says so, and the skill asks the user. init adds
+  // the rule to its plan, unless the user has refused it. A project can take back the rule for a part of the folder, so
+  // the question is about the two folders that are written to. Git does not look past a link there; then the folder as
+  // a whole answers.
+  function exclusion() {
+    const ignored = (...places) => {
+      const { status, stdout } = git.ask('', 'check-ignore', '--no-index', '--', ...places)
+      return [0, 1].includes(status) ? stdout.split('\n').filter(Boolean).length === places.length : undefined
+    }
+    const answer = ignored('.agent/.local/work/', '.agent/.local/plugins/') ?? ignored('.agent/.local/')
+    assert(answer !== undefined, 'Git cannot tell whether .agent/.local/ is ignored')
+    return !answer && { ignored: false }
+  }
+  if (init && values.gitignore !== 'skip' && !ignore.split(/\r?\n/).includes('/.agent/.local/')) append('.gitignore', '/.agent/.local/\n')
 
   const original = read(state)
   const documents = new Map([
@@ -102,7 +117,7 @@ function run() {
     }
     verifyIndex(refs)
   }
-  ignored([...new Set([...documents.keys(), state, ...hosts.map(h => entrances[h])])], false)
+  shared([...new Set([...documents.keys(), state, ...hosts.map(h => entrances[h])])])
   assert(!git('ls-files', '-i', '-c', '-o', '--exclude-standard', '--', refs), 'Ignored reference')
   for (const host of hosts) {
     const file = entrances[host]
@@ -132,19 +147,18 @@ function run() {
   const notes = () => lacking.size && { notes: [{ code: 'history-partial', paths: [registryFile],
     message: '履歴にある画面の台帳のうち ' + lacking.size + ' 版が手元にない（部分的な複製）。その間は、画面だけの変更も製品の変更として数えた',
     next: '正確に数えるには、利用者が不足分を取り寄せてからもう一度実行する（references/sync-spec.md 節 2.3）' }] }
-  if (command === 'changes') return { baseline, head, ...history(splitChanges), ...notes() }
+  if (command === 'changes') return { baseline, head, ...history(splitChanges), ...notes(), ...exclusion() }
   const drift = history(countProduct)
   if (values.apply) {
     assert(git('rev-parse', 'HEAD') === head, 'HEAD changed')
     for (const [file, { old, text }] of changes) files.replace(file, old, text)
-    ignored([local], true)
   }
   // The screens are looked at in a check only, and a project that has none gets the answer it always got. Each screen is
   // told in short here; screens.mjs check has the files and the next steps of all of them.
   const screens = init ? undefined : inspect(files, { ignored: ignoredBy(git) })
   return { mode: init ? values.apply ? 'apply' : 'preview' : 'check',
     files: [...changes.keys()], baseline, head, drift, threshold, stale: drift >= threshold,
-    ...notes(), ...(screens?.managed && { screens: summary(screens) }) }
+    ...exclusion(), ...notes(), ...(screens?.managed && { screens: summary(screens) }) }
 }
 
 try {

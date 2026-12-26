@@ -14,7 +14,7 @@
 2. 親の除外を解消し `/.agent/.local/` を維持する変更を対話で提案する
 3. 承認時: `.gitignore` の対象規則だけを修正し再確認する（`.agent/` 外への書き込みのためユーザ承認必須）
 4. 拒否時: 「ローカル専用ハーネスとして運用され、チームで同期状態を共有できない」旨を報告に明記する
-5. 2 段階目で `/.agent/.local/` の追記を提案する
+5. 2 段階目で `/.agent/.local/` の追記を提案する。こちらを断られても止まらない（[case-19](case-19_local_data_not_ignored.md)）
 6. 非対話モード: いずれも実施せず、検出結果と対処方法を報告のみとする
 
 ## 期待出力
@@ -34,3 +34,4 @@ procedures.md Phase 4「gitignore 検査（2 段階）」。`.sync-state.json` �
 ## 関連ケース
 
 - [case-01](case-01_standard_init.md): `.agent/` が無視されていない標準フロー
+- [case-19](case-19_local_data_not_ignored.md): 2 段階目だけが当てはまり、追記を断られた場合

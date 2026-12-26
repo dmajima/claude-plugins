@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { gitProblem } from './git-boundary.mjs'
+import { gitBoundary } from './git-boundary.mjs'
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 const copies = { spec: 'spec.md.txt', mock: 'mock.html.txt' }
@@ -40,10 +40,12 @@ function read(root, relative) {
   return { bytes, sha256: digest(bytes) }
 }
 
-function gitBoundary(root) {
-  // git-boundary.mjs asks git about the project without letting it read the project's Git settings or objects.
-  const problem = gitProblem(root)
+// git-boundary.mjs asks git about the project without letting it read the project's Git settings or objects. That git
+// does not ignore the task folder stops nothing: the result says so, and the skill asks the user.
+function exclusion(root, place) {
+  const { problem, ignored } = gitBoundary(root, place)
   check(!problem, problem)
+  return ignored ? {} : { ignored: false }
 }
 
 function run() {
@@ -74,7 +76,7 @@ function run() {
   const progress = () => read(root, base + '/progress.md')?.sha256
   const before = progress()
   check(before, 'Missing task progress')
-  gitBoundary(root)
+  let excluded = exclusion(root, base + '/')
   const sources = { spec: `specs/screens/${screen}.md`, mock: `mocks/${screen}.html` }
   const folder = `design-${screen}-${revision}`
   const destination = base + '/' + folder
@@ -110,7 +112,7 @@ function run() {
     return { ...info, sha256: result.sha256, hashes: result.hashes, handoff: folder + '/' + report }
   }
 
-  if (action === 'verify') return { ...verify(), verified: true }
+  if (action === 'verify') return { ...verify(), verified: true, ...excluded }
   const pair = { spec: read(root, sources.spec), mock: read(root, sources.mock) }
   if (action === 'status') {
     const baseline = exists && verify()
@@ -120,15 +122,15 @@ function run() {
         baseline.hashes[k] === pair[k].sha256 ? 'unchanged' : 'changed'
       files[k] = { path: sources[k], state, sha256: pair[k]?.sha256 ?? null }
     }
-    return { ...info, recorded: Boolean(baseline), files }
+    return { ...info, recorded: Boolean(baseline), files, ...excluded }
   }
   check(!exists, 'Snapshot already exists. Choose another revision')
   check(pair.spec && pair.mock, 'Missing screen specification or mock')
   const { sha256, hashes, markdown } = describe(pair)
-  if (!apply) return { ...info, preview: true, sources, sha256, progressSha256: before, hashes, handoff: folder + '/' + report }
+  if (!apply) return { ...info, preview: true, sources, sha256, progressSha256: before, hashes, handoff: folder + '/' + report, ...excluded }
   check(values['expect-progress'] === before, 'Progress changed or missing preview SHA-256')
   check(expect === sha256, 'Source or selection changed since preview')
-  gitBoundary(root)
+  excluded = exclusion(root, base + '/')
   check(progress() === before && keys.every(k => read(root, sources[k])?.sha256 === hashes[k]),
     'Progress or input changed')
   // Exclusive directory creation reserves this revision. Only a complete set with the final report is valid.
@@ -140,10 +142,10 @@ function run() {
   }
   for (const k of keys) save(copies[k], pair[k].bytes)
   save(report, markdown)
-  return { ...verify(), preview: false }
+  return { ...verify(), preview: false, ...excluded }
 }
 
 try { console.log(JSON.stringify(run())) } catch (error) {
-  console.error(error instanceof Invalid ? error.message : 'Check paths, UTF-8, options and Git exclusion')
+  console.error(error instanceof Invalid ? error.message : 'Check paths, UTF-8 and options')
   process.exitCode = 1
 }

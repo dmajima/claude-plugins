@@ -1,6 +1,7 @@
 ---
 name: harness-init
 description: 対象プロジェクトを解析して .agent ハーネス（project.md + references/ 配下の仕様・設計・検証環境の文書）を初期構築し、選んだ画面を登録するスキル。「プロジェクトの共通ハーネスを整備して」「.agent ハーネスを初期化して」「ハーネスを作り直して」で起動する。Use when building or rebuilding the .agent harness from code. SKIP when only syncing (use harness-update) or no code exists yet (use harness-define).
+compatibility: Node.js 24 以上と Git 2.30 以上が要る。検証スクリプトには Bash 4 以上も要る。
 ---
 
 # Harness Init
@@ -32,7 +33,7 @@ description: 対象プロジェクトを解析して .agent ハーネス（proje
 - 「このプロジェクトに仕様・設計ドキュメント体系を作って」
 - 「ハーネスを作り直して」（既存ハーネスがある場合の明示的な再構築依頼）
 - 「既存の画面を登録して、設計書とモックを対応付けて」（構築済みのハーネスでは、解析と生成をせずに登録だけを行う）
-- `$project-harness:harness-init`（Codex）または `/project-harness:init`（Claude Code）
+- スキル名か、コマンドの入口での起動（[ホスト別の補足](../../references/host.md)）
 
 このスキルを起動しないケース:
 
@@ -51,11 +52,11 @@ description: 対象プロジェクトを解析して .agent ハーネス（proje
 
 ## 前提
 
-[共通手順](../../references/project.md) に従い、Node.js 22 以上と Git を使う。対象 Git ルートを `ROOT`、選択した入口を `HOST`（Codex は `codex`、Claude Code は `claude`、両方の明示依頼時のみ `both`）とする。スキルの位置から [harness.mjs](../../scripts/harness.mjs)、[work.mjs](../../scripts/work.mjs)、[検証スクリプト](../../scripts/validate/validate_harness.sh)、[screens.mjs](../../scripts/screens.mjs) を解決し、各絶対パスを `HARNESS`、`WORK`、`VALIDATE`、`SCREENS` とする。スキルのオプションをスクリプトにそのまま渡さない。
+[共通手順](../../references/project.md) に従い、Node.js 24 以上と Git を使う。対象 Git ルートを `ROOT`、選択した入口を `HOST`（`codex` か `claude`、両方の明示依頼時のみ `both`。選び方は[ホスト別の補足](../../references/host.md)）とする。スキルの位置から [harness.mjs](../../scripts/harness.mjs)、[検証スクリプト](../../scripts/validate/validate_harness.sh)、[screens.mjs](../../scripts/screens.mjs) を解決し、各絶対パスを `HARNESS`、`VALIDATE`、`SCREENS` とする。スキルのオプションをスクリプトにそのまま渡さない。
 
-初回コミット済みの新規対象は `node "$HARNESS" init --root "$ROOT" --host "$HOST"` でプレビューし、入口・除外を含む全変更が依頼範囲に入る場合だけ `--apply` を付ける。既存のハーネスは `node "$HARNESS" check --root "$ROOT" --host "$HOST"` で確認する。基準の欠損・破損・祖先関係の不一致は [同期仕様](../../references/sync-spec.md) 節 1 に従って停止する。
+初回コミット済みの新規対象は `node "$HARNESS" init --root "$ROOT" --host "$HOST"` でプレビューし、入口・除外を含む全変更が依頼範囲に入る場合だけ `--apply` を付ける。除外の行を足すことを断られたときと、非対話では、`--gitignore skip` を付けて続ける（[共通手順](../../references/project.md#除外の設定に入っていないとき)）。既存のハーネスは `node "$HARNESS" check --root "$ROOT" --host "$HOST"` で確認する。基準の欠損・破損・祖先関係の不一致は [同期仕様](../../references/sync-spec.md) 節 1 に従って停止する。
 
-引き継ぎ時は同じ作業ツリーの `.agent/.local/work/<ID>/progress.md` を `node "$WORK" resume --root "$ROOT" --task "$ID"` で読み、ブランチ・基準・成果物・次の作業を照合する。新規作業は骨格と Git 除外の確認後に `start`、記録は直前に取得した SHA-256 を使って `update` をプレビューする。適用は共通手順に従い、競合時は書き換えず停止する。作業の進捗はプロジェクト全体の同期基準と分ける。
+作業の開始・再開・記録は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)に従う。新規作業の `start` は、骨格ができてから行う。再開では、ブランチ・基準・成果物・次の作業を照合する。作業の進捗はプロジェクト全体の同期基準と分ける。`.agent/.local/` が Git の除外の設定に入っていないだけなら、確かめて続ける。
 
 呼び出し前に以下が確認可能であること:
 
@@ -147,7 +148,7 @@ bash "$VALIDATE" --host "$HOST" "$ROOT"
 - 仕様・設計の記載はソース・実動作の根拠に基づく。確認できない内容は `TODO:` 明示（捏造禁止）
 - `.agent/project.md` は 100 行以内に保つ（詳細は `references/` へ委譲）
 - 生成前にハーネス既存検査を必ず行う（既存構成の無確認上書き禁止）
-- ユーザに選択を求める場合は 質問機能または通常の対話で確認する
+- ユーザに選択を求める場合は、[ホスト別の補足](../../references/host.md)の方法で尋ねる
 
 ## 参照
 
@@ -159,6 +160,7 @@ bash "$VALIDATE" --host "$HOST" "$ROOT"
 | 画面管理仕様（SSOT） | [`../../references/screen-spec.md`](../../references/screen-spec.md) |
 | ドキュメント雛形 | [`../../references/templates/`](../../references/templates/) |
 | 検証スクリプト | [`../../scripts/validate/validate_harness.sh`](../../scripts/validate/validate_harness.sh) |
+| 作業 ID と進捗の手順 | [`../../scripts/_shared/work/guide.md`](../../scripts/_shared/work/guide.md) |
+| ホスト別の補足 | [`../../references/host.md`](../../references/host.md) |
 | 詳細手順 | [`references/procedures.md`](references/procedures.md) |
 | エージェント運用定義 | [`references/agents.md`](references/agents.md) |
-| 動作例 | [`evals/`](evals/) |

@@ -6,7 +6,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync,
 import { userInfo } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gitProblem } from '../git-boundary.mjs'
+import { gitBoundary } from '../git-boundary.mjs'
 
 const scripts = dirname(fileURLToPath(import.meta.url))
 const plugin = 'design-bridge'
@@ -111,8 +111,9 @@ function checkAccountHome() {
   }
 }
 
-// The project is a Git repository root with .agent/.local/ ignored and untracked, the records stay outside it,
-// and every folder on the way to the environment is real.
+// The project is a Git repository root with .agent/.local/ untracked, the records stay outside it, and every folder
+// on the way to the environment is real. Returns whether git ignores the folder of the environment. That it does not
+// stops nothing: the skill asks the user about it.
 function verifyProject({ root, venv, browsers }) {
   if (network(root)) throw Error('Capture needs the project on a local drive')
   if (!lstatSync(join(root, '.git'), { throwIfNoEntry: false })) throw Error('--project-root must be the root of a Git repository')
@@ -121,8 +122,9 @@ function verifyProject({ root, venv, browsers }) {
     throw Error('The project must not contain the record folder of this user: ' + records)
   }
   // One level at a time from the root down, so nothing below a link is looked at.
+  const names = relative(root, dirname(venv)).split(sep)
   const levels = [root]
-  for (const name of relative(root, dirname(venv)).split(sep)) levels.push(join(levels.at(-1), name))
+  for (const name of names) levels.push(join(levels.at(-1), name))
   const realFolders = () => {
     for (const dir of [...levels, venv, browsers]) {
       const info = lstatSync(dir, { throwIfNoEntry: false })
@@ -131,12 +133,14 @@ function verifyProject({ root, venv, browsers }) {
   }
   // git does not run while a folder on the way is a link, as it would read a .gitignore file through it.
   realFolders()
-  // The repository information, and whether .agent/.local/ is ignored and untracked, which git answers without
-  // reading the project's Git settings or objects (git-boundary.mjs).
-  const problem = gitProblem(root)
-  if (problem) throw Error(problem)
-  // Looked at again last: git takes time, and what follows relies on these folders.
+  // The repository information, whether .agent/.local/ is untracked and whether this folder is ignored, which git
+  // answers without reading the project's Git settings or objects (git-boundary.mjs).
+  const { problem, ignored } = gitBoundary(root, names.join('/') + '/')
+  // Looked at again: git takes time, and what follows relies on these folders. A link that took the place of one
+  // meanwhile is a clearer reason than the error that git gives for it.
   realFolders()
+  if (problem) throw Error(problem)
+  return ignored
 }
 
 // Links above the plugin folder are the user's own arrangement. From the plugin folder down there are none.
@@ -556,17 +560,18 @@ function main(argv) {
     let result
     try {
       const paths = layout(projectRoot(options.project))
-      verifyProject(paths)
-      result = verify(paths)
+      const ignored = verifyProject(paths)
+      result = { ...verify(paths), ...(!ignored && { ignored }) }
     } catch (error) { result = { ok: false, reason: String(error.message).slice(0, 2000) } }
     console.log(JSON.stringify(result))
     process.exitCode = result.ok ? 0 : 1
     return
   }
   const paths = layout(projectRoot(options.project))
-  verifyProject(paths)
-  if (options.action === 'setup') setup(options, paths)
-  else teardown(options, paths)
+  const ignored = verifyProject(paths)
+  if (options.action === 'teardown') return teardown(options, paths)
+  if (!ignored) console.log('Git does not ignore .agent/.local/ of the project. Ask the user whether to add /.agent/.local/ to .gitignore. Setup goes on either way')
+  setup(options, paths)
 }
 try { main(process.argv.slice(2)) } catch (error) {
   console.error(error.message)

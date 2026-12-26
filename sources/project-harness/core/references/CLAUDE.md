@@ -1,10 +1,10 @@
 # project-harness references/
 
-Claude Code と Codex が `project-harness` プラグインで対象プロジェクトの `.agent` ハーネスを構築（コード解析ベース / 対話・資料ベースの spec-first）・同期する際の原則とナビゲーション。
+エージェントが `project-harness` プラグインで対象プロジェクトの `.agent` ハーネスを構築（コード解析ベース / 対話・資料ベースの spec-first）・同期する際の原則とナビゲーション。
 
 ## 目的と範囲
 
-プラグイン横断の **SSOT（唯一の情報源）**: 対象プロジェクトに構築するハーネス構成（フォルダ定義・frontmatter 規則・命名・アーカイブ規則）、ドキュメント作成と検証の共通規則、同期の仕組み（state スキーマ・差分検出・鮮度検知フック挙動）、画面の管理（台帳・管理欄・記録・判定）、画面設計書とモックの版の受け渡し、撮影環境。生成物の雛形は `templates/`、フック・検証の実スクリプトは `scripts/` が保有する。スキル固有の実行手順は各スキルの `references/procedures.md`、エージェント運用は同 `references/agents.md` が保有する。
+プラグイン横断の **SSOT（唯一の情報源）**: 対象プロジェクトに構築するハーネス構成（フォルダ定義・frontmatter 規則・命名・アーカイブ規則）、ドキュメント作成と検証の共通規則、同期の仕組み（state スキーマ・差分検出・鮮度検知フック挙動）、画面の管理（台帳・管理欄・記録・判定）、画面設計書とモックの版の受け渡し、撮影環境。生成物の雛形は `templates/`、フック・検証の実スクリプトは [scripts/](../scripts/) が保有する。スキル固有の実行手順は各スキルの `references/procedures.md`、エージェント運用は同 `references/agents.md` が保有する。
 
 ## 原則
 
@@ -25,7 +25,7 @@ Claude Code と Codex が `project-harness` プラグインで対象プロジェ
 
 ## ナビゲーション
 
-共通スキル `harness-project` の骨格生成・検査と進捗管理は [共通手順](project.md) と同梱 Node.js スクリプトで行う。旧配置の診断は両ホストとも明示依頼された場合に限り、旧ハーネス・進捗の有無、基準と閾値を読み取り専用で確認する。移行、二重書き込みや旧ファイルの削除は行わない。
+共通スキル `harness-project` の骨格生成・検査と進捗管理は [共通手順](project.md) と同梱 Node.js スクリプトで行う。旧配置の診断は、明示的に依頼された場合に限り、旧ハーネス・進捗の有無、基準と閾値を読み取り専用で確認する。移行、二重書き込みや旧ファイルの削除は行わない。
 
 | タスク | 最初に読む | 次に読む |
 |-------|----------|---------|
@@ -47,13 +47,18 @@ Claude Code と Codex が `project-harness` プラグインで対象プロジェ
 | **版の確認や撮影が git の検査で止まった理由を調べる・検査を変える** | [git-check.md](git-check.md) | [scripts/git-boundary.mjs](../scripts/git-boundary.mjs) |
 | **不要になったドキュメントを整理する** | [structure-spec.md](structure-spec.md) 節 6.1 | `skills/harness-update/references/procedures.md` Phase 3 |
 | **生成物を検証する** | [authoring-spec.md](authoring-spec.md) 節 6 | [scripts/validate/validate_harness.sh](../scripts/validate/validate_harness.sh) |
-| **鮮度検知フックの挙動を確認する** | [sync-spec.md](sync-spec.md) 節 3 | [scripts/CLAUDE.md](../scripts/CLAUDE.md) |
+| **開始時の通知（フック）の挙動を確認する** | [sync-spec.md](sync-spec.md) 節 3 | [host.md](host.md)（通知の有無と、理由の見方） |
+| **作業 ID を採る・続ける・進捗を書く** | [作業 ID と進捗の手順](../scripts/_shared/work/guide.md) | [project.md](project.md)「作業の引き継ぎ」 |
+| **`.agent/.local/` が Git の除外の設定に入っていない** | [project.md](project.md)「除外の設定に入っていないとき」 | [git-check.md](git-check.md) |
+| **起動の書き方・尋ね方・時間制限など、ホストで違うこと** | [host.md](host.md) | — |
 | **大規模・モノレポへ適用する** | [structure-spec.md](structure-spec.md) 節 8 | `skills/harness-init/references/procedures.md` Phase 3 |
 
 ## ディレクトリ構成
 
 | パス | 内容 | 主な参照元 |
 |------|------|-----------|
+| [project.md](project.md) | ハーネスの初期化と検査、作業の引き継ぎ、除外の設定に入っていないときの進め方 | 全スキル |
+| [host.md](host.md) | 動かしているホストで読み替えること。配布先ごとに作られる | 全スキル |
 | [structure-spec.md](structure-spec.md) | 対象プロジェクトに構築する `.agent` ハーネス構成の仕様（SSOT） | harness-init / harness-update |
 | [authoring-spec.md](authoring-spec.md) | ドキュメント作成・索引維持・検証の共通規則（SSOT） | harness-init / harness-update / 委譲サブエージェント |
 | [sync-spec.md](sync-spec.md) | 同期状態管理・差分検出・鮮度検知フックの仕様（SSOT） | harness-init / harness-update / SessionStart フック |
@@ -61,8 +66,9 @@ Claude Code と Codex が `project-harness` プラグインで対象プロジェ
 | [local-design.md](local-design.md) | 画面設計書とモックの配置・版の共通手順 | local-design / bridge-mock / mock-capture |
 | [capture-environment.md](capture-environment.md) | 撮影環境の構築と撤去の規定 | mock-capture |
 | [git-check.md](git-check.md) | git を実行する前の検査と子プロセスの起動の規定 | `scripts/local-design.mjs` / `scripts/setup/` |
+| [legacy-preview.md](legacy-preview.md) | 指定された旧配置の読み取り専用の診断 | harness-project |
 | [templates/](templates/) | 対象プロジェクトへ配置するドキュメント雛形（収録一覧は [templates/CLAUDE.md](templates/CLAUDE.md)） | harness-init / harness-update |
-| [scripts/](../scripts/) | フック・検証の実スクリプト（収録一覧は [scripts/CLAUDE.md](../scripts/CLAUDE.md)） | adapters/claude-code.json / 両スキルの検証フェーズ |
+| [scripts/](../scripts/) | フック・検証の実スクリプト（収録一覧は [scripts/CLAUDE.md](../scripts/CLAUDE.md)） | 全スキル / 開始時の通知 |
 
 ## 編集ルール
 

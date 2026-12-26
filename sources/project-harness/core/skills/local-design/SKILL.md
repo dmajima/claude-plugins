@@ -1,6 +1,7 @@
 ---
 name: local-design
 description: "画面設計書と HTML モックの配置準備・画面の登録・状態確認・版の保存・受け取った版の照合をする。「画面設計の作業先を準備」「design-bridge を初期化」「この画面を登録」「モックの差分を見せて」「画面設計の版を保存」「引き継ぎを再開」で使う。旧名（design-push など）・旧形式・外部送受信の依頼も扱う（送受信はしない）。Use when preparing, registering, checking or versioning designs. SKIP when making mocks (bridge-mock) or PNGs (mock-capture)."
+compatibility: Node.js 24 以上と Git 2.30 以上が要る。
 ---
 
 # 設計書とモックの引き継ぎ
@@ -28,7 +29,7 @@ description: "画面設計書と HTML モックの配置準備・画面の登録
 
 ## 前提
 
-Node.js 22 以上と Git。Git ルートと画面 ID を指定する。最新の作業や版を自動で探さない。
+Node.js 24 以上と Git。Git ルートと画面 ID を指定する。最新の作業や版を自動で探さない。
 
 | 操作 | さらに要るもの |
 |---|---|
@@ -37,7 +38,7 @@ Node.js 22 以上と Git。Git ルートと画面 ID を指定する。最新の
 
 ## 実行モード判定
 
-非対話は、`--non-interactive` の指定があるか、利用者に質問して回答を受け取れない実行（`claude -p` や `codex exec` などの一括実行）の場合。それ以外は、引数がそろっていても対話。
+非対話は、`--non-interactive` の指定があるか、利用者に質問して回答を受け取れない実行（一括実行。例は[ホスト別の補足](../../references/host.md)）の場合。それ以外は、引数がそろっていても対話。
 
 | 条件 | 対話 | 非対話 |
 |---|---|---|
@@ -49,7 +50,7 @@ Node.js 22 以上と Git。Git ルートと画面 ID を指定する。最新の
 
 ## 実行フロー
 
-1. [共通手順](../../references/local-design.md) で対象と入力条件を確かめ、[実行ファイル](../../scripts/local-design.mjs) をこのスキルの場所から解決する。
+1. [共通手順](../../references/local-design.md) で対象と入力条件を確かめ、[実行ファイル](../../scripts/local-design.mjs) をこのスキルの場所から解決する。結果に `ignored: false` があれば、[共通手順](../../references/project.md#除外の設定に入っていないとき)に従う。状態の確認と照合だけなら、尋ねずに 1 行で伝える。書く操作に進むなら、足すかを確かめ、断られても続ける。
 2. 依頼された操作だけを行う。
    - 配置の準備: `status` で確かめ、無い `specs/screens/` と `mocks/` を示して、依頼の範囲で作る。
    - 状態の確認: `status`。何も書かない。欠落、未記録、内容の一致と変更をファイルごとに報告する。画面の台帳がある案件では、[更新漏れの検査](../../references/local-design.md#ハーネスで画面を管理している案件)の結果も分けて報告する。作業 ID がなければ、更新漏れの検査だけを行い、保存した版とは比べていないと伝える。
@@ -69,4 +70,4 @@ Node.js 22 以上と Git。Git ルートと画面 ID を指定する。最新の
 
 ## 参照
 
-[入力、出力、再開方法](../../references/local-design.md)、[画面管理仕様](../../references/screen-spec.md)
+[入力、出力、再開方法](../../references/local-design.md)、[画面管理仕様](../../references/screen-spec.md)、[git を実行する前の検査](../../references/git-check.md)、[撮影環境の構築と撤去](../../references/capture-environment.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、[ホスト別の補足](../../references/host.md)

@@ -1,0 +1,15 @@
+{
+  "formatVersion": 1,
+  "features": {
+    "sync-notice": {
+      "kind": "context",
+      "summary": "セッションの開始時に、最後の同期からの製品の変更が閾値に届いていれば、harness-update をモデルに勧める",
+      "module": "scripts/hooks/sync-notice.mjs",
+      "requires": [
+        "scripts/project-files.mjs",
+        "scripts/screens/drift.mjs",
+        "scripts/screens/registry.mjs"
+      ]
+    }
+  }
+}

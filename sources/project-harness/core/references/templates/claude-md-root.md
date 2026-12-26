@@ -46,5 +46,5 @@
 
 ## 変更時のルール
 
-- コード変更がドキュメントの記載内容に影響する場合、`/project-harness:update` でハーネスへ反映する
+- コード変更がドキュメントの記載内容に影響する場合、`project-harness` の `harness-update` スキルでハーネスへ反映する
 - 変更を検証せずに完了報告しない（検証コマンドは `references/environments/` 参照）

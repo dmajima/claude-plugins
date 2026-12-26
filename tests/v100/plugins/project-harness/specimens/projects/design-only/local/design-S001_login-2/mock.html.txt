@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ログイン</title>
+<style>
+:root {
+  --text: #1f2937;
+  --accent: #1d4ed8;
+  --error: #b91c1c;
+  --surface: #ffffff;
+  --page: #f3f4f6;
+  --line: #d1d5db;
+  --space: 16px;
+  --radius: 8px;
+  --font: system-ui, sans-serif;
+}
+body { margin: 0; background: var(--page); color: var(--text); font-family: var(--font); }
+main { max-width: 360px; margin: calc(var(--space) * 4) auto; padding: calc(var(--space) * 2); background: var(--surface); border-radius: var(--radius); }
+label, input, button { display: block; width: 100%; box-sizing: border-box; font: inherit; }
+input { margin-bottom: var(--space); padding: calc(var(--space) / 2); border: 1px solid var(--line); border-radius: var(--radius); }
+button { padding: calc(var(--space) / 2); border: 0; border-radius: var(--radius); background: var(--accent); color: var(--surface); }
+.error { color: var(--error); }
+</style>
+</head>
+<body>
+<main>
+<h1>ログイン</h1>
+<p class="error" hidden>メールアドレスまたはパスワードが違います</p>
+<label for="mail">メールアドレス</label>
+<input id="mail" type="email" maxlength="254" required>
+<label for="pass">パスワード</label>
+<input id="pass" type="password" minlength="8" maxlength="64" required>
+<button type="button">ログイン</button>
+<p><a href="S002_reset.html">パスワードを忘れた場合</a></p>
+</main>
+</body>
+</html>

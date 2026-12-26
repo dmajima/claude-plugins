@@ -32,4 +32,4 @@
 
 ## 関連ケース
 
-[Git の除外がない](case-40_local_data_not_ignored.md)
+[`.agent/.local/` が追跡済み](case-68_local_data_tracked.md)

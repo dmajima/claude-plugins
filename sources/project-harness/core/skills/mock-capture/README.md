@@ -4,21 +4,11 @@
 
 ## このドキュメントについて
 
-これは人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+これは人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
-## 導入手順
+## 使い方
 
-[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。撮影には、案件ごとの撮影環境が要ります。作るときは、取得する内容を表示して承認を求めます。
-
-## 動作要件
-
-- Windows x64 か Linux x64（Ubuntu 22.04・24.04・26.04、Debian 12・13）
-- Node.js 22 以上、Git、Bash
-- 撮影環境（作るときだけ Python 3.12〜3.14（64 bit）と、PyPI と Playwright の配布元に届くネットワーク）
-
-## 利用方法
-
-Claude Code では `/project-harness:mock-capture`、Codex では `$project-harness:mock-capture` に、Git の作業ツリー、作業 ID、画面 ID を指定します。
+Git の作業ツリー、作業 ID、画面 ID を指定して頼みます。ホストごとの起動の書き方は、[プラグインの README](../../README.md) の導入手順にあります。
 
 ### トリガーフレーズ例
 
@@ -42,6 +32,12 @@ Claude Code では `/project-harness:mock-capture`、Codex では `$project-harn
 
 出力: `specs/assets/S001_login.png` と、作業フォルダの `capture-log.jsonl` の 1 行
 
+## 動作要件
+
+- Windows x64 か Linux x64（Ubuntu 22.04・24.04・26.04、Debian 12・13）
+- Node.js 24 以上、Git、Bash
+- 案件ごとの撮影環境。作るときは、取得する内容を表示して承認を求めます。作るときだけ、Python 3.12〜3.14（64 bit）と、PyPI と Playwright の配布元に届くネットワークが要ります
+
 ## できないこと
 
 - URL や Web サイトの撮影、撮影用のブラウザでほかのサイトを開くこと
@@ -56,22 +52,19 @@ Claude Code では `/project-harness:mock-capture`、Codex では `$project-harn
 | 描画の制限や上限 | `scripts/capture/capture.py`（変更には回帰試験が要ります） |
 | 撮影環境の版 | `scripts/setup/` の依存定義と照合値（正本は[撮影環境の構築と撤去](../../references/capture-environment.md)） |
 
-`capture.py`、`launch.mjs`、`run_via_job.sh`、依存定義、照合値、リポジトリの撮影の回帰試験（`tests/extra/capture_network.py`）のどれかを変えたら、回帰試験を Windows と Linux でやり直し、結果を `tests/extra/capture-regression.json` に記録します。CI は `tests/extra/capture-record.mjs` でこの記録を照合します。
+`capture.py`、`launch.mjs`、`run_via_job.sh`、依存定義、照合値のどれかを変えたら、リポジトリの撮影の回帰試験（ブラウザを使う）を Windows と Linux でやり直し、結果を記録します。
 
 ## ファイル構成
 
 ```text
 skills/mock-capture/
-├── SKILL.md                      # スキル定義（両ホスト共通）
+├── SKILL.md                      # スキル定義
 ├── README.md                     # 本ファイル（人間向け）
 ├── references/
 │   ├── setup.md                  # 撮影環境の準備と撤去
-│   ├── procedures.md             # 撮影の手順
-│   └── scripts/capture/
-│       ├── run_via_job.sh        # 撮影の入口（時間制限つき）
-│       ├── launch.mjs            # 撮影環境の確認と Python の起動
-│       └── capture.py            # 描画と画像の書き込み
-└── evals/
-    ├── README.md
-    └── case-*.md                 # 動作分岐の期待挙動
+│   └── procedures.md             # 撮影の手順
+└── scripts/capture/
+    ├── run_via_job.sh            # 撮影の入口（時間制限つき）
+    ├── launch.mjs                # 撮影環境の確認と Python の起動
+    └── capture.py                # 描画と画像の書き込み
 ```

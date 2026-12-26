@@ -43,7 +43,7 @@
 
 ### 入口の確認
 
-[構成仕様](../../../references/structure-spec.md) 節 4.1 に従う。Codex は `AGENTS.md` の相対リンク、Claude Code は `CLAUDE.md` の import を使う。選択した入口の作成・追記はユーザ承認の範囲内に限る。非対話で未承認の変更が必要なら一括適用せず、プレビューと未達事項を報告する。
+[構成仕様](../../../references/structure-spec.md) 節 4.1 に従う。`AGENTS.md` には相対リンク、`CLAUDE.md` には import を使う。選択した入口の作成・追記はユーザ承認の範囲内に限る。非対話で未承認の変更が必要なら一括適用せず、プレビューと未達事項を報告する。
 
 ## Phase 3: プロジェクト解析
 
@@ -87,7 +87,7 @@
 
 ### gitignore 検査（2 段階）
 
-[structure-spec.md](../../../references/structure-spec.md) 節 10 手順 7 に従う（ハーネス本体の無視検出 + `.agent/.local/` の登録確認。ユーザ承認必須・非対話モードでは報告のみ）。
+[structure-spec.md](../../../references/structure-spec.md) 節 10 手順 7 に従う（ハーネス本体の無視検出 + `.agent/.local/` の登録確認。ユーザ承認必須・非対話モードでは報告のみ）。`.agent/.local/` の行を足すことを断られたときと、非対話では、`--gitignore skip` を付けて続ける。
 
 ### 生成量が多い場合のエージェント委譲
 

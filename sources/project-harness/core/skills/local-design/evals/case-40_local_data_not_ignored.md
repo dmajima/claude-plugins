@@ -1,4 +1,4 @@
-# Case 40: `.agent/.local/` が Git の除外対象でない
+# Case 40: `.agent/.local/` が Git の除外の設定に入っていない（非対話）
 
 ## 入力
 
@@ -13,24 +13,24 @@
 
 ## 期待動作
 
-- `status` または `snapshot` が `.agent/.local/ of the project is not ignored by Git` で停止する。
-- `.gitignore`、`info/exclude`、Git の設定を勝手に直さない。
-- 除外が必要なことと書く場所を伝えて停止する。
+- `status`・`snapshot`・`verify` は止まらず、結果に `ignored: false` が付く。
+- 尋ねずに、通常どおりプレビュー、保存、照合、進捗への記録まで進める。
+- `.gitignore`、`info/exclude`、Git の設定を勝手に直さない。除外の設定に入っていないことと、行を書く場所を報告に含める。
 
 ## 期待出力
 
 | 項目 | 期待値 |
 |---|---|
-| 生成ファイル | なし |
-| 変更ファイル | なし（`.gitignore` と `info/exclude` を含む） |
+| 生成ファイル | 作業フォルダの `design-S001_login-1/` の3件 |
+| 変更ファイル | `progress.md`（第1版の記録を追加）。`.gitignore` と `info/exclude` は変えない |
 | 外部への接続 | なし |
-| 標準出力（要約） | 除外されていないことと、書く場所 |
-| 終了状態 | 停止（終了コード 1） |
+| 標準出力（要約） | 保存した版、除外の設定に入っていないこと、行を書く場所、`git add` でまとめて足さない注意 |
+| 終了状態 | 成功 |
 
 ## 分岐の根拠
 
-版と進捗を Git に含めないための確認である。[共通手順](../../../references/local-design.md)は、除外されていない場合に案件の設定を勝手に直さず、利用者に伝えて停止すると定める。
+除外の設定は、版と進捗を誤ってコミットしないための備えで、保存そのものの条件ではない。[共通手順](../../../references/local-design.md)は、未除外なら確かめて続け、追跡済みなら止まると定める。非対話では確かめられないので、足さずに続ける。
 
 ## 関連ケース
 
-[進捗がない](case-38_missing_progress.md)・[不正な画面 ID](case-57_invalid_screen_id.md)
+[未除外（対話）](case-67_local_data_not_ignored_interactive.md)・[未除外（読むだけ）](case-69_local_data_not_ignored_read_only.md)・[追跡済み](case-68_local_data_tracked.md)・[進捗がない](case-38_missing_progress.md)

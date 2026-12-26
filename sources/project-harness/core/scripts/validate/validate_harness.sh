@@ -6,7 +6,7 @@
 #
 # 使い方:
 #   bash validate_harness.sh [--host codex|claude|both] [対象リポジトリのルート]
-#   対象ルート省略時は cwd。従来の呼び出しは Claude Code の入口を検査する。
+#   対象ルート省略時は cwd。--host 省略時は claude（CLAUDE.md の入口を検査する）。
 #
 # 終了コード:
 #   0 = 全項目合格
@@ -43,7 +43,7 @@ violations=0
 # ファイル名・frontmatter 値は未信頼入力であり、無加工で転記するとレポートへの偽装行注入経路になるため。
 # 端末に見えない文字（C1 制御文字・ゼロ幅・書字方向・異体字セレクタ・タグ文字など）は ? にする。見えないまま読み手のモデルに渡るため。
 # 消すと、壊れた UTF-8 の名前では前後のバイトがつながり、見えない文字が新しくできることがある。
-# 範囲は project-files.mjs の visible と同じで、UTF-8 のバイト列で書く（一致は tests/harness/hostile.mjs が確かめる）。
+# 範囲は project-files.mjs の visible と同じで、UTF-8 のバイト列で書く（一致は、このリポジトリの試験が確かめる）。
 unseen=$'s/\xc2[\x80-\x9f\xad]/?/g;s/\xcd\x8f/?/g;s/\xd8[\x80-\x85\x9c]/?/g;s/\xdb\x9d/?/g;s/\xdc\x8f/?/g'
 unseen+=$';s/\xe0\xa2[\x90\x91]/?/g;s/\xe0\xa3\xa2/?/g;s/\xe1\x85[\x9f\xa0]/?/g;s/\xe1\x9e[\xb4\xb5]/?/g;s/\xe1\xa0[\x8b-\x8f]/?/g'
 unseen+=$';s/\xe2\x80[\x8b-\x8f\xa8-\xae]/?/g;s/\xe2\x81[\xa0-\xaf]/?/g;s/\xe3\x85\xa4/?/g'
@@ -261,7 +261,7 @@ report "[9] 画面の管理"
 if [ -z "$screens" ]; then
     # 答えがないときだけの扱い。不整合の終了コードには、下の行が付いてくる。
     if [ -e "$refs_root/design/screens.json" ]; then
-        fail "画面の台帳を検査できない（Node.js 22 以上が必要）"
+        fail "画面の台帳を検査できない（Node.js 24 以上が必要）"
     else
         pass "画面の台帳なし"
     fi

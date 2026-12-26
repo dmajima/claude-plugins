@@ -160,7 +160,7 @@ SHA-256 はファイルのバイト列から計算する。主仕様と画面設
 | 撮影と、その記録 | [mock-capture](../skills/mock-capture/SKILL.md) | 要る |
 | 人が見比べた結果の記録と、記録の取り消し | local-design（監査の途中では harness-update） | 不要 |
 
-`SCREENS` に [screens.mjs](../scripts/screens.mjs) の絶対パス、`ROOT` に対象の Git ルートを指定する。Node.js 22 以上と Git を使う。検査と候補の一覧は、作業 ID もブラウザも要らない。
+`SCREENS` に [screens.mjs](../scripts/screens.mjs) の絶対パス、`ROOT` に対象の Git ルートを指定する。Node.js 24 以上と Git を使う。検査と候補の一覧は、作業 ID もブラウザも要らない。
 
 ```sh
 node "$SCREENS" check --root "$ROOT"
@@ -299,7 +299,7 @@ node "$SCREENS" refresh --root "$ROOT" --link --screen S001_login
 
 ## 9. 対話と非対話
 
-非対話は、`--non-interactive` の指定があるか、利用者に質問して回答を受け取れない実行（`claude -p` や `codex exec` などの一括実行）の場合である。画面の操作では、どのスキルから始めてもこの定義を使う。
+非対話は、`--non-interactive` の指定があるか、利用者に質問して回答を受け取れない実行（一括実行。例は[ホスト別の補足](host.md)）の場合である。画面の操作では、どのスキルから始めてもこの定義を使う。
 
 | 操作 | 対話 | 非対話 |
 |---|---|---|

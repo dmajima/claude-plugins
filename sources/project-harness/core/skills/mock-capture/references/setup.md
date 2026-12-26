@@ -35,11 +35,13 @@ node "<プラグイン>/scripts/setup/check-workspace.mjs" verify --project-root
 | `differs from the home folder`（`HOME`、`USERPROFILE`） | 台帳はアカウントのホームにある。環境変数を利用者に確かめ、勝手に変えない |
 | `must be the root of a Git repository`、`not the root of a Git repository`、`Capture needs the project on a local drive`、`must not contain the record folder` | 案件の指定を利用者に確かめる |
 | `A link, junction or file is in the way` | 表示された場所を利用者に確かめる。勝手に消したり置き換えたりしない |
-| `not ignored by Git`、`Tracked local data` | `.agent/.local/` の除外（`.gitignore` か `.git/info/exclude` に書き、大文字と小文字も合わせる。`core.excludesFile` の除外は使わない）と、`.agent`・`.agent/.local` とその下の追跡を利用者に確かめる。勝手に直さない |
+| `Tracked local data` | `.agent`・`.agent/.local` とその下の追跡を利用者に確かめる。勝手に直さない |
 | `.git of the project`、`.git file`、`commondir file`、`Git directory`、`repository information`、`network path` | 案件の `.git` と Git ディレクトリを利用者に確かめてもらう（worktree とサブモジュールは使える。リンク、別の端末の場所、Windows で読み替わる名前、大きすぎるファイルは使えない）。勝手に直さない |
 | `object format`、`Git reported an error for the project` | SHA-256 のリポジトリと sparse index の案件は使えないことを伝え、理由の文（git のエラーの行を含む）を示して利用者に確かめてもらう |
 | `git was not found`、`git did not answer`、`Git could not be asked` | 端末の Git と一時フォルダを利用者に確かめる |
 | この表にない理由 | 撮影環境を使わず、理由を利用者に伝える |
+
+`.agent/.local/` が Git の除外の設定に入っていないことは、止まる理由ではない。確認の結果では `ignored: false`、構築のプレビューでは `Git does not ignore .agent/.local/ of the project` の行で分かる。環境を確かめるだけなら、尋ねずに 1 行で伝える。構築か撮影に進むなら、`.gitignore` に `/.agent/.local/` の 1 行を足すかを尋ね（[共通手順](../../../references/project.md#除外の設定に入っていないとき)）、断られても続ける。撮影環境は約 500 MB あるので、断られたときは、`git add` でまとめて足さないよう伝える。除外は `.gitignore` か `.git/info/exclude` に、大文字と小文字も合わせて書く（`core.excludesFile` の除外は数えない）。
 
 ## 構築（承認を得て行う）
 

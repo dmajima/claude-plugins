@@ -4,12 +4,12 @@
 
 ## 前提
 
-- Node.js 22 以上、Git、Bash を使う。作るときは Python 3.12〜3.14（64 bit、free-threaded でないもの、`ensurepip` を含むもの）も要る。
+- Node.js 24 以上、Git、Bash を使う。作るときは Python 3.12〜3.14（64 bit、free-threaded でないもの、`ensurepip` を含むもの）も要る。
 - 対応環境は Windows x64 と Linux x64（Ubuntu 22.04・24.04・26.04、Debian 12・13）。ほかは照合値がないため、取得の前に止まる。
 - Linux では Chromium が使う OS のライブラリ（libnss3、libasound2 など）が要る。Debian と Ubuntu では python3-venv も要る。
 - Windows で長いパスを有効にしていない場合は、案件のパスを約 75 文字以内にする。
-- 案件はローカルのドライブにある Git リポジトリのルートで、`.agent/.local/` が Git の除外対象かつ未追跡であること。`--project-root` と `--python` は絶対パスで指定する。
-- worktree、サブモジュール、別の場所の Git ディレクトリを使う案件（`.git` がファイル）も使える。`.agent/.local/` の除外と追跡は、[案件の Git の設定を読ませない git](git-check.md)に確かめ、当てはまれば止まる。
+- 案件はローカルのドライブにある Git リポジトリのルートで、`.agent/.local/` が追跡されていないこと。`--project-root` と `--python` は絶対パスで指定する。
+- worktree、サブモジュール、別の場所の Git ディレクトリを使う案件（`.git` がファイル）も使える。`.agent/.local/` の追跡と除外は、[案件の Git の設定を読ませない git](git-check.md)に確かめ、追跡されていれば止まる。除外されていないだけなら止まらず、構築のプレビューと確認の結果（`ignored: false`）で知らせる。撮影環境は約 500 MB あるので、`.gitignore` に 1 行を足すかを、構築の前に[確かめる](project.md#除外の設定に入っていないとき)。断られても続ける。
 - `HOME` と `USERPROFILE` は、アカウントのホームと同じであること。違えば止まる。
 
 ## 承認と構築

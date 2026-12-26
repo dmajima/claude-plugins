@@ -1,6 +1,7 @@
 ---
 name: mock-capture
 description: "画面モック（mocks の HTML）を端末内だけで撮影し specs/assets/<画面ID>.png を書く。撮影環境の構築・撤去も担う。「モックを画像で確認したい」「設計書の画面イメージを更新して」「モックを撮影して」「撮影環境を削除して」で使う。Use when rendering mocks to PNG or managing capture environments. SKIP when creating/editing mocks (bridge-mock), saving versions (local-design) or capturing URLs/websites."
+compatibility: Node.js 24 以上、Git 2.30 以上、Bash 4 以上が要る。撮影環境を作るときだけ、Python 3.12〜3.14（64 bit）も要る。対応する OS は Windows x64 と Linux x64。
 ---
 
 # 画面モックを PNG にする
@@ -19,14 +20,14 @@ description: "画面モック（mocks の HTML）を端末内だけで撮影し 
 
 ## 前提
 
-- Node.js 22 以上、Git、Bash
+- Node.js 24 以上、Git、Bash
 - 案件の撮影環境。なければ [環境の手順](references/setup.md) に従う（構築は承認を得て行う）
 - 対応する OS は Windows x64 と Linux x64
 - Git ルート、既存の作業 ID と `progress.md`、画面 ID、`mocks/<画面ID>.html`、`specs/`
 
 ## 実行モード判定
 
-非対話は、`--non-interactive` の指定があるか、利用者に質問して回答を受け取れない実行（`claude -p` や `codex exec` などの一括実行）の場合。それ以外は、引数がそろっていても対話。
+非対話は、`--non-interactive` の指定があるか、利用者に質問して回答を受け取れない実行（一括実行。例は[ホスト別の補足](../../references/host.md)）の場合。それ以外は、引数がそろっていても対話。
 
 | 条件 | 動作 |
 |---|---|
@@ -38,9 +39,9 @@ description: "画面モック（mocks の HTML）を端末内だけで撮影し 
 
 撮影環境の構築や撤去だけを依頼された場合は撮影をせず、[環境の手順](references/setup.md) の「構築」「撤去」に従う。撤去も、対象を表示して承認を得てから行う。
 
-1. Git ルート、作業 ID、画面 ID を固定し、`progress.md` の目的と対象が合っていることを確かめる。
+1. Git ルート、作業 ID、画面 ID を固定し、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)の `resume` で、`progress.md` の目的と対象が合っていることを確かめる。結果が `ignored: false` なら、[共通手順](../../references/project.md#除外の設定に入っていないとき)に従って確かめ、断られても続ける。
 2. 撮影する画面の HTML と、参照する CSS と画像に、認証情報や個人情報など共有できない内容がないかを確かめる。あれば撮影しない。
-3. [撮影の手順](references/procedures.md) に従い、`run_via_job.sh` で撮影する。ホストのコマンドの時間制限は 10 分（600 秒）以上にする（Claude Code の Bash は `timeout` を 600000。既定は 2 分）。設定できなければ画面を分ける。環境の確認で止まったら [環境の手順](references/setup.md) に従う。
+3. [撮影の手順](references/procedures.md) に従い、`run_via_job.sh` で撮影する。ホストのコマンドの時間制限は 10 分（600 秒）以上にする（指定の仕方は[ホスト別の補足](../../references/host.md)）。設定できなければ画面を分ける。環境の確認で止まったら [環境の手順](references/setup.md) に従う。
 4. 内容の違う画像があれば、作業フォルダの確認待ちの画像と見比べて確認し、承認された画面だけを置き換える。
 5. 画面の台帳がある案件では、`written` か `unchanged` の画面だけを[撮影として記録する](../../references/screen-spec.md#74-撮影を記録する)。確認待ち、失敗、中止の画面は記録しない（[台帳の扱い](../../references/local-design.md#ハーネスで画面を管理している案件)）。
 6. 書いた画像、確認待ち、失敗した画面、記録した画面、止めた要求の件数を報告し、`progress.md` に記録する。設計書の画面イメージの参照を変える場合は、差分を示して確認する。
@@ -57,4 +58,4 @@ description: "画面モック（mocks の HTML）を端末内だけで撮影し 
 
 ## 参照
 
-[撮影の手順](references/procedures.md)、[環境の手順](references/setup.md)、[共通の設計管理](../../references/local-design.md)、[画面管理仕様](../../references/screen-spec.md)
+[撮影の手順](references/procedures.md)、[環境の手順](references/setup.md)、[設計の共通手順](../../references/local-design.md)、[画面管理仕様](../../references/screen-spec.md)、[git を実行する前の検査](../../references/git-check.md)、[撮影環境の構築と撤去](../../references/capture-environment.md)、[ホスト別の補足](../../references/host.md)
