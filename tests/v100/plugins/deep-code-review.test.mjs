@@ -2,14 +2,16 @@
 // tests/validation/quality-output.mjs、tests/parity/quality.mjs、tests/repair/ の checker.sh と public-fetch.sh）と、手順の文面（references/ の
 // local-review.md・execution-context.md・clear-worktree.md・safe-external-fetch.md・comment-sanitization-patterns.md、Skill ごとの資料）から決める。
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { chmodSync, copyFileSync, cpSync, linkSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { linkDirectory } from '../support/links.mjs'
 import { splitSkill } from '../support/oracle.mjs'
 import { packaged, project } from '../support/packaged.mjs'
-import { allTargets, assertUnchanged, cloned, commit, editText, git, has, initialize, launch, readJson, readText, remove, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
+import { allTargets, assertUnchanged, cloned, commit, editJson, editText, git, has, initialize, launch, readJson, readText, remove, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
 
 const name = 'deep-code-review'
 const plugin = packaged(name)
@@ -488,10 +490,25 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     for (const [path, before, after] of changes) editText(from, path, text => text.replace(before, () => after))
     return { script: join(from, tool) }
   }
-  // PR のブランチに変更を足し、新しい head を返す。
+  // 消せないものを作り、元に戻す関数を返す。Windows では、下のフォルダを作業ディレクトリにした子プロセスか、書き込みと削除の共有を許さずに
+  // 開いたファイル。ほかでは、使われていても消せるので、書き込めないフォルダ（root には効かない）。
+  const superuser = process.getuid?.() === 0 && 'root には、書き込めないフォルダが効かない'
+  async function occupied(folder, file) {
+    if (!windows) { chmodSync(folder, 0o555); return () => chmodSync(folder, 0o755) }
+    const script = file && `$f = [IO.File]::Open('${join(folder, file).replaceAll("'", "''")}', 'Open', 'Read', 'Read'); 'ok'; Start-Sleep 600`
+    const child = file ? spawn('powershell.exe', ['-NoProfile', '-Command', script], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+      : spawn(process.execPath, ['-e', 'console.log("ok"); setInterval(() => {}, 1000)'], { cwd: folder, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+    await once(child.stdout, 'data')
+    return async () => { child.kill(); await once(child, 'close') }
+  }
+  // PR のブランチに変更を足し、新しい head を返す。null は、ファイルを消す。
   function advance(root, files) {
     git(root, 'checkout', '-q', topic)
-    for (const [path, text] of Object.entries(files)) { write(root, path, text); git(root, 'add', '--', path) }
+    for (const [path, text] of Object.entries(files)) {
+      if (text === null) remove(root, path)
+      else write(root, path, text)
+      git(root, 'add', '--', path)
+    }
     git(root, 'commit', '-q', '-m', 'PR の変更')
     git(root, 'checkout', '-q', 'main')
     return git(root, 'rev-parse', topic)
@@ -664,7 +681,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('経路にリンクがあるか、ルートでない場所では、何も変えずに止まる', async t => {
-    const { root, task, folder, refused } = await reviewing(t)
+    const { root, task, folder, made, passed, refused } = await reviewing(t)
     const place = dirname(root)
     linkDirectory(place, 'alias', root)
     await refused(/^LINKED_PATH: /, ['list', join(place, 'alias')], {})
@@ -675,6 +692,16 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     const other = '20261214_02_link'
     linkDirectory(dirname(folder), other, folder)
     for (const args of operations(root)) await refused(/Unexpected path/, args, { REVIEW_TASK_ID: other })
+    // 途中の印が付いていても、リンクに替わったフォルダは、リンクもその先も消さない。
+    await passed(setup(root))
+    editJson(dirname(made), `${basename(made)}.json`, item => ({ ...item, unfinished: true }))
+    remove(dirname(made), basename(made))
+    const beyond = join(place, '先')
+    write(beyond, 'keep.txt', 'x\n')
+    linkDirectory(dirname(made), basename(made), beyond)
+    for (const args of operations(root)) await refused(/^Unexpected path/, args)
+    assert.equal(readText(made, 'keep.txt'), 'x\n')
+    remove(folder, 'workspace')
     const outside = join(place, '外')
     mkdirSync(join(outside, 'deep-code-review'), { recursive: true })
     linkDirectory(folder, 'workspace', outside)
@@ -773,6 +800,69 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     assert.equal(readText(made, 'data.bin'), '新しい中身\n')
   })
 
+  const remains = /途中の状態で残っている/, held = 'held/keep.txt'
+  test('更新に失敗して消せないものが残っても、一覧とほかの PR は止まらない。使われなくなれば、続きから作り直せる', { skip: superuser }, async t => {
+    const { root, made, passed, refused, call } = await reviewing(t, { files: { ...filtered, [held]: 'x\n' } })
+    const other = ['setup', root, 'sample/other'], first = { REVIEW_HEAD: git(root, 'rev-parse', 'main') }
+    git(root, 'branch', 'sample/other', 'main')
+    await passed(setup(root))
+    const next = { REVIEW_HEAD: advance(root, { 'data.bin': '新しい中身\n' }) }
+    for (const [key, value] of [['clean', 'cat'], ['smudge', 'false'], ['required', 'true']]) git(root, 'config', `filter.big.${key}`, value)
+    const free = await occupied(dirname(join(made, held)))
+    try {
+      const failed = await call(setup(root), next)
+      assert.deepEqual([failed.code, failed.stdout], [1, ''])
+      assert.match(failed.stderr, remains)
+      assert.ok(failed.stderr.includes(made), 'どの作業ツリーかを伝えない')
+      // 一覧には残し、使えないことを伝える。
+      const listed = await call(['list', root])
+      assert.deepEqual([listed.code, listed.stdout.split('\t')[2]], [0, made])
+      assert.ok(listed.stderr.includes('途中の状態') && listed.stderr.includes(made))
+      // 手順書が引いている言葉で、どちらも見分けられる。
+      for (const [path, ...said] of [['skills/pr-review/references/local-checkout-review.md', failed], ['references/clear-worktree.md', failed, listed]]) {
+        const words = [...readText(plugin, path).matchAll(/`(途中の状態[^`]+)`/g)].map(([, quoted]) => quoted)
+        assert.ok(said.every(({ stderr }) => words.some(quoted => stderr.includes(quoted))), path)
+      }
+      await passed(other, first)
+      await refused(remains, setup(root), next)
+    } finally { await free() }
+    git(root, 'config', 'filter.big.smudge', 'cat')
+    assert.equal(await passed(setup(root), next), made)
+    assert.equal(readText(made, 'data.bin'), '新しい中身\n')
+  })
+
+  test('更新で書けないファイルや、消せないファイルがあれば、古い中身のまま成功とせず、失敗として止まる', { skip: superuser }, async t => {
+    const { root, made, passed, refused } = await reviewing(t, { files: { [held]: '古い\n' } })
+    await passed(setup(root))
+    for (const text of ['新しい\n', null]) {
+      const next = { REVIEW_HEAD: advance(root, { [held]: text }) }
+      const free = await occupied(dirname(join(made, held)), 'keep.txt')
+      try { await refused(remains, setup(root), next) } finally { await free() }
+      assert.equal(await passed(setup(root), next), made)
+      assert.equal(has(made, held) && readText(made, held), text ?? false)
+    }
+  })
+
+  test('整理が途中で止まっても、続きから消せる。フォルダを手で消した後でも作り直せ、鍵の掛かった作業ツリーは消さない', { skip: superuser }, async t => {
+    const { root, folder, made, passed, refused } = await reviewing(t, { files: { [held]: 'x\n' } })
+    const confirmed = async () => ({ REVIEW_LIST_SHA: JSON.parse(await passed(['preview', root])).sha256 })
+    const interrupted = async () => {
+      await passed(setup(root))
+      const free = await occupied(dirname(join(made, held)))
+      try { await refused(remains, clear(root), await confirmed()) } finally { await free() }
+    }
+    await interrupted()
+    assert.equal(await passed(clear(root), await confirmed()), `Removed: ${topic}`)
+    assert.deepEqual(readdirSync(join(folder, area)), [])
+    // 途中の印が付いたまま、手で消した場合と、何も無いときに手で消した場合。
+    await interrupted()
+    for (let i = 0; i < 2; i++) { remove(dirname(made), basename(made)); assert.equal(await passed(setup(root)), made) }
+    // git が断ったときは、何も消えていない。
+    git(root, 'worktree', 'lock', made)
+    await refused(/^Cannot verify or change the requested review worktree\s*$/, clear(root), await confirmed())
+    assert.equal(readText(made, held), 'x\n')
+  })
+
   test('取得の間に作業ツリーへファイルが置かれたら、更新を始めずに残す', async t => {
     const { root, home, made, passed, refused } = await reviewing(t)
     await passed(setup(root))
@@ -806,7 +896,9 @@ process.stdout.write(readFileSync(0))
   })
 
   test('サブモジュールがあり、再帰の設定（submodule.recurse）を使う案件でも、作成・更新・整理ができる', async t => {
-    const { root, made, passed } = await reviewing(t)
+    const { root, made, passed, refused } = await reviewing(t)
+    // 作業ツリーを作った後で、PR がサブモジュールを足す。
+    await passed(setup(root))
     const library = join(dirname(root), 'library')
     mkdirSync(library)
     initialize(library)
@@ -820,8 +912,20 @@ process.stdout.write(readFileSync(0))
     assert.equal(await passed(setup(root), next), made)
     // 中身は取り出さない。
     assert.deepEqual(readdirSync(join(made, 'lib')), [])
-    await passed(setup(root), next)
     assert.equal(await passed(clear(root), { REVIEW_LIST_SHA: sha256(await passed(['list', root])) }), `Removed: ${topic}`)
+    // サブモジュールのある head で、作り直しと更新。
+    for (let i = 0; i < 2; i++) await passed(setup(root), next)
+    // 作業ツリーの中で手で取り出したサブモジュールは、更新では動かない。前のコミットのまま、PR の中身として残さない。
+    git(made, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'update', '--init')
+    const pinned = (...args) => git(root, '-c', 'submodule.recurse=false', ...args)
+    pinned('checkout', '-q', topic)
+    pinned('update-index', '--cacheinfo', `160000,${git(root, 'rev-parse', 'main')},lib`)
+    pinned('commit', '-q', '-m', 'サブモジュールの指す先を変える')
+    const later = { REVIEW_HEAD: git(root, 'rev-parse', 'HEAD') }
+    pinned('checkout', '-q', '-f', 'main')
+    await refused(/^更新の前の中身が残った\s[^]*前の作業ツリーも片付けた/, setup(root), later)
+    assert.equal(await passed(setup(root), later), made)
+    assert.deepEqual(readdirSync(join(made, 'lib')), [])
   })
 
   test('git が時間内に終わらなければ、時間切れと伝え、作りかけを片付けて止まる', async t => {
