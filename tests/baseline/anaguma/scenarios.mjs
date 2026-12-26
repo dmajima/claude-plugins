@@ -63,8 +63,9 @@ export const state = path => !path.includes('/canary-seen/')
 
 export const repositories = { plain({ git, put }) { git('init', '-q', '-b', 'main'); put('README.md', '本文\n'); git('add', '.'); git('commit', '-qm', '初版') } }
 
-// 旧構成の登録は "$BASH" で bash を起こす。Claude Code は shell: bash の登録を bash から起こすので、$BASH はその bash の綴りになる。
-// 採取の道具は、Linux では sh から起こすので、同じ綴りを環境で渡す。
+// 旧構成の登録は "$BASH" で bash を起こす。Windows の Claude Code は Git Bash から起こすので、$BASH はその bash の綴りになる。
+// Linux の Claude Code は /bin/sh から起こすので、dash では $BASH が空で、登録の行が動かない（README）。動いたときの判定を採るために、
+// 採取の道具では、bash の綴りを環境で渡す。
 const env = { CLAUDE_CODE_ENTRYPOINT: 'cli', ...(!windows && { BASH: '/bin/bash' }) }
 let entry = '', work = ''
 const command = rest => `bash "${entry}" ${rest}`

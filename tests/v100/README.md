@@ -37,7 +37,7 @@ node --test --test-reporter=./tests/v100/support/summary.mjs --test-reporter-des
 - 仮のドライブ文字（`subst`）の試験（`launch/drives.test.mjs`。Windows だけ）は、環境変数 `V100_DRIVES=1` があるときだけ動きます。ドライブ文字は端末の全てのプログラムに見え、同時に動くほかの試験にも影響するので、このファイルだけを動かしてください。
 - 短いプロセスを大量に起こします。Windows では、同時に動かしすぎると、プログラムの起動そのものが失敗し（0xC0000142。git の失敗として「3221225794」と出ます）、関係の無い試験が不合格になることがあります。`--test-concurrency` で数を減らし、落ちた組だけを動かし直してください。
 - 利用者のホームに書く試験は、環境変数 `V100_DISPOSABLE_HOME=1` があるときだけ動きます。使い捨てのコンテナか、試験用のアカウントで付けてください。
-- `plugins/` のうち、同梱の Python を動かす試験は、環境変数 `V100_PLUGIN_PYTHON` に python の絶対パスがあるときだけ動きます。各プラグインの `core/scripts/setup/requirements.txt` の部品を、先に入れておきます。convert-doc のうちブラウザを使う試験には、`V100_PLUGIN_CHROMIUM` に Chrome か Edge の絶対パスも要ります。無ければ、理由を出して飛ばします。
+- `plugins/` のうち、同梱の Python を動かす試験は、環境変数 `V100_PLUGIN_PYTHON` に python の絶対パスがあるときだけ動きます。各プラグインの `core/scripts/setup/requirements.txt` の部品を、先に入れておきます。convert-doc のうちブラウザを使う試験には、`V100_PLUGIN_CHROMIUM` に Chrome か Edge の絶対パスも要ります。deep-test のうち本物の Playwright Test を動かす試験には、`V100_PLAYWRIGHT_TEST` に、`@playwright/test` の入った `node_modules` を持つフォルダの絶対パスが要ります（CI では渡していません）。無ければ、理由を出して飛ばします。
 - `checks/` と `license/` は Python の `unittest` です（`python -m unittest discover -s tests/v100/checks`）。
 - 期待値は、設計と規格の文面から決めています。試験が落ちたときに、期待値を結果に合わせて変えません。
 
@@ -53,6 +53,7 @@ node tests/v100/hosts/notifications.mjs --host codex  --out result.json
 node tests/v100/hosts/plugin-hooks.mjs --name project-harness --host claude   # 作り直したプラグインの発見一覧と通知（ほかの名前と codex も同じ）
 node tests/v100/hosts/guard.mjs --host claude          # 守りが止めること（合成の検体）
 node tests/v100/hosts/guard.mjs --host codex
+node tests/v100/hosts/anaguma.mjs                      # anaguma の守り。使い捨ての Linux（V100_DISPOSABLE_HOME=1）だけ
 # Linux の使い捨ての環境では、CLI の用意から 4 つとも、まとめて動かせる
 bash tests/v100/hosts/linux.sh <結果を置く、まだ無いディレクトリ>
 ```
@@ -70,6 +71,7 @@ bash tests/v100/hosts/linux.sh <結果を置く、まだ無いディレクトリ
 | `hosts/notifications.mjs` | V100-07（extension-toolkit） |
 | `hosts/plugin-hooks.mjs` | V100-03・07 のうち、作り直したプラグインの発見一覧と、通知の到達。移行前の基準と比べる |
 | `hosts/guard.mjs` | V100-08 のうち、守りの起動と停止 |
+| `hosts/anaguma.mjs` | 同じことを、anaguma の配布物と、本物の形の診断の記録で確かめる。旧構成にも向けられる |
 
 ## 実際のモデルでの確認（利用者への依頼）
 
