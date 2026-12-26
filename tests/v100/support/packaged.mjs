@@ -11,7 +11,7 @@ export function project(t, { task = '20261213_01_確認', ignored = true, label 
   const root = join(temporary(t, label), '対象 repo')
   mkdirSync(root)
   initialize(root)
-  if (ignored) write(root, '.gitignore', '/.agent/.local/\n')
+  write(root, '.gitignore', ignored ? '/.agent/.local/\n' : '') // initialize は、除外の行を書く
   write(root, 'README.md', '本文\n')
   commit(root, '初版')
   const folder = join(root, '.agent/.local/work', task)

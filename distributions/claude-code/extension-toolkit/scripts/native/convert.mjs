@@ -83,7 +83,7 @@ export function convertLegacy(name, files, entries = {}) {
   }
 
   // リポジトリのルートからの綴り。旧構成に実在するものだけを、正本の場所に書き換える。作業領域（.agent/.local/plugins/<名前>/）などの、続きの綴りには当てない。
-  const own = `(?<![\\w./\\\\~%}-])plugins/${name}/`
+  const own = `(?<=(?<![\\w./\\\\~%}-])(?:\\./)?)plugins/${name}/`
   const ownPath = new RegExp(own + '([\\w.@-]+(?:/[\\w.@-]+)*/?)', 'g')
   const ownLeft = new RegExp(own)
   const rooted = (all, spelled) => {
@@ -92,8 +92,8 @@ export function convertLegacy(name, files, entries = {}) {
     return place ? place + (path.endsWith('/') ? '/' : '') + spelled.slice(path.length) : all
   }
 
-  // 本文に書かれた置き場の名前。リンクの書き換えと重ならない綴りだけを直す。
-  const mention = text => text.replace(ownPath, rooted).replace(/references\/scripts\//g, 'scripts/').replace(/references\/hosts\/(claude-code|codex)\.md/g, hostNotes).replace(/adapters\/claude-commands\//g, 'commands/')
+  // 本文に書かれた置き場の名前。リンクの書き換えと重ならない綴りだけを直す。ほかのプラグインの置き場と、決められなかった綴りは、そのまま残す。
+  const mention = text => text.replace(ownPath, rooted).replace(/(?<!plugins\/[\w-]+\/)references\/scripts\//g, 'scripts/').replace(/(?<!plugins\/[\w-]+\/)references\/hosts\/(claude-code|codex)\.md/g, hostNotes).replace(/adapters\/claude-commands\//g, 'commands/')
 
   function convertScript(path, text) {
     const result = text.split('\n').map((line, i) => {

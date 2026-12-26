@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "d05c878f9c65152e95b1a3b251c14931422582f0",
-      "digest": "c12fd280713639b12180f4463d11f69ee2e79884b7d98e059ddaf47b2ea43387",
+      "tree": "4a626554aab2d7f5fd0ff7ddaf5f6e1606b1583b",
+      "digest": "3be6698bbbab25f28a99a8f2f688666bf5376c14c934f651f846e516af6dcdb4",
       "files": 236,
-      "bytes": 1624470,
+      "bytes": 1624873,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -44,10 +44,10 @@
       ]
     },
     "codex": {
-      "tree": "099a7c36b358361f25b442776451508f985b410a",
-      "digest": "08ea188f68ed52ab2acae5a8461de406c00c7daff874d5cab57f1943b6f281fd",
+      "tree": "3f908577e623f9093ca0459c8e815bdf40e39e34",
+      "digest": "eda50b1c478499ca51244ea9c4e071f7e874bfc066ef7f57d66e3716a187ea69",
       "files": 238,
-      "bytes": 1631545,
+      "bytes": 1631948,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -74,10 +74,10 @@
       ]
     },
     "copilot": {
-      "tree": "701f0bfaf6a2003b4ac00aa59e7c5582194bcb32",
-      "digest": "1a9302f4320174e93c2ff14e45de9399c63b9284f72848fa5f37e4a7f8beb8d7",
+      "tree": "42bc43a674896dba14d1f783a4cade4e3c09a300",
+      "digest": "de55400e4d0e6b9e7295bd98709fc6e2c57491f40e9451cd85235d698b5857f2",
       "files": 236,
-      "bytes": 1624819,
+      "bytes": 1625222,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -113,10 +113,10 @@
       ]
     },
     "claude-code": {
-      "tree": "4443cc206b3f0481f552c505d29f595edc5c603f",
-      "digest": "c9c6e4c14fec387f99d2d013ee00a518ae56e4f1a18c911af5aef87587078923",
+      "tree": "637eed5c891d665e702fcb1db3ac5d2ac8c1cd42",
+      "digest": "f87f0af86b07327cbdbe9d24354a993e4f48dbae8f77466979e8f14b865a9976",
       "files": 240,
-      "bytes": 1633598,
+      "bytes": 1634001,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -1591,7 +1591,7 @@
     },
     {
       "path": "scripts/_shared/work/guide.md",
-      "sha256": "20e787d94cc7ec3770c0296caf0ffdb6a4b60a887a4993ac4c99e8ebf5f0ae8f",
+      "sha256": "d2bc89df11ae7b60f040306ef8bf2eae74c795cd6a295018cf62d2587274128e",
       "mode": "100644",
       "from": "sources/_shared/work/guide.md",
       "how": "share",
@@ -1903,7 +1903,7 @@
     },
     {
       "path": "scripts/native/convert.mjs",
-      "sha256": "342f0d0a0cbec81db49d2ca2c716050e5e6ffb6a9b9dc37078f63e4469895e92",
+      "sha256": "88d1fc563c7cb70f574b67d09260ea4688a431d7b80eb6c141aabac95ceea862",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/convert.mjs",
       "how": "copy",

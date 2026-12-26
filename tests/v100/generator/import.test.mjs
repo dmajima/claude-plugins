@@ -85,9 +85,11 @@ describe('V100-10(a) 取り込み', { concurrency: 6 }, () => {
     assertPassed(result)
     assert.deepEqual(readText(root, `${core('full')}/skills/compose/evals/case-02_paths.md`).trim().split('\n').slice(2), [
       '- node sources/full/core/scripts/report/summary.mjs', '- sources/full/core/skills/compose/ を見る', '- client-adapters/claude-code/full/commands/run-full.md。',
-      '- client-adapters/claude-code/full/host.md', '- sources/full/core/README.md.', '- plugins/full/references/new.md を足す', '- .agent/.local/plugins/full/settings.json', '- plugins/mini/skills/mini/SKILL.md'
+      '- client-adapters/claude-code/full/host.md', '- sources/full/core/README.md.', '- plugins/full/references/new.md を足す', '- .agent/.local/plugins/full/settings.json', '- plugins/mini/skills/mini/SKILL.md',
+      "- import './sources/full/core/scripts/lib/part.mjs'", '- node plugins/mini/references/scripts/x.mjs', '- plugins/full/references/scripts/none.mjs'
     ])
-    assert.deepEqual(result.data.review.filter(item => item.path.endsWith('case-02_paths.md')).map(item => item.line), [8])
+    // 旧構成の置き場（references/scripts/ など）が残る行は、人が確かめる（docs/restructure/migration.md の 2 章）。ほかのプラグインの分も、切り替えると無くなる。
+    assert.deepEqual(result.data.review.filter(item => item.path.endsWith('case-02_paths.md')).map(item => item.line), [8, 12, 13])
   })
 
   test('V100-10(a) ホスト固有の項目をアダプターへ移し、制限を宣言し、表せない配布先から外す', async t => {
