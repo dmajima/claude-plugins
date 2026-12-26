@@ -1,6 +1,8 @@
-# Claude Code での操作
+# ホスト別の補足（Claude Code）
 
-| 操作 | 方法 |
+共通の手順のうち、Claude Code で読み替えることだけを書く。
+
+| 共通の手順の言い方 | Claude Code での行い方 |
 |---|---|
 | 起動 | `/investigation:investigate 調べたいこと`、または `/investigation:orchestrator-investigation`、`/investigation:recheck-findings`。`.claude/` に入れたスキルなら `/orchestrator-investigation` |
 | 台帳スクリプトの場所 | スキル起動時に示される基準フォルダから `../../scripts/ledger.mjs`。絶対パスに直して使う |
@@ -8,7 +10,7 @@
 | notes を書く | `Write` ツールで作業フォルダの `workspace/` に置く。シェルのヒアドキュメントより安全で、引用符の問題が起きない |
 | 担当を起動する | `Agent` ツールの `subagent_type` に `investigation:claim-refuter`、`investigation:rival-analyst`、`investigation:source-researcher` を指定する。徹底で 2 名に頼むときは、1 つのメッセージで並べて起動する |
 | 利用者に聞く | `AskUserQuestion`。選択肢は 4 つまで。それより多い候補と、選択肢にしにくいことは、会話に番号を付けて並べて聞く |
-| チケットを読む | `connector` があれば、`Agent` ツールで起動した汎用の担当に、[handoff.md](./handoff.md) の 2 章の内容を渡す |
+| チケットを読む | `connector` があれば、`Agent` ツールで起動した汎用の担当に、[handoff.md](handoff.md) の 2 章の内容を渡す |
 
 - 担当が見つからなければ、名前空間なしの名前か、汎用の担当に役割定義の本文を渡す。汎用の担当には道具の制限がかからないため、依頼文に次を書く
   - claim-refuter、rival-analyst の代わり: 「ファイルを変更しない。コマンドを実行しない。Web に接続しない。`.env` と秘密鍵を開かない」
@@ -29,7 +31,7 @@
 | 項目 | すること |
 |---|---|
 | 選んだリポジトリの履歴 | `start` が `history cut off` と出したら、いつ、なぜ変わったかを調べる前に `git fetch --unshallow` を動かす。この複製は使い捨てなので、動かしてよい |
-| ほかのリポジトリ | GitHub の公開のものは [remote.md](./sources/remote.md) の形で複製できる。非公開のものは、セッションに足すか、GitHub の接続に加えてもらう |
+| ほかのリポジトリ | GitHub の公開のものは [remote.md](sources/remote.md) の形で複製できる。非公開のものは、セッションに足すか、GitHub の接続に加えてもらう |
 | Web のページ | 環境の通信の設定で止まることがある。止まったら、開けなかったと書き、許可先に足す場所を利用者に伝える。似た別のページで埋めない |
 | リンク | `start` が `Write its address as "page"` と出したら、選んだリポジトリの GitHub のアドレスを notes に書く |
-| 報告書 | [report.md](./report.md) の 4 章に従って渡す。`SendUserFile` があれば、それで渡す |
+| 報告書 | [report.md](report.md) の 4 章に従って渡す。`SendUserFile` があれば、それで渡す |

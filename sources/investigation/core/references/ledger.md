@@ -1,6 +1,6 @@
 # 調査台帳の使い方
 
-`LEDGER` は [台帳スクリプト](../scripts/ledger.mjs) の絶対パス、`ROOT` は調査対象のリポジトリのルート（手元になければ、今のフォルダ）、`ID` は作業 ID を指す。Node.js 22 以上で動く。追加のパッケージは要らない。
+`LEDGER` は [台帳スクリプト](../scripts/ledger.mjs) の絶対パス、`ROOT` は調査対象のリポジトリのルート（手元になければ、今のフォルダ）、`ID` は作業 ID を指す。Node.js 24 以上で動く。追加のパッケージは要らない。
 
 書き込み先は `ROOT/.agent/.local/` の中だけ（記録は `work/`。ほかに、このフォルダを Git の対象から外す `.gitignore`）。調査対象のファイルは変更しない。`ledger.mjs` は通信しない。サーバーのリポジトリを複製する `start --from` と `copy` だけは、別の入口 [fetch.mjs](../scripts/fetch.mjs) で動かす（[remote.md](sources/remote.md)）。
 
@@ -26,6 +26,8 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 | `list` | このリポジトリの過去の調査を新しい順に示す。確度は記録したときのもの | |
 
 `.agent/.local/` が Git の除外対象でなければ、`start` がそのフォルダの中に、中身をすべて除外する `.gitignore` を置く。差分にもコミットにも出ない。プロジェクトの `.gitignore` と `.git` は変わらないので、利用者に聞かずに始めてよい。
+
+作業 ID の日付と番号、`progress.md` の形とロックは、ほかのプラグインと同じで、[作業 ID と進捗の手順](../scripts/_shared/work/guide.md) に従う。ただし、台帳のある作業を始める、探す、続けるのは、`work.mjs` ではなく台帳スクリプトで行う。Git の管理外のフォルダ、コミットのないリポジトリ、ブランチのない状態でも始められる。先に `work.mjs` で作業フォルダを作って `--task` で足すと、ほかの作業の中の調査として扱われ、報告書の名前が変わり、`progress.md` は更新されない。`report` が書く進捗のほかに、途中の区切りを `progress.md` に残すときは、`work.mjs` の `update` を使う（Git のブランチの上でだけ動く）。
 
 ## 2. notes の渡し方
 

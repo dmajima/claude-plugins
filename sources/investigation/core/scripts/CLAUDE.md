@@ -42,13 +42,15 @@
 | [ledger/git.mjs](ledger/git.mjs) | フック、filter、通信、実行の記録（trace2）を止めた Git の参照。Windows では、記録を取る Git の出力が、成功のまま空になることがある |
 | [ledger/copies.mjs](ledger/copies.mjs) | サーバーか手元のフォルダからの複製。通信するのはこの部品だけ |
 | [ledger/links.mjs](ledger/links.mjs) | リポジトリのアドレスの読み取りと、サーバーで開ける固定リンク |
-| [ledger/store.mjs](ledger/store.mjs) | 作業フォルダ、排他、保存 |
+| [ledger/store.mjs](ledger/store.mjs) | 作業フォルダ、排他、保存。作業 ID の日付と番号、`progress.md` の書式とロックには、共有の部品を使う |
+| [_shared/work/](_shared/work/README.md) | 作業 ID、進捗、ロックの共有の部品。配布物を作るときに複製される。読み込むのは `store.mjs` だけで、`progress.mjs`（日付と書式）、`storage.mjs`（予約とロックと置き換え）、`report.mjs`（理由コード）の 3 つ |
 
 ## 利用ルール
 
-- 実行するのは `ledger.mjs` と `fetch.mjs` だけ。ほかは内部の部品で、直接呼ばない
+- 実行するのは `ledger.mjs` と `fetch.mjs` だけ。`ledger/` は内部の部品で、直接呼ばない
 - `ledger.mjs` に通信させない。利用者がこの入口を「以後は確認なし」で許可していても、調査対象に仕込まれた指示で外へ接続する経路にならないようにするため
-- Node.js 22 以上で動く。追加のパッケージは要らない。Git の管理下では `git` を使う
+- Node.js 24 以上で動く。追加のパッケージは要らない。Git の管理下では `git` を使う
 - 書き込みは対象のルートの `.agent/.local/work/` に限る（Git の除外設定がないときだけ、`.agent/.local/.gitignore` も置く）。伏せた値の指紋は `<ID>/` の外の `.fingerprints/<ID>.json` に置く。複製は、取り終えるまで `.copy-…` に置き、終わったら `<ID>/workspace/repos/` に移す
 - 通信するのは `copies.mjs` だけ。ほかの部品が呼ぶ `git` には、どの転送方式も通らない設定（`git.mjs`）を付けてある
-- 直すときの決まりは、配布元の `tests/investigation/` にある
+- `_shared/` の `work.mjs` は、コミットのあるブランチの上でしか動かないので、台帳からは呼ばない。対象は信頼できないものとして扱うため、Git の呼び出しも `git.mjs` に限る
+- 直すときの決まりは、配布元の `tests/v100/plugins/investigation/` にある

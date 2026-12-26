@@ -1,0 +1,1336 @@
+{
+  "formatVersion": 1,
+  "plugin": "investigation",
+  "version": "1.0.0",
+  "dependencies": [],
+  "outputs": {
+    "portable": {
+      "tree": "5a596e89d6ef06d84f76fc745755c75810a9ecf1",
+      "digest": "dba03756ce680c63261360d64c013620eb23ebf85e11f5c1f9319015d3c1aad9",
+      "files": 88,
+      "bytes": 1024370,
+      "features": [
+        "skill:orchestrator-investigation",
+        "skill:recheck-findings"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "codex": {
+      "tree": "84cfd425321245cb4d3082257e2f65d8fa1ea217",
+      "digest": "1d54012d5125c9d6a1aaff792047f0bc9bd0fa43656813d62d2c3ef2c5d66145",
+      "files": 88,
+      "bytes": 1030211,
+      "features": [
+        "skill:orchestrator-investigation",
+        "skill:recheck-findings"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "copilot": {
+      "tree": "4486f25ce34d7c264c763f1474b9957c2b539e84",
+      "digest": "a4e03da3ed14c5a95a334a2e6a1e75c36afd65b81327193dc69ad065591fbc71",
+      "files": 88,
+      "bytes": 1025127,
+      "features": [
+        "skill:orchestrator-investigation",
+        "skill:recheck-findings"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "claude-code": {
+      "tree": "387f2c4b7d988b88cca302166a0a5785a144824c",
+      "digest": "0a0be59cc23d5d2460861714ea1c80dc00259e76b85cacd8421d2ccc66c698be",
+      "files": 89,
+      "bytes": 1033365,
+      "features": [
+        "skill:orchestrator-investigation",
+        "skill:recheck-findings"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "path": ".claude-plugin/plugin.json",
+      "sha256": "87370f6f2334f10d112c845e68e9fed6e575e3768e07fd2402570a295ca19fec",
+      "mode": "100644",
+      "from": "sources/investigation/core/plugin.json と client-adapters/claude-code/investigation/adapter.json",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+      "mode": "100644",
+      "from": "sources/investigation/core/LICENSE",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "11ec51261e687d732b6276ada930de8b6ba41853e459c4e1b53a526158de51ac",
+      "mode": "100644",
+      "from": "sources/investigation/core/README.md",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "ffcd776d26b169283e76b3de5e1e2426e9edda9c606b84c8a000506e8d70d815",
+      "mode": "100644",
+      "from": "sources/investigation/core/README.md",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "8936dfb757005adeb2518093bc7db1d63245b4e540b99fe57b04fc4cba470e87",
+      "mode": "100644",
+      "from": "sources/investigation/core/README.md",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "1bcc0bc71f400c89af4e7195ab3c174f862c5454c4038bceb348baf462270931",
+      "mode": "100644",
+      "from": "sources/investigation/core/README.md",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "agents/claim-refuter.md",
+      "sha256": "e0d768610114d3c75a13158b7453bd15c93fc365c0e230192d73a3a0eddd9508",
+      "mode": "100644",
+      "from": "sources/investigation/core/agents/claim-refuter.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/claim-refuter.md",
+      "sha256": "323abb851309f996c02a4ba8384143d5a145b89c56fb3e8ae3c7b5178fce62db",
+      "mode": "100644",
+      "from": "sources/investigation/core/agents/claim-refuter.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/rival-analyst.md",
+      "sha256": "593d30139518dfd9882d6396afa40965df9fa540e31f0b0663e46a52262580a2",
+      "mode": "100644",
+      "from": "sources/investigation/core/agents/rival-analyst.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/rival-analyst.md",
+      "sha256": "2e6552a45cf48bc4e5d8a15a0cbbb3027f1b4e423cfc0976b06130fc43a57b02",
+      "mode": "100644",
+      "from": "sources/investigation/core/agents/rival-analyst.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/source-researcher.md",
+      "sha256": "b762d0d1c05847c93c60f7040693c9d77344de916ecfca33990026ed4153376c",
+      "mode": "100644",
+      "from": "sources/investigation/core/agents/source-researcher.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/source-researcher.md",
+      "sha256": "0c66c0e906ea04bc47a2ac07048d8297734d0a1b9703939140d70097e2d4f84b",
+      "mode": "100644",
+      "from": "sources/investigation/core/agents/source-researcher.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "commands/investigate.md",
+      "sha256": "e0a3070be57a30a7b7830ff95115cd647ddd909197f9b7b8b738c07885b1383d",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/investigation/commands/investigate.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "07d6c0e6dcf91373a62d289a1116a476985685a5ef69e9e0e100990cb4d89cc2",
+      "mode": "100644",
+      "from": "sources/investigation/core/plugin.json と client-adapters/codex/investigation/adapter.json",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "68bac2e0e25ab0fde533c053f7e5ca2e04c491ea8064e5d63612a71b08713122",
+      "mode": "100644",
+      "from": "sources/investigation/core/plugin.json と client-adapters/copilot/investigation/adapter.json",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "68bac2e0e25ab0fde533c053f7e5ca2e04c491ea8064e5d63612a71b08713122",
+      "mode": "100644",
+      "from": "sources/investigation/core/plugin.json と client-adapters/portable/investigation/adapter.json",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/CLAUDE.md",
+      "sha256": "2b3d5747a8840c9790f36ae6d4e9595136d4a06a6a0a1e773596c972b8e7048b",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/README.md",
+      "sha256": "81f4499857b0b9962803e5b3e8d5255e4ad7b00f86636198feda49a1286793e3",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/confidence.md",
+      "sha256": "2fca99e94a270df275a4bb579778a4629451cc864214e05064a7e4610583e79e",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/confidence.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/handoff.md",
+      "sha256": "b8f5bb022c300a2a638d98f3f904608f676d25ad04013c5054e7a8cd19c70c56",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/handoff.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "25adb977328a5e996542fa8aaa4b617b035ce095b7e7949233705c2f9ca5924b",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/investigation/host.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "0e328212dc8dfa22e53701e749e205fc87291b24141c36e29fe7fb2896cbe406",
+      "mode": "100644",
+      "from": "client-adapters/codex/investigation/host.md",
+      "how": "copy",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "8dd3d0a01188a6929dc1fcb77a6abcf586de002883173b3be524f784afc82fa7",
+      "mode": "100644",
+      "from": "client-adapters/copilot/investigation/host.md",
+      "how": "copy",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "e906293cdb7c1a96a6f2374583d99765a890aa43b8dfa38e42784834a2960824",
+      "mode": "100644",
+      "from": "client-adapters/portable/investigation/host.md",
+      "how": "copy",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/ledger.md",
+      "sha256": "b2a627b1ad9add6c4f23fb098705484f4b16b938cb3d8f48f4633096d6ce65c3",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/ledger.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/recheck.md",
+      "sha256": "d00f000097d9012d57372a9fbde762dceaf2e4c9437bec09ad26679a5e80f1c2",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/recheck.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/report.md",
+      "sha256": "a1c7a61d21d650372f1732d73c2f1388e979c83ab6e23b829ecfdb9e92f7d492",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/report.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/roles.md",
+      "sha256": "89cad65b72a0f11bdde51716ded201d768a223307dd7476335a6b8339e83213f",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/roles.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/safety.md",
+      "sha256": "3aa20997c6f8417faf5ac654d977cf53f0b00e9496e1301a0c70cb1af2dc1260",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/safety.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/sources/CLAUDE.md",
+      "sha256": "17b329c1abf0568a105c7d99f42402bcbe700cd7a117b2a62f4e95591ec5846a",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/sources/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/sources/code.md",
+      "sha256": "f03ebcfed33e1d1f18483a88442b71561ab548c902bdc1bd06d7a0dd41101df4",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/sources/code.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/sources/history.md",
+      "sha256": "fa456dbec7943fa1cab3869a59aeadbb58f512edbb5322ae54da135691030f15",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/sources/history.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/sources/logs-and-data.md",
+      "sha256": "ad2aaa5e2b6469837d8edfcd93a912de33541c20fe260494688a67278903b709",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/sources/logs-and-data.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/sources/people-and-tickets.md",
+      "sha256": "8a10d72917b957e3de8c36f13c6179528fb8d23d0afedfeb27328b7c85c7059e",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/sources/people-and-tickets.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/sources/remote.md",
+      "sha256": "8013542ddf7eb075ced7d5439d7aefcb98f57acda263cd30abb681fa3359d535",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/sources/remote.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/sources/running.md",
+      "sha256": "c92ab60d580f7753a9eda60ef7469773edf5e615feb9ef391a35582f47ed9bca",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/sources/running.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/sources/screen.md",
+      "sha256": "c47706e01f64ef401319d1607625e1438616211761a690c4cc4e440c21ce0792",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/sources/screen.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/sources/web.md",
+      "sha256": "1bf35a61c394d91761899ca9500ef77e18e9c5cbab6ac644e4eec52b0231b462",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/sources/web.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/CLAUDE.md",
+      "sha256": "52e1e9083eb90f3c34057f7ead3e81cbedb203e66498f7ef6e5b9bc6bb43c40e",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/templates/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/cause.json",
+      "sha256": "c806f5e0a8b95603c8a71ed8e46e5860f09bf32299d55ff0ee79d7b98ebd0b35",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/templates/cause.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/evidence.json",
+      "sha256": "2f0cd891766e12071b79c0628d5179912d9bf5fc3f9caf142ba46244ae63c67a",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/templates/evidence.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/impact.json",
+      "sha256": "87ff8d6edbbc7626b8cf45f6c44c0676cd4c1d91c05de2552d7ab90a0f4a18a5",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/templates/impact.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/review.json",
+      "sha256": "5b3b7d02597fc307bf98e17b0201a757bc3c631d431d386c5f6d8c95147c930b",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/templates/review.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/types/CLAUDE.md",
+      "sha256": "c3ea2d18cba03d1c177c9c207b8e1a7d2a4c115c4184cd65f5a0e5e6488ab8ca",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/types/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/types/cause.md",
+      "sha256": "d6d126535b1ed0062bbaccef23c320e1cf4a2249e952d9b3872f1e845f6732bc",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/types/cause.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/types/compare.md",
+      "sha256": "681b8990930f45da3c3750c461069ccf4ac9422b637d014ed796afe57b8ef850",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/types/compare.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/types/explain.md",
+      "sha256": "f1cdb49629a07a1bb1827624b792936654d8113e68eb6503c3496243d8a71d34",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/types/explain.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/types/impact.md",
+      "sha256": "56026d9b93572b862d1c4d4ad190b705087ea8ca192ee43a015afc5bd320cdba",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/types/impact.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/workflow.md",
+      "sha256": "8bd56b7a775f623025979e0710e67778b21f21c88ef779d71d8ab427343a1922",
+      "mode": "100644",
+      "from": "sources/investigation/core/references/workflow.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/CLAUDE.md",
+      "sha256": "031e68df4eeddb3bec124f9061739516088456ccd4c3739df3761275109f9bdb",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/README.md",
+      "sha256": "49a502da9d24c4ad2830861f8767b9bf4612e1300234ef9eeb32fb53f2966a92",
+      "mode": "100644",
+      "from": "sources/_shared/work/README.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/format.mjs",
+      "sha256": "60835b67a7115f0a863a94b6f1134eba3dfe7c60547ddfa3cbdd9cf142a324f7",
+      "mode": "100644",
+      "from": "sources/_shared/work/format.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/guide.md",
+      "sha256": "04232d83a276a8dbfcb15d3a262fad83ff0173751946adb29422d865e88a5d5b",
+      "mode": "100644",
+      "from": "sources/_shared/work/guide.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/progress.mjs",
+      "sha256": "7e7b31fcd6d80c1af5f641e5621aac866b3e897b87ca6c81fe4a8a2448f6e592",
+      "mode": "100644",
+      "from": "sources/_shared/work/progress.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/report.mjs",
+      "sha256": "53ed72ed0f31e854f07c343b4febbdd89ed9a635b171d13b900615bd61a4e633",
+      "mode": "100644",
+      "from": "sources/_shared/work/report.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/repository.mjs",
+      "sha256": "66ef6114501e44afabbcf0552d178fe6e7fdcc5c1d18eacaed18dd40f16ad1ef",
+      "mode": "100644",
+      "from": "sources/_shared/work/repository.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/schema.mjs",
+      "sha256": "53a11defb25fb53849de1df5a5761f8004da9eda5c579b1b4fb6ef841a5d998c",
+      "mode": "100644",
+      "from": "sources/_shared/work/schema.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/secrets.mjs",
+      "sha256": "f96ce58bba71bdbac5fb701f49426a14ec2f0e435eb56cc6b497bd37ecd3f889",
+      "mode": "100644",
+      "from": "sources/_shared/work/secrets.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/settings.mjs",
+      "sha256": "5b888dfa936e07f3ca5ae6d9a69684e42e8964e2b394084b98dcedc2fc34c967",
+      "mode": "100644",
+      "from": "sources/_shared/work/settings.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/storage.mjs",
+      "sha256": "3dc46c724eb3f64c1a477434d9d299b3b481cee3139b6f2083bccb2f06c5d045",
+      "mode": "100644",
+      "from": "sources/_shared/work/storage.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/tasks.mjs",
+      "sha256": "071ab0a5edf5783caeda8c22bd8c9fc22d3ac869c876aaf942acf8ce24e7a2af",
+      "mode": "100644",
+      "from": "sources/_shared/work/tasks.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/work.mjs",
+      "sha256": "8362bbfd2eb882d6e23c0b6378d214d2f76fbb16670486b36472bb81d874cd5f",
+      "mode": "100644",
+      "from": "sources/_shared/work/work.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/fetch.mjs",
+      "sha256": "a8e945f44ec865f0e6123ad059422f09696abcd68a3d27a2fe50e3b71b1f62e9",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/fetch.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger.mjs",
+      "sha256": "526f8c22c697882270e8620ac63f88f21e3729686df273dabce78b114f80c4a9",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/amend.mjs",
+      "sha256": "b0a3271161c611306746a1dbe3220befaebc538f0bb7f5c39b3a540a7061de99",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/amend.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/brief.mjs",
+      "sha256": "31cf1f9bdf5c44cf191769b314d72170766722d739390aaea957534324cf30c9",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/brief.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/capture.mjs",
+      "sha256": "42b5847a67418292c603a5572b8b06583cb1c73e3db132b8d7ab893b9a9a4b49",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/capture.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/cells.mjs",
+      "sha256": "880cfd57065444441f8cbe0b0da3280a4e2d765811c65b0a923b1aa24a660ba1",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/cells.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/change.mjs",
+      "sha256": "1ff8ea4e824371cc85dac4259056777170fe6859da5fc23ca1f1aafb14862657",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/change.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/commands.mjs",
+      "sha256": "c12e305e7b606edf3ccee60024d9ec8bbf04360a4ce2b27cb7545393a1cbed27",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/commands.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/comments.mjs",
+      "sha256": "0bb920982c877cf094b8571b5632de1a25ff6dce90c821a6ce5b54f2a2e32697",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/comments.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/copies.mjs",
+      "sha256": "96475c58e2e05c5e7a00c24033ca299250295f59c19b5753fddc7d5fe78855a1",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/copies.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/diff.mjs",
+      "sha256": "84184c1bbfba0821630ffad69791f2afffd591db5dc4b2001f98c864377c1a72",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/diff.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/fields.mjs",
+      "sha256": "b1d785efe4f04b277ba02779f071310730c83ab32586023013ec472c642566d7",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/fields.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/files.mjs",
+      "sha256": "038e18cde89e83583c1119bd147eea4a225124c0718709bd355a56b0d61ab17a",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/files.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/git.mjs",
+      "sha256": "d3c103df82579feb1cfef66f220415e79683616c34257b1336f7d8fec8ac4ce8",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/git.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/heirs.mjs",
+      "sha256": "07c059977d99747f3bba0ea4623005cb53dfa42aea9956b2635c95b104d43ac7",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/heirs.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/history.mjs",
+      "sha256": "7063cc807fd091bf5ee3e6ec59328c637caabca2850764f55ce7f8698b542d04",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/history.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/hits.mjs",
+      "sha256": "c5bf2678eaeffa72b190110e4dec5d6b67fe189c398711235cc5b2434853dd98",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/hits.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/kinds.mjs",
+      "sha256": "637e391252b5d627e8fb1c0141f5625a0fb9481db87d09f497c1fc4ed14ae8d2",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/kinds.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/level.mjs",
+      "sha256": "fb60b406f8a60c88deaca4dd553a05530481f66d78b8489c55fb65f70e201d69",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/level.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/links.mjs",
+      "sha256": "3bc174afcb642b3a39d6724a7644037441cb9b9232f1c1c16bee005c765a4970",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/links.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/mask.mjs",
+      "sha256": "dc4f5b6be6fdd9b6c19a1413ddde5d0716c9821db384d747f369277286533365",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/mask.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/memory.mjs",
+      "sha256": "0b9b5b7a29a5f2aa335239ab6a33ad838602d20da7eba4b8252bfd6b4fb78f6b",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/memory.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/names.mjs",
+      "sha256": "0a1994966f279736d2a091497e415107b64a315c178f4368ceb3117026c60f5b",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/names.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/notes.mjs",
+      "sha256": "5c1c76452f75ee78dca361484bef22cfb00045dad8543a5af873f4b366b745dd",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/notes.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/outline.mjs",
+      "sha256": "eb2682caee044140e113f68f8c1095f52326fe179ed686946d93d497212a9a98",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/outline.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/place.mjs",
+      "sha256": "af971c4905386fbb13c4067aa7ccfc08efe2bff13a9458b43835b2456201b15f",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/place.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/recheck.mjs",
+      "sha256": "6f1e0dd5af7c7e5d49c13c6cd31853e692d7079c94ef4dde9bf92d11fe6acb4d",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/recheck.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/report.mjs",
+      "sha256": "9d6214d8fa663efb57d81578024caa9510cb2b5713d08124fc3bcc12128d3f01",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/report.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/scan.mjs",
+      "sha256": "7c8f88063b91e29264c3c68a7eab94afe87b423af0df859aaf44372b1d8269f4",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/scan.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/secrets.mjs",
+      "sha256": "555b442219d945110e30fb247a71ec56fd99ddd57e48634c1e3096e0026cbcf0",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/secrets.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/spans.mjs",
+      "sha256": "003b7e8c905a2d0050706a072ed324b8e0d58635a873325f2d500150c5a3c90d",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/spans.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/store.mjs",
+      "sha256": "3008edafc995b816d69d731280a7c7fc075db56d6835348c05a01e83fb3ee041",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/store.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/tables.mjs",
+      "sha256": "3ce8cbebe227d2c7d5b30add40e5d41033ae15f4c1d29c79b789a48e5f954ab4",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/tables.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/veil.mjs",
+      "sha256": "48a4763b98c77e06d2a453e6a7c6338f6281b93447c074b87f1232246d884e4d",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/veil.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ledger/words.mjs",
+      "sha256": "9c69e92adf01d425c7020fd07bf8db6ecd8f312c7cdfb4aff0a59705679ce773",
+      "mode": "100644",
+      "from": "sources/investigation/core/scripts/ledger/words.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-investigation/README.md",
+      "sha256": "6f39065f54a008488040a3226dba66bc6941384e8cfaa62544c5c2a770ec82d8",
+      "mode": "100644",
+      "from": "sources/investigation/core/skills/orchestrator-investigation/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-investigation/SKILL.md",
+      "sha256": "fa0375ae21498edc65b29e9e2b842f35dd453d29489eb45e0908e17de425c165",
+      "mode": "100644",
+      "from": "sources/investigation/core/skills/orchestrator-investigation/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/recheck-findings/README.md",
+      "sha256": "cbfbd386dd37a9d96cbb2df7ddc028aa930b410073d2ddbe97d66d4c14bad402",
+      "mode": "100644",
+      "from": "sources/investigation/core/skills/recheck-findings/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/recheck-findings/SKILL.md",
+      "sha256": "324ad2f358d8c481b54f855ffb4b5b81fda3f0044db33080856e918604c7eea7",
+      "mode": "100644",
+      "from": "sources/investigation/core/skills/recheck-findings/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    }
+  ]
+}

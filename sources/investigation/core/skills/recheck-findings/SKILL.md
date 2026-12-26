@@ -1,6 +1,7 @@
 ---
 name: recheck-findings
 description: 過去の調査や調査報告・回答文の根拠を今のコードと照合し、結論に影響があるかを判定して、変わった箇所だけ調べ直す。「この調査は今も正しい？」「前の調査の続き」「前の調査に追加で聞きたい」「この調査報告をコードで確かめて」等で起動する。Use when resuming or verifying a past investigation or report. SKIP when starting a new topic (orchestrator-investigation) or reviewing PRs or tests (pr-review, test-review).
+compatibility: 過去の台帳との照合に、Node.js 24 以上が要る。Git で管理されたリポジトリでは、Git 2.30 以上も要る。無ければ、記録された場所を自分で読み比べて答える。
 ---
 
 # 調査結果の再検証と継続
@@ -31,7 +32,7 @@ description: 過去の調査や調査報告・回答文の根拠を今のコー�
 ## 前提
 
 - 過去の調査なら、対象のリポジトリ（手元にない対象を調べたときは、始めたフォルダ）の `.agent/.local/work/` に台帳がある。別の端末、worktree、クラウドの調査は、作業フォルダを渡してもらう
-- 照合には Node.js 22 以上を使う。なければ、作業フォルダの `report.md` か、渡された文書が挙げる場所を自分で開いて読み比べ、「機械での照合はしていない」と書いて答える。確度の語は使わない
+- 照合には Node.js 24 以上を使う。なければ、作業フォルダの `report.md` か、渡された文書が挙げる場所を自分で開いて読み比べ、「機械での照合はしていない」と書いて答える。確度の語は使わない
 
 ## 実行モード判定
 
@@ -59,7 +60,7 @@ description: 過去の調査や調査報告・回答文の根拠を今のコー�
 - `the copy of … is gone`: その行に示されたコマンドで取り直す
 - `not recorded here` か `not recorded in this folder`: 渡された台帳に書いてあるアドレスなので、つないでよいかを先に利用者に聞く
 
-次に `node "$LEDGER" recheck --root "$ROOT" --task "$ID"` を実行する。待ち時間の上限と打ち方は、[Claude Code](../../references/host.md) か [Codex](../../references/host.md) の表に合わせる。過去の台帳には何も書き込まない。
+次に `node "$LEDGER" recheck --root "$ROOT" --task "$ID"` を実行する。待ち時間の上限と打ち方は、[ホスト別の補足](../../references/host.md) の表に合わせる。過去の台帳には何も書き込まない。
 
 `nothing changed` 以外の行が出たら、**必ず [照合の結果の読み方](../../references/recheck.md) を開き**、その表で 1 行ずつ扱いを決めて、結論を「影響なし」「影響あり」「照合していない」に分ける。変わった所は、ファイルを開く代わりに、そこに書いてある `history --since` で見る。**`.env`、設定ファイル、`hidden` か `may hold secrets` と出たファイルは、自分で開かない。**
 
@@ -117,7 +118,11 @@ description: 過去の調査や調査報告・回答文の根拠を今のコー�
 |---|---|
 | 再開と受け渡し | [handoff.md](../../references/handoff.md) |
 | 照合の結果の読み方 | [recheck.md](../../references/recheck.md) |
-| 台帳の書き方 | [ledger.md](../../references/ledger.md) |
+| 台帳の書き方 | [ledger.md](../../references/ledger.md)、[記入例](../../references/templates/CLAUDE.md) |
 | 根拠と確度の規則 | [confidence.md](../../references/confidence.md) |
+| 調べ直すときの、型ごとの手順（[一覧](../../references/types/CLAUDE.md)） | [explain](../../references/types/explain.md)、[cause](../../references/types/cause.md)、[impact](../../references/types/impact.md)、[compare](../../references/types/compare.md) |
+| 情報源ごとの探し方（[一覧](../../references/sources/CLAUDE.md)） | [コードと設定](../../references/sources/code.md)、[変更履歴](../../references/sources/history.md)、[画面](../../references/sources/screen.md)、[ログとデータ](../../references/sources/logs-and-data.md)、[Web](../../references/sources/web.md)、[実行](../../references/sources/running.md)、[人とチケット](../../references/sources/people-and-tickets.md)、[手元にないリポジトリ](../../references/sources/remote.md) |
+| 担当の使い分け | [roles.md](../../references/roles.md)。役割の定義は [claim-refuter](../../agents/claim-refuter.md)、[rival-analyst](../../agents/rival-analyst.md)、[source-researcher](../../agents/source-researcher.md) |
 | 報告の書き方 | [report.md](../../references/report.md) |
-| ホストごとの操作 | [hosts/](../../references/hosts/CLAUDE.md) |
+| 作業 ID と `progress.md` | [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) |
+| ホストごとの操作 | [ホスト別の補足](../../references/host.md) |

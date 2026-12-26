@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Walk through the ledger in a temporary folder. No network. Needs bash, git and Node.js 22+.
+# Walk through the ledger in a temporary folder. No network. Needs bash, git and Node.js 24+.
+# It runs the scripts of the built package, because the shared parts are missing in the sources. LEDGER names another ledger.mjs.
 set -euo pipefail
-ledger="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../references/scripts" && pwd)/ledger.mjs"
+ledger="${LEDGER:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../../.." && pwd)/distributions/claude-code/investigation/scripts/ledger.mjs}"
 root=$(mktemp -d); empty=$(mktemp -d)
 trap 'rm -rf "$root" "$empty"' EXIT
 command -v cygpath >/dev/null && { root=$(cygpath -m "$root"); empty=$(cygpath -m "$empty"); ledger=$(cygpath -m "$ledger"); }

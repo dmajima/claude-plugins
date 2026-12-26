@@ -1,0 +1,2 @@
+{"q":"Q1","path":"app.config","line":1,"nth":0,"text":"<add key=\"FreeLimit\" value=\"8000\" />","by":["S1"],"as":"in","label":"use"}
+{"q":"Q1","path":"src/Shipping.cs","line":4,"nth":0,"text":"var limit = config.Get(\"FreeLimit\", 5000);","by":["S1"],"as":"in","label":"use"}

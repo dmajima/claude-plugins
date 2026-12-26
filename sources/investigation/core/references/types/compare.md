@@ -22,7 +22,7 @@
 ```json
 { "id": "Q1", "type": "compare", "text": "画像の変換に使うライブラリはどれがよいか",
   "matrix": {
-    "criteria": [{ "id": "X1", "text": "Node.js 22 で動く", "must": true }, { "id": "X2", "text": "AVIF を書き出せる" }],
+    "criteria": [{ "id": "X1", "text": "Node.js 24 で動く", "must": true }, { "id": "X2", "text": "AVIF を書き出せる" }],
     "options": [{ "id": "O1", "text": "今のまま（jimp）", "version": "0.22", "official": ["github.com/jimp-dev"] },
       { "id": "O2", "text": "sharp", "version": "0.33", "official": ["sharp.pixelplumbing.com"] }],
     "cells": [{ "c": "X1", "o": "O2", "text": "対応を明記", "by": ["E1"] },

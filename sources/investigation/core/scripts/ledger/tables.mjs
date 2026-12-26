@@ -29,7 +29,7 @@ const isOwn = cell => isEntry(['', cell]) && ((!isLabel(cell) && !isNamer(cell))
 const isPaired = cells => cells.length % 2 === 0 && cells.filter((cell, k) => k % 2 === 0 && isFilled(cell[1])).length > 1 && cells.every((cell, k) => k % 2 ? !isName(cell) && !(isJapanese(cell[1]) && isSecretTopic(topicOf(cells[k - 1][1]))) : isName(cell) || !isFilled(cell[1]))
 // "app" is a name as well, so in "| ID | app | PW | … |" it may stand between two of them.
 const isTurning = cells => cells.length % 2 === 0 && cells.every((cell, k) => k % 2 || isName(cell) || !isFilled(cell[1]))
-// Such a row names the columns nevertheless when a value stands below the name of a secret: "id,nickname,password,birthday"
+// Such a row names the columns nevertheless when a value stands below the name of a secret, as in a table that begins with "id,nickname,password,birthday"
 const holdsBelow = (cells, later) => { const topics = topicsOf(cells); return later.some(row => row.length === cells.length && row.some((cell, k) => isSecretTopic(topics[k]) && !isName(cell) && (isData(cell[1]) || isSingle(cell[1]) || /^[!-~]{4,200}$/.test(clean(cell[1]))))) }
 // Does this row name the columns, although no sign of the format says so? `next`: the row below it, `later`: some more of them. `isFree`: nothing above it belongs to the same table, or only a title does.
 function isNaming(cells, next, isFree, { isResult, above, isList, later = () => [next] } = {}) {

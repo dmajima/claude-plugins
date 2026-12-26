@@ -2,7 +2,7 @@
 
 ## 目的と範囲
 
-調査の進め方、根拠と確度の規則、台帳の使い方、安全の規則をまとめる。Claude Code と Codex が同じ資料を使う。
+調査の進め方、根拠と確度の規則、台帳の使い方、安全の規則をまとめる。どのホストでも同じ資料を使い、ホストで違うことは [host.md](host.md) に分ける。
 
 ## 原則
 
@@ -30,11 +30,12 @@
 | 会話で報告する、対外回答の下書きを作る | [report.md](report.md) |
 | 続きから始める、チケットから始める、ほかのプラグインに渡す | [handoff.md](handoff.md) |
 | 変更、秘密、通信、実行の可否を判断する | [safety.md](safety.md) |
-| ホストで異なる操作、アプリ版とクラウドで変わることを確かめる | [hosts/](hosts/CLAUDE.md) |
+| 作業 ID、`progress.md`、残ったロックの扱いを知る | [作業 ID と進捗の手順](../scripts/_shared/work/guide.md) |
+| ホストで異なる操作、クラウドで変わることを確かめる | [host.md](host.md) |
 | スクリプトの構成を知る | [scripts/](../scripts/CLAUDE.md) |
 
 ## 編集ルール
 
-- 規則は 1 か所にだけ書く。確度は `confidence.md`、台帳の項目は `ledger.md`、照合の結果の扱いは `recheck.md`、安全は `safety.md` が正本
+- 規則は 1 か所にだけ書く。確度は `confidence.md`、台帳の項目は `ledger.md`、照合の結果の扱いは `recheck.md`、安全は `safety.md` が正本。`host.md` は配布先ごとに作られるので、ここでは直さない
 - 型と情報源を混ぜない。型には進め方と終わりの条件、情報源には探し方と確かめる点を書く
-- 記入例を変えたら、配布元の `tests/investigation/` の検査で、台帳が受け付ける形であることを確かめる
+- 記入例を変えたら、配布元の `tests/v100/plugins/investigation/` の検査で、台帳が受け付ける形であることを確かめる

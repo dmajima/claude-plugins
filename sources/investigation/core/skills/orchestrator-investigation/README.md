@@ -4,19 +4,13 @@
 
 ## このドキュメントについて
 
-人間向けのリファレンスです。Claude Code と Codex は実行時にこのファイルを参照せず、[スキルの手順](SKILL.md) に従います。
+人間向けのリファレンスです。エージェントは実行時にこのファイルを参照せず、[スキルの手順](SKILL.md) に従います。
 
-## 導入手順
+導入の手順と、ホストごとの起動の書き方は、[プラグインの README](../../README.md) にあります。
 
-`investigation` プラグインに同梱されています。[プラグインの README](../../README.md) に従って導入してください。
+## 使い方
 
-## 利用方法
-
-調べたいリポジトリで次のどれかを使います。
-
-- Claude Code: `/investigation:investigate 送料無料になる条件`、または `/investigation:orchestrator-investigation 送料無料になる条件`
-- Codex: `$investigation:orchestrator-investigation 送料無料になる条件`
-- どちらでも: 「送料無料になる条件を調べて」
+調べたいリポジトリを開き、「送料無料になる条件を調べて」のように頼みます。
 
 | 依頼 | 進み方 | 受け取るもの |
 |---|---|---|
@@ -28,18 +22,8 @@
 
 ## 動作要件
 
-標準と徹底には、Node.js 22 以上が要ります。記録は `.agent/.local/` に書き、このフォルダは中身を Git の対象から外します。Node.js がなければ、引用の照合と確度なしで、会話で答えます。
+標準と徹底には、Node.js 24 以上が要ります。記録は `.agent/.local/` に書き、このフォルダは中身を Git の対象から外します。Node.js がなければ、引用の照合と確度なしで、会話で答えます。
 
-## カスタマイズ
+## 直し方
 
-- 型ごとの手順は [types/](../../references/types/)、情報源ごとの探し方は [sources/](../../references/sources/) にあります。チームの事情（よく使う設定の置き場所、画面の仕組み）を足すなら、対象のリポジトリの `AGENTS.md` や `CLAUDE.md` に書くほうが、ほかの作業でも役立ちます
-- [評価ケース](evals/README.md) に、期待する振る舞いをまとめています
-
-## ファイル構成
-
-```text
-orchestrator-investigation/
-├── SKILL.md
-├── README.md
-└── evals/        # 期待する振る舞いと、台帳スクリプトの実演
-```
+型ごとの手順は [types/](../../references/types/)、情報源ごとの探し方は [sources/](../../references/sources/) にあります。チームの事情（よく使う設定の置き場所、画面の仕組み）を足すなら、対象のリポジトリの `AGENTS.md` や `CLAUDE.md` に書くほうが、ほかの作業でも役立ちます。

@@ -7,7 +7,9 @@
   ],
   "mcpServers": [],
   "features": [],
-  "shared": [],
+  "shared": [
+    "work"
+  ],
   "dependencies": [],
   "targets": {
     "portable": {

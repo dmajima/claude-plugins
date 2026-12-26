@@ -36,4 +36,5 @@
 ## 関連ケース
 
 - [ログのある原因の調査](case-05_cause_with_observation.md)（分岐: 原因の型で、症状と観測がそろっている）
+- [Copilot CLI で動かす](../../../evals/case-04_copilot_host.md)（分岐: 動いているホストが Copilot CLI である）
 - [独立した担当を使えない](case-13_reviewer_unavailable.md)（分岐: 反証の担当を起動できない）

@@ -24,7 +24,7 @@ import { listFiles, sealed, unread } from './scan.mjs'
 import { keyword } from './secrets.mjs'
 import { placesOf } from './spans.mjs'
 import { addProgress, baseOf, ChangedError, checkStart, createLedger, createTask, homeOf, inCloud, keepOut, load, pause, RULES, save, taskIds, writeGenerated, writeNew } from './store.mjs'
-import { inEnglish, localDate, SKIP_WORDS, some, span, speaksOfHome, STATUS_NAMES } from './words.mjs'
+import { inEnglish, localDate, SKIP_WORDS, some, span, speaksOfHome, STATUS_NAMES, versionOf } from './words.mjs'
 
 const allowed = {
   start: ['topic', 'task', 'depth', 'previous', 'from', 'at', 'history'], copy: ['task', 'from', 'as', 'at', 'history'], add: ['task', 'notes'], history: ['task', 'repo', 'path', 'lines', 'find', 'at', 'commit', 'limit', 'since'], show: ['task', 'q', 'state', 'limit'], brief: ['task', 'for', 'targets', 'lens', 'q'],
@@ -201,7 +201,7 @@ function weakness(e) {
 
 // Instructions inside the target may be loaded by the host as if the user had written them.
 function about(repo) {
-  const instructions = ['CLAUDE.md', 'AGENTS.md', '.claude', '.codex', '.mcp.json', '.agent/project.md'].filter(name => { try { return locate(repo.root, name) } catch { return false } })
+  const instructions = ['CLAUDE.md', 'AGENTS.md', '.claude', '.codex', '.github/copilot-instructions.md', '.github/instructions', '.mcp.json', '.agent/project.md'].filter(name => { try { return locate(repo.root, name) } catch { return false } })
   return [repo.git ? `base ${repo.branch ?? 'detached'} ${repo.head?.slice(0, 10) ?? 'no commit yet'}` : 'base none (not a Git repository)',
     repo.shallow ? 'history cut off: only the last commits are here. When something changed, or why, cannot be told from them' : null,
     instructions.length ? `instruction files in the target: ${instructions.join(', ')}` : null,
@@ -223,8 +223,7 @@ const both = (old, next) => ({ ...next, ...(old.left && { left: [...new Set([...
 
 const operations = {
   start(args) {
-    const home = openRepository(args.root)
-    keepOut(home)
+    const home = openRepository(args.root), seen = keepOut(home)
     matches(args.depth, /^(?:standard|deep)$/, 'depth')
     const before = args.previous && load(home.root, args.previous)
     need(args.topic === undefined || args.task === undefined, 'give either --topic or --task')
@@ -242,12 +241,12 @@ const operations = {
     if (asked && existing) { permit(asked.from); checkPlace(existing, folderOf(sourceOf(asked.from).name), 'start a new task with --topic') }
     const copy = asked && take(home, asked)
     try {
-      const repo = copy?.repo ?? home, told = about(repo), folder = copy && folderOf(copy.name), id = args.task ?? createTask(home, topic, repo)
+      const repo = copy?.repo ?? home, told = about(repo), folder = copy && folderOf(copy.name), id = args.task ?? createTask(home, topic, copy && { repo, place: `${isFolder(copy.record.from) ? copy.name : copy.record.from} の複製（${versionOf({ ...repo, copy: copy.record }, repo.head)}）` })
       // The address of the pages belongs to the repository that was looked at then.
       const page = before && copy?.record.from === earlier?.from && before.ledger.pages[''], others = Object.entries(before?.ledger.copies ?? {}).filter(([name, item]) => name && !item.foreign)
       const dir = createLedger(home, id, { depth: args.depth ?? 'standard', previous: args.previous ?? null, memory: before?.memory, keys: before?.ledger.keys, joined: Boolean(args.task), title: before?.ledger.title, about: repo, pages: page ? { '': page } : {}, copies: copy ? { '': { ...copy.record, folder } } : {} })
       const root = copy ? placeCopy(dir, folder, copy) : home.root
-      print(`task ${id}`, `folder ${dir}`, `write notes to ${slashes(dir)}/workspace/notes-01.json`,
+      print(`task ${id}`, `folder ${dir}`, seen, `write notes to ${slashes(dir)}/workspace/notes-01.json`,
         `copy the shape of ${slashes(fileURLToPath(new URL('../../references/templates/', import.meta.url)))}{evidence,cause,impact}.json`,
         copy ? [`target ${slashes(root)} (a copy of ${copy.record.from}). Paths in the notes start there`, ...copy.warnings] : null, told,
         before && isForgotten(before) ? FORGOTTEN : null,
@@ -503,7 +502,7 @@ export function main({ network = false } = {}) {
 
 function run(network) {
   // An older version stops somewhere in the middle, with a message that helps nobody.
-  need(Number(process.versions.node.split('.')[0]) >= 22, `Node.js 22 or later is required. This is ${process.versions.node}`)
+  need(Number(process.versions.node.split('.')[0]) >= 24, `Node.js 24 or later is required. This is ${process.versions.node}`)
   online = network
   const names = [...new Set(Object.values(allowed).flat()), 'root'], known = Object.keys(allowed).filter(name => !network || ['start', 'copy'].includes(name))
   // Whoever misspells an option gets the right ones, and need not read the manual again.

@@ -2,7 +2,10 @@
 import { randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
+import { addUpdate, checkTopic, dayIn, firstContents, zoneIn } from '../_shared/work/progress.mjs'
+import { Refusal } from '../_shared/work/report.mjs'
+import { openStore } from '../_shared/work/storage.mjs'
 import { digest, InputError, need } from './files.mjs'
 import { HIDDEN } from './mask.mjs'
 import { openMemory } from './memory.mjs'
@@ -46,15 +49,25 @@ export function enter(root, parts, create = false) {
 }
 
 // Nothing in here belongs into a commit. The folder says so itself, so neither the settings of the project nor those in .git change, and nobody has to be asked.
+// Where a rule of the project is stronger, the work goes on all the same, and the answer is what the user has to hear once.
 export function keepOut(repo) {
-  if (!repo.git) return
+  if (!repo.git) return null
   need(!repo.text('ls-files', '--', '.agent/.local/'), 'Git already tracks files under .agent/.local/. Stop and ask the user')
   const hidden = () => repo.raw('check-ignore', '--no-index', '-q', '--', '.agent/.local/work/') !== null
-  if (hidden()) return
+  if (hidden()) return null
   const file = join(enter(repo.root, WORK.slice(0, 2), true), '.gitignore')
   try { writeFileSync(file, '# Records of investigations. This folder keeps itself out of every commit. The slash keeps its files open to a search that starts inside.\n/*\n', { flag: 'wx' }) } catch (error) { if (error.code !== 'EEXIST') throw error }
-  need(hidden(), 'a rule of this repository brings .agent/.local/ back into Git. Ask the user to exclude it, for example with the line /.agent/.local/ in .gitignore')
+  return hidden() ? null : 'a rule of this repository brings .agent/.local/ back into Git, so these records show up as new files. Ask the user once whether the line /.agent/.local/ may go into .gitignore. The work goes on either way'
 }
+
+// Numbers, dates, the progress file and its lock are the ones that all plugins share. A refusal of theirs begins with a code that _shared/work/guide.md explains.
+// The command work.mjs beside them is not used: it wants a commit and a branch, and an investigation may begin in a folder without Git, in a new repository and on no branch.
+// It may quote what stands in the repository, so signs that hide a text are written out.
+const written = text => text.slice(0, 600).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, c => `<U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`)
+const shared = work => { try { return work() } catch (error) { if (error instanceof Refusal) throw new InputError(`${error.reason}: ${written(error.message)}`); throw error } }
+const OWNER = 'investigation'
+// One line that holds no link: whoever resumes the task takes every link in the progress file for a result.
+const plain = text => text.replace(/[\x00-\x1f\u2028\u2029]+/g, ' ').replaceAll('](', '] (').trim()
 
 function taskFolder(root, id) {
   need(TASK.test(id ?? '') && !id.endsWith('.'), 'invalid task ID')
@@ -70,32 +83,33 @@ export function taskIds(root) {
 
 // A copy takes a while. Find what is wrong with the rest of the request before it is taken.
 export function checkStart(root, id, topic) {
-  need(id || (TASK.test(`20260101_01_${topic}`) && !topic.endsWith('.')), 'topic may contain letters, digits, ".", "_" and "-" only')
+  if (!id) shared(() => checkTopic(topic))
   const dir = id ? taskFolder(root, id) : null
   need(!dir || !lstatSync(join(dir, FILE), { throwIfNoEntry: false }), 'this task already has a ledger')
   return dir
 }
 
-// Same numbering and progress heading as the other plugins, so either can resume the task. `about` is the repository in question, which may be a copy.
-export function createTask(repo, topic, about = repo, now = new Date()) {
-  const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('')
-  const base = enter(repo.root, WORK, true)
-  for (let n = 1; n <= 99; n++) {
-    const prefix = `${date}_${String(n).padStart(2, '0')}_`
-    if (readdirSync(base).some(name => name.startsWith(prefix))) continue
-    const reservation = join(base, prefix + '.lock')
-    try { mkdirSync(reservation) } catch (error) { if (error.code === 'EEXIST') continue; throw error }
-    try {
-      if (readdirSync(base).some(name => name.startsWith(prefix) && name !== prefix + '.lock')) continue
-      const dir = join(base, prefix + topic)
-      mkdirSync(dir)
-      writeFileSync(join(dir, 'progress.md'), `# 作業進捗\n\n- 目的・完了条件　調査（${topic}）の報告書を作る\n` +
-        `- 対象ブランチ／基準コミット　${about.branch ?? 'なし'} / ${about.head ?? 'なし'}\n- 状態　進行中\n- 完了　なし\n- 未完了　調査と報告\n` +
-        `- 決定・制約　調査対象は変更しない\n- 成果物　なし\n- 次の作業　台帳（investigation.json）に問いを登録する\n- 更新日時　${now.toISOString()}\n`, { flag: 'wx' })
-      return prefix + topic
-    } finally { rmdirSync(reservation) }
-  }
-  need(false, 'no free task number for today')
+// The same numbers, dates and progress file as the other plugins, so either can resume the task. `copied` is the copy that is looked at instead of this folder, and in words where it came from.
+// The branch and the commit are those of this folder, because the task is resumed here. Only a folder that has none of its own names those of the copy.
+export function createTask(repo, topic, copied = null, now = new Date()) {
+  enter(repo.root, WORK, true)
+  return shared(() => {
+    const files = openStore(repo.root), work = WORK.join('/'), day = dayIn(zoneIn(files.read('.agent/project.md')), now), name = checkTopic(topic), { branch, head } = (repo.branch && repo.head) || !copied ? repo : copied.repo
+    const goal = plain(`調査（${name}）の報告書を作る${copied ? `。対象は ${copied.place}` : ''}`)
+    const { updated } = addUpdate(firstContents({ goal, branch: branch ?? 'なし', head: head ?? 'なし', now }), { status: '進行中', done: '作業フォルダを作った', decision: '調査の対象は変更しない', next: '台帳（investigation.json）に問いを登録する', now })
+    for (let n = 1; n <= 99; n++) {
+      const target = `${day}_${String(n).padStart(2, '0')}`, task = `${target}_${name}`, reservation = `${target}_.lock`, taken = () => files.list(work).filter(entry => entry.startsWith(target + '_'))
+      if (taken().length) continue
+      const made = files.exclusive(`${work}/${reservation}`, { owner: OWNER, target, clock: () => new Date() }, () => {
+        if (taken().some(entry => entry !== reservation)) return null
+        files.folder(`${work}/${task}`)
+        files.create(`${work}/${task}/progress.md`, updated)
+        return { task }
+      }, () => null)
+      if (made) return made.task
+    }
+    need(false, `no free task number for ${day}`)
+  })
 }
 
 // A command that was stopped leaves its lock behind. Whether its process is still there can only be told on the same machine.
@@ -263,16 +277,18 @@ export function writeNew(dir, name, text) {
 }
 
 export function addProgress(dir, { status, done, next, artifact }, now = new Date()) {
-  const file = join(dir, 'progress.md')
-  const info = lstatSync(file, { throwIfNoEntry: false })
-  if (!info) return false
-  need(info.isFile() && info.nlink === 1, 'unexpected link: progress.md')
-  const plain = text => text.replace(/[\x00-\x1f\u2028\u2029]+/g, ' ').replaceAll('](', '] (').trim()
-  locked(dir, 'progress.md', () => {
-    const text = readFileSync(file, 'utf8')
-    const eol = text.includes('\r\n') ? '\r\n' : '\n'
-    replace(file, text + ['', '## 更新', '- 状態　' + status, '- 完了　' + plain(done), '- 次の作業　' + plain(next),
-      '- 更新日時　' + now.toISOString(), `- 成果物　[成果](${artifact})`, ''].join(eol))
+  return shared(() => {
+    const files = openStore(resolve(dir, '../../../..')), target = basename(dir), file = [...WORK, target, 'progress.md'].join('/'), lock = file + '.lock'
+    if (!files.stat(file)) return false
+    for (let attempt = 0; ; attempt++) {
+      // Whoever updates the task with work.mjs holds the same lock, and only for a moment.
+      const saved = files.exclusive(lock, { owner: OWNER, target, clock: () => new Date() }, () => {
+        const old = files.read(file)
+        return files.replace(file, digest(old), addUpdate(old.toString('utf8'), { status, done: plain(done), next: plain(next), now, artifact }).updated) && {}
+      }, () => null)
+      if (saved) return true
+      if (attempt >= 50) throw new Refusal('PROGRESS_LOCKED', files.blocker(lock, new Date()).text)
+      pause(100)
+    }
   })
-  return true
 }

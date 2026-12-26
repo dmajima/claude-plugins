@@ -1,6 +1,7 @@
 ---
 name: orchestrator-investigation
 description: 「原因は？」「調べて直して」「何に効く？」「どこで決まる？」「変更箇所を全部」「もう使われていない？」「いつ、なぜ変わった？」「仕様と合う？」「ログを分析して」「どちらがよい？」等と聞かれたら、自分で調べる前に必ず起動する。コードやログ、公式資料を調べ、引用と確度で答える。Use when asked to investigate, explain, diagnose or compare. SKIP when only fixing (orchestrator-coding), reviewing (pr-review) or rechecking (recheck-findings).
+compatibility: 標準と徹底の調査に、Node.js 24 以上が要る。Git で管理されたリポジトリと、サーバーのリポジトリの複製には、Git 2.30 以上も要る。無ければ、台帳を使わずに調べて会話で答える。
 ---
 
 # 調査の受付と進行
@@ -37,7 +38,7 @@ description: 「原因は？」「調べて直して」「何に効く？」「�
 
 - 調べる対象がある。リポジトリ、そのアドレス、フォルダ、渡された資料のいずれか。技術の比較だけなら、なくてもよい
 - 対象が手元になければ（アドレスだけを渡された、クラウドでリポジトリを選ばずに始めた）、[手元にないリポジトリ](../../references/sources/remote.md) に従って複製する。利用者が先に複製しておく必要はない
-- 標準と徹底では、Node.js 22 以上を使い、記録を `.agent/.local/` に書く。このフォルダは中身を Git の対象から外すので、始めるのに許可は要らない。使えなければ [標準・徹底の進め方](../../references/workflow.md) の 4 章に従い、台帳なしで調べて会話で答える
+- 標準と徹底では、Node.js 24 以上を使い、記録を `.agent/.local/` に書く。このフォルダは中身を Git の対象から外すので、始めるのに許可は要らない。使えなければ [標準・徹底の進め方](../../references/workflow.md) の 4 章に従い、台帳なしで調べて会話で答える
 
 ## 実行モード判定
 
@@ -111,9 +112,9 @@ description: 「原因は？」「調べて直して」「何に効く？」「�
 
 - [標準・徹底の進め方](../../references/workflow.md)
 - [台帳の書き方](../../references/ledger.md)
-- 問いの型の手順（`../../references/types/` の explain、cause、impact、compare のうち当たるもの）
+- 問いの型の手順（[explain](../../references/types/explain.md)、[cause](../../references/types/cause.md)、[impact](../../references/types/impact.md)、[compare](../../references/types/compare.md) のうち当たるもの）
 - 近い記入例（`../../references/templates/` の evidence、cause、impact のどれか。compare の例は型の手順にある）
-- 動いているホストの操作（[Claude Code](../../references/host.md) か [Codex](../../references/host.md)）
+- 動いているホストでの操作（[ホスト別の補足](../../references/host.md)）
 
 台帳を作り、確認項目を先に決め、集め、反証を受け、報告する。
 
@@ -140,12 +141,14 @@ description: 「原因は？」「調べて直して」「何に効く？」「�
 | 用途 | ファイル |
 |---|---|
 | 標準・徹底の進め方 | [workflow.md](../../references/workflow.md) |
-| 型ごとの手順 | [types/](../../references/types/CLAUDE.md) |
-| 情報源ごとの探し方 | [sources/](../../references/sources/CLAUDE.md) |
-| 台帳の書き方 | [ledger.md](../../references/ledger.md) |
+| 型ごとの手順 | [一覧](../../references/types/CLAUDE.md) |
+| 情報源ごとの探し方（[一覧](../../references/sources/CLAUDE.md)） | [コードと設定](../../references/sources/code.md)、[変更履歴](../../references/sources/history.md)、[画面](../../references/sources/screen.md)、[ログとデータ](../../references/sources/logs-and-data.md)、[Web](../../references/sources/web.md)、[実行](../../references/sources/running.md)、[人とチケット](../../references/sources/people-and-tickets.md)、[手元にないリポジトリ](../../references/sources/remote.md) |
+| 台帳の書き方 | [ledger.md](../../references/ledger.md)、[記入例](../../references/templates/CLAUDE.md) |
 | 根拠と確度の規則 | [confidence.md](../../references/confidence.md) |
-| 担当の使い分け | [roles.md](../../references/roles.md) |
+| 担当の使い分け | [roles.md](../../references/roles.md)。役割の定義は [claim-refuter](../../agents/claim-refuter.md)、[rival-analyst](../../agents/rival-analyst.md)、[source-researcher](../../agents/source-researcher.md) |
 | 報告の書き方 | [report.md](../../references/report.md) |
+| 記録したあとの変化の読み方 | [recheck.md](../../references/recheck.md) |
 | 再開、チケット、他プラグイン | [handoff.md](../../references/handoff.md) |
-| ホストごとの操作 | [hosts/](../../references/hosts/CLAUDE.md) |
+| 作業 ID と `progress.md` | [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) |
+| ホストごとの操作 | [ホスト別の補足](../../references/host.md) |
 | 安全の規則 | [safety.md](../../references/safety.md) |

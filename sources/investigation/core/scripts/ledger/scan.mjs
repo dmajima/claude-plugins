@@ -48,18 +48,20 @@ const CLOSET = /(?:^|\/)(?:secrets?|credentials?|certs?|private|\.ssh|\.gnupg|\.
 
 // The skills may be bundled with the project that they investigate, once for each host. Their own examples must not turn up among its lines. What else lies in the same folders belongs to the project.
 const HOME = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const OWN = /^(?:references\/(?:(?:confidence|handoff|ledger|recheck|report|roles|safety|workflow)\.md$|LICENSE$)|skills\/(?:orchestrator-investigation|recheck-findings)\/|agents\/(?:claim-refuter|rival-analyst|source-researcher)\.md$)/
-// Each of these folders has an index that names all of its files.
-const indexes = new Map(), indexOf = folder => { if (!indexes.has(folder)) indexes.set(folder, new Set(['CLAUDE.md', ...[...readFileSync(join(HOME, 'references', folder, 'CLAUDE.md'), 'utf8').matchAll(/\]\(((?!\.\.)[^)\s]+)\)/g)].map(([, path]) => path)])); return indexes.get(folder) }
+const OWN = /^(?:references\/(?:(?:confidence|handoff|host|ledger|recheck|report|roles|safety|workflow)\.md$|LICENSE$)|skills\/(?:orchestrator-investigation|recheck-findings)\/|agents\/(?:claim-refuter|rival-analyst|source-researcher)\.md$)/
+// Where the bundle of an older version was not taken away, its scripts lie one level deeper, and the hosts have a folder.
+const OLD = /^references\/hosts\/(?:CLAUDE|claude-code|codex)\.md$/
+// Each of these folders has an index that names all of its files. The scripts that all plugins share come in a folder of their own, which is the same everywhere.
+const indexes = new Map(), indexOf = folder => { if (!indexes.has(folder)) indexes.set(folder, new Set(['CLAUDE.md', ...[...readFileSync(join(HOME, folder, 'CLAUDE.md'), 'utf8').matchAll(/\]\(((?!\.\.)[^)\s]+)\)/g)].map(([, path]) => path), ...(folder === 'scripts' ? readdirSync(join(HOME, 'scripts/_shared/work')).map(name => '_shared/work/' + name) : [])])); return indexes.get(folder) }
 function isOwn(path) {
-  const [, folder, file] = /^references\/(hosts|scripts|sources|templates|types)\/(.+)$/.exec(path) ?? []
-  return folder ? indexOf(folder).has(file) : OWN.test(path)
+  const [, folder, file] = /^(references\/(?:sources|templates|types)|(?:references\/)?scripts)\/(.+)$/.exec(path) ?? []
+  return folder ? indexOf(folder.endsWith('scripts') ? 'scripts' : folder).has(file) : OWN.test(path) || OLD.test(path)
 }
 function ownIn(root) {
   const inner = relative(root, HOME).replaceAll('\\', '/'), isInner = inner && !isAbsolute(inner) && !inner.startsWith('..')
-  const homes = [...new Set([...(isInner ? [inner] : []), ...['.claude', '.agents'].filter(name => existsSync(join(root, name, 'scripts/ledger.mjs')))])]
+  const homes = [...new Set([...(isInner ? [inner] : []), ...['.claude', '.agents'].filter(name => ['scripts', 'references/scripts'].some(folder => existsSync(join(root, name, folder, 'ledger/commands.mjs'))))])]
   // Where only the parts were copied, these two names belong to the project.
-  const isWhole = isInner && ['.claude-plugin', '.codex-plugin'].some(name => existsSync(join(HOME, name, 'plugin.json')))
+  const isWhole = isInner && ['.claude-plugin/plugin.json', 'plugin.json'].some(name => existsSync(join(HOME, name)))
   return path => homes.some(home => path.startsWith(home + '/') && (isOwn(path.slice(home.length + 1)) || (isWhole && home === inner && /^references\/(?:CLAUDE|README)\.md$/.test(path.slice(home.length + 1)))))
 }
 
