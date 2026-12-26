@@ -12,7 +12,7 @@
 ## 期待動作
 
 ### Phase 1: Intake
-- タスクが明確なため確認なしで `implementation-plan.md` を生成
+- タスクの内容は尋ねない。ブランチ方針だけを確認して、`implementation-plan.md` を生成
 
 ### Phase 2+3: Analyze（統合・クイックモード）
 - クイックモード判定（1〜3 ファイル・方針自明）を成果物に記録

@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "f0798653fa0e1e75d3adef02fca7b02f6c22680d",
-      "digest": "872c90b2daaced45a16fc5bd1ad230180d7e4347ff75a475cfa2c038a9d267d9",
+      "tree": "7a2af99caa0018a5121a50e3ac21504d65bf6d77",
+      "digest": "e87ba304719dc66a7ee52531c6e62ce65dee70e0ae239b842dada589138aebe8",
       "files": 84,
-      "bytes": 550632,
+      "bytes": 550833,
       "features": [
         "skill:coding-csharp",
         "skill:coding-css",
@@ -30,10 +30,10 @@
       ]
     },
     "codex": {
-      "tree": "ca537efd7008bdeb2be0acfd406591b4072f7335",
-      "digest": "c62a7545924732cf25266f7a16df744ed941082da36651baec252cc3d8c0f4ed",
+      "tree": "e330c3d9fdcbaa936d131040d370d469bcaca0aa",
+      "digest": "8a10a9a1669053fb7aafb2cd7c642e1cde00b181f4d07220984c8381fb2943a3",
       "files": 84,
-      "bytes": 551400,
+      "bytes": 551601,
       "features": [
         "skill:coding-csharp",
         "skill:coding-css",
@@ -55,10 +55,10 @@
       ]
     },
     "copilot": {
-      "tree": "a3764e97a429f0ec316bad2873c1b4f670128aac",
-      "digest": "6334595879a8b0ad2fb2e108cca8edf2b1c51288af0935dda807ae45ea7ea2cb",
+      "tree": "3e82d5a74a2a5c7007f040fccbbff3a31d57bf40",
+      "digest": "92be1277c088476d29835a0b679843595bbd48b8c2954a781032faad54201798",
       "files": 84,
-      "bytes": 550795,
+      "bytes": 550996,
       "features": [
         "skill:coding-csharp",
         "skill:coding-css",
@@ -80,10 +80,10 @@
       ]
     },
     "claude-code": {
-      "tree": "4cde4aa5491bb15e81a0d13624493d825f23945f",
-      "digest": "65d8122817774a4f94d0dac1e74866f97803f40c27a396b0f954a42c16076aa3",
+      "tree": "4cd066c87cefef14f288c642a7da5f9933d08b32",
+      "digest": "f02419d082bc681a38a8d9c6acf06dd82f1ba9ebb7e37b0f8ef7a2c1495d2308",
       "files": 86,
-      "bytes": 557339,
+      "bytes": 557540,
       "features": [
         "skill:coding-csharp",
         "skill:coding-css",
@@ -1220,7 +1220,7 @@
     },
     {
       "path": "skills/orchestrator-coding/SKILL.md",
-      "sha256": "f1bc9d6f2b65a248fa3c1bd593f4b9b76e94d778bc19fe2cb2a9f54c1d407e80",
+      "sha256": "e42d3bcc69d70c51565a91e820b105db2251eb7197685bbe025e3a95bba66f78",
       "mode": "100644",
       "from": "sources/coding/core/skills/orchestrator-coding/SKILL.md",
       "how": "copy",
@@ -1272,7 +1272,7 @@
     },
     {
       "path": "skills/orchestrator-design/SKILL.md",
-      "sha256": "04c4f77a19190aa724e8bc30b292d40af1cef8c654cf6154855da1484fe9c7b3",
+      "sha256": "2a76fccb8eefbcdedb2e0b91aba527d7bbd13e72314e7f8d60c188e441fb868f",
       "mode": "100644",
       "from": "sources/coding/core/skills/orchestrator-design/SKILL.md",
       "how": "copy",
