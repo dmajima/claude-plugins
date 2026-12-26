@@ -72,7 +72,7 @@ account_home() {
   [[ -n $home && $home == *[!/]* && -d $home ]]
 }
 
-# 目印の有無だけを見る。中身は読まない。見えないディレクトリがあれば、無いとは言わない。
+# 目印の有無だけを見る。中身は読まない。見えないディレクトリや、たどれないリンクがあれば、無いとは言わない。
 found= unreadable=
 probe() {
   local directory=$1 rest=$2 path
@@ -91,7 +91,7 @@ probe() {
   fi
   for path in "$directory"/$step; do
     if [[ $rest == */* ]]; then
-      [[ -d $path ]] && probe "$path" "${rest#*/}"
+      if [[ -d $path ]]; then probe "$path" "${rest#*/}"; elif [[ -L $path ]]; then unreadable=1; fi
     elif [[ -e $path || -L $path ]]; then
       found=1
     fi
@@ -99,85 +99,78 @@ probe() {
   done
 }
 
+# 許す場所は 1 つのプラグインの領域だけ。プラグインの名前には * を使えない。書式は launch.ps1 と同じにする。
+check_marker() {
+  [[ $1 == *[!A-Za-z0-9._/*-]* || /$1/ == *//* || /$1/ == */./* || /$1/ == */../* ]] && finish MARKER_INVALID
+  local rest=${1#.*/.local/plugins/}
+  local plugin=${rest%%/*}
+  case $1 in
+    .agent/.local/plugins/[a-z0-9]*/* | .claude/.local/plugins/[a-z0-9]*/*) [[ $plugin != *'*'* ]] && return ;;
+  esac
+  finish MARKER_INVALID
+}
+
+for marker in "$@"; do check_marker "$marker"; done
 if (( $# )); then
-  if account_home; then
-    set +f
-    shopt -u globskipdots nullglob failglob 2>/dev/null
-    for marker in "$@"; do
-      case $marker in
-        .agent/.local/plugins/[a-z0-9]*/* | .claude/.local/plugins/[a-z0-9]*/*) ;;
-        *) finish MARKER_INVALID ;;
-      esac
-      if [[ $marker == *[!A-Za-z0-9._/*-]* || /$marker/ == */../* || /$marker/ == */./* || $marker == *//* ]]; then
-        finish MARKER_INVALID
-      fi
-      probe "$home" "$marker"
-      [[ -n $found ]] && break
-    done
-    set -f
-    if [[ -z $found ]]; then
-      [[ -n $unreadable && $kind == guard ]] && finish MARKER_UNREADABLE
-      [[ -n $unreadable ]] || exit 0
-    fi
-  else
-    [[ $kind == guard ]] && finish HOME_UNKNOWN
+  account_home || finish HOME_UNKNOWN
+  set +f
+  shopt -u globskipdots nullglob failglob 2>/dev/null
+  for marker in "$@"; do
+    probe "$home" "$marker"
+    [[ -n $found ]] && break
+  done
+  set -f
+  if [[ -z $found ]]; then
+    [[ -n $unreadable ]] && finish MARKER_UNREADABLE
+    exit 0
   fi
 fi
 
 # --- PATH --------------------------------------------------------------------------------------------------
 
-# MSYS は、同じ場所を別の綴りでも見せる（/tmp と /c/Users/…/Temp など）。マウントの表で Windows の綴りにそろえる。
-points=() devices=()
-if [[ -n $windows ]]; then
-  while read -r device point _; do
-    point=${point//\\040/ } device=${device//\\040/ }
-    point=${point%/} device=${device%/}
-    points+=("${point,,}") devices+=("${device,,}")
-  done < /proc/mounts
-fi
-spell() {
-  spelled=${1%/}
-  [[ -n $windows ]] || return 0
-  spelled=${spelled,,}
-  local i best=
-  for i in "${!points[@]}"; do
-    if [[ $spelled/ == "${points[i]}/"* && ( -z $best || ${#points[i]} -gt ${#points[best]} ) ]]; then best=$i; fi
-  done
-  [[ -z $best ]] || spelled=${devices[best]}${spelled#"${points[best]}"}
-}
-
 # 開いたリポジトリの範囲。作業ディレクトリ、ホストが渡すプロジェクト、そこから上の Git のルート。Git は呼ばない。
 # .git がファイル（サブモジュールと追加の作業ツリー）なら、外側のリポジトリも同じ範囲とみなして、さらに上へたどる。
 ranges=()
 add_range() {
-  cd -P -- "$1" 2>/dev/null || return
-  local directory=$PWD
-  spell "$directory"
-  ranges+=("$spelled")
+  cd -P -- "$1" 2>/dev/null || return 1
+  local directory=$PWD git
+  ranges+=("$directory")
   while :; do
-    if [[ -e $directory/.git || -L $directory/.git ]]; then
-      spell "$directory"
-      ranges+=("$spelled")
-      [[ -d $directory/.git && ! -L $directory/.git ]] && break
+    # ルートで //.git にしない。Windows では、.git という名前のサーバーを探しに行く。
+    git=${directory%/}/.git
+    if [[ -e $git || -L $git ]]; then
+      ranges+=("$directory")
+      [[ -d $git && ! -L $git ]] && break
     fi
     [[ $directory == / || $directory != */* ]] && break
     directory=${directory%/*}
     directory=${directory:-/}
   done
+  return 0
 }
-[[ -z $origin ]] || add_range "$origin"
+# 作業ディレクトリが分からなければ、偽の実行ファイルを見分けられない。
+[[ -n $origin ]] && add_range "$origin" || finish DIRECTORY_UNKNOWN
 for project in "${CLAUDE_PROJECT_DIR-}" "${COPILOT_PROJECT_DIR-}" "${CODEX_PROJECT_DIR-}"; do
   # UNC の場所は、開くだけで認証の情報が相手へ渡り得るので、触らない。
   [[ -z $project || $project == //* || $project == \\\\* ]] || add_range "$project"
 done
 
+# 範囲の中か。綴りでなく実体（装置と番号）で比べるので、大小文字、短い名前、マウントの別名、ロケールの違いに左右されない。
+# 範囲でないと分かった場所は覚えておく。実際のパスに // は現れないので、区切りに使う。
+outside=//
 inside_ranges() {
-  local range
-  spell "$1"
-  for range in "${ranges[@]}"; do
-    [[ $spelled/ == "$range/"* ]] && return 0
+  local directory=$1 range
+  while :; do
+    if [[ $outside != *"//$directory//"* ]]; then
+      for range in "${ranges[@]}"; do
+        [[ $directory -ef $range ]] && return 0
+      done
+      outside+=$directory//
+    fi
+    [[ $directory == / || $directory != */* ]] && return 1
+    directory=${directory%/*}
+    directory=${directory:-/}
   done
-  return 1
 }
 
 node= clean=
@@ -225,6 +218,5 @@ export NoDefaultCurrentDirectoryInExePath=1
 "$node" "$entry" "$kind" "$feature"
 code=$?
 [[ $code == 0 ]] && exit 0
-if [[ $kind == guard && $code != 2 ]]; then finish "ENTRY_FAILED $code"; fi
-[[ $kind == guard ]] && exit 2
-exit 0
+[[ $kind == guard && $code == 2 ]] && exit 2
+finish "ENTRY_FAILED $code"

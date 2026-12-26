@@ -76,48 +76,50 @@ try {
   if (-not ($open -or $kind -ceq 'guard')) { Stop-Launch 'KIND_UNKNOWN' }
 
   if ($markers.Count) {
+    foreach ($marker in $markers) {
+      if ($marker -cnotmatch '^\.(agent|claude)/\.local/plugins/[a-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._/*-]+$' -or
+          "/$marker/" -match '/\.{1,2}/|//') { Stop-Launch 'MARKER_INVALID' }
+    }
     # The known folder comes from the account, not from HOME or USERPROFILE.
     $userHome = [Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
-    if (-not $userHome -or -not [IO.Directory]::Exists($userHome)) {
-      if ($kind -ceq 'guard') { Stop-Launch 'HOME_UNKNOWN' }
-    } else {
-      $found = $false
-      $unreadable = $false
-      foreach ($marker in $markers) {
-        if ($marker -cnotmatch '^\.(agent|claude)/\.local/plugins/[a-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._/*-]+$' -or
-            "/$marker/" -match '/\.{1,2}/|//') { Stop-Launch 'MARKER_INVALID' }
-        $level = @($userHome)
-        $steps = $marker.Split('/')
-        for ($i = 0; $i -lt $steps.Count -and $level.Count; $i++) {
-          $last = $i -eq $steps.Count - 1
-          $below = @()
-          foreach ($folder in $level) {
-            try { $names = @([IO.Directory]::GetFileSystemEntries($folder)) } catch { $unreadable = $true; continue }
-            foreach ($path in $names) {
-              $leaf = [IO.Path]::GetFileName($path)
-              if ($leaf -notlike $steps[$i]) { continue }
-              if ($last -or [IO.Directory]::Exists($path)) { $below += $path }
-            }
+    if (-not $userHome -or -not [IO.Directory]::Exists($userHome)) { Stop-Launch 'HOME_UNKNOWN' }
+    $found = $false
+    $unreadable = $false
+    foreach ($marker in $markers) {
+      $level = @($userHome)
+      $steps = $marker.Split('/')
+      for ($i = 0; $i -lt $steps.Count -and $level.Count; $i++) {
+        $last = $i -eq $steps.Count - 1
+        $below = @()
+        foreach ($folder in $level) {
+          try { $names = @([IO.Directory]::GetFileSystemEntries($folder)) } catch { $unreadable = $true; continue }
+          foreach ($path in $names) {
+            $leaf = [IO.Path]::GetFileName($path)
+            if ($leaf -notlike $steps[$i]) { continue }
+            if ($last -or [IO.Directory]::Exists($path)) { $below += $path }
           }
-          $level = $below
         }
-        if ($level.Count) { $found = $true; break }
+        $level = $below
       }
-      if (-not $found) {
-        if (-not $unreadable) { exit 0 }
-        if ($kind -ceq 'guard') { Stop-Launch 'MARKER_UNREADABLE' }
-      }
+      if ($level.Count) { $found = $true; break }
+    }
+    if (-not $found) {
+      if ($unreadable) { Stop-Launch 'MARKER_UNREADABLE' }
+      exit 0
     }
   }
 
   # The opened repository: the working directory, the project the host names, and the Git roots above them.
   # When .git is a file (a submodule or an extra worktree), the repository around it belongs to the same range.
+  # Without the working directory, a planted program cannot be told from a real one.
   $ranges = @()
-  $projects = @([Environment]::CurrentDirectory, $env:CLAUDE_PROJECT_DIR, $env:COPILOT_PROJECT_DIR, $env:CODEX_PROJECT_DIR)
-  foreach ($project in $projects) {
-    if (-not $project -or $project -notmatch '^[A-Za-z]:[\\/]') { continue }
-    $folder = Resolve-Physical $project
-    if (-not $folder) { continue }
+  $origin = [Environment]::CurrentDirectory
+  foreach ($project in @($origin, $env:CLAUDE_PROJECT_DIR, $env:COPILOT_PROJECT_DIR, $env:CODEX_PROJECT_DIR)) {
+    $folder = if ($project -match '^[A-Za-z]:[\\/]') { Resolve-Physical $project }
+    if (-not $folder) {
+      if ([object]::ReferenceEquals($project, $origin)) { Stop-Launch 'DIRECTORY_UNKNOWN' }
+      continue
+    }
     $folder = Expand-ShortName $folder
     $ranges += $folder
     while ($folder) {
@@ -170,6 +172,6 @@ try {
 } catch {
   Stop-Launch 'LAUNCHER_FAILED'
 }
-if ($kind -cne 'guard' -or $code -eq 0) { exit 0 }
-if ($code -eq 2) { exit 2 }
+if ($code -eq 0) { exit 0 }
+if ($kind -ceq 'guard' -and $code -eq 2) { exit 2 }
 Stop-Launch "ENTRY_FAILED $code"
