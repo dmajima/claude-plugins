@@ -21,7 +21,7 @@ argument-hint: "[設計対象の説明] [--non-interactive]"
 |------------|----------|
 | すべて（設計対象の説明 + 任意フラグ） | `coding:orchestrator-design` |
 
-このコマンドは薄いラッパーであり、フェーズ制御・言語検出・設計の実処理はすべて `coding:orchestrator-design` スキルと、そこから参照される SSOT（design-principles.md）・言語スキル（`coding-{lang}`）が行う。実装まで求める場合は `/coding` を使う。
+このコマンドは薄いラッパーであり、フェーズ制御・言語検出・設計の実処理はすべて `coding:orchestrator-design` スキルと、そこから参照される SSOT（design-principles.md）・言語スキル（`coding-{lang}`）が行う。実装まで求める場合は `/coding:coding` を使う。
 
 ## 引数が空の場合
 
@@ -36,6 +36,6 @@ argument-hint: "[設計対象の説明] [--non-interactive]"
 
 - design-report.md の要約（設計要点・代替案の採否・実装への引き継ぎ）
 - **成果物一式が置かれたセッション作業領域の絶対パス**（`.agent/.local/work/<作業 ID>/`。設計判断の根拠を後から追跡できる）
-- 実装に進む場合の次のアクション（`/coding` に設計成果物のパスを渡す。実装はユーザの明示指示があるまで開始しない）
+- 実装に進む場合の次のアクション（`/coding:coding` に設計成果物のパスを渡す。実装はユーザの明示指示があるまで開始しない）
 
 `git commit` 以降の操作はこのコマンドからは実行しない。

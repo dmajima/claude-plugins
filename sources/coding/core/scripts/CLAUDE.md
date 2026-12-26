@@ -13,4 +13,7 @@
 
 ## 利用ルール
 
-対象リポジトリと正本を照合し、案件資料を変更しない。 [プラグインの共通原則](../references/CLAUDE.md) を確認する。`_shared/` は生成した配布物の中だけにある。正本は `sources/_shared/` にある。
+- `conventions/read.mjs` は読み取り専用。対象リポジトリと正本を照合し、案件資料を変更しない。
+- `_shared/work/work.mjs` は、このプラグインの手順では、対象リポジトリの `.agent/.local/work/` の中と、利用者が認めたときの `.gitignore` の 1 行だけに書く。
+- `_shared/` は生成した配布物の中だけにある。正本は `sources/_shared/` にある。
+- [プラグインの共通原則](../references/CLAUDE.md) を確認する。

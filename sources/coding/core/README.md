@@ -88,7 +88,8 @@
 - 実装では、対象リポジトリのソースを直接変更します。コミット・push・PR の作成は、頼まれるまで行いません。
 - 計画・設計・レビューの記録と進捗は、対象リポジトリの `.agent/.local/work/<作業 ID>/` に残ります。Git の管理の外に置くものなので、除外の設定に入っていなければ、`.gitignore` に `/.agent/.local/` の行を足すかを確かめます。断っても続けられます。
 - 同じ作業ツリーを別のホストで開くと、`.agent/.local/` の内容は、そのホストのモデルにも読まれます。
-- 実装と設計は、コミットのある Git のリポジトリで使います。Git の外、コミットの無いリポジトリ、ブランチの上にいないとき（detached HEAD）は、作業 ID を採番できないので、理由を伝えて止まります。
+- 実装と設計は、Git のリポジトリで使います。Git の外では作業 ID を採番できないので、理由を伝えて止まります。コミットの無いリポジトリと、ブランチの上にいないとき（detached HEAD）は、最初のコミットか、ブランチの作成をお願いします。
+- 実装と設計には、Node.js 24 以上も要ります。無いか、ホストが `node` の実行を許可していないと、始める前に止まります。[Node.js](https://nodejs.org/) を入れるか、実行を許可してから、もう一度頼んでください。
 - 規約の確認（`project-conventions`）には、対象の `.agent/project.md` と `.agent/references/README.md` が要ります。`.agent/references/conventions/` のプロジェクト規約と、同梱の言語規約を読みます。対象のルートを指定すれば、Git の外でも使えます。
 - 実装の後のレビューと、大規模・高リスクの設計のレビューは、作った担当とは別の担当が行います。別の担当を用意できないときは、自己点検で代えず、レビューを未実施として記録し、その工程で保留します。
 - 対応していない言語では、言語スキルが無いことを伝えます。推測した規約では進めません。
@@ -100,7 +101,7 @@
 
 ## 直し方
 
-正本は、[配布元のリポジトリ](https://github.com/dmajima/claude-plugins) の `sources/coding/core/` にあります。下のパスは、その中の場所です。直したら、配布物を作り直します。
+正本は、[配布元のリポジトリ](https://github.com/dmajima/claude-plugins) の `sources/coding/core/` と、配布先ごとに違う分の `client-adapters/<対象>/coding/` にあります。下のパスは、断りが無ければ `sources/coding/core/` の中の場所です。直したら、配布物を作り直します。
 
 ### 知識の置き場所
 
@@ -124,6 +125,8 @@
 | 設計観点・リスク分類の変更 | `references/design-principles.md` を編集 |
 | 規約優先順位の変更 | `references/conventions-resolution.md` を編集 |
 | レビュー観点の調整 | `agents/impl-reviewer.md` / `agents/test-engineer.md` を編集 |
+| 導入手順・制限、質問の出し方や担当の頼み方の補足 | `client-adapters/<対象>/coding/` の `readme.md`・`host.md` を編集 |
+| Claude Code のコマンドと、担当に許す道具・モデル | `client-adapters/claude-code/coding/` の `commands/`・`agents/` を編集 |
 
 ### ファイル構成
 
@@ -150,7 +153,7 @@ coding/
 │   ├── skill-index.md                # 検出マーカー → 言語スキル対応表
 │   ├── language-skill-template.md    # 言語スキル追加ガイド
 │   ├── work.md                       # 進捗の記録と引き継ぎ
-│   ├── host.md                       # ホストごとの補足（配布先ごとに内容が違う）
+│   ├── host.md                       # ホストごとの補足（正本は client-adapters/<対象>/coding/host.md）
 │   ├── frameworks/                   # 言語横断 FW（node / react / vue / frontend-tooling / orm）
 │   └── template/                     # 成果物テンプレート 7 種
 └── scripts/

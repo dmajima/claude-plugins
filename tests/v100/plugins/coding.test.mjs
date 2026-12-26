@@ -94,6 +94,20 @@ describe('coding 規約の読み取り', { concurrency: 4 }, () => {
     await refused(/utf-8/i, ask('php'))
   })
 
+  test('大文字と小文字の違う名前の索引、空の規約、NUL を含む規約を断る', async t => {
+    const { root, passed, refused, ask } = place(t, { '.agent/PROJECT.md': index[project], [references]: index[references] })
+    // 区別しない場所では別名として、区別する場所では無いものとして断る。
+    await refused(has(root, project) ? /Link or path alias/ : /Missing document/, ask('sql'))
+    remove(root, '.agent/PROJECT.md')
+    write(root, project, index[project])
+    for (const text of ['', ' \n', '原則は\0 4スペース\n']) {
+      write(root, `${rules}/common.md`, text)
+      await refused(/Invalid document/, ask('sql'))
+    }
+    write(root, `${rules}/common.md`, '原則は4スペース\n')
+    assert.equal((await passed(ask('sql'))).documents.length, 3)
+  })
+
   test('リンクを通る規約と、リンクで示したルートを断る', async t => {
     const { area, root, refused, ask } = place(t, { ...index, [`${rules}/common.md`]: '原則は4スペース\n' })
     write(area, 'other/csharp.md', 'OUTSIDE\n')
@@ -180,12 +194,37 @@ describe('coding 作業フォルダの手順', { concurrency: 4 }, () => {
     const { ok, task, folder, sha } = await call(...start, '--gitignore', 'skip', ...apply)
     assert.equal(ok, true)
     write(root, `${folder}/implementation-plan.md`, '# 実装計画\n')
-    const update = ['--done', '計画を作った。決定: 今のブランチで進める', '--next', '影響範囲を調べる', '--artifact', 'implementation-plan.md']
+    const update = ['--done', '計画を作った', '--decision', '今のブランチで進める', '--next', '影響範囲を調べる', '--artifact', 'implementation-plan.md']
     assert.equal((await call('update', '--task', task, '--sha', sha, '--status', '保留', ...update, ...apply)).ok, true)
     const { contents, status, artifacts, gitignoreAnswer } = await call('resume', '--task', task)
     assert.deepEqual([status, artifacts, gitignoreAnswer], ['保留', ['implementation-plan.md'], 'skip'])
-    for (const text of ['一覧を並べ替えられる', '計画を作った', '今のブランチで進める', '影響範囲を調べる']) assert.ok(contents.includes(text), text)
+    for (const text of ['一覧を並べ替えられる', '- 完了　計画を作った\n', '- 決定・制約　今のブランチで進める\n', '- 次の作業　影響範囲を調べる\n']) assert.ok(contents.includes(text), text)
     assert.equal(readText(root, '.gitignore'), 'dist/\n')
+  })
+
+  test('下の階層のプロジェクトでは、Git のルートを渡して採番する。下の階層に残った作業は再開できない', async t => {
+    const { root, call } = repository(t), nested = 'packages/web', old = '20261213_01_前の作業'
+    write(root, `${nested}/.agent/.local/work/${old}/progress.md`, `# 前の作業\n\n- 対象ブランチ／基準コミット　main / ${git(root, 'rev-parse', 'HEAD')}\n- 状態　進行中\n`)
+    const before = snapshot(at(root, nested))
+    const below = (await launch(process.execPath, [work, ...start, '--root', at(root, nested)])).stdout
+    assert.deepEqual([JSON.parse(below).reason, JSON.parse(below).message.includes('ルートは')], ['NOT_GIT_ROOT', true])
+    const { ok, folder } = await call(...start, ...apply)
+    assert.equal(ok, true)
+    assert.ok(has(root, `${folder}/progress.md`))
+    assert.equal((await call('resume', '--task', old)).reason, 'TASK_NOT_FOUND')
+    assertUnchanged(before, snapshot(at(root, nested)))
+  })
+
+  // 設計だけを済ませた作業の続きで、実装のブランチを切る（orchestrator-coding の workflow.md の Phase 1 の手順 1）。
+  test('再開した後にブランチを切ると止まり、対象ブランチの 1 行を直せば、同じ作業を続けられる', async t => {
+    const { root, call } = repository(t)
+    const { task, folder } = await call(...start, ...apply)
+    git(root, 'switch', '-q', '-c', 'feature/sort')
+    assert.equal((await call('resume', '--task', task)).reason, 'BRANCH_MISMATCH')
+    editText(root, `${folder}/progress.md`, text => text.replace(/^- 対象ブランチ／基準コミット　.*$/m, `- 対象ブランチ／基準コミット　feature/sort / ${git(root, 'rev-parse', 'HEAD')}`))
+    const { ok, sha, branch } = await call('resume', '--task', task)
+    assert.deepEqual([ok, branch], [true, 'feature/sort'])
+    assert.equal((await call('update', '--task', task, '--sha', sha, '--status', '進行中', '--done', '設計を読み直した', '--next', '実装する', ...apply)).ok, true)
   })
 
   test('非対話では、答えを渡さずに続き、.gitignore を変えずに、未除外であることが分かる', async t => {

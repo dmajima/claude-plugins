@@ -28,6 +28,9 @@
 | [case-19_unregistered_roles.md](case-19_unregistered_roles.md) | 役割が担当として登録されていないホスト |
 | [case-20_resume_candidates.md](case-20_resume_candidates.md) | 続きの作業を 1 つに決められない（対話） |
 | [case-21_resume_non_interactive.md](case-21_resume_non_interactive.md) | 続きの作業を 1 つに決められない（非対話） |
+| [case-22_resume_design_on_default_branch.md](case-22_resume_design_on_default_branch.md) | 設計だけを済ませた作業の続きと、ブランチ方針の確認 |
+| [case-23_node_missing.md](case-23_node_missing.md) | Node.js 24 以上が無い環境 |
+| [case-24_subproject.md](case-24_subproject.md) | リポジトリの下の階層にあるプロジェクト |
 
 ## 実行確認方法
 
