@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "8e13976190a1e6986c69d0aef6f3fc2b055c4ce6",
-      "digest": "14c1463ca51705cdf5d24662431f592f699db5eee34f7e0fea06983a2bba6548",
+      "tree": "88878b9ef4c4b2a0464b507d22b39d2adbd7d877",
+      "digest": "e26324ad4b4e82a1e4f3c7627025fc0d640bdbe364b5e64a827da6bcc1e4efd8",
       "files": 236,
-      "bytes": 1614574,
+      "bytes": 1620580,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -44,10 +44,10 @@
       ]
     },
     "codex": {
-      "tree": "15f3b58f8808146b89187260c704fe032e2cbf37",
-      "digest": "240ee730010b6b31a08265998aacfa7e66f39469141ca6f6e55d155a7486e7a5",
+      "tree": "2142c0e89ac54e209125a32c37b76587afa9e068",
+      "digest": "2ddcdde6e99f6ac35cd3b411f434f4227e00027261c4a6e8796ba6839bec8c95",
       "files": 238,
-      "bytes": 1621649,
+      "bytes": 1627655,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -74,10 +74,10 @@
       ]
     },
     "copilot": {
-      "tree": "6797e9e82954a7efe672874dc2093fd788161d99",
-      "digest": "2cd843646daa8b73e66c909a80ae4f9f5d1ebc42fcaf7d37b7e8cfc5ff87f951",
+      "tree": "595bb4456400774792440904793e8cae51b57ad1",
+      "digest": "2a648e2e46090930c60aac6c8bf4de20c349e5687ad3c5e407be3d5b53b5e3d4",
       "files": 236,
-      "bytes": 1614923,
+      "bytes": 1620929,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -113,10 +113,10 @@
       ]
     },
     "claude-code": {
-      "tree": "c24c4ae9dd328864213e5daf0b99b739367aef73",
-      "digest": "aa6205e2041a37f66bf49969222e7e0dcbb1585bacb698b05a796662f6c62ad1",
+      "tree": "46296dc3902a8833c8451fa61a6c2a6628bd1e8f",
+      "digest": "1fb850b9b85c8ebbe6b1c1871c57b649f240f3a20872f23a85532fd4a32782c9",
       "files": 240,
-      "bytes": 1623702,
+      "bytes": 1629708,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -2189,7 +2189,7 @@
     },
     {
       "path": "scripts/native/schemas/toolkit/hook-input.schema.json",
-      "sha256": "912f9d093f4d0eaf1236870fa60fc59d72df2572372ea670229a0026e0af4b23",
+      "sha256": "15345555c017eb6a048d9ac1110b0758eed3e18823de3ae9e357b36f813b243d",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/hook-input.schema.json",
       "how": "copy",
@@ -2839,7 +2839,7 @@
     },
     {
       "path": "skills/hook-toolkit/references/plugin-hooks.md",
-      "sha256": "8cc79b5a3b5e90639e69cd3d68253df6610cb83e5f8a650d1284961a21c9acfd",
+      "sha256": "e1b37c97a40cfeaed7a33d93e9a53c9ce40bdf07551c56516740102df9b6cc42",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/hook-toolkit/references/plugin-hooks.md",
       "how": "copy",

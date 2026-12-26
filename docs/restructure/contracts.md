@@ -251,14 +251,15 @@
 
 ### 6.1 入力
 
-どの種類にも `formatVersion`（1）・`feature`・`until`（締め切り。1970 年からのミリ秒）が入る。
+どの種類にも `formatVersion`（1）・`feature`・`until`（締め切り。1970 年からのミリ秒）が入る。任意の項目のうち `session` は、セッションの ID。ホストの値をそのまま渡す。
 
 | 種類 | ほかの項目 |
 |---|---|
-| 助言 | `worktree`（作業ツリーのルート）・`paths`（ルートからの相対。空なら絞らない）。任意で `compare`・`base`（公開の枝の代わりに比べるコミット。40 桁の SHA） |
-| 文脈の追加 | `event`・`cwd` と、`prompt` か `source` の 1 つ |
-| 守り | `event`・`cwd` と、`tool`・`input`。利用者の入力を調べるイベントでは、代わりに `prompt` |
-| 開始と終了 | `event`・`cwd` と、`source` か `reason` の 1 つ。会話の圧縮のきっかけは `reason` に入れる |
+| 助言（作業ツリーを調べる） | `worktree`（作業ツリーのルート）・`paths`（ルートからの相対。空なら絞らない）。任意で `compare`・`base`（公開の枝の代わりに比べるコミット。40 桁の SHA） |
+| 助言（道具の呼び出しを調べる） | `event`・`cwd`・`tool`・`input`。任意で `session`。上の形の項目とは混ぜない |
+| 文脈の追加 | `event`・`cwd` と、`prompt` か `source` の 1 つ。任意で `session` |
+| 守り | `event`・`cwd` と、`tool`・`input`。利用者の入力を調べるイベントでは、代わりに `prompt`。任意で `session`・`call`（道具の呼び出しの ID）・`agent`（呼び出した担当の `id` と `type`。メインの会話なら省く）・`mode`（許可の求め方） |
+| 開始と終了 | `event`・`cwd` と、`source` か `reason` の 1 つ。会話の圧縮のきっかけは `reason` に入れる。道具の後の記録（`PostToolUse`）では、代わりに `tool`・`input`・`response` と、任意で `call`。任意で `session`・`transcript`（会話の記録の場所。中は読まない） |
 
 | `compare` | 見る変更 |
 |---|---|

@@ -88,17 +88,18 @@ node "$TOOL" add-hook --root "$ROOT" --name example --feature edit-advice --kind
 
 ### 4.1 入力
 
-どの種類にも、書式の版 `formatVersion`、機能 ID `feature`、締め切りの時刻 `until`（1970 年からのミリ秒）が入る。残りは、種類ごとに判定に使う項目だけにする。
+どの種類にも、書式の版 `formatVersion`、機能 ID `feature`、締め切りの時刻 `until`（1970 年からのミリ秒）が入る。残りは、種類ごとに判定に使う項目だけにする。任意の項目は、判定に使う機能だけが渡す。
 
 | 種類 | 項目 |
 |---|---|
-| 助言 | `worktree`（対象の作業ツリーのルート）と `paths`（ルートからの相対。空なら絞らない）。変更を比べるなら `compare` と、任意で基準のコミット `base` |
-| 文脈の追加 | `event`・`cwd` と、`prompt`（利用者の入力）か `source`（セッションの始まり方） |
-| 守り | `event`・`cwd` と、`tool`・`input`（道具の名前と入力）。利用者の入力を調べるイベントでは、代わりに `prompt` |
-| 開始と終了 | `event`・`cwd` と、`source` か `reason`（終わる理由か、会話を圧縮するきっかけ） |
+| 助言 | `worktree`（対象の作業ツリーのルート）と `paths`（ルートからの相対。空なら絞らない）。変更を比べるなら `compare` と、任意で基準のコミット `base`。道具の呼び出しそのものを調べる助言では、代わりに `event`・`cwd`・`tool`・`input` と、任意で `session` |
+| 文脈の追加 | `event`・`cwd` と、`prompt`（利用者の入力）か `source`（セッションの始まり方）。任意で `session` |
+| 守り | `event`・`cwd` と、`tool`・`input`（道具の名前と入力）。利用者の入力を調べるイベントでは、代わりに `prompt`。任意で `session`・`call`・`agent`・`mode`（呼び出しの ID、呼び出した担当、許可の求め方） |
+| 開始と終了 | `event`・`cwd` と、`source` か `reason`（終わる理由か、会話を圧縮するきっかけ）。道具の後の記録（`PostToolUse`）では、代わりに `tool`・`input`・`response`。任意で `session`・`call`・`transcript`（会話の記録の場所。中は読まない） |
 
 ```json
 { "formatVersion": 1, "feature": "edit-advice", "worktree": "C:/work/repo", "paths": ["sources/example/core/plugin.json"], "until": 1798251600000 }
+{ "formatVersion": 1, "feature": "network-advice", "event": "PreToolUse", "cwd": "C:/work/repo", "tool": "Bash", "input": { "command": "curl https://example.com" }, "until": 1798251600000 }
 { "formatVersion": 1, "feature": "start-context", "event": "SessionStart", "cwd": "C:/work/repo", "source": "startup", "until": 1798251600000 }
 { "formatVersion": 1, "feature": "write-guard", "event": "PreToolUse", "cwd": "C:/work/repo", "tool": "Bash", "input": { "command": "git push" }, "until": 1798251600000 }
 { "formatVersion": 1, "feature": "session-cleanup", "event": "SessionEnd", "cwd": "C:/work/repo", "reason": "other", "until": 1798251600000 }

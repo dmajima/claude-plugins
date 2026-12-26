@@ -54,9 +54,31 @@
       "minLength": 1,
       "description": "セッションの始まり方（startup・resume など）。ホストの値のまま"
     },
+    "session": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[^\\u0000-\\u001f]+$",
+      "description": "セッションの ID。ホストの値のまま"
+    },
+    "call": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[^\\u0000-\\u001f]+$",
+      "description": "道具の呼び出しの ID。ホストの値のまま"
+    },
+    "tool": {
+      "type": "string",
+      "minLength": 1,
+      "description": "道具の名前。ホストの綴りのまま"
+    },
+    "input": {
+      "description": "道具の入力。ホストの値のまま"
+    },
     "advice": {
       "type": "object",
-      "description": "助言。対象の作業ツリーは、入口が確定して渡す",
+      "description": "助言。対象の作業ツリーとパスを調べるか、道具の呼び出しそのものを調べる。作業ツリーは、入口が確定して渡す",
       "properties": {
         "formatVersion": {
           "const": 1
@@ -91,14 +113,96 @@
         },
         "until": {
           "$ref": "#/$defs/until"
+        },
+        "event": {
+          "$ref": "#/$defs/event"
+        },
+        "cwd": {
+          "$ref": "#/$defs/place"
+        },
+        "tool": {
+          "$ref": "#/$defs/tool"
+        },
+        "input": {
+          "$ref": "#/$defs/input"
+        },
+        "session": {
+          "$ref": "#/$defs/session"
         }
       },
       "required": [
         "formatVersion",
         "feature",
-        "worktree",
-        "paths",
         "until"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "worktree",
+            "paths"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "event"
+                ]
+              },
+              {
+                "required": [
+                  "cwd"
+                ]
+              },
+              {
+                "required": [
+                  "tool"
+                ]
+              },
+              {
+                "required": [
+                  "input"
+                ]
+              },
+              {
+                "required": [
+                  "session"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "event",
+            "cwd",
+            "tool",
+            "input"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "worktree"
+                ]
+              },
+              {
+                "required": [
+                  "paths"
+                ]
+              },
+              {
+                "required": [
+                  "compare"
+                ]
+              },
+              {
+                "required": [
+                  "base"
+                ]
+              }
+            ]
+          }
+        }
       ],
       "additionalProperties": false
     },
@@ -126,6 +230,9 @@
         },
         "source": {
           "$ref": "#/$defs/source"
+        },
+        "session": {
+          "$ref": "#/$defs/session"
         }
       },
       "required": [
@@ -169,15 +276,39 @@
           "$ref": "#/$defs/until"
         },
         "tool": {
-          "type": "string",
-          "minLength": 1,
-          "description": "道具の名前。ホストの綴りのまま"
+          "$ref": "#/$defs/tool"
         },
         "input": {
-          "description": "道具の入力。ホストの値のまま"
+          "$ref": "#/$defs/input"
         },
         "prompt": {
           "$ref": "#/$defs/prompt"
+        },
+        "session": {
+          "$ref": "#/$defs/session"
+        },
+        "call": {
+          "$ref": "#/$defs/call"
+        },
+        "agent": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "description": "呼び出した担当の ID と種類。メインの会話なら省く"
+        },
+        "mode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[^\\u0000-\\u001f]+$",
+          "description": "許可の求め方（default・acceptEdits など）。ホストの値のまま"
         }
       },
       "required": [
@@ -223,7 +354,7 @@
     },
     "lifecycle": {
       "type": "object",
-      "description": "開始と終了。セッションの準備と後始末をする",
+      "description": "開始と終了。セッションの準備と後始末、道具の後の記録をする",
       "properties": {
         "formatVersion": {
           "const": 1
@@ -247,6 +378,26 @@
           "type": "string",
           "minLength": 1,
           "description": "セッションの終わる理由か、会話を圧縮するきっかけ。ホストの値のまま"
+        },
+        "tool": {
+          "$ref": "#/$defs/tool"
+        },
+        "input": {
+          "$ref": "#/$defs/input"
+        },
+        "response": {
+          "description": "道具の結果。ホストの値のまま"
+        },
+        "session": {
+          "$ref": "#/$defs/session"
+        },
+        "call": {
+          "$ref": "#/$defs/call"
+        },
+        "transcript": {
+          "type": "string",
+          "pattern": "^(?:[/\\\\]|[A-Za-z]:[/\\\\])[^\\u0000]*$",
+          "description": "会話の記録の絶対パス。中は読まない"
         }
       },
       "required": [
@@ -260,12 +411,91 @@
         {
           "required": [
             "source"
-          ]
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "reason"
+                ]
+              },
+              {
+                "required": [
+                  "tool"
+                ]
+              },
+              {
+                "required": [
+                  "input"
+                ]
+              },
+              {
+                "required": [
+                  "response"
+                ]
+              },
+              {
+                "required": [
+                  "call"
+                ]
+              }
+            ]
+          }
         },
         {
           "required": [
             "reason"
-          ]
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "source"
+                ]
+              },
+              {
+                "required": [
+                  "tool"
+                ]
+              },
+              {
+                "required": [
+                  "input"
+                ]
+              },
+              {
+                "required": [
+                  "response"
+                ]
+              },
+              {
+                "required": [
+                  "call"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "tool",
+            "input",
+            "response"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "source"
+                ]
+              },
+              {
+                "required": [
+                  "reason"
+                ]
+              }
+            ]
+          }
         }
       ],
       "additionalProperties": false

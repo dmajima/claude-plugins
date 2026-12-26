@@ -108,11 +108,30 @@ test('V100-08 種類ごとに、認める状態と、理由コードの要る状
 test('V100-08 種類ごとに、判定に使う項目が決まっている', () => {
   const common = { formatVersion: 1, feature: 'probe', event: 'PreToolUse', cwd: windows ? 'C:\\work' : '/work', until: 1 }
   const own = {
+    // 助言は、作業ツリーとパス（上の試験）のほかに、道具の呼び出しそのものを調べる形を持つ。
+    advice: [[{ tool: 'Bash', input: { command: 'x' } }, true], [{ tool: 'x', input: null }, true], [{}, false], [{ tool: 'Bash' }, false], [{ input: {} }, false], [{ tool: 'Bash', input: {}, paths: [] }, false], [{ tool: 'Bash', input: {}, compare: 'index' }, false], [{ prompt: 'x' }, false]],
     context: [[{ prompt: '' }, true], [{ source: 'startup' }, true], [{}, false], [{ prompt: 'x', source: 'startup' }, false], [{ source: '' }, false], [{ tool: 'Bash', input: {} }, false]],
     guard: [[{ tool: 'Bash', input: { command: 'x' } }, true], [{ tool: 'x', input: null }, true], [{ prompt: 'x' }, true], [{}, false], [{ tool: 'Bash' }, false], [{ input: {} }, false], [{ tool: '', input: {} }, false],
       [{ tool: 'Bash', input: {}, prompt: 'x' }, false], [{ tool: 'Bash', prompt: 'x' }, false], [{ source: 'startup' }, false]],
-    lifecycle: [[{ source: 'resume' }, true], [{ reason: 'other' }, true], [{}, false], [{ source: 'resume', reason: 'other' }, false], [{ prompt: 'x' }, false]]
+    lifecycle: [[{ source: 'resume' }, true], [{ reason: 'other' }, true], [{}, false], [{ source: 'resume', reason: 'other' }, false], [{ prompt: 'x' }, false],
+      // 道具の後始末（質問への回答の記録など）は、道具の入力と結果を受け取る。
+      [{ tool: 'AskUserQuestion', input: {}, response: { answers: {} } }, true], [{ tool: 'x', input: {} }, false], [{ tool: 'x', response: {} }, false], [{ tool: 'x', input: {}, response: {}, source: 'startup' }, false]]
   }
+  // どの種類でも省けるものと、種類で決まるもの。値は、ホストのまま。
+  const place = common.cwd
+  const more = {
+    advice: [[{ session: 'abc-1' }, true], [{ call: 'toolu_1' }, false], [{ transcript: place }, false]],
+    context: [[{ session: 'abc-1' }, true], [{ call: 'toolu_1' }, false], [{ agent: { id: 'a' } }, false]],
+    guard: [[{ session: 'abc-1', call: 'toolu_1', mode: 'default', agent: { id: 'a', type: 'reviewer' } }, true], [{ agent: {} }, true], [{ agent: 'a' }, false], [{ agent: { name: 'a' } }, false], [{ transcript: place }, false]],
+    lifecycle: [[{ session: 'abc-1', transcript: place }, true], [{ transcript: 'relative' }, false], [{ mode: 'default' }, false]]
+  }
+  for (const [kind, cases] of Object.entries(more)) {
+    const [[good]] = own[kind]
+    for (const [change, sound] of [...cases, [{ session: '' }, false], [{ session: 1 }, false], [{ session: 'a\nb' }, false], [{ session: 'x'.repeat(257) }, false]]) {
+      assert.equal(problems('input', kind, { ...common, ...good, ...change }).length === 0, sound, `${kind} ${JSON.stringify(change).slice(0, 80)}`)
+    }
+  }
+  assert.equal(problems('input', 'lifecycle', { ...common, tool: 'x', input: {}, response: {}, call: 'toolu_1' }).length, 0)
   for (const [kind, cases] of Object.entries(own)) {
     for (const [change, sound] of cases) assert.equal(problems('input', kind, { ...common, ...change }).length === 0, sound, `${kind} ${JSON.stringify(change)}`)
     const [[good]] = cases
@@ -124,13 +143,14 @@ test('V100-08 種類ごとに、判定に使う項目が決まっている', () 
 test('V100-08 フックの作り方の手順に書いた例が、Schema に合う', () => {
   const text = readFileSync(join(root, 'sources/extension-toolkit/core/skills/hook-toolkit/references/plugin-hooks.md'), 'utf8')
   const examples = text.split('\n').filter(line => line.startsWith('{ "formatVersion"')).map(line => JSON.parse(line))
-  const kindOf = { 'edit-advice': 'advice', 'start-context': 'context', 'write-guard': 'guard', 'session-cleanup': 'lifecycle' }
+  const kindOf = { 'edit-advice': 'advice', 'network-advice': 'advice', 'start-context': 'context', 'write-guard': 'guard', 'session-cleanup': 'lifecycle' }
   const seen = examples.map(example => {
     const side = 'until' in example ? 'input' : 'result'
     for (const kind of [kindOf[example.feature], null]) assert.deepEqual(problems(side, kind, example), [], JSON.stringify(example))
     return `${side} ${kindOf[example.feature]}`
   })
-  assert.deepEqual(seen, [...kinds.map(kind => `input ${kind}`), 'result advice', 'result context', 'result guard'])
+  // 助言は、作業ツリーを調べる形と、道具の呼び出しを調べる形の 2 つを載せる。
+  assert.deepEqual(seen, ['input advice', ...kinds.map(kind => `input ${kind}`), 'result advice', 'result context', 'result guard'])
   // どの種類の形にも合わないもの。
-  assert.ok(problems('input', null, { ...examples[0], event: 'Stop' }).length && problems('result', null, { ...examples[4], status: 'block' }).length)
+  assert.ok(problems('input', null, { ...examples[0], event: 'Stop' }).length && problems('result', null, { ...examples[5], status: 'block' }).length)
 })
