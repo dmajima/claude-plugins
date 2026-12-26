@@ -1,0 +1,484 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "e235974d88652744cfc6bc5f71f1c2c612e89fd8",
+  "version": "3.2.17"
+ },
+ "digest": "0c9a308a84dc31f01f282231888edf26a91562f680e08816974c79f56c743800",
+ "manifests": {
+  "claude": {
+   "name": "connector",
+   "version": "3.2.17",
+   "description": "7サービス対応の外部連携プラグイン（安全ゲート・レンダリングチェック・承認付き）",
+   "license": "MIT",
+   "author": {
+    "name": "dmajima"
+   },
+   "keywords": [
+    "backlog",
+    "azure-devops",
+    "tfs",
+    "github",
+    "projectboard",
+    "hue",
+    "wbs",
+    "critical-path",
+    "connector",
+    "integration",
+    "api",
+    "rendering-check",
+    "pull-request",
+    "inline-comment",
+    "work-item",
+    "commit",
+    "ailead",
+    "meeting",
+    "transcript",
+    "slack",
+    "google-drive",
+    "google-workspace",
+    "mcp",
+    "shared-files"
+   ]
+  },
+  "codex": {
+   "name": "connector",
+   "version": "3.2.17",
+   "description": "7サービスの取得と承認付き操作、レンダリング確認",
+   "license": "MIT",
+   "author": {
+    "name": "dmajima"
+   },
+   "skills": "./skills/",
+   "interface": {
+    "displayName": "Connector",
+    "shortDescription": "7サービスの取得と承認付き操作、レンダリング確認",
+    "defaultPrompt": [
+     "Slack への投稿前に必要な確認事項を、接続せずに調べてください。"
+    ]
+   }
+  }
+ },
+ "catalogs": {
+  "claude": {
+   "name": "connector",
+   "source": "./plugins/connector",
+   "description": "7サービス対応の外部連携プラグイン（安全ゲート・レンダリングチェック・承認付き）",
+   "category": "integration",
+   "author": {
+    "name": "dmajima"
+   },
+   "keywords": [
+    "backlog",
+    "azure-devops",
+    "tfs",
+    "github",
+    "projectboard",
+    "hue",
+    "wbs",
+    "critical-path",
+    "connector",
+    "integration",
+    "api",
+    "rendering-check",
+    "pull-request",
+    "inline-comment",
+    "work-item",
+    "commit",
+    "ailead",
+    "meeting",
+    "transcript",
+    "slack",
+    "google-drive",
+    "google-workspace",
+    "mcp",
+    "shared-files"
+   ]
+  },
+  "codex": {
+   "name": "connector",
+   "source": {
+    "source": "local",
+    "path": "./plugins/connector"
+   },
+   "policy": {
+    "installation": "AVAILABLE",
+    "authentication": "ON_INSTALL"
+   },
+   "category": "Productivity"
+  }
+ },
+ "hooks": {
+  "claude": [],
+  "codex": []
+ },
+ "skills": [
+  {
+   "path": "skills/ailead/SKILL.md",
+   "name": "ailead",
+   "description": "ailead の外部共有リンク（dashboard.ailead.app/share/）から文字起こし・AI要約・参加者情報を取得するスキル。「ailead の共有 URL からデータ取得」「文字起こしを取得して」「議事録素材を取得して」等で起動。Use when fetching ailead shared link data. SKIP when compiling minutes (minutes-composer) or posting to Backlog (use backlog) / Azure (use azure)."
+  },
+  {
+   "path": "skills/azure/SKILL.md",
+   "name": "azure",
+   "description": "Azure DevOps（クラウド / オンプレ TFS）の PR 作成・コメント投稿・PR 承認・作業項目コメントを行うスキル。「PR を作成」「PR を承認」「作業項目にコメント」「Azure Pipelines のビルド結果を取得」「コミットを取得」で起動。Use when handling Azure PRs, builds and commits. SKIP when Backlog (use backlog), GitHub (use github), or PR review analysis (use pr-review)."
+  },
+  {
+   "path": "skills/backlog/SKILL.md",
+   "name": "backlog",
+   "description": "Backlog の課題検索・課題/コメント取得・コメント投稿・メタ情報更新（ステータス等）・共有ファイル一覧取得を行うスキル。「Backlog で PROJ-123 を取得」「課題検索」「コメント投稿」「ステータス変更」等で起動。/file/ か /alias/file/ を含む Backlog URL の入力でも起動。Use when operating Backlog issues or shared files. SKIP when target is Azure DevOps (use azure) or rendering-only check (use render-check)."
+  },
+  {
+   "path": "skills/github/SKILL.md",
+   "name": "github",
+   "description": "GitHub PR の情報取得・インラインコメント・Pending Review・スレッド resolve を行うスキル（ホストの GitHub 接続または本人が選択した認証済み gh CLI 経由）。「GitHub PR にコメント」「diff を見せて」「スレッドを resolve」等で起動。Use when operating GitHub PRs. SKIP when Azure DevOps (use azure), Backlog (use backlog), or PR review analysis (use pr-review)."
+  },
+  {
+   "path": "skills/google-workspace/SKILL.md",
+   "name": "google-workspace",
+   "description": "Google Drive のファイル検索・読取・作成・コピー・メタデータ取得・権限確認を MCP 経由で行うスキル。「Drive で議事録を検索して」「Google ドキュメントを作成して」「スプレッドシートを読んで」等で起動。Use when searching, reading, or creating Google Drive files. SKIP when target is another service (use backlog / azure / projectboard / ailead / slack)."
+  },
+  {
+   "path": "skills/local-preflight/SKILL.md",
+   "name": "local-preflight",
+   "description": "7サービスの操作種別と承認要否を、ローカルの一覧に照らして確認する。「投稿前に必要な確認」「読み取りか更新か」「承認が要る操作を調べて」で使う。Use when checking connector requirements offline. SKIP when executing requests such as a Slack post (slack) or a GitHub query (github)."
+  },
+  {
+   "path": "skills/projectboard/SKILL.md",
+   "name": "projectboard",
+   "description": "HUE ProjectBoard の WBS タスク読み書き・スケジュールシート構造解析（クリティカルパス含む）を行うスキル。「ProjectBoard のタスクを取得」「WBS を CSV で」「タスクを追加」「クリティカルパスを分析」等で起動。書き込み前に承認必須。Use when operating HUE ProjectBoard WBS tasks or schedule sheets. SKIP when target is Backlog (use backlog) or Azure DevOps (use azure)."
+  },
+  {
+   "path": "skills/render-check/SKILL.md",
+   "name": "render-check",
+   "description": "投稿本文が投稿先のレンダリング方式（Backlog 記法 / Markdown / Azure DevOps）で正しく表示されるか検証するスキル。「Backlog で正しく表示されるか確認」「レンダリングチェック」「TFS でどう見える？」等で起動。記法不一致・メンション暴発・機密情報を検出。Use when checking rendering without posting. SKIP when posting (use backlog / azure; they call this internally)."
+  },
+  {
+   "path": "skills/slack/SKILL.md",
+   "name": "slack",
+   "description": "Slack のチャンネル・メッセージ・ユーザー・Canvas を MCP 経由で操作するスキル。「Slack の #general を読んで」「Slack でメッセージを送って」「Canvas を作成して」等で起動。Use when searching, reading, or sending Slack messages or managing Canvases. SKIP when target is another service (use backlog / azure / projectboard / ailead / google-workspace)."
+  }
+ ],
+ "commands": [
+  {
+   "path": "commands/ailead-read.md",
+   "description": "ailead 共有リンクからデータを取得",
+   "argument-hint": "<ailead共有URL>"
+  },
+  {
+   "path": "commands/azure-approve-pr.md",
+   "description": "Azure DevOps の PR 承認（vote 値の確認付き）",
+   "argument-hint": "<PR URL / PR番号> [vote 種別（承認 / 提案付き承認 / 却下 等）]"
+  },
+  {
+   "path": "commands/azure-create-pr.md",
+   "description": "Azure DevOps の PR 作成（検証・承認ゲート付き）",
+   "argument-hint": "<ソースブランチ> <ターゲットブランチ> [タイトル・説明の指示]"
+  },
+  {
+   "path": "commands/azure-post.md",
+   "description": "Azure DevOps の PR / 作業項目へのコメント投稿",
+   "argument-hint": "<PR / 作業項目の URL・番号> <投稿内容の指示>"
+  },
+  {
+   "path": "commands/azure-read-pr.md",
+   "description": "Azure DevOps の PR 情報・スレッドの読み取り",
+   "argument-hint": "<PR URL / PR番号>"
+  },
+  {
+   "path": "commands/backlog-post.md",
+   "description": "Backlog 課題へのコメント投稿（検証・承認ゲート付き）",
+   "argument-hint": "<課題キー / 課題URL> <投稿内容の指示>"
+  },
+  {
+   "path": "commands/backlog-read.md",
+   "description": "Backlog の課題検索・課題取得・コメント取得・共有ファイル一覧取得（読み取り専用）",
+   "argument-hint": "<課題キー / 課題URL / ファイルURL / 検索キーワード>"
+  },
+  {
+   "path": "commands/backlog-update.md",
+   "description": "Backlog 課題のステータス・担当者等メタ情報の更新",
+   "argument-hint": "<課題キー / 課題URL> <変更内容（ステータス・担当者・期限等）>"
+  },
+  {
+   "path": "commands/github-post.md",
+   "description": "GitHub PR のレビューコメントを管理する",
+   "argument-hint": "<PR URL / PR番号> <操作内容>"
+  },
+  {
+   "path": "commands/github-read.md",
+   "description": "GitHub PR の情報取得・diff 取得・レビュースレッド一覧取得（読み取り専用）",
+   "argument-hint": "<PR URL / PR番号>"
+  },
+  {
+   "path": "commands/google-post.md",
+   "description": "Google Drive にファイル作成・コピー",
+   "argument-hint": "<ファイルタイトル ファイル種別>"
+  },
+  {
+   "path": "commands/google-read.md",
+   "description": "Google Drive のファイル検索・読取・メタデータ取得",
+   "argument-hint": "<ファイル名 or 検索クエリ>"
+  },
+  {
+   "path": "commands/projectboard-post.md",
+   "description": "HUE ProjectBoard へのタスク追加（承認必須）",
+   "argument-hint": "<対象シート + 追加するタスクの内容（タイトル・親・位置・種別）>"
+  },
+  {
+   "path": "commands/projectboard-read.md",
+   "description": "HUE ProjectBoard のタスク読み取り・一覧 CSV 化（読み取り専用）",
+   "argument-hint": "<シートURL / tenant+projectId / タスクID（SAMPLE-67 等）>"
+  },
+  {
+   "path": "commands/projectboard-sheet.md",
+   "description": "ProjectBoard シートの構造解析（WBSツリー・依存関係・クリティカルパス）",
+   "argument-hint": "<シートURL / tenant+projectId+シート名>"
+  },
+  {
+   "path": "commands/projectboard-update.md",
+   "description": "HUE ProjectBoard のタスク更新（ステータス・日付・担当者・先行タスク等。承認必須）",
+   "argument-hint": "<対象タスク（SAMPLE-67 等） + 変更内容>"
+  },
+  {
+   "path": "commands/slack-post.md",
+   "description": "Slack にメッセージ送信・リアクション・Canvas操作",
+   "argument-hint": "<送信先チャンネル名 メッセージ内容>"
+  },
+  {
+   "path": "commands/slack-read.md",
+   "description": "Slack のチャンネル・メッセージ・ユーザーを検索・読取",
+   "argument-hint": "<チャンネル名 or 検索クエリ or ユーザー名>"
+  }
+ ],
+ "agents": [],
+ "modes": {
+  "100644": 224
+ },
+ "files": {
+  ".claude-plugin/plugin.json": "1ddf36826cbaf0a1b7f183bdc7146c90eaec305483ff9af8760c00fcbbf7a274",
+  ".codex-plugin/plugin.json": "82f7823d2a7d0b3a527a4bce043643217907ed4ad1933dbc09f5e4004b43b62b",
+  "LICENSE": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+  "README.md": "57879b227f6675aaeae3593ace93ee5bc0117b2abcb9078a2069d09ceaada1a7",
+  "commands/ailead-read.md": "7dcceaacf1794bb9549035fa706b32f5913bc3633ec3f59b87aef868df4a1cf2",
+  "commands/azure-approve-pr.md": "e1e8ded72ede55502deeb4a1fab4cd6f7932768876283e21635f24ab7cfe80c4",
+  "commands/azure-create-pr.md": "a51be82bfe9f7660ec66f072c8876513a80cfab16305c24de76b74043204b494",
+  "commands/azure-post.md": "78be211e3d50cd24de72dacdd59a90cab77e9695f9d6e104faeea7771dc0a69b",
+  "commands/azure-read-pr.md": "337c8161d8bf850a2aa05c0afc0989dd1d0df2bf32ae037c9a305e45a0dd113b",
+  "commands/backlog-post.md": "3761f540770fac21c46e0db9df348c9367890fa5b5c8121b21144b67f02294a8",
+  "commands/backlog-read.md": "c631d204d56dea9120c85ddd266133dad1a8cf9ccbaaffd0d8bad8ef9e2c87d1",
+  "commands/backlog-update.md": "f730f88f4f6693c8ce75bdb88b31bb0b4cd8d3dca95865021777ac56cc25b606",
+  "commands/github-post.md": "cd71455536c36a2bc3e9e11b5edd887145a63d34e1fbbd2199a14b2964fdeb24",
+  "commands/github-read.md": "4105eff7ee2fe908a04b67d5be3abfdb324bd3547fb9858ae05ce406e76c2b5e",
+  "commands/google-post.md": "18d6c1e54048fc5a522ec639b4704a150a27d8ceeda5cc8840f31ea2bb1ffb94",
+  "commands/google-read.md": "ad6ce0853f9cead7c1d16093112be13c8896894097742b1561d5bd0aaf6630b7",
+  "commands/projectboard-post.md": "c8d8738d8179bb905b3189b99dd67a0ae9a5c7cb04046b182d9c75c26dd9a19b",
+  "commands/projectboard-read.md": "1761635845d79b0cca2a1bff61bce248041ec9a7e5600d33a6ece585e2331954",
+  "commands/projectboard-sheet.md": "e26372178bcc09963ec36c0761a3e9da306712a3c34d6ba1004a30a1521fc58b",
+  "commands/projectboard-update.md": "63417df387b0a6747e18bfddfe7ea5629fbf8e90ca94efd84b5a0ef344158ea6",
+  "commands/slack-post.md": "6ef28315ab2d9229f954fb7b642dae3abf9e65c7fc15c39da5b190df667dcaa9",
+  "commands/slack-read.md": "18558f50973c2331f8f23249db52ceab6160e258ebfbeb8b130e5716646fbb33",
+  "references/CLAUDE.md": "8cc369464cf0dbe261618a6c32931e3cc4fee1a5320696215885a1b9ba576c9c",
+  "references/README.md": "3ab1f4b78ec9c26c122a1f1d5964089fed51327d054f4763c0df68093063934f",
+  "references/credentials-precheck.md": "1096156b52e42539bff64cd212702b6fefd712565ddc9166f5cff5c7e6965d6c",
+  "references/delegation-interface.md": "78124df1a0c3daf9bea3e3b702d5cce56cd46ef7e86467ad143380ec20f7e864",
+  "references/local-preflight.md": "fbcfcd3ffdef411bfea2c01cc08c8562408cb86fe9ae27445f14615974299a06",
+  "references/rendering/CLAUDE.md": "14cc82114c95b30a2e484e5e6d03cc5a83b2a02db834b9823de6c798dae5e74b",
+  "references/rendering/azure-devops-markdown.md": "02881e46d108c2ccb8a4750a47c4b21222c56f452c02561ccddf48f6f0129405",
+  "references/rendering/backlog-markdown.md": "53acf310679bf63d7a99c348a43b665c58546ce17c80bb2d4dd8f231e352fa95",
+  "references/rendering/backlog-notation.md": "386a1fa942e57255ba657ea331e217883022b14ceb2d56b8fff536371bbeb07d",
+  "references/safe-api-access.md": "9085bf51e8b68f3a6d87c67ff957ddfb32007758cea342d3517d7447640f5f5c",
+  "references/scripts/CLAUDE.md": "acbe34551d20cff2654c0ef791daf8410e690c1729992ef69b7421adf41f3d29",
+  "references/scripts/credentials/CLAUDE.md": "9274cfb9ff662a877cea139a4f474daca114d0508b6205260cd2a6003f1c2ac5",
+  "references/scripts/credentials/cred_lookup.sh": "a14ee2c7a421f18bd737da7f8c7e9dbd57223d75e6e691994a7109745171884d",
+  "references/scripts/credentials/cred_save.sh": "a81b1e149eeaf80950c838fa5a32e8ec3b45da2d4253c13a41ea1af429a8b273",
+  "references/scripts/credentials/store.mjs": "5160e9b9023ee83dcf59079d238808887688bd4d20d13730f306ffbaf88d682e",
+  "references/scripts/http/request-files.sh": "2ef1c55ab5953d53a1ad52a312a5de6dff0bdec084f3eff94126af264723e869",
+  "references/scripts/local-preflight.mjs": "db7428fed3ed119e575b66cf4e1ff57055f89e576ca400d980129614a02ab5ca",
+  "references/scripts/run_via_job.sh": "7e95c2e6c7c71e7752d31c80eb4f1c66919f35ce42d33f8b8530c0b19866c3c1",
+  "references/scripts/setup/CLAUDE.md": "c3733c7e905e946f643cb5a22a99a5ca2b0b9ce9d8eff0cefc5d1ee95578501a",
+  "references/scripts/setup/check-workspace.mjs": "2070e4c315a09955d81ad6ebb28e2bd08f1d7c32901dc057934f6fee9636f60d",
+  "references/scripts/setup/requirements.txt": "5ff8eb12bed08c2a3713e95408dffb20fa0a65156ebea4830c37c8ab3f9305e4",
+  "references/scripts/setup/setup_venv.sh": "e82c7fb7bebfe6800ac4887e0cf6adcfa402e20e50b759855e06c8361e94e981",
+  "references/scripts/setup/teardown_venv.sh": "2bbd1e6d24dd02a1c328c410b65875827099356f8aaa862850a5ede2de6149e6",
+  "references/service-context.md": "a160d7f5a867c90abf7a83e5ad4ee2ddf111e34583c7594d2749a787a1f72e19",
+  "references/signatures.md": "cfce29459250b167428dee2b4c2bcd1de17587778ffa951d2ec72bf816a745b9",
+  "references/subagent-protocol.md": "2b26334dcf23824edb8e473cafd4439180220c67eae23e1a13532bba43e04954",
+  "skills/ailead/README.md": "c309b4a7aa8d11a026b2adf7dca148e2a56115cced4099d343b774b9ddb7cdf2",
+  "skills/ailead/SKILL.md": "2bd80241977690b738e53888aa0340a8a953e6daf16524f81c826fd73b01b710",
+  "skills/ailead/evals/README.md": "c3a8b115c1eedef16465e2e0085e81f22458f8df94b68187cf749d37816c58d3",
+  "skills/ailead/evals/case-01_share_fetch_success.md": "bc471c701a6104144204e167b759be78a040eabdcce287ad1218b6795db9c5cb",
+  "skills/ailead/evals/case-02_hash_outdated.md": "e320ddf8c60cfa21ac1829502bc5fedcdb74466740fd892edcf996409c2a3731",
+  "skills/ailead/evals/case-03_expired_link.md": "e0035b7c29ecfa8402495bd19f34de5bea1a80c5343b587fc605847eab7905d2",
+  "skills/ailead/evals/case-04_no_url.md": "b791ebf83f05df60f9675f5be12a5c662df89f115c06ece996f9c317ff979910",
+  "skills/ailead/evals/case-05_empty_transcript.md": "697ff22d2052e0822cf3e771f63eb34a05ddf35fcc8118720fb54604dd1ba24a",
+  "skills/ailead/evals/case-06_password_protected.md": "2db37d0c8d0c4af859a94dddfd490520f0a4ad11f17a08a01b3a5264e75eede4",
+  "skills/ailead/evals/case-07_invalid_url.md": "1bfcedec0af7991769aad855c0c5115535c4a56c68f5e8ca4366b037eb6c9999",
+  "skills/ailead/evals/case-08_null_call_summary.md": "ab1d28b747e496ff951e9368d00915c7597f8d9186c1a62f126694e2fe55547f",
+  "skills/ailead/evals/case-09_transcripts_unordered.md": "5481bd65102e658a90d56ffdb3ead9d5202c730c0fde3d94e2758e94b69419a4",
+  "skills/ailead/evals/case-10_js_extraction_failure.md": "949ad1b7143d50384eda0846140eb0861d5f36b6cb9abe23f08606fba9b65994",
+  "skills/ailead/evals/case-11_subagent_fetch.md": "7b2fcafbf24f21fed8bdf202262cc1401324929d453672c172f2698b3c6314d9",
+  "skills/ailead/evals/case-12_known_hash_request_error.md": "100e67a92f76d08d2b14bb8d0555b99476cd751cb72bc25bc5f1732ea7658e46",
+  "skills/ailead/evals/case-13_same_hash_no_resend.md": "e76bc24d2fb6b0e2335acf4373479cc0ee76c03a88fd0cbdb69f338dd0a04b9a",
+  "skills/ailead/evals/case-14_js_chunk_fetch_failure.md": "26247ee5703c4887fa4420dd3560584e2ce4c1d86bfe3d7f3a8d910f2f224958",
+  "skills/ailead/evals/demo.sh": "a197d528f472e422c694385ae638e69d8c69088ab31fa11ed9ba98a67d48af43",
+  "skills/ailead/references/CLAUDE.md": "a138e909989fe716d08dd400ec008d6bd98e628147bc6757f42dc84f6f50de76",
+  "skills/ailead/references/api-spec.md": "2b5625a9d4775f66dbffa5ce03a39ff1fb257d07107ab917ac1617513864aea2",
+  "skills/ailead/references/procedures.md": "5d91ed30aa2142e43e4cb60c1253bde36a495efab8579945e8df7595b256ffab",
+  "skills/ailead/references/scripts/evals/verify_offline.py": "e21ca2e712a3b903afaabd417c7ba34c68d39e943412d1e1d2fdc17b56f6d171",
+  "skills/ailead/references/scripts/fetch/fetch_share.py": "d3e5f0cb9f8c7541459e99828f421c9a2c0ed76abe43b9c1993e13c8f7fc4de8",
+  "skills/ailead/references/scripts/fetch/receipt.mjs": "2a2ab9325433916cf2f2491c99d65c9a125dd601d372b5054c29e09f4a2e7393",
+  "skills/ailead/references/scripts/fetch/run.sh": "d663a81d996db93a28ff082a366517c5e171265c34f16c22bfe28288a3a9081a",
+  "skills/ailead/references/setup.md": "3a85eb12180cfba9cf403c3a3151496f844a254d8cbc8f97f2f8634065ead7af",
+  "skills/azure/README.md": "b69963bf38101d9ab86da2c1f4e64a3101878e0a9a4035fc609644d74b27a86d",
+  "skills/azure/SKILL.md": "24555ddbb8a7e32340b056237df2ad9721adcb0c82b0b522f05a09ac8f03a97a",
+  "skills/azure/evals/README.md": "9e89c6be81fa7cb43e01bb1f5e141ca87e67400393a9f5d9d8a9a50346245ac4",
+  "skills/azure/evals/case-01_pr_create_tfs.md": "d75fb77f562e40cedd69b60b2c810b847c5a6d53cda6a94f2cb47c2462c676ad",
+  "skills/azure/evals/case-02_pr_comment_cloud.md": "c7a316df98de392a65ecd258165db748b8906b14bcafd8d587c59fde98207cc7",
+  "skills/azure/evals/case-03_pr_approve.md": "4d89bf96332a4b9c144f1dee4d5bff15dcacb49b0c965c07644912dba3a7b188",
+  "skills/azure/evals/case-04_workitem_comment_tfs.md": "0cab38dc959a6d2400380352a10126dc7a36858b5c3b6709b5d33a0923febca8",
+  "skills/azure/evals/case-05_unregistered_host.md": "68436a280c9fcc94cb9491c35c54ac6acf7088bf487069d0239eaacb4e8c2714",
+  "skills/azure/evals/case-06_user_cancel_write.md": "5c13c7560bbce236dade2fb539bf59152bda702dca44e8759dd5a93281c1af59",
+  "skills/azure/evals/case-07_inline_comment_tfs.md": "9ebe09ccfd47862e2075fc2816db543dd607b6197589194a75c4ee53b216cfc6",
+  "skills/azure/evals/case-08_delegation_inline_comment.md": "076fabacbf226196530673801831d1d7ce7063f064eae74048f50b7912405195",
+  "skills/azure/evals/case-09_delegation_thread_status.md": "653421aa81d517d14be4dcb1ec65aa0606f88199cca855dbb99172c9de820921",
+  "skills/azure/evals/case-10_delegation_read_pipelines.md": "85d19c4faa3b9c3aa5b49b1488cc30a26ad63a35137b8f1ff69b26fae18fd8a0",
+  "skills/azure/evals/case-11_subagent_read_pr.md": "47edbfef07045a36d0d4a6feb2f35b7c4becf19da2fb968eb535715099be6890",
+  "skills/azure/evals/case-12_subagent_read_error.md": "499cf698d73b597f7842ecede9ed031ba50be9e06fe9ac6434ad36aa9b4fa333",
+  "skills/azure/evals/case-13_pattern_a_read_pr.md": "836160c66538511edad5f0ee6ceaaa51ca9119df557b6a54da531f21d79010f8",
+  "skills/azure/evals/case-14_auth_failed_tfs.md": "59adeda0b5c8f0e7331c83e29aec4187fd8e030f65380b043fbcee37b8f10ce3",
+  "skills/azure/evals/case-15_pr_metadata.md": "e0c38f5a750485c8f88222b952686f23476654e398d547542a4d2859f3a31e7b",
+  "skills/azure/evals/demo.sh": "b7da851c4f598458e3d896397696420c4267687e59b6c022b45689da91bf03dd",
+  "skills/azure/references/CLAUDE.md": "fb928f3041de1f6a7b0f8ef403c927c719c98e4d342b83f59730c26c32303571",
+  "skills/azure/references/host-detection.md": "aa002bd67e8c9fc217f86b4ebb483d48facdc64847e8ff4a94efeeb9a5f3ad39",
+  "skills/azure/references/pr-operations.md": "006d4efec525385c2358b37cac88a25c0848ce2b7ce29714b5a99fea54133a77",
+  "skills/azure/references/scripts/comments/thread.jq": "7dfff3e72a900e9543dffb4dc87cf5a0e1e66dd9b6ad170c59a0a2f37b841bd4",
+  "skills/azure/references/workitem-operations.md": "444d61c2024fe1f35f86d1931e85dfbc52a56aa2ce3495f883bdbefea68c8768",
+  "skills/backlog/README.md": "1e7f0e3da8fe696f235573cedc50b9ad66b33d4514f4624cdf61e45ff0c7e5b6",
+  "skills/backlog/SKILL.md": "7b1f547f0c948f07d9c43ea9f8f6a304fe8e3d56b96b8c9c1c5636530d57d52e",
+  "skills/backlog/evals/README.md": "f5e6d389e0780616a388d2c5e2849249d43f6e146b588826fd1862133943f561",
+  "skills/backlog/evals/case-01_issue_get.md": "e5af51eefe50e285a79e228a5ed30a64f51dcf7c67434aea342eee37ad8d737d",
+  "skills/backlog/evals/case-02_issue_search.md": "3f77f1446ec299d2c24eff9cc41b83113bcda21bc6b7eb0a6b590b9b5afdd809",
+  "skills/backlog/evals/case-03_comment_post.md": "25941910cfb42587b206bd03911926082d07a207cf8939d38f1dbee51670bacc",
+  "skills/backlog/evals/case-04_status_update.md": "60b92b440e507c830c48fdda16b2e3647f104f2c144de7fb0f936b3d0903142b",
+  "skills/backlog/evals/case-05_credentials_missing.md": "f00bb421272748ef32d5b0418c85c1fce1f343a995a769c3ed275aa95159eba9",
+  "skills/backlog/evals/case-06_render_check_fail.md": "fccb0b543d2af48b504fe9e7e8b8dac063c10b21d8e7bd2d459eb3c19c739cc0",
+  "skills/backlog/evals/case-07_user_cancel_post.md": "51075e0b725dbce5a873738da2eb7ef072c88a0083feeb3d49acc9df426a1f83",
+  "skills/backlog/evals/case-08_http_401_error.md": "7ba05b0e10fe125a3094e87554131cd47d21b51f00fe2c6b2dbb27d7505b8685",
+  "skills/backlog/evals/case-09_delegation_read.md": "f58e45283820ab7ec07fd8f10e290fb87a92d1627906362c568130fab0b7b527",
+  "skills/backlog/evals/case-10_file_list.md": "ddfa745c31a21b00e968af68019e2b9267905b94cbd140d09cb4505737e74389",
+  "skills/backlog/evals/case-11_file_alias.md": "dcb07ea85f69fbd53b1e3a793ba5063755549cbda0a037e2f12087d09c7848b1",
+  "skills/backlog/evals/case-12_file_direct_path.md": "71381a016b5caa394706a8476d81d104e40f7155946dbbd28d038cd6c21d46dc",
+  "skills/backlog/evals/case-13_folder_alias.md": "3af4cf5b707c54ec6cec1d03208bd010241b0abd7ed95a6f4de9e8b601ffe71a",
+  "skills/backlog/evals/case-14_alias_resolve_fail.md": "7de9fe801f46bb0b945d20f127282d6fb97095466e14a8e03d07e8eb1ac6bb92",
+  "skills/backlog/evals/case-15_subagent_credentials_missing.md": "2a038aefdd796c8dd65ccd72a9830653dea5e2e75ac40d7b45fffe61392786c3",
+  "skills/backlog/evals/case-16_multi_store_resolution.md": "e4d502f28faa6fb01a093abb1cd56fd791711ce6aca714a78b062ebc87b5c6e8",
+  "skills/backlog/evals/case-17_subagent_auth_failed.md": "4890a5fd189835f0e6929f4d23e613c3b2dbce51becd2c4e3da80533bf17d4da",
+  "skills/backlog/evals/case-18_ambiguous_file.md": "b66601d80f53ecbcd61c8d7b55a6e2a490188fe55caffadfa5501220b1c2f833",
+  "skills/backlog/evals/demo.sh": "f1fce19286ff1a638770407794a29d6d9fb6fcf28551a9bea7b8024a6b593f91",
+  "skills/backlog/references/api-read.md": "ad2acca964f5c9005d3d1b53a95919e620186585ee9afb40ff80e1ed2be7420a",
+  "skills/backlog/references/api-write.md": "c15ffbc696ec40c5251e8d34bcedbdde7db82cbfc0cd2603ce22030f64735a1c",
+  "skills/github/README.md": "02abb7c2259704ca98426228a54cc3185cfe0b61fdd05ac73001809ed25b0e84",
+  "skills/github/SKILL.md": "f96908a8596714bbe0b0e301a3a12c42815f13910848e744c70c4564f3847093",
+  "skills/github/evals/README.md": "47298d76b475c6bcf34c1590398d973595f651d2d4a83dec55b9bc8351e7a555",
+  "skills/github/evals/case-01_pr_inline_comment.md": "b24eea0b3bb3b1d68c615c9f006e392c03818a5e150ab6f99ce65725dc2b8fef",
+  "skills/github/evals/case-02_delegation_pending_review.md": "a57a8658d8aafbd2a81b3af9d60d4629f306e8c0dfa0e38c5249bb9d5c664ffb",
+  "skills/github/evals/case-03_thread_resolve.md": "dcace8607f875fc2abf8574c04341e5c3e3d2a65a2438bf0b8f2460791a83b07",
+  "skills/github/evals/case-04_auth_failure.md": "feda3814494aa41f787e57e4c7a34d3bb6c4b6dcdbe316c1c5807d3d594441ed",
+  "skills/github/evals/case-05_pr_comment_pattern_a.md": "1ae2eeb8140333c6c23aec87aad9ed3efec4aaa49fda571c320e3f0d30a0dde3",
+  "skills/github/evals/case-06_delegation_resolve.md": "035073925c7619bbe22f08818ba90dbf7778378283bd9a5d74dd4aa054758cfa",
+  "skills/github/evals/case-07_pattern_a_read_pr.md": "2a3afa6f565618dec2c490bed965ca49aeb1879ed975f326a72f7ba190ec06f2",
+  "skills/github/evals/case-08_subagent_read_pr.md": "dd2e4fba0f7d45c9f7125e71796940e09c34ea28d05c9993f0c3842691a92c0c",
+  "skills/github/evals/case-09_subagent_credentials_missing.md": "3813feec6e01be8ea68e7e589e36a7d50d3f1709bd45374c5c29d80c14278150",
+  "skills/github/evals/case-10_api_auth_failed.md": "b31b126440ab360052a734c1069f7c6087ba476880248e6a757552a6ea4ce0be",
+  "skills/github/evals/case-11_draft_publish.md": "2fc00f2e64fd3c11e9d3617f406332829b32232c259ca78ee69e1500ac2f04d8",
+  "skills/github/evals/check-routes.mjs": "ba52d22b1ce2835579ee071828af183d2e4c035b5a016c71f82cae810ef5c65c",
+  "skills/github/evals/demo.sh": "22666eb59927023fc7fea7d690195d66248aaff81d96353f49feda2509cd74c5",
+  "skills/github/references/pr-operations.md": "6fceaf7041af0dbbc59d3f21203923599b1bea4abf9b24940c2e268241f88885",
+  "skills/github/references/scripts/graphql/review-threads.graphql": "81572698002039c67fb65167451fae13f05d2b58518197a06ddc39302a989e6a",
+  "skills/github/references/scripts/operations/plan.mjs": "4cf2ae2b2d36f47bd65836d09353345de76892880cb8e5f6f323b383e2b8ae1a",
+  "skills/google-workspace/README.md": "d80405d276190776180040b9d848df16a5f5b5afd8e7a1dce9021265ec8e0bd6",
+  "skills/google-workspace/SKILL.md": "c2a24ea974c41a7ce4b24c73d5c122a9b2d989bdc67a1fd87eb7dcc35368e21e",
+  "skills/google-workspace/evals/README.md": "7270e85e58f352488fd91ef6780d56bbf90dc9088114c6cd24b8ae5bcb5c67bb",
+  "skills/google-workspace/evals/case-01_file_search.md": "9193a4937d541616cc2f2b3e358652feeaf4647c63505247069bc26ebae66e12",
+  "skills/google-workspace/evals/case-02_read_document.md": "97e0a7c44a8d7c4bff57cdcb151f99405d0f607d469a2514c169f3f6277a3e11",
+  "skills/google-workspace/evals/case-03_create_file.md": "5620b69ce38cd43d9ef7b2f115cc35a1ab84f781b02ca2e3308ade638598e29d",
+  "skills/google-workspace/evals/case-04_recent_files.md": "982587dedf7aab503bfc8e26af0309cf3052d990ba0a7ac32009f6a9364fd318",
+  "skills/google-workspace/evals/case-05_mcp_unavailable.md": "89f07622cff89b6bfa3a68b12835f7bb0a7e79bd6e72e4c770cf3a467bd14882",
+  "skills/google-workspace/evals/case-06_user_cancel_create.md": "aba1be1ea178c29e3dd9ac4770a68c2f682378d395296b783b13c0b68c7dfabc",
+  "skills/google-workspace/evals/case-07_token_expired.md": "d90385686bf9dcc8fc6cf437bb7e8c0bf25896869925057bf3b268636707096a",
+  "skills/google-workspace/evals/case-08_subagent_mcp_unavailable.md": "2b9c5778a9c15f4fb56abd0f5be0ada144710f480d3677ec58efd7b3c9d96a6d",
+  "skills/google-workspace/evals/case-09_unknown_operation.md": "6f4258aae3a3d3ec8f9f0cfc7375fe864f336bdfeac79fd4363ac70212b2db9b",
+  "skills/google-workspace/evals/demo.sh": "b16ce11d6804c7e4abf57dd4c952c69c141aa9588e1e0e5324a2a3ea109a0596",
+  "skills/google-workspace/references/mcp-fallback.md": "a6458e27118c17d44d850860dcf60ad63f84a14fe2d5f7ef3843dda4ec13644d",
+  "skills/google-workspace/references/mcp-tools.md": "df862ff4fa0b696418f315b817a0b325cb8e293142ff078f2b68b5267530e0b8",
+  "skills/local-preflight/README.md": "393516455671ad52a2a5de39c5ca765a998082efe3118ad3a1f6c0a73390c321",
+  "skills/local-preflight/SKILL.md": "156cb96e8adb3da2fa8a6ec3b097767498a1ca9cfbb2aa77225aec4d0c4e2738",
+  "skills/local-preflight/evals/README.md": "9bbe6daa2b15e748dc3794dc30cee6ffd44b105c1161cc3cb3c6d13b885b8d80",
+  "skills/local-preflight/evals/case-01_access.md": "659f6302a61889324307f8d4c6cc450e1b4d398415905f6c4d47d098130bb813",
+  "skills/local-preflight/evals/case-02_refusal.md": "1811d3b495fc7059950a59dd99f9aaa95a3e4d3ac7b1b910c015f15dde5245d6",
+  "skills/local-preflight/evals/case-03_ambiguous.md": "907cd73e2e02c7ccf7bbe44831ee953f62ae2ed180e512d74c7a53147b08d046",
+  "skills/projectboard/README.md": "f3f90dfae5a8da23f7d5527a769159911b1ee538190de5dfcbddebdee9aa601d",
+  "skills/projectboard/SKILL.md": "ce7f5336e257334cbbe837b1148159662508c6fdca32d1457739501a123909bd",
+  "skills/projectboard/evals/README.md": "c5dc4d02a7dc2a3c058594031735c9e3058564ab158ba535cfcedbe7a63a6197",
+  "skills/projectboard/evals/case-01_task_read.md": "cb7734b7bb87c6773d533fd1221876cfa7dfec0791e464fe84864d0cb556dd49",
+  "skills/projectboard/evals/case-02_sheet_structure.md": "15949740a364d8c8fc1e64d685b96edc97f0cbbdd523a7d275744a7880d367be",
+  "skills/projectboard/evals/case-03_task_add.md": "94b4835b8152ee4ef746e1662a6d65f7fd23a26caf9ad3334d2621c235bc2abd",
+  "skills/projectboard/evals/case-04_task_update.md": "6efa7f7fdea83464424edf0b0afa6e3305239170923729dbefca90da8d16280d",
+  "skills/projectboard/evals/case-05_credentials_missing.md": "c50bd6d9cf6cce8a39d8c70cda5b5ae89c1ace9efe2116f760eb8950163d8cc9",
+  "skills/projectboard/evals/case-06_session_expired.md": "744a42e59f349ff48c74c412ef0ca77183ca483450ecf568c7cd4ea85cb6b0ae",
+  "skills/projectboard/evals/case-07_write_cancel.md": "f39f074e9b123a975b836b24f900c5286c4e9f5f18294ba51f22a9895dc69bcc",
+  "skills/projectboard/evals/case-08_subagent_credentials_missing.md": "a4ce806f9deacda29bcce39daac2a57df5a1ead9a5d5eafb5b4a4dffad1a2772",
+  "skills/projectboard/evals/case-09_relogin_bad_credentials.md": "217d98d97cde20caafc9637d9a90c70d7fb9ed0460333fd79e3dbaedd845faa1",
+  "skills/projectboard/evals/case-10_delegated_read.md": "18d86dc05c7d00ecdc7a04cbbeffe4e6065cf862314b127f3980be0effa9ace1",
+  "skills/projectboard/evals/demo.sh": "96bba03f5bc01c8493baeb0dac9cde40076e25e110b6637b741b6d1c01189f48",
+  "skills/projectboard/references/CLAUDE.md": "fbc1b98e21dbdb95bde2963194635c781b6b5a37f65257b4f2be4446f6a60061",
+  "skills/projectboard/references/api-spec.md": "3ace1045200782072dfb8511750da44ec4622fd0dc61f08828badaef080c2fde",
+  "skills/projectboard/references/api-write.md": "c6d407cea9009c13103819e39566c76dc9fded6a78470f0ddd9e3fe49939e72a",
+  "skills/projectboard/references/pitfalls.md": "eee6a5a0689c089ccb75bd7b8d6391c8d441e3e22f42a902c12bad4d6341ad00",
+  "skills/projectboard/references/procedures.md": "363bea37236a6d4edc11db10842192d54cd0f9296ab6b938d9372d91848fcc03",
+  "skills/projectboard/references/scripts/auth/login.sh": "0da06d3bce0a2dc9d3aad2ebffd560966f371d05a3b8573e2773ddec7447ed5f",
+  "skills/projectboard/references/scripts/auth/with_session.sh": "70f292ec282f30be6fef214eb32c8a93bef1ec39e38ef11f0692babe04bffa0c",
+  "skills/projectboard/references/scripts/cleanup/cleanup_sensitive.sh": "eace84f980c1de48a8c5aafe7c01a80b4b1b3000d02e813d9094fd9f0681dbed",
+  "skills/projectboard/references/scripts/cleanup/run-dir.mjs": "7e767868101a9a80ede5ada8d8e4972d3046a1cef37d0901f3f82e43fd349e0e",
+  "skills/projectboard/references/scripts/fetch/get_tasks.sh": "4428c77c05de7e9369a156d6e226d5a81e471cfba44350dfbbda608990627eb6",
+  "skills/projectboard/references/scripts/fetch/list_sheets.sh": "6d81fc130c60184a39d174bc64fa86668d43d813624f37a62324c4b2487bf092",
+  "skills/projectboard/references/scripts/fetch/sheet_detail.sh": "26286fa8f6b9df12b3afe206f97a52a8e009ec4153c98640d4d538633c9620f4",
+  "skills/projectboard/references/scripts/format/analyze_schedule.py": "034d3c00e89e8ebdc75b629991e95c82419b8b5247bbe8ef10842171fc3cdaa4",
+  "skills/projectboard/references/scripts/format/tasks_to_csv.py": "6e28cb35fb474203fbeae8cc584472934bbaa19cac5d6160222945c48c68dfe0",
+  "skills/projectboard/references/scripts/resolve/urlkey.py": "0eb593f88519b3e88d05de376a7217b01c0ba40a0e6ff5c4ee7284a57b513243",
+  "skills/projectboard/references/scripts/write/build-node.jq": "895a48adf423d73fadb09aeeb0ee25776a6a3d5c8ea073254a04e4d05190b843",
+  "skills/projectboard/references/scripts/write/post_node_api.sh": "8b21ed73ce694162cdc42359e7d020f96292a8bdbecf0792ff7f0d7ce52ea45e",
+  "skills/projectboard/references/scripts/write/stomp_session.py": "558e674b8de2251cb8c9e0d1ccdd81d142966540feb9fe51aa0ae0743ff781fa",
+  "skills/projectboard/references/setup.md": "08b0a1d7b1ed92ad93dc781027ad6e0a637d96467ed1fd480226770b403f43db",
+  "skills/render-check/README.md": "16d69262a3b1f9ead435cae0575a55cc0a50256b05fd33240b28b176be032bd4",
+  "skills/render-check/SKILL.md": "3c76ff178fcad20085dad6c0a15cdab12a2cdbc9333dc28a426c143f715fd780",
+  "skills/render-check/evals/README.md": "cc55d959aaa9a847010605666a9df419096a14160f6c65fda4828b40285d1625",
+  "skills/render-check/evals/case-01_backlog_notation_fail.md": "afbbdaea8710a4f2536556c8326bc7e4319327982914a3071cf7402dc9a685b8",
+  "skills/render-check/evals/case-02_autolink_warn.md": "be5b20b1a946efb72155a5c36ca36b848db1ebe6b28cddf02963c5a1a35c999b",
+  "skills/render-check/evals/case-03_pass.md": "85c8cc3e34822a55d8d14d087a1dde5a663a42833b364a1b5399643f73308ac5",
+  "skills/render-check/evals/case-04_secret_fail.md": "b0af2109687131d67857bbf3472c82b54f091b9f71d9e593c94d85e529f474e0",
+  "skills/render-check/evals/case-05_standalone_target_unknown.md": "0ad837bdea500d7e847e3127caf3641dda5ddb4b1195bc4060ef948868c82b96",
+  "skills/render-check/evals/case-06_structure_fail.md": "111dba9f644b7334900a02630c5821703e840a36424fc50fce9251acf5758ea0",
+  "skills/render-check/evals/case-07_warn_user_fixes.md": "ed179659954dafeb4ffb16ca53d4d2dfab812bcee7732b07819a0fbce679b7cf",
+  "skills/render-check/evals/demo.sh": "60e4c8339618a7d43297f509df87b741a9c90c57c4b1b8cc8650b2812c9662c9",
+  "skills/render-check/references/check-procedures.md": "48f857738a8d5fcdb7dad559ff3ab1acbf655d01af87fafbf3aad7cb6ae05149",
+  "skills/slack/README.md": "fb6eaf97cbdbd09b633e87e561d78a090538bc05937e8997124e1e767570a5a8",
+  "skills/slack/SKILL.md": "fa9182f988c5d38d0fcdbe5ec33615c2f5992a382dcc23e2e5d352dcf09e7983",
+  "skills/slack/evals/README.md": "812e1d30998c402711d09b432601491764db5692dcafd80bb7db0a2bca202c24",
+  "skills/slack/evals/case-01_channel_search.md": "f1e6c60817f11561bd5d7be25e91da188cab4c96a882236b86c5c5a2d98aee9b",
+  "skills/slack/evals/case-02_message_search.md": "44ac5fa505596b22ec1adb78b587071993ee295ef301bf984819d35084486559",
+  "skills/slack/evals/case-03_send_message.md": "f4d59b4193e3735101b20302af9246a215df25e388c6f74b745b8c4923d862c6",
+  "skills/slack/evals/case-04_read_thread.md": "f3cdbf0a3ee28c16916254bbff932282ecc4f88506184b1859adaec908124d3a",
+  "skills/slack/evals/case-05_user_cancel_send.md": "042b2b320fbfe1068d91679dd7f452afaa3a3820b76993d720168ea9f323263c",
+  "skills/slack/evals/case-06_mcp_unavailable.md": "c566c644b7c1515c5e832ac5b64c5b2dcb264a613021929e07afe5b363808f3e",
+  "skills/slack/evals/case-07_private_search_consent.md": "59c2450f566d51ce6481f90452a976a2bfdb5861a3195824573da5c33801de60",
+  "skills/slack/evals/case-08_non_interactive_write.md": "6ee24a6a6a6efed227c2342bbf3081d2470252ef93edaf0416409ae9ac8a0c5e",
+  "skills/slack/evals/case-09_token_expired.md": "b39fdf7d74f000955fdd1bc5cf7733271a1b6cf6a867cb1948da5f18b36387d7",
+  "skills/slack/evals/case-10_subagent_mcp_unavailable.md": "21592b70bb9ecc6a7aabadfcbd56040405bd76732cd05e08e5d7e5c0ac21e194",
+  "skills/slack/evals/case-11_unknown_operation.md": "8fac25d1665bf57d31ad84350112993cd26e3eed12a48ea9d59cd5e08aa2f17d",
+  "skills/slack/evals/demo.sh": "0c3057018fbca0b245128634cf0e698cc5a5109afe9263ef3eafd6e78bb49057",
+  "skills/slack/references/mcp-fallback.md": "34a761bfe80d413986f3bb0a30826180bd1fc9365de1bff9bdaa735ba67d7fba",
+  "skills/slack/references/mcp-tools.md": "32383969329511fbb91f39a6e94ca83d76bf28e0d20478e670a68ea0b8d445f7"
+ }
+}

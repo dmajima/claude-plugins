@@ -1,0 +1,447 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "2352cb79af1d8c8420f3c4110836d62d0209f850",
+  "version": "2.2.3"
+ },
+ "environment": {
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "node": "24.24.0"
+ },
+ "results": [
+  {
+   "id": "claude-installed-startup",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/build_index_on_start.sh\"",
+   "exit": 0,
+   "milliseconds": 134,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/plugins/cache/market/demo/1.0.0/.claude-plugin/plugin.json",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    ".claude/plugins/installed_plugins.json",
+    ".claude/settings.json",
+    ".codex/config.toml",
+    ".codex/plugins/cache/market/demo/1.0.0/.codex-plugin/plugin.json",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    "data/index-d944bd5eec390375df60b3abb134765f.json",
+    "data/index.log",
+    "data/runtime/workspace/.venv-last-used",
+    "data/runtime/workspace/.venv-ready",
+    "data/runtime/workspace/.venv/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "claude-installed-match",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "会議の文字起こしから議事録を作って"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/route_prompt.sh\"",
+   "exit": 0,
+   "milliseconds": 58,
+   "stdout": "{\"continue\": true, \"suppressOutput\": true, \"hookSpecificOutput\": {\"hookEventName\": \"UserPromptSubmit\", \"additionalContext\": \"[skill-router] 推奨スキル候補（信頼度 5.0）\\n\\n推奨: demo:write-minutes\\n根拠: keyword_overlap=+3.00\\n\\n該当する場合は /demo:write-minutes での起動を検討してください。\\n直接合致しなければ通常応答を継続して構いません。\"}}\n",
+   "stderr": "",
+   "state": [
+    ".claude/plugins/cache/market/demo/1.0.0/.claude-plugin/plugin.json",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    ".claude/plugins/installed_plugins.json",
+    ".claude/settings.json",
+    ".codex/config.toml",
+    ".codex/plugins/cache/market/demo/1.0.0/.codex-plugin/plugin.json",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    "data/.gitignore",
+    "data/config.json",
+    "data/index-d944bd5eec390375df60b3abb134765f.json",
+    "data/index.log",
+    "data/route.log",
+    "data/runtime/workspace/.venv-last-used",
+    "data/runtime/workspace/.venv-ready",
+    "data/runtime/workspace/.venv/pyvenv.cfg",
+    "data/sessions/sample/context.jsonl",
+    "data/sessions/sample/route_decisions.jsonl"
+   ]
+  },
+  {
+   "id": "claude-installed-none",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "天気を教えて"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/route_prompt.sh\"",
+   "exit": 0,
+   "milliseconds": 59,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/plugins/cache/market/demo/1.0.0/.claude-plugin/plugin.json",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    ".claude/plugins/installed_plugins.json",
+    ".claude/settings.json",
+    ".codex/config.toml",
+    ".codex/plugins/cache/market/demo/1.0.0/.codex-plugin/plugin.json",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    "data/.gitignore",
+    "data/config.json",
+    "data/index-d944bd5eec390375df60b3abb134765f.json",
+    "data/index.log",
+    "data/route.log",
+    "data/runtime/workspace/.venv-last-used",
+    "data/runtime/workspace/.venv-ready",
+    "data/runtime/workspace/.venv/pyvenv.cfg",
+    "data/sessions/sample/context.jsonl",
+    "data/sessions/sample/route_decisions.jsonl"
+   ]
+  },
+  {
+   "id": "claude-installed-clear",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "clear"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/build_index_on_start.sh\"",
+   "exit": 0,
+   "milliseconds": 90,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/plugins/cache/market/demo/1.0.0/.claude-plugin/plugin.json",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    ".claude/plugins/installed_plugins.json",
+    ".claude/settings.json",
+    ".codex/config.toml",
+    ".codex/plugins/cache/market/demo/1.0.0/.codex-plugin/plugin.json",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    "data/.gitignore",
+    "data/config.json",
+    "data/index-d944bd5eec390375df60b3abb134765f.json",
+    "data/index.log",
+    "data/route.log",
+    "data/runtime/workspace/.venv-last-used",
+    "data/runtime/workspace/.venv-ready",
+    "data/runtime/workspace/.venv/pyvenv.cfg",
+    "data/sessions/sample/context.jsonl",
+    "data/sessions/sample/route_decisions.jsonl"
+   ]
+  },
+  {
+   "id": "claude-unindexed-match",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "会議の文字起こしから議事録を作って"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/route_prompt.sh\"",
+   "exit": 0,
+   "milliseconds": 11,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-disabled-startup",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/build_index_on_start.sh\"",
+   "exit": 0,
+   "milliseconds": 5,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/plugins/cache/market/demo/1.0.0/.claude-plugin/plugin.json",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    ".claude/plugins/installed_plugins.json",
+    ".claude/settings.json",
+    ".codex/.local/plugins/skill-router/disabled",
+    ".codex/config.toml",
+    ".codex/plugins/cache/market/demo/1.0.0/.codex-plugin/plugin.json",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    "data/disabled"
+   ]
+  },
+  {
+   "id": "claude-disabled-match",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "会議の文字起こしから議事録を作って"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/route_prompt.sh\"",
+   "exit": 0,
+   "milliseconds": 6,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/plugins/cache/market/demo/1.0.0/.claude-plugin/plugin.json",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    ".claude/plugins/installed_plugins.json",
+    ".claude/settings.json",
+    ".codex/.local/plugins/skill-router/disabled",
+    ".codex/config.toml",
+    ".codex/plugins/cache/market/demo/1.0.0/.codex-plugin/plugin.json",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    "data/disabled"
+   ]
+  },
+  {
+   "id": "codex-installed-startup",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_start.sh\"",
+   "exit": 0,
+   "milliseconds": 118,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/plugins/cache/market/demo/1.0.0/.claude-plugin/plugin.json",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    ".claude/plugins/installed_plugins.json",
+    ".claude/settings.json",
+    ".codex/.local/plugins/skill-router/index-6a2abb8adfbfdfa51a7eaf2d75b360d0.json",
+    ".codex/.local/plugins/skill-router/index.log",
+    ".codex/.local/plugins/skill-router/runtime/workspace/.venv-last-used",
+    ".codex/.local/plugins/skill-router/runtime/workspace/.venv-ready",
+    ".codex/.local/plugins/skill-router/runtime/workspace/.venv/pyvenv.cfg",
+    ".codex/config.toml",
+    ".codex/plugins/cache/market/demo/1.0.0/.codex-plugin/plugin.json",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md"
+   ]
+  },
+  {
+   "id": "codex-installed-match",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "会議の文字起こしから議事録を作って"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_prompt.sh\"",
+   "exit": 0,
+   "milliseconds": 59,
+   "stdout": "{\"continue\": true, \"suppressOutput\": true, \"hookSpecificOutput\": {\"hookEventName\": \"UserPromptSubmit\", \"additionalContext\": \"[skill-router] 推奨スキル候補（信頼度 5.0）\\n\\n推奨: demo:write-minutes\\n根拠: keyword_overlap=+3.00\\n\\n該当する場合は $demo:write-minutes での起動を検討してください。\\n直接合致しなければ通常応答を継続して構いません。\"}}\n",
+   "stderr": "",
+   "state": [
+    ".claude/plugins/cache/market/demo/1.0.0/.claude-plugin/plugin.json",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    ".claude/plugins/installed_plugins.json",
+    ".claude/settings.json",
+    ".codex/.local/plugins/skill-router/.gitignore",
+    ".codex/.local/plugins/skill-router/config.json",
+    ".codex/.local/plugins/skill-router/index-6a2abb8adfbfdfa51a7eaf2d75b360d0.json",
+    ".codex/.local/plugins/skill-router/index.log",
+    ".codex/.local/plugins/skill-router/route.log",
+    ".codex/.local/plugins/skill-router/runtime/workspace/.venv-last-used",
+    ".codex/.local/plugins/skill-router/runtime/workspace/.venv-ready",
+    ".codex/.local/plugins/skill-router/runtime/workspace/.venv/pyvenv.cfg",
+    ".codex/.local/plugins/skill-router/sessions/sample/context.jsonl",
+    ".codex/.local/plugins/skill-router/sessions/sample/route_decisions.jsonl",
+    ".codex/config.toml",
+    ".codex/plugins/cache/market/demo/1.0.0/.codex-plugin/plugin.json",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md"
+   ]
+  },
+  {
+   "id": "codex-installed-none",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "天気を教えて"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_prompt.sh\"",
+   "exit": 0,
+   "milliseconds": 51,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/plugins/cache/market/demo/1.0.0/.claude-plugin/plugin.json",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    ".claude/plugins/installed_plugins.json",
+    ".claude/settings.json",
+    ".codex/.local/plugins/skill-router/.gitignore",
+    ".codex/.local/plugins/skill-router/config.json",
+    ".codex/.local/plugins/skill-router/index-6a2abb8adfbfdfa51a7eaf2d75b360d0.json",
+    ".codex/.local/plugins/skill-router/index.log",
+    ".codex/.local/plugins/skill-router/route.log",
+    ".codex/.local/plugins/skill-router/runtime/workspace/.venv-last-used",
+    ".codex/.local/plugins/skill-router/runtime/workspace/.venv-ready",
+    ".codex/.local/plugins/skill-router/runtime/workspace/.venv/pyvenv.cfg",
+    ".codex/.local/plugins/skill-router/sessions/sample/context.jsonl",
+    ".codex/.local/plugins/skill-router/sessions/sample/route_decisions.jsonl",
+    ".codex/config.toml",
+    ".codex/plugins/cache/market/demo/1.0.0/.codex-plugin/plugin.json",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md"
+   ]
+  },
+  {
+   "id": "codex-installed-clear",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "clear"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_start.sh\"",
+   "exit": 0,
+   "milliseconds": 93,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/plugins/cache/market/demo/1.0.0/.claude-plugin/plugin.json",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    ".claude/plugins/installed_plugins.json",
+    ".claude/settings.json",
+    ".codex/.local/plugins/skill-router/.gitignore",
+    ".codex/.local/plugins/skill-router/config.json",
+    ".codex/.local/plugins/skill-router/index-6a2abb8adfbfdfa51a7eaf2d75b360d0.json",
+    ".codex/.local/plugins/skill-router/index.log",
+    ".codex/.local/plugins/skill-router/route.log",
+    ".codex/.local/plugins/skill-router/runtime/workspace/.venv-last-used",
+    ".codex/.local/plugins/skill-router/runtime/workspace/.venv-ready",
+    ".codex/.local/plugins/skill-router/runtime/workspace/.venv/pyvenv.cfg",
+    ".codex/.local/plugins/skill-router/sessions/sample/context.jsonl",
+    ".codex/.local/plugins/skill-router/sessions/sample/route_decisions.jsonl",
+    ".codex/config.toml",
+    ".codex/plugins/cache/market/demo/1.0.0/.codex-plugin/plugin.json",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md"
+   ]
+  },
+  {
+   "id": "codex-unindexed-match",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "会議の文字起こしから議事録を作って"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_prompt.sh\"",
+   "exit": 0,
+   "milliseconds": 7,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "codex-disabled-startup",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_start.sh\"",
+   "exit": 0,
+   "milliseconds": 4,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/plugins/cache/market/demo/1.0.0/.claude-plugin/plugin.json",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    ".claude/plugins/installed_plugins.json",
+    ".claude/settings.json",
+    ".codex/.local/plugins/skill-router/disabled",
+    ".codex/config.toml",
+    ".codex/plugins/cache/market/demo/1.0.0/.codex-plugin/plugin.json",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    "data/disabled"
+   ]
+  },
+  {
+   "id": "codex-disabled-match",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "会議の文字起こしから議事録を作って"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_prompt.sh\"",
+   "exit": 0,
+   "milliseconds": 4,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/plugins/cache/market/demo/1.0.0/.claude-plugin/plugin.json",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".claude/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    ".claude/plugins/installed_plugins.json",
+    ".claude/settings.json",
+    ".codex/.local/plugins/skill-router/disabled",
+    ".codex/config.toml",
+    ".codex/plugins/cache/market/demo/1.0.0/.codex-plugin/plugin.json",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/convert-slides/SKILL.md",
+    ".codex/plugins/cache/market/demo/1.0.0/skills/write-minutes/SKILL.md",
+    "data/disabled"
+   ]
+  }
+ ]
+}

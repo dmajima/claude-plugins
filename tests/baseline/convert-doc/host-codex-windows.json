@@ -1,0 +1,32 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "443ce364e41362b35cb403d22e369eca900c48ec",
+  "version": "5.3.2"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "codex-cli 0.180.0"
+ },
+ "discovered": {
+  "skills": [
+   "convert-doc:doc-add-design-html",
+   "convert-doc:doc-add-design-pptx",
+   "convert-doc:doc-convert-from-pptx",
+   "convert-doc:doc-convert-html",
+   "convert-doc:doc-convert-pdf",
+   "convert-doc:doc-convert-pptx"
+  ],
+  "errors": [],
+  "hooks": [],
+  "warnings": [],
+  "hookErrors": []
+ },
+ "trust": {
+  "before": [],
+  "warnings": []
+ },
+ "results": [],
+ "screens": []
+}

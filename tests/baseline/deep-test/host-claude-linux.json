@@ -1,0 +1,74 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "a128e18ba60cbb85d5b3f290698c14f967fd1e25",
+  "version": "3.2.6"
+ },
+ "environment": {
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "node": "24.24.0",
+  "host": "2.1.358 (Claude Code)"
+ },
+ "discovered": {
+  "skills": [
+   "deep-test:local-report",
+   "deep-test:orchestrator-test",
+   "deep-test:test-analyze",
+   "deep-test:test-design",
+   "deep-test:test-environment",
+   "deep-test:test-fixture",
+   "deep-test:test-report",
+   "deep-test:test-review",
+   "deep-test:test-run-functional",
+   "deep-test:test-run-integration",
+   "deep-test:test-run-performance",
+   "deep-test:test-run-scenario",
+   "deep-test:test-run-security",
+   "deep-test:test-run-unit",
+   "deep-test:test-setup"
+  ],
+  "commands": [
+   "deep-test:local-report",
+   "deep-test:orchestrator-test",
+   "deep-test:test",
+   "deep-test:test-analyze",
+   "deep-test:test-design",
+   "deep-test:test-environment",
+   "deep-test:test-fixture",
+   "deep-test:test-report",
+   "deep-test:test-retest",
+   "deep-test:test-review",
+   "deep-test:test-run-functional",
+   "deep-test:test-run-integration",
+   "deep-test:test-run-performance",
+   "deep-test:test-run-scenario",
+   "deep-test:test-run-security",
+   "deep-test:test-run-unit",
+   "deep-test:test-setup"
+  ],
+  "agents": [
+   "deep-test:coverage-reviewer",
+   "deep-test:defect-analyst",
+   "deep-test:env-architect",
+   "deep-test:evidence-auditor",
+   "deep-test:feasibility-reviewer",
+   "deep-test:fixture-architect",
+   "deep-test:source-analyst",
+   "deep-test:test-architect",
+   "deep-test:user-perspective-reviewer"
+  ],
+  "plugins": [
+   "cc-plugin-agents-md",
+   "cc-plugin-flag",
+   "cc-plugin-flag-gate",
+   "cc-plugin-plugin-authoring",
+   "cc-plugin-privacy",
+   "cc-plugin-verbs",
+   "deep-test"
+  ],
+  "mcpServers": []
+ },
+ "trust": null,
+ "results": [],
+ "screens": []
+}

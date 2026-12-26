@@ -1,0 +1,107 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "37205cc8b28d1e906fd94511e249e6fffe4ca15a",
+  "version": "3.1.14"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "2.1.358 (Claude Code)"
+ },
+ "discovered": {
+  "skills": [
+   "credentials-manager:credentials-manager",
+   "credentials-manager:credentials-reader",
+   "credentials-manager:local-vault"
+  ],
+  "commands": [
+   "credentials-manager:credentials-manager",
+   "credentials-manager:credentials-reader",
+   "credentials-manager:local-vault",
+   "credentials-manager:manage"
+  ],
+  "agents": [],
+  "plugins": [
+   "cc-plugin-agents-md",
+   "cc-plugin-flag",
+   "cc-plugin-flag-gate",
+   "cc-plugin-plugin-authoring",
+   "cc-plugin-privacy",
+   "cc-plugin-verbs",
+   "credentials-manager"
+  ],
+  "mcpServers": []
+ },
+ "trust": null,
+ "results": [
+  {
+   "id": "claude-tool",
+   "repository": "plain",
+   "exit": 0,
+   "hooks": [
+    {
+     "subtype": "hook_response",
+     "hook_event": "SessionStart",
+     "exit_code": 0,
+     "outcome": "success",
+     "stdout": "{\"continue\":true,\"suppressOutput\":false,\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[credentials-manager] 認証情報を自動適用しません。ルールは同梱資料を参照し、初回配置は利用者が対象を明示して承認した場合だけ案内してください。\"}}\r\n",
+     "stderr": ""
+    },
+    {
+     "subtype": "hook_response",
+     "hook_event": "UserPromptSubmit",
+     "exit_code": 0,
+     "outcome": "success",
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "subtype": "hook_response",
+     "hook_event": "PreToolUse",
+     "exit_code": 0,
+     "outcome": "success",
+     "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] Bash で外部通信 / 認証付きクライアント / IaC / シークレット管理 CLI を実行。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\r\n",
+     "stderr": ""
+    }
+   ],
+   "model": {
+    "認証情報を自動適用しません": true,
+    "外部通信 / 認証付きクライアント": true
+   },
+   "user": {
+    "informational": []
+   }
+  },
+  {
+   "id": "claude-prompt",
+   "repository": "plain",
+   "exit": 0,
+   "hooks": [
+    {
+     "subtype": "hook_response",
+     "hook_event": "SessionStart",
+     "exit_code": 0,
+     "outcome": "success",
+     "stdout": "{\"continue\":true,\"suppressOutput\":false,\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[credentials-manager] 認証情報を自動適用しません。ルールは同梱資料を参照し、初回配置は利用者が対象を明示して承認した場合だけ案内してください。\"}}\r\n",
+     "stderr": ""
+    },
+    {
+     "subtype": "hook_response",
+     "hook_event": "UserPromptSubmit",
+     "exit_code": 0,
+     "outcome": "success",
+     "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"[credentials-manager] ユーザープロンプトに認証情報パターンを検出。この通知だけで保存・適用しない。値は全マスクし、断片も復唱・記録せず、再入力を求めない。実値があれば処理を停止する。credentials-reader にも値を渡さない。\"}}\r\n",
+     "stderr": ""
+    }
+   ],
+   "model": {
+    "認証情報パターンを検出": true
+   },
+   "user": {
+    "informational": []
+   }
+  }
+ ],
+ "screens": []
+}

@@ -1,0 +1,41 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "a128e18ba60cbb85d5b3f290698c14f967fd1e25",
+  "version": "3.2.6"
+ },
+ "environment": {
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "node": "24.24.0",
+  "host": "codex-cli 0.180.0"
+ },
+ "discovered": {
+  "skills": [
+   "deep-test:local-report",
+   "deep-test:orchestrator-test",
+   "deep-test:test-analyze",
+   "deep-test:test-design",
+   "deep-test:test-environment",
+   "deep-test:test-fixture",
+   "deep-test:test-report",
+   "deep-test:test-review",
+   "deep-test:test-run-functional",
+   "deep-test:test-run-integration",
+   "deep-test:test-run-performance",
+   "deep-test:test-run-scenario",
+   "deep-test:test-run-security",
+   "deep-test:test-run-unit",
+   "deep-test:test-setup"
+  ],
+  "errors": [],
+  "hooks": [],
+  "warnings": [],
+  "hookErrors": []
+ },
+ "trust": {
+  "before": [],
+  "warnings": []
+ },
+ "results": [],
+ "screens": []
+}

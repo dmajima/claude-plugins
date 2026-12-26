@@ -1,0 +1,638 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "37205cc8b28d1e906fd94511e249e6fffe4ca15a",
+  "version": "3.1.14"
+ },
+ "environment": {
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "node": "24.24.0"
+ },
+ "results": [
+  {
+   "id": "claude-start",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/install_rule_template.sh\"",
+   "exit": 0,
+   "milliseconds": 16,
+   "stdout": "{\"continue\":true,\"suppressOutput\":false,\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[credentials-manager] 認証情報を自動適用しません。ルールは同梱資料を参照し、初回配置は利用者が対象を明示して承認した場合だけ案内してください。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "codex-start",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_start.sh\"",
+   "exit": 0,
+   "milliseconds": 2,
+   "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[credentials-manager] 認証情報の実値は入力・表示・記録しない。有無の確認は credentials-reader、管理は credentials-manager を使う。保管先と対象を明示し、操作ごとに許可を確認する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-prompt-plain",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "仕様を読んで要約して"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/detect_credentials_in_prompt.sh\"",
+   "exit": 0,
+   "milliseconds": 15,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-prompt-token",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "この鍵 <架空の鍵> を使って"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/detect_credentials_in_prompt.sh\"",
+   "exit": 0,
+   "milliseconds": 29,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"[credentials-manager] ユーザープロンプトに認証情報パターンを検出。この通知だけで保存・適用しない。値は全マスクし、断片も復唱・記録せず、再入力を求めない。実値があれば処理を停止する。credentials-reader にも値を渡さない。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-prompt-bearer",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "<架空の鍵>"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/detect_credentials_in_prompt.sh\"",
+   "exit": 0,
+   "milliseconds": 30,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"[credentials-manager] ユーザープロンプトに Bearer トークンを検出。この通知だけで保存・適用しない。値は全マスクし、断片も復唱・記録せず、再入力を求めない。実値があれば処理を停止する。credentials-reader にも値を渡さない。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-prompt-pem",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "<架空の鍵>"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/detect_credentials_in_prompt.sh\"",
+   "exit": 0,
+   "milliseconds": 30,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"[credentials-manager] ユーザープロンプトに PEM 形式の秘密鍵を検出。この通知だけで保存・適用しない。値は全マスクし、断片も復唱・記録せず、再入力を求めない。実値があれば処理を停止する。credentials-reader にも値を渡さない。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "codex-prompt-token",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "この鍵 <架空の鍵> を使って"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/detect_credentials_in_prompt.sh\"",
+   "exit": 0,
+   "milliseconds": 28,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"UserPromptSubmit\",\"additionalContext\":\"[credentials-manager] ユーザープロンプトに認証情報パターンを検出。この通知だけで保存・適用しない。値は全マスクし、断片も復唱・記録せず、再入力を求めない。実値があれば処理を停止する。credentials-reader にも値を渡さない。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-bash-plain",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 33,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-bash-curl",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "curl https://example.com"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 45,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] Bash で外部通信 / 認証付きクライアント / IaC / シークレット管理 CLI を実行。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-bash-export",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "export API_TOKEN=x"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 45,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] Bash で認証情報らしい環境変数を設定。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-bash-unrelated-export",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "export LANG=C"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 30,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-bash-dotenv",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "cat .env"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 46,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] Bash で環境変数定義ファイルを操作。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-bash-token",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "echo <架空の鍵>"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 47,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] Bash コマンドに認証情報パターンを検出。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-powershell-irm",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "PowerShell",
+    "tool_input": {
+     "command": "irm https://example.com"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 43,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] PowerShell で外部通信コマンド（Invoke-WebRequest 等）を実行。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-powershell-env",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "PowerShell",
+    "tool_input": {
+     "command": "$env:API_KEY = 'x'"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 44,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] PowerShell で認証情報らしい環境変数を設定。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-read-dotenv",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Read",
+    "tool_input": {
+     "file_path": "<repo>/.env"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 42,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] 環境変数定義ファイルを操作。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-read-example",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Read",
+    "tool_input": {
+     "file_path": "<repo>/.env.example"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 30,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-read-plain",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Read",
+    "tool_input": {
+     "file_path": "<repo>/README.md"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 30,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-write-token",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Write",
+    "tool_input": {
+     "file_path": "<repo>/memo.txt",
+     "content": "鍵 <架空の鍵>"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 42,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] Write のコンテンツに認証情報パターンを検出。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-write-plain",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Write",
+    "tool_input": {
+     "file_path": "<repo>/memo.txt",
+     "content": "本文"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 30,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-edit-pem",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "<repo>/server.pem",
+     "old_string": "a",
+     "new_string": "b"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 42,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] 秘密鍵 / 証明書らしい拡張子のファイルを操作。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-notebook",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "NotebookEdit",
+    "tool_input": {
+     "notebook_path": "<repo>/a.ipynb",
+     "new_source": "<架空の鍵>"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 43,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] NotebookEdit のコンテンツに Bearer トークンを検出。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-grep-dotenv",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Grep",
+    "tool_input": {
+     "pattern": "x",
+     "glob": "**/{.env,*.pem}"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 44,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] Grep で環境変数定義ファイルを操作。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-grep-plain",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Grep",
+    "tool_input": {
+     "pattern": "password",
+     "glob": "*.md"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 29,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-glob-key",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Glob",
+    "tool_input": {
+     "pattern": "**/id_rsa"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 44,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] Glob で認証情報を含む可能性が高いファイルを操作。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-webfetch",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "WebFetch",
+    "tool_input": {
+     "url": "https://example.com",
+     "prompt": "x"
+    }
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 29,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] 外部 URL アクセスツール (WebFetch) の呼び出し。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-mcp",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "mcp__server__read",
+    "tool_input": {}
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 28,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] MCP サーバ呼び出し。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-other",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "TodoWrite",
+    "tool_input": {
+     "todos": []
+    }
+   },
+   "command": null
+  },
+  {
+   "id": "codex-bash-curl",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "curl https://example.com"
+    }
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 42,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] Bash で外部通信 / 認証付きクライアント / IaC / シークレット管理 CLI を実行。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "codex-bash-plain",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status"
+    }
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 33,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "codex-mcp",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "mcp__server__read",
+    "tool_input": {}
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 28,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] MCP サーバ呼び出し。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "codex-patch-dotenv",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "apply_patch",
+    "tool_input": {
+     "command": "*** Begin Patch\n*** Add File: .env\n+A=1\n*** End Patch"
+    }
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 42,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] 認証情報を含む可能性のあるファイルを編集。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "codex-patch-token",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "apply_patch",
+    "tool_input": {
+     "command": "*** Begin Patch\n*** Add File: memo.txt\n+<架空の鍵>\n*** End Patch"
+    }
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 44,
+   "stdout": "{\"continue\":true,\"suppressOutput\":true,\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"[credentials-manager] 編集内容に認証情報の候補がある。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "codex-patch-plain",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "apply_patch",
+    "tool_input": {
+     "command": "*** Begin Patch\n*** Add File: memo.txt\n+本文\n*** End Patch"
+    }
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+   "exit": 0,
+   "milliseconds": 29,
+   "stdout": "",
+   "stderr": ""
+  }
+ ]
+}

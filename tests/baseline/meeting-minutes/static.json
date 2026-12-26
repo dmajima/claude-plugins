@@ -1,0 +1,259 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "438ba9f25ae127dbae4475724053532d95926992",
+  "version": "2.0.27"
+ },
+ "digest": "cc40617a576e0293b18a401c096ab753e57eeb758f48b72abf74782c79703e3f",
+ "manifests": {
+  "claude": {
+   "name": "meeting-minutes",
+   "version": "2.0.27",
+   "description": "文字起こし・字幕または取得を許可された ailead 共有リンクから議事録を作成し、原文と突合して Markdown または Word に出力する",
+   "author": {
+    "name": "dmajima"
+   },
+   "category": "productivity",
+   "keywords": [
+    "meeting-minutes",
+    "transcript",
+    "ailead",
+    "vtt",
+    "srt",
+    "docx",
+    "word",
+    "markdown",
+    "gijiroku",
+    "transcript-converter"
+   ],
+   "license": "MIT"
+  },
+  "codex": {
+   "name": "meeting-minutes",
+   "version": "2.0.27",
+   "description": "文字起こし・字幕または取得を許可された ailead 共有リンクから議事録を作成し、原文と突合して Markdown または Word に出力する",
+   "license": "MIT",
+   "author": {
+    "name": "dmajima"
+   },
+   "skills": "./skills/",
+   "interface": {
+    "displayName": "Meeting Minutes",
+    "shortDescription": "文字起こしから議事録を作成",
+    "defaultPrompt": [
+     "指定した作業のローカル文字起こしを基に、議事録を Markdown で作成してください。"
+    ]
+   }
+  }
+ },
+ "catalogs": {
+  "claude": {
+   "name": "meeting-minutes",
+   "source": "./plugins/meeting-minutes",
+   "description": "文字起こし・字幕または取得を許可された ailead 共有リンクから議事録を作成し、原文と突合して Markdown または Word に出力する",
+   "category": "productivity",
+   "author": {
+    "name": "dmajima"
+   },
+   "keywords": [
+    "meeting-minutes",
+    "transcript",
+    "ailead",
+    "vtt",
+    "srt",
+    "docx",
+    "word",
+    "markdown",
+    "gijiroku",
+    "transcript-converter"
+   ]
+  },
+  "codex": {
+   "name": "meeting-minutes",
+   "source": {
+    "source": "local",
+    "path": "./plugins/meeting-minutes"
+   },
+   "policy": {
+    "installation": "AVAILABLE",
+    "authentication": "ON_INSTALL"
+   },
+   "category": "Productivity"
+  }
+ },
+ "hooks": {
+  "claude": [],
+  "codex": []
+ },
+ "skills": [
+  {
+   "path": "skills/docx-renderer/SKILL.md",
+   "name": "docx-renderer",
+   "description": "構造化された議事録 JSON から Word 用テンプレートを使って DOCX を指定された作業先に生成する。「議事録をWordで出力」「議事録をdocxに変換」「Word版の議事録を作って」で使う。Use when rendering structured meeting minutes as Word. SKIP when creating Markdown (md-renderer).",
+   "trigger": [
+    "議事録の docx / Word 出力を依頼された場合",
+    "minutes-composer の出力後に Word で出して 等の依頼"
+   ]
+  },
+  {
+   "path": "skills/local-minutes/SKILL.md",
+   "name": "local-minutes",
+   "description": "ローカルの VTT・SRT・テキストから議事録を作成し、Markdown で出力する。「この文字起こしから議事録を作って」「文字起こしを議事録に」「ローカルで議事録作成」「途中の議事録を再開」で使う。Use when preparing local minutes. SKIP when fetching meetings, creating JSON (minutes-composer) or exporting Word (docx-renderer)."
+  },
+  {
+   "path": "skills/md-renderer/SKILL.md",
+   "name": "md-renderer",
+   "description": "確認済みの構造化議事録 JSON から見出しと項目を整理し、作業先に Markdown ファイルを出力する。「議事録をMarkdownで出力」「議事録をMDに変換」「テキスト版議事録を作って」で使う。Use when rendering meeting minutes as Markdown. SKIP when creating Word documents (docx-renderer).",
+   "trigger": [
+    "議事録の md / Markdown 出力を依頼された場合",
+    "minutes-composer の出力後に Markdown で出して 等の依頼"
+   ]
+  },
+  {
+   "path": "skills/minutes-composer/SKILL.md",
+   "name": "minutes-composer",
+   "description": "会議の文字起こしとトピック要約から決定事項と対応事項を抽出し、構造化議事録 JSON を作成する。「文字起こしから議事録」「会議の議事録を作って」「議事録データを構成」で使う。Use when composing structured minutes from meeting text. SKIP when checking existing minutes (minutes-reviewer).",
+   "trigger": [
+    "議事録 または minutes を含む作成依頼（データ取得済みの場合）",
+    "connector:ailead / transcript-converter の出力を受けての議事録構成依頼",
+    "文字起こしテキストを直接提示しての議事録構成依頼"
+   ]
+  },
+  {
+   "path": "skills/minutes-reviewer/SKILL.md",
+   "name": "minutes-reviewer",
+   "description": "会議の文字起こし transcript.txt と作成済みの議事録 minutes.json を突合し、誤りや漏れ、根拠を確認結果として示す。「議事録をレビュー」「会議記録の誤りを確認」「決定事項の漏れを照合」で使う。Use when checking draft meeting minutes against the source. SKIP when composing new meeting minutes (minutes-composer).",
+   "trigger": [
+    "Word または外部入力の Markdown の出力前。ローカル Markdown の独立査読は別途依頼された場合",
+    "議事録をレビューして や チェックして などの依頼"
+   ]
+  },
+  {
+   "path": "skills/transcript-converter/SKILL.md",
+   "name": "transcript-converter",
+   "description": "会議の字幕や文字起こしファイルを整形し、議事録作成で参照できる発話テキストに変換する。「文字起こしを整形」「VTTを変換」「字幕から発話テキストを作成」で使う。Use when converting transcripts or subtitle files for minutes. SKIP when writing the minutes themselves (minutes-composer).",
+   "trigger": [
+    "貼り付けた文字起こしの整形依頼",
+    "VTT / SRT / テキストファイルを発話テキストへ変換する依頼",
+    "議事録の通し手順から文字起こしの整形を依頼された場合",
+    "Teams からコピーした文字起こしの整形依頼"
+   ]
+  }
+ ],
+ "commands": [
+  {
+   "path": "commands/minutes-docx.md",
+   "description": "議事録を Word（docx）形式で作成する（フルパイプライン実行）",
+   "argument-hint": "[ailead共有URL / VTT・SRT・TXTのパス / 貼り付けテキスト]"
+  },
+  {
+   "path": "commands/minutes-md.md",
+   "description": "議事録を Markdown 形式で作成する（フルパイプライン実行）",
+   "argument-hint": "[ailead共有URL / VTT・SRT・TXTのパス / 貼り付けテキスト]"
+  }
+ ],
+ "agents": [],
+ "modes": {
+  "100644": 98
+ },
+ "files": {
+  ".claude-plugin/plugin.json": "7435038f66edf506a8407a4672e13268f5fae31788746645b40632e64fa5f963",
+  ".codex-plugin/plugin.json": "23a77881aabdf4aae29307599752142124a5723b6a26b3f706e505924e13d49d",
+  "LICENSE": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+  "README.md": "b19f9127164958033ca05294524268a855605fc058268f6cfb7076b7b0b7b93e",
+  "commands/minutes-docx.md": "a9b0c62974e8a86915a98fe72ecc2583c16c574c4433d441fcf5f75a435b03fa",
+  "commands/minutes-md.md": "9121e7f34637bbdd6aac1bd81025ab3764a7108a9be2f3a69ce5fc8778b3583c",
+  "evals/README.md": "32b45b55aa53ed7bb42fb570e805d8fcf334f07c9586832ef3afed415c68c0e3",
+  "evals/case-01_command_with_ailead_url.md": "b99f830e5a771e94e1c3d5a6a918392c0d10463659b5aefdac70d648eaec18cd",
+  "evals/case-02_command_with_file.md": "3509facb7b815ccba5d40f05ed41f1779e434634b34edff58ae2e45030623bd7",
+  "evals/case-03_command_no_args.md": "e9cd579319a82353e8db493f96ad8d92e700bee44b55f26b24d649a5aecb062b",
+  "evals/case-04_command_text_paste.md": "525b37fe0fb7b86f906a3faa608c6699ab103a6c513bab908b0652fd184cb48d",
+  "references/CLAUDE.md": "76a9cd74f5bba0489d0555323847f9761f2411cb56da7e542ed3028181e6e000",
+  "references/README.md": "6bc4ad6f6bed2ff4c4a384afdd485801e387201d0b1593bc7ba55c90d333e2ca",
+  "references/local-minutes.md": "74444be7f085b1219e3c4a17f7627fc2f0df198e01fd6b986f779d9135d8b582",
+  "references/scripts/CLAUDE.md": "5c3ece46e0b4b6df67b277a4bb1a3c33ec3e84abb0e8bd9b80d044023d62fd3f",
+  "references/scripts/minutes/local_minutes.py": "ba04003c6f9a8907d976faa9c2c558041d5c74d772799249358524732ce78fe9",
+  "references/scripts/output/run_docx_via_job.sh": "35e9ae10136681eb68402f833a3cc370d0c646e1c581a35920ee6bdc921cc424",
+  "references/scripts/setup/check-workspace.mjs": "68388a9c216c094e50464b848dbde10d9a5f01f84dfe88ded11bf2a0084b23a0",
+  "references/scripts/setup/requirements.txt": "8378076ba43d1f0750011558003f5a2cc75776073f40211f60e7b967c61839b0",
+  "references/scripts/setup/setup_venv.sh": "e82c7fb7bebfe6800ac4887e0cf6adcfa402e20e50b759855e06c8361e94e981",
+  "references/scripts/setup/teardown_venv.sh": "2bbd1e6d24dd02a1c328c410b65875827099356f8aaa862850a5ede2de6149e6",
+  "references/work.md": "d26ed5503be70de209705eb086dd6b778f36e87b7c4184d03e43622797f80b7e",
+  "skills/docx-renderer/README.md": "08865fd1e818a2bb68d9ed234426fe77f798309c96877e3e485c63658a18c8e4",
+  "skills/docx-renderer/SKILL.md": "4260640b57a9d2f269e7ff75cc565bab90c84ec81a0880154e54f53caadd5b8a",
+  "skills/docx-renderer/assets/template/minutes-template.docx": "6b4494534859dbd55341845e4a54faea59e522a5632c764c9d0c08e598ef736f",
+  "skills/docx-renderer/evals/README.md": "6f6c970c6ac2ee87fc9e23964c36bd50260c072f2388c468fbbb11f54d2fe3e8",
+  "skills/docx-renderer/evals/case-01_normal.md": "294345edc467d451a4270de4b81d7170cf7980c9a872d89a341a6fd3e0cf8cf5",
+  "skills/docx-renderer/evals/case-02_missing_input.md": "f211c57666a69ba25d7f157609337f74314df1ced0ec673af0bb172d0101d71b",
+  "skills/docx-renderer/evals/case-03_generate_word.md": "a02337836f7556bc780d52ed4c196cd180ac5570ec1e260ea9cd2154183341f1",
+  "skills/docx-renderer/evals/case-04_docx_output.md": "f969ebf7d5b54ca0c085c1c74808d47101902e413e780f0974a99d53fe648738",
+  "skills/docx-renderer/evals/case-05_error_no_json.md": "08952d2501a656fb07e5ee8ee8bd748eaaa6baf9a203e0f57737f278e50982f4",
+  "skills/docx-renderer/evals/case-06_participants_order.md": "ae4f40ba115b940cb70812ed8f2f463f18cf12bbd5a9c0cd8dd8770a7f0680e9",
+  "skills/docx-renderer/evals/case-07_review_outdated.md": "a59c3e3931cad9a729930d90fab45c2d1be5b228c68150464453a116646c996c",
+  "skills/docx-renderer/references/procedures.md": "d7b95c8b9c6ae01c949bda1e121068fc1f3fd5aff707ec2112dbeb144a9d5c0f",
+  "skills/docx-renderer/references/scripts/output/create_template.py": "6a251f5c29792f2fe9ab5d596c2b363584befab618aaba77f64409b3b28164a4",
+  "skills/docx-renderer/references/scripts/output/generate_docx.py": "c85483b691ad7c480218b49915e213ed8ae3abde194b003bf91d694d3a6be998",
+  "skills/docx-renderer/references/setup.md": "934ecfd9782ef2e103d81654381f7a748ee510f51f585fc2af52ea9f6a24841e",
+  "skills/local-minutes/README.md": "fbd15e46decbd0ea833a139110a06c9714ca313c660dd2d9d3f876cd0e4a6f58",
+  "skills/local-minutes/SKILL.md": "764791ac108b8b745ec9a305b86e3656815871f9983fa83aff0cbd6caec844f9",
+  "skills/local-minutes/evals/README.md": "5d709a2cd571251dbe06f48f1498b811d8151039d05e02e27f531ae1205de908",
+  "skills/local-minutes/evals/case-01_local.md": "82eba6d2ec4b040f59716d2a23c275b5804ef24de2bb76724540f0c847135314",
+  "skills/local-minutes/evals/case-02_resume.md": "83ab9159fda65f1dbbcb44d9171b1073c065ef3823a61ef2109f97046347197c",
+  "skills/local-minutes/evals/case-03_review_resume.md": "dd655a6ef56c9567c254e99f5655dd500e017aae4c0dd7964f1a97145848532a",
+  "skills/md-renderer/README.md": "78ab2348bb8cddc16c75983126a77722fb19cb5f276567a31765863e973c48ed",
+  "skills/md-renderer/SKILL.md": "639dd7e7f57c5d4cb15d1c9146e8496d2dcbfcba6ae10d608db6d6f8fc9968eb",
+  "skills/md-renderer/evals/README.md": "17087c77a096e7f17331f35804ef1bd7f713bad17eacf016c201897af8f37a78",
+  "skills/md-renderer/evals/case-01_normal.md": "ead98c6a846ecd74254ed75c0e905d88aca7f8964c01168d19dd0698c5e7be02",
+  "skills/md-renderer/evals/case-02_missing_input.md": "a74de2c66ffc50ec93ec8fc821d1a1dde60f1b87c7292bf7aa07a5dcf01596a1",
+  "skills/md-renderer/evals/case-03_participants_order.md": "fcd74c830c46dfd22d3f6df1239580a10308c6e908597f4de86e48ddd4e0fc9f",
+  "skills/md-renderer/evals/case-04_review_outdated.md": "312e68a83f3e365bd3b1e92ef6bb9bc3e9e02b399438d56fd58e6062c4f6b125",
+  "skills/md-renderer/references/procedures.md": "69385be247257aef3d560d55b7802e58cf635e702679d9ab1800e8ef73cffb62",
+  "skills/md-renderer/references/scripts/output/generate_md.py": "36e0b52d1dd9972098d7975d02648b2ef96ccf0aec4d6053e6d8ffdc632249c7",
+  "skills/md-renderer/references/setup.md": "8228cd6c031b3e3287c25faa935051a813ab124984545dab1c69897bc748168e",
+  "skills/minutes-composer/README.md": "e87c6c7f560f7ec06f4a19f596e243281c892472294a4b7c0db8f8c0462af01d",
+  "skills/minutes-composer/SKILL.md": "742d84f7dcf72c722d41b6eb6f2fca2f9655715777eeee6a252e7b26928ccd58",
+  "skills/minutes-composer/evals/README.md": "0ca7395a5fbaafe979a138e52993332d3fe2a1751db12868a68747e7c6fe9601",
+  "skills/minutes-composer/evals/case-01_ailead_flow.md": "f92ed441ba8ddcb903b714496e73d593ae5bd7ab4c51a43f8a467421c60c731a",
+  "skills/minutes-composer/evals/case-02_generic_flow.md": "198b9f14698d3dead612bcf9fb331fd44b2f7d4ca914d54a089fe074bea3caac",
+  "skills/minutes-composer/evals/case-03_missing_input.md": "2f1edb28a0cd0475bab9fc73dbe3988b63e4e0fdc778567304c4af85db12f694",
+  "skills/minutes-composer/evals/case-04_compose_minutes.md": "bc7193daf48e4a11fb42f1a39bbabfa7302271ac01f6e8aa5f59e0fd64c8a0ae",
+  "skills/minutes-composer/evals/case-05_generic_text_minutes.md": "501c0faa6bceaf25804bfb4131eddb03d8875ad82e506f7f22b63fc79b357ece",
+  "skills/minutes-composer/evals/case-06_error_no_input.md": "3b9c40ba3ed0540c5dd1972a10e699930f7098fb25a9dcfaf44a8b4379165528",
+  "skills/minutes-composer/evals/case-07_ailead_null_summary.md": "0004be19e8e941cc817b5f987cbaedc4f21c324186fe28864f6c501ebf26e6ba",
+  "skills/minutes-composer/references/schema/minutes-schema.md": "89f995ffc198b5bc0bfd31e534baac1f36657c732c97b5958fdd5d73a5026c72",
+  "skills/minutes-composer/references/steps/ailead-flow.md": "04c83007bdd386a752d7c1563829a2d6482405a284d4a272b03100e49ba09bd5",
+  "skills/minutes-composer/references/steps/generic-flow.md": "1713d62e85f80a2ac9257a99053c4c1d61be0c8ab0a2e6bd5e7f6965f6a985be",
+  "skills/minutes-composer/references/template/minutes-template.md": "f570ae4e9d66ff81877f6ab1abaec53ae8d488a3f95b8d8af34b862c871b0da3",
+  "skills/minutes-reviewer/README.md": "25bddf418209f7a5268a67e63ee83ca43eccbcaf4ec01895e9942b004daf5fcf",
+  "skills/minutes-reviewer/SKILL.md": "408279d49a8f387471479d4d1183b51ee8de8c3883c24f6c764684129730ad27",
+  "skills/minutes-reviewer/evals/README.md": "d31a7fc77af0c0316b5b75cc4b7d2ddc2a1f6465da6529a7633784cba725ffb8",
+  "skills/minutes-reviewer/evals/case-01_with_corrections.md": "ae1064946fc5547dedd0c6466898d3fe7d02a08ffc4abd288804aaa4b63fc23c",
+  "skills/minutes-reviewer/evals/case-02_no_corrections.md": "f2fcb64a330671c60877ffdfe8dae401dffbb4b42a2e0fbbb44df0c000922b6e",
+  "skills/minutes-reviewer/evals/case-03_ailead_source_review.md": "6b3ada1becf54bd6ba312d2c0d88c485ab46f6bb5d1a01ff67cedc0384b6ec95",
+  "skills/minutes-reviewer/evals/case-04_missing_input.md": "de7a5b589ba004e0ff93a57cda0db3696ee401d3618365490b9c29a42cb80694",
+  "skills/minutes-reviewer/evals/case-05_review_minutes.md": "2eb03418ea925f66b1f18443449a5c850ec104b60c61d27bfe4f3130bff120c1",
+  "skills/minutes-reviewer/evals/case-06_check_minutes.md": "12f532886cee2de92c61edc1b96cbd0436d473c69c252fdb7fd2a1580da7447f",
+  "skills/minutes-reviewer/evals/case-07_error_empty_minutes.md": "c60f3b663ac3201216429b4ce1b2be5b0b656b984c6cfafdbfb61b1ee9f91134",
+  "skills/minutes-reviewer/evals/case-08_stale_review.md": "310da10531f7d28f48c2baed9cc85ac1daad45955893028fcfd128625790f5ab",
+  "skills/minutes-reviewer/evals/case-09_invalid_response.md": "029a1c1289c3208575b0f291400d0a76f6ea6de42c0d456078ab855e5d8b38a2",
+  "skills/minutes-reviewer/evals/case-10_no_reviewer.md": "ad6f0415b3e0e8ed18b8a1efd5ea5ddff693991ec4ce661f4ad987fa7970ad4a",
+  "skills/minutes-reviewer/evals/case-11_empty_summary.md": "e7447e330f9879370014bec2f3916dec4a8fbebd7f22e688db1f932c42b7f607",
+  "skills/minutes-reviewer/references/verification-rules.md": "742ae9f9c9346cab826b7d9005dc8c224914cb552df19c881fea75f5886773e5",
+  "skills/transcript-converter/README.md": "dd6d6b1e9d317833167a9f4ba2a57b20bcfea208b7c28418f694769cb1cc4487",
+  "skills/transcript-converter/SKILL.md": "2840f731eada736929ce6447c3799a721f86382db69e71b9098e1d8e486f2c6f",
+  "skills/transcript-converter/evals/README.md": "a2034773ff1b179531a92d7e2b543cd26c10bddd9973a347b7a530788d41fc03",
+  "skills/transcript-converter/evals/case-01_vtt_format.md": "ca8a684b8b761377ff52bd0ec1c874f8adb6cab671535545e5b9152383d941fb",
+  "skills/transcript-converter/evals/case-02_srt_format.md": "97672e821ad4fcf93fcd8ba1bebab3b8a1aa5a71a0cfaa100f46875d516a93c1",
+  "skills/transcript-converter/evals/case-03_teams_paste.md": "5a8398e333192e18fdd65bd799a6b56bc52db047ade975f95d84064cf58b152a",
+  "skills/transcript-converter/evals/case-04_plain_fallback.md": "61982e5d777c2463d3b7ae1ea3c0985c296cb99bc7e2fa625ecfa5813ee2e5a8",
+  "skills/transcript-converter/evals/case-05_missing_metadata.md": "b624c334abf4b007974c485c95cc5c7a2e4d247a1a720778ee40ffb4393834ee",
+  "skills/transcript-converter/evals/case-06_ailead_format.md": "07ce25513be84b649f6345fa688d630c7b9b755e076dc6ba752e6e7d1a6cdc07",
+  "skills/transcript-converter/evals/case-07_convert_transcript.md": "323a9936869251bdf2eced1e8fff23940a97af20c21f4401ca60ab565a24d7c4",
+  "skills/transcript-converter/evals/case-08_srt_to_standard.md": "c71c5fa92f03403c5b6c2577aacaa10b0a08711b83b8bdae4f3eb85365dc78dd",
+  "skills/transcript-converter/evals/case-09_error_format_fallback.md": "01c079f5f933f7e270092be6f627a15c8857753b26d3c53fff22a005626aaa36",
+  "skills/transcript-converter/references/format-detection.md": "85aec18763b3d58e459267ffc0211ba029a65d5459fb1e6505189ae6c86897cb",
+  "skills/transcript-converter/references/procedures.md": "3ac31cc31aa1792e87a08c544efe8ed2b5f21ccac5210053102ece17ab4d9c13",
+  "skills/transcript-converter/references/scripts/convert/convert_transcript.py": "b96cfae5e0cd5639ec463c55b30cd8c76c99d81ce8f0b10e2cbd47840ea73701",
+  "skills/transcript-converter/references/setup.md": "cc999d5c0622683abce19e8e81a6eee071e766d17e4fbd6911d2fc3b03400c35"
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "443ce364e41362b35cb403d22e369eca900c48ec",
+  "version": "5.3.2"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "2.1.358 (Claude Code)"
+ },
+ "discovered": {
+  "skills": [
+   "convert-doc:doc-add-design-html",
+   "convert-doc:doc-add-design-pptx",
+   "convert-doc:doc-convert-from-pptx",
+   "convert-doc:doc-convert-html",
+   "convert-doc:doc-convert-pdf",
+   "convert-doc:doc-convert-pptx"
+  ],
+  "commands": [
+   "convert-doc:add-design-html",
+   "convert-doc:add-design-pptx",
+   "convert-doc:convert-from-pptx",
+   "convert-doc:convert-html",
+   "convert-doc:convert-html-full",
+   "convert-doc:convert-pdf",
+   "convert-doc:convert-pptx",
+   "convert-doc:doc-add-design-html",
+   "convert-doc:doc-add-design-pptx",
+   "convert-doc:doc-convert-from-pptx",
+   "convert-doc:doc-convert-html",
+   "convert-doc:doc-convert-pdf",
+   "convert-doc:doc-convert-pptx"
+  ],
+  "agents": [],
+  "plugins": [
+   "cc-plugin-agents-md",
+   "cc-plugin-flag",
+   "cc-plugin-flag-gate",
+   "cc-plugin-plugin-authoring",
+   "cc-plugin-privacy",
+   "cc-plugin-verbs",
+   "convert-doc"
+  ],
+  "mcpServers": []
+ },
+ "trust": null,
+ "results": [],
+ "screens": []
+}

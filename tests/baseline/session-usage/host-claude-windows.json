@@ -1,0 +1,37 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "272adff7944df6ba838d474edb1fe63994a3c0c8",
+  "version": "3.1.10"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "2.1.358 (Claude Code)"
+ },
+ "discovered": {
+  "skills": [
+   "session-usage:local-usage",
+   "session-usage:usage-report"
+  ],
+  "commands": [
+   "session-usage:local-usage",
+   "session-usage:session-usage",
+   "session-usage:usage-report"
+  ],
+  "agents": [],
+  "plugins": [
+   "cc-plugin-agents-md",
+   "cc-plugin-flag",
+   "cc-plugin-flag-gate",
+   "cc-plugin-plugin-authoring",
+   "cc-plugin-privacy",
+   "cc-plugin-verbs",
+   "session-usage"
+  ],
+  "mcpServers": []
+ },
+ "trust": null,
+ "results": [],
+ "screens": []
+}

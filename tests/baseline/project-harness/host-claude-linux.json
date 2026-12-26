@@ -1,0 +1,94 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "b290c8d943deb3da8ac45817eaafa1bdb6bf4c1c",
+  "version": "4.5.3"
+ },
+ "environment": {
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "node": "24.24.0",
+  "host": "2.1.358 (Claude Code)"
+ },
+ "discovered": {
+  "skills": [
+   "project-harness:bridge-mock",
+   "project-harness:harness-define",
+   "project-harness:harness-init",
+   "project-harness:harness-project",
+   "project-harness:harness-update",
+   "project-harness:local-design",
+   "project-harness:mock-capture"
+  ],
+  "commands": [
+   "project-harness:bridge-mock",
+   "project-harness:define",
+   "project-harness:harness-define",
+   "project-harness:harness-init",
+   "project-harness:harness-project",
+   "project-harness:harness-update",
+   "project-harness:init",
+   "project-harness:local-design",
+   "project-harness:mock-capture",
+   "project-harness:update"
+  ],
+  "agents": [],
+  "plugins": [
+   "cc-plugin-agents-md",
+   "cc-plugin-flag",
+   "cc-plugin-flag-gate",
+   "cc-plugin-plugin-authoring",
+   "cc-plugin-privacy",
+   "cc-plugin-verbs",
+   "project-harness"
+  ],
+  "mcpServers": []
+ },
+ "trust": null,
+ "results": [
+  {
+   "id": "claude-stale",
+   "repository": "stale",
+   "exit": 0,
+   "hooks": [
+    {
+     "subtype": "hook_response",
+     "hook_event": "SessionStart",
+     "exit_code": 0,
+     "outcome": "success",
+     "stdout": "{\"continue\":true,\"suppressOutput\":false,\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[project-harness] .agent ハーネスの最終同期から 10 コミット以上進行しています。仕様・設計ドキュメントが実装と乖離している可能性があるため、project-harness の harness-update スキルの実行を推奨します。通知頻度は .agent/references/.sync-state.json の threshold_commits で調整できます。\"}}\n",
+     "stderr": ""
+    }
+   ],
+   "model": {
+    "最終同期から 10 コミット以上進行しています": true,
+    "harness-update": true
+   },
+   "user": {
+    "informational": []
+   }
+  },
+  {
+   "id": "claude-fresh",
+   "repository": "fresh",
+   "exit": 0,
+   "hooks": [
+    {
+     "subtype": "hook_response",
+     "hook_event": "SessionStart",
+     "exit_code": 0,
+     "outcome": "success",
+     "stdout": "",
+     "stderr": ""
+    }
+   ],
+   "model": {
+    "最終同期から 10 コミット以上進行しています": false,
+    "harness-update": false
+   },
+   "user": {
+    "informational": []
+   }
+  }
+ ],
+ "screens": []
+}

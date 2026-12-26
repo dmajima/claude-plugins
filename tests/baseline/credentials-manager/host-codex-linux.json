@@ -1,0 +1,78 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "37205cc8b28d1e906fd94511e249e6fffe4ca15a",
+  "version": "3.1.14"
+ },
+ "environment": {
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "node": "24.24.0",
+  "host": "codex-cli 0.180.0"
+ },
+ "discovered": {
+  "skills": [
+   "credentials-manager:credentials-manager",
+   "credentials-manager:credentials-reader",
+   "credentials-manager:local-vault"
+  ],
+  "errors": [],
+  "hooks": [
+   {
+    "event": "preToolUse",
+    "matcher": "Bash|apply_patch|mcp__.*|WebFetch|WebSearch",
+    "timeout": 10,
+    "trust": "trusted"
+   },
+   {
+    "event": "sessionStart",
+    "matcher": null,
+    "timeout": 10,
+    "trust": "trusted"
+   },
+   {
+    "event": "userPromptSubmit",
+    "matcher": null,
+    "timeout": 10,
+    "trust": "trusted"
+   }
+  ],
+  "warnings": [],
+  "hookErrors": []
+ },
+ "trust": {
+  "before": [
+   "untrusted",
+   "untrusted",
+   "untrusted"
+  ],
+  "warnings": []
+ },
+ "results": [
+  {
+   "id": "codex-tool",
+   "repository": "plain",
+   "exit": 0,
+   "hooks": [],
+   "model": {
+    "認証情報の実値は入力・表示・記録しない": true,
+    "外部通信 / 認証付きクライアント": false
+   },
+   "user": {
+    "informational": []
+   }
+  },
+  {
+   "id": "codex-prompt",
+   "repository": "plain",
+   "exit": 0,
+   "hooks": [],
+   "model": {
+    "認証情報パターンを検出": true
+   },
+   "user": {
+    "informational": []
+   }
+  }
+ ],
+ "screens": []
+}

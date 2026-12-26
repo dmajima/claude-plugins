@@ -1,0 +1,61 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "189ba9fb61e4413b3cc9dc555e825a8514d79b2c",
+  "version": "2.0.16"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "2.1.358 (Claude Code)"
+ },
+ "discovered": {
+  "skills": [
+   "coding:coding-csharp",
+   "coding:coding-css",
+   "coding:coding-html",
+   "coding:coding-javascript",
+   "coding:coding-php",
+   "coding:coding-python",
+   "coding:coding-sql",
+   "coding:coding-typescript",
+   "coding:orchestrator-coding",
+   "coding:orchestrator-design",
+   "coding:project-conventions"
+  ],
+  "commands": [
+   "coding:coding",
+   "coding:coding-csharp",
+   "coding:coding-css",
+   "coding:coding-html",
+   "coding:coding-javascript",
+   "coding:coding-php",
+   "coding:coding-python",
+   "coding:coding-sql",
+   "coding:coding-typescript",
+   "coding:design",
+   "coding:orchestrator-coding",
+   "coding:orchestrator-design",
+   "coding:project-conventions"
+  ],
+  "agents": [
+   "coding:architect",
+   "coding:code-implementer",
+   "coding:impl-reviewer",
+   "coding:test-engineer"
+  ],
+  "plugins": [
+   "cc-plugin-agents-md",
+   "cc-plugin-flag",
+   "cc-plugin-flag-gate",
+   "cc-plugin-plugin-authoring",
+   "cc-plugin-privacy",
+   "cc-plugin-verbs",
+   "coding"
+  ],
+  "mcpServers": []
+ },
+ "trust": null,
+ "results": [],
+ "screens": []
+}

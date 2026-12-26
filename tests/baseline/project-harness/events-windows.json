@@ -1,0 +1,245 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "b290c8d943deb3da8ac45817eaafa1bdb6bf4c1c",
+  "version": "4.5.3"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0"
+ },
+ "results": [
+  {
+   "id": "claude-startup-stale",
+   "host": "claude",
+   "repository": "stale",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/freshness_check.sh\"",
+   "exit": 0,
+   "milliseconds": 322,
+   "stdout": "{\"continue\":true,\"suppressOutput\":false,\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[project-harness] .agent ハーネスの最終同期から 10 コミット以上進行しています。仕様・設計ドキュメントが実装と乖離している可能性があるため、project-harness の harness-update スキルの実行を推奨します。通知頻度は .agent/references/.sync-state.json の threshold_commits で調整できます。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-startup-fresh",
+   "host": "claude",
+   "repository": "fresh",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/freshness_check.sh\"",
+   "exit": 0,
+   "milliseconds": 233,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-startup-plain",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/freshness_check.sh\"",
+   "exit": 0,
+   "milliseconds": 54,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-startup-documents",
+   "host": "claude",
+   "repository": "documents",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/freshness_check.sh\"",
+   "exit": 0,
+   "milliseconds": 228,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-startup-threshold",
+   "host": "claude",
+   "repository": "threshold",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/freshness_check.sh\"",
+   "exit": 0,
+   "milliseconds": 306,
+   "stdout": "{\"continue\":true,\"suppressOutput\":false,\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[project-harness] .agent ハーネスの最終同期から 2 コミット以上進行しています。仕様・設計ドキュメントが実装と乖離している可能性があるため、project-harness の harness-update スキルの実行を推奨します。通知頻度は .agent/references/.sync-state.json の threshold_commits で調整できます。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-startup-broken",
+   "host": "claude",
+   "repository": "broken",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/freshness_check.sh\"",
+   "exit": 0,
+   "milliseconds": 114,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-startup-unreachable",
+   "host": "claude",
+   "repository": "unreachable",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/freshness_check.sh\"",
+   "exit": 0,
+   "milliseconds": 145,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "claude-resume-stale",
+   "host": "claude",
+   "repository": "stale",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "resume"
+   },
+   "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/freshness_check.sh\"",
+   "exit": 0,
+   "milliseconds": 297,
+   "stdout": "{\"continue\":true,\"suppressOutput\":false,\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[project-harness] .agent ハーネスの最終同期から 10 コミット以上進行しています。仕様・設計ドキュメントが実装と乖離している可能性があるため、project-harness の harness-update スキルの実行を推奨します。通知頻度は .agent/references/.sync-state.json の threshold_commits で調整できます。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "claude-clear-stale",
+   "host": "claude",
+   "repository": "stale",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "clear"
+   },
+   "command": null
+  },
+  {
+   "id": "claude-compact-stale",
+   "host": "claude",
+   "repository": "stale",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "compact"
+   },
+   "command": null
+  },
+  {
+   "id": "codex-startup-stale",
+   "host": "codex",
+   "repository": "stale",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_freshness.sh\"",
+   "exit": 0,
+   "milliseconds": 328,
+   "stdout": "{\"continue\":true,\"suppressOutput\":false,\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[project-harness] .agent ハーネスの最終同期から 10 コミット以上進行しています。仕様・設計ドキュメントが実装と乖離している可能性があるため、project-harness の harness-update スキルの実行を推奨します。通知頻度は .agent/references/.sync-state.json の threshold_commits で調整できます。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "codex-startup-fresh",
+   "host": "codex",
+   "repository": "fresh",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_freshness.sh\"",
+   "exit": 0,
+   "milliseconds": 263,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "codex-startup-plain",
+   "host": "codex",
+   "repository": "plain",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_freshness.sh\"",
+   "exit": 0,
+   "milliseconds": 81,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "codex-startup-threshold",
+   "host": "codex",
+   "repository": "threshold",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_freshness.sh\"",
+   "exit": 0,
+   "milliseconds": 342,
+   "stdout": "{\"continue\":true,\"suppressOutput\":false,\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[project-harness] .agent ハーネスの最終同期から 2 コミット以上進行しています。仕様・設計ドキュメントが実装と乖離している可能性があるため、project-harness の harness-update スキルの実行を推奨します。通知頻度は .agent/references/.sync-state.json の threshold_commits で調整できます。\"}}\n",
+   "stderr": ""
+  },
+  {
+   "id": "codex-resume-stale",
+   "host": "codex",
+   "repository": "stale",
+   "event": {
+    "session_id": "sample",
+    "cwd": "<repo>",
+    "hook_event_name": "SessionStart",
+    "source": "resume"
+   },
+   "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_freshness.sh\"",
+   "exit": 0,
+   "milliseconds": 343,
+   "stdout": "{\"continue\":true,\"suppressOutput\":false,\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"[project-harness] .agent ハーネスの最終同期から 10 コミット以上進行しています。仕様・設計ドキュメントが実装と乖離している可能性があるため、project-harness の harness-update スキルの実行を推奨します。通知頻度は .agent/references/.sync-state.json の threshold_commits で調整できます。\"}}\n",
+   "stderr": ""
+  }
+ ]
+}

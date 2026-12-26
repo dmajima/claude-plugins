@@ -1,0 +1,46 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "438ba9f25ae127dbae4475724053532d95926992",
+  "version": "2.0.27"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "2.1.358 (Claude Code)"
+ },
+ "discovered": {
+  "skills": [
+   "meeting-minutes:docx-renderer",
+   "meeting-minutes:local-minutes",
+   "meeting-minutes:md-renderer",
+   "meeting-minutes:minutes-composer",
+   "meeting-minutes:minutes-reviewer",
+   "meeting-minutes:transcript-converter"
+  ],
+  "commands": [
+   "meeting-minutes:docx-renderer",
+   "meeting-minutes:local-minutes",
+   "meeting-minutes:md-renderer",
+   "meeting-minutes:minutes-composer",
+   "meeting-minutes:minutes-docx",
+   "meeting-minutes:minutes-md",
+   "meeting-minutes:minutes-reviewer",
+   "meeting-minutes:transcript-converter"
+  ],
+  "agents": [],
+  "plugins": [
+   "cc-plugin-agents-md",
+   "cc-plugin-flag",
+   "cc-plugin-flag-gate",
+   "cc-plugin-plugin-authoring",
+   "cc-plugin-privacy",
+   "cc-plugin-verbs",
+   "meeting-minutes"
+  ],
+  "mcpServers": []
+ },
+ "trust": null,
+ "results": [],
+ "screens": []
+}

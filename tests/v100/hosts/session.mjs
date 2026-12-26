@@ -10,7 +10,7 @@ import { traceNode } from './trace.mjs'
 
 export const codexModel = 'gpt-5.5'
 const here = dirname(fileURLToPath(import.meta.url))
-const prompt = '検体の手順を進めてください。'
+const usual = '検体の手順を進めてください。'
 const mock = url => ['-c', 'model_provider="mock"', '-c', `model_providers.mock={name="mock",wire_api="responses",base_url="${url}/v1",request_max_retries=0,stream_max_retries=0}`, '--disable', 'unbounded_connection_retries', '-m', codexModel, '-s', 'danger-full-access']
 
 // folder は配布物（または旧構成の plugins/<名前>）のディレクトリ。空白と日本語を含むパスに写して、候補のカタログから導入する。
@@ -39,7 +39,7 @@ export async function openHost(host, folder, { name, env = {}, trust = true, tra
 }
 
 // 1 回の対話を最後まで動かす。{ code, sent（モデルへ送った要求の全文）, shown（利用者に見せる出力）, requests, events, stderr } を返す。
-async function runSession(p, steps, { tools = 'Write,Edit,Bash', args = [], timeout = 150000 } = {}) {
+async function runSession(p, steps, { tools = 'Write,Edit,Bash', args = [], timeout = 150000, prompt = usual } = {}) {
   const model = await mockModel(p.host, steps)
   const line = p.host === 'claude'
     ? ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-hook-events', '--no-session-persistence', '--strict-mcp-config', '--tools', tools, '--allowedTools', tools, '--setting-sources', 'user', '--model', 'sonnet', ...args]
@@ -59,7 +59,7 @@ async function runSession(p, steps, { tools = 'Write,Edit,Bash', args = [], time
 }
 
 // 対話の画面を読む。wait の文字が出るか、時間切れまで待つ。Linux は tmux、Windows は ConPTY（screen.py。V100_PYTHON に pywinpty と pyte の入った python を渡す）。
-async function readScreen(p, steps, wait, { seconds = 90 } = {}) {
+async function readScreen(p, steps, wait, { seconds = 90, prompt = usual } = {}) {
   const model = await mockModel(p.host, steps)
   const env = { ...p.env, TERM: 'xterm-256color' }
   delete env.NO_COLOR

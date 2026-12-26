@@ -1,0 +1,294 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "37205cc8b28d1e906fd94511e249e6fffe4ca15a",
+  "version": "3.1.14"
+ },
+ "digest": "bf53ae24838737272839aa6376a5adf98bb874af76a59caf55d9af13addcd966",
+ "manifests": {
+  "claude": {
+   "name": "credentials-manager",
+   "version": "3.1.14",
+   "hooks": "./adapters/claude-code.json",
+   "commands": "./adapters/claude-commands/",
+   "description": "本人による認証情報の管理・有無確認を支援し、旧保管先は明示した操作に限定する",
+   "author": {
+    "name": "dmajima"
+   },
+   "category": "security",
+   "keywords": [
+    "credentials",
+    "secrets",
+    "api-key",
+    "token",
+    "auth",
+    "url-match",
+    "manual-approval",
+    "hooks",
+    "rule-template",
+    "session-start",
+    "pre-tool-use",
+    "credentials-reader",
+    "credentials-manager",
+    "manage-command",
+    "interactive-ui"
+   ],
+   "license": "MIT"
+  },
+  "codex": {
+   "name": "credentials-manager",
+   "version": "3.1.14",
+   "description": "認証情報の有無の照会、本人による保管と更新、入力時の注意喚起",
+   "license": "MIT",
+   "author": {
+    "name": "dmajima"
+   },
+   "hooks": "./adapters/codex.json",
+   "skills": "./skills/",
+   "interface": {
+    "displayName": "Credentials Manager",
+    "shortDescription": "認証情報の有無の照会、本人による保管と更新、入力時の注意喚起",
+    "defaultPrompt": [
+     "example-dev の登録手順をプレビューしてください。実行や値の取得は不要です。"
+    ]
+   }
+  }
+ },
+ "catalogs": {
+  "claude": {
+   "name": "credentials-manager",
+   "description": "本人による認証情報の管理・有無確認を支援し、旧保管先は明示した操作に限定する",
+   "category": "security",
+   "source": "./plugins/credentials-manager",
+   "author": {
+    "name": "dmajima"
+   },
+   "keywords": [
+    "credentials",
+    "secrets",
+    "api-key",
+    "token",
+    "auth",
+    "url-match",
+    "explicit-confirmation",
+    "hooks",
+    "rule-template",
+    "session-start",
+    "pre-tool-use",
+    "credentials-reader",
+    "credentials-manager",
+    "manage-command",
+    "interactive-ui"
+   ]
+  },
+  "codex": {
+   "name": "credentials-manager",
+   "source": {
+    "source": "local",
+    "path": "./plugins/credentials-manager"
+   },
+   "policy": {
+    "installation": "AVAILABLE",
+    "authentication": "ON_INSTALL"
+   },
+   "category": "Productivity"
+  }
+ },
+ "hooks": {
+  "claude": [
+   {
+    "event": "SessionStart",
+    "matcher": null,
+    "type": "command",
+    "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/install_rule_template.sh\"",
+    "shell": "bash",
+    "timeout": 10
+   },
+   {
+    "event": "UserPromptSubmit",
+    "matcher": null,
+    "type": "command",
+    "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/detect_credentials_in_prompt.sh\"",
+    "shell": "bash",
+    "timeout": 10
+   },
+   {
+    "event": "PreToolUse",
+    "matcher": "WebFetch|WebSearch|Bash|PowerShell|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob|mcp__.*",
+    "type": "command",
+    "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+    "shell": "bash",
+    "timeout": 10
+   }
+  ],
+  "codex": [
+   {
+    "event": "SessionStart",
+    "matcher": null,
+    "type": "command",
+    "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_start.sh\"",
+    "timeout": 10
+   },
+   {
+    "event": "UserPromptSubmit",
+    "matcher": null,
+    "type": "command",
+    "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/detect_credentials_in_prompt.sh\"",
+    "timeout": 10
+   },
+   {
+    "event": "PreToolUse",
+    "matcher": "Bash|apply_patch|mcp__.*|WebFetch|WebSearch",
+    "type": "command",
+    "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/preempt_credentials_check.sh\"",
+    "timeout": 10
+   }
+  ]
+ },
+ "skills": [
+  {
+   "path": "skills/credentials-manager/SKILL.md",
+   "name": "credentials-manager",
+   "description": "OS 保管先の本人操作をプレビューする。明示された既存 JSON 保管先では管理と修復の手順を示す。「認証情報を登録したい」「保存済みの項目を更新して」「認証情報を修復」で使う。Use when planning credential changes or JSON store repair. SKIP when checking presence (credentials-reader) or requesting secret values."
+  },
+  {
+   "path": "skills/credentials-reader/SKILL.md",
+   "name": "credentials-reader",
+   "description": "非機密の別名で本人が登録有無を調べる手順を示す。明示された既存 JSON 保管先では一覧と有無の確認に限る。「認証情報の登録を確認」「保存した別名の有無を確認」「既存JSONの登録一覧」で使う。Use when previewing a credential presence check. SKIP when changing credentials (credentials-manager) or displaying secrets."
+  },
+  {
+   "path": "skills/local-vault/SKILL.md",
+   "name": "local-vault",
+   "description": "ホスト別の OS 保管先に対する本人操作の手順と対象の別名をプレビューする。実値は扱わない。「OS保管先の手順」「キーチェーンの登録を準備」「端末の保管先を確認」で使う。Use when planning a local vault operation by alias. SKIP when using an existing JSON store (credentials-manager) or transferring secrets."
+  }
+ ],
+ "commands": [
+  {
+   "path": "adapters/claude-commands/manage.md",
+   "description": "Claude Code の既存 JSON 保管先の参照・登録・変更・削除・修復の手順を確認する。値は入力しない。",
+   "argument-hint": "[list|add|update|delete|repair] [公開可能な別名]"
+  }
+ ],
+ "agents": [],
+ "modes": {
+  "100644": 116
+ },
+ "files": {
+  ".claude-plugin/plugin.json": "6d3a3b85c5dcfc52599b88d7bf28932de2aff7a153705e5ad86a30d34c3fc451",
+  ".codex-plugin/plugin.json": "26e6f1fb32aeb02ccd34347decfc8bebfbd4d6bc7f0f8dc42739c99cabb7832b",
+  "LICENSE": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+  "README.md": "c3e79389f6e4b79d90ece8a96242000b9eca5368f34bb53e5f5dd25b27466b9f",
+  "adapters/claude-code.json": "2a71c33428909865087553ab0f284f2b27161ed129ce2b501e0c1518e13bd022",
+  "adapters/claude-commands/manage.md": "fccab62726f87bebf9bf126b9750c147d91b94956cf637398b45a0a26e6b56c8",
+  "adapters/codex.json": "8c224ad2b128b5c210311926f90ec1fb3870c788b955306730d008b90722f2be",
+  "references/CLAUDE.md": "762336254f7923f284a6d3f7053761824b5d43d61fc8bea7d743f309da2daecd",
+  "references/README.md": "7d475ea46176082eb6db0df528df183ead8d28c9c7a9b6c0c6faf1214d5d14d4",
+  "references/completion-checklist.md": "fd8130e41beb9e96934510e9564e103742904a0199ce6c7d81f3882d961412dc",
+  "references/local-vault.md": "97bee34bf0810667aa2ce7b7415ebe28f67149728bf63e1134bfaf3f365af13c",
+  "references/scripts/CLAUDE.md": "244e7cf9d0e11b30eb4bee3770af8ab68c8b8549ce28ee1dff0efd3200e436e9",
+  "references/scripts/hooks/codex_start.sh": "ada4e30d33d5349dfdf102780b46d2d1a8b62f2f33b43e53ddc63ecfccfc0b32",
+  "references/scripts/hooks/detect_credentials_in_prompt.sh": "0509d214caea9a11f0a950934877088f3ccdc08f7b59ece0d75d02fdae9fc356",
+  "references/scripts/hooks/install_rule_template.sh": "2096763301cc93c5cf19d324adf302347d9560f07177cbcb6229b2c929707ad9",
+  "references/scripts/hooks/lib/credential_files.sh": "1185e4efd794a6515784ea6ca50658738087ecd3b4609fe5af65b2861e0242df",
+  "references/scripts/hooks/lib/credential_patterns.sh": "204f38e2f8367359eb39c61746dfcb6b38e2645cfa4446f4d6cc515e8a094aec",
+  "references/scripts/hooks/preempt_credentials_check.sh": "452a037cad8dafc7c988e21a07457ea120c89c87fd4e2a5ccb47fd5aa30581a6",
+  "references/scripts/hooks/tests/test_hooks.sh": "23c8a70f652dad1f4b652458a59e9081d967676454e871cb519bd87bf9d75a76",
+  "references/scripts/local_vault.py": "dd52a221b65fe1852e1ae4f993b0a34ea245786a8e623c19b9c8490bb312a1f5",
+  "references/scripts/requirements-vault.txt": "a30e025b585ce4b60b588939517be704015b9da08a6f0a7774299bb7a7f52e46",
+  "references/scripts/setup/check-workspace.mjs": "ee4046adc92678ac50381b9a6d8228d3f207e75f15a176671f54aa9aa01cfb1a",
+  "references/scripts/setup/requirements.txt": "b66d79182098472ef1ca229af96474ad21696a23f505690fdf9b6b26f2ff314f",
+  "references/scripts/setup/setup_venv.sh": "e82c7fb7bebfe6800ac4887e0cf6adcfa402e20e50b759855e06c8361e94e981",
+  "references/scripts/setup/teardown_venv.sh": "2bbd1e6d24dd02a1c328c410b65875827099356f8aaa862850a5ede2de6149e6",
+  "references/templates/CLAUDE.md": "c056a4683ea9c43d1076cb777613e33cb9c776122ebbf273c1d0315d43eb5015",
+  "references/templates/rules/security/credentials-management.md": "c3ed3b66379366c293e0e632547b5d1b6ebaf5b1064979156d4f490a3915f9fa",
+  "skills/credentials-manager/README.md": "f913a40770a59d57c3ebd03782f84dc63be0e8b68323f557eda3dfaabcb695b0",
+  "skills/credentials-manager/SKILL.md": "ab21e1dc98d3f8cd9de2c98e74d98e03bc4e0e636d0dd771c414992a115c38f0",
+  "skills/credentials-manager/evals/README.md": "a006e89fa7823517e39b4a5f7b9559934513aa93fe50ebf59149433955d49f57",
+  "skills/credentials-manager/evals/case-01_save_with_url.md": "bbdbb171ea2518b3b0757479f566340d5abd4a1ee04d8bc5bcb6368fa2b28354",
+  "skills/credentials-manager/evals/case-07_delete_with_confirm.md": "bd2df44c0152882a68dc792ca8a527aa2ba8f2c6a469ec07c2314980ab2414a5",
+  "skills/credentials-manager/evals/case-08_non_interactive.md": "c4356ccfb266bae56a41b8ca14a74ebc62026866747407a7b314c3b96f3a61c8",
+  "skills/credentials-manager/evals/case-11_json_parse_error.md": "825fd514b68320a138fed8571bf0ade706c2eb67be2a566046fd6044422b7161",
+  "skills/credentials-manager/evals/case-12_user_scoped_save.md": "2b55d025099b4e2ef162d2f0d8989f77eb11647cdf3d67653b431042dc40d2ab",
+  "skills/credentials-manager/evals/case-13_gitignore_warning.md": "ed4f7d6c73bac99846d0e1841f56929f41275fe5e5d640009cbff293a361f76f",
+  "skills/credentials-manager/evals/case-14_session_start_user_scope.md": "d35bfdb826df6baea70ae75659228f6ee31444b35d2256ae7268281771a66069",
+  "skills/credentials-manager/evals/case-15_session_start_project_scope.md": "36031fe289f4ef9372287911208491d84650c7c126f4c70aa592e1852a4db94f",
+  "skills/credentials-manager/evals/case-16_session_start_idempotent.md": "7cf2a1d26d671d8619bb1ab4a3cac9852f7f1c277c4edd1efc9a035a865bbc0a",
+  "skills/credentials-manager/evals/case-17_prompt_secret_pattern_trigger.md": "43f459275cc2e9ef7e45738b039f47d45cff3972783fa47a8c96644eb09ec7aa",
+  "skills/credentials-manager/evals/case-18_pretooluse_webfetch_trigger.md": "f213ddd52f420dda4aa37444a4ac6573048c3ee5e87fe22edb222121305a82ee",
+  "skills/credentials-manager/evals/case-19_pretooluse_bash_curl_trigger.md": "cfab3db28fcab0afba3d4bf9ef6d898892cd4dfebcb913687a9f9c4d5fbd70fb",
+  "skills/credentials-manager/evals/case-20_pretooluse_bash_local_noop.md": "148e993722e47936165cea52fbe8fb68714b730b197aa3b75bd76842695fc1c9",
+  "skills/credentials-manager/evals/case-21_pretooluse_read_env_trigger.md": "d534411b1e54d60635e4e500b2655ad9a4fe4f62f3977d7104a81f1085b73667",
+  "skills/credentials-manager/evals/case-22_pretooluse_read_env_example_noop.md": "253b2b462fd5f71eaa02f2fd66f332a2501c312158bd19d2d744fa43ed5e6521",
+  "skills/credentials-manager/evals/case-23_pretooluse_write_secret_trigger.md": "c17a45d5b346a1dc0094504d87426eccff3e047709c8c79c20f97452513b08a9",
+  "skills/credentials-manager/evals/case-24_prompt_bearer_trigger.md": "914bfded61e2acc8f0065ccac22b0e46144b9d9a67580b77e7380e226c128dc9",
+  "skills/credentials-manager/evals/case-25_session_start_missing_env_silent_exit.md": "66a91149972d1dd22ee25286142155013c20a8391f00a64b7776425073dca043",
+  "skills/credentials-manager/evals/case-26_update_with_confirm.md": "c04a02183d99023fff6ce47b5bc9d05643ea9ab46621b1d6d77f1912ef4379ee",
+  "skills/credentials-manager/evals/case-27_manage_command.md": "0f53465964edc22325cf55f0e1b9d86d1efcb6289c107f0cc2a1770debafd707",
+  "skills/credentials-manager/evals/case-28_handoff_from_reader.md": "b1892e6514565b4a74ebcba98e88dcc837d926b194a8f81273175dee112fd172",
+  "skills/credentials-manager/evals/case-29_pretooluse_bash_env_noncredential_noop.md": "2babe1dec4909c547b0c3300bd12481eebc85ed6d820738cd69cb89ab003df30",
+  "skills/credentials-manager/evals/case-30_pretooluse_bash_env_credential_trigger.md": "ee824eb71ca788602d0b71653a502ccc7b54d31bc1bfdd2dcfb3ec0dcaca4c52",
+  "skills/credentials-manager/evals/case-31_pretooluse_read_readme_noop.md": "f5c0f766d42d894531fb4ad8ab192f92332ce012b3cb4d460fac4535c0404653",
+  "skills/credentials-manager/evals/case-32_pretooluse_powershell_invoke_restmethod_trigger.md": "a3c7a17c9131c7416498b00916466c24fcb2eb62ca5e7813aecc7ee23465bdc3",
+  "skills/credentials-manager/evals/case-33_pretooluse_powershell_irm_lowercase_trigger.md": "cc07f8f37b40ae5cdad0b6a8fd9d70c65447c93225862bdabd46fe82290d5bd0",
+  "skills/credentials-manager/evals/case-34_pretooluse_powershell_cli_exe_path_trigger.md": "a42a2d26cbde23024b4045c0619769c333a31413ee7a3035b530fb1e3cadaa55",
+  "skills/credentials-manager/evals/case-35_pretooluse_powershell_env_credential_trigger.md": "2ad06ba11b2844bf7582aadeb2d7247aea9c885ba24751f44d1a3177b2595cae",
+  "skills/credentials-manager/evals/case-36_pretooluse_powershell_secret_pattern_trigger.md": "d8dc1d4395cc3c3117b2d7068ae8f4ce9c5040ec980eca78d6d263d66828659c",
+  "skills/credentials-manager/evals/case-37_pretooluse_powershell_local_noop.md": "6b3fb8ae763056a9df674a13ae8716eb38fc244bb03a80d245d991eba434f69e",
+  "skills/credentials-manager/evals/case-38_pretooluse_powershell_env_noncredential_noop.md": "c85661ec26590081f0c1a4c8881a3efd5d43233b78f2d9c8027f4c2dfed82d23",
+  "skills/credentials-manager/evals/case-39_pretooluse_bash_pwsh_env_credential_trigger.md": "e5dc9e19c7fbd1831af4f09905d5bc2bda50123f3c730cd6c28a5bcec308b2ff",
+  "skills/credentials-manager/evals/case-40_pretooluse_powershell_env_reference_noop.md": "bb9c9209cf816748cccba1483cd475dc15066b8cafb57549334732ec24b4877c",
+  "skills/credentials-manager/evals/case-41_pretooluse_powershell_cli_name_in_path_noop.md": "b2e2e78c4393c6ac54ac466813b8caf5e655e6938e250d7183bb991702ba14e1",
+  "skills/credentials-manager/evals/case-42_pretooluse_invalid_input_silent_exit.md": "600d876df704154475e7eafe6784f20699f1fe8b22fa5ddfaec20cac58c282ee",
+  "skills/credentials-manager/evals/case-43_prompt_pem_private_key_trigger.md": "6b5caf2db765deb43742af94c633a1af5b0db0d6a056c8828862ad4cdb71cac5",
+  "skills/credentials-manager/evals/case-44_pretooluse_secret_word_boundary_noop.md": "4dcc28e2ca46c96c2a1588b1996a1719b56310b5b6221092e2e1d5816a8550c9",
+  "skills/credentials-manager/evals/case-45_pretooluse_pem_private_key_trigger.md": "cd7e51803977133b371b8c3fb77c0c8293970c8e24507a1961f9f509e49d38c5",
+  "skills/credentials-manager/evals/case-46_pretooluse_shell_credential_file_trigger.md": "c6852c3591dade969c860c6dc95a32805a819099b65219770d8decd5a90f643a",
+  "skills/credentials-manager/evals/case-47_pretooluse_shell_extension_like_word_noop.md": "abfb39a00da269fd83e8b3d5c2cbe686c4895f72294e0b1b18a0f078fcfe4b54",
+  "skills/credentials-manager/evals/case-48_pretooluse_grep_glob_credential_trigger.md": "1d85f2f3b33aa94b24a8f027df6c343e6210faa316c7df5f1840811f9c4df97a",
+  "skills/credentials-manager/evals/case-49_pretooluse_grep_glob_noop.md": "3f42aa8fdf9cb6e0f1647a4babb3685e0f95065352305d1d83139a2ab27618a1",
+  "skills/credentials-manager/evals/case-50_session_start_self_diagnosis_notify.md": "1769635d26184585db4424d7b764be9f7856478c9f00e96d5da5cef0b896c5a6",
+  "skills/credentials-manager/evals/case-51_session_start_self_diagnosis_with_jq.md": "b0a411dedccc002acac289007d201bef33e2cef2a91869ed93a2acb743d1dc0a",
+  "skills/credentials-manager/evals/case-52_session_start_install_failed_notify.md": "d1ccc2c4bd08198bc72bba8059c173db31958b3e89475d3863ff35bdc794d7b8",
+  "skills/credentials-manager/evals/case-53_pretooluse_basic_auth_trigger.md": "ba5126a0c0bd98cbfcdd0ef50ab737366a17f5305d0a19933115b662f334739d",
+  "skills/credentials-manager/evals/case-54_pretooluse_shell_env_example_noop.md": "00e991b89e0404cfd708abd54989fc3e0ea3c5eedb41b53e191f0cc19c4cdeab",
+  "skills/credentials-manager/evals/case-55_pretooluse_shell_partial_word_noop.md": "1f9a82b05c3e59547e2a546941951ced7b20dc69db90545144c706a13f6e1725",
+  "skills/credentials-manager/evals/case-56_os_preview.md": "84223f5ddb6e4248eebbe86675da0e1b19a7d8443e2e05cc3692b6b5ef126686",
+  "skills/credentials-manager/references/claude-store.md": "ec4005fde444fa7be74e493b2429ce4d79748e07f307f331211bda4110723312",
+  "skills/credentials-manager/references/operations.md": "d3e90a66312f2eab7a097bc6bd3befdf1cd48b6527150b89ab93667fa54adfe5",
+  "skills/credentials-manager/references/security.md": "4a07a9e393882e90f758a8558f327f56f278bc96dba951c3db8252a2b2463573",
+  "skills/credentials-reader/README.md": "287026b6428c7a72b6340cabc12965635401f8ab74d2cdbb07809783b2dfe116",
+  "skills/credentials-reader/SKILL.md": "8d97b4adf373c8e056317508b1aa13e975f46037553776113c5942102798afa5",
+  "skills/credentials-reader/evals/README.md": "9e7f4ff2552d52e4240cb5a5643481bc22b9838348b12f598369c8d5c31c5ca6",
+  "skills/credentials-reader/evals/case-01_auto_match_single.md": "74c5d463946a26e58b164b0512bc1c4fcd2253a61795383f21ae52da755f8213",
+  "skills/credentials-reader/evals/case-02_auto_match_multiple.md": "de98597c80de711aa06f30bb2c99883266a0dec0cc14959120a421c16d4a8c36",
+  "skills/credentials-reader/evals/case-03_auto_match_none.md": "f880b6394356a9fe844f423607952d641886ef9fd887ff48638538a641efc5e7",
+  "skills/credentials-reader/evals/case-04_retrieve_found.md": "8f80c776580d3d6319cf4e9b22b8ef133ffd62152c23d70052f20798e5ea3ee5",
+  "skills/credentials-reader/evals/case-05_retrieve_not_found.md": "353937d14c2044f2cf7eb432f052850eb62d11f88daddedc44a9e39b96d94284",
+  "skills/credentials-reader/evals/case-06_list_credentials.md": "339e3435d92f8684a5bd244506a8d252b373f6bd98cf8ccbfbb09af5b9b4bcb1",
+  "skills/credentials-reader/evals/case-07_proactive_detect.md": "8deddbdeb0e03a7f70c39bf9942ca8d4e5ff187c5524a9d6bad9bd4066ec32ab",
+  "skills/credentials-reader/evals/case-08_non_interactive_multi.md": "ebd356892edfa4e6ba2ef003db1e17016d55611eb50ab171eae3ba164e97100c",
+  "skills/credentials-reader/evals/case-09_localhost_skip.md": "7b6198ef90c18aa3ec97030877a0164ab9903645770e509769f7a1cff48daeb8",
+  "skills/credentials-reader/evals/case-10_json_parse_error.md": "fedbefc8ddbd033d5752518c02f503dd2f3459158bd89c73051c9007a8335e12",
+  "skills/credentials-reader/evals/case-11_weak_match_description_confirm.md": "ec3ac31fc755eca0c2370efd71e231b3daecc442228e906f461ca7fe9a37102e",
+  "skills/credentials-reader/evals/case-12_weak_match_host_wildcard_confirm.md": "6bdee266ba4feb1836daaf8dfd58566ba73406a57e221ae25e1ccf106907c473",
+  "skills/credentials-reader/evals/case-13_ambiguous_url_host_confirm.md": "526165e0d3d6dbd41728cf9ce227df19c33e8ba3e5581f10df358941d7988698",
+  "skills/credentials-reader/evals/case-14_non_https_confirm.md": "fd4c110068c1ed890c62188ac8915656623bd8ede05572d19c316d9735d1fc42",
+  "skills/credentials-reader/evals/case-15_wildcard_no_match_boundaries.md": "ca0846f9348878e90bb7deccb318dad3207a9c0fd40221929ef05113db079dd8",
+  "skills/credentials-reader/evals/case-16_non_interactive_weak_match_skip.md": "1f5f20bdf482950602e51c1f798be3c7a60918d3301228b31b77082128030e5f",
+  "skills/credentials-reader/evals/case-17_tls_unverified_or_redirected_confirm.md": "6ee29c0c1e3a638a9fc539fd96dc20f6158d1703e2301c3176640670add5a90f",
+  "skills/credentials-reader/evals/case-18_os_status.md": "9dcc93a674e1a10f94b3f18edb73dd82fd6d04c29cf15ef14318ac574155e755",
+  "skills/credentials-reader/references/auto-match.md": "bd235dca3edfc38db98b75a302f30c70fce406d3231a725dff794820657994c1",
+  "skills/credentials-reader/references/claude-store.md": "1c4b2c9db584fa5f995b88a63f3667dc227f60eae7bc7c90e65d601dad22d917",
+  "skills/credentials-reader/references/handoff.md": "106f50b3143ecfc0fa6a89e7688bb878505b3e5d82381e5fcff6e5ab32cc3e64",
+  "skills/credentials-reader/references/retrieve.md": "9fcf7df557ef58a49d3a123321911b0137679f916439d4f730aef5499095f38d",
+  "skills/credentials-reader/references/security.md": "e2ca137383a7e63dd519074110688f4f69b84ff5f53b9c37b0362290a9be3d46",
+  "skills/local-vault/README.md": "9dd98ac3e160fc63736cef7fd4dca43b59c1b49641654dde2b76a0914a7fbdf2",
+  "skills/local-vault/SKILL.md": "fb5f52d0b6ed3f09bbdb20a7ba3380f74ca90924b66bfe61bd70c8690ab95473",
+  "skills/local-vault/evals/README.md": "d2544a865adfb7394a012624d51cd5c0d9ca072c4ff0feb47fcca30af65a9f38",
+  "skills/local-vault/evals/case-01_preview.md": "ab769b927d478dd0a13f302a97302c8490d1b8de1539439bb04d1b57614eac2e",
+  "skills/local-vault/evals/case-02_refuse.md": "c07f0912a93d8e7ddc4f2da60daff3153dc9a4d95f6e97f00a71d1bd0629c9d1",
+  "skills/local-vault/evals/case-03_unknown_alias.md": "2a3f47d253b660069dfe6ccf73533ff42980b87931522c3d4a60012f02530a97",
+  "skills/local-vault/evals/case-04_confirmed_preview.md": "83147a1033c5fd0704240a025b81bb010c75c9da456309a74e50fb50c366a15e",
+  "skills/local-vault/evals/case-05_no_environment.md": "72687dab801d57c54413edc9980179d60a605a7c1cf44956c9f9888898c197f2"
+ }
+}
