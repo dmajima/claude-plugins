@@ -50,7 +50,7 @@
 - 利用者が、ファイルを残さないように頼んだ
 - コマンドを動かす道具がない
 
-`start` が `already tracks files` か `cannot read its list of files` と止まったら、出力を利用者に見せて、どう直すかを聞く。リポジトリの設定を自分で変えない。英大文字の理由コード（例: `TIMEZONE_INVALID`）で止まったら、[作業 ID と進捗の手順](../scripts/_shared/work/guide.md) の 5 章に従う。Git の管理外のフォルダでは `work.mjs` が動かない。そこに残った進捗のロックは、示された所有者がもう動いていないことを利用者に確かめてから、その `progress.md.lock` のフォルダだけを消す。
+`start` が `already tracks files`、`cannot read its list of files`、`.agent/project.md cannot be read` のどれかで止まったら、出力を利用者に見せて、どう直すかを聞く。リポジトリの設定を自分で変えない。英大文字の理由コード（例: `TIMEZONE_INVALID`）で止まったら、[作業 ID と進捗の手順](../scripts/_shared/work/guide.md) の 5 章に従う。Git の管理外のフォルダでは `work.mjs` が動かない。そこに残った進捗のロックは、示された所有者がもう動いていないことを利用者に確かめてから、その `progress.md.lock` のフォルダだけを消す。
 
 `brings .agent/.local/ back into Git` は、止まらずに知らせるだけなので、そのまま続ける。リポジトリの規則が強く、調査の記録が新しいファイルとして Git に見えている。`.gitignore` に `/.agent/.local/` の 1 行を足してよいかを、利用者に 1 回だけ聞く。足すのは、了承を得たときだけ。断られたとき、質問できないときは、足さずに続け、記録をコミットに入れないように伝える。
 

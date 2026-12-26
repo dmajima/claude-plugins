@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "5cdbe4f486311e2d4c4c86fcd9b8b744f90be3a6",
-      "digest": "c892ff4b4dcbb698649148c8cf8384f4fddde4c8d950e92e1b46a559568fd8de",
+      "tree": "2960a6bf8873b9bb2b4a188d2c2490b5676d7c0c",
+      "digest": "fc458df928b4540dacf8619f84be08114d4c32d4298e8694cd90123917ebbe26",
       "files": 88,
-      "bytes": 1032954,
+      "bytes": 1033638,
       "features": [
         "skill:orchestrator-investigation",
         "skill:recheck-findings"
@@ -21,10 +21,10 @@
       ]
     },
     "codex": {
-      "tree": "f8bed1ac39ef4094b481451a028d83656d2173a2",
-      "digest": "eb99408bf33355cb3cc8bf71779913a12966d07bd10b53ce1862d431e072254e",
+      "tree": "646d92cb30f98c99ad9c658f0a2c74b56942feef",
+      "digest": "3a025bde121daabb6256109a6bb65046ef95197c5f090132652a8f6424bd6626",
       "files": 88,
-      "bytes": 1038972,
+      "bytes": 1039656,
       "features": [
         "skill:orchestrator-investigation",
         "skill:recheck-findings"
@@ -37,10 +37,10 @@
       ]
     },
     "copilot": {
-      "tree": "f0ee998a0d18e489d31742076a5976474f2be999",
-      "digest": "cada708a91e5765bb14b111386ed48cf8c0142270064d5ae363eebc20e2e16e3",
+      "tree": "6fd08de64595016a1de55082923d09809ee5729a",
+      "digest": "bc348cdad414eadae4d0fc2c0bb1fe7c541bd9af6f2e4bf64b1f9409156e84cd",
       "files": 88,
-      "bytes": 1033811,
+      "bytes": 1034495,
       "features": [
         "skill:orchestrator-investigation",
         "skill:recheck-findings"
@@ -53,10 +53,10 @@
       ]
     },
     "claude-code": {
-      "tree": "f24d274242088eba7df4a6b6aa4b367d658b675d",
-      "digest": "466a877a2ece2af01e47e57e22311dfef50a46f09aa210a0a1e228b7fc16c785",
+      "tree": "f6e3facd9f13e34b04e48571a3694de0f4a60c2d",
+      "digest": "3aa3ca0b0b092f64ed1033a551c1fd938ae34e297161dbb4d581e5aa86bcee15",
       "files": 89,
-      "bytes": 1042126,
+      "bytes": 1042810,
       "features": [
         "skill:orchestrator-investigation",
         "skill:recheck-findings"
@@ -645,7 +645,7 @@
     },
     {
       "path": "references/workflow.md",
-      "sha256": "7b89e9e89d57f18caf3ce90e531b5f5f24d4cfc3629780e171d19b6342efcaa0",
+      "sha256": "6fd56101e7d953952751ffe7dc5d18e9e1117b2bef6217158eaf4261fd1d723e",
       "mode": "100644",
       "from": "sources/investigation/core/references/workflow.md",
       "how": "copy",
@@ -1230,7 +1230,7 @@
     },
     {
       "path": "scripts/ledger/store.mjs",
-      "sha256": "fd312c17c4ea10dc1c963e9c50d3fb3982d82d951dfcd95f8b40e21e9b79746a",
+      "sha256": "fdcb490bd9159bca0a614882f4f4b073c80a6e8fca9c48d2dd9080fc8158e3fd",
       "mode": "100644",
       "from": "sources/investigation/core/scripts/ledger/store.mjs",
       "how": "copy",

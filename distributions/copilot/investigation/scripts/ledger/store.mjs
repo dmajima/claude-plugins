@@ -52,13 +52,15 @@ export function enter(root, parts, create = false) {
 // Where a rule of the project is stronger, the work goes on all the same, and the answer is what the user has to hear once.
 export function keepOut(repo, id) {
   if (!repo.git) return null
-  const task = TASK.test(id ?? '') ? id : `${dayIn(zoneIn(null), new Date())}_01_x`, folders = ['inputs', 'evidence', 'workspace']
-  // Git has words of its own for a path that leads through a link, and they help nobody.
-  for (const parts of [[MEMORY], ...folders.map(name => [task, name])]) enter(repo.root, [...WORK, ...parts])
+  const task = TASK.test(id ?? '') ? id : `${dayIn(zoneIn(null), new Date())}_01_x`
+  // Git has words of its own for a path that leads through a link, and they help nobody. Nothing is written behind one either.
+  for (const parts of [[MEMORY], [task, 'workspace']]) enter(repo.root, [...WORK, ...parts])
+  // These two are only read, and a quotation does not follow a link. For Git the link is a file of its own.
+  const handed = ['inputs', 'evidence'].map(name => lstatSync(join(repo.root, ...WORK, task, name), { throwIfNoEntry: false })?.isSymbolicLink() ? name : name + '/x')
   const tracked = repo.tracksArea()
   need(!tracked, `Git already tracks files under .agent/.local/: ${tracked}, in whatever spelling of that folder. The command git ls-files -- ":(icase).agent" ":(icase)ag*~*" shows them. Stop and ask the user`)
   // A rule may exclude the folder and take a part of it back, or exclude some of the files only. So ask for the folder of the task and for what is written there. Git answers with those that are excluded.
-  const places = [...['', 'progress.md', FILE, 'hits-x.jsonl', 'report.md', ...folders.map(name => name + '/x')].map(name => `${task}/${name}`), `${MEMORY}/${task}.json`].map(path => [...WORK, path].join('/'))
+  const places = [...['', 'progress.md', FILE, 'hits-x.jsonl', 'report.md', 'workspace/x', ...handed].map(name => `${task}/${name}`), `${MEMORY}/${task}.json`].map(path => [...WORK, path].join('/'))
   const hidden = () => repo.text('check-ignore', '--no-index', '--', ...places)?.split('\n').length === places.length
   if (hidden()) return null
   const file = join(enter(repo.root, WORK.slice(0, 2), true), '.gitignore')
@@ -73,8 +75,10 @@ const written = text => text.slice(0, 600).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/g
 const shared = work => { try { return work() } catch (error) { if (error instanceof Refusal) throw new InputError(`${error.reason}: ${written(error.message)}`); throw error } }
 // Who holds a lock, for the user who has to find out whether that work still goes on. Whoever starts a command may say it better (--owner).
 const OWNER = 'investigation'
-// The days of the task numbers are those of the project, or of Japan. Dates that are only shown follow them, also while the project names no region that anybody knows. That is for start to say.
-const zoneOf = root => { try { return zoneIn(openStore(root).read('.agent/project.md')) } catch (error) { if (error instanceof Refusal) return zoneIn(null); throw error } }
+// The days of the task numbers are those of the project, or of Japan. A new number must be right, so whoever cannot read which region it is stops and says why.
+const zoneFor = files => { try { return zoneIn(files.read('.agent/project.md')) } catch (error) { need(!error.syscall, `.agent/project.md cannot be read (${error.code}), and it may name the region whose days the task numbers count. Ask the user to make it readable, or to close the program that holds it open, then start again`); throw error } }
+// Dates that are only shown follow them. Where the region cannot be told, they are those of Japan, and nothing stops.
+const zoneOf = root => { try { return zoneIn(openStore(root).read('.agent/project.md')) } catch (error) { if (error instanceof Refusal || error.syscall) return zoneIn(null); throw error } }
 // A date for people to read, in those days, whatever the clock of the machine says.
 export const calendar = root => { let zone; return iso => dayIn(zone ??= zoneOf(root), new Date(iso)).replace(/(\d\d)(\d\d)$/, '-$1-$2') }
 // One line that holds no link: whoever resumes the task takes every link in the progress file for a result.
@@ -94,7 +98,7 @@ export function taskIds(root) {
 
 // A copy takes a while. Find what is wrong with the rest of the request before it is taken.
 export function checkStart(root, id, topic) {
-  if (!id) { shared(() => checkTopic(topic)); if (enter(root, WORK.slice(0, 1))) shared(() => zoneIn(openStore(root).read('.agent/project.md'))) }
+  if (!id) { shared(() => checkTopic(topic)); if (enter(root, WORK.slice(0, 1))) shared(() => zoneFor(openStore(root))) }
   const dir = id ? taskFolder(root, id) : null
   need(!dir || !lstatSync(join(dir, FILE), { throwIfNoEntry: false }), 'this task already has a ledger')
   return dir
@@ -105,7 +109,7 @@ export function checkStart(root, id, topic) {
 export function createTask(repo, topic, { copied = null, owner = OWNER, now = new Date() } = {}) {
   enter(repo.root, WORK, true)
   return shared(() => {
-    const files = openStore(repo.root), work = WORK.join('/'), day = dayIn(zoneIn(files.read('.agent/project.md')), now), name = checkTopic(topic), { branch, head } = (repo.branch && repo.head) || !copied ? repo : copied.repo
+    const files = openStore(repo.root), work = WORK.join('/'), day = dayIn(zoneFor(files), now), name = checkTopic(topic), { branch, head } = (repo.branch && repo.head) || !copied ? repo : copied.repo
     const goal = plain(`調査（${name}）の報告書を作る${copied ? `。対象は ${copied.place}` : ''}`)
     const { updated } = addUpdate(firstContents({ goal, branch: branch ?? 'なし', head: head ?? 'なし', now }), { status: '進行中', done: '作業フォルダを作った', decision: '調査の対象は変更しない', next: '台帳（investigation.json）に問いを登録する', now })
     for (let n = 1; n <= 99; n++) {

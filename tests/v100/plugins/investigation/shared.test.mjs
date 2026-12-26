@@ -18,7 +18,8 @@ const pause = ms => new Promise(done => setTimeout(done, ms))
 const intruded = (mode, extra, root, ...args) => runWith({ NODE_OPTIONS: `--import ${pathToFileURL(join(import.meta.dirname, 'intrude.mjs')).href}`, INTRUDE: mode, ...extra }, root, ...args)
 // 案件の地域、日本、端末の地域の日付が、どれも違う時刻に、端末をニウエに置いて動かす。
 const days = { 'Pacific/Kiritimati': '20261227', 'Asia/Tokyo': '20261226', 'Pacific/Niue': '20261225' }
-const far = async (root, ...args) => { const { code, out, err } = await intruded('clock', { INTRUDE_AT: '2026-12-26T10:30:00Z', TZ: 'Pacific/Niue' }, root, ...args); assert.equal(code, 0, err); return out }
+const away = (modes, root, ...args) => intruded(['clock', ...modes].join(), { INTRUDE_AT: '2026-12-26T10:30:00Z', TZ: 'Pacific/Niue' }, root, ...args)
+const far = async (root, ...args) => { const { code, out, err } = await away([], root, ...args); assert.equal(code, 0, err); return out }
 // 書きかけのものとロック。終わった後には残らない。
 const unfinished = dir => readdirSync(dir).filter(name => /\.(?:draft|tmp|lock)$/.test(name))
 
@@ -43,6 +44,15 @@ describe('作業 ID と進捗', { concurrency }, () => {
     assert.deepEqual([task.slice(0, 8), /^\| 調査日 \| (\S+) \|$/m.exec(report)[1], /(\d{4}-\d\d-\d\d) に取った複製/.exec(report)[1], /^target is a copy of .+, taken on (\d{4}-\d\d-\d\d)/m.exec(await far(root, 'show', '--task', task))[1], await day()], [days[zone], ...Array(4).fill(dash(days[zone]))])
     // 地域の行が読めなくなっても、見る操作は止まらず、日本時間で示す。
     put(root, '.agent/project.md', '- タイムゾーン: JST\n'); assert.equal(await day(), dash(days['Asia/Tokyo']))
+  })
+
+  test('案件の資料を開けなくても、見る操作と報告書は日本時間の日付で進む。新しい作業は、理由を示して止まる', async () => {
+    const root = project({ '.agent/project.md': '- タイムゾーン　Pacific/Kiritimati\n' }), shop = project({ 'shop.txt': 'x\n' }), task = taskOf(await far(root, 'start', '--topic', 't')), before = list(root); assert.equal(task.slice(0, 8), days['Pacific/Kiritimati'])
+    put(root, `.agent/.local/work/${task}/workspace/n.json`, JSON.stringify(base)); await far(root, 'add', '--task', task, '--notes', 'workspace/n.json')
+    for (const operation of [['list'], ['show', '--task', task], ['recheck', '--task', task], ['report', '--task', task]]) { const { code, out, err } = await away(['closed'], root, ...operation); assert.deepEqual([code, err], [0, ''], operation[0]); if (operation[0] === 'list') assert.match(out, / \| 2026-12-26 \| /) }
+    assert.match(readFileSync(join(tasks(root), task, 'report.md'), 'utf8'), /^\| 調査日 \| 2026-12-26 \|$/m)
+    for (const more of [[], ['--from', shop]]) { const { code, err } = await away(['closed'], root, 'start', '--topic', 'u', ...more); assert.equal(code, 1); assert.match(err, /^ERROR\n\.agent\/project\.md cannot be read \(EPERM\), .+ then start again\n$/) }
+    assert.deepEqual(list(root), before)
   })
 
   test('タイムゾーンの行の誤りは、複製を取る前に分かる', async () => {
@@ -72,6 +82,16 @@ describe('作業 ID と進捗', { concurrency }, () => {
   test('空いた番号を見た後に、ほかの担当が同じ番号の作業を作り終えていれば、次の番号にする', async () => {
     const root = project(), day = dayIn('Asia/Tokyo'), { code, out, err } = await intruded('number', {}, root, 'start', '--topic', 't'); assert.equal(code, 0, err)
     const task = taskOf(out); assert.equal(task.slice(8), '_02_t'); assert.ok([day, dayIn('Asia/Tokyo')].includes(task.slice(0, 8))); assert.deepEqual(list(root), [task.replace(/02_t$/, '01_other'), task])
+  })
+
+  test('番号を予約したところで打ち切られても、誰の予約かが残る。次の作業は、その番号を避ける', async () => {
+    const reserved = async (...more) => {
+      const root = project(), { code } = await intruded('stopped', {}, root, 'start', '--topic', 't', ...more); assert.notEqual(code, 0)
+      const [left, ...others] = list(root); assert.match(left, /^\d{8}_01_\.lock$/); assert.deepEqual(others, [])
+      const { owner, target } = JSON.parse(readFileSync(join(tasks(root), left, 'owner.json'), 'utf8')); assert.equal(target, left.slice(0, 11))
+      const next = taskOf(await ok(root, 'start', '--topic', 't')); assert.ok(next.slice(8) === '_02_t' || next.slice(0, 8) !== left.slice(0, 8), next); return owner
+    }
+    assert.deepEqual(await Promise.all([reserved('--owner', 'codex:b71c'), reserved()]), ['codex:b71c', 'investigation'])
   })
 
   test('台帳のある作業を、共有の手順で一覧・再開・更新できる。報告書を作ると、進捗に載る', async () => {

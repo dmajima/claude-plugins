@@ -28,6 +28,15 @@ describe('作業領域', { concurrency }, () => {
     const outside = sandbox('inv-plain-'); link(outside, join(root, work, '.fingerprints')); await t.refuse(elsewhere, 'show'); assert.deepEqual(everything(outside), [])
   })
 
+  // 台帳は、この 2 つのフォルダを読むだけである。
+  for (const name of ['inputs', 'evidence']) test(`${name} がリンクなら、その中のファイルの引用だけを断る`, async () => {
+    for (const ignore of [true, false]) {
+      const root = project({}, { ignore }), t = await open(root), outside = sandbox('inv-plain-'); put(outside, 'app.log', '10:00 fee is 550\n'); rmSync(join(t.dir, name), { recursive: true }); link(outside, join(t.dir, name))
+      await t.add(base); await t.reject(new RegExp(`^evidence\\[0\\]: links are not followed: ${name}/app\\.log$`, 'm'), { evidence: [{ id: 'E2', kind: 'log', path: name + '/app.log', lines: '1', expect: '550', origin: 'the server', fact: 'f' }] })
+      await t.do('brief', '--for', 'claim-refuter'); await t.do('report'); assert.deepEqual([everything(outside), seen(root)], [['app.log'], []]); assert.equal(existsSync(join(root, '.agent/.local/.gitignore')), !ignore)
+    }
+  })
+
   test('追跡済みのファイルは、どの綴りでも見つけて、書く前に止まる', async () => {
     const add = (mode, path) => root => git(root, 'update-index', '--add', '--cacheinfo', `${mode},${mode === '160000' ? git(root, 'rev-parse', 'HEAD').trim() : git(root, 'hash-object', '-w', 'app.config').trim()},${path}`)
     // 大文字と小文字を区別しない場所と、Windows の短い名前では、違う綴りでも同じフォルダになる。.agent そのものは、サブモジュールかリンクである。

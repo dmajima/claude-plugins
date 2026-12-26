@@ -1,8 +1,8 @@
-// 台帳のコマンドに --import で読み込ませる。INTRUDE が選ぶ時点で、ほかの担当かほかのプログラムが割り込んだことにする。時刻も決められる。
+// 台帳のコマンドに --import で読み込ませる。INTRUDE が選ぶ時点で、ほかの担当かほかのプログラムが割り込んだことにする。時刻も決められる。コンマでつなぐと、重ねて起こす。
 import fs from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 
-const { appendFileSync, mkdirSync, renameSync, unlinkSync, writeFileSync } = fs, draft = /progress\.md\.[0-9a-f-]+\.draft$/
+const { appendFileSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } = fs, draft = /progress\.md\.[0-9a-f-]+\.draft$/
 const refuse = call => { throw Object.assign(Error(`EPERM: operation not permitted, ${call}`), { code: 'EPERM', syscall: call }) }
 let first
 const intrusions = {
@@ -14,8 +14,12 @@ const intrusions = {
   held() { fs.renameSync = (from, to) => { if (draft.test(String(from)) && Date.now() - (first ??= Date.now()) < Number(process.env.INTRUDE_MS)) refuse('rename'); return renameSync(from, to) } },
   // ほかのプログラムがロックの記録を開いていて、消せない。
   lock() { fs.unlinkSync = path => { if (/progress\.md\.lock[\\/]owner\.json$/.test(String(path))) refuse('unlink'); return unlinkSync(path) } },
+  // 案件の資料を開けない。権限が無いか、ほかのプログラムが、だれにも読ませずに開いている。
+  closed() { fs.readFileSync = (path, ...rest) => { if (/[\\/]\.agent[\\/]project\.md$/.test(String(path))) refuse('open'); return readFileSync(path, ...rest) } },
+  // 番号を予約したところで、打ち切られる。後片付けは動かない。
+  stopped() { fs.writeFileSync = (path, ...rest) => { writeFileSync(path, ...rest); if (/_\d\d_\.lock[\\/]owner\.json$/.test(String(path))) process.kill(process.pid, 'SIGKILL') } },
   // INTRUDE_AT の時刻に始まったことにする。
   clock() { const Real = Date, ahead = Real.parse(process.env.INTRUDE_AT) - Real.now(); globalThis.Date = class extends Real { constructor(...given) { super(...(given.length ? given : [Real.now() + ahead])) } static now() { return Real.now() + ahead } } }
 }
-intrusions[process.env.INTRUDE]()
+for (const name of process.env.INTRUDE.split(',')) intrusions[name]()
 syncBuiltinESMExports()
