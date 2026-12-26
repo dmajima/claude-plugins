@@ -11,9 +11,9 @@ import { fileURLToPath } from 'node:url'
 export const windows = process.platform === 'win32'
 const source = fileURLToPath(new URL('../../../sources/_shared/work', import.meta.url))
 export const readme = join(source, 'README.md')
-// 前の版の work.mjs と、整理の処理。どちらも、今配っているもの。
-const former = fileURLToPath(new URL('../../../plugins/project-harness/references/scripts/work.mjs', import.meta.url))
-export const cleanup = fileURLToPath(new URL('../../../plugins/maintenance/references/scripts/cleanup/cleanup-preview.mjs', import.meta.url))
+// 前の版の work.mjs と、整理の処理。旧構成で配っているものの写し（former/README.md）。
+const former = fileURLToPath(new URL('former/work.mjs', import.meta.url))
+export const cleanup = fileURLToPath(new URL('former/cleanup-preview.mjs', import.meta.url))
 
 export const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'v100 作業-')))
 after(() => rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }))
