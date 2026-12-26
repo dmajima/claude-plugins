@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "plugin": "connector",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:31:36Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "e235974d88652744cfc6bc5f71f1c2c612e89fd8",
+        "version": "3.2.17"
+      },
+      "frozen": {
+        "digest": "0c9a308a84dc31f01f282231888edf26a91562f680e08816974c79f56c743800",
+        "files": 224
+      }
+    }
+  ]
+}

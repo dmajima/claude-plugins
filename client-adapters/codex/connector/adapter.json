@@ -1,0 +1,30 @@
+{
+  "formatVersion": 1,
+  "target": "codex",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Codex",
+    "minimumVersion": "0.175.0",
+    "surfaces": [
+      "CLI",
+      "desktop（手動導入）"
+    ]
+  },
+  "runtimes": [],
+  "catalog": {
+    "file": ".agents/plugins/marketplace.json",
+    "id": "dmajima-codex-plugins"
+  },
+  "display": {
+    "displayName": "Connector",
+    "category": "Productivity",
+    "interface": {
+      "defaultPrompt": [
+        "Slack への投稿前に必要な確認事項を、接続せずに調べてください。"
+      ]
+    }
+  }
+}
