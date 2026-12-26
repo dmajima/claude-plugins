@@ -26,4 +26,4 @@
 
 - Claude Code は `.claude-plugin/plugin.json`、Codex は `.codex-plugin/plugin.json` を使用する。プラグイン直下に別の `plugin.json` を置くと Codex の選択が変わる。既定の `hooks/hooks.json` と明示設定の併用で Claude Code 側のフックが重複するため、ホスト別のファイルだけを明示する。[識別用サンプル](../tests/wave0/hosts.mjs) では検出と信頼付与後の実行を区別する。
 - このリポジトリはルートの `/.agent/` を Git 管理から除外する。引き継ぎ試験は [サンプル用のハーネス](../tests/fixtures/harness/project.md) を隔離先に配置する。`--generated` では同じ試験を [project-harness](../plugins/project-harness/README.md) で初期化した案件で実行する。どちらも案件の仕様を Git 管理し、`/.agent/.local/` の進捗や成果物がコミットに含まれないことを検査する。
-- [自動検査](../.github/workflows/plugin-checks.yml) は公開リポジトリの Windows と Ubuntu で実行する。画面の管理と受入条件の試験は時間がかかるため、`screens` ジョブに分けて並行させる。手動の CLI 試験では両ホストの実行ファイルとループバックの模擬応答を使う。実モデルの判断と第三者査読はローカルで別に確認する。操作権限や実サービスの操作は引き継がない。
+- [自動検査](../.github/workflows/plugin-checks.yml) は公開リポジトリの Windows と Ubuntu で実行する。時間のかかる試験は、別のジョブに分けて並行させる。画面の管理と受入条件は `screens`、調査台帳は `investigation`（Node.js 22 と 24 で 1 回ずつ）で流す。手動の CLI 試験では両ホストの実行ファイルとループバックの模擬応答を使う。実モデルの判断と第三者査読はローカルで別に確認する。操作権限や実サービスの操作は引き継がない。

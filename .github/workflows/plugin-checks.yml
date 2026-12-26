@@ -47,9 +47,6 @@ jobs:
       - name: Test offline fixtures, scoring and the live model boundary
         run: node --test tests/business/transport.test.mjs tests/business/live/controls.test.mjs tests/business/local-only.test.mjs
       - run: node tests/validation/usage.mjs
-      - run: node --test "tests/investigation/*.test.mjs"
-      - shell: bash
-        run: bash plugins/investigation/skills/orchestrator-investigation/evals/demo.sh
       - run: node tests/wave1/generation.mjs
       - run: node tests/wave1/checks.mjs
       - run: node tests/wave1/retirement.mjs
@@ -130,12 +127,6 @@ jobs:
         run: node tests/extra/design-capture.mjs plugins/project-harness "$(command -v bash)"
       - run: node tests/extra/design-setup.mjs plugins/project-harness --links
       - run: node tests/harness/capture-compat.mjs plugins/project-harness
-      # The oldest version that the scripts of the investigation support. It stays selected for the last step.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: '22'
-          package-manager-cache: false
-      - run: node --test "tests/investigation/*.test.mjs"
       # Last: the browser regression record and the review date of the pinned browser, which need a person.
       - run: node tests/extra/capture-record.mjs
 
@@ -185,6 +176,31 @@ jobs:
           if [[ -f "$venv/Scripts/python.exe" ]]; then py="$venv/Scripts/python.exe"; fi
           node tests/harness/acceptance.mjs "$(command -v bash)"
           node tests/harness/acceptance-capture.mjs "$py" "$(command -v bash)"
+
+  investigation:
+    # The tests of the plugin "investigation", once with the oldest Node.js that its scripts support and once with the
+    # version of the other jobs. They start very many short processes. One run can take 13 minutes on Windows, so two of
+    # them do not fit in the job "packages".
+    if: github.event.repository.visibility == 'public'
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['22', '24']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: node --test "tests/investigation/*.test.mjs"
+      - shell: bash
+        run: bash plugins/investigation/skills/orchestrator-investigation/evals/demo.sh
 
   isolated-cli:
     # The CLI fixtures use loopback responses. Live tests and reviews stay local.

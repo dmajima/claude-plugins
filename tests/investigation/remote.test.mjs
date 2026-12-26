@@ -151,7 +151,8 @@ describe('remote', { concurrency: 8 }, () => {
     for (const name of ['locked', 'closed']) await fails(/To sign in, the user runs Git or "gh auth login" in a terminal of their own/, home, 'start', '--topic', 't', '--from', address + name)
     await fails(/commands do not reach http:\/\/127\.0\.0\.1:9\/x from here .+ Ask the user to let this command use the network/, home, 'start', '--topic', 't', '--from', 'http://127.0.0.1:9/x')
     assert.deepEqual(work(home), [])
-    assert.ok(Date.now() - began < 60000)
+    // Git would wait for an answer for half an hour. The limit is far below that, and far above what a slow server needs.
+    assert.ok(Date.now() - began < 600000)
     // Helpers of the user are told that nobody sits here, and no setting opens another way out.
     const note = slash(join(home, 'note')), helped = rewrite(`[credential]\n\thelper = "!f() { echo $GIT_TERMINAL_PROMPT $GCM_INTERACTIVE >> '${note}'; }; f"\n`), extra = rewrite(`[protocol]\n\tallow = always\n[url "ext::sh -c echo% started>>${note}% "]\n\tinsteadOf = https://github.com/other/\n`)
     assert.equal((await runWith({ GIT_CONFIG_GLOBAL: helped }, home, 'start', '--topic', 't', '--from', address + 'locked')).code, 1); assert.match(readFileSync(note, 'utf8'), /^0 never\n/)

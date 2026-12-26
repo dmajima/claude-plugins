@@ -10,7 +10,7 @@ import { pinOf } from '../../plugins/investigation/references/scripts/ledger/lev
 import { cover, isMixture, knownSecrets, mask, secretsIn, valuesIn, veilPatch, veilRows } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
 import { openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
 import { READING } from '../../plugins/investigation/references/scripts/ledger/outline.mjs'
-import { worked } from './clock.mjs'
+import { inTime, worked } from './clock.mjs'
 import { commit, handOn, open, project, put, result, run, sandbox } from './helper.mjs'
 
 const strong = ['Zk4m', 'Q8tR2wXc'].join(''), second = ['Kd7L', 'm2Qp9RsT4'].join(''), low = ['k3y7m2q9', 'w4x8z1c5'].join(''), P = 'pass' + 'word', T = 'to' + 'ken', env = '.' + 'env'
@@ -133,10 +133,10 @@ describe('what is known from then on', () => {
 
   test('a line that repeats the same name thousands of times is read in a moment', () => {
     const started = worked(); for (const path of ['a.txt', 'a.yml']) assert.equal(mask(`${P}=`.repeat(15000) + strong, { path }), `${P}=****`)
-    assert.ok(worked() - started < 5000)
+    inTime(started, 5000)
     // A picture that is written into one line of a page holds such names by chance. Twice as much of it takes twice as long, and not four times. This much would take many minutes otherwise.
     const picture = 'iVBORkeyw0KGgoAuthAAPass'.repeat(50000), page = { 'a.html': `<p>a</p>\n<img src="data:image/png;base64,${picture}">\n<p>b</p>`, 'a.svg': `<svg>\n<image href="data:image/png;base64,${picture}"/>\n</svg>`, 'a.xml': `<a>\n<data>${picture}</data>\n</a>`, 'a.css': `a { background: url(data:${picture}) }`, 'a.json': `{ "logo": "${picture}" }`, 'a.md': `![x](data:${picture})`, 'a.eml': picture }, began = worked()
-    for (const [path, text] of Object.entries(page)) mask(text, { path, people: path === 'a.eml' }); assert.ok(worked() - began < 30000, `${worked() - began} ms`)
+    for (const [path, text] of Object.entries(page)) mask(text, { path, people: path === 'a.eml' }); inTime(began, 30000)
   })
 })
 
@@ -163,7 +163,7 @@ describe('what took the place of a hidden value', () => {
     const moved = `say ${strong}\nlogin("bob", "other-one")`; assert.deepEqual(shown(['login("bob", "****")'], moved, at(moved, strong)), ['other-one']); const far = 'y'.repeat(600) + `${strong}\nlogin("bob", "other-one")`; assert.deepEqual(shown(['login("bob", "****")'], far, at(far, strong)), ['other-one'])
   })
   test('thousands of recorded lines cost no time', () => {
-    const rows = Array.from({ length: 20000 }, (_, i) => `row ${i} of the great table holds ${second}${i} at its end`), began = worked(), all = heirsOf(rows.slice(0, 2000).map(row => row.replace(/\S+ at its end$/, '**** at its end')))(rows.join('\n')); assert.equal(new Set(all.map(([from]) => from)).size, 20000); assert.ok(worked() - began < 5000, `${worked() - began} ms`)
+    const rows = Array.from({ length: 20000 }, (_, i) => `row ${i} of the great table holds ${second}${i} at its end`), began = worked(), all = heirsOf(rows.slice(0, 2000).map(row => row.replace(/\S+ at its end$/, '**** at its end')))(rows.join('\n')); assert.equal(new Set(all.map(([from]) => from)).size, 20000); inTime(began, 5000)
   })
 })
 
