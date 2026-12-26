@@ -154,7 +154,9 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
     const line = '/.agent/.local/\n'
     for (const [text, expected, env] of [
       [line, true], ['.agent/\n', true], ['/.agent/.local/*\n', true], ['', true, { HOME: personal, USERPROFILE: personal }],
-      ['', false], ['/.agent/.local/work/probe\n', false], ['progress.md\n', false], [`${line}!${line}`, false]
+      ['', false], ['/.agent/.local/work/probe\n', false], ['progress.md\n', false], [`${line}!${line}`, false],
+      // この工程で使うファイルは全て除外されていても、ほかの資料はコミットに入る。
+      ['*.md\n*.vtt\n*.txt\n*.json\n', false]
     ]) {
       writeFileSync(join(root, '.gitignore'), text)
       assert.equal((await passes(prepare, { env })).ignored, expected, JSON.stringify(text))
@@ -235,6 +237,7 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
     git(root, 'sparse-checkout', 'init', '--cone', '--sparse-index')
     git(root, 'sparse-checkout', 'set', 'src')
     assert.ok(git(root, 'ls-files', '--sparse').split('\n').includes('.agent/'), '.agent が 1 つにまとまっていないので、試験になっていない')
+    // 範囲から外れたフォルダは、除外されたファイルごと消えるので、置き直す。
     put('progress.md', progress)
     put(input, cue)
     await never(prepare)

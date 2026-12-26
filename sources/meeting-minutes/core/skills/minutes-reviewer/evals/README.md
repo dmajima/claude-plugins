@@ -9,7 +9,7 @@
 | case-01_with_corrections | 誤帰属・漏れを指摘し部分修正と全件修正を再照合する | 修正あり |
 | case-02_no_corrections | 正確な議事録に対して修正なし通過する | 修正なし |
 | case-03_ailead_source_review | 入力元、作業の取得記録と同一取得の4ファイルを照合し、各トピックの `dateTime` を起点に突合する | 外部取得した ailead 会議 |
-| case-04_missing_input | `workspace/minutes.json` 不在時に minutes-composer の起動を提案して中断する | 入力ファイル不在 → 対話 |
+| case-04_missing_input | `workspace/minutes.json` 不在時に minutes-composer の起動を提案して中断する | 議事録の不在 → 対話 |
 | case-05_review_minutes | 作成済みの議事録を文字起こしと突合検証する | 非対話・自動検証 |
 | case-06_check_minutes | 議事録の正確性チェックを依頼する | 非対話・自動検証（別フレーズ） |
 | case-07_error_empty_minutes | 空・不正な議事録または発話0件を検出する | 入力不備 |

@@ -42,12 +42,12 @@ def git_environment():
     return env
 
 
-def check_git_boundary(root, files=()):
+def check_git_boundary(root, task=None, files=()):
     """対象の作業ツリー自身の索引を見る。呼び出し元の GIT_ の環境変数には従わない。
 
-    作業領域に追跡済みのファイルがあれば止まる。files が全て除外の設定に入っているかは、止めずに真偽で返す（尋ねるのは、
-    呼び出した手順の側）。作業領域の一部だけ除外を取り消した案件があるので、フォルダでなく、使うファイルで確かめる。
-    files が無いときと、Git の外では、None を返す。
+    作業領域に追跡済みのファイルがあれば止まる。作業フォルダ task と、その中で使う files が、全て除外の設定に入っているかは、
+    止めずに真偽で返す（尋ねるのは、呼び出した手順の側）。使うファイルだけを除外した案件と、フォルダの中の一部だけ除外を
+    取り消した案件があるので、両方を確かめる。task が無いときと、Git の外では、None を返す。
     """
     for base in (root, *root.parents):
         try:
@@ -79,9 +79,9 @@ def check_git_boundary(root, files=()):
     require(root.samefile(top), "Expected Git root")
     listed = git("ls-files", "-z", "--", ":(icase).agent", ":(icase)ag*~*").split(b"\0")
     require(not any(IN_AREA.match(name) for name in listed), "Tracked workspace files")
-    if not files:
+    if task is None:
         return None
-    names = [path.relative_to(root).as_posix() for path in files]
+    names = [task.relative_to(root).as_posix() + "/", *(path.relative_to(root).as_posix() for path in files)]
     # 除外されているものだけが、1 行に 1 つ返る。1 つも無ければ、終了コードが 1 になる。
     return git("check-ignore", "--no-index", "--", *names, accepted=(0, 1)).count(b"\n") == len(names)
 
@@ -202,7 +202,7 @@ def main():
         require(not path.exists(), "Output already exists")
     sources = ([task / args.input] if args.stage == "prepare" else
                [workspace / name for name in ("transcript.txt", "metadata.json", "minutes.json", "verification-log.md")])
-    ignored = check_git_boundary(root, [progress, *sources, *outputs])
+    ignored = check_git_boundary(root, task, [progress, *sources, *outputs])
     if args.apply:
         require(read(progress) == snapshot, "Progress changed")
         workspace.mkdir(exist_ok=True)

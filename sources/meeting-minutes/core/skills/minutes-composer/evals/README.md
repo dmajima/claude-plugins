@@ -8,7 +8,7 @@
 |--------|------|-------------|
 | case-01_ailead_flow | 入力元、作業の取得記録と同一取得の4ファイルを照合し、トピック要約から構造化する | 外部取得した ailead 会議 |
 | case-02_generic_flow | 入力元と作業記録からローカル入力を確認し、文字起こしから構造化する | 汎用フロー |
-| case-03_missing_input | `workspace/transcript.txt` 不在時にデータ取得スキルの起動を提案して中断する | 入力ファイル不在 → 対話 |
+| case-03_missing_input | `workspace/transcript.txt` 不在時にデータ取得スキルの起動を提案して中断する | 本文の提供がなく入力ファイルが不足 → 対話 |
 | case-04_compose_minutes | 取得済みデータから議事録の構成を依頼する | 非対話・自動構造化 |
 | case-05_generic_text_minutes | テキストを直接提供して議事録を作成する | 汎用テキスト → 対話 |
 | case-06_error_no_input | 入力ファイルが存在しない状態で議事録作成を依頼する | 入力不在 → エラー |

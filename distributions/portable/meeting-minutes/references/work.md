@@ -56,7 +56,7 @@
 1. ローカル入力の Word 出力では [文字起こしの整形](../skills/transcript-converter/SKILL.md) を行う。ailead では[取得と受け取りの手順](../skills/minutes-composer/references/steps/ailead-flow.md)に従う。取得済みの場合は再取得せず同じ作業の取得記録と4ファイルを照合する。新規取得では通信前に今回の取得許可、接続先、親プロジェクト、作業 ID、進捗と保存先を確認する。`connector:ailead` には `operation=ailead-read` と指定の共有 URL を渡す。委譲時には議事録側が成功マニフェストと `workspace/` 直下の `transcript.txt`、`summary.md`、`metadata.json`、`response.json` の実体を照合する。失敗や不一致では古い結果で続けない。別の取得手段は本人が選び、同じ権限と成果物を保証できる場合だけ使う。会議本文と共有 URL は進捗に残さない。
 2. 文字起こしが空白のみ、発話 0 件、または本文のある発話を確認できない場合は停止する。構成、独立レビュー、出力には進まない。同じ `workspace/transcript.txt` と `metadata.json` を使い、外部取得時は同じ会議の有効な `response.json` も確認する。[構造化](../skills/minutes-composer/SKILL.md) の本文処理で `workspace/minutes.json` を生成する。通し手順の再呼び出しはしない。
 3. [議事録レビュー](../skills/minutes-reviewer/SKILL.md) の独立した担当に照合を依頼し、`workspace/verification-log.md` と `workspace/review-result.json` の結果を確認する。要修正の場合は主担当が提案を確認して訂正し、作成者から独立した担当が修正版を再照合する。再開時は照合済みの入力と差分を確認し、古い結果を流用しない。
-4. [Word](../skills/docx-renderer/SKILL.md) または [Markdown](../skills/md-renderer/SKILL.md) の生成処理を実行し、作業直下の `minutes.docx` または `minutes.md` と進捗を確認する。外部への共有は別の明示許可が必要。
+4. 作業直下に、出力するファイル（`minutes.docx` か `minutes.md`）が既にあれば、利用者に確かめるまで出力しない。出力のスクリプトは、確かめずに上書きする。[Word](../skills/docx-renderer/SKILL.md) または [Markdown](../skills/md-renderer/SKILL.md) の生成処理を実行し、できたファイルと進捗を確認する。外部への共有は別の明示許可が必要。
 
 ### 独立査読後の出力条件
 
