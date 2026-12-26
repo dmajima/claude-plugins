@@ -86,7 +86,7 @@ test('V100-14 理由コードの一覧は、README と、実際に使ってい�
   const rows = readFileSync(readme, 'utf8').split('## 理由コード')[1].split('\n## ')[0].matchAll(/^\| `([A-Z_]+)` \| (.+) \|$/gm)
   assert.deepEqual([...rows].map(([, code, meaning]) => [code, meaning]), Object.entries(reasons))
   const code = readdirSync(folder).filter(name => name.endsWith('.mjs') && name !== 'report.mjs').map(name => readFileSync(join(folder, name), 'utf8')).join('\n')
-  const used = new Set([...code.matchAll(/'([A-Z]+(?:_[A-Z]+)+|USAGE|INTERNAL)'/g)].map(([, name]) => name).filter(name => name !== 'GIT_ALLOW_PROTOCOL'))
+  const used = new Set([...code.matchAll(/'([A-Z]+(?:_[A-Z]+)+|USAGE|INTERNAL)'/g)].map(([, name]) => name).filter(name => !['GIT_ALLOW_PROTOCOL', 'GIT_CONFIG_COUNT'].includes(name))) // 環境変数の名前
   const system = ['EPERM', 'EACCES', 'EBUSY', 'ENOENT', 'EEXIST', 'ENOTEMPTY']
   assert.deepEqual([...used].filter(name => !system.includes(name)).sort(), Object.keys(reasons).sort())
 })

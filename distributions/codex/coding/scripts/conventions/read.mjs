@@ -4,6 +4,7 @@ import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { gitEnvironment } from '../_shared/work/repository.mjs'
 
 const languages = ['csharp', 'python', 'javascript', 'typescript', 'html', 'css', 'php', 'sql']
 const decode = new TextDecoder('utf-8', { fatal: true })
@@ -30,10 +31,9 @@ function read(root, path, optional = false) {
 // - Windows は、作業ディレクトリの実行ファイルを PATH より先に探す。git はこのファイルの場所から起こし、対象は -C で渡す
 // - GIT_ で始まる変数は、別の作業ツリーを指せるので外す。fsmonitor は、案件の設定が決める命令を動かせるので止める
 function worktree() {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)))
   const { error, status, stdout, stderr } = spawnSync('git',
     ['--no-optional-locks', '-C', process.cwd(), '-c', 'core.fsmonitor=false', 'rev-parse', '--show-toplevel'],
-    { cwd: dirname(fileURLToPath(import.meta.url)), env, encoding: 'utf8', windowsHide: true, timeout: 30_000 })
+    { cwd: dirname(fileURLToPath(import.meta.url)), env: gitEnvironment(), encoding: 'utf8', windowsHide: true, timeout: 30_000 })
   if (error || status !== 0) throw Error(`Specify --root: ${error?.code ?? stderr.trim().split('\n')[0]}`)
   return stdout.replace(/\r?\n$/, '')
 }

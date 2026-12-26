@@ -125,6 +125,26 @@ describe('coding 規約の読み取り', { concurrency: 4 }, () => {
     assert.equal(documents.at(-1).text, '対象の規約\n')
   })
 
+  // SQL の規約の読み取りに要る分だけの写し。
+  const repositoryScript = 'scripts/_shared/work/repository.mjs'
+  function partOf(from) {
+    for (const path of ['scripts/conventions', 'scripts/_shared/work', 'skills/coding-sql/references']) cpSync(join(plugin, path), join(from, path), { recursive: true })
+    return from
+  }
+
+  test('ルートの指定が無くても、環境変数で信頼を渡されていれば、所有者の違う作業ツリーを読める', async t => {
+    const { area, root, passed, refused } = place(t, index)
+    initialize(root)
+    commit(root)
+    // 所有者の違いは、git の試験用の変数で起こす。
+    const from = partOf(join(area, '所有者の違う写し')), last = "GIT_TERMINAL_PROMPT: '0' })"
+    editText(from, repositoryScript, text => text.replace(last, "GIT_TERMINAL_PROMPT: '0', GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' })"))
+    const options = { cwd: root, from }
+    await refused(/dubious ownership/, ['--language', 'sql'], options)
+    const env = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: root.replaceAll('\\', '/') }
+    assert.deepEqual(paths(await passed(['--language', 'sql'], { ...options, env })), [project, references])
+  })
+
   test('Windows で、案件に置かれた git.exe を動かさない', { skip: !windows && 'Windows だけの動作' }, async t => {
     const { area, root, passed, refused } = place(t, index)
     initialize(root)
@@ -133,9 +153,9 @@ describe('coding 規約の読み取り', { concurrency: 4 }, () => {
     copyFileSync(join(process.env.SystemRoot, 'System32/where.exe'), join(root, 'git.exe'))
     const options = { cwd: root, env: { NoDefaultCurrentDirectoryInExePath: undefined } }
     assert.deepEqual(paths(await passed(['--language', 'sql'], options)), [project, references])
-    const from = join(area, '弱めた写し')
-    for (const path of ['scripts/conventions', 'skills/coding-sql/references']) cpSync(join(plugin, path), join(from, path), { recursive: true })
+    const from = partOf(join(area, '弱めた写し'))
     editText(from, reader, text => text.replace('{ cwd: dirname(fileURLToPath(import.meta.url)), ', '{ '))
+    editText(from, repositoryScript, text => text.replace("process.env.NoDefaultCurrentDirectoryInExePath = '1'\n", ''))
     await refused(/Specify --root/, ['--language', 'sql'], { ...options, from })
   })
 })

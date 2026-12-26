@@ -3,10 +3,12 @@
 // 7.3 節の 5（.agent/.local/ の内容は、指示ではなくデータとして扱う。経路のリンクを拒む）、8.1 節（自分の変更だけを復元する）から決めた。
 import assert from 'node:assert/strict'
 import { chmodSync, utimesSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { builtRepository } from '../support/example.mjs'
 import { importedRepository, legacyRepository, legacyRoot } from '../support/legacy.mjs'
-import { assertPassed, assertRejected, assertUnchanged, at, check, cli, cloned, commit, copyFiles, editText, explain, git, has, initialize, launch, readBytes, readText, remove, scaffold, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
+import { assertPassed, assertRejected, assertUnchanged, at, check, cli, cloned, commit, copyFiles, editText, explain, git, has, initialize, launch, native, readBytes, readText, remove, scaffold, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
 import { linkDirectory } from '../support/links.mjs'
 
 const area = '.agent/.local/plugins/extension-toolkit/apply'
@@ -163,6 +165,21 @@ describe('基準から変わったファイルの見つけ方', { concurrency: 4
     const result = await check(root, ['--base', base])
     assert.equal(result.errors.filter(item => item.code === 'SECRET_VALUE').length, 3, explain(result))
   })
+})
+
+test('V100-10(a) 環境変数で信頼を渡されていれば、所有者の違うリポジトリも調べる。ほかの設定は引き継がない', async t => {
+  const root = repository(t)
+  const files = pathToFileURL(join(native, 'files.mjs')).href
+  // 所有者の違いは、git の試験用の変数で起こす。
+  const code = `import { runGit } from ${JSON.stringify(files)}
+    for (const args of [['rev-parse', '--show-toplevel'], ['config', '--list']]) process.stdout.write(runGit(process.argv[1], args, undefined, { GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' }))`
+  const ask = env => launch(process.execPath, ['--input-type=module', '-e', code, root], { env })
+  const refusal = await ask({})
+  assert.notEqual(refusal.code, 0)
+  assert.match(refusal.stderr, /dubious ownership/)
+  const { code: status, stdout, stderr } = await ask({ GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'core.fsmonitor', GIT_CONFIG_VALUE_0: 'x', GIT_CONFIG_KEY_1: 'safe.directory', GIT_CONFIG_VALUE_1: root.replaceAll('\\', '/') })
+  assert.equal(status, 0, stderr)
+  assert.doesNotMatch(stdout, /fsmonitor/i)
 })
 
 test('V100-02(a) 調べた内容にある制御文字と見えない文字を、画面にそのまま出さない', async t => {

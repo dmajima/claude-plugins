@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "90e7c25ccbd111c441d463561d4059086dbc08d5",
-      "digest": "95a351e20c893bf0ecb4c3be7e528d8365046f6251f361ba99d1301348d65c4a",
+      "tree": "dac4bc2daaebe93f27608032f71430efc47d6b50",
+      "digest": "4e893bbc0f61b6f768d92ad7d590363e812c8e5ed2402fd7bc926cfba7349ad6",
       "files": 58,
-      "bytes": 336044,
+      "bytes": 339295,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -25,10 +25,10 @@
       ]
     },
     "codex": {
-      "tree": "1dfe30e501c0719e5d3cde21d631e6d525407233",
-      "digest": "0ed0ccce9102d3f6f6740b1c8941586d5f1a94aa80452fa3e1b4f7262d4f6b4d",
+      "tree": "1f71c296f26d109a7b2b0a29528af6a210e1b88a",
+      "digest": "5f4bbf2e5cb7d400895f18d281f0b9cb1b2e5a74f252a8e65565651140cc97c9",
       "files": 58,
-      "bytes": 337204,
+      "bytes": 340455,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -45,10 +45,10 @@
       ]
     },
     "copilot": {
-      "tree": "8352e49ef9f35c5f41d93491d448e25bb92cc6ef",
-      "digest": "8e430299e0ce1988f48e76e8f300f915c83f28fdd6d000f4a0dfe229dc5dc798",
+      "tree": "6d403dce9c0783c49f8465a61f6c171097732b40",
+      "digest": "0ae33633c7fcc41199d9228224568baf752e1490a57e3e74f5dd975f0be01770",
       "files": 58,
-      "bytes": 336558,
+      "bytes": 339809,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -65,10 +65,10 @@
       ]
     },
     "claude-code": {
-      "tree": "5c691d5d52faeaad65c3a5b11ed4048e80e9b3ed",
-      "digest": "2dd1c51640912c12b7aa9202726c6ad7207a3ed3d1955b7e12705f85b682123c",
+      "tree": "e5da8aba92d371515574a333491515a68d7087fc",
+      "digest": "c3678a31d7c17bbeac0e5869f3d19275042c448ae27b9f9d71c80759e1b701c1",
       "files": 60,
-      "bytes": 340309,
+      "bytes": 343560,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -332,7 +332,7 @@
     },
     {
       "path": "scripts/_shared/venv/check-workspace.mjs",
-      "sha256": "81f97d0144ff2e6ae1406f23bcc3296693f27e3228197220992fa31c6dd1e2e1",
+      "sha256": "1150d5c4a50008b45e190e07a0a27c608d7bdd52eeee0e89f3a3c60f963b8559",
       "mode": "100644",
       "from": "sources/_shared/venv/check-workspace.mjs",
       "how": "share",
@@ -371,7 +371,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "282c8b876bc066d1ab2c7947a3b14a54e7d7a64fadcf93fce90c8c649e925bcb",
+      "sha256": "f9d04f8d59b23aceafa270bcd2aec09bc4ce4ce9d7fb4eebba23deb8cc0e83a9",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -436,7 +436,7 @@
     },
     {
       "path": "scripts/_shared/work/repository.mjs",
-      "sha256": "d496f8f464a888080d5cafbeb0fac20692aa6c59a4fd337d5bb916394932f476",
+      "sha256": "66ef6114501e44afabbcf0552d178fe6e7fdcc5c1d18eacaed18dd40f16ad1ef",
       "mode": "100644",
       "from": "sources/_shared/work/repository.mjs",
       "how": "share",
@@ -527,7 +527,7 @@
     },
     {
       "path": "scripts/minutes/local_minutes.py",
-      "sha256": "646eb52bee6b9b59768886d60d69132aace2f7bec1be24f6552f319c1794f7b3",
+      "sha256": "61f0c2b2bb0bcba60a3c978ce3541ea47caf43ad505a5968dfd4ef5f2a224e53",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/scripts/minutes/local_minutes.py",
       "how": "copy",

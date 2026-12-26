@@ -22,6 +22,21 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
+def git_environment():
+    """git に渡す環境。GIT_ の変数を外し、信頼するリポジトリの指定（safe.directory）だけを残す。
+
+    隔離したアカウントで命令を動かすホスト（Codex の Windows など）は、所有者の違うリポジトリを、GIT_CONFIG_COUNT の組で使えるようにする。
+    """
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    count = os.environ.get("GIT_CONFIG_COUNT", "")
+    pairs = [(os.environ.get(f"GIT_CONFIG_KEY_{i}", ""), os.environ.get(f"GIT_CONFIG_VALUE_{i}"))
+             for i in range(int(count) if re.fullmatch(r"[0-9]{1,3}", count) else 0)]
+    trusted = [value for key, value in pairs if key.lower() == "safe.directory" and value is not None]
+    for i, value in enumerate(trusted):
+        env.update({"GIT_CONFIG_COUNT": str(len(trusted)), f"GIT_CONFIG_KEY_{i}": "safe.directory", f"GIT_CONFIG_VALUE_{i}": value})
+    return env
+
+
 def check_git_boundary(root):
     """対象の作業ツリー自身の索引を見る。呼び出し元の GIT_ の環境変数には従わない。
 
@@ -38,7 +53,7 @@ def check_git_boundary(root):
     else:
         return None  # 明示された、Git の外のプロジェクト。
 
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env = git_environment()
     # Windows は、作業ディレクトリの実行ファイルを PATH より先に探す。開いたリポジトリに置かれた git.exe を動かさない。
     os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 

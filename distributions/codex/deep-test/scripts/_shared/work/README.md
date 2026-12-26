@@ -163,6 +163,7 @@ JSON Schema（draft 2020-12）のうち、次の語だけを使える。ほか�
 | `repository.mjs` | `openProject(ルート, 領域)` | 対象が Git のルートであること、作業領域に追跡済みのファイル・リンク・別のリポジトリが無いことを確かめる。領域は `work` か `plugins`。返すのは、`files`（下の `openStore`）、`ignored(場所)`（除外の設定に入っているか。省けば作業領域の全体。一部だけ除外を取り消した案件があるので、認証情報を置くときは、リポジトリからの相対で、その場所を渡す）、`position()`（`{ branch, head }`）、`ancestors(SHA の並び)`、`addIgnoreLine(書くか)` |
 | `repository.mjs` | `refuseNested(files, フォルダ)` | 途中に別のリポジトリがあれば止まる |
 | `repository.mjs` | `area` | 作業領域の場所 `.agent/.local` |
+| `repository.mjs` | `gitEnvironment()` | `git` に渡す環境。`GIT_` の変数を外し、信頼するリポジトリの指定（`safe.directory`）だけを残す。取得先へ接続しない |
 | `storage.mjs` | `openStore(フォルダ)` | リンクを通らない読み書き・排他・原子的な置き換え。パスは、そのフォルダからの `/` 区切りの相対 |
 | `progress.mjs` | `stateIn(本文)` | 最後の状態の行。読めなければ `未知` |
 | `progress.mjs` | `firstContents(項目)` | 新しい `progress.md` の本文 |

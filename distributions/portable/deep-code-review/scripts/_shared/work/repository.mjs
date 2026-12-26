@@ -20,10 +20,22 @@ const timeLimit = 30_000
 const here = dirname(fileURLToPath(import.meta.url))
 process.env.NoDefaultCurrentDirectoryInExePath = '1'
 
-// GIT_ で始まる変数は、別の作業ツリーや索引を指せるので、呼び出し元の分を全て外す。部分的な複製に足りないものを、案件の
-// 設定が決める取得先（命令のこともある）へ取りに行かせない。
-const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)))
-Object.assign(environment, { GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' })
+// 呼び出し元が環境変数で渡した Git の設定のうち、信頼するリポジトリの指定（safe.directory）だけを引き継ぐ。隔離したアカウントで
+// 命令を動かすホスト（Codex の Windows など）は、所有者の違うリポジトリを、この形で使えるようにする。ほかの設定は、命令を動かしたり、
+// 除外の答えを変えたりできるので、引き継がない。
+function trustedRepositories(given) {
+  const count = /^\d{1,3}$/.test(given.GIT_CONFIG_COUNT ?? '') ? Number(given.GIT_CONFIG_COUNT) : 0
+  const values = Array.from({ length: count }, (_, i) => [given[`GIT_CONFIG_KEY_${i}`], given[`GIT_CONFIG_VALUE_${i}`]])
+    .filter(([key, value]) => key?.toLowerCase() === 'safe.directory' && value !== undefined)
+  return values.length ? Object.fromEntries([['GIT_CONFIG_COUNT', String(values.length)],
+    ...values.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])]) : {}
+}
+
+// git に渡す環境。GIT_ で始まる変数は、別の作業ツリーや索引を指せるので、呼び出し元の分を外す。部分的な複製に足りないものを、
+// 案件の設定が決める取得先（命令のこともある）へ取りに行かせない。
+export const gitEnvironment = () => ({ ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name))),
+  ...trustedRepositories(process.env), GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' })
+const environment = gitEnvironment()
 
 function gitAt(directory) {
   const ask = (args, input) => {

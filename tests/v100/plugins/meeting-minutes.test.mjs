@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { linkDirectory } from '../support/links.mjs'
@@ -174,6 +174,21 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
     const other = meeting(t, { ignored: false })
     const env = { GIT_DIR: join(other.root, '.git'), GIT_WORK_TREE: other.root, GIT_INDEX_FILE: join(other.root, 'alternate-index') }
     assert.equal((await passes(prepare, { env })).ignored, true)
+  })
+
+  test('環境変数で信頼を渡されていれば、所有者の違うリポジトリでも進む。ほかの設定は引き継がない', async t => {
+    const { root, task } = meeting(t, { ignored: false })
+    const place = temporary(t, 'v100-minutes-'), copy = join(place, 'copy/scripts/minutes/local_minutes.py'), listed = join(place, '除外の一覧')
+    for (const path of ['scripts/minutes', 'skills']) cpSync(at(path), join(place, 'copy', path), { recursive: true })
+    writeFileSync(listed, '.agent/\n')
+    // 所有者の違いは、git の試験用の変数で起こす。
+    const text = readFileSync(tool, 'utf8'), tail = '    return env\n'
+    assert.equal(text.split(tail).length, 2)
+    writeFileSync(copy, text.replace(tail, '    return {**env, "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}\n'))
+    const ask = env => py(copy, [...prepare, '--root', root, '--task', task], { env })
+    assert.equal((await ask({})).code, 1)
+    const given = { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'core.excludesFile', GIT_CONFIG_VALUE_0: listed, GIT_CONFIG_KEY_1: 'safe.directory', GIT_CONFIG_VALUE_1: slashed(root) }
+    assert.equal(JSON.parse((await succeeds(ask(given))).stdout).ignored, false)
   })
 
   test('開いたリポジトリに置かれた git.exe を動かさない', { skip: !windows && '実行ファイルを作業ディレクトリから探すのは Windows だけ' }, async t => {

@@ -115,7 +115,8 @@ export const assertUnchanged = (before, after, message) => assert.deepEqual(diff
 
 // --- Git -----------------------------------------------------------------------------------------------------
 
-const cleanEnvironment = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(GIT_|NODE_TEST|NODE_OPTIONS)/i.test(key)))
+// NoDefaultCurrentDirectoryInExePath は、Claude Code の中から動かすと付いている。残すと、作業ディレクトリに置いた偽の命令のわなが働かない。
+const cleanEnvironment = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:GIT_|NODE_TEST|NODE_OPTIONS|NoDefaultCurrentDirectoryInExePath$)/i.test(key)))
 
 export function git(root, ...args) {
   const env = {

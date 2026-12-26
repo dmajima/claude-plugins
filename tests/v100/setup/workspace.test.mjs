@@ -259,6 +259,18 @@ test('除外の設定を確かめられないときは、未除外とみなさ�
   assert.match(result.stderr, /除外の設定を確かめられない/)
 })
 
+test('所有者の違うリポジトリでも、環境変数で信頼を渡されていれば使える', () => {
+  const copy = join(folder, 'copy/scripts/setup/check-workspace.mjs')
+  mkdirSync(dirname(copy), { recursive: true })
+  const text = readFileSync(script, 'utf8'), at = "GIT_TERMINAL_PROMPT: '0' }"
+  assert.equal(text.split(at).length, 2)
+  writeFileSync(copy, text.replace(at, "GIT_TERMINAL_PROMPT: '0', GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' }"))
+  const ask = env => spawnSync(process.execPath, [copy, workspace], { cwd: root, encoding: 'utf8', env: { ...process.env, ...env } })
+  assert.equal(ask({}).status, 1)
+  const result = ask({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: root.replaceAll('\\', '/') })
+  assert.equal(result.status, 0, result.stderr)
+})
+
 test('Git Bash の道具が PATH に無くても、環境の準備を始められる', { skip: !existsSync(bash) && 'bash が無い' }, () => {
   const env = { ...process.env, PATH: dirname(process.execPath) }
   for (const name of ['setup_venv.sh', 'teardown_venv.sh']) for (const [cwd, path] of [[root, join(dirname(script), name)], [dirname(script), name]]) {

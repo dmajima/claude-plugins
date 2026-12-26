@@ -588,10 +588,28 @@ class RepositoryTest(Fixture):
         self.assertEqual(result["version_check"]["status"], "completed")
         self.assertFalse(marker.exists(), "設定にある命令が動いた")
 
-    def test_programs_inside_the_repository_are_not_used_as_git(self):
+    def checker(self):
         spec = importlib.util.spec_from_file_location("run_checks", CHECKER)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
+        return module
+
+    def test_only_the_trust_is_taken_from_the_given_settings(self):
+        # 隔離したアカウントで命令を動かすホストは、所有者の違うリポジトリへの信頼を、環境変数で渡す。
+        module = self.checker()
+        self.git("init", "-q", "-b", "main")
+        taken = module._git_environment
+        settings = {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "core.fsmonitor", "GIT_CONFIG_VALUE_0": "x",
+                    "GIT_CONFIG_KEY_1": "Safe.Directory", "GIT_CONFIG_VALUE_1": self.repo.as_posix()}
+        # 所有者の違いは、git の試験用の変数で起こす。
+        with mock.patch.object(module, "_git_environment", lambda: {**taken(), "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}):
+            for given, trusted in (({}, False), (settings, True), ({**settings, "GIT_CONFIG_COUNT": "1"}, False)):
+                with self.subTest(given=given), mock.patch.dict(os.environ, {**self.env, **given}, clear=True):
+                    self.assertEqual(module._git_run(self.repo, "rev-parse", "--show-toplevel") is not None, trusted)
+                    self.assertNotIn(b"fsmonitor=x", module._git_run(self.repo, "config", "--list"))
+
+    def test_programs_inside_the_repository_are_not_used_as_git(self):
+        module = self.checker()
         name = "git.exe" if os.name == "nt" else "git"
         (self.repo / ".git").mkdir()
         inner = self.repo / "docs"

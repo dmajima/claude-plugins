@@ -1716,12 +1716,27 @@ def _git_program(target: pathlib.Path) -> str | None:
     return None
 
 
+def _git_environment() -> dict[str, str]:
+    """git に渡す環境。GIT_ の変数を外し、信頼するリポジトリの指定（safe.directory）だけを残す。
+
+    隔離したアカウントで命令を動かすホスト（Codex の Windows など）は、所有者の違うリポジトリを、GIT_CONFIG_COUNT の組で使えるようにする。
+    """
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    count = os.environ.get("GIT_CONFIG_COUNT", "")
+    pairs = [(os.environ.get(f"GIT_CONFIG_KEY_{i}", ""), os.environ.get(f"GIT_CONFIG_VALUE_{i}"))
+             for i in range(int(count) if re.fullmatch(r"[0-9]{1,3}", count) else 0)]
+    trusted = [value for key, value in pairs if key.lower() == "safe.directory" and value is not None]
+    for i, value in enumerate(trusted):
+        env.update({"GIT_CONFIG_COUNT": str(len(trusted)), f"GIT_CONFIG_KEY_{i}": "safe.directory", f"GIT_CONFIG_VALUE_{i}": value})
+    return env
+
+
 def _git_run(cwd: pathlib.Path, *args: str, data: bytes | None = None, settings: tuple[str, ...] = ()) -> bytes | None:
     """呼び出し元の Git 環境でなく、対象 worktree のみを読み取る。対象は -C で渡し、git はこのスクリプトの場所から起こす。"""
     program = _git_program(cwd)
     if program is None:
         return None
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env = _git_environment()
     env.update(GIT_ALLOW_PROTOCOL="none", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
     try:
         proc = subprocess.run(

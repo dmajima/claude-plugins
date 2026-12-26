@@ -238,6 +238,28 @@ test('V100-12 呼び出し元の GIT_ の変数で、別のリポジトリに向
   assert.deepEqual([inside.ok, sample.list(work).length, other.list('.agent')], [true, 2, []])
 })
 
+test('V100-12 所有者の違うリポジトリでも、環境変数で信頼を渡されていれば使える。ほかの設定は引き継がない', async () => {
+  // 隔離したアカウントで命令を動かすホスト（Codex の Windows など）は、safe.directory を GIT_CONFIG_COUNT の組で渡す。
+  // 所有者の違いは、git の試験用の変数で起こす。
+  const other = install(['repository.mjs', "GIT_TERMINAL_PROMPT: '0' })", "GIT_TERMINAL_PROMPT: '0', GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' })"])
+  const sample = project({ ignored: false })
+  const listed = join(home, '除外の一覧')
+  writeFileSync(listed, '.agent/\n')
+  const pairs = (...entries) => Object.fromEntries([['GIT_CONFIG_COUNT', String(entries.length)], ...entries.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])])
+  const ask = env => call(['start', '--topic', '確認', '--goal', '目的', '--root', sample.root], { script: other, env })
+  const root = sample.root.replaceAll('\\', '/')
+  assert.equal((await ask({})).reason, 'NOT_GIT_ROOT')
+  assert.equal((await ask(pairs(['safe.directory', join(home, 'よそ').replaceAll('\\', '/')]))).reason, 'NOT_GIT_ROOT')
+  for (const env of [pairs(['safe.directory', root]), pairs(['core.excludesFile', listed], ['Safe.Directory', root], ['core.worktree', home])]) {
+    const result = await ask(env)
+    assert.equal(result.ok, true, result.stdout)
+    // 除外の一覧を足す設定まで引き継ぐと、「除外されている」と答えてしまう。
+    assert.equal(result.ignored, false)
+  }
+  // 形の崩れた組は、無いものとして扱う。
+  for (const env of [{ GIT_CONFIG_COUNT: 'x', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: root }, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory' }, { GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: root }]) assert.equal((await ask(env)).reason, 'NOT_GIT_ROOT')
+})
+
 test('V100-12 案件の設定に書かれた命令を動かさず、別の作業ツリーにも向けられない', async () => {
   const sample = project()
   const mark = join(home, '動いた')
