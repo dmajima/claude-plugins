@@ -33,9 +33,9 @@
 | **UI 制御** | 遮断中の対象と、一括再実行で対象が広がるマーケットプレイスは選択肢に含めない。再試行可能な対象がなければ結果だけを報告する。 |
 
 ```text
-# pseudocode: Claude が AskUserQuestion ツールを呼び出すパターン
+# 擬似コード: 選択肢の示し方。行い方は、ホスト別の補足の「利用者に尋ねる・選択肢を示す」に従う
 # N > 5 の場合は options から「個別に判断」を除外する（連続質問による UX 劣化防止）
-AskUserQuestion({
+選択肢を示す({
   questions: [{
     question: "<N> 件の更新失敗があります（マーケットプレイス: <M> 件 Failed / プラグイン: <P> 件 Failed）。どう対応しますか？",
     header: "更新失敗対応",
@@ -136,8 +136,8 @@ function truncate_with_mask_safety(text, limit=500):
   - 判定が曖昧な場合は本ファイル冒頭の「`<...>` 表記の 2 種類区別」セクションを参照。
 
 ```text
-# pseudocode: Claude が AskUserQuestion ツールを呼び出すパターン
-AskUserQuestion({
+# 擬似コード: 選択肢の示し方。行い方は、ホスト別の補足の「利用者に尋ねる・選択肢を示す」に従う
+選択肢を示す({
   questions: [{
     question: "[<scope>] <plugin>@<marketplace> の更新に失敗しました（理由: <サニタイズ後のerror>）。リトライしますか？",
     header: "個別失敗対応",

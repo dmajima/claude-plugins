@@ -25,6 +25,6 @@ argument-hint: "[--dry-run]"
 ## 関連
 
 - 現在のプロジェクトのみ更新: [`update.md`](update.md)（`/update`）
-- 実作業スキル: [`../../skills/plugin-updater/SKILL.md`](../skills/plugin-updater/SKILL.md)
-- 設計判断記録: [`../../skills/plugin-updater/references/architecture-decisions.md`](../skills/plugin-updater/references/architecture-decisions.md)
+- 実作業スキル: [`plugin-updater`](../skills/plugin-updater/SKILL.md)
+- 設計判断記録: [設計判断の一覧](../skills/plugin-updater/references/architecture-decisions.md)
 - [ホスト別の更新範囲](../references/host.md)

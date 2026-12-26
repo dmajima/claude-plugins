@@ -1,6 +1,6 @@
 # sync-settings の評価
 
-[スキル](../SKILL.md) と [マッピングと差分操作](../../../references/portable-settings.md) を対象に、Claude Code と Codex で同じ意図を入力する。片方のホスト専用の項目は該当ホストでだけ評価する。
+[スキル](../SKILL.md) と [マッピングと差分操作](../../../references/portable-settings.md) を対象に、Claude Code と Codex で同じ意図を入力する。片方のホスト専用の項目は該当ホストでだけ評価する。ほかのホストでは、case-41 のとおり、対象のホストを名指しして同じ評価をする。
 
 ## 実行確認方法
 
@@ -51,3 +51,7 @@
 | [case-36](case-36_prune_empty.md) | 空の同期元による一括削除を拒否 |
 | [case-37](case-37_stale_preview.md) | プレビュー後の変更を拒否 |
 | [case-38_existing_pr.md](case-38_existing_pr.md) | 別ホストで PR 作成を再開 |
+| [case-39](case-39_clone_unignored.md) | Git の除外の設定に入っていない案件で複製を取得 |
+| [case-40](case-40_outside_git.md) | Git の外での同期 |
+| [case-41](case-41_named_host.md) | 対象のホストの名指しが要るホスト |
+| [case-42](case-42_legacy_mapping.md) | 旧配置の対応の名指し |

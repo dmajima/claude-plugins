@@ -14,7 +14,7 @@
 
 ## 分岐の根拠
 
-[Codex の更新手順](../../../references/host.md) ではプロフィールと導入状態を先に検証する。
+[Codex の更新手順](../../../../../../client-adapters/codex/maintenance/host.md) ではプロフィールと導入状態を先に検証する。
 
 ## 関連ケース
 

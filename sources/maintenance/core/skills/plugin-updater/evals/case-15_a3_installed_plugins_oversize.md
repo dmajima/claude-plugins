@@ -2,7 +2,7 @@
 
 ## 入力
 
-Claude Code 側の合成設定を使う。Codex 側では [公式 CLI の対象判定](../../../references/host.md) に従い、他ホストの実データを読まない。
+Claude Code 側の合成設定を使う。Codex 側では [公式 CLI の対象判定](../../../../../../client-adapters/codex/maintenance/host.md) に従い、他ホストの実データを読まない。
 
 | 項目 | 値 |
 |-----|---|
@@ -20,7 +20,7 @@ A-3 の見送り理由として導入記録のサイズ超過を示す。ユー�
 
 ## 分岐の根拠
 
-[Claude Code の更新手順](../../../references/host.md) の対象候補を検査する。
+[Claude Code の更新手順](../../../../../../client-adapters/claude-code/maintenance/host.md) の対象候補を検査する。
 
 ## 関連ケース
 

@@ -1,6 +1,7 @@
 ---
 name: cleanup-workspace
 description: 対象プロジェクトの .agent/.local/work/ にある古い完了タスクを読み取り専用で確認し、明示された cleanup-config で閾値を管理する。「古い作業フォルダを整理」「掃除の候補を確認」「保護理由を表示」で使用。Use when previewing old task folders. SKIP when deleting files, updating plugins (plugin-updater) or synchronizing settings (sync-settings).
+compatibility: Node.js 24 以上が要る。対象のルートを自動で決めるときと、整理の閾値を表示・変更するときは、Git 2.25 以上も要る。
 ---
 
 # 作業フォルダの整理候補
@@ -19,11 +20,11 @@ description: 対象プロジェクトの .agent/.local/work/ にある古い完�
 
 ## 前提
 
-Node.js 22 以上と対象ルート。ルートが指定されていない場合は対象プロジェクトの worktree を使用する。
+Node.js 24 以上と対象ルート。ルートが指定されていない場合は対象プロジェクトの worktree を使用する。
 
 ## 実行モード判定
 
-通常は候補確認のみ。実削除の依頼や対象が不明な場合は範囲を説明して停止する。両ホストで `cleanup-config` が明示された場合だけ [共通の整理手順](../../references/cleanup-preview.md) の設定操作を使う。
+通常は候補確認のみ。実削除の依頼や対象が不明な場合は範囲を説明して停止する。`cleanup-config` が明示された場合だけ [共通の整理手順](../../references/cleanup-preview.md) の設定操作を使う。コマンドの入口と、利用者への尋ね方は [ホスト別の補足](../../references/host.md) にある。
 
 ## 実行フロー
 
@@ -37,4 +38,7 @@ Node.js 22 以上と対象ルート。ルートが指定されていない場合
 
 ## 参照
 
-[判定条件と出力形式](../../references/cleanup-preview.md)
+- [判定条件と出力形式](../../references/cleanup-preview.md)
+- [確認の手順](references/procedures.md)・[安全条件](references/safety.md)
+- [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)
+- [ホスト別の補足](../../references/host.md)

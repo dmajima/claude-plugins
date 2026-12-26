@@ -1,0 +1,941 @@
+{
+  "formatVersion": 1,
+  "plugin": "maintenance",
+  "version": "2.0.0",
+  "dependencies": [],
+  "outputs": {
+    "portable": {
+      "tree": "4300c445fadd6238fb3fe5f6ca174b68d79bd5ad",
+      "digest": "098dc4f5de9ea240c74ad422b3d358262358173464bf04f222cb3298eda2f7c2",
+      "files": 54,
+      "bytes": 362319,
+      "features": [
+        "skill:cleanup-workspace",
+        "skill:plugin-updater",
+        "skill:sync-settings"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "codex": {
+      "tree": "90b2f1bb318effa5b305aa98e62a86395e57b985",
+      "digest": "26698e29b9242549892fd19579ca0b5fef2000c7b651ad8780cf4ae0e68a33d8",
+      "files": 54,
+      "bytes": 367435,
+      "features": [
+        "skill:cleanup-workspace",
+        "skill:plugin-updater",
+        "skill:sync-settings"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "copilot": {
+      "tree": "b4800e4b4538cf682acaf245c7ffbe1d3d87c92f",
+      "digest": "d292b29d1df5be618ba535ac84a3eab0d1e2b27b9451c9dbf7c06bb776efb0ce",
+      "files": 54,
+      "bytes": 362829,
+      "features": [
+        "skill:cleanup-workspace",
+        "skill:plugin-updater",
+        "skill:sync-settings"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "claude-code": {
+      "tree": "83a4725a1ee3f81a6d091010d74c38874f9e2b4b",
+      "digest": "644103148680c073298671a8e1bcd9721026addf5c2e77a074751ea9afb11679",
+      "files": 62,
+      "bytes": 373755,
+      "features": [
+        "skill:cleanup-workspace",
+        "skill:plugin-updater",
+        "skill:sync-settings"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "path": ".claude-plugin/plugin.json",
+      "sha256": "2d4052faf26518bdc2de395f4b05491fe709ac59908f4ea3174189b86716e9db",
+      "mode": "100644",
+      "from": "sources/maintenance/core/plugin.json と client-adapters/claude-code/maintenance/adapter.json",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+      "mode": "100644",
+      "from": "sources/maintenance/core/LICENSE",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "dcc3ad4931cf7e74b171b95678541a0d2b0d72788edd9cc6936a5e1ddbca4828",
+      "mode": "100644",
+      "from": "sources/maintenance/core/README.md",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "57a0759e8b5ac8a13dae9c03e67e208de5b6b6115fb1c344bbb6e87067e77555",
+      "mode": "100644",
+      "from": "sources/maintenance/core/README.md",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "4271a60533d5dd66e155ff225506c23cf644fcfd43dd8e5abf0b75dbf2e5f60a",
+      "mode": "100644",
+      "from": "sources/maintenance/core/README.md",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "1a0823bbb758950cf262504220f52725a2479e9c3077e46b28011a43919408ad",
+      "mode": "100644",
+      "from": "sources/maintenance/core/README.md",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "commands/cleanup-config.md",
+      "sha256": "81cb6a3b3201d5933d4d5988f734502c280dd7d6212658a412c0a3217cb9b0eb",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/maintenance/commands/cleanup-config.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/sync-map-delete.md",
+      "sha256": "3052e6af997ac29ef73270c7b40e3a3a545064a718128e9b3e2ba9cf9a28c05d",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/maintenance/commands/sync-map-delete.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/sync-map-list.md",
+      "sha256": "9245575020c254340b11114dcb541811faa9a0e5aac3fc7e61f2e80c4620d6d6",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/maintenance/commands/sync-map-list.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/sync-map-set.md",
+      "sha256": "064d8455d6a7697376f8690c7fa64f6c189e932dfd07c8d64081a2e97d3c7ab7",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/maintenance/commands/sync-map-set.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/sync-pull.md",
+      "sha256": "8adf68f47f6ab70f9474be4bf40270cf00f515536f627257a175327841fa5897",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/maintenance/commands/sync-pull.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/sync-push.md",
+      "sha256": "4df2b3b715cf147da067e00bdbe67c399cebc6804ab1068ae1cc4cdd777cba13",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/maintenance/commands/sync-push.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/update-all.md",
+      "sha256": "6d1cfd49b7953034dba30455315a33812c61b01d632a2dd2bc53e78595c609df",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/maintenance/commands/update-all.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/update.md",
+      "sha256": "0b2fb5a7e89dbc1fd726b5b1b1423fc97a30e894bd3e9c12d83a1946b3202e00",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/maintenance/commands/update.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "4b7d3565e65e4514e50b31ace4a96f5a446ee9bf294f272911af32d6cc48cb0d",
+      "mode": "100644",
+      "from": "sources/maintenance/core/plugin.json と client-adapters/codex/maintenance/adapter.json",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "7aa94b3a1d0a85e15dac27f58a8d9dbaac0ece0b8e79371fc7198f0df2356116",
+      "mode": "100644",
+      "from": "sources/maintenance/core/plugin.json と client-adapters/copilot/maintenance/adapter.json",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "7aa94b3a1d0a85e15dac27f58a8d9dbaac0ece0b8e79371fc7198f0df2356116",
+      "mode": "100644",
+      "from": "sources/maintenance/core/plugin.json と client-adapters/portable/maintenance/adapter.json",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/CLAUDE.md",
+      "sha256": "b14bf3887140c4f0345a155ae096c186070bf4f11f25ab8ae068d4b537f3f20b",
+      "mode": "100644",
+      "from": "sources/maintenance/core/references/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/README.md",
+      "sha256": "7d96b4164a3d61608014d62813575a6de3e260f91803bd38a455ea777a0e2efb",
+      "mode": "100644",
+      "from": "sources/maintenance/core/references/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/cleanup-preview.md",
+      "sha256": "61bf24ea7d4f214cd0c2d45845b1ae8a65a451f4d2ce3991808ed5532406ac71",
+      "mode": "100644",
+      "from": "sources/maintenance/core/references/cleanup-preview.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "0c660c4776f887bea1196438a5778bb17481c36395a4273fafe917fc9d612773",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/maintenance/host.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "6cb8ac2025f1274f8e78e9eb3749f3f56b49c5f7486744eca44fa651fc41b25d",
+      "mode": "100644",
+      "from": "client-adapters/codex/maintenance/host.md",
+      "how": "copy",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "7f57d377e923950799a0f634c8263f464124e056a87ca19955d81e6877ffaf16",
+      "mode": "100644",
+      "from": "client-adapters/copilot/maintenance/host.md",
+      "how": "copy",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "4a0ee62d71367c58aaa707777c3f73cadefe4938b6f6a1dd23a0144ac59cbf78",
+      "mode": "100644",
+      "from": "client-adapters/portable/maintenance/host.md",
+      "how": "copy",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/portable-settings.md",
+      "sha256": "1f597f73a7d8ba1d791ea3d8f8948104df0f4fe1499b2a7b2514064342d4b32c",
+      "mode": "100644",
+      "from": "sources/maintenance/core/references/portable-settings.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/CLAUDE.md",
+      "sha256": "a7a904e6636faa7f614194d1179b75b8364375f23c27b3c22bd090689457ec7b",
+      "mode": "100644",
+      "from": "sources/maintenance/core/scripts/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/README.md",
+      "sha256": "282c8b876bc066d1ab2c7947a3b14a54e7d7a64fadcf93fce90c8c649e925bcb",
+      "mode": "100644",
+      "from": "sources/_shared/work/README.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/format.mjs",
+      "sha256": "60835b67a7115f0a863a94b6f1134eba3dfe7c60547ddfa3cbdd9cf142a324f7",
+      "mode": "100644",
+      "from": "sources/_shared/work/format.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/guide.md",
+      "sha256": "04232d83a276a8dbfcb15d3a262fad83ff0173751946adb29422d865e88a5d5b",
+      "mode": "100644",
+      "from": "sources/_shared/work/guide.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/progress.mjs",
+      "sha256": "7e7b31fcd6d80c1af5f641e5621aac866b3e897b87ca6c81fe4a8a2448f6e592",
+      "mode": "100644",
+      "from": "sources/_shared/work/progress.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/report.mjs",
+      "sha256": "53ed72ed0f31e854f07c343b4febbdd89ed9a635b171d13b900615bd61a4e633",
+      "mode": "100644",
+      "from": "sources/_shared/work/report.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/repository.mjs",
+      "sha256": "d496f8f464a888080d5cafbeb0fac20692aa6c59a4fd337d5bb916394932f476",
+      "mode": "100644",
+      "from": "sources/_shared/work/repository.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/schema.mjs",
+      "sha256": "53a11defb25fb53849de1df5a5761f8004da9eda5c579b1b4fb6ef841a5d998c",
+      "mode": "100644",
+      "from": "sources/_shared/work/schema.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/secrets.mjs",
+      "sha256": "f96ce58bba71bdbac5fb701f49426a14ec2f0e435eb56cc6b497bd37ecd3f889",
+      "mode": "100644",
+      "from": "sources/_shared/work/secrets.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/settings.mjs",
+      "sha256": "5b888dfa936e07f3ca5ae6d9a69684e42e8964e2b394084b98dcedc2fc34c967",
+      "mode": "100644",
+      "from": "sources/_shared/work/settings.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/storage.mjs",
+      "sha256": "3dc46c724eb3f64c1a477434d9d299b3b481cee3139b6f2083bccb2f06c5d045",
+      "mode": "100644",
+      "from": "sources/_shared/work/storage.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/tasks.mjs",
+      "sha256": "071ab0a5edf5783caeda8c22bd8c9fc22d3ac869c876aaf942acf8ce24e7a2af",
+      "mode": "100644",
+      "from": "sources/_shared/work/tasks.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/work.mjs",
+      "sha256": "8362bbfd2eb882d6e23c0b6378d214d2f76fbb16670486b36472bb81d874cd5f",
+      "mode": "100644",
+      "from": "sources/_shared/work/work.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/cleanup/cleanup-config.mjs",
+      "sha256": "43b059785c519ea1d40189039e2c7a2e3d540a520a02175a5ffc5ba518099d4f",
+      "mode": "100644",
+      "from": "sources/maintenance/core/scripts/cleanup/cleanup-config.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/cleanup/cleanup-preview.mjs",
+      "sha256": "106b1676734dee0e6ff30cf3505d67cb77d1e47d70badf37aed6a8a346b2fdcb",
+      "mode": "100644",
+      "from": "sources/maintenance/core/scripts/cleanup/cleanup-preview.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/lib/git.mjs",
+      "sha256": "def7e76d8eec2770bf888c54417d190c79c504499782162660550f21f5dedbf7",
+      "mode": "100644",
+      "from": "sources/maintenance/core/scripts/lib/git.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/sync/sync-settings.mjs",
+      "sha256": "768b4b772411a804521234cbf89dd272a0ded618463cee5e2e04f873d5921150",
+      "mode": "100644",
+      "from": "sources/maintenance/core/scripts/sync/sync-settings.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/update/codex-update.mjs",
+      "sha256": "5447ee1e26e2bcf646f476d7841453337d1183fccf1b47467d6288e8bba4ae66",
+      "mode": "100644",
+      "from": "sources/maintenance/core/scripts/update/codex-update.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/update/enabled-plugins.mjs",
+      "sha256": "b787babfaa3f6548d56f8e94198b315f32e8691bf68c8f15f328716187053014",
+      "mode": "100644",
+      "from": "sources/maintenance/core/scripts/update/enabled-plugins.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/cleanup-workspace/README.md",
+      "sha256": "0a82cd2e33ab182ca4fce34051a3f9ec3eda60a777edafe3b9fd9e98c9bed13d",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/cleanup-workspace/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/cleanup-workspace/SKILL.md",
+      "sha256": "2c46d510325d84a8b713199ff0e3fb1b32d80a3ad6105c8fbd278592d0122e4b",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/cleanup-workspace/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/cleanup-workspace/references/procedures.md",
+      "sha256": "2b1aaf44cdbbab2eb452591ed96ff3bd6917dd88870dbdb9df7546bad8e032f5",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/cleanup-workspace/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/cleanup-workspace/references/safety.md",
+      "sha256": "3eb54f9b149946c3f0756fe57734cb2084e200f2a69ca893d85f762c8079e220",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/cleanup-workspace/references/safety.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/cleanup-workspace/scripts/cleanup/cleanup-config.sh",
+      "sha256": "d857b21768de5f136829fe06ffc6846645c88caf943f08114b72d6667a979607",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/cleanup-workspace/scripts/cleanup/cleanup-config.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/README.md",
+      "sha256": "c7ac84a28b94501555941534986442f82ab914b8d75c41788105d68d7072f807",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/SKILL.md",
+      "sha256": "5dc8d121cd1193fceaf111099b8a943f5293ec867519c2fd2519deb9bf682e6c",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/adr-001-002.md",
+      "sha256": "c3a2acbc02a3fd7dc546564ecc2eb46d4aabad727067ab213aba89e80e7aeaf5",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/adr-001-002.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/adr-003-004.md",
+      "sha256": "5c02139f2c237d734e4067258f3d85469355890ed584368eae569fb3d4cbb7ad",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/adr-003-004.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/adr-005-006.md",
+      "sha256": "cbf45843fa6118f5748bd7c214ed479e03355f4f82fda95352be618484243673",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/adr-005-006.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/adr-007-008.md",
+      "sha256": "3bfd76f3a7ca12821651ff4773a3528b82b9f8cff14d9e8a56e50b8b3565be41",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/adr-007-008.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/adr-009-010.md",
+      "sha256": "bec5548d723f18be0d0dcbab5aecd573768d3e989215df77c302297fe890d8cd",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/adr-009-010.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/adr-011-015.md",
+      "sha256": "6799a94f531a5f016f6cea4b5b47e7eef8d73d28b7bf3025f2d78f3addab9d0e",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/adr-011-015.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/architecture-decisions.md",
+      "sha256": "3b68fe8099259623c5866d2505c9d3203df39af131e5193b3081fa40181af4ac",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/architecture-decisions.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/cross-cutting-rules.md",
+      "sha256": "331cf031fc07624829b8757dc5715b8c66ebe53ea9524b61af5a1ab6fc6cc69b",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/cross-cutting-rules.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/output-errors.md",
+      "sha256": "42d4f84bf77e90ce5cfac6c5f7e05e447b0edf94a84136bbb9f5b49e778fa2a7",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/output-errors.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/output-formats.md",
+      "sha256": "31bb4595137d2555e024be0815119a89e6832049789a804f393187d685e7cbca",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/output-formats.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/output-questions.md",
+      "sha256": "f9665c23333a81380fd0869ba6b31990545e6d9c6a74c735be67228bbf170b1c",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/output-questions.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/output-sanitization.md",
+      "sha256": "47483f97c1a1f14611ac2728aec3562bb3d03539a1df526de8ac28bda7d6b73d",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/output-sanitization.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/phase-flow.md",
+      "sha256": "4e8466cd8309f5507cb77f82db8d0c6a5cddf8277b81fc1894e21ca9c647ee00",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/phase-flow.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/phase-preflight.md",
+      "sha256": "8a9a797bdafbe27164de249e4706b982f7ffcfeca1444ecb4f58a111acfdee44",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/phase-preflight.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/phase-scope.md",
+      "sha256": "bc1669563988f9d391ad78adeee24b628a735ea93c00c0bf706bbf2915d4414e",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/phase-scope.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/phase-secret-filter.md",
+      "sha256": "17130e48185f871a83c21515973829094035a5dbd1755c47177f932a5aae8022",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/phase-secret-filter.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/phase-update.md",
+      "sha256": "878b7a23acea7bc9104af98aac40202577e16fd2ce26e32d3d9e169ee7520949",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/phase-update.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-updater/references/phase-validation.md",
+      "sha256": "8d9eb4a456551067dd751af4b4d13aa47ace289764be349f82be1e61540dfc0c",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/plugin-updater/references/phase-validation.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/sync-settings/README.md",
+      "sha256": "29d05b1afdc599f5aae8d3e6f1952b498ce4fe77f615f00f39f138900da44331",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/sync-settings/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/sync-settings/SKILL.md",
+      "sha256": "354a8c3ba4d2ffff48d08f8a08359ac861c7930600d123acf301937ce230a569",
+      "mode": "100644",
+      "from": "sources/maintenance/core/skills/sync-settings/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    }
+  ]
+}

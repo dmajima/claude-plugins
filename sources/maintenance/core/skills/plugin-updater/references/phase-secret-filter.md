@@ -6,8 +6,8 @@
 
 プレビューでも適用前の再検査でも、選択したスコープごとに次の手順を実行する。
 
-1. 対象ホストの設定ファイルがないときは当該スコープを対象なしとする。存在する場合は XR-1 で検証した正規パスだけを [enabled-plugins.mjs](../../../scripts/update/enabled-plugins.mjs) に渡す。Node.js 22 以上で User は `node "<script>" --user`、Project と Local は `node "<script>" "<settings.json または settings.local.json の絶対パス>"` を実行する。
-2. このローカル処理だけが設定を解析する。設定本文や検索結果を会話に出さない。設定を Read や Grep で取り込むと、同じ行や後続行の `env`、`hooks`、`permissions` なども含まれる。コマンド引数に原文を渡さない。
+1. 対象ホストの設定ファイルがないときは当該スコープを対象なしとする。存在する場合は XR-1 で検証した正規パスだけを [enabled-plugins.mjs](../../../scripts/update/enabled-plugins.mjs) に渡す。Node.js 24 以上で User は `node "<script>" --user`、Project と Local は `node "<script>" "<settings.json または settings.local.json の絶対パス>"` を実行する。
+2. このローカル処理だけが設定を解析する。設定本文や検索結果を会話に出さない。設定をファイルの読み取りや検索で取り込むと、同じ行や後続行の `env`、`hooks`、`permissions` なども含まれる。コマンド引数に原文を渡さない。
 3. `enabledPlugins` の直下で名前と値を検証する。有効な `<plugin>@<marketplace>` の一覧 `enabled`、無効な識別名の一覧 `disabled`（false または null）、値の型が不正な識別名の一覧 `invalidValues`、不正な名前や値の総件数 `invalid` だけを使う。値の原文や形式が不正な名前を出力しない。キーがなければ対象は空。ネストした同名キーは採用しない。
 4. エラー時はその場で中止し、固定の理由コードだけを記録する。代替の全文検索や再取得は行わない。
 

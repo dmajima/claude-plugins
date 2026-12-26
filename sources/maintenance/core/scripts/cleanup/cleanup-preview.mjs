@@ -1,8 +1,9 @@
 // Read-only. Only direct task directories and their progress files are inspected.
-import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { stateIn } from '../_shared/work/progress.mjs'
+import { git } from '../lib/git.mjs'
 
 function count(value) {
   if (!/^(0|[1-9]\d{0,7})$/.test(value)) throw Error('Expected a nonnegative integer up to 8 digits')
@@ -21,8 +22,12 @@ function plain(path, stat) {
   return !stat.isSymbolicLink() && realpathSync.native(path) === path
 }
 
+function currentRoot() {
+  try { return git(process.cwd(), 'rev-parse', '--show-toplevel') } catch { return '' }
+}
+
 function workRoot(input) {
-  const root = input ?? execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+  const root = input ?? currentRoot()
   if (!root) throw Error('Specify --root')
   let path = resolve(root)
   for (const part of ['', '.agent', '.local', 'work']) {
@@ -34,18 +39,9 @@ function workRoot(input) {
   return path
 }
 
-function lastStatus(text) {
-  let status, fence
-  for (const line of text.split(/\r?\n/)) {
-    if (fence) {
-      if (line.trim().startsWith(fence) && !line.trim().slice(fence.length).trim()) fence = null
-      continue
-    }
-    fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
-    if (/^- 状態/.test(line)) status = /^- 状態[\t 　]+(.+)$/.exec(line)?.[1].trim()
-  }
-  return fence ? undefined : status
-}
+// 完了のほかは、どの状態でも候補にしない。状態の読み方は、進捗を書く共有の手順と同じものを使う（読み方が違うと、片方だけが
+// 完了とみなすことになる）。
+const unfinished = { 進行中: 'active', 保留: 'paused', 引き継ぎ待ち: 'handoff' }
 
 function inspect(task, cutoff) {
   const stat = lstatSync(task)
@@ -60,11 +56,8 @@ function inspect(task, cutoff) {
   if (!s) return { reason: 'missing-progress' }
   if (!s.isFile() || s.nlink !== 1 || s.size > 1024 * 1024 || !plain(progress, s)) return { reason: 'unsafe-progress' }
   const text = new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(progress))
-  const status = lastStatus(text)
-  if (status !== '完了') {
-    const reason = new Map([['進行中', 'active'], ['保留', 'paused'], ['引き継ぎ待ち', 'handoff']]).get(status)
-    return { reason: reason ?? 'unknown-status' }
-  }
+  const status = stateIn(text)
+  if (status !== '完了') return { reason: unfinished[status] ?? 'unknown-status' }
   return s.mtimeMs < cutoff ? { mtime: s.mtimeMs } : { reason: 'recent' }
 }
 

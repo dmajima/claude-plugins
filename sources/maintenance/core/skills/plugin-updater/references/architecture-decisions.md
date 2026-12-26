@@ -1,7 +1,7 @@
 # Architecture Decision Records (maintenance/plugin-updater)
 
 `maintenance` プラグインの `plugin-updater` スキル固有の設計判断記録（旧 `plugins-update` プラグインの ADR を継承し、ADR-PU-010 で統合決定）。プラグイン横断の規約は親マーケットプレイス側
-（`extension-toolkit/references/architecture-decisions.md`）を参照。
+（extension-toolkit の `references/architecture/`）を参照。
 
 実際の更新には [現在の手順](../SKILL.md) を使う。各記録には決定時点のホスト・スクリプト・コマンドを含む。現行の機能分担は [ADR-PU-010](adr-009-010.md) を参照する。
 
@@ -23,7 +23,7 @@
 | [ADR-PU-006](adr-005-006.md) | サーキットブレーカー閾値と粒度 | Accepted | N/A | 2026-05-01 (v1.0.0) |
 | [ADR-PU-007](adr-007-008.md) | 失敗対応の対話モデル | Accepted | N/A | 2026-05-01 (v1.0.0) |
 | [ADR-PU-008](adr-007-008.md) | コマンドとスキルの責務分離（トリガー / 実作業） | Accepted | N/A | 2026-05-01 (v1.0.0) |
-| [ADR-PU-009](adr-009-010.md) | installed_plugins.json をスコープ判定の SSOT に採用（Phase A-3） | Accepted | 2026-06-05 | 2026-06-05 |
+| [ADR-PU-009](adr-009-010.md) | installed_plugins.json をスコープ判定の SSOT に採用（Phase A-3） | Accepted | 2026-12-27 | 2026-06-05 |
 | [ADR-PU-010](adr-009-010.md) | `maintenance` で保守機能を配布する | Accepted | N/A | 2026-12-14 |
 | [ADR-PU-011](adr-011-015.md) | 旧配置の同期マッピング | 旧配置の記録 | N/A | 記載なし |
 | [ADR-PU-012](adr-011-015.md) | 旧設定のスキーマ検証 | 旧配置の記録 | N/A | 記載なし |

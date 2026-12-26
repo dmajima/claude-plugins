@@ -16,7 +16,36 @@
       "Windows では Git Bash が要る。Git Bash の無い Windows は対象外"
     ]
   },
-  "runtimes": [],
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "導入済みプラグインの設定の読み取り（`plugin-updater`）、設定の差分と適用（`sync-settings`）、整理の候補と閾値（`cleanup-workspace`）、作業 ID・進捗に使う",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.25",
+      "purpose": "設定の複製の取得と検査（`sync-settings`）、案件のルートと Git の除外の設定の確認（`cleanup-workspace`・`plugin-updater`）、作業 ID・進捗に使う",
+      "check": "git --version"
+    },
+    {
+      "name": "Bash",
+      "command": "bash",
+      "minimumVersion": "4",
+      "purpose": "旧配置の整理設定（`cleanup-workspace` の `cleanup-config.sh`）を名指しされたときだけ使う。Windows では Git Bash",
+      "check": "bash --version"
+    },
+    {
+      "name": "jq",
+      "command": "jq",
+      "minimumVersion": "1.6",
+      "purpose": "旧配置の整理設定（`cleanup-workspace` の `cleanup-config.sh`）を名指しされたときだけ使う",
+      "check": "jq --version"
+    }
+  ],
   "catalog": {
     "file": ".claude-plugin/marketplace.json",
     "id": "dmajima-claude-plugins"

@@ -15,6 +15,20 @@
         "digest": "fb4569247dd4374895b3b600af462e818f7012a310cc68cc36528b80bab470b4",
         "files": 154
       }
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T17:27:41Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版を新しく公開する",
+      "items": [
+        "copilot/skill:cleanup-workspace",
+        "copilot/skill:plugin-updater",
+        "copilot/skill:sync-settings",
+        "portable/skill:cleanup-workspace",
+        "portable/skill:plugin-updater",
+        "portable/skill:sync-settings"
+      ]
     }
   ]
 }

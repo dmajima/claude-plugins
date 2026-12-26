@@ -197,6 +197,6 @@ XR-3 適用は不要。
   `claude plugin install <plugin>@<marketplace>` でインストールしてください
 - **Skipped（disabled / enabledPlugins 未登録）が 1 件以上**: 該当プラグインを有効化したい場合は
   `/plugin` で有効化してください
-- 更新後に問題が発覚した場合のロールバックは README の「ロールバック手順」セクションを参照
+- 更新後に問題が発覚した場合の戻し方は README の「知っておくこと」を参照
 - （失敗があれば）次のリトライ・スキップ確認に応答する
 ````

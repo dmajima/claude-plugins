@@ -1,10 +1,10 @@
 // An explicit, project-local policy for cleanup previews. No implicit settings discovery.
-import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, readFileSync, realpathSync, renameSync, writeFileSync, mkdirSync, rmdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
+import { openProject } from '../_shared/work/repository.mjs'
 
 function check(value) { if (!value) throw Error('Invalid project, policy or arguments') }
 const defaults = { days: 30, 'keep-recent': 0, 'active-session-minutes': 5 }
@@ -15,13 +15,6 @@ function validate(policy) {
   for (const k of keys) check(Number.isInteger(policy[k]) && policy[k] >= 0 && policy[k] <= 99999999)
   check(policy['active-session-minutes'] >= 5)
   return policy
-}
-
-function boundary(root) {
-  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-  check(realpathSync.native(git('rev-parse', '--show-toplevel')) === root)
-  git('check-ignore', '-q', '--no-index', '--', '.agent/.local/')
-  check(!git('ls-files', '--', '.agent/.local/'))
 }
 
 function location(root) {
@@ -39,20 +32,24 @@ function location(root) {
   }
 }
 
-export function configure(argv, verify = boundary) {
+export function configure(argv) {
   const settings = Object.fromEntries(keys.map(k => ['set-' + k, { type: 'string' }]))
   const { values: a, tokens } = parseArgs({ args: argv, tokens: true, options: {
-    root: { type: 'string' }, show: { type: 'boolean' }, reset: { type: 'boolean' }, apply: { type: 'string' }, ...settings
+    root: { type: 'string' }, show: { type: 'boolean' }, reset: { type: 'boolean' }, apply: { type: 'string' },
+    gitignore: { type: 'string' }, ...settings
   } })
   check(a.root && tokens.length === Object.keys(a).length)
+  check(a.gitignore === undefined || ['add', 'skip'].includes(a.gitignore))
   const root = resolve(a.root)
-  verify(root)
+  // ルートであること、経路のリンク、入れ子のリポジトリ、追跡済みのファイルで止める条件は、作業 ID の手順と同じ。
+  // 除外の設定に入っていないだけなら止めず、ignored で返す。置くのは閾値の数値だけで、尋ねるのは Skill の側。
+  const project = openProject(root, 'work')
   const { path, policy } = location(root)
   const changes = keys.filter(k => 'set-' + k in a)
   check([a.show, a.reset, changes.length].filter(Boolean).length === 1)
   if (a.show) {
-    check(a.apply === undefined)
-    return { policy }
+    check(a.apply === undefined && a.gitignore === undefined)
+    return { policy, ignored: project.ignored() }
   }
   const next = a.reset ? defaults : { ...policy }
   for (const k of changes) {
@@ -61,23 +58,28 @@ export function configure(argv, verify = boundary) {
   }
   validate(next)
   const digest = createHash('sha256').update(JSON.stringify([path, policy, next])).digest('hex')
-  if (a.apply === undefined) return { dryRun: true, policy, next, digest }
+  const append = apply => a.gitignore === 'add' ? project.addIgnoreLine(apply) : null
+  if (a.apply === undefined) {
+    return { dryRun: true, policy, next, digest, ignored: project.ignored(), gitignoreAppend: append(false) }
+  }
   check(digest === a.apply)
   const lock = path + '.lock'
   mkdirSync(lock)
   try {
     check(JSON.stringify(location(root).policy) === JSON.stringify(policy))
+    const gitignoreAppend = append(true)
     const temp = path + '.' + randomUUID() + '.tmp'
     writeFileSync(temp, JSON.stringify(next, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
     renameSync(temp, path)
+    return { dryRun: false, policy: next, ignored: project.ignored(), gitignoreAppend }
   } finally { rmdirSync(lock) }
-  return { dryRun: false, policy: next }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try { console.log(JSON.stringify(configure(process.argv.slice(2)))) }
-  catch {
-    console.error('Check project, Git exclusions, threshold values and preview digest.')
+  catch (error) {
+    // 共有の検査が止めたときは、理由コードを付ける。作業 ID と進捗の手順の 5 節で引ける。
+    console.error(error.reason ? `${error.reason}: ${error.message}` : 'Check project, threshold values and preview digest.')
     process.exitCode = 1
   }
 }

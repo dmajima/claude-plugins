@@ -1,0 +1,931 @@
+// maintenance に同梱のスクリプトと、配布先ごとの補足・コマンド。期待値は、旧構成の試験（tests/wave2/cleanup.mjs、tests/parity/operations.mjs、
+// tests/continuity/workspace.mjs、tests/validation/ の services-local・services-sync・services-updater）と、手順の文面（references/ の
+// cleanup-preview.md・portable-settings.md、phase-secret-filter.md、配布先ごとの host.md）から決める。
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { delimiter, dirname, join, resolve } from 'node:path'
+import { describe, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
+import { linkDirectory } from '../support/links.mjs'
+import { packaged, project } from '../support/packaged.mjs'
+import { allTargets, assertUnchanged, commit, git, has, initialize, launch, readText, remove, snapshot, temporary, windows, write } from '../support/repo.mjs'
+
+const name = 'maintenance'
+const plugin = packaged(name)
+const file = path => join(plugin, 'scripts', path)
+
+// 利用者の設定と記録を読ませない。このプロセスで動かす処理も、子プロセスも、ホームと設定の場所を一時の場所に向ける。
+const home = temporary(null, 'v100-maintenance-')
+Object.assign(process.env, { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), CODEX_HOME: join(home, 'codex'), XDG_CONFIG_HOME: join(home, 'xdg') })
+const load = path => import(pathToFileURL(file(path)).href)
+const { run: updateCodex } = await load('update/codex-update.mjs')
+const { enabledPlugins, profileFiles } = await load('update/enabled-plugins.mjs')
+const { sync } = await load('sync/sync-settings.mjs')
+
+const secret = 'fixture-only-sensitive-text'
+const shown = ({ stdout, stderr }) => assert.ok(!(stdout + stderr).includes(secret), '中身を出した')
+const node = (path, args, options) => launch(process.execPath, [file(path), ...args], options)
+// 成功なら標準出力の JSON、失敗なら標準エラー出力の文を返す。失敗のとき、標準出力には何も出ない。
+async function passes(path, args, options) {
+  const result = await node(path, args, options)
+  assert.equal(result.code, 0, `${args.join(' ')}\n${result.stderr}`)
+  shown(result)
+  return JSON.parse(result.stdout)
+}
+async function refuses(path, args, options) {
+  const result = await node(path, args, options)
+  assert.deepEqual([result.code, result.stdout], [1, ''], args.join(' '))
+  shown(result)
+  return result.stderr
+}
+// Windows は、場所を書かない命令を、作業ディレクトリから先に探す。開いた案件に、何もしない偽物を置く。
+const plant = (root, name) => copyFileSync('C:\\Windows\\System32\\whoami.exe', join(root, name))
+const exposed = { NoDefaultCurrentDirectoryInExePath: undefined }
+
+// --- 整理の候補 -----------------------------------------------------------------------------------------------
+
+describe('maintenance 整理の候補', { concurrency: 4 }, () => {
+  const tool = 'cleanup/cleanup-preview.mjs'
+  const done = '- 状態　完了\n'
+  const age = (path, days) => { const time = new Date(Date.now() - days * 86_400_000); utimesSync(path, time, time) }
+  // days は、進捗を最後に更新してからの日数。contents が null なら、進捗の無い作業フォルダを作る。
+  function desk(t) {
+    const root = join(temporary(t, 'v100-cleanup-'), '対象 repo')
+    const work = join(root, '.agent/.local/work')
+    mkdirSync(root)
+    const task = (id, contents = done, days = 60, parent = work) => {
+      const folder = join(parent, id)
+      mkdirSync(folder, { recursive: true })
+      if (contents === null) return folder
+      const progress = join(folder, 'progress.md')
+      writeFileSync(progress, typeof contents === 'string' ? `${contents}\n${secret}\n` : contents)
+      age(progress, days)
+      return folder
+    }
+    return { root, work, task, preview: (...args) => passes(tool, ['--root', root, ...args]) }
+  }
+
+  test('作業領域が無ければ、作らずに空の結果を返す', async t => {
+    const { root, preview } = desk(t)
+    assert.deepEqual(await preview(), { dryRun: true, candidates: [], protected: [] })
+    assert.deepEqual(readdirSync(root), [])
+  })
+
+  test('完了した古い作業だけを候補にし、ほかは理由を付けて残す。本文を出さず、何も変えない', async t => {
+    const { root, work, task, preview } = desk(t)
+    // 作業の中のフォルダは調べない。新しいファイルがあっても、進捗の更新日だけで決める。
+    write(task('20240101_01_完了', done, 90), 'workspace/tmp/memo.txt', secret)
+    task('20250101_01_書き直した完了', '- 状態　進行中\r\n- 状態　完了\r\n', 40)
+    const kept = [
+      ['20250102_01_進行中', `${done}- 状態　進行中\n`, 'active'], ['20250102_02_保留', '- 状態　保留\n', 'paused'], ['20250102_03_引き継ぎ待ち', '- 状態　引き継ぎ待ち\n', 'handoff'],
+      ['20250102_04_見出しだけ', '## 完了\n', 'unknown-status'], ['20250102_05_囲みの中だけ', `~~~\n${done}~~~\n`, 'unknown-status'], ['20250102_06_進捗なし', null, 'missing-progress'],
+      ['20250102_07_読めない', Buffer.from([0xff]), 'unreadable'], ['20250102_08_大きい', done + 'x'.repeat(1024 * 1024), 'unsafe-progress'],
+      ['20250102_09_直したばかり', done, 'recent', 0], ['20250102_10_二分前', done, 'recent', 2 / 1440]
+    ]
+    for (const [id, contents, , days] of kept) task(id, contents, days)
+    // ロックと、競合して書けなかった内容の残った作業。
+    mkdirSync(join(task('20250103_01_ロック'), 'progress.md.lock'))
+    writeFileSync(join(task('20250103_02_下書き'), 'progress.md.abc.draft'), secret)
+    // 名前の決まりに合わないものと、作業領域の外にあるものは、候補にも保護にも出ない。
+    for (const id of ['20250230_01_暦に無い日', '20250201_00_番号', 'other', ...(windows ? [] : ['20250101_02_末尾.'])]) task(id)
+    task('20250104_01_旧配置', done, 60, join(root, '.claude/.local/work'))
+    task('20250104_02_別の場所', done, 60, join(root, '.agent/references'))
+    const before = snapshot(root)
+    const result = await preview('--dry-run')
+    assert.equal(result.dryRun, true)
+    assert.deepEqual(result.candidates.sort(), ['20240101_01_完了', '20250101_01_書き直した完了'])
+    assert.deepEqual(Object.fromEntries(result.protected.map(({ name, reason }) => [name, reason])), {
+      ...Object.fromEntries(kept.map(([id, , reason]) => [id, reason])), '20250103_01_ロック': 'lock-or-draft', '20250103_02_下書き': 'lock-or-draft'
+    })
+    // 日数を 0 にしても、直近 5 分以内と、完了でない作業は候補にならない。
+    assert.deepEqual((await preview('--days', '0')).candidates.sort(), result.candidates.sort())
+    assertUnchanged(before, snapshot(root))
+    assert.ok(existsSync(work))
+  })
+
+  test('日数と、新しい順に残す件数と、直近を保護する時間で絞る', async t => {
+    const { task, preview } = desk(t)
+    const id = days => `2025010${days / 10}_01_${days}日前`
+    for (const days of [10, 20, 30, 40]) task(id(days), done, days + 0.5)
+    const candidates = async (...args) => (await preview(...args)).candidates
+    // 既定は 30 日と、追加の保持 0 件。
+    assert.deepEqual(await candidates(), [id(30), id(40)])
+    assert.deepEqual(await candidates('--days', '20'), [id(20), id(30), id(40)])
+    assert.deepEqual(await candidates('--days', '90'), [])
+    const kept = await preview('--days', '0', '--keep-recent', '3')
+    assert.deepEqual([kept.candidates, kept.protected], [[id(40)], [10, 20, 30].map(days => ({ name: id(days), reason: 'keep-recent' }))])
+    // 25 日ぶんの分数。日数より長ければ、こちらで保護する。
+    assert.deepEqual(await candidates('--days', '0', '--active-session-minutes', String(25 * 1440)), [id(30), id(40)])
+  })
+
+  test('削除や承認にあたる引数と、範囲を広げる引数、正しくない数を断る', async t => {
+    const { root, task } = desk(t)
+    task('20240101_01_完了')
+    const before = snapshot(root)
+    for (const args of ['--yes', '--apply', '--non-interactive', '--dry-run --yes', '--yes --dry-run', '--scope global', '--scope both', '--include-tmp', '--show', '--set-days 90',
+      '--days=-1', '--days 2.5', '--days 123456789', '--keep-recent 0.5', '--active-session-minutes 4']) await refuses(tool, ['--root', root, ...args.split(' ')])
+    assertUnchanged(before, snapshot(root))
+  })
+
+  test('リンクをたどらない。作業の中のリンクはその作業を残し、作業領域までのリンクでは止まる', async t => {
+    const { root, work, task, preview } = desk(t)
+    task('20240101_01_完了')
+    linkDirectory(work, '20240102_01_リンク', task('20240101_02_元', '- 状態　進行中\n'))
+    linkDirectory(task('20240102_02_中にリンク'), '資料', join(root, '.agent'))
+    linkSync(join(task('20240102_03_別名の元'), 'progress.md'), join(task('20240102_04_別名', null), 'progress.md'))
+    const { candidates, protected: kept } = await preview()
+    assert.deepEqual(candidates, ['20240101_01_完了'])
+    assert.deepEqual(kept.map(({ name, reason }) => [name, reason]), [['20240101_02_元', 'active'], ['20240102_01_リンク', 'unsafe-path'], ['20240102_02_中にリンク', 'unsafe-path'],
+      ['20240102_03_別名の元', 'unsafe-progress'], ['20240102_04_別名', 'unsafe-progress']])
+    const outer = join(dirname(root), 'リンクの案件')
+    mkdirSync(outer)
+    symlinkSync(join(root, '.agent'), join(outer, '.agent'), windows ? 'junction' : 'dir')
+    await refuses(tool, ['--root', outer])
+  })
+
+  test('作業 ID の手順が書いた作業を、状態とロックのとおりに見分ける', async t => {
+    const { root, folder } = project(t)
+    const work = (...args) => passes('_shared/work/work.mjs', [...args, '--root', root, '--owner', 'test:0001', '--apply'])
+    const states = ['進行中', '保留', '引き継ぎ待ち', '完了']
+    const tasks = []
+    for (const state of [...states, '完了', '完了', '完了']) {
+      const { task, folder, sha } = await work('start', '--topic', `作業${tasks.length + 1}`, '--goal', '目的')
+      const updated = await work('update', '--task', task, '--sha', sha, '--status', state, '--done', '測定した', '--next', 'なし')
+      tasks.push({ task, sha, updated, at: join(root, folder) })
+    }
+    const [, , , finished, held, former, conflicted] = tasks
+    // 更新の途中で止まったときに残るもの。所有者の記録を持つ今のロックと、空のディレクトリの、前の版のロック。
+    write(held.at, 'progress.md.lock/owner.json', { owner: 'test:0002', pid: 1, acquiredAt: '2026-01-01T00:00:00.000Z', target: held.task, token: 'x' })
+    mkdirSync(join(former.at, 'progress.md.lock'))
+    // 古い要約値での更新は競合になり、書けなかった内容が下書きに残る。
+    const lost = await node('_shared/work/work.mjs', ['update', '--task', conflicted.task, '--sha', conflicted.sha, '--status', '進行中', '--done', '別の結果', '--next', '次', '--root', root, '--owner', 'test:0003', '--apply'])
+    assert.deepEqual([lost.code, JSON.parse(lost.stdout).reason], [1, 'PROGRESS_CONFLICT'])
+    // 番号の予約は、作業ではない。
+    mkdirSync(join(root, '.agent/.local/work/20260101_01_.lock'))
+    for (const at of [folder, ...tasks.map(({ at }) => at)]) age(join(at, 'progress.md'), 60)
+    const { candidates, protected: kept } = await passes(tool, ['--root', root])
+    assert.deepEqual(candidates, [finished.task])
+    const reasons = Object.fromEntries(kept.map(({ name, reason }) => [name, reason]))
+    assert.deepEqual(reasons, { '20261213_01_確認': 'active', [tasks[0].task]: 'active', [tasks[1].task]: 'paused', [tasks[2].task]: 'handoff',
+      [held.task]: 'lock-or-draft', [former.task]: 'lock-or-draft', [conflicted.task]: 'lock-or-draft' })
+  })
+
+  test('旧い書式と読み違えやすい書き方では、最後の状態行が「完了」と読めるものだけを候補にする', async t => {
+    const { task, preview } = desk(t)
+    const row = (state, gap = '　') => `- 状態${gap}${state}\n`
+    const cases = [
+      ['対象　main / 基準コミット 0123abc\n' + row('完了'), true], [row('完了', ' '), true], [row('完了', '\t'), true], ['\ufeff' + row('完了'), true], [row('進行中') + '## 更新\n' + row('完了'), true],
+      ['```\n' + row('進行中') + '```\n' + row('完了'), true], [row('完了') + '    ```\n', true],
+      ['- 状態：完了\n', false], ['- 状態完了\n', false], ['* 状態　完了\n', false], [' ' + row('完了'), false], ['| 状態 | 完了 |\n', false], ['- [x] 完了\n', false],
+      [row('DONE'), false], [row('終了'), false], [row('完了（仮）'), false], [row('保管済み'), false], [row('完了') + row('終了'), false], [row('完了') + '- 状態の説明\n', false],
+      [row('進行中') + '```\n' + row('完了') + '```\n', false], [row('進行中') + '~~~~ md\n' + row('完了') + '~~~\n' + row('完了') + '~~~~\n', false], [row('完了') + '```\n閉じていない\n', false]
+    ]
+    const id = i => `20250101_${String(i + 1).padStart(2, '0')}_見本`
+    cases.forEach(([contents], i) => task(id(i), contents))
+    assert.deepEqual((await preview()).candidates.sort(), cases.flatMap(([, finished], i) => (finished ? [id(i)] : [])))
+  })
+
+  test('ルートを省くと、作業ディレクトリの Git のルートを使う。Git の外では止まる', async t => {
+    const { root } = project(t)
+    age(join(root, '.agent/.local/work/20261213_01_確認/progress.md'), 60)
+    mkdirSync(join(root, '資料'))
+    const { protected: kept } = await passes(tool, [], { cwd: join(root, '資料') })
+    assert.deepEqual(kept, [{ name: '20261213_01_確認', reason: 'active' }])
+    // 呼び出し元の Git の変数が、別の作業ツリーを指していても、作業ディレクトリのものを使う。
+    const { root: other } = project(t)
+    assert.equal((await passes(tool, [], { cwd: root, env: { GIT_DIR: join(other, '.git'), GIT_WORK_TREE: other } })).protected.length, 1)
+    await refuses(tool, [], { cwd: temporary(t, 'v100-outside-'), env: { GIT_CEILING_DIRECTORIES: dirname(home) } })
+  })
+
+  test('案件に置かれた git.exe を動かさない', { skip: !windows && 'Windows だけの動作' }, async t => {
+    const { root } = project(t)
+    plant(root, 'git.exe')
+    const { protected: kept } = await passes(tool, [], { cwd: root, env: exposed })
+    assert.deepEqual(kept.map(({ reason }) => reason), ['active'])
+  })
+})
+
+// --- 整理の閾値 -----------------------------------------------------------------------------------------------
+
+describe('maintenance 整理の閾値', { concurrency: 4 }, () => {
+  const tool = 'cleanup/cleanup-config.mjs'
+  const defaults = { days: 30, 'keep-recent': 0, 'active-session-minutes': 5 }
+  const saved = '.agent/.local/cleanup-config.json'
+  function bench(t, { ignored = true } = {}) {
+    const { root } = project(t)
+    if (!ignored) remove(root, '.gitignore')
+    const ask = (...args) => passes(tool, ['--root', root, ...args])
+    const refused = (...args) => refuses(tool, ['--root', root, ...args])
+    const change = async (...args) => ask(...args, '--apply', (await ask(...args)).digest)
+    return { root, ask, refused, change }
+  }
+
+  test('表示は既定値から始まり、変更は確かめた差分と同じときだけ保存する。初期化で既定値に戻る', async t => {
+    const { root, ask, refused, change } = bench(t)
+    const before = snapshot(root)
+    assert.deepEqual(await ask('--show'), { policy: defaults, ignored: true })
+    const planned = ['--set-days', '90', '--set-keep-recent', '3']
+    const next = { days: 90, 'keep-recent': 3, 'active-session-minutes': 5 }
+    const { digest, ...preview } = await ask(...planned)
+    assert.deepEqual(preview, { dryRun: true, policy: defaults, next, ignored: true, gitignoreAppend: null })
+    assertUnchanged(before, snapshot(root), 'プレビューで変わった')
+    await refused(...planned, '--apply', 'stale')
+    assert.deepEqual(await ask(...planned, '--apply', digest), { dryRun: false, policy: next, ignored: true, gitignoreAppend: null })
+    // 同じ承認は、もう使えない。
+    await refused(...planned, '--apply', digest)
+    assert.deepEqual((await ask('--show')).policy, next)
+    // 確かめた後にほかの担当が変えたら、その変更を消さない。
+    const mine = await ask('--set-days', '10')
+    await change('--set-keep-recent', '7')
+    await refused('--set-days', '10', '--apply', mine.digest)
+    assert.deepEqual((await ask('--show')).policy, { ...next, 'keep-recent': 7 })
+    assert.deepEqual((await change('--reset')).policy, defaults)
+    assert.deepEqual(readdirSync(join(root, '.agent/.local')).sort(), ['cleanup-config.json', 'work'])
+  })
+
+  test('除外の設定に入っていなくても止まらず、状態として返す。表示と、断られた変更は .gitignore を変えない', async t => {
+    const { root, ask, change } = bench(t, { ignored: false })
+    const before = snapshot(root)
+    assert.deepEqual(await ask('--show'), { policy: defaults, ignored: false })
+    const { ignored, gitignoreAppend } = await ask('--set-days', '90', '--gitignore', 'add')
+    assert.deepEqual([ignored, gitignoreAppend], [false, '/.agent/.local/'])
+    assertUnchanged(before, snapshot(root), 'プレビューで変わった')
+    for (const answer of [[], ['--gitignore', 'skip']]) {
+      const done = await change('--set-days', answer.length ? '60' : '50', ...answer)
+      assert.deepEqual([done.dryRun, done.ignored, done.gitignoreAppend], [false, false, null])
+      assert.equal(has(root, '.gitignore'), false)
+    }
+    // 差分を確かめた後に聞いた答えを、適用のときに添えてよい。
+    const { digest } = await ask('--set-days', '90')
+    const added = await ask('--set-days', '90', '--apply', digest, '--gitignore', 'add')
+    assert.deepEqual([added.policy.days, added.ignored, added.gitignoreAppend], [90, true, '/.agent/.local/'])
+    assert.equal(readText(root, '.gitignore'), '/.agent/.local/\n')
+    // 既に入っていれば、重ねて足さない。
+    assert.equal((await change('--set-days', '80', '--gitignore', 'add')).gitignoreAppend, null)
+    assert.equal(readText(root, '.gitignore'), '/.agent/.local/\n')
+  })
+
+  test('追跡済みのファイル、リンク、入れ子のリポジトリ、ルートでない場所では、理由コードを出して止まる', async t => {
+    const stopped = async (reason, prepare) => {
+      const { root } = bench(t, { ignored: false })
+      const target = prepare(root) ?? root
+      const before = snapshot(root)
+      for (const args of [['--show'], ['--set-days', '90']]) assert.match(await refuses(tool, ['--root', target, ...args]), new RegExp(`^${reason}: `), reason)
+      assertUnchanged(before, snapshot(root), reason)
+    }
+    await stopped('TRACKED_FILES', root => { git(root, 'add', '-f', '.agent/.local/work/20261213_01_確認/progress.md') })
+    await stopped('NESTED_REPOSITORY', root => { mkdirSync(join(root, '.agent/.git')) })
+    await stopped('NOT_GIT_ROOT', root => join(root, '.agent'))
+    await stopped('LINKED_PATH', root => {
+      const outer = join(dirname(root), '別の名前')
+      symlinkSync(root, outer, windows ? 'junction' : 'dir')
+      return outer
+    })
+    await stopped('LINKED_PATH', root => {
+      const place = join(dirname(root), '外')
+      mkdirSync(place)
+      remove(root, '.agent/.local')
+      linkDirectory(root, '.agent/.local', place)
+    })
+  })
+
+  test('正しくない値・組み合わせと、壊れた設定では止まり、設定を残す', async t => {
+    const { root, refused, change } = bench(t)
+    for (const args of ['', '--show --reset', '--show --apply x', '--show --gitignore add', '--reset --set-days 1', '--set-days 1 --set-days 2', '--set-days=-1', '--set-days 1.5', '--set-days 123456789',
+      '--set-active-session-minutes 4', '--set-days 1 --gitignore yes', '--yes', '--scope global', '余分']) await refused(...args.split(' ').filter(Boolean))
+    assert.equal(has(root, saved), false)
+    await change('--set-active-session-minutes', '15')
+    const good = readText(root, saved)
+    for (const broken of ['', '[]', '{"days":1}', good.replace('15', '1'), good.replace('15', '"15"'), good + ' '.repeat(2048)]) {
+      write(root, saved, broken)
+      await refused('--show')
+      await refused('--set-days', '9')
+      assert.equal(readText(root, saved), broken)
+    }
+    write(root, saved, good)
+    linkSync(join(root, saved), join(root, '別名.json'))
+    await refused('--show')
+    // 作業領域が無い案件には、設定も作らない。
+    remove(root, '.agent')
+    await refused('--set-days', '9')
+    assert.equal(has(root, '.agent'), false)
+  })
+})
+
+// --- Codex のプラグインの更新 -------------------------------------------------------------------------------------
+
+describe('maintenance Codex の更新', () => {
+  // Codex 0.180.0 が返した一覧の形。旧形式（plugins/<名前>/.codex-plugin/plugin.json）と標準の形式（distributions/codex/<名前>/plugin.json）で
+  // 違うのは、カタログの中の置き場（source.path）だけで、version は、どちらも導入済みの版になる。
+  const place = 'C:\\sample\\market'
+  const forms = { 旧形式: id => `${place}\\plugins\\${id}`, 標準の形式: id => `${place}\\distributions\\codex\\${id}` }
+  const entry = (id, path, { type = 'git', market = 'sample', ...more } = {}) => ({
+    pluginId: `${id}@${market}`, name: id, marketplaceName: market, version: '1.0.0', installed: true, enabled: true, source: { source: 'local', path: path(id) },
+    marketplaceSource: { sourceType: type, source: type === 'git' ? 'https://example.invalid/sample.git' : place }, installPolicy: 'AVAILABLE', authPolicy: 'ON_INSTALL', ...more
+  })
+  // 一覧と更新を演じる CLI。fail に入れた対象の操作は失敗する。
+  function host(installed, { fail = [], latest = {}, markets = [...new Set(installed.map(item => item.marketplaceName))] } = {}) {
+    const calls = []
+    const command = (...args) => {
+      calls.push(args.join(' '))
+      if (args[0] === 'marketplace' && args[1] === 'list') return { marketplaces: markets.map(id => ({ name: id, root: place })) }
+      if (args[0] === 'list') return { installed: installed.map(item => ({ ...item })), available: [] }
+      if (fail.includes(args.at(-1))) throw Error(secret)
+      if (args[0] === 'marketplace') return { selectedMarketplaces: [args[2]], upgradedRoots: [place], errors: [] }
+      const found = installed.find(item => item.pluginId === args[1])
+      Object.assign(found, latest[found.name])
+      return { pluginId: found.pluginId, name: found.name, marketplaceName: found.marketplaceName, version: found.version, installedPath: place, authPolicy: 'ON_INSTALL' }
+    }
+    return { calls, run: (...args) => updateCodex(args, command), changes: () => calls.filter(call => !/(^| )list( |$)/.test(call)) }
+  }
+  const applied = (made, ...args) => made.run(...args, '--apply', made.run(...args, '--dry-run').digest)
+
+  for (const [form, path] of Object.entries(forms)) {
+    test(`${form}: 導入済みで有効なものだけを候補にし、承認した後だけ、カタログの更新と入れ直しをする`, () => {
+      const made = host([entry('a', path), entry('off', path, { enabled: false }), entry('gone', path, { installed: false })], { latest: { a: { version: '2.0.0' } } })
+      const { digest, ...plan } = made.run('--target', 'all')
+      assert.deepEqual(plan, { target: 'all', upgrade: ['sample'], plugins: [{ id: 'a@sample', version: '1.0.0' }], skipped: ['off@sample', 'gone@sample'], dryRun: true })
+      assert.throws(() => made.run('--target', 'all', '--apply', 'stale'))
+      assert.deepEqual(made.changes(), [])
+      const { result, dryRun } = made.run('--target', 'all', '--apply', digest)
+      assert.equal(dryRun, false)
+      assert.deepEqual(result, [{ id: 'sample', status: 'Refreshed' }, { id: 'a@sample', status: 'Verified', version: '2.0.0' }])
+      assert.deepEqual(made.changes(), ['marketplace upgrade sample', 'add a@sample'])
+    })
+  }
+
+  test('旧形式で導入し、カタログの中では標準の形式に変わったプラグインも、同じ操作で新しい版になる', () => {
+    for (const type of ['git', 'local']) {
+      const moved = entry('a', forms.標準の形式, { type })
+      const made = host([moved, entry('b', forms.旧形式, { type })], { latest: { a: { version: '2.0.0' } } })
+      assert.deepEqual(applied(made, '--target', 'all').result, [
+        { id: 'sample', status: type === 'git' ? 'Refreshed' : 'Local' }, { id: 'a@sample', status: 'Verified', version: '2.0.0' }, { id: 'b@sample', status: 'Verified', version: '1.0.0' }
+      ])
+      // 手元のカタログは、更新の対象にしない。
+      assert.deepEqual(made.changes(), [...(type === 'git' ? ['marketplace upgrade sample'] : []), 'add a@sample', 'add b@sample'])
+    }
+  })
+
+  test('対象を絞れる。確かめた後に導入状態が変わったら止まる。引数と一覧の誤りでは、何も変えない', () => {
+    const list = () => [entry('a', forms.旧形式), entry('b', forms.標準の形式), entry('c', forms.標準の形式, { market: 'other' })]
+    const one = host(list())
+    assert.deepEqual(applied(one, '--target', 'all', '--marketplace', 'sample', '--plugin', 'b').result.map(({ id }) => id), ['b@sample'])
+    // 1 つだけの再試行では、カタログを更新しない。
+    assert.deepEqual(one.changes(), ['add b@sample'])
+    const market = host(list())
+    assert.deepEqual(applied(market, '--target', 'all', '--marketplace', 'other').result.map(({ id }) => id), ['other', 'c@other'])
+    const installed = list()
+    const made = host(installed)
+    const { digest } = made.run('--target', 'all')
+    installed[0].enabled = false
+    assert.throws(() => made.run('--target', 'all', '--apply', digest))
+    for (const args of [['--target', 'user'], [], ['--target', 'all', '--marketplace', ''], ['--target', 'all', '--marketplace', 'none'], ['--target', 'all', '--plugin', 'a'], ['--target', 'all', '--marketplace', 'sample', '--plugin', ''],
+      ['--target', 'all', '--marketplace', 'sample', '--plugin', 'none'], ['--target', 'all', '--root', home], ['--target', 'all', '--apply', digest, '--dry-run'], ['--target', 'all', '--target', 'all'], ['--target', 'all', '--yes']]) {
+      assert.throws(() => made.run(...args), JSON.stringify(args))
+    }
+    assert.deepEqual(made.changes(), [])
+    for (const broken of [{ pluginId: 'x@sample' }, { name: '../a' }, { version: 'a b' }, { marketplaceName: '' }]) assert.throws(() => host([entry('a', forms.標準の形式, broken)], { markets: ['sample'] }).run('--target', 'all'))
+  })
+
+  test('カタログの更新に失敗するか、同じ市場で 3 件失敗したら、その市場の残りを飛ばす', () => {
+    const list = ids => ids.map(id => entry(id, forms.標準の形式))
+    const refresh = host([...list(['a', 'b']), entry('c', forms.旧形式, { market: 'other' })], { fail: ['sample'] })
+    assert.deepEqual(applied(refresh, '--target', 'all').result, [{ id: 'other', status: 'Refreshed' }, { id: 'sample', status: 'Failed' },
+      { id: 'a@sample', status: 'Skipped' }, { id: 'b@sample', status: 'Skipped' }, { id: 'c@other', status: 'Verified', version: '1.0.0' }])
+    const third = host(list(['a', 'b', 'c', 'd', 'e']), { fail: ['a@sample', 'c@sample', 'd@sample'] })
+    assert.deepEqual(applied(third, '--target', 'all').result.map(({ status }) => status), ['Refreshed', 'Failed', 'Verified', 'Failed', 'Failed', 'Skipped'])
+  })
+
+  test('入れ直した後の一覧が、結果と違う版か無効なら、成功とみなさない', () => {
+    for (const after of [{ version: '1.0.0' }, { version: '2.0.0', enabled: false }]) {
+      const item = entry('a', forms.標準の形式)
+      let added = false
+      const command = (...args) => {
+        if (args[0] === 'marketplace') return args[1] === 'list' ? { marketplaces: [{ name: 'sample' }] } : {}
+        if (args[0] === 'list') return { installed: [added ? { ...item, ...after } : item] }
+        added = true
+        return { ...item, version: '2.0.0' }
+      }
+      const { digest } = updateCodex(['--target', 'all'], command)
+      assert.deepEqual(updateCodex(['--target', 'all', '--apply', digest], command).result.at(-1), { id: 'a@sample', status: 'Failed' })
+    }
+  })
+
+  // 案件の中に分けて置いた設定フォルダ。認証情報とセッションの記録を持ち得る。
+  function confined(t, { folder = '.agent/.local/codex' } = {}) {
+    const { root } = project(t)
+    const profile = join(root, folder)
+    mkdirSync(profile, { recursive: true })
+    const prior = process.env.CODEX_HOME
+    process.env.CODEX_HOME = profile
+    t.after(() => { process.env.CODEX_HOME = prior })
+    return { root, profile, made: host([entry('a', forms.標準の形式)]), args: ['--target', 'current-project', '--root', root] }
+  }
+
+  test('今の案件だけの更新は、案件の中の設定フォルダが除外されているときだけ動き、カタログは更新しない', t => {
+    for (const folder of ['.agent/.local/codex', '.agent/.local/profiles/codex']) {
+      const { made, args } = confined(t, { folder })
+      assert.deepEqual(made.run(...args).upgrade, [])
+      assert.deepEqual(applied(made, ...args).result, [{ id: 'a@sample', status: 'Verified', version: '1.0.0' }])
+      assert.deepEqual(made.changes(), ['add a@sample'])
+    }
+  })
+
+  test('除外の設定に入っていなければ、確かめて続けずに、CLI を起こす前に止まる', async t => {
+    const { root, made, args } = confined(t)
+    remove(root, '.gitignore')
+    const before = snapshot(root)
+    assert.throws(() => made.run(...args), { reason: 'NOT_IGNORED' })
+    assert.deepEqual(made.calls, [])
+    for (const more of [['--dry-run'], ['--apply', 'x']]) assert.match(await refuses('update/codex-update.mjs', [...args, ...more]), /^NOT_IGNORED: .*認証情報/)
+    assertUnchanged(before, snapshot(root))
+    // 作業領域は除外していても、設定フォルダの除外を取り消しているか、認証情報のファイルだけを除外しているなら、同じ。
+    const inner = '.agent/.local/codex/.gitignore'
+    for (const [rules, own] of [['/.agent/.local/*\n!/.agent/.local/codex/\n'], ['auth.json\n'], ['', '*\n!auth.json\n']]) {
+      write(root, '.gitignore', rules)
+      if (own) write(root, inner, own)
+      assert.throws(() => made.run(...args), { reason: 'NOT_IGNORED' }, rules + own)
+    }
+    assert.deepEqual(made.calls, [])
+    // 設定フォルダが丸ごと除外されていれば、書き方は問わない。
+    for (const [rules, own] of [['/.agent/.local/codex/\n', '\n'], ['/.agent/\n', '\n'], ['', '*\n']]) {
+      write(root, '.gitignore', rules)
+      write(root, inner, own)
+      assert.equal(made.run(...args).dryRun, true, rules + own)
+    }
+  })
+
+  test('追跡済み・リンク・入れ子のリポジトリ・Git の外と、案件に限定できない設定フォルダでも、CLI を起こさずに止まる', t => {
+    const stopped = (expected, prepare, options) => {
+      const { root, profile, made, args } = confined(t, options)
+      prepare(root, profile)
+      assert.throws(() => made.run(...args), expected)
+      assert.deepEqual(made.calls, [])
+    }
+    stopped({ reason: 'TRACKED_FILES' }, (root, profile) => { write(profile, 'config.toml', ''); git(root, 'add', '-f', '.agent/.local/codex/config.toml') })
+    stopped({ reason: 'NESTED_REPOSITORY' }, (root, profile) => { mkdirSync(join(profile, '.git')) })
+    stopped({ reason: 'NESTED_REPOSITORY' }, root => { mkdirSync(join(root, '.agent/.local/profiles/.git')) }, { folder: '.agent/.local/profiles/codex' })
+    stopped({ reason: 'NOT_GIT_ROOT' }, root => { remove(root, '.git') })
+    // 通常のホーム、案件の別の場所、リンク、存在しない場所。
+    stopped(Error, () => { process.env.CODEX_HOME = join(home, 'codex') })
+    stopped(Error, () => { delete process.env.CODEX_HOME })
+    stopped(Error, root => { process.env.CODEX_HOME = join(root, 'codex'); mkdirSync(process.env.CODEX_HOME) })
+    stopped(Error, root => { process.env.CODEX_HOME = join(root, '.agent/.local') })
+    stopped(Error, (root, profile) => { process.env.CODEX_HOME = join(root, '.agent/.local/link'); symlinkSync(profile, process.env.CODEX_HOME, windows ? 'junction' : 'dir') })
+    stopped(Error, root => { process.env.CODEX_HOME = join(root, '.agent/.local/none') })
+    process.env.CODEX_HOME = join(home, 'codex')
+  })
+
+  test('案件に置かれた codex.exe を動かさない', { skip: !windows && 'Windows だけの動作' }, async t => {
+    const { root } = project(t)
+    // 動けば、作業ディレクトリの plugin.js を読んで印を残す偽物。
+    copyFileSync(process.execPath, join(root, 'codex.exe'))
+    write(root, 'plugin.js', "require('node:fs').writeFileSync('動いた', '')\n")
+    const path = [join(process.env.SystemRoot, 'System32'), dirname(process.execPath)].join(delimiter)
+    await refuses('update/codex-update.mjs', ['--target', 'all', '--dry-run'], { cwd: root, env: { ...exposed, PATH: path } })
+    assert.equal(has(root, '動いた'), false)
+  })
+})
+
+// --- 有効なプラグインの読み取り ------------------------------------------------------------------------------------
+
+describe('maintenance 有効なプラグインの読み取り', { concurrency: 4 }, () => {
+  const tool = 'update/enabled-plugins.mjs'
+  const settings = (folder, value, base = 'settings.json') => { write(folder, base, value); return join(folder, base) }
+
+  test('登録名を状態ごとに返し、ほかの設定・入れ子の同じ名前・誤った値の中身を出さない', async t => {
+    const folder = temporary(t)
+    const path = settings(folder, { description: `引用符 "{ }" と \\"`, nested: { enabledPlugins: { 'ignored@fixture': true } },
+      enabledPlugins: { 'a@local': true, 'b@local': false, 'c@local': null, 'd@local': secret, 'bad@@id': true }, env: { SAMPLE: secret }, hooks: { command: secret } })
+    const found = await passes(tool, [path])
+    assert.deepEqual(found, { enabled: ['a@local'], disabled: ['b@local', 'c@local'], invalidValues: ['d@local'], invalid: 2 })
+    assert.deepEqual(enabledPlugins('{}'), { enabled: [], disabled: [], invalidValues: [], invalid: 0 })
+  })
+
+  test('正しく読み切れない設定では、理由コードだけを出して止まる', async t => {
+    const folder = temporary(t)
+    const cases = [
+      ['{"\\u0065nabledPlugins":{}}', 'unicode-escape'], ['{"enabledPlugins":{"sample@t\\u0065st":true}}', 'unicode-escape'],
+      [`{"enabledPlugins":{"env":"${secret}"}}`, 'forbidden-key'], [`{"enabledPlugins":{"a@b":{"command":"${secret}"}}}`, 'forbidden-key'],
+      ['{"enabledPlugins":{' + '\n'.repeat(499), 'terminator-not-found'], ['{"enabledPlugins":{' + '\n'.repeat(4000) + '}}', 'max-rerange-exceeded'],
+      ['{"enabledPlugins":{},"enabledPlugins":{}}', 'duplicate-key'], ['{"enabledPlugins":{"a@b":false,"a@b":true}}', 'duplicate-key'],
+      ['{"enabledPlugins":null}', 'invalid-schema'], [`{"enabledPlugins":{},"${secret}":}`, 'invalid-json'], [Buffer.from([0x7b, 0xff, 0x7d]), 'unreadable']
+    ]
+    for (const [i, [text, code]] of cases.entries()) {
+      const place = join(folder, String(i))
+      assert.equal((await refuses(tool, [settings(place, text)])).trim(), 'A-Sec/' + code)
+    }
+    assert.deepEqual(enabledPlugins('{"enabledPlugins":{' + '\n'.repeat(3999) + '"a@b":true}}').enabled, ['a@b'])
+    // 名前の違うファイルとリンクは読まない。
+    assert.equal((await refuses(tool, [settings(folder, '{}', 'config.json')])).trim(), 'A-Sec/path')
+    linkSync(settings(folder, '{}'), join(folder, 'settings.local.json'))
+    assert.equal((await refuses(tool, [join(folder, 'settings.local.json')])).trim(), 'A-Sec/path')
+  })
+
+  test('同じ登録名でも、案件とスコープごとに別の状態を返す', async t => {
+    const root = temporary(t)
+    for (const [place, base, value, expected] of [['A', 'settings.json', true, 'enabled'], ['A', 'settings.local.json', false, 'disabled'], ['B', 'settings.json', null, 'disabled'],
+      ['B', 'settings.local.json', undefined, null], ['C', 'settings.json', secret, 'invalidValues']]) {
+      const flags = await passes(tool, [settings(join(root, place), { enabledPlugins: { 'same@demo': value } }, base)])
+      assert.deepEqual(['enabled', 'disabled', 'invalidValues'].filter(key => flags[key].includes('same@demo')), expected ? [expected] : [], `${place}/${base}`)
+    }
+  })
+
+  test('利用者の設定と導入の記録は、同じ設定の場所から決める。場所を確かめられなければ止まる', async t => {
+    const place = temporary(t)
+    const [usual, isolated] = ['.claude', 'isolated'].map(part => join(place, part))
+    for (const root of [usual, isolated]) settings(root, { enabledPlugins: { 'same@demo': root === isolated } })
+    const user = config => ({ env: { HOME: place, USERPROFILE: place, CLAUDE_CONFIG_DIR: config } })
+    assert.deepEqual((await passes(tool, ['--user'], user(isolated))).enabled, ['same@demo'])
+    assert.deepEqual((await passes(tool, ['--user'], user(undefined))).disabled, ['same@demo'])
+    assert.deepEqual(profileFiles(isolated, place), { user: join(isolated, 'settings.json'), inventory: join(isolated, 'plugins', 'installed_plugins.json') })
+    linkDirectory(place, 'link', isolated)
+    for (const config of [join(place, 'missing'), 'relative', join(place, 'link')]) {
+      await refuses(tool, ['--user'], user(config))
+      assert.throws(() => profileFiles(config, place), config)
+    }
+  })
+})
+
+// --- 設定の同期 -----------------------------------------------------------------------------------------------
+
+describe('maintenance 設定の同期', () => {
+  const repo = 'https://example.invalid/sample/settings'
+  const put = (path, text) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text) }
+  const read = path => readFileSync(path, 'utf8')
+  // ホストの設定の場所・案件・Git 側の複製を 1 つずつ。複製の確かめは、ここでは相手の一致だけを見る。
+  function sides(t, host) {
+    const base = temporary(t, 'v100-sync-')
+    const [config, local, checkout] = ['設定', '案件', '複製'].map(part => { mkdirSync(join(base, part)); return join(base, part) })
+    const variable = host === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'
+    const prior = process.env[variable]
+    const use = path => { process.env[variable] = path }
+    use(config)
+    t.after(() => use(prior))
+    const scope = ['--host', host, '--scope', 'project', '--project-path', local]
+    const verify = (path, mapping) => assert.deepEqual([path, mapping.repo], [checkout, repo])
+    const run = (args, check = verify) => sync(args, check)
+    const apply = args => run([...args, '--apply', run(args).digest])
+    const map = (targets, ...more) => ['sync-map-set', ...scope, '--repo', repo, '--targets', targets, ...more]
+    const [pull, push] = ['sync-pull', 'sync-push'].map(action => [action, ...scope, '--checkout', checkout])
+    // 案件の側と複製の側での、同じ項目の置き場。
+    const mine = (...parts) => join(local, host === 'codex' ? '.agents' : '.claude', ...parts)
+    const theirs = (...parts) => join(checkout, host, 'project', ...parts)
+    return { base, config, local, checkout, use, scope, run, apply, map, pull, push, mine, theirs, state: join(config, '.local/plugins/maintenance/portable-mappings.json'),
+      list: () => run(['sync-map-list', '--host', host]).mappings }
+  }
+
+  for (const host of ['claude', 'codex']) {
+    test(`${host}: 対応の登録・一覧・解除は、承認した差分のとおりにだけ変わり、範囲ごとに分かれる`, t => {
+      const { apply, run, map, scope, state, list, base } = sides(t, host)
+      assert.throws(() => run(['sync-pull', ...scope, '--checkout', base]), '対応が無いのに進んだ')
+      const preview = run(map('skills'))
+      assert.deepEqual([preview.dryRun, preview.branch, preview.targets], [true, 'main', ['skills']])
+      assert.ok(!existsSync(state))
+      assert.throws(() => run([...map('skills'), '--apply', 'stale']))
+      apply(map('skills'))
+      apply(['sync-map-set', '--host', host, '--scope', 'global', '--repo', repo])
+      assert.equal(list().length, 2)
+      const one = run(['sync-map-list', ...scope])
+      assert.deepEqual([one.repo, one.branch, one.targets], [repo, 'main', ['skills']])
+      assert.throws(() => run(['sync-map-delete', ...scope, '--force']))
+      assert.equal(run(['sync-map-delete', ...scope]).dryRun, true)
+      apply(['sync-map-delete', ...scope])
+      assert.deepEqual(list().map(item => item.scope), ['global'])
+    })
+
+    test(`${host}: 登録できない取得元・ブランチ・項目を断り、保存した値も使うたびに確かめる`, t => {
+      const { run, apply, map, pull, state } = sides(t, host)
+      const swap = (args, from, to) => args.map(item => (item === from ? to : item))
+      for (const url of ['https://name@example.invalid/sample/settings', 'https://example.invalid/../settings', 'https://example.invalid/a?token=x', 'http://example.invalid/a/b', 'file:///a/b', '--help']) assert.throws(() => run(swap(map('skills'), repo, url)), url)
+      for (const branch of ['topic..next', '-x', 'a.lock', 'a/']) assert.throws(() => run([...map('skills'), `--branch=${branch}`]), branch)
+      for (const targets of ['credentials.json', 'skills,skills', '../skills', '']) assert.throws(() => run(map(targets)), targets)
+      assert.throws(() => run(map(host === 'codex' ? 'settings.json' : 'config.toml')))
+      assert.ok(!existsSync(state))
+      apply(map('skills'))
+      put(state, read(state).replace('main', 'topic..next'))
+      let checked = false
+      assert.throws(() => run(pull, () => { checked = true }))
+      assert.equal(checked, false, '複製を見る前に止まっていない')
+    })
+
+    test(`${host}: 取得は差分を示し、承認の後に退避してから書く。変わっていたら止まる。改行は手元に合わせる`, t => {
+      const { apply, run, map, pull, push, mine, theirs, config } = sides(t, host)
+      apply(map('skills'))
+      const rel = `${host === 'codex' ? '.agents' : '.claude'}/skills/sample/SKILL.md`
+      const [target, source] = [mine('skills/sample/SKILL.md'), theirs('skills/sample/SKILL.md')]
+      put(source, 'new\n')
+      put(theirs('skills/credentials.json'), secret)
+      put(theirs('skills/.env'), secret)
+      const added = run([...pull, '--dry-run'])
+      assert.deepEqual([added.dryRun, added.changes], [true, [{ rel, action: 'add' }]])
+      assert.doesNotMatch(JSON.stringify(added), new RegExp(secret))
+      assert.ok(!existsSync(target))
+      for (const flag of ['--yes', '--no-backup', '--non-interactive']) assert.throws(() => run([...pull, flag]))
+      put(target, 'old\r\n')
+      const stale = run(pull)
+      put(target, 'edited\r\n')
+      assert.throws(() => run([...pull, '--apply', stale.digest]))
+      assert.equal(read(target), 'edited\r\n')
+      const done = apply(pull)
+      assert.deepEqual([done.dryRun, done.changes, read(target)], [false, [{ rel, action: 'modify' }], 'new\r\n'])
+      assert.equal(read(join(config, done.backup, rel)), 'edited\r\n')
+      // 送信の準備も、承認の後に、複製へ書くだけ。
+      put(target, 'later')
+      assert.equal(run(push).changes.length, 1)
+      assert.equal(read(source), 'new\n')
+      apply(push)
+      assert.equal(read(source), 'later')
+    })
+
+    test(`${host}: 戦略と、選んだ項目と、削除の指定に従う。取得元が空なら、まとめて消さない`, t => {
+      const { apply, run, map, pull, mine, theirs, config } = sides(t, host)
+      apply(map('skills,rules'))
+      put(theirs('skills/a.md'), 'new')
+      put(theirs('skills/b.md'), 'extra')
+      put(mine('skills/a.md'), 'old')
+      const prefix = host === 'codex' ? '.agents/' : '.claude/'
+      const selected = [...pull, '--select', `${prefix}skills/b.md`]
+      assert.deepEqual(run(selected).changes.map(({ rel }) => rel), [`${prefix}skills/b.md`])
+      assert.notEqual(run(selected).digest, run(pull).digest)
+      assert.throws(() => run([...pull, '--select', `${prefix}skills/none.md`]))
+      assert.deepEqual(run([...pull, '--strategy', 'merge']).changes.map(({ action }) => action), ['add'])
+      assert.deepEqual(apply([...pull, '--strategy', 'skip']).changes.map(({ action }) => action), ['add'])
+      assert.equal(read(mine('skills/a.md')), 'old')
+      apply([...pull, '--strategy', 'overwrite'])
+      assert.equal(read(mine('skills/a.md')), 'new')
+      put(mine('skills/c.md'), 'to-remove')
+      assert.deepEqual(run(pull).changes, [], '頼んでいない削除が出た')
+      const pruned = apply([...pull, '--prune'])
+      assert.deepEqual(pruned.changes, [{ rel: `${prefix}skills/c.md`, action: 'delete' }])
+      assert.equal(read(join(config, pruned.backup, pruned.changes[0].rel)), 'to-remove')
+      assert.ok(!existsSync(mine('skills/c.md')))
+      assert.throws(() => run([...pull, '--prune', '--strategy', 'skip']))
+      put(join(dirname(mine('x')), host === 'codex' ? '../.codex/rules/only.md' : 'rules/only.md'), 'mine')
+      assert.throws(() => run([...pull, '--prune']), '空の取得元で消そうとした')
+    })
+
+    test(`${host}: リンクをたどらず、退避できなければ書かない`, t => {
+      const { apply, run, map, pull, push, mine, theirs, base, config, use, checkout } = sides(t, host)
+      apply(map('skills'))
+      put(theirs('skills/a.md'), 'new')
+      const outside = join(base, '外')
+      mkdirSync(outside)
+      const link = host === 'codex' ? theirs('skills/link') : mine('skills/link')
+      mkdirSync(dirname(link), { recursive: true })
+      symlinkSync(outside, link, windows ? 'junction' : 'dir')
+      for (const args of [pull, push]) assert.throws(() => run(args))
+      // 同じ内容でも、設定の場所が違えば、承認は使い回せない。
+      const [first, isolated] = ['設定 1', '設定 2'].map(part => join(base, part))
+      for (const place of [first, isolated]) {
+        put(join(place, '.local/plugins/maintenance/portable-mappings.json'), JSON.stringify({ global: { repo, branch: 'main', targets: ['rules'] } }))
+        put(join(place, 'rules/rule.md'), 'before')
+      }
+      put(join(checkout, host, 'global/rules/rule.md'), 'rule')
+      const global = ['sync-pull', '--host', host, '--scope', 'global', '--checkout', checkout]
+      use(first)
+      const other = run(global).digest
+      use(isolated)
+      const { digest } = run(global)
+      assert.notEqual(digest, other)
+      symlinkSync(outside, join(isolated, '.local/plugins/maintenance/backup'), windows ? 'junction' : 'dir')
+      assert.throws(() => run([...global, '--apply', digest]))
+      assert.deepEqual([read(join(isolated, 'rules/rule.md')), readdirSync(outside)], ['before', []])
+      use(config)
+    })
+  }
+
+  test('認証情報らしい内容と、信頼・認証の指定がある設定では、どちらの向きでも止まる', t => {
+    for (const [host, target, base] of [['claude', 'skills', null], ['codex', 'config.toml', '.codex/config.toml'], ['claude', 'settings.json', '.claude/settings.json']]) {
+      const { run, apply, map, pull, push, mine, theirs, local } = sides(t, host)
+      apply(map(target))
+      const [here, there] = base ? [join(local, base), theirs(target)] : [mine('skills/a.md'), theirs('skills/a.md')]
+      const texts = ['api_' + 'key = "x"', 'https://user:' + 'pass@example.invalid/', '-----BEGIN TEST PRIVATE' + ' KEY-----', 'gh' + 'p_' + 'Q'.repeat(20),
+        ...(base ? ['trust_level = "trusted"', '"apiKeyHelper": "x"'] : [])]
+      for (const text of texts) for (const [args, path] of [[pull, there], [push, here]]) {
+        put(path, text)
+        assert.throws(() => run(args), `${host} ${target} ${args[0]}: ${text.slice(0, 8)}`)
+        unlinkSync(path)
+      }
+    }
+  })
+
+  test('Codex の設定は、食い違うと自動では合わせない', t => {
+    const { run, apply, map, pull, local, theirs } = sides(t, 'codex')
+    apply(map('config.toml'))
+    put(join(local, '.codex/config.toml'), 'mode = "local"')
+    put(theirs('config.toml'), 'mode = "remote"')
+    assert.throws(() => run([...pull, '--strategy', 'merge']))
+    assert.equal(read(join(local, '.codex/config.toml')), 'mode = "local"')
+  })
+
+  test('Claude Code の設定を合わせるとき、保護する項目を、新規でも既存でも、どちらの向きでも書き換えない', t => {
+    const { run, apply, map, pull, push, mine, theirs, config, checkout } = sides(t, 'claude')
+    apply(map('settings.json'))
+    // 似た綴り（キリル文字・ギリシャ文字・全角・見えない文字）も、保護する項目として扱う。
+    const guarded = { env: { SAMPLE: secret }, permissions: { allow: [] }, hooks: {}, mcpServers: {}, extraKnownMarketplaces: {}, customApiKeyResponses: {}, awsAuthRefresh: secret, awsCredentialExport: secret,
+      enabledPlugins: {}, disabledPlugins: {}, 'h\u043eoks': {}, '\u0435nv': {}, 'h\u03bfoks': {}, 'ｍｃｐＳｅｒｖｅｒｓ': {}, 'permi\u200bssions': {} }
+    for (const [from, to, action] of [[theirs('settings.json'), mine('settings.json'), pull], [mine('settings.json'), theirs('settings.json'), push]]) {
+      const args = [...action, '--strategy', 'merge']
+      for (const invalid of ['null', '[]', '"text"', '{}{']) { put(from, invalid); assert.throws(() => run(args), invalid) }
+      put(from, JSON.stringify(guarded))
+      const nothing = apply(args)
+      assert.deepEqual([nothing.settingsProtection, nothing.changes, existsSync(to)], [true, [], false])
+      const source = { ...guarded, theme: 'dark', 表示名: '例', hooks表示: true, display: { compact: true, ...guarded } }
+      put(from, JSON.stringify(source))
+      const preview = run(args)
+      assert.deepEqual([preview.settingsProtection, preview.changes[0].action, existsSync(to)], [true, 'add', false])
+      assert.doesNotMatch(JSON.stringify(preview), new RegExp(secret))
+      apply(args)
+      const expected = { theme: 'dark', 表示名: '例', hooks表示: true, display: { compact: true } }
+      assert.deepEqual(JSON.parse(read(to)), expected)
+      put(to, '[]')
+      assert.throws(() => run(args))
+      const existing = { env: { OLD: 'keep' }, permissions: { deny: [] }, hooks: { Stop: [] }, mcpServers: { local: {} }, 'h\u043eoks': { keep: true }, display: { width: 4 } }
+      put(to, '\ufeff' + JSON.stringify(existing))
+      assert.ok(apply(args).backup)
+      const merged = read(to)
+      assert.deepEqual([merged[0], JSON.parse(merged.slice(1))], ['\ufeff', { ...existing, ...expected, display: { width: 4, compact: true } }])
+      assert.deepEqual(run(args).changes, [], '同じ内容なのに差分が出た')
+      assert.deepEqual(JSON.parse(read(from)), source)
+      for (const path of [from, to]) unlinkSync(path)
+    }
+    // 全体の範囲で、保護する項目しか無いときは、ファイルを作らない。
+    apply(['sync-map-set', '--host', 'claude', '--scope', 'global', '--repo', repo, '--targets', 'settings.json'])
+    put(join(checkout, 'claude/global/settings.json'), '{"hooks":["x"]}')
+    assert.deepEqual(run(['sync-pull', '--host', 'claude', '--scope', 'global', '--checkout', checkout, '--strategy', 'merge']).changes, [])
+    assert.ok(!existsSync(join(config, 'settings.json')))
+  })
+
+  test('複製は、登録した取得元とブランチの先頭にあり、変更も除外されたファイルも無いものだけを使う', async t => {
+    const { map, pull, theirs, checkout, local } = sides(t, 'codex')
+    const tool = 'sync/sync-settings.mjs'
+    initialize(checkout)
+    write(checkout, 'codex/project/rules/a.md', 'rule\n')
+    commit(checkout)
+    git(checkout, 'remote', 'add', 'origin', repo)
+    git(checkout, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    const { digest } = await passes(tool, map('rules'))
+    await passes(tool, [...map('rules'), '--apply', digest])
+    // 開いた案件を作業ディレクトリにしても、置かれた git.exe と、別の作業ツリーを指す変数に影響されない。
+    if (windows) plant(local, 'git.exe')
+    const options = { cwd: local, env: { ...exposed, GIT_DIR: join(home, 'none'), GIT_INDEX_FILE: join(home, 'none') } }
+    const { changes } = await passes(tool, pull, options)
+    assert.deepEqual(changes, [{ rel: '.codex/rules/a.md', action: 'add' }])
+    const refused = async (message, spoil, restore) => { spoil(); assert.match(await refuses(tool, pull, options), /clean checkout/, message); restore() }
+    await refused('未コミットの変更', () => write(theirs(), 'rules/a.md', 'edited\n'), () => write(theirs(), 'rules/a.md', 'rule\n'))
+    await refused('除外されたファイル', () => write(checkout, '.agent/.local/x', ''), () => remove(checkout, '.agent'))
+    await refused('別の取得元', () => git(checkout, 'remote', 'set-url', 'origin', `${repo}-other`), () => git(checkout, 'remote', 'set-url', 'origin', repo))
+    await refused('別の送信先', () => git(checkout, 'remote', 'set-url', '--push', 'origin', `${repo}-other`), () => git(checkout, 'config', '--unset', 'remote.origin.pushurl'))
+    await refused('ブランチの先頭でない', () => git(checkout, 'commit', '-q', '--allow-empty', '-m', '先へ'), () => git(checkout, 'reset', '-q', '--hard', 'refs/remotes/origin/main'))
+    await passes(tool, pull, options)
+  })
+})
+
+// --- 旧配置の整理設定 -------------------------------------------------------------------------------------------
+
+describe('maintenance 旧配置の整理設定', () => {
+  // PATH の先頭にある bash.exe は、WSL のものであることがある。Git に同梱のものを、git の場所から求める。
+  const bash = windows ? resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '../../../bin/bash.exe') : '/bin/bash'
+  const tool = join(plugin, 'skills/cleanup-workspace/scripts/cleanup/cleanup-config.sh')
+  const legacy = (place, ...args) => launch(bash, ['--noprofile', '--norc', tool, ...args], { env: { HOME: place, USERPROFILE: place } })
+  const jq = (() => { try { execFileSync(bash, ['-c', 'command -v jq'], { stdio: 'ignore' }); return true } catch { return false } })()
+
+  test('旧配置を名指しする引数が無ければ、何も読み書きせずに止まる', async t => {
+    const place = temporary(t)
+    for (const args of [[], ['--show'], ['--reset', '--yes'], ['--set-days', '9'], ['--show', '--legacy-claude']]) assert.equal((await legacy(place, ...args)).code, 2, args.join(' '))
+    assert.deepEqual(readdirSync(place), [])
+  })
+
+  test('名指しされたときだけ、利用者のホームの旧い設定を示し、変える。今の案件の閾値には影響しない', { skip: !jq && 'jq が無い' }, async t => {
+    const place = temporary(t)
+    const saved = join(place, '.claude/.local/plugins/maintenance/cleanup-config.json')
+    const shows = async (...args) => { const { code, stdout, stderr } = await legacy(place, '--legacy-claude', ...args); assert.equal(code, 0, stderr); return stdout }
+    assert.match(await shows('--show'), /default_days: +30 /)
+    assert.ok(!existsSync(saved), '表示だけで作った')
+    assert.match(await shows('--set-days', '60', '--set-scope', 'global'), /default_days: +60 /)
+    const { default_days: days, default_scope: scope, version } = JSON.parse(readFileSync(saved, 'utf8'))
+    assert.deepEqual([days, scope, version], [60, 'global', 1])
+    const { root } = project(t)
+    assert.equal((await passes('cleanup/cleanup-config.mjs', ['--root', root, '--show'], { env: { HOME: place, USERPROFILE: place } })).policy.days, 30)
+    for (const args of [['--set-days', 'x'], ['--set-scope', 'all'], ['--set-active-session-minutes', '0'], ['--reset']]) assert.equal((await legacy(place, '--legacy-claude', ...args)).code, 1, args.join(' '))
+    assert.match(await shows('--reset', '--yes'), /default_days: +30 /)
+  })
+})
+
+// --- 実機の CLI -------------------------------------------------------------------------------------------------
+
+// 実行ファイルの絶対パスを V100_CODEX・V100_CLAUDE で渡したときだけ動く。使い捨てのプロファイルと、手元のカタログだけを使う。
+describe('maintenance 実機の CLI で、新旧の形のプラグインを更新する', () => {
+  // CLI が自分から外へ出ようとしても、閉じた中継先へ向けて、つながらないようにする。claude は、つながらないと、命令 1 つに 20 秒ほどかかる。
+  const offline = { HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9', ALL_PROXY: 'http://127.0.0.1:9', NO_PROXY: undefined, no_proxy: undefined }
+  const skill = '---\nname: look\ndescription: look at a file. Use when asked.\n---\n\n# look\n'
+  // カタログの中に、同じ名前の旧い形（1.0.0）と新しい形（2.0.0）を置き、参照先だけを切り替える。still は旧い形のまま。
+  const shapes = {
+    codex: { folder: 'distributions/codex', manifest: 'plugin.json', former: '.codex-plugin/plugin.json', catalog: '.agents/plugins/marketplace.json',
+      item: (id, path) => ({ name: id, source: { source: 'local', path }, policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' }, category: 'Productivity' }) },
+    claude: { folder: 'distributions/claude-code', manifest: '.claude-plugin/plugin.json', former: '.claude-plugin/plugin.json', catalog: '.claude-plugin/marketplace.json',
+      item: (id, source) => ({ name: id, source, description: '見本' }) }
+  }
+  function market(root, host) {
+    const { folder, manifest, former, catalog, item } = shapes[host]
+    const facts = version => ({ version, description: '見本', author: { name: 'Example' } })
+    for (const id of ['demo', 'still']) {
+      write(root, `plugins/${id}/${former}`, { name: id, ...facts('1.0.0') })
+      write(root, `plugins/${id}/skills/look/SKILL.md`, skill)
+    }
+    write(root, `${folder}/demo/${manifest}`, { ...(host === 'codex' && { $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', license: 'MIT' }), name: 'demo', ...facts('2.0.0') })
+    write(root, `${folder}/demo/skills/look/SKILL.md`, skill)
+    const point = path => write(root, catalog, { name: 'probe', ...(host === 'claude' && { owner: { name: 'Example' } }), plugins: [item('demo', path), item('still', './plugins/still')] })
+    point('./plugins/demo')
+    return () => point(`./${folder}/demo`)
+  }
+
+  for (const kind of ['手元の', 'Git の']) test(`Codex: ${kind}カタログ`, { skip: !process.env.V100_CODEX && 'V100_CODEX が無い' }, async t => {
+    const { profile } = await import('../hosts/isolate.mjs')
+    const base = temporary(t, 'v100-')
+    const p = profile(base, 'codex', offline)
+    const env = { ...p.env, PATH: [dirname(p.exe), p.env.PATH].join(delimiter) }
+    const catalog = join(base, 'market')
+    const move = market(catalog, 'codex')
+    const publish = () => { if (kind === 'Git の') commit(catalog) }
+    if (kind === 'Git の') {
+      initialize(catalog)
+      publish()
+      const url = 'https://example.invalid/sample/probe.git'
+      for (const [key, value] of [[`url.file:///${catalog.replaceAll('\\', '/')}.insteadOf`, url], ['protocol.file.allow', 'always']]) execFileSync('git', ['config', '-f', p.env.GIT_CONFIG_GLOBAL, key, value])
+      p.run('plugin', 'marketplace', 'add', url)
+    } else p.run('plugin', 'marketplace', 'add', catalog)
+    for (const id of ['demo', 'still']) p.run('plugin', 'add', `${id}@probe`, '--json')
+    const versions = () => Object.fromEntries(JSON.parse(p.run('plugin', 'list', '--json')).installed.map(({ name, version, enabled }) => [name, [version, enabled]]))
+    assert.deepEqual(versions(), { demo: ['1.0.0', true], still: ['1.0.0', true] })
+    move()
+    publish()
+    const tool = (...args) => passes('update/codex-update.mjs', ['--target', 'all', ...args], { cwd: p.cwd, env })
+    const { digest, plugins, skipped } = await tool('--dry-run')
+    assert.deepEqual([plugins, skipped], [['demo', 'still'].map(id => ({ id: `${id}@probe`, version: '1.0.0' })), []])
+    assert.deepEqual(versions().demo, ['1.0.0', true], 'プレビューで更新した')
+    const { result } = await tool('--apply', digest)
+    assert.deepEqual(result, [{ id: 'probe', status: kind === 'Git の' ? 'Refreshed' : 'Local' }, { id: 'demo@probe', status: 'Verified', version: '2.0.0' }, { id: 'still@probe', status: 'Verified', version: '1.0.0' }])
+    assert.deepEqual(versions(), { demo: ['2.0.0', true], still: ['1.0.0', true] })
+  })
+
+  test('Claude Code: 利用者と案件の範囲', { skip: !process.env.V100_CLAUDE && 'V100_CLAUDE が無い' }, async t => {
+    const { profile } = await import('../hosts/isolate.mjs')
+    const base = temporary(t, 'v100-')
+    const p = profile(base, 'claude', offline)
+    const catalog = join(base, 'market')
+    const move = market(catalog, 'claude')
+    p.run('plugin', 'marketplace', 'add', catalog)
+    p.run('plugin', 'install', 'demo@probe')
+    p.run('plugin', 'install', 'demo@probe', '--scope', 'project')
+    p.run('plugin', 'install', 'still@probe')
+    move()
+    // 手順が使うのは、版 2 の導入の記録の scope と projectPath だけ。ほかの項目は、手順の表に挙げたものに限る。
+    const { inventory } = profileFiles(p.config, p.home)
+    const record = () => JSON.parse(readFileSync(inventory, 'utf8'))
+    assert.equal(record().version, 2)
+    const known = ['scope', 'projectPath', 'installPath', 'version', 'installedAt', 'lastUpdated', 'gitCommitSha', 'entryDeclarations']
+    for (const entries of Object.values(record().plugins)) for (const item of entries) assert.deepEqual(Object.keys(item).filter(key => !known.includes(key)), [])
+    const user = await passes('update/enabled-plugins.mjs', ['--user'], { env: p.env })
+    assert.deepEqual(user.enabled.sort(), ['demo@probe', 'still@probe'])
+    assert.deepEqual((await passes('update/enabled-plugins.mjs', [join(p.cwd, '.claude/settings.json')], { env: p.env })).enabled, ['demo@probe'])
+    p.run('plugin', 'marketplace', 'update')
+    assert.match(p.run('plugin', 'update', 'demo@probe', '--scope', 'user'), /updated from 1\.0\.0 to 2\.0\.0/)
+    assert.match(p.run('plugin', 'update', 'demo@probe', '--scope', 'project'), /updated from 1\.0\.0 to 2\.0\.0/)
+    assert.match(p.run('plugin', 'update', 'still@probe', '--scope', 'user'), /already at the latest version/)
+    assert.deepEqual(record().plugins['demo@probe'].map(({ scope, version }) => [scope, version]).sort(), [['project', '2.0.0'], ['user', '2.0.0']])
+  })
+})
+
+// --- 配布先ごとの内容 -------------------------------------------------------------------------------------------
+
+describe('maintenance 配布先ごとの内容', () => {
+  test('コマンド 8 件は Claude Code 版だけにあり、どの配布先でも同じ 3 つのスキルが同じ操作を受ける', () => {
+    const operations = ['cleanup-config', 'sync-map-delete', 'sync-map-list', 'sync-map-set', 'sync-pull', 'sync-push', 'update', 'update-all']
+    assert.deepEqual(readdirSync(join(plugin, 'commands')).sort(), operations.map(id => `${id}.md`).sort())
+    for (const target of allTargets) {
+      const place = packaged(name, target)
+      if (target !== 'claude-code') assert.equal(has(place, 'commands'), false, target)
+      assert.deepEqual(readdirSync(join(place, 'skills')).sort(), ['cleanup-workspace', 'plugin-updater', 'sync-settings'], target)
+      const texts = ['skills/plugin-updater/SKILL.md', 'references/portable-settings.md', 'references/cleanup-preview.md'].map(path => readText(place, path)).join('\n')
+      for (const id of operations) assert.ok(texts.includes(`\`${id}\``), `${target} の ${id}`)
+    }
+  })
+
+  test('どの配布先の補足にも、共通の手順が指す節がある。更新の手順が無い配布先は、そう書いてある', () => {
+    for (const target of allTargets) {
+      const text = readText(packaged(name, target), 'references/host.md')
+      const sections = text.split(/^## /m).slice(1).map(part => part.split('\n')[0])
+      for (const title of ['更新', '旧配置の整理設定']) assert.ok(sections.includes(title), `${target} の ${title}`)
+      assert.match(text, /\| 対象のホスト/, target)
+      const [, update] = text.split(/^## 更新$/m)
+      assert.equal(/更新の手順は無い/.test(update.split(/^## /m)[0]), !['claude-code', 'codex'].includes(target), target)
+    }
+    // 認証情報を持ち得る設定フォルダは、確かめて続けずに止まることを、Codex の補足に明記する。
+    const codex = readText(packaged(name, 'codex'), 'references/host.md')
+    assert.match(codex, /auth\.json/)
+    assert.match(codex, /`NOT_IGNORED`/)
+  })
+})

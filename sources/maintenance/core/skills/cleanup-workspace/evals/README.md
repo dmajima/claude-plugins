@@ -1,8 +1,8 @@
 # cleanup-workspace の検証
 
-Claude Code と Codex の共通スキルを隔離したサンプルプロジェクトとダミーの進捗だけで確認する。実案件、利用者設定、実認証情報、旧スクリプトには触れない。
+隔離したサンプルプロジェクトとダミーの進捗だけで確認する。どのホストでも同じ結果になる。実案件、利用者設定、実認証情報には触れない。旧配置の設定（case-28）は、ホームを一時の場所に向けて確かめる。
 
-対象は [共通の整理手順](../../../references/cleanup-preview.md) の Node.js スクリプト。CLI の各例では `--root` にサンプルプロジェクトの絶対パスを指定する。成功時は `dryRun: true`、失敗時は候補出力なし、全ケースでファイル一覧・内容・更新時刻が不変であることを確認する。
+対象は [共通の整理手順](../../../references/cleanup-preview.md) の Node.js スクリプト。CLI の各例では `--root` にサンプルプロジェクトの絶対パスを指定する。成功時は `dryRun: true`、失敗時は候補出力なし、閾値の変更（case-22・25・28）のほかは、ファイル一覧・内容・更新時刻が不変であることを確認する。
 
 ## ケース一覧
 
@@ -31,3 +31,8 @@ Claude Code と Codex の共通スキルを隔離したサンプルプロジェ�
 | [case-21_config_stale.md](case-21_config_stale.md) | 整理設定の競合 |
 | [case-22_config_apply.md](case-22_config_apply.md) | 整理の閾値だけ変更 |
 | [case-23_unsafe_workspace.md](case-23_unsafe_workspace.md) | 作業領域の実体が不正 |
+| [case-24](case-24_show_unignored.md) | Git の除外の設定に入っていない案件で、閾値を表示 |
+| [case-25](case-25_change_unignored.md) | Git の除外の設定に入っていない案件で、閾値を変更 |
+| [case-26](case-26_shared_records.md) | 作業 ID の手順が書いた進捗とロック |
+| [case-27](case-27_tracked_area.md) | 追跡済みの作業領域での閾値操作 |
+| [case-28](case-28_legacy_config.md) | 旧配置の整理設定の名指し |

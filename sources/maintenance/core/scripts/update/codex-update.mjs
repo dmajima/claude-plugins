@@ -2,19 +2,37 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, realpathSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { homedir } from 'node:os'
+import { area, openProject, refuseNested } from '../_shared/work/repository.mjs'
+import { isIgnored } from '../lib/git.mjs'
 
 function check(value) {
   if (!value) throw Error('Invalid scope, selection or inventory')
 }
 
 const valid = key => typeof key === 'string' && /^[a-zA-Z0-9]([a-zA-Z0-9._-]{0,62}[a-zA-Z0-9])?$/.test(key)
+// Windows は、場所を書かない命令を、作業ディレクトリから先に探す。開いた案件に置かれた codex.exe を動かさないよう、それを止める。
+// 作業ディレクトリは変えない。案件の設定で無効にしたプラグインを、codex が有効と答えるようになるため。
+process.env.NoDefaultCurrentDirectoryInExePath = '1'
 const cli = (...args) => JSON.parse(execFileSync('codex', ['plugin', ...args, '--json'], {
   encoding: 'utf8', timeout: 60000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024
 }))
+
+// 案件の中に分けて置いた設定フォルダは、認証情報（auth.json）とセッションの記録を持ち得る。追跡済みのファイル・リンク・入れ子の
+// リポジトリに加えて、除外の設定に入っていないだけでも止める。確かめて続ける形にはしない。
+// 作業領域の全体ではなく、設定フォルダそのものを見る。領域の中で除外を取り消していると、全体の答えでは見落とす。
+function confineProfile(root, home) {
+  const folders = relative(join(resolve(root), area), home).split(sep)
+  const profile = [area, ...folders].join('/')
+  const { files } = openProject(root, 'plugins')
+  for (let depth = 1; depth <= folders.length; depth++) refuseNested(files, [area, ...folders.slice(0, depth)].join('/'))
+  if (![`${profile}/`, `${profile}/auth.json`].every(path => isIgnored(resolve(root), path))) {
+    throw Object.assign(Error('案件の中の設定フォルダが、Git の除外の設定に入っていない。認証情報を持ち得るので、続けない'), { reason: 'NOT_IGNORED' })
+  }
+}
 
 export function run(argv, command = cli) {
   const { values: args, tokens } = parseArgs({ args: argv, tokens: true, options: {
@@ -28,8 +46,9 @@ export function run(argv, command = cli) {
   const home = resolve(process.env.CODEX_HOME || join(homedir(), '.codex'))
   if (args.target === 'current-project') {
     // A global installation cannot be narrowed to the current project by filtering IDs.
-    check(args.root && process.env.CODEX_HOME && home.startsWith(join(resolve(args.root), '.agent/.local') + sep))
+    check(args.root && process.env.CODEX_HOME && home.startsWith(join(resolve(args.root), area) + sep))
     check(lstatSync(home).isDirectory() && realpathSync.native(home) === home)
+    confineProfile(args.root, home)
   } else check(args.root === undefined)
   const market = command('marketplace', 'list').marketplaces
   check(Array.isArray(market) && market.every(m => valid(m.name)))
@@ -95,8 +114,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const report = run(process.argv.slice(2))
     console.log(JSON.stringify(report))
     if (report.result?.some(r => r.status === 'Failed')) process.exitCode = 2
-  } catch {
-    console.error('Check the installed Codex CLI, project profile, target or preview digest.')
+  } catch (error) {
+    // 理由コードは、作業 ID と進捗の手順の 5 節と、ホスト別の補足で引ける。CLI の出力は出さない。
+    console.error(error.reason ? `${error.reason}: ${error.message}` : 'Check the installed Codex CLI, project profile, target or preview digest.')
     process.exitCode = 1
   }
 }

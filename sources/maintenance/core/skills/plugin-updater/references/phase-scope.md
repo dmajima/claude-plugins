@@ -38,21 +38,24 @@ A-3-1 から A-3-3 は Phase A の設定収集前に実行する。A-3-4 と A-3
 
 ### A-3-1. installed_plugins.json の Read
 
-`<config>` は [Phase A](phase-preflight.md) で確定した CLI の設定起点。明示された `CLAUDE_CONFIG_DIR` が優先される。導入記録がそこになくても他の起点を探さない。
+`<config>` は [Phase A](phase-preflight.md) で確定した CLI の設定起点。導入記録がそこになくても他の起点を探さない。
 
 | 項目 | 値 |
 |------|-----|
 | 読み取りパス | `<config>/plugins/installed_plugins.json` |
-| 読み取り方式 | **ファイルの全文読み込み可**（機械生成ファイルで `mcpServers` / `apiKeyHelper` 等の機密キーを構造的に含まないため。**前提**: ADR-PU-009 Trade-offs に列挙された現行スキーマフィールド `scope` / `projectPath` / `installPath` / `version` / `installedAt` / `lastUpdated` / `gitCommitSha` のみが含まれること。スキーマ変更時は ADR-PU-009 Future Direction を参照） |
-| **ファイルサイズ上限** | **4000 行 または 1 MB のいずれか先に到達した時点でフェイルクローズ** とする（DoS 抑止 / CWE-400）。超過時はサイズ超過を報告し、対象を確定できないため更新を見送る。読み取り時に 4000 行の上限（Read なら `limit: 4000`）を指定し、戻り値が打ち切られた場合は超過とみなす |
+| 読み取り方式 | **ファイルの全文読み込み可**（機械生成ファイルで `mcpServers` / `apiKeyHelper` 等の機密キーを構造的に含まないため。**前提**: ADR-PU-009 Trade-offs に列挙された現行スキーマフィールド `scope` / `projectPath` / `installPath` / `version` / `installedAt` / `lastUpdated` / `gitCommitSha` / `entryDeclarations` のみが含まれること。スキーマ変更時は ADR-PU-009 Future Direction を参照） |
+| **ファイルサイズ上限** | **4000 行 または 1 MB のいずれか先に到達した時点でフェイルクローズ** とする（DoS 抑止 / CWE-400）。超過時はサイズ超過を報告し、対象を確定できないため更新を見送る。読み取り時に 4000 行の上限を指定し、戻り値が打ち切られた場合は超過とみなす |
 | ファイル不在時 | スコープを確定できないため更新を見送り、導入記録の再確認を案内する |
 
 > **ホワイトリストピックアップ（必須・CWE-20 対策）**: Read 直後、各 `<plugin>@<mp>` 配列要素から
 > **`scope` と `projectPath` の 2 フィールドのみ** を抽出した派生オブジェクトを構築し、以降の処理は
 > 派生オブジェクトに対してのみ行う。`installPath` / `installedAt` / `lastUpdated` / `gitCommitSha` /
-> `version` および攻撃者が注入する可能性のある未定義フィールド（`description` / `notes` 等の任意長
+> `version` / `entryDeclarations` および攻撃者が注入する可能性のある未定義フィールド（`description` / `notes` 等の任意長
 > 値）はメインコンテキストに保持しない。これにより、将来 Claude Code がスキーマ拡張した際に新規
 > フィールドが意図せずコンテキスト混入する経路を構造的に遮断する。
+>
+> `entryDeclarations.relativeSource` は、カタログの中のプラグインの置き場（`./plugins/<名前>`、
+> `./distributions/claude-code/<名前>` など）。配布の形が変わると値も変わるので、対象の判定に使わない。
 
 ### A-3-2. スキーマバージョン検証
 
@@ -156,8 +159,8 @@ for plugin_at_mp, entries in installed_plugins["plugins"].items:
 ```
 
 > **`target=all` でのディレクトリ存在確認**: `projectPath` のディレクトリが実在するかどうかは
-> XR-1 パス検証（A-3-3-pre）通過後に確認する。実在判定は Read ツールまたは
-> `test -d <path>`（Bash）/ `Test-Path <path>`（PowerShell）で行う。
+> XR-1 パス検証（A-3-3-pre）通過後に確認する。実在判定は
+> `test -d <path>`（Bash）/ `Test-Path <path>`（PowerShell）などで行う。
 > `projectPath` は正規化済みかつ XR-1 パス検証済みであるため、コマンドインジェクションのリスクは排除済み。
 
 ### A-3-5. settings.json の `enabledPlugins` と突合（disabled 除外）

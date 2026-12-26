@@ -2,7 +2,7 @@
 
 ## 目的と範囲
 
-Claude Code と Codex の両方で使う。ホスト別の更新と設定同期、共通の作業整理を案内する。
+どの配布先でも使う。ホスト別の更新と設定同期、共通の作業整理を案内する。
 
 ## 原則
 
@@ -17,6 +17,7 @@ Claude Code と Codex の両方で使う。ホスト別の更新と設定同期�
 | 参照先 | 内容 |
 |---|---|
 | [cleanup-preview.md](cleanup-preview.md) | 進捗の保護と整理候補の確認 |
-| [hosts/](hosts/) | ホスト別の操作対象と制約 |
+| [host.md](host.md) | 動かしているホストの補足。操作対象、コマンドの入口、制約（配布先ごとに内容が違う） |
 | [portable-settings.md](portable-settings.md) | 設定同期の対象、保護、適用、送信 |
-| [scripts/](../scripts/) | 同梱処理とその実行条件 |
+| [scripts/](../scripts/CLAUDE.md) | 同梱処理とその実行条件 |
+| [作業 ID と進捗の手順](../scripts/_shared/work/guide.md) | 作業フォルダ、`progress.md`、Git の除外の設定に入っていないときの確かめ方 |

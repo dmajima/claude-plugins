@@ -96,7 +96,7 @@ exit 0 で通過しているため処理は中断しない）。
 
 ### 設定を読む前の導入先の列挙
 
-対象の CLI と同じ環境で設定の起点 `<config>` を確定する。`CLAUDE_CONFIG_DIR` が明示されていればその絶対パス、未設定の場合だけ `~/.claude` を使う。空・相対パス・不在・リンク・CLI と同じ起点か確認不能の場合は停止する。別のプロフィールへ切り替えない。導入記録と User 設定は同じ起点に固定する。
+対象の CLI と同じ環境で設定の起点 `<config>` を確定する。[ホスト別の補足](../../../references/host.md) の「利用者の設定の場所」に従い、場所を変える環境変数が明示されていればその絶対パス、未設定の場合だけ既定の場所を使う。空・相対パス・不在・リンク・CLI と同じ起点か確認不能の場合は停止する。別のプロフィールへ切り替えない。導入記録と User 設定は同じ起点に固定する。
 
 1. [A-Repo](phase-validation.md) で実行場所を確認する。`current-project` でリポジトリ外の場合はここで停止する。
 2. [A-3-1〜A-3-3 の検査](phase-scope.md) をこの時点で行い、導入記録のサイズ、版、スコープ、案件パスを検証する。記録がない場合や検証できない場合は更新を見送る。
@@ -109,8 +109,8 @@ exit 0 で通過しているため処理は中断しない）。
 |-----|-------|---------|----------------------|
 | マーケットプレイス一覧 | Claude Code CLI | `claude plugin marketplace list` | スキップ |
 | User プラグイン | `<config>/settings.json` の `enabledPlugins` | `enabled-plugins.mjs --user` で登録名を状態別に抽出（A-Sec 手順に従う） | スキップ |
-| Project プラグイン | `<対象案件>/.claude/settings.json` の `enabledPlugins` | 同上 | 実行 |
-| Local プラグイン | `<対象案件>/.claude/settings.local.json` の `enabledPlugins` | 同上 | 実行 |
+| Project プラグイン | `<対象案件>` の `<案件の設定>/settings.json` の `enabledPlugins` | 同上 | 実行 |
+| Local プラグイン | `<対象案件>` の `<案件の設定>/settings.local.json` の `enabledPlugins` | 同上 | 実行 |
 
 > 導入先の列挙だけでは更新対象にならない。最終的な C/D/E への振り分けは A-3 で確定する。
 

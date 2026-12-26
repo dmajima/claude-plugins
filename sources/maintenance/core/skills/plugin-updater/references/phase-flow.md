@@ -13,9 +13,10 @@
 ただし `target=current-project` の場合、Phase B（マーケットプレイス更新）と Phase C（User スコープ更新）
 はスキップされる（ADR-PU-015）。
 
-## Claude Code の実行順
+## 実行順
 
-[現在のホスト](../../../references/host.md) と対象範囲を確認し、次の順に進める。Codex では [Codex の手順](../../../references/host.md) を使う。
+この手順は、[ホスト別の補足](../../../references/host.md) の「更新」が「段階別の更新手順」に従うと書いているホスト（Claude Code）だけで使う。ほかのホストでは、補足に書かれた手順を使う。
+資料の `<config>` は利用者の設定の場所、`<案件の設定>` は案件の中の設定の場所を表す。どちらも、補足の表で決まる。対象範囲を確認し、次の順に進める。
 
 1. [A-0 の事前検証](phase-preflight.md) と [A-Repo の実行場所確認](phase-validation.md)
 2. [A の対象収集](phase-preflight.md) の最初に [導入記録と案件パスの検査](phase-scope.md) を行う。ここでは読み取り先だけを確定する。

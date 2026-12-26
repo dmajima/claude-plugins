@@ -1,13 +1,14 @@
 ---
 name: sync-settings
 description: "Claude Code または Codex の設定ファイルと指定した同期先を比較し、保護項目を除いた差分を提示する。「設定を同期」「同期マップを確認」「設定の差分を見せて」で使う。Use when previewing mapped configuration changes for one host. SKIP when updating plugins (plugin-updater) or moving secrets."
+compatibility: Node.js 24 以上と Git 2.25 以上が要る。同期できるのは、Claude Code と Codex の設定。
 ---
 
 # 設定の同期
 
 ## 責務
 
-利用中のホストに属する指定設定と、指定の Git リポジトリにある同じホストの設定を対応付け、差分を検査し、許可された範囲だけを適用する。
+対象のホストに属する指定設定と、指定の Git リポジトリにある同じホストの設定を対応付け、差分を検査し、許可された範囲だけを適用する。対象のホストは、[ホスト別の補足](../../references/host.md) で決まる。
 
 ## 責務外
 
@@ -15,11 +16,11 @@ description: "Claude Code または Codex の設定ファイルと指定した�
 
 ## トリガー条件
 
-設定の Git 同期、マッピングの照会・変更。Claude Code のコマンド名と、両ホストでスキル名に続けて明示した同名の操作を受け付ける。
+設定の Git 同期、マッピングの照会・変更。スキル名に続けて明示した操作と、同名のコマンドの入口（[ホスト別の補足](../../references/host.md)）を受け付ける。
 
 ## 前提
 
-Node.js 22 以上と Git。設定のアクセス権、利用者が選択したホスト・対象範囲。認証は本人の環境で準備する。
+Node.js 24 以上と Git 2.25 以上。設定のアクセス権、利用者が選択したホスト・対象範囲。認証は本人の環境で準備する。
 
 ## 実行モード判定
 
@@ -27,10 +28,10 @@ Node.js 22 以上と Git。設定のアクセス権、利用者が選択した�
 
 ## 実行フロー
 
-1. [マッピングと差分操作](../../references/portable-settings.md) の引数と対象を照合する。設定の起点は [Claude Code](../../references/host.md) と [Codex](../../references/host.md) のうち対象の説明だけを参照する。
+1. [マッピングと差分操作](../../references/portable-settings.md) の引数と対象を照合する。設定の起点と、対象のホストの値は、[ホスト別の補足](../../references/host.md) にある。
 2. [sync-settings.mjs](../../scripts/sync/sync-settings.mjs) で対象マッピングを確認し、許可された取得先と範囲だけをプレビューする。
 3. 追加・変更・削除予定、保護対象、バックアップと復旧方法を提示する。回答が不明なら停止する。許可後は同じ操作・引数とプレビューのハッシュを使う。
-4. 適用先とバックアップを照合する。送信と PR はそれぞれ別の許可を確認する。[進捗の排他・競合時の手順](../../references/portable-settings.md) に従い、処理結果と次の作業を共有する。
+4. 適用先とバックアップを照合する。送信と PR はそれぞれ別の許可を確認する。[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) に従い、処理結果と次の作業を共有する。
 
 ## 重要な制約
 
@@ -38,4 +39,7 @@ Node.js 22 以上と Git。設定のアクセス権、利用者が選択した�
 
 ## 参照
 
-[差分戦略と初回マージの保護条件](../../references/portable-settings.md) と [プレビューを行う共通スクリプト](../../scripts/sync/sync-settings.mjs)。
+- [差分戦略と初回マージの保護条件](../../references/portable-settings.md)
+- [プレビューを行う共通スクリプト](../../scripts/sync/sync-settings.mjs)
+- [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)
+- [ホスト別の補足](../../references/host.md)

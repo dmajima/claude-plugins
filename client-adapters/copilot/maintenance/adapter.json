@@ -12,7 +12,22 @@
       "CLI"
     ]
   },
-  "runtimes": [],
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "設定の差分と適用（`sync-settings`）、整理の候補と閾値（`cleanup-workspace`）、作業 ID・進捗に使う",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.25",
+      "purpose": "設定の複製の取得と検査（`sync-settings`）、案件のルートと Git の除外の設定の確認（`cleanup-workspace`）、作業 ID・進捗に使う",
+      "check": "git --version"
+    }
+  ],
   "catalog": {
     "file": ".github/plugin/marketplace.json",
     "id": "dmajima-copilot-plugins"

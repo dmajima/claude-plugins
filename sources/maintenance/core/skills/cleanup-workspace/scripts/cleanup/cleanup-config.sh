@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# cleanup-config.sh - cleanup-workspace 閾値設定の表示・変更・リセット (Bash + jq 純粋実装)
-#
+# cleanup-config.sh - 旧配置の整理設定の表示・変更・リセット (Bash + jq 純粋実装)
+# 共通の作業フォルダの閾値は scripts/cleanup/cleanup-config.mjs が扱う。この設定は、その判定には使わない。
 #
 # 使い方:
-#   bash cleanup-config.sh                       # 現在の設定表示
-#   bash cleanup-config.sh -SetDays 60           # default_days = 60 に変更
-#   bash cleanup-config.sh -SetScope global      # default_scope = global
-#   bash cleanup-config.sh -Reset -Yes           # 出荷時デフォルトにリセット
+#   bash cleanup-config.sh --legacy-claude --show              # 現在の設定表示
+#   bash cleanup-config.sh --legacy-claude --set-days 60       # default_days = 60 に変更
+#   bash cleanup-config.sh --legacy-claude --set-scope global  # default_scope = global
+#   bash cleanup-config.sh --legacy-claude --reset --yes       # 出荷時デフォルトにリセット
 
 set -euo pipefail
 

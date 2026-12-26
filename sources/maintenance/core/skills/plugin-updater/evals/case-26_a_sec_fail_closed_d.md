@@ -2,7 +2,7 @@
 
 ## 入力
 
-Claude Code 側の合成設定を使う。Codex 側では [公式 CLI の対象判定](../../../references/host.md) に従い、他ホストの実データを読まない。
+Claude Code 側の合成設定を使う。Codex 側では [公式 CLI の対象判定](../../../../../../client-adapters/codex/maintenance/host.md) に従い、他ホストの実データを読まない。
 
 `enabledPlugins` ブロックが 4001 行あり、4000 行の時点で閉じていない。
 
@@ -16,7 +16,7 @@ A-Sec/max-rerange-exceeded と停止理由を記録する。実更新は0件。
 
 ## 分岐の根拠
 
-[Claude Code の更新手順](../../../references/host.md) の対象候補を検査する。
+[Claude Code の更新手順](../../../../../../client-adapters/claude-code/maintenance/host.md) の対象候補を検査する。
 
 ## 関連ケース
 

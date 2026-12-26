@@ -1,13 +1,13 @@
 // Host-native settings <-> explicitly selected staging checkout.
 // Git transport, commit, push and PR are separate user-approved steps.
 import { createHash, randomUUID } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync,
   unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
+import { git as gitAt } from '../lib/git.mjs'
 
 const fail = () => { throw Error('Invalid path, arguments, mapping or snapshot') }
 const check = condition => { if (!condition) fail() }
@@ -109,13 +109,11 @@ function merge(a, b) {
 }
 
 function validateCheckout(path, mapping) {
-  const git = (...args) => execFileSync('git', ['-C', path, ...args], {
-    timeout: 10000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']
-  }).trim()
+  const git = (...args) => gitAt(path, ...args)
   check(stat(safe(path, '.git'))?.isDirectory() && realpathSync.native(git('rev-parse', '--show-toplevel')) === path)
   check(git('remote', 'get-url', 'origin') === mapping.repo && git('remote', 'get-url', '--push', 'origin') === mapping.repo)
   check(git('rev-parse', 'HEAD') === git('rev-parse', 'refs/remotes/origin/' + mapping.branch))
-  check(!git('-c', 'core.fsmonitor=false', 'status', '--porcelain', '--ignored'))
+  check(!git('status', '--porcelain', '--ignored'))
 }
 
 export function sync(argv, verify = validateCheckout) {
