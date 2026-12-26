@@ -1,0 +1,37 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "session-usage",
+  "version": "4.0.0",
+  "description": "セッション別の使用量分析と匿名 CSV 集計",
+  "author": {
+    "name": "dmajima"
+  },
+  "homepage": "https://github.com/dmajima/claude-plugins",
+  "repository": "https://github.com/dmajima/claude-plugins",
+  "license": "MIT",
+  "keywords": [
+    "session",
+    "usage",
+    "tokens",
+    "diagnostics",
+    "tui",
+    "clipboard",
+    "interactive",
+    "doctor-like"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Session Usage",
+        "shortDescription": "セッション別の使用量分析と匿名 CSV 集計",
+        "longDescription": "セッション別の使用量分析と匿名 CSV 集計",
+        "developerName": "dmajima",
+        "category": "Productivity",
+        "websiteUrl": "https://github.com/dmajima/claude-plugins",
+        "defaultPrompt": [
+          "指定したタスクにある匿名の使用量 CSV を集計してください。"
+        ]
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 ---
 name: local-usage
 description: 指定したタスク内の匿名数値 CSV からトークン数を集計する。「匿名の使用量を集計」「キャッシュ内訳を確認」「使用量 CSV の合計を表示」で使う。Use when summarizing token counts from an explicit local table. SKIP when inspecting a session (usage-report) or estimating costs.
+compatibility: Node.js 24 以上が要る。
 ---
 
 # 匿名トークン数の集計
@@ -19,7 +20,7 @@ description: 指定したタスク内の匿名数値 CSV からトークン数�
 
 ## 前提
 
-Node.js 22 以上。対象ルート、既存の作業 ID、`inputs/` 直下の CSV ファイル名を明示する。
+Node.js 24 以上。対象ルート、既存の作業 ID、`inputs/` 直下の CSV ファイル名を明示する。
 
 ## 実行モード判定
 

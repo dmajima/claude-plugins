@@ -1,6 +1,7 @@
 ---
 name: usage-report
 description: "現在または指定 ID のセッション使用量をホスト別に集計し、数値と欠測の理由を利用者に表示する。「セッションの使用量」「トークン数を再集計」「今回の使用量をコピー」で使う。Use when reporting usage for an explicitly selected session. SKIP when aggregating anonymous figures (local-usage)."
+compatibility: Node.js 24 以上が要る。集計できるのは、Claude Code と Codex のセッションの記録。
 ---
 
 # セッションの使用量
@@ -19,7 +20,7 @@ description: "現在または指定 ID のセッション使用量をホスト�
 
 ## 前提
 
-Node.js 22 以上、現在のホストと本人が対象としたセッション。ログの内容を直接チャットに読み込まない。
+Node.js 24 以上、本人が対象としたセッション。現在のセッションの選び方と、選択肢の出し方は [ホスト別の補足](../../references/host.md) にある。ログの内容を直接チャットに読み込まない。
 
 ## 実行モード判定
 
@@ -28,16 +29,15 @@ Node.js 22 以上、現在のホストと本人が対象としたセッション
 ## 実行フロー
 
 1. [集計手順](references/procedures.md) でホスト、UUID と引数を検査する。ID が不明なら確認し、別の履歴に切り替えない。
-2. このスキルから [usage-report.mjs](../../scripts/usage-report.mjs) を解決し、`node "<script>" --host codex` または `node "<script>" --host claude` を実行する。指定 ID は `--session-id <UUID>` で渡す。
+2. このスキルから [usage-report.mjs](../../scripts/usage-report.mjs) を解決し、`node "<script>" --host <記録のホスト>` を実行する。記録のホストは `claude` か `codex` で、現在のホストの値は補足にある。指定 ID は `--session-id <UUID>` で渡す。
 3. 集計結果をそのままコードブロックまたはプレビューで表示し、「クリップボードへコピー」「再集計」「終了」をホストの選択 UI または会話で提示する。非対話なら表示で終了する。
 4. コピー指定時のみ同じ対象で `--copy`、再集計では表示コマンドを再実行し、再度選択を受け付ける。終了または失敗で停止する。
 
 ## 重要な制約
 
-共有する場合は同じ作業 ID の `inputs/` に匿名数値表だけを保存し、`progress.md` に相対リンクと次の工程を記録する。許可、履歴、セッション名、UUID は渡さない。
-
-既存の進捗を更新する主担当は同じ作業フォルダに `progress.md.lock` ディレクトリを排他的に作り、読取時の SHA-256 と再照合する。一致時だけ対象ブランチと基準コミットの行を重複させず一時ファイルから原子的に置換する。競合時は別名の下書きだけを残して停止し、自分の排他だけを解放する。
+共有する場合は、同じ作業 ID の `inputs/` に匿名数値表だけを保存し、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で、相対リンクと次の工程を `progress.md` に記録する。許可、履歴、セッション名、UUID は渡さない。
 
 ## 参照
 
-[集計項目と欠測の扱い](references/procedures.md)
+- [集計項目と欠測の扱い](references/procedures.md)
+- [ホスト別の補足](../../references/host.md)

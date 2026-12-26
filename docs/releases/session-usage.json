@@ -15,6 +15,18 @@
         "digest": "af5d6485d2f113534b81cd5e993af84aa0407edbceed1ee86fa22f9a66ec9ea2",
         "files": 35
       }
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T16:22:26Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版を新しく公開する",
+      "items": [
+        "copilot/skill:local-usage",
+        "copilot/skill:usage-report",
+        "portable/skill:local-usage",
+        "portable/skill:usage-report"
+      ]
     }
   ]
 }

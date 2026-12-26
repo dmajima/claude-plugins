@@ -13,7 +13,22 @@
       "desktop（手動導入）"
     ]
   },
-  "runtimes": [],
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "使用量の集計と、作業 ID・進捗に使う",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.25",
+      "purpose": "集計の結果を作業フォルダで引き渡すときだけ使う",
+      "check": "git --version"
+    }
+  ],
   "catalog": {
     "file": ".agents/plugins/marketplace.json",
     "id": "dmajima-codex-plugins"

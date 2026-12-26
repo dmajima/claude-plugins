@@ -14,8 +14,9 @@
 | [case-06](case-06_copy_explicit.md) | 利用者によるコピーの明示選択 |
 | [case-07](case-07_recalculate.md) | 同一セッションの再集計 |
 | [case-08](case-08_decreasing_counter.md) | 減少する累計値 |
-| [case-09_title_opt_in.md](case-09_title_opt_in.md) | タイトルの明示選択 |
+| [case-09](case-09_title_opt_in.md) | タイトルの明示選択 |
+| [case-10](case-10_other_host.md) | 記録の無いホストで、今のセッションを頼まれる |
 
 ## ローカルの自動検証
 
-リポジトリのルートを `--scope-root` にして `run_evals.py` を使う。対象は [case-04 不正なセッション識別子](case-04_malformed_id.md)。Node.js 22 以上で、指定された検証コマンドだけを実行する。外部の連携操作やユーザー設定の変更は行わない。
+リポジトリのルートを `--scope-root` にして `run_evals.py` を使う。対象は [case-04 不正なセッション識別子](case-04_malformed_id.md)。Node.js 24 以上で、指定された検証コマンドだけを実行する。外部の連携操作やユーザー設定の変更は行わない。

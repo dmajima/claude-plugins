@@ -1,73 +1,31 @@
 # session-usage
 
-Claude Code と Codex でセッションのトークン使用量、モデル別内訳、期間を確認できます。
+セッションのトークン使用量を、モデル別の内訳と期間を付けて確認できます。Claude Code と Codex のセッションの記録を集計します。
 
 ## このドキュメントについて
 
-これは人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、各スキルの `SKILL.md` と参照資料に従います。
+これは人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、各スキルの `SKILL.md` と参照資料に従います。
 
 ## 導入手順
 
 <!-- generated:host -->
 
-配布元のリポジトリ直下で利用するホストを選び、Node.js 22 以上を用意します。
+## 使い方
 
-| ホスト | カタログ追加 | インストール |
-|---|---|---|
-| Claude Code | `claude plugin marketplace add .` | `claude plugin install session-usage@dmajima-claude-plugins` |
-| Codex | `codex plugin marketplace add .` | `codex plugin add session-usage@dmajima-codex-plugins` |
+| 頼むこと | 使うスキル |
+|---|---|
+| 「このセッションの使用量を見せて」「<セッション ID> のトークン数を集計して」 | `usage-report` |
+| 「作業フォルダの usage.csv を集計して」 | `local-usage` |
 
-### Claude Code から直接追加
+`usage-report` は、本人が指定したセッションだけを手元で集計します。結果を表示した後、コピー、再集計、終了を選べます。セッションが決まらないときは、対象を尋ねます。
 
-GitHub から導入する場合は Claude Code で次の順に実行します。
+`local-usage` は、識別子を含まない数値の表を合計します。セッションどうしの合算は、期間とセッションが重ならない数値にだけ使えます。表の形は [匿名の数値表](references/local-usage.md) にあります。
 
-```text
-/plugin marketplace add https://github.com/dmajima/claude-plugins
-/plugin install session-usage@dmajima-claude-plugins
-```
+## 知っておくこと
 
-### ローカル複製から追加
-
-`<local-path>` に複製先を指定します。複製済みなら、リポジトリ直下から上表の CLI を使えます。
-
-```bash
-git clone https://github.com/dmajima/claude-plugins <local-path>
-cd <local-path>
-```
-
-Claude Code からローカルパスを指定する場合は次の手順です。
-
-```text
-/plugin marketplace add <local-path>
-/plugin install session-usage@dmajima-claude-plugins
-```
-
-### 自動更新
-
-Claude Code の自動更新を有効にする場合は、`~/.claude/settings.json` の `extraKnownMarketplaces` で対象の `autoUpdate` を `true` にします。以下は GitHub から追加した場合の例です。ローカル複製では既存の登録先を維持してください。
-
-```json
-{
-  "extraKnownMarketplaces": {
-    "dmajima-claude-plugins": { "source": { "source": "github", "repo": "dmajima/claude-plugins" }, "autoUpdate": true }
-  }
-}
-```
-
-### 依存関係
-
-追加のプラグイン依存関係なし。Node.js 22 以上と利用するホストの CLI を用意します。ローカル複製には Git が必要です。
-
-## 利用方法
-
-| 目的 | Claude Code | Codex |
-|---|---|---|
-| 現在または指定セッション | `/session-usage:usage-report [UUID]` | `$session-usage:usage-report [UUID]` |
-| 作業 ID と匿名 CSV を指定 | `/session-usage:local-usage` | `$session-usage:local-usage` |
-
-[履歴の集計](skills/usage-report/references/procedures.md) は本人が指定したセッションだけをローカルで処理します。既定では整形結果を表示し、コピー、再集計、終了を選べます。セッション ID が判別できないときは対象を確認します。会話の内容や他の履歴を表示しません。
-
-[匿名 CSV の集計](references/local-usage.md) は両ホストで同じファイルを使います。明示的に引き渡すときは `usage-report.mjs --host <claude|codex> --csv` で得た匿名の数値だけを同じ作業 ID の `inputs/` に置きます。ホスト間で履歴や承認は共有しません。合算できるのは期間・セッションの重複がない数値です。
+- 読むのは、指定したセッションの記録だけです。会話の内容、道具の入力、ほかのセッションは表示しません。外部への送信もしません。
+- 請求額や残りの枠は推定しません。
+- 結果を別の担当やホストへ渡すときは、匿名の数値だけを、対象リポジトリの `.agent/.local/work/<作業 ID>/inputs/` に置きます。同じ作業ツリーを別のホストで開くと、`.agent/.local/` の内容は、そのホストのモデルにも読まれます。
 
 ## 動作要件
 

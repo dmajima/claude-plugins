@@ -1,7 +1,7 @@
 ---
 runnable: true
 command: |
-  node plugins/session-usage/scripts/usage-report.mjs --host codex --session-id invalid
+  node sources/session-usage/core/scripts/usage-report.mjs --host codex --session-id invalid
 expect_exit_code: 1
 expect_output_regex:
   - "Cannot report"

@@ -8,7 +8,7 @@
 
 ## 利用方法
 
-[導入方法](../../README.md) と [入力例](../../references/local-usage.md) を確認してください。Node.js 22 以上を使用します。
+[導入方法](../../README.md) と [入力例](../../references/local-usage.md) を確認してください。Node.js 24 以上を使用します。
 
 Codex は `$session-usage:local-usage`、Claude Code は `/session-usage:local-usage` で、対象プロジェクト、作業 ID、匿名数値表のファイル名を指定します。既に用意した表の集計だけを行い、結果を画面に表示します。
 
