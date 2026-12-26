@@ -11,7 +11,6 @@ import json
 import os
 import re
 import socket
-import subprocess
 import sys
 import time
 from collections import deque
@@ -104,35 +103,25 @@ def resolve_session_id(stdin_payload: dict[str, Any]) -> str:
     return hashlib.sha256(seed.encode("utf-8", errors="replace")).hexdigest()
 
 
-def _ensure_ignored(base: Path, sid: str) -> None:
-    """Keep session history out of Git. An unverifiable boundary disables persistence."""
+def _ensure_ignored(base: Path) -> None:
+    """Place our own ``.gitignore``. Tracked or redirected storage disables persistence.
+
+    A ``.gitignore`` that is already there is left alone, and the history is kept
+    even when it does not cover the directory.
+    """
     if config_io.is_reparse_point(base):
         raise OSError("Refusing a redirected history directory")
     marker = base / ".gitignore"
     if config_io.is_reparse_point(marker):
         raise OSError("Invalid history ignore marker")
     base.mkdir(parents=True, exist_ok=True)
-    root = next((d for d in (base, *base.parents) if (d / ".git").exists()), None)
-    if root is not None:
-        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
-        def git(*args: str) -> subprocess.CompletedProcess:
-            try:
-                return subprocess.run(["git", "-c", "core.fsmonitor=false", *args], cwd=base,
-                                      env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                      stderr=subprocess.DEVNULL, timeout=3, check=False)
-            except subprocess.SubprocessError as error:
-                raise OSError("Cannot verify history directory") from error
-
-        tracked = git("ls-files", "-z", "--", ".")
+    if any((d / ".git").exists() for d in (base, *base.parents)):
+        tracked = config_io.git(base, "ls-files", "-z", "--", ".")
         if tracked.returncode or tracked.stdout:
             raise OSError("Tracked or unreadable history directory")
     if not marker.exists() or marker.stat().st_size == 0:
         with config_io.open_write(marker) as fh:
             fh.write("# skill-router local data; never commit.\n*\n")
-    if root is not None:
-        targets = ("sessions/", f"sessions/{sid}/context.jsonl", f"sessions/{sid}/route_decisions.jsonl")
-        if any(git("check-ignore", "-q", "--no-index", "--", path).returncode for path in targets):
-            raise OSError("Session history is not ignored")
 
 
 def session_dir(base: Path, session_id: str) -> Path:
@@ -143,7 +132,7 @@ def session_dir(base: Path, session_id: str) -> Path:
     history somewhere the user did not choose (a tracked directory, another
     project, ...).  The link is replaced rather than followed.
     """
-    _ensure_ignored(base, session_id)
+    _ensure_ignored(base)
     root = base / "sessions"
     if root.is_symlink():
         try:

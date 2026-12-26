@@ -35,11 +35,12 @@
 | `index-<scope>.json` 破損 / 不正 JSON | サイレントに空インデックスへフォールバック、`additionalContext` 出力なし |
 | inverted 不正 | 同上、ユーザ応答は通常通り進行 |
 | 致命的例外 | `<base>/error.log` に `=== <iso8601> route ===` ヘッダ + 例外の型名、ユーザ応答は通常通り進行 |
+| 標準エラー出力 | 理由コードだけ（例: `[recommend] not checked: NO_RECOMMENDATION`）。入力の本文・パス・例外の内容は出さない |
 | 副作用 | フックがブロックしない（プロンプト送信が成功する） |
 
 ## 分岐の根拠
 
-`scripts/routing/route.py` と `build_index.py` の `main` の `try/except` フェイルオープン構造、および `scripts/hooks/route_prompt.sh` の「Bash 側で JSON パースしない」原則。ルーティング処理は補助機能でありユーザの本来作業をブロックしてはならないため、すべての例外パスで exit 0 を貫く。
+`scripts/routing/route.py` と `build_index.py` の `main` の `try/except` フェイルオープン構造、および `scripts/hooks/recommend.mjs` が、Python の失敗と形の違う出力を捨てて終了コード 0 で通す処理。ルーティング処理は補助機能でありユーザの本来作業をブロックしてはならないため、すべての例外パスで exit 0 を貫く。
 
 ## 関連ケース
 

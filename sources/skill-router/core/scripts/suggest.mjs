@@ -81,6 +81,27 @@ function metadata(header) {
   return [positive, ...triggers].join(' ').normalize('NFKC').toLowerCase()
 }
 
+const standard = 'https://agent-plugins.org/schemas/'
+function manifest(root, file) {
+  try { return JSON.parse(read(root, file)) } catch (err) {
+    if (err.code === 'ENOENT') return null
+    throw err
+  }
+}
+
+// The value that selects the published skills. A package in the standard layout (Agent Plugins v1.0.0, a plugin.json
+// at the root) always publishes skills/, and its manifest does not say so. The earlier Codex layout names the
+// selection. A package with both is limited to what the earlier manifest selects, whichever of the two the host reads.
+function selected(root, base, id, codex) {
+  const native = manifest(root, base + (codex ? '/.codex-plugin' : '/.claude-plugin') + '/plugin.json')
+  let common = codex ? manifest(root, base + '/plugin.json') : null
+  // Another tool may keep its own plugin.json at the root. Only one that declares the standard is a manifest.
+  if (!String(common?.$schema).startsWith(standard)) common = null
+  requireThat((native || common) && [native, common].every(meta => !meta || meta.name === id))
+  requireThat(!common || common.$schema === standard + '1.0.0/plugin.schema.json')
+  return !native || (!codex && native.skills === undefined) ? './skills/' : native.skills
+}
+
 function *skills(root, codex) {
   const catalog = codex ? '.agents/plugins/marketplace.json' : '.claude-plugin/marketplace.json'
   const { plugins } = JSON.parse(read(root, catalog))
@@ -88,15 +109,13 @@ function *skills(root, codex) {
   requireThat(Array.isArray(plugins))
   for (const entry of plugins) {
     const id = name(entry.name)
-    const base = 'plugins/' + id
     requireThat(!seen.has(id))
     seen.add(id)
-    requireThat(codex ? entry.source.source === 'local' && entry.source.path === './' + base
-      : entry.source === './' + base)
-    const manifest = codex ? '.codex-plugin/plugin.json' : '.claude-plugin/plugin.json'
-    const meta = JSON.parse(read(root, base + '/' + manifest))
-    requireThat(meta.name === id)
-    const selection = !codex && meta.skills === undefined ? './skills/' : meta.skills
+    // A catalogue can list both places while its plugins move from one to the other.
+    const source = codex ? entry.source.source === 'local' && entry.source.path : entry.source
+    const base = ['plugins/' + id, 'distributions/' + (codex ? 'codex' : 'claude-code') + '/' + id].find(place => source === './' + place)
+    requireThat(base)
+    const selection = selected(root, base, id, codex)
     const single = /^\.\/skills\/([a-z0-9-]+)\/?$/.exec(selection)
     requireThat(typeof selection === 'string' && (single || /^\.\/skills\/?$/.test(selection)))
     const items = single ? [name(single[1])] : read(root, base + '/skills', true)

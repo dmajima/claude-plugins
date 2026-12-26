@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -31,6 +32,24 @@ def snapshot_path(base: Path) -> Path:
     return base / f"index-{digest}.json"
 
 
+def _read(path: Path, limit: int) -> bytes:
+    """Read up to ``limit`` bytes, waiting briefly for a snapshot being replaced.
+
+    Windows refuses to open a file in the middle of ``os.replace``. Taking that
+    for a missing index would drop a recommendation while another session starts.
+    """
+    tries = 10 if os.name == "nt" else 1
+    while True:
+        try:
+            with path.open("rb") as fh:
+                return fh.read(limit)
+        except PermissionError:
+            tries -= 1
+            if not tries:
+                raise
+            time.sleep(0.01)
+
+
 def load_index(base: Path) -> dict[str, Any]:
     """Read a single bounded file. Never pair a legacy index with a second file."""
     path = snapshot_path(base)
@@ -43,8 +62,7 @@ def load_index(base: Path) -> dict[str, Any]:
         if config_io.is_reparse_point(path) or not path.is_file():
             return {}
         limit = MAX_INDEX_BYTES if legacy else 2 * MAX_INDEX_BYTES
-        with path.open("rb") as fh:
-            raw = fh.read(limit + 1)
+        raw = _read(path, limit + 1)
         if len(raw) > limit:
             return {}
         index = json.loads(raw.decode("utf-8"))

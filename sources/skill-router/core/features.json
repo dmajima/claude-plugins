@@ -1,0 +1,48 @@
+{
+  "formatVersion": 1,
+  "features": {
+    "build-index": {
+      "kind": "lifecycle",
+      "summary": "セッションの開始時に、有効なスキルの索引を作り直す。初回は、推薦に使う Python の環境を用意する",
+      "module": "scripts/hooks/build-index.mjs",
+      "requires": [
+        "scripts/hooks/result.mjs",
+        "scripts/lib/places.mjs",
+        "scripts/lib/python.mjs",
+        "scripts/routing/build_index.py",
+        "scripts/routing/codex_registry.py",
+        "scripts/routing/config_io.py",
+        "scripts/routing/embedding_client.py",
+        "scripts/routing/embedding_enrich.py",
+        "scripts/routing/index_store.py",
+        "scripts/routing/installed.py",
+        "scripts/routing/parse_evals.py",
+        "scripts/routing/session_state.py",
+        "scripts/routing/text_tokens.py",
+        "scripts/routing/venv_lifecycle.py",
+        "scripts/setup/requirements.txt"
+      ]
+    },
+    "recommend": {
+      "kind": "context",
+      "summary": "利用者の入力に合うスキルがあれば、その名前と起動の書き方をモデルに知らせる",
+      "module": "scripts/hooks/recommend.mjs",
+      "requires": [
+        "scripts/hooks/result.mjs",
+        "scripts/lib/places.mjs",
+        "scripts/lib/python.mjs",
+        "scripts/routing/codex_registry.py",
+        "scripts/routing/config_io.py",
+        "scripts/routing/embedding_client.py",
+        "scripts/routing/embedding_enrich.py",
+        "scripts/routing/embedding_route.py",
+        "scripts/routing/index_store.py",
+        "scripts/routing/installed.py",
+        "scripts/routing/route.py",
+        "scripts/routing/session_state.py",
+        "scripts/routing/text_tokens.py",
+        "scripts/routing/venv_lifecycle.py"
+      ]
+    }
+  }
+}

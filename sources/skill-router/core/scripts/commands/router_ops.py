@@ -98,7 +98,9 @@ if __name__ == "__main__":
         action, toggle, *args = sys.argv[1:]
         base = config_io.resolve_base_dir()
         inspect = {"router-status": status, "router-embedding-cache": cache}[action]
+        ignored, line = config_io.storage_ignored(base)
         print(json.dumps({"base": str(base), "venv_base": str(config_io.resolve_venv_base()),
+                          "ignored": ignored, **({"ignore_line": line} if ignored is False else {}),
                           "toggle": toggle, **inspect(base, args)}, ensure_ascii=False))
     except (ValueError, KeyError, TypeError, AttributeError, OSError):
         sys.exit("Check this host's router arguments and paths. For cleanup, preview current targets again.")

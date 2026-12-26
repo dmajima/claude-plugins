@@ -24,7 +24,7 @@
 | 2 | `<base>/index.log` の末尾 10 行を Read し直近の `scan_duration_ms` を取得 |
 | 3 | `<base>/index-<scope>.json` の `stats` を Read し `total_skills_indexed` / `skills_with_evals` を取得 |
 | 4 | 同じファイル内の `inverted` の `stats.total_keywords` を Read し逆引き索引サイズを確認 |
-| 5 | `index-<scope>.json` の `stats.scan_duration_ms` を `adapters/claude-code.json` の `SessionStart.timeout`（360 秒）と比較する。予算に対する実測値はここでしか得られないため、体感の遅さではなくこの値で判定する |
+| 5 | `index-<scope>.json` の `stats.scan_duration_ms` を フックの登録（`hooks/hooks.json`）の `SessionStart` の `timeout`（360 秒）と比較する。予算に対する実測値はここでしか得られないため、体感の遅さではなくこの値で判定する |
 | 6 | `embedding.enabled=true` の場合、`stats.embedding.build_duration_ms` を確認しベクトル化コストを別軸として測定 |
 | 7 | `<venv-base>/.venv-last-used` と `<venv-base>/.venv/pyvenv.cfg` の mtime、`<venv-base>/venv-construct.log` を確認し、当該セッションで venv 構築が走ったかを判定 |
 | 8 | ボトルネックを切り分けて改善案を提示 |

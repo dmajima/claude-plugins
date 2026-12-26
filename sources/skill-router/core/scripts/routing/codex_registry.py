@@ -1,4 +1,13 @@
-"""Read Codex's native local plugin configuration without starting another host."""
+"""Read Codex's native local plugin configuration without starting another host.
+
+Installed packages come in two layouts, and both have to be read while a
+marketplace moves from one to the other:
+
+- the standard layout (Agent Plugins v1.0.0) keeps ``plugin.json`` at the root.
+  Its skills are always in ``skills/``, and the manifest does not mention them;
+- the earlier layout keeps ``.codex-plugin/plugin.json``, whose ``skills``
+  selects the whole directory or a single skill.
+"""
 from __future__ import annotations
 
 import json
@@ -11,6 +20,9 @@ import config_io
 
 _KEY = re.compile(r"([a-zA-Z0-9][\w.-]{0,99})@([a-zA-Z0-9][\w.-]{0,99})", re.ASCII)
 _SELECTION = re.compile(r"\./skills(?:/([a-zA-Z0-9][\w.-]*))?/?", re.ASCII)
+_STANDARD = "https://agent-plugins.org/schemas/"
+_SUPPORTED = _STANDARD + "1.0.0/plugin.schema.json"  # Codex loads no other version
+_MAX_MANIFEST_BYTES = 1_048_576
 
 
 def _settings() -> dict[str, Any]:
@@ -33,14 +45,44 @@ def _inside(root: Path, path: Path) -> bool:
         return False
 
 
+def _manifest(install: Path, *parts: str) -> dict[str, Any] | None:
+    """A manifest inside the package. ``None`` when absent, an error when unreadable."""
+    path = install.joinpath(*parts)
+    if not path.is_file():
+        return None
+    if not _inside(install, path) or path.stat().st_size > _MAX_MANIFEST_BYTES:
+        raise ValueError("Unexpected manifest")
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(meta, dict):
+        raise ValueError("Unexpected manifest")
+    return meta
+
+
 def selection_for(install: Path, name: str) -> str | None:
-    manifest = install / ".codex-plugin" / "plugin.json"
-    if not _inside(install, manifest) or not manifest.is_file():
+    """The skill directory a package exposes, or ``None`` when that is not certain.
+
+    A package with both layouts is limited to what the earlier manifest selects,
+    so the answer holds whichever of the two the host reads. An unreadable or
+    mismatched manifest rejects the package: a missing suggestion costs less than
+    naming a skill the host does not offer.
+    """
+    try:
+        standard = _manifest(install, "plugin.json")
+        earlier = _manifest(install, ".codex-plugin", "plugin.json")
+    except (OSError, ValueError, RecursionError):
         return None
-    meta = json.loads(manifest.read_text(encoding="utf-8"))
-    if not isinstance(meta, dict) or meta.get("name") != name:
+    # Another tool may keep its own plugin.json at the root. Only one that
+    # declares the standard is a manifest.
+    if standard is not None and not str(standard.get("$schema", "")).startswith(_STANDARD):
+        standard = None
+    if standard is not None and (
+            standard["$schema"] != _SUPPORTED or standard.get("name") != name):
         return None
-    selection = meta.get("skills", "./skills/")
+    if earlier is None:
+        return "skills" if standard is not None else None
+    if earlier.get("name") != name:
+        return None
+    selection = earlier.get("skills", "./skills/")
     if not isinstance(selection, str) or not _SELECTION.fullmatch(selection):
         return None
     return selection[2:].rstrip("/")

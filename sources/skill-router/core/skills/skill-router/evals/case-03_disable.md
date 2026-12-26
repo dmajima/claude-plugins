@@ -35,12 +35,13 @@ skill-router を一時停止して
 
 ## 分岐の根拠
 
-`commands/router-toggle.md` と `scripts/hooks/route_prompt.sh` のトグル参照順位に基づく即時無効化機構。`route_prompt.sh` の base 解決順位と一致しており、Claude Code 再起動なしで反映される。
+`commands/router-toggle.md` と `scripts/lib/places.mjs` の `isDisabled()` に基づく即時無効化機構。操作とフックが同じ関数で判定するので、Claude Code 再起動なしで反映される。
 
 ## 関連ケース
 
 - `case-08_toggle_on` — 再有効化（`/router-toggle on`）分岐
 - `case-02_status` — disabled フラグ存在時の status 表示（OFF 表示確認）
+- `case-28_storage_not_ignored` — 保存先が Git の除外の設定に入っていないとき
 
 ## 備考
 

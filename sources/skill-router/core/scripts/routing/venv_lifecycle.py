@@ -92,8 +92,8 @@ CLI subcommands
                         This is a pure query: it has no side effects.
     prepare             session-reset + cleanup-if-stale + ensure, then print
                         the interpreter.  One process instead of four.
-    is-env-error        Exit 0 iff the given stderr file matches an env-error
-                        signature, else exit 1.
+    is-env-error        Exit 0 iff the given stderr file (``-`` for stdin)
+                        matches an env-error signature, else exit 1.
     session-reset       Clear the per-session rebuild sentinel.
 
 All subcommands accept ``--plugin-root <path>`` to locate the plugin's
@@ -728,7 +728,7 @@ def _pip_install_argv(pip: Path, requirements: Path) -> list[str]:
 
 
 def _requirements_path(plugin_root: Path) -> Path:
-    return plugin_root / "references" / "scripts" / "setup" / "requirements.txt"
+    return plugin_root / "scripts" / "setup" / "requirements.txt"
 
 
 def cmd_ensure(args: argparse.Namespace) -> int:
@@ -854,7 +854,10 @@ def cmd_prepare(args: argparse.Namespace) -> int:
 
 def cmd_is_env_error(args: argparse.Namespace) -> int:
     try:
-        text = Path(args.stderr_file).read_text(encoding="utf-8", errors="replace")
+        if args.stderr_file == "-":
+            text = sys.stdin.buffer.read().decode("utf-8", errors="replace")
+        else:
+            text = Path(args.stderr_file).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return 1
     return 0 if is_environment_error(text) else 1
@@ -878,7 +881,7 @@ def cmd_session_reset(args: argparse.Namespace) -> int:
 
 def _add_common(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--plugin-root", default=".",
-                        help="Plugin root directory (contains references/).")
+                        help="Plugin root directory (contains scripts/).")
     parser.add_argument("--base", default=None,
                         help="Alias for --venv-base, kept for diagnostics. "
                              "Overrides the venv directory, not the data dir.")

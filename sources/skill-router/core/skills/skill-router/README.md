@@ -1,39 +1,27 @@
-# skill-router skill
+# skill-router
 
-skill-router プラグインの **操作・診断ガイド** スキル。Claude Code は `/skill-router:skill-router`、Codex は `$skill-router:skill-router` から同じ操作名と引数を渡せる。ホスト別の索引・トグル・キャッシュを管理し、判定の統計を要約する。
+自動推薦の操作と診断のガイドです。推薦の状態の確認、索引の作り直し、停止と再開、埋め込みキャッシュの管理を行います。対象は、Claude Code と Codex の自動推薦です。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code と Codex は実行時にこの README を参照せず、[操作手順](SKILL.md) に従います。自動推薦はフックと [判定スクリプト](../../scripts/routing/) が担当します。
-
-[導入方法](../../README.md) を確認し、利用するホストでフックの信頼状態を確認します。
+このファイルは **人間向けのリファレンス** です。エージェントは実行時にこの README を参照せず、[操作手順](SKILL.md) に従います。自動推薦そのものは、フックと [判定スクリプト](../../scripts/routing/) が担当します。
 
 ## 使い方
 
-Claude Code では `/skill-router:skill-router router-status`、Codex では `$skill-router:skill-router router-status` で状態を確認します。ホスト間で索引やキャッシュは共有しません。次のように依頼することもできます。
+操作名（`router-status` など）を渡すか、次のように依頼します。呼び出し方は [導入手順](../../README.md#導入手順) を見てください。
 
 - 「skill-router の状態を見たい」「ルータの統計が知りたい」
 - 「インデックスを再構築して」
 - 「skill-router を一時停止」「ルーティングを切って」
 - 「ルータのログを確認したい」「どのスキルが推奨されたか見たい」
 
-## ディレクトリ構成
+ホストごとに索引・トグル・キャッシュを分けて管理します。ホスト間では共有しません。
 
-```text
-skills/skill-router/
-├── SKILL.md            # 両ホストのスキル定義
-├── README.md           # このファイル（人間向け）
-└── evals/              # 動作例と期待結果
-```
+## 知っておくこと
 
-実行ロジックはプラグイン直下の `scripts/routing/` に集約されており、本スキル内には Python ソースを置かない（ADR-024 / ADR-025 準拠）。
+- 履歴とキャッシュを消す前に、対象と照合値を示します。承認された対象だけを消します。
+- 保存先が Git の除外の設定に入っていないときは、足すかどうかを確かめます。断っても続けられます。
 
-## 関連リソース
+## 動作要件
 
-| リソース | パス |
-|---------|------|
-| ルーティング本体 | `../../scripts/routing/route.py` |
-| インデクサ | `../../scripts/routing/build_index.py` |
-| 設定既定値 | `../../references/templates/config.default.json` |
-| コマンド | `../../commands/router-rebuild.md` / `router-status.md` / `router-toggle.md` / `router-embedding-cache.md` |
-| 評価例 | [動作分岐の一覧](evals/README.md) |
+Node.js 24 以上と Python 3.11 以上が要ります。詳しくは [プラグインの動作要件](../../README.md#動作要件) にあります。

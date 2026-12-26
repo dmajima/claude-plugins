@@ -179,8 +179,25 @@ def _project_root(start: Path) -> Path | None:
         cur = cur.parent
 
 
+def _is_link(path: Path) -> bool:
+    """True for a symlink or a Windows junction, False for a mounted volume.
+
+    ``Path.is_symlink()`` does not report junctions, and comparing resolved
+    paths, as :func:`is_reparse_point` does, mistakes an 8.3 short name in the
+    middle of a path for a redirection.
+    """
+    if path.is_symlink():
+        return True
+    try:
+        tag = getattr(path.lstat(), "st_reparse_tag", 0)
+        return (bool(tag) and tag == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0)
+                and not os.readlink(path).startswith("\\\\?\\Volume{"))
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+
+
 def _has_symlink_component(path: Path) -> bool:
-    """True when ``path`` or any existing ancestor is a symlink.
+    """True when ``path`` or any existing ancestor is a symlink or a junction.
 
     ``<base>`` can resolve inside a checked-out repository, and every log /
     index / session file is written through it.  A repository that ships
@@ -190,7 +207,7 @@ def _has_symlink_component(path: Path) -> bool:
     current = path
     for _ in range(64):  # bounded walk; deep nesting is not a real case
         try:
-            if current.is_symlink():
+            if _is_link(current):
                 return True
         except OSError:
             return True
@@ -242,35 +259,70 @@ def _plugin_data() -> Path | None:
     return None
 
 
+def git(directory: Path, *args: str) -> subprocess.CompletedProcess:
+    """Ask Git about ``directory`` without obeying or changing the opened repository.
+
+    The directory goes through ``-C``. The working directory stays where the hook
+    started, because Windows looks for programs there before it reads PATH.
+    """
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    try:
+        return subprocess.run(
+            ["git", "-C", str(directory), "--no-optional-locks",
+             "-c", "core.fsmonitor=false", *args],
+            env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, timeout=3, check=False)
+    except subprocess.SubprocessError as exc:
+        raise OSError("Cannot verify router storage") from exc
+
+
+def _repository(base: Path) -> Path | None:
+    return next((p for p in (base, *base.parents) if (p / ".git").exists()), None)
+
+
 def require_private_storage(base: Path) -> None:
-    """Refuse writes to tracked, non-ignored or redirected project storage."""
+    """Refuse writes to tracked or redirected project storage.
+
+    Storage that Git does not ignore is used as it is. A hook cannot ask, and
+    refusing here left the recommendations off without telling anybody.
+    :func:`storage_ignored` reports the state to the skill, which asks.
+    """
     if any(is_reparse_point(part) for part in (base, *base.parents)):
         raise OSError("Refusing redirected router storage")
-    root = next((p for p in (base, *base.parents) if (p / ".git").exists()), None)
+    root = _repository(base)
     if root is None:
         return
     if root == base:
         raise OSError("Refusing a repository root as router storage")
     scope = base.relative_to(root).as_posix() + "/"
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
-    for args in (("ls-files", "-z", "--", scope),
-                 ("check-ignore", "--no-index", "-q", "--", scope)):
-        try:
-            result = subprocess.run(["git", "-c", "core.fsmonitor=false", *args],
-                                    cwd=root, env=env, stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                    timeout=3, check=False)
-        except subprocess.SubprocessError as exc:
-            raise OSError("Cannot verify router storage") from exc
-        if result.returncode or result.stdout:
-            raise OSError("Router storage must be ignored and untracked")
+    tracked = git(root, "--literal-pathspecs", "ls-files", "-z", "--", scope)
+    if tracked.returncode or tracked.stdout:
+        raise OSError("Router storage must be untracked")
+
+
+def storage_ignored(base: Path) -> tuple[bool | None, str | None]:
+    """Whether Git ignores what is written below ``base``, and the line that would.
+
+    ``(None, None)`` outside a repository or when Git cannot answer. A file
+    is checked rather than the directory: the ``.gitignore`` this plugin places
+    in its own directory covers the files, not the directory itself.
+    """
+    root = _repository(base)
+    if root is None or root == base:
+        return None, None
+    scope = base.relative_to(root).as_posix()
+    code = git(root, "check-ignore", "--no-index", "-q", "--", scope + "/config.json").returncode
+    if code not in (0, 1):
+        return None, None
+    head, local, _ = scope.partition(".local/")
+    return code == 0, f"/{head}{local}" if local else f"/{scope}/"
 
 
 def resolve_base_dir() -> Path:
     """Directory holding the index, config, session history and logs.
 
-    Resolution order documented in design v2 section 4.4, and kept in lock-step
-    with ``resolve_base.sh``'s ``skill_router_base``.
+    Kept in lock-step with ``lib/places.mjs``, which the hooks and the operations
+    use to find the off switch and the interpreter.
 
     The repository tier is skipped when it contains a symlink component, so a
     clone cannot redirect the plugin's writes outside its own tree.

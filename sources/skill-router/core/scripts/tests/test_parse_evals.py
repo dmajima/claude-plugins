@@ -276,14 +276,9 @@ class GoldenSkillRouterEvalsTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        # __file__ lives at <plugin_root>/scripts/tests/.
-        # Walk up four levels to reach <plugin_root>, then descend into
-        # skills/skill-router (the plugin-shipped skill directory).
-        cls.skill_dir = (
-            Path(__file__).resolve().parent.parent.parent.parent
-            / "skills"
-            / "skill-router"
-        )
+        # __file__ lives at <plugin_root>/scripts/tests/. The cases are kept
+        # with the source and are not part of the distributed package.
+        cls.skill_dir = Path(__file__).resolve().parents[2] / "skills" / "skill-router"
 
     def test_evals_directory_present(self) -> None:
         self.assertTrue(

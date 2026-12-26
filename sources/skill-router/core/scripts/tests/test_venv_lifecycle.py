@@ -8,6 +8,7 @@ Run from the repository root::
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import shutil
@@ -26,8 +27,6 @@ _LIB = Path(__file__).resolve().parent.parent / "routing"
 sys.path.insert(0, str(_LIB))
 
 import venv_lifecycle  # noqa: E402
-
-_PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _write_config(base: Path, payload: dict) -> None:
@@ -262,7 +261,7 @@ class CleanupIfStaleTests(unittest.TestCase):
         # 状態（依存あり + 埋め込み有効）を既定にする。opt-out 時の回収は
         # test_optout_removes_venv_regardless_of_ttl で別に検証する。
         self.plugin_root = Path(self._tmp.name) / "plugin"
-        setup_dir = self.plugin_root / "references" / "scripts" / "setup"
+        setup_dir = self.plugin_root / "scripts" / "setup"
         setup_dir.mkdir(parents=True)
         (setup_dir / "requirements.txt").write_text(
             "fastembed>=0.3\n", encoding="utf-8")
@@ -287,7 +286,7 @@ class CleanupIfStaleTests(unittest.TestCase):
 
     def test_no_active_requirements_removes_venv(self) -> None:
         """依存が空になった場合も同様に回収すること。"""
-        (self.plugin_root / "references" / "scripts" / "setup"
+        (self.plugin_root / "scripts" / "setup"
          / "requirements.txt").write_text("# stdlib only\n", encoding="utf-8")
         venv_lifecycle.touch_last_used(self.base)
         self.assertEqual(self._cleanup(), 0)
@@ -451,7 +450,7 @@ class EnsureTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name) / "data"
         self.plugin_root = Path(self._tmp.name) / "plugin"
-        setup_dir = self.plugin_root / "references" / "scripts" / "setup"
+        setup_dir = self.plugin_root / "scripts" / "setup"
         setup_dir.mkdir(parents=True)
         self.req = setup_dir / "requirements.txt"
         self.req.write_text("fastembed>=0.3\n", encoding="utf-8")
@@ -564,7 +563,7 @@ class RebuildBudgetTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name) / "data"
         self.plugin_root = Path(self._tmp.name) / "plugin"
-        setup_dir = self.plugin_root / "references" / "scripts" / "setup"
+        setup_dir = self.plugin_root / "scripts" / "setup"
         setup_dir.mkdir(parents=True)
         (setup_dir / "requirements.txt").write_text(
             "fastembed>=0.3\n", encoding="utf-8")
@@ -631,10 +630,10 @@ class PythonBinTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name) / "data"
         self.plugin_root = Path(self._tmp.name) / "plugin"
-        (self.plugin_root / "references" / "scripts" / "setup").mkdir(parents=True)
+        (self.plugin_root / "scripts" / "setup").mkdir(parents=True)
 
     def _req(self, body: str) -> None:
-        (self.plugin_root / "references" / "scripts" / "setup"
+        (self.plugin_root / "scripts" / "setup"
          / "requirements.txt").write_text(body, encoding="utf-8")
 
     def _run(self, no_construct: bool = False) -> tuple[int, str]:
@@ -654,7 +653,7 @@ class PythonBinTests(unittest.TestCase):
         py.write_text("#!/bin/sh\n", encoding="utf-8")
         (venv_lifecycle.venv_dir(self.base) / "pyvenv.cfg").write_text(
             "home = /usr\n", encoding="utf-8")
-        req = (self.plugin_root / "references" / "scripts" / "setup"
+        req = (self.plugin_root / "scripts" / "setup"
                / "requirements.txt")
         venv_lifecycle.venv_ready_path(self.base).write_text(
             venv_lifecycle._requirements_fingerprint(req), encoding="utf-8")
@@ -851,46 +850,15 @@ class ConstructGuardTests(unittest.TestCase):
         self.assertIn(str(lock), argv)
 
 
-class HookWiringTests(unittest.TestCase):
-    """Guard the hook contracts that the Python side cannot enforce alone."""
+class PrepareTests(unittest.TestCase):
+    """The order the SessionStart hook relies on. How the hook calls it is
+    checked against the generated package, outside this directory.
+    """
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.tmp_venv_base = Path(self._tmp.name)
-        self.hooks_json = _PLUGIN_ROOT / "adapters" / "claude-code.json"
-        self.session_start = (_PLUGIN_ROOT / "references" / "scripts" / "hooks"
-                              / "build_index_on_start.sh")
-        self.prompt = (_PLUGIN_ROOT / "references" / "scripts" / "hooks"
-                       / "route_prompt.sh")
-
-    def test_user_prompt_timeout_is_at_least_30(self) -> None:
-        data = json.loads(self.hooks_json.read_text(encoding="utf-8"))
-        entry = data["hooks"]["UserPromptSubmit"][0]["hooks"][0]
-        self.assertGreaterEqual(entry["timeout"], 30)
-        self.assertEqual(entry["shell"], "bash")
-
-    def test_session_start_timeout_covers_construction(self) -> None:
-        data = json.loads(self.hooks_json.read_text(encoding="utf-8"))
-        entry = data["hooks"]["SessionStart"][0]["hooks"][0]
-        self.assertGreaterEqual(entry["timeout"], 360)
-
-    @staticmethod
-    def _code_only(path: Path) -> str:
-        """コメント行を除いた本文。コメントに書かれた手順説明が
-        順序アサーションに誤ヒットするのを防ぐ。"""
-        return "\n".join(line for line in path.read_text(encoding="utf-8").splitlines()
-                         if not line.lstrip().startswith("#"))
-
-    def test_session_start_uses_the_single_prepare_call(self) -> None:
-        """順序制約を Python 側に閉じ込め、フックは 1 回だけ起動すること。"""
-        code = self._code_only(self.session_start)
-        self.assertIn('"$lifecycle" prepare', code)
-        for individual in ('"$lifecycle" session-reset',
-                           '"$lifecycle" cleanup-if-stale',
-                           '"$lifecycle" ensure'):
-            self.assertNotIn(individual, code,
-                             f"{individual} は prepare に統合済みのはず")
 
     def test_prepare_runs_cleanup_before_ensure(self) -> None:
         """prepare の内部順序: 撤去 → 構築 → インタプリタ解決。"""
@@ -910,33 +878,15 @@ class HookWiringTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(calls, ["reset", "cleanup", "ensure", "python-bin"])
 
-    def test_prompt_hook_does_not_run_cleanup(self) -> None:
-        self.assertNotIn("cleanup-if-stale", self._code_only(self.prompt))
-
-    def test_traps_never_remove_a_parent_directory(self) -> None:
-        """EXIT トラップが自分で作っていないディレクトリを再帰削除しないこと。
-
-        `mktemp` が返すのは `/tmp/tmp.XXXX` のようなファイルであり、その親を
-        `rm -rf` するとシステムの一時領域ごと消える。再帰削除は自前で作成した
-        ディレクトリを保持する変数に限定する。
-        """
-        for path in (self.session_start, self.prompt):
-            for line in self._code_only(path).splitlines():
-                if not line.strip().startswith("trap "):
-                    continue
-                self.assertNotIn("dirname", line,
-                                 f"{path.name}: トラップが親ディレクトリを算出している")
-                if "rm -rf" in line:
-                    self.assertIn("$fallback_dir", line,
-                                  f"{path.name}: 再帰削除の対象が自前作成分に限定されていない")
-
-    def test_prompt_hook_always_exits_zero(self) -> None:
-        body = self.prompt.read_text(encoding="utf-8")
-        code = [line.strip() for line in body.splitlines()
-                if line.strip().startswith("exit ")]
-        self.assertTrue(code)
-        for line in code:
-            self.assertEqual(line, "exit 0")
+    def test_environment_error_is_read_from_a_file_or_stdin(self) -> None:
+        error = b"Traceback (most recent call last):\n  x\nModuleNotFoundError: No module named 'y'\n"
+        for body, expected in ((error, 0), (b"ImportError: mentioned only\n", 1), (b"", 1), (b"\xff\xfe", 1)):
+            path = self.tmp_venv_base / "stderr.txt"
+            path.write_bytes(body)
+            self.assertEqual(venv_lifecycle.main(["is-env-error", "--stderr-file", str(path)]), expected)
+            with mock.patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(body))):
+                self.assertEqual(venv_lifecycle.main(["is-env-error", "--stderr-file", "-"]), expected)
+        self.assertEqual(venv_lifecycle.main(["is-env-error", "--stderr-file", str(self.tmp_venv_base / "missing")]), 1)
 
 
 class LifecycleLogTests(unittest.TestCase):
@@ -981,10 +931,11 @@ class LifecycleLogTests(unittest.TestCase):
         self.assertIn("hello", self._log())
 
     def test_secrets_are_masked(self) -> None:
+        token = "ghp_" + "A" * 26
         venv_lifecycle._record_failure(
-            self.base, ["pip index https://user:ghp_AAAAAAAAAAAAAAAAAAAAAAAAAA@x"])
+            self.base, ["pip index https://user:" + token + "@x"])
         body = (self.base / "venv-construct.log").read_text(encoding="utf-8")
-        self.assertNotIn("ghp_AAAAAAAAAAAAAAAAAAAAAAAAAA", body)
+        self.assertNotIn(token, body)
 
 
 class StateLinkTests(unittest.TestCase):

@@ -1,6 +1,7 @@
 ---
 name: suggest-skill
 description: 指定したリポジトリのカタログから、短い用途語に一致するスキルと根拠を提示する。「使えるスキルを探す」「用途に合う候補を確認」「ローカルの掲載内容を検索」で使う。Use when finding a listed skill by keyword. SKIP when changing automatic routing (skill-router) or installing plugins.
+compatibility: Node.js 24 以上が要る。検索できるのは、Claude Code と Codex のカタログ。
 ---
 
 # ローカルスキルの推薦
@@ -19,7 +20,7 @@ description: 指定したリポジトリのカタログから、短い用途語�
 
 ## 前提
 
-Node.js 22 以上。ローカルのカタログリポジトリ、現在のホスト、秘密を含まない短い用途語を確認する。
+Node.js 24 以上。ローカルのカタログリポジトリ、対象ホスト、秘密を含まない短い用途語を確認する。対象ホストの決め方は [ホスト別の補足](../../references/host.md) にある。
 
 ## 実行モード判定
 
@@ -28,7 +29,7 @@ Node.js 22 以上。ローカルのカタログリポジトリ、現在のホス
 ## 実行フロー
 
 1. [推薦手順](../../references/suggestion.md) を読み、[検索スクリプト](../../scripts/suggest.mjs) を本ファイルの位置から解決する。
-2. カタログのあるルートと現在のホストを指定する。標準入力に短い用途語だけを渡す。
+2. カタログのあるルートと対象ホストを指定する。標準入力に短い用途語だけを渡す。
 3. 上位候補の識別子と、操作名（`byAlias`）、名前（`byName`）、説明と発話例（`byDescription`）に一致した語数を報告する。該当なしと検査失敗を区別する。
 
 ## 重要な制約
@@ -37,4 +38,5 @@ Node.js 22 以上。ローカルのカタログリポジトリ、現在のホス
 
 ## 参照
 
-[検索対象と停止条件](../../references/suggestion.md)
+- [検索対象と停止条件](../../references/suggestion.md)
+- [ホスト別の補足](../../references/host.md)

@@ -40,13 +40,15 @@ class MaskSecretsTests(unittest.TestCase):
         self.assertIsNone(self._masked(None))
 
     def test_openai_sk_token(self) -> None:
-        masked = self._masked("use sk-abcdefghijklmnop1234")
-        self.assertNotIn("sk-abcdefghijklmnop1234", masked)
+        token = "sk-" + "abcdefghijklmnop1234"
+        masked = self._masked("use " + token)
+        self.assertNotIn(token, masked)
         self.assertEqual("use ***", masked)
 
     def test_github_pat(self) -> None:
-        masked = self._masked("ghp_AbcdefghijklmnopqrstuvwxyzABCDEF12 next")
-        self.assertNotIn("ghp_AbcdefghijklmnopqrstuvwxyzABCDEF12", masked)
+        token = "ghp_" + "AbcdefghijklmnopqrstuvwxyzABCDEF12"
+        masked = self._masked(token + " next")
+        self.assertNotIn(token, masked)
         self.assertTrue("***" in masked)
 
     def test_slack_xoxb(self) -> None:
@@ -64,9 +66,10 @@ class MaskSecretsTests(unittest.TestCase):
         self.assertNotIn(key, masked)
 
     def test_gitlab_pat(self) -> None:
-        masked = self._masked("token glpat-AbcdefghijklmnopqrstuvWX!")
+        token = "glpat-" + "AbcdefghijklmnopqrstuvWX"
+        masked = self._masked("token " + token + "!")
         # The "!" is not part of the pattern; the token itself must be masked.
-        self.assertNotIn("glpat-AbcdefghijklmnopqrstuvWX", masked)
+        self.assertNotIn(token, masked)
 
     def test_jwt(self) -> None:
         jwt = "eyJhbGciOi." + "eyJzdWIi.SflKxw"
@@ -78,17 +81,18 @@ class MaskSecretsTests(unittest.TestCase):
         self.assertNotIn("abcdefghijklmnop1234", masked)
 
     def test_basic_header(self) -> None:
-        masked = self._masked("Authorization: Basic QWxhZGRpbjpPcGVuU2VzYW1l")
+        payload = "QWxhZGRpbjpPcGVuU2VzYW1l"
+        masked = self._masked("Authorization: Basic " + payload)
         # The base64 payload is masked; "Basic" (the keyword) may still appear.
-        self.assertNotIn("QWxhZGRpbjpPcGVuU2VzYW1l", masked)
+        self.assertNotIn(payload, masked)
 
     def test_unrelated_prose_passes_through(self) -> None:
         original = "no secrets here, just prose"
         self.assertEqual(self._masked(original), original)
 
     def test_mask_removes_both_boundaries(self) -> None:
-        self.assertEqual(self._masked("sk-abcdefghijklmnop1234"), "***")
-        self.assertEqual(self._masked("Bearer abcdefghijklmnop"), "***")
+        self.assertEqual(self._masked("sk-" + "abcdefghijklmnop1234"), "***")
+        self.assertEqual(self._masked("Bearer " + "abcdefghijklmnop"), "***")
 
 
     def test_decision_masks_indices_without_mutating_ranking(self) -> None:
@@ -239,22 +243,24 @@ class LeafSymlinkGuardTests(unittest.TestCase):
         self.assertEqual(self.outside.read_text(encoding="utf-8"), "keep me")
         self.assertTrue(link.is_symlink())
 
-    def test_history_requires_git_exclusion_and_no_tracked_entries(self) -> None:
-        # A pattern containing a star need not exclude the history directory.
+    def test_history_needs_no_exclusion_but_refuses_tracked_storage(self) -> None:
+        # The history holds hashes and scores only, so storage that Git does
+        # not ignore is a state to report, not a reason to stop. A .gitignore
+        # that is already there stays as it is.
         def git(*args):
             subprocess.run(["git", *args], cwd=self.base, check=True,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         git("init", "-q")
         marker = self.base / ".gitignore"
-        for body in ("*.tmp\n", "*\n!sessions/\n!sessions/**\n", "# *\n"):
+        for sid, body in enumerate(("*.tmp\n", "*\n!sessions/\n!sessions/**\n", "# *\n")):
             marker.write_text(body, encoding="utf-8")
-            session_state.update_context(self.base, "sid", "hello", [], 3)
-            self.assertFalse((self.base / "sessions" / "sid" / "context.jsonl").exists(), repr(body))
+            session_state.update_context(self.base, f"sid{sid}", "hello", [], 3)
+            self.assertTrue((self.base / f"sessions/sid{sid}/context.jsonl").is_file(), repr(body))
             self.assertEqual(marker.read_text(encoding="utf-8"), body)
         marker.write_text("*\n", encoding="utf-8")
         git("add", "-f", ".gitignore")
-        session_state.update_context(self.base, "sid", "hello", [], 3)
-        self.assertFalse((self.base / "sessions" / "sid" / "context.jsonl").exists())
+        session_state.update_context(self.base, "tracked", "hello", [], 3)
+        self.assertFalse((self.base / "sessions/tracked/context.jsonl").exists())
 
     def test_gitignore_is_rewritten_when_it_does_not_ignore(self) -> None:
         """空の .gitignore を同梱されても履歴が追跡対象にならないこと。"""

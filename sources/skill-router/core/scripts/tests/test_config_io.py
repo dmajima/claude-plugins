@@ -3,8 +3,8 @@
 Two invariants live here and nowhere else:
 
 1. ``<base>`` skips the repository tier when that tier contains a symlink
-   component.  The Bash side has its own test (``test_resolve_base.py``); the
-   Python side had none, so removing the guard passed the whole suite.
+   component.  The Node.js side (``lib/places.mjs``) is checked against this one
+   by the tests of the generated package.
 2. Every append into ``<base>`` goes through :func:`config_io.open_append`,
    which refuses to follow a link and creates the file owner-only.  Both
    properties fail silently when broken - the write simply lands somewhere else,
@@ -90,6 +90,19 @@ class ResolveBaseDirTests(unittest.TestCase):
             os.symlink(outside, local, target_is_directory=True)
         except (OSError, NotImplementedError):
             self.skipTest("symlink creation not permitted")
+        self.assertEqual(self._actual(config_io.resolve_base_dir()),
+                         self._actual(self._expected(self.home)))
+
+    @unittest.skipUnless(os.name == "nt", "junctions are a Windows feature")
+    def test_repository_tier_is_skipped_when_junctioned(self) -> None:
+        """ジャンクションも、リンクと同じに扱うこと（`is_symlink()` は見つけない）。"""
+        import _winapi
+
+        outside = self.root / "outside"
+        outside.mkdir()
+        (self.repo / ".claude").mkdir()
+        _winapi.CreateJunction(str(outside), str(self.repo / ".claude" / ".local"))
+        self.assertFalse((self.repo / ".claude" / ".local").is_symlink())
         self.assertEqual(self._actual(config_io.resolve_base_dir()),
                          self._actual(self._expected(self.home)))
 
@@ -234,7 +247,7 @@ class OpenWriteTests(unittest.TestCase):
                     fh.write("changed")
             self.assertEqual(self.outside.read_text(encoding="utf-8"), "keep me")
 
-    def test_index_requires_ignored_untracked_storage(self) -> None:
+    def test_index_refuses_tracked_storage_and_accepts_unignored_storage(self) -> None:
         import build_index
 
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
@@ -249,10 +262,15 @@ class OpenWriteTests(unittest.TestCase):
         index = data / "index.json"
         for f in (legacy, index):
             f.write_text("original", encoding="utf-8")
-        with self.assertRaises(OSError):
-            build_index._write_outputs(data, {}, {})
+        # Not ignored yet: used as it is, and reported with the line to add.
+        fresh = self.base / ".claude/.local/fresh"
+        fresh.mkdir()
+        self.assertEqual(config_io.storage_ignored(fresh), (False, "/.claude/.local/"))
+        build_index._write_outputs(fresh, {"count": 2}, {})
+        self.assertEqual(build_index.index_store.load_index(fresh)["count"], 2)
         (self.base / ".gitignore").write_text("/.claude/.local/\n", encoding="utf-8")
-        git("add", "-f", "--", ".claude")
+        self.assertEqual(config_io.storage_ignored(fresh), (True, "/.claude/.local/"))
+        git("add", "-f", "--", ".claude/.local/plugins")
         with self.assertRaises(OSError):
             build_index._write_outputs(data, {}, {})
         for f in (legacy, index):
@@ -264,6 +282,15 @@ class OpenWriteTests(unittest.TestCase):
         snapshot = build_index.index_store.load_index(safe)
         self.assertEqual(snapshot["count"], 1)
         self.assertEqual(snapshot["inverted"], {})
+
+    def test_ignored_state_follows_our_own_marker_and_is_unknown_outside_git(self) -> None:
+        self.assertEqual(config_io.storage_ignored(self.base), (None, None))
+        subprocess.run(["git", "init", "-q", "--template="], cwd=self.base, check=True)
+        data = self.base / "data/router"
+        data.mkdir(parents=True)
+        self.assertEqual(config_io.storage_ignored(data), (False, "/data/router/"))
+        (data / ".gitignore").write_text("*\n", encoding="utf-8")
+        self.assertEqual(config_io.storage_ignored(data), (True, "/data/router/"))
 
     def test_truncates_on_reopen(self) -> None:
         target = self.base / "vectors.tmp"

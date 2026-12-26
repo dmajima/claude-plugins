@@ -21,11 +21,11 @@ UserPromptSubmit hook timed out after 30s と出てスキル推奨が効かな�
 | Phase | 動作 |
 |-------|------|
 | 1 | skill-router スキルが起動する（high または mid 帯） |
-| 2 | `adapters/claude-code.json` の `UserPromptSubmit` の `timeout` を Read で確認する（現行仕様は 30。これを下回る値ならプラグイン更新が未反映） |
+| 2 | フックの登録（`hooks/hooks.json`）の `UserPromptSubmit` の `timeout` を Read で確認する（現行仕様は 30。これを下回る値ならプラグイン更新が未反映） |
 | 3 | `<venv-base>/config.json` の `embedding.enabled` を確認する。false（既定）なら埋め込み用の環境構築に関する分岐を除外する |
 | 4 | `<venv-base>/.venv-last-used` と `<venv-base>/.venv/pyvenv.cfg` の mtime を取得する。両者が近接し、かつタイムアウト時刻の直前であれば同一セッションで venv 構築が走っている |
 | 5 | `<venv-base>/venv-construct.log`・`<venv-base>/.venv-construct-failed`・`<venv-base>/.venv-rebuild-count`・`<venv-base>/.venv.lock` を確認し、構築失敗・バックオフ・再構築予算・他セッションとの競合を判定する |
-| 6 | `<base>/error.log` に `[route_prompt] failed rc=...` 行があるか確認する（書き込み可能な場合のみ失敗種別と終了値を残す） |
+| 6 | `<base>/error.log` に `[route_prompt] failed rc=...` 行があるか確認する（書き込み可能な場合のみ失敗種別と終了値を残す）。`rc=TIME_LIMIT` は、フックがホストの打ち切りより前に自分で処理を終えたことを表す |
 | 7 | `route_decisions.jsonl` の時刻とホスト側のタイムアウト表示、`error.log` の例外種別を確認。`context.jsonl` は件数制限があるため行数の差では判定しない。旧 `prompts.jsonl` は開かない |
 | 7b | `route_decisions.jsonl` の `elapsed_ms` を確認する。`over_budget: true` の行はソフト予算（1.5 秒）を超えて埋め込み補正を見送ったターンであり、タイムアウトの前段階の兆候として扱う |
 | 8 | `<base>/index-<scope>.json` の `stats.total_skills_indexed` と同じファイル内の `inverted` のサイズから index 規模を確認する |
@@ -42,14 +42,14 @@ UserPromptSubmit hook timed out after 30s と出てスキル推奨が効かな�
 | **他セッションが構築中** | 「`<venv-base>/.venv.lock` が存在します。別ウィンドウが構築または撤去を実行中で、こちらの `construct` は何もせず諦めます（ロックは 10 分で失効）。相手の完了を待ってください」 |
 | **マーカー未生成** | 「`.venv-last-used` が存在しません。次回 SessionStart の `cleanup-if-stale` が既存 venv を採用してマーカーを生成します（この経路で撤去されることはありません）。即時に生成する場合は `venv_lifecycle.py touch-last-used` を実行してください」 |
 | **撤去の部分失敗** | 「`.venv` は残存しているのに `pyvenv.cfg` が欠落しています。所有印を確認し、由来不明の環境は残したまま復旧手順を確認してください」 |
-| **timeout 値が未更新** | 「`adapters/claude-code.json` の `timeout` が 30 未満です。プラグインが更新されていません。`/plugin` でバージョンを確認し、更新後に Claude Code を再起動してください」 |
+| **timeout 値が未更新** | 「`hooks/hooks.json` の `timeout` が 30 未満です。プラグインが更新されていません。`/plugin` でバージョンを確認し、更新後に Claude Code を再起動してください」 |
 | **index の肥大化** | 「`stats.total_skills_indexed` が {N}、`inverted` が {S} と大きく、スコアリングの所要が増えています。`enabledPlugins` の削減、または `max_postings_per_keyword` の調整を検討してください」 |
 | **ソフト予算超過が継続** | 「`route_decisions.jsonl` に `over_budget: true` が連続しています。`elapsed_ms` が 1500 を超えており、埋め込み補正が毎回見送られています。index 規模の削減、またはモデルキャッシュの事前配置を検討してください」 |
 | **正常範囲** | 「フック実行は 30 秒予算に対し十分な余裕があります（`elapsed_ms` の実測は {N} ミリ秒）。単発の競合であり対応は不要です」 |
 
 ## 分岐の根拠
 
-`adapters/claude-code.json` の `UserPromptSubmit.timeout`（現行 30）と、`scripts/routing/venv_lifecycle.py` の TTL 判定（`venv_idle_seconds` が `<venv-base>/.venv-last-used` の mtime を基準とし、構築時刻とのクロスチェックを行う）。
+フックの登録（`hooks/hooks.json`）の `UserPromptSubmit` の `timeout`（現行 30）と、`scripts/routing/venv_lifecycle.py` の TTL 判定（`venv_idle_seconds` が `<venv-base>/.venv-last-used` の mtime を基準とし、構築時刻とのクロスチェックを行う）。
 
 プロンプト経路がタイムアウトする主因は、SessionStart 側で走る venv 構築との競合である。構築が走る契機は「初回構築」「TTL 超過後の再構築」「env-error 起因の `rebuild`」の 3 つがあり、それぞれ参照するファイルが異なる。さらに「バックオフ中で構築が走らない」「他セッションのロック待ち」という構築が進まない側の分岐もあるため、状態ファイルを個別に確認して切り分ける必要がある。
 
@@ -70,8 +70,8 @@ UserPromptSubmit hook timed out after 30s と出てスキル推奨が効かな�
 
 - `<venv-base>` は `<base>` と解決順が異なる。`<base>` は `CLAUDE_PLUGIN_DATA` → リポジトリルート → ホームだが、`<venv-base>` は `CLAUDE_PLUGIN_DATA` → ホームのみでリポジトリ層を含まない。venv 系のファイルを `<base>` 側で探すと、リポジトリ内セッションでは存在しないパスを見ることになる
 - 同義表現として「hook がタイムアウトする」「プロンプト送信時にエラーが出る」「output discarded と表示される」等もカバーする。表示される秒数は導入済みのバージョンによって異なる
-- プロンプト経路の Python プロセス起動は 1 回（`route.py` のみ）。インタプリタ選択は Bash 側の `skill_router_venv_python` が行い Python を起動しない
+- プロンプト経路の Python プロセス起動は 1 回（`route.py` のみ）。インタプリタ選択は Node.js 側の `scripts/lib/python.mjs`（`embeddingPython()` と `runtimePython()`）が行い Python を起動しない
 - `<base>/index.log` の `duration_ms` は SessionStart 側のインデックス構築所要であり、プロンプト経路の実行時間ではない。index 規模の推定にのみ用いる
-- SessionStart 側の env-error 判定は一時ファイル経由で行われ、その stderr は判定後に破棄される。`<base>/error.log` に残るのはプロンプト経路の記録（`[route_prompt] failed rc=...`）と、`build_index.py` のマスク済み traceback、`route.py` の例外種別
+- SessionStart 側の env-error 判定には、`build_index.py` の stderr を標準入力で渡す。ファイルには残さない。`<base>/error.log` に残るのはプロンプト経路の記録（`[route_prompt] failed rc=...`）と、`build_index.py` のマスク済み traceback、`route.py` の例外種別
 - TTL は `<venv-base>/config.json` の `venv.ttl_hours` で上書きできる（既定 168・下限 1 時間）。`embedding` ブロックも同じく `<venv-base>` が所有する
 - `.venv-last-used` は mtime のみを判定に使う。初回作成時に説明文を書き込み、以降の更新は `os.utime()` によるメタデータ操作のみとなる

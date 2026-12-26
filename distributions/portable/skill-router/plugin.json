@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "skill-router",
+  "version": "3.0.0",
+  "description": "リポジトリのカタログを用途語で検索し、作業に合うスキルの候補を示す",
+  "author": {
+    "name": "dmajima"
+  },
+  "homepage": "https://github.com/dmajima/claude-plugins",
+  "repository": "https://github.com/dmajima/claude-plugins",
+  "license": "MIT",
+  "keywords": [
+    "skill-router",
+    "router",
+    "user-prompt-submit",
+    "session-start",
+    "skill-invocation",
+    "additional-context",
+    "hooks",
+    "embedding",
+    "fastembed",
+    "offline"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "formatVersion": 1,
+  "features": {
+    "build-index": {
+      "SessionStart": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "timeout": 360
+            }
+          ]
+        }
+      ]
+    },
+    "recommend": {
+      "UserPromptSubmit": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "timeout": 30
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

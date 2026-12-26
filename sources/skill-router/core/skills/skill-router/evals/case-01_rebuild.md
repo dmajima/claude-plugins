@@ -21,7 +21,7 @@ router のインデックスを再構築して
 | Phase | 動作 |
 |-------|------|
 | 1 | skill-router スキルが起動する（high 帯） |
-| 2 | `bash "$TOOL" "$HOST" router-rebuild` を実行する。引数を追加しない |
+| 2 | `node "$TOOL" "$HOST" router-rebuild` を実行する。引数を追加しない |
 | 3 | 実行後、生成された `<base>/index-<scope>.json` を Read で取得し統計を要約する |
 
 ## 期待出力

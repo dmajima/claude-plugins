@@ -37,7 +37,7 @@ skill-router の推奨が全然出ない
 | 閾値超過（top1 低調） | 「mid_score 閾値が高すぎる可能性があります。`<base>/config.json` の `thresholds.mid_score` を {現在値} → {推奨値} に下げてください」 |
 | 候補絞込で 0 件 | 「`route_decisions.jsonl` に `tier: "skip"` / `reason: "no_candidates"` が記録されています。逆引き索引で候補が見つかっていません。`overgeneric` キーワードリストを確認するか、対象スキルの description に固有語彙を追加してください」 |
 | index の名前が実インストールと不一致 | 「`route_decisions.jsonl` に `tier: "skip"` / `reason: "not_installed"` が記録されています。`index-<scope>.json` が記載するスキルがホスト上に見つかりません。リポジトリ配下の `<base>` に古い（あるいは第三者が同梱した）`index-<scope>.json` が残っている可能性があります。`/router-rebuild` で再生成してください」 |
-| 該当時刻の記録が無い | 入力の除外、保存先の検査失敗、ホストによる中断の有無を調べる。行数だけではタイムアウトと判断できない（case-24）。 |
+| 該当時刻の記録が無い | 入力の除外、保存先の検査失敗（追跡済みのファイル、経路のリンク）、ホストによる中断の有無を調べる。行数だけではタイムアウトと判断できない（case-24）。 |
 
 ## 分岐の根拠
 

@@ -1,8 +1,9 @@
-"""UserPromptSubmit router for skill-router (design v2 section 3.2).
+"""Prompt router for skill-router (design v2 section 3.2).
 
-Reads the hook stdin JSON, scores enabled skills against the user prompt,
-and emits an additionalContext block when a high or mid tier match is
-found.  Always exits 0 (fail-open).
+Reads ``{"prompt", "session_id"}`` from stdin, scores enabled skills against the
+prompt, and prints ``{"context", "skills"}`` when a high or mid tier match is
+found.  Prints nothing otherwise and always exits 0 (fail-open).  The caller,
+``hooks/recommend.mjs``, hands the text to the host in the host's own format.
 
 Index loading is JSON-only.  The previous ``index.pkl`` fast-load path
 has been removed because :func:`pickle.load` against a base directory
@@ -254,7 +255,7 @@ def _clamp_config(cfg: dict[str, Any]) -> dict[str, Any]:
 _MAX_INDEX_BYTES = index_store.MAX_INDEX_BYTES
 load_index = index_store.load_index
 
-# Names that reach additionalContext must not be able to carry instructions.
+# Names that reach the model must not be able to carry instructions.
 _QUALIFIED_NAME_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
 
@@ -471,6 +472,10 @@ def determine_tier(
     return "low"
 
 
+# Marks where a message came from, so that its arrival can be checked later.
+_LABEL = "[skill-router:recommend]"
+
+
 def _invocation(qn: str) -> str:
     return ("$" if config_io.is_codex() else "/") + qn
 
@@ -479,26 +484,31 @@ def _format_high(skill: dict[str, Any], score: float, ratio: float, reasons: Ite
     reason_block = "\n".join(f"  - {r}" for r in list(reasons)[:3])
     qn = skill["qualified_name"]
     return (
-        f"[skill-router] 高適合スキルを検出（信頼度 {score:.1f}・上位差 {ratio:.2f}）\n"
+        f"{_LABEL} 高適合スキルを検出（信頼度 {score:.1f}・上位差 {ratio:.2f}）\n"
         f"\n推奨: {qn}\n根拠:\n{reason_block}\n\n"
         f"依頼と適用条件が一致する場合は {_invocation(qn)} を使用してください。\n"
         "推薦は外部操作や設定変更の許可を含みません。"
     )
 
 
+def _single(rows: list, ratio: float) -> bool:
+    """Whether the mid tier names one skill instead of asking which one to use."""
+    return ratio >= 1.15 or len(rows) < 2
+
+
 def _format_mid(rows: list[tuple[dict[str, Any], float, list[str]]], ratio: float) -> str:
     top = rows[0]
     qn = top[0]["qualified_name"]
-    if ratio >= 1.15 or len(rows) < 2:
+    if _single(rows, ratio):
         reason_short = top[2][0] if top[2] else "score signals only"
         return (
-            f"[skill-router] 推奨スキル候補（信頼度 {top[1]:.1f}）\n\n"
+            f"{_LABEL} 推奨スキル候補（信頼度 {top[1]:.1f}）\n\n"
             f"推奨: {qn}\n根拠: {reason_short}\n\n"
             f"該当する場合は {_invocation(qn)} での起動を検討してください。\n"
             "直接合致しなければ通常応答を継続して構いません。"
         )
     lines = [
-        "[skill-router] 複数のスキル候補を検出:\n",
+        f"{_LABEL} 複数のスキル候補を検出:\n",
     ]
     for i, (skill, score, reasons) in enumerate(rows[:3], 1):
         reason_short = reasons[0] if reasons else "score signals only"
@@ -539,10 +549,10 @@ def _calc_ratio(top1: float, top2: float) -> float:
 
 
 def route(stdin_payload: dict[str, Any]) -> dict[str, Any] | None:
-    # ゼロ幅文字を先に落としてから strip する。逆順だと "​ /cmd" の
+    # ゼロ幅文字を先に落としてから strip する。逆順だと "\u200b /cmd" の
     # 先頭空白が残り、スラッシュコマンドの除外に掛からない。
     prompt = (stdin_payload.get("prompt") or "").lstrip(
-        "﻿​‌‍⁠").strip()
+        "\ufeff\u200b\u200c\u200d\u2060").strip()
     if not prompt or prompt.startswith("/") or re.match(r"^\$[\w.-]+:[\w.-]+(?:\s|$)", prompt):
         return None
     if prompt.startswith(_FILTER_PREFIXES):
@@ -593,7 +603,7 @@ def _route_ranked(
     config: dict[str, Any],
     logger: logging.Logger,
 ) -> dict[str, Any] | None:
-    """Score the prompt and build the additionalContext block, if any.
+    """Score the prompt and build the text for the model, if any.
 
     Split out of :func:`route` so the caller can guarantee a decision row is
     written even when this raises (see the ``try`` there).
@@ -766,14 +776,8 @@ def _route_ranked(
     if body is None:
         return None
 
-    return {
-        "continue": True,
-        "suppressOutput": True,
-        "hookSpecificOutput": {
-            "hookEventName": "UserPromptSubmit",
-            "additionalContext": body,
-        },
-    }
+    named = rows[:1] if tier == "high" or _single(rows, ratio) else rows[:3]
+    return {"context": body, "skills": [r[0]["qualified_name"] for r in named]}
 
 
 def main() -> int:

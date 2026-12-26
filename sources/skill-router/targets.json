@@ -6,32 +6,51 @@
     "suggest-skill"
   ],
   "mcpServers": [],
-  "features": [],
-  "shared": [],
+  "features": [
+    "build-index",
+    "recommend"
+  ],
+  "shared": [
+    "launch",
+    "venv",
+    "work"
+  ],
   "dependencies": [],
   "targets": {
     "portable": {
       "required": [
-        "skill:skill-router",
         "skill:suggest-skill"
-      ]
+      ],
+      "unsupported": {
+        "skill:skill-router": "操作する自動推薦が、標準版には無い",
+        "hook:build-index": "標準版はホスト固有のフックを持たない",
+        "hook:recommend": "標準版はホスト固有のフックを持たない。用途に合うスキルは、`suggest-skill` で手動で探す"
+      }
     },
     "codex": {
       "required": [
         "skill:skill-router",
-        "skill:suggest-skill"
+        "skill:suggest-skill",
+        "hook:build-index",
+        "hook:recommend"
       ]
     },
     "copilot": {
       "required": [
-        "skill:skill-router",
         "skill:suggest-skill"
-      ]
+      ],
+      "unsupported": {
+        "skill:skill-router": "操作する自動推薦が、Copilot CLI 版には無い",
+        "hook:build-index": "推薦を出さないので、索引も作らない",
+        "hook:recommend": "Copilot CLI で、入力に足した文がモデルに届くことを確かめていない。用途に合うスキルは、`suggest-skill` で手動で探す"
+      }
     },
     "claude-code": {
       "required": [
         "skill:skill-router",
-        "skill:suggest-skill"
+        "skill:suggest-skill",
+        "hook:build-index",
+        "hook:recommend"
       ]
     }
   }
