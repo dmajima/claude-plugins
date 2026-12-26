@@ -284,6 +284,10 @@ test('V100-12 git が無いときと、終わらないときは、待ち続け�
     writeFileSync(join(empty, 'git'), `#!/bin/sh\ncase " $* " in *" ${question} "*) echo broken >&2; exit 128;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 })
     assert.match((await sample.refuse('GIT_FAILED', ['resume', '--task', task], { env: { PATH: `${empty}:${environment.PATH}` } })).message, /broken/)
   }
+  // 入力を読まずに失敗しても、git の言い分を伝える。入力を長くして、いつも書き込みの途中で終わるようにする。
+  writeFileSync(join(empty, 'git'), `#!/bin/sh\ncase " $* " in *" check-ignore "*|*" cat-file "*) echo broken >&2; exit 128;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 })
+  const padded = install(['repository.mjs', "lines.join('\\n') + '\\n'", "lines.join('\\n') + '\\n'.repeat(4_000_000)"])
+  assert.match((await sample.refuse('GIT_FAILED', ['resume', '--task', task], { script: padded, env: { PATH: `${empty}:${environment.PATH}` } })).message, /broken/)
   // 何も言わずに落ちたときも、終了コードと信号を伝える。
   for (const [end, shown] of [['exit 77', /終了コード 77/], ['kill -9 $$', /SIGKILL/]]) {
     writeFileSync(join(empty, 'git'), `#!/bin/sh\ncase " $* " in *" ls-files "*) ${end};; esac\nexec '${real}' "$@"\n`, { mode: 0o755 })

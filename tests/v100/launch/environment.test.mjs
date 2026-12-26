@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { bash, each, elsewhere, ends, environment, execute, forward, fresh, freshGitBash, gitBash, launch, nodeFolder, pathOf, Plugin, powershell, put, recording, repository, subject, Traps, ways, windows } from './lib.mjs'
@@ -205,6 +205,7 @@ test('V100-08(a) 一時ディレクトリの変数で /tmp の指す先を変え
   }
 })
 
+const within = (folder, path) => { const rest = relative(realpathSync.native(folder), realpathSync.native(path)); return !isAbsolute(rest) && rest.split(sep)[0] !== '..' }
 test('V100-08(a) PATH が空でも無くても、作業ディレクトリの偽物を起こさない', async t => {
   const states = { '空': [{ PATH: '' }], '区切りだけ': [{ PATH: windows ? ';;' : '::' }], '無い': windows ? [{}, { 'Git Bash': 'unset PATH; ', cmd: 'set "PATH=" & ' }] : [{ PATH: undefined }] }
   for (const [label, [env, before = {}]] of Object.entries(states)) {
@@ -214,7 +215,9 @@ test('V100-08(a) PATH が空でも無くても、作業ディレクトリの偽�
       // 既定の場所に node があれば入口が 2 で終わり、無ければ見つからないので 2 で終わる。
       assert.equal(status, 2, `${label} ${way}`)
       assert.deepEqual(reasons, ran.length ? [] : ['NODE_MISSING'], `${label} ${way}`)
-      if (ran.length) assert.equal(realpathSync.native(ran[0].node), realpathSync.native(process.execPath))
+      // 既定の場所にある node は、試験を動かしている node とは限らない（CI の実行環境では、別の版が /usr/local/bin にある）。
+      // 開いたリポジトリの中のものでないことを見る。
+      if (ran.length) assert.ok(isAbsolute(ran[0].node) && !within(repo, ran[0].node), `${label} ${way}: ${ran[0].node}`)
     })
     assert.deepEqual(traps.sprung(), [], label)
   }
