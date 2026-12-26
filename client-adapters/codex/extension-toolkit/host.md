@@ -8,7 +8,7 @@
 | コマンドの入口 | 無い。`extension <種別> <名前>` の形の依頼は、`native-toolkit` が種別を見て渡す。旧構成からの移行は `restructure-toolkit` |
 | 利用者に尋ねる | 質問の機能があればそれを使い、無ければ会話で尋ねる |
 | 別の担当に委譲する | 登録された担当は無い。`agents/<役割>.md` の本文と、限った作業範囲を、許可された委譲の機能に渡す |
-| シェル | Windows では PowerShell が使われる。`.sh` を動かすときは、Git Bash の `bash.exe` を絶対パスで起こす |
+| シェル | Windows では PowerShell が使われる。`.sh` を動かすときは、Git の導入先にある `bin\bash.exe` を絶対パスで起こす |
 
 ## 自動の通知
 

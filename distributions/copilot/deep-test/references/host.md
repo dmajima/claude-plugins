@@ -8,7 +8,7 @@
 | コマンドの入口 | 無い。全工程は `/orchestrator-test` に [対象・レベル・引数](test-arguments.md) を渡す。再テストは、[モードの表](test-retest-arguments.md) のとおり `retest full`・`retest ng-only`・`retest ids=TC-...`・`resume` を渡す |
 | 役割の担当に委譲する（`delegate(role: …, prompt: …)`） | 登録された担当は無い。`agents/<役割>.md` の本文と、限った作業範囲を、許可された委譲の機能に渡す |
 | 利用者に確認する | 会話で尋ねる |
-| シェル | `.sh` は Bash で動かす。Windows では、Git Bash の `bash.exe` を絶対パスで起こす |
+| シェル | `.sh` は Bash で動かす。Windows では、Git の導入先にある `bin\bash.exe` を絶対パスで起こす |
 
 ## Playwright MCP
 

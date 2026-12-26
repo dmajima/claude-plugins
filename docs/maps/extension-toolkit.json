@@ -44,10 +44,10 @@
       ]
     },
     "codex": {
-      "tree": "d9c86d4ee110b79d72b952192518451acf6afa0f",
-      "digest": "a7e4f73dbefef194e11a4bb0d9e06ee4f4d554724a2b3a01aec7765022984dde",
+      "tree": "a1591a4776ff5efab5533b181ce45f9cf9a179fa",
+      "digest": "7edbc9d597973ce85e1033e99c8ddf8f12d1fc6f411cb14e32bbbbb3beb3056a",
       "files": 238,
-      "bytes": 1636568,
+      "bytes": 1636585,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -742,7 +742,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "7957ad9ddf03ab4024cc8d9aafb8e86feac8783df36a33a6558768b56b704a12",
+      "sha256": "bd675f2972c1000abf9621a0e3b800f1399c7f2fba3238fb14ddd195488b7310",
       "mode": "100644",
       "from": "client-adapters/codex/extension-toolkit/host.md",
       "how": "copy",

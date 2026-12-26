@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "0d56165027785e290609750087f6eda881f14692",
-      "digest": "009a9c91f27482bd4632584908e62bd0d06aa5df59b2b21b740bd1d5917bbef1",
+      "tree": "f864be8b476d02b15613394a63fa74feb7249587",
+      "digest": "f9a5a264b32ce5d6c12ffa97daee93ba3864208e073c3954ecc411cc1fafa4cb",
       "files": 123,
-      "bytes": 1335573,
+      "bytes": 1335590,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -34,10 +34,10 @@
       ]
     },
     "codex": {
-      "tree": "44e5256f4257a9503db898c02f2885083cd424d9",
-      "digest": "3b1e43d595f79d1abf43724ba02cd443f8928041b23ec8d3179b36cc78a310f6",
+      "tree": "cfa655ed84d3414913e35821c277487475e740aa",
+      "digest": "acebfe3cc1f1d8ecbf10f4001bbeda0c60ebc1d0b43b99bbdb6d6925fe60f6a9",
       "files": 123,
-      "bytes": 1337006,
+      "bytes": 1337023,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -63,10 +63,10 @@
       ]
     },
     "copilot": {
-      "tree": "16969113a6b21d01df2ef19f9a833706ea34e257",
-      "digest": "85ca43b13273719921e8c8712d525f5137b20ef3f385a7c9661551977a8c90a8",
+      "tree": "06053e583a5196c8dba971d1f9a2bfb5ab4d8ece",
+      "digest": "0f1ec985e26198b1102271002bd342f9e7c74699ac112b136b444a42fc3f715b",
       "files": 123,
-      "bytes": 1336356,
+      "bytes": 1336373,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -562,7 +562,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "23696d20098c5a22625e1c9598a6d5d096c69e7af759ed8c6b762c46f7ae73b8",
+      "sha256": "764b9b3b3ac93997f880b52060a658763dac933bb8c2d0c6390e53c972250c60",
       "mode": "100644",
       "from": "client-adapters/codex/deep-test/host.md",
       "how": "copy",
@@ -572,7 +572,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "a17b9b501a1b71cc071eb7d6ca37383d3815b850ab5a7ffe60482286c9d99514",
+      "sha256": "ce8df986d4d4ce3b413d70c4d9ac1c2e13af1d79071b126b90ce07d58173c600",
       "mode": "100644",
       "from": "client-adapters/copilot/deep-test/host.md",
       "how": "copy",
@@ -582,7 +582,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "510b8cac3ef49c78c55e8a9bbc41b95c278c26f3659a52fcb3b1e8a607c8defe",
+      "sha256": "feb1066edcd392f03d2b7aabebe4eb215e07d1701b7921cfdd26486b31a78eac",
       "mode": "100644",
       "from": "client-adapters/portable/deep-test/host.md",
       "how": "copy",
