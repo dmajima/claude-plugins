@@ -25,6 +25,27 @@ export const outputRules = {
   'claude-code': { allowed: ['.claude-plugin', '.mcp.json', 'hooks', 'commands', ...common], manifest: '.claude-plugin/plugin.json', mcp: '.mcp.json', hooks: 'hooks' }
 }
 
+// 直下に置けるもののうち、ディレクトリのもの。ほかは通常のファイル。
+const folders = new Set(['skills', 'agents', 'references', 'scripts', 'assets', 'licenses', 'evals', 'commands', 'hooks', '.claude-plugin', 'com.openai', 'com.github.copilot'])
+export const isFolderEntry = entry => folders.has(entry)
+
+// ホストの名前と、対応する版と面。最低対応版は、生成するものが頼る機能の下限で、これより低い版は指定できない。
+// 確かめた版と、未実測であることは、台帳からルートの README に書く。配布物に書くと、実測に合格しただけで配布物が変わる。
+export const hosts = {
+  portable: { name: 'Agent Plugins v1.0.0 に対応したクライアント', minimumVersion: null },
+  codex: { name: 'Codex', minimumVersion: '0.175.0', surfaces: ['CLI', 'desktop（手動導入）'] },
+  copilot: { name: 'GitHub Copilot CLI', minimumVersion: '1.0.129', surfaces: ['CLI'] },
+  'claude-code': { name: 'Claude Code', minimumVersion: '2.1.295', surfaces: ['端末', 'デスクトップアプリ'], requirements: ['Windows では Git Bash が要る。Git Bash の無い Windows は対象外'] }
+}
+
+// 共通の本文で前提にしない、特定のホストの変数・道具・設定の場所（ADR-102）。PLUGIN_ROOT と PLUGIN_DATA は規格の変数なので、含めない。
+export const hostWords = /CLAUDE_(?:PLUGIN|SKILL|CONFIG_DIR|PROJECT)|\b(?:CODEX_HOME|COPILOT_[A-Z]+(?:_[A-Z]+)*)\b|\.(?:claude|codex|copilot)[\\/]|\bAskUserQuestion\b|\bSkill\(/
+
+// 掲載の条件に数える、実機の試験（段 c）。機能の種類ごとに決める（docs/restructure/test-plan.md）。守りは、止めることを確かめる試験だけを数える。
+export const evidenceTests = {
+  skill: ['V100-03', 'V100-09'], mcp: ['V100-04', 'V100-05', 'V100-09', 'V100-17'], guard: ['V100-08'], hook: ['V100-06', 'V100-07', 'V100-08', 'V100-09']
+}
+
 // 正本の側で置いてよいもの。
 export const coreEntries = ['plugin.json', 'README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'licenses', 'features.json', 'mcp.json', 'skills', 'agents', 'scripts', 'references', 'assets', 'evals']
 export const coreRequired = ['plugin.json', 'README.md', 'LICENSE']

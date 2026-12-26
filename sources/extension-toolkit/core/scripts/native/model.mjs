@@ -1,25 +1,35 @@
 // 1 つのプラグインの正本を読み、意味の食い違いを見つける。ここでは何も書かない。
 import { adapterEntries, adapterRequired, agentOverlayFields, allowedManifestFields, assetPlugins, coreEntries, coreRequired, forbiddenScriptFolders,
-  handlerFields, hookEvents, managedManifestFields, restrictionFields, schemas, skillEntries, skillLineLimit, skillOverlayFields, skillRequired } from './rules.mjs'
-import { adapterOf, catalogs, coreOf, decode, identifier, listFiles, parseVersion, portableName, readBytes, sourceOf, targets } from './files.mjs'
+  handlerFields, hookEvents, hosts, isFolderEntry, managedManifestFields, restrictionFields, schemas, skillEntries, skillLineLimit, skillOverlayFields, skillRequired } from './rules.mjs'
+import { adapterOf, catalogs, coreOf, decode, identifier, ignoredFiles, isDirectory, listFiles, parseVersion, portableName, readBytes, sourceOf, targets } from './files.mjs'
 import { validateSchema } from './schema.mjs'
 import { findExpansion, isText, parseFrontmatter } from './text.mjs'
 
-export const testPath = path => /(^|\/)(tests?|__tests__)\//.test(path) || /(^|\/)(test_[^/]+\.(py|sh)|[^/]+\.test\.(mjs|js|cjs|ts))$/.test(path)
+// 試験のファイルか。Skill の名前の段は数えない（test という名前の Skill もある）。
+export function testPath(path) {
+  const rest = path.replace(/^skills\/[^/]+\//, '')
+  return /(^|\/)(tests?|__tests__)\//.test(rest) || /(^|\/)(test_[^/]+\.(py|sh)|[^/]+\.test\.(mjs|js|cjs|ts))$/.test(rest)
+}
 const top = path => path.split('/')[0]
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const nonempty = value => typeof value === 'string' && value.trim() !== ''
 
-// ディレクトリの中身を Map(パス → 内容) で読む。文字コード・改行・リンク・名前の決まりも見る。
-export function readFolder(root, directory, report) {
+// ディレクトリの中身を Map(パス → 内容) で読む。文字コード・改行・リンク・名前の決まりも見る。ignored は、読まないファイル（ルートからの相対）。
+export function readFolder(root, directory, report, ignored = new Set()) {
   const files = new Map()
-  const problems = []
+  const problems = [], left = []
   for (const { path, executable } of listFiles(root, directory, problems)) {
     const where = `${directory}/${path}`
+    if (ignored.has(where)) {
+      left.push(path)
+      continue
+    }
     if (!portableName(path)) report.add('PATH_NAME', where)
     if (executable) report.add('MODE_EXECUTABLE', where)
     files.set(path, readBytes(root, where))
   }
   for (const { path } of problems) report.add('PATH_LINK', `${directory}/${path}`)
+  if (left.length) report.add('SOURCE_IGNORED', directory, `${left.length} 件。例: ${left[0]}`)
   checkTexts(files, directory, report)
   return files
 }
@@ -36,10 +46,11 @@ export function checkTexts(files, directory, report) {
       if (known === undefined) spelled.set(part.toLowerCase(), part)
       if (at < 0) break
     }
-    if (!isText(path)) continue
+    if (!isText(path, data)) continue
     let text
-    try { text = decode(data) } catch {
-      report.add('TEXT_ENCODING', where)
+    try { text = data.includes(0) ? null : decode(data) } catch { text = null }
+    if (text === null) {
+      report.add('TEXT_ENCODING', where, data.includes(0) ? 'NUL がある' : '')
       continue
     }
     if (text.startsWith('\uFEFF')) report.add('TEXT_BOM', where)
@@ -48,22 +59,34 @@ export function checkTexts(files, directory, report) {
   }
 }
 
+// JSON を読む。無いか、JSON として読めなければ undefined。規格のファイルなら、規格の違反としても報告する。
 function readJson(files, path, directory, report, schemaName, code) {
   const data = files.get(path)
-  if (!data) return null
+  if (!data) return undefined
   const where = `${directory}/${path}`
   let value
   try { value = JSON.parse(decode(data)) } catch {
     report.add('SOURCE_JSON', where)
-    return null
+    if (['MANIFEST_SCHEMA', 'MCP_SCHEMA'].includes(code)) report.add(code, where, 'JSON として読めない')
+    return undefined
   }
   if (schemaName) for (const problem of validateSchema(schemas[schemaName], value)) report.add(code, where, `${problem.path} ${problem.message}`)
   return value
 }
 
-function checkLayout(files, directory, allowed, required, report) {
-  const seen = new Set([...files.keys()].map(top))
-  for (const entry of seen) if (!allowed.includes(entry)) report.add('LAYOUT_ENTRY', `${directory}/${entry}`)
+// 固定の名前の種類（ファイルかディレクトリか）。skills・mcp.json・plugin.json は、規格の固定の場所でもある（規範本文 6.2 節）。
+export function checkKind(path, directory, report, { standard = true } = {}) {
+  const entry = top(path)
+  const folder = path.includes('/')
+  if (folder === isFolderEntry(entry)) return
+  report.add(standard && ['skills', 'mcp.json', 'plugin.json'].includes(entry) ? 'LOCATION_KIND' : 'LAYOUT_ENTRY', `${directory}/${entry}`, folder ? 'ディレクトリになっている' : 'ファイルになっている')
+}
+
+export function checkLayout(files, directory, allowed, required, report) {
+  for (const path of files.keys()) {
+    if (!allowed.includes(top(path))) report.add('LAYOUT_ENTRY', `${directory}/${top(path)}`)
+    else checkKind(path, directory, report)
+  }
   for (const entry of required) if (!files.has(entry)) report.add('LAYOUT_REQUIRED', `${directory}/${entry}`)
 }
 
@@ -112,23 +135,29 @@ export function checkSkillText(name, text, where, report, { source }) {
   if (source) for (const key of Object.keys(fields)) if (!standardFields.includes(key)) report.add('SKILL_FIELD', where, key)
   const length = value => typeof value === 'string' ? [...value].length : 0
   if (fields.name !== name || others.includes('name') || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) || length(name) > 64) report.add('SKILL_NAME', where, String(fields.name))
-  if (others.includes('description') || length(fields.description) < 1 || length(fields.description) > 1024) report.add('SKILL_DESCRIPTION', where, `${length(fields.description)} 文字`)
-  if (fields.compatibility !== undefined && (length(fields.compatibility) < 1 || length(fields.compatibility) > 500)) report.add('SKILL_COMPATIBILITY', where, `${length(fields.compatibility)} 文字`)
+  // 文字列で、空白のほかの文字があり、上限までであること。
+  const sentence = (key, limit) => !others.includes(key) && nonempty(fields[key]) && length(fields[key]) <= limit
+  const has = key => Object.hasOwn(fields, key)
+  if (!sentence('description', 1024)) report.add('SKILL_DESCRIPTION', where, `${length(fields.description)} 文字`)
+  if (has('license') && (others.includes('license') || typeof fields.license !== 'string')) report.add('SKILL_LICENSE', where)
+  if (has('compatibility') && !sentence('compatibility', 500)) report.add('SKILL_COMPATIBILITY', where, `${length(fields.compatibility)} 文字`)
   const loose = others.filter(key => key.startsWith('metadata.'))
-  if (fields.metadata !== undefined && (typeof fields.metadata !== 'object' || Array.isArray(fields.metadata) || loose.length)) report.add('SKILL_METADATA', where, loose.length ? `${loose.join('・')} は、引用符で囲む` : '')
+  if (has('metadata') && (!isObject(fields.metadata) || loose.length)) report.add('SKILL_METADATA', where, loose.length ? `${loose.join('・')} は、引用符で囲む` : '')
+  // 行数は正本で数える。アダプターの項目を重ねた分は、本文の長さではない。
   const lines = text.split('\n').length - (text.endsWith('\n') ? 1 : 0)
-  if (lines > skillLineLimit) report.add('SKILL_LINES', where, `${lines} 行`)
+  if (source && lines > skillLineLimit) report.add('SKILL_LINES', where, `${lines} 行`)
   return parsed
 }
 
 function checkClassification(selection, directory, report) {
   const where = `${directory}/targets.json`
+  const list = value => Array.isArray(value) ? value : [] // 形の誤りは、Schema の検査が報告する
   const ids = [...(selection.skills ?? []).map(id => `skill:${id}`), ...(selection.mcpServers ?? []).map(id => `mcp:${id}`), ...(selection.features ?? []).map(id => `hook:${id}`)]
   const classes = {}
   for (const target of targets) {
     const entry = selection.targets?.[target]
     if (!entry) continue
-    const groups = { required: entry.required ?? [], optional: entry.optional ?? [], unsupported: Object.keys(entry.unsupported ?? {}) }
+    const groups = { required: list(entry.required), optional: list(entry.optional), unsupported: Object.keys(entry.unsupported ?? {}) }
     const all = Object.values(groups).flat()
     for (const id of ids) {
       const count = all.filter(item => item === id).length
@@ -142,16 +171,25 @@ function checkClassification(selection, directory, report) {
   return classes
 }
 
-function loadAdapter(root, target, name, report) {
+// 最低対応版が、生成するものに要る下限を満たすこと。標準版のクライアントに、版の決まりは無い。
+function checkMinimum(target, given, where, report) {
+  const floor = hosts[target].minimumVersion
+  const parts = version => [0, 1, 2].map(i => Number(version.split('.')[i] ?? 0))
+  const low = () => { const [a, b] = [parts(given), parts(floor)]; const at = a.findIndex((part, i) => part !== b[i]); return at >= 0 && a[at] < b[at] }
+  if (floor === null ? given !== null : typeof given !== 'string' || low()) report.add('HOST_VERSION', where, floor === null ? '標準版では null にする' : `${given ?? '指定なし'}。${floor} 以上にする`)
+}
+
+function loadAdapter(root, target, name, report, ignored) {
   const directory = adapterOf(target, name)
-  const files = readFolder(root, directory, report)
+  const files = readFolder(root, directory, report, ignored)
   if (!files.size) {
     report.add('ADAPTER_MISSING', directory)
     return null
   }
   checkLayout(files, directory, adapterEntries[target], adapterRequired, report)
-  const settings = readJson(files, 'adapter.json', directory, report, 'adapter', 'ADAPTER_SCHEMA')
-  if (settings) {
+  const settings = readJson(files, 'adapter.json', directory, report, 'adapter', 'ADAPTER_SCHEMA') ?? null
+  if (isObject(settings)) {
+    if (settings.host) checkMinimum(target, settings.host.minimumVersion, `${directory}/adapter.json`, report)
     if (settings.target !== target) report.add('ADAPTER_MISSING', `${directory}/adapter.json`, `target が ${settings.target}`)
     if (settings.catalog && settings.catalog.file !== catalogs[target]) report.add('ADAPTER_SCHEMA', `${directory}/adapter.json`, `掲載先は ${catalogs[target]}`)
     if (['codex', 'claude-code'].includes(target) && !nonempty(settings.display?.category)) report.add('ADAPTER_SCHEMA', `${directory}/adapter.json`, 'display.category が要る')
@@ -189,7 +227,10 @@ function checkHooks(model, target, adapter, report) {
   const groups = model.classes[target]
   const enabled = model.selection.features.filter(id => groups.has('hook', id))
   for (const id of enabled) if (!adapter.hooks[id]) report.add('FEATURE_UNREGISTERED', where, id)
-  if (enabled.length && !adapter.files.has('run.mjs')) report.add('FEATURE_FILE', `${adapter.directory}/run.mjs`)
+  const entry = adapter.files.get('run.mjs')?.toString('utf8')
+  if (enabled.length && entry === undefined) report.add('FEATURE_FILE', `${adapter.directory}/run.mjs`)
+  // 1 つの入口が、機能 ID で処理を選ぶ。ID が書かれていなければ、読み込みを足し忘れている。
+  else if (entry !== undefined) for (const id of enabled) if (!['"', "'", '`'].some(mark => entry.includes(mark + id + mark))) report.add('HOOK_ENTRY', `${adapter.directory}/run.mjs`, id)
   for (const [id, events] of Object.entries(adapter.hooks)) {
     const feature = model.features[id]
     // 登録があっても、出力するかは targets.json だけで決める。分類の無い機能だけを誤りとする。
@@ -248,30 +289,33 @@ export function loadPlugin(root, name, report, { shared = { root, directory: 'so
   identifier(name)
   const source = sourceOf(name)
   const core = coreOf(name)
-  const files = readFolder(root, core, report)
+  const ignored = ignoredFiles(root, [source, ...targets.map(target => adapterOf(target, name))])
+  const files = readFolder(root, core, report, ignored)
   checkLayout(files, core, coreEntries, coreRequired, report)
-  const selection = readJson(readTop(root, source, report), 'targets.json', source, report, 'targets', 'TARGETS_SCHEMA')
-  if (!selection || report.failed && !Array.isArray(selection.skills)) {
-    if (!selection) report.add('LAYOUT_REQUIRED', `${source}/targets.json`)
-    return null
-  }
-  for (const key of ['skills', 'mcpServers', 'features', 'shared', 'dependencies']) if (!Array.isArray(selection[key])) return null
-  const manifest = readJson(files, 'plugin.json', core, report)
+  const around = readTop(root, source, report, ignored)
+  const selection = readJson(around, 'targets.json', source, report, 'targets', 'TARGETS_SCHEMA')
+  if (!around.has('targets.json')) report.add('LAYOUT_REQUIRED', `${source}/targets.json`)
+  const manifest = readJson(files, 'plugin.json', core, report, null, 'MANIFEST_SCHEMA')
   const definitions = readJson(files, 'features.json', core, report, 'features', 'FEATURES_SCHEMA')
   const mcp = readJson(files, 'mcp.json', core, report, 'mcp', 'MCP_SCHEMA')
-  if (!manifest) return null
+  if (!files.has('plugin.json')) report.add('MANIFEST_SCHEMA', `${core}/plugin.json`, '無い')
+  if (manifest !== undefined && !isObject(manifest)) report.add('MANIFEST_SCHEMA', `${core}/plugin.json`, '最上位がオブジェクトでない')
+  if (!isObject(manifest) || !isObject(selection) || ['skills', 'mcpServers', 'features', 'shared', 'dependencies'].some(key => !Array.isArray(selection[key]))) return null
   checkManifest(manifest, name, core, report)
+  if (isObject(manifest.extensions) && Object.keys(manifest.extensions).length) report.add('EXTENSION_IGNORED', `${core}/plugin.json`, Object.keys(manifest.extensions).join('・'))
   checkLicense(files, core, report)
   checkScriptFolders(files, core, report)
   if (selection.name !== name) report.add('NAME_MISMATCH', `${source}/targets.json`, `${selection.name} と ${name}`)
   if ([...files.keys()].some(path => top(path) === 'assets') && !assetPlugins.includes(name)) report.add('LAYOUT_ENTRY', `${core}/assets`, 'ルートの assets/ は使わない')
   for (const path of ['references/host.md', 'scripts/_shared']) if ([...files.keys()].some(file => file === path || file.startsWith(path + '/'))) report.add('LAYOUT_ENTRY', `${core}/${path}`, '生成されるので、正本に置かない')
 
-  const model = { root, name, source, core, files, selection, manifest, mcp, features: definitions?.features ?? {}, adapters: {}, shared: {}, classes: checkClassification(selection, source, report) }
+  const model = { root, name, source, core, files, selection, manifest, mcp, features: isObject(definitions?.features) ? definitions.features : {}, adapters: {}, shared: {}, classes: checkClassification(selection, source, report) }
   for (const target of Object.keys(model.classes)) {
-    const adapter = loadAdapter(root, target, name, report)
+    const adapter = loadAdapter(root, target, name, report, ignored)
     if (adapter) model.adapters[target] = adapter
   }
+  for (const target of targets) if (!model.classes[target] && isDirectory(root, adapterOf(target, name))) report.add('ADAPTER_UNUSED', adapterOf(target, name))
+  for (const id of model.classes.portable?.enabled ?? []) if (id.startsWith('hook:')) report.add('HOOK_PORTABLE', `${source}/targets.json`, id)
 
   const present = new Set([...files.keys()].map(path => /^skills\/([^/]+)\//.exec(path)?.[1]).filter(Boolean))
   for (const path of files.keys()) if (/^skills\/[^/]+$/.test(path)) report.add('LAYOUT_ENTRY', `${core}/${path}`)
@@ -291,9 +335,11 @@ export function loadPlugin(root, name, report, { shared = { root, directory: 'so
     try {
       const { fields } = parseFrontmatter(data.toString('utf8'))
       const extra = Object.keys(fields).filter(key => !['name', 'description'].includes(key))
-      if (extra.length || fields.name !== path.slice(7, -3) || !nonempty(fields.description)) report.add('SKILL_FIELD', `${core}/${path}`, '役割定義は name（ファイル名と一致）と description だけ')
-    } catch (error) { report.add('SKILL_FRONTMATTER', `${core}/${path}`, error.message) }
+      if (extra.length || fields.name !== path.slice(7, -3) || !nonempty(fields.description)) report.add('AGENT_FIELD', `${core}/${path}`, extra.join('・'))
+    } catch (error) { report.add('AGENT_FIELD', `${core}/${path}`, error.message) }
   }
+  for (const server of Object.keys(isObject(mcp?.mcpServers) ? mcp.mcpServers : {})) if (!selection.mcpServers.includes(server)) report.add('MCP_UNLISTED', `${core}/mcp.json`, server)
+  for (const id of Object.keys(model.features)) if (!selection.features.includes(id)) report.add('FEATURE_UNLISTED', `${core}/features.json`, id)
   for (const server of selection.mcpServers) if ((!files.has('mcp.json') || mcp?.mcpServers) && !mcp?.mcpServers?.[server]) report.add('MCP_MISSING', `${core}/mcp.json`, server)
 
   const sharedNames = new Set(selection.shared)
@@ -307,8 +353,9 @@ export function loadPlugin(root, name, report, { shared = { root, directory: 'so
     for (const item of feature.shared ?? []) if (!sharedNames.has(item)) report.add('SHARED_MISSING', `${source}/targets.json`, `${id} が使う ${item}`)
     if (!sharedNames.has('launch')) report.add('SHARED_MISSING', `${source}/targets.json`, `${id} を起こす launch`)
   }
+  const unshared = sharedNames.size ? ignoredFiles(shared.root, [shared.directory]) : new Set()
   for (const item of sharedNames) {
-    const content = readFolder(shared.root, `${shared.directory}/${item}`, report)
+    const content = readFolder(shared.root, `${shared.directory}/${item}`, report, unshared)
     for (const path of [...content.keys()]) if (testPath(path)) content.delete(path)
     if (!content.size) report.add('SHARED_MISSING', `${shared.directory}/${item}`)
     model.shared[item] = content
@@ -317,8 +364,13 @@ export function loadPlugin(root, name, report, { shared = { root, directory: 'so
   checkRestrictions(model, report)
   for (const path of model.adapters['claude-code']?.commands ?? []) {
     const id = /^commands\/([a-z0-9-]+)\.md$/.exec(path)?.[1]
-    if (!id) report.add('LAYOUT_ENTRY', `${model.adapters['claude-code'].directory}/${path}`)
-    else if (present.has(id)) report.add('COMMAND_COLLISION', `${model.adapters['claude-code'].directory}/${path}`, id)
+    const where = `${model.adapters['claude-code'].directory}/${path}`
+    if (!id) report.add('LAYOUT_ENTRY', where)
+    else if (present.has(id)) report.add('COMMAND_COLLISION', where, id)
+    if (id) try {
+      const { fields, body } = parseFrontmatter(model.adapters['claude-code'].files.get(path).toString('utf8'))
+      if (!nonempty(fields.description) || !nonempty(body)) report.add('COMMAND_FORM', where, nonempty(body) ? 'description' : '本文')
+    } catch (error) { report.add('COMMAND_FORM', where, error.message) }
   }
   for (const [target, adapter] of Object.entries(model.adapters)) {
     for (const id of Object.keys(adapter.skills)) if (!selection.skills.includes(id)) report.add('ID_UNKNOWN', `${adapter.directory}/skills/${id}.json`)
@@ -338,10 +390,10 @@ export function loadPlugin(root, name, report, { shared = { root, directory: 'so
 }
 
 // sources/<名前>/ の直下は targets.json と core/ だけ。
-function readTop(root, source, report) {
+function readTop(root, source, report, ignored) {
   const files = new Map()
   const problems = []
-  const found = listFiles(root, source, problems)
+  const found = listFiles(root, source, problems).filter(({ path }) => !ignored.has(`${source}/${path}`))
   for (const { path } of problems) if (!path.startsWith('core/')) report.add('PATH_LINK', `${source}/${path}`)
   for (const { path } of found) {
     if (path.startsWith('core/')) continue

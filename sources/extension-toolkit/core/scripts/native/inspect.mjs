@@ -1,11 +1,13 @@
 // 配布物（生成した結果か、置いてあるもの）を、ファイルの内容だけから検査する。正本は見ない。
-import { decode, isDirectory, outputOf, targets } from './files.mjs'
-import { checkSkillText, checkTexts, testPath } from './model.mjs'
-import { hostNotes, mcpSchemaUri, outputRules, schemas } from './rules.mjs'
+import { decode, outputOf } from './files.mjs'
+import { checkKind, checkSkillText, checkTexts, testPath } from './model.mjs'
+import { hostNotes, hostWords, mcpSchemaUri, outputRules, schemas } from './rules.mjs'
 import { validateSchema } from './schema.mjs'
-import { findExpansion, findInvisible, isExternal, isText, links, resolveLink } from './text.mjs'
+import { findExpansion, findInvisible, isExternal, isText, links, proseLines, resolveLink } from './text.mjs'
 
 const parseJson = data => { try { return JSON.parse(decode(data)) } catch { return undefined } }
+// 文字として読めないファイルは、checkTexts が報告する。ほかの検査では、空として扱う。
+const readable = data => { try { return decode(data) } catch { return '' } }
 // 雛形は、写した先で解決する相対パスを含む。
 const template = path => /^references\/templates\/|^skills\/[^/]+\/(assets|references\/templates?)\//.test(path)
 
@@ -16,6 +18,7 @@ export function inspectOutput(target, name, files, report, model = null) {
   for (const path of files.keys()) {
     const entry = path.split('/')[0]
     if (!rules.allowed.includes(entry)) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`)
+    else checkKind(path, root, report, { standard: target !== 'claude-code' })
     if (/^skills\/[^/]+\/evals\//.test(path) || (testPath(path) && !model?.selection.bundle?.tests?.includes(path))) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`, '評価と試験は配布しない')
     if (rules.namespace && path.startsWith(rules.namespace + '/') && !path.startsWith(rules.hooks + '/')) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`)
     if (rules.hooks && path.startsWith(rules.hooks + '/') && !['hooks.json', 'run.mjs'].includes(path.slice(rules.hooks.length + 1))) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`)
@@ -23,10 +26,13 @@ export function inspectOutput(target, name, files, report, model = null) {
   for (const path of [rules.manifest, 'README.md', 'LICENSE']) if (!files.has(path)) report.add('LAYOUT_REQUIRED', `${root}/${path}`)
 
   const manifest = files.has(rules.manifest) ? parseJson(files.get(rules.manifest)) : null
+  if (!files.has(rules.manifest) && target !== 'claude-code') report.add('MANIFEST_SCHEMA', `${root}/${rules.manifest}`, '無い')
   if (files.has(rules.manifest)) {
     const where = `${root}/${rules.manifest}`
-    if (manifest === undefined) report.add('SOURCE_JSON', where)
-    else {
+    if (manifest === undefined) {
+      report.add('SOURCE_JSON', where)
+      if (target !== 'claude-code') report.add('MANIFEST_SCHEMA', where, 'JSON として読めない')
+    } else {
       if (target !== 'claude-code') for (const problem of validateSchema(schemas.plugin, manifest)) report.add('MANIFEST_SCHEMA', where, `${problem.path} ${problem.message}`)
       if (manifest?.name !== name) report.add('NAME_MISMATCH', where, `${manifest?.name} と ${name}`)
       if (target !== 'codex' && manifest?.extensions !== undefined) report.add('LAYOUT_FORBIDDEN', where, 'extensions')
@@ -37,7 +43,7 @@ export function inspectOutput(target, name, files, report, model = null) {
   inspectHooks(target, files, root, report)
 
   for (const [path, data] of files) {
-    if (!isText(path)) continue
+    if (!isText(path, data)) continue
     let text
     try { text = decode(data) } catch { continue }
     const where = `${root}/${path}`
@@ -49,6 +55,9 @@ export function inspectOutput(target, name, files, report, model = null) {
     const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]
     const parsed = skill ? checkSkillText(skill, text, where, report, { source: false }) : null
     if (parsed && !parsed.fields?.compatibility && usesScripts(skill, parsed.body, files)) report.add('SKILL_RUNTIME', where)
+    // Skill の本文と、そこから読む資料は、全ての配布物で同じ。特定のホストの前提は、補足（host.md）に分ける。
+    const word = skill || (path.startsWith('references/') && path !== hostNotes) || /^skills\/[^/]+\/references\//.test(path) ? hostWords.exec(skill ? parsed?.body ?? '' : text) : null
+    if (word) report.add(skill ? 'HOST_SPECIFIC' : 'HOST_SPECIFIC_NOTE', where, word[0])
     const expansion = findExpansion(skill ? parsed?.body ?? '' : text)
     if (expansion) report.add(skill ? 'HOST_EXPANSION' : 'HOST_EXPANSION_NOTE', where, `${skill ? expansion.line + parsed.bodyLine - 1 : expansion.line} 行目の ${expansion.form}`)
     if (template(path)) continue
@@ -68,15 +77,12 @@ const usesScripts = (skill, body, files) => [...files.keys()].some(path => path.
 
 // 「動作を確認した版」に、版の番号が添えてある行。見出しなら次の見出しまで、表なら下の行も見る。コードの中の例は数えない。
 function findVerified(text) {
-  let fence = null, table = false, section = false
-  for (const [i, line] of text.split('\n').entries()) {
-    const mark = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]
-    if (fence) { if (mark?.startsWith(fence)) fence = null; continue }
-    if (mark) { fence = mark; continue }
+  let table = false, section = false
+  for (const { line: number, text: line } of proseLines(text)) {
     const row = line.trimStart().startsWith('|')
     const named = /動作を確認した版|確認済みの版|動作確認済み/.test(line)
     if (/^#{1,6}\s/.test(line)) section = named
-    if ((named || section || (table && row)) && /\d+\.\d+/.test(line)) return i + 1
+    if ((named || section || (table && row)) && /\d+\.\d+/.test(line)) return number
     table = row && (table || named)
   }
   return null
@@ -99,7 +105,10 @@ function inspectMcp(target, files, root, report) {
   if (!files.has(path)) return
   const where = `${root}/${path}`
   const value = parseJson(files.get(path))
-  if (value === undefined) return report.add('SOURCE_JSON', where)
+  if (value === undefined) {
+    if (target !== 'claude-code') report.add('MCP_SCHEMA', where, 'JSON として読めない')
+    return report.add('SOURCE_JSON', where)
+  }
   if (target === 'claude-code') {
     for (const [id, server] of Object.entries(value?.mcpServers ?? {})) {
       if (!['stdio', 'http'].includes(server?.type)) report.add('MCP_SSE', where, `${id} の type`)
@@ -117,13 +126,15 @@ function inspectHooks(target, files, root, report) {
   const { hooks } = outputRules[target]
   if (!hooks || !files.has(`${hooks}/hooks.json`)) {
     if (hooks && files.has(`${hooks}/run.mjs`)) report.add('HOOK_HANDLER', `${root}/${hooks}/run.mjs`, '登録が無い入口')
-    for (const path of files.keys()) if (/^scripts\/_shared\/launch\//.test(path) && target === 'portable' && !usesLauncher(files)) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`, 'フックの無い配布先のランチャー')
+    for (const path of files.keys()) if (/^scripts\/_shared\/launch\//.test(path) && !usesLauncher(files)) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`, 'フックの無い配布先のランチャー')
     return
   }
   const where = `${root}/${hooks}/hooks.json`
   const value = parseJson(files.get(`${hooks}/hooks.json`))
   if (value === undefined) return report.add('SOURCE_JSON', where)
-  const flat = Object.entries(value?.hooks ?? {}).flatMap(([event, groups]) => groups.flatMap(group => target === 'copilot' ? [{ event, group, item: group }] : group.hooks.map(item => ({ event, group, item }))))
+  const object = item => item !== null && typeof item === 'object' && !Array.isArray(item)
+  if (!object(value) || !object(value.hooks) || !Object.values(value.hooks).every(groups => Array.isArray(groups) && groups.every(group => object(group) && (target === 'copilot' || (Array.isArray(group.hooks) && group.hooks.every(object)))))) return report.add('HOOK_HANDLER', where, '登録の形')
+  const flat = Object.entries(value.hooks).flatMap(([event, groups]) => groups.flatMap(group => target === 'copilot' ? [{ event, group, item: group }] : group.hooks.map(item => ({ event, group, item }))))
   if (!flat.length) report.add('HOOK_HANDLER', where, '登録が空')
   const seen = []
   for (const { event, group, item } of flat) {
@@ -137,29 +148,31 @@ function inspectHooks(target, files, root, report) {
     if (target === 'claude-code' && item.shell !== 'bash') report.add('HOOK_HANDLER', where, `${event} の shell`)
     // 同じ判定が 1 回のイベントで 2 回出ないように、同じ機能の登録の matcher を重ねない。
     const matcher = (target === 'copilot' ? item.matcher : group.matcher) ?? ''
-    if (seen.some(known => known.event === event && known.feature === shape[4] && overlaps(known.matcher, matcher))) report.add('HOOK_HANDLER', where, `${event} の ${shape[4]} が、同じ対象で 2 回動く`)
+    const same = seen.filter(known => known.event === event && known.feature === shape[4]).map(known => overlaps(known.matcher, matcher))
+    if (same.includes(true)) report.add('HOOK_HANDLER', where, `${event} の ${shape[4]} が、同じ対象で 2 回動く`)
+    else if (same.includes(null)) report.add('HOOK_OVERLAP', where, `${event} の ${shape[4]}`)
     seen.push({ event, feature: shape[4], matcher })
   }
   for (const path of [`${hooks}/run.mjs`, 'scripts/_shared/launch/launch.sh', 'scripts/_shared/launch/launch.ps1', 'scripts/_shared/launch/entry.mjs']) if (!files.has(path)) report.add('FEATURE_FILE', `${root}/${path}`)
 }
 
-// 2 つの matcher が、同じ道具に当たり得るか。名前の並びでない正規表現は、相手の名前に当てて確かめる。
+// 2 つの matcher が、同じ道具に当たり得るか。名前の並びでない正規表現は、相手の名前に当てて確かめる。両方とも正規表現なら、決められないので null。
 function overlaps(a, b) {
   if (['', '*', '.*'].includes(a) || ['', '*', '.*'].includes(b) || a === b) return true
   const names = text => /^[\w-]+(?:\|[\w-]+)*$/.test(text) ? text.split('|') : null
   const hits = (pattern, list) => { try { return list.some(name => new RegExp(`^(?:${pattern})$`).test(name)) } catch { return false } }
   const [left, right] = [names(a), names(b)]
-  return Boolean((right && hits(a, right)) || (left && hits(b, left)))
+  return left || right ? Boolean((right && hits(a, right)) || (left && hits(b, left))) : null
 }
 
 // 手順や部品がランチャーを材料として使うプラグイン（extension-toolkit）では、フックの無い配布先にも置く。
 function usesLauncher(files) {
-  return [...files].some(([path, data]) => !path.startsWith('scripts/_shared/launch/') && isText(path) && data.includes('_shared/launch'))
+  return [...files].some(([path, data]) => !path.startsWith('scripts/_shared/launch/') && isText(path, data) && data.includes('_shared/launch'))
 }
 
 // SKILL.md が直接リンクする資料を 1 段とする。分けたファイルどうしの、互いの参照は数えない。
 function inspectDepth(files, root, report) {
-  const targetsOf = path => files.has(path) ? links(decode(files.get(path))).filter(({ raw }) => !isExternal(raw)).map(({ raw }) => resolveLink(path, raw)).filter(found => found?.endsWith('.md') && files.has(found)) : []
+  const targetsOf = path => files.has(path) ? links(readable(files.get(path))).filter(({ raw }) => !isExternal(raw)).map(({ raw }) => resolveLink(path, raw)).filter(found => found?.endsWith('.md') && files.has(found)) : []
   for (const path of files.keys()) {
     if (!/^skills\/[^/]+\/SKILL\.md$/.test(path)) continue
     const first = new Set(targetsOf(path))
@@ -177,13 +190,11 @@ function inspectDepth(files, root, report) {
 }
 
 function inspectNotes(target, files, root, report, model) {
-  const users = [...files.keys()].filter(path => /^skills\/[^/]+\/SKILL\.md$/.test(path) && links(decode(files.get(path))).some(({ raw }) => resolveLink(path, raw) === hostNotes))
+  const users = [...files.keys()].filter(path => /^skills\/[^/]+\/SKILL\.md$/.test(path) && links(readable(files.get(path))).some(({ raw }) => resolveLink(path, raw) === hostNotes))
   if (users.length && !files.has(hostNotes)) report.add('HOST_NOTES', `${root}/${hostNotes}`, `${users[0]} が参照している`)
   if (!model) return
   // 守りを出力しない配布先では、保護が無いことを補足に書く。
   const guards = model.selection.features.filter(id => model.features[id]?.kind === 'guard' && !model.classes[target].has('hook', id))
-  const notes = files.has(hostNotes) ? decode(files.get(hostNotes)) : ''
+  const notes = files.has(hostNotes) ? readable(files.get(hostNotes)) : ''
   for (const id of guards) if (!notes.includes(`\`${id}\``) || !/保護(が|は)(無い|ない|ありません)/.test(notes)) report.add('HOST_NOTES', `${root}/${hostNotes}`, `守り ${id} が無いこと`)
 }
-
-export const anyOutput = (root, name) => targets.some(target => isDirectory(root, outputOf(target, name)))

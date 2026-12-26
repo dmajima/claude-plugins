@@ -85,8 +85,11 @@ export function changedPaths(root, commit, options = [], paths = []) {
 }
 // コミットしていない内容のあるパス。git が失敗したら null。
 export function uncommitted(root, places, { ignored = false } = {}) {
-  const text = tryGit(root, ...comparing(root), 'status', '--porcelain=v1', '-z', '--no-renames', '--ignore-submodules=dirty', `--untracked-files=${ignored ? 'all' : 'no'}`, ...(ignored ? ['--ignored=matching'] : []), '--', ...places)
-  return text === null ? null : text.split('\0').filter(Boolean).map(entry => entry.slice(3))
+  // 行の先頭の空白にも意味があるので、readGit（前後の空白を落とす）では読まない。
+  try {
+    return gitBytes(root, ...comparing(root), 'status', '--porcelain=v1', '-z', '--no-renames', '--ignore-submodules=dirty', `--untracked-files=${ignored ? 'all' : 'no'}`, ...(ignored ? ['--ignored=matching'] : []), '--', ...places)
+      .toString('utf8').split('\0').filter(Boolean).map(entry => entry.slice(3))
+  } catch { return null }
 }
 
 // 作業域（.agent/.local/）の中に取り出される、追跡済みのファイル。大小文字の違う名前と、Windows の短い名前（AGENT~1 など）は、
@@ -97,20 +100,38 @@ export function trackedInWorkArea(root) {
   return gitBytes(root, 'ls-files', '-z', '--', ':(icase).agent', ':(icase)ag*~*').toString('utf8').split('\0').filter(name => inWorkArea.test(name))
 }
 
+// Git が無視するファイルのうち、追跡していないもの。きれいに取り出した先には無いので、正本として扱わない。
+export function ignoredFiles(root, places) {
+  if (!hasGit(root)) return new Set()
+  const list = (tryGit(root, 'ls-files', '--others', '--ignored', '--exclude-standard', '-z', '--', ...places) ?? '').split('\0').filter(Boolean)
+  // ルートそのものが、外側のリポジトリに無視されている場所（使い捨ての写しなど）では、区別できない。
+  return new Set(list.length && tryGit(root, 'check-ignore', '-q', '--', '.') !== null ? [] : list)
+}
+
 export function rootPath(input) {
   const path = resolve(input ?? readGit(process.cwd(), 'rev-parse', '--show-toplevel'))
-  if (path !== realpathSync.native(path)) throw Error('対象のルートが、リンクか別の綴りを通っている: ' + path)
+  const real = realpathSync.native(path)
+  if (path !== real) throw Error(`対象のルートが、リンクか別の綴りを通っている: ${path}。実際の場所の綴りで指定する: ${real}`)
   return path
 }
 
+// コミットの中の内容を読めない。一部だけを取得した複製で起きる。「無かった」と扱うと、比べる検査が黙って合格になる。
+const unreadable = what => Object.assign(Error(`コミットの中の内容を読めない（履歴や内容の一部だけを取得した複製ではないか）: ${what}`), { code: 'GIT_UNREADABLE' })
+
 // コミットの中の 1 つのファイル。ルートがリポジトリの一部でも、ルートからの相対で読む。無ければ null。
 export function gitText(root, commit, path) {
-  try { return gitBytes(root, 'show', `${commit}:./${path}`).toString('utf8') } catch { return null }
+  try { return gitBytes(root, 'show', `${commit}:./${path}`).toString('utf8') } catch {
+    let found = true
+    try { found = gitBytes(root, 'ls-tree', commit, '--', path).length > 0 } catch { /* ディレクトリの一覧も読めない */ }
+    if (found) throw unreadable(path)
+    return null
+  }
 }
 
 // コミットの中のファイル。[{ path, mode, oid }]
 export function gitTree(root, commit, directory) {
-  const out = gitBytes(root, 'ls-tree', '-r', '-z', commit, '--', directory + '/').toString('utf8')
+  let out
+  try { out = gitBytes(root, 'ls-tree', '-r', '-z', commit, '--', directory + '/').toString('utf8') } catch { throw unreadable(directory) }
   return out.split('\0').filter(Boolean).map(line => {
     const [, mode, type, oid, path] = /^(\d+) (\w+) ([0-9a-f]+)\t([\s\S]+)$/.exec(line)
     if (type !== 'blob') throw Error(`通常のファイルでない: ${path}`)
@@ -128,7 +149,7 @@ export function gitBlobs(root, oids) {
   for (let at = 0; at < data.length;) {
     const end = data.indexOf(10, at)
     const [oid, type, size] = data.subarray(at, end).toString().split(' ')
-    if (type !== 'blob') throw Error(`Git の内容を読めない: ${oid}`)
+    if (type !== 'blob') throw unreadable(oid)
     blobs.set(oid, data.subarray(end + 1, end + 1 + Number(size)))
     at = end + 1 + Number(size) + 1
   }
@@ -170,6 +191,13 @@ export function parse(text, label) {
   try { return JSON.parse(text.replace(/^\uFEFF/, '')) } catch { throw Error(`JSON として読めない: ${label}`) }
 }
 
+// 権限を持たない置き場（WSL から見た Windows のドライブなど）では、全てのファイルが実行できるように見える。Git は、そのことを設定に残している。
+const honored = new Map()
+function honorsMode(root) {
+  if (!honored.has(root)) honored.set(root, tryGit(root, 'config', '--type=bool', 'core.fileMode') !== 'false')
+  return honored.get(root)
+}
+
 // ディレクトリの下の全てのファイル。[{ path, executable }]。リンクと特殊なファイルは problems に入れる。
 export function listFiles(root, directory, problems = []) {
   const files = []
@@ -183,7 +211,7 @@ export function listFiles(root, directory, problems = []) {
       if (stat.isSymbolicLink() || (stat.isDirectory() && realpathSync.native(full) !== full)) problems.push({ path, reason: 'link' })
       else if (stat.isDirectory()) visit(path)
       else if (!stat.isFile()) problems.push({ path, reason: 'special' })
-      else files.push({ path, executable: process.platform !== 'win32' && (stat.mode & 0o111) !== 0 })
+      else files.push({ path, executable: process.platform !== 'win32' && (stat.mode & 0o111) !== 0 && honorsMode(root) })
     }
   }
   visit('')

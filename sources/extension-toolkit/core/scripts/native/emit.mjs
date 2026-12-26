@@ -3,7 +3,7 @@ import { posix } from 'node:path'
 import { byteOrder, decode, json, listDigest, sha256, targetTitles, treeSha } from './files.mjs'
 import { agentOverlayFields, guideMarker, handler, hostNotes, mcpSchemaUri, outputRules, pluginSchemaUri, requirementsMarker } from './rules.mjs'
 import { testPath } from './model.mjs'
-import { isExternal, links, overlayFrontmatter, resolveLink } from './text.mjs'
+import { overlayFrontmatter } from './text.mjs'
 
 const pick = (source, keys) => Object.fromEntries(keys.filter(key => source[key] !== undefined).map(key => [key, source[key]]))
 const table = rows => rows.map(row => `| ${row.join(' | ')} |`).join('\n')
@@ -62,13 +62,16 @@ const escapes = cwd => posix.normalize(cwd.replace(/^(?:\$\{PLUGIN_(?:ROOT|DATA)
 
 const loopback = host => host === 'localhost' || /^127(?:\.\d{1,3}){3}$/.test(host) || host === '[::1]'
 function checkRemote(server, where, report) {
-  let url
-  try { url = new URL(server.url) } catch { return report.add('MCP_URL', where, '絶対 URL でない') }
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || server.url.includes('#') ||
-      (url.protocol === 'http:' && !loopback(url.hostname))) report.add('MCP_URL', where)
+  let url = null
+  try { url = new URL(server.url) } catch { /* 下で断る */ }
+  if (!url || !/^https?:\/\/[^/]/i.test(server.url)) return report.add('MCP_URL', where, '絶対 URL でない')
+  if (url.username || url.password || server.url.includes('#') || (url.protocol === 'http:' && !loopback(url.hostname))) report.add('MCP_URL', where)
   const names = Object.keys(server.headers ?? {})
+  const values = Object.values(server.headers ?? {})
+  // 値は、制御文字（タブを除く）を含まず、前後に空白を持たない（RFC 9110 の 5.5 節）。
   if (names.some(name => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name)) || new Set(names.map(name => name.toLowerCase())).size !== names.length ||
-      Object.values(server.headers ?? {}).some(value => /[\r\n\0]/.test(value))) report.add('MCP_HEADERS', where)
+      values.some(value => /[\x00-\x08\x0a-\x1f\x7f]|^[ \t]|[ \t]$/.test(value))) report.add('MCP_HEADERS', where)
+  if ([server.url, ...names, ...values].some(text => text.includes('${'))) report.add('MCP_NOT_EXPANDED', where)
 }
 
 // 標準のサーバー定義を、Claude Code の .mcp.json の形に変える。変換を確かめられていない定義は使わない。
@@ -79,7 +82,11 @@ function claudeServer(server, where, report) {
     return value.replaceAll('${PLUGIN_ROOT}', '${CLAUDE_PLUGIN_ROOT}').replaceAll('${PLUGIN_DATA}', '${CLAUDE_PLUGIN_DATA}')
   }
   const map = record => Object.fromEntries(Object.entries(record).map(([key, value]) => [key, swap(value)]))
-  if (server.type !== 'stdio') return { type: 'http', url: swap(server.url), ...(server.headers && { headers: map(server.headers) }) }
+  if (server.type !== 'stdio') {
+    // 規格は URL とヘッダーを文字のまま送るが、Claude Code は ${…} を展開する。2 つの変数を含めて、同じ意味に変換できない。
+    for (const text of [server.url, ...Object.entries(server.headers ?? {}).flat()]) if (text.includes('${')) report.add('MCP_CLAUDE_VARIABLE', where, text)
+    return { type: 'http', url: server.url, ...(server.headers && { headers: server.headers }) }
+  }
   if (server.cwd !== undefined && server.cwd !== '${PLUGIN_ROOT}') report.add('MCP_CLAUDE_CWD', where, server.cwd)
   return {
     type: 'stdio', command: server.command, ...(server.args && { args: server.args.map(swap) }),
@@ -97,7 +104,7 @@ function emitMcp(model, target, out) {
     const server = standard.mcpServers[id]
     if (server?.type === 'sse') out.report.add('MCP_SSE', where, id)
     if (typeof server?.command === 'string' && server.command.startsWith('./')) out.report.add('MCP_COMMAND', where, id)
-    if (typeof server?.command === 'string' && /[\s/\\$]/.test(server.command) && !server.command.startsWith('./')) out.report.add('MCP_SCHEMA', where, `${id} の command は実行名 1 つ`)
+    if (typeof server?.command === 'string' && !/^[A-Za-z0-9_][A-Za-z0-9._+-]*$/.test(server.command) && !server.command.startsWith('./')) out.report.add('MCP_SCHEMA', where, `${id} の command は実行名 1 つ`)
     if (typeof server?.cwd === 'string' && escapes(server.cwd)) out.report.add('MCP_CWD', where, `${id} の ${server.cwd}`)
     // Windows の環境変数は、大小文字を区別しない。
     for (const key of Object.keys(server?.env ?? {})) if (/^plugin_(root|data)$/i.test(key)) out.report.add('MCP_SCHEMA', where, `${id} の env に予約名 ${key}`)
@@ -150,12 +157,32 @@ function requirements(model, target, adapter) {
 function emitReadme(model, target, adapter, out) {
   const where = `${model.core}/README.md`
   const source = model.files.get('README.md')
-  if (!source) return
-  const lines = decode(source).split('\n')
+  let lines, guide
+  // 文字として読めないことは、正本の検査が報告する。
+  try {
+    if (!source) return
+    lines = decode(source).split('\n')
+    guide = adapter.files.get('readme.md') ? decode(adapter.files.get('readme.md')).trim() : ''
+  } catch { return }
   for (const marker of [requirementsMarker, guideMarker]) if (lines.filter(line => line.trim() === marker).length !== 1) out.report.add('README_MARKER', where, marker)
-  const guide = adapter.files.get('readme.md') ? decode(adapter.files.get('readme.md')).trim() : ''
   const text = lines.map(line => line.trim() === requirementsMarker ? requirements(model, target, adapter) : line.trim() === guideMarker ? guide : line).join('\n')
   out.add('README.md', text, where, 'compose')
+}
+
+// 配布しないと決めている種類。理由を対応表に残す。
+const withheld = {
+  evals: '評価は配布しない',
+  tests: '試験は配布しない。導入先の自己診断に使うものだけを bundle.tests に書く'
+}
+
+// 有効にした機能の実体が、出力にそろっていること。配布しない種類として除いたものの中に、実体が無いかを見る。
+function checkComplete(model, target, out) {
+  const need = (path, id) => { if (model.files.has(path) && !out.files.has(path)) out.report.add('OUTPUT_INCOMPLETE', `distributions/${target}/${model.name}/${path}`, id) }
+  for (const id of model.selection.skills) if (model.classes[target].has('skill', id)) need(`skills/${id}/SKILL.md`, `skill:${id}`)
+  for (const id of model.selection.features) {
+    const feature = model.classes[target].has('hook', id) ? model.features[id] : null
+    for (const path of feature ? [feature.module, ...(feature.requires ?? [])] : []) need(path, `hook:${id}`)
+  }
 }
 
 // 1 つの配布先を組み立てる。{ files, origins, excluded, tree, digest, bytes } を返す。
@@ -165,14 +192,19 @@ export function emitTarget(model, target, report) {
   const out = new Output(target, model.name, report)
   const bundled = new Set(model.selection.bundle?.tests ?? [])
   for (const [id, reason] of Object.entries(groups.reasons)) out.excluded.push({ id, reason })
+  const kinds = new Set()
 
   for (const [path, data] of model.files) {
     const from = `${model.core}/${path}`
     const parts = path.split('/')
-    if (['plugin.json', 'features.json', 'mcp.json', 'README.md'].includes(path) || parts[0] === 'evals') continue
-    if (testPath(path) && !bundled.has(path)) continue
+    if (['plugin.json', 'features.json', 'mcp.json', 'README.md'].includes(path)) continue
+    const kind = parts[0] === 'evals' || (parts[0] === 'skills' && parts[2] === 'evals') ? 'evals' : testPath(path) && !bundled.has(path) ? 'tests' : null
+    if (kind) {
+      kinds.add(kind)
+      continue
+    }
     if (parts[0] === 'skills') {
-      if (!groups.has('skill', parts[1]) || parts[2] === 'evals') continue
+      if (!groups.has('skill', parts[1])) continue
       if (parts.length === 3 && parts[2] === 'SKILL.md') {
         const extra = adapter?.skills[parts[1]]
         let text = data
@@ -194,6 +226,7 @@ export function emitTarget(model, target, report) {
     }
     out.add(path, data, from, bundled.has(path) ? 'bundle' : 'copy')
   }
+  for (const kind of Object.keys(withheld)) if (kinds.has(kind)) out.excluded.push({ id: `files:${kind}`, reason: withheld[kind] })
   for (const { from, to } of model.selection.bundle?.references ?? []) {
     if (model.files.has(from) && groups.has('skill', to.split('/')[1])) out.add(to, model.files.get(from), `${model.core}/${from}`, 'bundle')
   }
@@ -207,6 +240,7 @@ export function emitTarget(model, target, report) {
     }
     for (const [path, data] of content) out.add(`scripts/_shared/${item}/${path}`, data, `sources/_shared/${item}/${path}`, 'share', active)
   }
+  checkComplete(model, target, out)
   if (!adapter) return finish(out)
   if (adapter.files.has('host.md')) out.add(hostNotes, adapter.files.get('host.md'), `${adapter.directory}/host.md`, 'copy')
   if (target === 'claude-code') for (const path of adapter.commands) out.add(path, adapter.files.get(path), `${adapter.directory}/${path}`, 'copy')
@@ -242,4 +276,3 @@ export function buildMap(model, outputs) {
   }
 }
 
-export { isExternal, links, resolveLink }

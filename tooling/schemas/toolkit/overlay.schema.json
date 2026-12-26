@@ -13,7 +13,8 @@
       "additionalProperties": {
         "anyOf": [
           {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           {
             "type": "boolean"
@@ -25,7 +26,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "minItems": 1
           }
         ]
       }

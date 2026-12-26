@@ -58,15 +58,16 @@
 | コード | 区分 | 重さ | 意味 |
 |---|---|---|---|
 | `MANIFEST_SCHEMA` | 規格 | 不合格 | manifest が Agent Plugins v1.0.0 の Schema に合わない |
+| `LOCATION_KIND` | 規格 | 不合格 | 固定の場所の種類が違う（skills はディレクトリ、plugin.json と mcp.json は通常のファイル） |
 | `MCP_SCHEMA` | 規格 | 不合格 | mcp.json が Agent Plugins v1.0.0 の Schema に合わない |
 | `MCP_URL` | 規格 | 不合格 | リモートの URL が規格に合わない（絶対の HTTP(S)、ユーザー情報とフラグメントなし、HTTP はループバックだけ） |
 | `MCP_CWD` | 規格 | 不合格 | cwd が、基準のディレクトリ（プラグインのルートかデータ領域）の外に出る |
 | `MCP_HEADERS` | 規格 | 不合格 | ヘッダーの名前が大小文字を除いて重なっているか、書式に合わない |
 | `SKILL_FRONTMATTER` | 規格 | 不合格 | SKILL.md の frontmatter を読めない |
-| `SKILL_FIELD` | 規格 | 不合格 | 正本の frontmatter に標準でない項目がある。ホスト固有の項目はアダプターに置く |
 | `SKILL_NAME` | 規格 | 不合格 | Skill の name が書式に合わないか、ディレクトリ名と違う |
-| `SKILL_DESCRIPTION` | 規格 | 不合格 | Skill の description が 1〜1024 文字でない |
-| `SKILL_COMPATIBILITY` | 規格 | 不合格 | Skill の compatibility が 1〜500 文字でない |
+| `SKILL_DESCRIPTION` | 規格 | 不合格 | Skill の description が 1〜1024 文字の文字列でない |
+| `SKILL_LICENSE` | 規格 | 不合格 | Skill の license が文字列でない |
+| `SKILL_COMPATIBILITY` | 規格 | 不合格 | Skill の compatibility が 1〜500 文字の文字列でない |
 | `SKILL_METADATA` | 規格 | 不合格 | Skill の metadata が文字列どうしの対応でない |
 | `RELEASE_FIELD` | リリース条件 | 不合格 | リリースに要る項目（版・説明・作者名・ライセンス）が無い |
 | `RELEASE_NAME` | リリース条件 | 不合格 | 名前が、このマーケットプレイスの書式（英小文字で始まる kebab-case、Windows の予約名でない）に合わない |
@@ -81,9 +82,10 @@
 | `PATH_CASE` | 配置 | 不合格 | 大小文字だけが違うパスがある |
 | `PATH_DUPLICATE` | 配置 | 不合格 | 同じ出力先に 2 つ以上のファイルが向いている |
 | `MODE_EXECUTABLE` | 配置 | 不合格 | 実行属性を持つファイルがある |
-| `TEXT_ENCODING` | 配置 | 不合格 | UTF-8 として読めない |
+| `SOURCE_IGNORED` | 配置 | 警告 | Git が無視するファイルが、正本の中にある。きれいに取り出した先には無いので、配布物に入れない |
+| `TEXT_ENCODING` | 配置 | 不合格 | UTF-8 の文字のファイルとして読めない |
 | `TEXT_BOM` | 配置 | 不合格 | BOM が付いている |
-| `TEXT_NEWLINE` | 配置 | 不合格 | 改行が LF でない |
+| `TEXT_NEWLINE` | 配置 | 不合格 | 改行が LF でない。Git の設定（core.autocrlf）で変わったなら、.gitattributes に「* text=auto eol=lf」を書いて、取り出し直す |
 | `TEXT_ASCII` | 配置 | 不合格 | .ps1 に ASCII でない文字がある |
 | `SOURCE_JSON` | 意味 | 不合格 | JSON として読めない |
 | `TARGETS_SCHEMA` | 意味 | 不合格 | targets.json が Schema に合わない |
@@ -96,44 +98,58 @@
 | `ID_UNCLASSIFIED` | 意味 | 不合格 | 許可一覧の項目が、必須・任意・未対応のどれにも分類されていない |
 | `ID_DUPLICATED` | 意味 | 不合格 | 同じ項目が 2 つ以上に分類されている |
 | `ID_UNKNOWN` | 意味 | 不合格 | 許可一覧に無い項目を分類している |
+| `ADAPTER_UNUSED` | 意味 | 警告 | targets.json に無い配布先のアダプターが残っている。使わないなら消す |
+| `OUTPUT_INCOMPLETE` | 意味 | 不合格 | 有効にした機能に要るファイルが、組み立てた配布物に入らない |
+| `SKILL_FIELD` | 意味 | 不合格 | 正本の frontmatter に、共通でない項目がある。ホスト固有の項目はアダプターに置く |
+| `AGENT_FIELD` | 意味 | 不合格 | 役割定義の frontmatter が、name（ファイル名と一致）と description だけでない |
 | `SKILL_MISSING` | 意味 | 不合格 | 許可した Skill の実体が無い |
 | `SKILL_UNLISTED` | 意味 | 報告 | 正本にあるが、許可一覧に無い Skill。出力しない |
 | `SKILL_RUNTIME` | 意味 | 警告 | 同梱スクリプトを使う Skill なのに、必要なランタイムが compatibility に書かれていない |
 | `SKILL_LINES` | 意味 | 不合格 | SKILL.md が 200 行を超えている |
 | `MCP_FILE` | 意味 | 不合格 | MCP サーバーの定義が指す同梱ファイルが、配布物に無い |
 | `MCP_MISSING` | 意味 | 不合格 | 許可した MCP サーバーの定義が無い |
+| `MCP_UNLISTED` | 意味 | 報告 | 正本にあるが、許可一覧に無い MCP サーバー。出力しない |
 | `FEATURE_UNDEFINED` | 意味 | 不合格 | 許可した固有機能の定義が features.json に無い |
 | `FEATURE_FILE` | 意味 | 不合格 | 固有機能に要るファイルが無い |
 | `FEATURE_UNREGISTERED` | 意味 | 不合格 | 出力する固有機能の登録が、アダプターの hooks.json に無い |
-| `FEATURE_UNEXPECTED` | 意味 | 不合格 | アダプターの hooks.json に、定義の無い機能か、出力しない機能の登録がある |
+| `FEATURE_UNEXPECTED` | 意味 | 不合格 | アダプターの hooks.json に、定義か許可の無い機能の登録がある |
+| `FEATURE_UNLISTED` | 意味 | 報告 | features.json にあるが、許可一覧に無い固有機能。出力しない |
 | `SHARED_MISSING` | 意味 | 不合格 | 共有スクリプトの正本が無いか、targets.json の shared に指定が無い |
 | `RESTRICTION_UNEXPRESSED` | 意味 | 不合格 | 制限の宣言があるのに、制限を重ねずに出力しようとしている |
 | `RESTRICTION_UNDECLARED` | 意味 | 不合格 | アダプターに制限の指定があるのに、restrictions に宣言が無い |
 | `REFERENCE_BROKEN` | 意味 | 不合格 | リンク先が配布物の中に無い |
 | `REFERENCE_FORM` | 意味 | 不合格 | 相対でないリンクか、配布物の外を指すリンク |
 | `REFERENCE_DEPTH` | 意味 | 警告 | SKILL.md から 2 段以上先の資料への参照 |
+| `HOST_SPECIFIC` | 意味 | 不合格 | SKILL.md の本文に、特定のホストの変数・道具・設定の場所がある。references/host.md に分ける |
+| `HOST_SPECIFIC_NOTE` | 意味 | 報告 | 同梱資料に、特定のホストの変数・道具・設定の場所がある（表記の説明なら問題ない） |
 | `HOST_NOTES` | 意味 | 不合格 | 補足（references/host.md）が要るのに無いか、守りが無いことが書かれていない |
 | `README_MARKER` | 意味 | 不合格 | README の差し込み位置が無いか、2 つ以上ある |
 | `COMMAND_COLLISION` | 意味 | 不合格 | コマンドと Skill の名前が重なっている |
 | `BUNDLE_INVALID` | 意味 | 不合格 | bundle の指定が正しくない |
-| `HOST_VERSION` | 意味 | 不合格 | 同じホストの最低対応版が、プラグインの間でそろっていない |
+| `HOST_VERSION` | 意味 | 不合格 | ホストの最低対応版が、生成するものに要る下限より低いか、プラグインの間でそろっていない |
 | `DEPENDENCY_UNRESOLVED` | 意味 | 不合格 | 依存するプラグインが同じカタログに無い |
 | `VERIFIED_VERSION` | 意味 | 不合格 | 「動作を確認した版」が配布物に入っている。台帳に書き、ルートの README にだけ出す |
 | `INTERFACE_FIELD` | 固有形式 | 不合格 | Codex の interface に、導出される項目がそろっていない |
+| `HOOK_PORTABLE` | 固有形式 | 不合格 | 標準版は固有機能を持たない。未対応（unsupported）に分類する |
 | `HOOK_EVENT` | 固有形式 | 不合格 | そのホストに無いイベント |
+| `HOOK_ENTRY` | 固有形式 | 警告 | フックの入口（run.mjs）に、登録した機能の ID が無い。守りなら、いつも止まる |
+| `HOOK_OVERLAP` | 固有形式 | 警告 | 同じ機能の 2 つの matcher が重なるかを、機械では決められない。重なると、同じ判定が 2 回出る |
 | `HOOK_HANDLER` | 固有形式 | 不合格 | フックの登録の形が正しくないか、生成器が決める項目を書いている |
 | `GUARD_UNSUPPORTED` | 固有形式 | 不合格 | 拒否を保証できない配布先に、守りを出力しようとしている |
+| `COMMAND_FORM` | 固有形式 | 不合格 | コマンドの説明（description）か本文が無いか、frontmatter を読めない |
 | `OVERLAY_FIELD` | 固有形式 | 不合格 | そのホストが持たない frontmatter の項目 |
 | `MANIFEST_FIELD` | 固有形式 | 不合格 | manifest の追加項目に、生成器が決める項目か、置けない項目がある |
+| `EXTENSION_IGNORED` | 固有形式 | 警告 | core/plugin.json の extensions は、配布物に出ない。ホストの項目は、そのアダプターの adapter.json に書く |
 | `MCP_SSE` | 固有形式 | 不合格 | sse は、対象の対応を実測で確かめるまで使わない |
 | `MCP_COMMAND` | 固有形式 | 不合格 | 同梱の実行ファイル（./ で始まる command）は使わない |
 | `MCP_CLAUDE_CWD` | 固有形式 | 不合格 | Claude Code 版では、既定と違う cwd を使わない |
-| `MCP_CLAUDE_VARIABLE` | 固有形式 | 不合格 | Claude Code が環境変数として展開する、2 変数以外の ${…} がある |
+| `MCP_CLAUDE_VARIABLE` | 固有形式 | 不合格 | Claude Code が環境変数として展開する ${…} がある（引数・環境変数では 2 変数以外、URL とヘッダーでは全て） |
+| `MCP_NOT_EXPANDED` | 固有形式 | 警告 | URL とヘッダーの ${…} は、規格では展開されず、文字のまま送られる |
 | `INVISIBLE_TEXT` | 安全 | 不合格 | 見えない文字（双方向の制御、ゼロ幅など）がある |
 | `HOST_EXPANSION` | 安全 | 不合格 | SKILL.md の本文に、Claude Code が置換・実行する形がある |
 | `HOST_EXPANSION_NOTE` | 安全 | 報告 | 同梱資料に、Claude Code の置換・実行の形がある（説明なら問題ない） |
 | `SECRET_VALUE` | 安全 | 不合格 | 秘密値の形をした文字列がある（値は表示しない） |
-| `SECRET_UNCHECKED` | 安全 | 未検査 | 大きすぎるので、秘密値の有無を確かめていない |
+| `SECRET_UNCHECKED` | 安全 | 未検査 | 大きすぎるか、見つかる数が多すぎるので、秘密値の有無を全部は確かめていない |
 | `PERSONAL_DATA` | 安全 | 不合格 | 証跡に、個人の値（利用者のホームのパスか、メールアドレス）がある |
 | `PERSONAL_LIKELY` | 安全 | 報告 | 個人の値かもしれない文字列がある。人が確かめる |
 | `GIT_UNAVAILABLE` | 生成差分 | 未検査 | Git が失敗したので、mode と、凍結した旧構成の変更を確かめていない |
@@ -149,7 +165,7 @@
 | `SCOPE_UNCHECKED` | 公開範囲 | 未検査 | 比較の基準を取得できないので、公開範囲の変化を確かめていない |
 | `SCOPE_UNDECLARED` | 公開範囲 | 不合格 | 公開範囲の拡大が、台帳の承認待ちに書かれていない |
 | `SCOPE_GROWN` | 公開範囲 | 報告 | 公開範囲の拡大（台帳の承認待ちに記載あり） |
-| `EVIDENCE_PENDING` | 証跡 | 報告 | 実測合格の記録が無い組み合わせがある（掲載の前に要る） |
+| `EVIDENCE_PENDING` | 証跡 | 報告 | 実測合格の記録が無い（掲載の前に要る） |
 | `EVIDENCE_REQUIRED` | 証跡 | 不合格 | 掲載する配布物に、同じ内容での実測合格の記録が無い組み合わせがある |
 | `EVIDENCE_DEFERRED` | 証跡 | 警告 | 緊急の差し替えか例外として、実測を後に回している |
 | `LIMITED_UNDECLARED` | 証跡 | 不合格 | 実測の前に掲載する機能の、影響と代わりの手順が、承認待ちに書かれていない |
@@ -207,6 +223,7 @@
 
 - Windows の bash からは、子の終了コードの下位 8 ビットしか見えない。入口が 256 の倍数で終わると 0 に見える。`serve` を使う入口は、0 と 2 のほかで終わらない
 - Codex が Windows で PowerShell の `-Command` から起こすと、2 が 1 に丸められる。守りは、終了コードと `onFailure: block` の両方で止まる
+- 外側のシェルやホストの環境の変数が壊れていると、この行に届く前に終わる。`MSYS=noglob` の Git Bash と、`SystemRoot` を書き換えた Windows では、0 でない値で終わり、`onFailure` のとおりになる。`PATHEXT` に `.EXE` が無いと、Codex が PowerShell から起こす形では、終わりを待たずに 0 になり、守りが外れる
 - 利用者のホームが Git のリポジトリなら、ホームの下に入れた `node` は、開いたリポジトリの中とみなして使わない
 
 ## 6. フックの共通処理

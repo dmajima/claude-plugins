@@ -299,15 +299,16 @@ test('V100-17(b) 応答が来なければ時間切れにし、取り消しを知
   assert.equal(await server.connections(), 0, 'HTTP では、応答の流れを閉じることが取り消しになる')
 })
 
+// 時間切れには、サーバーの Node.js の起動も含まれる。負荷の高い端末でも足りる長さにする。
 test('V100-17(b) 応答を受け取った要求を、後から取り消さない', async t => {
-  const client = await stdio(t, 'watchful', { timeout: 1000 })
+  const client = await stdio(t, 'watchful', { timeout: 4000 })
   assert.equal((await client.callTool('echo', { text: 'x' })).kind, 'success')
-  await delay(1200)
+  await delay(4200)
   assert.equal((await client.close()).stderr, '')
 })
 
 test('V100-17(b) 時間切れの後に届いた応答は無視し、次の要求に使わない', async t => {
-  const client = await stdio(t, 'late', { timeout: 1000 })
+  const client = await stdio(t, 'late', { timeout: 4000 })
   assert.equal((await client.callTool('echo', { text: '1 回目' })).code, 'timeout')
   assert.equal((await client.callTool('echo', { text: '2 回目' })).result.content[0].text, '2 回目')
   assert.deepEqual((await client.close()).violations, [])

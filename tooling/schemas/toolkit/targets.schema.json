@@ -192,7 +192,8 @@
           },
           "additionalProperties": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$",
+            "description": "理由。README の表に出すので、縦線と改行を使わない"
           }
         }
       },

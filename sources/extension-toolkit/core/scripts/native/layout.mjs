@@ -2,11 +2,12 @@
 // node layout.mjs <sources/名前 | client-adapters/対象/名前 | distributions/対象/名前 | plugins/名前>
 import { existsSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { isDirectory, listFiles, outputOf, readBytes, targets } from './files.mjs'
+import { adapterOf, isDirectory, listFiles, outputOf, readBytes, sourceOf, targets } from './files.mjs'
 import { inspectOutput } from './inspect.mjs'
 import { legacyLayout } from './legacy.mjs'
-import { loadPlugin } from './model.mjs'
+import { checkLayout, loadPlugin, readFolder } from './model.mjs'
 import { Report, shown, shownLines } from './reasons.mjs'
+import { adapterEntries, adapterRequired } from './rules.mjs'
 
 function main(input) {
   if (!input) throw Error('使い方: node layout.mjs <確かめるディレクトリ>')
@@ -14,11 +15,19 @@ function main(input) {
   const name = basename(path)
   const parent = basename(dirname(path))
   const report = new Report()
-  if (['client-adapters', 'distributions'].includes(basename(dirname(dirname(path)))) && targets.includes(parent)) {
+  const kind = basename(dirname(dirname(path)))
+  const place = targets.includes(parent) && kind === 'client-adapters' ? adapterOf(parent, name) : targets.includes(parent) && kind === 'distributions' ? outputOf(parent, name) : sourceOf(name)
+  if (place.startsWith('client-adapters/')) {
+    // 正本の targets.json に無い配布先のアダプターも調べる。
     const root = resolve(path, '../../..')
-    if (basename(dirname(dirname(path))) === 'client-adapters') loadPlugin(root, name, report)
-    else inspectOutput(parent, name, new Map(listFiles(root, outputOf(parent, name)).map(({ path: file }) => [file, readBytes(root, `${outputOf(parent, name)}/${file}`)])), report)
-  } else if (parent === 'sources' && isDirectory(resolve(path, '../..'), `sources/${name}`)) loadPlugin(resolve(path, '../..'), name, report)
+    checkLayout(readFolder(root, place, report), place, adapterEntries[parent], adapterRequired, report)
+    if (isDirectory(root, sourceOf(name))) loadPlugin(root, name, report)
+  } else if (place.startsWith('distributions/')) {
+    const root = resolve(path, '../../..')
+    const problems = []
+    inspectOutput(parent, name, new Map(listFiles(root, place, problems).map(({ path: file }) => [file, readBytes(root, `${place}/${file}`)])), report)
+    for (const { path: file } of problems) report.add('PATH_LINK', `${place}/${file}`)
+  } else if (parent === 'sources' && isDirectory(resolve(path, '../..'), place)) loadPlugin(resolve(path, '../..'), name, report)
   else {
     if (!['claude', 'codex'].some(host => existsSync(join(path, `.${host}-plugin/plugin.json`)))) throw Error(`プラグインのルートではない: ${path}。sources/<名前>・client-adapters/<対象>/<名前>・distributions/<対象>/<名前>・plugins/<名前> のどれかを渡す`)
     const found = legacyLayout(path)
@@ -26,7 +35,7 @@ function main(input) {
     if (!found.length) console.log('合格（旧構成の配置）')
     return found.length ? 1 : 0
   }
-  const items = report.sorted().filter(item => item.category === 'layout')
+  const items = report.sorted().filter(item => (item.category === 'layout' || item.code === 'LOCATION_KIND') && item.severity === 'error' && (item.where === place || item.where.startsWith(place + '/')))
   for (const { code, where, meaning, detail } of items) console.error(`不合格 ${code} ${where}: ${meaning}${detail ? `（${detail}）` : ''}`)
   if (!items.length) console.log('合格（配置）')
   return items.length ? 1 : 0
