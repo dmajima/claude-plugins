@@ -4,7 +4,7 @@
 //   node work.mjs list
 //   node work.mjs resume  --task <作業 ID>
 //   node work.mjs update  --task <作業 ID> --sha <SHA-256> --status <状態> --done <完了したこと> --next <次の作業>
-//                         [--artifact <相対パス>] [--gitignore add|skip] [--owner <所有者> --apply]
+//                         [--decision <決めたこと>] [--artifact <相対パス>] [--gitignore add|skip] [--owner <所有者> --apply]
 //   node work.mjs unlock  --target <作業 ID か yyyyMMdd_nn> --confirmed [--apply]
 //   node work.mjs settings get --plugin <名前> --file <名前.json> [--scope project|user] [--schema <ファイル>]
 //   node work.mjs settings put --plugin <名前> --file <名前.json> [--scope project|user] [--schema <ファイル>]
@@ -38,7 +38,7 @@ const operations = {
   list: { run: list, takes: {} },
   resume: { run: resume, takes: { task: must(text) } },
   update: { run: update, takes: { task: must(text), sha: must(hash), status: must(oneOf(...states)), done: must(line),
-    next: must(line), artifact: text, ...saving } },
+    next: must(line), decision: line, artifact: text, ...saving } },
   unlock: { run: unlock, takes: { target: text, plugin: text, file: text, scope: place.scope, confirmed: flag, apply: flag } },
   'settings get': { run: getSettings, takes: place },
   'settings put': { run: putSettings, takes: { ...place, ...saving, input: text,

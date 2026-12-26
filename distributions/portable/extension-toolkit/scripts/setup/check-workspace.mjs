@@ -27,9 +27,14 @@ function taskId(name) {
   return date.getUTCMonth() === Number(month) - 1 && date.getUTCDate() === Number(day)
 }
 
+// 委譲されたプラグインの環境（<作業先>/workspace/<プラグイン名>/workspace）か。
+const isScoped = workspace => basename(dirname(workspace)) === plugin && basename(resolve(workspace, '../..')) === 'workspace'
+// 作業先から環境までの、途中のフォルダ。まだ無くてよいが、あればリンクでないこと。
+const placesOf = (workspace, top) => [...(isScoped(workspace) ? [join(top, 'workspace'), dirname(workspace)] : []), workspace, join(workspace, '.venv')]
+
 // Git の外で、利用者が指定したフォルダを作業先にする場合の確かめ。作業 ID と進捗は無い。
 function verifyOutside(workspace, stop) {
-  const folder = dirname(workspace)
+  const folder = isScoped(workspace) ? resolve(workspace, '../../..') : dirname(workspace)
   if (basename(workspace) !== 'workspace') stop('<指定したフォルダ>/workspace でない')
   const given = lstatSync(folder, { throwIfNoEntry: false })
   if (!given) stop('指定したフォルダが無い')
@@ -40,7 +45,7 @@ function verifyOutside(workspace, stop) {
     if (dirname(dir) === dir) break
   }
   const venv = join(workspace, '.venv')
-  for (const path of [workspace, venv]) {
+  for (const path of placesOf(workspace, folder)) {
     const info = lstatSync(path, { throwIfNoEntry: false })
     if (info && (!info.isDirectory() || info.isSymbolicLink() || realpathSync.native(path) !== path)) stop('途中にリンクか、ディレクトリでないものがある')
   }
@@ -55,8 +60,7 @@ function verify(input, outside = false) {
   const workspace = resolve(input)
   if (outside) return verifyOutside(workspace, stop)
   // 委譲されたプラグインは、同じ作業の workspace/<プラグイン名>/workspace に、自分の環境を持てる。
-  const scoped = basename(dirname(workspace)) === plugin && basename(resolve(workspace, '../..')) === 'workspace'
-  const task = scoped ? resolve(workspace, '../../..') : dirname(workspace)
+  const task = isScoped(workspace) ? resolve(workspace, '../../..') : dirname(workspace)
   const root = resolve(task, '../../../..')
   if (basename(workspace) !== 'workspace' || dirname(task) !== join(root, '.agent/.local/work') || !taskId(basename(task))) stop('.agent/.local/work/<作業 ID>/workspace でない')
   if (!existsSync(task)) stop('作業フォルダが無い')
@@ -67,7 +71,7 @@ function verify(input, outside = false) {
   }
   if (!regular(join(task, 'progress.md'))) stop('progress.md が無いか、通常のファイルでない')
   const venv = join(workspace, '.venv')
-  for (const path of [...(scoped ? [join(task, 'workspace'), dirname(workspace)] : []), workspace, venv]) {
+  for (const path of placesOf(workspace, task)) {
     const info = lstatSync(path, { throwIfNoEntry: false })
     if (info && (!info.isDirectory() || info.isSymbolicLink() || realpathSync.native(path) !== path)) stop('途中にリンクか、ディレクトリでないものがある')
   }
@@ -90,12 +94,12 @@ function verify(input, outside = false) {
 }
 
 const usage = `使い方: node check-workspace.mjs <workspace> [--outside-git]
-        node check-workspace.mjs setup -WorkDir <workspace> [-RequirementsPath <file>] [-MinPythonVersion X.Y] [--install-existing] [--outside-git]
+        node check-workspace.mjs setup -WorkDir <workspace> [-RequirementsPath <file>] [-MinPythonVersion X.Y] [--install-existing | --no-packages] [--outside-git]
         node check-workspace.mjs teardown -WorkDir <workspace> [--apply] [--outside-git]`
 
 function options(setup, args) {
   const names = { '-WorkDir': 'work', '--work-dir': 'work', ...(setup && { '-RequirementsPath': 'requirements', '--requirements-path': 'requirements', '-MinPythonVersion': 'minimum', '--min-python-version': 'minimum' }) }
-  const flags = { ...(setup ? { '--install-existing': 'install' } : { '--apply': 'apply' }), '--outside-git': 'outside' }
+  const flags = { ...(setup ? { '--install-existing': 'install', '--no-packages': 'bare' } : { '--apply': 'apply' }), '--outside-git': 'outside' }
   const order = setup ? ['work', 'requirements', 'minimum'] : ['work']
   const found = {}
   const wrong = () => { throw Object.assign(Error(usage), { exitCode: 2 }) }
@@ -106,7 +110,7 @@ function options(setup, args) {
     else if (flags[key]) found[flags[key]] = true
     else set(order.find(name => !found[name]) ?? wrong(), key)
   }
-  if (!found.work || (found.minimum && !/^\d+\.\d+(?:\.\d+)?$/.test(found.minimum))) wrong()
+  if (!found.work || (found.minimum && !/^\d+\.\d+(?:\.\d+)?$/.test(found.minimum)) || (found.bare && (found.install || found.requirements))) wrong()
   return found
 }
 
@@ -147,8 +151,9 @@ function main([action, ...args]) {
     }
   }
   const requirements = resolve(given.requirements ?? join(home, 'scripts/setup/requirements.txt'))
-  if (!lstatSync(requirements, { throwIfNoEntry: false })?.isFile()) throw Error(`依存の一覧が無い: ${requirements}`)
-  if (!/^\s*--hash=|\s--hash=/m.test(readFileSync(requirements, 'utf8'))) console.log(`注意: 依存の一覧に、内容を確かめるための SHA-256（--hash）が無い: ${requirements}`)
+  // --no-packages は、標準ライブラリだけを使う作業のためのもの。取得先へ接続しない。
+  if (!given.bare && !lstatSync(requirements, { throwIfNoEntry: false })?.isFile()) throw Error(`依存の一覧が無い: ${requirements}`)
+  if (!given.bare && !/^\s*--hash=|\s--hash=/m.test(readFileSync(requirements, 'utf8'))) console.log(`注意: 依存の一覧に、内容を確かめるための SHA-256（--hash）が無い: ${requirements}`)
   const python = join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
   const run = (command, ...argv) => execFileSync(command, argv, { cwd: scripts, stdio: 'inherit' })
   let launcher = python
@@ -163,8 +168,8 @@ function main([action, ...args]) {
     verify(given.work, given.outside)
     writeFileSync(marker, owner, { flag: 'wx' })
   }
-  run(python, '-I', '-m', 'pip', 'install', '--disable-pip-version-check', '-r', requirements)
-  console.log(`使える: ${python}`)
+  if (!given.bare) run(python, '-I', '-m', 'pip', 'install', '--disable-pip-version-check', '-r', requirements)
+  console.log(`使える${given.bare ? '（依存は入れていない）' : ''}: ${python}`)
   return report(state)
 }
 

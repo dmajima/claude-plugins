@@ -110,6 +110,7 @@ test('引数の誤りは、何も作らずに 2 で終わる', () => {
   assert.ok(!existsSync(workspace))
 })
 
+const bash = process.platform === 'win32' ? 'C:\\Program Files\\Git\\usr\\bin\\bash.exe' : '/bin/bash'
 // 6 つのプラグインが使う共有の正本と、extension-toolkit が手本として配る写し。
 const shared = join(repo, 'sources/_shared/venv')
 test('共有の正本と、extension-toolkit の scripts/setup/ が一致する', () => {
@@ -151,4 +152,49 @@ test('Git の外では、指定したフォルダの workspace だけを --outsi
   const alias = join(folder, '別名')
   symlinkSync(plain, alias, 'junction')
   assert.match(outside(join(alias, 'workspace')).stderr, /リンクか別の綴り/)
+})
+
+test('Git の外でも、委譲されたプラグインは、指定したフォルダの workspace/<自分の名前>/workspace に環境を持てる', () => {
+  const plain = join(folder, '資料 置き場')
+  mkdirSync(plain)
+  const outside = input => run(input, '--outside-git')
+  // Git の中と同じく、途中のフォルダは、まだ無くてよい。
+  const own = join(plain, 'workspace/extension-toolkit/workspace')
+  assert.equal(outside(own).status, 0, outside(own).stderr)
+  assert.deepEqual(existsSync(join(plain, 'workspace')), false, '確かめるだけでは作らない')
+  for (const [input, reason] of [[join(plain, 'workspace/other/workspace'), /フォルダが無い/], [join(folder, '無い/workspace/extension-toolkit/workspace'), /フォルダが無い/]]) assert.match(outside(input).stderr, reason)
+  mkdirSync(join(folder, 'よそ'))
+  mkdirSync(join(plain, 'workspace'))
+  symlinkSync(join(folder, 'よそ'), join(plain, 'workspace/extension-toolkit'), 'junction')
+  assert.match(outside(own).stderr, /リンク/)
+})
+
+test('依存を入れない指定では、一覧が無くても環境だけを作り、外部へ接続しない', { skip: spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-I', '-m', 'venv', '--help']).status !== 0 && 'Python が無い' }, () => {
+  const dist = join(folder, 'dist')
+  const at = join(dist, 'scripts/_shared/venv/check-workspace.mjs')
+  mkdirSync(dirname(at), { recursive: true })
+  writeFileSync(at, readFileSync(join(shared, 'check-workspace.mjs')))
+  writeFileSync(join(dist, 'plugin.json'), JSON.stringify({ name: 'demo' }))
+  // 取得先を無い場所にして、接続しようとすれば失敗するようにする。
+  const setup = (...more) => spawnSync(process.execPath, [at, 'setup', '-WorkDir', workspace, ...more], { cwd: root, encoding: 'utf8', env: { ...process.env, PIP_INDEX_URL: 'http://127.0.0.1:9/simple', PIP_RETRIES: '0' } })
+  assert.match(setup().stderr, /依存の一覧が無い/)
+  const made = setup('--no-packages')
+  assert.equal(made.status, 0, made.stderr)
+  assert.match(made.stdout, /依存は入れていない/)
+  assert.ok(existsSync(join(workspace, '.venv/pyvenv.cfg')))
+  // 後から、ふつうの準備で依存を足せる。環境は作り直さない。
+  assert.match(setup('--install-existing').stderr, /依存の一覧が無い/)
+  assert.match(setup('--no-packages').stdout, /既にある環境を残した/)
+  assert.equal(setup('--no-packages', '--install-existing').status, 2, '食い違う指定')
+  assert.equal(setup('--no-packages', '-RequirementsPath', join(dist, 'plugin.json')).status, 2, '食い違う指定')
+})
+
+test('Git Bash の道具が PATH に無くても、環境の準備を始められる', { skip: !existsSync(bash) && 'bash が無い' }, () => {
+  const env = { ...process.env, PATH: dirname(process.execPath) }
+  for (const name of ['setup_venv.sh', 'teardown_venv.sh']) for (const [cwd, path] of [[root, join(dirname(script), name)], [dirname(script), name]]) {
+    const result = spawnSync(bash, ['--noprofile', '--norc', path.replaceAll('\\', '/')], { cwd, encoding: 'utf8', env })
+    assert.equal(result.status, 2, result.stderr)
+    assert.match(result.stderr, /使い方/)
+    assert.doesNotMatch(result.stderr, /command not found/)
+  }
 })

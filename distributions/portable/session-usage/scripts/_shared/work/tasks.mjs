@@ -134,11 +134,11 @@ export function list({ root }) {
   return { tasks, total: rows.length }
 }
 
-export function update({ root, task: given, sha: expected, status, done, next, artifact, owner, gitignore, apply }, clock) {
-  refuseSecrets({ done, next, artifact, owner })
+export function update({ root, task: given, sha: expected, status, done, decision, next, artifact, owner, gitignore, apply }, clock) {
+  refuseSecrets({ done, decision, next, artifact, owner })
   const { files, task, folder, file, sha, contents, ignored, addIgnoreLine } = openTask(root, given)
   if (artifact !== undefined) check(findArtifact(files, folder, artifact).isFile(), 'ARTIFACT_INVALID', artifact)
-  const { changes, updated } = addUpdate(contents, { status, done, next, now: clock(), artifact, gitignore })
+  const { changes, updated } = addUpdate(contents, { status, done, decision, next, now: clock(), artifact, gitignore })
   check(stateIn(updated) === status, 'PROGRESS_INVALID',
     '閉じていないコードフェンスがあり、追記した状態を読めなくなる。閉じてから、resume で読み直す')
   const report = () => ({ ignored: ignored(), gitignoreAnswer: answerIn(updated) })

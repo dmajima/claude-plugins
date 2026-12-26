@@ -9,9 +9,10 @@ import { fileURLToPath } from 'node:url'
 import { environment, home, project, standard, wide, windows, work } from './bench.mjs'
 
 const toolkit = fileURLToPath(new URL('../../../sources/extension-toolkit/core', import.meta.url))
-const authoring = 'references/authoring.md'
-const license = 'skills/mit-license-toolkit/references/procedures.md'
-const commands = document => readFileSync(join(toolkit, document), 'utf8').split('\n').filter(line => line.startsWith('node "$WORK" '))
+// 作業 ID の手順は、全てのプラグインに配る共有の手順書。
+const guide = fileURLToPath(new URL('../../../sources/_shared/work/guide.md', import.meta.url))
+const license = join(toolkit, 'skills/mit-license-toolkit/references/procedures.md')
+const commands = document => readFileSync(document, 'utf8').split('\n').filter(line => line.startsWith('node "$WORK" '))
 // 手順書から、words を全て含む命令を 1 つ取り出す。
 function commandIn(document, ...words) {
   const found = commands(document).filter(line => words.every(word => line.includes(` ${word} `)))
@@ -64,15 +65,15 @@ for (const [name, program, { options, assign, finish }] of shells()) {
     run(commandIn(license, 'settings', 'get'))
 
     // 作業の開始から更新まで。
-    run(commandIn(authoring, 'start'))
+    run(commandIn(guide, 'start'))
     const [task] = sample.list(work)
     assert.match(task, /^\d{8}_01_作業内容$/)
-    run(commandIn(authoring, 'list'))
+    run(commandIn(guide, 'list'))
     variables.TASK = task
-    run(commandIn(authoring, 'resume'))
+    run(commandIn(guide, 'resume'))
     const progress = () => sample.load(`${work}/${task}/progress.md`)
     variables.SHA = createHash('sha256').update(progress()).digest('hex')
-    run(commandIn(authoring, 'update'))
+    run(commandIn(guide, 'update'))
     for (const row of [`- 目的・完了条件${wide}目的`, `- 完了${wide}済んだこと`, `- 次の作業${wide}次の行動`]) {
       assert.ok(progress().includes(row + '\n'), row)
     }
@@ -80,7 +81,7 @@ for (const [name, program, { options, assign, finish }] of shells()) {
 }
 
 test('V100-14 手順書の、ロックを取る命令には、全て所有者がある', () => {
-  for (const document of [authoring, license]) {
+  for (const document of [guide, license]) {
     const locking = commands(document).filter(line => line.includes(' --apply') && !line.includes(' unlock '))
     assert.ok(locking.length)
     for (const line of locking) assert.ok(line.includes(' --owner "$OWNER" '), line)

@@ -27,7 +27,7 @@ node work.mjs update --root <ルート> --task 20261226_01_資料変換 --sha <s
 | `start` | `--topic <作業内容>` `--goal <目的>` `[--gitignore]` `[--owner --apply]` | 作業 ID を採番し、`.agent/.local/work/<作業 ID>/progress.md` を作る |
 | `list` | なし | 作業の一覧。進捗の更新時刻の新しい順に 100 件まで |
 | `resume` | `--task <作業 ID>` | 進捗を確かめて返す |
-| `update` | `--task` `--sha <SHA-256>` `--status <状態>` `--done <完了したこと>` `--next <次の作業>` `[--artifact <相対パス>]` `[--gitignore]` `[--owner --apply]` | `progress.md` の末尾に追記する。状態は 進行中・保留・引き継ぎ待ち・完了 |
+| `update` | `--task` `--sha <SHA-256>` `--status <状態>` `--done <完了したこと>` `--next <次の作業>` `[--decision <決めたこと>]` `[--artifact <相対パス>]` `[--gitignore]` `[--owner --apply]` | `progress.md` の末尾に追記する。状態は 進行中・保留・引き継ぎ待ち・完了 |
 | `unlock` | `--target <作業 ID か yyyyMMdd_nn>` `--confirmed` `[--apply]` | 残ったロックを解く。設定のロックは、`--target` の代わりに `--plugin` `--file` `[--scope]` で指定する |
 | `settings get` | `--plugin <名前>` `--file <名前.json>` `[--scope project\|user]` `[--schema <ファイル>]` | 設定を読む |
 | `settings put` | 上と同じ引数と `--input <ファイル>` `[--sha <SHA-256 か none>]` `[--gitignore]` `[--owner --apply]` | 設定を保存する |
@@ -37,7 +37,7 @@ node work.mjs update --root <ルート> --task 20261226_01_資料変換 --sha <s
 - `--owner` は、ロックに書く所有者。残ったロックが誰のものかを、利用者が確かめるために要る。ホストと、セッションの短い名前を `:` でつなぐ（`claude-code:3f2a`、`codex:b71c` など）。個人の名前・メールアドレス・端末の名前は書かない。
 - `--sha` には、`resume` か `settings get` が返した `sha` を渡す。`settings put` で省くと `none`（まだ無い）とみなす。
 - `--input` は、保存する JSON のファイル。UTF-8 で書く（BOM はあってもよい）。省けば標準入力から読むが、Windows PowerShell 5.1 では日本語が `?` に化けるので、手順書では `--input` を使う。
-- `--goal`・`--done`・`--next` は、改行の無い 1 行で、1 つ 1,000 文字まで。
+- `--goal`・`--done`・`--next`・`--decision` は、改行の無い 1 行で、1 つ 1,000 文字まで。`--decision` は「決定・制約」の行になる。前に足した行は消えないので、変えたときは、変えたことが分かるように書く。
 - `-` で始まる値は `--done="-1 件の修正"` のように `=` でつなぐ。
 
 ## 結果

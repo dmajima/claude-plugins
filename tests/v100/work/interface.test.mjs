@@ -23,7 +23,7 @@ test('V100-14 引数の誤りは、USAGE と終了コード 1 で返し、何も
     ...['', ' ', 'a\nb', 'a\u0085b', 'a\u2028b', '[a](b)', '設'.repeat(1001)].map(goal => ['start', '--topic', 'x', `--goal=${goal}`, '--apply']),
     ['resume'], ['resume', '--task', id, '--apply'], ['resume', '--task', ''],
     ...Object.keys(update).map(name => changed({ [name]: undefined })), changed({ '--status': '終了' }), changed({ '--status': '未知' }),
-    changed({ '--sha': sha.slice(1) }), changed({ '--sha': 'A'.repeat(64) }), changed({ '--sha': 'none' }), changed({ '--done': 'a\nb' }), changed({ '--next': '[a](b)' }), changed({ '--done': '設'.repeat(1001) }), changed({ '--next': '設'.repeat(1001) }),
+    changed({ '--sha': sha.slice(1) }), changed({ '--sha': 'A'.repeat(64) }), changed({ '--sha': 'none' }), changed({ '--done': 'a\nb' }), changed({ '--next': '[a](b)' }), changed({ '--done': '設'.repeat(1001) }), changed({ '--next': '設'.repeat(1001) }), changed({ '--decision': '' }), changed({ '--decision': 'a\nb' }), changed({ '--decision': '設'.repeat(1001) }), ['start', '--topic', 'x', '--goal', 'x', '--decision', 'x', '--apply'],
     ['unlock'], ['unlock', '--confirmed', '--apply'], ['unlock', '--target', id, ...place], ['unlock', '--target', id, '--scope', 'user'], ['unlock', '--plugin', 'a'], ['unlock', '--file', 'a.json'],
     ['settings', 'get'], ['settings', 'get', '--plugin', 'a'], ['settings', 'get', ...place, '--scope', 'global'], ['settings', 'get', ...place, '--apply'],
     ['settings', 'put', ...place, '--sha', 'なし'], ['settings', 'put', ...place, '--scope', 'user', '--gitignore', 'add']

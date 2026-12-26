@@ -131,8 +131,9 @@ export function firstContents({ goal, branch, head, now, gitignore }) {
 }
 
 // 更新のたびに末尾に足す塊と、足した後の本文。改行コードは元の本文に合わせる。
-export function addUpdate(contents, { status, done, next, now, artifact, gitignore }) {
-  const lines = ['## 更新', row('状態', status), row('完了', done), row('次の作業', next), row('更新日時', now.toISOString())]
+export function addUpdate(contents, { status, done, decision, next, now, artifact, gitignore }) {
+  const lines = ['## 更新', row('状態', status), row('完了', done), ...(decision ? [row('決定・制約', decision)] : []),
+    row('次の作業', next), row('更新日時', now.toISOString())]
   if (artifact) {
     const href = artifact.split('/').map(name =>
       encodeURIComponent(name).replaceAll('(', '%28').replaceAll(')', '%29')).join('/')

@@ -8,7 +8,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, sta
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { afterReading, beforeDraft, beforeLock, cleanup, each, environment, handed, home, install, linkFolder, place, project,
+import { afterReading, beforeDraft, beforeLock, callFormer, cleanup, each, environment, handed, home, install, linkFolder, place, project,
   rule, settings, slowReplacement, standard, stored, wide, windows, withoutLock, work } from './bench.mjs'
 
 const digestOf = file => createHash('sha256').update(readFileSync(file)).digest('hex')
@@ -55,6 +55,27 @@ async function updateTogether(count, script) {
     '--status', '進行中', '--done', `結果 ${i}`, '--next', '次', '--owner', `AI-${i}`, '--apply'], { script })))
   return { sample, folder, before, made, won: made.filter(result => result.ok) }
 }
+
+test('V100-12 決めたことを、更新のたびに足せる。前の版でも、そのまま続けられる', async () => {
+  const sample = project()
+  const { task, sha, folder } = await sample.start('作業')
+  const file = `${folder}/progress.md`
+  const before = sample.load(file)
+  const change = (read, ...more) => ['update', '--task', task, '--sha', read, '--status', '進行中', '--done', '調べた', '--next', '直す', ...more]
+  const { changes } = await sample.pass(change(sha, '--decision', '公開の API は変えない'))
+  assert.equal(sample.load(file), before, 'プレビューでは書かない')
+  const first = await sample.pass(change(sha, '--decision', '公開の API は変えない', '--apply'))
+  assert.equal(sample.load(file).replace(/^- 更新日時.*$/gm, ''), (before + '\n' + changes).replace(/^- 更新日時.*$/gm, ''))
+  assert.match(changes, new RegExp(`^- 決定・制約${wide}公開の API は変えない$`, 'm'))
+  // 省けば、行を足さない。最初の「決定・制約」の行と、前に足した行は残る。
+  const second = await sample.pass(change(first.sha, '--apply'))
+  const rows = text => text.split('\n').filter(line => line.startsWith('- 決定・制約'))
+  assert.deepEqual(rows(sample.load(file)), [...rows(before), `- 決定・制約${wide}公開の API は変えない`])
+  const former = await callFormer(sample.root, change(second.sha, '--apply'))
+  assert.ok(former.ok, former.error)
+  assert.equal(rows((await sample.pass(['resume', '--task', task])).contents).length, 2)
+  await sample.refuse('SECRET_FOUND', change(former.sha, '--decision', `鍵は ${'ghp_' + 'a1B2'.repeat(9)}`, '--apply'))
+})
 
 test('V100-12 同時の更新は 1 つだけが成功し、残りは競合になって、どの内容も失われない', async () => {
   for (const script of [standard, install(slowReplacement(400))]) {
