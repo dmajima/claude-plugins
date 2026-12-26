@@ -43,9 +43,16 @@ Git の外では、1 行目の末尾に `--outside-git` を足す。作業 ID �
 
 ## 環境の片付け
 
-使い終わった環境は、次の命令で片付ける。`TEARDOWN` は [teardown_venv.sh](../scripts/_shared/venv/teardown_venv.sh) の絶対パス。1 行目は対象を示すだけで、2 行目で消す。この `--apply` は環境を消す指定で、保管先の操作の `--apply` とは別のもの。Git の外では、どちらの末尾にも `--outside-git` を足す。OS の保管先の項目は消えない。
+使い終わった環境は、次の命令で片付ける。`TEARDOWN` は [teardown_venv.sh](../scripts/_shared/venv/teardown_venv.sh) の絶対パス。OS の保管先の項目は消えない。Git の外では、どちらの命令の末尾にも `--outside-git` を足す。
+
+まず、消す対象を示す。
 
 ```sh
 bash "$TEARDOWN" -WorkDir "$TASK_DIR/workspace"
+```
+
+ほかの作業が使っていないことを確かめ、消してよいと利用者が答えてから、消す。この `--apply` は環境を消す指定で、保管先の操作の `--apply` とは別のもの。
+
+```sh
 bash "$TEARDOWN" -WorkDir "$TASK_DIR/workspace" --apply
 ```

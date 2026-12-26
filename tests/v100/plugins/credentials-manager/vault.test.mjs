@@ -65,7 +65,7 @@ describe('credentials-manager OS の保管先の操作', { concurrency: 4, skip 
 
 // 手順書のコードの塊を、変数に値を入れて、書いてあるとおりに Bash で動かす。
 const guide = readFileSync(join(plugin, 'references/local-vault.md'), 'utf8')
-const [commands, cleanup] = [...guide.matchAll(/```sh\n([\s\S]*?)```/g)].map(([, code]) => code.trimEnd())
+const [commands, ...steps] = [...guide.matchAll(/```sh\n([\s\S]*?)```/g)].map(([, code]) => code.trimEnd())
 function shell(code, variables, env = {}) {
   const lines = Object.entries(variables).map(([key, value]) => `${key}='${slashed(value)}'`)
   return launch(bash, ['--noprofile', '--norc', '-c', ['set -eu', ...lines, code].join('\n')], { cwd: home, env: { ...isolated, ...env } })
@@ -133,7 +133,7 @@ describe('credentials-manager Python の環境', { concurrency: 3 }, () => {
     assert.match(guide, /Git の外では、1 行目の末尾に `--outside-git` を足す/)
     const outside = join(temporary(t, 'v100-Git の外-'), '決めた場所')
     mkdirSync(outside)
-    const scripts = ['setup', 'teardown'].map(script => join(plugin, `scripts/_shared/venv/${script}_venv.sh`)), [first] = commands.split('\n'), steps = cleanup.split('\n')
+    const scripts = ['setup', 'teardown'].map(script => join(plugin, `scripts/_shared/venv/${script}_venv.sh`)), [first] = commands.split('\n')
     assert.equal(steps.length, 2)
     for (const [folder, more] of [[project(t).folder, ''], [outside, ' --outside-git']]) {
       environment(join(folder, 'workspace'))

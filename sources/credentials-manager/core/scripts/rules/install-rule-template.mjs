@@ -26,6 +26,7 @@ function settingsOf([apply, scope, option, given, ...rest]) {
   const base = scope === 'user' ? config || profile || home : place ? resolve(place) : project
   if (!base) throw new Stop(scope === 'user' ? '設定ディレクトリの場所が分かりません。CLAUDE_CONFIG_DIR で指定してください。' : 'プロジェクトの場所が分かりません。--project <プロジェクトのルート> で指定してください。')
   if (!isAbsolute(base) || base.split(/[\\/]/).includes('..')) throw Error('場所の書き方')
+  if (scope === 'project' && isLink(base)) throw new Stop(`プロジェクトの場所がリンクです。リンクの先の、実際の場所を指定してください: ${base}`)
   // 書き間違えた場所に、新しいフォルダを作らない。
   if (scope === 'project' && !kindOf(base)?.isDirectory()) throw new Stop(`プロジェクトのフォルダが無いか、フォルダではありません: ${base}`)
   return [scope, scope === 'user' && config ? base : join(base, '.claude')]

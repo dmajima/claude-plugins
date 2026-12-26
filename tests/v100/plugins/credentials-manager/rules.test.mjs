@@ -100,6 +100,12 @@ describe('credentials-manager 規則のひな形の配置', { concurrency: 4 }, 
       assert.match(stderr, /^プロジェクトのフォルダが無いか、フォルダではありません: /)
       assertUnchanged(before, snapshot(root), args.join(' '))
     }
+    // プロジェクトの場所そのものがリンクなら、実際の場所を指定してもらう。
+    linkDirectory(root, 'つなぎのプロジェクト', project)
+    const before = snapshot(root), { code, stdout, stderr } = await run(['--apply', 'project', '--project', join(root, 'つなぎのプロジェクト')])
+    assert.deepEqual([code, stdout], [1, ''])
+    assert.match(stderr, /^プロジェクトの場所がリンクです。/)
+    assertUnchanged(before, snapshot(root))
     if (windows) return
     // 書き込む権限の無い場所と、行き先の無いリンク。
     const closed = join(root, '閉じた設定')
