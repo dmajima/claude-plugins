@@ -51,8 +51,10 @@ test('V100-12 未除外は止めずに知らせる。追跡済みのファイル
   // 作業フォルダの側だけ、除外を取り消した案件。
   writeFileSync(join(root, '.gitignore'), '/.agent/.local/*\n!/.agent/.local/work/\n')
   assert.match(accepts(), /^ignored: false/)
-  writeFileSync(join(root, '.gitignore'), '/.agent/.local/work/*/*\n!/.agent/.local/work/*/workspace/\n')
-  assert.match(accepts(), /^ignored: false/)
+  for (const rules of ['/.agent/.local/work/*/*\n!/.agent/.local/work/*/workspace/\n', 'a/\r\n\r\nb/\r\n', 'a/\n  \nb/\n']) {
+    writeFileSync(join(root, '.gitignore'), rules)
+    assert.match(accepts(), /^ignored: false/, rules)
+  }
   writeFileSync(join(root, '.gitignore'), '/.agent/.local/*\n')
   assert.equal(accepts(), '')
   writeFileSync(join(root, '.gitignore'), '')

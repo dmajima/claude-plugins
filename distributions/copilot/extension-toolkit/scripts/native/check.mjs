@@ -3,7 +3,7 @@
 import { readdirSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { catalogEntry, checkCatalogSources, hasSupport, loadCatalog, readmeListing, sourceOfEntry } from './catalog.mjs'
-import { catalogs, compareVersions, exists, identifier, inside, isDirectory, parseVersion, read, readGit, rootPath, targets, trackedInWorkArea, tryGit } from './files.mjs'
+import { catalogs, compareVersions, exists, identifier, inside, isDirectory, isIgnored, parseVersion, read, readGit, rootPath, targets, trackedInWorkArea, tryGit } from './files.mjs'
 import { foldLedger, readLedger } from './ledger.mjs'
 import { checkCodexDependencies, checkLegacyPackage, checkLegacyVersions, hosts, targetOf } from './legacy.mjs'
 import { supportText } from './publish.mjs'
@@ -95,12 +95,11 @@ function checkListing(target, { data, file }, plugins, lines, report) {
 // 検査は何も置かないので、除外の設定に入っていないだけなら知らせて続ける。追跡済みのファイルは誤りにする。
 function checkWorkArea(root, report) {
   const tracked = path => readGit(root, 'ls-files', '--', path)
-  const ignored = path => tryGit(root, 'check-ignore', '-q', '--no-index', '--', path) !== null
   if (trackedInWorkArea(root).length) report.add('WORK_TRACKED', '.agent/.local/')
   const whole = (read(root, '.gitignore')?.split(/\r?\n/) ?? []).includes('/.agent/')
   if (whole && tracked('.agent/')) report.add('WORK_TRACKED', '.agent/')
   if (!exists(root, '.agent')) return
-  if (!ignored('.agent/.local/')) report.add('WORK_UNIGNORED', '.agent/.local/')
+  if (!isIgnored(root, '.agent/.local/', '.agent/.local/work/x/progress.md')) report.add('WORK_UNIGNORED', '.agent/.local/')
   if (!whole && exists(root, '.agent/project.md') && readGit(root, 'ls-files', '-i', '-c', '-o', '--exclude-standard', '--', '.agent/project.md', '.agent/references/')) report.add('WORK_IGNORED', '.agent/')
 }
 

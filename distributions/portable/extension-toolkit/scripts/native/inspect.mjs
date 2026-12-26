@@ -165,7 +165,8 @@ function overlaps(a, b) {
   return left || right ? Boolean((right && hits(a, right)) || (left && hits(b, left))) : null
 }
 
-// 手順や部品がランチャーを材料として使うプラグイン（extension-toolkit）では、フックの無い配布先にも置く。
+// 正本の scripts/ は、全ての配布先に同じ内容で入れるので、フックの処理がランチャーの部品を読むプラグインと、材料として使うプラグイン
+// （extension-toolkit）では、フックの無い配布先にも置く。どのスクリプトも使わないのに入っていれば、宣言の誤り。
 function usesLauncher(files) {
   return [...files].some(([path, data]) => !path.startsWith('scripts/_shared/launch/') && isText(path, data) && data.includes('_shared/launch'))
 }

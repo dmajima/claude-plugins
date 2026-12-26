@@ -87,6 +87,10 @@ export function tryGit(root, ...args) {
     throw error
   }
 }
+
+// 渡した場所の全てが、除外の設定に入っているか。フォルダ（末尾に /）と、その中のファイルの両方を渡す。フォルダだけだと、空白だけの行の
+// ある .gitignore で Git が「除外」と答え、ファイルだけだと、そのファイルだけを除外した案件を見落とす。
+export const isIgnored = (root, ...places) => (tryGit(root, 'check-ignore', '--no-index', '--', ...places)?.split('\n').length ?? 0) === places.length
 export const commitOf = (root, name) => tryGit(root, 'rev-parse', '--verify', '--quiet', `${name}^{commit}`)
 
 // 上へたどって .git があるか。
