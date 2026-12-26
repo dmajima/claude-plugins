@@ -32,7 +32,10 @@ function gitAt(directory) {
       ['--no-optional-locks', '-C', directory, '-c', 'core.fsmonitor=false', ...args],
       { cwd: here, env: environment, encoding: 'utf8', windowsHide: true, input, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'],
         timeout: timeLimit, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024 })
-    const failure = error?.code ?? signal
+    // git が入力を読み終える前に失敗すると、こちらの書き込みも失敗する（EPIPE。Windows では EOF）。理由は git の言い分のほうにあるので、
+    // 終了コードで判定させる。答えを返しているのに（0 か 1）読み残していたら、足りない答えかもしれないので、失敗とする。
+    const unread = ['EPIPE', 'EOF'].includes(error?.code) && status > 1
+    const failure = unread ? null : error?.code ?? signal
     check(!failure, 'GIT_FAILED', { ENOENT: 'git が見つからない', ETIMEDOUT: '時間切れ' }[failure] ?? failure)
     return { status, text: stdout.replace(/\r?\n$/, ''), error: stderr.trim().split(/\r?\n/)[0] || `終了コード ${status}` }
   }
