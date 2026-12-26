@@ -9,7 +9,7 @@
 |---|---|---|
 | `sources/<名前>/`・`core/` の直下、Skill の直下、`client-adapters/<対象>/<名前>/` | **厳格（列挙したもの以外を置かない）** | 生成器と [配置の検査](../../scripts/native/layout.mjs)が不合格にする |
 | `distributions/<対象>/<名前>/` | **生成物。手で直さない** | 再生成との一致、置かないものの混入 |
-| `references/` と `scripts/` の中 | 推奨。5 節と 6 節の禁止だけを検査する | 配置の検査と人のレビュー |
+| `references/` と `scripts/` の中 | 推奨。6 節の禁止だけを検査する | 配置の検査と人のレビュー |
 
 `plugins/<名前>/` だけを持つプラグイン（旧構成）は、この規約の対象にしない。旧構成の配置は、[配置の検査](../../scripts/native/layout.mjs)が従来の許可リストで見る。新しいプラグインを旧構成で作らない。
 
@@ -25,6 +25,7 @@
 ├── client-adapters/<対象>/<プラグイン>/  # 5 節。対象は portable・codex・copilot・claude-code
 ├── distributions/<対象>/<プラグイン>/    # 生成物。コミットする
 ├── docs/releases/<プラグイン>.json      # 台帳
+├── docs/imports/<プラグイン>.json       # 取り込みの記録（旧構成から移したものだけ。切り替えると消える）
 └── docs/maps/<プラグイン>.json          # 正本と派生先の対応表（生成物）
 ```
 
@@ -42,7 +43,7 @@
 | `mcp.json` | MCP があれば必須 | 選んだものだけ | 標準の MCP 設定。使わないプラグインには置かない |
 | `agents/<役割>.md` | 任意 | 含める | 共通の Skill が読む役割定義の本文。frontmatter は `name` と `description` だけ |
 | `scripts/` | 任意 | 含める | 6 節。`scripts/_shared/` は複製先なので、正本には置かない |
-| `references/` | 任意 | 含める | 5 節。`references/host.md` は生成されるので、正本には置かない |
+| `references/` | 任意 | 含める | 6 節。`references/host.md` は生成されるので、正本には置かない |
 | `THIRD_PARTY_NOTICES.md`・`licenses/` | 第三者の資料があれば必須 | 含める | 出典の台帳とライセンスの本文 |
 | `evals/` | 任意 | 含めない | 複数の Skill をまたぐ評価だけ |
 | `assets/` | convert-doc だけ | 含める | 新しいプラグインでは使わない（ADR-107） |

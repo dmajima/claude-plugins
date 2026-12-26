@@ -5,8 +5,8 @@
 | 規格 | 版 | 固定したコミット | 取得日 | 使い方 |
 |---|---|---|---|---|
 | [Agent Plugins](https://github.com/agentplugins/agent-plugins-spec) | v1.0.0 | `3d00b03add3144cf21697ece5b233cb2af41d886` | 2026-12-25 | 標準版・Codex 版・Copilot CLI 版の manifest と `mcp.json` |
-| [Agent Skills](https://agentskills.io/specification) | 版の表示なし | — | 2026-12-25 | `SKILL.md` の frontmatter とディレクトリ |
-| [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) | 2026-07-28 | — | 2026-12-25 | 同梱するサーバーと、模擬のクライアント |
+| [Agent Skills](https://agentskills.io/specification) | 版の表示なし | [`217be548739f21d6008915c29aefe320ea1a90af`](https://github.com/agentskills/agentskills/blob/217be548739f21d6008915c29aefe320ea1a90af/docs/specification.mdx)（`docs/specification.mdx` の最終変更。公開の頁と同じ内容） | 2026-12-25 | `SKILL.md` の frontmatter とディレクトリ |
+| [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) | 2026-07-28 | —（版ごとに頁が固定されている） | 2026-12-25 | 同梱するサーバーと、模擬のクライアント |
 
 v1.1.0 を採らない理由は [ADR 0001](../adr/0001-plugin-format.md) にある。
 

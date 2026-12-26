@@ -37,10 +37,29 @@ git rev-parse origin/main:plugins/<名前>      # 台帳の source.tree と違�
 | `commands/`・`adapters/claude-commands/` | `client-adapters/claude-code/<名前>/commands/` | 機械 |
 | `adapters/claude-code.json`・`codex.json`、`hooks/hooks.json` | `core/features.json`、`client-adapters/<対象>/<名前>/hooks.json`・`run.mjs` | 人。入口を Node.js に移す |
 | `agents/` | `core/agents/` | 機械 |
-| `assets/`（convert-doc） | `core/assets/` | 機械。convert-doc に限って維持する |
+| `assets/`（convert-doc、anaguma） | `core/assets/` | 機械。維持するのは convert-doc だけ。anaguma の分は決まっておらず、生成が `LAYOUT_ENTRY` で止まる（[決まっていないこと](README.md#決まっていないこと)） |
 | `evals/`、`tests/` | `core/` の同じ場所 | 機械。配布物には入れない |
 | `LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses/` | `core/` の同じ場所 | 機械。全ての配布物に入れる |
 | BOM、CRLF | 取り除く、LF にする | 機械 |
+
+変換では決まらず、取り込みのたびに人が確かめるもの（`import --verbose` か `--json` の `review` に出る）:
+
+| 箇所 | することと、見込みの件数 |
+|---|---|
+| `evals/` へのリンク | 評価は配布しないので、配布物ではリンクが切れ、生成が止まる。消すか、本文に書く。生成のリンク切れの大半を占める（11 プラグインの 310 件のうち 269 件。4 配布先の合計） |
+| 相対パスを持つスクリプト | 置き場が 1 段浅くなる。自分の位置からの数え方を直す |
+| 旧構成の置き場の綴り（`references/scripts/` など）が残る JSON など | 新しい置き場に直す |
+| `homepage` | `plugins/<名前>` を指していると、切り替えたときに無くなる。anaguma・maintenance・session-usage の 3 件 |
+| フックの登録 | 変換しない。`features.json`・`hooks.json`・`run.mjs` を書く |
+
+extension-toolkit では、変換した後に次の 11 ファイルを消した。
+
+| 消したもの | 理由 |
+|---|---|
+| `scripts/hooks/` の Bash の入口と処理（`check_version_bump.sh`・`check_version_bump_on_commit.sh`・`codex_advice.sh`・`enforce_toolkit_routing.sh`） | Node.js の共通処理（`scripts/hooks/*.mjs`）と、アダプターの `run.mjs` に置き換えた |
+| `references/templates/native/` の 5 件 | 両ホストの配布物を 1 つの木に作る雛形。正本の雛形 `references/templates/source/` に置き換えた |
+| `references/templates/plugin/.claude-plugin/plugin.json` | 新しいプラグインの manifest は、生成器が作る |
+| `skills/marketplace-publish/references/marketplace-json.md` | カタログの項目は、生成器がアダプターから作る。残る決まりは `marketplace-toolkit` の資料へ移した |
 
 ## 3. 公開範囲と動作の差
 
@@ -54,7 +73,7 @@ git rev-parse origin/main:plugins/<名前>      # 台帳の source.tree と違�
 | 編集の案内（Claude Code） | 標準エラー出力。届いていない。対象は Edit・Write・MultiEdit | `additionalContext`。対象は Edit・Write・NotebookEdit | 承認待ちに記載（matcher の `NotebookEdit`） |
 | 編集の案内（Codex） | `additionalContext`。対象は apply_patch | 同じ | 差なし |
 | commit 前の版の照合 | モデルに、パスと版の入った文を渡す（Claude Code） | 固定文・理由コード・件数だけを渡す | 文面の変更 |
-| commit 前と応答の終わりの版の照合（新構成のプラグイン） | HEAD から上がっていなければ知らせる | 公開の枝（`origin/main`、無ければ `main`）の版より上なら知らせない。`git add … && git commit …` では作業中の内容を見る | 利用者の決定（2026-12-26）。旧構成のプラグインでは、commit ごとに HEAD と比べる |
+| commit 前と応答の終わりの版の照合（新構成のプラグイン） | HEAD から上がっていなければ知らせる | 公開の枝（`origin/main`、無ければ `main`）の版（旧構成で公開した版を含む）と比べ、上がっていなければ知らせる。`git add … && git commit …` では作業中の内容を見る | 利用者の決定（2026-12-26）。旧構成のプラグインでは、commit ごとに HEAD と比べる |
 | 応答の終わりの警告（Claude Code） | 標準エラー出力。届いていない | `systemMessage` で利用者の画面に出す | 経路の変更 |
 | フックの動作に要るもの | Bash 4 以上と jq | Node.js 24 以上 | 動作要件の変更 |
 | 案内と照合の対象 | `plugins/` と 2 つのカタログ | 旧構成に加えて、新構成の正本・アダプター・配布物・3 つのカタログ | 広がる |
@@ -141,7 +160,7 @@ Claude Code 版では全て維持する。ほかの配布先には出さず、�
 ## 5. 保存先と、未除外の扱い
 
 - 現行の保存先は [一覧](inventory-storage.md) にした。新しい決まりと違う置き場は「旧配置」として、当面そのまま読み書きする。移し替えは、配布形式の移行とは別の変更で、プラグインごとに、本人の明示の操作で行う。
-- 作業領域が Git の除外の設定に入っていないと止まる箇所は [一覧](inventory-ignore-stops.md) にした。認証情報を置く箇所（connector の 3 件、credentials-manager の 9 件）は止めるままにし、ほかは利用者に確かめて続ける形に直す。extension-toolkit の分はフェーズ 1 で直した。ほかは、各プラグインの取り込みのときに直す。
+- 作業領域が Git の除外の設定に入っていないと止まる箇所は [一覧](inventory-ignore-stops.md) にした。認証情報を置く箇所は、止めるままにする。connector の 3 件、credentials-manager の 9 件と、`auth.json` を持ち得る Codex の設定フォルダを扱う maintenance の `update`（一覧の 確-17）である。deep-test が `tests/.auth/*.json` に置くセッションの素材は、今は何も確かめていないので、取り込みのときに停止を足すかを決める。ほかは、利用者に確かめて続ける形に直す。extension-toolkit の分はフェーズ 1 で直した。ほかは、各プラグインの取り込みのときに直す。
 - connector の作業用環境の検査を緩めると、ログイン済みの Cookie を、除外されていない場所へ置けるようになる。先に、取得回を作るスクリプトの側に停止を足してから緩める。
 
 ## 6. 切替の順序（未決定。案）
@@ -159,6 +178,15 @@ Claude Code 版では全て維持する。ほかの配布先には出さず、�
 | 7 | `anaguma` | 守りのフックと第三者の資料を持ち、決まっていない事項が最も多い |
 
 取り込みの順は、切替の順と同じでなくてよい。取り込むと旧構成は凍結の対象になるが、main での開発が続く間は、取り込み直して差を埋める。
+
+切替は、構造変更ブランチの上で順に行い、main へは最後に一括で反映する（[ADR 0003](../adr/0003-migration.md) の「公開の順序」）。このとき、設計書 11.1 節の「skill-router を新旧の両方に対応させ、その版を、最初の切替の前に掲載しておく」との間に、決めることが 1 つ残る。
+
+| 案 | 内容 | 影響 |
+|---|---|---|
+| A（推奨） | 新旧の両方を読める skill-router を、旧構成のまま main で先に公開する。ふつうの開発として進める | 一括の公開の時点で、多くの利用者が対応した版を持っている |
+| B | skill-router も、一括の公開で同時に届ける | 対応した版へ更新するまで、手動の推薦（`suggest.mjs`）が失敗し、Codex の登録の照合から、切り替えたプラグインが消える |
+
+どちらでも、公開のときに、ルートの README で skill-router の更新が要ることを知らせる。
 
 ## 7. 新構成に合わせて直す、ほかの場所
 

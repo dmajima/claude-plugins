@@ -12,6 +12,20 @@
 
 走査する検査は 48 件ある。提案は、付け替えるが 33 件、止めるが 15 件。未確認の点は 6 件（4 章）。切替とは関係なく、今の木で落ちると分かったものが 2 件ある（1.5 節の 4 の `actions_policy.py` と、A23）。
 
+## フェーズ 1 で済んだこと
+
+本文は調べた時点（eb4e28b0）の記録で、下の分は、その後に直した。
+
+| 番号 | 済んだこと |
+|---|---|
+| A1・A2 | CI は、新旧の混在に対応した検査器（`tooling/toolkit.mjs` の `check`・`layout`）を呼ぶ。旧 `plugins/extension-toolkit` の検査器は、CI から呼ばない |
+| T1〜T3 | 新構成の extension-toolkit では、`scaffold.mjs`・`run_checks.py`・版の照合を、新旧の両方に対応させた。旧 `plugins/extension-toolkit` の側は、撤去まで変えない |
+| 1.5 節の 4 と 5 | `actions_policy.py` を、今の契機とジョブに合わせた |
+
+`tests/v100/work/` の試験のうち 5 件は、前の版との交互の書き込みを確かめるために、`plugins/project-harness` と `plugins/maintenance` のスクリプトを読む（`bench.mjs`）。この 2 つを切り替えるときに、検体として写しを持たせるか、止める。
+
+main に加わった investigation の試験（`tests/investigation/` と CI の手順）は、まだ表に入れていない。フェーズ 2 の始めに足す。
+
 ## 用語
 
 | 語 | 意味 |
