@@ -4,13 +4,18 @@ sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
 from pathlib import Path
+import re
 import textwrap
 import unittest
 import yaml
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 PUBLIC = "github.event.repository.visibility == 'public'"
-BOTH = {"packages", "screens", "native"}
+# The tests of the previous structure. main still develops it. The restructuring branch holds a copy, which the job
+# "packages" compares with the imported one, so its pull requests do not repeat them.
+FORMER = PUBLIC + " && github.base_ref != 'restructure/agent-plugins-v1'"
+ALWAYS = {"packages", "native", "plugins", "native-next"}
+PARTS = ["anaguma", "investigation", "project-harness", "others"]
 
 
 def text(block):
@@ -34,11 +39,12 @@ class ActionsPolicy(unittest.TestCase):
             "workflow_dispatch": "",
         })
         jobs = self.workflow["jobs"]
-        self.assertEqual(set(jobs), BOTH | {"native-next", "investigation", "isolated-cli"})
+        self.assertEqual(set(jobs), ALWAYS | {"former", "screens", "investigation", "isolated-cli"})
         systems = {"os": ["ubuntu-latest", "windows-latest"]}
-        for name, matrix in (("packages", systems), ("screens", systems), ("native", {**systems, "part": ["generator", "others"]}),
-                             ("investigation", {**systems, "node": ["22", "24"]})):
-            self.assertEqual(jobs[name]["if"], PUBLIC)
+        for name, condition, matrix in (("packages", PUBLIC, systems), ("native", PUBLIC, {**systems, "part": ["generator", "others"]}),
+                                        ("plugins", PUBLIC, {**systems, "part": PARTS}), ("former", FORMER, systems),
+                                        ("screens", FORMER, systems), ("investigation", FORMER, {**systems, "node": ["22", "24"]})):
+            self.assertEqual(jobs[name]["if"], condition, name)
             self.assertEqual(jobs[name]["runs-on"], "${{ matrix.os }}")
             self.assertEqual(jobs[name]["strategy"]["matrix"], matrix)
         self.assertEqual(jobs["native-next"]["if"], PUBLIC)
@@ -75,7 +81,9 @@ class ActionsPolicy(unittest.TestCase):
             for plugin in plugins/*; do
               node tooling/toolkit.mjs layout "$plugin"
             done
-            '''), packages["Exercise local workflows with synthetic inputs"]["run"])
+            '''), next(step["run"] for step in jobs["former"]["steps"] if step.get("name") == "Exercise local workflows with synthetic inputs"))
+        # Nothing else shares the time limit of the whole-repository check.
+        self.assertEqual([step["name"] for step in jobs["packages"]["steps"] if "run" in step], ["Regenerate the distributions and check catalogues, hooks, versions, secrets and Git boundaries"])
         example = "node tooling/toolkit.mjs validate --root tests/fixtures/example --shared-root . --name example"
         self.assertEqual([step["run"] for step in jobs["native-next"]["steps"] if "run" in step], ["node tooling/toolkit.mjs check", example])
         native = [step for step in jobs["native"]["steps"] if "run" in step]
@@ -89,7 +97,7 @@ class ActionsPolicy(unittest.TestCase):
         self.assertEqual(regenerate["run"], example)
         # Both parts together run every test file once.
         self.assertEqual(node["env"], {"V100_DISPOSABLE_HOME": "1", "PART": "${{ matrix.part }}"})
-        self.assertEqual(node["run"], text('''
+        self.assertEqual(node["run"], text(r'''
             set -u
             shopt -s extglob # Read before the patterns below are parsed.
             status=0
@@ -106,7 +114,7 @@ class ActionsPolicy(unittest.TestCase):
               V100_DRIVES=1 run drives tests/v100/launch/drives.test.mjs
               # Skipping them on Windows would prove nothing.
               if [[ "$RUNNER_OS" == Windows ]]; then grep -q '"skipped": \[\]' "$RUNNER_TEMP/v100-drives.json" || status=1; fi
-              run others tests/v100/!(generator|launch)/*.test.mjs tests/v100/launch/!(form|drives).test.mjs
+              run others tests/v100/!(generator|launch|plugins)/*.test.mjs tests/v100/launch/!(form|drives).test.mjs
             fi
             exit "$status"
             '''))
@@ -114,8 +122,34 @@ class ActionsPolicy(unittest.TestCase):
         self.assertRegex(homeless["run"], r"setpriv --reuid=12345[\s\S]*launch/entry\.test\.mjs[\s\S]*launch/markers\.test\.mjs")
         self.assertRegex(homeless["run"], r"grep -Eq '\^ℹ pass \[2-9\]'[\s\S]*grep -Eq '\^ℹ skipped 0\$'")
         self.assertTrue(python["run"].startswith("set -eu\n"))
-        for path in ("tests/v100/checks/test_run_checks.py", "tests/v100/checks/test_run_evals.py", "tests/v100/license/test_license.py"):
+        for path in ("tests/validation/actions_policy.py", "tests/v100/checks/test_run_checks.py", "tests/v100/checks/test_run_evals.py", "tests/v100/license/test_license.py"):
             self.assertIn(f'\n"$py" -I -B {path}\n', python["run"] + "\n")
+        # Every plugin of the new structure is tested once, each with the packages that it pins.
+        [plugins] = [step for step in jobs["plugins"]["steps"] if "run" in step]
+        self.assertEqual({key: plugins["env"][key] for key in ("PART", "V100_DISPOSABLE_HOME")}, {"PART": "${{ matrix.part }}", "V100_DISPOSABLE_HOME": "1"})
+        self.assertEqual(plugins["run"], text('''
+            set -eu
+            shopt -s nullglob
+            venv="$RUNNER_TEMP/plugins/.venv"
+            python -m venv "$venv"
+            py="$venv/bin/python"
+            if [[ -f "$venv/Scripts/python.exe" ]]; then py="$venv/Scripts/python.exe"; fi
+            tests=()
+            for source in sources/*; do
+              name="$(basename "$source")"
+              case "$name" in anaguma | investigation | project-harness) part="$name" ;; *) part=others ;; esac
+              if [[ "$part" != "$PART" ]]; then continue; fi
+              for list in "$source"/core/scripts/setup/requirements*.txt; do
+                "$py" -m pip install --quiet --require-hashes --only-binary :all: -r "$list"
+              done
+              if [[ -f "tests/v100/plugins/$name.test.mjs" ]]; then tests+=("tests/v100/plugins/$name.test.mjs"); fi
+              tests+=("tests/v100/plugins/$name"/*.test.mjs)
+            done
+            export V100_PLUGIN_PYTHON="$py"
+            node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/v100/support/summary.mjs --test-reporter-destination="$RUNNER_TEMP/v100-plugins.json" "${tests[@]}"
+            cat "$RUNNER_TEMP/v100-plugins.json"
+            '''))
+        self.assertEqual(set(PARTS) - {"others"}, set(re.findall(r"[a-z-]+", re.search(r"in ([a-z| -]+)\) part=\"\$name\"", plugins["run"]).group(1))))
         # The checker of the old toolkit stops at the first plugin that moves to the new structure.
         self.assertNotIn("plugins/extension-toolkit/references/scripts/native/", str(self.workflow))
 
