@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "name": "credentials-manager",
+  "skills": [
+    "credentials-manager",
+    "credentials-reader",
+    "local-vault"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:credentials-manager",
+        "skill:credentials-reader",
+        "skill:local-vault"
+      ]
+    },
+    "codex": {
+      "required": [
+        "skill:credentials-manager",
+        "skill:credentials-reader",
+        "skill:local-vault"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:credentials-manager",
+        "skill:credentials-reader",
+        "skill:local-vault"
+      ]
+    },
+    "claude-code": {
+      "required": [
+        "skill:credentials-manager",
+        "skill:credentials-reader",
+        "skill:local-vault"
+      ]
+    }
+  }
+}
