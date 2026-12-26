@@ -1,7 +1,7 @@
 // 作業用の Python 環境を作る・消す前に、置き場が正しい作業フォルダであることを確かめる。
 // 対象のプロジェクトを、プラグインの導入先から推測しない。
 // 同じ内容を sources/_shared/venv/ と extension-toolkit の scripts/setup/ に置く。直すときは両方を直す。
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -90,8 +90,15 @@ function verify(input, outside = false) {
   if (existsSync(venv) && !regular(join(venv, 'pyvenv.cfg'))) stop('.venv が Python の環境でない')
 
   // 足りないものを、案件の設定が決める取得先へ取りに行かせない。
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))), ...trustedRepositories(process.env), GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }
-  const git = (...args) => execFileSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.fsmonitor=false', ...args], { cwd: scripts, env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 30000 }).trim()
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))), ...trustedRepositories(process.env), LC_ALL: 'C', GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }
+  const git = (...args) => {
+    const { error, status, stdout, stderr } = spawnSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.fsmonitor=false', ...args], { cwd: scripts, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 30000 })
+    if (error) throw error
+    // 索引や木を読み切れないと、git は誤りを書き、足りない一覧を返したまま 0 で終わることがある。答えとして扱わない。
+    const complaint = /^(?:error|fatal|BUG): .*/m.exec(stderr)?.[0]
+    if (status || complaint) throw Object.assign(Error(`git ${args[0]} が失敗した: ${complaint ?? stderr.trim()}`), { status: complaint ? null : status })
+    return stdout.trim()
+  }
   for (let dir = root; ; dir = dirname(dir)) {
     if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) {
       if (dir !== root || realpathSync.native(git('rev-parse', '--show-toplevel')) !== root) stop('Git のルートの直下でない')

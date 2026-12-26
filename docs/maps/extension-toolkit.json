@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "9fccf60fbd6c31b37f7c5eb7c6069f69dbae7e33",
-      "digest": "de7ec161d11b6046d5afcc9893b643b97c5f108b26ff948745ce8e37b37cc5e5",
+      "tree": "83fe172eb4d02fed5a3e6ac6c265c2b8881d64cb",
+      "digest": "808c64a5787ee51ddf4ca6c84305d7db775c4b6337576e20fb5ae5502fbe9585",
       "files": 236,
-      "bytes": 1634382,
+      "bytes": 1635297,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -44,10 +44,10 @@
       ]
     },
     "codex": {
-      "tree": "f767d056a78f1c3fade8276cceb49c1696fa06b6",
-      "digest": "a7f0624f3ef8e50cc6d116c2fbf842537d0a415845769191f9f30aa526c72b8e",
+      "tree": "4105fd2a373545a5ca87a2487c61e483cbcb5db3",
+      "digest": "6253f94b2dc4f275178cf9fcf38ed4ad7948c68f3f02b7608db2b429c5d3ca2f",
       "files": 238,
-      "bytes": 1641474,
+      "bytes": 1642389,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -74,10 +74,10 @@
       ]
     },
     "copilot": {
-      "tree": "c65e12074585589bf6ff0cc8ff5ee55c73f940dc",
-      "digest": "c6a101dd558095bcd386c298e7a70b9cc21ac2b81a8c57f154540ff89b877061",
+      "tree": "5dcb1fdef3ddad60d177c5aaec0d5e360202a0b7",
+      "digest": "33a5fa88416f703c33bab791e138aa13a6a63ea7e0ba3c51fe5b08dd403070f8",
       "files": 236,
-      "bytes": 1634731,
+      "bytes": 1635646,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -113,10 +113,10 @@
       ]
     },
     "claude-code": {
-      "tree": "091e17c521169330a09c019740f2ddca44f8db01",
-      "digest": "2dc16359cdbc9145634f7d9f09a8315b3b10f7b43e3190129cf895611052d304",
+      "tree": "899aa43dd501d8f27cbda4eae0686352afec6c7a",
+      "digest": "63241e036539fa992b95b157b55b879010510c57dd56d1946eb1052168d31469",
       "files": 240,
-      "bytes": 1643510,
+      "bytes": 1644425,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -1630,7 +1630,7 @@
     },
     {
       "path": "scripts/_shared/work/repository.mjs",
-      "sha256": "8092ed2e0c178ff8dfad5dd9e84734830504b37dba12d93865faac9089a90f54",
+      "sha256": "a837c8603a369d160f1af1a53820ef644b206babe2e8d857ece40cb9b626e2f7",
       "mode": "100644",
       "from": "sources/_shared/work/repository.mjs",
       "how": "share",
@@ -2306,7 +2306,7 @@
     },
     {
       "path": "scripts/setup/check-workspace.mjs",
-      "sha256": "7e81b62a8326a26cd210dc198ebe1c6621274cc2dd8bb9a16cc03dfc1d5f180a",
+      "sha256": "e05c8029172c83f43345496bfa36ba371fa9a586ba823a51ae4877559ea18a4c",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/setup/check-workspace.mjs",
       "how": "copy",

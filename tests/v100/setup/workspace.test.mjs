@@ -58,6 +58,34 @@ test('V100-12 未除外は止めずに知らせる。追跡済みのファイル
   rejects(workspace, /追跡している/)
 })
 
+// 索引でフォルダを 1 つにまとめていて（sparse index）、その木が足りないと、git は誤りを書き、一覧から落としたまま 0 で終わる。
+test('V100-12 索引を読み切れないときは、追跡済みのファイルが無いとみなさずに止まる', () => {
+  const place = join(folder, '索引をまとめたリポジトリ')
+  mkdirSync(join(place, 'src'), { recursive: true })
+  const ask = (...args) => {
+    const { status, stdout, stderr } = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', ...args], { cwd: place, encoding: 'utf8' })
+    assert.equal(status, 0, stderr)
+    return stdout.trim()
+  }
+  ask('init', '-q')
+  writeFileSync(join(place, 'src/a.txt'), 'a\n')
+  const kept = join(place, '.agent/.local/kept.txt')
+  mkdirSync(dirname(kept), { recursive: true })
+  writeFileSync(kept, '第三者が入れたファイル\n')
+  ask('add', '-f', '-A')
+  ask('commit', '-qm', '検体')
+  ask('sparse-checkout', 'init', '--cone', '--sparse-index')
+  ask('sparse-checkout', 'set', 'src')
+  assert.ok(ask('ls-files', '--sparse').split('\n').includes('.agent/'), '.agent が 1 つにまとまっていないので、試験になっていない')
+  const made = join(place, '.agent/.local/work/20261214_01_確認')
+  mkdirSync(join(made, 'workspace'), { recursive: true })
+  writeFileSync(join(made, 'progress.md'), '# 進捗\n')
+  rejects(join(made, 'workspace'), /追跡している/)
+  const lost = ask('rev-parse', 'HEAD:.agent')
+  rmSync(join(place, '.git/objects', lost.slice(0, 2), lost.slice(2)), { force: true })
+  rejects(join(made, 'workspace'), /Git|git/)
+})
+
 // Windows では、AGENT~1 と .AGENT も .agent と同じディレクトリに取り出される。
 test('V100-12 別の綴りで追跡されたファイルも、作業領域のファイルとみなして止める', () => {
   writeFileSync(join(root, 'blob.txt'), 'x\n')
@@ -258,8 +286,8 @@ test('除外の設定を確かめられないときは、未除外とみなさ�
   // Windows では、シェルを介さずに起こせるのは実行ファイルだけなので、git の呼び出しを node の台本に差し替えた写しで試す。
   writeFileSync(join(fake, 'git.mjs'), `import { spawnSync } from 'node:child_process'\nconst args = process.argv.slice(2)\nif (args.includes('check-ignore')) { process.stderr.write('fatal: broken\\n'); process.exit(128) }\nconst { status, stdout } = spawnSync(${JSON.stringify(real)}, args)\nprocess.stdout.write(stdout)\nprocess.exit(status)\n`)
   const text = readFileSync(script, 'utf8')
-  assert.equal(text.split("execFileSync('git', [").length, 2)
-  writeFileSync(copy, text.replace("execFileSync('git', [", () => `execFileSync(process.execPath, [${JSON.stringify(join(fake, 'git.mjs'))}, `))
+  assert.equal(text.split("spawnSync('git', [").length, 2)
+  writeFileSync(copy, text.replace("spawnSync('git', [", () => `spawnSync(process.execPath, [${JSON.stringify(join(fake, 'git.mjs'))}, `))
   const result = spawnSync(process.execPath, [copy, workspace], { cwd: root, encoding: 'utf8' })
   assert.equal(result.status, 1, result.stdout)
   assert.match(result.stderr, /除外の設定を確かめられない/)

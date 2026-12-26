@@ -306,6 +306,23 @@ test('V100-12 部分的な複製に足りないものを、案件の設定が決
   }
 })
 
+// 索引でフォルダを 1 つにまとめていて（sparse index）、その木が足りないと、git は誤りを書き、一覧から落としたまま 0 で終わる。
+test('V100-12 索引を読み切れないときは、追跡済みのファイルが無いとみなさずに止まる', async () => {
+  const sample = project()
+  sample.put('src/a.txt', 'a\n')
+  sample.put('.agent/.local/kept.txt', '第三者が入れたファイル\n')
+  sample.git('add', '-f', '--', 'src/a.txt', '.agent/.local/kept.txt')
+  sample.git('commit', '-qm', '検体')
+  sample.git('sparse-checkout', 'init', '--cone', '--sparse-index')
+  sample.git('sparse-checkout', 'set', 'src')
+  assert.ok(sample.git('ls-files', '--sparse').split('\n').includes('.agent/'), '.agent が 1 つにまとまっていないので、試験になっていない')
+  const start = ['start', '--topic', '確認', '--goal', '目的', '--apply']
+  await sample.refuse('TRACKED_FILES', start)
+  const lost = sample.git('rev-parse', 'HEAD:.agent')
+  rmSync(sample.at(`.git/objects/${lost.slice(0, 2)}/${lost.slice(2)}`), { force: true })
+  await sample.refuse('GIT_FAILED', start)
+})
+
 test('V100-12 git が無いときと、終わらないときは、待ち続けずに止まる', async t => {
   const { sample, task } = await handed('作業')
   const empty = join(home, '空の場所')

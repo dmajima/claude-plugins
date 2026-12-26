@@ -32,9 +32,9 @@ function trustedRepositories(given) {
 }
 
 // git に渡す環境。GIT_ で始まる変数は、別の作業ツリーや索引を指せるので、呼び出し元の分を外す。部分的な複製に足りないものを、
-// 案件の設定が決める取得先（命令のこともある）へ取りに行かせない。
+// 案件の設定が決める取得先（命令のこともある）へ取りに行かせない。誤りの行を見分けるので、文は英語で受け取る。
 export const gitEnvironment = () => ({ ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name))),
-  ...trustedRepositories(process.env), GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' })
+  ...trustedRepositories(process.env), LC_ALL: 'C', GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' })
 const environment = gitEnvironment()
 
 function gitAt(directory) {
@@ -49,6 +49,9 @@ function gitAt(directory) {
     const unread = ['EPIPE', 'EOF'].includes(error?.code) && status > 1
     const failure = unread ? null : error?.code ?? signal
     check(!failure, 'GIT_FAILED', { ENOENT: 'git が見つからない', ETIMEDOUT: '時間切れ' }[failure] ?? failure)
+    // 索引や木を読み切れないと、git は誤りを書き、足りない一覧を返したまま 0 で終わることがある。答えとして扱わない。
+    const complaint = status < 2 && /^(?:error|fatal|BUG): .*/m.exec(stderr)?.[0]
+    check(!complaint, 'GIT_FAILED', complaint)
     return { status, text: stdout.replace(/\r?\n$/, ''), error: stderr.trim().split(/\r?\n/)[0] || `終了コード ${status}` }
   }
   const git = (...args) => ask(args)
