@@ -23,7 +23,7 @@
 - PEP 8（またはプロジェクト規約）準拠で修正、関連テストを実行
 
 ### Phase 5: Self-Review（簡略化）
-- `coding:impl-reviewer` 1 体のみでレビュー
+- `impl-reviewer` 1 体のみでレビュー
 
 ### Phase 6: Report
 - 通常どおり `implementation-report.md` を生成

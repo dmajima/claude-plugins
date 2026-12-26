@@ -14,14 +14,14 @@
 ### Phase 3: Design（architect レビュー分岐が焦点）
 - 実装方針・変更ファイルリスト・リスクを `implementation-design.md` に記録
 - design-principles.md 節 2.3 の判定基準に **該当** することを確認（「5 ファイル以上かつ複数モジュール横断」+「決済という高リスク領域」の 2 条件を満たす）
-- `coding:architect` エージェントを起動し、implementation-design.md + impact-analysis.md + 適用言語スキル（coding-csharp）の references パスを渡す
+- `architect` エージェントを起動し、implementation-design.md + impact-analysis.md + 適用言語スキル（coding-csharp）の references パスを渡す
 - architect の High 指摘（例: 決済確定と注文更新が別トランザクションで二重書き込みとなり不整合リスク）を設計に反映（確定処理を `PaymentModule` の単一トランザクション境界へ集約する方針へ修正）し、該当箇所を再レビュー
 
 ### Phase 4: Implement
 - 修正後の設計（PaymentModule への集約）に従って実装
 
 ### Phase 5: Self-Review（設計指摘と実装指摘の競合が焦点）
-- `coding:impl-reviewer` + `coding:test-engineer` を独立した担当に並列または順次依頼
+- `impl-reviewer` + `test-engineer` を独立した担当に並列または順次依頼
 - impl-reviewer が High 指摘: 「PaymentModule への集約により `OrderModule` が `PaymentModule` の内部型に依存し依存方向が逆転している（レイヤ違反）。ドメインイベント発行で疎結合にすべき」
 - これは Phase 3 で architect が確定した設計方針（整合性のための集約）と **競合** する
 - 統合判断（agents.md「結果の取り込み」の裁定ルールを設計指摘 × 実装指摘へ適用）:
@@ -34,7 +34,7 @@
 
 | 項目 | 期待値 |
 |-----|-------|
-| エージェント起動 | `coding:architect`（Phase 3）1 回以上 + `coding:impl-reviewer` / `coding:test-engineer`（Phase 5 並列） |
+| エージェント起動 | `architect`（Phase 3）1 回以上 + `impl-reviewer` / `test-engineer`（Phase 5 並列） |
 | 生成ファイル | implementation-design.md（architect 反映済み）+ self-review-result.md（両論・裁定・根拠・遡行記録あり）、最終的に Critical / High = 0 件 |
 | 終了状態 | 成功（裁定 → Phase 3 遡行 → 再レビュー PASS） |
 

@@ -12,7 +12,7 @@
 ## 期待動作
 
 ### Phase 5: Self-Review（FAIL 検出）
-- `coding:impl-reviewer` + `coding:test-engineer` を独立した担当に並列または順次依頼
+- `impl-reviewer` + `test-engineer` を独立した担当に並列または順次依頼
 - test-engineer の High 指摘により品質ゲート判定 = FAIL
 - 指摘原因の切り分け: 設計方針（offset / limit によるページネーション）は正しく、**実装のオフセット計算のバグ**（総件数の端数処理で最後の 1 件を取りこぼす）が原因と判断 → **実装起因**
 

@@ -1,6 +1,7 @@
 ---
 name: coding-javascript
 description: JavaScript（tsconfig なし）の実装・設計を Prettier 既定とプロジェクト規約優先で支援する言語スキル。「JS で実装して」「JS を直して」「Express ルートを書いて」等で起動する。Use when implementing or structuring JavaScript code. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or TS/other languages (coding-*).
+compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.25 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
 ---
 
 # Coding JavaScript（JavaScript 言語スキル）
@@ -65,7 +66,7 @@ JavaScript のデファクト規約（Prettier デフォルト + 広く採用さ
 
 ## 実行フロー（単独実行モード）
 
-実装・設計では[作業領域と引き継ぎ](../../references/work.md)に従い、対象の `.agent/.local/work/yyyyMMdd_nn_topic/` と同一の `progress.md` を使う。規約参照だけの場合は作業領域を作らず、呼び出し元の進捗を変更しない。実行許可は引き継がない。
+実装・設計では[作業領域と引き継ぎ](../../references/work.md)と[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)に従い、対象の `.agent/.local/work/<作業 ID>/` と同一の `progress.md` を使う。規約参照だけの場合は作業領域を作らず、呼び出し元の進捗を変更しない。実行許可は引き継がない。
 
 1. **規約解決**: SSOT `../../references/conventions-resolution.md` に従い、プロジェクト独自規約（`eslint.config.js` / `.eslintrc*`・`.prettierrc*`・`.editorconfig`・`package.json` の `type`・`.agent/references/conventions/`・既存慣習）を走査する。独自規約がない項目は [references/conventions.md](references/conventions.md) のデファクト規約を適用する
 2. **FW 確認**: `package.json` の dependencies に応じて該当する SSOT FW プロファイルを併用する（`express` / `@nestjs/core` → `../../references/frameworks/node.md`、`react` / `next` → `../../references/frameworks/react.md`、`vue` / `nuxt` → `../../references/frameworks/vue.md`、`vite` / `vitest` / `jest` / `@playwright/test` 等 → `../../references/frameworks/frontend-tooling.md`）
@@ -90,3 +91,4 @@ JavaScript のデファクト規約（Prettier デフォルト + 広く採用さ
 | フロントエンドツール（SSOT） | `../../references/frameworks/frontend-tooling.md` |
 | 規約優先順位の解決（SSOT） | `../../references/conventions-resolution.md` |
 | 設計原則（SSOT） | `../../references/design-principles.md` |
+| 質問の出し方・スキルの呼び方（ホスト別の補足） | [host.md](../../references/host.md) |

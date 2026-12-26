@@ -22,6 +22,8 @@ skills/coding-{lang}/
 3. `evals/` を作成する（最低: 単独実行モードの基本フロー + スコープエスカレーションの 2 ケース。既存言語スキルの evals を雛形にする）
 4. [skill-index.md](skill-index.md) の言語スキル一覧に検出マーカーとともに登録する
 5. 複数言語で共有する FW プロファイルは言語スキル内ではなく SSOT の [frameworks/](frameworks/) に配置する
+6. [規約の読取処理](../scripts/conventions/read.mjs) の言語の一覧に足す
+7. 正本の `targets.json` の `skills` と、配布先ごとの分類に足し、配布物を作り直す（書かないスキルは配布物に入らない）
 
 ## 2. 記載ルール
 

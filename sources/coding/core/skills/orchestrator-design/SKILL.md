@@ -1,6 +1,7 @@
 ---
 name: orchestrator-design
 description: 対象リポジトリの設計業務（実装なし）を 4 フェーズで統括する多言語オーケストレーター。言語検出で言語スキル 8 種の構造知識を参照し、設計原則 SSOT に基づく設計書を作成する。「設計して」「設計書を作って」「実装方針を検討して」等で起動する。Use when the user requests design documents without coding. SKIP when coding (orchestrator-coding) or single-language advice (coding-*).
+compatibility: Node.js 24 以上と Git 2.25 以上が要る（規約の読み取り、作業 ID と進捗）。
 ---
 
 # Orchestrator Design（設計ワークフロー統括）
@@ -51,7 +52,7 @@ description: 対象リポジトリの設計業務（実装なし）を 4 フェ�
 ## 実行フロー
 
 各フェーズの詳細は [references/workflow.md](references/workflow.md) を参照。
-[作業領域と引き継ぎ](../../references/work.md) に従い、進捗は同じ `progress.md` に記録する。成果物はセッション作業領域 `.agent/.local/work/{yyyyMMdd_nn_topic}/` に配置し、テンプレートは `../../references/template/` を使用する。
+[作業領域と引き継ぎ](../../references/work.md) と [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) に従い、進捗は同じ `progress.md` に記録する。成果物はセッション作業領域 `.agent/.local/work/<作業 ID>/` に配置し、テンプレートは `../../references/template/` を使用する。
 
 ### Phase 1: Intake（指示受領）
 
@@ -102,7 +103,7 @@ description: 対象リポジトリの設計業務（実装なし）を 4 フェ�
 - **コードの変更を行わない**（設計のみ。実装が必要なら orchestrator-coding へ引き継ぐ）
 - 言語・FW 固有の構造判断は必ず言語スキルの references に基づく
 - 未対応言語では言語スキル不在をユーザに明示する
-- ユーザに選択を求める場合は対話 UI または会話で選択肢を提示する
+- ユーザに選択を求める場合は対話 UI または会話で選択肢を提示する（出し方は [ホスト別の補足](../../references/host.md)）
 
 ## 参照
 
@@ -115,4 +116,4 @@ description: 対象リポジトリの設計業務（実装なし）を 4 フェ�
 | 言語スキル対応表（SSOT） | [skill-index.md](../../references/skill-index.md) |
 | 規約優先順位の解決（SSOT） | [conventions-resolution.md](../../references/conventions-resolution.md) |
 | 成果物テンプレート（SSOT） | `../../references/template/` |
-| 動作例 | [evals/](evals/) |
+| 質問の出し方・スキルの呼び方・担当の起こし方（ホスト別の補足） | [host.md](../../references/host.md) |

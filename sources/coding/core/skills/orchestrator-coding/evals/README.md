@@ -21,6 +21,13 @@
 | [case-12_secret_masking.md](case-12_secret_masking.md) | 成果物への機密情報混入 → Phase 6 マスク経路 |
 | [case-13_review_unavailable.md](case-13_review_unavailable.md) | 独立査読ができない非対話実行 |
 | [case-14_progress_changed.md](case-14_progress_changed.md) | 進捗の同時変更 |
+| [case-15_workspace_not_ignored.md](case-15_workspace_not_ignored.md) | 作業領域が除外の設定に入っていない（対話） |
+| [case-16_workspace_not_ignored_non_interactive.md](case-16_workspace_not_ignored_non_interactive.md) | 作業領域が除外の設定に入っていない（非対話） |
+| [case-17_workspace_tracked.md](case-17_workspace_tracked.md) | 作業領域に追跡済みのファイルがある |
+| [case-18_outside_git.md](case-18_outside_git.md) | 採番できない場所（Git の外） |
+| [case-19_unregistered_roles.md](case-19_unregistered_roles.md) | 役割が担当として登録されていないホスト |
+| [case-20_resume_candidates.md](case-20_resume_candidates.md) | 続きの作業を 1 つに決められない（対話） |
+| [case-21_resume_non_interactive.md](case-21_resume_non_interactive.md) | 続きの作業を 1 つに決められない（非対話） |
 
 ## 実行確認方法
 

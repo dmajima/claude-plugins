@@ -2,15 +2,13 @@
 
 CSS / SCSS / Sass（`.css` / `.scss` / `.sass`）のデファクト規約・スタイル設計・フロントエンドツール知識を提供する言語スキル。`orchestrator-coding` / `orchestrator-design` からの参照と、単独起動時の軽量実装フローの両方に対応する。
 
-Claude Code では `/coding:coding-css`、Codex では `$coding:coding-css` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
 このファイルは **人間向けのリファレンス** です。エージェントがスキル動作中に参照することはありません。スキルの動作定義は `SKILL.md`、規約の実体は `references/conventions.md` にあります。
 
 ## 導入手順
 
-本スキルは `coding` プラグインに同梱されています。プラグイン本体の導入手順（マーケットプレイス登録・インストール・自動更新）は [プラグイン README](../../README.md) を参照してください。本スキル単体での追加インストールは不要です。
+本スキルは `coding` プラグインに同梱されています。導入の手順と、ホストごとの起動の書き方は、[プラグイン README](../../README.md) の導入手順を参照してください。本スキル単体での追加インストールは不要です。
 
 導入後は `orchestrator-coding` / `orchestrator-design` から自動的に参照されるほか、下記「使い方」のトリガーフレーズでユーザが直接起動できます。
 

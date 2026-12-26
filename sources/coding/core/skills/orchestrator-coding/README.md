@@ -2,15 +2,13 @@
 
 対象リポジトリの言語・フレームワークを自動検出し、プロジェクト規約に準拠した実装を 6 フェーズ（指示受領 → 分析 → 設計 → 実装 → 自己レビュー → 報告）で統括する実装ワークフローのオーケストレーター。言語固有の知識は言語スキル（`coding-{lang}`）に委譲する。
 
-Claude Code では `/coding:orchestrator-coding`、Codex では `$coding:orchestrator-coding` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
 このファイルは **人間向けのリファレンス** です。エージェントがスキル動作中に参照することはありません。
 
 ## 導入手順
 
-本スキルは `coding` プラグインに同梱されています。プラグイン本体の導入手順（マーケットプレイス登録・インストール・自動更新）は [プラグイン README](../../README.md) を参照してください。本スキル単体での追加インストールは不要です。
+本スキルは `coding` プラグインに同梱されています。導入の手順と、ホストごとの起動の書き方は、[プラグイン README](../../README.md) の導入手順を参照してください。本スキル単体での追加インストールは不要です。
 
 導入後は下記「使い方」のトリガーフレーズ（「この機能を実装して」等）でユーザが直接起動できます。言語固有の知識を担う言語スキル（`coding-{lang}`）は本オーケストレーターから自動的に参照されます。
 
@@ -26,7 +24,7 @@ Claude Code では `/coding:orchestrator-coding`、Codex では `$coding:orchest
 
 ### 入力 → 出力の流れ
 
-1. タスク説明を受け取り、作業領域 `.agent/.local/work/{yyyyMMdd_nn_topic}/` を新規作成または再開
+1. タスク説明を受け取り、作業領域 `.agent/.local/work/<作業 ID>/` を新規作成または再開
 2. マーカーファイルから言語を検出し、言語スキル（`coding-csharp` 〜 `coding-sql`）を選択（SSOT: `references/skill-index.md`）
 3. プロジェクト独自規約を走査し、言語スキルのデファクト規約と統合した「適用規約サマリ」を生成（SSOT: `references/conventions-resolution.md`）
 4. 設計（SSOT: `references/design-principles.md`）→ 実装 → レビューエージェント並列レビュー → 報告書生成
@@ -56,16 +54,13 @@ Claude Code では `/coding:orchestrator-coding`、Codex では `$coding:orchest
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```text
 skills/orchestrator-coding/
 ├── SKILL.md                          # オーケストレーター定義
 ├── README.md                         # 本ファイル（人間向け）
-├── references/
-│   ├── workflow.md                   # 6 フェーズ詳細・品質ゲート・遡行規定
-│   └── agents.md                     # エージェント運用定義
-└── evals/                            # 動作例と期待結果
+└── references/
+    ├── workflow.md                   # 6 フェーズ詳細・品質ゲート・遡行規定
+    └── agents.md                     # エージェント運用定義
 ```
 
 言語検出・規約解決・設計原則・成果物テンプレートはプラグイン直下 `references/`（SSOT）を参照する。

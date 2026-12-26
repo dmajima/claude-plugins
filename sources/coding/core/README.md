@@ -1,41 +1,64 @@
 # coding
 
-対象リポジトリの言語・フレームワークを自動検出し、プロジェクト規約に準拠した実装・設計を統括する多言語対応プラグイン。ワークフロー統括（orchestrator）と言語知識（言語スキル 8 種）を分離し、設計観点・規約解決などの言語横断ルールを SSOT で一元管理する。
+対象リポジトリの言語とフレームワークを自動で検出し、プロジェクトの規約に沿った実装と設計を進めるプラグインです。C#・Python・JavaScript・TypeScript・HTML・CSS・PHP・SQL の 8 言語に対応します。プロジェクト独自の規約を、言語の標準の規約より優先します。
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、各スキルの `SKILL.md` と参照資料に従います。
+これは人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、各スキルの `SKILL.md` と参照資料に従います。
 
-## Codex CLI
+## 導入手順
 
-Node.js 22 以上を用意し、このカタログのチェックアウト直下から導入します。
+<!-- generated:host -->
 
-```sh
-codex plugin marketplace add .
-codex plugin add coding@dmajima-codex-plugins
-```
+## 使い方
 
-規約を確認するリポジトリで新しいセッションを開き、`$coding:project-conventions` に「C# の命名とインデントを根拠付きで確認」と依頼します。対象の `.agent/project.md` と `.agent/references/README.md` が必要です。`.agent/references/conventions/csharp.md` などのプロジェクト規約と同梱の言語規約を読み、結果を回答します。書き込みは行いません。
+次のように頼みます。どのスキルを使うかは、頼んだ内容と規模で決まります。
 
-両ホストで [規約確認](skills/project-conventions/README.md)、8言語の実装、設計と実装の統括を使えます。例えば Codex は `$coding:orchestrator-design`、Claude Code は `/coding:orchestrator-design` を指定します。独立した評価が必要な工程で担当を確保できない場合は保留します。
+| 依頼の例 | 使うスキル |
+|---|---|
+| 「この機能を実装して」 | `orchestrator-coding`（標準モード・全 6 フェーズ） |
+| 「このバグを直して」（1〜3 ファイルの小さな修正） | `orchestrator-coding`（クイックモード） |
+| 「この機能の設計をして。実装はまだ」 | `orchestrator-design` |
+| 「Python でこの処理を実装して」 | `coding-python`（単独実行モード） |
+| 「C# の命名とインデントの規約を、根拠付きで確認して」 | `project-conventions` |
 
-## Claude Code の提供機能
+依頼に `--non-interactive` を付けると、確認の質問をせず、最も保守的な解釈を採用して進みます。採用した判断は成果物に記録されます。
 
-| 機能 | 種別 | 説明 |
-|-----|------|------|
-| `orchestrator-coding` | スキル | 実装ワークフロー統括（6 フェーズ: 指示受領→分析→設計→実装→自己レビュー→報告） |
-| `orchestrator-design` | スキル | 設計ワークフロー統括（4 フェーズ: 指示受領→分析→設計→報告、実装なし） |
-| `coding-csharp` / `coding-python` / `coding-javascript` / `coding-typescript` / `coding-html` / `coding-css` / `coding-php` / `coding-sql` | 言語スキル × 8 | 言語ごとの規約・コード構造・FW 知識。オーケストレーターからの参照と単独起動の両対応 |
-| `/coding` | コマンド | `orchestrator-coding` への薄いラッパー |
-| `/design` | コマンド | `orchestrator-design` への薄いラッパー |
-| `code-implementer` | エージェント | 設計と規約に従った実コード実装（Edit / Write / Bash 権限あり） |
-| `impl-reviewer` | エージェント | 実装品質・規約準拠のレビュー（読み取り専用） |
-| `test-engineer` | エージェント | テスト十分性・回帰リスク評価とテスト実行 |
-| `architect` | エージェント | 大規模・高リスク変更の設計レビュー（読み取り専用） |
+### 実装ワークフローの流れ
 
-> **同名エージェントの名前空間について（重要）**: 本プラグインの `architect` / `test-engineer` エージェントは、`deep-code-review` プラグインにも同名で存在します。両者は目的・起動文脈が異なり、`test-engineer` は `tools` 権限にも差があります（本プラグインの `test-engineer` は Bash 実行を含みますが、`deep-code-review` 側は含みません。`architect` は tools 自体は両プラグインで同一です）。両プラグインを併用する環境で誤って別プラグインのエージェントが解決されるのを避けるため、本プラグインのエージェントを明示的に指定する場合は名前空間付き（`coding:architect` / `coding:test-engineer`）で呼び出すことを推奨します。
+1. **Intake**: ブランチ方針と不明点の確認、タスク分解（implementation-plan.md）
+2. **Analyze**: 言語検出 → 言語スキル選択、規約優先順位の解決、影響範囲調査（impact-analysis.md）
+3. **Design**: 言語をまたぐ設計原則 + 言語スキルのコード構造知識で設計（implementation-design.md）
+4. **Implement**: 規約準拠の実装 + ビルド / Lint / テスト検証（file-list.md）
+5. **Self-Review**: `impl-reviewer` + `test-engineer` の独立したレビュー（self-review-result.md）
+6. **Report**: 報告書生成 + 機密情報チェック（implementation-report.md）
 
-## 対応言語・フレームワーク
+設計ワークフローは、Intake → Analyze → Design → Report（design-report.md）の 4 フェーズで、コードを変更しません。
+成果物は、対象リポジトリの作業フォルダ `.agent/.local/work/<作業 ID>/` に生成され、完了時にそのパスが提示されます。
+
+## できること
+
+### スキル
+
+| スキル | 内容 |
+|---|---|
+| `orchestrator-coding` | 実装ワークフロー統括（6 フェーズ: 指示受領→分析→設計→実装→自己レビュー→報告） |
+| `orchestrator-design` | 設計ワークフロー統括（4 フェーズ: 指示受領→分析→設計→報告、実装なし） |
+| `project-conventions` | 対象のリポジトリに適用される言語規約を、出典とともに確認する。書き込みはしない |
+| `coding-csharp`・`coding-python`・`coding-javascript`・`coding-typescript`・`coding-html`・`coding-css`・`coding-php`・`coding-sql` | 言語ごとの規約・コード構造・フレームワークの知識。ワークフローからの参照と、単独の起動の両方に対応する |
+
+### 役割の定義
+
+ワークフローは、次の役割を別の担当に任せます。定義は `agents/` にあります。
+
+| 役割 | 内容 |
+|---|---|
+| `code-implementer` | 設計と規約に従った実コード実装（編集とコマンドの実行を行う） |
+| `impl-reviewer` | 実装品質・規約準拠のレビュー（読み取り専用） |
+| `test-engineer` | テスト十分性・回帰リスク評価とテスト実行 |
+| `architect` | 大規模・高リスク変更の設計レビュー（読み取り専用） |
+
+### 対応言語・フレームワーク
 
 | 言語 | 言語スキル（デファクト規約） | 主なフレームワーク |
 |------|--------------------------|------------------|
@@ -48,111 +71,11 @@ codex plugin add coding@dmajima-codex-plugins
 | PHP | `coding-php`（PSR-1 / PSR-12 / PER） | Laravel / Symfony / WordPress |
 | SQL | `coding-sql`（広く受け入れられた慣習 + 方言別公式仕様） | MySQL / SQL Server / PostgreSQL、ORM（Prisma / EF Core / SQLAlchemy / Eloquent） |
 
-ツールチェーン系: Vite / Vitest / Playwright / Jest にも対応。検出マーカーの詳細は `references/skill-index.md` を参照してください。
+ツールチェーン系: Vite / Vitest / Playwright / Jest にも対応。検出マーカーの詳細は [言語とフレームワークの対応表](references/skill-index.md) にあります。
 
-## Claude Code の導入手順
+### 規約の優先順位
 
-### 前提
-
-- Claude Code または Codex がインストール済み
-- 依存プラグインなし
-
-> **同名プラグインとの競合について（重要）**: 別のマーケットプレイスに同名の `coding` プラグインが存在する環境では、両方をインストールするとスキル・エージェント・コマンドの名前空間 `coding:*` が衝突し、片方の定義が見えなくなります（例: 同名のスキル・エージェントは一方しか解決されません）。**同名プラグインとはどちらか一方のみをインストールしてください**。本プラグインは本 README 記載のモダン多言語スタックを対象とします。
-
-### A. マーケットプレイス経由インストール（推奨）
-
-```text
-/plugin marketplace add dmajima/claude-plugins
-/plugin install coding@dmajima-claude-plugins
-```
-
-### B. ローカル複製してインストール（オフライン・企業内環境向け）
-
-公開マーケットプレイスにアクセスできない環境では、リポジトリをローカルに複製してから登録します。
-
-```bash
-# 1. リポジトリを複製
-git clone https://github.com/dmajima/claude-plugins.git <local-path>
-
-# 2. 必要に応じてブランチ・タグ切替
-cd <local-path>
-git checkout main
-```
-
-```text
-# 3. ローカルパスでマーケットプレイスを登録
-/plugin marketplace add <local-path>
-
-# 4. プラグインをインストール
-/plugin install coding@dmajima-claude-plugins
-```
-
-### C. 自動更新の有効化
-
-`~/.claude/settings.json` の `extraKnownMarketplaces` で `autoUpdate: true` を設定すると、セッション起動時にマーケットプレイス + インストール済みプラグインが自動更新されます。
-
-```json
-{
-  "extraKnownMarketplaces": {
-    "dmajima-claude-plugins": {
-      "source": {
-        "source": "github",
-        "repo": "dmajima/claude-plugins"
-      },
-      "autoUpdate": true
-    }
-  }
-}
-```
-
-`autoUpdate: false` の場合は `/plugin update` を手動実行することで最新化できます。
-
-### D. 依存関係のインストール
-
-依存関係なし。
-
-### 動作確認
-
-```text
-/coding
-```
-
-タスク内容の確認プロンプトが表示されれば導入完了です。
-
-## 使い方
-
-### スラッシュコマンド
-
-```text
-/coding <タスク説明> [--non-interactive]     # 実装ワークフロー（6 フェーズ）
-/design <設計対象の説明> [--non-interactive]  # 設計ワークフロー（4 フェーズ、実装なし）
-```
-
-`--non-interactive` を付けると、確認プロンプトを出さず、最も保守的な解釈を自動採用して進行します（採用した判断は成果物に記録されます）。
-
-### 自然言語
-
-| 発話例 | 起動 |
-|-------|-----|
-| 「この機能を実装して」 | `orchestrator-coding`（標準モード・全 6 フェーズ） |
-| 「このバグを直して」（小規模） | `orchestrator-coding`（クイックモード） |
-| 「この機能の設計をして。実装はまだ」 | `orchestrator-design` |
-| 「Python でこの処理を実装して」 | `coding-python`（単独実行モード） |
-
-### 実装ワークフローの流れ
-
-1. **Intake**: タスク分解・不明点確認（implementation-plan.md）
-2. **Analyze**: 言語検出 → 言語スキル選択、規約優先順位の解決、影響範囲調査（impact-analysis.md）
-3. **Design**: 設計原則 SSOT + 言語スキルのコード構造知識で設計（implementation-design.md）
-4. **Implement**: 規約準拠の実装 + ビルド / Lint / テスト検証（file-list.md）
-5. **Self-Review**: impl-reviewer + test-engineer の並列レビュー（self-review-result.md）
-6. **Report**: 報告書生成 + 機密情報チェック（implementation-report.md）
-
-成果物はセッション作業領域 `.agent/.local/work/{yyyyMMdd_nn_topic}/` に生成され、完了時にそのパスが提示されます。
-
-## 規約の優先順位
-
-プロジェクト独自規約が常にデファクト規約より優先されます:
+プロジェクト独自規約が常にデファクト規約より優先されます。
 
 1. ユーザの明示指示
 2. プロジェクトの機械設定（`.editorconfig` / リンター・フォーマッタ設定）
@@ -160,7 +83,28 @@ git checkout main
 4. 既存コードの一貫した慣習
 5. 言語スキルのデファクト規約プロファイル
 
-## アーキテクチャ（SSOT と言語スキルの分離）
+## 知っておくこと
+
+- 実装では、対象リポジトリのソースを直接変更します。コミット・push・PR の作成は、頼まれるまで行いません。
+- 計画・設計・レビューの記録と進捗は、対象リポジトリの `.agent/.local/work/<作業 ID>/` に残ります。Git の管理の外に置くものなので、除外の設定に入っていなければ、`.gitignore` に `/.agent/.local/` の行を足すかを確かめます。断っても続けられます。
+- 同じ作業ツリーを別のホストで開くと、`.agent/.local/` の内容は、そのホストのモデルにも読まれます。
+- 実装と設計は、コミットのある Git のリポジトリで使います。Git の外、コミットの無いリポジトリ、ブランチの上にいないとき（detached HEAD）は、作業 ID を採番できないので、理由を伝えて止まります。
+- 規約の確認（`project-conventions`）には、対象の `.agent/project.md` と `.agent/references/README.md` が要ります。`.agent/references/conventions/` のプロジェクト規約と、同梱の言語規約を読みます。対象のルートを指定すれば、Git の外でも使えます。
+- 実装の後のレビューと、大規模・高リスクの設計のレビューは、作った担当とは別の担当が行います。別の担当を用意できないときは、自己点検で代えず、レビューを未実施として記録し、その工程で保留します。
+- 対応していない言語では、言語スキルが無いことを伝えます。推測した規約では進めません。
+- 検証のために、対象のプロジェクトのビルド・Lint・テストのコマンドを実行します。コマンドによっては、依存の取得などで通信します。このプラグイン自身は、外部へ何も送信しません。
+
+## 動作要件
+
+<!-- generated:requirements -->
+
+## 直し方
+
+正本は、[配布元のリポジトリ](https://github.com/dmajima/claude-plugins) の `sources/coding/core/` にあります。下のパスは、その中の場所です。直したら、配布物を作り直します。
+
+### 知識の置き場所
+
+「SSOT」は、言語をまたぐ決まりをまとめた、ただ 1 つの正本を指します。
 
 | 知識 | 置き場所 |
 |------|---------|
@@ -170,55 +114,7 @@ git checkout main
 | 言語横断 FW（React / Vue / Node / ORM 等） | SSOT `references/frameworks/` |
 | 単一言語専用 FW（.NET / Python Web / PHP Web） | 該当言語スキル内 |
 
-## ファイル構成
-
-```text
-plugins/coding/
-├── .codex-plugin/plugin.json
-├── .claude-plugin/
-│   └── plugin.json
-├── README.md
-├── LICENSE
-├── commands/
-│   ├── coding.md                     # /coding コマンド
-│   └── design.md                     # /design コマンド
-├── agents/
-│   ├── code-implementer.md           # 実装担当（Edit/Write/Bash）
-│   ├── impl-reviewer.md              # 実装品質レビュー（read-only）
-│   ├── test-engineer.md              # テスト評価（Bash）
-│   └── architect.md                  # 設計レビュー（read-only）
-├── skills/
-│   ├── project-conventions/          # 共通の規約確認
-│   ├── orchestrator-coding/          # 実装ワークフロー統括（6 フェーズ）
-│   │   ├── SKILL.md / README.md
-│   │   ├── references/               # workflow.md / agents.md
-│   │   └── evals/
-│   ├── orchestrator-design/          # 設計ワークフロー統括（4 フェーズ）
-│   │   ├── SKILL.md / README.md
-│   │   ├── references/               # workflow.md / agents.md
-│   │   └── evals/
-│   ├── coding-csharp/                # 言語スキル（references/conventions.md + frameworks/dotnet.md + evals/）
-│   ├── coding-python/                # 言語スキル（references/conventions.md + frameworks/python-web.md + evals/）
-│   ├── coding-javascript/            # 言語スキル（references/conventions.md + evals/）
-│   ├── coding-typescript/            # 言語スキル（references/conventions.md + evals/）
-│   ├── coding-html/                  # 言語スキル（references/conventions.md + evals/）
-│   ├── coding-css/                   # 言語スキル（references/conventions.md + evals/）
-│   ├── coding-php/                   # 言語スキル（references/conventions.md + frameworks/php-web.md + evals/）
-│   └── coding-sql/                   # 言語スキル（references/conventions.md + 方言 3 種 + evals/）
-└── references/                       # プラグイン SSOT（言語横断）
-    ├── README.md / CLAUDE.md
-    ├── design-principles.md          # 設計観点・リスクヘッジ・データフロー
-    ├── conventions-resolution.md     # 規約優先順位の解決
-    ├── scripts/conventions/read.mjs  # 対象と同梱の規約読取
-    ├── work.md                       # 進捗の記録と再開
-    ├── language-detection.md         # 言語・FW 検出手順
-    ├── skill-index.md                # 検出マーカー → 言語スキル対応表
-    ├── language-skill-template.md    # 言語スキル追加ガイド
-    ├── frameworks/                   # 言語横断 FW（node / react / vue / frontend-tooling / orm）
-    └── template/                     # 成果物テンプレート 7 種
-```
-
-## カスタマイズ・拡張
+### やりたいことと、直す場所
 
 | やりたいこと | 方法 |
 |-------------|------|
@@ -229,14 +125,40 @@ plugins/coding/
 | 規約優先順位の変更 | `references/conventions-resolution.md` を編集 |
 | レビュー観点の調整 | `agents/impl-reviewer.md` / `agents/test-engineer.md` を編集 |
 
-## 導入手順
+### ファイル構成
 
-<!-- generated:host -->
-
-## 動作要件
-
-<!-- generated:requirements -->
+```text
+coding/
+├── agents/                           # 役割の定義 4 件
+├── skills/
+│   ├── project-conventions/          # 規約の確認
+│   ├── orchestrator-coding/          # 実装ワークフロー統括（references/ に workflow.md と agents.md）
+│   ├── orchestrator-design/          # 設計ワークフロー統括（同じ構成）
+│   ├── coding-csharp/                # 言語スキル（conventions.md + frameworks/dotnet.md）
+│   ├── coding-python/                # 言語スキル（conventions.md + frameworks/python-web.md）
+│   ├── coding-javascript/            # 言語スキル（conventions.md）
+│   ├── coding-typescript/            # 言語スキル（conventions.md）
+│   ├── coding-html/                  # 言語スキル（conventions.md）
+│   ├── coding-css/                   # 言語スキル（conventions.md）
+│   ├── coding-php/                   # 言語スキル（conventions.md + frameworks/php-web.md）
+│   └── coding-sql/                   # 言語スキル（conventions.md + 方言 3 種）
+├── references/                       # 言語をまたぐ資料（SSOT）
+│   ├── README.md / CLAUDE.md         # 索引（人向け / エージェント向け）
+│   ├── design-principles.md          # 設計観点・リスクヘッジ・データフロー
+│   ├── conventions-resolution.md     # 規約優先順位の解決
+│   ├── language-detection.md         # 言語・FW 検出手順
+│   ├── skill-index.md                # 検出マーカー → 言語スキル対応表
+│   ├── language-skill-template.md    # 言語スキル追加ガイド
+│   ├── work.md                       # 進捗の記録と引き継ぎ
+│   ├── host.md                       # ホストごとの補足（配布先ごとに内容が違う）
+│   ├── frameworks/                   # 言語横断 FW（node / react / vue / frontend-tooling / orm）
+│   └── template/                     # 成果物テンプレート 7 種
+└── scripts/
+    ├── CLAUDE.md                     # 索引
+    ├── conventions/read.mjs          # 対象と同梱の規約の読み取り
+    └── _shared/work/                 # 作業 ID と進捗（リポジトリの sources/_shared/work/ の写し）
+```
 
 ## ライセンス
 
-[MIT License](LICENSE) の下で配布されています。
+[MIT License](LICENSE)

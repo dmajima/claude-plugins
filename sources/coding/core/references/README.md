@@ -1,6 +1,6 @@
 # references/ ディレクトリ（人間向けインデックス）
 
-この README は[導入ガイド](../README.md)を補う人間向けの索引です。Claude Code と Codex は実行時にこの README を参照せず、各スキルの手順と同梱資料を使います。
+この README は[導入ガイド](../README.md)を補う人間向けの索引です。エージェントは実行時にこの README を参照せず、各スキルの手順と同梱資料を使います。
 
 ## 構成
 
@@ -8,8 +8,9 @@
 |------|------|
 | [design-principles.md](design-principles.md) | 設計観点・リスクヘッジ・データフローの言語横断ルール（SSOT） |
 | [conventions-resolution.md](conventions-resolution.md) | コーディング規約の優先順位解決（プロジェクト独自規約 > デファクト） |
-| [scripts/conventions/read.mjs](../scripts/conventions/read.mjs) | 両ホストで使う共通索引と規約の読取 |
+| [scripts/conventions/read.mjs](../scripts/conventions/read.mjs) | 共通索引と規約の読取 |
 | [work.md](work.md) | 対象リポジトリ内での進捗記録と再開 |
+| [host.md](host.md) | ホストごとに違う、質問・スキル・担当の扱い（配布先ごとに内容が違う） |
 | [language-detection.md](language-detection.md) | 言語・フレームワーク検出手順 |
 | [skill-index.md](skill-index.md) | 検出マーカーと言語スキルの対応表（SSOT） |
 | [frameworks/](frameworks/) | 言語横断フレームワークプロファイル（React / Vue / Node / frontend-tooling / ORM） |

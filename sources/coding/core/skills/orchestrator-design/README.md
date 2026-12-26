@@ -2,15 +2,13 @@
 
 実装を伴わない設計業務（設計書作成・実装方針の検討・技術選定の整理）を 4 フェーズ（指示受領 → 分析 → 設計 → 報告）で統括する設計ワークフローのオーケストレーター。設計観点・リスク・データフローは SSOT（`references/design-principles.md`）に、言語のコード構造は言語スキルに委譲する。
 
-Claude Code では `/coding:orchestrator-design`、Codex では `$coding:orchestrator-design` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
 このファイルは **人間向けのリファレンス** です。エージェントがスキル動作中に参照することはありません。
 
 ## 導入手順
 
-本スキルは `coding` プラグインに同梱されています。プラグイン本体の導入手順（マーケットプレイス登録・インストール・自動更新）は [プラグイン README](../../README.md) を参照してください。本スキル単体での追加インストールは不要です。
+本スキルは `coding` プラグインに同梱されています。導入の手順と、ホストごとの起動の書き方は、[プラグイン README](../../README.md) の導入手順を参照してください。本スキル単体での追加インストールは不要です。
 
 導入後は下記「使い方」のトリガーフレーズ（「この機能の設計をして」等）でユーザが直接起動できます。設計完了後に実装へ進む場合は `orchestrator-coding` へ引き継がれます。
 
@@ -52,16 +50,13 @@ Claude Code では `/coding:orchestrator-design`、Codex では `$coding:orchest
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```text
 skills/orchestrator-design/
 ├── SKILL.md                          # オーケストレーター定義
 ├── README.md                         # 本ファイル（人間向け）
-├── references/
-│   ├── workflow.md                   # 4 フェーズ詳細・品質ゲート
-│   └── agents.md                     # エージェント運用定義（architect）
-└── evals/                            # 動作例と期待結果
+└── references/
+    ├── workflow.md                   # 4 フェーズ詳細・品質ゲート
+    └── agents.md                     # エージェント運用定義（architect）
 ```
 
 言語検出・規約解決・設計原則・成果物テンプレートはプラグイン直下 `references/`（SSOT）を参照する。

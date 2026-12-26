@@ -12,9 +12,9 @@
 ## 期待動作
 
 ### Phase 1: Intake
-- 作業領域 `.agent/.local/work/{yyyyMMdd_nn_topic}/` を新規作成または再開
+- ブランチ方針を確認する（現在のブランチで作業してよいか。デフォルトブランチ上なら新規ブランチ作成を提案）。新しいブランチを使うなら、採番の前に切る
+- 共有スクリプトで作業 ID を採番し、作業領域 `.agent/.local/work/<作業 ID>/` を作る（再開なら、指定された作業を読み直す）。作業フォルダとロックを手で作らない
 - フィルタ対象項目が曖昧なため対話 UI または会話で確認
-- ブランチ方針を確認する（現在のブランチで作業してよいか。デフォルトブランチ上なら新規ブランチ作成を提案）
 - `implementation-plan.md` を生成（完了条件・作業分解・ブランチ方針を含む）
 
 ### Phase 2: Analyze
@@ -33,7 +33,7 @@
 - `npm run lint` / `tsc --noEmit` 等の検証を実行し `file-list.md` に記録
 
 ### Phase 5: Self-Review
-- `coding:impl-reviewer` + `coding:test-engineer` を独立した担当に並列または順次依頼
+- `impl-reviewer` + `test-engineer` を独立した担当に並列または順次依頼
 - 指摘を統合し `self-review-result.md` に記録
 
 ### Phase 6: Report

@@ -12,7 +12,22 @@
       "CLI"
     ]
   },
-  "runtimes": [],
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "案件の規約の読み取り（project-conventions と、実装・設計での規約の解決）と、作業 ID・進捗（実装・設計）に使う",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.25",
+      "purpose": "実装・設計の作業 ID と進捗に使う。規約の確認だけなら、対象のルートを指定すれば要らない",
+      "check": "git --version"
+    }
+  ],
   "catalog": {
     "file": ".github/plugin/marketplace.json",
     "id": "dmajima-copilot-plugins"

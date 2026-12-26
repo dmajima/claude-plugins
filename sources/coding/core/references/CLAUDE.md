@@ -22,7 +22,8 @@ coding プラグイン横断の **SSOT（唯一の情報源）**: 設計原則�
 |-------|----------|---------|
 | **対象プロジェクトの言語・FW を検出する** | [language-detection.md](language-detection.md) | [skill-index.md](skill-index.md) |
 | **適用する規約を決定する** | [conventions-resolution.md](conventions-resolution.md) | 該当言語スキルの `references/conventions.md` |
-| **作業を再開する** | [work.md](work.md) | 指定タスクの `progress.md` と成果物 |
+| **作業を始める・再開する** | [work.md](work.md) | [作業 ID と進捗の手順](../scripts/_shared/work/guide.md)、指定タスクの `progress.md` と成果物 |
+| **質問する・スキルを呼ぶ・担当に依頼する** | [host.md](host.md) | 依頼する役割の定義（[agents/](../agents/)） |
 | **設計する（観点・リスク・データフロー）** | [design-principles.md](design-principles.md) | 該当言語スキルの references（コード構造） |
 | **言語横断 FW の規約を知る** | [skill-index.md](skill-index.md) 節 2 | [frameworks/](frameworks/) の該当ファイル |
 | **成果物を作成する** | 各オーケストレーターの workflow.md | [template/](template/) の該当テンプレート |

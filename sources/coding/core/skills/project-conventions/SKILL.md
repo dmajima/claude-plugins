@@ -1,6 +1,7 @@
 ---
 name: project-conventions
 description: 対象リポジトリの共通索引と C# など 8 言語の規約から適用値と根拠を報告する。「命名規則を確認」「C# の規約を読んで」「設計前にルールを整理」に使う。Use when resolving project coding conventions. SKIP when implementing code (orchestrator-coding) or editing configuration files.
+compatibility: Node.js 24 以上が要る。対象のルートの指定を省くときは、Git 2.25 以上も使う。
 ---
 
 # プロジェクト規約の確認
@@ -19,7 +20,7 @@ description: 対象リポジトリの共通索引と C# など 8 言語の規約
 
 ## 前提
 
-Node.js 22 以上。対象ルートと対象言語を特定する。対象の指定がなければ現在の worktree のルートを使う。Git 外でルートが未指定なら停止する。
+Node.js 24 以上。対象ルートと対象言語を特定する。対象の指定がなければ現在の worktree のルートを使う。Git 外でルートが未指定なら停止する。
 
 ## 実行モード判定
 
@@ -38,4 +39,4 @@ Node.js 22 以上。対象ルートと対象言語を特定する。対象の指
 
 ## 参照
 
-[規約の優先順位と検出手順](../../references/conventions-resolution.md) を両ホストで使う。
+[規約の優先順位と検出手順](../../references/conventions-resolution.md) を、どのホストでも使う。

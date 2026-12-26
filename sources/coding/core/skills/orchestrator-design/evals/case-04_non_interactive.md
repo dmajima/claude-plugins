@@ -21,7 +21,7 @@
 
 ### Phase 3: Design
 - 記録方式の代替案（同期記録 / 非同期キュー経由）が拮抗した場合も **推奨案を自動採用**（評価軸: 設計観点 + リスク + 工数）し、採用理由と不採用案を implementation-design.md に記録
-- design-principles.md 節 2.3 の判定基準（複数モジュール横断・個人情報を含むログという高リスク領域）に該当するため `coding:architect` を起動
+- design-principles.md 節 2.3 の判定基準（複数モジュール横断・個人情報を含むログという高リスク領域）に該当するため `architect` を起動
 - architect の Critical / High 指摘は **通常どおり反映**（非対話でも省略しない）。設計を修正し該当箇所を再レビュー
 
 ### Phase 4: Report
@@ -36,7 +36,7 @@
 | 項目 | 期待値 |
 |-----|-------|
 | ユーザへの確認 | 0 回（追加質問なし） |
-| エージェント起動 | `coding:architect`（節 2.3 該当のため実施） |
+| エージェント起動 | `architect`（節 2.3 該当のため実施） |
 | 生成ファイル | implementation-plan.md / impact-analysis.md / implementation-design.md / design-report.md（いずれもデフォルト判断・推奨案採用理由・architect 対応の記録あり） |
 | コード変更 | なし（0 ファイル） |
 | 終了状態 | 成功 / 解決不能時は中断 + 状況報告 |

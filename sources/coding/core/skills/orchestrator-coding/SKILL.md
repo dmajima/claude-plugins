@@ -1,6 +1,7 @@
 ---
 name: orchestrator-coding
 description: リポジトリの実装業務を 6 フェーズで統括する多言語オーケストレーター。言語検出で言語スキル 8 種へ委譲し、プロジェクト独自規約を優先する。「実装して」「機能追加して」「バグを直して」等で起動する。Use when the user requests code implementation or bug fixes. SKIP when design-only (orchestrator-design), 1-3 file single-language tasks (coding-*), or plugin creation (plugin-toolkit).
+compatibility: Node.js 24 以上と Git 2.25 以上が要る（規約の読み取り、作業 ID と進捗）。ビルド・Lint・テストには、対象のプロジェクトのツールを使う。
 ---
 
 # Orchestrator Coding（実装ワークフロー統括）
@@ -52,7 +53,7 @@ description: リポジトリの実装業務を 6 フェーズで統括する多�
 
 ## 実行フロー
 
-各フェーズの詳細手順・入力・参照 SSOT・品質ゲート観点は [references/workflow.md](references/workflow.md) を参照（フロー開始時に必読）。下表は制御用の要約。[作業領域と引き継ぎ](../../references/work.md) に従い、進捗は同じ `progress.md` に記録する。成果物はセッション作業領域 `.agent/.local/work/{yyyyMMdd_nn_topic}/` に配置し、テンプレートは `../../references/template/` を使用する。
+各フェーズの詳細手順・入力・参照 SSOT・品質ゲート観点は [references/workflow.md](references/workflow.md) を参照（フロー開始時に必読）。下表は制御用の要約。[作業領域と引き継ぎ](../../references/work.md) と [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) に従い、進捗は同じ `progress.md` に記録する。成果物はセッション作業領域 `.agent/.local/work/<作業 ID>/` に配置し、テンプレートは `../../references/template/` を使用する。
 
 | Phase | 目的 | 成果物 | 主要ゲート・分岐 |
 |-------|------|-------|----------------|
@@ -88,7 +89,7 @@ description: リポジトリの実装業務を 6 フェーズで統括する多�
 - 未対応言語では言語スキル不在をユーザに明示する（[language-detection.md](../../references/language-detection.md)）
 - `inputs/` 配下のユーザ提供資料は読み取り専用として扱う
 - コミット・push・PR 作成はユーザの明示指示があるまで実行しない
-- ユーザに選択を求める場合は対話 UI または会話で選択肢を提示する
+- ユーザに選択を求める場合は対話 UI または会話で選択肢を提示する（出し方は [ホスト別の補足](../../references/host.md)）
 
 ## 参照
 
@@ -101,4 +102,4 @@ description: リポジトリの実装業務を 6 フェーズで統括する多�
 | 規約優先順位の解決（SSOT） | [conventions-resolution.md](../../references/conventions-resolution.md) |
 | 設計原則（SSOT） | [design-principles.md](../../references/design-principles.md) |
 | 成果物テンプレート（SSOT） | `../../references/template/` |
-| 動作例 | [evals/](evals/) |
+| 質問の出し方・スキルの呼び方・担当の起こし方（ホスト別の補足） | [host.md](../../references/host.md) |
