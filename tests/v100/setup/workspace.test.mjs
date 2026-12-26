@@ -52,6 +52,18 @@ test('V100-12 未除外は止めずに知らせる。追跡済みのファイル
   rejects(workspace, /追跡している/)
 })
 
+// Windows では、AGENT~1 と .AGENT も .agent と同じディレクトリに取り出される。
+test('V100-12 別の綴りで追跡されたファイルも、作業領域のファイルとみなして止める', () => {
+  writeFileSync(join(root, 'blob.txt'), 'x\n')
+  const oid = spawnSync('git', ['hash-object', '-w', 'blob.txt'], { cwd: root, encoding: 'utf8' }).stdout.trim()
+  for (const spelled of ['AGENT~1/.local/work/20261214_01_x/workspace/.venv/pyvenv.cfg', '.AGENT/.local/x', '.agent/LOCAL~1/x']) {
+    git('update-index', '--add', '--cacheinfo', `100644,${oid},${spelled}`)
+    rejects(workspace, /追跡している/)
+    git('update-index', '--force-remove', spelled)
+    accepts()
+  }
+})
+
 test('V100-02 リンクを通る作業フォルダと、環境でない .venv を拒む', () => {
   const link = join(root, '.agent/.local/work/20261214_02_link')
   symlinkSync(task, link, process.platform === 'win32' ? 'junction' : 'dir')

@@ -106,7 +106,7 @@ describe('V100-02(a) 配布物の側のリンクを拒み、範囲外へ書か�
     assertUntouched(away, '余分なリンク')
   })
 
-  for (const path of ['.agent', '.agent/.local', '.agent/.local/plugins']) {
+  for (const path of ['.agent', '.agent/.local', '.agent/.local/plugins', '.agent/.local/plugins/extension-toolkit/apply/before']) {
     test(`V100-02(a) 適用の控えを置く ${path} が範囲外へのリンク`, async t => {
       const root = await cloned(t, 'source', sourceRepository)
       const away = outside(t)

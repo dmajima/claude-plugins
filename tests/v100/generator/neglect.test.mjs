@@ -110,6 +110,15 @@ describe('知らせて続けるもの', { concurrency: 6 }, () => {
   })
 })
 
+test('V100-13(a) 見つかる数が多すぎて全部を確かめられなければ、秘密値が無いとは言わない', async t => {
+  const root = await built(t)
+  // 個人の値の形をした行だけを、上限より多く並べる。それだけなら不合格にはならない（知らせるだけ）。
+  write(root, `${core()}/references/many.md`, Array.from({ length: 1100 }, (_, i) => `C:\\\\Users\\\\person${i}\\\\x`).join('\n') + '\n')
+  const result = await cli(root, ['validate', '--name', 'example'])
+  assert.ok(result.items.some(item => item.code === 'SECRET_UNCHECKED'), explain(result))
+  assert.notEqual(result.code, 0)
+})
+
 describe('中身の無い設定', { concurrency: 6 }, () => {
   for (const [file, name] of [[`${core()}/plugin.json`, 'plugin.json'], [targetsFile(), 'targets.json'], [`${core()}/mcp.json`, 'mcp.json'], [`${core()}/features.json`, 'features.json']]) test(`V100-01(a) ${name} の中身が null などなら、合格にしない`, async t => {
     const root = await source(t)

@@ -88,6 +88,17 @@ describe('V100-10(a) 人が確かめる箇所', { concurrency: 6 }, () => {
     assert.ok(review.some(item => item.path === 'skills/mini/assets/data.json' && item.line === 2), JSON.stringify(review))
   })
 
+  test('V100-13(a) 確かめる箇所に写した行の、秘密値らしい値を伏せる', async t => {
+    const root = await legacy(t)
+    const value = ['Zx9', 'kLm2', 'Qw8t', 'R4vY'].join('#') // 試験の検体。どこの鍵でもない
+    changeLegacy(root, () => write(root, `${legacyRoot('mini')}/skills/mini/assets/data.json`, `{ "run": "references/scripts/lib/a.mjs", "password": "${value}" }\n`))
+    for (const extra of [[], ['--verbose']]) {
+      const result = await cli(root, ['import', '--name', 'mini', ...extra])
+      assert.ok(result.data.review.some(item => item.path === 'skills/mini/assets/data.json'), '検体の確かめ')
+      assert.ok(!(result.stdout + result.stderr).includes(value), extra.join(' '))
+    }
+  })
+
   test('V100-10(a) 切り替えると無くなる場所を指す homepage を知らせる', async t => {
     const review = await reviewOf(t, root => manifests(root, data => { data.homepage = 'https://github.com/example/market/tree/main/plugins/mini' }))
     assert.ok(review.some(item => item.reason.includes('homepage')), JSON.stringify(review))

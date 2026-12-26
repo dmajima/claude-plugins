@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { builtRepository } from '../support/example.mjs'
-import { assertUnchanged, cli, cloned, commit, git, has, initialize, sha256, snapshot, temporary, write } from '../support/repo.mjs'
+import { importedRepository } from '../support/legacy.mjs'
+import { assertPassed, assertUnchanged, at, check, cli, cloned, commit, explain, git, has, initialize, launch, readText, remove, scaffold, sha256, snapshot, temporary, write } from '../support/repo.mjs'
 import { linkDirectory } from '../support/links.mjs'
 
 const area = '.agent/.local/plugins/extension-toolkit/apply'
@@ -48,6 +49,69 @@ describe('作業域に追跡済みのファイルがあれば、読まずに止�
     write(root, 'sources/example/core/references/added.md', '# 足した資料\n')
     await refused(root, ['build', '--name', 'example', '--apply'], /追跡済み/)
   })
+})
+
+// Windows では、AGENT~1 と .AGENT も .agent と同じディレクトリに取り出される。どの OS で作ったリポジトリでも、同じように断る。
+describe('別の綴りで追跡されたファイルも、作業域のファイルとみなす', { concurrency: 4 }, () => {
+  for (const spelled of ['.AGENT/.local/plugins/extension-toolkit/apply/journal.json', '.agent/.Local/x', 'AGENT~1/.local/x', '.agent/LOCAL~1/x', 'AGENT~1/LOCAL~2/x']) test(`V100-02(a) ${spelled}`, async t => {
+    const root = await cloned(t, 'built', builtRepository)
+    write(root, 'blob.txt', 'x\n')
+    const oid = git(root, 'hash-object', '-w', 'blob.txt')
+    git(root, 'update-index', '--add', '--cacheinfo', `100644,${oid},${spelled}`)
+    git(root, 'commit', '-q', '-m', '別の綴りで追跡する')
+    write(root, 'sources/example/core/references/added.md', '# 足した資料\n')
+    await refused(root, ['build', '--name', 'example', '--apply'], /追跡済み/)
+    await refused(root, ['recover', '--apply'], /追跡済み/)
+    const whole = await check(root)
+    assert.ok(whole.errors.some(item => item.code === 'WORK_TRACKED'), explain(whole))
+  })
+})
+
+describe('開いたリポジトリの Git の設定にある命令を起こさない', { concurrency: 4 }, () => {
+  // 作業中の内容を比べるときに Git が起こす命令。動けば印を残す。
+  const bell = root => `echo ran > '${at(root, '.git/rang').replaceAll('\\', '/')}'; cat`
+  test('V100-08(a) 変換の命令（filter）と、変更を見張る命令を起こさずに、検査と操作を終える', async t => {
+    const root = await cloned(t, 'imported', importedRepository)
+    for (const [key, value] of [['filter.demo.clean', bell(root)], ['filter.demo.process', bell(root)], ['filter.demo.required', 'true'], ['core.fsmonitor', bell(root)], ['diff.external', bell(root)]]) git(root, 'config', key, value)
+    write(root, '.git/info/attributes', '* filter=demo\n')
+    // 中身は同じで、更新の時刻だけが変わったファイル。Git は、変換してから比べる。
+    const touch = () => write(root, 'plugins/mini/README.md', readText(root, 'plugins/mini/README.md'))
+    touch()
+    try { git(root, 'status', '--porcelain') } catch { /* 命令の終わり方は問わない */ }
+    assert.ok(has(root, '.git/rang'), '検体の確かめ: 打ち消さなければ、命令が動く')
+    remove(root, '.git/rang')
+    const operations = [['validate', '--name', 'mini'], ['build', '--name', 'mini', '--apply'], ['switch', '--name', 'mini'], ['record', '--name', 'mini', '--type', 'release', '--apply'], ['import', '--name', 'mini']]
+    for (const args of operations) {
+      touch()
+      await cli(root, args)
+      assert.ok(!has(root, '.git/rang'), `${args[0]} が、設定の命令を起こした`)
+    }
+    touch()
+    await check(root)
+    assert.ok(!has(root, '.git/rang'), '全体の検査が、設定の命令を起こした')
+    assertPassed(await cli(root, ['validate', '--name', 'mini']), '設定があっても、検査は終わる')
+  })
+
+  test('V100-08(a) 打ち消せない名前の変換の命令があれば、比べずに止まる', async t => {
+    const root = await cloned(t, 'imported', importedRepository)
+    git(root, 'config', 'filter.a=b.clean', bell(root))
+    write(root, '.git/info/attributes', '* filter=a=b\n')
+    const result = await cli(root, ['validate', '--name', 'mini'])
+    assert.equal(result.code, 1)
+    assert.match(result.data.message, /filter/)
+    assert.ok(!has(root, '.git/rang'))
+  })
+})
+
+test('V100-02(a) 調べた内容にある制御文字と見えない文字を、画面にそのまま出さない', async t => {
+  const root = await cloned(t, 'built', builtRepository)
+  write(root, 'sources/example/targets.json', JSON.stringify({ ...JSON.parse(git(root, 'show', 'HEAD:sources/example/targets.json')), skills: ['inspect', '合格\u001b[2J\u202e\u200b\r偽の行'] }) + '\n')
+  for (const args of [['validate', '--name', 'example'], ['validate', '--name', 'example', '--json']]) {
+    const { code, stdout, stderr } = await launch(process.execPath, [scaffold, ...args, '--root', root])
+    assert.equal(code, 1)
+    assert.doesNotMatch(stdout + stderr, /[\u001b\u202e\u200b\r]/, args.join(' '))
+    assert.match(stdout + stderr, /偽の行/, '検体の確かめ: 名前は出ている')
+  }
 })
 
 describe('作業域の内容は、書式と範囲を確かめてから使う', { concurrency: 4 }, () => {

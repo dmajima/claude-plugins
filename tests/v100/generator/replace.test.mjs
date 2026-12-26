@@ -65,6 +65,21 @@ describe('V100-13(a) 差し替え', { concurrency: 4 }, () => {
     assertRejected(await validate(root), 'EVIDENCE_REQUIRED')
   })
 
+  test('V100-10(a) 共有の正本も戻す差し替えでは、同じように直すほかのプラグインの名前を示す', async t => {
+    const root = await switched(t)
+    // 共有の正本を使う、ほかのプラグイン。
+    assertPassed(await cli(root, ['create', '--name', 'sharing', '--author', 'Example Publisher', '--description', '共有の正本を使う検体', '--apply']))
+    assertPassed(await cli(root, ['add-hook', '--name', 'sharing', '--feature', 'tell', '--kind', 'advice', '--target', 'claude-code', '--event', 'Stop', '--description', '知らせる', '--apply']))
+    const good = commit(root, 'ほかのプラグイン')
+    await revise(root, '1.2.2', '悪い内容。')
+    const alone = await cli(root, ['withdraw', '--name', 'mini', '--mode', 'replace', '--from', good, '--version', '1.2.3', '--due', '2027-01-31', '--reason', '試験'])
+    assertPassed(alone)
+    assert.ok(!alone.data.notes.some(note => note.includes('sharing')), alone.data.notes.join('\n'))
+    const both = await cli(root, ['withdraw', '--name', 'mini', '--mode', 'replace', '--from', good, '--version', '1.2.3', '--due', '2027-01-31', '--reason', '試験', '--with-shared'])
+    assertPassed(both)
+    assert.ok(both.data.notes.some(note => note.includes('共有の正本') && note.includes('sharing')), both.data.notes.join('\n'))
+  })
+
   test('V100-13(a) 差し替えた直後の README は、新しい版を「未実測」と示し、前の版の実測を引き継がない', async t => {
     const root = await switched(t)
     const good = git(root, 'rev-parse', 'HEAD')
