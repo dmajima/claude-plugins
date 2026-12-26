@@ -13,7 +13,7 @@
 
 ### Phase 1: Intake
 - 設計ゴール（通知方式・データ構造・API 契約のどこまでを決めるか）を明文化
-- `implementation-plan.md` を生成
+- `implementation-plan.md` を生成。「ブランチ方針」は、確認せずに「未確認（設計だけ）」と書く
 
 ### Phase 2: Analyze
 - Python / Flask を検出 → `coding-python` + `references/frameworks/python-web.md` を適用スキルに確定

@@ -270,6 +270,11 @@ test('coding の役割定義は、Claude Code 版だけが道具とモデルの�
   }
 })
 
+// 雛形は全ての欄を埋める決まりなので、目印が食い違うと、設計だけの記録が、実装のブランチを確かめた記録に見える。
+test('coding の設計だけの作業の目印は、雛形・設計の手順・実装の手順で同じ', () => {
+  for (const path of ['references/template/implementation-plan.md', 'skills/orchestrator-design/references/workflow.md', 'skills/orchestrator-coding/references/workflow.md']) assert.ok(readText(plugin, path).includes('「未確認（設計だけ）」'), path)
+})
+
 test('coding のコマンドは、Claude Code 版だけにあり、実装と設計のスキルへ渡す', () => {
   for (const target of allTargets) assert.equal(has(packaged('coding', target), 'commands'), target === 'claude-code', target)
   assert.deepEqual(readdirSync(join(plugin, 'commands')).sort(), ['coding.md', 'design.md'])
