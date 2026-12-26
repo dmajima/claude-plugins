@@ -113,6 +113,9 @@ export const sideOf = way => started[way][0]
 // NoDefaultCurrentDirectoryInExePath は、Claude Code の中で試験を動かすと付いている。残すと、作業ディレクトリの偽物が動かないので、試験が空振りになる。
 export function environment(changes = {}) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:NODE_|GIT_|CLAUDE|CODEX|COPILOT|PLUGIN_|V100_|BASH_|ENV$|SHELLOPTS$|NoDefaultCurrentDirectoryInExePath$)/i.test(name)))
+  // Node.js のパイプは、Linux ではソケットになる。SHLVL が 1 より小さいと、外側の bash -c が、リモートから起こされたとみなして
+  // 利用者の ~/.bashrc を読み、試験の PATH では失敗する命令の文が混ざる（Fedora の grepconf.sh など）。試すのはランチャーなので、読ませない。
+  if (!windows && !(Number(env.SHLVL) >= 1)) env.SHLVL = '1'
   for (const [name, value] of Object.entries(changes)) {
     if (windows) for (const key of Object.keys(env)) if (key.toLowerCase() === name.toLowerCase()) delete env[key]
     delete env[name]
