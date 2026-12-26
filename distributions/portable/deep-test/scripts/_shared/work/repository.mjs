@@ -4,7 +4,7 @@ import { lstatSync, realpathSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Refusal, check } from './report.mjs'
-import { digest, openStore } from './storage.mjs'
+import { digest, isInnerPath, openStore } from './storage.mjs'
 
 export const area = '.agent/.local'
 const ignoreLine = '/.agent/.local/'
@@ -75,8 +75,10 @@ export function openProject(given, unit) {
   const tracked = index.text.split('\0').filter(name => inArea.test(name)).length
   check(!tracked, 'TRACKED_FILES', `${tracked} 件。git ls-files -- '${patterns.join("' '")}' で確かめる`)
 
-  function ignored() {
-    const { status, error } = git('check-ignore', '--no-index', '-q', '--', area + '/')
+  // 除外の設定に入っているか。省けば作業領域の全体。その一部だけ除外を取り消した案件があるので、認証情報を置くときは、その場所を渡す。
+  function ignored(place = area + '/') {
+    check(isInnerPath(place.replace(/\/$/, '')), 'USAGE', 'リポジトリからの相対パスを渡す')
+    const { status, error } = git('check-ignore', '--no-index', '-q', '--', place)
     check(status === 0 || status === 1, 'GIT_FAILED', error)
     return status === 0
   }

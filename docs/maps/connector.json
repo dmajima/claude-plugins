@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "3de047844cd06c04c0cf76d389665fe2cae4843d",
-      "digest": "23e422dca1f069ecd960a642b6609345d1175471875dc9441ac7ff183f0a0e2a",
+      "tree": "5a2ebf77f36ab414826c0817f4e8e56242db9499",
+      "digest": "33fefe4780fc0651ed396460854ddba28e04e621e034558b8e1cf2b88f54a22d",
       "files": 100,
-      "bytes": 632195,
+      "bytes": 632721,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -28,10 +28,10 @@
       ]
     },
     "codex": {
-      "tree": "36cf179ca35398242c6ed4b787d3784f87bff940",
-      "digest": "898783f91228f5d6276365f3d4e478ddf79bd01ea57d9bee5f886b7932c099e8",
+      "tree": "364992b26bddc7014a128492665434bea8dda0ee",
+      "digest": "f924030b67e9463b1cccbd81a32f931c7adec0015b26fbd2b5c6cb3c3c16e27f",
       "files": 100,
-      "bytes": 632974,
+      "bytes": 633500,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -51,10 +51,10 @@
       ]
     },
     "copilot": {
-      "tree": "28e634980e7deb813b9682f0d0e5018bdb51ab96",
-      "digest": "0e49bbfb1920ca847c0a84caf9467e11a1086d216c48ecb7fb942abd6ee26731",
+      "tree": "286094a7cf90e0d7e0a1d03c826280c386ab4ccb",
+      "digest": "e1cf37bbd36cb2b93305abae640ed9f3c9d50fe9c96f3e24e9f0bb4e9cc90e43",
       "files": 100,
-      "bytes": 632568,
+      "bytes": 633094,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -74,10 +74,10 @@
       ]
     },
     "claude-code": {
-      "tree": "1b93681f0b90c651e1ade8fde93fc759ce12ec5b",
-      "digest": "d96ec9893d7a595d0eacaa68bda366cf9f54a3e9df0284a02e1650d542649a2c",
+      "tree": "e67e758dba9dcd8d7c52ed69d2e1ca9328da6ece",
+      "digest": "072429cb5b074c537c42878d7f674386e07da18bd1d300291fad6b603519066e",
       "files": 118,
-      "bytes": 660188,
+      "bytes": 660714,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -634,7 +634,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "01e55f0385cbda071338786b867f1ae8c0acfe95a1f2a65f55285dc09dcabee3",
+      "sha256": "282c8b876bc066d1ab2c7947a3b14a54e7d7a64fadcf93fce90c8c649e925bcb",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -699,7 +699,7 @@
     },
     {
       "path": "scripts/_shared/work/repository.mjs",
-      "sha256": "bc45f64f068b96a3e59c0ad8183c8bc760003a3eac7c5213c9447985500fced2",
+      "sha256": "d496f8f464a888080d5cafbeb0fac20692aa6c59a4fd337d5bb916394932f476",
       "mode": "100644",
       "from": "sources/_shared/work/repository.mjs",
       "how": "share",

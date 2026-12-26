@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "7644a80a7d69ed90c240540fa3a84be53bade892",
-      "digest": "7feabade1d2d97935dac011735be81dfe9350d3d1c670030b80538dbd0d00616",
+      "tree": "0ce671cf0f3f8e19f00bdca3ea05525fae53a855",
+      "digest": "fd83db57add4019a25ed06324a29477a57e9492cf581a56fa1534a1209fecc91",
       "files": 82,
-      "bytes": 742044,
+      "bytes": 742570,
       "features": [
         "skill:doc-add-design-html",
         "skill:doc-add-design-pptx",
@@ -25,10 +25,10 @@
       ]
     },
     "codex": {
-      "tree": "28add199591803ced9123f6d437a7e913d1c6c94",
-      "digest": "3f2caa419cd8dd97f2b9cee2182136ac826dcdb58f75cc781a65c079e0bd0fca",
+      "tree": "05a3fc16449ec86b3e0c02f6702f3d72bc477024",
+      "digest": "c0fd8a70ed0598cde8b4aef4f6cfa99ed0a27ba34b0a5f1bb467d18018d3af85",
       "files": 82,
-      "bytes": 743375,
+      "bytes": 743901,
       "features": [
         "skill:doc-add-design-html",
         "skill:doc-add-design-pptx",
@@ -45,10 +45,10 @@
       ]
     },
     "copilot": {
-      "tree": "6763bc5468532ccf77cc39954eaee1efabfe5cf2",
-      "digest": "78d0e3188656394a773bc8d5c3bacb0c39f4f527f0c1e6cae3dc482484b74451",
+      "tree": "8ce3b8b7edc3aca4ca52c880500e91e49e076004",
+      "digest": "96ffdcc397744c59d00b5d29ea4a09e92370758fff46fdf07868c2c2bbd42eea",
       "files": 82,
-      "bytes": 742423,
+      "bytes": 742949,
       "features": [
         "skill:doc-add-design-html",
         "skill:doc-add-design-pptx",
@@ -65,10 +65,10 @@
       ]
     },
     "claude-code": {
-      "tree": "2640f526698b43515d2c3cbea3ebc5be2bc56caf",
-      "digest": "d0dc4087fae79df55e172690c7d3f9b28458afe992aca415db34a09a2849c0aa",
+      "tree": "47465a21f9c24865909ff849627068e6dc547da9",
+      "digest": "9733c891ee595cffb85e59e8839d0b43e7641e8734f8a108df3d1c46213408e9",
       "files": 89,
-      "bytes": 757380,
+      "bytes": 757906,
       "features": [
         "skill:doc-add-design-html",
         "skill:doc-add-design-pptx",
@@ -447,7 +447,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "01e55f0385cbda071338786b867f1ae8c0acfe95a1f2a65f55285dc09dcabee3",
+      "sha256": "282c8b876bc066d1ab2c7947a3b14a54e7d7a64fadcf93fce90c8c649e925bcb",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -512,7 +512,7 @@
     },
     {
       "path": "scripts/_shared/work/repository.mjs",
-      "sha256": "bc45f64f068b96a3e59c0ad8183c8bc760003a3eac7c5213c9447985500fced2",
+      "sha256": "d496f8f464a888080d5cafbeb0fac20692aa6c59a4fd337d5bb916394932f476",
       "mode": "100644",
       "from": "sources/_shared/work/repository.mjs",
       "how": "share",

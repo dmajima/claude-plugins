@@ -4,10 +4,11 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync,
   writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { beforeLock, beforeReservation, call, each, environment, handed, home, install, linkFolder, open, place, project,
-  record, settings, stored, windows, work } from './bench.mjs'
+  record, settings, standard, stored, windows, work } from './bench.mjs'
 
 const digest = text => createHash('sha256').update(text).digest('hex')
 
@@ -177,6 +178,20 @@ test('V100-12 調べるのは読み書きする経路だけで、領域のほか
   await sample.pass(sample.update(task, sha, '--apply'))
   await sample.pass(['settings', 'get', ...place])
   await sample.start('次')
+})
+
+test('V100-12 除外の答えは、渡した場所ごとに変わる。一部だけの取り消しを見落とさない', async () => {
+  const { openProject } = await import(pathToFileURL(join(dirname(standard), 'repository.mjs')).href)
+  const sample = project()
+  // 作業領域の中身を除外し、認証情報を置くフォルダだけを取り消した案件。
+  sample.put('.gitignore', '/.agent/.local/*\n!/.agent/.local/plugins/\n/.agent/.local/plugins/*\n!/.agent/.local/plugins/profile/\n')
+  sample.git('add', '-A')
+  sample.git('commit', '-qm', '取り消し')
+  const { ignored } = openProject(sample.root, 'plugins')
+  assert.equal(ignored(), true)
+  assert.equal(ignored('.agent/.local/plugins/other/'), true)
+  assert.equal(ignored('.agent/.local/plugins/profile/auth.json'), false)
+  for (const wrong of ['../x', '/etc/passwd', 'C:/x', '']) assert.throws(() => ignored(wrong), { reason: 'USAGE' }, wrong)
 })
 
 test('V100-12 経路の途中に別の Git リポジトリがあれば、対象を決められないので止まる', async () => {
