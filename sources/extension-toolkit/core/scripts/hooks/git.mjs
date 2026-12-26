@@ -64,7 +64,7 @@ export function gitAt(root, until) {
         utimesSync(copy, stat.atime, new Date(Math.floor(stat.mtimeMs)))
       }
       return list(['-c', 'core.splitIndex=false', '-c', `core.hooksPath=${join(folder, 'none')}`, ...withoutFilters(), 'diff', ...namesOnly, '--ignore-submodules=dirty', base, '--', ...folders], { more: { GIT_INDEX_FILE: copy } })
-    } finally { rmSync(folder, { recursive: true, force: true }) }
+    } finally { try { rmSync(folder, { recursive: true, force: true, maxRetries: 3 }) } catch { /* ほかのプロセスが掴んでいる写しが残るだけ。答えは出ている */ } }
   }
 
   const git = {
@@ -91,8 +91,10 @@ export function gitAt(root, until) {
       const changed = changedFrom(base, folders)
       if (!untracked) return changed
       const fresh = list(['ls-files', '--others', '--exclude-standard', '-z', '--', ...folders])
-      // 追跡していないファイルは、base にあっても「消した」と出る。中身が同じなら、違いではない。
-      const named = fresh.filter(path => !path.includes('\n'))
+      // 追跡していないファイルは、base にあっても「消した」と出る。中身が同じなら、違いではない。base に無いものは、比べるまでもない
+      // （取り込んだ直後は数百件になり、1 件ずつ尋ねると、打ち切りまでに終わらない）。
+      const gone = new Set(changed)
+      const named = fresh.filter(path => gone.has(path) && !path.includes('\n'))
       const then = git.contents(named.map(path => `${base}:${path}`))
       const same = new Set(named.filter((path, i) => then[i] !== null && then[i] === readText(root, path)?.replaceAll('\r\n', '\n')))
       return [...new Set([...changed, ...fresh])].filter(path => !same.has(path))

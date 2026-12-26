@@ -111,7 +111,7 @@ export function changedPaths(root, commit, options = [], paths = []) {
     const settings = ['core.fsmonitor=false', 'core.quotepath=false', 'core.splitIndex=false', `core.hooksPath=${join(folder, 'none')}`].flatMap(item => ['-c', item])
     return runGit(root, [...settings, ...comparing(root), 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=dirty', '--name-only', '-z', '--relative', ...options, commit, '--', ...paths], undefined, { GIT_INDEX_FILE: copy })
       .toString('utf8').split('\0').filter(Boolean)
-  } finally { rmSync(folder, { recursive: true, force: true }) }
+  } finally { try { rmSync(folder, { recursive: true, force: true, maxRetries: 3 }) } catch { /* ほかのプロセスが掴んでいる写しが残るだけ。答えは出ている */ } }
 }
 // コミットしていない内容のあるパス。Git の外では null。
 export function uncommitted(root, places, { ignored = false } = {}) {

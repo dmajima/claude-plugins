@@ -151,6 +151,15 @@ test('V100-07 公開の内容へ戻しただけなら、知らせない。まだ
   assert.deepEqual(seen(commit(repository, 'git add -A && git commit -m x')), demo)
 })
 
+// 取り込んで生成した直後は、追跡していないファイルが数百件ある。その commit の上げ忘れを、時間切れで見落とさない。
+test('V100-07 追跡していないファイルが多くても、打ち切りまでに答える', () => {
+  const repository = branch(new Repository(undefined, mixed))
+  repository.write(Object.fromEntries(Array.from({ length: 800 }, (_, i) => [`sources/demo/core/references/many/${i}.md`, `${i}\n`])))
+  const demo = stale(source('demo', '1.2.0'))
+  assert.deepEqual(seen(stop(repository)), demo)
+  assert.deepEqual(seen(commit(repository, 'git add -A && git commit -m x')), demo)
+})
+
 test('V100-07 公開の枝の版を読めなければ、HEAD から上がっていても未検査と知らせる', () => {
   const old = 'plugins/demo/.claude-plugin/plugin.json'
   for (const [path, text] of [[manifest('demo'), '{'], [manifest('demo'), version('1.2')], [old, '{'], [old, '{}']]) {
