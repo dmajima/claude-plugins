@@ -80,8 +80,7 @@ export function foldLedger(ledger) {
       if (!state.published.has(event.version)) state.published.set(event.version, releases.get(event.version) ?? null)
     }
     if (event.type === 'exception' && event.frozen) state.frozen = event.frozen
-    // 例外で実測を後に回せるのは、そのとき掲載していた配布先だけ（設計書 11.4 節）。一度も掲載していないものは、実測が先。
-    if (event.type === 'exception' && event.version) state.urgent.push({ version: event.version, trees: Object.fromEntries(Object.entries(event.trees).filter(([target]) => state.listings[target]?.status === 'listed')), due: event.due })
+    if (event.type === 'exception' && event.version) state.urgent.push({ version: event.version, trees: event.trees, due: event.due })
     if (event.type === 'release') releases.set(event.version, Object.fromEntries(Object.entries(event.outputs).map(([target, output]) => [target, output.tree])))
     if (event.type === 'pending') state.pending.push(event)
     if (event.type === 'test') state.results.push(...event.results.map(result => ({ ...result, seq: event.seq, trees: event.trees ?? {}, version: event.version })))

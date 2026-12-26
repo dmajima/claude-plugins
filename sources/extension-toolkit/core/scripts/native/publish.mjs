@@ -10,7 +10,7 @@ import { line, Plan, placeOutputs, requireSource, selectTargets, templateRoot } 
 import { Report } from './reasons.mjs'
 import { findPersonal, findSecrets } from './secrets.mjs'
 import { filesAt } from './exposure.mjs'
-import { build, evidenceGaps, sourceNames, validatePlugin } from './validate.mjs'
+import { build, evidenceGaps, listedAt, resolveBase, sourceNames, validatePlugin } from './validate.mjs'
 
 const readme = 'README.md'
 const toolkitName = 'extension-toolkit'
@@ -196,9 +196,11 @@ export function switchPlugin(root, args, { shared } = {}) {
   const now_ = frozenDigest(root, 'HEAD', name)
   if (now_?.digest !== state.frozen.digest) throw Error(`凍結した plugins/${name} が変わっている。import で取り込み直す`)
   // main では旧構成の開発が続いている。取り込んだ後に進んでいれば、切り替えると、その変更が利用者に届かない。
+  // 違っていても、main の最後の変更がこの枝に入っていれば、進んでいるのは枝のほうである。
   const branch = ['origin/main', 'main'].find(item => commitOf(root, item))
   const newest = branch && tryGit(root, 'rev-parse', '--verify', '--quiet', `${branch}:./plugins/${name}`)
-  const behind = newest && newest !== state.source.tree ? `${branch} の plugins/${name} が、取り込んだときから変わっている。先に取り込み直す` : null
+  const included = () => { const last = tryGit(root, 'log', '-1', '--format=%H', branch, '--', `plugins/${name}`); return Boolean(last) && tryGit(root, 'merge-base', '--is-ancestor', last, 'HEAD') !== null }
+  const behind = newest && newest !== state.source.tree && !included() ? `${branch} の plugins/${name} が、取り込んだときから変わっている。先に取り込み直す` : null
   if (behind && !args.candidate) throw Error(behind)
   const report = new Report()
   const result = validatePlugin(root, name, report, { shared, base: args.base })
@@ -309,6 +311,8 @@ export function withdraw(root, args, { shared } = {}) {
     for (const { path, after } of placeOutputs(root, name, built).list) after === null ? plan.remove(path) : plan.write(path, after, { update: true })
     for (const target of chosen) putCatalog(plan, root, target, built.model)
     event = { type: 'withdrawn', at: now(args), mode: 'replaced', catalogs: chosen, reason, version: args.version, restored: commit, trees: treesOf(built.outputs), ...(Object.keys(basis).length && { basis }), due: args.due }
+    const base = resolveBase(root, args.base)
+    if (base && !chosen.some(target => listedAt(root, base, target, name))) plan.notes.push('公開の枝のカタログに載っていないので、実測を後に回せない。検査は EVIDENCE_REQUIRED になる。まだ届いていないものは、直して測り直す')
     const others = sourceNames(root).filter(other => other !== name)
     if (name === toolkitName && others.length) plan.notes.push(`生成器の正本も戻る。ほかのプラグインの配布物も変わり得るので、適用の後に plan --all で確かめる。変わるものは版を上げて build し、掲載しているものは期限つきの例外を記録する（${others.join('・')}）`)
     else plan.notes.push('生成器が原因の不具合なら、extension-toolkit の正本も戻してから、もう一度 build する')
@@ -375,9 +379,11 @@ export function record(root, args, input, { shared } = {}) {
   if (kinds.length) throw Error(`入力に、秘密値か個人の値の形をした文字列がある（${kinds.join('・')}）。台帳は公開されるので、書いていない`)
   const plan = new Plan(root)
   const next = appendEvent(ledger, name, { type, at: now(args), ...body })
-  // 例外の対象は、凍結した旧構成と、掲載中の配布物だけ（設計書 11.4 節）。
-  if (type === 'exception' && body.version !== undefined && !Object.keys(foldLedger(next).urgent.at(-1).trees).length) {
-    throw Error('例外で実測を後に回せるのは、掲載中の配布物だけ。まだ掲載していないものは、実測してから載せる。掲載しているなら、先に掲載の結果（record --type listed）を書く')
+  // 例外の対象は、凍結した旧構成と、掲載中の配布物だけ（設計書 11.4 節）。掲載中かどうかは、台帳の記録でなく、公開の枝のカタログで決める。
+  if (type === 'exception' && body.version !== undefined) {
+    const base = resolveBase(root, args.base)
+    if (!base) throw Error('公開の枝が無いので、掲載中かを確かめられない。--base で、公開中の状態のコミットを指定する')
+    if (!Object.keys(catalogs).some(target => body.trees[target] && listedAt(root, base, target, name))) throw Error('例外で実測を後に回せるのは、掲載中の配布物だけ。公開の枝のカタログに、この配布物が載っていない。まだ掲載していないものは、実測してから載せる')
   }
   plan.notes.push(...notes)
   plan.write(ledgerOf(name), ledgerText(next), { update: true })
@@ -393,6 +399,15 @@ function checkTargets(type, body, ledger) {
 
 const placedTree = (root, target, name) => treeSha(new Map(listFiles(root, outputOf(target, name)).map(({ path }) => [path, readBytes(root, `${outputOf(target, name)}/${path}`)])))
 
+// 数えられない結果を受け付けない。配布先は trees にあり、機能は、今の配布物なら、その配布先（書いていなければ、どれか）で有効なこと。
+function checkResults(model, results, trees, built) {
+  for (const { target, feature } of results ?? []) {
+    if (target !== undefined && trees[target] === undefined) throw Error(`trees に ${target} の tree SHA が無い`)
+    const places = (target === undefined ? Object.keys(trees) : [target]).filter(item => trees[item] === built[item] && model.classes[item])
+    if (feature !== undefined && places.length && !places.some(item => model.classes[item].enabled.includes(feature))) throw Error(`${places.join('・')} で有効にしていない機能: ${feature}`)
+  }
+}
+
 // 試験の結果を、試した配布物の内容に結び付ける。実機の結果（段 c）は、試したときの tree SHA を入力に書く。
 // 省けるのは、置いてある配布物そのものを調べた結果だけ。正本からの組み立てと違えば、何を試したのか分からないので止まる。
 function bindTrees(root, name, type, body, shared, notes) {
@@ -403,14 +418,12 @@ function bindTrees(root, name, type, body, shared, notes) {
     const stale = outputs.filter(({ target, tree }) => !isDirectory(root, outputOf(target, name)) || placedTree(root, target, name) !== tree).map(({ target }) => target)
     if (stale.length) throw Error(`置いてある配布物が、正本と合わない（${stale.join('・')}）。build --apply で作り直してから記録する`)
     if (body.version !== undefined && body.version !== version) throw Error(`入力の版 ${body.version} は、今の版 ${version} と違う。別の版の結果なら、trees も書く`)
+    checkResults(model, body.results, built, built)
     notes.push(...outputs.map(({ target, tree }) => `結び付けた配布物: ${target} ${version} tree ${tree}`))
     return { version, trees: built, ...body }
   }
   // 今の配布物の結果なら、機能の名前も確かめられる。前の版の結果は、その版の機能で書く。
-  for (const { stage, target, feature } of body.results ?? []) {
-    if (stage === 'c' && target !== undefined && body.trees[target] === undefined) throw Error(`trees に ${target} の tree SHA が無い`)
-    if (stage === 'c' && target !== undefined && feature !== undefined && body.trees[target] === built[target] && !model.classes[target].enabled.includes(feature)) throw Error(`${target} で有効にしていない機能: ${feature}`)
-  }
+  checkResults(model, body.results, body.trees, built)
   const same = Object.entries(body.trees).filter(([target, tree]) => built[target] === tree).map(([target]) => target)
   const other = Object.keys(body.trees).filter(target => !same.includes(target))
   if (body.version === undefined) throw Error('trees を書くときは、version も書く')

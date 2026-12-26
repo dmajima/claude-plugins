@@ -255,6 +255,16 @@ test('V100-10(a) 公開の枝の旧構成が、取り込んだときより進ん
   const candidate = await cli(root, ['switch', '--name', 'mini', '--candidate'])
   assertPassed(candidate, '候補としてなら、知らせて続ける')
   assert.ok(candidate.data.notes.some(note => note.includes('取り込み直す')), candidate.data.notes.join('\n'))
+  // 枝のほうが新しいときは、止めない。main の変更は、枝に入っている（枝で直して、--from HEAD で取り込んだ場合）。
+  const newer = await imported(t)
+  editText(newer, `${legacyRoot('mini')}/skills/mini/SKILL.md`, text => text.replace('- 無し。', '- 枝で足した参照。'))
+  commit(newer, '枝での変更')
+  assertPassed(await change(newer, 'import', '--from', 'HEAD'))
+  setVersion(newer, '1.2.2', 'mini')
+  await build(newer)
+  await recordTest(newer, 'mini', evidence(newer, 'mini'))
+  commit(newer, '取り込み直しと実測')
+  assertPassed(await cli(newer, ['switch', '--name', 'mini']), '枝のほうが新しい')
   // 別のプラグインの変更では、止めない。
   const other = await imported(t)
   await recordTest(other, 'mini', evidence(other, 'mini'))

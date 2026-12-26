@@ -100,16 +100,45 @@ describe('V100-13(a) 差し替え', { concurrency: 4 }, () => {
     const exception = { reason: '急ぎ', version: '1.2.1', due: '2099-01-31' }
     const root = await cloned(t, 'imported', importedRepository)
     await refused(root, () => record(root, 'exception', exception), /掲載中/, '取り込んだだけ')
-    // 台帳に直接書かれていても、一度も掲載していない配布先では数えない。
-    editJson(root, ledgerFile('mini'), data => { data.events.push({ seq: data.events.length + 1, type: 'exception', at: '2026-12-26T00:00:00Z', ...exception, trees: placedTrees(root, 'mini') }) })
+    // 台帳に直接書かれていても、公開の枝のカタログに載っていなければ数えない。
+    const append = () => editJson(root, ledgerFile('mini'), data => { data.events.push({ seq: data.events.length + 1, type: 'exception', at: '2026-12-26T00:00:00Z', ...exception, trees: placedTrees(root, 'mini') }) })
+    append()
     commit(root, '例外を直接書いた')
     await refused(root, () => change(root, 'switch'), /実測合格が台帳に無い/, '最初の切替')
     assertPassed(await change(root, 'switch', '--candidate'))
     assertRejected(await validate(root), 'EVIDENCE_REQUIRED', { message: '最初の掲載' })
-    // 取り下げたものを載せ直すときも、実測が先。
+    // 順を逆にしても同じ。切り替えた後の記録も、まだ公開していなければ使えない。
+    commit(root, '候補としての切替')
+    await refused(root, () => record(root, 'exception', exception), /掲載中/, '切り替えた後')
+    append()
+    assertRejected(await validate(root), 'EVIDENCE_REQUIRED', { message: '切り替えた後の例外' })
+    assertRejected(await check(root), 'EVIDENCE_REQUIRED', { message: '切り替えた後の例外（全体の検査）' })
+    // 取り下げを公開したものを載せ直すときも、実測が先。
     const stopped = await switched(t)
     assertPassed(await change(stopped, 'withdraw', '--reason', '止める'))
+    commit(stopped, '取り下げ')
+    git(stopped, 'branch', '-f', 'main', 'HEAD')
     await refused(stopped, () => record(stopped, 'exception', exception), /掲載中/, '取り下げた')
+  })
+
+  test('V100-13(a) 新しく作って載せたものも、公開するまでは、掲載の結果を書いてあっても例外を使えない', async t => {
+    const root = await cloned(t, 'imported', importedRepository)
+    const only = (operation, ...extra) => cli(root, [operation, '--name', 'fresh', ...extra, '--apply'])
+    const say = (type, body) => cli(root, ['record', '--name', 'fresh', '--type', type, '--input', '-', '--apply'], { input: JSON.stringify(body) })
+    assertPassed(await only('create', '--author', 'Example Publisher', '--description', '新しい検体', '--target', 'claude-code,codex', '--marketplace', 'market'))
+    assertPassed(await only('build'))
+    assertPassed(await only('record', '--type', 'created'))
+    assertPassed(await only('record', '--type', 'pending', '--from-validate', '--reason', '試験'))
+    assertPassed(await only('register', '--target', 'claude-code,codex'))
+    for (const catalog of ['claude-code', 'codex']) assertPassed(await say('listed', { catalog, version: '0.1.0', merge: '#1' }))
+    commit(root, '載せた')
+    const exception = { reason: '急ぎ', version: '0.1.0', due: '2099-01-31' }
+    await refused(root, () => say('exception', exception), /掲載中/, '公開の前')
+    assertRejected(await cli(root, ['validate', '--name', 'fresh']), 'EVIDENCE_REQUIRED')
+    // 公開した後なら、実測の記録が無くても、直した版を例外にできる。
+    git(root, 'branch', '-f', 'main', 'HEAD')
+    assertPassed(await say('exception', exception))
+    assertPassed(await cli(root, ['validate', '--name', 'fresh']))
   })
 
   test('V100-13(a) 期限は、記録する日より前にできない。過ぎた期限は、過ぎていることを示す', async t => {
@@ -192,12 +221,27 @@ test('V100-13(a) 機能の書かれていない不合格と、実機より前の
     const { seq } = events(root).at(-1)
     assertRejected(await validate(root), 'EVIDENCE_FAILED', { detail: result.id, message: result.id })
     assert.equal((await preview()).code, 1, result.id)
-    // 試していないという記録では、取り消せない。
-    assertPassed(await say([{ ...result, verdict: 'not-run', reason: '試していない' }]))
-    assertRejected(await validate(root), 'EVIDENCE_FAILED', { detail: result.id, message: `${result.id} の後の未実施` })
+    // 試していない・制限がある・対応していないという記録では、取り消せない。
+    for (const verdict of ['not-run', 'not-applicable', 'limited', 'unsupported']) {
+      assertPassed(await say([{ ...result, verdict, reason: '試していない' }]))
+      assertRejected(await validate(root), 'EVIDENCE_FAILED', { detail: result.id, message: `${result.id} の後の ${verdict}` })
+    }
     assertPassed(await record(root, 'correction', { corrects: seq, reason: '違う環境の結果だった' }))
     assertPassed(await preview(), `${result.id} の訂正の後`)
   }
+  // 標準版と Copilot CLI 版は、実機を使わない検査の合格で出すので、その不合格も全体を止める（9.2・11.2 節）。
+  for (const target of ['portable', 'copilot']) {
+    assertPassed(await say([{ id: 'V100-03', stage: 'b', subject: 'mini', target, verdict: 'fail', reason: '読込器が Skill を見つけない' }]))
+    const { seq } = events(root).at(-1)
+    assertRejected(await validate(root), 'EVIDENCE_FAILED', { detail: target, message: target })
+    assertPassed(await record(root, 'correction', { corrects: seq, reason: '違う環境の結果だった' }))
+  }
+  // 数えられない書き方は、実機より前の段でも受け付けない。
+  const early = { id: 'V100-03', stage: 'a', subject: 'mini', verdict: 'fail', reason: '切れたリンク' }
+  await refused(root, () => say([{ ...early, target: 'codex', feature: 'skill:minimum' }]), /skill:minimum/, '綴りの違う機能')
+  await refused(root, () => say([{ ...early, feature: 'skill:minimum' }]), /skill:minimum/, '配布先の無い、綴りの違う機能')
+  await refused(root, () => record(root, 'test', { by: 'tester', version, trees: { codex: trees.codex }, results: [{ ...early, target: 'claude-code' }] }), /claude-code/, 'tree SHA の無い配布先')
+
   // 試し直して、同じ組み合わせの合格を機能ごとに書けば、取り消される。組み合わせが違えば、取り消されない。
   const { reason, ...rest } = { ...broken, surface: '端末', route: 'github' }
   const passed = { ...rest, feature: 'skill:mini', host: 'Claude Code', hostVersion: '2.1.358', verdict: 'pass', observed: '更新の後も動いた', evidence: { retention: 'undecided' } }

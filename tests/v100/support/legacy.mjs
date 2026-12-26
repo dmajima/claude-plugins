@@ -172,9 +172,11 @@ export async function recordTest(root, name, input) {
   assertPassed(await cli(root, ['record', '--name', name, '--type', 'test', '--input', '-', '--apply'], { input: JSON.stringify(input) }), '実測の記録')
 }
 
+// 切り替えて、公開した状態。main も同じコミットにある（掲載中かどうかは、公開の枝のカタログで決まる）。
 export async function switchedRepository(root) {
   await importedRepository(root)
   await recordTest(root, 'mini', evidence(root, 'mini'))
   assertPassed(await cli(root, ['switch', '--name', 'mini', '--apply']), '切替')
   commit(root, 'mini の切替')
+  git(root, 'branch', '-f', 'main', 'HEAD')
 }

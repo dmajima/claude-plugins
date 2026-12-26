@@ -1,7 +1,7 @@
 // 1 つのプラグインの検証。正本、組み立てた結果、置いてある配布物、台帳を、区分ごとに判定する。
 import { readdirSync } from 'node:fs'
 import { adapterOf, catalogs, commitOf, compareVersions, coreOf, decode, exists, gitText, importOf, inside, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, parse, read, readBytes, sharedRoot, sourceOf, treeSha, tryGit, uncommitted } from './files.mjs'
-import { listsOutput, sourceOfEntry } from './catalog.mjs'
+import { listsOutput, newSource, sourceOfEntry } from './catalog.mjs'
 import { buildMap, emitTarget } from './emit.mjs'
 import { expansions, filesAt } from './exposure.mjs'
 import { inspectOutput } from './inspect.mjs'
@@ -88,15 +88,18 @@ export function compareOutputs(root, name, built, report) {
   if (map !== json(built.map)) report.add('MAP_CHANGED', mapOf(name), map === null ? '無い' : '')
 }
 
+// そのコミットのカタログが、新しい配布物を指しているか。カタログを読めなければ null。
+export function listedAt(root, commit, target, name) {
+  const text = gitText(root, commit, catalogs[target])
+  if (text === null) return false
+  try { return JSON.parse(text.replace(/^\uFEFF/, '')).plugins.some(entry => entry.name === name && sourceOfEntry(target, entry) === newSource(target, name)) } catch { return null }
+}
+
 // 基準のコミットの版が、利用者に届いているか。公開の枝に入っているか、そこのカタログが新しい配布物を指しているかで決める。
 // 公開の枝が無いか、カタログを読めなければ、届いているとみなす。
 function isDelivered(root, commit, name) {
   const branch = ['origin/main', 'main'].find(item => commitOf(root, item))
-  if (!branch || tryGit(root, 'merge-base', '--is-ancestor', commit, branch) !== null) return true
-  return Object.entries(catalogs).some(([target, path]) => {
-    const text = gitText(root, commit, path)
-    try { return text !== null && JSON.parse(text.replace(/^\uFEFF/, '')).plugins.some(entry => entry.name === name && sourceOfEntry(target, entry) === `./${outputOf(target, name)}`) } catch { return true }
-  })
+  return !branch || tryGit(root, 'merge-base', '--is-ancestor', commit, branch) !== null || Object.keys(catalogs).some(target => listedAt(root, commit, target, name) !== false)
 }
 
 // 配布物の内容が、掲載版から変わったら、版が上がっていること（設計書 11.2 節）。番号を、違う内容で使い回さないこと。
@@ -139,10 +142,17 @@ function checkScope(root, base, name, built, state, known, report) {
 const agreedIn = state => new Set(state.pending.filter(event => event.impact && event.alternative).flatMap(event => event.items))
 
 // 1 つの内容（tree SHA）の 1 つの機能についての、組み合わせごとの今の結果。試し直したときは、後の結果を使う。
-// 配布先か機能の書かれていない結果（不合格の記録には書かなくてよい）は、その全てにかかる。未実施と対象外は、前の結果を取り消さない。
-const standing = (state, target, tree, id) => [...new Map(state.results
-  .filter(result => result.trees[target] === tree && (result.target ?? target) === target && (result.feature ?? id) === id && !['not-run', 'not-applicable'].includes(result.verdict))
-  .map(result => [JSON.stringify([result.id, result.stage, result.subject, result.os, result.surface, result.route, result.proof ?? 'cli']), result])).values()]
+// 配布先か機能の書かれていない結果（不合格の記録には書かなくてよい）は、その全てにかかる。不合格を取り消すのは、同じ組み合わせの合格だけ。
+function standing(state, target, tree, id) {
+  const last = new Map()
+  for (const result of state.results) {
+    if (result.trees[target] !== tree || (result.target ?? target) !== target || (result.feature ?? id) !== id || ['not-run', 'not-applicable'].includes(result.verdict)) continue
+    const key = JSON.stringify([result.id, result.stage, result.subject, result.os, result.surface, result.route, result.proof ?? 'cli'])
+    if (last.get(key)?.verdict !== 'fail' || result.verdict === 'pass') last.set(key, result)
+  }
+  return [...last.values()]
+}
+const said = result => [result.id, result.stage !== 'c' && `段 ${result.stage}`, result.os, result.surface].filter(Boolean).join(' ')
 // 実機での結果のうち、この配布先のこの機能と、はっきり書いてあるもの。
 const measured = (results, target, id) => results.filter(result => result.stage === 'c' && result.target === target && result.feature === id)
 
@@ -157,7 +167,7 @@ export function evidenceGaps(model, target, tree, state) {
   const { enabled } = model.classes[target]
   // 機能を含まない配布物には、確かめるものが無い。載せる理由と確かめ方を、対象外の結果として書く（9.2 節）。
   if (!enabled.length) {
-    const failures = standing(state, target, tree, null).filter(result => result.verdict === 'fail').map(result => result.id)
+    const failures = standing(state, target, tree, null).filter(result => result.verdict === 'fail').map(said)
     const told = state.results.some(result => result.target === target && result.trees[target] === tree && result.verdict === 'not-applicable')
     return told && !failures.length ? [] : [{ id: '配布先の全体', absent: told ? [] : ['使える機能が 1 つも無い。配布先から外すか、載せる理由と確かめ方を、対象外（not-applicable）の結果として書く'], failures }]
   }
@@ -175,10 +185,7 @@ export function evidenceGaps(model, target, tree, state) {
       .map(({ os, surface }) => [os, surface].filter(Boolean).join('・'))
     if (!passed.some(result => [...tests, 'V100-09'].includes(result.id) && result.route === 'github')) absent.push('GitHub から導入した場合')
     const failures = []
-    for (const result of results.filter(item => item.verdict === 'fail')) {
-      const said = [result.id, result.stage !== 'c' && `段 ${result.stage}`, result.os, result.surface].filter(Boolean).join(' ')
-      result.feature === undefined ? whole.add(said) : failures.push(said)
-    }
+    for (const result of results.filter(item => item.verdict === 'fail')) result.feature === undefined ? whole.add(said(result)) : failures.push(said(result))
     if (absent.length || failures.length) gaps.push({ id, absent: absent.length ? [`${tests.join('・')} の合格: ${absent.join('、')}`] : [], failures })
   }
   if (whole.size) gaps.push({ id: '配布先の全体', absent: [], failures: [...whole] })
@@ -191,20 +198,27 @@ export function evidenceGaps(model, target, tree, state) {
 
 const dueText = due => due === undefined ? '期限の記録なし' : `期限 ${due}${due.slice(0, 10) < new Date().toISOString().slice(0, 10) ? ' を過ぎている。実測して、台帳に足す' : ''}`
 
-// 既存の 2 ホストの実測。掲載していなければ、足りないことを知らせるだけにする。
-function checkEvidence(root, name, built, ledger, state, report) {
+// 既存の 2 ホストの実測。掲載していなければ、足りないことを知らせるだけにする。base は、比べる基準のコミットか null。
+function checkEvidence(root, name, built, ledger, state, base, report) {
   const where = ledgerOf(name)
   for (const target of ['claude-code', 'codex']) {
     const output = built.outputs.find(item => item.target === target)
     if (!output || !built.model.adapters[target]?.settings) continue
     const live = ledger !== null && listsOutput(root, target, name)
     // 例外と緊急の差し替えは、その内容に限って、実測を後に回せる。差し替えは、戻し先の内容（basis）に実測合格がそろっている場合だけ。
-    const urgent = state.urgent.findLast(item => item.version === built.model.manifest.version && item.trees?.[target] === output.tree &&
+    // どちらも、掲載中の配布物を急いで直すためのもの（11.4 節）。基準のカタログに載っていなければ、最初の掲載なので、実測が先。
+    const urgent = (base === null || listedAt(root, base, target, name)) && state.urgent.findLast(item => item.version === built.model.manifest.version && item.trees?.[target] === output.tree &&
       (item.basis === undefined || (item.basis[target] !== undefined && !evidenceGaps(built.model, target, item.basis[target], state).length)))
     for (const { id, absent, failures } of evidenceGaps(built.model, target, output.tree, state)) {
       if (failures.length) report.add('EVIDENCE_FAILED', where, `${target} の ${id}: ${failures.join('、')}`)
       else report.add(!live ? 'EVIDENCE_PENDING' : urgent ? 'EVIDENCE_DEFERRED' : 'EVIDENCE_REQUIRED', where, `${target} の ${id}: ${absent.join('、')}${live && urgent ? `。${dueText(urgent.due)}` : ''}`)
     }
+  }
+  // 標準版と Copilot CLI 版は、実機を使わない検査（段 a・b）の合格で出す。その不合格は、リリース全体を止める（9.2・11.2 節）。
+  for (const target of ['portable', 'copilot']) {
+    const output = built.outputs.find(item => item.target === target)
+    const failures = output ? [null, ...built.model.classes[target].enabled].flatMap(id => standing(state, target, output.tree, id)).filter(result => result.verdict === 'fail' && result.stage !== 'c') : []
+    if (failures.length) report.add('EVIDENCE_FAILED', where, `${target}: ${[...new Set(failures.map(said))].join('、')}`)
   }
   checkLimited(root, name, built, state, agreedIn(state), where, report)
 }
@@ -217,7 +231,7 @@ function checkLimited(root, name, built, state, agreed, where, report) {
   const absent = [], failed = []
   for (const id of built.model.classes.copilot.enabled) {
     const results = standing(state, 'copilot', output.tree, id)
-    if (results.some(result => result.verdict === 'fail')) failed.push(id)
+    if (results.some(result => result.verdict === 'fail' && result.stage === 'c')) failed.push(id)
     else if (!measured(results, 'copilot', id).some(result => result.verdict === 'pass') && !agreed.has(`copilot/${id}`)) absent.push(id)
   }
   if (absent.length) report.add('LIMITED_UNDECLARED', where, `copilot の ${absent.join('、')}`)
@@ -276,7 +290,7 @@ export function validatePlugin(root, name, report, { shared, base, sourceOnly = 
     if (known === null) report.add('SCOPE_UNCHECKED', name)
     else grown = compared('SCOPE_UNCHECKED', name, () => checkScope(root, commit, name, built, state, known, report)) ?? []
   }
-  checkEvidence(root, name, built, ledger, state, report)
+  checkEvidence(root, name, built, ledger, state, commit, report)
   return { ...built, base: commit, state, grown }
 }
 

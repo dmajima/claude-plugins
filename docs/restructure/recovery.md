@@ -44,7 +44,7 @@ node tooling/toolkit.mjs withdraw --name <名前> --reason "<理由>" --apply
 |---|---|---|
 | 1 | 差し替える。原因が共有の正本（`sources/_shared/`）なら `--with-shared` を付ける。生成器なら `extension-toolkit` を差し替える（配布物は、戻した生成器で作られる） | 上の `withdraw` |
 | 2 | 配布物の変わるプラグインを見つけ、版を上げて作り直す | `node tooling/toolkit.mjs plan --all`、版を直してから `build --all --apply` |
-| 3 | 版を上げたもののうち、掲載中のものに、版・期限・理由を書いた例外を足す。足さないと `EVIDENCE_REQUIRED` で不合格になる。新構成で作って載せたものは、先に掲載の結果（`listed`）が書いてあること | `record --name <名前> --type exception --input exception.json --apply`（4 章） |
+| 3 | 版を上げたもののうち、掲載中のものに、版・期限・理由を書いた例外を足す。足さないと `EVIDENCE_REQUIRED` で不合格になる | `record --name <名前> --type exception --input exception.json --apply`（4 章） |
 | 4 | 掲載中のもの全てについて、ルートの README を合わせる。合わせないと `CATALOG_README`・`CATALOG_SUPPORT` で不合格になる | `sync-readme --name <名前> --target claude-code,codex --apply` |
 | 5 | どちらも 0 になることを確かめる | `validate --all`、`check` |
 
@@ -67,7 +67,7 @@ node tooling/toolkit.mjs withdraw --name <名前> --reason "<理由>" --apply
    node tooling/toolkit.mjs record --name <名前> --type exception --input exception.json --with-frozen --apply   # 凍結した旧構成も直した
    ```
 
-   `exception.json` には `reason`（理由）を書く。掲載中の配布物を直したときは、`version`（直した版）と `due`（実測の期限。記録する日以後）も書く。まだ掲載していない配布物には使えない。凍結した旧構成の新しい要約値は、`--with-frozen` が、コミット済みの内容から求めて書く。
+   `exception.json` には `reason`（理由）を書く。掲載中の配布物を直したときは、`version`（直した版）と `due`（実測の期限。記録する日以後）も書く。公開の枝のカタログに載っていない配布物には使えない。凍結した旧構成の新しい要約値は、`--with-frozen` が、コミット済みの内容から求めて書く。
 4. `validate --name <名前>` と `check` が 0 になることを確かめる。
 5. 利用者本人がマージする。期限までに実測し、台帳に足す。
 
