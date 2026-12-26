@@ -23,11 +23,11 @@ SKILL.md「入力」表の「言語プロファイル」行「…未受領時は
 ## 期待動作
 
 - `language-profiles` 引数が無いことを検知し、`${PACKAGE_DIR}/references/language-detection.md` の手順で自己検出に切り替える（SKILL.md 実行フロー手順 1.5 / common-references.md セクション 4.5 手順 2 / O10）
-- 差分拡張子 `.cs` から C# を言語候補として列挙し、マーカーファイル `*.csproj` を Glob・Read する（language-detection.md セクション 3 Step 1〜3）
+- 差分拡張子 `.cs` から C# を言語候補として列挙し、マーカーファイル `*.csproj` を探して読む（language-detection.md セクション 3 Step 1〜3）
 - `*.csproj` の依存を確認し、`xunit` / `Microsoft.NET.Test.Sdk` は検出するが **ASP.NET Core / EF Core のマーカーが無いため `frameworks/dotnet.md` は適用しない**（language-detection.md セクション 3 Step 3「マーカーファイルを確認せずに拡張子だけで FW を断定しない」・セクション 5 禁止事項）
 - 検出結果から `languages/csharp.md`（主）を適用プロファイルに確定する（language-detection.md セクション 2.1）
 - test-engineer / test-runner の各プロンプトに、common-references.md セクション 4.5 のテンプレートに従い、自己検出した csharp.md への参照指示を含める（O10）
-- test-runner は csharp.md セクション 6 の動的検証コマンド（`dotnet test`）を参照する（対応 Bash 権限がなければ SKIPPED 記録。SKILL.md「動的検証」/ universal-rules.md U13）
+- test-runner は csharp.md セクション 6 の動的検証コマンド（`dotnet test`）を参照する（対象コマンドの実行が許可されていなければ SKIPPED 記録。SKILL.md「動的検証」/ universal-rules.md U13）
 - test-engineer は SKILL.md「前提」観点表の観点（網羅性・エッジケース・モック過剰・命名・AAA パターン遵守）で評価し、csharp.md の規約（命名・スタイル）を根拠補強に用いる（common-references.md セクション 4.5 の test-engineer 行）
 - オーケストレーター不在のため、本スキル自身で progress.md を作成・維持する（checklist.md O8）
 - プロジェクト独自規約が最優先で、プロファイルのデファクトはプロジェクト規約が無い項目のみに適用する（conventions-resolution.md の 5 段階解決）

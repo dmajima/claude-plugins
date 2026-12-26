@@ -1,9 +1,21 @@
-// Worktrees belong to a single review task. Ownership records stay outside PR content.
+// PR 用の作業ツリー。1 つのレビューの作業だけが使い、所有の記録は、PR の内容の外（隣の JSON）に置く。
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { openProject } from '../_shared/work/repository.mjs'
 import { readProgress } from '../progress-anchor.mjs'
+
+// GIT_ で始まる変数は、別の作業ツリーや索引を指せるので外す。PR のブランチの取得に要る、利用者の接続と設定ファイルの指定だけを残す。
+const connection = /^GIT_(?:SSH|SSL|ASKPASS|TERMINAL_PROMPT|ALLOW_PROTOCOL|PROXY|HTTP|CONFIG_(?:GLOBAL|SYSTEM|NOSYSTEM)$)/i
+const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name) || connection.test(name)))
+// 開いたリポジトリに置かれた git.exe を動かさないよう、作業ディレクトリはこのファイルの場所にし、対象は -C で渡す。
+const here = dirname(fileURLToPath(import.meta.url))
+const timeLimit = 10 * 60 * 1000
+const git = (directory, ...args) => execFileSync('git',
+  ['--no-optional-locks', '-C', directory, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args],
+  { cwd: here, env: environment, encoding: 'utf8', windowsHide: true, timeout: timeLimit, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 
 function check(ok, reason = 'Unexpected path or review state') {
   if (!ok) throw Error(reason)
@@ -28,19 +40,20 @@ function run() {
   const reading = action === 'list' || action === 'preview'
   if (reading) check(target === undefined, 'Specify only the task root for list or preview')
   function show(rows) {
-    if (action === 'preview') console.log(JSON.stringify({ rows, sha256: hash(rows) }))
+    if (action === 'preview') console.log(JSON.stringify({ rows, sha256: hash(rows), ignored: project.ignored() }))
     else if (rows) console.log(rows)
+  }
+  // 除外の設定に入っていないだけなら止めない。標準出力の形を変えないよう、標準エラー出力で知らせる。尋ねるのは、呼び出した手順の側。
+  function tell() {
+    if (!project.ignored()) console.error('ignored: false（.agent/.local/ が Git の除外の設定に入っていない。尋ねるかは、作業 ID と進捗の手順の 3 節に従う）')
   }
   if (action === 'setup') check(target && validBranch(target) && /^[a-z0-9][a-z0-9._-]*$/i.test(remote))
   if (action === 'teardown') check(remote === '--apply' && target &&
     (target === '--all' || validBranch(target)), 'Specify a branch or --all and --apply')
   const root = resolve(rootArg)
+  // ルートであること、経路のリンク、入れ子のリポジトリ、追跡済みのファイル。条件は、作業 ID の手順と同じ。
+  const project = openProject(root, 'work')
   check(checked(root))
-  const git = (cwd, ...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args],
-    { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-  check(realpathSync.native(git(root, 'rev-parse', '--show-toplevel')) === root)
-  git(root, 'check-ignore', '-q', '--', '.agent/.local/')
-  check(!git(root, 'ls-files', '--', '.agent/.local/'))
   let base = root
   for (const part of ['.agent', '.local', 'work', id]) {
     base = join(base, part)
@@ -97,7 +110,7 @@ function run() {
       const record = { branch: target, head, remote, task: id, timestamp: new Date().toISOString() }
       writeFileSync(metaFile(slug), JSON.stringify(record), { flag: existing ? 'w' : 'wx' })
       console.log(verify(slug).path)
-      return
+      return tell()
     }
     const entries = readdirSync(base).filter(name => /^pr-[a-f0-9]{20}$/.test(name))
       .map(verify).sort((a, b) => a.timestamp.localeCompare(b.timestamp))
@@ -114,12 +127,14 @@ function run() {
       unlinkSync(metaFile(item.slug))
       console.log('Removed:', item.branch)
     }
+    tell()
   } finally {
     rmdirSync(lock)
   }
 }
 
+// 共有の検査が止めたときは、理由コードを付ける。作業 ID と進捗の手順の 5 節で引ける。
 try { run() } catch (e) {
-  console.error(e.code || e.status ? 'Cannot verify or change the requested review worktree' : e.message)
+  console.error(e.reason ? `${e.reason}: ${e.message}` : e.code || e.status ? 'Cannot verify or change the requested review worktree' : e.message)
   process.exitCode = 1
 }

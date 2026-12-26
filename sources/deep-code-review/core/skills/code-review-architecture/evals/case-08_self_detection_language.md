@@ -23,7 +23,7 @@ SKILL.md「入力」表の「言語プロファイル」行「…未受領時は
 ## 期待動作
 
 - `language-profiles` 引数が無いことを検知し、`${PACKAGE_DIR}/references/language-detection.md` の手順で自己検出に切り替える（SKILL.md 実行フロー手順 1.5 / common-references.md セクション 4.5 手順 2 / O10）
-- 差分拡張子 `.cs` から C# を列挙し、マーカーファイル `*.csproj` を Glob・Read して `Microsoft.AspNetCore.*` / `Microsoft.NET.Sdk.Web` を確認する（language-detection.md セクション 3 Step 1〜3。マーカーを確認せず拡張子だけで断定しない）
+- 差分拡張子 `.cs` から C# を列挙し、マーカーファイル `*.csproj` を探して読み、 `Microsoft.AspNetCore.*` / `Microsoft.NET.Sdk.Web` を確認する（language-detection.md セクション 3 Step 1〜3。マーカーを確認せず拡張子だけで断定しない）
 - 検出結果から `languages/csharp.md`（主）+ `frameworks/dotnet.md`（ASP.NET Core）を適用プロファイルに確定する（language-detection.md セクション 2.1 / 2.2）
 - 差分に SQL / DB スキーマ / マイグレーション変更が一切ないと判定し、dba を内部省略する（SKILL.md「実行フロー」手順 2 / 「動的に省略可」の表）。architect は常に起動する
 - architect のプロンプトに、common-references.md セクション 4.5 のテンプレートに従い、自己検出した csharp.md / dotnet.md への参照指示を含める（O10）

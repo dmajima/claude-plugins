@@ -39,6 +39,9 @@
 | 30 | [case-30_security_override.md](case-30_security_override.md) | 安全性判定の優先 | 合成入力 |
 | 31 | [case-31_ready_with_suggestions.md](case-31_ready_with_suggestions.md) | 改善提案のみ | 合成入力 |
 | 32 | [case-32_local_prepare.md](case-32_local_prepare.md) | 簡易レビューからの委譲 | 差分と観点の索引案。進捗更新は主担当に限定する。 |
+| 33 | [case-33_roles_not_registered.md](case-33_roles_not_registered.md) | 役割の登録が無いホストでの委譲（本文を渡して同じ評価を行う） | 標準 |
+| 34 | [case-34_start_without_ignore.md](case-34_start_without_ignore.md) | 除外の設定が無いリポジトリで始める（止めずに 1 回尋ねる） | 対話 |
+| 35 | [case-35_detached_head.md](case-35_detached_head.md) | ブランチの上にいない状態での依頼（作業 ID を採れないので、始める前に止まる） | 非対話 |
 
 ## ケースファイルの構成
 

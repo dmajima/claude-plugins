@@ -21,7 +21,7 @@ flowchart TD
 | 「PR #123 をレビュー」「<PR URL> をレビュー」 | PR の差分 | **セクション 2 の「PR レビュー手順」** に従う |
 | 「ブランチ feature/X をレビュー」 | 指定ブランチ vs 既定ブランチ | `git diff <既定>...feature/X` |
 | 「コミット abc123 をレビュー」 | 指定コミット | `git show abc123` |
-| 「OrderProcessor.cs をレビュー」 | 指定ファイル全文 | `Read` |
+| 「OrderProcessor.cs をレビュー」 | 指定ファイル全文 | ファイルを読む |
 
 ### 1.2 優先度 2: カレントブランチが既定ブランチ以外の場合
 
@@ -57,7 +57,7 @@ git diff "${DIFF_BASE:?}...HEAD"
 レビュー対象リポジトリの `.agent/project.md` / `.agent/references/` 等に「比較ブランチは XXX を使う」と明記されていれば、その指定を **最優先**。自動判定をスキップして指定値を使い、その旨をユーザーに通知する。
 
 ```
-比較ブランチは CLAUDE.md の指定により origin/release/2026.04 を使用します。
+比較ブランチはプロジェクト規約の指定により origin/release/2026.04 を使用します。
 ```
 
 #### 既定ブランチ判定

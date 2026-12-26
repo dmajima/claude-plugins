@@ -66,22 +66,26 @@ invoke(skill: "code-review-security",       args: "task=<作業 ID> progress-own
 
 ```
 # 例: パターン4（data-quality-extended）の場合
-Agent({ subagent_type: "dba",                      ... })   # 並列・重点
-Agent({ subagent_type: "performance-reviewer",     ... })   # 並列
-Agent({ subagent_type: "linter-static-analysis",   ... })   # 並列
-Agent({ subagent_type: "test-runner",              ... })   # 並列
+delegate(role: "dba",                      ...)   # 並列・重点
+delegate(role: "performance-reviewer",     ...)   # 並列
+delegate(role: "linter-static-analysis",   ...)   # 並列
+delegate(role: "test-runner",              ...)   # 並列
 ```
 
 ### 4-T-2: チーム作成・議論
 
+1. チームを作る。名前は `code-review-{パターン}-<timestamp>`。
+2. 各メンバーに前段サブエージェントの中間レポートを渡しつつスポーンする。
+
 ```
-TeamCreate({ team_name: "code-review-{パターン}-<timestamp>", description: "..." })
-# 各メンバーに前段サブエージェントの中間レポートを渡しつつスポーン
-Agent({ team_name: "...", subagent_type: "architect",                ... })   # リード
-Agent({ team_name: "...", subagent_type: "implementation-engineer",  ... })
-Agent({ team_name: "...", subagent_type: "test-engineer",            ... })
-Agent({ team_name: "...", subagent_type: "security-engineer",        ... })
+# チームのメンバーとして起動する
+delegate(role: "architect",                ...)   # リード
+delegate(role: "implementation-engineer",  ...)
+delegate(role: "test-engineer",            ...)
+delegate(role: "security-engineer",        ...)
 ```
+
+チームの作成・連絡・終了に使う道具は、[ホスト別の補足](../../../../references/host.md) にある。
 
 各メンバーのスポーンプロンプトには `team-selection.md` の骨子に従い、**Step 2 の検出結果（「検出言語・FW と適用観点プロファイル」欄・C23）** と U14 コード信頼性原則の注意喚起を必ず含める。チームメンバーも観点別スキル経路と同様、該当する言語・FW 観点プロファイル（`${PACKAGE_DIR}/references/languages/` / `frameworks/`）を読み取って評価に使う（O10 相当）。
 
@@ -92,10 +96,7 @@ Agent({ team_name: "...", subagent_type: "security-engineer",        ... })
 
 ### 4-T-4: クリーンアップ
 
-```
-SendMessage({ to: <each member>, message: "shutdown_request" })
-TeamDelete({ team_name: "..." })
-```
+全メンバーに終了を伝え、終わったことを確かめてからチームを片付ける。
 
 ### 禁止事項
 

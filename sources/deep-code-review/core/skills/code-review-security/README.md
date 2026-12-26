@@ -3,13 +3,11 @@
 コード変更を **セキュリティ観点**（脅威モデル・OWASP/STRIDE・依存安全性）からレビューする観点別スキル。
 内部で security-engineer / dependency-safety の 2 エージェントを並列起動し、結果を観点別中間レポートとして返却する。
 
-Claude Code では `/deep-code-review:code-review-security`、Codex では `$deep-code-review:code-review-security` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
-[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+導入の手順と、名前で呼び出すときの書き方は、[プラグインの README](../../README.md) の導入手順にあります。
 
 ## 評価観点
 
@@ -21,7 +19,7 @@ Claude Code では `/deep-code-review:code-review-security`、Codex では `$dee
 補足:
 
 - 脆弱性スキャン（`dotnet list package --vulnerable` / `npm audit` / `pip-audit` / `osv-scanner` / `trivy` 等）は
-  対応する Bash 権限が許可されている場合のみ実行し、権限がなければ SKIPPED として記録する
+  対象コマンドの実行が許可されている場合のみ実行し、権限がなければ SKIPPED として記録する
 - 入力として技術スタック・公開範囲（社内/インターネット）・個人情報の有無・依存定義ファイル差分を受け取る
 
 ## 使い方
@@ -52,13 +50,10 @@ CVE / 既知脆弱性・破壊的変更/マイグレーションリスクを **�
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-code-review/core/skills/code-review-security/
+skills/code-review-security/
 ├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-├── evals/                                # 動作例と期待結果
 └── references/
     └── checklist.md                      # 中間レポート返却前の達成チェックリスト
 ```

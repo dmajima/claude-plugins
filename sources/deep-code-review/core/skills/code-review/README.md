@@ -3,13 +3,11 @@
 `deep-code-review` プラグイン配下の **観点別レビュースキル** を統括するオーケストレーター。
 モード選択（標準/簡易）・スコープ確定・観点別スキルへの並列委譲・結果統合・最終判定（Verdict）を担当する。
 
-Claude Code では `/deep-code-review:code-review`、Codex では `$deep-code-review:code-review` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
-[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+導入の手順と、名前で呼び出すときの書き方は、[プラグインの README](../../README.md) の導入手順にあります。
 
 ## 役割
 
@@ -21,7 +19,7 @@ Claude Code では `/deep-code-review:code-review`、Codex では `$deep-code-re
 | スコープ確定 | PR / ブランチ / ファイルの判定。比較ブランチの自動判定（develop > main > master） |
 | プロジェクト規約読込 | `.agent/project.md` / `.agent/references/` / `.editorconfig` 等の読み込みと要約生成（`project-rules-summary`） |
 | 仕様書サマリ生成 | `spec=<path>` 引数指定時に仕様書を読み込み要約 |
-| 観点別スキル委譲 | `Skill` ツールで並列起動 |
+| 観点別スキル委譲 | スキル呼び出し機能で並列起動 |
 | 結果統合 | 各観点別スキルの中間レポートを集約 |
 | 重複排除・優先度ランキング | 同一指摘のマージ、重要度の高い順に並べ替え |
 | Verdict 判定 | Ready to Merge / Needs Attention / Needs Work |
@@ -41,12 +39,14 @@ src/Order/Order.cs をレビューして
 セキュリティと実装観点でレビューして
 ```
 
-### スラッシュコマンド
+### モードの指定
 
-| コマンド | 動作 |
+| 指定 | 動作 |
 |---------|------|
-| `/code-review-standard [scope]` | 標準モード（最大 5 観点別スキル動員・差分内容により一部省略） |
-| `/code-review-quick [scope]` | 簡易モード（impl / testing / security の必須トリオ） |
+| `mode=standard` | 標準モード（最大 5 観点別スキル動員・差分内容により一部省略） |
+| `mode=quick` | 簡易モード（impl / testing / security の必須トリオ） |
+
+モードを決めて始めるコマンドがあるホストでは、その名前がプラグインの README の導入手順にあります。
 
 ### 入力 → 出力の流れ
 
@@ -74,26 +74,27 @@ skills/code-review/
 └── references/                       # オーケストレーター固有のリファレンス
     ├── CLAUDE.md                     # 読み込みガイド（優先度・構成）
     ├── flow/                         # 実行フロー
-    │   ├── flow.md                   # Step 0-P〜8.5 メインフロー
+    │   ├── flow.md                   # Step 0-P〜8.5 の索引。詳細は flow-steps-*.md
     │   ├── mode-selection.md         # Step 0: モード選択
     │   ├── scope-detection.md        # Step 1: スコープ確定
-    │   └── team-selection.md         # Step 3.5-4T: Agent Teams
+    │   └── team-selection.md         # Step 3.5-4T: チームレビューの索引。詳細は team-selection-*.md
     ├── state/                        # 状態管理
     │   ├── state-management.md       # state.yaml 管理
     │   ├── inputs-management.md      # inputs フォルダ管理
     │   └── code-trustworthiness.md   # コード信頼性原則（U14）
     ├── output/                       # 出力フォーマット
-    │   └── output-format.md          # Verdict 判定・Finding ID
+    │   ├── output-format.md          # 出力フォーマットの索引。詳細は output-format-details.md
+    │   └── output-verdict.md         # Verdict 判定・未確認事項
     ├── template/                     # テンプレート（業務単位で細分化）
     │   ├── output/
-    │   │   └── review-summary.md     # 統合サマリテンプレート
+    │   │   └── review-summary*.md    # 統合サマリテンプレート
     │   └── state/
     │       └── state-template.yaml   # state.yaml テンプレート
     └── quality/                      # 達成チェック
         └── checklist.md              # U1-U16 + C1-C25
 ```
 
-> 共有エージェント定義（10種）と共通リファレンス（agents.md / severity-ranking.md）は **プラグインルート** にあり、観点別スキルとも共有。
+> 共有エージェント定義（13 種。観点別スキルが動かすのは 10 種）と共通リファレンス（agents.md / severity-ranking.md）は **プラグインルート** にあり、観点別スキルとも共有。
 
 ## カスタマイズ・拡張
 

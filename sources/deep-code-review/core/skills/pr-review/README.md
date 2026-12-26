@@ -3,13 +3,11 @@
 GitHub と Azure DevOps Git の両方に対応した PR レビュースキル。
 PR の内容を読み取り、観点別スキルでレビューして指摘と解消状況を報告します。行範囲を指定したコメント投稿や状態変更は、対象と操作内容ごとに本人の承認を確認してから実行します。
 
-Claude Code では `/deep-code-review:pr-review`、Codex では `$deep-code-review:pr-review` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
-[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+導入の手順と、名前で呼び出すときの書き方は、[プラグインの README](../../README.md) の導入手順にあります。
 
 ## 提供機能
 
@@ -43,24 +41,29 @@ PR #123 をレビューして  mode=quick      # 簡易モード
 
 ### 必要な認証
 
-PR 連携には両ホストとも `connector` の別途導入が必要です。接続できない場合は、利用者が提供した差分のローカルレビューに限定します。
+PR 連携には `connector` の別途導入が必要です。接続できない場合は、利用者が提供した差分のローカルレビューに限定します。
 
 | ホスト | 必要なもの |
 |--------|----------|
 | GitHub | 必要な操作と権限を備えた認証済み接続、または本人が選択した認証済み `gh` 経路 |
 | クラウド Azure DevOps（dev.azure.com） | `az login` 済み（MS アカウント・推奨）、または `AZURE_DEVOPS_EXT_PAT` 環境変数（Code+PR の R/W スコープ） |
-| **オンプレ TFS Server**（自社 TFS） | **NTLM 認証**（本人指定のストアの `tfs-password` と対象ホストを connector が照合）。**PAT 不要・既存ドメインアカウントで動作**。詳細はプラグインルート README の「オンプレ TFS Server の NTLM 認証セットアップ」、および `references/azure-devops-tfs-ntlm.md` を参照 |
+| **オンプレ TFS Server**（自社 TFS） | **NTLM 認証**（本人指定のストアの `tfs-password` と対象ホストを connector が照合）。**PAT 不要・既存ドメインアカウントで動作**。詳細はプラグインルート README の「PR の接続と認証」、および `references/azure-devops-tfs-ntlm.md` を参照 |
 
 ## ファイル構成
 
 ```
-sources/deep-code-review/core/skills/pr-review/
+skills/pr-review/
 ├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-└── references/
-    ├── github.md                         # GitHub PR 操作詳細
-    ├── azure-devops.md                   # Azure DevOps PR 操作詳細
-    └── comment-status.md                 # コメントステータス管理（解消判定）
+├── references/                           # 手順の資料。一覧は SKILL.md の「参照」
+│   ├── github.md                         # GitHub PR 操作詳細
+│   ├── azure-devops*.md                  # Azure DevOps PR 操作詳細
+│   ├── comment-posting*.md               # 投稿の手順
+│   ├── comment-status*.md                # コメントステータス管理（解消判定）
+│   ├── completion-checklist*.md          # 完了前チェックリスト
+│   ├── scope-out-*.md                    # スコープ外の了承と、修正完了の確認
+│   └── template/                         # コメントのテンプレート
+└── scripts/state/start-review.mjs        # 指摘とスレッドの対応表を、次のレビュー回に進める
 ```
 
 ## 動作フロー

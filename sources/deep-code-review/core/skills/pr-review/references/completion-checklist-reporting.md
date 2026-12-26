@@ -34,7 +34,7 @@
 
 ## E. 自動チェックの実装案（任意・参照用サンプル集）
 
-> 自動化サンプル（E-1〜E-5、E-2.5 / E-4.5 含む）は [completion-checklist-autocheck-samples.md](completion-checklist-autocheck-samples.md)（ランタイム自動実行なし・**自動化検討時のみ Read**）に分離。
+> 自動化サンプル（E-1〜E-5、E-2.5 / E-4.5 含む）は [completion-checklist-autocheck-samples.md](completion-checklist-autocheck-samples.md)（ランタイム自動実行なし・**自動化検討時のみ読む**）に分離。
 
 ---
 

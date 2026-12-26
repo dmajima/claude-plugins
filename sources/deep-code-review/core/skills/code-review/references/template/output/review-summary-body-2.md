@@ -168,7 +168,7 @@
         <td><GREEN / RED / SKIPPED / 未実施></td>
     </tr>
     <tr>
-        <td>Agent Teams 採用パターン</td>
+        <td>チームレビューの採用パターン</td>
         <td><quality-assurance / security-compliance / system-design / data-quality-extended / frontend-quality-extended / 不採用（サブエージェント方式）></td>
     </tr>
     <tr>

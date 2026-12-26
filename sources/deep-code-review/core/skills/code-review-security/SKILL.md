@@ -1,9 +1,10 @@
 ---
 name: code-review-security
 description: deep-code-review の観点別スキル。コード変更をセキュリティ観点（脅威モデル・OWASP/STRIDE・依存安全性）でレビュー。「セキュリティをレビューして」「OWASP/STRIDE で確認して」「依存関係の脆弱性を見て」や認証・データ保護・外部公開の変更時に起動する。Use when reviewing security or dependency safety. SKIP when reviewing application structure (code-review-architecture) or non-security issues.
+compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.31 以上が要る。
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。
 
 # code-review-security スキル
 
@@ -28,7 +29,7 @@ description: deep-code-review の観点別スキル。コード変更をセキ�
 
 ## 動的検証
 
-`dependency-safety` は対応 Bash 権限が許可された場合のみ脆弱性スキャンを実コマンドで実行。
+`dependency-safety` は各ホストで対象コマンドの実行が許可された場合のみ脆弱性スキャンを実コマンドで実行。
 今回の対象・実行場所・引数・副作用を限定して実行許可を照合する。汎用のシェル許可や利用者設定の変更は行わない。
 権限なしは SKIPPED として記録。
 
@@ -57,8 +58,8 @@ description: deep-code-review の観点別スキル。コード変更をセキ�
 1.5. `language-profiles` の適用観点プロファイルを確認し（未受領時は `${PACKAGE_DIR}/references/language-detection.md` で自己検出）、各エージェントのプロンプトに言語プロファイル参照指示（`${PACKAGE_DIR}/references/common-references.md` セクション 4.5 のテンプレート）を含める。**言語プロファイルは hub（`<言語>.md`）＋観点別 details（`-impl` / `-core` / `-security`）の 2 層構成**であり、各エージェントは hub と **自担当節に対応する details のみ** を読み取る（security-engineer は `<言語>-security.md` のみ、未分割の `css.md` 等は全体）（O10）
 2. 2エージェントを **独立して起動（可能なら並列）**:
    ```
-   Agent({ subagent_type: "security-engineer",  ... })
-   Agent({ subagent_type: "dependency-safety", ... })
+   delegate(role: "security-engineer",  ...)
+   delegate(role: "dependency-safety", ...)
    ```
 3. 各エージェントの結果を **観点別中間レポート** にまとめて返却
 

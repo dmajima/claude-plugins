@@ -28,7 +28,7 @@ SKILL.md「責務」「トリガー条件」（pr-review Step 3.5 / code-review 
 - `spec=` と外部リンクが入力にないため、Step 2 の外部 fetch は発生せず、fetch 候補提示（承認 UI）も行われない（承認 UI 自体は呼び出し元 pr-review の責務・expected-behavior.md セクション 0.1）
 - 期待挙動サマリ（expected_behavior_summary）を含む 5 フィールド構造（expected_behavior_summary / requirements / acceptance_criteria / conflicts / sources_used）の出力 JSON で返却する（I5）
 - sources_used に description-section エントリを type / priority 付きで列挙する（I1・checklist セクション C の C-Auto-3）
-- Write / Edit は使用せず、推論結果の出力のみでファイル変更を行わない（SKILL.md 権限ポリシー・重要な制約）
+- 書き込みと編集の機能は使用せず、推論結果の出力のみでファイル変更を行わない（SKILL.md 権限ポリシー・重要な制約）
 
 ## 関連ケース
 

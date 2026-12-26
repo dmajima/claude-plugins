@@ -65,7 +65,7 @@ ID 体系・SSOT は `${PACKAGE_DIR}/references/skill-rules-matrix.md` を参照
 - **C-Auto-2**: PR 外への影響（`gh issue create` / `az boards work-item create` 等の禁止コマンド実行）の検出
 - **C-Auto-3**: メインリポジトリ状態・残存 worktree の確認（worktree 不変条件）
 
-bash 実装案は `${PACKAGE_DIR}/references/comment-sanitization-escaping.md` 5.6.4 および `completion-checklist-autocheck-samples.md` E-3 / E-4（自動化検討時のみ Read）を参照。
+bash 実装案は `${PACKAGE_DIR}/references/comment-sanitization-escaping.md` 5.6.4 および `completion-checklist-autocheck-samples.md` E-3 / E-4（自動化検討時のみ読む）を参照。
 
 ---
 

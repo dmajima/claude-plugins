@@ -38,7 +38,7 @@ HTML / CSS / SCSS / Web フロントエンド（Razor / JSX / TSX / Vue / Svelte
 
 ## 言語別レビュー観点プロファイル（O10）
 
-プロンプトで指定された検出言語・FW の観点プロファイルを Read し、担当観点を評価に使用する: `${PACKAGE_DIR}/references/languages/html.md` + `languages/css.md` + 該当 `frameworks/react.md` / `frameworks/vue.md` / `frameworks/frontend-tooling.md`。
+プロンプトで指定された検出言語・FW の観点プロファイルを読み、担当観点を評価に使用する: `${PACKAGE_DIR}/references/languages/html.md` + `languages/css.md` + 該当 `frameworks/react.md` / `frameworks/vue.md` / `frameworks/frontend-tooling.md`。
 
 ## 評価観点
 

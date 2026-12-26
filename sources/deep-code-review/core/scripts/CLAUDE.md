@@ -8,6 +8,7 @@
 
 | 参照先 | 内容 |
 |---|---|
+| [_shared/work/guide.md](_shared/work/guide.md) | 作業 ID と進捗の手順。生成のときに入る、プラグインの間で共有のスクリプト |
 | [local-review.mjs](local-review.mjs) | ローカルレビュー結果の集計 |
 | [progress-anchor.mjs](progress-anchor.mjs) | 新旧の進捗、基準、成果物の照合 |
 | [comments/check-author.mjs](comments/check-author.mjs) | コメント投稿者の照合 |
@@ -19,7 +20,7 @@
 | [scope/select-base.sh](scope/select-base.sh) | レビュー対象の差分基準の選択 |
 | [validation/validate-output.mjs](validation/validate-output.mjs) | レビュー結果の形式検証 |
 | [worktree/list.sh](worktree/list.sh) | 作業ツリーの一覧 |
-| [worktree/review-tree.mjs](worktree/review-tree.mjs) | 作業ツリーの所有権・実行条件の検証と整理前の一覧・照合値の表示 |
+| [worktree/review-tree.mjs](worktree/review-tree.mjs) | 作業ツリーの所有権・実行条件の検証と整理前の一覧・照合値の表示。共有のスクリプトの検査を使うので、配布物の中で動かす |
 | [worktree/setup.sh](worktree/setup.sh) | 作業ツリーの準備 |
 | [worktree/teardown.sh](worktree/teardown.sh) | 確認済み作業ツリーの整理 |
 

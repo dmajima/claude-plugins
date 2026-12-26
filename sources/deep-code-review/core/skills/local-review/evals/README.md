@@ -14,3 +14,4 @@
 | [case-06](case-06_collision.md) | 既存報告書との衝突 |
 | [case-07](case-07_linked_inputs.md) | 入力フォルダのリンク |
 | [case-08_prepare.md](case-08_prepare.md) | 差分だけから事前確認 |
+| [case-09](case-09_not_ignored.md) | 除外の設定が無いリポジトリ |

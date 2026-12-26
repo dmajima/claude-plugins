@@ -2,13 +2,11 @@
 
 deep-code-review プラグインが利用する 操作ごとに必要な外部ツール のインストール・確認を集約するスキル。
 
-Claude Code では `/deep-code-review:env-setup`、Codex では `$deep-code-review:env-setup` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
-[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+導入の手順と、名前で呼び出すときの書き方は、[プラグインの README](../../README.md) の導入手順にあります。
 
 ## 提供機能
 
@@ -43,13 +41,10 @@ invoke(skill: "env-setup", args: "verify gh")
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-code-review/core/skills/env-setup/
+skills/env-setup/
 ├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-├── evals/                                # 動作例と期待結果
 └── references/
     ├── checklist.md                      # ルール ID 達成チェックリスト（U/E 軸）
     └── tools-catalog.md                  # 管理対象ツールの詳細カタログ

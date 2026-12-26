@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "deep-code-review",
-  "version": "2.3.1",
+  "version": "3.0.0",
   "description": "コードと PR の観点別レビュー、指摘の確認と報告",
   "author": {
     "name": "dmajima"

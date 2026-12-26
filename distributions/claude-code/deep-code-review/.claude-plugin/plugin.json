@@ -1,0 +1,37 @@
+{
+  "name": "deep-code-review",
+  "version": "3.0.0",
+  "description": "観点別マルチエージェントでコード変更・PR をレビューするプラグイン（Anthropic 公式 code-review とは別）",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "code-review",
+    "plugin",
+    "multi-agent",
+    "multi-skill",
+    "pr-review",
+    "github",
+    "azure-devops",
+    "security",
+    "lint",
+    "test",
+    "dependency",
+    "architecture",
+    "frontend",
+    "tfs",
+    "on-premises",
+    "ntlm",
+    "multi-language",
+    "csharp",
+    "python",
+    "javascript",
+    "typescript",
+    "html",
+    "css",
+    "php",
+    "sql",
+    "confidence-score"
+  ]
+}

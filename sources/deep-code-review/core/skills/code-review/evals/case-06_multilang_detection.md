@@ -7,7 +7,7 @@ TypeScript + React のフロントエンドと SQL マイグレーションが�
 | 項目 | 内容 |
 |-----|------|
 | 起動フレーズ | "このブランチをコードレビューして"（差分: `src/components/*.tsx` 12 ファイル + `src/styles/*.css` 3 ファイル + `migrations/*.sql` 2 ファイル。リポジトリルートに `tsconfig.json` + `package.json`（react / next 依存）+ `docker-compose.yml`（postgres イメージ）あり） |
-| モード | 標準（コマンド `/code-review-standard` 経由で固定） |
+| モード | 標準（`mode=standard` を指定） |
 
 ## 期待出力
 

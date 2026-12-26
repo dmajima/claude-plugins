@@ -1,9 +1,10 @@
 ---
 name: pr-review
 description: "指定した PR の変更点を確認し、指摘箇所・根拠・改善案をレビュー結果にまとめる。外部投稿は別途承認を要する。「PRをレビュー」「プルリクの変更を確認」「PRの差分を査読」で使う。Use when reviewing a pull request and preparing findings. SKIP when reviewing a local directory (code-review) or just posting comments (connector:github or connector:azure)."
+compatibility: Node.js 24 以上、Git 2.31 以上、Bash 4 以上が要る。PR の取得と投稿には、connector プラグインと、対象への認証済みの接続も要る。
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。
 
 > **権限ポリシー（最小権限）** レビューは `code-review`、API 操作と一時ファイル管理は connector に委ねる。手元には同一タスクの進捗・対応表・検証結果だけを許可された手段で保存する。保存権限がなければ未保存と報告し、再開に必要な記録がなければ投稿に進まない。シェルの包括許可やパス変数の自動展開を仮定しない。作業ツリーの操作は絶対パス・引数・対象を照合し、実行ごとにホスト権限を確認した同梱の `scripts/worktree/` に限定する。
 >
@@ -56,7 +57,7 @@ GitHub と Azure DevOps Git 両方の PR を統一インターフェースでレ
 | クラウド Azure DevOps | `connector:azure*` 系スキル群 | MS アカウント / PAT | connector に委譲 |
 | オンプレ TFS Server | `connector:azure*` 系スキル群 | NTLM | connector に委譲 |
 
-> 委譲先のスキル名は `connector:github` と `connector:azure`。読み取り・投稿・承認のどれを依頼するか明示する。`github-read`、`github-post`、`azure-read-pr`、`azure-post`、`azure-approve-pr` は Claude Code 用のコマンド名。操作ごとに対象と許可を確認する。
+> 委譲先のスキル名は `connector:github` と `connector:azure`。読み取り・投稿・承認のどれを依頼するか明示する。操作ごとに対象と許可を確認する。コマンドの入口もあるホストでは、その名前が [ホスト別の補足](../../references/host.md) にある。
 
 ## 実行フロー
 
@@ -152,17 +153,18 @@ flowchart TD
 | ファイル | 内容 |
 |---------|------|
 | `${PACKAGE_DIR}/references/comment-sanitization.md` | サニタイズ・予約文字エスケープ・投稿前チェックリスト |
-| `${PACKAGE_DIR}/references/http-error-handling.md` | HTTP エラー分岐（読み取りのみ 429 再試行 / 401-403 即停止 / 書き込み自動再送禁止） |
+| [http-error-handling.md](../../references/http-error-handling.md) | HTTP エラー分岐（読み取りのみ 429 再試行 / 401-403 即停止 / 書き込み自動再送禁止） |
 | `${PACKAGE_DIR}/references/safe-external-fetch.md` | 外部 fetch の SSRF 対策 |
 | `${PACKAGE_DIR}/references/comment-resolution-judge.md` | 解消判定アルゴリズム |
 | `${PACKAGE_DIR}/references/scope-out-policy.md` | スコープ外指摘の取り扱い |
+| [severity-ranking.md](../../references/severity-ranking.md) | 重要度と信頼度の基準 |
 
 ### pr-review 内部
 
 | ファイル | 内容 |
 |---------|------|
 | `${SKILL_DIR}/references/flow-control.md` | フロー制御原則（連続実行 / connector データ扱い / 承認範囲の確認 / サマリー作成） |
-| `${SKILL_DIR}/references/pre-post-validation.md` | 投稿前バリデーション 4 項目チェックリスト（PATH / ESCAPE / SANITIZE / TEMPLATE。署名は connector 委譲） |
+| [pre-post-validation.md](references/pre-post-validation.md) | 投稿前バリデーション 4 項目チェックリスト（PATH / ESCAPE / SANITIZE / TEMPLATE。署名は connector 委譲） |
 | `${SKILL_DIR}/references/template/comment-templates.md` | コメントテンプレート（署名・インライン冒頭） |
 | `${SKILL_DIR}/references/comment-posting.md` | Step 7 詳細実装（インラインコメント / サマリースレッド） |
 | `${SKILL_DIR}/references/credentials-precheck.md` | Step 1.5 認証確認 |
@@ -172,7 +174,7 @@ flowchart TD
 | `${SKILL_DIR}/references/scope-out-acknowledgment.md` | Step 9/10 詳細（Pattern D/E） |
 | `${SKILL_DIR}/references/re-review-flow.md` | 再レビュー（4 パターン分岐 + reply テンプレート。スレッド status 運用は `comment-status.md`（インデックス）/ `comment-status-policy.md` を参照） |
 | `${SKILL_DIR}/references/azure-devops.md` | Azure DevOps PR 操作インデックス（共通仕様は `azure-devops-common.md`、TFS NTLM / クラウド ADO / GitHub のデバッグ用詳細は `azure-devops-tfs-ntlm.md` / `azure-devops-cloud.md` / `github.md`） |
-| `${SKILL_DIR}/references/author-identity.md` | 自著判定 |
+| [author-identity.md](references/author-identity.md) | 自著判定 |
 | `${SKILL_DIR}/references/checklist.md` | ルール ID 単位達成チェック |
 
 ## 重要な制約

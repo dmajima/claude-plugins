@@ -7,7 +7,7 @@ set -euo pipefail
 # 経由でのみ HTTP GET を許すことで、ホワイトリスト・内部 IP 拒否・DNS rebinding 対策・
 # サイズ/タイムアウト/リダイレクト上限を検査する。ホストの実行許可は別に確認する。
 #
-# 規範: ${CLAUDE_PLUGIN_ROOT}/references/safe-external-fetch.md
+# 規範: ../../references/safe-external-fetch.md
 #
 # Usage:
 #   safe_fetch.sh <url> <allowed_hosts_csv>

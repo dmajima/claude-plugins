@@ -1,9 +1,10 @@
 ---
 name: env-setup
 description: deep-code-review プラグインの外部依存ツール（gh/az/LSP/Node/Python 等）の導入・更新・確認を集約。「環境構築して」「必要なツールをインストールして」や他スキルのツール不在検知、「gh/az がない」エラー時に起動する。Use when installing/verifying the plugin's tools. SKIP when setting up a project's deps or a plugin's own venv (use environment-setup-toolkit).
+compatibility: 進捗の記録と出力の検査に、Node.js 24 以上と Git 2.31 以上を使う。無くても、ツールの確認と導入はできる。
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。
 
 # env-setup スキル
 
@@ -21,6 +22,7 @@ description: deep-code-review プラグインの外部依存ツール（gh/az/LS
 
 - OS と利用可能なホスト機能、実行権限を確認する。Windows 専用のコマンドを他の環境で実行しない。
 - [機能ごとの実行条件](../../references/execution-context.md)を先に照合する。認証済みの GitHub 接続だけで操作できる場合は `gh`、構造化引数で渡せる場合は `jq`、ホストで型情報が取れる場合は別の LSP を要求しない。
+- Node.js か Git が無いか古いときと、作業 ID を採れない場所（Git の外など）では、採番、進捗の記録、出力検査のうちできないものを行わずに、確認と導入だけを進める。行わなかったことを報告に書く。
 - コマンドの存在は接続、認証、正しい版の型解決を保証しない。導入の可否と実際の機能の検証を分けて報告する。
 
 ## 管理対象ツール一覧

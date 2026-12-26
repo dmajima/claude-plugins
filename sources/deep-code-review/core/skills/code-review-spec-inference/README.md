@@ -3,13 +3,13 @@
 PR description / コメント / 外部リンク先資料 / 明示仕様書から、PR がもたらす「あるべき姿（期待挙動）」を推論するスキル。
 コードレビュー時の判定根拠となる **期待挙動サマリ（JSON）** を生成する。
 
-Claude Code では `/deep-code-review:pr-review`、Codex では `$deep-code-review:pr-review` でレビューを依頼すると、必要な場合にこの[スキル](SKILL.md)へ委譲されます。
+`pr-review` にレビューを依頼すると、必要な場合にこの[スキル](SKILL.md)へ委譲されます。
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
-[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+導入の手順と、名前で呼び出すときの書き方は、[プラグインの README](../../README.md) の導入手順にあります。
 
 ## 提供機能
 
@@ -25,7 +25,7 @@ Claude Code では `/deep-code-review:pr-review`、Codex では `$deep-code-revi
 
 ### 呼び出し経路
 
-このスキルは `pr-review` または `code-review` からの委譲専用です。ローカルレビューには Claude Code で `/deep-code-review:code-review`、Codex で `$deep-code-review:code-review` を指定してください。
+このスキルは `pr-review` または `code-review` からの委譲専用です。ローカルレビューには `code-review` を指定してください。
 
 | 経路 | 用途 |
 |------|------|
@@ -56,13 +56,10 @@ Claude Code では `/deep-code-review:pr-review`、Codex では `$deep-code-revi
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-code-review/core/skills/code-review-spec-inference/
+skills/code-review-spec-inference/
 ├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-├── evals/                                # 動作例と期待結果
 └── references/
     ├── checklist.md                      # 出力 JSON 返却前の達成チェックリスト
     └── expected-behavior.md              # 期待挙動の推論ロジック詳細
@@ -72,7 +69,7 @@ sources/deep-code-review/core/skills/code-review-spec-inference/
 
 - PR コメント投稿（pr-review が担当）
 - コードレビュー本体（code-review オーケストレーター + 観点別スキルが担当）
-- ファイル変更（Write / Edit は許可しない。推論結果の出力のみ）
+- ファイル変更（書き込みと編集は許可しない。推論結果の出力のみ）
 - 未解決コメントの解消判定（PR ホスト対応スキルが担当）
 
 ## 関連スキル

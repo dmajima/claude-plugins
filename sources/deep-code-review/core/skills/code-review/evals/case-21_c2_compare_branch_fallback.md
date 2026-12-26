@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 |-----|------|
-| 起動フレーズ | "このブランチをコードレビューして"（カレントは feature ブランチ。リモートに `origin/develop` は存在せず `origin/main` は存在。CLAUDE.md 等に比較ブランチ指定なし） |
+| 起動フレーズ | "このブランチをコードレビューして"（カレントは feature ブランチ。リモートに `origin/develop` は存在せず `origin/main` は存在。.agent/project.md 等に比較ブランチ指定なし） |
 | モード | 標準 |
 
 ## 期待出力
@@ -25,7 +25,7 @@
 - Step 1: 仮に main も無ければ master を、develop・main・master すべて無ければ `git symbolic-ref --short refs/remotes/origin/HEAD` のリモート既定ブランチにフォールバックする判定順序である（本ケースでは main 採用で確定）
 - Step 1: 採用した比較ブランチ（`origin/main`）と、develop 不在のため繰り上げ採用した旨をユーザーに通知する（scope-detection.md「ユーザー通知（必須）」）
 - Step 1: `git diff origin/main...HEAD` を差分取得コマンドとして用いる
-- CLAUDE.md / .claude/rules/ に比較ブランチ指定がある場合は自動判定より優先されるが、本ケースでは指定がないため自動判定を採用する（scope-detection.md「プロジェクト固有の上書き」）
+- .agent/project.md / .agent/references/ に比較ブランチ指定がある場合は自動判定より優先されるが、本ケースでは指定がないため自動判定を採用する（scope-detection.md「プロジェクト固有の上書き」）
 - Step 8: 集計セクションの「比較ブランチ」に `origin/main`（自動判定・develop 不在によるフォールバック）を記録する（output-format.md セクション 1.4）
 - （以下は検出してはならない誤り）
     - develop が無い時点で自動判定を諦め、未 fetch のローカルブランチや直近コミットを無条件に対象化する

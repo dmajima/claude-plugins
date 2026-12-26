@@ -3,13 +3,11 @@
 コード変更を **テスト観点**（テストコード品質・ユニットテスト実行）からレビューする観点別スキル。
 test-engineer と test-runner が独立して評価し、結果を観点別中間レポートとして返す。並列実行が使えない場合は担当を分けて順に進める。
 
-Claude Code では `/deep-code-review:code-review-testing`、Codex では `$deep-code-review:code-review-testing` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
-[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+導入の手順と、名前で呼び出すときの書き方は、[プラグインの README](../../README.md) の導入手順にあります。
 
 ## 評価観点
 
@@ -51,13 +49,10 @@ test-runner の実行ステータス（GREEN | RED | SKIPPED）を **観点別�
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-code-review/core/skills/code-review-testing/
+skills/code-review-testing/
 ├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-├── evals/                                # 動作例と期待結果
 └── references/
     └── checklist.md                      # 中間レポート返却前の達成チェックリスト
 ```

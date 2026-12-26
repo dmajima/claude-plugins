@@ -22,9 +22,9 @@
 
 ## 1. 参加エージェント一覧
 
-プラグインルートの `agents/` に配置した共有エージェント定義を `subagent_type` で指定して呼び出す。
+プラグインルートの `agents/` に配置した共有エージェント定義を、役割名（ファイル名）で指定して委譲する。起動の仕方はホストで違う（[ホスト別の補足](host.md)）。
 
-| ID | subagent_type | 役割 | モード | 動的検証 |
+| ID | 役割名 | 役割 | モード | 動的検証 |
 |----|--------------|------|------|------|
 | impl | `implementation-engineer` | コード品質（正確性・Quality/Style・Simplification） | 簡易・標準 | — |
 | test | `test-engineer` | ユニットテストコード品質（網羅性・エッジケース・モック過剰） | 簡易・標準 | — |
@@ -92,16 +92,16 @@
 
 ```
 # 標準モード（典型例）
-Agent({ subagent_type: "implementation-engineer", description: "実装レビュー", prompt: "..." })
-Agent({ subagent_type: "test-engineer",            description: "テストレビュー", prompt: "..." })
-Agent({ subagent_type: "security-engineer",        description: "セキュリティレビュー", prompt: "..." })
-Agent({ subagent_type: "linter-static-analysis",   description: "Linter/静的解析", prompt: "..." })
-Agent({ subagent_type: "test-runner",              description: "ユニットテスト実行", prompt: "..." })
-Agent({ subagent_type: "performance-reviewer",     description: "性能レビュー", prompt: "..." })
-Agent({ subagent_type: "dependency-safety",        description: "依存・デプロイ安全性", prompt: "..." })
-Agent({ subagent_type: "architect",                description: "アーキテクチャレビュー", prompt: "..." })
-Agent({ subagent_type: "dba",                      description: "DB レビュー", prompt: "..." })
-Agent({ subagent_type: "web-designer",             description: "Web デザインレビュー", prompt: "..." })
+delegate(role: "implementation-engineer", description: "実装レビュー", prompt: "...")
+delegate(role: "test-engineer",            description: "テストレビュー", prompt: "...")
+delegate(role: "security-engineer",        description: "セキュリティレビュー", prompt: "...")
+delegate(role: "linter-static-analysis",   description: "Linter/静的解析", prompt: "...")
+delegate(role: "test-runner",              description: "ユニットテスト実行", prompt: "...")
+delegate(role: "performance-reviewer",     description: "性能レビュー", prompt: "...")
+delegate(role: "dependency-safety",        description: "依存・デプロイ安全性", prompt: "...")
+delegate(role: "architect",                description: "アーキテクチャレビュー", prompt: "...")
+delegate(role: "dba",                      description: "DB レビュー", prompt: "...")
+delegate(role: "web-designer",             description: "Web デザインレビュー", prompt: "...")
 ```
 
 ### 3.2 簡易モード
@@ -116,7 +116,7 @@ Agent({ subagent_type: "web-designer",             description: "Web デザイ�
 
 ## 4. プロンプト組み立てルール
 
-各エージェント定義（`agents/{name}.md`）の **ロール定義 / 評価観点 / 出力フォーマット** 各節を役割・観点・出力様式の正とし、以下の共通変数・共通ブロック（4.1〜4.4）を組み立てて `prompt` パラメータを構成する（各定義末尾の「プロンプトテンプレート」節はスタブ化済み。組み立て規則は本セクションを正とする）。
+各エージェント定義（`agents/{name}.md`）の **ロール定義 / 評価観点 / 出力フォーマット** 各節を役割・観点・出力様式の正とし、以下の共通変数・共通ブロック（4.1〜4.4）を組み立てて委譲の文（`prompt`）を構成する（各定義末尾の「プロンプトテンプレート」節はスタブ化済み。組み立て規則は本セクションを正とする）。
 
 全役割に同じ作業 ID、親の記録担当、対象、許可範囲と返却先を明示する。本人が進捗を更新せず、状態・結果・根拠・未確認の範囲と理由を返す。
 
@@ -185,7 +185,7 @@ Agent({ subagent_type: "web-designer",             description: "Web デザイ�
 - 指摘・改善提案・所見の本文に **「別 PR で対応してください」「別チケット化してください」「Issue を作成してください」** のような表現を入れてはならない。
 - 本 PR の仕様・当初スコープから外れると判断した場合は、**「スコープ外」フラグ付き** で返却する（オーケストレーターが統合サマリの「スコープ外指摘」セクションにまとめる）。
 - **PR 外のリソースへの書き込み禁止**: レビュー指摘の実行過程で Work Item / Issue / Boards カード / 別 PR / 別ブランチ / Wiki / 通知システム等への書き込み操作を行ってはならない（実行報告も含めない）。
-- 観点別スキル・エージェントの `allowed-tools` に Work Item / Issue 作成系コマンド（`gh issue create` / `az boards work-item create` 等）を追加してはならない。
+- 観点別スキル・エージェントに許可する道具に Work Item / Issue 作成系コマンド（`gh issue create` / `az boards work-item create` 等）を追加してはならない。
 - 詳細は `${PACKAGE_DIR}/references/scope-out-policy.md` セクション 1.5 を参照。
 
 ## 指摘ごとの必須項目

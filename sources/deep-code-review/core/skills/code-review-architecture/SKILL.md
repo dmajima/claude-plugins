@@ -1,11 +1,12 @@
 ---
 name: code-review-architecture
 description: deep-code-review の観点別スキル。コード変更をアーキテクチャ観点（システム構造・技術選定・データ層）でレビュー。「アーキテクチャ観点でレビューして」「設計影響を確認して」「DB スキーマ変更/マイグレーションをレビューして」や code-review の委譲で起動する。Use when reviewing architecture or DB-layer changes. SKIP when reviewing implementation (code-review-implementation) or other non-design issues.
+compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.31 以上が要る。
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。
 
-> **.NET の一次情報照合**　[共通の照合手順](../../references/frameworks/dotnet.md) に従い、利用可能な Microsoft Learn 接続または許可された公式資料を使用する。
+> **.NET の一次情報照合**　[共通の照合手順](../../references/frameworks/dotnet.md) と [外部取得の条件](../../references/safe-external-fetch.md) に従い、利用可能な Microsoft Learn 接続または許可された公式資料を使用する。
 
 # code-review-architecture スキル
 
@@ -67,8 +68,8 @@ description: deep-code-review の観点別スキル。コード変更をアー�
 2. SQL、スキーマ、マイグレーションの差分内容で `dba` の要否を判定する。`.csproj` の存在や DI 登録だけでは DB 変更に該当しない。受領した DB 種別・プロファイル・規模を担当に引き継ぎ、不足する情報だけを未確認とする。
 3. 該当エージェントを **独立して起動（可能なら並列）**:
    ```
-   Agent({ subagent_type: "architect", ... })
-   Agent({ subagent_type: "dba",       ... })   # DB 変更あり時のみ
+   delegate(role: "architect", ...)
+   delegate(role: "dba",       ...)   # DB 変更あり時のみ
    ```
 4. 担当ごとの結果を **観点別中間レポート** にまとめ、適用プロファイルと判断根拠を記す。単独実行では `progress.md` に対象、完了した評価と未確認範囲を記録し、委譲時は呼び出し元へ返す。
 

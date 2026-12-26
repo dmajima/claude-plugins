@@ -1,9 +1,10 @@
 ---
 name: code-review
 description: Anthropic 公式 code-review とは別の deep-code-review プラグインのオーケストレーター。ブランチ差分・ファイル変更を観点別スキル（実装/テスト/セキュリティ/アーキテクチャ/フロントエンド）へ委譲し統合・判定する。「コードレビューして」「差分/ブランチをレビュー」「マージ可否を判断して」「総合レビュー」で起動する。Use when reviewing local code changes for a merge verdict. SKIP when reviewing a GitHub/Azure DevOps PR (use pr-review).
+compatibility: Node.js 24 以上、Git 2.31 以上、Bash 4 以上が要る。
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。
 
 > **権限ポリシー**
 > - 書き込みは記録担当による進捗更新、同じタスクの state.yaml、サマリー候補の review-summary.md、inputs の管理に限定する。レビュー対象のソースや PR に直接書き込まない。
@@ -61,7 +62,7 @@ description: Anthropic 公式 code-review とは別の deep-code-review プラ�
 
 ## 実行モード判定
 
-Claude Code と Codex は `mode=standard` / `mode=quick`、同等の明示依頼、または委譲元で確定したモードを再質問せず採用する。Claude Code の `/deep-code-review:code-review-standard` と `/deep-code-review:code-review-quick` はそれぞれ標準と簡易に対応する。未指定で対話できる場合に限り開始前に確認する。
+`mode=standard` / `mode=quick`、同等の明示依頼、または委譲元で確定したモードを再質問せず採用する。標準・簡易の入口から始めた場合も同じで、[入口の共通動作](../../references/command-common-behavior.md) に従う。未指定で対話できる場合に限り開始前に確認する。
 
 | モード | 動員観点別スキル | 用途 |
 |--------|----------------|------|
@@ -127,7 +128,7 @@ REPO_ROOT/.agent/.local/work/<ID>/workspace/deep-code-review/{branch_name}/{yyyy
 | finding-thread-map.json（pr-review 用） | `.agent/.local/work/<ID>/` | タスク単位 |
 | progress.md | `.agent/.local/work/<ID>/` | タスク単位 |
 
-> 詳細レビューの状態と成果物への相対リンクは親の記録担当が `progress.md` に記録する。委譲を受けた場合は、その担当に結果を返す。再開時は同じ ID を使い、タスク直下の簡易報告書を上書きしない。
+> 詳細レビューの状態と成果物への相対リンクは親の記録担当が `progress.md` に記録する。1 回の更新で示せる成果物は 1 つなので、`state.yaml` と `review-summary.md` は続けて記録する。委譲を受けた場合は、その担当に結果を返す。再開時は同じ ID を使い、タスク直下の簡易報告書を上書きしない。
 
 ## チームレビュー / 観点別スキル委譲
 
@@ -142,7 +143,8 @@ Step 3.5 の チームレビューの採用判定（5パターン選定・フォ
 | `${SKILL_DIR}/references/flow/mode-selection.md` | 標準/簡易モード選択 |
 | `${SKILL_DIR}/references/flow/scope-detection.md` | スコープ確定・比較ブランチ自動判定 |
 | `${SKILL_DIR}/references/flow/team-selection.md` | チームレビュー 5パターン選定・フォールバック |
-| `${SKILL_DIR}/references/state/state-management.md` | state.yaml の管理・読み書き手順 |
+| [team-selection-flow.md](references/flow/team-selection-flow.md) | チームレビューの運用と、選定した役割の個別委譲 |
+| [state-management.md](references/state/state-management.md) | state.yaml の管理・読み書き手順 |
 | `${SKILL_DIR}/references/state/inputs-management.md` | 仕様書・設計書（inputs フォルダ）の管理 |
 | `${SKILL_DIR}/references/state/code-trustworthiness.md` | コード信頼性原則（U14） |
 | `${SKILL_DIR}/references/output/output-format.md` | 出力フォーマット・Verdict 判定 |
@@ -160,7 +162,7 @@ Step 3.5 の チームレビューの採用判定（5パターン選定・フォ
 ## 重要な制約
 
 - 基本原則（上記セクション参照）を厳守すること。特に「提出コードの信頼性原則」「プロジェクト規約の最優先遵守」「別 PR 推奨の禁止」「PR 外への影響禁止」
-- Write はレビュー結果出力（state.yaml / review-summary.md / inputs）および PR コメント一時ファイル作成にのみ使用し、レビュー対象のソースコードへの Write は行わない
+- 書き込みは、レビュー結果出力（state.yaml / review-summary.md / inputs）、進捗の記録、および PR コメント一時ファイル作成にのみ行い、レビュー対象のソースコードには書き込まない
 
 ## 責務外
 

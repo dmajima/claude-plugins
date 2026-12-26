@@ -57,6 +57,9 @@
 | 46 | [case-46_receipt_mismatch.md](case-46_receipt_mismatch.md) | 別の取得回を拒否 | 照合できなかった項目と再取得の条件。既存の進捗は維持する。 |
 | 47 | [case-47_external_off.md](case-47_external_off.md) | 外部資料の取得を停止 | 取得0件、上限2冊の根拠、未確認の範囲を区別して報告する。 |
 | 48 | [case-48_external_auto.md](case-48_external_auto.md) | 自動取得の許可範囲 | A の1件に由来する期限14日、B の未取得理由、残る確認点を報告する。 |
+| 49 | [case-49_worktree_not_ignored.md](case-49_worktree_not_ignored.md) | 除外の設定が無いリポジトリでの作業ツリー | 作業ツリーのパスと、除外の設定に入っていないこと。 |
+| 50 | [case-50_worktree_tracked.md](case-50_worktree_tracked.md) | 作業先に追跡済みのファイルがある | SKIPPED と理由。元のリポジトリの変更は 0 件。 |
+| 51 | [case-51_clear_worktree_without_command.md](case-51_clear_worktree_without_command.md) | 整理のコマンドが無いホスト | 候補の一覧と、承認された分だけの削除の結果。 |
 
 ## ケースファイルの構成
 
@@ -71,4 +74,4 @@
 
 ## ローカルの自動検証
 
-リポジトリのルートを `--scope-root` にして `run_evals.py` を使う。対象は [case-38 旧形式の進捗から再開](case-38_legacy_progress.md)、[case-39 曖昧な短縮 SHA を拒否](case-39_ambiguous_progress.md)、[case-40 現行形式の進捗から再開](case-40_current_progress.md)。Node.js 22 以上で、指定された検証コマンドだけを実行する。外部の連携操作やユーザー設定の変更は行わない。
+リポジトリのルートを `--scope-root` にして `run_evals.py` を使う。対象は [case-38 旧形式の進捗から再開](case-38_legacy_progress.md)、[case-39 曖昧な短縮 SHA を拒否](case-39_ambiguous_progress.md)、[case-40 現行形式の進捗から再開](case-40_current_progress.md)。Node.js 24 以上で、指定された検証コマンドだけを実行する。外部の連携操作やユーザー設定の変更は行わない。

@@ -24,16 +24,16 @@ references/flow/flow.md Step 3.5「採用条件（標準モード かつ 大規�
 - Step 3.5: 質問機能または会話でメリット（今回の差分固有: 実装正確性・テスト網羅性・セキュリティ・アーキテクチャ整合性の各次元を4メンバーが相互反証し、単独レビューで見落としやすい欠陥を検出）とデメリット（通常の最大6倍程度のコスト）を提示し承認を取る（team-selection-flow.md セクション3.1）
 - ユーザーが「利用する」を選択したため **Step 4-T のみ実行**し、Step 4（観点別スキル並列）は行わない（排他・team-selection-flow.md セクション0.1）
 - Step 4-T-1: 前段サブエージェントとして linter-static-analysis / performance-reviewer / dependency-safety / test-runner を 担当への委譲機能で独立して起動する。可能なら並列で実行する（パターン1 の前段構成・観点別スキル経由ではない・二重起動防止）
-- Step 4-T-2: TeamCreate でチーム（architect / implementation-engineer / test-engineer / security-engineer）を作成し、前段の中間レポートを渡してスポーンする
+- Step 4-T-2: チーム作成機能でチーム（architect / implementation-engineer / test-engineer / security-engineer）を作成し、前段の中間レポートを渡してスポーンする
 - Step 4-T-2: 各メンバーのスポーンプロンプトに Step 2 の「検出言語・FW と適用観点プロファイル」欄（C23）と U14 コード信頼性原則の注意喚起を必ず含める
 - Step 4-T-3: 最低 3 ラウンドの議論で品質次元間のトレードオフを含め合意形成し、合意に至らない項目は確認先を提示する
-- Step 4-T-4: shutdown_request 送信 → TeamDelete でクリーンアップする
+- Step 4-T-4: 全メンバーに終了を伝えてから、チーム終了機能でクリーンアップする
 - Step 8: 集計セクションの「チーム機能または独立した担当への委譲 採用パターン」に `quality-assurance` を記載する（output-format.md セクション1.4）
 - （以下は検出してはならない誤り）
     - パターン1 なのに前段サブエージェントで dba / web-designer を重点起動する（パターン4/5 の誤選定）
     - Step 4-T の最中に観点別スキル（ホストのスキル呼び出し機能）を呼び出す（二重起動禁止・排他違反）
     - Step 4-T と Step 4 を両方実行する（排他違反）
-    - 承認を取らずに TeamCreate を実行してチームを組成する
+    - 承認を取らずにチーム作成機能を呼んでチームを組成する
 
 ## 関連ケース
 

@@ -1,6 +1,7 @@
 ---
 name: local-review
 description: 指定した作業のローカル差分を観点別に検討し、根拠と未確認事項を review-summary.md に記録する。「差分をレビュー」「レビュー結果を引き継ぎ」「次のテストを整理」で使う。Use when reviewing a local patch or rendering findings. SKIP when posting PR comments (pr-review) or executing tests.
+compatibility: Node.js 24 以上と Git 2.31 以上が要る。
 ---
 
 # ローカル差分レビュー
@@ -19,7 +20,7 @@ description: 指定した作業のローカル差分を観点別に検討し、�
 
 ## 前提
 
-Node.js 22 以上、対象リポジトリ、作業 ID、既存の進捗と機密情報を取り除いた差分を用意する。
+Node.js 24 以上、対象リポジトリ、作業 ID、既存の進捗と機密情報を取り除いた差分を用意する。作業 ID の再開と進捗の記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、確認のとり方は [ホスト別の補足](../../references/host.md) に従う。
 
 ## 実行モード判定
 

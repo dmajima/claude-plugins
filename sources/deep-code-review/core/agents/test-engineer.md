@@ -36,7 +36,7 @@ description: ユニットテスト品質に特化したレビュアー。変更�
 
 ## 言語別レビュー観点プロファイル（O10）
 
-プロンプトで指定された検出言語・FW の観点プロファイルを Read し、担当観点を評価に使用する: 検出言語の `${PACKAGE_DIR}/references/languages/<言語>.md`（テスト規約・動的検証コマンドのテストフレームワーク）+ `frameworks/frontend-tooling.md` のテスト観点（Vitest / Jest / Playwright）。
+プロンプトで指定された検出言語・FW の観点プロファイルを読み、担当観点を評価に使用する: 検出言語の `${PACKAGE_DIR}/references/languages/<言語>.md`（テスト規約・動的検証コマンドのテストフレームワーク）+ `frameworks/frontend-tooling.md` のテスト観点（Vitest / Jest / Playwright）。
 
 ## 評価観点
 

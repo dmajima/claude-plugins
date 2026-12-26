@@ -2,7 +2,7 @@
 
 ## 1. 適用範囲
 
-GitHub / Azure DevOps / TFS の PR 操作では、両ホストとも該当する connector に取得・変更・応答確認を委ねる。HTTP のステータスまたは同等の構造化結果で判断し、レビュー側で CLI を直接実行しない。
+GitHub / Azure DevOps / TFS の PR 操作では、どのホストでも該当する connector に取得・変更・応答確認を委ねる。HTTP のステータスまたは同等の構造化結果で判断し、レビュー側で CLI を直接実行しない。
 
 ## 2. API 呼び出し失敗時の方針
 

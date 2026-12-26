@@ -1,9 +1,10 @@
 ---
 name: code-review-frontend
 description: deep-code-review の観点別スキル。コード変更をフロントエンド観点（HTML/CSS/JS/テンプレート・アクセシビリティ・レスポンシブ）でレビュー。「フロントエンドをレビュー」「HTML/CSS/React/Vue/JS の変更を見て」「アクセシビリティを確認」や UI 変更時に起動する。Use when reviewing frontend or UI changes. SKIP when reviewing backend implementation (code-review-implementation) or non-UI issues.
+compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.31 以上が要る。
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。
 
 # code-review-frontend スキル
 
@@ -57,7 +58,7 @@ description: deep-code-review の観点別スキル。コード変更をフロ�
 1.5. `language-profiles` の適用観点プロファイルを確認し（未受領時は `${PACKAGE_DIR}/references/language-detection.md` で自己検出）、各エージェントのプロンプトに言語プロファイル参照指示（`${PACKAGE_DIR}/references/common-references.md` セクション 4.5 のテンプレート）を含める。**言語プロファイルは hub（`<言語>.md`）＋観点別 details（`-impl` / `-core` / `-security`）の 2 層構成**であり、各エージェントは hub と **自担当節に対応する details のみ** を読み取る（web-designer は `html.md` hub + `html-core.md` + `html-security.md` + `css.md`（未分割・全体））（O10）
 2. エージェントを起動:
    ```
-   Agent({ subagent_type: "web-designer", ... })
+   delegate(role: "web-designer", ...)
    ```
 3. 結果を **観点別中間レポート** にまとめて返却
 

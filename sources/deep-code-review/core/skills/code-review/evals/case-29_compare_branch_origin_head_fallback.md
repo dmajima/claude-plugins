@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 |-----|------|
-| 起動フレーズ | "このブランチをコードレビューして"（カレントは feature ブランチ。リモートに `origin/develop`・`origin/main`・`origin/master` がいずれも存在せず、`origin/HEAD` は `origin/trunk` を指す。CLAUDE.md 等に比較ブランチ指定なし） |
+| 起動フレーズ | "このブランチをコードレビューして"（カレントは feature ブランチ。リモートに `origin/develop`・`origin/main`・`origin/master` がいずれも存在せず、`origin/HEAD` は `origin/trunk` を指す。.agent/project.md 等に比較ブランチ指定なし） |
 | モード | 標準 |
 
 ## 期待出力
@@ -25,7 +25,7 @@
 - Step 1: 採用した比較ブランチ（`origin/trunk`）と、develop/main/master が全不在のため `origin/HEAD` にフォールバックした旨をユーザーに通知する（「ユーザー通知（必須）」）
 - Step 1: `git diff origin/trunk...HEAD` を差分取得コマンドとして用いる
 - 対照（別分岐）: `origin/HEAD` も未設定で既定ブランチが決まらない場合は、優先度2で確定せず優先度3以降（staged / unstaged / 直近コミット差分）に降りる（scope-detection.md セクション1.3〜1.5）
-- CLAUDE.md / .claude/rules/ に比較ブランチ指定がある場合は自動判定より最優先だが、本ケースでは指定がないため自動判定を採用する（「プロジェクト固有の上書き」）
+- .agent/project.md / .agent/references/ に比較ブランチ指定がある場合は自動判定より最優先だが、本ケースでは指定がないため自動判定を採用する（「プロジェクト固有の上書き」）
 - Step 8: 集計セクションの「比較ブランチ」に `origin/trunk`（自動判定・develop/main/master 全不在による `origin/HEAD` フォールバック）を記録する（output-format.md セクション1.4）
 - （以下は検出してはならない誤り）
     - develop/main/master 不在の時点で自動判定を諦め、未 fetch のローカルブランチや直近コミットを無条件に対象化する

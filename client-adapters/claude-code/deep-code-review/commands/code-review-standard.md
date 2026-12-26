@@ -8,8 +8,6 @@ allowed-tools:
   - Skill
 ---
 
-`PACKAGE_DIR` はこのファイルの `commands/` の2階層上にあたる配布ディレクトリ。確認した絶対パスを使う。
-
 `code-review` スキルを **標準モード固定**（`mode=standard`）で起動する。
 
 ## レビュアー構成（本コマンド固有）
@@ -21,7 +19,7 @@ allowed-tools:
 
 ## 動作・実行手順
 
-**`${PACKAGE_DIR}/references/command-common-behavior.md` に従う。** `<MODE>` = `standard`。
+**`${CLAUDE_PLUGIN_ROOT}/references/command-common-behavior.md` に従う。** `<MODE>` = `standard`。
 
 ## 使い方
 

@@ -1,18 +1,19 @@
 ---
 name: code-review-spec-inference
 description: "pr-review または code-review から「PR のあるべき姿を推論して」「期待挙動を抽出して」「仕様書代替で推論して」と委譲された場合のみ、受領した説明・コメント・仕様書から判定根拠を JSON で返す。Use when delegated to infer expected behavior. SKIP when reviewing a PR (pr-review) or posting only (connector:github or connector:azure)."
+compatibility: Node.js 24 以上が要る。公開資料を取得するときは、Bash 4 以上と curl 7.57 以上も要る。
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。
 
 > **権限ポリシー**
-> - 既定では `Write` / `Edit` を許可しない（推論結果の出力のみで、ファイル変更は行わない）。
+> - ファイルへの書き込みと編集を許可しない（推論結果の出力のみで、ファイル変更は行わない）。
 > - 外部 fetch は `${PACKAGE_DIR}/references/safe-external-fetch.md` のホワイトリスト方式に厳密準拠。
 > - 公開資料の取得には、確認した絶対パスの `${PACKAGE_DIR}/scripts/fetch/safe_fetch.sh` だけを使う。ホスト側の実行許可と取得対象・許可ドメインを照合する。認証が必要な資料は対応する connector の読み取りへ委譲し、秘密値を受け取らない。
 >   1. **fetch-external=ask（既定）**: 外部 fetch 前に候補一覧をユーザーに提示し承認を得る（無承認 fetch を既定で禁止）
 >   2. **ガードスクリプトによるツール層強制**: ドメインホワイトリスト・内部 IP/IMDS 拒否・IP ピン留め（DNS rebinding 対策）・サイズ/タイムアウト/リダイレクト上限を `safe_fetch.sh` が強制（safe-external-fetch.md セクション 1.2 / 2 / 3）
 >   3. **取得結果のサニタイズ**（comment-sanitization.md）
->   4. ガードスクリプトを利用できない場合は取得を見送り、理由と未確認の範囲を返す。`WebFetch` や直接の `curl` に切り替えない。
+>   4. ガードスクリプトを利用できない場合は取得を見送り、理由と未確認の範囲を返す。ホストの取得機能や直接の `curl` に切り替えない。
 
 # code-review-spec-inference スキル
 

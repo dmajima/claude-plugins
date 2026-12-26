@@ -37,7 +37,7 @@ description: データモデル設計・クエリ最適化・マイグレーシ�
 
 ## 言語別レビュー観点プロファイル（O10）
 
-プロンプトで指定された検出言語・FW の観点プロファイルを Read し、担当観点を評価に使用する: `${PACKAGE_DIR}/references/languages/sql.md`（方言 MySQL / SQL Server / PostgreSQL 対応）+ `frameworks/orm.md`（Prisma / EF Core / SQLAlchemy / Eloquent）。
+プロンプトで指定された検出言語・FW の観点プロファイルを読み、担当観点を評価に使用する: `${PACKAGE_DIR}/references/languages/sql.md`（方言 MySQL / SQL Server / PostgreSQL 対応）+ `frameworks/orm.md`（Prisma / EF Core / SQLAlchemy / Eloquent）。
 
 ## 評価観点
 

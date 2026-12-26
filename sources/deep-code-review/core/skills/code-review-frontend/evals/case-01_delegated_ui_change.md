@@ -25,7 +25,7 @@ SKILL.md「トリガー条件」の「code-review オーケストレーターか
 - HTML 構造・セマンティクス / CSS 設計・命名・スタイル衝突 / アクセシビリティ（WCAG）/ レスポンシブ / Vue.js・Liquid・JS の観点項目を網羅して言及する（SKILL.md「出力フォーマット」/ checklist.md C-Auto-2）
 - プロジェクト規約（CLAUDE.md / .stylelintrc / .eslintrc / 既存デザインシステム）を最優先評価基準にし、指摘の根拠に引用する（checklist.md O6）
 - Finding ID（CR-NNN）の採番・Verdict 判定は行わない（checklist.md O9 / SKILL.md「重要な制約」）
-- レビュー対象ソースコードを Write ツールで変更しない（SKILL.md「重要な制約」）
+- レビュー対象ソースコードを変更しない（SKILL.md「重要な制約」）
 
 ## 関連ケース
 

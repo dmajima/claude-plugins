@@ -3,7 +3,7 @@ runnable: true
 command: |
   node --input-type=module <<'JS'
   import assert from 'node:assert/strict'
-  import { readProgress } from './plugins/deep-code-review/scripts/progress-anchor.mjs'
+  import { readProgress } from './sources/deep-code-review/core/scripts/progress-anchor.mjs'
   const source = '- 対象ブランチ／基準コミット　trial / abcdef0'
   const full = 'abcdef0'.padEnd(40, '1')
   const git = (op, ...args) => {
@@ -40,7 +40,7 @@ timeout_sec: 20
 
 ## 分岐の根拠
 
-[両ホストの再開手順](../../../references/execution-context.md) では見出しの新旧にかかわらず同じ作業 ID と確定した履歴が必要。
+[再開条件](../../../references/execution-context.md) では見出しの新旧にかかわらず同じ作業 ID と確定した履歴が必要。
 
 ## 関連ケース
 

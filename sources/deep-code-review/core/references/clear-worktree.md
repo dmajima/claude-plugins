@@ -2,7 +2,9 @@
 
 `PACKAGE_DIR` は本書のある references の親。利用者の指定と同じタスクだけを対象とする。
 
-対象のタスク ID を明示し、元の作業先にある `progress.md` の対象ブランチ／基準コミットを照合する。旧領域と他タスクを探索・操作しない。
+対象のタスク ID を明示し、元の作業先にある `progress.md` の対象ブランチ／基準コミットを照合する。旧領域と他タスクを探索・操作しない。Node.js 24 以上、Git 2.31 以上、Bash 4 以上を使う。
+
+`.agent/.local/` に Git が追跡しているファイルか、経路にリンクがあれば止まる。Git の除外の設定に入っていないだけなら止まらず、`ignored` が `false` になる。一覧の取得では尋ねない。整理では、利用者の答えの記録が進捗に無いときだけ、[作業 ID と進捗の手順](../scripts/_shared/work/guide.md) の 3 節のとおり確かめてから続ける。
 
 ## 実行手順
 
@@ -14,7 +16,7 @@
 REVIEW_TASK_ID="<ID>" node "${PACKAGE_DIR}/scripts/worktree/review-tree.mjs" preview "${REPO_ROOT}"
 ```
 
-終了値が 0 で有効な JSON を受け取れた場合だけ続ける。失敗時は一覧なしと扱わず停止する。`sha256` は一覧の照合値。`rows` は改行で各行を分けたタブ区切り `branch_name\ttimestamp\tpath\thead`（古い順）。0 行なら「PR レビュー用の worktree はありません」と報告して終了。
+終了値が 0 で有効な JSON を受け取れた場合だけ続ける。失敗時は一覧なしと扱わず停止する。理由コードで止まったときは、同じ手順の 5 節で引く。`sha256` は一覧の照合値。`rows` は改行で各行を分けたタブ区切り `branch_name\ttimestamp\tpath\thead`（古い順）。0 行なら「PR レビュー用の worktree はありません」と報告して終了。
 
 ### 2. 削除対象の確認
 

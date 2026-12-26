@@ -16,8 +16,8 @@
 | 対象 | 適用 |
 |------|------|
 | プラグイン配下の全スキル | **必須**（code-review / pr-review / code-review-implementation / -testing / -security / -architecture / -frontend / code-review-spec-inference / env-setup） |
-| プラグイン配下のカスタムコマンド | **必須**（code-review-standard / code-review-quick） |
-| プラグイン配下のフック・スクリプト | **必須** |
+| 標準・簡易の入口（コマンドを持つ配布先ではコマンド） | **必須**（code-review-standard / code-review-quick） |
+| プラグイン配下のスクリプト | **必須** |
 
 ---
 
@@ -35,9 +35,9 @@ ID 列のリンクから該当サブファイルへ遷移する（外部参照 `
 |----|----------------|
 | [U1](universal-rules-environment.md) | スキル構成規約への準拠（SKILL.md 最小構成 + references/ 分離・scripts/ は業務単位分類・テンプレは references/template/） |
 | [U2](universal-rules-environment.md) | ファイル文字コード・改行コードの維持（編集時に元のエンコーディング・改行・BOM を保持） |
-| [U3](universal-rules-environment.md) | ローカルデータ領域の規約遵守（`.agent/.local/work/<ID>/` 配下・Git 除外） |
+| [U3](universal-rules-environment.md) | ローカルデータ領域の規約遵守（`.agent/.local/work/<ID>/` 配下・未追跡。未除外なら確かめて続ける） |
 | [U4](universal-rules-environment.md) | セッション作業領域の規約遵守（中間物・venv は workspace/・成果物はセッション直下・inputs/ は読取専用） |
-| [U5](universal-rules-environment.md) | 進捗管理ルール（タスクごとに progress.md を作成・状態更新） |
+| [U5](universal-rules-environment.md) | 進捗管理ルール（タスクごとに progress.md を共有の手順で作成・状態更新） |
 | [U6](universal-rules-environment.md) | ポータブルパス記法の遵守（自己参照 `${SKILL_DIR}` / プラグイン `${PACKAGE_DIR}`・ハードコード禁止） |
 
 ### プロセス系（U7〜U11）

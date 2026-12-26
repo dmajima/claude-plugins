@@ -20,7 +20,7 @@
 
 ### 退避手順（Step 7.4 開始時に必ず実行）
 
-両ホストで同じタスクを開き、`progress.md` に保存済みのレビュー回を確認する。既存の回の再開では実行しない。新しい回の開始時のみ、対象 PR 番号と完全な head SHA を確認して [マッピング初期化](../scripts/state/start-review.mjs) を一度実行する。
+どのホストで続けるときも同じタスクを開き、`progress.md` に保存済みのレビュー回を確認する。既存の回の再開では実行しない。新しい回の開始時のみ、対象 PR 番号と完全な head SHA を確認して [マッピング初期化](../scripts/state/start-review.mjs) を一度実行する。
 
 ```bash
 node "$SKILL_DIR/scripts/state/start-review.mjs" "$SESSION_DIR" "$PR_ID" "$HEAD_SHA"

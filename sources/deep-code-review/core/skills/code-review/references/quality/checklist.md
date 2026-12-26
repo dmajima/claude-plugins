@@ -59,7 +59,7 @@ Step 8 出力前に以下を検証（ルール ID 判定は A/B 節が担う。�
 - **C-Auto-3**: ヘッダブロック必須項目（レビュー結果 / 対応必須 / 改善提案 / スコープ外 / 実施日時 / 対象 head SHA / レビュー対象 / レビューモード）の存在
 - **C-Auto-4**: Finding ID（`CR-NNN`）の重複なし・連続通番・詳細補足 `<h4>` 件数 ≤ 一意 ID 件数
 
-bash 実装案は `${PACKAGE_DIR}/skills/pr-review/references/completion-checklist-autocheck-samples.md`（E-1〜E-2.5 と同一方式・自動化検討時のみ Read）を参照。
+bash 実装案は `${PACKAGE_DIR}/skills/pr-review/references/completion-checklist-autocheck-samples.md`（E-1〜E-2.5 と同一方式・自動化検討時のみ読む）を参照。
 
 ---
 

@@ -54,7 +54,7 @@
 |----|------|---------|----------|
 | **O1** | 内部エージェントの並列起動 | 全担当を独立して起動する。並列実行できない場合は順次実行する | impl / testing / security / architecture / frontend |
 | **O2** | 中間レポートのフォーマット遵守 | 各 SKILL.md の「出力フォーマット」セクションに従って中間レポートを返す | impl / testing / security / architecture / frontend |
-| **O3** | 動的検証の権限ガード | `linter-static-analysis` / `test-runner` / `dependency-safety` は対応する Bash 権限がある場合のみ実コマンド実行・なければ SKIPPED | impl / testing / security |
+| **O3** | 動的検証の権限ガード | `linter-static-analysis` / `test-runner` / `dependency-safety` は対応するコマンドの実行が許可されている場合のみ実コマンド実行・なければ SKIPPED | impl / testing / security |
 | **O4** | スコープ外観点の他スキル誘導 | 自スキルのスコープ外（例: テストレビューでセキュリティ）は対応スキルへ誘導 | impl / testing / security / architecture / frontend |
 | **O5** | 指摘ごとのスコープ判定 | 指摘・改善提案には「スコープ内 / スコープ外」フラグを付与して返却 | impl / testing / security / architecture / frontend |
 | **O6** | プロジェクト規約の最優先評価 | `.agent/project.md` / `.agent/references/` / 既存スタイルガイドを最優先評価基準とし、根拠に引用 | impl / testing / security / architecture / frontend |

@@ -23,7 +23,7 @@ ID 体系・SSOT は `${PACKAGE_DIR}/references/skill-rules-matrix.md` を参照
 [ ] (O1)  3 エージェント（impl / linter / perf）を独立して起動し、可能な場合は並列実行している
           Linter のみの依頼では実装・性能担当が同じ診断を独立に照合し、追加実行や依頼外の所見を含めていない
 [ ] (O2)  SKILL.md「出力フォーマット」セクションに従って中間レポートを返している
-[ ] (O3)  linter-static-analysis は対応 Bash 権限（dotnet/npm/eslint/prettier/tsc/pwsh/ruff 等）がある場合のみ実行・なければ SKIPPED 記録
+[ ] (O3)  linter-static-analysis は対象コマンド（dotnet/npm/eslint/prettier/tsc/pwsh/ruff 等）の実行が許可されている場合のみ実行・なければ SKIPPED 記録
 [ ] (O4)  自スキルのスコープ外（例: テスト → testing、セキュリティ → security）は対応スキルへ誘導している
 [ ] (O5)  各指摘・改善提案にスコープ内/外フラグを付与している
 [ ] (O6)  プロジェクト規約（.agent/project.md / .agent/references/ / .editorconfig 等）を最優先評価基準にし根拠に引用している

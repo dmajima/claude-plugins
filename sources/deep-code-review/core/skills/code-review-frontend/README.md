@@ -4,13 +4,11 @@
 レスポンシブ）からレビューする観点別スキル。内部で web-designer エージェントを起動し、
 結果を観点別中間レポートとして返却する。
 
-Claude Code では `/deep-code-review:code-review-frontend`、Codex では `$deep-code-review:code-review-frontend` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
-[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+導入の手順と、名前で呼び出すときの書き方は、[プラグインの README](../../README.md) の導入手順にあります。
 
 ## 評価観点
 
@@ -49,13 +47,10 @@ UI / 画面 / フォームの変更時に特に有効。
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-code-review/core/skills/code-review-frontend/
+skills/code-review-frontend/
 ├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-├── evals/                                # 動作例と期待結果
 └── references/
     └── checklist.md                      # 中間レポート返却前の達成チェックリスト
 ```

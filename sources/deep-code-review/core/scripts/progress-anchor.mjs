@@ -1,4 +1,4 @@
-// Both plugins ship this reader so either can resume a task without the other.
+// PR 用の作業ツリーを操作する前に、進捗のブランチ・基準コミット・成果物を確かめる。採番と更新は、共有の work.mjs が行う。
 import { lstatSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 

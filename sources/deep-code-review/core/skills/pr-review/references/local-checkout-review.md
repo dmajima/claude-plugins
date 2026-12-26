@@ -1,6 +1,6 @@
 # PR レビュー時の worktree 利用手順（必須）
 
-両ホストで、明示的に許可された PR のチェックアウトに使う。`local-review` のみの場合は対象外。親タスクの作業先に `progress.md` を残し、分離ツリー内に新たな進捗や認証設定を作らない。
+明示的に許可された PR のチェックアウトに使う。`local-review` のみの場合は対象外。親タスクの作業先に `progress.md` を残し、分離ツリー内に新たな進捗や認証設定を作らない。
 
 本人が作成・更新を明示許可し、1.1 の例外に当たらない場合は、
 `git worktree` で PR ブランチを分離ディレクトリにチェックアウトし、メインリポジトリの作業状態を一切変更せずにレビューを行う。
@@ -56,7 +56,9 @@
 
 ### (a) worktree 作成・更新
 
-Node.js 22 以上と Git を使用する。`setup.sh` は明示したタスクの進捗、Git 除外、ブランチと基準コミット、信頼できる登録済み remote と PR の head SHA を検証する。失敗時に他のパスを作成・削除しない。
+Node.js 24 以上、Git 2.31 以上、Bash 4 以上を使用する。`setup.sh` は明示したタスクの進捗、ブランチと基準コミット、信頼できる登録済み remote と PR の head SHA を検証する。`.agent/.local/` に Git が追跡しているファイルか、経路にリンクがあれば止まる。失敗時に他のパスを作成・削除しない。
+
+Git の除外の設定に入っていないだけなら止まらず、標準エラー出力の `ignored: false` で知らせる。利用者の答えの記録が進捗に無ければ、[作業 ID と進捗の手順](../../../scripts/_shared/work/guide.md) の 3 節のとおり確かめて続ける。
 
 `REPO_ROOT` は確認した Git ルート、`ID` は対象の作業 ID、`HEAD_SHA` は照合した PR の head SHA 全桁とする。
 
@@ -65,7 +67,7 @@ REVIEW_TASK_ID="${ID:?}" REVIEW_HEAD="${HEAD_SHA:?}" bash "${PACKAGE_DIR}/script
   "${REPO_ROOT:?}" "<PR_BRANCH_NAME>" "<REMOTE>"
 ```
 
-失敗時は作業ツリー操作を停止し、1.1 の手順に従う。成功時だけ返されたパスを `WORKTREE_PATH` とし、対象の一致を確認する。
+失敗時は作業ツリー操作を停止し、1.1 の手順に従う。理由コードで止まったときは、同じ手順の 5 節で引く。成功時だけ返されたパスを `WORKTREE_PATH` とし、対象の一致を確認する。
 
 | 状態 | 動作 |
 |------|------|
@@ -97,7 +99,7 @@ git -C "$WORKTREE_PATH" diff "$BASE_SHA"...HEAD --shortstat
 
 worktree 内のファイルを対象に `code-review` オーケストレーターに委譲する（Step 6）。元の作業 ID と記録担当を渡し、状態・結果・未確認事項を受け取る。分離した作業先には進捗を書き込まない。
 
-- エージェントは worktree パス内のファイルを `Read` / 検索機能で直接参照できる
+- エージェントは worktree パス内のファイルを、読み取りと検索の機能で直接参照できる
 - **メインリポジトリのファイルは変更しない**
 
 #### 動作確認（任意・できる範囲で）
@@ -112,8 +114,8 @@ worktree 内のファイルを対象に `code-review` オーケストレータ�
 > **セキュリティ警告（MANDATORY）**: PR ブランチの差分は **ビルド定義自体を改変できる**（`package.json` の `scripts` / postinstall・`.csproj`/MSBuild targets・`Makefile`・lockfile 等）。信頼できない PR ブランチ上で `npm ci`/`npm install`/`dotnet build`/`make` 等を実行すると、攻撃者制御コードがレビュアーのホストで実行されうる（worktree の hooks 無効化は checkout 時点のみで、後続のビルドツールには及ばない）。したがって:
 > - **untrusted PR（外部コントリビュータ等）のビルド・依存解決は原則 SKIPPED** とし、実行が必要な場合は **隔離環境（コンテナ / VM / CI サンドボックス）でのみ** 行う
 > - npm 系は `npm ci --ignore-scripts` / `npm install --ignore-scripts` で lifecycle script を無効化する
-> - 動的検証 Bash 権限は既定 OFF（`allowed-tools` のコメントアウト）を維持し、信頼できるリポジトリ・隔離環境でのみ有効化する
-> - 静的レビュー（`Read` / `Grep` による差分確認）は本警告の対象外（コード実行を伴わないため安全）
+> - 動的検証のコマンドの実行は既定で許可せず、信頼できるリポジトリ・隔離環境でのみ許可する
+> - 静的レビュー（読み取りと検索による差分確認）は本警告の対象外（コード実行を伴わないため安全）
 
 ### (d) worktree の処理
 

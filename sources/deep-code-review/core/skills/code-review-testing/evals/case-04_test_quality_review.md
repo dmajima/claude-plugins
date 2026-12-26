@@ -24,7 +24,7 @@ SKILL.md「トリガー条件」の「「テストコードをレビューして
 - 起動フレーズ「テストコードをレビューして、網羅性を確認して」から code-review-testing スキルが起動する（SKILL.md「トリガー条件」）
 - test-engineer / test-runner の 2 エージェントを 独立して起動する。並列化できる場合は並列、できない場合は担当を分けて順次実行する（SKILL.md「実行フロー」手順 2 / checklist.md O1）
 - test-engineer がテスト網羅性・エッジケース・モック過剰・命名・AAA パターン遵守を評価する（SKILL.md「前提」の観点表）
-- test-runner は対応 Bash 権限があればユニットテストを実行し、なければ SKIPPED を理由付きで記録する（SKILL.md「動的検証」/ checklist.md O3）
+- test-runner は対象コマンドの実行が許可されていればユニットテストを実行し、なければ SKIPPED を理由付きで記録する（SKILL.md「動的検証」/ checklist.md O3）
 - 「## テスト観点レビュー結果」+「### test-engineer」「### test-runner」の構造で観点別中間レポートを返却する（SKILL.md「出力フォーマット」/ checklist.md C-Auto-1）
 - Finding ID（CR-NNN）の採番・Verdict 判定は行わない（checklist.md O9）
 

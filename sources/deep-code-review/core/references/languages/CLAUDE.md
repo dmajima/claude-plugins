@@ -43,7 +43,7 @@ FW 固有の観点は `${PACKAGE_DIR}/references/frameworks/` が保有する（
 | `html.md` | `html-security.md` | 3.4 セキュリティ / 3.7 テンプレートエンジン（web-designer / security-engineer） |
 | `css.md` | （未分割） | 全観点 web-designer 単一・security 節無しのため分割せず全体を維持 |
 
-各エージェントは hub を Read 後、hub のスタブから **自担当（【担当】）の節に対応する details のみ** を Read する（他観点 details は読まない）。詳細は `${PACKAGE_DIR}/references/common-references.md` セクション 4.5。
+各エージェントは hub を読んだ後、hub のスタブから **自担当（【担当】）の節に対応する details のみ** を読む（他観点 details は読まない）。詳細は `${PACKAGE_DIR}/references/common-references.md` セクション 4.5。
 
 ## 章構成（全プロファイル統一）
 
@@ -65,9 +65,9 @@ hub（`<言語>.md`）が保持する章構成。分割プロファイルでは�
 ```
 ## 言語別レビュー観点
 検出言語: TypeScript（主）, CSS（副）
-各言語プロファイルは hub＋観点別 details の 2 層（css は未分割）。以下の手順で Read せよ:
-1. hub を Read: ${PACKAGE_DIR}/references/languages/typescript.md（javascript.md も継承元として参照） / ${PACKAGE_DIR}/references/languages/css.md
-2. hub のスタブから、あなたの担当（【担当】）に該当する節のポインタ先 details のみ Read（例: security-engineer → typescript-security.md。impl 系 → typescript-impl.md。css は未分割で全体を使用）
+各言語プロファイルは hub＋観点別 details の 2 層（css は未分割）。以下の手順で読め:
+1. hub を読む: ${PACKAGE_DIR}/references/languages/typescript.md（javascript.md も継承元として参照） / ${PACKAGE_DIR}/references/languages/css.md
+2. hub のスタブから、あなたの担当（【担当】）に該当する節のポインタ先 details のみ読む（例: security-engineer → typescript-security.md。impl 系 → typescript-impl.md。css は未分割で全体を使用）
 3. ${PACKAGE_DIR}/references/frameworks/react.md
 あなたの担当観点は【担当】表記を参照。プロジェクト独自規約（適用規約サマリ参照)が最優先。
 ```

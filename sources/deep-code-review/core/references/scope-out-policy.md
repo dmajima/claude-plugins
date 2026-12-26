@@ -49,8 +49,8 @@
 |------|---------------|
 | PR 自体への書き込み | PR スレッドへのコメント・インラインコメント投稿 / 既存自著スレッドへの reply / 解消確認時の status 更新（auto-resolve=false が既定。`auto-resolve=false` 指定時を除く） |
 | ローカル git 操作（読み取り中心） | `git fetch` / `git worktree add`（PR ブランチを分離ディレクトリに配置）/ `git diff` / レビュー後の **worktree 削除 or 維持** |
-| 外部リソースの **読み取り** | description 内リンクの fetch（`safe-external-fetch.md` のホワイトリスト遵守） / 仕様書ファイルの Read |
-| ローカル作業領域への書き込み | `.agent/.local/work/{...}/` 配下のセッションファイル（`work-directory.md` 準拠） |
+| 外部リソースの **読み取り** | description 内リンクの fetch（`safe-external-fetch.md` のホワイトリスト遵守） / 仕様書ファイルの読み取り |
+| ローカル作業領域への書き込み | `.agent/.local/work/{...}/` 配下のセッションファイル（`universal-rules-environment.md` の U3・U4 に従う） |
 
 ### 1.5.3 例外（ユーザーの明示要求）
 
@@ -70,7 +70,7 @@
 具体的には:
 
 - レビュー指摘を返却するだけでよく、Issue / Work Item を起票しない
-- `allowed-tools` に Work Item / Issue 作成系コマンド（`gh issue create` / `az boards work-item create` 等）を **追加しない**
+- 許可する道具に Work Item / Issue 作成系コマンド（`gh issue create` / `az boards work-item create` 等）を **追加しない**
 - 観点別スキルのレビュー結果に「Issue を作成しました」「Work Item #123 を起票しました」のような **実行報告を含めない**（実行していないため）
 
 ### 1.5.5 完了報告での明示
@@ -182,7 +182,7 @@ OrderService 全体を Repository パターンに移行すべきです。
 ### 6.2 操作レベルの禁止（PR 外への影響）
 
 - ユーザー明示要求なしで、セクション 1.5.1 表に列挙した PR 外リソースへの書き込み操作（Work Item / Issue / Boards / 別ブランチ・別 PR / 通知 / リポジトリ設定 / Wiki・Pages / 外部システム）を実行すること
-- 観点別スキル・エージェントの `allowed-tools` に Work Item / Issue 作成系コマンドを追加すること
+- 観点別スキル・エージェントに許可する道具に Work Item / Issue 作成系コマンドを追加すること
 
 ---
 

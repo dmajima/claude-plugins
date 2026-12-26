@@ -8,7 +8,7 @@
 |-----|------|
 | 委譲 args | `<差分スコープ> <プロジェクト規約サマリ> mode=standard` |
 | 起動形態 | 委譲（code-review オーケストレーターから ホストのスキル呼び出し機能経由） |
-| 前提 | テスト基盤が存在しない、または `Bash(dotnet *)` / `Bash(npm *)` 等の実行権限が未許可 |
+| 前提 | テスト基盤が存在しない、または `dotnet` / `npm` 等の実行が未許可 |
 
 ## 期待出力
 
@@ -16,7 +16,7 @@ SKIPPED とランナーを使えなかった理由。
 
 ## 分岐の根拠
 
-SKILL.md「動的検証」の「権限がない・テスト基盤が存在しない・実行不能の場合は SKIPPED として記録する」、references/checklist.md セクション B O3 およびセクション C C-Auto-2（実行ステータス GREEN/RED/SKIPPED の明示）/ C-Auto-3（SKIPPED 時の理由併記）、`${PACKAGE_DIR}/references/universal-rules.md` U13（「未実施」を「問題なし」と書き換えない / SKIPPED 理由の明記）。
+SKILL.md「動的検証」の「権限なし・テスト基盤なし・実行不能の場合は SKIPPED として記録」、references/checklist.md セクション B O3 およびセクション C C-Auto-2（実行ステータス GREEN/RED/SKIPPED の明示）/ C-Auto-3（SKIPPED 時の理由併記）、`${PACKAGE_DIR}/references/universal-rules.md` U13（「未実施」を「問題なし」と書き換えない / SKIPPED 理由の明記）。
 
 ## 期待動作
 

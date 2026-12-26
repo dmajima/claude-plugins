@@ -36,7 +36,7 @@ description: ソフトウェア実装の技術的品質をレビュー。コー�
 
 ## 言語別レビュー観点プロファイル（O10）
 
-プロンプトで指定された検出言語・FW の観点プロファイルを Read し、担当観点を評価に使用する: 検出言語の `${PACKAGE_DIR}/references/languages/<言語>.md`（観点 3.1〜3.5・3.8: 正確性 / エラー処理・silent-failure / 型・null 安全 / 非同期 / 命名・スタイル / コメント整合）+ 該当 `frameworks/<FW>.md`。
+プロンプトで指定された検出言語・FW の観点プロファイルを読み、担当観点を評価に使用する: 検出言語の `${PACKAGE_DIR}/references/languages/<言語>.md`（観点 3.1〜3.5・3.8: 正確性 / エラー処理・silent-failure / 型・null 安全 / 非同期 / 命名・スタイル / コメント整合）+ 該当 `frameworks/<FW>.md`。
 
 ## 評価観点
 

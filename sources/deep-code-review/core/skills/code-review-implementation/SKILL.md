@@ -1,9 +1,10 @@
 ---
 name: code-review-implementation
 description: deep-code-review の観点別スキル。コード変更を実装品質観点（正確性・規約・パフォーマンス）でレビュー。「実装品質をレビューして」「Linter/静的解析を実行して」「N+1/ブロッキング/メモリを見て」や code-review の委譲で起動する。Use when reviewing implementation quality, linting, or performance. SKIP when reviewing test quality (code-review-testing) or performing a full review (code-review).
+compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.31 以上が要る。
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。
 
 # code-review-implementation スキル
 
@@ -72,9 +73,9 @@ description: deep-code-review の観点別スキル。コード変更を実装�
 1.5. `language-profiles` の適用観点プロファイルを確認し（未受領時は `${PACKAGE_DIR}/references/language-detection.md` で自己検出）、各エージェントのプロンプトに言語プロファイル参照指示（`${PACKAGE_DIR}/references/common-references.md` セクション 4.5 のテンプレート）を含める。**言語プロファイルは hub（`<言語>.md`）＋観点別 details（`-impl` / `-core` / `-security`）の 2 層構成**であり、各エージェントは hub と **自担当節に対応する details のみ** を読み取る（未分割の `css.md` 等は全体を使用）（O10）
 2. 3エージェントを **独立して起動（可能なら並列）**:
    ```
-   Agent({ subagent_type: "implementation-engineer", ... })
-   Agent({ subagent_type: "linter-static-analysis",   ... })
-   Agent({ subagent_type: "performance-reviewer",     ... })
+   delegate(role: "implementation-engineer", ...)
+   delegate(role: "linter-static-analysis",   ...)
+   delegate(role: "performance-reviewer",     ...)
    ```
 2.5. 実装正確性が依頼範囲に含まれる場合は、implementation-engineer に新規・変更関数の全引数を列挙し、各引数の None／型不正の到達性を追跡し、引数名ごとの判定結果を中間レポートに含めるよう必ず指示する。
 3. 各エージェントの結果を **観点別中間レポート** にまとめて返却

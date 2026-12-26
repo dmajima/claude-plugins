@@ -22,7 +22,7 @@ ID 体系・SSOT は `${PACKAGE_DIR}/references/skill-rules-matrix.md` を参照
 ```
 [ ] (O1)  2 エージェント（security-engineer / dependency-safety）を独立して起動し、可能な場合は並列実行している
 [ ] (O2)  SKILL.md「出力フォーマット」セクションに従って中間レポートを返している
-[ ] (O3)  dependency-safety は対応 Bash 権限（dotnet/npm/pip-audit/osv-scanner/trivy 等）がある場合のみ脆弱性スキャン実行・なければ SKIPPED 記録
+[ ] (O3)  dependency-safety は対象コマンド（dotnet/npm/pip-audit/osv-scanner/trivy 等）の実行が許可されている場合のみ脆弱性スキャン実行・なければ SKIPPED 記録
 [ ] (O4)  ペネトレーションテスト・DAST はスコープ外として明示している
 [ ] (O5)  各指摘・改善提案にスコープ内/外フラグを付与している
 [ ] (O6)  プロジェクト規約（.agent/project.md / .agent/references/security/ 等）を最優先評価基準にし根拠に引用している

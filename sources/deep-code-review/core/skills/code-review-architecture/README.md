@@ -4,13 +4,11 @@
 内部で architect / dba の 2 エージェントを並列起動し、結果を観点別中間レポートとして返却する
 （DB 変更がない場合は dba を内部で省略）。
 
-Claude Code では `/deep-code-review:code-review-architecture`、Codex では `$deep-code-review:code-review-architecture` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
-[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+導入の手順と、名前で呼び出すときの書き方は、[プラグインの README](../../README.md) の導入手順にあります。
 
 ## 評価観点
 
@@ -56,13 +54,10 @@ DB 変更あり時はスキーマ変更の安全性評価・マイグレーシ�
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-code-review/core/skills/code-review-architecture/
+skills/code-review-architecture/
 ├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-├── evals/                                # 動作例と期待結果
 └── references/
     └── checklist.md                      # 中間レポート返却前の達成チェックリスト
 ```

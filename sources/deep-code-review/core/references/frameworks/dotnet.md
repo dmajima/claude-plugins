@@ -115,7 +115,7 @@ var orders = await db.Orders.Include(o => o.Items).AsNoTracking().ToListAsync();
 ## 4. 動的検証コマンド（FW 固有分のみ）【担当: linter-static-analysis / dba】
 
 汎用のビルド・テスト・フォーマット検証コマンド（`dotnet build` / `dotnet test` / `dotnet format` / `msbuild`）は **`${PACKAGE_DIR}/references/languages/csharp.md` セクション 6 が正典**。本セクションは FW 固有コマンドのみを定義する。
-対応する Bash 権限が許可されている場合のみ実行（なければ SKIPPED 記録。「未実施」を「問題なし」と書かない）:
+対応するコマンドの実行が許可されている場合のみ実行（なければ SKIPPED 記録。「未実施」を「問題なし」と書かない）:
 
 | 検証 | コマンド | 判定 |
 |------|---------|------|

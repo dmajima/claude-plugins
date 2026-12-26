@@ -18,6 +18,7 @@
 | 09 | case-09_install_priority.md | インストール優先順位（E4・winget→サブコマンド→MSI/EXE） | 対話 |
 | 10 | case-10_delegated_verify_non_interactive.md | 委譲・verify 完全非対話（存在確認のみ・質問機能または会話 不発火・E1） | 委譲（非対話） |
 | 11 | case-11_install_failure.md | インストール実行失敗パス（E2 承認済み・失敗の正直報告・偽装しない） | 対話 |
+| 12 | case-12_without_node.md | Node.js が無い環境での確認（採番と検査を行わずに進める） | 対話 |
 
 ## ケースファイルの構成
 

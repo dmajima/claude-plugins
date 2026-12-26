@@ -23,7 +23,7 @@ SKILL.md「入力（呼び出し時の引数）」表の「言語プロファイ
 ## 期待動作
 
 - `language-profiles` 引数が無いことを検知し、`${PACKAGE_DIR}/references/language-detection.md` の手順で自己検出に切り替える（SKILL.md 実行フロー手順 1.5 / common-references.md セクション 4.5 手順 2 / O10）
-- 差分拡張子 `.py` から Python を言語候補として列挙し、マーカーファイル `requirements.txt` / `pyproject.toml` を Glob・Read して依存に `django` があることを確認する（language-detection.md セクション 3 Step 1〜3。**マーカーを確認せず拡張子だけで FW を断定しない**）
+- 差分拡張子 `.py` から Python を言語候補として列挙し、マーカーファイル `requirements.txt` / `pyproject.toml` を探して読み、依存に `django` があることを確認する（language-detection.md セクション 3 Step 1〜3。**マーカーを確認せず拡張子だけで FW を断定しない**）
 - 検出結果から `languages/python.md`（主）+ `frameworks/python-web.md`（Django）を適用プロファイルに確定する（language-detection.md セクション 2.1 / 2.2）
 - implementation-engineer / linter-static-analysis / performance-reviewer の各プロンプトに、common-references.md セクション 4.5 のテンプレートに従い、自己検出した python.md / python-web.md への参照指示を含める（O10）
 - implementation-engineer は python.md 観点 3.1〜3.5・3.8、performance-reviewer は python.md 観点 3.6、linter-static-analysis は python.md セクション 6 の動的検証コマンド（`ruff check .` / `pytest` 等）を参照する（common-references.md セクション 4.5 のエージェント別主担当プロファイル表）

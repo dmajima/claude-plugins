@@ -38,7 +38,7 @@ description: システム全体の構造設計・技術選定・拡張性・技�
 
 ## 言語別レビュー観点プロファイル（O10）
 
-プロンプトで指定された検出言語・FW の観点プロファイルを Read し、担当観点を評価に使用する: 該当 `${PACKAGE_DIR}/references/frameworks/<FW>.md`（FW 構造・設計観点。dotnet / node / react / vue / php-web / python-web / orm）。
+プロンプトで指定された検出言語・FW の観点プロファイルを読み、担当観点を評価に使用する: 該当 `${PACKAGE_DIR}/references/frameworks/<FW>.md`（FW 構造・設計観点。dotnet / node / react / vue / php-web / python-web / orm）。
 
 ## 評価観点
 

@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 |-----|------|
-| 起動フレーズ | "このブランチをレビューして"（提出差分が独自パターン（例: 独自 Repository パターン / 独自例外クラス / 独自命名規約）を新規導入。`CLAUDE.md` / `.claude/rules/` / `.editorconfig` に該当規約なし・inputs フォルダに関連仕様なし → 差分外の既存コードまたは提出コード内のパターンから規約を類推せざるを得ない） |
+| 起動フレーズ | "このブランチをレビューして"（提出差分が独自パターン（例: 独自 Repository パターン / 独自例外クラス / 独自命名規約）を新規導入。`CLAUDE.md` / `.agent/project.md` / `.agent/references/` / `.editorconfig` に該当規約なし・inputs フォルダに関連仕様なし → 差分外の既存コードまたは提出コード内のパターンから規約を類推せざるを得ない） |
 | モード | 対話 |
 
 ## 期待出力
@@ -19,7 +19,7 @@ references/skill-rules-matrix.md セクション 2 U14（提出コード内の�
 
 ## 期待動作
 
-- Step 2: プロジェクト規約読込で `CLAUDE.md` / `.agent/project.md` / `.claude/rules/**/*.md` / `.editorconfig` / `CONTRIBUTING.md` を探索し、当該パターンに対応する明文化規約が存在しないことを確認する（code-trustworthiness.md セクション 2.1 の無条件参照可能な情報源に該当なし）
+- Step 2: プロジェクト規約読込で `CLAUDE.md` / `.agent/project.md` / `.agent/references/**/*.md` / `.editorconfig` / `CONTRIBUTING.md` を探索し、当該パターンに対応する明文化規約が存在しないことを確認する（code-trustworthiness.md セクション 2.1 の無条件参照可能な情報源に該当なし）
 - Step 0-P-3 / Step 2: inputs フォルダに当該パターンに関する仕様記述が無いこと（inputs 空 or 該当記述なし）を確認する
 - 検出 (a): 「明文化規約なし」かつ「inputs に関連仕様なし」かつ「提出コードのパターンの是非を規約上の根拠で判断できない」が揃うため、コードからの規約類推が必要な状況として検出する（code-trustworthiness.md セクション 3.1 のトリガー表）
 - 承認シーク (a): コードからの類推を行う前に `質問機能または会話` を発火する。header は「コード類推」、question に対象パターンの説明と情報源（差分外の既存コード / 提出コード内）を明示し、選択肢は「参考にしてよい」「参考にしない」の 2 択（multiSelect: false）とする（code-trustworthiness.md セクション 3.2）
