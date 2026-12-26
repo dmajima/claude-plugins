@@ -46,6 +46,7 @@ export const reasons = {
   ID_UNKNOWN: ['semantic', 'error', '許可一覧に無い項目を分類している'],
   SKILL_MISSING: ['semantic', 'error', '許可した Skill の実体が無い'],
   SKILL_UNLISTED: ['semantic', 'info', '正本にあるが、許可一覧に無い Skill。出力しない'],
+  SKILL_RUNTIME: ['semantic', 'warning', '同梱スクリプトを使う Skill なのに、必要なランタイムが compatibility に書かれていない'],
   SKILL_LINES: ['semantic', 'error', 'SKILL.md が 200 行を超えている'],
   MCP_FILE: ['semantic', 'error', 'MCP サーバーの定義が指す同梱ファイルが、配布物に無い'],
   MCP_MISSING: ['semantic', 'error', '許可した MCP サーバーの定義が無い'],
@@ -134,6 +135,8 @@ const order = ['error', 'skipped', 'warning', 'info']
 // 見つけたことを集める。区分ごとの判定と、終了コードを出す。
 export class Report {
   items = []
+  // 正本を読めないなどで、調べられなかった区分。指摘が無くても、合格にしない。
+  unexamined = new Set()
 
   add(code, where, detail = '') {
     if (!Object.hasOwn(reasons, code)) throw Error(`理由コードが一覧に無い: ${code}`)
@@ -143,7 +146,10 @@ export class Report {
     }
   }
 
-  merge(other) { for (const { code, where, detail } of other.items) this.add(code, where, detail) }
+  merge(other) {
+    for (const { code, where, detail } of other.items) this.add(code, where, detail)
+    for (const category of other.unexamined) this.unexamined.add(category)
+  }
   has(severity) { return this.items.some(item => item.severity === severity) }
   get failed() { return this.has('error') }
   // 0 合格、1 不合格、2 未検査あり
@@ -153,7 +159,7 @@ export class Report {
     const result = {}
     for (const category of Object.keys(categories)) {
       const found = this.items.filter(item => item.category === category)
-      result[category] = found.some(item => item.severity === 'error') ? 'fail' : found.some(item => item.severity === 'skipped') ? 'not-checked' : 'pass'
+      result[category] = found.some(item => item.severity === 'error') ? 'fail' : found.some(item => item.severity === 'skipped') || this.unexamined.has(category) ? 'not-checked' : 'pass'
     }
     return result
   }

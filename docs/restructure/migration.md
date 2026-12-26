@@ -54,6 +54,7 @@ git rev-parse origin/main:plugins/<名前>      # 台帳の source.tree と違�
 | 編集の案内（Claude Code） | 標準エラー出力。届いていない。対象は Edit・Write・MultiEdit | `additionalContext`。対象は Edit・Write・NotebookEdit | 承認待ちに記載（matcher の `NotebookEdit`） |
 | 編集の案内（Codex） | `additionalContext`。対象は apply_patch | 同じ | 差なし |
 | commit 前の版の照合 | モデルに、パスと版の入った文を渡す（Claude Code） | 固定文・理由コード・件数だけを渡す | 文面の変更 |
+| commit 前と応答の終わりの版の照合（新構成のプラグイン） | HEAD から上がっていなければ知らせる | 公開の枝（`origin/main`、無ければ `main`）の版より上なら知らせない。`git add … && git commit …` では作業中の内容を見る | 利用者の決定（2026-12-26）。旧構成のプラグインでは、commit ごとに HEAD と比べる |
 | 応答の終わりの警告（Claude Code） | 標準エラー出力。届いていない | `systemMessage` で利用者の画面に出す | 経路の変更 |
 | フックの動作に要るもの | Bash 4 以上と jq | Node.js 24 以上 | 動作要件の変更 |
 | 案内と照合の対象 | `plugins/` と 2 つのカタログ | 旧構成に加えて、新構成の正本・アダプター・配布物・3 つのカタログ | 広がる |

@@ -25,24 +25,24 @@
 | ID | 要求 | 段 | 対象 | フェーズ 1 で行うこと | 置き場 |
 |---|---|---|---|---|---|
 | V100-01 | 規格への適合、名前、リリース条件 | (a)(b) | 全プラグインの標準版・Codex 版・Copilot CLI 版 | example・extension-toolkit で (a)(b) の全て | `generator/standard`、`reader/manifest` |
-| V100-02 | パスの封じ込め、空白と日本語、読み取り専用 | (a)(b)(c) | `example`。Windows と Linux | (a)(b) の全て。(c) は空白と日本語のパスだけ | `generator/paths`、`reader/paths`、`setup` |
+| V100-02 | パスの封じ込め、空白と日本語、読み取り専用 | (a)(b)(c) | `example`。Windows と Linux | (a)(b) の全て。(c) は空白と日本語のパスだけ | `generator/paths`・`trust`、`reader/paths`、`setup` |
 | V100-03 | Skill の発見と検査、本文の安全 | (a)(b)(c) | `example` と、各プラグインの代表 1〜2 件 | (a)(b) の全て | `generator/skills`、`reader/skills` |
 | V100-04 | stdio の実行境界 | (b)(c) | `example` | (b) の全て | `reader/stdio` |
 | V100-05 | リモート接続 | (b)(c) | `example` | (b) の全て | `reader/remote` |
 | V100-06 | 配布先ごとの構成、`interface`、MCP の変換、重複実行 | (a)(c) | `example`・extension-toolkit | (a) の全て | `generator/hosts`、`generator/mcp` |
 | V100-07 | 通知の宛先と到達、新旧の構成の判別 | (c) | extension-toolkit | 模擬のモデルで、2 ホスト × 2 OS。共通処理の単体は (a) として確かめる。実際のモデルは、利用者に依頼する | `hosts`、`hooks` |
-| V100-08 | 失敗時の扱い、守り、ランチャーの防護 | (c)。ランチャー単体と `host.md` は (a) も | 助言は extension-toolkit。守りは、守りを持つプラグイン | ランチャー単体（守りの終了コードを含む）と `host.md`、助言の共通処理。守りの実機は、それを持つプラグインの切替の前 | `launch`、`hooks`、`generator/hosts` |
+| V100-08 | 失敗時の扱い、守り、ランチャーの防護 | (c)。ランチャー単体と `host.md` は (a) も | 助言は extension-toolkit。守りは、守りを持つプラグイン | ランチャー単体（守りの終了コードを含む）と `host.md`、助言の共通処理。守りの実機は、それを持つプラグインの切替の前 | `launch`、`hooks`、`generator/hosts`。実機は `hosts/guard` |
 | V100-09 | 独立した導入 | (c) | 全プラグイン | 行わない（フェーズ 3） | — |
 | V100-10 | 生成の再現性、適用と復元、版、公開範囲、操作 | (a) | 全プラグイン | example・extension-toolkit で全て | `generator/` の各ファイル |
 | V100-11 | 更新と復旧 | (c) | extension-toolkit と、状態を持つプラグイン | 行わない（フェーズ 3）。`withdraw` の動作は V100-10 で確かめる | — |
 | V100-12 | 進捗と引き継ぎ、保存先の境界 | (c) | extension-toolkit、検体 | 実機の要らない部分を (a) として確かめる | `work/handover`、`work/home`、`setup` |
-| V100-13 | 公開の判定 | (a) | 全プラグイン | example・extension-toolkit で全て | `generator/release` |
+| V100-13 | 公開の判定 | (a) | 全プラグイン | example・extension-toolkit で全て | `generator/release`、`publish` |
 | V100-14 | 作業 ID | (a)(c) | 共有のスクリプト。Windows と Linux | (a) の全て | `work/numbering` |
 | V100-15 | 設定と再実施 | (a)(c) | 共有のスクリプト、検体 | (a) の全て | `work/reuse` |
 | V100-16 | カタログの参照先と取り違え | (a)(c) | `example` | (a) の全て | `generator/catalog`、`check` |
 | V100-17 | MCP の世代と tools | (b)(c) | `example` | (b) の全て | `reader/names`、`mcp` |
 
-置き場は `tests/v100/` からの相対。
+置き場は `tests/v100/` からの相対。番号を持たない試験は、`check`（リポジトリ全体の検査が、旧構成の規則を保つこと）、`checks`・`license`（同梱の Python）、`tooling`（Schema の写しと取り決めの文書）にある。
 
 ## 4. 判定
 

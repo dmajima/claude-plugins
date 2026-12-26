@@ -69,7 +69,8 @@ const nodeRuntime = purpose => ({ name: 'Node.js', command: 'node', minimumVersi
 const hosts = {
   portable: { name: 'Agent Plugins v1.0.0 に対応したクライアント', minimumVersion: null },
   codex: { name: 'Codex', minimumVersion: '0.175.0', surfaces: ['CLI', 'desktop（手動導入）'] },
-  copilot: { name: 'GitHub Copilot CLI', minimumVersion: '1.0.129', surfaces: ['CLI'], requirements: ['実機では確かめていない（未実測）'] },
+  // 未実測であることは、ルートの README に台帳から書く。配布物に書くと、実測に合格しただけで配布物が変わる。
+  copilot: { name: 'GitHub Copilot CLI', minimumVersion: '1.0.129', surfaces: ['CLI'] },
   'claude-code': { name: 'Claude Code', minimumVersion: '2.1.295', surfaces: ['端末', 'デスクトップアプリ'], requirements: ['Windows では Git Bash が要る。Git Bash の無い Windows は対象外'] }
 }
 const marketOf = (root, target, prefix) => {

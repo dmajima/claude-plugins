@@ -32,11 +32,11 @@ export function newCatalog(target, id, owner) {
 export function putEntry(data, entry) {
   const plugins = data.plugins.filter(item => item.name !== entry.name)
   const at = data.plugins.findIndex(item => item.name === entry.name)
-  if (at >= 0) plugins.splice(at, 0, entry)
-  else {
-    plugins.push(entry)
-    plugins.sort((a, b) => a.name.localeCompare(b.name, 'en'))
-  }
+  // 指定した項目のほかは動かさない。名前の順に並んでいるカタログなら、その順に入れる。
+  const order = (a, b) => a.name.localeCompare(b.name, 'en')
+  const sorted = plugins.every((item, i) => !i || order(plugins[i - 1], item) <= 0)
+  const next = sorted ? plugins.findIndex(item => order(item, entry) > 0) : -1
+  plugins.splice(at >= 0 ? at : next >= 0 ? next : plugins.length, 0, entry)
   return { ...data, plugins }
 }
 export const dropEntry = (data, name) => ({ ...data, plugins: data.plugins.filter(item => item.name !== name) })

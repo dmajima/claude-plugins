@@ -15,7 +15,7 @@ const afterValue = /[\w}")\]]\/\.\.(?:\/|$)/
 const hostDefaults = {
   portable: { host: { name: 'Agent Plugins v1.0.0 に対応したクライアント', minimumVersion: null } },
   codex: { host: { name: 'Codex', minimumVersion: '0.175.0', surfaces: ['CLI', 'desktop（手動導入）'] }, catalog: { file: '.agents/plugins/marketplace.json' } },
-  copilot: { host: { name: 'GitHub Copilot CLI', minimumVersion: '1.0.129', surfaces: ['CLI'], requirements: ['実機では確かめていない（未実測）'] }, catalog: { file: '.github/plugin/marketplace.json' } },
+  copilot: { host: { name: 'GitHub Copilot CLI', minimumVersion: '1.0.129', surfaces: ['CLI'] }, catalog: { file: '.github/plugin/marketplace.json' } },
   'claude-code': { host: { name: 'Claude Code', minimumVersion: '2.1.295', surfaces: ['端末', 'デスクトップアプリ'], requirements: ['Windows では Git Bash が要る。Git Bash の無い Windows は対象外'] }, catalog: { file: '.claude-plugin/marketplace.json' } }
 }
 
@@ -229,7 +229,7 @@ function markReadme(text, note) {
 export function installGuide(target, name, market) {
   if (target === 'portable') return 'このディレクトリを、Agent Plugins v1.0.0 に対応したクライアントに指定して読み込む。カタログには載せていない。\n'
   if (target === 'codex') return `\`\`\`sh\ncodex plugin marketplace add dmajima/claude-plugins\ncodex plugin add ${name}@${market}\n\`\`\`\n`
-  if (target === 'copilot') return `\`\`\`sh\ncopilot plugin marketplace add dmajima/claude-plugins\ncopilot plugin install ${name}@${market}\n\`\`\`\n\nCopilot CLI では、実機での動作を確かめていない（未実測）。\n`
+  if (target === 'copilot') return `\`\`\`sh\ncopilot plugin marketplace add dmajima/claude-plugins\ncopilot plugin install ${name}@${market}\n\`\`\`\n`
   return `\`\`\`text\n/plugin marketplace add dmajima/claude-plugins\n/plugin install ${name}@${market}\n\`\`\`\n`
 }
 

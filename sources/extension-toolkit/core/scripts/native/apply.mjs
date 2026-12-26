@@ -1,15 +1,26 @@
 // 変更をまとめて適用する。元の内容を確かめてから書き、途中で失敗したら自分の変更だけを戻す。
 // 強制終了に備えて、書く前の内容と変更の一覧を .agent/.local/plugins/extension-toolkit/apply/ に残す。
 import { randomUUID, createHash } from 'node:crypto'
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
-import { inside, json, readBytes, sha256, tryGit } from './files.mjs'
+import { catalogs, inside, json, read, readBytes, readGit, sha256, tryGit } from './files.mjs'
 
 export const workArea = '.agent/.local/plugins/extension-toolkit/apply'
 const machine = () => createHash('sha256').update(hostname()).digest('hex').slice(0, 12)
 const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 const digestOf = data => data === null ? null : sha256(data)
+
+// この道具が書く場所。変更一覧に別の場所が書かれていても、書きも戻しもしない。
+const places = ['sources/', 'client-adapters/', 'distributions/', 'plugins/', 'docs/releases/', 'docs/maps/', 'docs/imports/']
+const writable = path => places.some(place => path.startsWith(place)) || path === 'README.md' || Object.values(catalogs).includes(path)
+
+// 作業域を読む前と書く前の確認（設計書 7.1・7.3 節）。追跡済みのファイルは、受け取ったリポジトリに第三者が入れたものかもしれない。
+function checkArea(root) {
+  if (tryGit(root, 'rev-parse', '--show-toplevel') === null) return
+  const area = `${process.platform === 'win32' ? ':(icase)' : ''}.agent/.local/`
+  if (readGit(root, 'ls-files', '-z', '--', area)) throw Object.assign(Error('作業域（.agent/.local/）に追跡済みのファイルがある。この道具が書いたものとは限らないので、読まずに止めた'), { code: 'WORK_TRACKED' })
+}
 
 // Windows では、ウイルス検査などがファイルを掴んで、少しの間だけ失敗することがある。
 function patiently(work) {
@@ -54,8 +65,28 @@ function put(root, path, data) {
 
 const running = pid => { try { process.kill(pid, 0); return true } catch (error) { return error.code === 'EPERM' } }
 
+// 画面に出すので、書式に合うものだけを使う。
 function readOwner(root) {
-  try { return JSON.parse(readFileSync(join(inside(root, workArea), 'lock', 'owner.json'), 'utf8')) } catch { return null }
+  try {
+    const { operation, pid, machine, startedAt } = JSON.parse(read(root, `${workArea}/lock/owner.json`))
+    if (/^[a-z-]{1,40}$/.test(operation) && Number.isInteger(pid) && pid > 0 && /^[0-9a-f]{12}$/.test(machine) && /^[\d:.TZ-]{10,30}$/.test(startedAt)) return { operation, pid, machine, startedAt }
+  } catch { /* 無いか、読めない */ }
+  return null
+}
+
+const digestForm = value => value === null || /^[0-9a-f]{64}$/.test(value)
+function readJournal(root) {
+  const text = read(root, `${workArea}/journal.json`)
+  if (text === null) return null
+  const wrong = () => Object.assign(Error(`変更一覧の内容が正しくないので、何も戻していない（${workArea}/journal.json）`), { code: 'JOURNAL_INVALID' })
+  let journal
+  try { journal = JSON.parse(text) } catch { throw wrong() }
+  if (journal?.formatVersion !== 1 || !/^[a-z-]{1,40}$/.test(journal.operation) || !Array.isArray(journal.changes)) throw wrong()
+  for (const change of journal.changes) {
+    if (typeof change?.path !== 'string' || !writable(change.path) || !digestForm(change.before) || !digestForm(change.after)) throw wrong()
+    if (change.before === null ? change.backup !== null : !/^before\/\d{6}$/.test(change.backup)) throw wrong()
+  }
+  return journal
 }
 
 function lock(root, operation) {
@@ -96,11 +127,14 @@ function restore(root, changes) {
 export function applyChanges(root, operation, changes, { onStep = () => {} } = {}) {
   const wanted = changes.filter(({ before, after }) => !(before === null && after === null) && !(before && after && before.equals(after)))
   if (!wanted.length) return { written: [], ignored: true }
+  const outside = wanted.find(({ path }) => !writable(path))
+  if (outside) throw Error(`この道具が書く場所ではない: ${outside.path}`)
+  checkArea(root)
   const release = lock(root, operation)
   let finished = false
   try {
     const area = inside(root, workArea)
-    if (existsSync(join(area, 'journal.json'))) throw Object.assign(Error('前の操作の変更一覧が残っている。recover で戻してから、やり直す'), { code: 'JOURNAL_PENDING' })
+    if (existsSync(inside(root, `${workArea}/journal.json`))) throw Object.assign(Error('前の操作の変更一覧が残っている。recover で戻してから、やり直す'), { code: 'JOURNAL_PENDING' })
     const conflict = path => Object.assign(Error(`計画の後に変わっている: ${path}`), { code: 'PLAN_CONFLICT' })
     for (const { path, before } of wanted) if (digestOf(readBytes(root, path)) !== digestOf(before)) throw conflict(path)
     mkdirSync(join(area, 'before'), { recursive: true })
@@ -138,21 +172,25 @@ export function applyChanges(root, operation, changes, { onStep = () => {} } = {
 // 強制終了で残った変更を戻す。人が後から直したファイルには触れず、残りとして知らせる。
 // acceptCurrent は、そのファイルを今の内容のまま認めて、残りを戻して片付ける。
 export function recover(root, { apply = false, confirmed = false, acceptCurrent = false } = {}) {
-  const area = inside(root, workArea)
+  checkArea(root)
   const owner = readOwner(root)
   const alive = owner && owner.machine === machine() && running(owner.pid)
-  const unknown = existsSync(join(area, 'lock')) && (!owner || owner.machine !== machine())
+  const unknown = existsSync(inside(root, `${workArea}/lock`)) && (!owner || owner.machine !== machine())
   if (alive) throw Object.assign(Error(`操作がまだ動いている: ${owner.operation}（プロセス ${owner.pid}）`), { code: 'LOCKED' })
   if (unknown && !confirmed) throw Object.assign(Error('ロックの所有者を確かめられない。動いている操作が無いことを利用者が確かめたら、--confirmed を付ける'), { code: 'LOCKED' })
-  const text = existsSync(join(area, 'journal.json')) ? readFileSync(join(area, 'journal.json'), 'utf8') : null
-  const journal = text ? JSON.parse(text) : { operation: owner?.operation ?? null, changes: [] }
-  const plan = journal.changes.map(change => {
-    const now = digestOf(readBytes(root, change.path))
-    return { ...change, state: now === change.before ? 'unchanged' : now === change.after ? 'restore' : 'conflict' }
+  const journal = readJournal(root) ?? { operation: owner?.operation ?? null, changes: [] }
+  const plan = journal.changes.map(({ path, before, after, backup }) => {
+    const now = digestOf(readBytes(root, path))
+    return { path, before, after, backup, state: now === before ? 'unchanged' : now === after ? 'restore' : 'conflict' }
   })
   if (!apply) return { operation: journal.operation, plan, applied: false }
-  const conflicts = restore(root, plan.filter(({ state }) => !(acceptCurrent && state === 'conflict')).map(({ path, after, backup }) => ({ path, after, before: backup ? readFileSync(join(area, backup)) : null })))
+  const wanted = plan.filter(({ state }) => !(acceptCurrent && state === 'conflict')).map(({ path, before, after, backup }) => {
+    const data = backup ? readBytes(root, `${workArea}/${backup}`) : null
+    if (digestOf(data) !== before) throw Object.assign(Error(`控えの内容が、変更一覧の要約値と違うので、何も戻していない: ${workArea}/${backup}`), { code: 'JOURNAL_INVALID' })
+    return { path, after, before: data }
+  })
+  const conflicts = restore(root, wanted)
   if (!conflicts.length) clear(root)
-  rmSync(join(area, 'lock'), { recursive: true, force: true })
+  rmSync(inside(root, `${workArea}/lock`), { recursive: true, force: true })
   return { operation: journal.operation, plan, applied: true, conflicts }
 }

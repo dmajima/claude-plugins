@@ -1,7 +1,7 @@
 // 1 つのディレクトリの配置だけを確かめる。正本・アダプター・配布物・旧構成のどれを渡してもよい。
 // node layout.mjs <sources/名前 | client-adapters/対象/名前 | distributions/対象/名前 | plugins/名前>
-import { realpathSync } from 'node:fs'
-import { basename, dirname, resolve } from 'node:path'
+import { existsSync, realpathSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import { isDirectory, listFiles, outputOf, readBytes, targets } from './files.mjs'
 import { inspectOutput } from './inspect.mjs'
 import { legacyLayout } from './legacy.mjs'
@@ -20,6 +20,7 @@ function main(input) {
     else inspectOutput(parent, name, new Map(listFiles(root, outputOf(parent, name)).map(({ path: file }) => [file, readBytes(root, `${outputOf(parent, name)}/${file}`)])), report)
   } else if (parent === 'sources' && isDirectory(resolve(path, '../..'), `sources/${name}`)) loadPlugin(resolve(path, '../..'), name, report)
   else {
+    if (!['claude', 'codex'].some(host => existsSync(join(path, `.${host}-plugin/plugin.json`)))) throw Error(`プラグインのルートではない: ${path}。sources/<名前>・client-adapters/<対象>/<名前>・distributions/<対象>/<名前>・plugins/<名前> のどれかを渡す`)
     const found = legacyLayout(path)
     for (const line of found) console.error(line)
     if (!found.length) console.log('合格（旧構成の配置）')

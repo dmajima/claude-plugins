@@ -48,6 +48,7 @@ export function inspectOutput(target, name, files, report, model = null) {
     if (verified) report.add('VERIFIED_VERSION', where, `${verified} 行目`)
     const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]
     const parsed = skill ? checkSkillText(skill, text, where, report, { source: false }) : null
+    if (parsed && !parsed.fields?.compatibility && usesScripts(skill, parsed.body, files)) report.add('SKILL_RUNTIME', where)
     const expansion = findExpansion(skill ? parsed?.body ?? '' : text)
     if (expansion) report.add(skill ? 'HOST_EXPANSION' : 'HOST_EXPANSION_NOTE', where, `${skill ? expansion.line + parsed.bodyLine - 1 : expansion.line} 行目の ${expansion.form}`)
     if (template(path)) continue
@@ -61,6 +62,9 @@ export function inspectOutput(target, name, files, report, model = null) {
   inspectDepth(files, root, report)
   inspectNotes(target, files, root, report, model)
 }
+
+// Skill の中か、プラグイン直下の同梱スクリプトを使うか。
+const usesScripts = (skill, body, files) => [...files.keys()].some(path => path.startsWith(`skills/${skill}/scripts/`)) || /(?:^|[\s"'`(\/])scripts\/[\w./-]+\.(?:mjs|js|py|sh|ps1)\b/.test(body)
 
 // 「動作を確認した版」に、版の番号が添えてある行。見出しなら次の見出しまで、表なら下の行も見る。コードの中の例は数えない。
 function findVerified(text) {

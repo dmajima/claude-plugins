@@ -7,6 +7,7 @@ import { expansions, filesAt } from './exposure.mjs'
 import { inspectOutput } from './inspect.mjs'
 import { checkAppendOnly, foldLedger, frozenDigest, readLedger } from './ledger.mjs'
 import { loadPlugin } from './model.mjs'
+import { pluginCategories } from './reasons.mjs'
 import { outputRules } from './rules.mjs'
 import { checkSecrets } from './secrets.mjs'
 
@@ -155,6 +156,7 @@ function checkState(root, name, state, report) {
 // base は「--base の値」。取得できなければ、版と公開範囲を未検査にする。
 export function validatePlugin(root, name, report, { shared, base, sourceOnly = false } = {}) {
   const built = build(root, name, report, { shared })
+  if (!built) for (const category of Object.keys(pluginCategories)) report.unexamined.add(category)
   if (!built || sourceOnly) return built && { ...built, base: null, state: null, grown: [] }
   checkSourceModes(root, built.model, report)
   compareOutputs(root, name, built, report)

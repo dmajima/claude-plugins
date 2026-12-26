@@ -38,6 +38,8 @@ node --test "tests/v100/generator/*.test.mjs"         # 生成器と検査器だ
 export V100_CLAUDE=<claude の実行ファイル> V100_CODEX=<codex の実行ファイル>
 node tests/v100/hosts/notifications.mjs --host claude --out result.json
 node tests/v100/hosts/notifications.mjs --host codex  --out result.json
+node tests/v100/hosts/guard.mjs --host claude          # 守りが止めること（合成の検体）
+node tests/v100/hosts/guard.mjs --host codex
 ```
 
 - Codex は、npm の `codex`（Node.js で動く包み）ではなく、`vendor/<環境>/bin/` にある実体を渡します。包みを渡すと、Node.js が無い環境の試験ができません。
@@ -50,6 +52,7 @@ node tests/v100/hosts/notifications.mjs --host codex  --out result.json
 | `hosts/model.mjs` | 模擬のモデル |
 | `hosts/session.mjs` | 導入、1 回の対話、画面の読み取り、発見一覧 |
 | `hosts/notifications.mjs` | V100-07 |
+| `hosts/guard.mjs` | V100-08 のうち、守りの起動と停止 |
 
 ## 実際のモデルでの確認（利用者への依頼）
 

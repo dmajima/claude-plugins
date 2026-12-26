@@ -98,6 +98,7 @@
 | `ID_UNKNOWN` | 意味 | 不合格 | 許可一覧に無い項目を分類している |
 | `SKILL_MISSING` | 意味 | 不合格 | 許可した Skill の実体が無い |
 | `SKILL_UNLISTED` | 意味 | 報告 | 正本にあるが、許可一覧に無い Skill。出力しない |
+| `SKILL_RUNTIME` | 意味 | 警告 | 同梱スクリプトを使う Skill なのに、必要なランタイムが compatibility に書かれていない |
 | `SKILL_LINES` | 意味 | 不合格 | SKILL.md が 200 行を超えている |
 | `MCP_FILE` | 意味 | 不合格 | MCP サーバーの定義が指す同梱ファイルが、配布物に無い |
 | `MCP_MISSING` | 意味 | 不合格 | 許可した MCP サーバーの定義が無い |
@@ -172,11 +173,36 @@
 | 項目 | 決まり |
 |---|---|
 | 種類 | `advice`・`context`・`lifecycle`・`guard` |
-| 目印 | ホームからの相対。`.agent/.local/plugins/<名前>/…` か、旧配置の `.claude/.local/plugins/<名前>/…`。階層の中の `*` だけを展開する。渡して 1 つも無ければ、`node` を起こさずに 0 で終える |
+| 目印 | ホームからの相対。`.agent/.local/plugins/<名前>/…` か、旧配置の `.claude/.local/plugins/<名前>/…`。`<名前>` に `*` は使えない。その下では、階層の中の `*` だけを展開する。末尾に `/` を付けない。渡して 1 つも無ければ、`node` を起こさずに 0 で終える |
 | 終了コード | 0 = 通す、2 = 守りが止める。ほかは使わない |
-| 理由コード（標準エラー出力） | `KIND_UNKNOWN`・`HOME_UNKNOWN`・`MARKER_INVALID`・`MARKER_UNREADABLE`・`NODE_MISSING`・`ENTRY_INVALID`・`ENTRY_MISSING`・`LAUNCHER_INVALID`（PowerShell 版は `LAUNCHER_FAILED`）・`ENTRY_FAILED` |
+| 書式 | `[<機能 ID>] not checked: <理由コード>`。守りは `blocked`。標準エラー出力に書く |
 
 守りは、理由コードのどれでも 2 で終える。ほかの種類は 0 で終え、理由だけを残す。
+
+| 理由コード | 書くもの | 意味 |
+|---|---|---|
+| `KIND_UNKNOWN` | ランチャー | 知らない種類。守りかもしれないので、2 で終える |
+| `HOME_UNKNOWN` | ランチャー | 目印があるのに、アカウントのホームを求められない |
+| `MARKER_INVALID` | ランチャー | 目印の書式が正しくない |
+| `MARKER_UNREADABLE` | ランチャー | 目印のある場所を見られない |
+| `DIRECTORY_UNKNOWN` | ランチャー | 作業ディレクトリを求められず、偽の実行ファイルを見分けられない |
+| `NODE_MISSING` | ランチャー | 使ってよい場所に `node` が無い |
+| `ENTRY_INVALID`・`ENTRY_MISSING` | ランチャー | 入口が絶対パスでない・無い |
+| `LAUNCHER_INVALID`・`LAUNCHER_FAILED` | ランチャー | ランチャーの場所へ移れない（bash 版）・途中で失敗した（PowerShell 版） |
+| `ENTRY_FAILED` | ランチャーと入口 | 入口が 0 と、守りの 2 のほかで終わった。入口の中で例外が起きた |
+| `ENTRY_LOAD` | 入口 | 入口が使う部品を読み込めない |
+| `NODE_TOO_OLD` | 入口 | Node.js が 24 より古い |
+| `INPUT_INVALID`・`INPUT_TOO_LARGE` | 入口 | 入力が JSON の object でない・32 MiB を超える |
+| `TIME_LIMIT` | 入口 | ホストの時間切れの 3 秒前（最短で 1 秒）までに終わらない。同期の処理で止まっても、別のスレッドの見張りが終える |
+| `RESULT_INVALID` | 入口 | 機能が、決まった形でない結果を返した |
+
+入口の失敗は、助言では、宛先の経路でも「未検査」と理由コードを知らせる。
+
+ランチャーでは変えられないこと:
+
+- Windows の bash からは、子の終了コードの下位 8 ビットしか見えない。入口が 256 の倍数で終わると 0 に見える。`serve` を使う入口は、0 と 2 のほかで終わらない
+- Codex が Windows で PowerShell の `-Command` から起こすと、2 が 1 に丸められる。守りは、終了コードと `onFailure: block` の両方で止まる
+- 利用者のホームが Git のリポジトリなら、ホームの下に入れた `node` は、開いたリポジトリの中とみなして使わない
 
 ## 6. フックの共通処理
 
