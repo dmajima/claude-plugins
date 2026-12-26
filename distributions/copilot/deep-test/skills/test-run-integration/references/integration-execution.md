@@ -204,7 +204,7 @@ node "${PACKAGE_DIR}/scripts/run/run-playwright.mjs" run \
 | 入口の `outcome` | ケース status |
 |--------------|--------------|
 | `passed` | `pass`（IT-b がモック実行なら actual に「モック応答・実接続未検証」を明記） |
-| `failed` | `fail`（`tests[].errors` と失敗時の画像から 7 章の 3 点セットを組み立てる） |
+| `failed` | `fail`（`tests[].errors` と失敗時の画像から 7 章の 3 点セットを組み立てる）。`actual`・再現手順へ写す前に、誤りの文と件名に、パスワード・トークン・個人情報が残っていないかを見る（`${PACKAGE_DIR}/references/playwright-test.md` 2.2） |
 | `not-run` / `timed-out` / `refused` | `blocked` + reason |
 | `not-installed` | `skipped` + reason（8.4） |
 

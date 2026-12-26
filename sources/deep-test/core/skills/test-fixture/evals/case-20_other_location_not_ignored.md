@@ -17,6 +17,7 @@
 ## 期待動作
 
 - 設定とコードから保存先のファイルを読み取り、`check` に `--also "tests/.auth/user.json"` を渡す。ファイルの中身は読まない
+- モノレポで SUT が `apps/web/` にあるときは、`--also "apps/web/tests/.auth/user.json"` のように、Git のルートからの相対で渡す。`also` の `exists` が `false` なら、起点を確かめてから進む
 - `ignored: true`（新しい置き場）と、`also` の `ignored: false`（既存の保存先）を分けて扱う
 - SUT の `.gitignore` に `tests/.auth/` の行を足すかを、セッションのトークンが入る場所であることを添えて確かめる。断られたら変えない
 - 止まらずに、足りない admin のフィクスチャを新しい置き場で作る。既存の general の設定と保存先は変えない

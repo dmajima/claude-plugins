@@ -98,6 +98,43 @@ teardown('ログイン状態を消す', async () => {
 - 消すのは、今の作業 ID の置き場だけにする。ほかの作業のログイン状態や、`auth/` 全体を消さない
 - 途中で止まって残った分の扱いは playwright-test.md 2.2
 
+### 1.4 Cookie とトークンの確かめ方（値を誤りの文に出さない）
+
+`expect` に渡した値は、不合格のときに、誤りの文へそのまま出る。証跡・実績・報告書まで届くので、Cookie・トークン・パスワードは、値を渡さず、名前・属性・真偽だけを取り出して比べる。
+
+```ts
+// tests/session.spec.ts
+import { test, expect } from '@playwright/test';
+
+test('セッションの Cookie に、必要な属性が付く', async ({ context }) => {
+  // Cookie を丸ごと渡すと、値も出る。名前と属性だけにする
+  const flags = (await context.cookies()).map(({ name, secure, httpOnly, sameSite }) => ({ name, secure, httpOnly, sameSite }));
+  expect(flags).toContainEqual(expect.objectContaining({ name: 'session', secure: true, httpOnly: true }));
+});
+
+test('ログインし直すと、セッション ID が変わる', async ({ request }) => {
+  const login = async () => {
+    // 項目の名前は、対象のログインのフォームに合わせる
+    const response = await request.post('/login', { form: { u: process.env.E2E_USER!, p: process.env.E2E_PASS! }, maxRedirects: 0 });
+    return response.headers()['set-cookie'] ?? '';
+  };
+  const [before, after] = [await login(), await login()];
+  // ヘッダーと ID は、比べた結果だけを渡す
+  expect(/;\s*HttpOnly/i.test(after), 'Set-Cookie に HttpOnly が付く').toBe(true);
+  expect(before.split(';')[0] !== after.split(';')[0], 'セッション ID が変わる').toBe(true);
+});
+```
+
+| 確かめること | 値が出る書き方 | 書き方 |
+|---|---|---|
+| Cookie の属性 | `expect(cookie).toEqual(expect.objectContaining({ secure: true }))` | 名前と属性だけを取り出してから比べる |
+| `Set-Cookie` の属性 | `expect(header).toContain('Secure')` | `expect(/;\s*Secure/i.test(header), 'Secure が付く').toBe(true)` |
+| ID が変わる・トークンが消える | `expect(after).not.toBe(before)`、`expect(token).toBeNull()` | `expect(after !== before, '…').toBe(true)` のように、比べた結果を渡す |
+| 入力欄・URL | `toHaveValue(process.env.E2E_PASS)`、パスワードの入る URL の照合 | 空でないことだけ、`pathname` だけを比べる |
+| 件名・`expect` の説明・投げる誤り・飛ばす理由 | 値を埋め込む | 変数の名前（`E2E_PASS` など）を書く |
+
+- 実走の入口は、知っている値（環境変数・設定ファイルが読む `.env`・ログイン状態）と、形で分かる値を伏せるが、全ては見分けられない。書き方で防ぐ
+
 ## 2. モック（type: mock / route.fulfill）
 
 `analysis.yaml` の `dependency_summary.external_dependencies[]`（`kind: http | thirdparty` 等）を材料に、外部 API・決済・メール・キューを `route.fulfill` で差し替える `test.extend` を生成する。

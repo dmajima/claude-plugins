@@ -156,7 +156,7 @@ node "${PACKAGE_DIR}/scripts/run/run-playwright.mjs" run \
 | 入口の `outcome` | ケース status |
 |--------------|--------------|
 | `passed` | `pass`（actual にシナリオ完遂を記録） |
-| `failed` | `fail`（`tests[].errors` と失敗時の画像から 3 章の後続判断・defect を組み立てる。到達ステップを actual に記録） |
+| `failed` | `fail`（`tests[].errors` と失敗時の画像から 3 章の後続判断・defect を組み立てる。到達ステップを actual に記録）。`actual`・再現手順へ写す前に、誤りの文と件名に、パスワード・トークン・個人情報が残っていないかを見る（`${PACKAGE_DIR}/references/playwright-test.md` 2.2） |
 | `not-run` / `timed-out` / `refused` | `blocked` + reason |
 | `not-installed` | `skipped` + reason（7.4） |
 

@@ -22,6 +22,7 @@
 | 13 | case-13_endpoints_base_url.md | environment.yaml の endpoints[] 由来 base URL を対象として受領して観点別チェック（操作境界・範囲限定・マスキングは不変） | 対象受領（テスト用派生環境） |
 | 14 | case-14_dependency_fail_blocked.md | depends_on 依存先 fail → 後続ケース blocked（依存先 ID と結果を reason に記録・owasp_category/severity は付与しない。functional case-05 の同型） | 依存関係 / blocked |
 | 15 | [case-15_error_disclosure.md](case-15_error_disclosure.md) | 合成済みの画面で情報露出を判定 | 情報露出で fail とし、ケースと実行の識別情報、実際の表示の種類、影響に基づく重要度、分類、保護した証跡の参照を中間結果として返す。 |
+| 16 | case-16_cookie_value_in_message.md | automation: playwright-test × 不合格の誤りの文に Cookie の値が残っている → 伏せてから写し、テストの書き方の直しを伝える | 委譲 |
 
 ## ケースファイルの構成
 
@@ -40,4 +41,4 @@
 - 本スキルの実行結果は中間データとして返却するのみで、`test-results.yaml` への書き込みは`orchestrator-test` が行う
 - 実行は承認済みケースの範囲・非破壊操作に限定し、破壊的攻撃・対象外領域（ペネトレーションテスト・SCA・SAST）は行わない
 - evals は「返却する中間結果 JSON の内容」と「操作境界・マスキングの遵守」を検証対象とする
-- `automation: playwright-test`（実走の入口）経路は case-11（認証フィクスチャ storageState 切替の全 pass）/ case-12（実走前提不在の skipped）で扱い、MCP・`curl` 経路と併存する（0 章の非破壊境界は不変）
+- `automation: playwright-test`（実走の入口）経路は case-11（認証フィクスチャ storageState 切替の全 pass）/ case-12（実走前提不在の skipped）/ case-16（不合格の誤りの文に残った値）で扱い、MCP・`curl` 経路と併存する（0 章の非破壊境界は不変）

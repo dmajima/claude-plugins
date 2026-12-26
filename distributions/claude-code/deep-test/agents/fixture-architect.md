@@ -44,7 +44,7 @@ test-fixture（Phase 1.6）が生成 / 拡充したフィクスチャ基盤（`f
 ### 書き込み境界・認証情報の安全性
 
 6. **書き込み境界の遵守**: 生成 / 拡充が **SUT のテストディレクトリ**（`{project}/{test_root}/` ・`playwright.config.ts`）に限定され、SUT のプロダクションコード・DB スキーマ・業務ロジックを変更していないか。`test-results.yaml` / `test-cases.yaml` / `analysis.yaml` を書き換えていないか（`playwright-test.md` 4 章が SSOT）
-7. **認証情報のハードコード有無**: 認証情報の実値（ユーザー名 / パスワード / トークン / API キー）が config / fixture / setup に**ハードコードされていない**か。テスト専用の環境変数を参照するコードになっているか
+7. **認証情報のハードコード有無**: 認証情報の実値（ユーザー名 / パスワード / トークン / API キー）が config / fixture / setup に**ハードコードされていない**か。テスト専用の環境変数を参照するコードになっているか。Cookie・トークン・パスワードの値を、`expect` の引数・件名・説明に渡していないか（不合格のときに誤りの文へ出る。`skills/test-fixture/references/fixture-patterns.md` 1.4）
 8. **ログイン状態の置き場と後始末**: 新しく作った storageState の保存先が、SUT の Git のルートの `.agent/.local/plugins/deep-test/auth/<target-slug>/<作業 ID>/<ロール>.json` を指す絶対パスか（`auth-state.ts` の 1 か所で決め、setup・teardown・config が同じ値を使うか。Git のルートまでの相対が、ファイルの位置と合っているか）。書く前と消す前に、置き場までの経路にリンクが無いことを確かめているか。使い終わったら消す `auth.teardown.ts` が、setup プロジェクトの `teardown` に指定されているか。config がトレース・動画・HTML レポートを作らず、`outputDir` が `raw/` の下を指すか（入力したパスワードが残るため）。未除外のとき（既存の別の保存先も含む）の追記の提案と、足さずに続けたときの警告が、引き渡しにあるか（実トークンのコミット防止。`playwright-test.md` 2.1・3.1 が SSOT）
 9. **拡充の非破壊性**: 既存基盤の拡充時に既存フィクスチャ / config を破壊的に上書きしておらず、既存の書式・命名を尊重した不足分の非破壊マージになっているか。`status`（created / extended / existing）が実態と一致するか
 

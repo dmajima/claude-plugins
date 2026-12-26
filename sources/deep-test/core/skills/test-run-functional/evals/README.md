@@ -25,6 +25,8 @@
 | 16 | case-16_playwright_login_failure.md | automation: playwright-test × ログインの失敗で本体が動かない → blocked。パスワードを含む記録を残さない | 委譲 |
 | 17 | case-17_playwright_keep_trace.md | automation: playwright-test × 調査にトレースが要る → 証跡に入れず一時の置き場に残し、終わったら消す | 委譲・対話 |
 | 18 | case-18_user_recording.md | automation: manual-assist × 利用者が録画を渡した → 本人が確かめたものだけを証跡にし、確かめられなければ画像に替える | 委譲・対話 |
+| 19 | case-19_webserver_not_started.md | automation: playwright-test × 設定の webServer が起動しない → blocked。生の出力で理由を見て、終わったら消す | 委譲 |
+| 20 | case-20_passed_with_teardown_error.md | automation: playwright-test × 合格したが後始末が失敗 → pass とし、残った物を伝える | 委譲 |
 
 ## ケースファイルの構成
 
@@ -42,7 +44,7 @@
 
 実行スキルは`orchestrator-test` からの委譲起動が標準のため、本 evals の主軸は **実行手段（Playwright MCP・対象アプリ）の可否と結果 status の分岐**（pass / fail / blocked / skipped）である。
 特に blocked と skipped の使い分け（skipped = 実行手段不在 / blocked = 前提不成立・タイムアウト等のテスト論理上のブロック。yaml-schema-results.md 6 章）を case-03〜05 で検証する。
-`automation: playwright-test`（実走の入口）経路は case-09（全 pass）/ case-10（実走前提不在の skipped）/ case-15（途中で止まって残った物の後始末）/ case-16（ログインの失敗）/ case-17（トレースの一時の置き場）で扱い（15〜17 は 4 つの実行スキルに共通で、本 evals が代表する）、MCP 経路（`automation: playwright`）と併存する分岐を検証する。
+`automation: playwright-test`（実走の入口）経路は case-09（全 pass）/ case-10（実走前提不在の skipped）/ case-15（途中で止まって残った物の後始末）/ case-16（ログインの失敗）/ case-17（トレースの一時の置き場）/ case-19（画面のサーバーの失敗）/ case-20（後始末の失敗）で扱い（15〜17・19・20 は 4 つの実行スキルに共通で、本 evals が代表する）、MCP 経路（`automation: playwright`）と併存する分岐を検証する。
 手動 / 探索の軸は `automation: manual-assist`（case-07 / 08 / 13 / 14）と `exploratory`（チャーターベース人間セッションの発見事象記録。case-12）で扱う（規範は `${PACKAGE_DIR}/references/manual-execution.md`。非対話縮退は manual-assist / exploratory 共通機構のため case-08 が代表する）。
 manual-assist の聴取分岐は blocked 選択 = case-13 / エビデンスなし pass 申告 = case-14 / 録画の受け取り = case-18 が扱い、「後で実施」選択の縮退は test-run-scenario evals case-13 が専用で扱う。exploratory の結果終端はスキル横断で対応する（pass = test-run-scenario evals case-11 / fail = 本 evals case-12 / blocked = test-run-scenario evals case-14）。
 起動形態の軸（委譲 / 単独）は case-06 のみで扱う。

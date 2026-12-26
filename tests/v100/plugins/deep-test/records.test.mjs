@@ -2,7 +2,7 @@
 // 期待値は、旧構成の業務試験（tests/business/ の quality.mjs と quality-runners.mjs）の期待と、references/ の
 // retest-policy.md・yaml-schema.md・yaml-schema-results.md・report-format.md・manual-execution.md から決める。
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, truncateSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -217,11 +217,28 @@ describe('deep-test 壊れた記録と、書き込み先', { concurrency: 4, ski
     const { stdout, stderr } = await p.denied(p.local, /masking/)
     assert.doesNotMatch(stdout + stderr, /XXXX/)
   })
+
+  test('手順書と実走の入口の形で伏せた値があっても、手元の報告書を作れる', async t => {
+    const p = records(t, [second], ['pass']), data = JSON.parse(p.load('results'))
+    const actual = 'password=******** と password: P@ss****d!99 と token=a1b2****a7b8 と Bearer ******** と パスワード「P@ss****d!99」'
+    data.results[0].actual = actual
+    p.save('results', data)
+    const { report } = await p.json(p.local())
+    assert.ok(readFileSync(join(p.folder, report), 'utf8').includes(actual))
+  })
 })
 
 describe('deep-test 証跡に置かない物', { concurrency: 4, skip }, () => {
   test('種類の見分けは、記録（Python）とアーカイブ（Node.js）で同じ。伏せた値と、値の無い画面は置いてよい', async t => {
-    const files = putSamples(temporary(t)), paths = files.map(({ file }) => file)
+    const folder = temporary(t), files = putSamples(folder)
+    // 中身を全ては見ない大きさの物。文書と zip は確かめられないので置けない。画像は、大きくても値を含む形にならない。
+    for (const [name, kind] of [['large.log', '大きすぎて確かめられない記録'], ['large.ZIP', '大きすぎて確かめられない記録'], ['large.png', null]]) {
+      const file = join(folder, name)
+      writeFileSync(file, '')
+      truncateSync(file, 32 * 1024 * 1024 + 1)
+      files.push({ name, file, kind })
+    }
+    const paths = files.map(({ file }) => file)
     const { privateKind } = await import(pathToFileURL(at('scripts/run/private-files.mjs')).href)
     const source = "import sys, json\nsys.stdout.reconfigure(encoding='utf-8')\nsys.path.insert(0, sys.argv[1])\nfrom private_files import private_kind\nprint(json.dumps([private_kind(path) for path in sys.argv[2:]]))"
     const told = JSON.parse(await succeeds(launch(python, ['-B', '-c', source, at('scripts/common'), ...paths], { cwd: home, env: isolated })))
@@ -313,6 +330,53 @@ describe('deep-test 証跡に置かない物', { concurrency: 4, skip }, () => {
     assert.match(readFileSync(join(p.folder, 'report.md'), 'utf8'), /機微情報マスキング適用ケース[\s\S]*TC-FUNC-010[\s\S]*runs\[R20250110-101100\]/)
     const sheet = (await succeeds(p.sheet(ids(rows)))).trim()
     inspect(readFileSync(sheet, 'utf8'), '手順書', 1)
+  })
+})
+
+describe('deep-test 報告書と手順書の伏せ字', { concurrency: 4, skip }, () => {
+  test('名前から秘密と分かる値は、日本語の書き方でも、トークンや Cookie でも伏せる。説明の文は、そのまま残す', async t => {
+    const word = ['P@ss', 'w0rd!', '99'].join(''), key = ['a1b2', 'c3d4', 'e5f6', 'a7b8'].join('')
+    const hide = [
+      `パスワード: ${word}`, `パスワード「${word}」を入れる`, `パスワードに${word}を入れる`, `パスワード：${word}`, `パスワード欄に ${word} を入力`, `password=${word}`,
+      `token=${key}`, `アクセストークン: ${key}`, `api_key: '${key}'`, `session=${key}`, `Set-Cookie: connect.sid=${key}; Path=/; HttpOnly`
+    ]
+    const keep = [
+      'パスワード: 8 文字以上 64 文字以下', 'パスワード：未入力', 'パスワードは8文字以上20文字以内', 'パスワードに 7 文字の値を入れると、誤りの文が出る', 'パスワード: E2E_PASS（環境変数の名前）', 'パスワードリセットURLは https://example.invalid/reset1',
+      'トークンは 30 分で切れる', 'tokenの有効期限は 2026-12-31T23:59:59Z', 'Cookie に HttpOnly と Secure が付く', 'Cookie: SameSite=Lax', 'Cookieは Max-Age=3600 が付く', 'cookie に rememberMe=1 が付く', 'session_timeout_minutes=30', 'セッションの ID が、ログインの前後で変わる',
+      // 伏せた後の値
+      'パスワード「P@ss****d!99」', 'token=a1b2****a7b8', 'Cookie: connect.sid=********'
+    ]
+    const p = records(t, [{ ...manual, steps: [...hide, ...keep] }], ['fail']), data = JSON.parse(p.load('results'))
+    data.results[0].defect = { ...defect, reproduction_steps: [...hide, ...keep] }
+    p.save('results', data)
+    await succeeds(p.render())
+    for (const file of [join(p.folder, 'report.md'), (await succeeds(p.sheet([manual.id]))).trim()]) {
+      const lines = readFileSync(file, 'utf8').split('\n')
+      assert.deepEqual(lines.filter(line => line.includes(word) || line.includes(key)), [])
+      for (const text of keep) assert.ok(lines.some(line => line.includes(text)), text)
+      // 伏せた所のほかは変えない。
+      for (const shown of [`パスワード「${word.slice(0, 4)}****${word.slice(-4)}」を入れる`, `connect.sid=${key.slice(0, 4)}****${key.slice(-4)}; Path=/; HttpOnly`]) assert.ok(lines.some(line => line.includes(shown)), shown)
+    }
+  })
+})
+
+describe('deep-test 長い文の伏せ字と見分け', { concurrency: 4, skip }, () => {
+  test('報告書の伏せ字と、証跡の見分けは、同じ並びの長い繰り返しでも、長さに比例する時間で終わる', async t => {
+    // 1 つでも長さの 2 乗になると、制限の時間を大きく超える。そのときは、待たずに止める。
+    const units = ['a', 'a1', ' ', 'token', 'token=', 'パスワード', 'パスワードは', 'パスワード「', 'cookie=a=', 'password=', 'session-', 'pass ', '- fill("', 'textbox "pass ', '\\'], heads = ['', 'textbox "pass ', 'cookie=', 'token']
+    const source = `import faulthandler, json, sys
+faulthandler.dump_traceback_later(40, exit=True)
+sys.path[:0] = sys.argv[1:3]
+import report_model, private_files
+for text in json.loads(sys.stdin.read()):
+    report_model.mask_secrets_in_text(text)
+    private_files._kind_of(text.encode("utf-8"))
+print("ok")`
+    const texts = size => heads.flatMap(head => units.map(unit => head + unit.repeat(size / unit.length) + '****')), began = performance.now()
+    assert.equal((await succeeds(launch(python, ['-B', '-c', source, at('skills/test-report/scripts/report'), at('scripts/common')], { cwd: home, env: isolated, input: JSON.stringify(texts(100_000)) }))).trim(), 'ok')
+    const { privateKind } = await import(pathToFileURL(at('scripts/run/private-files.mjs')).href), folder = temporary(t)
+    for (const [i, text] of texts(400_000).entries()) { const file = join(folder, `${i}.txt`); writeFileSync(file, text); privateKind(file) }
+    assert.ok(performance.now() - began < 40_000, `${Math.round(performance.now() - began)} ミリ秒かかった`)
   })
 })
 

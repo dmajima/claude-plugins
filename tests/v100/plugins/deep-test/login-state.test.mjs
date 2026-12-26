@@ -1,9 +1,9 @@
 // deep-test のログイン状態の置き場と、Playwright Test の実走の入口。
 // 期待値は、playwright-test.md 2 章・3.1 と fixture-procedures.md 5.1、利用者の決定（未除外は警告だけで続ける）から決める。
-// ランナーは、結果の形を本物（1.61.0）に合わせた代わりを置く。本物での確かめは、環境変数 V100_PLAYWRIGHT_TEST に、
+// ランナーは、結果の形を本物（1.61.0）に合わせた代わり（runner.mjs）を置く。誤りの文の伏せ字は messages.test.mjs で見る。本物での確かめは、環境変数 V100_PLAYWRIGHT_TEST に、
 // @playwright/test の入った node_modules を持つフォルダの絶対パスがあるときだけ動く（取得はしない）。
 import assert from 'node:assert/strict'
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync, statSync, symlinkSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { describe, test } from 'node:test'
@@ -12,14 +12,9 @@ import { linkDirectory, outside, assertUntouched } from '../../support/links.mjs
 import { project } from '../../support/packaged.mjs'
 import { assertUnchanged, filesUnder, git, launch, snapshot, temporary, windows, write } from '../../support/repo.mjs'
 import { at, code, explain, isolated, read, refused, shell, slashed, succeeds } from './helper.mjs'
+import { answered, entry, home, one, other, pass, passing, png, site, slug, token, unlink } from './runner.mjs'
 
 const patterns = 'skills/test-fixture/references/fixture-patterns.md', rules = 'references/playwright-test.md'
-const home = '.agent/.local/plugins/deep-test', slug = 'sample-web-app', one = '20261213_01_確認', other = '20261213_02_別の作業'
-// どこから起こしても同じに動くことも見るため、入口は、対象と関係の無いフォルダから起こす。
-const elsewhere = temporary(null, 'v100-cwd-')
-const entry = (args, env = isolated) => launch(process.execPath, [at('scripts/run/run-playwright.mjs'), ...args], { cwd: elsewhere, env })
-// リンクだけを外す。指す先には触れない。
-const unlink = path => (windows ? rmdirSync : unlinkSync)(path)
 
 describe('deep-test 生成するテストコード', { concurrency: 4 }, () => {
   // 手順書のコードを、ES モジュールのプロジェクトに置く。手順書のとおり __dirname を import.meta.dirname に替え、
@@ -109,14 +104,18 @@ describe('deep-test 置き場の確かめ', { concurrency: 4 }, () => {
   const command = code('skills/test-fixture/references/fixture-procedures.md', 'run-playwright.mjs', ' check ').replace('<SUT の project= ルートの絶対パス>', '$SUT').replace('<target-slug>', slug).replace('<作業 ID>', one)
   const check = (root, ...more) => shell([command, ...more].join(' '), { SUT: root })
 
-  test('未除外なら知らせるだけで続け、何も書かない。除外は、実際に書くファイルの場所で確かめる', async t => {
+  test('未除外なら知らせるだけで続け、何も書かない。除外は、書くフォルダと、その中に書くファイルの両方で確かめる', async t => {
     const cases = [
       ['/.agent/.local/\n', true], ['', false],
       // 作業領域の全体は除外に見えても、書く場所だけが取り消されている。
       ['/.agent/.local/*\n!/.agent/.local/plugins/\n', false],
       [`/.agent/.local/*\n!/.agent/.local/plugins/\n/${home}/*\n!/${home}/auth/\n`, false],
       [`/.agent/.local/*\n!/.agent/.local/plugins/\n/${home}/*\n!/${home}/raw/\n`, false],
-      [`/.agent/.local/*\n!/.agent/.local/plugins/\n/${home}/auth/\n/${home}/raw/\n`, true]
+      [`/.agent/.local/*\n!/.agent/.local/plugins/\n/${home}/auth/\n/${home}/raw/\n`, true],
+      // 種類で除外した案件では、トレースや標準出力が除外されていない。
+      ['*.json\n', false], [`*.json\n/${home}/auth/\n`, false], [`/${home}/raw/\n`, false], ['*.json\n*.txt\n*.zip\n*.md\n*.png\n', false],
+      // 種類で取り消した案件では、フォルダは除外に見えても、中のファイルが追加の対象になる。
+      ...['*.json', '*.txt', '*.md', '*.zip', '*.png', 'admin.json', 'notes.json'].map(name => [`/.agent/.local/**\n!/.agent/.local/**/\n!/.agent/.local/**/${name}\n`, false])
     ]
     const { root } = project(t)
     for (const [rule, ignored] of cases) {
@@ -134,7 +133,7 @@ describe('deep-test 置き場の確かめ', { concurrency: 4 }, () => {
     write(root, 'tests/.auth/user.json', token)
     write(root, 'tests/.auth/admin.json', token)
     const files = ['--also', 'tests/.auth/user.json', '--also', 'tests/.auth/admin.json']
-    const rows = (user, admin) => [{ file: 'tests/.auth/user.json', ...user }, { file: 'tests/.auth/admin.json', ...admin }]
+    const rows = (user, admin) => [{ file: 'tests/.auth/user.json', exists: true, ...user }, { file: 'tests/.auth/admin.json', exists: true, ...admin }]
     const open = { ignored: false, tracked: false }, kept = { ignored: true, tracked: false }
     let answer = JSON.parse(await succeeds(check(root, ...files)))
     assert.deepEqual([answer.ok, answer.ignored, answer.also], [true, true, rows(open, open)])
@@ -146,6 +145,23 @@ describe('deep-test 置き場の確かめ', { concurrency: 4 }, () => {
     assert.deepEqual([JSON.parse(stdout).ok, JSON.parse(stdout).also], [false, rows({ ignored: true, tracked: true }, open)])
     assert.ok(!(stdout + stderr).includes(token))
     for (const file of ['../user.json', '/user.json', 'C:/user.json']) await refused(check(root, '--also', `'${file}'`), /USAGE/)
+  })
+
+  test('既存の別の保存先は、Git のルートからの相対で受ける。SUT からの相対と取り違えたら、正しい書き方を伝えて止まる', async t => {
+    const { root } = project(t), inner = join(root, 'apps/web'), file = 'apps/web/tests/.auth/user.json'
+    mkdirSync(inner, { recursive: true })
+    const also = async given => JSON.parse(await succeeds(check(inner, '--also', given))).also[0]
+    // まだ作られていないだけなら、無いことを伝えて続ける。
+    assert.deepEqual(await also(file), { file, exists: false, ignored: false, tracked: false })
+    assert.deepEqual(await also('tests/.auth/user.json'), { file: 'tests/.auth/user.json', exists: false, ignored: false, tracked: false })
+    write(root, file, '{}')
+    assert.deepEqual(await also(file), { file, exists: true, ignored: false, tracked: false })
+    for (const tracked of [false, true]) {
+      if (tracked) git(root, 'add', '--force', '--', file)
+      const { stdout } = await refused(check(inner, '--also', 'tests/.auth/user.json'), /USAGE/, 64)
+      assert.ok(JSON.parse(stdout).message.includes(file), '正しい書き方が無い')
+    }
+    await refused(check(inner, '--also', file), /"tracked": true/, 4)
   })
 
   test('追跡済みのファイル・リンク・別のリポジトリが、置き場までの途中にあれば止まり、中身を出さない', async t => {
@@ -194,66 +210,6 @@ describe('deep-test 置き場の確かめ', { concurrency: 4 }, () => {
 })
 
 describe('deep-test 実走の入口', { concurrency: 4 }, () => {
-  const user = 'user-unique-4711', pass = ['pass', 'word', 'unique', '4711'].join('-'), token = ['session', 'token', 'unique'].join('-')
-  // コードに直に書いた値は、環境変数からは分からない。操作の記録の形で見分ける。
-  const literal = ['literal', 'secret', '55'].join('-'), secrets = [user, pass, token, literal]
-  const png = Buffer.from('89504e470d0a1a0a0000', 'hex')
-
-  // 代わりのランナー。渡されたものを控えてから、body を実行する。body では、下の道具が使える。
-  const stub = body => `import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
-import { spawn } from 'node:child_process'
-import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
-const args = process.argv.slice(2), option = name => args.find(arg => arg.startsWith(name + '='))?.slice(name.length + 1)
-const { E2E_PASS: pass, E2E_TOKEN: token, DEEP_TEST_TASK: task, PLAYWRIGHT_JSON_OUTPUT_FILE: result } = process.env
-const output = option('--output'), place = join(output, '../../../..'), state = join(place, 'auth/${slug}', task, 'user.json')
-const put = (path, data) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, data) }
-const png = Buffer.from('${png.toString('hex')}', 'hex')
-put(join(process.cwd(), 'seen.json'), JSON.stringify({ args, cwd: process.cwd(), task, before: existsSync(output) || existsSync(state) }))
-// 標準出力・トレース・失敗時の記録には、入力した値が入る。
-const log = '  - fill("' + pass + '")', shown = '- textbox "パスワード" [ref=e5]: ' + pass
-put(state, JSON.stringify({ cookies: [{ name: 'session', value: token }], origins: [] }))
-put(join(output, 'x/trace.zip'), 'PK' + pass)
-put(join(output, 'x/error-context.md'), shown)
-console.log(log); console.error(shown); console.log('  \\x1b[1mpw:api \\x1b[0m  fill("${literal}")')
-const once = (status, more = {}) => ({ status, duration: 12.4, retry: 0, errors: [], attachments: [], ...more })
-const test = (projectName, status, results, annotations = []) => ({ projectName, projectId: projectName, status, expectedStatus: 'passed', annotations, results })
-const spec = (title, line, ...tests) => ({ title, line, column: 1, tests })
-const inFile = (file, specs) => specs.map(item => ({ ...item, file }))
-const suite = (file, specs, suites = []) => ({ title: file, file, line: 0, column: 0, specs: inFile(file, specs), suites: suites.map(inner => ({ ...inner, file, specs: inFile(file, inner.specs) })) })
-const report = (suites, errors = []) => put(result, JSON.stringify({ config: { version: '1.61.0', rootDir: process.cwd() }, suites, errors, stats: { startTime: '2026-12-13T01:11:00.000Z' } }))
-${body}
-`
-  const passing = `report([suite('auth.setup.ts', [spec('authenticate', 6, test('setup', 'expected', [once('passed')]))]),
-  suite('top.spec.ts', [], [{ title: '一覧', line: 2, specs: [spec('開ける', 3, test('authenticated', 'expected', [once('passed')]))] }])])`
-
-  // inner は、モノレポの中の、試験対象のフォルダ。
-  function site(t, body = passing, { inner = '', ...options } = {}) {
-    const { root, folder } = project(t, options), sut = join(root, inner)
-    mkdirSync(sut, { recursive: true })
-    if (body !== null) {
-      write(sut, 'node_modules/@playwright/test/package.json', '{ "name": "@playwright/test", "type": "module", "exports": { "./package.json": "./package.json" } }')
-      write(sut, 'node_modules/@playwright/test/cli.js', stub(body))
-    }
-    const evidence = join(folder, 'workspace/deep-test', slug, 'evidence/R20261213-101100/TC-FUNC-001')
-    const common = ['--sut', sut, '--target', slug, '--task', one]
-    const env = { ...isolated, E2E_USER: user, E2E_PASS: pass, E2E_TOKEN: token, E2E_PIN_PW: 'ab12' }
-    const call = (...args) => entry(args, env)
-    const run = (args = ['--project=authenticated'], ...more) => call('run', ...common, '--evidence', evidence, ...more, '--', ...args)
-    const result = (name = '80_playwright-result.json') => JSON.parse(readFileSync(join(evidence, name), 'utf8'))
-    const seen = () => JSON.parse(readFileSync(join(sut, 'seen.json'), 'utf8'))
-    const left = () => filesUnder(join(root, home))
-    // 入力した値も、ログイン状態も、証跡と画面の表示に無いこと。
-    const clean = ({ stdout, stderr }) => {
-      for (const value of secrets) {
-        assert.ok(!`${stdout}${stderr}`.includes(value), '画面の表示に秘密の値がある')
-        for (const file of filesUnder(evidence)) assert.ok(!readFileSync(join(evidence, file)).includes(value), `${file} に秘密の値がある`)
-      }
-    }
-    return { root, evidence, common, call, run, result, seen, left, clean }
-  }
-  const answered = async (promise, exit) => { const done = await promise; assert.equal(done.code, exit, explain(done)); return { ...done, answer: JSON.parse(done.stdout) } }
-
   test('合格したら、選んだ項目だけの結果を証跡に残し、生の出力とログイン状態を消す', async t => {
     const { root, evidence, run, result, seen, left, clean } = site(t)
     const done = await answered(run(['tests/top.spec.ts', '--project=authenticated', '-g', '開ける']), 0)
@@ -268,7 +224,8 @@ ${body}
     assert.deepEqual(left(), [])
     const { args, cwd, task, before } = seen()
     assert.deepEqual([args.slice(0, 5), resolve(cwd), task, before], [['test', 'tests/top.spec.ts', '--project=authenticated', '-g', '開ける'], root, one, false])
-    assert.deepEqual(args.slice(5), ['--reporter=json', '--trace=off', `--output=${join(root, home, 'raw', slug, one, 'output')}`])
+    // 利用者の設定のレポーターに代えて、結果の JSON と、入口に知らせる小さなレポーターだけにする。
+    assert.deepEqual(args.slice(5), ['--trace=off', `--output=${join(root, home, 'raw', slug, one, 'output')}`, `--reporter=json,${at('scripts/run/playwright-notes.mjs')}`])
   })
 
   test('不合格なら、誤りの要点と画面の画像だけを残す。値は伏せ、画像でない物と外のファイルは写さない', async t => {
@@ -299,10 +256,13 @@ report([suite('top.spec.ts', [spec('保存 ' + pass, 9, test('authenticated', 'u
     const cases = [
       [`report([suite('auth.setup.ts', [spec('authenticate', 6, test('setup', 'unexpected', [${failure}]))]), suite('top.spec.ts', [spec('開ける', 3, test('authenticated', 'skipped', []))])])`,
         ({ counts, support }) => { assert.equal(counts.notRun, 1); assert.deepEqual(support.map(({ title, errors }) => [title, errors]), [['authenticate', ['TimeoutError: locator.fill: 時間切れ']]]) }],
-      ["console.error('SyntaxError: playwright.config.ts: 読めない'); process.exit(1)", ({ errors }) => assert.match(errors[0], /SyntaxError: playwright\.config\.ts: 読めない$/)],
+      // 結果の JSON が無いときは、標準出力の、誤りの文から先だけを使う。その前には、対象のコードが書いた物が混ざる。
+      ["console.error('SyntaxError: playwright.config.ts: 読めない'); process.exit(1)", ({ errors }) => assert.deepEqual(errors, ['SyntaxError: playwright.config.ts: 読めない'])],
       ["report([], [{ message: 'Error: No tests found' }])", ({ errors }) => assert.deepEqual(errors, ['Error: No tests found'])],
       ["report([suite('top.spec.ts', [spec('開ける', 3, test('authenticated', 'skipped', [once('skipped')], [{ type: 'skip', description: '未対応の環境' }]))])])",
-        ({ counts, tests }) => { assert.deepEqual([counts.skipped, counts.notRun], [1, 0]); assert.equal(tests[0].reason, '未対応の環境') }]
+        ({ counts, tests }) => { assert.deepEqual([counts.skipped, counts.notRun], [1, 0]); assert.equal(tests[0].reason, '未対応の環境') }],
+      // 始まった後に止められたテストは、飛ばしたのではなく、動き終えていない。
+      ["report([suite('top.spec.ts', [spec('開ける', 3, test('authenticated', 'skipped', [once('interrupted')]))])])", ({ counts }) => assert.deepEqual([counts.skipped, counts.notRun], [0, 1])]
     ]
     for (const [body, expect] of cases) {
       const { run, left, clean } = site(t, body)
@@ -325,6 +285,40 @@ report([suite('top.spec.ts', [spec('保存 ' + pass, 9, test('authenticated', 'u
     await answered(run([]), 1)
   })
 
+  test('プロジェクトは、空白で区切って並べた分も全て見る。頼んだどれかの不合格は、準備の失敗で隠さない', async t => {
+    const failure = text => `once('failed', { errors: [{ message: 'Error: ${text}' }] })`
+    const both = site(t, `report([suite('top.spec.ts', [spec('開ける', 3, test('one', 'expected', [once('passed')]), test('two', 'unexpected', [${failure('期待と違う')}]))])])`)
+    for (const args of [['--project', 'one', 'two'], ['--project', 'one', '--project', 'two'], ['--project=one', '--project=two'], ['tests/top.spec.ts', '--project', 'one', 'two', '-g', '開ける']]) {
+      const { answer } = await answered(both.run(args), 1)
+      assert.deepEqual([answer.outcome, answer.counts.passed, answer.counts.failed, answer.support], ['failed', 1, 1, undefined], args.join(' '))
+    }
+    // 次のオプションの値は、プロジェクトの名前ではない。
+    for (const args of [['--project', 'one'], ['--project', 'one', '-g', 'two'], ['--project=one', 'two']]) await answered(both.run(args), 0)
+
+    // ログインに失敗して片方が動かなくても、未認証のほうが見つけた欠陥を先に伝える。
+    const access = site(t, `report([suite('auth.setup.ts', [spec('authenticate', 6, test('setup', 'unexpected', [${failure('ログインできない')}]))]),
+      suite('top.access.spec.ts', [spec('守られている', 3, test('authenticated', 'skipped', []), test('unauthenticated', 'unexpected', [${failure('未認証で入れる')}]))])])`)
+    const { answer } = await answered(access.run(['--project=authenticated', '--project=unauthenticated']), 1)
+    assert.deepEqual([answer.outcome, answer.counts.failed, answer.counts.notRun], ['failed', 1, 1])
+    assert.deepEqual([answer.tests.filter(({ status }) => status === 'failed').map(({ project, errors }) => [project, errors]), answer.support.map(({ title }) => title)], [[['unauthenticated', ['Error: 未認証で入れる']]], ['authenticate']])
+    // ログインを伴うほうだけを頼んだときは、対象の不合格ではない。
+    assert.equal((await answered(access.run(['--project=authenticated']), 2)).answer.outcome, 'not-run')
+  })
+
+  test('対象に入っている道具は、npx と同じに、名前だけで呼べる。モノレポでは、リポジトリのルートの分も探す', async t => {
+    const { root, run } = site(t, `put(join(process.cwd(), 'ran.json'), JSON.stringify(['v100-near', 'v100-both', 'v100-far'].map(name => execSync(name, { encoding: 'utf8' }).trim())))
+${passing}`, { inner: 'apps/web' })
+    const tool = (folder, name) => {
+      const file = `${folder}node_modules/.bin/${name}`, says = folder ? 'app' : 'root'
+      write(root, `${file}.cmd`, `@echo ${says}\r\n`)
+      write(root, file, `#!/bin/sh\necho ${says}\n`)
+      if (!windows) chmodSync(join(root, file), 0o755)
+    }
+    for (const [folder, name] of [['apps/web/', 'v100-near'], ['apps/web/', 'v100-both'], ['', 'v100-both'], ['', 'v100-far']]) tool(folder, name)
+    await answered(run(), 0)
+    assert.deepEqual(JSON.parse(readFileSync(join(root, 'apps/web/ran.json'), 'utf8')), ['app', 'app', 'root'])
+  })
+
   test('モノレポでは、試験対象のフォルダで動かし、置き場は、リポジトリのルートに作る', async t => {
     const { root, common, call, run, seen, left } = site(t, passing, { inner: 'apps/web' })
     assert.equal((await answered(run(undefined, '--keep-trace'), 0)).answer.kept, `${home}/raw/${slug}/${one}`)
@@ -340,9 +334,14 @@ report([suite('top.spec.ts', [spec('保存 ' + pass, 9, test('authenticated', 'u
       const { root, run, left, clean } = site(t, `${stubborn ? "process.on('SIGINT', () => {})" : ''}
 const beat = "process.on('SIGINT', () => {}); setInterval(() => require('fs').appendFileSync(process.argv[1], '.'), 20)"
 spawn(process.execPath, ['-e', beat, join(process.cwd(), 'beat.txt')], { stdio: 'ignore', windowsHide: true })
+const [ended, cut, last] = [['a', 3, '開ける'], ['b', 6, '閉じる'], ['c', 9, '保存 ' + pass]].map(([id, line, title]) => running(id, 'authenticated', 'top.spec.ts', line, title))
+tell('onTestBegin', ended); tell('onTestEnd', ended, { status: 'passed' }); tell('onTestBegin', cut); tell('onTestEnd', cut, { status: 'interrupted' }); tell('onTestBegin', last)
+console.log('Error: 途中の誤り ' + pass)
 setInterval(() => put(join(output, 'x/late.txt'), pass), 20)`)
       const done = await answered(run(undefined, '--timeout-sec', '6'), 3)
-      assert.equal(done.answer.outcome, 'timed-out')
+      // 標準出力の文は、どこで止まったかの手掛かりにならず、値が混ざるので使わない。途中だったテストだけを伝える。
+      assert.deepEqual([done.answer.outcome, done.answer.errors], ['timed-out', undefined])
+      assert.deepEqual(done.answer.running, [[6, '閉じる'], [9, '保存 ********']].map(([line, title]) => ({ file: 'top.spec.ts', line, title, project: 'authenticated' })))
       clean(done)
       const beats = () => statSync(join(root, 'beat.txt')).size
       const stopped = beats()
@@ -351,6 +350,14 @@ setInterval(() => put(join(output, 'x/late.txt'), pass), 20)`)
       assert.equal(beats(), stopped, 'ランナーの子が残っている')
       assert.deepEqual(left(), [])
     }
+  })
+
+  test('テストを始める前に止まったまま時間を過ぎたら、途中のテストが無いことを伝える', async t => {
+    const { run, left, clean } = site(t, passing, { early: "console.log('Error: ' + process.env.E2E_PASS); await new Promise(() => setInterval(() => {}, 1000))" })
+    const done = await answered(run(undefined, '--timeout-sec', '2'), 3)
+    assert.deepEqual([done.answer.outcome, done.answer.errors, done.answer.running, done.answer.tests], ['timed-out', undefined, [], undefined])
+    clean(done)
+    assert.deepEqual(left(), [])
   })
 
   test('外から止められたら、ランナーを止め、残った物を消す', { skip: windows ? 'Windows では、外から止めると片付けの機会が無い（手順書は discard を案内する）' : false }, async t => {
@@ -377,8 +384,12 @@ setInterval(() => put(join(output, 'x/late.txt'), pass), 20)`)
     assert.deepEqual(left().filter(path => !others.includes(path)).map(path => path.replace(`raw/${slug}/${one}/`, '')), ['output.txt', 'output/x/error-context.md', 'output/x/trace.zip', 'result.json'])
     assert.equal(git(root, 'status', '--porcelain', '--', '.agent'), '')
 
-    assert.equal((await answered(run(), 0)).answer.kept, undefined)
-    assert.equal(seen().before, false, '前の実行の残りがあるまま始めた')
+    // 生の出力は、上で残した分。ログイン状態は、途中で止まった実行が残した形。
+    for (const trace of [true, false]) {
+      if (!trace) write(root, `${home}/auth/${slug}/${one}/user.json`, '残り')
+      assert.equal((await answered(run(), 0)).answer.kept, undefined)
+      assert.equal(seen().before, false, '前の実行の残りがあるまま始めた')
+    }
     await answered(run(undefined, '--keep-trace'), 0)
     write(root, `${home}/auth/${slug}/${one}/user.json`, '残り')
     const { answer } = await answered(call('discard', ...common), 0)
@@ -462,47 +473,85 @@ setInterval(() => put(join(output, 'x/late.txt'), pass), 20)`)
 describe('deep-test 本物の Playwright Test', { concurrency: 1 }, () => {
   const kit = process.env.V100_PLAYWRIGHT_TEST
   const skip = kit ? false : '環境変数 V100_PLAYWRIGHT_TEST（@playwright/test の入った node_modules を持つフォルダの絶対パス）が無い'
-  const user = 'user-unique-4711', pass = ['pass', 'word', 'unique', '4711'].join('-'), prefix = ['SESSION', 'TOKEN'].join('-')
+  const user = ['tester-unique', 'example.invalid'].join('@'), pass = ['Pa"ss', 'w0rd&', '4711+x/y'].join(''), prefix = ['SESSION', 'TOKEN'].join('-')
+  // URL や JSON の中で形が変わっても、そのまま残る所で探す。
+  const secrets = ['tester-unique', 'ssw0rd', '4711', prefix]
+  const imports = "import { test, expect } from '@playwright/test'\n"
 
-  // ログインのある最小のアプリ。127.0.0.1 だけで待つ。
-  function application(t, { stuck = false } = {}) {
+  // ログインのある最小のアプリ。127.0.0.1 だけで待つ。get は、入力した値を URL に載せるフォーム。
+  function application(t, { stuck = false, get = false, flags = 'HttpOnly' } = {}) {
     let count = 0
     const server = createServer((request, response) => {
       const page = (status, body, headers = {}) => { response.writeHead(status, { 'content-type': 'text/html; charset=utf-8', ...headers }); response.end(`<!doctype html><html lang="ja"><title>t</title><body>${body}</body></html>`) }
-      if (request.url === '/login' && request.method === 'POST') return page(302, '', { location: '/dashboard', 'set-cookie': `session=${prefix}-${++count}; HttpOnly; Path=/` })
-      if (request.url === '/login') return page(200, `<form method="post" action="/login"><label>ユーザー名 <input name="u"></label><label>パスワード <input type="password" name="p"></label><button type="${stuck ? 'button' : 'submit'}">ログイン</button></form>`)
+      if (request.url === '/login' && request.method === 'POST') return page(302, '', { location: '/dashboard', 'set-cookie': `session=${prefix}-${++count}; ${flags}; Path=/` })
+      if (request.url === '/login') return page(200, `<form method="${get ? 'get' : 'post'}" action="${get ? '/enter' : '/login'}"><label>ユーザー名 <input name="u"></label><label>パスワード <input type="password" name="p"></label><button type="${stuck ? 'button' : 'submit'}">ログイン</button></form>`)
+      if (request.url.startsWith('/enter')) return page(200, '<h1>まだ入れない</h1>')
       return request.headers.cookie?.includes(prefix) ? page(200, '<h1>ダッシュボード</h1>') : page(302, '', { location: '/login' })
     })
-    t.after(() => server.close())
+    t.after(() => { server.closeAllConnections(); server.close() })
     return new Promise(done => server.listen(0, '127.0.0.1', () => done(`http://127.0.0.1:${server.address().port}`)))
   }
 
-  test('手順書のコードと命令で、ログインを伴う試験の合格・不合格・ログインの失敗・認可の確認のどれでも、秘密の値が残らない', { skip }, async t => {
-    const heading = name => `await page.goto('/dashboard'); await expect(page.getByRole('heading', { name: '${name}' })).toBeVisible({ timeout: 2000 })`
-    const access = "await page.goto('/dashboard'); await expect(page).toHaveURL(info.project.name === 'unauthenticated' ? /login/ : /dashboard/)"
-    const cases = [
-      ['合格', 0, {}, 'top.spec.ts', heading('ダッシュボード'), []], ['不合格', 1, {}, 'top.spec.ts', heading('無い見出し'), ['81_screenshot.png']],
-      ['ログインの失敗', 2, { stuck: true }, 'top.spec.ts', heading('ダッシュボード'), ['81_screenshot.png']], ['認可の確認', 0, {}, 'top.access.spec.ts', access, [], ['--project=unauthenticated']]
-    ]
-    for (const [title, exit, app, spec, body, images, more = []] of cases) {
-      const { root, folder } = project(t), url = await application(t, app)
-      symlinkSync(join(kit, 'node_modules'), join(root, 'node_modules'), windows ? 'junction' : 'dir')
-      for (const name of ['auth-state', 'auth.setup', 'auth.teardown']) write(root, `tests/${name}.ts`, code(patterns, `// tests/${name}.ts`))
-      write(root, 'playwright.config.ts', code(rules, 'defineConfig'))
-      write(root, 'package.json', '{ "private": true }')
-      write(root, `tests/${spec}`, `import { test, expect } from '@playwright/test'\ntest('開ける', async ({ page }, info) => { ${body} })\n`)
-      const evidence = join(folder, 'workspace/deep-test', slug, 'evidence/R20261213-101100/TC-FUNC-001')
-      // ブラウザは、利用者のホームの下（ms-playwright）にあるものを使う。
-      const done = await entry(['run', '--sut', root, '--target', slug, '--task', one, '--evidence', evidence, '--', `tests/${spec}`, '--project=authenticated', ...more],
-        { ...isolated, HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, BASE_URL: url, E2E_USER: user, E2E_PASS: pass })
-      assert.equal(done.code, exit, `${title}: ${explain(done)}`)
-      if (!exit) assert.equal(JSON.parse(done.stdout).counts.passed, 1 + more.length)
-      assert.deepEqual(filesUnder(evidence), ['80_playwright-result.json', ...images], title)
-      for (const value of [user, pass, prefix]) {
-        assert.ok(!explain(done).includes(value), `${title}: 画面の表示に秘密の値がある`)
-        for (const file of filesUnder(evidence)) assert.ok(!readFileSync(join(evidence, file)).includes(value), `${title}: ${file} に秘密の値がある`)
-      }
-      assert.deepEqual(filesUnder(join(root, home)), [], title)
+  // 手順書のコードで作った対象で、1 つの spec を動かす。画面の表示・証跡・置き場のどこにも、値が無いことを確かめる。
+  async function play(t, { title, exit, app, spec = 'top.spec.ts', body, code: given = `${imports}test('開ける', async ({ page }, info) => { ${body} })\n`, images = [], access = false, dotenv = false, more = [] }) {
+    const { root, folder } = project(t), url = await application(t, app)
+    symlinkSync(join(kit, 'node_modules'), join(root, 'node_modules'), windows ? 'junction' : 'dir')
+    for (const name of ['auth-state', 'auth.setup', 'auth.teardown']) write(root, `tests/${name}.ts`, code(patterns, `// tests/${name}.ts`))
+    write(root, 'playwright.config.ts', code(rules, 'defineConfig').replace('export default', dotenv ? "process.loadEnvFile('.env');\nexport default" : 'export default'))
+    if (dotenv) write(root, '.env', `E2E_PASS='${pass}'\n`)
+    write(root, 'package.json', '{ "private": true }')
+    write(root, `tests/${spec}`, given)
+    const evidence = join(folder, 'workspace/deep-test', slug, 'evidence/R20261213-101100/TC-FUNC-001'), common = ['--sut', root, '--target', slug, '--task', one]
+    // ブラウザは、利用者のホームの下（ms-playwright）にあるものを使う。
+    const env = { ...isolated, HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, BASE_URL: url, E2E_USER: user, ...(!dotenv && { E2E_PASS: pass }) }
+    const done = await entry(['run', ...common, '--evidence', evidence, ...more, '--', `tests/${spec}`, '--project=authenticated', ...(access ? ['--project=unauthenticated'] : [])], env)
+    assert.equal(done.code, exit, `${title}: ${explain(done)}`)
+    assert.deepEqual(filesUnder(evidence), ['80_playwright-result.json', ...images], title)
+    for (const value of secrets) {
+      assert.ok(!explain(done).includes(value), `${title}: 画面の表示に秘密の値がある`)
+      for (const file of filesUnder(evidence)) assert.ok(!readFileSync(join(evidence, file)).includes(value), `${title}: ${file} に秘密の値がある`)
     }
+    if (!more.includes('--keep-trace')) assert.deepEqual(filesUnder(join(root, home)), [], title)
+    return { answer: JSON.parse(done.stdout), raw: join(root, home, 'raw', slug, one), discard: () => entry(['discard', ...common]) }
+  }
+  const heading = name => `await page.goto('/dashboard'); await expect(page.getByRole('heading', { name: '${name}' })).toBeVisible({ timeout: 2000 })`
+  const screen = ['81_screenshot.png']
+
+  test('手順書のコードと命令で、ログインを伴う試験の合格・不合格・ログインの失敗・認可の確認のどれでも、秘密の値が残らない', { skip }, async t => {
+    const access = "await page.goto('/dashboard'); await expect(page).toHaveURL(info.project.name === 'unauthenticated' ? /login/ : /dashboard/)"
+    assert.equal((await play(t, { title: '合格', exit: 0, body: heading('ダッシュボード') })).answer.counts.passed, 1)
+    await play(t, { title: '不合格', exit: 1, body: heading('無い見出し'), images: screen })
+    await play(t, { title: 'ログインの失敗', exit: 2, app: { stuck: true }, body: heading('ダッシュボード'), images: screen })
+    assert.equal((await play(t, { title: '認可の確認', exit: 0, spec: 'top.access.spec.ts', body: access, access: true })).answer.counts.passed, 2)
+  })
+
+  test('誤りの文に値が出る書き方でも、伏せてから残す。足りなかった所は読める', { skip }, async t => {
+    const [first] = (await play(t, {
+      title: 'Cookie の属性', exit: 1, images: screen, body: "await page.goto('/dashboard'); const [cookie] = await page.context().cookies(); expect(cookie).toEqual(expect.objectContaining({ secure: true }))"
+    })).answer.tests
+    assert.match(first.errors[0], /"secure": false/)
+    assert.match(first.errors[0], /"value": "\*{8}"/)
+    const [typed] = (await play(t, { title: '.env のパスワード', exit: 1, images: screen, dotenv: true, body: "await page.goto('/login'); await expect(page.getByLabel('パスワード')).toHaveValue(process.env.E2E_PASS!, { timeout: 500 })" })).answer.tests
+    assert.match(typed.errors[0], /Expected: "\*{8}"/)
+    const { support } = (await play(t, { title: 'URL に載せるフォーム', exit: 2, images: screen, app: { get: true }, body: heading('ダッシュボード') })).answer
+    assert.match(support[0].errors[0], /\/enter\?u=\*+&p=\*+/)
+  })
+
+  test('手順書の、Cookie とトークンの確かめ方は、属性がそろえば合格し、足りなければ、伏せる前の文にも値を出さずに落ちる', { skip }, async t => {
+    const given = { spec: 'session.spec.ts', code: code(patterns, '// tests/session.spec.ts') }
+    assert.equal((await play(t, { title: '属性がそろう', exit: 0, app: { flags: 'HttpOnly; Secure' }, ...given })).answer.counts.passed, 2)
+    const { answer, raw, discard } = await play(t, { title: '属性が足りない', exit: 1, app: { flags: 'SameSite=Lax' }, more: ['--keep-trace'], ...given })
+    assert.equal(answer.counts.failed, 2)
+    const errors = suites => suites.flatMap(suite => [...(suite.specs ?? []).flatMap(spec => spec.tests.flatMap(item => item.results.flatMap(result => result.errors.map(error => error.message)))), ...errors(suite.suites ?? [])])
+    const written = errors(JSON.parse(readFileSync(join(raw, 'result.json'), 'utf8')).suites)
+    assert.equal(written.length, 2)
+    for (const value of secrets) assert.ok(!written.join('\n').includes(value), '伏せる前の文に値がある')
+    assert.equal((await discard()).code, 0)
+    assert.ok(!existsSync(raw))
+  })
+
+  test('時間を過ぎたら、途中だったテストを伝え、ログイン状態も生の出力も残さない', { skip }, async t => {
+    const { answer } = await play(t, { title: '時間切れ', exit: 3, body: "await page.goto('/dashboard'); await page.waitForTimeout(60_000)", more: ['--timeout-sec', '12'] })
+    assert.deepEqual(answer.running, [{ file: 'top.spec.ts', line: 2, title: '開ける', project: 'authenticated' }])
   })
 })

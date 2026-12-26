@@ -185,14 +185,16 @@ node "${PACKAGE_DIR}/scripts/run/run-playwright.mjs" run \
 - 証跡に残すのは、項目を選んだ結果（`80_playwright-result.json`）と、画面の画像（`81_screenshot.png`。失敗時の画面と、テストが添付したもの）だけ。標準出力の `evidence` に、実績に書く相対パスが出る
 - `--` の後ろは Playwright に渡す引数。`--project=` は Playwright のプロジェクト名で、結果は、頼んだプロジェクトのテストだけで決まる。`--reporter`・`--output`・`--trace` は渡せない
 - `--timeout-sec` に、ケースの `timeout_sec` を渡す（既定 120 秒）。同じ作業で、2 つ同時に起こさない
+- 誤りの文と件名は、入口が値を伏せてから出す（環境変数・設定ファイルが読む `.env`・ログイン状態の値と、Cookie・トークンの形）。見分けられない値もあるので、**`actual`・再現手順・報告へ写す前に、パスワード・トークン・個人情報が残っていないかを見る**。残っていれば、伏せてから写し、テストの書き方の直し（[パターン集](../skills/test-fixture/references/fixture-patterns.md) 1.4）を引き渡しに書く
+- `webServer` が起動しないときは、`errors` に終了コードだけが出る。理由は、`--keep-trace` を付けてやり直し、`kept` の `output.txt` の `[WebServer]` の行を見る（Windows では、システムの文字コードで出て、文字化けすることがある）。道具は、`npx` と同じに、対象の `node_modules/.bin` から名前だけで呼べる。Windows で対象のフォルダの `.cmd` を呼ぶときは、`.\` を付ける（取り違えを防ぐため、今のフォルダからは名前だけで探さない）
 - `ignored` が `false` なら、置き場が Git の除外の設定に入っていない。止めずに、トークンが残り得ることの警告を引き渡しに書く。`left` があれば、消せなかった場所と消し方を書く
 
 | 終了コード（`outcome`） | 意味 | ケースの status |
 |---|---|---|
-| 0（`passed`） | 頼んだテストが全て合格 | `pass`。`counts.flaky` があれば、やり直しで合格したことを actual に書く |
-| 1（`failed`） | 不合格がある | `fail`。`tests[].errors` と画像から、defect の 3 点セットを組み立てる。誤りの文が、対象に届かない（`net::ERR_…`）など環境の問題を示すときは `fail` にせず、`execution-policy.md` 2 章で決める |
+| 0（`passed`） | 頼んだテストが全て合格 | `pass`。`counts.flaky` があれば、やり直しで合格したことを actual に書く。`errors` か `support` があれば、後始末などの失敗なので、引き渡しに書く（テストデータが残っていることがある） |
+| 1（`failed`） | 不合格がある | `fail`。`tests[].errors` と画像から、defect の 3 点セットを組み立てる。誤りの文が、対象に届かない（`net::ERR_…`）など環境の問題を示すときは `fail` にせず、`execution-policy.md` 2 章で決める。`counts.notRun` があれば、動かなかった分（準備の失敗は `support`）も actual に書く |
 | 2（`not-run`） | 設定の誤り・対象なし・準備（ログイン）の失敗で、本体が動いていない | `blocked` + reason。`test.skip` で飛ばした分だけなら `skipped` + reason |
-| 3（`timed-out`） | 時間を過ぎたので止めた | `blocked` + reason |
+| 3（`timed-out`） | 時間を過ぎたので止めた。`running` は途中だったテスト。空なら、テストを始める前（画面のサーバーや準備）で止まっている | `blocked` + reason |
 | 4（`refused` か `reason`） | 置き場を使えない（追跡済みのファイル・リンク・別のリポジトリ）か、前の残りを消せない | 動かさずに止まり、利用者に伝える。`blocked` + reason |
 | 64 | 引数の誤り | 引数を直してやり直す |
 | 69（`not-installed`） | SUT に `@playwright/test` が無いか、そのブラウザが端末に無い | `skipped` + reason。取得して入れるかは、利用者が決める |
@@ -220,8 +222,9 @@ node "${PACKAGE_DIR}/scripts/run/run-playwright.mjs" discard --sut "<SUT の pro
 - storageState の保存先は `<Git のルート>/.agent/.local/plugins/deep-test/auth/<target-slug>/<作業 ID>/<ロール>.json` とする。Git のルートは、`project=` を含む SUT のリポジトリのルート。対象（slug）・作業 ID・ロールごとに分け、並行する作業やロールで混ぜない。SUT のテストディレクトリ（`tests/.auth/` など）には保存しない
 - 保存先は `tests/auth-state.ts` の 1 か所で決め、setup・teardown・`playwright.config.ts` の全てがそこから読む。書く前と消す前に、置き場までの経路にリンクが無いことを確かめる。コードは `test-fixture` のパターン集（1 章）を参照
 - 実行の生の出力（トレース、失敗時の記録、実行の記録）は `<Git のルート>/.agent/.local/plugins/deep-test/raw/<target-slug>/<作業 ID>/` に置く。入力したパスワードとログイン状態が入り得るので、storageState と同じに扱う
+- テストの書き方でも、値を出さない。Cookie・トークン・パスワードの値を、`expect` の引数・件名・説明・投げる誤りに渡さず、名前・属性・真偽だけを取り出して比べる（[パターン集](../skills/test-fixture/references/fixture-patterns.md) 1.4）
 - storageState と生の出力は**パスワードやセッションのトークンを含む**。次を守る
-  - **コミットしない**: 書くファイルの場所が Git の除外の設定に入っていなければ（作業領域の一部だけ、除外を取り消した案件がある）、`.gitignore` に `/.agent/.local/` を足すことを提案する。断られても止めず、トークンが除外されていない場所に残り得ることを警告して続ける
+  - **コミットしない**: 書くフォルダと、その中に書くファイルの両方が Git の除外の設定に入っていなければ（一部だけを除外した案件と、一部だけ除外を取り消した案件がある）、`.gitignore` に `/.agent/.local/` を足すことを提案する。断られても止めず、トークンが除外されていない場所に残り得ることを警告して続ける
   - **追跡済みかリンクがあれば止まる**: `.agent/.local/` か、既存の保存先に、Git が追跡しているファイルがあるとき、置き場までの途中にリンクがあるときは、中身を読まずに止まり、利用者に伝える
   - **使い終わったら消す**: ログイン状態は `cleanup` プロジェクトが、生の出力と残った分は実走の入口が消す（2.2）
   - **共有しない**: ほかの担当・ホスト・端末に渡さない。証跡・報告書・`inputs/`・アーカイブに入れない。中身を読み上げない。同じ作業ツリーを開いたほかのホストも `.agent/.local/` を読めるので、残したままにしない

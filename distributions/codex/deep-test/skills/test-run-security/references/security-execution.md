@@ -52,18 +52,19 @@
 
 | チェック | 手順 | 欠陥の判断 |
 |---------|------|-----------|
-| ログアウト後のセッション無効化 | ログイン → セッション Cookie を記録 → ログアウト → 記録した保護 URL へ再アクセス（同一セッション） | ログアウト後もセッションが有効で保護コンテンツに到達 → fail（セッション残存） |
-| Cookie 属性 | `browser_network_requests` のレスポンスヘッダ、または Bash `curl -I` で `Set-Cookie` を観察する | `Secure` / `HttpOnly` / `SameSite` の欠如 → fail |
+| ログアウト後のセッション無効化 | ログイン → 保護 URL と、セッション Cookie の名前を記録（値は写さない） → ログアウト → 記録した保護 URL へ再アクセス（同一セッション） | ログアウト後もセッションが有効で保護コンテンツに到達 → fail（セッション残存） |
+| Cookie 属性 | `browser_network_requests` のレスポンスヘッダ、または Bash `curl -I` で、`Set-Cookie` の名前と属性を観察する（値は写さない） | `Secure` / `HttpOnly` / `SameSite` の欠如 → fail |
 
 Cookie 属性の確認コマンド例（Bash）:
 
 ```bash
-# Set-Cookie 行の属性を観察する（-k は自己署名証明書のテスト環境向け。読み取りのみ）
-curl -sk -I "https://localhost:5001/login" | grep -i '^set-cookie:'
+# Set-Cookie 行の名前と属性を観察する。値は伏せて表示する（-k は自己署名証明書のテスト環境向け。読み取りのみ）
+curl -sk -I "https://localhost:5001/login" | grep -i '^set-cookie:' | sed -E 's/=[^;]*/=********/'
 # 期待: Secure; HttpOnly; SameSite=Lax|Strict 等が付与されていること
 ```
 
 - セッション ID・Cookie 値そのものは機微情報。記録・報告時はマスクする（5 章）
+- ログアウトの前後や、ログインの前後で比べるときも、値を写さず、「同じ・違う」「残っている・消えた」だけを記録する
 
 ### 2.3 入力検証（XSS 反射・SQL エラー露出・パストラバーサル基礎）
 
@@ -146,7 +147,7 @@ curl -sk -I "https://localhost:5001/" | grep -iE '^(content-security-policy|x-fr
 [ ] severity を severity-policy.md 4.2（OWASP 対応表）で判定している（引き上げ時は理由を記録）
 [ ] 対象外領域（ペネトレーションテスト・SCA・SAST）を「未確認」とし「問題なし」と書いていない
 [ ] エビデンスの機微情報をマスク済み（テキストは保存前に置換）
-[ ] actual / reason / defect に機微情報の生値を書いていない
+[ ] actual / reason / defect に機微情報の生値を書いていない（Playwright Test の誤りの文と件名を写す前に、値が残っていないことを見た）
 [ ] fail に defect 3 点セット（reproduction_steps / test_data / evidence）を収集している
 [ ] 探索開始時の「中止」を除き、scope の全ケースに 1 エントリを返している（skipped/blocked は reason 付き）
 [ ] executed_by / evidence を各エントリに埋めている
@@ -174,6 +175,7 @@ curl -sk -I "https://localhost:5001/" | grep -iE '^(content-security-policy|x-fr
 
 - **未認証アクセス制御**（2.1）: 未認証 context で保護 URL へアクセスし、到達できず（リダイレクト / 401 / 403 等）が期待どおりか検証する。認証済み context では正しく到達できることを対で確認する。**到達可否の観察に留め、到達後にデータを改変しない**（0.2 禁止操作は不変）
 - **セッション無効化**（2.2）: storageState を意図的に無効化（期限切れ / ログアウト相当）した context で保護 URL への再アクセスが遮断されるかを検証する
+- **Cookie 属性・セッション ID・トークン**（2.2）: 値を `expect` や件名に渡さず、名前・属性・真偽だけを比べる。Cookie を丸ごと比べる書き方は、不合格のときに値が誤りの文に出る。SUT の spec がその書き方なら、test-fixture での直しを引き渡しに書く（書き方は `${PACKAGE_DIR}/skills/test-fixture/references/fixture-patterns.md` 1.4）
 - ロール別（admin / general 等）storageState が fixtures.yaml にある場合は、権限に応じた到達可否の差（水平 / 垂直権限境界）を context を切替えて確認する。**他者データの実際の窃取・改変は行わず、到達可否の確認に留める**（0.2）
 - storageState は**セッショントークンを含む機微情報**。エビデンス・reproduction_steps では値をマスクし、生値を書かない（5 章）
 
@@ -196,7 +198,7 @@ node "${PACKAGE_DIR}/scripts/run/run-playwright.mjs" run \
 | 入口の `outcome` | ケース status |
 |--------------|--------------|
 | `passed`（期待どおりの認可挙動。未認証は遮断・認証済みは到達） | `pass` |
-| `failed`（未認証で保護リソースに到達等の欠陥を検出） | `fail`（`extras.owasp_category` を記録・severity は severity-policy.md 4.2・`tests[].errors` と失敗時の画像から 3 点セットを組み立てる） |
+| `failed`（未認証で保護リソースに到達等の欠陥を検出） | `fail`（`extras.owasp_category` を記録・severity は severity-policy.md 4.2・`tests[].errors` と失敗時の画像から 3 点セットを組み立てる）。`actual`・再現手順へ写す前に、誤りの文と件名に、パスワード・トークン・個人情報が残っていないかを見る（`${PACKAGE_DIR}/references/playwright-test.md` 2.2） |
 | `not-run` / `timed-out` / `refused` | `blocked` + reason |
 | `not-installed` | `skipped` + reason（7.4） |
 

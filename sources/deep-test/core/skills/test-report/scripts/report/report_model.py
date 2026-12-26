@@ -42,7 +42,7 @@ from levels import (  # noqa: E402
     LEVEL_ORDER,
     LEVEL_TERM_NOTES,
 )
-from private_files import TYPED_VALUES  # noqa: E402
+from private_files import NAMED_VALUES, TYPED_VALUES  # noqa: E402
 from result_schema import check_target, RESULT_STATUS, check_deprecated, check_result_statuses  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -153,7 +153,8 @@ _SECRET_PATTERNS = [
 # プレフィクス保持パターン（グループ 1 のプレフィクスは残し、グループ 2 の値のみマスクする）
 _PREFIXED_SECRET_PATTERNS = [
     re.compile(r"(Bearer\s+)([A-Za-z0-9._-]{16,})"),  # HTTP Bearer トークン
-    re.compile(r"(password\s*[:=]\s*)(\S+)", re.IGNORECASE),  # password 代入形式
+    re.compile(r"(password\s*[:=]\s*)(?!\S{0,80}\*{4})(\S+)", re.IGNORECASE),  # password 代入形式（伏せ字にした値には合わない）
+    NAMED_VALUES,  # 日本語の書き方と、トークン・Cookie・セッションの値
     *TYPED_VALUES,  # Playwright の操作の記録と画面の構造にある、入力した値
 ]
 

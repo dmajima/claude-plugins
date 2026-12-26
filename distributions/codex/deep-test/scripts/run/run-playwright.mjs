@@ -8,13 +8,14 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path'
+import { basename, delimiter, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { area, gitEnvironment, openProject, refuseNested } from '../_shared/work/repository.mjs'
 import { openStore } from '../_shared/work/storage.mjs'
 import { localPath } from './local-path.mjs'
-import { brief, collect, judge, veil } from './playwright-result.mjs'
+import { brief, collect, judge } from './playwright-result.mjs'
+import { learn, veil } from './secret-values.mjs'
 
 const windows = process.platform === 'win32'
 const here = dirname(fileURLToPath(import.meta.url))
@@ -42,28 +43,32 @@ function locate({ sut, target, task, role = ['user'] }) {
   if (!repository) root = folder
   const files = repository?.files ?? openStore(root)
   const places = { auth: `${home}/auth/${target}/${task}`, raw: `${home}/raw/${target}/${task}` }
-  const written = [...role.map(name => `${places.auth}/${name}.json`), `${places.raw}/result.json`]
+  // 実際に書くもの。output/x は、テストごとのフォルダ。
+  const written = [...role.map(name => `${places.auth}/${name}.json`), ...['output.txt', 'result.json', 'notes.json', 'output/x/trace.zip', 'output/x/error-context.md', 'output/x/test-failed-1.png'].map(name => `${places.raw}/${name}`)]
   for (const place of Object.values(places)) {
     const names = place.split('/')
     for (let depth = home.split('/').length; depth <= names.length; depth++) refuseNested(files, names.slice(0, depth).join('/'))
   }
   for (const file of written) files.stat(file)
-  // 作業領域の一部だけ除外を取り消した案件があるので、実際に書くファイルの場所で確かめる。Git の外では null。
-  const ignored = repository ? written.every(file => repository.ignored(file)) : null
+  // 一部だけを除外した案件と、一部だけ除外を取り消した案件があるので、書くフォルダと、その中に書くファイルの両方で確かめる。Git の外では null。
+  const ignored = repository ? repository.ignored(...Object.values(places).map(place => `${place}/`), ...written) : null
   return { folder, root, repository, files, places, ignored }
 }
 
 const at = ({ root }, place) => join(root, ...place.split('/'))
 
 // 既存の基盤が別の場所に保存しているときの、そのファイルの状態。中身は読まない。
-function elsewhere({ root, repository }, file) {
+function elsewhere({ folder, root, repository, files }, file) {
   need(repository, '--also は、Git の管理下にある SUT でだけ使えます')
+  const exists = Boolean(files.stat(file)), inner = relative(root, folder).split(sep).join('/')
+  // 起点を SUT のフォルダと取り違えると、追跡済みのファイルも「無い」と見えるので、続けずに正しい書き方を伝える。
+  need(exists || !inner || !files.stat(`${inner}/${file}`), `--also には、Git のルートからの相対パス（${inner}/${file}）を指定してください`)
   const ignored = repository.ignored(file)
   const { status, stdout, stderr } = spawnSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.fsmonitor=false', 'ls-files', '-z', '--', `:(top,icase,literal)${file}`],
     { cwd: here, env: gitEnvironment(), encoding: 'utf8', windowsHide: true, timeout: 30_000 })
   // 索引を読み切れないと、git は誤りを書き、足りない一覧を返したまま 0 で終わることがある。
   if (status !== 0 || /^(?:error|fatal|BUG): /m.test(stderr)) throw Error('git で、既存の保存先の状態を確かめられません')
-  return { file, ignored, tracked: Boolean(stdout) }
+  return { file, exists, ignored, tracked: Boolean(stdout) }
 }
 
 // この作業の分だけを消す。リンクの先には進まない。
@@ -97,12 +102,24 @@ function stop(child, signal = 'SIGKILL') {
   try { process.kill(-child.pid, signal) } catch { /* もう終わっている */ }
 }
 
+// npx と同じに、対象の node_modules/.bin にある道具を、名前だけで呼べるようにする（設定の webServer の命令など）。
+function searchPath(folder, root) {
+  const name = Object.keys(process.env).find(key => key.toUpperCase() === 'PATH') ?? 'PATH', places = [folder]
+  while (places.at(-1) !== root && dirname(places.at(-1)) !== places.at(-1)) places.push(dirname(places.at(-1)))
+  return { [name]: [...places.map(place => join(place, 'node_modules/.bin')), process.env[name]].filter(Boolean).join(delimiter) }
+}
+
 // 標準出力とエラー出力には、失敗の経過として入力した値が出るので、画面に出さず、生の出力の置き場に書く。
-function start(cli, args, { folder, raw, task, seconds, children }) {
-  const log = openSync(join(raw, 'output.txt'), 'wx', 0o600), result = join(raw, 'result.json')
-  const child = spawn(process.execPath, [cli, 'test', ...args], {
+function start(cli, args, { folder, root, raw, task, seconds, children }) {
+  const log = openSync(join(raw, 'output.txt'), 'wx', 0o600), result = join(raw, 'result.json'), notes = join(here, 'playwright-notes.mjs')
+  // レポーターの並びは , で区切るので、場所に , が入るときは、環境変数で渡す。環境に元からある指定は、使わない。
+  const listed = !notes.includes(',')
+  const child = spawn(process.execPath, [cli, 'test', ...args, `--reporter=json${listed ? `,${notes}` : ''}`], {
     cwd: folder, windowsHide: true, detached: !windows, stdio: ['ignore', log, log],
-    env: { ...process.env, DEEP_TEST_TASK: task, PLAYWRIGHT_JSON_OUTPUT_FILE: result, PLAYWRIGHT_JSON_OUTPUT_NAME: result, PLAYWRIGHT_HTML_OPEN: 'never', NoDefaultCurrentDirectoryInExePath: '1' }
+    env: {
+      ...process.env, ...searchPath(folder, root), PW_TEST_REPORTER: listed ? undefined : notes, DEEP_TEST_TASK: task, DEEP_TEST_NOTES: join(raw, 'notes.json'),
+      PLAYWRIGHT_JSON_OUTPUT_FILE: result, PLAYWRIGHT_JSON_OUTPUT_NAME: result, PLAYWRIGHT_HTML_OPEN: 'never', NoDefaultCurrentDirectoryInExePath: '1'
+    }
   })
   children.add(child)
   return new Promise((done, fail) => {
@@ -151,20 +168,35 @@ function images(tests, raw) {
   return [...found.values()].filter(data => data && isImage(data)).map(data => [data[0] === 0xff ? '.jpg' : '.png', data])
 }
 
+// 結果の JSON ができなかったときの誤り。標準出力のうち、誤りの文から先だけを使う（その前には、対象のコードが書いた物が混ざる）。
+function outputError(raw) {
+  const text = readFileSync(join(raw, 'output.txt'), 'utf8'), at = text.search(/^.*\b\w*Error\b.*$/m)
+  return at < 0 ? text : text.slice(at)
+}
+
+// 控えには秘密の値があるので、読んだらすぐに消す。
+function takeNotes(raw) {
+  const file = join(raw, 'notes.json')
+  try { return JSON.parse(readFileSync(file, 'utf8')) } catch { return { values: [], running: [] } /* テストを始める前に止まった */ } finally { rmSync(file, { force: true }) }
+}
+
 function report({ late, seconds, args, raw, evidence, folder }) {
+  const notes = takeNotes(raw)
+  learn(notes.values)
   let told = null
   try { told = JSON.parse(readFileSync(join(raw, 'result.json'), 'utf8')) } catch { /* 設定の誤りと時間切れでは、できていない */ }
   const tests = told ? collect(told, folder) : []
   const { outcome, counts, support } = judge(tests, args)
-  const errors = (told ? (told.errors ?? []).map(item => item.message) : [readFileSync(join(raw, 'output.txt'), 'utf8')]).map(text => brief(text, folder)).filter(Boolean)
+  const errors = (told ? (told.errors ?? []).map(item => item.message) : late ? [] : [outputError(raw)]).map(text => brief(text, folder)).filter(Boolean)
   const plain = list => list.map(({ images: _, ...test }) => test)
   const result = {
-    outcome: late ? 'timed-out' : outcome, counts, ...(late && { message: `${seconds} 秒で終わらなかったので止めました` }),
+    outcome: late ? 'timed-out' : outcome, counts,
+    ...(late && { message: `${seconds} 秒で終わらなかったので止めました`, running: notes.running.map(test => ({ ...test, title: veil(test.title) })) }),
     ...(errors.length && { errors }), ...(support.length && { support: plain(support) })
   }
   mkdirSync(evidence, { recursive: true })
   localPath(evidence)
-  const saved = [save(evidence, '80_playwright-result.json', JSON.stringify({ tool: `Playwright Test ${told?.config?.version ?? ''}`.trim(), startedAt: told?.stats?.startTime ?? null, args, ...result, tests: plain(tests) }, null, 2) + '\n')]
+  const saved = [save(evidence, '80_playwright-result.json', JSON.stringify({ tool: `Playwright Test ${told?.config?.version ?? ''}`.trim(), startedAt: told?.stats?.startTime ?? null, args: args.map(veil), ...result, tests: plain(tests) }, null, 2) + '\n')]
   for (const [extension, data] of images(tests, raw)) saved.push(save(evidence, `81_screenshot${extension}`, data))
   const shown = plain(tests.filter(test => test.status !== 'passed' && !support.includes(test))).slice(0, 20)
   return { ...result, ...(shown.length && { tests: shown }), evidence: saved }
@@ -193,7 +225,7 @@ async function run(options, args) {
   for (const signal of Object.keys(signals)) process.on(signal, interrupted)
   let answer
   try {
-    const late = await start(cli, [...args, '--reporter=json', `--trace=${keep ? 'retain-on-failure' : 'off'}`, `--output=${join(raw, 'output')}`], { folder, raw, task: options.task, seconds, children })
+    const late = await start(cli, [...args, `--trace=${keep ? 'retain-on-failure' : 'off'}`, `--output=${join(raw, 'output')}`], { folder, root: site.root, raw, task: options.task, seconds, children })
     answer = report({ late, seconds, args, raw, evidence, folder })
   } finally {
     // トレースを頼まれたときだけ、生の出力を残す。ログイン状態は、どちらでも残さない。

@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "fe60ae95fb705a6b92636addfd82eefe09218dfa",
-      "digest": "d0f9196ccc5f1c9ea07257ada022cb516d1152d43692709c51e829bab991990a",
-      "files": 128,
-      "bytes": 1394681,
+      "tree": "3ca6beb685889a23bc41e7cb064f93516cc9a379",
+      "digest": "ff9cd1bd128677f6a5ea8fbf53b64ae9c57ac8417a2b5564c43be203ee3ac41a",
+      "files": 130,
+      "bytes": 1415887,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -34,10 +34,10 @@
       ]
     },
     "codex": {
-      "tree": "3b41265027fe11eef2cbb758b391a57a907f105e",
-      "digest": "afd2dc6508f5205cec6c60595c5bb0bd97e0ba97ef1f97abb3359218c09c3b8d",
-      "files": 128,
-      "bytes": 1396114,
+      "tree": "9d5a2b8fec449c3cf303469987d97d94bb732ebd",
+      "digest": "be792244b161d769d832896454255dc6bcb3ab75bffdd80d7697f98fcf997508",
+      "files": 130,
+      "bytes": 1417320,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -63,10 +63,10 @@
       ]
     },
     "copilot": {
-      "tree": "87e51b1ff9dcad4634d66e0abf35489aaab120a7",
-      "digest": "ce5b1c94e726d880acfd8d13a65a2b76b92bb3fab321af384beeb93af31951fa",
-      "files": 128,
-      "bytes": 1395464,
+      "tree": "210e1b80e00283571dd49f2a85c00b8b8cc24936",
+      "digest": "ec78c778faf3beea6e8b3e245246f570d96e9be936cfbd1dd2f75487a6fa9d4c",
+      "files": 130,
+      "bytes": 1416670,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -92,10 +92,10 @@
       ]
     },
     "claude-code": {
-      "tree": "8c121a72c2ab475b2cc56fc8ff2a062e493320cf",
-      "digest": "5f0cc68c6a8a009b34485a1675be343001d32de778437ef6925e49b866a19729",
-      "files": 130,
-      "bytes": 1403699,
+      "tree": "7b27567162d814a6967fedff34f45c05f9872e97",
+      "digest": "1d31d66efe60c13c82846848d0266c5bd0f5a946cab6e770a48afbc93ffb4cf5",
+      "files": 132,
+      "bytes": 1424905,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -147,7 +147,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "781783d0642418b4dde9a9cec2c90c2c3b4f70650af699c194337861f8f5ab98",
+      "sha256": "31ff1ea9601522049d95abb8c6dd133801b791782e91355b2931539ef05dde12",
       "mode": "100644",
       "from": "sources/deep-test/core/README.md",
       "how": "compose",
@@ -157,7 +157,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "f5c599679e0bb392dc0b377652b6ecaeb82e85bcea231b3a17b56617caf724f9",
+      "sha256": "220d3756c8a28b4d9ec20ee45fe916d7ef270c3caa2508e6b21a071fe26fb2b7",
       "mode": "100644",
       "from": "sources/deep-test/core/README.md",
       "how": "compose",
@@ -167,7 +167,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "71e75913bf90ad414d0e68e24c9b0036fc71f42c8e970a162f459596b7f2a857",
+      "sha256": "f2510ef3d1124e5be714f3a48a700d6d0746c20178d826d005f9c63cb41e30bd",
       "mode": "100644",
       "from": "sources/deep-test/core/README.md",
       "how": "compose",
@@ -177,7 +177,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "5a67f6f2ca19ddfe81ef87399680b9452ddae95cb01fb43cf7e8ca2fb4de7748",
+      "sha256": "f0d512b0824a057bc80f61f76116666fac7649f7050905b95a414c5443c38a21",
       "mode": "100644",
       "from": "sources/deep-test/core/README.md",
       "how": "compose",
@@ -297,7 +297,7 @@
     },
     {
       "path": "agents/fixture-architect.md",
-      "sha256": "b776558ff8a25f9920668a6095d133dafffd9fa5c523788f26b38e4fdc1f0ca5",
+      "sha256": "753eeecc0c73458dd2affde7b47ddac37f6f13a56cd51e2f613449fc5f0d7eb1",
       "mode": "100644",
       "from": "sources/deep-test/core/agents/fixture-architect.md",
       "how": "overlay",
@@ -307,7 +307,7 @@
     },
     {
       "path": "agents/fixture-architect.md",
-      "sha256": "0ddb11ce26013ebb0b3ec9e192d6098feb9774cb564fb0a70f6187e328665ca4",
+      "sha256": "1635c88a6fe01d15c8b8ede9dd0c246b1f2976b1e02d524a79ef7dda8a6f5423",
       "mode": "100644",
       "from": "sources/deep-test/core/agents/fixture-architect.md",
       "how": "copy",
@@ -513,7 +513,7 @@
     },
     {
       "path": "references/evidence-policy.md",
-      "sha256": "9e8162b0c334ad53eb572970c7452e843d8234b7961f40c5fed704e3b57218e4",
+      "sha256": "94ac745920c755e6c0e7af7d29aaf3ed601e1fe7b33bc72ce21b1e2bc8fe1c2a",
       "mode": "100644",
       "from": "sources/deep-test/core/references/evidence-policy.md",
       "how": "copy",
@@ -631,7 +631,7 @@
     },
     {
       "path": "references/playwright-test.md",
-      "sha256": "ea59ca88829597e5378d0d80b183785e4f33f870f3a428e2983694369eeeb177",
+      "sha256": "053c159d68386f1bc78a717c09b7b447495106be884e83bc86d68969203d1507",
       "mode": "100644",
       "from": "sources/deep-test/core/references/playwright-test.md",
       "how": "copy",
@@ -800,7 +800,7 @@
     },
     {
       "path": "scripts/CLAUDE.md",
-      "sha256": "c65a468ce7c4a32f2863bc6e56a7df27b1bf110aa6aefc7de6abd81137decd3f",
+      "sha256": "e5873fedd364725706bef6ac4481da3ba048f1bd5429bfd77ac3a49ec905f2f0",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/CLAUDE.md",
       "how": "copy",
@@ -1021,7 +1021,7 @@
     },
     {
       "path": "scripts/common/private_files.py",
-      "sha256": "1d84ee2f2727d5509ccaf063dd735666c4ad2e2fc8955c1355f3961b318c37ef",
+      "sha256": "abe27f3d81a87bd3749a4e3361a13d9a5914781c69bc7efa9d5c02288d6697bc",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/common/private_files.py",
       "how": "copy",
@@ -1111,8 +1111,21 @@
       ]
     },
     {
+      "path": "scripts/run/playwright-notes.mjs",
+      "sha256": "64f338adb0eb1a98cd19ad61e2ff8864b8548361ee76fd1b2850c4e0dbf1adc1",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/playwright-notes.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
       "path": "scripts/run/playwright-result.mjs",
-      "sha256": "3707c2e7bfb28dc218bdfb91cfc6e8eb9329167dd3f234e7594fa32942e80e84",
+      "sha256": "7f50042b113bb18c35cd54e0e770165f4f54d8a309f51c31227dd904649ffc5f",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/run/playwright-result.mjs",
       "how": "copy",
@@ -1125,7 +1138,7 @@
     },
     {
       "path": "scripts/run/private-files.mjs",
-      "sha256": "c0389c167c3d9ed9d3b49ee5520bf244afb648c2757ccc4c40ff2764598a5686",
+      "sha256": "9b24016665f242ea6b30b1c2f6cac2fffeafcf5026a916b2dbb7679e9fd95fe5",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/run/private-files.mjs",
       "how": "copy",
@@ -1138,7 +1151,7 @@
     },
     {
       "path": "scripts/run/run-playwright.mjs",
-      "sha256": "d2ce8323b44d69e39e4461dc4fa8aee9795f95466193725a97f9544c599d39dd",
+      "sha256": "100b5b9279ba81f263166a3063bd0d1a03adb6fae7975f85777b215f9962415f",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/run/run-playwright.mjs",
       "how": "copy",
@@ -1154,6 +1167,19 @@
       "sha256": "0706467b19d9a857f7f6f52269e2f17b1fddb357f769223a459be15b5958a116",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/run/run_via_job.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/secret-values.mjs",
+      "sha256": "c29bccf5b6e58d652eac562ceaeaa60b6fac83a46218e440e51cc66439502f6b",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/secret-values.mjs",
       "how": "copy",
       "targets": [
         "portable",
@@ -1290,7 +1316,7 @@
     },
     {
       "path": "skills/orchestrator-test/scripts/manual/generate_manual_sheet.py",
-      "sha256": "4741ed3e3c671447db3fb239c6c54f84df566d0ed71a9b2d673afd2af0a00f21",
+      "sha256": "b51fea1dd2aa11ef5fa54d78e4d8a9e4ab4060ff4c9fc44267441b03f1fe2592",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/orchestrator-test/scripts/manual/generate_manual_sheet.py",
       "how": "copy",
@@ -1560,7 +1586,7 @@
     },
     {
       "path": "skills/test-fixture/references/fixture-patterns.md",
-      "sha256": "a3690da4fb68c82374736e10207684ad3f68df7cb86bf4d2daab0a4ce8263e41",
+      "sha256": "967035eb4b6774de9b31a0aaa4103bf321d1b3b084c75ee8f83996526e96f94d",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-fixture/references/fixture-patterns.md",
       "how": "copy",
@@ -1573,7 +1599,7 @@
     },
     {
       "path": "skills/test-fixture/references/fixture-procedures.md",
-      "sha256": "1a3da8931261cfee0c4bbd4ba37d682df313f989f10b52e60246804349fd0be7",
+      "sha256": "83119f7153868b32d6794c21223040ada0a8123798f9838c07205592b0198d33",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-fixture/references/fixture-procedures.md",
       "how": "copy",
@@ -1673,7 +1699,7 @@
     },
     {
       "path": "skills/test-report/scripts/report/report_model.py",
-      "sha256": "b34808f463c0edcd1bf74dd25a93132e0c1103b9424473fef5677b5c055789c7",
+      "sha256": "78cb16410b9c7635f14190f6667d48ffbbcf7b76e9291bac7faf292edd059a79",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-report/scripts/report/report_model.py",
       "how": "copy",
@@ -1782,7 +1808,7 @@
     },
     {
       "path": "skills/test-run-functional/references/functional-execution.md",
-      "sha256": "6b5ec165619379ca88a0eb109afc17a0657d6de85136833edf3c86d4575a82c6",
+      "sha256": "42809df0ad310913de8aae9508733135cb9fd6f0840d382fa4603f59d5d30562",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-functional/references/functional-execution.md",
       "how": "copy",
@@ -1830,7 +1856,7 @@
     },
     {
       "path": "skills/test-run-integration/references/integration-execution.md",
-      "sha256": "4d48a583b9581747fe6e37014d48bfe80a9230902142e73979f8956eceff499e",
+      "sha256": "c2896bb5884ebc190119dbb1ea397e205309137b029c5518fed808eb15ce1891",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-integration/references/integration-execution.md",
       "how": "copy",
@@ -1939,7 +1965,7 @@
     },
     {
       "path": "skills/test-run-scenario/references/scenario-execution.md",
-      "sha256": "dc0c7acd559f6a20e41ca7d01edd3f8921b4a6afee71eede8cec5a6372677b35",
+      "sha256": "e441bb81d1c23e4c1a3d289cb1d99dbce1ca35c7c68e50a294ae321512a9ab49",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-scenario/references/scenario-execution.md",
       "how": "copy",
@@ -1987,7 +2013,7 @@
     },
     {
       "path": "skills/test-run-security/references/security-execution.md",
-      "sha256": "9979106f80185d20c1403f3985035db26360988e450c27f08071fd4943b68595",
+      "sha256": "41ac20443dc40717c52f88864f8571576aabbf6fd4be33df5977c550e28ac6e7",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-security/references/security-execution.md",
       "how": "copy",
