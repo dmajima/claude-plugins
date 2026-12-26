@@ -2,13 +2,11 @@
 
 構造化議事録データを元の文字起こしと突合検証し、漏れ・誤り・発言者帰属の誤りを検出するレビュースキル。
 
-Claude Code では `/meeting-minutes:minutes-reviewer`、Codex では `$meeting-minutes:minutes-reviewer` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
 本ファイルは人間向けリファレンスであり、スキルの動作では使用されない。
 
-[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+[プラグインの導入方法](../../README.md) で利用するホストの手順と、起動の書き方を確認してください。
 
 ## 使い方
 
@@ -38,7 +36,6 @@ Word と外部入力の Markdown では構造化後、出力前に実行され�
 minutes-reviewer/
 ├── SKILL.md
 ├── README.md
-├── evals/                     # 入力例と期待結果
 └── references/
     └── verification-rules.md  # 検証ルール詳細
 ```

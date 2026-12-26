@@ -48,15 +48,16 @@ if [[ -n "$template_path" ]]; then
 fi
 
 set +e
-if command -v timeout >/dev/null 2>&1; then
-  timeout --foreground "$timeout_sec" "$python_exe" -u "$script_path" "${cmd_args[@]}"
+# Windows には、名前が同じで働きの違う timeout.exe がある。GNU のものだけが --version に答える。
+if timeout --version >/dev/null 2>&1; then
+  timeout --foreground "$timeout_sec" "$python_exe" -B -u "$script_path" "${cmd_args[@]}"
   rc=$?
   if [[ $rc -eq 124 ]]; then
     echo "[run_docx_via_job] Timed out after ${timeout_sec}s" >&2
     exit 124
   fi
 else
-  "$python_exe" -u "$script_path" "${cmd_args[@]}"
+  "$python_exe" -B -u "$script_path" "${cmd_args[@]}"
   rc=$?
 fi
 set -e

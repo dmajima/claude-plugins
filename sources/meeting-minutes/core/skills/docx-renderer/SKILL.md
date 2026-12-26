@@ -1,6 +1,7 @@
 ---
 name: docx-renderer
 description: "構造化された議事録 JSON から Word 用テンプレートを使って DOCX を指定された作業先に生成する。「議事録をWordで出力」「議事録をdocxに変換」「Word版の議事録を作って」で使う。Use when rendering structured meeting minutes as Word. SKIP when creating Markdown (md-renderer)."
+compatibility: Python 3.11 以上（python-docx）と Bash 4 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上と Git 2.25 以上も要る。
 ---
 
 # Docx Renderer
@@ -9,7 +10,7 @@ description: "構造化された議事録 JSON から Word 用テンプレート
 
 ## 作業と再開
 
-[共通手順](../../references/work.md)で対象と Git 境界を確認する。指定された `.agent/.local/work/` の同じタスクと `progress.md` を使い、実行許可は引き継がない。
+[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。Git の外では、共通手順の[別の進め方](../../references/work.md#git-の外で使うとき)に従う。
 
 ## 責務
 
@@ -93,11 +94,11 @@ bash "$PLUGIN/scripts/output/run_docx_via_job.sh" \
 ```
 ## 依存
 
-| パッケージ | バージョン | 用途 |
-|-----------|----------|------|
-| `python-docx` | >=1.1.0 | Word ファイル生成 |
+| パッケージ | 用途 |
+|-----------|------|
+| `python-docx` | Word ファイル生成 |
 
-プラグイン共有の `scripts/setup/requirements.txt` に含まれている。
+版は、プラグイン共有の[依存の一覧](../../scripts/setup/requirements.txt)で固定している。
 
 ## 参照
 
@@ -107,4 +108,3 @@ bash "$PLUGIN/scripts/output/run_docx_via_job.sh" \
 | 生成手順 | [`references/procedures.md`](references/procedures.md) |
 | docx テンプレート | [`assets/template/minutes-template.docx`](assets/template/minutes-template.docx) |
 | JSON スキーマ | `../minutes-composer/references/schema/minutes-schema.md` |
-| 動作分岐検証 | [`evals/`](evals/) |

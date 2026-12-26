@@ -1,6 +1,7 @@
 ---
 name: minutes-reviewer
 description: "会議の文字起こし transcript.txt と作成済みの議事録 minutes.json を突合し、誤りや漏れ、根拠を確認結果として示す。「議事録をレビュー」「会議記録の誤りを確認」「決定事項の漏れを照合」で使う。Use when checking draft meeting minutes against the source. SKIP when composing new meeting minutes (minutes-composer)."
+compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.25 以上が要る。
 ---
 
 # Minutes Reviewer
@@ -9,7 +10,7 @@ description: "会議の文字起こし transcript.txt と作成済みの議事�
 
 ## 作業と再開
 
-[共通手順](../../references/work.md)で対象と Git 境界を確認する。指定された `.agent/.local/work/` の同じタスクと `progress.md` を使い、実行許可は引き継がない。
+[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。Git の外では、共通手順の[別の進め方](../../references/work.md#git-の外で使うとき)に従う。
 
 ## 責務
 
@@ -117,4 +118,4 @@ description: "会議の文字起こし transcript.txt と作成済みの議事�
 | 用途 | ファイル |
 |-----|---------|
 | 検証ルール詳細 | [`references/verification-rules.md`](references/verification-rules.md) |
-| 動作分岐検証 | [`evals/`](evals/) |
+| 独立した担当の用意のしかた | [ホスト別の補足](../../references/host.md) |

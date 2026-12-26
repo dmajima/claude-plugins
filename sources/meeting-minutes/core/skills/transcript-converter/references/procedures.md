@@ -1,6 +1,6 @@
 # 変換手順
 
-ローカルの VTT・SRT・TXT から Markdown を作成・再開する場合は[共通の突合手順](../../../references/local-minutes.md)に従う。以下の個別処理は共通経路の代替には使わない。
+ローカルの VTT・SRT・TXT から Markdown を作成・再開する場合は[共通の突合手順](../../../references/local-minutes.md)に従う。以下の個別処理は、[Git の外](../../../references/work.md#git-の外で使うとき)を除いて、共通経路の代替には使わない。
 
 ## 前提
 
@@ -20,7 +20,7 @@
 ### 2. Python スクリプトで変換
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$SKILL_DIR/scripts/convert/convert_transcript.py" \
   --input "$SESSION_DIR/inputs/transcript_raw.txt" \
   --output "$SESSION_DIR/workspace" \

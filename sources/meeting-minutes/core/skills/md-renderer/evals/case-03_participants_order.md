@@ -11,10 +11,10 @@
 
 ```json
 [
-  {"name": "眞嶋大介", "organization": "Ｗ２株式会社", "role": "host"},
-  {"name": "阿部優生", "organization": "Ｗ２株式会社", "role": "participant"},
-  {"name": "山根 良太", "organization": "日世株式会社", "role": "participant"},
-  {"name": "亀岡 大輝", "organization": "日世株式会社", "role": "participant"},
+  {"name": "木戸隆", "organization": "七浜株式会社", "role": "host"},
+  {"name": "森由香", "organization": "七浜株式会社", "role": "participant"},
+  {"name": "島田 良", "organization": "空野株式会社", "role": "participant"},
+  {"name": "谷 直樹", "organization": "空野株式会社", "role": "participant"},
   {"name": "Rimo議事録Bot", "organization": "Rimo", "role": "bot"}
 ]
 ```
@@ -33,10 +33,10 @@ Markdown の出席者セクションが以下の順・形式になる:
 
 ```markdown
 出席者:
-- 日世株式会社 / 山根 良太 様
-- 日世株式会社 / 亀岡 大輝 様
-- Ｗ２株式会社 / 眞嶋大介
-- Ｗ２株式会社 / 阿部優生
+- 空野株式会社 / 島田 良 様
+- 空野株式会社 / 谷 直樹 様
+- 七浜株式会社 / 木戸隆
+- 七浜株式会社 / 森由香
 ```
 
 | 検証観点 | 期待値 |

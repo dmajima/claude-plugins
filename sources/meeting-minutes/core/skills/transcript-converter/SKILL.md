@@ -1,6 +1,7 @@
 ---
 name: transcript-converter
 description: "会議の字幕や文字起こしファイルを整形し、議事録作成で参照できる発話テキストに変換する。「文字起こしを整形」「VTTを変換」「字幕から発話テキストを作成」で使う。Use when converting transcripts or subtitle files for minutes. SKIP when writing the minutes themselves (minutes-composer)."
+compatibility: Python 3.11 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上、Git 2.25 以上、Bash 4 以上も要る。
 ---
 
 # Transcript Converter
@@ -9,7 +10,7 @@ description: "会議の字幕や文字起こしファイルを整形し、議事
 
 ## 作業と再開
 
-[共通手順](../../references/work.md)で対象と Git 境界を確認する。指定された `.agent/.local/work/` の同じタスクと `progress.md` を使い、実行許可は引き継がない。
+[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。Git の外では、共通手順の[別の進め方](../../references/work.md#git-の外で使うとき)に従う。
 
 ## 責務
 
@@ -63,7 +64,7 @@ connector:ailead と共通の2ファイル構成（`workspace/transcript.txt` + 
 
 ## 実行フロー
 
-ローカルの VTT・SRT・TXT から Markdown を作成・再開する場合は[共通の突合手順](../../references/local-minutes.md)に従う。以下の個別処理は共通経路の代替には使わない。
+ローカルの VTT・SRT・TXT から Markdown を作成・再開する場合は[共通の突合手順](../../references/local-minutes.md)に従う。以下の個別処理は、[Git の外](../../references/work.md#git-の外で使うとき)を除いて、共通経路の代替には使わない。
 
 1. 入力の種別を判定する（ファイルパス or 直接テキスト）
 2. ファイルの場合は読み込む。テキストの場合は `inputs/` に保存する
@@ -82,4 +83,3 @@ connector:ailead と共通の2ファイル構成（`workspace/transcript.txt` + 
 | 環境構築 | [`references/setup.md`](references/setup.md) |
 | 変換手順 | [`references/procedures.md`](references/procedures.md) |
 | 形式判定ロジック | [`references/format-detection.md`](references/format-detection.md) |
-| 動作分岐検証 | [`evals/`](evals/) |

@@ -25,7 +25,7 @@ bash "$PLUGIN/scripts/output/run_docx_via_job.sh" \
 スタイル変更を依頼された場合、同梱テンプレートを残し、次の新規ファイルを作成して `-TemplatePath` に指定する。
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$SKILL_DIR/scripts/output/create_template.py" \
   --output "$SESSION_DIR/workspace/minutes-template.docx"
 ```
@@ -33,7 +33,7 @@ bash "$PLUGIN/scripts/output/run_docx_via_job.sh" \
 
 | 問題 | 対処 |
 |------|------|
-| `python-docx` がない | `scripts/setup/requirements.txt` で venv を再構築 |
+| `python-docx` がない | [`setup.md`](setup.md) の準備のコマンドに `--install-existing` を付けて、依存を入れ直す |
 | スタイルが反映されない | テンプレートの docx を再生成（`create_template.py`） |
 | 日本語が文字化けする | `generate_docx.py` 先頭の `sys.stdout.reconfigure` を確認 |
 | 30秒以上 stdout が 0 byte で固まる | `run_docx_via_job.sh` 経由で起動しているか確認 |

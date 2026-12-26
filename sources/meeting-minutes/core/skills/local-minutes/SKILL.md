@@ -1,13 +1,14 @@
 ---
 name: local-minutes
 description: ローカルの VTT・SRT・テキストから議事録を作成し、Markdown で出力する。「この文字起こしから議事録を作って」「文字起こしを議事録に」「ローカルで議事録作成」「途中の議事録を再開」で使う。Use when preparing local minutes. SKIP when fetching meetings, creating JSON (minutes-composer) or exporting Word (docx-renderer).
+compatibility: Python 3.11 以上（標準ライブラリだけ）と Git 2.25 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上と Bash 4 以上も要る。
 ---
 
 # ローカル議事録の作成
 
 ## 作業と再開
 
-[共通手順](../../references/work.md)で対象と Git 境界を確認する。指定された `.agent/.local/work/` の同じタスクと `progress.md` を使い、実行許可は引き継がない。
+[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。Git の外では、共通手順の[別の進め方](../../references/work.md#git-の外で使うとき)に従う。
 
 ## 責務
 
@@ -23,11 +24,11 @@ description: ローカルの VTT・SRT・テキストから議事録を作成し
 
 ## 前提
 
-対象プロジェクト、既存タスクの ID と `progress.md`、UTF-8 の入力、Python 3.9 以上の作業用仮想環境。
+対象プロジェクト、作業 ID と `progress.md`、UTF-8 の入力、Python 3.11 以上の作業用仮想環境。
 
 ## 実行モード判定
 
-未処理なら入力から開始し、再開時は同じタスクの進捗と既存ファイルを照合して未完了の工程から進む。
+未処理なら入力から開始し、再開時は同じタスクの進捗と既存ファイルを照合して未完了の工程から進む。Git の外では `local_minutes.py` を使わず、[別の進め方](../../references/work.md#git-の外で使うとき)で `minutes.md` まで作る。
 
 ## 実行フロー
 

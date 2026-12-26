@@ -4,7 +4,7 @@
 
 | 項目 | 値 |
 |-----|---|
-| 起動フレーズ | `/minutes-md C:\Users\user\Documents\meeting_2026-05-27.vtt` または `/minutes-docx C:\Users\user\Documents\meeting.srt` |
+| 起動フレーズ | `/minutes-md <資料の置き場>/meeting_2026-05-27.vtt` または `/minutes-docx <資料の置き場>/meeting.srt` |
 | `$ARGUMENTS` | VTT/SRT ファイルのフルパス |
 | 引数の種類 | ファイルパス（ailead URL ではない） |
 
@@ -34,7 +34,7 @@
 
 ## 分岐の根拠
 
-[Markdown コマンド](../commands/minutes-md.md)のローカル経路と[Word コマンド](../commands/minutes-docx.md)のデータ取得手順。
+[通し手順](../references/work.md#minutes-docx-と-minutes-md-の通し手順)の、ローカル入力の Markdown と Word の経路。
 
 ## 関連ケース
 

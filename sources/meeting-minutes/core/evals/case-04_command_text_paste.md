@@ -34,7 +34,7 @@
 
 ## 分岐の根拠
 
-[Markdown コマンド](../commands/minutes-md.md)のローカル経路と[Word コマンド](../commands/minutes-docx.md)のデータ取得手順。
+[通し手順](../references/work.md#minutes-docx-と-minutes-md-の通し手順)の、ローカル入力の Markdown と Word の経路。
 
 ## 関連ケース
 

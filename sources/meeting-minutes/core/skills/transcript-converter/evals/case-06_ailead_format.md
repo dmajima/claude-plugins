@@ -43,7 +43,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「対応入力形式」表の「ailead transcript.txt」行: パターン `[HH:MM:SS - HH:MM:SS] 名前: テキスト`、タイムスタンプ `HH:MM:SS`、自動判定 `Yes`。SKILL.md「形式自動判定の優先順」の項目3: 「行パターン（`[HH:MM:SS` → ailead 形式）」。`references/format-detection.md` のフローチャート: 拡張子不一致 → 先頭行不一致 → 行パターン判定で `[HH:MM:SS - HH:MM:SS]` を検出 → ailead 形式と判定。
+`references/format-detection.md`「ailead transcript.txt」のサンプルと同じ形。同じ資料の「判定フロー」: 拡張子不一致 → 先頭行不一致 → 行パターン判定で `[HH:MM:SS - HH:MM:SS]` を検出 → ailead 形式と判定。
 
 ## 関連ケース
 

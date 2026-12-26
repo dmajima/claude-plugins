@@ -39,7 +39,7 @@ WEBVTT
 
 ## 分岐の根拠
 
-SKILL.md「形式自動判定の優先順」の最優先ルール: ファイル拡張子 `.vtt` → VTT パーサーを選択。`references/format-detection.md` のフローチャートで拡張子判定が最初に評価される。
+`references/format-detection.md`「判定フロー」の最優先ルール: ファイル拡張子 `.vtt` → VTT パーサーを選択。拡張子判定が最初に評価される。
 
 ## 関連ケース
 

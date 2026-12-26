@@ -10,10 +10,13 @@
 |---|---|
 | [minutes/local_minutes.py](minutes/local_minutes.py) | ローカル資料の議事録作成 |
 | [output/run_docx_via_job.sh](output/run_docx_via_job.sh) | ジョブを使う文書出力 |
-| [setup/check-workspace.mjs](setup/check-workspace.mjs) | 作業先・既存環境・所有印の検証 |
-| [setup/requirements.txt](setup/requirements.txt) | 仮想環境の依存パッケージ |
-| [setup/setup_venv.sh](setup/setup_venv.sh) | 作業単位の仮想環境の準備 |
-| [setup/teardown_venv.sh](setup/teardown_venv.sh) | 所有と承認を確認した仮想環境の整理 |
+| [setup/requirements.txt](setup/requirements.txt) | 仮想環境の依存パッケージ。版と SHA-256 を固定 |
+| [_shared/venv/setup_venv.sh](_shared/venv/setup_venv.sh) | 作業単位の仮想環境の準備 |
+| [_shared/venv/teardown_venv.sh](_shared/venv/teardown_venv.sh) | 所有と承認を確認した仮想環境の整理 |
+| [_shared/venv/check-workspace.mjs](_shared/venv/check-workspace.mjs) | 作業先・既存環境・所有印の検証。上の2つから呼ぶ |
+| [_shared/work/work.mjs](_shared/work/work.mjs) | 作業 ID と進捗。使い方は[手順](_shared/work/guide.md) |
+
+`_shared/` は、ほかのプラグインと共通のスクリプト。
 
 ## 利用ルール
 
@@ -21,10 +24,10 @@
 
 ## 作業用仮想環境
 
-[実行範囲の検査](setup/check-workspace.mjs) に Node.js と Git、シェルの実行に Bash を使う。`-RequirementsPath` は [依存定義](setup/requirements.txt) のパスとする。`-WorkDir` は[入力元と作業記録](../references/work.md#仮想環境の選択)を確認して選ぶ。
+準備と整理には Node.js と Bash を使う。対象が Git の中なら Git も使う。`-WorkDir` は[入力元と作業記録](../references/work.md#仮想環境の選択)を確認して選ぶ。依存は、同梱の[一覧](setup/requirements.txt)から自動で入る。
 
 - 外部取得後の [Markdown](../skills/md-renderer/references/setup.md) と [Word](../skills/docx-renderer/references/setup.md) は、同じ作業の `workspace/meeting-minutes/workspace` を指定する。`PY` は `workspace/meeting-minutes/workspace/.venv` の Python に設定する。取得担当の環境には触れない。
-- ローカル資料だけの単独作業では `workspace` を使う。ローカル Markdown は [local-minutes](../references/local-minutes.md) を使い、追加依存の導入は行わない。
-
-- [準備](setup/setup_venv.sh) は `-WorkDir <workspace> -RequirementsPath <file>` を使う。既存の環境は維持し、依存の再導入を明示した場合だけ `--install-existing` を指定する。
-- 再開時も[整理](setup/teardown_venv.sh)時も同じ `-WorkDir` を指定する。整理は対象のプレビューを先に行う。今回作成した不要な環境について、所有印を照合し削除の承認を得た場合だけ `--apply` を追加する。既存環境や後続作業で使う環境は保持する。
+- ローカル資料だけの単独作業では `workspace` を使う。ローカル Markdown は [local-minutes](../references/local-minutes.md) を使う。追加の依存は要らない。
+- [準備](_shared/venv/setup_venv.sh)は `-WorkDir <workspace> -MinPythonVersion 3.11` を使う。既存の環境は維持し、依存の再導入を明示した場合だけ `--install-existing` を指定する。
+- 再開時も[整理](_shared/venv/teardown_venv.sh)時も同じ `-WorkDir` を指定する。整理は対象のプレビューを先に行う。今回作成した不要な環境について、所有印を照合し削除の承認を得た場合だけ `--apply` を追加する。既存環境や後続作業で使う環境は保持する。
+- Git の外で、利用者が指定したフォルダを作業先にするときは、準備にも整理にも `--outside-git` を付ける。

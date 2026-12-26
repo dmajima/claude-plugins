@@ -40,7 +40,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「形式自動判定の優先順」の第4優先: 行パターン `名前 HH:MM` の合致 → Teams コピペ。`references/format-detection.md` のフローチャートで、拡張子・先頭行の判定がすべて不一致の後、行パターンで Teams 形式を検出する。
+`references/format-detection.md`「判定フロー」の第4優先: 行パターン `名前 HH:MM` の合致 → Teams コピペ。拡張子・先頭行の判定がすべて不一致の後、行パターンで Teams 形式を検出する。
 
 ## 関連ケース
 

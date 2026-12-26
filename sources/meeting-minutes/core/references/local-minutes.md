@@ -1,18 +1,21 @@
 # ローカル議事録の共通手順
 
-[作業と再開](work.md)の Git 境界と対象を確認する。指定された `.agent/.local/work/<ID>/progress.md` から目的、ブランチ、基準コミット、相対リンクと未完了の工程を照合する。候補が不明、基準が異なる、入力や出力にリンクがある場合は停止する。既存の進捗に含まれる実行許可を引き継がない。
+[作業と再開](work.md)で、対象と作業フォルダを確認する。再開では、指定された作業の `progress.md` から、目的と未完了の工程も照合する。候補が不明、基準が異なる、入力や出力にリンクがある場合は停止する。既存の進捗に含まれる実行許可を引き継がない。Git の外では、下の `prepare` と `render` を使わず、[別の進め方](work.md#git-の外で使うとき)に従う。
 
-独立査読を依頼された場合は、対象と Git 境界の確認直後、整形や構造化の前に [進捗の更新手順](work.md) で同じ `progress.md` に `- 独立査読　必須` を単独行で保存する。保存できなければ処理を止める。中断・再開後もこの行を保持し、査読を省略しない。
+独立査読を依頼された場合は、対象の確認直後、整形や構造化の前に [進捗の更新手順](work.md#入力と進捗) で同じ `progress.md` に `- 独立査読　必須` を単独行で保存する。保存できなければ処理を止める。中断・再開後もこの行を保持し、査読を省略しない。
 
 ## 文字起こしの整形
 
-`prepare` と `render` は対象プロジェクトの Git ルート、`.agent/.local/` 全体の除外と未追跡をプレビュー・適用で検査し、書き込み前に再確認する。利用者やシステムの Git 設定、外部インデックスには依存しない。明示した非 Git プロジェクトでは Git 検査だけを省略する。
+`prepare` と `render` は、対象が Git のルートであることと、`.agent/.local/` に追跡済みのファイルが無いことを、プレビュー・適用で検査し、書き込み前に再確認する。合わないときと、経路にリンクがあるときは止まる。除外の設定に入っていないだけなら止まらず、結果の `ignored` に `false` を返すので、[作業と再開](work.md#入力と進捗)の 3 のとおり確かめる。進捗に答えの記録があれば、もう尋ねない。呼び出し元の Git の環境変数と、外部インデックスには依存しない。
 
-`ROOT` は利用者が明示した対象プロジェクト、`ID` は既存の作業フォルダ名、`TOOL` は [実行スクリプト](../scripts/minutes/local_minutes.py) の絶対パス。`PY` は作業フォルダの `workspace/.venv/` にある Python 3.9 以上。外部パッケージは不要。Windows の PowerShell で Python を起動する場合は Start-Job 経由で実行する。
+`ROOT` は利用者が明示した対象プロジェクト、`ID` は既存の作業フォルダ名、`TOOL` は [実行スクリプト](../scripts/minutes/local_minutes.py) の絶対パス。`PY` は作業フォルダの `workspace/.venv/` にある Python 3.11 以上。外部パッケージは不要。Windows の PowerShell で Python を起動する場合は Start-Job 経由で実行する。
+
+環境が無ければ、[準備のスクリプト](../scripts/_shared/venv/setup_venv.sh)で作る。Word の出力に使う依存も入るが、この手順は標準ライブラリだけで動く。依存の導入だけが失敗したときは、作られた環境で続けてよい。
 
 ```sh
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
-"$PY" "$TOOL" prepare --root "$ROOT" --task "$ID" --input "inputs/会議.vtt"
+bash "$PLUGIN/scripts/_shared/venv/setup_venv.sh" -WorkDir "$SESSION_DIR/workspace" -MinPythonVersion 3.11   # 環境が無いときだけ
+"$PY" -B "$TOOL" prepare --root "$ROOT" --task "$ID" --input "inputs/会議.vtt"
 ```
 
 プレビューで入力と出力先を照合し、生成依頼の範囲内で同じコマンドに `--apply` を付ける。UTF-8 の VTT・SRT・TXT を [既存の変換処理](../skills/transcript-converter/scripts/convert/convert_transcript.py) で整形する。`workspace/transcript.txt` と `workspace/metadata.json` の両方が生成済みなら再生成しない。片方だけなら止め、復旧方法を確認する。単独変換から引き継ぐ場合も、UTF-8・LF の文字起こしの実バイト SHA-256 とメタデータの値を照合する。旧形式で値が欠けるか一致しない場合は停止し、元資料との照合と別作業での再変換の要否を本人に確認する。既存資料は変更しない。
@@ -41,7 +44,7 @@ export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 独立査読を依頼された場合は[独立査読後の出力条件](work.md#独立査読後の出力条件)を確認し、次のコマンドのプレビューと適用の両方に `--require-review` を付ける。進捗に必須行がある場合や査読結果ファイルがある場合も、同じ版の査読結果で訂正・追加がともに空配列であることを検査する。結果が不足・不一致・未解決なら進捗に保留を記録して出力を止める。独立性と内容の妥当性は主担当が確認する。
 
 ```sh
-"$PY" "$TOOL" render --root "$ROOT" --task "$ID"
+"$PY" -B "$TOOL" render --root "$ROOT" --task "$ID"
 ```
 
-プレビュー後、生成依頼の範囲内で `--apply` を付ける。[Markdown 出力処理](../skills/md-renderer/scripts/output/generate_md.py) が作成したタスク直下の `minutes.md` を開き、出席者・議題・合意・アクション・次回予定を照合する。スクリプトは既存出力、文字起こしのハッシュ不一致、入力不備で停止する。進捗更新時は元の本文を保持し、短い排他中に読取時の SHA-256 と再照合して置換する。競合時は下書きを別名で保持する。
+プレビュー後、生成依頼の範囲内で `--apply` を付ける。[Markdown 出力処理](../skills/md-renderer/scripts/output/generate_md.py) が作成したタスク直下の `minutes.md` を開き、出席者・議題・合意・アクション・次回予定を照合する。スクリプトは既存出力、文字起こしのハッシュ不一致、入力不備で停止する。出力できたら、[作業 ID と進捗の手順](../scripts/_shared/work/guide.md)の `update` に `--artifact minutes.md` を付けて記録する。

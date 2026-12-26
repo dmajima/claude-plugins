@@ -6,7 +6,7 @@
 |-----------|------|
 | `python-docx` | Word ファイル生成 |
 
-プラグイン共有の `scripts/setup/requirements.txt` を使用する。
+プラグイン共有の[依存の一覧](../../../scripts/setup/requirements.txt)を使用する。準備のスクリプトが自動で読む。
 
 ## venv 構築
 
@@ -14,18 +14,18 @@
 
 ```bash
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
-bash "$PLUGIN/scripts/setup/setup_venv.sh" \
-  "${WORD_WORK:?}"
+bash "$PLUGIN/scripts/_shared/venv/setup_venv.sh" \
+  -WorkDir "${WORD_WORK:?}" -MinPythonVersion 3.11
 ```
-`$SESSION_DIR` は対象プロジェクトの `.agent/.local/work/{yyyyMMdd_nn_summary}/`。再開時は指定された進捗を使う。
+`$SESSION_DIR` は対象プロジェクトの `.agent/.local/work/{yyyyMMdd_nn_summary}/`。再開時は指定された進捗を使う。[Git の外](../../../references/work.md#git-の外で使うとき)では利用者が指定したフォルダで、上のコマンドの末尾に `--outside-git` を付ける。
 
 成功後、`$WORD_WORK/.venv` 内の Python を `PY` に設定し、`python-docx` を読み込めることを確認する。失敗時は停止する。
 
 ## venv 削除（今回作成し不要になったもののみ）
 
-同じ `WORD_WORK` で対象をプレビューする。今回作成した環境が不要であることと所有印を確認し、削除の承認後にだけ同じコマンドの末尾に `--apply` を付ける。既存の環境、Markdown 出力や再開に使う環境は保持する。
+同じ `WORD_WORK` で対象をプレビューする。今回作成した環境が不要であることと所有印を確認し、削除の承認後にだけ同じコマンドの末尾に `--apply` を付ける。既存の環境、Markdown 出力や再開に使う環境は保持する。Git の外では `--outside-git` も付ける。
 
 ```bash
-bash "$PLUGIN/scripts/setup/teardown_venv.sh" \
-  "${WORD_WORK:?}"
+bash "$PLUGIN/scripts/_shared/venv/teardown_venv.sh" \
+  -WorkDir "${WORD_WORK:?}"
 ```

@@ -15,6 +15,26 @@
         "digest": "cc40617a576e0293b18a401c096ab753e57eeb758f48b72abf74782c79703e3f",
         "files": 98
       }
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T16:59:54Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版を新しく公開する",
+      "items": [
+        "copilot/skill:docx-renderer",
+        "copilot/skill:local-minutes",
+        "copilot/skill:md-renderer",
+        "copilot/skill:minutes-composer",
+        "copilot/skill:minutes-reviewer",
+        "copilot/skill:transcript-converter",
+        "portable/skill:docx-renderer",
+        "portable/skill:local-minutes",
+        "portable/skill:md-renderer",
+        "portable/skill:minutes-composer",
+        "portable/skill:minutes-reviewer",
+        "portable/skill:transcript-converter"
+      ]
     }
   ]
 }

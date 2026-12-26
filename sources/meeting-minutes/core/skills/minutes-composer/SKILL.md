@@ -1,6 +1,7 @@
 ---
 name: minutes-composer
 description: "会議の文字起こしとトピック要約から決定事項と対応事項を抽出し、構造化議事録 JSON を作成する。「文字起こしから議事録」「会議の議事録を作って」「議事録データを構成」で使う。Use when composing structured minutes from meeting text. SKIP when checking existing minutes (minutes-reviewer)."
+compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.25 以上が要る。文字起こしの整形と出力まで行うときは、Python 3.11 以上と Bash 4 以上も要る。
 ---
 
 # Minutes Composer
@@ -9,7 +10,7 @@ description: "会議の文字起こしとトピック要約から決定事項と
 
 ## 作業と再開
 
-[共通手順](../../references/work.md)で対象と Git 境界を確認する。指定された `.agent/.local/work/` の同じタスクと `progress.md` を使い、実行許可は引き継がない。
+[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。Git の外では、共通手順の[別の進め方](../../references/work.md#git-の外で使うとき)に従う。
 
 `minutes-md` または `minutes-docx` が指定されたときは[通し手順](../../references/work.md)で入力取得・構成・照合・出力を統括する。構造化だけを依頼された場合は以下を実施する。
 
@@ -92,4 +93,4 @@ description: "会議の文字起こしとトピック要約から決定事項と
 | 議事録 Markdown テンプレート（参考） | [`references/template/minutes-template.md`](references/template/minutes-template.md) |
 | ailead フロー手順 | [`references/steps/ailead-flow.md`](references/steps/ailead-flow.md) |
 | 汎用フロー手順 | [`references/steps/generic-flow.md`](references/steps/generic-flow.md) |
-| 動作分岐検証 | [`evals/`](evals/) |
+| スキルの呼び方・質問・独立した担当 | [ホスト別の補足](../../references/host.md) |

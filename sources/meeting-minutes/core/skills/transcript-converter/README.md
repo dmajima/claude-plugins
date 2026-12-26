@@ -2,13 +2,11 @@
 
 汎用の文字起こしテキスト・ファイル（VTT / SRT / Teams コピペ / プレーンテキスト等）をプラグイン共通の標準構造に変換するスキル。
 
-Claude Code では `/meeting-minutes:transcript-converter`、Codex では `$meeting-minutes:transcript-converter` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
 本ファイルは人間向けリファレンスであり、スキルの動作では使用されない。
 
-[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+[プラグインの導入方法](../../README.md) で利用するホストの手順と、起動の書き方を確認してください。
 
 ## 使い方
 
@@ -41,12 +39,11 @@ Claude Code では `/meeting-minutes:transcript-converter`、Codex では `$meet
 transcript-converter/
 ├── SKILL.md
 ├── README.md
-├── evals/                     # 変換と形式判定の評価例
-└── references/
-    ├── procedures.md          # 変換手順
-    ├── setup.md               # 実行環境
-    ├── format-detection.md    # 形式判定ロジック
-    └── scripts/
-        └── convert/
-            └── convert_transcript.py  # 変換スクリプト
+├── references/
+│   ├── procedures.md          # 変換手順
+│   ├── setup.md               # 実行環境
+│   └── format-detection.md    # 形式判定ロジック
+└── scripts/
+    └── convert/
+        └── convert_transcript.py  # 変換スクリプト
 ```

@@ -12,7 +12,7 @@ import runpy
 import subprocess
 from pathlib import Path
 
-SKILLS = Path(__file__).resolve().parents[3] / "skills"
+SKILLS = Path(__file__).resolve().parents[2] / "skills"
 
 
 def require(condition, reason):
@@ -21,7 +21,11 @@ def require(condition, reason):
 
 
 def check_git_boundary(root):
-    """Use the selected worktree's own index and exclude rules, never the caller's."""
+    """対象の作業ツリー自身の索引を見る。呼び出し元の GIT_ の環境変数には従わない。
+
+    追跡済みのファイルがあれば止まる。.agent/.local/ が除外の設定に入っているかは、止めずに真偽で返す
+    （尋ねるのは、呼び出した手順の側）。Git の外では None を返す。
+    """
     for base in (root, *root.parents):
         try:
             (base / ".git").lstat()
@@ -30,21 +34,25 @@ def check_git_boundary(root):
         require(base == root, "Expected Git root")
         break
     else:
-        return  # An explicitly selected project outside Git.
+        return None  # 明示された、Git の外のプロジェクト。
 
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
-    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    # Windows は、作業ディレクトリの実行ファイルを PATH より先に探す。開いたリポジトリに置かれた git.exe を動かさない。
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 
-    def git(*args):
-        return subprocess.run(
-            ["git", "-c", "core.fsmonitor=false", *args], cwd=root, env=env,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10, check=True,
-        ).stdout
+    def git(*args, accepted=(0,)):
+        result = subprocess.run(
+            ["git", "--no-optional-locks", "-C", str(root), "-c", "core.fsmonitor=false", *args], env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10,
+        )
+        require(result.returncode in accepted, "Git failed")
+        return result
 
-    top = git("rev-parse", "--show-toplevel").rstrip(b"\r\n").decode("utf-8")
+    top = git("rev-parse", "--show-toplevel").stdout.rstrip(b"\r\n").decode("utf-8")
     require(root.samefile(top), "Expected Git root")
-    git("check-ignore", "-q", "--no-index", "--", ".agent/.local")
-    require(not git("ls-files", "-z", "--", ".agent/.local"), "Tracked workspace files")
+    require(not git("ls-files", "-z", "--", ".agent/.local").stdout, "Tracked workspace files")
+    # 終了コードは、除外されていれば 0、いなければ 1。ほかは、確かめられなかったことを表す。
+    return git("check-ignore", "-q", "--no-index", "--", ".agent/.local/", accepted=(0, 1)).returncode == 0
 
 
 def child(root, name):
@@ -149,7 +157,7 @@ def main():
     require(re.fullmatch(r"[0-9]{8}_(?!00)[0-9]{2}_[^\W_][\w.-]{0,79}", args.task) and not args.task.endswith("."), "Invalid task ID")
     root = args.root.absolute()
     require(root.resolve(strict=True) == root, "Invalid root")
-    check_git_boundary(root)
+    ignored = check_git_boundary(root)
     task = root
     for name in (".agent", ".local", "work", args.task):
         task = child(task, name)
@@ -162,14 +170,15 @@ def main():
     for path in outputs:
         require(not path.exists(), "Output already exists")
     if args.apply:
-        check_git_boundary(root)
+        ignored = check_git_boundary(root)
         require(read(progress) == snapshot, "Progress changed")
         workspace.mkdir(exist_ok=True)
         for path, text in outputs.items():
             with open(path, "x", encoding="utf-8", newline="\n") as file:
                 file.write(text)
     print(json.dumps({"preview": not args.apply, "task": args.task,
-                      "outputs": [p.relative_to(task).as_posix() for p in outputs]}, ensure_ascii=False))
+                      "outputs": [p.relative_to(task).as_posix() for p in outputs], "ignored": ignored},
+                     ensure_ascii=False))
 
 
 if __name__ == "__main__":
