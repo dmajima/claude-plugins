@@ -198,10 +198,43 @@ describe('skill-router の Python の環境', { concurrency: 4 }, () => {
       assert.ok(!existsSync(join(pc.base, 'runtime')), '環境を作り始めた')
       const { code, stderr } = await pc.operate(['router-status'], { env })
       assert.equal(code, 1)
-      assert.match(stderr, /^skill-router: 操作できない（PYTHON_OLD）。Python 3\.11 以上が要る。PATH で見つかったのは 3\.10。/, host)
+      assert.match(stderr, /^skill-router: 操作できない（PYTHON_OLD）。Python 3\.11 以上が要る。PATH で見つかったのは 3\.10（/, host)
       // 新しい版が PATH に加われば、次の開始から動く。
       assert.equal((await pc.start()).stderr, '')
       assert.ok((await pc.ask(wanted)).said)
+    }))
+  })
+
+  // README の制限と「Python の環境」に書いたとおりか。共有のランチャーの決まりが変わったら、文書も直す。
+  test('V100-07 ホームを開くと、その中にしか無い Node.js と Python は使わない。中のリポジトリを開けば動き、環境を作った後の Python は、どこでも動く', withPython, async t => {
+    await Promise.all(hosts.map(async host => {
+      const opened = (pc, cwd, PATH) => {
+        const fire = (name, more) => pc.run({ session_id: 'sample', cwd, hook_event_name: name, ...more }, { cwd, env: { PATH, CLAUDE_PROJECT_DIR: cwd } })
+        return { start: () => fire('SessionStart', { source: 'startup' }), ask: () => fire('UserPromptSubmit', { prompt: wanted }), status: () => pc.operate(['router-status'], { cwd, env: { PATH, CLAUDE_PROJECT_DIR: undefined } }) }
+      }
+      const works = async at => {
+        assert.equal((await at.start()).stderr, '', host)
+        assert.ok((await at.ask()).said, host)
+      }
+      const first = installed(t, host), bin = join(first.root, '.nvm/bin')
+      mkdirSync(bin, { recursive: true })
+      cpSync(process.execPath, join(bin, windows ? 'node.exe' : 'node'))
+      const nodeInside = [bin, dirname(python)].join(delimiter), home = opened(first, first.root, nodeInside)
+      // 理由を書くのはランチャーなので、行末は、起こすシェルで違う。
+      assert.equal((await home.start()).stderr.trim(), '[build-index] not checked: NODE_MISSING', host)
+      assert.equal((await home.ask()).stderr.trim(), '[recommend] not checked: NODE_MISSING', host)
+      await works(opened(first, first.repo, nodeInside))
+
+      const second = installed(t, host), shims = join(second.root, '.pyenv/shims')
+      const shim = put(join(shims, windows ? 'python.bat' : 'python3'), windows ? `@"${python}" %*\r\n` : `#!/bin/sh\nexec "${python}" "$@"\n`)
+      if (!windows) await launch('/bin/chmod', ['755', shim])
+      const pythonInside = [shims, onlyNode(join(second.root, '../node だけ'))].join(delimiter), outer = opened(second, second.root, pythonInside)
+      assert.equal((await outer.start()).stderr, '[build-index] not checked: PYTHON_MISSING\n', host)
+      const { code, stderr } = await outer.status()
+      assert.equal(code, 1)
+      assert.match(stderr, /^skill-router: 操作できない（PYTHON_MISSING）。.*開いたフォルダの中にあるものは使わない.*リポジトリのフォルダを開いて/, host)
+      await works(opened(second, second.repo, pythonInside))
+      await works(outer)
     }))
   })
 

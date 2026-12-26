@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "050ca5a4ab74ae51eed8168ef1e17e3d2a5afa70",
-      "digest": "8419c86c4e1689017b04864fce8816bcf8749bb018cc9aadf0d9dd4fb254b091",
+      "tree": "b393e97ba8fc7e35cd130dc526e4793e9a780554",
+      "digest": "b28266c98be074a57286095f4ea56b97a8611b8112baaa2de9717d0796dd898b",
       "files": 61,
-      "bytes": 538398,
+      "bytes": 538738,
       "features": [
         "skill:suggest-skill"
       ],
@@ -36,10 +36,10 @@
       ]
     },
     "codex": {
-      "tree": "5c99a21909a2d842a061e01111b313c971378900",
-      "digest": "7d842deeb6b9be6e841db03774ec7126767529414744cb65ea6fbcb4380450c2",
+      "tree": "58f67942a717f04709d69863320bd871a9c5eebe",
+      "digest": "f1fb65b35a95cae28b5fbbdfd0c4e259b52c89694e89db482d37a98d8f41e9f2",
       "files": 65,
-      "bytes": 564873,
+      "bytes": 565429,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -58,10 +58,10 @@
       ]
     },
     "copilot": {
-      "tree": "5c305cce8421a1013a0a36a5c7091c5e6c0a217e",
-      "digest": "429c680556384f3be28937ee7635b7277c2f51c62b1a9023d9b7429b773cddfc",
+      "tree": "114342b20f644062f55caecda4b406acb90c842a",
+      "digest": "290f5ab6c6af166f249ef0e7d8552e81f9bc2d9039a10442189cf549e6880f86",
       "files": 61,
-      "bytes": 538769,
+      "bytes": 539109,
       "features": [
         "skill:suggest-skill"
       ],
@@ -89,10 +89,10 @@
       ]
     },
     "claude-code": {
-      "tree": "33ad21a389282161fb3ad5a327a433435071f36c",
-      "digest": "14e2514f9986aed9ff9065b7d66c09f7aba47d9fc63bc5f5474af9e3c120af43",
+      "tree": "c799665c6d22e1eeb0452eb8c2897c930a6cd333",
+      "digest": "d03030fbefd55c9618c51e87544ee064490587bc083db004bdcd0b311c28a5ba",
       "files": 69,
-      "bytes": 569512,
+      "bytes": 570068,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -137,7 +137,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c1ccfc9a75715011a758e876595f74a22def43da882f499a661c847efd1476fc",
+      "sha256": "44f5cc05fa76ffa02029f23a5fa7490efeee39f3f3577806b6c572bb1004f06a",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -147,7 +147,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "474702f934f3243c953353ebe4ec04ca9056a94b6e4eddf67dffafaa5dab7fda",
+      "sha256": "c32f04fb57359e190a8310f5f7e4f974d594eecdc762f913aa2df79e9049e7f0",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -157,7 +157,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "cc49438a019a5e49fe50eb2e3fc8d605d9078a80b0457fd7b2011daa7c8c6b0f",
+      "sha256": "da35470238748ad9702d31b34b4e8cf08a62d2a0e77081c38c4abb1b7b4a79d4",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -167,7 +167,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "ffd1c4f4829d90d95ccfeae9fd05b3d8665567e191383b81e6476460fd5e838f",
+      "sha256": "18812d7030bc71dae5d14a0dbb7d399729f38cda38ad9e6db9669da0e35a308e",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -694,7 +694,7 @@
     },
     {
       "path": "scripts/commands/router.mjs",
-      "sha256": "1eb2b00fd3f5b2ff12cc1a57e147d9bcc93955211ec81a30ac1fd25bc56c440b",
+      "sha256": "cc5f3e70d26799afade6c030cf95d87ea8d95bc5af2c1c2487b0cf9a01c0fcc4",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/commands/router.mjs",
       "how": "copy",
