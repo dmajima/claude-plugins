@@ -8,7 +8,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, sta
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { afterReading, beforeDraft, beforeLock, cleanup, each, environment, handed, home, install, place, project,
+import { afterReading, beforeDraft, beforeLock, cleanup, each, environment, handed, home, install, linkFolder, place, project,
   rule, settings, slowReplacement, standard, stored, wide, windows, withoutLock, work } from './bench.mjs'
 
 const digestOf = file => createHash('sha256').update(readFileSync(file)).digest('hex')
@@ -185,6 +185,72 @@ test('V100-12 Windows でほかのプロセスが progress.md を掴んでいて
     assert.deepEqual([result.ok, result.reason, failed, files, same], [false, 'IO_FAILED', true, ['progress.md'], true], result.stdout)
     assert.match(result.message, /EPERM|EBUSY|EACCES/)
   }
+})
+
+// --- 続きの候補 ---------------------------------------------------------------------------------------------
+
+test('V100-12 作業の一覧は、状態・ブランチ・更新時刻を返し、続けられない作業には、再開と同じ理由コードを付ける', async () => {
+  const sample = project()
+  assert.deepEqual(await sample.pass(['list']).then(({ tasks, total }) => [tasks, total]), [[], 0])
+  const head = sample.git('rev-parse', 'HEAD')
+  sample.git('switch', '-q', '-c', '横')
+  sample.put('README.md', '横の変更\n')
+  sample.git('commit', '-qam', '横')
+  const aside = sample.git('rev-parse', 'HEAD')
+  sample.git('switch', '-q', 'main')
+  const row = (state, target = `main / ${head}`) => `- 対象ブランチ／基準コミット${wide}${target}\n- 状態${wide}${state}\n`
+  const tasks = {
+    '20260101_01_進行中': [row('進行中'), '進行中', 'main'], '20260102_01_省略形のSHA': [row('完了', `main / ${head.slice(0, 8)}`), '完了', 'main'],
+    '20260103_01_状態なし': [row('終了'), '未知', 'main'], '20260104_01_別のブランチ': [row('保留', `横 / ${aside}`), '保留', '横', 'BRANCH_MISMATCH'],
+    '20260105_01_消えた基準': [row('引き継ぎ待ち', `main / ${aside}`), '引き継ぎ待ち', 'main', 'BASE_MISMATCH'], '20260106_01_無い基準': [row('進行中', `main / ${'0'.repeat(40)}`), '進行中', 'main', 'BASE_MISMATCH'],
+    '20260107_01_成果物なし': [row('進行中') + '[a](無い.md)\n', '進行中', 'main', 'ARTIFACT_INVALID'], '20260108_01_読めない': [Buffer.from([0xff]), '未知', null, 'PROGRESS_INVALID'],
+    '20260109_01_進捗なし': [null, '未知', null, 'PROGRESS_INVALID'], '20260230_01_暦に無い': [row('進行中'), '未知', null, 'TASK_INVALID']
+  }
+  const names = Object.keys(tasks)
+  for (const [i, [name, [contents]]] of Object.entries(tasks).entries()) {
+    mkdirSync(sample.at(`${work}/${name}`), { recursive: true })
+    if (contents === null) continue
+    sample.put(`${work}/${name}/progress.md`, contents)
+    const time = new Date(Date.UTC(2026, 0, 1, i))
+    utimesSync(sample.at(`${work}/${name}/progress.md`), time, time)
+  }
+  // 予約と、作業の名前でないものは、並べない。
+  mkdirSync(sample.at(`${work}/20260101_02_.lock`))
+  sample.put(`${work}/メモ.txt`, 'x')
+  const before = sample.everything()
+  const seen = await sample.pass(['list'])
+  assert.deepEqual(sample.everything(), before)
+  // 更新時刻の新しい順。時刻の無いものは最後。
+  const dated = names.filter(name => tasks[name][0] !== null)
+  assert.deepEqual(seen.tasks.map(({ task }) => task), [...dated.toReversed(), '20260109_01_進捗なし'])
+  assert.equal(seen.total, names.length)
+  for (const { task, status, branch, updatedAt, reason } of seen.tasks) {
+    assert.deepEqual([status, branch, reason], [tasks[task][1], tasks[task][2], tasks[task][3]], task)
+    assert.equal(updatedAt, tasks[task][0] === null ? null : new Date(Date.UTC(2026, 0, 1, names.indexOf(task))).toISOString())
+  }
+  // 1 つずつ再開したときと、同じ条件であること。
+  await each(seen.tasks, async ({ task, reason, status, branch }) => {
+    const one = await sample.run(['resume', '--task', task])
+    assert.deepEqual([one.reason, one.ok], [reason, !reason], task)
+    if (one.ok) assert.deepEqual([one.status, one.branch], [status, branch])
+  })
+  sample.git('switch', '-q', '--detach')
+  await sample.refuse('DETACHED_HEAD', ['list'])
+})
+
+test('V100-12 作業の一覧は、リンクになった作業フォルダを読まない。多ければ、新しい 100 件と全ての件数を返す', async () => {
+  const sample = project()
+  const target = `- 対象ブランチ／基準コミット${wide}main / ${sample.git('rev-parse', 'HEAD')}\n`
+  const outside = join(home, '外の作業')
+  mkdirSync(outside)
+  writeFileSync(join(outside, 'progress.md'), `${target}- 状態${wide}完了\n外にある文\n`)
+  mkdirSync(sample.at(work), { recursive: true })
+  linkFolder(outside, sample.at(`${work}/20260101_01_リンク`))
+  const [linked] = (await sample.pass(['list'])).tasks
+  assert.deepEqual(linked, { task: '20260101_01_リンク', status: '未知', branch: null, updatedAt: null, reason: 'LINKED_PATH' })
+  for (let day = 1; day <= 11; day++) for (let i = 1; i <= 10; i++) sample.put(`${work}/202602${String(day).padStart(2, '0')}_${String(i).padStart(2, '0')}_作業/progress.md`, target)
+  const { tasks, total } = await sample.pass(['list'])
+  assert.deepEqual([tasks.length, total, tasks.every(({ reason }) => !reason)], [100, 111, true])
 })
 
 // --- 第三者が用意した進捗と設定 -----------------------------------------------------------------------------

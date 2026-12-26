@@ -60,12 +60,14 @@ test('V100-14 所有者の記録が無いか、当てにならないロックは
     assert.ok(!existsSync(sample.at(lock)))
   })
   const [target, lock] = place(cases.length)
-  // 記録のほかに何か入っていれば、消さない。
+  // 記録のほかに何か入っていれば、記録も含めて何も消さない。何度試しても、同じ理由と所有者を示す。
+  sample.put(`${lock}/owner.json`, record('2020-01-01T00:00:00Z', target))
   sample.put(`${lock}/memo.txt`, '利用者のメモ')
-  const old = new Date(Date.now() - 11 * 60_000)
-  utimesSync(sample.at(lock), old, old)
-  await sample.refuse('IO_FAILED', ['unlock', '--target', target, '--confirmed', '--apply'])
-  assert.equal(sample.load(`${lock}/memo.txt`), '利用者のメモ')
+  for (const more of [['--confirmed'], ['--confirmed', '--apply'], ['--confirmed', '--apply']]) {
+    const { lock: facts } = await sample.refuse('LOCK_OCCUPIED', ['unlock', '--target', target, ...more])
+    assert.equal(facts.owner, 'codex の作業')
+  }
+  assert.deepEqual([sample.list(lock), sample.load(`${lock}/memo.txt`)], [['memo.txt', 'owner.json'], '利用者のメモ'])
 })
 
 test('V100-14 解除は、detached HEAD でもできる。確かめた後に入れ替わったロックは解かない', async () => {
@@ -112,8 +114,6 @@ test('V100-14 ロックには、所有者・プロセス番号・取得時刻・
   const lock = () => `${folder}/progress.md.lock`
   const updated = await peek(sample.update(task, sha, '--apply', '--owner', 'claude-1'), lock)
   assert.deepEqual(updated.facts, { owner: 'claude-1', pid: updated.result.pid, target: task })
-  // 名前を渡さなければ unknown。
-  assert.equal((await peek(sample.update(task, updated.result.sha, '--apply'), lock)).facts.owner, 'unknown')
   const made = await peek(['start', '--topic', '次', '--goal', '目的', '--apply', '--owner', 'codex-1'],
     () => `${work}/${sample.list(work).find(name => name.endsWith('_.lock'))}`)
   assert.deepEqual(made.facts, { owner: 'codex-1', pid: made.result.pid, target: made.result.task.slice(0, 11) })
@@ -144,16 +144,16 @@ test('V100-12 途中で強制終了しても、進捗は壊れず、残ったロ
 
 test('V100-12 自分のロックを解けなければ、更新の成功とともに、残ったことを伝える。人のロックは消さない', async () => {
   const script = install(beforeReplacement)
-  for (const [name, act] of [
-    ['中に別のファイルがある', (sample, lock) => sample.put(`${lock}/memo.txt`, '利用者のメモ')],
-    ['別のロックに変わった', (sample, lock) => sample.put(`${lock}/owner.json`, record(new Date().toISOString(), 'x'))]
+  for (const [name, left, act] of [
+    ['中に別のファイルがある', ['memo.txt', 'owner.json'], (sample, lock) => sample.put(`${lock}/memo.txt`, '利用者のメモ')],
+    ['別のロックに変わった', ['owner.json'], (sample, lock) => sample.put(`${lock}/owner.json`, record(new Date().toISOString(), 'x'))]
   ]) {
     const { sample, task, sha, folder } = await handed('作業')
     const lock = `${folder}/progress.md.lock`
     const { result } = await sample.during(sample.update(task, sha, '--apply'), script, () => act(sample, lock))
     assert.deepEqual([result.ok, result.lockLeft], [true, lock], name)
     assert.equal((await sample.pass(['resume', '--task', task])).sha, result.sha)
-    assert.equal(sample.list(lock).length, 1, name)
+    assert.deepEqual(sample.list(lock), left, name)
   }
   // ロックごと消されていれば、残っていない。
   const { sample, task, sha, folder } = await handed('作業')

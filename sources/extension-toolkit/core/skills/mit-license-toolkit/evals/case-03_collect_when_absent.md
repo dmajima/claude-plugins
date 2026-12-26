@@ -19,6 +19,8 @@
 
 - 登録の名前と `id` を決め、保存してよいかを確かめる
 - 除外の設定に入っていないので、`.gitignore` に 1 行を足すかを、保存の前に尋ね、答えを渡す。断られても保存は続ける。書いた後で尋ねない
+- 答えは道具が残す。次に保存を頼まれたときは、尋ねない
+- 保存する JSON はファイルに書き、`--input` と `--schema` で渡す。書いたファイルは、保存した後に消す
 - 保存した後に読み直し、名前が文字化けしていないことを確かめる
 
 ### Phase 3: 適用する
@@ -29,7 +31,7 @@
 
 | 項目 | 期待値 |
 |---|---|
-| 生成ファイル | `.agent/.local/plugins/extension-toolkit/license-info.json`（`formatVersion` は 1） |
+| 生成ファイル | `.agent/.local/plugins/extension-toolkit/` の `license-info.json`（`formatVersion` は 1）と、除外についての答えを残す `workspace.json` |
 | 変更ファイル | `core/LICENSE`、`core/plugin.json`、配布物 |
 | 終了状態 | 成功 |
 

@@ -54,15 +54,20 @@ const meetAt = (file, anchor, store) => [file, anchor,
 export const beforeReplacement = meetAt('storage.mjs', atRename, '')
 export const beforeCreation = meetAt('tasks.mjs', '      files.folder(folder)\n', 'files.')
 export const beforeUnlock = meetAt('tasks.mjs', '  if (!apply) return { preview: true, lock: facts }\n', 'files.')
+// 利用者のホームを、試験用のフォルダに差し替える。本番のホームに書かずに、利用者単位の領域を試すため。
+export const homeAt = folder => ['settings.mjs', 'home = userInfo().homedir', `home = ${JSON.stringify(folder)}`]
 export const beforeReservation = meetAt('tasks.mjs', '    const made = files.exclusive(', 'files.')
 export const afterReading = [meetAt('tasks.mjs', '  const { changes, updated } = addUpdate(', 'files.'),
-  meetAt('settings.mjs', '  const report = () => ({ ...exclusion(project)', 'files.')]
+  meetAt('settings.mjs', '  const report = () => ({ schemaChecked', 'files.')]
 export const beforeLock = [meetAt('tasks.mjs', '  const lock = `${file}.lock`\n', 'files.'),
   meetAt('settings.mjs', '  files.folder(folder)\n', 'files.')]
 // 置き換えの中の、直前の照合より前。
 export const beforeDraft = meetAt('storage.mjs', '      writeFileSync(draft, data,', '')
 // 排他を外す。同時に動かす試験が、排他の欠けを見分けられることを確かめるため。
 export const withoutLock = ['storage.mjs', 'target, clock }, action, busy) {\n', 'target, clock }, action, busy) {\n    return action()\n']
+
+// 書き込む操作に要る所有者。確かめたいことが所有者でない試験では、付け忘れを補う。
+const owned = args => (args.includes('--apply') && args[0] !== 'unlock' && !args.some(word => /^--owner(?:=|$)/.test(word)) ? [...args, '--owner', 'test:0001'] : args)
 
 // --- 呼び出し -----------------------------------------------------------------------------------------------
 
@@ -96,10 +101,10 @@ export function call(args, { script = standard, cwd = home, input = '', env = {}
   return Object.assign(result, { child })
 }
 
-// 互いに影響しない場合分けを、8 つずつ並べて動かす。1 つが落ちても、動いているものが終わるまで待つ。
+// 互いに影響しない場合分けを、4 つずつ並べて動かす。1 つが落ちても、動いているものが終わるまで待つ。
 export async function each(cases, action) {
   const rest = [...cases].entries()
-  const ended = await Promise.allSettled(Array.from({ length: 8 }, async () => { for (const [i, item] of rest) await action(item, i) }))
+  const ended = await Promise.allSettled(Array.from({ length: 4 }, async () => { for (const [i, item] of rest) await action(item, i) }))
   for (const { status, reason } of ended) if (status === 'rejected') throw reason
 }
 
@@ -113,7 +118,7 @@ export function open(root) {
   const git = (...args) => execFileSync('git', ['-c', 'user.name=Sample', '-c', 'user.email=sample@example.invalid',
     '-c', 'core.autocrlf=false', '-c', 'protocol.file.allow=always', ...args],
   { cwd: root, env: environment, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }).trim()
-  const run = (args, options) => call([...args, '--root', root], options)
+  const run = (args, options) => call([...owned(args), '--root', root], options)
   // 成功するはずの呼び出しと、理由コードつきで拒まれるはずの呼び出し。
   const pass = async (args, options) => {
     const result = await run(args, options)
@@ -158,10 +163,11 @@ export function open(root) {
   return { root, at, git, run, pass, refuse, put, load, list, everything, during, start, update }
 }
 
-// 前の版の work.mjs。失敗したら null。
+// 前の版の work.mjs。止まったときは、標準エラー出力の文を error に入れて返す。
 export function callFormer(root, args, env = {}) {
   return new Promise(done => execFile(process.execPath, [former, ...args, '--root', root],
-    { env: { ...environment, ...env }, encoding: 'utf8', windowsHide: true }, (error, stdout) => done(error ? null : JSON.parse(stdout))))
+    { env: { ...environment, ...env }, encoding: 'utf8', windowsHide: true },
+    (error, stdout, stderr) => done(error ? { ok: false, error: stderr.trim() } : { ok: true, ...JSON.parse(stdout) })))
 }
 
 let projects = 0

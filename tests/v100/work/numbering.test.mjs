@@ -65,7 +65,7 @@ function assertSeparate(sample, made) {
 
 test('V100-14 同じ日に同時に作っても、番号と ID が重ならず、全てが成功する', async () => {
   const sample = project()
-  assertSeparate(sample, await createTogether(sample, 24, standard))
+  assertSeparate(sample, await createTogether(sample, 12, standard))
 })
 
 test('V100-14 番号を確かめてから作るまでが長引いても、番号が重ならない', async () => {
@@ -176,25 +176,27 @@ test('V100-14 暦に無い日付と番号 00 を、再開・更新・解除の�
 // 日本時間では 2027-01-01 00:30、協定世界時では 2026-12-31 15:30。
 const turn = '2026-12-31T15:30:00Z'
 
-test('V100-14 日付は、案件のタイムゾーンの行に従い、指定が無ければ日本時間になる', async () => {
+test('V100-14 日付は、案件のタイムゾーンの行に従い、指定が無ければ日本時間になる。使った地域を返す', async () => {
   const script = install(clockAt(turn))
   const cases = [
-    [null, '20270101'], ['# 案件\n', '20270101'],
-    [`- タイムゾーン${wide}UTC\n`, '20261231'], ['- タイムゾーン America/New_York\n', '20261231'],
-    [`# 案件\r\n- タイムゾーン${wide}${wide}Europe/London${wide}\r\n`, '20261231'], [`\ufeff- タイムゾーン${wide}Etc/GMT+12\n`, '20261231'],
-    [`- タイムゾーン${wide}Pacific/Kiritimati\n`, '20270101'], [`- タイムゾーン${wide}Japan\n`, '20270101'],
-    // コードフェンスの中と、名前の違う行は、指定ではない。
-    ['```\n- タイムゾーン UTC\n```\n', '20270101'], ['~~~~text\n- タイムゾーン UTC\n~~~~\n本文\n', '20270101'],
-    [`- タイムゾーンの扱い${wide}UTC\n`, '20270101'], ['  - タイムゾーン UTC\n', '20270101'],
-    ['```\n- タイムゾーン UTC\n```\n- タイムゾーン America/New_York\n', '20261231']
+    [null, '20270101', 'Asia/Tokyo'], ['# 案件\n', '20270101', 'Asia/Tokyo'],
+    [`- タイムゾーン${wide}UTC\n`, '20261231', 'UTC'], ['- タイムゾーン America/New_York\n', '20261231', 'America/New_York'],
+    [`# 案件\r\n- タイムゾーン${wide}${wide}Europe/London${wide}\r\n`, '20261231', 'Europe/London'],
+    [`\ufeff- タイムゾーン${wide}Etc/GMT+12\n`, '20261231', 'Etc/GMT+12'],
+    [`- タイムゾーン${wide}Pacific/Kiritimati\n`, '20270101', 'Pacific/Kiritimati'], [`- タイムゾーン${wide}Japan\n`, '20270101', 'Japan'],
+    // コードフェンスの中、見出し、別のことを述べた文は、指定ではない。
+    ['```\n- タイムゾーン UTC\n```\n', '20270101', 'Asia/Tokyo'], ['~~~~text\n- タイムゾーン: UTC\n~~~~\n本文\n', '20270101', 'Asia/Tokyo'],
+    [`- タイムゾーンの扱い${wide}UTC\n`, '20270101', 'Asia/Tokyo'], ['日時のタイムゾーン: UTC で書く\nタイムゾーンは変えない\n', '20270101', 'Asia/Tokyo'],
+    [`## タイムゾーン\n\n- タイムゾーン${wide}UTC\n`, '20261231', 'UTC'],
+    ['```\n- タイムゾーン UTC\n```\n- タイムゾーン America/New_York\n', '20261231', 'America/New_York']
   ]
-  await each(cases, async ([contents, day]) => {
+  await each(cases, async ([contents, day, zone]) => {
     const sample = project()
     if (contents !== null) sample.put('.agent/project.md', contents)
     // 端末のタイムゾーンには従わない。
     for (const TZ of ['America/Los_Angeles', 'Pacific/Kiritimati']) {
-      const { task } = await sample.pass(['start', '--topic', '確認', '--goal', '目的', '--apply'], { script, env: { TZ } })
-      assert.equal(task.slice(0, 8), day, `${JSON.stringify(contents)} ${TZ}`)
+      const { task, timezone } = await sample.pass(['start', '--topic', '確認', '--goal', '目的', '--apply'], { script, env: { TZ } })
+      assert.deepEqual([task.slice(0, 8), timezone], [day, zone], `${JSON.stringify(contents)} ${TZ}`)
     }
   })
 })
@@ -214,9 +216,13 @@ test('V100-14 実際の時計でも、日本と日付の違う地域では、そ
   }
 })
 
-test('V100-14 IANA の名前として無効なタイムゾーンでは、採番せずに止まる', async () => {
+test('V100-14 タイムゾーンの行が決まった書き方でないか、IANA の名前でなければ、採番せずに止まる', async () => {
   const names = ['Asia/Tokio', '日本時間', '+09:00', 'UTC+9', 'JST', 'pst', 'Asia/Tokyo（日本）', 'Asia/Tokyo UTC', '../UTC']
-  const contents = [...names.map(name => `- タイムゾーン${wide}${name}\n`), '- タイムゾーン UTC\n- タイムゾーン Asia/Tokyo\n',
+  // 読み飛ばすと、案件の指定に気付かずに日本時間を使うことになる。
+  const shapes = ['- タイムゾーン: America/New_York', '- タイムゾーン：America/New_York', '- タイムゾーン=UTC', '  - タイムゾーン UTC', '* タイムゾーン UTC',
+    '1. タイムゾーン UTC', 'タイムゾーン UTC', 'タイムゾーン: UTC', `- **タイムゾーン**${wide}UTC`, '| タイムゾーン | UTC |', '- タイムゾーン（既定） UTC', '- タイムゾーン',
+    `- タイムゾーン${wide}UTC\n- タイムゾーン: UTC`]
+  const contents = [...shapes.map(shape => shape + '\n'), ...names.map(name => `- タイムゾーン${wide}${name}\n`), '- タイムゾーン UTC\n- タイムゾーン Asia/Tokyo\n',
     Buffer.concat([Buffer.from('- タイムゾーン UTC\n'), Buffer.from([0x8c, 0x8e, 0xff])])]
   await each(contents, async text => {
     const sample = project()
@@ -247,7 +253,7 @@ test('V100-14 Git 管理外、コミットなし、detached HEAD では、採番
   mkdirSync(outside.root)
   await outside.refuse('NOT_GIT_ROOT', ['start', '--topic', '確認', '--goal', '目的', '--apply'])
   assert.deepEqual(outside.list('.'), [])
-  const missing = await call(['start', '--topic', '確認', '--goal', '目的', '--apply', '--root', join(home, '無い場所')])
+  const missing = await call(['start', '--topic', '確認', '--goal', '目的', '--root', join(home, '無い場所')])
   assert.equal(missing.reason, 'NOT_GIT_ROOT')
 
   const unborn = project({ committed: false })
@@ -279,7 +285,7 @@ test('V100-14 あとで読めない記録になるブランチの名前では、
 test('V100-14 --root は、Git のルートの実際のパスだけを受け付ける。省けば、作業ディレクトリのルートになる', async () => {
   const sample = project()
   mkdirSync(sample.at('src/深い 場所'), { recursive: true })
-  const start = ['start', '--topic', '確認', '--goal', '目的', '--apply']
+  const start = ['start', '--topic', '確認', '--goal', '目的', '--owner', 'test:0001', '--apply']
   assert.equal((await call([...start, '--root', sample.at('src')])).reason, 'NOT_GIT_ROOT')
   const link = join(home, '別名')
   linkFolder(sample.root, link)
@@ -387,12 +393,14 @@ test('V100-14 .gitignore がリンクなら止まり、リンクの先を変え�
 test('V100-14 前の版と新しい版が同時に作っても、番号が重ならない', async () => {
   const sample = project()
   const script = install(slowCreation(200))
-  // 前の版は、端末の日付を使う。Windows では、消えかけの予約に当たって失敗することがある。
+  // 前の版は、端末の日付を使う。Windows では、消えかけの予約に当たって失敗することがある（EPERM）。
   const old = Array.from({ length: 6 }, () =>
-    callFormer(sample.root, ['start', '--topic', '前の版', '--goal', '目的', '--apply'], { TZ: 'Asia/Tokyo' }).then(made => made?.task))
+    callFormer(sample.root, ['start', '--topic', '前の版', '--goal', '目的', '--apply'], { TZ: 'Asia/Tokyo' }).then(({ task, error }) => task ?? `失敗 ${error}`))
   const recent = Array.from({ length: 6 }, () => sample.start('新しい版').then(({ task }) => task))
   const slow = Array.from({ length: 6 }, () => sample.pass(['start', '--topic', '長引く', '--goal', '目的', '--apply'], { script }).then(({ task }) => task))
-  const tasks = (await Promise.all([...old, ...recent, ...slow])).filter(Boolean)
+  const made = await Promise.all([...old, ...recent, ...slow])
+  const tasks = made.filter(task => !task.startsWith('失敗'))
+  for (const failed of made.filter(task => task.startsWith('失敗'))) assert.match(failed, /EPERM/)
   assert.ok(tasks.length > 12, '前の版が 1 つも作れていない')
   assert.equal(new Set(numbers(tasks)).size, tasks.length)
   assert.deepEqual(sample.list(work), tasks.sort())

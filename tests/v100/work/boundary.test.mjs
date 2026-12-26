@@ -190,6 +190,15 @@ test('V100-12 経路の途中に別の Git リポジトリがあれば、対象�
     if (folder !== work) await sample.refuse('NESTED_REPOSITORY', ['settings', 'get', ...place])
     assert.equal(sample.list(work).filter(name => /^\d/.test(name)).length, 1)
   })
+  // 作業フォルダとプラグインの領域そのものが、別のリポジトリになっている場合も。ほかの作業とプラグインは使える。
+  const { sample, task, sha, folder } = await handed('作業')
+  const { task: other } = await sample.start('別の作業')
+  for (const path of [folder, '.agent/.local/plugins/convert-doc']) open(sample.at(path)).git('init', '-q')
+  for (const args of [['resume', '--task', task], sample.update(task, sha, '--apply'), ['settings', 'get', ...place], ['settings', 'put', ...place, '--apply']]) {
+    await sample.refuse('NESTED_REPOSITORY', args, { input: stored('新しい') })
+  }
+  await sample.pass(['resume', '--task', other])
+  await sample.pass(['settings', 'get', '--plugin', 'connector', '--file', 'settings.json'])
 })
 
 test('V100-12 別の worktree の進捗と設定は見えない', async () => {
@@ -210,7 +219,7 @@ test('V100-12 呼び出し元の GIT_ の変数で、別のリポジトリに向
   const env = { GIT_DIR: other.at('.git'), GIT_WORK_TREE: other.root, GIT_INDEX_FILE: join(home, '無い索引') }
   const { task } = await sample.pass(['start', '--topic', '確認', '--goal', '目的', '--apply'], { env })
   assert.deepEqual([sample.list(work), other.list('.agent')], [[task], []])
-  const inside = await call(['start', '--topic', '確認', '--goal', '目的', '--apply'], { cwd: sample.root, env })
+  const inside = await call(['start', '--topic', '確認', '--goal', '目的', '--owner', 'test:0001', '--apply'], { cwd: sample.root, env })
   assert.deepEqual([inside.ok, sample.list(work).length, other.list('.agent')], [true, 2, []])
 })
 
@@ -235,7 +244,7 @@ test('V100-12 案件の設定に書かれた命令を動かさず、別の作業
   const outside = open(join(home, '別の場所'))
   mkdirSync(outside.root)
   sample.git('config', 'core.worktree', outside.root)
-  const refused = await call(['start', '--topic', '確認', '--goal', '目的', '--apply'], { cwd: sample.root })
+  const refused = await call(['start', '--topic', '確認', '--goal', '目的', '--owner', 'test:0001', '--apply'], { cwd: sample.root })
   assert.deepEqual([refused.reason, outside.list('.')], ['NOT_GIT_ROOT', []])
 })
 
@@ -266,15 +275,18 @@ test('V100-12 git が無いときと、終わらないときは、待ち続け�
   mkdirSync(empty)
   const missing = await sample.refuse('GIT_FAILED', ['resume', '--task', task], { env: { PATH: empty } })
   assert.match(missing.message, /git が見つからない/)
-  if (windows) return t.diagnostic('終わらない git は、Linux で確かめる')
+  if (windows) return t.diagnostic('失敗する git と終わらない git は、Linux で確かめる')
+  // 途中に挟むものからは、本物を絶対パスで呼ぶ。名前で呼ぶと、挟んだもの自身を呼び続けることになる。
+  const real = execFileSync('/bin/sh', ['-c', 'command -v git'], { env: environment, encoding: 'utf8' }).trim()
+  assert.match(real, /^\//)
   // 問い合わせの 1 つでも失敗したら、その答えを「無い」とは読まない。
-  for (const question of ['ls-files', 'check-ignore', 'branch']) {
-    writeFileSync(join(empty, 'git'), `#!/bin/sh\ncase " $* " in *" ${question} "*) echo broken >&2; exit 128;; esac\nPATH='${environment.PATH}' exec git "$@"\n`, { mode: 0o755 })
+  for (const question of ['ls-files', 'check-ignore', 'branch', 'cat-file', 'rev-list']) {
+    writeFileSync(join(empty, 'git'), `#!/bin/sh\ncase " $* " in *" ${question} "*) echo broken >&2; exit 128;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 })
     assert.match((await sample.refuse('GIT_FAILED', ['resume', '--task', task], { env: { PATH: `${empty}:${environment.PATH}` } })).message, /broken/)
   }
   // 何も言わずに落ちたときも、終了コードと信号を伝える。
   for (const [end, shown] of [['exit 77', /終了コード 77/], ['kill -9 $$', /SIGKILL/]]) {
-    writeFileSync(join(empty, 'git'), `#!/bin/sh\ncase " $* " in *" ls-files "*) ${end};; esac\nPATH='${environment.PATH}' exec git "$@"\n`, { mode: 0o755 })
+    writeFileSync(join(empty, 'git'), `#!/bin/sh\ncase " $* " in *" ls-files "*) ${end};; esac\nexec '${real}' "$@"\n`, { mode: 0o755 })
     assert.match((await sample.refuse('GIT_FAILED', ['resume', '--task', task], { env: { PATH: `${empty}:${environment.PATH}` } })).message, shown)
   }
   writeFileSync(join(empty, 'git'), '#!/bin/sh\nexec sleep 60\n', { mode: 0o755 })

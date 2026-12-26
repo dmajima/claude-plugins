@@ -1,8 +1,10 @@
 // 結果の伝え方。理由コードと、見えない文字を残さない JSON。
+import { redact } from './secrets.mjs'
 
 // 拒むときの理由コードと、その意味。README.md の一覧と同じ内容にする（試験が一致を確かめる）。
 export const reasons = Object.freeze({
   USAGE: '引数が正しくない',
+  OWNER_REQUIRED: '--apply には、ロックに書く --owner が要る',
   NODE_TOO_OLD: 'Node.js 24 以上が要る',
   GIT_FAILED: 'git を動かせないか、途中で失敗した',
   NOT_GIT_ROOT: 'Git の作業ツリーのルートではない',
@@ -29,9 +31,15 @@ export const reasons = Object.freeze({
   LOCK_RECENT: '取得から 10 分を超えていないロックは解かない',
   LOCK_UNCONFIRMED: 'ロックを解くには、利用者の確認が要る',
   LOCK_CHANGED: '確かめた後に、ロックが別のものに変わった',
-  INPUT_INVALID: '標準入力の JSON が、設定の書式に合わない',
+  LOCK_OCCUPIED: 'ロックの中に、所有者の記録のほかのものがある',
+  SECRET_FOUND: '秘密値の形をした文字列がある',
+  APPROVAL_FOUND: '完了の判定か、実行の許可を表す項目がある',
+  INPUT_INVALID: '渡された JSON が、設定の書式に合わない',
+  SCHEMA_INVALID: '渡された Schema を使えない',
+  SCHEMA_MISMATCH: '設定が、渡された Schema に合わない',
   SETTINGS_INVALID: '既にある設定ファイルが、設定の書式に合わない',
   SETTINGS_NEWER: '既にある設定ファイルのほうが、書式版が新しい',
+  SETTINGS_FORMAT_CHANGED: '既にある設定ファイルと、書式版が違う',
   SETTINGS_LOCKED: 'ほかの保存が、設定ファイルのロックを持っている',
   SETTINGS_CONFLICT: '設定ファイルが、読んだときから変わっている',
   HOME_UNKNOWN: '利用者のホームを、OS のアカウント情報から求められない',
@@ -39,11 +47,12 @@ export const reasons = Object.freeze({
   INTERNAL: '想定していない失敗が起きた'
 })
 
-// 説明には、第三者が書いた文（リンクの宛先など）が入ることがあるので、長さに上限を置く。
+// 説明には、第三者が書いた文（リンクの宛先など）が入ることがあるので、秘密値の形をしたものを伏せ、長さに上限を置く。
 const detailLimit = 2000
 export class Refusal extends Error {
   constructor(reason, detail = '', facts = {}) {
-    super(reasons[reason] + (detail && `。${detail.length > detailLimit ? detail.slice(0, detailLimit) + '…' : detail}`))
+    const text = redact(detail)
+    super(reasons[reason] + (text && `。${text.length > detailLimit ? text.slice(0, detailLimit) + '…' : text}`))
     this.reason = reason
     this.facts = facts
   }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, rmdirSync } from 'node:fs'
 import { test } from 'node:test'
-import { afterReading, beforeDraft, beforeLock, beforeReplacement, callFormer, each, install, project, rule,
+import { afterReading, beforeDraft, beforeLock, beforeReplacement, callFormer, clockAt, each, install, project, rule,
   slowReplacement, standard, wide, withoutLock, work } from './bench.mjs'
 
 const at = (plugin, file = 'settings.json') => ['--plugin', plugin, '--file', file]
@@ -42,7 +42,7 @@ test('V100-15 別のプラグインと別の案件の設定は、混ざらない
 test('V100-15 プラグインとファイルの名前は、それぞれ単一の名前だけを受け付ける', async () => {
   const sample = project()
   const plugins = ['', '.', '..', '../work', 'a/b', 'a\\b', 'A', '-a', 'a-', 'a--b', 'a..b', 'a.', 'a b', 'あ', 'con', 'nul.x', 'a'.repeat(65)]
-  const files = ['', '.json', '../a.json', 'a/b.json', 'a\\b.json', 'a.txt', 'a.JSON', 'a.json.', 'a b.json', 'c:a.json', 'con.json', 'a.json.lock', '設定.json']
+  const files = ['workspace.json', 'Workspace.json', '', '.json', '../a.json', 'a/b.json', 'a\\b.json', 'a.txt', 'a.JSON', 'a.json.', 'a b.json', 'c:a.json', 'con.json', 'a.json.lock', '設定.json']
   await each([...plugins.map(name => [name, 'a.json']), ...files.map(name => ['a', name])], ([plugin, file]) =>
     sample.refuse('USAGE', ['settings', 'put', `--plugin=${plugin}`, `--file=${file}`, '--apply'], { input: '{"formatVersion":1}' }))
   await sample.refuse('USAGE', ['settings', 'get', '--plugin', '..', '--file', 'a.json'])
@@ -137,20 +137,29 @@ test('V100-15 書式版の新しい設定、壊れた設定、書式版の無い
       assert.deepEqual([sample.load(path), sample.list(folder('convert-doc'))], [contents, ['settings.json']])
     }
   })
-  // 古い書式版からは進められる。同じ版の上書きもできる。
+})
+
+test('V100-15 書式版の違う設定には、上げる向きでも書かない。新しい書式は、新しい名前のファイルに書く', async () => {
   const sample = project()
-  for (const [old, next] of [[1, 2], [2, 2]]) {
-    sample.put(path, `{"formatVersion":${old}}`)
-    const { sha } = await read(sample, 'convert-doc')
-    await save(sample, 'convert-doc', { formatVersion: next }, '--sha', sha)
+  const { sha } = await save(sample, 'convert-doc', { formatVersion: 1, design: '紺' })
+  const path = `${folder('convert-doc')}/settings.json`
+  const before = sample.load(path)
+  for (const more of [[], ['--apply']]) {
+    const { message } = await sample.refuse('SETTINGS_FORMAT_CHANGED', ['settings', 'put', ...at('convert-doc'), '--sha', sha, ...more], { input: '{"formatVersion":2}' })
+    assert.match(message, /新しい名前のファイル/)
   }
+  assert.equal(sample.load(path), before)
+  await sample.pass(['settings', 'put', ...at('convert-doc', 'settings-2.json'), '--apply'], { input: '{"formatVersion":2}' })
+  // 前の版が動いているホストからも、前のファイルは読めて、書ける。
+  assert.deepEqual((await read(sample, 'convert-doc')).value, { formatVersion: 1, design: '紺' })
+  await save(sample, 'convert-doc', { formatVersion: 1, design: '茶' }, '--sha', sha)
 })
 
 test('V100-15 最初に読んだ設定が --sha と違えば、その後に新しい書式版へ戻っても、上書きしない', async () => {
   const sample = project()
   const path = `${folder('convert-doc')}/settings.json`
   const newer = '{"formatVersion":9}'
-  sample.put(path, '{"formatVersion":1}')
+  sample.put(path, '{"formatVersion":2}')
   const args = ['settings', 'put', ...at('convert-doc'), '--sha', createHash('sha256').update(newer).digest('hex'), '--apply']
   const { result } = await sample.during(args, install(...afterReading), () => sample.put(path, newer), { input: '{"formatVersion":2}' })
   assert.deepEqual([result.reason, sample.load(path)], ['SETTINGS_CONFLICT', newer])
@@ -163,6 +172,7 @@ test('V100-15 照合してからロックを取るまでの間に設定が変わ
   const { result } = await sample.during(['settings', 'put', ...at('convert-doc'), '--sha', sha, '--gitignore', 'add', '--apply'], install(...beforeLock),
     () => sample.put(path, '{"formatVersion":1,"by":"ほかの AI"}'), { input: '{"formatVersion":1}' })
   assert.deepEqual([result.reason, sample.load(path), sample.list('.').includes('.gitignore')], ['SETTINGS_CONFLICT', '{"formatVersion":1,"by":"ほかの AI"}', false])
+  assert.deepEqual(sample.list(folder('convert-doc')), ['settings.json'], '書けなかった保存の答えが残った')
   // 置き換えの直前に変わった場合も、上書きしない。
   const { sha: next } = await read(sample, 'convert-doc')
   const late = await sample.during(['settings', 'put', ...at('convert-doc'), '--sha', next, '--apply'], install(beforeDraft),
@@ -186,15 +196,44 @@ test('V100-15 書式に合わない JSON は、保存しない', async () => {
   assert.ok(sample.load(`${folder('convert-doc')}/settings.json`).includes('"a\\u202eb\\nc"'))
 })
 
-test('V100-15 作業の外での保存は、コミットの無い案件や未除外の場所でも、止めずに続く', async () => {
+test('V100-15 作業の外での保存は、コミットの無い案件や未除外の場所でも、止めずに続く。答えは、そのプラグインの領域に残る', async () => {
   const sample = project({ ignored: false, committed: false })
+  const script = install(clockAt('2026-12-26T00:00:00Z'))
+  const answers = `${folder('convert-doc')}/workspace.json`
+  const seen = async (plugin = 'convert-doc') => { const { ignored, gitignoreAnswer } = await read(sample, plugin); return [ignored, gitignoreAnswer] }
+  assert.deepEqual(await seen(), [false, null])
   const made = await save(sample, 'convert-doc', { formatVersion: 1 })
   assert.deepEqual([made.ignored, made.gitignoreAnswer, sample.list('.').includes('.gitignore')], [false, null, false])
-  assert.equal((await read(sample, 'convert-doc')).ignored, false)
-  const skipped = await save(sample, 'convert-doc', { formatVersion: 1 }, '--sha', made.sha, '--gitignore', 'skip')
+  assert.deepEqual(sample.list(folder('convert-doc')), ['settings.json'])
+  const put = (sha, ...more) => ['settings', 'put', ...at('convert-doc'), '--sha', sha, ...more]
+  // プレビューは残さない。
+  assert.equal((await sample.pass(put(made.sha, '--gitignore', 'skip'), { input: '{"formatVersion":1}' })).gitignoreAnswer, 'skip')
+  assert.deepEqual(await seen(), [false, null])
+  const skipped = await sample.pass(put(made.sha, '--gitignore', 'skip', '--apply'), { script, input: '{"formatVersion":1}' })
   assert.deepEqual([skipped.ignored, skipped.gitignoreAnswer, sample.list('.').includes('.gitignore')], [false, 'skip', false])
-  const added = await save(sample, 'convert-doc', { formatVersion: 1 }, '--sha', skipped.sha, '--gitignore', 'add')
+  assert.deepEqual(JSON.parse(sample.load(answers)), { formatVersion: 1, gitignore: 'skip', answeredAt: '2026-12-26T00:00:00.000Z' })
+  // 次からは尋ねなくてよい。別のファイルの保存でも、同じ答えが返る。別のプラグインには及ばない。
+  assert.deepEqual([await seen(), await seen('connector')], [[false, 'skip'], [false, null]])
+  const next = await sample.pass(['settings', 'put', ...at('convert-doc', 'state.json'), '--apply'], { input: '{"formatVersion":1}' })
+  assert.deepEqual([next.ignored, next.gitignoreAnswer], [false, 'skip'])
+  // 同じ答えなら、記録を書き換えない。
+  const { sha } = await sample.pass(put(skipped.sha, '--gitignore', 'skip', '--apply'), { input: '{"formatVersion":1}' })
+  assert.equal(JSON.parse(sample.load(answers)).answeredAt, '2026-12-26T00:00:00.000Z')
+  const added = await sample.pass(put(sha, '--gitignore', 'add', '--apply'), { input: '{"formatVersion":1}' })
   assert.deepEqual([added.ignored, added.gitignoreAnswer, sample.load('.gitignore')], [true, 'add', `${rule}\n`])
+  assert.equal(JSON.parse(sample.load(answers)).gitignore, 'add')
+})
+
+test('V100-15 読めない答えの記録は、答えとして扱わず、上書きもしない', async () => {
+  const sample = project({ ignored: false })
+  const answers = `${folder('convert-doc')}/workspace.json`
+  for (const contents of ['{', '[]', '{"formatVersion":2,"gitignore":"skip"}', '{"formatVersion":1,"gitignore":"yes"}', '{"formatVersion":1}']) {
+    sample.put(answers, contents)
+    assert.equal((await read(sample, 'convert-doc')).gitignoreAnswer, null, contents)
+    const { message } = await sample.refuse('SETTINGS_INVALID', ['settings', 'put', ...at('convert-doc'), '--gitignore', 'skip', '--apply'], { input: '{"formatVersion":1}' })
+    assert.match(message, /workspace\.json/)
+    assert.deepEqual([sample.load(answers), sample.list(folder('convert-doc'))], [contents, ['workspace.json']])
+  }
 })
 
 // --- 前の版との混在 -----------------------------------------------------------------------------------------
@@ -218,7 +257,7 @@ test('V100-15 前の版と新しい版が同じ progress.md を交互に書い�
       const args = [...change(sha, made.task, text), ...(i > 3 ? ['--artifact', '結果 (1).md'] : []), ...(!old && i > 1 ? ['--gitignore', 'skip'] : [])]
       const before = sample.load(file)
       const result = old ? await callFormer(sample.root, args) : await sample.pass(args)
-      assert.ok(result, text)
+      assert.ok(result.ok, `${text} ${result.error}`)
       texts.push(text)
       ;({ sha } = result)
       assert.ok(sample.load(file).startsWith(before))
@@ -230,7 +269,7 @@ test('V100-15 前の版と新しい版が同じ progress.md を交互に書い�
     }
     assert.deepEqual([recent.status, recent.gitignoreAnswer], ['進行中', 'skip'])
     // 古い SHA は、どちらの版でも競合になる。相手の版のロックがある間は、どちらも書かない。
-    assert.equal(await callFormer(sample.root, change(made.sha, made.task, '古い')), null)
+    assert.match((await callFormer(sample.root, change(made.sha, made.task, '古い'))).error, /^Progress conflict\. Review draft/)
     await sample.refuse('PROGRESS_CONFLICT', change(made.sha, made.task, '古い'))
     assert.equal(sample.load(file), recent.contents)
   }
@@ -251,7 +290,7 @@ test('V100-15 前の版と新しい版は、互いのロックを認める', asy
   const before = sample.load(`${place}/progress.md`)
   // 新しい版が更新している間（所有者の記録つきのディレクトリ）は、前の版が止まる。
   const { result: { sha: next } } = await sample.during(args, install(beforeReplacement), async () => {
-    assert.equal(await callFormer(sample.root, args), null)
+    assert.match((await callFormer(sample.root, args)).error, /^Progress conflict\. Review draft/)
     assert.equal(sample.load(`${place}/progress.md`), before)
   })
   // 前の版が更新している間（空のディレクトリ）は、新しい版が止まる。
