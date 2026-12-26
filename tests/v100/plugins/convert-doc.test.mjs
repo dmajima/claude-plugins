@@ -228,8 +228,8 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
 
   testPython('除外の設定に入っていないだけなら、1 回だけ知らせて続ける。.gitignore は変えない', async t => {
     const { root, folder, input } = place(t)
-    // ほかの場所だけの除外と、書く場所の打ち消しは、除外に当たらない。
-    const patterns = ['', '/.agent/.local/plugins/\n', '/.agent/.local/*\n!/.agent/.local/work/\n*.html\n']
+    // ほかの場所だけの除外と、書く場所や書くファイルの打ち消しは、除外に当たらない。
+    const patterns = ['', '/.agent/.local/plugins/\n', '/.agent/.local/*\n!/.agent/.local/work/\n*.html\n', '/.agent/.local/work/*/*\n!/.agent/.local/work/*/*.html\n']
     for (const [index, pattern] of patterns.entries()) {
       write(root, '.gitignore', pattern)
       const output = join(folder, `${index}.html`)
@@ -394,7 +394,11 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
     // [資料, 出力の題名]
     const cases = [
       ['# 題名\n\n<!-- 社内のメモ -->\n\n## 節\n\n本文 A\n\n<!--\n複数行の\n\n社内のメモ\n-->\n', '題名'],
-      ['# 題名 <!-- 社内のメモ -->\n\n## 節 <!-- 社内のメモ -->\n\n本文 A <!-- 社内のメモ -->\n', '題名 '],
+      ['# 題名 <!-- 社内のメモ -->\n\n## 節 <!-- 社内のメモ -->\n\n本文 A <!-- 社内のメモ -->\n', '題名'],
+      // 題名のコードの中は、コメントではない。画像の代わりの文や、画像とリンクの title には、跡も残さない。
+      ['# `<!-- 見本 -->` の書き方 <!-- 社内のメモ -->\n\n## 節\n\n本文 A\n', '`&lt;!-- 見本 -->` の書き方'],
+      ['# `<!--` と `-->` の間\n\n## 節\n\n本文 A\n', '`&lt;!--` と `-->` の間'],
+      ['# 題名\n\n## 節\n\n本文 A\n\n![図 <!-- 社内のメモ -->](x.png "題 <!-- 社内のメモ -->") [先 <!-- 社内のメモ -->](https://example.invalid/ "題 <!-- 社内のメモ -->")\n', '題名'],
       // コメントの中の見出し・目次・図・表の区切り・空行は、資料の一部として読まない。
       ['<!--\n# 社内のメモ\n\n```mermaid\ngraph TD\n```\n-->\n\n# 題名\n\n<!--\n## 目次\n社内のメモ\n-->\n\n## 節\n\n本文 A\n', '題名'],
       ['# 題名\n\n## 節\n\n本文 A\n\n- 項目\n\n    <!--\n    社内のメモ\n\n    社内のメモ\n    -->\n\n|a|b|\n|---|---|\n|1 <!-- 社内のメモ | 社内のメモ -->|2|\n', '題名'],
@@ -408,7 +412,7 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
       const html = readText(folder, `${i}.html`)
       assert.match(html, /^\s*<!DOCTYPE html>/, source)
       for (const part of [`<title>${title}</title>`, `<span class="doc-title">${title}</span>`, '<style>', '<aside id="toc-sidebar">', '<script>', '本文 A', '</html>']) assert.equal(html.split(part).length, 2, `${source}\n${part}`)
-      assert.doesNotMatch(html, /<!--|社内のメモ|プレースホルダー/, source)
+      assert.doesNotMatch(html, /<!--|&lt;!-- --&gt;|社内のメモ|プレースホルダー/, source)
       // 本文のコードと、資料が説明している雛形の印は、文字のまま残る。
       if (source.includes('`x --> y`')) assert.ok(html.includes('<code>x --&gt; y</code>'))
       if (source.includes('{{CSS}}')) for (const text of ['{{CSS}} と {{TITLE}}</p>', '{{JS_BLOCK}} と {{BODY_HTML}}</h2>', '{{JS_BLOCK}} と {{BODY_HTML}}</a>']) assert.ok(html.includes(text), text)
@@ -451,6 +455,19 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
     // 指定を省いても、送らない。
     await ends(2, convert(join(folder, 'inputs/図.md'), join(folder, '図.html'), { args: [] }), /No diagram sent/)
     assert.ok(!has(folder, '図.html'))
+  })
+
+  testPython('画像とみなすのは、タグの中の src だけ。文字やコードに書いた src は変えず、フォルダを指していても止まらない', async t => {
+    const folder = temporary(t)
+    write(folder, '印.png', Buffer.from(png, 'base64'))
+    mkdirSync(join(folder, 'images'))
+    write(folder, '資料.md', ['# 題', '`<img src="...">` と `src="印.png"` と src="印.png" を書く', '```html\n<img src="印.png">\n```', `<img alt='src="印.png"' data-src="印.png" src="印.png">`, '<img src="images">', '![絵](印.png)'].join('\n\n'))
+    await ends(0, convert(join(folder, '資料.md'), join(folder, 'a.html')))
+    const html = readText(folder, 'a.html')
+    for (const part of ['<code>&lt;img src="..."&gt;</code>', '<code>src="印.png"</code>', ' src="印.png" を書く', `alt='src="印.png"'`, '<img src="images">']) assert.ok(html.includes(part), part)
+    // 埋め込むのは、2 つの属性と、Markdown の画像の 3 か所。
+    assert.equal(html.split(`="data:image/png;base64,${png}"`).length, 4)
+    assert.doesNotMatch(/<pre>[\s\S]*?<\/pre>/.exec(html)[0], /base64/)
   })
 
   testPython('資料のフォルダの外の画像を埋め込まない', async t => {

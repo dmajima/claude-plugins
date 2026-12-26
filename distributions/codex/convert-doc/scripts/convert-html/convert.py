@@ -60,8 +60,8 @@ def _trusted_repositories(given) -> dict:
 def check_local_output(output: Path) -> Optional[bool]:
     """Validate the actual local workspace, independent of cwd and Git overrides.
 
-    Returns whether Git ignores the folder of the output, or None if there is nothing to ask
-    Git about. Links and tracked files raise. An unignored folder does not: the caller
+    Returns whether Git ignores the output and its folder, or None if there is nothing to ask
+    Git about. Links and tracked files raise. An unignored output does not: the caller
     reports it, and the skill asks the user whether to add the rule.
     """
     def local_root(path: Path) -> Optional[Path]:
@@ -129,13 +129,13 @@ def check_local_output(output: Path) -> Optional[bool]:
         raise ValueError("Expected Git root")
     if read("ls-files", "-z", "--", ".agent/.local"):
         raise ValueError("Tracked files in .agent/.local/")
-    # Ask about the folder to write to, like the shared scripts: a project can ignore only a
-    # part of .agent/.local/.
-    place = absolute.parent.relative_to(root).as_posix() + "/"
-    ignored = git("check-ignore", "--no-index", "-q", "--", place)
+    # Ask about the folder and the file, like the shared scripts: a project can ignore only a part
+    # of .agent/.local/, or take one kind of file back out. The answer lists the ignored ones.
+    place = absolute.relative_to(root)
+    ignored = git("check-ignore", "--no-index", "--", place.parent.as_posix() + "/", place.as_posix())
     if ignored.returncode not in (0, 1):
         ignored.check_returncode()
-    return ignored.returncode == 0
+    return len(ignored.stdout.splitlines()) == 2
 
 
 def has_background_in_init(diagram_code: str) -> bool:
@@ -243,7 +243,7 @@ def embed_image(src: str, base_dir: Path) -> str:
         # 絶対パス・UNC は base_dir 結合前に拒否（ファイルシステムに触れない）
         return src
     candidate = base_dir / src
-    if candidate.exists() and _is_within(base_dir, candidate):
+    if candidate.is_file() and _is_within(base_dir, candidate):
         img_path = candidate
     else:
         # `src` が base_dir 外を指す場合は埋め込まずに元の src を返す
@@ -495,14 +495,18 @@ def restore_placeholders(html: str, placeholders: dict) -> str:
     return html
 
 
-def embed_images_in_html(html: str, base_dir: Path) -> str:
-    """Find all <img src="..."> and embed local images as base64."""
-    def replace_src(m):
-        src = m.group(1)
-        new_src = embed_image(src, base_dir)
-        return f'src="{new_src}"'
+_TAG_RE = re.compile(r"""<[A-Za-z](?:[^<>"']++|"[^"]*"|'[^']*')*+>""")
+_TAG_SRC_RE = re.compile(r"""src="([^"]+)"|"[^"]*"|'[^']*'""")
 
-    return re.sub(r'src="([^"]+)"', replace_src, html)
+
+def embed_images_in_html(html: str, base_dir: Path) -> str:
+    """Find all <img src="..."> and embed local images as base64.
+    Text and code that show a src="..." stay as written.
+    """
+    def replace_src(m):
+        return f'src="{embed_image(m.group(1), base_dir)}"' if m.group(1) else m.group()
+
+    return _TAG_RE.sub(lambda tag: _TAG_SRC_RE.sub(replace_src, tag.group()), html)
 
 
 def get_pygments_css() -> str:
@@ -737,8 +741,9 @@ def build_html(
 
     # Drop the comments of each part before joining them. The template's comments name the
     # placeholders, so a value with "-->" in it would end them early and spill the rest,
-    # including the word <script>, into the page.
-    title, toc_section, body_html = map(strip_html_comments, (title, toc_section, body_html))
+    # including the word <script>, into the page. The title is still Markdown: its code stays.
+    title = replace_comments(title, "")
+    toc_section, body_html = map(strip_html_comments, (toc_section, body_html))
     return render_html_template(
         strip_html_comments(html_template),
         # Markdown turns an unclosed comment in the body into text. The title is taken as written.
@@ -830,10 +835,11 @@ def main():
     else:
         html_template_path = _resolve_asset("assets/html/template.html")
 
-    # コメントは、読み取りの前に、中身の無いコメントへ替える。中身の「# 見出し」が題名に、縦棒が表の区切りに、
-    # 空行がコメントの終わりにならないようにする。段落や一覧の分かれ方は、元のコメントと同じになる。
+    # コメントは、読み取りの前に除く。中身の「# 見出し」が題名に、縦棒が表の区切りに、空行がコメントの終わりにならないようにする。
+    # 行の頭のコメントだけは、段落や一覧の分かれ方が変わらないように、中身の無いコメントを残す（最後に消える）。
+    # 行の途中には残さない。画像の代わりの文や title の中では、文字として出てしまうため。
     # 元のテキストをタイトル抽出用に保持
-    original_md = replace_comments(input_path.read_text(encoding="utf-8"), "<!-- -->")
+    original_md = replace_comments(input_path.read_text(encoding="utf-8"), "<!-- -->", "")
     md_text = original_md
 
     # Step 0: JSフィーチャー確認（目次有効/無効の判定）

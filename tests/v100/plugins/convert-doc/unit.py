@@ -454,6 +454,19 @@ COMMENTS = [
     # 一覧と表は、間のコメントの行で分かれない。分かれると、番号が 1 に戻る。
     ("1. あ\n<!-- 社内 -->\n    <!-- 社内 -->\n2. い <!-- 社内 -->\n3. <!-- 社内 -->", [("ol", "あ"), ("ol", "い")]),
     ("- あ\n\n    <!--\n    社内\n\n    社内\n    -->\n\n行", [("ul", "あ"), ("paragraph", "行")]),
+    # 折り返した行の字下げは、項目の深さに関わらない。続く段落と入れ子の項目は、コードではない。
+    ("- 長い項目\n  折り返し\n\n    段落 <!-- 社内 -->", [("ul", "長い項目"), ("paragraph", "折り返し"), ("paragraph", "段落")]),
+    ("1. 長い項目\n折り返し\n\n    - 入れ子 <!-- 社内 -->", [("ol", "長い項目"), ("paragraph", "折り返し"), ("ul", "入れ子")]),
+    ("- 親\n    - 子\n      折り返し\n\n        段落 <!-- 社内 -->\n\n            <!-- 残す -->", [("ul", "親"), ("ul", "子"), ("paragraph", "折り返し"), ("paragraph", "段落"), ("paragraph", "<!-- 残す -->")]),
+    # 項目の中の段落かコードかの数え方が、python-markdown と CommonMark で違うときは、コードとみなさない。
+    ("1. 項目\n\n   段落\n\n    次の段落 <!-- 社内 -->", [("ol", "項目"), ("paragraph", "段落"), ("paragraph", "次の段落")]),
+    ("- 項目\n\n  段落\n\n      <!-- 残す -->", [("ul", "項目"), ("paragraph", "段落"), ("paragraph", "<!-- 残す -->")]),
+    # 見出しは、すぐ上の一覧を終わらせる。
+    ("- 項目\n## 節\n\n    <!-- 残す -->", [("ul", "項目"), ("heading", "節"), ("paragraph", "<!-- 残す -->")]),
+    # 2 つ目のコメントも、行の頭のコメントとして扱う。
+    ("<!-- 社内 --> <!-- 社内\n\n社内 -->\n\n行", [("paragraph", "行")]),
+    # 空のコメント。次の --> まで続かない。
+    ("<!-->\n\n行 1\n\n<!--->\n\n行 2 <!--> 続き\n\n<!---->", [("paragraph", "行 1"), ("paragraph", "行 2 続き")]),
     ("| あ | い |\n|---|---|\n| う <!-- 社内 | 社内 --> | え |\n<!-- 社内 -->\n| お | か |", [("table", "あ い う え お か")]),
     ("<!--\n```mermaid\ngraph TD\n```\n-->\n\n行", [("paragraph", "行")]),
     # コードの中のものと、閉じていないものは、文字として残す。
@@ -464,6 +477,7 @@ COMMENTS = [
     ("- あ\n\n        <!-- 残す -->", [("ul", "あ"), ("paragraph", "<!-- 残す -->")]),
     ("行 <!-- 残す\n\n次の段落\n\n<!-- 社内 -->", [("paragraph", "行 <!-- 残す"), ("paragraph", "次の段落")]),
     ("<!-- 残す", [("paragraph", "<!-- 残す")]),
+    ("## <!-- 残す\n\n行\n\n<!-- 社内 -->", [("heading", "<!-- 残す"), ("paragraph", "行")]),
     # 閉じていないフェンスの後ろも、コメントは出さない。
     ("```\n<!-- 社内 -->\n行", [("code", "\n行")]),
 ]
@@ -471,7 +485,7 @@ COMMENTS = [
 
 def visible(text):
     """HTML に変換したときに見える文字。"""
-    body = convert.convert_markdown_to_html(convert.replace_comments(text, "<!-- -->"))[0]
+    body = convert.convert_markdown_to_html(convert.replace_comments(text, "<!-- -->", ""))[0]
     return html.unescape(re.sub(r"<[^>]*>", "", convert.strip_html_comments(body)))
 
 
@@ -498,12 +512,33 @@ class Comments(unittest.TestCase):
         self.assertEqual((title, subtitle), (None, None))
         self.assertEqual([(s.title, [b.text for b in s.blocks if b.text]) for s in sections], [(None, ["概要"]), ("節", ["本文"])])
 
+    def test_fence_in_item(self):
+        """コメント　一覧の項目の中の柵は、空行を挟んでもコードとして残す。閉じ忘れた柵は、後ろの柵と組にしない"""
+        words = lambda text: " ".join(" ".join([b.text, *(text for _, text in b.rows)]) for b in slides.parse_markdown(text))
+        for mark in ("- ", "1. "):
+            for deep in ("  ", "   ", "    ", "\t"):
+                for fence in ("```", "~~~"):
+                    with self.subTest((mark, deep, fence)):
+                        item = f"{mark}項目\n\n{deep}{fence}html\n{deep}<p>\n\n{deep}<!-- 残す -->\n{deep}{fence}"
+                        self.assertIn("<!-- 残す -->", words(f"{item}\n\n本文 <!-- 社内 -->"))
+                        self.assertNotIn("社内", words(f"{item}\n\n本文 <!-- 社内 -->"))
+                        opened = item[:item.rindex("\n")]
+                        self.assertNotIn("社内", words(f"{opened}\n\n本文 <!-- 社内 -->\n\n{fence}\n別のコード\n{fence}"))
+
     def test_time(self):
-        """コメント　調べる時間は、資料の大きさに比例する"""
+        """コメント　調べる時間とメモリは、資料の大きさに見合う。大きな画像を埋め込んだ段落に、閉じない逆引用符があってもよい"""
         part = "本文 <!-- 社内 --> と ` 記号\n\n- 項目\n\n    <!-- 社内 -->\n\n    <!-- 開いたまま\n\n"
         begin = time.perf_counter()
         slides.drop_comments(part * 10_000)
         self.assertLess(time.perf_counter() - begin, 10)
+        picture = "本文 ` と ![絵](data:image/png;base64," + "Ab9+/" * 400_000 + ")"
+        tracemalloc.start()
+        try:
+            convert.replace_comments(picture, "")
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, 8 * len(picture))
 
     def test_table_cells(self):
         """表　セルの分け方と文字が、PowerPoint と HTML で同じ。逃がした縦棒と、コードの中の縦棒では分けない"""
