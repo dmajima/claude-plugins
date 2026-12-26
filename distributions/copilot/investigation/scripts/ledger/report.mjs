@@ -9,7 +9,7 @@ import { namesIn } from './names.mjs'
 import { isAlive } from './place.mjs'
 import { hintsOf } from './recheck.mjs'
 import { unread } from './scan.mjs'
-import { inJapanese, LEVEL_NAMES, LEVEL_NOTES, localDate, placeName, REVIEWER_NAMES, ROLE_NAMES, SKIP_NAMES, some, span, speaksOfHome, VERDICT_NAMES } from './words.mjs'
+import { inJapanese, LEVEL_NAMES, LEVEL_NOTES, placeName, REVIEWER_NAMES, ROLE_NAMES, SKIP_NAMES, some, span, speaksOfHome, VERDICT_NAMES } from './words.mjs'
 
 // Show characters that reorder or hide text instead of letting them act.
 const visible = text => text.replace(/[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u2060\ufeff]/g, c => `<U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`)
@@ -78,7 +78,7 @@ export function renderReport(state, repos) {
   const baseOf = item => { const { copy, git } = repos.get(item.repo ?? '') ?? {}; return copy ? `workspace/repos/${encodeURIComponent(copy.folder)}/` : item.repo || !(git || ledger.base === null) ? '' : '../../../../' }
   const pageOf = item => linkOf(item, repos.get(item.repo ?? ''), ledger.pages[item.repo ?? ''])
 
-  const out = [...renderHead(ledger, repos), ...ledger.questions.flatMap((q, i) => renderAnswer(q, questions[i], context)), LEGEND, '']
+  const out = [...renderHead(state, repos), ...ledger.questions.flatMap((q, i) => renderAnswer(q, questions[i], context)), LEGEND, '']
   if (extra.length) out.push('## 調査中に気づいたこと', '', '問いの答えではないが、知っておいてほしいこと。', '', ...extra.map(c => `- ${inline(c.text)}（${c.id}・${levelOf(c.id)}）`), '')
   out.push(...renderOpen(standing, context))
   if (ledger.next.length) out.push('## 次の作業', '', ...ledger.next.map(n => `- ${inline(n.text)}${n.to ? `（${inline(n.to)}）` : ''}`), '')
@@ -102,15 +102,15 @@ export function renderReport(state, repos) {
 }
 
 // Which repository this is about, for a reader who does not have it.
-function subject(name, repo, page) {
+function subject(name, repo, page, day) {
   // In a cloud session the clone may name a gateway of the machine instead of the server.
   const known = readAddress(page ?? repo.origin()), at = /^(?:localhost$|127\.)/.test(known?.host) ? null : known, text = at?.server ? `[${cell(at.path)}](${at.web})` : at ? cell(at.web) : repo.copy ? `渡されたフォルダ ${codeCell(repo.copy.from.split(/[\\/]/).at(-1))}` : ''
-  return text && `${text}${repo.copy ? `（${name ? `${cell(repo.branch ?? repo.copy.at ?? '')} ${repo.head.slice(0, 10)}、` : ''}${localDate(repo.taken)} に取った複製${repo.shallow ? '。履歴は含まない' : ''}）` : ''}`
+  return text && `${text}${repo.copy ? `（${name ? `${cell(repo.branch ?? repo.copy.at ?? '')} ${repo.head.slice(0, 10)}、` : ''}${day(repo.taken)} に取った複製${repo.shallow ? '。履歴は含まない' : ''}）` : ''}`
 }
 
-function renderHead(ledger, repos) {
-  const repo = repos.get(''), target = subject('', repo, ledger.pages['']), others = [...repos].filter(([name]) => name).flatMap(([name, other]) => { const text = subject(name, other, ledger.pages[name]); return text ? [`${name}: ${text}`] : [] })
-  const rows = [['依頼', cell(ledger.request).slice(0, 600)], ledger.origin && ['依頼元', cell(ledger.origin)], target && ['対象', target], others.length && ['ほかのリポジトリ', others.join('<br>')], ['調査日', localDate(ledger.updated)], ['深さ', ledger.depth === 'deep' ? '徹底' : '標準'],
+function renderHead({ ledger, day }, repos) {
+  const repo = repos.get(''), target = subject('', repo, ledger.pages[''], day), others = [...repos].filter(([name]) => name).flatMap(([name, other]) => { const text = subject(name, other, ledger.pages[name], day); return text ? [`${name}: ${text}`] : [] })
+  const rows = [['依頼', cell(ledger.request).slice(0, 600)], ledger.origin && ['依頼元', cell(ledger.origin)], target && ['対象', target], others.length && ['ほかのリポジトリ', others.join('<br>')], ['調査日', day(ledger.updated)], ['深さ', ledger.depth === 'deep' ? '徹底' : '標準'],
     // Where only other repositories were looked at, the folder where the work began says nothing.
     ledger.base && speaksOfHome(ledger) && ['対象の版', `${cell(ledger.base.branch ?? repo.copy?.at ?? '（ブランチなし）')} ${ledger.base.commit?.slice(0, 10) ?? ''}${repo.head !== ledger.base.commit ? `（報告時は ${repo.head?.slice(0, 10)}）` : ''}`],
     ledger.previous && ['前回の調査', cell(ledger.previous)]]
@@ -261,7 +261,7 @@ export function renderExternal(state, repos, { isMoved = false } = {}) {
   for (const q of answered) {
     const result = questions[ledger.questions.indexOf(q)]
     out.push(`## ${inline(q.text)}`, '', prose(q.plain), '')
-    const version = `${past(q) ? '調べた版' : `${localDate(ledger.updated)} に調べた版`}についての結果です。お使いの版が違えば、変わることがあります。`
+    const version = `${past(q) ? '調べた版' : `${state.day(ledger.updated)} に調べた版`}についての結果です。お使いの版が違えば、変わることがあります。`
     const gaps = open.filter(g => g.q === q.id && g.effect)
     out.push(`確認の状況: ${result.written ? '資料に書かれている内容です。システムの実際の動きは確かめていません。' : (result.level === 'confirmed' ? '' : '現時点で最も確からしい内容です。') + version}${gaps.length ? '以下の点は確認が残っています。' : ''}`, '')
     if (gaps.length) out.push('確認が残っている点:', '', ...gaps.map(g => `- ${inline(g.effect)}`), '')

@@ -17,7 +17,7 @@ node --test "tests/v100/plugins/investigation/*.test.mjs"
 |---|---|
 | [ledger.test.mjs](ledger.test.mjs) [reviews.test.mjs](reviews.test.mjs) | 開始から報告書までの流れ。`reviews` は、依頼書、判定、反例、書き直し |
 | [demo.test.mjs](demo.test.mjs) | 受付のスキルの評価ケースにある実演（`demo.sh`）が、最後まで動くこと |
-| [bundled.test.mjs](bundled.test.mjs) | 調べるリポジトリに同梱した手順書が、検索の結果に出ないこと |
+| [bundled.test.mjs](bundled.test.mjs) | 調べるリポジトリに同梱した手順書とスクリプトが、検索の結果に出ないこと。同じフォルダにある案件のファイルは出ること |
 | [levels.test.mjs](levels.test.mjs) | 確度。期待値は規則の表から作り、実装から写さない |
 | [recheck.test.mjs](recheck.test.mjs) [recheck-commits.test.mjs](recheck-commits.test.mjs) [recheck-searches.test.mjs](recheck-searches.test.mjs) | 過去の台帳と今の内容の照合。`commits` は、引用した変更、版、名前の変わったファイル、`searches` は、検索と伏せた値 |
 | [history.test.mjs](history.test.mjs) | 変更履歴と、記録したあとに変わった所 |
@@ -31,7 +31,8 @@ node --test "tests/v100/plugins/investigation/*.test.mjs"
 | [known.test.mjs](known.test.mjs) [amend.test.mjs](amend.test.mjs) | 引用がどの値を覚え、何を覚えないか。伏せた所に入れ替わった値。`amend` は、あとから秘密だと分かった値の伏せ直しと、指紋がないときの知らせ |
 | [remote.test.mjs](remote.test.mjs) [folders.test.mjs](folders.test.mjs) [server.mjs](server.mjs) | 手元の試験用サーバーからの複製。`folders` は、渡されたフォルダからの複製 |
 | [safety.test.mjs](safety.test.mjs) [outside.test.mjs](outside.test.mjs) [watch.mjs](watch.mjs) | リポジトリの設定に書かれたプログラムと、リポジトリの中に置かれた `git` を動かさないこと。`outside` は、秘密、氏名、社内の名前を、作業フォルダの外に出す文章と記録に残さないこと。`watch` は、コマンドが起動したプログラムと、触れてはならない場所を書き出す。かかった時間では確かめない |
-| [shared.test.mjs](shared.test.mjs) | 作業 ID、日付、`progress.md` とロックが、ほかのプラグインと同じであること。Git の外、コミットのないリポジトリ、ブランチのない状態でも始められること |
+| [shared.test.mjs](shared.test.mjs) [intrude.mjs](intrude.mjs) | 作業 ID、日付、`progress.md` とロックが、ほかのプラグインと同じであること。Git の外、コミットのないリポジトリ、ブランチのない状態でも始められること。`intrude` は、決めた時点で、ほかの担当やほかのプログラムが割り込んだことにする |
+| [area.test.mjs](area.test.mjs) | 作業領域の境界。経路のリンク、追跡済みのファイル、除外の設定 |
 | [package.test.mjs](package.test.mjs) | 手順書、記入例、一覧と、スクリプトの食い違い。README の手順で同梱したものが、そろっていて動くこと |
 | [fixtures/](fixtures/make.mjs) | 公開した版で作った台帳の見本。あとの版で開いても、確定のままかを `recheck.test.mjs` が見る |
 
@@ -44,8 +45,8 @@ node --test "tests/v100/plugins/investigation/*.test.mjs"
 | 通信 | `copies.mjs` にだけ書く。ほかの部品が `git` を呼ぶときは、どの転送方式も通らない設定（`git.mjs`）を使う |
 | サーバーの種類 | `links.mjs` の `SERVERS` に、アドレスの形を実物で確かめてから足す。知らない種類にはリンクを作らない。だれでも読めるサーバーなら、`git.mjs` の `privateNames`、`names.mjs`、`copies.mjs`、`kinds.mjs` にあるホスト名の並びにも足す |
 | ホスト | `client-adapters/<対象>/investigation/` に、手引き（`host.md`）と導入の手順（`readme.md`）を足す。ほかに、同梱の置き場所（`scan.mjs` の `ownIn`）、指示のファイルの場所（`commands.mjs` の `about`）、クラウドの見分け（`store.mjs` の `inCloud`）を直す |
-| 作業 ID、`progress.md` | 書式と排他は共有の部品（`sources/_shared/work/`）にある。使うのは `store.mjs` だけ。共有の部品が変わったら、`shared.test.mjs` を流す |
-| 担当、スキル | `scan.mjs` の `OWN` に名前を足す。足さないと、同梱したリポジトリの検索に手順書の記入例が出る。手引きは `roles.md`、`references/CLAUDE.md` |
+| 作業 ID、`progress.md` | 書式と排他は共有の部品（`sources/_shared/work/`）にある。使うのは `store.mjs` だけ。追跡済みの見分け（`git.mjs` の `inArea`）は、共有の部品と同じ式を書いてある。共有の部品が変わったら、`shared.test.mjs` と `area.test.mjs` を流す |
+| 担当、スキル、手順書、台帳の部品 | `scan.mjs` の `NAMES`（スキルは `OWN`）に名前を足す。足さないと、同梱したリポジトリの検索に、手順書の記入例やスクリプトの中の語が出る。`package.test.mjs` が、名前とファイルを突き合わせる。フォルダの中身から作らないのは、同じフォルダに案件が置いたファイルまで、検索から黙って外さないため。手引きは `roles.md`、`references/CLAUDE.md` |
 | 確度の規則 | [confidence.md](../../../../sources/investigation/core/references/confidence.md) を先に直し、`store.mjs` の `RULES` を上げる。過去の台帳を開くと、規則が違うことが表示される。支持が何に対するものか（`level.mjs` の `pinOf`）を変えるときは、`ledger.rules` で分け、前の版の台帳の支持を残す |
 | 引用のまわりの決め方（`outline.mjs`、`comments.mjs`）、伏せる範囲（`mask.mjs`、`spans.mjs`、`tables.mjs`、`cells.mjs`、`secrets.mjs`） | `outline.mjs` の `READING` を上げる。上げないと、コミットされていない内容の引用と検索が、変わっていないのに「まわりが変わった」と出る。上げても、コミットに版がある引用は、その版を今の規則で読み直して比べる（`place.mjs` の `compare`）。検索と、コミットされていない内容の引用は「照合できない」になり、ファイルが変わっていれば有力までになる。そのたびに過去の台帳の値打ちが下がるので、小さな直しはまとめる |
 | コメントの読み方（`comments.mjs`） | 公開された大きなリポジトリで、言語の解析器の答えと比べる。コードをコメントと読むと、その行の変化が「コメントの変化」になってしまう。例: JavaScript は acorn、Python は `tokenize` と `ast`、C# と PowerShell は PowerShell 7 に付いている解析器、シェルは、コメントを消した写しと `bash --pretty-print` の出力 |

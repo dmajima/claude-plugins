@@ -48,21 +48,28 @@ const CLOSET = /(?:^|\/)(?:secrets?|credentials?|certs?|private|\.ssh|\.gnupg|\.
 
 // The skills may be bundled with the project that they investigate, once for each host. Their own examples must not turn up among its lines. What else lies in the same folders belongs to the project.
 const HOME = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const OWN = /^(?:references\/(?:(?:confidence|handoff|host|ledger|recheck|report|roles|safety|workflow)\.md$|LICENSE$)|skills\/(?:orchestrator-investigation|recheck-findings)\/|agents\/(?:claim-refuter|rival-analyst|source-researcher)\.md$)/
-// Where the bundle of an older version was not taken away, its scripts lie one level deeper, and the hosts have a folder.
-const OLD = /^references\/hosts\/(?:CLAUDE|claude-code|codex)\.md$/
-// Each of these folders has an index that names all of its files. The scripts that all plugins share come in a folder of their own, which is the same everywhere.
-const indexes = new Map(), indexOf = folder => { if (!indexes.has(folder)) indexes.set(folder, new Set(['CLAUDE.md', ...[...readFileSync(join(HOME, folder, 'CLAUDE.md'), 'utf8').matchAll(/\]\(((?!\.\.)[^)\s]+)\)/g)].map(([, path]) => path), ...(folder === 'scripts' ? readdirSync(join(HOME, 'scripts/_shared/work')).map(name => '_shared/work/' + name) : [])])); return indexes.get(folder) }
-function isOwn(path) {
-  const [, folder, file] = /^(references\/(?:sources|templates|types)|(?:references\/)?scripts)\/(.+)$/.exec(path) ?? []
-  return folder ? indexOf(folder.endsWith('scripts') ? 'scripts' : folder).has(file) : OWN.test(path) || OLD.test(path)
+// The names are written out, because the folders are not enough to tell: a bundle shares them with whatever the project keeps there. A test compares the names with the files, so nobody can forget a new one.
+const NAMES = {
+  references: 'confidence.md handoff.md host.md ledger.md LICENSE recheck.md report.md roles.md safety.md workflow.md',
+  'references/sources': 'CLAUDE.md code.md history.md logs-and-data.md people-and-tickets.md remote.md running.md screen.md web.md',
+  'references/templates': 'cause.json CLAUDE.md evidence.json impact.json review.json',
+  'references/types': 'cause.md CLAUDE.md compare.md explain.md impact.md',
+  agents: 'claim-refuter.md rival-analyst.md source-researcher.md',
+  scripts: 'fetch.mjs ledger.mjs',
+  'scripts/ledger': 'amend.mjs brief.mjs capture.mjs cells.mjs change.mjs commands.mjs comments.mjs copies.mjs diff.mjs fields.mjs files.mjs git.mjs heirs.mjs history.mjs hits.mjs kinds.mjs level.mjs links.mjs mask.mjs memory.mjs names.mjs notes.mjs outline.mjs place.mjs recheck.mjs report.mjs scan.mjs secrets.mjs spans.mjs store.mjs tables.mjs veil.mjs words.mjs'
 }
+const OURS = new Set(Object.entries(NAMES).flatMap(([folder, names]) => names.split(' ').map(name => `${folder}/${name}`)))
+// Nobody else puts anything into these.
+const OWN = /^(?:skills\/(?:orchestrator-investigation|recheck-findings)|scripts\/_shared\/work)\//
+// Where the bundle of an older version was not taken away, its scripts lie one level deeper and with their index, and the hosts have a folder.
+const OLD = /^references\/(?:hosts\/(?:CLAUDE|claude-code|codex)|scripts\/CLAUDE)\.md$/
+const isOwn = path => OURS.has(path.replace(/^references\/(?=scripts\/)/, '')) || OWN.test(path) || OLD.test(path)
 function ownIn(root) {
   const inner = relative(root, HOME).replaceAll('\\', '/'), isInner = inner && !isAbsolute(inner) && !inner.startsWith('..')
   const homes = [...new Set([...(isInner ? [inner] : []), ...['.claude', '.agents'].filter(name => ['scripts', 'references/scripts'].some(folder => existsSync(join(root, name, folder, 'ledger/commands.mjs'))))])]
-  // Where only the parts were copied, these two names belong to the project.
+  // Where only the parts were copied, these names belong to the project.
   const isWhole = isInner && ['.claude-plugin/plugin.json', 'plugin.json'].some(name => existsSync(join(HOME, name)))
-  return path => homes.some(home => path.startsWith(home + '/') && (isOwn(path.slice(home.length + 1)) || (isWhole && home === inner && /^references\/(?:CLAUDE|README)\.md$/.test(path.slice(home.length + 1)))))
+  return path => homes.some(home => path.startsWith(home + '/') && (isOwn(path.slice(home.length + 1)) || (isWhole && home === inner && /^(?:references\/(?:CLAUDE|README)|scripts\/CLAUDE)\.md$/.test(path.slice(home.length + 1)))))
 }
 
 
@@ -76,7 +83,8 @@ function readListing(repo) {
   const files = [], skipped = []
   if (repo.git) {
     // A conflicting file is listed once per side. "S" marks files that a sparse checkout left out.
-    for (const entry of repo.list('ls-files', '-z', '-t', '-s').names) {
+    const tracked = repo.list('ls-files', '-z', '-t', '-s')
+    for (const entry of tracked.names) {
       const [, tag, mode, path] = /^(\S) (\d{6}) \S+ \d\t([\s\S]+)$/.exec(entry)
       if (mode === '160000') skipped.push([path, 'submodule'])
       else if (mode === '120000') skipped.push([path, 'link'])
@@ -94,6 +102,8 @@ function readListing(repo) {
       else if (!isAsset(path) && !inner.has(path)) skipped.push([path.replace(/\/$/, ''), isSecretFile(path) || CLOSET.test(path) ? 'secret' : GENERATED.test(path) ? 'generated' : 'ignored'])
     }
     for (const line of untracked.warnings) skipped.push([/'([^']+)'/.exec(line)?.[1].replace(/\/$/, '') ?? '.', 'closed'])
+    // An index that Git cannot read to its end gives a short list and no failure. Nobody knows which files are missing.
+    if (tracked.warnings.some(line => line.startsWith('error:'))) skipped.push(['.', 'closed'])
   } else {
     const walk = folder => {
       let entries

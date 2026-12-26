@@ -18,11 +18,11 @@ CLI で入れてから、アプリを開き直します。出てこなければ�
 ```bash
 to=.agents from=../claude-plugins/distributions/codex/investigation
 git -C ../claude-plugins pull --ff-only || git clone --depth 1 https://github.com/dmajima/claude-plugins ../claude-plugins
-mkdir -p "$to/references" && (cd "$from" && tar cf - agents scripts skills/*/SKILL.md) | tar xf - -C "$to"
+mkdir -p "$to/references" && (cd "$from" && tar cf - agents scripts/*.mjs scripts/{ledger,_shared} skills/*/SKILL.md) | tar xf - -C "$to"
 cp -r "$from"/references/{sources,templates,types} "$from"/references/[^CR]*.md "$from"/LICENSE "$to/references/"
 ```
 
-始め方は `$orchestrator-investigation 送料無料になる条件` です（`investigation:` は付きません）。更新するときも同じ操作です。写し先に同じ名前のファイル（例: `references/report.md`）があると上書きされるので、コミットの前に `git status` と `git diff` で確かめてください。新しい版でなくなったファイルは残ります。`references/scripts/` と `references/hosts/` が残っていれば、消してかまいません。
+始め方は `$orchestrator-investigation 送料無料になる条件` です（`investigation:` は付きません）。更新するときも同じ操作です。写し先に同じ名前のファイル（例: `references/report.md`、`scripts/fetch.mjs`）があると上書きされるので、コミットの前に `git status` と `git diff` で確かめてください。新しい版でなくなったファイルは残ります。`references/scripts/` と `references/hosts/` が残っていれば、消してかまいません。
 
 ### 対応する面の外で使うとき
 

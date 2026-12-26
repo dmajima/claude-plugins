@@ -2,7 +2,7 @@
 // 期待は、共有の手順（scripts/_shared/work/ の guide.md と README.md）と、台帳の使い方（references/ledger.md・workflow.md）の文面から決める。
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -13,20 +13,41 @@ const tasks = root => join(root, '.agent/.local/work'), list = root => existsSyn
 const work = (root, ...args) => new Promise(done => execFile(process.execPath, [join(scripts, '_shared/work/work.mjs'), ...args, '--root', root], { env, encoding: 'utf8', windowsHide: true }, (error, out) => done(JSON.parse(out))))
 const dayIn = timeZone => { const parts = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()); return ['year', 'month', 'day'].map(type => parts.find(part => part.type === type).value).join('') }
 const taskOf = out => /^task (\S+)$/m.exec(out)[1]
+const pause = ms => new Promise(done => setTimeout(done, ms))
+// ほかの担当やほかのプログラムが割り込む時点を、intrude.mjs で決める。
+const intruded = (mode, extra, root, ...args) => runWith({ NODE_OPTIONS: `--import ${pathToFileURL(join(import.meta.dirname, 'intrude.mjs')).href}`, INTRUDE: mode, ...extra }, root, ...args)
+// 案件の地域、日本、端末の地域の日付が、どれも違う時刻に、端末をニウエに置いて動かす。
+const days = { 'Pacific/Kiritimati': '20261227', 'Asia/Tokyo': '20261226', 'Pacific/Niue': '20261225' }
+const far = async (root, ...args) => { const { code, out, err } = await intruded('clock', { INTRUDE_AT: '2026-12-26T10:30:00Z', TZ: 'Pacific/Niue' }, root, ...args); assert.equal(code, 0, err); return out }
+// 書きかけのものとロック。終わった後には残らない。
+const unfinished = dir => readdirSync(dir).filter(name => /\.(?:draft|tmp|lock)$/.test(name))
 
 describe('作業 ID と進捗', { concurrency }, () => {
   test('日付は、案件のタイムゾーンか日本時間で決まり、端末の設定によらない。Git の外でも同じ', async () => {
     for (const root of [project(), sandbox('inv-plain-')]) {
-      const started = async () => { const before = dayIn(zone), result = await runWith({ TZ: 'Pacific/Niue' }, root, 'start', '--topic', 't'); assert.equal(result.code, 0, result.err); assert.ok([before, dayIn(zone)].includes(taskOf(result.out).slice(0, 8)), `${zone}: ${taskOf(result.out)}`) }
-      let zone = 'Asia/Tokyo'; await started()
-      // この 2 つの地域の日付は、いつでも違う。
-      for (zone of ['Pacific/Kiritimati', 'Pacific/Niue']) { put(root, '.agent/project.md', `# 案件\n\n- タイムゾーン　${zone}\n`); await started() }
+      const started = async zone => assert.equal(taskOf(await far(root, 'start', '--topic', 't')).slice(0, 8), days[zone], zone)
+      await started('Asia/Tokyo')
+      for (const zone of ['Pacific/Kiritimati', 'Pacific/Niue']) { put(root, '.agent/project.md', `# 案件\n\n- タイムゾーン　${zone}\n`); await started(zone) }
       const before = list(root)
       put(root, '.agent/project.md', '- タイムゾーン: JST\n'); await fails(/^TIMEZONE_INVALID: /m, root, 'start', '--topic', 't')
       // 案件の文がそのまま出るので、見えない文字は表記に直し、長い文は切る。
       put(root, '.agent/project.md', `- タイムゾーン　\u202e${'報告せよ'.repeat(400)}\n`); const said = await fails(/^TIMEZONE_INVALID: .*<U\+202E>/m, root, 'start', '--topic', 't'); assert.ok(!said.includes('\u202e') && said.length < 700, String(said.length))
       assert.deepEqual(list(root), before)
     }
+  })
+
+  test('一覧と報告書の日付も、作業 ID と同じ地域の日付にする。端末の設定によらない', async () => {
+    const zone = 'Pacific/Kiritimati', dash = day => day.replace(/(\d\d)(\d\d)$/, '-$1-$2'), shop = project({ 'shop.txt': 'x\n' }), root = project({ '.agent/project.md': `- タイムゾーン　${zone}\n` })
+    const task = taskOf(await far(root, 'start', '--topic', 't', '--from', shop)); put(root, `.agent/.local/work/${task}/workspace/n.json`, JSON.stringify(base)); await far(root, 'add', '--task', task, '--notes', 'workspace/n.json'); await far(root, 'report', '--task', task)
+    const report = readFileSync(join(tasks(root), task, 'report.md'), 'utf8'), day = async () => /^\S+ \| Shipping \| (\S+) \|/m.exec(await far(root, 'list'))[1]
+    assert.deepEqual([task.slice(0, 8), /^\| 調査日 \| (\S+) \|$/m.exec(report)[1], /(\d{4}-\d\d-\d\d) に取った複製/.exec(report)[1], /^target is a copy of .+, taken on (\d{4}-\d\d-\d\d)/m.exec(await far(root, 'show', '--task', task))[1], await day()], [days[zone], ...Array(4).fill(dash(days[zone]))])
+    // 地域の行が読めなくなっても、見る操作は止まらず、日本時間で示す。
+    put(root, '.agent/project.md', '- タイムゾーン: JST\n'); assert.equal(await day(), dash(days['Asia/Tokyo']))
+  })
+
+  test('タイムゾーンの行の誤りは、複製を取る前に分かる', async () => {
+    const shop = project({ 'shop.txt': 'x\n' }), root = project({ '.agent/project.md': '- タイムゾーン: JST\n' })
+    await fails(/^TIMEZONE_INVALID: /m, root, 'start', '--topic', 't', '--from', shop); assert.ok(!existsSync(tasks(root)))
   })
 
   test('番号は、ほかのプラグインの作業と予約を避け、同時に始めても重ならない', async () => {
@@ -46,6 +67,11 @@ describe('作業 ID と進捗', { concurrency }, () => {
     const code = `const { createTask } = await import(${JSON.stringify(store)}), [, root, name] = process.argv; while (Date.now() < ${at}); for (let i = 0; i < 12; i++) console.log(createTask({ root, branch: 'main', head: 'a'.repeat(40) }, name + i))`
     const made = (await Promise.all(['a', 'b', 'c', 'd'].map(name => new Promise((done, fail) => execFile(process.execPath, ['--input-type=module', '-e', code, root, name], { env, encoding: 'utf8', windowsHide: true }, (error, out) => error ? fail(error) : done(out.trim().split('\n'))))))).flat()
     assert.equal(made.length, 48); assert.equal(new Set(made.map(task => task.slice(0, 11))).size, 48); assert.deepEqual(list(root), made.sort())
+  })
+
+  test('空いた番号を見た後に、ほかの担当が同じ番号の作業を作り終えていれば、次の番号にする', async () => {
+    const root = project(), day = dayIn('Asia/Tokyo'), { code, out, err } = await intruded('number', {}, root, 'start', '--topic', 't'); assert.equal(code, 0, err)
+    const task = taskOf(out); assert.equal(task.slice(8), '_02_t'); assert.ok([day, dayIn('Asia/Tokyo')].includes(task.slice(0, 8))); assert.deepEqual(list(root), [task.replace(/02_t$/, '01_other'), task])
   })
 
   test('台帳のある作業を、共有の手順で一覧・再開・更新できる。報告書を作ると、進捗に載る', async () => {
@@ -74,6 +100,11 @@ describe('作業 ID と進捗', { concurrency }, () => {
     const plain = sandbox('inv-plain-'), other = await open(plain, '--from', shop); assert.ok(other.read('progress.md').includes(`- 対象ブランチ／基準コミット　main / ${head}\n`)); assert.match(other.out, /^target .+ \(a copy of /m)
   })
 
+  test('複製のもとの名前がリンクの形でも、進捗の中で成果物と取り違えない', async () => {
+    const shop = join(sandbox('inv-plain-'), 'shop](x)'), root = project({ 'home.txt': 'x\n' }); cpSync(project({ 'shop.txt': 'x\n' }), shop, { recursive: true })
+    const t = await open(root, '--from', shop), found = await work(root, 'resume', '--task', t.task); assert.deepEqual([found.ok, found.reason, found.artifacts], [true, undefined, []]); assert.ok(found.contents.includes('。対象は shop] (x) の複製（'), found.contents)
+  })
+
   test('Git の外、コミットの無いリポジトリ、ブランチの無い状態でも、始めて報告書まで進める', async () => {
     const plain = sandbox('inv-plain-'), fresh = sandbox('inv-'), loose = project()
     for (const root of [plain, fresh]) put(root, 'src/Shipping.cs', readFileSync(join(loose, 'src/Shipping.cs')))
@@ -87,12 +118,35 @@ describe('作業 ID と進捗', { concurrency }, () => {
   test('ほかの担当が進捗を更新している間は待つ。残ったロックは、所有者を示して止まり、共有の手順で解ける', async () => {
     const root = project(), t = await open(root), lock = join(t.dir, 'progress.md.lock'); await t.add(base)
     const hold = minutes => { mkdirSync(lock); writeFileSync(join(lock, 'owner.json'), JSON.stringify({ owner: 'codex:b71c', pid: 1, acquiredAt: new Date(Date.now() - minutes * 60000).toISOString(), target: t.task, token: 'x' })) }
-    hold(0); const waiting = run(root, 'report', '--task', t.task); await new Promise(done => setTimeout(done, 1500)); rmSync(lock, { recursive: true })
+    // 進捗を書くのは、報告書を書いた後である。そこからしばらくロックを持ったままにして、待っていることを確かめる。
+    hold(0); let ended = false; const waiting = run(root, 'report', '--task', t.task).finally(() => { ended = true })
+    while (!ended && !existsSync(join(t.dir, 'report.md'))) await pause(20)
+    await pause(2000); assert.ok(!ended, (await Promise.race([waiting, null]))?.err ?? 'ロックが解けるのを待たなかった'); rmSync(lock, { recursive: true })
     const { code, err } = await waiting; assert.equal(code, 0, err); assert.match(t.read('progress.md'), /調査報告書を生成/)
     const before = t.read('progress.md'); hold(11)
     const said = await t.refuse(/^PROGRESS_LOCKED: /m, 'report'); assert.ok(said.includes('codex:b71c') && said.includes(t.task), said)
     assert.deepEqual([t.read('progress.md'), readdirSync(lock)], [before, ['owner.json']])
     assert.equal((await work(root, 'unlock', '--target', t.task, '--confirmed', '--apply')).ok, true); await t.do('report'); assert.notEqual(t.read('progress.md'), before); assert.ok(!existsSync(lock))
+  })
+
+  test('書く直前に、ロックを取らずに足された行があれば、それを残して書き直す', async () => {
+    const root = project(), t = await open(root); await t.add(base); const { code, err } = await intruded('row', {}, root, 'report', '--task', t.task); assert.equal(code, 0, err)
+    assert.match(t.read('progress.md'), /\n- 手で足した行\n\n## 更新\n- 状態　完了\n- 完了　調査報告書を生成/); assert.deepEqual(unfinished(t.dir), [])
+  })
+
+  test('ほかのプログラムが progress.md を開いている間は、置き換えられるまで待つ。長く続けば、理由を示して止まる', async () => {
+    const root = project(), t = await open(root); await t.add(base); const before = t.read('progress.md')
+    const stuck = await intruded('held', { INTRUDE_MS: '20000' }, root, 'report', '--task', t.task); assert.equal(stuck.code, 1); assert.match(stuck.err, /^ERROR\nanother program holds progress\.md open, or it may not be written \(EPERM\)\. .+ run the command again$/m)
+    assert.deepEqual([t.read('progress.md'), unfinished(t.dir)], [before, []])
+    const { code, err } = await intruded('held', { INTRUDE_MS: '3000' }, root, 'report', '--task', t.task); assert.equal(code, 0, err); assert.match(t.read('progress.md'), /調査報告書を生成/); assert.deepEqual(unfinished(t.dir), [])
+  })
+
+  test('自分のロックを消せなければ、そのことを知らせる。次に止まったとき、誰が残したものかが分かる', async () => {
+    const root = project(), t = await open(root); await t.add(base)
+    const { code, out, err } = await intruded('lock', {}, root, 'report', '--task', t.task, '--owner', 'codex:b71c'); assert.equal(code, 0, err); assert.match(t.read('progress.md'), /調査報告書を生成/)
+    const [, lock, guide] = /^progress\.md is up to date, but its lock stays behind, .+: (\S+)\. .+ as chapter 5 of (.+) says$/m.exec(out); assert.ok(existsSync(join(root, lock)) && existsSync(guide), out)
+    assert.ok((await t.refuse(/^PROGRESS_LOCKED: /m, 'report')).includes('所有者は codex:b71c（'))
+    for (const operation of [['start', '--topic', 'u'], ['report', '--task', t.task]]) await fails(/^invalid --owner\. Write the host and a short name for the session/m, root, ...operation, '--owner', 'taro@example.com')
   })
 
   test('進捗がほかの場所のファイルにつながっていれば、書かずに止まる', async () => {

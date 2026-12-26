@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "b8b69ee8b3189071e789288ba478b990ad36bc9d",
-      "digest": "8558826771581c7efc6a093f21af518517745d1da4b1f8bdbb15074dff39677f",
+      "tree": "5cdbe4f486311e2d4c4c86fcd9b8b744f90be3a6",
+      "digest": "c892ff4b4dcbb698649148c8cf8384f4fddde4c8d950e92e1b46a559568fd8de",
       "files": 88,
-      "bytes": 1025513,
+      "bytes": 1032954,
       "features": [
         "skill:orchestrator-investigation",
         "skill:recheck-findings"
@@ -21,10 +21,10 @@
       ]
     },
     "codex": {
-      "tree": "01926736ec6d1e2b64eb6d5f120dbf392dbcb366",
-      "digest": "5bf6615565c27ccc01331e398c24a6349f1132893ea3b237759076c86406afef",
+      "tree": "f8bed1ac39ef4094b481451a028d83656d2173a2",
+      "digest": "eb99408bf33355cb3cc8bf71779913a12966d07bd10b53ce1862d431e072254e",
       "files": 88,
-      "bytes": 1031354,
+      "bytes": 1038972,
       "features": [
         "skill:orchestrator-investigation",
         "skill:recheck-findings"
@@ -37,10 +37,10 @@
       ]
     },
     "copilot": {
-      "tree": "3ed231e7c5ce2ce6a55d8a2ee76a39e6329e4d5e",
-      "digest": "4a25c7ada4145f69cba7b33bc55dd8dcc7c0472beeccc46c9c7250afe41e7188",
+      "tree": "f0ee998a0d18e489d31742076a5976474f2be999",
+      "digest": "cada708a91e5765bb14b111386ed48cf8c0142270064d5ae363eebc20e2e16e3",
       "files": 88,
-      "bytes": 1026270,
+      "bytes": 1033811,
       "features": [
         "skill:orchestrator-investigation",
         "skill:recheck-findings"
@@ -53,10 +53,10 @@
       ]
     },
     "claude-code": {
-      "tree": "d90ca103bbe698ae258c5d17aff5c57d4defe597",
-      "digest": "6f58ae717f00ee00963b66cbe274f657bb5f0a91dbb68180baeb06d382b6ab26",
+      "tree": "f24d274242088eba7df4a6b6aa4b367d658b675d",
+      "digest": "466a877a2ece2af01e47e57e22311dfef50a46f09aa210a0a1e228b7fc16c785",
       "files": 89,
-      "bytes": 1034508,
+      "bytes": 1042126,
       "features": [
         "skill:orchestrator-investigation",
         "skill:recheck-findings"
@@ -95,7 +95,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "11ec51261e687d732b6276ada930de8b6ba41853e459c4e1b53a526158de51ac",
+      "sha256": "2401237e0372e97d380fd76a95205c36f038cb32126900edfb6071f1d4c57681",
       "mode": "100644",
       "from": "sources/investigation/core/README.md",
       "how": "compose",
@@ -105,7 +105,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "ffcd776d26b169283e76b3de5e1e2426e9edda9c606b84c8a000506e8d70d815",
+      "sha256": "653e3db3b08af70af67b5be91339bc10a3eb3fb4550b16f0a428612ad236ed12",
       "mode": "100644",
       "from": "sources/investigation/core/README.md",
       "how": "compose",
@@ -115,7 +115,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "8936dfb757005adeb2518093bc7db1d63245b4e540b99fe57b04fc4cba470e87",
+      "sha256": "ed59b14dbb2488fb0969662249ead884527df50b94a3c866f8ea7836433c9837",
       "mode": "100644",
       "from": "sources/investigation/core/README.md",
       "how": "compose",
@@ -125,7 +125,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "1bcc0bc71f400c89af4e7195ab3c174f862c5454c4038bceb348baf462270931",
+      "sha256": "3a659d93a3bbff08712d2757038c8bd5f274ce2823540f6dfec88b1603bf3173",
       "mode": "100644",
       "from": "sources/investigation/core/README.md",
       "how": "compose",
@@ -293,7 +293,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "25adb977328a5e996542fa8aaa4b617b035ce095b7e7949233705c2f9ca5924b",
+      "sha256": "a450fa900d9cdd6e2c582de27d65115c2b5c40ce46f9600902b2679f6196b7be",
       "mode": "100644",
       "from": "client-adapters/claude-code/investigation/host.md",
       "how": "copy",
@@ -303,7 +303,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "0e328212dc8dfa22e53701e749e205fc87291b24141c36e29fe7fb2896cbe406",
+      "sha256": "7737f8c33ac99ee053e589d403aedb3d8342e10ed80640cc169c847f23738bfa",
       "mode": "100644",
       "from": "client-adapters/codex/investigation/host.md",
       "how": "copy",
@@ -313,7 +313,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "8dd3d0a01188a6929dc1fcb77a6abcf586de002883173b3be524f784afc82fa7",
+      "sha256": "cafdd1abb1e35bfd1ba0e3400fff8349f0c2e6d39cb17145f5627608f9884c50",
       "mode": "100644",
       "from": "client-adapters/copilot/investigation/host.md",
       "how": "copy",
@@ -333,7 +333,7 @@
     },
     {
       "path": "references/ledger.md",
-      "sha256": "b2a627b1ad9add6c4f23fb098705484f4b16b938cb3d8f48f4633096d6ce65c3",
+      "sha256": "f1c36e7be7222a68ebb1f1d034ea2060f43ac53241f30858a46c7815df2ce547",
       "mode": "100644",
       "from": "sources/investigation/core/references/ledger.md",
       "how": "copy",
@@ -645,7 +645,7 @@
     },
     {
       "path": "references/workflow.md",
-      "sha256": "8bd56b7a775f623025979e0710e67778b21f21c88ef779d71d8ab427343a1922",
+      "sha256": "7b89e9e89d57f18caf3ce90e531b5f5f24d4cfc3629780e171d19b6342efcaa0",
       "mode": "100644",
       "from": "sources/investigation/core/references/workflow.md",
       "how": "copy",
@@ -658,7 +658,7 @@
     },
     {
       "path": "scripts/CLAUDE.md",
-      "sha256": "031e68df4eeddb3bec124f9061739516088456ccd4c3739df3761275109f9bdb",
+      "sha256": "45d9762bde9c2d71aaf59d22660bdad5eab184f656cad5ba297e8f4391595a59",
       "mode": "100644",
       "from": "sources/investigation/core/scripts/CLAUDE.md",
       "how": "copy",
@@ -697,7 +697,7 @@
     },
     {
       "path": "scripts/_shared/work/guide.md",
-      "sha256": "04232d83a276a8dbfcb15d3a262fad83ff0173751946adb29422d865e88a5d5b",
+      "sha256": "45a874d23b3643268d5c25d08715dbc1819e07c6ca9150e678293274690f9a3a",
       "mode": "100644",
       "from": "sources/_shared/work/guide.md",
       "how": "share",
@@ -710,7 +710,7 @@
     },
     {
       "path": "scripts/_shared/work/progress.mjs",
-      "sha256": "7e7b31fcd6d80c1af5f641e5621aac866b3e897b87ca6c81fe4a8a2448f6e592",
+      "sha256": "4f8a09a4898faf532e3ab8082fbcf5569ece296421fead1015d9f31087814fde",
       "mode": "100644",
       "from": "sources/_shared/work/progress.mjs",
       "how": "share",
@@ -788,7 +788,7 @@
     },
     {
       "path": "scripts/_shared/work/storage.mjs",
-      "sha256": "3dc46c724eb3f64c1a477434d9d299b3b481cee3139b6f2083bccb2f06c5d045",
+      "sha256": "2c1045caedad17dc59447b36b578bff55f6a54cc8c302a714ba43ad8e9b987af",
       "mode": "100644",
       "from": "sources/_shared/work/storage.mjs",
       "how": "share",
@@ -918,7 +918,7 @@
     },
     {
       "path": "scripts/ledger/commands.mjs",
-      "sha256": "c12e305e7b606edf3ccee60024d9ec8bbf04360a4ce2b27cb7545393a1cbed27",
+      "sha256": "4263ee9a6ae680d5daf6840b478d77d12b8a5b3026c317dfd84bc4170b2b0c2c",
       "mode": "100644",
       "from": "sources/investigation/core/scripts/ledger/commands.mjs",
       "how": "copy",
@@ -996,7 +996,7 @@
     },
     {
       "path": "scripts/ledger/git.mjs",
-      "sha256": "d3c103df82579feb1cfef66f220415e79683616c34257b1336f7d8fec8ac4ce8",
+      "sha256": "ac0b742f23efc95fb6ed8fa54afdb300a98451fe5e337d613de06219cef89131",
       "mode": "100644",
       "from": "sources/investigation/core/scripts/ledger/git.mjs",
       "how": "copy",
@@ -1178,7 +1178,7 @@
     },
     {
       "path": "scripts/ledger/report.mjs",
-      "sha256": "9d6214d8fa663efb57d81578024caa9510cb2b5713d08124fc3bcc12128d3f01",
+      "sha256": "ff4941e3b812f12d6a775f4db0a481faafaa7c5151aa98fb2b7a3f6c2b8f2342",
       "mode": "100644",
       "from": "sources/investigation/core/scripts/ledger/report.mjs",
       "how": "copy",
@@ -1191,7 +1191,7 @@
     },
     {
       "path": "scripts/ledger/scan.mjs",
-      "sha256": "7c8f88063b91e29264c3c68a7eab94afe87b423af0df859aaf44372b1d8269f4",
+      "sha256": "96947bae8cff05ad450a02867a5ac01ee76314c8bf8938b51ec0310799d979b8",
       "mode": "100644",
       "from": "sources/investigation/core/scripts/ledger/scan.mjs",
       "how": "copy",
@@ -1230,7 +1230,7 @@
     },
     {
       "path": "scripts/ledger/store.mjs",
-      "sha256": "3008edafc995b816d69d731280a7c7fc075db56d6835348c05a01e83fb3ee041",
+      "sha256": "fd312c17c4ea10dc1c963e9c50d3fb3982d82d951dfcd95f8b40e21e9b79746a",
       "mode": "100644",
       "from": "sources/investigation/core/scripts/ledger/store.mjs",
       "how": "copy",
@@ -1269,7 +1269,7 @@
     },
     {
       "path": "scripts/ledger/words.mjs",
-      "sha256": "9c69e92adf01d425c7020fd07bf8db6ecd8f312c7cdfb4aff0a59705679ce773",
+      "sha256": "1f21fe855617b01853a42312b0e80118a66ca79c2d63d4eeb7058fc86d2da349",
       "mode": "100644",
       "from": "sources/investigation/core/scripts/ledger/words.mjs",
       "how": "copy",

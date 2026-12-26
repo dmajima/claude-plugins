@@ -18,7 +18,6 @@ export const speaksOfHome = ledger => [...ledger.evidence, ...ledger.scans].some
 // A long list says how much of it is not shown.
 export const some = (list, most = 20) => list.slice(0, most).join(', ') + (list.length > most ? ` and ${list.length - most} more` : '')
 export const span = lines => lines[0] === lines[1] ? String(lines[0]) : lines.join('-')
-export const localDate = iso => { const d = new Date(iso); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-') }
 
 const ids = r => (r.ids ?? []).join(', ')
 const list = value => [value ?? []].flat().join(' / ')

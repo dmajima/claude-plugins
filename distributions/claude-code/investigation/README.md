@@ -66,11 +66,11 @@ git -C <複製先> checkout <使うコミットかタグ>
 ```bash
 to=.claude from=../claude-plugins/distributions/claude-code/investigation
 git -C ../claude-plugins pull --ff-only || git clone --depth 1 https://github.com/dmajima/claude-plugins ../claude-plugins
-mkdir -p "$to/references" && (cd "$from" && tar cf - agents scripts skills/*/SKILL.md) | tar xf - -C "$to"
+mkdir -p "$to/references" && (cd "$from" && tar cf - agents scripts/*.mjs scripts/{ledger,_shared} skills/*/SKILL.md) | tar xf - -C "$to"
 cp -r "$from"/references/{sources,templates,types} "$from"/references/[^CR]*.md "$from"/LICENSE "$to/references/"
 ```
 
-始め方は `/orchestrator-investigation 送料無料になる条件` です（`investigation:` は付きません）。更新するときも同じ操作です。写し先に同じ名前のファイル（例: `references/report.md`）があると上書きされるので、コミットの前に `git status` と `git diff` で確かめてください。新しい版でなくなったファイルは残ります。`references/scripts/` と `references/hosts/` が残っていれば、消してかまいません。
+始め方は `/orchestrator-investigation 送料無料になる条件` です（`investigation:` は付きません）。更新するときも同じ操作です。写し先に同じ名前のファイル（例: `references/report.md`、`scripts/fetch.mjs`）があると上書きされるので、コミットの前に `git status` と `git diff` で確かめてください。新しい版でなくなったファイルは残ります。`references/scripts/` と `references/hosts/` が残っていれば、消してかまいません。
 
 ### 対応する面の外で使うとき
 
@@ -154,7 +154,7 @@ cp -r "$from"/references/{sources,templates,types} "$from"/references/[^CR]*.md 
 
 調査の記録は、始めたフォルダ（手元のリポジトリなら、そのルート）の `.agent/.local/` に入ります。このフォルダは自分の中身を Git の対象から外すので、差分にもコミットにも出ません。`.gitignore` と `.git` は変わりません（使い捨ての複製で履歴が途中までしかないときに、残りを取り足すことを除く）。リポジトリの規則が強くて除外できないときだけ、`.gitignore` に 1 行を足してよいかを聞き、断られても続けます。
 
-作業 ID の日付は、リポジトリの `.agent/project.md` にタイムゾーンの指定があればそれに従い、なければ日本時間です。同じ作業ツリーを別のホストで開くと、`.agent/.local/` の内容は、そのホストのモデルにも読まれます。
+作業 ID と報告書の日付は、リポジトリの `.agent/project.md` にタイムゾーンの指定があればそれに従い、なければ日本時間です。同じ作業ツリーを別のホストで開くと、`.agent/.local/` の内容は、そのホストのモデルにも読まれます。
 
 最初に、記録に使うスクリプト `ledger.mjs` の許可を求められることがあります。通信しないので、以後は確認しない設定にしてもかまいません（頼まれれば、この端末のほかのフォルダも読みます）。ほかに聞かれるのは、答えが変わるほど情報が足りないとき、許可が要るとき（プログラムの実行、チケットへの投稿、通信が止められている環境での複製）、標準に上げるか、徹底で裏付けるかを選べるとき、「直して」とも頼まれているのに原因が推測のままのときです。
 

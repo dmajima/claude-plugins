@@ -89,21 +89,31 @@ test('what the README copies into a project is all that belongs there', () => {
     assert.ok(readme.includes(`to=${to} from=../claude-plugins/distributions/${target}/investigation\n`), target)
     assert.deepEqual(folders.split(',').sort(), entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()); assert.deepEqual(entries.filter(entry => entry.isFile() && /^[CR]/.test(entry.name)).map(entry => entry.name).sort(), ['CLAUDE.md', 'README.md'])
     // A skill is its SKILL.md. What stands beside it is for people, and points out of the copy.
-    assert.ok(readme.includes('tar cf - agents scripts skills/*/SKILL.md) |')); for (const skill of readdirSync(join(from, 'skills'))) assert.deepEqual(readdirSync(join(from, 'skills', skill)).sort(), ['README.md', 'SKILL.md'], skill)
-    // The search leaves these files out, because they are the ones of the plugin. A new one needs a word there.
-    const own = read('scripts/ledger/scan.mjs', from); for (const name of [...entries.map(entry => entry.name), ...readdirSync(join(from, 'skills')), ...readdirSync(join(from, 'agents'))]) assert.ok(own.includes(name.replace(/\.md$/, '')), name)
+    assert.ok(readme.includes('tar cf - agents scripts/*.mjs scripts/{ledger,_shared} skills/*/SKILL.md) |')); for (const skill of readdirSync(join(from, 'skills'))) assert.deepEqual(readdirSync(join(from, 'skills', skill)).sort(), ['README.md', 'SKILL.md'], skill)
+    // The scripts are what stands in the package beside their index. A project is likely to have an index of its own there.
+    assert.deepEqual(readdirSync(join(from, 'scripts')).sort(), ['CLAUDE.md', '_shared', 'fetch.mjs', 'ledger', 'ledger.mjs'])
+  }
+})
+
+test('the search knows every file of the plugin by its name, and no other', () => {
+  for (const target of allTargets) {
+    const from = packaged('investigation', target), [, table] = /^const NAMES = (\{[^]*?\n\})/m.exec(read('scripts/ledger/scan.mjs', from)), names = Object.entries(Function(`return ${table}`)()).flatMap(([folder, words]) => words.split(' ').map(name => `${folder}/${name}`))
+    // The indexes above the folders belong to the project in a bundle. The two skills and the shared parts have folders that nobody else uses.
+    const files = filesIn(from).filter(path => /^(?:agents|references|scripts)\//.test(path) && !/^(?:references\/(?:CLAUDE|README)|scripts\/CLAUDE)\.md$|^scripts\/_shared\/work\//.test(path))
+    // Only the bundle has the license among the references.
+    assert.deepEqual(names.filter(name => name !== 'references/LICENSE').sort(), files.sort(), target); assert.ok(names.includes('references/LICENSE'))
   }
 })
 
 test('the bundle that the README makes is complete, and its scripts leave it out of a search', () => {
   const slashed = path => path.replaceAll('\\', '/')
   for (const [target, to] of Object.entries(bundles)) {
-    const place = project({ 'notes.md': 'claim-refuter\n' }), from = packaged('investigation', target), [, block] = /```bash\n(to=[^]*?)```/.exec(read('README.md', from)), lines = block.split('\n')
+    const mine = '# Scripts of the team\n', place = project({ 'notes.md': 'claim-refuter\n', [`${to}/scripts/CLAUDE.md`]: mine, [`${to}/references/CLAUDE.md`]: mine }), from = packaged('investigation', target), [, block] = /```bash\n(to=[^]*?)```/.exec(read('README.md', from)), lines = block.split('\n')
     // Everything but the download, from the package that lies here
     assert.match(lines[1], /^git -C \.\.\/claude-plugins pull /); execFileSync(bash, ['-euo', 'pipefail', '-c', [lines[0].replace(/from=\S+/, () => `from='${slashed(from)}'`), ...lines.slice(2)].join('\n')], { cwd: place, env, stdio: 'pipe' })
-    const home = join(place, to), copied = filesIn(home)
+    const home = join(place, to), indexes = ['scripts/CLAUDE.md', 'references/CLAUDE.md'], copied = filesIn(home).filter(path => !indexes.includes(path)); for (const path of indexes) assert.equal(read(path, home), mine, path)
     for (const path of copied.filter(path => path.endsWith('.md'))) for (const link of linksOf(read(path, home))) assert.ok(existsSync(join(home, dirname(path), link)), `${target}: ${path} -> ${link}`)
-    assert.deepEqual(copied.filter(path => /^(?:agents|scripts)\//.test(path)).sort(), filesIn(from).filter(path => /^(?:agents|scripts)\//.test(path)).sort())
+    assert.deepEqual(copied.filter(path => /^(?:agents|scripts)\//.test(path)).sort(), filesIn(from).filter(path => /^(?:agents|scripts)\//.test(path) && path !== 'scripts/CLAUDE.md').sort())
     const start = (...args) => execFileSync(process.execPath, [join(home, 'scripts/ledger.mjs'), ...args, '--root', place], { env, encoding: 'utf8' }), task = /^task (\S+)$/m.exec(start('start', '--topic', 't'))[1]
     put(place, `.agent/.local/work/${task}/workspace/n.json`, JSON.stringify({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'impact', text: 'q' }], scans: [{ id: 'S1', q: 'Q1', find: 'claim-refuter' }] })); start('add', '--task', task, '--notes', 'workspace/n.json')
     assert.match(start('show', '--task', task, '--q', 'Q1'), /^Q1 unsorted: 1 hit\(s\) in 1 file\(s\)\nnotes\.md \(1\)\n/, target)

@@ -23,12 +23,12 @@ import { renderExternal, renderReport } from './report.mjs'
 import { listFiles, sealed, unread } from './scan.mjs'
 import { keyword } from './secrets.mjs'
 import { placesOf } from './spans.mjs'
-import { addProgress, baseOf, ChangedError, checkStart, createLedger, createTask, homeOf, inCloud, keepOut, load, pause, RULES, save, taskIds, writeGenerated, writeNew } from './store.mjs'
-import { inEnglish, localDate, SKIP_WORDS, some, span, speaksOfHome, STATUS_NAMES, versionOf } from './words.mjs'
+import { addProgress, baseOf, calendar, ChangedError, checkStart, createLedger, createTask, homeOf, inCloud, keepOut, load, pause, RULES, save, taskIds, writeGenerated, writeNew } from './store.mjs'
+import { inEnglish, SKIP_WORDS, some, span, speaksOfHome, STATUS_NAMES, versionOf } from './words.mjs'
 
 const allowed = {
-  start: ['topic', 'task', 'depth', 'previous', 'from', 'at', 'history'], copy: ['task', 'from', 'as', 'at', 'history'], add: ['task', 'notes'], history: ['task', 'repo', 'path', 'lines', 'find', 'at', 'commit', 'limit', 'since'], show: ['task', 'q', 'state', 'limit'], brief: ['task', 'for', 'targets', 'lens', 'q'],
-  report: ['task', 'for'], recheck: ['task'], list: []
+  start: ['topic', 'task', 'depth', 'previous', 'from', 'at', 'history', 'owner'], copy: ['task', 'from', 'as', 'at', 'history'], add: ['task', 'notes'], history: ['task', 'repo', 'path', 'lines', 'find', 'at', 'commit', 'limit', 'since'], show: ['task', 'q', 'state', 'limit'], brief: ['task', 'for', 'targets', 'lens', 'q'],
+  report: ['task', 'for', 'owner'], recheck: ['task'], list: []
 }
 // Runs before anything is saved or said.
 let check = () => {}
@@ -38,6 +38,8 @@ let veil = text => text
 const print = (...lines) => { check(); say(...lines) }, say = (...lines) => console.log(veil(lines.flat().filter(line => line !== null && line !== undefined).join('\n')))
 const matches = (value, pattern, name) => { need(value === undefined || pattern.test(value), 'invalid --' + name); return value }
 const slashes = path => path.replaceAll('\\', '/')
+// The host and a short name for the session, as in claude-code:3f2a. It stands in a lock while that is held, and helps the user when one stays behind.
+const ownerIn = ({ owner }) => matches(owner, /^[\p{L}\p{N}][\p{L}\p{N}:._-]{0,59}$/u, 'owner. Write the host and a short name for the session, such as claude-code:3f2a')
 const stateOf = q => `${q.id} ${q.status}${q.level ? ' ' + q.level : ''}${q.written ? ' (as written in documents, not checked in the system)' : ''}`
 
 // A ledger can come with a repository. It must not make this command read other folders of the machine, or go to an address that it names.
@@ -54,7 +56,7 @@ function adopt(home, { ledger }) {
 }
 
 const nameOf = name => name || 'target'
-const describeCopy = (name, { copy, head, branch, taken, shallow }) => `${nameOf(name)} is a copy of ${copy.from}, ${branch ?? copy.at ?? 'detached'} ${head.slice(0, 10)}, taken on ${localDate(taken)}${branch ? '' : /^refs\/(?!tags\/)/.test(copy.at ?? '') ? '. This name can move on. Take the copy again to see where it is now' : '. A fixed version, which does not move on'}${shallow ? '. Without the history before it' : ''}`
+const describeCopy = (name, { copy, head, branch, taken, shallow }, day) => `${nameOf(name)} is a copy of ${copy.from}, ${branch ?? copy.at ?? 'detached'} ${head.slice(0, 10)}, taken on ${day(taken)}${branch ? '' : /^refs\/(?!tags\/)/.test(copy.at ?? '') ? '. This name can move on. Take the copy again to see where it is now' : '. A fixed version, which does not move on'}${shallow ? '. Without the history before it' : ''}`
 
 // For a moment there is none, while another command puts a newer one in its place.
 function patientCopy(dir, record) {
@@ -70,13 +72,13 @@ const amendedIn = (ids, files) => `${ids.length ? `a value that is hidden now al
 const isForgotten = ({ ledger, memory }) => ledger.keys.some(name => name !== memory.name), FORGOTTEN = 'what this ledger has hidden is remembered only where it was recorded (.agent/.local/work/.fingerprints/ there). Here such a value is hidden only where a name or the settings tell that it is one, and nobody can tell whether it changed'
 function openTask(root, id, { writes = false } = {}) {
   const home = openRepository(root)
-  if (writes) keepOut(home)
+  if (writes) keepOut(home, id)
   const state = load(home.root, id), { ledger } = state, notices = adopt(home, state), copies = new Map(Object.entries(ledger.copies).map(([name, record]) => [name, patientCopy(state.dir, record)]))
   const lost = [...copies].filter(([, copy]) => !copy).map(([name]) => `the copy of ${ledger.copies[name].from} is gone. Take it again: ${staysHere(ledger.copies[name].from) ? 'ledger.mjs' : 'fetch.mjs'} copy --task ${id}${ledger.copies[name].foreign ? ` --from ${ledger.copies[name].from}${ledger.copies[name].at ? ' --at ' + ledger.copies[name].at : ''}` : ''}${name ? ' --as ' + name : ''}${ledger.copies[name].foreign ? '. This ledger was not recorded here, so look at that address first' : ''}`)
   // Half of the old copy and half of the new one make a wrong answer. This error lets the command begin again.
   check = () => { if ([...copies.values()].some(copy => copy && !copy.steady())) throw new ChangedError('a copy was taken again while this command was reading it. Run it again') }
   need(copies.get('') !== null, lost[0])
-  notices.push(...lost, ...[...copies].filter(([, copy]) => copy).map(([name, copy]) => describeCopy(name, copy)))
+  notices.push(...lost, ...[...copies].filter(([, copy]) => copy).map(([name, copy]) => describeCopy(name, copy, state.day)))
   // Everything speaks about the files of the copy, when there is one. The task folder stays where the work began.
   const repo = copies.get('') ?? home, repos = new Map([['', repo], ...[...copies].filter(([name, copy]) => name && copy)])
   for (const [name, path] of Object.entries(ledger.repos)) {
@@ -223,7 +225,7 @@ const both = (old, next) => ({ ...next, ...(old.left && { left: [...new Set([...
 
 const operations = {
   start(args) {
-    const home = openRepository(args.root), seen = keepOut(home)
+    const home = openRepository(args.root), seen = keepOut(home, args.task), owner = ownerIn(args)
     matches(args.depth, /^(?:standard|deep)$/, 'depth')
     const before = args.previous && load(home.root, args.previous)
     need(args.topic === undefined || args.task === undefined, 'give either --topic or --task')
@@ -241,7 +243,7 @@ const operations = {
     if (asked && existing) { permit(asked.from); checkPlace(existing, folderOf(sourceOf(asked.from).name), 'start a new task with --topic') }
     const copy = asked && take(home, asked)
     try {
-      const repo = copy?.repo ?? home, told = about(repo), folder = copy && folderOf(copy.name), id = args.task ?? createTask(home, topic, copy && { repo, place: `${isFolder(copy.record.from) ? copy.name : copy.record.from} の複製（${versionOf({ ...repo, copy: copy.record }, repo.head)}）` })
+      const repo = copy?.repo ?? home, told = about(repo), folder = copy && folderOf(copy.name), id = args.task ?? createTask(home, topic, { owner, copied: copy && { repo, place: `${isFolder(copy.record.from) ? copy.name : copy.record.from} の複製（${versionOf({ ...repo, copy: copy.record }, repo.head)}）` } })
       // The address of the pages belongs to the repository that was looked at then.
       const page = before && copy?.record.from === earlier?.from && before.ledger.pages[''], others = Object.entries(before?.ledger.copies ?? {}).filter(([name, item]) => name && !item.foreign)
       const dir = createLedger(home, id, { depth: args.depth ?? 'standard', previous: args.previous ?? null, memory: before?.memory, keys: before?.ledger.keys, joined: Boolean(args.task), title: before?.ledger.title, about: repo, pages: page ? { '': page } : {}, copies: copy ? { '': { ...copy.record, folder } } : {} })
@@ -257,7 +259,7 @@ const operations = {
 
   copy(args) {
     const home = openRepository(args.root)
-    keepOut(home)
+    keepOut(home, args.task)
     matches(args.as, /^[a-z][a-z0-9-]{0,19}$/, 'as')
     const state = load(home.root, args.task), name = args.as ?? ''
     adopt(home, state)
@@ -390,7 +392,7 @@ const operations = {
   },
 
   report(args) {
-    const task = openTask(args.root, args.task, { writes: true })
+    const task = openTask(args.root, args.task, { writes: true }), owner = ownerIn(args)
     matches(args.for, /^external$/, 'for')
     const { state } = task
     // Another task owns the usual names and the progress file.
@@ -420,11 +422,12 @@ const operations = {
     check()
     const file = writeGenerated(state.dir, name, veil(text))
     const finished = questions.every(q => q.status === 'answered')
-    if (!state.ledger.joined) addProgress(state.dir, { status: finished ? '完了' : '引き継ぎ待ち', done: `調査報告書を生成（${questions.map(q => `${q.id} ${STATUS_NAMES[q.status]}`).join('、')}）`,
-      next: state.ledger.next[0] && veil(state.ledger.next[0].text) || (finished ? 'なし' : '台帳の不足（show で確認）を埋める'), artifact: 'report.md' })
+    const stuck = state.ledger.joined ? null : addProgress(state.dir, { status: finished ? '完了' : '引き継ぎ待ち', done: `調査報告書を生成（${questions.map(q => `${q.id} ${STATUS_NAMES[q.status]}`).join('、')}）`,
+      next: state.ledger.next[0] && veil(state.ledger.next[0].text) || (finished ? 'なし' : '台帳の不足（show で確認）を埋める'), artifact: 'report.md' }, { owner })
     // Whoever reads the answer has no such folder. With these addresses the quoted lines open anywhere.
     const far = task.repo.copy || state.ledger.pages[''] || inCloud
-    print(task.missed, `report ${slashes(file)}`, state.ledger.joined ? 'progress.md belongs to another task and was left alone' : null, lines, beside,
+    print(task.missed, `report ${slashes(file)}`, state.ledger.joined ? 'progress.md belongs to another task and was left alone' : null,
+      stuck && `progress.md is up to date, but its lock stays behind, because another program holds what is in it: ${stuck}. This command needs it no more. The next report stops there until the lock is released, as chapter 5 of ${slashes(fileURLToPath(new URL('../_shared/work/guide.md', import.meta.url)))} says`, lines, beside,
       changed.size ? again : null, questions.map(stateOf), far && links.length ? ['for the conversation, because its reader has no such folder:', ...links.slice(0, 8).map(link => '  ' + link)] : null,
       inCloud ? 'this folder is deleted some time after the session. Hand the report over now' : null)
   },
@@ -475,7 +478,7 @@ const operations = {
   },
 
   list(args) {
-    const repo = openRepository(args.root)
+    const repo = openRepository(args.root), day = calendar(repo.root)
     const rows = [], followed = new Map(), repos = new Map([['', repo]]), words = knownSecrets(envFiles(repo.root, repos)); let names
     for (const id of taskIds(repo.root)) {
       let state
@@ -485,7 +488,7 @@ const operations = {
       const { questions } = evaluate(state.ledger, state.hits)
       if (state.ledger.previous) followed.set(state.ledger.previous, id)
       const { title } = state.ledger, places = [...placesOf(words, title, word => (names ??= namesIn(repo.root, repos)).has(word)), ...state.memory.spans(title)]
-      rows.push([id, cover(title, places) || '(no title)', localDate(state.ledger.updated), questions.map(stateOf).join(', ') || 'no question', ...(state.ledger.copies['']?.from ? ['about ' + state.ledger.copies[''].from] : [])])
+      rows.push([id, cover(title, places) || '(no title)', day(state.ledger.updated), questions.map(stateOf).join(', ') || 'no question', ...(state.ledger.copies['']?.from ? ['about ' + state.ledger.copies[''].from] : [])])
     }
     print(rows.length ? ['levels as recorded. Use recheck to compare them with the current files', ...rows.reverse().map(row => row.join(' | ') + (followed.has(row[0]) ? ` | continued in ${followed.get(row[0])}` : ''))] : 'no investigation under .agent/.local/work/')
   }

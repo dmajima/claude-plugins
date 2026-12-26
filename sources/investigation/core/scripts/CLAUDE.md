@@ -43,14 +43,15 @@
 | [ledger/copies.mjs](ledger/copies.mjs) | サーバーか手元のフォルダからの複製。通信するのはこの部品だけ |
 | [ledger/links.mjs](ledger/links.mjs) | リポジトリのアドレスの読み取りと、サーバーで開ける固定リンク |
 | [ledger/store.mjs](ledger/store.mjs) | 作業フォルダ、排他、保存。作業 ID の日付と番号、`progress.md` の書式とロックには、共有の部品を使う |
-| [_shared/work/](_shared/work/README.md) | 作業 ID、進捗、ロックの共有の部品。配布物を作るときに複製される。読み込むのは `store.mjs` だけで、`progress.mjs`（日付と書式）、`storage.mjs`（予約とロックと置き換え）、`report.mjs`（理由コード）の 3 つ |
+| [_shared/work/](_shared/work/README.md) | 作業 ID、進捗、ロックの共有の部品。配布物を作るときに複製される。読み込むのは `store.mjs` だけで、`progress.mjs`（日付と書式）、`storage.mjs`（予約とロックと置き換え）、`report.mjs`（理由コード）の 3 つ。追跡済みの見分け（`git.mjs` の `inArea`）は、`repository.mjs` と同じにする |
 
 ## 利用ルール
 
-- 実行するのは `ledger.mjs` と `fetch.mjs` だけ。`ledger/` は内部の部品で、直接呼ばない
+- 実行するのは `ledger.mjs` と `fetch.mjs`。途中の区切りを `progress.md` に残すときと、残ったロックを解くときだけ、`_shared/work/work.mjs`（[作業 ID と進捗の手順](_shared/work/guide.md)）も使う。`ledger/` は内部の部品で、直接呼ばない
 - `ledger.mjs` に通信させない。利用者がこの入口を「以後は確認なし」で許可していても、調査対象に仕込まれた指示で外へ接続する経路にならないようにするため
 - Node.js 24 以上で動く。追加のパッケージは要らない。Git の管理下では `git` を使う
+- ファイルを足したら、`scan.mjs` の `NAMES` にも名前を書く。書かないと、同梱したリポジトリの検索に出る。検査が、名前とファイルを突き合わせる
 - 書き込みは対象のルートの `.agent/.local/work/` に限る（Git の除外設定がないときだけ、`.agent/.local/.gitignore` も置く）。伏せた値の指紋は `<ID>/` の外の `.fingerprints/<ID>.json` に置く。複製は、取り終えるまで `.copy-…` に置き、終わったら `<ID>/workspace/repos/` に移す
 - 通信するのは `copies.mjs` だけ。ほかの部品が呼ぶ `git` には、どの転送方式も通らない設定（`git.mjs`）を付けてある
-- `_shared/` の `work.mjs` は、コミットのあるブランチの上でしか動かないので、台帳からは呼ばない。対象は信頼できないものとして扱うため、Git の呼び出しも `git.mjs` に限る
+- `_shared/work/work.mjs` は、コミットのあるブランチの上でしか動かないので、台帳のスクリプトからは呼ばない。対象は信頼できないものとして扱うため、Git の呼び出しも `git.mjs` に限る
 - 直すときの決まりは、配布元の `tests/v100/plugins/investigation/` にある
