@@ -32,9 +32,9 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '24'
+          node-version: '24.24.0'
           package-manager-cache: false
-      - name: Check catalogues, hooks, version increases and Git boundaries
+      - name: Regenerate the distributions and check catalogues, hooks, versions, secrets and Git boundaries
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
         shell: bash
@@ -43,7 +43,7 @@ jobs:
           if [[ "$BASE_SHA" != 0000000000000000000000000000000000000000 ]]; then
             args+=(--base "$BASE_SHA")
           fi
-          node plugins/extension-toolkit/references/scripts/native/check.mjs "${args[@]}"
+          node tooling/toolkit.mjs check "${args[@]}"
       - run: node tests/business/paired/controls.mjs
       - name: Test offline fixtures, scoring and the live model boundary
         run: node --test tests/business/transport.test.mjs tests/business/live/controls.test.mjs tests/business/local-only.test.mjs
@@ -101,7 +101,7 @@ jobs:
           node tests/repair/archive.mjs "$py"
           bash tests/repair/portable-scripts.sh
           for plugin in plugins/*; do
-            node plugins/extension-toolkit/references/scripts/native/layout.mjs "$plugin"
+            node tooling/toolkit.mjs layout "$plugin"
           done
           node tests/parity/documents.mjs "$py"
           node tests/parity/router.mjs "$py"
@@ -131,6 +131,69 @@ jobs:
       # Last: the browser regression record and the review date of the pinned browser, which need a person.
       - run: node tests/extra/capture-record.mjs
 
+  native:
+    # The V100 tests that need no host: the generator, the reference reader, the mock MCP peers and the shared scripts.
+    # The runner is discarded afterwards, so the tests may write to its home directory. Tests with real hosts stay local.
+    if: github.event.repository.visibility == 'public'
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Regenerate the example and compare paths, contents and modes
+        run: node tooling/toolkit.mjs validate --root tests/fixtures/example --shared-root . --name example
+      - name: Run the tests written for Node.js
+        env:
+          V100_DISPOSABLE_HOME: '1'
+        run: node --test "tests/v100/*/*.test.mjs"
+      - name: Run the tests written for Python
+        shell: bash
+        env:
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: utf-8
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -eu
+          mkdir -p .agent/.local/work
+          task=$(mktemp -d .agent/.local/work/v100-XXXXXX)
+          venv="$PWD/$task/workspace/.venv"
+          python -m venv "$venv"
+          py="$venv/bin/python"
+          if [[ -f "$venv/Scripts/python.exe" ]]; then py="$venv/Scripts/python.exe"; fi
+          "$py" -m pip install --require-hashes --only-binary :all: -r sources/extension-toolkit/core/scripts/setup/requirements.txt
+          "$py" -I -B tests/v100/checks/test_run_checks.py
+          "$py" -I -B tests/v100/license/test_license.py
+
+  native-next:
+    # The generator must give the same bytes on the next long-term release of Node.js.
+    if: github.event.repository.visibility == 'public'
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: node tooling/toolkit.mjs check
+      - run: node tooling/toolkit.mjs validate --root tests/fixtures/example --shared-root . --name example
+
   screens:
     # What project-harness does with old projects and with screens. It takes about as long as the job above, so it
     # runs beside it. The tests start very many short processes, which takes longest on Windows.
@@ -148,7 +211,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '24'
+          node-version: '24.24.0'
           package-manager-cache: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -194,7 +257,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '24'
+          node-version: '24.24.0'
           package-manager-cache: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:

@@ -9,6 +9,7 @@ import yaml
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
 PUBLIC = "github.event.repository.visibility == 'public'"
+BOTH = {"packages", "screens", "native"}
 
 
 class ActionsPolicy(unittest.TestCase):
@@ -22,18 +23,35 @@ class ActionsPolicy(unittest.TestCase):
         self.assertEqual({p.name for p in WORKFLOWS.iterdir() if p.suffix in (".yml", ".yaml")},
                          {"plugin-checks.yml"})
         self.assertEqual(self.workflow["on"], {
-            "pull_request": {"branches": ["main"]},
+            "pull_request": {"branches": ["main", "restructure/agent-plugins-v1"]},
             "push": {"branches": ["main"]},
             "workflow_dispatch": "",
         })
         jobs = self.workflow["jobs"]
-        self.assertEqual(set(jobs), {"packages", "screens", "isolated-cli"})
-        for name in ("packages", "screens"):
+        self.assertEqual(set(jobs), BOTH | {"native-next", "isolated-cli"})
+        for name in BOTH:
             self.assertEqual(jobs[name]["if"], PUBLIC)
             self.assertEqual(jobs[name]["runs-on"], "${{ matrix.os }}")
             self.assertEqual(jobs[name]["strategy"]["matrix"], {"os": ["ubuntu-latest", "windows-latest"]})
+        self.assertEqual(jobs["native-next"]["if"], PUBLIC)
+        self.assertEqual(jobs["native-next"]["runs-on"], "ubuntu-latest")
         self.assertEqual(jobs["isolated-cli"]["if"], PUBLIC + " && github.event_name == 'workflow_dispatch'")
         self.assertEqual(jobs["isolated-cli"]["runs-on"], "ubuntu-latest")
+
+    def test_node_is_pinned_to_a_patch(self):
+        for name, job in self.workflow["jobs"].items():
+            versions = [step["with"]["node-version"] for step in job["steps"] if step.get("uses", "").startswith("actions/setup-node@")]
+            self.assertEqual(versions, ["26" if name == "native-next" else "24.24.0"], name)
+
+    def test_new_structure_is_checked(self):
+        steps = {name: "\n".join(step.get("run", "") for step in job["steps"]) for name, job in self.workflow["jobs"].items()}
+        self.assertIn("node tooling/toolkit.mjs check", steps["packages"])
+        self.assertIn("node tooling/toolkit.mjs check", steps["native-next"])
+        self.assertIn('node --test "tests/v100/*/*.test.mjs"', steps["native"])
+        for name in ("native", "native-next"):
+            self.assertIn("validate --root tests/fixtures/example --shared-root . --name example", steps[name])
+        # The checker of the old toolkit stops at the first plugin that moves to the new structure.
+        self.assertNotIn("plugins/extension-toolkit/references/scripts/native/", "\n".join(steps.values()))
 
     def test_read_only_and_offline_model_fixtures(self):
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
