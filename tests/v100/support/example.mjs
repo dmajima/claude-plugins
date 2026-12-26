@@ -1,7 +1,7 @@
 // 検証用の example（tests/fixtures/example）を、一時のリポジトリに置く。元の検体には書かない。
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { assertPassed, cli, commit, copyFiles, editJson, git, has, initialize, repository, write } from './repo.mjs'
+import { assertPassed, cli, commit, copyFiles, editJson, git, initialize, repository, write } from './repo.mjs'
 
 const fixture = join(repository, 'tests/fixtures/example')
 export const core = (name = 'example') => `sources/${name}/core`
@@ -21,10 +21,6 @@ export function placeExample(root, name = 'example') {
   }
   copyFiles(join(fixture, 'sources'), join(root, 'sources'), renamed)
   copyFiles(join(fixture, 'client-adapters'), join(root, 'client-adapters'), renamed)
-  // 検体の MCP サーバーと検査の部品は別の担当が書く。まだ無いときだけ、最小の代わりを置く。
-  const scripts = `${core(name)}/scripts`
-  if (!has(root, `${scripts}/serve.mjs`)) write(root, `${scripts}/serve.mjs`, "process.stdin.resume()\n")
-  if (!has(root, `${scripts}/lib/checks.mjs`)) write(root, `${scripts}/lib/checks.mjs`, "export const inspectTree = () => ({ status: 'ok', count: 0, findings: [] })\n")
 }
 
 export function placeShared(root, item = 'launch') {

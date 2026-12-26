@@ -3,15 +3,19 @@ import { gitBlobs, gitText, gitTree, json, ledgerOf, listDigest, parse, read } f
 import { schemas } from './rules.mjs'
 import { validateSchema } from './schema.mjs'
 
+// 暦にある日付か。Schema は、桁と範囲しか見ない（2 月 30 日も通る）。
+const isDay = text => { const day = text.slice(0, 10); const time = new Date(`${day}T00:00:00Z`); return !Number.isNaN(time.getTime()) && time.toISOString().startsWith(day) }
+
 // Schema に合わない所。記録は、種類ごとの形で調べ直して、足りない項目まで示す。
 function problemsOf(value) {
-  return validateSchema(schemas.ledger, value).flatMap(problem => {
+  const days = (Array.isArray(value.events) ? value.events : []).flatMap((event, i) => ['at', 'due'].filter(key => typeof event?.[key] === 'string' && !isDay(event[key])).map(key => ({ path: `/events/${i}/${key}`, message: '暦に無い日付' })))
+  return [...days, ...validateSchema(schemas.ledger, value).flatMap(problem => {
     const index = /^\/events\/(\d+)$/.exec(problem.path)?.[1]
     const event = value.events?.[index]
     if (problem.keyword !== 'oneOf' || !Object.hasOwn(schemas.ledger.$defs, event?.type)) return [problem]
     const found = validateSchema({ $ref: `#/$defs/${event.type}`, $defs: schemas.ledger.$defs }, event)
     return found.length ? found.map(item => ({ ...item, path: `/events/${index}${item.path === '/' ? '' : item.path}` })) : [problem]
-  })
+  })]
 }
 
 // 無ければ null。読めなければ、report に書いて null を返す。report が無ければ止まる（無いものとして扱うと、次の記録で履歴が消える）。

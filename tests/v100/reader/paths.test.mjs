@@ -218,7 +218,7 @@ test('V100-02(b) データ領域からの脱出を、読込か接続の前に断
     const plugin = loadPlugin(temporaryPackage(t, { 'mcp.json': mcp({ up: { ...bundled('normal'), cwd: '${PLUGIN_DATA}/../x' }, deep: { ...bundled('normal'), cwd: '${PLUGIN_DATA}/a/../../x' }, inside: { ...bundled('normal'), cwd: '${PLUGIN_DATA}/a/../x' } }) }))
     assert.deepEqual(plugin.mcp.servers.map(item => item.code), ['server-cwd-outside', 'server-cwd-outside', null])
   })
-  await t.test('データ領域の中のリンクで外へ出る cwd は、起動せずに断る', { skip: usable ? false : reasons.dir }, async t => {
+  await t.test('データ領域の中のリンクで外へ出る cwd は、起動せずに断る', { skip: usable ? false : links.dir }, async t => {
     const beyond = outside(t)
     const root = temporaryPackage(t, { 'mcp.json': mcp({ server: { ...bundled('normal'), cwd: '${PLUGIN_DATA}/escape' } }) })
     bundleServer(root)
@@ -230,7 +230,7 @@ test('V100-02(b) データ領域からの脱出を、読込か接続の前に断
     assert.equal(count, 0)
     beyond.untouched()
   })
-  await t.test('読み込んだ後でリンクが差し替わっても、起動せずに断る', { skip: usable ? false : reasons.dir }, async t => {
+  await t.test('読み込んだ後でリンクが差し替わっても、起動せずに断る', { skip: usable ? false : links.dir }, async t => {
     const beyond = outside(t)
     const root = temporaryPackage(t, { 'work/note.txt': '', 'mcp.json': mcp({ cwd: { ...bundled('normal'), cwd: './work' }, command: { type: 'stdio', command: './work/server' } }) })
     bundleServer(root)

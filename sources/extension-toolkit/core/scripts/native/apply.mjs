@@ -18,6 +18,7 @@ const writable = path => places.some(place => path.startsWith(place)) || path ==
 
 // 作業域を読む前と書く前の確認（設計書 7.1・7.3 節）。追跡済みのファイルは、受け取ったリポジトリに第三者が入れたものかもしれない。
 function checkArea(root) {
+  inside(root, workArea) // リンクを通る場所なら、ここで断る
   let tracked
   // Git の外なら 0 件。git が失敗したら、確かめられないので止まる。
   try { tracked = trackedInWorkArea(root) } catch { throw Object.assign(Error('Git が失敗して、作業域（.agent/.local/）に追跡済みのファイルが無いことを確かめられないので、止めた'), { code: 'GIT_FAILED' }) }

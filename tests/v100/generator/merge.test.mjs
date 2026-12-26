@@ -1,0 +1,227 @@
+// V100-10(a) 取り込み直しで、どちらの変更も、断りなく落とさないこと。
+// 期待は、設計書 8.1 節（取り込み・途中で止まったときに何も残さない）と、フェーズ 1 の要件（何度でも取り込め、書き足した部分を失わない）、ADR 0003 から決める。
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { describe, test } from 'node:test'
+import { adapter, core, ledgerFile, targetsFile } from '../support/example.mjs'
+import { changeLegacy, importedRepository, importPlugin, legacyRepository, legacyRoot } from '../support/legacy.mjs'
+import { assertPassed, assertUnchanged, cli, cloned, commit, editJson, editText, explain, git, has, readJson, readText, remove, sha256, snapshot, write } from '../support/repo.mjs'
+
+const legacy = t => cloned(t, 'legacy', legacyRepository)
+const imported = t => cloned(t, 'imported', importedRepository)
+const skill = `${core('mini')}/skills/mini/SKILL.md`
+const legacySkill = `${legacyRoot('mini')}/skills/mini/SKILL.md`
+const recordFile = 'docs/imports/mini.json'
+const manifests = (root, change) => { for (const host of ['.claude-plugin', '.codex-plugin']) editJson(root, `${legacyRoot('mini')}/${host}/plugin.json`, change) }
+async function refused(root, ...more) {
+  const before = snapshot(root)
+  const result = await importPlugin(root, 'mini', ...more)
+  assert.equal(result.code, 1, explain(result))
+  assertUnchanged(before, snapshot(root), '断ったのに書いた')
+  return result
+}
+
+describe('V100-10(a) 両方で変わったとき', { concurrency: 6 }, () => {
+  test('V100-10(a) 順に意味のある並び（例文）が両方で変わったら、足し合わせずに止まる', async t => {
+    const root = await imported(t)
+    const settings = `${adapter('codex', 'mini')}/adapter.json`
+    editJson(root, settings, data => { data.display.interface.defaultPrompt = ['手で直した例文。'] })
+    commit(root, '手を入れた')
+    changeLegacy(root, () => editJson(root, `${legacyRoot('mini')}/.codex-plugin/plugin.json`, data => { data.interface.defaultPrompt = ['旧構成で直した例文。'] }))
+    const { data } = await refused(root)
+    assert.deepEqual(data.conflicts.map(item => item.path), [settings])
+    assert.match(data.conflicts[0].reason, /defaultPrompt/)
+  })
+
+  test('V100-10(a) 順に意味の無い名前の並び（キーワード）は、両方で足したものと外したものを集める', async t => {
+    const root = await imported(t)
+    changeLegacy(root, () => manifests(root, data => { data.keywords = ['mini', 'a', 'b'] }))
+    assertPassed(await importPlugin(root, 'mini'))
+    commit(root, '取り込み直し')
+    editJson(root, `${core('mini')}/plugin.json`, data => { data.keywords = ['mini', 'b', '手で足した語'] }) // a を外し、1 つ足す
+    commit(root, '手を入れた')
+    changeLegacy(root, () => manifests(root, data => { data.keywords = ['a', 'b', 'c'] })) // mini を外し、c を足す
+    assertPassed(await importPlugin(root, 'mini'))
+    assert.deepEqual([...readJson(root, `${core('mini')}/plugin.json`).keywords].sort(), ['b', 'c', '手で足した語'].sort())
+  })
+
+  test('V100-10(a) --ours は、衝突した箇所だけを今の内容にし、同じファイルのほかの変更を取り込む', async t => {
+    const root = await imported(t)
+    editText(root, skill, text => text.replace('2. 結果を書く。', '2. 手で直した手順。'))
+    editJson(root, `${core('mini')}/plugin.json`, data => { data.homepage = 'https://example.com/by-hand' })
+    commit(root, '手を入れた')
+    changeLegacy(root, () => {
+      editText(root, legacySkill, text => text.replace('2. 結果を書く。', '2. 旧構成で直した手順。').replace('- 無し。', '- 旧構成で足した参照。'))
+      manifests(root, data => { data.homepage = 'https://example.com/legacy'; data.keywords = ['mini', '旧構成で足した語'] })
+    })
+    const { data } = await refused(root)
+    assert.deepEqual(data.conflicts.map(item => item.path).sort(), [`${core('mini')}/plugin.json`, skill].sort())
+    // 片方だけを指定しても、残りの衝突で止まる。
+    await refused(root, '--ours', skill)
+    assertPassed(await importPlugin(root, 'mini', '--ours', skill, '--ours', `${core('mini')}/plugin.json`))
+    const text = readText(root, skill)
+    assert.ok(text.includes('2. 手で直した手順。') && !text.includes('旧構成で直した手順'), '衝突した箇所')
+    assert.ok(text.includes('- 旧構成で足した参照。'), '衝突していない箇所')
+    const manifest = readJson(root, `${core('mini')}/plugin.json`)
+    assert.equal(manifest.homepage, 'https://example.com/by-hand')
+    assert.ok(manifest.keywords.includes('旧構成で足した語'))
+  })
+
+  test('V100-10(a) 衝突していないファイルを --ours で指定したら、断る', async t => {
+    const root = await imported(t)
+    changeLegacy(root, () => editText(root, legacySkill, text => text.replace('- 無し。', '- 旧構成で足した参照。')))
+    assert.match((await refused(root, '--ours', skill)).data.message, /衝突していない/)
+  })
+})
+
+describe('V100-10(a) 人が確かめる箇所', { concurrency: 6 }, () => {
+  const reviewOf = async (t, change) => {
+    const root = await legacy(t)
+    changeLegacy(root, () => change(root))
+    const result = await importPlugin(root, 'mini')
+    assertPassed(result)
+    return result.data.review
+  }
+
+  test('V100-10(a) 文章とスクリプトのほかに残った、旧構成の置き場の綴りを知らせる', async t => {
+    const review = await reviewOf(t, root => write(root, `${legacyRoot('mini')}/skills/mini/assets/data.json`, { run: 'references/scripts/lib/a.mjs' }))
+    assert.ok(review.some(item => item.path === 'skills/mini/assets/data.json' && item.line === 2), JSON.stringify(review))
+  })
+
+  test('V100-10(a) 切り替えると無くなる場所を指す homepage を知らせる', async t => {
+    const review = await reviewOf(t, root => manifests(root, data => { data.homepage = 'https://github.com/example/market/tree/main/plugins/mini' }))
+    assert.ok(review.some(item => item.reason.includes('homepage')), JSON.stringify(review))
+  })
+
+  test('V100-10(a) 配布しない評価へのリンクを知らせる', async t => {
+    const review = await reviewOf(t, root => {
+      write(root, `${legacyRoot('mini')}/skills/mini/evals/case-01.md`, '# 評価\n')
+      editText(root, legacySkill, text => text.replace('- 無し。', '- [評価](evals/case-01.md)'))
+    })
+    assert.ok(review.some(item => item.path === 'skills/mini/SKILL.md' && item.reason.includes('evals/')), JSON.stringify(review))
+  })
+
+  test('V100-10(a) 変換の規則が前回から変わっていたら、手を入れたファイルに反映していないことを知らせる', async t => {
+    const root = await imported(t)
+    editText(root, skill, text => text.replace('1. 対象を確かめる。', '1. 手で直した手順。'))
+    // 前回の変換の結果が、今の規則での結果と違う状態。古い道具で取り込んだ場合に当たる。
+    editJson(root, recordFile, data => { data.files[skill] = sha256('古い規則での結果') })
+    commit(root, '手を入れた')
+    changeLegacy(root, () => write(root, `${legacyRoot('mini')}/references/fresh.md`, '# 旧構成で足した資料\n'))
+    const result = await importPlugin(root, 'mini')
+    assertPassed(result)
+    assert.ok(result.data.review.some(item => item.path === skill && item.reason.includes('変換の規則')), JSON.stringify(result.data.review))
+    assert.match(readText(root, skill), /手で直した手順/)
+  })
+})
+
+describe('V100-10(a) 取り込み元と、前回の記録', { concurrency: 6 }, () => {
+  test('V100-10(a) 取り込み元だけが進んでいたら、何も書かずに、先に枝へ取り込むことを示す', async t => {
+    const root = await imported(t)
+    git(root, 'checkout', '-q', 'main')
+    editText(root, legacySkill, text => text.replace('- 無し。', '- 旧構成で足した参照。'))
+    commit(root, 'main だけが進んだ')
+    git(root, 'checkout', '-q', 'work')
+    assert.match((await refused(root)).data.message, /この枝へ取り込んで/)
+    // 枝の内容から取り込むなら、変わったものは無い。
+    const same = await importPlugin(root, 'mini', '--from', 'HEAD')
+    assertPassed(same)
+    git(root, 'merge', '-q', '--no-edit', 'main')
+    assertPassed(await importPlugin(root, 'mini'))
+    assert.match(readText(root, skill), /旧構成で足した参照/)
+  })
+
+  test('V100-10(a) 台帳の末尾に空行があっても、取り込み直せる', async t => {
+    const root = await imported(t)
+    editText(root, ledgerFile('mini'), text => text + '\n\n')
+    commit(root, '空行')
+    changeLegacy(root, () => editText(root, legacySkill, text => text.replace('- 無し。', '- 旧構成で足した参照。')))
+    assertPassed(await importPlugin(root, 'mini'))
+    assert.equal(readJson(root, ledgerFile('mini')).events.at(-1).type, 'imported')
+  })
+
+  test('V100-10(a) 取り込みの記録だけが無くても、旧構成の変更を取り込み、手を入れた内容を残す', async t => {
+    const root = await imported(t)
+    editText(root, skill, text => text.replace('1. 対象を確かめる。', '1. 手で直した手順。'))
+    remove(root, recordFile)
+    commit(root, '手を入れて、記録を無くした')
+    changeLegacy(root, () => {
+      editText(root, legacySkill, text => text.replace('- 無し。', '- 旧構成で足した参照。'))
+      editText(root, `${legacyRoot('mini')}/skills/mini/README.md`, text => `${text}\n旧構成で足した説明。\n`)
+    })
+    assertPassed(await importPlugin(root, 'mini'))
+    const text = readText(root, skill)
+    assert.ok(text.includes('手で直した手順') && text.includes('旧構成で足した参照'))
+    assert.match(readText(root, `${core('mini')}/skills/mini/README.md`), /旧構成で足した説明/)
+    assert.ok(has(root, recordFile), '記録を作り直す')
+  })
+
+  test('V100-10(a) 前回の取り込み元のコミットが無くなっていても、同じ内容を持つコミットから取り込み直す', async t => {
+    const root = await imported(t)
+    // まとめてマージした後などに、元のコミットが履歴から消えた状態。
+    const gone = '1234567890123456789012345678901234567890'
+    for (const file of [recordFile, ledgerFile('mini')]) editText(root, file, text => text.replaceAll(git(root, 'rev-parse', 'main'), gone))
+    editText(root, skill, text => text.replace('1. 対象を確かめる。', '1. 手で直した手順。'))
+    commit(root, '元のコミットが無い')
+    changeLegacy(root, () => editText(root, legacySkill, text => text.replace('- 無し。', '- 旧構成で足した参照。')))
+    assertPassed(await importPlugin(root, 'mini'))
+    const text = readText(root, skill)
+    assert.ok(text.includes('手で直した手順') && text.includes('旧構成で足した参照'))
+    // 同じ内容も無ければ、推測せずに止まる。
+    for (const [key, value] of Object.entries({ commit: gone, tree: gone })) editJson(root, recordFile, data => { data.source[key] = value })
+    commit(root, '同じ内容も無い')
+    assert.match((await refused(root)).data.message, new RegExp(gone))
+  })
+
+  test('V100-10(a) 公開の枝の無いリポジトリでは、今の枝から取り込み、そのことを示す', async t => {
+    const root = await legacy(t)
+    git(root, 'branch', '-D', 'main')
+    const result = await importPlugin(root, 'mini')
+    assertPassed(result)
+    assert.equal(result.data.source.revision, 'HEAD')
+    assert.ok(result.data.notes.some(note => note.includes('HEAD の')), result.data.notes.join('\n'))
+  })
+})
+
+// --- 凍結した旧構成の要約値 ----------------------------------------------------------------------------------
+
+// contracts.md の 2 章の決め方を、Git の一覧から計算し直す。生成器の計算は使わない。
+function expectedDigest(root, revision, name) {
+  const paths = execFileSync('git', ['-C', root, 'ls-tree', '-r', '-z', '--name-only', revision, '--', `plugins/${name}/`], { encoding: 'utf8', windowsHide: true }).split('\0').filter(Boolean)
+  const rows = paths.map(path => [path.slice(`plugins/${name}/`.length), execFileSync('git', ['-C', root, 'cat-file', 'blob', `${revision}:${path}`], { windowsHide: true, maxBuffer: 1 << 28 })])
+  rows.sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)))
+  return { digest: sha256(rows.map(([path, data]) => `${sha256(data)} 100644 ${path}\n`).join('')), files: rows.length }
+}
+
+test('V100-10(a) 凍結した旧構成の要約値は、決めた計算の値で、名前だけの変更でも変わる', async t => {
+  const root = await imported(t)
+  const frozenOf = () => readJson(root, ledgerFile('mini')).events.findLast(event => event.type === 'imported').frozen
+  assert.deepEqual(frozenOf(), expectedDigest(root, 'main', 'mini'))
+  const before = frozenOf()
+  changeLegacy(root, () => { write(root, `${legacyRoot('mini')}/NOTES.md`, '資料\n') })
+  assertPassed(await importPlugin(root, 'mini'))
+  commit(root, '取り込み直し')
+  const added = frozenOf()
+  assert.deepEqual(added, expectedDigest(root, 'main', 'mini'))
+  // 中身は同じで、名前だけが違う。
+  changeLegacy(root, () => { git(root, 'mv', `${legacyRoot('mini')}/NOTES.md`, `${legacyRoot('mini')}/OTHER.md`) })
+  const checked = await cli(root, ['validate', '--name', 'mini'])
+  assert.ok(checked.errors.some(item => item.code === 'FROZEN_CHANGED'), explain(checked))
+  assertPassed(await importPlugin(root, 'mini'))
+  assert.deepEqual(frozenOf(), expectedDigest(root, 'main', 'mini'))
+  assert.equal(new Set([before.digest, added.digest, frozenOf().digest]).size, 3)
+  assert.equal(frozenOf().files, added.files)
+})
+
+test('V100-10(a) 旧構成の一覧に無い名前を、targets.json に書き足していても、取り込み直しで失わない', async t => {
+  const root = await imported(t)
+  write(root, `${core('mini')}/skills/extra/SKILL.md`, '---\nname: extra\ndescription: 新構成で足した Skill。\n---\n\n# 足した\n\n本文。\n')
+  write(root, `${core('mini')}/skills/extra/README.md`, '# extra\n')
+  editJson(root, targetsFile('mini'), data => { data.skills.push('extra'); for (const entry of Object.values(data.targets)) entry.required.push('skill:extra') })
+  commit(root, '足した')
+  changeLegacy(root, () => write(root, `${legacyRoot('mini')}/skills/second/SKILL.md`, '---\nname: second\ndescription: 旧構成で足した Skill。\n---\n\n# 足した\n\n本文。\n'))
+  assertPassed(await importPlugin(root, 'mini'))
+  const { skills, targets } = readJson(root, targetsFile('mini'))
+  assert.deepEqual([...skills].sort(), ['extra', 'mini', 'second'])
+  for (const [target, entry] of Object.entries(targets)) for (const id of ['skill:extra', 'skill:second']) assert.ok(entry.required.includes(id), `${target} の ${id}`)
+})

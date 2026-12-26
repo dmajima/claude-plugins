@@ -40,6 +40,7 @@ export function temporary(t, label = 'v100-') {
 
 export const at = (root, path) => join(root, ...path.split('/'))
 export const has = (root, path) => lstatSync(at(root, path), { throwIfNoEntry: false }) !== undefined
+export const readBytes = (root, path) => readFileSync(at(root, path))
 export const readText = (root, path) => readFileSync(at(root, path), 'utf8')
 export const readJson = (root, path) => JSON.parse(readText(root, path))
 

@@ -17,6 +17,7 @@ const claudeSkill = skill => `${adapter('claude-code')}/skills/${skill}.json`
 // 検出の対象を全て持つ検体。制限つきの Skill と、リモートの MCP サーバーを足してある。
 async function richRepository(root) {
   await sourceRepository(root)
+  editJson(root, `${adapter('claude-code')}/agents/inspector.json`, data => { data.frontmatter.disallowedTools = ['Edit', 'Write'] })
   placeSkill(root, 'inner', {}, { portable: 'unsupported', codex: 'unsupported', copilot: 'unsupported' })
   write(root, claudeSkill('inner'), { formatVersion: 1, frontmatter: { 'user-invocable': false } })
   editJson(root, `${core()}/mcp.json`, data => { data.mcpServers.remote = { type: 'streamable-http', url: 'https://example.com/mcp' } })
@@ -54,6 +55,8 @@ const growth = {
     })
   }],
   'コマンド': [['claude-code'], root => write(root, `${adapter('claude-code')}/commands/more.md`, '---\ndescription: 足したコマンド\n---\n\n検査する。\n')],
+  'コマンドの allowed-tools': [['claude-code'], root => editText(root, `${adapter('claude-code')}/commands/check.md`, text => text.replace('---\n\n', 'allowed-tools: Bash\n---\n\n'))],
+  '役割定義の disallowedTools を減らす': [['claude-code'], root => editJson(root, `${adapter('claude-code')}/agents/inspector.json`, data => { data.frontmatter.disallowedTools = ['Write'] })],
   '役割定義の tools': [['claude-code'], root => editJson(root, `${adapter('claude-code')}/agents/inspector.json`, data => { data.frontmatter.tools += ', Bash' })],
   '役割定義の tools の指定を外して全てを許す': [['claude-code'], root => editJson(root, `${adapter('claude-code')}/agents/inspector.json`, data => { delete data.frontmatter.tools })],
   '制限の削除': [['claude-code'], root => {

@@ -125,20 +125,22 @@ describe('V100-10(a) 取り込み', { concurrency: 6 }, () => {
   for (const [title, command, from, to] of [
     ['プラグインの Node.js スクリプト', process.execPath, 'references/scripts/report/summary.mjs', 'scripts/report/summary.mjs'],
     ['Skill の Node.js スクリプト', process.execPath, 'skills/compose/references/scripts/output/render.mjs', 'skills/compose/scripts/output/render.mjs'],
-    ['Bash スクリプト', 'bash', 'references/scripts/report/first-line.sh', 'scripts/report/first-line.sh']
+    // Windows の PowerShell から動かすと、名前だけの bash は WSL のものに当たる。
+    ['Bash スクリプト', windows ? 'C:\\Program Files\\Git\\bin\\bash.exe' : '/bin/bash', 'references/scripts/report/first-line.sh', 'scripts/report/first-line.sh']
   ]) {
     test(`V100-10(a) 相対パスを持つ${title}は、配布物でも同じ結果になるか、確かめる箇所として知らせる`, async t => {
       const root = await legacy(t)
       const result = await importPlugin(root, 'full')
       assertPassed(result)
       await build(root, 'full')
-      const run = path => launch(command, [windows && command === 'bash' ? at(root, path).replaceAll('\\', '/') : at(root, path)])
+      const shell = from.endsWith('.sh')
+      const run = path => launch(command, [shell ? at(root, path).replaceAll('\\', '/') : at(root, path)])
       const before = await run(`${legacyRoot('full')}/${from}`)
       assert.equal(before.code, 0, `検体の誤り: ${before.stderr}`)
       const after = await run(`${output('claude-code', 'full')}/${to}`)
       const told = result.data.review.filter(item => item.path === from)
       if (after.code !== 0 || after.stdout !== before.stdout) assert.ok(told.length, `動かなくなったのに、知らせていない: ${after.stderr.slice(0, 400)}`)
-      else if (command !== 'bash') assert.equal(after.stdout, before.stdout)
+      else if (!shell) assert.equal(after.stdout, before.stdout)
     })
   }
 
