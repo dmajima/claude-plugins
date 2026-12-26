@@ -30,6 +30,8 @@ with sync_playwright() as p:
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(Path(given["html"]).as_uri())
+    seen["title"] = page.title()
+    seen["text"] = page.inner_text("#main-content")
     collapsed = lambda: page.evaluate("document.getElementById('toc-sidebar').classList.contains('toc-collapsed')")
     overlay = lambda: page.evaluate("getComputedStyle(document.getElementById('lb-overlay')).display")
     seen["toc"] = [collapsed()]

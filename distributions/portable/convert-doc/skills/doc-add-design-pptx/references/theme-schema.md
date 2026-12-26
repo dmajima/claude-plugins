@@ -128,7 +128,7 @@ convert-pptx のテーマ JSON（`convert_pptx.py --theme <path>` で適用）�
   （部位内の deep merge はしない）。`cover` だけ・`content_header` だけの片側上書きは可
 - `composition` を書く場合、`cover` / `content_header` の **少なくとも一方が必須**（空オブジェクトはエラー）
 - **フォント名・フォントサイズは composition に持たない**（composition = 幾何、既存セクション = 表現）。
-  従来どおり `fonts` / `font_sizes_pt` を参照する:
+  `fonts` / `font_sizes_pt` を参照する:
   cover title → `title_slide_title`、cover subtitle → `title_slide_subtitle`、
   content_header title → `title_band`（フォントは title 系 = heading、subtitle = body）
 - 未知キーは他セクション同様エラー（タイポ検出）
@@ -170,8 +170,8 @@ convert-pptx のテーマ JSON（`convert_pptx.py --theme <path>` で適用）�
 
 - `cover` を上書きする場合 `title` / `subtitle` は必須、`content_header` を上書きする場合
   `title` / `content_top` は必須（`shapes` は任意）
-- スライドタイトルが無い物理スライド（H2 なしの継続ページ等）は従来どおり見出し部を描画せず、
-  コンテンツ開始 Y も従来ロジック（0.3in）を維持する
+- スライドタイトルが無い物理スライド（H2 なしの継続ページ等）は見出し部を描画せず、
+  コンテンツ開始 Y は 0.3in になる
 - `content_top` が過大な場合は既存の `Warning: N block(s) did not fit ...` 警告が安全網として機能する
 
 ### 設計ガイド

@@ -32,7 +32,7 @@ HTML・PDF・PowerPoint は、既定では共通のデザイントーン（ネ�
 
 ## できること
 
-コードブロックの色分け、画像の埋め込み、表の読みやすさを保った配置は、どの出力でも行います。
+HTML・PDF・PowerPoint では、コードブロックの色分け、画像の埋め込み、表の読みやすさを保った配置を行います。
 
 ### HTML（`doc-convert-html`）
 
@@ -131,7 +131,8 @@ PDF では、端末に入っている Chrome や Edge の実行ファイルを `
 |---|---|
 | HTML・PDF の標準デザイン | `assets/css/template.css` |
 | PowerPoint の標準デザイン | `scripts/convert-pptx/convert_pptx.py` の `Theme` の既定値。構図は `build_default_composition()` で、直したら `check_default_composition.py` で資料との一致を確かめる |
-| 1 つのスキルだけの CSS・HTML テンプレート | `skills/<スキル名>/assets/` に、同じ名前のファイルを置く（スキル側が優先される） |
+| HTML・PDF の標準デザインを、共通のファイルを変えずに差し替える | `skills/doc-convert-html/assets/css/template.css` か `html/template.html` を置く（こちらが優先される。PDF も HTML の変換を通るので、両方に効く）。片方だけ変えるときは、変換のときに `--css-template` で指定する |
+| 1 つのスキルの選択肢にだけ出すデザイン | `skills/<スキル名>/assets/css/`（PowerPoint は `pptx-themes/`）に、新しい名前で置く |
 | HTML の JS の機能 | `skills/doc-convert-html/assets/js/`。作り方は [JS 機能の作成ガイド](skills/doc-convert-html/references/js-authoring.md) |
 | デザインの置き場と探索順序 | [デザインの配置規約](references/design-locations.md) |
 | PowerPoint からの取り込み | `scripts/convert-from-pptx/convert_from_pptx.py` の先頭の定数（`MONOSPACE_FONTS`・`ALLOWED_IMAGE_EXTS` など） |
@@ -219,7 +220,7 @@ PDF では、端末に入っている Chrome や Edge の実行ファイルを `
 | 項目 | 内容 |
 |------|------|
 | 状態 | Accepted |
-| 決定 | HTML に埋め込む CSS と JS は、`convert.py` の `minify_css`・`minify_js` で縮める。CSS はコメントと余分な空白、JS は字下げ・行末の空白・空行だけを取り除く。文字列・`url()`・`calc()`・エスケープ・ライセンスのコメントは変えない。最後まで読み取れない CSS と、テンプレート文字列か行の継続を含む JS は、そのまま埋め込む |
+| 決定 | HTML に埋め込む CSS と JS は、`convert.py` の `minify_css`・`minify_js` で縮める。CSS はコメントと余分な空白、JS は字下げ・行末の空白・空行だけを取り除く。文字列・`url()`・`calc()`・エスケープ・ライセンスのコメントは変えない。最後まで読み取れない CSS と、テンプレート文字列か行の継続を含む JS は、縮めない。どの場合も、要素が途中で閉じないように、中の `</script` と `</style` だけは `<\/` に書き換える（文字列としての値は同じ） |
 | 文脈 | 縮小のライブラリには、Windows 用のビルド済みの配布物が無く、版と SHA-256 を固定した導入ができないものがある |
 | 代替案 | ライブラリを使う（ビルドの道具が無い端末で導入に失敗する）/ JS の構文まで解析して縮める（正規表現や文字列を取り違えると、壊れた出力に気付きにくい）/ 縮めない（標準デザインの CSS の字下げとコメントが、全ての出力に入る） |
 | トレードオフ | 縮む量は小さい。どの環境でも同じ出力になることと、内容を壊さないことを優先する |

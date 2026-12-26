@@ -6,9 +6,14 @@
 import sys
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
+import html
 import io
 import json
+import re
+import subprocess
 import tempfile
+import time
+import tracemalloc
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -16,6 +21,7 @@ from unittest.mock import MagicMock, patch
 
 from PIL import Image
 from pptx import Presentation
+from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.util import Pt
 
 SCRIPTS = Path(sys.argv[1])
@@ -287,13 +293,32 @@ class Extraction(Folder):
 
     def test_pipe_and_path(self):
         """取り込み　検証は、縦線のエスケープと画像のパスを、捏造と取り違えない"""
-        table = self.slide.shapes.add_table(1, 1, 0, 0, 1000000, 1000000).table
-        table.cell(0, 0).text = "A|B"
+        table = self.slide.shapes.add_table(3, 1, 0, 0, 1000000, 1000000).table
+        for row, text in enumerate(["A|B", "a|b[1]", "&lt;b&gt; [例]"]):
+            table.cell(row, 0).text = text
         self.deck.save(self.src)
-        self.dst.write_text("| A\\|B |\n| --- |\n\n![図](out_images/slide1_img1.png)", encoding="utf-8")
+        self.dst.write_text("| A\\|B |\n| --- |\n| a\\|b[1] |\n| &lt;b&gt; [例] |\n\n![図](out_images/slide1_img1.png)", encoding="utf-8")
         report = verify_md.verify(self.src, self.dst)
         self.assertEqual(report["summary"]["table_cell_coverage"], 1.0)
         self.assertEqual(report["suspicious_md_phrases"], [])
+
+    def test_figure_labels(self):
+        """取り込み　検証は、図のラベルの引用符や山括弧を、漏れと取り違えない。書き換われば、漏れとして数える"""
+        self.slide.shapes.add_textbox(0, 0, 3000000, 400000).text_frame.text = "手続きの流れ"
+        boxes = []
+        for i, label in enumerate(['受付 <A> & B', '完了 "OK" [済]']):
+            box = self.slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 1000000, 1000000 + i * 2000000, 2000000, 800000)
+            box.text_frame.text = label
+            boxes.append(box)
+        line = self.slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, 0, 0, 0, 0)
+        line.begin_connect(boxes[0], 2)
+        line.end_connect(boxes[1], 0)
+        md = self.convert("--no-first-slide-as-title")
+        self.assertIn("```mermaid", md)
+        self.assertIn("&quot;OK&quot;", md)
+        self.assertEqual(verify_md.verify(self.src, self.dst)["missing_texts"], [])
+        self.dst.write_text(md.replace("&quot;OK&quot;", "&quot;NG&quot;"), encoding="utf-8")
+        self.assertEqual([row["text"] for row in verify_md.verify(self.src, self.dst)["missing_texts"]], ['完了 "OK" [済]'])
 
     def test_control_characters(self):
         """取り込み　向きを変える見えない文字を取り除き、図のラベルの改行を <br/> にする"""
@@ -416,6 +441,147 @@ class Rendering(Folder):
         with patch.object(convert, "fetch_mermaid_svg", return_value='\ufeff<svg viewBox="0 0 1 1"></svg>'):
             _, figures = convert.process_mermaid_blocks("```mermaid\ngraph TD\n```\n")
         self.assertIn('<div class="mermaid-figure">', "".join(figures.values()))
+
+
+# コメントのある資料と、PowerPoint の要素（種類・文字）。HTML に出る文字も、これと同じになる。
+COMMENTS = [
+    ("行1\n<!-- 社内 -->\n行2", [("paragraph", "行1"), ("paragraph", "行2")]),
+    ("行1 <!-- 社内\n社内 --> 続き", [("paragraph", "行1 続き")]),
+    ("前<!--社内-->後", [("paragraph", "前後")]),
+    ("<!-- 社内\n\n# 社内\n\n```\n社内\n```\n-->\n\n行", [("paragraph", "行")]),
+    ("## 節 <!-- 社内 -->", [("heading", "節")]),
+    ("## <!-- 社内 -->\n\n行", [("heading", ""), ("paragraph", "行")]),
+    # 一覧と表は、間のコメントの行で分かれない。分かれると、番号が 1 に戻る。
+    ("1. あ\n<!-- 社内 -->\n    <!-- 社内 -->\n2. い <!-- 社内 -->\n3. <!-- 社内 -->", [("ol", "あ"), ("ol", "い")]),
+    ("- あ\n\n    <!--\n    社内\n\n    社内\n    -->\n\n行", [("ul", "あ"), ("paragraph", "行")]),
+    ("| あ | い |\n|---|---|\n| う <!-- 社内 | 社内 --> | え |\n<!-- 社内 -->\n| お | か |", [("table", "あ い う え お か")]),
+    ("<!--\n```mermaid\ngraph TD\n```\n-->\n\n行", [("paragraph", "行")]),
+    # コードの中のものと、閉じていないものは、文字として残す。
+    ("```html\n<p>\n\n<!-- 残す -->\n```\n\n<!-- 社内 -->", [("code", "<p>\n\n<!-- 残す -->")]),
+    ("~~~\nあ\n\n<!-- 残す -->\n~~~\n<!-- 社内 -->", [("paragraph", "~~~ あ"), ("paragraph", "<!-- 残す --> ~~~")]),
+    ("`<!-- 残す -->` と <!-- 社内 -->", [("paragraph", "`<!-- 残す -->` と")]),
+    ("行\n\n    <!-- 残す -->", [("paragraph", "行"), ("paragraph", "<!-- 残す -->")]),
+    ("- あ\n\n        <!-- 残す -->", [("ul", "あ"), ("paragraph", "<!-- 残す -->")]),
+    ("行 <!-- 残す\n\n次の段落\n\n<!-- 社内 -->", [("paragraph", "行 <!-- 残す"), ("paragraph", "次の段落")]),
+    ("<!-- 残す", [("paragraph", "<!-- 残す")]),
+    # 閉じていないフェンスの後ろも、コメントは出さない。
+    ("```\n<!-- 社内 -->\n行", [("code", "\n行")]),
+]
+
+
+def visible(text):
+    """HTML に変換したときに見える文字。"""
+    body = convert.convert_markdown_to_html(convert.replace_comments(text, "<!-- -->"))[0]
+    return html.unescape(re.sub(r"<[^>]*>", "", convert.strip_html_comments(body)))
+
+
+class Comments(unittest.TestCase):
+    def test_both_outputs(self):
+        """コメント　コードの外のものだけが、PowerPoint にも HTML にも出ない。前後の要素のつながりは変わらない"""
+        words = lambda text: re.findall(r"\w+", text)
+        for source, expected in COMMENTS:
+            with self.subTest(source):
+                found = []
+                for block in slides.parse_markdown(source):
+                    if block.kind == "table":
+                        found.append(("table", " ".join(cell for row in block.rows for cell in row)))
+                    elif block.rows:
+                        found += [(block.kind, text) for _, text in block.rows]
+                    else:
+                        found.append((block.kind, block.text))
+                self.assertEqual(found, expected)
+                if "| お |" not in source:  # HTML では、コメントの行の後ろが表から外れる。
+                    self.assertEqual(words(visible(source)), words(" ".join(text for _, text in expected)))
+        self.assertEqual([len(b.rows) for b in slides.parse_markdown(COMMENTS[6][0])], [2])
+        # 題名がコメントだけなら表紙を作らず、続く段落を本文に残す。
+        title, subtitle, sections = slides.split_into_slides(slides.parse_markdown("# <!-- 社内 -->\n\n概要\n\n## 節\n\n本文"))
+        self.assertEqual((title, subtitle), (None, None))
+        self.assertEqual([(s.title, [b.text for b in s.blocks if b.text]) for s in sections], [(None, ["概要"]), ("節", ["本文"])])
+
+    def test_time(self):
+        """コメント　調べる時間は、資料の大きさに比例する"""
+        part = "本文 <!-- 社内 --> と ` 記号\n\n- 項目\n\n    <!-- 社内 -->\n\n    <!-- 開いたまま\n\n"
+        begin = time.perf_counter()
+        slides.drop_comments(part * 10_000)
+        self.assertLess(time.perf_counter() - begin, 10)
+
+    def test_table_cells(self):
+        """表　セルの分け方と文字が、PowerPoint と HTML で同じ。逃がした縦棒と、コードの中の縦棒では分けない"""
+        rows = ["| a\\|b | x |", "| `a|b` | x |", "| ``a`|b`` | x |", "| `a\\|b` | x |", "| a | b\\| |", "| a | b\\|", "a\\|b | x", "| a \\` b | c \\` d |", "|  | x |", "| \\| | \\|\\| |"]
+        page = convert.convert_markdown_to_html("| 見出し 1 | 見出し 2 |\n|---|---|\n" + "\n".join(rows))[0]
+        cells = [html.unescape(re.sub(r"<[^>]*>", "", cell)).strip() for cell in re.findall(r"<td>(.*?)</td>", page)]
+        plain = lambda cell: slides.strip_inline_markdown(cell).replace("`", "").replace("\\ ", " ")
+        for i, row in enumerate(rows):
+            with self.subTest(row):
+                found = slides._split_table_row(row)
+                self.assertEqual(len(found), 2)
+                self.assertEqual([plain(cell) for cell in found], [cell.replace("`", "") for cell in cells[i * 2:i * 2 + 2]])
+        self.assertEqual(slides._split_table_row("| a\\\\|b |"), ["a\\\\", "b"])
+        self.assertEqual(slides._split_table_row("|"), [""])
+
+
+class Html(Folder):
+    def test_embedded_font(self):
+        """CSS　数 MB のフォントを埋め込んでも、縮小に使うメモリは入力の数倍に収まり、値は変わらない"""
+        data = "Ab9+/" * 800_000
+        for before, value, after in [
+            ("@font-face{src:", f'url("data:font/woff2;base64,{data}")', "}"),
+            ("@font-face{src:", f"url(data:font/woff2;base64,{data})", "}"),
+            ("a::after{content:", f"'{data}'", "}"),
+            (".", data.replace("+", "-").replace("/", "_"), "{color:red}"),
+        ]:
+            source = f"{before}{value}{after}"
+            tracemalloc.start()
+            try:
+                small = convert.minify_css(f"/* 説明 */\n{source}\n")
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+            self.assertTrue(small == source, f"{before}{value[:30]} の値が変わった")
+            self.assertLess(peak, 8 * len(source), before)
+
+    def test_recheck_before_writing(self):
+        """HTML　変換の途中で作業フォルダのファイルが追跡されたら、書かずに 2 で止まる"""
+        task = self.root / ".agent/.local/work/20261213_01_確認"
+        task.mkdir(parents=True)
+        source, output = task / "資料.md", task / "資料.html"
+        source.write_text("# 題\n", encoding="utf-8")
+        git = ["git", "-C", str(self.root)]
+        subprocess.run([*git, "init", "-q"], check=True)
+
+        def track(*parts):
+            subprocess.run([*git, "add", "-f", "--", str(source)], check=True, stderr=subprocess.DEVNULL)
+            return "書かれないはずの内容"
+
+        errors = io.StringIO()
+        with patch.object(convert, "build_html", side_effect=track), patch.object(sys, "argv", ["convert.py", str(source), str(output)]):
+            with redirect_stdout(io.StringIO()), redirect_stderr(errors), self.assertRaises(SystemExit) as stopped:
+                convert.main()
+        self.assertEqual(stopped.exception.code, 2)
+        self.assertIn("Tracked files", errors.getvalue())
+        self.assertFalse(output.exists())
+
+    def test_js_names(self):
+        """HTML　JS の機能は、置き場の直下のファイル名だけを受け付ける"""
+        for name in ("a.js", "sub/b.js"):
+            path = self.root / "js" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"load('{name}')", encoding="utf-8")
+        (self.root / "c.js").write_text("load('c.js')", encoding="utf-8")
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            joined = convert.combine_js_assets(self.root / "js", ["sub/b.js", "sub\\b.js", "../c.js", "..", "無い.js", "a.js"])
+        self.assertEqual(joined, "/* --- a.js --- */\nload('a.js')")
+        self.assertEqual(errors.getvalue().count("Warning:"), 5)
+
+    def test_image_outside(self):
+        """HTML　絶対パスとネットワークの画像は、ファイルに触れずに、書かれたまま残す"""
+        inside = self.root / "印.png"
+        inside.write_bytes(png().getvalue())
+        self.assertTrue(convert.embed_image("印.png", self.root).startswith("data:image/png;base64,"))
+        with patch.object(convert.Path, "exists", side_effect=AssertionError("ファイルに触れた")):
+            for src in [str(inside), inside.as_posix(), "//server.invalid/share/a.png", "\\\\server.invalid\\share\\a.png", "/etc/a.png", "C:a.png"]:
+                self.assertEqual(convert.embed_image(src, self.root), src)
 
 
 class Report(unittest.TestResult):

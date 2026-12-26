@@ -16,6 +16,7 @@ PPTX とそこから生成された Markdown を機械的に突き合わせて�
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -352,8 +353,11 @@ def _extract_md_features(md_path: Path) -> dict:
     # 画像参照のパスを本文と誤認しない。セル内のエスケープ済みパイプは値として戻す。
     body_for_compare = _MD_LINK_RE.sub(r" \1 ", IMAGE_RE.sub(" ", UNSAVED_IMAGE_RE.sub(" ", body)))
     body_for_compare = _MD_BR_RE.sub(" ", body_for_compare)
+    # 記号を除いた本文に、書かれたとおりの本文と、図のラベルの実体参照（&quot; など）を戻した本文を、NUL で区切って足す。
+    # 記号を除くのは Markdown の側だけなので、原本の文字としての記号（C#・[注]・items[0]）は、足した側でしか見つからない。
+    as_written = _normalize(body_for_compare.replace(r"\|", "|"))
     body_for_compare = "|".join(_MD_SYNTAX_RE.sub(" ", part) for part in body_for_compare.split(r"\|"))
-    normalized_body = _normalize(body_for_compare)
+    normalized_body = "\x00".join([_normalize(body_for_compare), as_written, html.unescape(as_written)])
 
     images = [{"alt": image_alt(m.group(1)), "path": m.group(2)} for m in IMAGE_RE.finditer(body)]
 
@@ -509,14 +513,11 @@ def verify(pptx_path: Path, md_path: Path, coverage_threshold: float = 0.85,
     )
     mermaid_edge_total = md["mermaid_edges_count"]
 
+    # MD の phrase は記号を除いてあるので、原本の文字も、記号を除いた形を並べて持つ.
     pptx_all_text_norm_parts = []
     for s in inv["slides"]:
-        for t in s["texts"]:
-            pptx_all_text_norm_parts.append(_normalize(t["text"]))
-        for tbl in s["tables"]:
-            for row in tbl["rows"]:
-                for cell in row:
-                    pptx_all_text_norm_parts.append(_normalize(cell))
+        for text in [t["text"] for t in s["texts"]] + [cell for tbl in s["tables"] for row in tbl["rows"] for cell in row]:
+            pptx_all_text_norm_parts += [_normalize(text), _strip_md_syntax(text)]
     # HR-1: 隣接テキスト間に NUL を挟むことで境界消失による誤マッチを防ぐ.
     # 例: ["終了", "開始"] を " ".join すると "終了 開始" となり "了開" が誤ヒットしうるが、
     # NUL 挟みなら "\x00終了\x00開始\x00" となり連続マッチが起きない（cmp_phrase は通常 NUL を含まない）.

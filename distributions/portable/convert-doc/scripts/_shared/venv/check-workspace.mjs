@@ -1,7 +1,7 @@
 // 作業用の Python 環境を作る・消す前に、置き場が正しい作業フォルダであることを確かめる。
 // 対象のプロジェクトを、プラグインの導入先から推測しない。
 // 同じ内容を sources/_shared/venv/ と extension-toolkit の scripts/setup/ に置く。直すときは両方を直す。
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +18,17 @@ const [home, plugin] = (() => {
 })()
 // Windows は、起こす側の作業ディレクトリの実行ファイルを PATH より先に探す。開いたリポジトリを作業ディレクトリにしない。
 process.env.NoDefaultCurrentDirectoryInExePath = '1'
+
+// 呼び出し元が環境変数で渡した Git の設定のうち、信頼するリポジトリの指定（safe.directory）だけを引き継ぐ。隔離したアカウントで
+// 命令を動かすホスト（Codex の Windows など）は、所有者の違うリポジトリを、この形で使えるようにする。ほかの設定は、命令を動かしたり、
+// 除外の答えを変えたりできるので、引き継がない。
+function trustedRepositories(given) {
+  const count = /^\d{1,3}$/.test(given.GIT_CONFIG_COUNT ?? '') ? Number(given.GIT_CONFIG_COUNT) : 0
+  const values = Array.from({ length: count }, (_, i) => [given[`GIT_CONFIG_KEY_${i}`], given[`GIT_CONFIG_VALUE_${i}`]])
+    .filter(([key, value]) => key?.toLowerCase() === 'safe.directory' && value !== undefined)
+  return values.length ? Object.fromEntries([['GIT_CONFIG_COUNT', String(values.length)],
+    ...values.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])]) : {}
+}
 
 // 作業 ID は yyyyMMdd_nn_作業内容。暦に無い日付と、00 の番号は受けない。
 function taskId(name) {
@@ -79,15 +90,23 @@ function verify(input, outside = false) {
   if (existsSync(venv) && !regular(join(venv, 'pyvenv.cfg'))) stop('.venv が Python の環境でない')
 
   // 足りないものを、案件の設定が決める取得先へ取りに行かせない。
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))), GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }
-  const git = (...args) => execFileSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.fsmonitor=false', ...args], { cwd: scripts, env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 30000 }).trim()
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))), ...trustedRepositories(process.env), LC_ALL: 'C', GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }
+  const git = (...args) => {
+    const { error, status, stdout, stderr } = spawnSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.fsmonitor=false', ...args], { cwd: scripts, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 30000 })
+    if (error) throw error
+    // 索引や木を読み切れないと、git は誤りを書き、足りない一覧を返したまま 0 で終わることがある。答えとして扱わない。
+    const complaint = /^(?:error|fatal|BUG): .*/m.exec(stderr)?.[0]
+    if (status || complaint) throw Object.assign(Error(`git ${args[0]} が失敗した: ${complaint ?? stderr.trim()}`), { status: complaint ? null : status })
+    return stdout.trim()
+  }
   for (let dir = root; ; dir = dirname(dir)) {
     if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) {
       if (dir !== root || realpathSync.native(git('rev-parse', '--show-toplevel')) !== root) stop('Git のルートの直下でない')
       // 大小文字の違う名前と、Windows の短い名前（AGENT~1 など）は、同じディレクトリに取り出される。
       const tracked = git('ls-files', '-z', '--', ':(icase).agent', ':(icase)ag*~*').split('\0')
       if (tracked.some(name => /^\.agent$|^(?:\.agent|ag[^/]*~\d+)\/(?:\.local|lo[^/]*~\d+)(?:\/|$)/i.test(name))) stop('.agent/.local/ に、Git が追跡しているファイルがある')
-      try { git('check-ignore', '-q', '--no-index', '--', '.agent/.local/') } catch (error) {
+      // 作業領域の一部だけ除外を取り消した案件があるので、これから書く作業フォルダを尋ねる。
+      try { git('check-ignore', '-q', '--no-index', '--', `.agent/.local/work/${basename(task)}/`) } catch (error) {
         if (error.status !== 1) stop('Git の除外の設定を確かめられない') // 1 は「除外されていない」、ほかは失敗
         return { ignored: false }
       }

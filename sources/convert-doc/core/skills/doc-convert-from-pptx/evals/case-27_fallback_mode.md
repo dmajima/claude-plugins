@@ -35,7 +35,7 @@
 
 `SKILL.md` の「実行フロー（フォールバック・Python 単独）」セクション:
 ```
-LLM 呼び出しが行えない自動処理コンテキストでは、従来通り Python 単独で Markdown を直接生成する
+LLM 呼び出しが行えない自動処理コンテキストでは、Python 単独で Markdown を直接生成する
 ```
 
 `convert_from_pptx.py:main` の通常パス（`--structured-json` / `--json-only` 未指定時）。

@@ -4,7 +4,8 @@
 // PDF と、ブラウザで開いて確かめる試験は、さらに V100_PLUGIN_CHROMIUM に、Chromium 系のブラウザの実行ファイルの絶対パスがあるときだけ動く。
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { basename, join, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { Script } from 'node:vm'
@@ -73,6 +74,8 @@ describe('convert-doc 手順書と配布物', () => {
       assert.ok(texts['references/host.md'].includes(own[target]), target)
       const commands = Object.keys(texts).filter(path => path.startsWith('commands/'))
       assert.equal(commands.length, target === 'claude-code' ? 7 : 0, target)
+      // コマンドの無い配布先では、convert-html-full の代わりに、この言い方で選択の質問を出さない。
+      if (!commands.length) assert.ok(texts['references/host.md'].includes('「標準 CSS・全 JS・選択質問なし」（`convert-html-full` に当たる）'), target)
       for (const path of commands) {
         const [, skill] = /Skill\(skill: "convert-doc:([\w-]+)"/.exec(texts[path])
         assert.ok(texts[`skills/${skill}/SKILL.md`], `${path} の ${skill}`)
@@ -80,6 +83,33 @@ describe('convert-doc 手順書と配布物', () => {
       }
       for (const [path, text] of Object.entries(texts)) if (!['references/host.md', 'README.md', ...commands].includes(path)) assert.doesNotMatch(text, /[/$]convert-doc:/, `${target} の ${path}`)
     }
+  })
+
+  test('6 つのスキルの本文は、どれも Git の外での進め方に導く', () => {
+    for (const target of allTargets) {
+      const texts = Object.fromEntries(documents(target))
+      assert.match(texts['references/workspace.md'], /^## Git の外で使う$/m)
+      const skills = Object.keys(texts).filter(path => /^skills\/[\w-]+\/SKILL\.md$/.test(path))
+      assert.equal(skills.length, 6)
+      for (const path of skills) assert.match(texts[path], /Git の管理下(?:でなければ|にないフォルダでは)、[^。]*「Git の外で使う」に従う。/, `${target} の ${path}`)
+    }
+  })
+
+  test('ほかのスキルから呼ばれたときは、どの変換も、選択を尋ねない', () => {
+    for (const target of allTargets) {
+      const texts = Object.fromEntries(documents(target))
+      const mode = skill => /^## 実行モード判定$([\s\S]*?)^## /m.exec(texts[`skills/${skill}/SKILL.md`])[1]
+      assert.match(mode('doc-convert-html'), /非対話では CSS と JS の選択を尋ねない。[\s\S]*^- ほかのスキルから呼ばれたとき。[\s\S]*^- 「標準 CSS・全 JS・選択質問なし」の指定があるとき$/m, target)
+      for (const skill of ['doc-convert-pdf', 'doc-convert-pptx']) assert.match(mode(skill), /^\| 別スキルからの呼び出し \| 非対話 \| /m, target)
+      assert.match(texts['skills/doc-convert-html/references/css-js-selection.md'], /非対話（各スキルの `SKILL.md` の「実行モード判定」）では、何も尋ねない。/)
+    }
+  })
+
+  test('PowerShell の例は、bash.exe を絶対パスで起こす。名前だけだと、WSL のものが先に見つかる', () => {
+    const blocks = documents('portable').flatMap(([, text]) => [...text.matchAll(/```powershell\n([\s\S]*?)```/g)].map(([, block]) => block))
+    const lines = blocks.join('\n').split('\n').filter(line => line.includes('.sh'))
+    assert.ok(lines.length)
+    for (const line of lines) assert.match(line, /^& "<Git for Windows の bin\\bash\.exe の絶対パス>" /)
   })
 
   test('追加デザインの置き場は、どの配布先でも、案件ごとの同じ場所。旧い置き場を探さない', () => {
@@ -112,20 +142,21 @@ describe('convert-doc 作業用の環境', { concurrency: 4 }, () => {
     return venv
   }
 
+  // 命令を手順書から取り出し、変数に値を入れて、そのまま動かす。
+  function shell(folder, document, word) {
+    const found = [...readText(plugin, document).matchAll(/```bash\n([\s\S]*?)```/g)].map(([, text]) => text).filter(text => text.includes(word))
+    assert.equal(found.length, 1, `${document} の ${word}`)
+    return launch(bash, ['--noprofile', '--norc', '-c', `set -eu\nPLUGIN='${slashed(plugin)}'\nSESSION_DIR='${slashed(folder)}'\n${found[0]}`], { cwd: home, env: isolated })
+  }
+
   test('手順書のとおりに呼ぶと、自分の環境は残して使い、--apply のときだけ消す', async t => {
     const { folder } = project(t)
     const workspace = join(folder, 'workspace')
     const venv = environment(workspace, name)
-    // 命令を手順書から取り出し、変数に値を入れて、そのまま動かす。
-    const shell = (document, word) => {
-      const found = [...readText(plugin, document).matchAll(/```bash\n([\s\S]*?)```/g)].map(([, text]) => text).filter(text => text.includes(word))
-      assert.equal(found.length, 1, `${document} の ${word}`)
-      return launch(bash, ['--noprofile', '--norc', '-c', `set -eu\nPLUGIN='${slashed(plugin)}'\nSESSION_DIR='${slashed(folder)}'\n${found[0]}`], { cwd: home, env: isolated })
-    }
     for (const skill of ['doc-convert-html', 'doc-convert-pdf', 'doc-convert-pptx', 'doc-convert-from-pptx', 'doc-add-design-html', 'doc-add-design-pptx']) {
-      await ends(0, shell(`skills/${skill}/references/setup.md`, 'setup_venv.sh'), /既にある環境を残した/)
+      await ends(0, shell(folder, `skills/${skill}/references/setup.md`, 'setup_venv.sh'), /既にある環境を残した/)
+      await ends(0, shell(folder, `skills/${skill}/references/setup.md`, 'teardown_venv.sh'), /プレビュー/)
     }
-    await ends(0, shell('skills/doc-convert-pdf/references/setup.md', 'teardown_venv.sh'), /プレビュー/)
     assert.ok(existsSync(venv))
     await ends(0, run('teardown', ['-WorkDir', workspace, '--apply']), /消した:/)
     assert.ok(!existsSync(venv))
@@ -153,7 +184,7 @@ describe('convert-doc 作業用の環境', { concurrency: 4 }, () => {
     mkdirSync(folder)
     environment(join(folder, 'workspace'), name)
     await ends(1, run('setup', ['-WorkDir', join(folder, 'workspace')]))
-    await ends(0, run('setup', ['-WorkDir', join(folder, 'workspace'), '-MinPythonVersion', '3.11', '--outside-git']), /既にある環境を残した/)
+    await ends(0, shell(folder, 'references/workspace.md', '--outside-git'), /既にある環境を残した/)
     const { root } = project(t)
     await ends(1, run('setup', ['-WorkDir', join(root, 'workspace'), '--outside-git']), /Git の管理下/)
   })
@@ -197,8 +228,8 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
 
   testPython('除外の設定に入っていないだけなら、1 回だけ知らせて続ける。.gitignore は変えない', async t => {
     const { root, folder, input } = place(t)
-    // 子だけの除外と、打ち消しは、ディレクトリの除外に当たらない。
-    const patterns = ['', '/.agent/.local/work/probe\n', '/.agent/.local/*\n', '/.agent/.local/\n!/.agent/.local/\n*.html\n']
+    // ほかの場所だけの除外と、書く場所の打ち消しは、除外に当たらない。
+    const patterns = ['', '/.agent/.local/plugins/\n', '/.agent/.local/*\n!/.agent/.local/work/\n*.html\n']
     for (const [index, pattern] of patterns.entries()) {
       write(root, '.gitignore', pattern)
       const output = join(folder, `${index}.html`)
@@ -213,6 +244,24 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
     assert.equal(stderr, '')
   })
 
+  testPython('除外の答えは、どの書き方でも、作業 ID と環境の共有スクリプトと同じ。違うと、同じことを 2 度尋ねる', async t => {
+    const { root, folder, input } = place(t)
+    commit(root)
+    const own = async () => JSON.parse((await launch(process.execPath, [join(plugin, 'scripts/_shared/work/work.mjs'), 'resume', '--root', root, '--task', basename(folder)], { cwd: root, env: isolated })).stdout).ignored
+    // 除外されているかは、作業領域の全体でなく、これから書くフォルダで決まる。
+    const wanted = {
+      '/.agent/.local/plugins/': false, '/.agent/.local/\n!/.agent/.local/': false, '/.agent/.local/*\n!/.agent/.local/work/': false, '/.agent/.local/work/*/workspace/': false,
+      '/.agent/.local/work/*/*': true, '.agent/.local/**': true
+    }
+    for (const [i, [pattern, ignored]] of Object.entries(wanted).entries()) {
+      write(root, '.gitignore', `${pattern}\n`)
+      const venv = await launch(process.execPath, [join(plugin, 'scripts/_shared/venv/check-workspace.mjs'), join(folder, 'workspace')], { cwd: home, env: isolated })
+      const { stderr } = await ends(0, convert(input, join(folder, `${i}.html`)))
+      assert.deepEqual([stderr, venv.stdout].map(text => !text.includes('ignored: false')), [ignored, ignored], JSON.stringify(pattern) + stderr + explain(venv))
+      assert.equal(await own(), ignored, JSON.stringify(pattern))
+    }
+  })
+
   testPython('利用者の設定で除外していれば、共有の部品と同じく、除外されているとみなす', async t => {
     const { root, folder, input } = place(t)
     write(root, '.gitignore', '')
@@ -223,6 +272,32 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
     assert.equal((await ends(0, convert(input, join(folder, '資料.html'), { env }))).stderr, '')
     const shared = await launch(process.execPath, [join(plugin, 'scripts/_shared/venv/check-workspace.mjs'), join(folder, 'workspace')], { cwd: home, env: { ...isolated, ...env } })
     assert.deepEqual([shared.code, shared.stdout], [0, ''], explain(shared))
+  })
+
+  // 隔離したアカウントで命令を動かすホスト（Codex の Windows など）は、safe.directory を GIT_CONFIG_COUNT の組で渡す。
+  // 所有者の違いは、git の試験用の変数で起こす。
+  testPython('所有者の違うリポジトリでも、環境変数で信頼を渡されていれば変換できる。ほかの設定は引き継がない', async t => {
+    const { root, folder, input } = place(t)
+    write(root, '.gitignore', '')
+    const other = join(temporary(t), 'plugin')
+    cpSync(plugin, other, { recursive: true })
+    const [before, after] = ['GIT_TERMINAL_PROMPT="0")', 'GIT_TERMINAL_PROMPT="0", GIT_TEST_ASSUME_DIFFERENT_OWNER="1")']
+    const source = readText(other, `scripts/${script}`)
+    assert.equal(source.split(before).length, 2, '試験の準備が、今のスクリプトに合っていない')
+    write(other, `scripts/${script}`, source.replace(before, after))
+    const listed = join(temporary(t), '除外の一覧')
+    writeFileSync(listed, '.agent/\n')
+    const pairs = (...entries) => Object.fromEntries([['GIT_CONFIG_COUNT', String(entries.length)], ...entries.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])])
+    const trusted = ['safe.directory', slashed(root)]
+    const ask = (output, env) => convert(input, join(folder, output), { from: other, env })
+    // 信頼の指定が無いか、別の場所のものか、組の形が崩れている。
+    const refused = [{}, pairs(['safe.directory', slashed(home)]), { ...pairs(trusted), GIT_CONFIG_COUNT: 'x' }, { ...pairs(trusted), GIT_CONFIG_COUNT: undefined }, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory' }]
+    for (const env of refused) await ends(2, ask('x.html', env), /Cannot verify \.agent\/\.local\//)
+    assert.ok(!has(folder, 'x.html'))
+    for (const [i, env] of [pairs(trusted), pairs(['core.excludesFile', slashed(listed)], ['Safe.Directory', slashed(root)], ['core.worktree', slashed(home)])].entries()) {
+      // 除外の一覧を足す設定まで引き継ぐと、「除外されている」とみなして、何も知らせない。
+      assert.match((await ends(0, ask(`${i}.html`, env))).stderr, /ignored: false/)
+    }
   })
 
   testPython('追跡済みのファイル・リンク・確かめられないリポジトリでは、書く前に 2 で止まる', async t => {
@@ -247,6 +322,27 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
     write(broken, '.git', 'gitdir: 無い\n')
     write(broken, '.agent/.local/work/x/keep', '')
     await refused(join(broken, '.agent/.local/work/x/a.html'))
+  })
+
+  // 索引でフォルダを 1 つにまとめていて（sparse index）、その木が足りないと、git は誤りを書き、一覧から落としたまま 0 で終わる。
+  testPython('索引を読み切れないときは、追跡済みのファイルが無いとみなさずに止まる', async t => {
+    const root = join(temporary(t), '対象 repo')
+    mkdirSync(root)
+    initialize(root)
+    write(root, 'src/資料.md', '# 検査\n')
+    write(root, '.agent/.local/kept.txt', '第三者が入れたファイル\n')
+    git(root, 'add', '-f', '-A')
+    commit(root)
+    git(root, 'sparse-checkout', 'init', '--cone', '--sparse-index')
+    git(root, 'sparse-checkout', 'set', 'src')
+    assert.ok(git(root, 'ls-files', '--sparse').split('\n').includes('.agent/'), '.agent が 1 つにまとまっていないので、試験になっていない')
+    write(root, '.agent/.local/work/x/keep', '')
+    const run = () => convert(join(root, 'src/資料.md'), join(root, '.agent/.local/work/x/a.html'))
+    await ends(2, run(), /Tracked files/)
+    const lost = git(root, 'rev-parse', 'HEAD:.agent').trim()
+    rmSync(join(root, '.git/objects', lost.slice(0, 2), lost.slice(2)), { force: true })
+    await ends(2, run(), /git ls-files failed/)
+    assert.ok(!has(root, '.agent/.local/work/x/a.html'))
   })
 
   testPython('Git の外と、作業フォルダの外への出力では、Git について知らせない', async t => {
@@ -291,6 +387,61 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
       await ends(0, make(target, join(folder, `${target}.html`)))
       assert.equal(readFileSync(join(folder, `${target}.html`), 'utf8'), html, target)
     }
+  })
+
+  testPython('コメント・矢印・雛形の印を含む資料でも、題名と目次とデザインがそろう。コメントは出力に出ない', async t => {
+    const folder = temporary(t)
+    // [資料, 出力の題名]
+    const cases = [
+      ['# 題名\n\n<!-- 社内のメモ -->\n\n## 節\n\n本文 A\n\n<!--\n複数行の\n\n社内のメモ\n-->\n', '題名'],
+      ['# 題名 <!-- 社内のメモ -->\n\n## 節 <!-- 社内のメモ -->\n\n本文 A <!-- 社内のメモ -->\n', '題名 '],
+      // コメントの中の見出し・目次・図・表の区切り・空行は、資料の一部として読まない。
+      ['<!--\n# 社内のメモ\n\n```mermaid\ngraph TD\n```\n-->\n\n# 題名\n\n<!--\n## 目次\n社内のメモ\n-->\n\n## 節\n\n本文 A\n', '題名'],
+      ['# 題名\n\n## 節\n\n本文 A\n\n- 項目\n\n    <!--\n    社内のメモ\n\n    社内のメモ\n    -->\n\n|a|b|\n|---|---|\n|1 <!-- 社内のメモ | 社内のメモ -->|2|\n', '題名'],
+      ['# 画面 A --> 画面 B\n\n## 節 --> 次\n\n本文 A --> B と `x --> y`\n', '画面 A --> 画面 B'],
+      ['# 題名 <!-- 閉じない\n\n## 節\n\n本文 A\n', '題名 &lt;!-- 閉じない'],
+      ['# {{BODY_HTML}} の説明\n\n## {{JS_BLOCK}} と {{BODY_HTML}}\n\n本文 A と {{CSS}} と {{TITLE}}\n', '{{BODY_HTML}} の説明']
+    ]
+    for (const [i, [source, title]] of cases.entries()) {
+      write(folder, `${i}.md`, source)
+      await ends(0, convert(join(folder, `${i}.md`), join(folder, `${i}.html`)))
+      const html = readText(folder, `${i}.html`)
+      assert.match(html, /^\s*<!DOCTYPE html>/, source)
+      for (const part of [`<title>${title}</title>`, `<span class="doc-title">${title}</span>`, '<style>', '<aside id="toc-sidebar">', '<script>', '本文 A', '</html>']) assert.equal(html.split(part).length, 2, `${source}\n${part}`)
+      assert.doesNotMatch(html, /<!--|社内のメモ|プレースホルダー/, source)
+      // 本文のコードと、資料が説明している雛形の印は、文字のまま残る。
+      if (source.includes('`x --> y`')) assert.ok(html.includes('<code>x --&gt; y</code>'))
+      if (source.includes('{{CSS}}')) for (const text of ['{{CSS}} と {{TITLE}}</p>', '{{JS_BLOCK}} と {{BODY_HTML}}</h2>', '{{JS_BLOCK}} と {{BODY_HTML}}</a>']) assert.ok(html.includes(text), text)
+    }
+  })
+
+  // PDF も、デザインの指定が無ければ、同じ解決を通る。
+  testPython('HTML のスキルに置いた標準の CSS と雛形は、共通のものより優先される', async t => {
+    const folder = temporary(t)
+    const other = join(folder, 'plugin')
+    cpSync(plugin, other, { recursive: true })
+    write(folder, '資料.md', '# 題\n\n本文\n')
+    const make = async output => { await ends(0, convert(join(folder, '資料.md'), join(folder, output), { from: other })); return readText(folder, output) }
+    const own = 'skills/doc-convert-html/assets'
+    write(other, `${own}/css/template.css`, '.own { color : red }\n')
+    const first = await make('css.html')
+    assert.ok(first.includes('.own{color : red}') && first.includes('<div id="wrap">'))
+    write(other, `${own}/html/template.html`, '<!DOCTYPE html><title>{{TITLE}}</title><style>{{CSS}}</style>{{BODY_HTML}}\n')
+    assert.equal(await make('html.html'), '<!DOCTYPE html><title>題</title><style>.own{color : red}</style>\n<p>本文</p>\n')
+  })
+
+  testPython('JavaScript と CSS の中に終わりのタグがあっても、埋め込みは途中で終わらない。値は変わらない', async () => {
+    const js = "(function () {\n  // 雛形の </script> の直前で動く。閉 --> 開\n  var text = '<b></script></b>';\n  seen = [text, /<\\/Script>/.test('</Script>')];\n})();"
+    const style = '/*! </style> を含む使用許諾 */a::after{content:"</STYLE>"}'
+    const template = '<html><style>{{CSS}}</style><body>{{BODY_HTML}}{{JS_BLOCK}}</body></html>'
+    const [html] = await call(['convert-html/convert.py', 'build_html', ['題', '', '<p>本文</p>', style, '', js, template]])
+    // ブラウザと同じく、最初の終わりのタグまでを中身とする。
+    const inside = tag => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}`, 'i').exec(html)[1]
+    const context = { seen: null }
+    new Script(inside('script')).runInNewContext(context)
+    assert.deepEqual([...context.seen], ['<b></script></b>', true])
+    assert.ok(inside('style').endsWith('a::after{content:"<\\/STYLE>"}'), inside('style'))
+    assert.ok(html.includes('<body><p>本文</p><script>') && html.endsWith('</script></body></html>'), html)
   })
 
   testPython('許可の無い図は、送らずに 2 で止まり、出力を作らない', async t => {
@@ -360,6 +511,7 @@ describe('convert-doc CSS と JavaScript の縮小', () => {
     ['a { --z : {  b : c ;  } ; color : red }', 'a{--z : {  b : c ;  } ;color : red}'],
     ['@container style( --x: 1  2 )  { a  b { c : d } }', '@container style( --x: 1  2 ){a b{c : d}}'],
     ['.全\u3000角\u00a0{}'],
+    ['a >\u3000b{content:\u00a0c}'],
     ['a { content: "閉じない\n}'],
     ['a { } /* 閉じない  '],
     ['a { background: url(閉じない  '],
@@ -398,13 +550,15 @@ describe('convert-doc CSS と JavaScript の縮小', () => {
     const sources = [...['template', 'warm-paper'].map(file => readText(plugin, `assets/css/${file}.css`)), pygments, ...css.map(([source]) => source)]
     const small = await minify('css', sources)
     const folder = temporary(t)
-    write(folder, '資料.md', '# 題\n\n## 章\n\n本文\n\n![印](印.png)\n')
+    write(folder, '資料.md', '# 画面 A --> 画面 B\n\n<!-- 社内のメモ -->\n\n## 章\n\n本文\n\n![印](印.png)\n')
     write(folder, '印.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'))
     await ends(0, py('convert-html/convert.py', [join(folder, '資料.md'), join(folder, '資料.html')]))
     const seen = JSON.parse((await ends(0, helper('browser.py', [browser], { css: [...sources, ...small], html: join(folder, '資料.html') }))).stdout)
     const rules = seen.rules.slice(0, sources.length)
     assert.ok(rules[0].length > 50 && rules[1].length > 50 && rules[2].length > 20, '規則を読めていない')
     assert.deepEqual(seen.rules.slice(sources.length), rules)
+    assert.equal(seen.title, '画面 A --> 画面 B')
+    assert.deepEqual(seen.text.split(/\s*\n\s*/).filter(Boolean), ['画面 A --> 画面 B', '章', '本文'])
     assert.deepEqual(seen.toc, [false, true])
     assert.deepEqual(seen.lightbox, ['none', 'flex', 'none'])
     assert.deepEqual(seen.errors, [])
@@ -450,6 +604,20 @@ describe('convert-doc PDF の変換', { concurrency: 4 }, () => {
     const env = { PLAYWRIGHT_BROWSERS_PATH: join(folder, 'browsers') }
     await ends(1, py(script, ['日本語 仕様.md', 'x.pdf'], { cwd: folder, env }), /PDF rendering failed[\s\S]*playwright install/)
     assert.deepEqual(readdirSync(folder), ['日本語 仕様.md'])
+  })
+
+  testPython('PDF にする間は、資料の画像・枠・スクリプトが指す先へ通信しない', { skip: skipBrowser }, async t => {
+    const asked = []
+    const server = createServer((request, response) => { asked.push(request.url); response.end() })
+    await new Promise(done => server.listen(0, '127.0.0.1', done))
+    t.after(() => server.close())
+    const to = `http://127.0.0.1:${server.address().port}`
+    const { folder, make } = place(t, `# 題\n\n![絵](${to}/image)\n\n<iframe src="${to}/frame"></iframe>\n\n<script>fetch("${to}/fetch"); new Image().src = "${to}/script"</script>\n`)
+    // 変換した HTML には、行き先が残っている。止めているのは、PDF にする側。
+    await ends(0, py('convert-html/convert.py', ['日本語 仕様.md', 'x.html'], { cwd: folder }))
+    for (const path of ['image', 'frame', 'fetch', 'script']) assert.ok(readText(folder, 'x.html').includes(`"${to}/${path}"`), path)
+    await ends(0, make('x.pdf', '--chromium', browser), /Generated:/)
+    assert.deepEqual(asked, [])
   })
 
   testPython('端末のブラウザを指定して、用紙・向き・デザインを選んだ PDF ができる。上書きしない', { skip: skipBrowser }, async t => {
@@ -499,6 +667,46 @@ describe('convert-doc PowerPoint', { concurrency: 4 }, () => {
     for (const text of ['共通資料', '引き継ぎ', '動作確認', '| 1 | 2 |', 'print("hello")']) assert.ok(back.includes(text), text)
     await ends(0, py('convert-from-pptx/verify_md.py', ['out.pptx', 'back.md', '--report', 'coverage_report.json', '--threshold', '0.85'], { cwd: folder }), /RESULT: PASSED/)
     assert.equal(JSON.parse(readText(folder, 'coverage_report.json')).passed, true)
+  })
+
+  testPython('コメントはスライドに出ず、副題・番号・表の列がずれない。コードの中のコメントと、逃がした縦棒は残る', async t => {
+    const folder = temporary(t)
+    write(folder, '資料.md', [
+      '# 題名 <!-- 社内のメモ -->', '<!-- 社内のメモ -->', '副題です', '## 節 <!-- 社内のメモ -->', '本文 A <!-- 社内のメモ --> の続き',
+      '1. 一つ目\n<!--\n社内のメモ\n-->\n2. 二つ目', '| 式 | 意味 |\n|---|---|\n| a\\|b | 論理和 <!-- 社内 | メモ --> |\n<!-- 社内のメモ -->\n| `x|y` | コード |',
+      '```html\n<!-- 見本 -->\n```', '## <!-- 社内のメモ -->', '区切りの後'
+    ].join('\n\n'))
+    await ends(0, make(['資料.md', 'a.pptx'], { cwd: folder }))
+    await ends(0, read(['a.pptx', 'a.md'], { cwd: folder }))
+    const back = readText(folder, 'a.md')
+    assert.doesNotMatch(back, /社内|メモ/)
+    // 表紙の副題、番号の続いた一覧、2 列のままの表、コードの中のコメント、題名の無い次のスライド。
+    for (const part of ['# 題名\n\n副題です', '## 節', '本文 A の続き', '1. 一つ目\n2. 二つ目', '| 式 | 意味 |\n| --- | --- |\n| a\\|b | 論理和 |\n| x\\|y | コード |', '<!-- 見本 -->', '区切りの後']) assert.ok(back.includes(part), `${part}\n---\n${back}`)
+    await ends(0, read(['a.pptx', 'x.md', '--structured-json', 'a.json', '--json-only'], { cwd: folder }))
+    assert.equal(JSON.parse(readText(folder, 'a.json')).slides.length, 3)
+  })
+
+  testPython('検証は、記号を含む文・表・コードを、書かれたとおりの形で照合する。記号が落ちれば、漏れとして数える', async t => {
+    const folder = temporary(t)
+    write(folder, '資料.md', '# 題\n\n## 章\n\n[注] C# では A > B とする\n\n| 式 | 値 |\n|---|---|\n| C# | x[0] |\n\n```python\nvalue = items[0] * 2  # 既定の値を使う\n```\n')
+    await ends(0, make(['資料.md', 'a.pptx'], { cwd: folder }))
+    await ends(0, read(['a.pptx', 'a.md'], { cwd: folder }))
+    const verify = async (code, file) => {
+      await ends(code, py('convert-from-pptx/verify_md.py', ['a.pptx', file, '--report', `${file}.json`, '--threshold', '1'], { cwd: folder }), code ? /RESULT: FAILED/ : /RESULT: PASSED/)
+      const { missing_texts: texts, missing_table_cells: cells, suspicious_md_phrases: extra } = JSON.parse(readText(folder, `${file}.json`))
+      return { texts: texts.map(({ text }) => text), cells: cells.map(({ cell }) => cell), extra }
+    }
+    assert.deepEqual(await verify(0, 'a.md'), { texts: [], cells: [], extra: [] })
+    const back = readText(folder, 'a.md')
+    const lost = async (i, from, to) => {
+      assert.ok(back.includes(from), from)
+      write(folder, `${i}.md`, back.replace(from, to))
+      return verify(1, `${i}.md`)
+    }
+    assert.match((await lost(1, 'C# では', 'C では')).texts.join(), /C# では/)
+    assert.match((await lost(2, 'items[0]', 'items0')).texts.join(), /items\[0\]/)
+    assert.deepEqual((await lost(3, 'x[0]', 'x0')).cells, ['x[0]'])
+    assert.deepEqual((await lost(4, '[注]', '[注] 原本に無い説明を書き足しました。')).extra.length, 1)
   })
 
   testPython('テーマは、既定の値の書き出しからも作れる。知らない項目・色・入力の誤りは、出力を作らずに止まる', async t => {

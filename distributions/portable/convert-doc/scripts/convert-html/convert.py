@@ -23,6 +23,12 @@ import urllib.error
 from pathlib import Path
 from typing import Optional
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared"))
+try:
+    from md_comments import replace_comments
+finally:
+    sys.path.pop(0)
+
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
@@ -35,11 +41,27 @@ MAX_REMOTE_BYTES = 20 * 1024 * 1024
 IMAGE_COMPRESS_THRESHOLD = 200 * 1024  # 200 KB
 
 
+def _trusted_repositories(given) -> dict:
+    """Keep the safe.directory entries of the Git settings the caller passed in the environment.
+
+    Hosts that run commands under a separate account (Codex on Windows) pass them this way, or Git
+    refuses a repository that the user owns. Any other setting could run a command or change the answer.
+    """
+    count = given.get("GIT_CONFIG_COUNT", "")
+    pairs = [(given.get(f"GIT_CONFIG_KEY_{i}", ""), given.get(f"GIT_CONFIG_VALUE_{i}"))
+             for i in range(int(count) if re.fullmatch("[0-9]{1,3}", count) else 0)]
+    values = [value for key, value in pairs if key.lower() == "safe.directory" and value is not None]
+    kept = {"GIT_CONFIG_COUNT": str(len(values))} if values else {}
+    for i, value in enumerate(values):
+        kept.update({f"GIT_CONFIG_KEY_{i}": "safe.directory", f"GIT_CONFIG_VALUE_{i}": value})
+    return kept
+
+
 def check_local_output(output: Path) -> Optional[bool]:
     """Validate the actual local workspace, independent of cwd and Git overrides.
 
-    Returns whether Git ignores .agent/.local/, or None if there is nothing to ask Git
-    about. Links and tracked files raise. An unignored workspace does not: the caller
+    Returns whether Git ignores the folder of the output, or None if there is nothing to ask
+    Git about. Links and tracked files raise. An unignored folder does not: the caller
     reports it, and the skill asks the user whether to add the rule.
     """
     def local_root(path: Path) -> Optional[Path]:
@@ -83,14 +105,19 @@ def check_local_output(output: Path) -> Optional[bool]:
     # the current directory first), another index, or a remote to fetch missing objects from.
     os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
-    env.update(GIT_ALLOW_PROTOCOL="none", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
+    env.update(_trusted_repositories(os.environ))
+    env.update(LC_ALL="C", GIT_ALLOW_PROTOCOL="none", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
 
     def git(*args: str) -> "subprocess.CompletedProcess[bytes]":
-        return subprocess.run(
+        result = subprocess.run(
             ["git", "--no-optional-locks", "-C", str(root), "-c", "core.fsmonitor=false", *args],
             cwd=Path(__file__).resolve().parent, env=env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10,
         )
+        # Git may fail to read a part of the index, leave it out of the list and still return 0.
+        if re.search(rb"^(?:error|fatal|BUG): ", result.stderr, re.MULTILINE):
+            raise RuntimeError(f"git {args[0]} failed: {result.stderr.decode('utf-8', 'replace').strip()}")
+        return result
 
     def read(*args: str) -> bytes:
         result = git(*args)
@@ -102,8 +129,10 @@ def check_local_output(output: Path) -> Optional[bool]:
         raise ValueError("Expected Git root")
     if read("ls-files", "-z", "--", ".agent/.local"):
         raise ValueError("Tracked files in .agent/.local/")
-    # Ask about the directory itself. A child-only rule or a negated match does not ignore it.
-    ignored = git("check-ignore", "--no-index", "-q", "--", ".agent/.local")
+    # Ask about the folder to write to, like the shared scripts: a project can ignore only a
+    # part of .agent/.local/.
+    place = absolute.parent.relative_to(root).as_posix() + "/"
+    ignored = git("check-ignore", "--no-index", "-q", "--", place)
     if ignored.returncode not in (0, 1):
         ignored.check_returncode()
     return ignored.returncode == 0
@@ -539,18 +568,20 @@ def combine_js_assets(js_dir: Path, selected_files: list) -> str:
 
 # One CSS token (CSS Syntax Level 3). Only these five characters are CSS whitespace;
 # other Unicode spaces belong to names. A name keeps the space that ends a hex escape.
+# The possessive repeats (++ and *+) keep no way back, so an embedded font of several
+# megabytes does not cost hundreds of times its size in memory.
 _CSS_TOKEN = re.compile(
     r"""(?P<space>[ \t\r\n\f]+)
     | (?P<comment>/\*.*?\*/)
-    | (?P<string>"(?:[^"\\\r\n\f]|\\(?:\r\n|.))*" | '(?:[^'\\\r\n\f]|\\(?:\r\n|.))*')
-    | (?P<name>(?:[0-9A-Za-z_-] | [^\x00-\x7f]
-        | \\(?:[0-9A-Fa-f]{1,6}(?:\r\n|[ \t\r\n\f])? | [^\r\n\f0-9A-Fa-f]))+)
+    | (?P<string>"(?:[^"\\\r\n\f]++|\\(?:\r\n|.))*+" | '(?:[^'\\\r\n\f]++|\\(?:\r\n|.))*+')
+    | (?P<name>(?:[0-9A-Za-z_-]++ | [^\x00-\x7f]++
+        | \\(?:[0-9A-Fa-f]{1,6}(?:\r\n|[ \t\r\n\f])? | [^\r\n\f0-9A-Fa-f]))++)
     | (?P<mark>[{};])
     | (?P<other>[^"'\\])""",
     re.DOTALL | re.VERBOSE,
 )
 _CSS_QUOTED_URL = re.compile(r"""\([ \t\r\n\f]*["']""")
-_CSS_RAW_URL = re.compile(r"\((?:[^\\)]|\\.)*\)", re.DOTALL)
+_CSS_RAW_URL = re.compile(r"\((?:[^\\)]++|\\.)*+\)", re.DOTALL)
 _LICENSE_COMMENT = re.compile(r"^/\*!|@license|@preserve|licen[cs]e|copyright|\(c\)|©|ライセンス|著作権", re.IGNORECASE)
 
 
@@ -625,18 +656,26 @@ def render_html_template(template: str, **kwargs) -> str:
     """Replace {{PLACEHOLDER}} markers in template with provided values.
     Placeholders absent from the template are silently skipped —
     intentional removal by the user is preserved.
+    One pass: a marker spelled out in a value (in a document about templates) stays text.
     """
-    for key, value in kwargs.items():
-        template = template.replace(f"{{{{{key}}}}}", value)
-    return template
+    return re.sub(r"\{\{(\w+)\}\}", lambda m: kwargs.get(m.group(1), m.group(0)), template)
 
 
 def strip_html_comments(html: str) -> str:
-    """Remove all HTML comments (<!-- ... -->) from the rendered output.
-    Template files use comments for placeholder documentation; these must not
-    appear in the generated HTML delivered to end users.
+    """Remove all HTML comments (<!-- ... -->).
+    Template files use comments for placeholder documentation, and documents for notes to
+    their authors; these must not appear in the generated HTML delivered to end users.
     """
     return re.sub(r"<!--.*?-->", "", html, flags=re.DOTALL)
+
+
+def escape_end_tag(source: str, tag: str) -> str:
+    """Keep a script or style element open until its real end tag.
+
+    HTML closes the element at the first </script or </style, even inside a string or a comment.
+    The backslash does not change what a string, a regular expression or a url() means.
+    """
+    return re.sub(f"</(?={tag})", r"<\\/", source, flags=re.IGNORECASE)
 
 
 def convert_markdown_to_html(md_text: str) -> tuple:
@@ -694,18 +733,22 @@ def build_html(
     if toc_html and toc_html.strip():
         toc_section = f'<aside id="toc-sidebar">{toc_html}</aside>'
 
-    js_block = f"<script>{combined_js}</script>" if combined_js.strip() else ""
+    js_block = f"<script>{escape_end_tag(combined_js, 'script')}</script>" if combined_js.strip() else ""
 
-    rendered = render_html_template(
-        html_template,
-        TITLE=title,
-        CSS=css,
+    # Drop the comments of each part before joining them. The template's comments name the
+    # placeholders, so a value with "-->" in it would end them early and spill the rest,
+    # including the word <script>, into the page.
+    title, toc_section, body_html = map(strip_html_comments, (title, toc_section, body_html))
+    return render_html_template(
+        strip_html_comments(html_template),
+        # Markdown turns an unclosed comment in the body into text. The title is taken as written.
+        TITLE=title.replace("<!--", "&lt;!--"),
+        CSS=escape_end_tag(css, "style"),
         PYGMENTS_CSS=pygments_css,
         TOC_SIDEBAR=toc_section,
         BODY_HTML=body_html,
         JS_BLOCK=js_block,
     )
-    return strip_html_comments(rendered)
 
 
 def main():
@@ -757,7 +800,7 @@ def main():
             parser.error(f"Cannot verify .agent/.local/ workspace: {exc}")
 
     if validate_output() is False:
-        print("Warning: .agent/.local/ is not ignored by Git (ignored: false). Converting anyway. "
+        print("Warning: the output folder is not ignored by Git (ignored: false). Converting anyway. "
               "Ask the user whether to add /.agent/.local/ to .gitignore.", file=sys.stderr)
 
     # Path(__file__) = <plugin_root>/scripts/convert-html/convert.py
@@ -787,8 +830,10 @@ def main():
     else:
         html_template_path = _resolve_asset("assets/html/template.html")
 
+    # コメントは、読み取りの前に、中身の無いコメントへ替える。中身の「# 見出し」が題名に、縦棒が表の区切りに、
+    # 空行がコメントの終わりにならないようにする。段落や一覧の分かれ方は、元のコメントと同じになる。
     # 元のテキストをタイトル抽出用に保持
-    original_md = input_path.read_text(encoding="utf-8")
+    original_md = replace_comments(input_path.read_text(encoding="utf-8"), "<!-- -->")
     md_text = original_md
 
     # Step 0: JSフィーチャー確認（目次有効/無効の判定）

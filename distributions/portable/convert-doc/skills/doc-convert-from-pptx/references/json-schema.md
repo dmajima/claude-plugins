@@ -136,7 +136,7 @@ JSON を読んで Markdown を生成する際の判断基準。
 
 ## 3. フォールバック動作
 
-LLM 呼び出しが行えない場面では、JSON を生成せず Python 単独で Markdown を生成する従来モードを利用する:
+LLM 呼び出しが行えない場面では、JSON を生成せず Python 単独で Markdown を生成する:
 
 ```bash
 "$PY" -B \

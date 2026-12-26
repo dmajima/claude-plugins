@@ -1,6 +1,6 @@
 # 共通の CSS / JS の対話選択ルール
 
-`doc-convert-html` スキル実行時の CSS テンプレート（デザイン）選択と JS 機能選択の詳細ルール。
+`doc-convert-html` スキル実行時の CSS テンプレート（デザイン）選択と JS 機能選択の詳細ルール。対話のときだけ使う。非対話（各スキルの `SKILL.md` の「実行モード判定」）では、何も尋ねない。
 デザインの配置場所・命名の共通規約は [`../../../references/design-locations.md`](../../../references/design-locations.md) を参照。
 
 ## CSSファイル（デザイン）の選択

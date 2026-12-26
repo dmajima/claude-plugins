@@ -79,7 +79,7 @@ CSS / HTML テンプレートは **プラグイン共通** として `sources/co
 convert-html と convert-pdf が同じファイルを参照する。自分のプロジェクトだけで使うデザインは、`doc-add-design-html` スキルで追加する。以下は、リポジトリの正本を直す場合の手順で、直した後に配布物を生成し直す。
 
 1. **全スキルに反映したい場合**: `sources/convert-doc/core/assets/css/` に新しい `.css` ファイルを追加する
-2. **convert-html だけに反映したい場合**: `skills/doc-convert-html/assets/css/` に新しい `.css` ファイルを追加する（スキル側の同名ファイルはプラグイン共通を上書きする）
+2. **HTML の選択肢にだけ出したい場合**: `skills/doc-convert-html/assets/css/` に、新しい名前の `.css` ファイルを追加する（`template.css` という名前で置くと、標準のデザインが替わる。PDF も同じ変換を通るので、PDF の標準も替わる。片方だけ変えるときは、変換のときに `--css-template` で指定する）
 3. 複数 CSS が存在する場合は、スキル実行時に自動的に選択肢として提示される
 
 ```
@@ -120,7 +120,7 @@ JS ファイルの作成ルールは `references/template/js-feature-template.js
 ### HTML テンプレートを変更する
 
 - 全スキル共通で変更する場合: `sources/convert-doc/core/assets/html/template.html` を編集
-- convert-html だけで上書きする場合: `skills/doc-convert-html/assets/html/template.html` を作成（スキル側が優先される）
+- 共通のファイルを変えずに差し替える場合: `skills/doc-convert-html/assets/html/template.html` を作成（こちらが優先される。PDF にも効く）
 - CSS も同様に `sources/convert-doc/core/assets/css/template.css` か `skills/doc-convert-html/assets/css/template.css` を編集
 
 ### 変換スクリプトを変更する

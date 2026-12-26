@@ -32,6 +32,7 @@ from pptx.util import Emu, Inches, Pt
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared"))
 try:
     from doc_paths import MARKDOWN_IMAGE_RE, check_output, image_alt, reject_links, resolve_local_image
+    from md_comments import replace_comments
 finally:
     sys.path.pop(0)
 
@@ -659,6 +660,26 @@ UL_RE = re.compile(r"^(\s*)[-*+]\s+(.+)$")
 OL_RE = re.compile(r"^(\s*)\d+\.\s+(.+)$")
 HR_RE = re.compile(r"^\s*(-{3,}|\*{3,}|_{3,})\s*$")
 TABLE_DIVIDER_RE = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
+# A table row in parts: escapes, code spans, separators and other text.
+ROW_PART_RE = re.compile(r"\\[\\|`]|(?<!`)(`++).+?(?<!`)\1(?!`)|\||[^\\`|]+|.")
+# Stands for a comment while the text is split into lines. On a line of its own it is blank, but
+# it does not end a list or a table the way an empty line does.
+COMMENT = "\x1f"
+
+
+def drop_comments(md_text: str) -> str:
+    """Take the HTML comments out of the text around the code, like the HTML output."""
+    lines = []
+    for line in replace_comments(md_text, COMMENT).split("\n"):
+        if COMMENT in line:
+            # Between two words, one of the two spaces goes with the comment.
+            line = re.sub(rf"^{COMMENT}[ \t]*|[ \t]+{COMMENT}(?=[ \t])|{COMMENT}", "", line).rstrip()
+            if re.fullmatch(r"#{1,6}", line):
+                line = f"{line} {COMMENT}"  # A heading without text still starts a slide.
+            elif re.fullmatch(r"[ \t]*(?:[-*+>]|\d+\.)?", line):
+                line = COMMENT
+        lines.append(line)
+    return "\n".join(lines)
 
 
 def parse_markdown(md_text: str) -> List[Block]:
@@ -666,7 +687,7 @@ def parse_markdown(md_text: str) -> List[Block]:
     Minimal block-level parser: covers headings, paragraphs, bullet/numbered lists,
     fenced code (including mermaid), tables, images (standalone), and horizontal rules.
     """
-    lines = md_text.splitlines()
+    lines = drop_comments(md_text).splitlines()
     blocks: List[Block] = []
     i = 0
     n = len(lines)
@@ -686,13 +707,14 @@ def parse_markdown(md_text: str) -> List[Block]:
             if i < n:
                 i += 1  # consume closing fence
             kind = "mermaid" if lang == "mermaid" else "code"
-            blocks.append(Block(kind=kind, text="\n".join(buf), lang=lang))
+            # Only a fence without an end can still hold the sign of a comment.
+            blocks.append(Block(kind=kind, text="\n".join(buf).replace(COMMENT, ""), lang=lang))
             continue
 
         # Heading
         m = HEADING_RE.match(line)
         if m:
-            blocks.append(Block(kind="heading", text=m.group(2), level=len(m.group(1))))
+            blocks.append(Block(kind="heading", text=m.group(2).strip(), level=len(m.group(1))))
             i += 1
             continue
 
@@ -714,8 +736,9 @@ def parse_markdown(md_text: str) -> List[Block]:
             header = _split_table_row(line)
             i += 2
             rows = [header]
-            while i < n and "|" in lines[i] and lines[i].strip():
-                rows.append(_split_table_row(lines[i]))
+            while i < n and ("|" in lines[i] or lines[i] == COMMENT):
+                if lines[i] != COMMENT:
+                    rows.append(_split_table_row(lines[i]))
                 i += 1
             blocks.append(Block(kind="table", rows=rows))
             continue
@@ -736,6 +759,8 @@ def parse_markdown(md_text: str) -> List[Block]:
                 elif mm_ol and kind == "ol":
                     indent = len(mm_ol.group(1))
                     items.append((indent // 2, mm_ol.group(2)))
+                    i += 1
+                elif lines[i] == COMMENT:
                     i += 1
                 else:
                     break
@@ -769,13 +794,21 @@ def parse_markdown(md_text: str) -> List[Block]:
 
 
 def _split_table_row(line: str) -> List[str]:
-    """Split a Markdown table row into cells."""
-    s = line.strip()
-    if s.startswith("|"):
-        s = s[1:]
-    if s.endswith("|"):
-        s = s[:-1]
-    return [c.strip() for c in s.split("|")]
+    """Split a Markdown table row into cells.
+    Like in the HTML output, a pipe after a backslash or inside a code span is text.
+    """
+    parts = [m.group() for m in ROW_PART_RE.finditer(line.strip())]
+    cells = [""]
+    for part in parts:
+        if part == "|":
+            cells.append("")
+        else:
+            cells[-1] += "|" if part == r"\|" else part
+    if parts and parts[0] == "|":
+        del cells[0]
+    if len(cells) > 1 and parts[-1] == "|":
+        del cells[-1]
+    return [c.strip() for c in cells]
 
 
 # ===================== Slide segmentation =====================
@@ -800,8 +833,8 @@ def split_into_slides(blocks: List[Block]) -> (Optional[str], Optional[str], Lis
     idx = 0
     n = len(blocks)
 
-    # Find first H1
-    while idx < n and not (blocks[idx].kind == "heading" and blocks[idx].level == 1):
+    # Find first H1 (one that held only a comment has no text)
+    while idx < n and not (blocks[idx].kind == "heading" and blocks[idx].level == 1 and blocks[idx].text):
         idx += 1
     preamble = blocks[:idx] if idx < n else []
     if idx < n:

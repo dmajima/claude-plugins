@@ -127,7 +127,7 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
 
 ## 実行フロー（フォールバック・Python 単独）
 
-LLM 呼び出しが行えない自動処理コンテキストでは、従来通り Python 単独で Markdown を直接生成する:
+LLM 呼び出しが行えない自動処理コンテキストでは、Python 単独で Markdown を直接生成する:
 
 ```bash
 "$PY" -B \

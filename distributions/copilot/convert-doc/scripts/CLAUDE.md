@@ -9,6 +9,7 @@
 | パス | 役割 |
 |------|------|
 | [shared/doc_paths.py](shared/doc_paths.py) | 文書の入出力パスを検証 |
+| [shared/md_comments.py](shared/md_comments.py) | Markdown の、コードの外の HTML コメントを見つけて置き換える（HTML と PowerPoint の変換で使う） |
 | [setup/requirements.txt](setup/requirements.txt) | 全スキル分の依存をまとめた一覧（版と SHA-256 を固定） |
 | [setup/requirements-html.txt](setup/requirements-html.txt) | Markdown から HTML だけを生成する場合の依存の一覧（同上） |
 | [convert-html/convert.py](convert-html/convert.py) | Markdown → 自己完結 HTML 変換（`--css-template` / `--html-template` / `--js-features`） |
