@@ -1,40 +1,34 @@
-# Agent Teams（チーム定義）
+# チームの定義
 
-`extension-toolkit` プラグインに同梱されるエージェントチームの一覧。
+`extension-toolkit` に同梱している、レビューのチームの一覧。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code と Codex はスキルの実行中にこの README を参照しません。各チームの動作本体は対応する `*.md` ファイルおよび `extension-review` スキルから参照されます。
+人向けの説明。エージェントは、実行のときにこの README を読まない。動作の本体は、それぞれの定義のファイルにある。
 
-## チーム一覧
+## チームの一覧
 
-| チーム名 | 用途 | リード | 人数 |
-|---------|------|-------|-----|
-| [`plugin-review-team`](plugin-review-team.md) | プラグイン横断レビュー | `architect` | 5〜6（フック有無で変動、リード含む） |
-| [`skill-review-team`](skill-review-team.md) | スキル単体レビュー | `plugin-structure-reviewer` | 3（リード含む） |
-| [`hook-security-team`](hook-security-team.md) | フックセキュリティレビュー | `security-engineer` | 3（リード含む） |
+| チーム | 用途 | リード | 人数 |
+|---|---|---|---|
+| [plugin-review-team](plugin-review-team.md) | プラグイン全体 | `architect` | 5 人。フック・MCP サーバー・外部への通信があれば 6 人 |
+| [skill-review-team](skill-review-team.md) | スキル 1 つ | `plugin-structure-reviewer` | 3 人 |
+| [hook-security-team](hook-security-team.md) | フックの安全と、通知の到達 | `security-engineer` | 3 人 |
 
-## チームサイズの原則
+人数はリードを含む。
 
-- **標準**: 3〜5 名（最低 3 名、リード含む）
-- **例外**:
-  - 観点が 2 つしか想定できない場合は 2 名でも可（例: 性別観点で「男 / 女」のみ）。理由をチーム定義に明記する
-  - 観点網羅が必要なプラグイン全体レビューは最大 6 名まで許容（フック含有時の `plugin-review-team`）
-- **最大**: 標準 5 名、上記の例外時 6 名（議論調整コストの上限）
+## 使い方
 
-## 構成エージェント
+「このプラグインをレビューして」のように頼むと、`extension-review` が対象の種類を見て、チームを選ぶ。チームの名前を指定する必要はない。
 
-チーム定義には、同梱の役割とホスト側で提供される役割があります。必要な役割がホストにない場合は、定義に記載された代替担当に評価を依頼します。プラグインレビューでは説明文を、UI を含む場合は UI も、[チーム選定の手順](../../skills/extension-review/references/team-selection.md) に従ってチーム外の専門家が独立に評価し、その結果を合わせて報告します。
+チームを作る機能が無いホストでは、同じ観点を、独立した担当に 1 人ずつ割り当てる。担当を用意できなかった観点は、結果に「未実施」と書かれ、合格には数えられない。
 
-詳細は [`../guides/agent-utilization.md`](../guides/agent-utilization.md) を参照。
+## 役割について
 
-## 起動方法
+`plugin-structure-reviewer`・`evals-coverage-reviewer`・`marketplace-fit-reviewer`・`description-trigger-reviewer` は、このプラグインに同梱している。
+`architect`・`implementation-engineer`・`security-engineer`・`infrastructure-engineer` は同梱していない。お使いのホストに同じ名前の担当が登録されていれば使い、無ければ、チームの定義にある観点を別の担当に渡す。
 
-`extension-review` スキルが対象種別に応じて適切なチームを選定し起動する。各 `*-toolkit` スキルが直接呼ぶ場合は `agent-toolkit` の team-design パターンに従う。
+説明文の評価は、チームの外の担当が独立して行う。利用者と対話するプラグインでは、使いやすさの担当も加わる。
 
-## 関連スキル
+## 足す・直す
 
-| スキル | 関係 |
-|-------|------|
-| `extension-review` | これらのチームを起動するオーケストレータ |
-| `agent-toolkit` | チーム新規作成・改修を担当 |
+チームの作成と改修は `agent-toolkit` が受け持つ。人数の決まりは [役割の分担](../guides/agent-utilization.md) にある。

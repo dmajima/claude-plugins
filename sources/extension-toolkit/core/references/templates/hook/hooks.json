@@ -1,21 +1,17 @@
 {
   "hooks": {
-    "PreToolUse": [
+    "{event-name}": [
       {
         "matcher": "{tool-name-pattern}",
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/{script-name}.sh\"",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/{script-path}\"",
             "shell": "bash",
-            "timeout": 30
+            "timeout": 15
           }
         ]
       }
-    ],
-    "PostToolUse": [],
-    "UserPromptSubmit": [],
-    "Stop": [],
-    "SessionStart": []
+    ]
   }
 }

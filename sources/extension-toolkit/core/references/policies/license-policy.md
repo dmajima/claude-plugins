@@ -1,29 +1,25 @@
-# ライセンスポリシー（SSOT）
+# ライセンスの方針
 
-`extension-toolkit` が生成・改修・公開する **すべてのプラグイン** に対するライセンス必須化ルール（ADR-029 準拠）。
+extension-toolkit で作る・直す・公開する全てのプラグインに、MIT ライセンスを付ける（ADR-029）。付与・更新・照合は [mit-license-toolkit](../../skills/mit-license-toolkit/SKILL.md) が行う。
 
-## 1. 基本方針
+## 1. 採用するライセンス
 
-| 観点 | 内容 |
-|-----|------|
-| **採用ライセンス** | **MIT ライセンス（SPDX: `MIT`）固定** |
-| **適用範囲** | `extension-toolkit` が生成・改修・公開支援するすべてのプラグイン |
-| **担当スキル** | `mit-license-toolkit`（情報の保存・取得・選択・LICENSE 生成・plugin.json 更新） |
-| **省略可否** | **省略不可**（公開フローは `LICENSE` 不在を fail-closed で停止） |
+MIT（SPDX の識別子は `MIT`）だけを扱う。ほかのライセンスにすると、生成と検査がリリース条件の不合格にし、公開の手順も止まる。MIT 以外で配りたいという依頼には、この toolkit の対象外だと伝える。
 
-MIT 以外の OSS ライセンスを使いたい場合、利用者は `LICENSE` ファイルを手動で差し替え、`plugin.json` の `license` を更新する。`mit-license-toolkit` の自動生成・検証フローからは外れる。
+## 2. 置くもの
 
-## 2. 必須項目
+### 2.1 場所
 
-### 2.1 配置物
+| もの | 新構成 | 旧構成 |
+|---|---|---|
+| `LICENSE` | `sources/<名前>/core/` | `plugins/<名前>/` |
+| `license` の値（`MIT`） | `core/plugin.json` の 1 か所。各配布先の manifest へは生成器が写す | `.claude-plugin/plugin.json` と `.codex-plugin/plugin.json` のうち、ある方の全て |
+| README の「ライセンス」の節 | `core/README.md` | `README.md` |
+| 第三者の資料の台帳と、ライセンスの本文 | 2.4 節 | 直下には置けないので、`references/` の中に置く |
 
-| 配置先 | 内容 | 必須 |
-|-------|------|------|
-| `plugins/{plugin-name}/LICENSE` | MIT 標準文 + `Copyright (c) <year> <holder>` 行 | **必須** |
-| `plugins/{plugin-name}/<対象ホストのマニフェストディレクトリ>/plugin.json` の `license` フィールド | `"MIT"` 固定 | **必須** |
-| `README.md` の「ライセンス」セクション | `LICENSE` への参照 | **必須**（[`readme-policy.md`](readme-policy.md) 節 3 セクション 12） |
+`distributions/` の `LICENSE` は生成物なので、直さない。Skill ごとの `LICENSE` は置かない。プラグインの `LICENSE` が全体に及ぶ。
 
-### 2.2 LICENSE ファイルの本文
+### 2.2 LICENSE の本文
 
 ```text
 MIT License
@@ -49,159 +45,102 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-`{year}` と `{copyright_holder}` は `mit-license-toolkit` がライセンス情報から差し込む。原文は OSI / SPDX 公開の MIT 標準文と一字一句一致させる。
+OSI と SPDX が公開している標準文と、一字一句同じにする。変えるのは、年と著作権者だけ。
+正典は [mit-license-toolkit の雛形](../../skills/mit-license-toolkit/references/template/LICENSE)で、`create` が使う [雛形](../templates/plugin/LICENSE)と上の本文は、その写しである。直すときは 3 か所を同じ内容にする。
 
-### 2.2.1 LICENSE テンプレートの SSOT
+### 2.3 著作権の行
 
-| 配置 | 役割 | 更新方針 |
-|-----|------|---------|
-| `skills/mit-license-toolkit/references/template/LICENSE` | **SSOT（正規）** | 本ファイルが MIT 標準文の正典。本ポリシー節 2.2 と完全一致させる |
-| `references/templates/plugin/LICENSE` | スキル固有 SSOT のミラー（横断テンプレートとして配布） | `mit-license-toolkit` の SSOT を **コピー** したもの。SSOT を更新したら本ミラーも同期する（人間レビューで一致確認）|
+- 形は `Copyright (c) <年> <著作権者>`。1 行だけにする。
+- 年は 4 桁か、`2024-2026` のような範囲。
+- 著作権者が分からなければ、作者名や Git の設定から推測せずに、利用者に確かめる。
+- `create` は、`--copyright-holder` を省くと作者名を、`--year` を省くと今年（UTC）を使う。違うときは明示する。
 
-ADR-003（テンプレートの 2 階層管理）は通常「横断 → スキル固有派生」だが、本件はスキル `mit-license-toolkit` が LICENSE 生成・検証の責務を持つため例外的に **スキル固有を SSOT** とする。`plugin-toolkit` がプラグイン外形作成時に横断テンプレートをコピーする経路で `LICENSE` を初期配置できるようにするためのミラーとして `references/templates/plugin/LICENSE` を保持する。両者の本文が一致しないと `mit-license-toolkit` が後段で上書きするため動作には支障しないが、テンプレート読み手の混乱を避けるため一致を維持すること。
+### 2.4 第三者の資料
 
-### 2.3 plugin.json の license フィールド
+ほかの人が作ったコード・文章・Schema・データを、そのままか、直して含めるときは、正本に次の 2 つを置く。
 
-```json
-{
-  "name": "{plugin-name}",
-  "version": "1.0.0",
-  "description": "...",
-  "license": "MIT",
-  "author": { "name": "..." }
-}
-```
+| 置くもの | 内容 |
+|---|---|
+| `core/THIRD_PARTY_NOTICES.md`（出典の台帳） | 資料ごとに、名前、置き場、出典（URL と、版かコミット、取得日）、ライセンス（本文へのリンク）、変更の有無 |
+| `core/licenses/<SPDX の識別子>.txt` | ライセンスの本文の全文 |
 
-| キー | 値 |
-|-----|---|
-| `license` | `"MIT"` 固定（SPDX 識別子） |
+- どちらか片方だけでは、検査で不合格になる。本文は、台帳のどれかの資料から参照されていること。
+- 生成器が、全ての配布物に入れる。`targets.json` には書かない。
+- 資料の中にある著作権表示とライセンス表示は消さない。Apache-2.0 の資料に `NOTICE` があれば、その内容も台帳に写す。
+- `plugin.json` の `license` は `MIT` のままにする。第三者の資料が別のライセンスであることは、台帳と README に書く。
+- 利用者の端末で導入する依存（`requirements.txt` のパッケージなど）は、配布物に入らないので対象外。
 
-## 3. ライセンス情報の保持
+含めてよいかは、条件を読んで人が決める。表示を条件に再配布と改変を認めるもの（MIT、BSD、Apache-2.0、CC BY 4.0 など）は、台帳と本文を付ければ含められる。同じ条件での公開を求めるもの（GPL など）、改変や営利の利用を禁じるもの、ライセンスが書かれていないものは、含める前に止まって利用者に確かめる。
+
+## 3. ライセンス情報の保存
+
+著作権者や年を、次回のために保存できる。保存するのも、保存したものを使うのも、利用者がそう決めたときだけ。
 
 ### 3.1 保存先
 
-利用者はプロジェクトごとに著作権者・年・別名等のライセンス情報を保持できる。利用者が明示した保存先だけを使用する。未指定時は設定ファイルを探さず、引数か会話で必要な値を受け取る。
+対象リポジトリの `.agent/.local/plugins/extension-toolkit/license-info.json`。読み書きは [共有スクリプト](../../scripts/_shared/work/work.mjs)の `settings` で行う。別の場所にあるファイルは、利用者が場所を示したときだけ読む。探しに行かない。
+氏名を含むので、リポジトリにコミットしない。除外の設定に入っていないときの扱いは [authoring.md](../authoring.md) の 2 節に従う。
 
-| 用途 | 条件 | パス |
-|-----|------|------|
-| 新規 | リポジトリ内で保存先を指定し、保存を許可 | `<repo_root>/.agent/.local/plugins/extension-toolkit/license-info.json` |
-| 既存 | 利用者が保存先を指定 | `<本人が指定した既存の license-info.json>` |
-
-`.agent/.local/` はグローバルルール（`local-data-directory.md`）の `plugins/{name}/` カテゴリに準拠。`.gitignore` 登録対象でリポジトリには **コミットされない**。
-
-### 3.2 ファイル形式（JSON）
+### 3.2 書式
 
 ```json
 {
+  "formatVersion": 1,
   "version": 1,
   "licenses": [
-    {
-      "id": "personal",
-      "type": "MIT",
-      "copyright_year": "2026",
-      "copyright_holder": "Taro Yamada",
-      "author": "Taro Yamada",
-      "label": "個人プロジェクト用"
-    },
     {
       "id": "company",
       "type": "MIT",
       "copyright_year": "2026",
       "copyright_holder": "Acme Corporation",
       "author": "Acme Corporation",
-      "label": "Acme 社プロジェクト用"
+      "label": "Acme 社のプロジェクト用"
     }
   ]
 }
 ```
 
-| フィールド | 必須 | 内容 |
-|-----------|------|------|
-| `version` | 必須 | 形式バージョン（現在 `1`） |
-| `licenses[]` | 必須 | ライセンス情報の配列（1 件以上） |
-| `licenses[].id` | 必須 | エントリ識別子（kebab-case 推奨、配列内で一意） |
-| `licenses[].type` | 必須 | SPDX 識別子（現在 `"MIT"` のみ） |
-| `licenses[].copyright_year` | 必須 | 著作年（4 桁または `"2024-2026"` のような範囲） |
-| `licenses[].copyright_holder` | 必須 | 著作権者（個人名または法人名） |
-| `licenses[].author` | 任意 | プラグイン作者名（`plugin.json` の `author.name` への転記候補。`copyright_holder` と同一なら省略可） |
-| `licenses[].label` | 推奨 | UI 上の選択肢ラベル（人間可読） |
+| 項目 | 必須 | 内容 |
+|---|---|---|
+| `formatVersion`・`version` | 必須 | 書式の版。どちらも `1`。`version` だけの前の書式も読める |
+| `licenses[].id` | 必須 | 登録の名前。kebab-case で、重ならないこと |
+| `licenses[].type` | 必須 | `MIT` だけ |
+| `licenses[].copyright_year`・`copyright_holder` | 必須 | 2.3 節の年と著作権者 |
+| `licenses[].author` | 任意 | `plugin.json` の作者名。無いときだけ補う |
+| `licenses[].label` | 推奨 | 選ぶときに見せる名前 |
 
-### 3.3 不在時・複数存在時の動作
+## 4. 公開の前の照合
 
-| 状況 | 動作 |
-|-----|------|
-| `license-info.json` が **存在しない** | `質問機能` で `copyright_year` `copyright_holder` `author` `label` を順次収集。完了後、新規エントリを `license-info.json` に保存（`質問機能` で「保存する / 一時利用のみ」を確認）|
-| `licenses[]` に **1 件のみ** 存在 | 候補として自動選択し、ラベルを利用者に通知|
-| `licenses[]` に **複数** 存在 | `質問機能` で利用するエントリを選択（`label` を選択肢ラベル、`copyright_holder` + `copyright_year` を description）|
-| 利用者が「新規追加」を選択 | 新規エントリ収集 → 許可時のみ保存 → プレビュー |
+どれかが欠けていれば、公開を止めて `mit-license-toolkit` に渡す。
 
-対話時は [`user-interaction.md`](../guides/user-interaction.md) に従い、質問機能または会話で明示回答を待つ。複数候補には新規追加とキャンセルも提示する。保存と適用は別々に確認し、対象への適用はプレビューの内容に承認を得た場合に限る。
+| 確かめること | 確かめる道具 |
+|---|---|
+| `LICENSE` があり、本文が標準文と同じで、年と著作権者が埋まっている | [verify_license.py](../../skills/mit-license-toolkit/scripts/license/verify_license.py) |
+| manifest の `license` が `MIT` | 同じ。新構成では `validate` も見る（`RELEASE_LICENSE`） |
+| 台帳とライセンスの本文がそろい、互いに対応している | 同じ。新構成では `validate` も見る（`RELEASE_NOTICES`） |
+| README に「ライセンス」の節がある | 人が見る。無ければ `readme-toolkit` に渡す |
 
-## 4. 公開フローでの検証（fail-closed）
+`validate` は、`LICENSE` の要点だけを見る。全文の照合は `verify_license.py` で行う。
 
-`marketplace-publish` はプラグイン公開前に以下を **fail-closed**（不合格なら停止）で検証する。
+## 5. README の「ライセンス」の節
 
-| 検証項目 | 重大度 | 不合格時の動作 |
-|---------|-------|--------------|
-| `plugins/{name}/LICENSE` が存在 | Critical | 公開停止、`mit-license-toolkit` への接続を案内 |
-| `LICENSE` の本文が MIT 標準文と一致 | Critical | 公開停止、本ポリシー節 2.2 の本文を提示 |
-| `LICENSE` の `Copyright (c) <year> <holder>` 行に `<year>` `<holder>` が埋まっている | Critical | 公開停止、`mit-license-toolkit` で再生成を案内 |
-| `plugin.json` の `license == "MIT"` | Critical | 公開停止、フィールド追加を案内 |
-| `README.md` の「ライセンス」セクションが存在 | High | 警告、`readme-toolkit` で追加を案内 |
-
-## 5. README の「ライセンス」セクション
-
-プラグイン README の末尾に必ず以下を含める（[`readme-policy.md`](readme-policy.md) 節 3 セクション 12）:
+プラグインの README の最後に置く。Skill の README には要らない。
 
 ```markdown
 ## ライセンス
 
-[MIT License](../../LICENSE) の下で配布されています。
+[MIT License](LICENSE)
+
+第三者の資料は、[出典の台帳](THIRD_PARTY_NOTICES.md)のとおり、それぞれのライセンスに従う。
 ```
 
-スキル README ではライセンス記載は任意（プラグイン直下の `LICENSE` がスキルにも適用される）。
+最後の 1 行は、第三者の資料があるときだけ書く。
 
-## 6. mit-license-toolkit との連携
+## 6. してはいけないこと
 
-| 連携元 | 連携内容 |
-|-------|--------|
-| `plugin-toolkit`（新規外形作成・既存追加） | プラグイン外形生成直前または直後に `mit-license-toolkit` を 利用中のホストのスキル機能経由で呼び出し、`LICENSE` 配置 + `plugin.json.license` 設定 |
-| `readme-toolkit` | プラグイン README 生成時に「ライセンス」セクションを差し込み（本ポリシー節 5 の定型文）|
-| `marketplace-publish` | 公開前検証で `LICENSE` / `plugin.json.license` を fail-closed 検証。不備時は `mit-license-toolkit` への接続を案内 |
-| `extension-review` | レビュー対象プラグインの LICENSE 整備状況を機械チェック項目として確認 |
-
-`mit-license-toolkit` の起動方法・引数仕様・実行フロー詳細は [`../../skills/mit-license-toolkit/SKILL.md`](../../skills/mit-license-toolkit/SKILL.md) を参照。
-
-## 7. 検証
-
-ライセンス関連の生成・更新後に以下を確認:
-
-- [ ] `plugins/{name}/LICENSE` が存在する
-- [ ] `LICENSE` の本文が本ポリシー節 2.2 の MIT 標準文と一致する
-- [ ] `Copyright (c) <year> <holder>` の `<year>` `<holder>` が空でない
-- [ ] `plugin.json` の `license` フィールドが `"MIT"` である
-- [ ] README に「ライセンス」セクションが存在する
-- [ ] `license-info.json` を新規保存した場合、`.agent/.local/` 配下に正しく配置されている
-- [ ] `license-info.json` は `.gitignore` 対象である（リポジトリにコミットされない）
-
-## 8. 禁止事項
-
-- プラグイン直下に `LICENSE` を配置せず公開すること（マーケットプレイス公開時に fail-closed）
-- `plugin.json` の `license` フィールドを欠落させること
-- `LICENSE` の本文を MIT 標準文以外に書き換えること（MIT 以外を使う場合は本スキル管轄外）
-- `Copyright (c) <year> <holder>` 行を空のまま、またはプレースホルダ `{year}` `{holder}` のまま公開すること
-- `license-info.json` をリポジトリにコミットすること（`.gitignore` 対象）
-- ライセンス選択をテキスト対話で済ませること（重要選択は 質問機能 必須）
-- `mit-license-toolkit` を介さずに `LICENSE` / `plugin.json.license` を場当たり的に編集すること（生成と検証の SSOT が崩れる）
-
-## 9. 関連ファイル
-
-| 用途 | ファイル |
-|-----|---------|
-| ADR | [`architecture-decisions.md`](../architecture/) ADR-029 |
-| README 規約（ライセンスセクション必須化） | [`readme-policy.md`](readme-policy.md) |
-| 検証ルール（プラグイン LICENSE 検証） | [`validation-rules.md`](../checklists/validation-rules.md) 節 2.2 |
-| 命名・配置（`LICENSE` 許可リスト追加） | [`conventions.md`](conventions-naming.md) 節 2.1 |
-| ユーザ対話（質問機能 優先） | [`user-interaction.md`](../guides/user-interaction.md) |
-| 担当スキル | [`../../skills/mit-license-toolkit/SKILL.md`](../../skills/mit-license-toolkit/SKILL.md) |
-| MIT 標準文の出典 | https://opensource.org/licenses/MIT / https://spdx.org/licenses/MIT.html |
+- `LICENSE` を置かずに公開すること、年や著作権者を雛形の印のまま残すこと
+- 標準文を書き換えること
+- 著作権者を推測で埋めること
+- 出典かライセンスの分からない資料を含めること
+- `license-info.json` をコミットすること
+- 配布物の `LICENSE` や台帳だけを直すこと

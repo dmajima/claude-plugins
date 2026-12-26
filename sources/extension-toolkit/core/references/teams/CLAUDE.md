@@ -1,19 +1,13 @@
 # teams/
 
-## 目的
+複数の観点を突き合わせるレビューの、役割の組み合わせを置く。どの対象でどれを使うかは [チームの選び方](../../skills/extension-review/references/team-selection.md)。
 
-extension-review スキルが利用する **エージェントチーム定義** を管理する。
+| ファイル | 内容 | 人数 |
+|---|---|---|
+| [plugin-review-team.md](plugin-review-team.md) | プラグイン全体 | 5〜6 人 |
+| [skill-review-team.md](skill-review-team.md) | スキル 1 つ | 3 人 |
+| [hook-security-team.md](hook-security-team.md) | フックの安全と、通知の到達 | 3 人 |
 
-## ファイル一覧
-
-| ファイル | 内容 |
-|---------|------|
-| [`skill-review-team.md`](skill-review-team.md) | スキルレビュー用チーム（3名構成） |
-| [`plugin-review-team.md`](plugin-review-team.md) | プラグインレビュー用チーム（5-6名構成） |
-| [`hook-security-team.md`](hook-security-team.md) | フックセキュリティレビュー用チーム（3名構成） |
-
-## 利用ルール
-
-- チーム定義は extension-review スキルの [選定手順](../../skills/extension-review/references/team-selection.md) から参照される
-- 各チーム定義には必須メンバー・フォールバック構成・最低議論ラウンドを含める
-- チームメンバーの追加・変更時は [役割分担](../guides/agent-utilization.md) の役割定義と整合させる
+- 定義には、目的・リード・メンバー・人数・議論の回数、担当ごとの観点、同梱していない役割に渡す観点、頼む文を書く。
+- 人数の決まりは [役割の分担](../guides/agent-utilization.md) の 6 節。メンバーを変えたら、この表と選び方の表も合わせる。
+- 担当の起こし方はホストで違うので、ここには書かない（[ホスト別の補足](../host.md)）。

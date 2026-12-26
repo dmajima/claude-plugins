@@ -1,44 +1,101 @@
-# ホスト共通の生成手順
+# 生成と検査の手順
 
-Node.js 22 以上を使用する。実行ファイルはこの文書から相対の [scaffold.mjs](../scripts/native/scaffold.mjs)。以下の `TOOL` はその絶対パス、`ROOT` は利用者が指定した対象リポジトリのルート。`--root` を省略すると現在の worktree のルートを使う。対象リポジトリだけに出力する。プラグインのインストール先には出力してはならない。
+一組の正本から、標準版・Codex 版・Copilot CLI 版・Claude Code 版を作る。Node.js 24 以上を使う。
+以下の `TOOL` は、この文書からの相対で [scaffold.mjs](../scripts/native/scaffold.mjs) の絶対パス、`ROOT` は利用者が指定した対象リポジトリのルート。
+`--root` を省くと、今の作業ツリーのルートを使う。プラグインの導入先には出力しない。
 
-## 作成と登録を分ける
+## 1. 考え方
 
-以下はプレビュー。必要な変更だけ、依頼の範囲を確認して同じ引数に `--apply` を追加する。各コマンドはローカルのファイル操作だけを行う。push、PR、公開、インストール、本体削除、実案件の移行は含まない。
+| 決まり | 内容 |
+|---|---|
+| 正本だけを直す | `sources/<名前>/` と `client-adapters/<対象>/<名前>/`。`distributions/` と `docs/maps/` は生成物なので、手で直さない |
+| 既定はプレビュー | 書く操作は、計画を示すだけで終わる。依頼の範囲を確かめてから、同じ引数に `--apply` を足す |
+| まとめて書く | 計画の後に変わったファイルがあれば止まる。途中で失敗したら、自分の変更だけを戻す |
+| 作成・掲載・公開は別 | 生成、カタログへの登録、外部への公開は、別の操作として、それぞれ頼まれたときだけ行う |
+
+終了コードは、0 が合格、1 が不合格か失敗、2 が未検査あり。`--json` を付けると、理由コードつきの JSON を返す。置き場の決まりは [構造規約](policies/conventions-structure.md)。
+
+## 2. 作る・足す
 
 ```sh
-node "$TOOL" create --root "$ROOT" --name example --skill inspect --author Example --description "仕様書を確認する"
+node "$TOOL" create --root "$ROOT" --name example --skill inspect --author "Example" --description "仕様書を確認する"
 node "$TOOL" add-skill --root "$ROOT" --name example --skill summarize --description "結果を要約する"
+node "$TOOL" add-hook --root "$ROOT" --name example --feature edit-advice --kind advice --target claude-code,codex --event "claude-code/PreToolUse:Edit|Write" --event "codex/PreToolUse:apply_patch" --description "編集の対象を知らせる"
 ```
 
-- `create` の既定は `--host both`。`claude` と `codex` も指定できる。作成対象は選んだホストのマニフェスト、共通のスキルと手順、README、MIT LICENSE。作者と目的は依頼内容から確定し、不明なら確認する。新規の版は 0.1.0。複数のスキルを同じディレクトリで管理する。
-- [共通雛形](templates/native/skill.md.tmpl) に具体的な入力、処理、出力、完了・停止条件を補い、パッケージ内の参照と動作を確認する。共通本文に相手の設定・環境変数・UI 操作を要求しない。ホスト別の補足は必要時だけ `references/hosts/` に分ける。
-- `add-skill` は既存ホストを維持する。スキル一覧を限定している場合は自動で公開範囲を広げず停止する。特定のスキルだけを有効にする場合は、そのスキルのフォルダを Codex マニフェストの `skills` に明示する。既存プラグインの追加・改修後は版、README とテストを更新する。
-- 同じ入力で再実行したとき、同一の生成物には書き込まない。編集済みの雛形には衝突を通知する。既存プラグインにホストを追加する場合は、明示依頼の下で別途対応範囲をレビューする。
+| 操作 | すること |
+|---|---|
+| `create` | 正本、評価例、配布の設定を作る。既定の配布先は Claude Code・Codex と標準版。Copilot CLI は `--target` に書いたときだけ加える。作者と目的が不明なら、先に利用者に確かめる |
+| `add-skill`・`add-mcp` | 正本に足し、全ての配布先を必須か未対応に分類する。公開の範囲が増えるので、台帳の承認待ちに書く |
+| `add-hook` | 配布先・機能 ID・種類（助言 `advice`、文脈の追加 `context`、守り `guard`、開始と終了 `lifecycle`）・イベントが必須。標準版には出せない。Copilot CLI には守りを出せない |
+| `add-agent`・`add-command` | 役割定義の本文は正本に、付与情報とコマンドは Claude Code のアダプターに足す |
 
-## ローカルカタログ
+雛形には、具体的な入力・処理・出力・完了と停止の条件を書き足す。旧構成の引数も使える（`--host claude` は `claude-code`、`--host codex` は `codex`、`--host both` はその両方）。
+
+## 3. 生成する・確かめる
 
 ```sh
-node "$TOOL" register --root "$ROOT" --name example --host both --marketplace example
-node "$TOOL" sync-readme --root "$ROOT" --name example --host both
+node "$TOOL" build --root "$ROOT" --name example --apply
+node "$TOOL" validate --root "$ROOT" --name example --base "$BASE_SHA"
 ```
 
-`register` は登録対象を明示した場合だけ実行する。カタログがないときは `--marketplace` に接頭辞を渡し、個別の名前で作る。既存の名前・登録とユーザーの説明文を維持する。カタログに版は記載しない。`sync-readme` は登録済みの版とルート README の表だけを同期し、未掲載なら停止する。各カタログ操作で `--host` は必須。リモート配布は別の承認と手順が必要。
+`BASE_SHA` は、比べる相手のコミット。公開の枝（main）との分かれ目を使う。`--base` を省くと、`origin/main` か `main` との分かれ目を自分で求める。`build` は、正本に誤りがあれば何も書かない。`validate` は次を別々に判定する。
 
-掲載解除には `node "$TOOL" unregister --root "$ROOT" --name example --host codex` を使う。依頼された掲載先に合わせて `claude`、`codex`、`both` を明示する。掲載解除の承認後、同じ引数に `--apply` を付ける。対象カタログの登録とルート README の導入コマンドだけを一緒に外す。[共通表](../skills/marketplace-toolkit/references/readme-sync.md) を使う場合、他方の掲載が残る行は維持する。選択先の未掲載、表の不整合、残る掲載プラグインからの同一カタログ依存があれば変更前に停止する。他ホストの掲載、共有本体、利用者設定は変更しない。操作の前後に両カタログを検査する。
+| 区分 | 見ること |
+|---|---|
+| 規格 | Agent Plugins v1.0.0 の Schema、Skill と MCP の書式 |
+| リリース条件 | 版・説明・作者名・ライセンス、第三者の資料の台帳（規格の違反とは分ける） |
+| 配置・意味・固有形式 | 置いてよいもの、分類の漏れ、リンク切れ、ホストごとの登録の形 |
+| 安全 | 見えない文字、SKILL.md の本文で Claude Code が置換・実行する形 |
+| 生成差分 | 再生成した結果と、パス・内容・mode が一致すること |
+| 版・公開範囲・台帳 | 比較の基準（`--base`。省くと公開の枝との分かれ目）からの変化。基準が取れなければ未検査になる。CI では失敗として扱う |
+| 証跡 | 必須機能の実測。掲載する配布物では、同じ内容での合格が要る |
 
-## 生成する拡張と作業先の区別
+`version` は、配布物の内容が変わったら上げる（[版の決まり](policies/versioning.md)）。
 
-対象はプラグインとその配布物。`create` と `add-skill` は共通手順と進捗の雛形を配布物の `references/` に同梱する。雛形は利用先で実行中のタスクにだけ使う。作業先の入口、案件の仕様書、同期基準や進捗を配布物から生成・同期しない。旧 `init-project` は廃止し、既存の生成物を移行しない。
+## 4. ホスト固有の内容
 
-質問には選択画面または会話を使い、必要な回答を待つ。手順や同梱スキルは現在のホストで使える機能で呼び出す。独立レビューなどの必須条件を満たせない場合は未実施と明記して停止する。特定の UI・フック・環境変数が必要な操作は対応ホストの補足手順に限る。
+`client-adapters/<対象>/<名前>/` に置く。書き方の対応は [生成先ごとの表記](notation.md)。
 
-## 検証とホスト分離
+- `adapter.json`: OS、ホストの最低対応版、要るランタイム、掲載先、表示情報の上書き
+- `readme.md`: 導入手順と制限。`host.md`: ホスト固有の手順（全ての配布先に置き、無ければその旨を書く）
+- `hooks.json`: 機能 ID ごとの登録。command・shell・失敗のときの扱いは、種類から生成器が決めるので書かない
+- `run.mjs`: フックの入口。共通処理は `core/scripts/` に置き、入口は入出力の変換だけを行う
+- `skills/<Skill>.json`・`agents/<役割>.json`: frontmatter に重ねる項目
 
-- [依存の判断基準](policies/dependencies-policy.md) に従い、同梱の雛形を優先する。外部スキルの参考利用や特定の業務に必要な CLI・接続をプラグイン全体の必須依存にしない。Claude Code の必須依存だけを該当のマニフェストに記載する。`dependencies` と `allowCrossMarketplaceDependenciesOn` は Codex 側に転記しない。
-- Claude Code の掲載済みプラグインの依存版は、同一カタログの提供元のマニフェストと照合する。自動照合は数値 3 要素（各 15 桁まで）の厳密一致、比較演算子、`~`、`^`、空白区切りの全条件一致に対応する。別カタログの指定版や未対応の構文は「要手動確認」として記録し、互換性が確認できるまで合格に含めない。
-- 対応ホストごとに、任意の外部プラグインを含めず単独導入を試す。代替手段の可否、必要な権限、未実施の範囲を同じ作業 ID で記録する。
-- ルートの `plugin.json` は Codex の公開範囲を変え得るため併置しない。共通のスキルと参照はプラグイン内で完結させる。Claude 専用のコマンドやエージェントを Codex から起動しない。
-- 既定の `hooks/hooks.json` は両ホストが検出する。フックが必要な方のマニフェストにだけ、Claude Code は `./adapters/claude-code.json`、Codex は `./adapters/codex.json` を指定する。コマンドは各ホストのルート変数から同梱の Bash スクリプトを参照する。許可の確認より前に止める Claude Code の守りのフックは、`shell` を `bash` にして先頭を `bash` ではなく `"$BASH" -p` にする形を勧める。PATH を探さないので作業ディレクトリに置かれた bash や WSL の bash に当たらず、一段目も環境の起動ファイル・選択肢・関数の影響を受けない（ADR-035。綴りは[ホスト別の表記](host.md)）。`bash` と `"$BASH"` の形も使える。Codex は `bash` の形だけ。既存の Claude 専用構成では既定位置も検査対象。フックの信頼・承認は引き継がない。
-- [check.mjs](../scripts/native/check.mjs) の絶対パスを `CHECK` に指定する。変更前コミットが判明していれば `node "$CHECK" --root "$ROOT" --base "$BASE_SHA"` を実行する。比較元なしでの `--base` 省略時は版上げと削除を確認できない。CI は PR または push の基準からの差分で数値の増加を検査する。個々のコミット前にも直前の版と比較する。比較元にあったプラグインの削除は `Review deletion` で止める。別のプラグインへの統合による廃止だけは、検査の表にある審査済みの組で、移管・昇版・両カタログ・移行の案内がそろったときに認める（[ADR-036](architecture/decisions-036.md)）。
-- 静的検査ではローカルカタログ、MIT、ルート README の版・導入コマンド、参照先、フック設定と実体、追跡境界を確認する。両 CLI での導入、明示起動、成果物、フックの実行と信頼状態は実測して区別する。外部接続にはモックを使い、未確認の項目は合格に含めない。
+Skill に制限（直接起動させない `internal`、モデルに起動させない `manual`、道具の禁止 `deny-tools`）を付けるときは、`targets.json` の `restrictions` に宣言する。表せない配布先では未対応に分類する。
+
+## 5. MCP を Claude Code 版へ変換する決まり
+
+| 標準の定義 | Claude Code 版 |
+|---|---|
+| `stdio` | そのまま。`${PLUGIN_ROOT}`・`${PLUGIN_DATA}` は Claude Code の変数に変え、同じ名前の環境変数でサーバーに渡す |
+| `streamable-http` | `http` |
+| `sse`、`./` で始まる `command` | 使わない（生成エラー） |
+| 既定（`${PLUGIN_ROOT}`）と違う `cwd`、ほかの `${…}` | 実測するまで使わない（生成エラー） |
+
+同梱するサーバーは MCP 2026-07-28 版だけに対応させ、外部の命令を起動しない。
+
+## 6. 掲載する・外す
+
+```sh
+node "$TOOL" register --root "$ROOT" --name example --target claude-code,codex --marketplace example
+node "$TOOL" unregister --root "$ROOT" --name example --target codex
+```
+
+どちらも配布先の指定が必須。対象のカタログと、ルートの README の対応する行だけを変える。ほかのプラグインが依存していれば、外さずに止まる。`sync-readme` は、版と、配布先ごとの対応する版の表をそろえる。カタログに版は書かない。
+
+## 7. 旧構成からの移行
+
+旧構成（`plugins/<名前>/`）のプラグインには、作成の操作を使わない。`import`・`switch`・`withdraw`・`record` を、[restructure-toolkit](../skills/restructure-toolkit/SKILL.md) の手順に沿って使う。
+
+## 8. リポジトリ全体の検査
+
+```sh
+node "$CHECK" --root "$ROOT" --base "$BASE_SHA"
+```
+
+`CHECK` は [check.mjs](../scripts/native/check.mjs) の絶対パス。新旧の構成が混在していても、プラグインごとの状態に合わせて、カタログの参照先、ルートの README、版、凍結した旧構成を確かめる。
+
+静的な検査で分かるのは、配布物の形までである。導入・起動・通知の到達は、実機で確かめて台帳に残す。確かめていないものを、合格に含めない。
+強制終了の後は、`node "$TOOL" recover --root "$ROOT"` で、残った変更を確かめてから `--apply` で戻す。後からほかの人が変えたファイルがあると、片付けずに止まる。今の内容でよいと確かめたら、`--accept-current` を付ける。

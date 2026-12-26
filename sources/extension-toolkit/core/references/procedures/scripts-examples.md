@@ -1,78 +1,63 @@
-# スクリプト OK/NG 例と移行ガイド
+# スクリプトの良い例と悪い例
 
-ルール本体は `../policies/scripts-policy.md` を参照。本ファイルは具体的な OK/NG 例と既存スキルの移行手順を収録する。
+決まりは [scripts-policy.md](../policies/scripts-policy.md)。ここには、判断に迷いやすい形だけを載せる。
 
-## 4. OK / NG 例
+## 1. 処理の直書き
 
-### 4.1 NG 例（インライン記載してはならない）
-
-以下は `references/automated-checks.md` に直接インライン Python を書いた違反例。
+悪い例。条件と例外の処理を、資料の中に書いている。直すたびに、写した先も直すことになる。
 
 ```python
 import yaml, json
-
-with open(skill_md, 'r', encoding='utf-8') as f:
-    content = f.read()
-parts = content.split('---', 2)
-yaml.safe_load(parts[1])
+with open(skill_md, encoding="utf-8") as f:
+    parts = f.read().split("---", 2)
+if len(parts) < 3:
+    raise SystemExit("frontmatter が無い")
+print(json.dumps(yaml.safe_load(parts[1]), ensure_ascii=False))
 ```
 
-理由: 制御構造・例外処理を含み、再利用が見込まれる。
+良い例。処理は `scripts/checks/` のファイルに置き、本文には呼び出し方だけを書く。
 
-### 4.2 OK 例（呼び出し方の提示）
-
-`scripts/checks/run_checks.py` に実行ロジックを切り出し、md には呼び出し方のみを記載する:
-
-```bash
-"${PY}" "${SKILL_DIR}/scripts/checks/run_checks.py" --target "${TARGET_DIR}" --output "${OUT_JSON}"
+```sh
+"$PYTHON" "$SKILL_DIR/scripts/checks/run_checks.py" --target "$TARGET" --output "$RESULT"
 ```
 
-理由: 実行ロジックは `scripts/checks/run_checks.py` に切り出され、md には呼び出し方のみが残る。
+## 2. 1 つの仕事の命令
 
-### 4.3 OK 例（単発コマンド）
+良い例。1 行で、1 つの仕事だけをする。ファイルに分けなくてよい。
 
-```bash
-mkdir -p .agent/.local/work/20260501_01_foo/{inputs,workspace}
+```sh
+git -C "$ROOT" status --short
 ```
 
-理由: 1 行・1 責務・制御構造なし。
+## 3. Python の環境
 
-### 4.4 NG 例（venv 構築をインラインで書く）
+悪い例。環境の作り方を、Skill ごとに書いている。
 
-以下の書き方は禁止（venv ライフサイクルはプラグイン直下スクリプトに統一）:
-
-```bash
+```sh
 python -m venv "$WORKSPACE/.venv"
-"$WORKSPACE/.venv/Scripts/pip" install --quiet -r requirements.txt
+"$WORKSPACE/.venv/Scripts/pip" install -r requirements.txt
 ```
 
-理由: venv ライフサイクルはプラグイン直下に事前ビルドされたスクリプトを呼ぶ運用に統一する。
+良い例。プラグインに 1 組だけあるスクリプトを呼ぶ。作業フォルダの確かめ、印、依存のハッシュの照合は、その中で行う。
 
-### 4.5 OK 例（venv 構築の呼び出し）
-
-```bash
-bash "$CLAUDE_PLUGIN_ROOT/scripts/setup/setup_venv.sh" \
-  -WorkDir "$SessionDir/workspace" \
-  -RequirementsPath "$CLAUDE_PLUGIN_ROOT/scripts/setup/requirements.txt"
+```sh
+bash "$PLUGIN_DIR/scripts/setup/setup_venv.sh" -WorkDir "$TASK_DIR/workspace"
 ```
 
-## 8. 移行ガイド（既存スキル向け）
+## 4. 同梱ファイルの探し方
 
-既存スキルが本ポリシーに違反している場合の移行手順:
+悪い例。ホストの変数か、作業ディレクトリに頼っている。ほかのホストや、違う場所から呼ぶと動かない。
 
-1. **インラインスクリプトの切り出し**
-   - 該当コードブロックを `scripts/{業務}/{name}.py` または `.sh` に切り出す
-   - md は呼び出し例（5 行以下）に置換する
+```js
+const template = readFileSync('./references/templates/report.md', 'utf8')
+```
 
-2. **トップレベル `scripts/` から `scripts/` への移動**
-   - `plugins/{name}/scripts/...` を `plugins/{name}/scripts/...` へ移動
-   - `plugins/{name}/skills/{skill}/scripts/...` を `plugins/{name}/skills/{skill}/scripts/...` へ移動
+良い例。スクリプト自身の位置から求める。
 
-3. **venv スクリプトのプラグイン直下昇格**
-   - スキル配下の `scripts/setup/setup_venv.sh` 等を削除
-   - プラグイン直下 `scripts/setup/` に統合（既存があれば再利用）
-   - `requirements.txt` をプラグイン直下に統合し、全スキルの依存をマージ
+```js
+const template = readFileSync(new URL('../../references/templates/report.md', import.meta.url), 'utf8')
+```
 
-4. **スキル側 references の更新**
-   - 「環境構築」節を「プラグイン直下スクリプトの呼び出し」に書き換え
-   - スキル独自の Python バージョン要件等は `setup_venv.sh` の `-MinPythonVersion` パラメータで渡す
+## 5. 既存のプラグインを合わせるとき
+
+旧構成のプラグインを新構成へ移す作業は、[restructure-toolkit](../../skills/restructure-toolkit/SKILL.md) の手順で行う。置き場の移動とリンクの書き換えは生成器が行い、直書きの切り出しと、環境のスクリプトの統合は人が行う。

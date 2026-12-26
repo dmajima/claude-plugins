@@ -1,55 +1,41 @@
-# extension-toolkit references/
+# references/
 
-Claude Code と Codex が extension-toolkit の作成・レビュー・公開作業を行う際に従う原則とナビゲーション。
-
-## 目的と範囲
-
-このディレクトリは extension-toolkit プラグイン横断の **SSOT（唯一の情報源）** を集約する。ポリシー・ガイド・チェックリスト・ADR・テンプレート・チーム定義・実行スクリプトを含む。
+拡張（プラグイン・Skill・フック・役割定義・コマンド・カタログ）を作り、確かめ、公開するときに読む資料の索引。
 
 ## 原則
 
-1. **SSOT 優先**: ルールの正典は `policies/` 配下のファイルである。他ファイルは SSOT を参照し、重複記述しない
-2. **ファイル種別の分離**: 1 ファイルに 1 種別（ポリシー / ガイド / チェックリスト / 手順 / テンプレート / ADR）。混在禁止
-3. **200 行制約**: 各ファイルは 200 行以下。超過時は分割する
-4. **ADR による変更管理**: 構造変更・新規ルール追加時は `architecture/` に ADR を追記してからルールを変更する
-5. プラグイン・スキル直下の人間向け README は実行手順に使わない。検査対象の README と、明示されたチェックリストの索引は用途に従い確認する
-6. **パスポータビリティ**: ファイル参照は相対パスを使用。絶対パス・環境変数・ドライブレターは禁止（`policies/path-portability.md`）
-7. **スクリプトは `scripts/` に集約**: 実行可能ファイルは `scripts/` 配下にのみ配置（ADR-025）
-8. **テンプレートは `templates/` に集約**: ひな形ファイルは `references/templates/` に配置。未解決の相対パスを含んでよい
-9. **レビューはフレッシュ起動**: レビュー実施時は修正実装と同一コンテキストで行わない（`checklists/review-freshness.md`）
+1. **正本だけを直す**　`sources/` と `client-adapters/` を直し、`distributions/` は作り直す（[conventions-structure.md](policies/conventions-structure.md)）
+2. **共通の本文に、ホストの前提を書かない**　生成先の表記は [notation.md](notation.md)、動かしているホストの補足は [host.md](host.md) に分ける
+3. **決まりの正本は `policies/`**　ほかの資料は、写さずにリンクする
+4. **構造を変える前に、決定を書く**　`architecture/` に ADR を足してから変える
+5. **確かめていないことを、合格と書かない**　未検査・未実施は、そのまま伝える
+6. **公開は利用者が決める**　登録・公開・送信は、それぞれ頼まれたときだけ行う
+7. **レビューは別の担当に任せる**　作った担当の自己確認で代えない（[review-freshness.md](checklists/review-freshness.md)）
 
-## ナビゲーション
+## 作業から探す
 
-| タスク | 最初に読む | 次に読む |
-|-------|----------|---------|
-| **新規生成・ホスト別の配布検査** | [native.md](native.md) | [ADR-034](architecture/decisions-034.md) |
-| **スキルを新規作成する** | `policies/conventions-structure.md` 節 3 | `policies/conventions-naming.md` → `guides/description-guide.md` → `templates/skill/` |
-| **プラグインを新規作成する** | `policies/conventions-structure.md` 節 2 | `policies/license-policy.md` → `templates/plugin/` |
-| **コマンドを新規作成する** | `policies/conventions-structure.md` | `policies/argument-policy.md` → `templates/command/` |
-| **レビューを実施する** | `checklists/validation-rules.md` | 対象種別の個別チェックリスト（`../skills/extension-review/references/checklists/`） |
-| **バージョンを更新する** | `policies/versioning.md` | `../skills/extension-review/references/checklists/versioning.md` |
-| **マーケットプレイスに公開する** | `policies/readme-policy.md` | `../skills/marketplace-publish/SKILL.md` |
-| **ADR を追加する** | `architecture/` 配下の最新ファイル | `policies/conventions-general.md` 節 11 |
-| **README を書く** | `policies/readme-policy.md` | `guides/readme-writing-guide.md` |
-| **evals を書く** | `guides/eval-guide.md` | `templates/skill/evals/` |
-| **MIT LICENSE を配備する** | `policies/license-policy.md` | `../skills/mit-license-toolkit/SKILL.md` |
+| 作業 | 最初に読む | 次に読む |
+|---|---|---|
+| どの Skill を使うか、進捗の残し方 | [authoring.md](authoring.md) | [host.md](host.md) |
+| 生成と検査 | [native.md](native.md) | [notation.md](notation.md) |
+| プラグインを作る | [conventions-structure.md](policies/conventions-structure.md) | [dependencies-policy.md](policies/dependencies-policy.md)、[license-policy.md](policies/license-policy.md) |
+| Skill を作る | [conventions-structure.md](policies/conventions-structure.md) の 4 節 | [description-guide.md](guides/description-guide.md)、[eval-guide.md](guides/eval-guide.md) |
+| フックを作る | [hook-toolkit](../skills/hook-toolkit/SKILL.md) | [ADR-104・105](architecture/decisions-101-108.md) |
+| スクリプトを書く | [scripts-policy.md](policies/scripts-policy.md) | [scripts-examples.md](procedures/scripts-examples.md) |
+| 版を上げる | [versioning.md](policies/versioning.md) | [native.md](native.md) の 3 節 |
+| README を書く | [readme-policy.md](policies/readme-policy.md) | [readme-writing-guide.md](guides/readme-writing-guide.md) |
+| レビューする | [validation-rules.md](checklists/validation-rules.md) | [extension-review](../skills/extension-review/SKILL.md) |
+| 旧構成から移す | [restructure-toolkit](../skills/restructure-toolkit/SKILL.md) | [native.md](native.md) の 7 節 |
+| 作業を終える | [completion-checklist.md](checklists/completion-checklist.md) | — |
 
-## ディレクトリ構成
+## ディレクトリ
 
-| ディレクトリ | 種別 | 参照タイミング |
-|------------|------|-------------|
-| `policies/` | 制約・禁止ルール | 作成・変更時に必ず確認 |
-| `guides/` | 設計指針・ベストプラクティス | 設計判断時に参照 |
-| `checklists/` | 検証項目 | 完了前・レビュー時に走査 |
-| `procedures/` | 作業手順・例集 | 具体的な操作手順が必要な時 |
-| `architecture/` | ADR | 構造変更の判断・根拠確認時 |
-| `templates/` | ひな形 | 新規作成時にコピー元として使用 |
-| `teams/` | チーム定義 | レビュー起動時にチーム編成を確認 |
-| `scripts/` | 実行スクリプト | venv 構築・hook 実行・evals 実行時 |
-
-## 禁止事項
-
-- `README.md` をエージェント動作の参照先として使うこと
-- SSOT 以外のファイルにルールの正典を記述すること
-- `references/` 配下以外にナレッジファイルを配置すること
-- ADR なしで構造規約を変更すること
+| 場所 | 種別 |
+|---|---|
+| [policies/](policies/CLAUDE.md) | 守ることと、してはいけないこと |
+| [guides/](guides/CLAUDE.md) | 設計と書き方の指針 |
+| [checklists/](checklists/CLAUDE.md) | 確かめる項目 |
+| [procedures/](procedures/CLAUDE.md) | 手順と、良い例・悪い例 |
+| [architecture/](architecture/CLAUDE.md) | 決定（ADR） |
+| [templates/](templates/CLAUDE.md) | 雛形 |
+| [teams/](teams/CLAUDE.md) | チームの定義 |

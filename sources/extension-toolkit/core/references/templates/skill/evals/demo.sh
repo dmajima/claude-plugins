@@ -1,150 +1,62 @@
 #!/usr/bin/env bash
-# {skill-name} スキルの代表シナリオを自動デモする再現可能スクリプト (Bash 版)
-# (B-3: improvement-backlog 由来)
+# {skill-name} の実演。代表の依頼・分岐・止まる場合を、同じ手順で繰り返し見せる。
 #
+#   bash demo.sh                                  何を動かすかだけを示す（既定）
+#   bash demo.sh --execute --workspace <作業先>    実際に動かす
 #
-# A-1 (動作デモ + ユーザ承認フロー必須化) と整合する、セッションを跨いで
-# 同じデモを再現できるテンプレート。新規スキル作成時にこのファイルを
-# skills/{skill-name}/evals/demo.sh にコピーし、`{...}` プレースホルダを
-# 実際のコマンド・期待値で埋める。
-#
-# 実装方針:
-# - 代表的な正常系 (dry-run) を必ず含める
-# - 主要分岐 1 件以上を実行 (引数・フラグ違いで挙動が変わる箇所)
-# - 質問機能 含有スキルなら「対話モードへの誘導コマンド」を 1 件記載
-#   (対話 UI そのものは 現在のセッションでないと発火しないため、
-#    誘導コマンドの起動確認まで demo.sh で扱う)
-# - エラーパス (引数不正・前提不足等) を 1 件含める
-# - ファイル副作用がある場合は実行前に「これから何が起きるか」を提示
-# - 終了時に再現コマンド一覧と「承認確認時の論点」をユーザに提示
-#
-# 使い方:
-#   # 計画のみ表示 (副作用ゼロ; 既定)
-#   bash demo.sh
-#
-#   # 実コマンドを実行 (dry-run は副作用なし)
-#   bash demo.sh --no-whatif
-#
-# 関連:
-# - A-1: completion-checklist.md 節 2.4 (動作デモ + 承認取得)
-# - B-2: run_evals.py (このスクリプトは B-2 の runnable: true ケースとして
-#         登録するか、または開発者向けデモとして別運用するか選択可能)
-# - ADR-032: 動作デモ + 承認フロー必須化
-
+# 写したら、下の {…} を実際のコマンドと、期待する終了コードに置き換える。
+# 書き込みを伴う操作は、プレビューや dry-run のコマンドだけを並べる。
+# 終了コードは、全て期待どおりなら 0、違うものがあれば 1、引数の誤りは 2。
 set -euo pipefail
 
-# --- 引数パース ---
-whatif=true
+execute=false
 workspace=""
-
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --no-whatif)
-      whatif=false; shift ;;
+    --execute) execute=true; shift ;;
     --workspace)
-      workspace="${2:-}"; shift 2 ;;
-    -*)
-      echo "Unknown option: $1" >&2; exit 2 ;;
-    *)
-      echo "Unexpected argument: $1" >&2; exit 2 ;;
+      [[ $# -ge 2 ]] || { echo "--workspace に、今回の作業先を指定する" >&2; exit 2; }
+      workspace="$2"; shift 2 ;;
+    *) echo "知らない引数: $1" >&2; exit 2 ;;
   esac
 done
+if [[ "$execute" == true && ! -d "$workspace" ]]; then
+  echo "--execute を使うときは、今回の作業先を --workspace で指定する" >&2
+  exit 2
+fi
 
-# --- ヘルパ ---
-write_section() {
-  local title="$1"
-  printf '\n================================================================\n'
-  printf '  %s\n' "$title"
-  printf '================================================================\n'
-}
+here="$(cd "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)" # スキルのディレクトリ
+failed=0
 
-invoke_demo_step() {
-  local name="$1"
-  local command="$2"
-  local expect_exit_code="${3:-0}"
-  local continue_on_error="${4:-false}"
-
-  write_section "Step: $name"
-  printf '  Command: %s\n' "$command"
-  printf '  Expect exit code: %s\n' "$expect_exit_code"
-
-  if [[ "$whatif" == "true" ]]; then
-    printf '  [WhatIf] スキップ (副作用ゼロモード)\n'
-    return 0
-  fi
-
-  set +e
-  output=$(bash -c "$command" 2>&1)
-  local rc=$?
-  set -e
-
-  printf '%s\n' "$output"
-  printf '  exit code: %d\n' "$rc"
-
-  if [[ "$continue_on_error" != "true" && "$rc" -ne "$expect_exit_code" ]]; then
-    printf '  [ERROR] Unexpected exit code: %d (expected %s)\n' "$rc" "$expect_exit_code"
-    if [[ "$continue_on_error" != "true" ]]; then
-      exit 1
-    fi
+# step <見出し> <期待する終了コード> <コマンドと引数...>
+step() {
+  local title="$1" expected="$2" code=0
+  shift 2
+  printf '\n== %s（期待する終了コード %s）\n   %s\n' "$title" "$expected" "$*"
+  [[ "$execute" == true ]] || return 0
+  (cd "$workspace" && "$@") || code=$?
+  if [[ "$code" -eq "$expected" ]]; then
+    printf '   期待どおり\n'
+  else
+    printf '   期待と違う: %s\n' "$code"
+    failed=$((failed + 1))
   fi
 }
 
-# --- デモシナリオ ---
-write_section "{skill-name} デモ実行開始"
-printf '  WhatIf モード: %s\n' "$whatif"
-printf '  Workspace:     %s\n' "$workspace"
-printf '\n'
-printf '  実施するシナリオ:\n'
-printf '    1. 代表的な正常系 (dry-run)\n'
-printf '    2. 主要分岐の動作確認\n'
-printf '    3. 対話モード誘導 (質問機能 を発火する場合)\n'
-printf '    4. エラーパス確認 (引数不正等)\n'
-printf '\n'
+# 例: step "代表の依頼" 0 node "$here/scripts/check/main.mjs" --dry-run sample.txt
+step "代表の依頼" 0 "{代表の依頼を確かめるコマンド}"
+step "分岐: {分岐の名前}" 0 "{その分岐を通るコマンド}"
+step "止まる場合" 1 "{正しくない引数や、足りない前提でのコマンド}"
 
-if [[ "$whatif" == "false" ]]; then
-  [[ -n "$workspace" && -d "$workspace" && -f "$workspace/../progress.md" ]] || { echo "Specify --workspace for an existing task" >&2; exit 2; }
+printf '\n== 会話で確かめること\n'
+printf '   %s\n' "{尋ねる動作があれば、それを起こす依頼の文。無ければ、この 2 行を消す}"
+
+if [[ "$execute" != true ]]; then
+  printf '\nまだ動かしていない。--execute --workspace <作業先> を付けると動かす（%s）\n' "$here"
+  exit 0
 fi
-
-# Step 1: 代表的な正常系 (必ず dry-run / --whatif 等の副作用ゼロコマンドを使う)
-invoke_demo_step \
-  "代表的な正常系 (dry-run)" \
-  "{ 例: bash scripts/main.sh --dry-run }" \
-  "0"
-
-# Step 2: 主要分岐 (引数違いで挙動が変わるブランチを実行)
-invoke_demo_step \
-  "主要分岐 A (例: --scope global)" \
-  "{ 例: bash scripts/main.sh --scope global --dry-run }" \
-  "0"
-
-# Step 3: 対話モード誘導 (質問機能 を含むスキルのみ)
-write_section "Step: 対話モード誘導"
-printf '  現在のセッションで以下を実行することで、質問機能 実発火を確認:\n'
-printf '\n'
-printf '    /your-command       # 引数なしで起動 → 質問機能 発火\n'
-printf '\n'
-printf '  (本スクリプトからは UI を直接発火できないため誘導のみ)\n'
-
-# Step 4: エラーパス (引数不正・前提不足等)
-invoke_demo_step \
-  "エラーパス (例: 不正引数)" \
-  "{ 例: bash scripts/main.sh --scope INVALID }" \
-  "1" \
-  "true"
-
-# --- 完了サマリ ---
-write_section "デモ実行完了"
-printf '\n'
-printf '  承認確認時の論点 (ユーザに 質問機能 で問うべき項目):\n'
-printf '    - 全 Step の標準出力に想定外のエラー/警告がないか\n'
-printf '    - 副作用 (生成ファイル / 設定変更) が想定通りか\n'
-printf '    - 対話モード誘導の UI 表示が読みやすいか\n'
-printf '\n'
-printf '  再現コマンド (この demo.sh 自体):\n'
-if [[ "$whatif" == "true" ]]; then
-  printf '    bash evals/demo.sh\n'
-else
-  printf '    bash evals/demo.sh --no-whatif\n'
+if [[ "$failed" -gt 0 ]]; then
+  printf '\n期待と違うものが %s 件ある\n' "$failed"
+  exit 1
 fi
-printf '\n'
-printf '  ADR-032 に従い、これらの結果を 質問機能 で承認してから引き渡しに進むこと。\n'
+printf '\n全て期待どおり。この結果を見せて、承認を得てから引き渡す\n'

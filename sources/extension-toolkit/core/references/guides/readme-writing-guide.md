@@ -1,217 +1,150 @@
-# README 記述ガイド（テンプレート・記述例集）
+# README の書き方
 
-ルール本体は `../policies/readme-policy.md` を参照。本ファイルはテンプレートと記述例を収録する人間向けガイドである。
+何を、どこに書くかの決まりは [README の方針](../policies/readme-policy.md) にある。ここでは、書き方と例を示す。
 
-## 4. 「このドキュメントについて」セクションの定型文
+## 1. 雛形
+
+| 書くもの | 元にするもの |
+|---|---|
+| 新構成の `core/README.md` | `create` が作る最小の README。書き足すときの見本は [plugin/README.md](../templates/plugin/README.md) |
+| Claude Code の `readme.md` | [readme-claude-code.md](../templates/plugin/readme-claude-code.md)（A〜D の全部入り） |
+| Codex・Copilot CLI・標準版の `readme.md` | 3 節の例 |
+| Skill の README | `create` と `add-skill` が作る README。見本は [skill/README.md](../templates/skill/README.md) |
+| ルートの README | [marketplace/README.md](../templates/marketplace/README.md) |
+| そのほかのフォルダの README | [readme/README.md](../templates/readme/README.md) |
+
+`create` と `import` が作る `readme.md` は、登録と導入のコマンドだけである。使える機能、再承認、制限は書き足す。
+
+## 2. 共通の部分（`core/README.md`）
+
+### 2.1 冒頭
+
+何ができるかを、利用者の言葉で書く。部品の一覧や、内部の名前から始めない。
+
+| | 例 |
+|---|---|
+| 良い | 「仕様書を読み、抜けと矛盾を一覧にするプラグイン。」 |
+| 悪い | 「3 つのスキルと 2 つの役割定義で構成される、仕様検査の統合基盤。」 |
+
+### 2.2 このドキュメントについて
 
 ```markdown
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` および `references/` 配下を参照してください。
+人向けの利用ガイド。AI エージェントは、実行のときにこの README を参照しない。
 ```
 
-スキルなら上記。プラグインなら以下:
+### 2.3 使い方
+
+依頼の言葉と、得られるものを並べる。ホストごとの起動の書き方は `readme.md` に書く。
 
 ```markdown
-## このドキュメントについて
+## 使い方
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。各スキルの動作本体は `skills/{skill-name}/SKILL.md` および `references/` 配下を参照してください。
+| したいこと | 依頼の例 |
+|---|---|
+| 配布の前に確かめる | 「このプラグインを配布前に検査して」 |
+| 結果を文書に残す | 「検査の結果を表にまとめて」 |
 ```
 
-## 5. 導入手順の書き方
+### 2.4 知っておくこと
 
-### 5.1 プラグイン（Claude Code の必須 4 要素・ADR-018 準拠）
+利用者が後で驚くことを先に書く。
 
-この例は Claude Code 版に適用する。Codex 版では [共通手順](../native.md) に従い、該当カタログの追加・導入方法と明示的な起動例を記す。
+- 書き込む場所と、残るファイル
+- 外部への送信の有無と、送る内容
+- 止まる場合と、そのときにすること
+- できないこと
 
-プラグイン README の「導入手順」には以下を **必ず記載** する。(A) マーケットプレイス経由インストール、(B) ローカル複製インストール、(C) 自動更新の有効化、(D) 依存関係の個別インストール手順。
+## 3. ホスト別の部分（`readme.md`）
+
+`## 導入手順` の中に差し込まれるので、見出しは `###` から始める。配布先に関係のないことは書かない。
+
+### 3.1 Claude Code
+
+雛形の A〜D を全て残す。依存するプラグインが無ければ、D には「依存するプラグインは無い」とだけ書く。
+設定ファイルの場所は、利用者が開けるように、実際の名前で書く（[表記の対応](../notation.md)）。
+
+### 3.2 Codex
+
+````markdown
+```sh
+codex plugin marketplace add acme/plugins
+codex plugin add example@acme-codex-plugins
+```
+
+導入の後、CLI では `/hooks`、desktop では **Settings > Hooks** で、同梱のフックを確かめて承認する。承認するまでフックは動かない。版が上がったときも、もう一度の承認が要ることがある。
+
+始めるには `$example:inspect` を選び、確かめたいプラグインの場所を伝える。
+
+### 制限
+
+- コマンドの入口は無い。配布前の検査は `$example:inspect` に頼む。
+````
+
+フックの無いプラグインでは、承認の段落を消す。
+
+### 3.3 Copilot CLI
+
+````markdown
+```sh
+copilot plugin marketplace add acme/plugins
+copilot plugin install example@acme-copilot-plugins
+```
+
+導入の後、`/skills list` で読み込まれたスキルを確かめ、`/inspect` で始める。
+
+### 制限
+
+- 実機での動作は確かめていない（未実測）。
+- 編集の前の自動の案内は無い。編集の後に `/inspect` を呼んで確かめる。
+````
+
+実機で確かめたら、「未実測」の行を消す。確かめた版の番号は書かない。
+
+### 3.4 標準版
 
 ```markdown
-## 導入手順
+カタログには載せていない。このディレクトリを、Agent Plugins v1.0.0 に対応したクライアントに指定して読み込む。
 
-### 前提
+### 制限
 
-- Claude Code がインストール済み
-- {依存プラグインがあれば記載}
-
-### A. マーケットプレイス経由インストール（推奨）
-
-\`\`\`text
-/plugin marketplace add {marketplace-url}
-/plugin install {plugin-name}@{marketplace-name}
-\`\`\`
-
-### B. ローカル複製してインストール（オフライン・企業内環境向け）
-
-公開マーケットプレイスにアクセスできない環境では、リポジトリをローカルに複製してから登録する。
-
-\`\`\`bash
-# 1. リポジトリを複製
-git clone {repo-url} <local-path>
-
-# 2. 必要に応じてブランチ切替（特定リリースを使う場合）
-cd <local-path>
-git checkout {tag-or-branch}
-\`\`\`
-
-\`\`\`text
-# 3. ローカルパスでマーケットプレイスを登録
-/plugin marketplace add <local-path>
-
-# 4. プラグインをインストール
-/plugin install {plugin-name}@{marketplace-name}
-\`\`\`
-
-### C. 自動更新の有効化
-
-`~/.claude/settings.json` の `extraKnownMarketplaces` で `autoUpdate: true` を設定する。
-これによりセッション起動時にマーケットプレイス + インストール済みプラグインが自動更新される。
-
-\`\`\`json
-{
-  "extraKnownMarketplaces": {
-    "{marketplace-name}": {
-      "source": { "source": "github", "repo": "{owner}/{repo}" },
-      "autoUpdate": true
-    }
-  }
-}
-\`\`\`
-
-`autoUpdate: false` の場合は `/plugin update` を手動実行することで最新化できる。
-
-### D. 依存関係のインストール
-
-Claude Code で起動に必須の依存先だけを `.claude-plugin/plugin.json` の `dependencies` に宣言します。依存がなければ本節には「依存関係なし」と明記します。同じマーケットプレイスの依存先は名称と個別の導入手順を記載します。
-別のマーケットプレイスへの必須依存がある場合だけ、Claude 用カタログのルートで `allowCrossMarketplaceDependenciesOn` を指定し、次の D-1 / D-2 / D-3 の案内をすべて掲載します。利用者の登録や権限を確認せずに自動導入を前提にしません。D-2 は希望者向けの設定例です。
-任意の参考実装や一部の業務で使う外部ツールは用途と利用できない場合の手順を別に説明します。Codex 版には Claude 専用の宣言や設定手順を転記しません。
-
-**D-1. 依存マーケットプレイスの追加（必須）**
-
-\`\`\`text
-# 依存マーケットプレイスを追加
-/plugin marketplace add {dependency-marketplace-url}
-\`\`\`
-
-**D-2. 依存マーケットプレイスの自動更新（利用は任意）**
-
-`~/.claude/settings.json` の `extraKnownMarketplaces` に依存マーケットプレイスを `autoUpdate: true` で登録することで、依存プラグインもセッション起動時に自動更新される。自プラグインのマーケットプレイス登録（C 節）と同形式で並べて示す。
-
-\`\`\`json
-{
-  "extraKnownMarketplaces": {
-    "{dependency-marketplace-name}": {
-      "source": {
-        "source": "github",
-        "repo": "{owner}/{repo}"
-      },
-      "autoUpdate": true
-    }
-  }
-}
-\`\`\`
-
-**D-3. 依存プラグインの個別インストール（未解決の場合）**
-
-\`\`\`text
-/plugin install {dependency-plugin-1}@{dependency-marketplace}
-/plugin install {dependency-plugin-2}@{dependency-marketplace}
-\`\`\`
-
-依存プラグインの一覧は `plugin.json` の `dependencies` フィールドで確認できる。
-
-**Python など外部ツール依存**
-
-スキル内で Python venv や外部 CLI を使う場合、利用者環境にそれらが導入されていることが前提となる。本プラグインの場合の前提:
-
-- Python {version}+（{利用箇所}）
-- {その他のツール}
-
-### 動作確認
-
-\`\`\`text
-/{command-name} --help
-\`\`\`
+- 自動の通知は無い。編集の後に `inspect` を呼んで確かめる。
 ```
 
-#### 必須 4 要素の省略可否
+### 3.5 旧構成から切り替えたとき
 
-| 要素 | 省略可否 |
-|-----|---------|
-| A. マーケットプレイス経由 | **省略不可**（マーケットプレイス未公開でも、公開予定先 URL を `{未公開}` 等で明記） |
-| B. ローカル複製 | **省略不可**（公開状況に関係なく、再現可能なクローン手順を必ず記載） |
-| C. 自動更新 | **省略不可**（`autoUpdate` が利用できない環境向けの手動更新コマンドも併記） |
-| D. 依存関係 | 依存なしのプラグインは「依存関係なし」と **明示**（セクションごと省略は不可）。**クロスマーケットプレイス依存（`plugin.json` の `dependencies` に自マーケ名と異なる `marketplace` フィールド値を含む）の場合は D-1 / D-2 / D-3 の 3 ブロックを全て記載**（ADR-028 準拠） |
+経緯ではなく、利用者がすることとして書く。
 
-### 5.2 スキル
+| | 例 |
+|---|---|
+| 良い | 「2.x からの更新では、フックの承認をやり直す。前の版が保存した状態は引き継がれないので、必要な設定をもう一度行う。」 |
+| 悪い | 「3.0 で配布形式を標準形式に変更したため、承認の仕組みが変わりました。」 |
 
-```markdown
-## 導入手順
+## 4. Skill の README
 
-### 前提
+1 画面で読める長さにする。導入手順は書かず、プラグインの README へリンクする。
 
-- Claude Code がインストール済み
-- {依存プラグインがあれば記載}
+- 何をする Skill か（1〜2 文）
+- このドキュメントについて
+- 依頼の例と、得られるもの
+- 知っておくこと（書き込む場所、止まる場合）
+- 動作要件（道具が要るとき）
 
-### 起動方法
+評価例（`evals/`）は配布物に入らないので、リンクしない。
 
-以下のフレーズで自動起動します:
+## 5. 直すとき
 
-- 「{トリガーフレーズ例 1}」
-- 「{トリガーフレーズ例 2}」
+1. 正本の今の内容（`plugin.json`、`targets.json`、`skills/`、アダプター）を読み、README の記述と見比べる。
+2. 使えなくなった機能の説明と、経緯の記述を消す。
+3. `build` で配布物を作り直し、**配布先ごとの README を、差し込みの後の形で通して読む**。正本の側だけを読むと、見出しの重なりや、その配布先に無い機能の説明に気付けない。
 
-または `/extension {種別} {対象}` 経由で起動できます。
-```
+## 6. よくある誤り
 
-## 6. 利用方法の書き方
-
-### 6.1 最小例（必須）
-
-```markdown
-## 利用方法
-
-### 最小例
-
-ユーザ:
-> {ユーザの典型的な発話}
-
-Claude（要約）:
-> {期待される動作・出力の要約}
-```
-
-### 6.2 応用例
-
-```markdown
-### 応用例
-
-| 目的 | フレーズ | 動作 |
-|-----|---------|------|
-| {目的 1} | "{発話}" | {動作} |
-| {目的 2} | "{発話}" | {動作} |
-```
-
-## 7. 技術スタック・アーキテクチャの記述
-
-**README の後半（セクション 11 推奨位置）** に配置する。利用者がまず知りたいのは「使い方」であり、技術詳細ではない。
-
-```markdown
-## 技術スタック・アーキテクチャ
-
-### 内部構成
-
-- 10 スキル + 1 オーケストレータコマンド
-- SSOT (`references/`)
-- 推奨構成テンプレート (`references/templates/`)
-
-### 採用技術
-
-- Markdown / JSON / YAML
-- Python 3.10+（一部スクリプト）
-- Claude Code Skills API
-
-### アーキテクチャ判断
-
-詳細は ./references/architecture/ 配下の ADR ファイルを参照。
-```
-
-> 上記コードブロック内の「`./references/architecture/` を参照」は、生成 README が記述すべきサンプルテキストです。**実際の README ファイルでは Markdown リンク形式（角括弧でラベルを、丸括弧で URL を指定）で記述してください。** ここでは Markdown リンクとして書くと、本ファイル（README ではなく）から見た broken link として機械チェックで誤検出されるため、平文表記としています。
+| 誤り | 起きること | 直し方 |
+|---|---|---|
+| 起動の書き方を `core/README.md` に書く | 別のホストで、使えない書き方が表示される | `readme.md` に移す |
+| 動作要件を文章でも書く | 生成された表と食い違う | `adapter.json` の値を直し、文章は消す |
+| 動作を確認した版を書く | 検査で不合格になる | 台帳に試験の結果を残し、ルートの README に出す |
+| Claude Code だけのコマンドへ、`core/README.md` からリンクする | ほかの配布物でリンク切れになる | Claude Code の `readme.md` に移す |
+| 差し込み位置を消す、行の途中に書く | 生成が止まる | 単独の行に戻す |

@@ -1,10 +1,7 @@
-# PowerShell / .NET API 落とし穴 SSOT
+# PowerShell の落とし穴
 
-`extension-toolkit` 配下のスキル・プラグインで PowerShell スクリプトを書く際に
-繰り返し発生し得る .NET / PowerShell の API 落とし穴を蓄積する SSOT。
-
-C-1 由来（改善バックログ、経緯は git 履歴を参照）。各落とし穴は発見契機（コミット SHA・セッション日付）と
-回避コードを併記する。新しい落とし穴を発見したら本ファイルに追記すること。
+PowerShell のスクリプトを書くときに、繰り返し起きる間違いと、その避け方。PowerShell を使う場面は [scripts-policy.md](../policies/scripts-policy.md) の 4 節。
+同梱する `.ps1` は、Windows PowerShell 5.1 が BOM なしの UTF-8 を正しく読めないため、ASCII だけで書く。
 
 ---
 
@@ -16,11 +13,10 @@ C-1 由来（改善バックログ、経緯は git 履歴を参照）。各落�
 |------|------|
 | 症状 | `"/foo/bar".TrimStart("/foo/")` のような呼び出しで、文字列接頭辞ではなく **個別文字の集合** (`'/'`, `'f'`, `'o'`, `'b'`, `'a'`, `'r'`) として扱われる |
 | 結果 | 期待: `"bar"` / 実際: 文字集合に含まれる先頭文字を全て除去するため、想定外の結果になる |
-| 発見契機 | コミット `bbefbd0`（2026-05-18、maintenance プラグイン sync-settings）|
 | 根本原因 | .NET の `String.TrimStart` のオーバーロードは `(params char[])` のみで、`(string)` シグネチャを持たない。PowerShell の柔軟な型変換で文字列が char[] に暗黙変換される |
 | **誤** | `$rel = $path.TrimStart('./').TrimStart('/')` ← `.`, `/` の 2 文字集合として扱う（運良く動くが意図と異なる）|
 | **正** | `$rel = if ($path.StartsWith('./')) { $path.Substring(2) } else { $path } ; $rel = $rel.TrimStart('/')` |
-| 検出方法 | PSScriptAnalyzer（B-1 で導入）は本ケースを直接ルール化していないが、`PSPossibleIncorrectUsageOfRedirectionOperator` 等の関連ルールと併せて目視確認 |
+| 検出方法 | PSScriptAnalyzer では見つからない。目で確かめる |
 
 ```powershell
 # 誤: 接頭辞除去のつもりが char[] 解釈
@@ -74,7 +70,7 @@ if ($s.StartsWith("./")) { $s = $s.Substring(2) }
 | 症状 | `$value -eq $null` は配列の場合に **要素ごと比較** され、想定外の結果 |
 | **誤** | `if ($value -eq $null) { ... }` ← $value が配列だと要素別比較 |
 | **正** | `if ($null -eq $value) { ... }` ← 左辺を $null にすると配列との比較でも単一 bool |
-| 検出 | PSScriptAnalyzer の `PSPossibleIncorrectComparisonWithNull` ルール（B-1 で有効化済み）|
+| 検出 | PSScriptAnalyzer の `PSPossibleIncorrectComparisonWithNull` ルール |
 
 ### 3.2 文字列の空判定
 
@@ -102,7 +98,7 @@ if ($s.StartsWith("./")) { $s = $s.Substring(2) }
 |------|------|
 | 症状 | `Write-Output "日本語"` で `?` 化、`Write-Host "日本語"` は問題なし |
 | 原因 | `Write-Output` はパイプラインに渡るため、下流のホスト/外部プロセスのエンコーディングに依存。`Write-Host` はホスト直書きで `[Console]::OutputEncoding` を尊重 |
-| 回避策 | `<利用者規約>/tools/console-encoding.md` の必須プリフィクス（`chcp.com 65001` + `[Console]::OutputEncoding = UTF8` + `$OutputEncoding = UTF8`）をコマンド冒頭に必ず付与 |
+| 回避策 | `chcp.com 65001`・`[Console]::OutputEncoding`・`$OutputEncoding` を UTF-8 にしてから実行する |
 | 注意 | PSScriptAnalyzer は `PSAvoidUsingWriteHost` で `Write-Host` を非推奨扱いするが、ユーザ向け装飾出力では `Write-Host` の方が確実 |
 
 ---
@@ -154,7 +150,7 @@ if ($s.StartsWith("./")) { $s = $s.Substring(2) }
 | 項目 | 内容 |
 |------|------|
 | 症状 | `python` が複数バージョン入っていると意図しない python が起動 |
-| **正** | venv 内 python を絶対パスで明示: `& "${env:PLUGIN_DIR}/.venv/Scripts/python.exe" script.py` |
+| **正** | venv 内 python を絶対パスで明示: `& "$work/.venv/Scripts/python.exe" script.py` |
 
 ### 7.2 `Start-Process -Wait` は終了コードを `$LASTEXITCODE` に反映しない
 
@@ -168,14 +164,12 @@ if ($s.StartsWith("./")) { $s = $s.Substring(2) }
 | 項目 | 内容 |
 |------|------|
 | 症状 | `Start-Process -NoNewWindow` または `&` + ファイルリダイレクトで Python を起動すると、`python-pptx.Presentation` 呼び出しでプロセスが終了せずハング |
-| 発見契機 | セッション `20260521_01_convert_from_pptx_hung_repro`（fix/convert-from-pptx-hung ブランチ）|
 | 観測 | stdout/stderr 共に 0 byte のまま 30 秒以上経過、Python プロセスは生きているが CPU=0% |
 | 根本原因 | PowerShell ツールから直接子プロセスとして起動した Python は親の特定のコンソール/ハンドル環境を継承し、python-pptx の `Presentation` 内部処理で詰まる（`sys.stdin.close` / `os._exit` でも改善しない） |
 | **誤** | `& $py.exe script.py input.pptx output.md 1> stdout.log 2> stderr.log` ← ハング |
 | **誤** | `Start-Process -FilePath $py -ArgumentList @(...) -NoNewWindow -RedirectStandardOutput ...` ← ハング |
-| **正** | `Start-Job` 経由ラッパースクリプトを介して起動（実装例: `plugins/convert-doc/scripts/convert-from-pptx/run_via_job.sh`）|
+| **正** | `Start-Job` 経由ラッパースクリプトを介して起動|
 | 検出方法 | `procedures.md` の起動例が「ラッパー経由」になっているか、生 `&` / `Start-Process` 直叩きになっていないかをレビュー時に確認 |
-| グローバルルール | `<利用者規約>/tools/python-subprocess-hang-windows.md` を参照（全プロジェクト共通）|
 
 誤用と修正を比べる構文例（実行しない）
 
@@ -208,7 +202,6 @@ Remove-Job $job -Force
 | 項目 | 必須 |
 |------|------|
 | 症状 | はい（再現条件含む）|
-| 発見契機（コミット SHA + セッション日付）| はい |
 | 根本原因（.NET/PS の仕様レベル）| はい |
 | **誤** と **正** のコード対比 | はい |
 | 検出方法（PSScriptAnalyzer ルール名等）| 可能なら |
@@ -217,7 +210,5 @@ Remove-Job $job -Force
 
 ## 9. 関連ドキュメント
 
-- `<利用者規約>/tools/console-encoding.md` — PowerShell コンソール出力エンコーディングのグローバルルール
-- `<利用者規約>/tools/shell-preference.md` — Bash 標準・PowerShell はフォールバック時のみ
-- [`automated-checks.md`](../../skills/extension-review/references/automated-checks.md) 節 14 — PSScriptAnalyzer 統合（B-1）
+- [`automated-checks.md`](../../skills/extension-review/references/automated-checks.md) — 機械検査の一覧。PSScriptAnalyzer は含まないので、上の「検出方法」は別に行う
 - ADR-032 — 動作デモ + ユーザ承認フロー必須化（実機検証で本ファイルの落とし穴を検出する補完手段）

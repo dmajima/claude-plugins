@@ -1,15 +1,15 @@
 # description 設計ガイド（SSOT）
 
-スキル・コマンド・エージェント・プラグインの `description` フィールドの設計指針。
+スキル・コマンド・役割定義・プラグインの `description` の書き方。スキルの説明は、全ての配布先で同じ文になる。
 
 ## 1. 用途別の方針
 
 | 対象 | 主な読み手 | 方針 |
 |-----|----------|------|
-| プラグイン `plugin.json` | 人間（マーケットプレイス UI） | 端的に 1 文 |
+| プラグイン `core/plugin.json` | 人間（カタログの一覧） | 端的に 1 文。ホストで変えるときだけ `adapter.json` の `display.description` で上書きする |
 | スキル `SKILL.md` frontmatter | AI（自動トリガー判定） | 詳細・網羅的に |
 | コマンド `*.md` frontmatter | 人間（コマンド一覧） | 端的に 1 文 |
-| エージェント `*.md` frontmatter | AI（呼び出し判定） | 詳細・網羅的に |
+| 役割定義 `core/agents/*.md` frontmatter | AI（呼び出し判定） | 何を見る担当で、いつ呼ぶか |
 
 ## 2. プラグインの description
 
@@ -30,7 +30,7 @@
 
 ## 3. スキルの description
 
-スキルの description は AI が **自動トリガー判定** に使う。冗長な説明は判定ノイズになるため、**5W1H を中心に簡潔** に記述し、**最大 300 文字以内**（全角・半角ともに 1 文字 = 1 文字でカウント）に収める。
+スキルの description は AI が **自動トリガー判定** に使う。冗長な説明は判定ノイズになるため、**5W1H を中心に簡潔** に記述し、**最大 300 文字以内**（全角・半角ともに 1 文字 = 1 文字でカウント）に収める。規格の上限は 1024 文字で、これを超えると `validate` が不合格にする。300 文字は、このガイドの目安である。
 
 ### 3.1 必須要素（5W1H）
 
@@ -51,7 +51,7 @@ description: {What+Where 1 文}。「{日本語フレーズ例1}」「{例2}」�
 
 - 順序は **What+Where → When（日本語）→ When（英語）→ Why** を基本とする
 - How は省略可。ただし「オーケストレータ」「並列起動」など動作形態の特殊性が AI 判定に必要な場合のみ加える
-- 主語は明示する（「Claude Code のスキル」「Claude Code のサブエージェント」など）
+- 対象を明示する（「プラグインに同梱するスキル」「Claude Code のコマンド」など）。どのホストでも使えるスキルに、特定のホストの名前を付けない
 
 ### 3.3 文字数制約
 
@@ -99,7 +99,7 @@ description: {What+Where 1 文}。「{日本語フレーズ例1}」「{例2}」�
 #### 良い例（5W1H 網羅・約 250 字）
 
 ```markdown
-description: Claude Code のスキル（SKILL.md・references・evals 一式）を新規作成・改修するスキル。「新しいスキル foo を作って」「skill foo を更新」「○○用のスキルが欲しい」等の依頼で起動する。Use when the user wants to create or modify a Claude Code skill. SKIP when the target is a plugin shell (plugin-toolkit), command (command-toolkit), agent (agent-toolkit), or hook (hook-toolkit).
+description: プラグインに同梱するスキル（SKILL.md・資料・評価例）を新規作成・改修する。「新しいスキル foo を作って」「スキル foo を更新」「○○用のスキルが欲しい」等の依頼で使う。Use when the user wants to create or modify a skill. SKIP when the target is a plugin shell (plugin-toolkit), command (command-toolkit), agent (agent-toolkit), or hook (hook-toolkit).
 ```
 
 含まれる要素:
