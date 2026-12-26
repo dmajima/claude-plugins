@@ -1,7 +1,7 @@
 ---
 name: plugin-updater
 description: "利用中のホストのプラグイン更新候補と対象一覧を確認し、承認された範囲で更新する。「プラグインを更新」「更新候補を確認」「全プラグインを更新」で使う。Use when checking or applying plugin updates for the active host. SKIP when synchronizing settings (sync-settings) or publishing."
-compatibility: Node.js 24 以上と、更新するホスト（Claude Code か Codex）の CLI が要る。案件だけを更新するときは、Git 2.25 以上も要る。
+compatibility: Node.js 24 以上と、更新するホスト（Claude Code か Codex）の CLI が要る。案件だけを更新するときは、Git 2.26 以上も要る。
 ---
 
 # インストール済みプラグインの更新

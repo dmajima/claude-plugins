@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { homedir } from 'node:os'
 import { area, openProject, refuseNested } from '../../../../scripts/_shared/work/repository.mjs'
+import { git } from '../../../../scripts/lib/git.mjs'
 
 function check(value) {
   if (!value) throw Error('Invalid scope, selection or inventory')
@@ -20,16 +21,22 @@ const cli = (...args) => JSON.parse(execFileSync('codex', ['plugin', ...args, '-
   encoding: 'utf8', timeout: 60000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024
 }))
 
+// 設定フォルダに、git add で入るものがあるか、これから入り得るか。フォルダの答えだけでは、<フォルダ>/* と書いて中の一部だけ
+// 取り消した除外を見落とす。まだ無いことのある認証情報・セッションの記録は、名前で尋ねる。今あるものは、道具が増やすものも
+// 見落とさないよう、名前を決めずに数える。フォルダの中の .gitignore だけは、除外されていなくてよい。
+const guarded = ['', 'auth.json', '.credentials.json', 'history.jsonl', 'sessions/x.jsonl']
+const exposes = (root, profile, ignored) => !ignored(...guarded.map(name => `${profile}/${name}`)) ||
+  git(root, 'ls-files', '--others', '--exclude-standard', '-z', '--', profile).split('\0').some(path => path && path !== `${profile}/.gitignore`)
+
 // 案件の中に分けて置いた設定フォルダは、認証情報（auth.json）とセッションの記録を持ち得る。追跡済みのファイル・リンク・入れ子の
 // リポジトリに加えて、除外の設定に入っていないだけでも止める。確かめて続ける形にはしない。
-// 作業領域の全体ではなく、設定フォルダそのものを見る。領域の中で除外を取り消していると、全体の答えでは見落とす。
 function confineProfile(root, home) {
   const folders = relative(join(resolve(root), area), home).split(sep).filter(Boolean)
   const profile = [area, ...folders].join('/')
   const { files, ignored } = openProject(root, 'plugins')
   for (let depth = 1; depth <= folders.length; depth++) refuseNested(files, [area, ...folders.slice(0, depth)].join('/'))
-  if (![`${profile}/`, `${profile}/auth.json`].every(place => ignored(place))) {
-    throw Object.assign(Error('案件の中の設定フォルダが、Git の除外の設定に入っていない。認証情報を持ち得るので、続けない'), { reason: 'NOT_IGNORED' })
+  if (exposes(resolve(root), profile, ignored)) {
+    throw Object.assign(Error('案件の中の設定フォルダに、Git の除外の設定に入っていないものがある。認証情報を持ち得るので、続けない'), { reason: 'NOT_IGNORED' })
   }
 }
 

@@ -34,7 +34,7 @@ JSON の `candidates` に候補名、`protected` に名前と理由を返す。`
 
 ### Git の除外の設定に入っていないとき
 
-結果の `ignored` は、閾値を置く `.agent/.local/cleanup-config.json` が Git の除外の設定に入っているかを表す。`false` でも止めない。
+結果の `ignored` は、`.agent/.local/` と、その中の `cleanup-config.json` の両方が、Git の除外の設定に入っているかを表す。`false` でも止めない。
 
 | 操作 | `ignored` が `false` のとき |
 |---|---|

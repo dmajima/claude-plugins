@@ -20,7 +20,7 @@
     {
       "name": "Git",
       "command": "git",
-      "minimumVersion": "2.25",
+      "minimumVersion": "2.26",
       "purpose": "設定の複製の取得と検査（`sync-settings`）、案件のルートと Git の除外の設定の確認（`cleanup-workspace`）、作業 ID・進捗に使う",
       "check": "git --version"
     }

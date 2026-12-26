@@ -10,7 +10,8 @@ import { locked } from '../lib/lock.mjs'
 function check(value) { if (!value) throw Error('Invalid project, policy or arguments') }
 const defaults = { days: 30, 'keep-recent': 0, 'active-session-minutes': 5 }
 const keys = Object.keys(defaults)
-const store = '.agent/.local/cleanup-config.json' // 案件のルートからの相対
+const folder = '.agent/.local' // 案件のルートからの相対
+const store = `${folder}/cleanup-config.json`
 
 function validate(policy) {
   check(Object.keys(policy).length === keys.length)
@@ -44,14 +45,15 @@ export function configure(argv) {
   check(a.gitignore === undefined || ['add', 'skip'].includes(a.gitignore))
   const root = resolve(a.root)
   // ルートであること、経路のリンク、入れ子のリポジトリ、追跡済みのファイルで止める条件は、作業 ID の手順と同じ。
-  // 除外の設定に入っていないだけなら止めず、ignored で返す。置くのは閾値の数値だけで、尋ねるのは Skill の側。
+  // 除外の設定に入っていないだけなら止めず、ignored で返す。置くのは閾値の数値だけで、利用者に尋ねるのは Skill の側。
   const project = openProject(root, 'work')
+  const ignored = () => project.ignored(`${folder}/`, store)
   const { path, policy } = location(root)
   const changes = keys.filter(k => 'set-' + k in a)
   check([a.show, a.reset, changes.length].filter(Boolean).length === 1)
   if (a.show) {
     check(a.apply === undefined && a.gitignore === undefined)
-    return { policy, ignored: project.ignored(store) }
+    return { policy, ignored: ignored() }
   }
   const next = a.reset ? defaults : { ...policy }
   for (const k of changes) {
@@ -62,7 +64,7 @@ export function configure(argv) {
   const digest = createHash('sha256').update(JSON.stringify([path, policy, next])).digest('hex')
   const append = apply => a.gitignore === 'add' ? project.addIgnoreLine(apply) : null
   if (a.apply === undefined) {
-    return { dryRun: true, policy, next, digest, ignored: project.ignored(store), gitignoreAppend: append(false) }
+    return { dryRun: true, policy, next, digest, ignored: ignored(), gitignoreAppend: append(false) }
   }
   check(digest === a.apply)
   return locked(path + '.lock', store + '.lock', () => {
@@ -71,7 +73,7 @@ export function configure(argv) {
     const temp = path + '.' + randomUUID() + '.tmp'
     writeFileSync(temp, JSON.stringify(next, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
     renameSync(temp, path)
-    return { dryRun: false, policy: next, ignored: project.ignored(store), gitignoreAppend }
+    return { dryRun: false, policy: next, ignored: ignored(), gitignoreAppend }
   })
 }
 

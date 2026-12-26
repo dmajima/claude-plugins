@@ -1,7 +1,7 @@
 ---
 name: sync-settings
 description: "Claude Code または Codex の設定ファイルと指定した同期先を比較し、保護項目を除いた差分を提示する。「設定を同期」「同期マップを確認」「設定の差分を見せて」で使う。Use when previewing mapped configuration changes for one host. SKIP when updating plugins (plugin-updater) or moving secrets."
-compatibility: Node.js 24 以上と Git 2.25 以上が要る。同期できるのは、Claude Code と Codex の設定。
+compatibility: Node.js 24 以上と Git 2.26 以上が要る。同期できるのは、Claude Code と Codex の設定。
 ---
 
 # 設定の同期
@@ -20,7 +20,7 @@ compatibility: Node.js 24 以上と Git 2.25 以上が要る。同期できる�
 
 ## 前提
 
-Node.js 24 以上と Git 2.25 以上。設定のアクセス権、利用者が選択したホスト・対象範囲。認証は本人の環境で準備する。
+Node.js 24 以上と Git 2.26 以上。設定のアクセス権、利用者が選択したホスト・対象範囲。認証は本人の環境で準備する。
 
 ## 実行モード判定
 

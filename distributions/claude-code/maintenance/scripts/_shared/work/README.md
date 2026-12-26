@@ -160,7 +160,7 @@ JSON Schema（draft 2020-12）のうち、次の語だけを使える。ほか�
 
 | 部品 | 名前 | 内容 |
 |---|---|---|
-| `repository.mjs` | `openProject(ルート, 領域)` | 対象が Git のルートであること、作業領域に追跡済みのファイル・リンク・別のリポジトリが無いことを確かめる。領域は `work` か `plugins`。返すのは、`files`（下の `openStore`）、`ignored(場所)`（除外の設定に入っているか。作業領域の一部だけ除外を取り消した案件があるので、これから書くファイルか、末尾に `/` を付けたフォルダを、リポジトリからの相対で渡す。フォルダが除外されていれば、中身も全て除外されている）、`position()`（`{ branch, head }`）、`ancestors(SHA の並び)`、`addIgnoreLine(書くか)` |
+| `repository.mjs` | `openProject(ルート, 領域)` | 対象が Git のルートであること、作業領域に追跡済みのファイル・リンク・別のリポジトリが無いことを確かめる。領域は `work` か `plugins`。返すのは、`files`（下の `openStore`）、`ignored(場所, …)`（渡した場所の全てが、除外の設定に入っているか。作業領域の一部だけ除外を取り消した案件があるので、書くフォルダ〔末尾に `/`〕と、その中に書くファイルの両方を、リポジトリからの相対で渡す）、`position()`（`{ branch, head }`）、`ancestors(SHA の並び)`、`addIgnoreLine(書くか)` |
 | `repository.mjs` | `refuseNested(files, フォルダ)` | 途中に別のリポジトリがあれば止まる |
 | `repository.mjs` | `area` | 作業領域の場所 `.agent/.local` |
 | `repository.mjs` | `gitEnvironment()` | `git` に渡す環境。`GIT_` の変数を外し、信頼するリポジトリの指定（`safe.directory`）だけを残す。取得先へ接続しない |

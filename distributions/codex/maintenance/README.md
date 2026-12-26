@@ -78,7 +78,7 @@ sync-map-set --scope global --repo https://example.invalid/team/settings --targe
 | 確かめた版 | マーケットプレイスの README に書く。下限との間の版は未確認 |
 | OS | Windows、Linux（macOS は対象外。未実測） |
 | Node.js | 24 以上。更新の計画と適用（`plugin-updater`）、設定の差分と適用（`sync-settings`）、整理の候補と閾値（`cleanup-workspace`）、作業 ID・進捗に使う。確かめ方: `node --version` |
-| Git | 2.25 以上。設定の複製の取得と検査（`sync-settings`）、案件のルートと Git の除外の設定の確認（`cleanup-workspace` と、`plugin-updater` の案件だけの更新）、作業 ID・進捗に使う。確かめ方: `git --version` |
+| Git | 2.26 以上。設定の複製の取得と検査（`sync-settings`）、案件のルートと Git の除外の設定の確認（`cleanup-workspace` と、`plugin-updater` の案件だけの更新）、作業 ID・進捗に使う。確かめ方: `git --version` |
 | 依存するプラグイン | なし |
 
 ## ライセンス

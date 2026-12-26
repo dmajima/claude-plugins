@@ -327,6 +327,11 @@ describe('maintenance 整理の閾値', { concurrency: 4 }, () => {
     write(root, '.gitignore', `/.agent/.local/*\n!/${saved}\n`)
     assert.equal((await ask('--show')).ignored, false)
     assert.equal((await change('--set-days', '70', '--gitignore', 'add')).ignored, true)
+    // ほかの場所の取り消しは関係が無い。閾値のファイルだけを除外していて、置くフォルダが除外されていなければ、入っていないと答える。
+    for (const [rules, ignored] of [['/.agent/.local/*\n!/.agent/.local/work/\n', true], [`/${saved}\n`, false]]) {
+      write(root, '.gitignore', rules)
+      assert.equal((await ask('--show')).ignored, ignored, rules)
+    }
   })
 
   test('追跡済みのファイル、リンク、入れ子のリポジトリ、ルートでない場所では、理由コードを出して止まる', async t => {
@@ -506,16 +511,33 @@ describe('maintenance Codex の更新', () => {
     }
     assert.deepEqual(made.calls, [])
     assertUnchanged(before, snapshot(root))
-    // 作業領域は除外していても、設定フォルダの除外を取り消しているか、認証情報のファイルだけを除外しているなら、同じ。
+    // 設定フォルダか、中の認証情報・セッションの記録の除外を取り消しているか、名前の決まったものだけを除外しているなら、同じ。
     const inner = '.agent/.local/codex/.gitignore'
-    for (const [rules, own] of [['/.agent/.local/*\n!/.agent/.local/codex/\n'], ['auth.json\n'], ['', '*\n!auth.json\n']]) {
+    const except = path => [`/.agent/.local/codex/*\n!/.agent/.local/codex/${path}\n`]
+    for (const [rules, own] of [['/.agent/.local/*\n!/.agent/.local/codex/\n'], except('auth.json'), except('.credentials.json'), except('history.jsonl'), except('sessions/'),
+      ['auth.json\n'], ['auth.json\n.credentials.json\nhistory.jsonl\nsessions/\n'], ['', '*\n!auth.json\n']]) {
       write(root, '.gitignore', rules)
       if (own) write(root, inner, own)
       for (const range of [args, whole]) assert.throws(() => made.run(...range), { reason: 'NOT_IGNORED' }, rules + own)
     }
     assert.deepEqual(made.calls, [])
     // 設定フォルダが丸ごと除外されていれば、書き方は問わない。
-    for (const [rules, own] of [['/.agent/.local/codex/\n', '\n'], ['/.agent/\n', '\n'], ['', '*\n']]) {
+    for (const [rules, own] of [['/.agent/.local/codex/\n', '\n'], ['/.agent/\n', '\n'], ['', '*\n'], ['', '*\n!.gitignore\n']]) {
+      write(root, '.gitignore', rules)
+      write(root, inner, own)
+      for (const range of [args, whole]) assert.equal(made.run(...range).dryRun, true, rules + own)
+    }
+    // 今あるものは、名前を決めずに数える。道具が増やす記録などの除外だけを取り消していても、見落とさない。
+    made.calls.length = 0
+    const existing = { 'auth.json': 'auth.json', 'config.toml': 'config.toml', 'archived_sessions/': 'archived_sessions/a.jsonl', 'shell_snapshots/': 'shell_snapshots/a.sh', '記録/': '記録/新しいもの.bin' }
+    for (const path of Object.values(existing)) write(root, `.agent/.local/codex/${path}`, '')
+    write(root, inner, '\n')
+    for (const name of Object.keys(existing)) {
+      write(root, '.gitignore', except(name)[0])
+      for (const range of [args, whole]) assert.throws(() => made.run(...range), { reason: 'NOT_IGNORED' }, name)
+    }
+    assert.deepEqual(made.calls, [])
+    for (const [rules, own] of [['/.agent/.local/codex/*\n', '\n'], ['', '*\n!.gitignore\n']]) {
       write(root, '.gitignore', rules)
       write(root, inner, own)
       for (const range of [args, whole]) assert.equal(made.run(...range).dryRun, true, rules + own)
@@ -575,7 +597,16 @@ describe('maintenance Codex の更新', () => {
     process.env.CODEX_HOME = inner
     assert.throws(() => made.run(...whole), { reason: 'NOT_GIT_ROOT' })
     assert.deepEqual(made.calls, [])
+    // 除外が済んでいても、リンク越しに開いた案件の場所を指していれば止まる。実際のパスにすれば進む。
+    write(root, '.gitignore', '/.agent/.local/\n')
+    linkTo(root, join(base, '別名の案件'))
+    process.env.CODEX_HOME = join(base, '別名の案件/.agent/.local/codex')
+    assert.throws(() => made.run(...whole), { reason: 'LINKED_PATH' })
+    assert.deepEqual(made.calls, [])
+    process.env.CODEX_HOME = profile
+    assert.equal(made.run(...whole).dryRun, true)
     // 作業領域の外（通常のホームなど）と、Git の外では、除外を確かめない。
+    write(root, '.gitignore', '\n')
     const outside = join(base, 'x/.agent/.local/codex')
     for (const place of [join(root, 'codex'), join(base, 'codex'), outside]) {
       mkdirSync(place, { recursive: true })
@@ -1062,6 +1093,6 @@ describe('maintenance 配布先ごとの内容', () => {
     // 認証情報を持ち得る設定フォルダは、確かめて続けずに止まることを、Codex の補足に明記する。
     const codex = readText(packaged(name, 'codex'), 'references/host.md')
     assert.match(codex, /auth\.json/)
-    assert.match(codex, /`NOT_IGNORED`/)
+    for (const code of ['NOT_IGNORED', 'TRACKED_FILES', 'LINKED_PATH', 'NOT_GIT_ROOT']) assert.ok(codex.includes(`\n| \`${code}\` | `), code)
   })
 })
