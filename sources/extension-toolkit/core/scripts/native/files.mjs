@@ -132,13 +132,12 @@ export function rootPath(input) {
 const unreadable = what => Object.assign(Error(`コミットの中の内容を読めない（履歴や内容の一部だけを取得した複製ではないか）: ${what}`), { code: 'GIT_UNREADABLE' })
 
 // コミットの中の 1 つのファイル。ルートがリポジトリの一部でも、ルートからの相対で読む。無ければ null。
+// 有無を先に確かめる。無いために失敗したのか、git が動かなかったのかを、取り違えないため。
 export function gitText(root, commit, path) {
-  try { return gitBytes(root, 'show', `${commit}:./${path}`).toString('utf8') } catch {
-    let found = true
-    try { found = gitBytes(root, 'ls-tree', commit, '--', path).length > 0 } catch { /* ディレクトリの一覧も読めない */ }
-    if (found) throw unreadable(path)
-    return null
-  }
+  try {
+    const found = /^\d+ blob ([0-9a-f]+)\t/.exec(gitBytes(root, 'ls-tree', '-z', commit, '--', path).toString('utf8'))
+    return found && gitBytes(root, 'cat-file', 'blob', found[1]).toString('utf8')
+  } catch { throw unreadable(path) }
 }
 
 // コミットの中のファイル。[{ path, mode, oid }]

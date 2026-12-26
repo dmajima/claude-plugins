@@ -13,7 +13,7 @@ import { build, evidenceGaps, sourceNames, validatePlugin } from './validate.mjs
 const readme = 'README.md'
 const toolkitName = 'extension-toolkit'
 const now = args => args.at ?? new Date().toISOString().replace(/\.\d+Z$/, 'Z')
-const failed = report => report.lines().filter(text => text.startsWith('不合格')).slice(0, 12).join('\n')
+const failed = report => report.lines().filter(text => /^(?:不合格|未検査)/.test(text)).slice(0, 12).join('\n')
 
 function requireBuilt(root, name, shared) {
   const report = new Report()
@@ -175,7 +175,8 @@ export function switchPlugin(root, args, { shared } = {}) {
   if (now_?.digest !== state.frozen.digest) throw Error(`凍結した plugins/${name} が変わっている。import で取り込み直す`)
   const report = new Report()
   const result = validatePlugin(root, name, report, { shared, base: args.base })
-  if (!result || report.failed) throw Error(`検査に合格していない:\n${failed(report)}`)
+  // 未検査があれば、合格ではない。戻せない操作なので、確かめられるまで進めない。
+  if (!result || report.exitCode !== 0) throw Error(`検査に合格していない:\n${failed(report)}`)
   const missing = report.items.filter(item => item.code === 'EVIDENCE_PENDING').map(item => item.detail)
   if (missing.length && !args.candidate) throw Error(`実測合格が台帳に無い: ${missing.join('、')}。候補として試すときだけ --candidate を付ける`)
   requireCommitted(root, [`plugins/${name}`], 'switch')
@@ -308,7 +309,7 @@ export function record(root, args, input, { shared } = {}) {
   if (type === 'pending' && args['from-validate']) {
     const report = new Report()
     validatePlugin(root, name, report, { shared, base: args.base })
-    if (report.items.some(item => item.code === 'SCOPE_UNCHECKED')) throw Error('比較の基準が無いので、増えた公開範囲を求められない。--base で、公開中の状態のコミットを指定する')
+    if (report.items.some(item => ['BASE_UNAVAILABLE', 'SCOPE_UNCHECKED'].includes(item.code))) throw Error('比較の基準を読めないので、増えた公開範囲を求められない。公開の枝が無ければ、--base で、公開中の状態のコミットを指定する')
     const items = report.items.filter(item => item.code === 'SCOPE_UNDECLARED').map(item => item.detail)
     if (!items.length) return new Plan(root)
     body = { reason: line(args.reason, 'reason', 1000), items, ...body }
