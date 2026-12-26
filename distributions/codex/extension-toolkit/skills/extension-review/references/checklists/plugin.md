@@ -89,15 +89,15 @@
 | 項目 | 重大度 | 確かめること | 見るもの |
 |---|---|---|---|
 | P-11-1 | High | 共通の内容が `core/`、公開する範囲が `targets.json`、ホスト固有のものがアダプターに分かれている | 人 |
-| P-11-2 | High | 決まったものだけが、決まった場所にある | `validate`（`LAYOUT_` で始まるもの） |
+| P-11-2 | High | 決まったものだけが、決まった場所にある。Git が無視するファイルが、正本に混ざっていない | `validate`（`LAYOUT_` で始まるもの、`SOURCE_IGNORED` の警告） |
 | P-11-3 | High | 全てのスキル・MCP サーバー・フックが、配布先ごとに、必須・任意・未対応のどれか 1 つに分類されている | `validate`（`TARGETS_SCHEMA`・`SKILL_MISSING`、`ID_` で始まるもの） |
 | P-11-4 | High | 分け方と、未対応の理由が、実際に合っている。実測していないことを「対応」に入れていない | 人 |
 | P-11-5 | High | アダプターの OS・最低対応版・ランタイム・掲載先が、実際に合っている | `validate`（`ADAPTER_` で始まるもの、`HOST_VERSION`）と人 |
-| P-11-6 | High | 配布物と対応表が、作り直した結果と同じ。手で直した跡が無い | `validate`（`OUTPUT_` で始まるもの、`MAP_CHANGED`） |
+| P-11-6 | High | 配布物と対応表が、作り直した結果と同じ。手で直した跡が無い。有効にした機能に要るファイルがそろっている | `validate`（`OUTPUT_` で始まるもの、`MAP_CHANGED`） |
 | P-11-7 | High | 公開範囲の拡大が、理由と一緒に、台帳の承認待ちにある | `validate`（`SCOPE_UNDECLARED`）。理由は人 |
 | P-11-8 | High | 台帳の書式が正しく、状態が実際の置き場と合う | `validate`（`LEDGER_SCHEMA`・`LEDGER_STATE`） |
 | P-11-9 | Critical | 必須機能に、不合格の記録が無い | `validate`（`EVIDENCE_FAILED`） |
-| P-11-10 | High | 掲載・公開が目的なら、必須機能に、今の内容での実測合格がある | `validate`（`EVIDENCE_PENDING`・`EVIDENCE_REQUIRED`）と台帳 |
+| P-11-10 | High | 掲載・公開が目的なら、必須機能に、今の内容での実測合格がある。後に回しているなら、例外に当たる理由と期限がある | `validate`（`EVIDENCE_PENDING`・`EVIDENCE_REQUIRED`・`EVIDENCE_DEFERRED`）と台帳 |
 | P-11-11 | High | 切り替える前で `plugins/<名前>/` が残っているなら、取り込んだときの内容から変わっていない | `validate`（`FROZEN_CHANGED`） |
 | P-11-12 | Critical | 台帳の既存の記録が、書き換えられていない | `validate`（`LEDGER_REWRITTEN`） |
 

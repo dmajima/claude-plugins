@@ -87,9 +87,12 @@ compatibility: プラグインに入れるスキルを作るときは、Node.js 
 
 配布物が変わるなら版を上げ、`plan`、`build`、`validate` の順に動かす。次の全てを確かめる。
 
-- 理由コードの不合格が無い。本文の安全（`HOST_EXPANSION`・`INVISIBLE_TEXT`）と、リンク切れ（`REFERENCE_BROKEN`）を含む
+- 理由コードの不合格が無い。本文の安全（`HOST_EXPANSION`・`INVISIBLE_TEXT`）、本文に残ったホスト固有の語（`HOST_SPECIFIC`）、リンク切れ（`REFERENCE_BROKEN`）を含む
+- 警告を 1 件ずつ見て、直すか、残す理由を言える
 - 生成した `skills/` の直下が、`targets.json` の分類と合う
 - 必須の 8 つの節がそろい、雛形の文や、置き換えていない `{…}` が残っていない。生成器は見ないので、目か、`extension-review` の機械検査で確かめる
+
+カタログに載せているプラグインのスキルを直すと、新しい内容の実測が台帳にそろうまで `EVIDENCE_REQUIRED` だけが残る。スキルの誤りではないので、[生成と検査の手順](../../references/native.md) の 3.1 節の順に進めるか、足りない実測を示して引き渡す。
 
 ### 7. 引き渡す
 

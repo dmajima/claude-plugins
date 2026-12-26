@@ -42,43 +42,53 @@ async function readInput() {
   return value
 }
 
-const watchdog = `const { workerData } = require('node:worker_threads')
+const watchdog = `const { workerData, parentPort } = require('node:worker_threads')
+const { writeSync } = require('node:fs')
+let notice = ''
+parentPort.on('message', text => { notice = text })
 setTimeout(() => {
-  try { require('node:fs').writeSync(2, workerData.text) } finally { process.kill(process.pid, 'SIGKILL') }
+  try { if (notice) writeSync(1, notice); writeSync(2, workerData.text) } finally { process.kill(process.pid, 'SIGKILL') }
 }, workerData.wait)`
 
-// 入口を 1 回だけ動かして終わる。handler(input, until) は、標準出力に出す文字列、守りの { block: 理由 }、対象外の { skip: 理由 } のどれかを返す。
+// 入口を 1 回だけ動かして終わる。handler(input, until) は、次のどれかを返す。ほかの値は RESULT_INVALID とする。
+//   守り      標準出力に出す文字列（空なら、何も出さずに通す）か、{ block: 理由 }。値を返し忘れた守りは、通さずに止める
+//   ほか      標準出力に出す文字列か undefined（何も出さない）、対象外の { skip: 理由 }
 // 助言・文脈の追加・開始と終了は、どんな失敗でも 0 で終える。守りは、判定できなければ 2 で終える。
-// failed(理由コード) は、守りのほかで失敗したときに標準出力へ出す文字列を返す。未検査であることを、ホストの形式で知らせるのに使う。
+// failed(理由コード, 入力) は、守りのほかで失敗したときに標準出力へ出す文字列を返す。未検査であることを、ホストの形式で知らせるのに使う。
+// 入力を読む前の失敗では、入力は undefined になる。
 // limitMs は、ホストが打ち切るより前に自分で終えるための上限。同期の処理で止まるとタイマーは動かないので、別のスレッドの見張りが、
 // 上限を少し過ぎたところでプロセスごと終える（ランチャーが、守りなら 2、ほかなら 0 に直す）。
 export async function serve({ kind, feature, limitMs, handler, failed = () => '' }) {
-  const guard = kind === 'guard'
+  const open = ['advice', 'context', 'lifecycle'].includes(kind)
+  const guard = !open // 知らない種類は、守りかもしれないので止める。ランチャーと同じ
   const finish = (code, out = '', error = '') => {
     if (error) put(2, error + '\n')
     if (out) put(1, out)
     process.exit(code)
   }
+  let input
+  const noticeOf = code => { try { return guard ? '' : String(failed(code, input) ?? '') } catch { return '' /* 知らせる文を作れなくても、通す */ } }
   const fail = error => {
-    const reason = error instanceof HookFailure ? error.message : 'ENTRY_FAILED'
-    let notice = ''
-    try { if (!guard) notice = failed(error instanceof HookFailure ? error.code : 'ENTRY_FAILED') ?? '' } catch { /* 知らせる文を作れなくても、通す */ }
-    finish(guard ? 2 : 0, notice, `[${feature}] ${guard ? 'blocked' : 'not checked'}: ${reason}`)
+    const known = error instanceof HookFailure
+    finish(guard ? 2 : 0, noticeOf(known ? error.code : 'ENTRY_FAILED'), `[${feature}] ${guard ? 'blocked' : 'not checked'}: ${known ? error.message : 'ENTRY_FAILED'}`)
   }
   process.on('uncaughtException', fail)
   process.on('unhandledRejection', fail)
   try {
+    if (!open && kind !== 'guard') throw new HookFailure('KIND_UNKNOWN')
     if (Number(process.versions.node.split('.')[0]) < minimumNode) throw new HookFailure('NODE_TOO_OLD', process.versions.node)
     setTimeout(() => fail(new HookFailure('TIME_LIMIT')), limitMs)
-    new Worker(watchdog, { eval: true, workerData: { wait: limitMs + 300, text: `[${feature}] ${guard ? 'blocked' : 'not checked'}: TIME_LIMIT\n` } }).unref()
+    const watcher = new Worker(watchdog, { eval: true, workerData: { wait: limitMs + 300, text: `[${feature}] ${guard ? 'blocked' : 'not checked'}: TIME_LIMIT\n` } })
+    watcher.unref()
     const until = Date.now() + limitMs
-    const result = await handler(await readInput(), until)
-    if (result && typeof result === 'object') {
-      if (guard && result.block) finish(2, '', result.block)
-      if (!guard && result.skip) finish(0, '', `[${feature}] not checked: ${result.skip}`)
-      throw new HookFailure('RESULT_INVALID')
-    }
-    finish(0, result ?? '')
+    input = await readInput()
+    watcher.postMessage(noticeOf('TIME_LIMIT')) // 機能が同期の処理で止まると、ここでは知らせられない
+    const result = await handler(input, until)
+    if (typeof result === 'string') finish(0, result)
+    if (guard && result?.block && typeof result.block === 'string') finish(2, '', result.block)
+    if (open && result === undefined) finish(0)
+    if (open && result?.skip) finish(0, '', `[${feature}] not checked: ${result.skip}`)
+    throw new HookFailure('RESULT_INVALID')
   } catch (error) { fail(error) }
 }
 
@@ -105,13 +115,23 @@ export function repositoryRanges(directory) {
 
 // ツールの入力から決まる作業ツリーに合わせて、PATH を絞り直す。外部の命令を呼ぶ前に使う。
 export function narrowPath(directories) {
-  const spell = path => (windows ? path.toLowerCase() : path)
-  const ranges = directories.flatMap(repositoryRanges).map(path => spell(path.endsWith(sep) ? path : path + sep))
+  const spell = path => (windows ? path.toLowerCase() : path) + (path.endsWith(sep) ? '' : sep)
+  const ranges = directories.flatMap(repositoryRanges).map(spell)
+  const known = new Map()
+  const outside = path => {
+    if (!known.has(path)) {
+      let real = ''
+      try { real = realpathSync.native(path) } catch { /* 無い場所 */ }
+      // Windows でドライブから始まらないのは、リンクの先がネットワークの場所の場合
+      known.set(path, real && !(windows && !/^[A-Za-z]:\\/.test(real)) && !ranges.some(range => spell(real).startsWith(range)))
+    }
+    return known.get(path)
+  }
   const kept = (process.env.PATH ?? '').split(delimiter).filter(item => {
     if (!isAbsolute(item) || (windows && !/^[A-Za-z]:[\\/]/.test(item))) return false
-    let real
-    try { real = realpathSync.native(item) } catch { return false }
-    return !ranges.some(range => spell(real + sep).startsWith(range))
+    // 上の階層から順に見て、範囲に入ったところで止まる。範囲の中のリンクがどこを指すかは、リポジトリの側が決められるので、先は使わない。
+    const ends = [...item.matchAll(windows ? /[\\/]+/g : /\/+/g)].slice(1).map(found => found.index)
+    return [...ends, item.length].every(end => outside(item.slice(0, end)))
   })
   // 空の PATH は、Linux では作業ディレクトリを探す。残る項目が無ければ、外部の命令の無い、この部品の場所にする。
   process.env.PATH = kept.join(delimiter) || dirname(fileURLToPath(import.meta.url))

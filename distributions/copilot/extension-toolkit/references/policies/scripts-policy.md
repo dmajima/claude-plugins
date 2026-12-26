@@ -122,5 +122,5 @@ PowerShell から、`Start-Process` や `&` で出力をファイルへ向けて
 | `commit-check` | commit の直前 | モデル | [version-check.mjs](../../scripts/hooks/version-check.mjs) |
 | `stop-check` | 応答の終わり | 利用者 | [version-check.mjs](../../scripts/hooks/version-check.mjs) |
 
-`commit-check` は、これから commit する内容の版を HEAD と比べる。新構成では、公開中の版より上なら知らせない（[versioning.md](versioning.md)）。`git -C <場所> commit`・別名・シェルの関数を通した commit は見つけないので、応答の終わりの検査で補う。
+`commit-check` は、これから commit する内容の版を見る。新構成では公開中の版（公開の枝が無ければ HEAD）と、旧構成では HEAD と比べて、上がっていなければ知らせる（[versioning.md](versioning.md)）。`git -C <場所> commit`・別名・シェルの関数を通した commit は見つけないので、応答の終わりの検査で補う。
 フックの作り方は [hook-toolkit](../../skills/hook-toolkit/SKILL.md)。

@@ -32,7 +32,7 @@ export function checkNumber(target) {
 }
 
 // 既にある作業の ID。前の版が作れた名前は、今は新しく使えないもの（con など）も、続きを再開できるように通す。
-export function checkTask(given) {
+export function checkId(given) {
   const task = given.normalize('NFC')
   checkNumber(task)
   check(isTopic(task.slice('yyyyMMdd_nn_'.length)), 'TASK_INVALID', 'yyyyMMdd_nn_作業内容 の形にする')
@@ -86,11 +86,18 @@ export function answerIn(contents) {
 
 // --- 日付 ---------------------------------------------------------------------------------------------------
 
-// .agent/project.md の「- タイムゾーン　<IANA 名>」の行。ファイルか行が無ければ日本時間。
+// タイムゾーンを決めているように見える行。箇条書き・表・地の文の先頭に「タイムゾーン」があり、その語で終わるか、空白・コロン・
+// 等号・かっこが続くもの。見出しと、「タイムゾーンの…」のような文は数えない。
+const zoneLike = /^[\s|]*(?:[-*+・]\s*|\d+[.)]\s*)?[|*_`\s]*タイムゾーン[*_`]*(?:[\s:：=＝|(（]|$)/
+
+// .agent/project.md の「- タイムゾーン　<IANA 名>」の行。ファイルか行が無ければ日本時間。書き方の違う行を読み飛ばすと、案件の
+// 指定に気付かずに日本時間を使うことになるので、止まる。
 export function zoneIn(data) {
   if (data === null) return defaultZone
   const { lines } = outsideFences(decode(data, 'TIMEZONE_INVALID', '.agent/project.md'))
-  const zones = new Set(valuesOf(lines, 'タイムゾーン'))
+  const rows = lines.filter(line => zoneLike.test(line))
+  const zones = new Set(rows.map(line => (line.startsWith('- タイムゾーン') ? valueOf(line, 'タイムゾーン') : undefined)))
+  check(!zones.has(undefined), 'TIMEZONE_INVALID', '「- タイムゾーン　<IANA 名>」の形（名前との間は空白）で書かれていない行がある')
   check(zones.size < 2, 'TIMEZONE_INVALID', '行が 2 つ以上あり、値が違う')
   const [zone = defaultZone] = zones
   check(isZone(zone), 'TIMEZONE_INVALID', `IANA のタイムゾーン名（例: Asia/Tokyo）ではない: ${zone}`)

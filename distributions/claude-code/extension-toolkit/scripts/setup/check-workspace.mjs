@@ -42,12 +42,15 @@ function verify(input) {
   }
   if (existsSync(venv) && !regular(join(venv, 'pyvenv.cfg'))) stop('.venv が Python の環境でない')
 
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
+  // 足りないものを、案件の設定が決める取得先へ取りに行かせない。
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))), GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }
   const git = (...args) => execFileSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.fsmonitor=false', ...args], { cwd: scripts, env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 30000 }).trim()
   for (let dir = root; ; dir = dirname(dir)) {
     if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) {
       if (dir !== root || realpathSync.native(git('rev-parse', '--show-toplevel')) !== root) stop('Git のルートの直下でない')
-      if (git('ls-files', '--', '.agent/.local/')) stop('.agent/.local/ に、Git が追跡しているファイルがある')
+      // 大小文字の違う名前と、Windows の短い名前（AGENT~1 など）は、同じディレクトリに取り出される。
+      const tracked = git('ls-files', '-z', '--', ':(icase).agent', ':(icase)ag*~*').split('\0')
+      if (tracked.some(name => /^\.agent$|^(?:\.agent|ag[^/]*~\d+)\/(?:\.local|lo[^/]*~\d+)(?:\/|$)/i.test(name))) stop('.agent/.local/ に、Git が追跡しているファイルがある')
       try { git('check-ignore', '-q', '--no-index', '--', '.agent/.local/') } catch { return { ignored: false } }
       return { ignored: true }
     }
@@ -112,6 +115,7 @@ function main([action, ...args]) {
   }
   const requirements = resolve(given.requirements ?? join(scripts, 'requirements.txt'))
   if (!lstatSync(requirements, { throwIfNoEntry: false })?.isFile()) throw Error(`依存の一覧が無い: ${requirements}`)
+  if (!/^\s*--hash=|\s--hash=/m.test(readFileSync(requirements, 'utf8'))) console.log(`注意: 依存の一覧に、内容を確かめるための SHA-256（--hash）が無い: ${requirements}`)
   const python = join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
   const run = (command, ...argv) => execFileSync(command, argv, { cwd: scripts, stdio: 'inherit' })
   let launcher = python
@@ -122,7 +126,7 @@ function main([action, ...args]) {
   if (given.minimum) run(launcher, '-I', '-c', 'import sys;sys.stdout.reconfigure(encoding="utf-8");sys.exit(sys.version_info[:3] < tuple(map(int,sys.argv[1].split("."))))', given.minimum)
   if (!existing) {
     mkdirSync(venv, { recursive: true })
-    run(launcher, '-m', 'venv', venv)
+    run(launcher, '-I', '-m', 'venv', venv)
     verify(given.work)
     writeFileSync(marker, owner, { flag: 'wx' })
   }

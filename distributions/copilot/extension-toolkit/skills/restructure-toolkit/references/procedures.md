@@ -17,16 +17,18 @@
 
 ```sh
 node "$TOOL" import --root "$ROOT" --name "$NAME"            # プレビュー
-node "$TOOL" import --root "$ROOT" --name "$NAME" --json     # 確かめる箇所（review）の全件
+node "$TOOL" import --root "$ROOT" --name "$NAME" --verbose  # 確かめる箇所と衝突の全件（--json でも同じ）
 node "$TOOL" import --root "$ROOT" --name "$NAME" --apply
 ```
 
-取り込み元を変えるときは `--from <コミット>`。適用すると、正本・アダプター・取り込みの記録（`docs/imports/`）・台帳（`docs/releases/`）が、同じ変更で書かれる。
+取り込み元は、指定が無ければ `origin/main`（無ければ `main`）の先頭。変えるときは `--from <コミット>`。適用すると、正本・アダプター・取り込みの記録（`docs/imports/`）・台帳（`docs/releases/`）が、同じ変更で書かれる。
 
 | 結果 | 意味 | 次にすること |
 |---|---|---|
-| 終了コード 0 | 書ける（書いた） | `review` の箇所を、手直しの一覧にする |
-| `IMPORT_CONFLICT` | 旧構成と新構成の両方で変わり、自動では合わせられない | 示された差を見て正本を直し、直したファイルを `--ours <パス>` で指定してやり直す |
+| 終了コード 0 | 書ける（書いた） | 確かめる箇所を、手直しの一覧にする |
+| 「この枝にコミットされているものと違う」 | 取り込み元だけが進んでいる | 取り込み元の枝を、作業の枝へ取り込んでから（`git merge`）、やり直す |
+| `IMPORT_CONFLICT` | 旧構成と新構成の両方で変わり、自動では合わせられない | 示された差を利用者に見せ、残す内容を決める。今の内容を残すファイルを `--ours <パス>` で指定してやり直す。旧構成の内容にするなら、先に正本を直して合わせる |
+| 「--ours で指定したファイルは、衝突していない」 | 綴りが違うか、衝突が無い | 示された衝突の一覧の綴りに合わせる |
 | 「変換の結果と違う内容が、既に置いてある」 | 先に書いた正本がある | 残すなら `--keep-existing` |
 
 取り込み直しも、同じ命令で行う。何が残り、何が入れ替わるかは [import-rules.md](import-rules.md)。
@@ -37,8 +39,8 @@ node "$TOOL" import --root "$ROOT" --name "$NAME" --apply
 |---|---|
 | フックの登録と入口。`features.json`・`hooks.json`・`run.mjs` を書く | `hook-toolkit` |
 | 本文に残った、ホストの変数・置換の形・道具の名前 | `skill-toolkit` |
-| 自分の位置からの数え方が変わるスクリプト、Python の環境 | [scripts-policy.md](../../../references/policies/scripts-policy.md) |
-| README の差し込み位置と、ホスト別の説明 | `readme-toolkit` |
+| 旧構成の置き場が残った綴り、自分の位置からの数え方が変わるスクリプト、Python の環境 | [scripts-policy.md](../../../references/policies/scripts-policy.md) |
+| README の差し込み位置、ホスト別の説明、評価へのリンク、`homepage` | `readme-toolkit` |
 | 役割定義の付与情報、コマンド | `agent-toolkit`・`command-toolkit` |
 | 必須・任意・未対応の分類、共有スクリプト、版 | `plugin-toolkit` |
 
@@ -68,7 +70,13 @@ node "$TOOL" switch --root "$ROOT" --name "$NAME"            # プレビュー
 node "$TOOL" switch --root "$ROOT" --name "$NAME" --apply
 ```
 
-次を満たさないと止まる。取り込み済みであること、旧構成が取り込んだときのままであること、`validate` に合格すること、必須機能の実測合格が、今の配布物（同じ tree SHA）について台帳にあること。
+次を満たさないと止まる。
+
+- 取り込み済みで、旧構成が、取り込んだときのままである
+- `plugins/<名前>/` の下に、コミットしていないファイルが無い（追跡していないもの、除外の設定に入ったものを含む）。撤去で消えると戻せないので、挙がったものをコミットするか、別の場所へ移してもらう
+- `validate` の終了コードが 0 である。未検査（2）でも進まない
+- 必須機能の実測合格が、今の配布物（同じ tree SHA）について台帳にある（[数え方](../../marketplace-publish/references/release-conditions.md) の 2.1 節）
+
 候補のカタログで試すときだけ `--candidate` を付ける。台帳に、足りない実測が残る。候補の試験は、隔離した設定で行う。
 
 切り替えた後、カタログの参照先を読むほかの道具（推薦など）が、新しい参照先に対応しているかを確かめる。
@@ -78,16 +86,18 @@ node "$TOOL" switch --root "$ROOT" --name "$NAME" --apply
 ```sh
 node "$TOOL" record --root "$ROOT" --name "$NAME" --type test --input result.json --apply
 node "$TOOL" withdraw --root "$ROOT" --name "$NAME" --reason "<理由>" --apply
-node "$TOOL" withdraw --root "$ROOT" --name "$NAME" --mode replace --from <正常だったコミット> --version <新しい版> --reason "<理由>" --apply
+node "$TOOL" withdraw --root "$ROOT" --name "$NAME" --mode replace --from <正常だったコミット> --version <新しい版> --due <実測の期限> --reason "<理由>" --apply
 ```
 
-試験の結果は、機能・配布先・ホストの面・版・OS・導入経路ごとに 1 件とし、`pass`・`limited`・`unsupported`・`not-run`・`fail`・`not-applicable` のどれかで書く。`pass` のほかは、理由が要る。
-`withdraw` は、カタログから外す（既定）か、正常だった正本に新しい版を付けて差し替える。前の版の番号には戻さない。
+試験の結果は、機能・配布先・ホストの面・版・OS・導入経路ごとに 1 件とし、`pass`・`limited`・`unsupported`・`not-run`・`fail`・`not-applicable` のどれかで書く。`pass` のほかは、理由が要る。項目は [台帳の記録](../../marketplace-publish/references/ledger-records.md)。
+`withdraw` は、カタログから外す（既定）か、正常だった正本に新しい版を付けて差し替える。前の版の番号には戻さない。差し替えられるのは、切替済みのプラグインだけ。条件と期限は [止める・回復する手順](../../marketplace-publish/references/stop-and-recover.md)。
 
 ## 7. 途中で止まったとき
 
-強制終了の後は、ほかの操作の前に `recover` を使う。残った変更を示すので、確かめてから `--apply` で戻す。後からほかの人が変えたファイルがあれば、戻さずに止まる。
+強制終了の後は、ほかの操作の前に `recover` を使う。残った変更を示すので、確かめてから `--apply` で戻す。
 
 ```sh
 node "$TOOL" recover --root "$ROOT"
 ```
+
+後からほかの人が変えたファイルは残し、ほかを戻したうえで、終了コード 1 で終わる。片付け方は [生成と検査の手順](../../../references/native.md) の 8.1 節。

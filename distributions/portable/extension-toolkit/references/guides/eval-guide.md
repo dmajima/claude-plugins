@@ -121,19 +121,21 @@ requires_destructive: false
 
 - 書き込みの無い命令だけを書く。書き込むものは `requires_destructive: true` を付ける。`--allow-destructive` が無ければ動かない。
 - 実際の利用者の設定や、外部のサービスに触れる命令を書かない。
+- 評価例の中の命令は、リポジトリから受け取った内容である。自分で書いていない評価例を動かす前に、`--list` で命令の一覧を出して利用者に見せ、動かしてよいかを確かめる。非対話では動かさず、一覧だけを報告する。
 
 ### 10.3 動かし方
 
 環境の準備と `PY` の決め方は [automated-checks.md](../../skills/extension-review/references/automated-checks.md)。
 
 ```sh
+"$PY" "$PLUGIN_DIR/scripts/evals/run_evals.py" --target "$EVALS" --output "$RESULT" --scope-root "$ROOT" --list   # 命令の一覧だけ
 "$PY" "$PLUGIN_DIR/scripts/evals/run_evals.py" --target "$EVALS" --output "$RESULT" --scope-root "$ROOT"
 ```
 
 ### 10.4 結果
 
-`total`・`runnable`・`passed`・`failed`・`skipped` と、評価例ごとの状態・理由・終了コード・所要時間を JSON で書く。飛ばしたものを、合格に数えない。
+`total`・`runnable`・`passed`・`failed`・`skipped`（`--list` では `listed`）と、評価例ごとの状態・理由・終了コード・所要時間を JSON で書く。飛ばしたものを、合格に数えない。
 
-### 10.6 人の確認
+### 10.5 人の確認
 
 選択画面の出方、文章の分かりやすさ、作ったファイルの妥当性は、自動では確かめられない。実演と承認（ADR-032）で確かめる。

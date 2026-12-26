@@ -6,8 +6,9 @@
 // Claude Code では、モデル宛の文は道具の結果の隣に入る。読まれるのは、編集や commit が済んだ後になる。
 import { reasons } from './result.mjs'
 
-// 機能ごとの文。[事実, 続けて伝えること]
+// 機能ごとの文。[事実, 続けて伝えること, …]
 const later = '版の更新は、続く commit にも含められる。'
+const reference = '比較の基準は、新構成では公開の枝（origin/main、無ければ main、それも無ければ HEAD）の版、旧構成では HEAD の版。'
 const sentences = {
   'edit-advice': {
     SOURCE_EDIT: ['編集の対象に、拡張の正本が含まれる'],
@@ -16,7 +17,7 @@ const sentences = {
     FROZEN_EDIT: ['編集の対象に、凍結中の旧構成が含まれる', '新構成へ取り込んだプラグインの plugins/ は凍結中で、正本は sources/ にある。']
   },
   'commit-check': {
-    VERSION_NOT_RAISED: ['commit の直前の照合で、変更のあるプラグインの版が HEAD から上がっていなかった', later],
+    VERSION_NOT_RAISED: ['commit の直前の照合で、変更のあるプラグインの版が、比較の基準から上がっていなかった', reference, later],
     VERSION_INVALID: ['commit の直前の照合で、変更のあるプラグインの版が数値 3 要素の形でなかった', later],
     VERSION_MISMATCH: ['commit の直前の照合で、変更のあるプラグインの版がホストごとのマニフェストで食い違っていた', later]
   },

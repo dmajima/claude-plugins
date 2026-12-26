@@ -37,9 +37,9 @@
 | 項目 | 重大度 | 確かめること | 見るもの |
 |---|---|---|---|
 | M-3-1 | Critical | 一覧があり、件数と名前がカタログと合う | `check.mjs`（`CATALOG_README`） |
-| M-3-2 | High | 対応する版と制限の表が、今の内容である（新構成） | `check.mjs`（`CATALOG_SUPPORT`） |
+| M-3-2 | High | 対応する版と制限の表が、今の内容である（新しい配布物を載せている場合） | `check.mjs`（`CATALOG_SUPPORT`） |
 | M-3-3 | High | ホストごとの登録の仕方と、正規のリポジトリの住所、登録先の確かめ方がある | 人 |
-| M-3-4 | High | 実機で確かめていない配布先に「未実測」、対象外の OS にそのことが書いてある | 人 |
+| M-3-4 | High | 対応する版と制限の表に、確かめた版か「未実測」と、対象外の OS が出ている。手で書き換えていない | `check.mjs`（`CATALOG_SUPPORT`） |
 | M-3-5 | High | 一覧の版と導入のコマンドが、カタログと合う | `check.mjs`（`CATALOG_README`） |
 | M-3-6 | High | Claude Code に、自動更新の設定の例がある | `run_checks.py`（`M-3-6`） |
 | M-3-7 | High | 別のカタログへの依存を許可しているなら、そのカタログの説明がある | 人 |
@@ -52,8 +52,8 @@
 |---|---|---|---|
 | M-4-1 | Critical | 参照先が、プラグインの状態に合う。取り込み済みなら旧構成、切替済みなら新しい配布物を指す | `check.mjs`（`CATALOG_SOURCE`） |
 | M-4-2 | Critical | 別のホストの配布物や、標準版を指していない | `check.mjs`（`CATALOG_SOURCE`） |
-| M-4-3 | High | 掲載している版に、必須機能の実測合格がある（Claude Code と Codex） | `validate`（`EVIDENCE_REQUIRED`） |
-| M-4-4 | High | 公開範囲の拡大と、制限付きの掲載が、承認待ちに書かれている | `validate`（`SCOPE_UNDECLARED`）と台帳 |
+| M-4-3 | High | 掲載している版に、必須機能の実測合格がある（Claude Code と Codex）。後に回しているなら、理由と期限があり、過ぎていない | `validate`（`EVIDENCE_REQUIRED`・`EVIDENCE_DEFERRED`）。期限は人 |
+| M-4-4 | High | 公開範囲の拡大と、制限付きの掲載が、承認待ちに書かれている | `validate`（`SCOPE_UNDECLARED`・`LIMITED_UNDECLARED`）と台帳 |
 | M-4-5 | High | 頼まれていないカタログやプラグインの項目が、変わっていない | 差分を人が見る |
 
 ## M-5. 同じ変更に入れるもの

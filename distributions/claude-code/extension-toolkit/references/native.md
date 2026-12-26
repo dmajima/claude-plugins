@@ -25,11 +25,12 @@ node "$TOOL" add-hook --root "$ROOT" --name example --feature edit-advice --kind
 
 | 操作 | すること |
 |---|---|
-| `create` | 正本、評価例、配布の設定を作る。既定の配布先は Claude Code・Codex と標準版。Copilot CLI は `--target` に書いたときだけ加える。作者と目的が不明なら、先に利用者に確かめる |
+| `create` | 正本、評価例、配布の設定を作る。既定の配布先は Claude Code・Codex と標準版。Copilot CLI は `--target` に書いたときだけ加える。作者と目的が不明なら、先に利用者に確かめる。前にあったプラグインの台帳が残っている名前は使えない |
 | `add-skill`・`add-mcp` | 正本に足し、全ての配布先を必須か未対応に分類する。公開の範囲が増えるので、台帳の承認待ちに書く |
-| `add-hook` | 配布先・機能 ID・種類（助言 `advice`、文脈の追加 `context`、守り `guard`、開始と終了 `lifecycle`）・イベントが必須。標準版には出せない。Copilot CLI には守りを出せない |
+| `add-hook` | 配布先・機能 ID・種類（助言 `advice`、文脈の追加 `context`、守り `guard`、開始と終了 `lifecycle`）・イベントが必須。標準版には出せない。Copilot CLI には守りを出せない。2 つ目からは、雛形のままの `run.mjs` に読み込みも足す。手を入れた `run.mjs` では、足す行が注意に出る |
 | `add-agent`・`add-command` | 役割定義の本文は正本に、付与情報とコマンドは Claude Code のアダプターに足す |
 
+改行の設定（`.gitattributes` の `* text=auto eol=lf`）が無いと知らせが出る。足してコミットしておかないと、Windows で取り出した人の検査が `TEXT_NEWLINE` で落ちる。
 雛形には、具体的な入力・処理・出力・完了と停止の条件を書き足す。旧構成の引数も使える（`--host claude` は `claude-code`、`--host codex` は `codex`、`--host both` はその両方）。
 
 ## 3. 生成する・確かめる
@@ -45,13 +46,30 @@ node "$TOOL" validate --root "$ROOT" --name example --base "$BASE_SHA"
 |---|---|
 | 規格 | Agent Plugins v1.0.0 の Schema、Skill と MCP の書式 |
 | リリース条件 | 版・説明・作者名・ライセンス、第三者の資料の台帳（規格の違反とは分ける） |
-| 配置・意味・固有形式 | 置いてよいもの、分類の漏れ、リンク切れ、ホストごとの登録の形 |
-| 安全 | 見えない文字、SKILL.md の本文で Claude Code が置換・実行する形 |
+| 配置・意味・固有形式 | 置いてよいもの、分類の漏れ、リンク切れ、SKILL.md の本文に残ったホスト固有の語、ホストごとの登録の形 |
+| 安全 | 見えない文字、SKILL.md の本文で Claude Code が置換・実行する形、秘密値、記録に入った個人の値 |
 | 生成差分 | 再生成した結果と、パス・内容・mode が一致すること |
 | 版・公開範囲・台帳 | 比較の基準（`--base`。省くと公開の枝との分かれ目）からの変化。基準が取れなければ未検査になる。CI では失敗として扱う |
-| 証跡 | 必須機能の実測。掲載する配布物では、同じ内容での合格が要る |
+| 証跡 | 必須機能の実測。掲載していなければ、足りないことを「未実測あり」と示すだけで、終了コードは変わらない。掲載していれば、同じ内容での合格が要る |
 
-`version` は、配布物の内容が変わったら上げる（[版の決まり](policies/versioning.md)）。
+`version` は、配布物の内容が変わったら上げる（[版の決まり](policies/versioning.md)）。カタログとルートの README は `validate` では見ない。8 節の `check.mjs` が見る。
+Git が無視するファイルは、正本の中にあっても配布物に入らず、`SOURCE_IGNORED` の警告が出る。配るものなら、除外の設定から外す。
+
+### 3.1 掲載しているプラグインを直すとき
+
+配布物の内容が変わると、前の内容での実測は使えない。同じ内容かどうかは、配布物の tree SHA で決まる。
+Claude Code か Codex のカタログに載せているプラグインでは、新しい内容の実測合格を台帳に書くまで、`validate` と `check.mjs` が `EVIDENCE_REQUIRED` で不合格になる。次の順に進める。
+
+1. 正本を直し、版を上げて、`build` する。
+2. `validate` を動かし、`EVIDENCE_REQUIRED` のほかの不合格を無くす。
+3. 候補の配布物を、実機で試す。要る組み合わせは [公開の条件](../skills/marketplace-publish/references/release-conditions.md) の 2.1 節。
+4. 結果を `record --type test` で台帳に足す（[台帳の記録](../skills/marketplace-publish/references/ledger-records.md) の 2.4 節）。
+5. `sync-readme` で、ルートの README の版と、対応する版の表をそろえる。
+6. `validate` と `check.mjs` に合格させる。
+
+取り込み済みで切替の前のプラグインは、まだ旧構成を配っているので、これに当たらない。
+実機で試せないときは、2 で止め、「実測が残っているので、検査は不合格のまま」と伝える。検査を通すために、試していない結果を書いたり、掲載を外したりしない。
+待てない修正（脆弱性の修正と、悪意のある内容の除去）だけは、期限を決めて実測を後に回せる（[止める・回復する手順](../skills/marketplace-publish/references/stop-and-recover.md) の 4 節）。
 
 ## 4. ホスト固有の内容
 
@@ -83,7 +101,7 @@ node "$TOOL" register --root "$ROOT" --name example --target claude-code,codex -
 node "$TOOL" unregister --root "$ROOT" --name example --target codex
 ```
 
-どちらも配布先の指定が必須。対象のカタログと、ルートの README の対応する行だけを変える。ほかのプラグインが依存していれば、外さずに止まる。`sync-readme` は、版と、配布先ごとの対応する版の表をそろえる。カタログに版は書かない。
+どちらも配布先の指定が必須。対象のカタログと、ルートの README の対応する行と、対応する版の表だけを変える。ほかのプラグインが依存していれば、外さずに止まる。台帳に掲載の記録があるものは `unregister` では外せず、`withdraw` を使う。`sync-readme` は、版と、配布先ごとの対応する版の表をそろえる。カタログに版は書かない。
 
 ## 7. 旧構成からの移行
 
@@ -98,4 +116,12 @@ node "$CHECK" --root "$ROOT" --base "$BASE_SHA"
 `CHECK` は [check.mjs](../scripts/native/check.mjs) の絶対パス。新旧の構成が混在していても、プラグインごとの状態に合わせて、カタログの参照先、ルートの README、版、凍結した旧構成を確かめる。
 
 静的な検査で分かるのは、配布物の形までである。導入・起動・通知の到達は、実機で確かめて台帳に残す。確かめていないものを、合格に含めない。
-強制終了の後は、`node "$TOOL" recover --root "$ROOT"` で、残った変更を確かめてから `--apply` で戻す。後からほかの人が変えたファイルがあると、片付けずに止まる。今の内容でよいと確かめたら、`--accept-current` を付ける。
+
+### 8.1 途中で止まった操作を片付ける
+
+強制終了の後は、`node "$TOOL" recover --root "$ROOT"` で残った変更を確かめ、`--apply` で戻す。
+
+- 後からほかの人が変えたファイルは残し、ほかを戻したうえで、終了コード 1 で終わる。残っている間は、書く操作が全て止まる。
+- 残ったファイルが今の内容のままでよいと確かめたら、`--accept-current --apply` で片付ける。前の内容に戻すなら、戻してから `recover --apply` をやり直す。
+- 全て書き終えていた操作は、何も戻さずに、作業の跡だけを片付ける。
+- 前の操作が動いていないことを確かめられないロックには、利用者が確かめた場合だけ `--confirmed` を付ける。

@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "e235fc72bd5507de75572313e51eb9bc4e375cff",
-      "digest": "ed3dabdf156a38c1de9d180084ccca3c6a0ef81436954111876183d6d0a9106b",
+      "tree": "9f8e75e187d1b0d999ef6a89b8efee9ee1b3cb6c",
+      "digest": "aef4c73cbc1500298b8aae460efe4cd0ca7bab29ce87681c85c9e9f4758d3d54",
       "files": 14,
-      "bytes": 20500,
+      "bytes": 20656,
       "features": [
         "skill:inspect",
         "mcp:local-inspector"
@@ -19,46 +19,65 @@
           "reason": "標準版は固有機能を持たない"
         },
         {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        },
+        {
           "id": "shared:launch",
           "reason": "使う機能を、この配布先に出力しない"
         }
       ]
     },
     "codex": {
-      "tree": "ed240a08912b23c2ef0045be35ea58e4528cce13",
-      "digest": "852c116dc86a265193325941da1592af32e37d6dcea875bea9c3226be67d6c7b",
+      "tree": "3ffee2dc33a04846e8614fc08a5647a67037d9d6",
+      "digest": "a9c4ffebc1ce49a913a277cf69dbdf1089f98e213e1a466d9ee1a8622077574c",
       "files": 19,
-      "bytes": 45192,
+      "bytes": 52682,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
         "hook:edit-advice"
       ],
-      "excluded": []
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
     },
     "copilot": {
-      "tree": "5003d0001fa8979a40b4bfb9835f61f79a29cc59",
-      "digest": "f9410393baa9766473d4ed5060af521e0be21213a966236877247319192dc79e",
+      "tree": "65d91c5ff375e62e36526c8a83ef430c3b8cd0f0",
+      "digest": "8c0216979fbc7acc45843307171881b0dae1682c09f44eb28c78346e701a727e",
       "files": 19,
-      "bytes": 44283,
+      "bytes": 51472,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
         "hook:edit-advice"
       ],
-      "excluded": []
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
     },
     "claude-code": {
-      "tree": "a06cda2a14aaed680c48fce9cc1c9e04ebca76af",
-      "digest": "6a633fef45abc0071a4ccc49aaa6fa6daa59ec6dabbee1109a8d1ca997982851",
+      "tree": "bb6615871ddab77c1f110f3e38eaa8d330be3541",
+      "digest": "45963e3ff8c2ca736c4ad135d572a56523557bf63acbade369d541f08c91be35",
       "files": 20,
-      "bytes": 44577,
+      "bytes": 52129,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
         "hook:edit-advice"
       ],
-      "excluded": []
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
     }
   },
   "files": [
@@ -172,7 +191,7 @@
     },
     {
       "path": "com.github.copilot/hooks/run.mjs",
-      "sha256": "b1c2453cebbad67267d8476e02d59cf892a4424917cc50627d02068a07cd72ca",
+      "sha256": "0ff91fea1cbc2a0e6ca8e132019264d7e54e707bdf35223668cfa5761ce5adab",
       "mode": "100644",
       "from": "client-adapters/copilot/example/run.mjs",
       "how": "copy",
@@ -198,7 +217,7 @@
     },
     {
       "path": "com.openai/hooks/run.mjs",
-      "sha256": "a4ed65cd783d263c910dc1babcec81e6556d4d013407a2bcbe4788eef73612be",
+      "sha256": "fe3da8f79143c7be100b9e1f41b1f360b35d0b902c9d7694bb0650c87a63fcb1",
       "mode": "100644",
       "from": "client-adapters/codex/example/run.mjs",
       "how": "copy",
@@ -234,7 +253,7 @@
     },
     {
       "path": "hooks/run.mjs",
-      "sha256": "312ddaee223a63409e92af09aee9d012f16ecb4cceeaed451b1137d30a488f62",
+      "sha256": "83ef316df6e41aa142c9cf1fc5157d75238cf86756bfd30f0ccaa4f94ac9486b",
       "mode": "100644",
       "from": "client-adapters/claude-code/example/run.mjs",
       "how": "copy",
@@ -329,7 +348,7 @@
     },
     {
       "path": "scripts/_shared/launch/entry.mjs",
-      "sha256": "3ffcc0c6521684b4da6ff10668fa20ebf58a287845b6314802c2f9b02c5f097f",
+      "sha256": "30ade945ad838a8ca18f37beb485083097af3c0bf28109ac967d7fa28aa8c3a1",
       "mode": "100644",
       "from": "sources/_shared/launch/entry.mjs",
       "how": "share",
@@ -344,7 +363,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "ccf1d059b30ffd634bc8040017085799078bc40957ab76de83c71ec7d7eb6d5d",
+      "sha256": "cd44b0dee306391775ca2f03d6932868fc861b2524e01717b641d476e457b023",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
@@ -359,7 +378,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.sh",
-      "sha256": "fcdb7342f71fb37b05ff6389c13d66c79d58cb31d5e46b8a04f30cb2e939b035",
+      "sha256": "7000482401f39ef396bcfd7da11743704bcb7b5da11ee2260f9b3ab7ad7c3057",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.sh",
       "how": "share",
@@ -374,7 +393,7 @@
     },
     {
       "path": "scripts/hooks/edit-advice.mjs",
-      "sha256": "0fb21bb294bfb688bc6d280c22f7c29cdf910673ecf46d67f2405ca08e25c986",
+      "sha256": "1392d4fbd0c2eaf756a1f48e7f246417af67cb70fb4765b4da53ed394787c212",
       "mode": "100644",
       "from": "sources/example/core/scripts/hooks/edit-advice.mjs",
       "how": "copy",

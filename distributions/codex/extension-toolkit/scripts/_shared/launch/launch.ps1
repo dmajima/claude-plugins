@@ -33,17 +33,25 @@ function Stop-Launch([string]$reason) {
   exit 2
 }
 
-# Follow junctions and symbolic links in every step. Other reparse points (cloud files) stay as they are.
+# The real place of a folder. $null when it is missing, on the network, or inside an opened repository.
+# Steps are followed from the top and end at the repository: where a link kept in there leads is its choice, not the user's.
+# GetFullPath expands short names (PROGRA~1). Links are junctions and symbolic links. Cloud files stay as they are.
 function Resolve-Physical([string]$path) {
   for ($round = 0; $round -lt 40; $round++) {
     $path = [IO.Path]::GetFullPath($path)
     if ($path -notmatch '^[A-Za-z]:\\') { return $null }
     $current = $path.Substring(0, 3)
+    if ($drives.ContainsKey($current)) {
+      if (-not $drives[$current]) { return $null }
+      $path = [IO.Path]::Combine($drives[$current], $path.Substring(3))
+      continue
+    }
+    if ($ranges.Contains($current)) { return $null }
     $steps = @($path.Substring(3).Split('\') | Where-Object { $_ })
     $next = $null
     for ($i = 0; $i -lt $steps.Count; $i++) {
       $current = [IO.Path]::Combine($current, $steps[$i])
-      if (-not [IO.Directory]::Exists($current)) { return $null }
+      if ($ranges.Contains($current) -or -not [IO.Directory]::Exists($current)) { return $null }
       if (([int][IO.File]::GetAttributes($current)) -band 1024) {
         $target = @((Get-Item -LiteralPath $current -Force).Target)[0]
         if ($target) {
@@ -54,22 +62,10 @@ function Resolve-Physical([string]$path) {
         }
       }
     }
-    if ($null -eq $next) { return $path.TrimEnd('\') }
+    if ($null -eq $next) { return $current }
     $path = $next
   }
   return $null
-}
-
-# Expand short names (PROGRA~1) by asking the parent for the real name of each step.
-function Expand-ShortName([string]$path) {
-  if ($path -notmatch '~\d') { return $path }
-  $result = $path.Substring(0, 3)
-  foreach ($step in $path.Substring(3).Split('\')) {
-    $hit = @([IO.Directory]::GetDirectories($result, $step))
-    if ($hit.Count -ne 1) { return $path }
-    $result = $hit[0]
-  }
-  return $result
 }
 
 try {
@@ -77,7 +73,7 @@ try {
 
   if ($markers.Count) {
     foreach ($marker in $markers) {
-      if ($marker -cnotmatch '^\.(agent|claude)/\.local/plugins/[a-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._/*-]+$' -or
+      if ($marker -cnotmatch '^\.(agent|claude)/\.local/plugins/[a-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._/*-]+\z' -or
           "/$marker/" -match '/\.{1,2}/|//') { Stop-Launch 'MARKER_INVALID' }
     }
     # The known folder comes from the account, not from HOME or USERPROFILE.
@@ -112,39 +108,47 @@ try {
   # The opened repository: the working directory, the project the host names, and the Git roots above them.
   # When .git is a file (a submodule or an extra worktree), the repository around it belongs to the same range.
   # Without the working directory, a planted program cannot be told from a real one.
-  $ranges = @()
   $origin = [Environment]::CurrentDirectory
-  foreach ($project in @($origin, $env:CLAUDE_PROJECT_DIR, $env:COPILOT_PROJECT_DIR, $env:CODEX_PROJECT_DIR)) {
-    $folder = if ($project -match '^[A-Za-z]:[\\/]') { Resolve-Physical $project }
-    if (-not $folder) {
-      if ([object]::ReferenceEquals($project, $origin)) { Stop-Launch 'DIRECTORY_UNKNOWN' }
-      continue
+  $projects = @($env:CLAUDE_PROJECT_DIR, $env:COPILOT_PROJECT_DIR, $env:CODEX_PROJECT_DIR)
+  # Relative, drive relative and network items are left out. Opening a network path can send credentials.
+  $items = @(([string]$env:PATH).Split(';') -match '^[A-Za-z]:[\\/]')
+
+  # Drive letters made by subst lead to a folder of another drive. Ask only when a second letter is in use.
+  # A target on the network, or one the console code page cannot spell, stays empty: such a letter is not used.
+  $drives = @{}
+  if (@(@($origin) + $projects + $items) -match '^[A-Za-z]:' -notmatch "^$($PSHOME[0]):") {
+    foreach ($line in @(& ([IO.Path]::Combine([Environment]::SystemDirectory, 'subst.exe')))) {
+      if ($line -notmatch '^([A-Z]:\\): => (.*)$') { continue }
+      $letter, $target = $Matches[1], $Matches[2]
+      if ($target -notmatch '^[A-Z]:\\' -or -not [IO.Directory]::Exists($target)) { $target = '' }
+      $drives[$letter] = $target
     }
-    $folder = Expand-ShortName $folder
-    $ranges += $folder
+  }
+
+  $ranges = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+  $folders = @(Resolve-Physical $origin)
+  if (-not $folders[0]) { Stop-Launch 'DIRECTORY_UNKNOWN' }
+  foreach ($project in $projects) {
+    if ($project -match '^[A-Za-z]:[\\/]') { try { $folders += Resolve-Physical $project } catch { } }
+  }
+  foreach ($folder in $folders) {
+    if (-not $folder) { continue }
+    [void]$ranges.Add($folder)
     while ($folder) {
-      $git = [IO.Path]::Combine($folder + '\', '.git')
-      if ([IO.Directory]::Exists($git)) { $ranges += $folder; break }
-      if ([IO.File]::Exists($git)) { $ranges += $folder }
+      $git = [IO.Path]::Combine($folder, '.git')
+      if ([IO.Directory]::Exists($git)) { [void]$ranges.Add($folder); break }
+      if ([IO.File]::Exists($git)) { [void]$ranges.Add($folder) }
       $folder = [IO.Path]::GetDirectoryName($folder)
     }
   }
 
   $node = $null
   $clean = @()
-  foreach ($item in ([string]$env:PATH).Split(';')) {
-    # Relative, drive relative and network items. Opening a network path can send credentials.
-    if ($item -notmatch '^[A-Za-z]:[\\/]') { continue }
+  foreach ($item in $items) {
     try { $real = Resolve-Physical $item } catch { continue }
     if (-not $real) { continue }
-    $real = Expand-ShortName $real
-    $inside = $false
-    foreach ($range in $ranges) {
-      if (($real + '\').StartsWith($range.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { $inside = $true }
-    }
-    if ($inside) { continue }
     $clean += $real
-    $candidate = [IO.Path]::Combine($real + '\', 'node.exe')
+    $candidate = [IO.Path]::Combine($real, 'node.exe')
     if (-not $node -and [IO.File]::Exists($candidate)) { $node = $candidate }
   }
   if (-not $node) { Stop-Launch 'NODE_MISSING' }

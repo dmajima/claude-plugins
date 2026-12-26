@@ -1,8 +1,8 @@
 // 旧構成の plugins/<名前>/ を、新構成のファイルへ変換する。機械的に決まるものだけを作り、読めない書き方は人に知らせる。
 // 同じ入力からは、いつも同じ結果になる。取り込み直しの比較の元になるので、環境や日時に依存させない。
 import { posix } from 'node:path'
-import { adapterOf, coreOf, decode, json, sourceOf } from './files.mjs'
-import { guideMarker, hostNotes, pluginSchemaUri, requirementsMarker, restrictionFields } from './rules.mjs'
+import { adapterOf, catalogs, coreOf, decode, json, sourceOf } from './files.mjs'
+import { guideMarker, hostNotes, hosts, pluginSchemaUri, requirementsMarker, restrictionFields } from './rules.mjs'
 import { isExternal, isText, links, parseFrontmatter } from './text.mjs'
 
 const standardFields = ['name', 'description', 'license', 'compatibility', 'metadata']
@@ -12,12 +12,8 @@ const selfLocation = /parents\[\d+\]|\.parent\.parent|dirname\(dirname|dirname\s
 // 変数や命令の結果に続く相対の綴り。何を基準にするかを、機械では決められない。
 const afterValue = /[\w}")\]]\/\.\.(?:\/|$)/
 
-const hostDefaults = {
-  portable: { host: { name: 'Agent Plugins v1.0.0 に対応したクライアント', minimumVersion: null } },
-  codex: { host: { name: 'Codex', minimumVersion: '0.175.0', surfaces: ['CLI', 'desktop（手動導入）'] }, catalog: { file: '.agents/plugins/marketplace.json' } },
-  copilot: { host: { name: 'GitHub Copilot CLI', minimumVersion: '1.0.129', surfaces: ['CLI'] }, catalog: { file: '.github/plugin/marketplace.json' } },
-  'claude-code': { host: { name: 'Claude Code', minimumVersion: '2.1.295', surfaces: ['端末', 'デスクトップアプリ'], requirements: ['Windows では Git Bash が要る。Git Bash の無い Windows は対象外'] }, catalog: { file: '.claude-plugin/marketplace.json' } }
-}
+// 旧構成にしか無い置き場の綴り。変換した後に残っていれば、人が直す。
+const oldPlaces = /references\/(?:scripts|hosts)\/|(?<![\w-])adapters\/(?:claude-code|codex|claude-commands)\b/
 
 // 旧構成のパスが、配布物のどこに当たるか。null は、変換で別のものになるか、置かないもの。
 export function placeInOutput(path) {
@@ -71,6 +67,7 @@ export function convertLegacy(name, files, entries = {}) {
       if (isExternal(raw)) continue
       const next = moved(path, raw)
       if (next === null) note(path, line, `リンク先を決められない: ${raw}`)
+      else if (/^(?:skills\/[^/]+\/)?evals(?:\/|$)/.test(posix.normalize(posix.join(posix.dirname(path), raw.split('#')[0]))) && !/(?:^|\/)evals\//.test(path)) note(path, line, `評価（evals/）は配布しないので、配布物ではリンクが切れる。消すか、本文に書く: ${raw}`)
       else if (next !== raw) wanted.set(line, [...(wanted.get(line) ?? []), [raw, next]])
     }
     for (const [line, pairs] of wanted) for (const [raw, next] of pairs) lines[line - 1] = lines[line - 1].replaceAll(`](${raw})`, `](${next})`)
@@ -105,13 +102,19 @@ export function convertLegacy(name, files, entries = {}) {
   for (const [path, data] of files) {
     const place = placeInSource(path, name)
     if (place === null) continue
-    if (!isText(path)) {
+    if (!isText(path, data)) {
       out.set(place, data)
       continue
     }
-    let text = normalizeText(data)
+    let text
+    try { text = normalizeText(data) } catch {
+      note(path, 0, 'UTF-8 として読めない。文字コードを直す')
+      out.set(place, data)
+      continue
+    }
     if (path.endsWith('.md')) text = convertMarkdown(path, text)
     else if (scriptFile.test(path)) text = convertScript(path, text)
+    for (const [i, line] of text.split('\n').entries()) if (oldPlaces.test(line)) note(path, i + 1, `旧構成の置き場が書かれている: ${line.trim().slice(0, 120)}`)
     const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]
     const role = /^agents\/([^/]+)\.md$/.exec(path)?.[1]
     if (skill || role) {
@@ -144,6 +147,8 @@ export function convertLegacy(name, files, entries = {}) {
     ...Object.fromEntries(['author', 'homepage', 'repository', 'license', 'keywords'].filter(key => from(key) !== undefined).map(key => [key, from(key)]))
   })
 
+  if (new RegExp(`/plugins/${name}(?:[/#?]|$)`).test(from('homepage') ?? '')) note(claude ? '.claude-plugin/plugin.json' : '.codex-plugin/plugin.json', 0, `homepage が、切り替えると無くなる plugins/${name} を指している。リポジトリのルートか、新しい説明の場所に直す`)
+
   const only = /^\.\/skills\/([a-z0-9-]+)\/?$/.exec(codex?.skills)?.[1]
   const usesNotes = [...out].some(([path, data]) => path.endsWith('/SKILL.md') && data.includes(hostNotes))
   const classes = {}
@@ -158,7 +163,6 @@ export function convertLegacy(name, files, entries = {}) {
     if (target === 'claude-code' ? !claude : target === 'codex' ? !codex : false) continue
     classes[target] = { required, ...(Object.keys(unsupported).length && { unsupported }) }
 
-    const defaults = hostDefaults[target]
     const listed = { 'claude-code': entries.claude, codex: entries.codex }[target]
     const display = {}
     if (target === 'claude-code' && claude.description !== description) display.description = claude.description
@@ -172,8 +176,8 @@ export function convertLegacy(name, files, entries = {}) {
     }
     const folder = adapterOf(target, name)
     put(`${folder}/adapter.json`, {
-      formatVersion: 1, target, os: ['windows', 'linux'], host: defaults.host, runtimes: [],
-      ...(defaults.catalog && { catalog: { ...defaults.catalog, id: marketOf(entries, target) } }), ...(Object.keys(display).length && { display })
+      formatVersion: 1, target, os: ['windows', 'linux'], host: hosts[target], runtimes: [],
+      ...(catalogs[target] && { catalog: { file: catalogs[target], id: marketOf(entries, target) } }), ...(Object.keys(display).length && { display })
     })
     put(`${folder}/readme.md`, installGuide(target, name, marketOf(entries, target), entries.place))
     if (usesNotes && !out.has(`${folder}/host.md`)) put(`${folder}/host.md`, genericNotes(target))

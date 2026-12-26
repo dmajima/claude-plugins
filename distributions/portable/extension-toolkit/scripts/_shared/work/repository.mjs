@@ -26,17 +26,24 @@ const environment = Object.fromEntries(Object.entries(process.env).filter(([name
 Object.assign(environment, { GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' })
 
 function gitAt(directory) {
-  return (...args) => {
+  const ask = (args, input) => {
     // fsmonitor は、案件の設定が決める命令を動かせる。
     const { error, signal, status, stdout, stderr } = spawnSync('git',
       ['--no-optional-locks', '-C', directory, '-c', 'core.fsmonitor=false', ...args],
-      { cwd: here, env: environment, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+      { cwd: here, env: environment, encoding: 'utf8', windowsHide: true, input, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'pipe'],
         timeout: timeLimit, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024 })
     const failure = error?.code ?? signal
     check(!failure, 'GIT_FAILED', { ENOENT: 'git が見つからない', ETIMEDOUT: '時間切れ' }[failure] ?? failure)
     return { status, text: stdout.replace(/\r?\n$/, ''), error: stderr.trim().split(/\r?\n/)[0] || `終了コード ${status}` }
   }
+  const git = (...args) => ask(args)
+  // 標準入力で渡した行ごとに答える問い合わせ。
+  git.feed = (lines, ...args) => ask(args, lines.join('\n') + '\n')
+  return git
 }
+
+// 途中に別のリポジトリがあると、追跡済みかどうかを、対象のリポジトリの索引では確かめられない。
+export const refuseNested = (files, folder) => check(!files.stat(`${folder}/.git`), 'NESTED_REPOSITORY', folder)
 
 function actual(path) {
   try { return realpathSync.native(path) } catch { throw new Refusal('NOT_GIT_ROOT', `${path} が無い`) }
@@ -56,9 +63,7 @@ export function openProject(given, unit) {
   check(lstatSync(join(root, '.git'), { throwIfNoEntry: false }), 'NOT_GIT_ROOT', `${root} に .git が無い`)
 
   const files = openStore(root)
-  for (const folder of ['.agent', area, `${area}/${unit}`]) {
-    check(!files.stat(`${folder}/.git`), 'NESTED_REPOSITORY', folder)
-  }
+  for (const folder of ['.agent', area, `${area}/${unit}`]) refuseNested(files, folder)
   // 追跡済みのファイルは、受け取ったリポジトリに第三者が入れたものかもしれない。名前も第三者が決めたものなので、出さない。
   const git = gitAt(root)
   const patterns = [':(icase).agent', ':(icase)ag*~*']
@@ -83,13 +88,23 @@ export function openProject(given, unit) {
     return { branch: branch.text, head: head.text }
   }
 
-  // 省略形でも、ただ 1 つのコミットに決まり、HEAD かその祖先であること。
-  function ancestor(prefix) {
-    const { text: commit } = git('rev-parse', `--disambiguate=${prefix}`)
-    check(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit) && commit.startsWith(prefix) &&
-      git('cat-file', '-t', commit).text === 'commit' && git('merge-base', '--is-ancestor', commit, 'HEAD').status === 0,
-    'BASE_MISMATCH', prefix)
-    return commit
+  // 基準コミットの確かめ。省略形でも、ただ 1 つのコミットに決まり、HEAD かその祖先であること。渡した書き方から、完全な SHA へ
+  // の対応を返し、合わないものは入れない。作業がいくつあっても、git の呼び出しは 2 回で済む。
+  function ancestors(prefixes) {
+    const known = new Map()
+    if (!prefixes.length) return known
+    const types = git.feed(prefixes, 'cat-file', '--batch-check')
+    check(types.status === 0, 'GIT_FAILED', types.error)
+    for (const [i, line] of types.text.split('\n').entries()) {
+      const [, commit] = /^([a-f0-9]{40}|[a-f0-9]{64}) commit \d+$/.exec(line) ?? []
+      if (commit?.startsWith(prefixes[i])) known.set(prefixes[i], commit)
+    }
+    if (!known.size) return known
+    // HEAD から届くコミットは出ない。
+    const others = git.feed([...known.values(), '^HEAD'], 'rev-list', '--stdin')
+    check(others.status === 0, 'GIT_FAILED', others.error)
+    const outside = new Set(others.text.split('\n'))
+    return new Map([...known].filter(([, commit]) => !outside.has(commit)))
   }
 
   // ルートの .gitignore に足す行。同じ行が既にあれば null。apply が偽なら、足さずに答えだけを返す。
@@ -104,7 +119,7 @@ export function openProject(given, unit) {
     throw new Refusal('GITIGNORE_FAILED', '書く前に変わることが続いた')
   }
 
-  return { files, ignored, position, ancestor, addIgnoreLine }
+  return { files, ignored, position, ancestors, addIgnoreLine }
 }
 
 // 既存の改行コード・BOM・末尾の改行の有無を保って、1 行を足す。文字コードが分からなくても壊さないよう、バイトのまま扱う。

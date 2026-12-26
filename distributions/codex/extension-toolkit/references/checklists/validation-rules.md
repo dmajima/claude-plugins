@@ -23,10 +23,11 @@
 | 見えない文字と、SKILL.md の本文で Claude Code が置換・実行する形が無い | `validate`（`INVISIBLE_TEXT`・`HOST_EXPANSION`） | Critical |
 | 既にあるファイルの文字コードと改行を、壊していない | 人（差分） | Critical |
 | 新構成の文字コード・改行・実行属性・リンク・ファイル名 | `validate`（`TEXT_`・`MODE_`・`PATH_` で始まるもの） | High |
+| 正本に、Git が無視するファイルが混ざっていない（配布物に入らない） | `validate`（`SOURCE_IGNORED` の警告）。配るつもりのものかは人 | Medium |
 | 作業領域に、Git が追跡しているファイルが無い | `check.mjs`（`WORK_` で始まるもの） | High |
 | 許可したものだけが、決まった場所にある | 1.1 の表 | High |
 | 相対リンクが、配布物の中で解決する | `validate`（`REFERENCE_BROKEN`・`REFERENCE_FORM`） | High |
-| 共通の本文に、ホストの変数・設定ディレクトリ・道具の名前が無い（[決まり](../policies/path-portability.md)） | SKILL.md は `run_checks.py`、資料とスクリプトは人。旧構成は `check.mjs`（`LEGACY_PACKAGE`） | High |
+| 共通の本文に、ホストの変数・設定ディレクトリ・道具の名前が無い（[決まり](../policies/path-portability.md)） | SKILL.md は `validate`（`HOST_SPECIFIC`）と `run_checks.py`。資料は `validate` の報告（`HOST_SPECIFIC_NOTE`）を手がかりに人、スクリプトは人。旧構成は `check.mjs`（`LEGACY_PACKAGE`） | High |
 | 端末に固有の絶対パスが無い | `run_checks.py` が候補を挙げ、人が見分ける | High |
 | 雛形の波かっこの値が残っていない | `run_checks.py` | High |
 | 実行させる処理を、文書に直書きしていない（[決まり](../policies/scripts-policy.md)） | `run_checks.py` | High |
@@ -59,10 +60,10 @@
 
 | 確かめること | 見るもの | 重大度 |
 |---|---|---|
-| `name` とディレクトリ名、frontmatter の項目 | `validate`（`SKILL_NAME`・`SKILL_FIELD`） | High |
+| `name` とディレクトリ名、frontmatter の項目 | `validate`（`SKILL_NAME`・`SKILL_FIELD`・`SKILL_LICENSE`・`SKILL_COMPATIBILITY`・`SKILL_METADATA`） | High |
 | 200 行まで、必須の節 | 行数は `validate`（`SKILL_LINES`）と `run_checks.py`、節は `run_checks.py` | High |
 | 制限（直接起動させない、道具の禁止）の宣言と、重ねる項目が合う | `validate`（`RESTRICTION_` で始まるもの） | High |
-| 同梱スクリプトを使うのに、`compatibility` が無い、または実際と違う | 人 | High |
+| 同梱スクリプトを使うのに、`compatibility` が無い、または実際と違う | 有無は `validate`（`SKILL_RUNTIME` の警告）、実際と合うかは人 | High |
 | 説明文だけで、正しい場面で選ばれ、違う場面で選ばれない | 人 | High |
 | 手順どおりに進めると成果物ができる。止まる条件がある | 人 | High |
 | 分岐ごとの評価例がある（[決まり](../guides/eval-guide.md)） | 人 | High |
@@ -71,7 +72,7 @@
 
 | 確かめること | 見るもの | 重大度 |
 |---|---|---|
-| manifest と MCP の定義が、規格に合う | `validate` の「規格」（`MANIFEST_SCHEMA`・`MCP_SCHEMA` など） | Critical |
+| manifest と MCP の定義、固定の場所の種類が、規格に合う | `validate` の「規格」（`MANIFEST_SCHEMA`・`MCP_SCHEMA`・`LOCATION_KIND` など） | Critical |
 | MCP の定義が、配布先の形へ変換でき、指す同梱のファイルがある | `validate` の「固有形式」と「意味」（`MCP_` で始まるもの） | High |
 | `LICENSE` が標準文と一字一句同じで、年と著作権者がある。`license` が `MIT` | 全文は `run_checks.py`、要点は `validate`（`RELEASE_LICENSE`） | Critical |
 | 第三者の資料の台帳と本文がそろう | `validate`（`RELEASE_NOTICES`）。載せ漏れは人 | Critical |
@@ -83,12 +84,12 @@
 | 配布物が変わったら、版が上がっている（[決まり](../policies/versioning.md)） | `validate`（`VERSION_NOT_RAISED`・`VERSION_REUSED`）。桁の選び方は人 | High |
 | 台帳の書式が正しく、状態が実際の置き場と合う | `validate`（`LEDGER_SCHEMA`・`LEDGER_STATE`） | High |
 | 台帳の既存の記録が、書き換えられていない | `validate`（`LEDGER_REWRITTEN`） | Critical |
-| 公開範囲の拡大が、台帳の承認待ちにある | `validate`（`SCOPE_UNDECLARED`）。理由が書かれているかは人 | High |
+| 公開範囲の拡大と、実測の前の Copilot CLI への掲載が、台帳の承認待ちにある | `validate`（`SCOPE_UNDECLARED`・`LIMITED_UNDECLARED`）。理由が書かれているかは人 | High |
 | 公開範囲が、意図せず減っていない | 人。`validate` は増えたものだけを知らせる | High |
 | 依存が、起動に不可欠なものだけで、解決できる（[決まり](../policies/dependencies-policy.md)） | 解決は `check.mjs`（`DEPENDENCY_UNRESOLVED`）、要否は人 | High |
 | `references/` の直下のフォルダの索引（[決まり](../policies/claude-md-policy.md)） | `run_checks.py`。`scripts/` の索引は人 | High |
 | 外部の Python のライブラリを使うのに、`scripts/setup/` の 1 組が無い | `run_checks.py` | High |
-| 必須機能の実測 | `validate`（`EVIDENCE_` で始まるもの）と、台帳の試験の結果 | 不合格は Critical、掲載の前に無ければ High |
+| 必須機能の実測（[数え方](../../skills/marketplace-publish/references/release-conditions.md)の 2.1 節） | `validate`（`EVIDENCE_`・`LIMITED_` で始まるもの）と、台帳の試験の結果。後に回した期限が過ぎていないかは人 | 不合格は Critical、掲載の前に無ければ High |
 | 既存の部品を移した場合、元のファイルと利用者の設定が、頼まれた範囲のほか変わっていない | 人（差分） | Critical |
 
 ### 2.3 コマンド（Claude Code だけ）
@@ -96,6 +97,7 @@
 | 確かめること | 見るもの | 重大度 |
 |---|---|---|
 | Skill と同じ名前が無い | `validate`（`COMMAND_COLLISION`）、旧構成は `run_checks.py` | Critical |
+| frontmatter を読め、説明と本文がある | `validate`（`COMMAND_FORM`）、旧構成は `run_checks.py` | Critical |
 | 引数を取るのに、`argument-hint` が無い。改行や長さ（[決まり](../policies/argument-policy.md)） | `run_checks.py` | High。長さは Medium |
 | 呼び出す Skill が実在し、判定や手順をコマンドに書いていない | 人 | High |
 | ほかの配布先にも、同じ入口を担う Skill がある | 人 | Medium |
@@ -104,7 +106,7 @@
 
 | 確かめること | 見るもの | 重大度 |
 |---|---|---|
-| 本文の frontmatter が `name`（ファイル名と一致）と `description` だけ | `validate`（`SKILL_FIELD`） | High |
+| 本文の frontmatter が `name`（ファイル名と一致）と `description` だけ | `validate`（`AGENT_FIELD`） | High |
 | 重ねる項目が、使えるものだけ | `validate`（`OVERLAY_FIELD`・`OVERLAY_SCHEMA`） | High |
 | 必須の節がそろい、評価観点が 3 項目以上ある（[決まり](../policies/conventions-naming.md)の 7 節） | 人 | High |
 | 許可する道具が、役割に要るものだけ | 人 | Medium |
@@ -119,7 +121,8 @@
 | 確かめること | 見るもの | 重大度 |
 |---|---|---|
 | イベント・登録の形・起動の行・失敗したときの扱い・重複 | `validate`（`HOOK_EVENT`・`HOOK_HANDLER`）、旧構成は `check.mjs` と `run_checks.py` | High |
-| 定義・登録・分類・必要なファイルがそろう | `validate`（`FEATURES_SCHEMA`・`HOOKS_SCHEMA`・`SHARED_MISSING`、`FEATURE_` で始まるもの） | High |
+| 定義・登録・分類・必要なファイルがそろい、入口が全ての機能を読み込む | `validate`（`FEATURES_SCHEMA`・`HOOKS_SCHEMA`・`SHARED_MISSING`・`HOOK_PORTABLE`、`FEATURE_` で始まるもの、`HOOK_ENTRY` の警告） | High |
+| 1 回の操作で、同じ判定が 2 回動かない | 同じ対象の重なりは `validate`（`HOOK_HANDLER`）、決められないものは `HOOK_OVERLAP` の警告を人が見る | High |
 | 守りを、拒否を保証できない配布先に出していない。出さない配布先の補足に、保護が無いと書いてある | `validate`（`GUARD_UNSUPPORTED`・`HOST_NOTES`） | Critical |
 | 守る対象を表す目印と制御記録が、開いたリポジトリの外にある | 人 | Critical |
 | プラグインのフックが、開いたリポジトリの中のファイルを実行しない | 人 | Critical |
@@ -135,6 +138,7 @@
 | 確かめること | 見るもの | 重大度 |
 |---|---|---|
 | 差し込み位置、確かめた版の混入 | `validate`（`README_MARKER`・`VERIFIED_VERSION`） | High |
+| 「未実測」のような、実機で試した結果に当たる記述が、配布物に無い | 人 | High |
 | 「ライセンス」の節と `LICENSE` へのリンク | `run_checks.py` | High |
 | 別のカタログへの依存があるとき、登録・自動更新・個別の導入の 3 つがある | `run_checks.py`（Claude Code 版の配布物で見る） | High |
 | 配布先ごとの導入手順、要る操作、使えない機能（[決まり](../policies/readme-policy.md)） | 人 | High |

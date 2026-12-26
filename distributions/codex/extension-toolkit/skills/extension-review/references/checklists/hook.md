@@ -12,7 +12,7 @@ H-1〜H-3 は新構成、H-8 は Claude Code の設定ファイル、H-9 は旧�
 | H-1-1 | High | 機能の定義（`features.json`）、登録（アダプターの `hooks.json`）、分類（`targets.json`）がそろう | `validate`（`FEATURES_SCHEMA`・`HOOKS_SCHEMA`、`FEATURE_` で始まるもの） |
 | H-1-2 | High | イベントが、そのホストにある | `validate`（`HOOK_EVENT`） |
 | H-1-3 | High | 登録に、起動の行・シェル・失敗したときの扱いを書いていない（生成器が種類から決める） | `validate`（`HOOK_HANDLER`） |
-| H-1-4 | High | 標準版にフックを出していない。実機で確かめていない Copilot CLI の知らせを、未対応に分類している | `validate`（`LAYOUT_FORBIDDEN`）と人 |
+| H-1-4 | High | 標準版にフックを出していない。実機で確かめていない Copilot CLI の知らせを、未対応に分類している | `validate`（`HOOK_PORTABLE`・`LAYOUT_FORBIDDEN`）と人 |
 
 ## H-2. 新構成: 入口とランチャー
 
@@ -20,10 +20,10 @@ H-1〜H-3 は新構成、H-8 は Claude Code の設定ファイル、H-9 は旧�
 
 | 項目 | 重大度 | 確かめること | 見るもの |
 |---|---|---|---|
-| H-2-1 | High | 入口（`run.mjs`）が Node.js で、入出力の変換だけを行い、判定は `core/scripts/` の共通処理にある | 人 |
+| H-2-1 | High | 入口（`run.mjs`）が Node.js で、入出力の変換だけを行い、判定は `core/scripts/` の共通処理にある。登録した機能の全てを、入口が読み込んでいる | 読み込みは `validate`（`HOOK_ENTRY` の警告）、ほかは人 |
 | H-2-2 | High | 入口が、共通処理の読み込みに失敗しても、種類どおりに終わる | 人か実測 |
 | H-2-3 | High | 入口を、共有のランチャーから起こしている | `validate`（`HOOK_HANDLER`・`SHARED_MISSING`） |
-| H-2-4 | High | 手動の検査と CI が、フックと同じ共通処理を使う | 人 |
+| H-2-4 | High | 手動の検査と CI が、フックと同じ共通処理を使う。共通処理の入力と結果が、種類ごとの Schema（`hook-input`・`hook-result`）に合い、ホストに固有の項目を含まない | 人 |
 | H-2-5 | Medium | 入口が自分で終える上限が、登録した打ち切りの秒数より短い | 人 |
 
 ## H-3. 新構成: 守り
@@ -85,7 +85,7 @@ H-1〜H-3 は新構成、H-8 は Claude Code の設定ファイル、H-9 は旧�
 | 項目 | 重大度 | 確かめること | 見るもの |
 |---|---|---|---|
 | H-7-1 | High | 標識を含む知らせが、決めた宛先に現れた記録が、配布先と OS ごとにある | ホストでの実測 |
-| H-7-2 | High | 1 回の操作で、同じ判定が 1 回だけ動く | ホストでの実測 |
+| H-7-2 | High | 1 回の操作で、同じ判定が 1 回だけ動く | ホストでの実測。`validate`（`HOOK_HANDLER`、`HOOK_OVERLAP` の警告）を手がかりにする |
 | H-7-3 | Medium | 打ち切りの秒数の中で終わり、操作を目立って遅らせない | 実測 |
 | H-7-4 | High | Codex で、承認するまで動かないことと、更新の後に再承認が要ることが、利用者に伝わる | 人 |
 

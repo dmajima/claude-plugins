@@ -1,4 +1,4 @@
-// 助言の結果の形と、理由コード。ホストの入口・手動検査・CI が、同じ形で受け取る。
+// 助言の結果の形と、理由コード。ホストの入口・手動検査・CI が、同じ形で受け取る。形は native/schemas/toolkit/ の hook-result の advice。
 //
 //   { formatVersion: 1, feature, status, reasons: [{ code, count }], count, skills: [...], detail: [...] }
 //

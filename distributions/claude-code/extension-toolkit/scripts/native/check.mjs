@@ -3,12 +3,12 @@
 import { readdirSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { catalogEntry, checkCatalogSources, hasSupport, loadCatalog, readmeListing, sourceOfEntry } from './catalog.mjs'
-import { catalogs, compareVersions, exists, identifier, inside, isDirectory, parseVersion, read, readGit, rootPath, targets, tryGit } from './files.mjs'
+import { catalogs, compareVersions, exists, identifier, inside, isDirectory, parseVersion, read, readGit, rootPath, targets, trackedInWorkArea, tryGit } from './files.mjs'
 import { foldLedger, readLedger } from './ledger.mjs'
 import { checkCodexDependencies, checkLegacyPackage, checkLegacyVersions, hosts, targetOf } from './legacy.mjs'
 import { supportText } from './publish.mjs'
-import { Report, repositoryCategories, verdictLabels } from './reasons.mjs'
-import { checkChangedSecrets, redact } from './secrets.mjs'
+import { Report, repositoryCategories, shownLines, verdictLabels } from './reasons.mjs'
+import { checkChangedSecrets } from './secrets.mjs'
 import { resolveBase, sourceNames, validatePlugin } from './validate.mjs'
 
 const usage = '使い方: node check.mjs [--root <リポジトリ>] [--base <コミット>] [--shared-root <共有の正本を持つリポジトリ>] [--json] [--verbose]'
@@ -96,7 +96,7 @@ function checkListing(target, { data, file }, plugins, lines, report) {
 function checkWorkArea(root, report) {
   const tracked = path => readGit(root, 'ls-files', '--', path)
   const ignored = path => tryGit(root, 'check-ignore', '-q', '--no-index', '--', path) !== null
-  if (tracked('.agent/.local/')) report.add('WORK_TRACKED', '.agent/.local/')
+  if (trackedInWorkArea(root).length) report.add('WORK_TRACKED', '.agent/.local/')
   const whole = (read(root, '.gitignore')?.split(/\r?\n/) ?? []).includes('/.agent/')
   if (whole && tracked('.agent/')) report.add('WORK_TRACKED', '.agent/')
   if (!exists(root, '.agent')) return
@@ -113,7 +113,9 @@ function main() {
   const shared = args['shared-root'] ? { root: rootPath(args['shared-root']), directory: 'sources/_shared' } : undefined
   const report = new Report()
   const plugins = new Map()
-  const entry = name => plugins.get(name) ?? plugins.set(name, { state: foldLedger(readLedger(root, name)).state }).get(name)
+  // 読めない台帳は、プラグインごとの検査が報告する。
+  const stateOf = name => { try { return foldLedger(readLedger(root, name)).state } catch { return 'unknown' } }
+  const entry = name => plugins.get(name) ?? plugins.set(name, { state: stateOf(name) }).get(name)
 
   for (const name of folders(root, 'plugins')) {
     const plugin = entry(name)
@@ -158,15 +160,21 @@ function main() {
   const retired = []
   if (git && readGit(root, 'rev-parse', '--show-prefix') === '') checkWorkArea(root, report)
   const base = git ? resolveBase(root, args.base) : null
-  if (!base) report.add('BASE_UNAVAILABLE', '.', args.base ? `--base ${args.base}` : '')
-  else {
+  if (!base) {
+    report.add('BASE_UNAVAILABLE', '.', args.base ? `--base ${args.base}` : '')
+    // 変えたファイルの機密と、旧構成の版は、基準が無いと見られない。
+    for (const category of ['safety', 'legacy']) report.unexamined.add(category)
+  } else {
     const old = new Map([...plugins].filter(([, plugin]) => plugin.old).map(([name, plugin]) => [name, plugin.old]))
     const switched = new Set([...plugins].filter(([, plugin]) => plugin.state === 'switched').map(([name]) => name))
     retired.push(...checkLegacyVersions(root, base, old, switched, (name, message) => report.add('LEGACY_VERSION', `plugins/${name}`, message)))
+    // 台帳は追記だけ。基準にあった台帳が無くなっていれば、プラグインを消していても不合格にする（ADR 0004）。
+    const recorded = (tryGit(root, 'ls-tree', '--name-only', '-z', base, '--', 'docs/releases/') ?? '').split('\0').filter(path => /^docs\/releases\/[^/]+\.json$/.test(path))
+    for (const path of recorded) if (!exists(root, path)) report.add('LEDGER_REWRITTEN', path, '台帳が無くなっている')
     checkChangedSecrets(root, base, report)
   }
 
-  const states = { old: '旧のみ', created: '新規', imported: '取り込み済み', switched: '切替済み' }
+  const states = { old: '旧のみ', created: '新規', imported: '取り込み済み', switched: '切替済み', unknown: '台帳を読めない' }
   const summary = Object.fromEntries([...plugins].map(([name, plugin]) => [name, { state: plugin.state === 'old' && plugin.model ? 'created' : plugin.state, old: plugin.old?.claude?.version ?? plugin.old?.codex?.version ?? null, new: plugin.model?.manifest.version ?? null }]))
   const verdicts = report.verdicts(repositoryCategories)
   const code = report.exitCode
@@ -183,7 +191,7 @@ function main() {
 }
 
 try { process.exitCode = main() } catch (error) {
-  if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, exitCode: 1, reason: 'FAILED', message: redact(error.message) }))
-  else console.error(redact(error.message))
+  if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, exitCode: 1, reason: error.code ?? 'FAILED', message: shownLines(error.message) }))
+  else console.error(shownLines(error.message))
   process.exitCode = 1
 }

@@ -22,7 +22,7 @@
 | S-2-3 | Critical | frontmatter を読める | `validate`（`SKILL_FRONTMATTER`）・`run_checks.py` |
 | S-2-4 | High | 必須の節がそろっている | `run_checks.py`（必須セクション） |
 | S-2-5 | Medium | 節の順番が決まりどおりで、本文は「何を決め、何をして、どこで止まるか」に絞り、細かい手順を資料に分けている | 人 |
-| S-2-6 | High | 同梱スクリプトを使うなら、`compatibility` に実際のランタイムと最低版がある | 人 |
+| S-2-6 | High | 同梱スクリプトを使うなら、`compatibility` に実際のランタイムと最低版がある | 有無は `validate`（`SKILL_RUNTIME` の警告）、実際と合うかは人 |
 
 ## S-3. 説明文
 
@@ -66,7 +66,7 @@
 
 | 項目 | 重大度 | 確かめること | 見るもの |
 |---|---|---|---|
-| S-7-1 | High | frontmatter が標準の項目だけで、ホスト固有の項目がアダプターにある | `validate`（`SKILL_FIELD`・`SKILL_COMPATIBILITY`・`SKILL_METADATA`、`OVERLAY_` で始まるもの） |
+| S-7-1 | High | frontmatter が標準の項目だけで、ホスト固有の項目がアダプターにある | `validate`（`SKILL_FIELD`・`SKILL_LICENSE`・`SKILL_COMPATIBILITY`・`SKILL_METADATA`、`OVERLAY_` で始まるもの） |
 | S-7-2 | Critical | 本文に、Claude Code が置換・実行する形が無い | `validate`（`HOST_EXPANSION`） |
 | S-7-3 | High | 制限を宣言し、表せない配布先には出していない | `validate`（`RESTRICTION_` で始まるもの） |
 | S-7-4 | High | 委譲・質問・コマンドの機能が無い配布先でも、手順が進むか、未実施の扱いが書いてある | 人 |

@@ -140,7 +140,8 @@ export function openStore(base) {
   }
 
   // 残っているロック。ロックそのものは、いつ消えてもおかしくないので、親までの経路を stat で確かめ、自身は種類だけを見る。
-  // mark は、同じロックかどうかを見分ける値。記録が無ければ、ディレクトリそのもので見分ける。
+  // mark は、同じロックかどうかを見分ける値。記録が無ければ、ディレクトリそのもので見分ける。occupied は、記録のほかに
+  // 何か入っていること。
   function lockAt(relative) {
     const parent = stat(relative.slice(0, relative.lastIndexOf('/')))
     const info = parent?.isDirectory() && lstatSync(at(relative), { throwIfNoEntry: false })
@@ -148,12 +149,16 @@ export function openStore(base) {
     check(!info.isSymbolicLink(), 'LINKED_PATH', relative)
     check(info.isDirectory(), 'PATH_BLOCKED', relative)
     const record = recordIn(at(relative))
-    return { path: relative, record, changed: info.mtimeMs, mark: record?.token ?? `${info.ino} ${info.mtimeMs}` }
+    let names = []
+    try { names = readdirSync(at(relative)) } catch (error) { if (error.code !== 'ENOENT') throw error }
+    return { path: relative, record, changed: info.mtimeMs, mark: record?.token ?? `${info.ino} ${info.mtimeMs}`,
+      occupied: names.some(name => name !== 'owner.json') }
   }
 
-  // mark のロックだけを解く。ほかのプロセスのロックに変わっていたら触らず、false を返す。
+  // mark のロックだけを解く。ほかのプロセスのロックに変わっているか、記録のほかに何か入っていれば、触らずに false を返す。
   function release(relative, mark) {
-    if (lockAt(relative)?.mark !== mark) return false
+    const lock = lockAt(relative)
+    if (lock?.mark !== mark || lock.occupied) return false
     discard(join(at(relative), 'owner.json'))
     try { patiently(() => rmdirSync(at(relative)), 'ENOTEMPTY') } catch (error) { if (error.code !== 'ENOENT') throw error }
     return true
@@ -161,7 +166,7 @@ export function openStore(base) {
 
   // relative のディレクトリを排他的に作れたら、action を動かして結果を返し、自分のロックだけを解く。作れなければ、
   // busy の結果を返す。ディレクトリの名前は、前の版の work.mjs と同じにして、互いの予約とロックを認める。
-  function exclusive(relative, { owner = 'unknown', target, clock }, action, busy) {
+  function exclusive(relative, { owner, target, clock }, action, busy) {
     const path = within(relative)
     try { patiently(() => mkdirSync(path)) } catch (error) {
       if (error.code === 'EEXIST') return busy()

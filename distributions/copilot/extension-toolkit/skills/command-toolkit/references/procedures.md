@@ -98,6 +98,7 @@ node "$TOOL" add-command --root "$ROOT" --name example --command check --skill i
 
 ## 7. 検査
 
+- [ ] frontmatter を読め、`description` と本文がある。欠けると `COMMAND_FORM` で不合格になる。コロンや角括弧を含む値は、二重引用符で囲む
 - [ ] `description` は 60 文字までで、効果を 1 つだけ述べ、引数を書いていない
 - [ ] 引数を受けるなら `argument-hint` があり、表記と文字数の決まりに合う
 - [ ] 本文は、スキルの名前と引数の受け渡しだけになっている（「Claude Code だけ」のコマンドを除く）

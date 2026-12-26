@@ -26,11 +26,18 @@ finish() {
   exit 2
 }
 
-# 作業ディレクトリと、ランチャーの場所。どちらも、この後の cd より前に決める。
+# リンクをたどった場所へ移り、綴りを place に入れる。作業ディレクトリが消えていると、bash は、失敗とせずに PWD を . にする。
+place=
+enter() {
+  cd -P -- "$1" 2>/dev/null && [[ $PWD == /* ]] && place=$PWD
+}
+
+# 作業ディレクトリと、ランチャーの場所。どちらも、この後で移るより前に決める。
+# BASH_SOURCE は、同じ名前の環境変数があると置き換わる。$0 は置き換わらない。
 origin= launcher=
-cd -P . 2>/dev/null && origin=$PWD
-case ${BASH_SOURCE[0]} in
-  */*) cd -P -- "${BASH_SOURCE[0]%/*}" 2>/dev/null && launcher=$PWD ;;
+enter . && origin=$place
+case $0 in
+  */*) enter "${0%/*}" && launcher=$place ;;
   *) launcher=$origin ;;
 esac
 
@@ -130,10 +137,49 @@ fi
 
 # 開いたリポジトリの範囲。作業ディレクトリ、ホストが渡すプロジェクト、そこから上の Git のルート。Git は呼ばない。
 # .git がファイル（サブモジュールと追加の作業ツリー）なら、外側のリポジトリも同じ範囲とみなして、さらに上へたどる。
+# 別の場所の別名は、そのままでは上の階層をたどれないので、元の綴りに直す。結果は real に入れる。
+#   /tmp                      TEMP の場所。/proc/mounts には、空白をそのまま書く版と \040 と書く版がある。列に分けずに、/tmp の前までを場所とする
+#   仮のドライブ文字（subst）  別のドライブの下位か、ネットワークの場所。先は OS の名前の一覧（/proc/sys/??）から読むので、命令を起こさず、文字コードにも左右されない
+temp=
+if [[ -n $windows ]]; then
+  while IFS= read -r line; do
+    [[ $line == [A-Za-z]:/*' /tmp '* ]] || continue
+    line=${line%% /tmp *}
+    line=${line//\\040/ }
+    temp=/${line:0:1}/${line:3}
+  done < /proc/mounts
+fi
+unset drives outside
+declare -A drives outside
+# 仮のドライブ文字を調べるときに、作業ディレクトリが変わる。
+spell() {
+  local letter round
+  real=$1
+  [[ -n $windows ]] || return 0
+  [[ -n $temp && ( $1 == /tmp || $1 == /tmp/* ) ]] && real=$temp${1#/tmp}
+  for round in 1 2 3 4 5 6 7 8; do # 先が、また仮のドライブ文字のことがある
+    [[ $real == /[A-Za-z] || $real == /[A-Za-z]/* ]] || return 0
+    letter=${real:1:1}
+    letter=${letter^}
+    if [[ -z ${drives[$letter]-} ]]; then
+      drives[$letter]=- # ふつうのドライブ
+      if cd -P "/proc/sys/??/$letter:" 2>/dev/null; then
+        case $PWD in
+          "/proc/sys/??/"[A-Za-z]:*) drives[$letter]=/${PWD:13:1}${PWD:15} ;;
+          "/proc/sys/??/UNC/"*) drives[$letter]=//${PWD:17} ;;
+        esac
+      fi
+    fi
+    [[ ${drives[$letter]} == - ]] && return 0
+    real=${drives[$letter]}${real:2}
+  done
+}
+
 ranges=()
 add_range() {
-  cd -P -- "$1" 2>/dev/null || return 1
-  local directory=$PWD git
+  enter "$1" || return 1
+  spell "$place"
+  local directory=$real git
   ranges+=("$directory")
   while :; do
     # ルートで //.git にしない。Windows では、.git という名前のサーバーを探しに行く。
@@ -156,21 +202,21 @@ for project in "${CLAUDE_PROJECT_DIR-}" "${COPILOT_PROJECT_DIR-}" "${CODEX_PROJE
 done
 
 # 範囲の中か。綴りでなく実体（装置と番号）で比べるので、大小文字、短い名前、マウントの別名、ロケールの違いに左右されない。
-# 範囲でないと分かった場所は覚えておく。実際のパスに // は現れないので、区切りに使う。
-outside=//
+# 上の階層から順に見て、範囲に入ったところで止まる。範囲の中に置かれたリンクの先には、触らない。
+# 範囲でないと分かった場所は、outside に覚えておく。
 inside_ranges() {
-  local directory=$1 range
-  while :; do
-    if [[ $outside != *"//$directory//"* ]]; then
-      for range in "${ranges[@]}"; do
-        [[ $directory -ef $range ]] && return 0
-      done
-      outside+=$directory//
-    fi
-    [[ $directory == / || $directory != */* ]] && return 1
-    directory=${directory%/*}
-    directory=${directory:-/}
+  local rest=${1#/} directory= range
+  for range in "${ranges[@]}"; do [[ $range == / ]] && return 0; done
+  while [[ -n $rest ]]; do
+    directory+=/${rest%%/*}
+    if [[ $rest == */* ]]; then rest=${rest#*/}; else rest=; fi
+    [[ -n ${outside[$directory]-} ]] && continue
+    for range in "${ranges[@]}"; do
+      [[ $directory -ef $range ]] && return 0
+    done
+    outside[$directory]=1
   done
+  return 1
 }
 
 node= clean=
@@ -180,14 +226,19 @@ unset IFS
 for item in "${entries[@]}"; do
   [[ $item == /* ]] || continue
   [[ -n $windows && ( $item == //* || $item == /proc/* ) ]] && continue
-  cd -P -- "$item" 2>/dev/null || continue
-  inside_ranges "$PWD" && continue
-  clean+=${clean:+:}$PWD
+  spell "$item"
+  [[ -n $windows && $real == //* ]] && continue # 仮のドライブ文字の先が、ネットワークの場所
+  inside_ranges "$real" && continue
+  enter "$item" || continue
+  spell "$place"
+  [[ -n $windows && $real == //* ]] && continue # リンクの先が、ネットワークの場所
+  inside_ranges "$real" && continue
+  clean+=${clean:+:}$place
   if [[ -z $node ]]; then
     if [[ -n $windows ]]; then
-      [[ -f $PWD/node.exe ]] && node=$PWD/node.exe
+      [[ -f $place/node.exe ]] && node=$place/node.exe
     else
-      [[ -f $PWD/node && -x $PWD/node ]] && node=$PWD/node
+      [[ -f $place/node && -x $place/node ]] && node=$place/node
     fi
   fi
 done
@@ -200,6 +251,8 @@ case $entry in
   *) finish ENTRY_INVALID ;;
 esac
 [[ -f $entry ]] || finish ENTRY_MISSING
+# node は Windows の綴りだけを読む。MSYS の変換は環境変数で止められるので、自分で直す。
+[[ -n $windows && $entry == /[A-Za-z]/* ]] && entry=${entry:1:1}:/${entry:3}
 
 # node と、node が読む部品の動作を変える変数を外す。Windows の環境変数は大小文字を区別しない。
 for name in "${!N@}" "${!n@}" "${!O@}" "${!o@}" "${!S@}" "${!s@}" "${!L@}" "${!D@}" "${!U@}" "${!u@}" "${!I@}" "${!i@}"; do

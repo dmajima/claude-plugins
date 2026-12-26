@@ -31,7 +31,7 @@
       "properties": {
         "name": {
           "type": "string",
-          "minLength": 1
+          "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$"
         },
         "minimumVersion": {
           "anyOf": [
@@ -49,7 +49,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$"
           },
           "uniqueItems": true
         },
@@ -57,7 +57,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$"
           },
           "uniqueItems": true
         }
@@ -75,7 +75,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$"
           },
           "command": {
             "type": "string",
@@ -87,11 +87,11 @@
           },
           "purpose": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$"
           },
           "check": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$"
           }
         },
         "required": [

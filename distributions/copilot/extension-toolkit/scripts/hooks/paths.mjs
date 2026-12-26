@@ -54,9 +54,9 @@ const former = [
 const anyTarget = `(?:${targets.join('|')})`
 const places = [
   ['new', 'catalog', /^\.(?:claude-plugin|agents\/plugins|github\/plugin)\/marketplace\.json$/, 'none', 'marketplace-toolkit'],
-  ['new', 'shared', /^sources\/_shared\/[^/]+\/./s, 'required', 'native-toolkit'],
+  ['new', 'shared', /^sources\/_shared\/[^/]+\/(?<rest>.+)/s, 'required', 'native-toolkit'],
   ['new', 'targets', /^sources\/(?<plugin>[^/]+)\/targets\.json$/, 'required', 'plugin-toolkit'],
-  ['new', 'generator', /^sources\/(?<plugin>extension-toolkit)\/core\/scripts\/native\/./s, 'required', 'native-toolkit'],
+  ['new', 'generator', /^sources\/(?<plugin>extension-toolkit)\/core\/(?<rest>scripts\/native\/.+)/s, 'required', 'native-toolkit'],
   ['new', 'core', /^sources\/(?<plugin>[^/]+)\/core\/(?<rest>.+)/s, 'required', core],
   ['new', 'adapter', new RegExp(`^client-adapters/${anyTarget}/(?<plugin>[^/]+)/(?<rest>.+)`, 's'), 'required', adapter],
   ['new', 'distribution', new RegExp(`^distributions/${anyTarget}/(?<plugin>[^/]+)/.`, 's'), 'none', null, 'GENERATED_EDIT'],
@@ -94,6 +94,11 @@ const formerManifests = plugin => ['.claude-plugin', '.codex-plugin'].map(folder
 export const manifestsOf = (structure, plugin) => structure === 'new' ? [`sources/${plugin}/core/plugin.json`] : formerManifests(plugin)
 export const folderOf = (structure, plugin) => `${structure === 'new' ? 'sources' : 'plugins'}/${plugin}`
 
+// targets.json の中身。読めなければ null。
+function selectionOf(root, plugin) {
+  try { return JSON.parse(readText(root, targetsOf(plugin)).replace(/^\uFEFF/, '')) } catch { return null }
+}
+
 const newPlugins = root => folders(root, 'sources').filter(plugin => isFile(root, targetsOf(plugin)))
 // 版を照合できるプラグインが 1 つでもあるか。
 export const hasPlugins = root => newPlugins(root).length > 0 ||
@@ -103,11 +108,27 @@ export const hasPlugins = root => newPlugins(root).length > 0 ||
 export function dependents(root, path) {
   const shared = path.split('/')[2]
   return newPlugins(root).filter(plugin => {
-    try { return JSON.parse(readText(root, targetsOf(plugin)).replace(/^\uFEFF/, '')).shared.includes(shared) } catch {
-      throw new HookFailure('TARGETS_UNREADABLE')
-    }
+    const used = selectionOf(root, plugin)?.shared
+    if (!Array.isArray(used)) throw new HookFailure('TARGETS_UNREADABLE')
+    return used.includes(shared)
   })
 }
+
+// --- 配布物に入れない試験 ------------------------------------------------------------------------------------
+
+// 試験のファイルか。path は、core/ か共有の正本のフォルダからの相対。生成器の testPath（native/model.mjs）と同じ条件にする。
+// Skill の名前の段は数えない（test という名前の Skill もある）。
+export function testPath(path) {
+  const rest = path.replace(/^skills\/[^/]+\//, '')
+  return /(^|\/)(tests?|__tests__)\//.test(rest) || /(^|\/)(test_[^/]+\.(py|sh)|[^/]+\.test\.(mjs|js|cjs|ts))$/.test(rest)
+}
+// 導入先の自己診断のために、配布物に入れる試験。targets.json を読めなければ、どれも入るものとみなす。
+function bundledTests(root, plugin) {
+  const selection = plugin === null ? {} : selectionOf(root, plugin)
+  return selection ? [selection.bundle?.tests ?? []].flat() : { includes: () => true }
+}
+// 生成器が試験を除く場所
+const withheld = ['shared', 'generator', 'core']
 
 // --- 見分け方 ------------------------------------------------------------------------------------------------
 
@@ -126,7 +147,8 @@ export function classify(root, path, known = new Map()) {
     const { plugin = null, rest = '' } = match?.groups ?? {}
     if (!match || !applies(structure, plugin)) continue
     const [, skill, override] = Array.isArray(inside) ? inside.find(([part]) => part.test(rest)) : [null, inside]
-    return { structure, kind, plugin, skills: skill ? [skill] : [], version: override ?? version, notice }
+    const test = withheld.includes(kind) && testPath(rest) && !recall(`${plugin} の試験`, () => bundledTests(root, plugin)).includes(rest)
+    return { structure, kind, plugin, skills: skill ? [skill] : [], version: test ? 'not-required' : override ?? version, notice }
   }
   return { structure: null, kind: null, plugin: null, skills: [], version: 'none', notice: null }
 }

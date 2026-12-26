@@ -176,22 +176,25 @@ function native(move) {
 const valued = new Set(['--message', '--file', '--reuse-message', '--reedit-message', '--fixup', '--squash',
   '--author', '--date', '--template', '--trailer', '--cleanup'])
 
-// 比べるものを決める。-a・-i・-o とパスの指定は、作業中の内容を commit する。
-// paths は、パスだけを指定した形で、全ての値が決まるときに限って返す。
+// 何を commit するかを決める。-a とパスの指定（-o）は作業中の内容を、-i は索引と、指定したパスの作業中の内容を commit する。
+// paths は、全ての値が決まるときに限って返す。決まらなければ、追跡しているファイルの全体を見る。
 function scope(words) {
   const given = []
   let only = false
+  let include = false
   for (let i = 0; i < words.length; i++) {
     const { text, known } = words[i]
     if (text === '--') { given.push(...words.slice(i + 1)); break }
     if (text.startsWith('--')) {
-      if (/^--(?:all|include|pathspec-from-file)(?:=|$)/.test(text)) return { compare: 'all', paths: [] }
+      if (/^--(?:all|pathspec-from-file)(?:=|$)/.test(text)) return { compare: 'all', paths: [] }
       if (text === '--only') only = true
+      if (text === '--include') include = true
       if (known && valued.has(text)) i++
     } else if (/^-./.test(text)) {
       for (let n = 1; n < text.length; n++) {
-        if (text[n] === 'a' || text[n] === 'i') return { compare: 'all', paths: [] }
+        if (text[n] === 'a') return { compare: 'all', paths: [] }
         if (text[n] === 'o') only = true
+        if (text[n] === 'i') include = true
         if ('SuU'.includes(text[n])) break // 残りの文字は値
         if (!'mFCct'.includes(text[n])) continue
         if (known && n === text.length - 1) i++
@@ -199,10 +202,11 @@ function scope(words) {
       }
     } else given.push(words[i])
   }
-  if (!given.length && !only) return { compare: 'index', paths: [] }
+  if (!given.length && !only && !include) return { compare: 'index', paths: [] }
   // : で始まるものと、ワイルドカードを含むものは、Git がパターンとして読む。
   const literal = given.every(({ text, known }) => known && !/^:|[*?[\\]/.test(text))
-  return { compare: 'all', paths: literal ? given.map(({ text }) => text) : [] }
+  if (!literal || !given.length) return { compare: 'all', paths: [] }
+  return { compare: include ? 'include' : 'all', paths: given.map(({ text }) => text) }
 }
 
 // 引用されていない git の直後に name が続く位置。無ければ -1。
@@ -211,14 +215,15 @@ const gitWith = (words, ...names) => words.findIndex(({ text, plain }, i) => pla
 
 // 最初の git commit。{ compare, paths, moves } を返す。無ければ null。powershell は、PowerShell の書き方で読むか。
 // 同じ命令の中で先に git add をしていれば、索引はこれから変わるので、まだ追跡していないファイルを含めて、作業中の内容を見る。
+// -i では、索引に入るものが決まらないので、paths で絞らない。
 export function findCommit(command, powershell) {
   if (!/\bgit\b/.test(command) || !/\bcommit\b/.test(command)) return null
   let added = false
   for (const { words, moves } of commandsOf(command, powershell)) {
     const at = gitWith(words, 'commit')
     if (at < 0) { added ||= gitWith(words, 'add', 'stage') >= 0; continue }
-    const found = scope(words.slice(at + 2))
-    return { ...found, ...(added && { compare: 'worktree' }), moves: powershell ? moves : moves.map(native) }
+    const { compare, paths } = scope(words.slice(at + 2))
+    return { compare: added ? 'worktree' : compare, paths: added && compare === 'include' ? [] : paths, moves: powershell ? moves : moves.map(native) }
   }
   return null
 }

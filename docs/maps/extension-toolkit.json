@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "c2b4cc26a341b3de48117f907499b34be51c8561",
-      "digest": "caaf00aa23e0ce51e40ab3bdb2817bb541f5a28d081957835e61096fea288444",
-      "files": 229,
-      "bytes": 1396850,
+      "tree": "b6241a9fd5db444894b71a10f0d31337c93e709c",
+      "digest": "d3468b2502404ab6fb476dc738934c279f41a0f6785e03fed1f6f30a351337d1",
+      "files": 235,
+      "bytes": 1562708,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -36,14 +36,18 @@
         {
           "id": "hook:stop-check",
           "reason": "標準版はホスト固有のフックを持たない。同じ検査を手動で行う"
+        },
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
         }
       ]
     },
     "codex": {
-      "tree": "ca6f0d7f4cb5b1966255f3fb836209a0c68230bd",
-      "digest": "4ab84ab036372fee5e3ce3d2dce0f2bc3bbd757affb8fcd2c23e69fdd8a7bce0",
-      "files": 231,
-      "bytes": 1403581,
+      "tree": "23c5c8ca9044f885d2f9313825e4574e74a4c7bb",
+      "digest": "958b6931d151062c84ceb7c3e03a50246f35f9b33eef116545631842f7b85f58",
+      "files": 237,
+      "bytes": 1569783,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -62,13 +66,18 @@
         "hook:commit-check",
         "hook:stop-check"
       ],
-      "excluded": []
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
     },
     "copilot": {
-      "tree": "1b703eb9c929f9a5791d522d1a3f5961472d9a66",
-      "digest": "fe7a55d2977c5a3446af3cf2440e913b5f7688f354d7d9c03327571757b7fb63",
-      "files": 229,
-      "bytes": 1397199,
+      "tree": "4c48f007ebb48ba7ad3ad204c6e4b0a7acd801ee",
+      "digest": "b3bec5fdeb7e5f69b74dbdbcd6b4d65d5eb2bf9f83692f41bef65b3ccdf5488d",
+      "files": 235,
+      "bytes": 1563057,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -96,14 +105,18 @@
         {
           "id": "hook:stop-check",
           "reason": "未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う"
+        },
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
         }
       ]
     },
     "claude-code": {
-      "tree": "d1c573c3895a0a89dccd888ff0063291f0f524e3",
-      "digest": "b71a17672dacdb57761c1ad1dbbd9bc3622ed0b1f1f2cd4f8661e7b91cdcb444",
-      "files": 233,
-      "bytes": 1405335,
+      "tree": "a2dbbb8cafe963c4f23503b35881e6bcdf5c7cc6",
+      "digest": "551959ebd6f0c93045b08524439f750811d0bbc7d9c7a9a0ccd65e191fcabc30",
+      "files": 239,
+      "bytes": 1571797,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -122,7 +135,12 @@
         "hook:commit-check",
         "hook:stop-check"
       ],
-      "excluded": []
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
     }
   },
   "files": [
@@ -151,7 +169,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c9ab58984eefa5b02beff55ce8d49a05bb4f8c7f284ceccc2dc30cc3a557c326",
+      "sha256": "99b8a7068ec744b5ef9e45a754e07caa3ec0adebbcf1b1de48f2826107b0957a",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/README.md",
       "how": "compose",
@@ -161,7 +179,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "696ee2b3ae7bc03125ce7a772b867f5d39eeb7c3f4801638d1d31452b7039c3e",
+      "sha256": "d6eb1794a817171c7a55a6cafb04778b0db2e1f5c5d1d7e5b56bc48d6d622636",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/README.md",
       "how": "compose",
@@ -454,7 +472,7 @@
     },
     {
       "path": "references/architecture/decisions-001-010.md",
-      "sha256": "118dc1bde3ab5685d2ee5ec789f29de1a241fa11246963d7da797e1df9c54aa3",
+      "sha256": "8b1eec3ee0e720d504df167e16dc74b2d7925661aa94d886493641824c2adefc",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/architecture/decisions-001-010.md",
       "how": "copy",
@@ -480,7 +498,7 @@
     },
     {
       "path": "references/architecture/decisions-021-033.md",
-      "sha256": "608ef0927684832ab0738863f70d7ba5bf91b72985820b3286052852b58a443a",
+      "sha256": "431441f8ca42230399028ab4abd21a90ce45cd3cec8c828d03d5e8ab153cf2a4",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/architecture/decisions-021-033.md",
       "how": "copy",
@@ -506,7 +524,7 @@
     },
     {
       "path": "references/architecture/decisions-035.md",
-      "sha256": "bd6e679478ab38ada0b468678c66989283aa4c9fa7e2123ccbcf0d9c09707e4e",
+      "sha256": "83a369ba501e6a7cf5bcf0518425d740798c687c3983fa20339544c2aa4896a0",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/architecture/decisions-035.md",
       "how": "copy",
@@ -532,7 +550,7 @@
     },
     {
       "path": "references/architecture/decisions-101-108.md",
-      "sha256": "dc8d6c65f78a94d11ad7cd79c7792b674c693d1132268ed88a011335003599dc",
+      "sha256": "9e5af5d1cdb3572f0e31ec8de52f17d8f05770df8ac5e51675e123a03d26c8db",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/architecture/decisions-101-108.md",
       "how": "copy",
@@ -545,7 +563,7 @@
     },
     {
       "path": "references/authoring.md",
-      "sha256": "8061c59bfbaa6f64a10cc66bc8871d8195374b5f591d05a9e8cf513e3ec546d2",
+      "sha256": "942fd6b90abe1ef9cb8cc3a537df5b2fcd202c00726261e05e7f9bed984d2017",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/authoring.md",
       "how": "copy",
@@ -597,7 +615,7 @@
     },
     {
       "path": "references/checklists/validation-rules.md",
-      "sha256": "1da7666552b967725a9e8f641420c3ba9d8e7606d9291dc9b5f441c46e9979a1",
+      "sha256": "5370bfb21fdeb1b1c57799ea3e4274fd916858e537febdb87c604be403f76735",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/checklists/validation-rules.md",
       "how": "copy",
@@ -662,7 +680,7 @@
     },
     {
       "path": "references/guides/eval-guide.md",
-      "sha256": "c1ce0eba9649c32f6f07d88b76499fef49fbe5164019cd0da534f3df8e287356",
+      "sha256": "3207a8bfba70b8c3aab12aeafbd017b955a4aa58e01dd48ed2aa813a016a2645",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/guides/eval-guide.md",
       "how": "copy",
@@ -688,7 +706,7 @@
     },
     {
       "path": "references/guides/readme-writing-guide.md",
-      "sha256": "ef0863e34009dc4f5e33d16d4a4931a92b7f3e303a98d2df523a79a713616a78",
+      "sha256": "4d97ef878535a1baa7d5f05af3e1499e1b76d9149203a4e4c209fe806a0a01f8",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/guides/readme-writing-guide.md",
       "how": "copy",
@@ -714,7 +732,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "499b11802ffa841176ca1bfadd2081294ebf521a1159148149662ffd597a66b2",
+      "sha256": "636239faeadd1361a62013009f27f4db4704d765a2da3a120da16967af9ecb92",
       "mode": "100644",
       "from": "client-adapters/claude-code/extension-toolkit/host.md",
       "how": "copy",
@@ -724,7 +742,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "08a26830f3257bd6c7a06445db674832068adca999fa2667c0ee6ef5ff85d6ed",
+      "sha256": "7957ad9ddf03ab4024cc8d9aafb8e86feac8783df36a33a6558768b56b704a12",
       "mode": "100644",
       "from": "client-adapters/codex/extension-toolkit/host.md",
       "how": "copy",
@@ -734,7 +752,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "2fefab93c1124906d671c53da6166fa9e46dc23b7b88ac7ec4cae3946d6333be",
+      "sha256": "b3951ab9ec0303c5decadcef9515ceb0253cee0a53903f07d2286c167a7b6e52",
       "mode": "100644",
       "from": "client-adapters/copilot/extension-toolkit/host.md",
       "how": "copy",
@@ -744,7 +762,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "3cff740aa6d1467bd6d98535947a574b763a59c11f56467c5e8c6edf1b4c23db",
+      "sha256": "e31dc9765c5e36f4b340bcbd7138001b9d01bdda50095316b7b7a2905515cfe6",
       "mode": "100644",
       "from": "client-adapters/portable/extension-toolkit/host.md",
       "how": "copy",
@@ -754,7 +772,7 @@
     },
     {
       "path": "references/native.md",
-      "sha256": "869b92fd262594029e361c050151456959414651a07ba535c7afb4c686ab19f6",
+      "sha256": "2712825156e49b4e9e819687be5c0173bf5c47ce530625b6e2a46d29dbe20f2c",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/native.md",
       "how": "copy",
@@ -871,7 +889,7 @@
     },
     {
       "path": "references/policies/conventions-structure.md",
-      "sha256": "d52c1fd4d29471be845637da531963ef50ff3e26905268c2b0f1f3b788d964a9",
+      "sha256": "71715df77916365e2cc1043af0364846c5564ddcccbc0a6eb26141ad60ec2fcc",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/policies/conventions-structure.md",
       "how": "copy",
@@ -897,7 +915,7 @@
     },
     {
       "path": "references/policies/license-policy.md",
-      "sha256": "2fd369e49422ced79e57bd044eb7a0799f1d25f5b398c4028a479e8d7780f8f6",
+      "sha256": "809d414e01143e4b63cefba1b039427b3236a1f2462b52037348a48b97b2fc46",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/policies/license-policy.md",
       "how": "copy",
@@ -923,7 +941,7 @@
     },
     {
       "path": "references/policies/readme-policy.md",
-      "sha256": "56cb2036824162efc6735ee3aadef3c6aa7992e254e6223ae46c355509d941be",
+      "sha256": "6d15ce70f0f7ad88a94188d72b719b9ecfc1fb90abcecdc0123837abcc2cbea8",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/policies/readme-policy.md",
       "how": "copy",
@@ -936,7 +954,7 @@
     },
     {
       "path": "references/policies/scripts-policy.md",
-      "sha256": "9e5d14d5be713290b8f71d024093725aa6fba48007c4a2aac0740256efbd23c0",
+      "sha256": "0f06a46110d212779b590bcb60312ddbdaa7fa8ba1475968c1f4fb9050d780c6",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/policies/scripts-policy.md",
       "how": "copy",
@@ -962,7 +980,7 @@
     },
     {
       "path": "references/policies/state-files.md",
-      "sha256": "2f56616c7a6cdfb60e50cb5b6d8b7d55ed971e3c8d821fd51dd729ac6480ed97",
+      "sha256": "94281589831f4c06fa09913743932a117c7691cc1244788a0ab34fe6b083d40e",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/policies/state-files.md",
       "how": "copy",
@@ -975,7 +993,7 @@
     },
     {
       "path": "references/policies/versioning.md",
-      "sha256": "2a342639301410ae5dae3647a88e5a10192cecedaf3becd102b79dd4f20e4500",
+      "sha256": "e97770f51788797a6407c157900dd459445a115a73d282ae1d1b94e66ea48583",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/policies/versioning.md",
       "how": "copy",
@@ -1001,7 +1019,7 @@
     },
     {
       "path": "references/procedures/scripts-examples.md",
-      "sha256": "68a172d844e792980d03c01e6c0dcfc7b96493cc1894e045a6718cbf471acf6a",
+      "sha256": "c746cb882e02cabb8154e8f338b300621a53d332feeed51269c36f62387d0929",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/procedures/scripts-examples.md",
       "how": "copy",
@@ -1378,7 +1396,7 @@
     },
     {
       "path": "references/templates/source/command.md.tmpl",
-      "sha256": "aefe451f9de3c3f8cde0ad98a40bcb9f00414665c16eb71968288fa8047f7925",
+      "sha256": "81017665b82d7aa31025d9ae9efeca7aefd7670402004abfd2d935c90b3d68a3",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/templates/source/command.md.tmpl",
       "how": "copy",
@@ -1404,7 +1422,7 @@
     },
     {
       "path": "references/templates/source/feature.mjs.tmpl",
-      "sha256": "18d484b0814d7da8c9315f7b99da7a43e2e91fbdcaad4cda744d393af7bf22ab",
+      "sha256": "340346a078c427b14cdf0d36466120c09770ac2f03c6783805bb0322bc427d70",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/templates/source/feature.mjs.tmpl",
       "how": "copy",
@@ -1443,7 +1461,7 @@
     },
     {
       "path": "references/templates/source/run.mjs.tmpl",
-      "sha256": "67714fca722046973b7bf25a5340b78370d35e0351b9852768db393908ca1bbd",
+      "sha256": "e0c5150981af53c0b2fbe6875a206a9324997c47e19d82cc9f50a878f3913c69",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/templates/source/run.mjs.tmpl",
       "how": "copy",
@@ -1495,7 +1513,7 @@
     },
     {
       "path": "scripts/CLAUDE.md",
-      "sha256": "3d21f5cb8365d09d3517e4d98b97ff641b69b0dc94df3dec21986994b3477442",
+      "sha256": "56233365f14e614a42e66c653a226d692c9f2e80908ec1dc9a03393344af0b3c",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/CLAUDE.md",
       "how": "copy",
@@ -1508,7 +1526,7 @@
     },
     {
       "path": "scripts/_shared/launch/entry.mjs",
-      "sha256": "3ffcc0c6521684b4da6ff10668fa20ebf58a287845b6314802c2f9b02c5f097f",
+      "sha256": "30ade945ad838a8ca18f37beb485083097af3c0bf28109ac967d7fa28aa8c3a1",
       "mode": "100644",
       "from": "sources/_shared/launch/entry.mjs",
       "how": "share",
@@ -1521,7 +1539,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "ccf1d059b30ffd634bc8040017085799078bc40957ab76de83c71ec7d7eb6d5d",
+      "sha256": "cd44b0dee306391775ca2f03d6932868fc861b2524e01717b641d476e457b023",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
@@ -1534,7 +1552,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.sh",
-      "sha256": "fcdb7342f71fb37b05ff6389c13d66c79d58cb31d5e46b8a04f30cb2e939b035",
+      "sha256": "7000482401f39ef396bcfd7da11743704bcb7b5da11ee2260f9b3ab7ad7c3057",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.sh",
       "how": "share",
@@ -1547,7 +1565,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "2ed5491b80daed5df9aae4a180de9510d59254ccc483b77781879d0d734f10ab",
+      "sha256": "04a71ee40eb3ab156e81e2ed8848c7e1cdeea35f1c345403c691f1be5e050d2b",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -1559,8 +1577,21 @@
       ]
     },
     {
+      "path": "scripts/_shared/work/format.mjs",
+      "sha256": "60835b67a7115f0a863a94b6f1134eba3dfe7c60547ddfa3cbdd9cf142a324f7",
+      "mode": "100644",
+      "from": "sources/_shared/work/format.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
       "path": "scripts/_shared/work/progress.mjs",
-      "sha256": "a4d9bc573722c6e7526cd86c70c68fc684c40b1b944f1be0235f8ce8252374a8",
+      "sha256": "004a569d539a54899baa719743ce313f3486d30b96ac04417f0f9be92f6b8d14",
       "mode": "100644",
       "from": "sources/_shared/work/progress.mjs",
       "how": "share",
@@ -1573,7 +1604,7 @@
     },
     {
       "path": "scripts/_shared/work/report.mjs",
-      "sha256": "3d38a811244dc19016aad8dad0d3033ea35e868f3be99c9ce66a0f1098260299",
+      "sha256": "53ed72ed0f31e854f07c343b4febbdd89ed9a635b171d13b900615bd61a4e633",
       "mode": "100644",
       "from": "sources/_shared/work/report.mjs",
       "how": "share",
@@ -1586,7 +1617,7 @@
     },
     {
       "path": "scripts/_shared/work/repository.mjs",
-      "sha256": "1d199ef43d248d9a1c31ae83f72af4f563b136c94f185d875e75eb8b9ba8f8b1",
+      "sha256": "c4b0c7fa9f6df69c63c6c05aab412c552897c9119b74aecb99584dd1d0b7c104",
       "mode": "100644",
       "from": "sources/_shared/work/repository.mjs",
       "how": "share",
@@ -1598,8 +1629,34 @@
       ]
     },
     {
+      "path": "scripts/_shared/work/schema.mjs",
+      "sha256": "53a11defb25fb53849de1df5a5761f8004da9eda5c579b1b4fb6ef841a5d998c",
+      "mode": "100644",
+      "from": "sources/_shared/work/schema.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/secrets.mjs",
+      "sha256": "96671c1f011b9e19d26bab3a9694bd8362cc137ddda660017f8841abeff591d8",
+      "mode": "100644",
+      "from": "sources/_shared/work/secrets.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
       "path": "scripts/_shared/work/settings.mjs",
-      "sha256": "e511205247f7d8c315fa57b2c10956f698f2ad2f1867c54d05cf30fa9251e443",
+      "sha256": "5b888dfa936e07f3ca5ae6d9a69684e42e8964e2b394084b98dcedc2fc34c967",
       "mode": "100644",
       "from": "sources/_shared/work/settings.mjs",
       "how": "share",
@@ -1612,7 +1669,7 @@
     },
     {
       "path": "scripts/_shared/work/storage.mjs",
-      "sha256": "6035b3d7cda9737c11ad3a72336bd29430e011f32869f112a7d0044c495ce618",
+      "sha256": "3dc46c724eb3f64c1a477434d9d299b3b481cee3139b6f2083bccb2f06c5d045",
       "mode": "100644",
       "from": "sources/_shared/work/storage.mjs",
       "how": "share",
@@ -1625,7 +1682,7 @@
     },
     {
       "path": "scripts/_shared/work/tasks.mjs",
-      "sha256": "b0aee0914c134b292339dbe7e3af0495cbdf88a9c4d84a26bdc0c386353c19cd",
+      "sha256": "a379c5a88012919428d1f33fc4197bdbcdc0f23328a2aca6b09a50ed15a78fab",
       "mode": "100644",
       "from": "sources/_shared/work/tasks.mjs",
       "how": "share",
@@ -1638,7 +1695,7 @@
     },
     {
       "path": "scripts/_shared/work/work.mjs",
-      "sha256": "f0642e124deb7dace0bc11156faed752a612ea08b1110a0a680809b55764793b",
+      "sha256": "53029960fe89bd78577f260daaf11edcbb4e824208612cc546e34705564a2886",
       "mode": "100644",
       "from": "sources/_shared/work/work.mjs",
       "how": "share",
@@ -1651,7 +1708,7 @@
     },
     {
       "path": "scripts/evals/run_evals.py",
-      "sha256": "1342b875c9ba3d10c01060426b760ee043a8e38decbbf21e8dd3bfc9f967209d",
+      "sha256": "5d0a7efa1e90424f280c6ce20c3e8764944e8ac5a874387675284d5984fad335",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/evals/run_evals.py",
       "how": "copy",
@@ -1664,7 +1721,7 @@
     },
     {
       "path": "scripts/hooks/advice.mjs",
-      "sha256": "fb915b1ab806a3dee98e03bade1c6ac876810703e28c9d65467f339b6dc7b1aa",
+      "sha256": "bdcab8120084406dc5b68bb1213eac02893e32a7f83404be5f8b83117a2b0a9d",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/hooks/advice.mjs",
       "how": "copy",
@@ -1677,7 +1734,7 @@
     },
     {
       "path": "scripts/hooks/cli.mjs",
-      "sha256": "f6ef848e019b5bfc983d193b0cc0842047425c74e0145bb67fafd654760d546a",
+      "sha256": "ca19fc5e0de0de087fc1d93a1dcac280d7dbe7b997ecdc9e92b922dfabf21bde",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/hooks/cli.mjs",
       "how": "copy",
@@ -1690,7 +1747,7 @@
     },
     {
       "path": "scripts/hooks/commit-command.mjs",
-      "sha256": "9bec909a2ddb1b516fff97c1731bddc3e237573b6f0909fbc00972246acf555d",
+      "sha256": "84f87a3ef50b957e289da4e70325b4a959722fa5005e94a5105b948c394c77df",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/hooks/commit-command.mjs",
       "how": "copy",
@@ -1729,7 +1786,7 @@
     },
     {
       "path": "scripts/hooks/messages.mjs",
-      "sha256": "eb95f00706cc7d79d40a8400a38194b1f0aa8835e01d2a872f92b458c6102de2",
+      "sha256": "8c99807a7267b1ea1730e0e25cda2831bda9bde011ad3f40658224c2c583dfd0",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/hooks/messages.mjs",
       "how": "copy",
@@ -1742,7 +1799,7 @@
     },
     {
       "path": "scripts/hooks/paths.mjs",
-      "sha256": "3019644fa77ec970b097362a7a73dc8915fed3421bf5bd324d8607bf4679fd92",
+      "sha256": "ddea2316bc2be57993e7ee7059c65dffb3263c4383f533bab4019838b9881a31",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/hooks/paths.mjs",
       "how": "copy",
@@ -1755,7 +1812,7 @@
     },
     {
       "path": "scripts/hooks/result.mjs",
-      "sha256": "feb943f1dc578227b4ce57c9dda81f1ea820a82cab38f6e8daf46b072784e912",
+      "sha256": "5448eabbb02c884c550d869a6db86ad02eecb08352121964e76f7db6e28c60d3",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/hooks/result.mjs",
       "how": "copy",
@@ -1768,7 +1825,7 @@
     },
     {
       "path": "scripts/hooks/version-check.mjs",
-      "sha256": "84edcfcb83114e29dfea52e9d80c0b8ffbe3250b2467e3dafaa4ca27780a4bb1",
+      "sha256": "f20afc80a11be7114ad188dc934b39227015051f3e9c5366983d82973acb02bf",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/hooks/version-check.mjs",
       "how": "copy",
@@ -1794,7 +1851,7 @@
     },
     {
       "path": "scripts/native/apply.mjs",
-      "sha256": "8aa7b4e0d1b22bef64293d4019947e3f4fc88a772adf47730010b66bf7b7421f",
+      "sha256": "e6b4891cb913559f601a03f38cee2fe06e13233c7aab495f31abfcb00351510d",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/apply.mjs",
       "how": "copy",
@@ -1807,7 +1864,7 @@
     },
     {
       "path": "scripts/native/catalog.mjs",
-      "sha256": "03580921231d83b5e483c1e2438ff20ffd260c9ff6aa35891e6e05268f9bc39f",
+      "sha256": "af4a7195f2029dfeed07e040a0cb5a6b796d26ae4e725d4424ef654c4be4e791",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/catalog.mjs",
       "how": "copy",
@@ -1820,7 +1877,7 @@
     },
     {
       "path": "scripts/native/check.mjs",
-      "sha256": "674b4161815fe850f32589f503bd4aae0f4ae0329d470476c7d54284d6717474",
+      "sha256": "43f581dd8fe09a67eb663e919a1f141526ca5ed622019c7ed31167c6bb3ba6d9",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/check.mjs",
       "how": "copy",
@@ -1833,7 +1890,7 @@
     },
     {
       "path": "scripts/native/convert.mjs",
-      "sha256": "d3852267bbf8e0ea2b77c46e5494443e819cba855d0d6c90b10fcc82d17c4967",
+      "sha256": "2c4fda00f42af6a5ce7932028d31ef08edc60c5c3eba0265b5715f7abf1537de",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/convert.mjs",
       "how": "copy",
@@ -1846,7 +1903,7 @@
     },
     {
       "path": "scripts/native/emit.mjs",
-      "sha256": "1a2112f02f976452b9069ad00d6741805ec3ec2261757b915fe58a3493038577",
+      "sha256": "7a40f6742c49ae49782271bd07b0313bc73b1741abcf04eaa47058fcaed11477",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/emit.mjs",
       "how": "copy",
@@ -1859,7 +1916,7 @@
     },
     {
       "path": "scripts/native/exposure.mjs",
-      "sha256": "58a520042248d3a06e1b4859dbfc9dea9977c3e493fb0bd38dad30ac6674397b",
+      "sha256": "63d3ba1eb9418ca7782ba2616cc9ce64af9c6c1580dc46d75beb1fcf4ff79b6c",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/exposure.mjs",
       "how": "copy",
@@ -1872,7 +1929,7 @@
     },
     {
       "path": "scripts/native/files.mjs",
-      "sha256": "561078bab0062a6d44ad9f4a140bf4010f2837b8011c9875b903362a4273ed72",
+      "sha256": "e580cc1c190cf1326ac6a8fbe2a52b09e4316f92daed409c41ba14933308b11a",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/files.mjs",
       "how": "copy",
@@ -1898,7 +1955,7 @@
     },
     {
       "path": "scripts/native/importer.mjs",
-      "sha256": "f071dde8c573b668a598ae6c1f5d10db88bbee9800c92a8179e38457480438ed",
+      "sha256": "357a22649a49cb56c051e25870dc6cf679a2adef1284d32b76980e0cef480eb0",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/importer.mjs",
       "how": "copy",
@@ -1911,7 +1968,7 @@
     },
     {
       "path": "scripts/native/inspect.mjs",
-      "sha256": "a65f59d45f33a88b7f0fe310b4ebae68183be650dfe91dd581c56ade9b0b9951",
+      "sha256": "5c54c3e7502479c3aa788a1ff82d5fe2de1f279bae43c7cf016662305b829c05",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/inspect.mjs",
       "how": "copy",
@@ -1924,7 +1981,7 @@
     },
     {
       "path": "scripts/native/layout.mjs",
-      "sha256": "38572cfed6c606c549ad3f17463cb0b10959700af04dfe09c0363cbd66b1582f",
+      "sha256": "bf64fa7b67c6534ff1d42e221b8cfb25794c822605da2ff4ddb51df0703cac77",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/layout.mjs",
       "how": "copy",
@@ -1937,7 +1994,7 @@
     },
     {
       "path": "scripts/native/ledger.mjs",
-      "sha256": "3cf302a0d4316580850f7d1001c1a0cb537e7d93afcee512e8dc646f2b10367f",
+      "sha256": "edfc67b4e26e2949357ada7786e824ed71f1e9f4b6cbf78f7a0609302e9f119c",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/ledger.mjs",
       "how": "copy",
@@ -1950,7 +2007,7 @@
     },
     {
       "path": "scripts/native/legacy.mjs",
-      "sha256": "999cdf32beb6bb4d7e5a6ce48a2ca87ae47a50620c71c281c036ec4aa2101962",
+      "sha256": "a67d53f3adf4ee05d91bc23063b5c4ddb9e3f5b10e1c451b0c22b494871ef0a7",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/legacy.mjs",
       "how": "copy",
@@ -1963,7 +2020,7 @@
     },
     {
       "path": "scripts/native/model.mjs",
-      "sha256": "a7c069a4c4aae849dd196a605f410c8c1624e213a76c1fb21cada423aaff23ea",
+      "sha256": "4a6fe36f2e5020237811fc6473b57d19ccf001aacfb0f188cee78f1e41413417",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/model.mjs",
       "how": "copy",
@@ -1976,7 +2033,7 @@
     },
     {
       "path": "scripts/native/operations.mjs",
-      "sha256": "c5f8a0638b68319fb9d5603fdd90db49875214cd6e83b40a410ab4240c91a028",
+      "sha256": "82a4aa5f00c9e74282c10c3a60eafa6f79d2a79586b541ee3bec058bad1bf134",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/operations.mjs",
       "how": "copy",
@@ -1989,7 +2046,7 @@
     },
     {
       "path": "scripts/native/publish.mjs",
-      "sha256": "1c7b82154d120fb7096a95ebc410b424a07aa4b00a7ac2cf8de1a2f035f686dc",
+      "sha256": "0d18d57253be768a201cade53279956dea0512b7f1eb1e2544c96db78490ae81",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/publish.mjs",
       "how": "copy",
@@ -2002,7 +2059,7 @@
     },
     {
       "path": "scripts/native/reasons.mjs",
-      "sha256": "d30884ae352621081e6c96dd9d049cd39088c161973ddd76ba931426d91c9c20",
+      "sha256": "74dadd3d84bf7ba682028910622c35e3f41a98f3caec983309ea8223689ec7ab",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/reasons.mjs",
       "how": "copy",
@@ -2015,7 +2072,7 @@
     },
     {
       "path": "scripts/native/rules.mjs",
-      "sha256": "3d284e966d3fed0bc65f96f589400ef39414d283653a22d5de3ee755f65116a9",
+      "sha256": "8b0950fdc7742b7cc1e96a0b334d388615b1dd9c07144d08d1de30bd3ebfae33",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/rules.mjs",
       "how": "copy",
@@ -2028,7 +2085,7 @@
     },
     {
       "path": "scripts/native/scaffold.mjs",
-      "sha256": "b2fc9b4b23e1abfff8fba0647ac14b58982ea595b5a14f16e4cd93ecc8c97ec9",
+      "sha256": "4528dec12318b9f1d3056ae6e6be750773f412a8cdc1e5333772b7d23c11b60c",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/scaffold.mjs",
       "how": "copy",
@@ -2093,7 +2150,7 @@
     },
     {
       "path": "scripts/native/schemas/toolkit/adapter.schema.json",
-      "sha256": "1a53377e2407b10c63c82e7533de13db155ed5949c825c7db8415e14022fb642",
+      "sha256": "6417d7d1bb47fa55458dd6415a6b4ed8fa2cc9bde47bf3bfcbbaed22105e81f1",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/adapter.schema.json",
       "how": "copy",
@@ -2118,6 +2175,32 @@
       ]
     },
     {
+      "path": "scripts/native/schemas/toolkit/hook-input.schema.json",
+      "sha256": "912f9d093f4d0eaf1236870fa60fc59d72df2572372ea670229a0026e0af4b23",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/hook-input.schema.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/schemas/toolkit/hook-result.schema.json",
+      "sha256": "8cc00d6e93d2084cb618ef3cc3d5d04e38acc0cdde72d703de8e9e0c0c5f716c",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/hook-result.schema.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
       "path": "scripts/native/schemas/toolkit/hooks.schema.json",
       "sha256": "59a3ded16b1783c4fd55a08e5a4b186bd971092e6792a8323557f45d304d6312",
       "mode": "100644",
@@ -2132,7 +2215,7 @@
     },
     {
       "path": "scripts/native/schemas/toolkit/ledger.schema.json",
-      "sha256": "eb7534139fbafd983913bc22191790480732023aff2e5715f19ef234ed93f49b",
+      "sha256": "0bdd8dae8ea9046d882ed4f39ac04765859cec04b365e77b02b001bc99d52666",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/ledger.schema.json",
       "how": "copy",
@@ -2145,7 +2228,7 @@
     },
     {
       "path": "scripts/native/schemas/toolkit/overlay.schema.json",
-      "sha256": "d99c6fe8fe03662f43ec9e129a565fd1029a667f43487afec88b123743ef6c57",
+      "sha256": "5dda3c57855ab597c99801277d96ee9477cbafec60bc55b365e47591ff71667f",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/overlay.schema.json",
       "how": "copy",
@@ -2158,7 +2241,7 @@
     },
     {
       "path": "scripts/native/schemas/toolkit/targets.schema.json",
-      "sha256": "b433d155debb3dfdb2bfd0b63fb0bf31eaa12e5d52f04631d0c69002ea5085df",
+      "sha256": "9eeee42e9bc529e19cbc9cf274e855ca59c5b4ebeae067e97b1f83390ad40770",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/targets.schema.json",
       "how": "copy",
@@ -2171,7 +2254,7 @@
     },
     {
       "path": "scripts/native/secrets.mjs",
-      "sha256": "a2ca4ade5526f7833eb8c2bc7d49ad0da4f243240a1c6ca7564559ea8928c3cf",
+      "sha256": "05605e4c9c28911332ce34e3de213d86549c9675f9f1a587b6d06a1ce2ec165e",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/secrets.mjs",
       "how": "copy",
@@ -2184,7 +2267,7 @@
     },
     {
       "path": "scripts/native/text.mjs",
-      "sha256": "afa268ced655cbf450436bc510379c4be79c34cf0ec122cdc66583183aa53f82",
+      "sha256": "bf605513f18f7b8b6180e044ef5b4bdfdbd0d36499d9933e011150c82493d5b3",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/text.mjs",
       "how": "copy",
@@ -2197,7 +2280,7 @@
     },
     {
       "path": "scripts/native/validate.mjs",
-      "sha256": "b96ba04c103705bcb48a6611495593ee961b369522705bffd4c21085be0f1ae1",
+      "sha256": "9bccd7a8bcda966c62227ff658c641e5442378536b768084a9bc1e2199492af5",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/native/validate.mjs",
       "how": "copy",
@@ -2210,7 +2293,7 @@
     },
     {
       "path": "scripts/setup/check-workspace.mjs",
-      "sha256": "66e73901f98a257dbcca3ec8c0953fe5fbbc1326c37061b1811c5a779cf02308",
+      "sha256": "20f00402d8b6585a18e863d0e8b19c20149e8640e48c33769349404025f64307",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/setup/check-workspace.mjs",
       "how": "copy",
@@ -2275,7 +2358,7 @@
     },
     {
       "path": "skills/agent-toolkit/SKILL.md",
-      "sha256": "aae25766518b59c652765b4d4bdd41cf3020cc8111ea99be35dd4c047fbc97d4",
+      "sha256": "42e7c47e7ab9a92d1e8ffa5caca828da94484064d713f2a60a0092b1c60d11a1",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/agent-toolkit/SKILL.md",
       "how": "copy",
@@ -2288,7 +2371,7 @@
     },
     {
       "path": "skills/agent-toolkit/references/procedures.md",
-      "sha256": "359c9dfc13c8cd442c24cb9b169b02311ee60c8923f14c5e1d03d4c370eb6a02",
+      "sha256": "4a6acc5e48200658c4b0376b4d342e6cc2b63aa7215f63fefef9b1f666b8f9be",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/agent-toolkit/references/procedures.md",
       "how": "copy",
@@ -2327,7 +2410,7 @@
     },
     {
       "path": "skills/command-toolkit/SKILL.md",
-      "sha256": "28ae4cdde2fadd386566452a6097432aa06a448af4e334d0e2b41c4dea611314",
+      "sha256": "8216e56464430cafe35babaea0f93e011242d4288d7ee6bc9d43ab3272b66b3d",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/command-toolkit/SKILL.md",
       "how": "copy",
@@ -2340,7 +2423,7 @@
     },
     {
       "path": "skills/command-toolkit/references/procedures.md",
-      "sha256": "f04fc09026e5cb94cb60b69d05b12619dca957e2151b3de4e617a3f6a93d6d1d",
+      "sha256": "1721f3e407bce7d4a784915bdf37cc2a30f7acbda67627b0a0873565a21fc2a0",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/command-toolkit/references/procedures.md",
       "how": "copy",
@@ -2431,7 +2514,7 @@
     },
     {
       "path": "skills/extension-review/references/automated-checks.md",
-      "sha256": "fd1112ae5e5854eea92ee3cde91aee06a2c6c2dfebc910f116ad1f5b5718e2fd",
+      "sha256": "267b5e6aaf937b4966b26808f73dd2c6c373bfe437ee561c1df64a21286c3423",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/extension-review/references/automated-checks.md",
       "how": "copy",
@@ -2470,7 +2553,7 @@
     },
     {
       "path": "skills/extension-review/references/checklists/agent.md",
-      "sha256": "ec58379df8ba9389cfc73381891203e23b085ccdd6460516250da79b69828665",
+      "sha256": "fb7fd2c05378df4cd4b65a5974c57d62ec6eb0111c24c64de17dcb7dfee95e62",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/agent.md",
       "how": "copy",
@@ -2483,7 +2566,7 @@
     },
     {
       "path": "skills/extension-review/references/checklists/command.md",
-      "sha256": "6d05fa016ff80519dee3f96e70d20f6521cf1ea7fc0b266a4f03bf7a630e0fab",
+      "sha256": "b67a996d782d85c26a247f29477352dfce7de6ad56aa3b8357653ce716ea724e",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/command.md",
       "how": "copy",
@@ -2496,7 +2579,7 @@
     },
     {
       "path": "skills/extension-review/references/checklists/common.md",
-      "sha256": "7e34ab4f544570fe073d4a03d4b5544647ca954a208a6fa6c7f854c6df41a8de",
+      "sha256": "9ab79fc8fcc6555b6721c5f2dbab24f17e2ed6039aac05575332efd27668be91",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/common.md",
       "how": "copy",
@@ -2509,7 +2592,7 @@
     },
     {
       "path": "skills/extension-review/references/checklists/hook.md",
-      "sha256": "570fd72595ba46f74c53b0a489d800004965842417e6d6eeb02607ec4e01c56c",
+      "sha256": "de069758491c8ca9c8ca191ab55360c162d9d963729e385f7a26409d6069e82b",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/hook.md",
       "how": "copy",
@@ -2522,7 +2605,7 @@
     },
     {
       "path": "skills/extension-review/references/checklists/marketplace.md",
-      "sha256": "20d91c8c42a322acf73242ee379966ce7207be9d2849543fec0063debbb53998",
+      "sha256": "06632ab2b424d30baaa73f5dff9856a8b6d0c68e74a7f60aca40c0467edb2ca4",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/marketplace.md",
       "how": "copy",
@@ -2548,7 +2631,7 @@
     },
     {
       "path": "skills/extension-review/references/checklists/plugin.md",
-      "sha256": "403c8db8dab9b62e252f281305765a93a2f3d020a3e274caec9cfd9d18d2472b",
+      "sha256": "a08b05addda2304de16a56759be5d4a2ffe35078501351908b35f8869cb7b8ab",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/plugin.md",
       "how": "copy",
@@ -2561,7 +2644,7 @@
     },
     {
       "path": "skills/extension-review/references/checklists/process.md",
-      "sha256": "a7eb5786485376132f62251d660ee317368798f5459bc3dde65a6101c5b6339b",
+      "sha256": "a73a2333197397ceea88c0e8f2fa27d6166c82400f1bb0222c61f69bb158e0f0",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/process.md",
       "how": "copy",
@@ -2574,7 +2657,7 @@
     },
     {
       "path": "skills/extension-review/references/checklists/readme-doc.md",
-      "sha256": "0fe64eb0ba9f6ebb4b1138fca4ad01aaef3a96fe20cb14e3789b21acb76270d1",
+      "sha256": "4a697947930a0ca1da62977670553d2179f5218849684712032eaa9a3b042a3e",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/readme-doc.md",
       "how": "copy",
@@ -2600,7 +2683,7 @@
     },
     {
       "path": "skills/extension-review/references/checklists/skill-target.md",
-      "sha256": "1d7898801856262d3157e4039f10090e77393fee147fca7f8d43594b26ab3118",
+      "sha256": "1f33a47fe0074347ba82ced213fb746524c772cddbc228b0b6040c6f83d2b4d6",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/skill-target.md",
       "how": "copy",
@@ -2626,7 +2709,7 @@
     },
     {
       "path": "skills/extension-review/references/checklists/versioning.md",
-      "sha256": "17a8f62f2be5140c9f3965d1b3ca691b3014b34963f7d9ae458b038763304a6b",
+      "sha256": "2fd179911156335e5a2c8b9dbb6b8a5439f399da6468dad4fc459383bbbb34ba",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/versioning.md",
       "how": "copy",
@@ -2639,7 +2722,7 @@
     },
     {
       "path": "skills/extension-review/references/review-perspectives.md",
-      "sha256": "221d9d7c6bbd2414b19700cdca49c5fd307a11776bb5ff013f66927bf858ba71",
+      "sha256": "9084868d00d44c98755c7fdacb4747a27dbf92e55dc7623954e6c2414bba7046",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/extension-review/references/review-perspectives.md",
       "how": "copy",
@@ -2665,7 +2748,7 @@
     },
     {
       "path": "skills/extension-review/scripts/checks/run_checks.py",
-      "sha256": "21f99358044cf8f8a5d8384b67ac04cf5764b709af9693345321de5d2dc53601",
+      "sha256": "964e515d03613e2abbbc48ce27b18dbfe3e206317a5b50aafa29118f3d3719dd",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/extension-review/scripts/checks/run_checks.py",
       "how": "copy",
@@ -2691,7 +2774,7 @@
     },
     {
       "path": "skills/hook-toolkit/SKILL.md",
-      "sha256": "70de10bec955a436238d6a8b4f1334f42b12e41eea9aa8f3d7dfd1a8d402299a",
+      "sha256": "29d1bd6aa0721ca07906e1fdb708aa9264225d78b86116e29f6643cfee8166b8",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/hook-toolkit/SKILL.md",
       "how": "copy",
@@ -2743,7 +2826,7 @@
     },
     {
       "path": "skills/hook-toolkit/references/plugin-hooks.md",
-      "sha256": "99980a99ff363cd086ef752065c49bb4068b9a72ec1359d5a76bf632b4548cf5",
+      "sha256": "5d13e7feeaa687d4c430124734c5735812dcc497ca70fd220c8f9fb81b4935bf",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/hook-toolkit/references/plugin-hooks.md",
       "how": "copy",
@@ -2782,7 +2865,7 @@
     },
     {
       "path": "skills/marketplace-publish/README.md",
-      "sha256": "6be6f12ea62e0f9f4041b4ee996528970d744b8c373ea84fe57e0c153bad4c54",
+      "sha256": "a17af1f8e49c9cea6828e8b19e7aa7b30279b5e861501114c23b8b4b66850152",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/marketplace-publish/README.md",
       "how": "copy",
@@ -2795,7 +2878,7 @@
     },
     {
       "path": "skills/marketplace-publish/SKILL.md",
-      "sha256": "7e19e4998517fe6c5b7159f39b965de584a77606c6bcc094de664c35c5d565e1",
+      "sha256": "4791530e43f73ee0bf526805e52a0b6f8b2ea2ef73e4b19106b4857b89ad6263",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/marketplace-publish/SKILL.md",
       "how": "copy",
@@ -2821,7 +2904,7 @@
     },
     {
       "path": "skills/marketplace-publish/references/ledger-records.md",
-      "sha256": "c16f92cc9d35ab8de50f5655a26141e266705e38ec5e6598106e0c8c5ee68654",
+      "sha256": "eb390d47bb2e9bf86d9d839096ac5bcd709324067d4cd3c4a4414b6e328f8210",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/marketplace-publish/references/ledger-records.md",
       "how": "copy",
@@ -2847,7 +2930,7 @@
     },
     {
       "path": "skills/marketplace-publish/references/release-conditions.md",
-      "sha256": "f6c5fdf8c3a5fbdb1b713cb2a70233cceaa68ccb6d0052e6fe27b073446eb8a9",
+      "sha256": "2d701c8bb23b3cf0ea51373967e6b6d26d9a6901e6bb7bbf3f64829ac07162da",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/marketplace-publish/references/release-conditions.md",
       "how": "copy",
@@ -2873,7 +2956,7 @@
     },
     {
       "path": "skills/marketplace-publish/references/stop-and-recover.md",
-      "sha256": "c9322ca1a97ddb407a34aa2e8ce0831fc01251dfbc1fd14895303f431fe23c5d",
+      "sha256": "5df45c07e6f9684c681c6e7ca80ee4a827cc702cf2c56c6105de2bea86c6bad0",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/marketplace-publish/references/stop-and-recover.md",
       "how": "copy",
@@ -2925,7 +3008,7 @@
     },
     {
       "path": "skills/marketplace-toolkit/SKILL.md",
-      "sha256": "8056d686a682f4bf660d947fc2470de12f171bf096846e3e777b481415145659",
+      "sha256": "c640dea1d6c40f18fe98a7554193b4cc31f0ee7bd448292825b60a3a74ae6f8b",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/marketplace-toolkit/SKILL.md",
       "how": "copy",
@@ -2938,7 +3021,7 @@
     },
     {
       "path": "skills/marketplace-toolkit/references/operations.md",
-      "sha256": "4a7d283eb60a566923b70485f07972875f3729f357f71b1f59a28afeb97c5ae2",
+      "sha256": "da23c0f392c97c2bc16de9dc15f9d81203eb8c66745968340f9a381c5fb5a4cc",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/marketplace-toolkit/references/operations.md",
       "how": "copy",
@@ -2951,7 +3034,7 @@
     },
     {
       "path": "skills/marketplace-toolkit/references/readme-sync.md",
-      "sha256": "00f669def46d33a1f18268fd9e0eef87b0c69d4733626116d7fe48017651bae0",
+      "sha256": "423764b4d12fd0e2b8d7d1f01043d780d564ddbe35cc02bf3815b63283e34274",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/marketplace-toolkit/references/readme-sync.md",
       "how": "copy",
@@ -2990,7 +3073,7 @@
     },
     {
       "path": "skills/mit-license-toolkit/references/procedures.md",
-      "sha256": "1ed04704f97f215f0c6d9f20d2d2121d2d11c8eb5ad452dd9cbba5038cb1a639",
+      "sha256": "4df2a2b6f295e2376cff212992d802c172df50f9aab7e2dd58336ddafea57280",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/mit-license-toolkit/references/procedures.md",
       "how": "copy",
@@ -3019,6 +3102,19 @@
       "sha256": "aa4ae45cfb604138544ad569828d152d68d16331fbe7a0c9293ba4d2695f6f74",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/mit-license-toolkit/scripts/license/apply_license.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mit-license-toolkit/scripts/license/license-info.schema.json",
+      "sha256": "711d907c6fc4b3f95c721dd58179f1b09761afcc47406286ea1e0c8297a82018",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/mit-license-toolkit/scripts/license/license-info.schema.json",
       "how": "copy",
       "targets": [
         "portable",
@@ -3068,7 +3164,7 @@
     },
     {
       "path": "skills/native-toolkit/SKILL.md",
-      "sha256": "d53f7ff9cc1474c5f201f363fa78206b588e096348fcdb3a87b22efb746aca79",
+      "sha256": "6d60e6d609cf1901c3d4130a71e75ae3296f5952fa1c9423ca8242ca48dfcce9",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/native-toolkit/SKILL.md",
       "how": "copy",
@@ -3094,7 +3190,7 @@
     },
     {
       "path": "skills/plugin-toolkit/SKILL.md",
-      "sha256": "e076fe41ea1a0d31b06fa9c1f4aac8430a6d6ea9550eb318647f6d68b1806d50",
+      "sha256": "36d7bf494460a509dcc82efd6a885b8e18450f4c951db32d5d47383b67b970f6",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/plugin-toolkit/SKILL.md",
       "how": "copy",
@@ -3120,7 +3216,7 @@
     },
     {
       "path": "skills/plugin-toolkit/references/procedures.md",
-      "sha256": "ff5f28e7734ebf797f08dbf716e4a1cb60a3b9db46a22915136c76619ef75b72",
+      "sha256": "b40c3a391fb07a20772ea6ea7869b137182c433d6117f213e738d08a23eb414e",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/plugin-toolkit/references/procedures.md",
       "how": "copy",
@@ -3133,7 +3229,7 @@
     },
     {
       "path": "skills/plugin-toolkit/references/scope-and-adapters.md",
-      "sha256": "d54bcdc44a2582c6a94f84cc0a1f54f5607ec3bc1560033db341e53be39fbb04",
+      "sha256": "dda4537de0f6e048fde518a19b95e8b19d5b0e2a74a6d73816fb0d8fb28a021c",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/plugin-toolkit/references/scope-and-adapters.md",
       "how": "copy",
@@ -3159,7 +3255,7 @@
     },
     {
       "path": "skills/readme-toolkit/SKILL.md",
-      "sha256": "967b1ed1254545b2be783f79071fb84a07b4f7b465abf95e3a1d44a83b7ea5e6",
+      "sha256": "350041cde87d2b7084244767c389ac8dc88fd3127110e2175bae3467e8bc63eb",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/readme-toolkit/SKILL.md",
       "how": "copy",
@@ -3185,7 +3281,7 @@
     },
     {
       "path": "skills/restructure-toolkit/SKILL.md",
-      "sha256": "9c64c323e2759eb8c227318263da0119fc2737e5a9efa3e85e6f7a0d9571bb42",
+      "sha256": "004fb69de812f795d76129cdfc5b9b38180ea1e92596a224f36fa6bf0a48ee3e",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/restructure-toolkit/SKILL.md",
       "how": "copy",
@@ -3198,7 +3294,7 @@
     },
     {
       "path": "skills/restructure-toolkit/references/import-rules.md",
-      "sha256": "d094682aa71fbe72957217ac5dfaae6a28249c0319f0d06927a5c01f731598fa",
+      "sha256": "1a377e71e14b4b921806864a2a232500925eadff75288d927bf8fcabdd1853c8",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/restructure-toolkit/references/import-rules.md",
       "how": "copy",
@@ -3211,7 +3307,7 @@
     },
     {
       "path": "skills/restructure-toolkit/references/procedures.md",
-      "sha256": "abad7f220196a740e865c54a684ca43aaecfc69805ff4135349e90d07d9e6f5d",
+      "sha256": "096f7d8af1aebc5a2bfb7428ae1dd085843f69e3766d6ee4c84fdacc1aeaa502",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/restructure-toolkit/references/procedures.md",
       "how": "copy",
@@ -3237,7 +3333,7 @@
     },
     {
       "path": "skills/skill-toolkit/SKILL.md",
-      "sha256": "083a09608c378170988413cbe3889f414eafe2ea45a4b4b794328a4a50b4776d",
+      "sha256": "dd99e9186a0fa9e2b5d460609a375c6d793f722e0d3b9b4eb3d9fafaca06e18f",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/skill-toolkit/SKILL.md",
       "how": "copy",
@@ -3276,7 +3372,7 @@
     },
     {
       "path": "skills/skill-toolkit/references/procedures.md",
-      "sha256": "dfe2a035595408e3d9c5864a3a9be1edb19649610cc74089a4db34a8bfdb15bf",
+      "sha256": "9d021d988d8f75b1615359f2ef99df73ff5926a8378ed51c08b1e4293c16946b",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/skill-toolkit/references/procedures.md",
       "how": "copy",

@@ -85,6 +85,7 @@ node "$TOOL" validate --root "$ROOT" --name dev-toolkit --base "$BASE_SHA"
 2. 配布物が変わるなら、`core/plugin.json` の版を上げてから生成する。
 3. 生成した `skills/` の直下を、`targets.json` の分類と照らす（[発見一覧と合わせる](frontmatter-and-scope.md)）。
 4. 新しいスキルと、増えた道具や外した制限は、台帳の承認待ちに書く。
+5. カタログに載せているプラグインなら、新しい内容での実測が要る。進め方は [生成と検査の手順](../../../references/native.md) の 3.1 節。誤字の修正でも、配布物の内容が変われば同じである。
 
 ## 7. 今あるスキルを直す
 
@@ -101,11 +102,15 @@ node "$TOOL" validate --root "$ROOT" --name dev-toolkit --base "$BASE_SHA"
 |---|---|
 | 「既にある Skill」「コマンドと名前が重なる」 | 別の名前にするか、今あるスキルを直す |
 | `SKILL_FIELD` | ホスト固有の項目を、アダプターへ移す |
+| `HOST_SPECIFIC` | 本文から、ホストの変数・道具の名前・設定の場所を外す。行い方は補足（`references/host.md`）に分ける。資料の中では報告（`HOST_SPECIFIC_NOTE`）に留まるが、表記の説明でなければ直す |
+| `SKILL_RUNTIME`（警告） | 同梱のスクリプトが使うランタイムと最低版を、`compatibility` に書く |
 | `SKILL_LINES` | 細かい手順を `references/` に分ける |
 | `REFERENCE_BROKEN` | リンク先を直すか、消す。`evals/` へのリンクは消す。一部の配布先に出さないスキルへのリンクは、名前だけにする |
 | `REFERENCE_FORM` | 相対リンクに直す。プラグインの外を指さない |
 | `HOST_EXPANSION` | 置換される形をやめ、3 節の書き方に直す |
 | `INVISIBLE_TEXT` | 示された行の、見えない文字を消す |
 | `LAYOUT_ENTRY`・`LAYOUT_SCRIPTS` | 4 節の置き場へ移す |
+| `SOURCE_IGNORED`（警告） | Git が無視するファイルは配布物に入らない。配るなら除外の設定から外し、配らないなら正本の外へ移す |
 | `ID_UNCLASSIFIED` | 全ての配布先で、そのスキルを分類する |
+| `EVIDENCE_REQUIRED` | スキルの誤りではない。掲載しているプラグインの内容が変わったので、実測が要る（6 節の 5） |
 | `RESTRICTION_…` | [ホスト固有の項目と制限](frontmatter-and-scope.md) の 2 節 |

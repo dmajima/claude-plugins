@@ -3,14 +3,18 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { catalogs, compareVersions, coreOf, gitBlobs, gitText, gitTree, importOf, json, parse, read, readBytes, sha256, tryGit } from './files.mjs'
+import { catalogs, commitOf, compareVersions, coreOf, gitBlobs, gitOptions, gitText, gitTree, importOf, json, parse, read, readBytes, runGit, sha256, tryGit } from './files.mjs'
 import { convertLegacy } from './convert.mjs'
+import { readLedger } from './ledger.mjs'
 import { isText } from './text.mjs'
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
-// JSON は項目ごとに併合する。文字列の並びは、足したものと外したものを両方から集める。
+// 順に意味の無い、名前の並び（targets.json の一覧と、キーワードなど）。ほかの並び（引数、例文など）は、両方で変わったら人が決める。
+const nameLists = /^\/(?:skills|mcpServers|features|shared|keywords|os|targets\/[^/]+\/(?:required|optional)|restrictions\/[^/]+)$/
+
+// JSON は項目ごとに併合する。名前の並びは、足したものと外したものを両方から集める。衝突した項目の値は、ours にして返す。
 export function mergeJson(base, ours, theirs, path = '') {
   if (same(ours, theirs) || same(base, theirs)) return { value: ours, conflicts: [] }
   if (same(base, ours)) return { value: theirs, conflicts: [] }
@@ -24,7 +28,7 @@ export function mergeJson(base, ours, theirs, path = '') {
     return { value, conflicts }
   }
   const words = list => Array.isArray(list) && list.every(item => typeof item === 'string')
-  if (words(ours) && words(theirs) && (base === undefined || words(base))) {
+  if (nameLists.test(path) && words(ours) && words(theirs) && (base === undefined || words(base))) {
     const before = base ?? []
     return { value: [...ours.filter(item => !before.includes(item) || theirs.includes(item)), ...theirs.filter(item => !before.includes(item) && !ours.includes(item))], conflicts: [] }
   }
@@ -33,7 +37,8 @@ export function mergeJson(base, ours, theirs, path = '') {
   return { value: ours, conflicts: [path || '/'] }
 }
 
-function mergeText(base, ours, theirs) {
+// favor が 'ours' なら、衝突した箇所だけ今の正本を残し、ほかの変更は取り込む。
+function mergeText(base, ours, theirs, favor) {
   const folder = mkdtempSync(join(tmpdir(), 'merge-'))
   try {
     const paths = [['ours', ours], ['base', base], ['theirs', theirs]].map(([name, data]) => {
@@ -42,7 +47,7 @@ function mergeText(base, ours, theirs) {
       return path
     })
     try {
-      return { data: execFileSync('git', ['merge-file', '-p', '--diff3', '-L', '今の正本', '-L', '前回の変換', '-L', '今回の変換', ...paths], { cwd: folder, windowsHide: true, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }), clean: true }
+      return { data: execFileSync('git', ['merge-file', '-p', favor === 'ours' ? '--ours' : '--diff3', '-L', '今の正本', '-L', '前回の変換', '-L', '今回の変換', ...paths], { ...gitOptions(), cwd: folder }), clean: true }
     } catch (error) {
       if (typeof error.status !== 'number' || error.status < 0 || error.status > 127 || !error.stdout) throw error
       return { data: error.stdout, clean: false }
@@ -50,17 +55,30 @@ function mergeText(base, ours, theirs) {
   } finally { rmSync(folder, { recursive: true, force: true }) }
 }
 
+const orHead = from => from === undefined ? '。この枝の内容を取り込むなら --from HEAD' : ''
+
 // 取り込み元。main の先頭か、--from のコミット。
 export function resolveSource(root, name, given) {
   const candidates = given ? [given] : ['origin/main', 'main', 'HEAD']
   for (const revision of candidates) {
-    const commit = tryGit(root, 'rev-parse', '--verify', '--quiet', `${revision}^{commit}`)
+    const commit = commitOf(root, revision)
     if (!commit) continue
     const tree = tryGit(root, 'rev-parse', '--verify', '--quiet', `${commit}:./plugins/${name}`)
     if (!tree) throw Error(`${revision} に plugins/${name} が無い`)
     return { commit, tree, revision }
   }
   throw Error(`取り込み元のコミットが無い: ${candidates.join('、')}`)
+}
+
+// 前回の取り込み元。コミットが無くなっていれば（まとめてマージした後など）、同じ内容の plugins/<名前> を持つコミットを探す。
+function previousSource(root, name, { commit, tree }) {
+  if (commitOf(root, commit)) return commit
+  const candidates = (tryGit(root, 'log', '--all', '--format=%H', '--', `plugins/${name}`) ?? '').split('\n').filter(Boolean)
+  const input = candidates.map(id => `${id}:plugins/${name}\n`).join('')
+  const found = input ? runGit(root, ['cat-file', '--batch-check=%(objectname)'], input).toString().split('\n') : []
+  const at = found.indexOf(tree)
+  if (at < 0) throw Error(`前回の取り込み元 ${commit} が、このリポジトリに無い。履歴を取得してからやり直す`)
+  return candidates[at]
 }
 
 export function convertAt(root, name, commit) {
@@ -80,20 +98,47 @@ export function convertAt(root, name, commit) {
   return convertLegacy(name, files, entries)
 }
 
-// 計画だけを作る。{ changes, kept, conflicts, review, record, again, source }
+const digestsOf = files => Object.fromEntries([...files].map(([path, data]) => [path, sha256(data)]))
+
+// 計画だけを作る。{ changes, kept, conflicts, review, notes, record, again, source }
+// ours は、衝突したときに今の正本を残すファイル。衝突した箇所だけを残し、同じファイルのほかの変更は取り込む。
 export function planImport(root, name, { from, keepExisting = false, ours = [] } = {}) {
   const source = resolveSource(root, name, from)
+  // 凍結の検査は、この枝にコミットされた旧構成と比べる。取り込み元だけが進んでいると、取り込んでも合わない。
+  if (tryGit(root, 'rev-parse', '--verify', '--quiet', `HEAD:./plugins/${name}`) !== source.tree) {
+    throw Error(`取り込み元（${source.revision} の ${source.commit.slice(0, 12)}）の plugins/${name} が、この枝にコミットされているものと違う。先に ${source.revision} をこの枝へ取り込んでから、やり直す${orHead(from)}`)
+  }
   const recordPath = importOf(name)
   const text = read(root, recordPath)
-  const record = text === null ? null : parse(text, recordPath)
+  const notes = []
+  let record = text === null ? null : parse(text, recordPath)
   const next = convertAt(root, name, source.commit)
   let previous = null
-  if (record) {
-    if (!tryGit(root, 'cat-file', '-e', `${record.source.commit}^{commit}`) && tryGit(root, 'cat-file', '-t', record.source.commit) !== 'commit') throw Error(`前回の取り込み元 ${record.source.commit} が、このリポジトリに無い。履歴を取得してからやり直す`)
-    previous = convertAt(root, name, record.source.commit).files
+  if (record) previous = convertAt(root, name, previousSource(root, name, record.source)).files
+  else {
+    // 取り込みの記録だけが無いときは、台帳にある前回の取り込み元から変換し直す。初回とみなすと、旧構成の変更を取り込み損ねる。
+    const last = readLedger(root, name)?.events.findLast(event => event.type === 'imported')
+    if (last) {
+      previous = convertAt(root, name, previousSource(root, name, last.source)).files
+      record = { source: last.source, files: digestsOf(previous) }
+      notes.push(`取り込みの記録（${recordPath}）が無いので、台帳にある前回の取り込み元 ${last.source.commit.slice(0, 12)} から変換し直した`)
+    }
   }
-  const changes = [], kept = [], conflicts = [], merged = []
+  const changes = [], kept = [], conflicts = [], merged = [], review = [...next.review]
   const digests = {}
+  const chosen = new Set()
+  // 衝突。--ours で指定したファイルなら、keep が返す内容を使う。
+  const conflict = (path, reason, { preview, keep } = {}) => {
+    if (!ours.includes(path)) return conflicts.push({ path, reason, ...(preview && { preview }) })
+    chosen.add(path)
+    kept.push({ path, reason: `指定により、今の内容を残した（${reason}）` })
+    const data = keep?.()
+    const current = readBytes(root, path)
+    if (data && !data.equals(current)) {
+      changes.push({ path, before: current, after: data })
+      merged.push(path)
+    }
+  }
   for (const path of [...new Set([...next.files.keys(), ...Object.keys(record?.files ?? {})])].sort()) {
     const current = readBytes(root, path)
     const incoming = next.files.get(path) ?? null
@@ -103,40 +148,49 @@ export function planImport(root, name, { from, keepExisting = false, ours = [] }
     const upstreamSame = known !== undefined && incoming !== null && sha256(incoming) === known
     const write = after => { if (!(current === null && after === null) && !(current && after && current.equals(after))) changes.push({ path, before: current, after }) }
     if (current && incoming && current.equals(incoming)) continue
-    if (ours.includes(path)) { kept.push({ path, reason: '指定により、今の内容を残す' }); continue }
     if (known === undefined) {
       if (current === null) write(incoming)
       else if (keepExisting) kept.push({ path, reason: '先に書いてあった内容を残す' })
-      else conflicts.push({ path, reason: '変換の結果と違う内容が、既に置いてある' })
+      else conflict(path, '変換の結果と違う内容が、既に置いてある')
       continue
     }
     if (incoming === null) {
       if (current === null) continue
       if (untouched) write(null)
-      else conflicts.push({ path, reason: '旧構成で無くなったが、新構成で手を入れている' })
+      else conflict(path, '旧構成で無くなったが、新構成で手を入れている')
       continue
     }
     if (current === null) {
       if (upstreamSame) kept.push({ path, reason: '新構成で外したままにする' })
-      else conflicts.push({ path, reason: '新構成で外したファイルが、旧構成で変わった' })
+      else conflict(path, '新構成で外したファイルが、旧構成で変わった')
       continue
     }
     if (untouched) { write(incoming); continue }
-    if (upstreamSame) { kept.push({ path, reason: '旧構成が変わっていないので、手を入れた内容を残す' }); continue }
     const before = previous?.get(path)
+    // 前回の取り込みの後に、変換の規則が変わっている。前回の変換の結果はもう作れないので、新しい規則の分は併合に現れない。
+    if (before && sha256(before) !== known) review.push({ path, reason: '変換の規則が前回から変わったが、手を入れたファイルなので反映していない。今回の変換の結果と見比べる' })
+    if (upstreamSame || (before && before.equals(incoming))) { kept.push({ path, reason: '旧構成が変わっていないので、手を入れた内容を残す' }); continue }
+    const accept = data => {
+      if (data.equals(current)) return kept.push({ path, reason: '旧構成の変更は、今の内容に既に入っている' })
+      write(data)
+      merged.push(path)
+    }
     if (path.endsWith('.json') && before) {
       const result = mergeJson(parse(before.toString('utf8'), path), parse(current.toString('utf8'), path), parse(incoming.toString('utf8'), path))
-      if (result.conflicts.length) conflicts.push({ path, reason: `両方で変わった項目: ${result.conflicts.join('、')}` })
-      else { write(Buffer.from(json(result.value))); merged.push(path) }
+      const data = Buffer.from(json(result.value))
+      if (result.conflicts.length) conflict(path, `両方で変わった項目: ${result.conflicts.join('、')}`, { keep: () => data })
+      else accept(same(result.value, parse(current.toString('utf8'), path)) ? current : data)
       continue
     }
-    if (!isText(path) || !before) { conflicts.push({ path, reason: '両方で変わった。自動では併合できない' }); continue }
+    if (!isText(path, current) || !before) { conflict(path, '両方で変わった。自動では併合できない'); continue }
     const result = mergeText(before, current, incoming)
-    if (result.clean) { write(result.data); merged.push(path) }
-    else conflicts.push({ path, reason: '同じ箇所が両方で変わった', preview: result.data.toString('utf8') })
+    if (result.clean) accept(result.data)
+    else conflict(path, '同じ箇所が両方で変わった', { preview: result.data.toString('utf8'), keep: () => mergeText(before, current, incoming, 'ours').data })
   }
+  const unused = ours.filter(path => !chosen.has(path))
+  if (unused.length) throw Error(`--ours で指定したファイルは、衝突していない: ${unused.join('、')}。綴りを確かめるか、指定を外す`)
   const updated = { formatVersion: 1, plugin: name, source: { commit: source.commit, tree: source.tree }, files: digests }
   const version = parse(next.files.get(`${coreOf(name)}/plugin.json`).toString('utf8'), 'plugin.json').version
-  return { changes, kept, conflicts, merged, review: next.review, record: { path: recordPath, before: text === null ? null : Buffer.from(text), after: Buffer.from(json(updated)) }, again: record !== null, source: { ...source, version }, legacy: [...next.files.keys()].length }
+  return { changes, kept, conflicts, merged, review, notes, record: { path: recordPath, before: text === null ? null : Buffer.from(text), after: Buffer.from(json(updated)) }, again: record !== null, source: { ...source, version }, legacy: [...next.files.keys()].length }
 }
 

@@ -8,7 +8,7 @@ Skill とプラグインが残す設定・状態・記録の、形式と置き�
 |---|---|---|
 | 進捗 | `.agent/.local/work/<作業 ID>/progress.md` | [work.mjs](../../scripts/_shared/work/work.mjs) の `start`・`update`。形を変えない |
 | 成果物、入力資料、作業用のファイル | 同じ作業フォルダの直下、`inputs/`、`workspace/` | 普通に置く |
-| 作業をまたいで使う設定・状態・資源 | `.agent/.local/plugins/<名前>/` | JSON は `work.mjs settings` を使う |
+| 作業をまたいで使う設定・状態・資源 | `.agent/.local/plugins/<名前>/` | JSON は `work.mjs settings` を使う。同じ場所の `workspace.json` は、`work.mjs` が未除外の扱いの答えを残すファイルなので、設定に使わない |
 | フックが実行するもの、通信や導入を有効にする設定、守りの記録 | 利用者の `~/.agent/.local/plugins/<名前>/` | `work.mjs settings --scope user` を使う |
 | 作り直せる控え | ホストがフックに渡すデータ領域 | フックだけが使う。Skill からは使わない |
 
@@ -30,9 +30,10 @@ Skill とプラグインが残す設定・状態・記録の、形式と置き�
 ## 3. JSON の決まり
 
 - 最上位はオブジェクトにし、`formatVersion`（正の整数）を持たせる。
-- 書式を変えるときは、新しいファイル名にし、前のファイルは読むだけにする。既に配った前の版が、新しい書式を壊さないようにするため。
+- 書式を変えるときは、`formatVersion` を上げ、新しい名前のファイルに書く（`settings.json` の次は `settings-2.json` など）。前のファイルは読むだけにする。更新の遅いホストにある前の版が、同じファイルを読み書きするため。`work.mjs` は、書式版の違うファイルには、上げる向きでも書かない。
 - 知らない `formatVersion` と、読めない内容を、上書きしない。
-- 複雑な構造には JSON Schema を用意する。
+- 書式の JSON Schema を、設定を持つプラグインが用意し、読むときも書くときも `--schema` で渡す。知らない項目は `additionalProperties: false` で断る。使える語は [work の説明](../../scripts/_shared/work/README.md) の「Schema」の節にある。
+- 保存する JSON は、UTF-8 のファイルに書いて `--input` で渡す。標準入力で渡すと、Windows PowerShell 5.1 では日本語が `?` に化ける。
 
 ## 4. 同時に書かれるとき
 
@@ -41,6 +42,7 @@ Skill とプラグインが残す設定・状態・記録の、形式と置き�
 ## 5. 引き継がないもの
 
 作業 ID が変わったら、前回の完了の判定と、実行の許可を引き継がない。引き継いでよいのは、設定と、再利用する資源だけ。
+`work.mjs settings put` は、`approved`・`permissions`・`completed`・`status` など、判定と許可を表す名前の項目と、鍵やトークンの形の値を見つけたら、保存せずに止まる。同じ名前の項目が設定として要るなら、Schema に定める。名前と形だけで見分けるので、ほかの言い方で書かれたものは、設定を作る側が入れないようにする。
 
 ## 6. 文字コードと改行
 

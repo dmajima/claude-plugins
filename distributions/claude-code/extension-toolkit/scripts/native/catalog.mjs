@@ -73,7 +73,8 @@ export function checkCatalogSources(root, report) {
     for (const entry of data.plugins) {
       const where = `${file} の ${entry.name}`
       const source = sourceOfEntry(target, entry)
-      const { state } = foldLedger(readLedger(root, entry.name))
+      let state = 'unknown'
+      try { state = foldLedger(readLedger(root, entry.name)).state } catch { /* プラグインごとの検査が報告する */ }
       const legacy = isDirectory(root, `plugins/${entry.name}`)
       const fresh = exists(root, `${sourceOf(entry.name)}/targets.json`)
       const allowed = state === 'switched' || state === 'created' ? [newSource(target, entry.name)]

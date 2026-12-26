@@ -2,7 +2,7 @@
 // 旧構成のプラグインが無くなったら、このファイルごと消せる。
 import { existsSync, lstatSync, readdirSync, statSync } from 'node:fs'
 import { posix } from 'node:path'
-import { catalogs, identifier, inside, parse, parseVersion as version, read, readGit } from './files.mjs'
+import { catalogs, changedPaths, identifier, inside, parse, parseVersion as version, read, readGit } from './files.mjs'
 import { hookEvents } from './rules.mjs'
 
 export const hosts = ['claude', 'codex']
@@ -200,9 +200,9 @@ function checkRetirement(root, git, commit, plugins, name) {
 export function checkLegacyVersions(root, commit, plugins, switched, fail) {
   const git = (...args) => readGit(root, ...args)
   const paths = [
-    git('diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--name-only', '-z', '--relative', commit, '--', 'plugins'),
-    git('ls-files', '--others', '--exclude-standard', '-z', '--', 'plugins')
-  ].flatMap(s => s.split('\0'))
+    ...changedPaths(root, commit, [], ['plugins']),
+    ...git('ls-files', '--others', '--exclude-standard', '-z', '--', 'plugins').split('\0')
+  ]
   const changed = new Set(paths.filter(Boolean).map(p => p.split('/')[1]))
   const retired = []
   for (const name of changed) {

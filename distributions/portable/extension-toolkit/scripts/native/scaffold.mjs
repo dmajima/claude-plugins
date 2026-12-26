@@ -2,13 +2,12 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { applyChanges, recover } from './apply.mjs'
-import { byteOrder, ledgerOf, rootPath } from './files.mjs'
+import { byteOrder, coreOf, ledgerOf, readBytes, rootPath } from './files.mjs'
 import { planImport } from './importer.mjs'
 import { appendEvent, foldLedger, frozenDigest, ledgerText, readLedger } from './ledger.mjs'
-import { addAgent, addCommand, addHook, addMcp, addSkill, create, Plan, placeOutputs, requireSource } from './operations.mjs'
+import { addAgent, addCommand, addHook, addMcp, addSkill, create, newlineNote, Plan, placeOutputs, requireSource } from './operations.mjs'
 import { record, register, switchPlugin, syncReadme, unregister, withdraw } from './publish.mjs'
-import { pluginCategories, Report, verdictLabels } from './reasons.mjs'
-import { redact } from './secrets.mjs'
+import { pluginCategories, Report, shownLines, shownValue, verdictLabels } from './reasons.mjs'
 import { build, sourceNames, validatePlugin } from './validate.mjs'
 
 const usage = `使い方: node scaffold.mjs <操作> [--root <リポジトリ>] [--name <プラグイン>] [--apply] [--json]
@@ -20,27 +19,29 @@ const usage = `使い方: node scaffold.mjs <操作> [--root <リポジトリ>] 
 生成      plan --name | --all        build --name | --all [--apply]        validate --name | --all [--base コミット] [--verbose]
 移行      import --name [--from コミット] [--keep-existing] [--ours パス …]     switch --name [--candidate]
 掲載      register | sync-readme | unregister --name --target 配布先,…
-          withdraw --name --reason [--mode remove|replace] [--target] [--from コミット --version x.y.z] [--with-shared]
-台帳      record --name --type test|pending|release|approved|listed|exception|correction|created [--input ファイル | -] [--from-validate --reason]
+          withdraw --name --reason [--mode remove] [--target 配布先,…]
+          withdraw --name --reason --mode replace --from コミット --version x.y.z --due 実測の期限 [--with-shared] [--exception]
+台帳      record --name --type test|pending|release|approved|listed|exception|correction|created [--input ファイル | -] [--from-validate --reason] [--with-frozen]
 復元      recover [--confirmed] [--accept-current]
 
 配布先は portable・codex・copilot・claude-code。旧構成の --host claude|codex|both も使える。
 書く操作の既定はプレビュー。終了コードは、0 合格、1 不合格か失敗、2 未検査あり。`
 
-const text = ['root', 'shared-root', 'name', 'skill', 'server', 'command', 'url', 'feature', 'kind', 'agent', 'model', 'tools', 'hint', 'author', 'description', 'category', 'marketplace', 'year', 'copyright-holder', 'target', 'host', 'timeout', 'base', 'from', 'mode', 'version', 'reason', 'type', 'input', 'at']
+const text = ['root', 'shared-root', 'name', 'skill', 'server', 'command', 'url', 'feature', 'kind', 'agent', 'model', 'tools', 'hint', 'author', 'description', 'category', 'marketplace', 'year', 'copyright-holder', 'target', 'host', 'timeout', 'base', 'from', 'mode', 'version', 'due', 'reason', 'type', 'input', 'at']
 const list = ['arg', 'event', 'marker', 'ours']
-const flag = ['apply', 'json', 'all', 'verbose', 'keep-existing', 'candidate', 'with-shared', 'from-validate', 'confirmed', 'accept-current', 'help']
+const flag = ['apply', 'json', 'all', 'verbose', 'keep-existing', 'candidate', 'with-shared', 'exception', 'from-validate', 'with-frozen', 'confirmed', 'accept-current', 'help']
 
-function print(args, value, lines) { console.log(args.json ? JSON.stringify(value) : lines.join('\n')) }
+// 取り込む内容や設定の値が写ることがあるので、どちらの形でも、秘密値と制御文字を伏せてから出す。
+function print(args, value, lines) { console.log(args.json ? JSON.stringify(shownValue(value)) : lines.map(shownLines).join('\n')) }
 
 function finish(root, operation, plan, args, extra = {}) {
   const changes = plan.list.sort((a, b) => byteOrder(a.path, b.path)).filter(({ before, after }) => !(before && after && before.equals(after)))
   const describe = ({ path, before, after }) => ({ path, action: after === null ? 'delete' : before === null ? 'add' : 'change' })
   const marks = { add: '追加', change: '変更', delete: '削除' }
-  let ignored = true
-  if (args.apply && changes.length) ({ ignored } = applyChanges(root, operation, changes))
+  let ignored = true, left = []
+  if (args.apply && changes.length) ({ ignored, left = [] } = applyChanges(root, operation, changes))
   const files = changes.map(describe)
-  const notes = [...plan.notes, ...(ignored ? [] : ['.agent/.local/ が Git の除外の設定に入っていない。.gitignore に /.agent/.local/ を足すかを、利用者に確かめる'])]
+  const notes = [...plan.notes, ...left.map(place => `変更は全て書いた。作業域を片付けられなかった: ${place}。ほかのプログラムが使い終わったら、recover --apply で片付ける`), ...(ignored ? [] : ['.agent/.local/ が Git の除外の設定に入っていない。.gitignore に /.agent/.local/ を足すかを、利用者に確かめる'])]
   print(args, { ok: true, operation, applied: Boolean(args.apply && changes.length), files, notes, ...extra }, [
     ...files.map(({ path, action }) => `${args.apply ? '' : 'プレビュー '}${marks[action]} ${path}`),
     ...(files.length ? [`${files.length} 件${args.apply ? 'を書いた' : '。--apply を付けると書く'}`] : ['変更なし']), ...notes.map(note => `注意: ${note}`)
@@ -107,11 +108,11 @@ function runImport(root, args) {
   const { state } = foldLedger(readLedger(root, name))
   if (['switched', 'created'].includes(state)) throw Error(`${name} は${state === 'switched' ? '切替済み' : '新構成で作ったもの'}なので、旧構成から取り込まない。旧構成へは戻さない`)
   const result = planImport(root, name, { from: args.from, keepExisting: args['keep-existing'], ours: args.ours })
-  const summary = { again: result.again, source: result.source, kept: result.kept, merged: result.merged, conflicts: result.conflicts.map(({ path, reason }) => ({ path, reason })), review: result.review }
+  const summary = { again: result.again, source: result.source, kept: result.kept, merged: result.merged, conflicts: result.conflicts, review: result.review }
   if (result.conflicts.length) {
     print(args, { ok: false, reason: 'IMPORT_CONFLICT', ...summary }, [
       ...result.conflicts.flatMap(({ path, reason, preview }) => [`衝突 ${path}: ${reason}`, ...(preview && args.verbose ? [preview] : [])]),
-      `${result.conflicts.length} 件の衝突があるので、何も書かない。正本を直してから、直したファイルを --ours で指定してやり直す`
+      `${result.conflicts.length} 件の衝突があるので、何も書かない。旧構成の変更を正本に反映してから、そのファイルを --ours で指定してやり直す。衝突した箇所だけ今の内容を残し、同じファイルのほかの変更は取り込む`
     ])
     return 1
   }
@@ -123,13 +124,13 @@ function runImport(root, args) {
   if (last?.source.tree !== source.tree || last?.source.commit !== source.commit) {
     const frozen = frozenDigest(root, source.commit, name)
     const event = { type: 'imported', at: args.at ?? new Date().toISOString().replace(/\.\d+Z$/, 'Z'), source: { commit: source.commit, tree: source.tree, version: source.version }, frozen, ...(result.again && { again: true }) }
-    const before = ledger ? Buffer.from(ledgerText(ledger)) : null
-    plan.changes.set(ledgerOf(name), { path: ledgerOf(name), before, after: Buffer.from(ledgerText(appendEvent(ledger, name, event))) })
+    plan.changes.set(ledgerOf(name), { path: ledgerOf(name), before: readBytes(root, ledgerOf(name)), after: Buffer.from(ledgerText(appendEvent(ledger, name, event))) })
   }
-  plan.notes.push(`${result.again ? '取り込み直し' : '取り込み'}: main の ${source.commit.slice(0, 12)}、plugins/${name} の tree ${source.tree}`)
+  plan.notes.push(`${result.again ? '取り込み直し' : '取り込み'}: ${source.revision} の ${source.commit.slice(0, 12)}、plugins/${name} の tree ${source.tree}`, ...result.notes)
+  if (!result.again) plan.notes.push(...newlineNote(root, `${coreOf(name)}/plugin.json`))
   if (result.kept.length) plan.notes.push(`手を入れた内容を残したファイル ${result.kept.length} 件`)
   if (result.merged.length) plan.notes.push(`併合したファイル: ${result.merged.join('、')}`)
-  if (result.review.length) plan.notes.push(`人が確かめる箇所 ${result.review.length} 件（--json の review）`)
+  if (result.review.length) plan.notes.push(`人が確かめる箇所 ${result.review.length} 件${args.verbose ? `:\n${result.review.map(({ path, line, reason }) => `  ${path}${line ? `:${line}` : ''} ${reason}`).join('\n')}` : '（--verbose か、--json の review で示す）'}`)
   return finish(root, 'import', plan, args, summary)
 }
 
@@ -156,14 +157,15 @@ function main() {
   }
   if (operation === 'recover') {
     const result = recover(root, { apply: args.apply, confirmed: args.confirmed, acceptCurrent: args['accept-current'] })
-    print(args, { ok: !result.conflicts?.length, ...result }, [...result.plan.map(({ path, state }) => `${{ unchanged: 'そのまま', restore: '戻す', conflict: args['accept-current'] ? '今の内容を残す' : '後から変わっている' }[state]} ${path}`), result.plan.length ? (result.conflicts?.length ? '後から変わったファイルがあるので、片付けていない。前の内容に戻してからやり直すか、今の内容でよければ --accept-current を付ける' : result.applied ? '戻した' : '--apply を付けると戻す') : '残っている変更は無い'])
+    if (result.completed) result.plan = []
+    print(args, { ok: !result.conflicts?.length, ...result }, [...(result.completed ? ['前の操作は、全て書き終えている。戻すものは無く、作業域の片付けだけが残っている'] : []), ...result.plan.map(({ path, state }) => `${{ unchanged: 'そのまま', restore: '戻す', conflict: args['accept-current'] ? '今の内容を残す' : '後から変わっている' }[state]} ${path}`), result.plan.length ? (result.conflicts?.length ? '後から変わったファイルがあるので、片付けていない。前の内容に戻してからやり直すか、今の内容でよければ --accept-current を付ける' : result.applied ? '戻した' : '--apply を付けると戻す') : result.completed ? (result.applied ? '片付けた' : '--apply を付けると片付ける') : '残っている変更は無い'])
     return result.conflicts?.length ? 1 : 0
   }
   throw Error(`知らない操作: ${operation}\n\n${usage}`)
 }
 
 try { process.exitCode = main() } catch (error) {
-  if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, reason: error.code ?? 'FAILED', message: redact(error.message) }))
-  else console.error(redact(error.message))
+  if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, exitCode: 1, reason: error.code ?? 'FAILED', message: shownLines(error.message) }))
+  else console.error(shownLines(error.message))
   process.exitCode = 1
 }

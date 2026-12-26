@@ -15,7 +15,7 @@
 
 | 項目 | 重大度 | 確かめること | 見るもの |
 |---|---|---|---|
-| CMD-2-1 | Critical | frontmatter を読める | `run_checks.py`（frontmatter 不正） |
+| CMD-2-1 | Critical | frontmatter を読め、説明と本文がある | `validate`（`COMMAND_FORM`）・`run_checks.py`（frontmatter 不正） |
 | CMD-2-2 | Medium | 説明が 60 文字まで | `run_checks.py`（コマンド description） |
 | CMD-2-3 | Low | 説明が効果を 1 つだけ述べ、引数の仕様を含まない | 人 |
 | CMD-2-4 | High | 引数を取るなら、1 行の `argument-hint` がある | `run_checks.py`（argument-hint） |

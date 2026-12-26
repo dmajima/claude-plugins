@@ -1,8 +1,14 @@
 // 正本に対する操作。どれも変更の計画（changes）を返すだけで、書くのは scaffold.mjs が applyChanges で行う。
-import { adapterOf, catalogs, coreOf, decode, exists, identifier, isDirectory, json, listFiles, outputOf, parse, parseVersion, read, readBytes, sharedRoot, sourceOf, targets } from './files.mjs'
+import { realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { adapterOf, catalogs, coreOf, decode, exists, identifier, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, parse, read, readBytes, sharedRoot, sourceOf, targets, tryGit } from './files.mjs'
 import { genericNotes, installGuide } from './convert.mjs'
-import { hookEvents, pluginSchemaUri, schemas } from './rules.mjs'
+import { hookEvents, hosts, mcpSchemaUri, pluginSchemaUri, schemas } from './rules.mjs'
 import { validateSchema } from './schema.mjs'
+
+// このスクリプトは、正本でも配布物でも <ルート>/scripts/native/ にある。
+export const templateRoot = realpathSync.native(join(dirname(fileURLToPath(import.meta.url)), '../..'))
 
 const template = (name, values) => {
   const text = read(templateRoot, `references/templates/source/${name}`)
@@ -12,11 +18,6 @@ const template = (name, values) => {
     return values[key]
   })
 }
-import { fileURLToPath } from 'node:url'
-import { realpathSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-// このスクリプトは、正本でも配布物でも <ルート>/scripts/native/ にある。
-export const templateRoot = realpathSync.native(join(dirname(fileURLToPath(import.meta.url)), '../..'))
 
 export function line(value, option, limit = 1024) {
   const text = value?.trim()
@@ -36,7 +37,10 @@ export class Plan {
   write(path, content, { update = false } = {}) {
     const after = Buffer.isBuffer(content) ? content : Buffer.from(typeof content === 'string' ? content : json(content))
     const before = readBytes(this.root, path)
-    if (before && before.equals(after)) return
+    if (before && before.equals(after)) {
+      this.changes.delete(path) // 同じ計画の中で変えたものを、元に戻した場合
+      return
+    }
     if (before && !update) throw Error(`既に別の内容がある: ${path}`)
     this.changes.set(path, { path, before, after })
   }
@@ -66,13 +70,6 @@ export function selectTargets({ target, host }, fallback) {
 }
 
 const nodeRuntime = purpose => ({ name: 'Node.js', command: 'node', minimumVersion: '24', purpose, check: 'node --version' })
-const hosts = {
-  portable: { name: 'Agent Plugins v1.0.0 に対応したクライアント', minimumVersion: null },
-  codex: { name: 'Codex', minimumVersion: '0.175.0', surfaces: ['CLI', 'desktop（手動導入）'] },
-  // 未実測であることは、ルートの README に台帳から書く。配布物に書くと、実測に合格しただけで配布物が変わる。
-  copilot: { name: 'GitHub Copilot CLI', minimumVersion: '1.0.129', surfaces: ['CLI'] },
-  'claude-code': { name: 'Claude Code', minimumVersion: '2.1.295', surfaces: ['端末', 'デスクトップアプリ'], requirements: ['Windows では Git Bash が要る。Git Bash の無い Windows は対象外'] }
-}
 const marketOf = (root, target, prefix) => {
   const text = catalogs[target] && exists(root, catalogs[target]) ? read(root, catalogs[target]) : null
   return text ? parse(text, catalogs[target]).name : `${prefix}-${target === 'claude-code' ? 'claude' : target}-plugins`
@@ -83,6 +80,12 @@ export function requireSource(root, name) {
   if (exists(root, `${sourceOf(name)}/targets.json`)) return
   if (isDirectory(root, `plugins/${name}`)) throw Error(`${name} は旧構成（plugins/${name}）。先に import で取り込む`)
   throw Error(`正本が無い: ${sourceOf(name)}`)
+}
+
+// 改行の設定が無いリポジトリでは、Windows の既定（core.autocrlf）で取り出すと全てのファイルが CRLF になり、検査に落ちる。
+export function newlineNote(root, path) {
+  const text = tryGit(root, 'check-attr', 'eol', '--', path)
+  return text === null || /: eol: lf$/.test(text) ? [] : ['.gitattributes に「* text=auto eol=lf」を書いてコミットする。無いと、Windows の Git の既定（core.autocrlf）で取り出したときに改行が変わり、検査が TEXT_NEWLINE で落ちる']
 }
 
 function writeSkill(plan, name, skill, description) {
@@ -103,6 +106,7 @@ export function create(root, args) {
   const category = line(args.category ?? 'Productivity', 'category', 60)
   const holder = line(args['copyright-holder'] ?? author, 'copyright-holder', 200)
   if (isDirectory(root, sourceOf(name)) || isDirectory(root, `plugins/${name}`)) throw Error(`既にあるプラグイン: ${name}`)
+  if (exists(root, ledgerOf(name))) throw Error(`前にあったプラグインの台帳が残っている名前は、使えない: ${ledgerOf(name)}`)
   // 既定は、既存の 2 ホストと標準版。Copilot CLI は明示したときだけ。標準版は、いつも併せて作る。
   const chosen = [...new Set(['portable', ...selectTargets(args, ['claude-code', 'codex'])])]
   if (args.year !== undefined && !/^[1-9]\d{3}$/.test(args.year)) throw Error('--year は 4 桁の年')
@@ -127,6 +131,7 @@ export function create(root, args) {
     plan.write(`${folder}/readme.md`, installGuide(target, name, market))
     plan.write(`${folder}/host.md`, genericNotes(target))
   }
+  plan.notes.push(...newlineNote(root, `${coreOf(name)}/plugin.json`))
   plan.notes.push('新しいプラグインの Skill は、全て公開範囲の拡大に当たる。公開する前に、台帳の承認待ち（record --type pending --from-validate）に書く')
   plan.notes.push(`次に build --name ${name} --apply で配布物を作る。カタログへの登録は register で別に行う`)
   return plan
@@ -161,7 +166,7 @@ export function addMcp(root, args) {
   const server = args.url ? { type: 'streamable-http', url: args.url } : { type: 'stdio', command: args.command ?? 'node', args: args.arg ?? [`\${PLUGIN_ROOT}/scripts/${args.server}/serve.mjs`] }
   const path = `${coreOf(name)}/mcp.json`
   const current = read(root, path)
-  const data = current ? parse(current, path) : { $schema: 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json', mcpServers: {} }
+  const data = current ? parse(current, path) : { $schema: mcpSchemaUri, mcpServers: {} }
   if (data.mcpServers[args.server]) throw Error(`既にある MCP サーバー: ${args.server}`)
   const next = { ...data, mcpServers: { ...data.mcpServers, [args.server]: server } }
   const problems = validateSchema(schemas.mcp, next)
@@ -247,7 +252,13 @@ export function addHook(root, args) {
     if (read(root, run) === null) {
       const root_ = target === 'claude-code' ? '..' : '../..'
       plan.write(run, template('run.mjs.tmpl', { host: hosts[target].name, root: root_, limit: String(Math.max(1000, timeout * 1000 - 3000)), modules: `  '${feature}': () => import('${root_}/${module}')` }))
-    } else plan.notes.push(`${run} に、${feature} の読み込みを足す`)
+    } else {
+      // 雛形から作った入口なら、処理の一覧に足す。書き方を変えてある入口は、人が足す。
+      const before = decode(plan.current(run))
+      const after = before.replace(/^const modules = \{\n((?: {2}'[a-z0-9-]+': \(\) => import\('[^'\n]+'\),?\n)+)\}$/m, (_, rows) => `const modules = {\n${rows.trimEnd().replace(/,?$/, ',')}\n  '${feature}': () => import('${target === 'claude-code' ? '..' : '../..'}/${module}')\n}`)
+      if (after !== before) plan.write(run, after, { update: true })
+      else plan.notes.push(`${run} に、${feature} の読み込みを足す`)
+    }
   }
   needNode(plan, name, args.kind === 'guard' ? 'フックに使う。無いと、守りの対象があるときの操作は止まる' : 'フックに使う。無いと、調べずに通す', chosen)
   plan.edit(`${sourceOf(name)}/targets.json`, value => ({
@@ -289,7 +300,7 @@ export function addCommand(root, args) {
   if (isDirectory(root, `${coreOf(name)}/skills/${command}`)) throw Error(`Skill と名前が重なる: ${command}`)
   if (!exists(root, `${adapterOf('claude-code', name)}/adapter.json`)) throw Error('コマンドは Claude Code だけの機能。Claude Code のアダプターが無い')
   const plan = new Plan(root)
-  plan.write(`${adapterOf('claude-code', name)}/commands/${command}.md`, template('command.md.tmpl', { plugin: name, skill, description: line(args.description, 'description', 60), hint: JSON.stringify(args.hint ?? '<対象>') }))
+  plan.write(`${adapterOf('claude-code', name)}/commands/${command}.md`, template('command.md.tmpl', { plugin: name, skill, summary: JSON.stringify(line(args.description, 'description', 60)), hint: JSON.stringify(args.hint ?? '<対象>') }))
   plan.notes.push('ほかのホストでは、同じ入口を Skill で用意する')
   return plan
 }
@@ -307,8 +318,6 @@ export function placeOutputs(root, name, built) {
     }
     if (output) for (const [path, data] of output.files) plan.write(`${directory}/${path}`, data, { update: true })
   }
-  plan.write(`docs/maps/${name}.json`, built.map, { update: true })
+  plan.write(mapOf(name), built.map, { update: true })
   return plan
 }
-
-export { parseVersion }

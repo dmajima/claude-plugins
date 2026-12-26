@@ -1,14 +1,19 @@
-// プラグインごとの設定と状態の保存。項目の意味は各プラグインが決め、ここは、書式版と、置き換えの安全だけを受け持つ。
-import { existsSync, realpathSync } from 'node:fs'
+// プラグインごとの設定と状態の保存。項目の意味は各プラグインが決め、書式の Schema で渡す。ここは、書式版・Schema・保存しては
+// いけない値の検査と、置き換えの安全を受け持つ。
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { userInfo } from 'node:os'
-import { dirname, isAbsolute } from 'node:path'
+import { dirname, isAbsolute, resolve } from 'node:path'
+import { conform, parse, refuseCarried, refuseSecrets } from './format.mjs'
 import { Refusal, check, toJson } from './report.mjs'
-import { area, openProject } from './repository.mjs'
+import { area, openProject, refuseNested } from './repository.mjs'
+import { readSchema } from './schema.mjs'
 import { digest, isDeviceName, openStore, sizeLimit } from './storage.mjs'
 
 // 名前は、標準の plugin.json の name の規則（1〜64 文字の英小文字・数字・ハイフン・ピリオド）に合うものだけ。
 const pluginName = /^(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$/
 const fileName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,94}\.json$/
+// 未除外の扱いの答えを、このスクリプトが残すファイル。プラグインの設定の名前には使わせない。
+const answerFile = 'workspace.json'
 
 // ホームは OS のアカウント情報から求める。HOME と USERPROFILE は、開いたリポジトリの設定で上書きできるので使わない
 // （os.homedir() は、それらに従う）。
@@ -22,34 +27,28 @@ function accountHome() {
 export function settingsPlace({ root, plugin, file, scope = 'project' }) {
   check(plugin !== undefined && pluginName.test(plugin) && !isDeviceName(plugin), 'USAGE',
     '--plugin は、plugin.json の name（1〜64 文字の英小文字・数字・ハイフン・ピリオド）')
-  check(file !== undefined && fileName.test(file) && !isDeviceName(file), 'USAGE',
-    '--file は、.json で終わる 100 文字までの単一の名前（英数字・_・-・.）')
-  const place = scope === 'user' ? { files: openStore(accountHome()) } : openProject(root, 'plugins')
+  check(file !== undefined && fileName.test(file) && !isDeviceName(file) && file.toLowerCase() !== answerFile, 'USAGE',
+    `--file は、.json で終わる 100 文字までの単一の名前（英数字・_・-・.）。${answerFile} は、このスクリプトが使う`)
   const folder = `${area}/plugins/${plugin}`
+  const place = scope === 'user' ? { files: openStore(accountHome()) } : openProject(root, 'plugins')
+  if (scope !== 'user') refuseNested(place.files, folder)
   return { ...place, scope, folder, path: `${folder}/${file}`, lock: `${folder}/${file}.lock` }
 }
 
-// 最上位がオブジェクトで、正の整数の formatVersion を持つこと。読み書きの往復で値が変わる数（2^53 を超える整数など）は、
-// 黙って丸めないよう、ここで拒む。
-function parse(data, reason) {
-  let value
-  try {
-    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data), (key, item, { source }) => {
-      const kept = typeof item !== 'number' || (Number.isFinite(item) && (Number.isSafeInteger(item) || !/^-?\d+$/.test(source)))
-      check(kept, reason, '正確に表せない数がある。文字列にする')
-      return item
-    })
-  } catch (error) {
-    throw error instanceof Refusal ? error : new Refusal(reason, 'JSON として読めない')
-  }
-  // 配列や文字列は formatVersion を持てないので、最上位がオブジェクトであることも、これで決まる。
-  check(Number.isSafeInteger(value?.formatVersion) && value.formatVersion > 0, reason,
-    '最上位をオブジェクトにし、formatVersion に正の整数の書式版を付ける')
-  return value
+// --- 渡されたファイル ---------------------------------------------------------------------------------------
+
+function readGiven(given, name, reason) {
+  const path = resolve(given)
+  const info = statSync(path, { throwIfNoEntry: false })
+  check(info?.isFile(), reason, `${name} のファイルが無い: ${path}`)
+  check(info.size <= sizeLimit, 'FILE_TOO_LARGE', `${name}（上限は ${sizeLimit} バイト）`)
+  return readFileSync(path)
 }
 
-async function readInput() {
-  check(!process.stdin.isTTY, 'USAGE', '保存する JSON を、標準入力から渡す')
+// 標準入力は、シェルによって文字コードが変わる（Windows PowerShell 5.1 では、日本語が ? に化ける）。--input を先に使う。
+async function readInput(given) {
+  if (given !== undefined) return readGiven(given, '--input', 'INPUT_INVALID')
+  check(!process.stdin.isTTY, 'USAGE', '保存する JSON を、--input か標準入力で渡す')
   const parts = []
   let size = 0
   for await (const part of process.stdin) {
@@ -60,30 +59,77 @@ async function readInput() {
   return Buffer.concat(parts)
 }
 
-// 除外の状態は、案件の側に置くときだけの項目。
-const exclusion = place => (place.ignored ? { ignored: place.ignored() } : {})
+function schemaFrom(given) {
+  if (given === undefined) return undefined
+  const data = readGiven(given, '--schema', 'SCHEMA_INVALID')
+  return readSchema(data)
+}
+
+// --- 未除外の扱いの答え -------------------------------------------------------------------------------------
+
+// 記録が無いか、読めなければ null。読めない記録は、答えとして扱わない。
+function answerFrom(data) {
+  let answer = null
+  try { answer = data && parse(data, 'SETTINGS_INVALID') } catch (error) { if (!(error instanceof Refusal)) throw error }
+  return answer?.formatVersion === 1 && ['add', 'skip'].includes(answer.gitignore) ? answer.gitignore : null
+}
+
+const answerOf = ({ files, folder }) => answerFrom(files.read(`${folder}/${answerFile}`))
+
+// 同じ答えの記録があれば、そのまま残す。中身は誰が書いても同じ意味なので、ロックは取らず、変わっていたら読み直す。
+function recordAnswer({ files, folder }, gitignore, now) {
+  const path = `${folder}/${answerFile}`
+  const data = toJson({ formatVersion: 1, gitignore, answeredAt: now.toISOString() }, 2) + '\n'
+  for (let tries = 1; tries <= 5; tries++) {
+    const old = files.read(path)
+    if (answerFrom(old) === gitignore) return
+    check(!old || answerFrom(old), 'SETTINGS_INVALID', `${path} を上書きしない。中身を確かめて、直すか消す`)
+    if (files.replace(path, digest(old), data)) return
+  }
+  throw new Refusal('SETTINGS_CONFLICT', path)
+}
+
+// --- 読み書き -----------------------------------------------------------------------------------------------
+
+// 未除外についての項目は、案件の側に置くときだけ返す。
+const exclusion = (place, answer) => (place.ignored ? { ignored: place.ignored(), gitignoreAnswer: answer ?? answerOf(place) } : {})
 
 export function getSettings(options) {
+  const schema = schemaFrom(options.schema)
   const place = settingsPlace(options)
   const data = place.files.read(place.path)
-  return { scope: place.scope, path: place.path, sha: digest(data), value: data && parse(data, 'SETTINGS_INVALID'), ...exclusion(place) }
+  const value = data && parse(data, 'SETTINGS_INVALID')
+  if (value) {
+    refuseSecrets(value)
+    conform(schema, value, '既にある設定ファイル')
+  }
+  return { scope: place.scope, path: place.path, sha: digest(data), value, schemaChecked: Boolean(schema), ...exclusion(place) }
 }
 
 export async function putSettings(options, clock) {
   const { sha: expected = 'none', owner, gitignore, apply } = options
   check(gitignore === undefined || options.scope !== 'user', 'USAGE', '--gitignore は、--scope user では使えない')
-  const value = parse(await readInput(), 'INPUT_INVALID')
+  const schema = schemaFrom(options.schema)
+  const value = parse(await readInput(options.input), 'INPUT_INVALID')
+  refuseSecrets(value)
+  refuseCarried(value, schema)
+  conform(schema, value, '保存する内容')
   const data = toJson(value, 2) + '\n'
-  const { files, scope, folder, path, lock, ...project } = settingsPlace(options)
+
+  const place = settingsPlace(options)
+  const { files, scope, folder, path, lock } = place
   const current = files.read(path)
   if (current) {
     const { formatVersion } = parse(current, 'SETTINGS_INVALID')
-    check(formatVersion <= value.formatVersion, 'SETTINGS_NEWER', `今は ${formatVersion}、保存しようとしたのは ${value.formatVersion}`)
+    const versions = `今は ${formatVersion}、保存しようとしたのは ${value.formatVersion}`
+    check(formatVersion <= value.formatVersion, 'SETTINGS_NEWER', versions)
+    // 書式を変えて同じファイルに書くと、更新の遅いホストにある前の版が、読むことも書くこともできなくなる。
+    check(formatVersion === value.formatVersion, 'SETTINGS_FORMAT_CHANGED', `${versions}。新しい書式は、新しい名前のファイルに書く`)
   }
-  const report = () => ({ ...exclusion(project), ...(project.ignored && { gitignoreAnswer: gitignore ?? null }) })
+  const report = () => ({ schemaChecked: Boolean(schema), ...exclusion(place, gitignore) })
   if (!apply) {
     return { preview: true, scope, path, sha: digest(current), conflict: digest(current) !== expected, ...report(),
-      ...(project.ignored && { gitignoreAppend: gitignore === 'add' ? project.addIgnoreLine(false) : null }) }
+      ...(place.ignored && { gitignoreAppend: gitignore === 'add' ? place.addIgnoreLine(false) : null }) }
   }
 
   const conflict = () => {
@@ -94,7 +140,8 @@ export async function putSettings(options, clock) {
   files.folder(folder)
   return files.exclusive(lock, { owner, target: `${options.plugin}/${options.file}`, clock }, () => {
     if (digest(files.read(path)) !== expected) conflict()
-    const added = project.ignored && { gitignoreAppend: gitignore === 'add' ? project.addIgnoreLine(true) : null }
+    const added = place.ignored && { gitignoreAppend: gitignore === 'add' ? place.addIgnoreLine(true) : null }
+    if (gitignore) recordAnswer(place, gitignore, clock())
     if (!files.replace(path, expected, data)) conflict()
     return { scope, path, sha: digest(data), ...report(), ...added }
   }, () => {

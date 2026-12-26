@@ -30,18 +30,21 @@ flowchart LR
 `TOOL` と `ROOT` の決め方は [生成の手順](../../../references/native.md) にある。
 
 ```sh
-node "$TOOL" add-hook --root "$ROOT" --name example --feature edit-advice --kind advice --target claude-code,codex --event "PreToolUse:Edit|Write" --description "編集の対象を知らせる"
+node "$TOOL" add-hook --root "$ROOT" --name example --feature edit-advice --kind advice --target claude-code,codex --event "claude-code/PreToolUse:Edit|Write|NotebookEdit" --event "codex/PreToolUse:apply_patch" --description "編集の対象を知らせる"
 ```
 
-プレビューを確かめて `--apply` を足すと、機能の定義、共通処理と入口の雛形、登録、分類ができる。このままでは何も知らせないので、続けて次を直す。
+`--event` は `[配布先/]イベント[:matcher]` の形で、いくつでも書ける。道具の名前はホストで違うので、matcher を書くときは配布先を付けて分ける。配布先を付けないものは、`--target` に書いた全ての配布先に同じ値で入る。
 
-| 直すもの | 理由 |
+プレビューを確かめて `--apply` を足すと、機能の定義、共通処理と入口の雛形、登録、分類ができる。判定はまだ無く、雛形は `error`（`NOT_IMPLEMENTED`）を返す。助言は未検査と知らせ、守りは対象を全て止めるので、続けて次を直す。
+
+| 直すもの | 内容 |
 |---|---|
-| `hooks.json` の matcher | `--event` は、`--target` に書いた全ての配布先へ同じ値で入る。道具の名前はホストで違う |
-| 共通処理 | 雛形は `skipped` を返すだけ |
-| `run.mjs` の入力の変換 | 同じ操作でも、ホストで入力の形が違う（例: 編集の対象を、Claude Code はパスで、Codex はパッチの本文で渡す） |
-| `run.mjs` の読み込み | 入口は配布先に 1 つ。2 つ目からの機能は、読み込む表に自分で足す |
+| 共通処理 | 判定と、知らせる固定文を書く |
+| `run.mjs` の `edited` | 雛形は、編集の道具（Claude Code の `Edit`・`Write`・`NotebookEdit`、Codex の `apply_patch`）から対象のパスを取り出す。ほかの道具から対象を決める助言では、取り出し方を足す |
+| `run.mjs` の読み込み | 入口は配布先に 1 つ。雛形のままなら、2 つ目からの機能の読み込みも `add-hook` が足す。書き方を変えてあれば知らせが出るので、`modules` の表に自分で足す |
 | `targets.json` の理由 | `--target` に書かなかった配布先は未対応になる。入った理由を、実際の理由に直す |
+
+雛形の入口は、Claude Code と Codex の入力を読む。Copilot CLI は項目の綴りと返し方が違うので、実測した形に合わせて書き直す。直すまでは、調べずに通す。
 
 共有スクリプトのランチャー（`sources/_shared/launch/`）は、リポジトリに無ければ一緒に置かれる。中身が違うと知らせが出たら、上書きせずに見比べる。
 
@@ -70,29 +73,48 @@ node "$TOOL" add-hook --root "$ROOT" --name example --feature edit-advice --kind
 
 ## 4. 共通処理
 
-入力は、書式の版、機能 ID、イベント、作業ディレクトリ、道具の名前、変換した入力、締め切りの時刻。ホストに固有の項目は渡さず、判定に使うものだけを種類に合わせて入れる。
+モジュールは、判定をする `run(入力)` と、結果から知らせる文を作る `message(結果)` を公開する。`message` が使われるのは、助言の `finding`・`error` と、守りが止めるとき。
 
-| 種類 | 変換した入力に入れるもの |
+入力と結果の形は、種類ごとに決まっている。正は [hook-input.schema.json](../../../scripts/native/schemas/toolkit/hook-input.schema.json) と [hook-result.schema.json](../../../scripts/native/schemas/toolkit/hook-result.schema.json) で、種類と同じ名前の定義に従う。Schema に無い項目は足さない。
+
+### 4.1 入力
+
+どの種類にも、書式の版 `formatVersion`、機能 ID `feature`、締め切りの時刻 `until`（1970 年からのミリ秒）が入る。残りは、種類ごとに判定に使う項目だけにする。
+
+| 種類 | 項目 |
 |---|---|
-| 助言 | 調べるパス、比べ方、要るときの基準のコミット |
-| 文脈の追加 | 開始・再開などの別。入力に応じるなら、利用者の文のうち判定に使う部分 |
-| 守り | 道具の入力のうち、許すかどうかの判定に使う項目 |
-| 開始と終了 | 開始・再開・終了の別と、セッションを見分ける値 |
+| 助言 | `worktree`（対象の作業ツリーのルート）と `paths`（ルートからの相対。空なら絞らない）。変更を比べるなら `compare` と、任意で基準のコミット `base` |
+| 文脈の追加 | `event`・`cwd` と、`prompt`（利用者の入力）か `source`（セッションの始まり方） |
+| 守り | `event`・`cwd` と、`tool`・`input`（道具の名前と入力）。利用者の入力を調べるイベントでは、代わりに `prompt` |
+| 開始と終了 | `event`・`cwd` と、`source` か `reason`（終わる理由か、会話を圧縮するきっかけ） |
 
-結果は、どの種類でも次の形で返す。
+```json
+{ "formatVersion": 1, "feature": "edit-advice", "worktree": "C:/work/repo", "paths": ["sources/example/core/plugin.json"], "until": 1798251600000 }
+{ "formatVersion": 1, "feature": "start-context", "event": "SessionStart", "cwd": "C:/work/repo", "source": "startup", "until": 1798251600000 }
+{ "formatVersion": 1, "feature": "write-guard", "event": "PreToolUse", "cwd": "C:/work/repo", "tool": "Bash", "input": { "command": "git push" }, "until": 1798251600000 }
+{ "formatVersion": 1, "feature": "session-cleanup", "event": "SessionEnd", "cwd": "C:/work/repo", "reason": "other", "until": 1798251600000 }
+```
+
+### 4.2 結果
 
 ```json
 { "formatVersion": 1, "feature": "edit-advice", "status": "finding", "reasons": [{ "code": "WATCHED_FILE", "count": 2 }], "count": 2, "skills": ["inspect"], "detail": ["利用者にだけ見せる詳細"] }
+{ "formatVersion": 1, "feature": "start-context", "status": "context", "reasons": [], "count": 1, "skills": [], "detail": [], "context": "[example:start-context] モデルに渡す文" }
+{ "formatVersion": 1, "feature": "write-guard", "status": "deny", "reasons": [{ "code": "OUT_OF_SCOPE", "count": 1 }], "count": 1, "skills": [], "detail": [] }
 ```
 
 | 項目 | 決まり |
 |---|---|
 | `status` | 種類ごとの値（SKILL.md の手順 2）。対象外・依存の不足・情報の不足は `skipped`、途中の失敗は `error` に分ける |
-| `reasons` | 理由コードと件数。コードの一覧は 1 つのファイルに固定する |
+| `reasons` | 理由コードと件数。`finding`・`skipped`・`deny`・`error` では必ず書く。コードの一覧は 1 つのファイルに固定する |
+| `count` | 件数の合計 |
 | `skills` | 勧めるスキルの名前 |
-| `detail` | パスや版などの詳細。利用者にだけ見せ、モデルへ渡さない。秘密らしい名前は伏せ、件数と長さに上限を置く |
+| `detail` | パスや版などの詳細。利用者にだけ見せ、モデルへ渡さない。秘密らしい名前は伏せ、10 件まで、1 件 200 文字までにする |
+| `context` | 文脈の追加で、`status` が `context` のときだけ書く。モデルに渡す文 |
 
-- **対象の作業ツリー**　入力の `cwd` と、道具の入力にあるパスから Git のルートを求める。相対パスは `cwd` を基準に解決する。ルートの外、Git の外、1 つに決められないときは `skipped` とし、守りだけは `error` として拒否する。
+### 4.3 守ること
+
+- **対象の作業ツリー**　入口が、入力の `cwd` と、道具の入力にあるパスから Git のルートを求めて渡す。相対パスは `cwd` を基準に解決する。ルートの外、Git の外、1 つに決められないときは、共通処理を呼ばずに未検査とする。守りで対象の確定が要るのに決められなければ、`error` を返して止める。
 - **Git を呼ぶとき**　呼び出しを 1 つのモジュールに集める。`GIT_` で始まる環境変数を外し、対象は `-C` で渡す。先に、対象の作業ツリーに合わせて PATH を絞り直す（`entry.mjs` の `narrowPath`）。
 - **道具の入力**　字句として読むだけにする。命令を、解釈するために実行しない。
 - **手動の検査と CI**　同じ共通処理を、フックを通さずにも呼べるようにする。フックが動かない環境でも、同じ判定ができる。
@@ -101,6 +123,7 @@ node "$TOOL" add-hook --root "$ROOT" --name example --feature edit-advice --kind
 
 入口は、共有スクリプトの `entry.mjs` にある `serve` を呼ぶ。入力の読み取り、時間切れ、例外、終了コードは `serve` が受け持つので、入口には変換と返し方だけを書く。
 
+- 項目が足りない入力は、`HookFailure('INPUT_INVALID')` を投げて共通処理に渡さない。守りは止まり、ほかは通る。
 - 共通処理は、try の中で動的に読み込む。読み込みに失敗したら、守りは 2、ほかの種類は 0 で終える。
 - 読み込むパスは、配布物の中での相対にする。Claude Code は `../scripts/…`、Codex と Copilot CLI は `../../scripts/…`。
 - 自分で終える上限（`limitMs`）は、登録した秒数より短くする。雛形は 3 秒短い。
@@ -113,6 +136,10 @@ node "$TOOL" add-hook --root "$ROOT" --name example --feature edit-advice --kind
 | 利用者に知らせる | `systemMessage` を入れた JSON |
 | 守りが止める | `serve` に `{ block: 理由 }` を返す。理由は標準エラー出力に出て、終了コードは 2 になる |
 | 知らせることが無い | 何も出さずに 0 で終える |
+| 調べていない、または失敗した（守りのほか） | `serve` に `{ skip: 理由コード }` を返す。理由は標準エラー出力に残り、終了コードは 0 になる |
+
+助言の失敗は、届く経路でも `[<プラグイン>:<機能>] 未検査（<理由コード>）` の形で知らせる。文脈の追加では、失敗したら何も足さない。
+`additionalContext` は、応答の終わり（`Stop`・`SubagentStop`）では続きを求めたことになる。雛形は、モデルに渡せるイベントのほかでは利用者に知らせる。
 
 ## 6. 宛先と文面
 

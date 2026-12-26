@@ -40,27 +40,27 @@ ADR-001〜010 は `decisions-001-010.md`、ADR-011〜020 は `decisions-011-020.
 | 表記規則 | (i) 必須引数は `<...>`、省略可は `[...]`、フラグは `[--flag 値]` または `[--flag]`、(ii) 60 文字以内を目安、(iii) 改行禁止、(iv) `description` の文末で重複しない（引数仕様は `argument-hint` 側に集約） |
 | 代替案 | (1) 引数仕様を `description` 内に含める → `description` 60 文字制約で詰まる・SSOT 違反、却下。(2) 本文の `## 引数` セクションに任せる → `/` 補完 UI に表示されないため利用時に見えない、却下。(3) 任意項目に留める → 既存 `convert-doc` との整合が崩れ、利用者ごとの体験差異が発生、却下 |
 
-## ADR-024: プラグイン単位 venv 採用と `scripts/` 配置（ADR-010 の更新）
+## ADR-024: プラグイン単位 venv 採用と `references/scripts/` 配置（ADR-010 の更新）
 
 | 項目 | 内容 |
 |------|------|
-| 決定 | Python venv は **プラグイン単位で 1 つ** とし、関連スクリプト（`setup_venv.sh` / `teardown_venv.sh` / `requirements.txt`、shell-preference.md と整合して PowerShell 実装）を **プラグイン直下** の `scripts/setup/` に配置する。複数スキルが Python を利用する場合も同一 venv を共有する。スキル固有のスクリプトはスキル直下 `scripts/{業務単位}/` に配置するが、依存パッケージ（`requirements.txt`）はプラグイン直下に統合する。`environment-setup-toolkit` はプラグイン直下スクリプトの **オーケストレータ** に役割変更する（自前の setup 実装を持たず、プラグイン直下スクリプトの起動を案内する）。Python を一切使用しないプラグインでは venv 関連スクリプトの設置は不要 |
+| 決定 | Python venv は **プラグイン単位で 1 つ** とし、関連スクリプト（`setup_venv.sh` / `teardown_venv.sh` / `requirements.txt`、shell-preference.md と整合して PowerShell 実装）を **プラグイン直下** の `references/scripts/setup/` に配置する。複数スキルが Python を利用する場合も同一 venv を共有する。スキル固有のスクリプトはスキル直下 `references/scripts/{業務単位}/` に配置するが、依存パッケージ（`requirements.txt`）はプラグイン直下に統合する。`environment-setup-toolkit` はプラグイン直下スクリプトの **オーケストレータ** に役割変更する（自前の setup 実装を持たず、プラグイン直下スクリプトの起動を案内する）。Python を一切使用しないプラグインでは venv 関連スクリプトの設置は不要 |
 | 理由 | (1) スキル単位 venv は同じプラグイン内で重複構築を引き起こし、複数スキル協業時にどの venv を使うか判断ロジックが必要になる。(2) `requirements.txt` がスキルごとに分散すると依存解決の競合・重複が発生する。(3) プラグインは「インストール単位 = 配布単位 = 環境単位」とすべき設計原則と整合する。(4) `environment-setup-toolkit` がスキル配下に setup スクリプトを保有していると、利用側スキルから「どの setup を呼ぶか」が曖昧になる。プラグイン直下を SSOT にすることで参照経路を一意にできる |
 | トレードオフ | (1) `requirements.txt` を全スキル分マージするため、特定スキルしか使わない依存も常にインストールされる。これは venv 共有の代償として許容する（不要時はプラグインを分割する）。(2) スキル固有のスクリプトと依存リストが別階層に分かれるため、新規スキル作成時に「依存はプラグイン直下、スクリプトはスキル直下」という配置を周知する必要がある |
 | 適用範囲 | 本プラグインおよび本プラグインが生成・レビューするすべてのプラグイン |
-| 必須項目 | (a) プラグインに `.py` ファイルが 1 つでもあり、かつ標準ライブラリ以外の `import` を含む場合、`scripts/setup/setup_venv.sh` `teardown_venv.sh` `requirements.txt` をプラグイン直下に置く、(b) スキル直下に `scripts/setup/setup_venv.sh` 等を置かない、(c) スキルごとの個別 `requirements.txt` を作らない（全依存をプラグイン直下にマージ）、(d) `environment-setup-toolkit` はプラグイン直下スクリプトの呼び出し方を案内する役割に限定する |
+| 必須項目 | (a) プラグインに `.py` ファイルが 1 つでもあり、かつ標準ライブラリ以外の `import` を含む場合、`references/scripts/setup/setup_venv.sh` `teardown_venv.sh` `requirements.txt` をプラグイン直下に置く、(b) スキル直下に `references/scripts/setup/setup_venv.sh` 等を置かない、(c) スキルごとの個別 `requirements.txt` を作らない（全依存をプラグイン直下にマージ）、(d) `environment-setup-toolkit` はプラグイン直下スクリプトの呼び出し方を案内する役割に限定する |
 | 詳細実装 | [`scripts-policy.md`](../policies/scripts-policy.md) 節 5 を参照 |
 | 代替案 | (1) スキル単位 venv 維持（ADR-010） → 重複構築・依存競合、却下。(2) `environment-setup-toolkit` のスキル配下スクリプトを SSOT として維持 → 「どこを呼ぶか」が曖昧になり、ADR-022 の自己完結性原則と整合しない、却下。(3) ホーム配下に共有 venv → セッション独立性破壊、却下 |
 
-## ADR-025: 実行スクリプトのインライン記載禁止と `scripts/` 配置義務化
+## ADR-025: 実行スクリプトのインライン記載禁止と `references/scripts/` 配置義務化
 
 | 項目 | 内容 |
 |------|------|
-| 決定 | `references/`・`SKILL.md`・`README.md` 等の Markdown ファイルに、**実行を意図したスクリプト**（Python・Bash・PowerShell・Node 等）をコードブロックで直接記載することを禁止する。実行可能スクリプトは必ず `scripts/{業務単位}/{name}.{py,sh,ps1,js}` に切り出してファイル化し、md からはパス参照と呼び出し例（5 行以下）のみを記載する。単発のシェルコマンド（`mkdir` `git status` 等、5 行以下・1 責務・制御構造なし）は例外として md 直接記載を許可する。スクリプトの配置はプラグイン直下（`plugins/{name}/scripts/`）が共通リソース、スキル直下（`plugins/{name}/skills/{skill}/scripts/`）がスキル固有 |
-| 理由 | (1) インラインスクリプトは「Claude が毎回 workspace に書き出して実行」する運用になり、トークン消費・実行時間・再現性すべてに悪影響。(2) インラインだとレビュー対象（テスト・lint・型チェック）から外れ、品質保証ができない。(3) PowerShell のコードページだけでは Python の入出力が UTF-8 であることを保証できない。スクリプトで明示する。(4) スクリプトを `scripts/` 配下に集約することで「ナレッジとスクリプトを同階層で管理」「許可リストの簡素化（プラグイン/スキル直下のトップレベルディレクトリ最小化）」が実現できる。(5) 設定ファイル例・出力例・ディレクトリ構造図は表示専用で本ルールの対象外（誤解を防ぐため [`scripts-policy.md`](../policies/scripts-policy.md) に明記）|
-| トレードオフ | (1) スクリプトファイル数が増え、ディレクトリ構造が複雑化する。これは業務単位サブフォルダ化（`scripts/setup/`・`scripts/checks/` 等）で吸収する。(2) インライン記載の方が「ドキュメントを読むだけで実装が分かる」という利点を失う。これは `scripts/` への明示的なリンク・呼び出し例で補う。(3) [`conventions-structure.md`](../policies/conventions-structure.md) 節 2.1 / 3.1 のプラグイン直下・スキル直下の許可リストから `scripts/` を削除する必要がある（互換性破壊）|
+| 決定 | `references/`・`SKILL.md`・`README.md` 等の Markdown ファイルに、**実行を意図したスクリプト**（Python・Bash・PowerShell・Node 等）をコードブロックで直接記載することを禁止する。実行可能スクリプトは必ず `references/scripts/{業務単位}/{name}.{py,sh,ps1,js}` に切り出してファイル化し、md からはパス参照と呼び出し例（5 行以下）のみを記載する。単発のシェルコマンド（`mkdir` `git status` 等、5 行以下・1 責務・制御構造なし）は例外として md 直接記載を許可する。スクリプトの配置はプラグイン直下（`plugins/{name}/references/scripts/`）が共通リソース、スキル直下（`plugins/{name}/skills/{skill}/references/scripts/`）がスキル固有 |
+| 理由 | (1) インラインスクリプトは「Claude が毎回 workspace に書き出して実行」する運用になり、トークン消費・実行時間・再現性すべてに悪影響。(2) インラインだとレビュー対象（テスト・lint・型チェック）から外れ、品質保証ができない。(3) PowerShell のコードページだけでは Python の入出力が UTF-8 であることを保証できない。スクリプトで明示する。(4) スクリプトを `references/scripts/` 配下に集約することで「ナレッジとスクリプトを同階層で管理」「許可リストの簡素化（プラグイン/スキル直下のトップレベルディレクトリ最小化）」が実現できる。(5) 設定ファイル例・出力例・ディレクトリ構造図は表示専用で本ルールの対象外（誤解を防ぐため [`scripts-policy.md`](../policies/scripts-policy.md) に明記）|
+| トレードオフ | (1) スクリプトファイル数が増え、ディレクトリ構造が複雑化する。これは業務単位サブフォルダ化（`references/scripts/setup/`・`references/scripts/checks/` 等）で吸収する。(2) インライン記載の方が「ドキュメントを読むだけで実装が分かる」という利点を失う。これは `references/scripts/` への明示的なリンク・呼び出し例で補う。(3) [`conventions-structure.md`](../policies/conventions-structure.md) 節 2.1 / 3.1 のプラグイン直下・スキル直下の許可リストから `scripts/` を削除する必要がある（互換性破壊）|
 | 適用範囲 | 本プラグインおよび本プラグインが生成・レビューするすべての拡張要素（スキル・コマンド・エージェント・フック）|
-| 必須項目 | (a) `references/` 配下の md は実行ロジックを直接持たない、(b) 実行スクリプトは `scripts/{業務単位}/` 配下にファイル化、(c) md には `scripts/` 内ファイルの呼び出し例（最大 5 行）のみ記載、(d) [`scripts-policy.md`](../policies/scripts-policy.md) の OK/NG 例に従う、(e) `extension-review` の `run_checks.py` で違反を機械検出する、(f) トップレベル `scripts/`（プラグイン直下・スキル直下とも）に実スクリプトを置かない |
+| 必須項目 | (a) `references/` 配下の md は実行ロジックを直接持たない、(b) 実行スクリプトは `references/scripts/{業務単位}/` 配下にファイル化、(c) md には `references/scripts/` 内ファイルの呼び出し例（最大 5 行）のみ記載、(d) [`scripts-policy.md`](../policies/scripts-policy.md) の OK/NG 例に従う、(e) `extension-review` の `run_checks.py` で違反を機械検出する、(f) トップレベル `scripts/`（プラグイン直下・スキル直下とも）に実スクリプトを置かない |
 | 判定基準 | 行数 6 行以上 / 制御構造（if/for/while/function） / 引数を取る / 複数責務 / 例外処理を含む — のいずれかで NG。詳細は [`scripts-policy.md`](../policies/scripts-policy.md) 節 3 を参照 |
 | 例外 | (a) YAML / JSON 設定ファイルのサンプル（`description:` `name:` 等）、(b) エラーメッセージ・出力フォーマットの例、(c) 構造ツリー（ディレクトリ図）、(d) 動作の解説に必要な短い疑似コード（`# pseudocode:` 等の明示要） |
 | 既存プラグインの移行猶予 | 本 ADR 制定前から存在する既存プラグイン（`convert-doc` 等）に対しては、`extension-review` の機械チェックは **検出のみ** を実施し（重大度 High で報告）、移行は別 PR として段階的に行う。本プラグイン（`extension-toolkit`）自身は本 ADR 制定と同時に完全準拠する。移行未完了プラグインの公開（マーケットプレイス更新）は、scripts-policy.md の指摘を解消した上で実施する |
@@ -70,23 +70,23 @@ ADR-001〜010 は `decisions-001-010.md`、ADR-011〜020 は `decisions-011-020.
 
 | 項目 | 内容 |
 |------|------|
-| 決定 | `extension-toolkit` プラグイン同梱の `hooks/hooks.json` で 2 種類のフックを登録する。**(1) PreToolUse Edit/Write/MultiEdit フック（警告型）**: `plugins/{name}/` 配下への直接編集を検知して、対応する `*-toolkit` スキル名を stderr に提示する。**ブロックはせず exit 0 で通過** させ、Claude の自律判断に委ねる。**(2) Stop フック（バージョン更新検証）**: Claude のターン終了時に `plugins/{name}/` の未コミット変更を検知し、対応する `plugin.json` の `version` が main から更新されていない場合に stderr で警告する（fail-open、exit 0）。実スクリプトはいずれも ADR-025 に従い `scripts/hooks/` 配下に配置する |
+| 決定 | `extension-toolkit` プラグイン同梱の `hooks/hooks.json` で 2 種類のフックを登録する。**(1) PreToolUse Edit/Write/MultiEdit フック（警告型）**: `plugins/{name}/` 配下への直接編集を検知して、対応する `*-toolkit` スキル名を stderr に提示する。**ブロックはせず exit 0 で通過** させ、Claude の自律判断に委ねる。**(2) Stop フック（バージョン更新検証）**: Claude のターン終了時に `plugins/{name}/` の未コミット変更を検知し、対応する `plugin.json` の `version` が main から更新されていない場合に stderr で警告する（fail-open、exit 0）。実スクリプトはいずれも ADR-025 に従い `references/scripts/hooks/` 配下に配置する |
 | 理由 | (1) ハードブロック型は **過剰制約** であり、(a) extension-toolkit 自身のセルフレビュー反復を阻害、(b) 軽微な編集（typo・1 行修正等）にも重い toolkit 起動を強制、(c) bypass フラグ運用が常態化して形骸化、というデメリットがある。(2) ハードブロックの本来の目的だった「バージョン更新漏れ防止」は **編集時ではなくコミット時の問題** であり、Stop フック / git pre-commit による事後検証の方が直接的に効く。(3) PreToolUse 警告でスキル候補を提示することで、Claude は編集規模に応じて自律的に toolkit 起動の要否を判断できる。(4) 軽微な編集を阻害しないことで、開発体験と AI 自動レビューサイクルの両立が可能 |
 | トレードオフ | (1) PreToolUse 警告型は「必ず toolkit を通す」という強制力を持たない。Claude が警告を無視して直接編集することがあり得る。これは (a) スキル description / 規約教育、(b) 開発者向けドキュメントでの周知、(c) extension-review の事後レビュー、で補完する。(2) Stop フックは「すでに変更したあと」の検出のため、変更直後に修正が必要になる。これは「コミット直前」のタイミングで動くため、コミット作業の手戻りは最小限 |
 | 適用範囲 | 本プラグインがインストールされた環境全体。本プラグイン自体および本プラグインがレビュー対象とするすべてのプラグイン |
-| 必須項目 | (a) `hooks/hooks.json` で `PreToolUse Edit/Write/MultiEdit` と `Stop` をそれぞれルーティング、(b) 実スクリプトは `scripts/hooks/` 配下（ADR-025 配置義務）、(c) PreToolUse は **常に exit 0**（fail-open）、(d) Stop は git 利用不可・リポジトリ外で **無音 exit 0**、(e) `.claude/.local/` / `.git/` / `/tmp/` 配下は無条件に通過、(f) Stop フック検出ロジックは `plugin.json` の `version` フィールドを sed で抽出し main ブランチと比較 |
-| 推奨ルーティング | SKILL.md → `skill-toolkit` / commands/*.md → `command-toolkit` / agents/*.md → `agent-toolkit` / hooks/* → `hook-toolkit` / README.md → `readme-toolkit` / plugin.json → `plugin-toolkit` / scripts/setup/ → `environment-setup-toolkit` / 公開 → `marketplace-publish` / レビュー → `extension-review` |
+| 必須項目 | (a) `hooks/hooks.json` で `PreToolUse Edit/Write/MultiEdit` と `Stop` をそれぞれルーティング、(b) 実スクリプトは `references/scripts/hooks/` 配下（ADR-025 配置義務）、(c) PreToolUse は **常に exit 0**（fail-open）、(d) Stop は git 利用不可・リポジトリ外で **無音 exit 0**、(e) `.claude/.local/` / `.git/` / `/tmp/` 配下は無条件に通過、(f) Stop フック検出ロジックは `plugin.json` の `version` フィールドを sed で抽出し main ブランチと比較 |
+| 推奨ルーティング | SKILL.md → `skill-toolkit` / commands/*.md → `command-toolkit` / agents/*.md → `agent-toolkit` / hooks/* → `hook-toolkit` / README.md → `readme-toolkit` / plugin.json → `plugin-toolkit` / references/scripts/setup/ → `environment-setup-toolkit` / 公開 → `marketplace-publish` / レビュー → `extension-review` |
 | 代替案 | (1) PreToolUse ハードブロック型 → 過剰制約・bypass 常態化、却下（旧設計）。(2) PreToolUse フック完全廃止 + Stop のみ → 軽微編集には適合するが、新規大規模変更時のスキル誘導も失う、却下。(3) git pre-commit のみで検証 → Claude のターン中に気付けず、コミット時点で大きな手戻りになる、却下。(4) settings.json でユーザ環境ごとに登録 → プラグイン同梱の自己完結性（ADR-022）に反する、却下 |
 
 ## ADR-027: バージョン更新検証を Stop に加え PreToolUse Bash でも実施（ADR-026 の補強）
 
 | 項目 | 内容 |
 |------|------|
-| 決定 | ADR-026 の Stop フック単独構成を **PreToolUse Bash + Stop の二重実行** に変更する。`hooks/hooks.json` の `PreToolUse` に `matcher: "Bash"` を追加し、`scripts/hooks/check_version_bump_on_commit.sh` を呼ぶ。スクリプトは tool_input.command を sed で抽出し `git commit` を含む場合のみ既存 `check_version_bump.sh` に委譲して同一検査を実施する。Stop フックは保持する（後方互換 + 委譲先の信頼性確保） |
+| 決定 | ADR-026 の Stop フック単独構成を **PreToolUse Bash + Stop の二重実行** に変更する。`hooks/hooks.json` の `PreToolUse` に `matcher: "Bash"` を追加し、`references/scripts/hooks/check_version_bump_on_commit.sh` を呼ぶ。スクリプトは tool_input.command を sed で抽出し `git commit` を含む場合のみ既存 `check_version_bump.sh` に委譲して同一検査を実施する。Stop フックは保持する（後方互換 + 委譲先の信頼性確保） |
 | 理由 | (1) Stop フックの stderr が **環境/タイミングによっては Claude の会話 context に届かない事例が確認された**（編集を 30 回以上行ったセッションで PreToolUse Edit / Stop どちらの警告も到達しなかった）。(2) PreToolUse の `additionalContext` 経路は仕様上確実に Claude へ届くため、コミット直前の最後の防衛線として有効。(3) Stop と PreToolUse Bash の両方で同じ検査スクリプトを呼ぶことで、片方の経路が機能しない環境でも警告が漏れない。(4) スクリプトロジック自体の重複は避け、PreToolUse 用ラッパーは git commit 検知後に既存 check_version_bump.sh を呼ぶだけの薄い委譲層とする |
 | トレードオフ | (1) 同じ警告が Stop と PreToolUse Bash の両方で発火し得る → 警告内容は同一なので重複しても害は小さい（Claude が一度判断すれば足りる）。(2) Bash 全件で発火するため処理コストが微増 → 早期に tool_name / command を sed で判定して非対象は exit 0 で即離脱、git status / git diff の重い処理は git commit 検出時のみ実行 |
 | 適用範囲 | 本プラグインがインストールされたすべての環境 |
-| 必須項目 | (a) `hooks/hooks.json` の `PreToolUse` に `matcher: "Bash\|PowerShell"` エントリを追加、(b) `scripts/hooks/check_version_bump_on_commit.sh` を新設し ADR-025 配置義務に準拠、(c) ラッパーは tool_name == "Bash" or "PowerShell" かつ command に `git commit` を含む場合のみ既存 `check_version_bump.sh` に委譲、(d) Stop フックは削除せず保持、(e) どちらも fail-open（exit 0） |
+| 必須項目 | (a) `hooks/hooks.json` の `PreToolUse` に `matcher: "Bash\|PowerShell"` エントリを追加、(b) `references/scripts/hooks/check_version_bump_on_commit.sh` を新設し ADR-025 配置義務に準拠、(c) ラッパーは tool_name == "Bash" or "PowerShell" かつ command に `git commit` を含む場合のみ既存 `check_version_bump.sh` に委譲、(d) Stop フックは削除せず保持、(e) どちらも fail-open（exit 0） |
 | 代替案 | (1) Stop フックのみ維持 → 環境によって届かない事例があるため不採用。(2) PreToolUse Bash のみに移行 → Stop が機能する環境での冗長性を失う、却下。(3) PreToolUse Bash で check_version_bump.sh を直接呼ぶ → 全 Bash 呼び出しで git status を実行することになりコスト過大、却下。(4) PostToolUse で検査 → コミット完了後の警告となり手戻りが発生、却下 |
 
 ## ADR-028: 外部マーケットプレイス依存時の `extraKnownMarketplaces` 登録テンプレート同梱義務
@@ -117,12 +117,12 @@ ADR-001〜010 は `decisions-001-010.md`、ADR-011〜020 は `decisions-011-020.
 | 項目 | 内容 |
 |------|------|
 | 決定 | プラグイン直下およびスキル直下に `assets/` ディレクトリを置き、複数スキル・スクリプトから参照される **実行時の静的リソース**（CSS / HTML テンプレート / 画像 / フォント等）を格納できることを認める。`references/template/` は AI と開発者が編集の参考にする「人間向けひな形」、`assets/` は実行時にスクリプトから直接読み込まれる「成果物用素材」として用途を区別する。プラグイン直下 `assets/` は複数スキルの共通リソース、スキル直下 `assets/` はそのスキル固有のリソースで、同名ファイルが両方にある場合はスキル直下が優先される（オーバーライド規則） |
-| 理由 | (1) 複数スキル（例: `convert-html` / `convert-pdf`）で同じ CSS / HTML テンプレートを共有する場合に DRY 原則を保つ手段が必要。(2) `references/template/` は AI 可読性目的の参考資料という意味合いが強く、実行時にスクリプトが直接読み込む静的アセットとは責務が異なる（テンプレートは「コピー元」、アセットは「直接参照対象」）。(3) `scripts/` は実行可能スクリプト用であり、静的ファイル置き場としては語義が外れる。(4) Claude Code 公式仕様の許可リスト（`commands/` `agents/` `hooks/` `mcp/` `skills/`）は機能カテゴリで分かれており、独自カテゴリの `assets/` を追加しても構造の予見可能性は維持される |
+| 理由 | (1) 複数スキル（例: `convert-html` / `convert-pdf`）で同じ CSS / HTML テンプレートを共有する場合に DRY 原則を保つ手段が必要。(2) `references/template/` は AI 可読性目的の参考資料という意味合いが強く、実行時にスクリプトが直接読み込む静的アセットとは責務が異なる（テンプレートは「コピー元」、アセットは「直接参照対象」）。(3) `references/scripts/` は実行可能スクリプト用であり、静的ファイル置き場としては語義が外れる。(4) Claude Code 公式仕様の許可リスト（`commands/` `agents/` `hooks/` `mcp/` `skills/`）は機能カテゴリで分かれており、独自カテゴリの `assets/` を追加しても構造の予見可能性は維持される |
 | トレードオフ | (1) プラグイン直下・スキル直下のトップレベルディレクトリが増えるため、許可リストの判定ロジックが増える。(2) `references/template/` との使い分けを利用者に伝える必要がある（テンプレートはコピー元・アセットは実行時参照） |
 | 適用範囲 | (a) プラグイン直下 `assets/`: 複数スキルから参照される共通の CSS / HTML / 画像等を配置。(b) スキル直下 `assets/`: そのスキル固有のリソース（同名ファイルがプラグイン直下にあれば上書き）|
-| 制約 | (1) `assets/` 配下は **静的ファイルのみ**（実行可能スクリプト・コード本体は置かない、それは `scripts/` の責務）。(2) サブフォルダは種別ごとに切る（`css/` `html/` `js/` `img/` `fonts/` 等）|
+| 制約 | (1) `assets/` 配下は **静的ファイルのみ**（実行可能スクリプト・コード本体は置かない、それは `references/scripts/` の責務）。(2) サブフォルダは種別ごとに切る（`css/` `html/` `js/` `img/` `fonts/` 等）|
 | 必須項目 | (a) `conventions-structure.md` 節 2.1（プラグイン直下）の許可リストに `assets/` を追加、(b) `conventions-structure.md` 節 3.1（スキル直下）の許可リストに `assets/` を追加、(c) `conventions-structure.md` 節 2.2 / 3.2 の許可リスト根拠に `assets/` の項目を追加 |
-| 代替案 | (1) `references/template/css/` 等への配置 → `template/` の語義（コピー元のひな形）から外れる、却下。(2) `scripts/assets/` への配置 → `scripts/` は実行可能スクリプト用、却下。(3) スキル直下のみ許可してプラグイン直下は禁止 → 共有リソースの DRY 違反、却下。(4) プラグイン直下のみ許可してスキル直下は禁止 → スキル固有の上書きが不可能、却下 |
+| 代替案 | (1) `references/template/css/` 等への配置 → `template/` の語義（コピー元のひな形）から外れる、却下。(2) `references/scripts/assets/` への配置 → `scripts/` は実行可能スクリプト用、却下。(3) スキル直下のみ許可してプラグイン直下は禁止 → 共有リソースの DRY 違反、却下。(4) プラグイン直下のみ許可してスキル直下は禁止 → スキル固有の上書きが不可能、却下 |
 
 ## ADR-031: コミット粒度・分割ルールの明文化（[`commit-granularity.md`](../policies/commit-granularity.md)）
 

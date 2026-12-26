@@ -6,7 +6,7 @@
 
 | 決めること | 必須 | 引数と既定 |
 |---|---|---|
-| 名前 | 必須 | `--name`。英小文字で始まる kebab-case で、64 文字まで |
+| 名前 | 必須 | `--name`。英小文字で始まる kebab-case で、64 文字まで。前にあったプラグインの台帳（`docs/releases/<名前>.json`）が残っている名前は使えない |
 | 目的 | 必須 | `--description`。何をするプラグインかを 1 行で書く |
 | 作者 | 必須 | `--author` |
 | 最初のスキルの名前 | 任意 | `--skill`。既定はプラグインと同じ名前。後で作るコマンドと重ねない |
@@ -18,6 +18,8 @@
 ```sh
 node "$TOOL" create --root "$ROOT" --name dev-toolkit --skill inspect --author "Example" --description "変更の対象を検査する"
 ```
+
+改行の設定が無いという注意が出たら、`.gitattributes` に `* text=auto eol=lf` を足すかを確かめ、同じ変更に入れる。無いと、Windows で取り出した人の検査が落ちる。
 
 適用したら、雛形を完成させる。
 
@@ -39,7 +41,7 @@ node "$TOOL" create --root "$ROOT" --name dev-toolkit --skill inspect --author "
 
 - スキルと MCP サーバーは、指定が無ければ、そのプラグインの全ての配布先に出る。一部だけに出すときは `--target` で指定する。残りの配布先は未対応になるので、理由を実際のものに書き換える。
 - 同じ名前のスキルやコマンドがあれば、操作は書かずに止まる。別の名前にするか、今あるものを直すかを確かめる。
-- 足したら、`core/README.md` の説明、版、台帳の承認待ちも合わせる。
+- 足したら、`core/README.md` の説明、版、台帳の承認待ちも合わせる。カタログに載せているなら、実測もやり直しになる。
 
 ## 3. 配布先を増やす・減らす
 
@@ -51,8 +53,8 @@ node "$TOOL" create --root "$ROOT" --name dev-toolkit --skill inspect --author "
 
 減らすとき:
 
-1. カタログに載っていれば、先に `marketplace-toolkit` で外す。
-2. `targets.json` から対象を消し、`client-adapters/<対象>/<名前>/` を消す。
+1. カタログに載っていれば、先に外す。公開した掲載は `marketplace-publish`、まだ公開していないものは `marketplace-toolkit` が受け持つ。
+2. `targets.json` から対象を消し、`client-adapters/<対象>/<名前>/` を消す。アダプターを残すと、`ADAPTER_UNUSED` の警告が出続ける。
 3. `build` のプレビューで `distributions/<対象>/<名前>/` が削除になることを確かめてから、適用する。
 
 ## 4. 版を決める
@@ -60,6 +62,7 @@ node "$TOOL" create --root "$ROOT" --name dev-toolkit --skill inspect --author "
 - 上げるのは、配布物の内容が、前に掲載した版から変わるとき。正本・アダプター・共有スクリプト・生成器のどれが原因でも同じ。
 - 変わるかどうかは、`build` のプレビューに `distributions/` の変更が出るかで分かる。評価例だけの変更のように、配布物が変わらなければ上げない。
 - 全ての配布先で同じ番号を使い、一度使った番号は使い回さない。1 つの変更のまとまりで上げるのは 1 回でよい。
+- 掲載しているプラグインでは、版が変わるたびに、全てのホストの実測がやり直しになる。急がない変更は、まとめて 1 つの版にする。
 - 上げる桁は [版の決まり](../../../references/policies/versioning.md) で決める。
 
 ## 5. 旧構成のまま直す
@@ -81,8 +84,10 @@ node "$TOOL" create --root "$ROOT" --name dev-toolkit --skill inspect --author "
 | 理由コード・表示 | 直し方 |
 |---|---|
 | 「既にあるプラグイン」 | 別の名前にするか、今あるプラグインに足す |
+| 「台帳が残っている名前は、使えない」 | 別の名前にする。台帳を消して通さない。使った版の番号が分からなくなる |
 | `ID_UNCLASSIFIED`・`ID_DUPLICATED` | 全ての配布先で、項目を 1 つの分類に入れる |
 | `ADAPTER_MISSING`・`ADAPTER_SCHEMA` | `targets.json` にある配布先のアダプターをそろえ、示された項目を直す |
+| `ADAPTER_UNUSED`（警告） | 使わない配布先のアダプターを消す。出すつもりなら `targets.json` に足す |
 | `HOST_VERSION` | ホストの最低対応版を、ほかのプラグインとそろえる |
 | `HOST_NOTES` | `host.md` を足すか、守りが無いことを書く |
 | `README_MARKER` | 差し込み位置の行を、1 つずつにする |
@@ -91,3 +96,7 @@ node "$TOOL" create --root "$ROOT" --name dev-toolkit --skill inspect --author "
 | `VERSION_NOT_RAISED`・`VERSION_REUSED` | `core/plugin.json` の版を、使ったことの無い番号へ上げて、生成し直す |
 | `SCOPE_UNDECLARED` | 増えた範囲を確かめ、台帳の承認待ちに書く |
 | `OUTPUT_CHANGED`・`OUTPUT_STALE` | 手直しがあれば正本へ移してから、生成し直す |
+| `SOURCE_IGNORED`（警告） | 配るファイルなら、Git の除外の設定から外す。配らないなら、正本の外へ移す |
+| `TEXT_NEWLINE` | `.gitattributes` に `* text=auto eol=lf` を足し、取り出し直す |
+| `EVIDENCE_REQUIRED` | 正本の誤りではない。掲載しているプラグインの内容が変わったので、実測が要る（[生成と検査の手順](../../../references/native.md) の 3.1 節） |
+| `LIMITED_UNDECLARED` | Copilot CLI に載せた全ての機能の、影響と代わりの手順を、台帳の承認待ちに書く |

@@ -6,7 +6,7 @@
 
 悪い例。条件と例外の処理を、資料の中に書いている。直すたびに、写した先も直すことになる。
 
-```python
+```text
 import yaml, json
 with open(skill_md, encoding="utf-8") as f:
     parts = f.read().split("---", 2)

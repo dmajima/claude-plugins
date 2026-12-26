@@ -78,10 +78,12 @@ OSI と SPDX が公開している標準文と、一字一句同じにする。�
 
 ### 3.1 保存先
 
-対象リポジトリの `.agent/.local/plugins/extension-toolkit/license-info.json`。読み書きは [共有スクリプト](../../scripts/_shared/work/work.mjs)の `settings` で行う。別の場所にあるファイルは、利用者が場所を示したときだけ読む。探しに行かない。
-氏名を含むので、リポジトリにコミットしない。除外の設定に入っていないときの扱いは [authoring.md](../authoring.md) の 2 節に従う。
+対象リポジトリの `.agent/.local/plugins/extension-toolkit/license-info.json`。読み書きは [共有スクリプト](../../scripts/_shared/work/work.mjs)の `settings` に、下の Schema を渡して行う。別の場所にあるファイルは、利用者が場所を示したときだけ読む。探しに行かない。
+氏名を含むので、リポジトリにコミットしない。除外の設定に入っていなければ、`.gitignore` に足すかを利用者に確かめる。断られても保存は続ける。答えは同じ場所の `workspace.json` に残り、次からは尋ねない。
 
 ### 3.2 書式
+
+正本は [license-info.schema.json](../../skills/mit-license-toolkit/scripts/license/license-info.schema.json)。下の表に無い項目があると、読み書きが止まる。
 
 ```json
 {
@@ -102,8 +104,8 @@ OSI と SPDX が公開している標準文と、一字一句同じにする。�
 
 | 項目 | 必須 | 内容 |
 |---|---|---|
-| `formatVersion`・`version` | 必須 | 書式の版。どちらも `1`。`version` だけの前の書式も読める |
-| `licenses[].id` | 必須 | 登録の名前。kebab-case で、重ならないこと |
+| `formatVersion`・`version` | 必須 | 書式の版。どちらも `1`。`version` だけの前の書式は、`apply_license.py` と `verify_license.py` の `--info` に渡すときだけ読める |
+| `licenses[].id` | 必須 | 登録の名前。英小文字・数字・ハイフンの kebab-case で、重ならないこと |
 | `licenses[].type` | 必須 | `MIT` だけ |
 | `licenses[].copyright_year`・`copyright_holder` | 必須 | 2.3 節の年と著作権者 |
 | `licenses[].author` | 任意 | `plugin.json` の作者名。無いときだけ補う |

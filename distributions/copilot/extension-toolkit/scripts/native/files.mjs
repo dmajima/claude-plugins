@@ -48,35 +48,102 @@ export function compareVersions(a, b) {
 
 // --- Git -----------------------------------------------------------------------------------------------------
 
-function gitOptions() {
+export function gitOptions() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
   Object.assign(env, { GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' })
   return { cwd: here, env, windowsHide: true, timeout: 60000, maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }
 }
 
-// 対象は -C で渡し、git は信頼できる場所から起こす。
-export function gitBytes(root, ...args) {
-  return execFileSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', ...args], gitOptions())
+// 対象は -C で渡し、git は信頼できる場所から起こす。失敗は、終了コードを status に残した GIT_FAILED の例外にする。
+export function runGit(root, args, input) {
+  try {
+    return execFileSync('git', ['--no-optional-locks', '-C', root, ...args], { ...gitOptions(), ...(input !== undefined && { input, stdio: ['pipe', 'pipe', 'pipe'] }) })
+  } catch (error) {
+    const said = error.stderr?.toString('utf8').split('\n')[0].trim().slice(0, 200)
+    const reason = error.code === 'ENOENT' ? 'git が見つからない' : [error.status ?? error.code ?? error.signal, said].filter(Boolean).join(' ')
+    throw Object.assign(Error(`git が失敗した: ${args.find(item => /^[a-z]+(?:-[a-z]+)*$/.test(item))}（${reason}）`), { code: 'GIT_FAILED', status: error.status })
+  }
 }
+export const gitBytes = (root, ...args) => runGit(root, ['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', ...args])
 export const readGit = (root, ...args) => gitBytes(root, ...args).toString('utf8').trim()
+// 「無い」「違う」という答え（終了コード 1）と、Git の外では null。ほかの失敗では、答えが無いので止まる。
+// null にすると、調べていないのに「無い」と扱い、検査が黙って合格になる。
 export function tryGit(root, ...args) {
-  try { return readGit(root, ...args) } catch { return null }
+  if (!hasGit(root)) return null
+  try { return readGit(root, ...args) } catch (error) {
+    if (error.status === 1) return null
+    throw error
+  }
+}
+export const commitOf = (root, name) => tryGit(root, 'rev-parse', '--verify', '--quiet', `${name}^{commit}`)
+
+// 上へたどって .git があるか。
+export function hasGit(root) {
+  for (let directory = root; ; directory = dirname(directory)) {
+    if (lstatSync(join(directory, '.git'), { throwIfNoEntry: false })) return true
+    if (dirname(directory) === directory) return false
+  }
+}
+
+// 作業中の内容を比べるとき（diff・status）、Git は、設定にある変換の命令（filter）を起こす。開いたリポジトリの設定は信頼できないので、
+// 全て空で上書きする。-c は最初の = で名前を切るので、名前に = を含むものは上書きできない。そのリポジトリは調べない。
+export function comparing(root) {
+  const keys = (tryGit(root, 'config', '--null', '--name-only', '--get-regexp', '^filter\\.') ?? '').split('\0').filter(Boolean)
+  const drivers = [...new Set(keys.map(key => key.slice(0, key.lastIndexOf('.'))))]
+  if (drivers.some(driver => driver.includes('='))) throw Object.assign(Error('リポジトリの Git の設定に、打ち消せない変換の命令（filter）がある'), { code: 'GIT_CONFIG_UNSAFE' })
+  return drivers.flatMap(driver => ['-c', `${driver}.clean=`, '-c', `${driver}.process=`, '-c', `${driver}.required=false`])
+}
+// 基準のコミットから変わったパス（消えたものを含む）。
+export function changedPaths(root, commit, options = [], paths = []) {
+  return gitBytes(root, ...comparing(root), 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=dirty', '--name-only', '-z', '--relative', ...options, commit, '--', ...paths).toString('utf8').split('\0').filter(Boolean)
+}
+// コミットしていない内容のあるパス。Git の外では null。
+export function uncommitted(root, places, { ignored = false } = {}) {
+  if (!hasGit(root)) return null
+  // 行の先頭の空白にも意味があるので、readGit（前後の空白を落とす）では読まない。
+  return gitBytes(root, ...comparing(root), 'status', '--porcelain=v1', '-z', '--no-renames', '--ignore-submodules=dirty', `--untracked-files=${ignored ? 'all' : 'no'}`, ...(ignored ? ['--ignored=matching'] : []), '--', ...places)
+    .toString('utf8').split('\0').filter(Boolean).map(entry => entry.slice(3))
+}
+
+// 作業域（.agent/.local/）の中に取り出される、追跡済みのファイル。大小文字の違う名前と、Windows の短い名前（AGENT~1 など）は、
+// 同じディレクトリになる。.agent そのものが索引にあれば、サブモジュールかリンクである。
+const inWorkArea = /^\.agent$|^(?:\.agent|ag[^/]*~\d+)\/(?:\.local|lo[^/]*~\d+)(?:\/|$)/i
+export function trackedInWorkArea(root) {
+  if (!hasGit(root)) return []
+  return gitBytes(root, 'ls-files', '-z', '--', ':(icase).agent', ':(icase)ag*~*').toString('utf8').split('\0').filter(name => inWorkArea.test(name))
+}
+
+// Git が無視するファイルのうち、追跡していないもの。きれいに取り出した先には無いので、正本として扱わない。
+export function ignoredFiles(root, places) {
+  if (!hasGit(root)) return new Set()
+  const list = (tryGit(root, 'ls-files', '--others', '--ignored', '--exclude-standard', '-z', '--', ...places) ?? '').split('\0').filter(Boolean)
+  // ルートそのものが、外側のリポジトリに無視されている場所（使い捨ての写しなど）では、区別できない。
+  return new Set(list.length && tryGit(root, 'check-ignore', '-q', '--', '.') !== null ? [] : list)
 }
 
 export function rootPath(input) {
   const path = resolve(input ?? readGit(process.cwd(), 'rev-parse', '--show-toplevel'))
-  if (path !== realpathSync.native(path)) throw Error('対象のルートが、リンクか別の綴りを通っている: ' + path)
+  const real = realpathSync.native(path)
+  if (path !== real) throw Error(`対象のルートが、リンクか別の綴りを通っている: ${path}。実際の場所の綴りで指定する: ${real}`)
   return path
 }
 
+// コミットの中の内容を読めない。一部だけを取得した複製で起きる。「無かった」と扱うと、比べる検査が黙って合格になる。
+const unreadable = what => Object.assign(Error(`コミットの中の内容を読めない（履歴や内容の一部だけを取得した複製ではないか）: ${what}`), { code: 'GIT_UNREADABLE' })
+
 // コミットの中の 1 つのファイル。ルートがリポジトリの一部でも、ルートからの相対で読む。無ければ null。
+// 有無を先に確かめる。無いために失敗したのか、git が動かなかったのかを、取り違えないため。
 export function gitText(root, commit, path) {
-  try { return gitBytes(root, 'show', `${commit}:./${path}`).toString('utf8') } catch { return null }
+  try {
+    const found = /^\d+ blob ([0-9a-f]+)\t/.exec(gitBytes(root, 'ls-tree', '-z', commit, '--', path).toString('utf8'))
+    return found && gitBytes(root, 'cat-file', 'blob', found[1]).toString('utf8')
+  } catch { throw unreadable(path) }
 }
 
 // コミットの中のファイル。[{ path, mode, oid }]
 export function gitTree(root, commit, directory) {
-  const out = gitBytes(root, 'ls-tree', '-r', '-z', commit, '--', directory + '/').toString('utf8')
+  let out
+  try { out = gitBytes(root, 'ls-tree', '-r', '-z', commit, '--', directory + '/').toString('utf8') } catch { throw unreadable(directory) }
   return out.split('\0').filter(Boolean).map(line => {
     const [, mode, type, oid, path] = /^(\d+) (\w+) ([0-9a-f]+)\t([\s\S]+)$/.exec(line)
     if (type !== 'blob') throw Error(`通常のファイルでない: ${path}`)
@@ -88,13 +155,12 @@ export function gitTree(root, commit, directory) {
 export function gitBlobs(root, oids) {
   const unique = [...new Set(oids)]
   if (!unique.length) return new Map()
-  const data = execFileSync('git', ['--no-optional-locks', '-C', root, 'cat-file', '--batch'],
-    { ...gitOptions(), input: unique.join('\n') + '\n', stdio: ['pipe', 'pipe', 'pipe'] })
+  const data = runGit(root, ['cat-file', '--batch'], unique.join('\n') + '\n')
   const blobs = new Map()
   for (let at = 0; at < data.length;) {
     const end = data.indexOf(10, at)
     const [oid, type, size] = data.subarray(at, end).toString().split(' ')
-    if (type !== 'blob') throw Error(`Git の内容を読めない: ${oid}`)
+    if (type !== 'blob') throw unreadable(oid)
     blobs.set(oid, data.subarray(end + 1, end + 1 + Number(size)))
     at = end + 1 + Number(size) + 1
   }
@@ -136,6 +202,13 @@ export function parse(text, label) {
   try { return JSON.parse(text.replace(/^\uFEFF/, '')) } catch { throw Error(`JSON として読めない: ${label}`) }
 }
 
+// 権限を持たない置き場（WSL から見た Windows のドライブなど）では、全てのファイルが実行できるように見える。Git は、そのことを設定に残している。
+const honored = new Map()
+function honorsMode(root) {
+  if (!honored.has(root)) honored.set(root, tryGit(root, 'config', '--type=bool', 'core.fileMode') !== 'false')
+  return honored.get(root)
+}
+
 // ディレクトリの下の全てのファイル。[{ path, executable }]。リンクと特殊なファイルは problems に入れる。
 export function listFiles(root, directory, problems = []) {
   const files = []
@@ -149,7 +222,7 @@ export function listFiles(root, directory, problems = []) {
       if (stat.isSymbolicLink() || (stat.isDirectory() && realpathSync.native(full) !== full)) problems.push({ path, reason: 'link' })
       else if (stat.isDirectory()) visit(path)
       else if (!stat.isFile()) problems.push({ path, reason: 'special' })
-      else files.push({ path, executable: process.platform !== 'win32' && (stat.mode & 0o111) !== 0 })
+      else files.push({ path, executable: process.platform !== 'win32' && (stat.mode & 0o111) !== 0 && honorsMode(root) })
     }
   }
   visit('')

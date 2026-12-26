@@ -87,7 +87,7 @@ compatibility: Node.js 24 以上と Git が要る。
 
 ### 7. 生成して検査する
 
-新構成では `build` と `validate` を通し、版を上げる。Claude Code で許す道具が増えたら、台帳の承認待ちに書く。
+新構成では版を上げ、`build` と `validate` を通す。Claude Code で許す道具が増えたら、台帳の承認待ちに書く。カタログに載せているプラグインでは、実測がやり直しになる（[生成の手順](../../references/native.md) の 3.1 節）。
 
 ### 8. 終える
 

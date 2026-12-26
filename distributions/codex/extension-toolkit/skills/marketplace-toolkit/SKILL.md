@@ -42,7 +42,7 @@ compatibility: Node.js 24 以上と Git が要る。
 | どのカタログか（`claude-code`・`codex`・`copilot`） | 尋ねる。動かしているホストから推測しない |
 | 新しいカタログの ID（カタログの名前） | 既にある `adapter.json` か、ほかのカタログの名前から案を示して尋ねる |
 
-登録するプラグインは、配布物の生成と `validate` を済ませておく。
+登録するプラグインは、配布物を生成し、正本の誤りを無くしておく。
 
 ## 実行モード判定
 
@@ -89,7 +89,7 @@ node "$TOOL" unregister --root "$ROOT" --name "$NAME" --target codex
 
 ### 4. 確かめる
 
-`check.mjs` に合格することと、次を確かめる。
+`check.mjs` を動かし、カタログの区分（`CATALOG_` で始まるもの）の不合格が無いことと、次を確かめる。Claude Code と Codex では、実測の記録がそろうまで `EVIDENCE_REQUIRED` の不合格が残る。登録の誤りではないので、足りない実測を示して `marketplace-publish` に渡す。
 
 - [ ] 指定していないカタログ、`sources/`、`client-adapters/`、`distributions/`、`plugins/` が変わっていない
 - [ ] 参照先が 1 の表どおりで、実在する
@@ -108,6 +108,7 @@ node "$TOOL" unregister --root "$ROOT" --name "$NAME" --target codex
 - カタログに版を書かない。版の正本は `core/plugin.json`（旧構成では各 manifest）。
 - 公開したカタログの ID を変えない。導入済みの利用者に更新が届かなくなる。
 - 依存する側が載っている間は、依存先を外さない。
+- 検査を通すために、掲載を外したり、試していない結果を台帳に書いたりしない。
 - 掲載の解除で、プラグインの本体を消さない。本体の削除は別の依頼として扱い、`--also-delete-files` と `--confirm-destructive` の両方と、対象への承認がそろったときだけ行う。
 - 公開した掲載を止める依頼は、台帳に残す必要があるので `marketplace-publish` に渡す。
 - カタログと README の生成される行を、手で直さない。直すのは正本。手で直してよいのは、旧構成のプラグインの行と、README の説明・備考だけ。

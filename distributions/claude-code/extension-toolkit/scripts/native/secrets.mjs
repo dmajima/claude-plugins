@@ -1,7 +1,7 @@
 // 機密の検査。秘密値の形をした文字列と、証跡に残してはいけない個人の値を見つける。見つけた値は、出力に出さない。
 // 規則は生成器の一部なので、版は生成器と同じコミットで固定される。規則を変えたら、全てのプラグインを検査し直す。
 // 開いたリポジトリの内容に当てるので、どの式も、長さに上限を置いて、入力の長さに比例する時間で終わるようにする。
-import { decode, exists, gitBlobs, gitBytes, isDirectory, listFiles, readBytes } from './files.mjs'
+import { changedPaths, decode, exists, gitBlobs, gitBytes, ignoredFiles, isDirectory, listFiles, readBytes } from './files.mjs'
 
 // 発行元が形を決めている値。かっこの中が、値の部分。
 const shaped = [
@@ -22,11 +22,15 @@ const shaped = [
 const secretName = '(?:password|passwd|passphrase|pwd|secret)'
 const keyName = '(?:(?:api|access|private|account|secret|signing|encryption)[_-]?key|token|credentials?|connection[_-]?string)'
 const quoted = '["\'`]?\\s{0,20}[:=]\\s{0,20}(?:"([^"\\s]{8,400})"|\'([^\'\\s]{8,400})\'|`([^`\\s]{8,400})`)'
+// 行の全体が 1 つの代入である場合。値の後ろの注釈（空白に続く # か //）は認める。
+const bare = (name, least) => new RegExp(`^[ \\t]{0,40}(?:export[ \\t]{1,4}|set[ \\t]{1,4}|-[ \\t]{1,4})?[\\w.-]{0,80}${name}[ \\t]{0,20}[:=][ \\t]{0,20}([^\\s"'\`,;<>{}()\\[\\]|\\\\]{${least},400})(?:[ \\t]{1,40}(?:#|//)[^\\n]{0,400})?[ \\t]*\\r?$`, 'gim')
 const placed = [
   ['認証のヘッダー', /\b(?:Bearer|Basic)\s{1,4}([A-Za-z0-9._~+/-]{20,2000}=*)/g, 20],
+  ['接続文字列のパスワード', /\b(?:server|data source|host|user id|uid|user|database|initial catalog)\s{0,3}=[^;"'\n]{1,200};[^"'\n]{0,300}?\b(?:password|pwd)\s{0,3}=\s{0,3}([^;"'\s]{6,200})/gi, 6],
   ['パスワードなどの代入', new RegExp(secretName + quoted, 'gi'), 8],
   ['鍵やトークンの代入', new RegExp(keyName + quoted, 'gi'), 16],
-  ['引用符の無い代入', new RegExp(`^[ \\t]{0,40}(?:export[ \\t]{1,4}|set[ \\t]{1,4}|-[ \\t]{1,4})?[\\w.-]{0,80}(?:${secretName}|${keyName})[ \\t]{0,20}[:=][ \\t]{0,20}([^\\s"'\`,;<>{}()\\[\\]|\\\\]{16,400})[ \\t]*\\r?$`, 'gim'), 16],
+  ['引用符の無いパスワードの代入', bare(secretName, 10), 10],
+  ['引用符の無い代入', bare(keyName, 16), 16],
   ['URL の問い合わせの鍵', /[?&](?:api[_-]?key|(?:access|auth|refresh|id)[_-]?token|token|key|secret|password|sig|signature)=([A-Za-z0-9%._~+/-]{16,400})/gi, 16]
 ]
 const inUrl = /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@'"`<>{}|\\]{0,100}:([^\s/@'"`<>{}|\\]{1,400})@([^\s/:'"`<>?#\\]{1,253})/gi
@@ -35,12 +39,13 @@ const inUrl = /\b[a-z][a-z0-9+.-]{0,20}:\/\/[^\s/:@'"`<>{}|\\]{0,100}:([^\s/@'"`
 const masked = value => new Set(value.replace(/^[a-z]{1,12}-/, '')).size <= 2 || /\.{3}|\*{3}|x{6}/i.test(value)
 const placeholder = value => masked(value) || /<[^>]*>|\$\{|\{\{|\$\(|^\$\w+$|^%\w+%$|[^\x21-\x7e]/.test(value)
 // ふつうの語、コードの中の名前（process.env.TOKEN など）、パスのようなものは、値とみなさない。
-const reference = value => /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/.test(value)
+const reference = value => /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/.test(value) && !value.split('.').some(part => part.length >= 16 && /\d[A-Za-z]+\d/.test(part))
 const mixed = value => [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9._/:-]/].filter(kind => kind.test(value)).length > 1
 // 例示と試験のために予約された名前（RFC 2606・6761）と、この端末を指すアドレスは、実在の相手にならない。
 const reserved = host => /(^|\.)(example|invalid|test|localhost)$|(^|\.)example\.(com|net|org)$|^127\.|^\[?::1\]?$/i.test(host)
 
-const findingLimit = 100
+// 1 つのファイルで数える上限。超えたら、残りを確かめていないことを知らせる。
+const findingLimit = 1000
 const lineOf = (text, index) => { let line = 1; for (let at = text.indexOf('\n'); at !== -1 && at < index; at = text.indexOf('\n', at + 1)) line++; return line }
 // 秘密鍵は、先頭の行がどの鍵でも同じになり得る。終わりの行までを、1 つの値とする。
 function whole(text, match) {
@@ -53,7 +58,7 @@ function whole(text, match) {
 // binary なら、形の決まった値だけを見る。
 export function findSecrets(text, { binary = false } = {}) {
   const found = []
-  const add = (rule, match) => found.push({ line: lineOf(text, match.index), rule, key: whole(text, match) })
+  const add = (rule, match) => found.push({ get line() { return lineOf(text, match.index) }, rule, key: whole(text, match) })
   const value = match => match.slice(1).find(part => part !== undefined)
   const scan = (rule, pattern, accept) => { for (const match of text.matchAll(pattern)) { if (found.length >= findingLimit) return; if (accept(match)) add(rule, match) } }
   for (const [rule, pattern] of shaped) scan(rule, pattern, match => !masked(value(match)))
@@ -78,8 +83,8 @@ const homes = /(?:\b[A-Za-z]:[\\/]{1,4}users[\\/]{1,4}|\/home\/|\/users\/)([^\\/
 const mails = /\b[A-Za-z0-9._%+-]{1,64}@((?:[A-Za-z0-9-]{1,63}\.){1,8}[A-Za-z]{2,24})\b/g
 export function findPersonal(text) {
   const found = []
-  for (const match of text.matchAll(homes)) if (found.length < findingLimit && !roles.test(match[1])) found.push({ line: lineOf(text, match.index), rule: '利用者のホームのパス', key: match[0] })
-  for (const match of text.matchAll(mails)) if (found.length < findingLimit && !reserved(match[1]) && !/^(?:git|noreply|no-reply)@/i.test(match[0])) found.push({ line: lineOf(text, match.index), rule: 'メールアドレス', key: match[0] })
+  for (const match of text.matchAll(homes)) if (found.length < findingLimit && !roles.test(match[1])) found.push({ get line() { return lineOf(text, match.index) }, rule: '利用者のホームのパス', key: match[0] })
+  for (const match of text.matchAll(mails)) if (found.length < findingLimit && !reserved(match[1]) && !/^(?:git|noreply|no-reply)@/i.test(match[0])) found.push({ get line() { return lineOf(text, match.index) }, rule: 'メールアドレス', key: match[0] })
   return found
 }
 
@@ -99,23 +104,25 @@ function checkData(path, data, before, report) {
   if (!now) return report.add('SECRET_UNCHECKED', path)
   const then = before && readable(before)
   const known = new Set(then ? [...findSecrets(then.text, then), ...findPersonal(then.text)].map(item => item.key) : [])
-  for (const { line, rule, key } of findSecrets(now.text, now)) if (!known.has(key)) report.add('SECRET_VALUE', path, `${line} 行目の${rule}`)
-  if (now.binary) return
-  for (const { line, rule, key } of findPersonal(now.text)) if (!known.has(key)) report.add(evidencePath(path) ? 'PERSONAL_DATA' : 'PERSONAL_LIKELY', path, `${line} 行目の${rule}`)
+  const secrets = findSecrets(now.text, now), personal = now.binary ? [] : findPersonal(now.text)
+  for (const item of secrets) if (!known.has(item.key)) report.add('SECRET_VALUE', path, `${item.line} 行目の${item.rule}`)
+  for (const item of personal) if (!known.has(item.key)) report.add(evidencePath(path) ? 'PERSONAL_DATA' : 'PERSONAL_LIKELY', path, `${item.line} 行目の${item.rule}`)
+  if (secrets.length >= findingLimit || personal.length >= findingLimit) report.add('SECRET_UNCHECKED', path, `${findingLimit} 件で数えるのを止めた`)
 }
 
-// プラグインの正本・アダプター・共有の正本・記録の全て。配布物は、ここから作られる。
+// プラグインの正本・アダプター・共有の正本・記録の全て。配布物は、ここから作られる。Git が無視するファイルは、公開されないので見ない。
 export function checkSecrets(root, places, report) {
+  const ignored = ignoredFiles(root, places)
   for (const place of places) {
     const files = isDirectory(root, place) ? listFiles(root, place, []).map(({ path }) => `${place}/${path}`) : exists(root, place) ? [place] : []
-    for (const path of files) checkData(path, readBytes(root, path), null, report)
+    for (const path of files) if (!ignored.has(path)) checkData(path, readBytes(root, path), null, report)
   }
 }
 
 // 基準からの差分。同じファイルに前からある値は数えない。配布物は、正本の側で見る。
 export function checkChangedSecrets(root, base, report) {
   const list = (...command) => gitBytes(root, ...command).toString('utf8').split('\0').filter(Boolean)
-  const changed = [...new Set([...list('diff', '--name-only', '--relative', '--no-renames', '--no-ext-diff', '--diff-filter=d', '-z', base, '--'), ...list('ls-files', '--others', '--exclude-standard', '-z')])]
+  const changed = [...new Set([...changedPaths(root, base, ['--diff-filter=d']), ...list('ls-files', '--others', '--exclude-standard', '-z')])]
     .filter(path => { try { return !path.startsWith('distributions/') && exists(root, path) && !isDirectory(root, path) } catch { return false /* リンク。中身は、指す先で見る */ } })
   const oids = new Map(list('ls-tree', '-r', '-z', base).map(line => /^\d+ blob ([0-9a-f]+)\t([\s\S]+)$/.exec(line)).filter(Boolean).map(([, oid, path]) => [path, oid]))
   const blobs = gitBlobs(root, changed.filter(path => oids.has(path)).map(path => oids.get(path)))
