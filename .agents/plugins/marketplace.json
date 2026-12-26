@@ -101,6 +101,18 @@
       "category": "Productivity"
     },
     {
+      "name": "investigation",
+      "source": {
+        "source": "local",
+        "path": "./plugins/investigation"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
       "name": "maintenance",
       "source": {
         "source": "local",

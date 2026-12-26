@@ -36,7 +36,7 @@ invoke(skill: "connector:<skill>", args: "<操作指示>。[marker: <マーカ�
 | coding | `skills/orchestrator-fix/SKILL.md` | Step 5 の connector 呼び出し |
 | coding | `skills/orchestrator-fix/references/procedures.md` | セクション 7 |
 | coding | `skills/orchestrator-merge/references/merge-target.md` | 方法 2 |
-| investigation | `references/collaboration-rules.md` | セクション 5.1 / 5.2 |
+| investigation | `references/handoff.md` | 2 章「チケットから始める」 |
 
 ## 2. スキル別フォーマット
 

@@ -18,10 +18,12 @@
 | 画面設計の 3 スキル | 版の保存・照合、撮影環境の構築と撤去の条件、撮影の入口、外部と送受信する経路と未知の実行ファイルがないこと | `tests/extra/` の `design.mjs`・`design-setup.mjs`・`design-capture.mjs`（引数は `plugins/project-harness`） |
 | design-bridge からの切り替え | 旧版で作った撮影環境を作り直さずに使える。旧名だけの推薦の索引が新しい名前に作り直される。両 CLI で併存・旧版の削除・切り戻しができ、統合版だけで 7 スキルが 1 つずつ出る | `node tests/harness/capture-compat.mjs`、`node tests/harness/router-switch.mjs <仮想環境の Python>`、`node tests/extra/switch-hosts.mjs`（両 CLI が要る） |
 | 操作名の対応 | [コマンド対応表](commands.md) と両ホストで公開されるスキルを照合する | `node tests/continuity/portability.mjs` と `node tests/repair/router.mjs` |
+| 調査台帳 | 引用の照合、確度の計算、文字コード、伏せ字、敵対的なリポジトリ、過去の台帳との照合、手元の試験用サーバーからの複製 | `node --test "tests/investigation/*.test.mjs"` |
+| 調査の実モデル評価 | 架空の通販リポジトリでの正答、引用の正確さ、時間と費用。モデルの利用枠を使うため、ローカルで明示したときだけ行う | [手順と測定結果](../tests/investigation/live/README.md) |
 | 導入後の変換 | 合成した日本語、表、画像を含む Markdown を HTML に変換し、引き継ぎ後も内容と出力先を確認する | [手動 CLI 試験](../.github/workflows/plugin-checks.yml) の `tests/continuity/flow.mjs` |
 
 ## 配布と試験の境界
 
 - Claude Code は `.claude-plugin/plugin.json`、Codex は `.codex-plugin/plugin.json` を使用する。プラグイン直下に別の `plugin.json` を置くと Codex の選択が変わる。既定の `hooks/hooks.json` と明示設定の併用で Claude Code 側のフックが重複するため、ホスト別のファイルだけを明示する。[識別用サンプル](../tests/wave0/hosts.mjs) では検出と信頼付与後の実行を区別する。
 - このリポジトリはルートの `/.agent/` を Git 管理から除外する。引き継ぎ試験は [サンプル用のハーネス](../tests/fixtures/harness/project.md) を隔離先に配置する。`--generated` では同じ試験を [project-harness](../plugins/project-harness/README.md) で初期化した案件で実行する。どちらも案件の仕様を Git 管理し、`/.agent/.local/` の進捗や成果物がコミットに含まれないことを検査する。
-- [自動検査](../.github/workflows/plugin-checks.yml) は公開リポジトリの Windows と Ubuntu で実行する。画面の管理と受入条件の試験は時間がかかるため、`screens` ジョブに分けて並行させる。手動の CLI 試験では両ホストの実行ファイルとループバックの模擬応答を使う。実モデルの判断と第三者査読はローカルで別に確認する。操作権限や実サービスの操作は引き継がない。
+- [自動検査](../.github/workflows/plugin-checks.yml) は公開リポジトリの Windows と Ubuntu で実行する。時間のかかる試験は、別のジョブに分けて並行させる。画面の管理と受入条件は `screens`、調査台帳は `investigation`（Node.js 22 と 24 で 1 回ずつ）で流す。手動の CLI 試験では両ホストの実行ファイルとループバックの模擬応答を使う。実モデルの判断と第三者査読はローカルで別に確認する。操作権限や実サービスの操作は引き継がない。

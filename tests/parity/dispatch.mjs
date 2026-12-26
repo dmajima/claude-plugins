@@ -47,7 +47,7 @@ for (const { name } of catalog.plugins) {
     cases.push({ skill, title })
   }
 }
-assert.equal(cases.length, 94)
+assert.equal(cases.length, 96)
 if (['--cases','--branches'].includes(process.argv[3])) {
   const { dispatchCases } = await import('../validation/dispatch-cases.mjs')
   const subset = process.argv[3] === '--branches' ? new Map(read('tests/business/branches.json')) : null

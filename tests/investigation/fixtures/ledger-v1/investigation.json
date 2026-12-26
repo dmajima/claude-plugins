@@ -1,0 +1,114 @@
+{
+  "format": 1,
+  "rules": 1,
+  "id": "20260101_01_first-format",
+  "title": "Shipping",
+  "request": "Find the rule",
+  "origin": "",
+  "depth": "standard",
+  "previous": null,
+  "joined": false,
+  "created": "2026-01-01T00:00:00.000Z",
+  "updated": "2026-12-23T14:10:24.862Z",
+  "base": {
+    "branch": "main",
+    "commit": "62f6490f08f03fa8698f657cb0aa33183925149c"
+  },
+  "repos": {},
+  "questions": [
+    {
+      "id": "Q1",
+      "type": "explain",
+      "text": "When is shipping free?",
+      "answer": "C1",
+      "checks": [
+        {
+          "id": "K1",
+          "text": "Is the limit overridden?",
+          "by": [
+            "C1"
+          ]
+        }
+      ]
+    }
+  ],
+  "claims": [
+    {
+      "id": "C1",
+      "q": "Q1",
+      "text": "Members always ship free",
+      "supports": [
+        "E1"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "E1",
+      "kind": "file",
+      "fact": "members pay nothing",
+      "path": "src/Shipping.cs",
+      "lines": [
+        4,
+        6
+      ],
+      "expect": "FreeLimit",
+      "nature": "code",
+      "encoding": "utf-8",
+      "commit": "62f6490f08f03fa8698f657cb0aa33183925149c",
+      "copies": 1,
+      "before": [
+        "class Shipping {",
+        "  // free from 5000",
+        "  decimal Fee(decimal total, bool member) {"
+      ],
+      "after": [
+        "  }",
+        "}"
+      ],
+      "excerpt": "    var limit = config.Get(\"FreeLimit\", 5000);\n    if (member) return 0;\n    return total >= limit ? 0 : 550;"
+    }
+  ],
+  "scans": [
+    {
+      "id": "S1",
+      "q": "Q1",
+      "find": "FreeLimit",
+      "commit": "62f6490f08f03fa8698f657cb0aa33183925149c",
+      "limit": 2000,
+      "files": 4,
+      "assets": 0,
+      "office": 0,
+      "total": 2,
+      "skipped": {}
+    }
+  ],
+  "briefs": [
+    {
+      "id": "B1",
+      "for": "claim-refuter",
+      "targets": {
+        "C1": "7aa6a5605c7ace9e2b1b570f181f41817c09f888cb807e4ba880524e0b55981a"
+      },
+      "at": "2026-12-23T14:10:24.670Z"
+    }
+  ],
+  "reviews": [
+    {
+      "brief": "B1",
+      "target": "C1",
+      "verdict": "upheld",
+      "tried": [
+        "looked for another path"
+      ],
+      "opened": [
+        "src/Shipping.cs:1-8"
+      ],
+      "at": "2026-12-23T14:10:24.860Z"
+    }
+  ],
+  "gaps": [],
+  "next": [],
+  "hits": "hits-d49cb71329e7.jsonl",
+  "seal": "0390b978f1b52923a52a88209fb40c1ccae5a36ae77be0026a44f3b5c101492c"
+}

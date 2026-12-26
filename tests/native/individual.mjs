@@ -10,7 +10,7 @@ import { checkHooks, selected } from './selection.mjs'
 
 const [, , host, python, bash] = process.argv
 const catalog = checkStandalone(repo, host)
-assert.equal(catalog.plugins.length, 13)
+assert.equal(catalog.plugins.length, 14)
 const read = path => JSON.parse(readFileSync(path, 'utf8'))
 for (const { name } of catalog.plugins) {
   const { cwd, env, home, run } = profile(sandbox('solo-'), host, 'one')

@@ -28,11 +28,12 @@ class ActionsPolicy(unittest.TestCase):
             "workflow_dispatch": "",
         })
         jobs = self.workflow["jobs"]
-        self.assertEqual(set(jobs), BOTH | {"native-next", "isolated-cli"})
-        for name in BOTH:
+        self.assertEqual(set(jobs), BOTH | {"native-next", "investigation", "isolated-cli"})
+        systems = {"os": ["ubuntu-latest", "windows-latest"]}
+        for name, matrix in [*((name, systems) for name in BOTH), ("investigation", {**systems, "node": ["22", "24"]})]:
             self.assertEqual(jobs[name]["if"], PUBLIC)
             self.assertEqual(jobs[name]["runs-on"], "${{ matrix.os }}")
-            self.assertEqual(jobs[name]["strategy"]["matrix"], {"os": ["ubuntu-latest", "windows-latest"]})
+            self.assertEqual(jobs[name]["strategy"]["matrix"], matrix)
         self.assertEqual(jobs["native-next"]["if"], PUBLIC)
         self.assertEqual(jobs["native-next"]["runs-on"], "ubuntu-latest")
         self.assertEqual(jobs["isolated-cli"]["if"], PUBLIC + " && github.event_name == 'workflow_dispatch'")
@@ -41,7 +42,8 @@ class ActionsPolicy(unittest.TestCase):
     def test_node_is_pinned_to_a_patch(self):
         for name, job in self.workflow["jobs"].items():
             versions = [step["with"]["node-version"] for step in job["steps"] if step.get("uses", "").startswith("actions/setup-node@")]
-            self.assertEqual(versions, ["26" if name == "native-next" else "24.24.0"], name)
+            # The plugin "investigation" is tested with the versions its own scripts support.
+            self.assertEqual(versions, [{"native-next": "26", "investigation": "${{ matrix.node }}"}.get(name, "24.24.0")], name)
 
     def test_new_structure_is_checked(self):
         steps = {name: "\n".join(step.get("run", "") for step in job["steps"]) for name, job in self.workflow["jobs"].items()}
