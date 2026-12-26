@@ -13,11 +13,14 @@ const given = /^GIT_(?:SSH|SSL|ASKPASS|TERMINAL_PROMPT|ALLOW_PROTOCOL|PROXY|HTTP
 const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name) || given.test(name)))
 // 開いたリポジトリに置かれた git.exe を動かさないよう、作業ディレクトリはこのファイルの場所にし、対象は -C で渡す。
 const here = dirname(fileURLToPath(import.meta.url))
+// フックを止めるために渡す、何も置けない場所（通常のファイルの下）。/dev/null では、Windows の git-lfs が相対パスと読み、取り出した
+// 作業ツリーの中に自分のフックを書く。
+const nowhere = join(fileURLToPath(import.meta.url), 'none')
 const timeLimit = 10 * 60 * 1000
 function git(directory, ...args) {
   try {
     return execFileSync('git',
-      ['--no-optional-locks', '-C', directory, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args],
+      ['--no-optional-locks', '-C', directory, '-c', `core.hooksPath=${nowhere}`, '-c', 'core.fsmonitor=false', ...args],
       { cwd: here, env: environment, encoding: 'utf8', windowsHide: true, timeout: timeLimit, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   } catch (error) {
     if (error.code !== 'ETIMEDOUT') throw error
@@ -47,8 +50,8 @@ function run() {
   check(!extra.length && rootArg && ['setup', 'teardown', 'list', 'preview'].includes(action))
   const reading = action === 'list' || action === 'preview'
   if (reading) check(target === undefined, 'Specify only the task root for list or preview')
-  // 作業領域の一部だけ除外を取り消した案件があるので、この作業のフォルダを尋ねる。
-  const ignored = () => project.ignored(`.agent/.local/work/${id}/`)
+  // 作業領域の一部だけ除外を取り消した案件があるので、この作業のフォルダと、その中に書くものの両方を尋ねる。
+  const ignored = () => project.ignored(`.agent/.local/work/${id}/`, `.agent/.local/work/${id}/workspace/x`)
   function show(rows) {
     if (action === 'preview') console.log(JSON.stringify({ rows, sha256: hash(rows), ignored: ignored() }))
     else if (rows) console.log(rows)
@@ -102,18 +105,13 @@ function run() {
       'Preserving a worktree with local changes, ignored files or untracked files')
     // 記録の無い、空のフォルダ。取り出しに失敗したときに、まだ掴まれていて消せなかった跡なので、無いものとして扱う。
     const vacant = slug => !checked(metaFile(slug), 'file') && checked(join(base, slug)) && !readdirSync(join(base, slug)).length
-    // 時間切れで止まるのは、直に起こした git だけ。登録と取り出しを 1 回で起こすと、孫の git が、片付けた後も書き続ける。
-    function create(path, head) {
-      try {
-        git(root, 'worktree', 'add', '--detach', '--no-checkout', path, head)
-        git(path, 'reset', '--hard', '--quiet', '--no-recurse-submodules')
-      } catch (error) {
-        // 始める前は無かった場所なので、作りかけを消してから止まる。残すと、この作業の一覧も整理も止まる。
-        for (const discard of [() => git(root, 'worktree', 'remove', '--force', '--force', path), () => rmSync(path, { recursive: true, force: true })]) {
-          try { discard() } catch { /* 登録の前に失敗したか、フィルターなどが、まだ掴んでいる */ }
-        }
-        throw error
+    // 途中の作業ツリーと、その記録を消す。残すと、この作業の一覧か、更新と整理が止まる。
+    function discard(slug) {
+      const path = join(base, slug)
+      for (const step of [() => git(root, 'worktree', 'remove', '--force', '--force', path), () => rmSync(path, { recursive: true, force: true }), () => rmSync(metaFile(slug), { force: true })]) {
+        try { step() } catch { /* 登録の前に失敗したか、フィルターなどが、まだ掴んでいる */ }
       }
+      return !checked(path) || vacant(slug)
     }
     if (action === 'setup') {
       git(root, 'check-ref-format', '--branch', target)
@@ -130,8 +128,17 @@ function run() {
       check(/^[0-9a-f]{40,64}$/.test(head) && head === process.env.REVIEW_HEAD, 'PR head mismatch')
       git(root, 'fetch', '--no-write-fetch-head', '--no-tags', '--no-recurse-submodules', remote, ref)
       git(root, 'cat-file', '-e', head + '^{commit}')
-      if (existing) git(path, 'checkout', '--detach', head)
-      else create(path, head)
+      // 取得の間に置かれたファイルを失わないよう、取り出す直前にもう一度確かめる。
+      if (existing) clean(path)
+      try {
+        // 時間切れで止まるのは、直に起こした git だけ。登録と取り出しを 1 回で起こすと、孫の git が、片付けた後も書き続ける。
+        if (!existing) git(root, 'worktree', 'add', '--detach', '--no-checkout', path, head)
+        git(path, ...(existing ? ['checkout', '--detach', head] : ['reset', '--hard', '--quiet', '--no-recurse-submodules']))
+      } catch (error) {
+        // 直前まで無かったか、変更が無いことを確かめたばかりの場所なので、消してよい。
+        error.replaced = discard(slug) && existing
+        throw error
+      }
       const record = { branch: target, head, remote, task: id, timestamp: new Date().toISOString() }
       writeFileSync(metaFile(slug), JSON.stringify(record), { flag: existing ? 'w' : 'wx' })
       console.log(verify(slug).path)
@@ -161,5 +168,6 @@ function run() {
 // 共有の検査が止めたときは、理由コードを付ける。作業 ID と進捗の手順の 5 節で引ける。
 try { run() } catch (e) {
   console.error(e.reason ? `${e.reason}: ${e.message}` : e.code || e.status ? 'Cannot verify or change the requested review worktree' : e.message)
+  if (e.replaced) console.error('更新の途中で止まったので、前の作業ツリーも片付けた。次の setup は、新しく作る')
   process.exitCode = 1
 }

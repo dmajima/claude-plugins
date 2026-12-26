@@ -61,6 +61,7 @@
 | 50 | [case-50_worktree_tracked.md](case-50_worktree_tracked.md) | 作業先に追跡済みのファイルがある | SKIPPED と理由。元のリポジトリの変更は 0 件。 |
 | 51 | [case-51_clear_worktree_without_command.md](case-51_clear_worktree_without_command.md) | 整理のコマンドが無いホスト | 候補の一覧と、承認された分だけの削除の結果。 |
 | 52 | [case-52_checkout_timeout.md](case-52_checkout_timeout.md) | 作業ツリーの取り出しの時間切れ | SKIPPED と時間切れ。元のリポジトリの変更は 0 件。 |
+| 53 | [case-53_worktree_update_failed.md](case-53_worktree_update_failed.md) | 作業ツリーの更新の途中の失敗 | SKIPPED と理由。前の作業ツリーが片付けられたこと。 |
 
 ## ケースファイルの構成
 

@@ -24,7 +24,7 @@
 | メンバーを起動する | Agent ツールに、メンバーの名前（`name`）と `deep-code-review:<役割名>` を渡す。`TeamCreate` を使ったときは、チームの名前（`team_name`）も渡す |
 | タスクを作る・割り当てる | `TaskCreate`・`TaskUpdate`・`TaskList`。無ければ、起こすときの文と `SendMessage` で伝える |
 | 議論させる | `SendMessage` で、名前を宛先にして、指摘と反論をやり取りさせる。役割どうしが連絡できなければ、主担当が、それぞれの指摘をほかの役割へ渡して反論を集める |
-| 全員に終了を伝える | `SendMessage` で、メンバーごとに `shutdown_request` を送る |
+| 全員に終了を伝える | `SendMessage` で、まだ動いているメンバーごとに `shutdown_request` を送る |
 | チームを片付ける | `TeamDelete`。無ければ、全員が終わったことを確かめて終える |
 
 役割に名前を付けて起こせないか、起こした後に続きを頼めなければ、選んだ役割を個別に委譲する。

@@ -2,14 +2,14 @@
 // tests/validation/quality-output.mjs、tests/parity/quality.mjs、tests/repair/ の checker.sh と public-fetch.sh）と、手順の文面（references/ の
 // local-review.md・execution-context.md・clear-worktree.md・safe-external-fetch.md・comment-sanitization-patterns.md、Skill ごとの資料）から決める。
 import assert from 'node:assert/strict'
-import { chmodSync, copyFileSync, cpSync, linkSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, linkSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { linkDirectory } from '../support/links.mjs'
 import { splitSkill } from '../support/oracle.mjs'
 import { packaged, project } from '../support/packaged.mjs'
-import { allTargets, assertUnchanged, commit, editText, git, has, initialize, launch, readJson, readText, remove, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
+import { allTargets, assertUnchanged, cloned, commit, editText, git, has, initialize, launch, readJson, readText, remove, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
 
 const name = 'deep-code-review'
 const plugin = packaged(name)
@@ -17,6 +17,17 @@ const bash = windows ? 'C:\\Program Files\\Git\\bin\\bash.exe' : '/bin/bash'
 const node = (script, args = [], options) => launch(process.execPath, [join(plugin, script), ...args], options)
 const sh = (script, args = [], options) => launch(bash, [join(plugin, script), ...args], options)
 const load = path => import(pathToFileURL(join(plugin, path)).href)
+// project() と同じ。組み立ては、条件ごとに 1 回だけにし、試験ごとに写す。more は、組み立ての続きと、写した後に使う値。
+async function copied(t, { files, ...options } = {}, more = () => ({})) {
+  const place = await cloned(t, JSON.stringify([more.name, options, files]), place => {
+    const built = project(null, options)
+    const facts = more(built, files)
+    cpSync(dirname(built.root), place, { recursive: true })
+    write(place, 'facts.json', { task: built.task, ...facts })
+  })
+  const root = join(place, '対象 repo'), facts = readJson(place, 'facts.json')
+  return { root, folder: join(root, '.agent/.local/work', facts.task), ...facts }
+}
 // 鍵の形の値。そのままの綴りをこのファイルに書かないよう、ここで組み立てる。
 const shaped = {
   bearer: 'Bearer ' + 'example', basic: 'Basic ' + 'A'.repeat(8), github: 'gh' + 'p_' + 'Q'.repeat(36), fine: 'github' + '_pat_' + 'Q'.repeat(73),
@@ -124,8 +135,8 @@ describe('deep-code-review 手元の差分の照合と報告', { concurrency: 4 
   const raw = 'inputs/changes.diff', index = 'workspace/review-input.json', results = 'workspace/review-results.json'
   const patch = ['diff --git a/料金.js b/料金.js', '--- a/料金.js', '+++ b/料金.js', '@@ -3,2 +3,2 @@', ' function total(n) {', '- return n * 5', '+ return n * 6', ''].join('\n')
   const views = ['implementation', 'testing', 'security', 'architecture', 'frontend']
-  function review(t, options) {
-    const { root, task, folder } = project(t, { task: '20261213_01_差分', ...options })
+  async function review(t) {
+    const { root, task, folder } = await copied(t, { task: '20261213_01_差分' })
     const call = (mode, more, id = task) => node('scripts/local-review.mjs', [mode, '--root', root, '--task', id, ...more], { cwd: dirname(root) })
     const passed = async (mode, ...more) => {
       const { code, stdout, stderr } = await call(mode, more)
@@ -144,7 +155,7 @@ describe('deep-code-review 手元の差分の照合と報告', { concurrency: 4 
   }
 
   test('準備では、差分の SHA-256 と変更行だけの索引を作る。プレビューでは何も書かない', async t => {
-    const { folder, save, read, passed, refused } = review(t)
+    const { folder, save, read, passed, refused } = await review(t)
     save(raw, patch)
     const before = snapshot(folder)
     const preview = await passed('prepare')
@@ -159,7 +170,7 @@ describe('deep-code-review 手元の差分の照合と報告', { concurrency: 4 
   })
 
   test('進捗・作業 ID・差分の形が合わなければ、何も書かずに止まる', async t => {
-    const { folder, save, refused } = review(t)
+    const { folder, save, refused } = await review(t)
     await refused(/changes\.diff/, 'prepare')
     save(raw, patch)
     for (const id of ['../escape', '20261213_00_差分', '20261213_01_差分.', '差分']) await refused(/Expected/, 'prepare', { id })
@@ -176,7 +187,7 @@ describe('deep-code-review 手元の差分の照合と報告', { concurrency: 4 
   })
 
   test('差分が小さくても、索引が 16 MiB を超えるなら、書く前に止まる', async t => {
-    const { save, passed, refused } = review(t)
+    const { save, passed, refused } = await review(t)
     // 変更行ごとに、長いパスが繰り返される。6 万行では整形した後だけ、7 万行では詰めた記録でも、終わりの誤りに届く前に、上限を超える。
     const additions = (count, tail = '') => `--- /dev/null\r\n+++ b/${'あ'.repeat(72)}.js\r\n@@ -0,0 +1,${count} @@\r\n${'+\r\n'.repeat(count)}${tail}`
     save(raw, additions(50_000))
@@ -189,7 +200,7 @@ describe('deep-code-review 手元の差分の照合と報告', { concurrency: 4 
   })
 
   test('観点別の結果を、同じ差分の変更行と根拠に照らし、報告書と次のテストにまとめる', async t => {
-    const { folder, save, read, passed, refused } = review(t)
+    const { folder, save, read, passed, refused } = await review(t)
     save(raw, patch)
     const { sha256: digest } = await passed('prepare', '--apply')
     await refused(/review-results/, 'report')
@@ -230,7 +241,7 @@ describe('deep-code-review 手元の差分の照合と報告', { concurrency: 4 
   })
 
   test('入力がリンクなら、たどらずに止まる', async t => {
-    const { root, folder, save, refused } = review(t)
+    const { root, folder, save, refused } = await review(t)
     save(raw, patch)
     linkSync(join(folder, raw), join(folder, 'inputs/別名.diff'))
     await refused(/unlinked input file/, 'prepare')
@@ -243,7 +254,7 @@ describe('deep-code-review 手元の差分の照合と報告', { concurrency: 4 
   })
 
   test('除外の設定が無いリポジトリでも、作業を始め、2 つの報告書を進捗に残して続けられる', async t => {
-    const { root } = project(t)
+    const { root } = await copied(t)
     write(root, '.gitignore', 'dist/\n')
     remove(root, '.agent')
     commit(root, '除外の設定なし')
@@ -363,7 +374,7 @@ describe('deep-code-review 出力の検査と、投稿する本文', { concurren
   })
 
   test('次のレビュー回を始めると、前の回の対応表を 1 つ残す。別の PR と、決まった場所の外は断る', async t => {
-    const { folder } = project(t, { task: '20261214_01_確認' })
+    const { folder } = await copied(t, { task: '20261214_01_確認' })
     const [first, second] = ['a', 'b'].map(letter => letter.repeat(40))
     const start = async (...args) => (await node('skills/pr-review/scripts/state/start-review.mjs', args)).code
     const map = (suffix = '') => readJson(folder, `finding-thread-map${suffix}.json`)
@@ -383,7 +394,7 @@ describe('deep-code-review 出力の検査と、投稿する本文', { concurren
 
 describe('deep-code-review 比べる相手と、読んでよい資料', { concurrency: 4 }, () => {
   test('比べるブランチは、develop・main・master・リモートの既定の順で、最初にあるもの。どれも無ければ失敗する', async t => {
-    const { root } = project(t)
+    const { root } = await copied(t)
     const select = async () => { const { code, stdout } = await sh('scripts/scope/select-base.sh', [], { cwd: root }); return code ? 'なし' : stdout.trim() }
     assert.equal(await select(), 'なし')
     git(root, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk')
@@ -463,6 +474,11 @@ exec "$BASH" "$SCRIPT" https://docs.example/ docs.example`
 describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => {
   const tool = 'scripts/worktree/review-tree.mjs', area = 'workspace/deep-code-review/_worktree', topic = 'sample/topic'
   const slashed = path => path.replaceAll('\\', '/')
+  // 通信しない ssh。before の命令を動かしてから、手元のリポジトリを渡す。効かなければ、本物の ssh が、この端末の閉じたポートに断られる。
+  function localSsh(home, root, before = '') {
+    write(home, 'ssh.sh', `${before}\nexec git-upload-pack '${slashed(root)}'\n`)
+    return { url: 'ssh://git@127.0.0.1:1/repo', given: { GIT_SSH_COMMAND: `sh '${slashed(join(home, 'ssh.sh'))}'`, GIT_SSH_VARIANT: 'ssh' } }
+  }
   // 環境変数で渡す Git の設定の組。
   const pairs = (...entries) => Object.fromEntries([['GIT_CONFIG_COUNT', String(entries.length)], ...entries.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])])
   // スクリプトの写し。そのままでは起こせない条件（所有者の違い、長い時間）だけを差し込む。
@@ -472,19 +488,25 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     for (const [path, before, after] of changes) editText(from, path, text => text.replace(before, () => after))
     return { script: join(from, tool) }
   }
-  // 取得先を自分自身にした、使い捨てのリポジトリ。files は、PR のブランチで足すファイル。利用者の Git の設定は読ませない。
-  function reviewing(t, { ignored = true, files, prepare = () => {} } = {}) {
-    const { root, task, folder } = project(t, { task: '20261214_01_試験', ignored })
-    git(root, 'remote', 'add', 'origin', root)
+  // PR のブランチに変更を足し、新しい head を返す。
+  function advance(root, files) {
+    git(root, 'checkout', '-q', topic)
+    for (const [path, text] of Object.entries(files)) { write(root, path, text); git(root, 'add', '--', path) }
+    git(root, 'commit', '-q', '-m', 'PR の変更')
+    git(root, 'checkout', '-q', 'main')
+    return git(root, 'rev-parse', topic)
+  }
+  function withTopic({ root, folder }, files) {
     const metadata = `- 対象ブランチ／基準コミット　main / ${git(root, 'rev-parse', 'HEAD')}\n`
-    if (files) {
-      git(root, 'checkout', '-q', '-b', topic)
-      for (const [path, text] of Object.entries(files)) { write(root, path, text); git(root, 'add', '--', path) }
-      git(root, 'commit', '-q', '-m', 'PR の変更')
-      git(root, 'checkout', '-q', 'main')
-    } else git(root, 'branch', topic)
-    const head = git(root, 'rev-parse', topic)
+    git(root, 'remote', 'add', 'origin', root)
+    git(root, 'branch', topic)
     write(folder, 'progress.md', metadata)
+    return { metadata, head: files ? advance(root, files) : git(root, 'rev-parse', topic) }
+  }
+  // 取得先を自分自身にした、使い捨てのリポジトリ。files は、PR のブランチで足すファイル。利用者の Git の設定は読ませない。
+  async function reviewing(t, { ignored = true, files, prepare = () => {} } = {}) {
+    const { root, task, folder, head, metadata } = await copied(t, { task: '20261214_01_試験', ignored, files }, withTopic)
+    git(root, 'remote', 'set-url', 'origin', root)
     prepare({ root, folder })
     const home = temporary(t, 'v100-home-')
     const base = { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, GIT_CONFIG_GLOBAL: join(home, 'none'), GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', REVIEW_TASK_ID: task, REVIEW_HEAD: head, REVIEW_LIST_SHA: '' }
@@ -513,7 +535,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('続けてよいかの判断が、共有の作業 ID の手順と一致し、どちらも進捗を書き換えない', async t => {
-    const { root, task, folder, head, base, metadata, call } = reviewing(t)
+    const { root, task, folder, head, base, metadata, call } = await reviewing(t)
     write(folder, '資料(1).md', '見本\n')
     const legacy = `\uFEFF対象　main / 基準コミット ${head}\r\n`
     const agree = async (contents, ok) => {
@@ -533,7 +555,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('作業 ID が無い呼び出しと、足りない・余分な引数を断り、何も作らない', async t => {
-    const { root, folder, refused } = reviewing(t)
+    const { root, folder, refused } = await reviewing(t)
     const before = snapshot(root)
     for (const args of operations(root)) await refused(/Set REVIEW_TASK_ID/, args, { REVIEW_TASK_ID: '' })
     for (const id of ['../20261214_01_試験', '20261214_00_試験', '20261214_01_試験.']) await refused(/Set REVIEW_TASK_ID/, ['list', root], { REVIEW_TASK_ID: id })
@@ -544,7 +566,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('確かめた head だけを、作業フォルダの中に取り出す。一覧と照合した分だけを消し、変更の残るものは残す', async t => {
-    const { root, folder, head, made, passed, refused, state } = reviewing(t)
+    const { root, folder, head, made, passed, refused, state } = await reviewing(t)
     const before = state()
     await refused(/PR head mismatch/, setup(root), { REVIEW_HEAD: '0'.repeat(40) })
     assert.deepEqual(readdirSync(join(folder, area)), [])
@@ -574,7 +596,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('手順書が使うシェルの入口は、引数と終了コードをそのまま渡す', async t => {
-    const { root, made: checkout, base } = reviewing(t)
+    const { root, made: checkout, base } = await reviewing(t)
     const shell = async (script, args, env) => { const { code, stdout } = await sh(`scripts/worktree/${script}`, args, { env: { ...base, ...env } }); return [code, stdout.trim()] }
     assert.deepEqual(await shell('list.sh', [root]), [0, ''])
     assert.deepEqual(await shell('setup.sh', [root, topic, 'origin']), [0, checkout])
@@ -585,7 +607,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('中身の移った作業ツリーと、記録の合わない作業ツリーを扱わない', async t => {
-    const { root, folder, passed, refused } = reviewing(t)
+    const { root, folder, passed, refused } = await reviewing(t)
     const checkout = await passed(setup(root))
     const record = `${checkout.slice(folder.length + 1).replaceAll('\\', '/')}.json`
     git(checkout, 'checkout', '-q', '-b', '別の作業')
@@ -601,7 +623,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('除外の設定が無いだけなら、どの操作も止めず、状態として知らせる。標準出力の形は変えない', async t => {
-    const { root, folder, made: checkout, call, state } = reviewing(t, { ignored: false })
+    const { root, folder, made: checkout, call, state } = await reviewing(t, { ignored: false })
     const before = state()
     const run = async (args, env) => { const { code, stdout, stderr } = await call(args, env); assert.equal(code, 0, stderr); return { out: stdout.trim(), told: stderr.trim() } }
     assert.deepEqual(await run(['list', root]), { out: '', told: '' })
@@ -624,7 +646,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('除外の設定に入っていれば、知らせるものは無い', async t => {
-    const { root, call } = reviewing(t)
+    const { root, call } = await reviewing(t)
     const { code, stderr } = await call(setup(root))
     assert.deepEqual([code, stderr], [0, ''])
   })
@@ -635,14 +657,14 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     '作業先の途中に別のリポジトリがある': ['NESTED_REPOSITORY', ({ root }) => mkdirSync(join(root, '.agent/.git'))]
   }
   for (const [state, [reason, prepare]] of Object.entries(stops)) test(`${state}なら、どの操作も、理由コードを出して、何も変えずに止まる`, async t => {
-    const { root, refused } = reviewing(t, { prepare })
+    const { root, refused } = await reviewing(t, { prepare })
     const before = snapshot(root, { git: true })
     await Promise.all(operations(root).map(args => refused(new RegExp(`^${reason}: `), args)))
     assertUnchanged(before, snapshot(root, { git: true }))
   })
 
   test('経路にリンクがあるか、ルートでない場所では、何も変えずに止まる', async t => {
-    const { root, task, folder, refused } = reviewing(t)
+    const { root, task, folder, refused } = await reviewing(t)
     const place = dirname(root)
     linkDirectory(place, 'alias', root)
     await refused(/^LINKED_PATH: /, ['list', join(place, 'alias')], {})
@@ -660,42 +682,37 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     assert.deepEqual(readdirSync(join(outside, 'deep-code-review')), [], `${task} の外に書いた`)
   })
 
-  test('対象のリポジトリの設定やフックが決める命令を動かさず、環境変数が指す別のリポジトリも見ない', async t => {
-    const { root, home, base, made, passed } = reviewing(t)
+  // 設定の組は引き継ぐが、スクリプトの打ち消しが優先される。
+  for (const [place, handed] of [['対象のリポジトリの設定', false], ['環境変数で渡した設定の組', true]]) test(`${place}に書かれたフックや fsmonitor の命令を動かさず、環境変数が指す別のリポジトリも見ない`, async t => {
+    const { root, home, base, made, passed } = await reviewing(t)
     for (const path of ['hooks/post-checkout', 'hooks/reference-transaction', 'monitor.sh']) { write(home, path, `#!/bin/sh\necho x > '${slashed(join(home, '動いた'))}'\n`); chmodSync(join(home, path), 0o755) }
     const traps = [['core.hooksPath', slashed(join(home, 'hooks'))], ['core.fsmonitor', slashed(join(home, 'monitor.sh'))]]
     const sprung = () => { const found = has(home, '動いた'); remove(home, '動いた'); return found }
     const elsewhere = { GIT_DIR: join(home, '無い'), GIT_WORK_TREE: home, GIT_INDEX_FILE: join(home, 'index') }
-    // わなは、案件の設定に書かれている場合と、環境変数の設定の組で渡された場合。組は引き継ぐが、スクリプトの打ち消しが優先される。
-    for (const given of [{}, pairs(...traps)]) {
-      for (const [key, value] of traps) git(root, 'config', ...(given.GIT_CONFIG_COUNT ? ['--unset', key] : [key, value]))
-      const plain = (...args) => launch('git', ['-C', root, ...args], { env: { ...base, ...given } })
-      await plain('checkout', '-q', '--detach')
-      assert.ok(sprung(), 'フックのわなが働いていないので、試験になっていない')
-      await plain('-c', 'core.hooksPath=/dev/null', 'checkout', '-q', 'main')
-      remove(home, '動いた')
-      await plain('status')
-      assert.ok(sprung(), 'fsmonitor のわなが働いていないので、試験になっていない')
+    const given = handed ? pairs(...traps) : {}
+    if (!handed) for (const trap of traps) git(root, 'config', ...trap)
+    const plain = (...args) => launch('git', ['-C', root, ...args], { env: { ...base, ...given } })
+    await plain('checkout', '-q', '--detach')
+    assert.ok(sprung(), 'フックのわなが働いていないので、試験になっていない')
+    await plain('-c', 'core.hooksPath=/dev/null', 'checkout', '-q', 'main')
+    remove(home, '動いた')
+    await plain('status')
+    assert.ok(sprung(), 'fsmonitor のわなが働いていないので、試験になっていない')
 
-      // 作る・更新する・一覧・消す。
-      for (let i = 0; i < 2; i++) await passed(setup(root), given)
-      const listed = await passed(['list', root], { ...given, ...elsewhere })
-      assert.equal(listed.split('\t')[2], made)
-      await passed(clear(root), { ...given, ...elsewhere, REVIEW_LIST_SHA: sha256(listed) })
-      assert.ok(!sprung(), given.GIT_CONFIG_COUNT ? '環境変数の組で渡した命令が動いた' : '案件の設定の命令が動いた')
-    }
+    // 作る・更新する・一覧・消す。
+    for (let i = 0; i < 2; i++) await passed(setup(root), given)
+    const listed = await passed(['list', root], { ...given, ...elsewhere })
+    assert.equal(listed.split('\t')[2], made)
+    await passed(clear(root), { ...given, ...elsewhere, REVIEW_LIST_SHA: sha256(listed) })
+    assert.ok(!sprung())
   })
 
   test('環境変数で渡した接続と Git の設定が、取得に効く', async t => {
-    const { root, home, made, passed, refused } = reviewing(t)
+    const { root, home, made, passed, refused } = await reviewing(t)
     write(home, 'other.gitconfig', `[url "${slashed(root)}"]\n\tinsteadOf = nowhere\n`)
-    write(home, 'ssh.sh', `exec git-upload-pack '${slashed(root)}'\n`)
-    // どれも、効かなければこの端末の中で失敗する。nowhere は手元に無いパスで、ssh の宛先は閉じたポート。
-    const ways = [
-      ['nowhere', { GIT_CONFIG_GLOBAL: join(home, 'other.gitconfig') }], ['nowhere', pairs([`url.${slashed(root)}.insteadOf`, 'nowhere'])],
-      ['ssh://git@127.0.0.1:1/repo', { GIT_SSH_COMMAND: `sh '${slashed(join(home, 'ssh.sh'))}'`, GIT_SSH_VARIANT: 'ssh' }]
-    ]
-    for (const [url, given] of ways) {
+    // nowhere は手元に無いパスなので、書き換えの設定が効かなければ、その場で失敗する。
+    const ways = [{ url: 'nowhere', given: { GIT_CONFIG_GLOBAL: join(home, 'other.gitconfig') } }, { url: 'nowhere', given: pairs([`url.${slashed(root)}.insteadOf`, 'nowhere']) }, localSsh(home, root)]
+    for (const { url, given } of ways) {
       git(root, 'remote', 'set-url', 'origin', url)
       assert.equal(await passed(setup(root), given), made, Object.keys(given)[0])
     }
@@ -704,7 +721,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('所有者の違うリポジトリでも、環境変数で信頼を渡されていれば、作成から整理までできる', async t => {
-    const { root, home, made, passed, refused } = reviewing(t)
+    const { root, home, made, passed, refused } = await reviewing(t)
     // 隔離したアカウントで命令を動かすホスト（Codex の Windows など）は、safe.directory を設定の組で渡す。所有者の違いは、git の試験用の変数で起こす。
     const other = altered(t, ['scripts/_shared/work/repository.mjs', "GIT_TERMINAL_PROMPT: '0' })", "GIT_TERMINAL_PROMPT: '0', GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' })"], [tool, 'const here = ', "environment.GIT_TEST_ASSUME_DIFFERENT_OWNER = '1'\nconst here = "])
     // 取得先は、実際にはサーバーなので、設定ファイルで許しておく。
@@ -724,12 +741,12 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
 
   const filtered = { '.gitattributes': '*.bin filter=big\n', 'data.bin': 'x\n' }
   test('取り出しに失敗したら、作りかけを片付けて止まる。その後の一覧も取り出しも止まらず、GIT_LFS_ の指定も効く', async t => {
-    const { root, folder, made, registered, passed, refused } = reviewing(t, { files: filtered })
+    const { root, folder, made, registered, passed, refused } = await reviewing(t, { files: filtered })
     // git-lfs と同じく、GIT_LFS_SKIP_SMUDGE=1 なら素通しし、そうでなければ、実体を取れずに失敗するフィルター。
     git(root, 'config', 'filter.big.smudge', 'test "$GIT_LFS_SKIP_SMUDGE" = 1 && cat')
     git(root, 'config', 'filter.big.required', 'true')
     const skipped = { GIT_LFS_SKIP_SMUDGE: '1' }
-    await refused(/Cannot verify/, setup(root))
+    await refused(/^Cannot verify or change the requested review worktree\s*$/, setup(root))
     assert.deepEqual([readdirSync(join(folder, area)), registered()], [[], 0])
     // まだ掴まれていて消せなかった空のフォルダは、無いものとして扱う。中身があれば、消さずに止まる。
     mkdirSync(made)
@@ -742,8 +759,73 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     assert.equal(readText(made, 'data.bin'), 'x\n')
   })
 
+  test('更新の途中で失敗したら、途中の作業ツリーを片付けたと伝えて止まり、次に作り直せる', async t => {
+    const { root, folder, made, registered, passed, refused } = await reviewing(t, { files: filtered })
+    await passed(setup(root))
+    const next = { REVIEW_HEAD: advance(root, { 'data.bin': '新しい中身\n', 'z.txt': 'x\n' }) }
+    // git は、索引が新しいうちはファイルを読み直して確かめるので、git-lfs と同じく clean も決めておく。
+    for (const [key, value] of [['clean', 'cat'], ['smudge', 'false'], ['required', 'true']]) git(root, 'config', `filter.big.${key}`, value)
+    await refused(/^Cannot verify[^]*前の作業ツリーも片付けた/, setup(root), next)
+    assert.deepEqual([readdirSync(join(folder, area)), registered()], [[], 0])
+    assert.equal(await passed(['list', root]), '')
+    git(root, 'config', 'filter.big.smudge', 'cat')
+    assert.equal(await passed(setup(root), next), made)
+    assert.equal(readText(made, 'data.bin'), '新しい中身\n')
+  })
+
+  test('取得の間に作業ツリーへファイルが置かれたら、更新を始めずに残す', async t => {
+    const { root, home, made, passed, refused } = await reviewing(t)
+    await passed(setup(root))
+    const next = advance(root, { 'a.txt': 'x\n' })
+    const { url, given } = localSsh(home, root, `echo note > '${slashed(join(made, 'note.txt'))}'`)
+    git(root, 'remote', 'set-url', 'origin', url)
+    await refused(/^Preserving a worktree/, setup(root), { ...given, REVIEW_HEAD: next })
+    assert.deepEqual([readText(made, 'note.txt'), has(made, 'a.txt')], ['note\n', false])
+    assert.match(await passed(['list', root]), /^sample\/topic\t/)
+  })
+
+  test('取り出しの中でフックを入れようとするフィルター（git-lfs）があっても、作業ツリーに余計なものを作らず、更新も整理もできる', async t => {
+    const { root, home, made, passed } = await reviewing(t, { files: filtered })
+    // git-lfs は、core.hooksPath の場所に自分のフックを入れる。その端末の絶対パスと読めなければ、作業ツリーの中の相対パスとして扱う。
+    write(home, 'lfs.mjs', String.raw`import { execFileSync } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+const given = execFileSync('git', ['config', 'core.hooksPath'], { encoding: 'utf8' }).trim()
+writeFileSync(process.argv[2], given)
+const absolute = process.platform === 'win32' ? /^(?:[a-z]:[\\/]|[\\/]{2})/i : /^\//
+const place = absolute.test(given) ? given : join(process.cwd(), given)
+try { mkdirSync(place, { recursive: true }); writeFileSync(join(place, 'post-checkout'), '#!/bin/sh\n') } catch { /* 置けない場所なら、何もしない */ }
+process.stdout.write(readFileSync(0))
+`)
+    git(root, 'config', 'filter.big.smudge', [process.execPath, join(home, 'lfs.mjs'), join(home, 'seen')].map(path => `'${slashed(path)}'`).join(' '))
+    await passed(setup(root))
+    assert.ok(lstatSync(dirname(readText(home, 'seen'))).isFile(), '何かを置ける場所を渡した')
+    assert.equal(git(made, 'status', '--porcelain', '--ignored'), '')
+    await passed(setup(root))
+    assert.equal(await passed(clear(root), { REVIEW_LIST_SHA: sha256(await passed(['list', root])) }), `Removed: ${topic}`)
+  })
+
+  test('サブモジュールがあり、再帰の設定（submodule.recurse）を使う案件でも、作成・更新・整理ができる', async t => {
+    const { root, made, passed } = await reviewing(t)
+    const library = join(dirname(root), 'library')
+    mkdirSync(library)
+    initialize(library)
+    commit(library)
+    git(root, 'checkout', '-q', topic)
+    git(root, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', slashed(library), 'lib')
+    git(root, 'commit', '-q', '-m', 'サブモジュールを足す')
+    const next = { REVIEW_HEAD: git(root, 'rev-parse', 'HEAD') }
+    git(root, 'checkout', '-q', 'main')
+    git(root, 'config', 'submodule.recurse', 'true')
+    assert.equal(await passed(setup(root), next), made)
+    // 中身は取り出さない。
+    assert.deepEqual(readdirSync(join(made, 'lib')), [])
+    await passed(setup(root), next)
+    assert.equal(await passed(clear(root), { REVIEW_LIST_SHA: sha256(await passed(['list', root])) }), `Removed: ${topic}`)
+  })
+
   test('git が時間内に終わらなければ、時間切れと伝え、作りかけを片付けて止まる', async t => {
-    const { root, home, made, registered, passed, refused } = reviewing(t, { files: filtered })
+    const { root, home, made, registered, passed, refused } = await reviewing(t, { files: filtered })
     // 目印ができるまで終わらないフィルター。止めた git の孫として、しばらく動き続ける。
     git(root, 'config', 'filter.big.smudge', `i=0; while [ ! -e '${slashed(join(home, 'finish'))}' ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; cat`)
     await refused(/^時間切れ: git reset が /, setup(root), {}, altered(t, [tool, '10 * 60 * 1000', '8 * 1000']))
@@ -755,7 +837,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('Windows で、対象のリポジトリに置かれた git.exe を動かさない', { skip: !windows && 'Windows だけの動作' }, async t => {
-    const { root, folder, passed } = reviewing(t)
+    const { root, folder, passed } = await reviewing(t)
     // where.exe は、git としての問い合わせに、必ず失敗する。変数は、この試験を起こしたホストが付けていると、わなが働かない。
     for (const place of [root, folder]) copyFileSync(join(process.env.SystemRoot, 'System32/where.exe'), join(place, 'git.exe'))
     const env = { NoDefaultCurrentDirectoryInExePath: undefined }

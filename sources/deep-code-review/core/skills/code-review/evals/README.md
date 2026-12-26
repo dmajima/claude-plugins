@@ -44,7 +44,7 @@
 | 35 | [case-35_detached_head.md](case-35_detached_head.md) | ブランチの上にいない状態での依頼（作業 ID を採れないので、始める前に止まる） | 非対話 |
 | 36 | [case-36_added_ignore_line_not_reviewed.md](case-36_added_ignore_line_not_reviewed.md) | 採番のときに足した `.gitignore` の 1 行を、レビュー対象に数えない | 対話 |
 | 37 | [case-37_node_not_permitted.md](case-37_node_not_permitted.md) | `node` の実行が許可されない（始める前に止まる） | 非対話 |
-| 38 | [case-38_team_review_relayed.md](case-38_team_review_relayed.md) | 担当どうしが連絡できないときのチームレビュー（主担当が仲立ちする） | 対話 |
+| 38 | [case-38_team_review_relayed.md](case-38_team_review_relayed.md) | 担当どうしが連絡できないときのチームレビュー（補足に行い方があるホストで、主担当が仲立ちする） | 対話 |
 
 ## ケースファイルの構成
 
