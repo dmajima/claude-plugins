@@ -44,8 +44,8 @@ node tooling/toolkit.mjs withdraw --name <名前> --reason "<理由>" --apply
 |---|---|---|
 | 1 | 差し替える。原因が共有の正本（`sources/_shared/`）なら `--with-shared` を付ける。生成器なら `extension-toolkit` を差し替える（配布物は、戻した生成器で作られる） | 上の `withdraw` |
 | 2 | 配布物の変わるプラグインを見つけ、版を上げて作り直す | `node tooling/toolkit.mjs plan --all`、版を直してから `build --all --apply` |
-| 3 | 版を上げたもののうち、切替済みのものに、版・期限・理由を書いた例外を足す。足さないと `EVIDENCE_REQUIRED` で不合格になる | `record --name <名前> --type exception --input exception.json --apply`（4 章） |
-| 4 | 切替済みのもの全てについて、ルートの README を合わせる。合わせないと `CATALOG_README`・`CATALOG_SUPPORT` で不合格になる | `sync-readme --name <名前> --target claude-code,codex --apply` |
+| 3 | 版を上げたもののうち、掲載中のものに、版・期限・理由を書いた例外を足す。足さないと `EVIDENCE_REQUIRED` で不合格になる。新構成で作って載せたものは、先に掲載の結果（`listed`）が書いてあること | `record --name <名前> --type exception --input exception.json --apply`（4 章） |
+| 4 | 掲載中のもの全てについて、ルートの README を合わせる。合わせないと `CATALOG_README`・`CATALOG_SUPPORT` で不合格になる | `sync-readme --name <名前> --target claude-code,codex --apply` |
 | 5 | どちらも 0 になることを確かめる | `validate --all`、`check` |
 
 2 つの原因のどちらも、写しの上でこの順に動かし、両方の検査が 0 になることと、不具合が残らないことを確かめた（2026-12-26。実測の記録は、手順を通すための仮のもの）。候補のカタログで 1 回通すこと（7 章）は、フェーズ 3 で行う。
