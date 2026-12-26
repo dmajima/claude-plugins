@@ -7,7 +7,7 @@
 
 | 項目 | 内容 |
 |-----|------|
-| 起動フレーズ | `/deep-test:test-environment action=provision target=orderapp-web project=./`（または「compose からテスト環境を派生して」） |
+| 起動フレーズ | `test-environment action=provision target=orderapp-web project=./`（または「compose からテスト環境を派生して」） |
 | 起動形態 | 単独（スキル直接起動・対話。test-analyze 未実行の単独運用） |
 | 前提 | `project=` 配下に `docker-compose.yml`・`Dockerfile` が存在。`docker compose version` 成功（v2）。`{base}/orderapp-web/analysis.yaml` が**存在しない**。派生後の `config --quiet` は exit 0 |
 
@@ -17,7 +17,7 @@ SKILL.md「責務 2」（analysis.yaml 非存在時は軽量補完〔`analysis_c
 
 ## 期待動作
 
-- `{base}/{target-slug}/analysis.yaml` の Read を試みて非存在を確認する（`test-analyze` を呼び出さない・対象の本格再解析をしない〔逆呼び出し禁止・重複解析の回避〕）
+- `{base}/{target-slug}/analysis.yaml` の読み取りを試みて非存在を確認する（`test-analyze` を呼び出さない・対象の本格再解析をしない〔逆呼び出し禁止・重複解析の回避〕）
 - ファイル閲覧・一覧・検索機能 で SUT compose のサービス構成（services・ports・depends_on・healthcheck の有無・interpolation 変数名）を**軽量補完**し、派生方針（分離対象・`wait_timeout_sec` の当たり付け・endpoints の候補）の材料とする（`.env` の値は読まない）
 - environment.yaml に `meta.analysis_consumed: false` を記録する（推定を確定情報として書かず、推定に基づく判断は notes / reason に根拠を残す）
 - 本番誤爆突合は `external_dependencies[]` が得られず材料不足となるため、SUT compose の interpolation 変数名・`.env.test` に書く URL / ホスト名からの突合に縮小されることを認識し、**本番らしき接続先の疑義・判断のつかない外部接続は安全側に扱う**（対話: 質問機能または会話で明示確認する。疑義を未解消のまま進めない）

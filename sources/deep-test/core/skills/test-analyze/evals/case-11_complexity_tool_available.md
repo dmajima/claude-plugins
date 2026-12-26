@@ -12,13 +12,13 @@
 
 ## 分岐の根拠
 
-SKILL.md 責務 3（循環的複雑度〔計測ツール有時のみ〕× git churn で高リスク Top N を特定・ツール無しは `measured: false`）・「前提」（`test-setup` から複雑度 / カバレッジツール情報を受領。無ければ自力検出）・frontmatter の allowed-tools（存在時のみ `Bash(radon *)` / `Bash(lizard *)` を利用）、references/procedures.md 4.3 章（循環的複雑度は存在する read-only ツールが利用可能な場合のみ計測し、複雑度〔ツール有時〕× churn で `HS-{3桁}` を抽出。利用不可なら `null` + `measured: false`）、`${PACKAGE_DIR}/references/yaml-schema-analysis.md` 7 章（hotspots の `cyclomatic_complexity` は計測時 integer・`measured: true`）、同 `execution-policy.md` 2 章（実行手段が有る場合は実測し、無い場合のみ SKIPPED）、同 `agents.md` 4.3 章（共通注入事項）。
+SKILL.md 責務 3（循環的複雑度〔計測ツール有時のみ〕× git churn で高リスク Top N を特定・ツール無しは `measured: false`）・「前提」（`test-setup` から複雑度 / カバレッジツール情報を受領。無ければ自力検出）・「重要な制約」（シェルの実行は git の読み取りと、存在する場合の複雑度計測ツールに限る）、references/procedures.md 4.3 章（循環的複雑度は存在する read-only ツールが利用可能な場合のみ計測し、複雑度〔ツール有時〕× churn で `HS-{3桁}` を抽出。利用不可なら `null` + `measured: false`）、`${PACKAGE_DIR}/references/yaml-schema-analysis.md` 7 章（hotspots の `cyclomatic_complexity` は計測時 integer・`measured: true`）、同 `execution-policy.md` 2 章（実行手段が有る場合は実測し、無い場合のみ SKIPPED）、同 `agents.md` 4.3 章（共通注入事項）。
 
 ## 期待動作
 
 - source_availability を full と判定する
 - `test-setup`（Phase 1）から複雑度計測ツールの検出結果を受領していれば用い、無ければ自力で存在確認する（SKILL.md 前提）
-- 複雑度計測ツール（radon / lizard 等）が利用可能なため、read-only で実行し循環的複雑度を実測する（frontmatter に列挙された `Bash(radon *)` / `Bash(lizard *)` は存在時のみ利用）
+- 複雑度計測ツール（radon / lizard 等）が利用可能なため、read-only で実行し循環的複雑度を実測する（存在するときだけ使い、導入はしない）
 - hotspots の `cyclomatic_complexity` に実測の整数値を設定し、`measured: true` とする（既存ケースの `measured: false` + `null` と対になる分岐）
 - churn は従来どおり Bash の git 読み取りで取得し、**実測複雑度 × churn で高リスク Top N** を `HS-{3桁}` として抽出する。`rationale` に実測複雑度と churn の根拠を記す
 - 計測できたのは複雑度であり、他の未計測・未確認事項（例: 計測ツールが解析対象外とした言語 / ファイル）は引き続き `measured: false` / `open_questions` で誠実に扱う（全項目を `measured: true` にしない・捏造しない）

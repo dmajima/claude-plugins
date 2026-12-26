@@ -67,7 +67,7 @@
 ### 3.1 判断手順
 
 1. **検証目的の特定**: ケースの title / requirement / expected から、目的が「自システム側の外部 IF 処理（送信データ生成・応答処理・エラーハンドリング）の検証」か「実外部システムとの疎通・契約整合そのものの検証」かを特定する
-2. **スタブの存在確認**: プロジェクト内のモックサーバー設定・スタブ構成（設定ファイル・docker-compose のモック定義・テスト用プロファイル等）を Glob / 検索機能で探索する
+2. **スタブの存在確認**: プロジェクト内のモックサーバー設定・スタブ構成（設定ファイル・docker-compose のモック定義・テスト用プロファイル等）をファイルの列挙と検索で探索する
 3. **判断**: test-levels.md 5.2 の表に照らして「スタブ実行」か「skipped」を決定する
 4. **簡易スタブの用意**: 「簡易に用意できる」場合に限り可（ケースの目的達成に必要な最小応答を返すローカルスタブが既存の仕組みで即座に構成できる場合のみ）。大きな工数を要するなら skipped とする。スタブ新設は対象プロジェクトのソース変更を伴わない範囲に限る
 
@@ -191,8 +191,10 @@ fail 判定の確定直後（次ケースへ進む前）に、以下をその場
 
 ```bash
 # SUT の project= ルートで対象 spec を実走する例（モックフィクスチャ利用・JUnit + line レポート）
-cd "<SUT の project= ルート>" && npx playwright test tests/<対象>.spec.ts --project=authenticated --reporter=line,junit
+cd "<SUT の project= ルート>" && DEEP_TEST_TASK="<作業 ID>" npx playwright test tests/<対象>.spec.ts --project=authenticated --reporter=line,junit
 ```
+
+- `DEEP_TEST_TASK` には、委譲で受け取った作業 ID（`task=`）を渡す。認証フィクスチャのログイン状態が、作業ごとの置き場に分かれる。実行の後に、今の作業の置き場が残っていないかを確かめ、残っていればその分だけを消す（`${PACKAGE_DIR}/references/playwright-test.md` 2.2）。ログイン状態のファイルは読まず、エビデンスへ写さない
 
 | runner の結果 | ケース status |
 |--------------|--------------|

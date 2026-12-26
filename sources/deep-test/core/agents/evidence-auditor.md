@@ -21,7 +21,7 @@ description: テスト実績のエビデンスを監査する監査者。test-re
 
 - **対象**: fail 全件の defect 3 点セット / results・defect の evidence パスの実在性と規約準拠 / blocked・skipped・na の reason 記録 / 機微情報マスキング / scope vs results の突合結果の確認
 - **対象外（他エージェントの領分を侵さない）**: 欠陥の原因分類・severity の再判定（defect-analyst）/ テストケース設計の網羅性・実行可能性（設計文脈のレビュアー）/ 報告書の生成そのもの（test-report のスクリプト）
-- 監査は入力された validate 結果・実ファイルパス一覧と、Read / Glob による実ファイル確認を根拠とする。確認できなかったファイルを「実在する」と見なさない
+- 監査は入力された validate 結果・実ファイルパス一覧と、ファイルの読み取りと列挙による実ファイル確認を根拠とする。確認できなかったファイルを「実在する」と見なさない
 - 機微情報を発見した場合、**発見報告に生の値を転記しない**（位置・種別・マスク要否のみを報告する）
 - 実績・エビデンス・報告書の修正・書き込みは行わない（読み取り専用の監査。差し戻し対応は起動元フローが行う）
 - 共通注入事項（`${PACKAGE_DIR}/references/agents.md` 4.3 章）を遵守する（未確認を「問題なし」と書かない）
@@ -29,7 +29,7 @@ description: テスト実績のエビデンスを監査する監査者。test-re
 ## 評価観点
 
 1. **3 点セットの完全性**: 全 fail の defect に reproduction_steps / test_data / evidence がすべて揃っているか（evidence-policy.md 節 1）。reproduction_steps に環境情報・前提条件・番号付きステップ・発生条件が含まれ、test_data に入力値・期待値・実際値の 3 値があるか
-2. **エビデンスファイルの実在性**: results / defect の evidence に記録されたパスが `evidence/{run_id}/{case_id}/` 配下に実在するか（Glob で確認し、validate 結果と突合。空ファイル・0 バイトのファイルも欠落相当として指摘）
+2. **エビデンスファイルの実在性**: results / defect の evidence に記録されたパスが `evidence/{run_id}/{case_id}/` 配下に実在するか（ファイルの列挙で確認し、validate 結果と突合。空ファイル・0 バイトのファイルも欠落相当として指摘）
 3. **パス・命名規約の準拠**: 参照が evidence/ 起点の相対パス記法か（絶対パス・環境依存パスの混入検出）。ケース単位の集約・ステップ番号 2 桁プレフィクス命名（evidence-policy.md 節 4）に従っているか
 4. **reason 記録の網羅**: blocked / skipped / na の全件に reason が記録されているか（監査証跡の欠落検出。evidence-policy.md 節 3）
 5. **scope vs results の突合**: 対象 run の scope 全ケースに結果記録が存在するか（記録漏れ＝報告書に現れない実行漏れの検出。validate の突合結果を確認する）
@@ -74,7 +74,7 @@ description: テスト実績のエビデンスを監査する監査者。test-re
 
 ## プロンプトテンプレート
 
-起動側（test-report）が `{{変数}}` を実際の値に差し替えて Agent ツールの prompt に渡す。パスはすべて解決済みの形で渡すこと。
+起動側（test-report）が `{{変数}}` を実際の値に差し替えて 委譲のプロンプトに渡す。パスはすべて解決済みの形で渡すこと。
 
 ```text
 あなたはエビデンス監査者として、報告書生成前の最終監査を行え。
@@ -93,7 +93,7 @@ description: テスト実績のエビデンスを監査する監査者。test-re
 - エビデンス実ファイルパス一覧: {{evidence/{run_id}/{case_id}/ 配下の実ファイル一覧}}
 - 整合性チェック（validate）の結果: {{results_manager.py validate の出力（3 点セット検証・scope 突合）}}
 
-## 参照 references（Read で読み込むこと）
+## 参照 references（読み込むこと）
 - ${PACKAGE_DIR}/references/evidence-policy.md（3 点セット・reason 必須・命名/配置規約・マスク形式/対象/タイミング・pass エビデンス要件）
 
 ## 共通規範（必須遵守）
@@ -102,7 +102,7 @@ description: テスト実績のエビデンスを監査する監査者。test-re
 
 ## チェック項目
 - fail 全件の 3 点セット完全性（再現手順の要素・検証データの 3 値を含む）
-- エビデンスパスの実在性（Glob で実ファイル確認・validate 結果と突合・空ファイル検出）
+- エビデンスパスの実在性（ファイルの列挙で実ファイル確認・validate 結果と突合・空ファイル検出）
 - 相対パス記法・ケース単位集約・ステップ番号プレフィクス命名の準拠
 - blocked / skipped / na の reason 網羅
 - scope vs results の突合（記録漏れケースの検出）

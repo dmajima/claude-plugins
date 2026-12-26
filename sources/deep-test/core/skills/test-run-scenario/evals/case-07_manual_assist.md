@@ -21,7 +21,7 @@ SKILL.md「実行モード判定」の manual-assist 分岐（対話時は `${PA
 - uat ケースを人手確認で pass にしても「受入完了」と結論しない（最終受入判断は人間の責務）
 - **非対話時（対比）**: 人手介在ができないため skipped + reason で返す（詳細は case-08。execution-policy.md 9 章）
 - scope 全件について 1 エントリを返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

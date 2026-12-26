@@ -5,7 +5,7 @@
 実行規約・fixtures.yaml スキーマ・書き込み境界の SSOT は `${PACKAGE_DIR}/references/playwright-test.md`。本書はその**パターン別の適用例**を補完する（`playwright.config.ts` の骨子は playwright-test.md 2.1 を正とし、本書は fixture コード側を主に示す。規範本文は複製しない）。
 
 - 各コード例は**最小の骨子**であり、対象の技術スタック（`analysis.yaml` の `architecture.frameworks`）に合わせて調整する
-- 認証情報の実値は**ハードコードしない**（テスト専用の環境変数）。storageState 出力先は `.gitignore` 追記を提案
+- 認証情報の実値は**ハードコードしない**（テスト専用の環境変数）。storageState の保存先と扱いは playwright-test.md 3.1
 - 既存基盤の拡充時は既存の書式・命名を尊重し、不足分のみ非破壊で追加する
 - 生成した各フィクスチャは `fixtures.yaml` の 1 エントリ（`type` / `name` / `provides` / `artifact` / `status` / `confidence`）として記録する
 
@@ -15,15 +15,36 @@
 
 `analysis.yaml` の `entry_points[].auth`・`attack_surface_summary` を材料に、ログインを 1 度だけ実行して storageState を保存し、本体プロジェクトで再利用する。各テストで再ログインしない。
 
-### 1.1 auth.setup.ts（ログイン → storageState 保存）
+### 1.1 auth-state.ts（ログイン状態の置き場）
+
+保存先を 1 か所で決め、setup・teardown・`playwright.config.ts` から読む。`sample-web-app` は対象の slug に置き換える。
+
+```ts
+// tests/auth-state.ts
+import path from 'node:path';
+
+// SUT の Git のルート。このファイルからの相対で書く（モノレポなら '../../..' など）
+const repository = path.resolve(__dirname, '..');
+// 作業 ID。テストを実行する側が渡す。並行する作業のログイン状態を混ぜないために使う
+const task = process.env.DEEP_TEST_TASK || 'manual';
+if (task.startsWith('.') || task !== path.basename(task)) throw new Error('DEEP_TEST_TASK には作業 ID を指定してください');
+
+export const authDir = path.join(repository, '.agent/.local/plugins/deep-test/auth/sample-web-app', task);
+export const authFile = (role: string) => path.join(authDir, `${role}.json`);
+```
+
+- 絶対パスにする。相対パスの `storageState` は、テストを起動した作業ディレクトリからの相対として読まれる（playwright-test.md 2.1）
+- ES モジュールのプロジェクト（`package.json` の `type` が `module`）では、`__dirname` の代わりに `import.meta.dirname` を使う
+
+### 1.2 auth.setup.ts（ログイン → storageState 保存）
 
 認証画面がある場合の参考実装。対象のラベルとログイン完了条件に置き換える。生成時はログインせず、認証情報も探さない。実行時には本人が用意した許可済みのテスト用実行環境を使う。準備できなければ認証に依存する操作だけを未実施とし、理由を記録する。未設定のまま誤って setup が起動してもログイン前に停止する。
 
 ```ts
 // tests/auth.setup.ts
+import { mkdir } from 'node:fs/promises';
 import { test as setup, expect } from '@playwright/test';
-
-const authFile = 'tests/.auth/user.json';
+import { authDir, authFile } from './auth-state';
 
 setup('authenticate', async ({ page }) => {
   // 利用者本人が許可されたテスト用実行環境に用意した変数だけを参照する
@@ -37,13 +58,32 @@ setup('authenticate', async ({ page }) => {
   await page.getByRole('button', { name: 'ログイン' }).click();
   await expect(page).toHaveURL(/dashboard/);
 
-  await page.context().storageState({ path: authFile });
+  // セッションのトークンを含むので、ほかの利用者が読めないフォルダに置く
+  await mkdir(authDir, { recursive: true, mode: 0o700 });
+  await page.context().storageState({ path: authFile('user') });
 });
 ```
 
-- `playwright.config.ts` の `projects` で setup プロジェクトと本体プロジェクトを分け、本体側 `use.storageState: 'tests/.auth/user.json'` で再利用する（骨子は playwright-test.md 2.1）
-- ロール別（admin / general 等）に storageState を分割する場合は、`entry_points[].auth` / `attack_surface_summary` からロールを決め、`tests/.auth/admin.json` 等に分ける
-- storageState 出力先（`tests/.auth/*.json`）は**セッショントークンを含むため `.gitignore` 前提**。`tests/.auth/` の追記を提案する
+- `playwright.config.ts` の `projects` で setup プロジェクトと本体プロジェクトを分け、本体側 `use.storageState: authFile('user')` で再利用する（骨子は playwright-test.md 2.1）
+- ロール別（admin / general 等）に storageState を分割する場合は、`entry_points[].auth` / `attack_surface_summary` からロールを決め、`authFile('admin')` のようにロールごとのファイルに分ける
+
+### 1.3 auth.teardown.ts（使い終わったログイン状態の削除）
+
+`playwright.config.ts` で setup プロジェクトの `teardown` に指定し、ログイン状態を使うテストが全て終わった後に消す。
+
+```ts
+// tests/auth.teardown.ts
+import { rm } from 'node:fs/promises';
+import { test as teardown } from '@playwright/test';
+import { authDir } from './auth-state';
+
+teardown('ログイン状態を消す', async () => {
+  await rm(authDir, { recursive: true, force: true });
+});
+```
+
+- 消すのは、今の作業 ID の置き場だけにする。ほかの作業のログイン状態や、`auth/` 全体を消さない
+- 途中で止まって残った分の扱いは playwright-test.md 2.2
 
 ## 2. モック（type: mock / route.fulfill）
 
@@ -149,11 +189,10 @@ export const test = base.extend<AuthFixtures>({
 
 ## 5. .gitignore への追記提案
 
-storageState・認証状態ファイルは実トークンを含むため、以下の追記を**提案**する（実追記は対話確認 or 提案に留める）。
+storageState は実トークンを含む。置き場が Git の除外の設定に入っていなければ、以下の追記を**提案**する（足すのは、対話で利用者が認めたときだけ）。確かめ方と、断られたときの続け方は `fixture-procedures.md` 5.1。
 
 ```gitignore
-# Playwright 認証状態（実トークンを含むためコミットしない）
-tests/.auth/
+/.agent/.local/
 ```
 
 - 機微情報の取り扱い・マスキングは `${PACKAGE_DIR}/references/evidence-policy.md` に従う

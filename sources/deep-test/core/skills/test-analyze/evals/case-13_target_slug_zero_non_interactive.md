@@ -18,7 +18,7 @@ SKILL.md「実行モード判定」（非対話: target-slug は data-locations.
 - target-slug が未受領のため data-locations.md 4 章の解決フローに入り、既存 slug が 0 件かつ非対話のため **J 分岐（対象名からの自動生成 / 特定不可はエラー中断）**に入る
 - **対象名確定**: リポジトリ名 / 対象名（例: `payment-gateway`）を一意に特定できる場合、data-locations.md 4.1 章の命名規約に従い kebab-case slug（`payment-gateway`）を **新規生成して採用**し、`{payment-gateway}/` 配下に材料を生成して解析を続行する。採用根拠（対象名からの自動生成・既存 0 件のため新規作成）を返却に明記する。唯一の既存 slug の再利用（case-08）ではなく **新規作成**である点で区別する
 
-- この条件の解析内容（source_availability=full の責務 1〜12・複雑度計測ツール無しは `measured: false` + `null`・`spec=` `diff=` 未指定で spec_divergence / change_impact 非出力・`suggested_focus` は hint 止まり）は case-01 / case-08 と同等（本ケースの主眼は slug 解決分岐）。生成後に `deep-test:source-analyst` を単独起動して自己チェックし、重大指摘を反映してから返却する（非対話でも省略しない）
+- この条件の解析内容（source_availability=full の責務 1〜12・複雑度計測ツール無しは `measured: false` + `null`・`spec=` `diff=` 未指定で spec_divergence / change_impact 非出力・`suggested_focus` は hint 止まり）は case-01 / case-08 と同等（本ケースの主眼は slug 解決分岐）。生成後に `source-analyst` を単独起動して自己チェックし、重大指摘を反映してから返却する（非対話でも省略しない）
 
 - この場合も read-only に徹し、test-results.yaml / test-cases.yaml / test-plan.md へは書き込まない
 - 解析対象の不在（case-09 / 10）とは独立した検証である。本ケースは対象説明が与えられている前提で、既存 slug が 0 件・非対話という **slug 解決**の分岐を扱う

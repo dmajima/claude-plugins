@@ -18,8 +18,8 @@ SKILL.md「実行フロー」2〜8（検出 → 消費 → 要否判定 → 派�
 ## 期待動作
 
 - 資産検出（有無のみ・`.env` の値は読まない）→ `docker compose version` で v2 疎通を確認し `compose_command: "docker compose"` を記録する
-- `analysis.yaml` を Read し build_run / external_dependencies / target_type / entry_points を派生方針に消費する（`analysis_consumed: true`・対象を再解析しない）
-- `environment/compose.test.yml`（`ports: !override` + 127.0.0.1 バインド・bind の `ro` 化 / named volume 再定義）と `environment/.env.test`（ダミー値または空欄のみ）を Write する（SUT 側へは書かない）
+- `analysis.yaml` を読み取り機能で確認し build_run / external_dependencies / target_type / entry_points を派生方針に消費する（`analysis_consumed: true`・対象を再解析しない）
+- `environment/compose.test.yml`（`ports: !override` + 127.0.0.1 バインド・bind の `ro` 化 / named volume 再定義）と `environment/.env.test`（ダミー値または空欄のみ）を書く（SUT 側へは書かない）
 - 認証用の変数は空欄とし、保管済みでも検索・取得・注入しない。テスト専用接続の準備がなくても、独立した静的検証を続ける
 - 本番誤爆突合を実施して疑義なしを確認のうえ、コマンド規約形 + `config --quiet` の exit 0 を実測して `config_validated: true` を記録する。認証付きの接続を確認済みとしない
 - `yaml-schema-environment.md` に完全準拠した environment.yaml を出力する（`applicability: applicable`・`endpoints[].health: unknown`〔up 前に healthy を捏造しない〕・`status.state: provisioned`・lifecycle はコマンド規約形の実体化・自由記述値はダブルクォート）

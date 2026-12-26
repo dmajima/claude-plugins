@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "deep-test",
-  "version": "3.2.6",
+  "version": "4.0.0",
   "description": "テスト分析・設計・環境準備・実行・証跡の確認と再テスト",
   "author": {
     "name": "dmajima"

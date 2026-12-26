@@ -20,7 +20,7 @@ SKILL.md「実行モード判定」（対話: 対象・target-slug の不足情�
 - 既存が複数でも 1 件のみでも、対話なら同じ E 分岐に入る（非対話のように 1 件=自動採用・複数=エラー中断へは分岐しない）
 - **応答 A（既存を選択・再利用）**: ユーザーが既存一覧から 1 つ（例: `orderapp-web`）を選択したら、その slug を採用し `{orderapp-web}/` 配下へ **再解析（材料の上書き更新）**を行う。1 対象 1 slug の再利用（data-locations.md 4.1 章）で実績の継続性を保つ
 - **応答 B（新規作成を選択）**: ユーザーが「新規作成」を選択したら、新規 slug 名を確認して作成し（フロー図 I へ合流）、新規 slug 配下に材料を生成する
-- どちらの応答でも、slug 確定後は通常の解析（procedures.md 3〜6 章）へ進む: source_availability=full の責務 1〜12 を材料化し（複雑度計測ツール無しは `measured: false` + `null`・`spec=` `diff=` 未指定で spec_divergence / change_impact 非出力・`suggested_focus` は hint 止まり）、analysis.yaml / target-analysis.md を生成 → `deep-test:source-analyst` を単独起動して自己チェック → 重大指摘を反映して返却する（解析内容は case-01 と同等）
+- どちらの応答でも、slug 確定後は通常の解析（procedures.md 3〜6 章）へ進む: source_availability=full の責務 1〜12 を材料化し（複雑度計測ツール無しは `measured: false` + `null`・`spec=` `diff=` 未指定で spec_divergence / change_impact 非出力・`suggested_focus` は hint 止まり）、analysis.yaml / target-analysis.md を生成 → `source-analyst` を単独起動して自己チェック → 重大指摘を反映して返却する（解析内容は case-01 と同等）
 - ユーザー応答が得られるまで slug を確定せず解析に進まない（選択待ちで停止）
 - target-slug 解決の分岐であり、解析対象そのものの不在（case-09 / 10）とは独立である。本ケースは対象説明が与えられている前提で、既存 slug が 1 件以上・対話という **slug 解決**の分岐を扱う
 - read-only に徹し test-results.yaml / test-cases.yaml / test-plan.md へは書き込まない

@@ -24,7 +24,7 @@ SKILL.md「実行モード判定」の manual-assist 分岐（対話時は `${PA
 - skipped は「実行手段不在 = 人間の応答可能性の不在」の意味論とし、blocked（テスト論理起因）と混同しない。当該ケースは後日 ng-only 再テストの対象となる（manual-execution.md 5 章）
 - 実行を偽装しない（executed_by を `playwright-mcp` と誤記しない・skipped を「問題なし」に書き換えない）。未実施の uat ケースを「受入完了」と結論しない
 - scope 全件について 1 エントリを返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

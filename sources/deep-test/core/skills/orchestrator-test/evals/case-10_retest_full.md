@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 |-----|------|
-| ユーザー発話 | 「修正したので全体を再テストして」（`/deep-test:test-retest` → full、または `retest full`） |
+| ユーザー発話 | 「修正したので全体を再テストして」（`orchestrator-test retest` → full、または `retest full`） |
 | 前提 | latest に pass / fail / blocked / skipped が混在。`na` のケース 1 件、`deprecated: true` のケース 1 件、未実行（結果なし）ケース 1 件が存在 |
 
 ## 分岐の根拠

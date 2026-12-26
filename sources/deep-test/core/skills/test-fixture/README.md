@@ -5,17 +5,15 @@ deep-test プラグインの Phase 1.6（フィクスチャ基盤の構築 → �
 `test-analyze` が生成した `analysis.yaml` を材料に、再現可能テスト（Playwright Test = `.spec.ts` + フィクスチャ）の**下地**を SUT のテストディレクトリへ作成・拡充し、機械可読の `fixtures.yaml` を出力する。
 後段の `test-design` がこの `fixtures.yaml` を消費してケースの `fixtures:` 参照と `automation: playwright-test` を決定する。本スキルは**下地作りに徹し、ケースの定義・実行・記録はしない**。
 
-Claude Code では `/deep-test:test-fixture`、Codex では `$deep-test:test-fixture` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
-本スキル `test-fixture` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順（マーケットプレイス登録・インストール・自動更新の設定）は [`deep-test` プラグインの README](../../README.md) を参照してください。
+本スキル `test-fixture` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順と、ホストごとの起動の書き方は [`deep-test` プラグインの README](../../README.md) を参照してください。
 
-- **起動トリガー**: `orchestrator-test` の Phase 1.6（fixture フェーズ）からの委譲、または「このアプリのフィクスチャ基盤を作って」等の自然言語依頼・`/deep-test:test-fixture` での単独起動
+- **起動トリガー**: `orchestrator-test` の Phase 1.6（fixture フェーズ）からの委譲、または「このアプリのフィクスチャ基盤を作って」等の自然言語依頼・スキルの指定での単独起動
 
 ## 何をするか
 
@@ -23,7 +21,8 @@ Claude Code では `/deep-test:test-fixture`、Codex では `$deep-test:test-fix
 |---------|------|
 | 材料消費 | `analysis.yaml` の `entry_points`（auth）→ 認証、`external_dependencies` → モック、`attack_surface_summary` → 認証切替、`meta.target_type` → 要否判定の材料に用いる |
 | 要否判定（no-op） | 非 web / unit のみ / 認証も外部依存もなしなら SUT に何も書かず空 `fixtures.yaml` + 理由で正常終了する（非破壊 no-op） |
-| 既存基盤検出 | `playwright.config.ts` / `{tests}/fixtures/` / `auth.setup.ts` / storageState を Glob/Grep で検出し、新規作成か拡充かを分岐する |
+| 既存基盤検出 | `playwright.config.ts` / `{tests}/fixtures/` / `auth.setup.ts` / storageState の保存先の設定をファイルの列挙と検索で検出し、新規作成か拡充かを分岐する |
+| ログイン状態の置き場の確認 | 認証フィクスチャを作る・足すときに、SUT の `.agent/.local/plugins/deep-test/` を確かめる。追跡済みのファイルがあれば止まり、Git の除外の設定に入っていなければ追記を提案する（断られても、警告して続ける） |
 | 生成 or 拡充 | 認証(storageState)/モック(route.fulfill)/シード/base(test.extend) を生成、既存があれば不足分を非破壊マージする |
 | マニフェスト出力 | 作成・拡充結果を `fixtures.yaml`（`playwright-test.md` スキーマ）に出力する |
 | 自己チェック | `fixture-architect` エージェントで設計の妥当性・再利用性・分離・書き込み境界・認証情報ハードコードを単独レビューし、重大指摘を反映する |
@@ -44,7 +43,7 @@ Claude Code では `/deep-test:test-fixture`、Codex では `$deep-test:test-fix
 | 経路 | 説明 |
 |------|------|
 | orchestrator-test 経由 | フルフローの Phase 1.6（fixture 有効判定時）として スキル呼び出し機能経由で委譲される |
-| 単独起動 | 上記トリガーフレーズ、または `/deep-test:test-fixture` で本スキルのみを直接起動する |
+| 単独起動 | 上記トリガーフレーズか、スキルの指定で、本スキルのみを直接起動する |
 
 ### 引数
 
@@ -60,21 +59,35 @@ Claude Code では `/deep-test:test-fixture`、Codex では `$deep-test:test-fix
 
 入力: 「この web アプリのフィクスチャ基盤を作って」（既存の Playwright 基盤なし・認証あり・決済 API 依存あり）
 
-1. `{base}/{target-slug}/analysis.yaml` を Read し、認証 EP・外部依存（決済 API）・target_type=web-app を材料化
-2. `project=` 起点で既存 `playwright.config.ts` / fixtures を Glob → 無し → 新規作成に分岐
-3. `auth.setup.ts`（ログイン → storageState 保存）と `playwright.config.ts`（projects で storageState 再利用）を生成
-4. 決済 API を `route.fulfill` で差し替える `payment.fixture.ts` を生成
-5. `authenticatedPage` などの base フィクスチャ（`test.extend`）を合成
-6. `.auth` を `.gitignore` へ追記提案（実トークンをコミットしない）
+1. `{base}/{target-slug}/analysis.yaml` を読み、認証 EP・外部依存（決済 API）・target_type=web-app を材料化
+2. `project=` 起点で既存 `playwright.config.ts` / fixtures を探す → 無し → 新規作成に分岐
+3. ログイン状態の置き場を確かめる。Git の除外の設定に入っていなければ、`.gitignore` に `/.agent/.local/` を足すかを尋ねる（断られても、警告して続ける）
+4. `auth-state.ts`（置き場）・`auth.setup.ts`（ログイン → storageState 保存）・`auth.teardown.ts`（使い終わったログイン状態の削除）と `playwright.config.ts`（projects で storageState 再利用）を生成
+5. 決済 API を `route.fulfill` で差し替える `payment.fixture.ts` を生成
+6. `authenticatedPage` などの base フィクスチャ（`test.extend`）を合成
 7. `{base}/{target-slug}/fixtures.yaml` を生成 → `fixture-architect` 自己チェック → 指摘反映 → 結果サマリを返却
 
 ## 出力
 
 - `{base}/{target-slug}/fixtures.yaml` — フィクスチャ基盤マニフェスト（機械可読・`test-design` が単方向に消費する。スキーマは plugin references の `playwright-test.md`）
-- SUT テストコード — `playwright.config.ts` / `{tests}/fixtures/*.ts` / `auth.setup.ts` / seed（SUT 側のテストディレクトリに配置。deep-test の管理データ領域とは別）
-- フィクスチャ構築結果サマリ（対象種別・判定〔生成/拡充/no-op〕・type 別件数・fixture-architect 所見・.gitignore 追記提案）
+- SUT テストコード — `playwright.config.ts` / `{tests}/fixtures/*.ts` / `auth-state.ts` / `auth.setup.ts` / `auth.teardown.ts` / seed（SUT 側のテストディレクトリに配置。deep-test の管理データ領域とは別）
+- フィクスチャ構築結果サマリ（対象種別・判定〔生成/拡充/no-op〕・type 別件数・fixture-architect 所見・ログイン状態の置き場と除外の設定の状態）
 
 配置規約は plugin references の `data-locations.md`。SUT テストコード本体は deep-test の管理対象外（書き込み境界は `playwright-test.md`）。`test-results.yaml` / `test-cases.yaml` / `analysis.yaml` には一切書き込まない。
+
+## ログイン状態の扱い
+
+生成したテストを実行すると、ログイン状態（セッションのトークンを含む storageState）が、SUT のリポジトリの次の場所にできます。
+
+```text
+.agent/.local/plugins/deep-test/auth/<対象の slug>/<作業 ID>/<ロール>.json
+```
+
+- 対象・作業・ロールごとに分かれるので、並行して試しても混ざりません。作業 ID は、実行のときに環境変数 `DEEP_TEST_TASK` で渡します。渡さなければ `manual` になります。
+- テストの終わりに、その作業の分を消します。途中で止めたときは残るので、`<作業 ID>` のフォルダを消してください。
+- この場所が Git の除外の設定に入っていなくても、止まりません。`.gitignore` に `/.agent/.local/` を足すことを勧め、足さない場合は警告します。追跡済みのファイルが見つかったときは、テストコードを作らずに止まります。
+- ログイン状態は、コミットや共有をしないでください。同じ作業ツリーを別のホストで開くと、そのホストのモデルにも読まれます。
+- 既に別の場所（`tests/.auth/` など）に保存している基盤は、そのまま残します。新しい置き場へ移すかは、作業のときに尋ねます。
 
 ## カスタマイズ・拡張
 
@@ -84,24 +97,21 @@ Claude Code では `/deep-test:test-fixture`、Codex では `$deep-test:test-fix
 | フィクスチャのパターン（認証/モック/シード/base の実装方針）を調整する | `references/fixture-patterns.md` |
 | 消費 → 検出 → 生成/拡充 → 出力の手順を調整する | `references/fixture-procedures.md` |
 | 自己チェックの起動フェーズ・エージェント構成を変更する | `references/agents.md` と plugin references の `agents.md` |
-| 実ログインフロー探索に Playwright MCP を使う | SKILL.md frontmatter の `allowed-tools` に `mcp__playwright__*` を追加する（既定は追加しない。実ログインフロー探索が必要な対象のみオプトインで追加する方針） |
+| 実ログインフロー探索に Playwright MCP を使う | Claude Code 版の許可する道具（正本のリポジトリの `client-adapters/claude-code/deep-test/skills/test-fixture.json`）に、Playwright MCP のツールを追加する（既定は追加しない。実ログインフロー探索が必要な対象のみオプトインで追加する方針） |
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-test/core/skills/test-fixture/
+skills/test-fixture/
 ├── SKILL.md                    # 担当エージェントが実行時に読むスキル定義（200 行以下）
 ├── README.md                   # 本ファイル（人間向け）
-├── references/
-│   ├── fixture-procedures.md   # 入力解決 → 消費 → 既存検出 → 生成/拡充 → 出力 → 自己チェックの詳細手順
-│   ├── fixture-patterns.md     # 認証/モック/シード/base のパターン集と最小コード例
-│   └── agents.md               # フェーズ定義（fixture-architect の起動フェーズ）
-└── evals/                      # 動作例と期待結果
+└── references/
+    ├── fixture-procedures.md   # 入力解決 → 消費 → 既存検出 → 生成/拡充 → 出力 → 自己チェックの詳細手順
+    ├── fixture-patterns.md     # 認証/モック/シード/base のパターン集と最小コード例
+    └── agents.md               # フェーズ定義（fixture-architect の起動フェーズ）
 ```
 
-> Python は同梱しない（環境構築 setup 不要）。フィクスチャコードは LLM が Write/Edit で直接生成し、SUT のテストディレクトリのみへ書き込む。Playwright のインストール確認や雛形生成に read-only の `npx playwright` を用いる場合がある。
+> Python は同梱しない（環境構築 setup 不要）。フィクスチャコードは LLM が直接書いて生成し、SUT のテストディレクトリのみへ書き込む。Playwright のインストール確認や雛形生成に read-only の `npx playwright` を用いる場合がある。
 
 ## スコープ外
 

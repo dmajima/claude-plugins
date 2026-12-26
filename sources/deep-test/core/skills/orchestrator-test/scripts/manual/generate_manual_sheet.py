@@ -9,7 +9,7 @@ test-cases.yaml の手動系ケース（automation: manual-assist / exploratory�
 タイムボックス・セッション記入欄）で出力する。
 
 起動主体は **`orchestrator-test` のみ**。実行スキルは本スクリプトを起動せず、
-オーケストレータから Skill args `manual-sheet={path}` で受領したパスを skipped の reason に
+オーケストレータから委譲の引数 `manual-sheet={path}` で受領したパスを skipped の reason に
 転記するだけとする（スクリプト実行の責務一元化）。用途は (1) 非対話時の一括生成
 (2) 対話時の「後で実施」縮退時のオンデマンド生成 (3) 単独依頼（手順書だけ欲しい）。
 
@@ -35,6 +35,8 @@ import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
+# 配布物の中に __pycache__ を作らない
+sys.dont_write_bytecode = True
 
 import argparse
 import os
@@ -53,13 +55,13 @@ except ImportError:
 
 # テストレベル表示名の共有モジュール（<plugin>/scripts/common/levels.py）を import する。
 # 本ファイル（skills/orchestrator-test/scripts/manual/）からプラグインルート直下の
-# scripts/common/ までの相対深度は 5 階層（../ を 5 個。results_manager.py と同じ）。
+# scripts/common/ までの相対深度は 4 階層（../ を 4 個。results_manager.py と同じ）。
 sys.path.insert(
     0,
     os.path.normpath(
         os.path.join(
             os.path.dirname(os.path.abspath(__file__)),
-            "..", "..", "..", "..", "..", "references", "scripts", "common",
+            "..", "..", "..", "..", "scripts", "common",
         )
     ),
 )

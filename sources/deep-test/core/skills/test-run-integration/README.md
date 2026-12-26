@@ -3,15 +3,13 @@
 内部結合テスト（IT-a / integration-internal / TC-ITA）と外部結合テスト（IT-b / integration-external / TC-ITB）を Playwright MCP + API 呼び出しで実施する実行スキル。
 モジュール間・画面間の連携フローと外部システム・API 連携を確認し、テストケース単位の中間結果 JSON をオーケストレータへ返却する。
 
-Claude Code では `/deep-test:test-run-integration`、Codex では `$deep-test:test-run-integration` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
-本スキル `test-run-integration` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順（マーケットプレイス登録・インストール・自動更新の設定）は [`deep-test` プラグインの README](../../README.md) を参照してください。
+本スキル `test-run-integration` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順と、ホストごとの起動の書き方は [`deep-test` プラグインの README](../../README.md) を参照してください。
 
 - **起動トリガー**: `orchestrator-test` の run フェーズから scope に結合レベル（IT-a／IT-b）のケースが含まれる場合に自動委譲される（MCP ゲート通過後）。必須入力（target-slug／run_id／対象ケース／対象 URL）が揃わない直接依頼時は実行せずオーケストレータ経由を案内する
 
@@ -31,7 +29,7 @@ Claude Code では `/deep-test:test-run-integration`、Codex では `$deep-test:
 
 | 経路 | 説明 |
 |------|------|
-| オーケストレータ経由（標準） | `/deep-test:test` のフルフロー、または run-only / 再テストモードの run フェーズから、scope に結合レベルのケースが含まれる場合に自動委譲される（MCP ゲート通過後） |
+| オーケストレータ経由（標準） | `orchestrator-test` のフルフロー、または run-only / 再テストモードの run フェーズから、scope に結合レベルのケースが含まれる場合に自動委譲される（MCP ゲート通過後） |
 | 単独起動 | 必須入力（target-slug / run_id / 対象ケース / 対象 URL）が揃わない場合は実行せず、オーケストレータ経由の起動を案内する |
 
 ### 入出力
@@ -56,20 +54,17 @@ Claude Code では `/deep-test:test-run-integration`、Codex では `$deep-test:
 | IT-a / IT-b の確認手順の拡充 | `references/integration-execution.md` 1〜2 章を更新する |
 | スタブ判断基準の変更 | プラグイン共通 `references/test-levels.md` 5 章（SSOT）を改訂する（本スキル側は運用手順のみ） |
 | マスキング対象の追加 | プラグイン共通 `references/evidence-policy.md` 5 章（SSOT）を改訂する |
-| 利用 MCP ツールの増減 | プラグイン共通 `references/playwright-mcp.md` 5 章（正本ツールリスト）を改訂したうえで、SKILL.md frontmatter の allowed-tools へ同期する（同期義務） |
-| 動作分岐の検証ケース追加 | `evals/` に `case-NN_<slug>.md` を追加し、`evals/README.md` の一覧表を更新する |
+| 利用 MCP ツールの増減 | プラグイン共通 `references/playwright-mcp.md` 5 章（正本ツールリスト）を改訂したうえで、Claude Code 版の許可の一覧（正本のリポジトリの `client-adapters/claude-code/deep-test/skills/test-run-integration.json`）へ同期する（同期義務） |
+| 動作分岐の検証ケース追加 | 正本のリポジトリの `sources/deep-test/core/skills/test-run-integration/evals/` に `case-NN_<slug>.md` を追加し、同じ場所の `README.md` の一覧表を更新する（配布物には入らない） |
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-test/core/skills/test-run-integration/
+skills/test-run-integration/
 ├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-├── references/
-│   └── integration-execution.md          # IT-a/IT-b 実行・スタブ判断・API 補助確認・マスキング
-└── evals/                                # 動作例と期待結果
+└── references/
+    └── integration-execution.md          # IT-a/IT-b 実行・スタブ判断・API 補助確認・マスキング
 ```
 
 ## スコープ外

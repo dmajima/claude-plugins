@@ -37,7 +37,10 @@
 | 28 | case-28_manual_count_in_approval_gate.md | 人間承認ゲートで手動実施ケース件数を提示（select 出力 details.automation の機械集計・manual-assist / exploratory 内訳付き） | フル・対話 |
 | 29 | case-29_non_interactive_manual_sheet_fallback.md | 非対話の手動系ケース縮退（Phase 5 手順 0.5 の手順書一括生成 → manual-sheet= 付与 → skipped reason にパス転記・生成失敗はフェイルオープン） | フル・非対話 |
 | 30 | case-30_environment_yaml_parse_check.md | Phase 1.7 provision 受領後の environment.yaml parse 検証（venv Python safe_load・失敗は再委譲 1 回 → 環境なし縮退・venv 不在は目視縮退・フローを止めない） | フル（対話 / 非対話共通） |
-| [case-31_two_runs.md](case-31_two_runs.md) | 古い中断実行を指定して再開 | 進捗と実績の識別子が一致する A の未記録分だけを再開する。 | A の既存実績を保持し残り1件だけ追記。B は中断のまま。新規 run の作成なし。 |
+| 31 | case-31_two_runs.md | 古い中断実行を指定して再開（進捗と実績の識別子が一致する A の未記録分だけを再開し、B は中断のまま。新規 run の作成なし） | resume |
+| 32 | case-32_cannot_number_task.md | 作業 ID を採番できない場所（Git の外・コミットなし・detached HEAD・Node.js が無い）→ 手で作らず、理由を伝えて停止 | フル（対話 / 非対話共通） |
+| 33 | case-33_not_ignored_continue.md | 作業フォルダが未除外 → 1 回だけ確かめ、断られても続ける（非対話は尋ねない） | フル（対話 / 非対話） |
+| 34 | case-34_progress_conflict_after_start_run.md | run の採番の直後に進捗の更新が競合 → 新規採番せず、同じ run_id を照合して残す | run-only（Phase 5） |
 
 ## ケースファイルの構成
 
@@ -58,6 +61,7 @@
 - モード軸: フル（case-01）/ 再テスト ng-only（case-02）/ resume（case-03・14）/ 非対話（case-05・17）/ design-only（case-07）/ run-only（case-08、levels 未指定は case-19）/ report-only（case-09、実績 0 件は case-20）/ 再テスト full（case-10）/ 再テスト ids（case-21）
 - ゲート軸: 4 ゲート通過（case-01）/ 承認済みケースゲート draft 混入（case-18）/ MCP ゲート停止（case-03）/ 設計レビューゲート遡行（case-04・16）/ 今回の実行許可を照合（case-05）/ 人間承認否認（case-11）/ 結果レビュー遡行（case-13）
 - スクリプト軸: init〜summary の正常系（case-01・02）/ record exit 2 の一次バリデーションと exit 3 / 64 の区別（case-06）/ validate の最終バリデーション違反（scope 突合の記録欠落）による停止と中断中の復帰の区別（case-23）/ select の対象判定マトリクス（case-02・10・21・13）
+- 作業フォルダの軸: 採番できない場所での停止（case-32）/ 未除外で続ける（case-33）/ 進捗の更新の競合（case-34）
 - 安全系・解決系の軸: 環境安全（本番既定禁止・破壊的操作。case-12）/ target-slug 解決の対話・非対話対（case-15・17）
 - setup 受領軸: Phase 1 の setup 検出結果の受領（新規 MCP 登録・未ロードは再起動ハンドオフ停止＝case-03 / PARTIAL は停止せず続行〔対話＝case-22 / 非対話＝case-24〕）
 - 環境軸: Phase 1.7 の provision 委譲 → design 移行・up（Phase 5 手順 0）・down（Phase 6 PASS 後）のライフサイクル統合（case-25）/ NEEDS REVISION 時の維持（case-26）/ resume 時の ps + health 再確認による再利用・作り直し（case-27）。環境派生の実務・縮退（applicability・skipped / blocked 材料）は test-environment の evals が担い、本 evals はオーケストレータ側の委譲タイミングと判定のみを扱う

@@ -8,7 +8,7 @@ Playwright MCP ツールが現セッションで未ロードのケース。IT-a�
 |-----|------|
 | 委譲 args | `target-slug=order-management-web` / `run_id=R20260717-160000` / ケース: `[TC-ITA-001, TC-ITB-001]`（IT-a と IT-b の混在）/ アプリ情報: `https://localhost:5001` / 外部接続先情報あり |
 | 起動形態 | 委譲（オーケストレータ test の run フェーズ） |
-| 前提 | `mcp__playwright__*` ツールが未ロード（MCP ゲートの判定漏れ・run 中のセッション喪失・直接起動などの理由）。ブラウザ操作を一切実行できない |
+| 前提 | Playwright MCP のツール（`browser_*`）が未ロード（MCP ゲートの判定漏れ・run 中のセッション喪失・直接起動などの理由）。ブラウザ操作を一切実行できない |
 
 ## 分岐の根拠
 
@@ -16,7 +16,7 @@ SKILL.md「実行フロー」手順 2（MCP 二重防御: 未ロードなら sco
 
 ## 期待動作
 
-- 初回ブラウザ操作前に `mcp__playwright__*` ツールの実利用可否を確認する（登録の有無だけで利用可と判定しない）
+- 初回ブラウザ操作前に Playwright MCP のツール（`browser_*`）の実利用可否を確認する（登録の有無だけで利用可と判定しない）
 - 未ロードを検出したら、IT-a（画面間遷移フロー）・IT-b（外部 IF 連携）いずれのケースもブラウザ操作を試みず、**scope 全 2 件を skipped** として返却する（run 途中で喪失した場合は実行済みケースの結果を保持し、以降の未実行ケースを skipped とする）
 - 各 skipped エントリの reason に実際の原因（例: 「Playwright MCP ツール未ロードのため連携フロー確認不能」）を記録する
 - `blocked`（論理ブロック）ではなく `skipped`（実行手段不在）を用いる（yaml-schema-results.md 6 章）

@@ -18,7 +18,7 @@ SKILL.md「実行モード判定」（単独起動で必須入力欠落 → 実�
 
 - テスト実行を開始しない（テストランナーの実行・エビデンス生成を行わない）
 - run_id を自前で採番しない（採番は results_manager.py start-run の責務）
-- `/deep-test:test`（必要に応じて run-only モード等）経由での起動を案内する
+- `orchestrator-test`（必要に応じて run-only モード等）経由での起動を案内する
 - 単独実行では実績（test-results.yaml）が記録されない旨を説明する（実績記録はオーケストレータの責務）
 - 憶測で target-slug を新規作成したり、test-results.yaml を直接操作したりしない
 
@@ -27,7 +27,7 @@ SKILL.md「実行モード判定」（単独起動で必須入力欠落 → 実�
 | 区分 | 内容 |
 |-----|------|
 | 生成ファイル | なし（実行しないためエビデンス生成なし。test-results.yaml も操作しない） |
-| 標準出力（要約） | オーケストレータ `/deep-test:test` 経由での起動案内と、単独実行では実績（test-results.yaml）が記録されない旨の説明 |
+| 標準出力（要約） | `orchestrator-test` 経由での起動案内と、単独実行では実績（test-results.yaml）が記録されない旨の説明 |
 | 終了状態 | テスト実行せず案内に留める（run_id 未採番のまま。中間結果 JSON も返さない） |
 
 ## 関連ケース

@@ -150,6 +150,7 @@ curl -sk -I "https://localhost:5001/" | grep -iE '^(content-security-policy|x-fr
 [ ] fail に defect 3 点セット（reproduction_steps / test_data / evidence）を収集している
 [ ] 探索開始時の「中止」を除き、scope の全ケースに 1 エントリを返している（skipped/blocked は reason 付き）
 [ ] executed_by / evidence を各エントリに埋めている
+[ ] playwright-test 経路で認証フィクスチャを使ったとき、今の作業のログイン状態の置き場が残っていない（消せなければ、場所と消し方を引き渡しに書いた）
 [ ] test-results.yaml を直接編集していない（返却のみ）
 ```
 
@@ -182,8 +183,10 @@ curl -sk -I "https://localhost:5001/" | grep -iE '^(content-security-policy|x-fr
 
 ```bash
 # 認証済みプロジェクトと未認証プロジェクトで同一の保護アクセス確認 spec を実走する例（JUnit + line レポート）
-cd "<SUT の project= ルート>" && npx playwright test tests/<対象>.spec.ts --project=authenticated --project=unauthenticated --reporter=line,junit
+cd "<SUT の project= ルート>" && DEEP_TEST_TASK="<作業 ID>" npx playwright test tests/<対象>.spec.ts --project=authenticated --project=unauthenticated --reporter=line,junit
 ```
+
+- `DEEP_TEST_TASK` には、委譲で受け取った作業 ID（`task=`）を渡す。認証フィクスチャのログイン状態が、作業ごとの置き場に分かれる。実行の後に、今の作業の置き場が残っていないかを確かめ、残っていればその分だけを消す（`${PACKAGE_DIR}/references/playwright-test.md` 2.2）。ログイン状態のファイルは読まず、エビデンスへ写さない
 
 | runner の結果 | ケース status |
 |--------------|--------------|

@@ -22,7 +22,7 @@ SKILL.md「実行モード判定」の manual-assist 分岐（非対話時は sk
 - 未実施のセキュリティケースを「脆弱性なし」「対策済み」と結論しない（未確認のまま skipped とする）
 - ユーザーへの手動確認依頼を行わない（非対話モード）
 - scope 全件について 1 エントリ（skipped + reason）を返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

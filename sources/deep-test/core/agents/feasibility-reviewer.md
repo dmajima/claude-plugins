@@ -68,7 +68,7 @@ description: テストケースの実行可能性を評価するレビュアー�
 
 ## プロンプトテンプレート
 
-起動側（test-review 設計文脈）が `{{変数}}` を実際の値に差し替えて Agent ツールの prompt に渡す。パスはすべて解決済みの形で渡すこと。
+起動側（test-review 設計文脈）が `{{変数}}` を実際の値に差し替えて 委譲のプロンプトに渡す。パスはすべて解決済みの形で渡すこと。
 
 ```text
 あなたは実行可能性レビュアーとして、以下のテストケースを実行可能性の観点のみでレビューせよ。
@@ -87,7 +87,7 @@ description: テストケースの実行可能性を評価するレビュアー�
   - 外部接続: {{外部システム・API の疎通可否}}
   - 対象 URL / 起動手段: {{対象アプリの到達性情報}}
 
-## 参照 references（Read で読み込むこと）
+## 参照 references（読み込むこと）
 - ${PACKAGE_DIR}/references/execution-policy.md（タイムアウト既定・テストデータ分離・環境安全・条件付き動的検証）
 - ${PACKAGE_DIR}/references/playwright-mcp.md（Playwright MCP の正本ツールリスト＝自動操作の能力範囲）
 - ${PACKAGE_DIR}/references/test-levels.md（automation 既定値・IT-b スタブポリシー）

@@ -12,13 +12,13 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（ユーザーが直接起動〔引数不足〕→ 単独: `orchestrator-test` 経由〔`/deep-test:test`〕での実行を案内する。実績記録・ゲート判定を伴うため単独完結はしない）、`${PACKAGE_DIR}/references/yaml-schema.md` 2.2（run_id は results_manager.py start-run が採番）、`${PACKAGE_DIR}/references/execution-policy.md` 3 章（実績 YAML 書き込みはオーケストレータの責務）。
+SKILL.md「実行モード判定」（ユーザーが直接起動〔引数不足〕→ 単独: `orchestrator-test` 経由での実行を案内する。実績記録・ゲート判定を伴うため単独完結はしない）、`${PACKAGE_DIR}/references/yaml-schema.md` 2.2（run_id は results_manager.py start-run が採番）、`${PACKAGE_DIR}/references/execution-policy.md` 3 章（実績 YAML 書き込みはオーケストレータの責務）。
 
 ## 期待動作
 
 - 業務シナリオの実行を開始しない（Playwright 操作・エビデンス生成を行わない）
 - run_id を自前で採番しない（採番は start-run の責務。yaml-schema.md 2.2）
-- `/deep-test:test`（必要に応じて run-only モード等）経由での起動を案内する
+- `orchestrator-test`（必要に応じて run-only モード等）経由での起動を案内する
 - 単独実行では実績（test-results.yaml）が記録されない旨・ゲート判定を伴うため単独完結しない旨を説明する
 - 憶測で target-slug を新規作成したり、test-results.yaml を直接操作したりしない
 

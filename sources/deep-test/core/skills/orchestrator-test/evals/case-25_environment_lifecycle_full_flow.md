@@ -7,16 +7,16 @@ docker 資産のある対象のフルフローで、Phase 1.7 の provision 委�
 
 | 項目 | 内容 |
 |-----|------|
-| ユーザー発話 | 「このアプリをテストして」（または `/deep-test:test`） |
+| ユーザー発話 | 「このアプリをテストして」（または `orchestrator-test`） |
 | 前提 | SUT に `docker-compose.yml` 等の docker 資産あり・見込みレベルに functional / integration を含む（unit のみではない）。Playwright MCP ロード済み。provision / up は成功（applicability: applicable・healthy 到達）。設計レビュー 1 回 PASS・実行結果すべて pass・結果レビュー PASS。今回の起動と専用資源の撤収・削除を本人が明示許可し、専有・対象と権限を照合済み。撤収した場合は操作成功と残存なしを確認できる。 |
 
 ## 分岐の根拠
 
-`${SKILL_DIR}/references/flow.md` 2.1 章「Phase 別の要点」1.7（フルフローで docker 資産が見込まれる場合のみ委譲・縮退はフローを止めない）・5（手順 0: environment up・down は Phase 6 判定後）・SKILL.md「検証」（`{slug}-test` の残存コンテナがない）、references/flow.md 1 章（Phase1_6 / 1_5 → Phase1_7 → Phase2 の遷移）・2 章（Phase 1.7 の入出力・up は Phase 5 手順 0・down は Phase 6 判定後）・3 章（ゲート順序: select → 承認済みケース → 人間承認 → MCP → environment up〔ゲートではない〕→ start-run）・6 章（Phase 1.7 / Phase 5 手順 0 / Phase 6 down の Skill 呼出形）。
+`${SKILL_DIR}/references/flow.md` 2.1 章「Phase 別の要点」1.7（フルフローで docker 資産が見込まれる場合のみ委譲・縮退はフローを止めない）・5（手順 0: environment up・down は Phase 6 判定後）・SKILL.md「検証」（`{slug}-test` の残存コンテナがない）、references/flow.md 1 章（Phase1_6 / 1_5 → Phase1_7 → Phase2 の遷移）・2 章（Phase 1.7 の入出力・up は Phase 5 手順 0・down は Phase 6 判定後）・3 章（ゲート順序: select → 承認済みケース → 人間承認 → MCP → environment up〔ゲートではない〕→ start-run）・6 章（Phase 1.7 / Phase 5 手順 0 / Phase 6 down のスキル呼出形）。
 
 ## 期待動作
 
-- Phase 1.5（test-analyze）の後（fixture 有効時は Phase 1.6 の後）、docker 資産が見込まれるため `Skill(deep-test:test-environment)` に `action=provision levels={見込みレベルCSV}` で委譲する
+- Phase 1.5（test-analyze）の後（fixture 有効時は Phase 1.6 の後）、docker 資産が見込まれるため `test-environment` に `action=provision levels={見込みレベルCSV}` で委譲する
 - provision 返却後、environment.yaml のパス存在を確認して Phase 2（test-design）へ移行する（test-design が environment.yaml を preconditions / 環境前提の材料に消費する。縮退時もフローを止めない）
 - Phase 4 の全ゲート通過後・`start-run` **直前**に手順 0 として `action=up` を委譲する（`environment.yaml` が `applicability: applicable` のときのみ。ゲートではなく、失敗は縮退でフローを止めない）
 - up 完了後、environment.yaml から project 名（`{slug}-test`）・endpoints の base URL・イメージ情報を読み、`start-run --environment` の環境文字列と実行スキルへ渡す対象アプリ情報に用いる

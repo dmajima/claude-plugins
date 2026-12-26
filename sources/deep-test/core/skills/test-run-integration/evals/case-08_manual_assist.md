@@ -20,7 +20,7 @@ SKILL.md「実行モード判定」（`automation: manual-assist` のケース: 
 - executed_by は人手確認を行った場合のみ `human-assisted`（yaml-schema-cases.md 2 章の automation→executed_by 対応）。自動実行したかのように偽装しない
 - **非対話時（対比）**: 人手介在ができないため skipped + reason で返す（詳細は case-09。execution-policy.md 9 章）
 - scope 全件について 1 エントリを返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

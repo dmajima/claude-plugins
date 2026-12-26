@@ -22,7 +22,7 @@ SKILL.md「実行モード判定」（非対話: target-slug は data-locations.
 - source_availability を full と判定し、責務 1〜12 の解析を自動進行して analysis.yaml / target-analysis.md を生成する。**同一 slug への再解析（材料の上書き更新）**であり、1 対象 1 slug の再利用に沿う（data-locations.md 4.1 章）
 - 複雑度計測ツールが無いため hotspots は `measured: false` + `null`（本ケースは slug 解決分岐の検証が主眼で、解析内容は case-01 と同等）
 - `spec=` `diff=` 未指定のため `spec_divergence` / `change_impact` を出力しない
-- `deep-test:source-analyst` を単独起動して自己チェックし、重大指摘を反映してから返却する（非対話でも省略しない）
+- `source-analyst` を単独起動して自己チェックし、重大指摘を反映してから返却する（非対話でも省略しない）
 - read-only に徹し test-results.yaml / test-cases.yaml / test-plan.md へは書き込まない
 
 ## 期待出力

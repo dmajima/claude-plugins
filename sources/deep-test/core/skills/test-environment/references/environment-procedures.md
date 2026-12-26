@@ -4,7 +4,7 @@
 `test-environment` スキルの実行手順詳細。SKILL.md 実行フローから参照。
 `environment.yaml` のスキーマ・enum・コマンド規約形（10.1）の SSOT は `${PACKAGE_DIR}/references/yaml-schema-environment.md`、消費する `analysis.yaml` の完全スキーマは同 `yaml-schema-analysis.md`、配置・target-slug 解決・SUT docker 資産の read-only 注記は同 `data-locations.md`、縮退（skipped）・非対話既定値は同 `execution-policy.md`、エージェント運用は同 `agents.md` および `${SKILL_DIR}/references/agents.md`。本書は適用手順のみ定義し、規範本文は複製しない。派生ファイルの書き方は `${SKILL_DIR}/references/compose-derivation.md` を参照。
 
-> **環境構築（setup）について**: 本スキルは Python 非同梱で `scripts/setup/`（venv）を持たない。docker 操作は Bash 直実行で完結し、`environment.yaml` / 派生成果物は LLM が書き込み機能で直接生成。タイムスタンプは `date` で ISO8601 を取得。
+> **環境構築（setup）について**: 本スキルは Python 非同梱で `scripts/setup/`（venv）を持たない。docker 操作はシェルでの直実行で完結し、`environment.yaml` / 派生成果物は LLM が書き込み機能で直接生成。タイムスタンプは `date` で ISO8601 を取得。
 
 ---
 
@@ -48,7 +48,7 @@ flowchart TD
 
 `project=` 起点に以下をファイル列挙機能で検出する。**有無・パスのみ**を記録し、内容・値（特に `.env` の実値）は読まない。
 
-| 検出対象 | Glob パターン | environment.yaml への記録 |
+| 検出対象 | ファイル名のパターン | environment.yaml への記録 |
 |---------|--------------|--------------------------|
 | compose ファイル | `compose.y*ml` / `docker-compose.y*ml` | `derived_from.compose_files`（`-f` の先頭群 = 相対パス解決の基準） |
 | override ファイル | `compose.override.y*ml` / `docker-compose.override.y*ml` | `derived_from.override_files_detected`（自動読込対象。全ファイルを明示 `-f` で渡して混入を回避） |
@@ -104,7 +104,7 @@ docker compose -f <SUT compose> -f environment/compose.test.yml -p {slug}-test -
 1. `yaml-schema-environment.md` に完全準拠して `{base}/{target-slug}/environment.yaml` を書き込む。`provisioned_at` / `updated_at` は `date` の ISO8601。`endpoints[].health` は up 前のため `unknown`（healthy を捏造しない）。`lifecycle.up_command` / `down_command` は 10.1 の規約形を実パスで実体化する
 2. 自由記述値（`overrides` / `notes` / `reason`）・URL・コマンド文字列・ポート表記は**ダブルクォート**する（同 2.1 の YAML 記法遵守）。生成後に読み返して parse 可能性を自己確認
 3. `env-architect` を単独起動して自己チェックする（`${SKILL_DIR}/references/agents.md`）。重大指摘（read-only 境界逸脱・秘匿値の混入・分離不備・本番誤爆疑義の未解消）は成果物へ反映してから返却する
-   - `env-architect` が Agent として解決できない環境（プラグイン未インストールのセッション等）では、`agents.md` の評価観点を読み込んで**同じ観点で自己チェックを自分で実施**し、代替実施した旨を返却の env-architect 所見に明記する（自己チェックの省略は不可）
+   - `env-architect` に委譲できないとき（役割の登録も、役割の本文を渡す委譲の機能も無いとき）は、`agents.md` の評価観点を読み込んで**同じ観点で自己チェックを自分で実施**し、代替実施した旨を返却の env-architect 所見に明記する（自己チェックの省略は不可）
 
 ## 8. up / down / status の手順
 

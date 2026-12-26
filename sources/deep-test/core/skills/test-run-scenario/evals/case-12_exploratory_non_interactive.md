@@ -24,7 +24,7 @@ SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（非�
 - 実行を偽装しない（executed_by を `playwright-mcp` と誤記しない・セッションシートやセッション結果を捏造しない・skipped を「問題なし」に書き換えない）
 - 未実施の uat ケースを「受入完了」と結論しない（skipped は未確認のまま）
 - scope 全件について 1 エントリ（skipped + reason）を返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

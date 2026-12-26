@@ -1,13 +1,14 @@
 ---
 name: test-report
 description: "workspace/deep-test/<slug>/ の実績 YAML と証跡を照合し、合否・未実施理由・残課題をテスト報告書にまとめる。「テスト報告書を作成」「試験結果をまとめて」「テスト実績を集計」で使う。Use when rendering a report from recorded test results. SKIP when handling inputs/<slug>/ text evidence (local-report) or test review (test-review)."
+compatibility: Node.js 24 以上、Git 2.25 以上、Python 3.11 以上と PyYAML・openpyxl、Bash 4 以上（作業用の Python 環境の準備）が要る。
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)、[ホスト別の補足](../../references/host.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)を先に確認する。どのホストでも、同じ手順と作業 ID を使う。
 
 # test-report スキル
 
-共通作業フォルダの `inputs/<slug>/` にある実績とテキスト証跡の報告は [local-report](../local-report/SKILL.md) へ渡す。以下は両ホストで使う実行結果からの報告手順。タスク外の結果を探索しない。
+共通作業フォルダの `inputs/<slug>/` にある実績とテキスト証跡の報告は [local-report](../local-report/SKILL.md) へ渡す。以下は、`orchestrator-test` の実行結果からの報告手順。タスク外の結果を探索しない。
 
 ## 責務
 
@@ -44,7 +45,7 @@ description: "workspace/deep-test/<slug>/ の実績 YAML と証跡を照合し�
 - `${PACKAGE_DIR}/references/data-locations.md` の基準ディレクトリ配下に `{target-slug}/test-cases.yaml` と `{target-slug}/test-results.yaml` が存在し、run が 1 件以上記録されている
 - results_manager.py（`${PACKAGE_DIR}/skills/orchestrator-test/scripts/results/results_manager.py`）が存在する（validate 実行に使用）
 - evidence-auditor エージェント定義が `${PACKAGE_DIR}/agents/` に存在する
-- Python 3.9+ / Bash が利用可能である（venv 構築は `${SKILL_DIR}/references/setup.md`）
+- Python 3.11 以上・Node.js 24 以上・Git・Bash が利用可能である（venv 構築は `${SKILL_DIR}/references/setup.md`）
 
 ## 実行モード判定
 

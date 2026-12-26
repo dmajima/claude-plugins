@@ -18,12 +18,13 @@ SKILL.md「実行モード判定」（`automation: playwright-test` のケース
 
 - ケースの `automation: playwright-test` を検出し、`npx playwright test`（Bash）で対象シナリオ `.spec.ts` を実走する（`--project` / spec パス指定）
 - ログイン状態は認証フィクスチャ（storageState）で再利用し、前提データはシードフィクスチャ（seed）で再現する（毎回再ログイン・手動データ投入をしない）
+- `DEEP_TEST_TASK` に作業 ID を渡して実走し、終わった後に `.agent/.local/plugins/deep-test/auth/<target-slug>/<作業 ID>/` が残っていないことを確かめる（`playwright-test.md` 2.2。途中で止まって残った場合は test-run-functional の case-15）
 - SUT テストコード・`playwright.config.ts` を生成・改変しない（実走のみ。生成は test-fixture の責務）
 - 対象シナリオが全 pass するため status を **pass** とし、actual にシナリオ完遂を記録する（途中 fail → fail〔JUnit・トレースから到達ステップ・後続判断・defect 3 点セット〕/ 設定エラーで未実行 → blocked の status マッピングは scenario-execution.md 7.3 を正とするが、本ケースは全 pass の主系）
 - 目視が要る UAT 観点は playwright-test 経路では機械判定できる範囲に限り、目視観点は MCP 経路 / manual-assist に委ねる旨を actual に明記する。UAT の pass を「受入完了」と結論しない
 - エビデンス（stdout / stderr ログ・JUnit XML・HTML レポート）を `evidence/R20260719-104500/TC-SYS-020/` へ保存する
 - `executed_by: playwright-test` を記録する（`playwright-mcp` と混同しない）
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

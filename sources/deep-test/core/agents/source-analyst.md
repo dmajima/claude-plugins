@@ -74,7 +74,7 @@ test-analyze が生成した対象理解の材料（`analysis.yaml`〔機械可�
 
 ## プロンプトテンプレート
 
-起動側（test-analyze）が `{{変数}}` を実際の値に差し替えて Agent ツールの prompt に渡す。パスはすべて解決済みの形で渡すこと。
+起動側（test-analyze）が `{{変数}}` を実際の値に差し替えて 委譲のプロンプトに渡す。パスはすべて解決済みの形で渡すこと。
 
 ```text
 あなたはソース解析材料の自己チェッカーとして、以下の対象理解の材料（analysis.yaml / target-analysis.md）を、材料そのものの網羅性・根拠妥当性・誠実性の観点でレビューせよ。
@@ -90,7 +90,7 @@ test-analyze が生成した対象理解の材料（`analysis.yaml`〔機械可�
 - 対象種別 / ソース取得可否: target_type={{target_type}} / source_availability={{full|partial|none}}
 - 要件・仕様への参照（あれば）: {{要件・仕様への参照}}
 
-## 参照 references（Read で読み込むこと）
+## 参照 references（読み込むこと）
 - ${PACKAGE_DIR}/references/yaml-schema-analysis.md（analysis.yaml スキーマ・enum・ID 形式・縮退動作・リスク二軸注記の唯一の基準）
 
 ## 共通規範（必須遵守）

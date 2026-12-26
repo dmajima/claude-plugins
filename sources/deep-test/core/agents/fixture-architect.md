@@ -29,7 +29,7 @@ test-fixture（Phase 1.6）が生成 / 拡充したフィクスチャ基盤（`f
 
 ### 設計の妥当性・再利用性
 
-1. **設計の妥当性**: 各フィクスチャ（auth / mock / seed / base）が Playwright Test の慣用（`auth.setup.ts` + `projects.storageState` の再利用・`test.extend` の分割代入・`route.fulfill` の応答差し替え）に沿い、再現可能テストの下地として機能する構成か
+1. **設計の妥当性**: 各フィクスチャ（auth / mock / seed / base）が Playwright Test の慣用（`auth.setup.ts` + `projects` の `use.storageState` の再利用・`test.extend` の分割代入・`route.fulfill` の応答差し替え）に沿い、再現可能テストの下地として機能する構成か
 2. **再利用性**: フィクスチャが複数ケースで再利用可能な粒度・命名か。1 ケース専用に過度特化していないか。`fixtures.yaml` の `name` が一意で `usage` が実際の参照方法と一致するか
 3. **依存の妥当性**: `depends_on` が実在するフィクスチャを指し、認証済み page が storageState フィクスチャに依存する等の合成関係が循環なく成立しているか
 
@@ -41,14 +41,15 @@ test-fixture（Phase 1.6）が生成 / 拡充したフィクスチャ基盤（`f
 ### 書き込み境界・認証情報の安全性
 
 6. **書き込み境界の遵守**: 生成 / 拡充が **SUT のテストディレクトリ**（`{project}/{test_root}/` ・`playwright.config.ts`）に限定され、SUT のプロダクションコード・DB スキーマ・業務ロジックを変更していないか。`test-results.yaml` / `test-cases.yaml` / `analysis.yaml` を書き換えていないか（`playwright-test.md` 4 章が SSOT）
-7. **認証情報のハードコード有無**: 認証情報の実値（ユーザー名 / パスワード / トークン / API キー）が config / fixture / setup に**ハードコードされていない**か。テスト専用の環境変数を参照するコードになっているか。storageState 出力先（`.auth` 等）の `.gitignore` 追記が提案されているか（実トークンのコミット防止）
-8. **拡充の非破壊性**: 既存基盤の拡充時に既存フィクスチャ / config を破壊的に上書きしておらず、既存の書式・命名を尊重した不足分の非破壊マージになっているか。`status`（created / extended / existing）が実態と一致するか
+7. **認証情報のハードコード有無**: 認証情報の実値（ユーザー名 / パスワード / トークン / API キー）が config / fixture / setup に**ハードコードされていない**か。テスト専用の環境変数を参照するコードになっているか
+8. **ログイン状態の置き場と後始末**: 新しく作った storageState の保存先が、SUT の Git のルートの `.agent/.local/plugins/deep-test/auth/<target-slug>/<作業 ID>/<ロール>.json` を指す絶対パスか（`auth-state.ts` の 1 か所で決め、setup・teardown・config が同じ値を使うか。Git のルートまでの相対が、ファイルの位置と合っているか）。使い終わったら消す `auth.teardown.ts` が、setup プロジェクトの `teardown` に指定されているか。未除外のときの `/.agent/.local/` の追記の提案と、足さずに続けたときの警告が、引き渡しにあるか（実トークンのコミット防止。`playwright-test.md` 3.1 が SSOT）
+9. **拡充の非破壊性**: 既存基盤の拡充時に既存フィクスチャ / config を破壊的に上書きしておらず、既存の書式・命名を尊重した不足分の非破壊マージになっているか。`status`（created / extended / existing）が実態と一致するか
 
 ### 材料整合・スキーマ準拠
 
-9. **材料整合**: `source_refs` が消費した `analysis.yaml` の EP / EXT ID と整合し、捏造がないか。`analysis_consumed: false`（補完）時に `confidence` が medium または low になっているか
-10. **スキーマ準拠 / YAML 妥当性**: `fixtures.yaml` が `playwright-test.md` の `type` / `status` / `confidence` の enum・必須フィールドに準拠し、**妥当な（parse 可能な）YAML** か。自由記述値（`provides` / `usage`）に未クォートのバッククォートや `key: ` と誤認される `:` 等がなくパースエラーにならないか
-11. **no-op の妥当性**: SUT へ書き込まず空 `fixtures.yaml`（`fixtures: []`）とした場合、その判定理由（非 web / unit のみ / 材料なし）が妥当で、生成すべきフィクスチャを取りこぼしていないか
+10. **材料整合**: `source_refs` が消費した `analysis.yaml` の EP / EXT ID と整合し、捏造がないか。`analysis_consumed: false`（補完）時に `confidence` が medium または low になっているか
+11. **スキーマ準拠 / YAML 妥当性**: `fixtures.yaml` が `playwright-test.md` の `type` / `status` / `confidence` の enum・必須フィールドに準拠し、**妥当な（parse 可能な）YAML** か。自由記述値（`provides` / `usage`）に未クォートのバッククォートや `key: ` と誤認される `:` 等がなくパースエラーにならないか
+12. **no-op の妥当性**: SUT へ書き込まず空 `fixtures.yaml`（`fixtures: []`）とした場合、その判定理由（非 web / unit のみ / 材料なし）が妥当で、生成すべきフィクスチャを取りこぼしていないか
 
 ## 出力フォーマット
 
@@ -60,7 +61,7 @@ test-fixture（Phase 1.6）が生成 / 拡充したフィクスチャ基盤（`f
    - 対象: <fixtures.yaml のエントリ（name / type）/ SUT テストコードのパス:行>
    - 指摘内容: <設計上の欠陥・境界逸脱・ハードコード・責務混在・再利用性の欠如>
    - 根拠: <playwright-test.md のパターン規範・書き込み境界との対応>
-   - 修正提案: <責務分離案 / 環境変数化 / 非破壊マージ案 / .gitignore 追記案 / confidence の是正>
+   - 修正提案: <責務分離案 / 環境変数化 / ログイン状態の保存先と後始末の是正 / 非破壊マージ案 / .gitignore 追記案 / confidence の是正>
 
 ### 総合所見
 - 判定意見: PASS 相当 / NEEDS REVISION 相当
@@ -75,7 +76,7 @@ test-fixture（Phase 1.6）が生成 / 拡充したフィクスチャ基盤（`f
 
 ## プロンプトテンプレート
 
-起動側（test-fixture）が `{{変数}}` を実際の値に差し替えて Agent ツールの prompt に渡す。パスはすべて解決済みの形で渡すこと。
+起動側（test-fixture）が `{{変数}}` を実際の値に差し替えて 委譲のプロンプトに渡す。パスはすべて解決済みの形で渡すこと。
 
 ```text
 あなたはフィクスチャ設計の自己チェッカーとして、以下の Playwright フィクスチャ基盤（fixtures.yaml と SUT テストコード）を、設計妥当性・再利用性・責務分離・書き込み境界の遵守・認証情報の安全性の観点でレビューせよ。
@@ -91,8 +92,9 @@ test-fixture（Phase 1.6）が生成 / 拡充したフィクスチャ基盤（`f
 ## 入力情報
 - 対象種別 / 材料消費: target_type={{target_type}} / analysis_consumed={{true|false}}
 - 消費した解析材料（あれば）: {{analysis.yaml の解決済み絶対パス}}
+- ログイン状態の置き場の確認結果（認証フィクスチャがあれば）: {{SUT の Git のルート / 除外の設定: 済み | 未除外（追記の提案と答え） / 既存の別の保存先}}
 
-## 参照 references（Read で読み込むこと）
+## 参照 references（読み込むこと）
 - ${PACKAGE_DIR}/references/playwright-test.md（fixtures.yaml スキーマ・実行規約・認証/モック/シード/base のパターン規範・書き込み境界の唯一の基準）
 - ${PACKAGE_DIR}/references/yaml-schema-analysis.md（消費した材料の妥当性確認用）
 
@@ -105,7 +107,8 @@ test-fixture（Phase 1.6）が生成 / 拡充したフィクスチャ基盤（`f
 - 設計の妥当性・再利用性: フィクスチャ粒度 / 命名 / usage 整合 / depends_on の実在・非循環
 - 責務分離: 認証(storageState)/モック(route.fulfill)/シード の分離・base での合成・シードのクリーンアップ
 - 書き込み境界: SUT テストディレクトリのみへの書き込み・プロダクションコード不変・test-results/cases/analysis 不可
-- 認証情報の安全性: 実値のハードコード有無・テスト専用の環境変数参照・.gitignore 追記提案
+- 認証情報の安全性: 実値のハードコード有無・テスト専用の環境変数参照
+- ログイン状態の置き場: `.agent/.local/plugins/deep-test/auth/` の下の絶対パス・対象 / 作業 ID / ロールごとの分離・teardown での削除・未除外のときの追記の提案と警告
 - 拡充の非破壊性: 既存の書式・命名の尊重・status（created/extended/existing）の実態一致
 - スキーマ準拠 / YAML 妥当性: type/status/confidence の enum・parse 可能な YAML・source_refs の整合
 

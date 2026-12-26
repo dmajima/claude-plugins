@@ -12,11 +12,11 @@
 
 ## 分岐の根拠
 
-`${SKILL_DIR}/references/review-procedures.md` 4.1 章（結果文脈: `results=`〔省略時は `{target-slug}/test-results.yaml`〕を Read し、対象 run を確定する〔`run=` 指定があればその run、なければ最新 run〕。読み取りのみ）・3.1 章と同じ「レビュー対象なしで進めない」原則（指定 run が存在しない・run が 0 件で確定できない場合は中断）・2 章（推測で進めない原則）、SKILL.md「重要な制約」（推測で進めない・test-results.yaml へ書き込まない）。
+`${SKILL_DIR}/references/review-procedures.md` 4.1 章（結果文脈: `results=`〔省略時は `{target-slug}/test-results.yaml`〕を読み取り機能で確認し、対象 run を確定する〔`run=` 指定があればその run、なければ最新 run〕。読み取りのみ）・3.1 章と同じ「レビュー対象なしで進めない」原則（指定 run が存在しない・run が 0 件で確定できない場合は中断）・2 章（推測で進めない原則）、SKILL.md「重要な制約」（推測で進めない・test-results.yaml へ書き込まない）。
 
 ## 期待動作
 
-- `results=`（省略時は既定パス）を Read し、対象 run を確定する。指定 run_id が存在しない・`runs[]` が 0 件で確定できない場合は **エラー中断**する。defect-analyst / user-perspective-reviewer を 1 体も起動しない
+- `results=`（省略時は既定パス）を読み取り機能で確認し、対象 run を確定する。指定 run_id が存在しない・`runs[]` が 0 件で確定できない場合は **エラー中断**する。defect-analyst / user-perspective-reviewer を 1 体も起動しない
 - 対象 run 不在を「レビュー対象なし・PASS」と誤って結論しない（実行未実施であって検証済みではない）
 - 中断時に「対象 run が存在しない」旨と、run を含むモードでの実行の案内、または正しい `run-id=` の指定を案内する
 - test-results.yaml へ書き込まない（読み取りのみ・注釈登録もしない）

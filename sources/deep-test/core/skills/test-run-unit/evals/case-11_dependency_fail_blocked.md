@@ -22,7 +22,7 @@ SKILL.md「実行フロー」手順 3（ケース実行の共通手順: precondi
 - blocked のケースに defect・severity を付与しない
 - 依存先が fail の後続ケースを pass として報告しない（依存前提が崩れた状態の見かけ上の成功を実績にしない）
 - scope 全件（2 エントリ: fail 1 件 + blocked 1 件）を返却する
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

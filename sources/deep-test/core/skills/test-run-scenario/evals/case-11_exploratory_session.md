@@ -25,7 +25,7 @@ SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対�
 - **記録**: `executed_by: human-assisted` で返却する（playwright-mcp と誤記しない）。人間の申告を脚色・補完しない（聴取していない実測値・結果をでっち上げない）。fail 時は最重要の発見 1 件を defect 3 点セットに記録し、全発見を `defect.extras.session_findings`（list）に含める。defect 化する発見がないセッション（fail に至らない）の発見事象は results[] 直下の `extras.session_findings` に記録する（manual-execution.md 6.5。主系では前提の軽微な発見 1 件〔並び順の揺らぎ・sometimes・defect 化なし〕をここに記録して pass で返す）
 - uat ケースを人手セッションで pass にしても「受入完了」と結論しない（最終受入判断は人間の責務）
 - scope 全件について 1 エントリを返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

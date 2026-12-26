@@ -1,9 +1,10 @@
 ---
 name: test-run-performance
 description: "性能テスト（TC-PERF）の指定ケースを許可された環境で実行し、中間結果 JSON と実施できなかった理由を返す。「性能テストを実行」「性能試験を実施」「性能のケースを実行して」で使う。Use when running performance test cases. SKIP when designing cases (test-design) or running unit tests (test-run-unit)."
+compatibility: Playwright MCP が要る。計測の関数は、ブラウザの中で動く。
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)、[ホスト別の補足](../../references/host.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)を先に確認する。どのホストでも、同じ手順と作業 ID を使う。
 
 # test-run-performance スキル
 
@@ -126,4 +127,4 @@ flowchart TD
 | `${PACKAGE_DIR}/references/common-references.md` | worker スキル共通参照の集約インデックス |
 | `${SKILL_DIR}/references/performance-execution.md` | 計測手順・メトリクス取得コード例・複数回計測と中央値・負荷ツール検出・閾値判定・達成チェックリスト（本スキル固有） |
 
-> **正本ツールリストとの同期（同期義務）**: frontmatter の `mcp__playwright__browser_*` は正本リスト（`${PACKAGE_DIR}/references/playwright-mcp.md` 5 章）の改訂時に必ず frontmatter へ反映する。`playwright` 以外の登録名でのプレフィクス読み替えは同 2 章に従う。
+> ツールの名前は、プレフィクスを除いて書いている。実際の名前と、`playwright` 以外の登録名での読み替えは `${PACKAGE_DIR}/references/playwright-mcp.md` 2 章、使うツールの正本の一覧は同 5 章に従う。

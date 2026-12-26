@@ -4,8 +4,8 @@
 # 目的:
 # - タイムアウト制御の共通化（ハング時に子プロセスを確実に停止する）
 # - UTF-8 エンコーディング環境変数の強制（文字化け防止）
-# - PowerShell ツール強制運用（フォールバックモード）環境で .md の起動例から
-#   直接 `& python.exe script.py` を打たせないための単一入口
+# - PowerShell しか使えない環境で .md の起動例から直接 `& python.exe script.py` を
+#   打たせないための単一入口
 #
 # 補足: deep-test の Python スクリプト（results_manager.py / generate_excel.py /
 # generate_markdown.py）は標準ライブラリ + PyYAML + openpyxl のみを使用する純 Python
@@ -44,4 +44,4 @@ export PYTHONIOENCODING=utf-8
 
 # timeout: 期限超過時は TERM、猶予 10 秒後に KILL
 exec timeout --signal=TERM --kill-after=10 "$TIMEOUT_SEC" \
-    "$PYTHON_EXE" -u "$SCRIPT_PATH" "$@"
+    "$PYTHON_EXE" -B -u "$SCRIPT_PATH" "$@"

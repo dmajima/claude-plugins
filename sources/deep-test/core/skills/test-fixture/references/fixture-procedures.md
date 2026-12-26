@@ -4,7 +4,7 @@
 `test-fixture` スキルの実行手順詳細。SKILL.md 実行フローから参照。
 `fixtures.yaml` のスキーマ・enum・Playwright Test 実行規約・認証/モック/シード/base のパターン規範・**書き込み境界**の SSOT は `${PACKAGE_DIR}/references/playwright-test.md`、消費する `analysis.yaml` の完全スキーマは同 `yaml-schema-analysis.md`、配置・target-slug 解決は同 `data-locations.md`、エージェント運用は同 `agents.md` および `${SKILL_DIR}/references/agents.md`。本書は適用手順のみ定義し、規範本文は複製しない。パターン別の最小コード例は `${SKILL_DIR}/references/fixture-patterns.md` を参照。
 
-> **環境構築（setup）について**: 本スキルは Python 非同梱で `scripts/setup/`（venv）を持たない。フィクスチャコード・`fixtures.yaml` は LLM が書き込み・編集 で直接生成。雛形生成に read-only の `npx playwright` を用いる場合がある（ブラウザの実インストール等の環境構築は `test-setup` の責務で本スキルでは行わない）。
+> **環境構築（setup）について**: 本スキルは Python 非同梱で `scripts/setup/`（venv）を持たない。フィクスチャコード・`fixtures.yaml` は LLM が直接書いて生成する。雛形生成に read-only の `npx playwright` を用いる場合がある（ブラウザの実インストール等の環境構築は `test-setup` の責務で本スキルでは行わない）。
 
 ---
 
@@ -20,8 +20,13 @@ flowchart TD
     E --> F
     F -->|不要: 非web/unitのみ/材料なし| G[空 fixtures.yaml + 理由<br>SUT へ書き込まず正常終了 no-op]
     F -->|有効: web-app・認証EP/外部依存あり| H[既存基盤の検出<br>config/fixtures/auth.setup/storageState]
-    H -->|無し| I[新規作成]
-    H -->|有り| J[不足分を非破壊で追加 拡充]
+    H --> P{認証フィクスチャが要るか}
+    P -->|要る| Q[ログイン状態の置き場の確認<br>5.1]
+    Q -->|追跡済み・リンク| R[生成せずに停止し、利用者へ伝える]
+    Q -->|使える・未除外は警告して続行| S{既存基盤}
+    P -->|要らない| S
+    S -->|無し| I[新規作成]
+    S -->|有り| J[不足分を非破壊で追加 拡充]
     I --> K[fixtures.yaml マニフェスト出力]
     J --> K
     K --> L[fixture-architect 自己チェック]
@@ -63,7 +68,7 @@ test-fixture は対象アプリを**再分析しない**。`analysis.yaml` か�
 `analysis.yaml` が存在しない場合（fixture 単独起動・analyze スキップ運用）に限り、ファイルの読み取り・列挙・検索 で認証入口・外部依存・テストディレクトリ構成を**軽量に補完**する。
 
 - 補完で得た所見は `fixtures.yaml` の `meta.analysis_consumed: false` と各 fixture の `confidence`（medium / low）に反映し、**推定を確定情報として書かない**
-- 対象アプリへの能動プローブ（実ログイン試行等）は行わない（静的 Read に留める）。実ログインフロー探索が要る場合の Playwright MCP 利用可否は SKILL.md frontmatter への MCP 追加判断とする（既定は追加しない）
+- 対象アプリへの能動プローブ（実ログイン試行等）は行わない（静的な読み取りに留める）。実ログインフローの探索に Playwright MCP を使えるようにするかは、本スキルに許可する道具を足すかどうかの判断とする（既定は足さない）
 
 ## 4. fixture 要否判定（no-op 分岐）
 
@@ -77,16 +82,37 @@ test-fixture は対象アプリを**再分析しない**。`analysis.yaml` か�
 
 ## 5. 既存基盤の検出（新規作成か拡充かの分岐）
 
-`project=` を起点に、以下を Glob/検索機能で検出する。
+`project=` を起点に、以下をファイルの列挙と検索で検出する。
 
 | 検出対象 | 判定 |
 |---------|------|
 | `playwright.config.ts` / `playwright.config.js` | 有れば拡充（`config_artifact` に相対パス）・無ければ新規作成 |
 | `{tests}/fixtures/*.ts`（`test.extend` 定義） | 既存フィクスチャの `name`・提供内容を把握し、重複生成を避ける |
-| `auth.setup.ts` / `*.setup.ts` | 認証 setup の有無。storageState 出力先（`.auth/*.json`）の設定も確認 |
+| `auth.setup.ts` / `*.setup.ts` | 認証 setup の有無。storageState の保存先の設定も確認（保存されたファイルの中身は読まない） |
 | 既存 `testDir` / `tests` ディレクトリ構成 | `test_root` を決める（`project=` からの相対。例: `tests`） |
 
 - 既存フィクスチャの `name`・`type` を `fixtures.yaml` に `status: existing` として記録し、本 run で変更していないことを明示する
+
+### 5.1 ログイン状態の置き場の確認（認証フィクスチャを作る・足すとき）
+
+生成に入る前に、SUT の Git のルート（`project=` を含むリポジトリのルート）で、置き場 `.agent/.local/plugins/deep-test/` を確かめる。`WORK` は `${PACKAGE_DIR}/scripts/_shared/work/work.mjs`、`ROOT` は SUT の Git のルートの絶対パス。`auth.json` という設定は使わない。置き場を調べるために読むだけで、何も書かない。
+
+```sh
+node "$WORK" settings get --root "$ROOT" --plugin deep-test --file auth.json
+```
+
+| 結果 | 対応 |
+|------|------|
+| `ok` と `ignored` が `true` | 続ける |
+| `ignored` が `false` | 作業の `resume` が返す `gitignoreAnswer` に答えがあれば従い、尋ね直さない。無ければ、`.gitignore` に `/.agent/.local/` の 1 行を足すかを、セッションのトークンを含むログイン状態が入ることを添えて利用者に確かめる。認められたら、作業の記録担当が `update` の `--gitignore add` で足す（SUT が作業先と別のリポジトリなら、その `.gitignore` に 1 行だけ足す）。断られたときと非対話では足さずに続け、除外されていない場所にトークンが残り得ることを**警告**として引き渡しに書く |
+| `reason` が `TRACKED_FILES`・`LINKED_PATH`・`NESTED_REPOSITORY` | 生成せずに止まり、理由を利用者に伝える。ファイルの中身は読まない |
+| `reason` が `NOT_GIT_ROOT` | `ROOT` を確かめ直す。SUT が Git の管理下になければ、`project=` をルートとして続ける |
+
+既存の基盤が別の場所（`tests/.auth/` など）に保存しているときは、次のとおりにする。
+
+1. `git -C "$ROOT" ls-files -- "<保存先>"` で、追跡済みのファイルが無いことを確かめる。あれば、中身を読まずに止まり、利用者に伝える（トークンが履歴に入っているおそれがあるので、セッションの無効化と、追跡の解除を勧める。履歴や索引は変えない）
+2. 既存の設定と保存先は変えず、新しく足すロールだけを新しい置き場に置く。既存の分も移すかは利用者に確かめ、認められたら、保存先の指定だけを `auth-state.ts` に替える
+3. 古い保存先にファイルが残っていれば、場所と消し方を引き渡しに書く
 
 ## 6. 生成 or 拡充
 
@@ -94,7 +120,7 @@ test-fixture は対象アプリを**再分析しない**。`analysis.yaml` か�
 
 | 状況 | 動作 |
 |------|------|
-| 既存基盤なし（新規作成） | `playwright.config.ts`・`auth.setup.ts`・`{tests}/fixtures/*.ts`・seed を生成する。`status: created` |
+| 既存基盤なし（新規作成） | `playwright.config.ts`・`auth-state.ts`・`auth.setup.ts`・`auth.teardown.ts`・`{tests}/fixtures/*.ts`・seed を生成する。`status: created` |
 | 既存基盤あり（拡充） | 既存の書式・命名を尊重し、**不足分のみ非破壊で追加**する（未カバーの認証パターン・未モックの外部依存等）。既存 fixture を破壊的に上書きしない。`status: extended` |
 
 ### 6.1 書き込み境界（MANDATORY・`playwright-test.md` 4 章が SSOT）
@@ -103,13 +129,14 @@ test-fixture は対象アプリを**再分析しない**。`analysis.yaml` か�
 |------|------|------|
 | SUT の**テストディレクトリ**（`{project}/{test_root}/` 配下・`playwright.config.ts`） | 書き込み・編集 可 | フィクスチャ・setup・シード・config の生成/拡充に限る |
 | SUT の**プロダクションコード**（アプリ本体・DB スキーマ・業務ロジック） | 不可 | 一切変更しない（プロダクションコード不変原則） |
-| SUT の `.gitignore` | 追記の**提案のみ**（storageState / `.auth` の除外） | 実トークンのコミット防止（対話確認 or 提案に留める） |
-| deep-test データ領域 `{base}/{target-slug}/fixtures.yaml` | Write 可 | マニフェストの生成/更新 |
+| SUT の `.gitignore` | `/.agent/.local/` の追記の**提案**。足すのは、利用者が認めたときだけ（5.1） | 実トークンのコミット防止（対話確認 or 提案に留める） |
+| SUT の `.agent/.local/plugins/deep-test/auth/` | 本スキルは書かない。テストの実行が書き、終わりに消す | ログイン状態の置き場 |
+| deep-test データ領域 `{base}/{target-slug}/fixtures.yaml` | 書き込み 可 | マニフェストの生成/更新 |
 | `test-results.yaml` / `test-cases.yaml` / `analysis.yaml` | 不可 | 各所有スキルの専有 |
 
 - 認証情報の実値を config / fixture / setup に**ハードコードしない**。テスト専用の環境変数を参照するコードとして記述する
-- 生成時に保管先や環境変数の値を調べない。本人が準備した許可済みのテスト用実行環境でのみ使い、必要な変数が未設定ならログイン前に停止するコードにする（`fixture-patterns.md` 1.1）
-- storageState 出力先（例: `tests/.auth/*.json`）はセッショントークンを含むため `.gitignore` 前提。追記を提案し、実トークンをコミットしない
+- 生成時に保管先や環境変数の値を調べない。本人が準備した許可済みのテスト用実行環境でのみ使い、必要な変数が未設定ならログイン前に停止するコードにする（`fixture-patterns.md` 1.2）
+- storageState の保存先は `.agent/.local/plugins/deep-test/auth/<target-slug>/<作業 ID>/<ロール>.json` とし、絶対パスで渡す（`fixture-patterns.md` 1 章）。SUT のテストディレクトリに保存するコードを新しく作らない。扱い（コミットしない・使い終わったら消す・共有しない）は `playwright-test.md` 3.1
 
 ## 7. fixtures.yaml マニフェスト出力
 
@@ -131,7 +158,7 @@ test-fixture は対象アプリを**再分析しない**。`analysis.yaml` か�
    - `target_type` / `analysis_consumed`・SUT テストディレクトリ（書き込み境界の対象）
    - 参照 references 指示（`${PACKAGE_DIR}/references/playwright-test.md`）
    - 共通注入事項ブロック（agents.md 4.3 章）を必ず含める
-2. 委譲機能で起動する（`subagent_type: "deep-test:fixture-architect"`）
+2. 委譲する（`delegate(role: "fixture-architect", prompt: …)`）
 3. 結果の反映:
 
 | 指摘の種類 | 対応 |
@@ -151,5 +178,5 @@ SKILL.md「引き渡し」のフォーマットに従い、以下を確実に含
 - type 別件数と `status` 内訳（created / extended / existing）
 - 生成 / 拡充した SUT テストコードの相対パス一覧
 - fixture-architect 所見（反映済み / 反映不要と判断した指摘と理由）
-- `.gitignore` 追記提案の有無
+- ログイン状態の置き場・除外の設定に入っているか・`.gitignore` 追記の提案と答え（未除外で続けたなら警告）・古い保存先に残ったファイル
 - 「fixtures.yaml を材料に test-design が `fixtures:` と `automation: playwright-test` を決定する」の明記

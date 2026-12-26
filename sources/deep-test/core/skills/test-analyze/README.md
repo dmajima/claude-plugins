@@ -4,15 +4,13 @@
 deep-test プラグインの Phase 1.5（ソース理解 → 材料生成）を担うスキル。テスト対象ソースを read-only で静的に理解し、下流スキルが消費するテスト対象理解の材料を生成する。
 生成する材料は機械可読の `analysis.yaml` と人間可読の `target-analysis.md` の 2 つで、後段の test-design がこれを材料にテストレベル / 技法 / 優先度 / ケースを決定する。本スキルは**決定の直前で止まる**（材料生成に徹し、決定はしない）。
 
-Claude Code では `/deep-test:test-analyze`、Codex では `$deep-test:test-analyze` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
-本スキル `test-analyze` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順（マーケットプレイス登録・インストール・自動更新の設定）は [`deep-test` プラグインの README](../../README.md) を参照してください。
+本スキル `test-analyze` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順と、ホストごとの起動の書き方は [`deep-test` プラグインの README](../../README.md) を参照してください。
 
 - **起動トリガー**: `orchestrator-test` の Phase 1.5（analyze フェーズ）からの委譲、または「このリポジトリのテスト対象を解析して」等の自然言語依頼での単独起動
 
@@ -61,7 +59,7 @@ diff=main..feature/x の変更影響を解析して
 
 入力: 「このリポジトリのテスト対象を解析して。仕様書は docs/spec.md」
 
-1. リポジトリを Glob / Grep で走査し、`source_availability: full` と対象種別（例: web-app）を判定
+1. リポジトリをファイルの列挙と検索で走査し、`source_availability: full` と対象種別（例: web-app）を判定
 2. アーキ・エントリポイント・依存グラフ・既存テスト資産を抽出
 3. `git log` の churn 集計 + 複雑度ツール（あれば radon / lizard）でホットスポット Top N を特定
 4. リスクレジスタ（likelihood × impact）・攻撃面（STRIDE）・品質特性（ISO 25010:2023）・カバレッジ観点を材料化
@@ -84,20 +82,17 @@ diff=main..feature/x の変更影響を解析して
 | analysis.yaml のフィールド・enum・ID 形式を追加 / 変更する | plugin references の `yaml-schema-analysis.md`（唯一の SSOT）を改訂する。本スキルは参照のみ |
 | 解析手順（対象種別判定・churn 取得・縮退の詳細）を調整する | `references/procedures.md` |
 | 自己チェックの起動フェーズ・エージェント構成を変更する | `references/agents.md` と plugin references の `agents.md` |
-| 複雑度計測ツールを追加する | SKILL.md frontmatter の `allowed-tools` にコメントアウト済みの `Bash(radon *)` / `Bash(lizard *)` を有効化し、`procedures.md` の計測手順に追記する |
+| 複雑度計測ツールを追加する | `procedures.md` の計測手順に追記する。Claude Code 版では、許可する道具（正本のリポジトリの `client-adapters/claude-code/deep-test/skills/test-analyze.json`）に、`radon` や `lizard` の実行も足す |
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-test/core/skills/test-analyze/
+skills/test-analyze/
 ├── SKILL.md                  # 担当エージェントが実行時に読むスキル定義（200 行以下）
 ├── README.md                 # 本ファイル（人間向け）
-├── references/
-│   ├── procedures.md         # 入力解決 → 縮退判定 → 材料生成 → 自己チェックの詳細手順
-│   └── agents.md             # フェーズ定義（source-analyst の起動フェーズ）
-└── evals/                    # 動作例と期待結果
+└── references/
+    ├── procedures.md         # 入力解決 → 縮退判定 → 材料生成 → 自己チェックの詳細手順
+    └── agents.md             # フェーズ定義（source-analyst の起動フェーズ）
 ```
 
 > Python は既定で同梱しない（環境構築 setup 不要）。カバレッジ実測は行わず計測コマンドの提案に留め、churn は git 読み取り、複雑度は存在する read-only ツールのみで計測する（無ければ `measured: false`）。将来、複雑度 × churn の決定的集計や analysis.yaml の機械検証が必要になった場合に限り `scripts/setup/`（venv）を追加する。

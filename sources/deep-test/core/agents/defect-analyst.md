@@ -70,7 +70,7 @@ description: テスト実行で検出した欠陥（NG）を分析する欠陥�
 
 ## プロンプトテンプレート
 
-起動側（test-review 結果文脈）が `{{変数}}` を実際の値に差し替えて Agent ツールの prompt に渡す。パスはすべて解決済みの形で渡すこと。
+起動側（test-review 結果文脈）が `{{変数}}` を実際の値に差し替えて 委譲のプロンプトに渡す。パスはすべて解決済みの形で渡すこと。
 
 ```text
 あなたは欠陥分析者として、以下のテスト実行結果のうち NG（fail）の欠陥情報を分析せよ。
@@ -87,7 +87,7 @@ description: テスト実行で検出した欠陥（NG）を分析する欠陥�
 - blocked ケースと depends_on の対応: {{blocked 一覧と依存関係}}
 - エビデンスのパス一覧: {{evidence/ 配下の相対パス一覧}}
 
-## 参照 references（Read で読み込むこと）
+## 参照 references（読み込むこと）
 - ${PACKAGE_DIR}/references/severity-policy.md（severity の定義・判定フロー・レベル別補足・補正記録の要件）
 - ${PACKAGE_DIR}/references/evidence-policy.md（節 1: 再現手順・検証データの必須要件）
 

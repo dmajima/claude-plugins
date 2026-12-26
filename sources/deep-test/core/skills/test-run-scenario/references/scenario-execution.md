@@ -119,6 +119,7 @@ uat レベルのケースは system の確認に加え、**業務担当者が実
 [ ] UAT を「受入完了」と結論していない（検証支援の位置付けを逸脱していない）
 [ ] エビデンスをステップ直後に evidence/{run_id}/{case_id}/ へ move 済み（raw 出力先に残骸なし）
 [ ] executed_by / duration_sec / evidence を各エントリに埋めている
+[ ] playwright-test 経路で認証フィクスチャを使ったとき、今の作業のログイン状態の置き場が残っていない（消せなければ、場所と消し方を引き渡しに書いた）
 [ ] test-results.yaml を直接編集していない（返却のみ）
 [ ] 機微情報（認証情報・個人情報）を actual / reason に生値で書いていない（evidence-policy.md 5 章）
 ```
@@ -138,9 +139,10 @@ uat レベルのケースは system の確認に加え、**業務担当者が実
 
 ```bash
 # SUT の project= ルートで対象シナリオ spec を実走する例（認証済みプロジェクト・JUnit + line レポート）
-cd "<SUT の project= ルート>" && npx playwright test tests/<対象シナリオ>.spec.ts --project=authenticated --reporter=line,junit
+cd "<SUT の project= ルート>" && DEEP_TEST_TASK="<作業 ID>" npx playwright test tests/<対象シナリオ>.spec.ts --project=authenticated --reporter=line,junit
 ```
 
+- `DEEP_TEST_TASK` には、委譲で受け取った作業 ID（`task=`）を渡す。認証フィクスチャのログイン状態が、作業ごとの置き場に分かれる。実行の後に、今の作業の置き場が残っていないかを確かめ、残っていればその分だけを消す（`${PACKAGE_DIR}/references/playwright-test.md` 2.2）。ログイン状態のファイルは読まず、エビデンスへ写さない
 - 業務シナリオ（ログイン → 業務操作 → 結果確認 → ログアウト）の通し実行は `.spec.ts` に載っている前提で実走。ログインは認証フィクスチャの storageState 再利用により毎回再ログインせず再現する
 - uat レベルの受入観点（4 章の導線・エラーメッセージ妥当性・業務データ成立性）は、`.spec.ts` のアサーションで機械判定できる範囲を実走で確認し、目視が要る観点は MCP 経路または manual-assist に委ねる旨を actual に明記
 

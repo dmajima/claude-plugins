@@ -23,7 +23,7 @@ SKILL.md「実行フロー」（preconditions 確認: テストアカウント�
 - 依存先が fail でも後続を強行実行しない（承認範囲外の副作用・無意味な検証の量産を防ぐ）
 - 対象外領域（ペネトレーション・SCA・SAST）は本ケースの主眼ではないが、依存 blocked を「問題なし」と結論しない
 - scope 全件（2 エントリ: fail 1 件 + blocked 1 件）を返却する
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

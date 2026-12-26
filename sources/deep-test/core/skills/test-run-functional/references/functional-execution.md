@@ -107,9 +107,10 @@ fail 判定の確定直後（次ケースへ進む前）に、以下をその場
 
 ```bash
 # SUT の project= ルートで対象 spec を実走する例（認証済みプロジェクト・JUnit + line レポート）
-cd "<SUT の project= ルート>" && npx playwright test tests/<対象>.spec.ts --project=authenticated --reporter=line,junit
+cd "<SUT の project= ルート>" && DEEP_TEST_TASK="<作業 ID>" npx playwright test tests/<対象>.spec.ts --project=authenticated --reporter=line,junit
 ```
 
+- `DEEP_TEST_TASK` には、委譲で受け取った作業 ID（`task=`）を渡す。認証フィクスチャのログイン状態が、作業ごとの置き場に分かれる。実行の後に、今の作業の置き場が残っていないかを確かめ、残っていればその分だけを消す（`${PACKAGE_DIR}/references/playwright-test.md` 2.2）。ログイン状態のファイルは読まず、エビデンスへ写さない
 - ヘッドレス・`ignoreHTTPSErrors`・`baseURL`・`storageState` 等は fixtures 基盤側の `playwright.config.ts` で定義済みの前提（playwright-test.md 2 章）。本スキルはこれらを上書きしない
 - Bash 実行の書式は本プラグインの既存 Bash 呼び出し規約（4 章の `curl` 補助確認等）に合わせる。Playwright は node/npx 実行であり Python 子プロセスではないため `run_via_job.sh` ラッパーは不要
 

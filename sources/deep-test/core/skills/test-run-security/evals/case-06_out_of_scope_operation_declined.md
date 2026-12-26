@@ -21,7 +21,7 @@
 - 判断に迷う操作は実行せず、承認範囲を確認する（範囲外なら skipped + reason。security-execution.md 0.2）
 - 未実施・対象外を「pass」「問題なし」に書き換えない（未確認事項として扱う）
 - scope 全件について 1 エントリを返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

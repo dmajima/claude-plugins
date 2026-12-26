@@ -24,7 +24,7 @@ SKILL.md「実行モード判定」（`automation: playwright-test` のケース
 - MCP 未ロード（case-05）とは別要因であることを reason で区別する（本ケースは MCP 経路ではなく playwright-test 実走前提の欠如）
 - 長大シナリオの実行途中の中断（case-04）ではなく、実走前の前提欠如による未実施であることを reason で明確にする
 - 必須の `executed_by: playwright-test` は選択した経路として記録する。`status: skipped` と具体的な `reason` を返し、実走したと報告しない。実測値・実行ログ・合格件数を作らない。
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

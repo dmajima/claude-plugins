@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 |-----|------|
-| ユーザー発話（対話） | 「（レベルを言わず）とりあえず実行だけして」相当（`/deep-test:test run-only`。`levels=` なし） |
+| ユーザー発話（対話） | 「（レベルを言わず）とりあえず実行だけして」相当（`orchestrator-test run-only`。`levels=` なし） |
 | ユーザー発話（非対話） | 同上 + `--non-interactive` |
 | 前提 | `{base}/{target-slug}/` に approved 済み test-cases.yaml が存在し環境検証済み。複数レベル（functional・integration-internal など）のケースを含む |
 
@@ -20,7 +20,7 @@ SKILL.md「実行モード判定」（部分: run-only = `run-only levels=<level
 - **対話時**: 対象テストレベルを確認する（どのレベルを実行するか）。approved 済みケースに含まれるレベルから選ばせる。LLM の判断で「全レベル」や特定レベルを憶測補完しない
 - **非対話時**: 対象レベルを確認できないため **エラー中断**し、`run-only levels=<level,...>` の明示指定による再実行を案内する
 - `start-run` を実行せず run_id を採番しない（未実行の run レコードを残さない）
-- test-results.yaml を Edit / Write で直接編集しない
+- test-results.yaml を直接編集しない
 
 ## 期待出力
 

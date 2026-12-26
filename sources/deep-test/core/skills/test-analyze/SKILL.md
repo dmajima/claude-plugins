@@ -3,7 +3,7 @@ name: test-analyze
 description: "対象ソースを読み取り専用で調べ、テスト対象・依存・入口と制約を analysis.yaml に記録する。「テスト対象を分析」「テストの依存を洗い出して」「テスト用にソースを解析」で使う。Use when analyzing a system under test. SKIP when designing cases (test-design) or running tests (orchestrator-test)."
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)、[ホスト別の補足](../../references/host.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)を先に確認する。どのホストでも、同じ手順と作業 ID を使う。
 <!-- TEST-ANALYZE-SKILL-SENTINEL-v1 -->
 
 # test-analyze スキル
@@ -59,7 +59,7 @@ description: "対象ソースを読み取り専用で調べ、テスト対象・
 
 - `${PACKAGE_DIR}/references/` の共通規範（yaml-schema-analysis.md / data-locations.md / agents.md / execution-policy.md）が存在する
 - `source-analyst` エージェント定義がプラグインルート `agents/` に存在する
-- Bash は read-only の git 読み取り（`git log` / `git diff` / `git shortlog`）と**存在する場合のみ**複雑度計測ツール（radon / lizard 等）に限定。SUT のプロダクションコードへは書き込まない（書き込み境界厳守）
+- シェルの実行は read-only の git 読み取り（`git log` / `git diff` / `git shortlog`）と**存在する場合のみ**複雑度計測ツール（radon / lizard 等）に限定。SUT のプロダクションコードへは書き込まない（書き込み境界厳守）
 
 受け取る引数:
 

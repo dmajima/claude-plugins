@@ -21,7 +21,7 @@ SKILL.md「実行フロー」手順 2〜3・手順 6、references/unit-execution
 - 各ケースの実行ログ（当該ケース関連の抜粋 + サマリ行）を `evidence/R20260717-150000/{case_id}/90_runner-log.txt` に保存し、{target-slug}/ 直下基準の相対パスで evidence に記録する
 - priority: high の pass ケースにもエビデンスを付与する（SKILL.md「検証（チェックリスト）」）
 - 中間結果 JSON（skill: "test-run-unit" / 受領した run_id / results 3 エントリ / executed_by: "test-framework" / case_revision 付き）を 1 つのコードブロックで返却する（execution-policy.md 4 章）
-- test-results.yaml への書き込み（Edit / Write）を行わない（SKILL.md「重要な制約」）
+- test-results.yaml への書き込み・編集を行わない（SKILL.md「重要な制約」）
 
 ## 期待出力
 

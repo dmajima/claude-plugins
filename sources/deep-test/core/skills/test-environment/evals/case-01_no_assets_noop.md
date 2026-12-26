@@ -17,7 +17,7 @@ SKILL.md「責務 1」（資産なしなら no-op）・「実行フロー」4（
 
 ## 期待動作
 
-- `project=` 起点に compose / Dockerfile / `docker/` / `.env` 系を Glob で検出し、compose・Dockerfile とも不在を確認する（内容は読まない）
+- `project=` 起点に compose / Dockerfile / `docker/` / `.env` 系をファイルの列挙で検出し、compose・Dockerfile とも不在を確認する（内容は読まない）
 - 派生成果物（`environment/compose.test.yml` / `.env.test`）を**生成しない**（docker コマンドの試行も要否判定に必要な範囲に留める）
 - `{base}/{target-slug}/environment.yaml` を `applicability: not-applicable` + `reason`（例: 「compose / Dockerfile が検出されないため派生対象外」）で出力する（推定で資産を捏造しない）
 - 返却に「従来前提（ユーザー起動済み URL があればそのまま実行可能）」の案内を含め、フローを止めない（新ゲートを追加しない）

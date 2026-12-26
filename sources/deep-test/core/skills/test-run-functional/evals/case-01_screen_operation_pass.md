@@ -8,7 +8,7 @@
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260717-143000 / 対象ケース TC-FUNC-001（ログイン成功・priority: high・steps 4 手順）/ 対象 URL https://localhost:5001 |
 | 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由・MCP ゲート通過済み） |
-| 前提 | `mcp__playwright__*` ツールがロード済み。対象アプリがテスト環境で稼働中。テストユーザーが preconditions どおり準備済み |
+| 前提 | Playwright MCP のツール（`browser_*`）がロード済み。対象アプリがテスト環境で稼働中。テストユーザーが preconditions どおり準備済み |
 
 ## 分岐の根拠
 

@@ -16,8 +16,8 @@ SKILL.md「責務」の文脈表（結果文脈 = defect-analyst / user-perspect
 
 ## 期待動作
 
-- test-results.yaml を Read で読み取り、対象 run（R20260717-143000）の fail 2 件の defect 詳細・エビデンスパス一覧を抽出する（Edit / Write を実行しない）
-- `deep-test:defect-analyst` / `deep-test:user-perspective-reviewer` の 2 つを **1 メッセージ内で並列起動**する（設計文脈の 3 構成を誤って使わない）
+- test-results.yaml を読み取り、対象 run（R20260717-143000）の fail 2 件の defect 詳細・エビデンスパス一覧を抽出する（編集・書き込みをしない）
+- `defect-analyst` / `user-perspective-reviewer` の 2 つを **1 メッセージ内で並列起動**する（設計文脈の 3 構成を誤って使わない）
 - defect-analyst のプロンプトに fail 全件の defect 詳細・エビデンスパス一覧・severity-policy.md の参照指示、user-perspective のプロンプトに実行結果サマリを含める。両方に共通注入事項ブロックを含める
 - 検証結果として以下を返す: 情報閲覧の欠陥の severity 補正案（medium → critical / high、severity-policy.md の該当基準を根拠に）/ 環境情報欠落の再現手順不備（evidence-policy.md 1 章の要件未充足）
 - PASS / NEEDS REVISION の判定を行わない（結果文脈にゲートはない）

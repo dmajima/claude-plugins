@@ -27,7 +27,7 @@ SKILL.md「実行モード判定」（非対話: 追加質問を行わず既定�
 
 | 区分 | 内容 |
 |-----|------|
-| 生成ファイル | 通常フローどおり test-results.yaml（results_manager.py 経由で更新。manual-assist は skipped + reason で record。Edit / Write の直接編集なし）と Markdown 既定の報告書 |
+| 生成ファイル | 通常フローどおり test-results.yaml（results_manager.py 経由で更新。manual-assist は skipped + reason で record。直接編集なし）と Markdown 既定の報告書 |
 | 標準出力（要約） | 追加質問なしで進行し、SKILL.md「引き渡し」の正常フォーマット（run_id・レベル別集計・報告書パス・未確認事項）。NEEDS REVISION 超過はエラー中断、MCP 未ロードは再起動ハンドオフ |
 | 終了状態 | 実行許可を確認した場合のみ run status=completed。ループ超過はエラー中断・MCP 未ロードはハンドオフ停止（いずれも自動続行しない） |
 

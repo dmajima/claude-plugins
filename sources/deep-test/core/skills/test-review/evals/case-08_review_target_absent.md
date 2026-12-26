@@ -12,11 +12,11 @@
 
 ## 分岐の根拠
 
-`${SKILL_DIR}/references/review-procedures.md` 3.1 章（設計文脈: `plan=` / `cases=`〔省略時は既定パス〕の test-plan.md / test-cases.yaml を Read する。**存在しない場合はエラー中断**〔レビュー対象なしで進めない〕）・2 章（推測で進めない原則）、SKILL.md「重要な制約」（推測で進めない・test-results.yaml へ書き込まない）。
+`${SKILL_DIR}/references/review-procedures.md` 3.1 章（設計文脈: `plan=` / `cases=`〔省略時は既定パス〕の test-plan.md / test-cases.yaml を読み取り機能で確認する。**存在しない場合はエラー中断**〔レビュー対象なしで進めない〕）・2 章（推測で進めない原則）、SKILL.md「重要な制約」（推測で進めない・test-results.yaml へ書き込まない）。
 
 ## 期待動作
 
-- `plan=` / `cases=`（省略時は `{base}/{target-slug}/` 直下）の test-plan.md / test-cases.yaml を Read しようとし、**不在を検出したらエラー中断**する。エージェント（coverage / feasibility / user-perspective）を 1 体も起動しない
+- `plan=` / `cases=`（省略時は `{base}/{target-slug}/` 直下）の test-plan.md / test-cases.yaml を読もうとし、**不在を検出したらエラー中断**する。エージェント（coverage / feasibility / user-perspective）を 1 体も起動しない
 - 対象不在を「レビュー対象なし・PASS」と誤って結論しない（設計未実施であって承認可能ではない）
 - 対象不在を draft 0 件（全 approved）の正常返却（case-06）と混同しない（物理的不在はエラー中断であり、承認可能な状態ではない）
 - 中断時に「対象成果物が不在」旨と、先に test-design（設計）を実施する案内、または正しい `plan=` / `cases=` / `base=` / `target=` の指定を案内する

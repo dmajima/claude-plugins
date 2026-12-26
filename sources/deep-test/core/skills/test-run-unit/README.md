@@ -3,15 +3,13 @@
 ユニットテスト（level: unit / TC-UNIT）をテストフレームワーク実行機構で実施する実行スキル。
 プロジェクトのテストランナー（pytest / jest / vitest / dotnet test 等）を検出・実行し、出力を解析してテストケース単位の中間結果 JSON をオーケストレータへ返却する。
 
-Claude Code では `/deep-test:test-run-unit`、Codex では `$deep-test:test-run-unit` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
-本スキル `test-run-unit` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順（マーケットプレイス登録・インストール・自動更新の設定）は [`deep-test` プラグインの README](../../README.md) を参照してください。
+本スキル `test-run-unit` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順と、ホストごとの起動の書き方は [`deep-test` プラグインの README](../../README.md) を参照してください。
 
 - **起動トリガー**: `orchestrator-test` の run フェーズから scope に unit レベルのケースが含まれる場合に自動委譲される。必須入力（target-slug／run_id／対象ケース）が揃わない直接依頼時は実行せずオーケストレータ経由を案内する
 
@@ -30,7 +28,7 @@ Claude Code では `/deep-test:test-run-unit`、Codex では `$deep-test:test-ru
 
 | 経路 | 説明 |
 |------|------|
-| オーケストレータ経由（標準） | `/deep-test:test` のフルフロー、または run-only / 再テストモードの run フェーズから、scope に unit レベルのケースが含まれる場合に自動委譲される |
+| オーケストレータ経由（標準） | `orchestrator-test` のフルフロー、または run-only / 再テストモードの run フェーズから、scope に unit レベルのケースが含まれる場合に自動委譲される |
 | 単独起動 | 必須入力（target-slug / run_id / 対象ケース）が揃わない場合は実行せず、オーケストレータ経由の起動を案内する |
 
 ### 入出力
@@ -56,19 +54,16 @@ Claude Code では `/deep-test:test-run-unit`、Codex では `$deep-test:test-ru
 |---------|------|
 | 対応ランナーの追加 | `references/unit-execution.md` 1.2 の検出表・4.2 の解析ポイント表に行を追加する |
 | マッピング規約の変更 | `references/unit-execution.md` 2 章を更新する（test-design 側のケース記載規約と整合させる） |
-| 動作分岐の検証ケース追加 | `evals/` に `case-NN_<slug>.md` を追加し、`evals/README.md` の一覧表を更新する |
+| 動作分岐の検証ケース追加 | 正本のリポジトリの `sources/deep-test/core/skills/test-run-unit/evals/` に `case-NN_<slug>.md` を追加し、同じ場所の `README.md` の一覧表を更新する（配布物には入らない） |
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-test/core/skills/test-run-unit/
+skills/test-run-unit/
 ├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-├── references/
-│   └── unit-execution.md                 # ランナー別実行・出力解析・マッピング手順
-└── evals/                                # 動作例と期待結果
+└── references/
+    └── unit-execution.md                 # ランナー別実行・出力解析・マッピング手順
 ```
 
 ## スコープ外

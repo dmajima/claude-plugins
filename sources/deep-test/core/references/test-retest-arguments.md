@@ -1,6 +1,6 @@
 # test-retest の引数とモード
 
-両ホストで `deep-test:orchestrator-test` に渡す引数を定める。`PACKAGE_DIR` は本書がある references の親。
+再テストで `orchestrator-test` に渡す引数を定める。どのホストでも同じ。起動の書き方は [ホスト別の補足](host.md)、前提は [実行環境と再開条件](execution-context.md) を参照する。`PACKAGE_DIR` は本書がある references の親。
 
 ## 引数の解釈
 
@@ -19,12 +19,12 @@
 
 | 動作モード | 動作 |
 |-----------|------|
-| 対話 | 質問機能または会話 で 4 モード（full / ng-only / ids / resume）から選択させる。各選択肢には上表の意味を 1 行で添える。`ids` 選択時はコマンド層では実績を照会せず、`retest ids` としてオーケストレータ（`deep-test:orchestrator-test`）へ委譲する。オーケストレータが `summary` の `latest_fails` から直近 NG ケースの選択肢を提示（質問機能または会話・複数選択可）して対象 case_id を確定し、取得不能時（`latest_fails` が取得できない・空・一覧外の ID を指定したい場合）は自由入力（カンマ区切り）にフォールバックする |
+| 対話 | 質問機能または会話で 4 モード（full / ng-only / ids / resume）から選択させる。各選択肢には上表の意味を 1 行で添える。`ids` 選択時はコマンド層では実績を照会せず、`retest ids` としてオーケストレータ（`orchestrator-test`）へ委譲する。オーケストレータが `summary` の `latest_fails` から直近 NG ケースの選択肢を提示（質問機能または会話・複数選択可）して対象 case_id を確定し、取得不能時（`latest_fails` が取得できない・空・一覧外の ID を指定したい場合）は自由入力（カンマ区切り）にフォールバックする |
 | 非対話（`--non-interactive`） | エラーとして中断する（モードを自動選択しない）。モードの指定方法（`full` / `ng-only` / `ids=TC-...` / `resume`）を案内する |
 
 ## 動作モード判定
 
 | 入力 | モード | 動作 |
 |------|-------|------|
-| `--non-interactive` を含む | 非対話 | 実行許可などの必須条件を維持し、 `${PACKAGE_DIR}/references/execution-policy.md` の非対話既定値表で進行する |
-| 含まない | 対話 | 不足情報（モード・対象 case_id 等）を 質問機能または会話 で確認する |
+| `--non-interactive` を含む | 非対話 | 実行許可などの必須条件を維持し、`${PACKAGE_DIR}/references/execution-policy.md` の非対話既定値表で進行する |
+| 含まない | 対話 | 不足情報（モード・対象 case_id 等）を質問機能または会話で確認する |

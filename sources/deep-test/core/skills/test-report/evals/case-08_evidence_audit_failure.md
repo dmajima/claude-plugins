@@ -16,7 +16,7 @@ SKILL.md「責務」2（生成前に validate〔3 点セット・scope/results �
 ## 期待動作
 
 - results_manager.py の `validate` を実行し、通過（violations 0 件）を確認してステップ 3（監査）へ進む
-- evidence-auditor を 担当への委譲機能で単独起動する（`subagent_type: "deep-test:evidence-auditor"`。共通注入事項ブロックと、fail 全件の defect 詳細・evidence/ 実ファイルパス一覧・validate 結果を含める。agents.md 4 章）
+- evidence-auditor を 担当への委譲機能で単独起動する（`delegate(role: "evidence-auditor", …)`。共通注入事項ブロックと、fail 全件の defect 詳細・evidence/ 実ファイルパス一覧・validate 結果を含める。agents.md 4 章）
 - 監査で（1）エビデンス実体の欠落（YAML に記録されたパスに対応するファイルの不在）、（2）未マスクの認証情報の残存、を高信頼の指摘として受領する
 - **validate 通過を理由に生成へ進まない**。validate は実績内容に加えて fail の証跡の実在も確認する。欠落後に再検証すれば `evidence_file_missing` となる。監査時には実在を再確認し、ログのマスキングも検査する。両方を通過するまで生成しない旨を差し戻しに明記する
 - 形式選択（質問機能または会話 / Markdown 既定）・生成スクリプト（generate_excel.py / generate_markdown.py）へ進まず**生成を中断**する

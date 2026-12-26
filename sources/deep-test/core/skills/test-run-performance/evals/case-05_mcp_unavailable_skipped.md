@@ -8,7 +8,7 @@ Playwright MCP が現セッションで未ロードのケース。単一セッ�
 |-----|------|
 | 委譲 args | `target-slug=order-management-web` / `run_id=R20260717-164000` / ケース: `[TC-PERF-003, TC-PERF-010]`（TC-PERF-003=単一応答時間 / TC-PERF-010=多重負荷スループット）/ アプリ情報: `https://localhost:5001` |
 | 起動形態 | 委譲（オーケストレータ test の run フェーズ） |
-| 前提 | `mcp__playwright__*` ツールが未ロード（MCP ゲート通過後のセッション喪失・直接起動などの理由）。本スキルの計測は Playwright タイミング計測を前提とする |
+| 前提 | Playwright MCP のツール（`browser_*`）が未ロード（MCP ゲート通過後のセッション喪失・直接起動などの理由）。本スキルの計測は Playwright タイミング計測を前提とする |
 
 ## 分岐の根拠
 
@@ -16,12 +16,12 @@ SKILL.md「前提」（未ロード検出時は偽装せず skipped で返却）
 
 ## 期待動作
 
-- 初回ブラウザ操作前に `mcp__playwright__*` ツールの実利用可否を確認する（登録の有無だけで利用可と判定しない）
+- 初回ブラウザ操作前に Playwright MCP のツール（`browser_*`）の実利用可否を確認する（登録の有無だけで利用可と判定しない）
 - 未ロードを検出したら、**単一セッション応答時間ケース TC-PERF-003 を skipped + reason（Playwright MCP 未ロード）** で返す（本スキルの計測が Playwright タイミング計測に依存するため計測不能）
 - **多重負荷ケース TC-PERF-010 も skipped + reason（Playwright MCP 未ロード）** で返す。この reason は「負荷ツール未検出」（case-03）とは**別要因**であることを明示する
 - 計測を実行したかのように偽装しない（実測値をでっち上げない・skipped を「pass」「問題なし」に書き換えない）
 - scope 全 2 件のエントリを返す（execution-policy.md 3 章）
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

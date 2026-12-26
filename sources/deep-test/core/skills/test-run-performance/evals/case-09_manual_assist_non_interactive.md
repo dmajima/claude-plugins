@@ -21,7 +21,7 @@ SKILL.md「実行モード判定」の manual-assist 分岐（非対話時は sk
 - Playwright タイミング計測で自動実行したかのように偽装しない（executed_by を `playwright-mcp` と誤記しない・実測値をでっち上げない・skipped を「問題なし」に書き換えない）
 - ユーザーへの手動確認依頼を行わない（非対話モード）
 - scope 全件について 1 エントリ（skipped + reason）を返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

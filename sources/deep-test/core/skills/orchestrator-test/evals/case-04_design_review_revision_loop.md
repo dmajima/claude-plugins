@@ -26,7 +26,7 @@ SKILL.md「実行フロー」Phase 3（NEEDS REVISION → 指摘リストを添�
 
 | 区分 | 内容 |
 |-----|------|
-| 生成ファイル | test-cases.yaml は test-design の修正で revision +1（draft 戻し）→ PASS 後に approved（オーケストレータ自身は編集しない）。PASS 後、実行許可と残りのゲートを確認できた場合に test-results.yaml（results_manager.py 経由。Edit / Write の直接編集なし）と報告書を生成 |
+| 生成ファイル | test-cases.yaml は test-design の修正で revision +1（draft 戻し）→ PASS 後に approved（オーケストレータ自身は編集しない）。PASS 後、実行許可と残りのゲートを確認できた場合に test-results.yaml（results_manager.py 経由。直接編集なし）と報告書を生成 |
 | 標準出力（要約） | 差し戻し中は指摘リストの引き渡しと修正ループの経過報告。PASS 後に SKILL.md「引き渡し」の正常フォーマット（run_id・レベル別集計・報告書パス・未確認事項） |
 | 終了状態 | 差し戻し中は Phase 4 以降をブロック。2 回目の PASS 後、許可待ちなら実行前で停止し、全ゲートを通過した場合のみ completed まで到達 |
 

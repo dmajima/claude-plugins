@@ -16,7 +16,7 @@ import stat
 
 import yaml
 
-skills = Path(__file__).resolve().parents[3] / "skills"
+skills = Path(__file__).resolve().parents[2] / "skills"
 sys.path.insert(0, str(skills / "test-report/scripts/report"))
 sys.path.insert(0, str(skills / "orchestrator-test/scripts/results"))
 import results_manager as manager

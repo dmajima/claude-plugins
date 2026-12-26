@@ -3,15 +3,13 @@
 単体テスト（level: functional / TC-FUNC）を Playwright MCP によるブラウザ実操作で実施する実行スキル。
 実アプリケーションの画面・機能単位の動作をユーザー操作レベルで確認し、ステップごとのスクリーンショットをエビデンスとして収集して、テストケース単位の中間結果 JSON をオーケストレータへ返却する。
 
-Claude Code では `/deep-test:test-run-functional`、Codex では `$deep-test:test-run-functional` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
-本スキル `test-run-functional` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順（マーケットプレイス登録・インストール・自動更新の設定）は [`deep-test` プラグインの README](../../README.md) を参照してください。
+本スキル `test-run-functional` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順と、ホストごとの起動の書き方は [`deep-test` プラグインの README](../../README.md) を参照してください。
 
 - **起動トリガー**: `orchestrator-test` の run フェーズから scope に functional レベルのケースが含まれる場合に自動委譲される（MCP ゲート通過後）。必須入力（target-slug／run_id／対象ケース／対象 URL）が揃わない直接依頼時は実行せずオーケストレータ経由を案内する
 
@@ -30,7 +28,7 @@ Claude Code では `/deep-test:test-run-functional`、Codex では `$deep-test:t
 
 | 経路 | 説明 |
 |------|------|
-| オーケストレータ経由（標準） | `/deep-test:test` のフルフロー、または run-only / 再テストモードの run フェーズから、scope に functional レベルのケースが含まれる場合に自動委譲される（MCP ゲート通過後） |
+| オーケストレータ経由（標準） | `orchestrator-test` のフルフロー、または run-only / 再テストモードの run フェーズから、scope に functional レベルのケースが含まれる場合に自動委譲される（MCP ゲート通過後） |
 | 単独起動 | 必須入力（target-slug / run_id / 対象ケース / 対象 URL）が揃わない場合は実行せず、オーケストレータ経由の起動を案内する |
 
 ### 入出力
@@ -57,20 +55,17 @@ run 前に MCP が利用できなければゲートで停止し、run 中に喪�
 |---------|------|
 | steps の対応表の拡充 | `references/functional-execution.md` 1.2 の対応表に行を追加する |
 | 照合手段の追加 | `references/functional-execution.md` 2 章を更新する |
-| 利用 MCP ツールの増減 | プラグイン共通 `references/playwright-mcp.md` 5 章（正本ツールリスト）を改訂したうえで、SKILL.md frontmatter の allowed-tools へ同期する（同期義務） |
-| 動作分岐の検証ケース追加 | `evals/` に `case-NN_<slug>.md` を追加し、`evals/README.md` の一覧表を更新する |
+| 利用 MCP ツールの増減 | プラグイン共通 `references/playwright-mcp.md` 5 章（正本ツールリスト）を改訂したうえで、Claude Code 版の許可の一覧（正本のリポジトリの `client-adapters/claude-code/deep-test/skills/test-run-functional.json`）へ同期する（同期義務） |
+| 動作分岐の検証ケース追加 | 正本のリポジトリの `sources/deep-test/core/skills/test-run-functional/evals/` に `case-NN_<slug>.md` を追加し、同じ場所の `README.md` の一覧表を更新する（配布物には入らない） |
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-test/core/skills/test-run-functional/
+skills/test-run-functional/
 ├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-├── references/
-│   └── functional-execution.md           # steps→Playwright 対応・照合方法・エビデンス手順
-└── evals/                                # 動作例と期待結果
+└── references/
+    └── functional-execution.md           # steps→Playwright 対応・照合方法・エビデンス手順
 ```
 
 ## スコープ外

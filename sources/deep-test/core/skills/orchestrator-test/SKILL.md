@@ -1,13 +1,14 @@
 ---
 name: orchestrator-test
 description: "指定プロジェクトのテスト計画・実行・評価を統括し、同じ作業 ID に成果物と再開条件を記録する。「テスト全体を進めて」「全レベルのテスト」「テストを計画から報告まで」で使う。Use when orchestrating the test lifecycle across levels. SKIP when only designing cases (test-design) or reviewing results (test-review)."
+compatibility: Node.js 24 以上、Git 2.25 以上、Python 3.11 以上と PyYAML、Bash 4 以上（作業用の Python 環境の準備）が要る。画面の試験には Playwright MCP が要る。
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)、[ホスト別の補足](../../references/host.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)を先に確認する。どのホストでも、同じ手順と作業 ID を使う。
 
 > **権限ポリシー**
 > - 実務（設計・レビュー・実行・報告書生成）は worker スキルへ **スキル呼び出し機能経由で委譲** する。エージェントの直接起動は行わない（worker スキルの責務。`${PACKAGE_DIR}/references/agents.md`）
-> - `Bash` は **results_manager.py の実行・venv 構築（setup_venv.sh）・`environment.yaml` の parse 検証（venv Python。`${SKILL_DIR}/references/flow-resume.md` 6 章 Phase 1.7 節）** に使用する。`test-results.yaml` / `test-cases.yaml` を編集・書き込みで直接編集することは禁止
+> - シェルは **作業 ID と進捗の処理（work.mjs）・results_manager.py の実行・venv 構築（setup_venv.sh）・`environment.yaml` の parse 検証（venv Python。`${SKILL_DIR}/references/flow-resume.md` 6 章 Phase 1.7 節）** に使用する。`test-results.yaml` / `test-cases.yaml` を編集・書き込みで直接編集することは禁止
 > - MCP ゲートの実利用可否判定にツール検索機能を使用する（`${PACKAGE_DIR}/references/playwright-mcp.md` 4 章）
 
 # orchestrator-test スキル
@@ -45,7 +46,7 @@ description: "指定プロジェクトのテスト計画・実行・評価を統
 
 - 「テストして」「テストを実施して」「テスト設計して」と言われた場合
 - 「再テストして」「NG だけ再テストして」「テスト報告書を作って」と言われた場合
-- `/deep-test:test` / `/deep-test:test-retest` コマンドで起動された場合（report-only は `/deep-test:test report-only`）
+- コマンドの入口（[ホスト別の補足](../../references/host.md)）から起動された場合（再テストと report-only の指定を含む）
 - ホスト切替・再起動後に「resume」「続きから再開して」と言われた場合（中断 run の継続）
 
 テストレベル単体の実行依頼（例:「ユニットテストだけ実行して」）も本スキルが受け、`run-only` モードで該当実行スキルへ委譲する（実行スキルの直接起動は行わない）。
@@ -56,19 +57,19 @@ description: "指定プロジェクトのテスト計画・実行・評価を統
 
 ## 前提
 
-- **venv**: `results_manager.py` の実行前に、[環境の確認手順](../test-setup/references/setup-procedures.md) 第5章に従い、同一作業の既定または deep-test 専用の `WORK` を照合する。
+- **venv**: `results_manager.py` の実行前に、[環境の確認手順](../test-setup/references/setup-procedures.md) 第5章に従い、同一作業の既定または deep-test 専用の `WORKSPACE` を照合する。
 
   ```bash
-  bash "${PACKAGE_DIR}/scripts/setup/setup_venv.sh" -WorkDir "${WORK:?}"
+  bash "${PACKAGE_DIR}/scripts/_shared/venv/setup_venv.sh" -WorkDir "${WORKSPACE:?}" -MinPythonVersion 3.11
   ```
 
-  以降の `<venv>` は `WORK/.venv` を指す（Windows は `<venv>/Scripts/python.exe`、Unix 系は `<venv>/bin/python`）。既存でも共通 setup による所有確認と依存・実行の検査がすべて成功した場合だけ再利用する。
+  以降の `<venv>` は `WORKSPACE/.venv` を指す（Windows は `<venv>/Scripts/python.exe`、Unix 系は `<venv>/bin/python`）。Python は `-B` を付けて起動し、配布物の中に `__pycache__` を作らない。既存でも共通 setup による所有確認と依存・実行の検査がすべて成功した場合だけ再利用する。
 - **データ配置**: 実績・エビデンスは `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/` 配下（基準ディレクトリの解決は `${PACKAGE_DIR}/references/data-locations.md`）。以降の `{base}` はこの基準ディレクトリを指す
 - **run を含むモード**: Playwright 必要レベルの実行には Playwright MCP のロードが必要（レベル別の要否は `${PACKAGE_DIR}/references/execution-policy.md` 1.4）
 
 ## results_manager.py（実績 YAML 操作の唯一の入口）
 
-`test-results.yaml` の追記・集計・抽出・検証はすべて `${SKILL_DIR}/scripts/results/results_manager.py` を Bash + venv で実行する（サブコマンド仕様は `${PACKAGE_DIR}/references/yaml-schema.md` 3 章、Phase 別の実行コマンド例は `${SKILL_DIR}/references/flow-resume.md` 6 章）。
+`test-results.yaml` の追記・集計・抽出・検証はすべて `${SKILL_DIR}/scripts/results/results_manager.py` を venv の Python で実行する（サブコマンド仕様は `${PACKAGE_DIR}/references/yaml-schema.md` 3 章、Phase 別の実行コマンド例は `${SKILL_DIR}/references/flow-resume.md` 6 章）。
 
 - サブコマンド: `init` / `start-run` / `record` / `finish-run` / `select` / `validate` / `summary` / `annotate`
 - exit code: `0`=正常 / `1`=一般エラー / `2`=バリデーションエラー（欠落フィールドを stderr 出力）/ `3`=ロック競合（.lock 残留時は実行中プロセスがないことを確認して手動削除）/ `64`=引数パースエラー（サブコマンド・オプションの typo）
@@ -95,23 +96,23 @@ description: "指定プロジェクトのテスト計画・実行・評価を統
 
 ```mermaid
 flowchart TD
-    P0["Phase 0: target-slug 解決 + init"] --> P1["Phase 1: setup 確認（必要時）\nSkill: test-setup"]
+    P0["Phase 0: target-slug 解決 + init"] --> P1["Phase 1: setup 確認（必要時）\nスキル: test-setup"]
     P1 -->|"新規 MCP 登録あり"| HANDOFF1["再起動ハンドオフを出力して停止\n（再起動後 resume）"]
-    P1 --> P15["Phase 1.5: 解析\nSkill: test-analyze"]
-    P15 -->|"fixture 有効"| P16["Phase 1.6: フィクスチャ基盤（条件付き）\nSkill: test-fixture"]
-    P15 -->|"fixture 不要（スキップ）"| P2["Phase 2: 設計\nSkill: test-design"]
+    P1 --> P15["Phase 1.5: 解析\nスキル: test-analyze"]
+    P15 -->|"fixture 有効"| P16["Phase 1.6: フィクスチャ基盤（条件付き）\nスキル: test-fixture"]
+    P15 -->|"fixture 不要（スキップ）"| P2["Phase 2: 設計\nスキル: test-design"]
     P16 --> P2
-    P16 -->|"environment 有効（docker 資産あり）"| P17["Phase 1.7: 環境（条件付き）\nSkill: test-environment（provision）"]
+    P16 -->|"environment 有効（docker 資産あり）"| P17["Phase 1.7: 環境（条件付き）\nスキル: test-environment（provision）"]
     P15 -->|"fixture 不要・environment 有効"| P17
     P17 --> P2
-    P2 --> P3["Phase 3: 設計レビュー\nSkill: test-review（設計文脈）"]
+    P2 --> P3["Phase 3: 設計レビュー\nスキル: test-review（設計文脈）"]
     P3 -->|"NEEDS REVISION\n（修正ループ上限 3 回）"| P2
     P3 -->|PASS| P4["Phase 4: run 対象確定 + ゲート\nselect → 承認済みケース → 人間承認 → MCP"]
     P4 -->|"MCP 未ロード"| HANDOFF2["再起動ハンドオフを出力して停止\n（再起動後 resume）"]
     P4 -->|"全ゲート通過"| P5["Phase 5: 実行\nstart-run → 親が slug・run_id・実績リンクを進捗に記録 → test-run-*（レベル順逐次）→ record → finish-run"]
-    P5 --> P6["Phase 6: 結果レビュー\nSkill: test-review（結果文脈）"]
+    P5 --> P6["Phase 6: 結果レビュー\nスキル: test-review（結果文脈）"]
     P6 -->|"追加 run"| P4
-    P6 -->|"PASS"| P7["Phase 7: 報告\nvalidate → Skill: test-report"]
+    P6 -->|"PASS"| P7["Phase 7: 報告\nvalidate → スキル: test-report"]
     P7 -->|"validate 違反"| HOLD["報告を停止し整合性確認"]
 ```
 
@@ -119,7 +120,7 @@ flowchart TD
 
 ### Phase 別の要点
 
-Phase 別の要点（内容・委譲先 / 操作の一覧表）は `${SKILL_DIR}/references/flow.md` 2.1 章へ移管した。各 Phase の具体的な実行コマンド・Skill args・判定手順は `${SKILL_DIR}/references/flow-resume.md` 6 章（実行コマンド集）を参照。
+Phase 別の要点（内容・委譲先 / 操作の一覧表）は `${SKILL_DIR}/references/flow.md` 2.1 章にある。各 Phase の具体的な実行コマンド・委譲の引数・判定手順は `${SKILL_DIR}/references/flow-resume.md` 6 章（実行コマンド集）を参照。
 
 Phase 5 の手動実施ケース（`automation: manual-assist` / `exploratory`）はレベル内で自動実行ケース群の後に処理し、非対話時は start-run 前に手順書を一括生成して skipped + reason（手順書パス）へ縮退する（生成失敗はフェイルオープン。規範は `${PACKAGE_DIR}/references/manual-execution.md`、手順は flow-resume.md 6 章 Phase 5 手順 0.5）。
 
@@ -147,13 +148,13 @@ Phase 5 の手動実施ケース（`automation: manual-assist` / `exploratory`�
 - 報告書のパス（生成した場合）
 - 未確認事項（skipped 一覧と reason）
 - ng-only 実行時: 「回帰テストの代替ではない。副作用検出には full を推奨」の注記
-- 再テストの案内（`/deep-test:test-retest`）
+- 再テストの案内（`retest full` などの指定。起動の書き方は[ホスト別の補足](../../references/host.md)）
 
 ### 停止・中断時
 
 - MCP ゲート停止: 再起動ハンドオフ（状態保存済みの明示 / 再起動依頼 / `resume` での再開手順）を出力する（`${PACKAGE_DIR}/references/playwright-mcp.md` 3 章）
 - その他の中断: 中断位置・test-results.yaml の記録状況・再開手段（resume または該当モード）を報告する
-- environment up 後の中断: down は自動実施されない。残存コンテナの確認手順（`docker compose -p {slug}-test ps`。`-p` 単独は簡易確認用）と手動 down 手順（`Skill: test-environment` の `action=down`。撤収は `environment.yaml` の `lifecycle` 記録〔`-f` 群 + `-p` の完全形〕による）を必ず案内に含める（resume 時は健全なら再利用される。`${SKILL_DIR}/references/flow-resume.md` 5 章）
+- environment up 後の中断: down は自動実施されない。残存コンテナの確認手順（`docker compose -p {slug}-test ps`。`-p` 単独は簡易確認用）と手動 down 手順（`スキル: test-environment` の `action=down`。撤収は `environment.yaml` の `lifecycle` 記録〔`-f` 群 + `-p` の完全形〕による）を必ず案内に含める（resume 時は健全なら再利用される。`${SKILL_DIR}/references/flow-resume.md` 5 章）
 
 ## 重要な制約
 
@@ -180,7 +181,7 @@ Phase 5 の手動実施ケース（`automation: manual-assist` / `exploratory`�
 | `${PACKAGE_DIR}/references/test-levels.md` | テストレベル定義・レベル→実行スキル対応 |
 | `${PACKAGE_DIR}/references/evidence-policy.md` | fail 時 3 点セット・二段バリデーション |
 | `${SKILL_DIR}/references/flow.md` | フェーズ遷移詳細・状態遷移図・ゲート判定手順・遡行ループ |
-| `${SKILL_DIR}/references/flow-resume.md` | resume 復帰位置判定（5 章）・Phase 別の実行コマンド集（6 章）〔実行時・resume 時に Read〕 |
+| `${SKILL_DIR}/references/flow-resume.md` | resume 復帰位置判定（5 章）・Phase 別の実行コマンド集（6 章）〔実行時・resume 時に読む〕 |
 | `${SKILL_DIR}/references/state-handoff.md` | フェーズ間の引き継ぎデータ規約（args 規約・返却 JSON 構造） |
 | `${SKILL_DIR}/scripts/results/results_manager.py` | 実績 YAML 操作スクリプト（test-results.yaml への書き込みの唯一経路。test-report が validate 目的で読み取り実行する利用は許容） |
-| `${PACKAGE_DIR}/scripts/setup/` | venv 構築・削除スクリプトと requirements.txt（プラグイン共通） |
+| `${PACKAGE_DIR}/scripts/_shared/venv/`・`${PACKAGE_DIR}/scripts/setup/requirements.txt` | venv 構築・削除スクリプトと、依存の一覧（プラグイン共通） |

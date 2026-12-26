@@ -79,7 +79,7 @@ coverage-reviewer / feasibility-reviewer / user-perspective-reviewer を **独�
 
 ### 3.4 承認処理（PASS 時のみ）
 
-1. レビュー対象とした draft ケース全件の `review_status` を `approved` へ Edit で更新
+1. レビュー対象とした draft ケース全件の `review_status` を `approved` へ編集機能で更新
 2. `meta.updated_at` を現在時刻（`date` コマンドの ISO8601）へ更新
 3. **書き換え範囲の制約**: 上記 2 点以外（revision・updated_at〔ケース側〕・steps 等の内容フィールド・レビュー対象外のケース）には一切触れない
 4. 更新後の整合確認: レビュー対象ケースに `review_status: draft` が残っていないことを 検索機能で確認

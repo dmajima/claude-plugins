@@ -14,19 +14,22 @@
 | [run/archive_evidence.sh](run/archive_evidence.sh) | 証跡アーカイブの起動 |
 | [run/archive-evidence.mjs](run/archive-evidence.mjs) | 形式別の圧縮と展開内容の照合 |
 | [run/archive_unicode.py](run/archive_unicode.py) | 作業用 Python を指定した場合の UTF-8 圧縮・再展開 |
-| [run/run_via_job.sh](run/run_via_job.sh) | ジョブ単位でのテスト実行 |
-| [setup/check-workspace.mjs](setup/check-workspace.mjs) | 作業先・既存環境・所有印の検証 |
-| [setup/requirements.txt](setup/requirements.txt) | 仮想環境の依存パッケージ |
-| [setup/setup_venv.sh](setup/setup_venv.sh) | 作業単位の仮想環境の準備 |
-| [setup/teardown_venv.sh](setup/teardown_venv.sh) | 所有と承認を確認した仮想環境の整理 |
+| [run/run_via_job.sh](run/run_via_job.sh) | 時間切れを付けた Python の実行 |
+| [setup/requirements.txt](setup/requirements.txt) | 作業用の仮想環境の依存パッケージ（版とハッシュを固定） |
+| [_shared/venv/](_shared/venv/) | 作業用の仮想環境の準備（`setup_venv.sh`）と整理（`teardown_venv.sh`） |
+| [_shared/work/](_shared/work/) | 作業 ID の採番・再開と、進捗の更新。使い方は [手順](_shared/work/guide.md) |
+
+スキルだけが使うスクリプトは、実績の操作が `skills/orchestrator-test/scripts/`、報告書の生成が `skills/test-report/scripts/`、計測の関数が `skills/test-run-performance/scripts/` にある。
 
 ## 利用ルール
 
-案件と作業 ID を照合し、実行範囲と証跡を保持する。実行不能な試験を成功としない。 [プラグインの共通原則](../references/CLAUDE.md) を確認する。
+案件と作業 ID を照合し、実行範囲と証跡を保持する。実行不能な試験を成功としない。[プラグインの共通原則](../references/CLAUDE.md) を確認する。
+Python は、作業用の仮想環境の実行ファイルを絶対パスで指定し、`-B` を付けて起動する。配布物の中に `__pycache__` を作らない。
 
 ## 作業用仮想環境
 
-[実行範囲の検査](setup/check-workspace.mjs) に Node.js と Git、シェルの実行に Bash を使う。`-WorkDir` は指定された作業 ID の `workspace`、`-RequirementsPath` は [依存定義](setup/requirements.txt) のパスとする。
+環境の準備と整理には Node.js 24 以上、Git、Bash、Python 3.11 以上を使う。`-WorkDir` は指定された作業 ID の `workspace`。依存の一覧は、スクリプトが配布物の中の [setup/requirements.txt](setup/requirements.txt) を見つける。
 
-- [準備](setup/setup_venv.sh) は `-WorkDir <workspace> -RequirementsPath <file>` を使う。既存の環境は維持し、依存の再導入を明示した場合だけ `--install-existing` を指定する。
-- [整理](setup/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認する。削除には所有印と `--apply` の両方が必要。
+- [準備](_shared/venv/setup_venv.sh) は `-WorkDir <workspace> -MinPythonVersion 3.11` を使う。既存の環境は維持し、依存の再導入を明示した場合だけ `--install-existing` を指定する。
+- [整理](_shared/venv/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認する。削除には所有印と `--apply` の両方が必要。
+- 作業フォルダが Git の除外の設定に入っていなければ、`ignored: false` と知らせるだけで続ける。追跡済みのファイルか、経路のリンクがあれば止まる。

@@ -14,7 +14,7 @@ deep-test の Playwright 利用には 2 モードがあり、正本ファイル�
 
 | モード | 正本 | 実体 | automation / executed_by | 主用途 |
 |-------|------|------|--------------------------|--------|
-| 探索的（その場操作） | `playwright-mcp.md` | Playwright MCP ツール（`mcp__playwright__*`） | `playwright` / `playwright-mcp` | 手順を対話的に実行しながら確認する探索的テスト |
+| 探索的（その場操作） | `playwright-mcp.md` | Playwright MCP ツール（`browser_*`） | `playwright` / `playwright-mcp` | 手順を対話的に実行しながら確認する探索的テスト |
 | 再現可能（コード化） | 本ファイル（`playwright-test.md`） | `.spec.ts` + フィクスチャ + `playwright.config.ts` | `playwright-test` / `playwright-test` | fixture 基盤に載せた反復実行可能な自動テスト |
 
 - 既存の探索的 MCP フロー（`automation: playwright`）は **不変**。`playwright-test` は fixture 基盤があるケースの **オプトイン経路** であり、既定の探索的フローを崩さない
@@ -124,7 +124,7 @@ fixtures:
 |------|------|
 | 実行コマンド | `npx playwright test`（プロジェクト絞り込みは `--project`、単一ファイルは末尾にパス指定） |
 | 設定ファイル | `playwright.config.ts` に `testDir` / `use.baseURL` / `use.ignoreHTTPSErrors` / `projects` を定義する |
-| 認証の再利用 | `projects` に setup プロジェクト（`auth.setup.ts`）と本体プロジェクトを分け、本体側 `use.storageState` で保存済みログイン状態を再利用する |
+| 認証の再利用 | `projects` に setup プロジェクト（`auth.setup.ts`）と本体プロジェクトを分け、本体側 `use.storageState` で保存済みログイン状態を再利用する。保存先は 3.1、実行のときの渡し方と後始末は 2.2 |
 | カスタムフィクスチャ | `test.extend()` で認証済み page・モック済み context・シード済みデータ等をフィクスチャ化し、テスト側は分割代入で受け取る |
 | 証明書 | ローカル自己署名証明書は `use.ignoreHTTPSErrors: true` で無視する（`playwright-mcp.md` の `--ignore-https-errors` と同趣旨） |
 | ヘッドレス | CI / 自動実行はヘッドレスを既定とする |
@@ -133,10 +133,11 @@ fixtures:
 
 ### 2.1 playwright.config.ts の骨子（例）
 
-以下はプロジェクト向けの設定例。テスト対象の URL と認証方式に合わせて調整する。
+以下はプロジェクト向けの設定例。テスト対象の URL と認証方式に合わせて調整する。`authFile` は、ログイン状態の置き場を絶対パスで返す関数（3.1。`tests/auth-state.ts`）。
 
 ```ts
 import { defineConfig } from '@playwright/test';
+import { authFile } from './tests/auth-state';
 
 export default defineConfig({
   testDir: './tests',
@@ -145,15 +146,31 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
   },
   projects: [
-    { name: 'setup', testMatch: /auth\.setup\.ts/ },
+    { name: 'setup', testMatch: /auth\.setup\.ts/, teardown: 'cleanup' },
+    { name: 'cleanup', testMatch: /auth\.teardown\.ts/ },
     {
       name: 'authenticated',
       dependencies: ['setup'],
-      use: { storageState: 'tests/.auth/user.json' },
+      use: { storageState: authFile('user') },
     },
   ],
 });
 ```
+
+- `storageState` に文字列を渡すと、Playwright はテストを起動した作業ディレクトリからの相対として読む（設定ファイルの場所からではない）。相対パスを直書きすると、起動した場所によって保存先が変わり、除外していない場所にトークンが残るので、絶対パスを渡す
+- `teardown` に指定したプロジェクトは、`setup` と、それに依存する全てのプロジェクトが終わった後に動く
+
+### 2.2 実行のときの環境変数と後始末
+
+認証フィクスチャを使う実行では、作業 ID を `DEEP_TEST_TASK` で渡す。ログイン状態が作業ごとに分かれ、同じ対象を並行して試しても混ざらない。
+
+```bash
+cd "<SUT の project= ルート>" && DEEP_TEST_TASK="<作業 ID>" npx playwright test --project=authenticated
+```
+
+- 別のシェルでは、同じ環境変数を、そのシェルの書き方で渡す。渡さない実行（手元での手動の実行や CI）は、`manual` という名前の置き場を使う
+- ログイン状態は、最後に `cleanup` プロジェクトが消す。途中で止めた、時間切れになったなどで `<Git のルート>/.agent/.local/plugins/deep-test/auth/<target-slug>/<作業 ID>/` が残っていれば、**このフォルダだけ**を消す。消せなければ、場所と消し方を引き渡しに書く
+- 既存の基盤が別の場所に保存している場合は、実行の前後で勝手に消さず、場所を引き渡しに書く
 
 ---
 
@@ -165,7 +182,13 @@ export default defineConfig({
 
 - `auth.setup.ts` で 1 度だけログインし、`context.storageState({ path })` で storageState を保存する。本体プロジェクトは `use.storageState` でこれを再利用し、各テストで再ログインしない
 - ロール別（admin / general 等）に storageState を分割する場合は、`analysis.yaml` の `entry_points[].auth` / `attack_surface_summary` を材料にロールを決める
-- storageState 出力先（例: `tests/.auth/*.json`）は **セッショントークンを含むため .gitignore 前提**。test-fixture は `.gitignore` への追記を提案し、実トークンをコミットしない
+- storageState の保存先は `<Git のルート>/.agent/.local/plugins/deep-test/auth/<target-slug>/<作業 ID>/<ロール>.json` とする。Git のルートは、`project=` を含む SUT のリポジトリのルート。対象（slug）・作業 ID・ロールごとに分け、並行する作業やロールで混ぜない。SUT のテストディレクトリ（`tests/.auth/` など）には保存しない
+- 保存先は `tests/auth-state.ts` の 1 か所で決め、setup・teardown・`playwright.config.ts` の全てがそこから読む。コードは `test-fixture` のパターン集（1 章）を参照
+- storageState は**セッションのトークンを含む**。次を守る
+  - **コミットしない**: 置き場（`.agent/.local/`）が Git の除外の設定に入っていなければ、`.gitignore` に `/.agent/.local/` を足すことを提案する。断られても止めず、トークンが除外されていない場所に残り得ることを警告して続ける
+  - **追跡済みなら止まる**: `.agent/.local/` か、既存の保存先に、Git が追跡しているファイルがあれば、中身を読まずに止まり、利用者に伝える
+  - **使い終わったら消す**: 実行の終わりに `cleanup` プロジェクトで消す。残った分の扱いは 2.2
+  - **共有しない**: ほかの担当・ホスト・端末に渡さない。証跡・報告書・`inputs/`・アーカイブに入れない。中身を読み上げない。同じ作業ツリーを開いたほかのホストも `.agent/.local/` を読めるので、残したままにしない
 - 認証情報の実値を `config` / `fixture` / `setup` に **ハードコードしない**（取得方法〔テスト専用の環境変数〕・機微情報の扱いは 4 章）
 
 ### 3.2 モック（mock / route.fulfill）
@@ -196,8 +219,9 @@ test-fixture は deep-test で **初めて SUT にファイルを書き込むス
 |------|------|------|
 | SUT の **テストディレクトリ**（`{project}/{test_root}/` 配下・`playwright.config.ts`） | 書き込み・編集 可 | フィクスチャ・setup・シード・config の生成 / 拡充に限る |
 | SUT の **プロダクションコード**（アプリ本体のソース・DB スキーマ・業務ロジック） | 不可 | 一切変更しない（プロダクションコード不変原則） |
-| SUT の `.gitignore` | 追記の提案のみ（storageState / `.auth` の除外） | 実トークンのコミット防止（対話確認 or 提案に留める） |
-| deep-test データ領域 `{base}/{target-slug}/fixtures.yaml` | Write 可 | マニフェストの生成 / 更新 |
+| SUT の `.gitignore` | `/.agent/.local/` の追記の提案。足すのは、利用者が認めたときだけ | 実トークンのコミット防止（対話確認 or 提案に留める） |
+| SUT の `.agent/.local/plugins/deep-test/auth/` | test-fixture は書かない。テストの実行が書き、終わりに消す | ログイン状態の置き場（3.1） |
+| deep-test データ領域 `{base}/{target-slug}/fixtures.yaml` | 書き込み 可 | マニフェストの生成 / 更新 |
 | `test-results.yaml` / `test-cases.yaml` / `analysis.yaml` | 不可 | 各所有スキルの専有 |
 
 - 認証情報の実値を config / fixture / setup に **ハードコードしない**（テスト専用の環境変数を参照するコードとして記述する）。機微情報の取り扱い・マスキングは `evidence-policy.md` に従う
@@ -215,5 +239,5 @@ test-fixture は deep-test で **初めて SUT にファイルを書き込むス
 | `yaml-schema-cases.md` | `automation: playwright-test` / `cases[].fixtures`（fixtures.yaml の name 参照）の定義 |
 | `yaml-schema-results.md` | `executed_by: playwright-test` の定義 |
 | `execution-policy.md` | playwright-test の実行 / SKIPPED 規範（ランナー未導入時は skipped + reason） |
-| `data-locations.md` | `fixtures.yaml` の配置パス・target-slug 解決・SUT テストコードは deep-test 管理外である旨 |
+| `data-locations.md` | `fixtures.yaml` とログイン状態の配置パス・target-slug 解決・SUT テストコードは deep-test 管理外である旨 |
 | `evidence-policy.md` | 認証情報・機微情報のマスキング方針 |

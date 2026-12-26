@@ -8,9 +8,9 @@
 
 ## 2. このスキルで使用するエージェント
 
-| ID | subagent_type | 役割 | 説明 |
+| ID | 役割名 | 役割 | 説明 |
 |----|--------------|------|------|
-| src | `deep-test:source-analyst` | 解析材料の自己チェッカー | test-analyze が生成した `analysis.yaml` / `target-analysis.md` の網羅性・根拠妥当性・誠実性を単独レビューする。テスト計画 / ケースの妥当性評価（test-architect の責務）・実行結果の分析は対象外 |
+| src | `source-analyst` | 解析材料の自己チェッカー | test-analyze が生成した `analysis.yaml` / `target-analysis.md` の網羅性・根拠妥当性・誠実性を単独レビューする。テスト計画 / ケースの妥当性評価（test-architect の責務）・実行結果の分析は対象外 |
 
 - 本スキルは **source-analyst のみ** を使用する（単独起動。並列起動はしない）
 - 逆呼び出し禁止: test-analyze は他 worker スキル（test-design / test-review 等）を呼ばない。source-analyst と read-only ツールのみを使用し、2 段委譲（コマンド → オーケストレータ → worker → エージェント）を厳守する
@@ -24,7 +24,7 @@
 - **出力**: `{target-slug}/analysis.yaml` / `{target-slug}/target-analysis.md`
 
 ### Phase 2: 自己チェック
-- **実行エージェント**: src（`deep-test:source-analyst`）・**単独起動**
+- **実行エージェント**: src（`source-analyst`）・**単独起動**
 - **目的**: 材料そのものの網羅性（EP / 依存 / ホットスポット / テスタビリティ / リスク / ISO 25010:2023 の 9 品質特性の抜け）・根拠妥当性（`source_ref` の具体性・`measured: false` と `null` の誠実な併用・`open_questions` への未確認事項記録・捏造の不在）・縮退整合・責務境界（`suggested_focus` が hint に留まるか）・スキーマ準拠を単独レビューする
 - **入力**: `analysis.yaml` / `target-analysis.md` の**解決済み絶対パス**・`target_type` / `source_availability`・要件 / 仕様への参照・共通注入事項ブロック（`${PACKAGE_DIR}/references/agents.md` 4.3 章）
 - **出力**: 指摘一覧（重要度・信頼度・対象・指摘内容・根拠・修正提案）と総合所見（PASS 相当 / NEEDS REVISION 相当の**意見**。最終判定は本スキル）

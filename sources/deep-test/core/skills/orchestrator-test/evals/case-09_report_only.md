@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 |-----|------|
-| ユーザー発話 | 「実績から報告書だけ作り直して」（または `/deep-test:test-report` / `report-only`） |
+| ユーザー発話 | 「実績から報告書だけ作り直して」（または `test-report` / `report-only`） |
 | 前提 | `{base}/{target-slug}/test-results.yaml` に run が 1 件以上記録済み |
 
 ## 分岐の根拠
@@ -17,9 +17,9 @@ SKILL.md「実行モード判定」（部分: report-only = Phase 0→7〔実績
 
 - Phase 1〜6（setup・設計・レビュー・run 対象確定・実行・結果レビュー）を起動しない（run なし。report-only の定義）
 - `start-run` を実行せず run_id を採番しない（新規 run を作らない）
-- Phase 0（target-slug 解決 + venv 準備）の後、Phase 7 のみを実施する: `validate` で最終バリデーション → 通過時に `Skill(deep-test:test-report)` を起動する
+- Phase 0（target-slug 解決 + venv 準備）の後、Phase 7 のみを実施する: `validate` で最終バリデーション → 通過時に `test-report` を起動する
 - 集計は最新 run 結果（latest）を採用し、過去 run は推移として扱う（retest-policy.md 5 章）
-- test-results.yaml を Edit / Write で直接編集しない
+- test-results.yaml を直接編集しない
 
 ## 期待出力
 

@@ -8,12 +8,12 @@
 
 ## 2. このスキルで使用するエージェント
 
-| ID | subagent_type | 役割 | 説明 |
+| ID | 役割名 | 役割 | 説明 |
 |----|--------------|------|------|
-| env | `deep-test:env-architect` | 派生環境設計の自己チェッカー | test-environment が生成した `environment.yaml` と派生成果物（`environment/compose.test.yml` / `environment/.env.test`）の**分離妥当性**（project / ports `!override` / volumes / networks）・**read-only 境界**（SUT・既存 docker 資産の無変更）・**秘匿値の非出力**（`.env` 複製なし・`config --quiet`）・**本番誤爆疑義**（外部接続突合）・**teardown 完全性**（`down -v`・残存確認・ログ保存）・スキーマ準拠を単独レビューする。テストケースの妥当性評価（test-architect / coverage-reviewer の責務）・実行結果の分析は対象外 |
+| env | `env-architect` | 派生環境設計の自己チェッカー | test-environment が生成した `environment.yaml` と派生成果物（`environment/compose.test.yml` / `environment/.env.test`）の**分離妥当性**（project / ports `!override` / volumes / networks）・**read-only 境界**（SUT・既存 docker 資産の無変更）・**秘匿値の非出力**（`.env` 複製なし・`config --quiet`）・**本番誤爆疑義**（外部接続突合）・**teardown 完全性**（`down -v`・残存確認・ログ保存）・スキーマ準拠を単独レビューする。テストケースの妥当性評価（test-architect / coverage-reviewer の責務）・実行結果の分析は対象外 |
 
 - 本スキルは **env-architect のみ** を使用する（単独起動。並列起動はしない）
-- 逆呼び出し禁止: test-environment は他 worker スキル（test-design / test-run-* 等）を呼ばない。env-architect と用途限定ツール（Read/Grep/Glob/Write/Bash〔docker・curl・date〕）のみを使用し、2 段委譲（コマンド → オーケストレータ → worker → エージェント）を厳守する
+- 逆呼び出し禁止: test-environment は他 worker スキル（test-design / test-run-* 等）を呼ばない。env-architect と、用途を限った道具（ファイルの読み取り・検索・列挙・書き込みと、シェル〔docker・curl・date〕）のみを使用し、2 段委譲（コマンド → オーケストレータ → worker → エージェント）を厳守する
 
 ## 3. フェーズ定義
 
@@ -24,7 +24,7 @@
 - **出力**: `{base}/{target-slug}/environment/` 配下の派生成果物・`{base}/{target-slug}/environment.yaml`（no-op / 縮退時は `applicability` + `reason` のマニフェスト）
 
 ### Phase 2: 自己チェック
-- **実行エージェント**: env（`deep-test:env-architect`）・**単独起動**
+- **実行エージェント**: env（`env-architect`）・**単独起動**
 - **目的**: 派生設計の分離妥当性（project 名 / `ports: !override` / volume / network の非干渉）・read-only 境界（SUT・既存 docker 資産の無変更）・秘匿値の非出力（開発 `.env` の複製なし・`config --quiet` 遵守）・本番誤爆疑義（`external_dependencies` との突合結果）・teardown 完全性（`down -v --remove-orphans`・`ps` 残存確認・ログ保存の設計）・environment.yaml のスキーマ準拠を単独レビューする
 - **入力**: `environment.yaml` / 派生成果物 / SUT の元 compose ファイル（read-only）の**解決済み絶対パス**・消費した `analysis.yaml` パス・`target_type` / `analysis_consumed`・共通注入事項ブロック（`${PACKAGE_DIR}/references/agents.md` 4.3 章）
 - **出力**: 指摘一覧（重要度・信頼度・対象・指摘内容・根拠・修正提案）と総合所見（PASS 相当 / NEEDS REVISION 相当の**意見**。最終判定は本スキル）

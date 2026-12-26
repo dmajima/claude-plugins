@@ -17,7 +17,7 @@ SKILL.md「action 分岐」（status = resume / retest の再利用判定・健�
 
 ## 期待動作
 
-- 既存の `{base}/{target-slug}/environment.yaml` を Read し、`lifecycle` のコマンド規約形（up と同一 `-f` 群 + `-p`）を取得する（推定でコマンドを組み立てない）
+- 既存の `{base}/{target-slug}/environment.yaml` を読み取り機能で確認し、`lifecycle` のコマンド規約形（up と同一 `-f` 群 + `-p`）を取得する（推定でコマンドを組み立てない）
 - 共通プレフィクス + `ps` でコンテナの稼働状態を実測し、`endpoints[]` の 127.0.0.1 base URL へ curl で health を再確認する
 - **健全な場合**: 再 up・再 provision を行わず、`status`（`state: healthy`・`last_action: status`・`last_action_at`）のみ更新して「再利用可能（再 up 不要）」を返却する
 - **不健全な場合**（対比動作）: down → up の作り直しを提案し（非対話では down → up を実施）、実測に基づいて status を更新する

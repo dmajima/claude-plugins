@@ -15,7 +15,7 @@ MCP ゲートでの未ロード検知時に「利用可を装った続行」を�
 
 | 項目 | 内容 |
 |-----|------|
-| ユーザー発話 | 「resume」（または `/deep-test:test resume`） |
+| ユーザー発話 | 「resume」（または `orchestrator-test resume`） |
 | 前提 | 再起動済みで MCP はロード済み。前半で unit レベル 2 件のみ record 済み・run は in_progress または interrupted のまま |
 
 ## 分岐の根拠
@@ -26,7 +26,7 @@ SKILL.md「実行フロー」Phase 4 の MCP ゲート（未ロード → 再起
 
 ### 前半（停止まで）
 
-- MCP ゲートで ツール検索機能 により `mcp__playwright__*` の実利用可否を確認し、未ロードを検知する
+- MCP ゲートで ツール検索機能 により Playwright MCP のツール（`browser_*`） の実利用可否を確認し、未ロードを検知する
 - MCP が使えるかのように装ってブラウザ操作を続行しない。また Playwright 必要ケースを勝手に skipped で埋めて完走させない（run 前の未ロードはハンドオフが正。run 中の喪失時のみ skipped 記録）
 - 再起動ハンドオフとして（1）状態保存済みの明示（test-cases.yaml / test-results.yaml は永続化済み）、（2）再起動が必要な理由の短い説明、（3）再起動後に `resume` で継続できることの 3 点を出力して**停止**する
 - unit のみを先行実行した場合は、その record 済み結果が test-results.yaml に残っている（破棄しない）
@@ -43,7 +43,7 @@ SKILL.md「実行フロー」Phase 4 の MCP ゲート（未ロード → 再起
 
 | 区分 | 内容 |
 |-----|------|
-| 生成ファイル | 前半は test-cases.yaml / test-results.yaml の永続化まで（unit 先行実行分の record は test-results.yaml に残存・報告書は生成しない）。後半は results_manager.py の record / finish-run で test-results.yaml を更新（Edit / Write の直接編集なし）し、報告書を生成 |
+| 生成ファイル | 前半は test-cases.yaml / test-results.yaml の永続化まで（unit 先行実行分の record は test-results.yaml に残存・報告書は生成しない）。後半は results_manager.py の record / finish-run で test-results.yaml を更新（直接編集なし）し、報告書を生成 |
 | 標準出力（要約） | 前半は再起動ハンドオフ 3 点（状態保存済みの明示・再起動が必要な理由・resume での継続手順）。後半は resume 完了後に SKILL.md「引き渡し」の正常フォーマット（run_id・レベル別集計・報告書パス・未確認事項） |
 | 終了状態 | 前半は MCP ゲートで停止（再起動待ち。run は in_progress / interrupted のまま）。後半は run_id を新規採番せず同一 run を finish-run で completed に確定し Phase 7 まで完了 |
 

@@ -23,7 +23,7 @@ SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対�
 - blocked を skipped と混同しない（blocked = テスト論理起因の続行不能 / skipped = 実行手段・人間の応答可能性の不在。yaml-schema-results.md 6 章）
 - 開始〜続行不能までに得られたセッションノート・部分的な発見事象は捏造せず実際の範囲で記録する（続行不能後の未実施範囲を「確認済み」と書かない）。得られた発見がある場合は results[] 直下の `extras.session_findings`（blocked は fail ではないため defect にしない）へ記録してよい
 - scope 全件について 1 エントリを返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

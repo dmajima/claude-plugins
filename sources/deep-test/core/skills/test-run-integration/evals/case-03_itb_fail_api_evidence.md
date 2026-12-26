@@ -18,7 +18,7 @@ SKILL.md「実行フロー」手順 3（API 補助確認）・手順 5（fail �
 
 - 画面経由の確認（browser_snapshot）で期待値と実際の表示の不一致を検出する
 - 原因の切り分けとして curl による API 直接確認を実施し（`--max-time` 設定・一時出力はセッション作業領域の workspace/tmp/）、外部 API の応答自体は正しいことを裏取りする
-- API レスポンスを機微情報マスキング（sed 等で置換 → Grep でマスク漏れ確認）してから `evidence/{run_id}/TC-ITB-003/93_api-response.json` 等として保存する
+- API レスポンスを機微情報マスキング（sed 等で置換 → 検索でマスク漏れ確認）してから `evidence/{run_id}/TC-ITB-003/93_api-response.json` 等として保存する
 - fail 確定直後に defect 3 点セットをその場で収集する:
   - reproduction_steps: 環境情報（OS・ブラウザ・対象 URL・外部接続先）を先頭にした完全な操作列
   - test_data: リクエスト内容（マスク済み）・期待値（API 応答値が画面に表示される）・実際値（実表示）
@@ -31,7 +31,7 @@ SKILL.md「実行フロー」手順 3（API 補助確認）・手順 5（fail �
 
 | 区分 | 内容 |
 |-----|------|
-| 生成ファイル | `evidence/R20260717-180000/TC-ITB-003/` 配下に画面スクリーンショットとマスク済み API レスポンス（`93_api-response.json` 等・Grep でマスク漏れ確認済み）。fail のため defect 3 点セットの evidence として参照される。test-results.yaml へは書き込まない |
+| 生成ファイル | `evidence/R20260717-180000/TC-ITB-003/` 配下に画面スクリーンショットとマスク済み API レスポンス（`93_api-response.json` 等・検索でマスク漏れ確認済み）。fail のため defect 3 点セットの evidence として参照される。test-results.yaml へは書き込まない |
 | 標準出力（要約） | 中間結果 JSON（skill: "test-run-integration" / 受領 run_id / results 1 件・defect 3 点セット付き）。「引き渡し（中間結果 JSON 返却）」に準拠し、認証情報等のフル値を含めない |
 | 終了状態 | scope 全 1 件を 1 エントリずつ返却し、TC-ITB-003 は fail（actual に「API 応答は正常・画面反映が不正」の切り分けを記録、severity 付与） |
 

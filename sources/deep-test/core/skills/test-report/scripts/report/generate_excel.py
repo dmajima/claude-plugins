@@ -21,6 +21,8 @@ import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
+# 配布物の中に __pycache__ を作らない
+sys.dont_write_bytecode = True
 
 import argparse
 import os

@@ -23,7 +23,7 @@ SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対�
 - **使い分けの厳守**: タイムボックス満了（正常終了）を case-14 の「セッション開始不能（blocked）」や自動実行系のタイムアウト（blocked）と混同しない
 - `executed_by: human-assisted` で記録する。人間の申告を脚色・補完しない（時間内に確認できなかった範囲を「確認済み」と書かない・未確認は未確認事項として残す）
 - scope 全件について 1 エントリを返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

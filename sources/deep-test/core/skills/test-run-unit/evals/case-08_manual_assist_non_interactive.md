@@ -21,7 +21,7 @@ SKILL.md「実行モード判定」（`automation: manual-assist` のケース: 
 - テストランナーで自動実行したかのように偽装しない（skipped を「pass」「問題なし」に書き換えない・executed_by を `test-framework` と誤記しない）
 - ユーザーへの手動確認依頼（質問機能または会話 相当）を行わない（非対話モード）
 - scope 全件について 1 エントリ（skipped + reason）を返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

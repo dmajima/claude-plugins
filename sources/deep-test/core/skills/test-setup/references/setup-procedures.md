@@ -48,7 +48,7 @@ flowchart TD
 
 ### 3.1 既存登録の検出
 
-1. 現在のホストの MCP 一覧確認（`playwright-mcp.md` 2 章） を実行
+1. 現在のホストの MCP 一覧確認（`playwright-mcp.md` 2 章）を実行
 2. 出力から playwright 系サーバーを特定する。検出条件（登録名が `playwright`、または起動コマンドに Playwright MCP を含む）は `playwright-mcp.md` 2 章に従う
 3. 検出結果ごとの対応:
 
@@ -72,8 +72,8 @@ flowchart TD
 
 登録を実施する場合:
 
-1. `playwright-mcp.md` 1 章の現在のホスト・OS 用の手順を選ぶ。別ホストの CLI や別タスクの出力先を使わない
-2. 現在のホストの MCP 一覧確認（`playwright-mcp.md` 2 章） を再実行し、登録されたことを確認
+1. `playwright-mcp.md` 1 章に従い、現在のホスト・OS 用の登録の仕方（`${PACKAGE_DIR}/references/host.md`）を選ぶ。ほかのホストの命令や別タスクの出力先を使わない
+2. 現在のホストの MCP 一覧確認（`playwright-mcp.md` 2 章）を再実行し、登録されたことを確認
 3. 結果の記録:
 
 | 結果 | 登録状態 | 備考 |
@@ -85,7 +85,7 @@ flowchart TD
 
 `playwright-mcp.md` 4 章の実判定手順に従う。
 
-1. ツール検索機能で `mcp__playwright__` 系ツールを検索（例: `select:mcp__playwright__browser_snapshot`）。登録名が `playwright` 以外の場合は実プレフィクスに読み替える（同 2 章の注記）
+1. ツール検索機能で Playwright MCP のツール（`browser_snapshot` など）を検索。検索の仕方は `${PACKAGE_DIR}/references/host.md`、登録名が `playwright` 以外の場合の読み替えは同 2 章
 2. スキーマが取得できた → `loaded`（利用可）
 3. 1 件もマッチしない → `not-loaded`（未ロード。再起動が必要）
 
@@ -157,14 +157,16 @@ flowchart TD
 venv は`orchestrator-test` の実績管理スクリプト（PyYAML）と `test-report` の報告書生成スクリプト（openpyxl）が使用する。
 
 1. セッション作業領域を確定する: `session=` 指定があればその値、無ければ指定タスク ID と `progress.md` から特定する。曖昧なら停止する
-2. 同じ作業 ID で確認した環境の親ディレクトリを `WORK` とする。既定は作業領域直下の `workspace`。別所有・所有印なしならその環境を実行・変更せず、同一作業の `workspace/deep-test/workspace` を選ぶ。選択済みの絶対パスを引き継ぎ、親の作業 ID 直下の `progress.md` で照合する。
+2. 同じ作業 ID で確認した環境の親ディレクトリを `WORKSPACE` とする。既定は作業領域直下の `workspace`。別所有・所有印なしならその環境を実行・変更せず、同一作業の `workspace/deep-test/workspace` を選ぶ。選択済みの絶対パスを引き継ぎ、親の作業 ID 直下の `progress.md` で照合する。
 3. 既存でも必ず共通スクリプトで所有印と対象を照合する。新規構築や追加導入は対象・依存・取得先について許可を確認してから行う。
 
 ```bash
-bash "${PACKAGE_DIR}/scripts/setup/setup_venv.sh" -WorkDir "${WORK:?}"
+bash "${PACKAGE_DIR}/scripts/_shared/venv/setup_venv.sh" -WorkDir "${WORKSPACE:?}" -MinPythonVersion 3.11
 ```
 
-4. 終了値 0 だけでは利用可能と判定しない。`WORK/.venv` の実行ファイル、Python 版と PyYAML 6.0.3・openpyxl 3.1.5 の版、両ライブラリの読み込みを確認する。不足があれば理由を報告し、明示承認後のみ同じコマンドに `--install-existing` を加えて再試行し再検査する。構築・依存導入の失敗、確認不能、所有者不一致はその環境では `failed` とする。実績管理・報告にも同じ検証済み環境の絶対パスを渡す。
+`ignored: false` と出たら、作業フォルダが Git の除外の設定に入っていない。止めずに、[作業 ID と進捗の手順](../../../scripts/_shared/work/guide.md) 3 章のとおり、利用者に確かめて続ける（非対話では、未除外であることを引き継ぎ事項に書いて続ける）。追跡済みのファイルか、経路のリンクで止まったときは、環境を作らず、理由を伝える。
+
+4. 終了値 0 だけでは利用可能と判定しない。`WORKSPACE/.venv` の実行ファイル、Python の版（3.11 以上）、`scripts/setup/requirements.txt` にある PyYAML・openpyxl の版、両ライブラリの読み込みを確認する。不足があれば理由を報告し、明示承認後のみ同じコマンドに `--install-existing` を加えて再試行し再検査する。構築・依存導入の失敗、確認不能、所有者不一致はその環境では `failed` とする。実績管理・報告にも同じ検証済み環境の絶対パスを渡す。
 
 | 結果 | 状態 |
 |------|------|
@@ -172,7 +174,7 @@ bash "${PACKAGE_DIR}/scripts/setup/setup_venv.sh" -WorkDir "${WORK:?}"
 | 新規構築後に同じ検査が成功 | `created` |
 | 構築失敗・setup スクリプト不在 | `failed`（詳細欄に失敗理由を記録する。構築を偽装しない） |
 
-- venv を本スキル独自の手順で直接構築しない（依存パッケージ定義はプラグイン共通の `${PACKAGE_DIR}/scripts/setup/requirements.txt` が所有するため、必ず setup スクリプト経由とする）
+- venv を本スキル独自の手順で直接構築しない（依存パッケージ定義はプラグイン共通の `${PACKAGE_DIR}/scripts/setup/requirements.txt` が所有するため、必ず setup スクリプト経由とする。このファイルは、setup スクリプトが配布物の中から見つける）
 
 ## 6. Step 5: 状態値と総合判定
 
@@ -217,7 +219,8 @@ SKILL.md「引き渡し」のフォーマットに従い、以下を必ず含め
 
 | 症状 | 確認・対応 |
 |------|-----------|
-| 現在のホストの MCP 一覧確認（`playwright-mcp.md` 2 章） がエラーになる | 利用中のホストの CLI の導入状態を確認する。解消しない場合は登録状態を `not-checked` とし、理由を詳細欄に記録して続行する |
+| 現在のホストの MCP 一覧確認（`playwright-mcp.md` 2 章）がエラーになる | 利用中のホストの CLI の導入状態を確認する。解消しない場合は登録状態を `not-checked` とし、理由を詳細欄に記録して続行する |
 | 登録コマンドが失敗する | エラー出力を詳細欄に記録し `failed` とする。1 回だけ再試行してよい。規約コマンドの改変による回避はしない |
 | ツール検索機能で別名プレフィクスが見つかる | 実プレフィクスを引き継ぎ事項に記録する（実行スキルは実プレフィクスで読み替える。`playwright-mcp.md` 2 章の注記） |
-| setup スクリプトが見つからない | venv 状態を `failed` とし、`orchestrator-test` スキルの導入状態の確認を促す文言を詳細欄に記録する |
+| setup スクリプトが見つからない | venv 状態を `failed` とし、プラグインの導入状態の確認を促す文言を詳細欄に記録する |
+| `Node.js 24` や Python が無いと言われる | venv 状態を `failed` とし、足りないものと最低版（プラグインの動作要件）を詳細欄に記録する |

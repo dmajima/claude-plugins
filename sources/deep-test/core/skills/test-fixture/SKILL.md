@@ -1,9 +1,10 @@
 ---
 name: test-fixture
 description: "テスト用のデータ・認証状態・再利用可能な Playwright フィクスチャを隔離した作業領域に準備する。「フィクスチャを作成」「テストデータを準備」「画面試験の初期状態を用意」で使う。Use when preparing test fixtures and initial state. SKIP when provisioning infrastructure (test-environment)."
+compatibility: Node.js 24 以上と Git 2.25 以上が要る（作業フォルダと、ログイン状態の置き場の確認）。
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)、[ホスト別の補足](../../references/host.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)を先に確認する。どのホストでも、同じ手順と作業 ID を使う。
 <!-- TEST-FIXTURE-SKILL-SENTINEL-v1 -->
 
 # test-fixture スキル
@@ -15,8 +16,8 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 | # | 責務 | 概要 |
 |---|------|------|
 | 1 | フィクスチャ要否の判定 | `analysis.yaml`（target_type・認証 EP・外部依存）から再現可能 Playwright Test 基盤が有効かを判定。不要（unit のみ / 非 web / 認証も外部依存もなし）なら空マニフェストで no-op を返す |
-| 2 | 既存基盤の検出 | SUT の `playwright.config.ts` / `{tests}/fixtures/` / `auth.setup.ts` / storageState をファイルの読み取り・列挙・検索 で検出し、新規作成か拡充かを分岐 |
-| 3 | 認証フィクスチャ | `auth.setup.ts`（ログイン → storageState 保存）と config の projects で storageState を再利用する構成を生成。認証情報は実値を書かず取得方法のみ記述する |
+| 2 | 既存基盤の検出 | SUT の `playwright.config.ts` / `{tests}/fixtures/` / `auth.setup.ts` / storageState の保存先の設定をファイルの読み取り・列挙・検索 で検出し、新規作成か拡充かを分岐 |
+| 3 | 認証フィクスチャ | `auth.setup.ts`（ログイン → storageState 保存）・`auth.teardown.ts`（使い終わったログイン状態の削除）と config の projects で storageState を再利用する構成を生成。保存先は SUT の `.agent/.local/plugins/deep-test/auth/` の下。認証情報は実値を書かず取得方法のみ記述する |
 | 4 | モックフィクスチャ | 外部 API/決済/メール等を `route.fulfill` / network interception で差し替える `test.extend` を生成 |
 | 5 | シードデータ | テスト前提データの投入・クリーンアップ（globalSetup / seed スクリプト）を生成 |
 | 6 | ベースフィクスチャ | `test.extend()` によるカスタムフィクスチャ（認証済み page・モック済み context 等）を生成 |
@@ -72,8 +73,8 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 
 | 判定条件 | モード | 動作 |
 |---------|-------|------|
-| 引数に `--non-interactive` を含む（委譲時はオーケストレータが付与） | 非対話 | 曖昧確認せず進行。target-slug は `data-locations.md` 4.2 章の非対話規則（唯一の既存 slug 採用・複数はエラー中断）に従う。`.gitignore` 追記は提案に留める |
-| 上記以外 | 対話 | 不足情報（target-slug・対象・`.gitignore` 追記可否）をユーザーに確認。委譲時は target-slug / base / project 受領済みのため確認は不要 |
+| 引数に `--non-interactive` を含む（委譲時はオーケストレータが付与） | 非対話 | 曖昧確認せず進行。target-slug は `data-locations.md` 4.2 章の非対話規則（唯一の既存 slug 採用・複数はエラー中断）に従う。`.gitignore` 追記は提案に留め、未除外なら警告して続ける |
+| 上記以外 | 対話 | 不足情報（target-slug・対象・未除外なら `.gitignore` 追記可否）をユーザーに確認。追記を断られても、警告して続ける。委譲時は target-slug / base / project 受領済みのため確認は不要 |
 
 ## 実行フロー
 
@@ -89,13 +90,13 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 非 web / unit のみ / 認証も外部依存もなしと判断したら、SUT に何も書かず **空の fixtures.yaml（`fixtures: []`）+ 理由** を出力し正常終了（非破壊 no-op）。
 
 ### 4. 既存基盤の検出
-`project=` を起点に `playwright.config.ts` / `{tests}/fixtures/` / `auth.setup.ts` / storageState を Glob/検索機能で検出し、新規作成（無）か拡充（有）かを分岐。
+`project=` を起点に `playwright.config.ts` / `{tests}/fixtures/` / `auth.setup.ts` / storageState の保存先の設定をファイルの列挙と検索で検出し、新規作成（無）か拡充（有）かを分岐。認証フィクスチャを作る・足すときは、ログイン状態の置き場も確かめる（`fixture-procedures.md` 5.1。追跡済みのファイルかリンクがあれば止まる。未除外なら追記を提案し、断られても警告して続ける）。
 
 ### 5. 生成 or 拡充
 `fixture-patterns.md` に従い、認証 / モック / シード / base のフィクスチャと config を生成（無）または非破壊で不足分を追加（有）。書き込みは **SUT のテストディレクトリのみ**。
 
 ### 6. fixtures.yaml マニフェスト出力
-作成・拡充結果を `{base}/{target-slug}/fixtures.yaml`（`playwright-test.md` スキーマ）に Write。`status`（created/extended/existing）でトレースする。
+作成・拡充結果を `{base}/{target-slug}/fixtures.yaml`（`playwright-test.md` スキーマ）に書く。`status`（created/extended/existing）でトレースする。
 
 ### 7. 自己チェック
 `fixture-architect` エージェントを単独起動し、設計の妥当性・再利用性・分離・書き込み境界・認証情報ハードコードをレビューさせる。重大指摘を反映（反映は本スキルが行い、エージェントには修正させない）。
@@ -108,7 +109,8 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 - [ ] no-op 判定時は SUT に何も書かず `fixtures: []` + 理由を出力した（非破壊）
 - [ ] 書き込みは **SUT のテストディレクトリ**（`{project}/{tests}/` ・playwright.config.ts）に限定し、プロダクションコードを変更していない
 - [ ] 認証情報の実値を config/fixture/setup に**ハードコードしていない**（テスト専用の環境変数を参照するコードにした）
-- [ ] storageState 出力先（`.auth` 等）の `.gitignore` 追記を提案した（実トークンをコミットしない）
+- [ ] storageState の保存先が `.agent/.local/plugins/deep-test/auth/<target-slug>/<作業 ID>/<ロール>.json` を指す絶対パスで、使い終わったら消す `auth.teardown.ts` がある（既存の保存先を変えていないときは、その場所を引き渡しに書いた）
+- [ ] 置き場に追跡済みのファイルが無いことを確かめた。未除外なら `/.agent/.local/` の追記を提案し、足さずに続けたなら警告を引き渡しに書いた（実トークンをコミットしない）
 - [ ] 既存基盤の拡充時に既存の書式・命名を尊重し、破壊的上書きをしていない（不足分の非破壊マージ）
 - [ ] `analysis_consumed` と各 fixture の `confidence` が材料の確からしさと整合している（補完時は下げた）
 - [ ] fixture-architect の自己チェックを実施し、重大指摘を反映した（プロンプトに共通注入事項を含めた）
@@ -133,14 +135,15 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 
 - 生成/拡充した SUT テストコード: <playwright.config.ts / tests/fixtures/*.ts の相対パス一覧>
 - fixture-architect 自己チェック所見: 反映済み指摘 / 反映不要と判断した指摘（理由付き）
-- .gitignore 追記提案: <storageState/.auth の除外提案の有無>
+- ログイン状態の置き場: <保存先の相対パス / 認証なし> / 除外の設定: <済み | 未除外（追記の提案と答え。足さずに続けたなら警告）> / 古い保存先に残ったファイル: <なし | 場所と消し方>
 - 次フェーズ: fixtures.yaml を材料に test-design が `fixtures:` と `automation: playwright-test` を決定する
 ```
 
 ## 重要な制約
 
-- **書き込み境界（新境界）**: SUT の**テストディレクトリのみ** 書き込み・編集 可（`playwright.config.ts` / `{tests}/fixtures/*.ts` / `auth.setup.ts` / seed）。SUT のプロダクションコード・DB スキーマ・業務ロジックへは**一切書き込まない**。`test-results.yaml` / `test-cases.yaml` / `analysis.yaml` へも書き込まない（各所有スキルの専有）。`playwright-test.md` 4 章が SSOT
-- **認証情報のハードコード禁止**: 実値を config/fixture/setup に書かず、テスト専用の環境変数を参照するコードとして記述する。storageState 出力先は `.gitignore` 追記を提案し実トークンをコミットしない
+- **書き込み境界（新境界）**: SUT の**テストディレクトリのみ** 書き込み・編集 可（`playwright.config.ts` / `{tests}/fixtures/*.ts` / `auth-state.ts` / `auth.setup.ts` / `auth.teardown.ts` / seed）。例外は、利用者が認めた `.gitignore` への 1 行だけ。SUT のプロダクションコード・DB スキーマ・業務ロジックへは**一切書き込まない**。`test-results.yaml` / `test-cases.yaml` / `analysis.yaml` へも書き込まない（各所有スキルの専有）。`playwright-test.md` 4 章が SSOT
+- **認証情報のハードコード禁止**: 実値を config/fixture/setup に書かず、テスト専用の環境変数を参照するコードとして記述する
+- **ログイン状態（storageState）はトークンを含む**: 保存先は `.agent/.local/plugins/deep-test/auth/` の下だけにし、コミットしない・使い終わったら消す・共有しない（`playwright-test.md` 3.1）。中身を読まない
 - **決定をしない**: テストケースの `fixtures:` 参照・`automation: playwright-test` の選定・レベル/技法/優先度は `test-design` の専有。本スキルは下地（fixture コード + マニフェスト）を作るに徹する
 - **no-op 条件**: 非 web / unit のみ / 認証も外部依存もなしなら SUT に何も書かず空 fixtures.yaml + 理由で正常終了する（既存 MCP フローを壊さない非破壊パターン）
 - **捏造禁止**: analysis.yaml 未消費時（補完）は `analysis_consumed: false` と `confidence` を下げ、推定を確定情報として書かない。稼働アプリへの能動プローブ（実ログイン試行等）はしない
@@ -153,8 +156,8 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 |-------|------|
 | `${PACKAGE_DIR}/references/playwright-test.md` | fixtures.yaml スキーマ SSOT・Playwright Test 実行規約・認証/モック/シード/base のパターン規範・書き込み境界 |
 | `${PACKAGE_DIR}/references/yaml-schema-analysis.md` | 消費する `analysis.yaml` の完全スキーマ（entry_points / external_dependencies / attack_surface_summary） |
-| `${PACKAGE_DIR}/references/data-locations.md` | fixtures.yaml の配置パス・target-slug 解決フロー・SUT テストコードは管理対象外である旨 |
+| `${PACKAGE_DIR}/references/data-locations.md` | fixtures.yaml とログイン状態の配置パス・target-slug 解決フロー・SUT テストコードは管理対象外である旨 |
 | `${PACKAGE_DIR}/references/agents.md` | fixture-architect の選定・起動方式・プロンプト組み立て・共通注入事項 |
-| `${SKILL_DIR}/references/fixture-procedures.md` | 入力解決 → 消費 → 既存検出 → 生成/拡充 → マニフェスト出力 → 自己チェックの詳細手順 |
+| `${SKILL_DIR}/references/fixture-procedures.md` | 入力解決 → 消費 → 既存検出 → ログイン状態の置き場の確認 → 生成/拡充 → マニフェスト出力 → 自己チェックの詳細手順 |
 | `${SKILL_DIR}/references/fixture-patterns.md` | 認証(storageState)/モック(route.fulfill)/シード/base(test.extend) のパターン集と最小コード例 |
 | `${SKILL_DIR}/references/agents.md` | 本スキルのフェーズ定義（fixture-architect の起動フェーズ） |

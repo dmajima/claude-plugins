@@ -1,7 +1,7 @@
 # データ配置規約
 
 deep-test が扱うデータ（テスト計画・ケース定義・実行実績・エビデンス・報告書）の配置パス・target-slug 解決・エビデンス移送・保持方針を定義する唯一の SSOT。
-両ホストで使う [local-report](local-report.md) は対象リポジトリの `.agent/.local/work/<ID>/inputs/<slug>/` から読み、同じタスク直下に報告書を保存する。既存の実績を移動せず、相手ホストの設定・履歴を探索しない。以下の作成・更新手順は両ホストのテスト実行に適用する。
+[local-report](local-report.md) は対象リポジトリの `.agent/.local/work/<ID>/inputs/<slug>/` から読み、同じタスク直下に報告書を保存する。既存の実績を移動せず、ほかのホストの設定・履歴を探索しない。以下の作成・更新手順は、どのホストのテスト実行にも適用する。
 
 ---
 
@@ -42,6 +42,8 @@ deep-test が扱うデータ（テスト計画・ケース定義・実行実績�
 ```
 
 > 注記: test-fixture が生成する **SUT のテストコード**（`playwright.config.ts` / `{tests}/fixtures/*.ts` / `auth.setup.ts` / seed 等）は SUT 側のテストディレクトリ（`project=` 配下）に配置され、**deep-test の管理データ領域（本ツリー）とは別**である。本ツリーに置くのはフィクスチャの機械可読マニフェスト `fixtures.yaml` のみで、SUT テストコード本体は deep-test の管理対象外（書き込み境界は `playwright-test.md`）。
+
+> 注記: 認証フィクスチャの**ログイン状態（storageState）**は、本ツリーにも SUT のテストディレクトリにも置かない。SUT の Git のルートの `.agent/.local/plugins/deep-test/auth/{target-slug}/<ID>/<ロール>.json` に、テストの実行が書き、終わりに消す（扱いは `playwright-test.md` 3.1）。
 
 > 注記: **SUT の docker 資産**（compose・Dockerfile・`.env` 等）は **read-only**。test-environment は派生ファイル（`environment/compose.test.yml` / `environment/.env.test`）を本ツリー（deep-test の管理データ領域）に生成し、SUT 側（`project=` 配下）へは一切書き込まない（派生スキーマ・書き込み境界は `yaml-schema-environment.md`）。
 
@@ -137,9 +139,9 @@ flowchart TD
 
 報告書を提出済みで `latest` が参照していない古い run を選ぶ。作成前に、対象と出力先が同じ作業領域にあり、未使用のファイル名であることを確認する。アーカイブ作成時は原本を保持する。
 
-Node.js 22 以上と Bash を使う。Windows ではシステムの文字コードに依存しないよう、作業用に作成・確認した Python 3.12 の仮想環境を指定する。tar.gz と ZIP の両方を標準ライブラリで処理する。出力先には一時コピーと展開先の容量を確保する。
+Node.js 24 以上と Bash を使う。Windows ではシステムの文字コードに依存しないよう、作業用に作成・確認した Python の仮想環境を指定する。tar.gz と ZIP の両方を標準ライブラリで処理する。出力先には一時コピーと展開先の容量を確保する。
 
-`SESSION_DIR` は絶対パスとする。`WORK` は [セットアップ](../skills/test-setup/references/setup-procedures.md) で所有印を照合した環境の親の絶対パスを引き継ぐ。別所有の場合は同じ作業の `workspace/deep-test/workspace` に準備した環境を選ぶ。`PYTHON_EXE` には確認済みの実行ファイルの絶対パスを設定する。Windows は `$WORK/.venv/Scripts/python.exe`、その他は `$WORK/.venv/bin/python` を使う。
+`SESSION_DIR` は絶対パスとする。`WORKSPACE` は [セットアップ](../skills/test-setup/references/setup-procedures.md) で所有印を照合した環境の親の絶対パスを引き継ぐ。別所有の場合は同じ作業の `workspace/deep-test/workspace` に準備した環境を選ぶ。`PYTHON_EXE` には確認済みの実行ファイルの絶対パスを設定する。Windows は `$WORKSPACE/.venv/Scripts/python.exe`、その他は `$WORKSPACE/.venv/bin/python` を使う。
 
 ```bash
 base="$SESSION_DIR/workspace/deep-test/{target-slug}"
@@ -170,6 +172,7 @@ bash "${PACKAGE_DIR}/scripts/run/archive_evidence.sh" \
 ## 8. 禁止事項
 
 - 本規約の配置ツリー以外の場所に実績・エビデンスを出力すること
+- ログイン状態（storageState）を `evidence/`・`inputs/`・アーカイブ・報告書に入れること
 - `evidence/` や runs・results 履歴を自動削除する仕組みを追加すること（7.1 違反）
 - エビデンス移送を後回しにして、複数ケースの raw 出力を `playwright/` に滞留させること
 - 報告書を `{target-slug}/` 配下に保存すること（セッション作業領域直下が正位置）

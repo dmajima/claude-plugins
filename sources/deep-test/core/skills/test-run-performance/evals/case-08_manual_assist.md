@@ -21,7 +21,7 @@ SKILL.md「実行モード判定」の manual-assist 分岐（対話時は `${PA
 - 人手確認で得た実測値も閾値との照合結果とあわせて `actual` に記録する（ユーザー報告値であることが判別できる形で記す）
 - **非対話時（対比）**: 人手介在ができないため skipped + reason で返す（詳細は case-09。execution-policy.md 9 章）
 - scope 全件について 1 エントリを返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

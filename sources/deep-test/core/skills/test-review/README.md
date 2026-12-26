@@ -7,15 +7,13 @@ deep-test プラグインのレビューフェーズを担うスキル。テス�
 | 設計文脈 | test-plan.md + test-cases.yaml | coverage-reviewer / feasibility-reviewer / user-perspective-reviewer（3 並列） | 指摘統合 + PASS / NEEDS REVISION 判定。PASS 時は review_status を approved 化 |
 | 結果文脈 | 実行結果サマリ + test-results.yaml + エビデンス | defect-analyst / user-perspective-reviewer（2 並列） | NG 原因分類・再現手順完全性・severity 妥当性の検証レポート（report フェーズへの引き継ぎ事項含む） |
 
-Claude Code では `/deep-test:test-review`、Codex では `$deep-test:test-review` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
-本スキル `test-review` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順（マーケットプレイス登録・インストール・自動更新の設定）は [`deep-test` プラグインの README](../../README.md) を参照してください。
+本スキル `test-review` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順と、ホストごとの起動の書き方は [`deep-test` プラグインの README](../../README.md) を参照してください。
 
 - **起動トリガー**: `orchestrator-test` の設計レビュー／結果レビュー／承認レビューからの委譲、または「テストケースをレビューして」「テスト結果をレビューして」等の自然言語依頼での単独起動
 
@@ -70,16 +68,13 @@ Claude Code では `/deep-test:test-review`、Codex では `$deep-test:test-revi
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-test/core/skills/test-review/
+skills/test-review/
 ├── SKILL.md                          # 担当エージェントが実行時に読むスキル定義
 ├── README.md                         # 本ファイル（人間向け）
-├── references/
-│   ├── review-procedures.md          # 文脈判定・エージェント起動・統合・判定・承認処理の詳細手順
-│   └── review-criteria.md            # 指摘重要度の定義・PASS / NEEDS REVISION 判定基準・統合規則
-└── evals/                            # 動作例と期待結果
+└── references/
+    ├── review-procedures.md          # 文脈判定・エージェント起動・統合・判定・承認処理の詳細手順
+    └── review-criteria.md            # 指摘重要度の定義・PASS / NEEDS REVISION 判定基準・統合規則
 ```
 
 ## スコープ外

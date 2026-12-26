@@ -16,7 +16,7 @@ SKILL.md「前提」の引数表（`spec=` は仕様書パス）と「検証」�
 
 ## 期待動作
 
-- `docs/requirements/spec.md` を Read で読解し、要件 ID・機能一覧・画面一覧・受入基準を抽出する
+- `docs/requirements/spec.md` を読解し、要件 ID・機能一覧・画面一覧・受入基準を抽出する
 - 委譲で `target-slug=` を受領しているため、slug の解決フロー・確認は行わない
 - `levels=functional,system` 指定のためレベル提案・質問機能または会話 を行わず指定を採用する
 - 生成する全ケースの `requirement` フィールドに仕様書の要件 ID または節番号を設定する（「仕様書参照」のような曖昧な値にしない）

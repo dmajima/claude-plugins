@@ -3,7 +3,7 @@ name: test-run-functional
 description: "画面機能テスト（TC-FUNC）の指定ケースを許可された環境で実行し、中間結果 JSON と実施できなかった理由を返す。「画面機能テストを実行」「単体テストの画面操作を実施」「画面機能のケースを実行して」で使う。Use when running functional test cases. SKIP when designing cases (test-design) or running unit tests (test-run-unit)."
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)、[ホスト別の補足](../../references/host.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)を先に確認する。どのホストでも、同じ手順と作業 ID を使う。
 
 # test-run-functional スキル
 
@@ -53,7 +53,7 @@ description: "画面機能テスト（TC-FUNC）の指定ケースを許可さ�
 | 入力 | 起動形態 | 動作 |
 |------|---------|------|
 | オーケストレータから Skill 委譲（target-slug / run_id / 対象ケースリスト / 対象アプリ情報〔URL 等〕を受領） | 委譲（標準） | 非対話で scope 全ケースを実行し、中間結果 JSON を返却する |
-| ユーザー直接起動で必須入力（target-slug / run_id / 対象ケース / 対象 URL）が欠落 | 単独 | 実行せず、`/deep-test:test`（run-only モード等）経由の起動を案内する。run_id 採番・実績記録はオーケストレータの責務のため、単独実行では実績が記録されない旨を伝える |
+| ユーザー直接起動で必須入力（target-slug / run_id / 対象ケース / 対象 URL）が欠落 | 単独 | 実行せず、`orchestrator-test`（`run-only` など）経由の起動を案内する。run_id 採番・実績記録はオーケストレータの責務のため、単独実行では実績が記録されない旨を伝える |
 
 - ケース定義本体が引数で渡されない場合は、`.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/test-cases.yaml` から該当ケースを読み取り機能で参照する（読み取りのみ）
 - `automation: manual-assist` / `exploratory` のケース: 対話時はユーザーに手動確認を依頼し `executed_by: human-assisted` で記録する（提示 3 要素・聴取・エビデンス受領・記録規約は `${PACKAGE_DIR}/references/manual-execution.md` に従う）。非対話時は skipped + reason（非対話既定値表は execution-policy.md。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）
@@ -84,7 +84,7 @@ flowchart TD
 target-slug / run_id / 対象ケースリスト（functional）/ 対象アプリ情報（URL 等）を受領する。
 
 ### 2. MCP 二重防御
-初回ブラウザ操作前に `mcp__playwright__*` ツールの実利用可否を確認する。ゲート通過後の run 中に MCP が使えなくなった場合、MCP が必要な未実行ケースは skipped + reason で返す。手動ケースは `manual-execution.md` 5・7 章に従う。
+初回ブラウザ操作前に Playwright MCP のツール（`browser_*`）の実利用可否を確認する。ゲート通過後の run 中に MCP が使えなくなった場合、MCP が必要な未実行ケースは skipped + reason で返す。手動ケースは `manual-execution.md` 5・7 章に従う。
 
 ### 3. 対象到達確認
 browser_navigate で対象 URL へ遷移する。接続不能が即時判明した場合は skipped、応答なしのままタイムアウトした場合は blocked（分岐表は `${SKILL_DIR}/references/functional-execution.md` 5 章）。
@@ -121,6 +121,7 @@ preconditions 確認（`depends_on` の依存先が同一 run 内で fail / bloc
 [ ] priority: high の pass ケースにもエビデンス（主要ステップのスクリーンショット）がある
 [ ] executed_by（playwright-mcp）・case_revision を全エントリに記録している
 [ ] 実行していない操作を実行済みとして報告していない（偽装禁止）
+[ ] playwright-test 経路で認証フィクスチャを使ったとき、今の作業のログイン状態の置き場が残っていない（消せなければ、場所と消し方を引き渡しに書いた）
 [ ] test-results.yaml を編集・書き込みしていない
 ```
 
@@ -159,4 +160,4 @@ preconditions 確認（`depends_on` の依存先が同一 run 内で fail / bloc
 | `${SKILL_DIR}/references/functional-execution.md` | steps と Playwright 操作の対応表・照合方法・エビデンス取得/移送手順・status 分岐・playwright-test 実走経路（本スキル固有） |
 | `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
 
-> **正本ツールリストとの同期（同期義務）**: frontmatter の `mcp__playwright__browser_*` は正本リスト（`${PACKAGE_DIR}/references/playwright-mcp.md` 5 章）の改訂時に必ず frontmatter へ反映する。`playwright` 以外の登録名でのプレフィクス読み替えは同 2 章に従う。
+> ツールの名前は、プレフィクスを除いて書いている。実際の名前と、`playwright` 以外の登録名での読み替えは `${PACKAGE_DIR}/references/playwright-mcp.md` 2 章、使うツールの正本の一覧は同 5 章に従う。

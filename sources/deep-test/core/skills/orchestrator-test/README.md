@@ -3,17 +3,15 @@
 `deep-test` プラグインのテストライフサイクル全体（設計 → 設計レビュー → 実行 → 結果レビュー → 報告 → 再テスト）を制御するオーケストレータ。
 モード判定・target-slug 解決・フェーズ委譲・ゲート判定・実績記録（専用スクリプト経由）を担当し、テストの実務はフェーズスキル・実行スキルへ委譲する。
 
-Claude Code では `/deep-test:orchestrator-test`、Codex では `$deep-test:orchestrator-test` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
-本スキル `orchestrator-test` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順（マーケットプレイス登録・インストール・自動更新の設定）は [`deep-test` プラグインの README](../../README.md) を参照してください。
+本スキル `orchestrator-test` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順と、ホストごとの起動の書き方は [`deep-test` プラグインの README](../../README.md) を参照してください。
 
-- **起動トリガー**: 「このアプリをテストして」等の自然言語、または `/deep-test:test`・`/deep-test:test-retest` コマンド（テストライフサイクル全体を制御するオーケストレータ）
+- **起動トリガー**: 「このアプリをテストして」等の自然言語、またはホストごとの入口（コマンドかスキルの指定。テストライフサイクル全体を制御するオーケストレータ）
 
 ## 役割
 
@@ -21,20 +19,14 @@ Claude Code では `/deep-test:orchestrator-test`、Codex では `$deep-test:orc
 |------|------|
 | モード判定 | フル / 再テスト（full・ng-only・ids）/ 部分（design-only・run-only・report-only）/ resume / 非対話 |
 | target-slug 解決 | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/` の選択・初期化 |
-| フェーズ委譲 | test-setup / test-design / test-review / test-run-*（6 種）/ test-report の Skill 起動 |
+| フェーズ委譲 | test-setup / test-design / test-review / test-run-*（6 種）/ test-report への委譲 |
 | ゲート判定 | 設計レビュー / 承認済みケース / 人間承認 / MCP の 4 ゲート |
 | 実績記録 | 実行スキルの中間結果を `results_manager.py` で test-results.yaml へ一元記録 |
 | 再テスト対象選択 | `results_manager.py select`（対象判定マトリクス準拠の機械的抽出） |
 
 ## 使い方
 
-### スラッシュコマンド
-
-| コマンド | 動作 |
-|---------|------|
-| `/deep-test:test` | フルフロー起動（設計 → レビュー → 実行 → 結果レビュー → 報告） |
-| `/deep-test:test-retest` | 再テストモード起動（full / ng-only / ids を選択） |
-| `/deep-test:test-report` | report-only モード起動（実績 YAML から報告書を再生成） |
+起動の書き方はホストによって違うので、[プラグインの README](../../README.md) の導入手順を見てください。渡す指定は、下の「実行モード」のとおりで、どのホストでも同じです。
 
 ### 自然言語トリガー例
 
@@ -77,24 +69,22 @@ resume（再起動後の中断再開）
 exit code: `0`=正常 / `1`=一般エラー / `2`=バリデーションエラー / `3`=ロック競合（`.lock` 残留時は手動削除）/ `64`=引数パースエラー。
 
 results_manager.py の依存は PyYAML のみです。venv はセッション作業領域に、プラグイン共通の
-`scripts/setup/setup_venv.sh`（プラグインルート直下。requirements はプラグイン単位で一元管理）で構築します。
+`scripts/_shared/venv/setup_venv.sh`（プラグインルート直下。requirements はプラグイン単位で一元管理）で構築します。
 
 ```bash
 # TASK は .agent/.local/work/<ID> の絶対パス、PACKAGE は deep-test の導入先
-# WORK は同じ TASK の workspace または workspace/deep-test/workspace の絶対パス
+# WORKSPACE は同じ TASK の workspace または workspace/deep-test/workspace の絶対パス
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
-bash "$PACKAGE/scripts/setup/setup_venv.sh" -WorkDir "$WORK" -RequirementsPath "$PACKAGE/scripts/setup/requirements.txt" || exit 1
+bash "$PACKAGE/scripts/_shared/venv/setup_venv.sh" -WorkDir "$WORKSPACE" -MinPythonVersion 3.11 || exit 1
 ```
 
-所有と依存を検証してから集計します。`PY` に Windows なら `$WORK/.venv/Scripts/python.exe`、Unix なら `$WORK/.venv/bin/python` を設定します。
+所有と依存を検証してから集計します。`PY` に Windows なら `$WORKSPACE/.venv/Scripts/python.exe`、Unix なら `$WORKSPACE/.venv/bin/python` を設定します。
 
 ```bash
-"$PY" "$PACKAGE/skills/orchestrator-test/scripts/results/results_manager.py" summary --base "$TASK/workspace/deep-test" --target "my-app"
+"$PY" -B "$PACKAGE/skills/orchestrator-test/scripts/results/results_manager.py" summary --base "$TASK/workspace/deep-test" --target "my-app"
 ```
 
 ## ファイル構成
-
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
 
 ```
 skills/orchestrator-test/
@@ -102,16 +92,16 @@ skills/orchestrator-test/
 ├── README.md                       # 本ファイル（人間向け）
 ├── references/
 │   ├── flow.md                     # フェーズ遷移・状態遷移図・ゲート判定手順・遡行ループ
-│   ├── flow-resume.md              # resume 復帰位置判定・Phase 別実行コマンド集（flow.md から移管）
-│   ├── state-handoff.md            # フェーズ間の受け渡しデータ規約（args / 返却 JSON / スクリプト入出力）
-│   └── scripts/
-│       └── results/
-│           └── results_manager.py  # 実績 YAML 操作スクリプト（唯一の書き込み経路）
-└── evals/                          # 動作例と期待結果
+│   ├── flow-resume.md              # resume 復帰位置判定・Phase 別実行コマンド集
+│   └── state-handoff.md            # フェーズ間の受け渡しデータ規約（args / 返却 JSON / スクリプト入出力）
+└── scripts/
+    ├── results/results_manager.py          # 実績 YAML 操作スクリプト（唯一の書き込み経路）
+    ├── manual/generate_manual_sheet.py     # 手動の手順書・チャーターシートの生成
+    └── environment/check_manifest.py       # environment.yaml が YAML として読めるかの確認
 ```
 
 > テストレベル定義・YAML スキーマ・再テスト規約・ゲート定義などの規範はプラグイン共通の `references/`（プラグインルート直下）にあり、全スキルで共有しています。
-> venv 構築・削除スクリプト（`setup_venv.sh` / `teardown_venv.sh`）と `requirements.txt` もプラグイン共通の `scripts/setup/` に一元化されています。
+> venv 構築・削除スクリプト（`setup_venv.sh` / `teardown_venv.sh`）はプラグイン共通の `scripts/_shared/venv/`、`requirements.txt` は `scripts/setup/` にあります。
 
 ## カスタマイズ・拡張
 

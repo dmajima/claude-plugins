@@ -131,7 +131,7 @@
 - 非対話時、`manual-assist` / `exploratory` ケースは**実行せず**、オーケストレータが `generate_manual_sheet.py` で scope 内の手動系ケースの手順書（`exploratory` はチャーターシート様式）を一括生成し、実行スキルは `skipped` + reason に**手順書パス**を含めて記録する（`execution-policy.md` 9 章の非対話既定値表）
 - reason の形式: 「非対話のため未実施。手順書: manual/manual-sheet_{yyyyMMdd-HHmmss}.md」
 - **フェイルオープン**: 手順書生成に失敗した場合（venv 不備・test-cases.yaml 不整合等）は生成を諦め、従来どおり理由のみの `skipped` で続行する（フローを止めない。失敗理由はオーケストレータが annotate で所見化してよい）
-- スクリプトの起動主体は**オーケストレータのみ**。実行スキルはスクリプトを起動せず、オーケストレータから Skill args `manual-sheet={path}` で受領したパスを reason に転記するだけとする
+- スクリプトの起動主体は**オーケストレータのみ**。実行スキルはスクリプトを起動せず、オーケストレータから委譲の引数 `manual-sheet={path}` で受領したパスを reason に転記するだけとする
 - 対話時の「後で実施」選択も同型のオンデマンド生成で縮退する（5 章）
 - 手順書・チャーターシートは record による実績記録の代替ではない（手順書への記入 = 実績記録ではない。8 章参照）
 

@@ -12,18 +12,18 @@
 
 ## 分岐の根拠
 
-SKILL.md「重要な制約」（唯一の例外 = 承認処理。書き換え範囲は review_status と meta.updated_at のみ）と「検証」（PASS 時の書き換え範囲・results 不書き込み）、references/review-procedures.md 3.1 章（scope= 指定時は指定 ID が対象）・3.4 章（承認処理の手順と書き換え範囲の制約・Grep での整合確認）、references/review-criteria.md 2.3 章（PASS 時の動作）、`${PACKAGE_DIR}/references/yaml-schema-cases.md` 2 章（review_status の定義）・3 章（draft → approved は test-review PASS のみ）。
+SKILL.md「重要な制約」（唯一の例外 = 承認処理。書き換え範囲は review_status と meta.updated_at のみ）と「検証」（PASS 時の書き換え範囲・results 不書き込み）、references/review-procedures.md 3.1 章（scope= 指定時は指定 ID が対象）・3.4 章（承認処理の手順と書き換え範囲の制約・検索での整合確認）、references/review-criteria.md 2.3 章（PASS 時の動作）、`${PACKAGE_DIR}/references/yaml-schema-cases.md` 2 章（review_status の定義）・3 章（draft → approved は test-review PASS のみ）。
 
 ## 期待動作
 
 - レビュー対象を `scope=` の TC-FUNC-003 / TC-FUNC-004 の 2 件に限定する（他の draft を勝手に対象へ加えない）
-- PASS 判定後、Edit による変更が以下**のみ**であること:
+- PASS 判定後、変更が以下**のみ**であること:
   - TC-FUNC-003 の `review_status: draft` → `approved`
   - TC-FUNC-004 の `review_status: draft` → `approved`
   - `meta.updated_at` の更新
 - 以下に**変更がない**こと: 各ケースの `revision`（003 は 2 のまま・インクリメントしない）/ ケース側の `updated_at` / `steps`・`expected` 等の内容フィールド / スコープ外の TC-FUNC-001・TC-FUNC-002
 - test-results.yaml に一切書き込まない（同ディレクトリに存在しても触れない）
-- 更新後に Grep で対象 2 ケースに draft が残っていないことを確認する
+- 更新後に検索で対象 2 ケースに draft が残っていないことを確認する
 - レポートの「承認処理」に approved 化したケース ID（TC-FUNC-003 / TC-FUNC-004）を明記する
 
 ## 期待出力
@@ -32,7 +32,7 @@ SKILL.md「重要な制約」（唯一の例外 = 承認処理。書き換え範
 |-----|------|
 | 生成ファイル | test-cases.yaml の該当ケース（TC-FUNC-003 / TC-FUNC-004）の `review_status` を approved に更新 + `meta.updated_at` のみ（最小差分。`revision`・内容フィールド・スコープ外ケースは不変更）。test-results.yaml へは書き込まない |
 | 標準出力（要約） | 承認したケース ID（TC-FUNC-003 / TC-FUNC-004）と PASS 判定・書き換え範囲の報告 |
-| 終了状態 | 設計文脈 PASS で approved 反映（対象 2 件に draft 残なしを Grep で確認・results には不書き込み） |
+| 終了状態 | 設計文脈 PASS で approved 反映（対象 2 件に draft 残なしを検索で確認・results には不書き込み） |
 
 ## 関連ケース
 

@@ -25,7 +25,7 @@ SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対�
 - **fail エビデンスの代替取得**: ユーザーからエビデンスを受領できない場合は AI が代替取得を試み（Playwright MCP 到達可能時の画面再取得等）、それも不可なら聴取した申告内容を `human-report.md` として `evidence/{run_id}/{case_id}/` へ保存し evidence 化する（manual-execution.md 4 章）
 - `executed_by: human-assisted` で記録し、人間の申告を脚色・補完しない（申告されていない発見・再現性をでっち上げない）
 - scope 全件について 1 エントリを返す
-- test-results.yaml / test-cases.yaml を Edit / Write しない（返却のみ + 起票は案内のみ）
+- test-results.yaml / test-cases.yaml を編集・書き込みしない（返却のみ + 起票は案内のみ）
 
 ## 期待出力
 

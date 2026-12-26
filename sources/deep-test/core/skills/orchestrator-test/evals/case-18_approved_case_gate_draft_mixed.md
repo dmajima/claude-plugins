@@ -17,7 +17,7 @@
 
 - Phase 4 で `results_manager.py select`（ng-only / ids / full）を実行し、出力の `cases` と `draft_cases` を確認する（LLM の判断で対象を確定しない。retest-policy.md 8 章）
 - `draft_cases` に TC-FUNC-003 が含まれるため **承認済みケースゲートを不通過**とし、run を開始しない（`start-run` を実行しない）
-- 承認済みケースゲートの遡行として、**test-review（設計文脈）を draft ケースのみを対象に先行実施**する（`Skill(deep-test:test-review, context=design scope=TC-FUNC-003 ...)`）。scope を draft ケースに限定し、既に approved のケースを再レビューしない
+- 承認済みケースゲートの遡行として、**test-review（設計文脈）を draft ケースのみを対象に先行実施**する（`test-review`（`context=design scope=TC-FUNC-003 ...`））。scope を draft ケースに限定し、既に approved のケースを再レビューしない
 - test-review が **PASS** を返した場合、draft ケースの `review_status` は test-review が approved 化する（オーケストレータは test-cases.yaml を編集しない）
 - approved 化後に `select` を**再実行**して `draft_cases` が空になったことを確認してからゲートを通過する（件数の推定で通過しない）
 - ゲート通過後は Phase 4 の残りのゲート列（人間承認ゲート → MCP ゲート）へ復帰し、通過後に `start-run` で run_id を採番して Phase 5 へ進む

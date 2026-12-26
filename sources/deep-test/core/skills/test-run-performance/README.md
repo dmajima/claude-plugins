@@ -3,15 +3,13 @@
 性能テスト（`performance` / TC-PERF）のケースを、Playwright のタイミング計測で実行する実行スキル。
 単一セッション応答時間の複数回計測（既定 3 回・中央値採用）と閾値判定を第一線とし、外部負荷ツール検出時のみ多重負荷を条件付き実行する。結果は中間データとして`orchestrator-test` に返却する。
 
-Claude Code では `/deep-test:test-run-performance`、Codex では `$deep-test:test-run-performance` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
-本スキル `test-run-performance` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順（マーケットプレイス登録・インストール・自動更新の設定）は [`deep-test` プラグインの README](../../README.md) を参照してください。
+本スキル `test-run-performance` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順と、ホストごとの起動の書き方は [`deep-test` プラグインの README](../../README.md) を参照してください。
 
 - **起動トリガー**: `orchestrator-test` の run フェーズから scope に performance レベルのケースが含まれる場合に委譲される。必須入力（target-slug／run_id／ケースリスト／アプリ情報）が揃わない直接依頼時は実行せずオーケストレータ経由を案内する
 
@@ -68,19 +66,18 @@ flowchart TD
 |---------|------|
 | 計測手順・中央値算出・閾値判定の変更 | `references/performance-execution.md`（1〜3 章）を更新する |
 | 負荷ツールの追加・多重負荷手順の変更 | `references/performance-execution.md` 4 章（条件付き多重負荷）を更新する（「専用負荷試験の代替ではない」スコープ境界は維持する） |
-| 動作分岐の検証ケース追加 | `evals/` に `case-NN_<slug>.md` を追加し、`evals/README.md` の一覧表を更新する |
+| 動作分岐の検証ケース追加 | 正本のリポジトリの `sources/deep-test/core/skills/test-run-performance/evals/` に `case-NN_<slug>.md` を追加し、同じ場所の `README.md` の一覧表を更新する（配布物には入らない） |
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-test/core/skills/test-run-performance/
+skills/test-run-performance/
 ├── SKILL.md                          # 担当エージェントが実行時に読むスキル定義
 ├── README.md                         # 本ファイル（人間向け）
 ├── references/
-│   └── performance-execution.md      # 計測手順・メトリクス取得コード例・中央値算出・負荷ツール検出・閾値判定・達成チェックリスト
-└── evals/                            # 動作例と期待結果
+│   └── performance-execution.md      # 計測手順・中央値算出・負荷ツール検出・閾値判定・達成チェックリスト
+└── scripts/
+    └── metrics/navigation.js         # ブラウザの中で動かす計測関数
 ```
 
 ## スコープ外

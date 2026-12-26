@@ -8,9 +8,9 @@
 
 ## 2. このスキルで使用するエージェント
 
-| ID | subagent_type | 役割 | 説明 |
+| ID | 役割名 | 役割 | 説明 |
 |----|--------------|------|------|
-| fix | `deep-test:fixture-architect` | フィクスチャ設計の自己チェッカー | test-fixture が生成 / 拡充した `fixtures.yaml` と SUT テストコードの設計妥当性・再利用性・責務分離（認証/モック/シード）・**書き込み境界の遵守**・**認証情報のハードコード有無**を単独レビューする。テストケースの妥当性評価（test-architect / coverage-reviewer の責務）・実行結果の分析は対象外 |
+| fix | `fixture-architect` | フィクスチャ設計の自己チェッカー | test-fixture が生成 / 拡充した `fixtures.yaml` と SUT テストコードの設計妥当性・再利用性・責務分離（認証/モック/シード）・**書き込み境界の遵守**・**認証情報のハードコード有無**を単独レビューする。テストケースの妥当性評価（test-architect / coverage-reviewer の責務）・実行結果の分析は対象外 |
 
 - 本スキルは **fixture-architect のみ** を使用する（単独起動。並列起動はしない）
 - 逆呼び出し禁止: test-fixture は他 worker スキル（test-design / test-run-* 等）を呼ばない。fixture-architect と read-only + SUT テスト書き込みツールのみを使用し、2 段委譲（コマンド → オーケストレータ → worker → エージェント）を厳守する
@@ -24,7 +24,7 @@
 - **出力**: SUT テストコード（`playwright.config.ts` / `{tests}/fixtures/*.ts` / `auth.setup.ts` / seed）・`{base}/{target-slug}/fixtures.yaml`（no-op 時は `fixtures: []` + 理由）
 
 ### Phase 2: 自己チェック
-- **実行エージェント**: fix（`deep-test:fixture-architect`）・**単独起動**
+- **実行エージェント**: fix（`fixture-architect`）・**単独起動**
 - **目的**: 生成 / 拡充したフィクスチャ設計の妥当性・再利用性・責務分離（認証/モック/シードの分離）・**書き込み境界の遵守**（SUT テストディレクトリのみ・プロダクションコード不変）・**認証情報のハードコード有無**・fixtures.yaml のスキーマ準拠を単独レビューする
 - **入力**: `fixtures.yaml` / 生成した SUT テストコードの**解決済み絶対パス**・消費した `analysis.yaml` パス・`target_type` / `analysis_consumed`・SUT テストディレクトリ・共通注入事項ブロック（`${PACKAGE_DIR}/references/agents.md` 4.3 章）
 - **出力**: 指摘一覧（重要度・信頼度・対象・指摘内容・根拠・修正提案）と総合所見（PASS 相当 / NEEDS REVISION 相当の**意見**。最終判定は本スキル）

@@ -19,6 +19,8 @@
 | 10 | case-10_mcp_list_error_not_checked.md | `現在のホストの MCP 一覧` 自体がエラー終了 → 登録状態 not-checked として続行（runner / venv は継続・PARTIAL） | 委譲 |
 | 11 | case-11_non_interactive_unregistered_not_registered.md | 非対話 + Playwright 必要レベルあり + 未登録 → 登録せず not-registered（永続的副作用を作らない・PARTIAL・該当レベル skipped 見込み） | 委譲 |
 | 12 | case-12_interactive_registration_declined.md | 対話 + Playwright 必要レベルあり + 未登録 → 質問機能または会話で登録確認 → 否認で not-registered（PARTIAL。case-11 の対話版） | 委譲 |
+| 13 | case-13_workspace_not_ignored.md | 作業フォルダが Git の除外の設定に入っていない → 止まらずに venv を作り、未除外を引き継ぐ | 委譲・非対話 |
+| 14 | case-14_workspace_tracked.md | 作業フォルダに追跡済みのファイルがある → venv を作らず `failed`（PARTIAL） | 委譲 |
 
 ## ケースファイルの構成
 

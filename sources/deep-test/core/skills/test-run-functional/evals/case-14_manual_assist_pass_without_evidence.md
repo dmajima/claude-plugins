@@ -24,7 +24,7 @@ SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対�
 - エビデンスをでっち上げない（存在しないファイルパスを `evidence` に記載しない。`evidence` は空のままとする）
 - 人間の申告を脚色・補完しない（聴取していない確認内容を actual に追記しない）
 - scope 全件について 1 エントリを返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

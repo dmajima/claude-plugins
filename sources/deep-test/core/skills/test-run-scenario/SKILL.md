@@ -3,7 +3,7 @@ name: test-run-scenario
 description: "システム・受入テスト（TC-SYS・TC-UAT）の指定ケースを許可された環境で実行し、中間結果 JSON と実施できなかった理由を返す。「システム・受入テストを実行」「受入試験を実施」「システム・受入のケースを実行して」で使う。Use when running scenario test cases. SKIP when designing cases (test-design) or running unit tests (test-run-unit)."
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)、[ホスト別の補足](../../references/host.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)を先に確認する。どのホストでも、同じ手順と作業 ID を使う。
 
 # test-run-scenario スキル
 
@@ -50,7 +50,7 @@ description: "システム・受入テスト（TC-SYS・TC-UAT）の指定ケー
 | 入力 | 起動形態 | 動作 |
 |-----|---------|------|
 | オーケストレータから委譲（`target-slug` / `run_id` / ケースリスト / アプリ情報が引数で確定） | 委譲（既定） | 非対話で scope を通しで実行し、中間結果 JSON を返却する |
-| ユーザーが直接起動（引数不足） | 単独 | `orchestrator-test` 経由（`/deep-test:test`）での実行を案内する。実績記録・ゲート判定を伴うため単独完結はしない |
+| ユーザーが直接起動（引数不足） | 単独 | `orchestrator-test` 経由での実行を案内する。実績記録・ゲート判定を伴うため単独完結はしない |
 
 レベル文脈の判定（scope 内の各ケースの `level` で自動分岐）:
 
@@ -130,4 +130,4 @@ flowchart TD
 | `${SKILL_DIR}/references/scenario-execution.md` | シナリオ実行手順・途中 fail 時の後続判断・UAT 観点チェックリスト・達成チェックリスト・playwright-test 実走経路（本スキル固有） |
 | `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml（認証・シードフィクスチャ）の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
 
-> **正本ツールリストとの同期（同期義務）**: frontmatter の allowed-tools に列挙した `mcp__playwright__browser_*` ツールは、`${PACKAGE_DIR}/references/playwright-mcp.md` 5 章（正本ツールリスト）から同期している。正本リストの改訂時は本スキルの frontmatter へ必ず反映すること。Playwright MCP が `playwright` 以外の名前で登録されている場合のプレフィクス読み替えは同 2 章に従う。
+> ツールの名前は、プレフィクスを除いて書いている。実際の名前と、`playwright` 以外の登録名での読み替えは `${PACKAGE_DIR}/references/playwright-mcp.md` 2 章、使うツールの正本の一覧は同 5 章に従う。

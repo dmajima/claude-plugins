@@ -22,7 +22,7 @@ SKILL.md「実行フロー」手順 3（ケース逐次実行: 共通手順の p
 - blocked のケースに defect・severity を付与しない
 - 依存先が fail でも後続を強行実行しない（無意味な失敗の量産・環境汚染を防ぐ）
 - scope 全件（2 エントリ: fail 1 件 + blocked 1 件）を返却する
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

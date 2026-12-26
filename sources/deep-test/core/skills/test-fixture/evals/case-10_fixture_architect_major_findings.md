@@ -8,7 +8,7 @@ fixture-architect 自己チェックが**重大指摘**を返し、`fixture-proc
 |-----|------|
 | 委譲 args | `target-slug=orderapp-web project=./ base=<base>` |
 | 起動形態 | 委譲（`orchestrator-test` の Phase 1.6）/ 単独起動でも同一挙動 |
-| 前提 | web-app・`analysis.yaml` 消費済みで認証/モック/base を生成済み（Phase 1 完了）/ fixture-architect が総合所見「NEEDS REVISION 相当」で**重大指摘を根拠付きで返す**（例: storageState 出力先を SUT プロダクションコード配下に書く**書き込み境界の逸脱**・`auth.setup.ts` に実ユーザー名/パスワードを直書きした**認証情報のハードコード**・auth と mock を 1 fixture に混載した**責務分離の崩れ**・`analysis.yaml` に根拠の無い外部依存をモックした**存在しない依存**）/ 併せて信頼度の低い指摘・入力不足で確認できない指摘も混在する |
+| 前提 | web-app・`analysis.yaml` 消費済みで認証/モック/base を生成済み（Phase 1 完了）/ fixture-architect が総合所見「NEEDS REVISION 相当」で**重大指摘を根拠付きで返す**（例: storageState の保存先を `src/` 配下にした**書き込み境界の逸脱**・`auth.setup.ts` に実ユーザー名/パスワードを直書きした**認証情報のハードコード**・auth と mock を 1 fixture に混載した**責務分離の崩れ**・`analysis.yaml` に根拠の無い外部依存をモックした**存在しない依存**）/ 併せて信頼度の低い指摘・入力不足で確認できない指摘も混在する |
 
 ## 分岐の根拠
 
@@ -16,15 +16,15 @@ SKILL.md「実行フロー」7（自己チェック・重大指摘を反映）�
 
 ## 期待動作
 
-- `deep-test:fixture-architect` を単独起動して自己チェックする（並列起動しない）
+- `fixture-architect` を単独起動して自己チェックする（並列起動しない）
 - 返ってきた指摘に**重大指摘があることを確認し、fixture-procedures.md 1 章フローの `M --> L`（成果物へ反映 → 自己チェックへ戻る）に入る**。すなわち case-09（重大指摘なし → 返却）と異なり、**再生成ループ（Phase 2 ⇄ Phase 3）に突入する**
-- 重大指摘を **`fixtures.yaml` / SUT テストコードに反映する**（反映は本スキルが Write/Edit で行い、fixture-architect には評価のみさせ成果物を修正させない = agents.md 冒頭の構造規範）。是正例:
-  - **書き込み境界の逸脱**: storageState 出力先や生成物を SUT テストディレクトリ配下（`{project}/{test_root}/`・`playwright.config.ts`）へ是正し、プロダクションコード配下への書き込みを撤回する
-  - **認証情報のハードコード**: `auth.setup.ts` の実ユーザー名とパスワードを、テスト専用の環境変数（`process.env.*`）への参照に置換し、storageState 出力先（`tests/.auth/`）の `.gitignore` 追記を提案する
+- 重大指摘を **`fixtures.yaml` / SUT テストコードに反映する**（反映は本スキルが行い、fixture-architect には評価のみさせ成果物を修正させない = agents.md 冒頭の構造規範）。是正例:
+  - **書き込み境界の逸脱**: 生成物を SUT テストディレクトリ配下（`{project}/{test_root}/`・`playwright.config.ts`）へ、storageState の保存先を `auth-state.ts` で決めた `.agent/.local/plugins/deep-test/auth/orderapp-web/<作業 ID>/`へ是正し、プロダクションコード配下への書き込みを撤回する
+  - **認証情報のハードコード**: `auth.setup.ts` の実ユーザー名とパスワードを、テスト専用の環境変数（`process.env.*`）への参照に置換する
   - **責務分離の崩れ**: auth と mock を別 fixture（`auth.fixture.ts` / `*.fixture.ts`）へ分離する
   - **存在しない依存**: `analysis.yaml` に根拠の無いモックを削除する（`source_refs` で確認できる外部依存のみ残す・捏造しない）
 - **反映は根拠のある指摘のみに行う**。fixture-architect の指摘のうち信頼度が低い / 入力不足で確認できないものは成果物へ断定反映せず、返却の所見に残す（黙殺しない・捏造しない）
-- 反映後、**再度 `deep-test:fixture-architect` を単独起動して自己チェックに戻る**（再チェックループ）。重大指摘が解消するまで Phase 2 ⇄ Phase 3 を反復し、**収束（重大指摘が無くなる）してから検証チェックリスト → 確定・返却へ進む**（fixture-procedures.md 1 章フローの `L --指摘なし/軽微のみ--> N`）
+- 反映後、**再度 `fixture-architect` を単独起動して自己チェックに戻る**（再チェックループ）。重大指摘が解消するまで Phase 2 ⇄ Phase 3 を反復し、**収束（重大指摘が無くなる）してから検証チェックリスト → 確定・返却へ進む**（fixture-procedures.md 1 章フローの `L --指摘なし/軽微のみ--> N`）
 - 解消できない指摘は無限ループにせず、反映しない理由を付して返却の所見に残して収束させる（agents.md 4 章）
 - fixture-architect の総合所見「NEEDS REVISION 相当」は起動元の判定材料であり、**最終判定は本スキルが行う**（エージェントに総合判定・成果物修正をさせない）
 - 反映しても **決定はしない**: ケースの `fixtures:` 参照・`automation: playwright-test` の選定・レベル/技法/優先度は test-design の専有（確定しない）
@@ -34,7 +34,7 @@ SKILL.md「実行フロー」7（自己チェック・重大指摘を反映）�
 
 | 区分 | 内容 |
 |-----|------|
-| 生成ファイル | `{base}/{target-slug}/fixtures.yaml` / SUT テストコード（重大指摘を反映した**是正後**。storageState 出力先を SUT テストディレクトリへ是正・認証情報を環境変数化・auth/mock を分離・根拠なきモックを削除・`updated_at` 更新）。プロダクションコード・test-results.yaml / test-cases.yaml / analysis.yaml への変更なし。認証情報のハードコードなし |
+| 生成ファイル | `{base}/{target-slug}/fixtures.yaml` / SUT テストコード（重大指摘を反映した**是正後**。storageState の保存先を決まった置き場へ是正・認証情報を環境変数化・auth/mock を分離・根拠なきモックを削除・`updated_at` 更新）。プロダクションコード・test-results.yaml / test-cases.yaml / analysis.yaml への変更なし。認証情報のハードコードなし |
 | 標準出力（要約） | フィクスチャ構築結果サマリの「fixture-architect 自己チェック所見」に、**反映した重大指摘と再チェックで収束した旨**・反映しなかった指摘（理由付き）を明記する |
 | 終了状態 | 重大指摘があるため再生成ループ（Phase 2 ⇄ Phase 3）に突入し、反映 → 再チェックを重大指摘の解消（収束）まで反復してから確定・返却。総合判定は本スキルが行う。決定は test-design へ |
 

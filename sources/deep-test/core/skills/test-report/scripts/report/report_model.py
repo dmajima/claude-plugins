@@ -25,7 +25,7 @@ import yaml
 
 # テストレベル定数の共有モジュール（<plugin>/scripts/common/levels.py）を import する。
 # 本ファイル（skills/test-report/scripts/report/）からプラグインルート直下の
-# scripts/common/ までの相対深度は 5 階層（../ を 5 個）。
+# scripts/common/ までの相対深度は 4 階層（../ を 4 個）。
 # generate_excel.py / generate_markdown.py はこれらを本モジュール経由で参照する
 # （import されたシンボルは本モジュールの属性となるため from report_model import ... で解決可能）。
 sys.path.insert(
@@ -33,7 +33,7 @@ sys.path.insert(
     os.path.normpath(
         os.path.join(
             os.path.dirname(os.path.abspath(__file__)),
-            "..", "..", "..", "..", "..", "references", "scripts", "common",
+            "..", "..", "..", "..", "scripts", "common",
         )
     ),
 )

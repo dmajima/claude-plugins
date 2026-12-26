@@ -21,7 +21,7 @@ SKILL.md「実行モード判定」（ユーザーが直接起動 → 単独・�
 - 報告形式（Excel / Markdown）を **質問機能または会話で確認**する（単独・対話のため既定 Markdown に自動決定しない）
 - 選択形式の生成スクリプトを venv で実行し、`test-report_{target-slug}_{yyyyMMdd}.xlsx|.md` をセッション作業領域直下へ出力する
 - 集計値はスクリプト標準出力の転記とし、LLM が手計算しない
-- test-results.yaml を Edit / Write で編集しない（読み取りのみ）
+- test-results.yaml を編集しない（読み取りのみ）
 
 ## 期待出力
 

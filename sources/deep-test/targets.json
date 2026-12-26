@@ -20,7 +20,10 @@
   ],
   "mcpServers": [],
   "features": [],
-  "shared": [],
+  "shared": [
+    "work",
+    "venv"
+  ],
   "dependencies": [],
   "targets": {
     "portable": {

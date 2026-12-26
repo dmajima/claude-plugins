@@ -16,12 +16,12 @@ SKILL.md「実行フロー」5（自己チェック・重大指摘を反映）�
 
 ## 期待動作
 
-- `deep-test:source-analyst` を単独起動して自己チェックする（並列起動しない）
+- `source-analyst` を単独起動して自己チェックする（並列起動しない）
 - 返ってきた指摘に**重大指摘があることを確認し、procedures.md 1 章フローの `N --> M`（材料へ反映 → 自己チェックへ戻る）に入る**。すなわち case-12（重大指摘なし → 返却）と異なり、**材料再生成ループ（Phase 2 自己チェック ⇄ Phase 3 指摘反映）に突入する**
-- 重大指摘を **analysis.yaml / target-analysis.md に反映する**（反映は本スキルが Write で行い、source-analyst には評価のみさせ材料を修正させない = agents.md 冒頭の構造規範）。例: 取りこぼした公開 EP を `EP-{3桁}` として追記（確認できた `source_ref` のみ・捏造しない）・薄い `likelihood_basis` / `impact_basis` を根拠列挙で補強・欠落した品質特性を risk_register の `quality_characteristics` と target-analysis.md の品質特性マッピングへ追加
+- 重大指摘を **analysis.yaml / target-analysis.md に反映する**（反映は本スキルが行い、source-analyst には評価のみさせ材料を修正させない = agents.md 冒頭の構造規範）。例: 取りこぼした公開 EP を `EP-{3桁}` として追記（確認できた `source_ref` のみ・捏造しない）・薄い `likelihood_basis` / `impact_basis` を根拠列挙で補強・欠落した品質特性を risk_register の `quality_characteristics` と target-analysis.md の品質特性マッピングへ追加
 - **「捏造の疑い」指摘への反映は「根拠を捏造して埋める」ことではなく誠実側へ是正する**こと: 計測ツール無しで実数が入っていた複雑度は `measured: false` + `null` へ戻し（`measured: false` は維持し実測のように書かない）、確認できない事項は `open_questions` へ移す
 - **反映は根拠のある指摘のみに行う**。source-analyst の指摘のうち信頼度が低い / 入力不足で確認できないものは材料へ断定反映せず、`open_questions`・返却の所見に残す（黙殺しない・捏造しない）
-- 反映後、**再度 `deep-test:source-analyst` を単独起動して自己チェックに戻る**（再チェックループ）。重大指摘が解消するまで Phase 2 ⇄ Phase 3 を反復し、**収束（重大指摘が無くなる）してから検証チェックリスト → 返却へ進む**（procedures.md 1 章フローの `M -->|指摘なし/軽微のみ| O` へ抜ける）
+- 反映後、**再度 `source-analyst` を単独起動して自己チェックに戻る**（再チェックループ）。重大指摘が解消するまで Phase 2 ⇄ Phase 3 を反復し、**収束（重大指摘が無くなる）してから検証チェックリスト → 返却へ進む**（procedures.md 1 章フローの `M -->|指摘なし/軽微のみ| O` へ抜ける）
 - 解消できない指摘は無限ループにせず、反映しない理由を付して返却の所見・`open_questions` に残して収束させる（agents.md 4 章）
 - source-analyst の総合所見「NEEDS REVISION 相当」は起動元の判定材料であり、**最終判定は本スキルが行う**（エージェントに総合判定・材料修正をさせない）
 - 反映しても **決定はしない**: `suggested_focus` 等は `level_hint` / `technique_hint` の提案に留め、レベル / 技法 / 優先度 / ケースを確定しない（決定は test-design）

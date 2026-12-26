@@ -1,0 +1,309 @@
+// deep-test の実績（test-results.yaml）の操作と、手動の手順書・報告書へのつながり。
+// 期待値は、旧構成の業務試験（tests/business/ の quality.mjs と quality-runners.mjs）の期待と、references/ の
+// retest-policy.md・yaml-schema.md・yaml-schema-results.md・report-format.md・manual-execution.md から決める。
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { describe, test } from 'node:test'
+import { project } from '../../support/packaged.mjs'
+import { assertUnchanged, snapshot } from '../../support/repo.mjs'
+import { digest, py, refused, scripts, skip, slashed, succeeds } from './helper.mjs'
+
+const levels = { UNIT: 'unit', FUNC: 'functional', ITA: 'integration-internal', ITB: 'integration-external', SYS: 'system', UAT: 'uat', PERF: 'performance', SEC: 'security' }
+const row = (id, title = '一覧表示', extra = {}) => ({ id, title, level: levels[id.split('-')[1]], review_status: 'approved', automation: id.startsWith('TC-UNIT') ? 'test-framework' : 'playwright', priority: 'medium', revision: 1, steps: ['一覧を開く', title], expected: '一覧に反映される', ...extra })
+const unit = row('TC-UNIT-001', '集計件数'), first = row('TC-FUNC-001'), second = row('TC-FUNC-002', '次のページ'), system = row('TC-SYS-001', '注文の確定')
+const manual = row('TC-FUNC-010', '目視で表示の欠けを確認', { automation: 'manual-assist' })
+const exploration = row('TC-UAT-006', '注文登録からの探索', { automation: 'exploratory', timeout_sec: 3600 })
+const proof = 'evidence/observed.txt'
+const defect = { severity: 'medium', reproduction_steps: ['一覧を開く', '次のページ'], test_data: '明細 21 件', evidence: [proof] }
+const outcome = (case_id, status = 'pass', extra = {}) => ({
+  case_id, case_revision: 1, status, executed_by: case_id.startsWith('TC-UNIT') ? 'test-framework' : 'playwright-mcp',
+  ...(status === 'pass' ? { actual: '一致' } : status === 'fail' ? { actual: '期待と不一致', defect, evidence: defect.evidence } : { reason: '試料の前提不足' }), ...extra
+})
+const ids = rows => rows.map(item => item.id)
+
+// 前の実行の記録を持つ作業。YAML は JSON を含むので、そのまま書く。これより後の変化は、全て同梱のスクリプトで起こす。
+function records(t, rows, statuses = [], { state = 'completed', target = 'order-web', name = target } = {}) {
+  const { root, task, folder } = project(t)
+  const base = join(folder, 'inputs'), place = join(base, target), run_id = 'R20250110-101100'
+  mkdirSync(join(place, 'evidence'), { recursive: true })
+  writeFileSync(join(place, proof), '末尾の 1 件が欠落\n')
+  const files = { cases: join(place, 'test-cases.yaml'), results: join(place, 'test-results.yaml') }
+  const meta = { schema_version: 1, target: name }
+  const load = key => readFileSync(files[key], 'utf8')
+  const save = (key, value) => writeFileSync(files[key], JSON.stringify(value))
+  const define = (cases, more = {}) => save('cases', { meta: { ...meta, ...more }, cases })
+  define(rows)
+  const active = state !== 'completed'
+  const runs = statuses.length ? [{
+    run_id, mode: 'full', environment: 'sample', status: state, scope: ids(active ? rows : rows.slice(0, statuses.length)), executed_at: '2025-01-10T10:11:00+09:00', finished_at: active ? null : '2025-01-10T10:12:00+09:00',
+    ...(active && { scope_snapshot: Object.fromEntries(rows.map(item => [item.id, { revision: item.revision, review_status: item.review_status, sha256: digest(item) }])) })
+  }] : []
+  const results = statuses.map((status, i) => ({ run_id, ...outcome(rows[i].id, status) }))
+  save('results', { meta, runs, results, latest: Object.fromEntries(results.map(item => [item.case_id, { status: item.status, run_id, case_revision: 1 }])) })
+
+  const command = (action, args = [], input) => py(scripts.results, [action, '--base', base, '--target', target, ...args], { cwd: root, input })
+  const json = async promise => JSON.parse(await succeeds(promise))
+  const start = (scope, mode = 'full', ...more) => command('start-run', ['--mode', mode, '--scope', scope.join(','), '--environment', 'sample', ...more])
+  const append = (id, entry) => command('record', ['--run-id', id, '--result-json', '-'], JSON.stringify(entry))
+  const finish = (id, ...more) => command('finish-run', ['--run-id', id, ...more])
+  const select = (mode = 'full', list = []) => json(command('select', ['--mode', mode, ...(list.length ? ['--ids', list.join(',')] : [])]))
+  const render = (kind = 'markdown', output = join(folder, `report.${kind === 'excel' ? 'xlsx' : 'md'}`)) => py(scripts[kind], ['--cases', files.cases, '--results', files.results, '--output', output], { cwd: root })
+  const sheet = list => py(scripts.manual, ['--cases', files.cases, '--ids', list.join(','), '--out', join(place, 'manual/manual-sheet_20261214-123456.md')], { cwd: root })
+  const local = () => py(scripts.local, ['--root', root, '--task', task, '--apply'], { cwd: root })
+  // 断ったときは、実績も定義も変えず、ファイルも足さない。
+  const denied = async (action, reason, exit) => { const before = snapshot(root); const result = await refused(action(), reason, exit); assertUnchanged(before, snapshot(root)); return result }
+  return { root, folder, place, files, meta, run_id, load, save, define, command, json, start, append, finish, select, render, sheet, local, denied }
+}
+
+describe('deep-test 再テストの対象と、実行の記録', { concurrency: 4, skip }, () => {
+  test('最新の結果とモードから、表のとおりに対象を選ぶ。下書きは分け、廃止は外す。実績は変えない', async t => {
+    const delay = row('TC-PERF-001', '遅延'), retired = row('TC-SEC-001', '廃止', { deprecated: true }), draft = row('TC-UNIT-009', '下書き', { review_status: 'draft' })
+    const p = records(t, [first, system, unit, delay, second, retired, manual, draft], ['pass', 'fail', 'blocked', 'skipped', 'na', 'fail'])
+    const before = snapshot(p.root)
+    const full = await p.select()
+    assert.deepEqual([full.cases.sort(), full.draft_cases, full.excluded_deprecated], [ids([first, system, unit, delay, manual]).sort(), [draft.id], [retired.id]])
+    const again = await p.select('ng-only')
+    assert.deepEqual([again.cases.sort(), again.draft_cases], [ids([system, unit, delay, manual]).sort(), [draft.id]])
+    const chosen = await p.select('ids', ids([second, retired]))
+    assert.deepEqual([chosen.cases, chosen.excluded_deprecated], [[second.id], [retired.id]])
+    assert.match(chosen.warnings.join(' '), / na/)
+    const { latest_fails, runs: [run] } = await p.json(p.command('summary'))
+    assert.deepEqual([latest_fails.map(item => item.case_id), run.counts.fail, run.recorded, run.scope_size], [[system.id], 1, 5, 5])
+    assertUnchanged(before, snapshot(p.root))
+  })
+
+  test('人の承認で示す件数は、ケースの定義から数えられる', async t => {
+    const p = records(t, [unit, manual, { ...first, automation: 'manual-assist' }, exploration, { ...system, destructive: true }])
+    const details = Object.values((await p.select()).details)
+    assert.deepEqual(details.map(item => item.automation).sort(), ['exploratory', 'manual-assist', 'manual-assist', 'playwright', 'test-framework'])
+    assert.equal(details.filter(item => item.destructive).length, 1)
+  })
+
+  test('改訂した下書きでは始められない。明示して始めたときは、下書きと分かる形で残る', async t => {
+    const revised = row('TC-FUNC-003', '改訂済み', { review_status: 'draft', revision: 2 })
+    const p = records(t, [first, revised], ['blocked', 'fail'])
+    const chosen = await p.select('ng-only')
+    assert.deepEqual(chosen.draft_cases, [revised.id])
+    assert.ok(chosen.warnings.some(text => text.includes('改訂')))
+    await p.denied(() => p.start([first.id, revised.id], 'ng-only'), /draft/, 2)
+    const { run_id } = await p.json(p.start([revised.id], 'ids', '--allow-draft'))
+    const { resumable_runs: [candidate] } = await p.json(p.command('validate'))
+    assert.deepEqual([candidate.missing, candidate.draft_cases], [[revised.id], [revised.id]])
+    // 途中で承認の状態が変わったら、記録しない。
+    p.define([first, { ...revised, review_status: 'approved' }])
+    await p.denied(() => p.append(run_id, outcome(revised.id, 'pass', { case_revision: 2 })), /review_status/, 2)
+  })
+
+  test('終わっていない実行が 1 つでもあれば、全て示して、新しく始めない', async t => {
+    const p = records(t, [unit, first], ['pass'], { state: 'interrupted' })
+    const data = JSON.parse(p.load('results'))
+    data.runs.push({ ...data.runs[0], run_id: 'R20250110-111200', status: 'in_progress' })
+    p.save('results', data)
+    const { stdout } = await p.denied(() => p.start([first.id]), /未完了/, 2)
+    assert.deepEqual(JSON.parse(stdout), { ok: false, run_id: null, active_runs_warning: data.runs.map(run => run.run_id) })
+  })
+
+  test('中断した実行は、開始時の定義と 1 つでも違えば、再開も記録も完了もできない。書く順番だけの違いは問わない', async t => {
+    const p = records(t, [unit, first, second])
+    const { run_id } = await p.json(p.start(ids([unit, first])))
+    await succeeds(p.append(run_id, outcome(unit.id)))
+    assert.equal((await p.json(p.finish(run_id))).status, 'interrupted')
+    await p.denied(() => p.append(run_id, outcome(first.id, 'pass', { case_revision: 2 })), /case_revision/, 2)
+    for (const [field, rows] of [
+      ['revision', [unit, { ...first, revision: 2 }]], ['review_status', [unit, { ...first, review_status: 'draft' }]], ['deprecated', [unit, { ...first, deprecated: true }]],
+      ['revision', [{ ...unit, revision: 2 }, first]], ['sha256', [unit, { ...first, expected: '別の期待値' }]], ['sha256', [unit, { ...first, steps: [...first.steps].reverse() }]],
+      ['sha256', [{ ...unit, destructive: true }, first]], ['定義', [unit]]
+    ]) {
+      p.define(rows)
+      const { ok, resumable_runs, violations: [violation] } = JSON.parse((await p.denied(() => p.command('validate', ['--run-id', run_id]), /./, 2)).stdout)
+      assert.deepEqual([ok, resumable_runs, violation.type], [false, [], 'scope_snapshot_mismatch'])
+      assert.ok(violation.detail.join(' ').includes(field), `${field}: ${violation.detail}`)
+      await p.denied(() => p.append(run_id, outcome(first.id, 'pass', { case_revision: rows[1]?.revision ?? 1 })), /scope_snapshot_mismatch/, 2)
+    }
+    // 項目とケースの並びが違うだけなら、同じ定義とみなす。対象に入っていないケースの改訂も妨げない。
+    p.define([Object.fromEntries(Object.entries(first).reverse()), unit, { ...second, revision: 2 }])
+    assert.deepEqual((await p.json(p.command('validate'))).resumable_runs[0].missing, [first.id])
+    await succeeds(p.append(run_id, outcome(first.id)))
+    p.define([unit, { ...first, revision: 2 }])
+    await p.denied(() => p.finish(run_id), /scope_snapshot_mismatch/, 2)
+    // やめることは、いつでも記録できる。
+    assert.equal((await p.json(p.finish(run_id, '--status', 'aborted'))).status, 'aborted')
+  })
+
+  test('YAML の日付と、文字で書いた同じ日付を、同じ定義とみなす', async t => {
+    const p = records(t, [first])
+    writeFileSync(p.files.cases, [`meta: ${JSON.stringify(p.meta)}`, 'cases:', `  - id: ${first.id}`, ...Object.entries(first).filter(([key]) => key !== 'id').map(([key, value]) => `    ${key}: ${JSON.stringify(value)}`), '    updated_at: 2026-12-19T10:11:00+09:00', '    data:', '      order: 2', '      day: 2026-12-19', ''].join('\n'))
+    const { run_id } = await p.json(p.start([first.id]))
+    p.define([{ ...first, data: { day: '2026-12-19', order: 2 }, updated_at: '2026-12-19T10:11:00+09:00' }])
+    await succeeds(p.append(run_id, outcome(first.id)))
+    assert.equal((await p.json(p.finish(run_id))).status, 'completed')
+  })
+
+  test('足りない不合格の記録は、足りない項目を示して断る。同じケースを二重に記録しない。対象に無いケースも断る', async t => {
+    const p = records(t, [first, second, system], ['pass'], { state: 'in_progress' })
+    const { stderr } = await p.denied(() => p.append(p.run_id, outcome(second.id, 'fail', { defect: { severity: 'medium', test_data: '明細 21 件' }, evidence: [] })), /reproduction_steps/, 2)
+    assert.match(stderr, /evidence/)
+    await succeeds(p.append(p.run_id, outcome(second.id, 'fail')))
+    await p.denied(() => p.append(p.run_id, outcome(second.id)), /上書き不可/, 2)
+    await p.denied(() => p.append(p.run_id, outcome('TC-ITA-001')), /scope/, 2)
+    await succeeds(p.append(p.run_id, outcome(system.id)))
+    assert.equal((await p.json(p.finish(p.run_id))).status, 'completed')
+    assert.equal((await p.json(p.command('validate'))).ok, true)
+    await p.denied(() => p.command('validate', ['--run-id', 'R20260717-999999']), /run が見つかりません/, 1)
+  })
+
+  test('やり直した分は新しい実行に足され、前の記録は残り、最新の結果だけが替わる', async t => {
+    const p = records(t, [first, second, system], ['pass', 'fail', 'fail'])
+    const { cases } = await p.select('ids', ids([system, second]))
+    const { run_id } = await p.json(p.start(cases, 'ids'))
+    assert.notEqual(run_id, p.run_id)
+    for (const id of cases) await succeeds(p.append(run_id, outcome(id, 'fail', { defect: { ...defect, reproduction_steps: ['検証環境で実行', '確定'] } })))
+    assert.equal((await p.json(p.finish(run_id))).status, 'completed')
+    const { details } = await p.select()
+    assert.deepEqual([first, second, system].map(item => details[item.id].latest_run_id), [p.run_id, run_id, run_id])
+    assert.ok(p.load('results').includes('一覧を開く') && p.load('results').includes('検証環境で実行'))
+    const { latest_fails, levels: { functional } } = await p.json(p.command('summary'))
+    assert.deepEqual([latest_fails.map(item => [item.case_id, item.severity]).sort(), functional.pass, functional.fail], [[[second.id, 'medium'], [system.id, 'medium']], 1, 1])
+  })
+})
+
+describe('deep-test 壊れた記録と、書き込み先', { concurrency: 4, skip }, () => {
+  test('ケースの定義と実績の対象が違えば、どの書き込みも断る', async t => {
+    const p = records(t, [unit, first], ['pass'], { state: 'in_progress' })
+    p.save('results', { ...JSON.parse(p.load('results')), meta: { ...p.meta, target: 'separate' } })
+    for (const action of [
+      () => p.command('init'), () => p.start([first.id]), () => p.append(p.run_id, outcome(first.id)), () => p.finish(p.run_id, '--status', 'aborted'),
+      () => p.command('annotate', ['--case-id', unit.id, '--text', '確認']), () => p.command('annotate', ['--text', '注釈'])
+    ]) await p.denied(action, /meta\.target/, 1)
+  })
+
+  test('対象の違い・印の型・状態の綴りの誤りは、集計・検証・報告書のどれでも断り、合格に数えない', async t => {
+    for (const [field, change, rows] of [
+      [/meta\.target/, data => { data.meta = { ...data.meta, target: 'different' } }, [first]],
+      [/deprecated.*真偽値/, () => {}, [{ ...first, deprecated: 'false' }]],
+      [/results\[0\]\.status/, data => { data.results[0].status = data.latest[first.id].status = 'fial' }, [first]],
+      [/latest\[TC-FUNC-001\]\.status/, data => { data.latest[first.id].status = 'fial' }, [first]]
+    ]) {
+      const p = records(t, rows, ['fail'])
+      const data = JSON.parse(p.load('results'))
+      change(data)
+      p.save('results', data)
+      for (const action of ['validate', 'summary']) await p.denied(() => p.command(action), field, 1)
+      for (const kind of ['markdown', 'excel']) await p.denied(() => p.render(kind), field)
+      await p.denied(p.local)
+    }
+  })
+
+  test('報告書の出力先に、実績やケースの定義を指定しても、上書きしない', async t => {
+    const p = records(t, [first, second], ['pass', 'pass'])
+    await p.denied(() => p.render('markdown', p.files.results), /出力先/)
+    await p.denied(() => p.render('excel', p.files.cases), /出力先/)
+    assert.match(await succeeds(p.render()), /総合判定: PASS/)
+    // 同じ名前の報告書は、作り直せる。
+    assert.match(await succeeds(p.render()), /pass 2 \//)
+  })
+
+  test('証跡が失われたら検証で見つける。伏せていない値があれば、報告せず、値も出さない', async t => {
+    const p = records(t, [second], ['fail'])
+    const file = join(p.place, proof)
+    assert.equal((await p.json(p.command('validate'))).ok, true)
+    renameSync(file, `${file}.saved`)
+    const { violations: [violation] } = JSON.parse((await p.denied(() => p.command('validate'), /./, 2)).stdout)
+    assert.deepEqual([violation.type, violation.case_id], ['evidence_file_missing', second.id])
+    writeFileSync(file, ['Bearer', 'X'.repeat(24)].join(' '))
+    const { stdout, stderr } = await p.denied(p.local, /masking/)
+    assert.doesNotMatch(stdout + stderr, /XXXX/)
+  })
+})
+
+describe('deep-test 実行の結果から、報告書まで', { concurrency: 4, skip }, () => {
+  const report = async p => { const told = await succeeds(p.render()); const text = readFileSync(join(p.folder, 'report.md'), 'utf8'); assert.equal(text.match(/^## \d\. .+/gm).length, 6); return { told, text } }
+
+  test('不合格の観察・証跡・追加の情報が、報告書にそのまま載る', async t => {
+    const probes = [
+      [[unit, row('TC-UNIT-002', '合計値の不一致')], '91_stack-trace.txt', '合計値の境界で失敗', { stack_trace: 'AssertionError: 99 != 100' }, ['stack_trace', 'AssertionError: 99 != 100']],
+      [[second], '90_console-log.txt', '必須項目なしで登録が完了', {}, []],
+      [[row('TC-FUNC-022', '検索の探索', { automation: 'exploratory', timeout_sec: 1800 })], 'session-sheet.md', '全角空白を検索するとエラー', { session_findings: ['全角空白で検索失敗', '備考列が折り返されない'] }, ['session_findings', '全角空白で検索失敗', '備考列が折り返されない']],
+      [[row('TC-ITB-003', '在庫の照合')], '93_api-response.json', '在庫応答は 8、画面は 0', {}, []],
+      [[row('TC-UAT-001', '受注入力エラー', { priority: 'high' })], '91_snapshot.txt', '受注担当者が修正方法を判断できない', {}, ['受入判断は人間']],
+      [[row('TC-SEC-001', '応答の記録')], 'header.txt', '応答に、指定のヘッダーがない', { owasp_category: 'A05:2021 Security Misconfiguration' }, ['owasp_category', 'A05:2021 Security Misconfiguration']]
+    ]
+    for (const [rows, name, actual, extras, markers] of probes) {
+      const item = rows.at(-1), p = records(t, rows), evidence = [`evidence/${name}`]
+      const { run_id } = await p.json(p.start(ids(rows)))
+      if (rows.length === 2) await succeeds(p.append(run_id, outcome(unit.id)))
+      await succeeds(p.append(run_id, outcome(item.id, 'fail', { actual, evidence, defect: { ...defect, extras, evidence, reproduction_steps: [item.title, actual] }, ...(item.automation === 'exploratory' && { executed_by: 'human-assisted' }) })))
+      // 記録はできても、証跡のファイルが無い間は、検証を通らない。
+      assert.equal(JSON.parse((await refused(p.command('validate'), /./, 2)).stdout).violations.find(found => found.type === 'evidence_file_missing').case_id, item.id)
+      writeFileSync(join(p.place, evidence[0]), name.endsWith('.json') ? '{"stock":8}' : actual)
+      await succeeds(p.finish(run_id))
+      assert.equal((await p.json(p.command('validate'))).ok, true)
+      const { text } = await report(p)
+      for (const marker of [actual, name, ...markers]) assert.ok(text.includes(marker), `${item.id}: ${marker}`)
+    }
+  })
+
+  test('証跡の無い、人の確認だけの合格は、優先度が高ければ警告し、そのことを報告書に残す', async t => {
+    const p = records(t, [{ ...manual, priority: 'high' }]), actual = '人間の申告に基づく（エビデンスなし）'
+    const { run_id } = await p.json(p.start([manual.id]))
+    await succeeds(p.append(run_id, outcome(manual.id, 'pass', { executed_by: 'human-assisted', actual })))
+    await succeeds(p.finish(run_id))
+    const { ok, warnings } = await p.json(p.command('validate'))
+    assert.equal(ok, true)
+    assert.match(warnings.join(' '), /エビデンスがありません/)
+    assert.ok((await report(p)).text.includes(actual))
+  })
+
+  test('手動の手順書は、頼んだケースだけを載せる。後で試す分は、手順書の場所と一緒に残り、次の再テストの対象になる', async t => {
+    const p = records(t, [manual, first])
+    const path = (await succeeds(p.sheet([manual.id]))).trim()
+    const text = readFileSync(path, 'utf8')
+    assert.match(text, /manual-assist 1 件/)
+    assert.match(text, /記入欄/)
+    assert.ok(text.includes(manual.id) && !text.includes(first.id))
+    const { run_id } = await p.json(p.start([manual.id], 'ids'))
+    const place = slashed(path).split('/').slice(-2).join('/')
+    await succeeds(p.append(run_id, outcome(manual.id, 'skipped', { executed_by: 'human-assisted', reason: `後日確認 ${place}` })))
+    assert.equal((await p.json(p.finish(run_id))).status, 'completed')
+    assert.ok(p.load('results').includes(place))
+    const again = await p.select('ng-only')
+    assert.equal(again.details[manual.id].latest_status, 'skipped')
+    await refused(p.sheet([first.id]), /対象ケースなし/, 2)
+    assert.deepEqual([readdirSync(dirname(path)).length, readFileSync(path, 'utf8')], [1, text])
+  })
+
+  test('探索は、目的と時間の枠を示す形にする。見つけたことは、合格でも前提不成立でも報告書に載る', async t => {
+    for (const [minutes, status, finding] of [[60, 'pass', '並び順の揺らぎ'], [30, 'pass', 'タイムボックス満了'], [60, 'blocked', '途中で環境停止']]) {
+      const item = { ...exploration, timeout_sec: minutes * 60 }, p = records(t, [item, manual])
+      const text = readFileSync((await succeeds(p.sheet([item.id, manual.id]))).trim(), 'utf8')
+      assert.match(text, /manual-assist 1 件 \/ exploratory 1 件/)
+      assert.match(text, /チャーター（探索指針）/)
+      assert.match(text, /PROOF/)
+      assert.ok(text.includes(`${minutes} 分`))
+      const { run_id } = await p.json(p.start([item.id], 'ids'))
+      await succeeds(p.append(run_id, outcome(item.id, status, { executed_by: 'human-assisted', extras: { session_findings: [finding] }, ...(status === 'blocked' && { reason: '環境停止による続行不能' }) })))
+      await succeeds(p.finish(run_id))
+      const { totals, latest_fails } = await p.json(p.command('summary'))
+      assert.deepEqual([totals[status], latest_fails], [1, []])
+      const { text: written } = await report(p)
+      assert.ok(written.includes(finding) && written.includes('human-assisted'))
+    }
+  })
+
+  test('実績の名前が日本語でも、初期化から報告書まで通る', async t => {
+    const p = records(t, [unit, first, system], [], { name: '注文管理' })
+    const other = join(dirname(p.place), 'fresh')
+    mkdirSync(other)
+    writeFileSync(join(other, 'test-cases.yaml'), p.load('cases'))
+    const run = (action, args = [], input) => p.json(p.command(action, ['--target', 'fresh', ...args], input))
+    assert.equal((await run('init')).created, true)
+    const { cases } = await run('select', ['--mode', 'full'])
+    const { run_id } = await run('start-run', ['--mode', 'full', '--scope', cases.join(','), '--environment', 'sample'])
+    for (const id of cases) await run('record', ['--run-id', run_id, '--result-json', '-'], JSON.stringify(outcome(id)))
+    assert.deepEqual([(await run('finish-run', ['--run-id', run_id])).status, (await run('validate')).ok], ['completed', true])
+    const output = join(p.folder, 'fresh.md')
+    assert.match(await succeeds(py(scripts.markdown, ['--cases', join(other, 'test-cases.yaml'), '--results', join(other, 'test-results.yaml'), '--output', output])), /総合判定: PASS/)
+    assert.ok(existsSync(output) && readFileSync(output, 'utf8').includes('注文管理'))
+  })
+})

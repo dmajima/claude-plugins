@@ -4,17 +4,15 @@
 生成前に results_manager.py の validate と evidence-auditor エージェントによる**エビデンス完全性の最終バリデーション**を行い、
 fail の defect 3 点セット欠落・scope/results 不整合・未マスクの機微情報を検出した場合は生成せずに差し戻す。
 
-Claude Code では `/deep-test:test-report`、Codex では `$deep-test:test-report` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
-本スキル `test-report` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順（マーケットプレイス登録・インストール・自動更新の設定）は [`deep-test` プラグインの README](../../README.md) を参照してください。
+本スキル `test-report` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順と、ホストごとの起動の書き方は [`deep-test` プラグインの README](../../README.md) を参照してください。
 
-- **起動トリガー**: `orchestrator-test` の report フェーズ・report-only モード（`/deep-test:test-report`）からの委譲、または「テスト報告書を作成して」「テスト結果を Excel にまとめて」等の自然言語依頼での単独起動
+- **起動トリガー**: `orchestrator-test` の report フェーズ・report-only モードからの委譲、または「テスト報告書を作成して」「テスト結果を Excel にまとめて」等の自然言語依頼での単独起動
 
 ## 使い方
 
@@ -30,7 +28,7 @@ Claude Code では `/deep-test:test-report`、Codex では `$deep-test:test-repo
 
 | 経路 | 説明 |
 |------|------|
-| `orchestrator-test` 経由 | フルフロー / 再テストの report フェーズ、または `/deep-test:test-report`（report-only モード）から スキル呼び出し機能で委譲される |
+| `orchestrator-test` 経由 | フルフロー / 再テストの report フェーズ、または report-only モードから、スキル呼び出し機能で委譲される |
 | 単独起動 | 上記トリガーフレーズで本スキルのみを直接実行する（target-slug 解決から実施） |
 
 ### 形式選択
@@ -89,25 +87,22 @@ fail に defect 3 点セット欠落がある場合は報告書を生成せず�
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-test/core/skills/test-report/
+skills/test-report/
 ├── SKILL.md                          # 担当エージェントが実行時に読むスキル定義
 ├── README.md                         # 本ファイル（人間向け）
 ├── references/
 │   ├── setup.md                      # venv 構築・依存パッケージ・削除手順
-│   ├── procedures.md                 # 生成スクリプト実行手順・実測記録・トラブルシュート
-│   └── scripts/
-│       └── report/                   # 報告書生成
-│           ├── report_model.py       # 共通データモデル（読み込み・集計・共通定数の一元化）
-│           ├── generate_excel.py     # Excel 報告書生成（openpyxl 全コード生成方式）
-│           └── generate_markdown.py  # Markdown 報告書生成（GFM・6 章構成）
-└── evals/                            # 動作例と期待結果
+│   └── procedures.md                 # 生成スクリプト実行手順・実測記録・トラブルシュート
+└── scripts/
+    └── report/                       # 報告書生成
+        ├── report_model.py           # 共通データモデル（読み込み・集計・共通定数の一元化）
+        ├── generate_excel.py         # Excel 報告書生成（openpyxl 全コード生成方式）
+        └── generate_markdown.py      # Markdown 報告書生成（GFM・6 章構成）
 ```
 
-> venv 構築・削除スクリプト（`setup_venv.sh` / `teardown_venv.sh`）と `requirements.txt`（PyYAML / openpyxl・バージョン固定）は
-> プラグイン共通の `scripts/setup/`（プラグインルート直下）に一元化されています。
+> venv 構築・削除スクリプト（`setup_venv.sh` / `teardown_venv.sh`）はプラグインルート直下の `scripts/_shared/venv/`、
+> `requirements.txt`（PyYAML / openpyxl・バージョン固定）は `scripts/setup/` に、プラグインで 1 組だけあります。
 
 ## スコープ外
 

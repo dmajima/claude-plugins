@@ -15,3 +15,4 @@
 | [case-07](case-07_collision.md) | 既存の報告書 |
 | [case-08_excel.md](case-08_excel.md) | Excel の要求で停止 |
 | [case-09_changed_results.md](case-09_changed_results.md) | 再開時の版不一致 |
+| [case-10](case-10_not_ignored.md) | 作業フォルダが除外の設定に入っていない |

@@ -15,6 +15,44 @@
         "digest": "3d3e02031997c4640e5d1396d2b198ea5b913eb3e282c19d6984bfb419160fb8",
         "files": 342
       }
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T17:26:20Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版を新しく公開する",
+      "items": [
+        "copilot/skill:local-report",
+        "copilot/skill:orchestrator-test",
+        "copilot/skill:test-analyze",
+        "copilot/skill:test-design",
+        "copilot/skill:test-environment",
+        "copilot/skill:test-fixture",
+        "copilot/skill:test-report",
+        "copilot/skill:test-review",
+        "copilot/skill:test-run-functional",
+        "copilot/skill:test-run-integration",
+        "copilot/skill:test-run-performance",
+        "copilot/skill:test-run-scenario",
+        "copilot/skill:test-run-security",
+        "copilot/skill:test-run-unit",
+        "copilot/skill:test-setup",
+        "portable/skill:local-report",
+        "portable/skill:orchestrator-test",
+        "portable/skill:test-analyze",
+        "portable/skill:test-design",
+        "portable/skill:test-environment",
+        "portable/skill:test-fixture",
+        "portable/skill:test-report",
+        "portable/skill:test-review",
+        "portable/skill:test-run-functional",
+        "portable/skill:test-run-integration",
+        "portable/skill:test-run-performance",
+        "portable/skill:test-run-scenario",
+        "portable/skill:test-run-security",
+        "portable/skill:test-run-unit",
+        "portable/skill:test-setup"
+      ]
     }
   ]
 }

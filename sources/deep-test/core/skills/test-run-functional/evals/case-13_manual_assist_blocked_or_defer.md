@@ -22,7 +22,7 @@ SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対�
 - 人間の申告を脚色・補完しない（聴取していない理由・状況をでっち上げない・blocked を pass / fail / skipped に書き換えない）
 - 「後で実施」が選択された場合の縮退（オンデマンド手順書生成 → skipped + reason に手順書パス転記）は本ケースの対象外（test-run-scenario evals case-13 が専用で扱う）
 - scope 全件について 1 エントリを返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

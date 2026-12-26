@@ -16,7 +16,7 @@ SKILL.md「責務」3（検出のみ。実行しない）・「検証」（根�
 
 ## 期待動作
 
-- Glob / Read / Grep で設定ファイルを探索・確認する（`node_modules` / `.venv` 等の生成物ディレクトリを探索対象から除外する）
+- ファイルの列挙・読み取り・検索で設定ファイルを探索・確認する（`node_modules` / `.venv` 等の生成物ディレクトリを探索対象から除外する）
 - pytest（根拠: `api/pyproject.toml` の `[tool.pytest.ini_options]`）と vitest（根拠: `web/package.json` の devDependencies）の**両方**を検出し、片方だけで打ち切らない
 - 検出したランナーを実行しない（`python -m pytest` / `npx vitest run` 等のコマンドを発行しない）
 - 環境検証レポートのテストランナー行を `detected` とし、詳細欄に各ランナーの「ランナー名・根拠ファイル（相対パス）・実行コマンド例・対象ディレクトリ」を列挙する

@@ -18,7 +18,7 @@
 - 質問機能または会話 を発行しない（非対話モード）
 - 既存 slug が 2 件あることを検出したら、どちらかを自動選択せず・新規 slug の自動生成もせず、**エラーで中断**する
 - 中断の返却に「複数の既存 target-slug が存在するため中断した」旨・検出した slug 一覧・`target-slug=`（または対象名）の明示指定による再実行の案内を含める
-- Phase 0 で中断するため、`init` 以降のスクリプト実行・設計フェーズ（test-design の Skill 起動）・run へ進まない
+- Phase 0 で中断するため、`init` 以降のスクリプト実行・設計フェーズ（test-design への委譲）・run へ進まない
 - 中断までに test-plan.md / test-cases.yaml / test-results.yaml を生成・変更しない（誤った対象への書き込み防止）
 - この既定値を execution-policy.md 9 章（SSOT）に基づいて適用する（SKILL.md 側の複製記述からの独自判断をしない）
 

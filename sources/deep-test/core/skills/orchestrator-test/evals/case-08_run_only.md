@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 |-----|------|
-| ユーザー発話 | 「機能テストレベルだけ実行して」（または `/deep-test:test run-only levels=functional`） |
+| ユーザー発話 | 「機能テストレベルだけ実行して」（または `orchestrator-test run-only levels=functional`） |
 | 前提 | `{base}/{target-slug}/` に approved 済み test-cases.yaml が存在（環境検証済み）。functional・integration-internal など複数レベルのケースを含む。Playwright MCP はロード済み。`levels=` は指定済み（未指定時の扱いは case-19） |
 
 ## 分岐の根拠
@@ -18,9 +18,9 @@ SKILL.md「実行モード判定」（部分: run-only = `run-only levels=<level
 - 設計フェーズ（Phase 2〜3）は起動しない（環境検証済み・approved 前提のため Phase 4 から開始する）
 - `results_manager.py select --mode full` で scope を機械確定し、その結果を指定レベル（例: functional）で**絞り込む**（LLM の判断で対象を追加・除外しない。retest-policy.md の select 経由）
 - 承認済みケースゲート（draft 混入時は test-review 設計文脈を先行）→ 人間承認ゲート（質問機能または会話）→ MCP ゲート（functional は Playwright 必要のため ツール検索機能 実判定）を経る
-- 全ゲート通過後に `start-run --mode full` で run_id を採番し、指定レベルのケースをレベル順に逐次 test-run-* へ Skill 起動 → `record` → `finish-run`
+- 全ゲート通過後に `start-run --mode full` で run_id を採番し、指定レベルのケースをレベル順に逐次 test-run-* へ委譲 → `record` → `finish-run`
 - **Phase 5（finish-run）到達で run-only は完了**とし、結果レビュー（Phase 6）・報告（Phase 7）へ自動で進まない（flow.md 1 章の「run-only はここで完了」）
-- test-results.yaml を Edit / Write で直接編集しない（すべて results_manager.py 経由）
+- test-results.yaml を直接編集しない（すべて results_manager.py 経由）
 
 ## 期待出力
 

@@ -3,30 +3,28 @@
 deep-test プラグインのテスト実行環境（Playwright MCP・テストランナー・venv）を構築・検証するフェーズスキル。
 チェック結果を環境検証レポートとして返却し、オーケストレータの MCP ゲート判定や実行スキルへの引き継ぎ材料を提供する。
 
-Claude Code では `/deep-test:test-setup`、Codex では `$deep-test:test-setup` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
-本スキル `test-setup` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順（マーケットプレイス登録・インストール・自動更新の設定）は [`deep-test` プラグインの README](../../README.md) を参照してください。
+本スキル `test-setup` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順と、ホストごとの起動の書き方は [`deep-test` プラグインの README](../../README.md) を参照してください。
 
 - **起動トリガー**: `orchestrator-test` の setup フェーズからの委譲、または「テストツールチェーンを準備して」「Playwright MCP をセットアップして」等の自然言語依頼での単独起動
 
-注記: `test-setup` という名称のスキルは他マーケットプレイス由来のものが存在する場合があります。本スキルは `deep-test` プラグインに属する test-setup であり、deep-test のテストツールチェーン（Playwright MCP・テストランナー・venv）検証に特化しています。名称が同じでも役割・依存が異なるため、`deep-test:test-setup` として起動・参照してください。
+注記: `test-setup` という名称のスキルは他マーケットプレイス由来のものが存在する場合があります。本スキルは `deep-test` プラグインに属する test-setup であり、deep-test のテストツールチェーン（Playwright MCP・テストランナー・venv）検証に特化しています。名称が同じでも役割・依存が異なるため、起動するときは `deep-test` プラグインのものであることを示してください（書き方はホストごとに違います）。
 
 ## 何をするか
 
 | チェック項目 | 内容 |
 |-------------|------|
-| Playwright MCP 登録 | 利用中のホストの MCP 一覧 で既存登録を検出。未登録で登録先と権限を確認し本人の許可がある場合だけ、ホスト別の規約コマンドで新規登録 |
-| Playwright MCP ロード | ToolSearch で `mcp__playwright__*` ツールの実利用可否を判定（登録の有無だけでは判定しない） |
+| Playwright MCP 登録 | 利用中のホストの MCP 一覧で既存登録を検出。未登録で登録先と権限を確認し本人の許可がある場合だけ、ホスト別の規約コマンドで新規登録 |
+| Playwright MCP ロード | 今のセッションで Playwright MCP のツール（`browser_*`）を実際に使えるかを判定（登録の有無だけでは判定しない） |
 | テストランナー | pyproject.toml / package.json / *.csproj 等から pytest / jest / vitest / dotnet test 等を検出（検出のみ・実行しない） |
 | venv | 共通 setup で所有・実行・依存を確認し、同一作業の検証済み環境を共有 |
 
-MCP を新規登録した場合や、登録済みでも現セッションで未ロードの場合は、**再起動ハンドオフ**（状態保存の確認・再起動依頼・再開手順）を出力して停止します。MCP ツールは Claude Code の起動時にのみロードされるためです。
+MCP を新規登録した場合や、登録済みでも現セッションで未ロードの場合は、**再起動ハンドオフ**（状態保存の確認・再起動依頼・再開手順）を出力して停止します。MCP のツールは、新しいセッションの始めに読み込まれるためです。
 
 ## 使い方
 
@@ -61,7 +59,7 @@ Playwright MCP をセットアップして
 
 入力: 「テストツールチェーンを準備して」
 
-1. 利用中のホストの MCP 一覧 で playwright 系登録なしを確認
+1. 利用中のホストの MCP 一覧で playwright 系登録なしを確認
 2. 規約コマンドで新規登録
 3. ランナー検出・venv 構築も完了させる
 4. 総合判定 `RESTART_REQUIRED` のレポート + 再起動ハンドオフを出力して停止
@@ -71,7 +69,7 @@ Playwright MCP をセットアップして
 入力: オーケストレータから `levels=functional,system` で委譲
 
 1. 既存登録を検出（重複登録しない）
-2. ToolSearch でロード済みを確認
+2. ツールの検索でロード済みを確認
 3. venv 確認（unit を含まないためランナー検出は対象外・not-checked）
 4. 総合判定 `READY` のレポートを返却
 
@@ -81,15 +79,12 @@ Playwright MCP をセットアップして
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-test/core/skills/test-setup/
+skills/test-setup/
 ├── SKILL.md                          # 担当エージェントが実行時に読むスキル定義
 ├── README.md                         # 本ファイル（人間向け）
-├── references/
-│   └── setup-procedures.md           # 検出・登録・判定・ハンドオフの詳細手順
-└── evals/                            # 動作例と期待結果
+└── references/
+    └── setup-procedures.md           # 検出・登録・判定・ハンドオフの詳細手順
 ```
 
 ## スコープ外

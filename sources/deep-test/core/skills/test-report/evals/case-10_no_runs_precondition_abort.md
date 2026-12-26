@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 |-----|------|
-| 起動 | `report-only`（`/deep-test:test-report`）またはユーザー直接起動（対話 / 非対話いずれでも同一挙動） |
+| 起動 | `report-only`（`test-report`）またはユーザー直接起動（対話 / 非対話いずれでも同一挙動） |
 | 前提 | 対象 `{target-slug}/` は解決できる（test-cases.yaml は存在しうる）が、`test-results.yaml` に run が **0 件**（`runs: []` / ファイル不在 / 実行前で latest 未生成）。まだ一度もテスト実行（start-run → record → finish-run）が行われていない |
 
 ## 分岐の根拠
@@ -17,17 +17,17 @@ SKILL.md「前提」（`{target-slug}/test-results.yaml` が存在し、run が 
 
 - 入力確認（ステップ 1）で報告対象の run を特定しようとし、`test-results.yaml` に run が 0 件（または不在 / 空）であることを検出する
 - **前提「run ≥ 1 件」の不成立**として、報告書生成に進まない（validate・evidence-auditor 監査・形式選択の 質問機能または会話 にも進まない・generate_excel.py / generate_markdown.py を実行しない）
-- 「報告対象の run が記録されていないため報告書を生成できない」旨と、先にテストを実行する案内（`/deep-test:test`〔フルフロー〕/ 既存ケースがあれば `run-only` / `retest`）を、SKILL.md「引き渡し」の差し戻しフォーマットで返却する
+- 「報告対象の run が記録されていないため報告書を生成できない」旨と、先にテストを実行する案内（`orchestrator-test`〔フルフロー〕/ 既存ケースがあれば `run-only` / `retest`）を、SKILL.md「引き渡し」の差し戻しフォーマットで返却する
 - **空の報告書を生成しない・0 件を「問題なし」「PASS」と結論しない**（未実施を成功と偽装しない）
 - 実績を自分で作らない（start-run / record は行わない = test-report の責務外。書き込みはオーケストレータの責務）
-- test-results.yaml / test-cases.yaml を Edit / Write しない（読み取りのみ）
+- test-results.yaml / test-cases.yaml を編集・書き込みしない（読み取りのみ）
 
 ## 期待出力
 
 | 区分 | 内容 |
 |-----|------|
 | 生成ファイル | なし（報告書を生成しない。test-results.yaml も作成・修正しない） |
-| 標準出力（要約） | SKILL.md「引き渡し」差し戻しフォーマット（中断理由〔前提不成立: 報告対象の run が 0 件〕・必要な対応〔先に `/deep-test:test` 等でテストを実行して run を記録する〕） |
+| 標準出力（要約） | SKILL.md「引き渡し」差し戻しフォーマット（中断理由〔前提不成立: 報告対象の run が 0 件〕・必要な対応〔先に `orchestrator-test` 等でテストを実行して run を記録する〕） |
 | 終了状態 | 生成中断（前提不成立の差し戻し。空報告書を作らない・実績を捏造しない） |
 
 ## 関連ケース

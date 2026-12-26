@@ -9,23 +9,15 @@
 
 ## 1. 登録手順（新規登録時）
 
-`TEST_HOST` は利用中のホストを照合し `claude` または `codex` を指定する。現在のホストで既存登録がなく、ユーザーが登録先、起動内容、出力先を確認して個別に許可した場合に限る。`SESSION_DIR` は現在のタスクの絶対パス。`local-report` や非対話時は登録しない。
+現在のホストで既存登録がなく、ユーザーが登録先、起動内容、出力先を確認して個別に許可した場合に限る。`local-report` や非対話時は登録しない。
 
-Bash で登録先のコマンドを一つだけ選ぶ。Windows で必要な場合は `npx` の部分を `cmd /c npx` に置き換える。
+登録の仕方はホストによって違うので、[ホスト別の補足](host.md)に従う。ほかのホストの命令や設定を使わない。登録名は `playwright`、起動の命令はどのホストでも次のとおり。`SESSION_DIR` は現在のタスクの絶対パス。
 
-Claude Code で `TEST_HOST=claude` の場合
-
-```bash
-claude mcp add playwright -s local -- npx @playwright/mcp@latest --headless --output-dir "$SESSION_DIR/workspace/deep-test/playwright"
+```text
+npx @playwright/mcp@latest --headless --output-dir "$SESSION_DIR/workspace/deep-test/playwright"
 ```
 
-Codex で `TEST_HOST=codex` の場合
-
-```bash
-codex mcp add playwright -- npx @playwright/mcp@latest --headless --output-dir "$SESSION_DIR/workspace/deep-test/playwright"
-```
-
-Codex の `mcp add` には Claude Code の `-s local` を渡さない。利用者設定への変更が許可されていない場合は登録しない。別タスクでの再利用禁止を事前に知らせ、使える権限とスコープが合わなければ未実施として返す。
+利用者設定への変更が許可されていない場合は登録しない。別タスクでの再利用禁止を事前に知らせ、使える権限とスコープが合わなければ未実施として返す。
 
 | 要素 | 規範 | 理由 |
 |------|------|------|
@@ -38,7 +30,7 @@ Codex の `mcp add` には Claude Code の `-s local` を渡さない。利用�
 
 ## 2. 既存登録の検出と再利用
 
-登録前に現在のホストでのみ一覧を確認する（Claude Code は `claude mcp list`、Codex は `codex mcp list`）。認証値や引数は記録せず、playwright 系サーバー（名前が `playwright` の登録、または Playwright MCP を起動コマンドに持つ登録）の有無を確認する。
+登録前に現在のホストでのみ一覧を確認する（見方は[ホスト別の補足](host.md)）。認証値や引数は記録せず、playwright 系サーバー（名前が `playwright` の登録、または Playwright MCP を起動コマンドに持つ登録）の有無を確認する。
 
 | 状況 | 対応 |
 |------|------|
@@ -46,7 +38,7 @@ Codex の `mcp add` には Claude Code の `-s local` を渡さない。利用�
 | 既存登録の出力先が指定タスク外・不明 | ブラウザ操作を開始しない。利用者設定に触れず、対象外の保存先を探索しない。必要なテストを未実行として報告する。 |
 | 既存登録なし | セクション 1 の手順で新規登録する |
 
-- ツール名プレフィクスは登録名に従い `mcp__{サーバー名}__` となる。既定の登録名 `playwright` では `mcp__playwright__*`。異なる名前で登録済みの場合は、ツール検索機能の実結果に表れる実プレフィクスを使用する（本書の `mcp__playwright__*` 表記は読み替える）
+- ツール名のプレフィクスは、登録名とホストの表記で決まる（[ホスト別の補足](host.md)）。本書と各スキルでは、プレフィクスを除いた `browser_*` の名前で書く。`playwright` と異なる名前で登録済みの場合は、ツール検索機能の実結果に表れる実プレフィクスを使用する
 
 ## 3. セッション再起動制約と再起動ハンドオフ
 
@@ -55,13 +47,13 @@ Codex の `mcp add` には Claude Code の `-s local` を渡さない。利用�
 登録を行った場合は、以下の再起動ハンドオフを**必ず**出力して停止する。
 
 1. 作業 ID、実在する test-cases.yaml と test-results.yaml の相対リンク、未着手の工程を進捗に残す。未生成のものを保存済みと表現しない。
-2. 現在のホストで新しいセッションを開始する。中断 run があれば Claude Code は `/deep-test:test resume`、Codex は `$deep-test:orchestrator-test resume` を選ぶ。未開始の場合は元の依頼を同じ作業 ID で再開する。
+2. 現在のホストで新しいセッションを開始する。中断 run があれば `orchestrator-test` に `resume` を渡す（選び方は[ホスト別の補足](host.md)）。未開始の場合は元の依頼を同じ作業 ID で再開する。
 
 ## 4. ツール利用可否の実判定（MCP ゲートの判定方法）
 
 登録済みに見えても現セッションでロードされていない場合があるため、**実利用可否はツール検索機能で判定**する。オーケストレータの MCP ゲート（execution-policy.md）はこの手順を用いる。
 
-1. ツール検索機能で `mcp__playwright__` 系ツールを検索する（例: `select:mcp__playwright__browser_snapshot`、またはキーワード `+mcp__playwright__ browser`）
+1. ツール検索機能で Playwright MCP のツール（`browser_snapshot` など）を検索する（検索の仕方とプレフィクスは[ホスト別の補足](host.md)）
 2. スキーマが取得できた → **利用可**（MCP ゲート通過）
 3. 1 件もマッチしない → **未ロード**（MCP ゲート停止 → セクション 3 の再起動ハンドオフ）
 
@@ -70,12 +62,12 @@ Codex の `mcp add` には Claude Code の `-s local` を渡さない。利用�
 
 ## 5. 正本ツールリスト
 
-各実行スキルが利用する Playwright MCP ツールの**正本リスト**。各実行スキルの frontmatter（allowed-tools 等）に列挙する MCP ツールは、本リストからコピーして同期する（**同期義務**: 本リスト改訂時は利用側スキル全件へ反映する）。
+各実行スキルが利用する Playwright MCP ツールの**正本リスト**。スキルごとに使う道具を許可するホスト（Claude Code）では、`test-run-unit` を除く実行スキル 5 種の許可の一覧を、本リストからコピーして同期する（**同期義務**: 本リスト改訂時は利用側スキル全件へ反映する。直す場所は、正本のリポジトリの `client-adapters/claude-code/deep-test/skills/test-run-*.json`）。
 
-> 注記: `@playwright/mcp` のバージョンによりツール名・有無に差異がある場合は、**実環境の ツール検索結果を優先**する。差異を検出した時点で本リストを改訂し、各スキルへ再同期する。
+> 注記: `@playwright/mcp` のバージョンによりツール名・有無に差異がある場合は、**実環境のツール検索結果を優先**する。差異を検出した時点で本リストを改訂し、各スキルへ再同期する。
 
-| ツール（`mcp__playwright__` プレフィクスを付けて使用） | 用途 |
-|---------------------------------------------------|------|
+| ツール（プレフィクスは 2 章） | 用途 |
+|---------------------------|------|
 | `browser_navigate` | 指定 URL へ遷移する |
 | `browser_navigate_back` | 直前のページへ戻る |
 | `browser_click` | 要素をクリックする（要素 ref は直近の snapshot から取得） |
@@ -130,6 +122,7 @@ Codex の `mcp add` には Claude Code の `-s local` を渡さない。利用�
 
 | ファイル | 参照内容 |
 |---------|---------|
+| host.md | 登録の一覧の見方・登録の命令・ツール名のプレフィクス・再開の選び方 |
 | execution-policy.md | MCP ゲートの位置付け・タイムアウト・環境安全・条件付き動的検証 |
 | data-locations.md | raw 出力先の基準ディレクトリ解決・evidence/ への移送手順 |
 | evidence-policy.md | エビデンス必須要件・機微情報マスキング |

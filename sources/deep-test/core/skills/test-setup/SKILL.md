@@ -1,9 +1,10 @@
 ---
 name: test-setup
 description: "対象環境のテストランナーと Playwright 等の前提を検出し、利用できるツールと不足を作業記録に残す。「テストツールを準備」「テストランナーを検出」「試験の前提を確認」で使う。Use when checking the test toolchain. SKIP when creating containers (test-environment) or designing cases (test-design)."
+compatibility: Node.js 24 以上、Git 2.25 以上、Python 3.11 以上、Bash 4 以上（作業用の Python 環境の準備）が要る。
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)、[ホスト別の補足](../../references/host.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)を先に確認する。どのホストでも、同じ手順と作業 ID を使う。
 
 # test-setup スキル
 
@@ -13,11 +14,11 @@ description: "対象環境のテストランナーと Playwright 等の前提を
 
 | # | 責務 | 概要 |
 |---|------|------|
-| 1 | Playwright MCP のセットアップ | 現在のホストの MCP 一覧 で既存登録を検出し、未登録なら登録要否の判断分岐（levels の Playwright 必要レベル有無・対話 / 非対話）を経て規約コマンド（`${PACKAGE_DIR}/references/playwright-mcp.md` 1 章）で新規登録。登録した場合は再起動ハンドオフ（同 3 章）を添えて停止 |
+| 1 | Playwright MCP のセットアップ | 現在のホストの MCP 一覧で既存登録を検出し、未登録なら登録要否の判断分岐（levels の Playwright 必要レベル有無・対話 / 非対話）を経て規約コマンド（`${PACKAGE_DIR}/references/playwright-mcp.md` 1 章）で新規登録。登録した場合は再起動ハンドオフ（同 3 章）を添えて停止 |
 | 2 | Playwright MCP の実利用可否判定 | 登録済みの場合、ツール検索機能による実判定（同 4 章）でロード済み / 未ロードを判定する |
 | 3 | テストランナー検出 | 構成ファイル・テストファイル規約 + ランナー実体・宣言の 3 段規則（`${SKILL_DIR}/references/setup-procedures.md` 4 章 = SSOT）で pytest / jest / vitest / dotnet test 等を検出し、根拠・実行コマンド例とともに報告（テストは実行しない） |
 | 4 | venv の確認・構築 | 既存・新規とも共通 setup で所有とパスを照合し、実行・版・依存を検査 |
-| 5 | フィクスチャ基盤の有無検出 | SUT に Playwright Test 基盤（`playwright.config.ts` / `{tests}/fixtures/` の存在）があるかを Glob / 検索機能で **有無検出**（構築・拡充はしない）。検出結果は Phase 1.6 の `test-fixture` が新規構築 / 拡充を判断する材料になる |
+| 5 | フィクスチャ基盤の有無検出 | SUT に Playwright Test 基盤（`playwright.config.ts` / `{tests}/fixtures/` の存在）があるかをファイルの列挙と検索で **有無検出**（構築・拡充はしない）。検出結果は Phase 1.6 の `test-fixture` が新規構築 / 拡充を判断する材料になる |
 | 6 | docker 資産の有無検出 | SUT に docker 資産（compose / Dockerfile）があるかをファイル列挙機能で **有無検出**し、存在と場所の記録のみ（構築・起動はしない = `test-environment` の責務）。検出結果は Phase 1.7 の `test-environment` が派生・起動を判断する材料になる |
 | 7 | 環境検証レポート返却 | チェック項目ごとの利用可 / 不可 / 未チェックの一覧と総合判定を返却 |
 
@@ -96,7 +97,7 @@ description: "対象環境のテストランナーと Playwright 等の前提を
 - [ ] 要求された全チェック項目に状態を付与した（未チェック項目を「利用可」と書いていない）
 - [ ] 既存の playwright 系登録に対して重複登録・上書きをしていない（playwright-mcp.md 2 章）
 - [ ] 新規登録した場合、再起動ハンドオフを添えて RESTART_REQUIRED で返却している（同 3 章）
-- [ ] ロード判定をツール検索機能の実結果で行った（現在のホストの MCP 一覧 の登録有無だけで「利用可」としていない。同 4 章）
+- [ ] ロード判定をツール検索機能の実結果で行った（現在のホストの MCP 一覧の登録有無だけで「利用可」としていない。同 4 章）
 - [ ] テストランナー検出結果に根拠（検出の段・根拠ファイル・起動確認結果等）と実行コマンド例を併記した
 - [ ] venv の構築失敗・スクリプト不在を ready と偽装していない
 - [ ] 環境検証レポートの必須項目（総合判定・チェック項目表・引き継ぎ事項）が揃っている
@@ -131,7 +132,7 @@ description: "対象環境のテストランナーと Playwright 等の前提を
 
 - 既存の playwright 系登録がある場合、重複登録・上書き（remove して add し直す等）をしない（playwright-mcp.md 2 章）
 - 新規登録した場合、同一セッションで MCP ツールの利用を試みず、必ず再起動ハンドオフを出力して停止する（同 3 章）
-- ロード済み判定を 現在のホストの MCP 一覧 の登録有無だけで行わない（ツール検索機能の実結果で判定する。同 4 章）
+- ロード済み判定を現在のホストの MCP 一覧の登録有無だけで行わない（ツール検索機能の実結果で判定する。同 4 章）
 - 検出したテストランナーでテストを実行しない（起動確認は `--version` 等の無害なコマンドに限る。テスト実行は `test-run-unit` の責務）
 - 未登録の Playwright MCP を判断分岐（setup-procedures.md 3.2 章）を経ずに新規登録しない（levels に必要レベルがない場合・非対話時は `not-registered` とし、永続的副作用を作らない）
 - 利用不可・未チェックの項目を「利用可」「問題なし」と書かない（条件付き動的検証。execution-policy.md 2 章）

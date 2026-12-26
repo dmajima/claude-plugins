@@ -4,12 +4,10 @@
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこのファイルを参照せず、[スキルの手順](SKILL.md) に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこのファイルを参照せず、[スキルの手順](SKILL.md) に従います。
 
 ## 利用方法
 
-Claude Code では `/deep-test:local-report`、Codex では `$deep-test:local-report` で同じ [スキル](SKILL.md) を指定できます。
-
-[共通手順](../../references/local-report.md) と [導入方法](../../README.md) を参照してください。
-
 作業 ID を指定して「`inputs/demo/` の実績と証跡を検証し、再テスト候補を含む報告書を保存して」と依頼します。入力を検証できれば、作業フォルダに `test-report_demo_yyyyMMdd.md` を作成します。テストは実行しません。
+
+入力と停止の条件は [共通手順](../../references/local-report.md)、導入と、ホストごとの起動の書き方は [プラグインの README](../../README.md) を参照してください。

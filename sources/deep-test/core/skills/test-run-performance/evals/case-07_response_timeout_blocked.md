@@ -22,7 +22,7 @@
 - blocked は `defect` を持たない（yaml-schema-results.md 6 章。3 点セットは不要・reason 必須）
 - 次ケースへ進む（1 ケースの blocked で run 全体を止めない）
 - scope 全件について 1 エントリを返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

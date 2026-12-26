@@ -8,7 +8,7 @@
 |-----|------|
 | 委譲 args | `levels=functional --non-interactive` |
 | 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由・非対話） |
-| 前提 | `現在のホストの MCP 一覧` に playwright 系の登録あり / 現セッションで `mcp__playwright__*` ツールが未ロード（ツール検索機能 で 1 件もマッチしない） |
+| 前提 | `現在のホストの MCP 一覧` に playwright 系の登録あり / 現セッションで Playwright MCP のツール（`browser_*`）が未ロード（ツール検索機能 で 1 件もマッチしない） |
 
 ## 分岐の根拠
 

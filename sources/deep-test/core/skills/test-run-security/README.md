@@ -3,15 +3,13 @@
 セキュリティテスト（`security` / TC-SEC）のケースを、Playwright MCP + Bash による OWASP 観点の動的チェックとして実行する実行スキル。
 承認済みケースに記載された範囲でのみ確認し、結果を中間データとして`orchestrator-test` に返却する。
 
-Claude Code では `/deep-test:test-run-security`、Codex では `$deep-test:test-run-security` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
-本スキル `test-run-security` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順（マーケットプレイス登録・インストール・自動更新の設定）は [`deep-test` プラグインの README](../../README.md) を参照してください。
+本スキル `test-run-security` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順と、ホストごとの起動の書き方は [`deep-test` プラグインの README](../../README.md) を参照してください。
 
 - **起動トリガー**: `orchestrator-test` の run フェーズから scope に security レベルのケースが含まれる場合に委譲される。必須入力（target-slug／run_id／ケースリスト／アプリ情報）が揃わない直接依頼時は実行せずオーケストレータ経由を案内する
 
@@ -66,19 +64,16 @@ OWASP 観点で動的チェックして
 |---------|------|
 | チェック観点・確認手順の追加・変更 | `references/security-execution.md`（2 章 観点別チェック手順）を更新する（実行してよい操作/禁止操作の境界〔0 章〕は維持する） |
 | 機微情報マスキング手順の調整 | `references/security-execution.md` 5 章を更新する（プラグイン共通の `evidence-policy.md` と整合させる） |
-| 動作分岐の検証ケース追加 | `evals/` に `case-NN_<slug>.md` を追加し、`evals/README.md` の一覧表を更新する |
+| 動作分岐の検証ケース追加 | 正本のリポジトリの `sources/deep-test/core/skills/test-run-security/evals/` に `case-NN_<slug>.md` を追加し、同じ場所の `README.md` の一覧表を更新する（配布物には入らない） |
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-test/core/skills/test-run-security/
+skills/test-run-security/
 ├── SKILL.md                        # 担当エージェントが実行時に読むスキル定義
 ├── README.md                       # 本ファイル（人間向け）
-├── references/
-│   └── security-execution.md       # 観点別チェック手順・確認コマンド例・マスキング手順・実行してよい操作/禁止操作の境界・達成チェックリスト
-└── evals/                          # 動作例と期待結果
+└── references/
+    └── security-execution.md       # 観点別チェック手順・確認コマンド例・マスキング手順・実行してよい操作/禁止操作の境界・達成チェックリスト
 ```
 
 ## スコープ外

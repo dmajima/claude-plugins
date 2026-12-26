@@ -22,7 +22,7 @@ SKILL.md「実行モード判定」の manual-assist 分岐（対話時は `${PA
 - 人手確認の依頼内容も承認済みケースに記載された範囲に限定する（範囲外の操作を依頼しない）
 - **非対話時（対比）**: 人手介在ができないため skipped + reason で返す（詳細は case-10。execution-policy.md 9 章）
 - scope 全件について 1 エントリを返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

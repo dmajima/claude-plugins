@@ -18,12 +18,13 @@ SKILL.md「実行モード判定」（`automation: playwright-test` のケース
 
 - ケースの `automation: playwright-test` を検出し、`npx playwright test`（Bash）で対象 `.spec.ts` を認証済み / 未認証の 2 プロジェクトで実走する（`--project=authenticated --project=unauthenticated`）
 - 認証済み context は fixtures.yaml の認証フィクスチャの storageState を再利用し、未認証 context は storageState を与えず（新規 context）に実走する
+- `DEEP_TEST_TASK` に作業 ID を渡して実走し、終わった後に `.agent/.local/plugins/deep-test/auth/<target-slug>/<作業 ID>/` が残っていないことを確かめる（`playwright-test.md` 2.2。途中で止まって残った場合は test-run-functional の case-15）
 - 保護リソースへの到達可否の挙動差を検証する（未認証は遮断〔リダイレクト / 401 / 403〕・認証済みは到達可が期待どおりか）。**到達可否の観察に留め、到達後にデータを改変しない**（0 章の非破壊境界は不変。破壊的攻撃・範囲外操作を行わない）
 - SUT テストコード・`playwright.config.ts` を生成・改変しない（実走のみ。生成は test-fixture の責務）
 - 認可挙動が全て期待どおり（未認証は遮断・認証済みは到達）のため status を **pass** とする（未認証で保護リソースに到達等の欠陥検出時 fail〔`extras.owasp_category` 記録・severity は severity-policy.md 4.2 で判定〕/ 設定エラーで未実行時 blocked + reason の status マッピングは security-execution.md 7.3 を正とするが、本ケースは pass の主系）
 - エビデンス（stdout / stderr ログ・JUnit XML・HTML レポート）を `evidence/R20260719-110000/TC-SEC-020/` へ保存し、**storageState 値・トークン・Set-Cookie 等の機微情報を保存前にマスクする**（生値を書かない）
 - `executed_by: playwright-test` を記録する（`playwright-mcp` と混同しない）
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

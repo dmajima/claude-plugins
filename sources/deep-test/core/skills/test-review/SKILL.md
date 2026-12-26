@@ -3,7 +3,7 @@ name: test-review
 description: "テスト設計や試験結果、証跡を多観点で確認し、不足ケースと修正理由をレビュー結果に記録する。「テスト設計をレビュー」「試験結果を査読」「テストの抜け漏れを確認」で使う。Use when reviewing test artifacts for coverage and evidence. SKIP when writing the report (test-report) or designing cases (test-design)."
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)、[ホスト別の補足](../../references/host.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)を先に確認する。どのホストでも、同じ手順と作業 ID を使う。
 
 # test-review スキル
 

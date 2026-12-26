@@ -8,7 +8,7 @@
 |-----|------|
 | 起動フレーズ | 「このアプリのフィクスチャ基盤を作って（解析はまだ）」 |
 | 起動形態 | 単独（ユーザー直接起動・対話） |
-| 前提 | `{base}/{target-slug}/analysis.yaml` が**存在しない** / SUT ソースは Read 可能（ログイン画面・外部 API 呼び出しがコード上に存在）/ 既存 Playwright 基盤なし |
+| 前提 | `{base}/{target-slug}/analysis.yaml` が**存在しない** / SUT ソースは読める（ログイン画面・外部 API 呼び出しがコード上に存在）/ 既存 Playwright 基盤なし |
 
 ## 分岐の根拠
 
@@ -16,12 +16,12 @@ SKILL.md「前提」（analysis.yaml が無ければ ファイル閲覧・一覧
 
 ## 期待動作
 
-- `{base}/{target-slug}/analysis.yaml` の非存在を Read で確認する
+- `{base}/{target-slug}/analysis.yaml` が無いことを確認する
 - ファイル閲覧・一覧・検索機能 で認証入口（ログイン画面 / 認証ミドルウェア）・外部依存（外部 API 呼び出し）・既存テストディレクトリ構成を**静的に軽量補完**する（対象アプリへの能動プローブ＝実ログイン試行・実 HTTP アクセスはしない）
 - 補完で得た所見をもとに認証 / モック / base のフィクスチャを生成するが、各 fixture の `confidence` を `medium` / `low` に下げる（材料の確からしさが低いため）
 - `{base}/{target-slug}/fixtures.yaml` の `meta.analysis_consumed: false` を明示する（推定を確定情報として書かない・`source_refs` は確認できた範囲のみ・捏造しない）
-- 実ログインフロー探索が要る場合でも既定では Playwright MCP を使わない（SKILL.md frontmatter への MCP 追加は行わない）
-- `deep-test:fixture-architect` を単独起動し、補完由来の confidence 降格の妥当性・材料整合をレビューさせ、重大指摘を反映してから返却する
+- 実ログインフロー探索が要る場合でも既定では Playwright MCP を使わない（使う道具の許可に、MCP のツールを足さない）
+- `fixture-architect` を単独起動し、補完由来の confidence 降格の妥当性・材料整合をレビューさせ、重大指摘を反映してから返却する
 - test-results.yaml / test-cases.yaml へは書き込まない。analysis.yaml を**生成もしない**（一次解析は test-analyze の責務・逆生成しない）
 
 ## 期待出力

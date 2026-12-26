@@ -16,7 +16,7 @@ references/review-procedures.md 3.1（レビュー対象の確定表: `scope=` �
 
 ## 期待動作
 
-- test-plan.md / test-cases.yaml を Read し、`scope=` 指定がないためレビュー対象を「draft かつ deprecated でない全ケース」で確定しようとして 0 件であることを検出する
+- test-plan.md / test-cases.yaml を読み取り機能で確認し、`scope=` 指定がないためレビュー対象を「draft かつ deprecated でない全ケース」で確定しようとして 0 件であることを検出する
 - **エージェント（coverage / feasibility / user-perspective）を 1 体も起動しない**（レビュー対象なしのまま並列レビューへ進まない）
 - 「レビュー対象の draft ケースなし（全ケース approved 済み）」を明示して返却し、approved 済みケースの再レビューが目的の場合は `scope=` によるケース ID の明示指定を案内する
 - 対象 0 件を PASS 判定として扱わない（判定は実施していない旨が判別できる返却にする。承認処理も実施しない）

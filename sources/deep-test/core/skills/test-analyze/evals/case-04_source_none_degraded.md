@@ -8,7 +8,7 @@
 |-----|------|
 | 委譲 args | `対象説明=https://example.test の受注管理 Web spec=docs/spec.md target-slug=orderapp-web base=<base>` |
 | 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由） |
-| 前提 | 対象はデプロイ済み外部システムでソースツリー非提供（Glob / Read で取得不能）/ 仕様書 `docs/spec.md` と公開 API ドキュメントのみ取得可 / 複雑度計測・git churn の対象リポジトリなし |
+| 前提 | 対象はデプロイ済み外部システムでソースツリー非提供（列挙も読み取りもできない）/ 仕様書 `docs/spec.md` と公開 API ドキュメントのみ取得可 / 複雑度計測・git churn の対象リポジトリなし |
 
 ## 分岐の根拠
 

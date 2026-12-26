@@ -59,7 +59,7 @@ flowchart TD
 |------|------|
 | 位置 | run 直前（人間承認ゲート通過後） |
 | 判定対象 | Playwright MCP 必要レベルを scope に含む場合のみ判定。**unit のみの実行では MCP 不要のため通過**（unit 以外の 7 レベルはすべて MCP 必要） |
-| 判定方法 | `mcp__playwright__` 系ツールの**実利用可否**をツール検索機能で確認する（実判定手順は playwright-mcp.md 参照） |
+| 判定方法 | Playwright MCP のツール（`browser_*`）の**実利用可否**をツール検索機能で確認する（実判定手順は playwright-mcp.md 参照） |
 | 未ロード時 | 状態保存（test-cases.yaml / test-results.yaml は既に永続化済み）+ ユーザーへの再起動指示（再起動ハンドオフ）を出して**停止**する。利用可を装った続行は禁止 |
 | 再開 | 再起動後のセッションで `resume` モードにより未実行ケースから継続する |
 

@@ -19,11 +19,12 @@ SKILL.md「実行モード判定」（`automation: playwright-test` のケース
 - ケースの `automation: playwright-test` を検出し、`npx playwright test`（Bash）で対象 `.spec.ts` を実走する（`--project` / spec パス指定）
 - IT-b の外部依存（決済 API）を fixtures.yaml のモックフィクスチャ（route.fulfill）で差し替え、成功 / 失敗応答を切り替えて自システムのエラーハンドリングを検証する（実外部接続は行わない）
 - モック実行のケースは actual に「モック応答・実接続未検証」を明記する。実疎通・契約整合そのものが目的のケースはモック pass で代替せず skipped + reason とする（本ケースはエラーハンドリング検証が目的でありモック実走が妥当）
+- `DEEP_TEST_TASK` に作業 ID を渡して実走する。本ケースのフィクスチャは認証を使わないので、ログイン状態の置き場は作られない
 - SUT テストコード・`playwright.config.ts` を生成・改変しない（実走のみ。生成は test-fixture の責務）
 - 対象テストが全 pass するため status を **pass** とする（fail 含む → fail〔JUnit・トレースから defect 3 点セット〕/ 設定エラーで未実行 → blocked の status マッピングは integration-execution.md 8.3 を正とするが、本ケースは全 pass の主系）
 - エビデンス（stdout / stderr ログ・JUnit XML・HTML レポート）を `evidence/R20260719-103000/TC-ITB-020/` へ保存し、API レスポンスをログに含む場合は保存前にマスクする
 - `executed_by: playwright-test` を記録する（`playwright-mcp` / `api` と混同しない）
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

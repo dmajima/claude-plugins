@@ -3,7 +3,7 @@ name: test-environment
 description: "対象の Docker 設定から独立した compose.test.yml を生成し、環境の起動・停止と environment.yaml を管理する。「テスト環境を作って」「テスト用コンテナを起動」「テスト環境を片付けて」で使う。Use when managing an isolated test environment. SKIP when checking the toolchain (test-setup)."
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)、[ホスト別の補足](../../references/host.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)を先に確認する。どのホストでも、同じ手順と作業 ID を使う。
 <!-- TEST-ENVIRONMENT-SKILL-SENTINEL-v1 -->
 
 # test-environment スキル
@@ -16,7 +16,7 @@ SUT の docker 資産（compose / Dockerfile / `.env` 系）から**非破壊で
 |---|------|------|
 | 1 | Docker 資産検出・要否判定 | `project=` 起点に compose（`compose.y*ml` / `docker-compose.y*ml` / `compose.override.y*ml`）・`Dockerfile*`・`docker/`・`.env` 系の**有無のみ**をファイル列挙機能で検出し、`docker compose version` で v2 疎通を確認。資産なし / `levels=` が unit のみ / docker 不可なら no-op / 縮退 |
 | 2 | analysis.yaml 消費 | `architecture.build_run`・`dependency_summary.external_dependencies`・`meta.target_type`・`entry_points` を派生方針（分離対象・モック profiles・本番誤爆疑義）の材料に単方向消費。非存在時は軽量補完（`analysis_consumed: false`） |
-| 3 | 派生成果物の生成（非破壊） | `environment/compose.test.yml`（ports は `!override` で全置換 + 127.0.0.1 バインド・bind mount の `ro` 化 / named volume 再定義・モック系サービスは profiles 配下）と `environment/.env.test`（ダミー値または空欄のみ）を Write。SUT の既存 docker 資産は一切変更しない |
+| 3 | 派生成果物の生成（非破壊） | `environment/compose.test.yml`（ports は `!override` で全置換 + 127.0.0.1 バインド・bind mount の `ro` 化 / named volume 再定義・モック系サービスは profiles 配下）と `environment/.env.test`（ダミー値または空欄のみ）を書く。SUT の既存 docker 資産は一切変更しない |
 | 4 | 派生 config の検証 | コマンド規約形 + `config --quiet` による静的検証（解決済み env 値を stdout に展開しない）。失敗時は up へ進まず理由を返す |
 | 5 | 起動（action=up） | `docker version` 疎通 → `up --wait --wait-timeout {N}` → healthcheck 未定義サービスのみ curl（127.0.0.1 限定）のポーリング補助（固定スリープ禁止）→ status 更新 |
 | 6 | 実行形の提供 | `endpoints[]` と `exec_forms[]` を environment.yaml に記録し下流へ引き継ぐ（提供形の記録のみ。実行はしない） |
@@ -103,13 +103,13 @@ SUT の docker 資産（compose / Dockerfile / `.env` 系）から**非破壊で
 資産なし / `levels=` が unit のみ / docker 不可なら、派生せず no-op マニフェスト（`applicability` + `reason`）を出力し正常終了（縮退表は procedures 9 章）。
 
 ### 5. 派生生成（provision）
-`compose-derivation.md` に従い `environment/compose.test.yml`（`ports: !override` + 127.0.0.1）と `environment/.env.test` を Write（SUT 側へは書かない）。
+`compose-derivation.md` に従い `environment/compose.test.yml`（`ports: !override` + 127.0.0.1）と `environment/.env.test` を書く（SUT 側へは書かない）。
 
 ### 6. config 検証（provision）
 コマンド規約形 + `config --quiet` で静的検証。失敗時は派生成果物を残し `config_validated: false` + 理由で返却（up へ進まない）。
 
 ### 7. environment.yaml 出力（provision）
-`yaml-schema-environment.md` に完全準拠して `{base}/{target-slug}/environment.yaml` を Write（endpoints の health は `unknown`）。
+`yaml-schema-environment.md` に完全準拠して `{base}/{target-slug}/environment.yaml` を書く（endpoints の health は `unknown`）。
 
 ### 8. 自己チェック（provision）
 `env-architect` を単独起動し重大指摘を反映してから返却（評価のみ・修正は本スキル）。
@@ -151,7 +151,7 @@ SUT の docker 資産（compose / Dockerfile / `.env` 系）から**非破壊で
 
 ## 重要な制約
 
-- **read-only 境界**: SUT の docker 資産（compose・Dockerfile・`.env` 系）・SUT ソースへ**一切書き込まない**。Edit を持たず、Write 先を `{base}/{target-slug}/environment.yaml`・`{base}/{target-slug}/environment/` 配下・ログ保存先（`evidence/{run_id}/environment/`）に**限定**する。`test-results.yaml` / `test-cases.yaml` / `analysis.yaml` / `fixtures.yaml` へも書き込まない
+- **read-only 境界**: SUT の docker 資産（compose・Dockerfile・`.env` 系）・SUT ソースへ**一切書き込まない**。既存ファイルの編集は行わず、書き込み先を `{base}/{target-slug}/environment.yaml`・`{base}/{target-slug}/environment/` 配下・ログ保存先（`evidence/{run_id}/environment/`）に**限定**する。`test-results.yaml` / `test-cases.yaml` / `analysis.yaml` / `fixtures.yaml` へも書き込まない
 - **秘匿値の非出力**: 開発 `.env` の値を**読まず複製しない**（検出は有無のみ）。`.env.test` はダミー値または空欄のみ。config 検証は `--quiet` 必須（省略すると解決済み env 値が stdout に展開され秘匿値漏えいリスク）。ログ保存時は `evidence-policy.md` 5 章のマスキング方針を適用する
 - **本番誤爆の防止**: `analysis.yaml` の `external_dependencies` と env の外部 URL を突合し、本番接続の疑義はモック差替 or 明示確認とする。公開 ports は 127.0.0.1 バインドに固定する（LAN 露出防止）
 - **新ゲートを追加しない**: ユーザーが起動済み URL を渡した場合は従来前提が常に優先され、本スキルの不成立（no-op / 縮退）はフローを止めない

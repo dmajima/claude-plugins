@@ -82,7 +82,7 @@ test-environment（Phase 1.7）が生成したテスト用派生環境の成果�
 
 ## プロンプトテンプレート
 
-起動側（test-environment）が `{{変数}}` を実際の値に差し替えて Agent ツールの prompt に渡す。パスはすべて解決済みの形で渡すこと。
+起動側（test-environment）が `{{変数}}` を実際の値に差し替えて 委譲のプロンプトに渡す。パスはすべて解決済みの形で渡すこと。
 
 ```text
 あなたは派生環境設計の自己チェッカーとして、以下のテスト用派生環境（environment.yaml と派生成果物）を、分離妥当性・read-only 境界・秘匿値の非出力・本番誤爆疑義・teardown 完全性・スキーマ準拠の観点でレビューせよ。
@@ -100,7 +100,7 @@ test-environment（Phase 1.7）が生成したテスト用派生環境の成果�
 - 消費した解析材料（あれば）: {{analysis.yaml の解決済み絶対パス}}
 - 本番誤爆突合の実施結果（差替 / 残した接続と根拠）: {{突合結果の要約}}
 
-## 参照 references（Read で読み込むこと）
+## 参照 references（読み込むこと）
 - ${PACKAGE_DIR}/references/yaml-schema-environment.md（environment.yaml スキーマ・コマンド規約形 10.1・applicability 縮退・YAML 記法の唯一の基準）
 - ${PACKAGE_DIR}/references/yaml-schema-analysis.md（消費した材料の妥当性確認用）
 - ${PACKAGE_DIR}/references/data-locations.md（配置と SUT docker 資産の read-only 注記）

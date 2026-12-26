@@ -18,7 +18,7 @@ SKILL.md「実行モード判定」（ユーザーが直接起動〔引数不足
 
 - セキュリティチェックを開始しない（Playwright 操作・curl 実行・エビデンス生成を行わない）
 - run_id を自前で採番しない（採番は start-run の責務。yaml-schema.md 2.2）
-- `/deep-test:test`（必要に応じて run-only モード等）経由での起動を案内する
+- `orchestrator-test`（必要に応じて run-only モード等）経由での起動を案内する
 - 単独実行では実績（test-results.yaml）が記録されない旨・承認済みケース範囲の確認を伴うため単独完結しない旨を説明する
 - 憶測で target-slug を新規作成したり、承認範囲外の操作を行ったり、test-results.yaml を直接操作したりしない
 

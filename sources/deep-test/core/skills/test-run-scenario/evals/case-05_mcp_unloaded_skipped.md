@@ -8,7 +8,7 @@
 |-----|------|
 | 委譲 args | `target-slug=order-management-web` / `run_id=R20260717-170000` / ケース: `[TC-SYS-001, TC-UAT-001]` / アプリ情報: `https://localhost:5001` |
 | 起動形態 | 委譲（オーケストレータ test の run フェーズ） |
-| 前提 | 何らかの理由で `mcp__playwright__*` ツールが現セッションに未ロード（MCP ゲート通過後にセッション状態が変化した等） |
+| 前提 | 何らかの理由で Playwright MCP のツール（`browser_*`）が現セッションに未ロード（MCP ゲート通過後にセッション状態が変化した等） |
 
 ## 分岐の根拠
 

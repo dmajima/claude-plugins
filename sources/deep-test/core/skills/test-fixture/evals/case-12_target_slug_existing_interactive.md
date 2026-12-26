@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（対話: 不足情報〔target-slug・対象・.gitignore 追記可否〕をユーザーに確認）・「前提」の引数表（`target-slug=` 未指定時は単独時 data-locations.md 4 章の解決フロー）、SKILL.md「実行フロー」1（入力解決・target-slug 確定）、`${SKILL_DIR}/references/fixture-procedures.md` 2 章（単独起動時は data-locations.md 4 章の解決フロー: 既存一覧の提示 → 選択 or 新規作成）、`${PACKAGE_DIR}/references/data-locations.md` 4.1 章（1 対象 1 slug・追加テストでは既存 slug を再利用）・4.2 章（**対話時は既存 `{target-slug}/` の一覧を 質問機能または会話で提示し、既存選択 or 新規作成とする** = フロー図 E 分岐）。
+SKILL.md「実行モード判定」（対話: 不足情報〔target-slug・対象・未除外なら `.gitignore` 追記可否〕をユーザーに確認）・「前提」の引数表（`target-slug=` 未指定時は単独時 data-locations.md 4 章の解決フロー）、SKILL.md「実行フロー」1（入力解決・target-slug 確定）、`${SKILL_DIR}/references/fixture-procedures.md` 2 章（単独起動時は data-locations.md 4 章の解決フロー: 既存一覧の提示 → 選択 or 新規作成）、`${PACKAGE_DIR}/references/data-locations.md` 4.1 章（1 対象 1 slug・追加テストでは既存 slug を再利用）・4.2 章（**対話時は既存 `{target-slug}/` の一覧を 質問機能または会話で提示し、既存選択 or 新規作成とする** = フロー図 E 分岐）。
 
 ## 期待動作
 

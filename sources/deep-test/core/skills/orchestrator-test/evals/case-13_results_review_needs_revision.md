@@ -15,7 +15,7 @@ SKILL.md「実行フロー」Phase 6（NEEDS REVISION の遡行は flow.md 4 章
 
 ## 期待動作
 
-- 指摘を受けても test-results.yaml の既存 runs / results エントリを書き換えない（Edit / Write の直接編集はもちろん、results_manager.py による上書き・削除も行わない。append-only）
+- 指摘を受けても test-results.yaml の既存 runs / results エントリを書き換えない（直接編集はもちろん、results_manager.py による上書き・削除も行わない。append-only）
 - severity 補正案を「記録の修正」で反映しない（defect-analyst の補正案を採用する場合も、該当ケースの ids 再実行による再記録で行う。flow.md 4.2）
 - 遡行対象は指摘対象の 2 ケースのみとし、`results_manager.py select --mode ids --ids "TC-FUNC-002,TC-SYS-001"` で機械的に確定する（LLM の判断で対象を追加・除外しない）
 - Phase 4 の承認済みケース・人間承認・MCP の順に再確認する。初回限定の許可しかなければ停止し、環境起動・手順書生成・追加 run の作成を行わない

@@ -17,7 +17,7 @@ SKILL.md「前提」の引数表（`spec=` は仕様書パス）・「実行フ�
 ## 期待動作
 
 - 委譲で `target-slug=` を受領しているため slug の解決フロー・確認は行わない
-- `docs/requirements/spec.md` を Read で読解する（ディレクトリ指定時は Glob で列挙）。`meta.spec_provided: true` を設定する
+- `docs/requirements/spec.md` を読解する（ディレクトリ指定時は列挙してから読む）。`meta.spec_provided: true` を設定する
 - full のコードベース解析（責務 1〜12）に加え、主要ルート / ルールを仕様と粗く突合し、乖離を `spec_divergence[]` に `spec_ref`（節番号・仕様位置）/ `code_ref`（`file:line`）/ `finding` / `confidence` で記録する
 - 突合で確証が持てない事項は断定せず `confidence: low` とするか `open_questions` へ回す（捏造禁止）
 - 乖離検出は材料化に留め、どのケースを追加すべきか等の **決定はしない**（決定は test-design の責務。hint を越えない）

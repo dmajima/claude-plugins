@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 |-----|------|
-| ユーザー発話 | 「resume」（または `/deep-test:test resume`） |
+| ユーザー発話 | 「resume」（または `orchestrator-test resume`） |
 | 前提 | `{base}/{target-slug}/` に test-cases.yaml（approved ケースあり）と test-results.yaml が存在。runs[] はすべて status=completed（in_progress / interrupted の run が 1 件もない）。対話モード |
 
 ## 分岐の根拠

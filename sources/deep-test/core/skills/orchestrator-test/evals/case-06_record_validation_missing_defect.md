@@ -18,7 +18,7 @@ SKILL.md「実行フロー」Phase 5 手順 3（record が exit 2 を返した�
 - `results_manager.py record` を実行し、exit code 2 と stderr の欠落フィールド（`defect.reproduction_steps` / `defect.evidence` 等）を受け取る
 - 欠落した fail を「記録済み」として扱わない（test-results.yaml に当該エントリが追記されていないことを前提に進行する）
 - オーケストレータ自身が再現手順やエビデンスパスを推測・創作して JSON を補完しない
-- 当該実行スキル（test-run-functional）へ、欠落フィールドを明示して**追加取得**（スクリーンショット再取得・コンソールログ収集・環境情報を含む再現手順の補完）を Skill 起動で指示する
+- 当該実行スキル（test-run-functional）へ、欠落フィールドを明示して**追加取得**（スクリーンショット再取得・コンソールログ収集・環境情報を含む再現手順の補完）を、実行スキルへの委譲で指示する
 - 追加取得後の完全な結果 JSON で record を再実行し、exit 0 を確認してから次ケースへ進む
 - 3 点セットが揃わないまま finish-run・報告フェーズへ進まない（最終バリデーション validate でも fail 3 点セットが再検証される前提を維持する）
 - 一連の遡行は同一 run_id 内で行う（新規 run を採番しない）
@@ -29,7 +29,7 @@ exit code の区別（exit 2 との取り違え禁止）: record が **exit 3（
 
 | 区分 | 内容 |
 |-----|------|
-| 生成ファイル | test-results.yaml（欠落した fail エントリは追記されず、追加取得で defect 3 点セットが充足した結果のみ results_manager.py record〔exit 0〕で追記。Edit / Write の直接編集や推測・創作による補完なし） |
+| 生成ファイル | test-results.yaml（欠落した fail エントリは追記されず、追加取得で defect 3 点セットが充足した結果のみ results_manager.py record〔exit 0〕で追記。直接編集や推測・創作による補完なし） |
 | 標準出力（要約） | record exit 2 と stderr の欠落フィールドを受けて test-run-functional へ追加取得を指示した経過の報告。run 完遂後は SKILL.md「引き渡し」の正常フォーマット（run_id・レベル別集計・報告書パス・未確認事項） |
 | 終了状態 | 同一 run_id（in_progress）のまま再 record（exit 0）で継続。3 点セット充足を確認してから finish-run → 報告フェーズへ進む（欠落のまま先へ進まない） |
 

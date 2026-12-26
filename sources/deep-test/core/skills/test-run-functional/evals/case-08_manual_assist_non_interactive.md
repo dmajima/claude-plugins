@@ -22,7 +22,7 @@ SKILL.md「実行モード判定」（`automation: manual-assist` のケース: 
 - Playwright MCP がロード済みでも、目視判定が必須の manual-assist ケースを自動 pass にしない
 - ユーザーへの手動確認依頼を行わない（非対話モード）
 - scope 全件について 1 エントリ（skipped + reason）を返す
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

@@ -22,7 +22,7 @@ SKILL.md「実行フロー」（preconditions 確認: 計測条件の準備）�
 - blocked のケースに defect・severity・measured_value を付与しない（計測していないため実測値を捏造しない）
 - 依存先が fail でも後続を強行計測しない（前提が崩れた状態の計測値を実績にしない）
 - scope 全件（2 エントリ: fail 1 件 + blocked 1 件）を返却する
-- test-results.yaml を Edit / Write しない（返却のみ）
+- test-results.yaml を編集・書き込みしない（返却のみ）
 
 ## 期待出力
 

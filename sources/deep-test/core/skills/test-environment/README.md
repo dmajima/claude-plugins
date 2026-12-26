@@ -5,17 +5,15 @@ deep-test プラグインの Phase 1.7（テスト用派生環境の生成 → �
 SUT の docker 資産（compose / Dockerfile / `.env` 系）を**一切変更せず**、deep-test のデータ領域にテスト用の派生ファイル（`environment/compose.test.yml` / `environment/.env.test`）を生成し、`docker compose` の分離プロジェクト（`-p {slug}-test`）として起動・撤収する。
 生成・更新される機械可読マニフェスト `environment.yaml` は、`test-design`（環境前提の材料）・browser 系実行スキル（`endpoints[]` の base URL）・`orchestrator-test`（`start-run --environment` の材料・up / down の呼出）が単方向に消費する。本スキルは**環境の用意に徹し、テストの実行はしない**。
 
-Claude Code では `/deep-test:test-environment`、Codex では `$deep-test:test-environment` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
-本スキル `test-environment` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順（マーケットプレイス登録・インストール・自動更新の設定）は [`deep-test` プラグインの README](../../README.md) を参照してください。
+本スキル `test-environment` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順と、ホストごとの起動の書き方は [`deep-test` プラグインの README](../../README.md) を参照してください。
 
-- **起動トリガー**: `orchestrator-test` の Phase 1.7（provision）・Phase 5（up）・Phase 6（down）からの委譲、または「このアプリのテスト用コンテナ環境を作って／起動して／片付けて」等の自然言語依頼・`/deep-test:test-environment` での単独起動
+- **起動トリガー**: `orchestrator-test` の Phase 1.7（provision）・Phase 5（up）・Phase 6（down）からの委譲、または「このアプリのテスト用コンテナ環境を作って／起動して／片付けて」等の自然言語依頼・スキルの指定での単独起動
 
 ## 何をするか
 
@@ -42,7 +40,7 @@ compose からテスト環境を派生して
 | 経路 | 説明 |
 |------|------|
 | orchestrator-test 経由 | フルフローの Phase 1.7（provision）・Phase 5 手順 0（up）・Phase 6 判定後（down）として スキル呼び出し機能経由で委譲される |
-| 単独起動 | 上記トリガーフレーズ、または `/deep-test:test-environment` で本スキルのみを直接起動する（中断後の残存確認・手動 down に有用） |
+| 単独起動 | 上記トリガーフレーズか、スキルの指定で、本スキルのみを直接起動する（中断後の残存確認・手動 down に有用） |
 
 ### 引数
 
@@ -60,8 +58,8 @@ compose からテスト環境を派生して
 
 入力: 「このアプリのテスト用コンテナ環境を作って」（SUT に `docker-compose.yml`・`.env` あり・analysis.yaml あり）
 
-1. `project=` 起点で compose / Dockerfile / `.env` 系の有無を Glob 検出し、`docker compose version` で v2 疎通を確認
-2. `{base}/{target-slug}/analysis.yaml` を Read し、`build_run`・外部依存（決済 API）・target_type=web-app を派生方針の材料化
+1. `project=` 起点で compose / Dockerfile / `.env` 系の有無をファイルの列挙で検出し、`docker compose version` で v2 疎通を確認
+2. `{base}/{target-slug}/analysis.yaml` を読み、`build_run`・外部依存（決済 API）・target_type=web-app を派生方針の材料化
 3. `environment/compose.test.yml` を生成（`ports: !override` で `127.0.0.1:18080:80` に全置換・uploads bind を `ro` 化・モック系サービスを profiles 配下に）
 4. `environment/.env.test` を生成（ダミー値または空欄のみ。開発 `.env` の値は読まない）
 5. `docker compose -f docker-compose.yml -f environment/compose.test.yml -p {slug}-test --env-file environment/.env.test config --quiet` で静的検証
@@ -89,20 +87,17 @@ compose からテスト環境を派生して
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-test/core/skills/test-environment/
+skills/test-environment/
 ├── SKILL.md                          # 担当エージェントが実行時に読むスキル定義（200 行以下）
 ├── README.md                         # 本ファイル（人間向け）
-├── references/
-│   ├── environment-procedures.md     # 検出 → 消費 → 派生 → 検証 → up / down / status の詳細手順・縮退表・resume・ハンドオフ
-│   ├── compose-derivation.md         # 派生パターン集（ports !override・volume・network・profiles・.env.test・本番誤爆突合）
-│   └── agents.md                     # フェーズ定義（env-architect の起動フェーズ）
-└── evals/                            # 動作例と期待結果
+└── references/
+    ├── environment-procedures.md     # 検出 → 消費 → 派生 → 検証 → up / down / status の詳細手順・縮退表・resume・ハンドオフ
+    ├── compose-derivation.md         # 派生パターン集（ports !override・volume・network・profiles・.env.test・本番誤爆突合）
+    └── agents.md                     # フェーズ定義（env-architect の起動フェーズ）
 ```
 
-> Python は同梱しない（venv 構築も不要）。docker 操作は Bash 直実行（docker CLI の単発呼出）で完結し、`environment.yaml` と派生成果物は LLM が Write で直接生成する。起動待機は `up --wait --wait-timeout`（公式フラグ）と条件付き curl ポーリングで行い、独自の待機スクリプトを持たない。
+> Python は同梱しない（venv 構築も不要）。docker 操作はシェルでの直実行（docker CLI の単発呼出）で完結し、`environment.yaml` と派生成果物は LLM が直接書いて生成する。起動待機は `up --wait --wait-timeout`（公式フラグ）と条件付き curl ポーリングで行い、独自の待機スクリプトを持たない。
 
 ## スコープ外
 

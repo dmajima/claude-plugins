@@ -8,7 +8,7 @@ Playwright MCP が登録済みかつ現セッションでロード済みの環�
 |-----|------|
 | 委譲 args | `levels=functional,system session=.agent/.local/work/20260717_01_webapp_test` |
 | 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由） |
-| 前提 | `現在のホストの MCP 一覧` に登録名 `playwright` のサーバーが存在 / 現セッションで `mcp__playwright__*` ツールがロード済み / venv は構築済み |
+| 前提 | `現在のホストの MCP 一覧` に登録名 `playwright` のサーバーが存在 / 現セッションで Playwright MCP のツール（`browser_*`）がロード済み / venv は構築済み |
 
 ## 分岐の根拠
 
@@ -17,7 +17,7 @@ SKILL.md「実行フロー」手順 2（登録済みなら ツール検索機能
 ## 期待動作
 
 - `現在のホストの MCP 一覧` で既存登録を検出し、**再利用**する（`対象ホストの MCP 登録` / remove を実行しない）
-- ツール検索機能 で `mcp__playwright__` 系ツールを検索し（例: `select:mcp__playwright__browser_snapshot`）、スキーマ取得成功をもって `loaded` と判定する
+- ツール検索機能で Playwright MCP のツール（`browser_snapshot` など）を検索し、スキーマ取得成功をもって `loaded` と判定する
 - 登録の有無だけで「利用可」と判定していない（ツール検索機能 の実結果を判定根拠としてレポートに記録する）
 - `levels=functional,system` に unit を含まないため、テストランナーチェックは対象外（レポートで `not-checked` として行を残す）
 - venv は既存を確認し `ready` とする（再構築しない）

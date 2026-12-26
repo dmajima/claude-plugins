@@ -4,7 +4,7 @@
 `test-analyze` スキルの実行手順詳細。SKILL.md 実行フローから参照。
 `analysis.yaml` のスキーマ・enum・ID 形式・縮退動作・リスク二軸注記の SSOT は `${PACKAGE_DIR}/references/yaml-schema-analysis.md`、配置・target-slug 解決は同 `data-locations.md`、エージェント運用は同 `agents.md` および `${SKILL_DIR}/references/agents.md`。本書は適用手順のみ定義し、規範本文は複製しない。
 
-> **環境構築（setup）について**: 本スキルは Python 非同梱で `scripts/setup/`（venv）を持たない（setup 手順不要）。churn は Bash の git 読み取り、複雑度は read-only ツールのみ、analysis.yaml / target-analysis.md は LLM が書き込み機能で直接生成。
+> **環境構築（setup）について**: 本スキルは Python 非同梱で `scripts/setup/`（venv）を持たない（setup 手順不要）。churn は git の読み取り、複雑度は read-only ツールのみ、analysis.yaml / target-analysis.md は LLM が書き込み機能で直接生成。
 
 ---
 
@@ -50,7 +50,7 @@ flowchart TD
 
 | 判定 | 状況 | 例 |
 |------|------|----|
-| `full` | 対象ソースツリー全体を read-only で取得可能 | リポジトリパスが与えられ全モジュールを Glob / Read 可能 |
+| `full` | 対象ソースツリー全体を read-only で取得可能 | リポジトリパスが与えられ、全モジュールを列挙して読める |
 | `partial` | 一部モジュール / 生成物のみ取得可能 | 一部ディレクトリのみ提供・ビルド生成物のみ・依存の一部が非公開 |
 | `none` | ソースなし（仕様書のみ / デプロイ済み外部システム） | アプリ URL と spec のみ・ソース非提供 |
 
@@ -62,7 +62,7 @@ flowchart TD
 以下を実施し、結果を `analysis.yaml` 各セクションと `target-analysis.md` に反映。フィールド定義・enum・ID 形式は yaml-schema-analysis.md が SSOT。
 
 ### 4.1 アーキ・技術スタック把握（`architecture`）
-Glob / 読み取り機能でビルド定義（package.json / pom.xml / build.gradle / *.csproj / go.mod / pyproject.toml 等）・ディレクトリ構成を確認し、`languages` / `frameworks` / `layers`（name・responsibility）/ `build_run` を整理。
+ファイル列挙・読み取り機能でビルド定義（package.json / pom.xml / build.gradle / *.csproj / go.mod / pyproject.toml 等）・ディレクトリ構成を確認し、`languages` / `frameworks` / `layers`（name・responsibility）/ `build_run` を整理。
 
 ### 4.2 依存グラフ・エントリポイント抽出（`entry_points` / `dependency_summary`）
 - 検索機能で import / 呼出関係、ルーティング定義（controllers / routes / pages / api）、CLI エントリ、メッセージ購読、スケジュールジョブ、UI 画面、公開関数を探索
@@ -70,19 +70,19 @@ Glob / 読み取り機能でビルド定義（package.json / pom.xml / build.gra
 - `dependency_summary` に `internal_module_count` / `key_edges`（`"moduleA -> moduleB"`）/ `external_dependencies`（`name` / `kind`=db|http|queue|fs|thirdparty / `usage`）を整理
 
 ### 4.3 複雑度・変更頻度（ホットスポット）（`hotspots`）
-- **churn（変更頻度）**: Bash の git 読み取りで取得（read-only・言語非依存）。allowed-tools は git 読み取りコマンドに限定するため、パイプ集計（grep / sort / uniq / head）は使わず、単一 `git log` 出力をモデル側で集計し変更頻度 Top N を求める。実コマンド例:
+- **churn（変更頻度）**: git の読み取りで取得（read-only・言語非依存）。シェルの実行は git の読み取りの命令に限るため、パイプ集計（grep / sort / uniq / head）は使わず、単一 `git log` 出力をモデル側で集計し変更頻度 Top N を求める。実コマンド例:
 
   ```bash
   git log --format= --name-only --since="90 days ago" -- <対象パス>
   ```
 
-  出力に現れる各ファイルの出現回数をモデルが数え、頻度上位（目安 Top 20）を抽出（決定的な集計が必要になった場合の scripts/setup 追加方針は README を参照）。
+  出力に現れる各ファイルの出現回数をモデルが数え、頻度上位（目安 Top 20）を抽出。
 
 - **循環的複雑度**: read-only ツール（radon / lizard 等）が利用可能な場合のみ計測。利用不可なら `cyclomatic_complexity: null` + `measured: false` とし、捏造しない
 - 複雑度（ツール有時）× churn の掛け合わせで高リスク Top N を `HS-{3桁}` として抽出し、`location` / `cyclomatic_complexity` / `churn` / `measured` / `rationale` を付与
 
 ### 4.4 既存テスト資産分析（`existing_tests_summary`）
-既存テスト（test / spec / __tests__ 等）を Glob / 読み取り機能で確認し、`frameworks` / `test_file_count` / `covered_areas_estimated`（推定である旨を保つ）/ `gaps_suspected` を整理。
+既存テスト（test / spec / __tests__ 等）をファイル列挙・読み取り機能で確認し、`frameworks` / `test_file_count` / `covered_areas_estimated`（推定である旨を保つ）/ `gaps_suspected` を整理。
 
 ### 4.5 テスタビリティ評価（`testability_findings`）
 DI 欠如 / グローバル状態 / ハードコード依存 / 隠れ I/O / 非決定性 / 時刻結合を 検索機能で検出し、`TF-{3桁}` として `concern`（`di-missing` / `global-state` / `hardcoded-dependency` / `hidden-io` / `nondeterminism` / `time-coupling`）/ `location` / `impact` / `seam_suggestion`（任意）を付与。
@@ -169,7 +169,7 @@ yaml-schema-analysis.md 16 章に従う。
    - `target_type` / `source_availability`・要件 / 仕様への参照
    - 参照 references 指示（`${PACKAGE_DIR}/references/yaml-schema-analysis.md`）
    - 共通注入事項ブロック（agents.md 4.3 章）を必ず含める
-2. 委譲機能で起動する（`subagent_type: "deep-test:source-analyst"`）
+2. 委譲する（`delegate(role: "source-analyst", prompt: …)`）
 3. 結果の反映:
 
 | 指摘の種類 | 対応 |

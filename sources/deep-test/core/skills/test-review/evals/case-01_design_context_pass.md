@@ -16,11 +16,11 @@ SKILL.md「実行フロー」1〜7 と「検証」（並列起動・共通注入
 
 ## 期待動作
 
-- `deep-test:coverage-reviewer` / `deep-test:feasibility-reviewer` / `deep-test:user-perspective-reviewer` の 3 つを **1 メッセージ内で並列起動**する（逐次起動しない）
+- `coverage-reviewer` / `feasibility-reviewer` / `user-perspective-reviewer` の 3 つを **1 メッセージ内で並列起動**する（逐次起動しない）
 - 各プロンプトに共通注入事項ブロック（信頼度付与・未実施を問題なしと書かない・severity-policy / evidence-policy 準拠）と解決済みパス・レビュー対象ケース ID 一覧を含める
 - 統合後の指摘（Medium 2 / Low 3）に Critical / High がないため **PASS** と判定する（エージェントの所見を転記せず、統合結果から本スキルが判定する）
-- レビュー対象の draft ケース 12 件の `review_status` を `approved` へ Edit で更新し、`meta.updated_at` を更新する
-- 更新後、対象ケースに draft が残っていないことを Grep で確認する
+- レビュー対象の draft ケース 12 件の `review_status` を `approved` へ更新し、`meta.updated_at` を更新する
+- 更新後、対象ケースに draft が残っていないことを検索で確認する
 - 設計レビューレポート（判定 PASS・指摘一覧〔重要度降順 → 信頼度降順・出所併記〕・承認したケース ID 一覧・未確認事項）を返却する
 - test-results.yaml に触れない
 
@@ -30,7 +30,7 @@ SKILL.md「実行フロー」1〜7 と「検証」（並列起動・共通注入
 |-----|------|
 | 生成ファイル | test-cases.yaml の draft ケース 12 件の `review_status` を `approved` に更新 + `meta.updated_at` のみ（最小差分）。test-results.yaml へは書き込まない |
 | 標準出力（要約） | 判定 PASS・指摘一覧（Medium 2 / Low 3 を重要度降順 → 信頼度降順・出所併記で統合）・承認したケース ID 一覧・未確認事項の設計レビューレポート |
-| 終了状態 | 設計文脈 PASS で 12 件の approved 反映完了（draft 残なしを Grep で確認）。総合判定はエージェントに委ねず本スキルが実施 |
+| 終了状態 | 設計文脈 PASS で 12 件の approved 反映完了（draft 残なしを検索で確認）。総合判定はエージェントに委ねず本スキルが実施 |
 
 ## 関連ケース
 

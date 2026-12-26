@@ -3,15 +3,13 @@
 deep-test プラグインのテスト設計フェーズを担うスキル。テスト対象を分析し、テスト計画（test-plan.md）・対象テストレベルの選定・テストケース（test-cases.yaml）の設計までを一貫して行う。
 生成したケースは test-architect エージェントの自己チェックを経て返却され、その後 test-review（設計文脈）の承認を受けてはじめて実行対象になる。
 
-Claude Code では `/deep-test:test-design`、Codex では `$deep-test:test-design` で同じ [スキル](SKILL.md) を指定できます。
-
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
-本スキル `test-design` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順（マーケットプレイス登録・インストール・自動更新の設定）は [`deep-test` プラグインの README](../../README.md) を参照してください。
+本スキル `test-design` は `deep-test` プラグインに同梱されており、**追加インストールは不要**です。プラグインの導入手順と、ホストごとの起動の書き方は [`deep-test` プラグインの README](../../README.md) を参照してください。
 
 - **起動トリガー**: `orchestrator-test` の design フェーズ・design-only モードからの委譲、または「テスト計画を作って」「このアプリのテストケースを設計して」等の自然言語依頼での単独起動
 
@@ -69,16 +67,13 @@ Claude Code では `/deep-test:test-design`、Codex では `$deep-test:test-desi
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-sources/deep-test/core/skills/test-design/
+skills/test-design/
 ├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-├── references/
-│   ├── design-procedures.md              # 分析 → 計画 → ケース設計 → 自己チェックの詳細手順
-│   └── case-design-principles.md         # ケース設計原則（技法・レベル別観点・Playwright 実行可能性基準）
-└── evals/                                # 動作例と期待結果
+└── references/
+    ├── design-procedures.md              # 分析 → 計画 → ケース設計 → 自己チェックの詳細手順
+    └── case-design-principles.md         # ケース設計原則（技法・レベル別観点・Playwright 実行可能性基準）
 ```
 
 ## スコープ外

@@ -26,7 +26,7 @@ SKILL.md「実行フロー」ステップ 1〜6（validate → evidence-auditor 
 - 出力先はセッション作業領域直下・ファイル名は `test-report_{target-slug}_{yyyyMMdd}.xlsx`（report-format.md 2 章）
 - 生成されるシートは「サマリ」「推移」+ 実施レベルのみのレベル別シート（report-format.md 3.1。スクリプトが保証）
 - 返却は SKILL.md「引き渡し」の正常時フォーマット（報告書絶対パス・総合判定・集計・NG 件数・未確認事項件数）。集計値はスクリプト標準出力の転記であり、LLM が手計算しない（SKILL.md「検証」）
-- test-results.yaml を Edit / Write で編集しない（SKILL.md「重要な制約」）
+- test-results.yaml を編集しない（SKILL.md「重要な制約」）
 
 ## 期待出力
 

@@ -3,7 +3,7 @@ name: test-run-unit
 description: "ユニットテスト（TC-UNIT）の指定ケースを許可された環境で実行し、中間結果 JSON と実施できなかった理由を返す。「指定したTC-UNITを実行」「テスト計画の単体ケースを実施」「採番済みのユニットケースを実行して」で使う。Use when running unit test cases. SKIP when designing cases (test-design) or reviewing test code (deep-code-review:code-review-testing)."
 ---
 
-[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+[実行環境と再開条件](../../references/execution-context.md)、[ホスト別の補足](../../references/host.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)を先に確認する。どのホストでも、同じ手順と作業 ID を使う。
 
 # test-run-unit スキル
 
@@ -51,7 +51,7 @@ description: "ユニットテスト（TC-UNIT）の指定ケースを許可さ�
 | 入力 | 起動形態 | 動作 |
 |------|---------|------|
 | オーケストレータから Skill 委譲（target-slug / run_id / 対象ケースリスト / 対象プロジェクト情報を受領） | 委譲（標準） | 非対話で scope 全ケースを実行し、中間結果 JSON を返却する |
-| ユーザー直接起動で必須入力（target-slug / run_id / 対象ケース）が欠落 | 単独 | 実行せず、`/deep-test:test`（run-only モード等）経由の起動を案内する。run_id 採番・実績記録はオーケストレータの責務のため、単独実行では実績が記録されない旨を伝える |
+| ユーザー直接起動で必須入力（target-slug / run_id / 対象ケース）が欠落 | 単独 | 実行せず、`orchestrator-test`（`run-only` など）経由の起動を案内する。run_id 採番・実績記録はオーケストレータの責務のため、単独実行では実績が記録されない旨を伝える |
 
 - ケース定義本体が引数で渡されない場合は、`.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/test-cases.yaml` から該当ケースを読み取り機能で参照する（読み取りのみ。更新は test-design の責務）
 - `automation: manual-assist` / `exploratory` のケース: 対話時はユーザーに手動確認を依頼し `executed_by: human-assisted` で記録する（提示 3 要素・聴取・エビデンス受領・記録規約は `${PACKAGE_DIR}/references/manual-execution.md` に従う）。非対話時は skipped + reason（非対話既定値表は execution-policy.md。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）

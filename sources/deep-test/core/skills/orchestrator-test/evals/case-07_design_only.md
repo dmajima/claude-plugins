@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 |-----|------|
-| ユーザー発話 | 「テストケースを設計するところまでやって」（または `/deep-test:test design-only`） |
+| ユーザー発話 | 「テストケースを設計するところまでやって」（または `orchestrator-test design-only`） |
 | 前提 | 対象 target-slug は未作成。要件・対象説明はユーザー提供。run は行わない指示 |
 
 ## 分岐の根拠
@@ -16,8 +16,8 @@ SKILL.md「実行モード判定」（部分: design-only = Phase 0→2→3〔�
 ## 期待動作
 
 - Phase 0: target-slug を解決し（未作成のため新規作成を確認）、venv 準備後に `results_manager.py init` を実行する
-- Phase 2: `Skill(deep-test:test-design)` を起動し、test-plan.md と test-cases.yaml（全ケース draft）を生成させる
-- Phase 3: `Skill(deep-test:test-review, context=design)` を起動する。PASS なら test-review が approved 化まで実施した結果を受領し、**設計レビューゲート到達で完了扱いとする**
+- Phase 2: `test-design` を起動し、test-plan.md と test-cases.yaml（全ケース draft）を生成させる
+- Phase 3: `test-review`（`context=design`） を起動する。PASS なら test-review が approved 化まで実施した結果を受領し、**設計レビューゲート到達で完了扱いとする**
 - NEEDS REVISION の場合は test-design へ差し戻す修正ループ（上限 3 回。execution-policy.md 1.1）を回す
 - **Phase 4 以降（select・ゲート判定・start-run・run 実行・結果レビュー・報告）へ進まない**（run へ進まないのが design-only の定義）
 - `start-run` を実行せず run_id を採番しない（run レコードを残さない）

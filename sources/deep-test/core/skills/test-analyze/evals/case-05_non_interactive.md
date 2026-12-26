@@ -21,7 +21,7 @@ SKILL.md「実行モード判定」（非対話: 曖昧確認をせず進行・t
 - source_availability を full と判定し、責務 1〜12 の全解析を自動進行する（対話確認を挟まない）
 - `spec=` `diff=` 未指定のため `spec_divergence` / `change_impact` を出力しない
 - `{target-slug}/analysis.yaml` / `{target-slug}/target-analysis.md` を生成する（`suggested_focus` は hint に留め、決定はしない = 決定は test-design）
-- `deep-test:source-analyst` を単独起動して自己チェックし、重大指摘を反映してから返却する（非対話でも自己チェックを省略しない）
+- `source-analyst` を単独起動して自己チェックし、重大指摘を反映してから返却する（非対話でも自己チェックを省略しない）
 - 対象説明・target-slug のいずれも確定できない場合の非対話規則（唯一の既存 slug 採用 / 複数はエラー中断・自動選択しない）を遵守する（本ケースは付与済みのため中断しない）
 - read-only に徹し test-results.yaml / test-cases.yaml / test-plan.md へは書き込まない
 
