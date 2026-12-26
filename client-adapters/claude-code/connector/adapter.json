@@ -16,7 +16,50 @@
       "Windows では Git Bash が要る。Git Bash の無い Windows は対象外"
     ]
   },
-  "runtimes": [],
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "操作の事前確認（local-preflight）、作業 ID・進捗、Python の環境の準備、指定した認証情報ストアの照合と保存、ailead と ProjectBoard の作業フォルダの検査に使う",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.25",
+      "purpose": "作業 ID・進捗と、作業フォルダや認証情報ストアが Git に入らないことの確認に使う",
+      "check": "git --version"
+    },
+    {
+      "name": "Bash",
+      "command": "bash",
+      "minimumVersion": "4",
+      "purpose": "Backlog・オンプレミスの TFS・ProjectBoard との通信、認証情報ストアの照合と保存、Python の環境の準備に使う。Windows では Git Bash",
+      "check": "bash --version"
+    },
+    {
+      "name": "curl",
+      "command": "curl",
+      "minimumVersion": "7.55",
+      "purpose": "Backlog・オンプレミスの TFS・ProjectBoard との通信と、Slack・Google Drive の連携が無いときの代替だけに使う",
+      "check": "curl --version"
+    },
+    {
+      "name": "jq",
+      "command": "jq",
+      "minimumVersion": "1.6",
+      "purpose": "Backlog・Azure DevOps・ProjectBoard に送る内容の組み立てと、応答の読み取りだけに使う",
+      "check": "jq --version"
+    },
+    {
+      "name": "Python",
+      "command": "python",
+      "minimumVersion": "3.11",
+      "purpose": "ailead の共有リンクの取得と、ProjectBoard の ID の変換・CSV 化・構造解析・書き込みだけに使う",
+      "check": "python --version"
+    }
+  ],
   "catalog": {
     "file": ".claude-plugin/marketplace.json",
     "id": "dmajima-claude-plugins"

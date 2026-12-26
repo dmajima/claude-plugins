@@ -1,70 +1,64 @@
 # connector
 
-Backlog / Azure DevOps / GitHub / HUE ProjectBoard / ailead / Slack / Google Workspace の操作を、**安全ゲート（投稿前レンダリングチェック・ユーザー承認）付き** で行う外部サービス連携プラグイン。
+Backlog / Azure DevOps / GitHub / HUE ProjectBoard / ailead / Slack / Google Drive を、会話から操作します。投稿や更新の前には、必ず本文の検査と本人の承認を挟みます。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。ホストがスキル動作中に参照することはありません。
+これは人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、各スキルの `SKILL.md` と参照資料に従います。
 
-## Codex CLI
+## 導入手順
 
-Git と Node.js 22 以上を用意し、リポジトリのルートで実行します。
+<!-- generated:host -->
 
-```sh
-codex plugin marketplace add .
-codex plugin add connector@dmajima-codex-plugins
-```
+## 使い方
 
-新しいセッションで `$connector:local-preflight` を選び、「Azure DevOps の PR 承認で確認する項目を接続せずに調べて」と依頼します。[7 サービス・18 操作の事前確認](references/local-preflight.md)では接続・送信しません。両ホストで9スキルを利用できます。実操作の例は `$connector:github operation=github-read PR #123` です。
+| 頼むこと | 使うスキル |
+|---|---|
+| 「投稿前に必要な確認を調べて」 | `local-preflight`（外部に接続しない） |
+| 「Backlog で PROJ-123 を取得」「この課題にコメント投稿」「PROJ-123 を処理中に」 | `backlog` |
+| 「feature/x から develop への PR を作成して」「PR !123 を承認して」「作業項目 #456 に調査結果をコメント」 | `azure` |
+| 「GitHub の PR #42 にコメント」「スレッドを resolve」 | `github` |
+| 「ProjectBoard の外部WBS を CSV にして」「クリティカルパスを出して」「SAMPLE-67 の進捗を 50% に」 | `projectboard` |
+| 「ailead の共有リンクからデータを取得」 | `ailead` |
+| 「Slack で検索」「Slack にメッセージ送信」 | `slack` |
+| 「Drive でファイル検索」「ドキュメントを読んで」 | `google-workspace` |
+| 「このコメントが Backlog で正しく表示されるかチェック」 | `render-check`（投稿しない） |
 
-Claude Code からも `/connector:local-preflight` で同じ手順を呼び出せます。以下のスラッシュコマンドは Claude Code の短縮形です。Codex では対応するサービススキルに操作と引数を渡します。[実行条件と作業先](references/service-context.md)を参照してください。
+対象か操作がはっきりしないときは、先に尋ねます。
 
-GitHub PR には、両ホストで対象の本人アカウントと操作に対応した GitHub 接続を使います。接続や必要機能がない場合だけ、本人の選択で `gh` を使えます。[GitHub の操作別条件](skills/github/references/pr-operations.md)に従い、下書き作成と公開送信を区別します。
+### 認証の準備
 
-## 提供スキル
+使っているホストの、認証済みの連携かサービスの CLI を優先します。認証情報のファイルを使うのは、本人が今回それを指定したときだけです。API キーやパスワードを、会話に書かないでください。
 
-| スキル | 役割 | 代表的なトリガーフレーズ |
-|-------|------|-----------------------|
-| `local-preflight` | 連携先へ接続せず操作の種別と確認事項を判定 | 「投稿前に必要な確認を調べて」 |
-| `backlog` | Backlog の課題検索・取得・コメント投稿・ステータス等メタ情報更新 | 「Backlog で PROJ-123 を取得」「この課題にコメント投稿」 |
-| `azure` | Azure DevOps の PR 作成・PR コメント投稿（インラインコメント対応）・スレッド一覧取得・スレッドステータス変更・PR 承認・作業項目コメント・commit 情報取得。他プラグインからの PR 操作委譲にも対応 | 「PR を作成して」「PR を承認して」「作業項目にコメント」 |
-| `github` | GitHub の PR 情報取得・インラインコメント投稿（範囲指定対応）・Pending Review 一括投稿・レビュースレッド resolve/unresolve。他プラグインからの PR 操作委譲にも対応 | 「GitHub PR にコメント」「スレッドを resolve」 |
-| `render-check` | 投稿本文のレンダリング検証（記法不一致・メンション暴発・機密情報の検出） | 「このコメントが Backlog で正しく表示されるかチェック」 |
-| `projectboard` | HUE ProjectBoard の WBS タスク読み取り・追加・更新・スケジュールシート構造解析（クリティカルパス含む） | 「ProjectBoard のタスクを取得」「クリティカルパスを分析」「タスクを追加」 |
-| `ailead` | ailead 外部共有リンクから文字起こし・AI会議要約・参加者情報を取得（読み取り専用） | 「ailead の共有リンクからデータを取得」 |
-| `slack` | Slack のチャンネル検索・メッセージ読取/送信・スレッド・Canvas 操作（MCP 経由） | 「Slack で検索」「Slack にメッセージ送信」 |
-| `google-workspace` | Google Drive のファイル検索・読取・作成・コピー（MCP 経由） | 「Drive でファイル検索」「ドキュメントを読んで」 |
+| サービス | 準備 |
+|---|---|
+| Backlog | 本人が選んだ `credentials.json` に、対象スペースの API キーを登録する。キーは Backlog の「個人設定 > API」で発行する |
+| クラウドの Azure DevOps | `az login` を実行する（または、環境変数 `AZURE_DEVOPS_EXT_PAT`） |
+| オンプレミスの TFS | 本人が選んだ `credentials.json` に、`tfs-password` のエントリを登録する |
+| GitHub | ホストの GitHub 接続を使う。接続か、要る機能が無いときだけ、本人の選択で `gh` を使える |
+| HUE ProjectBoard | 本人が選んだ `credentials.json` に、`hue-projectboard` のエントリを登録する |
+| ailead | 要らない（認証の要らない、外部共有リンクだけが対象） |
+| Slack・Google Drive | ホストの認証済みの連携を使う |
 
-## 提供コマンド（操作別の明示起動）
+エントリの書き方と、ファイルの条件は [認証の事前確認](references/credentials-precheck.md) にあります。`credentials-manager` プラグインは任意で、無くても使えます。
 
-`{サービス}-{処理}` 形式のスラッシュコマンド。実作業はスキル側で制御され、コマンドは **行うべき作業をユーザーが明確に指定する入口**（操作種別を固定してスキルへ委譲）。
+## できること
 
-| コマンド | 操作 | 委譲先スキル |
-|---------|------|------------|
-| `/backlog-read` | 課題検索・課題取得・コメント取得（読み取り専用） | `backlog` |
-| `/backlog-post` | 課題へのコメント投稿 | `backlog` |
-| `/backlog-update` | 課題のステータス・担当者等メタ情報更新 | `backlog` |
-| `/azure-read-pr` | PR 情報・スレッドの読み取り（読み取り専用） | `azure` |
-| `/azure-create-pr` | PR 作成 | `azure` |
-| `/azure-approve-pr` | PR 承認（vote 設定） | `azure` |
-| `/azure-post` | PR / 作業項目へのコメント投稿 | `azure` |
-| `/projectboard-read` | WBS タスクの読み取り・一覧 CSV 化（読み取り専用） | `projectboard` |
-| `/projectboard-sheet` | スケジュールシート全体の構造解析・クリティカルパス（読み取り専用） | `projectboard` |
-| `/projectboard-post` | WBS タスクの追加 | `projectboard` |
-| `/projectboard-update` | WBS タスクの更新（ステータス・日付・担当者・先行タスク等） | `projectboard` |
-| `/ailead-read` | ailead 共有リンクからデータ取得（読み取り専用） | `ailead` |
-| `/slack-read` | Slack のチャンネル・メッセージ・ユーザー検索・読取 | `slack` |
-| `/slack-post` | Slack にメッセージ送信・リアクション・Canvas 操作 | `slack` |
-| `/google-read` | Google Drive のファイル検索・読取・メタデータ取得 | `google-workspace` |
-| `/google-post` | Google Drive にファイル作成・コピー | `google-workspace` |
-| `/github-read` | GitHub PR 情報取得・diff・スレッド一覧（読み取り専用） | `github` |
-| `/github-post` | GitHub PR コメント投稿・Pending Review・スレッド resolve | `github` |
+| スキル | 役割 |
+|---|---|
+| `local-preflight` | 7 サービス・18 の操作について、読み取りか書き込みか、要る確認を、接続せずに答える |
+| `backlog` | 課題の検索・取得、コメントの投稿、ステータスなどの更新、共有ファイルの一覧 |
+| `azure` | PR の作成・コメント（行の指定も）・承認・スレッドの状態の変更、作業項目へのコメント、コミットとビルドの結果の取得 |
+| `github` | PR の情報・差分・スレッドの取得、コメント（範囲の指定も）、下書きのレビュー、スレッドの解決 |
+| `projectboard` | WBS のタスクの読み取り・追加・更新、シート全体の構造解析（クリティカルパスを含む） |
+| `ailead` | 外部共有リンクからの、文字起こし・AI の要約・参加者の取得（読み取りだけ） |
+| `slack` | チャンネル・メッセージ・利用者の検索と読み取り、メッセージの送信、Canvas |
+| `google-workspace` | Google Drive のファイルの検索・読み取り・作成・コピー |
+| `render-check` | 投稿する本文が、投稿先で正しく表示されるかの検査 |
 
-書き込み系コマンドも安全ゲート（Backlog / Azure は render-check + ユーザー承認、ProjectBoard はユーザー承認 + 実行後の反映検証）を必ず経由する（コマンド指定によってゲートが省略されることはない）。
+### 投稿の前の検査と承認
 
-## 中核コンセプト: 投稿前レンダリングチェック
-
-書き込みには対象・操作・内容を示し、今回の明示承認を得ます。Backlog と Azure DevOps に投稿する本文は `render-check` で検証します。ステータス変更や PR 承認では変更前後の値や投票内容を確認します。
+Backlog と Azure DevOps に投稿する本文は、`render-check` で検査してから、対象・操作・確定した内容を示し、承認を得て送ります。承認の後に内容が変われば、もう一度尋ねます。
 
 ```mermaid
 flowchart LR
@@ -76,275 +70,52 @@ flowchart LR
     D -->|中止| F[投稿しない]
 ```
 
-検証カテゴリ: 記法整合（NOTATION）/ 自動リンク・メンション暴発（AUTOLINK）/ 構造崩れ（STRUCTURE）/ 機密情報（SECRET）/ サイズ（SIZE）。
+検査するのは、記法の食い違い（NOTATION）、意図しないリンクとメンション（AUTOLINK）、構造の崩れ（STRUCTURE）、機密情報（SECRET）、大きさ（SIZE）です。例えば、次のような事故を防ぎます。
 
-これにより以下の事故を投稿前に防ぎます:
+- Backlog 記法のプロジェクトに Markdown を投稿し、見出しやコードの囲みがそのまま表示される
+- TFS の作業項目のコメント（Markdown を解釈しない）に、Markdown を投稿する
+- `@名前` や `#123`、課題キーで、意図しない通知やリンクができる
+- トークンや API キーを投稿してしまう
 
-- Backlog 記法プロジェクトに Markdown を投稿して見出しやコードフェンスが素通し表示される
-- TFS 作業項目コメント（Markdown 非解釈）に Markdown を投稿する
-- `@メンション` や `#123` / 課題キーの自動リンクによる意図しない通知・リンク
-- トークン・API キー等の機密情報の投稿
+GitHub・ProjectBoard・Slack・Google Drive の書き込みは、この検査の対象外ですが、対象と内容（更新なら変更の前と後）を示して承認を得ます。ProjectBoard では、書いた後にシートを取り直し、反映を確かめます。
 
-> HUE ProjectBoard の書き込み（タスク追加・更新）は記法レンダリングの対象外のため render-check は経由しないが、
-> 変更内容（変更前 → 変更後）の提示 + ユーザー承認 + 実行後のシート再取得による反映検証を必須とする。
+## 知っておくこと
 
-## Claude Code の導入手順
+- 外部に送るのは、頼まれたサービスへの要求だけです。ailead と ProjectBoard では、作業ごとの Python の環境を作るときに、ライブラリを PyPI から取得します。
+- 取得した結果と作業の記録は、対象リポジトリの `.agent/.local/work/<作業 ID>/` に置きます。同じ作業ツリーを別のホストで開くと、`.agent/.local/` の内容は、そのホストのモデルにも読まれます。ailead の結果には、会議の内容と、共有キーを含む URL が入ります。
+- ailead の取得と ProjectBoard の操作は、コミットのある Git のリポジトリの中で使います。それ以外の場所では、作業 ID を採番できないので、理由を伝えて止まります。
+- ProjectBoard を操作する間だけ、ログイン済みのセッション（Cookie）を、作業フォルダの中の専用のフォルダに平文で置き、終わりに消します。作業フォルダが Git の除外の設定に入っていなければ、止まらずに警告します。作業フォルダに、Git が追跡しているファイルがあれば止まります。
+- 認証情報のファイルは、本人が指定したものだけを読みます。リポジトリの中にあるなら、Git の除外の設定に入っていて、追跡されていないときだけ使います。
+- 401・403 や通信の失敗では、同じ認証や別の経路で送り直しません。書き込みの結果が分からないときは、状態を確かめてから、もう一度承認を得ます。
+- PR の内容のレビューは、同じマーケットプレイスの `deep-code-review` が受け持ちます。このプラグインは、PR の作成・承認・コメントなどの操作そのものを受け持ち、単独で使えます。
 
-### 前提
+### ほかのプラグインからの利用
 
-- Claude Code がインストール済み。Codex は冒頭の「Codex CLI」を参照
-- 依存プラグインなし（クロスマーケットプレイス依存なし）
+PR の操作や、取得した結果を使って処理を続けるときの受け渡しを決めてあります。
 
-### A. マーケットプレイス登録とインストール
-
-`dmajima-claude-plugins` マーケットプレイスからインストールします。
-
-```text
-# 1. マーケットプレイスを登録（未登録の場合）
-/plugin marketplace add <dmajima-claude-plugins リポジトリのローカルパス>
-
-# 2. プラグインをインストール
-/plugin install connector@dmajima-claude-plugins
-```
-
-### B. ローカル複製（リポジトリ未取得の場合）
-
-マーケットプレイスのリポジトリをローカルに複製してから A の手順を実施します（複製済みの場合は不要）。
-
-```text
-git clone <dmajima-claude-plugins リポジトリの URL> <ローカルパス>
-```
-
-### C. 自動更新の有効化
-
-`~/.claude/settings.json` の `extraKnownMarketplaces` で `autoUpdate: true` を設定すると、セッション起動時にマーケットプレイス + インストール済みプラグインが自動更新されます。
-
-```json
-{
-  "extraKnownMarketplaces": {
-    "dmajima-claude-plugins": {
-      "source": { "source": "github", "repo": "dmajima/claude-plugins" },
-      "autoUpdate": true
-    }
-  }
-}
-```
-
-### D. 依存関係
-
-依存プラグインなし。
-
-- `credentials-manager` は任意です。現在のホストでの認証方法と明示指定した既存ストアの扱いは[認証の事前確認](references/credentials-precheck.md)を参照してください。
-
-**外部ツール依存**（利用者環境に導入されている前提のツール）:
-
-- `curl` / `jq`（Backlog / TFS / ProjectBoard の REST API 呼び出しに必須。Git for Windows に同梱）
-- Azure CLI `az` + `azure-devops` 拡張（**クラウド Azure DevOps を操作する場合のみ**。オンプレ TFS のみの利用なら不要）
-- Python 3.9 以上（HUE ProjectBoard の整形処理と ailead の公開共有ページ取得）。ailead では作業用仮想環境に `requests` が必要です。[依存定義](scripts/setup/requirements.txt) と [取得手順](skills/ailead/SKILL.md) を確認してください。
-
-### 作業用の Python 環境
-
-[環境準備](scripts/setup/setup_venv.sh) を使う場合は Bash、Node.js 22 以上、Git と Python を用意します。`-WorkDir <workspace> -RequirementsPath <file>` で作業 ID の `workspace` と [依存定義](scripts/setup/requirements.txt) を指定します。
-
-既存の環境は保持します。依存を再導入する場合のみ `--install-existing` を指定してください。[整理](scripts/setup/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認できます。削除には所有印と `--apply` が必要です。
-
-ailead は公開共有リンクの読み取り専用です。[評価手順](skills/ailead/evals/README.md) には両ホストの動作例と、外部通信なしで取得処理を検査する方法を記載しています。
-
-## 事前準備（認証情報）
-
-現在のホストで対象と権限を照合できる認証済みの連携または CLI を優先します。既存の保管先は本人が今回明示した場合だけ、[認証の事前確認](references/credentials-precheck.md)に従って使います。秘密値を会話やログに残さず受け取れる経路がない場合は登録手順を案内し、操作を中止します。
-
-| サービス | 準備 |
-|---------|------|
-| Backlog | 本人が選んだ `credentials.json` に API キーエントリを追加（下記例）。API キーは Backlog の個人設定 > API から発行 |
-| クラウド Azure DevOps | `az login` を実行（または環境変数 `AZURE_DEVOPS_EXT_PAT`） |
-| オンプレ TFS | 本人が選んだ `credentials.json` に `tfs-password` エントリを追加。ホストを切り替えた場合は対象と使用許可を再確認 |
-| HUE ProjectBoard | 本人が選んだ `credentials.json` に `hue-projectboard` エントリを追加（type=password / username=ログインメール / value=パスワード / auth_method=form:email:password / domains にテナントホスト） |
-
-Backlog エントリ例:
-
-```json
-{
-  "credentials": {
-    "backlog-apikey": {
-      "type": "api_key",
-      "value": "<API キー>",
-      "urls": ["https://<space>.backlog.jp/*"],
-      "domains": ["<space>.backlog.jp"],
-      "auth_method": "query:apiKey"
-    }
-  }
-}
-```
-
-## 使い方
-
-### スラッシュコマンド（操作を明示する場合）
-
-```text
-/backlog-read PROJ-123
-/backlog-post PROJ-123 調査結果の要約をコメントして
-/backlog-update PROJ-123 ステータスを処理中に
-/azure-read-pr 123
-/azure-create-pr feature/login develop タイトルは「ログイン改修」
-/azure-approve-pr 123 承認
-/azure-post 作業項目 456 に調査結果をコメント
-/projectboard-read https://<tenant>.pm.apps.worksap.com/wbs/project/<urlKey>/issue/<code> を CSV に
-/projectboard-sheet 外部WBS シートのクリティカルパスを分析
-/projectboard-post テストフェーズ配下に「回帰テスト実施」を追加
-/projectboard-update SAMPLE-67 のステータスを実行中に
-```
-
-### 自然言語
-
-```text
-Backlog の PROJ-123 を取得して           → backlog（読み取り）
-Backlog で「ログイン」の課題を検索        → backlog（読み取り）
-PROJ-123 に調査結果をコメント投稿して     → backlog（render-check ゲート + 承認 → 投稿）
-PROJ-123 のステータスを処理中に変更       → backlog（変更前後の提示 + 承認 → 更新）
-feature/x から develop への PR を作成して → azure（render-check ゲート + 承認 → 作成）
-PR !123 を承認して                       → azure（vote 値の確認 + 承認 → vote）
-作業項目 #456 に調査結果をコメント        → azure（TFS は HTML 変換 + 承認 → 投稿）
-このコメントが Backlog でどう見えるか確認 → render-check（単体起動・投稿なし）
-ProjectBoard の外部WBS を CSV にして      → projectboard（読み取り）
-このシートのクリティカルパスを出して      → projectboard（構造解析・CPM）
-SAMPLE-67 の進捗を 50% にして             → projectboard（変更前後の提示 + 承認 → 更新 + 反映検証）
-```
-
-## 他プラグインからの呼び出し
-
-### 書き込み操作の委譲
-
-コメント投稿・承認等の書き込み操作はスキル呼び出し機能を使う。フォーマットは [`references/delegation-interface.md`](references/delegation-interface.md) を参照。
-
-### 後続処理がある読み取り操作の委譲
-
-他プラグインが取得結果を使って処理を続ける場合は、許可されたサブエージェントに読み取りを委譲し、ファイルで結果を受け取ります。
-
-サブエージェントが結果をファイルに書き出し、マニフェスト（ファイルパス + 概要）を返す。呼び出し元はマニフェストを受け取り、必要なファイルを Read して後続フローを続行する。
-
-認証情報を解決できない場合、委譲先は `credentials_missing` を返します。呼び出し元が[取得方針](references/credentials-precheck.md)を確認し、保存の同意と安全な登録を確認できた場合に限り再試行します。
-
-詳細なプロトコル・テンプレート・復帰手順は [`references/subagent-protocol.md`](references/subagent-protocol.md) を参照。
-
-## deep-code-review プラグインとの関係
-
-> 同じマーケットプレイスの `deep-code-review:pr-review` がレビューを担当します。Claude Code と Codex のどちらでも、connector の単独利用にレビュー用プラグインは不要です。
-
-| 観点 | connector（本プラグイン） | deep-code-review |
-|-----|--------------------------|-------------|
-| 責務 | PR / 課題の **操作そのもの**（作成・承認・任意コメント投稿・メタ情報更新） | PR の **観点別レビュー** と指摘コメントの組み立て・投稿 |
-| TFS 認証 | 本人が選んだ `credentials.json` の `tfs-password` エントリを本人の明示選択時のみ使用 | connector に対象操作を依頼し、認証情報は直接扱わない |
-
-「PR をレビューして」は deep-code-review、「PR を作成 / 承認して」は connector が担当します。
-
-## ファイル構成
-
-```text
-plugins/connector/
-├── .codex-plugin/plugin.json             # 共通スキルだけを指定
-├── .claude-plugin/
-│   └── plugin.json
-├── README.md
-├── LICENSE
-├── commands/                            # 操作別スラッシュコマンド（18 個・スキルへの明示委譲）
-│   ├── backlog-read.md / backlog-post.md / backlog-update.md
-│   ├── azure-read-pr.md / azure-create-pr.md / azure-approve-pr.md / azure-post.md
-│   ├── github-read.md / github-post.md
-│   ├── projectboard-read.md / projectboard-sheet.md / projectboard-post.md / projectboard-update.md
-│   ├── ailead-read.md
-│   ├── slack-read.md / slack-post.md
-│   └── google-read.md / google-post.md
-├── references/                          # プラグイン共通ナレッジ
-│   ├── service-context.md               # 両ホストの実行条件と作業先
-│   ├── local-preflight.md               # 両ホストの事前確認
-│   ├── CLAUDE.md                        # references の目的・原則・ナビゲーション（scripts/ 等の各サブフォルダにも CLAUDE.md）
-│   ├── credentials-precheck.md          # 認証情報の事前確認
-│   ├── delegation-interface.md          # 委譲インターフェース仕様（Skill() ベース・SSOT）
-│   ├── subagent-protocol.md             # サブエージェント呼び出しプロトコル（Agent() ベース・SSOT）
-│   ├── safe-api-access.md               # API アクセス安全原則（ホワイトリスト・エラー分岐・書き込みゲート）
-│   ├── signatures.md                    # 投稿署名
-│   ├── scripts/                         # プラグイン共通スクリプト（ADR-024/025）
-│   │   ├── local-preflight.mjs          # 外部接続なしの操作分類
-│   │   ├── run_via_job.sh               # PowerShell ツール経由 Python 起動用 Start-Job ラッパー
-│   │   ├── credentials/                 # 認証情報ストアの照合（cred_lookup.sh）・保存（cred_save.sh）
-│   │   └── setup/                       # venv 構築・削除・依存統合（setup_venv.sh / teardown_venv.sh / requirements.txt）
-│   └── rendering/                       # レンダリングルール（render-check が参照）
-│       ├── backlog-notation.md          # Backlog 記法
-│       ├── backlog-markdown.md          # Backlog Markdown
-│       └── azure-devops-markdown.md     # Azure DevOps（PR / 作業項目）
-└── skills/
-    ├── local-preflight/                 # 共通スキル
-    ├── backlog/                         # Backlog 操作スキル
-    │   ├── SKILL.md / README.md
-    │   ├── references/                  # api-read.md / api-write.md
-    │   └── evals/                       # 動作例と期待結果、demo.sh
-    ├── azure/                           # Azure DevOps 操作スキル（PR・作業項目・commit・Pipelines）
-    │   ├── SKILL.md / README.md
-    │   ├── references/                  # host-detection.md / pr-operations.md / workitem-operations.md
-    │   └── evals/                       # 動作例と期待結果、demo.sh
-    ├── github/                          # GitHub PR 操作スキル
-    │   ├── SKILL.md / README.md
-    │   ├── references/                  # pr-operations.md、操作経路の判定、GraphQL クエリ
-    │   └── evals/                       # 動作例と期待結果、demo.sh、check-routes.mjs
-    ├── render-check/                    # 投稿前レンダリング検証スキル
-    │   ├── SKILL.md / README.md
-    │   ├── references/                  # check-procedures.md
-    │   └── evals/                       # 動作例と期待結果、demo.sh
-    ├── projectboard/                    # HUE ProjectBoard 操作スキル
-    │   ├── SKILL.md / README.md
-    │   ├── references/                  # setup.md / api-spec.md / api-write.md / pitfalls.md / procedures.md
-    │   │   └── scripts/                 # cleanup / auth / resolve / fetch / write / format（ADR-025）
-    │   └── evals/                       # 動作例と期待結果、demo.sh
-    ├── ailead/                          # ailead 共有リンク取得スキル（読み取り専用）
-    │   ├── SKILL.md / README.md
-    │   ├── references/                  # api-spec.md / procedures.md / setup.md
-    │   │   └── scripts/                 # fetch/fetch_share.py、fetch/run.sh、evals/verify_offline.py（ADR-025）
-    │   └── evals/                       # 14 ケースと構造検証用 demo.sh
-    ├── slack/                           # Slack 操作スキル（MCP 経由）
-    │   ├── SKILL.md / README.md
-    │   ├── references/                  # mcp-tools.md / mcp-fallback.md
-    │   └── evals/                       # 動作例と期待結果、demo.sh
-    └── google-workspace/               # Google Workspace 操作スキル（MCP 経由）
-        ├── SKILL.md / README.md
-        ├── references/                  # mcp-tools.md / mcp-fallback.md
-        └── evals/                       # 動作例と期待結果、demo.sh
-```
-
-## 依存システム（External Dependencies）
-
-| システム | 用途 | 参照箇所 |
-|---------|------|---------|
-| Backlog REST API v2（`https://<space>.backlog.jp/api/v2/`） | 課題・コメント・ステータスの取得 / 更新 | `skills/backlog/references/` |
-| Azure DevOps REST API（クラウド: api-version 7.1 / TFS: 6.0） | PR・作業項目の取得 / 更新 | `skills/azure/references/` |
-| GitHub の認証済み接続 | PR の取得、下書き保存と公開送信、コメント・スレッド操作 | [操作別の必要機能](skills/github/references/pr-operations.md) |
-| HUE ProjectBoard 内部 API（`https://<tenant>.pm.apps.worksap.com/wbs/`。Cookie セッション + XSRF） | WBS タスクの取得 / 追加 / 更新 | `skills/projectboard/references/` |
-| ailead 公開共有ページ・GraphQL API（`https://dashboard.ailead.app/`） | 共有データの読み取り | [API 仕様](skills/ailead/references/api-spec.md) |
-
-## 技術スタック
-
-| ツール | 用途 | 必要条件 |
-|-------|------|---------|
-| `curl` | REST API 呼び出し（Backlog / TFS / ProjectBoard） | Git for Windows に同梱 |
-| `jq` | JSON の構築・解析（インジェクション対策の `--arg` / `--rawfile` 利用） | Git for Windows に同梱 |
-| GitHub CLI `gh` | GitHub PR の代替経路 | ホストに接続または必要機能がなく、本人が選んだ場合のみ |
-| Azure CLI `az` + `azure-devops` 拡張 | クラウド Azure DevOps の操作 | クラウド利用時のみ。オンプレ TFS のみなら不要 |
-| Python 3.9+ | ProjectBoard の urlKey 変換・CSV 整形・クリティカルパス計算（標準ライブラリのみ・外部 PyPI 依存なし） | ProjectBoard の整形時 |
-| Python 3.9+ と `requests` | ailead の共有データ取得 | [環境構築](skills/ailead/references/setup.md) |
-
-github は [経路の判定関数](skills/github/scripts/operations/plan.mjs)と [GraphQL クエリ](skills/github/scripts/graphql/review-threads.graphql)を同梱します。判定関数は認証・送信を行いません。
-backlog / azure / render-check はスクリプト同梱なし（AI 実行型）。ailead / projectboard はスクリプト同梱型
-（`skills/{ailead,projectboard}/scripts/` — データ取得・認証・書き込み・整形の再利用可能スクリプト群）。
-venv 構築・削除はプラグイン共通スクリプト（`scripts/setup/`、ADR-024）に統合されている。
-
-## 導入手順
-
-<!-- generated:host -->
+| したいこと | 決まり |
+|---|---|
+| 投稿・更新を頼む | [委譲インターフェース](references/delegation-interface.md)。書き込みには、頼まれた場合でも本人の承認が要る |
+| 取得した結果を、ファイルで受け取る | [サブエージェント呼び出しの手順](references/subagent-protocol.md)。結果のファイルと、その一覧を返す |
 
 ## 動作要件
 
 <!-- generated:requirements -->
 
+クラウドの Azure DevOps を操作するときは、Azure CLI（`az`）と `azure-devops` 拡張も要ります。
+
+## 依存システム
+
+| システム | 用途 | 仕様 |
+|---|---|---|
+| Backlog REST API v2（`https://<space>.backlog.jp/api/v2/`） | 課題・コメント・ステータス・共有ファイル | [読み取り](skills/backlog/references/api-read.md)・[書き込み](skills/backlog/references/api-write.md) |
+| Azure DevOps REST API（クラウドは 7.1、TFS は 6.0） | PR・作業項目・コミット・ビルド | [ホストの判定](skills/azure/references/host-detection.md)・[PR](skills/azure/references/pr-operations.md)・[作業項目](skills/azure/references/workitem-operations.md) |
+| GitHub の認証済みの接続か、GitHub CLI | PR の取得・コメント・レビュー・スレッド | [操作別に要る機能](skills/github/references/pr-operations.md) |
+| HUE ProjectBoard の内部 API（`https://<tenant>.pm.apps.worksap.com/wbs/`） | WBS のタスク | [読み取り](skills/projectboard/references/api-spec.md)・[書き込み](skills/projectboard/references/api-write.md) |
+| ailead の公開共有ページと GraphQL API（`https://dashboard.ailead.app/`） | 会議データ | [API 仕様](skills/ailead/references/api-spec.md) |
+
+ProjectBoard は内部の API を、ailead は共有ページが使う API を呼ぶので、サービスの側の変更で使えなくなることがあります。そのときは、上の仕様と、各スキルのスクリプトを直します。
+
 ## ライセンス
 
-[MIT License](LICENSE) の下で配布されています。
+[MIT License](LICENSE)

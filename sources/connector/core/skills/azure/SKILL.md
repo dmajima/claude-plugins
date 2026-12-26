@@ -1,11 +1,12 @@
 ---
 name: azure
 description: Azure DevOps（クラウド / オンプレ TFS）の PR 作成・コメント投稿・PR 承認・作業項目コメントを行うスキル。「PR を作成」「PR を承認」「作業項目にコメント」「Azure Pipelines のビルド結果を取得」「コミットを取得」で起動。Use when handling Azure PRs, builds and commits. SKIP when Backlog (use backlog), GitHub (use github), or PR review analysis (use pr-review).
+compatibility: クラウドの Azure DevOps には Azure CLI と azure-devops 拡張、オンプレミスの TFS には Bash 4 以上と curl 7.55 以上が要る。投稿の組み立てには jq 1.6 以上、指定した認証情報ストアの照合には Node.js 24 以上と Git 2.25 以上も要る。
 ---
 
 # Azure
 
-両ホストで[実行条件と作業先・操作 ID の対応](../../references/service-context.md)を先に確認する。操作の種別や承認要件だけを調べる依頼は `local-preflight` に渡す。投稿せずに本文の表示を確認する依頼は `render-check` に渡す。
+[実行条件と作業先・操作 ID の対応](../../references/service-context.md)と[ホスト別の補足](../../references/host.md)を先に確認する。操作の種別や承認要件だけを調べる依頼は `local-preflight` に渡す。投稿せずに本文の表示を確認する依頼は `render-check` に渡す。
 
 Azure DevOps（クラウド / オンプレ TFS・Azure DevOps Server）の PR 操作（作成・コメント投稿・承認・メタ情報更新）と作業項目へのコメント投稿を行うスキル。URL からホスト種別を自動判定し、すべての書き込みにユーザー承認が必要。本文の投稿・更新では承認前に `render-check` を実行する。
 
@@ -184,4 +185,4 @@ PR 情報やスレッドの取得では呼び出し元が同じ作業 ID の `wo
 | 委譲インターフェース仕様（SSOT） | [../../references/delegation-interface.md](../../references/delegation-interface.md) |
 | サブエージェント呼び出しプロトコル（SSOT） | [../../references/subagent-protocol.md](../../references/subagent-protocol.md) |
 | Azure DevOps レンダリングルール | [../../references/rendering/azure-devops-markdown.md](../../references/rendering/azure-devops-markdown.md) |
-| 動作例 | [evals/](evals/) |
+| 作業 ID と進捗の手順 | [../../scripts/_shared/work/guide.md](../../scripts/_shared/work/guide.md) |

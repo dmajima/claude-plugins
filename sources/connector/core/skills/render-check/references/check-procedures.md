@@ -69,7 +69,7 @@ AUTOLINK / NOTATION 検査の誤検出を防ぐため、本文を **コード領
 | `Basic\s+[A-Za-z0-9+/=]{16,}` | Basic 認証ヘッダ |
 | `-----BEGIN [A-Z ]*PRIVATE KEY-----` | PEM 秘密鍵 |
 | `apiKey=[^&\s"']{16,}` | API キー付き URL |
-| `://[^/\s:@]+:[^/\s:@]+@` | URL 埋め込み資格情報（`scheme://user:pass@host`） |
+| `://[^/\s:@]+:[^/\s:@]+@` | URL 埋め込み資格情報（`scheme://<user>:<pass>@<host>`） |
 
 ### ヒューリスティックパターン（WARN — ユーザー判断）
 

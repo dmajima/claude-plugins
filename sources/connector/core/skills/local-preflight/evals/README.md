@@ -12,4 +12,4 @@
 
 ## ローカルの自動検証
 
-リポジトリのルートを `--scope-root` にして `run_evals.py` を使う。対象は [case-01 Slack 操作の分類](case-01_access.md)、[case-02 未対応操作と承認再利用](case-02_refusal.md)。Node.js 22 以上で、指定された検証コマンドだけを実行する。外部の連携操作やユーザー設定の変更は行わない。
+リポジトリのルートを `--scope-root` にして `run_evals.py` を使う。対象は [case-01 Slack 操作の分類](case-01_access.md)、[case-02 未対応操作と承認再利用](case-02_refusal.md)。Node.js 24 以上で、指定された検証コマンドだけを実行する。外部の連携操作やユーザー設定の変更は行わない。

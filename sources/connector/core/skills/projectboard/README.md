@@ -4,11 +4,11 @@ HUE ProjectBoard（Works Applications のプロジェクト管理 SaaS / `*.pm.a
 WBS タスクを操作するスキル。タスクの読み取り・追加・更新と、スケジュールシート全体の構造解析
 （WBS ツリー・依存関係・クリティカルパス分析）に対応する。
 
-Claude Code では `/connector:projectboard`、Codex では `$connector:projectboard` で同じ [スキル](SKILL.md) を指定できます。
+起動の書き方はホストによって違います。[プラグインの README](../../README.md) の導入手順を確認してください。
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 責務（要約）
 
@@ -25,7 +25,7 @@ Claude Code では `/connector:projectboard`、Codex では `$connector:projectb
 
 ### 前提
 
-- bash (Git Bash) / curl / jq / Python 3.9+ / Node.js 22+
+- Bash 4 以上（Windows では Git Bash） / curl 7.55 以上 / jq 1.6 以上 / Python 3.11 以上 / Node.js 24 以上 / Git 2.25 以上
 - credentials-manager プラグイン（認証情報の一元管理。**オプション** — 未導入でも 明示指定したストアまたは本人の非公開端末で設定可能）
 
 ### 事前準備（認証情報・任意）
@@ -48,14 +48,16 @@ Claude Code では `/connector:projectboard`、Codex では `$connector:projectb
 
 ## 使い方
 
-### スラッシュコマンド
+### 操作の指定
 
-| コマンド | 操作 |
+操作を明示するときは、スキルに `operation=<操作 ID>` と、対象・依頼内容を渡します。
+
+| 操作 ID と引数 | 操作 |
 |---------|------|
-| `/connector:projectboard-read <URL or タスク指定>` | タスクの読み取り（読み取り専用） |
-| `/connector:projectboard-sheet <URL or シート指定>` | シート全体の構造解析・クリティカルパス（読み取り専用） |
-| `/connector:projectboard-post <シート + タスク内容>` | タスクの追加 |
-| `/connector:projectboard-update <タスク + 変更内容>` | タスクの更新 |
+| `projectboard-read <URL or タスク指定>` | タスクの読み取り（読み取り専用） |
+| `projectboard-sheet <URL or シート指定>` | シート全体の構造解析・クリティカルパス（読み取り専用） |
+| `projectboard-post <シート + タスク内容>` | タスクの追加 |
+| `projectboard-update <タスク + 変更内容>` | タスクの更新 |
 
 ### 自然言語
 
@@ -80,6 +82,9 @@ Claude Code では `/connector:projectboard`、Codex では `$connector:projectb
 401/403 や通信障害が起きても自動再送しません。401/403 の場合はご本人が認証と権限を確認した後、
 読み取りで反映状態を照合します。未処理が確定した場合だけ、対象と内容を改めて提示し、再承認を得ます。
 
+処理の間だけ、ログイン済みのセッション（Cookie）を、作業フォルダの中の専用のフォルダに平文で置きます。成功・失敗・中止の
+どれでも、終わりに消します。作業フォルダが Git の除外の設定に入っていなければ、止まらずに警告します。
+
 ## カスタマイズ・拡張
 
 | 変更したい内容 | 触る場所 |
@@ -97,34 +102,34 @@ skills/projectboard/
 ├── README.md                         # 本ファイル（人間向け）
 ├── references/
 │   ├── CLAUDE.md                     # references の目的・ファイル一覧・利用ルール
-│   ├── setup.md                      # 環境構築
+│   ├── setup.md                      # 環境構築、取得回の作成と後始末
 │   ├── api-spec.md                   # 読み取り API 仕様（SSOT）
 │   ├── api-write.md                  # 書き込み API 仕様（SSOT・確証度付き）
-│   ├── pitfalls.md                   # 既知の落とし穴 15 項
-│   ├── procedures.md                 # 実行手順（フロー別コマンド例）
-│   └── scripts/                      # スキル固有スクリプト（ADR-025）
-│       ├── cleanup/
-│       │   ├── cleanup_sensitive.sh  # 取得回の作成・後始末の入口
-│       │   └── run-dir.mjs           # 専用ディレクトリの検証と定型ファイルの削除
-│       ├── auth/
-│       │   ├── login.sh              # フォームログイン（環境変数 PB_TENANT/PB_EMAIL/PB_PASSWORD）
-│       │   └── with_session.sh       # GET ラッパ（401 再ログイン + SPA 検知）
-│       ├── resolve/
-│       │   └── urlkey.py             # urlKey ⇔ UUID（base62 + round-trip 自己検証）
-│       ├── fetch/
-│       │   ├── list_sheets.sh        # シート一覧（loadProjectPages）
-│       │   ├── sheet_detail.sh       # 列定義・statusSet（getPageDetail）
-│       │   └── get_tasks.sh          # タスクツリー（getWbsNodes）
-│       ├── write/
-│       │   ├── stomp_session.py      # WebSocket+STOMP 接続を保持し書き込みコマンドを実行（標準ライブラリのみ）
-│       │   └── post_node_api.sh      # 書き込み POST ラッパ（XSRF・connectionId/operationId 注入、自動再送なし）
-│       └── format/
-│           ├── tasks_to_csv.py       # ツリー → CSV（standard / all モード）
-│           └── analyze_schedule.py   # 構造解析 + クリティカルパス（CPM）
-└── evals/                            # 動作期待値ケース + 構造検証スクリプト
+│   ├── pitfalls.md                   # 既知の落とし穴
+│   └── procedures.md                 # 実行手順（フロー別コマンド例）
+└── scripts/                          # スキル固有スクリプト
+    ├── cleanup/
+    │   ├── cleanup_sensitive.sh      # 取得回の作成・後始末の入口
+    │   └── run-dir.mjs               # 取得回の作成、専用ディレクトリの検証と定型ファイルの削除
+    ├── auth/
+    │   ├── login.sh                  # フォームログイン（環境変数 PB_TENANT/PB_EMAIL/PB_PASSWORD）
+    │   └── with_session.sh           # GET ラッパ（401 再ログイン + SPA 検知）
+    ├── resolve/
+    │   └── urlkey.py                 # urlKey ⇔ UUID（base62 + round-trip 自己検証）
+    ├── fetch/
+    │   ├── list_sheets.sh            # シート一覧（loadProjectPages）
+    │   ├── sheet_detail.sh           # 列定義・statusSet（getPageDetail）
+    │   └── get_tasks.sh              # タスクツリー（getWbsNodes）
+    ├── write/
+    │   ├── stomp_session.py          # WebSocket+STOMP 接続を保持し書き込みコマンドを実行（標準ライブラリのみ）
+    │   ├── post_node_api.sh          # 書き込み POST ラッパ（XSRF・connectionId/operationId 注入、自動再送なし）
+    │   └── build-node.jq             # 追加・更新・種別変更のボディの組み立て
+    └── format/
+        ├── tasks_to_csv.py           # ツリー → CSV（standard / all モード）
+        └── analyze_schedule.py       # 構造解析 + クリティカルパス（CPM）
 ```
 
-venv 構築・削除はプラグイン共通スクリプト（`sources/connector/core/scripts/setup/`、ADR-024）を使用する。
+venv の構築・削除には、[プラグイン共通のスクリプト](../../scripts/_shared/venv/) を使用する。
 
 ## 主要参照ファイル
 

@@ -5,7 +5,7 @@ description: 投稿本文が投稿先のレンダリング方式（Backlog 記�
 
 # Render Check
 
-両ホストで[実行条件と作業先・操作 ID の対応](../../references/service-context.md)を先に確認する。操作の種別や承認要件だけを調べる依頼は `local-preflight` に渡す。投稿せずに本文の表示を確認する依頼と、投稿前の本文検査は、このスキルで扱う。本文を `local-preflight` に渡さない。
+[実行条件と作業先・操作 ID の対応](../../references/service-context.md)と[ホスト別の補足](../../references/host.md)を先に確認する。操作の種別や承認要件だけを調べる依頼は `local-preflight` に渡す。投稿せずに本文の表示を確認する依頼と、投稿前の本文検査は、このスキルで扱う。本文を `local-preflight` に渡さない。
 
 外部サービスへ投稿する本文が、投稿先のレンダリング方式で意図どおり表示されるかを **投稿前に** 検証するスキル。記法不一致・意図しない自動リンクやメンション・構造崩れ・機密情報を検出し、プレビューと修正案を提示する。Backlog と Azure DevOps（TFS を含む）で[対象となる本文](../../references/safe-api-access.md)を投稿・更新する前に必ず行う。
 
@@ -93,7 +93,7 @@ Backlog の textFormattingRule は呼び出し元（`backlog` スキル）が AP
 | カテゴリ | 内容 | 主な判定 |
 |---------|------|---------|
 | NOTATION | ターゲット記法と本文構文の整合（Markdown / Backlog 記法の混入検出） | 不一致 = FAIL |
-| AUTOLINK | 自動リンク・メンション暴発（`@` / `#` / `!` / 課題キー） | 通知発生・意図不明リンク = WARN |
+| AUTOLINK | 自動リンク・メンション暴発（`@` / `#` / 感嘆符 / 課題キー） | 通知発生・意図不明リンク = WARN |
 | STRUCTURE | コードフェンス開閉・表の列数・ネスト崩れ | 崩れ = FAIL |
 | SECRET | 機密情報パターン（トークン・キー・パスワード・秘密鍵） | 検出 = FAIL |
 | SIZE | 文字数上限・長文 | 超過 = WARN |
@@ -145,4 +145,3 @@ Backlog の textFormattingRule は呼び出し元（`backlog` スキル）が AP
 | Backlog 記法ルール | [../../references/rendering/backlog-notation.md](../../references/rendering/backlog-notation.md) |
 | Backlog Markdown ルール | [../../references/rendering/backlog-markdown.md](../../references/rendering/backlog-markdown.md) |
 | Azure DevOps ルール | [../../references/rendering/azure-devops-markdown.md](../../references/rendering/azure-devops-markdown.md) |
-| 動作例 | [evals/](evals/) |

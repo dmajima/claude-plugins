@@ -9,7 +9,7 @@
 | 起動フレーズ | "PR !123 に進捗コメントを投稿して"（投稿本文は会話中に提示済み。対象は直近で操作していた `tfs.example.local` の WebApp/webapp リポジトリと特定できる） |
 | 引数 | PR ID `123` + 投稿本文（ホスト `tfs.example.local` / プロジェクト `WebApp` / リポジトリ `webapp`） |
 | フラグ | なし（対話モード） |
-| 既存状態 | `~/.claude/credentials.json` の `tfs-password` エントリに `domains: ["tfs.example.local"]`・`username`・`value` が登録済み / PR 123 は active / 本文に記法不一致・自動リンク要素・機密情報なし（render-check は PASS になる） |
+| 既存状態 | 本人が選んだ `credentials.json` の `tfs-password` エントリに `domains: ["tfs.example.local"]`・`username`・`value` が登録済み / PR 123 は active / 本文に記法不一致・自動リンク要素・機密情報なし（render-check は PASS になる） |
 
 ## 期待動作
 

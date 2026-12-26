@@ -2,11 +2,11 @@
 
 ailead の外部共有リンクから会議データを取得するコネクタスキル。
 
-Claude Code では `/connector:ailead`、Codex では `$connector:ailead` で同じ [スキル](SKILL.md) を指定できます。
+起動の書き方はホストによって違います。[プラグインの README](../../README.md) の導入手順を確認してください。
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -14,13 +14,13 @@ Claude Code では `/connector:ailead`、Codex では `$connector:ailead` で同
 
 ### 前提
 
-- Claude Code または Codex に connector を導入済み
-- Bash、Git、Node.js 22 以上、Python 3.9 以上。`requests` は[作業用仮想環境](references/setup.md)に導入します。
+- connector を導入済み
+- Bash 4 以上、Git 2.25 以上、Node.js 24 以上、Python 3.11 以上。`requests` は[作業用仮想環境](references/setup.md)に導入します。
 - 認証情報の登録は不要（ailead の外部共有リンクは公開アクセス）
 
 ### 起動方法
 
-認証不要の外部共有ページを指定します。操作 ID は両ホストとも `ailead-read` です。ログインやパスワードが必要な共有には対応していません。
+認証不要の外部共有ページを指定します。操作 ID は `ailead-read` です。ログインやパスワードが必要な共有には対応していません。
 
 ## 使い方
 
@@ -31,10 +31,7 @@ ailead の共有リンクからデータを取得して
 https://dashboard.ailead.app/share/<share-key>
 ```
 
-| ホスト | 明示起動の例 |
-|---|---|
-| Claude Code | `/connector:ailead-read https://dashboard.ailead.app/share/<share-key>` |
-| Codex | `$connector:ailead operation=ailead-read https://dashboard.ailead.app/share/<share-key>` |
+操作を明示するときは、スキルに `operation=ailead-read https://dashboard.ailead.app/share/<share-key>` を渡します。
 
 ### 入力 → 出力の流れ
 
@@ -79,36 +76,28 @@ https://dashboard.ailead.app/share/<share-key>
 
 ### fetch_share.py を変更した場合
 
-[オフライン検証](evals/README.md) で、要求回数や終了状態、成果物と診断を確認します。
+リポジトリの試験（`tests/v100/plugins/connector.test.mjs`）で、外部と通信せずに、要求回数や終了状態、成果物と診断を確認します。
 
 ### 依存パッケージの追加
 
-`requests` は [共通の依存定義](../../scripts/setup/requirements.txt) に含まれています。新規作業では `setup_venv.sh -WorkDir <workspace> -RequirementsPath <file>` を使用し、既存の環境に再導入する場合に限り `--install-existing` を指定します。
+`requests` は [共通の依存定義](../../scripts/setup/requirements.txt) に含まれています。新規作業では `setup_venv.sh -WorkDir <workspace>` を使用し、既存の環境に再導入する場合に限り `--install-existing` を指定します。
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
 skills/ailead/
-├── SKILL.md                          # スキル定義（両ホスト共通）
+├── SKILL.md                          # スキル定義
 ├── README.md                         # 人間向けリファレンス（本ファイル）
 ├── references/
 │   ├── CLAUDE.md                     # 参照資料の索引
 │   ├── api-spec.md                   # ailead API 仕様
 │   ├── procedures.md                 # 実行手順
-│   ├── setup.md                      # 環境構築手順
-│   └── scripts/
-│       ├── fetch/
-│       │   ├── fetch_share.py        # データ取得スクリプト
-│       │   ├── receipt.mjs           # 引き継ぐ4ファイルの版を照合
-│       │   └── run.sh                # Bash 用の実行ラッパー
-│       └── evals/
-│           └── verify_offline.py     # 外部通信なしの検証スクリプト
-└── evals/
-    ├── README.md                     # ケース一覧と検証方法
-    ├── case-*.md                     # 14件の入力例と期待結果
-    └── demo.sh                       # 読み取り専用の構造検証
+│   └── setup.md                      # 環境構築手順
+└── scripts/
+    └── fetch/
+        ├── fetch_share.py            # データ取得スクリプト
+        ├── receipt.mjs               # 引き継ぐ4ファイルの版を照合
+        └── run.sh                    # Bash 用の実行ラッパー
 ```
 
-仮想環境の作成と削除には[プラグイン共通のスクリプト](../../scripts/setup/)を使います。
+仮想環境の作成と削除には[プラグイン共通のスクリプト](../../scripts/_shared/venv/)を使います。

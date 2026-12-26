@@ -2,11 +2,11 @@
 
 GitHub の PR 操作を、現在のホストの認証済み接続で行います。接続や必要機能がない場合は本人の選択で `gh` も使えます。
 
-Claude Code では `/connector:github`、Codex では `$connector:github` で同じ [スキル](SKILL.md) を指定できます。
+起動の書き方はホストによって違います。[プラグインの README](../../README.md) の導入手順を確認してください。
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 提供機能
 
@@ -23,12 +23,14 @@ Claude Code では `/connector:github`、Codex では `$connector:github` で同
 
 ## 使い方
 
-### Claude Code の短縮コマンド
+### 操作の指定
 
-| コマンド | 操作 |
+スキルに `operation=<操作 ID>` と、対象・依頼内容を渡します。
+
+| 操作 ID | 操作 |
 |---------|------|
-| `/connector:github-read` | PR 情報取得・diff・スレッド一覧（読み取り専用） |
-| `/connector:github-post` | コメント投稿・Pending Review・スレッド resolve |
+| `github-read` | PR 情報取得・diff・スレッド一覧（読み取り専用） |
+| `github-post` | コメント投稿・Pending Review・スレッド resolve |
 
 ### 他プラグインからの委譲呼び出し
 
@@ -36,7 +38,7 @@ Claude Code では `/connector:github`、Codex では `$connector:github` で同
 invoke(skill: "connector:github", args: "PR URL: https://github.com/owner/repo/pull/42 にインラインコメントを投稿。ファイル: src/auth.ts, 開始行: 30, 終了行: 35, commit: <確認済みの head SHA>, 本文: セキュリティ上の懸念。")
 ```
 
-Codex は `$connector:github operation=github-read` または `$connector:github operation=github-post` の後に対象と依頼内容を指定します。実行前に head と必要な差分、対象スレッドを確認します。書き込み前には署名付きの確定本文や変更後の状態を確認し、下表の承認を行います。
+実行前に head と必要な差分、対象スレッドを確認します。書き込み前には署名付きの確定本文や変更後の状態を確認し、下表の承認を行います。
 
 ## 呼び出しパターン
 
@@ -51,26 +53,23 @@ Codex は `$connector:github operation=github-read` または `$connector:github
 
 ### 前提
 
-- Claude Code または Codex に connector を導入します。
+- connector を導入します。
 - [操作別の必要機能](references/pr-operations.md)とアカウント・権限を確認します。対応する GitHub 接続があれば `gh`、`jq`、特定のホスト専用プラグインは不要です。
 - 必要機能がなく本人が CLI を選ぶ場合に限り、`gh` の導入と対象アカウントの認証が必要です。権限拒否や結果不明時に経路を変更したり、自動再送したりしません。
 
 ### 起動方法
 
-「使い方」のトリガーフレーズ / コマンドで自動起動します。追加のセットアップは不要です。
+「使い方」の操作の指定か、自然言語の依頼で起動します。追加のセットアップは不要です。
 
 ## ファイル構成
-
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
 
 ```
 skills/github/
 ├── SKILL.md                          # スキル定義
 ├── README.md                         # 本ファイル（人間向けリファレンス）
 ├── references/
-│   ├── pr-operations.md              # 操作別の必要機能と CLI 手順
-│   └── scripts/
-│       ├── graphql/review-threads.graphql
-│       └── operations/plan.mjs        # 経路確認用の関数
-└── evals/                             # 動作例と期待結果、check-routes.mjs
+│   └── pr-operations.md              # 操作別の必要機能と CLI 手順
+└── scripts/
+    ├── graphql/review-threads.graphql # スレッドの一覧の問い合わせ
+    └── operations/plan.mjs           # 経路確認用の関数
 ```

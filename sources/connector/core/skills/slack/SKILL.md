@@ -1,11 +1,12 @@
 ---
 name: slack
 description: "Slack のチャンネル・メッセージ・ユーザー・Canvas を MCP 経由で操作するスキル。「Slack の #general を読んで」「Slack でメッセージを送って」「Canvas を作成して」等で起動。Use when searching, reading, or sending Slack messages or managing Canvases. SKIP when target is another service (use backlog / azure / projectboard / ailead / google-workspace)."
+compatibility: ホストの認証済みの Slack 連携が要る。連携が無いときの直接の利用には、Bash 4 以上、curl 7.55 以上、Node.js 24 以上、Git 2.25 以上が要る。
 ---
 
 # Slack Connector
 
-両ホストで[実行条件と作業先・操作 ID の対応](../../references/service-context.md)を先に確認する。接続しない確認だけの依頼は `local-preflight` に渡す。
+[実行条件と作業先・操作 ID の対応](../../references/service-context.md)と[ホスト別の補足](../../references/host.md)を先に確認する。接続しない確認だけの依頼は `local-preflight` に渡す。
 
 Slack ワークスペースの情報取得・メッセージ送信・Canvas操作を行うコネクタスキル。
 MCP ツール経由で認証済みの Slack 接続を利用する。
@@ -166,4 +167,4 @@ MCP ツール利用不可の場合は MCP 導入サポート or 直接 API の�
 | MCP フォールバック | [`references/mcp-fallback.md`](references/mcp-fallback.md) |
 | API 安全原則 | [`../../references/safe-api-access.md`](../../references/safe-api-access.md) |
 | サブエージェント呼び出しプロトコル（SSOT） | [`../../references/subagent-protocol.md`](../../references/subagent-protocol.md) |
-| 動作分岐検証 | [`evals/`](evals/) |
+| 作業 ID と進捗の手順 | [`../../scripts/_shared/work/guide.md`](../../scripts/_shared/work/guide.md) |

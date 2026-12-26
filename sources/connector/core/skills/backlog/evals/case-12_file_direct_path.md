@@ -9,7 +9,7 @@
 | 起動フレーズ | "Backlog のこのファイルの情報を見せて https://example.backlog.jp/file/PROJ/docs/meeting/report.pdf" |
 | 引数 | ダイレクトパス URL（ファイル指定・末尾がファイル名で `/` なし） |
 | フラグ | なし（対話モード） |
-| 既存状態 | `~/.claude/credentials.json` に `domains` に `example.backlog.jp` を含む API キーエントリが存在する |
+| 既存状態 | 本人が選んだ `credentials.json` に `domains` に `example.backlog.jp` を含む API キーエントリが存在する |
 
 ## 期待動作
 

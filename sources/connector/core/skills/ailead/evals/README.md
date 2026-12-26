@@ -1,6 +1,6 @@
 # Evals: ailead
 
-Claude Code と Codex で使う14件の動作例。各ファイルの「入力」「期待動作」「期待出力」「分岐の根拠」「関連ケース」を照合する。
+16件の動作例。各ファイルの「入力」「期待動作」「期待出力」「分岐の根拠」「関連ケース」を照合する。
 
 ## ケース一覧
 
@@ -20,41 +20,33 @@ Claude Code と Codex で使う14件の動作例。各ファイルの「入力�
 | [case-12](case-12_known_hash_request_error.md) | 既知ハッシュでの通信失敗、上限超過、不正な応答 | `ERROR: GraphQL query failed` で停止。再抽出なし |
 | [case-13](case-13_same_hash_no_resend.md) | 再抽出したハッシュが拒否済みの値と一致 | `already rejected` を報告し、再送せず exit 1 |
 | [case-14](case-14_js_chunk_fetch_failure.md) | JS チャンク取得時の HTTP エラー、タイムアウト、上限超過 | `ERROR: Failed to fetch JS chunk` で停止。再送なし |
+| [case-15](case-15_not_ignored_warning.md) | 作業フォルダが Git の除外の設定に入っていない | 止めずに確かめ、保存する内容を添えて伝えてから取得を続ける |
+| [case-16](case-16_no_task_id.md) | Git のリポジトリでない場所、コミットの無いリポジトリ | 作業 ID を採番できないので、通信せずに理由を伝えて止まる |
 
 ## 実行確認方法
 
 - 入力例はテスト用。実サービスには送信せず、模擬応答で検証する。URL、共有キー、ハッシュ値、会議内容、応答本文、HTTP の reason 句や例外原文を診断に出さない。
-- 各ケースは動作仕様として用いる。`run_evals.py` 用の `runnable` は指定しない。対話や委譲の確認は、両ホストでの実施状況を取得スクリプトの検査と分けて記録する。
-- 以下の Bash 例は [SKILL.md](../SKILL.md) があるディレクトリから実行する。
+- 各ケースは動作仕様として用いる。`run_evals.py` 用の `runnable` は指定しない。対話や委譲の確認は、ホストごとの実施状況を取得スクリプトの検査と分けて記録する。
 
-## demo.sh（構造検証）
+## 機械での検査
 
-[構造検証](demo.sh) ではスキル名、参照資料・スクリプト・14件のケースファイルの存在を確認する。ファイルへの書き込みや外部通信は行わない。
+リポジトリのルートで動かす。どちらも外部と通信しない。
 
 ```bash
-# 計画のみ
-bash evals/demo.sh
-
-# 読み取り専用の検査
-bash evals/demo.sh --no-whatif
+node tooling/toolkit.mjs validate --name connector      # frontmatter、必須のファイル、リンク切れ、配布物との一致
+node --test tests/v100/plugins/connector.test.mjs       # 同梱スクリプトの動作
 ```
 
-存在しないファイルを使う負例は検査機能自体の確認に使い、意図した検出を総合判定に加算しない。
-
-## オフライン検証（verify_offline.py）
-
-[検証スクリプト](../scripts/evals/verify_offline.py) は `requests.get` と `requests.post` を模擬し、ソケット接続と名前解決を禁止して [取得スクリプト](../scripts/fetch/fetch_share.py) を検査する。取得処理を変更したときは全51シナリオを実行する。
-
-[環境構築](../references/setup.md) で準備した venv の Python を `PY` に設定する。Windows では `$FETCH_WORK/.venv/Scripts/python.exe`、Unix では `$FETCH_WORK/.venv/bin/python` を使う。Windows の PowerShell 経由の場合は[実行手順](../references/procedures.md)のラッパーを使う。
+[検証スクリプト](../../../../../../tests/v100/plugins/connector/ailead-scenarios.py) は `requests.get` と `requests.post` を模擬し、ソケット接続と名前解決を禁止して [取得スクリプト](../scripts/fetch/fetch_share.py) を検査する。上の試験は、`requests` の入った Python を環境変数 `V100_PLUGIN_PYTHON` に指定したときだけ、これを呼ぶ。取得処理を変更したときは、全51シナリオを実行する。1 つだけ確かめるときは、次のように直接動かす。
 
 ```bash
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
-"${PY:?}" scripts/evals/verify_offline.py --script scripts/fetch/fetch_share.py
+"${V100_PLUGIN_PYTHON:?}" -B tests/v100/plugins/connector/ailead-scenarios.py --script sources/connector/core/skills/ailead/scripts/fetch/fetch_share.py
 ```
 
 - 結果は標準出力に Markdown の表で表示する。全件が期待どおりなら終了コード 0、判定の不一致があれば 1。
 - `--baseline <比較元の fetch_share.py>` を加えると比較元の結果を併記する。同一動作を期待するシナリオでは終了状態、GET・POST 回数、出力ファイルを比較する。検証対象の診断と秘匿条件は各シナリオで別途検査する。読み込むのは内容を確認したスクリプトに限る。
-- `--workdir "${WORK_DIR:?}"` を指定すると、作業先に毎回新しい専用フォルダを作成し結果を残す。省略時は一時フォルダを使用し、終了時に削除する。スキル内に `__pycache__` は作らない。
+- `--workdir <作業先>` を指定すると、作業先に毎回新しい専用フォルダを作成し結果を残す。省略時は一時フォルダを使用し、終了時に削除する。
 
 | 分類 | シナリオ | 確認対象 |
 |---|---|---|

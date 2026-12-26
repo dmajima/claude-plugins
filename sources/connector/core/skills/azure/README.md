@@ -2,11 +2,11 @@
 
 Azure DevOps（クラウド / オンプレ TFS・Azure DevOps Server）の PR 作成・PR コメント投稿・PR 承認・PR メタ情報更新・作業項目コメント投稿を行うスキル。URL からホスト種別を自動判定し、クラウドは `az` CLI、オンプレ TFS は NTLM（`curl --ntlm`）で操作する。
 
-Claude Code では `/connector:azure`、Codex では `$connector:azure` で同じ [スキル](SKILL.md) を指定できます。
+起動の書き方はホストによって違います。[プラグインの README](../../README.md) の導入手順を確認してください。
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 責務（要約）
 
@@ -32,7 +32,6 @@ Claude Code では `/connector:azure`、Codex では `$connector:azure` で同�
 
 ### 前提
 
-- Claude Code または Codex がインストール済み
 - connector プラグインがインストール済み
 
 ### 事前準備（認証情報）
@@ -65,7 +64,7 @@ TFS の事前準備は **必須ではありません** — 未登録のまま起
 ユーザ:
 > tfs.example.local の WebApp/webapp リポジトリで feature/login から develop への PR を作成して
 
-Claude（要約）:
+エージェント（要約）:
 > credentials.json の `tfs-password.domains` でホストをオンプレ TFS（api-version 6.0）と判定 → ソース / ターゲットブランチの存在と重複 active PR の有無を確認 → PR 説明を render-check（ターゲット: `ado-markdown`）で検証 → 対象・タイトル・確定説明を提示して 選択 UI または会話で承認 → POST 後、作成された PR の URL を報告
 
 ### PR 承認（vote）
@@ -73,7 +72,7 @@ Claude（要約）:
 ユーザ:
 > https://dev.azure.com/contoso/WebApp/_git/webapp/pullrequest/123 を承認して
 
-Claude（要約）:
+エージェント（要約）:
 > `dev.azure.com` のためクラウド（az CLI / api-version 7.1）と判定 → 本文なしの書き込みのため render-check は省略 → PR タイトルと vote 値（10 = Approved）を明示して 選択 UI または会話で承認 → connectionData API で自分のレビュアー ID を取得 → PUT で vote を設定し、レスポンスの vote=10 を検証して報告
 
 ### 作業項目へのコメント投稿（TFS は HTML 変換）
@@ -81,7 +80,7 @@ Claude（要約）:
 ユーザ:
 > 作業項目 #456 に調査結果をコメントして（下書きに Markdown の見出し・コードフェンスを含む）
 
-Claude（要約）:
+エージェント（要約）:
 > TFS の作業項目コメント（`System.History`）は Markdown を解釈しないため、render-check（ターゲット: `ado-workitem-html`）が FAIL → HTML 変換案（`<b>` / `<pre>` / `<br>`）を提示 → 採用後に再チェック PASS → 作業項目タイトルと確定 HTML 本文を提示して承認 → JSON Patch（`System.History` への add）で投稿し、`rev` の増加を検証して報告
 
 クラウド（dev.azure.com）の作業項目コメントは comments API（api-version 7.1-preview.4）で Markdown のまま投稿されます。
@@ -116,20 +115,18 @@ Claude（要約）:
 | `../../references/credentials-precheck.md` | 認証事前確認（プラグイン共通） |
 | `../../references/safe-api-access.md` | API アクセス安全原則（プラグイン共通） |
 | `../../references/rendering/azure-devops-markdown.md` | Azure DevOps レンダリングルール（プラグイン共通） |
-| `evals/` | 動作分岐の期待挙動 |
 
 ## ファイル構成
-
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
 
 ```
 skills/azure/
 ├── SKILL.md                            # スキル定義（担当エージェントが実行時に読み込む）
-├── README.md                           # 本ファイル（人間向け。両ホストとも実行時は不参照）
+├── README.md                           # 本ファイル（人間向け。実行時は不参照）
 ├── references/
 │   ├── CLAUDE.md                       # references の目的・ファイル一覧・利用ルール
 │   ├── host-detection.md               # ホスト判定・URL 解析
 │   ├── pr-operations.md                # PR 操作 API 詳細
 │   └── workitem-operations.md          # 作業項目操作 API 詳細
-└── evals/                              # 動作例と期待結果、demo.sh
+└── scripts/
+    └── comments/thread.jq              # インラインコメントの JSON の組み立て
 ```

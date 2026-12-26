@@ -1,22 +1,23 @@
 # 環境構築（projectboard スキル）
 
-projectboard スキルの実行前提と venv 構築・削除手順。
+projectboard スキルの実行前提と、作業用の Python 環境・取得回の作成と削除の手順。
 
 ## 前提ツール
 
 | ツール | 用途 | 必須 |
 |------|------|------|
-| bash (Git Bash) | scripts/ 配下のシェルスクリプト実行 | 必須 |
-| Node.js 22 以上 | 作業先の検査、取得回の作成と後始末 | 必須 |
-| curl | ProjectBoard API 呼び出し | 必須 |
-| jq | JSON 整形・リクエストボディ構築 | 必須 |
-| python 3.9+ | urlKey 変換・CSV 整形・スケジュール解析・**WebSocket+STOMP 接続**（書き込み時） | 必須 |
+| Bash 4 以上（Windows では Git Bash） | scripts/ 配下のシェルスクリプト実行 | 必須 |
+| Node.js 24 以上 | 作業先の検査、取得回の作成と後始末 | 必須 |
+| Git 2.25 以上 | 作業先が Git に入らないことの確認 | 必須 |
+| curl 7.55 以上 | ProjectBoard API 呼び出し | 必須 |
+| jq 1.6 以上 | JSON 整形・リクエストボディ構築 | 必須 |
+| Python 3.11 以上 | urlKey 変換・CSV 整形・スケジュール解析・**WebSocket+STOMP 接続**（書き込み時） | 必須 |
 
 ## 依存パッケージ
 
 **projectboard 自体の外部 PyPI 依存はゼロ**（標準ライブラリのみで完結 — ADR-2）。
-venv はプラグイン共通（ADR-024）のため、`sources/connector/core/scripts/setup/requirements.txt`
-（全スキルの依存を統合。ailead 用の `requests` を含む）でまとめて構築する。
+venv はプラグイン共通のため、[依存の一覧](../../../scripts/setup/requirements.txt)
+（ailead 用の `requests` を含む）でまとめて構築する。
 
 > **書き込み時の WebSocket 接続**: `scripts/write/stomp_session.py` が Python 標準ライブラリ
 > （socket / ssl）のみで SockJS+STOMP の WebSocket 接続を実装している（外部 WebSocket ライブラリ不要）。
@@ -28,20 +29,21 @@ venv はプラグイン共通（ADR-024）のため、`sources/connector/core/sc
 [実行条件と作業先](../../../references/service-context.md)に従い、対象プロジェクト、明示したタスク ID と `progress.md`、スキルとプラグインの配置を先に確認する。以下の変数はこの確認で解決した絶対パスを使う。
 
 ```bash
-# WORK_DIR はセッション作業領域（.agent/.local/work/{session}/workspace）
-bash "${PACKAGE_DIR}/scripts/setup/setup_venv.sh" "$WORK_DIR"
+# WORK_DIR はセッション作業領域（.agent/.local/work/<ID>/workspace）
+bash "${PACKAGE_DIR}/scripts/_shared/venv/setup_venv.sh" -WorkDir "$WORK_DIR" -MinPythonVersion 3.11
 ```
 
-venv は `$WORK_DIR/.venv` に作成される。Python スクリプトは venv の python を明示指定して実行する:
+venv は `$WORK_DIR/.venv` に作成される。`ignored: false` と表示されたら、[作業 ID と進捗の手順](../../../scripts/_shared/work/guide.md) の 3 節に従って確かめ、止めずに続ける。
+Python スクリプトは venv の python を明示指定し、配布物の中に `__pycache__` を作らないよう `-B` を付けて実行する:
 
 ```bash
 # Windows
-"$WORK_DIR/.venv/Scripts/python.exe" "${SKILL_DIR}/scripts/resolve/urlkey.py" <urlKey>
+"$WORK_DIR/.venv/Scripts/python.exe" -B "${SKILL_DIR}/scripts/resolve/urlkey.py" <urlKey>
 # Unix
-"$WORK_DIR/.venv/bin/python" "${SKILL_DIR}/scripts/resolve/urlkey.py" <urlKey>
+"$WORK_DIR/.venv/bin/python" -B "${SKILL_DIR}/scripts/resolve/urlkey.py" <urlKey>
 ```
 
-> **PowerShell ツール経由で起動する場合（例外運用）**: Windows + PowerShell ツールでは Python 子プロセスがハングする既知事象があるため、直接 `&` 起動せずプラグイン共通の Start-Job ラッパーを使用する（グローバルルール `python-subprocess-hang-windows.md`）。通常の Bash ツール経由では上記の直接実行でよい。
+> **Windows の PowerShell から起動する場合**: Python の子プロセスが終わらなくなることがあるため、直接 `&` で起動せず、プラグイン共通の [Start-Job ラッパー](../../../scripts/run_via_job.sh) を使用する。Bash からは上記の直接実行でよい。
 >
 > ```bash
 > bash "${PACKAGE_DIR}/scripts/run_via_job.sh" \
@@ -58,16 +60,28 @@ venv は `$WORK_DIR/.venv` に作成される。Python スクリプトは venv �
 bash "${SKILL_DIR}/scripts/cleanup/cleanup_sensitive.sh" --create "$WORK_DIR"
 ```
 
-終了値 0 のときだけ出力された取得回名を `PB_RUN` とし、`PB_DIR` を `$WORK_DIR/$PB_RUN` に設定する。
+終了値 0 のときだけ、標準出力の取得回名を `PB_RUN` とし、`PB_DIR` を `$WORK_DIR/$PB_RUN` に設定する。
 
 この操作の終了まで取得回の名前 `$PB_RUN` と専用ディレクトリ `$PB_DIR` を保持する。Cookie・取得結果・送信ボディ・一時 CSV は `$PB_DIR` 内だけに置く。venv は引き続き `$WORK_DIR/.venv` を使う。
 
+### 除外の設定に入っていないときの警告
+
+取得回には、処理の間だけ、ログイン済みのセッション（`cookies.txt`）が平文で入る。作成のときに標準エラー出力へ `ignored: false` と出たら、止めずに、ログインの前に次の 3 点を利用者に警告してから続ける。答えは待たない。
+
+- 作業フォルダ（`.agent/.local/`）が Git の除外の設定に入っていないこと
+- 処理の間、ログイン済みのセッションが入ったファイルをそこに置き、終わりに消すこと
+- 後始末が終わるまで、`git add` などで取り込まないこと。`.gitignore` に `/.agent/.local/` を足すと、取り込まれなくなること
+
+委譲されているときは、同じことを、成功時に返すマニフェストの `summary` に短く添える。
+
+作業領域に追跡済みのファイルがあると、`TRACKED_FILES` の理由コードを出して止まる。経路にリンクがあるとき、作業先が対象プロジェクトの `.agent/.local/` の下でないときも、作業先の確認を促す文を出して止まる。どの場合も取得回は作られない。中身を読まずに利用者へ伝え、ログインへ進まない。
+
 ## venv 削除
 
-次の呼出しはプレビュー専用。この操作で作成し後続工程が使わない venv に限り、所有者と対象を照合し削除承認後に `--apply` を付けて再実行する。`Removed` を確認する。
+次の呼出しはプレビュー専用。この操作で作成し後続工程が使わない venv に限り、所有者と対象を照合し削除承認後に `--apply` を付けて再実行する。`消した` の表示を確認する。
 
 ```bash
-bash "${PACKAGE_DIR}/scripts/setup/teardown_venv.sh" "$WORK_DIR"
+bash "${PACKAGE_DIR}/scripts/_shared/venv/teardown_venv.sh" -WorkDir "$WORK_DIR"
 ```
 
 ## 機密ファイルの後始末（必須）

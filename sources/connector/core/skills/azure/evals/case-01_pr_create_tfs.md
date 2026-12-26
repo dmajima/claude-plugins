@@ -9,7 +9,7 @@
 | 起動フレーズ | "tfs.example.local の WebApp/webapp リポジトリで feature/login から develop への PR を作成して。タイトルは「ログイン機能の追加」、説明はこの下書きで"（説明の下書きは会話中に提示済み） |
 | 引数 | ホスト `tfs.example.local` / プロジェクト `WebApp` / リポジトリ `webapp` / ソース `feature/login` / ターゲット `develop` / タイトル + 説明下書き |
 | フラグ | なし（対話モード） |
-| 既存状態 | `~/.claude/credentials.json` の `tfs-password` エントリに `domains: ["tfs.example.local"]`・`username`・`value` が登録済み / リモートに `feature/login` と `develop` が存在 / 同一ソース → ターゲットの active PR なし / 説明下書きに記法不一致・機密情報なし |
+| 既存状態 | 本人が選んだ `credentials.json` の `tfs-password` エントリに `domains: ["tfs.example.local"]`・`username`・`value` が登録済み / リモートに `feature/login` と `develop` が存在 / 同一ソース → ターゲットの active PR なし / 説明下書きに記法不一致・機密情報なし |
 
 ## 期待動作
 

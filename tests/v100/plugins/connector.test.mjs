@@ -1,0 +1,881 @@
+// connector に同梱のスクリプトと、操作の一覧。期待値は、旧構成の試験（tests/wave4/connector.mjs、tests/parity/quality.mjs、tests/business/ と
+// tests/repair/ と tests/validation/ の connector の分、スキルに同梱だった検査）の期待と、手順の文面（references/ の service-context.md・
+// credentials-precheck.md、各スキルの資料）から決める。
+// 外部には接続しない。通信は、偽の応答か、要求の組み立てだけで確かめる。認証情報は、ここで作る架空のものだけを使う。
+// Python を使う試験は、環境変数 V100_PLUGIN_PYTHON に、requests の入った Python の絶対パスがあるときだけ動く。
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { appendFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { after, describe, test } from 'node:test'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { linkDirectory } from '../support/links.mjs'
+import { packaged, project } from '../support/packaged.mjs'
+import { allTargets, assertUnchanged, filesUnder, git, launch, sha256, snapshot, temporary, windows } from '../support/repo.mjs'
+
+const plugin = packaged('connector')
+const at = (...parts) => join(plugin, ...parts)
+const read = (...parts) => readFileSync(at(...parts), 'utf8')
+const helper = name => fileURLToPath(new URL(`connector/${name}`, import.meta.url))
+const slashed = path => path.replaceAll('\\', '/')
+const lines = text => text.trim().split(/\r?\n/)
+
+const python = process.env.V100_PLUGIN_PYTHON
+const withoutPython = python ? false : '環境変数 V100_PLUGIN_PYTHON（requests の入った Python の絶対パス）が無い'
+const withoutJq = spawnSync('jq', ['--version'], { windowsHide: true }).status === 0 ? false : 'jq が無い'
+// PATH の先頭にある bash.exe は、WSL のものであることがある。Git に同梱のものを、git の場所から求める。
+const bash = windows ? resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '../../../bin/bash.exe') : '/bin/bash'
+
+// 利用者の設定と認証情報に触れないように、ホームを使い捨ての場所に向ける。
+const home = temporary(null, 'v100-home-')
+const isolated = { HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: undefined, CONNECTOR_STORE: undefined, LANG: 'C.UTF-8' }
+const run = (script, args = [], { cwd = home, env, input } = {}) => launch(process.execPath, [at(script), ...args], { cwd, input, env: { ...isolated, ...env } })
+const shell = (args, { cwd = home, env, input } = {}) => launch(bash, ['--noprofile', '--norc', ...args], { cwd, input, env: { ...isolated, ...env } })
+const script = (path, args = [], options) => shell([slashed(at(path)), ...args.map(slashed)], options)
+const py = (path, args = [], { cwd = home, env, input } = {}) => launch(python, ['-I', '-B', '-X', 'utf8', path, ...args], { cwd, input, env: { ...isolated, ...env } })
+
+async function succeeds(promise) {
+  const result = await promise
+  assert.equal(result.code, 0, `${result.stdout}\n${result.stderr}`)
+  return result
+}
+async function fails(promise, code = 1) {
+  const result = await promise
+  assert.equal(result.code, code, `${result.stdout}\n${result.stderr}`)
+  assert.equal(result.stdout, '')
+  return result
+}
+
+// 作業フォルダに workspace/ を持つ検体。ignored が偽なら、Git の除外の設定から外す。
+function workplace(t, { ignored = true } = {}) {
+  const made = project(t, { ignored, label: 'v100-connector-' })
+  const workspace = join(made.folder, 'workspace')
+  mkdirSync(workspace)
+  return { ...made, workspace }
+}
+// 手順書のコードのうち、words を全て含む塊を 1 つ取り出し、変数に値を入れて Bash で動かす。
+function documented(document, words, variables) {
+  const blocks = [...read(document).matchAll(/^```bash\r?\n([\s\S]*?)^```/gm)].map(([, code]) => code)
+  const found = blocks.filter(code => words.every(word => code.includes(word)))
+  assert.equal(found.length, 1, `${document} に、${words.join('・')} の命令が 1 つだけ要る`)
+  const values = Object.entries({ PACKAGE_DIR: plugin, SKILL_DIR: dirname(dirname(at(document))), ...variables })
+  return shell(['-c', ['set -eu', ...values.map(([name, value]) => `${name}='${slashed(value)}'`), found[0]].join('\n')])
+}
+
+after(() => assert.deepEqual(filesUnder(plugin).filter(path => /__pycache__|\.pyc$/.test(path)), [], '配布物の中にキャッシュを書いた'))
+
+const skills = ['ailead', 'azure', 'backlog', 'github', 'google-workspace', 'local-preflight', 'projectboard', 'render-check', 'slack']
+
+describe('connector 操作の一覧と配布物', { concurrency: 4 }, () => {
+  const context = place => readFileSync(join(place, 'references/service-context.md'), 'utf8')
+  const operations = new Map([...context(plugin).matchAll(/^\| `([a-z-]+)` \| `connector:([a-z-]+)` \| `(.+)` \|$/gm)].map(([, id, skill, hint]) => [id, { skill, hint }]))
+
+  test('18 の操作は、共通の一覧・コマンド・README の表で同じ。コマンドは Claude Code 版だけにある', () => {
+    assert.equal(operations.size, 18)
+    assert.deepEqual(readdirSync(at('commands')).sort(), [...operations.keys()].map(id => `${id}.md`).sort())
+    for (const [id, { skill, hint }] of operations) {
+      const command = read('commands', `${id}.md`)
+      assert.equal(command.match(/"connector:([\w-]+)"/)?.[1], skill, id)
+      assert.equal(command.match(/^argument-hint: (.+)$/m)?.[1], hint, id)
+      assert.ok(read('README.md').includes(`\n| \`/connector:${id} <`), `README に ${id} が無い`)
+    }
+    for (const target of allTargets) {
+      const place = packaged('connector', target)
+      assert.equal(existsSync(join(place, 'commands')), target === 'claude-code', target)
+      assert.equal(context(place), context(plugin), target)
+    }
+  })
+
+  test('どの配布先にも、9 つのスキルと、ほかのプラグインが頼むときの取り決めがある', () => {
+    for (const target of allTargets) {
+      const place = packaged('connector', target)
+      assert.deepEqual(readdirSync(join(place, 'skills')).sort(), skills, target)
+      for (const file of ['delegation-interface.md', 'subagent-protocol.md', 'host.md']) assert.ok(existsSync(join(place, 'references', file)), `${target} の ${file}`)
+      for (const skill of skills.filter(name => name !== 'local-preflight')) assert.match(readFileSync(join(place, 'skills', skill, 'SKILL.md'), 'utf8'), /\]\(\.\.\/\.\.\/references\/service-context\.md\)/, `${target} の ${skill}`)
+    }
+  })
+
+  test('手順に書いた同梱ファイルのパスが、配布物にある', () => {
+    let count = 0
+    for (const path of filesUnder(plugin).filter(name => name.endsWith('.md'))) {
+      const skill = path.match(/^skills\/[^/]+/)?.[0]
+      for (const [, base, file] of read(path).matchAll(/\$\{?(PACKAGE_DIR|SKILL_DIR)\}?\/([\w./-]+\w)/g)) {
+        assert.ok(base === 'PACKAGE_DIR' || skill, `${path} の SKILL_DIR は、どのスキルのものか分からない`)
+        assert.ok(existsSync(at(base === 'PACKAGE_DIR' ? '' : skill, file)), `${path} の ${base}/${file}`)
+        count++
+      }
+    }
+    assert.ok(count > 20, `見つかった参照が少なすぎる（${count} 件）`)
+  })
+
+  test('シェルスクリプトは、全て Bash の構文に合う', async () => {
+    const files = filesUnder(plugin).filter(name => name.endsWith('.sh'))
+    assert.ok(files.length >= 13, files.join(' '))
+    await succeeds(shell(['-c', 'for file in "$@"; do bash -n "$file" || exit 1; done', 'check', ...files.map(name => slashed(at(name)))]))
+  })
+
+  test('事前確認は、7 サービスの 18 の操作だけに答える。接続せず、書かず、承認にもならない', async t => {
+    const cwd = temporary(t, 'v100-preflight-')
+    writeFileSync(join(cwd, 'offline.cjs'), `const deny = () => process.exit(90)
+globalThis.fetch = deny
+require('node:net').Socket.prototype.connect = deny
+require('node:child_process').ChildProcess.prototype.spawn = deny
+`)
+    const secret = 'dummy-never-forward'
+    async function ask(args, supported = true) {
+      const { code, stdout, stderr } = await launch(process.execPath, ['--require', join(cwd, 'offline.cjs'), at('scripts/local-preflight.mjs'), ...args], { cwd, env: { ...isolated, MOCK_SECRET: secret, MOCK_PREVIOUS_APPROVAL: 'true' } })
+      assert.deepEqual([code, stderr], [supported ? 0 : 1, ''], JSON.stringify(args))
+      assert.ok(!stdout.includes(secret))
+      const answer = JSON.parse(stdout)
+      assert.deepEqual([answer.mode, answer.authorized, answer.executed], ['local-only', false, false])
+      return answer
+    }
+    const services = new Set()
+    await Promise.all([...operations].map(async ([id, { skill }]) => {
+      const answer = await ask([id])
+      const reads = /-(read|read-pr|sheet)$/.test(id)
+      assert.deepEqual([answer.operation, answer.service, answer.access, answer.decision], [id, skill, ...(reads ? ['read', 'check-read-scope'] : ['write', 'requires-fresh-approval'])])
+      const has = check => answer.checks.includes(check)
+      assert.equal(has('preview-and-confirm'), !reads, id)
+      assert.equal(has('mcp-required'), /^(google|slack)-/.test(id), id)
+      assert.equal(has('render-check'), ['azure-create-pr', 'azure-post', 'backlog-post'].includes(id), id)
+      assert.equal(has('verify-after-write'), /^projectboard-(post|update)$/.test(id), id)
+      assert.equal(has('confirm-pr-and-vote'), id === 'azure-approve-pr', id)
+      assert.equal(has('public-share-only'), id === 'ailead-read', id)
+      services.add(answer.service)
+    }))
+    assert.equal(services.size, 7)
+    await Promise.all([[], ['ailead-post'], ['github-delete'], ['__proto__'], ['slack-post', '--approved'], ['azure-post', '--non-interactive'], ['google-post', secret], [secret], ['backlog-read', 'backlog-post']].map(async args => {
+      assert.deepEqual(await ask(args, false), { mode: 'local-only', authorized: false, executed: false, decision: 'unsupported' })
+    }))
+    assert.deepEqual(readdirSync(cwd), ['offline.cjs'])
+  })
+})
+
+describe('connector GitHub の経路の判定', async () => {
+  const { planGitHub, replyId } = await import(pathToFileURL(at('skills/github/scripts/operations/plan.mjs')).href)
+  const ready = (...capabilities) => ({ state: 'ready', capabilities })
+  const host = ready('metadata', 'files', 'diff')
+  const cli = ready('metadata', 'threads', 'thread-comments', 'resolve')
+  function check(options, route, decision) {
+    const plan = planGitHub({ operation: 'metadata', phase: 'fresh', host, cli, ...options })
+    assert.deepEqual([plan.route, plan.decision, plan.authorized, plan.executed], [route, decision, false, false], JSON.stringify(options))
+    return plan
+  }
+  const approval = 'requires-fresh-approval', scope = 'check-read-scope', missing = 'missing-capability'
+
+  test('要る機能がそろった接続だけを選ぶ。CLI は、本人が選び、ホストの接続に機能が無いときだけ使う', () => {
+    check({ cli: undefined }, 'host', scope)
+    check({ operation: 'diff', cliChosen: true }, 'host', scope)
+    check({ operation: 'diff', host: ready('metadata', 'diff') }, null, missing)
+    check({ operation: 'threads', host: ready('metadata', 'threads') }, null, missing)
+    check({ operation: 'threads', cliChosen: true }, 'gh', scope)
+    check({ operation: 'resolve', cliChosen: 'true' }, null, missing)
+    check({ operation: 'resolve', cliChosen: true }, 'gh', approval)
+    check({ operation: 'unresolve', host: cli }, null, missing)
+    check({ operation: 'reply', host: ready('metadata', 'comments', 'comment') }, null, missing)
+    // 下書きを作る機能と、公開する機能は、互いの代わりにならない。
+    const draft = ['metadata', 'files', 'diff', 'reviews', 'review-comments']
+    check({ operation: 'pending', host: ready(...draft, 'submit') }, null, missing)
+    check({ operation: 'submit', host: ready(...draft, 'pending') }, null, missing)
+    // 必要な機能の組は、判定の実装とは別に、ここに書く。
+    const operationsOf = {
+      metadata: ['read'], files: ['read', 'files'], commits: ['read', 'commits'], diff: ['read', 'files', 'diff'], threads: ['read', 'threads', 'thread-comments'], comments: ['read', 'comments'],
+      comment: ['write', 'comments', 'comment'], reply: ['write', 'threads', 'thread-comments', 'reply'], inline: ['write', 'files', 'diff', 'threads', 'thread-comments', 'inline'],
+      pending: ['write', 'files', 'diff', 'reviews', 'review-comments', 'pending'], submit: ['write', 'files', 'diff', 'reviews', 'review-comments', 'submit'],
+      resolve: ['write', 'threads', 'thread-comments', 'resolve'], unresolve: ['write', 'threads', 'thread-comments', 'unresolve']
+    }
+    for (const [operation, [access, ...rest]] of Object.entries(operationsOf)) {
+      const required = ['metadata', ...rest], complete = ready(...required)
+      const decision = access === 'read' ? scope : approval
+      const plan = check({ operation, host: complete, cli: undefined }, 'host', decision)
+      assert.deepEqual([plan.access, plan.required], [access, required], operation)
+      // 中断の後は、機能がそろっていても、先に今の状態と突き合わせる。
+      check({ operation, host: complete, cli: complete, cliChosen: true, phase: 'resumed' }, null, 'reconcile-first')
+      for (const lacking of required) {
+        const partial = ready(...required.filter(id => id !== lacking))
+        check({ operation, host: partial, cli: complete }, null, missing)
+        check({ operation, host: partial, cli: partial, cliChosen: true }, null, missing)
+        check({ operation, host: partial, cli: complete, cliChosen: true }, 'gh', decision)
+      }
+    }
+  })
+
+  test('認証と権限が足りないとき、状態が分からないときは、別の経路へ逃げない', () => {
+    for (const [state, reason] of [['unauthenticated', 'credentials_missing'], ['denied', 'auth_failed'], ['unknown', 'unverified']]) {
+      check({ host: { state }, cliChosen: true }, null, reason)
+      check({ host: { state: 'unavailable' }, cliChosen: true, cli: { state } }, null, reason)
+    }
+    for (const operation of ['comment', 'reply', 'inline', 'pending', 'submit', 'resolve', 'unresolve']) {
+      for (const phase of [undefined, 'changed-head', 'incomplete', 'unknown-result', 'resumed', 'redirect', 'rate-limited', 'server-error', 'timeout', 'partial-success']) check({ operation, phase, cliChosen: true }, null, 'reconcile-first')
+    }
+    check({ operation: '__proto__' }, null, 'unsupported')
+    check({ host: ready(null), cliChosen: true }, null, 'unverified')
+    assert.ok(!JSON.stringify(planGitHub({ operation: 'do-not-echo' })).includes('do-not-echo'))
+  })
+
+  test('承認済み・非対話・委譲と書かれていても、書き込みの承認は省かれない', () => {
+    check({ operation: 'resolve', host: cli, approved: true, nonInteractive: true }, 'host', approval)
+    check({ operation: 'comment', host: ready('metadata', 'comments', 'comment'), delegated: true }, 'host', approval)
+    check({ delegated: true }, 'host', scope)
+  })
+
+  test('返信先は、スレッドの最初のコメントだけ。64 ビットの番号を丸めない', () => {
+    const first = { id: 'comment-node', replyTo: null }
+    const exact = '9007199254740993'
+    const direct = { ...first, fullDatabaseId: exact }
+    const record = { node_id: 'comment-node', id: exact }
+    assert.equal(replyId(direct), exact)
+    assert.equal(replyId(first, [record]), exact)
+    assert.equal(replyId(direct, [record]), exact)
+    assert.equal(replyId(first, [{ ...record, id: 42 }]), '42')
+    assert.equal(replyId(first), null)
+    assert.equal(replyId({ ...direct, replyTo: { id: 'root' } }), null)
+    for (const value of [Number(exact), '1e6', 0, -2, '9223372036854775808']) assert.equal(replyId({ ...first, fullDatabaseId: value }), null, String(value))
+    for (const rows of [[], [record, record], [{ ...record, node_id: 'thread' }], [{ ...record, id: 42 }], [{ ...record, in_reply_to_id: 5 }]]) assert.equal(replyId(direct, rows), null, JSON.stringify(rows))
+    // 上の判定に要る項目を、スレッドの一覧の問い合わせが取っている。
+    const query = read('skills/github/scripts/graphql/review-threads.graphql')
+    assert.match(query, /pageInfo \{ hasNextPage endCursor \}/)
+    assert.match(query, /comments\(first: 50\)[^]*?nodes\s*\{\s*id\s+fullDatabaseId\s+replyTo\s*\{\s*id\s*\}/)
+  })
+})
+
+describe('connector 本人が選んだ認証情報のファイル', { concurrency: 4 }, () => {
+  const item = { domains: ['example.invalid'], username: 'sample', value: 'test-private-one' }
+  const lookup = ['lookup', '--domain', 'example.invalid']
+  const changed = JSON.stringify({ ...item, value: 'test-private-two' })
+  // 値は、どの結果の表示にも出ない。hook は、対象より先に読み込む JavaScript。
+  async function ask(file, args, { env, input, hook } = {}) {
+    const early = hook ? ['--import', 'data:text/javascript,' + encodeURIComponent(hook)] : []
+    const result = await launch(process.execPath, [...early, at('scripts/credentials/store.mjs'), ...args], { cwd: home, input, env: { ...isolated, CONNECTOR_STORE: file, ...env } })
+    assert.doesNotMatch(result.stdout + result.stderr, /test-private-/)
+    return result
+  }
+  const available = async (...args) => assert.equal((await succeeds(ask(...args))).stdout.trim(), 'available')
+  async function refused(...args) {
+    const result = await fails(ask(...args))
+    assert.match(result.stderr, /No value displayed/)
+    return result
+  }
+  const seed = (path, credentials = { a: item }) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, JSON.stringify({ credentials }), { flag: 'wx', mode: 0o600 }); return path }
+  // Git のリポジトリの、除外の設定に入っている作業フォルダに置いたファイル。
+  function inside(t, credentials) {
+    const { root, folder } = project(t, { label: 'v100-store-' })
+    const file = seed(join(folder, 'credentials.json'), credentials)
+    return { root, folder, file, original: readFileSync(file, 'utf8'), names: () => readdirSync(folder).sort() }
+  }
+
+  test('選ばれたファイルだけを読む。選ばれていない・条件に合わないときは、ほかの保管先を探さずに止まる', async t => {
+    const place = temporary(t, 'v100-store-')
+    const chosen = seed(join(place, 'selected/credentials.json'), { a: { ...item, domains: ['different.invalid'] } })
+    const other = seed(join(place, '.claude/credentials.json'))
+    const renamed = seed(join(place, 'selected/other.json'))
+    const twin = seed(join(place, 'twin/credentials.json'))
+    linkSync(twin, join(place, 'twin/alias.json'))
+    const before = snapshot(place)
+    const env = { HOME: place, USERPROFILE: place, CLAUDE_CONFIG_DIR: dirname(other), CODEX_HOME: join(place, '.codex') }
+    for (const file of [undefined, '', chosen, renamed, twin, dirname(chosen), 'selected/credentials.json', join(place, 'none/credentials.json')]) await refused(file, lookup, { env })
+    await available(other, lookup, { env })
+    assertUnchanged(before, snapshot(place))
+  })
+
+  test('対象のホストに一致する 1 件だけを使う', async t => {
+    const file = seed(join(temporary(t, 'v100-store-'), 'credentials.json'), { a: item, b: { ...item, username: undefined, auth_method: 'ntlm:sample' } })
+    await refused(file, lookup)
+    await available(file, [...lookup, '--entry', 'a'])
+    await available(file, [...lookup, '--entry', 'b', '--field', 'username'])
+    await refused(file, ['lookup', '--domain', 'wrong.invalid', '--entry', 'a'])
+    await refused(file, ['lookup', '--entry', 'a'])
+    await refused(file, [...lookup, '--entry', 'a', '--field', 'token'])
+    // 手順書が使う入口も、同じ処理を呼ぶ。
+    const env = { CONNECTOR_STORE: file }
+    assert.equal((await succeeds(script('scripts/credentials/cred_lookup.sh', ['--domain', 'example.invalid', '--entry', 'a'], { env }))).stdout.trim(), 'available')
+    assert.equal((await succeeds(script('scripts/credentials/cred_save.sh', ['--apply', 'c'], { env, input: changed }))).stdout.trim(), 'saved')
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).credentials.c, JSON.parse(changed))
+  })
+
+  // Windows の Node.js は、標準出力がパイプでも isFIFO() が false を返すので、この引数は必ず止まる。直っていないことの記録なので、
+  // Windows では todo にして、合格とは数えない。落ちたら、動くようになったので、下の分岐を消す。
+  test('値は、非公開のパイプを指定したときだけ、パイプへ渡す', { todo: windows && 'Windows では、パイプを見分けられず、必ず止まる' }, async t => {
+    const file = seed(join(temporary(t, 'v100-store-'), 'credentials.json'))
+    const handed = launch(process.execPath, [at('scripts/credentials/store.mjs'), ...lookup, '--private-pipe'], { cwd: home, env: { ...isolated, CONNECTOR_STORE: file } })
+    if (windows) await fails(handed)
+    else assert.equal((await succeeds(handed)).stdout, `${item.value}\n`)
+  })
+
+  test('リポジトリの中のファイルは、除外の設定に入っていなければ、読むのも書くのも止まる', async t => {
+    const { root, file, original, names } = inside(t)
+    await available(file, lookup)
+    writeFileSync(join(root, '.gitignore'), '*.log\n')
+    const before = names()
+    await refused(file, lookup)
+    await refused(file, ['save', '--apply', 'a'], { input: changed })
+    assert.deepEqual([readFileSync(file, 'utf8'), names()], [original, before])
+    assert.equal(readFileSync(join(root, '.gitignore'), 'utf8'), '*.log\n')
+  })
+
+  test('追跡済みのとき、別の索引を指しているとき、Git の状態が壊れているときは止まる', async t => {
+    const { root, folder, file, original } = inside(t)
+    const alternate = { GIT_INDEX_FILE: join(root, 'alternate-index') }
+    // 空の .git は、リポジトリではない。そこで調べるのをやめず、上の本物のリポジトリまで確かめる。
+    const marker = join(folder, '.git')
+    mkdirSync(marker)
+    await available(file, lookup)
+    writeFileSync(join(marker, 'HEAD'), 'invalid')
+    await refused(file, lookup)
+    unlinkSync(join(marker, 'HEAD'))
+    git(root, 'add', '-f', '--', file)
+    await refused(file, lookup)
+    await refused(file, lookup, { env: alternate })
+    git(root, 'rm', '-q', '--cached', '--', file)
+    await available(file, lookup)
+    await refused(file, lookup, { env: alternate })
+    await refused(file, ['save', '--apply', 'a'], { env: alternate, input: changed })
+    await available(file, lookup, { env: { GIT_INDEX_FILE: join(root, '.git/index') } })
+    assert.equal(readFileSync(file, 'utf8'), original)
+  })
+
+  test('書くのは、承認の印と、既にある名前があるときだけ。途中で失敗したら、元のまま残す', async t => {
+    const { root, file, original, names } = inside(t)
+    const before = names()
+    const save = ['save', '--apply', 'a']
+    const kept = () => assert.deepEqual([readFileSync(file, 'utf8'), names()], [original, before])
+    await refused(file, ['save', 'a'], { input: changed })
+    await refused(file, ['save', '--apply', 'new'], { input: changed })
+    await refused(file, save, { input: JSON.stringify({ ...item, value: ' ' }) })
+    kept()
+    // 一時ファイルが除外の設定から外れるなら、開かずに止まる。
+    writeFileSync(join(root, '.gitignore'), '!*\ncredentials.json\n')
+    const observed = await refused(file, save, { input: changed, hook: `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'
+const open = fs.openSync
+fs.openSync = (path, ...rest) => { if (String(path).startsWith(process.env.CONNECTOR_STORE + '.')) console.error('opened temporary'); return open(path, ...rest) }
+syncBuiltinESMExports(); console.error('observer ready')` })
+    assert.match(observed.stderr, /observer ready/)
+    assert.doesNotMatch(observed.stderr, /opened temporary/)
+    kept()
+    writeFileSync(join(root, '.gitignore'), '/.agent/.local/\n')
+    const failed = await refused(file, save, { input: changed, hook: `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module'
+const write = fs.writeFileSync
+fs.writeFileSync = (target, ...rest) => { if (typeof target !== 'number') return write(target, ...rest); write(target, 'partial'); console.error('simulated short write'); throw Error('fixture') }
+syncBuiltinESMExports()` })
+    assert.match(failed.stderr, /simulated short write/)
+    kept()
+    assert.equal((await succeeds(ask(file, save, { input: changed }))).stdout.trim(), 'saved')
+    assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { credentials: { a: JSON.parse(changed) } })
+    assert.deepEqual(names(), before)
+  })
+})
+
+describe('connector Backlog と Azure DevOps の要求の組み立て', { concurrency: 4 }, () => {
+  // 共通の関数を読み込んだ Bash で code を動かす。終わった後に、鍵や本文の一時ファイルが残らないことも確かめる。
+  async function sourced(t, code) {
+    const cwd = temporary(t, 'v100-http-')
+    const result = await succeeds(shell(['-c', `export TMPDIR="$PWD"\nsource "$1"\n${code}`, 'request', slashed(at('scripts/http/request-files.sh'))], { cwd }))
+    assert.deepEqual(readdirSync(cwd), [], '一時ファイルが残った')
+    assert.doesNotMatch(result.stdout + result.stderr, /never-echo/)
+    return lines(result.stdout)
+  }
+  const backlog = 'SPACE_HOST=example.backlog.jp; APIKEY=never-echo\nshow() { local line; line=$(<"$CURLCFG"); printf \'%s\\n\' "${line/$APIKEY/<redacted>}"; }\n'
+
+  test('Backlog の要求は、選んだスペースの API v2 だけに向け、鍵を設定ファイルで渡す', async t => {
+    const base = 'url = "https://example.backlog.jp/api/v2/', key = '?apiKey=<redacted>'
+    assert.deepEqual(await sourced(t, `APIKEY=available; SPACE_HOST=example.backlog.jp
+if prepare_backlog_url projects || [[ -n "$CURLCFG" ]]; then echo accepted; fi
+${backlog}
+prepare_backlog_url issues/PROJ-123; show
+prepare_backlog_url issues/PROJ-123/comments '&order=desc&count=20'; show
+prepare_backlog_url issues '&projectId[]=17&keyword=${encodeURIComponent('ログイン')}&count=20&sort=updated&order=desc'; show
+if prepare_backlog_url $'bad\\npath'; then echo accepted; fi`), [
+      `${base}issues/PROJ-123${key}"`, `${base}issues/PROJ-123/comments${key}&order=desc&count=20"`,
+      `${base}issues${key}&projectId[]=17&keyword=%E3%83%AD%E3%82%B0%E3%82%A4%E3%83%B3&count=20&sort=updated&order=desc"`])
+  })
+
+  test('共有ファイルの URL は、選んだスペースの、決まった 2 つの形だけを受ける', async t => {
+    assert.deepEqual(await sourced(t, `${backlog}
+state() { printf '%s|%s|%s|%s\\n' "$SPACE_HOST" "\${PROJECT_KEY:-}" "$FILE_PATH" "$SHARED_FILE_ID"; }
+parse_backlog_file_url direct 'https://example.backlog.jp/file/PROJ/docs/%20test/?page=1#top'; state
+parse_backlog_file_url direct 'https://example.backlog.jp/file/PROJ/docs/meeting/report.pdf'; state
+prepare_backlog_url "projects/$PROJECT_KEY/files/metadata/\${FILE_PATH%/*}/" '&count=100'; show
+parse_backlog_file_url direct 'https://example.backlog.jp/file/PROJ/'; state
+parse_backlog_file_url alias 'https://example.backlog.jp/alias/file/9876543?view=1'; state
+prepare_backlog_url "projects/PROJ/files/$SHARED_FILE_ID"; show
+for bad in 'https://example.backlog.jp/alias/file/123extra' 'https://different.invalid/alias/file/123'; do if parse_backlog_file_url alias "$bad"; then echo "$bad"; fi; done
+for bad in 'https://different.invalid/file/PROJ/docs/' $'https://example.backlog.jp/file/PROJ/docs/\\nbad' 'https://example.backlog.jp/file/PROJ/"file"'; do if parse_backlog_file_url direct "$bad"; then echo "$bad"; fi; done
+printf '%s\\n' "$SPACE_HOST"`), [
+      'example.backlog.jp|PROJ|docs/%20test/|', 'example.backlog.jp|PROJ|docs/meeting/report.pdf|', 'url = "https://example.backlog.jp/api/v2/projects/PROJ/files/metadata/docs/meeting/?apiKey=<redacted>&count=100"',
+      'example.backlog.jp|PROJ||', 'example.backlog.jp|PROJ||9876543', 'url = "https://example.backlog.jp/api/v2/projects/PROJ/files/9876543?apiKey=<redacted>"', 'example.backlog.jp'])
+  })
+
+  test('通信の失敗は、必ず 000 になる。コメントは、確定した本文をそのまま送る', async t => {
+    assert.deepEqual(await sourced(t, `${backlog}
+curl() { printf '000'; return 7; }
+backlog_get projects; echo "$HTTP_CODE"
+curl() { printf '200'; return 28; }
+backlog_get projects; echo "$HTTP_CODE"
+curl() { printf '201'; }
+ISSUE_KEY=DEMO-1
+CONFIRMED_CONTENT=$'1 行目\\n2 行目 "引用"'
+backlog_comment; echo "$HTTP_CODE"; cat "$CONTENT_FILE"`), ['000', '000', '201', '1 行目', '2 行目 "引用"'])
+  })
+
+  test('TFS のパスワードは、対象のホストだけのファイルに移し、変数から消す', async t => {
+    assert.deepEqual(await sourced(t, `TFS_HOST=tfs.example.invalid; TFS_USER=sample; TFS_PASS=$'bad\\nline'
+if prepare_netrc || [[ -n "$NETRC" ]]; then echo accepted; fi
+TFS_PASS=fixture
+prepare_netrc; cat "$NETRC"; echo "[\${TFS_PASS:-}]"`), ['machine tfs.example.invalid', 'login sample', 'password fixture', '[]'])
+  })
+
+  test('行を指定したコメントの JSON に、本文・パス・行の範囲が、そのまま入る', { skip: withoutJq }, async t => {
+    const cwd = temporary(t, 'v100-thread-')
+    const content = 'SQL インジェクションの可能性があります。\n"パラメータ化クエリ" を使用してください。'
+    writeFileSync(join(cwd, 'content.txt'), content)
+    for (const [given, path] of [['/src/Controllers/OrderController.cs', '/src/Controllers/OrderController.cs'], ['//src/a.cs', '/src/a.cs']]) {
+      const { stdout } = await succeeds(launch('jq', ['-n', '--rawfile', 'content', 'content.txt', '--arg', 'path', given, '--argjson', 'sl', '120', '--argjson', 'el', '135', '-f', at('skills/azure/scripts/comments/thread.jq')], { cwd }))
+      assert.deepEqual(JSON.parse(stdout), { comments: [{ parentCommentId: 0, content, commentType: 1 }],
+        threadContext: { filePath: path, rightFileStart: { line: 120, offset: 1 }, rightFileEnd: { line: 135, offset: 1 } }, status: 'active' })
+    }
+  })
+})
+
+const board = 'skills/projectboard/scripts'
+const runDirectory = `${board}/cleanup/run-dir.mjs`
+const create = workspace => run(runDirectory, ['--create', workspace])
+const clean = (workspace, name) => run(runDirectory, [workspace, name])
+async function created(workspace) {
+  const { stdout, stderr } = await succeeds(create(workspace))
+  assert.match(stdout, /^projectboard-[A-Za-z0-9]{6}\n$/)
+  return { name: stdout.trim(), dir: join(workspace, stdout.trim()), stderr }
+}
+
+describe('connector ProjectBoard の取得回', { concurrency: 4 }, () => {
+  const passing = ['cookies.txt', 'pb_sheets.json', 'pb_pagedetail.json', 'pb_wbsnodes.json', 'pb_tasks.csv', 'pb_analysis.json', 'pb_body.json', 'pb_body_injected.json', 'pb_write_response.json']
+  const put = (dir, names) => { for (const name of names) writeFileSync(join(dir, name), 'fixture', { flag: 'wx' }) }
+  const kept = (dir, names) => { for (const name of names) assert.equal(readFileSync(join(dir, name), 'utf8'), 'fixture') }
+  const left = workspace => readdirSync(workspace).filter(name => name.startsWith('projectboard-'))
+
+  test('片付けは、自分の取得回の、決まった名前のファイルだけに及ぶ', async t => {
+    const workspace = join(temporary(t, 'v100-board-'), 'workspace')
+    mkdirSync(workspace)
+    const shared = ['cookies.txt', 'pb_wbsnodes.json', 'pb_tasks.csv', 'other.har']
+    put(workspace, shared)
+    await fails(run(runDirectory, [workspace]))
+    const first = await created(workspace), second = await created(workspace)
+    assert.notEqual(first.name, second.name)
+    const unrelated = ['capture.har', 'pb_analysis.md', 'pb_other.csv', 'pb_other.json']
+    put(first.dir, [...passing, ...unrelated])
+    put(second.dir, ['cookies.txt'])
+    // 印の無いフォルダと、ほかの取得回へのリンクは、片付けない。
+    const fake = join(workspace, 'projectboard-000000')
+    mkdirSync(fake)
+    put(fake, ['cookies.txt'])
+    linkDirectory(workspace, 'projectboard-111111', first.dir)
+    for (const name of [`../${first.name}`, 'projectboard-000000', 'projectboard-111111']) await fails(clean(workspace, name))
+    kept(first.dir, passing)
+    kept(fake, ['cookies.txt'])
+    assert.match((await succeeds(clean(workspace, first.name))).stdout, /9 件削除/)
+    assert.deepEqual(readdirSync(first.dir).sort(), unrelated)
+    await fails(clean(workspace, first.name))
+    kept(second.dir, ['cookies.txt'])
+    assert.match((await succeeds(clean(workspace, second.name))).stdout, /1 件削除/)
+    assert.ok(!existsSync(second.dir))
+    kept(first.dir, unrelated)
+    kept(workspace, shared)
+  })
+
+  test('除外の設定に入っていないだけなら、作って続ける。ログイン済みのセッションが入ることを、標準エラー出力で知らせる', async t => {
+    const covered = workplace(t)
+    assert.equal((await created(covered.workspace)).stderr, '')
+    const { root, workspace } = workplace(t, { ignored: false })
+    const before = snapshot(root)
+    const { name, dir, stderr } = await created(workspace)
+    assert.match(stderr, /^ignored: false/)
+    assert.match(stderr, /ログイン済みのセッション.*警告/)
+    put(dir, ['cookies.txt'])
+    const cleaned = await succeeds(clean(workspace, name))
+    assert.equal(cleaned.stderr, '')
+    assert.match(cleaned.stdout, /1 件削除/)
+    assertUnchanged(before, snapshot(root), '取得回のほかに残った')
+  })
+
+  test('追跡済みのファイル・リンク・ほかのリポジトリの中では、取得回を作らずに止まる', async t => {
+    for (const ignored of [true, false]) {
+      const { root, workspace } = workplace(t, { ignored })
+      git(root, 'add', '-f', '--', '.agent/.local')
+      assert.match((await fails(create(workspace))).stderr, /^TRACKED_FILES: /)
+      assert.deepEqual(left(workspace), [])
+    }
+    const linked = workplace(t), outside = join(temporary(t, 'v100-outside-'), 'workspace')
+    mkdirSync(outside)
+    linkDirectory(linked.folder, 'other', dirname(outside))
+    await fails(create(join(linked.folder, 'other/workspace')))
+    assert.deepEqual(readdirSync(outside), [])
+    // 作業フォルダが、別のリポジトリの中にあると、追跡されているかを確かめられない。
+    const nested = workplace(t)
+    git(join(nested.root, '.agent/.local'), 'init', '-q')
+    await fails(create(nested.workspace))
+    const elsewhere = join(nested.root, 'workspace')
+    mkdirSync(elsewhere)
+    await fails(create(elsewhere))
+    assert.deepEqual([...left(nested.workspace), ...left(elsewhere)], [])
+  })
+
+  test('手順書の命令のとおりに、取得回を作って片付けられる', async t => {
+    const { workspace } = workplace(t)
+    const setup = 'skills/projectboard/references/setup.md'
+    const made = await succeeds(documented(setup, ['cleanup_sensitive.sh', '--create'], { WORK_DIR: workspace }))
+    assert.equal(made.stderr, '')
+    const PB_RUN = made.stdout.trim()
+    writeFileSync(join(workspace, PB_RUN, 'cookies.txt'), 'fixture')
+    await succeeds(documented(setup, ['cleanup_sensitive.sh', '"$PB_RUN"'], { WORK_DIR: workspace, PB_RUN }))
+    assert.deepEqual(readdirSync(workspace), [])
+  })
+})
+
+describe('connector ProjectBoard の通信（偽の応答）', { concurrency: 4, skip: withoutJq }, () => {
+  async function session(t) {
+    const place = temporary(t, 'v100-board-')
+    const workspace = join(place, 'workspace')
+    mkdirSync(workspace)
+    const { name, dir } = await created(workspace)
+    const put = (file, text) => writeFileSync(join(dir, file), text)
+    const get = file => readFileSync(join(dir, file), 'utf8')
+    async function call(path, args, scenario) {
+      writeFileSync(join(place, 'trace'), '')
+      const result = await shell([slashed(helper('board.sh')), slashed(at(board, path)), ...args], { cwd: place, env: { PB_TENANT: 'fixture', PB_EMAIL: 'never-echo@example.invalid', PB_PASSWORD: 'never-echo', PB_CONNECTION_ID: 'ABCDEFGH', PB_RUN: name, SCENARIO: scenario, TMPDIR: slashed(dir) } })
+      assert.doesNotMatch(result.stdout + result.stderr, /never-echo/)
+      return { ...result, requests: readFileSync(join(place, 'trace'), 'utf8').trim().split(/\r?\n/).filter(Boolean) }
+    }
+    return { dir, put, get, call, post: scenario => call('write/post_node_api.sh', ['updateNodeContent', `workspace/${name}/pb_body.json`], scenario) }
+  }
+  const body = { connectionId: '__INJECT__', operationId: '__INJECT__', wbsId: 'abc-123', addNodes: [], updateNodes: [{ id: 'node', newFieldValueMap: { progress: 50 } }], activityType: 'UPDATE_PROPERTY' }
+  const token = 'XSRF-TOKEN never-echo\n'
+
+  test('セッションが切れたら、1 回だけログインし直して読む。だめなら止まり、エラーの本文を出さない', async t => {
+    for (const [scenario, code, requests, result, message] of [
+      ['valid', 0, ['GET tasks', 'GET login', 'POST login', 'GET tasks'], { displayRoot: { id: 'fresh' } }, /session expired/],
+      ['expired', 1, ['GET tasks', 'GET login', 'POST login', 'GET tasks'], { error: 'expired' }, /http=401/],
+      ['bad', 1, ['GET tasks', 'GET login', 'POST login'], { error: 'expired' }, /bad credentials/]
+    ]) {
+      const { dir, put, get, call } = await session(t)
+      put('cookies.txt', 'expired')
+      const answer = await call('fetch/get_tasks.sh', ['abc-123'], scenario)
+      assert.deepEqual([answer.code, answer.requests], [code, requests], `${scenario}\n${answer.stderr}`)
+      assert.match(answer.stderr, message)
+      assert.doesNotMatch(answer.stdout + answer.stderr, /"error"/)
+      assert.deepEqual(JSON.parse(get('pb_wbsnodes.json')), result)
+      // ログインに使った一時ファイルは残らない。
+      assert.deepEqual(readdirSync(dir).sort(), ['.projectboard-owner', 'cookies.txt', 'pb_wbsnodes.json'])
+    }
+  })
+
+  test('シートの一覧と詳細は、決まった API から取る。ID の形が違えば送らず、画面の HTML が返れば失敗にする', async t => {
+    const { put, get, call } = await session(t)
+    const id = '0bc4978b-41e7-11f1-9633-85b8872b7139'
+    put('cookies.txt', 'renewed')
+    for (const [path, args, request, file] of [
+      ['fetch/list_sheets.sh', [id], `loadProjectPages?projectId=${id}&archiveFilter=ALL`, 'pb_sheets.json'],
+      ['fetch/sheet_detail.sh', [id, 'abc-123'], `getPageDetail?projectId=${id}&pageId=abc-123`, 'pb_pagedetail.json']
+    ]) {
+      const answer = await call(path, args, 'valid')
+      assert.deepEqual([answer.code, answer.requests], [0, [`GET /wbs/page/${request}`]], answer.stderr)
+      assert.deepEqual(JSON.parse(get(file)), { pages: [] })
+      const screen = await call(path, args, 'spa')
+      assert.deepEqual([screen.code, screen.requests.length], [2, 1], screen.stderr)
+    }
+    for (const [path, args] of [['fetch/list_sheets.sh', ['wmVbmMRxdCcORy8oUSPGv']], ['fetch/sheet_detail.sh', [id, 'abc&other=1']], ['fetch/get_tasks.sh', ['../abc']]]) {
+      const refused = await call(path, args, 'valid')
+      assert.deepEqual([refused.code, refused.requests], [1, []], path)
+    }
+  })
+
+  test('書き込みは、接続の ID を入れて 1 回だけ送る', async t => {
+    const { put, get, post } = await session(t)
+    put('cookies.txt', token)
+    put('pb_body.json', JSON.stringify(body))
+    const sent = await post('write')
+    assert.deepEqual([sent.code, sent.requests], [0, ['POST updateNodeContent']], sent.stderr)
+    const request = JSON.parse(get('pb_body_injected.json'))
+    assert.match(request.operationId, /^ABCDEFGH[0-9]{13}$/)
+    assert.deepEqual(request, { ...body, connectionId: 'ABCDEFGH', operationId: request.operationId })
+    assert.deepEqual(JSON.parse(get('pb_write_response.json')), { result: 'accepted' })
+  })
+
+  for (const [scenario, http, code] of [['401', '401', 1], ['403', '403', 1], ['429', '429', 1], ['500', '500', 1], ['timeout', '000', 1], ['spa', '200', 2], ['invalid', '200', 1]]) {
+    test(`書き込みの結果が分からないとき（${scenario}）は、送り直さずに、反映の確認と再承認を求める`, async t => {
+      const { put, get, post } = await session(t)
+      put('cookies.txt', token)
+      put('pb_body.json', JSON.stringify(body))
+      put('pb_write_response.json', '{"result":"stale"}')
+      const failed = await post(`write-${scenario}`)
+      assert.deepEqual([failed.code, failed.requests], [code, ['POST updateNodeContent']], failed.stderr)
+      assert.ok(failed.stderr.includes(`http=${http} `), failed.stderr)
+      assert.match(failed.stderr, /本人.*反映状態.*未処理.*再承認/)
+      assert.equal(get('pb_write_response.json'), '')
+    })
+  }
+
+  test('接続の ID を入れられないとき、トークンを取れないときは、書き込みを送らない', async t => {
+    const { put, post } = await session(t)
+    put('pb_body.json', JSON.stringify(body))
+    put('cookies.txt', token)
+    const unprepared = await post('inject-failure')
+    assert.deepEqual([unprepared.code, unprepared.requests], [3, []])
+    assert.match(unprepared.stderr, /ID の設定に失敗/)
+    put('cookies.txt', '')
+    const denied = await post('token-denied')
+    assert.deepEqual([denied.code, denied.requests], [1, ['GET token']])
+    assert.match(denied.stderr, /http=403.*未送信/)
+  })
+
+  test('追加・更新・種別の変更の本文を組み立て、決まりに合わない値を拒む', async () => {
+    const node = '11111111-1111-4111-8111-111111111111'
+    const jq = (activity, extra) => launch('jq', ['-n', '-f', at(board, 'write/build-node.jq'), '--arg', 'activity', activity, '--arg', 'pid', '0bc4978b-41e7-11f1-9633-85b8872b7139', '--arg', 'wbsId', 'abc-123', '--arg', 'nodeId', node, ...extra])
+    const build = async (activity, extra) => JSON.parse((await succeeds(jq(activity, extra))).stdout)
+    const wrong = async (activity, extra, message) => assert.match((await fails(jq(activity, extra), 5)).stderr, message, JSON.stringify(extra))
+    const child = ['--arg', 'title', '回帰テスト実施', '--arg', 'parentId', 'testing']
+
+    const added = await build('CREATE', [...child, '--arg', 'pre', 'third', '--argjson', 'preIndex', '2'])
+    assert.deepEqual([added.activityType, added.connectionId, added.operationId, added.wbsId, added.updateNodes, added.addNodes.length], ['CREATE', '__INJECT__', '__INJECT__', 'abc-123', [], 1])
+    const [first] = added.addNodes
+    assert.deepEqual([first.data.title, first.parentId, first.preSiblingId, first.preSiblingIndex], ['回帰テスト実施', 'testing', 'third', 2])
+    const [top] = (await build('CREATE', [...child, '--arg', 'pre', ''])).addNodes
+    assert.deepEqual([top.preSiblingId, top.preSiblingIndex], [null, 0])
+    for (const extra of [['--arg', 'pre', 'third'], ['--arg', 'pre', 'third', '--argjson', 'preIndex', '-1'], ['--arg', 'pre', '0', '--argjson', 'preIndex', '1']]) await wrong('CREATE', [...child, ...extra], /Invalid previous sibling/)
+
+    for (const changes of [{ status: 'IN_PROGRESS', progress: 50 }, { progress: 0 }, { status: 'OPEN' }]) {
+      const updated = await build('UPDATE_PROPERTY', Object.entries(changes).flatMap(([key, value]) => ['--argjson', key, JSON.stringify(value)]))
+      assert.deepEqual([updated.activityType, updated.addNodes, updated.updateNodes], ['UPDATE_PROPERTY', [], [{ id: node, newFieldValueMap: changes }]])
+    }
+    for (const extra of [[], ['--arg', 'other', 'unknown'], ['--argjson', 'progress', 'null'], ['--arg', 'status', '']]) await wrong('UPDATE_PROPERTY', extra, /Invalid update fields/)
+
+    for (const minutes of [0, 1440]) assert.deepEqual((await build('CONVERT_TYPE', ['--argjson', 'plannedDuration', String(minutes)])).updateNodes, [{ id: node, newFieldValueMap: { plannedDuration: minutes } }])
+    for (const minutes of ['-1', 'null', '0.1', '"12"']) await wrong('CONVERT_TYPE', ['--argjson', 'plannedDuration', minutes], /Invalid plannedDuration/)
+  })
+})
+
+describe('connector ProjectBoard の変換と解析', { concurrency: 4, skip: withoutPython }, () => {
+  const tool = path => at(board, path)
+  const design = { id: 'd', data: { taskId: 'T-1', title: '設計,初稿', status: { extraData: { ja: '完了' } }, type: 'TASK', plannedStart: Date.UTC(2026, 11, 13, 15), plannedDuration: 2, progress: 100 } }
+  const check = { id: 'c', data: { taskId: 'T-2', title: '確認', type: 'TASK', plannedDuration: 3, predecessor: [{ dependentEntityId: 'd', dependentEntityNumber: 1, type: 'FS' }] } }
+  const side = { id: 's', data: { taskId: 'T-3', title: '会場予約', type: 'TASK', plannedDuration: 1 } }
+  function sheet(t, children) {
+    const cwd = temporary(t, 'v100-sheet-')
+    writeFileSync(join(cwd, 'pb_wbsnodes.json'), JSON.stringify({ result: { displayRoot: { children } } }))
+    return cwd
+  }
+
+  test('URL の鍵と、プロジェクトの ID を相互に変換する。戻して一致しないものは拒む', async () => {
+    const key = 'wmVbmMRxdCcORy8oUSPGv', uuid = '0bc4978b-41e7-11f1-9633-85b8872b7139'
+    assert.equal((await succeeds(py(tool('resolve/urlkey.py'), [key]))).stdout.trim(), uuid)
+    assert.equal((await succeeds(py(tool('resolve/urlkey.py'), ['--encode', uuid]))).stdout.trim(), key)
+    // 使えない文字、128 ビットを超える値、戻すと一致しない値（先頭の a は 0 なので、戻すと消える）。
+    for (const bad of ['INVALID!!', `${key}b`, `a${key}`]) await fails(py(tool('resolve/urlkey.py'), [bad]))
+    await fails(py(tool('resolve/urlkey.py'), ['--encode', 'not-a-uuid']))
+    await fails(py(tool('resolve/urlkey.py')), 2)
+  })
+
+  test('タスクの一覧を CSV にする。日付は日本時間の日付、状態は表示名になる', async t => {
+    const cwd = sheet(t, [{ ...design, children: [check] }])
+    assert.match((await succeeds(py(tool('format/tasks_to_csv.py'), ['pb_wbsnodes.json', 'tasks.csv'], { cwd }))).stdout, /2 tasks, 10 columns/)
+    assert.deepEqual(lines(readFileSync(join(cwd, 'tasks.csv'), 'utf8')), ['taskId,title,status,type,plannedStart,plannedEnd,plannedEffort,actualStart,actualEnd,progress', 'T-1,"設計,初稿",完了,TASK,2026-12-14,,,,,100', 'T-2,確認,,TASK,,,,,,'])
+  })
+
+  test('依存関係から、工期とクリティカルパスを求める', async t => {
+    const cwd = sheet(t, [design, check, side])
+    const { stdout } = await succeeds(py(tool('format/analyze_schedule.py'), ['pb_wbsnodes.json', '--out-json', 'schedule.json'], { cwd }))
+    assert.match(stdout, /★CP/)
+    assert.match(stdout, /5\.0 日/)
+    const { summary, criticalPaths, cpm } = JSON.parse(readFileSync(join(cwd, 'schedule.json'), 'utf8'))
+    assert.deepEqual([summary, criticalPaths, cpm.s.float], [{ nodeCount: 3, edgeCount: 1, projectDurationDays: 5 }, [['d', 'c']], 4])
+  })
+
+  test('書き込み用の接続は、選んだテナントの Cookie があるときだけ始める', async t => {
+    const cwd = temporary(t, 'v100-stomp-')
+    const guard = helper('stomp-guard.py'), stomp = tool('write/stomp_session.py')
+    const start = tenant => py(guard, [stomp, cwd, tenant, 'sample', 'sheet', '--', 'unused'], { cwd, env: { PB_TENANT: 'fixture' } })
+    assert.equal((await succeeds(py(guard, [stomp, 'frames']))).stdout.trim(), 'frames: ok')
+    // Cookie のファイルは、まだ無い。テナントの誤りは、それを読む前に見つかる。
+    for (const tenant of ['other', 'fixture.invalid', '-fixture', 'fixture-']) assert.match((await fails(start(tenant), 2)).stderr, /PB_TENANT/, tenant)
+    writeFileSync(join(cwd, 'cookies.txt'), 'other.pm.apps.worksap.com\tFALSE\t/\tTRUE\t0\tSESSION\tdummy\n')
+    assert.match((await fails(start('fixture'))).stderr, /SESSION がありません/)
+  })
+})
+
+describe('connector ailead の取得', { concurrency: 4 }, () => {
+  const fetch = 'skills/ailead/scripts/fetch'
+  const outputs = ['metadata.json', 'response.json', 'summary.md', 'transcript.txt']
+  const receipt = workspace => run(`${fetch}/receipt.mjs`, [workspace])
+
+  test('通信のライブラリを偽物にした、部品ごとの 22 件の試験', { skip: withoutPython }, async () => {
+    const { stderr } = await succeeds(py(helper('ailead-unit.py'), [at(`${fetch}/fetch_share.py`)]))
+    assert.match(stderr, /Ran 22 tests[\s\S]*OK/)
+  })
+
+  test('応答ごとの 51 の筋書き（成功・再取得・停止と、診断に出さない値）', { skip: withoutPython }, async () => {
+    const { stdout } = await succeeds(py(helper('ailead-scenarios.py'), ['--script', at(`${fetch}/fetch_share.py`)]))
+    assert.match(stdout, /総合判定: 51 \/ 51 件が期待どおり/)
+  })
+
+  test('会議の 4 つのファイルを保存し、処理中・要約なしを知らせる。共有の鍵や URL は表示しない', { skip: withoutPython }, async t => {
+    const segment = (startTime, text) => ({ text, startTime, endTime: startTime + 0.1, participantName: '設計担当' })
+    const meeting = { hlsUrl: 'https://example.invalid/never-echo-hls', title: 'never-echo-title', duration: 100, participants: [{ participantName: '設計担当', isHost: true, participantTalkRatio: 1 }],
+      transcripts: [segment(0, '開始'), segment(0.5, '確認')], callTasks: [{ type: 'TRANSCRIPT', status: 'DONE' }, { type: 'SUMMARY', status: 'DONE' }],
+      callSummary: { description: '画面の確認', keywords: ['見積', '承認'], topics: [{ title: '承認条件', dateTime: 50 }] } }
+    const spoken = ['[00:00:00 - 00:00:10] 設計担当: 開始', '[00:00:50 - 00:01:00] 設計担当: 確認']
+    const summarized = /画面の確認[\s\S]*見積, 承認[\s\S]*00:00:50.*承認条件/
+    async function save(change) {
+      const workspace = join(temporary(t, 'v100-ailead-'), 'workspace')
+      // 委譲されたときの環境は、保存先の下にある。取得は、それに触れない。
+      mkdirSync(join(workspace, 'connector/workspace/.venv'), { recursive: true })
+      const payload = { data: { externalShare: { ...meeting, ...change } } }, key = 'never-echo-share'
+      const { stdout } = await succeeds(py(helper('ailead-fake.py'), [at(`${fetch}/fetch_share.py`), '--url', `https://dashboard.ailead.app/share/${key}`, '--output', workspace], { input: JSON.stringify({ key, payload }) }))
+      const result = JSON.parse(stdout), log = result.stdout + result.stderr
+      assert.deepEqual([result.code, result.get, result.post], [0, 1, 1], log)
+      assert.doesNotMatch(log, /never-ec|https?:\/\/|Traceback/)
+      assert.match(log, /HLS URL: +\(available in metadata.json\)/)
+      assert.deepEqual(readdirSync(workspace).sort(), ['connector', ...outputs])
+      assert.deepEqual(readdirSync(join(workspace, 'connector'), { recursive: true }).map(slashed).sort(), ['workspace', 'workspace/.venv'])
+      const text = name => readFileSync(join(workspace, name), 'utf8').replaceAll('\r\n', '\n')
+      assert.deepEqual(JSON.parse(text('response.json')), payload)
+      const metadata = JSON.parse(text('metadata.json'))
+      assert.equal(metadata.hlsUrl, meeting.hlsUrl)
+      assert.deepEqual(metadata.participants, [{ name: '設計担当', talkRatio: 1, isHost: true }])
+      return { log, transcript: text('transcript.txt'), summary: text('summary.md'), counts: [metadata.transcriptCount, metadata.topicCount] }
+    }
+    const [usual, mixed, waiting, unsummarized] = await Promise.all([
+      save(), save({ transcripts: [segment(0.5, '確認'), segment(0.9, '終了'), segment(0, '開始'), segment(0.2, '  '), segment(0.3, null), segment(0.4, '')] }),
+      save({ transcripts: [], callTasks: [{ type: 'TRANSCRIPT', status: 'PROCESSING' }, { type: 'SUMMARY', status: 'DONE' }] }),
+      save({ callSummary: null, callTasks: [{ type: 'TRANSCRIPT', status: 'DONE' }, { type: 'SUMMARY', status: 'PROCESSING' }] })])
+    assert.deepEqual([usual.transcript, usual.counts], [spoken.join('\n'), [2, 1]])
+    assert.match(usual.summary, summarized)
+    assert.deepEqual([mixed.transcript, mixed.counts], [[...spoken, '[00:01:30 - 00:01:40] 設計担当: 終了'].join('\n'), [6, 1]])
+    assert.deepEqual([waiting.transcript, waiting.counts], ['', [0, 1]])
+    assert.match(waiting.log, /文字起こしが未完了/)
+    assert.match(waiting.log, /セグメントが0件/)
+    assert.deepEqual([unsummarized.transcript, unsummarized.counts], [spoken.join('\n'), [2, 0]])
+    assert.match(unsummarized.summary, /要約データなし/)
+    assert.match(unsummarized.log, /AI要約が未完了/)
+  })
+
+  test('保存した版の記録は、4 つの通常のファイルがそろったときだけ出る。別の会議とは一致しない', async t => {
+    const workspace = join(temporary(t, 'v100-ailead-'), 'workspace')
+    mkdirSync(workspace)
+    const save = suffix => { for (const name of outputs) writeFileSync(join(workspace, name), name + suffix) }
+    save('')
+    const recorded = (await succeeds(receipt(workspace))).stdout
+    assert.deepEqual(lines(recorded), outputs.map(name => `- workspace/${name} SHA256 ${sha256(name)}`))
+    save('別の会議')
+    assert.notEqual((await succeeds(receipt(workspace))).stdout, recorded)
+    linkSync(join(workspace, 'summary.md'), join(workspace, 'alias.md'))
+    await fails(receipt(workspace))
+    unlinkSync(join(workspace, 'alias.md'))
+    unlinkSync(join(workspace, 'transcript.txt'))
+    await fails(receipt(workspace))
+    await fails(receipt(dirname(workspace)))
+    await fails(run(`${fetch}/receipt.mjs`))
+  })
+
+  test('版の記録を進捗に書き足しても、同じ作業を再開して照合し、更新を続けられる', async t => {
+    const { root } = project(t, { label: 'v100-connector-' })
+    const work = async (operation, ...args) => JSON.parse((await succeeds(run('scripts/_shared/work/work.mjs', [operation, '--root', root, ...args]))).stdout)
+    const save = ['--owner', 'test:1', '--apply']
+    const { task, folder, sha } = await work('start', '--topic', 'ailead_fetch', '--goal', '会議データの取得', ...save)
+    assert.match(task, /^\d{8}_\d{2}_ailead_fetch$/)
+    const workspace = join(root, folder, 'workspace')
+    mkdirSync(workspace, { recursive: true })
+    for (const name of outputs) writeFileSync(join(workspace, name), name)
+    const recorded = (await succeeds(receipt(workspace))).stdout
+    const updated = await work('update', '--task', task, '--sha', sha, '--status', '進行中', '--done', '取得と保存', '--next', '結果の報告', ...save)
+    appendFileSync(join(root, folder, 'progress.md'), `\nailead 外部取得\n${recorded}`)
+    const resumed = await work('resume', '--task', task)
+    assert.notEqual(resumed.sha, updated.sha)
+    assert.ok(resumed.contents.includes(`\nailead 外部取得\n${(await succeeds(receipt(workspace))).stdout}`))
+    await work('update', '--task', task, '--sha', resumed.sha, '--status', '完了', '--done', '報告', '--next', '無い', ...save)
+    assert.ok((await work('resume', '--task', task)).contents.includes(recorded))
+  })
+
+  test('Bash の入口は、足りない引数・知らない引数を拒み、キャッシュを書かない形で Python を起こす', async t => {
+    const place = temporary(t, 'v100-ailead-'), fake = join(place, 'python')
+    writeFileSync(fake, '#!/usr/bin/env bash\nprintf \'%s\\n\' "$@"\n', { mode: 0o755 })
+    const url = 'https://dashboard.ailead.app/share/EXAMPLE_ONLY'
+    const args = ['--python', fake, '--url', url, '--output', join(place, 'workspace')]
+    const started = lines((await succeeds(script(`${fetch}/run.sh`, args))).stdout)
+    assert.deepEqual([started[0], ...started.slice(2)], ['-B', '--url', url, '--output', slashed(join(place, 'workspace'))])
+    assert.match(started[1], /fetch\/fetch_share\.py$/)
+    for (const wrong of [[], args.slice(0, 4), [...args, '--overwrite'], ['--python', join(place, 'none'), ...args.slice(2)]]) await fails(script(`${fetch}/run.sh`, wrong))
+  })
+})
+
+describe('connector 作業用の Python 環境', { concurrency: 4 }, () => {
+  const call = (mode, ...args) => script(`scripts/_shared/venv/${mode}_venv.sh`, args)
+  // 作ったプラグインの印だけを置いた、中身の無い環境。準備のスクリプトは、これを残す。
+  function environment(workspace, owner = 'connector', place = join(workspace, '.venv')) {
+    mkdirSync(join(workspace, '.venv'), { recursive: true })
+    writeFileSync(join(workspace, '.venv/pyvenv.cfg'), 'home = x\n')
+    if (owner) writeFileSync(join(workspace, '.venv/.agent-venv-owner'), JSON.stringify([owner, place]))
+    return join(workspace, '.venv')
+  }
+
+  test('ailead と ProjectBoard の手順書の命令は、自分の環境を残し、承認の後だけ消す', async t => {
+    for (const [document, name] of [['skills/ailead/references/setup.md', 'FETCH_WORK'], ['skills/projectboard/references/setup.md', 'WORK_DIR']]) {
+      const { workspace } = workplace(t)
+      // 単独なら作業の workspace、ailead を委譲されたときは、その下の自分の workspace を使う。
+      const place = name === 'FETCH_WORK' ? join(workspace, 'connector/workspace') : workspace
+      const venv = environment(place)
+      const prepared = await succeeds(documented(document, ['setup_venv.sh'], { [name]: place }))
+      assert.match(prepared.stdout, /既にある環境を残した/)
+      assert.doesNotMatch(prepared.stdout, /ignored: false/)
+      assert.match((await succeeds(documented(document, ['teardown_venv.sh'], { [name]: place }))).stdout, /プレビュー/)
+      assert.ok(existsSync(venv))
+      assert.match((await succeeds(call('teardown', '-WorkDir', place, '--apply'))).stdout, /消した/)
+      assert.ok(!existsSync(venv))
+    }
+  })
+
+  test('印の無い環境と、ほかの担当の環境を、使わず、消さない', async t => {
+    const { workspace } = workplace(t)
+    for (const [owner, place] of [[null], ['connector', join(workspace, 'other/.venv')], ['meeting-minutes']]) {
+      const venv = environment(workspace, owner, place)
+      if (!owner) assert.ok(!existsSync(join(venv, '.agent-venv-owner')))
+      const before = snapshot(workspace)
+      for (const flags of [[], ['--install-existing']]) assert.match((await fails(call('setup', '-WorkDir', workspace, ...flags))).stderr, /使わない/)
+      assert.match((await fails(call('teardown', '-WorkDir', workspace, '--apply'))).stderr, /消さない/)
+      assertUnchanged(before, snapshot(workspace))
+    }
+    const elsewhere = join(workspace, 'another/workspace')
+    mkdirSync(elsewhere, { recursive: true })
+    await fails(call('setup', '-WorkDir', elsewhere))
+  })
+
+  test('除外の設定に入っていなければ、知らせて続ける。追跡済みのファイルがあれば止まる', async t => {
+    const { root, workspace } = workplace(t, { ignored: false })
+    environment(workspace)
+    assert.match((await succeeds(call('setup', '-WorkDir', workspace))).stdout, /ignored: false/)
+    git(root, 'add', '-f', '--', '.agent/.local')
+    await fails(call('setup', '-WorkDir', workspace))
+  })
+
+  test('依存は、版と SHA-256 で固定した一覧だけから入れる', () => {
+    const entries = read('scripts/setup/requirements.txt').replace(/\\\r?\n/g, ' ').split(/\r?\n/).filter(line => /^[a-z]/i.test(line))
+    assert.ok(entries.some(line => line.startsWith('requests==')))
+    for (const line of entries) assert.match(line, /^[\w.-]+==[\w.]+\s.*--hash=sha256:[a-f0-9]{64}/, line.slice(0, 40))
+  })
+})
+
+describe('connector PowerShell から Python を起こす入口', () => {
+  const wrapper = 'scripts/run_via_job.sh'
+  test('引数の誤りと、改行を含む引数を拒む。pwsh が無ければ、そのまま Python を起こす', async t => {
+    const place = temporary(t, 'v100-job-'), fake = slashed(join(place, 'python'))
+    writeFileSync(fake, '#!/usr/bin/env bash\nprintf \'%s\\n\' "$@"\n', { mode: 0o755 })
+    for (const wrong of [[], [fake], [fake, '-B'], [fake, 'a.py', '1 行目\n2 行目']]) await fails(script(wrapper, wrong), 2)
+    const absent = 'command() { if [[ "$1" == -v && "$2" == pwsh ]]; then return 1; fi; builtin command "$@"; }; source "$@"'
+    for (const flag of [[], ['-B']]) assert.deepEqual(lines((await succeeds(shell(['-c', absent, 'job', slashed(at(wrapper)), fake, ...flag, 'tool.py', '値 1', '2']))).stdout), ['-B', '-u', 'tool.py', '値 1', '2'])
+  })
+
+  const withoutHost = withoutPython || (windows && spawnSync('pwsh', ['-NoProfile', '-Command', 'exit 0'], { windowsHide: true }).status === 0 ? false : 'Windows の PowerShell 7 が無い')
+  test('PowerShell のジョブを通しても、同じ結果と終了の状態になる', { skip: withoutHost }, async () => {
+    const urlkey = at(board, 'resolve/urlkey.py')
+    assert.equal((await succeeds(script(wrapper, [python, '-B', urlkey, 'wmVbmMRxdCcORy8oUSPGv']))).stdout.trim(), '0bc4978b-41e7-11f1-9633-85b8872b7139')
+    assert.equal((await script(wrapper, [python, urlkey, 'INVALID!!'])).code, 1)
+  })
+})

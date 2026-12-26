@@ -2,11 +2,11 @@
 
 Backlog REST API v2 で課題の検索・取得・コメント取得（読み取り）と、コメント投稿・ステータス等メタ情報更新（書き込み）を行うスキル。書き込みは `render-check` ゲートとユーザー承認を必ず経由する。
 
-Claude Code では `/connector:backlog`、Codex では `$connector:backlog` で同じ [スキル](SKILL.md) を指定できます。
+起動の書き方はホストによって違います。[プラグインの README](../../README.md) の導入手順を確認してください。
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 責務（要約）
 
@@ -23,7 +23,6 @@ Azure DevOps の操作は `azure` スキル、レンダリング検証ロジッ�
 
 ### 前提
 
-- Claude Code または Codex がインストール済み
 - 本スキルが含まれる connector プラグインがインストール済み
 - `jq` / `curl` が利用可能であること
 
@@ -78,7 +77,7 @@ Azure DevOps の操作は `azure` スキル、レンダリング検証ロジッ�
 ユーザ:
 > Backlog で PROJ-123 の内容とコメントを見せて
 
-Claude（要約）:
+エージェント（要約）:
 > 本人が指定した `credentials.json` で対象の認証を確認後、`GET /api/v2/issues/PROJ-123` と `GET /api/v2/issues/PROJ-123/comments` を呼び出し、課題キー / 件名 / ステータス / 担当者 / 期限 / 本文要約 / コメント一覧を整形して、課題 URL とともに報告します。
 
 ### 例 2: 共有ファイル一覧取得（読み取り）
@@ -86,7 +85,7 @@ Claude（要約）:
 ユーザ:
 > このフォルダの中身を見せて https://example.backlog.jp/file/PROJ/docs/meeting/
 
-Claude（要約）:
+エージェント（要約）:
 > 本人が指定した `credentials.json` で対象の認証を確認後、URL からプロジェクトキー `PROJ` とパス `docs/meeting/` を抽出し、`GET /api/v2/projects/PROJ/files/metadata/docs/meeting/` を呼び出します。フォルダ内のファイル・サブフォルダの一覧を名前・種別・サイズ・更新日時の表で報告します。エイリアス URL（`/alias/file/{id}`）の場合は、プロジェクトキーを確認後、download API ヘッダ（ファイル）またはツリー内 ID 検索（フォルダ）でメタデータを取得します。
 
 ### 例 3: コメント投稿（書き込み）
@@ -94,7 +93,7 @@ Claude（要約）:
 ユーザ:
 > PROJ-123 にこの調査結果をコメント投稿して
 
-Claude（要約）:
+エージェント（要約）:
 > 認証確認後、`GET /api/v2/projects/PROJ` でプロジェクトの記法設定（Backlog 記法 / Markdown）を判定し、投稿本文を `render-check` スキルで検証します（**必須ゲート**。記法不一致・機密情報等の FAIL があれば修正案を提示し、解消されるまで投稿しません）。検証通過後、投稿先と確定本文を提示して **選択 UI または会話で承認** を得てから `POST /api/v2/issues/PROJ-123/comments` を実行し、コメント URL（`https://<space>.backlog.jp/view/PROJ-123#comment-<id>`）を報告します。
 
 ## 関連スキル
@@ -106,16 +105,13 @@ Claude（要約）:
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
 skills/backlog/
 ├── SKILL.md                            # スキル定義（担当エージェントが実行時に読み込む）
 ├── README.md                           # 本ファイル（人間向けリファレンス）
-├── references/
-│   ├── api-read.md                     # 読み取り API 詳細（検索・取得・ID 解決用一覧）
-│   └── api-write.md                    # 書き込み API 詳細（コメント投稿・課題更新）
-└── evals/                              # 動作例と期待結果、demo.sh
+└── references/
+    ├── api-read.md                     # 読み取り API 詳細（検索・取得・ID 解決用一覧）
+    └── api-write.md                    # 書き込み API 詳細（コメント投稿・課題更新）
 ```
 
 ## 主要参照ファイル
@@ -129,4 +125,3 @@ skills/backlog/
 | `../../references/safe-api-access.md` | 外部 API アクセスの安全原則（プラグイン共通） |
 | `../../references/rendering/backlog-notation.md` | Backlog 記法のレンダリングルール |
 | `../../references/rendering/backlog-markdown.md` | Backlog Markdown のレンダリングルール |
-| `evals/` | 動作分岐の期待挙動 |

@@ -1,0 +1,146 @@
+# connector
+
+Backlog / Azure DevOps / GitHub / HUE ProjectBoard / ailead / Slack / Google Drive を、会話から操作します。投稿や更新の前には、必ず本文の検査と本人の承認を挟みます。
+
+## このドキュメントについて
+
+これは人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、各スキルの `SKILL.md` と参照資料に従います。
+
+## 導入手順
+
+```sh
+codex plugin marketplace add dmajima/claude-plugins
+codex plugin add connector@dmajima-codex-plugins
+```
+
+新しいセッションで `$connector:local-preflight` を選び、「Azure DevOps の PR 承認で確認する項目を、接続せずに調べて」と頼むと、外部に接続せずに試せます。
+
+サービスの操作は、スキルに操作 ID と引数を付けて頼みます。例えば `$connector:github operation=github-read PR #123` です。18 の操作 ID と引数は [一覧](references/service-context.md) にあります。
+
+公開リポジトリへ直接つなげない環境では、リポジトリを手元に複製し、その絶対パスを 1 行目の `dmajima/claude-plugins` の代わりに指定します。
+
+### 制限
+
+- コマンドの入口はありません。上の書き方で、同じ 18 の操作を頼めます。
+
+## 使い方
+
+| 頼むこと | 使うスキル |
+|---|---|
+| 「投稿前に必要な確認を調べて」 | `local-preflight`（外部に接続しない） |
+| 「Backlog で PROJ-123 を取得」「この課題にコメント投稿」「PROJ-123 を処理中に」 | `backlog` |
+| 「feature/x から develop への PR を作成して」「PR !123 を承認して」「作業項目 #456 に調査結果をコメント」 | `azure` |
+| 「GitHub の PR #42 にコメント」「スレッドを resolve」 | `github` |
+| 「ProjectBoard の外部WBS を CSV にして」「クリティカルパスを出して」「SAMPLE-67 の進捗を 50% に」 | `projectboard` |
+| 「ailead の共有リンクからデータを取得」 | `ailead` |
+| 「Slack で検索」「Slack にメッセージ送信」 | `slack` |
+| 「Drive でファイル検索」「ドキュメントを読んで」 | `google-workspace` |
+| 「このコメントが Backlog で正しく表示されるかチェック」 | `render-check`（投稿しない） |
+
+対象か操作がはっきりしないときは、先に尋ねます。
+
+### 認証の準備
+
+使っているホストの、認証済みの連携かサービスの CLI を優先します。認証情報のファイルを使うのは、本人が今回それを指定したときだけです。API キーやパスワードを、会話に書かないでください。
+
+| サービス | 準備 |
+|---|---|
+| Backlog | 本人が選んだ `credentials.json` に、対象スペースの API キーを登録する。キーは Backlog の「個人設定 > API」で発行する |
+| クラウドの Azure DevOps | `az login` を実行する（または、環境変数 `AZURE_DEVOPS_EXT_PAT`） |
+| オンプレミスの TFS | 本人が選んだ `credentials.json` に、`tfs-password` のエントリを登録する |
+| GitHub | ホストの GitHub 接続を使う。接続か、要る機能が無いときだけ、本人の選択で `gh` を使える |
+| HUE ProjectBoard | 本人が選んだ `credentials.json` に、`hue-projectboard` のエントリを登録する |
+| ailead | 要らない（認証の要らない、外部共有リンクだけが対象） |
+| Slack・Google Drive | ホストの認証済みの連携を使う |
+
+エントリの書き方と、ファイルの条件は [認証の事前確認](references/credentials-precheck.md) にあります。`credentials-manager` プラグインは任意で、無くても使えます。
+
+## できること
+
+| スキル | 役割 |
+|---|---|
+| `local-preflight` | 7 サービス・18 の操作について、読み取りか書き込みか、要る確認を、接続せずに答える |
+| `backlog` | 課題の検索・取得、コメントの投稿、ステータスなどの更新、共有ファイルの一覧 |
+| `azure` | PR の作成・コメント（行の指定も）・承認・スレッドの状態の変更、作業項目へのコメント、コミットとビルドの結果の取得 |
+| `github` | PR の情報・差分・スレッドの取得、コメント（範囲の指定も）、下書きのレビュー、スレッドの解決 |
+| `projectboard` | WBS のタスクの読み取り・追加・更新、シート全体の構造解析（クリティカルパスを含む） |
+| `ailead` | 外部共有リンクからの、文字起こし・AI の要約・参加者の取得（読み取りだけ） |
+| `slack` | チャンネル・メッセージ・利用者の検索と読み取り、メッセージの送信、Canvas |
+| `google-workspace` | Google Drive のファイルの検索・読み取り・作成・コピー |
+| `render-check` | 投稿する本文が、投稿先で正しく表示されるかの検査 |
+
+### 投稿の前の検査と承認
+
+Backlog と Azure DevOps に投稿する本文は、`render-check` で検査してから、対象・操作・確定した内容を示し、承認を得て送ります。承認の後に内容が変われば、もう一度尋ねます。
+
+```mermaid
+flowchart LR
+    A[投稿本文の下書き] --> B[render-check<br>5 カテゴリ検証]
+    B -->|FAIL| C[修正案の提示<br>採用後に再チェック]
+    C --> B
+    B -->|PASS / WARN| D[プレビュー提示<br>ユーザー承認]
+    D -->|承認| E[API 実行<br>backlog / azure]
+    D -->|中止| F[投稿しない]
+```
+
+検査するのは、記法の食い違い（NOTATION）、意図しないリンクとメンション（AUTOLINK）、構造の崩れ（STRUCTURE）、機密情報（SECRET）、大きさ（SIZE）です。例えば、次のような事故を防ぎます。
+
+- Backlog 記法のプロジェクトに Markdown を投稿し、見出しやコードの囲みがそのまま表示される
+- TFS の作業項目のコメント（Markdown を解釈しない）に、Markdown を投稿する
+- `@名前` や `#123`、課題キーで、意図しない通知やリンクができる
+- トークンや API キーを投稿してしまう
+
+GitHub・ProjectBoard・Slack・Google Drive の書き込みは、この検査の対象外ですが、対象と内容（更新なら変更の前と後）を示して承認を得ます。ProjectBoard では、書いた後にシートを取り直し、反映を確かめます。
+
+## 知っておくこと
+
+- 外部に送るのは、頼まれたサービスへの要求だけです。ailead と ProjectBoard では、作業ごとの Python の環境を作るときに、ライブラリを PyPI から取得します。
+- 取得した結果と作業の記録は、対象リポジトリの `.agent/.local/work/<作業 ID>/` に置きます。同じ作業ツリーを別のホストで開くと、`.agent/.local/` の内容は、そのホストのモデルにも読まれます。ailead の結果には、会議の内容と、共有キーを含む URL が入ります。
+- ailead の取得と ProjectBoard の操作は、コミットのある Git のリポジトリの中で使います。それ以外の場所では、作業 ID を採番できないので、理由を伝えて止まります。
+- ProjectBoard を操作する間だけ、ログイン済みのセッション（Cookie）を、作業フォルダの中の専用のフォルダに平文で置き、終わりに消します。作業フォルダが Git の除外の設定に入っていなければ、止まらずに警告します。作業フォルダに、Git が追跡しているファイルがあれば止まります。
+- 認証情報のファイルは、本人が指定したものだけを読みます。リポジトリの中にあるなら、Git の除外の設定に入っていて、追跡されていないときだけ使います。
+- 401・403 や通信の失敗では、同じ認証や別の経路で送り直しません。書き込みの結果が分からないときは、状態を確かめてから、もう一度承認を得ます。
+- PR の内容のレビューは、同じマーケットプレイスの `deep-code-review` が受け持ちます。このプラグインは、PR の作成・承認・コメントなどの操作そのものを受け持ち、単独で使えます。
+
+### ほかのプラグインからの利用
+
+PR の操作や、取得した結果を使って処理を続けるときの受け渡しを決めてあります。
+
+| したいこと | 決まり |
+|---|---|
+| 投稿・更新を頼む | [委譲インターフェース](references/delegation-interface.md)。書き込みには、頼まれた場合でも本人の承認が要る |
+| 取得した結果を、ファイルで受け取る | [サブエージェント呼び出しの手順](references/subagent-protocol.md)。結果のファイルと、その一覧を返す |
+
+## 動作要件
+
+| 項目 | 内容 |
+| --- | --- |
+| 配布先 | Codex 版 |
+| ホスト | Codex（CLI、desktop（手動導入）） 0.175.0 以上。機能上の下限で、この版での試験はしていない |
+| 確かめた版 | マーケットプレイスの README に書く。下限との間の版は未確認 |
+| OS | Windows、Linux（macOS は対象外。未実測） |
+| Node.js | 24 以上。操作の事前確認（local-preflight）、作業 ID・進捗、Python の環境の準備、指定した認証情報ストアの照合と保存、ailead と ProjectBoard の作業フォルダの検査に使う。確かめ方: `node --version` |
+| Git | 2.25 以上。作業 ID・進捗と、作業フォルダや認証情報ストアが Git に入らないことの確認に使う。確かめ方: `git --version` |
+| Bash | 4 以上。Backlog・オンプレミスの TFS・ProjectBoard との通信、認証情報ストアの照合と保存、Python の環境の準備に使う。Windows では Git Bash。確かめ方: `bash --version` |
+| curl | 7.55 以上。Backlog・オンプレミスの TFS・ProjectBoard との通信と、Slack・Google Drive の連携が無いときの代替だけに使う。確かめ方: `curl --version` |
+| jq | 1.6 以上。Backlog・Azure DevOps・ProjectBoard に送る内容の組み立てと、応答の読み取りだけに使う。確かめ方: `jq --version` |
+| Python | 3.11 以上。ailead の共有リンクの取得と、ProjectBoard の ID の変換・CSV 化・構造解析・書き込みだけに使う。確かめ方: `python --version` |
+| 依存するプラグイン | なし |
+
+クラウドの Azure DevOps を操作するときは、Azure CLI（`az`）と `azure-devops` 拡張も要ります。
+
+## 依存システム
+
+| システム | 用途 | 仕様 |
+|---|---|---|
+| Backlog REST API v2（`https://<space>.backlog.jp/api/v2/`） | 課題・コメント・ステータス・共有ファイル | [読み取り](skills/backlog/references/api-read.md)・[書き込み](skills/backlog/references/api-write.md) |
+| Azure DevOps REST API（クラウドは 7.1、TFS は 6.0） | PR・作業項目・コミット・ビルド | [ホストの判定](skills/azure/references/host-detection.md)・[PR](skills/azure/references/pr-operations.md)・[作業項目](skills/azure/references/workitem-operations.md) |
+| GitHub の認証済みの接続か、GitHub CLI | PR の取得・コメント・レビュー・スレッド | [操作別に要る機能](skills/github/references/pr-operations.md) |
+| HUE ProjectBoard の内部 API（`https://<tenant>.pm.apps.worksap.com/wbs/`） | WBS のタスク | [読み取り](skills/projectboard/references/api-spec.md)・[書き込み](skills/projectboard/references/api-write.md) |
+| ailead の公開共有ページと GraphQL API（`https://dashboard.ailead.app/`） | 会議データ | [API 仕様](skills/ailead/references/api-spec.md) |
+
+ProjectBoard は内部の API を、ailead は共有ページが使う API を呼ぶので、サービスの側の変更で使えなくなることがあります。そのときは、上の仕様と、各スキルのスクリプトを直します。
+
+## ライセンス
+
+[MIT License](LICENSE)

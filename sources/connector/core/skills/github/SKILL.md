@@ -1,13 +1,14 @@
 ---
 name: github
 description: GitHub PR の情報取得・インラインコメント・Pending Review・スレッド resolve を行うスキル（ホストの GitHub 接続または本人が選択した認証済み gh CLI 経由）。「GitHub PR にコメント」「diff を見せて」「スレッドを resolve」等で起動。Use when operating GitHub PRs. SKIP when Azure DevOps (use azure), Backlog (use backlog), or PR review analysis (use pr-review).
+compatibility: ホストの認証済みの GitHub 接続か、本人が選んだ GitHub CLI（gh）が要る。同梱の経路判定を動かすときだけ、Node.js 24 以上も要る。
 ---
 
 # GitHub Connector
 
-両ホストで[実行条件と作業先・操作 ID の対応](../../references/service-context.md)を先に確認する。接続しない確認だけの依頼は `local-preflight` に渡す。
+[実行条件と作業先・操作 ID の対応](../../references/service-context.md)と[ホスト別の補足](../../references/host.md)を先に確認する。接続しない確認だけの依頼は `local-preflight` に渡す。
 
-Claude Code と Codex のどちらでも、現在のホストで利用可能な GitHub 接続を操作ごとに確認する。特定のプラグイン、MCP 名、CLI を前提にしない。
+現在のホストで利用可能な GitHub 接続を操作ごとに確認する。特定のプラグイン、MCP 名、CLI を前提にしない。
 
 ## 責務
 
@@ -161,4 +162,4 @@ invoke(skill: "connector:github", args: "<操作指示>")
 | 投稿署名（SSOT） | [../../references/signatures.md](../../references/signatures.md) |
 | 委譲インターフェース仕様（SSOT） | [../../references/delegation-interface.md](../../references/delegation-interface.md) |
 | サブエージェント呼び出しプロトコル（SSOT） | [../../references/subagent-protocol.md](../../references/subagent-protocol.md) |
-| 動作例 | [evals/](evals/) |
+| 作業 ID と進捗の手順 | [../../scripts/_shared/work/guide.md](../../scripts/_shared/work/guide.md) |

@@ -1,6 +1,7 @@
 ---
 name: local-preflight
 description: 7サービスの操作種別と承認要否を、ローカルの一覧に照らして確認する。「投稿前に必要な確認」「読み取りか更新か」「承認が要る操作を調べて」で使う。Use when checking connector requirements offline. SKIP when executing requests such as a Slack post (slack) or a GitHub query (github).
+compatibility: Node.js 24 以上が要る。
 ---
 
 # サービス連携の事前確認
@@ -19,7 +20,7 @@ description: 7サービスの操作種別と承認要否を、ローカルの一
 
 ## 前提
 
-Node.js 22 以上。必要な入力は公開されている操作名一つ。
+Node.js 24 以上。必要な入力は公開されている操作名一つ。
 
 ## 実行モード判定
 

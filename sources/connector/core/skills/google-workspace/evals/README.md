@@ -18,20 +18,17 @@
 
 ## 実行確認方法
 
-各ケースの「入力」セクションのフレーズで Claude Code を起動し、「期待動作」「期待出力」と一致することを目視確認する。
+各ケースの「入力」セクションのフレーズで対象のホストを起動し、「期待動作」「期待出力」と一致することを目視確認する。
 
 - 各ケースは MCP ツール（*）への実アクセスを前提とするため、`run_evals.py` による自動実行の対象外とする（runnable フロントマターなし）
 - 書き込み系ケース（case-03）の確認は、検証用フォルダに対して行うこと
 - 質問機能または会話 の実発火・承認 UX は機械検証の射程外のため、人間レビューで確認する
 
-## demo.sh（構造検証）
+## 機械での検査
 
-`demo.sh` は外部 API を一切呼ばない読み取り専用の構造検証スクリプト。SKILL.md の存在・frontmatter（`name: google-workspace`）・参照 references ファイルの存在・evals ケースファイルの存在を確認する。
+リポジトリのルートで動かす。どちらも外部と通信しない。
 
 ```bash
-# 計画のみ表示（副作用ゼロ; 既定）
-bash demo.sh
-
-# 検証を実行（読み取り専用チェックのみ）
-bash demo.sh --no-whatif
+node tooling/toolkit.mjs validate --name connector      # frontmatter、必須のファイル、リンク切れ、配布物との一致
+node --test tests/v100/plugins/connector.test.mjs       # 同梱スクリプトの動作
 ```

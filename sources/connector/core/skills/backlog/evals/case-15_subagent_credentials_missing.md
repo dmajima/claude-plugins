@@ -9,7 +9,7 @@
 | 起動フレーズ | 他プラグインが subagent-protocol.md のテンプレートに従い `Agent()` で起動。args: `読み取りのみ。OTHER-1 の件名・本文・コメントを取得して` + 出力ディレクトリ + マニフェスト返却指示 |
 | 引数 | 課題キー `OTHER-1`（対象スペース `otherspace.backlog.jp`） |
 | フラグ | なし |
-| 既存状態 | credentials-manager プラグイン未導入。`~/.claude/credentials.json` が存在しない（またはエントリ・`domains` 不一致） |
+| 既存状態 | credentials-manager プラグイン未導入。本人が選んだ `credentials.json` が無い（またはエントリ・`domains` 不一致） |
 
 ## 期待動作
 

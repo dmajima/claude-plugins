@@ -1,0 +1,36 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "connector",
+  "version": "4.0.0",
+  "description": "7サービスの取得と承認付き操作、レンダリング確認",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "backlog",
+    "azure-devops",
+    "tfs",
+    "github",
+    "projectboard",
+    "hue",
+    "wbs",
+    "critical-path",
+    "connector",
+    "integration",
+    "api",
+    "rendering-check",
+    "pull-request",
+    "inline-comment",
+    "work-item",
+    "commit",
+    "ailead",
+    "meeting",
+    "transcript",
+    "slack",
+    "google-drive",
+    "google-workspace",
+    "mcp",
+    "shared-files"
+  ]
+}

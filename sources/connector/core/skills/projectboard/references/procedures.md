@@ -13,7 +13,7 @@ API 仕様の詳細は [api-spec.md](api-spec.md)（読み取り）/ [api-write.
 | Cookie | `$PB_DIR/cookies.txt` を同じ取得回でのみ共有。相対パス `cookies.txt` 禁止 |
 | 認証値 | [認証の事前確認](../../../references/credentials-precheck.md) に従い、本人の非公開端末で `PB_TENANT` / `PB_EMAIL` / `PB_PASSWORD` を必要な処理だけに設定する。スクリプトから保管先を自動探索せず、引数、ログ、チャットに値を残さない。 |
 | 機密マスク | ログ / 標準出力に Cookie 値・パスワード・トークンを出さない |
-| Python | venv の python を明示指定。先頭で `sys.stdout.reconfigure(encoding='utf-8')`。`open()` は `encoding='utf-8'` 明示 |
+| Python | venv の python を明示指定し、`-B` を付ける。先頭で `sys.stdout.reconfigure(encoding='utf-8')`。`open()` は `encoding='utf-8'` 明示 |
 
 ## 1. 共通: 入力解決と認証
 
@@ -28,12 +28,12 @@ URL 入力時の urlKey → UUID 変換:
 
 ```bash
 PY="$WORK_DIR/.venv/Scripts/python.exe"   # Unix は .venv/bin/python
-UUID=$("$PY" "${SKILL_DIR}/scripts/resolve/urlkey.py" "$URLKEY")
+UUID=$("$PY" -B "${SKILL_DIR}/scripts/resolve/urlkey.py" "$URLKEY")
 ```
 
 ### 1.2 認証情報の取得とログイン
 
-1. 利用中のホストで [認証の事前確認](../../../references/credentials-precheck.md) を行う。本人の非公開端末で必要な処理にだけ環境変数を注入し、引数や会話に値を載せない。
+1. 作業先に専用の取得回 `$PB_DIR` を作り、除外の設定に入っていなければ警告する（[取得回の作成](setup.md#取得回の作成)）。利用中のホストで [認証の事前確認](../../../references/credentials-precheck.md) を行う。本人の非公開端末で必要な処理にだけ環境変数を注入し、引数や会話に値を載せない。
 2. テナント `{tenant}.pm.apps.worksap.com` と `PB_TENANT` が本人の明示した対象に一致することを確認する。照合できない場合は停止する。
 3. ログイン実行:
 
@@ -91,11 +91,11 @@ jq -r --arg key "SAMPLE-67" \
 
 ```bash
 # 標準 10 列
-"$PY" "${SKILL_DIR}/scripts/format/tasks_to_csv.py" \
+"$PY" -B "${SKILL_DIR}/scripts/format/tasks_to_csv.py" \
   "$PB_DIR/pb_wbsnodes.json" "$PB_DIR/pb_tasks.csv"
 
 # 全列（シートの列定義から動的生成 — ADR-8。pb_pagedetail.json が必要）
-"$PY" "${SKILL_DIR}/scripts/format/tasks_to_csv.py" \
+"$PY" -B "${SKILL_DIR}/scripts/format/tasks_to_csv.py" \
   "$PB_DIR/pb_wbsnodes.json" "$PB_DIR/pb_tasks.csv" \
   --mode all --page-detail "$PB_DIR/pb_pagedetail.json"
 ```
@@ -103,7 +103,7 @@ jq -r --arg key "SAMPLE-67" \
 ## 3. シート全体の構造解析（クリティカルパス含む）
 
 ```bash
-"$PY" "${SKILL_DIR}/scripts/format/analyze_schedule.py" \
+"$PY" -B "${SKILL_DIR}/scripts/format/analyze_schedule.py" \
   "$PB_DIR/pb_wbsnodes.json" \
   --out-json "$PB_DIR/pb_analysis.json" > "$PB_DIR/pb_analysis.md"
 ```
@@ -132,7 +132,7 @@ jq -r --arg key "SAMPLE-67" \
 
 ```bash
 unset PB_EMAIL PB_PASSWORD
-"$PY" "$SKILL_DIR/scripts/write/stomp_session.py" \
+"$PY" -B "$SKILL_DIR/scripts/write/stomp_session.py" \
   "$PB_DIR" "$PB_TENANT" "$UUID" "$SOURCE_ID" \
   -- bash "$SKILL_DIR/scripts/write/post_node_api.sh" \
   "$PB_DIR" updateNodeContent "$PB_DIR/pb_body.json"
@@ -177,7 +177,7 @@ jq -n --arg activity UPDATE_PROPERTY --arg pid "$UUID" --arg wbsId "$SOURCE_ID" 
 
 ```bash
 bash "${SKILL_DIR}/scripts/cleanup/cleanup_sensitive.sh" "$WORK_DIR" "$PB_RUN"
-bash "${PACKAGE_DIR}/scripts/setup/teardown_venv.sh" "$WORK_DIR"   # 後続タスクで使わない場合
+bash "${PACKAGE_DIR}/scripts/_shared/venv/teardown_venv.sh" -WorkDir "$WORK_DIR"   # 後続タスクで使わない場合。対象の確認だけ
 ```
 
 成果物（CSV / 解析レポート）を残す場合は cleanup 前にセッションフォルダ直下へ移動する。

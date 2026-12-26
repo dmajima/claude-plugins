@@ -2,11 +2,11 @@
 
 外部サービス（Backlog / Azure DevOps）へ投稿する本文が、投稿先のレンダリング方式で意図どおり表示されるかを **投稿前に** 検証するスキルです。記法不一致・意図しない自動リンクやメンション・構造崩れ・機密情報・サイズ超過を検出し、プレビューと修正案を提示します。
 
-Claude Code では `/connector:render-check`、Codex では `$connector:render-check` で同じ [スキル](SKILL.md) を指定できます。
+起動の書き方はホストによって違います。[プラグインの README](../../README.md) の導入手順を確認してください。
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 責務（要約）
 
@@ -22,7 +22,6 @@ Claude Code では `/connector:render-check`、Codex では `$connector:render-c
 
 ### 前提
 
-- Claude Code または Codex がインストール済み
 - connector プラグインがインストール済み
 
 ## 使い方
@@ -60,8 +59,6 @@ System.out.println("done");
 1. **検出（FAIL）**: NOTATION で 3 件を検出します。`## 見出し`・`**太字**`・バッククォートのコードフェンスは Backlog 記法スペースではレンダリングされず、そのまま文字として表示されるため、行番号付きで FAIL を報告します
 2. **修正案の提示**: 変換表に基づく修正済み本文を提示します（`## 修正内容` → `** 修正内容`、`**強調表示**` → `''強調表示''`、コードフェンス → `{code:java}` 〜 `{/code}`）
 3. **再チェック（PASS）**: 採用すると修正後本文で 5 カテゴリ全てを再チェックし、検出なしで総合判定 PASS となり、確定本文を呼び出し元へ引き渡します
-
-詳細な期待挙動は `evals/case-01_backlog_notation_fail.md` を参照してください。
 
 ## チェックカテゴリ
 
@@ -102,15 +99,12 @@ System.out.println("done");
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
 skills/render-check/
 ├── SKILL.md                                  # スキル定義（担当エージェントが実行時に読み込む）
-├── README.md                                 # 本ファイル（人間向け・両ホストとも実行時は不参照）
-├── references/
-│   └── check-procedures.md                   # 5 カテゴリ検査の適用手順（前処理・判定・結果組み立て）
-└── evals/                                    # 動作例と期待結果、demo.sh
+├── README.md                                 # 本ファイル（人間向け。実行時は不参照）
+└── references/
+    └── check-procedures.md                   # 5 カテゴリ検査の適用手順（前処理・判定・結果組み立て）
 ```
 
 検出パターンの定義本体はプラグイン共通の `../../references/rendering/` 配下（backlog-notation.md / backlog-markdown.md / azure-devops-markdown.md）にあります。
@@ -124,4 +118,3 @@ skills/render-check/
 | `../../references/rendering/backlog-notation.md` | Backlog 記法の検出パターン・変換表 |
 | `../../references/rendering/backlog-markdown.md` | Backlog Markdown の検出パターン・変換表 |
 | `../../references/rendering/azure-devops-markdown.md` | Azure DevOps（PR / 作業項目）の検出パターン・変換表 |
-| `evals/` | 動作分岐の期待挙動 |

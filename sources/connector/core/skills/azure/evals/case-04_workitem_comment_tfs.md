@@ -9,7 +9,7 @@
 | 起動フレーズ | "https://tfs.example.local/tfs/DefaultCollection/WebApp/_workitems/edit/456 に調査結果をコメントして"（下書きは会話中に提示済みで、Markdown の見出し `## 調査結果`・太字 `**原因**`・コードフェンスを含む） |
 | 引数 | 作業項目 URL（コレクション `DefaultCollection` / プロジェクト `WebApp` / 作業項目 ID `456`）+ Markdown 下書き |
 | フラグ | なし（対話モード） |
-| 既存状態 | `~/.claude/credentials.json` の `tfs-password` エントリに `domains: ["tfs.example.local"]` と非空の `username`・`value` が登録済み / 作業項目 456 が存在する |
+| 既存状態 | 本人が選んだ `credentials.json` の `tfs-password` エントリに `domains: ["tfs.example.local"]` と非空の `username`・`value` が登録済み / 作業項目 456 が存在する |
 
 ## 期待動作
 

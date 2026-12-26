@@ -1,11 +1,12 @@
 ---
 name: backlog
 description: Backlog の課題検索・課題/コメント取得・コメント投稿・メタ情報更新（ステータス等）・共有ファイル一覧取得を行うスキル。「Backlog で PROJ-123 を取得」「課題検索」「コメント投稿」「ステータス変更」等で起動。/file/ か /alias/file/ を含む Backlog URL の入力でも起動。Use when operating Backlog issues or shared files. SKIP when target is Azure DevOps (use azure) or rendering-only check (use render-check).
+compatibility: Bash 4 以上、curl 7.55 以上、jq 1.6 以上が要る。指定した認証情報ストアの照合には、Node.js 24 以上と Git 2.25 以上も要る。
 ---
 
 # Backlog
 
-両ホストで[実行条件と作業先・操作 ID の対応](../../references/service-context.md)を先に確認する。操作の種別や承認要件だけを調べる依頼は `local-preflight` に渡す。投稿せずに本文の表示を確認する依頼は `render-check` に渡す。
+[実行条件と作業先・操作 ID の対応](../../references/service-context.md)と[ホスト別の補足](../../references/host.md)を先に確認する。操作の種別や承認要件だけを調べる依頼は `local-preflight` に渡す。投稿せずに本文の表示を確認する依頼は `render-check` に渡す。
 
 Backlog REST API v2 で課題の検索・取得・コメント取得（読み取り）、コメント投稿・ステータス等メタ情報更新（書き込み）、共有ファイルの一覧取得・メタデータ取得（読み取り）を行うスキル。すべての書き込みにユーザー承認が必要。本文の投稿・更新では承認前に `render-check` を実行する。
 
@@ -133,4 +134,4 @@ Backlog REST API v2 で課題の検索・取得・コメント取得（読み取
 | サブエージェント呼び出しプロトコル（SSOT） | [../../references/subagent-protocol.md](../../references/subagent-protocol.md) |
 | Backlog 記法ルール | [../../references/rendering/backlog-notation.md](../../references/rendering/backlog-notation.md) |
 | Backlog Markdown ルール | [../../references/rendering/backlog-markdown.md](../../references/rendering/backlog-markdown.md) |
-| 動作例 | [evals/](evals/) |
+| 作業 ID と進捗の手順 | [../../scripts/_shared/work/guide.md](../../scripts/_shared/work/guide.md) |

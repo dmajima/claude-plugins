@@ -9,7 +9,7 @@
 | 起動フレーズ | "このリンクのファイルを見せて https://example.backlog.jp/alias/file/9999999" |
 | 引数 | エイリアス URL（存在しない ID） |
 | フラグ | なし（対話モード） |
-| 既存状態 | `~/.claude/credentials.json` に `domains` に `example.backlog.jp` を含む API キーエントリが存在する。プロジェクトキー `PROJ` は会話文脈から既知 |
+| 既存状態 | 本人が選んだ `credentials.json` に `domains` に `example.backlog.jp` を含む API キーエントリが存在する。プロジェクトキー `PROJ` は会話文脈から既知 |
 
 ## 期待動作
 

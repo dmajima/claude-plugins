@@ -9,7 +9,7 @@
 | 起動フレーズ | "Backlog の PROJ プロジェクトで『ログイン』に関する課題を検索して" |
 | 引数 | プロジェクトキー `PROJ` / 検索キーワード `ログイン`（スペースは `example.backlog.jp`） |
 | フラグ | なし（対話モード） |
-| 既存状態 | `~/.claude/credentials.json` に `domains` に `example.backlog.jp` を含む API キーエントリ（`value` 非空）が存在する |
+| 既存状態 | 本人が選んだ `credentials.json` に `domains` に `example.backlog.jp` を含む API キーエントリ（`value` 非空）が存在する |
 
 ## 期待動作
 

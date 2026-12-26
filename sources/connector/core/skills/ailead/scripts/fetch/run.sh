@@ -3,7 +3,7 @@
 #
 # 使い方:
 #   bash "${SKILL_DIR}/scripts/fetch/run.sh" \
-#     --python "<venv>/Scripts/python" \
+#     --python "<作業用の環境>/Scripts/python.exe" \
 #     --url "<ailead共有URL>" \
 #     --output "<出力ディレクトリ>"
 
@@ -35,4 +35,4 @@ if [ ! -f "$PYTHON_EXE" ]; then
   exit 1
 fi
 
-"$PYTHON_EXE" "$FETCH_SCRIPT" --url "$URL" --output "$OUTPUT"
+"$PYTHON_EXE" -B "$FETCH_SCRIPT" --url "$URL" --output "$OUTPUT"

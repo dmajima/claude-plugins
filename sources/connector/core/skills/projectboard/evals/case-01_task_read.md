@@ -9,7 +9,7 @@
 | 起動フレーズ | "ProjectBoard のこのシートのタスクを CSV にして https://example-tenant.pm.apps.worksap.com/wbs/project/wmVbmMRxdCcORy8oUSPGv/issue/xYzW?lyt=1" |
 | 引数 | シート URL（tenant / urlKey / sheetCode を含む） |
 | フラグ | なし（対話モード） |
-| 既存状態 | `~/.claude/credentials.json` に `hue-projectboard` エントリが存在し、`domains` に `example-tenant.pm.apps.worksap.com`を含む |
+| 既存状態 | 本人が選んだ `credentials.json` に `hue-projectboard` エントリが存在し、`domains` に `example-tenant.pm.apps.worksap.com`を含む |
 
 ## 期待動作
 

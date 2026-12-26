@@ -9,7 +9,7 @@
 | 起動フレーズ | "https://tfs.example.com/DefaultCollection/MyProject/_git/myrepo/pullrequest/45 にインラインコメントを投稿。ファイル: /src/Controllers/OrderController.cs, 開始行: 120, 終了行: 135, 本文: SQL インジェクションの可能性があります。パラメータ化クエリを使用してください。" |
 | 引数 | PR URL + ファイルパス + 行範囲 + 投稿本文 |
 | フラグ | なし（対話モード・パターン A） |
-| 既存状態 | `~/.claude/credentials.json` に `tfs-password` エントリ（`tfs.example.com` が `urls` / `domains` に登録済み）。PR 45 は active |
+| 既存状態 | 本人が選んだ `credentials.json` に `tfs-password` エントリ（`tfs.example.com` が `urls` / `domains` に登録済み）。PR 45 は active |
 
 ## 期待動作
 

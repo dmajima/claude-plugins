@@ -1,11 +1,12 @@
 ---
 name: google-workspace
 description: Google Drive のファイル検索・読取・作成・コピー・メタデータ取得・権限確認を MCP 経由で行うスキル。「Drive で議事録を検索して」「Google ドキュメントを作成して」「スプレッドシートを読んで」等で起動。Use when searching, reading, or creating Google Drive files. SKIP when target is another service (use backlog / azure / projectboard / ailead / slack).
+compatibility: ホストの認証済みの Google Drive 連携が要る。連携が無いときの直接の読み取りには、Bash 4 以上、curl 7.55 以上、Node.js 24 以上、Git 2.25 以上が要る。
 ---
 
 # Google Workspace Connector
 
-両ホストで[実行条件と作業先・操作 ID の対応](../../references/service-context.md)を先に確認する。接続しない確認だけの依頼は `local-preflight` に渡す。
+[実行条件と作業先・操作 ID の対応](../../references/service-context.md)と[ホスト別の補足](../../references/host.md)を先に確認する。接続しない確認だけの依頼は `local-preflight` に渡す。
 
 Google Drive のファイル操作を行うコネクタスキル。
 MCP ツール経由で認証済みの Google Workspace 接続を利用する。
@@ -141,4 +142,4 @@ MCP ツール利用不可の場合は MCP 導入サポート or 直接 API の�
 | MCP フォールバック | [`references/mcp-fallback.md`](references/mcp-fallback.md) |
 | API 安全原則 | [`../../references/safe-api-access.md`](../../references/safe-api-access.md) |
 | サブエージェント呼び出しプロトコル（SSOT） | [`../../references/subagent-protocol.md`](../../references/subagent-protocol.md) |
-| 動作分岐検証 | [`evals/`](evals/) |
+| 作業 ID と進捗の手順 | [`../../scripts/_shared/work/guide.md`](../../scripts/_shared/work/guide.md) |

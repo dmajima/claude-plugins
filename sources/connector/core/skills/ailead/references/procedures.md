@@ -13,7 +13,7 @@
 ```bash
 # Windows の例。Unix は .venv/bin/python を使う。
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
-"${FETCH_WORK:?}/.venv/Scripts/python.exe" \
+"${FETCH_WORK:?}/.venv/Scripts/python.exe" -B \
   "${SKILL_DIR}/scripts/fetch/fetch_share.py" \
   --url "${SHARE_URL:?}" \
   --output "${WORK_DIR:?}"
@@ -31,7 +31,7 @@ Windows の PowerShell から起動する場合は [Start-Job ラッパー](../.
 
 ### 保存した版の記録
 
-4点を保存した直後に、単独なら取得主担当、委譲時は成功マニフェストと実体を照合した親が、同じ作業の `progress.md` に取得元 `ailead 外部取得` と4行の版記録を追記する。各行は `- workspace/ファイル名 SHA256 実バイトの小文字16進64桁`。共有キーや API の `operationHash` を記録しない。同梱の[版の照合スクリプト](../scripts/fetch/receipt.mjs)を Node.js で実行して4行を計算し、主担当の通常の進捗更新に含める。コマンドから進捗ファイルに直接リダイレクトしない。
+4点を保存した直後に、単独なら取得主担当、委譲時は成功マニフェストと実体を照合した親が、同じ作業の `progress.md` に取得元 `ailead 外部取得` と4行の版記録を追記する。各行は `- workspace/ファイル名 SHA256 実バイトの小文字16進64桁`。共有キーや API の `operationHash` を記録しない。同梱の[版の照合スクリプト](../scripts/fetch/receipt.mjs)を Node.js で実行して4行を計算する。[進捗の更新の操作](../../../scripts/_shared/work/guide.md)は 1 行の文しか受けないので、更新を済ませた後に、主担当が `progress.md` の末尾へ取得元と4行を書き足し、`resume` で読み直して新しい `sha` を使う。コマンドから進捗ファイルに直接リダイレクトしない。
 
 ```bash
 node "${SKILL_DIR:?}/scripts/fetch/receipt.mjs" "${WORK_DIR:?}"

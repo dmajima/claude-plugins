@@ -18,18 +18,13 @@
 
 ## 実行確認方法
 
-各ケースの「入力」セクションのフレーズ・前提状態で Claude Code を起動し、「期待動作」「期待出力」と一致することを目視確認する。質問機能または会話 の実発火・選択肢の文言・プレビューの読みやすさは機械検証の射程外のため、人間レビューで確認する。
+各ケースの「入力」セクションのフレーズ・前提状態で対象のホストを起動し、「期待動作」「期待出力」と一致することを目視確認する。質問機能または会話 の実発火・選択肢の文言・プレビューの読みやすさは機械検証の射程外のため、人間レビューで確認する。
 
-## demo.sh（構造検証）
+## 機械での検査
 
-スキル定義と参照ファイルの構造を **読み取り専用** で検証するスクリプト。外部 API 呼び出し・ネットワーク通信・ファイル変更を一切行わない。
+リポジトリのルートで動かす。どちらも外部と通信しない。
 
 ```bash
-# 計画のみ表示（副作用ゼロ; 既定）
-bash sources/connector/core/skills/render-check/evals/demo.sh
-
-# 読み取り専用チェックを実行
-bash sources/connector/core/skills/render-check/evals/demo.sh --no-whatif
+node tooling/toolkit.mjs validate --name connector      # frontmatter、必須のファイル、リンク切れ、配布物との一致
+node --test tests/v100/plugins/connector.test.mjs       # 同梱スクリプトの動作
 ```
-
-検証内容: `SKILL.md` の存在と frontmatter `name: render-check`、`references/check-procedures.md` の存在、プラグイン共通レンダリングルール 3 ファイルの存在、SKILL.md 内の 5 カテゴリ定義、ケースファイル 7 件の存在、ケースファイルが仕様書専用（runnable フロントマター無し）であること。

@@ -2,11 +2,11 @@
 
 Slack ワークスペースの情報取得・メッセージ送信・Canvas操作を行うコネクタスキル。
 
-Claude Code では `/connector:slack`、Codex では `$connector:slack` で同じ [スキル](SKILL.md) を指定できます。
+起動の書き方はホストによって違います。[プラグインの README](../../README.md) の導入手順を確認してください。
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+この README は人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -14,13 +14,13 @@ Claude Code では `/connector:slack`、Codex では `$connector:slack` で同�
 
 ### 前提
 
-- Claude Code または Codex に connector を導入済み
+- connector を導入済み
 - 現在のホストで承認済みの Slack 連携を使用
 - 認証済みの MCP 接続ではトークンの追加登録は不要。対象アカウントと操作権限を確認します。
 
 ### 起動方法
 
-「使い方」のトリガーフレーズ / コマンドで自動起動します。
+「使い方」のトリガーフレーズか、操作の指定で起動します。
 
 ## 使い方
 
@@ -32,12 +32,14 @@ Slack の #general の最新メッセージを見せて
 Slack の #dev に「デプロイ完了」と送信して
 ```
 
-### Claude Code のコマンド
+### 操作の指定
 
-| コマンド | 説明 |
+操作を明示するときは、スキルに `operation=<操作 ID>` と、対象・依頼内容を渡します。
+
+| 操作 ID | 説明 |
 |---------|------|
-| `/connector:slack-read` | チャンネル・メッセージ・ユーザーの検索・読取 |
-| `/connector:slack-post` | メッセージ送信・リアクション・Canvas操作 |
+| `slack-read` | チャンネル・メッセージ・ユーザーの検索・読取 |
+| `slack-post` | メッセージ送信・リアクション・Canvas操作 |
 
 ## 動作例
 
@@ -62,13 +64,11 @@ MCP を利用できない場合は、接続設定を案内するか、本人の�
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
 skills/slack/
 ├── SKILL.md                              # スキル定義
 ├── README.md                             # 人間向けリファレンス（本ファイル）
-├── references/
-│   └── mcp-tools.md                      # MCP ツール詳細仕様
-└── evals/                                # 動作例と期待結果
+└── references/
+    ├── mcp-tools.md                      # MCP ツール詳細仕様
+    └── mcp-fallback.md                   # 連携が利用できないときの手順
 ```

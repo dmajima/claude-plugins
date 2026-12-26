@@ -1,6 +1,10 @@
+// ProjectBoard の取得回。処理の間だけ使うファイルを置く専用のディレクトリを作り、終わりに片付ける。
+//   node run-dir.mjs --create <workspace>         作って、名前を標準出力に 1 行で返す
+//   node run-dir.mjs <workspace> <取得回の名前>   このスキルが書いた、決まった名前のファイルだけを消す
 import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync,
   rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
-import { basename, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { openProject } from '../../../../scripts/_shared/work/repository.mjs'
 
 // Only the files written by this skill. HAR captures and reports are not temporary outputs.
 const temporary = [
@@ -23,6 +27,20 @@ function regular(path) {
   return true
 }
 
+// 取得回には、ログイン済みの Cookie が平文で入る。置き場が Git に取り込まれ得るかを、作る前に確かめる。
+// 作業領域に追跡済みのファイルがあれば止まる（条件は、作業 ID の手順と同じ）。いちばん近いリポジトリの .agent/.local/ の下で
+// なければ、追跡されているかを確かめられないので、それも止まる。
+// 除外の設定に入っていないだけなら、止めずに false を返す。Git の外では null。
+function ignoredByGit(workspace) {
+  let root = workspace
+  while (!lstatSync(join(root, '.git'), { throwIfNoEntry: false })) {
+    if (dirname(root) === root) return null
+    root = dirname(root)
+  }
+  if (!workspace.startsWith(join(root, '.agent/.local') + sep)) throw Error('Outside the work area')
+  return openProject(root, 'work').ignored()
+}
+
 function run(args) {
   const create = args[0] === '--create'
   const root = create ? args[1] : args[0]
@@ -31,9 +49,13 @@ function run(args) {
   const workspace = resolve(root)
   directory(workspace)
   if (create) {
+    const ignored = ignoredByGit(workspace)
     const dir = mkdtempSync(join(workspace, 'projectboard-'))
     writeFileSync(join(dir, owner), dir, { flag: 'wx', mode: 0o600 })
-    return console.log(basename(dir))
+    console.log(basename(dir))
+    // 標準出力は名前だけにして、状態は標準エラー出力で知らせる。利用者に警告するのは、呼び出した手順の側。
+    if (ignored === false) console.error('ignored: false（取得回の置き場が、Git の除外の設定に入っていない。処理の間、ログイン済みのセッションが平文で入ることを、利用者に警告してから続ける）')
+    return
   }
   if (!/^projectboard-[A-Za-z0-9]{6}$/.test(args[1])) throw Error('Invalid run ID')
   const dir = join(workspace, args[1])
@@ -47,7 +69,9 @@ function run(args) {
   console.log(`機密ファイル後始末完了: ${targets.length} 件削除`)
 }
 
-try { run(process.argv.slice(2)) } catch {
-  console.error('ProjectBoard の取得回と作業先を確認してください。残存ファイルは自動で再削除しません。')
+try { run(process.argv.slice(2)) } catch (error) {
+  // 共有の検査が止めたときは、理由コードを付ける。作業 ID と進捗の手順の 5 節で引ける。
+  console.error(error.reason ? `${error.reason}: ${error.message}` :
+    'ProjectBoard の取得回と作業先を確認してください。残存ファイルは自動で再削除しません。')
   process.exitCode = 1
 }

@@ -1,11 +1,12 @@
 ---
 name: projectboard
 description: HUE ProjectBoard の WBS タスク読み書き・スケジュールシート構造解析（クリティカルパス含む）を行うスキル。「ProjectBoard のタスクを取得」「WBS を CSV で」「タスクを追加」「クリティカルパスを分析」等で起動。書き込み前に承認必須。Use when operating HUE ProjectBoard WBS tasks or schedule sheets. SKIP when target is Backlog (use backlog) or Azure DevOps (use azure).
+compatibility: Node.js 24 以上、Git 2.25 以上、Bash 4 以上、curl 7.55 以上、jq 1.6 以上、Python 3.11 以上が要る。
 ---
 
 # ProjectBoard
 
-両ホストで[実行条件と作業先・操作 ID の対応](../../references/service-context.md)を先に確認する。接続しない確認だけの依頼は `local-preflight` に渡す。
+[実行条件と作業先・操作 ID の対応](../../references/service-context.md)と[ホスト別の補足](../../references/host.md)を先に確認する。接続しない確認だけの依頼は `local-preflight` に渡す。
 
 HUE ProjectBoard（Works Applications のプロジェクト管理 SaaS）の WBS タスクを Cookie セッション +
 REST API で操作するスキル。読み取り（タスク取得・CSV 化）、スケジュールシート全体の構造解析
@@ -71,7 +72,7 @@ REST API で操作するスキル。読み取り（タスク取得・CSV 化）�
 ### 2. 入力解決・セッション確立
 
 - 参照: [references/procedures.md](references/procedures.md) セクション 0〜1
-- 対象の `.agent/.local/work/<ID>/progress.md` を照合し、同じタスクの `workspace/`（`$WORK_DIR`）に venv を用意する。[環境構築手順](references/setup.md) に従い毎回専用の `$PB_DIR` を新設し、ログイン・取得・書き込みの作業先に指定する
+- 対象の `.agent/.local/work/<ID>/progress.md` を照合し、同じタスクの `workspace/`（`$WORK_DIR`）に venv を用意する。[環境構築手順](references/setup.md) に従い毎回専用の `$PB_DIR` を新設し、ログイン・取得・書き込みの作業先に指定する。作業フォルダが Git の除外の設定に入っていなければ、止めずに、ログイン済みのセッションが入ることを添えて警告する
 - URL 入力なら tenant / urlKey / sheetCode を抽出し、`scripts/resolve/urlkey.py` で UUID に変換する
 - Step 1 で解決した認証値（[../../references/credentials-precheck.md](../../references/credentials-precheck.md)
   セクション 1 の解決順序）を `PB_TENANT` / `PB_EMAIL` / `PB_PASSWORD` 環境変数として
@@ -159,4 +160,4 @@ REST API で操作するスキル。読み取り（タスク取得・CSV 化）�
 | 認証事前確認 | [../../references/credentials-precheck.md](../../references/credentials-precheck.md) |
 | API アクセス安全原則 | [../../references/safe-api-access.md](../../references/safe-api-access.md) |
 | サブエージェント呼び出しプロトコル（SSOT） | [../../references/subagent-protocol.md](../../references/subagent-protocol.md) |
-| 動作例 | [evals/](evals/) |
+| 作業 ID と進捗の手順 | [../../scripts/_shared/work/guide.md](../../scripts/_shared/work/guide.md) |

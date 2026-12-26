@@ -9,14 +9,14 @@
 | 起動フレーズ | "Backlog で PROJ-123 の内容とコメントを見せて" |
 | 引数 | 課題キー `PROJ-123`（スペースは過去の会話・課題 URL から `example.backlog.jp` と特定できる） |
 | フラグ | なし（対話モード） |
-| 既存状態 | `~/.claude/credentials.json` に `domains` に `example.backlog.jp` を含む API キーエントリ（`value` 非空）が存在する |
+| 既存状態 | 本人が選んだ `credentials.json` に `domains` に `example.backlog.jp` を含む API キーエントリ（`value` 非空）が存在する |
 
 ## 期待動作
 
 ### Phase 1: 認証事前確認
 
 - 対象スペースのホストを `example.backlog.jp` に確定する
-- `~/.claude/credentials.json` の各エントリの `domains` と `example.backlog.jp` を照合し、一致エントリの `value` が非空であることを確認する（credentials-precheck.md）
+- 本人が選んだ `credentials.json` の各エントリの `domains` と `example.backlog.jp` を照合し、一致エントリの `value` が非空であることを確認する（credentials-precheck.md）
 - API キーのフル値は会話出力しない
 
 ### Phase 2: 操作種別判定

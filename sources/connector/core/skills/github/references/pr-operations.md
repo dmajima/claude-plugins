@@ -57,6 +57,6 @@
 
 ## 経路判定の確認
 
-[判定関数](../scripts/operations/plan.mjs)は両ホスト共通の手順を接続せず確認する補助で、実操作に Node.js を要求しない。`planGitHub` には上表の `operation`、新規の検討なら `phase: 'fresh'`、確認した `host` と、本人が代替を選択した場合のみ `cliChosen: true` と `cli` を渡す。対象や権限を照合済みの経路は `state: 'ready'` と `capabilities` に上表の機能名の配列を指定する。未提供は `unavailable`、未認証は `unauthenticated`、権限拒否は `denied` と区別する。状態や能力が不明なら確認済みとしない。中断、結果不明、head 変更や部分取得は新規とせず、先に照合する。
+[判定関数](../scripts/operations/plan.mjs)は、どのホストでも共通の手順を接続せず確認する補助で、実操作に Node.js を要求しない。`planGitHub` には上表の `operation`、新規の検討なら `phase: 'fresh'`、確認した `host` と、本人が代替を選択した場合のみ `cliChosen: true` と `cli` を渡す。対象や権限を照合済みの経路は `state: 'ready'` と `capabilities` に上表の機能名の配列を指定する。未提供は `unavailable`、未認証は `unauthenticated`、権限拒否は `denied` と区別する。状態や能力が不明なら確認済みとしない。中断、結果不明、head 変更や部分取得は新規とせず、先に照合する。
 
 返り値の `route` は候補に過ぎない。`required` は必要な機能、`decision` は次の確認または停止理由。入力には PR、本文、認証情報、承認記録を含めない。`authorized` と `executed` は常に偽で、承認や送信を代行しない。
