@@ -12,7 +12,7 @@
 
 ## 自動の通知
 
-次の 3 つを、実行を止めずに知らせる。通知が無くても、手動の検査（`check.mjs`・`validate`）は同じ内容を確かめられる。
+次の 3 つを、実行を止めずに知らせる。届かないときも、同じことを手動で検査できる（次の節）。
 
 | 機能 | いつ | 宛先 |
 |---|---|---|
@@ -21,6 +21,24 @@
 | `stop-check` | 応答の終わり | 利用者の画面 |
 
 `[extension-toolkit:<機能>]` で始まる知らせは、変更の種類と件数だけを伝える。パスは含まれないので、`git status` で対象を確かめてから直す。
+
+## 手動の検査
+
+通知と同じ検査を、JSON を渡して動かす。`CLI` は [cli.mjs](../scripts/hooks/cli.mjs) の絶対パスで、対象のリポジトリの中で動かす。
+
+```sh
+echo '{"formatVersion":1,"feature":"stop-check"}' | node "$CLI"
+echo '{"formatVersion":1,"feature":"edit-advice","paths":["sources/example/core/plugin.json"]}' | node "$CLI"
+```
+
+| `feature` | 確かめること |
+|---|---|
+| `edit-advice` | `paths`（ルートからの相対）に対応するスキルと、生成物や凍結中の旧構成に当たらないか |
+| `commit-check` | commit する内容で、変更のあるプラグインの版が公開中の版より上か（旧構成は、HEAD から上がっているか）。見るのは索引で、`"compare":"all"` なら追跡しているファイルの作業中の内容 |
+| `stop-check` | 公開の枝から分かれた後の commit と、作業中の変更について、同じこと |
+
+終了コードは、0 が問題なし、1 が知らせることあり、2 が調べられなかったか失敗。2 は、確かめたことにならない。
+配布物の形と、版を上げる要否の最終の判定は、これとは別の検査（`validate`・`check.mjs`）で行う（[native.md](native.md) の 3 節と 8 節）。
 
 ## Claude Code だけの設定
 

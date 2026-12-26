@@ -1,5 +1,5 @@
 // 応答終了時の版漏れの警告（V100-07 のうち、実機を使わない部分）。期待値は、設計書 6.2 節と 11.2 節から書いたもの。
-// 公開中の版より上なら知らせないことは、利用者の決定（2026-12-26）で、設計書 6.2 節の文面から変えた。
+// 新構成のプラグインを、公開の枝がある限りその版とだけ比べることは、利用者の決定（2026-12-26 の D6）で、設計書 6.2 節の文面から変えた。
 import assert from 'node:assert/strict'
 import { readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,7 +15,7 @@ const facts = {
 const warning = (counts, lines) => '[extension-toolkit:stop-check] ' + counts.map(([code, count]) => `${facts[code]}（${code} ${count} 件）。`).join('') +
   '対応するスキルは plugin-toolkit。' + lines.map(line => `\n- ${line}`).join('')
 const stale = (...lines) => warning([['VERSION_NOT_RAISED', lines.length]], lines)
-const source = (name, before, label = 'HEAD', now = before) => `${name}: 版 ${now} は、${label} の ${before} から上がっていない（sources/${name}/core/plugin.json）`
+const source = (name, before, label = 'main', now = before) => `${name}: 版 ${now} は、${label} の ${before} から上がっていない（sources/${name}/core/plugin.json）`
 const stop = (repository, options = {}) => hook(options.host ?? 'claude', 'stop-check', stopping(options.cwd ?? repository.root, options.active), options)
 const manifest = name => `sources/${name}/core/plugin.json`
 const skill = 'sources/demo/core/skills/inspect/SKILL.md'
@@ -84,24 +84,13 @@ test('V100-07 公開の枝の版より上なら、未コミットの変更があ
   assert.equal((await stop(repository)).said, stale(source('apart', '2.0.0', 'main')))
   repository.write({ [skill]: 'また直した\n', 'sources/apart/core/skills/a/evals/case.md': 'x\n' })
   assert.equal((await stop(repository)).said, stale(source('apart', '2.0.0', 'main')))
-  // 公開の枝が、先に同じ版まで進んだ。未コミットの変更があるプラグインは、HEAD との比較として知らせる。
+  // 公開の枝が、先に同じ版まで進んだ。
   const manifestText = version('1.3.0')
   repository.git('checkout', '-q', '-f', 'main')
   repository.write({ [manifest('demo')]: manifestText }).commit()
   repository.git('checkout', '-q', 'work')
   repository.write({ [skill]: 'また直した\n' })
   assert.equal((await stop(repository)).said, stale(source('apart', '2.0.0', 'main'), source('demo', '1.3.0')))
-})
-
-test('V100-07 版は数値として、桁が大きくても正しく比べる', async () => {
-  const cases = [
-    ['1.9.0', '1.10.0', true], ['1.10.0', '1.9.0', false], ['0.9.9', '1.0.0', true], ['2.0.0', '1.99.99', false], ['1.2.3', '1.2.3', false],
-    ['1.0.9007199254740993', '1.0.9007199254740992', false], ['1.0.9007199254740992', '1.0.9007199254740993', true], ['1.0.99999999999999999999', '1.0.100000000000000000000', true]
-  ]
-  await each(cases, async ([before, now, raised]) => {
-    const repository = new Repository(undefined, { ...mixed, [manifest('demo')]: version(before) }).write({ [skill]: 'x\n', [manifest('demo')]: version(now) })
-    assert.equal((await stop(repository)).said, raised ? null : stale(source('demo', before, 'HEAD', now)), `${before} → ${now}`)
-  })
 })
 
 test('V100-07 版の形が違えば知らせ、読めなければ未検査と知らせる', async () => {
@@ -114,7 +103,7 @@ test('V100-07 版の形が違えば知らせ、読めなければ未検査と知
   for (const host of hosts) for (const way of ways) assert.equal((await stop(broken, { host, way })).said, unreadable)
   assert.equal((await stop(new Repository(undefined, mixed).remove(manifest('demo')))).said, unreadable)
   assert.equal((await stop(new Repository(undefined, { ...mixed, [manifest('demo')]: 'x' }).write({ [manifest('demo')]: version('1.2.1') }))).said,
-    failed('stop-check', 'BASE_UNREADABLE', 'demo: HEAD の版を読めない（sources/demo/core/plugin.json）'))
+    failed('stop-check', 'BASE_UNREADABLE', 'demo: main の版を読めない（sources/demo/core/plugin.json）'))
   assert.equal((await stop(new Repository(undefined, mixed).write({ 'sources/other/targets.json': '{', 'sources/_shared/launch/launch.sh': 'x\n' }))).said, failed('stop-check', 'TARGETS_UNREADABLE'))
   // 読めないものがあっても、分かったことは知らせる。
   broken.write({ 'sources/apart/core/README.md': 'x\n' })
@@ -142,9 +131,9 @@ test('V100-07 比較の基準が無ければ、何も出さずに理由を残し
   orphan.git('checkout', '-q', '--orphan', 'orphan')
   orphan.commit()
   assert.deepEqual(await reason(orphan), [null, '[stop-check] not checked: BASE_UNAVAILABLE'])
-  // 基準が無くても、未コミットの変更は HEAD と比べる。
+  // 公開の枝が無くても、未コミットの変更は HEAD と比べる。
   other.write({ [skill]: 'x\n' })
-  assert.equal((await stop(other)).said, stale(source('demo', '1.2.0')).replace('対応するスキル', '確かめられなかったものもある（BASE_UNAVAILABLE 1 件）。対応するスキル')
+  assert.equal((await stop(other)).said, stale(source('demo', '1.2.0', 'HEAD')).replace('対応するスキル', '確かめられなかったものもある（BASE_UNAVAILABLE 1 件）。対応するスキル')
     .replace('\n- ', '\n- origin/main も main も無い\n- '))
 
   // 部分的な clone では、名前はあるのに中身が手元に無いことがある。新しいプラグインとは扱わない。

@@ -1,14 +1,17 @@
 // commit 前の版の照合（V100-07 のうち、実機を使わない部分）。検出する形としない形は、設計書 6.4 節の決まりから書いたもの。
-// 次の 2 つは、利用者の決定（2026-12-26）で、設計書 6.2 節の文面から変えた。公開中の版より上なら知らせない。同じ命令に git add があれば、作業中の内容を見る。
+// 次の 2 つは、利用者の決定（2026-12-26 の D6・D7）で、設計書 6.2 節の文面から変えた。
+//   新構成のプラグインは、公開の枝がある限り、そこにある版より上かだけを見る。HEAD から上がっているかは見ない。
+//   同じ命令に git add があれば、作業中の内容を見る。
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { each, former, forward, fresh, hook, hosts, mixed, module, Repository, shell, targets, version, ways, windows } from './lib.mjs'
+import { ask, each, former, forward, fresh, hook, hosts, mixed, module, Repository, shell, targets, version, ways, windows } from './lib.mjs'
 
 const { findCommit } = await module('commit-command.mjs')
 
-const stale = count => `[extension-toolkit:commit-check] commit の直前の照合で、変更のあるプラグインの版が HEAD から上がっていなかった（VERSION_NOT_RAISED ${count} 件）。` +
+const stale = count => `[extension-toolkit:commit-check] commit の直前の照合で、変更のあるプラグインの版が、比較の基準から上がっていなかった（VERSION_NOT_RAISED ${count} 件）。` +
+  '比較の基準は、新構成では公開の枝（origin/main、無ければ main、それも無ければ HEAD）の版、旧構成では HEAD の版。' +
   '版の更新は、続く commit にも含められる。対応するスキルは plugin-toolkit。'
 const message = lines => `"$(cat <<'EOF'\n${lines}\nEOF\n)"`
 
@@ -64,8 +67,12 @@ const detected = {
     ['git commit -m "text" -a', 'all'],
     ['git commit -m "$MESSAGE" -a', 'all'],
     ['git commit -m"$MESSAGE" -a', 'all'],
-    ['git commit -i a.txt -m x', 'all'],
-    ['git commit --include a.txt -m x', 'all'],
+    // -i は、索引と、指定したパスの作業中の内容を commit する。
+    ['git commit -i a.txt -m x', 'include', ['a.txt']],
+    ['git commit --include a.txt -m x', 'include', ['a.txt']],
+    ['git commit -im x a.txt "b c"', 'include', ['a.txt', 'b c']],
+    ['git commit -i plugins/*.json -m x', 'all'],
+    ['git add b.txt && git commit -i a.txt -m x', 'worktree'],
     ['git commit --pathspec-from-file=list.txt -m x', 'all'],
     ['git commit --pathspec-from-file list.txt -m x', 'all'],
     ['git commit -m x plugins/a/plugin.json', 'all', ['plugins/a/plugin.json']],
@@ -145,12 +152,15 @@ test('V100-07 commit より前の cd を、読み取れる範囲でたどる', (
 // 索引と作業中の差がある状態。demo の Skill の変更は、どちらでも索引に入っている。
 const change = 'sources/demo/core/skills/inspect/SKILL.md'
 const manifest = 'sources/demo/core/plugin.json'
+const branched = files => { const made = new Repository(undefined, files ?? mixed); made.git('checkout', '-q', '-b', 'work'); return made }
 function staged(inIndex, inWorktree) {
   const repository = new Repository(undefined, mixed)
   repository.write({ [change]: '直した\n', [manifest]: version(inIndex) }).stage()
   return repository.write({ [manifest]: version(inWorktree) })
 }
 const said = async (host, repository, command, options = {}) => (await hook(host, 'commit-check', shell(repository.root, command, options.tool), options)).said
+// 入口を通さない版。形の多い照合に使う。
+const told = (repository, command) => ask('commit-check', repository.root, { command }).said
 
 test('V100-07 索引だけ版が古いとき、通常の commit で知らせ、-a とパスの指定では知らせない', async () => {
   const repository = staged('1.2.0', '1.2.1')
@@ -163,9 +173,40 @@ test('V100-07 索引だけ版が古いとき、通常の commit で知らせ、-
 test('V100-07 索引だけ版が新しいとき、通常の commit では知らせず、-a とパスの指定で知らせる', async () => {
   const repository = staged('1.2.1', '1.2.0')
   await each(hosts, async host => {
-    for (const command of ['git commit -m "x"', 'git commit --amend --no-edit']) assert.equal(await said(host, repository, command), null, command)
-    for (const command of ['git commit -am "x"', `git commit -m x ${change}`, `git commit -i ${change} -m x`]) assert.equal(await said(host, repository, command), stale(1), command)
+    // -i は、索引の内容も commit する。
+    for (const command of ['git commit -m "x"', 'git commit --amend --no-edit', `git commit -i ${change} -m x`]) assert.equal(await said(host, repository, command), null, command)
+    for (const command of ['git commit -am "x"', `git commit -m x ${change}`, `git commit -i ${manifest} -m x`]) assert.equal(await said(host, repository, command), stale(1), command)
   })
+})
+
+test('V100-07 パスを指定した commit は、その commit に入る版で照合する', async () => {
+  // 版は作業中だけで上げてある。commit に入らなければ、HEAD の版のまま残る。
+  const repository = staged('1.2.0', '1.2.1')
+  const cases = [
+    [`git commit -m x ${change}`, stale(1)],
+    [`git commit -o ${change} -m x`, stale(1)],
+    ['git commit -m x sources/demo/core/skills', stale(1)],
+    [`git add ${manifest} && git commit -m x ${change}`, stale(1)], // 索引に入れても、指定したパスだけが commit に入る
+    [`git commit -i ${change} -m x`, stale(1)],
+    [`git commit -m x ${change} ${manifest}`, null],
+    [`git commit -i ${manifest} -m x`, null],
+    ['git commit -m x sources/demo', null],
+    ['git commit -m x .', null]
+  ]
+  for (const [command, expected] of cases) assert.equal(told(repository, command), expected, command)
+  for (const host of hosts) assert.equal(await said(host, repository, `git commit -m x ${change}`), stale(1))
+  // HEAD で上げてあれば、入っていなくてよい。
+  const raised = staged('1.2.1', '1.2.1')
+  raised.git('checkout', '-q', '-b', 'work')
+  raised.commit().write({ [change]: 'また直した\n', [manifest]: version('1.2.0') })
+  assert.equal(told(raised, `git commit -m x ${change}`), null)
+
+  // 旧構成でも同じ。片方のマニフェストだけを commit すると、食い違いが残る。
+  const both = ['plugins/both/.claude-plugin/plugin.json', 'plugins/both/.codex-plugin/plugin.json']
+  const old = new Repository(undefined, former).write({ 'plugins/both/README.md': '直した\n', [both[0]]: version('3.0.1'), [both[1]]: version('3.0.1') })
+  assert.equal(told(old, 'git commit -m x plugins/both/README.md'), stale(1))
+  assert.match(told(old, `git commit -m x plugins/both/README.md ${both[0]}`), /VERSION_NOT_RAISED 1 件.*VERSION_MISMATCH 1 件/)
+  assert.equal(told(old, 'git commit -m x plugins/both'), null)
 })
 
 test('V100-07 索引に入れていない変更は、通常の commit では照合しない', async () => {
@@ -189,9 +230,8 @@ test('V100-07 同じ命令で git add をする commit では、索引に入れ�
 })
 
 test('V100-07 公開の枝の版より上なら、HEAD から上がっていなくても知らせない', async () => {
-  const branch = files => { const made = new Repository(undefined, mixed); made.git('checkout', '-q', '-b', 'work'); return made.write(files) }
   // 枝で 1 回上げた後の、2 回目からの commit。
-  const repository = branch({ [change]: '直した\n', [manifest]: version('1.2.1') }).commit().write({ [change]: 'また直した\n' }).stage()
+  const repository = branched().write({ [change]: '直した\n', [manifest]: version('1.2.1') }).commit().write({ [change]: 'また直した\n' }).stage()
   for (const host of hosts) assert.equal(await said(host, repository, 'git commit -m x'), null)
   // 公開の枝が、先に同じ版まで進んだ。
   repository.git('checkout', '-q', '-f', 'main')
@@ -204,11 +244,34 @@ test('V100-07 公開の枝の版より上なら、HEAD から上がっていな�
   assert.equal(await said('claude', repository, 'git commit -m x'), null)
 })
 
+test('V100-07 HEAD から上げても、公開の枝の版と同じか下なら知らせる', async () => {
+  const repository = branched()
+  repository.git('checkout', '-q', 'main')
+  repository.write({ [manifest]: version('1.5.0') }).commit()
+  repository.git('checkout', '-q', 'work')
+  const cases = [['1.2.0', stale(1)], ['1.2.1', stale(1)], ['1.5.0', stale(1)], ['1.5.1', null]]
+  for (const [raised, expected] of cases) {
+    repository.write({ [change]: '直した\n', [manifest]: version(raised) }).stage()
+    assert.equal(told(repository, 'git commit -m x'), expected, raised)
+  }
+  repository.write({ [manifest]: version('1.2.1') }).stage()
+  for (const host of hosts) assert.equal(await said(host, repository, 'git commit -m x'), stale(1))
+  // 公開の枝が無ければ、HEAD と比べる。
+  repository.git('branch', '-q', '-D', 'main')
+  for (const [raised, expected] of [['1.2.0', stale(1)], ['1.2.1', null]]) {
+    repository.write({ [manifest]: version(raised) }).stage()
+    assert.equal(told(repository, 'git commit -m x'), expected, raised)
+  }
+})
+
 test('V100-07 まだ公開していないプラグインでは知らせず、取り込んだものは旧構成で公開した版とも比べる', async () => {
   const started = new Repository(undefined, former)
   started.git('checkout', '-q', '-b', 'work')
   const fresh = 'sources/fresh/core/plugin.json', moved = 'sources/solo/core/plugin.json'
-  started.write({ 'sources/fresh/targets.json': targets('fresh'), [fresh]: version('0.1.0'), 'sources/solo/targets.json': targets('solo'), [moved]: version('1.0.0') }).commit()
+  started.write({ 'sources/fresh/targets.json': targets('fresh'), [fresh]: version('0.1.0'), 'sources/solo/targets.json': targets('solo'), [moved]: version('1.0.0') }).stage()
+  // 取り込む commit そのもの。solo は、旧構成で公開した 1.0.0 から上がっていない。
+  for (const host of hosts) assert.equal(await said(host, started, 'git commit -m x'), stale(1))
+  started.commit()
   started.write({ 'sources/fresh/core/README.md': 'x\n' }).stage()
   assert.equal(await said('claude', started, 'git commit -m x'), null)
   // 旧構成の solo は 1.0.0 で公開している。
@@ -265,7 +328,7 @@ test('V100-07 旧構成のリポジトリでも、commit の前に従来の対�
   const repository = new Repository(undefined, former)
   repository.write({ 'plugins/solo/試験 仕様.md': 'x\n', 'plugins/both/.claude-plugin/plugin.json': version('3.0.1') }).stage()
   const mismatch = 'commit の直前の照合で、変更のあるプラグインの版がホストごとのマニフェストで食い違っていた（VERSION_MISMATCH 1 件）。'
-  await each(hosts, async host => assert.equal(await said(host, repository, 'git commit -m x'), stale(2).replace('版の更新は', mismatch + '版の更新は')))
+  await each(hosts, async host => assert.equal(await said(host, repository, 'git commit -m x'), stale(2).replace('比較の基準は、', mismatch + '比較の基準は、')))
   repository.write({ 'plugins/solo/.codex-plugin/plugin.json': version('1.0.1'), 'plugins/both/.codex-plugin/plugin.json': version('3.0.1') })
   await each(hosts, async host => assert.equal(await said(host, repository, 'git commit -am x'), null))
   repository.stage()

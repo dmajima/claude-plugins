@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { each, editing, failed, former, fresh, gitIn, hook, hosts, mixed, module, patch, Repository, root, targets, version, ways, windows } from './lib.mjs'
 
-const { classify, catalogs, targets: outputs } = await module('paths.mjs')
+const { classify, catalogs, targets: outputs, testPath } = await module('paths.mjs')
 
 const facts = {
   SOURCE_EDIT: '編集の対象に、拡張の正本が含まれる',
@@ -46,6 +46,13 @@ const rows = {
     ['sources/demo/core/evals/case.md', 'demo', 'skill-toolkit', 'not-required', 'SOURCE_EDIT'],
     ['sources/demo/core/skills/inspect/evals/README.md', 'demo', 'skill-toolkit', 'not-required', 'SOURCE_EDIT'],
     ['sources/demo/core/scripts/evals/run.py', 'demo', 'plugin-toolkit', 'required', 'SOURCE_EDIT'],
+    // 試験も含めない。test という名前の Skill は、試験ではない。
+    ['sources/demo/core/scripts/hooks/tests/check.mjs', 'demo', 'hook-toolkit', 'not-required', 'SOURCE_EDIT'],
+    ['sources/demo/core/scripts/checks/run.test.mjs', 'demo', 'plugin-toolkit', 'not-required', 'SOURCE_EDIT'],
+    ['sources/demo/core/skills/inspect/scripts/test_run.py', 'demo', 'skill-toolkit', 'not-required', 'SOURCE_EDIT'],
+    ['sources/demo/core/skills/test/SKILL.md', 'demo', 'skill-toolkit', 'required', 'SOURCE_EDIT'],
+    ['sources/demo/core/skills/tests/references/rules.md', 'demo', 'skill-toolkit', 'required', 'SOURCE_EDIT'],
+    ['sources/demo/core/skills/test/scripts/tests/a.sh', 'demo', 'skill-toolkit', 'not-required', 'SOURCE_EDIT'],
     ['sources/demo/targets.json', 'demo', 'plugin-toolkit', 'required', 'SOURCE_EDIT'],
     ['client-adapters/claude-code/demo/adapter.json', 'demo', 'plugin-toolkit', 'required', 'SOURCE_EDIT'],
     ['client-adapters/portable/demo/host.md', 'demo', 'plugin-toolkit', 'required', 'SOURCE_EDIT'],
@@ -56,7 +63,9 @@ const rows = {
     ['client-adapters/claude-code/demo/agents/reviewer.json', 'demo', 'agent-toolkit', 'required', 'SOURCE_EDIT'],
     ['client-adapters/codex/demo/readme.md', 'demo', 'readme-toolkit', 'required', 'SOURCE_EDIT'],
     ['sources/_shared/launch/launch.sh', null, 'native-toolkit', 'required', 'SOURCE_EDIT'],
+    ['sources/_shared/launch/launch.test.mjs', null, 'native-toolkit', 'not-required', 'SOURCE_EDIT'],
     ['sources/extension-toolkit/core/scripts/native/emit.mjs', 'extension-toolkit', 'native-toolkit', 'required', 'SOURCE_EDIT'],
+    ['sources/extension-toolkit/core/scripts/native/test/emit.mjs', 'extension-toolkit', 'native-toolkit', 'not-required', 'SOURCE_EDIT'],
     ['distributions/portable/demo/README.md', 'demo', null, 'none', 'GENERATED_EDIT'],
     ['distributions/codex/demo/com.openai/hooks/hooks.json', 'demo', null, 'none', 'GENERATED_EDIT'],
     ['distributions/copilot/demo/plugin.json', 'demo', null, 'none', 'GENERATED_EDIT'],
@@ -87,6 +96,7 @@ const rows = {
     ['plugins/solo/agents/inspect.toml', 'solo', 'agent-toolkit', 'required', 'SOURCE_EDIT'],
     ['plugins/solo/agents/inspect.md', 'solo', 'agent-toolkit', 'required', 'SOURCE_EDIT'],
     ['plugins/solo/other.txt', 'solo', 'plugin-toolkit', 'required', 'SOURCE_EDIT'],
+    ['plugins/solo/tests/run.test.mjs', 'solo', 'plugin-toolkit', 'required', 'SOURCE_EDIT'],
     ['plugins/solo/references/templates/market/.claude-plugin/marketplace.json', 'solo', 'marketplace-toolkit', 'required', 'SOURCE_EDIT'],
     ['.claude-plugin/marketplace.json', null, 'marketplace-toolkit', 'none', 'CATALOG_EDIT'],
     ['.agents/plugins/marketplace.json', null, 'marketplace-toolkit', 'none', 'CATALOG_EDIT']
@@ -135,6 +145,14 @@ test('V100-07 配布先とカタログの一覧が、生成器の一覧と一致
   const native = await import(pathToFileURL(join(root, 'sources/extension-toolkit/core/scripts/native/files.mjs')))
   assert.deepEqual([...outputs].sort(), [...native.targets].sort())
   assert.deepEqual([...catalogs].sort(), Object.values(native.catalogs).sort())
+})
+
+test('V100-07 試験のファイルの見分け方が、生成器と一致する', async () => {
+  const native = await import(pathToFileURL(join(root, 'sources/extension-toolkit/core/scripts/native/model.mjs')))
+  const folders = ['', 'test/', 'tests/', '__tests__/', 'testing/', 'scripts/test/', 'scripts/tests/a/', 'skills/test/', 'skills/tests/', 'skills/a/', 'skills/a/test/', 'skills/__tests__/scripts/', 'skills/test/tests/', 'a/skills/test/']
+  const names = ['a.mjs', 'a.test.mjs', 'a.test.js', 'a.test.cjs', 'a.test.ts', 'a.test.md', 'test.mjs', 'test_a.py', 'test_a.sh', 'test_a.mjs', 'test_.py', 'a_test.py', '.test.mjs', 'tests', 'SKILL.md']
+  for (const path of folders.flatMap(folder => names.map(name => folder + name))) assert.equal(testPath(path), native.testPath(path), path)
+  assert.deepEqual(['skills/test/SKILL.md', 'skills/test/tests/a.mjs', 'tests/a.mjs'].map(testPath), [false, true, true])
 })
 
 test('V100-07 Claude Code の 3 つの道具だけに案内し、絶対パスのどちらの区切りも読む', async () => {
@@ -193,6 +211,17 @@ test('V100-07 ファイル名に書かれた文は、モデル宛の文に 1 文
   await each(names.map(name => `plugins/${name}/README.md`), async path => {
     assert.equal((await edit('codex', cwd, path)).said, advice([['SOURCE_EDIT', 1]], ['readme-toolkit']), JSON.stringify(path))
   })
+})
+
+test('V100-07 Git の設定で作業ツリーが別の場所を指すときは、未検査になる', async () => {
+  // core.worktree は、リポジトリの側で書ける。ルートとされた場所の外のファイルは調べない。
+  const elsewhere = new Repository(undefined, mixed)
+  const repository = new Repository(undefined, mixed)
+  repository.git('config', 'core.worktree', elsewhere.root)
+  for (const host of hosts) {
+    const run = await edit(host, repository.root, 'sources/demo/core/plugin.json')
+    assert.deepEqual([run.said, run.stderr.trim()], [null, '[edit-advice] not checked: PATH_OUTSIDE'], host)
+  }
 })
 
 test('V100-07 Git 管理外のパスと、2 つのリポジトリにまたがるパスは、未検査になる', async () => {

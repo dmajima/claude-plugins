@@ -31,15 +31,15 @@
 |---|---|---|
 | `created` | `record` | 新構成で新しく作った |
 | `imported` | `import` | 取り込み元の main のコミット・tree SHA・版、凍結した旧構成の要約値 |
-| `switched` | `switch` | 版、カタログごとの参照先、撤去した旧構成 |
-| `withdrawn` | `withdraw` | 取り下げか差し替えか、カタログ、理由、差し替えた版と元のコミット |
-| `release` | `record` | 版ごとの、配布先の tree SHA・要約値・件数・容量、生成器の要約値と Node.js の版 |
+| `switched` | `switch` | 版、カタログごとの参照先、撤去した旧構成、配布物の tree SHA |
+| `withdrawn` | `withdraw` | 取り下げか差し替えか、カタログ、理由、配布物の tree SHA。差し替えなら、新しい版、戻し先のコミットとその tree SHA（`basis`）、後から行う実測の期限 |
+| `release` | `record` | 版ごとの、配布先の tree SHA・要約値・件数・容量、正本のコミット、依存、生成器の要約値と Node.js の版 |
 | `pending` | `record` | 承認待ちの項目と理由。制限付き承認では、影響と代わりの手順 |
 | `approved` | `record` | 承認した項目の番号と、マージの記録 |
 | `listed` | `record` | カタログごとの掲載の結果 |
-| `test` | `record` | 試験 ID・段・対象・配布先・機能・ホスト・版・面・OS・導入経路ごとの判定、観測したこと、証跡と保存期間 |
+| `test` | `record` | 試した版と配布物の tree SHA。試験 ID・段・対象・配布先・機能・ホスト・版・面・OS・導入経路ごとの判定、観測したこと、証跡と保存期間、実際のモデルで確かめたか（`proof`） |
 | `exception` | `record` | 例外の理由、先に掲載した版、実測の期限、凍結した旧構成の新しい要約値 |
-| `correction` | `record` | 前の記録の訂正 |
+| `correction` | `record` | 前の記録の訂正。訂正した記録は、無かったものとして数える。ファイルを変えた操作（`imported`・`switched`・`withdrawn`）の記録は、訂正できない |
 
 判定の区分は `pass`（実測合格）・`limited`（制限付き承認）・`unsupported`（未対応）・`not-run`（未実施）・`fail`（不合格）・`not-applicable`（対象外）。`pass` には観測したこと、ほかには理由が要る。
 
@@ -152,7 +152,6 @@
 | `SECRET_UNCHECKED` | 安全 | 未検査 | 大きすぎるか、見つかる数が多すぎるので、秘密値の有無を全部は確かめていない |
 | `PERSONAL_DATA` | 安全 | 不合格 | 証跡に、個人の値（利用者のホームのパスか、メールアドレス）がある |
 | `PERSONAL_LIKELY` | 安全 | 報告 | 個人の値かもしれない文字列がある。人が確かめる |
-| `GIT_UNAVAILABLE` | 生成差分 | 未検査 | Git が失敗したので、mode と、凍結した旧構成の変更を確かめていない |
 | `OUTPUT_ABSENT` | 生成差分 | 不合格 | 配布物が生成されていない |
 | `OUTPUT_MISSING` | 生成差分 | 不合格 | 再生成すると出るファイルが、配布物に無い |
 | `OUTPUT_STALE` | 生成差分 | 不合格 | 再生成すると消えるファイルが、配布物に残っている |
@@ -228,15 +227,52 @@
 
 ## 6. フックの共通処理
 
-助言の入力と出力。手動検査と CI は `scripts/hooks/cli.mjs` に同じ形の JSON を渡す。
+フックの入口（`run.mjs`）と、手動の検査・CI（`scripts/hooks/cli.mjs`）は、同じ共通処理を同じ形の JSON で呼ぶ。形の正本は Schema の `hook-input` と `hook-result` で、種類（`features.json` の `kind`）と同じ名前の定義に従う。Schema に無い項目は足さない。
 
-```text
-入力: { formatVersion: 1, feature, worktree, paths, compare: worktree|index|all|stop, until }
-出力: { formatVersion: 1, feature, status: ok|finding|skipped|error, reasons: [{ code, count }], count, skills: [...], detail: [...] }
-```
+### 6.1 入力
 
-- モデルに渡すのは、固定文・理由コード・件数・Skill の名前だけ。`detail` は利用者だけに見せ、秘密らしい名前を伏せ、1 件 200 文字・10 件までにする。
-- 終了コードは、手動検査では `ok` が 0、`finding` が 1、`skipped` と `error` が 2。フックの入口としては、いつも 0。
+どの種類にも `formatVersion`（1）・`feature`・`until`（締め切り。1970 年からのミリ秒）が入る。
+
+| 種類 | ほかの項目 |
+|---|---|
+| 助言 | `worktree`（作業ツリーのルート）・`paths`（ルートからの相対。空なら絞らない）。任意で `compare`・`base`（公開の枝の代わりに比べるコミット。40 桁の SHA） |
+| 文脈の追加 | `event`・`cwd` と、`prompt` か `source` の 1 つ |
+| 守り | `event`・`cwd` と、`tool`・`input`。利用者の入力を調べるイベントでは、代わりに `prompt` |
+| 開始と終了 | `event`・`cwd` と、`source` か `reason` の 1 つ。会話の圧縮のきっかけは `reason` に入れる |
+
+| `compare` | 見る変更 |
+|---|---|
+| `index` | 索引（`commit-check` の既定） |
+| `include` | 索引に、`paths` の作業中の内容を重ねたもの（`git commit -i <パス>`） |
+| `all` | 追跡しているファイルの作業中の内容（`-a` か、パスを指定した commit） |
+| `worktree` | まだ追跡していないファイルを含む、作業中の内容（同じ命令に `git add` がある commit） |
+| `stop` | `worktree` と、公開の枝から分かれた後の commit（`stop-check` の既定） |
+
+`cli.mjs` では `worktree`・`paths`・`until` も省ける。
+
+### 6.2 結果
+
+`{ formatVersion: 1, feature, status, reasons: [{ code, count }], count, skills, detail }` を返す。
+
+| 種類 | `status` |
+|---|---|
+| 助言 | `ok`・`finding`・`skipped`・`error` |
+| 文脈の追加 | `context`（モデルに渡す文を `context` の項目に入れる）・`skipped`・`error` |
+| 守り | `allow`・`deny`・`error` |
+| 開始と終了 | `ok`・`skipped`・`error` |
+
+- `finding`・`skipped`・`deny`・`error` には、理由コードが要る。
+- モデルに渡すのは、固定文・理由コード・件数・Skill の名前だけ。`detail` は利用者だけに見せ、秘密らしい名前を伏せ、1 件 200 文字・10 件までにする。文脈の追加で渡す文は、プラグインに同梱したものに限る。
+- 終了コードは、手動の検査では `ok` が 0、`finding` が 1、`skipped` と `error` が 2。フックの入口としては、守りが止めるときが 2、ほかは 0。
+
+### 6.3 版の照合
+
+- 新構成は、公開の枝（`origin/main`、無ければ `main`）がある限り、そこの版（旧構成のマニフェストを含む）より上かだけを見る。同じか下なら、HEAD から上がっていても知らせる。公開の枝に無いプラグインは、上げ忘れを知らせない。枝が無いときだけ HEAD と比べる。
+- 旧構成は HEAD と比べる。応答の終わりには、commit 済みの変更を公開の枝とも比べる。
+- commit の前は、その commit に入る版で見る。指定したパスに無いマニフェストは、HEAD の版（`-i` では索引の版）になる。
+- 評価と、配布物に入らない試験だけの変更では知らせない。生成器の変更は、配布物と別の commit でも数える。
+
+### 6.4 理由コード
 
 | コード | 状態 | 意味 |
 |---|---|---|
@@ -264,8 +300,6 @@
 | `VERSION_UNREADABLE` | 失敗 | 今のマニフェストを読めない |
 | `BASE_UNREADABLE` | 失敗 | 比較の基準のマニフェストから、版を読めない |
 | `CHECK_FAILED` | 失敗 | 上のどれでもない失敗 |
-
-文脈の追加は「追加する文脈・`skipped`・`error`」、守りは「`allow`・`deny`・`error` と理由コード」、開始と終了は「`ok`・`skipped`・`error`」を返す。入出力の Schema は、それを使うプラグインを取り込むときに決める。
 
 ## 7. 作業 ID・進捗・設定
 

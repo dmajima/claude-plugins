@@ -1,7 +1,7 @@
 // 3 つの通知の試験の部品。配布物と同じ配置、使い捨てのリポジトリ、ランチャーからの起動。
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import { after } from 'node:test'
@@ -20,6 +20,14 @@ export const fresh = label => {
 }
 export const forward = path => path.replaceAll('\\', '/')
 
+// --- 入力と結果の Schema -------------------------------------------------------------------------------------
+
+const native = join(root, 'sources/extension-toolkit/core/scripts/native')
+const { validateSchema } = await import(pathToFileURL(join(native, 'schema.mjs')))
+const schemas = Object.fromEntries(['input', 'result'].map(side => [side, JSON.parse(readFileSync(join(native, `schemas/toolkit/hook-${side}.schema.json`), 'utf8'))]))
+// 種類（advice・context・guard・lifecycle）の形に合わない点。side は input か result。kind が null なら、どれかの種類の形に合うかを見る。
+export const problems = (side, kind, value) => validateSchema(kind === null ? schemas[side] : { $defs: schemas[side].$defs, $ref: `#/$defs/${kind}` }, value).map(({ path, message }) => `${path} ${message}`)
+
 // --- 配布物と同じ配置 ----------------------------------------------------------------------------------------
 
 const entries = { claude: ['claude-code', 'hooks/run.mjs'], codex: ['codex', 'com.openai/hooks/run.mjs'] }
@@ -37,6 +45,16 @@ export function install(host) {
 export const installed = { claude: install('claude'), codex: install('codex') }
 // 共通処理のモジュール。scripts/_shared/ への参照は、配布物の配置でだけ解決する。
 export const module = name => import(pathToFileURL(join(installed.claude, 'scripts/hooks', name)))
+
+// 入口を通さずに、共通処理だけを呼ぶ。said は、入口が知らせる文と同じもの。何も知らせないときは null。
+const { adviseHook } = await module('advice.mjs')
+const { forModel, forUser } = await module('messages.mjs')
+export function ask(feature, cwd, given = {}) {
+  const result = adviseHook({ feature, cwd, until: Date.now() + 60000, ...given })
+  assert.deepEqual(problems('result', 'advice', result), [])
+  const say = feature === 'stop-check' ? forUser : forModel
+  return { ...result, codes: result.reasons.map(({ code }) => code), said: ['finding', 'error'].includes(result.status) ? say(result) : null }
+}
 
 // --- 起動 ----------------------------------------------------------------------------------------------------
 

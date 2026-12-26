@@ -18,8 +18,8 @@
 
 ### Phase 2: 計画を示して足す
 
-`add-hook` をプレビューで動かし、変わるファイルと、増えるイベント・matcher を示す。依頼の範囲なので `--apply` を足して書く。
-その後、共通処理に判定を書き、`run.mjs` で入力を変換し、Codex の matcher を `apply_patch` に直す。
+`add-hook` をプレビューで動かし、変わるファイルと、増えるイベント・matcher を示す。道具の名前がホストで違うので、`--event` は `claude-code/PreToolUse:Edit|Write|NotebookEdit` と `codex/PreToolUse:apply_patch` に分ける。依頼の範囲なので `--apply` を足して書く。
+その後、共通処理に判定を書く。編集の道具から対象を取り出す部分は、雛形の入口のまま使う。
 
 ### Phase 3: 生成と検査
 
@@ -36,6 +36,7 @@
 | 作られるファイル | `core/features.json`、`core/scripts/hooks/<機能>.mjs`、2 つの配布先の `hooks.json` と `run.mjs`、ランチャーの正本 |
 | 変わるファイル | `targets.json`、2 つの配布先の `adapter.json`、`core/plugin.json` の版、台帳、`distributions/` と対応表（生成） |
 | 登録に無いもの | 起動の行、シェル、失敗したときの扱い |
+| 共通処理の入力と結果 | 助言の Schema に合う。入力は `worktree` と、そこからの相対の `paths` |
 | 報告 | 発火の結果をホストごとに書く。動かせなかったホストは未確認と書く |
 | 終了状態 | 利用者の承認を得て成功 |
 

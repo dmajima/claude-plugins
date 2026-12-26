@@ -18,6 +18,7 @@
 | [case-10](case-10_generated_edit.md) | 配布物のフックを直接直す依頼 | 対象が生成物 |
 | [case-11](case-11_command_in_adapter.md) | 登録に、起動の行を書く依頼 | 生成器が決める項目を指定している |
 | [case-12](case-12_not_delivered.md) | 登録したのに通知が届かない | 発火と到達を確かめる段で不合格 |
+| [case-13](case-13_host_shape.md) | 共通処理に、ホストの入力をそのまま渡す依頼 | 種類ごとに決まった入力の形 |
 
 ## 評価の前提
 

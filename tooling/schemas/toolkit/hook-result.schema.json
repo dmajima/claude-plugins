@@ -1,0 +1,324 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:extension-toolkit:schema:hook-result:1",
+  "title": "フックの共通処理の結果",
+  "description": "共通処理が返し、入口（run.mjs）がホストの形式に直す。手動の検査は、この JSON を標準出力に出す。形は機能の種類（features.json の kind）で決まり、$defs の同じ名前のものを使う。",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/advice"
+    },
+    {
+      "$ref": "#/$defs/context"
+    },
+    {
+      "$ref": "#/$defs/guard"
+    },
+    {
+      "$ref": "#/$defs/lifecycle"
+    }
+  ],
+  "$defs": {
+    "feature": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+      "description": "機能 ID"
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "code",
+          "count"
+        ],
+        "additionalProperties": false
+      },
+      "description": "理由コードと、その件数"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "件数の合計"
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+      },
+      "uniqueItems": true,
+      "description": "勧めるスキルの名前"
+    },
+    "detail": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "maxItems": 10,
+      "description": "利用者だけに見せる詳細。パス・名前・版を含み得るので、モデルへ渡さない"
+    },
+    "advice": {
+      "type": "object",
+      "description": "助言。対象外・依存の不足・情報の不足は skipped、途中の失敗は error",
+      "properties": {
+        "formatVersion": {
+          "const": 1
+        },
+        "feature": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/feature"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "入力から機能を決められなければ null"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "finding",
+            "skipped",
+            "error"
+          ]
+        },
+        "reasons": {
+          "$ref": "#/$defs/reasons"
+        },
+        "count": {
+          "$ref": "#/$defs/count"
+        },
+        "skills": {
+          "$ref": "#/$defs/skills"
+        },
+        "detail": {
+          "$ref": "#/$defs/detail"
+        }
+      },
+      "required": [
+        "formatVersion",
+        "feature",
+        "status",
+        "reasons",
+        "count",
+        "skills",
+        "detail"
+      ],
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "finding",
+              "skipped",
+              "error"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reasons": {
+            "minItems": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "context": {
+      "type": "object",
+      "description": "文脈の追加。足す文があれば、状態を context にして入れる",
+      "properties": {
+        "formatVersion": {
+          "const": 1
+        },
+        "feature": {
+          "$ref": "#/$defs/feature"
+        },
+        "status": {
+          "enum": [
+            "context",
+            "skipped",
+            "error"
+          ]
+        },
+        "reasons": {
+          "$ref": "#/$defs/reasons"
+        },
+        "count": {
+          "$ref": "#/$defs/count"
+        },
+        "skills": {
+          "$ref": "#/$defs/skills"
+        },
+        "detail": {
+          "$ref": "#/$defs/detail"
+        },
+        "context": {
+          "type": "string",
+          "minLength": 1,
+          "description": "モデルに渡す文。プラグインに同梱したものに限る"
+        }
+      },
+      "required": [
+        "formatVersion",
+        "feature",
+        "status",
+        "reasons",
+        "count",
+        "skills",
+        "detail"
+      ],
+      "if": {
+        "properties": {
+          "status": {
+            "const": "context"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "context"
+        ]
+      },
+      "else": {
+        "properties": {
+          "reasons": {
+            "minItems": 1
+          },
+          "context": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "guard": {
+      "type": "object",
+      "description": "守り。確かめられなければ error にする。allow のほかは、どれも止める",
+      "properties": {
+        "formatVersion": {
+          "const": 1
+        },
+        "feature": {
+          "$ref": "#/$defs/feature"
+        },
+        "status": {
+          "enum": [
+            "allow",
+            "deny",
+            "error"
+          ]
+        },
+        "reasons": {
+          "$ref": "#/$defs/reasons"
+        },
+        "count": {
+          "$ref": "#/$defs/count"
+        },
+        "skills": {
+          "$ref": "#/$defs/skills"
+        },
+        "detail": {
+          "$ref": "#/$defs/detail"
+        }
+      },
+      "required": [
+        "formatVersion",
+        "feature",
+        "status",
+        "reasons",
+        "count",
+        "skills",
+        "detail"
+      ],
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "deny",
+              "error"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reasons": {
+            "minItems": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "lifecycle": {
+      "type": "object",
+      "description": "開始と終了",
+      "properties": {
+        "formatVersion": {
+          "const": 1
+        },
+        "feature": {
+          "$ref": "#/$defs/feature"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "skipped",
+            "error"
+          ]
+        },
+        "reasons": {
+          "$ref": "#/$defs/reasons"
+        },
+        "count": {
+          "$ref": "#/$defs/count"
+        },
+        "skills": {
+          "$ref": "#/$defs/skills"
+        },
+        "detail": {
+          "$ref": "#/$defs/detail"
+        }
+      },
+      "required": [
+        "formatVersion",
+        "feature",
+        "status",
+        "reasons",
+        "count",
+        "skills",
+        "detail"
+      ],
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "skipped",
+              "error"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reasons": {
+            "minItems": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
