@@ -236,7 +236,7 @@ export function applyChanges(root, operation, changes, { same = new Map(), onSte
   const outside = wanted.find(({ path }) => !writable(path))
   if (outside) throw Error(`この道具が書く場所ではない: ${outside.path}`)
   checkArea(root)
-  const ignored = tryGit(root, 'check-ignore', '-q', '--no-index', '--', '.agent/.local/') !== null
+  const ignored = tryGit(root, 'check-ignore', '-q', '--no-index', '--', workArea + '/') !== null
   const release = lock(root, operation)
   let done = false
   const left = [] // 片付けられなかったもの。変更は済んでいるので、失敗にはしない

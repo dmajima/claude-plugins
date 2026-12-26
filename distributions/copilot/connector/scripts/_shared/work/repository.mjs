@@ -87,9 +87,10 @@ export function openProject(given, unit) {
   const tracked = index.text.split('\0').filter(name => inArea.test(name)).length
   check(!tracked, 'TRACKED_FILES', `${tracked} 件。git ls-files -- '${patterns.join("' '")}' で確かめる`)
 
-  // 除外の設定に入っているか。省けば作業領域の全体。その一部だけ除外を取り消した案件があるので、認証情報を置くときは、その場所を渡す。
-  function ignored(place = area + '/') {
-    check(isInnerPath(place.replace(/\/$/, '')), 'USAGE', 'リポジトリからの相対パスを渡す')
+  // 除外の設定に入っているか。作業領域の一部だけ除外を取り消した案件があるので、これから書く場所を渡す。末尾に / を付けたフォルダが
+  // 除外されていれば、その中身も全て除外されている。
+  function ignored(place) {
+    check(place && isInnerPath(place.replace(/\/$/, '')), 'USAGE', 'これから書く場所を、リポジトリからの相対パスで渡す')
     const { status, error } = git('check-ignore', '--no-index', '-q', '--', place)
     check(status === 0 || status === 1, 'GIT_FAILED', error)
     return status === 0

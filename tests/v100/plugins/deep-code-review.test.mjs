@@ -2,7 +2,7 @@
 // tests/validation/quality-output.mjs、tests/parity/quality.mjs、tests/repair/ の checker.sh と public-fetch.sh）と、手順の文面（references/ の
 // local-review.md・execution-context.md・clear-worktree.md・safe-external-fetch.md・comment-sanitization-patterns.md、Skill ごとの資料）から決める。
 import assert from 'node:assert/strict'
-import { chmodSync, copyFileSync, cpSync, linkSync, mkdirSync, readdirSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, linkSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -618,6 +618,9 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     assert.equal(cleared.out, `Removed: ${topic}`)
     assert.match(cleared.told, /^ignored: false/)
     assert.deepEqual(state(), before, '.gitignore などを変えた')
+    // 作業フォルダの側だけ、除外を取り消した案件も同じ。
+    writeFileSync(join(root, '.gitignore'), '/.agent/.local/*\n!/.agent/.local/work/\n')
+    assert.equal(JSON.parse((await run(['preview', root])).out).ignored, false)
   })
 
   test('除外の設定に入っていれば、知らせるものは無い', async t => {

@@ -594,6 +594,17 @@ class RepositoryTest(Fixture):
         spec.loader.exec_module(module)
         return module
 
+    def test_base_that_cannot_be_found_is_reported(self):
+        self.legacy_plugin()
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "base")
+        # 引数に見える名前は、git の引数として読ませない。
+        for base in ("none", "--help", "--all"):
+            with self.subTest(base=base):
+                result = self.scan("", "", f"--base={base}")
+                self.assertEqual([issue["severity"] for issue in result["issues"] if issue["item"] == "版検査の比較元が無効"], ["High"])
+
     def test_only_the_trust_is_taken_from_the_given_settings(self):
         # 隔離したアカウントで命令を動かすホストは、所有者の違うリポジトリへの信頼を、環境変数で渡す。
         module = self.checker()

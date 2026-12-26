@@ -38,7 +38,7 @@ export function start({ root, topic, goal, owner, gitignore, apply }, clock) {
     // 予約（<番号>_.lock）も、その番号の作業フォルダと同じく、使用中とみなす。
     const reservation = `${target}_.lock`
     const taken = () => files.list(work).filter(entry => entry.startsWith(`${target}_`))
-    const report = () => ({ timezone, ignored: project.ignored(), gitignoreAnswer: gitignore ?? null })
+    const report = () => ({ timezone, ignored: project.ignored(folder + '/'), gitignoreAnswer: gitignore ?? null })
     if (taken().length) continue
     if (!apply) {
       return { preview: true, task, folder, contents, ...report(),
@@ -99,7 +99,7 @@ function openTask(root, given) {
 
 export function resume({ root, task: given }) {
   const { task, folder, sha, branch, base, head, contents, artifacts, ignored } = openTask(root, given)
-  return { task, folder, sha, status: stateIn(contents), branch, base, head, contents, artifacts, ignored: ignored(),
+  return { task, folder, sha, status: stateIn(contents), branch, base, head, contents, artifacts, ignored: ignored(folder + '/'),
     gitignoreAnswer: answerIn(contents) }
 }
 
@@ -141,7 +141,7 @@ export function update({ root, task: given, sha: expected, status, done, decisio
   const { changes, updated } = addUpdate(contents, { status, done, decision, next, now: clock(), artifact, gitignore })
   check(stateIn(updated) === status, 'PROGRESS_INVALID',
     '閉じていないコードフェンスがあり、追記した状態を読めなくなる。閉じてから、resume で読み直す')
-  const report = () => ({ ignored: ignored(), gitignoreAnswer: answerIn(updated) })
+  const report = () => ({ ignored: ignored(folder + '/'), gitignoreAnswer: answerIn(updated) })
   if (!apply) {
     return { preview: true, task, folder, sha, status, changes, conflict: sha !== expected, ...report(),
       gitignoreAppend: gitignore === 'add' ? addIgnoreLine(false) : null }

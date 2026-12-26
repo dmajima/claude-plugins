@@ -188,7 +188,7 @@ test('V100-12 除外の答えは、渡した場所ごとに変わる。一部だ
   sample.git('add', '-A')
   sample.git('commit', '-qm', '取り消し')
   const { ignored } = openProject(sample.root, 'plugins')
-  assert.equal(ignored(), true)
+  assert.throws(() => ignored(), { reason: 'USAGE' }, '場所を渡さない問い合わせは、取り消しを見落とすので受けない')
   assert.equal(ignored('.agent/.local/plugins/other/'), true)
   assert.equal(ignored('.agent/.local/plugins/profile/auth.json'), false)
   for (const wrong of ['../x', '/etc/passwd', 'C:/x', '']) assert.throws(() => ignored(wrong), { reason: 'USAGE' }, wrong)

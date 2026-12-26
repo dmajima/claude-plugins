@@ -48,6 +48,12 @@ test('V100-12 未除外は止めずに知らせる。追跡済みのファイル
   writeFileSync(join(root, '.gitignore'), '')
   assert.match(accepts(), /^ignored: false/)
   assert.equal(readFileSync(join(root, '.gitignore'), 'utf8'), '', '自分では .gitignore を変えない')
+  // 作業フォルダの側だけ、除外を取り消した案件。
+  writeFileSync(join(root, '.gitignore'), '/.agent/.local/*\n!/.agent/.local/work/\n')
+  assert.match(accepts(), /^ignored: false/)
+  writeFileSync(join(root, '.gitignore'), '/.agent/.local/*\n')
+  assert.equal(accepts(), '')
+  writeFileSync(join(root, '.gitignore'), '')
   git('add', '--force', '--', '.agent/.local/work/20261214_01_確認/progress.md')
   rejects(workspace, /追跡している/)
 })

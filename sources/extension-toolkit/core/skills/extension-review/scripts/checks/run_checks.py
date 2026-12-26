@@ -1822,7 +1822,8 @@ def check_version_bump(target: pathlib.Path, collector: IssueCollector) -> None:
         return
     refs = [collector.base] if collector.base else ["origin/main", "main"]
     for ref in refs:
-        base = _git_run(repo, "rev-parse", "--verify", "--end-of-options", ref + "^{commit}")
+        # 引数に見える名前は、git に渡さない。--end-of-options を rev-parse が受けるのは、Git 2.30 から。
+        base = None if ref.startswith("-") else _git_run(repo, "rev-parse", "--verify", ref + "^{commit}")
         if base:
             break
     else:

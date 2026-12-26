@@ -3,7 +3,7 @@
 //   node run-dir.mjs <workspace> <取得回の名前>   このスキルが書いた、決まった名前のファイルだけを消す
 import { lstatSync, mkdtempSync, readFileSync, readdirSync, realpathSync,
   rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { openProject } from '../../../../scripts/_shared/work/repository.mjs'
 
 // Only the files written by this skill. HAR captures and reports are not temporary outputs.
@@ -38,7 +38,7 @@ function ignoredByGit(workspace) {
     root = dirname(root)
   }
   if (!workspace.startsWith(join(root, '.agent/.local') + sep)) throw Error('Outside the work area')
-  return openProject(root, 'work').ignored()
+  return openProject(root, 'work').ignored(relative(root, workspace).replaceAll(sep, '/') + '/')
 }
 
 function run(args) {

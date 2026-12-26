@@ -66,6 +66,10 @@ test('V100-14 プラグインのスクリプトが直に読む部品は、README
     const [file, name] = item.split(' ')
     assert.ok(name in await import(pathToFileURL(join(folder, file)).href), item)
   }
+  const { openStore } = await import(pathToFileURL(join(folder, 'storage.mjs')).href)
+  const returned = [...table.match(/`openStore\(.*返すのは、(.*) \|$/m)[1].matchAll(/`([a-z]+)`/g)].map(([, name]) => name)
+  assert.ok(returned.length > 5)
+  for (const name of returned) assert.equal(typeof openStore(folder)[name], 'function', name)
   // 読んでいるのに書いていないものがあると、共有の側を変えたときに、気付かずに壊す。
   const sources = join(folder, '../..')
   const found = []

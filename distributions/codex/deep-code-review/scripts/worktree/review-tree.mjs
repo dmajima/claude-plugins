@@ -47,13 +47,15 @@ function run() {
   check(!extra.length && rootArg && ['setup', 'teardown', 'list', 'preview'].includes(action))
   const reading = action === 'list' || action === 'preview'
   if (reading) check(target === undefined, 'Specify only the task root for list or preview')
+  // 作業領域の一部だけ除外を取り消した案件があるので、この作業のフォルダを尋ねる。
+  const ignored = () => project.ignored(`.agent/.local/work/${id}/`)
   function show(rows) {
-    if (action === 'preview') console.log(JSON.stringify({ rows, sha256: hash(rows), ignored: project.ignored() }))
+    if (action === 'preview') console.log(JSON.stringify({ rows, sha256: hash(rows), ignored: ignored() }))
     else if (rows) console.log(rows)
   }
   // 除外の設定に入っていないだけなら止めない。標準出力の形を変えないよう、標準エラー出力で知らせる。尋ねるのは、呼び出した手順の側。
   function tell() {
-    if (!project.ignored()) console.error('ignored: false（.agent/.local/ が Git の除外の設定に入っていない。尋ねるかは、作業 ID と進捗の手順の 3 節に従う）')
+    if (!ignored()) console.error('ignored: false（.agent/.local/ が Git の除外の設定に入っていない。尋ねるかは、作業 ID と進捗の手順の 3 節に従う）')
   }
   if (action === 'setup') check(target && validBranch(target) && /^[a-z0-9][a-z0-9._-]*$/i.test(remote))
   if (action === 'teardown') check(remote === '--apply' && target &&

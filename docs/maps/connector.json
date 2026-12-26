@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "18defd87cd8c3f366ecf4f59b30c8aedf9b98b89",
-      "digest": "4bdbd937651eb811d9888b0e9709e174dceba0338458e0ced54baf1c15c5ba4f",
+      "tree": "d5843241ac0e89a3d099e460dcf9e763c042b35b",
+      "digest": "72c0e710cb6b432c495f4b409af8f19738c3c1754ff95d9e19c52c6ac339e307",
       "files": 100,
-      "bytes": 644193,
+      "bytes": 644704,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -28,10 +28,10 @@
       ]
     },
     "codex": {
-      "tree": "15efd5072f3008144fb7be8c06344294626422ed",
-      "digest": "a570c216bc855d6e98f680895464ba136e3782c1e57503bc2905993cddd85090",
+      "tree": "2c4c46723fbfafeb4e904069187ccd630a9e845b",
+      "digest": "eb34e55cf57207f668c86f29fcb27d8b4fe0316d961415adc55ff57d017e2092",
       "files": 100,
-      "bytes": 644972,
+      "bytes": 645483,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -51,10 +51,10 @@
       ]
     },
     "copilot": {
-      "tree": "f157867c497920917cd2d101fbeeb64ac6a109e6",
-      "digest": "f3947da0409d5f4c7d0e3969de2216ca3c5060edb0f674c880cf0d2e679a2159",
+      "tree": "14d9d53e52f24675788757f99b0c7f6b7313d549",
+      "digest": "640f54dcf2f213d85b34896d24efa51da4f49ac04a80ebdfad15b1f5b14b9b70",
       "files": 100,
-      "bytes": 644566,
+      "bytes": 645077,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -74,10 +74,10 @@
       ]
     },
     "claude-code": {
-      "tree": "feafa19de406ed617b988b9b83d5ff94c7501c20",
-      "digest": "9f1d51d32780d24d4e6148538925c3069a932e666cfca0e0a62cbe49e8c046d1",
+      "tree": "bf928cd76e2c3084fd2224a5de9f2b8c51a24076",
+      "digest": "d9d9cafbe7c4fc7ab8cb94244879459909be3f811fbefb0130dcd4d55b61a09c",
       "files": 118,
-      "bytes": 672210,
+      "bytes": 672721,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -595,7 +595,7 @@
     },
     {
       "path": "scripts/_shared/venv/check-workspace.mjs",
-      "sha256": "1150d5c4a50008b45e190e07a0a27c608d7bdd52eeee0e89f3a3c60f963b8559",
+      "sha256": "7e81b62a8326a26cd210dc198ebe1c6621274cc2dd8bb9a16cc03dfc1d5f180a",
       "mode": "100644",
       "from": "sources/_shared/venv/check-workspace.mjs",
       "how": "share",
@@ -634,7 +634,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "49a502da9d24c4ad2830861f8767b9bf4612e1300234ef9eeb32fb53f2966a92",
+      "sha256": "41c7806101ac1649200f6b4f114377bacc1fdeab3d5e0821c4451bc2db015377",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -699,7 +699,7 @@
     },
     {
       "path": "scripts/_shared/work/repository.mjs",
-      "sha256": "66ef6114501e44afabbcf0552d178fe6e7fdcc5c1d18eacaed18dd40f16ad1ef",
+      "sha256": "8092ed2e0c178ff8dfad5dd9e84734830504b37dba12d93865faac9089a90f54",
       "mode": "100644",
       "from": "sources/_shared/work/repository.mjs",
       "how": "share",
@@ -738,7 +738,7 @@
     },
     {
       "path": "scripts/_shared/work/settings.mjs",
-      "sha256": "5b888dfa936e07f3ca5ae6d9a69684e42e8964e2b394084b98dcedc2fc34c967",
+      "sha256": "e6bdf918a9fa906a3af8fbf9007cc7e3ec9f8858a46e552160be571dea718340",
       "mode": "100644",
       "from": "sources/_shared/work/settings.mjs",
       "how": "share",
@@ -764,7 +764,7 @@
     },
     {
       "path": "scripts/_shared/work/tasks.mjs",
-      "sha256": "071ab0a5edf5783caeda8c22bd8c9fc22d3ac869c876aaf942acf8ce24e7a2af",
+      "sha256": "6916bed5af9bdadce95e7701fe6089aeff06beef54c0a2b5f8fa46fa96146de2",
       "mode": "100644",
       "from": "sources/_shared/work/tasks.mjs",
       "how": "share",
@@ -1440,7 +1440,7 @@
     },
     {
       "path": "skills/projectboard/scripts/cleanup/run-dir.mjs",
-      "sha256": "983567e032f6164af6023009e4b17630528af6a0a6065450f6051c03285884cc",
+      "sha256": "ff7502b636dcec9a6ead649946866646379ef80e8e3395cb1ff81a29ba831fb5",
       "mode": "100644",
       "from": "sources/connector/core/skills/projectboard/scripts/cleanup/run-dir.mjs",
       "how": "copy",

@@ -642,6 +642,9 @@ describe('connector ProjectBoard の取得回', { concurrency: 4 }, () => {
     assert.equal(cleaned.stderr, '')
     assert.match(cleaned.stdout, /1 件削除/)
     assertUnchanged(before, snapshot(root), '取得回のほかに残った')
+    // 作業フォルダの側だけ、除外を取り消した案件も同じ。
+    writeFileSync(join(root, '.gitignore'), '/.agent/.local/*\n!/.agent/.local/work/\n')
+    assert.match((await created(workspace)).stderr, /^ignored: false/)
   })
 
   test('追跡済みのファイル・リンク・ほかのリポジトリの中では、取得回を作らずに止まる', async t => {
