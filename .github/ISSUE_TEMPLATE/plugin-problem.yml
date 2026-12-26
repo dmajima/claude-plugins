@@ -1,0 +1,81 @@
+name: 導入や動作の問題
+description: 導入・更新の失敗、フックの案内が出ない・操作が止まる、Skill やコマンドが見つからない、などの報告
+title: "プラグイン名: 起きたこと"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        この Issue は誰でも読めます。トークンやパスワードなどの秘密値、個人情報、会話の全文は書かないでください。
+        脆弱性も、ここには書かないでください。
+  - type: input
+    id: plugin
+    attributes:
+      label: プラグインと版
+      placeholder: extension-toolkit 3.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: host
+    attributes:
+      label: ホスト
+      options:
+        - Claude Code（端末）
+        - Claude Code（デスクトップアプリ）
+        - Codex CLI
+        - Codex のデスクトップアプリ
+        - GitHub Copilot CLI
+        - そのほか
+    validations:
+      required: true
+  - type: input
+    id: host-version
+    attributes:
+      label: ホストの版
+      description: "`claude --version`、`codex --version`、`copilot --version` の表示"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS
+      options:
+        - Windows 11（Git Bash あり）
+        - Windows 11（Git Bash なし。Claude Code では対象外）
+        - Linux
+        - macOS（対象外）
+        - そのほか
+    validations:
+      required: true
+  - type: dropdown
+    id: problem
+    attributes:
+      label: 起きたこと
+      multiple: true
+      options:
+        - 導入か更新に失敗する
+        - 更新の後に、機能・設定・承認が消えた
+        - フックの案内や警告が出ない
+        - フックで操作が止まる
+        - Skill やコマンドが見つからない
+        - 生成か検査に失敗する
+        - そのほか
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 手順と、画面の表示
+      description: 行ったこと、期待したこと、実際の表示。利用者名を含むパスは伏せる
+    validations:
+      required: true
+  - type: input
+    id: reason
+    attributes:
+      label: 標識と理由コード
+      description: "`[プラグイン名:機能]` で始まる行か、大文字の理由コードが出ていれば、その行"
+      placeholder: "[extension-toolkit:edit-advice] not checked: NODE_MISSING"
+  - type: input
+    id: runtime
+    attributes:
+      label: Node.js と Git の版
+      description: "`node --version` と `git --version` の表示"

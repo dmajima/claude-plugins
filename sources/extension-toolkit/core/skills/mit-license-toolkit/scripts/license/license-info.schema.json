@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "保存済みのライセンス情報（license-info.json）",
+  "description": "work.mjs の settings に --schema で渡す。使える語は、work の README の「Schema」の節にあるものだけ。",
+  "type": "object",
+  "required": ["formatVersion", "version", "licenses"],
+  "additionalProperties": false,
+  "properties": {
+    "formatVersion": { "const": 1 },
+    "version": { "const": 1 },
+    "licenses": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["id", "type", "copyright_year", "copyright_holder"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+          "type": { "const": "MIT" },
+          "copyright_year": { "type": "string", "pattern": "^[0-9]{4}(?:-[0-9]{4})?$" },
+          "copyright_holder": { "type": "string", "maxLength": 200, "pattern": "^(?=.*\\S)[^{}\\r\\n]*$" },
+          "author": { "type": "string", "maxLength": 200, "pattern": "^(?=.*\\S)[^{}\\r\\n]*$" },
+          "label": { "type": "string", "maxLength": 200, "pattern": "^(?=.*\\S)[^\\r\\n]*$" }
+        }
+      }
+    }
+  }
+}

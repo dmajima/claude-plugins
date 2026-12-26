@@ -1,0 +1,525 @@
+{
+  "formatVersion": 1,
+  "about": {
+    "source": "期待は、Agent Plugins 1.0.0 の規範本文（以下「本文」）と設計書 第2版の文面から決めた。生成器や読込器の出力から作らない。落ちたときに、結果に合わせて変えない。",
+    "directory": "検体は、id と同じ名前のディレクトリに置く。",
+    "author": "作者側（生成器と validate）の期待。conforms が false なら violation を付ける。standard は本文への違反。release は、本文には合うが、設計書がこのマーケットプレイスに足した条件（2.2 節の必須項目と名前、4.1・4.2 節が生成エラーとする定義）に合わないもので、標準違反として報告しない。見るのは manifest・skills/・mcp.json だけで、README や LICENSE の有無などの配置の規則は含めない。",
+    "reader": "読込側（本文どおりのクライアント）の期待。skills と servers は残るもの、excluded は除かれるサーバーと理由。reports は [水準, 種類, 場所] で、報告の全部を書く（過不足は不合格）。",
+    "elsewhere": "リンクで範囲外へ解決される入力は tests/v100/reader/paths.test.mjs、接続の失敗は tests/v100/reader/remote.test.mjs で作る。"
+  },
+  "rows": {
+    "unknown-field": "未知の manifest 直下キー",
+    "extensions-not-object": "extensions 自体が object 以外",
+    "unimplemented-namespace": "未実装の名前空間",
+    "rejected-manifest": "必須項目欠落、既知項目の型違い、非対応の標準 manifest",
+    "missing-location": "固定位置の欠落",
+    "invalid-location": "固定位置の種類の不一致、範囲外への解決",
+    "invalid-component": "不正な Skill、個別サーバーの不正・未対応方式・接続失敗",
+    "invalid-mcp-frame": "mcp.json の JSON 不正、外枠不正、版不一致"
+  },
+  "inputs": {
+    "valid": "正常例",
+    "display-name": "displayName の直書き",
+    "other-version": "異なる版",
+    "server-extensions": "サーバー単位の拡張",
+    "name-boundary": "名前の境界値",
+    "release-condition": "リリース条件の欠落"
+  },
+  "cases": [
+    {
+      "id": "valid-full",
+      "title": "許された項目を全て持つ",
+      "basis": "本文 5.2〜5.5、7.1、7.2.1",
+      "input": "valid",
+      "author": { "conforms": true },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["local-inspector", "remote"], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "valid-skills-only",
+      "title": "mcp.json が無い",
+      "basis": "本文 6.2（無いことは誤りではない）",
+      "row": "missing-location",
+      "input": "valid",
+      "author": { "conforms": true },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "valid-mcp-only",
+      "title": "skills/ が無い",
+      "basis": "本文 6.2（無いことは誤りではない）",
+      "row": "missing-location",
+      "input": "valid",
+      "author": { "conforms": true },
+      "reader": { "ok": true, "name": "specimen", "skills": [], "mcp": true, "servers": ["good"], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "valid-manifest-only",
+      "title": "manifest だけ",
+      "basis": "本文 3（コンポーネントは任意）、設計書 0.1",
+      "row": "missing-location",
+      "input": "valid",
+      "author": { "conforms": true },
+      "reader": { "ok": true, "name": "specimen", "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "valid-name-64",
+      "title": "名前が 64 文字",
+      "basis": "本文 5.5（1〜64 文字）",
+      "input": "name-boundary",
+      "author": { "conforms": true },
+      "reader": { "ok": true, "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "release-name-dotted",
+      "title": "名前にピリオドを含む",
+      "basis": "本文 5.5（ピリオドは使える）、設計書 2.2（新しい名前は、英小文字で始まる kebab-case に絞る。acme.tools は標準では有効）",
+      "input": "name-boundary",
+      "author": { "conforms": false, "violation": "release" },
+      "reader": { "ok": true, "name": "acme.tools", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "valid-mcp-empty",
+      "title": "mcpServers が空",
+      "basis": "本文 7.2.1（空の mcpServers は有効）",
+      "input": "valid",
+      "author": { "conforms": true },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": [], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "valid-extension",
+      "title": "実装していない名前空間のデータとディレクトリ",
+      "basis": "本文 8.1（中身を検証せずに無視する）、8.2",
+      "row": "unimplemented-namespace",
+      "input": "valid",
+      "author": { "conforms": true },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "valid-loopback",
+      "title": "localhost とループバックの IP リテラルの HTTP、外部の HTTPS",
+      "basis": "本文 7.2.1（ループバックだけは HTTP でよい）",
+      "input": "valid",
+      "author": { "conforms": true },
+      "reader": { "ok": true, "name": "specimen", "skills": [], "mcp": true, "servers": ["name", "ipv4", "ipv4-range", "ipv6", "external"], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "valid-stdio-forms",
+      "title": "cwd の許された形の全てと、パスとして扱わない args・env",
+      "basis": "本文 4.1 の 5、7.2.1（cwd の 3 つの形）、9.2（知らない形は文字のまま）",
+      "input": "valid",
+      "author": { "conforms": true },
+      "reader": { "ok": true, "name": "specimen", "skills": [], "mcp": true, "servers": ["omitted", "relative", "root", "root-child", "data", "data-child", "opaque"], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "release-minimal",
+      "title": "$schema と name だけ",
+      "basis": "本文 5.2 の最小の例、設計書 2.2（版・説明・作者名・ライセンスを必須とする）",
+      "input": "release-condition",
+      "author": { "conforms": false, "violation": "release" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "release-no-version",
+      "title": "版が無い",
+      "basis": "本文 5.4（任意）、設計書 2.2",
+      "input": "release-condition",
+      "author": { "conforms": false, "violation": "release" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "release-no-description",
+      "title": "説明が無い",
+      "basis": "本文 5.4（任意）、設計書 2.2",
+      "input": "release-condition",
+      "author": { "conforms": false, "violation": "release" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "release-no-author-name",
+      "title": "作者名が無い",
+      "basis": "本文 5.4（author の name は任意）、設計書 2.2",
+      "input": "release-condition",
+      "author": { "conforms": false, "violation": "release" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "release-no-license",
+      "title": "ライセンスが無い",
+      "basis": "本文 5.4（任意）、設計書 2.2",
+      "input": "release-condition",
+      "author": { "conforms": false, "violation": "release" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "release-loose-values",
+      "title": "版・URL・メールアドレス・ライセンスが、よくある書式に合わない",
+      "basis": "本文 5.4（書式だけを理由に拒んではならない）、設計書 2.2（数値 3 要素の版、MIT）",
+      "input": "release-condition",
+      "author": { "conforms": false, "violation": "release" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "manifest-display-name",
+      "title": "ルートに displayName",
+      "basis": "本文 5.2（知らない項目は報告して無視し、読込を続ける）",
+      "row": "unknown-field",
+      "input": "display-name",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": {}, "reports": [["warning", "manifest-unknown-field", "plugin.json#/displayName"]] }
+    },
+    {
+      "id": "manifest-component-fields",
+      "title": "manifest で Skill の場所と MCP サーバーを指定",
+      "basis": "本文 5.2（知らない項目に意味を与えない）、6.1（固定位置を上書きできない）、7.2.1（MCP を manifest に書けない）",
+      "row": "unknown-field",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": {}, "reports": [["warning", "manifest-unknown-field", "plugin.json#/skills"], ["warning", "manifest-unknown-field", "plugin.json#/mcpServers"]] }
+    },
+    {
+      "id": "manifest-extensions-array",
+      "title": "extensions が配列",
+      "basis": "本文 8.1（報告して無視し、読込を続ける）",
+      "row": "extensions-not-object",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": {}, "reports": [["warning", "manifest-extensions-ignored", "plugin.json#/extensions"]] }
+    },
+    {
+      "id": "manifest-namespace-name",
+      "title": "名前空間が逆ドメイン名でない",
+      "basis": "本文 8（逆ドメインの名前空間に置く）、8.1（実装していない名前空間は無視する）",
+      "row": "unimplemented-namespace",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "manifest-namespace-string",
+      "title": "名前空間の値が文字列",
+      "basis": "本文 8.1（値はオブジェクト）、5.2・11.3（例外の 2 つのほかの Schema 違反は全て致命的）",
+      "note": "本文 8.1 は、実装していない名前空間の「中身」を検証しないと定めるが、値の型を見るかどうかは書いていない。致命的でない例外を 2 つだけと定めた 5.2 と 11.3 に従い、拒否とした。",
+      "row": "unimplemented-namespace",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-field-invalid", "plugin.json#/extensions/com.example.client"]] }
+    },
+    {
+      "id": "manifest-absent",
+      "title": "plugin.json が無い",
+      "basis": "本文 4.1 の 2、5.1",
+      "row": "rejected-manifest",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-missing", "plugin.json"]] }
+    },
+    {
+      "id": "manifest-broken-json",
+      "title": "plugin.json が JSON でない",
+      "basis": "本文 5.2",
+      "row": "rejected-manifest",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-not-json", "plugin.json"]] }
+    },
+    {
+      "id": "manifest-array",
+      "title": "plugin.json の最上位が配列",
+      "basis": "本文 5.2",
+      "row": "rejected-manifest",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-not-object", "plugin.json"]] }
+    },
+    {
+      "id": "manifest-no-schema",
+      "title": "$schema が無い",
+      "basis": "本文 5.3",
+      "row": "rejected-manifest",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-required-field", "plugin.json#/$schema"]] }
+    },
+    {
+      "id": "manifest-schema-1-1-0",
+      "title": "$schema が v1.1.0",
+      "basis": "本文 5.2（対応しない版は拒み、報告する）、設計書 9.1",
+      "row": "rejected-manifest",
+      "input": "other-version",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-unsupported-version", "plugin.json#/$schema"]] }
+    },
+    {
+      "id": "manifest-no-name",
+      "title": "name が無い",
+      "basis": "本文 5.3",
+      "row": "rejected-manifest",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-required-field", "plugin.json#/name"]] }
+    },
+    {
+      "id": "manifest-name-65",
+      "title": "名前が 65 文字",
+      "basis": "本文 5.5",
+      "row": "rejected-manifest",
+      "input": "name-boundary",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-name-invalid", "plugin.json#/name"]] }
+    },
+    {
+      "id": "manifest-name-double-hyphen",
+      "title": "名前に -- を含む",
+      "basis": "本文 5.5",
+      "row": "rejected-manifest",
+      "input": "name-boundary",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-name-invalid", "plugin.json#/name"]] }
+    },
+    {
+      "id": "manifest-name-double-period",
+      "title": "名前に .. を含む",
+      "basis": "本文 5.5",
+      "row": "rejected-manifest",
+      "input": "name-boundary",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-name-invalid", "plugin.json#/name"]] }
+    },
+    {
+      "id": "manifest-name-leading-hyphen",
+      "title": "名前がハイフンで始まる",
+      "basis": "本文 5.5",
+      "row": "rejected-manifest",
+      "input": "name-boundary",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-name-invalid", "plugin.json#/name"]] }
+    },
+    {
+      "id": "manifest-name-trailing-period",
+      "title": "名前がピリオドで終わる",
+      "basis": "本文 5.5",
+      "row": "rejected-manifest",
+      "input": "name-boundary",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-name-invalid", "plugin.json#/name"]] }
+    },
+    {
+      "id": "manifest-name-uppercase",
+      "title": "名前に大文字を含む",
+      "basis": "本文 5.5",
+      "row": "rejected-manifest",
+      "input": "name-boundary",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-name-invalid", "plugin.json#/name"]] }
+    },
+    {
+      "id": "manifest-version-number",
+      "title": "version が数値",
+      "basis": "本文 5.4、設計書 9.1",
+      "row": "rejected-manifest",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-field-invalid", "plugin.json#/version"]] }
+    },
+    {
+      "id": "manifest-author-extra",
+      "title": "author に 3 項目のほかの項目",
+      "basis": "本文 5.4",
+      "row": "rejected-manifest",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-field-invalid", "plugin.json#/author/phone"]] }
+    },
+    {
+      "id": "manifest-keywords-mixed",
+      "title": "keywords に数値",
+      "basis": "本文 5.4（文字列の配列）",
+      "row": "rejected-manifest",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": false, "skills": [], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "manifest-field-invalid", "plugin.json#/keywords/1"]] }
+    },
+    {
+      "id": "location-skills-file",
+      "title": "skills がファイル",
+      "basis": "本文 6.2（その種別だけを無効にする）",
+      "row": "invalid-location",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": [], "mcp": true, "servers": ["good"], "excluded": {}, "reports": [["error", "skills-invalid-location", "skills"]] }
+    },
+    {
+      "id": "location-mcp-directory",
+      "title": "mcp.json がディレクトリ",
+      "basis": "本文 6.2（その種別だけを無効にする）",
+      "row": "invalid-location",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "mcp-invalid-location", "mcp.json"]] }
+    },
+    {
+      "id": "skill-name-mismatch",
+      "title": "Skill の name が親ディレクトリ名と違う",
+      "basis": "本文 7.1（その Skill だけを除く）、Agent Skills 仕様の name",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": {}, "reports": [["error", "skill-name-mismatch", "skills/other/SKILL.md#/name"]] }
+    },
+    {
+      "id": "skill-no-description",
+      "title": "Skill の description が無い",
+      "basis": "本文 7.1、Agent Skills 仕様の description",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "skill-description-invalid", "skills/broken/SKILL.md#/description"]] }
+    },
+    {
+      "id": "skill-no-frontmatter",
+      "title": "SKILL.md に frontmatter が無い",
+      "basis": "本文 7.1、Agent Skills 仕様の SKILL.md format",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "skill-frontmatter-invalid", "skills/broken/SKILL.md"]] }
+    },
+    {
+      "id": "mcp-broken-json",
+      "title": "mcp.json が JSON でない",
+      "basis": "本文 7.2.2 の 2",
+      "row": "invalid-mcp-frame",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "mcp-not-json", "mcp.json"]] }
+    },
+    {
+      "id": "mcp-no-servers",
+      "title": "mcpServers が無い",
+      "basis": "本文 7.2.1、7.2.2 の 2",
+      "row": "invalid-mcp-frame",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "mcp-required-field", "mcp.json#/mcpServers"]] }
+    },
+    {
+      "id": "mcp-schema-1-1-0",
+      "title": "mcp.json の版が manifest と違う",
+      "basis": "本文 7.2.2 の 2、10.1",
+      "row": "invalid-mcp-frame",
+      "input": "other-version",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "mcp-version-mismatch", "mcp.json#/$schema"]] }
+    },
+    {
+      "id": "mcp-extra-field",
+      "title": "mcp.json の最上位に 2 項目のほかの項目",
+      "basis": "本文 7.2.1（ほかの項目を持てない）、7.2.2 の 2",
+      "row": "invalid-mcp-frame",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": false, "servers": [], "excluded": {}, "reports": [["error", "mcp-unknown-field", "mcp.json#/inputs"]] }
+    },
+    {
+      "id": "server-extensions",
+      "title": "サーバー単位の extensions",
+      "basis": "本文 7.2.1（知らない項目は無効）、設計書 4.1",
+      "row": "invalid-component",
+      "input": "server-extensions",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-unknown-field" }, "reports": [["error", "server-unknown-field", "mcp.json#/mcpServers/bad/extensions"]] }
+    },
+    {
+      "id": "server-mixed-variant",
+      "title": "stdio の定義に url を混ぜる",
+      "basis": "本文 7.2.1（ほかの方式の項目は無効）",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-unknown-field" }, "reports": [["error", "server-unknown-field", "mcp.json#/mcpServers/bad/url"]] }
+    },
+    {
+      "id": "server-unknown-type",
+      "title": "type が 3 つの値のどれでもない",
+      "basis": "本文 7.2.1（知らない type は無効）",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-type-invalid" }, "reports": [["error", "server-type-invalid", "mcp.json#/mcpServers/bad/type"]] }
+    },
+    {
+      "id": "server-sse",
+      "title": "読込側が対応しない sse",
+      "basis": "本文 7.2.1（sse の対応は任意）、7.2.2 の 4、11.3 の 4（対応しないこと自体は誤りではない）、設計書 4.1（生成エラーとする）",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "release" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-transport-unsupported" }, "reports": [["warning", "server-transport-unsupported", "mcp.json#/mcpServers/bad/type"]] }
+    },
+    {
+      "id": "server-env-reserved",
+      "title": "env で PLUGIN_ROOT を定義",
+      "basis": "本文 9.2",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-env-reserved" }, "reports": [["error", "server-env-reserved", "mcp.json#/mcpServers/bad/env/PLUGIN_ROOT"]] }
+    },
+    {
+      "id": "server-cwd-bare",
+      "title": "cwd が ./ でも変数でも始まらない",
+      "basis": "本文 4.1 の 2 つ目の例、7.2.1",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-cwd-invalid" }, "reports": [["error", "server-cwd-invalid", "mcp.json#/mcpServers/bad/cwd"]] }
+    },
+    {
+      "id": "server-cwd-escape",
+      "title": "cwd がルートの外へ出る",
+      "basis": "本文 4.1 の 4、7.2.1",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-cwd-outside" }, "reports": [["error", "server-cwd-outside", "mcp.json#/mcpServers/bad/cwd"]] }
+    },
+    {
+      "id": "server-cwd-data-escape",
+      "title": "cwd がデータ領域の外へ出る",
+      "basis": "本文 7.2.1（PLUGIN_DATA から始まる値は、データ領域の中に収める）",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-cwd-outside" }, "reports": [["error", "server-cwd-outside", "mcp.json#/mcpServers/bad/cwd"]] }
+    },
+    {
+      "id": "server-command-parent",
+      "title": "command が ../ で始まる",
+      "basis": "本文 4.1 の 2 つ目の例、7.2.1",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-command-invalid" }, "reports": [["error", "server-command-invalid", "mcp.json#/mcpServers/bad/command"]] }
+    },
+    {
+      "id": "server-command-shell",
+      "title": "command にシェルの命令を書く",
+      "basis": "本文 7.2.1（1 つの実行名か、./ で始まるパス）",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-command-invalid" }, "reports": [["error", "server-command-invalid", "mcp.json#/mcpServers/bad/command"]] }
+    },
+    {
+      "id": "server-command-bundled",
+      "title": "command が ./ で始まる同梱のファイル",
+      "basis": "本文 7.2.1（有効な形）、設計書 4.2（全ての対象で生成エラーとする）",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "release" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good", "bad"], "excluded": {}, "reports": [] }
+    },
+    {
+      "id": "server-url-plain-http",
+      "title": "外部の HTTP",
+      "basis": "本文 7.2.1（ループバックのほかは HTTPS）",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-url-insecure" }, "reports": [["error", "server-url-insecure", "mcp.json#/mcpServers/bad/url"]] }
+    },
+    {
+      "id": "server-url-userinfo",
+      "title": "URL にユーザー情報",
+      "basis": "本文 7.2.1",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-url-userinfo" }, "reports": [["error", "server-url-userinfo", "mcp.json#/mcpServers/bad/url"]] }
+    },
+    {
+      "id": "server-url-fragment",
+      "title": "URL にフラグメント",
+      "basis": "本文 7.2.1",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-url-fragment" }, "reports": [["error", "server-url-fragment", "mcp.json#/mcpServers/bad/url"]] }
+    },
+    {
+      "id": "server-header-duplicate",
+      "title": "大小文字だけが違う同じヘッダー",
+      "basis": "本文 7.2.1",
+      "row": "invalid-component",
+      "author": { "conforms": false, "violation": "standard" },
+      "reader": { "ok": true, "name": "specimen", "skills": ["inspect"], "mcp": true, "servers": ["good"], "excluded": { "bad": "server-header-duplicate" }, "reports": [["error", "server-header-duplicate", "mcp.json#/mcpServers/bad/headers/x-tenant"]] }
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "formatVersion": 1,
+  "target": "claude-code",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Claude Code",
+    "minimumVersion": "2.1.295",
+    "surfaces": [
+      "端末",
+      "デスクトップアプリ"
+    ],
+    "requirements": [
+      "Windows では Git Bash が要る。Git Bash の無い Windows は対象外"
+    ]
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "生成と検査、作業 ID と進捗、フックに使う。無いと、通知は出ない",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.25",
+      "purpose": "比較の基準の取得と、対象の確認に使う",
+      "check": "git --version"
+    },
+    {
+      "name": "Python",
+      "command": "python",
+      "minimumVersion": "3.11",
+      "purpose": "レビューの機械検査と、評価例の自動実行だけに使う。Bash 4 以上も要る",
+      "check": "python --version"
+    }
+  ],
+  "catalog": {
+    "file": ".claude-plugin/marketplace.json",
+    "id": "dmajima-claude-plugins"
+  },
+  "display": {
+    "description": "Claude Code と Codex の拡張の作成・レビュー・掲載管理を支援",
+    "category": "developer-tools"
+  }
+}

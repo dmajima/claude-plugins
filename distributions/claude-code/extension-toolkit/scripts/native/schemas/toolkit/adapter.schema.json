@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:extension-toolkit:schema:adapter:1",
+  "title": "対象ごとの設定（client-adapters/<対象>/<名前>/adapter.json）",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "target": {
+      "enum": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    "os": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "windows",
+          "linux"
+        ]
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    },
+    "host": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$"
+        },
+        "minimumVersion": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+(?:\\.\\d+){0,2}$"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "機能上の下限。標準版は null"
+        },
+        "surfaces": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$"
+          },
+          "uniqueItems": true
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "name",
+        "minimumVersion"
+      ],
+      "additionalProperties": false
+    },
+    "runtimes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$"
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minimumVersion": {
+            "type": "string",
+            "pattern": "^\\d+(?:\\.\\d+){0,2}$"
+          },
+          "purpose": {
+            "type": "string",
+            "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$"
+          },
+          "check": {
+            "type": "string",
+            "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$"
+          }
+        },
+        "required": [
+          "name",
+          "command",
+          "minimumVersion",
+          "purpose",
+          "check"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "catalog": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "enum": [
+            ".claude-plugin/marketplace.json",
+            ".agents/plugins/marketplace.json",
+            ".github/plugin/marketplace.json"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+        }
+      },
+      "required": [
+        "file",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "display": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1
+        },
+        "interface": {
+          "type": "object",
+          "description": "そのホストだけの表示項目（Codex の defaultPrompt など）。表示名と分類は display の項目に書く。開発者名と Web サイトは core/plugin.json から決まり、上書きできない",
+          "propertyNames": {
+            "not": {
+              "enum": [
+                "displayName",
+                "category",
+                "developerName",
+                "websiteUrl"
+              ]
+            }
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "manifest": {
+      "type": "object",
+      "description": "manifest への追加項目"
+    }
+  },
+  "required": [
+    "formatVersion",
+    "target",
+    "os",
+    "host",
+    "runtimes"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "target": {
+        "const": "portable"
+      }
+    }
+  },
+  "then": {
+    "not": {
+      "anyOf": [
+        {
+          "required": [
+            "catalog"
+          ]
+        },
+        {
+          "required": [
+            "manifest"
+          ]
+        }
+      ]
+    }
+  },
+  "else": {
+    "required": [
+      "catalog"
+    ]
+  }
+}

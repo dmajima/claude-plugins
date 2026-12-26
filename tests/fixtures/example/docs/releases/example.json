@@ -1,0 +1,41 @@
+{
+  "formatVersion": 1,
+  "plugin": "example",
+  "events": [
+    {
+      "seq": 1,
+      "type": "created",
+      "at": "2026-12-26T00:58:27Z",
+      "version": "0.1.0",
+      "note": "検証用の検体。旧構成の版は無い"
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T00:58:29Z",
+      "reason": "検証用の検体を新しく作った。カタログには載せない",
+      "items": [
+        "claude-code/agent-tool:inspector:Glob",
+        "claude-code/agent-tool:inspector:Grep",
+        "claude-code/agent-tool:inspector:Read",
+        "claude-code/command:check",
+        "claude-code/hook-feature:edit-advice:advice",
+        "claude-code/hook:PreToolUse:Edit",
+        "claude-code/hook:PreToolUse:NotebookEdit",
+        "claude-code/hook:PreToolUse:Write",
+        "claude-code/mcp:local-inspector:node",
+        "claude-code/skill:inspect",
+        "codex/hook-feature:edit-advice:advice",
+        "codex/hook:PreToolUse:apply_patch",
+        "codex/mcp:local-inspector:node",
+        "codex/skill:inspect",
+        "copilot/hook-feature:edit-advice:advice",
+        "copilot/hook:preToolUse:*",
+        "copilot/mcp:local-inspector:node",
+        "copilot/skill:inspect",
+        "portable/mcp:local-inspector:node",
+        "portable/skill:inspect"
+      ]
+    }
+  ]
+}

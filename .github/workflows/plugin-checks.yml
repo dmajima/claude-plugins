@@ -2,7 +2,8 @@ name: Plugin checks
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    # The restructuring branch collects the phase branches before one merge into main.
+    branches: [main, restructure/agent-plugins-v1]
   push:
     branches: [main]
 
@@ -31,18 +32,20 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '24'
+          node-version: '24.24.0'
           package-manager-cache: false
-      - name: Check catalogues, hooks, version increases and Git boundaries
+      - name: Regenerate the distributions and check catalogues, hooks, versions, secrets and Git boundaries
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         shell: bash
         run: |
-          args=(--root .)
-          if [[ "$BASE_SHA" != 0000000000000000000000000000000000000000 ]]; then
-            args+=(--base "$BASE_SHA")
+          # A manual run and the first push of a branch have no base: compare with the fork point from main.
+          if [[ ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ || "$BASE_SHA" == 0000000000000000000000000000000000000000 ]]; then
+            BASE_SHA=$(git merge-base HEAD origin/main)
+            # On main itself that is the checked commit, and comparing it with itself would find nothing.
+            if [[ "$BASE_SHA" == "$(git rev-parse HEAD)" ]]; then BASE_SHA=$(git rev-parse HEAD^1); fi
           fi
-          node plugins/extension-toolkit/references/scripts/native/check.mjs "${args[@]}"
+          node tooling/toolkit.mjs check --root . --base "$BASE_SHA"
       - run: node tests/business/paired/controls.mjs
       - name: Test offline fixtures, scoring and the live model boundary
         run: node --test tests/business/transport.test.mjs tests/business/live/controls.test.mjs tests/business/local-only.test.mjs
@@ -100,7 +103,7 @@ jobs:
           node tests/repair/archive.mjs "$py"
           bash tests/repair/portable-scripts.sh
           for plugin in plugins/*; do
-            node plugins/extension-toolkit/references/scripts/native/layout.mjs "$plugin"
+            node tooling/toolkit.mjs layout "$plugin"
           done
           node tests/parity/documents.mjs "$py"
           node tests/parity/router.mjs "$py"
@@ -130,6 +133,109 @@ jobs:
       # Last: the browser regression record and the review date of the pinned browser, which need a person.
       - run: node tests/extra/capture-record.mjs
 
+  native:
+    # The V100 tests that need no host: the generator, the reference reader, the mock MCP peers and the shared scripts.
+    # The runner is discarded afterwards, so the tests may write to its home directory. Tests with real hosts stay local.
+    # They start very many short processes, which takes longest on Windows, so the generator has a runner of its own.
+    if: github.event.repository.visibility == 'public'
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        part: [generator, others]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Regenerate the example and compare paths, contents and modes
+        run: node tooling/toolkit.mjs validate --root tests/fixtures/example --shared-root . --name example
+      - name: Run the tests written for Node.js and count them by number
+        shell: bash
+        env:
+          V100_DISPOSABLE_HOME: '1'
+          PART: ${{ matrix.part }}
+        run: |
+          set -u
+          shopt -s extglob # Read before the patterns below are parsed.
+          status=0
+          run() {
+            node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/v100/support/summary.mjs --test-reporter-destination="$RUNNER_TEMP/v100-$1.json" "${@:2}" || status=$?
+            cat "$RUNNER_TEMP/v100-$1.json"
+          }
+          if [[ "$PART" == generator ]]; then
+            run generator tests/v100/generator/*.test.mjs
+          else
+            # The time limits of the launcher are measured while nothing else runs.
+            run time tests/v100/launch/form.test.mjs
+            # A drive letter appears for every program on the machine, and PowerShell reports drives that vanish while it starts.
+            V100_DRIVES=1 run drives tests/v100/launch/drives.test.mjs
+            # Skipping them on Windows would prove nothing.
+            if [[ "$RUNNER_OS" == Windows ]]; then grep -q '"skipped": \[\]' "$RUNNER_TEMP/v100-drives.json" || status=1; fi
+            run others tests/v100/!(generator|launch)/*.test.mjs tests/v100/launch/!(form|drives).test.mjs
+          fi
+          exit "$status"
+      - name: Refuse to guard when the account has no home directory
+        # An account that is not in the user database. The repository is copied, because it lives below the home of the runner.
+        if: runner.os == 'Linux' && matrix.part == 'others'
+        shell: bash
+        run: |
+          set -eu
+          copy=$(mktemp -d /tmp/v100-nohome-XXXXXX)
+          git archive HEAD | tar -x -C "$copy"
+          chmod -R a+rX "$copy"
+          cd "$copy"
+          sudo setpriv --reuid=12345 --regid=12345 --clear-groups env -i PATH="$(dirname "$(readlink -f "$(command -v node)")"):/usr/bin:/bin" LANG=C.UTF-8 \
+            node --test --test-reporter=spec --test-name-pattern 'ホームを求められ' tests/v100/launch/entry.test.mjs tests/v100/launch/markers.test.mjs | tee "$RUNNER_TEMP/nohome.txt"
+          # Skipping them again would prove nothing.
+          grep -Eq '^ℹ pass [2-9]' "$RUNNER_TEMP/nohome.txt"
+          grep -Eq '^ℹ skipped 0$' "$RUNNER_TEMP/nohome.txt"
+      - name: Run the tests written for Python
+        if: matrix.part == 'others'
+        shell: bash
+        env:
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: utf-8
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -eu
+          mkdir -p .agent/.local/work
+          task=$(mktemp -d .agent/.local/work/v100-XXXXXX)
+          venv="$PWD/$task/workspace/.venv"
+          python -m venv "$venv"
+          py="$venv/bin/python"
+          if [[ -f "$venv/Scripts/python.exe" ]]; then py="$venv/Scripts/python.exe"; fi
+          "$py" -m pip install --require-hashes --only-binary :all: -r sources/extension-toolkit/core/scripts/setup/requirements.txt
+          "$py" -I -B tests/v100/checks/test_run_checks.py
+          "$py" -I -B tests/v100/checks/test_run_evals.py
+          "$py" -I -B tests/v100/license/test_license.py
+
+  native-next:
+    # The generator must give the same bytes on the next long-term release of Node.js.
+    if: github.event.repository.visibility == 'public'
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: node tooling/toolkit.mjs check
+      - run: node tooling/toolkit.mjs validate --root tests/fixtures/example --shared-root . --name example
+
   screens:
     # What project-harness does with old projects and with screens. It takes about as long as the job above, so it
     # runs beside it. The tests start very many short processes, which takes longest on Windows.
@@ -147,7 +253,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '24'
+          node-version: '24.24.0'
           package-manager-cache: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
@@ -218,7 +324,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '24'
+          node-version: '24.24.0'
           package-manager-cache: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:

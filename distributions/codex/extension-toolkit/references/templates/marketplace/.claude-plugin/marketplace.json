@@ -1,0 +1,8 @@
+{
+  "name": "{claude-catalog}",
+  "owner": {
+    "name": "{owner-name}"
+  },
+  "description": "{description}",
+  "plugins": []
+}

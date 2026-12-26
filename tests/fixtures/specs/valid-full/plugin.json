@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "specimen",
+  "version": "1.0.0",
+  "description": "読込の試験に使う検体",
+  "author": {
+    "name": "Example Publisher",
+    "email": "publisher@example.com",
+    "url": "https://example.com"
+  },
+  "license": "MIT",
+  "homepage": "https://example.com/specimen",
+  "repository": "https://example.com/specimen.git",
+  "keywords": [
+    "inspection",
+    "検査"
+  ]
+}

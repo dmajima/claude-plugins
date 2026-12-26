@@ -1,0 +1,98 @@
+// {{host}} のフックの入口。ホストの入力を共通処理の入力に直し、結果をホストの形式で返す。
+// 引数は <種類> <機能 ID>。起動の行は生成器が作る。入力と結果の形は種類ごとに決まっている（extension-toolkit の hook-input.schema.json と hook-result.schema.json）。
+import { readFileSync, statSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+
+const [kind, feature] = process.argv.slice(2)
+// 機能ごとの、共通処理の読み込みと、自分で終える上限（ミリ秒）。上限は、hooks.json の打ち切りの秒数より短くする。過ぎると、ホストに打ち切られて理由が残らない。
+const features = {
+{{features}}
+}
+
+// --- ホストの入力から、共通処理の入力へ ----------------------------------------------------------------------
+
+// 編集するパス。渡し方は道具で違う。ほかの道具の入力から対象を決めるときは、ここに足す。
+function edited({ tool_name: tool, tool_input: given }) {
+  if (['Edit', 'Write'].includes(tool)) return [given?.file_path]
+  if (tool === 'NotebookEdit') return [given?.notebook_path]
+  if (tool !== 'apply_patch') return []
+  const heading = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/s
+  return typeof given?.command === 'string' ? given.command.split('\n').flatMap(line => heading.exec(line)?.[1].trimEnd() || []) : [undefined]
+}
+
+// 助言の対象。編集するパスの場所から、無ければ cwd から、作業ツリーを 1 つに決める。決められなければ { skip: 理由 } を返す。
+function targetOf(cwd, paths, { HookFailure, repositoryRanges }) {
+  if (![cwd, ...paths].every(path => typeof path === 'string' && path && !path.includes('\0')) || !isAbsolute(cwd)) throw new HookFailure('INPUT_INVALID')
+  const places = (paths.length ? paths : ['.']).map(path => resolve(cwd, path))
+  // ネットワークの場所は、開くだけで認証の情報が相手へ渡り得る。触る前に断る。
+  if (process.platform === 'win32' && !places.every(place => /^[A-Za-z]:\\/.test(place))) return { skip: 'PATH_UNSUPPORTED' }
+  const found = places.map(place => {
+    let folder = place // まだ無いファイルは、ある場所まで上がって見る
+    while (dirname(folder) !== folder && !statSync(folder, { throwIfNoEntry: false })?.isDirectory()) folder = dirname(folder)
+    const [real, root] = repositoryRanges(folder)
+    return { root, path: root && relative(root, join(real, relative(folder, place))).split(sep).join('/') }
+  })
+  const roots = new Set(found.map(({ root }) => root))
+  if (roots.has(undefined)) return { skip: roots.size > 1 ? 'PATH_OUTSIDE' : 'WORKTREE_MISSING' }
+  if (roots.size > 1) return { skip: 'WORKTREE_AMBIGUOUS' }
+  return { worktree: found[0].root, paths: paths.length ? [...new Set(found.map(({ path }) => path))] : [] }
+}
+
+// 種類ごとの入力。項目が足りないか形が違えば、共通処理へは渡さない。
+function requestOf(input, until, parts) {
+  const { hook_event_name: event, cwd, prompt, source } = input
+  const own = {
+    advice: () => targetOf(cwd, edited(input), parts),
+    context: () => prompt === undefined ? { source } : { prompt },
+    guard: () => prompt === undefined ? { tool: input.tool_name, input: input.tool_input } : { prompt },
+    lifecycle: () => source === undefined ? { reason: input.reason ?? input.trigger } : { source }
+  }[kind]()
+  // 書いていない項目は、空でない文字列。paths は、targetOf が確かめている。
+  const loose = { input: value => value !== undefined, paths: () => true, prompt: value => typeof value === 'string' }
+  const sound = Object.entries({ event, cwd, ...own }).every(([key, value]) => loose[key]?.(value) ?? (typeof value === 'string' && value !== ''))
+  if (!sound || !isAbsolute(cwd)) throw new parts.HookFailure('INPUT_INVALID')
+  return { formatVersion: 1, feature, ...(kind !== 'advice' && { event, cwd }), ...own, until }
+}
+
+// --- 結果から、ホストの形式へ --------------------------------------------------------------------------------
+
+// 知らせの標識 [<プラグイン>:<機能>]。名前は配布物の manifest から読む。置き場はホストで違う。
+function label() {
+  for (const path of ['plugin.json', '.claude-plugin/plugin.json']) {
+    try { return `[${JSON.parse(readFileSync(new URL(`{{root}}/${path}`, import.meta.url), 'utf8')).name}:${feature}]` } catch { /* もう一方の置き場を見る */ }
+  }
+  return `[${feature}]`
+}
+
+// モデルに渡せるイベント。ほかは利用者に知らせる。応答の終わりに additionalContext を返すと、続きを求めたことになる。
+const toModel = ['SessionStart', 'SubagentStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse']
+const notify = (event, text) => JSON.stringify(toModel.includes(event) ? { hookSpecificOutput: { hookEventName: event, additionalContext: text } } : { systemMessage: text })
+
+// 守りは、許すほかは止める。ほかの種類は、どの結果でも通す。調べられなかった理由は標準エラー出力に残し、助言の失敗だけは宛先にも知らせる。
+function answer(event, result, message) {
+  const { status, reasons } = result
+  if (kind === 'guard') return status === 'allow' ? '' : { block: message(result) }
+  if (status === 'ok') return ''
+  if (status === 'context') return notify(event, result.context)
+  if (kind === 'advice' && ['finding', 'error'].includes(status)) return notify(event, message(result))
+  if (['skipped', 'error'].includes(status)) return { skip: reasons.map(({ code }) => code).join(' ') }
+  return null // 決まりに無い状態は、入口の部品が RESULT_INVALID にする
+}
+
+try {
+  const parts = await import('{{root}}/scripts/_shared/launch/entry.mjs')
+  const { load, limitMs = 10000 } = features[feature] ?? {}
+  await parts.serve({
+    kind, feature, limitMs,
+    failed: (code, input) => kind === 'advice' && input?.hook_event_name ? notify(input.hook_event_name, `${label()} 未検査（${code}）`) : '',
+    handler: async (input, until) => {
+      const request = requestOf(input, until, parts)
+      if (request.skip) return { skip: request.skip }
+      const { run, message } = await load()
+      return answer(input.hook_event_name, await run(request), message)
+    }
+  })
+} catch {
+  process.stderr.write(`[${feature}] ${kind === 'guard' ? 'blocked' : 'not checked'}: ENTRY_LOAD\n`)
+  process.exit(kind === 'guard' ? 2 : 0)
+}

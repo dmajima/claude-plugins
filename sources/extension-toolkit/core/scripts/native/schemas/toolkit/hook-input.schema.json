@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:extension-toolkit:schema:hook-input:1",
+  "title": "フックの共通処理の入力",
+  "description": "入口（run.mjs）が、ホストの入力をこの形に直して共通処理へ渡す。手動の検査と CI は、助言の形の JSON を渡す。形は機能の種類（features.json の kind）で決まり、$defs の同じ名前のものを使う。",
+  "anyOf": [
+    {
+      "$ref": "#/$defs/advice"
+    },
+    {
+      "$ref": "#/$defs/context"
+    },
+    {
+      "$ref": "#/$defs/guard"
+    },
+    {
+      "$ref": "#/$defs/lifecycle"
+    }
+  ],
+  "$defs": {
+    "feature": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+      "description": "機能 ID"
+    },
+    "event": {
+      "type": "string",
+      "pattern": "^[A-Za-z]+$",
+      "description": "イベントの名前。ホストの綴りのまま"
+    },
+    "place": {
+      "type": "string",
+      "pattern": "^(?:[/\\\\]|[A-Za-z]:[/\\\\])[^\\u0000]*$",
+      "description": "絶対パス"
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^(?!/|[A-Za-z]:|(?:[^\\u0000]*/)?\\.\\.(?:/|$))[^\\\\\\u0000]*$",
+      "description": "作業ツリーのルートからの、/ 区切りの相対パス。ルートの外は指せない"
+    },
+    "until": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "締め切りの時刻。1970 年からのミリ秒"
+    },
+    "prompt": {
+      "type": "string",
+      "description": "利用者の入力した文"
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "description": "セッションの始まり方（startup・resume など）。ホストの値のまま"
+    },
+    "advice": {
+      "type": "object",
+      "description": "助言。対象の作業ツリーは、入口が確定して渡す",
+      "properties": {
+        "formatVersion": {
+          "const": 1
+        },
+        "feature": {
+          "$ref": "#/$defs/feature"
+        },
+        "worktree": {
+          "$ref": "#/$defs/place"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "description": "調べるパス。空なら、パスで絞らない"
+        },
+        "compare": {
+          "enum": [
+            "index",
+            "include",
+            "all",
+            "worktree",
+            "stop"
+          ],
+          "description": "見る変更。index は索引、include は索引と paths の作業中の内容、all は追跡しているファイルの作業中の内容、worktree はまだ追跡していないファイルも含む作業中の内容、stop は worktree と公開の枝から分かれた後の commit。変更を見ない機能では省く"
+        },
+        "base": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "公開の枝の代わりに比べる、基準のコミット"
+        },
+        "until": {
+          "$ref": "#/$defs/until"
+        }
+      },
+      "required": [
+        "formatVersion",
+        "feature",
+        "worktree",
+        "paths",
+        "until"
+      ],
+      "additionalProperties": false
+    },
+    "context": {
+      "type": "object",
+      "description": "文脈の追加。利用者の入力か、セッションの開始に応じる",
+      "properties": {
+        "formatVersion": {
+          "const": 1
+        },
+        "feature": {
+          "$ref": "#/$defs/feature"
+        },
+        "event": {
+          "$ref": "#/$defs/event"
+        },
+        "cwd": {
+          "$ref": "#/$defs/place"
+        },
+        "until": {
+          "$ref": "#/$defs/until"
+        },
+        "prompt": {
+          "$ref": "#/$defs/prompt"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        }
+      },
+      "required": [
+        "formatVersion",
+        "feature",
+        "event",
+        "cwd",
+        "until"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "prompt"
+          ]
+        },
+        {
+          "required": [
+            "source"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    },
+    "guard": {
+      "type": "object",
+      "description": "守り。道具の呼び出しか、利用者の入力を調べる",
+      "properties": {
+        "formatVersion": {
+          "const": 1
+        },
+        "feature": {
+          "$ref": "#/$defs/feature"
+        },
+        "event": {
+          "$ref": "#/$defs/event"
+        },
+        "cwd": {
+          "$ref": "#/$defs/place"
+        },
+        "until": {
+          "$ref": "#/$defs/until"
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1,
+          "description": "道具の名前。ホストの綴りのまま"
+        },
+        "input": {
+          "description": "道具の入力。ホストの値のまま"
+        },
+        "prompt": {
+          "$ref": "#/$defs/prompt"
+        }
+      },
+      "required": [
+        "formatVersion",
+        "feature",
+        "event",
+        "cwd",
+        "until"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "tool",
+            "input"
+          ],
+          "not": {
+            "required": [
+              "prompt"
+            ]
+          }
+        },
+        {
+          "required": [
+            "prompt"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "tool"
+                ]
+              },
+              {
+                "required": [
+                  "input"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "lifecycle": {
+      "type": "object",
+      "description": "開始と終了。セッションの準備と後始末をする",
+      "properties": {
+        "formatVersion": {
+          "const": 1
+        },
+        "feature": {
+          "$ref": "#/$defs/feature"
+        },
+        "event": {
+          "$ref": "#/$defs/event"
+        },
+        "cwd": {
+          "$ref": "#/$defs/place"
+        },
+        "until": {
+          "$ref": "#/$defs/until"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "セッションの終わる理由か、会話を圧縮するきっかけ。ホストの値のまま"
+        }
+      },
+      "required": [
+        "formatVersion",
+        "feature",
+        "event",
+        "cwd",
+        "until"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "source"
+          ]
+        },
+        {
+          "required": [
+            "reason"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    }
+  }
+}

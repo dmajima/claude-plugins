@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 15,
+            "command": "/bin/bash -p \"${PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" advice \"${PLUGIN_ROOT}/com.openai/hooks/run.mjs\" edit-advice",
+            "commandWindows": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}/scripts/_shared/launch/launch.ps1\" advice \"${PLUGIN_ROOT}/com.openai/hooks/run.mjs\" edit-advice",
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ]
+  }
+}

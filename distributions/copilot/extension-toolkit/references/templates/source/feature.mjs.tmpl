@@ -1,0 +1,11 @@
+// {{summary}}
+// 入口（run.mjs）と、手動の検査の両方から呼ぶ。入力と結果は、ホストの形式に依存しない。
+// 形は種類ごとに決まっている（extension-toolkit の hook-input.schema.json と hook-result.schema.json）。
+
+export function run(input) {
+  // TODO: 判定を書く。状態は {{states}}。
+  return { formatVersion: 1, feature: '{{feature}}', status: 'error', reasons: [{ code: 'NOT_IMPLEMENTED', count: 1 }], count: 1, skills: [], detail: [] }
+}
+
+// 知らせる文面。固定文・理由コード・件数・スキル名だけにする。パスやファイル名を入れない。
+export const message = ({ status, reasons }) => `[{{plugin}}:{{feature}}] 判定の結果は ${status}（${reasons.map(({ code, count }) => `${code} ${count} 件`).join('、')}）。`

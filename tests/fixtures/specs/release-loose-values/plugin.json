@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "specimen",
+  "version": "2026-winter",
+  "description": "読込の試験に使う検体",
+  "author": {
+    "name": "Example Publisher",
+    "email": "not an address",
+    "url": "not a url"
+  },
+  "license": "Example terms",
+  "homepage": "not a url",
+  "repository": "not a url"
+}

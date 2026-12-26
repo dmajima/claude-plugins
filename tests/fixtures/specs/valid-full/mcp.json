@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "local-inspector": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "--version"
+      ]
+    },
+    "remote": {
+      "type": "streamable-http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": {
+        "X-Tenant": "public-tenant"
+      }
+    }
+  }
+}

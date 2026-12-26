@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "features": {
+    "edit-advice": {
+      "PreToolUse": [
+        {
+          "matcher": "Edit|Write|NotebookEdit",
+          "hooks": [
+            {
+              "type": "command",
+              "timeout": 15
+            }
+          ]
+        }
+      ]
+    },
+    "commit-check": {
+      "PreToolUse": [
+        {
+          "matcher": "Bash|PowerShell",
+          "hooks": [
+            {
+              "type": "command",
+              "timeout": 15
+            }
+          ]
+        }
+      ]
+    },
+    "stop-check": {
+      "Stop": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "timeout": 15
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

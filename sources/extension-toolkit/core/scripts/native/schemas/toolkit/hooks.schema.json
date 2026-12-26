@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:extension-toolkit:schema:hooks:1",
+  "title": "フックの登録（client-adapters/<対象>/<名前>/hooks.json）",
+  "description": "機能 ID ごとに、そのホストの形式で書く。起動の行（command など）と失敗のときの扱いは、生成器が種類から決めるので書かない。",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "features": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "propertyNames": {
+          "pattern": "^[A-Za-z]+$"
+        },
+        "additionalProperties": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "formatVersion",
+    "features"
+  ],
+  "additionalProperties": false
+}

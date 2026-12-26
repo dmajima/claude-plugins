@@ -1,0 +1,25 @@
+{
+  "formatVersion": 1,
+  "name": "example",
+  "skills": ["inspect"],
+  "mcpServers": ["local-inspector"],
+  "features": ["edit-advice"],
+  "shared": ["launch"],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": ["skill:inspect", "mcp:local-inspector"],
+      "unsupported": { "hook:edit-advice": "標準版は固有機能を持たない" }
+    },
+    "codex": {
+      "required": ["skill:inspect", "mcp:local-inspector", "hook:edit-advice"]
+    },
+    "copilot": {
+      "required": ["skill:inspect", "mcp:local-inspector"],
+      "optional": ["hook:edit-advice"]
+    },
+    "claude-code": {
+      "required": ["skill:inspect", "mcp:local-inspector", "hook:edit-advice"]
+    }
+  }
+}

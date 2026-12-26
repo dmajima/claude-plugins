@@ -1,0 +1,88 @@
+// V100-14・V100-15　手順書に書いた命令が、Git Bash でも PowerShell でも、同じ 1 行のまま動くこと。命令は手順書から取り出す。
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { environment, home, project, standard, wide, windows, work } from './bench.mjs'
+
+const toolkit = fileURLToPath(new URL('../../../sources/extension-toolkit/core', import.meta.url))
+const authoring = 'references/authoring.md'
+const license = 'skills/mit-license-toolkit/references/procedures.md'
+const commands = document => readFileSync(join(toolkit, document), 'utf8').split('\n').filter(line => line.startsWith('node "$WORK" '))
+// 手順書から、words を全て含む命令を 1 つ取り出す。
+function commandIn(document, ...words) {
+  const found = commands(document).filter(line => words.every(word => line.includes(` ${word} `)))
+  assert.equal(found.length, 1, `${document} に、${words.join(' ')} の命令が 1 行だけ要る`)
+  return found[0]
+}
+
+const posix = {
+  options: ['--noprofile', '--norc', '-c'],
+  assign: (name, value) => `${name}='${value}'`,
+  finish: ''
+}
+const powershell = {
+  options: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command'],
+  assign: (name, value) => `$${name} = '${value}'`,
+  finish: '; exit $LASTEXITCODE'
+}
+// PATH の先頭にある bash.exe は、WSL のものであることがある。Git に同梱のものを、git の場所から求める。
+function shells() {
+  if (!windows) return [['bash', '/bin/bash', posix]]
+  const git = execFileSync('git', ['--exec-path'], { env: environment, encoding: 'utf8' }).trim()
+  return [['Git Bash', resolve(git, '../../../bin/bash.exe'), posix],
+    ['Windows PowerShell 5.1', join(environment.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), powershell],
+    ['PowerShell 7', 'pwsh.exe', powershell]]
+}
+
+for (const [name, program, { options, assign, finish }] of shells()) {
+  const env = { ...process.env, ...environment }
+  const found = !spawnSync(program, [...options, 'exit 0'], { env, windowsHide: true, stdio: 'ignore' }).error
+  test(`V100-15 手順書の命令は、${name} で書いたとおりに動き、日本語の値が化けない`, { skip: !found && 'このシェルが入っていない' }, () => {
+    const sample = project()
+    const variables = {
+      WORK: standard, ROOT: sample.root, OWNER: 'claude-code:3f2a', SHA: 'none',
+      LICENSE_DIR: join(toolkit, 'skills/mit-license-toolkit/scripts/license'), DRAFT: join(home, `下書き ${name}.json`)
+    }
+    const run = line => {
+      for (const value of Object.values(variables)) assert.ok(!value.includes("'"))
+      const script = [...Object.entries(variables).map(([key, value]) => assign(key, value)), line].join('; ') + finish
+      const { status, stdout, stderr } = spawnSync(program, [...options, script], { cwd: home, encoding: 'utf8', windowsHide: true, env })
+      assert.equal(status, 0, `${line}\n${stdout}\n${stderr}`)
+    }
+
+    // ライセンス情報の保存と読み直し。
+    const entry = { id: 'hanako', type: 'MIT', copyright_year: '2026', copyright_holder: '山田 花子', label: '個人の作品「第1版」と控え' }
+    const info = { formatVersion: 1, version: 1, licenses: [entry] }
+    writeFileSync(variables.DRAFT, JSON.stringify(info))
+    run(commandIn(license, 'settings', 'get'))
+    run(commandIn(license, 'settings', 'put'))
+    assert.deepEqual(JSON.parse(sample.load('.agent/.local/plugins/extension-toolkit/license-info.json')), info)
+    run(commandIn(license, 'settings', 'get'))
+
+    // 作業の開始から更新まで。
+    run(commandIn(authoring, 'start'))
+    const [task] = sample.list(work)
+    assert.match(task, /^\d{8}_01_作業内容$/)
+    run(commandIn(authoring, 'list'))
+    variables.TASK = task
+    run(commandIn(authoring, 'resume'))
+    const progress = () => sample.load(`${work}/${task}/progress.md`)
+    variables.SHA = createHash('sha256').update(progress()).digest('hex')
+    run(commandIn(authoring, 'update'))
+    for (const row of [`- 目的・完了条件${wide}目的`, `- 完了${wide}済んだこと`, `- 次の作業${wide}次の行動`]) {
+      assert.ok(progress().includes(row + '\n'), row)
+    }
+  })
+}
+
+test('V100-14 手順書の、ロックを取る命令には、全て所有者がある', () => {
+  for (const document of [authoring, license]) {
+    const locking = commands(document).filter(line => line.includes(' --apply') && !line.includes(' unlock '))
+    assert.ok(locking.length)
+    for (const line of locking) assert.ok(line.includes(' --owner "$OWNER" '), line)
+  }
+})

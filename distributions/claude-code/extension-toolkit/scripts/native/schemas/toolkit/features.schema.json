@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:extension-toolkit:schema:features:1",
+  "title": "固有機能の定義（core/features.json）",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "features": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/feature"
+      }
+    }
+  },
+  "required": [
+    "formatVersion",
+    "features"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "path": {
+      "type": "string",
+      "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)*$"
+    },
+    "marker": {
+      "type": "string",
+      "pattern": "^(?!\\.(?:agent|claude)/)(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9._*-]+(?:/[A-Za-z0-9._*-]+)*$",
+      "description": "利用者単位の領域（~/.agent/.local/plugins/<名前>/）からの相対。* は階層の中だけ。領域そのものの場所（.agent/ など）からは書かない"
+    },
+    "feature": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "advice",
+            "context",
+            "guard",
+            "lifecycle"
+          ],
+          "description": "助言・文脈の追加・守り・開始と終了"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "module": {
+          "$ref": "#/$defs/path",
+          "description": "共通処理のモジュール（core/ からの相対）"
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "uniqueItems": true,
+          "description": "ほかに要るファイル（core/ からの相対）"
+        },
+        "shared": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+          },
+          "uniqueItems": true,
+          "description": "この機能だけが使う共有スクリプト。機能を出力する対象にだけ複製する"
+        },
+        "markerBase": {
+          "enum": [
+            "user",
+            "legacy-claude"
+          ],
+          "description": "目印の基点。user は ~/.agent/.local/plugins/<名前>/、legacy-claude は旧配置の ~/.claude/.local/plugins/<名前>/"
+        },
+        "markers": {
+          "anyOf": [
+            {
+              "const": "always"
+            },
+            {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {
+                "pattern": "^[A-Z][A-Za-z]+$"
+              },
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/marker"
+                },
+                "uniqueItems": true,
+                "minItems": 1
+              }
+            }
+          ],
+          "description": "有効かどうかの判定に使う目印（イベントごと）。always はいつも有効"
+        }
+      },
+      "required": [
+        "kind",
+        "summary",
+        "module"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "guard"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "markers"
+        ]
+      }
+    }
+  }
+}

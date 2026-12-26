@@ -1,0 +1,12 @@
+{
+  "name": "example",
+  "version": "0.1.0",
+  "description": "変更対象のプラグインを検査し、不足しているファイルと版の誤りを報告する",
+  "author": {
+    "name": "Example Publisher"
+  },
+  "license": "MIT",
+  "keywords": [
+    "inspection"
+  ]
+}

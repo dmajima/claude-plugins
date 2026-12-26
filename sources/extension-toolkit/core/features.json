@@ -1,0 +1,50 @@
+{
+  "formatVersion": 1,
+  "features": {
+    "edit-advice": {
+      "kind": "advice",
+      "summary": "拡張の正本・配布物・カタログを編集する直前に、対象の種類と件数、対応するスキルをモデルに知らせる",
+      "module": "scripts/hooks/edit-advice.mjs",
+      "requires": [
+        "scripts/hooks/advice.mjs",
+        "scripts/hooks/commit-command.mjs",
+        "scripts/hooks/git.mjs",
+        "scripts/hooks/messages.mjs",
+        "scripts/hooks/paths.mjs",
+        "scripts/hooks/result.mjs",
+        "scripts/hooks/version-check.mjs",
+        "scripts/hooks/worktree.mjs"
+      ]
+    },
+    "commit-check": {
+      "kind": "advice",
+      "summary": "commit の直前に、版の上がっていないプラグインの件数をモデルに知らせる",
+      "module": "scripts/hooks/version-check.mjs",
+      "requires": [
+        "scripts/hooks/advice.mjs",
+        "scripts/hooks/commit-command.mjs",
+        "scripts/hooks/edit-advice.mjs",
+        "scripts/hooks/git.mjs",
+        "scripts/hooks/messages.mjs",
+        "scripts/hooks/paths.mjs",
+        "scripts/hooks/result.mjs",
+        "scripts/hooks/worktree.mjs"
+      ]
+    },
+    "stop-check": {
+      "kind": "advice",
+      "summary": "応答の終わりに、版の上げ忘れを利用者の画面に知らせる",
+      "module": "scripts/hooks/version-check.mjs",
+      "requires": [
+        "scripts/hooks/advice.mjs",
+        "scripts/hooks/commit-command.mjs",
+        "scripts/hooks/edit-advice.mjs",
+        "scripts/hooks/git.mjs",
+        "scripts/hooks/messages.mjs",
+        "scripts/hooks/paths.mjs",
+        "scripts/hooks/result.mjs",
+        "scripts/hooks/worktree.mjs"
+      ]
+    }
+  }
+}

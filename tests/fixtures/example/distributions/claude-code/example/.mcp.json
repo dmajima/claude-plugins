@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "local-inspector": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/scripts/serve.mjs"
+      ],
+      "env": {
+        "INSPECTOR_DATA": "${CLAUDE_PLUGIN_DATA}/inspector",
+        "PLUGIN_ROOT": "${CLAUDE_PLUGIN_ROOT}",
+        "PLUGIN_DATA": "${CLAUDE_PLUGIN_DATA}"
+      }
+    }
+  }
+}

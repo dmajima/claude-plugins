@@ -1,0 +1,3400 @@
+{
+  "formatVersion": 1,
+  "plugin": "extension-toolkit",
+  "version": "3.0.0",
+  "dependencies": [],
+  "outputs": {
+    "portable": {
+      "tree": "5a485ad894ee7a6e918ddc09b628e0346d2eab49",
+      "digest": "388b34ab20ecb4db4a7d59a21801ba4c6e3919e105290f9b154f58d9cba89d4d",
+      "files": 235,
+      "bytes": 1607256,
+      "features": [
+        "skill:agent-toolkit",
+        "skill:command-toolkit",
+        "skill:environment-setup-toolkit",
+        "skill:extension-review",
+        "skill:hook-toolkit",
+        "skill:marketplace-publish",
+        "skill:marketplace-toolkit",
+        "skill:mit-license-toolkit",
+        "skill:native-toolkit",
+        "skill:plugin-toolkit",
+        "skill:readme-toolkit",
+        "skill:restructure-toolkit",
+        "skill:skill-toolkit"
+      ],
+      "excluded": [
+        {
+          "id": "hook:edit-advice",
+          "reason": "標準版はホスト固有のフックを持たない。同じ検査を手動で行う"
+        },
+        {
+          "id": "hook:commit-check",
+          "reason": "標準版はホスト固有のフックを持たない。同じ検査を手動で行う"
+        },
+        {
+          "id": "hook:stop-check",
+          "reason": "標準版はホスト固有のフックを持たない。同じ検査を手動で行う"
+        },
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "codex": {
+      "tree": "3b4ae48196eb9ff76ba09a6176ecf7f848b64e42",
+      "digest": "7ca8f0f2e481e082e43fcfb1af17abafae0bc1f2c9228118df3e7291e7b06282",
+      "files": 237,
+      "bytes": 1614331,
+      "features": [
+        "skill:agent-toolkit",
+        "skill:command-toolkit",
+        "skill:environment-setup-toolkit",
+        "skill:extension-review",
+        "skill:hook-toolkit",
+        "skill:marketplace-publish",
+        "skill:marketplace-toolkit",
+        "skill:mit-license-toolkit",
+        "skill:native-toolkit",
+        "skill:plugin-toolkit",
+        "skill:readme-toolkit",
+        "skill:restructure-toolkit",
+        "skill:skill-toolkit",
+        "hook:edit-advice",
+        "hook:commit-check",
+        "hook:stop-check"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "copilot": {
+      "tree": "72003f43511434d567ee745aaf93e53100178e90",
+      "digest": "0966c366ed22d448ea055dca6f7d996b522a5533e190bfa06f2f6124be5b8363",
+      "files": 235,
+      "bytes": 1607605,
+      "features": [
+        "skill:agent-toolkit",
+        "skill:command-toolkit",
+        "skill:environment-setup-toolkit",
+        "skill:extension-review",
+        "skill:hook-toolkit",
+        "skill:marketplace-publish",
+        "skill:marketplace-toolkit",
+        "skill:mit-license-toolkit",
+        "skill:native-toolkit",
+        "skill:plugin-toolkit",
+        "skill:readme-toolkit",
+        "skill:restructure-toolkit",
+        "skill:skill-toolkit"
+      ],
+      "excluded": [
+        {
+          "id": "hook:edit-advice",
+          "reason": "未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う"
+        },
+        {
+          "id": "hook:commit-check",
+          "reason": "未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う"
+        },
+        {
+          "id": "hook:stop-check",
+          "reason": "未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う"
+        },
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "claude-code": {
+      "tree": "a1ba12d1b41f386db2e52e2cd23da7b67ebe88e4",
+      "digest": "a80b8d6629b911b36f0eb2f6b7123dd59c2b5a6dd0f9391d53a46acb0fa41248",
+      "files": 239,
+      "bytes": 1616384,
+      "features": [
+        "skill:agent-toolkit",
+        "skill:command-toolkit",
+        "skill:environment-setup-toolkit",
+        "skill:extension-review",
+        "skill:hook-toolkit",
+        "skill:marketplace-publish",
+        "skill:marketplace-toolkit",
+        "skill:mit-license-toolkit",
+        "skill:native-toolkit",
+        "skill:plugin-toolkit",
+        "skill:readme-toolkit",
+        "skill:restructure-toolkit",
+        "skill:skill-toolkit",
+        "hook:edit-advice",
+        "hook:commit-check",
+        "hook:stop-check"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "path": ".claude-plugin/plugin.json",
+      "sha256": "cc4457ce4301662c1142cad6e4c5558a972e34acf362c8f093525354093ef94d",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/plugin.json と client-adapters/claude-code/extension-toolkit/adapter.json",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/LICENSE",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "99b8a7068ec744b5ef9e45a754e07caa3ec0adebbcf1b1de48f2826107b0957a",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/README.md",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "d6eb1794a817171c7a55a6cafb04778b0db2e1f5c5d1d7e5b56bc48d6d622636",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/README.md",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "c422438e8c65a26cf282dd758be0af41cd93194cbed853564e9aa99fd1891cf6",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/README.md",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "1ef7e548f66165942b9502558807f4480afbb89a583ebfdd0ae62581991780c2",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/README.md",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "sha256": "06eb0a08eb6fa25bf099acfbccc3bb6f8e91e2a5ea00c12cc5458725878eb81b",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/THIRD_PARTY_NOTICES.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/description-trigger-reviewer.md",
+      "sha256": "ca2d99db1942235a79aff77040b5bdf78f08e3422ac86be6387f9b4d7d38bffd",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/agents/description-trigger-reviewer.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/description-trigger-reviewer.md",
+      "sha256": "a6c1d679e34c45596b9aa31d0aa1586b5a8c31a83ddeba958436c96cca8f1da8",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/agents/description-trigger-reviewer.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/evals-coverage-reviewer.md",
+      "sha256": "2a9c6699ff4f604db349247d9b9b1276e884e2b9fc9e211bb77247eb3a3ae278",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/agents/evals-coverage-reviewer.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/evals-coverage-reviewer.md",
+      "sha256": "10e93d1cf243a024a70a0ba3c57a5af6ea079f7ff31f61532874f8a23a291ec9",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/agents/evals-coverage-reviewer.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/marketplace-fit-reviewer.md",
+      "sha256": "51f69e167e7920e684390397a8a5edd991c0ac6a8581fbf558ae95d1f75d4c3b",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/agents/marketplace-fit-reviewer.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/marketplace-fit-reviewer.md",
+      "sha256": "36e73e8b4f951a9992fc4c6c96169899b9fee601386dbc1d97d5f12589becd84",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/agents/marketplace-fit-reviewer.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/plugin-structure-reviewer.md",
+      "sha256": "57440a0cac7d6d3b386ce6a0649f5e2a88679e8cd32d81863d995ead51fe3425",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/agents/plugin-structure-reviewer.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/plugin-structure-reviewer.md",
+      "sha256": "8415edc18871cc84dfdddc43f70c238852b77863f769778a1802ccf0961d032c",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/agents/plugin-structure-reviewer.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "com.openai/hooks/hooks.json",
+      "sha256": "6b49fd2bffbdbf92a9cee1cda3255cca955ef4f892b7e3803b8ad66662259cf4",
+      "mode": "100644",
+      "from": "client-adapters/codex/extension-toolkit/hooks.json",
+      "how": "compose",
+      "features": [
+        "edit-advice",
+        "commit-check",
+        "stop-check"
+      ],
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "com.openai/hooks/run.mjs",
+      "sha256": "913246a5030a48aea5b730e7c3f9c2909cf7d19ea9e26fbbc3b694be303edd15",
+      "mode": "100644",
+      "from": "client-adapters/codex/extension-toolkit/run.mjs",
+      "how": "copy",
+      "features": [
+        "edit-advice",
+        "commit-check",
+        "stop-check"
+      ],
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "commands/extension.md",
+      "sha256": "03389e412bd08f21eb12bf3d6bc655099d455abfc709da92b7c4f0ba0a19ef18",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/extension-toolkit/commands/extension.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/restructure.md",
+      "sha256": "c09abefb69c414e0c3085a5144aeeb85594e5c7c5a15ec18107bd63376888710",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/extension-toolkit/commands/restructure.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "hooks/hooks.json",
+      "sha256": "c826eb6e6dbc88dfa67aa57fcc95b513e7036d16ef0fabdc8d6df7a18bef82ed",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/extension-toolkit/hooks.json",
+      "how": "compose",
+      "features": [
+        "edit-advice",
+        "commit-check",
+        "stop-check"
+      ],
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "hooks/run.mjs",
+      "sha256": "c0098b677abf289d2ab1c96b21f50082014304aa98854f8d3b7289b9af200e91",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/extension-toolkit/run.mjs",
+      "how": "copy",
+      "features": [
+        "edit-advice",
+        "commit-check",
+        "stop-check"
+      ],
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "licenses/Apache-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/licenses/Apache-2.0.txt",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "353734be3b150fef8033ac4bd6c70913c0f4809127c2523791ed8c2c4e5b308c",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/plugin.json と client-adapters/codex/extension-toolkit/adapter.json",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "8efe5f7fcbf861bf986be380c27400d702ec8012012f905af3e00ff57e36f1d3",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/plugin.json と client-adapters/copilot/extension-toolkit/adapter.json",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "8efe5f7fcbf861bf986be380c27400d702ec8012012f905af3e00ff57e36f1d3",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/plugin.json と client-adapters/portable/extension-toolkit/adapter.json",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/CLAUDE.md",
+      "sha256": "6adbf47de871abbc181414a70de11b5713539937ab104649c32b8b566162c40f",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/README.md",
+      "sha256": "9b0622647565fd79cc4fff6822b27644c52ce36d8a91543ca17504d9ad58258e",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/architecture/CLAUDE.md",
+      "sha256": "d588915cff56cdc756c3b8cdfa66284fd5264a2d7c8ca52732023a0d491bc256",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/architecture/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/architecture/decisions-001-010.md",
+      "sha256": "8b1eec3ee0e720d504df167e16dc74b2d7925661aa94d886493641824c2adefc",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/architecture/decisions-001-010.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/architecture/decisions-011-020.md",
+      "sha256": "67296d9aa4859581dd34cac31310ed786dedfaa11241a43f9596bbae93c4fa1e",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/architecture/decisions-011-020.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/architecture/decisions-021-033.md",
+      "sha256": "431441f8ca42230399028ab4abd21a90ce45cd3cec8c828d03d5e8ab153cf2a4",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/architecture/decisions-021-033.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/architecture/decisions-034.md",
+      "sha256": "2f241da77bd7fc506442f1be5c44d93da368c5df43af6c137e74ea911bf3b030",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/architecture/decisions-034.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/architecture/decisions-035.md",
+      "sha256": "83a369ba501e6a7cf5bcf0518425d740798c687c3983fa20339544c2aa4896a0",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/architecture/decisions-035.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/architecture/decisions-036.md",
+      "sha256": "a57f238e0f1d3624e5f693e036e72aea1a5e05d16836a9cca7815792d0edee67",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/architecture/decisions-036.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/architecture/decisions-101-108.md",
+      "sha256": "e1998b2b2c07557be1bc388bf43c4deef0ed320d86555889c3e574361fdbc438",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/architecture/decisions-101-108.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/authoring.md",
+      "sha256": "942fd6b90abe1ef9cb8cc3a537df5b2fcd202c00726261e05e7f9bed984d2017",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/authoring.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/checklists/CLAUDE.md",
+      "sha256": "ce036dc5af4111d86560212e4931f6e720d17ebfe908a2cb385df457fa8a7652",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/checklists/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/checklists/completion-checklist.md",
+      "sha256": "a8b77133787853a2b81e25dbfab5fa729064e763195b8920b1db1a37934c82d0",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/checklists/completion-checklist.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/checklists/review-freshness.md",
+      "sha256": "76d6ae3e751d6c77894661e8f72967e9ce1ca8f0b5a6db8567823ce19e560c82",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/checklists/review-freshness.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/checklists/validation-rules.md",
+      "sha256": "2796e7347091dee76b447aa40c3aa4acc0172b4516490427dbdca91c33617b7e",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/checklists/validation-rules.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/guides/CLAUDE.md",
+      "sha256": "fe2c699d30af35417eb34318c8128e427efb5de0e9668c2b36264d57ae13f5e0",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/guides/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/guides/agent-utilization.md",
+      "sha256": "d34a241295e611913a5b8475b9351edfb51162fd31904e0b7d71270a4af778c4",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/guides/agent-utilization.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/guides/askquestion-strategy.md",
+      "sha256": "fb43ccfc3a4b2e9981dfb25c3a6356e77833f489aea5ca6a2337a7321908baf5",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/guides/askquestion-strategy.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/guides/description-guide.md",
+      "sha256": "98990be9117cddaa55cac71ac2c4f8121667d2bdf93820a0d3cc04554647c399",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/guides/description-guide.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/guides/eval-guide.md",
+      "sha256": "3207a8bfba70b8c3aab12aeafbd017b955a4aa58e01dd48ed2aa813a016a2645",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/guides/eval-guide.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/guides/powershell-pitfalls.md",
+      "sha256": "8eecadfbbd2987c7189ffb6e7ad5c7fda2c902e73809cf945694d68ee082ce70",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/guides/powershell-pitfalls.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/guides/readme-writing-guide.md",
+      "sha256": "4d97ef878535a1baa7d5f05af3e1499e1b76d9149203a4e4c209fe806a0a01f8",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/guides/readme-writing-guide.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/guides/user-interaction.md",
+      "sha256": "9836deb50ff18284758ac577826699d68d4c650017a113787bd9af77a97b5936",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/guides/user-interaction.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "636239faeadd1361a62013009f27f4db4704d765a2da3a120da16967af9ecb92",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/extension-toolkit/host.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "7957ad9ddf03ab4024cc8d9aafb8e86feac8783df36a33a6558768b56b704a12",
+      "mode": "100644",
+      "from": "client-adapters/codex/extension-toolkit/host.md",
+      "how": "copy",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "b3951ab9ec0303c5decadcef9515ceb0253cee0a53903f07d2286c167a7b6e52",
+      "mode": "100644",
+      "from": "client-adapters/copilot/extension-toolkit/host.md",
+      "how": "copy",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "e31dc9765c5e36f4b340bcbd7138001b9d01bdda50095316b7b7a2905515cfe6",
+      "mode": "100644",
+      "from": "client-adapters/portable/extension-toolkit/host.md",
+      "how": "copy",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/native.md",
+      "sha256": "bc7a89850bbb59a804912b5a691920f23f439362ec489c6dabed4ca8beb843f6",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/native.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/notation.md",
+      "sha256": "794f9dfd64a2e6055dcf30cdf4d4fddc6eed9a712707e2b84ef6cea0b278f1bd",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/notation.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/CLAUDE.md",
+      "sha256": "d0602352c05eb38dd8ce14ccc0bfa067306af52b704005530ac2e6bd6f22a006",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/ai-readability.md",
+      "sha256": "1daacb056ab5e1fe91a87b504164489698530107f04882c1537c959176e59a44",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/ai-readability.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/argument-policy.md",
+      "sha256": "d0670f9aaa10fe57c870fd10c5c8a2020ed18df466dac3562ed8b9db0136800f",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/argument-policy.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/claude-md-policy.md",
+      "sha256": "4f08c239b925a8670499eac5e0e64a406d7dbe7bea98d03c0265cf29e633140d",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/claude-md-policy.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/commit-granularity.md",
+      "sha256": "47f6a38d1b095d63a490edf2f619898528200c95058a419efaf6dcfc3603b3d9",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/commit-granularity.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/conventions-general.md",
+      "sha256": "da2dc8815d98dda596b34b806906a83ce50b6e0dd424a834f9f8a3f219404380",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/conventions-general.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/conventions-naming.md",
+      "sha256": "68fd2ebf791dc9f35017110638b6c64052fc28e0f8ab9de4be7d5961c276320f",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/conventions-naming.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/conventions-structure.md",
+      "sha256": "71715df77916365e2cc1043af0364846c5564ddcccbc0a6eb26141ad60ec2fcc",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/conventions-structure.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/dependencies-policy.md",
+      "sha256": "68d856f11aafeb39ac8f637f6125e75282925624bc153864dd5942d211a841c5",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/dependencies-policy.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/license-policy.md",
+      "sha256": "809d414e01143e4b63cefba1b039427b3236a1f2462b52037348a48b97b2fc46",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/license-policy.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/path-portability.md",
+      "sha256": "80775f4466a4da785fccf5b81f69e39550812521748daec35b3ef45728961e50",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/path-portability.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/readme-policy.md",
+      "sha256": "68ca140562b3f07fd17824dbee70bd4b73043d80af25823e3b2aa80ce005f325",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/readme-policy.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/scripts-policy.md",
+      "sha256": "0f06a46110d212779b590bcb60312ddbdaa7fa8ba1475968c1f4fb9050d780c6",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/scripts-policy.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/self-containment.md",
+      "sha256": "63318045689501a07a7edd88fc7340925c2ab212407b302304c5e608dd4b24f8",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/self-containment.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/state-files.md",
+      "sha256": "94281589831f4c06fa09913743932a117c7691cc1244788a0ab34fe6b083d40e",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/state-files.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/policies/versioning.md",
+      "sha256": "4c8843bb3a578c7074916b98e86af4b277c6ba3f89d098d6b8fbe0bc807dfa08",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/policies/versioning.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/procedures/CLAUDE.md",
+      "sha256": "fb5e498a78b10b896f04c48988903d3c666929d76f0ac2b62ec77ad93a2b1fdb",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/procedures/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/procedures/scripts-examples.md",
+      "sha256": "c746cb882e02cabb8154e8f338b300621a53d332feeed51269c36f62387d0929",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/procedures/scripts-examples.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/teams/CLAUDE.md",
+      "sha256": "7b1dc72794371de3079d6f4d4a974591faea8fe7d01fef69c4a518be940048fc",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/teams/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/teams/README.md",
+      "sha256": "5c79fb48cf6ad90676edfaa30c2c184a055e70fe0a570a8600358b34062c6637",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/teams/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/teams/hook-security-team.md",
+      "sha256": "2e57d1c5a67f2b336d0cb0e92034900907932b7cf2d0d5932b79b0304454442f",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/teams/hook-security-team.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/teams/plugin-review-team.md",
+      "sha256": "cce6ce0eb45c7c2d31a5e78faf8fb36d7ad358c26959f78cf5b1a0e49409ee08",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/teams/plugin-review-team.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/teams/skill-review-team.md",
+      "sha256": "4a4cba400f7cf1f41b987b69d6e66d8bcbfdfca2e1c5f768fe3ab0e4c907c499",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/teams/skill-review-team.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/CLAUDE.md",
+      "sha256": "24431a8e330b0312a28a7caae92b641b64c62d00b7fb278dd4db2795d893e5a2",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/README.md",
+      "sha256": "598115b0de03c269c248910fecf907afcf43fc234d4f386da7ea3e23c4aa6f01",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/agent/agent.md",
+      "sha256": "0045c48cce4ddde4d3598608beae009e347e3ddaeecafa8d3a1ca84f9db0460e",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/agent/agent.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/agent/team.md",
+      "sha256": "773dc9156097ce63e79ddca350f41e5de9fa6609e1e2f7e37af4d96a65ad54fa",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/agent/team.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/command/command.md",
+      "sha256": "af270f7a8741bd48927fb77482d6c094bfe31094ba55f78b23f079aaff1e2fde",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/command/command.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/hook/README.md",
+      "sha256": "cd3fbe9026df37398b068ddc82d17b07ef955848547963358f6480f10bf01c6f",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/hook/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/hook/hooks.json",
+      "sha256": "5119d6b7eb32552061d22648a7290a70e381c275601fe656a357ab9c36d87669",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/hook/hooks.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/marketplace/.agents/plugins/marketplace.json",
+      "sha256": "de218e5941e69c01f92cf017ac247e279729f28cd40411139abcd4da068b268b",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/marketplace/.agents/plugins/marketplace.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/marketplace/.claude-plugin/marketplace.json",
+      "sha256": "dc6f01e0f2b25bb68d9e108c384411922d95b95aca0a866550f22ecf20db261a",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/marketplace/.claude-plugin/marketplace.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/marketplace/.github/plugin/marketplace.json",
+      "sha256": "4b60784abf7a855567d5d8e933b5ddac7874211d897b7ee9d6280a6d793a4605",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/marketplace/.github/plugin/marketplace.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/marketplace/README.md",
+      "sha256": "4715f6a4296e401da9b70222800be310775eef6cea7021e8b911d3baff236afc",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/marketplace/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/plugin/LICENSE",
+      "sha256": "9c3a7dd3b342bf22e524920507ec9f846103edfb751d4e3d3315d5fae667e7ed",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/plugin/LICENSE",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/plugin/README.md",
+      "sha256": "716f916cc6ca11728bffda7265ba1f8c43a7e829c9d04837ff69071f70e590aa",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/plugin/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/plugin/readme-claude-code.md",
+      "sha256": "67b039d5073a591f1cd74a769f80a43c65e72cd5e253be904054c49d2009a7d1",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/plugin/readme-claude-code.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/readme/README.md",
+      "sha256": "e0768c73fc2daaac1cb5dcccb7fce12a80d75971800b779f8884fa466351276c",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/readme/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/skill/README.md",
+      "sha256": "e399f99b0b29fda29bb1c38c73bacfac32be046902d2d514f42491b44ac0e79a",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/skill/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/skill/SKILL.md",
+      "sha256": "50c5e6cbfcaca35ddbec49c05a43738b9b9c1cbeb0dc8467a6f7260f1380a298",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/skill/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/skill/evals/README.md",
+      "sha256": "c6eb673bf46552ba0e5b57ff94651b488238641bc73e1943c9aa08ec9c36a983",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/skill/evals/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/skill/evals/case-template.md",
+      "sha256": "d0b11e5e21d4c10f11a16f43ec458bf66ba9dd84e523b43f334fffb8db57436e",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/skill/evals/case-template.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/skill/evals/demo.sh",
+      "sha256": "c0cac2a6b7dd7561058296caf906031cadd8ce3d3db171d6ef46ca7bbe6b2c12",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/skill/evals/demo.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/skill/references/procedures.md",
+      "sha256": "b900519f06cfa597dd63274a28e315a1c46d4cbe6203efc98e182fa7d4980858",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/skill/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/skill/references/setup.md",
+      "sha256": "af0010c1c947c227be405b4e7294418ee3e831761f5736ffee2f33e8ac7f2914",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/skill/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/source/agent.md.tmpl",
+      "sha256": "b06612553b2096576e0ed8bca625d06bfb35dd5440b4a6de2e73841944795787",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/source/agent.md.tmpl",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/source/command.md.tmpl",
+      "sha256": "81017665b82d7aa31025d9ae9efeca7aefd7670402004abfd2d935c90b3d68a3",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/source/command.md.tmpl",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/source/eval.md.tmpl",
+      "sha256": "a7b95e161c4d45c8bcf89f90e803a42d7483fc2521775f0c810d6ad19914a1cc",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/source/eval.md.tmpl",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/source/feature.mjs.tmpl",
+      "sha256": "340346a078c427b14cdf0d36466120c09770ac2f03c6783805bb0322bc427d70",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/source/feature.mjs.tmpl",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/source/plugin-readme.md.tmpl",
+      "sha256": "1e9de10eb4da5efd44fee64d4fab588f55667ce337b430f398936b6f11e365f3",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/source/plugin-readme.md.tmpl",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/source/procedures.md.tmpl",
+      "sha256": "434c6cd69fc87b40919f09849ef4be7bb5534643023c984c60c329896c4d7f1c",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/source/procedures.md.tmpl",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/source/run.mjs.tmpl",
+      "sha256": "addf512b5b611b3eb4359c544f9003c7d8ac12d5679b1e6bc77ba07364d81561",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/source/run.mjs.tmpl",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/source/serve.mjs.tmpl",
+      "sha256": "eecf4147b06b1d3f62b5a5bd3b42710f1e073dcd1e5e753187bd1cf3ac7c39e0",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/source/serve.mjs.tmpl",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/source/skill-readme.md.tmpl",
+      "sha256": "b2090d527d9a1412a764bb458a0a33311087f42b8d9fa4d2af9ba7c2770796a9",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/source/skill-readme.md.tmpl",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/source/skill.md.tmpl",
+      "sha256": "fc3da17ed37cce2f99d6fe8cc94b4f0c15c69cca0e7f278780ed92282fc8046b",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/references/templates/source/skill.md.tmpl",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/CLAUDE.md",
+      "sha256": "56233365f14e614a42e66c653a226d692c9f2e80908ec1dc9a03393344af0b3c",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/launch/entry.mjs",
+      "sha256": "42e1e0b571db095438aa71c46153169b1bcd02bf2b6ec81b82521986534a1d1a",
+      "mode": "100644",
+      "from": "sources/_shared/launch/entry.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/launch/launch.ps1",
+      "sha256": "68e76ea266733f2cac4d412ff41e9d496f7e68cf2fa208d4bcf4371720e8d75d",
+      "mode": "100644",
+      "from": "sources/_shared/launch/launch.ps1",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/launch/launch.sh",
+      "sha256": "7000482401f39ef396bcfd7da11743704bcb7b5da11ee2260f9b3ab7ad7c3057",
+      "mode": "100644",
+      "from": "sources/_shared/launch/launch.sh",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/README.md",
+      "sha256": "04a71ee40eb3ab156e81e2ed8848c7e1cdeea35f1c345403c691f1be5e050d2b",
+      "mode": "100644",
+      "from": "sources/_shared/work/README.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/format.mjs",
+      "sha256": "60835b67a7115f0a863a94b6f1134eba3dfe7c60547ddfa3cbdd9cf142a324f7",
+      "mode": "100644",
+      "from": "sources/_shared/work/format.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/progress.mjs",
+      "sha256": "004a569d539a54899baa719743ce313f3486d30b96ac04417f0f9be92f6b8d14",
+      "mode": "100644",
+      "from": "sources/_shared/work/progress.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/report.mjs",
+      "sha256": "53ed72ed0f31e854f07c343b4febbdd89ed9a635b171d13b900615bd61a4e633",
+      "mode": "100644",
+      "from": "sources/_shared/work/report.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/repository.mjs",
+      "sha256": "bc45f64f068b96a3e59c0ad8183c8bc760003a3eac7c5213c9447985500fced2",
+      "mode": "100644",
+      "from": "sources/_shared/work/repository.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/schema.mjs",
+      "sha256": "53a11defb25fb53849de1df5a5761f8004da9eda5c579b1b4fb6ef841a5d998c",
+      "mode": "100644",
+      "from": "sources/_shared/work/schema.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/secrets.mjs",
+      "sha256": "f96ce58bba71bdbac5fb701f49426a14ec2f0e435eb56cc6b497bd37ecd3f889",
+      "mode": "100644",
+      "from": "sources/_shared/work/secrets.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/settings.mjs",
+      "sha256": "5b888dfa936e07f3ca5ae6d9a69684e42e8964e2b394084b98dcedc2fc34c967",
+      "mode": "100644",
+      "from": "sources/_shared/work/settings.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/storage.mjs",
+      "sha256": "3dc46c724eb3f64c1a477434d9d299b3b481cee3139b6f2083bccb2f06c5d045",
+      "mode": "100644",
+      "from": "sources/_shared/work/storage.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/tasks.mjs",
+      "sha256": "a379c5a88012919428d1f33fc4197bdbcdc0f23328a2aca6b09a50ed15a78fab",
+      "mode": "100644",
+      "from": "sources/_shared/work/tasks.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/work.mjs",
+      "sha256": "53029960fe89bd78577f260daaf11edcbb4e824208612cc546e34705564a2886",
+      "mode": "100644",
+      "from": "sources/_shared/work/work.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/evals/run_evals.py",
+      "sha256": "5d0a7efa1e90424f280c6ce20c3e8764944e8ac5a874387675284d5984fad335",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/evals/run_evals.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/hooks/advice.mjs",
+      "sha256": "bdcab8120084406dc5b68bb1213eac02893e32a7f83404be5f8b83117a2b0a9d",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/hooks/advice.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/hooks/cli.mjs",
+      "sha256": "ca19fc5e0de0de087fc1d93a1dcac280d7dbe7b997ecdc9e92b922dfabf21bde",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/hooks/cli.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/hooks/commit-command.mjs",
+      "sha256": "84f87a3ef50b957e289da4e70325b4a959722fa5005e94a5105b948c394c77df",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/hooks/commit-command.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/hooks/edit-advice.mjs",
+      "sha256": "199163df391737da7d1e7be9c09abdfd894571580fa0f287484a896c0ea05fd1",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/hooks/edit-advice.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/hooks/git.mjs",
+      "sha256": "b481c99903e5991ad6f775cce7ff388eb9d11e69d24a0df72c844c35ab200c51",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/hooks/git.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/hooks/messages.mjs",
+      "sha256": "8c99807a7267b1ea1730e0e25cda2831bda9bde011ad3f40658224c2c583dfd0",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/hooks/messages.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/hooks/paths.mjs",
+      "sha256": "ddea2316bc2be57993e7ee7059c65dffb3263c4383f533bab4019838b9881a31",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/hooks/paths.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/hooks/result.mjs",
+      "sha256": "5448eabbb02c884c550d869a6db86ad02eecb08352121964e76f7db6e28c60d3",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/hooks/result.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/hooks/version-check.mjs",
+      "sha256": "b7c2a39c59100225ddb62f619e05fe1834d244b288d8a8c90fe68b71e1c1ff85",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/hooks/version-check.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/hooks/worktree.mjs",
+      "sha256": "8c7c973548a2e343a85c0a1c51b68fc6d4e4494f83f415b3c3c93fe378793066",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/hooks/worktree.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/apply.mjs",
+      "sha256": "66ce446636fe302784d684096d6ac12197a4119bd613bdfb679a55c6fa7e5fad",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/apply.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/catalog.mjs",
+      "sha256": "af4a7195f2029dfeed07e040a0cb5a6b796d26ae4e725d4424ef654c4be4e791",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/catalog.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/check.mjs",
+      "sha256": "5df4835e816112dc75e38e7ff52960eb5e271227cda9fa5f890570edd3db3989",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/check.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/convert.mjs",
+      "sha256": "af6619a3509da27fe2dcbc84f936c25f7466de7ac9a63ee85e08df149d76cf97",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/convert.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/emit.mjs",
+      "sha256": "0c8dc8a01b29aca7e7addbbe11f4c5b9c33a2f678ed08fc72d1c77b0a1f46d88",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/emit.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/exposure.mjs",
+      "sha256": "63d3ba1eb9418ca7782ba2616cc9ce64af9c6c1580dc46d75beb1fcf4ff79b6c",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/exposure.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/files.mjs",
+      "sha256": "19f9040071e178f8ba0bfb0a1761efa286c669c8f2933d87802855a76ec98454",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/files.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/hook-events.json",
+      "sha256": "3ff5bf584e1db48b60eca72a09969b2227ec91258e47c83800badb672e90e67c",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/hook-events.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/importer.mjs",
+      "sha256": "cb71566dd9756ca26676dbaa9c4bb501c38800f3627c0b33c0d3b060e13efa37",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/importer.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/inspect.mjs",
+      "sha256": "5c54c3e7502479c3aa788a1ff82d5fe2de1f279bae43c7cf016662305b829c05",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/inspect.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/layout.mjs",
+      "sha256": "bf64fa7b67c6534ff1d42e221b8cfb25794c822605da2ff4ddb51df0703cac77",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/layout.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/ledger.mjs",
+      "sha256": "edfc67b4e26e2949357ada7786e824ed71f1e9f4b6cbf78f7a0609302e9f119c",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/ledger.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/legacy.mjs",
+      "sha256": "a67d53f3adf4ee05d91bc23063b5c4ddb9e3f5b10e1c451b0c22b494871ef0a7",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/legacy.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/model.mjs",
+      "sha256": "9bb9dbef0e6839a07bb5727ff42040b9789ecf5183c18f5746661f7f08dd4df7",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/model.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/operations.mjs",
+      "sha256": "d4c8e0b9498f7c97581b2378e1a0e79bda79161ae1a72e64377b9a7554541f93",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/operations.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/publish.mjs",
+      "sha256": "caf70db35736157618fe2d073e8dd9d7b801e39c9dda6b82ef97ec6714f35006",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/publish.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/reasons.mjs",
+      "sha256": "6b2edf22df6c1bd150f60a068c71cde3ac75ef2984c999d3a214862ba7e2d2fa",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/reasons.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/rules.mjs",
+      "sha256": "8b0950fdc7742b7cc1e96a0b334d388615b1dd9c07144d08d1de30bd3ebfae33",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/rules.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/scaffold.mjs",
+      "sha256": "5f6685b4c83a809a0bef9d76412debe71d21118a61c422d1e074aa2a15286b60",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/scaffold.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/schema.mjs",
+      "sha256": "c07ab4c34f7ebca369f40892b63d500f86567210de8c3c796a29a48747b4fa5d",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schema.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/schemas/agent-plugins-1.0.0/SOURCE.json",
+      "sha256": "d744d838213af3527dfe9fd88ae96c847c2e9971efd9e705c9b6f6317e78e6d4",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schemas/agent-plugins-1.0.0/SOURCE.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/schemas/agent-plugins-1.0.0/mcp.schema.json",
+      "sha256": "6539175bfcdf43085855183e86da40ea94b166547a72b47ae9a0a390516d3acb",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schemas/agent-plugins-1.0.0/mcp.schema.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/schemas/agent-plugins-1.0.0/plugin.schema.json",
+      "sha256": "0a4aad95ce337878ad38802ebf0daa3fde76abe3f65400c86bcbb1ec0b3ab883",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schemas/agent-plugins-1.0.0/plugin.schema.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/schemas/toolkit/adapter.schema.json",
+      "sha256": "6417d7d1bb47fa55458dd6415a6b4ed8fa2cc9bde47bf3bfcbbaed22105e81f1",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/adapter.schema.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/schemas/toolkit/features.schema.json",
+      "sha256": "bcefee73a45d9399c70d7e2710dc02bfa822f2a64e1b933321cf0c2306da1bae",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/features.schema.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/schemas/toolkit/hook-input.schema.json",
+      "sha256": "912f9d093f4d0eaf1236870fa60fc59d72df2572372ea670229a0026e0af4b23",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/hook-input.schema.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/schemas/toolkit/hook-result.schema.json",
+      "sha256": "8cc00d6e93d2084cb618ef3cc3d5d04e38acc0cdde72d703de8e9e0c0c5f716c",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/hook-result.schema.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/schemas/toolkit/hooks.schema.json",
+      "sha256": "59a3ded16b1783c4fd55a08e5a4b186bd971092e6792a8323557f45d304d6312",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/hooks.schema.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/schemas/toolkit/ledger.schema.json",
+      "sha256": "62ca5e1b18308ae524896a07d33ec520d5a72fabc5312b985c7304bdd80e44f3",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/ledger.schema.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/schemas/toolkit/overlay.schema.json",
+      "sha256": "5dda3c57855ab597c99801277d96ee9477cbafec60bc55b365e47591ff71667f",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/overlay.schema.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/schemas/toolkit/targets.schema.json",
+      "sha256": "9eeee42e9bc529e19cbc9cf274e855ca59c5b4ebeae067e97b1f83390ad40770",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/schemas/toolkit/targets.schema.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/secrets.mjs",
+      "sha256": "49884197aa235b2fccbd2f316a24688c7fa11d4876e028f368c27d20cc81ae58",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/secrets.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/text.mjs",
+      "sha256": "bf605513f18f7b8b6180e044ef5b4bdfdbd0d36499d9933e011150c82493d5b3",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/text.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/native/validate.mjs",
+      "sha256": "4c7352c351ceea7ca0d2ffdeda14062c71e6910403849b7fb062839a500ed7e8",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/native/validate.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/check-workspace.mjs",
+      "sha256": "20f00402d8b6585a18e863d0e8b19c20149e8640e48c33769349404025f64307",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/setup/check-workspace.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/requirements.txt",
+      "sha256": "a96553917a2b62f3ba3457e7d28e5cefb826ebc65a8ab2db21280a10fb1d0241",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/setup/requirements.txt",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/setup_venv.sh",
+      "sha256": "e82c7fb7bebfe6800ac4887e0cf6adcfa402e20e50b759855e06c8361e94e981",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/setup/setup_venv.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/teardown_venv.sh",
+      "sha256": "2bbd1e6d24dd02a1c328c410b65875827099356f8aaa862850a5ede2de6149e6",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/scripts/setup/teardown_venv.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/agent-toolkit/README.md",
+      "sha256": "65672e40d88faeadb255b25ff06d81455cddc5c37f9e87030a59266b729c5534",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/agent-toolkit/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/agent-toolkit/SKILL.md",
+      "sha256": "42e7c47e7ab9a92d1e8ffa5caca828da94484064d713f2a60a0092b1c60d11a1",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/agent-toolkit/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/agent-toolkit/references/procedures.md",
+      "sha256": "4a6acc5e48200658c4b0376b4d342e6cc2b63aa7215f63fefef9b1f666b8f9be",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/agent-toolkit/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/agent-toolkit/references/team-design.md",
+      "sha256": "23be657c4a769802cb2173d715af04c048c33fe881ff9ac795adce3edabb5a52",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/agent-toolkit/references/team-design.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/command-toolkit/README.md",
+      "sha256": "15c8705d29bf6aada9b719f86e107920b1322ab81677e89690089175be01cba3",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/command-toolkit/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/command-toolkit/SKILL.md",
+      "sha256": "8216e56464430cafe35babaea0f93e011242d4288d7ee6bc9d43ab3272b66b3d",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/command-toolkit/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/command-toolkit/references/procedures.md",
+      "sha256": "1721f3e407bce7d4a784915bdf37cc2a30f7acbda67627b0a0873565a21fc2a0",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/command-toolkit/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/environment-setup-toolkit/README.md",
+      "sha256": "c7678c030d0a6cb5aed41bf2999655d47efbac5475d9149d9f0cf7dccd49f5d9",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/environment-setup-toolkit/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/environment-setup-toolkit/SKILL.md",
+      "sha256": "32da047b94af955ad3d18e4de6cc244d370a5ef9271f6b38c08d822ca5513f2e",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/environment-setup-toolkit/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/environment-setup-toolkit/references/procedures.md",
+      "sha256": "f5fc43f572394cafea2682119be6c4b1abcb25279c9184d108abe17151d5d0a3",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/environment-setup-toolkit/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/environment-setup-toolkit/references/python-venv.md",
+      "sha256": "90a297b02c0095f4bcc402f98d1a4c7bef2cc0dad94281e5fbb9702717d0c2d7",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/environment-setup-toolkit/references/python-venv.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/README.md",
+      "sha256": "93c0f281fa7cdc9b0049cb4b722d40b5960039424625e38f384b427983a23680",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/SKILL.md",
+      "sha256": "dda24b5b6d55eee7fc9baaeed10916b55654ae5d94f76ebecc531aa56a1c2f37",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/automated-checks.md",
+      "sha256": "267b5e6aaf937b4966b26808f73dd2c6c373bfe437ee561c1df64a21286c3423",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/automated-checks.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklist-selection.md",
+      "sha256": "dc1e36a600731a50128364c3e6acf79faad82bc07975520d0fa1e75bc43cebf3",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklist-selection.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/README.md",
+      "sha256": "2647de42e6b65df5fc5ab0970f2be2520159c1bd68fc9ee850efbddce51c694a",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/agent.md",
+      "sha256": "fb7fd2c05378df4cd4b65a5974c57d62ec6eb0111c24c64de17dcb7dfee95e62",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/agent.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/command.md",
+      "sha256": "b67a996d782d85c26a247f29477352dfce7de6ad56aa3b8357653ce716ea724e",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/command.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/common.md",
+      "sha256": "9ab79fc8fcc6555b6721c5f2dbab24f17e2ed6039aac05575332efd27668be91",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/common.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/hook.md",
+      "sha256": "de069758491c8ca9c8ca191ab55360c162d9d963729e385f7a26409d6069e82b",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/hook.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/marketplace.md",
+      "sha256": "06632ab2b424d30baaa73f5dff9856a8b6d0c68e74a7f60aca40c0467edb2ca4",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/marketplace.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/migration.md",
+      "sha256": "a85ee1fcd8ad9cb984d4512b2db30195274c5cab0776c9cb7a1ebc2261aef059",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/migration.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/plugin.md",
+      "sha256": "a08b05addda2304de16a56759be5d4a2ffe35078501351908b35f8869cb7b8ab",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/plugin.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/process.md",
+      "sha256": "a73a2333197397ceea88c0e8f2fa27d6166c82400f1bb0222c61f69bb158e0f0",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/process.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/readme-doc.md",
+      "sha256": "09f2380602a77082bb6694b8eaba46ab519a34e6f15b61177df80bc145bcfbec",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/readme-doc.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/scripts-policy.md",
+      "sha256": "2b5bd3453f6ec67c7bb50457befbeb2b175ecc05c2d879bc8fa6cbcb456b6db8",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/scripts-policy.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/skill-target.md",
+      "sha256": "1f33a47fe0074347ba82ced213fb746524c772cddbc228b0b6040c6f83d2b4d6",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/skill-target.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/team.md",
+      "sha256": "6296cf122f0c2615cd376c1e87b0c936e24a7737dcdc20dce9b90397eba56c01",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/team.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/checklists/versioning.md",
+      "sha256": "997bfa2545da20a86293c930e372f4f9ecd38063b2f64afba64416f1706bfa31",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/checklists/versioning.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/review-perspectives.md",
+      "sha256": "9084868d00d44c98755c7fdacb4747a27dbf92e55dc7623954e6c2414bba7046",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/review-perspectives.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/references/team-selection.md",
+      "sha256": "14b1c2f3fc232a750b97f379671b9b2c611e036f33f8b596fce73f6603c52da4",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/references/team-selection.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/extension-review/scripts/checks/run_checks.py",
+      "sha256": "964e515d03613e2abbbc48ce27b18dbfe3e206317a5b50aafa29118f3d3719dd",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/extension-review/scripts/checks/run_checks.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/hook-toolkit/README.md",
+      "sha256": "a07b929e931a745e66dc924bf9f0aa3a50d90b49c20dfab3762581199c63d533",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/hook-toolkit/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/hook-toolkit/SKILL.md",
+      "sha256": "29d1bd6aa0721ca07906e1fdb708aa9264225d78b86116e29f6643cfee8166b8",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/hook-toolkit/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/hook-toolkit/references/guard-hooks.md",
+      "sha256": "5fe1879c9f2caafa9a91aab980fc5e92b4839d661799d9ea8b1d6caac587c1c0",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/hook-toolkit/references/guard-hooks.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/hook-toolkit/references/hook-events.md",
+      "sha256": "1d4c0133a6d829399619f100a495cf3cdcc6196e26c6f652127850c59ee066b8",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/hook-toolkit/references/hook-events.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/hook-toolkit/references/legacy-hooks.md",
+      "sha256": "58dba86fb020d95939dccc035b52c8ab8c359cbaf305a55bb98982f6e3944d78",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/hook-toolkit/references/legacy-hooks.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/hook-toolkit/references/plugin-hooks.md",
+      "sha256": "8cc79b5a3b5e90639e69cd3d68253df6610cb83e5f8a650d1284961a21c9acfd",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/hook-toolkit/references/plugin-hooks.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/hook-toolkit/references/settings-hooks.md",
+      "sha256": "4cfb0ce88bbd87831dd1576400d4b19cc2c4b84279029630ca1505a854055b2a",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/hook-toolkit/references/settings-hooks.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/hook-toolkit/references/verification.md",
+      "sha256": "9393f819695fb366b05be2d5ba9a8feb07e7b40861b99fb82db1566156b0e2da",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/hook-toolkit/references/verification.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-publish/README.md",
+      "sha256": "a17af1f8e49c9cea6828e8b19e7aa7b30279b5e861501114c23b8b4b66850152",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-publish/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-publish/SKILL.md",
+      "sha256": "4791530e43f73ee0bf526805e52a0b6f8b2ea2ef73e4b19106b4857b89ad6263",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-publish/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-publish/references/duplication-check.md",
+      "sha256": "35474e64f99888ee4e49a2c772c743478c8fd1326213db68fec2ea21b2e88730",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-publish/references/duplication-check.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-publish/references/ledger-records.md",
+      "sha256": "f2a3d629bdaf9388ae742498b816fc8129c19a8599611b7acc42bdf9124a4e9a",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-publish/references/ledger-records.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-publish/references/publish-workflow.md",
+      "sha256": "9287c34307be562e6bc99f5a9b6e7f60448c3d1748c9bb64055592b1bfd0235d",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-publish/references/publish-workflow.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-publish/references/release-conditions.md",
+      "sha256": "2d701c8bb23b3cf0ea51373967e6b6d26d9a6901e6bb7bbf3f64829ac07162da",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-publish/references/release-conditions.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-publish/references/secret-scan.md",
+      "sha256": "2d1a092a200dcbd98474c7f47bd85c74e0bacce284bcaf6f6b87ffca3f2c5e17",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-publish/references/secret-scan.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-publish/references/stop-and-recover.md",
+      "sha256": "52bf743455867d9f0fdd4ffa6cf535dbf71919672f242e777e57045d4d9b16e4",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-publish/references/stop-and-recover.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-publish/scripts/git/check-branch.sh",
+      "sha256": "761c5488e009b09aafaa59c8f181dcc4fd3b3a6e9c6eeac51ec5d35ed264d2d1",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-publish/scripts/git/check-branch.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-publish/scripts/git/compare-outputs.mjs",
+      "sha256": "b6ac09ebbd8315b043b779e2fd1d947affe1caaa5122f2ca3675158b9dfbe977",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-publish/scripts/git/compare-outputs.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-toolkit/README.md",
+      "sha256": "bc9335f0322c1eac3863e847ed28948bbac9a4e07b87b068a8e5c3a3e5adf859",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-toolkit/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-toolkit/SKILL.md",
+      "sha256": "c640dea1d6c40f18fe98a7554193b4cc31f0ee7bd448292825b60a3a74ae6f8b",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-toolkit/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-toolkit/references/operations.md",
+      "sha256": "da23c0f392c97c2bc16de9dc15f9d81203eb8c66745968340f9a381c5fb5a4cc",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-toolkit/references/operations.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/marketplace-toolkit/references/readme-sync.md",
+      "sha256": "423764b4d12fd0e2b8d7d1f01043d780d564ddbe35cc02bf3815b63283e34274",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/marketplace-toolkit/references/readme-sync.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mit-license-toolkit/README.md",
+      "sha256": "8db136e98d7eed4fefa5864b62206465be94b9220aba6c16ec20666814edaa99",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/mit-license-toolkit/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mit-license-toolkit/SKILL.md",
+      "sha256": "819a9ef307324347596b636994b944c87436e6bbf650585ff7d3b112b232a16c",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/mit-license-toolkit/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mit-license-toolkit/references/procedures.md",
+      "sha256": "4df2a2b6f295e2376cff212992d802c172df50f9aab7e2dd58336ddafea57280",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/mit-license-toolkit/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mit-license-toolkit/references/template/LICENSE",
+      "sha256": "9c3a7dd3b342bf22e524920507ec9f846103edfb751d4e3d3315d5fae667e7ed",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/mit-license-toolkit/references/template/LICENSE",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mit-license-toolkit/scripts/license/apply_license.py",
+      "sha256": "aa4ae45cfb604138544ad569828d152d68d16331fbe7a0c9293ba4d2695f6f74",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/mit-license-toolkit/scripts/license/apply_license.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mit-license-toolkit/scripts/license/license-info.schema.json",
+      "sha256": "711d907c6fc4b3f95c721dd58179f1b09761afcc47406286ea1e0c8297a82018",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/mit-license-toolkit/scripts/license/license-info.schema.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mit-license-toolkit/scripts/license/plugin_license.py",
+      "sha256": "f3c5074da3ef5a8d1cd5856d3087c4cc671bec9d264435598520885767d72bea",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/mit-license-toolkit/scripts/license/plugin_license.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mit-license-toolkit/scripts/license/verify_license.py",
+      "sha256": "7fe53394ae0432d9763be5eda59ffd3a6923db97c74b6fd1bd9c83c43585d5f5",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/mit-license-toolkit/scripts/license/verify_license.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/native-toolkit/README.md",
+      "sha256": "7b1115e3439fad5c2af960a6b3af564068db55c267e1eb7a1cfcfe0c6f2f0029",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/native-toolkit/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/native-toolkit/SKILL.md",
+      "sha256": "6d60e6d609cf1901c3d4130a71e75ae3296f5952fa1c9423ca8242ca48dfcce9",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/native-toolkit/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-toolkit/README.md",
+      "sha256": "6cd6a4c1a3952d849dec9f3186b18f1848e353d06f2b88e96bd3e5ec54fbf112",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/plugin-toolkit/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-toolkit/SKILL.md",
+      "sha256": "36d7bf494460a509dcc82efd6a885b8e18450f4c951db32d5d47383b67b970f6",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/plugin-toolkit/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-toolkit/references/migration-rules.md",
+      "sha256": "e3c523912ab24dedf5bf913e48f6c8533eb7f816bf3352771bc71ae4c7694c58",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/plugin-toolkit/references/migration-rules.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-toolkit/references/procedures.md",
+      "sha256": "b40c3a391fb07a20772ea6ea7869b137182c433d6117f213e738d08a23eb414e",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/plugin-toolkit/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/plugin-toolkit/references/scope-and-adapters.md",
+      "sha256": "dda4537de0f6e048fde518a19b95e8b19d5b0e2a74a6d73816fb0d8fb28a021c",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/plugin-toolkit/references/scope-and-adapters.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/readme-toolkit/README.md",
+      "sha256": "3a26b04bf1635ed2c916a07a89c69afbe8016396187b0a833949f38416fe7783",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/readme-toolkit/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/readme-toolkit/SKILL.md",
+      "sha256": "350041cde87d2b7084244767c389ac8dc88fd3127110e2175bae3467e8bc63eb",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/readme-toolkit/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/restructure-toolkit/README.md",
+      "sha256": "618e1b171c3217c47a6edf6ed5ba6ba3b0854e6730511fc499f291044d264483",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/restructure-toolkit/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/restructure-toolkit/SKILL.md",
+      "sha256": "fd73dacbf941e49811beef4716b7292f13517c79597c715d2bf2320365236164",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/restructure-toolkit/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/restructure-toolkit/references/import-rules.md",
+      "sha256": "a9925c82845aa2b0f95b01f358d45324b2306176a6c99afe38c2ca0baf7ae3a4",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/restructure-toolkit/references/import-rules.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/restructure-toolkit/references/procedures.md",
+      "sha256": "adf5ac3b66c47f50879f8e3fec246d45f700e83b665e1c60fb842f9b2ac021e1",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/restructure-toolkit/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/skill-toolkit/README.md",
+      "sha256": "e3342bb672e788286867e082ac459c7313f3544980ec4e8ce54e2355a07ea9b1",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/skill-toolkit/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/skill-toolkit/SKILL.md",
+      "sha256": "dd99e9186a0fa9e2b5d460609a375c6d793f722e0d3b9b4eb3d9fafaca06e18f",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/skill-toolkit/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/skill-toolkit/references/external-dependencies.md",
+      "sha256": "529b1ce7aa3364b36e2a6d09a9c1dc13e1590ac38f78a5bfcda87c3013889f81",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/skill-toolkit/references/external-dependencies.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/skill-toolkit/references/frontmatter-and-scope.md",
+      "sha256": "a015f4fe01e7f6bea6b5cbe936e3dcb9fc755941b15a4d075172ba4e2be56b59",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/skill-toolkit/references/frontmatter-and-scope.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/skill-toolkit/references/procedures.md",
+      "sha256": "9d021d988d8f75b1615359f2ef99df73ff5926a8378ed51c08b1e4293c16946b",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/skill-toolkit/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/skill-toolkit/references/standalone.md",
+      "sha256": "0b26741c6f7f1220b7cf7e463d1aac3da06074557685cc8e2ff3752c7ff3cbef",
+      "mode": "100644",
+      "from": "sources/extension-toolkit/core/skills/skill-toolkit/references/standalone.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    }
+  ]
+}

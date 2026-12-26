@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "target": "copilot",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "GitHub Copilot CLI",
+    "minimumVersion": "1.0.129",
+    "surfaces": [
+      "CLI"
+    ]
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "生成と検査、作業 ID と進捗に使う",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.25",
+      "purpose": "比較の基準の取得と、対象の確認に使う",
+      "check": "git --version"
+    },
+    {
+      "name": "Python",
+      "command": "python",
+      "minimumVersion": "3.11",
+      "purpose": "レビューの機械検査と、評価例の自動実行だけに使う。Bash 4 以上も要る",
+      "check": "python --version"
+    }
+  ],
+  "catalog": {
+    "file": ".github/plugin/marketplace.json",
+    "id": "dmajima-copilot-plugins"
+  }
+}

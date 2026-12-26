@@ -1,0 +1,12 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "local-inspector": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/scripts/serve.mjs"],
+      "cwd": "${PLUGIN_ROOT}",
+      "env": { "INSPECTOR_DATA": "${PLUGIN_DATA}/inspector" }
+    }
+  }
+}

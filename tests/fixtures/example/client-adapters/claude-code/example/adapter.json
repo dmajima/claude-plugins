@@ -1,0 +1,36 @@
+{
+  "formatVersion": 1,
+  "target": "claude-code",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Claude Code",
+    "minimumVersion": "2.1.295",
+    "surfaces": [
+      "端末",
+      "デスクトップアプリ"
+    ],
+    "requirements": [
+      "Windows では Git Bash が要る。Git Bash の無い Windows は対象外"
+    ]
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "フック、MCP サーバー、検査のスクリプトに使う。無いと、フックは調べずに通す",
+      "check": "node --version"
+    }
+  ],
+  "catalog": {
+    "file": ".claude-plugin/marketplace.json",
+    "id": "example-claude-plugins"
+  },
+  "display": {
+    "description": "変更対象のプラグインを検査し、不足しているファイルと版の誤りを報告する",
+    "category": "developer-tools"
+  }
+}
