@@ -1,6 +1,6 @@
 // 1 つのプラグインの検証。正本、組み立てた結果、置いてある配布物、台帳を、区分ごとに判定する。
 import { readdirSync } from 'node:fs'
-import { adapterOf, compareVersions, coreOf, decode, exists, gitText, hasGit, importOf, inside, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, parse, read, readBytes, sharedRoot, sourceOf, treeSha, tryGit, uncommitted } from './files.mjs'
+import { adapterOf, commitOf, compareVersions, coreOf, decode, exists, gitText, importOf, inside, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, parse, read, readBytes, sharedRoot, sourceOf, treeSha, tryGit, uncommitted } from './files.mjs'
 import { listsOutput } from './catalog.mjs'
 import { buildMap, emitTarget } from './emit.mjs'
 import { expansions, filesAt } from './exposure.mjs'
@@ -13,9 +13,10 @@ import { checkSecrets } from './secrets.mjs'
 
 // 比べる基準。--base が無ければ、公開の枝（origin/main、main）との分かれ目を使う。取れなければ null。
 export function resolveBase(root, given) {
-  if (given) return tryGit(root, 'rev-parse', '--verify', '--quiet', `${given}^{commit}`) || null
+  if (given) return commitOf(root, given)
+  if (!commitOf(root, 'HEAD')) return null
   for (const branch of ['origin/main', 'main']) {
-    const found = tryGit(root, 'merge-base', 'HEAD', branch)
+    const found = commitOf(root, branch) && tryGit(root, 'merge-base', 'HEAD', branch)
     if (found) return found
   }
   return null
@@ -214,8 +215,6 @@ export function validatePlugin(root, name, report, { shared, base, sourceOnly = 
   const built = build(root, name, report, { shared })
   if (!built) for (const category of Object.keys(pluginCategories)) report.unexamined.add(category)
   if (!built || sourceOnly) return built && { ...built, base: null, state: null, grown: [] }
-  // Git の外なら、mode と凍結の検査は要らない。中なのに git が動かなければ、合格と言わない。
-  if (hasGit(root) && tryGit(root, 'rev-parse', '--is-inside-work-tree') === null) report.add('GIT_UNAVAILABLE', name)
   checkSourceModes(root, built.model, report)
   compareOutputs(root, name, built, report)
   const ledger = readLedger(root, name, report)

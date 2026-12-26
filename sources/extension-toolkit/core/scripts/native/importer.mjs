@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { catalogs, compareVersions, coreOf, gitBlobs, gitOptions, gitText, gitTree, importOf, json, parse, read, readBytes, sha256, tryGit } from './files.mjs'
+import { catalogs, commitOf, compareVersions, coreOf, gitBlobs, gitOptions, gitText, gitTree, importOf, json, parse, read, readBytes, runGit, sha256, tryGit } from './files.mjs'
 import { convertLegacy } from './convert.mjs'
 import { readLedger } from './ledger.mjs'
 import { isText } from './text.mjs'
@@ -61,7 +61,7 @@ const orHead = from => from === undefined ? '。この枝の内容を取り込�
 export function resolveSource(root, name, given) {
   const candidates = given ? [given] : ['origin/main', 'main', 'HEAD']
   for (const revision of candidates) {
-    const commit = tryGit(root, 'rev-parse', '--verify', '--quiet', `${revision}^{commit}`)
+    const commit = commitOf(root, revision)
     if (!commit) continue
     const tree = tryGit(root, 'rev-parse', '--verify', '--quiet', `${commit}:./plugins/${name}`)
     if (!tree) throw Error(`${revision} に plugins/${name} が無い`)
@@ -72,10 +72,10 @@ export function resolveSource(root, name, given) {
 
 // 前回の取り込み元。コミットが無くなっていれば（まとめてマージした後など）、同じ内容の plugins/<名前> を持つコミットを探す。
 function previousSource(root, name, { commit, tree }) {
-  if (tryGit(root, 'cat-file', '-t', commit) === 'commit') return commit
+  if (commitOf(root, commit)) return commit
   const candidates = (tryGit(root, 'log', '--all', '--format=%H', '--', `plugins/${name}`) ?? '').split('\n').filter(Boolean)
   const input = candidates.map(id => `${id}:plugins/${name}\n`).join('')
-  const found = input ? execFileSync('git', ['--no-optional-locks', '-C', root, 'cat-file', '--batch-check=%(objectname)'], { ...gitOptions(), input, stdio: ['pipe', 'pipe', 'pipe'] }).toString().split('\n') : []
+  const found = input ? runGit(root, ['cat-file', '--batch-check=%(objectname)'], input).toString().split('\n') : []
   const at = found.indexOf(tree)
   if (at < 0) throw Error(`前回の取り込み元 ${commit} が、このリポジトリに無い。履歴を取得してからやり直す`)
   return candidates[at]

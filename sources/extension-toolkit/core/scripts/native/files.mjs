@@ -54,16 +54,30 @@ export function gitOptions() {
   return { cwd: here, env, windowsHide: true, timeout: 60000, maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }
 }
 
-// 対象は -C で渡し、git は信頼できる場所から起こす。
-export function gitBytes(root, ...args) {
-  return execFileSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', ...args], gitOptions())
+// 対象は -C で渡し、git は信頼できる場所から起こす。失敗は、終了コードを status に残した GIT_FAILED の例外にする。
+export function runGit(root, args, input) {
+  try {
+    return execFileSync('git', ['--no-optional-locks', '-C', root, ...args], { ...gitOptions(), ...(input !== undefined && { input, stdio: ['pipe', 'pipe', 'pipe'] }) })
+  } catch (error) {
+    const said = error.stderr?.toString('utf8').split('\n')[0].trim().slice(0, 200)
+    const reason = error.code === 'ENOENT' ? 'git が見つからない' : [error.status ?? error.code ?? error.signal, said].filter(Boolean).join(' ')
+    throw Object.assign(Error(`git が失敗した: ${args.find(item => /^[a-z]+(?:-[a-z]+)*$/.test(item))}（${reason}）`), { code: 'GIT_FAILED', status: error.status })
+  }
 }
+export const gitBytes = (root, ...args) => runGit(root, ['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', ...args])
 export const readGit = (root, ...args) => gitBytes(root, ...args).toString('utf8').trim()
+// 「無い」「違う」という答え（終了コード 1）と、Git の外では null。ほかの失敗では、答えが無いので止まる。
+// null にすると、調べていないのに「無い」と扱い、検査が黙って合格になる。
 export function tryGit(root, ...args) {
-  try { return readGit(root, ...args) } catch { return null }
+  if (!hasGit(root)) return null
+  try { return readGit(root, ...args) } catch (error) {
+    if (error.status === 1) return null
+    throw error
+  }
 }
+export const commitOf = (root, name) => tryGit(root, 'rev-parse', '--verify', '--quiet', `${name}^{commit}`)
 
-// 上へたどって .git があるか。Git の外なのか、git が失敗したのかを見分ける。
+// 上へたどって .git があるか。
 export function hasGit(root) {
   for (let directory = root; ; directory = dirname(directory)) {
     if (lstatSync(join(directory, '.git'), { throwIfNoEntry: false })) return true
@@ -83,13 +97,12 @@ export function comparing(root) {
 export function changedPaths(root, commit, options = [], paths = []) {
   return gitBytes(root, ...comparing(root), 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=dirty', '--name-only', '-z', '--relative', ...options, commit, '--', ...paths).toString('utf8').split('\0').filter(Boolean)
 }
-// コミットしていない内容のあるパス。git が失敗したら null。
+// コミットしていない内容のあるパス。Git の外では null。
 export function uncommitted(root, places, { ignored = false } = {}) {
+  if (!hasGit(root)) return null
   // 行の先頭の空白にも意味があるので、readGit（前後の空白を落とす）では読まない。
-  try {
-    return gitBytes(root, ...comparing(root), 'status', '--porcelain=v1', '-z', '--no-renames', '--ignore-submodules=dirty', `--untracked-files=${ignored ? 'all' : 'no'}`, ...(ignored ? ['--ignored=matching'] : []), '--', ...places)
-      .toString('utf8').split('\0').filter(Boolean).map(entry => entry.slice(3))
-  } catch { return null }
+  return gitBytes(root, ...comparing(root), 'status', '--porcelain=v1', '-z', '--no-renames', '--ignore-submodules=dirty', `--untracked-files=${ignored ? 'all' : 'no'}`, ...(ignored ? ['--ignored=matching'] : []), '--', ...places)
+    .toString('utf8').split('\0').filter(Boolean).map(entry => entry.slice(3))
 }
 
 // 作業域（.agent/.local/）の中に取り出される、追跡済みのファイル。大小文字の違う名前と、Windows の短い名前（AGENT~1 など）は、
@@ -143,8 +156,7 @@ export function gitTree(root, commit, directory) {
 export function gitBlobs(root, oids) {
   const unique = [...new Set(oids)]
   if (!unique.length) return new Map()
-  const data = execFileSync('git', ['--no-optional-locks', '-C', root, 'cat-file', '--batch'],
-    { ...gitOptions(), input: unique.join('\n') + '\n', stdio: ['pipe', 'pipe', 'pipe'] })
+  const data = runGit(root, ['cat-file', '--batch'], unique.join('\n') + '\n')
   const blobs = new Map()
   for (let at = 0; at < data.length;) {
     const end = data.indexOf(10, at)

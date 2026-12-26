@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { catalogEntry, catalogText, dependents, dropEntry, hasSupport, hostOf, legacySource, listsOutput, loadCatalog, newCatalog, putEntry, removeRow, sourceOfEntry, supportBlock, syncRow, syncSupport } from './catalog.mjs'
-import { adapterOf, catalogs, coreOf, decode, exists, gitBlobs, gitTree, importOf, isDirectory, ledgerOf, listDigest, listFiles, outputOf, parse, parseVersion, read, readBytes, sourceOf, targetTitles, targets, treeSha, tryGit, uncommitted } from './files.mjs'
+import { adapterOf, catalogs, commitOf, coreOf, decode, exists, gitBlobs, gitTree, importOf, isDirectory, ledgerOf, listDigest, listFiles, outputOf, parse, parseVersion, read, readBytes, sourceOf, targetTitles, targets, treeSha, tryGit, uncommitted } from './files.mjs'
 import { appendEvent, correctable, foldLedger, frozenDigest, ledgerText, readLedger, treesOf } from './ledger.mjs'
 import { line, Plan, placeOutputs, requireSource, selectTargets, templateRoot } from './operations.mjs'
 import { Report } from './reasons.mjs'
@@ -235,7 +235,7 @@ export function withdraw(root, args, { shared } = {}) {
   } else if (args.mode === 'replace') {
     if (foldLedger(ledger).state === 'imported') throw Error('差し替えられるのは、新しい配布物を掲載しているプラグインだけ。取り込み済みのプラグインは、旧構成の側を直して版を上げる')
     if (chosen.length !== listed.length) throw Error('差し替えは、載っている全てのカタログで同時に行う')
-    const commit = tryGit(root, 'rev-parse', '--verify', '--quiet', `${args.from}^{commit}`)
+    const commit = commitOf(root, args.from)
     if (!commit) throw Error('--from で、正常だったコミットを指定する')
     parseVersion(args.version)
     // 戻した内容は、版が変わるので tree SHA も変わり、記録済みの実測には結び付かない。期限を決めて、後から実測する（設計書 11.4 節）。
@@ -297,7 +297,7 @@ export function record(root, args, input, { shared } = {}) {
     // 正本のコミットは、作業中の変更が無いときだけ書ける。
     const places = [sourceOf(name), ...targets.map(target => adapterOf(target, name)), ...(shared ? [] : ['sources/_shared'])]
     const clean = uncommitted(root, places, { ignored: false })
-    const head = clean && !clean.length && !tryGit(root, 'ls-files', '--others', '--exclude-standard', '--', ...places) ? tryGit(root, 'rev-parse', '--verify', '--quiet', 'HEAD^{commit}') : null
+    const head = clean && !clean.length && !tryGit(root, 'ls-files', '--others', '--exclude-standard', '--', ...places) ? commitOf(root, 'HEAD') : null
     if (clean !== null && !head) notes.push('正本に、コミットしていない変更があるので、正本のコミット（sourceCommit）を書いていない')
     body = {
       version: model.manifest.version, ...(head && { sourceCommit: head }), generator: { digest: generatorDigest(), node: process.versions.node },
@@ -308,6 +308,7 @@ export function record(root, args, input, { shared } = {}) {
   if (type === 'pending' && args['from-validate']) {
     const report = new Report()
     validatePlugin(root, name, report, { shared, base: args.base })
+    if (report.items.some(item => item.code === 'SCOPE_UNCHECKED')) throw Error('比較の基準が無いので、増えた公開範囲を求められない。--base で、公開中の状態のコミットを指定する')
     const items = report.items.filter(item => item.code === 'SCOPE_UNDECLARED').map(item => item.detail)
     if (!items.length) return new Plan(root)
     body = { reason: line(args.reason, 'reason', 1000), items, ...body }

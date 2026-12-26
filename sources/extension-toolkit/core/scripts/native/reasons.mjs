@@ -112,7 +112,6 @@ export const reasons = {
   PERSONAL_DATA: ['safety', 'error', '証跡に、個人の値（利用者のホームのパスか、メールアドレス）がある'],
   PERSONAL_LIKELY: ['safety', 'info', '個人の値かもしれない文字列がある。人が確かめる'],
   // 生成差分
-  GIT_UNAVAILABLE: ['generated', 'skipped', 'Git が失敗したので、mode と、凍結した旧構成の変更を確かめていない'],
   OUTPUT_ABSENT: ['generated', 'error', '配布物が生成されていない'],
   OUTPUT_MISSING: ['generated', 'error', '再生成すると出るファイルが、配布物に無い'],
   OUTPUT_STALE: ['generated', 'error', '再生成すると消えるファイルが、配布物に残っている'],

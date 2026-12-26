@@ -1,7 +1,8 @@
 // 変更をまとめて適用する。元の内容を確かめてから書き、途中で失敗したら自分の変更だけを戻す。
 // 強制終了に備えて、書く前の内容と変更の一覧を .agent/.local/plugins/extension-toolkit/apply/ に残す。
+import { execFileSync } from 'node:child_process'
 import { randomUUID, createHash } from 'node:crypto'
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { catalogs, inside, json, read, readBytes, sha256, trackedInWorkArea, tryGit } from './files.mjs'
@@ -65,6 +66,25 @@ function put(root, path, data) {
 }
 
 const running = pid => { try { process.kill(pid, 0); return true } catch (error) { return error.code === 'EPERM' } }
+
+// その番号のプロセスが始まった時刻（1970 年からのミリ秒）。分からなければ null。
+function startOf(pid) {
+  try {
+    if (process.platform !== 'win32') {
+      const ticks = Number(readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1).split(' ')[19]) // 起動からの時間（1/100 秒）
+      return Number(/^btime (\d+)$/m.exec(readFileSync('/proc/stat', 'utf8'))[1]) * 1000 + ticks * 10
+    }
+    const command = `([DateTimeOffset][Diagnostics.Process]::GetProcessById(${pid}).StartTime).ToUnixTimeMilliseconds()`
+    const powershell = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
+    return Number(execFileSync(powershell, ['-NoProfile', '-NonInteractive', '-Command', command], { windowsHide: true, timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] }).toString()) || null
+  } catch { return null }
+}
+// 番号は、終わったプロセスの後に、別のプログラムが使うことがある。ロックを取った後に始まったものは、別のプログラムである。
+const working = owner => {
+  if (!running(owner.pid)) return false
+  const start = startOf(owner.pid)
+  return start === null || start <= Date.parse(owner.startedAt) + 1000
+}
 
 // 画面に出すので、書式に合うものだけを使う。
 function readOwner(root) {
@@ -146,6 +166,7 @@ export function applyChanges(root, operation, changes, { onStep = () => {} } = {
   const outside = wanted.find(({ path }) => !writable(path))
   if (outside) throw Error(`この道具が書く場所ではない: ${outside.path}`)
   checkArea(root)
+  const ignored = tryGit(root, 'check-ignore', '-q', '--no-index', '--', '.agent/.local/') !== null
   const release = lock(root, operation)
   let done = false
   const left = [] // 片付けられなかったもの。変更は済んでいるので、失敗にはしない
@@ -180,7 +201,6 @@ export function applyChanges(root, operation, changes, { onStep = () => {} } = {
     }
     done = true
     try { clear(root) } catch (error) { left.push(`${workArea}/（${error.code}）`) }
-    const ignored = tryGit(root, 'check-ignore', '-q', '--no-index', '--', '.agent/.local/') !== null
     return { written: wanted.map(({ path, after }) => ({ path, action: after === null ? 'delete' : 'write' })), ignored, left }
   } finally {
     try { release() } catch (error) {
@@ -197,9 +217,9 @@ export function applyChanges(root, operation, changes, { onStep = () => {} } = {
 export function recover(root, { apply = false, confirmed = false, acceptCurrent = false } = {}) {
   checkArea(root)
   const owner = readOwner(root)
-  const alive = owner && owner.machine === machine() && running(owner.pid)
+  const alive = owner && owner.machine === machine() && working(owner)
   const unknown = existsSync(inside(root, `${workArea}/lock`)) && (!owner || owner.machine !== machine())
-  // 番号は、終わったプロセスの後に、別のプログラムが使うことがある。1 回の操作は 10 分も掛からないので、それより古ければ、利用者が確かめたうえで進める。
+  // 始まった時刻が分からなければ、同じ番号の別のプログラムかどうかを見分けられない。1 回の操作は 10 分も掛からないので、それより古ければ、利用者が確かめたうえで進める。
   const old = alive && Date.now() - Date.parse(owner.startedAt) > 10 * 60 * 1000
   if (alive && !(old && confirmed)) throw Object.assign(Error(`操作がまだ動いている: ${owner.operation}（プロセス ${owner.pid}、${owner.startedAt}）${old ? '。10 分より前に始まっているので、その番号を別のプログラムが使っている可能性がある。動いている操作が無いことを利用者が確かめたら、--confirmed を付ける' : ''}`), { code: 'LOCKED' })
   if (unknown && !confirmed) throw Object.assign(Error('ロックの所有者を確かめられない。動いている操作が無いことを利用者が確かめたら、--confirmed を付ける'), { code: 'LOCKED' })
