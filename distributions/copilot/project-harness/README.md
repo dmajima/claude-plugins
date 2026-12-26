@@ -188,7 +188,7 @@ copilot plugin install project-harness@dmajima-copilot-plugins
 
 ## `design-bridge` を使っていた場合
 
-独立したプラグイン `design-bridge` の 3 つのスキル（`local-design`・`bridge-mock`・`mock-capture`）は、同じ名前でこのプラグインに入っています。旧いプラグインの取り除き方は、導入手順にあります。
+独立したプラグイン `design-bridge` の 3 つのスキル（`local-design`・`bridge-mock`・`mock-capture`）は、同じ名前でこのプラグインに入っています。旧いプラグインの取り除き方は、Claude Code 版と Codex 版の導入手順にあります。
 
 次のものは変わらず、そのまま使えます。
 

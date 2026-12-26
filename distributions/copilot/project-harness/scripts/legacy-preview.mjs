@@ -31,13 +31,13 @@ function preview() {
   check(root === realpathSync.native(root), 'Unexpected root alias or link')
 
   // Ignore inherited Git redirections, optional index writes, lazy fetches and fsmonitor. Of the caller only the way to
-  // the programs is kept, English messages, and the trust in the repository (safe.directory) that a host hands over in GIT_ variables. The
-  // home folder is not: the settings and the ignore file there would take part.
+  // the programs is kept, and the trust in the repository (safe.directory) that a host hands over in GIT_ variables. The
+  // home folder is not: the settings and the ignore file there would take part. Messages come in English.
   const kept = Object.entries(gitEnvironment()).filter(([name]) => /^(?:PATH|SystemRoot|LC_ALL|GIT_.*)$/i.test(name))
   const env = { ...Object.fromEntries(kept), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
     GIT_OPTIONAL_LOCKS: '0', GIT_NO_REPLACE_OBJECTS: '1' }
   const gitAsk = (...params) => spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...params],
-    { cwd: import.meta.dirname, encoding: 'utf8', env, windowsHide: true })
+    { cwd: import.meta.dirname, encoding: 'utf8', env, windowsHide: true, maxBuffer: 64 * 1024 * 1024 })
   function git(...params) {
     const result = gitAsk(...params)
     // Git can fail to read a part of the index, say so and still end with 0. Such a list is no answer.
@@ -93,22 +93,25 @@ function preview() {
 
   inspect('.agent/.local', true)
   inspect('.gitignore')
-  // Nothing is written here, so a folder that Git does not ignore is a note and no reason to hold. A project can take
-  // back the rule for a part of it, so the question is about the place of the tasks. Git does not look past a link
-  // there; then the folder as a whole answers.
-  function exclusion(folder, place) {
-    const ask = path => gitAsk('check-ignore', '--no-index', '-q', '--', path).status
-    const asked = ask(place)
-    const status = asked > 1 ? ask(folder) : asked
-    check(status === 0 || status === 1, 'Git check failed: check-ignore')
-    if (status === 1) (report.notes ??= []).push('Not ignored by Git: ' + folder)
+  // Nothing is written here, so a folder that Git does not ignore is a note and no reason to hold. As in harness.mjs,
+  // the question is about the folder of the task and a file in it, and the folder as a whole answers where a link is on
+  // the way.
+  function exclusion(folder) {
+    const ignored = (...places) => {
+      const { status, stdout } = gitAsk('check-ignore', '--no-index', '--', ...places.map(place => folder + place))
+      return [0, 1].includes(status) ? stdout.split('\n').filter(Boolean).length === places.length : undefined
+    }
+    const task = 'work/' + (args.task ?? '20260101_01_x') + '/'
+    const answer = ignored(task, task + 'progress.md') ?? ignored('', 'x')
+    check(answer !== undefined, 'Git check failed: check-ignore')
+    if (!answer) (report.notes ??= []).push('Not ignored by Git: ' + folder)
   }
-  exclusion('.agent/.local/', '.agent/.local/work/' + (work ? args.task + '/' : ''))
+  exclusion('.agent/.local/')
   if (work) {
     const source = args.legacy + '/' + args.task
     const target = '.agent/.local/work/' + args.task
     check(inspect(source, true), 'Missing task')
-    exclusion('.claude/.local/', source + '/')
+    exclusion('.claude/.local/')
     const exists = inspect(target, true)
     const selected = ['progress.md', ...args.artifact]
     for (const file of selected) {

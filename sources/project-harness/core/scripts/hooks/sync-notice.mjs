@@ -25,13 +25,20 @@ function cleanEnvironment(folder) {
   narrowPath([folder])
 }
 
+// 同期の状態のファイル。無ければ null。経路のリンクはたどらず、リンクの先の有無も見ない。
+function stateFile(root) {
+  const look = path => lstatSync(join(root, path), { throwIfNoEntry: false })
+  if (!['.agent', '.agent/references'].every(path => look(path)?.isDirectory())) return null
+  const info = look('.agent/references/.sync-state.json')
+  return info?.isFile() ? { path: join(root, '.agent/references/.sync-state.json'), size: info.size } : null
+}
+
 // 同期の基準と閾値。ハーネスが無ければ null。閾値だけが不正なら、既定の値にする。
 export function readState(root) {
-  const places = ['.agent', '.agent/references', '.agent/references/.sync-state.json'].map(path => join(root, path))
-  const [agent, references, file] = places.map(path => lstatSync(path, { throwIfNoEntry: false }))
-  if (!agent?.isDirectory() || !references?.isDirectory() || !file?.isFile()) return null
+  const file = stateFile(root)
+  if (!file) return null
   let state
-  try { if (file.size <= stateLimit) state = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(places[2]))) } catch { /* 下で断る */ }
+  try { if (file.size <= stateLimit) state = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(file.path))) } catch { /* 下で断る */ }
   const { last_synced_commit: baseline, threshold_commits: threshold } = state ?? {}
   if (typeof baseline !== 'string' || !/^[0-9a-f]{7,40}$/i.test(baseline)) throw new HookFailure('STATE_INVALID')
   return { baseline, threshold: Number.isInteger(threshold) && threshold >= 1 && threshold < 1e9 ? threshold : defaultThreshold }
@@ -43,8 +50,10 @@ const answer = (status, code, more) => ({ formatVersion: 1, feature, status, rea
 export function run({ cwd, until }) {
   try {
     if (typeof cwd !== 'string' || !isAbsolute(cwd)) throw new HookFailure('INPUT_INVALID')
-    const [folder, holder] = repositoryRanges(cwd)
-    if (!holder) return answer('skipped', 'WORKTREE_MISSING')
+    const [folder, ...holders] = repositoryRanges(cwd)
+    if (!holders.length) return answer('skipped', 'WORKTREE_MISSING')
+    // ハーネスの無い案件では、git を起こさない。git は案件の設定を読み、設定は、ほかの場所を読ませることができる。
+    if (!holders.some(stateFile)) return answer('skipped', 'HARNESS_MISSING')
     cleanEnvironment(folder)
     const at = path => {
       const git = gitAt(path, until)

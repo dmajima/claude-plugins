@@ -812,6 +812,12 @@ test('撮影環境: 計画の承認、Python の確かめ、子の環境変数�
     writeFileSync(join(site, '.gitignore'), '/.agent/.local/*\n!/.agent/.local/' + name + '/\n')
     assert.deepEqual(checked(false), { ...nothing, ...more })
   }
+  // Nor is a folder enough: a line of spaces, or an empty one with CRLF, matches any path that ends with a slash.
+  for (const rules of ['a/\r\n\r\nb/\r\n', 'a/\n  \nb/\n']) {
+    writeFileSync(join(site, '.gitignore'), rules)
+    assert.deepEqual(checked(false), { ...nothing, ignored: false })
+    run(setup(), { stdout: /^Git does not ignore \.agent\/\.local\/ of the project\. / })
+  }
   writeFileSync(join(site, '.gitignore'), '/.agent/.local/\n')
   git(site, 'add', '-f', '--', '.agent/.local/plugins/design-bridge/pending.tsv')
   run(setup(), { status: 1, stderr: /Tracked local data/ })
@@ -830,7 +836,8 @@ test('撮影環境: 計画の承認、Python の確かめ、子の環境変数�
   }
   const unbounded = without('long listing not counted', [["listed.error?.code !== 'ENOBUFS' && ", '']], '../git-boundary.mjs')
   run(setup(), { tool: unbounded, tools: { git: { error: { code: 'ENOBUFS' } } }, status: 1, stderr: /Git reported an error.*ENOBUFS/ })
-  run(setup(), { tools: { git: { status: 0, stderr: 'warning: unrelated' } }, stdout: /^Preview only/ })
+  // This stand-in lists nothing: no tracked file, and no place that is ignored.
+  run(setup(), { tools: { git: { status: 0, stderr: 'warning: unrelated' } }, stdout: /^Git does not ignore .*\nPreview only/ })
   for (const user of [site, join(site, 'user')]) {
     run(setup(), { base: { ...options, env: { ...env, HOME: user, USERPROFILE: user } }, status: 1, stderr: /record folder of this user/ })
   }

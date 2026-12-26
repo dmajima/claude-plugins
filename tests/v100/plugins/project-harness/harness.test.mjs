@@ -140,6 +140,14 @@ test('除外の設定に入っていなくても止まらず、結果で伝え�
   const whole = made.init()
   assert.deepEqual(whole.done.files, ['.gitignore'])
   listed(whole.done)
+  // 空白だけの行と CRLF の空行は、末尾が / のパスなら、どれにも当たる。除外の行が無ければ、未除外のまま。
+  for (const blank of ['a/\r\n\r\nb/\r\n', 'a/\n  \nb/\n']) {
+    made.put('.gitignore', blank)
+    reads().forEach(unlisted)
+    assert.deepEqual(made.harness(['init', '--host', 'both']).files, ['.gitignore'])
+    made.put('.gitignore', blank + rule + '\n')
+    reads().forEach(listed)
+  }
   for (const rules of [`${rule}*\n`, `${rule}work/\n${rule}plugins/\n`]) {
     made.put('.gitignore', rules)
     reads().forEach(listed)
@@ -153,10 +161,31 @@ test('除外の設定に入っていなくても止まらず、結果で伝え�
     reads().forEach(expected)
   }
   unlinkSync(made.at(local + 'work'))
+  // 別の書き方で既に除外されていれば、行を足す計画を出さない。足すと答えたときは足す。
+  const planned = (...more) => made.harness(['init', '--host', 'both', ...more]).files
+  made.put('.gitignore', '.agent/.local\n')
+  reads().forEach(listed)
+  assert.deepEqual([planned(), planned('--gitignore', 'skip'), planned('--gitignore', 'add')], [[], [], ['.gitignore']])
   // 除外の設定は .git/info/exclude にも書ける。
   made.put('.gitignore', '')
+  assert.deepEqual(planned(), ['.gitignore'])
   appendFileSync(made.at('.git/info/exclude'), rule + '\n')
   reads().forEach(listed)
+  assert.deepEqual(planned(), [])
+})
+
+test('.agent/.local かその手前がリンクなら、たどらずに止まる', () => {
+  const made = project()
+  made.init()
+  made.commit('harness')
+  const away = join(home, 'よその作業領域')
+  mkdirSync(away)
+  symlinkSync(away, made.at('.agent/.local'), folderLink)
+  for (const args of [['init', '--host', 'both'], ['check', '--host', 'both'], ['changes']]) made.harness(args, /Unexpected link: \.agent\/\.local/)
+  const blind = changedPlugin(home, 'link not looked at', [['harness.mjs', "  inside('.agent/.local')\n", '']])
+  // 見ない写しでは、リンクだと伝わらない。Windows では続き、Linux では、後の問い合わせに git が別の理由で答えない。
+  assert.doesNotMatch(open(made.root, home, blind).node('harness.mjs', ['check', '--host', 'both', '--root', made.root]).stderr, /Unexpected link/)
+  assert.deepEqual(readdirSync(away), [])
 })
 
 test('共有する資料まで除外する規則があれば、どの規則かを示して止まる', () => {
@@ -285,7 +314,7 @@ test('守りを 1 つ外した写しは、違う答えになる', () => {
   assert.equal(made.harness(skip).ignored, false)
   assert.ok(!Object.hasOwn(using(made, copy('silent', 'return !answer && { ignored: false }', 'return false')).harness(skip), 'ignored'))
   assert.ok(!made.harness(skip).files.includes('.gitignore'))
-  assert.ok(using(made, copy('deaf', "if (init && values.gitignore !== 'skip' && ", 'if (init && ')).harness(skip).files.includes('.gitignore'))
+  assert.ok(using(made, copy('deaf', "(values.gitignore !== 'skip' && exclusion())", 'exclusion()')).harness(skip).files.includes('.gitignore'))
   // 未除外で止めていた前の動きに戻すと、断った案件の検査が失敗する。
   made.init(skip.slice(1))
   made.commit('harness')
@@ -299,7 +328,11 @@ test('守りを 1 つ外した写しは、違う答えになる', () => {
   // 作業領域の全体だけを尋ねると、一部だけ取り消した案件を「除外されている」と答える。
   const part = project({ '.gitignore': `${rule}*\n!${rule}work/\n` })
   assert.equal(part.harness(skip).ignored, false)
-  assert.ok(!Object.hasOwn(using(part, copy('whole', "ignored('.agent/.local/work/', '.agent/.local/plugins/') ?? ", '')).harness(skip), 'ignored'))
+  assert.ok(!Object.hasOwn(using(part, copy('whole', "ignored('work/', ...task, 'plugins/', 'plugins/x/x') ?? ", '')).harness(skip), 'ignored'))
+  // フォルダだけを尋ねると、空白だけの行に当たって、「除外されている」と答える。
+  const blank = project({ '.gitignore': '  \n' })
+  assert.equal(blank.harness(skip).ignored, false)
+  assert.ok(!Object.hasOwn(using(blank, copy('folders', "ignored('work/', ...task, 'plugins/', 'plugins/x/x')", "ignored('work/', 'plugins/')")).harness(skip), 'ignored'))
   const hidden = project({ '.gitignore': '/.agent/\n' })
   hidden.harness(['init', '--host', 'both'], /Review ignore rules/)
   using(hidden, copy('shared', "assert(status === 1, 'Review ignore rules: '", "assert(true, 'Review ignore rules: '")).harness(['init', '--host', 'both'])

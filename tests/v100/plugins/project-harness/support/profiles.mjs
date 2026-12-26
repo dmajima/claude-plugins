@@ -40,7 +40,7 @@ export const harnessScripts = {
       'gitAt(process.cwd())',
       'gitAt(root)',
       `git.ask('', 'check-ignore', '--no-index', '--', ...paths)`,
-      `git.ask('', 'check-ignore', '--no-index', '--', ...places)`,
+      `git.ask('', 'check-ignore', '--no-index', '--', ...places.map(place => '.agent/.local/' + place))`,
       "git.ask('', 'config', '--get-regexp', '^remote\\\\..*\\\\.promisor$')",
       'gitAt(root, Date.now() + patience)'
     ]
@@ -56,11 +56,11 @@ export const harnessScripts = {
       `git('status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ':(exclude).agent/.local', ':(exclude).claude/.local')`,
       `git('cat-file', '-t', sha)`,
       `git('merge-base', '--is-ancestor', sha, head)`,
-      `gitAsk('check-ignore', '--no-index', '-q', '--', path)`,
+      `gitAsk('check-ignore', '--no-index', '--', ...places.map(place => folder + place))`,
       `git('ls-files', '-z', '--', '.claude/CLAUDE.md', refs)`,
       `git('ls-files', '-i', '-c', '-o', '--exclude-standard', '--', refs, '.agent/references', '.agent/project.md', '.claude/CLAUDE.md')`,
       `git('rev-parse', 'HEAD')`,
-      `spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...params], { cwd: import.meta.dirname, encoding: 'utf8', env, windowsHide: true })`,
+      `spawnSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...params], { cwd: import.meta.dirname, encoding: 'utf8', env, windowsHide: true, maxBuffer: 64 * 1024 * 1024 })`,
       'gitAsk(...params)',
       `gitAsk('check-ignore', '--no-index', '--', ...report.files.map(f => f.to))`
     ]

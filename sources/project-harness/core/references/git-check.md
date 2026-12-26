@@ -8,7 +8,7 @@
 2. 問い合わせのたびに、一時フォルダに最小の Git ディレクトリを作る（`HEAD`、空の `objects` と `refs`、固定の `config`、案件の `info/exclude` の写し）。終わったら消す（消せなくても結果は変えない）。
 3. その Git ディレクトリを `--git-dir`、案件のルートを `--work-tree`、案件の `index` を `GIT_INDEX_FILE` に渡し、次の 2 つだけを実行する。どちらにも `core.excludesFile=/dev/null` を付け、継承した `GIT_*` の環境変数は渡さず、時間は 30 秒までとする。
    - `ls-files -z -- ':(icase).agent'`。出力に `.agent`、`.agent/.local`（ファイル、リンク、サブモジュール）か `.agent/.local/` で始まるパスがあれば追跡ありとする。大文字と小文字は区別しない。出力が上限（256 MiB）を超えた場合も追跡ありとする。
-   - `check-ignore --no-index -- <書く場所>/`。書く場所は、設計の版では `.agent/.local/work/<作業 ID>/`、撮影環境では `.agent/.local/plugins/design-bridge/capture/`。一部だけ除外を取り消した案件（`/.agent/.local/*` と `!/.agent/.local/work/` など）があるので、`.agent/.local/` の全体では尋ねない。`core.ignorecase` を true と false にして 2 回実行し、両方で除外されているときだけ、除外されているとする（案件の設定はどちらにもできるため）。
+   - `check-ignore --no-index -- <書くフォルダ>/ <その中に書くファイル>`。設計の版では `.agent/.local/work/<作業 ID>/` と、版のフォルダの `handoff.md`、撮影環境では `.agent/.local/plugins/design-bridge/capture/` と、その中の `owner.json`。`core.ignorecase` を true と false にして 2 回実行し、どちらでも両方が除外されているときだけ、除外されているとする（案件の設定はどちらにもできるため）。フォルダだけでは決めない。中の一部だけ除外を取り消した案件（`/.agent/.local/*` と `!/.agent/.local/work/` など）を見落とし、末尾が `/` のパスは、`.gitignore` に空白だけの行か CRLF の空行があるだけで、除外されていると答えるためである。
 
 この git が読むのは、案件の `index`（split index の共有部分を含む）、`info/exclude` の写し、作業ツリーの `.gitignore` と、利用者自身の Git の設定（端末全体の設定を含む）である。案件の Git の設定（`config`、`config.worktree`、include 先）とオブジェクト（`objects`、alternates）は読まない。`core.excludesFile` は案件と利用者のどちらの設定でも使わず、利用者の既定の除外ファイルも読まない（案件の設定で利用者の除外ファイルを差し替えると、利用者の git では除外されなくなるため）。`.agent/.local/` の除外は `.gitignore` か `.git/info/exclude` に書く。利用者の設定の `includeIf` は案件の場所では一致しない（git には一時フォルダの Git ディレクトリを渡すため）。
 

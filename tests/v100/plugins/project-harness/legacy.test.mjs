@@ -134,7 +134,9 @@ test('選んだ作業だけを比べる。進行中・リンク・ロック・�
   const part = (folder, name) => `/${folder}*\n!/${folder}${name}/\n`
   for (const [ignore, notes] of [['', ['.agent/.local/', '.claude/.local/']], [former, ['.agent/.local/']], [rule, ['.claude/.local/']],
     // 一部だけ除外を取り消した案件。作業の置き場が入っていなければ、注意を付ける。
-    [former + part('.agent/.local/', 'work'), ['.agent/.local/']], [rule + part('.claude/.local/', 'work'), ['.claude/.local/']], [former + part('.agent/.local/', 'plugins'), []]]) {
+    [former + part('.agent/.local/', 'work'), ['.agent/.local/']], [rule + part('.claude/.local/', 'work'), ['.claude/.local/']], [former + part('.agent/.local/', 'plugins'), []],
+    // 空白だけの行と CRLF の空行は、末尾が / のパスなら、どれにも当たる。
+    ['a/\r\n\r\nb/\r\n', ['.agent/.local/', '.claude/.local/']], ['a/\n  \nb/\n', ['.agent/.local/', '.claude/.local/']], ['a/\r\n\r\n' + former + rule, []]]) {
     put('.gitignore', ignore)
     assert.match(blocked(selected), /Uncommitted changes/)
     rules()
@@ -229,6 +231,17 @@ test('手順どおりに移した案件は、同期基準と閾値を保ち、�
   assert.deepEqual([git('status', '--porcelain'), git('ls-files', '.agent/.local')], ['', ''])
 })
 
+test('未追跡のファイルが極端に多くても、理由は「未コミットの変更」のまま', () => {
+  // 一覧が 1 MiB（子プロセスの出力の、既定の上限）を超える。
+  const made = repository('旧案件 多い')
+  made.put('.gitignore', former + rule)
+  made.commit('starting point')
+  mkdirSync(made.at('多い'))
+  for (let i = 0; i < 4500; i++) writeFileSync(made.at('多い/' + String(i).padStart(5, '0') + 'あ'.repeat(75)), '')
+  assert.ok(Buffer.byteLength(made.git('status', '--porcelain', '-z', '--untracked-files=all')) > 1024 * 1024)
+  assert.match(preview(made, 1, ['harness', '--root', made.root, '--legacy', '.claude']), /Uncommitted changes/)
+})
+
 test('索引を読み切れないときは、追跡済みのデータが無いとみなさずに止まる', () => {
   // 索引でフォルダを 1 つにまとめていて（sparse index）、その木が足りないと、git は誤りを書き、一覧から落としたまま 0 で終わる。
   const made = repository('旧案件 索引')
@@ -292,12 +305,12 @@ test('守りを 1 つ外した写しは、違う答えになる', () => {
   const copy = (name, from, to) => changedPlugin(home, name, [['legacy-preview.mjs', from, to]])
   const notes = ['Not ignored by Git: .agent/.local/']
   assert.deepEqual(preview(made, 0, args).notes, notes)
-  assert.equal(preview(made, 0, args, copy('silent', 'if (status === 1) (report', 'if (status === 2) (report')).notes, undefined)
+  assert.equal(preview(made, 0, args, copy('silent', 'if (!answer) (report', 'if (answer === null) (report')).notes, undefined)
   // 作業領域の全体だけを尋ねると、一部だけ取り消した案件を見落とす。
   put('.gitignore', former + rule.trim() + '*\n!/.agent/.local/work/\n')
   made.git('commit', '-q', '-m', 'part', '--', '.gitignore')
   assert.deepEqual(preview(made, 0, args).notes, notes)
-  assert.equal(preview(made, 0, args, copy('whole', 'const asked = ask(place)', 'const asked = ask(folder)')).notes, undefined)
+  assert.equal(preview(made, 0, args, copy('whole', "ignored(task, task + 'progress.md') ?? ", '')).notes, undefined)
   // 除外の行が無いと、比べる作業そのものが git status に出る。そこで止まると、未除外の案件では一度も比べられない。
   put('.gitignore', '')
   made.git('commit', '-q', '-m', 'rules', '--', '.gitignore')

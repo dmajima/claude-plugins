@@ -135,7 +135,7 @@ function verifyProject({ root, venv, browsers }) {
   realFolders()
   // The repository information, whether .agent/.local/ is untracked and whether this folder is ignored, which git
   // answers without reading the project's Git settings or objects (git-boundary.mjs).
-  const { problem, ignored } = gitBoundary(root, names.join('/') + '/')
+  const { problem, ignored } = gitBoundary(root, ['', 'owner.json'].map(name => [...names, name].join('/')))
   // Looked at again: git takes time, and what follows relies on these folders. A link that took the place of one
   // meanwhile is a clearer reason than the error that git gives for it.
   realFolders()

@@ -1,8 +1,10 @@
 // project-harness の、開始時の通知（フックの sync-notice）。配布物の登録の行を、ホストと同じシェルから起こす。
 // 期待の根拠: 移行前の基準（tests/baseline/project-harness/）、sync-spec.md の 3 節、利用者の決定（今の動作のまま引き継ぐ）。
 import assert from 'node:assert/strict'
-import { cpSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, chmodSync, copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { delimiter, join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { events, repositories } from '../../../baseline/project-harness/scenarios.mjs'
@@ -128,4 +130,78 @@ test('V100-07 形の違う入力と、部品の読み込みの失敗でも、0 �
       quiet(code, await fire(name, host, start(root), { root: broken }))
     }
   }
+})
+
+// 読むと止まる場所。git は、案件の設定の include をたどって、ここを開く。Windows は名前付きパイプ、ほかは FIFO。
+async function stuck(t) {
+  if (!windows) {
+    const place = join(temporary(t, 'v100-止まる-'), 'fifo')
+    execFileSync('mkfifo', [place])
+    return place
+  }
+  const id = 'v100-' + process.pid + '-' + Date.now()
+  const sockets = []
+  const server = createServer(socket => { sockets.push(socket); socket.on('error', () => {}) })
+  await new Promise(done => server.listen('\\\\.\\pipe\\' + id, done))
+  t.after(() => { for (const socket of sockets) socket.destroy(); server.close() })
+  return '//./pipe/' + id
+}
+const includes = (root, place) => appendFileSync(join(root, '.git/config'), `[include]\n\tpath = ${place}\n`)
+
+test('V100-07 ハーネスの無い案件では、git を起こさない。リンクの先のハーネスも見ない', async t => {
+  const { root, put } = sample(t, repositories.plain)
+  includes(root, await stuck(t))
+  mkdirSync(join(root, '下のフォルダ'))
+  // git を起こすと、ここで 12 秒止まって TIME_LIMIT になる。
+  for (const host of hosts) quiet('HARNESS_MISSING', await fire(name, host, start(join(root, '下のフォルダ')), { env: { CLAUDE_PROJECT_DIR: '' } }))
+  const other = harness(t, state({ threshold_commits: 1 })).root
+  symlinkSync(join(other, '.agent'), join(root, '.agent'), windows ? 'junction' : 'dir')
+  quiet('HARNESS_MISSING', await fire(name, 'claude', start(root)))
+  rmSync(join(root, '.agent'))
+  put('.agent/references/other.md', '')
+  quiet('HARNESS_MISSING', await fire(name, 'codex', start(root)))
+})
+
+test('V100-07 案件の設定が指す場所で git が止まっても、登録した秒数より前に、自分で終える', async t => {
+  for (const host of hosts) {
+    const entry = readFileSync(join(distributionOf(name, host), host === 'claude' ? 'hooks' : 'com.openai/hooks', 'run.mjs'), 'utf8')
+    const limit = Number(/\blimitMs: (\d+),/.exec(entry)[1])
+    assert.ok(limit + 2000 <= registrations(name, host)[0].timeout * 1000, `${host}: ${limit} ミリ秒`)
+  }
+  const { root } = harness(t, state({ threshold_commits: 1 }))
+  includes(root, await stuck(t))
+  // 起動の遅い環境でも見分けられるよう、待つのは 30 秒までにする。自分で終えなければ、終了コードが 0 にならない。
+  for (const results of await Promise.all(hosts.map(host => fire(name, host, start(root), { timeout: 30000 })))) quiet('TIME_LIMIT', results)
+})
+
+test('V100-07 開いたプロジェクトが上書きできる HOME・XDG_CONFIG_HOME・PATH に従わない', async t => {
+  const { root, put } = harness(t, state({ threshold_commits: 1 }))
+  // 読むと必ず失敗する Git の設定。
+  for (const path of ['.gitconfig', 'git/config']) put('設定/' + path, '[壊れた設定\n')
+  const place = join(root, '設定')
+  for (const env of [{ HOME: place, USERPROFILE: place }, { XDG_CONFIG_HOME: place }]) {
+    assert.throws(() => execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: temporary(t, 'v100-空-'), ...env }, stdio: 'pipe' }), /bad config/)
+    for (const host of hosts) assert.match((await fire(name, host, start(root), { env }))[0].said ?? '', /1 コミット以上/, `${host} ${Object.keys(env)}`)
+  }
+  // 対象の中に、必ず失敗する git がある。ランチャーは、作業ディレクトリとホストの変数に合わせて PATH を絞る。入力でだけ渡された対象の分は、処理の側が絞る。
+  const bin = join(root, 'bin'), fake = join(bin, windows ? 'git.exe' : 'git')
+  mkdirSync(bin)
+  if (windows) copyFileSync(join(process.env.SystemRoot, 'System32/where.exe'), fake)
+  else { writeFileSync(fake, '#!/bin/sh\nexit 9\n'); chmodSync(fake, 0o755) }
+  const elsewhere = sample(t, repositories.plain).root
+  const env = { CLAUDE_PROJECT_DIR: '', PATH: bin + delimiter + process.env.PATH }
+  for (const host of hosts) assert.match((await fire(name, host, start(root), { cwd: elsewhere, env }))[0].said ?? '', /1 コミット以上/, host)
+})
+
+test('V100-07 出し得る理由コードは、全て sync-spec.md の 3 節にある', () => {
+  const read = path => readFileSync(join(distributionOf(name, 'claude'), path), 'utf8')
+  const spec = /^## 3\. [\s\S]*?(?=^## 4\. )/m.exec(read('references/sync-spec.md'))[0]
+  const quoted = ['scripts/hooks/sync-notice.mjs', 'scripts/_shared/launch/entry.mjs', 'hooks/run.mjs'].flatMap(path => [...read(path).matchAll(/'([A-Z]+(?:_[A-Z]+)+)'/g)])
+  const launched = [...read('scripts/_shared/launch/launch.sh').matchAll(/\bfinish "?([A-Z]+(?:_[A-Z]+)+)/g), ...read('scripts/_shared/launch/launch.ps1').matchAll(/Stop-Launch \(?['"]([A-Z]+(?:_[A-Z]+)+)/g)]
+  const codes = [...new Set([...quoted, ...launched].map(([, code]) => code))]
+  assert.ok(codes.length >= 18, codes.join(' '))
+  // 目印と種類の誤りは、この登録では起きない。ホームが分からないときは、設定の無い場所を使って続ける。
+  const missing = codes.filter(code => !/^(?:MARKER_|KIND_UNKNOWN$|HOME_UNKNOWN$)/.test(code) && !/^(?:ENTRY|LAUNCHER)_/.test(code) && !spec.includes('`' + code + '`'))
+  assert.deepEqual(missing, [])
+  assert.match(spec, /`ENTRY_` か `LAUNCHER_` で始まるもの/)
 })

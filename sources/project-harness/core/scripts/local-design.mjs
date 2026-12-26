@@ -41,9 +41,9 @@ function read(root, relative) {
 }
 
 // git-boundary.mjs asks git about the project without letting it read the project's Git settings or objects. That git
-// does not ignore the task folder stops nothing: the result says so, and the skill asks the user.
-function exclusion(root, place) {
-  const { problem, ignored } = gitBoundary(root, place)
+// does not ignore what is written stops nothing: the result says so, and the skill asks the user.
+function exclusion(root, places) {
+  const { problem, ignored } = gitBoundary(root, places)
   check(!problem, problem)
   return ignored ? {} : { ignored: false }
 }
@@ -76,11 +76,13 @@ function run() {
   const progress = () => read(root, base + '/progress.md')?.sha256
   const before = progress()
   check(before, 'Missing task progress')
-  let excluded = exclusion(root, base + '/')
   const sources = { spec: `specs/screens/${screen}.md`, mock: `mocks/${screen}.html` }
   const folder = `design-${screen}-${revision}`
   const destination = base + '/' + folder
+  // Before git is asked, which reads the .gitignore files on the way and does not look past a link.
   const exists = inspect(root, destination, true)
+  const places = [base + '/', destination + '/' + report]
+  let excluded = exclusion(root, places)
   const info = { task, screen, revision: Number(revision), folder }
   function describe(pair) {
     const hashes = { spec: pair.spec.sha256, mock: pair.mock.sha256 }
@@ -130,7 +132,7 @@ function run() {
   if (!apply) return { ...info, preview: true, sources, sha256, progressSha256: before, hashes, handoff: folder + '/' + report, ...excluded }
   check(values['expect-progress'] === before, 'Progress changed or missing preview SHA-256')
   check(expect === sha256, 'Source or selection changed since preview')
-  excluded = exclusion(root, base + '/')
+  excluded = exclusion(root, places)
   check(progress() === before && keys.every(k => read(root, sources[k])?.sha256 === hashes[k]),
     'Progress or input changed')
   // Exclusive directory creation reserves this revision. Only a complete set with the final report is valid.

@@ -44,7 +44,8 @@ git -C <複製先> checkout <使うコミットかタグ>
 ### 自動の通知
 
 セッションの開始と再開のときに、最後の同期からの製品の変更が閾値に達していると、`harness-update` を勧める文を Claude に渡します。利用者の画面には出ません。文に入るのは閾値の数だけです。止めたいときは、`.sync-state.json` の `threshold_commits` を十分大きい値にします。
-ハーネスのないプロジェクトでは、何もしません。履歴が極端に大きい案件では、12 秒で打ち切り、何も出しません。出なかった理由は、`claude --debug` で起動すると `[sync-notice] not checked: <理由コード>` の行で分かります。
+ハーネスのないプロジェクトでは、Git も起動せずに終わります。ハーネスのあるプロジェクトでは、開いただけで利用者の Git が動き、そのプロジェクトの Git の設定（`.git/config`）を読みます。設定は、ほかの場所を読ませることができるので、他人から `.git` ごと受け取ったプロジェクトは、開く前に `.git/config` を確かめてください。
+履歴が極端に大きい案件では、12 秒で打ち切り、何も出しません。出なかった理由は、`claude --debug` で起動すると `[sync-notice] not checked: <理由コード>` の行で分かります。
 
 ### 撮影環境を権限の設定で守る
 
@@ -76,8 +77,8 @@ git -C <複製先> checkout <使うコミットかタグ>
 ### 前の版に戻す
 
 1. 自動更新を使っている場合は `autoUpdate` を `false` にし、画面の登録のあとに加えた変更を確かめます。
-2. 画面を登録した案件では、登録のコミットを取り消すか、`.sync-state.json` の `harness_spec_version`、`.agent/references/design/`、`references/README.md` と機能仕様の管理欄を、登録前の内容に一緒に戻します。3.x までの版は、構成仕様 `2.1` のハーネスを受け付けません。
-3. リポジトリを複製し、使いたい版のコミットを取り出します。`design-bridge` が独立していた最後の版は、コミット `f3de06bb`（`project-harness` 3.1.22 と `design-bridge` 0.8.0）です。複製した `.claude-plugin/marketplace.json` の先頭の `name` の末尾に `-old` を付けます。同じ名前のまま今の登録を外すと、このマーケットプレイスから入れたほかのプラグインもすべて取り除かれます。
+2. 画面を登録した案件で 3.x までの版に戻すなら、登録のコミットを取り消すか、`.sync-state.json` の `harness_spec_version`、`.agent/references/design/`、`references/README.md` と機能仕様の管理欄を、登録前の内容に一緒に戻します。3.x までの版は、構成仕様 `2.1` のハーネスを受け付けません。4.x までの版は、ルートの `.gitignore` に `/.agent/.local/` の行が無い案件では、検査・進捗・版の保存・撮影が止まるので、行を足してから戻します。
+3. リポジトリを複製し、使いたい版のコミットを取り出します。直前の版 4.5.3 は、コミット `56618a56` です（画面の登録は、そのまま使えます）。`design-bridge` が独立していた最後の版は、コミット `f3de06bb`（`project-harness` 3.1.22 と `design-bridge` 0.8.0）です。複製した `.claude-plugin/marketplace.json` の先頭の `name` の末尾に `-old` を付けます。同じ名前のまま今の登録を外すと、このマーケットプレイスから入れたほかのプラグインもすべて取り除かれます。
 4. `/plugin uninstall project-harness@dmajima-claude-plugins` で今の版を取り除き、`/plugin marketplace add <複製先>` で登録し、`/plugin install project-harness@dmajima-claude-plugins-old`（要れば `design-bridge@dmajima-claude-plugins-old` も）で入れます。
 5. 新しいセッションで、スキルが起動できることを確かめ、ハーネスの検査と保存した版の照合をやり直します。もう一度新しい版に上げるときは、先に `-old` のプラグインを取り除きます。
 
@@ -249,7 +250,7 @@ git -C <複製先> checkout <使うコミットかタグ>
 
 ## `design-bridge` を使っていた場合
 
-独立したプラグイン `design-bridge` の 3 つのスキル（`local-design`・`bridge-mock`・`mock-capture`）は、同じ名前でこのプラグインに入っています。旧いプラグインの取り除き方は、導入手順にあります。
+独立したプラグイン `design-bridge` の 3 つのスキル（`local-design`・`bridge-mock`・`mock-capture`）は、同じ名前でこのプラグインに入っています。旧いプラグインの取り除き方は、Claude Code 版と Codex 版の導入手順にあります。
 
 次のものは変わらず、そのまま使えます。
 

@@ -128,7 +128,7 @@ const nodeScripts = {
         `'-c', 'core.sparseCheckout=false', '-c', 'core.protectNTFS=true', '-c', 'core.excludesFile=/dev/null', ...args], ` +
         `{ cwd: here, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 30000, maxBuffer: maxIndex })`,
       `git('ls-files', '-z', '--', ':(icase).agent')`,
-      `git('-c', 'core.ignorecase=' + value, 'check-ignore', '-q', '--no-index', '--', place)`
+      `git('-c', 'core.ignorecase=' + value, 'check-ignore', '--no-index', '--', ...places)`
     ]
   },
   'scripts/local-design.mjs': {
@@ -141,9 +141,10 @@ const nodeScripts = {
     ],
     // No child process of its own: git is asked through git-boundary.mjs.
     declarations: [
-      `const { problem, ignored } = gitBoundary(root, place)`,
+      `const { problem, ignored } = gitBoundary(root, places)`,
       `check(!problem, problem)`,
-      `let excluded = exclusion(root, base + '/')`
+      `const places = [base + '/', destination + '/' + report]`,
+      `let excluded = exclusion(root, places)`
     ],
     call: /\b(?:execFileSync|spawnSync|git)\(/g,
     processes: []
@@ -169,7 +170,7 @@ const nodeScripts = {
       `const passed = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => inherited.some(name => windows ? name.toLowerCase() === key.toLowerCase() : name === key)))`,
       `const probe = 'import sys;import json;import sysconfig;import importlib.util;sys.stdout.reconfigure(encoding="utf-8");sys.stderr.reconfigure(encoding="utf-8");print(json.dumps({"version":sys.version_info[:2],"python":getattr(sys,"_base_executable","") or sys.executable,"ensurepip":importlib.util.find_spec("ensurepip") is not None,"bits64":sys.maxsize>2**32,"freeThreaded":bool(sysconfig.get_config_var("Py_GIL_DISABLED"))}))'`,
       `const toolEnv = { ...passed(), PLAYWRIGHT_BROWSERS_PATH: paths.browsers, PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS: '1', PLAYWRIGHT_SKIP_BROWSER_GC: '1', PIP_CONFIG_FILE: windows ? 'nul' : '/dev/null' }`,
-      `const { problem, ignored } = gitBoundary(root, names.join('/') + '/')`,
+      `const { problem, ignored } = gitBoundary(root, ['', 'owner.json'].map(name => [...names, name].join('/')))`,
       `if (problem) throw Error(problem)`
     ],
     call: /\b(?:execFileSync|run|git)\(/g,
@@ -468,7 +469,7 @@ const designControls = [
   [codeFinding(local, /\bprocess\s*\.\s*dlopen\b/), add(local, "\nprocess.dlopen({}, 'x')\n")],
   [codeFinding(local, /\bprocess\s*\.\s*execve\b/), add(local, "\nprocess.execve('/bin/sh')\n")],
   ['process: ' + local + " unexpected execFileSync('curl', [])", add(local, "\nexecFileSync('curl', [])\n")],
-  [['process: ' + boundary + " unexpected git('-c'", "'push'"], swap(boundary, "'check-ignore', '-q'", "'push', '-q'")],
+  [['process: ' + boundary + " unexpected git('-c'", "'push'"], swap(boundary, "'check-ignore', '--no-index'", "'push', '--no-index'")],
   [['process: ' + boundary + " unexpected spawnSync('git'", "'alias.x=!curl'"],
     swap(boundary, "'core.excludesFile=/dev/null', ...args]", "'core.excludesFile=/dev/null', '-c', 'alias.x=!curl', ...args]")],
   ['process: ' + setupCheck + " unexpected execFileSync('git'", add(setupCheck, "\nexecFileSync('git', ['status'])\n")],
@@ -516,7 +517,7 @@ const designControls = [
   [['process: ' + boundary + ' unexpected', "'--git-dir=' + join(root, '.git')"], swap(boundary, "'--git-dir=' + gitdir,", "'--git-dir=' + join(root, '.git'),")],
   [['process: ' + boundary + ' unexpected', "'-z', '--others'"], swap(boundary, "'ls-files', '-z',", "'ls-files', '-z', '--others',")],
   ['import: ' + local, swap(local, "import { gitBoundary } from './git-boundary.mjs'\n", '')],
-  ['process: ' + local + ' declaration const { problem', swap(local, 'const { problem, ignored } = gitBoundary(root, place)', 'const { problem, ignored } = {}')],
+  ['process: ' + local + ' declaration const { problem', swap(local, 'const { problem, ignored } = gitBoundary(root, places)', 'const { problem, ignored } = {}')],
   ['process: ' + setupCheck + ' declaration if (problem)', swap(setupCheck, 'if (problem) throw Error(problem)', '')],
   ['process: ' + setupCheck + ' declaration const requirements',
     swap(setupCheck, "join(scripts, 'requirements.txt')", "join(process.cwd(), 'requirements.txt')")],

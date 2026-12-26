@@ -237,7 +237,20 @@ test('版の保存・照合・状態、壊れた組、経路とリンク、案�
       listed()
     }
     put('.gitignore', '/.agent/.local/*\n!/.agent/.local/work/\n')
-    listed({ tool: mutant('the folder as a whole', [["'--', place)", "'--', '.agent/.local/')"]]) })
+    listed({ tool: mutant('the folder as a whole', [["'--', ...places)", "'--', ...places.map(() => '.agent/.local/'))"]]) })
+    // Nor is the task folder enough. A project can take back the rule for the revisions in it, and a line of spaces, or
+    // an empty one with CRLF, matches any path that ends with a slash.
+    const folderOnly = mutant('the folder only', [["'--', ...places)", "'--', ...places.map(() => places[0]))"]])
+    for (const rules of ['/.agent/.local/work/*/*\n!/.agent/.local/work/*/design-*/\n', 'a/\r\n\r\nb/\r\n', 'a/\n  \nb/\n']) {
+      put('.gitignore', rules)
+      unlisted()
+      listed({ tool: folderOnly })
+      put('.gitignore', rules + '/.agent/.local/\n')
+      listed()
+    }
+    // A rule for that one file is not enough either.
+    put('.gitignore', 'handoff.md\n')
+    unlisted()
     // A rule that only the project's settings name does not count, although the project's own git follows it.
     const list = join(home, 'ignore list')
     writeFileSync(list, '/.agent/.local/\n')
@@ -676,7 +689,8 @@ test('版の保存・照合・状態、壊れた組、経路とリンク、案�
     symlinkSync(root, link, kind)
     run('snapshot', { target: link, args: ['--revision', '4', ...apply(first.sha256)], fail: /root link/ })
     symlinkSync(outside, join(dir, 'design-S001_login-4'), kind)
-    run('snapshot', { args: ['--revision', '4'], fail: /link/ })
+    // The link is told as such, and not as an error of git, which does not look past it.
+    run('snapshot', { args: ['--revision', '4'], fail: /Unexpected link or path alias/ })
     linkSync(join(root, spec), join(root, 'specs/screens/linked.md'))
     run('snapshot', { name: 'linked', fail: /regular file/ })
     // A linked .git, config or info, and a Git directory reached through a link inside the project.
