@@ -30,7 +30,8 @@ class ActionsPolicy(unittest.TestCase):
         jobs = self.workflow["jobs"]
         self.assertEqual(set(jobs), BOTH | {"native-next", "investigation", "isolated-cli"})
         systems = {"os": ["ubuntu-latest", "windows-latest"]}
-        for name, matrix in [*((name, systems) for name in BOTH), ("investigation", {**systems, "node": ["22", "24"]})]:
+        for name, matrix in (("packages", systems), ("screens", systems), ("native", {**systems, "part": ["generator", "others"]}),
+                             ("investigation", {**systems, "node": ["22", "24"]})):
             self.assertEqual(jobs[name]["if"], PUBLIC)
             self.assertEqual(jobs[name]["runs-on"], "${{ matrix.os }}")
             self.assertEqual(jobs[name]["strategy"]["matrix"], matrix)
@@ -49,8 +50,12 @@ class ActionsPolicy(unittest.TestCase):
         steps = {name: "\n".join(step.get("run", "") for step in job["steps"]) for name, job in self.workflow["jobs"].items()}
         self.assertIn("node tooling/toolkit.mjs check", steps["packages"])
         self.assertIn("node tooling/toolkit.mjs check", steps["native-next"])
-        self.assertRegex(steps["native"], r'node --test .*"tests/v100/\*/\*\.test\.mjs" \|\| status=\$\?')
+        self.assertRegex(steps["native"], r'node --test .* "\$\{@:2\}" \|\| status=\$\?')
         self.assertIn('exit "$status"', steps["native"])
+        # Both parts together run every test file once.
+        for line in ("run generator tests/v100/generator/*.test.mjs", "run time tests/v100/launch/form.test.mjs",
+                     "run others tests/v100/!(generator|launch)/*.test.mjs tests/v100/launch/!(form).test.mjs"):
+            self.assertIn(line, steps["native"])
         # What each part of the V100 tests needs, so that dropping one of them does not go unnoticed.
         native = {step.get("name"): step for step in self.workflow["jobs"]["native"]["steps"]}
         self.assertEqual(native["Run the tests written for Node.js and count them by number"]["env"]["V100_DISPOSABLE_HOME"], "1")

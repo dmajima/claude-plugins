@@ -135,12 +135,14 @@ jobs:
   native:
     # The V100 tests that need no host: the generator, the reference reader, the mock MCP peers and the shared scripts.
     # The runner is discarded afterwards, so the tests may write to its home directory. Tests with real hosts stay local.
+    # They start very many short processes, which takes longest on Windows, so the generator has a runner of its own.
     if: github.event.repository.visibility == 'public'
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        part: [generator, others]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -160,15 +162,26 @@ jobs:
         shell: bash
         env:
           V100_DISPOSABLE_HOME: '1'
+          PART: ${{ matrix.part }}
         run: |
           set -u
+          shopt -s extglob # Read before the patterns below are parsed.
           status=0
-          node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/v100/support/summary.mjs --test-reporter-destination="$RUNNER_TEMP/v100.json" "tests/v100/*/*.test.mjs" || status=$?
-          cat "$RUNNER_TEMP/v100.json"
+          run() {
+            node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/v100/support/summary.mjs --test-reporter-destination="$RUNNER_TEMP/v100-$1.json" "${@:2}" || status=$?
+            cat "$RUNNER_TEMP/v100-$1.json"
+          }
+          if [[ "$PART" == generator ]]; then
+            run generator tests/v100/generator/*.test.mjs
+          else
+            # The time limits of the launcher are measured while nothing else runs.
+            run time tests/v100/launch/form.test.mjs
+            run others tests/v100/!(generator|launch)/*.test.mjs tests/v100/launch/!(form).test.mjs
+          fi
           exit "$status"
       - name: Refuse to guard when the account has no home directory
         # An account that is not in the user database. The repository is copied, because it lives below the home of the runner.
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.part == 'others'
         shell: bash
         run: |
           set -eu
@@ -182,6 +195,7 @@ jobs:
           grep -Eq '^ℹ pass [2-9]' "$RUNNER_TEMP/nohome.txt"
           grep -Eq '^ℹ skipped 0$' "$RUNNER_TEMP/nohome.txt"
       - name: Run the tests written for Python
+        if: matrix.part == 'others'
         shell: bash
         env:
           PYTHONUTF8: '1'

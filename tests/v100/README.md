@@ -32,6 +32,7 @@ node --test "tests/v100/generator/*.test.mjs"         # 生成器と検査器だ
 node --test --test-reporter=./tests/v100/support/summary.mjs --test-reporter-destination=summary.json "tests/v100/*/*.test.mjs"
 ```
 
+- 所要時間の試験（`launch/form.test.mjs`）は、ほかの試験と同時に動かすと、遅く出ることがあります。CI では単独で動かします。
 - 利用者のホームに書く試験は、環境変数 `V100_DISPOSABLE_HOME=1` があるときだけ動きます。使い捨てのコンテナか、試験用のアカウントで付けてください。
 - `checks/` と `license/` は Python の `unittest` です（`python -m unittest discover -s tests/v100/checks`）。
 - 期待値は、設計と規格の文面から決めています。試験が落ちたときに、期待値を結果に合わせて変えません。
