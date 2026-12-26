@@ -315,6 +315,13 @@ test('Git Bash の道具が PATH に無くても、環境の準備を始めら�
   }
 })
 
+test('MSYS のパスの変換を止めた環境でも、環境の準備を始められる', { skip: process.platform !== 'win32' && 'Windows だけの動作' }, () => {
+  for (const name of ['setup_venv.sh', 'teardown_venv.sh']) {
+    const result = spawnSync(bash, ['--noprofile', '--norc', join(dirname(script), name).replaceAll('\\', '/')], { cwd: root, encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1', MSYS2_ARG_CONV_EXCL: '*' } })
+    assert.deepEqual([result.status, /使い方/.test(result.stderr)], [2, true], result.stderr)
+  }
+})
+
 test('環境の準備の入口は、どの区切りのパスで起こされても、作業ディレクトリに置かれた同名のスクリプトを動かさない', { skip: !existsSync(bash) && 'bash が無い' }, () => {
   const mark = join(folder, 'ran')
   writeFileSync(join(root, 'check-workspace.mjs'), `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(mark)}, 'x')\n`)
