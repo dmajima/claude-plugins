@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "claude-code": {
-      "tree": "751b50a7e51662739fba3c9f5eea36105baec634",
-      "digest": "7645c7e6bc8a719f96f5690a0b2798d121ff39bcaee85b482386fdc6895c044c",
+      "tree": "04003d341b574f91ea637e6a5ed87c1ee250f01a",
+      "digest": "aaf1f66a6bcb940075b071c28796c70f8dbcaaeb7fdeb472972874e412745ea7",
       "files": 676,
-      "bytes": 11863359,
+      "bytes": 11863955,
       "features": [
         "skill:audit-config",
         "skill:audit-deps",
@@ -54,7 +54,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "87a62987e791feb2b7df8c82d66de275acec6b1cebcaadd3510f43b46d84d4df",
+      "sha256": "21df1d8a1e8ba99928855357182668d86d289df2311f59a4f7cf0d9decf60b59",
       "mode": "100644",
       "from": "sources/anaguma/core/README.md",
       "how": "compose",
@@ -646,7 +646,7 @@
     },
     {
       "path": "references/ops/env-guide.md",
-      "sha256": "65bf32ca450b5e378f5f16695a7093a8e49ab7b806148bf27cbdd47701e3bd0a",
+      "sha256": "2cc9d6907df4d25585e458c64952cff1a5b9aba9ce2d435f7b1d4c9a06395f09",
       "mode": "100644",
       "from": "sources/anaguma/core/references/ops/env-guide.md",
       "how": "copy",
@@ -656,7 +656,7 @@
     },
     {
       "path": "references/ops/incident.md",
-      "sha256": "578cc9826c28ecca0e9d2301627337e93e5955b4bd1da9224ad16defd94d3d7b",
+      "sha256": "40ca53093510c4794e6f954d7630b4757808f44f069f992c14759991b263932c",
       "mode": "100644",
       "from": "sources/anaguma/core/references/ops/incident.md",
       "how": "copy",
@@ -676,7 +676,7 @@
     },
     {
       "path": "references/ops/release-checks.md",
-      "sha256": "ea36561ed9d1aa744c87eff51300ea53a58bdae507cdde13fc5c068c95a1a212",
+      "sha256": "bfb9c2896f8f17809be23f4545b947e90b2026c4aaf7784eeb2247208385a89b",
       "mode": "100644",
       "from": "sources/anaguma/core/references/ops/release-checks.md",
       "how": "copy",
@@ -2756,7 +2756,7 @@
     },
     {
       "path": "scripts/tests/run_all.py",
-      "sha256": "fc592a690b5e8fcce8ae7e47390cc49d8bc7c214bcd5a40e709152e6cd362aba",
+      "sha256": "0d57787d7e9e37bcd2231d624977ad11e647942527082a1d377a80b6f52453e2",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/tests/run_all.py",
       "how": "bundle",

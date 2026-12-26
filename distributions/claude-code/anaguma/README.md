@@ -89,7 +89,7 @@ HTML: <対象>/.agent/.local/plugins/anaguma/<対象の名前>/<日付>_reports/
 
 ```sh
 git clone https://github.com/dmajima/claude-plugins <複製先>
-git -C <複製先> checkout <使うコミットかタグ>
+git -C <複製先> checkout <使うコミットの SHA>
 ```
 
 ```text
@@ -97,7 +97,7 @@ git -C <複製先> checkout <使うコミットかタグ>
 /plugin install anaguma@dmajima-claude-plugins
 ```
 
-2 行目の `checkout` は、版を固定するときだけ行います。複製先は、絶対パスか、`./`・`../` で始まるパスで書きます（「名前/名前」の形の相対パスは、GitHub のリポジトリとして読まれます）。この入れ方では、セッションは複製の場所からプラグインを読みます。複製で前のタグかコミットを `checkout` すると、次のセッションの始まりからその版になります（版を戻すときの、いちばん確かな形。手順は [障害時の手順の 9 章](references/ops/incident.md)）。
+2 行目の `checkout` は、版を固定するときだけ行います。複製先は、絶対パスか、`./`・`../` で始まるパスで書きます（「名前/名前」の形の相対パスは、GitHub のリポジトリとして読まれます）。この入れ方では、セッションは複製の場所からプラグインを読みます。複製で前の版のコミットを `checkout` すると、次のセッションの始まりからその版になります（版を戻すときの、いちばん確かな形。版ごとのコミットの探し方と手順は [障害時の手順の 9 章](references/ops/incident.md)）。
 
 ### 自動で更新する
 
@@ -121,19 +121,19 @@ git -C <複製先> checkout <使うコミットかタグ>
 
 ### 版を固定する
 
-カタログを、タグかコミットに固定して追加すると、このプラグインの版も固定されます。同じカタログのほかのプラグインも、同じ版に固定されます。
+カタログを、公開したコミットの SHA に固定して追加すると、このプラグインの版も固定されます。同じカタログのほかのプラグインも、同じ版に固定されます。版ごとのタグは付けていないので、使う版のコミットは [障害時の手順の 9 章](references/ops/incident.md) の命令か、GitHub の `distributions/claude-code/anaguma/` の履歴で確かめます。
 
 ```text
-/plugin marketplace add dmajima/claude-plugins#<タグかコミット>
+/plugin marketplace add dmajima/claude-plugins#<コミットの SHA>
 ```
 
-設定で固定するときは、`source` に `ref` を足します（端末の `claude plugin marketplace add` では、`dmajima/claude-plugins@<タグかコミット>` の形も使えます）。
+設定で固定するときは、`source` に `ref` を足します（端末の `claude plugin marketplace add` では、`dmajima/claude-plugins@<コミットの SHA>` の形も使えます）。
 
 ```json
 {
   "extraKnownMarketplaces": {
     "dmajima-claude-plugins": {
-      "source": { "source": "github", "repo": "dmajima/claude-plugins", "ref": "<タグかコミット>" }
+      "source": { "source": "github", "repo": "dmajima/claude-plugins", "ref": "<コミットの SHA>" }
     }
   }
 }
@@ -188,7 +188,7 @@ git -C <複製先> checkout <使うコミットかタグ>
 
 ### 動作確認（自己試験）
 
-プラグインのルートで次を実行すると、単体・結合の試験と、配布物の検査と、フックの試験を、順序を変えた 2 回で並列に回します（Windows で 20 分以上、Linux で数分から 10 分ほどかかります。1 回の上限は 30 分で、端末が混んでいると時間切れの失敗になるので、ほかの重い処理を止めてから動かします）。カタログから入れたときのルートは `~/.claude/plugins/cache/dmajima-claude-plugins/anaguma/<版>/` です。
+プラグインのルートで次を実行すると、単体・結合の試験と、配布物の検査と、フックの試験を、順序を変えた 2 回で並列に回します（Windows で 20 分以上、Linux で数分から 10 分ほどかかります。1 回の上限は 60 分で、端末がとても混んでいると時間切れの失敗になるので、ほかの重い処理を止めてから動かします）。カタログから入れたときのルートは `~/.claude/plugins/cache/dmajima-claude-plugins/anaguma/<版>/` です。
 
 ```bash
 bash scripts/entry/bb.sh selftest

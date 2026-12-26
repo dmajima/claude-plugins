@@ -52,7 +52,8 @@ import unittest  # noqa: E402
 from datetime import datetime, timezone  # noqa: E402
 
 MAX_LISTED = 50
-WORKER_TIMEOUT_S = 1800
+# 1 回（1 つの種）の上限。止まった試験を見つけるためのもので、ほかの処理で混んだ端末でも届かない長さにする
+WORKER_TIMEOUT_S = 3600
 # selftest の試験の出力（bb.sh の bb_selftest がこの実行の作業フォルダの tmp に書く名前。試験で bb.sh と突き合わせる）。
 # 失敗したときは bb.sh が venv だけを消して作業フォルダを残すので、その場所を表示に出す（x20 の infra の L9）
 KEPT_LOGS = ("test_hooks.out", "run_all.err")
