@@ -42,15 +42,27 @@ git rev-parse origin/main:plugins/<名前>      # 台帳の source.tree と違�
 | `LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses/` | `core/` の同じ場所 | 機械。全ての配布物に入れる |
 | BOM、CRLF | 取り除く、LF にする | 機械 |
 
-変換では決まらず、取り込みのたびに人が確かめるもの（`import --verbose` か `--json` の `review` に出る）:
+変換では決まらず、人が確かめるもの（`import --verbose` か `--json` の `review` に出る）。取り込み直しでは、前回から変わったものが、「前回の取り込みから変わった」として別に出る。
 
 | 箇所 | することと、見込みの件数 |
 |---|---|
-| `evals/` へのリンク | 評価は配布しないので、配布物ではリンクが切れ、生成が止まる。消すか、本文に書く。生成のリンク切れの大半を占める（11 プラグインの 310 件のうち 269 件。4 配布先の合計） |
+| `evals/` へのリンク | 評価は配布しないので、配布物ではリンクが切れ、生成が止まる。消すか、本文に書く。生成のリンク切れの大半を占める（下の表） |
 | 相対パスを持つスクリプト | 置き場が 1 段浅くなる。自分の位置からの数え方を直す |
 | 旧構成の置き場の綴り（`references/scripts/` など）が残る JSON など | 新しい置き場に直す |
 | `homepage` | `plugins/<名前>` を指していると、切り替えたときに無くなる。anaguma・maintenance・session-usage の 3 件 |
 | フックの登録 | 変換しない。`features.json`・`hooks.json`・`run.mjs` を書く |
+| `references/hosts/CLAUDE.md` | 変換しない。要る説明を `host.md` か `references/` へ移す。anaguma・convert-doc・investigation・maintenance の 4 件 |
+| 対応する所の無い manifest の項目、共通の値に選ばれなかった値 | 変換しない。今の main では、credentials-manager の、Claude Code のカタログだけにあるキーワード |
+
+取り込んだままでは、session-usage のほかの 12 プラグインで、生成か検査が止まる。手直しの見積もりに使う（main の `b6e8cfa4` の 14 件から、extension-toolkit を除いて数えた。リンク切れは 4 配布先の合計）:
+
+| 止まる理由 | プラグインと件数 | すること |
+|---|---|---|
+| `REFERENCE_BROKEN`（リンク切れ） | anaguma 13、coding 16、connector 76、convert-doc 32、credentials-manager 38、deep-code-review 28、deep-test 56、investigation 24、maintenance 11、meeting-minutes 16、project-harness 16、skill-router 4。計 330 件のうち 277 件が `evals/` へのもの | 消すか、本文に書く |
+| `SECRET_VALUE`（秘密値の形） | anaguma 3、connector 1、credentials-manager 2、investigation 1、skill-router 9 | 試験や説明のための架空の値。形を崩すか、試験の中で組み立てる |
+| `INVISIBLE_TEXT`（見えない文字） | convert-doc 2 ファイル、skill-router 1 ファイル | 文字の番号の表記に替える |
+| `HOST_EXPANSION`（Claude Code が置換・実行する形） | connector の `render-check` | 形を崩すか、資料へ移す |
+| `LAYOUT_ENTRY`（直下の `assets/`） | anaguma | 利用者の決定を待つ（[決まっていないこと](README.md#決まっていないこと)） |
 
 extension-toolkit では、変換した後に次の 11 ファイルを消した。
 
