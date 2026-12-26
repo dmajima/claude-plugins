@@ -27,8 +27,8 @@
 | V100-01 | 規格への適合、名前、リリース条件 | (a)(b) | 全プラグインの標準版・Codex 版・Copilot CLI 版 | example・extension-toolkit で (a)(b) の全て。(b) は、生成した配布物そのものを読む | `generator/standard`、`reader/manifest`・`distributions` |
 | V100-02 | パスの封じ込め、空白と日本語、読み取り専用 | (a)(b)(c) | `example`。Windows と Linux | (a)(b) の全て。リンクの種類は、シンボリックリンクとジャンクション。(c) は空白と日本語のパスだけ | `generator/paths`・`trust`、`reader/paths`、`setup` |
 | V100-03 | Skill の発見と検査、本文の安全 | (a)(b)(c) | `example` と、各プラグインの代表 1〜2 件 | (a)(b) の全て | `generator/skills`、`reader/skills`・`distributions` |
-| V100-04 | stdio の実行境界 | (b)(c) | `example` | (b) の全て | `reader/stdio` |
-| V100-05 | リモート接続 | (b)(c) | `example` | (b) の全て | `reader/remote` |
+| V100-04 | stdio の実行境界 | (b)(c)。定義の検査は (a) も | `example` | (b) の全て。生成器が誤った定義を断ることは (a) として確かめる | `reader/stdio`、`generator/neglect` |
+| V100-05 | リモート接続 | (b)(c)。定義の検査は (a) も | `example` | (b) の全て。生成器が誤った定義を断ることは (a) として確かめる | `reader/remote`、`generator/neglect` |
 | V100-06 | 配布先ごとの構成、`interface`、MCP の変換、重複実行 | (a)(c) | `example`・extension-toolkit | (a) の全て | `generator/hosts`、`generator/mcp` |
 | V100-07 | 通知の宛先と到達、新旧の構成の判別 | (c) | extension-toolkit | 模擬のモデルで、2 ホスト × 2 OS。共通処理の単体は (a) として確かめる。実際のモデルは、利用者に依頼する | `hosts`、`hooks` |
 | V100-08 | 失敗時の扱い、守り、ランチャーの防護 | (c)。ランチャー単体と `host.md` は (a) も | 助言は extension-toolkit。守りは、守りを持つプラグイン | ランチャー単体（守りの終了コードを含む）と `host.md`、助言の共通処理。守りの実機は、それを持つプラグインの切替の前 | `launch`、`hooks`、`generator/mcp`（`host.md` の記載）。実機は `hosts/guard` |

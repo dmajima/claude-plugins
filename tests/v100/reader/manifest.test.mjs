@@ -27,7 +27,7 @@ for (const item of specs.cases) {
   })
 }
 
-test('V100-01(b) 検体の一覧と置き場が一致し、設計書 9.1 節の全ての行と V100-01 の全ての入力がある', () => {
+test('V100-01(b) 検体の一覧と置き場が一致し、設計書 9.1 節の全ての行と、9.2 節にあるこの試験の全ての入力がある', () => {
   const ids = specs.cases.map(item => item.id)
   assert.equal(new Set(ids).size, ids.length)
   assert.deepEqual(readdirSync(directory).filter(name => name !== 'cases.json').sort(), [...ids].sort())
