@@ -250,7 +250,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        part: [anaguma, investigation, project-harness, others]
+        # project-harness has two runners of its own: its files take turns between them.
+        part: [anaguma, investigation, project-harness-1, project-harness-2, others]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -275,6 +276,8 @@ jobs:
         run: |
           set -eu
           shopt -s nullglob
+          shard=()
+          if [[ "$PART" == *-[12] ]]; then shard=("--test-shard=${PART##*-}/2"); PART="${PART%-*}"; fi
           venv="$RUNNER_TEMP/plugins/.venv"
           python -m venv "$venv"
           py="$venv/bin/python"
@@ -295,7 +298,7 @@ jobs:
           if command -v google-chrome > /dev/null; then V100_PLUGIN_CHROMIUM="$(command -v google-chrome)"; else V100_PLUGIN_CHROMIUM='C:/Program Files/Google/Chrome/Application/chrome.exe'; fi
           test -f "$V100_PLUGIN_CHROMIUM"
           export V100_PLUGIN_CHROMIUM
-          node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/v100/support/summary.mjs --test-reporter-destination="$RUNNER_TEMP/v100-plugins.json" "${tests[@]}"
+          node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/v100/support/summary.mjs --test-reporter-destination="$RUNNER_TEMP/v100-plugins.json" "${shard[@]}" "${tests[@]}"
           cat "$RUNNER_TEMP/v100-plugins.json"
 
   native-next:

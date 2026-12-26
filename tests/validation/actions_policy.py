@@ -15,7 +15,7 @@ PUBLIC = "github.event.repository.visibility == 'public'"
 # "packages" compares with the imported one, so its pull requests do not repeat them.
 FORMER = PUBLIC + " && github.base_ref != 'restructure/agent-plugins-v1'"
 ALWAYS = {"packages", "native", "plugins", "native-next"}
-PARTS = ["anaguma", "investigation", "project-harness", "others"]
+PARTS = ["anaguma", "investigation", "project-harness-1", "project-harness-2", "others"]
 
 
 def text(block):
@@ -130,6 +130,8 @@ class ActionsPolicy(unittest.TestCase):
         self.assertEqual(plugins["run"], text('''
             set -eu
             shopt -s nullglob
+            shard=()
+            if [[ "$PART" == *-[12] ]]; then shard=("--test-shard=${PART##*-}/2"); PART="${PART%-*}"; fi
             venv="$RUNNER_TEMP/plugins/.venv"
             python -m venv "$venv"
             py="$venv/bin/python"
@@ -150,10 +152,11 @@ class ActionsPolicy(unittest.TestCase):
             if command -v google-chrome > /dev/null; then V100_PLUGIN_CHROMIUM="$(command -v google-chrome)"; else V100_PLUGIN_CHROMIUM='C:/Program Files/Google/Chrome/Application/chrome.exe'; fi
             test -f "$V100_PLUGIN_CHROMIUM"
             export V100_PLUGIN_CHROMIUM
-            node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/v100/support/summary.mjs --test-reporter-destination="$RUNNER_TEMP/v100-plugins.json" "${tests[@]}"
+            node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/v100/support/summary.mjs --test-reporter-destination="$RUNNER_TEMP/v100-plugins.json" "${shard[@]}" "${tests[@]}"
             cat "$RUNNER_TEMP/v100-plugins.json"
             '''))
-        self.assertEqual(set(PARTS) - {"others"}, set(re.findall(r"[a-z-]+", re.search(r"in ([a-z| -]+)\) part=\"\$name\"", plugins["run"]).group(1))))
+        # Both halves of project-harness run, so that each of its files is run once.
+        self.assertEqual({re.sub(r"-[12]$", "", part) for part in PARTS} - {"others"}, set(re.findall(r"[a-z-]+", re.search(r"in ([a-z| -]+)\) part=\"\$name\"", plugins["run"]).group(1))))
         # The checker of the old toolkit stops at the first plugin that moves to the new structure.
         self.assertNotIn("plugins/extension-toolkit/references/scripts/native/", str(self.workflow))
 
