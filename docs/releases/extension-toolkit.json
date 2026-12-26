@@ -2838,6 +2838,903 @@
           "reason": "実機の段は、フェーズ 3 で行う（docs/restructure/test-plan.md の 3.1）"
         }
       ]
+    },
+    {
+      "seq": 10,
+      "type": "correction",
+      "at": "2026-12-26T12:27:54Z",
+      "corrects": 9,
+      "reason": "V100-01 の段 (a) を 1 件多く数えていた（段 (b) の試験の名前にある番号も数えた）。V100-08 の段 (c) で、助言の側の未実施が抜けていた。V100-10・16 の対象の書き方を、試験計画に合わせる"
+    },
+    {
+      "seq": 11,
+      "type": "test",
+      "at": "2026-12-26T12:27:57Z",
+      "by": "dmajima の作業環境（Claude Code が実行）",
+      "version": "3.0.0",
+      "trees": {
+        "portable": "5a485ad894ee7a6e918ddc09b628e0346d2eab49",
+        "codex": "3b4ae48196eb9ff76ba09a6176ecf7f848b64e42",
+        "copilot": "72003f43511434d567ee745aaf93e53100178e90",
+        "claude-code": "a1ba12d1b41f386db2e52e2cd23da7b67ebe88e4"
+      },
+      "results": [
+        {
+          "id": "V100-01",
+          "stage": "a",
+          "subject": "example・extension-toolkit",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 151 件合格",
+          "evidence": {
+            "path": "tests/v100/generator/、tests/v100/tooling/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-01",
+          "stage": "b",
+          "subject": "example・extension-toolkit",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 80 件合格",
+          "evidence": {
+            "path": "tests/v100/reader/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-02",
+          "stage": "a",
+          "subject": "example",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 62 件合格、4 件はこの環境では対象外",
+          "evidence": {
+            "path": "tests/v100/generator/、tests/v100/setup/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-02",
+          "stage": "b",
+          "subject": "example",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 16 件合格、15 件はこの環境では対象外",
+          "evidence": {
+            "path": "tests/v100/mcp/、tests/v100/reader/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-03",
+          "stage": "a",
+          "subject": "example・extension-toolkit",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 96 件合格",
+          "evidence": {
+            "path": "tests/v100/generator/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-03",
+          "stage": "b",
+          "subject": "example・extension-toolkit",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 30 件合格",
+          "evidence": {
+            "path": "tests/v100/reader/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-04",
+          "stage": "a",
+          "subject": "example",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 3 件合格",
+          "evidence": {
+            "path": "tests/v100/generator/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-04",
+          "stage": "b",
+          "subject": "example",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 42 件合格、1 件はこの環境では対象外",
+          "evidence": {
+            "path": "tests/v100/mcp/、tests/v100/reader/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-05",
+          "stage": "a",
+          "subject": "example",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 3 件合格",
+          "evidence": {
+            "path": "tests/v100/generator/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-05",
+          "stage": "b",
+          "subject": "example",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 17 件合格",
+          "evidence": {
+            "path": "tests/v100/mcp/、tests/v100/reader/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-06",
+          "stage": "a",
+          "subject": "example・extension-toolkit",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 85 件合格",
+          "evidence": {
+            "path": "tests/v100/generator/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "a",
+          "subject": "extension-toolkit",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 75 件合格",
+          "evidence": {
+            "path": "tests/v100/hooks/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-08",
+          "stage": "a",
+          "subject": "shared:launch・extension-toolkit",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 138 件合格、7 件はこの環境では対象外、3 件は限界の記録",
+          "evidence": {
+            "path": "tests/v100/generator/、tests/v100/hooks/、tests/v100/launch/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-10",
+          "stage": "a",
+          "subject": "example・extension-toolkit",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 248 件合格、4 件はこの環境では対象外",
+          "evidence": {
+            "path": "tests/v100/check/、tests/v100/generator/、tests/v100/tooling/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-12",
+          "stage": "a",
+          "subject": "shared:work・extension-toolkit",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 46 件合格、1 件はこの環境では対象外",
+          "evidence": {
+            "path": "tests/v100/setup/、tests/v100/work/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-13",
+          "stage": "a",
+          "subject": "example・extension-toolkit",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 195 件合格",
+          "evidence": {
+            "path": "tests/v100/generator/、tests/v100/publish/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-14",
+          "stage": "a",
+          "subject": "shared:work",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 33 件合格",
+          "evidence": {
+            "path": "tests/v100/setup/、tests/v100/work/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-15",
+          "stage": "a",
+          "subject": "shared:work",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 28 件合格",
+          "evidence": {
+            "path": "tests/v100/work/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-16",
+          "stage": "a",
+          "subject": "example",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 23 件合格",
+          "evidence": {
+            "path": "tests/v100/check/、tests/v100/generator/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-17",
+          "stage": "b",
+          "subject": "example",
+          "os": "windows",
+          "verdict": "pass",
+          "observed": "Windows 11: 38 件合格",
+          "evidence": {
+            "path": "tests/v100/mcp/、tests/v100/reader/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-01",
+          "stage": "a",
+          "subject": "example・extension-toolkit",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 151 件合格。Fedora 43: 151 件合格",
+          "evidence": {
+            "path": "tests/v100/generator/、tests/v100/tooling/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-01",
+          "stage": "b",
+          "subject": "example・extension-toolkit",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 80 件合格。Fedora 43: 80 件合格",
+          "evidence": {
+            "path": "tests/v100/reader/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-02",
+          "stage": "a",
+          "subject": "example",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 66 件合格。Fedora 43: 66 件合格",
+          "evidence": {
+            "path": "tests/v100/generator/、tests/v100/setup/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-02",
+          "stage": "b",
+          "subject": "example",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 24 件合格、7 件はこの環境では対象外。Fedora 43: 24 件合格、7 件はこの環境では対象外",
+          "evidence": {
+            "path": "tests/v100/mcp/、tests/v100/reader/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-03",
+          "stage": "a",
+          "subject": "example・extension-toolkit",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 96 件合格。Fedora 43: 96 件合格",
+          "evidence": {
+            "path": "tests/v100/generator/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-03",
+          "stage": "b",
+          "subject": "example・extension-toolkit",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 30 件合格。Fedora 43: 30 件合格",
+          "evidence": {
+            "path": "tests/v100/reader/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-04",
+          "stage": "a",
+          "subject": "example",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 3 件合格。Fedora 43: 3 件合格",
+          "evidence": {
+            "path": "tests/v100/generator/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-04",
+          "stage": "b",
+          "subject": "example",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 43 件合格。Fedora 43: 43 件合格",
+          "evidence": {
+            "path": "tests/v100/mcp/、tests/v100/reader/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-05",
+          "stage": "a",
+          "subject": "example",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 3 件合格。Fedora 43: 3 件合格",
+          "evidence": {
+            "path": "tests/v100/generator/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-05",
+          "stage": "b",
+          "subject": "example",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 17 件合格。Fedora 43: 17 件合格",
+          "evidence": {
+            "path": "tests/v100/mcp/、tests/v100/reader/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-06",
+          "stage": "a",
+          "subject": "example・extension-toolkit",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 85 件合格。Fedora 43: 85 件合格",
+          "evidence": {
+            "path": "tests/v100/generator/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "a",
+          "subject": "extension-toolkit",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 75 件合格。Fedora 43: 75 件合格",
+          "evidence": {
+            "path": "tests/v100/hooks/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-08",
+          "stage": "a",
+          "subject": "shared:launch・extension-toolkit",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 129 件合格、17 件はこの環境では対象外、2 件は限界の記録。Fedora 43: 129 件合格、17 件はこの環境では対象外、2 件は限界の記録",
+          "evidence": {
+            "path": "tests/v100/generator/、tests/v100/hooks/、tests/v100/launch/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-10",
+          "stage": "a",
+          "subject": "example・extension-toolkit",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 259 件合格。Fedora 43: 259 件合格",
+          "evidence": {
+            "path": "tests/v100/check/、tests/v100/generator/、tests/v100/tooling/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-12",
+          "stage": "a",
+          "subject": "shared:work・extension-toolkit",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 44 件合格、3 件はこの環境では対象外。Fedora 43: 44 件合格、3 件はこの環境では対象外",
+          "evidence": {
+            "path": "tests/v100/setup/、tests/v100/work/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-13",
+          "stage": "a",
+          "subject": "example・extension-toolkit",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 195 件合格。Fedora 43: 195 件合格",
+          "evidence": {
+            "path": "tests/v100/generator/、tests/v100/publish/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-14",
+          "stage": "a",
+          "subject": "shared:work",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 33 件合格。Fedora 43: 33 件合格",
+          "evidence": {
+            "path": "tests/v100/setup/、tests/v100/work/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-15",
+          "stage": "a",
+          "subject": "shared:work",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 26 件合格。Fedora 43: 26 件合格",
+          "evidence": {
+            "path": "tests/v100/work/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-16",
+          "stage": "a",
+          "subject": "example",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 23 件合格。Fedora 43: 23 件合格",
+          "evidence": {
+            "path": "tests/v100/check/、tests/v100/generator/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-17",
+          "stage": "b",
+          "subject": "example",
+          "os": "linux",
+          "verdict": "pass",
+          "observed": "Debian 12: 38 件合格。Fedora 43: 38 件合格",
+          "evidence": {
+            "path": "tests/v100/mcp/、tests/v100/reader/",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "claude-code",
+          "host": "Claude Code",
+          "hostVersion": "2.1.358",
+          "os": "windows",
+          "feature": "hook:edit-advice",
+          "surface": "端末",
+          "route": "local-directory",
+          "proof": "cli",
+          "verdict": "pass",
+          "observed": "モデルに届いた。模擬のモデルで 9 場面。Windows 10.0.26300（sh は Git Bash）",
+          "evidence": {
+            "path": "tests/v100/hosts/notifications.mjs",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "claude-code",
+          "host": "Claude Code",
+          "hostVersion": "2.1.358",
+          "os": "windows",
+          "feature": "hook:commit-check",
+          "surface": "端末",
+          "route": "local-directory",
+          "proof": "cli",
+          "verdict": "pass",
+          "observed": "モデルに届いた。模擬のモデルで 9 場面。Windows 10.0.26300（sh は Git Bash）",
+          "evidence": {
+            "path": "tests/v100/hosts/notifications.mjs",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "claude-code",
+          "host": "Claude Code",
+          "hostVersion": "2.1.358",
+          "os": "windows",
+          "feature": "hook:stop-check",
+          "surface": "端末",
+          "route": "local-directory",
+          "proof": "cli",
+          "verdict": "pass",
+          "observed": "利用者の画面に出た。模擬のモデルで 9 場面。Windows 10.0.26300（sh は Git Bash）",
+          "evidence": {
+            "path": "tests/v100/hosts/notifications.mjs",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "claude-code",
+          "host": "Claude Code",
+          "hostVersion": "2.1.358",
+          "os": "windows",
+          "surface": "デスクトップアプリ",
+          "verdict": "not-run",
+          "reason": "画面のある面は、まだ試していない。フェーズ 3 で行う"
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "codex",
+          "host": "Codex",
+          "hostVersion": "0.180.0",
+          "os": "windows",
+          "feature": "hook:edit-advice",
+          "surface": "CLI",
+          "route": "local-directory",
+          "proof": "cli",
+          "verdict": "pass",
+          "observed": "モデルに届いた。模擬のモデルで 9 場面。Windows 10.0.26300（sh は commandWindows の PowerShell）",
+          "evidence": {
+            "path": "tests/v100/hosts/notifications.mjs",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "codex",
+          "host": "Codex",
+          "hostVersion": "0.180.0",
+          "os": "windows",
+          "feature": "hook:commit-check",
+          "surface": "CLI",
+          "route": "local-directory",
+          "proof": "cli",
+          "verdict": "pass",
+          "observed": "モデルに届いた。模擬のモデルで 9 場面。Windows 10.0.26300（sh は commandWindows の PowerShell）",
+          "evidence": {
+            "path": "tests/v100/hosts/notifications.mjs",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "codex",
+          "host": "Codex",
+          "hostVersion": "0.180.0",
+          "os": "windows",
+          "feature": "hook:stop-check",
+          "surface": "CLI",
+          "route": "local-directory",
+          "proof": "cli",
+          "verdict": "pass",
+          "observed": "利用者の画面に出た。模擬のモデルで 9 場面。Windows 10.0.26300（sh は commandWindows の PowerShell）",
+          "evidence": {
+            "path": "tests/v100/hosts/notifications.mjs",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "codex",
+          "host": "Codex",
+          "hostVersion": "0.180.0",
+          "os": "windows",
+          "surface": "desktop（手動導入）",
+          "verdict": "not-run",
+          "reason": "画面のある面は、まだ試していない。フェーズ 3 で行う"
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "claude-code",
+          "host": "Claude Code",
+          "hostVersion": "2.1.358",
+          "os": "linux",
+          "feature": "hook:edit-advice",
+          "surface": "端末",
+          "route": "local-directory",
+          "proof": "cli",
+          "verdict": "pass",
+          "observed": "モデルに届いた。模擬のモデルで 9 場面。Debian GNU/Linux 12 (bookworm)（sh は /usr/bin/dash）、Fedora Linux 43 (Container Image)（sh は /usr/bin/bash）",
+          "evidence": {
+            "path": "tests/v100/hosts/notifications.mjs",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "claude-code",
+          "host": "Claude Code",
+          "hostVersion": "2.1.358",
+          "os": "linux",
+          "feature": "hook:commit-check",
+          "surface": "端末",
+          "route": "local-directory",
+          "proof": "cli",
+          "verdict": "pass",
+          "observed": "モデルに届いた。模擬のモデルで 9 場面。Debian GNU/Linux 12 (bookworm)（sh は /usr/bin/dash）、Fedora Linux 43 (Container Image)（sh は /usr/bin/bash）",
+          "evidence": {
+            "path": "tests/v100/hosts/notifications.mjs",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "claude-code",
+          "host": "Claude Code",
+          "hostVersion": "2.1.358",
+          "os": "linux",
+          "feature": "hook:stop-check",
+          "surface": "端末",
+          "route": "local-directory",
+          "proof": "cli",
+          "verdict": "pass",
+          "observed": "利用者の画面に出た。模擬のモデルで 9 場面。Debian GNU/Linux 12 (bookworm)（sh は /usr/bin/dash）、Fedora Linux 43 (Container Image)（sh は /usr/bin/bash）",
+          "evidence": {
+            "path": "tests/v100/hosts/notifications.mjs",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "claude-code",
+          "host": "Claude Code",
+          "hostVersion": "2.1.358",
+          "os": "linux",
+          "surface": "デスクトップアプリ",
+          "verdict": "not-run",
+          "reason": "画面のある面は、まだ試していない。フェーズ 3 で行う"
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "codex",
+          "host": "Codex",
+          "hostVersion": "0.180.0",
+          "os": "linux",
+          "feature": "hook:edit-advice",
+          "surface": "CLI",
+          "route": "local-directory",
+          "proof": "cli",
+          "verdict": "pass",
+          "observed": "モデルに届いた。模擬のモデルで 9 場面。Debian GNU/Linux 12 (bookworm)（sh は /usr/bin/dash）、Fedora Linux 43 (Container Image)（sh は /usr/bin/bash）",
+          "evidence": {
+            "path": "tests/v100/hosts/notifications.mjs",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "codex",
+          "host": "Codex",
+          "hostVersion": "0.180.0",
+          "os": "linux",
+          "feature": "hook:commit-check",
+          "surface": "CLI",
+          "route": "local-directory",
+          "proof": "cli",
+          "verdict": "pass",
+          "observed": "モデルに届いた。模擬のモデルで 9 場面。Debian GNU/Linux 12 (bookworm)（sh は /usr/bin/dash）、Fedora Linux 43 (Container Image)（sh は /usr/bin/bash）",
+          "evidence": {
+            "path": "tests/v100/hosts/notifications.mjs",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "codex",
+          "host": "Codex",
+          "hostVersion": "0.180.0",
+          "os": "linux",
+          "feature": "hook:stop-check",
+          "surface": "CLI",
+          "route": "local-directory",
+          "proof": "cli",
+          "verdict": "pass",
+          "observed": "利用者の画面に出た。模擬のモデルで 9 場面。Debian GNU/Linux 12 (bookworm)（sh は /usr/bin/dash）、Fedora Linux 43 (Container Image)（sh は /usr/bin/bash）",
+          "evidence": {
+            "path": "tests/v100/hosts/notifications.mjs",
+            "retention": "undecided"
+          }
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "target": "codex",
+          "host": "Codex",
+          "hostVersion": "0.180.0",
+          "os": "linux",
+          "surface": "desktop（手動導入）",
+          "verdict": "not-run",
+          "reason": "画面のある面は、まだ試していない。フェーズ 3 で行う"
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "verdict": "not-run",
+          "reason": "実際のモデルが知らせを読んで動くことは、利用者の認証が要る。手順は tests/v100/README.md。結果を受け取るまで未実施"
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "verdict": "not-run",
+          "reason": "GitHub のカタログから導入した場合は、候補のブランチを登録できるようになってから行う（フェーズ 3）"
+        },
+        {
+          "id": "V100-07",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "verdict": "not-run",
+          "reason": "Copilot CLI 版には、通知を同梱していない。登録の形を実測してから足す"
+        },
+        {
+          "id": "V100-08",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "verdict": "not-run",
+          "reason": "助言のフックの無効化・未承認・並列処理・完了した失敗・キャンセルは、実機で確かめていない。フェーズ 3 で行う（docs/restructure/test-plan.md の 3.1）"
+        },
+        {
+          "id": "V100-08",
+          "stage": "c",
+          "subject": "shared:launch",
+          "verdict": "not-run",
+          "reason": "守りの停止は、合成の検体で先に見ただけ（docs/restructure/compatibility.md の 2.2）。守りを持つプラグインでの実測は、そのプラグインの切替の前に行う"
+        },
+        {
+          "id": "V100-02",
+          "stage": "c",
+          "subject": "example",
+          "verdict": "not-run",
+          "reason": "実機の段は、フェーズ 3 で行う（docs/restructure/test-plan.md の 3.1）"
+        },
+        {
+          "id": "V100-03",
+          "stage": "c",
+          "subject": "example・extension-toolkit",
+          "verdict": "not-run",
+          "reason": "実機の段は、フェーズ 3 で行う（docs/restructure/test-plan.md の 3.1）"
+        },
+        {
+          "id": "V100-04",
+          "stage": "c",
+          "subject": "example",
+          "verdict": "not-run",
+          "reason": "実機の段は、フェーズ 3 で行う（docs/restructure/test-plan.md の 3.1）"
+        },
+        {
+          "id": "V100-05",
+          "stage": "c",
+          "subject": "example",
+          "verdict": "not-run",
+          "reason": "実機の段は、フェーズ 3 で行う（docs/restructure/test-plan.md の 3.1）"
+        },
+        {
+          "id": "V100-06",
+          "stage": "c",
+          "subject": "example・extension-toolkit",
+          "verdict": "not-run",
+          "reason": "実機の段は、フェーズ 3 で行う（docs/restructure/test-plan.md の 3.1）"
+        },
+        {
+          "id": "V100-09",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "verdict": "not-run",
+          "reason": "実機の段は、フェーズ 3 で行う（docs/restructure/test-plan.md の 3 章）"
+        },
+        {
+          "id": "V100-11",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "verdict": "not-run",
+          "reason": "実機の段は、フェーズ 3 で行う（docs/restructure/test-plan.md の 3 章）"
+        },
+        {
+          "id": "V100-12",
+          "stage": "c",
+          "subject": "extension-toolkit",
+          "verdict": "not-run",
+          "reason": "実機の段は、フェーズ 3 で行う（docs/restructure/test-plan.md の 3.1）"
+        },
+        {
+          "id": "V100-14",
+          "stage": "c",
+          "subject": "shared:work",
+          "verdict": "not-run",
+          "reason": "実機の段は、フェーズ 3 で行う（docs/restructure/test-plan.md の 3.1）"
+        },
+        {
+          "id": "V100-15",
+          "stage": "c",
+          "subject": "shared:work",
+          "verdict": "not-run",
+          "reason": "実機の段は、フェーズ 3 で行う（docs/restructure/test-plan.md の 3.1）"
+        },
+        {
+          "id": "V100-16",
+          "stage": "c",
+          "subject": "example",
+          "verdict": "not-run",
+          "reason": "実機の段は、フェーズ 3 で行う（docs/restructure/test-plan.md の 3.1）"
+        },
+        {
+          "id": "V100-17",
+          "stage": "c",
+          "subject": "example",
+          "verdict": "not-run",
+          "reason": "実機の段は、フェーズ 3 で行う（docs/restructure/test-plan.md の 3.1）"
+        }
+      ]
     }
   ]
 }
