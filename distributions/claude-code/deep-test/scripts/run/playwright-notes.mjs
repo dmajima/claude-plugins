@@ -6,7 +6,17 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { isSecret } from './secret-values.mjs'
 
 const decoded = text => { try { return decodeURIComponent(text) } catch { return text } }
-const strings = item => typeof item === 'string' ? [item] : item && typeof item === 'object' ? Object.values(item).flatMap(strings) : []
+// 保管された値の中の文字列と、その項目の名前。JSON でなければ、値そのもの（名前は null）。
+function strings(value, name = null) {
+  if (value && typeof value === 'object') return Object.entries(value).flatMap(([key, item]) => strings(item, Array.isArray(value) ? name : key))
+  if (typeof value !== 'string') return []
+  const texts = [...new Set([value, decoded(value)])]
+  for (const text of texts) if (/^\s*[[{"]/.test(text)) try { return strings(JSON.parse(text), name) } catch { /* JSON でない */ }
+  return texts.map(text => [name, text])
+}
+const secretKey = /sess|sid(?![a-z])|token|auth(?!or)|jwt|[cx]srf|key(?!b)|secret|pass|access|refresh/i
+// 語と数を区切りでつないだものと、日時。表示の設定・場所・版など、ふつうの文にも出る。
+const ordinary = /^(?:[a-z]+|\d+)(?:[-_./:+](?:[a-z]+|\d+))*$|^\d{4}-\d\d-\d\dT/i
 
 export default class {
   values = new Map()
@@ -15,13 +25,15 @@ export default class {
 
   keep(name, value) { if (typeof value === 'string' && value && isSecret(name, value)) this.values.set(`${name} ${value}`, [name, value]) }
 
-  // ログイン状態の値。JSON なら、中の文字列。表示の設定のような短い値と、保管した文面や場所は、ふつうの文と区別できないので除く。
+  // ログイン状態の値。名前か httpOnly で秘密と分かる値は 8 文字から、ほかは 16 文字からを使う。表示の設定・日時・場所・文面のような
+  // 値は、ふつうの文と区別できないので除く（場所は isSecret が除く）。
   state({ cookies = [], origins = [] }) {
-    for (const { value } of [...cookies, ...origins.flatMap(origin => origin.localStorage ?? [])]) {
-      let inner = value
-      try { inner = JSON.parse(decoded(value)) } catch { /* JSON でない */ }
-      const texts = typeof inner === 'object' && inner ? strings(inner).filter(text => text.length >= 16) : [value, decoded(value)]
-      for (const text of texts) if (/^[!-~]{8,}$/.test(text) && !/^https?:/.test(text)) this.keep('SESSION', text)
+    for (const { name = '', value, httpOnly } of [...cookies, ...origins.flatMap(origin => origin.localStorage ?? [])]) {
+      const sure = httpOnly || secretKey.test(name)
+      for (const [key, text] of strings(value)) {
+        const least = (key === null ? sure : secretKey.test(key)) ? 8 : 16
+        if (/^[!-~]+$/.test(text) && text.length >= least && (sure || least === 8 || !ordinary.test(text))) this.keep('SESSION', text)
+      }
     }
   }
 

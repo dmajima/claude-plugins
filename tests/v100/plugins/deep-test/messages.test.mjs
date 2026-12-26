@@ -1,13 +1,14 @@
 // deep-test の実走の入口が、証跡と画面に出す文（誤りの文・件名・飛ばした理由・引数）から、秘密の値を除くこと。
 // 期待値は、playwright-test.md 2.2・3.1 と evidence-policy.md 5.1 から決める。文の形は messages.mjs、代わりのランナーは runner.mjs。
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { cpSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { filesUnder, temporary, windows } from '../../support/repo.mjs'
 import { code, plugin, shell, succeeds } from './helper.mjs'
-import { messages } from './messages.mjs'
+import { messages, named, reasons } from './messages.mjs'
 import { answered, home, one, passing, site, slug } from './runner.mjs'
 
 // 記号と空白を含むパスワードは、URL・JSON・HTML の中で形が変わる。state と plain は、英字だけなので、値の形からは秘密と分からない。
@@ -52,23 +53,49 @@ report([suite('top.spec.ts', ${JSON.stringify(rows)}.map(({ title, message, skip
     })
   }
 
-  test('環境変数は、名前で見分ける。設定の語・画面の環境の名前・値に @ の無いアカウントの名前は残す', async t => {
+  test('名前の後ろの値は、知らない値でも伏せる。値ではない、不合格の理由（null・型・状態・検証の文・件名）は、1 文字も変えずに残す', async t => {
+    const pairs = named({ plain: values.plain, word: ['P@ss', 'w0rd!', '99'].join(''), digits: ['1234', '5678'].join('') }), given = [...pairs.map(([before]) => before), ...reasons]
+    const { run, result } = site(t, `report([suite('top.spec.ts', ${JSON.stringify(given)}.map((message, i) => spec('パスワード: 空欄はエラー', i + 1, test('authenticated', 'unexpected', [once('failed', { errors: [{ message }] })]))))])`)
+    await answered(run(), 1)
+    const told = result().tests
+    assert.deepEqual(told.map(({ errors }) => errors[0]), [...pairs.map(([, after]) => after), ...reasons])
+    assert.ok(told.every(({ title }) => title === 'パスワード: 空欄はエラー'), '件名が読めない')
+  })
+
+  test('名前の付かないトークンは、大文字と小文字の混ざる形でも見分ける。識別子と日時は残す', async () => {
+    const { veil } = await import(pathToFileURL(join(plugin, 'scripts/run/secret-values.mjs')).href)
+    // 乱数の代わりに、番号のハッシュを使う。いつ動かしても同じ値になる。見分けられずに残ってよい割合は、短いほど大きい。
+    const made = Array.from({ length: 2000 }, (_, i) => createHash('sha512').update(`値 ${i}`).digest('base64url'))
+    for (const [length, most] of [[20, 0.06], [21, 0.06], [24, 0.04], [32, 0.02], [43, 0.01]]) {
+      const left = made.map(value => value.slice(0, length)).filter(value => veil(`Received: "${value}"`).includes(value)).length / made.length
+      assert.ok(left <= most, `${length} 文字: ${left}`)
+    }
+    for (const word of ['toBeGreaterThanOrEqual', 'toHaveAccessibleErrorMessage', 'hasExcessAtStartOrEnd', 'NoDefaultCurrentDirectoryInExePath', 'checkout-form-step2-address1', 'order-row-2026-000123', 'screenshot-2026-12-27T19-22-42']) assert.equal(veil(word), word)
+  })
+
+  test('環境変数は、名前で見分ける。設定の値・公開の場所・画面の環境の名前・値に @ の無いアカウントの名前は残す', async t => {
     const hide = Object.fromEntries(['E2E_PASSWORD', 'DB_PWD', 'SMTP_PASSWD', 'KEY_PASSPHRASE', 'CLIENT_SECRET', 'GH_TOKEN', 'STRIPE_KEY', 'STRIPE_APIKEY', 'APP_CREDENTIALS', 'SESSION_COOKIE', 'adminPassword'].map((name, i) => [name, word('Secret', 'Value', String.fromCharCode(65 + i))]))
-    const keep = { COOKIE_SECURE: 'true', TOKEN_CHECK: 'disabled', XDG_SESSION_CLASS: 'user', DESKTOP_SESSION: 'gnome', E2E_USER: 'plain-account', KEYBOARD_NAME: 'dvorak-layout', PASSAGE: 'corridor-east' }
+    // 番号の付いた名前。署名の付いた URL と、/ で始まる鍵とパスワードは、場所とみなさない。
+    Object.assign(hide, { E2E_PASS1: word('First', 'Role', 'Value'), ADMIN_PW: word('Admin', 'Value', 'X'), PW_ADMIN: word('Prefix', 'Value', 'X'), SAS_TOKEN: `https://example.invalid/c?sig=${word('Signature')}`, STORAGE_KEY: ['/bPxRfi', 'CYEXAMPLE', 'KEYwJalr'].join(''), ROOT_PASS: ['/Pass', 'w0rd1'].join('') })
+    const keep = { PW_BASE_URL: 'http://127.0.0.1:3000', PW_ENV: 'staging', PW_GREP: '@smoke', TOKEN_URL: '/oauth/token', TOKEN_ISSUER: 'https://example.invalid/issuer', TOKEN_TYPE: 'Bearer', SESSION_LIFETIME: '1440', DB_PASSWORD_FILE: '/run/secrets/db', PASSWORD_LOGIN: 'disabled', COOKIE_SECURE: 'true', TOKEN_CHECK: 'disabled', XDG_SESSION_CLASS: 'user', DESKTOP_SESSION: 'gnome', E2E_USER: 'plain-account', KEYBOARD_NAME: 'dvorak-layout', PASSAGE: 'corridor-east' }
     const mail = { LOGIN_EMAIL: ['person', 'example.invalid'].join('@') }
     const text = await shown(t, Object.entries({ ...hide, ...mail, ...keep }).map(([, value], i) => `${i}: ${value}.`).join('\n'), { values: { ...hide, ...mail, ...keep } })
     const hidden = Object.keys({ ...hide, ...mail }).length
     assert.deepEqual(text.split('\n'), [...Array(hidden).fill('********'), ...Object.values(keep)].map((value, i) => `${i}: ${value}.`))
   })
 
-  test('設定ファイルとログイン状態だけにある値も伏せる。表示の設定のような短い値・文面・場所は残す', async t => {
-    const hide = { header: word('Header', 'Api', 'Value'), basic: word('Basic', 'Auth'), proxy: word('Proxy', 'Auth'), passphrase: word('Certificate'), cookie: word('Inline', 'Cookie'), nested: word('Nested', 'Access', 'Value'), encoded: word('Encoded', 'Refresh', 'Value') }
-    const keep = ['darkmode', 'お知らせを読みました', 'https://example.invalid/after-login', 'ja-JP', 'two-columns']
+  test('設定ファイルとログイン状態だけにある値も伏せる。表示の設定・日時・時刻帯・版・文面・場所は残す', async t => {
+    const hide = { header: word('Header', 'Api', 'Value'), basic: word('Basic', 'Auth'), proxy: word('Proxy', 'Auth'), passphrase: word('Certificate'), cookie: word('Inline', 'Cookie'), nested: word('Nested', 'Access', 'Value'), encoded: word('Encoded', 'Refresh', 'Value'),
+      // 名前か httpOnly で秘密と分かれば、短くても伏せる。文字列だけの JSON と、JSON の中の JSON も見る。
+      short: ['csrf', '4711x'].join('-'), http: ['zx81', 'kq7w'].join(''), quoted: word('Quoted', 'Token', 'Value'), inner: word('Persisted', 'Token', 'Value'), long: ['f3a9c1', 'd7e2b8', '4a6c0d'].join('') }
+    const keep = ['darkmode', 'お知らせを読みました', 'https://example.invalid/after-login', 'ja-JP', 'two-columns', '/dashboard', 'Asia/Tokyo', 'America/Argentina/Buenos_Aires', '2026-12-27', '2026-12-27T10:00:00.000Z', '1.24.3-beta', 'user-0001', '/orders/2026/december', 'premium-annual-2026']
     const use = {
       extraHTTPHeaders: { 'X-Api-Key': hide.header, Accept: 'ja-JP' }, httpCredentials: { username: 'x', password: hide.basic }, proxy: { server: 'http://127.0.0.1:1', password: hide.proxy }, clientCertificates: [{ origin: 'x', passphrase: hide.passphrase }],
       storageState: {
-        cookies: [{ name: 'sid', value: hide.cookie }, { name: 'theme', value: 'darkmode' }, { name: 'auth', value: encodeURIComponent(JSON.stringify({ refresh: hide.encoded })) }],
-        origins: [{ origin: 'http://127.0.0.1', localStorage: [{ name: 'user', value: JSON.stringify({ session: { accessValue: hide.nested }, locale: 'ja-JP', layout: 'two-columns' }) }, { name: 'notice', value: keep[1] }, { name: 'next', value: keep[2] }] }]
+        cookies: [{ name: 'sid', value: hide.cookie }, { name: 'theme', value: 'darkmode' }, { name: 'id', value: hide.http, httpOnly: true }, { name: 'auth', value: encodeURIComponent(JSON.stringify({ refresh: hide.encoded })) }],
+        origins: [{ origin: 'http://127.0.0.1', localStorage: [{ name: 'user', value: JSON.stringify({ session: { accessValue: hide.nested }, locale: 'ja-JP', layout: 'two-columns' }) }, { name: 'notice', value: keep[1] }, { name: 'next', value: keep[2] },
+          { name: 'csrfToken', value: hide.short }, { name: 'idToken', value: JSON.stringify(hide.quoted) }, { name: 'persist:root', value: JSON.stringify({ auth: JSON.stringify({ accessToken: hide.inner }) }) }, { name: 'device', value: hide.long },
+          ...Object.entries({ returnTo: '/dashboard', timezone: 'Asia/Tokyo', place: 'America/Argentina/Buenos_Aires', lastLogin: '2026-12-27', seen: '2026-12-27T10:00:00.000Z', version: '1.24.3-beta', name: 'user-0001', state: JSON.stringify({ route: '/orders/2026/december', plan: 'premium-annual-2026' }) }).map(([name, value]) => ({ name, value }))] }]
       }
     }
     const text = await shown(t, [...Object.values(hide), ...keep].map((value, i) => `${i}: ${value} `).join('\n'), { before: `tell('onBegin', { projects: [{ name: 'x', use: ${JSON.stringify(use)} }] })` })
@@ -87,7 +114,7 @@ report([suite('top.spec.ts', ${JSON.stringify(rows)}.map(({ title, message, skip
   test('長い文でも、かかる時間は長さに比例する。同じ並びの繰り返しや、空白だけの長い行でも遅くならない', async () => {
     const [{ veil }, { brief }] = await Promise.all(['secret-values', 'playwright-result'].map(name => import(pathToFileURL(join(plugin, `scripts/run/${name}.mjs`)).href)))
     // 1 つでも長さの 2 乗になると、30 秒を超える。
-    for (const [unit, head = '', tail = ''] of [['a'], ['a', '', '; Path=/'], ['a1b2c3d4'], [' '], ['a='], ['cookie: '], ['cookie: x '], ['token='], ['token=', '', '****'], ['eyJ'], ['%2B'], ['; Path=/'], ['pass ', 'textbox "'], [' ', 'token'], [' ', 'x\n', 'y'], ['- '], ['://a:']]) {
+    for (const [unit, head = '', tail = ''] of [['a'], ['a', '', '; Path=/'], ['a1b2c3d4'], [' '], ['a='], ['cookie: '], ['cookie: x '], ['token='], ['token=', '', '****'], ['eyJ'], ['%2B'], ['; Path=/'], ['pass ', 'textbox "'], [' ', 'token'], [' ', 'x\n', 'y'], ['- '], ['://a:'], ['abc_', 'token: '], ['abc.', '"token": "'], ['x;', 'cookie: '], ['aB'], ['あ', 'パスワード: ']]) {
       const text = head + unit.repeat(200_000 / unit.length) + tail, began = performance.now()
       veil(text)
       brief(text, plugin)

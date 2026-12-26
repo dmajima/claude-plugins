@@ -185,7 +185,8 @@ node "${PACKAGE_DIR}/scripts/run/run-playwright.mjs" run \
 - 証跡に残すのは、項目を選んだ結果（`80_playwright-result.json`）と、画面の画像（`81_screenshot.png`。失敗時の画面と、テストが添付したもの）だけ。標準出力の `evidence` に、実績に書く相対パスが出る
 - `--` の後ろは Playwright に渡す引数。`--project=` は Playwright のプロジェクト名で、結果は、頼んだプロジェクトのテストだけで決まる。`--reporter`・`--output`・`--trace` は渡せない
 - `--timeout-sec` に、ケースの `timeout_sec` を渡す（既定 120 秒）。同じ作業で、2 つ同時に起こさない
-- 誤りの文と件名は、入口が値を伏せてから出す（環境変数・設定ファイルが読む `.env`・ログイン状態の値と、Cookie・トークンの形）。見分けられない値もあるので、**`actual`・再現手順・報告へ写す前に、パスワード・トークン・個人情報が残っていないかを見る**。残っていれば、伏せてから写し、テストの書き方の直し（[パターン集](../skills/test-fixture/references/fixture-patterns.md) 1.4）を引き渡しに書く
+- 誤りの文と件名は、入口が値を伏せてから出す（環境変数・設定ファイルが読む `.env`・ログイン状態の値と、Cookie・トークンの形）。見分けられない値（英字だけの短いパスワードなど）もあるので、**`actual`・再現手順・報告へ写す前に、パスワード・トークン・個人情報が残っていないかを見る**。残っていれば、伏せてから写し（証跡の `80_playwright-result.json` にも同じ文があるので、そこも伏せる）、テストの書き方の直し（[パターン集](../skills/test-fixture/references/fixture-patterns.md) 1.4）を引き渡しに書く
+- 伏せ字で不合格の理由が読めないときは、`--keep-trace` を付けてやり直し、`kept` の `output.txt` を見る。値は写さず、見終わったら `discard` で消す
 - `webServer` が起動しないときは、`errors` に終了コードだけが出る。理由は、`--keep-trace` を付けてやり直し、`kept` の `output.txt` の `[WebServer]` の行を見る（Windows では、システムの文字コードで出て、文字化けすることがある）。道具は、`npx` と同じに、対象の `node_modules/.bin` から名前だけで呼べる。Windows で対象のフォルダの `.cmd` を呼ぶときは、`.\` を付ける（取り違えを防ぐため、今のフォルダからは名前だけで探さない）
 - `ignored` が `false` なら、置き場が Git の除外の設定に入っていない。止めずに、トークンが残り得ることの警告を引き渡しに書く。`left` があれば、消せなかった場所と消し方を書く
 
@@ -194,7 +195,7 @@ node "${PACKAGE_DIR}/scripts/run/run-playwright.mjs" run \
 | 0（`passed`） | 頼んだテストが全て合格 | `pass`。`counts.flaky` があれば、やり直しで合格したことを actual に書く。`errors` か `support` があれば、後始末などの失敗なので、引き渡しに書く（テストデータが残っていることがある） |
 | 1（`failed`） | 不合格がある | `fail`。`tests[].errors` と画像から、defect の 3 点セットを組み立てる。誤りの文が、対象に届かない（`net::ERR_…`）など環境の問題を示すときは `fail` にせず、`execution-policy.md` 2 章で決める。`counts.notRun` があれば、動かなかった分（準備の失敗は `support`）も actual に書く |
 | 2（`not-run`） | 設定の誤り・対象なし・準備（ログイン）の失敗で、本体が動いていない | `blocked` + reason。`test.skip` で飛ばした分だけなら `skipped` + reason |
-| 3（`timed-out`） | 時間を過ぎたので止めた。`running` は途中だったテスト。空なら、テストを始める前（画面のサーバーや準備）で止まっている | `blocked` + reason |
+| 3（`timed-out`） | 時間を過ぎたので止めた。`running` は途中だったテスト。空なら、テストの前（画面のサーバーや準備）か、テストが終わった後の後始末で止まっている | `blocked` + reason |
 | 4（`refused` か `reason`） | 置き場を使えない（追跡済みのファイル・リンク・別のリポジトリ）か、前の残りを消せない | 動かさずに止まり、利用者に伝える。`blocked` + reason |
 | 64 | 引数の誤り | 引数を直してやり直す |
 | 69（`not-installed`） | SUT に `@playwright/test` が無いか、そのブラウザが端末に無い | `skipped` + reason。取得して入れるかは、利用者が決める |

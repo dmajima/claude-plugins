@@ -335,10 +335,11 @@ describe('deep-test 証跡に置かない物', { concurrency: 4, skip }, () => {
 
 describe('deep-test 報告書と手順書の伏せ字', { concurrency: 4, skip }, () => {
   test('名前から秘密と分かる値は、日本語の書き方でも、トークンや Cookie でも伏せる。説明の文は、そのまま残す', async t => {
-    const word = ['P@ss', 'w0rd!', '99'].join(''), key = ['a1b2', 'c3d4', 'e5f6', 'a7b8'].join('')
+    const word = ['P@ss', 'w0rd!', '99'].join(''), key = ['a1b2', 'c3d4', 'e5f6', 'a7b8'].join(''), easy = ['Test', '1234'].join(''), letters = ['open', 'sesame'].join(''), padded = ['q83v', 'EjRW', 'eJCr', 'ze8='].join('')
     const hide = [
       `パスワード: ${word}`, `パスワード「${word}」を入れる`, `パスワードに${word}を入れる`, `パスワード：${word}`, `パスワード欄に ${word} を入力`, `password=${word}`,
-      `token=${key}`, `アクセストークン: ${key}`, `api_key: '${key}'`, `session=${key}`, `Set-Cookie: connect.sid=${key}; Path=/; HttpOnly`
+      `token=${key}`, `アクセストークン: ${key}`, `api_key: '${key}'`, `session=${key}`, `Set-Cookie: connect.sid=${key}; Path=/; HttpOnly`,
+      `PW: ${word}`, `シークレット: ${key}`, `認証コード: ${key}`, `セッション ID: ${key}`, `API key: ${key}`, `パスワード（${word}）を入力`, `「パスワード」欄に「${word}」を入力する`, `パスワードを ${easy} に変更する`, `password: ${letters}`, `シークレット: '${padded}'`, `password=${padded}`, `パスワード: \`${word}\``, `{"user":"x","password":"${word}"}`, `/reset?token=${key}&next=1`
     ]
     const keep = [
       'パスワード: 8 文字以上 64 文字以下', 'パスワード：未入力', 'パスワードは8文字以上20文字以内', 'パスワードに 7 文字の値を入れると、誤りの文が出る', 'パスワード: E2E_PASS（環境変数の名前）', 'パスワードリセットURLは https://example.invalid/reset1',
@@ -352,10 +353,29 @@ describe('deep-test 報告書と手順書の伏せ字', { concurrency: 4, skip }
     await succeeds(p.render())
     for (const file of [join(p.folder, 'report.md'), (await succeeds(p.sheet([manual.id]))).trim()]) {
       const lines = readFileSync(file, 'utf8').split('\n')
-      assert.deepEqual(lines.filter(line => line.includes(word) || line.includes(key)), [])
+      assert.deepEqual(lines.filter(line => [word, key, easy, letters, padded].some(value => line.includes(value))), [])
       for (const text of keep) assert.ok(lines.some(line => line.includes(text)), text)
       // 伏せた所のほかは変えない。
       for (const shown of [`パスワード「${word.slice(0, 4)}****${word.slice(-4)}」を入れる`, `connect.sid=${key.slice(0, 4)}****${key.slice(-4)}; Path=/; HttpOnly`]) assert.ok(lines.some(line => line.includes(shown)), shown)
+    }
+  })
+
+  test('値の代わりに書いた、取り方・保管先・変数・場所・ケースの ID は伏せない。手順書のとおりに手順を実行できる', async t => {
+    const keep = [
+      'パスワードは docs/test-accounts-v2.md を参照する', 'パスワードは accounts-2026.xlsx の 3 行目', 'パスワード: test-account-1 の保管先を参照', 'トークンは /api/v1/auth/login で取得する', 'token: /oauth2/v1/token に POST する', 'トークンは TC-SEC-001 の手順で作る', '認証コードは test01@example.invalid に届く',
+      'パスワードに ${E2E_PASS1} の値を入れる', 'パスワードは `E2E_PASS1` の値を使う', 'パスワードに {{password1}} を入れる', 'password: ${E2E_PASS1}', 'password: $E2E_PASS1', 'password: process.env.E2E_PASS1',
+      'パスワードは [A-Za-z0-9]{8,} に一致する', 'Cookie は __Host-session2 という名前で付く', 'Cookie が __Secure-id2 で付く', 'トークンは 2026-12-27T10:00:00Z に切れる', 'トークン（JWT/RS256）', 'password: must contain 8 characters', 'password: 必須です'
+    ]
+    // 検証データは、項目の名前と組み合わせても見る。
+    const test_data = { password: '${E2E_PASS1}', token: 'docs/test-accounts-v2.md' }
+    const p = records(t, [{ ...manual, steps: keep, data: 'パスワード: ${E2E_PASS1}' }], ['fail']), data = JSON.parse(p.load('results'))
+    data.results[0].defect = { ...defect, reproduction_steps: keep, test_data }
+    p.save('results', data)
+    assert.doesNotMatch(await succeeds(p.render()), /\[MASKED\]/)
+    for (const [file, more] of [[join(p.folder, 'report.md'), Object.values(test_data)], [(await succeeds(p.sheet([manual.id]))).trim(), ['パスワード: ${E2E_PASS1}']]]) {
+      const text = readFileSync(file, 'utf8')
+      for (const line of [...keep, ...more]) assert.ok(text.includes(line), line)
+      assert.ok(!text.includes('****'), '伏せた所がある')
     }
   })
 })
@@ -363,7 +383,7 @@ describe('deep-test 報告書と手順書の伏せ字', { concurrency: 4, skip }
 describe('deep-test 長い文の伏せ字と見分け', { concurrency: 4, skip }, () => {
   test('報告書の伏せ字と、証跡の見分けは、同じ並びの長い繰り返しでも、長さに比例する時間で終わる', async t => {
     // 1 つでも長さの 2 乗になると、制限の時間を大きく超える。そのときは、待たずに止める。
-    const units = ['a', 'a1', ' ', 'token', 'token=', 'パスワード', 'パスワードは', 'パスワード「', 'cookie=a=', 'password=', 'session-', 'pass ', '- fill("', 'textbox "pass ', '\\'], heads = ['', 'textbox "pass ', 'cookie=', 'token']
+    const units = ['a', 'a1', ' ', 'token', 'token=', 'パスワード', 'パスワードは', 'パスワード「', 'cookie=a=', 'password=', 'session-', 'pass ', '- fill("', 'textbox "pass ', '\\', 'A_', 'aB1/', '{a', '[a', 'a@', 'パスワード」に'], heads = ['', 'textbox "pass ', 'cookie=', 'token', 'パスワードは ']
     const source = `import faulthandler, json, sys
 faulthandler.dump_traceback_later(40, exit=True)
 sys.path[:0] = sys.argv[1:3]

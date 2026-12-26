@@ -352,12 +352,15 @@ setInterval(() => put(join(output, 'x/late.txt'), pass), 20)`)
     }
   })
 
-  test('テストを始める前に止まったまま時間を過ぎたら、途中のテストが無いことを伝える', async t => {
-    const { run, left, clean } = site(t, passing, { early: "console.log('Error: ' + process.env.E2E_PASS); await new Promise(() => setInterval(() => {}, 1000))" })
-    const done = await answered(run(undefined, '--timeout-sec', '2'), 3)
-    assert.deepEqual([done.answer.outcome, done.answer.errors, done.answer.running, done.answer.tests], ['timed-out', undefined, [], undefined])
-    clean(done)
-    assert.deepEqual(left(), [])
+  test('テストの前か、テストが終わった後の後始末で止まったまま時間を過ぎたら、途中のテストが無いことを伝える', async t => {
+    const stuck = "console.log('Error: ' + process.env.E2E_PASS); await new Promise(() => setInterval(() => {}, 1000))"
+    for (const [body, early] of [[passing, stuck], [`const only = running('a', 'authenticated', 'top.spec.ts', 3, '開ける'); tell('onTestBegin', only); tell('onTestEnd', only, { status: 'passed' }); ${stuck}`, '']]) {
+      const { run, left, clean } = site(t, body, { early })
+      const done = await answered(run(undefined, '--timeout-sec', '3'), 3)
+      assert.deepEqual([done.answer.outcome, done.answer.errors, done.answer.running, done.answer.tests], ['timed-out', undefined, [], undefined])
+      clean(done)
+      assert.deepEqual(left(), [])
+    }
   })
 
   test('外から止められたら、ランナーを止め、残った物を消す', { skip: windows ? 'Windows では、外から止めると片付けの機会が無い（手順書は discard を案内する）' : false }, async t => {

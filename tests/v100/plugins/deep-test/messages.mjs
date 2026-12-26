@@ -66,3 +66,48 @@ export const messages = [
     keeps: ["getByTestId('order-row-2026-000123').getByTestId('checkout-form-step2-address1')", 'Expected: "true"', '注文 TC-FUNC-001 を 2026-12-13T01:11:00Z に受け付けました（chromium_headless_shell-1228）']
   })]
 ]
+
+// 名前の後ろの値。入口が知らない値なので、書かれ方だけで見分ける。[伏せる前, 伏せた後]
+//   word   英字・数字・記号の混ざるパスワード    digits  数字だけのパスワード
+const mask = '********'
+export const named = ({ plain, word, digits }) => [
+  // JSON と差分
+  [`+   "password": "${word}",`, `+   "password": "${mask}",`], [`{"session":"${plain}","ok":true}`, `{"session":"${mask}","ok":true}`], [`{\\"token\\":\\"${plain}\\"}`, `{\\"token\\":\\"${mask}\\"}`],
+  [`"accessToken": "${plain}"`, `"accessToken": "${mask}"`], [`"sessionId": "${plain}"`, `"sessionId": "${mask}"`], [`"password": "${digits}"`, `"password": "${mask}"`], [`"api-key" : "${plain}"`, `"api-key" : "${mask}"`],
+  // 画面の文と、記録の形
+  [`Expected: "Password: ${word}"`, `Expected: "Password: ${mask}"`], [`パスワード: ${word}を入力`, `パスワード: ${mask}を入力`], [`パスワード：${word}`, `パスワード：${mask}`], [`トークン: ${plain}`, `トークン: ${mask}`],
+  [`セッション ID: ${plain}`, `セッション ID: ${mask}`], [`ID: x / PW: ${word}`, `ID: x / PW: ${mask}`], [`シークレット: ${plain}`, `シークレット: ${mask}`], [`認証コード: ${digits}`, `認証コード: ${mask}`], [`password: ${digits}`, `password: ${mask}`],
+  [`{ token: '${plain}', password: undefined }`, `{ token: '${mask}', password: undefined }`], [`Cookie: theme=dark; sid=${plain}`, `Cookie: theme=${mask}; sid=${mask}`], [`Set-Cookie: sid=${plain}`, `Set-Cookie: sid=${mask}`],
+  // 名前にだけ引用符が付く形と、画面の構造
+  [`"token": ${plain},`, `"token": ${mask},`], [`"password": ${word}`, `"password": ${mask}`],
+  [`- textbox "Session ID": ${plain}`, `- textbox "Session ID": ${mask}`], [`- textbox "API key" [active]: ${plain}`, `- textbox "API key" [active]: ${mask}`],
+  // = の後は、文字だけの短い語も伏せる
+  ['/enter?u=x&password=opensesame', `/enter?u=x&password=${mask}`], [`/reset?token=${plain}`, `/reset?token=${mask}`], [`password="${word}"`, `password="${mask}"`]
+]
+
+// 1 文字も変えずに残す文。値ではなく、不合格の理由だけが書いてある。伏せると、期待と実際が同じ ******** になり、何が違ったかが分からない。
+const shown = (expected, received) => `Error: expect(locator).toHaveText(expected) failed\n\nLocator:  getByRole('alert')\nExpected: ${JSON.stringify(expected)}\nReceived: ${JSON.stringify(received)}\nTimeout:  500ms`
+const differs = (...lines) => `Error: expect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 1\n\n  Object {\n${lines.join('\n')}\n  }`
+const url = received => `Error: expect(page).toHaveURL(expected) failed\n\nExpected pattern: /done/\nReceived string:  "${received}"\nTimeout: 500ms`
+const setCookie = (expected, received) => `Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: "${expected}"\nReceived string:    "${received}"`
+export const reasons = [
+  // 画面の検証の文
+  shown('パスワード: 8文字以上で入力してください', 'パスワード: 6文字以上で入力してください'), shown('パスワード: 必須です', 'パスワード: 入力してください'), shown('パスワード：必須です', 'パスワード：入力してください'), shown('パスワード: 8-64 文字', 'パスワード: 6-64 文字'),
+  shown('トークン: 期限切れです', 'トークン: 無効です'), shown('Password: required', 'Password: must not be empty'), shown('password: Must contain at least 8 characters', 'password: invalid'), shown('Session: expired', 'Session: active'),
+  shown('token: invalid', 'token: expired, please log in'), shown('Cookie: 同意が必要です', 'Cookie: 同意済みです'), shown('Cookie: SameSite=Strict; Secure', 'Cookie: SameSite=Lax; Secure'),
+  shown('Cookie: HttpOnly/Secure', 'Cookie: HttpOnly'), shown('password: required,min:8', 'password: required,min:6'),
+  // 見出しが : で終わる部品の名前
+  "Error: expect(locator).toBeVisible() failed\n\nLocator: getByLabel('Password:').first()\nExpected: visible\nError: element(s) not found", "Error: locator.click: Error: strict mode violation: getByText('トークン：').locator('b') resolved to 2 elements",
+  // 応答の本文。型の名前は、本物が出す形
+  ...['null', 'undefined', '12345', 'false', '[Function check]', 'Map {', 'Session {', '2026-12-27T01:02:03.000Z', '[Error: 切れた]'].map(received => differs('-   "token": Any<String>,', `+   "token": ${received},`)),
+  differs('    "session": Object {', '-     "active": true,', '+     "active": false,', '    },'), differs('-   "session": "active",', '+   "session": "expired",'), differs('    "errors": Object {', '-     "password": "too_short",', '+     "password": "required",', '    },'),
+  differs('    "errors": Object {', '      "password": Array [', '-       "8 文字以上",', '+       "6 文字以上",', '      ],', '    },'), differs('-   "hasPassword": true,', '+   "hasPassword": false,', '-   "resetPassword": true,', '+   "resetPassword": false,'),
+  differs('-   "token": StringContaining "x",', '+   "token": 1,'), differs('-   "password": "validation.required",', '+   "password": "validation.min",'),
+  'Error: expect(received).toContainEqual(expected) // deep equality\n\nExpected value: ObjectContaining {"token": Any<String>}\nReceived array: [{"name": "x", "session": {"id": 1}, "token": null}]',
+  // URL と Cookie
+  url('http://127.0.0.1:3000/login?next=%2Fdashboard'), url('http://127.0.0.1:3000/reset?token=undefined'), setCookie('Max-Age=0', 'session=; Path=/; HttpOnly'), setCookie('session=;', 'session=deleted; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/'),
+  'Error: expect(received).toContainEqual(expected) // deep equality\n\nExpected value: ObjectContaining {"httpOnly": true, "name": "session", "secure": true}\nReceived array: [{"httpOnly": true, "name": "session", "sameSite": "Lax", "secure": false}]',
+  // 照合の名前と、認証の方式の名前
+  'Error: expect(locator).toMatchAriaSnapshot(expected) failed\n\n- - textbox "Session": active\n+ - textbox "Session": expired\n+ - combobox "認証コード"',
+  'Error: expect(received).toBeGreaterThanOrEqual(expected)\n\nExpected: >= 2\nReceived:    1', 'Error: 401 Basic authentication required', 'Error: Bearer authorization is missing'
+]
