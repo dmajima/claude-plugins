@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "frontmatter": {
+    "allowed-tools": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Agent(architect)",
+      "Agent(dba)"
+    ]
+  }
+}

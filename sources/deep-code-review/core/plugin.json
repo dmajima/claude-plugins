@@ -1,0 +1,38 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "deep-code-review",
+  "version": "2.3.1",
+  "description": "コードと PR の観点別レビュー、指摘の確認と報告",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "code-review",
+    "plugin",
+    "multi-agent",
+    "multi-skill",
+    "pr-review",
+    "github",
+    "azure-devops",
+    "security",
+    "lint",
+    "test",
+    "dependency",
+    "architecture",
+    "frontend",
+    "tfs",
+    "on-premises",
+    "ntlm",
+    "multi-language",
+    "csharp",
+    "python",
+    "javascript",
+    "typescript",
+    "html",
+    "css",
+    "php",
+    "sql",
+    "confidence-score"
+  ]
+}

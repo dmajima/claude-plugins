@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "plugin": "deep-code-review",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:23:27Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "4960e3b5f952d9bbd42f26ca679633fad5a6a0ce",
+        "version": "2.3.1"
+      },
+      "frozen": {
+        "digest": "309606a0bb6ded0a7b14e6635f741e4ff415ac1a86362b5929695e71e9fb8fa5",
+        "files": 339
+      }
+    }
+  ]
+}

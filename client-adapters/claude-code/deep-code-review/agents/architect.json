@@ -1,0 +1,8 @@
+{
+  "formatVersion": 1,
+  "frontmatter": {
+    "model": "opus",
+    "tools": "Read, Grep, Glob",
+    "memory_scope": "project"
+  }
+}

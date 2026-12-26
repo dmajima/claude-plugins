@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "frontmatter": {
+    "allowed-tools": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Agent(implementation-engineer)",
+      "Agent(linter-static-analysis)",
+      "Agent(performance-reviewer)"
+    ]
+  }
+}
