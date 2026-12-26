@@ -91,6 +91,7 @@ export const reasons = {
   HOOK_PORTABLE: ['native', 'error', '標準版は固有機能を持たない。未対応（unsupported）に分類する'],
   HOOK_EVENT: ['native', 'error', 'そのホストに無いイベント'],
   HOOK_ENTRY: ['native', 'warning', 'フックの入口（run.mjs）に、登録した機能の ID が無い。守りなら、いつも止まる'],
+  HOOK_LIMIT: ['native', 'warning', 'フックの入口が自分で終える上限が、登録した打ち切りの秒数以上になっている。ホストに打ち切られて、理由が残らない'],
   HOOK_OVERLAP: ['native', 'warning', '同じ機能の 2 つの matcher が重なるかを、機械では決められない。重なると、同じ判定が 2 回出る'],
   HOOK_HANDLER: ['native', 'error', 'フックの登録の形が正しくないか、生成器が決める項目を書いている'],
   GUARD_UNSUPPORTED: ['native', 'error', '拒否を保証できない配布先に、守りを出力しようとしている'],
@@ -152,6 +153,20 @@ export const reasons = {
   WORK_TRACKED: ['repository', 'error', '作業領域（.agent/.local/ か、除外した .agent/）に、追跡済みのファイルがある'],
   WORK_IGNORED: ['repository', 'error', '管理対象の .agent/ のファイルが、除外の設定に入っている'],
   WORK_UNIGNORED: ['repository', 'warning', '.agent/.local/ が Git の除外の設定に入っていない']
+}
+
+// 操作が止まったときに、--json の reason に入る値。上の指摘とは別で、何かを調べた結果ではない。上の表の WORK_TRACKED と LEDGER_SCHEMA が入ることもある。
+export const stops = {
+  LOCKED: 'ほかの操作が動いているか、前の操作が途中で終わっている',
+  JOURNAL_PENDING: '前の操作が途中で終わり、変更の一覧が残っている。recover で戻す',
+  JOURNAL_INVALID: '変更の一覧か、控えの内容が正しくない。何も戻していない',
+  PLAN_CONFLICT: '計画した後に、書く先のファイルが変わった。自分の変更は戻してある',
+  UNCOMMITTED: '消すか上書きする場所に、コミットしていない内容がある',
+  IMPORT_CONFLICT: '旧構成と新構成の両方で変わり、合わせられないファイルがある',
+  GIT_FAILED: 'git が動かないか、失敗した',
+  GIT_UNREADABLE: 'コミットの中の内容を読めない（一部だけを取得した複製など）',
+  GIT_CONFIG_UNSAFE: '開いたリポジトリの Git の設定に、打ち消せない変換の命令がある',
+  FAILED: 'そのほかの失敗。理由は message に書く'
 }
 
 // validate が 1 つのプラグインについて判定する区分と、check がリポジトリ全体について判定する区分。

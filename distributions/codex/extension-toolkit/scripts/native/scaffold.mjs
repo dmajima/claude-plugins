@@ -1,8 +1,8 @@
 // 操作の入口。既定はプレビューで、--apply を付けたときだけ書く。ネットワークと、Git への書き込みは使わない。
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { applyChanges, recover } from './apply.mjs'
-import { byteOrder, coreOf, ledgerOf, readBytes, rootPath } from './files.mjs'
+import { applyChanges, recover, requireIdle } from './apply.mjs'
+import { byteOrder, coreOf, ledgerOf, readBytes, rootPath, sha256 } from './files.mjs'
 import { planImport } from './importer.mjs'
 import { appendEvent, foldLedger, frozenDigest, ledgerText, readLedger } from './ledger.mjs'
 import { addAgent, addCommand, addHook, addMcp, addSkill, create, newlineNote, Plan, placeOutputs, requireSource } from './operations.mjs'
@@ -39,7 +39,7 @@ function finish(root, operation, plan, args, extra = {}) {
   const describe = ({ path, before, after }) => ({ path, action: after === null ? 'delete' : before === null ? 'add' : 'change' })
   const marks = { add: '追加', change: '変更', delete: '削除' }
   let ignored = true, left = []
-  if (args.apply && changes.length) ({ ignored, left = [] } = applyChanges(root, operation, changes))
+  if (args.apply) ({ ignored, left = [] } = applyChanges(root, operation, changes, { same: plan.same }))
   const files = changes.map(describe)
   const notes = [...plan.notes, ...left.map(place => `変更は全て書いた。作業域を片付けられなかった: ${place}。ほかのプログラムが使い終わったら、recover --apply で片付ける`), ...(ignored ? [] : ['.agent/.local/ が Git の除外の設定に入っていない。.gitignore に /.agent/.local/ を足すかを、利用者に確かめる'])]
   print(args, { ok: true, operation, applied: Boolean(args.apply && changes.length), files, notes, ...extra }, [
@@ -93,6 +93,7 @@ function runBuild(root, args, shared, apply) {
   const all = new Plan(root)
   for (const { name, plan, report, built } of plans) {
     for (const change of plan.list) all.changes.set(change.path, change)
+    for (const [path, digest] of plan.same) all.same.set(path, digest)
     for (const line of report.lines({ verbose: args.verbose })) all.notes.push(`${name} ${line}`)
     if (built) all.notes.push(`${name}: ${built.outputs.map(({ target, files, bytes }) => `${target} ${files.size} 件 ${bytes} バイト`).join('、')}`)
   }
@@ -118,19 +119,26 @@ function runImport(root, args) {
   }
   const plan = new Plan(root)
   for (const change of [...result.changes, result.record]) if (!(change.before && change.after && change.before.equals(change.after))) plan.changes.set(change.path, change)
+  const written = readBytes(root, ledgerOf(name))
   const ledger = readLedger(root, name)
+  for (const [path, digest] of [...result.seen, [ledgerOf(name), written && sha256(written)]]) if (!plan.changes.has(path)) plan.same.set(path, digest)
   const { source } = result
   const last = [...(ledger?.events ?? [])].reverse().find(event => event.type === 'imported')
   if (last?.source.tree !== source.tree || last?.source.commit !== source.commit) {
     const frozen = frozenDigest(root, source.commit, name)
     const event = { type: 'imported', at: args.at ?? new Date().toISOString().replace(/\.\d+Z$/, 'Z'), source: { commit: source.commit, tree: source.tree, version: source.version }, frozen, ...(result.again && { again: true }) }
+    plan.same.delete(ledgerOf(name))
     plan.changes.set(ledgerOf(name), { path: ledgerOf(name), before: readBytes(root, ledgerOf(name)), after: Buffer.from(ledgerText(appendEvent(ledger, name, event))) })
   }
   plan.notes.push(`${result.again ? '取り込み直し' : '取り込み'}: ${source.revision} の ${source.commit.slice(0, 12)}、plugins/${name} の tree ${source.tree}`, ...result.notes)
   if (!result.again) plan.notes.push(...newlineNote(root, `${coreOf(name)}/plugin.json`))
   if (result.kept.length) plan.notes.push(`手を入れた内容を残したファイル ${result.kept.length} 件`)
   if (result.merged.length) plan.notes.push(`併合したファイル: ${result.merged.join('、')}`)
-  if (result.review.length) plan.notes.push(`人が確かめる箇所 ${result.review.length} 件${args.verbose ? `:\n${result.review.map(({ path, line, reason }) => `  ${path}${line ? `:${line}` : ''} ${reason}`).join('\n')}` : '（--verbose か、--json の review で示す）'}`)
+  const listed = items => items.map(({ path, line, reason }) => `  ${path}${line ? `:${line}` : ''} ${reason}`).join('\n')
+  // 前回から変わったものは、多くの既知の箇所に埋もれるので、いつも示す。
+  const fresh = result.review.filter(item => item.fresh)
+  if (fresh.length) plan.notes.push(`前回の取り込みから変わった、人が確かめる箇所 ${fresh.length} 件:\n${listed(fresh.slice(0, args.verbose ? undefined : 30))}${!args.verbose && fresh.length > 30 ? '\n  （残りは --verbose か、--json の review で示す）' : ''}`)
+  if (result.review.length) plan.notes.push(`人が確かめる箇所${fresh.length ? '（変わっていないものを含む）' : ''} ${result.review.length} 件${args.verbose ? `:\n${listed(result.review)}` : '（--verbose か、--json の review で示す）'}`)
   return finish(root, 'import', plan, args, summary)
 }
 
@@ -145,6 +153,7 @@ function main() {
   if (rest.length) throw Error(`余分な引数: ${rest.join(' ')}`)
   const root = rootPath(args.root)
   const shared = args['shared-root'] ? { root: rootPath(args['shared-root']), directory: 'sources/_shared' } : undefined
+  if (args.apply && operation !== 'recover') requireIdle(root)
   const simple = { create, 'add-skill': addSkill, 'add-mcp': addMcp, 'add-hook': addHook, 'add-agent': addAgent, 'add-command': addCommand, register, 'sync-readme': syncReadme, unregister, switch: switchPlugin, withdraw }
   if (simple[operation]) return finish(root, operation, simple[operation](root, args, { shared }), args)
   if (operation === 'plan') return runBuild(root, args, shared, false)

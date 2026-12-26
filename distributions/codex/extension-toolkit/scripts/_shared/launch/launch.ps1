@@ -54,7 +54,8 @@ function Resolve-Physical([string]$path) {
       if ($ranges.Contains($current) -or -not [IO.Directory]::Exists($current)) { return $null }
       if (([int][IO.File]::GetAttributes($current)) -band 1024) {
         $target = @((Get-Item -LiteralPath $current -Force).Target)[0]
-        if ($target) {
+        # A folder where a volume is mounted has no other spelling. It is the place itself, not a link.
+        if ($target -and $target -notmatch '^[\\?.]*Volume\{') {
           if ($target.StartsWith('\\')) { return $null }
           $rest = @($steps | Select-Object -Skip ($i + 1)) -join '\'
           $next = [IO.Path]::Combine([IO.Path]::Combine([IO.Path]::GetDirectoryName($current), $target), $rest)

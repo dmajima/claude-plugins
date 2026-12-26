@@ -3,9 +3,12 @@
 // リポジトリの設定は、第三者が書いたものかもしれない。設定にある命令を起こさず、ネットワークへも出ない。
 // 対象は -C で渡し、作業ディレクトリはこのスクリプトの場所にする。Windows は、作業ディレクトリの実行ファイルを先に探す。
 import { spawnSync } from 'node:child_process'
-import { dirname } from 'node:path'
+import { copyFileSync, lstatSync, mkdtempSync, rmSync, utimesSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { accountHome, HookFailure, narrowPath } from '../_shared/launch/entry.mjs'
+import { readText } from './paths.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const outputLimit = 64 * 1024 * 1024
@@ -26,11 +29,11 @@ export function gitAt(root, until) {
   narrowPath([root])
   const env = environment()
 
-  function run(args, { input = '', accept = [0] } = {}) {
+  function run(args, { input = '', accept = [0], more = {} } = {}) {
     const left = until - Date.now()
     if (left <= 0) throw new HookFailure('TIME_LIMIT')
     const { status, stdout, error } = spawnSync('git', ['-C', root, '--no-optional-locks', '--literal-pathspecs', '-c', 'core.fsmonitor=false', ...args],
-      { cwd: here, env, input, timeout: left, killSignal: 'SIGKILL', maxBuffer: outputLimit, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
+      { cwd: here, env: { ...env, ...more }, input, timeout: left, killSignal: 'SIGKILL', maxBuffer: outputLimit, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
     if (error?.code === 'ENOENT') throw new HookFailure('GIT_MISSING')
     if (error?.code === 'ETIMEDOUT') throw new HookFailure('TIME_LIMIT')
     if (error || !accept.includes(status)) throw new HookFailure('GIT_FAILED')
@@ -48,7 +51,23 @@ export function gitAt(root, until) {
     return drivers.flatMap(driver => ['-c', `${driver}.clean=`, '-c', `${driver}.process=`, '-c', `${driver}.required=false`])
   }
 
-  return {
+  // git diff は、時刻だけが違うファイルがあると、索引を書き直し、リポジトリに置かれたフック（post-index-change）を起こす。
+  // 索引の写しを使わせ、フックの置き場を空の所へ向けて、開いたリポジトリには何も書かず、何も起こさない。
+  function changedFrom(base, folders) {
+    const folder = mkdtempSync(join(tmpdir(), 'index-'))
+    try {
+      const [index, copy] = [resolve(root, run(['rev-parse', '--git-path', 'index']).stdout.toString().replace(/\r?\n$/, '')), join(folder, 'index')]
+      const stat = lstatSync(index, { throwIfNoEntry: false })
+      if (stat) {
+        copyFileSync(index, copy)
+        // Git は、索引より後に変わったかもしれないファイルを、時刻だけで決めずに中身で比べる。写しの時刻が新しいと、それを見落とす。
+        utimesSync(copy, stat.atime, new Date(Math.floor(stat.mtimeMs)))
+      }
+      return list(['-c', 'core.splitIndex=false', '-c', `core.hooksPath=${join(folder, 'none')}`, ...withoutFilters(), 'diff', ...namesOnly, '--ignore-submodules=dirty', base, '--', ...folders], { more: { GIT_INDEX_FILE: copy } })
+    } finally { try { rmSync(folder, { recursive: true, force: true, maxRetries: 3 }) } catch { /* ほかのプロセスが掴んでいる写しが残るだけ。答えは出ている */ } }
+  }
+
+  const git = {
     // 作業ツリーのルート。作業ツリーの中でなければ null。
     top() {
       const { status, stdout } = run(['rev-parse', '--show-toplevel'], { accept: [0, 128] })
@@ -63,25 +82,42 @@ export function gitAt(root, until) {
     staged: folders => list(['diff-index', '--cached', ...namesOnly, 'HEAD', '--', ...folders]),
     unsaved: (folders, untracked) => list([...withoutFilters(), 'status', '--porcelain=v1', '-z', '--no-renames',
       `--untracked-files=${untracked ? 'all' : 'no'}`, '--ignore-submodules=dirty', '--', ...folders]).map(entry => entry.slice(3)),
+    // 索引の内容が、base と違うパス。
+    stagedFrom: (base, folders) => list(['diff-index', '--cached', ...namesOnly, base, '--', ...folders]),
+    // HEAD の内容が、base と違うパス。
+    committedFrom: (base, folders) => list(['diff-tree', '-r', ...namesOnly, base, 'HEAD', '--', ...folders]),
+    // 作業中の内容が、base と違うパス。消したものを含む。untracked なら、まだ追跡していないファイルも見る。
+    workingFrom(base, folders, untracked) {
+      const changed = changedFrom(base, folders)
+      if (!untracked) return changed
+      const fresh = list(['ls-files', '--others', '--exclude-standard', '-z', '--', ...folders])
+      // 追跡していないファイルは、base にあっても「消した」と出る。中身が同じなら、違いではない。base に無いものは、比べるまでもない
+      // （取り込んだ直後は数百件になり、1 件ずつ尋ねると、打ち切りまでに終わらない）。
+      const gone = new Set(changed)
+      const named = fresh.filter(path => gone.has(path) && !path.includes('\n'))
+      const then = git.contents(named.map(path => `${base}:${path}`))
+      const same = new Set(named.filter((path, i) => then[i] !== null && then[i] === readText(root, path)?.replaceAll('\r\n', '\n')))
+      return [...new Set([...changed, ...fresh])].filter(path => !same.has(path))
+    },
     // base から分かれた後の commit で変わったパス。共通の祖先が無ければ null。
     since(base, folders) {
       const { status, stdout } = run(['merge-base', base, 'HEAD'], { accept: [0, 1] })
       if (status !== 0) return null
       return list(['diff-tree', '-r', ...namesOnly, stdout.toString().trim(), 'HEAD', '--', ...folders])
     },
-    // names（<commit>:<パス> か :<パス>）の中身。その名前が無ければ null。
+    // names（<commit>:<パス> か :<パス>）のファイルの中身。その名前が無いか、ファイルでなければ null。
     contents(names) {
       if (!names.length) return []
       const { stdout } = run(['cat-file', '--batch=%(objecttype) %(objectsize)'], { input: names.join('\n') + '\n' })
       let at = 0
       return names.map(name => {
         const end = stdout.indexOf('\n', at)
-        const [type, size] = stdout.toString('utf8', at, end).split(' ')
+        const [, type, size] = /^(blob|tree|commit|tag) (\d+)$/.exec(stdout.toString('utf8', at, end)) ?? []
         at = end + 1
-        if (type === 'blob') {
-          const data = stdout.toString('utf8', at, at + Number(size))
+        if (type) {
+          const from = at
           at += Number(size) + 1
-          return data
+          return type === 'blob' ? stdout.toString('utf8', from, from + Number(size)) : null
         }
         // 部分的な clone では、名前はあるのに中身が手元に無いことがある。それを「無い」とは言わない。
         if (run(['rev-parse', '--quiet', '--verify', name], { accept: [0, 1] }).status === 0) throw new HookFailure('GIT_FAILED')
@@ -89,4 +125,5 @@ export function gitAt(root, until) {
       })
     }
   }
+  return git
 }

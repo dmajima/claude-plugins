@@ -117,21 +117,24 @@ export function repositoryRanges(directory) {
 export function narrowPath(directories) {
   const spell = path => (windows ? path.toLowerCase() : path) + (path.endsWith(sep) ? '' : sep)
   const ranges = directories.flatMap(repositoryRanges).map(spell)
+  // 開けない場所は、途中の階層なら、範囲の外とみなす。範囲のルートは開けているので、その中なら、もう止まっている。
+  const judge = (path, last) => {
+    let real
+    try { real = realpathSync.native(path) } catch (error) { return !last && ['EPERM', 'EACCES'].includes(error.code) }
+    // Windows でドライブから始まらないのは、リンクの先がネットワークの場所の場合
+    return !(windows && !/^[A-Za-z]:\\/.test(real)) && !ranges.some(range => spell(real).startsWith(range))
+  }
   const known = new Map()
-  const outside = path => {
-    if (!known.has(path)) {
-      let real = ''
-      try { real = realpathSync.native(path) } catch { /* 無い場所 */ }
-      // Windows でドライブから始まらないのは、リンクの先がネットワークの場所の場合
-      known.set(path, real && !(windows && !/^[A-Za-z]:\\/.test(real)) && !ranges.some(range => spell(real).startsWith(range)))
-    }
-    return known.get(path)
+  const outside = (path, last) => {
+    const key = `${last} ${path}`
+    if (!known.has(key)) known.set(key, judge(path, last))
+    return known.get(key)
   }
   const kept = (process.env.PATH ?? '').split(delimiter).filter(item => {
     if (!isAbsolute(item) || (windows && !/^[A-Za-z]:[\\/]/.test(item))) return false
     // 上の階層から順に見て、範囲に入ったところで止まる。範囲の中のリンクがどこを指すかは、リポジトリの側が決められるので、先は使わない。
     const ends = [...item.matchAll(windows ? /[\\/]+/g : /\/+/g)].slice(1).map(found => found.index)
-    return [...ends, item.length].every(end => outside(item.slice(0, end)))
+    return ends.every(end => outside(item.slice(0, end), false)) && outside(item, true)
   })
   // 空の PATH は、Linux では作業ディレクトリを探す。残る項目が無ければ、外部の命令の無い、この部品の場所にする。
   process.env.PATH = kept.join(delimiter) || dirname(fileURLToPath(import.meta.url))

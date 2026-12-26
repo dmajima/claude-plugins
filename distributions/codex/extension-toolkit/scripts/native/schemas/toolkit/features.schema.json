@@ -31,8 +31,8 @@
     },
     "marker": {
       "type": "string",
-      "pattern": "^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9._*-]+(?:/[A-Za-z0-9._*-]+)*$",
-      "description": "利用者単位の領域（~/.agent/.local/plugins/<名前>/）からの相対。* は階層の中だけ"
+      "pattern": "^(?!\\.(?:agent|claude)/)(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9._*-]+(?:/[A-Za-z0-9._*-]+)*$",
+      "description": "利用者単位の領域（~/.agent/.local/plugins/<名前>/）からの相対。* は階層の中だけ。領域そのものの場所（.agent/ など）からは書かない"
     },
     "feature": {
       "type": "object",

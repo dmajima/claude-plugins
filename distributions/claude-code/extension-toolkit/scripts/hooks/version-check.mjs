@@ -13,6 +13,8 @@
 // 比べる相手
 //   新構成  公開の枝（origin/main、無ければ main。base があれば、そのコミット）の版。公開中の版から 1 回上げれば足りる（ADR-106）。
 //           取り込んだプラグインは、旧構成で公開した版よりも上でなければならないので、両方のマニフェストを見る。公開の枝が無ければ HEAD。
+//           commit した後の内容が、プラグインの全体で公開の枝と同じなら、変更とみなさない。main を取り込む途中と、公開の内容へ戻したときに、
+//           HEAD との差に現れる。パスごとには決めない。main の版を採って競合を解くと、残っている自分の変更は、HEAD との差に現れない。
 //   旧構成  全てのコミットで版を上げる決まりなので HEAD。commit 済みの変更だけがあれば、公開の枝。
 // 相手に無いプラグインは、まだ公開していないので、上げなくてよい。
 //
@@ -110,11 +112,26 @@ export function versionCheck({ worktree: root, paths, compare, base: given, unti
   let answer
   const regenerated = () => (answer ??= touched([...committed, ...pending]) || touched(git.unsaved([generator], true)) || touched((base && git.since(base, [generator])) ?? []))
 
+  // commit した後に残る内容のうち、公開の枝と違うパス。
+  function differing() {
+    if (compare === 'index') return git.stagedFrom(base, folders)
+    const working = git.workingFrom(base, folders, compare !== 'all' && compare !== 'include')
+    if (compare === 'include') return [...git.stagedFrom(base, folders).filter(path => !under(path)), ...working.filter(under)]
+    if (compare === 'stop' || !paths.length) return working
+    return [...git.committedFrom(base, folders).filter(path => !under(path)), ...working.filter(under)]
+  }
+  // 公開の枝と違うプラグインか。新構成だけで見る（旧構成は、全てのコミットで上げる）。Git には、要るときに 1 回だけ尋ねる。
+  let own
+  const mine = plugin => !base || (own ??= new Set(owners(root, differing(), known, regenerated).filter(([, structure]) => structure === 'new').map(([name]) => name))).has(plugin)
+
   // 版の更新が要るプラグイン。名前 → { structure, reference }。旧構成は、未コミットの変更があれば HEAD と比べる。
   const plugins = new Map()
   for (const [changed, former] of [[committed, base], [pending, 'HEAD']]) {
     const chosen = paths.length && compare !== 'include' ? changed.filter(under) : changed
-    for (const [plugin, structure] of owners(root, chosen, known, regenerated)) plugins.set(plugin, { structure, reference: structure === 'new' ? base ?? 'HEAD' : former })
+    for (const [plugin, structure] of owners(root, chosen, known, regenerated)) {
+      if (structure === 'new' && !mine(plugin)) continue
+      plugins.set(plugin, { structure, reference: structure === 'new' ? base ?? 'HEAD' : former })
+    }
   }
 
   // Git から読むものは、まとめて 1 回で読む。

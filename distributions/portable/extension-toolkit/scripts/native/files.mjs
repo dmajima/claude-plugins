@@ -1,7 +1,8 @@
 // ファイルと Git の読み取り、要約値、名前の決まり。生成器と検査器の全体で使う。
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { copyFileSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -55,9 +56,10 @@ export function gitOptions() {
 }
 
 // 対象は -C で渡し、git は信頼できる場所から起こす。失敗は、終了コードを status に残した GIT_FAILED の例外にする。
-export function runGit(root, args, input) {
+export function runGit(root, args, input, more = {}) {
   try {
-    return execFileSync('git', ['--no-optional-locks', '-C', root, ...args], { ...gitOptions(), ...(input !== undefined && { input, stdio: ['pipe', 'pipe', 'pipe'] }) })
+    const { env, ...options } = gitOptions()
+    return execFileSync('git', ['--no-optional-locks', '-C', root, ...args], { ...options, env: { ...env, ...more }, ...(input !== undefined && { input, stdio: ['pipe', 'pipe', 'pipe'] }) })
   } catch (error) {
     const said = error.stderr?.toString('utf8').split('\n')[0].trim().slice(0, 200)
     const reason = error.code === 'ENOENT' ? 'git が見つからない' : [error.status ?? error.code ?? error.signal, said].filter(Boolean).join(' ')
@@ -94,8 +96,22 @@ export function comparing(root) {
   return drivers.flatMap(driver => ['-c', `${driver}.clean=`, '-c', `${driver}.process=`, '-c', `${driver}.required=false`])
 }
 // 基準のコミットから変わったパス（消えたものを含む）。
+// git diff は、時刻だけが違うファイルがあると、索引を書き直し、リポジトリに置かれたフック（post-index-change）を起こす。--no-optional-locks では
+// 止まらない。索引の写しを使わせ、フックの置き場を空の所へ向けて、開いたリポジトリには何も書かず、何も起こさない。
 export function changedPaths(root, commit, options = [], paths = []) {
-  return gitBytes(root, ...comparing(root), 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=dirty', '--name-only', '-z', '--relative', ...options, commit, '--', ...paths).toString('utf8').split('\0').filter(Boolean)
+  const folder = mkdtempSync(join(tmpdir(), 'index-'))
+  try {
+    const [index, copy] = [resolve(root, readGit(root, 'rev-parse', '--git-path', 'index')), join(folder, 'index')]
+    const stat = lstatSync(index, { throwIfNoEntry: false })
+    if (stat) {
+      copyFileSync(index, copy)
+      // Git は、索引より後に変わったかもしれないファイルを、時刻だけで決めずに中身で比べる。写しの時刻が新しいと、それを見落とす。
+      utimesSync(copy, stat.atime, new Date(Math.floor(stat.mtimeMs)))
+    }
+    const settings = ['core.fsmonitor=false', 'core.quotepath=false', 'core.splitIndex=false', `core.hooksPath=${join(folder, 'none')}`].flatMap(item => ['-c', item])
+    return runGit(root, [...settings, ...comparing(root), 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=dirty', '--name-only', '-z', '--relative', ...options, commit, '--', ...paths], undefined, { GIT_INDEX_FILE: copy })
+      .toString('utf8').split('\0').filter(Boolean)
+  } finally { try { rmSync(folder, { recursive: true, force: true, maxRetries: 3 }) } catch { /* ほかのプロセスが掴んでいる写しが残るだけ。答えは出ている */ } }
 }
 // コミットしていない内容のあるパス。Git の外では null。
 export function uncommitted(root, places, { ignored = false } = {}) {

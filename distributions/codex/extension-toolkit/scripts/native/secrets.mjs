@@ -11,21 +11,33 @@ const shaped = [
   ['Slack のトークン', /(?:\bxox[abeoprs]-|\bxapp-\d-|hooks\.slack\.com\/(?:services|workflows)\/)([A-Za-z0-9/-]{10,255})/g],
   ['Google の鍵', /\b(?:AIza|GOCSPX-|ya29\.)([0-9A-Za-z_-]{20,255})/g],
   ['モデルの API の鍵', /\bsk-((?:[a-z]{2,12}-)?[A-Za-z0-9_-]{20,255})/g],
-  ['パッケージ管理のトークン', /\b(?:npm_|pypi-|dckr_pat_)([A-Za-z0-9_-]{27,255})/g],
+  ['パッケージ管理のトークン', /\b(?:npm_(?=[A-Za-z0-9]{36}(?![A-Za-z0-9_]))|pypi-AgE|dckr_[po]at_)([A-Za-z0-9_-]{27,255})/g],
   ['決済の鍵', /\b(?:[sr]k_(?:live|test)_|whsec_)([A-Za-z0-9+/=]{20,255})/g],
   ['ストレージの鍵', /\b(?:AccountKey|SharedAccessKey)=([A-Za-z0-9+/]{40,255}={0,2})/g],
   ['秘密鍵', /-----BEGIN (?:[A-Z0-9]{1,12} ){0,3}PRIVATE KEY(?: BLOCK)?-----(?:(?:\\[nr]|[\s"'`,+\\]){0,40}([A-Za-z0-9+/=]{16,})|[\s\S]{0,400}?([A-Za-z0-9+/]{40,}))/g],
   ['署名つきトークン', /\beyJ[A-Za-z0-9_-]{10,2000}\.(eyJ[A-Za-z0-9_-]{10,8000}\.[A-Za-z0-9_-]{10,2000})/g]
 ]
 
-// 置く場所の名前から分かる値。形が決まっていないので、値の中身も見る。[種類, 式, 値の最小の長さ]
+// 置く場所の名前から分かる値。形が決まっていないので、値の中身も見る。
 const secretName = '(?:password|passwd|passphrase|pwd|secret)'
 const keyName = '(?:(?:api|access|private|account|secret|signing|encryption)[_-]?key|token|credentials?|connection[_-]?string)'
 const quoted = '["\'`]?\\s{0,20}[:=]\\s{0,20}(?:"([^"\\s]{8,400})"|\'([^\'\\s]{8,400})\'|`([^`\\s]{8,400})`)'
 // 行の全体が 1 つの代入である場合。値の後ろの注釈（空白に続く # か //）は認める。
 const bare = (name, least) => new RegExp(`^[ \\t]{0,40}(?:export[ \\t]{1,4}|set[ \\t]{1,4}|-[ \\t]{1,4})?[\\w.-]{0,80}${name}[ \\t]{0,20}[:=][ \\t]{0,20}([^\\s"'\`,;<>{}()\\[\\]|\\\\]{${least},400})(?:[ \\t]{1,40}(?:#|//)[^\\n]{0,400})?[ \\t]*\\r?$`, 'gim')
+// / で区切ったパスは、値とみなさない。無作為な値は、大小文字と数字が細かく入れ替わる。
+const scrambled = text => (text.match(/[a-z](?=[A-Z0-9])|[A-Z](?=[0-9])|[0-9](?=[A-Za-z])/g) ?? []).length
+const isPath = value => value.includes('/') && value.split('/').every(part => scrambled(part) < 4)
+// Basic の値は、「利用者名:パスワード」を Base64 にしたもの。鍵を利用者名に置いてパスワードを空にする形と、ASCII でない文字もある。
+const isPair = value => {
+  const data = Buffer.from(value, 'base64')
+  const text = data.toString('utf8')
+  const plain = text.includes('\ufffd') ? data.toString('latin1') : text
+  return plain.includes(':') && !/[\x00-\x1f\x7f-\x9f]/.test(plain)
+}
+// [種類, 式, 値の最小の長さ, 値だけに当てる条件]
 const placed = [
-  ['認証のヘッダー', /\b(?:Bearer|Basic)\s{1,4}([A-Za-z0-9._~+/-]{20,2000}=*)/g, 20],
+  ['認証のヘッダー', /\bBearer\s{1,4}([A-Za-z0-9._~+/-]{20,2000}=*)/g, 20, value => !isPath(value)],
+  ['認証のヘッダー', /\bBasic\s{1,4}([A-Za-z0-9+/]{16,2000}={0,2})/g, 0, isPair], // 長さは式で見る。数字を含まない値もある
   ['接続文字列のパスワード', /\b(?:server|data source|host|user id|uid|user|database|initial catalog)\s{0,3}=[^;"'\n]{1,200};[^"'\n]{0,300}?\b(?:password|pwd)\s{0,3}=\s{0,3}([^;"'\s]{6,200})/gi, 6],
   ['パスワードなどの代入', new RegExp(secretName + quoted, 'gi'), 8],
   ['鍵やトークンの代入', new RegExp(keyName + quoted, 'gi'), 16],
@@ -63,8 +75,8 @@ export function findSecrets(text, { binary = false } = {}) {
   const scan = (rule, pattern, accept) => { for (const match of text.matchAll(pattern)) { if (found.length >= findingLimit) return; if (accept(match)) add(rule, match) } }
   for (const [rule, pattern] of shaped) scan(rule, pattern, match => !masked(value(match)))
   if (binary) return found
-  for (const [rule, pattern, least] of placed) {
-    scan(rule, pattern, match => { const text = value(match); return text.length >= least && !placeholder(text) && !reference(text) && mixed(text) && (least < 16 || /\d/.test(text)) })
+  for (const [rule, pattern, least, accept] of placed) {
+    scan(rule, pattern, match => { const text = value(match); return text.length >= least && (!accept || accept(text)) && !placeholder(text) && !reference(text) && mixed(text) && (least < 16 || /\d/.test(text)) })
   }
   scan('URL の中のパスワード', inUrl, match => !placeholder(match[1]) && !reserved(match[2]))
   return found

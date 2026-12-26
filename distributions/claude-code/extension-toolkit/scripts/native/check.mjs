@@ -154,8 +154,14 @@ function main() {
     checkListing(target, catalog, plugins, lines, report)
     counts[target] = catalog.data.plugins.length
   }
-  const support = supportText(root, shared)
-  if (support ? !lines.join('\n').includes(support) : hasSupport(lines.join('\n'))) report.add('CATALOG_SUPPORT', 'README.md')
+  // 読めない台帳は、プラグインごとの検査が報告している。表は作れないので、比べたことにせず、ほかの検査を続ける。
+  try {
+    const support = supportText(root, shared)
+    if (support ? !lines.join('\n').includes(support) : hasSupport(lines.join('\n'))) report.add('CATALOG_SUPPORT', 'README.md')
+  } catch (error) {
+    if (error.code !== 'LEDGER_SCHEMA') throw error
+    report.unexamined.add('catalog')
+  }
 
   const retired = []
   if (git && readGit(root, 'rev-parse', '--show-prefix') === '') checkWorkArea(root, report)

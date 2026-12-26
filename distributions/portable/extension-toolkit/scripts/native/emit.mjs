@@ -6,7 +6,8 @@ import { testPath } from './model.mjs'
 import { overlayFrontmatter } from './text.mjs'
 
 const pick = (source, keys) => Object.fromEntries(keys.filter(key => source[key] !== undefined).map(key => [key, source[key]]))
-const table = rows => rows.map(row => `| ${row.join(' | ')} |`).join('\n')
+// 縦線は、コードの中でも列の区切りになる（依存の版の「^1.0.0 || ^2.0.0」など）。
+const table = rows => rows.map(row => `| ${row.map(cell => cell.replace(/(?<!\\)\|/g, '\\|')).join(' | ')} |`).join('\n')
 
 class Output {
   constructor(target, name, report) {

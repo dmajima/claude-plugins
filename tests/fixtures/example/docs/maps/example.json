@@ -29,10 +29,10 @@
       ]
     },
     "codex": {
-      "tree": "3ffee2dc33a04846e8614fc08a5647a67037d9d6",
-      "digest": "a9c4ffebc1ce49a913a277cf69dbdf1089f98e213e1a466d9ee1a8622077574c",
+      "tree": "b9b5beb1287d4ab93a617182c47a25e1b864b80a",
+      "digest": "abee19350b31e77cd5d1e885906f85ae7fb0e34d6e541014c05a05c3f468b696",
       "files": 19,
-      "bytes": 52682,
+      "bytes": 53130,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
@@ -46,10 +46,10 @@
       ]
     },
     "copilot": {
-      "tree": "65d91c5ff375e62e36526c8a83ef430c3b8cd0f0",
-      "digest": "8c0216979fbc7acc45843307171881b0dae1682c09f44eb28c78346e701a727e",
+      "tree": "8026e512ad62fc01039ee5b3101d1060653e5c89",
+      "digest": "d5e93404c1aa17fe7e8eb5668fca642de03194180698968e7f32e4663be4b3bb",
       "files": 19,
-      "bytes": 51472,
+      "bytes": 51920,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
@@ -63,10 +63,10 @@
       ]
     },
     "claude-code": {
-      "tree": "bb6615871ddab77c1f110f3e38eaa8d330be3541",
-      "digest": "45963e3ff8c2ca736c4ad135d572a56523557bf63acbade369d541f08c91be35",
+      "tree": "b623b28908c14fe96182cd1185b72a05dccd81e5",
+      "digest": "7d45b4fa7477c0c07a3b950f9538e4d501a527685df31a1893d6caa8a63e5678",
       "files": 20,
-      "bytes": 52129,
+      "bytes": 52577,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
@@ -348,7 +348,7 @@
     },
     {
       "path": "scripts/_shared/launch/entry.mjs",
-      "sha256": "30ade945ad838a8ca18f37beb485083097af3c0bf28109ac967d7fa28aa8c3a1",
+      "sha256": "42e1e0b571db095438aa71c46153169b1bcd02bf2b6ec81b82521986534a1d1a",
       "mode": "100644",
       "from": "sources/_shared/launch/entry.mjs",
       "how": "share",
@@ -363,7 +363,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "cd44b0dee306391775ca2f03d6932868fc861b2524e01717b641d476e457b023",
+      "sha256": "68e76ea266733f2cac4d412ff41e9d496f7e68cf2fa208d4bcf4371720e8d75d",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
