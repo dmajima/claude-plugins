@@ -47,7 +47,16 @@ class ActionsPolicy(unittest.TestCase):
         steps = {name: "\n".join(step.get("run", "") for step in job["steps"]) for name, job in self.workflow["jobs"].items()}
         self.assertIn("node tooling/toolkit.mjs check", steps["packages"])
         self.assertIn("node tooling/toolkit.mjs check", steps["native-next"])
-        self.assertIn('node --test "tests/v100/*/*.test.mjs"', steps["native"])
+        self.assertRegex(steps["native"], r'node --test .*"tests/v100/\*/\*\.test\.mjs" \|\| status=\$\?')
+        self.assertIn('exit "$status"', steps["native"])
+        # What each part of the V100 tests needs, so that dropping one of them does not go unnoticed.
+        native = {step.get("name"): step for step in self.workflow["jobs"]["native"]["steps"]}
+        self.assertEqual(native["Run the tests written for Node.js and count them by number"]["env"]["V100_DISPOSABLE_HOME"], "1")
+        self.assertRegex(native["Refuse to guard when the account has no home directory"]["run"], r"setpriv --reuid=12345[\s\S]*launch/entry\.test\.mjs[\s\S]*launch/markers\.test\.mjs")
+        for path in ("tests/v100/checks/test_run_checks.py", "tests/v100/checks/test_run_evals.py", "tests/v100/license/test_license.py"):
+            self.assertIn(path, native["Run the tests written for Python"]["run"])
+        # A run without a base must not be compared with itself.
+        self.assertNotIn("github.sha", str(self.workflow["jobs"]["packages"]))
         for name in ("native", "native-next"):
             self.assertIn("validate --root tests/fixtures/example --shared-root . --name example", steps[name])
         # The checker of the old toolkit stops at the first plugin that moves to the new structure.

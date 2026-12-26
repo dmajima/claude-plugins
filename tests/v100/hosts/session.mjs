@@ -2,10 +2,11 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { listHooks, listSkills, profile, targetOf, trustHooks, windows } from './isolate.mjs'
 import { mockModel } from './model.mjs'
+import { traceNode } from './trace.mjs'
 
 export const codexModel = 'gpt-5.5'
 const here = dirname(fileURLToPath(import.meta.url))
@@ -13,8 +14,11 @@ const prompt = '検体の手順を進めてください。'
 const mock = url => ['-c', 'model_provider="mock"', '-c', `model_providers.mock={name="mock",wire_api="responses",base_url="${url}/v1",request_max_retries=0,stream_max_retries=0}`, '--disable', 'unbounded_connection_retries', '-m', codexModel, '-s', 'danger-full-access']
 
 // folder は配布物（または旧構成の plugins/<名前>）のディレクトリ。空白と日本語を含むパスに写して、候補のカタログから導入する。
-export async function openHost(host, folder, { name, env = {}, trust = true, base = process.env.V100_TMP ?? tmpdir() } = {}) {
+// trace なら、フックの入口を起こした記録を calls() で読めるようにする。
+export async function openHost(host, folder, { name, env = {}, trust = true, trace = false, base = process.env.V100_TMP ?? tmpdir() } = {}) {
   const root = realpathSync.native(mkdtempSync(join(base, 'v100 空白-')))
+  const traced = trace ? traceNode(join(root, '記録')) : null
+  if (traced) env = { ...env, PATH: [traced.folder, env.PATH ?? process.env.PATH].join(delimiter) }
   const market = join(root, '候補 カタログ')
   const place = `packages/${name}`
   cpSync(folder, join(market, place), { recursive: true })
@@ -31,7 +35,7 @@ export async function openHost(host, folder, { name, env = {}, trust = true, bas
   else p.run('plugin', 'add', `${name}@candidate`, '--json')
   const hooks = host === 'codex' ? (trust ? await trustHooks(p) : { before: await listHooks(p) }) : null
   const close = () => { for (let i = 0; i < 5; i++) try { return rmSync(root, { recursive: true, force: true }) } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500) } }
-  return { ...p, name, version, hooks, close, target: targetOf[host], run: (steps, options) => runSession(p, steps, options), screen: (steps, wait, options) => readScreen(p, steps, wait, options), discover: () => discover(p, name) }
+  return { ...p, name, version, hooks, close, calls: traced?.calls ?? (() => []), target: targetOf[host], run: (steps, options) => runSession(p, steps, options), screen: (steps, wait, options) => readScreen(p, steps, wait, options), discover: () => discover(p, name) }
 }
 
 // 1 回の対話を最後まで動かす。{ code, sent（モデルへ送った要求の全文）, shown（利用者に見せる出力）, requests, events, stderr } を返す。

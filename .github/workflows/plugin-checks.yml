@@ -36,11 +36,12 @@ jobs:
           package-manager-cache: false
       - name: Regenerate the distributions and check catalogues, hooks, versions, secrets and Git boundaries
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         shell: bash
         run: |
           args=(--root .)
-          if [[ "$BASE_SHA" != 0000000000000000000000000000000000000000 ]]; then
+          # A manual run has no base. The checker then compares with the fork point from origin/main.
+          if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" != 0000000000000000000000000000000000000000 ]]; then
             args+=(--base "$BASE_SHA")
           fi
           node tooling/toolkit.mjs check "${args[@]}"
@@ -155,10 +156,31 @@ jobs:
           python-version: '3.12'
       - name: Regenerate the example and compare paths, contents and modes
         run: node tooling/toolkit.mjs validate --root tests/fixtures/example --shared-root . --name example
-      - name: Run the tests written for Node.js
+      - name: Run the tests written for Node.js and count them by number
+        shell: bash
         env:
           V100_DISPOSABLE_HOME: '1'
-        run: node --test "tests/v100/*/*.test.mjs"
+        run: |
+          set -u
+          status=0
+          node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/v100/support/summary.mjs --test-reporter-destination="$RUNNER_TEMP/v100.json" "tests/v100/*/*.test.mjs" || status=$?
+          cat "$RUNNER_TEMP/v100.json"
+          exit "$status"
+      - name: Refuse to guard when the account has no home directory
+        # An account that is not in the user database. The repository is copied, because it lives below the home of the runner.
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -eu
+          copy=$(mktemp -d /tmp/v100-nohome-XXXXXX)
+          git archive HEAD | tar -x -C "$copy"
+          chmod -R a+rX "$copy"
+          cd "$copy"
+          sudo setpriv --reuid=12345 --regid=12345 --clear-groups env -i PATH="$(dirname "$(readlink -f "$(command -v node)")"):/usr/bin:/bin" LANG=C.UTF-8 \
+            node --test --test-reporter=spec --test-name-pattern 'ホームを求められ' tests/v100/launch/entry.test.mjs tests/v100/launch/markers.test.mjs | tee "$RUNNER_TEMP/nohome.txt"
+          # Skipping them again would prove nothing.
+          grep -Eq '^ℹ pass [2-9]' "$RUNNER_TEMP/nohome.txt"
+          grep -Eq '^ℹ skipped 0$' "$RUNNER_TEMP/nohome.txt"
       - name: Run the tests written for Python
         shell: bash
         env:
@@ -175,6 +197,7 @@ jobs:
           if [[ -f "$venv/Scripts/python.exe" ]]; then py="$venv/Scripts/python.exe"; fi
           "$py" -m pip install --require-hashes --only-binary :all: -r sources/extension-toolkit/core/scripts/setup/requirements.txt
           "$py" -I -B tests/v100/checks/test_run_checks.py
+          "$py" -I -B tests/v100/checks/test_run_evals.py
           "$py" -I -B tests/v100/license/test_license.py
 
   native-next:

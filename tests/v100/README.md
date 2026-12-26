@@ -18,12 +18,19 @@ node --test "tests/v100/generator/*.test.mjs"         # 生成器と検査器だ
 | `reader/` | 参照用の読込器。規格の本文どおりに配布物を読む | V100-01・02・03・04・05・17 |
 | `mcp/` | 模擬の MCP クライアントとサーバー | V100-04・05・17 |
 | `launch/` | フックの入口を起こすランチャー | V100-08 |
-| `hooks/` | 3 つの通知の共通処理と入口 | V100-07・08 |
+| `hooks/` | 3 つの通知の共通処理と入口、入力と結果の Schema、雛形と検体の入口 | V100-07・08 |
 | `work/` | 作業 ID・進捗・設定 | V100-12・14・15 |
 | `setup/` | 作業用の Python 環境の置き場 | V100-02・12・14 |
+| `publish/` | 掲載する内容の比べ方と、機密の検査 | V100-13 |
 | `checks/`・`license/` | 同梱の Python スクリプト | — |
 | `tooling/` | Schema の写し、入口、取り決めの文書 | V100-01・10 |
 | `support/` | 共通の部品 | — |
+
+番号ごとの件数は、次で数える。台帳と報告には、この数を書く。
+
+```sh
+node --test --test-reporter=./tests/v100/support/summary.mjs --test-reporter-destination=summary.json "tests/v100/*/*.test.mjs"
+```
 
 - 利用者のホームに書く試験は、環境変数 `V100_DISPOSABLE_HOME=1` があるときだけ動きます。使い捨てのコンテナか、試験用のアカウントで付けてください。
 - `checks/` と `license/` は Python の `unittest` です（`python -m unittest discover -s tests/v100/checks`）。
@@ -40,6 +47,8 @@ node tests/v100/hosts/notifications.mjs --host claude --out result.json
 node tests/v100/hosts/notifications.mjs --host codex  --out result.json
 node tests/v100/hosts/guard.mjs --host claude          # 守りが止めること（合成の検体）
 node tests/v100/hosts/guard.mjs --host codex
+# Linux の使い捨ての環境では、CLI の用意から 4 つとも、まとめて動かせる
+bash tests/v100/hosts/linux.sh <結果を置く、まだ無いディレクトリ>
 ```
 
 - Codex は、npm の `codex`（Node.js で動く包み）ではなく、`vendor/<環境>/bin/` にある実体を渡します。包みを渡すと、Node.js が無い環境の試験ができません。
@@ -51,6 +60,7 @@ node tests/v100/hosts/guard.mjs --host codex
 | `hosts/isolate.mjs` | 使い捨てのプロファイル、Codex の app-server、フックの承認 |
 | `hosts/model.mjs` | 模擬のモデル |
 | `hosts/session.mjs` | 導入、1 回の対話、画面の読み取り、発見一覧 |
+| `hosts/trace.mjs` | 入口を起こした記録を残す `node`。何も届かない場面でも、フックが動いたことを確かめる |
 | `hosts/notifications.mjs` | V100-07 |
 | `hosts/guard.mjs` | V100-08 のうち、守りの起動と停止 |
 
