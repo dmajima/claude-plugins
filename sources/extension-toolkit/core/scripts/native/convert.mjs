@@ -5,6 +5,11 @@ import { adapterOf, catalogs, coreOf, decode, json, sourceOf } from './files.mjs
 import { guideMarker, hostNotes, hosts, pluginSchemaUri, requirementsMarker, restrictionFields } from './rules.mjs'
 import { isExternal, isText, links, parseFrontmatter } from './text.mjs'
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const manifests = { 'claude-code': '.claude-plugin/plugin.json', codex: '.codex-plugin/plugin.json' }
+// 置き場だけを書いた manifest の項目。指す先のファイルは、別に変換しているか、人に知らせている。
+const pointers = { skills: /^\.\/skills\/?$/, commands: /^\.\/(?:adapters\/claude-commands|commands)\/?$/, agents: /^\.\/agents\/?$/, hooks: /^\.\/(?:adapters\/(?:claude-code|codex)\.json|hooks\/hooks\.json)$/ }
+const oneSkill = /^\.\/skills\/([a-z0-9-]+)\/?$/
 const standardFields = ['name', 'description', 'license', 'compatibility', 'metadata']
 const scriptFile = /\.(mjs|cjs|js|py|sh|ps1)$/
 // 自分の位置からプラグインのルートを求める書き方。置き場が 1 段浅くなるので、人が確かめる。
@@ -38,9 +43,12 @@ export function normalizeText(data) {
 const relativeTo = (from, target) => posix.relative(posix.dirname(from), target) || '.'
 const parseJson = (files, path) => files.has(path) ? JSON.parse(normalizeText(files.get(path))) : null
 
+// { files, review, left }。left は、変換しなかったもの [{ path, key（manifest の項目）, value }]。取り込み直すときに、前回から変わったものを知らせるために使う。
 export function convertLegacy(name, files, entries = {}) {
   const out = new Map()
   const review = []
+  const left = []
+  const origins = new Map()
   const note = (path, line, reason) => review.push({ path, ...(line && { line }), reason })
   const folders = new Set([''])
   for (const path of files.keys()) for (let at = path.lastIndexOf('/'); at > 0; at = path.lastIndexOf('/', at - 1)) folders.add(path.slice(0, at))
@@ -93,15 +101,26 @@ export function convertLegacy(name, files, entries = {}) {
     return mention(result)
   }
 
-  const claude = parseJson(files, '.claude-plugin/plugin.json')
-  const codex = parseJson(files, '.codex-plugin/plugin.json')
+  const claude = parseJson(files, manifests['claude-code'])
+  const codex = parseJson(files, manifests.codex)
   const overlays = {}
   const restrictions = {}
   const skills = [...new Set([...files.keys()].map(path => /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]).filter(Boolean))].sort()
 
   for (const [path, data] of files) {
     const place = placeInSource(path, name)
-    if (place === null) continue
+    if (place === null) {
+      if (Object.values(manifests).includes(path)) continue
+      let content
+      try { content = normalizeText(data) } catch { content = data.toString('latin1') }
+      left.push({ path, value: content })
+      note(path, 0, /^(adapters|hooks)\//.test(path) ? 'フックの登録は変換しない。features.json・hooks.json・run.mjs を書き、targets.json に機能を足す'
+        : path === 'references/hosts/CLAUDE.md' ? '索引は変換しない。要る説明は、host.md か references/ へ移す' : '変換しない。要るなら、新構成の置き場へ移す')
+      continue
+    }
+    // 旧構成の 2 つの置き場が、新構成では 1 つになる。どちらかを黙って捨てない。
+    if (origins.has(place)) throw Error(`変換すると、${origins.get(place)} と ${path} が同じ場所（${place}）になる。旧構成の側で、どちらかの名前を変えてから取り込む`)
+    origins.set(place, path)
     if (!isText(path, data)) {
       out.set(place, data)
       continue
@@ -147,9 +166,27 @@ export function convertLegacy(name, files, entries = {}) {
     ...Object.fromEntries(['author', 'homepage', 'repository', 'license', 'keywords'].filter(key => from(key) !== undefined).map(key => [key, from(key)]))
   })
 
-  if (new RegExp(`/plugins/${name}(?:[/#?]|$)`).test(from('homepage') ?? '')) note(claude ? '.claude-plugin/plugin.json' : '.codex-plugin/plugin.json', 0, `homepage が、切り替えると無くなる plugins/${name} を指している。リポジトリのルートか、新しい説明の場所に直す`)
+  // 共通の値に選ばれなかった値と、対応する所の無い項目。
+  const skip = (path, key, value, reason) => { left.push({ path, key, value }); note(path, 0, `${key} は変換しない。${reason}`) }
+  for (const [target, data] of [['claude-code', claude], ['codex', codex]]) {
+    for (const [key, value] of Object.entries(data ?? {})) {
+      if (['name', 'version', 'description'].includes(key) || (target === 'codex' ? ['interface'] : ['category', 'dependencies']).includes(key)) continue
+      if (['author', 'homepage', 'repository', 'license', 'keywords'].includes(key)) {
+        if (!same(value, from(key))) skip(manifests[target], key, value, 'Claude Code 版の値を、共通の値にした')
+      } else if (!(typeof value === 'string' && (pointers[key]?.test(value) || (target === 'codex' && key === 'skills' && oneSkill.test(value))))) skip(manifests[target], key, value, '要るなら、adapter.json の manifest など、新構成の対応する所に書く')
+    }
+  }
+  for (const [key, used] of [['description', claude?.description], ['author', from('author')], ['keywords', from('keywords')]]) {
+    if (claude && entries.claude?.[key] !== undefined && !same(entries.claude[key], used)) skip(catalogs['claude-code'], key, entries.claude[key], 'manifest の値を使う。切り替えると、カタログの値も変わる')
+  }
+  // 分類は、カタログの値を使う。
+  for (const [path, value, used] of [[manifests['claude-code'], claude?.category, entries.claude?.category], [manifests.codex, codex?.interface?.category, entries.codex?.category]]) {
+    if (value !== undefined && used !== undefined && value !== used) skip(path, 'category', value, 'カタログの値を使う')
+  }
 
-  const only = /^\.\/skills\/([a-z0-9-]+)\/?$/.exec(codex?.skills)?.[1]
+  if (new RegExp(`/plugins/${name}(?:[/#?]|$)`).test(from('homepage') ?? '')) note(claude ? manifests['claude-code'] : manifests.codex, 0, `homepage が、切り替えると無くなる plugins/${name} を指している。リポジトリのルートか、新しい説明の場所に直す`)
+
+  const only = oneSkill.exec(codex?.skills)?.[1]
   const usesNotes = [...out].some(([path, data]) => path.endsWith('/SKILL.md') && data.includes(hostNotes))
   const classes = {}
   for (const target of ['portable', 'codex', 'copilot', 'claude-code']) {
@@ -191,10 +228,9 @@ export function convertLegacy(name, files, entries = {}) {
     dependencies: claude?.dependencies ?? [], targets: classes
   })
   for (const path of files.keys()) {
-    if (/^(adapters\/(claude-code|codex)\.json|hooks\/)/.test(path)) note(path, 0, 'フックの登録は変換しない。features.json・hooks.json・run.mjs を書き、targets.json に機能を足す')
     if (/^references\/scripts\/.*\.py$|^skills\/.*\.py$/.test(path)) note(path, 0, 'Python のスクリプト。実行環境の置き場（scripts/setup/）と、ルートの求め方を確かめる')
   }
-  return { files: new Map([...out].sort(([a], [b]) => a < b ? -1 : 1)), review }
+  return { files: new Map([...out].sort(([a], [b]) => a < b ? -1 : 1)), review, left }
 }
 
 // 残す項目の行だけを、元の書き方のまま取り出す。

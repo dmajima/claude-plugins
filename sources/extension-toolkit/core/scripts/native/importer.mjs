@@ -74,7 +74,7 @@ export function resolveSource(root, name, given) {
 function previousSource(root, name, { commit, tree }) {
   if (commitOf(root, commit)) return commit
   const candidates = (tryGit(root, 'log', '--all', '--format=%H', '--', `plugins/${name}`) ?? '').split('\n').filter(Boolean)
-  const input = candidates.map(id => `${id}:plugins/${name}\n`).join('')
+  const input = candidates.map(id => `${id}:./plugins/${name}\n`).join('')
   const found = input ? runGit(root, ['cat-file', '--batch-check=%(objectname)'], input).toString().split('\n') : []
   const at = found.indexOf(tree)
   if (at < 0) throw Error(`前回の取り込み元 ${commit} が、このリポジトリに無い。履歴を取得してからやり直す`)
@@ -98,6 +98,38 @@ export function convertAt(root, name, commit) {
   return convertLegacy(name, files, entries)
 }
 
+// 2 つの内容で違う所。JSON なら、項目の場所まで示す。
+const changedAt = (a, b, path = '') => same(a, b) ? []
+  : (isObject(a) && isObject(b)) || (Array.isArray(a) && Array.isArray(b)) ? [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap(key => changedAt(a[key], b[key], `${path}/${key}`)) : [path || '/']
+function sayChange(before, after) {
+  if (before === undefined) return '足された'
+  if (after === undefined) return '無くなった'
+  const value = content => { try { return typeof content === 'string' ? JSON.parse(content) : content } catch { return content } }
+  const places = changedAt(value(before), value(after))
+  return places.length === 1 && places[0] === '/' ? '変わった' : `変わった（${places.slice(0, 5).join('、')}${places.length > 5 ? ` ほか ${places.length - 5} か所` : ''}）`
+}
+
+// 前回の変換と比べた、人が確かめる箇所。変換しないものは、正本に比べる相手が無いので、変わったことをここで知らせる。
+// 前回から変わったか増えたものには fresh を付けて、先に並べる。
+function reviewSince(previous, next) {
+  if (!previous) return next.review
+  const place = item => JSON.stringify([item.path, item.key])
+  const [before, after] = [previous, next].map(({ left }) => new Map(left.map(item => [place(item), item])))
+  const changed = [...new Set([...before.keys(), ...after.keys()])].sort().filter(name => !same(before.get(name)?.value, after.get(name)?.value)).map(name => {
+    const { path, key } = after.get(name) ?? before.get(name)
+    return { path, reason: `前回の取り込みから、${key ? `${key} が` : ''}${sayChange(before.get(name)?.value, after.get(name)?.value)}。変換しないので、新構成の対応する所に、人が反映する`, fresh: true }
+  })
+  const known = new Map()
+  const key = ({ path, reason }) => JSON.stringify([path, reason])
+  for (const item of previous.review) known.set(key(item), (known.get(key(item)) ?? 0) + 1)
+  const rest = next.review.map(item => {
+    const count = known.get(key(item)) ?? 0
+    known.set(key(item), count - 1)
+    return count > 0 ? item : { ...item, fresh: true }
+  })
+  return [...changed, ...rest.filter(item => item.fresh), ...rest.filter(item => !item.fresh)]
+}
+
 const digestsOf = files => Object.fromEntries([...files].map(([path, data]) => [path, sha256(data)]))
 
 // 計画だけを作る。{ changes, kept, conflicts, review, notes, record, again, source }
@@ -113,18 +145,19 @@ export function planImport(root, name, { from, keepExisting = false, ours = [] }
   const notes = []
   let record = text === null ? null : parse(text, recordPath)
   const next = convertAt(root, name, source.commit)
-  let previous = null
-  if (record) previous = convertAt(root, name, previousSource(root, name, record.source)).files
+  let converted = null
+  if (record) converted = convertAt(root, name, previousSource(root, name, record.source))
   else {
     // 取り込みの記録だけが無いときは、台帳にある前回の取り込み元から変換し直す。初回とみなすと、旧構成の変更を取り込み損ねる。
     const last = readLedger(root, name)?.events.findLast(event => event.type === 'imported')
     if (last) {
-      previous = convertAt(root, name, previousSource(root, name, last.source)).files
-      record = { source: last.source, files: digestsOf(previous) }
+      converted = convertAt(root, name, previousSource(root, name, last.source))
+      record = { source: last.source, files: digestsOf(converted.files) }
       notes.push(`取り込みの記録（${recordPath}）が無いので、台帳にある前回の取り込み元 ${last.source.commit.slice(0, 12)} から変換し直した`)
     }
   }
-  const changes = [], kept = [], conflicts = [], merged = [], review = [...next.review]
+  const previous = converted?.files
+  const changes = [], kept = [], conflicts = [], merged = [], review = reviewSince(converted, next)
   const digests = {}
   const chosen = new Set()
   // 衝突。--ours で指定したファイルなら、keep が返す内容を使う。
@@ -168,7 +201,7 @@ export function planImport(root, name, { from, keepExisting = false, ours = [] }
     if (untouched) { write(incoming); continue }
     const before = previous?.get(path)
     // 前回の取り込みの後に、変換の規則が変わっている。前回の変換の結果はもう作れないので、新しい規則の分は併合に現れない。
-    if (before && sha256(before) !== known) review.push({ path, reason: '変換の規則が前回から変わったが、手を入れたファイルなので反映していない。今回の変換の結果と見比べる' })
+    if (before && sha256(before) !== known) review.unshift({ path, reason: '変換の規則が前回から変わったが、手を入れたファイルなので反映していない。今回の変換の結果と見比べる', fresh: true })
     if (upstreamSame || (before && before.equals(incoming))) { kept.push({ path, reason: '旧構成が変わっていないので、手を入れた内容を残す' }); continue }
     const accept = data => {
       if (data.equals(current)) return kept.push({ path, reason: '旧構成の変更は、今の内容に既に入っている' })

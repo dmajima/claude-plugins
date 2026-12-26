@@ -130,7 +130,11 @@ function runImport(root, args) {
   if (!result.again) plan.notes.push(...newlineNote(root, `${coreOf(name)}/plugin.json`))
   if (result.kept.length) plan.notes.push(`手を入れた内容を残したファイル ${result.kept.length} 件`)
   if (result.merged.length) plan.notes.push(`併合したファイル: ${result.merged.join('、')}`)
-  if (result.review.length) plan.notes.push(`人が確かめる箇所 ${result.review.length} 件${args.verbose ? `:\n${result.review.map(({ path, line, reason }) => `  ${path}${line ? `:${line}` : ''} ${reason}`).join('\n')}` : '（--verbose か、--json の review で示す）'}`)
+  const listed = items => items.map(({ path, line, reason }) => `  ${path}${line ? `:${line}` : ''} ${reason}`).join('\n')
+  // 前回から変わったものは、多くの既知の箇所に埋もれるので、いつも示す。
+  const fresh = result.review.filter(item => item.fresh)
+  if (fresh.length) plan.notes.push(`前回の取り込みから変わった、人が確かめる箇所 ${fresh.length} 件:\n${listed(fresh.slice(0, args.verbose ? undefined : 30))}${!args.verbose && fresh.length > 30 ? '\n  （残りは --verbose か、--json の review で示す）' : ''}`)
+  if (result.review.length) plan.notes.push(`人が確かめる箇所${fresh.length ? '（変わっていないものを含む）' : ''} ${result.review.length} 件${args.verbose ? `:\n${listed(result.review)}` : '（--verbose か、--json の review で示す）'}`)
   return finish(root, 'import', plan, args, summary)
 }
 

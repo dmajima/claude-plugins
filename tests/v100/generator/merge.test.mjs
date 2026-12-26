@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { describe, test } from 'node:test'
 import { adapter, core, ledgerFile, targetsFile } from '../support/example.mjs'
-import { changeLegacy, importedRepository, importPlugin, legacyRepository, legacyRoot } from '../support/legacy.mjs'
-import { assertPassed, assertUnchanged, cli, cloned, commit, editJson, editText, explain, git, has, readJson, readText, remove, sha256, snapshot, write } from '../support/repo.mjs'
+import { changeLegacy, claudeCatalog, importedRepository, importPlugin, legacyRepository, legacyRoot } from '../support/legacy.mjs'
+import { assertPassed, assertUnchanged, at, cli, cloned, commit, copyFiles, editJson, editText, explain, git, has, initialize, launch, readJson, readText, remove, scaffold, sha256, snapshot, temporary, write } from '../support/repo.mjs'
 
 const legacy = t => cloned(t, 'legacy', legacyRepository)
 const imported = t => cloned(t, 'imported', importedRepository)
@@ -71,6 +71,102 @@ describe('V100-10(a) 両方で変わったとき', { concurrency: 6 }, () => {
     const root = await imported(t)
     changeLegacy(root, () => editText(root, legacySkill, text => text.replace('- 無し。', '- 旧構成で足した参照。')))
     assert.match((await refused(root, '--ours', skill)).data.message, /衝突していない/)
+  })
+})
+
+test('V100-10(a) 公開の前の枝の上でも、旧構成で公開した版より上でなければ、合格にしない', async t => {
+  const root = await imported(t)
+  const base = git(root, 'rev-parse', 'HEAD') // 枝の上の 1.2.1
+  editText(root, skill, text => text.replace('- 無し。', '- 直した参照。'))
+  assertPassed(await cli(root, ['build', '--name', 'mini', '--apply']))
+  assertPassed(await cli(root, ['validate', '--name', 'mini', '--base', base]), '1.2.1 のまま')
+  editJson(root, `${core('mini')}/plugin.json`, data => { data.version = '1.2.0' })
+  assertPassed(await cli(root, ['build', '--name', 'mini', '--apply']))
+  const result = await cli(root, ['validate', '--name', 'mini', '--base', base])
+  assert.ok(result.errors.some(item => item.code === 'VERSION_NOT_RAISED' && item.detail.includes('旧構成の 1.2.0')), explain(result))
+})
+
+// フックの登録や、置き場の無い項目は変換しない。どちらの取り込みでも、断りなく落とさない。
+describe('V100-10(a) 変換しないもの', { concurrency: 6 }, () => {
+  const claudeHooks = `${legacyRoot('full')}/adapters/claude-code.json`
+  const told = ({ data }) => data.review.filter(item => item.fresh)
+
+  test('V100-10(a) 初回の取り込みで、変換しない項目とファイルを全て知らせる', async t => {
+    const root = await legacy(t)
+    changeLegacy(root, () => {
+      editJson(root, `${legacyRoot('full')}/.claude-plugin/plugin.json`, data => { data.mcpServers = './servers.json'; data.outputStyles = './styles/' })
+      editJson(root, `${legacyRoot('full')}/.codex-plugin/plugin.json`, data => { data.apps = './apps/'; data.keywords = ['codex だけの語'] })
+      editJson(root, claudeCatalog, data => { data.plugins.find(entry => entry.name === 'full').keywords = ['カタログだけの語'] })
+      write(root, `${legacyRoot('full')}/references/hosts/CLAUDE.md`, '# 索引\n')
+      write(root, `${legacyRoot('full')}/.claude-plugin/icon.svg`, '<svg/>\n')
+    })
+    const result = await importPlugin(root, 'full')
+    assertPassed(result)
+    const { review } = result.data
+    for (const [path, word] of [['.claude-plugin/plugin.json', 'mcpServers'], ['.claude-plugin/plugin.json', 'outputStyles'], ['.codex-plugin/plugin.json', 'apps'], ['.codex-plugin/plugin.json', 'keywords'], [claudeCatalog, 'keywords'], ['references/hosts/CLAUDE.md', ''], ['.claude-plugin/icon.svg', ''], ['adapters/claude-code.json', 'フック'], ['adapters/codex.json', 'フック']]) {
+      assert.equal(review.filter(item => item.path === path && item.reason.includes(word) && item.reason.includes('変換しない')).length, 1, `${path} ${word}\n${JSON.stringify(review.filter(item => item.path === path))}`)
+    }
+    assert.deepEqual(told(result), [], '初回は、全てが初めて')
+  })
+
+  test('V100-10(a) 取り込み直しでは、変換しないものの変わった所を、ほかの箇所に埋もれさせずに示す', async t => {
+    const root = await legacy(t)
+    assertPassed(await importPlugin(root, 'full'))
+    commit(root, '取り込み')
+    const quiet = await importPlugin(root, 'full')
+    assert.deepEqual(told(quiet), [], '変わっていない')
+    changeLegacy(root, () => {
+      editJson(root, claudeHooks, data => {
+        data.hooks.PreToolUse[0].matcher = 'Edit|Write|Bash'
+        data.hooks.Stop = [{ hooks: [{ type: 'command', command: 'true' }] }]
+      })
+      editJson(root, `${legacyRoot('full')}/.codex-plugin/plugin.json`, data => { data.apps = './apps/' })
+      // 変換するものの、確かめる箇所も 1 つ増える。
+      editText(root, `${legacyRoot('full')}/skills/compose/references/steps.md`, text => `${text}\r\n\`references/scripts/hooks/claude-pre.sh\` と adapters/codex.json も見る。\r\n`)
+    })
+    const again = await importPlugin(root, 'full')
+    assertPassed(again)
+    const fresh = told(again)
+    assert.ok(fresh.some(item => item.path === 'adapters/claude-code.json' && item.reason.includes('/hooks/PreToolUse/0/matcher') && item.reason.includes('/hooks/Stop')), JSON.stringify(fresh))
+    assert.ok(fresh.some(item => item.path === '.codex-plugin/plugin.json' && item.reason.includes('apps')), JSON.stringify(fresh))
+    assert.ok(fresh.some(item => item.path === 'skills/compose/references/steps.md'), JSON.stringify(fresh))
+    assert.deepEqual(again.data.review.slice(0, fresh.length), fresh, '先に並べる')
+    assert.ok(again.data.review.length > fresh.length, '検体の確かめ: 前からある箇所も残っている')
+    commit(root, '取り込み直し')
+    // 文章の出力でも、--verbose なしで示す。
+    changeLegacy(root, () => editJson(root, claudeHooks, data => { delete data.hooks.Stop }))
+    const said = await launch(process.execPath, [scaffold, 'import', '--name', 'full', '--root', root])
+    assert.equal(said.code, 0, said.stderr)
+    assert.match(said.stdout, /前回の取り込みから変わった[^\n]*\n {2}adapters\/claude-code\.json [^\n]*\/hooks\/Stop/)
+  })
+
+  test('V100-10(a) 2 つの置き場の同じ名前のファイルが、変換で重なるなら、どちらも捨てずに止まる', async t => {
+    const root = await legacy(t)
+    changeLegacy(root, () => {
+      write(root, `${legacyRoot('mini')}/scripts/run.mjs`, "console.log('new')\n")
+      write(root, `${legacyRoot('mini')}/references/scripts/run.mjs`, "console.log('old')\n")
+    })
+    const { data } = await refused(root)
+    assert.match(data.message, /references\/scripts\/run\.mjs/)
+    assert.match(data.message, /(?<!references\/)scripts\/run\.mjs/)
+  })
+
+  // 取り込み元のコミットは、まとめてマージすると無くなる。リポジトリの一部をルートにしていても、同じ内容のコミットを探す。
+  test('V100-10(a) リポジトリの一部をルートにしていて、取り込み元のコミットが無くなっていても、取り込み直せる', async t => {
+    const from = await legacy(t)
+    const outer = temporary(t)
+    initialize(outer)
+    write(outer, 'README.md', '# 外側\n')
+    copyFiles(from, at(outer, 'market'), (path, data) => [path.startsWith('.git/') ? null : path, data])
+    commit(outer, '旧構成')
+    const root = at(outer, 'market')
+    assertPassed(await importPlugin(root, 'mini'))
+    for (const file of [recordFile, ledgerFile('mini')]) editText(root, file, text => text.replaceAll(git(outer, 'rev-parse', 'HEAD'), '1'.repeat(40)))
+    commit(outer, 'まとめてマージした')
+    editText(root, legacySkill, text => text.replace('- 無し。', '- 旧構成で足した参照。'))
+    commit(outer, '旧構成の変更')
+    assertPassed(await importPlugin(root, 'mini'))
+    assert.match(readText(root, skill), /旧構成で足した参照/)
   })
 })
 
