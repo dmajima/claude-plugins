@@ -104,6 +104,8 @@ class ActionsPolicy(unittest.TestCase):
               run time tests/v100/launch/form.test.mjs
               # A drive letter appears for every program on the machine, and PowerShell reports drives that vanish while it starts.
               V100_DRIVES=1 run drives tests/v100/launch/drives.test.mjs
+              # Skipping them on Windows would prove nothing.
+              if [[ "$RUNNER_OS" == Windows ]]; then grep -q '"skipped": \[\]' "$RUNNER_TEMP/v100-drives.json" || status=1; fi
               run others tests/v100/!(generator|launch)/*.test.mjs tests/v100/launch/!(form|drives).test.mjs
             fi
             exit "$status"
