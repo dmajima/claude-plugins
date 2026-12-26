@@ -39,12 +39,13 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         shell: bash
         run: |
-          args=(--root .)
-          # A manual run has no base. The checker then compares with the fork point from origin/main.
-          if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" != 0000000000000000000000000000000000000000 ]]; then
-            args+=(--base "$BASE_SHA")
+          # A manual run and the first push of a branch have no base: compare with the fork point from main.
+          if [[ ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ || "$BASE_SHA" == 0000000000000000000000000000000000000000 ]]; then
+            BASE_SHA=$(git merge-base HEAD origin/main)
+            # On main itself that is the checked commit, and comparing it with itself would find nothing.
+            if [[ "$BASE_SHA" == "$(git rev-parse HEAD)" ]]; then BASE_SHA=$(git rev-parse HEAD^1); fi
           fi
-          node tooling/toolkit.mjs check "${args[@]}"
+          node tooling/toolkit.mjs check --root . --base "$BASE_SHA"
       - run: node tests/business/paired/controls.mjs
       - name: Test offline fixtures, scoring and the live model boundary
         run: node --test tests/business/transport.test.mjs tests/business/live/controls.test.mjs tests/business/local-only.test.mjs
