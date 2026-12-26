@@ -191,6 +191,9 @@ test('V100-12 除外の答えは、渡した場所ごとに変わる。一部だ
   assert.throws(() => ignored(), { reason: 'USAGE' }, '場所を渡さない問い合わせは、取り消しを見落とすので受けない')
   assert.equal(ignored('.agent/.local/plugins/other/'), true)
   assert.equal(ignored('.agent/.local/plugins/profile/auth.json'), false)
+  // 複数を渡すと、全てが除外されているときだけ。
+  assert.equal(ignored('.agent/.local/plugins/other/', '.agent/.local/plugins/other/x.json'), true)
+  assert.equal(ignored('.agent/.local/plugins/other/', '.agent/.local/plugins/profile/auth.json'), false)
   for (const wrong of ['../x', '/etc/passwd', 'C:/x', '']) assert.throws(() => ignored(wrong), { reason: 'USAGE' }, wrong)
 })
 

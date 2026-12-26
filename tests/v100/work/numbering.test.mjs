@@ -312,7 +312,8 @@ test('V100-14 除外の設定に入っていない場所でも、止めずに作
     assert.equal((await sample.pass(['start', '--topic', '確認', '--goal', '目的'])).ignored, true, line)
   }
   // 一部だけの除外と、後の行での取り消しは、除外ではない。
-  for (const line of ['progress.md', '/.agent/.local/plugins/', `${rule}\n!${rule}`, '/.agent/.local/*\n!/.agent/.local/work/', '/.agent/.local/work/*/workspace/']) {
+  for (const line of ['progress.md', '/.agent/.local/plugins/', `${rule}\n!${rule}`, '/.agent/.local/*\n!/.agent/.local/work/', '/.agent/.local/work/*/workspace/',
+    ...['progress.md', 'inputs/', 'workspace/'].map(part => `/.agent/.local/work/*/*\n!/.agent/.local/work/*/${part}`)]) {
     sample.put('.git/info/exclude', line + '\n')
     assert.equal((await sample.pass(['start', '--topic', '確認', '--goal', '目的'])).ignored, false, line)
   }

@@ -224,6 +224,10 @@ test('V100-15 作業の外での保存は、コミットの無い案件や未除
   // 設定を置くフォルダだけ、除外を取り消した案件。ほかのプラグインの分は、除外されたまま。
   sample.put('.gitignore', '/.agent/.local/*\n!/.agent/.local/plugins/\n/.agent/.local/plugins/*\n!/.agent/.local/plugins/convert-doc/\n')
   assert.deepEqual([(await seen())[0], (await seen('other'))[0]], [false, true])
+  // フォルダの中の、設定のファイルだけを取り消した案件。
+  const { path } = await read(sample, 'convert-doc')
+  sample.put('.gitignore', `/.agent/.local/plugins/*/*\n!/${path}\n`)
+  assert.deepEqual([(await seen())[0], (await seen('other'))[0]], [false, true])
   assert.equal(JSON.parse(sample.load(answers)).gitignore, 'add')
 })
 

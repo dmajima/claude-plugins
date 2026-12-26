@@ -38,7 +38,8 @@ function ignoredByGit(workspace) {
     root = dirname(root)
   }
   if (!workspace.startsWith(join(root, '.agent/.local') + sep)) throw Error('Outside the work area')
-  return openProject(root, 'work').ignored(relative(root, workspace).replaceAll(sep, '/') + '/')
+  const place = relative(root, workspace).replaceAll(sep, '/') + '/'
+  return openProject(root, 'work').ignored(place, place + 'projectboard-x/cookies.txt')
 }
 
 function run(args) {
