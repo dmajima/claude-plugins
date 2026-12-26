@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { delimiter, isAbsolute, join, relative, sep } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { bash, each, elsewhere, ends, environment, execute, forward, fresh, freshGitBash, gitBash, launch, nodeFolder, pathOf, Plugin, powershell, put, recording, repository, subject, Traps, ways, windows } from './lib.mjs'
+import { bash, each, elsewhere, ends, environment, execute, forward, fresh, freshGitBash, gitBash, launch, nodeFolder, pathOf, Plugin, powershell, put, recording, repository, sideOf, subject, Traps, ways, windows } from './lib.mjs'
 
 const repo = repository()
 const traps = new Traps()
@@ -224,6 +224,38 @@ test('V100-08(a) PATH が空でも無くても、作業ディレクトリの偽�
 })
 
 // --- Windows -------------------------------------------------------------------------------------------------
+
+test('V100-08(a) 絞る前の PATH の項目が、起こしたシェルの持つ並びと綴りのまま入口に渡り、開いたリポジトリの設定では偽れない', async () => {
+  // 危ない項目があったことを、守りが後から確かめられるように、除いた項目も渡す。Windows では区切りだけを / にそろえる。
+  const items = ['.', bin, 'rel/dir', nodeFolder + '/./', join(nodeFolder, '..', 'x y 日本'), nodeFolder]
+  const source = `import { appendFileSync } from 'node:fs'
+import { originalPath } from '../scripts/_shared/launch/entry.mjs'
+const input = Buffer.from(JSON.stringify(originalPath()))
+${recording}
+`
+  const plugin = new Plugin(null, source)
+  put(plugin.entries.windows, source.replace('../scripts', '../../scripts'))
+  // Git Bash は、起きるときに、項目を自分の綴り（/c/… と /tmp/…）に直し、包みの bash.exe は自分の置き場を先頭に足す。起こしたシェルに尋ねた答えと比べる。
+  const held = async (way, env) => {
+    if (sideOf(way) === 'windows') return env.PATH.split(';').map(forward)
+    const { stdout } = await execute(way === 'Git Bash' ? gitBash : bash, ['-c', 'printf %s "$PATH"'], { cwd: repo, env: environment(env) })
+    return stdout.toString().split(':')
+  }
+  for (const given of [items, ['', ...items], [...items, '']]) {
+    const forged = { LAUNCH_ORIGINAL_PATH: nodeFolder, ...(windows && { Launch_Original_Path: nodeFolder }) }
+    await each(all, async way => {
+      const env = { PATH: given.join(delimiter), ...forged }
+      const expected = await held(way, env)
+      // 空の項目は、Git Bash が起きるときに落とすので、シェルにも残っていない。
+      const kept = given.includes('') && !(windows && sideOf(way) === 'unix')
+      assert.ok(expected.includes('.') && expected.includes('rel/dir') && expected.includes('') === kept, `検体の確かめ ${way}: ${JSON.stringify(expected)}`)
+      const { status, ran, stderr } = await launch(plugin, { way, kind: 'guard', cwd: repo, env })
+      assert.deepEqual([status, ran.length], [0, 1], `${way} ${stderr}`)
+      assert.deepEqual(JSON.parse(Buffer.from(ran[0].input, 'base64')), expected, way)
+      assert.deepEqual(Object.keys(ran[0].env).filter(name => /^launch_/i.test(name)), ['LAUNCH_ORIGINAL_PATH'], way)
+    })
+  }
+})
 
 test('V100-08(a) PSModulePath の偽のモジュールを読まない', { skip: !windows && 'Windows だけ' }, async () => {
   const folder = join(repo, 'modules')

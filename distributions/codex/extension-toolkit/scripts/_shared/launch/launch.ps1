@@ -158,10 +158,12 @@ try {
   if (-not [IO.File]::Exists($entry)) { Stop-Launch 'ENTRY_MISSING' }
 
   foreach ($name in @([Environment]::GetEnvironmentVariables().Keys)) {
-    if ($name -match '^(NODE_|OPENSSL_|SSL_CERT_|LD_|DYLD_|UV_|ICU_DATA$)') {
+    if ($name -match '^(NODE_|OPENSSL_|SSL_CERT_|LD_|DYLD_|UV_|ICU_DATA$|LAUNCH_)') {
       [Environment]::SetEnvironmentVariable($name, $null)
     }
   }
+  # Hand over the PATH as it was, one item per line (originalPath in entry.mjs). A guard checks it for unsafe items.
+  [Environment]::SetEnvironmentVariable('LAUNCH_ORIGINAL_PATH', ([string]$env:PATH).Replace(';', "`n"))
   [Environment]::SetEnvironmentVariable('PATH', ($clean -join ';'))
   # Windows looks for programs in the working directory of the caller first. Leave the opened repository.
   [Environment]::SetEnvironmentVariable('NoDefaultCurrentDirectoryInExePath', '1')

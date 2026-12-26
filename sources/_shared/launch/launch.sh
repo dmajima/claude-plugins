@@ -255,14 +255,19 @@ esac
 [[ -n $windows && $entry == /[A-Za-z]/* ]] && entry=${entry:1:1}:/${entry:3}
 
 # node と、node が読む部品の動作を変える変数を外す。Windows の環境変数は大小文字を区別しない。
-for name in "${!N@}" "${!n@}" "${!O@}" "${!o@}" "${!S@}" "${!s@}" "${!L@}" "${!D@}" "${!U@}" "${!u@}" "${!I@}" "${!i@}"; do
+for name in "${!N@}" "${!n@}" "${!O@}" "${!o@}" "${!S@}" "${!s@}" "${!L@}" "${!l@}" "${!D@}" "${!U@}" "${!u@}" "${!I@}" "${!i@}"; do
   upper=$name
   [[ -n $windows ]] && upper=${name^^}
   case $upper in
-    NODE_* | OPENSSL_* | SSL_CERT_* | LD_* | DYLD_* | UV_* | ICU_DATA) unset "$name" ;;
+    NODE_* | OPENSSL_* | SSL_CERT_* | LD_* | DYLD_* | UV_* | ICU_DATA | LAUNCH_*) unset "$name" ;;
   esac
 done
 
+# 絞る前の PATH を、1 行に 1 項目で入口へ渡す（entry.mjs の originalPath）。危ない項目があったことを、守りが後から確かめるのに使う。
+# Windows では区切りを \ にする。/ のままだと、MSYS がパスとみなして、綴りを書き換える。
+original=${PATH-}
+[[ -n $windows ]] && original=${original//\//\\}
+export LAUNCH_ORIGINAL_PATH=${original//:/$'\n'}
 export PATH=$clean
 # 作業ディレクトリをランチャーの場所にする。Windows は、起動する側の作業ディレクトリの実行ファイルを先に探す。
 [[ -n $launcher ]] && cd -- "$launcher" 2>/dev/null || finish LAUNCHER_INVALID

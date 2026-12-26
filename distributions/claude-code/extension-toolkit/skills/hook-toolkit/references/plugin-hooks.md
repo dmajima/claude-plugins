@@ -172,6 +172,8 @@ node "$TOOL" add-hook --root "$ROOT" --name example --feature edit-advice --kind
 | 3 | 機能 ID |
 | 4 から | 目印（任意）。ホームからの相対パス |
 
+ランチャーは、PATH から、相対の項目と、開いたリポジトリの中の項目を除いてから入口を起こす。除く前の並びが要るときは、`entry.mjs` の `originalPath` で読む。
+
 | 終わり方 | 守り | ほかの種類 |
 |---|---|---|
 | 入口が 0 で終わった | 0（通す） | 0 |
