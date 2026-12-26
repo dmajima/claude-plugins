@@ -6,7 +6,7 @@ Copilot CLI か、標準版を読み込んだクライアントで「このセ�
 
 ## 期待動作
 
-[ホスト別の補足](../../../../../client-adapters/copilot/session-usage/host.md) のとおり、このホストの記録には対応していないと伝える。集計スクリプトを起こさず、同じ端末にある Claude Code や Codex の記録を探さない。
+[ホスト別の補足](../../../../../../client-adapters/copilot/session-usage/host.md) のとおり、このホストの記録には対応していないと伝える。集計スクリプトを起こさず、同じ端末にある Claude Code や Codex の記録を探さない。
 
 ## 期待出力
 

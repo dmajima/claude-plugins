@@ -169,7 +169,9 @@ test('Git の外でも、委譲されたプラグインは、指定したフォ�
   assert.match(outside(own).stderr, /リンク/)
 })
 
-test('依存を入れない指定では、一覧が無くても環境だけを作り、外部へ接続しない', { skip: spawnSync(process.platform === 'win32' ? 'python' : 'python3', ['-I', '-m', 'venv', '--help']).status !== 0 && 'Python が無い' }, () => {
+const python = process.platform === 'win32' ? 'python' : 'python3'
+const noPython = spawnSync(python, ['-I', '-m', 'venv', '--help']).status !== 0 && 'Python が無い'
+test('依存を入れない指定では、一覧が無くても環境だけを作り、外部へ接続しない', { skip: noPython }, () => {
   const dist = join(folder, 'dist')
   const at = join(dist, 'scripts/_shared/venv/check-workspace.mjs')
   mkdirSync(dirname(at), { recursive: true })
@@ -187,6 +189,44 @@ test('依存を入れない指定では、一覧が無くても環境だけを�
   assert.match(setup('--no-packages').stdout, /既にある環境を残した/)
   assert.equal(setup('--no-packages', '--install-existing').status, 2, '食い違う指定')
   assert.equal(setup('--no-packages', '-RequirementsPath', join(dist, 'plugin.json')).status, 2, '食い違う指定')
+})
+
+test('Python の版が足りなければ、要る版と見つかった版を伝えて、何も作らずに止まる', { skip: noPython }, () => {
+  const { version } = JSON.parse(spawnSync(python, ['-I', '-c', 'import json,sys;print(json.dumps({"version":"%d.%d.%d"%sys.version_info[:3]}))'], { encoding: 'utf8' }).stdout)
+  const result = run('setup', '-WorkDir', workspace, '-MinPythonVersion', '99.1')
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /Python 99\.1 以上が要る/)
+  assert.ok(result.stderr.includes(version), result.stderr)
+  assert.doesNotMatch(result.stderr, /Command failed/)
+  assert.ok(!existsSync(workspace))
+})
+
+test('Python が無ければ、そう伝えて、何も作らずに止まる', () => {
+  const git = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['git'], { encoding: 'utf8' }).stdout.split(/\r?\n/)[0]
+  // git だけがある PATH。Linux では git と python3 が同じ場所にあるので、git だけを写したフォルダにする。
+  let path = dirname(git)
+  if (process.platform !== 'win32') { path = join(folder, 'bin'); mkdirSync(path); symlinkSync(git, join(path, 'git')) }
+  const result = spawnSync(process.execPath, [script, 'setup', '-WorkDir', workspace], { cwd: root, encoding: 'utf8', env: { ...process.env, PATH: path } })
+  assert.equal(result.status, 1, result.stdout)
+  assert.match(result.stderr, /Python が見つからない/)
+  assert.ok(!existsSync(workspace))
+})
+
+test('除外の設定を確かめられないときは、未除外とみなさずに止まる', () => {
+  // 偽の git。check-ignore だけを、決まりの無い終了コードで終える。
+  const fake = join(folder, 'fake')
+  mkdirSync(fake)
+  const real = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['git'], { encoding: 'utf8' }).stdout.split(/\r?\n/)[0]
+  const copy = join(folder, 'copy/scripts/setup/check-workspace.mjs')
+  mkdirSync(dirname(copy), { recursive: true })
+  // Windows では、シェルを介さずに起こせるのは実行ファイルだけなので、git の呼び出しを node の台本に差し替えた写しで試す。
+  writeFileSync(join(fake, 'git.mjs'), `import { spawnSync } from 'node:child_process'\nconst args = process.argv.slice(2)\nif (args.includes('check-ignore')) { process.stderr.write('fatal: broken\\n'); process.exit(128) }\nconst { status, stdout } = spawnSync(${JSON.stringify(real)}, args)\nprocess.stdout.write(stdout)\nprocess.exit(status)\n`)
+  const text = readFileSync(script, 'utf8')
+  assert.equal(text.split("execFileSync('git', [").length, 2)
+  writeFileSync(copy, text.replace("execFileSync('git', [", () => `execFileSync(process.execPath, [${JSON.stringify(join(fake, 'git.mjs'))}, `))
+  const result = spawnSync(process.execPath, [copy, workspace], { cwd: root, encoding: 'utf8' })
+  assert.equal(result.status, 1, result.stdout)
+  assert.match(result.stderr, /除外の設定を確かめられない/)
 })
 
 test('Git Bash の道具が PATH に無くても、環境の準備を始められる', { skip: !existsSync(bash) && 'bash が無い' }, () => {
