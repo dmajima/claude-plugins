@@ -1,6 +1,6 @@
 // 作業用の Python 環境の置き場の検査（V100-02 のパス、V100-12 の作業領域、V100-14 の作業 ID のうち、scripts/setup/ が担う部分）。
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -171,6 +171,36 @@ test('Git の外でも、委譲されたプラグインは、指定したフォ�
 
 const python = process.platform === 'win32' ? 'python' : 'python3'
 const noPython = spawnSync(python, ['-I', '-m', 'venv', '--help']).status !== 0 && 'Python が無い'
+test('Git の外の指定では、作業先と途中のフォルダのどれかがリポジトリなら受け入れない', () => {
+  const init = path => { mkdirSync(path, { recursive: true }); assert.equal(spawnSync('git', ['init', '-q'], { cwd: path }).status, 0) }
+  const cases = { 'workspace がルート': ['workspace', 'workspace'], '途中の workspace がルート': ['workspace', 'workspace/extension-toolkit/workspace'], 'プラグインの区画がルート': ['workspace/extension-toolkit', 'workspace/extension-toolkit/workspace'] }
+  for (const [label, [repository, work]] of Object.entries(cases)) {
+    const plain = join(folder, label)
+    init(join(plain, repository))
+    const result = run(join(plain, work), '--outside-git')
+    assert.equal(result.status, 1, label)
+    assert.match(result.stderr, /Git の管理下/, label)
+  }
+  // サブモジュールと追加の作業ツリーでは、.git がファイルになる。
+  const plain = join(folder, 'ファイルの .git')
+  mkdirSync(join(plain, 'workspace'), { recursive: true })
+  writeFileSync(join(plain, 'workspace/.git'), 'gitdir: ../elsewhere\n')
+  assert.match(run(join(plain, 'workspace'), '--outside-git').stderr, /Git の管理下/)
+})
+
+test('同時に準備を起こしても、2 つ目は、作りかけの環境に触らずに止まる', { skip: noPython }, async () => {
+  const start = () => new Promise(done => {
+    const child = spawn(process.execPath, [script, 'setup', '-WorkDir', workspace, '--no-packages'], { cwd: root })
+    let text = ''
+    child.stderr.on('data', data => { text += data })
+    child.on('close', status => done({ status, text }))
+  })
+  const results = await Promise.all([start(), start(), start()])
+  assert.deepEqual(results.map(({ status }) => status).sort(), [0, 1, 1], JSON.stringify(results))
+  for (const { status, text } of results) if (status) { assert.match(text, /ほかの準備が進んでいる|作った環境でない|Python の環境でない/); assert.doesNotMatch(text, /ensurepip|EEXIST|Command failed/) }
+  assert.ok(existsSync(join(workspace, '.venv/.agent-venv-owner')))
+})
+
 test('依存を入れない指定では、一覧が無くても環境だけを作り、外部へ接続しない', { skip: noPython }, () => {
   const dist = join(folder, 'dist')
   const at = join(dist, 'scripts/_shared/venv/check-workspace.mjs')

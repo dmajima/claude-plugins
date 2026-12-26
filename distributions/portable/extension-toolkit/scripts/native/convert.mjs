@@ -85,7 +85,8 @@ export function convertLegacy(name, files, entries = {}) {
   // リポジトリのルートからの綴り。旧構成に実在するものだけを、正本の場所に書き換える。作業領域（.agent/.local/plugins/<名前>/）などの、続きの綴りには当てない。
   const own = `(?<=(?<![\\w./\\\\~%}-])(?:\\./)?)plugins/${name}/`
   const ownPath = new RegExp(own + '([\\w.@-]+(?:/[\\w.@-]+)*/?)', 'g')
-  const ownLeft = new RegExp(own)
+  // 書き換えずに残ったもの。前に何か付いた綴り（<リポジトリ>/plugins/… や URL）も、切り替えると無くなるので知らせる。
+  const ownLeft = new RegExp(`(?<!\\.local/)(?<![\\w-])plugins/${name}(?![\\w-])`)
   const rooted = (all, spelled) => {
     const path = spelled.replace(/\.+$/, ''), target = path.replace(/\/$/, '')
     const place = files.has(target) ? placeInSource(target, name) : folders.has(target) ? placeInSource(target + '/x', name)?.slice(0, -2) : null

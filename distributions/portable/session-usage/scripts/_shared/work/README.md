@@ -154,6 +154,24 @@ JSON Schema（draft 2020-12）のうち、次の語だけを使える。ほか�
 | `IO_FAILED` | ファイルの読み書きに失敗した |
 | `INTERNAL` | 想定していない失敗が起きた |
 
+## プラグインのスクリプトから読む部品
+
+同じ配布物のスクリプトは、次のものだけを直に読んでよい（`import`）。名前・引数・返すものを保つ。ここに無いものは、断りなく変わる。
+
+| 部品 | 名前 | 内容 |
+|---|---|---|
+| `repository.mjs` | `openProject(ルート, 領域)` | 対象が Git のルートであること、作業領域に追跡済みのファイル・リンク・別のリポジトリが無いことを確かめる。領域は `work` か `plugins`。返すのは、`files`（下の `openStore`）、`ignored()`（除外の設定に入っているか）、`position()`（`{ branch, head }`）、`ancestors(SHA の並び)`、`addIgnoreLine(書くか)` |
+| `repository.mjs` | `refuseNested(files, フォルダ)` | 途中に別のリポジトリがあれば止まる |
+| `repository.mjs` | `area` | 作業領域の場所 `.agent/.local` |
+| `storage.mjs` | `openStore(フォルダ)` | リンクを通らない読み書き・排他・原子的な置き換え。パスは、そのフォルダからの `/` 区切りの相対 |
+| `progress.mjs` | `stateIn(本文)` | 最後の状態の行。読めなければ `未知` |
+| `progress.mjs` | `firstContents(項目)` | 新しい `progress.md` の本文 |
+| `progress.mjs` | `addUpdate(本文, 項目)` | 更新の塊と、足した後の本文 |
+| `progress.mjs` | `checkTopic(作業内容)` | 作業 ID に使える名前かを確かめ、NFC にして返す |
+| `progress.mjs` | `zoneIn(project.md の内容)` | 案件のタイムゾーン。無ければ日本時間 |
+| `progress.mjs` | `dayIn(タイムゾーン, 時刻)` | その地域の日付（`yyyyMMdd`） |
+| `report.mjs` | `Refusal` | 止まるときの例外。`reason`（理由コード）と `message` を持つ |
+
 ## 前の版との互換
 
 前の版は、旧構成の project-harness に同梱している `work.mjs`。同じ作業ツリーで、新旧を混ぜて使える。

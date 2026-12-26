@@ -57,6 +57,29 @@ test('V100-14 書き込む操作は、ロックに書く所有者が無ければ
   assert.equal((await direct(['unlock', '--target', task, '--confirmed', '--apply'])).reason, 'LOCK_NOT_FOUND')
 })
 
+test('V100-14 プラグインのスクリプトが直に読む部品は、README に書いたものだけで、どれも公開されている', async () => {
+  const folder = dirname(readme)
+  const table = readFileSync(readme, 'utf8').split('## プラグインのスクリプトから読む部品')[1].split('\n## ')[0]
+  const promised = new Set([...table.matchAll(/^\| `([a-z]+\.mjs)` \| `([A-Za-z]+)/gm)].map(([, file, name]) => `${file} ${name}`))
+  assert.ok(promised.size > 5)
+  for (const item of promised) {
+    const [file, name] = item.split(' ')
+    assert.ok(name in await import(pathToFileURL(join(folder, file)).href), item)
+  }
+  // 読んでいるのに書いていないものがあると、共有の側を変えたときに、気付かずに壊す。
+  const sources = join(folder, '../..')
+  const found = []
+  for (const plugin of readdirSync(sources).filter(name => name !== '_shared')) {
+    const core = join(sources, plugin, 'core')
+    for (const path of readdirSync(core, { recursive: true }).filter(name => /\.m?js$/.test(name) && !/node_modules/.test(name))) {
+      for (const [, names, file] of readFileSync(join(core, path), 'utf8').matchAll(/import \{([^}]*)\} from '[^']*_shared\/work\/([a-z]+\.mjs)'/g)) {
+        for (const name of names.split(',').map(part => part.trim().split(/ as /)[0]).filter(Boolean)) if (!promised.has(`${file} ${name}`)) found.push(`${plugin}: ${file} の ${name}`)
+      }
+    }
+  }
+  assert.deepEqual(found, [])
+})
+
 test('V100-14 理由コードの一覧は、README と、実際に使っている符号の両方に一致する', async () => {
   const folder = dirname(readme)
   const { reasons } = await import(pathToFileURL(join(folder, 'report.mjs')).href)

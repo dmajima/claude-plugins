@@ -40,7 +40,8 @@ function verifyOutside(workspace, stop) {
   if (!given) stop('指定したフォルダが無い')
   if (given.isSymbolicLink() || realpathSync.native(folder) !== folder) stop('リンクか別の綴りを通っている')
   if (!given.isDirectory()) stop('指定したものがフォルダでない')
-  for (let dir = folder; ; dir = dirname(dir)) {
+  // 作業先そのものと、途中のフォルダも見る。どれかがリポジトリなら、外ではない。
+  for (let dir = workspace; ; dir = dirname(dir)) {
     if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) stop('Git の管理下にある。作業 ID を採る')
     if (dirname(dir) === dir) break
   }
@@ -172,7 +173,9 @@ function main([action, ...args]) {
     if (at >= 0 && have[at] < need[at]) throw Error(`Python ${given.minimum} 以上が要る。見つかったのは ${found}（${launcher}）`)
   }
   if (!existing) {
-    mkdirSync(venv, { recursive: true })
+    mkdirSync(dirname(venv), { recursive: true })
+    // 場所を先に取る。同時に起こされた 2 つ目は、作りかけの環境に触らずに止まる。
+    try { mkdirSync(venv) } catch (error) { throw error.code === 'EEXIST' ? Error('ほかの準備が進んでいる。終わってから、やり直す') : error }
     run(launcher, '-I', '-m', 'venv', venv)
     verify(given.work, given.outside)
     writeFileSync(marker, owner, { flag: 'wx' })

@@ -1,6 +1,6 @@
 # session-usage の参照資料
 
-この README は[導入ガイド](../README.md)を補う人間向けの索引です。Claude Code と Codex は実行時にこの README を参照せず、各スキルの手順と同梱資料を使います。
+この README は[導入ガイド](../README.md)を補う人間向けの索引です。エージェントは実行時にこの README を参照せず、各スキルの手順と同梱資料を使います。
 
 ## 構成
 

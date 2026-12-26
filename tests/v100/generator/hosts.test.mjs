@@ -259,7 +259,7 @@ describe('V100-06(a) 配布先ごとの構成', { concurrency: 6 }, () => {
     // 名前の頭が同じだけの、隣のフォルダ（tests と tests-old）は別のもの。
     const doctor = ['scripts/doctor/tests/README.md', 'scripts/doctor/tests/fixtures/a.json', 'scripts/doctor/tests/run.mjs']
     for (const path of doctor) write(root, `${core()}/${path}`, path.endsWith('.json') ? '{}\n' : '自己診断\n')
-    for (const path of ['scripts/lib/tests/other.mjs', 'scripts/doctor/check.test.mjs']) write(root, `${core()}/${path}`, '// 試験\n')
+    for (const path of ['scripts/lib/tests/other.mjs', 'scripts/doctor/check.test.mjs', 'scripts/doctor/tests-old/a.test.mjs']) write(root, `${core()}/${path}`, '// 試験\n')
     editJson(root, targetsFile(), data => { data.bundle = { tests: ['scripts/doctor/tests'] } })
     assertPassed(await build(root))
     for (const target of allTargets) {

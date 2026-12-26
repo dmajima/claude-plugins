@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "0f7ef83d936b33805ce6eb3bed2646d13906e120",
-      "digest": "7926f770e33fbbe5cf6a1cbbb75f70594e3b582ab2b114f3f0eb8c0aa644ccab",
+      "tree": "b125bd79583853c036df576b39f027c834f7aa4b",
+      "digest": "3cc8c13fe23d1cf2483762bcc6d6478a59a50828591b5305340364b5068700f2",
       "files": 27,
-      "bytes": 122900,
+      "bytes": 125105,
       "features": [
         "skill:local-usage",
         "skill:usage-report"
@@ -21,10 +21,10 @@
       ]
     },
     "codex": {
-      "tree": "27af40aa69c645424953beecb15dd6ffed8822c6",
-      "digest": "4878fa61143afcad472c64d17d37e2f6c3261145f022bcdd59638b4d8d220c98",
+      "tree": "737b9f75e9be7ee7edbd03f453c205a1905e3d4e",
+      "digest": "173c026c295e78ab64bf0b62c3e0e83c5e7a9c64274dfbd4359dc5f9a29eab8c",
       "files": 27,
-      "bytes": 123590,
+      "bytes": 125795,
       "features": [
         "skill:local-usage",
         "skill:usage-report"
@@ -37,10 +37,10 @@
       ]
     },
     "copilot": {
-      "tree": "c87a60f6136f1fc408a8ff84b065f2fe2eb4bae5",
-      "digest": "c463baf1bd442967629c07ed3d6ce4398e980e00ce84f123f6acb86949fea60f",
+      "tree": "3d15fd30defae05aa8a062a149139c175e923cce",
+      "digest": "8e77578aec6e37d405c7556fd17adbdf7eabf215a2cb72c7ba8e1e1b79333e1d",
       "files": 27,
-      "bytes": 123209,
+      "bytes": 125414,
       "features": [
         "skill:local-usage",
         "skill:usage-report"
@@ -53,10 +53,10 @@
       ]
     },
     "claude-code": {
-      "tree": "5697dee3776453106fde34e05d23bdce85b26003",
-      "digest": "7f9c0314cd954b572b30335acf360a794fc75f5668e7697bedab9963159307e6",
+      "tree": "75bf528a5716d4fc402927e023a134df8bfea706",
+      "digest": "1b9992484a91aa595e2095d1fec450b40f948beb2a3f75a2c0c62ec680e178ab",
       "files": 28,
-      "bytes": 124436,
+      "bytes": 126641,
       "features": [
         "skill:local-usage",
         "skill:usage-report"
@@ -95,7 +95,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "44a5a11fdf781534a401c5a26b19f4c3c1c2386b687a8adeb0a9bddcc30dcb90",
+      "sha256": "f002b437bef69ae329138a2aec67e4ae40fcece75bf2688d6a5ae9e878fab7df",
       "mode": "100644",
       "from": "sources/session-usage/core/README.md",
       "how": "compose",
@@ -105,7 +105,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "1e909f152c7e5e6424ff0974f475ec995bd89ea244d63d7167b78973faee2daf",
+      "sha256": "33249771ccfdd8e35b4193953fc75a85bbd456ac0b8eac4ce59733b7ee7440e6",
       "mode": "100644",
       "from": "sources/session-usage/core/README.md",
       "how": "compose",
@@ -115,7 +115,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "7d1f6b32f5565b12cd4f5c5fbde05b9240489b7916db6e1df29e0d1813285ceb",
+      "sha256": "7cfaf30ba2b326db560392f824b47dec815206093b2482b5c24cc5ba98119078",
       "mode": "100644",
       "from": "sources/session-usage/core/README.md",
       "how": "compose",
@@ -125,7 +125,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "7567694eaa80b406f65221e843a916b1b5c212253801fe4a2896d7999b5a4bfa",
+      "sha256": "84ba01f8a4280b8cc0e50dfac13028453279b7ac65b742315b08d31ee38bc9c8",
       "mode": "100644",
       "from": "sources/session-usage/core/README.md",
       "how": "compose",
@@ -175,7 +175,7 @@
     },
     {
       "path": "references/CLAUDE.md",
-      "sha256": "f359728968c293026c07a30b5040003c6d3b2d34374d7ac3fd742b9976e5afa7",
+      "sha256": "2ddb353b0f1f2111b7d27655db1f6c670c5c08786fe8270cc9ceb3495cf85f00",
       "mode": "100644",
       "from": "sources/session-usage/core/references/CLAUDE.md",
       "how": "copy",
@@ -188,7 +188,7 @@
     },
     {
       "path": "references/README.md",
-      "sha256": "a180f1372025c34109f54b0ba010555484e78b27b4cf6da3fd4120404317b0c1",
+      "sha256": "840a5a5bdbe349fb0005dba5fbceb87b70f41338f3f24515a1bdcf9258478c28",
       "mode": "100644",
       "from": "sources/session-usage/core/references/README.md",
       "how": "copy",
@@ -267,7 +267,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "83486572760cd7e0dfafeb547cdab71eed4867a2a4e61fa2be12194144ce38e3",
+      "sha256": "01e55f0385cbda071338786b867f1ae8c0acfe95a1f2a65f55285dc09dcabee3",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -293,7 +293,7 @@
     },
     {
       "path": "scripts/_shared/work/guide.md",
-      "sha256": "d2bc89df11ae7b60f040306ef8bf2eae74c795cd6a295018cf62d2587274128e",
+      "sha256": "04232d83a276a8dbfcb15d3a262fad83ff0173751946adb29422d865e88a5d5b",
       "mode": "100644",
       "from": "sources/_shared/work/guide.md",
       "how": "share",
@@ -449,7 +449,7 @@
     },
     {
       "path": "skills/local-usage/README.md",
-      "sha256": "101b13e0d2b1f72bb55b354db7c366aaa844fcdd1d9e35b7d01e77e1aee202d0",
+      "sha256": "14fbedba00888ddf3f264a3cfd848355274d56456f918704401a4a9b6b7d2cc5",
       "mode": "100644",
       "from": "sources/session-usage/core/skills/local-usage/README.md",
       "how": "copy",
@@ -475,7 +475,7 @@
     },
     {
       "path": "skills/usage-report/README.md",
-      "sha256": "beec8b9dc936058813dadd2a2f734b7e1f88afc7460b3def04a595e895394e98",
+      "sha256": "36267b5705755d2e1ba7c4d56508b164e84aaf3e38060e831f04ab4ea5416e40",
       "mode": "100644",
       "from": "sources/session-usage/core/skills/usage-report/README.md",
       "how": "copy",

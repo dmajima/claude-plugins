@@ -94,9 +94,60 @@ describe('session-usage セッションの記録', { concurrency: 4 }, () => {
     assert.ok(!report.includes('図書室'))
     assert.deepEqual((await reads('claude', ['--show-title'])).split('\n'), [report[0], '図書室', ...report.slice(1)])
     assert.equal(await reads('claude', ['--csv', '--show-title']), `${header}\n20,3,7,11`)
+    assert.deepEqual(JSON.parse(await reads('claude', ['--json', '--show-title'])), { ...usage, title: '図書室' })
     await refused('claude', ['--host', 'claude'])
     await refused('claude', ['--session-id', id])
     await refused('claude', ['--json', '--csv'])
+  })
+
+  test('モデル別の内訳は、直前に使っていたモデルに付け、取れないものは unknown にする', async t => {
+    const { save, reads } = home(t)
+    const using = model => ({ type: 'turn_context', payload: { model } })
+    save('codex', counted(4, 0, 1), using('model-a'), counted(12, 5, 4), counted(12, 5, 4), using('model-b'), counted(18, 9, 5))
+    const usage = JSON.parse(await reads('codex'))
+    const part = (input_uncached, cache_read, output) => ({ input_uncached, cache_write: 0, cache_read, output })
+    assert.deepEqual(usage.models, { unknown: part(4, 0, 1), 'model-a': part(3, 5, 3), 'model-b': part(2, 4, 1) })
+    assert.deepEqual([usage.total, usage.requests, usage.search, usage.fetch], [23, 3, 0, 0])
+    const lines = (await reads('codex', [])).split('\n')
+    assert.deepEqual(['unknown  5', 'model-a  11', 'model-b  7'].filter(line => !lines.includes(line)), [])
+    assert.ok(!('title' in JSON.parse(await reads('codex', ['--json', '--show-title']))), 'Codex の記録に題名は無い')
+  })
+
+  test('Web の検索とページの取得を、別々に数える', async t => {
+    const { save, reads } = home(t)
+    save('claude', { ...said, message: { ...said.message, model: 'model-a', usage: { ...said.message.usage, server_tool_use: { web_search_requests: 1, web_fetch_requests: 2 } } } })
+    const usage = JSON.parse(await reads('claude'))
+    assert.deepEqual([usage.search, usage.fetch, Object.keys(usage.models)], [1, 2, ['model-a']])
+    assert.match(await reads('claude', []), /Web search {2}1\nWeb fetch {2}2$/)
+    // Codex は、同じ呼び出しが 2 回書かれることがある。
+    const call = (id, type) => ({ type: 'response_item', payload: { type: 'web_search_call', id, action: { type } } })
+    save('codex', call('a', 'search'), call('a', 'search'), call('b', 'open_page'), counted(12, 2, 4))
+    const other = JSON.parse(await reads('codex'))
+    assert.deepEqual([other.search, other.fetch], [1, 1])
+  })
+
+  test('期間は、数えた記録の始まりと終わりになる', async t => {
+    const { save, reads } = home(t)
+    save('claude', { type: 'user', timestamp: '2026-12-14T08:00:00Z' }, { ...said, timestamp: '2026-12-14T09:00:00Z' }, { ...said, timestamp: '2026-12-14T11:30:00+09:00' }, { ...said, timestamp: '2026-12-15T00:00:00Z' })
+    const { first, last, requests } = JSON.parse(await reads('claude'))
+    assert.deepEqual([first, last, requests], ['2026-12-14T09:00:00.000Z', '2026-12-15T00:00:00.000Z', 3])
+  })
+
+  test('候補が無い・2 つある、ID が違う、途中の行が壊れているときは、ほかの記録に替えずに止まる', async t => {
+    const { place, save, refused } = home(t)
+    await refused('claude')
+    save('claude', { ...said, sessionId: 'abcd1234-0000-0000-0000-000000000000' })
+    await refused('claude')
+    save('claude', said)
+    const file = join(place, 'projects/sample', `${id}.jsonl`)
+    writeFileSync(file, readFileSync(file, 'utf8') + '\n{"type":"assistant","PRIVATE')
+    await refused('claude')
+    save('claude', said)
+    mkdirSync(join(place, 'projects/other'))
+    writeFileSync(join(place, 'projects/other', `${id}.jsonl`), readFileSync(file))
+    await refused('claude')
+    save('codex', { type: 'session_meta', payload: { id: 'abcd1234-0000-0000-0000-000000000000' } }, counted(12, 2, 4))
+    await refused('codex')
   })
 
   test('Codex の累計は、増えた分だけを数える。減ったら止まる', async t => {
