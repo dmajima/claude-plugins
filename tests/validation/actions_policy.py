@@ -146,6 +146,10 @@ class ActionsPolicy(unittest.TestCase):
               tests+=("tests/v100/plugins/$name"/*.test.mjs)
             done
             export V100_PLUGIN_PYTHON="$py"
+            # The browser of the runner. The tests of convert-doc that need one are skipped without it.
+            if command -v google-chrome > /dev/null; then V100_PLUGIN_CHROMIUM="$(command -v google-chrome)"; else V100_PLUGIN_CHROMIUM='C:/Program Files/Google/Chrome/Application/chrome.exe'; fi
+            test -f "$V100_PLUGIN_CHROMIUM"
+            export V100_PLUGIN_CHROMIUM
             node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/v100/support/summary.mjs --test-reporter-destination="$RUNNER_TEMP/v100-plugins.json" "${tests[@]}"
             cat "$RUNNER_TEMP/v100-plugins.json"
             '''))

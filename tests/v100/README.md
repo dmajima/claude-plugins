@@ -23,7 +23,7 @@ node --test "tests/v100/generator/*.test.mjs"         # 生成器と検査器だ
 | `setup/` | 作業用の Python 環境の置き場 | V100-02・12・14 |
 | `publish/` | 掲載する内容の比べ方と、機密の検査 | V100-13 |
 | `checks/`・`license/` | 同梱の Python スクリプト | — |
-| `tooling/` | Schema の写し、入口、取り決めの文書 | V100-01・10 |
+| `tooling/` | Schema の写し、入口、取り決めの文書、評価例のリンク | V100-01・10 |
 | `plugins/` | 作り直したプラグインごとの試験。生成した配布物の中のスクリプトとフックを動かす。旧構成の専用の試験が確かめていた内容を、ここへ移した | V100-02・03・07・12・14 |
 | `support/` | 共通の部品 | — |
 
@@ -37,7 +37,7 @@ node --test --test-reporter=./tests/v100/support/summary.mjs --test-reporter-des
 - 仮のドライブ文字（`subst`）の試験（`launch/drives.test.mjs`。Windows だけ）は、環境変数 `V100_DRIVES=1` があるときだけ動きます。ドライブ文字は端末の全てのプログラムに見え、同時に動くほかの試験にも影響するので、このファイルだけを動かしてください。
 - 短いプロセスを大量に起こします。Windows では、同時に動かしすぎると、プログラムの起動そのものが失敗し（0xC0000142。git の失敗として「3221225794」と出ます）、関係の無い試験が不合格になることがあります。`--test-concurrency` で数を減らし、落ちた組だけを動かし直してください。
 - 利用者のホームに書く試験は、環境変数 `V100_DISPOSABLE_HOME=1` があるときだけ動きます。使い捨てのコンテナか、試験用のアカウントで付けてください。
-- `plugins/` のうち、同梱の Python を動かす試験は、環境変数 `V100_PLUGIN_PYTHON` に python の絶対パスがあるときだけ動きます。各プラグインの `core/scripts/setup/requirements.txt` の部品を、先に入れておきます。無ければ、理由を出して飛ばします。
+- `plugins/` のうち、同梱の Python を動かす試験は、環境変数 `V100_PLUGIN_PYTHON` に python の絶対パスがあるときだけ動きます。各プラグインの `core/scripts/setup/requirements.txt` の部品を、先に入れておきます。convert-doc のうちブラウザを使う試験には、`V100_PLUGIN_CHROMIUM` に Chrome か Edge の絶対パスも要ります。無ければ、理由を出して飛ばします。
 - `checks/` と `license/` は Python の `unittest` です（`python -m unittest discover -s tests/v100/checks`）。
 - 期待値は、設計と規格の文面から決めています。試験が落ちたときに、期待値を結果に合わせて変えません。
 
