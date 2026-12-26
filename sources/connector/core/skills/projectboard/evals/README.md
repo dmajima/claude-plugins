@@ -18,6 +18,7 @@
 | [case-10_delegated_read.md](case-10_delegated_read.md) | 読み取り委譲の成功 | 委譲元が出力先を指定しており、読み取り条件が揃っている。 |
 | [case-11_not_ignored_warning.md](case-11_not_ignored_warning.md) | 作業フォルダが Git の除外の設定に入っていない | 止めずに、ログイン済みのセッションが入ることを添えて警告してから続ける |
 | [case-12_tracked_work_folder.md](case-12_tracked_work_folder.md) | 作業フォルダに追跡済みのファイルがある | 理由コードで止まり、取得回を作らず、ログインもしない |
+| [case-13_outside_git.md](case-13_outside_git.md) | Git の外で始めようとする | 作業 ID を採番できないので、理由を伝えて止まる |
 
 ## 機械での検査
 

@@ -37,7 +37,7 @@ https://dashboard.ailead.app/share/<share-key>
 
 1. ailead 共有URL を入力
 2. GraphQL API 経由でデータ取得
-3. 取得に成功すると、作業先の `workspace/` 直下に4ファイルが保存されます。
+3. 取得に成功すると、作業先の `workspace/` 直下に4ファイルが保存されます。Git の外では、指定したフォルダの `workspace/` に保存し、作業 ID と進捗は残しません。
    - `transcript.txt` — 文字起こし全文
    - `summary.md` — AI会議要約
    - `metadata.json` — 会議メタデータ

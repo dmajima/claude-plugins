@@ -6,7 +6,7 @@ Bash 4 以上、Git 2.25 以上、Node.js 24 以上と Python 3.11 以上を用�
 
 [実行条件と作業先](../../../references/service-context.md)に従い、対象プロジェクト、明示したタスク ID と `progress.md`、スキルとプラグインの配置を先に確認する。以下の変数はこの確認で解決した絶対パスを使う。
 
-単独なら `FETCH_WORK` に `$SESSION_DIR/workspace` を指定する。別プラグインと分担する場合は `$SESSION_DIR/workspace/connector/workspace` を指定し、主担当だけが同じ進捗に相対パスを残す。再開でも同じ作業先を使う。
+単独なら `FETCH_WORK` に `$SESSION_DIR/workspace` を指定する。別プラグインと分担する場合は `$SESSION_DIR/workspace/connector/workspace` を指定し、主担当だけが同じ進捗に `--decision` で相対パスを残す。再開でも同じ作業先を使う。
 
 ```bash
 bash "${PACKAGE_DIR}/scripts/_shared/venv/setup_venv.sh" -WorkDir "${FETCH_WORK:?}" -MinPythonVersion 3.11
@@ -15,6 +15,16 @@ bash "${PACKAGE_DIR}/scripts/_shared/venv/setup_venv.sh" -WorkDir "${FETCH_WORK:
 - venv は `$FETCH_WORK/.venv/` に作成される。成功時に表示された Python を使う
 - 新規作成時は[共通の依存定義](../../../scripts/setup/requirements.txt)を使う。既存環境は所有者と依存を照合し、再導入するときだけ `--install-existing` を指定する。他の作業やプラグインが作成した環境は使用・変更しない
 - `ignored: false` と表示されたら、[作業 ID と進捗の手順](../../../scripts/_shared/work/guide.md) の 3 節に従って確かめ、止めずに続ける。保存する `response.json` と `metadata.json` に、会議の内容と、共有キーを含む URL が入ることも添えて伝える。委譲時は、確かめるのは呼び出し元だけ
+
+## Git の外で使うとき
+
+作業 ID の採番が `NOT_GIT_ROOT`（Git の入っていない端末では `GIT_FAILED`）で止まり、対象のフォルダにも、その上位にも `.git` が無いときの進め方。リポジトリの中のルートでない場所では、[作業 ID と進捗の手順](../../../scripts/_shared/work/guide.md)の 5 節のとおり、ルートでやり直す。コミットがまだ無い、ブランチの上にいない、`.git` があるのに読めないときは、理由を伝えて止まる。
+
+1. 利用者が指定したフォルダを `SESSION_DIR`、その直下の `workspace/` を `WORK_DIR` にする。指定が無ければ、置き場所を尋ねて回答を待つ。別プラグインから頼まれたときは、呼び出し元が渡した出力先（`<指定されたフォルダ>/workspace`）をそのまま使い、別の場所を選ばない。作業 ID と `progress.md` は作らない。
+2. 始める前に、作業 ID と進捗が残らないので、別の会話やホストへの引き継ぎと、中断した所からの再開ができないことを伝える。頼まれたときは、伝えるのは呼び出し元だけ。
+3. `FETCH_WORK` の決め方は変わらない（単独なら `$SESSION_DIR/workspace`、分担なら `$SESSION_DIR/workspace/connector/workspace`）。環境の準備と整理のコマンドの末尾に `--outside-git` を付ける。リンクを通るフォルダと、Git の管理下のフォルダでは止まる。
+4. 取得と保存の条件は変わらない。出力の 4 ファイルのどれかが既にあれば、通信せずに止まり、別のフォルダを尋ねる。頼まれたときは、尋ねずに失敗を返す。
+5. [保存した版の記録](procedures.md#保存した版の記録)の 4 行は、主担当が会話の中で保ち、4 ファイルを続けて使う前に、計算し直して照合する。
 
 ## 依存パッケージ
 

@@ -40,7 +40,8 @@ function verifyOutside(workspace, stop) {
   if (!given) stop('指定したフォルダが無い')
   if (given.isSymbolicLink() || realpathSync.native(folder) !== folder) stop('リンクか別の綴りを通っている')
   if (!given.isDirectory()) stop('指定したものがフォルダでない')
-  for (let dir = folder; ; dir = dirname(dir)) {
+  // 作業先そのものと、途中のフォルダも見る。どれかがリポジトリなら、外ではない。
+  for (let dir = workspace; ; dir = dirname(dir)) {
     if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) stop('Git の管理下にある。作業 ID を採る')
     if (dirname(dir) === dir) break
   }
@@ -86,7 +87,10 @@ function verify(input, outside = false) {
       // 大小文字の違う名前と、Windows の短い名前（AGENT~1 など）は、同じディレクトリに取り出される。
       const tracked = git('ls-files', '-z', '--', ':(icase).agent', ':(icase)ag*~*').split('\0')
       if (tracked.some(name => /^\.agent$|^(?:\.agent|ag[^/]*~\d+)\/(?:\.local|lo[^/]*~\d+)(?:\/|$)/i.test(name))) stop('.agent/.local/ に、Git が追跡しているファイルがある')
-      try { git('check-ignore', '-q', '--no-index', '--', '.agent/.local/') } catch { return { ignored: false } }
+      try { git('check-ignore', '-q', '--no-index', '--', '.agent/.local/') } catch (error) {
+        if (error.status !== 1) stop('Git の除外の設定を確かめられない') // 1 は「除外されていない」、ほかは失敗
+        return { ignored: false }
+      }
       return { ignored: true }
     }
     if (dirname(dir) === dir) return { ignored: null }
@@ -158,12 +162,20 @@ function main([action, ...args]) {
   const run = (command, ...argv) => execFileSync(command, argv, { cwd: scripts, stdio: 'inherit' })
   let launcher = python
   if (!existing) {
-    launcher = process.platform === 'win32' ? 'python' : 'python3'
-    try { execFileSync(launcher, ['--version'], { cwd: scripts, stdio: 'ignore' }) } catch { launcher = 'python' }
+    const works = name => { try { execFileSync(name, ['--version'], { cwd: scripts, stdio: 'ignore' }); return true } catch { return false } }
+    launcher = [...(process.platform === 'win32' ? [] : ['python3']), 'python'].find(works)
+    if (!launcher) throw Error('Python が見つからない。入れるか、PATH に加えてから、やり直す')
   }
-  if (given.minimum) run(launcher, '-I', '-c', 'import sys;sys.stdout.reconfigure(encoding="utf-8");sys.exit(sys.version_info[:3] < tuple(map(int,sys.argv[1].split("."))))', given.minimum)
+  if (given.minimum) {
+    const found = execFileSync(launcher, ['-I', '-c', 'import sys;print("%d.%d.%d" % sys.version_info[:3])'], { cwd: scripts, encoding: 'utf8' }).trim()
+    const [have, need] = [found, given.minimum].map(version => version.split('.').map(Number))
+    const at = need.findIndex((part, i) => part !== have[i])
+    if (at >= 0 && have[at] < need[at]) throw Error(`Python ${given.minimum} 以上が要る。見つかったのは ${found}（${launcher}）`)
+  }
   if (!existing) {
-    mkdirSync(venv, { recursive: true })
+    mkdirSync(dirname(venv), { recursive: true })
+    // 場所を先に取る。同時に起こされた 2 つ目は、作りかけの環境に触らずに止まる。
+    try { mkdirSync(venv) } catch (error) { throw error.code === 'EEXIST' ? Error('ほかの準備が進んでいる。終わってから、やり直す') : error }
     run(launcher, '-I', '-m', 'venv', venv)
     verify(given.work, given.outside)
     writeFileSync(marker, owner, { flag: 'wx' })

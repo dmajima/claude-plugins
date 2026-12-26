@@ -6,7 +6,7 @@
 
 [共通手順](../../../references/service-context.md)に従い、利用者が指定した `https://dashboard.ailead.app/share/<share-key>` 形式の公開共有 URL を確認する。キーは英数字と `-._~` からなる1区間とし、空、ドットのみ、空白や余分なパスは通信前に拒否する。末尾のスラッシュ、クエリ、フラグメントはキーに含めない。確認済みの値を `SHARE_URL` とする。シェルのコードに挿入せず、単一の引数として渡す。
 
-単独でも委譲時でも `WORK_DIR` は同じタスクの `$SESSION_DIR/workspace` とする。親参照、リンクやジャンクションを含む保存先は使わない。出力4ファイルのいずれかが存在すれば通信前に停止し、同じ作業の既存結果を確認する。
+単独でも委譲時でも `WORK_DIR` は同じタスクの `$SESSION_DIR/workspace` とする。[Git の外](setup.md#git-の外で使うとき)では、指定されたフォルダの `workspace/` とする。親参照、リンクやジャンクションを含む保存先は使わない。出力4ファイルのいずれかが存在すれば通信前に停止し、同じ作業の既存結果を確認する。
 
 ## 2. Python スクリプトによるデータ取得
 
@@ -31,7 +31,7 @@ Windows の PowerShell から起動する場合は [Start-Job ラッパー](../.
 
 ### 保存した版の記録
 
-4点を保存した直後に、単独なら取得主担当、委譲時は成功マニフェストと実体を照合した親が、同じ作業の `progress.md` に取得元 `ailead 外部取得` と4行の版記録を追記する。各行は `- workspace/ファイル名 SHA256 実バイトの小文字16進64桁`。共有キーや API の `operationHash` を記録しない。同梱の[版の照合スクリプト](../scripts/fetch/receipt.mjs)を Node.js で実行して4行を計算する。[進捗の更新の操作](../../../scripts/_shared/work/guide.md)は 1 行の文しか受けないので、更新を済ませた後に、主担当が `progress.md` の末尾へ取得元と4行を書き足し、`resume` で読み直して新しい `sha` を使う。コマンドから進捗ファイルに直接リダイレクトしない。
+4点を保存した直後に、単独なら取得主担当、委譲時は成功マニフェストと実体を照合した親が、同じ作業の `progress.md` に取得元 `ailead 外部取得` と4行の版記録を追記する。各行は `- workspace/ファイル名 SHA256 実バイトの小文字16進64桁`。共有キーや API の `operationHash` を記録しない。同梱の[版の照合スクリプト](../scripts/fetch/receipt.mjs)を Node.js で実行して4行を計算する。[進捗の更新の操作](../../../scripts/_shared/work/guide.md)は 1 行の文しか受けないので、更新を済ませた後に、主担当が `progress.md` の末尾へ取得元と4行を書き足し、`resume` で読み直して新しい `sha` を使う。コマンドから進捗ファイルに直接リダイレクトしない。Git の外には `progress.md` が無いので、主担当が4行を会話の中で保つ。
 
 ```bash
 node "${SKILL_DIR:?}/scripts/fetch/receipt.mjs" "${WORK_DIR:?}"

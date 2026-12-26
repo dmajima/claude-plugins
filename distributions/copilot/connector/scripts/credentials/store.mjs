@@ -56,6 +56,16 @@ function selectedFile(temporary) {
   }
 }
 
+// 値を渡してよい標準出力か。シェルのパイプだけを認め、ファイル・端末・ソケットには渡さない。ソケットは、bash の /dev/tcp のように、
+// ネットワークへ出る経路になり得る。
+function toPipe() {
+  const output = fstatSync(1)
+  if (process.platform !== 'win32') return output.isFIFO()
+  // Windows の isFIFO() は、パイプでも false を返すので、種類の値で見る。この値はソケットでも同じになるが、process.stdout は
+  // ソケットを開けずに例外になるので、書く前に止まる。
+  return (output.mode & 0o170000) === 0o010000 && process.stdout.writable
+}
+
 const validName = x => typeof x === 'string' && /^[A-Za-z0-9._-]+$/.test(x)
 const validDomain = x => typeof x === 'string' && /^[a-z0-9.-]+$/i.test(x) && !x.includes('..')
 const validValue = x => typeof x === 'string' && !!x.trim() && !/[\x00-\x1f]/.test(x)
@@ -87,8 +97,7 @@ function run() {
     const value = item[field] || (field === 'username' && /^(ntlm|basic):(.+)$/.exec(item.auth_method)?.[2])
     check(validValue(value))
     if (values['private-pipe']) {
-      const output = fstatSync(1)
-      check(output.isFIFO() || output.isSocket())
+      check(toPipe())
       process.stdout.write(value + '\n')
     } else console.log('available')
     return

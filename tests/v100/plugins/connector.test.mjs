@@ -1,11 +1,12 @@
 // connector に同梱のスクリプトと、操作の一覧。期待値は、旧構成の試験（tests/wave4/connector.mjs、tests/parity/quality.mjs、tests/business/ と
 // tests/repair/ と tests/validation/ の connector の分、スキルに同梱だった検査）の期待と、手順の文面（references/ の service-context.md・
 // credentials-precheck.md、各スキルの資料）から決める。
-// 外部には接続しない。通信は、偽の応答か、要求の組み立てだけで確かめる。認証情報は、ここで作る架空のものだけを使う。
+// 外部には接続しない。通信は、偽の応答か、要求の組み立てか、同じ端末の中の受け手で確かめる。認証情報は、ここで作る架空のものだけを使う。
 // Python を使う試験は、環境変数 V100_PLUGIN_PYTHON に、requests の入った Python の絶対パスがあるときだけ動く。
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -53,13 +54,13 @@ function workplace(t, { ignored = true } = {}) {
   mkdirSync(workspace)
   return { ...made, workspace }
 }
-// 手順書のコードのうち、words を全て含む塊を 1 つ取り出し、変数に値を入れて Bash で動かす。
-function documented(document, words, variables) {
+// 手順書のコードのうち、words を全て含む塊を 1 つ取り出し、変数に値を入れて Bash で動かす。flags は、命令の末尾に足す指定。
+function documented(document, words, variables, flags = '') {
   const blocks = [...read(document).matchAll(/^```bash\r?\n([\s\S]*?)^```/gm)].map(([, code]) => code)
   const found = blocks.filter(code => words.every(word => code.includes(word)))
   assert.equal(found.length, 1, `${document} に、${words.join('・')} の命令が 1 つだけ要る`)
   const values = Object.entries({ PACKAGE_DIR: plugin, SKILL_DIR: dirname(dirname(at(document))), ...variables })
-  return shell(['-c', ['set -eu', ...values.map(([name, value]) => `${name}='${slashed(value)}'`), found[0]].join('\n')])
+  return shell(['-c', ['set -eu', ...values.map(([name, value]) => `${name}='${slashed(value)}'`), `${found[0].trimEnd()} ${flags}`].join('\n')])
 }
 
 after(() => assert.deepEqual(filesUnder(plugin).filter(path => /__pycache__|\.pyc$/.test(path)), [], '配布物の中にキャッシュを書いた'))
@@ -294,13 +295,65 @@ describe('connector 本人が選んだ認証情報のファイル', { concurrenc
     assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).credentials.c, JSON.parse(changed))
   })
 
-  // Windows の Node.js は、標準出力がパイプでも isFIFO() が false を返すので、この引数は必ず止まる。直っていないことの記録なので、
-  // Windows では todo にして、合格とは数えない。落ちたら、動くようになったので、下の分岐を消す。
-  test('値は、非公開のパイプを指定したときだけ、パイプへ渡す', { todo: windows && 'Windows では、パイプを見分けられず、必ず止まる' }, async t => {
-    const file = seed(join(temporary(t, 'v100-store-'), 'credentials.json'))
-    const handed = launch(process.execPath, [at('scripts/credentials/store.mjs'), ...lookup, '--private-pipe'], { cwd: home, env: { ...isolated, CONNECTOR_STORE: file } })
-    if (windows) await fails(handed)
-    else assert.equal((await succeeds(handed)).stdout, `${item.value}\n`)
+  // 手順書の入口（cred_lookup.sh）を、code の中の "$@" として動かす。出力先は code で決める。
+  function handing(t) {
+    const place = temporary(t, 'v100-store-')
+    const file = seed(join(place, 'credentials.json'))
+    const command = ['bash', slashed(at('scripts/credentials/cred_lookup.sh')), '--domain', 'example.invalid', '--private-pipe']
+    return { place, file, to: code => shell(['-c', code, 'lookup', ...command], { cwd: place, env: { CONNECTOR_STORE: file } }) }
+  }
+  async function stops(promise) {
+    const { code, stdout, stderr } = await promise
+    assert.equal(code, 1, stderr)
+    assert.match(stdout + stderr, /No value displayed/)
+    assert.doesNotMatch(stdout + stderr, /test-private-/)
+  }
+
+  test('値は、標準出力がシェルのパイプのときに渡す', async t => {
+    const { to } = handing(t)
+    assert.equal((await succeeds(to('set -o pipefail; "$@" | cat'))).stdout, `${item.value}\n`)
+    assert.equal((await succeeds(to('value=$("$@"); printf "[%s]" "$value"'))).stdout, `[${item.value}]`)
+  })
+
+  test('ファイルとソケットには、値を出さずに止まる', async t => {
+    const { place, file, to } = handing(t)
+    await stops(to('"$@" > out.txt'))
+    assert.equal(readFileSync(join(place, 'out.txt'), 'utf8'), '')
+    await stops(to('"$@" > /dev/null'))
+    // bash の /dev/tcp は、出力をネットワークへ送る。受け手は同じ端末の中に置き、つながることを、先に別の文字で確かめる。
+    let received = ''
+    const ended = []
+    const server = createServer(socket => {
+      socket.on('data', data => { received += data })
+      socket.on('error', () => { /* 送らずに切れることがある */ })
+      ended.push(new Promise(done => { socket.on('close', done) }))
+    })
+    t.after(() => server.close())
+    await new Promise(done => { server.listen(0, '127.0.0.1', done) })
+    const target = `/dev/tcp/127.0.0.1/${server.address().port}`
+    await succeeds(to(`printf reached > ${target}`))
+    await stops(to(`"$@" > ${target}`))
+    for (let waited = 0; ended.length < 2 && waited < 5000; waited += 20) await new Promise(done => { setTimeout(done, 20) })
+    assert.equal(ended.length, 2)
+    await Promise.all(ended)
+    assert.equal(received, 'reached')
+    // Node.js が子に渡す「pipe」は、Linux ではソケットになる。
+    if (!windows) await stops(ask(file, [...lookup, '--private-pipe']))
+  })
+
+  const withoutTerminal = windows || spawnSync('script', ['--version']).status === 0 ? false : '端末を作る script が無い'
+  test('端末には、値を出さずに止まる', { skip: withoutTerminal }, async t => {
+    const { file } = handing(t)
+    const env = { ...isolated, CONNECTOR_STORE: file }
+    // 標準出力を端末につないで、Node.js を動かす。Windows では、見えないコンソールを持つ子から、その画面を孫に渡す。
+    const inside = `const screen = require('node:fs').openSync('\\\\\\\\.\\\\CONOUT$', 'r+')
+const { status, stderr } = require('node:child_process').spawnSync(process.execPath, process.argv.slice(1), { stdio: ['ignore', screen, 'pipe'], encoding: 'utf8' })
+process.stderr.write(stderr)
+process.exitCode = status`
+    const onTerminal = (...args) => windows ? launch(process.execPath, ['-e', inside, '--', ...args], { cwd: home, env })
+      : launch('script', ['-qec', [process.execPath, ...args].map(word => `'${word}'`).join(' '), '/dev/null'], { cwd: home, env })
+    assert.equal((await onTerminal('-e', 'process.exitCode = process.stdout.isTTY ? 7 : 8')).code, 7, '端末につながっていない')
+    await stops(onTerminal(at('scripts/credentials/store.mjs'), ...lookup, '--private-pipe'))
   })
 
   test('リポジトリの中のファイルは、除外の設定に入っていなければ、読むのも書くのも止まる', async t => {
@@ -716,7 +769,7 @@ describe('connector ailead の取得', { concurrency: 4 }, () => {
     assert.match(stdout, /総合判定: 51 \/ 51 件が期待どおり/)
   })
 
-  test('会議の 4 つのファイルを保存し、処理中・要約なしを知らせる。共有の鍵や URL は表示しない', { skip: withoutPython }, async t => {
+  test('会議の 4 つのファイルを、作業 ID の無いフォルダにも保存し、処理中・要約なしを知らせる。共有の鍵や URL は表示しない', { skip: withoutPython }, async t => {
     const segment = (startTime, text) => ({ text, startTime, endTime: startTime + 0.1, participantName: '設計担当' })
     const meeting = { hlsUrl: 'https://example.invalid/never-echo-hls', title: 'never-echo-title', duration: 100, participants: [{ participantName: '設計担当', isHost: true, participantTalkRatio: 1 }],
       transcripts: [segment(0, '開始'), segment(0.5, '確認')], callTasks: [{ type: 'TRANSCRIPT', status: 'DONE' }, { type: 'SUMMARY', status: 'DONE' }],
@@ -724,8 +777,8 @@ describe('connector ailead の取得', { concurrency: 4 }, () => {
     const spoken = ['[00:00:00 - 00:00:10] 設計担当: 開始', '[00:00:50 - 00:01:00] 設計担当: 確認']
     const summarized = /画面の確認[\s\S]*見積, 承認[\s\S]*00:00:50.*承認条件/
     async function save(change) {
-      const workspace = join(temporary(t, 'v100-ailead-'), 'workspace')
-      // 委譲されたときの環境は、保存先の下にある。取得は、それに触れない。
+      // Git の外の、指定されたフォルダ。委譲されたときの環境は、保存先の下にある。取得は、それに触れない。
+      const workspace = join(temporary(t, 'v100-ailead-'), '会議 記録/workspace')
       mkdirSync(join(workspace, 'connector/workspace/.venv'), { recursive: true })
       const payload = { data: { externalShare: { ...meeting, ...change } } }, key = 'never-echo-share'
       const { stdout } = await succeeds(py(helper('ailead-fake.py'), [at(`${fetch}/fetch_share.py`), '--url', `https://dashboard.ailead.app/share/${key}`, '--output', workspace], { input: JSON.stringify({ key, payload }) }))
@@ -830,6 +883,25 @@ describe('connector 作業用の Python 環境', { concurrency: 4 }, () => {
       assert.match((await succeeds(call('teardown', '-WorkDir', place, '--apply'))).stdout, /消した/)
       assert.ok(!existsSync(venv))
     }
+  })
+
+  test('Git の外では、指定されたフォルダを --outside-git で使える。付けなければ止まり、Git の管理下では付けても止まる', async t => {
+    const setup = 'skills/ailead/references/setup.md'
+    const outside = join(temporary(t, 'v100-connector-'), '会議 記録')
+    // 単独なら workspace、別プラグインから頼まれたときは、その下の自分の workspace を使う。
+    for (const FETCH_WORK of [join(outside, 'workspace'), join(outside, 'workspace/connector/workspace')]) {
+      const venv = environment(FETCH_WORK)
+      assert.match((await succeeds(documented(setup, ['setup_venv.sh'], { FETCH_WORK }, '--outside-git'))).stdout, /既にある環境を残した/)
+      await fails(documented(setup, ['setup_venv.sh'], { FETCH_WORK }))
+      assert.match((await succeeds(documented(setup, ['teardown_venv.sh'], { FETCH_WORK }, '--outside-git'))).stdout, /プレビュー/)
+      assert.ok(existsSync(venv))
+      assert.match((await succeeds(documented(setup, ['teardown_venv.sh'], { FETCH_WORK }, '--outside-git --apply'))).stdout, /消した/)
+      assert.ok(!existsSync(venv))
+    }
+    assert.deepEqual(readdirSync(outside), ['workspace'])
+    const inside = join(workplace(t).root, '会議 記録/workspace')
+    environment(inside)
+    await fails(documented(setup, ['setup_venv.sh'], { FETCH_WORK: inside }, '--outside-git'))
   })
 
   test('印の無い環境と、ほかの担当の環境を、使わず、消さない', async t => {

@@ -72,7 +72,7 @@ ailead の外部共有リンクから会議データ（文字起こし・AI要�
 
 ### Step 2: セッション作業領域の準備
 
-- [実行条件](../../references/service-context.md)に従って対象の `.agent/.local/work/<ID>/progress.md` を確認する。新規なら [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で、作業内容を `ailead_fetch` として採番する。委譲時は親と同じ ID を使う。
+- [実行条件](../../references/service-context.md)に従って対象の `.agent/.local/work/<ID>/progress.md` を確認する。新規なら [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で、作業内容を `ailead_fetch` として採番する。委譲時は親と同じ ID を使う。Git の外では採番せず、[指定されたフォルダ](references/setup.md#git-の外で使うとき)を使う。
 - `WORK_DIR` を同じタスクの `workspace/` に設定し、既存の取得結果や別作業の venv と競合しないことを確認する。
 - [環境構築](references/setup.md) の `FETCH_WORK` を単独なら `$WORK_DIR`、委譲なら `$WORK_DIR/connector/workspace` に設定し、単独なら同じ ID の進捗に相対パスを記録する。委譲時は主担当だけが記録する。取得結果は `$WORK_DIR` に保存する。構築失敗時は停止する。
 
@@ -113,7 +113,7 @@ export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 
 ### Step 5: クリーンアップ
 
-- 次の呼出しはプレビュー専用。今回作成した不要な venv だけ、所有者と対象を照合し削除の承認後に `--apply` を付けて再実行する。`消した` の表示を確認する。 `bash "${PACKAGE_DIR}/scripts/_shared/venv/teardown_venv.sh" -WorkDir "${FETCH_WORK:?}"`
+- 次の呼出しはプレビュー専用。今回作成した不要な venv だけ、所有者と対象を照合し削除の承認後に `--apply` を付けて再実行する。`消した` の表示を確認する。 `bash "${PACKAGE_DIR}/scripts/_shared/venv/teardown_venv.sh" -WorkDir "${FETCH_WORK:?}"`（Git の外では、末尾に `--outside-git` も付ける）
 - 取得した4ファイルを自動削除しない。後続処理での利用状況を確認し、利用者が削除を指定した対象だけを扱う。
 
 ## エラーハンドリング

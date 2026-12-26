@@ -38,3 +38,4 @@ connector プラグイン共通の実行可能スクリプト。スキル固有�
 - [準備](_shared/venv/setup_venv.sh) は `-WorkDir <workspace>` を使う。既存の環境は維持し、依存の再導入を明示した場合だけ `--install-existing` を指定する。
 - [整理](_shared/venv/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認する。削除には所有印と `--apply` の両方が必要。
 - 追跡済みのファイルか、経路のリンクがあれば止まる。Git の除外の設定に入っていないだけなら、`ignored: false` と表示して続ける。利用者への伝え方は、[ailead](../skills/ailead/references/setup.md) と [projectboard](../skills/projectboard/references/setup.md) の環境構築の手順にある。
+- Git の外で、指定されたフォルダを作業先にするとき（ailead の取得だけ）は、準備にも整理にも `--outside-git` を付ける。
