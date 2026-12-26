@@ -33,7 +33,3 @@
 | 取得用と送信用の複製 | `repo/`・`repo-push/` | 取得し直せる |
 
 旧配置では、リポジトリの中の `<項目>` か `claude/<項目>` を同期していた。今は `claude/<global か project>/<項目>` を使う。
-
-## 旧配置の整理設定
-
-利用者が旧 Claude Code の設定を明示した場合だけ、`cleanup-workspace` の [cleanup-config.sh](../skills/cleanup-workspace/scripts/cleanup/cleanup-config.sh) の先頭に `--legacy-claude` を指定して `--show` を実行できる（Bash と jq が要る）。変更は対象と値を示して承認を得た後、`--set-days N`、`--set-keep-recent N`、`--set-active-session-minutes N`、`--set-scope project|global|both`、`--reset --yes` を個別の引数で渡す。旧配置の設定は共通作業フォルダには適用しない。

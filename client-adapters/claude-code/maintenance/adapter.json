@@ -30,20 +30,6 @@
       "minimumVersion": "2.25",
       "purpose": "設定の複製の取得と検査（`sync-settings`）、案件のルートと Git の除外の設定の確認（`cleanup-workspace`・`plugin-updater`）、作業 ID・進捗に使う",
       "check": "git --version"
-    },
-    {
-      "name": "Bash",
-      "command": "bash",
-      "minimumVersion": "4",
-      "purpose": "旧配置の整理設定（`cleanup-workspace` の `cleanup-config.sh`）を名指しされたときだけ使う。Windows では Git Bash",
-      "check": "bash --version"
-    },
-    {
-      "name": "jq",
-      "command": "jq",
-      "minimumVersion": "1.6",
-      "purpose": "旧配置の整理設定（`cleanup-workspace` の `cleanup-config.sh`）を名指しされたときだけ使う",
-      "check": "jq --version"
     }
   ],
   "catalog": {

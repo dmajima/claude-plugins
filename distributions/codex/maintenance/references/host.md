@@ -12,7 +12,7 @@
 
 ## 更新
 
-Node.js 24 以上で [codex-update.mjs](../scripts/update/codex-update.mjs) を使う。`codex plugin list --json` と `codex plugin marketplace list --json` から導入済みかつ有効な ID を選択する。`codex plugin marketplace upgrade <名前> --json` で Git カタログを更新し、`codex plugin add <ID> --json` で導入済みプラグインを再適用する。既定のホーム以外を使うときは、明示された既存の `CODEX_HOME` を維持する。
+Node.js 24 以上で [codex-update.mjs](../skills/plugin-updater/scripts/update/codex-update.mjs) を使う。`codex plugin list --json` と `codex plugin marketplace list --json` から導入済みかつ有効な ID を選択する。`codex plugin marketplace upgrade <名前> --json` で Git カタログを更新し、`codex plugin add <ID> --json` で導入済みプラグインを再適用する。既定のホーム以外を使うときは、明示された既存の `CODEX_HOME` を維持する。
 
 - `update-all` なら `node "<script>" --target all --dry-run`。特定市場だけなら `--marketplace <名前>` を指定し、さらに単一の導入済みプラグインを対象にする場合は `--plugin <名前>` を加える。単一の再試行ではカタログを更新しない。
 - `update` は `node "<script>" --target current-project --root "<対象ルート>" --dry-run`。CLI にプロジェクト単位の更新オプションはないので、対象の `.agent/.local/` 内に、利用者が明示的に分けて置いた既存の設定フォルダ（`CODEX_HOME` が指す場所）に限る。通常のホームや不明な範囲では停止する。カタログ更新はスキップする。
@@ -34,7 +34,3 @@ Node.js 24 以上で [codex-update.mjs](../scripts/update/codex-update.mjs) を�
 ## 設定同期
 
 グローバルの起点は、上の表の利用者の設定の場所。プロジェクトでは `AGENTS.md`、`.agents/skills/`、その他は `.codex/` 以下の指定済み項目を使う。認証・トラストやセッションの自動移行はしない。旧 Claude Code の同期の対応（`sync-mappings.json` など）は扱わない。
-
-## 旧配置の整理設定
-
-利用者が旧 Claude Code の設定を明示した場合だけ、`cleanup-workspace` の [cleanup-config.sh](../skills/cleanup-workspace/scripts/cleanup/cleanup-config.sh) の先頭に `--legacy-claude` を指定して `--show` を実行できる（Bash と jq が要る）。変更は対象と値を示して承認を得た後、`--set-days N`、`--set-keep-recent N`、`--set-active-session-minutes N`、`--set-scope project|global|both`、`--reset --yes` を個別の引数で渡す。旧配置の設定は共通作業フォルダには適用しない。

@@ -12,7 +12,7 @@
 
 ### 制限
 
-- プラグインの更新はできません。`plugin-updater` が対応しているのは、Claude Code と Codex だけです。ほかのクライアントのプラグインは、そのクライアントの方法で更新します。
+- プラグインの更新（`plugin-updater`）は含みません。プラグインは、使っているクライアントの方法で更新します。
 - 設定の同期の対象は、Claude Code と Codex の設定だけです。どちらの設定かを、依頼に書きます。
 - スキルの呼び方は、クライアントによって違います。
 
@@ -72,6 +72,12 @@ sync-map-set --scope global --repo https://example.invalid/team/settings --targe
 | Node.js | 24 以上。設定の差分と適用（`sync-settings`）、整理の候補と閾値（`cleanup-workspace`）、作業 ID・進捗に使う。確かめ方: `node --version` |
 | Git | 2.25 以上。設定の複製の取得と検査（`sync-settings`）、案件のルートと Git の除外の設定の確認（`cleanup-workspace`）、作業 ID・進捗に使う。確かめ方: `git --version` |
 | 依存するプラグイン | なし |
+
+この配布先で使えない機能:
+
+| 機能 | 理由 |
+| --- | --- |
+| スキル `plugin-updater` | クライアントごとの更新の手順が無い。プラグインは、使っているクライアントの方法で更新する |
 
 ## ライセンス
 

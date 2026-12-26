@@ -46,7 +46,7 @@ git -C <複製先> checkout <使うコミットかタグ>
 
 ### 旧配置の設定
 
-`~/.claude/.local/plugins/maintenance/` にある旧配置の対応、整理設定、複製、退避は、自動で移したり消したりしません。設定の同期を初めて使うときは、対応を登録し直し、リポジトリの中の配置が違うこと（`claude/global/` か `claude/project/` の下）を、プレビューで確かめてください。
+`~/.claude/.local/plugins/maintenance/` にある旧配置の対応、整理設定、複製、退避は、自動で移したり消したりしません。整理の閾値は、`/maintenance:cleanup-config` で、プロジェクトごとに設定し直します。設定の同期を初めて使うときは、対応を登録し直し、リポジトリの中の配置が違うこと（`claude/global/` か `claude/project/` の下）を、プレビューで確かめてください。
 
 ## 使い方
 
@@ -105,8 +105,6 @@ sync-map-set --scope global --repo https://example.invalid/team/settings --targe
 | OS | Windows、Linux（macOS は対象外。未実測） |
 | Node.js | 24 以上。導入済みプラグインの設定の読み取り（`plugin-updater`）、設定の差分と適用（`sync-settings`）、整理の候補と閾値（`cleanup-workspace`）、作業 ID・進捗に使う。確かめ方: `node --version` |
 | Git | 2.25 以上。設定の複製の取得と検査（`sync-settings`）、案件のルートと Git の除外の設定の確認（`cleanup-workspace`・`plugin-updater`）、作業 ID・進捗に使う。確かめ方: `git --version` |
-| Bash | 4 以上。旧配置の整理設定（`cleanup-workspace` の `cleanup-config.sh`）を名指しされたときだけ使う。Windows では Git Bash。確かめ方: `bash --version` |
-| jq | 1.6 以上。旧配置の整理設定（`cleanup-workspace` の `cleanup-config.sh`）を名指しされたときだけ使う。確かめ方: `jq --version` |
 | 依存するプラグイン | なし |
 
 ## ライセンス

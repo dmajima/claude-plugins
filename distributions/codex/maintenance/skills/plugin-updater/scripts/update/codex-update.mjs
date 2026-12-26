@@ -6,8 +6,7 @@ import { join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { homedir } from 'node:os'
-import { area, openProject, refuseNested } from '../_shared/work/repository.mjs'
-import { isIgnored } from '../lib/git.mjs'
+import { area, openProject, refuseNested } from '../../../../scripts/_shared/work/repository.mjs'
 
 function check(value) {
   if (!value) throw Error('Invalid scope, selection or inventory')
@@ -27,9 +26,9 @@ const cli = (...args) => JSON.parse(execFileSync('codex', ['plugin', ...args, '-
 function confineProfile(root, home) {
   const folders = relative(join(resolve(root), area), home).split(sep)
   const profile = [area, ...folders].join('/')
-  const { files } = openProject(root, 'plugins')
+  const { files, ignored } = openProject(root, 'plugins')
   for (let depth = 1; depth <= folders.length; depth++) refuseNested(files, [area, ...folders.slice(0, depth)].join('/'))
-  if (![`${profile}/`, `${profile}/auth.json`].every(path => isIgnored(resolve(root), path))) {
+  if (![`${profile}/`, `${profile}/auth.json`].every(place => ignored(place))) {
     throw Object.assign(Error('案件の中の設定フォルダが、Git の除外の設定に入っていない。認証情報を持ち得るので、続けない'), { reason: 'NOT_IGNORED' })
   }
 }

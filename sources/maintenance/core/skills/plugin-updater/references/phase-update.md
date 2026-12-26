@@ -199,7 +199,7 @@ Missing は Phase G の対象としないため、リトライ後も Missing の
 
 **重要な制約**: `--dry-run` は **実行予定のコマンド一覧** のみを提示します。
 **各プラグインの変更内容（新規 hooks / MCP / agents の追加）は確認しません**。
-変更内容の確認には実行後 `claude plugin show <plugin>@<marketplace>` を別途実行する必要があります。
+変更内容の確認には実行後 `claude plugin details <plugin>@<marketplace>` を別途実行する必要があります。
 
 ---
 

@@ -16,9 +16,11 @@
     "portable": {
       "required": [
         "skill:cleanup-workspace",
-        "skill:plugin-updater",
         "skill:sync-settings"
-      ]
+      ],
+      "unsupported": {
+        "skill:plugin-updater": "クライアントごとの更新の手順が無い。プラグインは、使っているクライアントの方法で更新する"
+      }
     },
     "codex": {
       "required": [
@@ -30,9 +32,11 @@
     "copilot": {
       "required": [
         "skill:cleanup-workspace",
-        "skill:plugin-updater",
         "skill:sync-settings"
-      ]
+      ],
+      "unsupported": {
+        "skill:plugin-updater": "Copilot CLI 用の更新の手順が無い。プラグインは、`copilot plugin` の命令で更新する"
+      }
     },
     "claude-code": {
       "required": [

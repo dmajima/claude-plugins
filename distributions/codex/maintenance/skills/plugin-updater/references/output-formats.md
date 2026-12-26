@@ -184,10 +184,10 @@ XR-3 適用は不要。
   再起動前に以下を **必ず** 実施してください:
 
   ```text
-  claude plugin show <plugin>@<marketplace>
+  claude plugin details <plugin>@<marketplace>
   ```
 
-  特に `hooks` セクションが新規追加・変更されている場合、次回起動時に自動実行されます。
+  特に `Hooks` の行が新規追加・変更されている場合、次回起動時に自動実行されます。
 - Missing と判定されたエントリは `enabledPlugins` から除外することを検討（マーケットプレイスから消失）
 - **Skipped（現在のプロジェクト外）が 1 件以上**（`target=current-project` の場合のみ表示）:
   `/update-all` を実行すれば全プロジェクトのプラグインを更新できます

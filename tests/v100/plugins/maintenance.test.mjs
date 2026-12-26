@@ -1,19 +1,20 @@
 // maintenance に同梱のスクリプトと、配布先ごとの補足・コマンド。期待値は、旧構成の試験（tests/wave2/cleanup.mjs、tests/parity/operations.mjs、
-// tests/continuity/workspace.mjs、tests/validation/ の services-local・services-sync・services-updater）と、手順の文面（references/ の
+// tests/validation/ の services-local・services-sync・services-updater）と、手順の文面（references/ の
 // cleanup-preview.md・portable-settings.md、phase-secret-filter.md、配布先ごとの host.md）から決める。
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
-import { delimiter, dirname, join, resolve } from 'node:path'
+import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { delimiter, dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { linkDirectory } from '../support/links.mjs'
 import { packaged, project } from '../support/packaged.mjs'
-import { allTargets, assertUnchanged, commit, git, has, initialize, launch, readText, remove, snapshot, temporary, windows, write } from '../support/repo.mjs'
+import { allTargets, assertUnchanged, commit, editText, git, has, initialize, launch, readText, remove, snapshot, temporary, windows, write } from '../support/repo.mjs'
 
 const name = 'maintenance'
 const plugin = packaged(name)
-const file = path => join(plugin, 'scripts', path)
+// プラグインの更新のスクリプトは、更新の手順の無い配布先に入れないので、そのスキルの中にある。
+const file = path => join(plugin, path.startsWith('update/') ? 'skills/plugin-updater/scripts' : 'scripts', path)
 
 // 利用者の設定と記録を読ませない。このプロセスで動かす処理も、子プロセスも、ホームと設定の場所を一時の場所に向ける。
 const home = temporary(null, 'v100-maintenance-')
@@ -198,6 +199,21 @@ describe('maintenance 整理の候補', { concurrency: 4 }, () => {
     await refuses(tool, [], { cwd: temporary(t, 'v100-outside-'), env: { GIT_CEILING_DIRECTORIES: dirname(home) } })
   })
 
+  test('ルートを省いても、環境変数で信頼を渡されていれば、所有者の違う作業ツリーを使える', async t => {
+    // 隔離したアカウントで命令を動かすホスト（Windows の Codex など）は、safe.directory を環境変数で渡す。所有者の違いは、git の
+    // 試験用の変数で起こす。
+    const { root } = project(t)
+    const scripts = join(temporary(t, 'v100-owner-'), 'scripts')
+    cpSync(join(plugin, 'scripts'), scripts, { recursive: true })
+    const last = "GIT_TERMINAL_PROMPT: '0' })"
+    editText(scripts, '_shared/work/repository.mjs', text => text.replace(last, `GIT_TERMINAL_PROMPT: '0', GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' })`))
+    const ask = env => launch(process.execPath, [join(scripts, tool)], { cwd: root, env })
+    assert.equal((await ask({})).code, 1)
+    const { code, stdout, stderr } = await ask({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: root.replaceAll('\\', '/') })
+    assert.equal(code, 0, stderr)
+    assert.equal(JSON.parse(stdout).protected.length, 1)
+  })
+
   test('案件に置かれた git.exe を動かさない', { skip: !windows && 'Windows だけの動作' }, async t => {
     const { root } = project(t)
     plant(root, 'git.exe')
@@ -242,6 +258,21 @@ describe('maintenance 整理の閾値', { concurrency: 4 }, () => {
     assert.deepEqual((await ask('--show')).policy, { ...next, 'keep-recent': 7 })
     assert.deepEqual((await change('--reset')).policy, defaults)
     assert.deepEqual(readdirSync(join(root, '.agent/.local')).sort(), ['cleanup-config.json', 'work'])
+  })
+
+  test('旧配置の整理設定があっても、読み書きせず、今の案件の閾値と判定に使わない', async t => {
+    const { root } = project(t)
+    const place = temporary(t)
+    const former = '.claude/.local/plugins/maintenance/cleanup-config.json'
+    write(place, former, `{"version":1,"default_days":60,"default_keep_recent":9,"note":"${secret}"}\n`)
+    const before = snapshot(place)
+    const options = { env: { HOME: place, USERPROFILE: place, CLAUDE_CONFIG_DIR: join(place, '.claude') } }
+    assert.deepEqual((await passes(tool, ['--root', root, '--show'], options)).policy, defaults)
+    const progress = join(root, '.agent/.local/work/20250101_01_完了/progress.md')
+    write(root, '.agent/.local/work/20250101_01_完了/progress.md', '- 状態　完了\n')
+    utimesSync(progress, new Date(Date.now() - 40 * 86_400_000), new Date(Date.now() - 40 * 86_400_000))
+    assert.deepEqual((await passes('cleanup/cleanup-preview.mjs', ['--root', root], options)).candidates, ['20250101_01_完了'])
+    assertUnchanged(before, snapshot(place))
   })
 
   test('除外の設定に入っていなくても止まらず、状態として返す。表示と、断られた変更は .gitignore を変えない', async t => {
@@ -783,37 +814,6 @@ describe('maintenance 設定の同期', () => {
   })
 })
 
-// --- 旧配置の整理設定 -------------------------------------------------------------------------------------------
-
-describe('maintenance 旧配置の整理設定', () => {
-  // PATH の先頭にある bash.exe は、WSL のものであることがある。Git に同梱のものを、git の場所から求める。
-  const bash = windows ? resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '../../../bin/bash.exe') : '/bin/bash'
-  const tool = join(plugin, 'skills/cleanup-workspace/scripts/cleanup/cleanup-config.sh')
-  const legacy = (place, ...args) => launch(bash, ['--noprofile', '--norc', tool, ...args], { env: { HOME: place, USERPROFILE: place } })
-  const jq = (() => { try { execFileSync(bash, ['-c', 'command -v jq'], { stdio: 'ignore' }); return true } catch { return false } })()
-
-  test('旧配置を名指しする引数が無ければ、何も読み書きせずに止まる', async t => {
-    const place = temporary(t)
-    for (const args of [[], ['--show'], ['--reset', '--yes'], ['--set-days', '9'], ['--show', '--legacy-claude']]) assert.equal((await legacy(place, ...args)).code, 2, args.join(' '))
-    assert.deepEqual(readdirSync(place), [])
-  })
-
-  test('名指しされたときだけ、利用者のホームの旧い設定を示し、変える。今の案件の閾値には影響しない', { skip: !jq && 'jq が無い' }, async t => {
-    const place = temporary(t)
-    const saved = join(place, '.claude/.local/plugins/maintenance/cleanup-config.json')
-    const shows = async (...args) => { const { code, stdout, stderr } = await legacy(place, '--legacy-claude', ...args); assert.equal(code, 0, stderr); return stdout }
-    assert.match(await shows('--show'), /default_days: +30 /)
-    assert.ok(!existsSync(saved), '表示だけで作った')
-    assert.match(await shows('--set-days', '60', '--set-scope', 'global'), /default_days: +60 /)
-    const { default_days: days, default_scope: scope, version } = JSON.parse(readFileSync(saved, 'utf8'))
-    assert.deepEqual([days, scope, version], [60, 'global', 1])
-    const { root } = project(t)
-    assert.equal((await passes('cleanup/cleanup-config.mjs', ['--root', root, '--show'], { env: { HOME: place, USERPROFILE: place } })).policy.days, 30)
-    for (const args of [['--set-days', 'x'], ['--set-scope', 'all'], ['--set-active-session-minutes', '0'], ['--reset']]) assert.equal((await legacy(place, '--legacy-claude', ...args)).code, 1, args.join(' '))
-    assert.match(await shows('--reset', '--yes'), /default_days: +30 /)
-  })
-})
-
 // --- 実機の CLI -------------------------------------------------------------------------------------------------
 
 // 実行ファイルの絶対パスを V100_CODEX・V100_CLAUDE で渡したときだけ動く。使い捨てのプロファイルと、手元のカタログだけを使う。
@@ -896,32 +896,42 @@ describe('maintenance 実機の CLI で、新旧の形のプラグインを更�
     assert.match(p.run('plugin', 'update', 'demo@probe', '--scope', 'project'), /updated from 1\.0\.0 to 2\.0\.0/)
     assert.match(p.run('plugin', 'update', 'still@probe', '--scope', 'user'), /already at the latest version/)
     assert.deepEqual(record().plugins['demo@probe'].map(({ scope, version }) => [scope, version]).sort(), [['project', '2.0.0'], ['user', '2.0.0']])
+    // 更新の後、再起動の前に内容を確かめてもらう命令が、実際にある。
+    const [, word] = /^ +claude plugin (\S+) <plugin>@<marketplace>$/m.exec(readText(plugin, 'skills/plugin-updater/references/output-formats.md'))
+    assert.match(p.run('plugin', word, 'demo@probe'), /^demo 2\.0\.0$[^]*\bHooks\b[^]*\bMCP servers\b/m)
   })
 })
 
 // --- 配布先ごとの内容 -------------------------------------------------------------------------------------------
 
 describe('maintenance 配布先ごとの内容', () => {
-  test('コマンド 8 件は Claude Code 版だけにあり、どの配布先でも同じ 3 つのスキルが同じ操作を受ける', () => {
-    const operations = ['cleanup-config', 'sync-map-delete', 'sync-map-list', 'sync-map-set', 'sync-pull', 'sync-push', 'update', 'update-all']
-    assert.deepEqual(readdirSync(join(plugin, 'commands')).sort(), operations.map(id => `${id}.md`).sort())
+  const updating = ['claude-code', 'codex'] // 更新の手順があるホスト
+
+  test('コマンド 8 件は Claude Code 版だけにある。プラグインの更新は手順のあるホストだけに入り、ほかの操作はどの配布先でも受ける', () => {
+    const operations = { 'skills/plugin-updater/SKILL.md': ['update', 'update-all'], 'references/cleanup-preview.md': ['cleanup-config'],
+      'references/portable-settings.md': ['sync-map-delete', 'sync-map-list', 'sync-map-set', 'sync-pull', 'sync-push'] }
+    assert.deepEqual(readdirSync(join(plugin, 'commands')).sort(), Object.values(operations).flat().map(id => `${id}.md`).sort())
     for (const target of allTargets) {
-      const place = packaged(name, target)
-      if (target !== 'claude-code') assert.equal(has(place, 'commands'), false, target)
-      assert.deepEqual(readdirSync(join(place, 'skills')).sort(), ['cleanup-workspace', 'plugin-updater', 'sync-settings'], target)
-      const texts = ['skills/plugin-updater/SKILL.md', 'references/portable-settings.md', 'references/cleanup-preview.md'].map(path => readText(place, path)).join('\n')
-      for (const id of operations) assert.ok(texts.includes(`\`${id}\``), `${target} の ${id}`)
+      const place = packaged(name, target), updates = updating.includes(target)
+      assert.equal(has(place, 'commands'), target === 'claude-code', target)
+      assert.deepEqual(readdirSync(join(place, 'skills')).sort(), ['cleanup-workspace', ...(updates ? ['plugin-updater'] : []), 'sync-settings'], target)
+      // 出さない配布先には、そのスクリプトも入れない。使えないことと理由は、README に出る。
+      assert.equal(readdirSync(place, { recursive: true }).some(path => /codex-update|enabled-plugins/.test(path)), updates, target)
+      assert.equal(/^\| スキル `plugin-updater` \| .*更新の手順が無い/m.test(readText(place, 'README.md')), !updates, target)
+      for (const [path, ids] of Object.entries(operations)) {
+        if (!updates && path.startsWith('skills/plugin-updater/')) continue
+        for (const id of ids) assert.ok(readText(place, path).includes(`\`${id}\``), `${target} の ${id}`)
+      }
     }
   })
 
-  test('どの配布先の補足にも、共通の手順が指す節がある。更新の手順が無い配布先は、そう書いてある', () => {
+  test('どの配布先の補足にも、共通の手順が指す項目がある。更新の節は、手順のあるホストだけにある', () => {
     for (const target of allTargets) {
       const text = readText(packaged(name, target), 'references/host.md')
       const sections = text.split(/^## /m).slice(1).map(part => part.split('\n')[0])
-      for (const title of ['更新', '旧配置の整理設定']) assert.ok(sections.includes(title), `${target} の ${title}`)
-      assert.match(text, /\| 対象のホスト/, target)
-      const [, update] = text.split(/^## 更新$/m)
-      assert.equal(/更新の手順は無い/.test(update.split(/^## /m)[0]), !['claude-code', 'codex'].includes(target), target)
+      assert.equal(sections.includes('更新'), updating.includes(target), target)
+      assert.ok(sections.some(title => title.startsWith('設定同期')), target)
+      for (const row of ['コマンドの入口', 'スキルに続けた操作', '利用者に尋ねる', '対象のホスト']) assert.ok(text.includes(`\n| ${row}`), `${target} の ${row}`)
     }
     // 認証情報を持ち得る設定フォルダは、確かめて続けずに止まることを、Codex の補足に明記する。
     const codex = readText(packaged(name, 'codex'), 'references/host.md')
