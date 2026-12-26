@@ -32,6 +32,8 @@
 | [case-23_node_missing.md](case-23_node_missing.md) | Node.js 24 以上が無い環境 |
 | [case-24_subproject.md](case-24_subproject.md) | リポジトリの下の階層にあるプロジェクト |
 | [case-25_resume_recorded_default_branch.md](case-25_resume_recorded_default_branch.md) | ブランチ方針の記録があるが、デフォルトブランチの上にいる |
+| [case-26_non_interactive_branch_mismatch.md](case-26_non_interactive_branch_mismatch.md) | 非対話の再開で、進捗のブランチが今と違う |
+| [case-27_no_task_given.md](case-27_no_task_given.md) | 内容を示さずに起動された |
 
 ## 実行確認方法
 
