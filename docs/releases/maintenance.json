@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "plugin": "maintenance",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:31:34Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "c9a29fc78b631ec6f7de61158ccc49a5ca03745c",
+        "version": "1.2.15"
+      },
+      "frozen": {
+        "digest": "fb4569247dd4374895b3b600af462e818f7012a310cc68cc36528b80bab470b4",
+        "files": 154
+      }
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "formatVersion": 1,
+  "name": "maintenance",
+  "skills": [
+    "cleanup-workspace",
+    "plugin-updater",
+    "sync-settings"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:cleanup-workspace",
+        "skill:plugin-updater",
+        "skill:sync-settings"
+      ]
+    },
+    "codex": {
+      "required": [
+        "skill:cleanup-workspace",
+        "skill:plugin-updater",
+        "skill:sync-settings"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:cleanup-workspace",
+        "skill:plugin-updater",
+        "skill:sync-settings"
+      ]
+    },
+    "claude-code": {
+      "required": [
+        "skill:cleanup-workspace",
+        "skill:plugin-updater",
+        "skill:sync-settings"
+      ]
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "maintenance",
+  "version": "1.2.15",
+  "description": "対象と変更内容を事前に確認しながら、利用中の開発環境の保守を支援する",
+  "author": {
+    "name": "dmajima"
+  },
+  "homepage": "https://github.com/dmajima/claude-plugins/tree/main/plugins/maintenance",
+  "repository": "https://github.com/dmajima/claude-plugins",
+  "license": "MIT",
+  "keywords": [
+    "maintenance",
+    "plugin-update",
+    "marketplace",
+    "auto-update",
+    "cleanup",
+    "workspace",
+    "session",
+    "housekeeping",
+    "sync",
+    "settings",
+    "git",
+    "cleanup-workspace",
+    "sync-settings",
+    "plugin-updater",
+    "update-all"
+  ]
+}
