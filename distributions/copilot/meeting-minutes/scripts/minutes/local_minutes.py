@@ -13,6 +13,8 @@ import subprocess
 from pathlib import Path
 
 SKILLS = Path(__file__).resolve().parents[2] / "skills"
+# 進捗の「独立査読　必須」の記録。「決定・制約」の行に書いたものも、単独の行も数える。
+REVIEW_REQUIRED = re.compile(r"^[ \t]*- (?:決定・制約[ \t\u3000].*)?独立査読[ \t\u3000]*必須", re.M)
 
 
 def require(condition, reason):
@@ -163,7 +165,7 @@ def main():
         task = child(task, name)
     progress = child(task, "progress.md")
     snapshot = read(progress)
-    required = args.require_review or any(line.strip() == "- 独立査読　必須" for line in snapshot.splitlines())
+    required = args.require_review or bool(REVIEW_REQUIRED.search(snapshot))
     workspace = child(task, "workspace")
     outputs = (prepare(task, workspace, args.input) if args.stage == "prepare"
                else render(task, workspace, required))

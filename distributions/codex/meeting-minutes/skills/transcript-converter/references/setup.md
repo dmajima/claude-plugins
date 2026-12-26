@@ -2,8 +2,7 @@
 
 ## 依存パッケージ
 
-プラグイン共有の[依存の一覧](../../../scripts/setup/requirements.txt)を使用する。準備のスクリプトが自動で読む。
-transcript-converter 固有の追加依存はない。
+transcript-converter 固有の追加依存はなく、標準ライブラリだけで動く。続けて Word を出力するときだけ、プラグイン共有の[依存の一覧](../../../scripts/setup/requirements.txt)を使用する。準備のスクリプトが自動で読む。
 
 ## venv 構築
 
@@ -16,7 +15,9 @@ bash "$PLUGIN/scripts/_shared/venv/setup_venv.sh" \
 ```
 `$SESSION_DIR` は対象プロジェクトの `.agent/.local/work/{yyyyMMdd_nn_summary}/`。再開時は指定された進捗を使う。[Git の外](../../../references/work.md#git-の外で使うとき)では利用者が指定したフォルダで、上のコマンドの末尾に `--outside-git` を付ける。
 
-成功後、作業用 venv に合わせて `PY` を設定する。失敗時は停止する。ただし、整形と Markdown の出力は標準ライブラリだけで動くので、依存の導入だけが失敗したときは、作られた環境で続けてよい。
+上のコマンドは、Word の出力に使う依存も入れる。整形だけを依頼されたときと、Git の外でローカルの Markdown を作るときは、末尾に `--no-packages` を付け、依存を入れない。取得先へも接続しない。
+
+成功後、作業用 venv に合わせて `PY` を設定する。失敗時は停止する。
 
 ## venv 削除（今回作成し不要になったもののみ）
 

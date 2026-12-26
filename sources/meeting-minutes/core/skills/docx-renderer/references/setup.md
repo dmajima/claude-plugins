@@ -19,7 +19,7 @@ bash "$PLUGIN/scripts/_shared/venv/setup_venv.sh" \
 ```
 `$SESSION_DIR` は対象プロジェクトの `.agent/.local/work/{yyyyMMdd_nn_summary}/`。再開時は指定された進捗を使う。[Git の外](../../../references/work.md#git-の外で使うとき)では利用者が指定したフォルダで、上のコマンドの末尾に `--outside-git` を付ける。
 
-成功後、`$WORD_WORK/.venv` 内の Python を `PY` に設定し、`python-docx` を読み込めることを確認する。失敗時は停止する。
+成功後、`$WORD_WORK/.venv` 内の Python を `PY` に設定し、`python-docx` を読み込めることを確認する。失敗時は停止する。整形やローカルの Markdown のために、依存を入れずに（`--no-packages`）準備した環境が同じ作業に残っているときは、上のコマンドの末尾に `--install-existing` を付けて依存を入れる。
 
 ## venv 削除（今回作成し不要になったもののみ）
 

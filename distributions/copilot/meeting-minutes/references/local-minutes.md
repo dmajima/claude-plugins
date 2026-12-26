@@ -2,7 +2,7 @@
 
 [作業と再開](work.md)で、対象と作業フォルダを確認する。再開では、指定された作業の `progress.md` から、目的と未完了の工程も照合する。候補が不明、基準が異なる、入力や出力にリンクがある場合は停止する。既存の進捗に含まれる実行許可を引き継がない。Git の外では、下の `prepare` と `render` を使わず、[別の進め方](work.md#git-の外で使うとき)に従う。
 
-独立査読を依頼された場合は、対象の確認直後、整形や構造化の前に [進捗の更新手順](work.md#入力と進捗) で同じ `progress.md` に `- 独立査読　必須` を単独行で保存する。保存できなければ処理を止める。中断・再開後もこの行を保持し、査読を省略しない。
+独立査読を依頼された場合は、対象の確認直後、整形や構造化の前に [進捗の更新](work.md#入力と進捗) に `--decision "独立査読　必須"` を付けて、同じ `progress.md` に記録する。記録できなければ処理を止める。中断・再開後もこの記録を保持し、査読を省略しない。利用者が取りやめたときだけ、その行を消して `resume` で読み直す。
 
 ## 文字起こしの整形
 
@@ -10,11 +10,11 @@
 
 `ROOT` は利用者が明示した対象プロジェクト、`ID` は既存の作業フォルダ名、`TOOL` は [実行スクリプト](../scripts/minutes/local_minutes.py) の絶対パス。`PY` は作業フォルダの `workspace/.venv/` にある Python 3.11 以上。外部パッケージは不要。Windows の PowerShell で Python を起動する場合は Start-Job 経由で実行する。
 
-環境が無ければ、[準備のスクリプト](../scripts/_shared/venv/setup_venv.sh)で作る。Word の出力に使う依存も入るが、この手順は標準ライブラリだけで動く。依存の導入だけが失敗したときは、作られた環境で続けてよい。
+環境が無ければ、[準備のスクリプト](../scripts/_shared/venv/setup_venv.sh)で作る。この手順は標準ライブラリだけで動くので、`--no-packages` を付けて依存を入れず、取得先へ接続しない。
 
 ```sh
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
-bash "$PLUGIN/scripts/_shared/venv/setup_venv.sh" -WorkDir "$SESSION_DIR/workspace" -MinPythonVersion 3.11   # 環境が無いときだけ
+bash "$PLUGIN/scripts/_shared/venv/setup_venv.sh" -WorkDir "$SESSION_DIR/workspace" -MinPythonVersion 3.11 --no-packages   # 環境が無いときだけ
 "$PY" -B "$TOOL" prepare --root "$ROOT" --task "$ID" --input "inputs/会議.vtt"
 ```
 
@@ -41,7 +41,7 @@ bash "$PLUGIN/scripts/_shared/venv/setup_venv.sh" -WorkDir "$SESSION_DIR/workspa
 
 ## Markdown 出力
 
-独立査読を依頼された場合は[独立査読後の出力条件](work.md#独立査読後の出力条件)を確認し、次のコマンドのプレビューと適用の両方に `--require-review` を付ける。進捗に必須行がある場合や査読結果ファイルがある場合も、同じ版の査読結果で訂正・追加がともに空配列であることを検査する。結果が不足・不一致・未解決なら進捗に保留を記録して出力を止める。独立性と内容の妥当性は主担当が確認する。
+独立査読を依頼された場合は[独立査読後の出力条件](work.md#独立査読後の出力条件)を確認し、次のコマンドのプレビューと適用の両方に `--require-review` を付ける。進捗に必須の記録がある場合や査読結果ファイルがある場合も、同じ版の査読結果で訂正・追加がともに空配列であることを検査する。結果が不足・不一致・未解決なら進捗に保留を記録して出力を止める。独立性と内容の妥当性は主担当が確認する。
 
 ```sh
 "$PY" -B "$TOOL" render --root "$ROOT" --task "$ID"

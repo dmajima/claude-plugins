@@ -82,6 +82,11 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
       assertUnchanged(before, snapshot(root), JSON.stringify(args))
     }
     const never = async args => { await refused(args); await refused([...args, '--apply']) }
+    // 作業 ID の手順で、進捗を更新する。
+    const record = async (...more) => {
+      const { stdout } = await succeeds(node(work, ['resume', '--root', root, '--task', task]))
+      await succeeds(node(work, ['update', '--root', root, '--task', task, '--sha', JSON.parse(stdout).sha, '--status', '進行中', '--done', '確認した', '--next', '次の工程', '--owner', 'codex:test', ...more, '--apply']))
+    }
     // 整形まで済ませ、構造化した議事録の検体を返す。
     const composed = async () => {
       await passes([...prepare, '--apply'])
@@ -93,7 +98,7 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
       }
       return { transcript, data }
     }
-    return { root, task, folder, put, bytes, read, call, passes, refused, never, composed }
+    return { root, task, folder, put, bytes, read, call, passes, refused, never, record, composed }
   }
 
   test('プレビューは何も書かず、--apply で文字起こしと会議の情報を書く。既にあれば書き直さない', async t => {
@@ -245,8 +250,9 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
     const progress = read('progress.md')
     assert.equal((await passes(['render'])).preview, true)
     await never(gate)
-    put('progress.md', progress + '- 独立査読　必須\n')
-    await never(['render'])
+    for (const line of ['- 独立査読　必須', '- 決定・制約　出力は Markdown。独立査読　必須']) { put('progress.md', `${progress}${line}\n`); await never(['render']) }
+    put('progress.md', progress + '- 決定・制約　独立査読は不要\n')
+    assert.equal((await passes(['render'])).preview, true)
     put('progress.md', progress)
     const inputHashes = { transcriptSHA256: transcript, minutesSHA256: sha(minutes) }
     const clean = { inputHashes, corrections: [], additions: [] }
@@ -266,8 +272,11 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
   })
 
   test('独立査読つきの作業で、反対の理由と保留の経緯、年の無い期限が Markdown まで残る', async t => {
-    const { put, read, passes, never } = meeting(t, { task: '20271227_01_年末会議' })
-    put('progress.md', read('progress.md') + '- 独立査読　必須\n')
+    const { put, read, passes, never, record } = meeting(t, { task: '20271227_01_年末会議' })
+    // 手順書に書いた値で進捗に残せば、出力の側が必須と読む。
+    const [, decision] = /`--decision "([^"]+)"`/.exec(readFileSync(at('references/local-minutes.md'), 'utf8'))
+    await record('--decision', decision)
+    assert.ok(read('progress.md').includes('\n- 決定・制約　独立査読　必須\n'))
     put('inputs/年末会議.vtt', `WEBVTT
 
 00:00:00.000 --> 00:00:05.000
@@ -304,7 +313,7 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
   })
 
   test('手順書の命令のまま、単独の変換の結果から続けて出力できる', async t => {
-    const { root, task, folder, put, bytes, refused } = meeting(t)
+    const { root, task, folder, put, bytes, read, refused, record } = meeting(t)
     environment(join(folder, 'workspace'))
     put('inputs/会議.vtt', (cue + '\n00:00:08.000 --> 00:00:10.000\n<v 青木>以上です。</v>\n').replaceAll('\n', '\r\n'))
     const variables = { PLUGIN: plugin, SESSION_DIR: folder, PY: python, TOOL: tool, ROOT: root, ID: task }
@@ -325,8 +334,8 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
     assert.deepEqual(JSON.parse(second.stdout), { preview: false, task, outputs: ['minutes.md'], ignored: true })
     assert.deepEqual([bytes(outputs[0]), bytes(outputs[1])], [transcript, metadata])
     // 出力したら、同じ作業の進捗に成果物を残せる。
-    const { sha: seen } = JSON.parse((await succeeds(node(work, ['resume', '--root', root, '--task', task]))).stdout)
-    await succeeds(node(work, ['update', '--root', root, '--task', task, '--sha', seen, '--status', '完了', '--done', '出力した', '--next', 'なし', '--artifact', 'minutes.md', '--owner', 'codex:test', '--apply']))
+    await record('--artifact', 'minutes.md')
+    assert.ok(read('progress.md').includes('[成果](minutes.md)'))
     await refused(['render', '--apply'])
   })
 })
@@ -661,19 +670,23 @@ describe('meeting-minutes Python の環境', { concurrency: 4 }, () => {
     assert.ok(!existsSync(join(folder, 'workspace')))
   })
 
-  test('依存を入れられなくても環境は残り、標準ライブラリだけの整形はその環境で動く', { skip, timeout: 180_000 }, async t => {
+  test('ローカルの Markdown の環境は、手順書の命令のまま、取得先へ接続せずに作れる。Word に進むときは、依存を足す指定が要る', { skip, timeout: 180_000 }, async t => {
     const { root, task, folder } = project(t)
     mkdirSync(join(folder, 'inputs'))
     writeFileSync(join(folder, 'inputs/会議.vtt'), 'WEBVTT\n\n00:00:00.000 --> 00:00:08.000\n<v 青木>資料を共有します。</v>\n')
-    // 取得先に接続させない。環境を作る Python は、この試験の Python にする。
-    const env = { PIP_NO_INDEX: '1', PATH: [dirname(python), process.env.PATH].join(delimiter) }
-    const setup = await shell(commands('skills/transcript-converter/references/setup.md', 'setup_venv.sh'), { PLUGIN: plugin, SESSION_DIR: folder }, { env })
-    assert.equal(setup.code, 1, setup.stdout)
     const made = join(folder, 'workspace/.venv', windows ? 'Scripts/python.exe' : 'bin/python')
-    assert.ok(existsSync(made), setup.stderr)
-    const { stdout } = await succeeds(launch(made, ['-B', at('scripts/minutes/local_minutes.py'), 'prepare', '--root', root, '--task', task, '--input', 'inputs/会議.vtt'], { cwd: home, env: isolated }))
-    assert.equal(JSON.parse(stdout).preview, true)
-    await succeeds(shell(`${commands('skills/transcript-converter/references/setup.md', 'teardown_venv.sh')} --apply`, { PLUGIN: plugin, SESSION_DIR: folder }))
+    const variables = { PLUGIN: plugin, SESSION_DIR: folder, PY: made, TOOL: at('scripts/minutes/local_minutes.py'), ROOT: root, ID: task, WORD_WORK: join(folder, 'workspace') }
+    // 依存を入れようとすれば、必ず失敗する。環境を作る Python は、この試験の Python にする。
+    const env = { PIP_NO_INDEX: '1', PATH: [dirname(python), process.env.PATH].join(delimiter) }
+    const { stdout } = await succeeds(shell(commands('references/local-minutes.md', 'prepare'), variables, { env }))
+    assert.match(stdout, /依存は入れていない/)
+    assert.equal(JSON.parse(stdout.trim().split('\n').at(-1)).preview, true)
+    // Word の準備は、残っている環境に手を付けない。依存を足す指定を付けたときだけ、入れようとする。
+    const word = commands('skills/docx-renderer/references/setup.md', 'setup_venv.sh')
+    assert.match((await succeeds(shell(word, variables, { env }))).stdout, /既にある環境を残した/)
+    assert.equal((await shell(`${word} --install-existing`, variables, { env })).code, 1)
+    assert.ok(existsSync(made))
+    await succeeds(shell(`${commands('skills/docx-renderer/references/setup.md', 'teardown_venv.sh')} --apply`, variables))
     assert.ok(!existsSync(join(folder, 'workspace/.venv')))
   })
 
@@ -690,7 +703,7 @@ describe('meeting-minutes Python の環境', { concurrency: 4 }, () => {
     const denied = await run(setup, 'setup_venv.sh', 'transcript-converter')
     assert.equal(denied.code, 1, '--outside-git が無ければ止まる')
     environment(join(folder, 'workspace'))
-    assert.match((await succeeds(run(setup, 'setup_venv.sh', 'transcript-converter', ' --outside-git'))).stdout, /既にある環境を残した/)
+    assert.match((await succeeds(run(setup, 'setup_venv.sh', 'transcript-converter', ' --no-packages --outside-git'))).stdout, /既にある環境を残した/)
     await succeeds(run('skills/transcript-converter/references/procedures.md', 'convert_transcript.py', 'transcript-converter'))
     const { transcriptSHA256 } = JSON.parse(readFileSync(join(folder, 'workspace/metadata.json'), 'utf8'))
     writeFileSync(join(folder, 'workspace/minutes.json'), JSON.stringify({ version: '2.0', metadata: { title: '定例', transcriptSHA256 }, agendas: [{ id: 1, title: '資料', conclusions: ['次回に確認する'] }], actionItems: [] }))
@@ -698,8 +711,7 @@ describe('meeting-minutes Python の環境', { concurrency: 4 }, () => {
     await succeeds(run('skills/docx-renderer/references/procedures.md', 'run_docx_via_job.sh', 'docx-renderer'))
     assert.match(readFileSync(join(folder, 'minutes.md'), 'utf8'), /【会議議事録】定例/)
     assert.equal(readFileSync(join(folder, 'minutes.docx')).subarray(0, 2).toString(), 'PK')
-    // 外部から取得した会議で使う環境は、先に親のフォルダを作ってから準備する。
-    mkdirSync(join(folder, 'workspace/meeting-minutes'))
+    // 外部から取得した会議で使う環境も、同じフォルダの中に持てる。
     environment(join(folder, 'workspace/meeting-minutes/workspace'))
     await succeeds(run('skills/md-renderer/references/setup.md', 'setup_venv.sh', 'md-renderer', ' --outside-git'))
     rmSync(join(folder, 'workspace/meeting-minutes'), { recursive: true })

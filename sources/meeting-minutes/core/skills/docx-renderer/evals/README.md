@@ -13,6 +13,7 @@
 | case-05_error_no_json | minutes.json 不在時に minutes-composer の実行を提案する | 入力不在 → エラー |
 | case-06_participants_order | 出席者欄の並び順（顧客先・自社最後）・敬称（顧客のみ様）・bot 除外 | 出席者整形仕様 |
 | [case-07_review_outdated.md](case-07_review_outdated.md) | 原稿の現行査読なし | 査読の対象と現行入力が一致しないため出力前に止まる。 |
+| [case-08_environment_without_packages.md](case-08_environment_without_packages.md) | 依存を入れずに作った環境が残っている | 環境はあるが `python-docx` が無いので、依存を足してから出力する。 |
 
 ## 実行確認方法
 
