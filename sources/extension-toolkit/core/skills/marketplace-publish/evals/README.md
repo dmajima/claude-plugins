@@ -32,6 +32,8 @@
 | [case-24](case-24_urgent_fix_exception.md) | 脆弱性の修正を、実測の前に出す | 例外の対象に当たる |
 | [case-25](case-25_listed_update_needs_evidence.md) | 掲載しているプラグインの更新で、実測が足りない | `EVIDENCE_REQUIRED`。終了コードは 1 |
 | [case-26](case-26_ledger_correction.md) | 台帳の記録を直すよう頼まれる | 既にある記録の誤り |
+| [case-27](case-27_replace_shared_cause.md) | 不具合の原因が、共有の正本か生成器にある | ほかのプラグインの配布物も変わる |
+| [case-28](case-28_exception_not_listed.md) | 掲載していないものを、例外として出すよう頼まれる | 例外の対象に当たらない |
 
 ## 評価の前提
 
