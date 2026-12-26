@@ -1,51 +1,41 @@
-# Case 05: 重複プラグイン追加の阻止
+# Case 05: 既に載っている名前の追加を頼まれる
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`marketplace.json` に `extension-toolkit` を追加" |
-| 引数 | `--host claude --add-plugin extension-toolkit --description "..."` |
-| フラグ | `--add-plugin` |
-| 既存状態 | `marketplace.json` に **既に `extension-toolkit` エントリが存在** |
+|---|---|
+| 起動フレーズ | 「`dev-toolkit` をカタログに追加して」 |
+| 引数 | `--add-plugin dev-toolkit --target claude-code` |
+| 既存状態 | 新構成。`dev-toolkit` は既に Claude Code のカタログに載っている。カタログの説明が、正本の説明と違う |
 
 ## 期待動作
 
-### Phase 1: モード判定 + 重複検査
+### Phase 1: 重なりを見つける
 
-`--add-plugin` 検出 → 追加モードに入り、`plugins[]` に `name == "extension-toolkit"` が既存。
+- カタログの項目と、正本から作る項目を見比べ、同じプラグインであることと、違う項目（説明）を示す
 
-### Phase 2: ユーザに分岐確認（fail-safe）
+### Phase 2: 確かめる
 
-```text
-extension-toolkit はすでに marketplace.json に登録されています。
+| 答え | 動作 |
+|---|---|
+| 正本に合わせ直す | `register` をプレビューし、変わる項目を示してから適用する |
+| やめる | 何も変えない |
 
-選択肢:
-1. 既存エントリの description / source を更新する（更新モードへ切り替え）
-2. キャンセル（marketplace.json は変更しない）
-```
-
-`質問機能または会話` で確認。
-
-### Phase 3: 選択分岐
-
-| 選択 | 動作 |
-|-----|------|
-| 1 | 更新モード（case-02 とは別フロー）に切り替え、`description` / `source` を上書き、README 同期 |
-| 2 | 何もせず終了 |
+`--non-interactive` なら、違う項目を示して、変えずに止まる。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 変更ファイル | 選択 1 → `marketplace.json` + README、選択 2 → なし |
-| 標準出力 | 重複検出メッセージ + 選択肢 + 選択結果 |
-| 終了状態 | 成功（更新 or キャンセル） |
+|---|---|
+| 項目の数 | 変わらない。同じ名前の項目が 2 つにならない |
+| 報告 | 既に載っていること、違っていた項目、選んだ結果 |
+| 終了状態 | 成功か中止 |
 
 ## 分岐の根拠
 
-追加モード + 重複検出 → **fail-safe**（黙って上書きせず、ユーザに意図確認）。
+`--add-plugin` の名前が、指定したカタログに既にある。`register` は項目を置き換えるので、黙って進めない。
 
 ## 関連ケース
 
-- `case-02_add_plugin.md`（重複なしの正常追加）
+- [case-02](case-02_add_plugin.md)（載っていない場合）
+- [case-07](case-07_update_plugin.md)（直すことを頼まれた場合）

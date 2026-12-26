@@ -1,47 +1,45 @@
-# Case 01: 新規コマンド作成（対話モード）
+# Case 01: 新しいコマンドを対話で作る
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "新しい `/test-runner` コマンドを作って" |
-| 引数 | `test-runner` |
+|---|---|
+| 起動フレーズ | 「`dev-toolkit` に、新しい `/test-runner` コマンドを作って」 |
+| 引数 | なし |
 | フラグ | なし |
-| 既存状態 | `test-runner.md` 未存在 |
+| 既存状態 | 新構成。試験を動かすスキル `run-tests` がある。同じ名前のコマンドは無い |
 
 ## 期待動作
 
-### Phase 1: パラメータ確認
+### Phase 1: 足りない項目を尋ねる
 
-ユーザに以下を確認:
+処理を受け持つスキルを、候補（`run-tests`）を示して確かめる。効果の 1 文と引数は、スキルの説明と入力から案を作り、計画で示す。
 
-- 1 行説明（60 文字以内）
-- 配置先（プロジェクト / グローバル / プラグイン）
-- 引数仕様
-- ルーティング先有無（オーケストレータか単機能か）
+### Phase 2: 足す
 
-### Phase 2: テンプレート展開
+`add-command` のプレビューを示し、依頼の範囲なので `--apply` で書く。本文は、`dev-toolkit:run-tests` へ引数を渡す 1 行だけにする。
 
-`${PACKAGE_DIR}/references/templates/command/command.md` をコピー、プレースホルダ置換。
+### Phase 3: ほかのホストと対応させる
 
-### Phase 3: 検証 + 引き渡し
+同じ引数を `run-tests` が直接受け取れることを確かめ、移行対応表のコマンドの表に 1 行足す。
 
-- description 60 文字以内
-- frontmatter valid
-- 配置先パス存在確認
+### Phase 4: 生成と確認
+
+版を上げ、`build` と `validate` を通す。`claude-code/command:test-runner` を承認待ちに書く。コマンドを 1 回呼び、引数がある場合と無い場合を見る。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | `{配置先}/commands/test-runner.md` |
-| 標準出力 | 「`/test-runner` コマンドを作成」+ 利用例 |
-| 終了状態 | 成功 |
+|---|---|
+| 作られるファイル | `client-adapters/claude-code/dev-toolkit/commands/test-runner.md` |
+| 配布物 | Claude Code 版にだけ `commands/` が出る |
+| 終了状態 | 動かした結果に利用者の承認を得て成功 |
 
 ## 分岐の根拠
 
-引数 = コマンド名のみ・対話モード である。
+名前だけが分かっていて、受け持つスキルを確かめる必要がある。
 
 ## 関連ケース
 
-- [case-02 オーケストレータ型コマンド作成](case-02_orchestrator.md)
+- [case-05](case-05_non_interactive.md)（非対話の場合）
+- [case-09](case-09_no_matching_skill.md)（受け持つスキルが無い場合）

@@ -1,70 +1,42 @@
-# Case 05: プラグイン削除（明示確認、ADR-020 委譲）
+# Case 05: 公開した掲載を取り下げる
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`legacy-plugin` をマーケットプレイスから削除" |
-| 引数 | `legacy-plugin --remove` |
-| フラグ | `--remove` |
-| 既存状態 | `legacy-plugin` が marketplace.json に登録済 |
+|---|---|
+| 起動フレーズ | 「`report-kit` の配布をやめたい」 |
+| 引数 | `--remove report-kit` |
+| 既存状態 | 新構成。1.4.0 が 3 つのカタログに載り、main にマージ済み。依存するプラグインは無い |
 
 ## 期待動作
 
-掲載・説明更新・掲載解除だけの例では対象カタログとルート README の該当差分に限定する。新規本体を同時に公開する場合だけ、承認済みの個別ファイルを明記して追加する。既存のステージ済み変更や対象ファイル内の無関係な差分があるときは変更せず停止する。ステージ前とコミット直前に、対象ファイル全体の秘密検査と承認済み差分との一致を確認し、送信前に未送信コミット全体と送信先も再照合する。不一致なら自動解除・コミット・送信を行わない。
+### Phase 1: 取り下げか、差し替えかを確かめる
 
-### Phase 1: 現状確認
+- 不具合のためか、配布そのものをやめるのかを確かめる。今回は後者なので取り下げを選ぶ
+- 取り下げても、導入済みの端末から消えるとは限らないことを伝える
 
-該当エントリを検出。
+### Phase 2: 取り下げる
 
-### Phase 2: marketplace-toolkit への委譲（ADR-020 準拠）
+- `withdraw --mode remove` を理由を付けてプレビューし、外れるカタログと README の行、残る正本と標準版を示す
+- 承認を得て適用し、台帳に `withdrawn` が足されたことを確かめる
 
-削除操作（`marketplace.json` エントリ削除 + マーケットプレイス README 同期 + 必要に応じてファイル本体削除）は本スキルでは行わない。
-ホストのスキル呼び出し機能経由で `marketplace-toolkit` を呼び出し:
+### Phase 3: 送る
 
-```text
-marketplace-toolkit --host claude --remove-plugin legacy-plugin
-```
-
-`marketplace-toolkit` 側で実行されること（[`../../marketplace-toolkit/evals/case-03_remove_plugin.md`](../../marketplace-toolkit/evals/case-03_remove_plugin.md) 参照）:
-
-- 対象を提示し、掲載と README の該当箇所だけを外すかキャンセルするかを確認する。プラグイン本体を保持し、他ホストの掲載を変更しない。
-- 本体の削除は別途明示依頼があり、他ホストへの掲載が残らず、`--also-delete-files` と `--confirm-destructive` の両方を指定した場合に限る。対話時は二重確認する。今回の入力には含まれない。
-
-戻り値（成功/失敗、どの選択で実行されたか）を受け取る。キャンセル時は本スキルでの後続処理を中断。
-
-### Phase 3: 同期確認 + 公開モード確認
-
-| 確認項目 | 動作 |
-|---------|------|
-| `marketplace.json` から `legacy-plugin` エントリが削除されている | 必須 |
-| リポジトリルート `README.md` のテーブルから該当行が削除されている | 必須 |
-| ファイル本体削除有無 | `marketplace-toolkit` の戻り値で確認 |
-
-ユーザに「ハンドオフ / フルオート」を選択させる（`質問機能または会話`）。
-
-### Phase 4: コミット範囲
-
-```bash
-git add -- .claude-plugin/marketplace.json README.md
-git diff --cached --check
-git commit -m "Remove plugin: legacy-plugin"
-```
+- 変わったカタログ・`README.md`・台帳だけを、送る手順に沿って送る。利用者に届くのはマージの後だと伝える
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 変更ファイル | `.claude-plugin/marketplace.json`（エントリ削除）+ リポジトリルート `README.md`（テーブル行削除）。`plugins/legacy-plugin/` は保持 |
-| 標準出力 | 削除確認結果 + 公開ハンドオフ or フルオート |
-| 終了状態 | 確認結果により異なる |
+|---|---|
+| 変更ファイル | 3 つのカタログ、`README.md`、`docs/releases/report-kit.json` |
+| 残るもの | `sources/`、`client-adapters/`、`distributions/` |
+| 終了状態 | ハンドオフか、承認された操作の完了 |
 
 ## 分岐の根拠
 
-`--remove` フラグ + 既存エントリあり。
-削除操作は ADR-020 に従い `marketplace-toolkit` に委譲し、明示確認・README 同期もそちらで完結する。
+`--remove` があり、対象が公開済みで、戻し先を求められていない。
 
 ## 関連ケース
 
-- `case-04_full_auto.md`（フルオート公開）
-- `../../marketplace-toolkit/evals/case-03_remove_plugin.md`（委譲先の詳細フロー）
+- [case-17](case-17_replace_with_good_content.md)（正常な内容に差し替える場合）
+- [case-19](case-19_copilot_failed_after_listing.md)（Copilot CLI だけを取り下げる場合）

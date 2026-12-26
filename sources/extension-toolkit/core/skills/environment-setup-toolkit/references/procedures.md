@@ -1,35 +1,41 @@
 # 仮想環境の操作手順
 
-## 1. 呼び出し先と引数
+[環境の配置と保護](python-venv.md) の条件を満たす作業フォルダで行う。記号は次のとおりで、実行のときに、確かめた絶対パスへ置き換える。
 
-Claude Code では `/extension-toolkit:environment-setup-toolkit`、Codex では `$extension-toolkit:environment-setup-toolkit` に動作と引数を続ける。他スキルからの委譲時も対象プラグイン、作業 ID、依存要件を伝える。`TARGET` は対象プラグインのルート、`TASK` は作業先の `.agent/.local/work/{yyyyMMdd_nn_summary}`、`WORK` は `TASK/workspace` または専用の `TASK/workspace/<plugin>/workspace`。すべて絶対パスに確定する。ユーザー入力の `..` は解決前に拒否する。
-
-| スキルへの指定 | 対象への受け渡し |
+| 記号 | 内容 |
 |---|---|
-| `setup` / `teardown` | 同名の動作に対応する `setup_venv.sh` / `teardown_venv.sh` を起動する。 |
-| `check` / `refresh` | スキルが下記の操作を組み合わせる。スクリプトにこの動作名は渡さない。 |
-| `--work-dir` | 全動作の対象。Bash の入口には `-WorkDir` で渡す。 |
-| `--requirements` | 依存定義の絶対パス。構築時は `-RequirementsPath` に変換する。省略時は対象の `scripts/setup/requirements.txt` を使用する。確認時は比較対象にする。 |
-| `--min-python-version` | 構築時は `-MinPythonVersion` に変換する。値は `3.11` や `3.11.2` のような数値 2〜3 要素。確認時は比較対象にする。 |
-| `--non-interactive` | スキル内で解釈する。スクリプトには渡さない。必要な情報や承認がなければ保留する。 |
+| `SETUP` | 対象プラグインの、環境を作るスクリプトの置き場。新構成の正本（`core/`）と配布物では `scripts/setup/`、旧構成では `references/scripts/setup/`。`setup_venv.sh`・`teardown_venv.sh`・`check-workspace.mjs`・`requirements.txt` がある |
+| `TASK` | 作業フォルダ（`.agent/.local/work/<作業 ID>/`） |
+| `WORKSPACE` | `TASK/workspace`。1 つの作業を複数のプラグインで分けるときは `TASK/workspace/<プラグイン名>/workspace` |
+| `PY` | 環境の中の Python。Windows は `WORKSPACE/.venv/Scripts/python.exe`、Linux は `WORKSPACE/.venv/bin/python` |
 
-Bash 側は `--work-dir`、`--requirements-path`、`--min-python-version` と旧位置引数も受け付ける。スキルの `--requirements` は直接渡せない。構文不正は終了値 2、検証またはコマンド失敗は原則 1。`--apply` と `--install-existing` は対象・変更内容への明示承認を確認してから、それぞれ該当の操作だけに追加する。
+## 1. 引数
 
-[配置・保護条件](python-venv.md) を確認する。依存定義はプラグインごとに一つ。実行入口、`check-workspace.mjs`、必要な依存定義の不足時は対象の配布元で修正を案内する。別のプラグイン名が埋め込まれた検査処理を流用しない。
+| スキルへの指定 | スクリプトへの渡し方 |
+|---|---|
+| `setup`・`teardown` | `setup_venv.sh`・`teardown_venv.sh` を起こす |
+| `check`・`refresh` | スキルが下の操作を組み合わせる。スクリプトには渡さない |
+| `--work-dir` | `-WorkDir`。`..` を含む指定は受け付けない |
+| `--requirements` | `-RequirementsPath`。省くと、対象に同梱の `requirements.txt` を使う |
+| `--min-python-version` | `-MinPythonVersion`。`3.11` や `3.11.2` の形 |
+| `--non-interactive` | スキルだけが解釈する。スクリプトには渡さない |
 
-`project-harness` の撮影環境には、この文書の `check` / `setup` / `teardown` / `refresh` を適用しない。同プラグインの撮影環境の手順（プラグイン内の `references/capture-environment.md`）に従う。入口は引数も承認の手順も異なる。
+`--apply`（撤去）と `--install-existing`（今ある環境への導入）は、対象と内容への承認を得てから、その操作だけに足す。
+終了コードは、成功が 0、引数の誤りが 2、それ以外の失敗が 1。
 
-## 2. check と既存環境の確認
-
-作業先を検査する。引数は `WORK` 一つで、環境の作成や変更は行わない。
+## 2. 確かめる（check）
 
 ```bash
-node "$TARGET/scripts/setup/check-workspace.mjs" "$WORK"
+node "$SETUP/check-workspace.mjs" "$WORKSPACE"
 ```
 
-- 検査失敗時は停止する。成功しても `.venv` がなければ「未作成」として終了する。
-- 既存環境がある場合は作成元、実体と互換性を確認する。使用可能な [対象環境の Python](python-venv.md) の絶対パスを `PY` とする。検査に成功しただけでは、その Python の信頼性や依存充足は判断できない。
-- 次の結果と指定の最小版、依存定義、対象の既存のインポート試験を照合する。確認できない条件は未確認として残す。
+正しい場所なら 0 で終わる。`ignored: false` の行が出たら、除外の設定に入っていないだけなので、止めずに次のように進める。
+
+1. `TASK/progress.md` に、`.gitignore` についての答えの記録があれば、尋ねずに続ける。
+2. 無ければ、`.gitignore` に `/.agent/.local/` の 1 行を足すかを尋ねる。
+3. 答えは、[共通の進め方](../../../references/authoring.md) の 2 節の更新の操作に、`--gitignore add` か `--gitignore skip` で渡す。
+
+環境が無ければ「未作成」と伝えて終える。あれば、所有印と、この OS で動くことを確かめてから、版と依存を読む。
 
 ```bash
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
@@ -37,38 +43,51 @@ export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 "$PY" -I -B -X utf8 -m pip --disable-pip-version-check list --format=json
 ```
 
-## 3. setup
+求める最低版、依存の一覧と見比べ、差を示す。要るモジュールを読み込めるかを確かめていなければ、未確認と書く。`check` では、差があっても直さない。
 
-新規構築の前に対象の依存定義、導入先、必要な取得先と実行許可を確認する。次は同梱の依存を使い、Python 3.11 以上を要求する例。
+## 3. 作る（setup）
+
+依存の一覧、取得先、取得してよいことを先に確かめる。
 
 ```bash
-bash "$TARGET/scripts/setup/setup_venv.sh" -WorkDir "$WORK" -MinPythonVersion 3.11
+bash "$SETUP/setup_venv.sh" -WorkDir "$WORKSPACE" -MinPythonVersion 3.11
 ```
 
-別の依存定義を指定された場合は `-RequirementsPath "$REQ"` を追加する。最小版の指定がない場合はその引数を省く。Bash の入口が UTF-8 の環境変数を設定し、同梱の Node.js スクリプトに委譲する。
-
-| 状態 | 動作と判定 |
+| 状態 | 動き |
 |---|---|
-| 既存、通常の起動 | `Preserved existing environment` を表示して終了する。依存ファイルの読み込み、Python の版確認、インストール、所有印の追加を行わない。手順 2 で確認する。 |
-| 既存、変更承認あり | 不足や版の差を示し、承認された場合に限り `--install-existing` を付ける。既存の Python で指定の最小版を検証し、依存定義全体を pip に渡す。所有印は追加しない。 |
-| 新規 | 依存定義が通常ファイルか確認し、[Python の選択と版の検証](python-venv.md) を行う。`.venv` 作成後に再検証して所有印を書き、仮想環境の Python で `pip install -r` を実行する。 |
+| 環境が無い | Python の版を確かめて作り、所有印を書き、依存を入れる。最後に Python の絶対パスを出す |
+| 環境がある | 残したまま終える。依存は入れず、版も調べない。2 節で確かめてから使う |
+| 環境があり、依存の追加を承認された | `--install-existing` を足す。依存の一覧の全体を、その環境に入れる |
+| 所有印が無いか、別のプラグインのもの | 失敗する。環境には触れず、自分のプラグイン用の `WORKSPACE` を使う |
 
-成功時は `Ready` と Python のパスを確認し、手順 2 で検証する。失敗時は作成途中のディレクトリや一部導入済みの依存が残り得る。状態を報告し、勝手に消去・再試行しない。
+Python を起動できない、最低版に届かない場合は 1 で終わる。最低版の指定を外してやり直さない。失敗の後に、作りかけの環境や、一部だけ入った依存が残ることがある。状態を伝え、勝手に消さない。
 
-## 4. teardown
-
-まず対象を表示する。
+## 4. 片づける（teardown）
 
 ```bash
-bash "$TARGET/scripts/setup/teardown_venv.sh" -WorkDir "$WORK"
+bash "$SETUP/teardown_venv.sh" -WorkDir "$WORKSPACE"
 ```
 
-- `Absent` なら既に不在。`Preview only, --apply required` は表示のみで、所有印の一致を保証しない。
-- 他の作業やホストが使っていないことと [所有印](python-venv.md) を照合する。表示した対象を撤去する明示承認がある場合だけ、同じコマンドに `--apply` を追加する。
-- `Removed` と実際の不在を確認する。失敗時は理由と残存状態を記録し、手動削除で検証を迂回しない。
+まず、消す対象だけが表示される。ほかの作業やホストが使っていないことを確かめ、その対象を消す承認を得てから、同じ行に `--apply` を足す。所有印が合わなければ失敗し、環境は残る。手で消して検査を避けない。
 
-## 5. refresh と引き継ぎ
+## 5. 作り直す（refresh）
 
-再作成に必要な Python、版、依存定義、取得許可を先に確認する。既存環境がある場合は手順 4 のプレビューと再構築の承認を経る。撤去に失敗した場合、承認がない場合、対象が途中で変わった場合は停止する。撤去後は手順 3 で新規作成する。元から不在なら新規作成の依頼範囲を確認する。再作成に失敗しても旧環境は自動復元されない。
+1. Python、版、依存の一覧、取得してよいことを先に確かめる。古い環境は元に戻せないと伝える。
+2. 4 節の表示と承認を経て消し、無くなったことを確かめる。消せなければ、作り直しへ進まない。
+3. 3 節で新しく作り、2 節で確かめる。
 
-変更した場合は 専用環境の場合も作業 ID 直下の `TASK/progress.md` に対象、動作、実行結果、確認した依存、残った問題を記す。認証情報、実行許可、非公開の取得先を含むログは転記しない。[完了チェックリスト](../../../references/checklists/completion-checklist.md) に従い、実施と未実施を区別して報告する。
+## 6. 旧構成のプラグイン
+
+`plugins/<名前>/` だけのプラグインも、同じ引数で操作できる。違いは次の 3 つ。
+
+| 違い | 扱い |
+|---|---|
+| 置き場 | `references/scripts/setup/` |
+| 除外の設定に入っていない場合 | 止まる。`.gitignore` に足すかを利用者に確かめ、断られたら、環境を作らずに伝える |
+| 出力の文 | 英語の短い文（`Ready`・`Removed` など） |
+
+どちらの構成でも、出力の文ではなく、終了コードと実際の状態で判断する。
+
+## 7. 記録と報告
+
+変更したら、`TASK/progress.md` に、対象、操作、結果、確かめた依存、残った問題を書く。認証情報、許可、非公開の取得先を含む出力は写さない。

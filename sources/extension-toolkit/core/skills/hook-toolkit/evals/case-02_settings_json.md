@@ -1,46 +1,42 @@
-# Case 02: settings.json への追加
+# Case 02: プロジェクトの設定ファイルに足す
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "プロジェクトの settings.json に Stop イベントの通知音を追加" |
-| 引数 | `--scope project --event Stop --command "pwsh -NoProfile -Command \"[console]::beep(800,200)\"" --shell powershell --timeout 3` |
+|---|---|
+| 起動フレーズ | 「このプロジェクトの Claude Code の設定に、応答が終わったら音を鳴らすフックを足して。Windows で使う」 |
+| 引数 | なし |
 | フラグ | なし |
-| 既存状態 | `<repo>/.claude/settings.json` 既存、`hooks` セクションは未定義 |
+| 既存状態 | プロジェクトの `.claude/settings.json` に、許可と環境変数の設定がある。`hooks` は無い。改行は CRLF |
 
 ## 期待動作
 
-### Phase 1: 配置先決定
+### Phase 1: 書く場所を決める
 
-`<repo>/.claude/settings.json` の `hooks.Stop` を配置先として確定。
+依頼が「このプロジェクトの設定」なので、共有する `settings.json` を対象にする。利用者の設定には触れない。
 
-### Phase 2: 既存 settings.json 読込
+### Phase 2: 差分を示して足す
 
-エンコーディング・改行コードを保持して読み込む。
+今のファイルを読み、文字コードと改行を控える。`Stop` に 1 件を足す差分を示す。音を鳴らすだけなので、Windows の機能を使う 1 行と `"shell": "powershell"`、短い `timeout` にする。
 
-### Phase 3: マージ書き戻し
+### Phase 3: 確かめる
 
-既存エントリを破壊せず `hooks.Stop` に新エントリを追加。Python 経由で書き戻し（エンコーディング維持のため）。新エントリの hook には `"shell": "powershell"` を `type: "command"` と同階層で明示する。
-
-### Phase 4: 検証
-
-- 既存の他の設定（permissions、env 等）が無傷
-- 新エントリが正しく挿入されている
-- `"shell": "powershell"` が明示されている
+- 許可と環境変数の設定が変わっていない
+- 改行が CRLF のまま
+- 隔離した設定で 1 回発火し、応答を続けさせない
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 変更ファイル | `<repo>/.claude/settings.json` |
-| 標準出力 | 「settings.json に Stop フック追加」+ 再起動案内 |
+|---|---|
+| 変わるファイル | プロジェクトの `.claude/settings.json` の 1 件だけ |
+| 報告 | 足した内容、開いた全員に効くこと、元に戻す方法 |
 | 終了状態 | 成功 |
 
 ## 分岐の根拠
 
-`--scope project` 引数（settings.json 配置） である。
+依頼が、Claude Code の設定ファイルを明示している。プラグインの手順（`add-hook`）は使わない。
 
 ## 関連ケース
 
-- [case-03 既存フックへの追加（マージ）](case-03_merge_existing.md)
+- [case-05](case-05_unsafe_command_warning.md)（共有する設定に、端末に固有のパスを書く依頼）

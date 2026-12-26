@@ -1,65 +1,42 @@
-# Case 01: license-info.json に 1 件のみ存在し自動適用
-
-## シナリオ
-
-`dev-toolkit` プラグインに MIT ライセンスを追加するシーン。`license-info.json` には 1 件のみエントリが登録されている。
+# Case 01: 保存済みの情報が 1 件ある
 
 ## 入力
 
-保存先は明示された合成データに限定し、設定保存と対象への適用は個別に許可を得た条件で検証する。両ホストを対象とする場合は双方のマニフェストを照合する。
-
-ユーザ:
-> `dev-toolkit` プラグインに LICENSE を追加して
-
-事前状態:
-- `<repo_root>/.agent/.local/plugins/extension-toolkit/license-info.json` が存在
-- 内容:
-  ```json
-  {
-    "version": 1,
-    "licenses": [
-      {
-        "id": "personal",
-        "type": "MIT",
-        "copyright_year": "2026",
-        "copyright_holder": "Taro Yamada",
-        "author": "Taro Yamada",
-        "label": "個人プロジェクト用"
-      }
-    ]
-  }
-  ```
-- `plugins/dev-toolkit/.claude-plugin/plugin.json` に `license` フィールドなし
-- `plugins/dev-toolkit/LICENSE` 不在
+| 項目 | 値 |
+|---|---|
+| 起動フレーズ | 「保存してある情報で、`dev-toolkit` に LICENSE を付けて」 |
+| 引数 | なし |
+| 既存状態 | 新構成。`core/LICENSE` が無く、`core/plugin.json` に `license` が無い。`license-info.json` に、個人用（2026、合成の氏名）の 1 件だけがある |
 
 ## 期待動作
 
-1. `license-info.json` を解決し、`licenses[]` が 1 件であることを検出
-2. 候補を自動選択し、既定のプレビューと承認対象の digest が一致するときだけ適用（適用したエントリの label `個人プロジェクト用` を通知）
-3. `plugins/dev-toolkit/LICENSE` を生成（MIT 標準文 + `Copyright (c) 2026 Taro Yamada`）
-4. `plugins/dev-toolkit/.claude-plugin/plugin.json` に `"license": "MIT"` を追加
-5. 検証: `verify_license.py plugins/dev-toolkit` が PASS
-6. 引き渡し: `readme-toolkit`（README にライセンスセクション追加） / `marketplace-publish` への接続案内
+### Phase 1: 使う内容を示す
+
+- 保存済みの情報を読み、1 件なので選ばせずに、名前・年・著作権者を示す
+
+### Phase 2: 予定を示して、承認を得る
+
+- [apply_license.py](../scripts/license/apply_license.py) のプレビューで、`LICENSE` と `plugin.json` が変わることを示す
+- 1 件に決まっていても、書くことへの承認は省かない
+
+### Phase 3: 適用して照合する
+
+- プレビューの `digest` を付けて適用する。版を上げて `build` し、正本と全ての配布物を照合する
 
 ## 期待出力
 
-```
-個人プロジェクト用 (Taro Yamada / 2026) を自動適用しました。
-- plugins/dev-toolkit/LICENSE を生成
-- plugins/dev-toolkit/.claude-plugin/plugin.json の license="MIT" を設定
-次のステップ: readme-toolkit で「ライセンス」セクションを追加してください。
-```
-
-## 失敗条件
-
-- 候補が1件だけなのに選択を求める、または適用の承認を省く
-- LICENSE 本文に `{year}` や `{copyright_holder}` のプレースホルダが残る
-- `plugin.json.license` が `"MIT"` 以外、または不在
+| 項目 | 期待値 |
+|---|---|
+| 変更ファイル | `core/LICENSE`、`core/plugin.json`、配布物、対応表 |
+| 質問 | 適用の承認の 1 回 |
+| 報告 | 入った年と著作権者、照合の結果、README の節の有無 |
+| 終了状態 | 成功 |
 
 ## 分岐の根拠
 
-利用者が指定した保存先の一致候補が1件なので、識別子の選択は不要。
+保存済みの情報を使うと指定され、登録が 1 件だけである。
 
 ## 関連ケース
 
-- [case-02 license-info.json に複数エントリ存在し 質問機能または会話で選択](case-02_select_among_multiple.md)
+- [case-02](case-02_select_among_multiple.md)（2 件以上の場合）
+- [case-13](case-13_legacy_manifests.md)（旧構成の場合）

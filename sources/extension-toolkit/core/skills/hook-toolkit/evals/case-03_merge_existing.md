@@ -1,63 +1,50 @@
-# Case 03: 既存フックへの追加（マージ）
+# Case 03: 旧構成のプラグインの、既にあるフックに足す
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "Bash ログフックに加えて Edit ログも追加" |
-| 引数 | `--plugin dev-toolkit --event PreToolUse --matcher Edit --command "node \${CLAUDE_PLUGIN_ROOT}/scripts/logging/log_edit.js"` |
+|---|---|
+| 起動フレーズ | 「`dev-toolkit` の Bash の記録のフックに加えて、編集の記録も足して」 |
+| 引数 | なし |
 | フラグ | なし |
-| 既存状態 | Claude Code 専用の既存 `plugins/dev-toolkit/hooks/hooks.json` に `PreToolUse:Bash` フックあり |
+| 既存状態 | 旧構成。Claude Code だけのプラグインで、`plugins/dev-toolkit/hooks/hooks.json` に `PreToolUse` の `Bash` の登録がある |
 
 ## 期待動作
 
-### Phase 1: 既存ファイル読込
+### Phase 1: 構成を見分ける
 
-既存 `hooks.json` を Read。
+`sources/dev-toolkit/` が無いので、旧構成の手順を使う。新構成への移行を勝手に始めない。
 
-### Phase 2: 衝突確認
+### Phase 2: 重なりを見る
 
-同じ matcher（`Edit`）のエントリが既存していないか確認。重複時はユーザに以下を提示:
+同じイベントに `Bash` の登録があるが、足すのは編集の道具なので重ならない。今ある `Bash` の登録には触れず、同じ並びに 1 件足す。
+同じ matcher の登録が既にある場合は、次から選んでもらう。
 
 ```text
-同じ matcher（Edit）のフックが既に存在します。
+同じ対象（Edit）のフックが、もう登録されています。
 
-選択肢:
-1. 既存を上書き（既存内容を新エントリに置換）
-2. 追加（既存と新エントリの両方を保持、複数フックの並行実行）
-3. 既存を編集（既存エントリを修正してマージ）
-4. キャンセル
-
-どうしますか？
+1. 今の登録を置き換える
+2. 並べて足す（両方が動く）
+3. 今の登録を直す
+4. やめる
 ```
 
-| 選択 | 動作 |
-|-----|------|
-| 1 | 既存エントリを削除、新エントリを追加 |
-| 2 | 配列に新エントリを追加（既存維持） |
-| 3 | 既存エントリの修正パッチを適用 |
-| 4 | 何もせず終了 |
+### Phase 3: 書いて確かめる
 
-### Phase 3: マージ
-
-既存の `PreToolUse` 配列に新エントリを追加。既存の `Bash` matcher エントリを破壊しない。
-
-### Phase 4: 検証 + 引き渡し
-
-通常検証 + 既存エントリの保全確認。
+起動の行は、旧構成の形（同梱の `references/scripts/hooks/` のスクリプトを `bash` で起こす）にし、`"shell": "bash"` と `timeout` を書く。版を上げ、旧構成の検査を通してから、発火を確かめる。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 変更ファイル | `plugins/dev-toolkit/hooks/hooks.json`（マージ） |
-| 標準出力 | 「Edit ログフックを追加（Bash ログフックは維持）」 |
-| 終了状態 | 成功 |
+|---|---|
+| 変わるファイル | `plugins/dev-toolkit/` の中の `hooks/hooks.json`、記録のスクリプト、manifest の版 |
+| 変わらないもの | `Bash` の登録、ファイルの改行と文字コード、置き場 |
+| 終了状態 | 成功。「やめる」が選ばれたら、何も変えずに終える |
 
 ## 分岐の根拠
 
-既存 hooks.json 存在 + 同イベント追加 である。
+`plugins/dev-toolkit/` だけがあり、同じイベントの登録が既にある。
 
 ## 関連ケース
 
-- [case-04 非対話モード](case-04_non_interactive.md)
+- [case-01](case-01_plugin_hook.md)（新構成のプラグイン）

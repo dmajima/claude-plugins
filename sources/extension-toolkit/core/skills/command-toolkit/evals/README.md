@@ -1,29 +1,34 @@
-# Evals: command-toolkit
+# command-toolkit の評価
 
-`command-toolkit` の動作分岐の期待挙動を例示する。
+`command-toolkit` の分岐ごとに、期待する動作を示す。
 
 ## ケース一覧
 
-| ケース | 内容 | 主な分岐根拠 |
-|-------|-----|-------------|
-| case-01 | 新規コマンド作成（対話） | 引数不足 |
-| case-02 | オーケストレータ型コマンド | ルーティング先指定あり |
-| case-03 | 既存コマンドの改修 | 同名コマンド既存 |
-| case-04 | 命名衝突（既存コマンドファイル） | 配置先に同名 .md あり |
-| case-05 | `--non-interactive` モード（質問なしで生成） | `--non-interactive` フラグ |
-| case-06 | 非対話モード + 命名衝突の fail-closed | `--non-interactive` + 同名既存 |
-| case-07 | argument-hint 必須化（ADR-023） | 引数受取コマンドの frontmatter 検証 |
-| [case-08_invalid_mode.md](case-08_invalid_mode.md) | 名前付きモードの引数不正 | 対応するモードを共通スキルから解決し、未定義の引数は処理前に拒否する。 |
+| ケース | 内容 | 分かれるところ |
+|---|---|---|
+| [case-01](case-01_new_command_interactive.md) | 新しいコマンドを対話で作る | 名前だけが分かっている |
+| [case-02](case-02_orchestrator.md) | 種別で振り分けるコマンドを作る | 1 つのコマンドから複数のスキルへ渡す |
+| [case-03](case-03_existing_update.md) | 既にある振り分けに種別を足す | コマンドが既にある。直すのはスキルの側 |
+| [case-04](case-04_naming_collision.md) | 同じ名前のコマンドがある | 対話。名前の重なり |
+| [case-05](case-05_non_interactive.md) | 非対話で作る | `--non-interactive`。必要な項目がそろっている |
+| [case-06](case-06_non_interactive_collision.md) | 名前の重なりを非対話で受ける | `--non-interactive`。書かずに止まる |
+| [case-07](case-07_argument_hint_required.md) | 引数を受けるコマンドを作る | `argument-hint` が必須になる |
+| [case-08](case-08_invalid_mode.md) | 知らない操作の名前で呼ばれる | スキルを直接呼んだときの引数の誤り |
+| [case-09](case-09_no_matching_skill.md) | 対応するスキルが無いコマンドを足す | 「Claude Code だけ」の記録 |
+| [case-10](case-10_move_logic_to_skill.md) | 処理を持つコマンドを薄くする | 引数・既定値・確認・独立した実行を保つ |
+| [case-11](case-11_command_for_other_host.md) | ほかのホスト用のコマンドを頼まれる | コマンドを出せない配布先 |
+| [case-12](case-12_project_command.md) | プロジェクトのコマンドを作る | プラグインに入れない |
 
-## ケース追加ルール
+## 評価の前提
 
-新しい分岐ロジックを追加した時は、対応するケースファイルを必ず追加し、本 README のケース一覧に登録する。詳細は [`../../../references/guides/eval-guide.md`](../../../references/guides/eval-guide.md) を参照。
+- 使い捨てのリポジトリと、合成したプラグイン `dev-toolkit` を使う。個人の設定にあるコマンドは、読まない・変えない。
+- 「新構成」は `sources/dev-toolkit/targets.json` がある状態、「旧構成」は `plugins/dev-toolkit/` だけがある状態を指す。
+- 実行の前後で、ファイルの差分・標準出力・終了状態を別々に照合する。
 
-## 実行確認方法
+## 実行の確かめ方
 
-各ケースは `command-toolkit` の動作分岐を例示する仕様書である。実装側で本ケースを満たすか確認する手順:
+1. ケースの「入力」にある状態を作る。
+2. 起動フレーズで `command-toolkit` を呼ぶ。
+3. 「期待動作」「期待出力」と見比べ、違いを指摘として残す。
 
-1. ケースの「入力」を再現する状態（前提ファイル・フラグ）を整える
-2. `command-toolkit` を起動（自然言語フレーズ or `/extension command`）
-3. ケースの「期待動作」「期待出力」と実動作が一致することを確認
-4. 不整合があれば指摘として記録
+分岐を足したときは、[評価例の作り方](../../../references/guides/eval-guide.md) に従ってケースを足し、この一覧も更新する。

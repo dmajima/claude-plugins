@@ -1,85 +1,56 @@
-# Case 07: argument-hint 必須化（引数を受け取るコマンド、ADR-023）
+# Case 07: 引数を受けるコマンドを作る
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "新しい `/run-tests` コマンドを作って。引数で対象パスとフラグを受け取る" |
-| 引数 | `run-tests --description "現在のブランチでテストを実行" --placement plugins/dev-toolkit --args "<対象パス> [--coverage] [--bail]" --non-interactive` |
-| フラグ | `--non-interactive` |
-| 既存状態 | `run-tests.md` 未存在 |
+|---|---|
+| 起動フレーズ | 「`/run-tests-for` コマンドを作って。対象のパスと、網羅率を出すかどうかを受け取る」 |
+| 引数 | 効果「指定した対象の試験を動かす」、受け持つスキル `run-tests` |
+| フラグ | なし |
+| 既存状態 | 新構成。同じ名前のコマンドは無い |
 
 ## 期待動作
 
-### Phase 1: パラメータ確定
+### Phase 1: 引数の説明を決める
 
-- コマンド名: `run-tests`
-- description: `現在のブランチでテストを実行`
-- argument-hint: `<対象パス> [--coverage] [--bail]`（`--args` 引数から取得）
-- 配置先: `plugins/dev-toolkit/commands/run-tests.md`
+`<対象のパス> [--coverage]` を案にする。
 
-### Phase 2: argument-hint 表記規則の自動検証
+| 検査 | この例 |
+|---|---|
+| 必須は `<...>`、省略できるものは `[...]` | 合う |
+| 60 文字までで、改行が無い | 合う |
+| 値の全体が二重引用符で囲まれている | `add-command` が囲む |
+| `description` に引数を書いていない | 合う |
 
-| 検査項目 | 期待結果 |
-|---------|---------|
-| 必須引数が `<...>` で表記されている | OK（`<対象パス>`）|
-| 省略可フラグが `[...]` で表記されている | OK（`[--coverage]` `[--bail]`）|
-| 60 文字以内 | OK |
-| 改行なし | OK |
+### Phase 2: 足す
 
-### Phase 3: テンプレート展開
+`--hint` に渡して作る。省いたときの動きは、コマンドではなく `run-tests` の「実行モード判定」に書く。
 
-`${PACKAGE_DIR}/references/templates/command/command.md` をコピーし、`argument-hint` プレースホルダを `<対象パス> [--coverage] [--bail]` に置換。
+### Phase 3: 引数を受けない場合との違い
 
-### Phase 4: 検証 + 引き渡し
+引数を受けないコマンドでは、`argument-hint` の行ごと消し、本文にも引数の受け渡しを書かない。
 
-| 項目 | 動作 |
-|-----|------|
-| frontmatter `description` 60 文字以内 | 必須 |
-| frontmatter `argument-hint` 存在 + 表記規則順守 | 必須（ADR-023）|
-| 本文に `$ARGUMENTS` 参照あり | 引数受取コマンドのため必須 |
-| description 内に引数仕様の重複記載なし | SSOT 保持 |
+引数を受けるのに説明が決まらない場合は、対話なら案を示して尋ね、非対話なら書かずに止まる。
 
 ## 期待出力
 
-生成された frontmatter:
-
 ```yaml
 ---
-description: 現在のブランチでテストを実行
-argument-hint: <対象パス> [--coverage] [--bail]
+description: 指定した対象の試験を動かす
+argument-hint: "<対象のパス> [--coverage]"
 ---
 ```
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | `plugins/dev-toolkit/commands/run-tests.md` |
-| 標準出力 | 「`/run-tests` コマンド生成完了 + argument-hint 検証合格」 |
+|---|---|
+| 本文 | `dev-toolkit:run-tests` へ引数を渡す 1 行 |
 | 終了状態 | 成功 |
-
-## 引数なしコマンドの場合のサブシナリオ
-
-引数を受け取らないコマンド（`$ARGUMENTS` 不参照）の場合:
-
-| 項目 | 期待動作 |
-|-----|---------|
-| `argument-hint` | テンプレートから **行ごと削除** |
-| 検証項目「`argument-hint` 存在」 | スキップ（引数なしのため不要）|
-
-## 異常系: argument-hint 欠落
-
-引数を受け取るのに `argument-hint` が指定されていない場合:
-
-| モード | 動作 |
-|-------|------|
-| 対話モード | `質問機能または会話` で argument-hint 設計を促す |
-| 非対話モード | High 指摘でエラー終了（標準エラー出力に提示）|
 
 ## 分岐の根拠
 
-ADR-023（`argument-hint` 必須化）の遵守確認、および引数有無による省略判定。
+本文が引数を受け渡すので、`argument-hint` が必須になる（ADR-023）。
 
 ## 関連ケース
 
-- `case-01_new_command_interactive.md`（対話モード新規作成）
-- `case-05_non_interactive.md`（`--non-interactive` モード基本動作）
+- [case-01](case-01_new_command_interactive.md)（基本の流れ）
+- [case-08](case-08_invalid_mode.md)（引数が誤っている場合）

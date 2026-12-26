@@ -1,109 +1,124 @@
-# プラグイン対象チェックリスト
+# プラグインのチェックリスト
 
-Codex の配布定義では [M-2-3](marketplace.md) を単体でも確認する。相手の設定を参照せず、任意の機能がなくても進められる範囲と停止条件を検査する。
+プラグイン全体の項目だけを置く。含んでいるスキル・フック・コマンド・役割定義・README・スクリプト・版は、それぞれのファイルで見る。
+「新構成」は `sources/<名前>/` を持つプラグイン、「旧構成」は `plugins/<名前>/` だけのプラグイン。当たるほうの節だけを使う。
 
-対象ホストのマニフェストを含むディレクトリを検査する。`common.md` と含有要素ごとの個別チェックを併用し、ホスト固有の項目は該当側だけに適用する。
+## P-1. 名前と説明
 
-## P-1. ディレクトリ構造（厳格・許可リスト運用）
+出典: [命名とファイルの形式](../../../../references/policies/conventions-naming.md)、[description 設計ガイド](../../../../references/guides/description-guide.md) の 2 節
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| P-1-1 | Critical | 対象側の `.claude-plugin/plugin.json`、`.codex-plugin/plugin.json` があり、ルートに競合する `plugin.json` がない | [ホスト別の手順](../../../../references/native.md) |
-| P-1-2 | High | プラグイン直下に `README.md`（必須）が存在する | 同上 |
-| P-1-3 | High | プラグイン直下のディレクトリ・ファイルが許可リスト（`.claude-plugin/` / `.codex-plugin/` / `adapters/` / `README.md` / `LICENSE` / `commands/` / `skills/` / `agents/` / `hooks/` / `mcp/` / `references/` / `evals/`（横断評価） / `assets/`）に含まれる | [構造規約](../../../../references/policies/conventions-structure.md) 節 2.1 |
-| P-1-4 | High | プラグイン直下に `scripts/` ディレクトリが存在しない（ADR-025 違反検知。実スクリプトは `scripts/` に集約） | [conventions.md](../../../../references/policies/conventions-structure.md) 節 2.3 / [scripts-policy.md](../../../../references/policies/scripts-policy.md) |
-| P-1-5 | High | プラグイン直下に `teams/` `templates/` `shared/` `common/` `lib/` `docs/` 等の禁止ディレクトリが存在しない（`references/` 配下に集約） | [conventions.md](../../../../references/policies/conventions-structure.md) 節 2.3 |
-| P-1-6 | High | 許可リスト外のエントリを追加する場合、新 ADR がある（`architecture-decisions.md` で明示） | [conventions.md](../../../../references/policies/conventions-structure.md) 節 2.4 |
-| P-1-7 | Critical | 明示配置を含む `commands/<name>.md` 相当の `<name>` と `skills/<name>/` のディレクトリ名が一致しない（一致すると修飾名 `{plugin}:{name}` が衝突し、コマンドの委譲が自分自身へ解決されて再帰呼び出しになり、同名スキルは available-skills から遮蔽され起動不能になる。回避はスキル側への接頭辞付与） | [conventions-naming.md](../../../../references/policies/conventions-naming.md) 節 1.1 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| P-1-1 | Critical | manifest を JSON として読める | `validate`（`SOURCE_JSON`）、旧構成は `run_checks.py`（JSON 不正） |
+| P-1-2 | High | 版・説明・作者・ライセンスがそろい、名前が決まりと置き場に合う | `validate`（`RELEASE_FIELD`・`RELEASE_NAME`・`NAME_MISMATCH`）、旧構成は `check.mjs` と人 |
+| P-1-3 | Medium | 説明が 80 文字まで | `run_checks.py`（プラグイン description） |
+| P-1-4 | Medium | 説明が目的を 1 つに絞り、機能の一覧になっていない。配布先ごとの上書きと食い違わない | 人 |
+| P-1-5 | Critical | manifest が、規格の書式に合う（新構成） | `validate` の「規格」（`MANIFEST_SCHEMA`） |
+| P-1-6 | High | 配布先の表示の項目がそろい、生成器が決める項目を手で書いていない（新構成） | `validate`（`INTERFACE_FIELD`・`MANIFEST_FIELD`） |
+| P-1-7 | Critical | コマンドとスキルに、同じ名前が無い | `validate`（`COMMAND_COLLISION`）、旧構成は `run_checks.py` |
 
-## P-2. plugin.json
+## P-2. 全体の分け方
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| P-2-1 | Critical | `plugin.json` が JSON valid（パース可能） | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 1 |
-| P-2-2 | High | `plugin.json` の `name` がプラグインディレクトリ名と完全一致 | 同 節 2.2 |
-| P-2-3 | Medium | `plugin.json` の `description` が 80 文字以内 | [description-guide.md](../../../../references/guides/description-guide.md) 節 2 |
-| P-2-4 | Medium | `plugin.json` の `description` が主目的 1 つに焦点を絞っている（機能リストではない） | 同上 |
-| P-2-5 | High | `plugin.json` に `version` フィールドが存在し、SemVer (`x.y.z`) 形式 | [versioning.md](../../../../references/policies/versioning.md) 節 1 / 10 |
-| P-2-6 | Critical | 両対応で名前・版・ライセンスが一致し、意図したスキルだけが同じ実体を参照する | [ホスト別の手順](../../../../references/native.md) |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| P-2-1 | High | 1 つの決まりや処理が、2 か所に無い | 人 |
+| P-2-2 | High | スキルどうしの責務が重ならず、抜けも無い。互いの「責務外」が合っている | 人 |
+| P-2-3 | Medium | どこからも使われないファイルが無い | 人 |
 
-## P-3. 依存関係（dependencies）
+## P-3. 依存
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| P-3-1 | High | 必須依存が `plugin.json` の `dependencies` で宣言されている（README のみへの記載は禁止） | [dependencies-policy.md](../../../../references/policies/dependencies-policy.md) 節 1 / 10 |
-| P-3-2 | High | クロスマーケットプレイス依存に `marketplace` フィールドが含まれる | 同 節 2.3 |
-| P-3-3 | High | 依存元カタログのルートの `allowCrossMarketplaceDependenciesOn` に依存先のマーケットプレイス名が登録されている | 同 節 3.2 / 8 |
-| P-3-4 | Medium | `version` 範囲が semver 構文（`~1.2.0` `^1.0.0` `>=1.0.0` 等）に従う、または省略 | 同 節 6 |
-| P-3-5 | High | 厳密一致 (`"1.2.3"`) でハードコードしていない（バグ修正で壊れる） | 同 節 10 |
+出典: [依存の方針](../../../../references/policies/dependencies-policy.md)
 
-## P-4. 含有要素の検証（種別別）
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| P-3-1 | High | 全体の起動に不可欠な依存を、全て宣言している。そうでないものは宣言していない | 人 |
+| P-3-2 | High | 依存先が見つかり、版の範囲に合う。別のカタログなら許可がある | `check.mjs`（`DEPENDENCY_UNRESOLVED`）、`run_checks.py`（`M-2-1`・`M-7-3`） |
+| P-3-3 | High | 一部の機能だけに要るものを、無いときの扱いと一緒に、手順と README に書いている | 人 |
+| P-3-4 | Medium | 版の条件が範囲で書かれている。1 つの版だけに固定していない | 人 |
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| P-4-1 | High | 含有スキルが `skill-target.md` チェックリスト全項目を通過 | [skill-target.md](skill-target.md) |
-| P-4-2 | High | 含有コマンドが `command.md` チェックリスト全項目を通過 | [command.md](command.md) |
-| P-4-3 | High | 含有エージェントが `agent.md` チェックリスト全項目を通過 | [agent.md](agent.md) |
-| P-4-4 | High | 含有フックが `hook.md` チェックリスト全項目を通過 | [hook.md](hook.md) |
-| P-4-5 | High | プラグイン README が `readme-doc.md` チェックリスト全項目を通過 | [readme-doc.md](readme-doc.md) |
+## P-6. 移し替え
 
-## P-5. プラグイン直下 scripts/setup/（Python 利用時）
+設定ファイルや別の場所にある部品を、プラグインに移した場合。旧構成からの取り込みは [migration](migration.md) で見る。
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| P-5-1 | High | プラグインに `.py` ファイルが 1 つ以上あり、標準ライブラリ以外の `import` を含む場合、`scripts/setup/setup_venv.sh` が存在する | [scripts-policy.md](../../../../references/policies/scripts-policy.md) 節 5.1 / ADR-024 |
-| P-5-2 | High | 同上で `scripts/setup/teardown_venv.sh` が存在する | 同上 |
-| P-5-3 | High | 同上で `scripts/setup/requirements.txt` が存在し、全スキルの依存をマージしている | 同上 |
-| P-5-4 | High | スキルごとの個別 `requirements.txt` が存在しない | 同 節 5.2 |
-| P-5-5 | High | スキル直下に `scripts/setup/setup_venv.sh` 等の重複設置がない | 同上 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| P-6-1 | Critical | 元のファイルが、頼まれた範囲のほかは変わっていない | 差分を人が見る |
+| P-6-2 | Critical | 利用者の設定が、頼まれずに変わっていない | 人 |
 
-## P-6. 移管シナリオ（既存プラグイン化時）
+## P-7. ライセンス
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| P-6-1 | Critical | 移管シナリオで元ファイル（移管元のスキル / コマンド / エージェント / フック）が無傷（git diff で削除のみ確認） | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.2 |
-| P-6-2 | Critical | 移管後の `~/.claude/settings.json` が改変されていない | 同上 |
+出典: [ライセンスの方針](../../../../references/policies/license-policy.md)
 
-## P-7. シークレット混入（プラグイン全体）
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| P-7-1 | Critical | `LICENSE` が標準文と同じで、年と著作権者があり、manifest の `license` が `MIT` | `run_checks.py`（ADR-029）、`validate`（`RELEASE_LICENSE`） |
+| P-7-2 | Critical | 第三者の資料を含むなら、出典の台帳とライセンスの本文がある | `validate`（`RELEASE_NOTICES`）。載せ漏れと、含めてよい条件かは人 |
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| P-7-1 | Critical | プラグイン配下に `.env` `*.pem` `*.key` `id_rsa` `credentials.json` `secrets.json` 等のシークレットファイルが含まれない | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.2 |
-| P-7-2 | Critical | コード・コメント内に API キー・トークン・パスワードらしい文字列が含まれない | [marketplace-publish の secret-scan.md](../../../marketplace-publish/references/secret-scan.md) |
+## P-8.5. 資料の索引
 
-## P-8. レビューエージェント並列起動（プラグインレビュー時）
+出典: [CLAUDE.md の方針](../../../../references/policies/claude-md-policy.md)
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| P-8-1 | High | `plugin-review-team`（フック含有 6 名 / 非含有 5 名）または同等の役割分担で並列評価した。UI を含む場合は `ux-designer` の独立評価も統合した（同時枠に応じて分割可） | [team-selection.md](../team-selection.md) / [plugin-review-team.md](../../../../references/teams/plugin-review-team.md) |
-| P-8-2 | High | フック含有時に `security-engineer`（または同等のフォールバック）が必須メンバーに含まれている | [review-perspectives.md](../review-perspectives.md) 節「観点網羅の原則」 |
-| P-8-3 | Medium | description 観点は `description-trigger-reviewer` を **チーム外で単独並列起動** している | [agent-utilization.md](../../../../references/guides/agent-utilization.md) 節 5.4 |
-| P-8-4 | High | `architect` / `implementation-engineer` / `security-engineer` 不在時のフォールバックが明示されている（同梱の役割を使うか、ホストの委譲機能で専門性を指定して独立評価する） | [plugin-review-team.md](../../../../references/teams/plugin-review-team.md) |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| P-8.5-1 | High | `references/` があるなら、`references/CLAUDE.md` がある | 新構成は `run_checks.py`、旧構成は人 |
+| P-8.5-2 | High | `references/` の直下の各フォルダに索引があり、下の階層を含む全ての資料と用途が載っている | `run_checks.py`（共通資料の索引） |
+| P-8.5-3 | High | `scripts/` に索引がある（新構成） | 人 |
+| P-8.5-4 | Medium | 索引が、決まりを写さずにリンクで示し、作業から資料を探せる | 人 |
 
-## P-8.5. references/ の CLAUDE.md（必須）
+## P-9. 参照
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| P-8.5-1 | High | `references/` ディレクトリが存在する場合、`references/CLAUDE.md` が配置されている | [claude-md-policy.md](../../../../references/policies/claude-md-policy.md) 節 2 |
-| P-8.5-2 | High | プラグインの `references/` 直下の各フォルダに `CLAUDE.md` があり、子孫を含む対象ファイルの相対パス・用途と利用ルールが揃う。深い階層での索引の重複配置は不要 | 同 節 2.1 |
-| P-8.5-3 | High | トップレベル `CLAUDE.md` に「目的と範囲」「原則」「ナビゲーション」セクションが含まれる | 同 節 3 |
-| P-8.5-4 | High | `references/README.md` に「人間向け資料であり Claude エージェント動作では参照しない」旨の記載がある | 同 節 1 / [readme-policy.md](../../../../references/policies/readme-policy.md) |
-| P-8.5-5 | Medium | 各 `CLAUDE.md` が 200 行以下で、詳細ルールを直接記載せずポリシーファイルへの参照で構成されている | [claude-md-policy.md](../../../../references/policies/claude-md-policy.md) 節 4 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| P-9-1 | High | 資料どうしのリンクが、全て解決する | `validate`（`REFERENCE_BROKEN`・`REFERENCE_FORM`）、旧構成は `check.mjs` |
+| P-9-2 | Medium | リンクの先に、書いてあるとおりの内容（節の番号、項目の名前）がある | 人 |
 
-## P-9. SSOT 参照の正確性
+## P-10. フックを含む場合
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| P-9-1 | High | プラグイン内ドキュメントの相互参照（`references/` ↔ `skills/{name}/SKILL.md` 等）がすべて到達可能 | [completion-checklist.md](../../../../references/checklists/completion-checklist.md) 節 2.3 |
-| P-9-2 | Medium | SKILL.md / 各 references / README から参照される SSOT が `extension-toolkit/references/` 配下に集約されている（ADR-002） | [conventions.md](../../../../references/policies/conventions-structure.md) 節 4 |
+[hook](hook.md) の全項目に加えて見る。
 
-## P-10. プラグインにフックを同梱する場合
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| P-10-1 | Critical | フックの安全を、独立した担当が評価した | 担当の記録 |
+| P-10-4 | High | 応答の終わりのフックが、Git が無い、Git 管理外、対象が無いときに、応答を止めずに終わる | 実測 |
+| P-10-5 | High | 作業領域（`.agent/.local/`）や、対象でないファイルの操作で、知らせを出さない | 実測か、共通処理の試験 |
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| P-10-1 | Critical | 各ホストが読み込む設定の JSON が妥当。両対応で `hooks/hooks.json` がなく、相手のフックを読み込まない | [ホスト別の手順](../../../../references/native.md) |
-| P-10-2 | High | フックスクリプトが `scripts/hooks/` 配下に配置されている（ADR-025） | [scripts-policy.md](../../../../references/policies/scripts-policy.md) 節 9 |
-| P-10-3 | High | PreToolUse 警告型フックが exit 0（fail-open）で動作する | [architecture-decisions.md](../../../../references/architecture/decisions-001-010.md) ADR-026 |
-| P-10-4 | High | Stop フックが git 利用不可・リポジトリ外で無音 exit 0 | 同上 |
-| P-10-5 | High | `.agent/.local/` `.claude/.local/` `.git/` `/tmp/` 配下を無条件で通過する除外ロジックを持つ | 同上 |
-| P-10-6 | Critical | フック含有時、`hook-security-team` または等価構成での独立レビューを実施した | [team-selection.md](../team-selection.md) |
+## P-11. 新構成: 正本・分類・配布物
+
+出典: [構造規約](../../../../references/policies/conventions-structure.md)、[生成と検査の手順](../../../../references/native.md)
+
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| P-11-1 | High | 共通の内容が `core/`、公開する範囲が `targets.json`、ホスト固有のものがアダプターに分かれている | 人 |
+| P-11-2 | High | 決まったものだけが、決まった場所にある | `validate`（`LAYOUT_` で始まるもの） |
+| P-11-3 | High | 全てのスキル・MCP サーバー・フックが、配布先ごとに、必須・任意・未対応のどれか 1 つに分類されている | `validate`（`TARGETS_SCHEMA`・`SKILL_MISSING`、`ID_` で始まるもの） |
+| P-11-4 | High | 分け方と、未対応の理由が、実際に合っている。実測していないことを「対応」に入れていない | 人 |
+| P-11-5 | High | アダプターの OS・最低対応版・ランタイム・掲載先が、実際に合っている | `validate`（`ADAPTER_` で始まるもの、`HOST_VERSION`）と人 |
+| P-11-6 | High | 配布物と対応表が、作り直した結果と同じ。手で直した跡が無い | `validate`（`OUTPUT_` で始まるもの、`MAP_CHANGED`） |
+| P-11-7 | High | 公開範囲の拡大が、理由と一緒に、台帳の承認待ちにある | `validate`（`SCOPE_UNDECLARED`）。理由は人 |
+| P-11-8 | High | 台帳の書式が正しく、状態が実際の置き場と合う | `validate`（`LEDGER_SCHEMA`・`LEDGER_STATE`） |
+| P-11-9 | Critical | 必須機能に、不合格の記録が無い | `validate`（`EVIDENCE_FAILED`） |
+| P-11-10 | High | 掲載・公開が目的なら、必須機能に、今の内容での実測合格がある | `validate`（`EVIDENCE_PENDING`・`EVIDENCE_REQUIRED`）と台帳 |
+| P-11-11 | High | 切り替える前で `plugins/<名前>/` が残っているなら、取り込んだときの内容から変わっていない | `validate`（`FROZEN_CHANGED`） |
+| P-11-12 | Critical | 台帳の既存の記録が、書き換えられていない | `validate`（`LEDGER_REWRITTEN`） |
+
+## P-12. MCP サーバーを含む場合
+
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| P-12-1 | Critical | 定義が規格に合う（新構成） | `validate` の「規格」（`MCP_SCHEMA` など） |
+| P-12-2 | High | 同梱のサーバーが、作業ディレクトリに頼らず、標準出力にメッセージのほかを出さず、外部の命令を起動しない | 人 |
+| P-12-3 | High | 接続先と、送る内容が、README で説明されている | 人 |
+| P-12-4 | Medium | 道具の名前が、記号の置き換えや長さの切り詰めの後でも、重ならない | 人（名前の一覧を見る） |
+| P-12-5 | High | 定義が Claude Code 版へ変換でき、指す同梱のファイルがある（新構成） | `validate` の「固有形式」と「意味」（`MCP_` で始まるもの） |
+
+## P-13. 旧構成
+
+出典: [検証ルール](../../../../references/checklists/validation-rules.md) の 3 節
+
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| P-13-1 | High | 直下とスキルの直下に、許可リストのものだけがある | `layout.mjs` |
+| P-13-2 | High | スクリプトが `references/scripts/` にあり、直下とスキル直下に `scripts/` が無い | `run_checks.py`（直下 scripts の旧配置） |
+| P-13-3 | Critical | ルートに `plugin.json` が無い。Claude Code と Codex の manifest があれば、名前・版・ライセンスが同じ | `check.mjs`（`LEGACY_PACKAGE`） |
+| P-13-4 | High | 頼まれていない配置の変更が混ざっていない | 差分を人が見る |
+| P-13-5 | High | Codex に出すスキルが、`.codex-plugin/plugin.json` の `skills` の指定どおりで、意図と合う | 人 |

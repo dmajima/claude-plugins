@@ -1,106 +1,116 @@
-# フック対象チェックリスト
+# フックのチェックリスト
 
-各ホストのフック設定と `scripts/hooks/` 配下の実スクリプトを対象とする。`common.md` の項目と併用し、Claude 固有のシェル・変数・イベントの基準は 実行側だけに適用する。
+出典: [ADR-104・105](../../../../references/architecture/decisions-101-108.md)、[hook-toolkit](../../../hook-toolkit/SKILL.md)。`hook-security-team` が見る。
+H-1〜H-3 は新構成、H-8 は Claude Code の設定ファイル、H-9 は旧構成のフックで使う。ほかは全てのフックで使う。
 
-## H-1. ファイル配置
+## H-1. 新構成: 定義と登録
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| H-1-1 | High | 両対応では Claude が `./adapters/claude-code.json` を明示し、既定位置を空ける。Claude 専用の既存 `hooks/hooks.json` や依頼された `settings.json` は対象別に検査 | [ホスト別の手順](../../../../references/native.md) |
-| H-1-2 | High | フック実スクリプトが `scripts/hooks/` 配下に配置されている（ADR-025） | [scripts-policy.md](../../../../references/policies/scripts-policy.md) 節 9 |
-| H-1-3 | High | フック実スクリプトが `.sh` で実装されている | [shell-preference.md](https://github.com/dmajima/claude-plugins) |
-| H-1-4 | Critical | 両ホストの探索結果と実行結果を区別し、相手のフックを実行しない。未承認・未実行を成功扱いしない | [ホスト別の手順](../../../../references/native.md) |
+出典: [プラグインのフック](../../../hook-toolkit/references/plugin-hooks.md) の 3 節
 
-## H-2. JSON valid
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| H-1-1 | High | 機能の定義（`features.json`）、登録（アダプターの `hooks.json`）、分類（`targets.json`）がそろう | `validate`（`FEATURES_SCHEMA`・`HOOKS_SCHEMA`、`FEATURE_` で始まるもの） |
+| H-1-2 | High | イベントが、そのホストにある | `validate`（`HOOK_EVENT`） |
+| H-1-3 | High | 登録に、起動の行・シェル・失敗したときの扱いを書いていない（生成器が種類から決める） | `validate`（`HOOK_HANDLER`） |
+| H-1-4 | High | 標準版にフックを出していない。実機で確かめていない Copilot CLI の知らせを、未対応に分類している | `validate`（`LAYOUT_FORBIDDEN`）と人 |
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| H-2-1 | Critical | 設定ファイルが JSON としてパース可能 | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.6 |
+## H-2. 新構成: 入口とランチャー
 
-## H-3. イベント名・matcher
+出典: 同じ資料の 4 節・5 節・7 節
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| H-3-1 | High | [各ホストの既知イベント](../../../../scripts/native/hook-events.json)を照合。未掲載は対象版の資料で確認するまで未確認とする | 同上 |
-| H-3-2 | High | PreToolUse / PostToolUse の matcher が正規表現として valid | 同上 |
-| H-3-3 | Medium | timeout が正の数で指定されている | 同上 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| H-2-1 | High | 入口（`run.mjs`）が Node.js で、入出力の変換だけを行い、判定は `core/scripts/` の共通処理にある | 人 |
+| H-2-2 | High | 入口が、共通処理の読み込みに失敗しても、種類どおりに終わる | 人か実測 |
+| H-2-3 | High | 入口を、共有のランチャーから起こしている | `validate`（`HOOK_HANDLER`・`SHARED_MISSING`） |
+| H-2-4 | High | 手動の検査と CI が、フックと同じ共通処理を使う | 人 |
+| H-2-5 | Medium | 入口が自分で終える上限が、登録した打ち切りの秒数より短い | 人 |
 
-## H-4. command の安全性（コマンドインジェクション）
+## H-3. 新構成: 守り
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| H-4-1 | Critical | `command` フィールド内で動的データ（tool_input 等）を **文字列補間していない** | [hook-security-team.md](../../../../references/teams/hook-security-team.md) 節「必須チェック観点」 |
-| H-4-2 | Critical | `$(...)` / バッククォート（コマンド置換）の使用が必要最小限である | 同上 |
-| H-4-3 | Critical | `eval` / `Invoke-Expression` を使っていない | 同上 |
-| H-4-4 | High | 動的データが必要な場合は外部スクリプトに委譲し、引数として安全に受け渡されている | 同上 |
-| H-4-5 | Critical | `command` にローカル絶対パスのハードコードがない（[ホスト別対応表](../../../../references/host.md) の「フックのルート」を使用） | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.6 |
-| H-4-6 | High | 同梱 `command` は `bash "<ホストのルート変数>/scripts/hooks/例.sh"` 形式。Claude Code 用で `shell` が `bash` なら、先頭を `"$BASH"` か `"$BASH" -p` にした同じ形も可（守りのフックは `-p` の形を推奨。ADR-035）。Codex 用は `bash` の形だけ。変数は H-4-5 の対応表に照合する | [shell-preference.md](https://github.com/dmajima/claude-plugins) |
+守り（`guard`）を含む場合だけ。無ければ NA。
+出典: [守りのフック](../../../hook-toolkit/references/guard-hooks.md)
 
-## H-5. PreToolUse 警告型フック（ADR-026）
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| H-3-1 | Critical | 拒否を保証できない配布先（Copilot CLI・標準版）とイベントに出していない | `validate`（`GUARD_UNSUPPORTED`） |
+| H-3-2 | Critical | 出さない配布先の補足に、保護が無いと書いてある | `validate`（`HOST_NOTES`） |
+| H-3-3 | Critical | 解析できない入力、`node` が無い、時間切れ、対象を決められないときに拒否する。守る対象が無いときは、`node` が無くても通す | 実測 |
+| H-3-4 | High | 守りを前提にする操作の前に、守りが動いていることを確かめる手順がある。確かめられないときと、守りの無い配布先では、保護が無いと示すか、始めずに止まる | 人 |
+| H-3-5 | High | 何もしない入口や、未承認のフックを、保護に数えていない | 人 |
+| H-3-6 | Critical | 守る対象を表す目印と制御記録が、開いたリポジトリの外（利用者単位の領域）にある | 人 |
+| H-3-7 | High | いつも守る指定（`always`）なら、理由と、`node` の無い端末で対象の道具が全て止まることが書いてある | 人 |
+| H-3-8 | High | 掲載の条件（出典の 5 節）を、実機で全て確かめた記録がある | ホストでの実測 |
 
-H-5〜7 は拡張作成の誘導と版検証を提供するプラグインの該当機能にだけ適用する。対象外の理由は記録する。
+## H-4. 種類と目的
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| H-5-1 | High | 編集前の警告（Claude の Edit/Write/MultiEdit、Codex の apply_patch）は **exit 0**（fail-open、ブロックしない） | [architecture-decisions.md](../../../../references/architecture/decisions-001-010.md) ADR-026 |
-| H-5-2 | High | `plugins/{name}/` 配下への直接編集を検知して、対応する `*-toolkit` スキル名を Claude は stderr、Codex は additionalContext に提示する | 同上 |
-| H-5-3 | High | `.agent/.local/` `<Claude設定名>/.local/` `.git/` `/tmp/` 配下を無条件で通過する除外ロジックがある | 同上 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| H-4-1 | High | 種類（助言・文脈の追加・守り・開始と終了）が目的に合う。止めなくて済むものを、守りにしていない | 人 |
+| H-4-2 | High | 助言・文脈の追加・開始と終了が、どんな失敗でも通す。許可・拒否・応答の続きを求めない | 人と実測 |
+| H-4-3 | High | 調べられなかったときに、「問題なし」と区別して扱う | 人 |
+| H-4-4 | High | 守りを足した、または知らせるだけのものを守りに変えたなら、動作の変更として利用者に確かめている。イベントと道具が前と同じなら、公開範囲の検査には出ない | 人 |
 
-## H-6. Stop フック（バージョン更新検証）
+## H-5. 入力と起動の安全
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| H-6-1 | High | Stop フックは **exit 0**（fail-open） | 同上 |
-| H-6-2 | High | git 利用不可・リポジトリ外で **無音 exit 0** | 同上 |
-| H-6-3 | High | 基準版と `plugin.json` の不整合を Claude は stderr、Codex は systemMessage で通知する | 同上 |
+出典: [イベントとホストの違い](../../../hook-toolkit/references/hook-events.md) の 6 節
 
-## H-7. PreToolUse Bash（version 検証ラッパー、ADR-027）
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| H-5-1 | Critical | 入力の値を、シェルで評価せず、命令の文字列に埋め込まない | 人 |
+| H-5-2 | Critical | 開いたリポジトリに置かれた偽の `node`・`git`・`bash` を起こさない | 人と実測 |
+| H-5-3 | Critical | 開いたリポジトリの設定だけで、フックの実行、依存の導入、通信を有効にできない | 人 |
+| H-5-4 | High | Git を呼ぶなら、`GIT_` で始まる環境変数を外し、リポジトリの設定にある命令を動かさない | 人 |
+| H-5-5 | Critical | 秘密を、出力や記録に書かない | 人 |
+| H-5-6 | Critical | プラグインのフックが、開いたリポジトリの中のファイルを実行しない | 人 |
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| H-7-1 | High | Bash に一致する matcher（Claude では PowerShell 併記可）から、直接または Codex の `codex_advice.sh` 経由で `check_version_bump_on_commit.sh` を呼ぶ | [architecture-decisions.md](../../../../references/architecture/decisions-001-010.md) ADR-027 / [shell-preference.md](https://github.com/dmajima/claude-plugins) |
-| H-7-2 | High | tool_input.command に `git commit` を含む場合のみ `check_version_bump.sh` に委譲する | 同上 |
-| H-7-3 | Medium | 非対象は exit 0 で即離脱（重い処理は git commit 検出時のみ実行） | 同上 |
+## H-6. 対象と知らせ
 
-## H-8. settings.json 既存エントリの保全
+出典: [プラグインのフック](../../../hook-toolkit/references/plugin-hooks.md) の 4 節・6 節、[イベントとホストの違い](../../../hook-toolkit/references/hook-events.md) の 2 節
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| H-8-1 | Critical | `settings.json` への追加は既存エントリをマージで書き戻している（既存設定を破壊していない） | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.6 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| H-6-1 | High | 対象の作業ツリーを、入力の作業ディレクトリと道具のパスから決める。決められないときは「調べていない」とする（守りは拒否する） | 人 |
+| H-6-2 | High | matcher が、そのホストの道具の名前に合い、広すぎない | 人 |
+| H-6-3 | High | モデル宛の文面が、固定文・理由コード・件数・スキルの名前（文脈の追加では、同梱した文）だけで、パス・ファイル名・Git の出力・開いたリポジトリの文章を含まない | 人 |
+| H-6-4 | Medium | 文面が、先頭に標識（`[<プラグイン>:<機能>]`）を持ち、命令ではなく事実を述べ、直後の対応につながる | 人 |
+| H-6-5 | High | 利用者宛の詳細で、秘密らしい名前を伏せ、長さに上限がある | 人 |
+| H-6-6 | High | 宛先に届く経路を使っている。終了コード 0 の標準エラー出力のように、届かない経路に頼っていない | 人 |
+| H-6-7 | Medium | 日本語の文面が、文字化けせずに渡る | 実測 |
 
-## H-9. レビューエージェント並列起動（フックレビュー時）
+## H-7. 実測
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| H-9-1 | High | `hook-security-team`（3 名: `security-engineer`（リード）/ `implementation-engineer` / `infrastructure-engineer`）または等価のフォールバック構成で並列起動された | [team-selection.md](../team-selection.md) / [hook-security-team.md](../../../../references/teams/hook-security-team.md) |
-| H-9-2 | High | リード `security-engineer` が脅威モデリング・コマンドインジェクション観点で評価している | 同上 |
-| H-9-3 | High | 攻撃シナリオの相互検証ラウンドが最低 3 回実施されている | 同上 |
+出典: [発火と到達の確かめ方](../../../hook-toolkit/references/verification.md)、2 回動く原因は [イベントとホストの違い](../../../hook-toolkit/references/hook-events.md) の 5 節
 
-## H-10. セキュリティ指摘の取り扱い
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| H-7-1 | High | 標識を含む知らせが、決めた宛先に現れた記録が、配布先と OS ごとにある | ホストでの実測 |
+| H-7-2 | High | 1 回の操作で、同じ判定が 1 回だけ動く | ホストでの実測 |
+| H-7-3 | Medium | 打ち切りの秒数の中で終わり、操作を目立って遅らせない | 実測 |
+| H-7-4 | High | Codex で、承認するまで動かないことと、更新の後に再承認が要ることが、利用者に伝わる | 人 |
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| H-10-1 | Critical | セキュリティ指摘（Critical / High）は必ずユーザ確認を経ている（`--auto-fix` でも対象外） | [SKILL.md](../../SKILL.md) 節 6 |
-| H-10-2 | High | 自動修正の対象外として扱われている | 同上 |
+## H-8. Claude Code の設定ファイルのフック
 
-## H-11. Bash 起動形態（shell-preference.md / 移行担保）
+出典: [設定ファイルのフック](../../../hook-toolkit/references/settings-hooks.md)
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| H-11-1 | High | 同梱 `command` は H-4-5・6 に従い、ホストのルート変数と引用符の両方が正しい | [shell-preference.md](https://github.com/dmajima/claude-plugins) |
-| H-11-2 | High | `scripts/hooks/` 配下に `.sh` が配置されている | 同上 |
-| H-11-3 | High | `.sh` 内で stdin / stdout / stderr が UTF-8 (no BOM) で扱われている | [console-encoding.md](https://github.com/dmajima/claude-plugins) |
-| H-11-4 | Medium | Bash 経由で Python を呼ぶ場合、venv 内 Python の明示パス指定 + `python-encoding-mandatory.md` の必須3点セットを遵守 | [python-encoding-mandatory.md](https://github.com/dmajima/claude-plugins) |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| H-8-1 | Critical | 既にある項目を壊さずに足している | 差分を人が見る |
+| H-8-2 | High | シェル・打ち切りの秒数・失敗したときの扱い（`onFailure`）を書いている。止めるためのフックでは `block` にしている | 人 |
+| H-8-3 | Critical | 設定を JSON として読める | `run_checks.py`（JSON 不正） |
+| H-8-4 | High | イベントの名前と matcher が正しい | 人。名前は [イベントの一覧](../../../../scripts/native/hook-events.json) と照らす |
+| H-8-5 | High | 書いた設定ファイル（共有・自分だけ・全てのプロジェクト）が依頼と合い、呼ぶスクリプトが、使う人の環境で見つかる | 人 |
 
-## H-12. shell フィールド明示（MANDATORY / shell-preference.md / 補強）
+## H-9. 旧構成
 
-`bash "..."` で書いていても、Claude Code 側の起動シェルが PowerShell の場合に
-引数解釈・PATH 解決でエッジケースが発生しうる。各 hook エントリの `type: "command"` と
-同階層に **`"shell": "bash"`** を明示することで、Bash ホストでの起動を一義的に伝える。
+出典: [旧構成のフック](../../../hook-toolkit/references/legacy-hooks.md)、[検証ルール](../../../../references/checklists/validation-rules.md) の 3 節
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| H-12-1 | High | Claude 用の各 hook エントリに `"shell": "bash"` が **明示** されている（`type: "command"` と同階層） | [hook-events.md](../../../hook-toolkit/references/hook-events.md) 節「shell 指定（MANDATORY）」 |
-| H-12-2 | High | `settings.json` の `hooks` セクションに追加するエントリも同様に `"shell"` を明示している | 同上 |
-| H-12-3 | Medium | 明示した `"shell"` の値が `"bash"` である。Codex の省略は許容する | 同上 |
-| H-12-4 | High | `run_checks.py` の `check_hook_shell_field` （hook の shell フィールド明示）が High 指摘として報告していない | [機械検査の手順](../automated-checks.md) と [検査関数](../../scripts/checks/run_checks.py) |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| H-9-1 | High | Claude Code と Codex の両方に配るなら、既定の `hooks/hooks.json` を置かず、`adapters/` の設定を、それぞれの manifest で明示している | `check.mjs`（`LEGACY_PACKAGE`） |
+| H-9-2 | High | スクリプトが `references/scripts/hooks/` の `.sh` で、起動の行が決まった形である（ADR-035） | `check.mjs`・`run_checks.py`（起動コマンド） |
+| H-9-3 | High | Claude Code 用に `"shell": "bash"` があり、打ち切りの秒数がある | `run_checks.py`（shell・timeout） |
+| H-9-4 | Critical | 相手のホストのフックを読み込まない | `check.mjs` と人 |
+| H-9-5 | Critical | 設定を JSON として読める | `check.mjs`・`run_checks.py`（JSON 不正） |
+| H-9-6 | High | イベントの名前と matcher が正しい | `check.mjs`・`run_checks.py`（フックイベント名が未確認） |
+| H-9-7 | High | イベントか対象の道具を広げたなら、動作の変更として利用者に確かめている | 人 |

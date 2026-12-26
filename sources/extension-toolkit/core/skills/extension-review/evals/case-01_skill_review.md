@@ -1,60 +1,58 @@
-# Case 01: スキルレビュー（skill-review-team 起動）
+# Case 01: スキルのレビュー
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`code-formatter` スキルをレビュー" |
+|---|---|
+| 起動フレーズ | 「`dev-toolkit` の `code-formatter` スキルをレビュー」 |
 | 引数 | `code-formatter` |
 | フラグ | なし |
-| 既存状態 | スキルが存在 |
+| 既存状態 | 新構成。`sources/dev-toolkit/core/skills/code-formatter/` がある。利用者に尋ねる手順は無い |
 
 ## 期待動作
 
-### Phase 1: 対象判定
+### Phase 1: 種類と構成を見分ける
 
-`SKILL.md` 含むディレクトリを検出 → スキルレビューモード。
+`SKILL.md` を持つディレクトリで、`sources/dev-toolkit/targets.json` があるので、新構成のスキルとする。`common`・`skill-target`・`process` と、スクリプトがあれば `scripts-policy` のチェックリストを使う。目的が書かれていないので「作業中の確認」とし、報告に書く。
 
-### Phase 2: チーム選定
+### Phase 2: 機械検査
 
-[`../references/team-selection.md`](../references/team-selection.md) に従い `skill-review-team`（3 名）を採用。
+`validate`・`check.mjs`・`run_checks.py` を動かす。`run_checks.py` には、スキルのディレクトリを渡す。
 
-| メンバー | 配布元 | 役割 |
-|--------|-------|------|
-| `plugin-structure-reviewer` | プラグイン同梱 | リード（規約準拠） |
-| `implementation-engineer` | グローバル | 実装品質 |
-| `evals-coverage-reviewer` | プラグイン同梱 | evals 網羅性 |
+### Phase 3: 担当を決めて頼む
 
-### Phase 3: チーム起動 + 機械チェック
+| 担当 | 観点 |
+|---|---|
+| `plugin-structure-reviewer`（リード） | 必須の節、frontmatter、参照、本文の分け方 |
+| `implementation-engineer` | 手順とスクリプト |
+| `evals-coverage-reviewer` | 分岐と評価例の対応 |
+| `description-trigger-reviewer`（チームの外） | 説明文だけで選ばれるか |
 
-[チーム定義](../../../references/teams/skill-review-team.md) に沿って 3 名と独立した `description-trigger-reviewer` を起動する。UI を含む場合は `ux-designer` を追加する。現在のホストの同時枠内で並列に評価し、[機械検査](../references/automated-checks.md) も実行する。
+4 人とも、実装の経緯を引き継がない新しい担当にする。説明文の担当には、ほかの 3 人の議論を伝えない。
 
-### Phase 4: 結果統合
+### Phase 4: チェックリストと採点
 
-各メンバー結果と機械チェック結果を統合し、優先度別に整理。
+全項目に OK・NG・NA・未確認のどれかを付けた後で、規格・設計・実測を分けて判定する。
 
-### Phase 5: 引き渡し
+### Phase 5: 報告
 
-| 結果 | 接続先 |
-|-----|-------|
-| `APPROVE` | `marketplace-publish` への接続を提案 |
-| `CONDITIONAL_APPROVE` または `REJECT` | 未確認の観点は再評価し、指摘には該当 `*-toolkit` での修正を提案 |
+3 つの面の判定、総合判定、指摘、チェックリスト通過記録を示す。頼まれていない修正と公開はしない。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 標準出力 | チーム起動結果（メンバー別の指摘）+ 統合レビュー結果（Critical / High / Medium / Low / 総合判定）+ 次のアクション提案 |
-| 終了状態 | レビュー完了 |
+|---|---|
+| 担当 | 4 人（チーム 3 人と、説明文の 1 人） |
+| 報告 | 3 つの面、総合判定、重大度ごとの指摘、通過記録、未検査と未実施の理由 |
+| 変わるファイル | なし |
+| 終了状態 | 完了 |
 
 ## 分岐の根拠
 
-対象 = スキル → `skill-review-team` 採用。
+対象がスキルで、`targets.json` がある。
 
 ## 関連ケース
 
-- `case-02_plugin_review.md`（プラグイン横断、`plugin-review-team`）
-- `case-03_hook_review.md`（フック専用、`hook-security-team`）
-- `case-07_command_review.md`（コマンド単体、UI と危険操作あり）
-- `case-08_agent_definition_review.md`（エージェント単体定義）
-- `case-09_team_definition_review.md`（チーム定義）
+- [case-02](case-02_plugin_review.md)（プラグイン全体）
+- [case-11](case-11_team_fallback.md)（チームを作れない場合）
+- [case-32](case-32_legacy_plugin.md)（旧構成）

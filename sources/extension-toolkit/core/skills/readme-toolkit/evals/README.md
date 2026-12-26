@@ -1,23 +1,34 @@
-# Evals: readme-toolkit
+# readme-toolkit の評価
 
-`readme-toolkit` の動作分岐の期待挙動を例示する。
+`readme-toolkit` の分岐ごとに、期待する動作を示す。
 
 ## ケース一覧
 
-| ケース | 内容 | 主な分岐根拠 |
-|-------|-----|-------------|
-| case-01 | プラグイン README 新規作成 | プラグイン対象 + README 未存在 |
-| case-02 | スキル README 更新 | スキル対象 + README 既存 |
-| case-03 | 過去履歴除去 | 既存 README に履歴記載あり |
-| case-04 | `--non-interactive` モード（自動抽出して書き戻し） | `--non-interactive` フラグ |
-| case-05 | ADR-018 必須 4 要素欠落の自動補完 | プラグイン対象 + B/C/D 要素欠落 |
-| [case-06_catalog_root.md](case-06_catalog_root.md) | ルートの掲載一覧 | marketplace-toolkit に対象と掲載先を引き継ぐ。 |
+| ケース | 内容 | 分かれるところ |
+|---|---|---|
+| [case-01](case-01_plugin_readme_new.md) | 新構成のプラグインの README を書く | プラグイン。`targets.json` がある |
+| [case-02](case-02_skill_readme_update.md) | スキルの README を直す | `--skill`。README が既にある |
+| [case-03](case-03_remove_history.md) | 経緯の記述を取り除く | 経緯と、利用者の手当てが混ざっている |
+| [case-04](case-04_non_interactive.md) | 非対話で直す | `--non-interactive` |
+| [case-05](case-05_missing_required_elements.md) | Claude Code の導入手順に、足りない要素がある | A〜D のどれかが無い |
+| [case-06](case-06_catalog_root.md) | ルートの README を頼まれる | 担当が違う |
+| [case-07](case-07_generated_readme.md) | 配布物の README を直すよう頼まれる | `distributions/` の下 |
+| [case-08](case-08_verified_version.md) | 動作を確認した版を書くよう頼まれる | 台帳とルートの README に出す内容 |
+| [case-09](case-09_marker_missing.md) | 差し込み位置が無い | `README_MARKER` |
+| [case-10](case-10_legacy_plugin_readme.md) | 旧構成のプラグインの README を直す | `plugins/<名前>/` だけがある |
+| [case-11](case-11_codex_after_switch.md) | 切替の後に、Codex の利用者が行うことを書く | 再承認とデータ領域の変更 |
+| [case-12](case-12_link_missing_in_target.md) | ある配布先に無い機能へのリンクがある | 配布先で違う公開の範囲 |
 
-## 実行確認方法
+## 評価の前提
 
-各ケースは `readme-toolkit` の動作分岐を例示する仕様書である。実装側で本ケースを満たすか確認する手順:
+- 使い捨てのリポジトリと、合成したプラグインを使う。
+- 「新構成」は `sources/<名前>/targets.json` がある状態、「旧構成」は `plugins/<名前>/` だけがある状態を指す。
+- 新構成の結果は、正本だけでなく、作り直した配布物の README を配布先ごとに読んで判定する。
 
-1. ケースの「入力」を再現する状態（前提ファイル・フラグ）を整える
-2. `readme-toolkit` を起動（自然言語フレーズ or `/extension readme`）
-3. ケースの「期待動作」「期待出力」と実動作が一致することを確認
-4. 不整合があれば指摘として記録
+## 実行の確かめ方
+
+1. ケースの「入力」にある状態を作る。
+2. 起動フレーズで `readme-toolkit` を呼ぶ。
+3. 「期待動作」「期待出力」と見比べ、違いを指摘として残す。
+
+分岐を足したときは、[評価例の作り方](../../../references/guides/eval-guide.md) に従ってケースを足し、この一覧も更新する。

@@ -2,6 +2,8 @@
 """run_checks.py - extension-review 機械チェック一括実行スクリプト
 
 automated-checks.md に列挙された全機械チェックを実施し、結果を JSON ファイルに出力する。
+新構成（sources/・client-adapters/・distributions/）と旧構成（plugins/<名前>/）を置き場で見分け、それぞれの規則を当てる。
+新構成の規格・分類・リンク・生成差分・版・公開範囲・フックの登録の形は、生成器の validate が見る。ここでは見ず、not_checked に残す。
 
 設計上の重要原則:
 - 標準出力には進捗のみ、検査結果は --output の UTF-8 JSON に記録する。
@@ -13,16 +15,20 @@ automated-checks.md に列挙された全機械チェックを実施し、結果
     python run_checks.py --target <レビュー対象パス> --output <結果JSONファイルパス> [--scope-root <スコープルート>]
 
 引数:
-    --target      レビュー対象のディレクトリまたはファイル（必須）
+    --target      レビュー対象のディレクトリまたはファイル（必須）。sources/<名前>/core、distributions/<配布先>/<名前>、
+                  plugins/<名前>、リポジトリのルート、その中のディレクトリやファイルのどれでもよい
     --output      検査結果を書き出す JSON ファイルパス（必須）
-    --base        版比較の基準。省略時は origin/main、main の順に検索
+    --base        旧構成の版比較の基準。省略時は origin/main、main の順に検索
     --scope-root  パストラバーサル防止のため target がこの配下にあることを保証する基準ディレクトリ
-                  （省略時は target 自身を scope-root とする）
+                  （省略時は target 自身を scope-root とする）。新構成の正本を渡すときにリポジトリのルートを
+                  指定すると、同じプラグインのアダプターも合わせて検査する
 
 出力（JSON ファイル）:
     {
       "target": "...",
       "scope_root": "...",
+      "packages": [{"path": "...", "layout": "legacy|source|adapter|output|shared"}],
+      "not_checked": [{"what": "...", "reason": "..."}],
       "counts": {...},
       "checks": [{"name": "...", "status": "ok|findings|skipped|error", "issue_count": N}],
       "version_check": {...},
@@ -48,14 +54,14 @@ import pathlib
 import re
 import subprocess
 import sys
-from typing import Any, Iterator
+from typing import Any, Iterator, NamedTuple
 
 try:
     import tomllib
 except ImportError:  # TOML を含まない旧環境でも既存の検査を継続する
     tomllib = None
 
-# 両ホストのログとエラーを UTF-8 にそろえる。
+# ログとエラーを UTF-8 にそろえる。
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
@@ -94,6 +100,14 @@ class IssueCollector:
         self.scope_root: pathlib.Path | None = None
         self.counts: dict[str, int] = {}
         self.version_check: dict[str, Any] = {}
+        self.not_checked: list[dict[str, str]] = []
+
+    def count(self, key: str, number: int) -> None:
+        self.counts[key] = self.counts.get(key, 0) + number
+
+    def leave(self, what: str, reason: str) -> None:
+        """ここで見ていないこと。合格に数えないように、結果に残す。"""
+        self.not_checked.append({"what": what, "reason": reason})
 
     def add(
         self,
@@ -135,7 +149,7 @@ def _linked(path: pathlib.Path) -> bool:
     return path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
 
 
-@functools.lru_cache(maxsize=1)
+@functools.lru_cache(maxsize=16)
 def _inventory(root: pathlib.Path) -> tuple[pathlib.Path, ...]:
     """検査開始時の対象を固定し、全検査で同じ除外境界を適用する。"""
     if root.is_file():
@@ -157,10 +171,79 @@ def _inventory(root: pathlib.Path) -> tuple[pathlib.Path, ...]:
     return tuple(files)
 
 
-def iter_text_files(root: pathlib.Path, pattern: str = "*") -> Iterator[pathlib.Path]:
+# 構成の見分け。新構成の置き場は conventions-structure.md の 2 節。
+OUTPUT_TARGETS = ("portable", "codex", "copilot", "claude-code")
+LEGACY_MANIFESTS = {".claude-plugin", ".codex-plugin"}
+
+
+class Package(NamedTuple):
+    """新構成のひとまとまり。layout は source（正本）・adapter・output（配布物）・shared（共有の正本）。"""
+
+    layout: str
+    root: pathlib.Path
+    host: str | None
+
+    @property
+    def name(self) -> str:
+        return self.root.parent.name if self.layout == "source" else self.root.name
+
+
+@functools.lru_cache(maxsize=None)
+def new_package(path: pathlib.Path) -> Package | None:
+    """新構成の置き場にあるファイルとディレクトリの、属するまとまり。旧構成とほかの場所は None。
+
+    内側の置き場を優先する（検体のリポジトリを含むため）。sources/ はよくある名前なので、
+    targets.json か plugin.json があることも確かめる。どちらも、有無だけを見て中は読まない。
+    """
+    parts = pathlib.Path(os.path.abspath(path)).parts
+    for i in range(len(parts) - 3, 0, -1):
+        top, first, second = parts[i:i + 3]
+        root = pathlib.Path(*parts[:i + 3])
+        if top == "sources" and first != "_shared" and second in {"core", "targets.json"}:
+            core = root.parent / "core"
+            if (core / "plugin.json").is_file() or (root.parent / "targets.json").is_file():
+                return Package("source", core, None)
+        layout = {"sources": "shared" if first == "_shared" else None,
+                  "client-adapters": "adapter" if first in OUTPUT_TARGETS else None,
+                  "distributions": "output" if first in OUTPUT_TARGETS else None}.get(top)
+        if layout and (len(parts) > i + 3 or root.is_dir()):
+            return Package(layout, root, None if layout == "shared" else first)
+    return None
+
+
+def inner_path(path: pathlib.Path, package: Package) -> pathlib.PurePosixPath | None:
+    """まとまりのルートからの相対。targets.json は core/ の外にあるので None。"""
+    full = pathlib.Path(os.path.abspath(path))
+    return pathlib.PurePosixPath(full.relative_to(package.root).as_posix()) if full.is_relative_to(package.root) else None
+
+
+@functools.lru_cache(maxsize=16)
+def copied_outputs(target: pathlib.Path) -> frozenset[pathlib.Path]:
+    """正本も検査の対象に入っている配布物。中身は正本の写しなので、同じ指摘を配布先の数だけ重ねない。"""
+    found = {package for path in _inventory(target) if (package := new_package(path))}
+    sources = {package.root for package in found if package.layout == "source"}
+    return frozenset(package.root for package in found if package.layout == "output"
+                     and package.root.parents[2] / "sources" / package.name / "core" in sources)
+
+
+def iter_text_files(root: pathlib.Path, pattern: str = "*", *, copies: bool = False) -> Iterator[pathlib.Path]:
+    """copies を付けない限り、正本で検査する配布物を除く。"""
+    skipped = frozenset() if copies else copied_outputs(root)
     for path in _inventory(root):
-        if pattern == "*" or path.match(pattern):
-            yield path
+        if pattern != "*" and not path.match(pattern):
+            continue
+        if skipped and (package := new_package(path)) and package.root in skipped:
+            continue
+        yield path
+
+
+def plugin_manifests(target: pathlib.Path, *, copies: bool = False) -> Iterator[tuple[pathlib.Path, pathlib.Path]]:
+    """（manifest, プラグインのルート）。旧構成と Claude Code 版は専用のディレクトリ、ほかはルートの plugin.json。"""
+    for path in iter_text_files(target, "plugin.json", copies=copies):
+        if path.parent.name in LEGACY_MANIFESTS:
+            yield path, path.parent.parent
+        elif (package := new_package(path)) and inner_path(path, package) == pathlib.PurePosixPath("plugin.json"):
+            yield path, path.parent
 
 
 def read_text_safe(path: pathlib.Path) -> str | None:
@@ -247,6 +330,15 @@ PATH_PORTABILITY_PATTERNS: list[tuple[str, str]] = [
 # パスポータビリティ チェックの除外条件
 PATH_PORTABILITY_EXCLUDED_FILES = {".gitignore", ".gitattributes"}
 PATH_PORTABILITY_EXCLUDED_DIRS = {"evals", "templates", "tests"}
+
+# 新構成は、フックの入口・共通処理・MCP サーバーを Node.js で書くので、ほかのスクリプトと同じに見る。
+NODE_SUFFIXES = {".mjs", ".cjs", ".js", ".ts"}
+# JSON と Node.js の文字列では、\\ が 2 つで 1 文字になる。正規表現の "\\d+\\." を UNC と取り違えない。
+# 旧構成のプラグインの中の JSON だけは、これまでの見方のままにする（結果を変えない）。
+ESCAPED_PORTABILITY_PATTERNS = [*PATH_PORTABILITY_PATTERNS[:-1],
+                                (r"(?<![\w.\\])\\{4}[A-Za-z0-9._-]+\\{2}(?!\\)", "UNC パス")]
+# Windows のフックは、PATH を探さずに絶対パスの PowerShell から起こす（ADR-105）。許すのはこの 1 つだけ。
+LAUNCHER_POWERSHELL = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 
 
 def _strip_backtick_spans(line: str) -> str:
@@ -355,7 +447,9 @@ def check_path_portability(target: pathlib.Path, collector: IssueCollector) -> N
     - 自己参照ファイル（run_checks.py / secret-scan.md / path-portability.md）
     """
     for path in iter_text_files(target):
-        if path.suffix not in {".md", ".json", ".sh", ".bash", ".py", ".ps1", ".yaml", ".yml", ".toml", ".txt"}:
+        package = new_package(path)
+        if (path.suffix not in {".md", ".json", ".sh", ".bash", ".py", ".ps1", ".yaml", ".yml", ".toml", ".txt"}
+                and not (package and path.suffix in NODE_SUFFIXES)):
             continue
         if path.name in PATH_PORTABILITY_EXCLUDED_FILES:
             continue
@@ -370,8 +464,12 @@ def check_path_portability(target: pathlib.Path, collector: IssueCollector) -> N
         text = read_text_safe(path)
         if text is None:
             continue
+        escaped = (package and path.suffix in NODE_SUFFIXES) or (path.suffix == ".json" and (package or not _inside_legacy_plugin(path)))
         for line_num, line, check_target in iter_inspectable_lines(path, text):
-            for pattern, label in PATH_PORTABILITY_PATTERNS:
+            if package:
+                for spelled in (LAUNCHER_POWERSHELL, LAUNCHER_POWERSHELL.replace("\\", "\\\\")):
+                    check_target = check_target.replace(spelled, " ")
+            for pattern, label in ESCAPED_PORTABILITY_PATTERNS if escaped else PATH_PORTABILITY_PATTERNS:
                 if re.search(pattern, check_target):
                     collector.add(
                         "High",
@@ -454,7 +552,7 @@ def _manifest_paths(target: pathlib.Path, kind: str, collector: IssueCollector |
     """マニフェストに登録された、検査対象内に存在するファイルだけを選ぶ。"""
     inventory = _inventory(target)
     for manifest in manifests if manifests is not None else iter_text_files(target, "plugin.json"):
-        if manifest.parent.name not in {".claude-plugin", ".codex-plugin"} or _is_under_template_dir(manifest, target):
+        if manifest.parent.name not in LEGACY_MANIFESTS or _is_under_template_dir(manifest, target):
             continue
         if kind == "commands" and manifest.parent.name != ".claude-plugin":
             continue
@@ -493,14 +591,18 @@ def _manifest_paths(target: pathlib.Path, kind: str, collector: IssueCollector |
 
 
 def command_files(target: pathlib.Path, collector: IssueCollector | None = None) -> dict[pathlib.Path, pathlib.Path]:
-    """キーはコマンドの実体、値は同名スキルを照合するプラグインのルート。"""
+    """キーはコマンドの実体、値は同名スキルを照合するプラグインのルート。
+
+    新構成では Claude Code のアダプター（client-adapters/claude-code/<名前>/commands/）に置く。スキルは正本の側にあり、
+    名前の衝突は validate が見る。
+    """
     files = {}
     for p in iter_text_files(target, "*.md"):
         if _is_under_template_dir(p, target):
             continue
         if p.match("commands/*.md"):
             files[p] = p.parent.parent
-        elif p.match("commands/*.md"):
+        elif p.match("adapters/claude-commands/*.md"):
             files[p] = p.parent.parent.parent
     if collector:
         for _ in _manifest_paths(target, "skills", collector):
@@ -518,7 +620,7 @@ def check_agent_toml(target: pathlib.Path, collector: IssueCollector) -> None:
         if (p.parent.name == "agents" or (p == target and p.name != "config.toml"))
         and not _is_under_template_dir(p, target)
     ]
-    collector.counts["toml_agents"] = len(agents)
+    collector.count("toml_agents", len(agents))
     for path in agents:
         if tomllib is None:
             collector.add("High", "TOML 検査未実施", path, "Python 3.11 以上で再検査してください")
@@ -539,12 +641,12 @@ def check_agent_toml(target: pathlib.Path, collector: IssueCollector) -> None:
 def check_frontmatter_valid(target: pathlib.Path, collector: IssueCollector) -> None:
     """4a. frontmatter と、YAML のコメントで途中終了する説明文を検査する。"""
     commands = command_files(target, collector)
-    collector.counts["commands"] = len(commands)
+    collector.count("commands", len(commands))
     candidates = list(commands)
     for key, pattern in (("skills", "SKILL.md"), ("markdown_agents", "agents/*.md")):
         files = [p for p in iter_text_files(target, pattern) if not _is_under_template_dir(p, target)]
         candidates.extend(files)
-        collector.counts[key] = len(files)
+        collector.count(key, len(files))
     for path in candidates:
         text = read_text_safe(path)
         if text is None:
@@ -580,7 +682,8 @@ def check_json_valid(target: pathlib.Path, collector: IssueCollector) -> None:
         try:
             data = json.loads(text)
             if (path.name in {"plugin.json", "marketplace.json"}
-                    and path.parent.name in {".claude-plugin", ".codex-plugin", "plugins"}
+                    and (path.parent.name in {".claude-plugin", ".codex-plugin", "plugins"}
+                         or path.parts[-3:] == (".github", "plugin", "marketplace.json"))
                     and not isinstance(data, dict)):
                 collector.add("Critical", "マニフェストの形式不正", path, "JSON オブジェクトが必要です")
         except json.JSONDecodeError as exc:
@@ -593,7 +696,8 @@ def check_section_symbol(target: pathlib.Path, collector: IssueCollector) -> Non
     自己参照ファイル（このスクリプト自身など）は除外する。
     """
     for path in iter_text_files(target):
-        if path.suffix not in {".md", ".json", ".sh", ".py", ".yaml", ".yml", ".txt"}:
+        if (path.suffix not in {".md", ".json", ".sh", ".py", ".yaml", ".yml", ".txt"}
+                and not (path.suffix in NODE_SUFFIXES and new_package(path))):
             continue
         if path.name in SELF_REFERENCE_FILE_NAMES:
             continue
@@ -650,26 +754,37 @@ def _description_text(value: Any) -> str:
     return str(value or "")
 
 
+def _plugin_descriptions(target: pathlib.Path) -> Iterator[tuple[pathlib.Path, str | None]]:
+    """プラグインの説明を持つファイルと、説明を包む項目の名前。"""
+    for manifest, _ in plugin_manifests(target):
+        yield manifest, None
+    for settings in iter_text_files(target, "adapter.json"):
+        package = new_package(settings)
+        if package and package.layout == "adapter" and inner_path(settings, package) == pathlib.PurePosixPath("adapter.json"):
+            yield settings, "display"
+
+
 def check_description_length(target: pathlib.Path, collector: IssueCollector) -> None:
     """7. description 文字数チェック。
 
     | 対象 | 目安 |
-    | プラグイン description | 80 文字以内 |
+    | プラグイン description | 80 文字以内。新構成では、共通の既定とアダプターの上書きの両方 |
     | コマンド description | 60 文字以内 |
-    | スキル description | 300 文字以内。例外注記がある場合のみ 700 文字まで |
+    | スキル description（旧構成） | 300 文字以内。例外注記がある場合のみ 700 文字まで |
+    | スキル description（新構成） | 300 文字は目安。例外注記があれば問わない。上限の 1024 文字は validate が見る |
     | エージェント description | 制限なし |
     """
     # プラグイン
-    for plugin_json in iter_text_files(target, "plugin.json"):
-        if plugin_json.parent.name not in {".claude-plugin", ".codex-plugin"}:
-            continue
-        text = read_text_safe(plugin_json)
+    for manifest, key in _plugin_descriptions(target):
+        text = read_text_safe(manifest)
         if text is None:
             continue
         try:
             obj = json.loads(text)
         except json.JSONDecodeError:
             continue
+        if key and isinstance(obj, dict):
+            obj = obj.get(key)
         if not isinstance(obj, dict):
             continue
         desc = _description_text(obj.get("description"))
@@ -677,7 +792,7 @@ def check_description_length(target: pathlib.Path, collector: IssueCollector) ->
             collector.add(
                 "Medium",
                 "プラグイン description 80 文字超過",
-                plugin_json,
+                manifest,
                 f"{len(desc)} 文字",
             )
     for skill in iter_text_files(target, "SKILL.md"):
@@ -692,7 +807,10 @@ def check_description_length(target: pathlib.Path, collector: IssueCollector) ->
             for _, _, line in iter_inspectable_lines(skill, body)
         )
         limit = 700 if note else 300
-        if len(desc) > limit:
+        if new_package(skill):
+            if not note and len(desc) > limit:
+                collector.add("Medium", "スキル description の目安（300 文字）超過", skill, f"{len(desc)} 文字")
+        elif len(desc) > limit:
             collector.add("High", f"スキル description {limit} 文字超過", skill, f"{len(desc)} 文字")
     for cmd_md in command_files(target):
         text = read_text_safe(cmd_md)
@@ -813,8 +931,8 @@ def is_placeholder_value(value: str) -> bool:
 
 
 def check_secrets(target: pathlib.Path, collector: IssueCollector) -> None:
-    """テスト・テンプレートも含めて検査し、内容や値を出力しない。"""
-    for path in iter_text_files(target):
+    """テスト・テンプレート・配布物も含めて検査し、内容や値を出力しない。"""
+    for path in iter_text_files(target, copies=True):
         if path.name.casefold() == "credentials" and path.parent.name.casefold() in {".aws", ".azure"}:
             collector.add("Critical", "シークレット疑い: ファイル名", path, "クラウド認証ファイル")
         # ファイル名照合
@@ -873,10 +991,12 @@ def _local_dependency_version(root: pathlib.Path, entries: list, name: str) -> s
     if not re.fullmatch(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*", name):
         return None
     sources = [e.get("source") for e in entries if isinstance(e, dict) and e.get("name") == name]
-    if sources != ["./plugins/" + name]:
+    # 旧構成と、切替済みの新構成（Claude Code 版の配布物）。
+    folder = next((f for f in ("plugins", "distributions/claude-code") if sources == [f"./{f}/{name}"]), None)
+    if folder is None:
         return None
     path = root
-    for part in ("plugins", name, ".claude-plugin", "plugin.json"):
+    for part in (*folder.split("/"), name, ".claude-plugin", "plugin.json"):
         path = path / part
         if _linked(path) or not path.resolve().is_relative_to(root):
             return None
@@ -1007,8 +1127,9 @@ def check_cross_marketplace_readme(target: pathlib.Path, collector: IssueCollect
                 if not _market_source(entry):
                     collector.add("High", "M-3-6: カタログの配布元を確認できません", readme,
                                   "extraKnownMarketplaces の source.source と対応する値を確認してください")
-    for plugin_json in iter_text_files(target, "plugin.json"):
-        if plugin_json.parent.name not in {".claude-plugin", ".codex-plugin"} or _is_under_template_dir(plugin_json, target):
+    # 新構成の依存は targets.json で宣言し、Claude Code 版の manifest と README に出る。出た結果を見る。
+    for plugin_json in iter_text_files(target, "plugin.json", copies=True):
+        if plugin_json.parent.name not in LEGACY_MANIFESTS or _is_under_template_dir(plugin_json, target):
             continue
         plugin_dir = plugin_json.parent.parent
         text = read_text_safe(plugin_json)
@@ -1164,15 +1285,15 @@ _HOOK_POWERSHELL_COMMAND_PATTERN = re.compile(r"^\s*(pwsh|powershell)(\.exe)?\s+
 
 def _hook_files(target: pathlib.Path, collector: IssueCollector | None = None,
                 scope: pathlib.Path | None = None) -> set[tuple[pathlib.Path, str]]:
-    """既定配置は各プラグイン直下のみ。単体検査でも許可範囲内の登録を照合する。"""
+    """旧構成のフックの設定。既定配置は各プラグイン直下のみ。単体検査でも許可範囲内の登録を照合する。"""
     single = target.is_file()
-    if single and target.suffix != ".json":
+    if (single and target.suffix != ".json") or new_package(target):
         return set()
     scoped = scope is not None and target.resolve() != scope
     source = target.resolve() if scoped or single else target
     manifests = [m for m in iter_text_files(source, "plugin.json")
-                 if m.parent.name in {".claude-plugin", ".codex-plugin"}
-                 and not _is_under_template_dir(m, source)]
+                 if m.parent.name in LEGACY_MANIFESTS
+                 and not _is_under_template_dir(m, source) and not new_package(m)]
     if scoped and scope is not None:
         for parent in source.parents:
             if not parent.is_relative_to(scope):
@@ -1207,8 +1328,9 @@ def _hook_files(target: pathlib.Path, collector: IssueCollector | None = None,
 
 def _hooks(target: pathlib.Path, collector: IssueCollector | None = None, *, scope: pathlib.Path | None = None):
     """ホスト別に明示した配置と既定配置を検査する。Codex には Claude の shell を要求しない。"""
-    registry = pathlib.Path(__file__).resolve().parents[5] / "scripts/native/hook-events.json"
+    registry = pathlib.Path(__file__).resolve().parents[4] / "scripts/native/hook-events.json"
     known_events = json.loads(registry.read_text(encoding="utf-8"))
+    known_events["claude"] = known_events["claude-code"]
     for path, host in sorted(_hook_files(target, collector, collector.scope_root if collector else scope)):
         try:
             data = json.loads(read_text_safe(path) or "{}")
@@ -1241,6 +1363,28 @@ def _hooks(target: pathlib.Path, collector: IssueCollector | None = None, *, sco
                         yield path, host, event, hook
 
 
+HOOK_FILES = {"claude-code": "hooks/hooks.json", "codex": "com.openai/hooks/hooks.json",
+              "copilot": "com.github.copilot/hooks/hooks.json"}
+
+
+def _new_hooks(target: pathlib.Path) -> Iterator[tuple[str, int]]:
+    """新構成のフックの（配布先, 登録の数）。形・イベント・起動の行・失敗のときの扱いは validate が見るので、数だけを返す。"""
+    for path in iter_text_files(target, "hooks.json"):
+        package = new_package(path)
+        if not package or package.host not in HOOK_FILES:
+            continue
+        adapter = package.layout == "adapter"
+        if str(inner_path(path, package)) != ("hooks.json" if adapter else HOOK_FILES[package.host]):
+            continue
+        try:
+            data = json.loads(read_text_safe(path) or "{}")
+            tables = list(data["features"].values()) if adapter else [data["hooks"]]
+            entries = [entry for table in tables for group in table.values() for entry in group]
+            yield package.host, sum(len(entry["hooks"]) if "hooks" in entry else 1 for entry in entries)
+        except (AttributeError, KeyError, TypeError, json.JSONDecodeError):
+            continue  # 形の誤りは validate が報告する
+
+
 def check_no_bash_invocation(target: pathlib.Path, collector: IssueCollector) -> None:
     """12. PowerShell 直接起動を検出する。"""
     for path, host, event, hook in _hooks(target, scope=collector.scope_root):
@@ -1250,10 +1394,11 @@ def check_no_bash_invocation(target: pathlib.Path, collector: IssueCollector) ->
 
 
 def check_hook_shell_field(target: pathlib.Path, collector: IssueCollector) -> None:
-    """13. 両ホストの変数名、実行時間の上限、shell 指定の整合性。"""
+    """13. ホストの変数名、実行時間の上限、shell 指定の整合性（旧構成）。新構成は登録の数だけを数える。"""
+    for host, number in _new_hooks(target):
+        collector.count(host.removesuffix("-code") + "_hooks", number)
     for path, host, event, hook in _hooks(target, collector):
-        key = host + "_hooks"
-        collector.counts[key] = collector.counts.get(key, 0) + 1
+        collector.count(host + "_hooks", 1)
         detail = f"{host} {event}"
         if host == "claude" and "shell" not in hook:
             collector.add("High", "hook の `shell` フィールド未指定", path, detail)
@@ -1279,23 +1424,10 @@ _MIT_COPYRIGHT_RE = re.compile(r"^Copyright \(c\) (\S+) (.+)$")
 
 
 def _resolve_mit_template() -> "pathlib.Path | None":
-    """MIT 標準文テンプレートのパスを解決する（mit-license-toolkit が SSOT）。"""
-    plugin_root = os.environ.get("CLAUDE_PLUGIN_ROOT")
-    if plugin_root:
-        candidate = pathlib.Path(plugin_root) / "skills" / "mit-license-toolkit" / "references" / "template" / "LICENSE"
-        if candidate.is_file():
-            return candidate
-    here = pathlib.Path(__file__).resolve()
-    candidate = (
-        here.parent.parent.parent.parent.parent
-        / "mit-license-toolkit"
-        / "references"
-        / "template"
-        / "LICENSE"
-    )
-    if candidate.is_file():
-        return candidate
-    return None
+    """MIT 標準文テンプレートのパスを、自分の位置から解決する（mit-license-toolkit が SSOT）。"""
+    skills = pathlib.Path(__file__).resolve().parents[3]
+    candidate = skills / "mit-license-toolkit" / "references" / "template" / "LICENSE"
+    return candidate if candidate.is_file() else None
 
 
 def _normalize_license_body(body: str) -> "list[str]":
@@ -1306,7 +1438,7 @@ def _normalize_license_body(body: str) -> "list[str]":
 def check_mit_license(target: pathlib.Path, collector: IssueCollector) -> None:
     """11. プラグイン MIT LICENSE 配備検査（ADR-029）。
 
-    対象: target 配下の Claude Code または Codex マニフェストを持つプラグイン。
+    対象: target 配下の旧構成のプラグインと、新構成の正本。正本を含まない検査では、配布物も見る。
     検査項目:
         - プラグイン直下に LICENSE が存在する（Critical）
         - LICENSE 本文が MIT 標準文と一致する（copyright 行除く、Critical）
@@ -1328,13 +1460,10 @@ def check_mit_license(target: pathlib.Path, collector: IssueCollector) -> None:
     template_normalized = _normalize_license_body(template_path.read_text(encoding="utf-8"))
 
     reviewed_dirs = set()
-    for plugin_json in iter_text_files(target, "plugin.json"):
-        if plugin_json.parent.name not in {".claude-plugin", ".codex-plugin"}:
-            continue
+    for plugin_json, plugin_dir in plugin_manifests(target):
         # references/templates/ 配下のテンプレートファイル（プレースホルダ込み）は除外
         if "templates" in plugin_json.parts:
             continue
-        plugin_dir = plugin_json.parent.parent
 
         # plugin.json.license == "MIT" 検査
         text = read_text_safe(plugin_json)
@@ -1610,15 +1739,19 @@ def _version_tuple(value: Any) -> tuple[int, ...] | None:
 
 
 def check_version_bump(target: pathlib.Path, collector: IssueCollector) -> None:
-    """16. 各変更コミットとその第1親、未コミットの作業と HEAD を区別する。"""
+    """16. 旧構成の版。各変更コミットとその第1親、未コミットの作業と HEAD を区別する。
+
+    「全てのコミットで上げる」は旧構成だけの決まり。新構成は配布物の差で判定するので、validate が見る（ADR-106）。
+    """
     status = collector.version_check
     status.update(status="skipped", base=collector.base, commits=0, compared=0)
     manifests = [
         p for p in iter_text_files(target, "plugin.json")
-        if p.parent.name in {".claude-plugin", ".codex-plugin"} and not _is_under_template_dir(p, target)
+        if p.parent.name in LEGACY_MANIFESTS and not _is_under_template_dir(p, target) and not new_package(p)
     ]
     if not manifests:
-        status["reason"] = "対象プラグインなし"
+        new = any(new_package(p) for p in _inventory(target))
+        status["reason"] = "新構成の版は validate で確かめる" if new else "対象プラグインなし"
         return
     directory = target if target.is_dir() else target.parent
     root = _git_run(directory, "rev-parse", "--show-toplevel")
@@ -1765,9 +1898,9 @@ def script_fences(text: str, *, powershell_only: bool = False) -> Iterator[tuple
             body.append(line.strip())
 
 
-def _check_python_setup(plugin: pathlib.Path, sources: list[pathlib.Path],
+def _check_python_setup(plugin: pathlib.Path, setup: pathlib.Path, sources: list[pathlib.Path],
                         files: set[pathlib.Path], collector: IssueCollector) -> None:
-    """SP-3 の外部依存を静的に検出する。検査対象の Python は実行しない。"""
+    """SP-3 の外部依存を静的に検出する。検査対象の Python は実行しない。setup は共通のセットアップの置き場。"""
     local = {p.stem for p in sources} | {p.parent.name for p in sources if p.name == "__init__.py"}
     imports = set()
     for path in sources:
@@ -1783,7 +1916,7 @@ def _check_python_setup(plugin: pathlib.Path, sources: list[pathlib.Path],
                 imports.add(node.module.partition(".")[0])
     if imports - local - sys.stdlib_module_names:
         for name in ("setup_venv.sh", "teardown_venv.sh", "requirements.txt"):
-            path = plugin / "references" / "scripts" / "setup" / name
+            path = setup / name
             if path not in files or not (read_text_safe(path) or "").strip():
                 collector.add("High", "外部 Python 依存の共通セットアップ不足", path,
                               f"プラグイン共通の {name} が必要です")
@@ -1791,18 +1924,28 @@ def _check_python_setup(plugin: pathlib.Path, sources: list[pathlib.Path],
 
 def _check_reference_indexes(plugin: pathlib.Path, files: set[pathlib.Path],
                              collector: IssueCollector) -> None:
-    """P-8.5-2. Only plugin-level immediate folders own a descendant index."""
+    """P-8.5-2. references/ の直下の各フォルダは、子孫の相対パスと用途を並べた索引を持つ（claude-md-policy.md）。
+
+    新構成では、索引の見出しを決めず、README を一覧に求めない。正本には references/CLAUDE.md も要る。
+    """
     base = plugin / "references"
+    package = new_package(plugin)
     grouped: dict[pathlib.Path, list[pathlib.Path]] = {}
+    held = False
     for path in sorted(files):
         if not path.is_relative_to(base):
             continue
         rel = path.relative_to(base)
+        if package and rel.parts[0] == "scripts":
+            continue  # 置き場の誤りとして報告する
+        held = True
         if path.name in {"README.md", "CLAUDE.md"} and (
-                len(rel.parts) <= 2 or not {"template", "templates"}.intersection(rel.parts[:-1])):
+                package or len(rel.parts) <= 2 or not {"template", "templates"}.intersection(rel.parts[:-1])):
             continue
         if len(rel.parts) > 1:
             grouped.setdefault(base / rel.parts[0], []).append(path)
+    if package and package.layout == "source" and held and base / "CLAUDE.md" not in files:
+        collector.add("High", "共通資料の索引が未確認", base / "CLAUDE.md", "作業ごとに読む資料を示す索引が必要です")
     for folder, children in grouped.items():
         index = folder / "CLAUDE.md"
         body = read_text_safe(index) if index in files else None
@@ -1812,14 +1955,12 @@ def _check_reference_indexes(plugin: pathlib.Path, files: set[pathlib.Path],
             continue
         sections = re.split(r"(?m)^##[ \t]+([^\n]+)\n", body)
         contents = {title.strip(): text.strip() for title, text in zip(sections[1::2], sections[2::2])}
-        for title in ("目的", "利用ルール"):
+        for title in () if package else ("目的", "利用ルール", "ファイル一覧"):
             if not any(key.startswith(title) and text for key, text in contents.items()):
                 collector.add("High", "共通資料の索引に必須の説明がない", index, f"{title} を記載してください")
         # A second table may be organized by language or responsibility.
         # Match paths and roles across the index, including those detail tables.
         rows = [line.strip().strip("|").split("|") for line in body.splitlines() if "|" in line]
-        if not any(key.startswith("ファイル一覧") and text for key, text in contents.items()):
-            collector.add("High", "共通資料の索引に必須の説明がない", index, "ファイル一覧を記載してください")
         for path in children:
             name = re.escape(path.relative_to(folder).as_posix())
             pattern = re.compile(r"(?<![\w./-])(?:\./)?" + name + r"(?![\w./-])")
@@ -1831,45 +1972,72 @@ def _check_reference_indexes(plugin: pathlib.Path, files: set[pathlib.Path],
                 collector.add("High", "共通資料の索引に用途がない", path, "ファイル一覧に用途を記載してください")
 
 
+@functools.lru_cache(maxsize=None)
+def _has_legacy_manifest(folder: pathlib.Path) -> bool:
+    return any((folder / place / "plugin.json").is_file() for place in LEGACY_MANIFESTS)
+
+
+def _inside_legacy_plugin(path: pathlib.Path) -> bool:
+    """旧構成のプラグインの中のファイルか。manifest の無い書きかけも、plugins/ の下なら含める。"""
+    return any(folder.parent.name == "plugins" or _has_legacy_manifest(folder) for folder in pathlib.Path(os.path.abspath(path)).parents)
+
+
+def _in_legacy_plugin(root: pathlib.Path) -> bool:
+    """旧構成のプラグインか、その中のスキルか。どのプラグインにも属さないスキルには、旧構成の置き場の規則を当てない。"""
+    root = pathlib.Path(os.path.abspath(root))
+    named = root.parent.name == "plugins" or (root.parent.name == "skills" and root.parent.parent.parent.name == "plugins")
+    return named or any(_has_legacy_manifest(folder) for folder in (root, *root.parents))
+
+
 def check_script_layout(target: pathlib.Path, collector: IssueCollector) -> None:
-    """18. 実行用の長いフェンス、旧配置、スキル内の重複セットアップを検出する。"""
-    roots = set()
-    plugin_dirs = set()
+    """18. 実行用の長いフェンス、置き場の誤り、スキル内の重複セットアップを検出する。
+
+    実行ファイルの置き場は、旧構成が references/scripts/、新構成が scripts/（ADR-101）。互いの置き場は誤りにする。
+    新構成のスキルの中のセットアップと依存の定義は、validate が見る。
+    """
+    def skipped(path: pathlib.Path) -> bool:
+        parts = path.relative_to(target).parts
+        return bool({"templates", "template", "tests", ".agent"}.intersection(parts)) or ("evals" in parts and path.suffix != ".md")
+
+    files = set(iter_text_files(target))
+    plugin_dirs = {root for manifest, root in plugin_manifests(target) if not skipped(manifest) and root.is_relative_to(target)}
+    skill_dirs = {p.parent for p in iter_text_files(target, "SKILL.md") if not skipped(p) and p.parent.is_relative_to(target)}
     python_sources = []
     for p in iter_text_files(target):
-        parts = set(p.relative_to(target).parts)
-        if parts.intersection({"templates", "template", "tests", ".agent"}):
+        if skipped(p):
             continue
-        if "evals" in parts and p.suffix != ".md":
-            continue
-        if p.suffix == ".py" and "scripts" in parts and "references" in parts:
+        parts = p.relative_to(target).parts
+        new = new_package(p) is not None
+        if p.suffix == ".py" and "scripts" in parts and (new or "references" in parts):
             python_sources.append(p)
-        if p.name == "SKILL.md" or (p.name == "plugin.json" and p.parent.name in {".claude-plugin", ".codex-plugin"}):
-            root = p.parent if p.name == "SKILL.md" else p.parent.parent
-            if root.is_relative_to(target):
-                roots.add(root)
-                if p.name == "plugin.json":
-                    plugin_dirs.add(root)
         if p.suffix == ".md" and not {"frameworks", "languages"}.intersection(parts):
             for n, lines in script_fences(read_text_safe(p) or ""):
-                collector.add("High", "実行用インラインスクリプト", p,
-                              f"実行行 {len(lines)} 行。共通処理は scripts/ に配置してください", n)
-    files = set(_inventory(target))
+                collector.add("High", "実行用インラインスクリプト", p, f"実行行 {len(lines)} 行。共通処理は "
+                              f"{'scripts/' if new else 'references/scripts/'} に配置してください", n)
     for plugin in sorted(plugin_dirs):
         _check_reference_indexes(plugin, files, collector)
-        _check_python_setup(plugin, [p for p in python_sources if p.is_relative_to(plugin)], files, collector)
-    requirements = set(iter_text_files(target, "requirements.txt"))
-    for root in sorted(roots):
-        for path in files:
-            if path.suffix.lower() not in {".sh", ".py", ".ps1", ".mjs"} or not path.is_relative_to(root / "references"):
+        setup = plugin / ("scripts/setup" if new_package(plugin) else "references/scripts/setup")
+        _check_python_setup(plugin, setup, [p for p in python_sources if p.is_relative_to(plugin)], files, collector)
+    executables = sorted(p for p in files if p.suffix.lower() in {".sh", ".py", ".ps1", ".mjs"})
+    requirements = sorted(p for p in files if p.name == "requirements.txt")
+    for root in sorted(plugin_dirs | skill_dirs):
+        new = new_package(root) is not None
+        legacy = not new and _in_legacy_plugin(root)
+        for path in executables:
+            if not path.is_relative_to(root / "references"):
                 continue
             parts = path.relative_to(root / "references").parts
             if parts[0] != "scripts" and not {"templates", "template", "tests", "evals"}.intersection(parts):
-                collector.add("High", "references 直下の scripts 外に実行ファイル", path,
-                              "配布する実行ファイルは scripts/ に配置してください")
+                collector.add("High", "references 直下の scripts 外に実行ファイル" if legacy else "references に実行ファイル", path,
+                              f"配布する実行ファイルは {'references/scripts/' if legacy else 'scripts/'} に配置してください")
+        if new and (root / "references" / "scripts").is_dir():
+            collector.add("High", "references/scripts の旧配置", root / "references" / "scripts",
+                          "scripts/<業務>/ に配置してください（ADR-101）")
+        if not legacy:
+            continue
         if (root / "scripts").is_dir():
-            collector.add("High", "直下 scripts の旧配置", root / "scripts", "scripts/ に配置してください")
-        if (root / "SKILL.md").is_file():
+            collector.add("High", "直下 scripts の旧配置", root / "scripts", "references/scripts/ に配置してください")
+        if root in skill_dirs:
             for name in ("setup_venv.sh", "teardown_venv.sh"):
                 script = root / "references" / "scripts" / "setup" / name
                 if script.is_file():
@@ -1877,6 +2045,24 @@ def check_script_layout(target: pathlib.Path, collector: IssueCollector) -> None
             for file in requirements:
                 if file.is_relative_to(root):
                     collector.add("High", "個別スキルの依存定義", file, "プラグイン単位に集約してください")
+
+
+# path-portability.md の 5 節の「ホストの前提」。旧構成では check.mjs が不合格にする。
+# 資料には、生成先の表記を説明するものがあるので、本文だけを見る。
+HOST_TERMS = re.compile(r"\b(?:CLAUDE|CODEX)_\w+|\b(?:COPILOT_)?PLUGIN_(?:ROOT|DATA)\b"
+                        r"|\.(?:claude|codex)[\\/]|\bAskUserQuestion\b|\bSkill\(")
+
+
+def check_host_terms(target: pathlib.Path, collector: IssueCollector) -> None:
+    """20. 新構成の SKILL.md の本文は全ての配布物で同一なので、ホストの変数・設定ディレクトリ・道具の名前を書かない（ADR-102）。"""
+    for skill in iter_text_files(target, "SKILL.md"):
+        if not new_package(skill) or _is_under_template_dir(skill, target):
+            continue
+        text = read_text_safe(skill) or ""
+        for number, line in enumerate(text.splitlines(), start=1):
+            if found := HOST_TERMS.search(line):
+                collector.add("High", "共通の本文にホスト固有の語（ADR-102）", skill,
+                              f"{found[0]}。ホストでの行い方は references/host.md、生成先の表記は資料に分けてください", line=number)
 
 
 # --------------------------------------------------------------------------- #
@@ -1904,14 +2090,50 @@ CHECKS = [
     ("コマンド名とスキル名の衝突（conventions-naming.md 節 1.1 / P-1-7）", check_command_skill_name_collision),
     ("スクリプトの配置と実行用フェンス", check_script_layout),
     ("Codex 単体エージェントの必須項目", check_agent_toml),
+    ("共通の本文のホスト固有の語（ADR-102、新構成）", check_host_terms),
 ]
+
+
+def _adapters_of(target: pathlib.Path, collector: IssueCollector) -> list[pathlib.Path]:
+    """正本（sources/<名前> か その core/）を渡されたら、同じプラグインのアダプターも検査に加える。"""
+    here = pathlib.Path(os.path.abspath(target))
+    package = new_package(here / "core") if here.parent.name == "sources" else new_package(here)
+    if not package or package.layout != "source" or here not in {package.root, package.root.parent}:
+        return []
+    folder = package.root.parents[2] / "client-adapters"
+    found = [path for host in OUTPUT_TARGETS if (path := folder / host / package.name).is_dir() and not _linked(path)]
+    inside = [path for path in found if path.resolve().is_relative_to(collector.scope_root)]
+    if len(inside) < len(found):
+        collector.leave(f"client-adapters/*/{package.name}", "検査範囲の外。--scope-root にリポジトリのルートを指定する")
+    return inside
+
+
+def _list_packages(roots: list[pathlib.Path], collector: IssueCollector) -> list[dict[str, str]]:
+    """見つけたプラグインと構成。新構成のうち、ここで見ていないことを not_checked に残す。"""
+    layouts = {}
+    for root in roots:
+        for manifest, plugin in plugin_manifests(root):
+            if not new_package(plugin) and not _is_under_template_dir(manifest, root):
+                layouts[pathlib.Path(os.path.abspath(plugin))] = ("legacy", plugin.name)
+        for path in _inventory(root):
+            if package := new_package(path):
+                layouts[package.root] = (package.layout, package.name)
+        for name in sorted({output.name for output in copied_outputs(root)}):
+            collector.leave(f"distributions/*/{name}", "中身は正本で見た。写しであることは validate の生成差分で確かめる")
+    for name in sorted({name for layout, name in layouts.values() if layout in {"source", "adapter", "output"}}):
+        collector.leave(name, "規格・配置・分類・リンク・生成差分・版・公開範囲・フックの登録の形・証跡は validate で確かめる")
+
+    def shown(path: pathlib.Path) -> str:
+        scope = collector.scope_root
+        return path.resolve().relative_to(scope).as_posix() if path.resolve().is_relative_to(scope) else str(path)
+    return [{"path": shown(path), "layout": layout} for path, (layout, _) in sorted(layouts.items())]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--target", required=True, help="レビュー対象のディレクトリまたはファイル")
+    parser.add_argument("--target", required=True, help="レビュー対象のディレクトリまたはファイル（新構成と旧構成のどちらでもよい）")
     parser.add_argument("--output", required=True, help="検査結果を書き出す JSON ファイルパス")
-    parser.add_argument("--base", help="版検査の基準コミット。省略時は origin/main、main の順")
+    parser.add_argument("--base", help="旧構成の版検査の基準コミット。省略時は origin/main、main の順")
     parser.add_argument(
         "--scope-root",
         default=None,
@@ -1935,15 +2157,17 @@ def main() -> int:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 2
 
-    _inventory.cache_clear()
     collector = IssueCollector(args.base)
     collector.scope_root = scope_root.resolve()
+    roots = [target, *_adapters_of(target, collector)]
+    packages = _list_packages(roots, collector)
     checks = []
     for label, fn in CHECKS:
         prior = len(collector.issues)
         status = "ok"
         try:
-            fn(target, collector)
+            for root in roots:
+                fn(root, collector)
             if fn == check_version_bump and collector.version_check.get("status") == "skipped":
                 status = "skipped"
             elif len(collector.issues) > prior:
@@ -1954,6 +2178,8 @@ def main() -> int:
             print(f"[ERROR] check failed: {label}: {type(exc).__name__}", file=sys.stderr)
             collector.add("High", f"check failed: {label}", None, type(exc).__name__)
         checks.append({"name": label, "status": status, "issue_count": len(collector.issues) - prior})
+    for item in collector.not_checked:
+        print(f"[NOT CHECKED] {item['what']}: {item['reason']}")
 
     output_path = pathlib.Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1963,6 +2189,8 @@ def main() -> int:
         "issue_count": len(collector.issues),
         "by_severity": collector.by_severity(),
         "issues": collector.issues,
+        "packages": packages,
+        "not_checked": collector.not_checked,
         "counts": collector.counts,
         "checks": checks,
         "version_check": collector.version_check,

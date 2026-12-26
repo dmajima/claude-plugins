@@ -1,81 +1,48 @@
-# Case 08: 既存改修で SKILL.md が 200 行超過 → references 分離
+# Case 08: 足すと 200 行を超える場合
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`code-formatter` スキルに新しい評価観点を追加" |
-| 引数 | `code-formatter --add-criteria "SOLID / Clean Code / 命名規則 / テスト容易性 / パフォーマンス計測"` |
+|---|---|
+| 起動フレーズ | 「`code-formatter` スキルに、評価の観点を 5 つ追加して」 |
+| 引数 | `code-formatter` |
 | フラグ | なし |
-| 既存状態 | `skills/code-formatter/SKILL.md` が 190 行（200 行制約に余裕 10 行）|
+| 既存状態 | 新構成の `dev-toolkit`。`code-formatter` の SKILL.md は 190 行。観点を全て書くと、30 行ほど増える |
 
 ## 期待動作
 
-### Phase 1: 既存解析 + 改修計画
+### Phase 1: 先に見積もる
 
-| 項目 | 値 |
-|-----|---|
-| 現在行数 | 190 行 |
-| 追加予定行数 | 約 30 行（評価観点 5 項目分の追記） |
-| 改修後の予測行数 | 約 220 行 |
+足した後の行数が 200 行を超えることを、書く前に見積もる。
 
-200 行制約超過を **事前に予測**。
+### Phase 2: 分け方を確かめる
 
-### Phase 2: ユーザに分離方針を確認
-
-`質問機能または会話` で以下を提示:
-
-```text
-SKILL.md 改修後に 200 行制約（conventions.md 節 3.5）を超過する見込みです（予測 220 行）。
-
-以下のいずれかで対応しますか？
-
-1. 詳細セクションを `references/{trait}.md` に分離（推奨、SSOT 集約）
-2. SKILL.md を簡潔化してから追加（既存記述を圧縮）
-3. キャンセル
-```
-
-### Phase 3: 選択分岐
+次から選んでもらう。
 
 | 選択 | 動作 |
-|-----|------|
-| 1 | 評価観点詳細を `skills/code-formatter/references/criteria.md` に分離、SKILL.md 本文には「詳細は references/criteria.md」のみ記載（生成された SKILL.md では Markdown リンク表記）|
-| 2 | 既存セクションの圧縮箇所をユーザに提示、合意後に圧縮 + 追記 |
-| 3 | 何もせず終了 |
+|---|---|
+| 観点を `references/criteria.md` に分ける（推奨） | SKILL.md には、いつ使うかと、資料へのリンクだけを書く |
+| 今の本文を短くしてから足す | 短くする箇所を示し、同意を得てから直す |
+| やめる | 何も変えない |
 
-### Phase 4: 検証 + 引き渡し
+非対話なら、推奨の分け方で進め、分けたことを伝える。
 
-選択 1 / 2 後、改修後 SKILL.md の行数を再計測:
+### Phase 3: 確かめる
 
-| 項目 | 動作 |
-|-----|------|
-| 改修後 SKILL.md 行数 | 200 行以下を確認 |
-| 必須セクション維持 | 8 セクション全存続を確認 |
-| references リンクの整合 | 新規ファイルへのリンクが解決可能 |
-| 過去履歴の混入なし | ADR-016 整合 |
-
-```text
-code-formatter スキルの改修が完了しました（200 行制約遵守）。
-
-変更内容:
-- SKILL.md: 190 行 → 198 行（+ 評価観点サマリ 8 行）
-- references/criteria.md: 新規作成（SOLID / Clean Code / 命名規則 / テスト容易性 / パフォーマンス計測 詳細）
-```
+200 行までに収まり、必須の 8 つの節が残っていることを確かめる。足した資料へのリンクが配布物の中で解決することを、生成と検査で確かめる。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 変更ファイル | `skills/code-formatter/SKILL.md`（簡潔化追記）+ `skills/code-formatter/references/criteria.md`（新規詳細）|
-| 標準出力 | 200 行制約予測警告 → 選択肢 → 選択結果 → 行数確認 |
-| 終了状態 | 200 行以下で完了 / キャンセル |
+|---|---|
+| 変わるファイル | `SKILL.md`、`references/criteria.md`、版、配布物、対応表 |
+| 報告 | 変更の前後の行数と、分けた内容 |
+| 終了状態 | 完了。超えたままだと `SKILL_LINES` で不合格になる |
 
 ## 分岐の根拠
 
-既存 SKILL.md が 190 行 + 改修で 30 行追加 → 200 行超過予測 → references 分離フローに分岐。
-[`../../../references/policies/conventions-structure.md`](../../../references/policies/conventions-structure.md) 節 3.5 の 200 行制約と [`../../../references/policies/readme-policy.md`](../../../references/policies/readme-policy.md) の SSOT 原則を満たす。
+足した後の SKILL.md が、200 行を超える見込みである。
 
 ## 関連ケース
 
-- `case-03_existing_skill_update.md`（既存改修、200 行内に収まる場合）
-- `case-01_new_skill_interactive.md`（新規作成、最初から分離設計）
+- [case-03](case-03_existing_skill_update.md)（収まる場合）

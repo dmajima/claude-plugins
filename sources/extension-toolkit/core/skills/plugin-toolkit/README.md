@@ -1,62 +1,39 @@
-# plugin-toolkit (skill)
+# plugin-toolkit
 
-Claude Code のプラグイン外形（`plugin.json` / `README.md` / ディレクトリ）を作成し、既存スキル/コマンド/フック/エージェントをプラグイン構造に移管（コピー）するスキル。
-
-Claude Code では `/extension-toolkit:plugin-toolkit`、Codex では `$extension-toolkit:plugin-toolkit` で同じ [スキル](SKILL.md) を指定できます。
+Claude Code・Codex・GitHub Copilot CLI・標準版に配るプラグインの、外形・公開する範囲・ホストごとの設定・版を作り、直すスキル。手元のスキルやコマンドを、プラグインへ移すときにも使う。
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+人向けの説明。AI エージェントは、実行のときにこの README を参照せず、[スキルの手順](SKILL.md) に従う。
 
-## 責務（要約）
+## 使い方
 
-プラグイン **外形構築 + 既存資産の移管** のみ。中身（スキル本体・コマンド本体等）の生成は他スキルが担当。
+Claude Code では `/extension-toolkit:plugin-toolkit`、Codex では `$extension-toolkit:plugin-toolkit`、Copilot CLI では `/plugin-toolkit` で指定できる。導入の手順は [プラグインの README](../../README.md) にある。
 
-## 導入手順
+| したいこと | 依頼の例 |
+|---|---|
+| 新しく作る | 「新しいプラグイン `dev-toolkit` を作って」 |
+| 今あるプラグインに足す | 「`dev-toolkit` にスキル `linter` を追加」「配布先に Copilot CLI を足して」 |
+| 手元の資産を移す | 「このプロジェクトのスキル `code-formatter` を `dev-toolkit` に移管して」 |
 
-### 前提
+スキルやフックの中身は、それぞれの担当のスキル（`skill-toolkit`・`hook-toolkit` など）が引き継いで書く。
 
-- Claude Code または Codex がインストール済み
-- `extension-toolkit` プラグインがインストール済み（[プラグイン README の導入手順](../../README.md) 参照）
+## 知っておくこと
 
-### 起動方法
+- 書く操作は、まずプレビューを示す。適用を頼むまで、ファイルは変わらない。
+- 新しいプラグインの配布先は、指定が無ければ Claude Code・Codex と標準版になる。
+- 手元の資産は写すだけで、元のファイルは残る。
+- 公開する範囲が広がる変更は、台帳に「承認待ち」として残る。承認は、利用者本人のマージで成り立つ。
+- 旧構成（`plugins/<名前>/`）のプラグインを新構成へ移すのは `restructure-toolkit` の担当。
 
-以下のフレーズで自動起動します:
-
-- 「新しいプラグイン `dev-toolkit` を作って」
-- 「既存スキル `bar` をプラグイン化」
-
-または `/extension plugin <対象>` 経由で起動できます（[`/extension` コマンド](../../commands/extension.md)）。
-
-## 利用方法（最小例）
-
-ユーザ:
-> 新しいプラグイン `dev-toolkit` を作って
-
-Claude（要約）:
-> 外形作成（plugin.json + ディレクトリ） → 既存資産があれば移管 → README 雛形
-
-## トリガー例
-
-- 「新しいプラグイン `dev-toolkit` を作って」
-- 「既存スキル `code-formatter` をプラグイン化」
-- 「`dev-toolkit` に既存スキル追加」
-
-## 関連スキル
-
-| スキル | 関係 |
-|-------|------|
-| `skill-toolkit` | 外形作成後にスキル本体を生成 |
-| `command-toolkit` | 外形作成後にコマンド本体を生成 |
-| `agent-toolkit` | 外形作成後にエージェント本体を生成 |
-| `hook-toolkit` | 外形作成後にフック設定を生成 |
-| `marketplace-publish` | プラグイン完成後の公開 |
-
-## 主要参照ファイル
+## 資料
 
 | ファイル | 内容 |
-|---------|------|
-| `SKILL.md` | スキル定義とトリガー条件 |
-| `references/procedures.md` | 新規外形・移管・追加配置の詳細手順 |
-| `references/migration-rules.md` | 既存資産の移管マッピング |
-| `evals/` | 動作分岐の期待挙動 |
+|---|---|
+| [references/procedures.md](references/procedures.md) | 作る手順、足す手順、配布先の増減、版 |
+| [references/scope-and-adapters.md](references/scope-and-adapters.md) | 公開する範囲の分類と、ホストごとの設定 |
+| [references/migration-rules.md](references/migration-rules.md) | 手元の資産を移すときの規則 |
+
+## 動作要件
+
+Node.js 24 以上と Git。

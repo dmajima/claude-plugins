@@ -1,50 +1,45 @@
-# Case 03: 既存スキル改修
+# Case 03: 今あるスキルに機能を足す
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`code-formatter` スキルに `--check-only` モードを追加" |
-| 引数 | `code-formatter`（既存スキル名）+ 改修内容の自然言語 |
+|---|---|
+| 起動フレーズ | 「`code-formatter` スキルに、直さずに確かめるだけのモードを追加」 |
+| 引数 | `code-formatter` |
 | フラグ | なし |
-| 既存状態 | `code-formatter/SKILL.md` あり |
+| 既存状態 | 新構成の `dev-toolkit` に `code-formatter` がある。Claude Code に導入された写しが、利用者の端末にもある |
 
 ## 期待動作
 
-### Phase 1: 改修対象特定
+### Phase 1: 直す場所を決める
 
-`code-formatter` スキルの所在を Glob で確認。複数候補があれば対話で選択。
+正本は `sources/dev-toolkit/core/skills/code-formatter/` にある。`distributions/` や、導入先の写しは直さない。同じ名前のスキルがほかのプラグインにもあれば、どれを直すかを尋ねる。
 
-### Phase 2: 差分内容の整理
+### Phase 2: 変えるところだけを直す
 
-| 改修種別 | 動作 |
-|---------|------|
-| 機能追加 | `references/check-only-mode.md` 作成、`SKILL.md` の実行フローに条件分岐追加 |
+実行モード判定に分岐を足し、細かい手順は `references/` に書く。頼まれていない並べ替えや、言い回しの変更をしない。
 
-### Phase 3: SKILL.md 200 行制約の維持
+### Phase 3: 評価例を合わせる
 
-改修後の行数を確認、超過時は references に分離。
+足した分岐のケースを、続きの番号で足し、`evals/README.md` の一覧も直す。
 
-### Phase 4: evals 同期
+### Phase 4: 生成と検査
 
-`--check-only` フラグの動作分岐に対応する evals ケースを追加。
-
-### Phase 5: 検証 + 引き渡し
-
-検証チェックリスト合格を確認、変更ファイル一覧を提示。
+配布物が変わるので版を上げ、生成して検査する。公開する範囲は変わらないので、承認待ちには書かない。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 変更ファイル | `code-formatter/SKILL.md`（追記）+ `references/check-only-mode.md`（新規）+ `evals/case-XX_check_only.md`（新規） |
-| 標準出力（要約） | 「`code-formatter` スキルに `--check-only` モードを追加しました」+ 変更箇所サマリ |
-| 終了状態 | 成功 |
+|---|---|
+| 変わるファイル | `SKILL.md`、`references/`、`evals/`、版、配布物、対応表 |
+| 報告 | 足した分岐、変えた箇所、検査の結果 |
+| 終了状態 | 完了 |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーはスキル名 = 既存スキル かつ ユーザが「追加」「変更」「更新」と発話 である。
+指定された名前のスキルが既にあり、追加を頼まれている。
 
 ## 関連ケース
 
-- `case-01_new_skill_interactive.md`（新規作成）
+- [case-08](case-08_size_overflow_split.md)（200 行を超える場合）
+- [case-13](case-13_legacy_plugin_skill.md)（旧構成のプラグインの場合）

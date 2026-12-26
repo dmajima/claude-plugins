@@ -1,37 +1,40 @@
-# Case 08 非対話での引数変換
+# Case 08: 非対話で作る
 
 ## 入力
 
 | 項目 | 値 |
 |---|---|
-| 起動フレーズ | 「指定した作業環境を非対話で新規作成して」 |
-| 引数 | `setup --work-dir .agent/.local/work/20260430_01_test/workspace --requirements .agent/.local/work/20260430_01_test/inputs/requirements.txt --min-python-version 3.11` |
+| 起動フレーズ | 「指定した作業フォルダに、環境を非対話で作って」 |
+| 引数 | `setup --work-dir .agent/.local/work/20261226_01_test/workspace --requirements .agent/.local/work/20261226_01_test/inputs/requirements.txt --min-python-version 3.11` |
 | フラグ | `--non-interactive` |
-| 既存状態 | 新規構築。必要な情報、依存導入の承認、作業先、指定ファイル、Python 3.11 以上がそろっている。 |
+| 既存状態 | 環境は無い。依存の取得は、依頼の中で許されている。Python 3.11 以上がある |
 
 ## 期待動作
 
-### Phase 1 入力の確定
+### Phase 1: 引数を読み替える
 
-スキル内で `--non-interactive` を消費する。`-WorkDir`、`-RequirementsPath`、`-MinPythonVersion 3.11` に変換し、必要な値を対象の構築入口へ渡す。
+`--non-interactive` はスキルだけが解釈し、スクリプトへ渡さない。ほかの 3 つを `-WorkDir`・`-RequirementsPath`・`-MinPythonVersion` に読み替える。
 
-### Phase 2 許可範囲の確認と構築
+### Phase 2: 許された範囲だけを行う
 
-既存環境の変更や撤去の許可を推定せず、`--install-existing` と `--apply` を追加しない。新規作成後、対象環境の版と依存を確認する。
+新しく作る。今ある環境への導入（`--install-existing`）と撤去（`--apply`）は、許されていないので付けない。
+
+足りない項目があるか、承認の要る操作が必要になったら、行わずに残し、理由と指定の仕方を伝える。
 
 ## 期待出力
 
 | 項目 | 期待値 |
 |---|---|
-| 作業先 | 指定の作業 ID の `WORK/.venv` に新規環境がある。 |
-| 出力 | `Ready` と Python のパス。スキルが実測結果を報告する。 |
-| 終了状態 | 質問なしで成功。情報や承認が不足した操作は保留する。 |
+| 質問 | 無い |
+| 作業フォルダ | 新しい環境 |
+| 報告 | 確かめた版と依存 |
+| 終了状態 | 成功 |
 
 ## 分岐の根拠
 
-スキルの非対話指定があり、新規作成に必要な条件を満たす。
+`--non-interactive` があり、新しく作る条件がそろっている。
 
 ## 関連ケース
 
-- [case-01 setup で新規構築](case-01_setup_new_venv.md)
-- [case-09 Python を起動できない場合](case-09_python_unavailable.md)
+- [case-01](case-01_setup_new_venv.md)（対話の場合）
+- [case-13](case-13_not_ignored.md)（非対話で、除外の設定に入っていない場合）

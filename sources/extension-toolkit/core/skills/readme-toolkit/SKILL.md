@@ -1,143 +1,118 @@
 ---
 name: readme-toolkit
-description: "プラグインやスキルの README.md に導入手順、使い方、必要な依存とホスト別の制約を記述・更新する。「READMEを作成」「利用ガイドを直して」「スキルの説明書を更新」で使う。Use when writing extension README files. SKIP when editing a marketplace catalog (marketplace-toolkit)."
+description: "プラグインやスキルの README.md に、使い方と、配布先ごとの導入手順・動作要件・制限・再承認を記述・更新する。共通の本文とホスト別の差し込みを書き分ける。「READMEを作成」「利用ガイドを直して」「スキルの説明書を更新」で使う。Use when writing extension README files. SKIP when editing the marketplace root README or catalogs (marketplace-toolkit)."
+compatibility: Node.js 24 以上と Git が要る。
 ---
 
-# README Toolkit
+# README の作成と更新
 
-[両ホストの作成・実行手順](../../references/authoring.md)で対象と作業 ID を確認する。以下の専用形式は該当する出力先だけに適用する。
-
-[共通の生成・検査手順](../../references/native.md)を優先する。両対応では各ホストの導入・起動と共通の成果物・再開条件を記載する。版の反映は `sync-readme` を使う。
-
-Claude Code・Codex 向けのプラグインやスキルの `README.md`（人間向けリファレンス）を作成・更新する。
+人が読む README を、今の内容に合わせて書く・直す。何をどこに書くかは [README の方針](../../references/policies/readme-policy.md)、書き方と例は [README の書き方](../../references/guides/readme-writing-guide.md) が正。
+対象の決め方と進捗の残し方は [共通の進め方](../../references/authoring.md)、生成と検査は [生成の手順](../../references/native.md) に従う。
 
 ## 責務
 
-- プラグインの `README.md` 生成・更新
-- スキルの `README.md` 生成・更新
-- 提供機能・利用方法・ファイル構成・依存システムの記述
-- **常に最新版のみを反映**（過去履歴・変更経緯の記載は禁止）
+- 新構成のプラグインの、共通の本文（`core/README.md`）と、配布先ごとの差し込み（`readme.md`）を書く
+- スキルの README と、旧構成のプラグインの README を書く
+- 導入のコマンド、使える機能、制限、再承認、データ領域の変更が、配布先ごとの実際の内容と合っていることを確かめる
+- 経緯の記述と、使えなくなった機能の説明を取り除く
 
 ## 責務外（他スキルが担当）
 
-| 業務 | 担当スキル |
-|-----|----------|
-| `SKILL.md` の生成 | `skill-toolkit` |
-| `plugin.json` の生成 | `plugin-toolkit` |
-| マーケットプレイス直下 README の生成・同期 | `marketplace-toolkit` |
-| マーケットプレイス公開 | `marketplace-publish` |
+| 業務 | 担当 |
+|---|---|
+| 動作要件の元になる値（OS、最低対応版、ランタイム）と、公開する範囲 | `plugin-toolkit` |
+| SKILL.md と資料 | `skill-toolkit` |
+| ルートの README の一覧と、対応する版の表 | `marketplace-toolkit` |
+| 動作を確認した版の記録（台帳） | `marketplace-publish` |
+| `LICENSE` と第三者の資料の台帳 | `mit-license-toolkit` |
 
 ## トリガー条件
 
-- 「`{name}` プラグインの README を書いて」「`{name}` の README を更新」
-- 「README を最新化」
-- 「`{name}` スキルの README が古い」
+- 「`dev-toolkit` の README を書いて」「README を最新化して」
+- 「利用ガイドを直して」「導入手順が古い」「Codex での使い方も書いて」
+- 「`code-formatter` スキルの説明書を更新して」
+- 「README から変更履歴を消して」
 
-このスキルを起動しないケース:
-
-- 「`SKILL.md` を作って」（→ `skill-toolkit`）
-- 「プラグイン外形を作って」（→ `plugin-toolkit`）
+「マーケットプレイスの README を最新化して」は `marketplace-toolkit`、「SKILL.md を直して」は `skill-toolkit` へ渡す。
 
 ## 前提
 
-- 対象（プラグイン名 or スキル名 or 任意ディレクトリ）
-- 対象が既に存在し、内容を読み取り可能
+| 決めること | 決まっていないとき |
+|---|---|
+| 対象（プラグイン、スキル、またはフォルダ） | 尋ねる |
+| カタログの場所（`<所有者>/<リポジトリ>`） | リモートの設定から案を示して尋ねる。分からなければ「未定」と書き、報告する |
+| 利用者が行う手当て（再承認、登録し直し）の有無 | 版の差と配布先の内容から案を作り、確かめる |
 
 ## 実行モード判定
 
-| 入力 | モード | 動作 |
-|-----|-------|------|
-| `--non-interactive` フラグあり | 非対話 | 既存内容から自動抽出して書き戻し |
-| 上記以外 | 対話 | 不明な箇所をユーザに確認 |
+| 入力 | 動作 |
+|---|---|
+| `--plugin <名前>`・`--skill <名前>`・パス、または対象が分かる依頼 | そのまま進める |
+| `--non-interactive` | 尋ねない。今の内容から分かることだけを書く。必須の節を書けなければ、書かずに止まる |
 
 ## 実行フロー
 
-対象のマニフェストとカタログをホスト別に確認する。導入コマンド・起動名・使える機能・制限を分ける。未登録のホストを追加しない。
+### 1. 直す場所を決める
 
-### 1. 対象種別判定
+| 対象 | 直す場所 |
+|---|---|
+| 新構成のプラグイン | `sources/<名前>/core/README.md` と、`client-adapters/<対象>/<名前>/readme.md` |
+| 新構成のスキル | `sources/<名前>/core/skills/<スキル>/README.md` |
+| 旧構成のプラグインとスキル | `plugins/<名前>/` の中の `README.md`。差し込みは使わない |
+| `distributions/` の下の README | 生成物なので直さない。上の正本を直すと伝える |
+| ルートの README | `marketplace-toolkit` に渡す |
+| そのほかのフォルダ | そのフォルダの `README.md`（[雛形](../../references/templates/readme/README.md)） |
 
-| 対象 | 判定 | 動作 |
-|-----|------|-----|
-| マーケットプレイス直下の README | 対象ルートに `.claude-plugin/marketplace.json` または `.agents/plugins/marketplace.json` がある | 汎用テンプレートを使わず `marketplace-toolkit` に委譲する。既掲載の版同期は対象ホストを明示して `sync-readme` を使う |
-| プラグイン名 | 対象ホストのマニフェストの存在を確認 | 手順 3 のホスト別手順で生成 |
-| スキル名 | `skills/{skill}/SKILL.md` の存在を確認 | スキルテンプレートで生成 |
-| パス指定 | 指定パスの内容を確認 | 汎用テンプレートで生成 |
+### 2. 今の内容を読む
 
-### 2. 既存内容のスキャン
+README の記述からではなく、正本から読み取る。
 
-| 対象 | スキャン対象 |
-|-----|------------|
-| プラグイン | `plugin.json`、`commands/`、`skills/`、`agents/`、`hooks/` の内容 |
-| スキル | `SKILL.md` のトリガー条件・責務、`references/` のファイル一覧 |
+| 読むもの | 分かること |
+|---|---|
+| `core/plugin.json`、`targets.json` | 目的、配布先ごとの必須・任意・未対応と理由、依存 |
+| `adapter.json` | カタログの ID、最低対応版、要るランタイム |
+| `core/skills/*/SKILL.md`、`mcp.json` | できること、依頼の言葉、書き込む場所、外部への接続 |
+| アダプターの `hooks.json`・`commands/`、`features.json` | その配布先だけにある通知・守り・コマンド |
 
-### 3. テンプレート選定 + 展開
+### 3. 書き分ける
 
-Codex 向けには [共通手順](../../references/native.md) の生成例に従い、カタログ追加・導入・明示起動・対応範囲を記す。以下のテンプレートは Claude Code 対応時だけ、そのホストの案内に使う。
+- どの配布先でも正しいことを `core/README.md` に書く。
+- 導入のコマンド、起動の書き方、通知、再承認、制限を `readme.md` に書く。
+- 動作要件の表と、使えない機能の一覧は、差し込み位置に生成される。文章で重ねない。
+- 動作を確認した版は、どちらにも書かない。台帳に残すと、ルートの README に出る。
+- ある配布先に出さないスキルやコマンドへのリンクは、出す配布先の `readme.md` に書く。
 
-| 対象 | テンプレート | 備考 |
-|-----|------------|-----|
-| プラグイン | `../../references/templates/plugin/README.md` | **ADR-018 必須 4 要素**（A: マーケットプレイス経由 / B: ローカル複製 / C: 自動更新 / D: 依存関係）が含まれる |
-| スキル | `../../references/templates/skill/README.md` | スキル単体用 |
-| その他（任意ディレクトリ等） | `../../references/templates/readme/README.md` | 汎用テンプレート |
+既にある文章は、今も正しければ残す。経緯の記述は消す。消してよいか迷う内容（利用者が書いた注意など）は、示して確かめる。
 
-スキャンした内容を反映してプレースホルダを置換する。マーケットプレイス README は本スキルの対象外（→ `marketplace-toolkit`）。
+### 4. 生成して、通して読む
 
-### 4. 各セクションの充填
+新構成では、版を上げて `build` と `validate` を通す。その後で、`distributions/<対象>/<名前>/README.md` を配布先ごとに最初から最後まで読む。
+見るのは、見出しの重なり、その配布先に無い機能の説明、別のホストの書き方、埋め残しである。
 
-| セクション | 内容 |
-|----------|------|
-| 概要 | 1〜2 文で目的を記載 |
-| このドキュメントについて | 人間向けの資料であり、エージェントは実行時に参照しないことを明記 |
-| 提供機能 | スキャン結果から自動生成（スキル/コマンド/エージェント一覧） |
-| 使い方 | 対応ホストごとの起動例（Claude Code は `/プラグイン名:スキル名`、Codex は `$プラグイン名:スキル名`）と自然言語での依頼例 |
-| ファイル構成 | ツリー形式（実構成と一致、プラグインの場合は `LICENSE` を含める） |
-| 依存システム | 該当時のみ（外部 URL・特定システム参照） |
-| カスタマイズ | 編集ポイントの一覧 |
-| **ライセンス**（プラグイン必須、ADR-029） | プラグイン直下の README に `[MIT License](LICENSE)` を記載する。LICENSE とマニフェストの整備は `mit-license-toolkit` が担当する |
+### 5. 確かめる
 
-### 5. 過去履歴の除去（更新時）
+[README の方針](../../references/policies/readme-policy.md) の 10 節の項目を確かめる。導入のコマンドは、カタログの ID と照らす。動かして確かめていない手順は、報告に「未確認」と書く。
 
-既存 README に過去履歴・変更経緯・「~~削除済~~」「以前は~~」等の記載がある場合は **削除する**（Git 管理下のため不要）。
+### 6. 引き渡す
 
-### 6. 既存ファイル更新時のエンコーディング維持
-
-エンコーディング・改行コード維持（新規は UTF-8、既存は元の形式を維持）。
-
-### 7. 検証
-
-- [ ] 「このドキュメントについて」セクションあり
-- [ ] ファイル構成が実構成と一致
-- [ ] **プラグイン: 「ライセンス」セクションあり、`LICENSE` への相対リンクが含まれている（ADR-029）**
-- [ ] 過去履歴の記載なし
-- [ ] プレースホルダ `{...}` 残存なし
-- [ ] パスポータビリティ合格
-
-### 8. 引き渡し
-
-**作業完了報告の前に**: [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) 節 2.4 に従い、生成 README のプレビュー表示・リンク到達性確認を実施し、質問機能または会話で承認を取得する（ADR-032）。README 単体の軽微変更（誤字修正等）は節 2.4.4 の免責ケースに該当する。
-
-- 生成・更新ファイルパス提示
-- 関連する変更（提供機能変更等）が他に必要なら案内
+[完了前の確認](../../references/checklists/completion-checklist.md) で自己検証し、変えた箇所を配布先ごとに見せる。文書だけの変更なら、実演は省いてよい（同じ資料の 2.4.4）。
 
 ## 重要な制約
 
-- **過去履歴・変更経緯・廃止機能の記載禁止**（Git で管理済み）
-- 常に最新の実構成と一致させる
-- AI 動作で参照されないため、人間可読性を優先（[`../../references/policies/ai-readability.md`](../../references/policies/ai-readability.md) の制約は適用外、ただし命名規則・絵文字禁止は守る）
-- 絵文字は使用しない（ユーザ指示なき限り）
-- パスポータビリティチェック必須（README 内のパス例も対象）
-- 利用者環境非依存性の維持（[`../../references/policies/self-containment.md`](../../references/policies/self-containment.md)、ADR-022）
-- 第三者レビュー起動時はフレッシュ Agent インスタンスで起動（[`../../references/checklists/review-freshness.md`](../../references/checklists/review-freshness.md)、ADR-021）
-- ユーザに選択を求める場合は 質問機能または会話（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) + [`../../references/guides/askquestion-strategy.md`](../../references/guides/askquestion-strategy.md)）
-- 作業完了報告前に [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) に基づく自己検証（ルール順守 + 要件適合 + 結果完全性）を実施
+- `distributions/` の README と、生成される表を手で直さない。
+- 差し込み位置（`<!-- generated:host -->` と `<!-- generated:requirements -->`）は、1 つずつ、単独の行で残す。
+- 使えない機能を、使えると書かない。実機で確かめていない配布先は「未実測」と書く。
+- 変更の経緯、版ごとの履歴、廃止した機能を書かない。
+- エージェントに読ませる手順を、README だけに書かない。SKILL.md と資料から README へリンクしない。
+- 端末に固有の絶対パスと、秘密の値を書かない。
+- 新構成のファイルは UTF-8（BOM なし）と LF で書く。旧構成のファイルは、元の文字コードと改行を保つ。
 
 ## 参照
 
-| 用途 | ファイル |
-|-----|---------|
-| 命名・配置規約 | [`../../references/policies/conventions-structure.md`](../../references/policies/conventions-structure.md) |
-| ポータブルパス | [`../../references/policies/path-portability.md`](../../references/policies/path-portability.md) |
-| 検証ルール | [`../../references/checklists/validation-rules.md`](../../references/checklists/validation-rules.md)（節 1 + 2.7） |
-| README 規約 | [`../../references/policies/readme-policy.md`](../../references/policies/readme-policy.md) |
-| ライセンスポリシー（README ライセンスセクション必須化） | [`../../references/policies/license-policy.md`](../../references/policies/license-policy.md) / ADR-029 |
-| 動作例 | [`evals/`](evals/) |
+| 用途 | 資料 |
+|---|---|
+| 節の順番、書く場所、確かめる項目 | [README の方針](../../references/policies/readme-policy.md) |
+| 例、よくある誤り | [README の書き方](../../references/guides/readme-writing-guide.md) |
+| ライセンスの節 | [ライセンスの方針](../../references/policies/license-policy.md) の 5 節 |
+| ホストごとの書き方の違い | [生成先ごとの表記](../../references/notation.md) |
+| 尋ね方と、スキルの呼び方 | [ホスト別の補足](../../references/host.md) |

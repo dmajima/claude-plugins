@@ -1,76 +1,67 @@
-# Case 02: 新規外形 + 既存スキル移管
+# Case 02: 新しいプラグインに、手元のスキルを移す
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "新規プラグイン `dev-toolkit` に既存スキル `code-formatter` を含めて作成" |
+|---|---|
+| 起動フレーズ | 「新しいプラグイン `dev-toolkit` を作って、手元のスキル `code-formatter` を移管して」 |
 | 引数 | `dev-toolkit --include skill:code-formatter` |
 | フラグ | なし |
-| 既存状態 | `dev-toolkit` 未存在、`code-formatter` スキルが `~/.claude/skills/` 配下に存在 |
+| 既存状態 | `dev-toolkit` は無い。`code-formatter` は、プロジェクトの `.claude/skills/code-formatter/` にある。frontmatter に `allowed-tools`、本文に `$ARGUMENTS`、スキルの下に `requirements.txt` と環境を作るスクリプトを持つ |
 
 ## 期待動作
 
-### Phase 1: 外形作成
+### Phase 1: 入れ物を作る
 
-case-01 と同じ手順で `dev-toolkit` 外形を作成。`skills/` サブディレクトリを含める。
+[case-01](case-01_new_shell_only.md) と同じ手順で `dev-toolkit` を作る。最初のスキルの名前を `code-formatter` にする。
 
-### Phase 2: 既存資産特定
+### Phase 2: 移す元を決める
 
-`code-formatter` スキルの所在を Glob で確認。プロジェクト・グローバル両方に存在する場合は対話で選択。
+プロジェクトと利用者の設定の両方に同じ名前があれば、どちらを移すかを尋ねる。移す前の内容の要約値を控える。
 
-### Phase 3: 移管実行
+### Phase 3: 写して分ける
 
-スキルディレクトリ全体を `plugins/dev-toolkit/skills/code-formatter/` にコピー。
+[移すときの規則](../references/migration-rules.md) の 3 節に沿って書き換える。
 
-### Phase 4: パスポータビリティチェック
+| 元の内容 | 移した後 |
+|---|---|
+| `name`・`description` | 正本の SKILL.md |
+| `allowed-tools` | `client-adapters/claude-code/dev-toolkit/skills/code-formatter.json` |
+| 本文の `$ARGUMENTS` | 依頼にある対象を読み取る手順 |
+| スキルの下の `requirements.txt` | `core/scripts/setup/requirements.txt` にまとめる |
+| 環境を作るスクリプト | 写さない。プラグイン直下の 1 組を使う |
 
-移管後ファイルを Grep し、ハードコードパス検出。検出時はユーザに修正方針確認。
+### Phase 4: 配布先を決める
 
-### Phase 5: 検証
+書き換えて Claude Code に頼らなくなったかを確かめる。頼る箇所が残れば、Codex と標準版では未対応に分類し、理由を書く。
 
-- 元 `code-formatter` ディレクトリが無傷
-- 移管後の `SKILL.md` の `name` がディレクトリ名と一致
-- `references/` `agents/` の構造が維持されている
+### Phase 5: 依存の版が食い違う場合
 
-### Phase 5.5: ADR-024 / ADR-025 準拠化（移管元が旧構造の場合）
+同じパッケージが別の版で既に書かれていれば、次から選んでもらう。
 
-移管元スキルが旧構造（スキル直下 `scripts/` または `requirements.txt`）を持つ場合、新ルールへ自動変換する。下表の左列はいずれも **旧構造（ADR-024/025 で廃止済）** であり、新規スキルでは使用しない:
+| 選択 | 動作 |
+|---|---|
+| 新しい版に合わせる | プラグイン直下の該当する行だけを直す |
+| 今の版を残す | 一覧は変えず、スキルが求める版と違うことを伝える |
+| 移すのをやめる | 写したものと、プラグインの登録だけを取り除く。移す元は変えない |
 
-| 旧構造（廃止済・移管元検出時のみ） | 変換後（新ルール） |
-|------------------------------|------------------|
-| `code-formatter/scripts/{業務}/*.py` | `code-formatter/scripts/{業務}/*.py` |
-| `code-formatter/scripts/setup/setup_venv.sh` または `setup_venv.sh` | 削除（プラグイン直下 `dev-toolkit/scripts/setup/setup_venv.sh` に統合 / 既存があれば差分マージ。Bash 標準、shell-preference.md 準拠） |
-| `code-formatter/scripts/deps/requirements.txt` または `code-formatter/scripts/setup/requirements.txt` | プラグイン直下 `dev-toolkit/scripts/setup/requirements.txt` にマージ（バージョン競合あればユーザ確認） |
-| 旧スキル単位 venv 構築前提のドキュメント記述 | プラグイン直下スクリプトを呼ぶ表現に書き換え |
+### Phase 6: 確かめる
 
-#### バージョン競合時のユーザ判断分岐
-
-`requirements.txt` マージで同名パッケージのバージョン競合を検出した場合:
-
-| ユーザ選択 | 期待動作 |
-|-----------|--------|
-| 新版で上書き | プラグイン直下 requirements.txt の該当行を新版に更新、移管元 requirements.txt は削除 |
-| 既存版を維持 | プラグイン直下 requirements.txt は **変更しない**、移管元 requirements.txt も削除し、ユーザに「移管スキルが要求するバージョンが異なる旨」を警告 |
-| キャンセル | 移管全体をロールバック: (1) 移管先 `plugins/dev-toolkit/skills/code-formatter/` を **削除**、(2) プラグイン直下 `requirements.txt` は **変更しない**、(3) 元の `code-formatter` ディレクトリは無傷のまま、(4) ユーザに「移管をキャンセルした旨」と「依存競合の詳細（パッケージ名・要求バージョン・既存バージョン）」を提示 |
-
-### Phase 6: 引き渡し
-
-`marketplace-publish` への接続を提案。
+移す元の要約値が変わっていないことを確かめ、生成と検査を通す。元と同じ依頼で動かして、結果を比べる。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | `dev-toolkit` 外形一式 + `plugins/dev-toolkit/skills/code-formatter/` ディレクトリ全体 |
-| 標準出力（要約） | 「`dev-toolkit` プラグイン作成 + `code-formatter` スキル移管完了」 |
-| 終了状態 | 成功 |
+|---|---|
+| 変わるファイル | `dev-toolkit` の一式。移す元は変わらない |
+| 報告 | 移したもの、書き換えた箇所、出さない配布先と理由、動かして比べた結果 |
+| 終了状態 | 完了。やめた場合は、元の状態に戻ったことを伝える |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは `--include` 引数で移管対象指定 である。
+移す元が指定され、入れるプラグインがまだ無い。
 
 ## 関連ケース
 
-- `case-01_new_shell_only.md`（新規外形のみ、移管なし）
-- `case-03_add_to_existing.md`（既存プラグインへの追加配置）
+- [case-03](case-03_add_to_existing.md)（プラグインが既にある場合）
+- [case-07](case-07_target_classification.md)（制限の付いたスキルの場合）

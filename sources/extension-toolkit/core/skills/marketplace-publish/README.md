@@ -1,71 +1,40 @@
-# marketplace-publish (skill)
+# marketplace-publish
 
-Claude Code プラグインの **公開ワークフロー**（重複検査・実体検証・git push・PR 作成・ハンドオフ or フルオート）を担当するスキル。`marketplace.json` 編集とマーケットプレイス README 同期は `marketplace-toolkit` に委譲する（ADR-020）。
-
-Claude Code では `/extension-toolkit:marketplace-publish`、Codex では `$extension-toolkit:marketplace-publish` で同じ [スキル](SKILL.md) を指定できます。
+プラグインを公開してよいかを判定し、commit から PR までを案内か代行し、公開の結果を台帳に残すスキル。公開した後の取り下げと差し替えも扱う。
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+人向けの説明。AI エージェントは、実行のときにこの README を参照せず、[スキルの手順](SKILL.md) に従う。
 
-## 責務（要約）
+## 使い方
 
-公開ワークフローの実行（重複・マージチェック → 実体検証 → シークレット混入スキャン → `marketplace-toolkit` への委譲 → git push / PR 作成）。`marketplace.json` の編集ロジックとマーケットプレイス README 同期そのものは `marketplace-toolkit` の責務。
+Claude Code では `/extension-toolkit:marketplace-publish`、Codex では `$extension-toolkit:marketplace-publish`、Copilot CLI では `/marketplace-publish` で指定できる。導入の手順は [プラグインの README](../../README.md) にある。
 
-## 導入手順
+| 依頼の例 | 行うこと |
+|---|---|
+| 「`dev-toolkit` を公開できる状態か確かめて」 | 検査・実測・承認待ちを配布先ごとに判定し、足りないものを示す |
+| 「`dev-toolkit` を公開して」 | 判定の後、手順を示すか、承認された分だけ commit・push・PR を代わりに行う |
+| 「マージしたので記録して」 | 送った内容と main の内容が同じことを確かめ、承認と掲載を台帳に足す |
+| 「1.2.0 に不具合があるので、前の内容に戻して」 | 正常だった内容に新しい版を付けて、全てのカタログで差し替える |
 
-### 前提
+## 知っておくこと
 
-- Claude Code または Codex がインストール済み
-- `extension-toolkit` プラグインがインストール済み（[プラグイン README の導入手順](../../README.md) 参照）
+- **公開は、カタログが読むブランチへのマージで始まる。** マージはあなたが行う。エージェントは PR を作るところまでで止まり、マージが承認の記録になる。
+- `--full-auto` を付けても、push と PR の作成は、それぞれ承認を確かめてから行う。main への直接の push と、強制 push はしない。
+- 秘密らしい値が見つかると止まる。非対話とフルオートでは、誤検出としての続行もできない。
+- Claude Code と Codex は、対応と書いた OS と面の全てで実測に合格していることが条件になる。Copilot CLI と標準版は、未実測と明記したうえで出せる。
+- 前の版に戻すときも、番号は戻らない。利用者の端末は、番号が上がったときだけ更新するためである。
+- 取り下げても、導入済みの端末から消えるとは限らない。直した内容を届けるには、差し替えを使う。
 
-### 起動方法
+## 動作要件
 
-以下のフレーズで自動起動します:
+Node.js 24 以上と Git。秘密の検査には Python 3.11 以上。PR の作成まで頼むときは、GitHub CLI など、リポジトリの置き場への接続。
 
-- 「`extension-toolkit` を公開」
-- 「フルオートで公開」
-
-または `/extension publish <対象>` 経由で起動できます（[`/extension` コマンド](../../commands/extension.md)）。
-
-## 利用方法（最小例）
-
-ユーザ:
-> `extension-toolkit` プラグインを公開
-
-Claude（要約）:
-> 重複検査 → シークレットスキャン → marketplace-toolkit 委譲 → git push → PR 作成
-
-## トリガー例
-
-- 「`dev-toolkit` プラグインを公開」
-- 「`bar` の重複チェック」
-- 「フルオートで公開」
-
-`marketplace.json` を直接編集したい場合や、マーケットプレイス README を同期したい場合は `marketplace-toolkit` を使用する。
-
-## 公開モード
-
-| モード | 動作 |
-|-------|------|
-| ハンドオフ（既定） | git コマンドを提示。ユーザがコミット・プッシュ・PR 作成 |
-| フルオート | 対象と差分を示し、git push と PR 作成の各操作は個別の明示承認がある範囲で自動実行（main / master 直接 push は禁止、シークレット検出時は fail-closed） |
-
-## 関連スキル
+## 関連するスキル
 
 | スキル | 関係 |
-|-------|------|
-| `plugin-toolkit` | このスキルが登録対象とするプラグインの本体作成 |
-| `marketplace-toolkit` | `marketplace.json` 編集 + マーケットプレイス README 同期を委譲（ADR-020）。本スキルが 利用中のホストのスキル機能経由で呼び出す |
-| `extension-review` | 公開前のレビュー |
-
-## 主要参照ファイル
-
-| ファイル | 内容 |
-|---------|------|
-| `SKILL.md` | スキル定義とトリガー条件 |
-| `references/marketplace-json.md` | marketplace.json のスキーマ概要（編集ロジックは `marketplace-toolkit` 側 SSOT を参照） |
-| `references/duplication-check.md` | 既存プラグインとの重複・マージ判定 |
-| `references/secret-scan.md` | シークレット混入スキャンの検出パターンと fail-closed フロー |
-| `references/publish-workflow.md` | ハンドオフ / フルオートの手順、ブランチ判定、git/gh 連携 |
-| `evals/` | 動作分岐の期待挙動 |
+|---|---|
+| `marketplace-toolkit` | カタログへの登録と解除。公開の前に済ませる |
+| `extension-review` | 公開の前の、別の担当によるレビュー |
+| `mit-license-toolkit` | ライセンスが足りないときに渡す先 |
+| `restructure-toolkit` | 旧構成からの切替 |

@@ -1,25 +1,37 @@
-# Evals: skill-toolkit
+# skill-toolkit の評価例
 
-`skill-toolkit` の動作分岐の期待挙動を例示する。
+作る・直す・絞る・単独で使う、の各場面と、止まる場合の、期待する動きを示す。
 
 ## ケース一覧
 
-| ケース | 内容 | 主な分岐根拠 |
-|-------|-----|-------------|
-| case-01 | 新規・対話モード | 引数不足、スキル名のみ |
-| case-02 | 新規・非対話モード | `--non-interactive` + 全パラメータ指定 |
-| case-03 | 既存スキル改修 | スキル名が既存 |
-| case-04 | Python venv 付き | `--python` フラグあり |
-| case-05 | 外部スキルの任意参照と未導入時の続行 | `--external-deps "document-skills:pdf"` |
-| case-06 | 動作分岐なし（evals 省略） | `--no-branching` |
-| case-07 | エラー系（命名衝突 / 配置先未存在） | 既存スキル名 + 新規作成依頼 |
-| case-08 | 既存改修で SKILL.md 200 行超過 → references 分離 | 改修後の行数予測が 200 行超過 |
-| case-09 | 引き渡し前の動作デモ + 質問機能または会話 承認取得 (A-1 / ADR-032) | 実コード変更を伴う全シナリオで通る経路 |
+| ケース | 内容 | 分岐の根拠 |
+|---|---|---|
+| [case-01](case-01_new_skill_interactive.md) | 新しいスキルを、対話で作る | 名前だけの指定 |
+| [case-02](case-02_new_skill_non_interactive.md) | 新しいスキルを、非対話で作る | `--non-interactive` |
+| [case-03](case-03_existing_skill_update.md) | 今あるスキルに機能を足す | 同じ名前のスキルがある |
+| [case-04](case-04_with_python_setup.md) | Python を使うスキル | 同梱のスクリプトが Python を使う |
+| [case-05](case-05_external_dependency.md) | 外部のスキルを参考にする場合 | 参考にするスキルの指定 |
+| [case-06](case-06_no_branching.md) | 分岐の無い単純なスキル | `--no-branching` |
+| [case-07](case-07_error_naming_collision.md) | 名前が重なる、入れるプラグインが無い | 作る前の確認で止まる |
+| [case-08](case-08_size_overflow_split.md) | 足すと 200 行を超える場合 | 行数の見込み |
+| [case-09](case-09_handoff_demo_approval.md) | 引き渡しの前の実演と承認 | 動作の変わる変更 |
+| [case-10](case-10_restricted_skill.md) | 利用者に直接起動させないスキル | 制限の指定 |
+| [case-11](case-11_host_expansion.md) | ホストが置換する書き方の本文 | 本文の安全の検査 |
+| [case-12](case-12_standalone_skill.md) | Claude Code だけで使う単独のスキル | プラグインに入れない |
+| [case-13](case-13_legacy_plugin_skill.md) | 旧構成のプラグインのスキルを直す | `plugins/` だけがある |
+| [case-14](case-14_selected_targets.md) | 一部の配布先だけに出すスキル | 公開する配布先の指定 |
 
-## 実行確認方法
+全部で 14 件。
 
-各ケースの「入力」セクションのフレーズで対象ホストのスキルを起動し、「期待動作」「期待出力」と一致することを目視確認する。
+## 評価の前提
 
-## ケース追加ルール
+- 隔離した見本のリポジトリと、合成したスキルを使う。利用者の設定は、読まない・変えない。
+- 「新構成」は `sources/<名前>/targets.json` がある状態、「旧構成」は `plugins/<名前>/` だけがある状態を指す。
 
-新しい分岐ロジックを追加した時は、対応するケースファイルを必ず追加する。詳細は [`../../../references/guides/eval-guide.md`](../../../references/guides/eval-guide.md) を参照。
+## 確かめ方
+
+各ケースの「入力」の状態を作って依頼し、「期待動作」「期待出力」と比べる。ファイルの差分、報告、終了状態を別々に見る。
+
+`runnable: true` を書いた case-07 は、`run_evals.py` で動かせる。リポジトリのルートを `--scope-root` に渡す。検証用の `example` に、既にある名前のスキルを足そうとして止まることを確かめる。ファイルは変えない。Node.js 24 以上が要る。
+
+分岐を足したら、[評価例の書き方](../../../references/guides/eval-guide.md) に沿って、続きの番号でケースを足し、この一覧も直す。

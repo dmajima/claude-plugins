@@ -1,64 +1,44 @@
-# Case 05: --non-interactive モード（質問なしで生成）
+# Case 05: 非対話で作る
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "新しい `/extension` コマンドを作って" |
-| 引数 | `extension --description "拡張要素の作成・公開を支援" --placement plugins/dev-toolkit --non-interactive` |
+|---|---|
+| 起動フレーズ | 「`dev-toolkit` に `/check` コマンドを非対話で作って」 |
+| 引数 | プラグイン `dev-toolkit`、コマンド `check`、スキル `inspect`、効果「仕様書を配布前に確認する」、引数 `<対象のファイル>` |
 | フラグ | `--non-interactive` |
-| 既存状態 | 同名コマンド未存在 |
+| 既存状態 | 新構成。スキル `inspect` がある。同じ名前のコマンドは無い |
 
 ## 期待動作
 
-### Phase 1: モード判定
+### Phase 1: 項目を確かめる
 
-`--non-interactive` 検出 → 非対話モード。
-必須情報（コマンド名 / description / 配置先）がフラグで明示されているため、ユーザ確認をスキップ。
+名前・置き場・受け持つスキル・効果がそろっているので、尋ねずに進める。
 
-### Phase 2: 必須フラグ検証
+### Phase 2: 足す
 
-| 必須フラグ | 提供 |
-|-----------|-----|
-| コマンド名（位置引数） | あり |
-| `--description` | あり |
-| `--placement` | あり |
+`add-command` に `--apply` を付けて書く。版を上げ、`build` と `validate` を通す。増えたコマンドを承認待ちに書く。
 
-不足があれば対話なしで **エラー終了**（標準エラー出力に提示）。
+### Phase 3: 報告する
 
-### Phase 3: 命名衝突チェック
+質問はしない。動かしていなければ、動作は未確認と書く。
 
-`plugins/dev-toolkit/commands/extension.md` 未存在を確認。衝突時は対話なしでエラー終了（非対話モードでは上書き許可不可）。
-
-### Phase 4: テンプレート展開（自動）
-
-`${PACKAGE_DIR}/references/templates/command/command.md` を配置先にコピーし、プレースホルダ置換。`質問機能または会話` は **一切呼び出さない**。
-
-### Phase 5: 検証 + 引き渡し
-
-| 項目 | 動作 |
-|-----|------|
-| frontmatter `description` 60 文字以内 | 必須 |
-| プレースホルダ残存なし | 必須 |
-| パスポータビリティ合格 | 必須 |
-
-不合格項目は標準エラー出力に提示し、対話なしで終了。
+必要な項目が足りないか、スキルが見つからなければ、何も書かずに止まる。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | `plugins/dev-toolkit/commands/extension.md` |
-| 標準出力 | 「`/extension` コマンド生成完了」+ ファイルパス |
-| 終了状態 | 成功 |
-| ユーザ対話 | 発生しない |
+|---|---|
+| 作られるファイル | `client-adapters/claude-code/dev-toolkit/commands/check.md` |
+| 質問 | 無い |
+| 報告 | 変えたファイル、検査の結果、承認待ちの項目、未確認の項目 |
+| 終了状態 | 生成と検査まで成功 |
 
 ## 分岐の根拠
 
-`--non-interactive` フラグ + 必須フラグ完備 → 自動生成。
-必須フラグ不足や命名衝突時はエラー終了（対話のかわりにエラーメッセージ）。
+`--non-interactive` があり、必要な項目がそろっている。
 
 ## 関連ケース
 
-- `case-01_new_command_interactive.md`（対話モード・新規作成）
-- `case-04_naming_collision.md`（命名衝突時の対話確認）
+- [case-01](case-01_new_command_interactive.md)（対話の場合）
+- [case-06](case-06_non_interactive_collision.md)（名前が重なる場合）

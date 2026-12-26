@@ -1,62 +1,44 @@
-# Case 06: --non-interactive モード（質問なしで生成）
+# Case 06: 単体の Claude Code 用 Markdown を非対話で作る
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "コード品質評価用のエージェント `code-quality-reviewer` を作って" |
-| 引数 | `code-quality-reviewer --non-interactive --domain "code-quality" --placement global` |
+|---|---|
+| 起動フレーズ | 「コードの品質を評価する `code-quality-reviewer` を、Claude Code の単体の定義で作って。置き場は隔離した案件の中」 |
+| 引数 | 名前、専門 `code-quality`、ホスト `claude-code`、置き場（隔離した案件） |
 | フラグ | `--non-interactive` |
-| 既存状態 | 同名エージェント未存在 |
+| 既存状態 | 同じ名前の定義は無い。プラグインには入れない |
 
 ## 期待動作
 
-### Phase 1: モード判定
+### Phase 1: 形式を決める
 
-`--non-interactive` 検出 → 非対話モード。
-`--domain` `--placement` 等の必須情報がフラグで明示的に指定されているため、ユーザ確認をスキップ。
+プラグインに入れない Claude Code の定義なので、1 つの Markdown にする。frontmatter に `name`・`description`・`model`・`tools` を書く。
 
-### Phase 2: 既存エージェント確認
+### Phase 2: 観点を選ぶ
 
-`~/.claude/agents/code-quality-reviewer.md` 未存在を確認（処理は同じ）。
+質問せずに、コードの品質の標準（Clean Code、SOLID 原則）から 3 つ以上を選ぶ。選んだ観点と根拠を報告に書く。
 
-### Phase 3: 評価観点設計（自動）
+### Phase 3: 書いて検査する
 
-ドメイン `code-quality` のデファクトスタンダード（Clean Code / SOLID / SonarSource Quality Profile 等）から
-評価観点を **質問せず自動的に** 3 つ以上選定。
+指定された案件の `.claude/agents/` に書く。個人の設定には書かない。観点の数、出力の形、道具が最小限かを確かめる。
 
-| 自動選定される観点 | 根拠 |
-|----------------|-----|
-| 正確性 | コード品質の基礎 |
-| パフォーマンス | 一般的なドメイン要件 |
-| 可読性 | Clean Code 起点 |
-| テスト容易性 | SOLID 起点 |
-
-### Phase 4: テンプレート展開 + 充填（自動）
-
-テンプレート（`${PACKAGE_DIR}/references/templates/agent/agent.md`）を展開し、
-ドメインに応じたデフォルト値を埋める。`質問機能または会話` は **一切呼び出さない**。
-
-### Phase 5: 検証 + 引き渡し
-
-検証チェックリスト合格後、生成ファイルパスのみを標準出力に提示。
-不合格項目があった場合は標準エラー出力に提示し、対話なしで終了。
+必要な項目が 1 つでも足りなければ、書かずに止まり、足りない項目を伝える。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | `~/.claude/agents/code-quality-reviewer.md` |
-| 標準出力 | 「`code-quality-reviewer` エージェント作成完了」+ ファイルパス |
+|---|---|
+| 作られるファイル | 案件の `.claude/agents/code-quality-reviewer.md` |
+| 質問 | 無い |
+| 報告 | 置き場、選んだ観点と根拠、動かしていないなら未確認と書く |
 | 終了状態 | 成功 |
-| ユーザ対話 | 発生しない |
 
 ## 分岐の根拠
 
-`--non-interactive` フラグ → 自動化スクリプト・CI からの呼び出しを想定し、対話ゲートを全て省略。
-必須情報がフラグで明示されていない場合は **エラー終了**（対話のかわりにエラーメッセージ）。
+`--non-interactive` があり、名前・専門・ホスト・置き場がそろっている。
 
 ## 関連ケース
 
-- `case-01_single_agent.md`（対話モード、観点をユーザ確認）
-- `case-03_existing_update.md`（既存エージェントの改修）
+- [case-01](case-01_single_agent.md)（プラグインに入れる場合）
+- [case-09](case-09_standalone_toml.md)（Codex の形式）

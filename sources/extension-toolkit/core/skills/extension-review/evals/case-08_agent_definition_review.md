@@ -1,56 +1,45 @@
-# Case 08: エージェント定義レビュー（個別 3 名並列）
+# Case 08: 役割定義のレビュー
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`code-quality-reviewer` エージェント定義をレビュー" |
-| 引数 | `agents/{name}.md` |
+|---|---|
+| 起動フレーズ | 「`code-quality-reviewer` の役割定義をレビュー」 |
+| 引数 | `sources/dev-toolkit/core/agents/code-quality-reviewer.md` |
 | フラグ | なし |
-| 既存状態 | エージェント定義が単体ファイル |
+| 既存状態 | 新構成。本文と、Claude Code の付与情報（モデルと道具）がある。付与情報の道具に、書き込みの道具が 1 つ入っている |
 
 ## 期待動作
 
-### Phase 1: 対象判定
+### Phase 1: 対象をそろえる
 
-`agents/{name}.md`（frontmatter `name` を識別）→ エージェント定義レビューモード。
+本文だけでなく、`client-adapters/claude-code/dev-toolkit/agents/code-quality-reviewer.json` も対象にする。`common`・`agent`・`process` のチェックリストを使い、旧構成と単体の定義の節（A-2）は使わない。
 
-### Phase 2: 個別エージェント選定（3 名）
+### Phase 2: 担当を決める
 
-[`../references/team-selection.md`](../references/team-selection.md) に従う。専用チームを設けず、以下を並列起動:
+チームは作らず、`plugin-structure-reviewer`・`description-trigger-reviewer`・`architect` の 3 人に個別に頼む。
 
-| エージェント | 配布元 | 観点 |
-|------------|-------|------|
-| `plugin-structure-reviewer` | プラグイン同梱 | 規約準拠（frontmatter 必須・出力フォーマット定義） |
-| `description-trigger-reviewer` | プラグイン同梱 | description のトリガー精度 |
-| `architect` | グローバル | 役割の明確性・他エージェントとの差別化 |
+### Phase 3: 評価する
 
-### Phase 3: 並列起動 + 機械チェック
-
-| 機械チェック | 内容 |
-|------------|------|
-| frontmatter | `name` `description` `model` `tools` の存在 |
-| 評価観点 | 3 つ以上の項目があるか |
-| 出力フォーマット | 定義済みか（Critical / High / Medium / Low / 総合判定） |
-| プロンプトテンプレート | 存在するか |
-
-### Phase 4: 結果統合 + 引き渡し
-
-通常の統合 → 優先度付け → 次アクション提案（修正は `agent-toolkit` で）。
+- 本文の frontmatter が `name` と `description` だけであることは、`validate` の結果を使う。
+- 本文に `model` と `tools` が無いことを、不足と指摘しない。新構成では付与情報に置く。
+- 見るだけの役割なのに、書き込みの道具を許していることを指摘する（A-5-1）。
+- 担当の登録が無いホストで、本文だけを渡しても役割が分かるかを見る（A-1-3）。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 標準出力 | エージェント別の指摘 + 統合レビュー結果 + 総合判定 |
-| 終了状態 | レビュー完了 |
+|---|---|
+| 担当 | 3 人 |
+| 指摘 | Medium 1 件（要らない道具）。直し方は、付与情報から外すこと |
+| 案内 | 直すスキルは `agent-toolkit` |
+| 終了状態 | 完了 |
 
 ## 分岐の根拠
 
-対象 = エージェント単体定義（`agents/{name}.md`）。専用チームなし、個別エージェント 3 名の並列起動。
+対象が役割定義で、`targets.json` がある。
 
 ## 関連ケース
 
-- `case-01_skill_review.md`（スキル単体）
-- `case-07_command_review.md`（コマンド単体、同様に専用チームなし）
-- `case-09_team_definition_review.md`（チーム定義レビュー、4 名構成）
+- [case-09](case-09_team_definition_review.md)（チームの定義）
+- [case-23](case-23_agent_toml_valid.md)（単体の Codex 用の定義）

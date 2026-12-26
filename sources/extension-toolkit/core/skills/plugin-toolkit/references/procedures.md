@@ -1,137 +1,93 @@
-# 実行手順詳細
+# プラグインを作る・変える手順
 
-`plugin-toolkit` の詳細実行手順。
+コマンドの `TOOL` と `ROOT` は [生成と検査の手順](../../../references/native.md) と同じ意味で使う。書く操作は、まず `--apply` を付けずに動かして、変わるファイルを確かめる。
 
-## シナリオ判定
+## 1. 新しく作る
 
-| シナリオ | 入力の特徴 | 主な動作 |
-|---------|----------|---------|
-| 新規外形のみ | プラグイン名指定、移管対象指定なし | 外形のみ作成 |
-| 新規外形 + 中身配置 | プラグイン名指定、移管対象指定あり | 外形作成 + 既存資産コピー |
-| 既存プラグインへの追加 | プラグイン名 = 既存、追加対象指定 | 中身追加のみ |
-| 既存資産のプラグイン化 | 移管対象指定、配置先プラグイン未指定 | 配置先確認 → シナリオ A or C へ分岐 |
+| 決めること | 必須 | 引数と既定 |
+|---|---|---|
+| 名前 | 必須 | `--name`。英小文字で始まる kebab-case で、64 文字まで |
+| 目的 | 必須 | `--description`。何をするプラグインかを 1 行で書く |
+| 作者 | 必須 | `--author` |
+| 最初のスキルの名前 | 任意 | `--skill`。既定はプラグインと同じ名前。後で作るコマンドと重ねない |
+| 配布先 | 任意 | `--target`。既定は Claude Code と Codex。標準版は、いつも一緒に作られる |
+| 著作権者と年 | 任意 | `--copyright-holder`・`--year`。既定は、作者と今の年（UTC） |
+| カタログの名前の先頭 | 任意 | `--marketplace`。リポジトリにカタログがあれば、その名前が使われる |
+| カテゴリ | 任意 | `--category`。既定は `Productivity` |
 
-## 外形生成手順（新規時）
+```sh
+node "$TOOL" create --root "$ROOT" --name dev-toolkit --skill inspect --author "Example" --description "変更の対象を検査する"
+```
 
-### 1. パラメータ確定
+適用したら、雛形を完成させる。
 
-| パラメータ | 必須 | 例 | 確認方法 |
-|----------|------|---|---------|
-| プラグイン名（kebab-case） | 必須 | `dev-toolkit` | 引数 or 対話 |
-| 1 行説明 | 必須 | `開発支援ツールキット` | 引数 or 対話 |
-| 作者名 | 任意 | `dmajima` | 引数 or プラグイン作者デフォルト |
-| 含めるアイテム種別 | 必須 | `commands,skills,hooks` | 引数 or 対話 |
-| キーワード | 任意 | `["dev","toolkit"]` | 引数 or 空配列 |
+1. スキルの中身を、`skill-toolkit` の手順で書く。
+2. `core/README.md` に使い方を書く。`<!-- generated:host -->` と `<!-- generated:requirements -->` の行は、1 つずつ残す。ここに、導入手順と動作要件が配布先ごとに差し込まれる。書き足すときの見本は [README の雛形](../../../references/templates/plugin/README.md)。
+3. 配布先ごとに `adapter.json`・`readme.md`・`host.md` を見直す（[公開する範囲とアダプター](scope-and-adapters.md)）。`readme.md` の `<このカタログの場所>` は、カタログのあるリポジトリに置き換える。Claude Code 版には、複製からの導入、自動更新、依存の入れ方も書く（[Claude Code 版の雛形](../../../references/templates/plugin/readme-claude-code.md)）。
+4. `core/LICENSE` の著作権の行を、依頼の内容と照らす。後から変えるときは `mit-license-toolkit` に頼む。
+5. 生成して検査する。新しいプラグインでは、全てのスキルが「増えた公開範囲」になるので、台帳の承認待ちに書く。
 
-### 2. 配置先決定
+## 2. 今あるプラグインに足す
 
-| 配置先 | パス |
-|-------|-----|
-| 現在のリポジトリのマーケットプレイス | `<repo>/plugins/{plugin-name}/` |
-| 単独配置（マーケットプレイス未確定） | カレントディレクトリ配下 |
+| 足すもの | 操作 | 中身の担当 |
+|---|---|---|
+| スキル | `add-skill` | `skill-toolkit` |
+| フック | `add-hook` | `hook-toolkit` |
+| 役割定義 | `add-agent` | `agent-toolkit` |
+| コマンド | `add-command` | `command-toolkit` |
+| MCP サーバー | `add-mcp` | ここで書く。使える形と、Claude Code 版への変換は [生成と検査の手順](../../../references/native.md) の 5 節 |
 
-### 3. テンプレート展開
+- スキルと MCP サーバーは、指定が無ければ、そのプラグインの全ての配布先に出る。一部だけに出すときは `--target` で指定する。残りの配布先は未対応になるので、理由を実際のものに書き換える。
+- 同じ名前のスキルやコマンドがあれば、操作は書かずに止まる。別の名前にするか、今あるものを直すかを確かめる。
+- 足したら、`core/README.md` の説明、版、台帳の承認待ちも合わせる。
 
-`${PLUGIN_DIR}/references/templates/plugin/` を配置先にコピーし、プレースホルダ置換。
+## 3. 配布先を増やす・減らす
 
-| プレースホルダ | 置換値 |
-|--------------|-------|
-| `{plugin-name}` | プラグイン名 |
-| `{プラグインの 1 行説明}` | 1 行説明 |
-| `{author-name}` | 作者名 |
-| `{marketplace-name}` | マーケットプレイス名（既知の場合） |
+増やすとき:
 
-### 4. サブディレクトリ作成
+1. `client-adapters/<対象>/<名前>/` に `adapter.json` と `readme.md` を書く。SKILL.md が補足を参照していれば `host.md` も要る。
+2. `targets.json` の `targets` に対象を足し、許可一覧の全ての項目を分類する。
+3. 生成して検査する。足した配布先の全ての項目が、増えた公開範囲になる。
 
-含めるアイテム種別に応じて以下を作成:
+減らすとき:
 
-| 種別 | 作成パス |
-|-----|---------|
-| commands | `commands/` |
-| skills | `skills/` |
-| agents | `agents/` |
-| hooks | `hooks/` |
-| mcp | `mcp/` |
+1. カタログに載っていれば、先に `marketplace-toolkit` で外す。
+2. `targets.json` から対象を消し、`client-adapters/<対象>/<名前>/` を消す。
+3. `build` のプレビューで `distributions/<対象>/<名前>/` が削除になることを確かめてから、適用する。
 
-git は空ディレクトリを追跡しないため、`.gitkeep` を置くか、直後に実体ファイルを配置する。
+## 4. 版を決める
 
-## 移管手順
+- 上げるのは、配布物の内容が、前に掲載した版から変わるとき。正本・アダプター・共有スクリプト・生成器のどれが原因でも同じ。
+- 変わるかどうかは、`build` のプレビューに `distributions/` の変更が出るかで分かる。評価例だけの変更のように、配布物が変わらなければ上げない。
+- 全ての配布先で同じ番号を使い、一度使った番号は使い回さない。1 つの変更のまとまりで上げるのは 1 回でよい。
+- 上げる桁は [版の決まり](../../../references/policies/versioning.md) で決める。
 
-### 1. 移管元の特定
+## 5. 旧構成のまま直す
 
-| 種別 | 検索パス |
-|-----|---------|
-| スキル | `<repo>/<Claude設定名>/skills/{name}/SKILL.md`、`<Claude設定>/skills/{name}/SKILL.md` |
-| コマンド | `<repo>/<Claude設定名>/commands/{name}.md`、`<Claude設定>/commands/{name}.md` |
-| エージェント | `<repo>/<Claude設定名>/agents/{name}.md`、`<Claude設定>/agents/{name}.md` |
-| フック | `<repo>/<Claude設定名>/settings.json` または `<Claude設定>/settings.json` の `hooks` |
+`plugins/<名前>/` だけがあるプラグインは、頼まれない限り、その配置のまま直す。`scaffold.mjs` の作成と追加の操作は使えない。
 
-複数候補がある場合（プロジェクトとグローバル両方等）は対話で確認する。
+| 項目 | 旧構成での決まり |
+|---|---|
+| 置き場 | `plugins/<名前>/`。置いたものがそのまま配られ、生成は無い |
+| 並べ方 | 同じプラグインの今の並べ方に合わせる。スクリプトは `references/scripts/<業務>/`、フックの登録は `adapters/` |
+| 配布先 | 今ある manifest のホストだけ。manifest を足して増やさない |
+| 版 | コミットごとに上げる。manifest が 2 つあれば、同じ番号にする |
+| 検査 | [check.mjs](../../../scripts/native/check.mjs) と [layout.mjs](../../../scripts/native/layout.mjs) |
 
-### 2. 配置先決定
+`sources/<名前>/` もあれば取り込み済みで、`plugins/<名前>/` は凍結されている。正本の側を直す。
 
-| 種別 | 配置先 |
-|-----|-------|
-| スキル | `plugins/{plugin}/skills/{name}/`（ディレクトリ全体） |
-| コマンド | `plugins/{plugin}/commands/{name}.md` |
-| エージェント | `plugins/{plugin}/agents/{name}.md` |
-| フック | `plugins/{plugin}/adapters/claude-code.json`（該当部分のみ抽出して Claude Code のマニフェストから参照） |
+## 6. うまくいかないとき
 
-### 3. コピー実行
-
-| 種別 | 方法 |
-|-----|------|
-| スキル | ディレクトリ全体を再帰的にコピー（Bash `cp -r` または Read+Write） |
-| コマンド・エージェント | 単体ファイルを Read + Write |
-| フック | 明示された `settings.json` の該当エントリだけを抽出する。`hook-toolkit` に従い Claude Code 用のファイルを指定し、二重登録を避ける |
-
-詳細マッピングは [migration-rules.md](migration-rules.md) を参照。
-
-### 4. 既存資産の保護
-
-- 元ファイルを **絶対に変更しない**（コピーのみ）
-- 元 `settings.json` のフックを削除しない（プラグイン化後に元を残すかはユーザ判断）
-
-### 5. パスポータビリティチェック
-
-移管後のファイルすべてに対し Grep でローカル絶対パスを検出。詳細は [`../../../references/policies/path-portability.md`](../../../references/policies/path-portability.md) を参照。
-
-検出時の対応:
-
-| 分類 | 対応 |
-|-----|------|
-| NG | 削除 or `${SKILL_DIR}` / `${PLUGIN_DIR}` で置換 |
-| 例外候補 | プラグイン README の「依存システム」セクションへ追記 |
-
-### 6. 既存ファイル更新時のエンコーディング維持
-
-移管対象ファイルが UTF-8 以外の場合、Edit/Write ツール直接使用は禁止。Python 経由で元エンコーディングのまま書き戻す。詳細は `<利用者規約>/common/file-encoding.md` を参照。
-
-## 既存追加シナリオ
-
-既存プラグインへの中身追加。
-
-### 1. プラグイン存在確認
-
-`plugins/{plugin-name}/` の存在を確認。未存在なら新規外形作成シナリオへ切り替え。
-
-### 2. 衝突確認
-
-追加対象のスキル/コマンド/エージェント名がプラグイン内に既存していないか確認。既存ならユーザに上書き可否を確認（無確認上書き禁止）。
-
-### 3. 移管実行
-
-通常の移管手順を実施。
-
-### 4. プラグインの README 更新案内
-
-中身追加に伴い README の「提供機能」が変わるため、`readme-toolkit` への接続を提案。
-
-## 失敗時のリカバリ
-
-| 失敗 | リカバリ |
-|-----|---------|
-| プレースホルダ置換漏れ | `{` の Grep で残存検出、再置換 |
-| パスポータビリティ NG | 該当箇所を変数 or 相対パスに置換 |
-| 既存ファイル誤上書き | git の元状態に戻す（リカバリ前にユーザに必ず確認） |
-| エンコーディング破壊 | バックアップから復元、Python 経由で再書き込み |
+| 理由コード・表示 | 直し方 |
+|---|---|
+| 「既にあるプラグイン」 | 別の名前にするか、今あるプラグインに足す |
+| `ID_UNCLASSIFIED`・`ID_DUPLICATED` | 全ての配布先で、項目を 1 つの分類に入れる |
+| `ADAPTER_MISSING`・`ADAPTER_SCHEMA` | `targets.json` にある配布先のアダプターをそろえ、示された項目を直す |
+| `HOST_VERSION` | ホストの最低対応版を、ほかのプラグインとそろえる |
+| `HOST_NOTES` | `host.md` を足すか、守りが無いことを書く |
+| `README_MARKER` | 差し込み位置の行を、1 つずつにする |
+| `REFERENCE_BROKEN`（README の中） | 一部の配布先に出さないスキルへのリンクを、名前だけにする |
+| `RELEASE_FIELD`・`RELEASE_LICENSE` | `core/plugin.json` の版・説明・作者・ライセンスと、`core/LICENSE` を直す |
+| `VERSION_NOT_RAISED`・`VERSION_REUSED` | `core/plugin.json` の版を、使ったことの無い番号へ上げて、生成し直す |
+| `SCOPE_UNDECLARED` | 増えた範囲を確かめ、台帳の承認待ちに書く |
+| `OUTPUT_CHANGED`・`OUTPUT_STALE` | 手直しがあれば正本へ移してから、生成し直す |

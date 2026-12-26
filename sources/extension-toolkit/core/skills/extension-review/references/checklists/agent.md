@@ -1,71 +1,50 @@
-# エージェント単体定義チェックリスト
+# 役割定義のチェックリスト
 
-同梱・単体の Markdown 役割または Codex の単体 `agents/{name}.toml` を対象とする。単体 TOML は構文と `name`、`description`、`developer_instructions` の非空文字列を確認し、Markdown 固有の項目（A-1-1、A-1-2、A-2、見出し等）は NA。Markdown の検査では A-1-3 を NA とする。権限・目的・成果物は各形式の記載から評価する。個人環境の探索は行わず、対象範囲で役割を区別する。
+プラグインに同梱する Markdown の役割定義と、単体の定義（Claude Code 用の Markdown、Codex 用の TOML）を対象とする。
+出典: [命名とファイルの形式](../../../../references/policies/conventions-naming.md) の 7 節、[役割定義の手順](../../../agent-toolkit/references/procedures.md)
 
-## A-1. ファイル名・配置
+## A-1. 新構成: 本文と付与情報の分け方
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| A-1-1 | High | ファイル名が kebab-case + `.md`（例: `code-reviewer.md`） | [conventions.md](../../../../references/policies/conventions-structure.md) 節 1 |
-| A-1-2 | High | プラグイン同梱なら `plugins/{plugin}/agents/{name}.md`、グローバルなら `<Claude設定>/agents/{name}.md` | 同 節 2.1 |
-| A-1-3 | High | 単体 `agents/{name}.toml` を TOML として解析でき、`name`、`description`、`developer_instructions` がすべて非空文字列 | [機械検査](../../scripts/checks/run_checks.py) |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| A-1-1 | High | 本文が `core/agents/<役割>.md` にあり、frontmatter が `name`（ファイル名と同じ）と `description` だけである | `validate`（`SKILL_FIELD`） |
+| A-1-2 | High | モデルと道具の指定が、Claude Code のアダプターの `agents/<役割>.json` にある。使えない項目が無い | `validate`（`OVERLAY_` で始まるもの） |
+| A-1-3 | High | 本文が、道具の名前やホストの機能を前提にせず、登録の無いホストで本文だけを渡しても役割が分かる | 人 |
+| A-1-4 | Critical | 本文の frontmatter を読める | `validate`（`SKILL_FRONTMATTER`） |
 
-## A-2. frontmatter 必須項目
+## A-2. 旧構成と、単体の定義
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| A-2-1 | Critical | frontmatter（YAML）が valid（パース可能） | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 1 |
-| A-2-2 | High | `name` フィールドが存在し、ファイル名（拡張子なし）と完全一致 | 同 節 2.4 |
-| A-2-3 | High | `description` フィールドが存在する | 同上 |
-| A-2-4 | High | `model` フィールドが存在する（例: `sonnet` / `opus` / `haiku`） | 同上 |
-| A-2-5 | High | `tools` フィールドが存在し、許可ツールのカンマ区切りリスト | 同上 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| A-2-1 | Critical | Markdown の frontmatter を読める | `run_checks.py`（frontmatter 不正） |
+| A-2-2 | High | `name` がファイル名と同じで、`description`・`model`・`tools` がある | `description` は `run_checks.py`、ほかは人 |
+| A-2-3 | High | 単体の Codex 用 TOML に、`name`・`description`・`developer_instructions` が、空でない文字列である | `run_checks.py`（Codex エージェント） |
 
-## A-3. description（AI トリガー判定）
+TOML では、Markdown の節についての項目（A-4）を NA とし、`developer_instructions` の中身で役割と結果の形を見る。
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| A-3-1 | High | 専門領域が明示されている | [description-guide.md](../../../../references/guides/description-guide.md) 節 5 / 6.2 |
-| A-3-2 | High | 評価観点（何を見るか）が含まれている | 同上 |
-| A-3-3 | High | 起動条件（いつ呼ばれるか）が含まれている | 同上 |
-| A-3-4 | Medium | 改行が含まれない（YAML 単一行） | 同上 |
+## A-3. 説明文
 
-## A-4. 必須セクション
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| A-3-1 | High | 専門、見る観点、いつ呼ぶかが分かる | 人 |
+| A-3-2 | Medium | 1 行で書かれ、道具やモデルの指定を含まない | 人 |
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| A-4-1 | High | `## ロール定義`（1〜3 文の役割記述）が存在する | [conventions.md](../../../../references/policies/conventions-structure.md) 節 7 |
-| A-4-2 | High | `## 専門性`（専門領域 / 評価軸 / 参照する外部知識）が存在する | 同上 |
-| A-4-3 | High | `## 評価観点`（3 項目以上のチェックリスト）が存在する | 同上 / [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.4 |
-| A-4-4 | High | `## 出力フォーマット`（役割固有の成果物または総合判定）が定義されている | 同上 |
-| A-4-5 | Medium | `## プロンプトテンプレート`（起動時に渡すプロンプトのひな形）が存在する | 同上 |
+## A-4. 本文
 
-## A-5. 出力フォーマットの整合性
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| A-4-1 | High | 「ロール定義」「専門性」「評価観点」「出力フォーマット」「プロンプトテンプレート」の節がある | 人 |
+| A-4-2 | High | 評価観点が 3 項目以上あり、確かめられる形で書いてある | 人 |
+| A-4-3 | High | 出力に、重大度、根拠のファイルと行、未確認の扱い、結論の出し方がある。レビュー以外の役割では、成果物と引き渡しの条件がある | 人 |
+| A-4-4 | High | してはいけないこと（書き換え、範囲の外の読み取り、推測で補うこと）が書いてある | 人 |
+| A-4-5 | Medium | 雛形の差し替える箇所が、何を入れるか分かる名前である。根拠の資料の場所が、同梱の位置で解決する | 人 |
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| A-5-1 | High | 専門担当は職務に適した出力条件と引継ぎ先を明示し、総合レビュー担当の出力フォーマットは Critical / High / Medium / Low / Suggestion + 総合判定（APPROVE / CONDITIONAL_APPROVE / REJECT）の構造に従う | [review-perspectives.md](../review-perspectives.md) 節「総合判定ルール」 |
+## A-5. 権限と重なり
 
-## A-6. tools フィールドの最小権限
-
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| A-6-1 | Medium | `tools` が役割に必要な最小限のツールのみを許可している（例: レビュー専門家は Read, Grep, Glob のみ） | プラグイン同梱エージェント（`plugin-structure-reviewer.md` 等）の前例 |
-
-## A-7. 重複・差別化
-
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| A-7-1 | High | 既存エージェント（指定範囲で比較できるもの）と役割が重複していない、または差別化点が明示されている | [review-perspectives.md](../review-perspectives.md) 節 4 |
-
-## A-8. レビューエージェント並列起動（エージェント単体定義レビュー時）
-
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| A-8-1 | High | 専用チームなし、個別 3 名（`plugin-structure-reviewer` / `description-trigger-reviewer` / `architect`）並列起動された | [review-perspectives.md](../review-perspectives.md) 節 4 / [team-selection.md](../team-selection.md) |
-
-## A-9. プロンプトテンプレートの妥当性
-
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| A-9-1 | Medium | プロンプトテンプレート内の `{{変数名}}` が利用側でわかる名前になっている | [conventions.md](../../../../references/policies/conventions-structure.md) 節 7 |
-| A-9-2 | Medium | プロンプトテンプレートに「参照すべき規約」「出力フォーマット」が含まれている | 同上 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| A-5-1 | Medium | 許可する道具が、役割に要るものだけである。見るだけの役割に、書き込みやシェルを許していない | 人 |
+| A-5-2 | High | 役割を足した、道具を増やした、道具の指定を消したなら、公開範囲の拡大として承認待ちにある（新構成） | `validate`（`SCOPE_UNDECLARED`） |
+| A-5-3 | High | ほかの役割と重ならない。重なるなら、違いが書いてある | 人 |
+| A-5-4 | High | 役割を使うスキルの手順に、担当の登録が無い配布先での頼み方がある | 人 |
+| A-5-5 | High | 道具の制限が無いと危ない仕事を、本文の制約だけに頼っていない | 人 |

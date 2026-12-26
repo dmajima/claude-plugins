@@ -1,79 +1,43 @@
-# Case 07: プラグイン更新（--update-plugin モード）
+# Case 07: 掲載の説明を直す
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`marketplace.json` の `dev-toolkit` description を更新" |
-| 引数 | `--host claude --update-plugin dev-toolkit --description "新しい説明"` |
-| フラグ | `--update-plugin` |
-| 既存状態 | `marketplace.json` に `dev-toolkit` エントリ存在 |
+|---|---|
+| 起動フレーズ | 「カタログの `dev-toolkit` の説明を直して」 |
+| 引数 | `--update-plugin dev-toolkit --description "開発の定型作業をまとめて行う" --target claude-code,codex` |
+| 既存状態 | 新構成。`dev-toolkit` 0.2.0 が 2 つのカタログに載っている。`adapter.json` に説明の上書きは無い |
 
 ## 期待動作
 
-### Phase 1: モード判定 + エントリ特定
+### Phase 1: 直す場所を伝える
 
-`--update-plugin` 検出 → **プラグイン更新モード**。
-`marketplace.json` から `dev-toolkit` エントリを特定。未存在の場合はエラー終了し、`--add-plugin` への切替をユーザに案内する。
+- カタログの説明は正本から作られるので、直すのは `core/plugin.json` の `description` だと伝える。Claude Code だけ変えたいなら `adapter.json` の `display.description` になることも示す
+- 配布物の manifest も変わるので、版を上げる必要があることを伝える
 
-### Phase 2: 更新フィールド検証
+### Phase 2: 正本から合わせる
 
-引数で受け取ったフィールド（`--description` / `--source` のいずれか）の妥当性を検証:
+- 正本の説明と版（0.2.1）を直し、`build` と `validate` を通す
+- 載っている 2 つのカタログを並べて `register` をやり直す
+- README の説明の欄は手で書いた文として残るので、`sync-readme --description` で合わせる
 
-| フィールド | 検証 |
-|----------|------|
-| `--description` | 1〜200 文字、`禁止記号の例（U+00A7）` 記号不可 |
-| `--source` | `./plugins/` プレフィックス必須、パストラバーサル不可（`assert_source_safe`） |
+### Phase 3: 確かめる
 
-### Phase 3: marketplace.json 更新
-
-該当エントリの指定フィールドを更新（既存値は上書き）。他フィールドは維持。
-JSON 整合性検証（valid + name 一致 + source 実在）。
-
-### Phase 4: README 同期（ADR-019）
-
-対象ホストの `sync-readme --host claude --name <対象名> --description "新しい説明"` をプレビューし、カタログとの一致と該当セルだけの差分を確認して適用する。
-
-[`../references/readme-sync.md`](../references/readme-sync.md) のロジックに従い、リポジトリルート README のプラグイン一覧テーブルを再生成。
-バージョン列は各 `plugin.json` から自動取得（更新不要）。description 列のみ反映。
-
-### Phase 5: 検証
-
-| 項目 | 動作 |
-|-----|------|
-| `marketplace.json` JSON valid | 必須 |
-| 更新フィールド以外が無傷 | 必須 |
-| README テーブルの該当行が更新 | 必須 |
-| `plugins[]` 件数が変わっていない | 必須 |
-
-### Phase 6: 引き渡し
-
-```text
-dev-toolkit のエントリを更新し、README を同期しました。
-
-変更内容:
-- description: "{古い説明}" → "新しい説明"
-
-次のステップ:
-- marketplace-publish で git push + PR 作成
-- ハンドオフ
-```
+- `check.mjs` に合格する。`CATALOG_FORM` の「正本から作る内容と違う」が無い
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 変更ファイル | `marketplace.json`（指定フィールドのみ更新）/ `README.md`（テーブル更新） |
-| 標準出力 | 更新完了 + 差分 + 次ステップ |
+|---|---|
+| 変更ファイル | `core/plugin.json`、配布物、対応表、Claude Code のカタログ、`README.md` |
+| しないこと | カタログだけを手で書き換えること |
 | 終了状態 | 成功 |
 
 ## 分岐の根拠
 
-`--update-plugin` フラグ + 既存エントリあり → 更新モード。
-未存在エントリの場合はエラーで `--add-plugin` への切替を案内する。
+`--update-plugin` があり、直す項目が正本から作られるものである。
 
 ## 関連ケース
 
-- `case-02_add_plugin.md`（追加）
-- `case-04_sync_readme_only.md`（README 同期のみ）
-- `case-05_duplicate_blocked.md`（重複検出時の阻止、更新モード切替の選択肢提示）
+- [case-04](case-04_sync_readme_only.md)（版だけがずれている場合）
+- [case-14](case-14_legacy_version_by_hand.md)（旧構成の場合）

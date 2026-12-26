@@ -1,54 +1,49 @@
-# Case 01: 新規外形のみ作成
+# Case 01: 新しいプラグインの作成
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "新しいプラグイン `dev-toolkit` を作って" |
+|---|---|
+| 起動フレーズ | 「新しいプラグイン `dev-toolkit` を作って」 |
 | 引数 | `dev-toolkit` |
 | フラグ | なし |
-| 既存状態 | `dev-toolkit` プラグインが未存在 |
+| 既存状態 | `dev-toolkit` は `sources/` にも `plugins/` にも無い |
 
 ## 期待動作
 
-### Phase 1: パラメータ確認
+### Phase 1: 足りないことを尋ねる
 
-ユーザに以下を確認:
+目的と作者を尋ねる。最初のスキルの名前（例 `inspect`）、配布先、著作権者と年は、既定の値を示して、変えるかだけを確かめる。配布先の既定は Claude Code・Codex と標準版で、Copilot CLI は明示されたときだけ加える。
 
-- 1 行説明
-- 作者名、ライセンスの著作権者と年（`--copyright-holder` と `--year` で指定し LICENSE の表記を確認）、最初の共通スキル名（例 `inspect`）
-- 含めるアイテム種別（commands / skills / agents / hooks / mcp）
+### Phase 2: 作る
 
-### Phase 2: 命名衝突チェック
+`create` をプレビューし、作られるファイルを示す。承認を得てから適用する。
 
-`plugins/dev-toolkit/` の存在を確認。未存在なので新規作成へ進行。
+### Phase 3: 雛形を完成させる
 
-### Phase 3: 外形生成
+README の使い方と、配布先ごとの `readme.md`・`host.md` を、依頼の内容に合わせて書く。差し込み位置の 2 行は残す。スキルの中身は `skill-toolkit` に引き継ぐ。
 
-共通手順の `create` で両ホスト向けの生成案を確認し、承認後に適用する。カタログ登録と既存資産の移管は行わない。
+### Phase 4: 生成と検査
 
-### Phase 4: 検証
-
-- 両ホストの plugin.json が有効で、版と MIT ライセンスが一致
-- name = ディレクトリ名
-- README にプレースホルダ残存なし
+`build` と `validate` を動かす。新しいプラグインなので、全てのスキルが増えた範囲になる。台帳の承認待ちに書いてから、もう一度確かめる。
 
 ### Phase 5: 引き渡し
 
-生成ファイル一覧と、後続のスキル/コマンド/フック作成のための接続先（`skill-toolkit` 等）を提示。
+実演して承認を得る。残っている作業（スキルの中身、カタログへの登録、別の立場での検査）と担当を示す。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | `plugins/dev-toolkit/` 内の `.claude-plugin/plugin.json`、`.codex-plugin/plugin.json`、`README.md`、`LICENSE`、共通スキルと手順の雛形 |
-| 標準出力（要約） | 「`dev-toolkit` プラグイン外形を作成」+ 中身追加の案内 |
-| 終了状態 | 成功 |
+|---|---|
+| 変わるファイル | `sources/dev-toolkit/`、3 つの配布先の `client-adapters/<対象>/dev-toolkit/` と `distributions/<対象>/dev-toolkit/`、対応表、台帳 |
+| 報告 | 作ったファイル、検査の結果、残っている作業。カタログへの登録はしていないこと |
+| 終了状態 | 完了 |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは移管対象の指定なし である。
+同じ名前が無く、移す元の指定も無い。
 
 ## 関連ケース
 
-- [case-02 新規外形 + 既存スキル移管](case-02_shell_with_migration.md)
+- [case-02](case-02_shell_with_migration.md)（移す元がある場合）
+- [case-06](case-06_naming_collision.md)（名前が既にある場合）

@@ -1,60 +1,44 @@
-# Case 03: 既存プラグインへの追加配置
+# Case 03: 今あるプラグインに、手元のスキルを移す
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`dev-toolkit` プラグインに既存スキル `linter` を追加" |
+|---|---|
+| 起動フレーズ | 「`dev-toolkit` プラグインに、手元のスキル `linter` を追加」 |
 | 引数 | `dev-toolkit --add skill:linter` |
 | フラグ | なし |
-| 既存状態 | `dev-toolkit` プラグインが既存、`linter` スキルが未配置 |
+| 既存状態 | 新構成の `dev-toolkit` が掲載されている。配布先は Claude Code・Codex と標準版。`linter` はプロジェクトの設定にあり、プラグインには無い |
 
 ## 期待動作
 
-### Phase 1: プラグイン存在確認
+### Phase 1: 名前と範囲を確かめる
 
-`plugins/dev-toolkit/` の存在を確認。存在するため追加シナリオで進行。
+`sources/dev-toolkit/targets.json` から、配布先と、同じ名前のスキルやコマンドが無いことを確かめる。公開するスキルが増えることを示し、承認を得る。
 
-### Phase 2: 衝突確認
+### Phase 2: 登録して写す
 
-`plugins/dev-toolkit/skills/linter/` の存在を確認。未存在なので新規追加へ。
+`add-skill` で登録と骨組みを作り、骨組みを写した内容で置き換える。書き換えと配布先の決め方は [case-02](case-02_shell_with_migration.md) の Phase 3 から 5 と同じにする。
 
-### Phase 3: 移管実行
+### Phase 3: 周りを合わせる
 
-case-02 と同じ移管手順。
+`core/README.md` に説明を足し、版を上げて生成する。増えた範囲を台帳の承認待ちに書く。
 
-### Phase 4: プラグイン README 更新案内
+### Phase 4: 引き渡し
 
-「提供機能」が変わるため `readme-toolkit` への接続を提案。
-
-### Phase 4.5: ADR-024 / ADR-025 準拠化（追加スキルが旧構造の場合）
-
-case-02 と同じ要領で、追加対象スキルが **旧構造（廃止済）** を含む場合は新ルールに変換する。下記の旧構造は ADR-024/025 で廃止されており、新規スキルでは使用しない:
-
-| 旧構造（廃止済・追加スキル検出時のみ） | 変換後 |
-|---------------------------------|-------|
-| スキル直下 `scripts/{業務}/` | `scripts/{業務}/` にリネーム |
-| スキル直下 `requirements.txt` / `scripts/deps/requirements.txt` | **既存プラグイン直下** `scripts/setup/requirements.txt` にマージ（バージョン競合あればユーザ確認） |
-| スキル直下 `setup_venv.sh` / `setup_venv.sh` 等 | 削除（プラグイン直下 `setup_venv.sh` を再利用） |
-
-バージョン競合時の 3 択分岐（上書き / 維持 / キャンセル）は case-02 Phase 5.5 の競合判断分岐と同じ動作とする（キャンセル時は追加全体をロールバック）。
-
-### Phase 5: 検証 + 引き渡し
-
-通常の検証 + マーケットプレイス公開済みの場合は `marketplace-publish` で更新公開を提案。
+カタログの版の同期は `marketplace-toolkit`、公開の判定は `marketplace-publish` の担当と伝える。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | `plugins/dev-toolkit/skills/linter/`（移管） |
-| 標準出力（要約） | 「`linter` スキルを `dev-toolkit` プラグインに追加」+ README 更新と公開の案内 |
-| 終了状態 | 成功 |
+|---|---|
+| 変わるファイル | `core/skills/linter/`、`targets.json`、必要ならアダプター、README、版、配布物、対応表、台帳 |
+| 報告 | 増えたスキルと配布先、検査の結果、残っている作業 |
+| 終了状態 | 完了。移す元は変わらない |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーはプラグイン名 = 既存プラグイン である。
+指定された名前のプラグインが既にある。
 
 ## 関連ケース
 
-- [case-04 settings.json からフック抽出してプラグイン化](case-04_hook_extraction.md)
+- [case-11](case-11_legacy_in_place.md)（プラグインが旧構成の場合）

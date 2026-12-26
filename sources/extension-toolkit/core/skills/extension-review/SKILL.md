@@ -1,170 +1,133 @@
 ---
 name: extension-review
-description: "Claude Code・Codex のプラグイン、スキル、カタログ、フック、コマンド、エージェントとチームを検査し、根拠付きの総合判定を報告する。「スキルをレビュー」「プラグインを全体チェック」「マーケットプレイスをレビュー」で使う。Use when reviewing extensions and catalogs. SKIP when creating a package (plugin-toolkit) or publishing (marketplace-publish)."
+description: "プラグイン・スキル・フック・コマンド・役割定義・チーム・カタログを、作った担当とは別の立場で検査し、根拠付きの総合判定を報告する。移行の前後で公開範囲が変わっていないかの比較にも使う。「スキルをレビュー」「プラグインを全体チェック」「マーケットプレイスをレビュー」で使う。Use when reviewing extensions and catalogs. SKIP when creating a package (plugin-toolkit) or publishing (marketplace-publish)."
+compatibility: Node.js 24 以上、Git、Bash、Python 3.11 以上（PyYAML）が要る。
 ---
 
 # Extension Reviewer
 
-[両ホストの作成・実行手順](../../references/authoring.md)で対象と作業 ID を確認する。以下の専用形式は該当する出力先だけに適用する。
-
-[共通の生成・検査手順](../../references/native.md)を優先する。両カタログと共通スキルを `check.mjs` で確認する。以下の Claude Code 固有項目は該当する配布対象だけで検査する。`TOOLKIT` はこのスキルの2階層上、`SKILL_DIR` はこの文書の親ディレクトリ。
-
-Claude Code と Codex の拡張要素（スキル・プラグイン・コマンド・エージェント・チーム・フック）を **多角的に横断レビュー** するスキル。実装エンジニア・アーキテクト・セキュリティエンジニア等の複数エージェントを並列起動し、専門観点別の指摘を統合する（ADR-006 並列起動最低 3 名・ADR-011 専門家分散準拠）。
+拡張を、作った担当とは別の立場で検査し、根拠を付けて総合判定を出す。対象の決め方と進捗の残し方は [共通の進め方](../../references/authoring.md) に従う。
 
 ## 責務
 
-- 対象種別の判定とレビュー観点の選定
-- 複数の専門エージェントの **並列起動**（最低 3 名）
-- 観点別レビュー結果の統合・優先度付け（Critical / High / Medium / Low）
-- 構造妥当性・内容妥当性・パスポータビリティ・AI 誤認回避・evals 充実度の確認
-- **レビュー結果報告前の [`references/checklists/`](references/checklists/) 全項目走査（MANDATORY）**
-- 修正提案（任意で実施、合意のもとで適用）
+- 対象の種類と構成（新構成・旧構成）を見分け、見る観点と担当を決める
+- 機械検査を動かし、機械で分からない意味・文章・妥当性を、独立した担当に評価してもらう
+- 規格への適合、このリポジトリの設計、ホストでの実測を分けて採点する
+- 移行や更新の前後で、公開範囲と通知の到達を比べる
+- 指摘を重大度の順にまとめ、直すスキルを示す
 
 ## 責務外（他スキルが担当）
 
-| 業務 | 担当スキル |
-|-----|----------|
-| 拡張要素の新規作成 | 各 `*-toolkit` |
-| マーケットプレイス公開 | `marketplace-publish` |
-| 修正の実装 | レビュー結果に基づき各 `*-toolkit` を再起動 |
+| 業務 | 担当 |
+|---|---|
+| 拡張の新規作成、指摘の修正 | 種別ごとの `*-toolkit`（[共通の進め方](../../references/authoring.md)の 3 節） |
+| 旧構成から新構成への移行 | `restructure-toolkit` |
+| カタログへの登録と解除 | `marketplace-toolkit` |
+| 公開の判定と記録 | `marketplace-publish` |
 
 ## トリガー条件
 
-- 「`{name}` スキルをレビュー」「`{name}` プラグインをチェック」
-- 「`{name}` マーケットプレイスをレビュー」「`marketplace.json` 妥当性チェック」
-- 「`{path}` の構造妥当性を確認」
-- 「公開前に多角レビュー」
+- 「`{name}` スキルをレビュー」「`{name}` プラグインを全体チェック」
+- 「マーケットプレイスをレビュー」「`marketplace.json` が正しいか確かめて」
+- 「このディレクトリの構造が規約に合うか見て」「公開前に多角レビュー」
+- 「移行の前後で、使えるものが減っていないか確かめて」
 
-このスキルを起動しないケース:
-
-- 「新しいスキルを作って」（→ `skill-toolkit`）
-- 「マーケットプレイスに公開」（→ `marketplace-publish`、ただし内部で本スキルを呼ぶ場合あり）
+「新しいスキルを作って」は `skill-toolkit`、「公開して」は `marketplace-publish` へ渡す。
 
 ## 前提
 
-- レビュー対象が既存（パスを Read 可能）
-- 対象種別（スキル / プラグイン / コマンド / エージェント / フック）が判定可能
+| 決めること | 決まっていないとき |
+|---|---|
+| 対象のパス | 尋ねる。無いパスと、検査範囲の外のパスでは、何も評価せずに止まる |
+| 目的（作業中の確認、掲載・公開の前、移行の前後の比較） | 依頼から読み取る。分からなければ「作業中の確認」とし、報告に書く |
+| 対象の配布先 | 全ての配布先を見る。絞られたら、見なかった配布先を報告に書く |
+| 比べる基準のコミット | 版・公開範囲・前後の比較に使う。分からなければ、その項目を未検査にする |
+
+検査に要る道具が無いときは、その検査を未検査と書き、ほかを続ける。
 
 ## 実行モード判定
 
 | 入力 | モード | 動作 |
-|-----|-------|------|
-| `--non-interactive` と `--auto-fix` を併用 | 非対話で自動修正 | 質問せず、置換内容が一意な軽微な指摘だけを修正し、未解決の指摘を報告 |
-| `--non-interactive` のみ | 非対話 | 自動レビュー、結果のみ提示、修正は実施しない |
-| `--auto-fix` のみ | 自動修正 | 軽微で明確な修正だけを適用し、判断を要する内容はユーザに確認 |
-| 上記以外 | 対話 | 観点・修正方針をユーザに確認 |
-
-セキュリティ上の指摘、構造変更、置換値が未確定のプレースホルダは自動修正しない。
+|---|---|---|
+| `--non-interactive` と `--auto-fix` | 非対話で自動修正 | 尋ねずに、直し方が 1 つに決まる軽微な指摘だけを直し、残りを報告する |
+| `--non-interactive` だけ | 非対話 | 尋ねずに評価し、結果だけを示す。直さない |
+| `--auto-fix` だけ | 自動修正 | 同じ軽微な指摘だけを直し、判断が要るものは尋ねる |
+| どちらも無い | 対話 | 観点の追加と、直すかどうかを尋ねる |
 
 ## 実行フロー
 
-### 1. 対象判定
+### 1. 種類と構成を見分ける
 
-| 対象 | 判定基準 |
-|-----|--------|
-| スキル | `SKILL.md` 含むディレクトリ |
-| プラグイン | `.claude-plugin/plugin.json` または `.codex-plugin/plugin.json` を含むディレクトリ |
-| マーケットプレイス | `.claude-plugin/marketplace.json` または `.agents/plugins/marketplace.json` を含むリポジトリルート |
-| コマンド | 既定の `commands/{name}.md` またはマニフェストで明示されたコマンドファイル |
-| エージェント | 同梱・単体の Markdown 役割、単体の Codex `agents/{name}.toml`（設定ファイルと区別） |
-| チーム | チーム定義ファイル |
-| フック | `adapters/claude-code.json`、既存の `hooks/hooks.json`、各マニフェストの明示指定先 |
+`sources/<名前>/targets.json` があれば新構成、`plugins/<名前>/` だけなら旧構成。
 
-### 2. レビュー観点の選定
+| 種類 | 新構成の場所 | 旧構成の場所 | チェックリスト |
+|---|---|---|---|
+| プラグイン | `sources/<名前>/` と `client-adapters/<対象>/<名前>/` | `plugins/<名前>/` | [plugin](references/checklists/plugin.md)・[versioning](references/checklists/versioning.md)・[scripts-policy](references/checklists/scripts-policy.md) と、含むものの全て |
+| スキル | `core/skills/<スキル>/` | `skills/<スキル>/` | [skill-target](references/checklists/skill-target.md) |
+| フック | `core/features.json`、アダプターの `hooks.json`・`run.mjs` | manifest が指す設定、`hooks/hooks.json` | [hook](references/checklists/hook.md) |
+| コマンド | `client-adapters/claude-code/<名前>/commands/` | `commands/`、manifest が指す場所 | [command](references/checklists/command.md) |
+| 役割定義 | `core/agents/`、Claude Code のアダプターの `agents/` | `agents/`、単体の Markdown か TOML | [agent](references/checklists/agent.md) |
+| チーム | `core/references/teams/` | `references/teams/` | [team](references/checklists/team.md) |
+| README | `core/README.md`、アダプターの `readme.md` | `README.md` | [readme-doc](references/checklists/readme-doc.md) |
+| カタログ | 3 つのカタログとルートの README | Claude Code と Codex の 2 つ | [marketplace](references/checklists/marketplace.md) |
 
-詳細は [references/review-perspectives.md](references/review-perspectives.md) を参照。
+全ての対象に [common](references/checklists/common.md) を、最後に [process](references/checklists/process.md) を使う。移行や更新の前後を比べるときは [migration](references/checklists/migration.md) を足す。
+`distributions/` を渡されたら、正本の側を見る。配布物は、作り直した結果との一致で確かめる。ホストに導入された写しを渡されたら、正本のあるリポジトリを尋ねる。
 
-| 対象 | 主な観点（最低 3 名のエージェント担当） |
-|-----|-------------------------------------|
-| スキル | 実装品質 / アーキテクチャ / テスト・evals |
-| プラグイン | 全スキル/コマンド/フック横断 + マーケットプレイス整合性 |
-| マーケットプレイス | `marketplace.json` 妥当性 / マーケットプレイス README 整合性（ADR-019 同期）/ プラグイン一覧テーブルの正確性 |
-| コマンド | 実装品質 / セキュリティ（実行コマンドの危険性） |
-| エージェント | 観点網羅性 / 専門性の妥当性 |
-| チーム | 観点網羅性 / メンバー相補性 / サイズ妥当性 |
-| フック | セキュリティ（command 実行内容） / パスポータビリティ |
+### 2. 機械検査を動かす
 
-### 3. チームの選定 + 並列レビュー実施
+[自動検査の手順](references/automated-checks.md) に従う。新構成では `validate`・`check.mjs`・`run_checks.py`、旧構成では `layout.mjs`・`check.mjs`・`run_checks.py` を使う。未検査（終了コード 2、`not_checked`）を書き出しておく。
 
-レビューは **専門家を集めたチーム単位で起動** する（単独レビュアーへの集約を避け、観点ごとに分散）。
+### 3. 担当を決めて、評価を頼む
 
-対象別の採用チームと専門家エージェント一覧は [references/team-selection.md](references/team-selection.md) を参照。
+[チームの選び方](references/team-selection.md) で、最低 3 人の担当と観点を決める。実装の経緯を知らない新しい担当に、[渡すもの](../../references/checklists/review-freshness.md) をそろえて頼む。起こし方は [ホスト別の補足](../../references/host.md) に従う。
+独立した担当を用意できない観点は「未実施」とし、自分の見直しで代えない。
 
-ホストの並列委譲機能で、過去の結論を渡さず独立評価する。専用チームが使えない場合も [選定表](references/team-selection.md) の観点を配分し、同時枠を超える役割は複数回に分ける。利用できない機能と担当の対応を記録し、未実施を合格に含めない。
+### 4. チェックリストを通す（必須）
 
-### 4. 共通自動チェック
+担当の評価と機械検査の結果がそろったら、1 の表のチェックリストを全項目見て、OK・NG・NA・未確認のどれかを付ける。付け方と記録の形は [チェックリストの使い方](references/checklist-selection.md) にある。これが済むまで、総合判定を決めない。
 
-[機械検査手順](references/automated-checks.md) に従い、レビューと並行して `run_checks.py` を実行する。対象パス、版比較の基準、対象数、失敗・省略、JSON の各指摘を確認する。
-[配布検査](../../references/native.md) の `node <plugin>/scripts/native/check.mjs --root <repo>` でカタログ、公開範囲、フック分離も調べる。実機で未実行の動作は未検証とする。
+### 5. 3 つに分けて採点する
 
-### 5. 結果統合
+| 面 | 見ること | 判定 |
+|---|---|---|
+| 規格 | Agent Plugins v1.0.0 と Agent Skills への適合 | 合格・不合格・未検査・対象外 |
+| 設計 | このリポジトリの決まり（配置・分類・版・台帳など）と、内容の妥当性 | 合格・不合格・未検査 |
+| 実測 | ホストでの導入・発見・実行・通知の到達 | 機能と配布先ごとに、台帳の 6 つの区分 |
 
-各エージェントの結果と自動チェック結果を統合し、優先度別に整理（Critical / High / Medium / Low / Suggestion + 総合判定 APPROVE / CONDITIONAL_APPROVE / REJECT）。詳細フォーマットは [`references/review-perspectives.md`](references/review-perspectives.md) の「総合判定ルール」を参照。
+分け方と、指摘のまとめ方、総合判定（`APPROVE`・`CONDITIONAL_APPROVE`・`REJECT`）の条件は [レビューの観点](references/review-perspectives.md) に従う。
 
-### 6. チェックリスト走査（**最重要・MANDATORY**）
+### 6. 報告する
 
-**ユーザへの最終報告を組み立てる前に必ず実施する。本ステップを省略してレビュー結果を報告してはならない。**
+3 つの面の判定、総合判定、重大度ごとの指摘（ファイルと行、問題、直し方）、チェックリストの記録、未検査と未実施の理由を示す。担当を減らした場合や、委譲の方法を変えた場合は、そのことも書く。
 
-| 動作 | 内容 |
-|-----|------|
-| 適用ファイル選定 | [`references/checklist-selection.md`](references/checklist-selection.md) 節 2 のテーブルから対象種別に応じた適用ファイルを決定 |
-| 全項目走査 | 適用ファイル（`common.md` + 対象種別別 + `process.md` + 該当時 `versioning.md` / `scripts-policy.md`）の全項目を走査 |
-| 判定 | 各項目を OK / NG / NA / 未確認（後二者は理由必須）の 4 値で判定 |
-| 未確認項目の解消 | High 以上に未確認が残る場合、追加レビューまたは未確認理由の確定 |
-| 通過記録の作成 | 適用ファイルごとに項目数 / OK / NG / NA / 未確認の集計を組み立てる |
+### 7. 直す、または引き渡す
 
-このステップ完了まで「総合判定」を確定してはならない。詳細は [`references/checklist-selection.md`](references/checklist-selection.md) を参照。
+| 結果 | 次にすること |
+|---|---|
+| `APPROVE` で、公開の希望がある | `marketplace-publish` を案内する |
+| High 以上の未確認がある | 確かめる方法を示し、確かめた後の再レビューを勧める。公開は勧めない |
+| Critical か High がある | 直すスキルを示し、直した後の再レビューを勧める |
 
-### 7. 修正提案 / 自動修正
-
-| モード | 動作 |
-|-------|------|
-| 通常 | 結果を提示、修正は別スキル（`*-toolkit`）で実施するよう案内 |
-| `--auto-fix` | 明らかなパス表記や書式など、置換内容が一意な軽微な指摘だけを自動修正 |
-
-自動修正の対象外: 構造的問題（責務分離違反）/ description 不適切 / セキュリティ指摘（必ずユーザ確認）。
-
-修正後は関係する項目を再検査し、差分、自動修正件数、残る指摘と手動での対応箇所を報告する。規則の例示と実際の違反を区別する。非対話の自動修正では Critical または High の指摘が残れば `exit 1`、解消していれば `exit 0` とし、未確認の有無と公開可否を別に示す。
-
-### 8. 引き渡し
-
-**作業完了報告の前に**: 本スキルは「レビュー結果レポート」自体が成果物のため、[`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) 節 2.4 の動作デモは原則対象外（節 2.4.4 の ADR 追加等と同様、レポート生成は実行確認済み）。ただし、レビュー結果に基づく **修正フェーズへの委譲時** は該当 `*-toolkit` 側でデモ承認を取得する責務がある（ADR-032）。
-
-| 結果 | 接続先 |
-|-----|-------|
-| `APPROVE` で公開希望あり | `marketplace-publish` への接続を提案 |
-| High 以上の未確認あり | 未確認の理由を報告し、必要な確認後に再レビュー。公開提案は保留 |
-| Critical/High の指摘あり | 該当 `*-toolkit` への接続を提案（修正後再レビュー推奨、修正完了時にはデモ承認も必要）|
-
-報告には [`references/checklist-selection.md`](references/checklist-selection.md) 節 5 の「チェックリスト通過記録」テーブルを **必ず含める**。
+`--auto-fix` では、[自動で直してよいもの](../../references/checklists/validation-rules.md) だけを直し、機械検査をやり直して、直した件数と残りを報告する。`--non-interactive` も指定されていれば、Critical か High が残ったときに失敗（終了状態 1）で終える。
 
 ## 重要な制約
 
-- **【最重要・MANDATORY】レビュー結果報告の直前に必ず [`references/checklists/`](references/checklists/) の適用ファイル全項目を走査する**。未走査・部分走査での総合判定確定は禁止。High 以上の未確認項目がある場合、総合判定は最大 `CONDITIONAL_APPROVE` とし、未確認理由を報告に明記する
-- **専用チームまたは同等の独立並列評価で起動**（[`../../references/teams/`](../../references/teams/) のチーム定義に従う）
-- **レビューは必ずフレッシュ Agent インスタンスで起動**（[`../../references/checklists/review-freshness.md`](../../references/checklists/review-freshness.md)、ADR-021 準拠）。修正実装と同一コンテキストでレビューを行わない。スポーンプロンプトに必須引き継ぎ事項（目的 / 役割 / ユーザー指摘 / 対象 / 観点 / フォーマット）を明記し、引き継ぎ禁止事項（過去レビュー結論等）を含めない
-- 標準は最低 3 名（観点が 2 つに固定の場合は 2 名でも可）。メンバーは並列起動（独立観点）
-- 自動修正は軽微な指摘のみ。セキュリティ指摘は必ずユーザ確認
-- このスキル自身では構造変更を伴う修正は行わない
-- ユーザに選択を求める場合は 質問機能または会話（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) + [`../../references/guides/askquestion-strategy.md`](../../references/guides/askquestion-strategy.md)）
-- PowerShell スクリプトのレビュー観点は [`../../references/guides/powershell-pitfalls.md`](../../references/guides/powershell-pitfalls.md)
-- レビュー対象のコミット粒度は [`../../references/policies/commit-granularity.md`](../../references/policies/commit-granularity.md) 節 7 に従い、専門家レビューで判定する
-- 作業完了報告前に [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) に基づく自己検証を実施
+- チェックリストを全部通す前に、総合判定を決めない。
+- 作った担当、直した担当の自己確認を、レビューに数えない。
+- 未検査・未実施・実測の無い機能を、合格に数えない。形の検査の合格を、ホストで動く証拠にしない。
+- リリース条件や配置の不合格を、規格の違反と書かない。
+- 旧構成のプラグインに、新構成の置き場を求めない。`distributions/` を直接直さない。
+- 安全の指摘、構造の変更、説明文を、自動で直さない。必ず利用者に確かめる。
+- 見つけた秘密の値を、報告・進捗・担当への依頼に書かない。
 
 ## 参照
 
-| 用途 | ファイル |
-|-----|---------|
-| **【最重要】レビュー全項目チェックリスト** | [`references/checklists/`](references/checklists/) |
-| 命名・配置規約 | [`../../references/policies/conventions-structure.md`](../../references/policies/conventions-structure.md) |
-| AI 誤認回避 | [`../../references/policies/ai-readability.md`](../../references/policies/ai-readability.md) |
-| ポータブルパス | [`../../references/policies/path-portability.md`](../../references/policies/path-portability.md) |
-| evals 設計 | [`../../references/guides/eval-guide.md`](../../references/guides/eval-guide.md) |
-| 検証ルール（SSOT） | [`../../references/checklists/validation-rules.md`](../../references/checklists/validation-rules.md)（全節） |
-| アーキテクチャ決定 | [`../../references/architecture/decisions-001-010.md`](../../references/architecture/decisions-001-010.md) |
-| レビューフレッシュ起動原則 | [`../../references/checklists/review-freshness.md`](../../references/checklists/review-freshness.md) |
-| 自己完結性ポリシー | [`../../references/policies/self-containment.md`](../../references/policies/self-containment.md) |
-| レビュー観点 | [`references/review-perspectives.md`](references/review-perspectives.md) |
-| チーム選定 | [`references/team-selection.md`](references/team-selection.md) |
-| 自動チェック | [`references/automated-checks.md`](references/automated-checks.md) |
-| 動作例 | [`evals/`](evals/) |
+| 用途 | 資料 |
+|---|---|
+| 何を、どの道具か人が確かめるか | [検証ルール](../../references/checklists/validation-rules.md) |
+| 置き場の決まり | [構造規約](../../references/policies/conventions-structure.md) |
+| 生成と検査のコマンド | [生成と検査の手順](../../references/native.md) |
+| チームの定義 | [plugin-review-team](../../references/teams/plugin-review-team.md)・[skill-review-team](../../references/teams/skill-review-team.md)・[hook-security-team](../../references/teams/hook-security-team.md) |
+| 尋ね方 | [利用者との対話](../../references/guides/user-interaction.md) |
+| 終える前の自己検証 | [作業を終える前の確認](../../references/checklists/completion-checklist.md)（レビューだけなら実演は要らない） |

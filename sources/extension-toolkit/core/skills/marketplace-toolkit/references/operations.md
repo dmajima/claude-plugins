@@ -1,169 +1,153 @@
-# 操作詳細（マーケットプレイス本体管理）
+# カタログの操作
 
-`marketplace-toolkit` の各操作モードの詳細手順。
+`TOOL`・`CHECK`・`ROOT` の意味は [生成と検査の手順](../../../references/native.md) と同じ。書く操作は、`--apply` を付けるまでプレビューになる。
 
-## モード判定
+## 1. 3 つのカタログ
 
-掲載解除は対象カタログの有無にかかわらず先にモード D に進む。カタログ未作成の場合は変更せず停止する。その他の従来モードは次の順で判定する。
+| | Claude Code | Codex | Copilot CLI |
+|---|---|---|---|
+| ファイル | `.claude-plugin/marketplace.json` | `.agents/plugins/marketplace.json` | `.github/plugin/marketplace.json` |
+| `--target` | `claude-code` | `codex` | `copilot` |
+| 参照先の項目 | `source` | `source.path`（`source.source` は `local`） | `source` |
+| 参照先の値 | `./distributions/claude-code/<名前>` | `./distributions/codex/<名前>` | `./distributions/copilot/<名前>` |
+| ほかの必須の項目 | `name`、`description` | `name`、`category`、`policy`（`installation` は `AVAILABLE`、`authentication` は `ON_INSTALL`） | `name`、`description` |
+| 導入のコマンド | `/plugin install <名前>@<ID>` | `codex plugin add <名前>@<ID>` | `copilot plugin install <名前>@<ID>` |
 
-```mermaid
-flowchart TD
-    A[起動] --> B{対象パスの<br>marketplace.json}
-    B -->|未存在| C[新規構築モード]
-    B -->|存在| D{フラグ}
-    D -->|--add-plugin| E[プラグイン追加モード]
-    D -->|--update-plugin| F[プラグイン更新モード]
-    D -->|--sync-readme| H[README 同期モード]
-    D -->|なし or 自然言語| I[ユーザに用途確認]
+- `<ID>` はカタログの `name`。3 つとも違う名前にする。プラグインの側では `adapter.json` の `catalog.id` に同じ値を書く。食い違うと登録が止まる。
+- 項目は正本から作られる。説明は `adapter.json` の `display.description`（無ければ `core/plugin.json` の説明）、分類は `display.category`。
+- 版と `dependencies` は書かない。別のカタログへの依存の許可は、Claude Code のカタログの最上位だけに書く。
+- 標準版はどれにも載せない。利用者は `distributions/portable/<名前>` を直接指定する。
+
+## 2. 操作の選び方
+
+| したいこと | 操作 | カタログ | 台帳 |
+|---|---|---|---|
+| 載せる、正本に合わせ直す | `register` | 指定したものを変える | 変えない |
+| README の版だけを合わせる | `sync-readme` | 変えない | 変えない |
+| まだ公開していない掲載を外す、台帳の無いリポジトリで外す | `unregister` | 指定したものを変える | 変えない |
+| 公開した掲載を止める、正常な内容に差し替える | `withdraw`（`marketplace-publish`） | 変える | 書く |
+| 旧構成から新しい配布物へ向け直す | `switch`（`restructure-toolkit`） | Claude Code と Codex を同時に変える | 書く |
+
+## 3. カタログを作る
+
+### 3.1 作る場所
+
+Git のルートにするフォルダを、利用者に確かめる。ホーム、ドライブやファイルシステムの直下、OS のフォルダ、それらを指すリンクは断る。
+同じ名前のファイルが既にあれば、上書きせずに、ぶつかるものを示して止まる。Git の初期化は、頼まれたときだけ行う。
+
+次の 2 行が無ければ、カタログと一緒に足す。既にあるファイルに足すときは、足す行を示して確かめる。
+
+| ファイル | 行 | 無いとどうなるか |
+|---|---|---|
+| `.gitattributes` | `* text=auto eol=lf` | Windows で複製した人の手元で改行が変わり、検査が `TEXT_NEWLINE` で不合格になる |
+| `.gitignore` | `/.agent/.local/` | 進捗や、氏名を含む設定がコミットに混ざる |
+
+### 3.2 載せるプラグインがあるとき
+
+最初の登録で、カタログも一緒に作る。
+
+```sh
+node "$TOOL" register --root "$ROOT" --name example --target claude-code,codex --marketplace acme
 ```
 
-## モード A: 新規構築
+- 作られるカタログの ID は、`adapter.json` の `catalog.id` の値。`create` に `--marketplace acme` を渡していれば、`acme-claude-plugins`・`acme-codex-plugins` になっている。
+- `--marketplace` の値は、その ID の前半（`acme`）か、ID そのもの。`adapter.json` と違うと止まる。新しく作ってよいという指定も兼ねるので、付けずにカタログが無いと止まる。
+- 所有者の名前は、プラグインの作者名になる。違うときは、作った後にカタログの `owner.name` を直す。
 
-### 必須入力
+### 3.3 まだプラグインが無いとき
 
-| 項目 | 説明 | 例 |
-|-----|------|---|
-| `name` | マーケットプレイス名（kebab-case） | `acme-claude-plugins` |
-| `owner.name` | オーナー名 | `acme-corp` |
-| `description` | 1〜2 文の概要 | "Acme Corp 内製 Claude Code プラグインマーケットプレイス" |
-| `target-path` | 配置先（git リポジトリのルート） | `/path/to/repo` |
+[雛形](../../../references/templates/marketplace/)から、使うホストのカタログと、ルートの `README.md` を写す。
 
-### 手順
+1. カタログの ID、所有者の名前、目的、リポジトリの URL を確かめ、`{ }` を全て埋める。決まっていない URL は「未定」と書き、利用者に伝える。
+2. 使わないホストのカタログと、README のその節を消す。
 
-1. `<target-path>` が存在しないか、空ディレクトリであることを確認
-2. `<target-path>/.claude-plugin/` ディレクトリ作成
-3. テンプレート [`../../../references/templates/marketplace/.claude-plugin/marketplace.json`](../../../references/templates/marketplace/.claude-plugin/marketplace.json) をコピー、プレースホルダ置換:
-   - `{marketplace-name}` → `name`
-   - `{owner-name}` → `owner.name`
-   - `{description}` → `description`
-4. テンプレート [`../../../references/templates/marketplace/README.md`](../../../references/templates/marketplace/README.md) を `<target-path>/README.md` にコピー、プレースホルダ置換
-5. `.gitignore` を生成（`<Claude設定名>/.local/` 等を含む）
-6. JSON valid 検証
-7. Git 未初期化で本人が初期化を希望した場合だけ `git init` を案内する。実行の承認は別に確認する。
+空のカタログは、Claude Code と Codex に登録できる（Copilot CLI では確かめていない）。後から `create` で作るプラグインは、既にあるカタログの ID を引き継ぐ。プラグインが 1 つも無い間は、`check.mjs` は「プラグインが無い」で止まるので、JSON と、README の表の形を目で確かめる。
 
-### 任意入力
+### 3.4 Copilot CLI のカタログを足すとき
 
-| 項目 | 説明 |
-|-----|------|
-| `allowCrossMarketplaceDependenciesOn` | Claude Code の必須依存の提供元だけを Claude 用カタログのルートで許可する。任意参照は含めない |
-| `marketplace-url` | リポジトリ URL（README に埋め込む。後から追加でも可） |
+- 対象のプラグインの配布先に `copilot` があること。無ければ `plugin-toolkit` で足す。公開の範囲が広がるので、台帳の承認待ちに書く。
+- カタログが無ければ、`--marketplace` を付けなくても、`adapter.json` の `catalog.id` の名前で作られる。ほかの 2 つと前半がそろっているかを、登録の前に確かめる。公開した後は変えられない。
+- Copilot CLI は、このカタログを `.claude-plugin/marketplace.json` より先に読む。前から同じリポジトリを登録していた利用者には、カタログの名前が変わって見え、登録し直しが要る。README に書く。
+- 実機で確かめていない間は、掲載を「未実測」とする。掲載の条件は `marketplace-publish` が判定する。
 
-## モード B: プラグイン追加
+## 4. 登録する
 
-### 必須入力
+`register` は、正本を組み立て直して誤りが無いことを確かめ、カタログの項目と、README の行を書く。
 
-| 項目 | 説明 | 例 |
-|-----|------|---|
-| `plugin-name` | 追加するプラグイン名 | `dev-toolkit` |
-| `description` | プラグインの 1〜2 文説明 | |
-| `source` | プラグインのソース（通常は `./plugins/{plugin-name}`） | `./plugins/dev-toolkit` |
+- 新しい項目は、名前の順に入る。ほかのプラグインの項目は変わらない。
+- 既に載っている名前なら、項目を正本の内容で置き換える。別のプラグインと名前がぶつかっていないかを、先に確かめる。
+- 依存先が載っているかは見ない。`check.mjs` で確かめる。
+- 実測の記録が無くても書ける。Claude Code と Codex では、台帳のあるプラグインを実測なしで載せると、`check.mjs` が不合格にする。公開できるかは `marketplace-publish` が判定する。
+- 旧構成が残っているプラグインは、Claude Code と Codex には登録できない（`switch` を使う）。Copilot CLI には、新しい配布物を登録できる。
 
-### 手順
+## 5. 掲載の内容を直す
 
-1. `marketplace.json` を読込
-2. `plugins[]` に既存エントリがないか確認（重複チェック）
-3. **アルファベット順**で挿入位置を決定し、新エントリ追加:
-   ```json
-   {
-     "name": "{plugin-name}",
-     "source": "{source}",
-     "description": "{description}"
-   }
-   ```
-4. JSON 整合性検証
-5. README 同期（[readme-sync.md](readme-sync.md) に従う）
-6. プラグインの実体（`<source>/.claude-plugin/plugin.json`）が存在することを確認
+カタログを直接直さない。
 
-### 注意
+1. 説明や分類は、`core/plugin.json` か `adapter.json` を直す。配布物が変わるので、版も上げる。
+2. `build` と `validate` を通す。
+3. 載っているカタログを全て `--target` に並べ、`register` をやり直す。
+4. README の説明は、手で書いた文が残る。合わせるなら `sync-readme` に `--description "<新しい説明>"` を付ける。
 
-- バージョン情報は `marketplace.json` に **記載しない**（`plugin.json` から README 同期時に取得）
-- 重複エントリは追加せず、ユーザに「更新モードに切り替えますか？」と確認
+## 6. 掲載を外す
 
-## モード C: プラグイン更新
+1. 公開した掲載か（利用者が使っているブランチに入っているか）を確かめる。公開したものは `marketplace-publish` に渡す。
+2. `unregister` をプレビューし、外すカタログ、消えるか残る README の行、残る本体を示す。
+3. 依存する側が Claude Code のカタログに残っていると止まる。先に依存する側を外すか、依存の宣言を見直す。Codex と Copilot CLI では止まらないので、依存する側の README に案内が残らないかを見る。
+4. 承認を得て適用する。2 つ以上のカタログを指定した場合、1 つでも外せなければ、どれも変わらない。
 
-### 必須入力
+## 7. 本体も消す依頼
 
-| 項目 | 説明 |
-|-----|------|
-| `plugin-name` | 更新対象プラグイン名 |
-| 更新フィールド | `description` / `source` のいずれか |
+消す操作は、道具に無い。次を全て満たすときだけ、掲載を外した後に、別の作業として手で消す。1 つでも欠ければ、掲載も外さずに止まる。
 
-### 手順
+- [ ] 非対話では `--also-delete-files` と `--confirm-destructive` の両方がある。対話では、掲載の解除とは別に、消してよいかを確かめた
+- [ ] どのカタログにも載っておらず、ほかのプラグインも依存していない
+- [ ] 消す範囲が、対象のリポジトリの、そのプラグインのフォルダだけである。リンクが無い
+- [ ] 消すものが全てコミット済みで、Git から戻せる
 
-1. `marketplace.json` を読込
-2. 該当エントリを特定（`name` で検索）
-3. 指定フィールドを更新（既存値は上書き）
-4. JSON valid 検証
-5. README 同期
-6. プラグインの `plugin.json` の `version` が変わっている場合は README のバージョン列も自動更新される
+消す範囲は、新構成なら `sources/<名前>/`、`client-adapters/<対象>/<名前>/`、`distributions/<対象>/<名前>/`、`docs/maps/<名前>.json`、旧構成なら `plugins/<名前>/`。
+台帳（`docs/releases/<名前>.json`）は残す。使った版の番号を、後で違う内容に使わないためである。
+旧構成の本体を消すと、`check.mjs` が確認の無い削除として不合格にする。消した後は公開の手順へ進めず、差分と、残る依存を示して人の確認に回す。
 
-## モード D: 掲載解除（両ホスト共通）
+## 8. 旧構成のプラグイン
 
-### 必須入力
+`register` と `sync-readme` は「先に import で取り込む」で止まる。取り込みを頼まれていなければ、配置を変えずに次のとおり直す。
 
-| 項目 | 説明 |
-|-----|------|
-| `plugin-name` | 掲載を外すプラグイン名 |
-| `--host` | `claude`、`codex`、`both` のいずれか。実行中のホストから推測しない |
+| したいこと | 直すところ |
+|---|---|
+| 載せる | 1 節の必須の項目を、参照先を `./plugins/<名前>` にして足す。README の行も足す |
+| 説明を直す | カタログと manifest を同じ内容にする |
+| 版を合わせる | README の行の版を、manifest の版にする |
+| 外す | `unregister` が使える |
 
-### 手順
+manifest があるホストのカタログだけに載せる。直した後は `check.mjs` に合格させる。新しいプラグインを、旧構成で作らない。
 
-1. [共通手順](../../../references/native.md) の `check.mjs` で両カタログと README を検査する。下記の安全装置を変更前に適用し、対象・承認・依存関係が不明なら停止する。
-2. `--remove-plugin` で受け取った名前を `NAME` に、対象を `HOST` に指定し、`node "$TOOL" unregister --root "$ROOT" --name "$NAME" --host "$HOST"` をプレビューする。対象の登録先、表の掲載行、共有本体が保持されることを示す。
-3. 選択先が未掲載、カタログと表が不一致、重複や競合がある場合は書き込まない。`both` は両方が整うまで一方も変更しない。Claude Code 掲載解除時は、掲載が残る同じカタログのプラグインが対象に依存する場合、依存元を示して停止する。文字列形式、提供元省略、同一カタログ指定が対象。未掲載の開発中プラグイン、別カタログの同名依存、Codex だけを解除する場合の Claude Code の依存は区別する。
-4. 掲載解除の明示承認がある場合だけ、同じ引数に `--apply` を追加する。対象カタログと [README の掲載行](readme-sync.md) を一緒に変更する。本体は変更しない。競合時は差分を確認してから再試行する。
-5. `check.mjs` を再実行する。選択外のカタログと導入コマンド、共有本体の不変を確認し、対象と検査結果を作業 ID に記録する。
+## 9. 非対話の指定
 
-## モード E: README 同期のみ
+| 操作 | 要る指定 |
+|---|---|
+| カタログを雛形から作る | `--name`（カタログの ID の前半）、`--owner`、`--description`、`--target-path`、`--target` |
+| 登録・同期 | `--add-plugin <名前>` か `--sync-readme`、`--target` |
+| 内容を直す | `--update-plugin <名前>`、直す値、`--target` |
+| 掲載を外す | `--remove-plugin <名前>`、`--target` |
+| 本体も消す | 上に加えて `--also-delete-files` と `--confirm-destructive` |
 
-### 必須入力
+`--also-delete-files` だけ、`--confirm-destructive` だけの指定は受けない。どちらも、掲載を変えずに終了コード 1 で止まる。
 
-指定した `--host` のカタログで登録済みの名前とマニフェストの版を確認する。
+## 10. 止まったとき
 
-### 手順
-
-1. `marketplace.json` を読込
-2. 各プラグインの `plugin.json` を読込してバージョン取得
-3. README の掲載済み行の版を同期（[readme-sync.md](readme-sync.md) に従う）
-4. その他必須セクション（マーケットプレイス追加方法・自動更新設定）が揃うかを検証
-
-## 非対話モード（`--non-interactive`）
-
-| 必須フラグ | 説明 |
-|-----------|------|
-| 全操作共通 | `--host claude`、`--host codex`、`--host both` のいずれか |
-| 新規構築時 | `--name` `--owner` `--description` `--target-path` |
-| 追加 | `--add-plugin <name>` `--description` `--source` |
-| 更新 | `--update-plugin <name>` + 更新フィールド |
-| 削除（メタデータのみ） | `--remove-plugin <name>` |
-| 削除（ファイル本体含む） | `--remove-plugin <name>` `--also-delete-files` `--confirm-destructive`（**二段フラグ必須**） |
-| README 同期 | `--sync-readme` |
-
-すべての必須フラグが揃わない場合は対話なしでエラー終了する。
-
-### 削除操作の安全装置（fail-closed）
-
-`--also-delete-files` と `--confirm-destructive` はスキルで扱う別途の本体削除依頼に限り、`unregister` には渡さない。本体削除の依頼があれば掲載解除前に両フラグ、対象への明示許可、対象ディレクトリが当該リポジトリの該当プラグインだけであること、他の掲載先が残らないことを確認する。対話では本体削除を別に再確認する。不足・取消時は掲載も変更しない。非対話で片方のフラグだけなら `exit 1`。両方ともなければ本体削除を提示しない。
-
-`--also-delete-files` は **単独では受け付けない**。`--confirm-destructive` の **二段フラグ** が揃った場合のみファイル本体削除を実行する。
-
-| 受け取ったフラグ | 動作 |
-|---------------|------|
-| `--remove-plugin X` のみ | `marketplace.json` + マーケットプレイス README からエントリ削除（ファイル本体は保持） |
-| `--remove-plugin X --also-delete-files` のみ | エラー終了（`--confirm-destructive` 必須） |
-| `--remove-plugin X --also-delete-files --confirm-destructive` | 上記の全条件を満たし、掲載解除と再検査に成功したときだけ、別工程で許可済みの本体削除を実施する |
-
-非対話モードでもファイル本体の完全削除は **二段フラグでガード** する。これにより上位スキル（`marketplace-publish` のフルオート等）が誤って広範な削除を実行することを防ぐ（ADR の安全装置原則）。
-
-### `<target-path>` の検証（パストラバーサル対策）
-
-新規構築モードの `<target-path>` は以下のいずれにも該当してはならない:
-
-| 拒否対象 | 例 |
-|---------|---|
-| ルートおよびシステムパス | `/`, `/etc`, `/usr`, `/var`, `/bin`, `/sbin`, `/opt`, `/home/<user>`, `/Users/<user>` |
-| Windows ドライブルートおよびシステム | `C:\`, `C:\Windows`, `C:\Program Files`, `C:\Users\<user>` |
-| ホームディレクトリ展開先 | `~`, `~/`, `$HOME` |
-| シンボリックリンクが上記を指す | realpath 解決後に上記いずれかに該当 |
-
-実装時は `realpath` / `readlink` で正規化したうえで上記拒否リストと照合する（プラグイン直下 `${PLUGIN_DIR}/scripts/setup/teardown_venv.sh` と同様の 3 段ガード設計、ADR-024）。
+| 表示 | すること |
+|---|---|
+| `カタログが無い` | 新しく作る依頼かを確かめ、そうなら `--marketplace <ID の前半>` を付ける |
+| `--marketplace … が、adapter.json の掲載先 … と違う` | 3.2 節の 2 つ目。公開しているカタログがあれば、その名前を正とする |
+| `カタログの名前 … が、adapter.json の … と違う` | 公開しているカタログの名前を正とし、`adapter.json` と `readme.md` を直して作り直す |
+| `旧構成が残っている` | 参照先を変える依頼なら `restructure-toolkit` に渡す |
+| `先に import で取り込む` | 8 節のとおり手で直すか、移行の依頼として `restructure-toolkit` に渡す |
+| `依存するプラグインが掲載されている` | 6 節の 3 |
+| `掲載していない` | 名前と `--target` を確かめる。外す前に、既に外れていないかも見る |
+| `標準版は、どのカタログにも載せない` | 標準版はそのまま公開される（ディレクトリを指定して使う）と伝える |
+| `README の行を読めない`・`表の形が違う`・`一覧の見出しの行が、決まった形と違う`・`一覧が 2 つある` | [README の同期](readme-sync.md) の 2 節の形に直す |
+| `正本に誤りがある` | 続く行の理由コードに沿って正本を直す |
+| `--description に、記号（…）と改行の無い 1 行を指定する` | 表に書けない文字が説明にある。正本の説明から `|`・`<`・`>` と改行を外す |
+| `CATALOG_SOURCE`（`check.mjs`） | 台帳の状態と参照先を見比べる。参照先を手で書き換えて合わせない |
+| `CATALOG_FORM` の「正本から作る内容と違う」 | `register` をやり直す |

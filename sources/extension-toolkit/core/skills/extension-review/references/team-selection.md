@@ -1,67 +1,71 @@
-# チーム選定とエージェント一覧
+# チームの選び方
 
-`extension-review` がレビュー対象に応じて選定するチーム・専門家エージェントの一覧。
+対象の種類から、評価を頼む担当と観点を決める。人数の決まりは [役割の分担](../../../references/guides/agent-utilization.md) の 6 節。
 
-## 対象別の採用チーム
+## 1. 対象ごとの担当
 
-| 対象 | 採用するチーム / 構成 | 定義 | UI 含有時の追加 |
-|-----|------------|----------|--------------|
-| スキル | `skill-review-team`（3 名、リード含む）とチーム外の `description-trigger-reviewer` | [チーム定義](../../../references/teams/skill-review-team.md) | `ux-designer` が独立評価する |
-| プラグイン | `plugin-review-team`（フック含有 6 名 / 非含有 5 名、リード含む）とチーム外の `description-trigger-reviewer` | [チーム定義](../../../references/teams/plugin-review-team.md) | `ux-designer` が独立評価する |
-| マーケットプレイス | 専用チームなし、個別 3 名並列（`marketplace-fit-reviewer` リード / `plugin-structure-reviewer` / `architect`） | [review-perspectives.md](review-perspectives.md) セクション 7（マーケットプレイスレビュー） | 対象外（マーケットプレイスは UI を持たない） |
-| フック | `hook-security-team`（3 名、リード含む） | [`../../../references/teams/hook-security-team.md`](../../../references/teams/hook-security-team.md) | `additionalContext` でユーザ向け警告を出す場合のみ `ux-designer` 追加 |
-| コマンド | 専用チームなし、個別 4 名並列（`plugin-structure-reviewer` / `description-trigger-reviewer` / `implementation-engineer` / `security-engineer`、`security-engineer` は外部実行・危険操作を含まない場合省略可で 3 名構成） | [`review-perspectives.md`](review-perspectives.md) セクション 3 | **`ux-designer` 追加で 4-5 名（コマンドは原則 UI 含有）**|
-| エージェント単体定義（Markdown または Codex 用 TOML） | 専用チームなし、個別 3 名並列（`plugin-structure-reviewer` / `description-trigger-reviewer` / `architect`） | [evals/case-08](../evals/case-08_agent_definition_review.md) | 対象外 |
-| チーム定義（`references/teams/{name}.md`） | 専用チームなし、個別 4 名並列（上記 3 名 + `project-leader`） | [evals/case-09](../evals/case-09_team_definition_review.md) | 対象外 |
+| 対象 | 基本の担当 | 人数 |
+|---|---|---|
+| プラグイン | [plugin-review-team](../../../references/teams/plugin-review-team.md) と、チームに入れない `description-trigger-reviewer` | 5〜6 人と 1 人 |
+| スキル | [skill-review-team](../../../references/teams/skill-review-team.md) と、チームに入れない `description-trigger-reviewer` | 3 人と 1 人 |
+| フック | [hook-security-team](../../../references/teams/hook-security-team.md) | 3 人 |
+| コマンド | `plugin-structure-reviewer`・`description-trigger-reviewer`・`implementation-engineer`・`security-engineer` を個別に | 4 人。外部の命令や戻しにくい操作が無ければ `security-engineer` を省いて 3 人 |
+| 役割定義 | `plugin-structure-reviewer`・`description-trigger-reviewer`・`architect` を個別に | 3 人 |
+| チーム | 役割定義の 3 人と `project-leader` を個別に | 4 人 |
+| README | `plugin-structure-reviewer`（書き方と節の順）・`marketplace-fit-reviewer`（導入のコマンドと制限）・`ux-designer`（初めて使う人が読めるか）を個別に | 3 人 |
+| カタログ | `marketplace-fit-reviewer`（まとめ役）・`plugin-structure-reviewer`・`architect` を個別に | 3 人 |
 
-[観点網羅の原則と UI の判定基準](review-perspectives.md) を使う。5 スキル以上のプラグインでは `project-leader`、外部公開 API を含む場合は `security-engineer` と `legal-advisor` が必須。チームに含まれていない役割は別に起動する。
+「個別に」の対象にはチームを作らず、それぞれが独立して評価する。フックを含むかどうかは、新構成では `core/features.json` と `targets.json`、旧構成では manifest が指す設定と `hooks/hooks.json` で見る。`run_checks.py` の `counts` にも数が出る。
 
-## 起動方法
+## 2. 加える担当
 
-チーム定義末尾の「スポーンプロンプト」から各担当の目的、役割、ユーザー指摘、対象、観点、出力形式を抽出する。専用チームの作成指示は個別の担当に渡さない。専用チームがない対象は上の表と [レビュー観点](review-perspectives.md) を使う。
+| 当てはまるとき | 加える担当 |
+|---|---|
+| フック・MCP サーバー・外部への通信がある | `security-engineer`（チームに含まれていれば重ねない） |
+| スキルが 5 つ以上ある | `project-leader`（全体の整合） |
+| 第三者の資料を含む、公開の条件や規約に関わる | `legal-advisor` |
+| 利用者と対話する（3 節） | `ux-designer` |
 
-各担当が独立して評価し、起動元が結果を統合する。人数の上限はチーム定義のメンバーに適用する。チーム外の評価は別に記録する。同時実行枠を超えた分は複数回に分け、担当ごとに新しいインスタンスを使う。
+チームの定義に無い担当は、チームの外で独立して評価し、結果をまとめるときに合わせる。
 
-## 専門家エージェント一覧
+## 3. 使いやすさを見る場合
 
-### プラグイン同梱（`plugins/extension-toolkit/agents/`）
+次のどれかに当たるスキル・コマンド・プラグインでは、`ux-designer` を必ず加える。
 
-| ID | 担当観点 |
-|----|---------|
-| `plugin-structure-reviewer` | 規約準拠（conventions / ai-readability / readme-policy） |
-| `evals-coverage-reviewer` | evals 網羅性 |
-| `description-trigger-reviewer` | description のトリガー精度 |
-| `marketplace-fit-reviewer` | マーケットプレイス適合 |
+- 利用者に、選択や入力を求める
+- 失敗や中止を、利用者に文で伝える
+- 引数を受け取る
+- 表などの整えた出力が、成果物になる
+- 対話と非対話で動きが変わる
 
-### ホストで利用できる専門家の役割
+役割定義・チーム・カタログには要らない。フックでは、利用者の画面に知らせを出すときだけ加える。
 
-| ID | 担当観点 |
-|----|---------|
-| `architect` | システム構造 |
-| `implementation-engineer` | 実装品質 |
-| `test-engineer` | テスト網羅 |
-| `security-engineer` | セキュリティ |
-| `infrastructure-engineer` | インフラ・運用 |
-| `project-leader` | 整合性・スコープ |
-| `legal-advisor` | 法務・OSS ライセンス（外部公開時） |
-| `dba` | データ層（必要時） |
-| `ux-designer` | UX（**UI 含有時は必須** — 質問機能 利用妥当性 / argument-hint 妥当性 / エラーメッセージ UX / 出力可読性 / アクセシビリティ / 一貫性） |
+見ること: 尋ねる回数と順番（[質問のまとめ方](../../../references/guides/askquestion-strategy.md)）、引数の少なさ（[引数の方針](../../../references/policies/argument-policy.md)）、失敗したときに原因と次の行動が分かるか、出力の読みやすさ（大事なことが先にあるか、色だけで区別していないか、狭い画面で崩れないか）、ほかのスキルとの言葉の統一。
 
-## チーム未定義の対象への対応
+## 4. 役割の用意
 
-選定表で「専用チームなし」とした対象では、該当行の担当者を個別に並列起動する。最低 3 名を基準とし、2 観点に限定した定義での例外は [役割分担](../../../references/guides/agent-utilization.md) の 6 節に従う。
+| 役割 | 本文 |
+|---|---|
+| `plugin-structure-reviewer`・`evals-coverage-reviewer`・`description-trigger-reviewer`・`marketplace-fit-reviewer` | 同梱の [agents/](../../../agents/) の定義を渡す |
+| `architect`・`implementation-engineer`・`security-engineer`・`infrastructure-engineer` | ホストに登録があれば使う。無ければ、チームの定義にある「同梱していない役割」の観点を渡す |
+| `project-leader`・`legal-advisor`・`ux-designer` | ホストに登録があれば使う。無ければ、下の観点を渡す |
 
-## 機械チェックとの組み合わせ
+- `project-leader`: スキルの間で責務が重なったり抜けたりしていないか。依頼の範囲に収まっているか。利用者が最初に使うものが分かるか
+- `legal-advisor`: 第三者の資料の条件と表示。取り扱うデータと、外部へ送る内容の説明
+- `ux-designer`: 3 節の「見ること」
 
-エージェント並列起動と同時に、機械的チェック（[`automated-checks.md`](automated-checks.md)）を実行する。両者の結果を統合して優先度別に整理する。
+利用者の設定の中を探して、担当を見つけようとしない。
 
-## フォールバック起動（チーム機能利用不可時）
+## 5. 頼み方
 
-専用チームが使えない場合は、チーム定義からメンバーと各プロンプトを取り出し、ホストの個別委譲機能で独立して評価する。担当者が不在なら同梱定義や専門性を指定した代替担当を使う。ホストで独立評価ができない場合は該当項目を未確認とし、必須の独立評価が完了するまで合格としない。詳細は [役割分担](../../../references/guides/agent-utilization.md) の 6.1 を参照。
+1. 対象のチェックリストを、担当の観点に合わせて分ける。どの項目も、誰か 1 人が受け持つ。
+2. [渡すもの](../../../references/checklists/review-freshness.md) をそろえ、担当ごとに新しく起こす。起こし方は [ホスト別の補足](../../../references/host.md) に従う。
+3. 同時に動かせる人数を超えたら、組に分ける。前の組の結論は、次の組に伝えない。
+4. 機械検査（[手順](automated-checks.md)）は、担当の評価と並行して動かしてよい。結果が先に出たら、渡す。
 
-| 起動方式 | 適用条件 | 結果統合 |
-|---------|--------|--------|
-| 専用チーム | ホストで利用可能・議論や合意形成が必要 | チームの合意と追加担当の結果を起動元が統合 |
-| 個別並列起動（フォールバック） | 専用チーム不可・担当ごとの独立委譲は可能 | 起動元が反証・補強を取り次いで統合 |
+### 5.1 チームを作れないとき
 
-代替時は使用した委譲方法、役割の分担、未実施の観点を最終報告に記す。
+チームの機能が無いホストでは、定義の「頼む文」から担当ごとの観点を取り出し、独立した担当に個別に頼む。議論の代わりに、起動元が反例と補足を取り次ぐ（[役割の分担](../../../references/guides/agent-utilization.md) の 6.1）。
+個別の委譲もできないときは、独立性の要らない機械検査と項目の確認だけを行い、担当の評価を「未実施」とする。合格にはしない。
+
+報告には、使わなかった機能と理由、代わりの方法、役割と担当の対応、実施できなかった観点を書く。

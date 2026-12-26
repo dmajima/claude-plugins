@@ -1,40 +1,35 @@
-# Evals: mit-license-toolkit
+# mit-license-toolkit の評価
 
-`mit-license-toolkit` の動作分岐の期待挙動を例示する。`eval-guide.md` 節 2 / 6 のディレクトリ構造に準拠する。
+`mit-license-toolkit` の分岐ごとに、期待する動作を示す。
 
 ## ケース一覧
 
-| ケース | 内容 | 主な分岐根拠 | 関連ケース |
-|-------|-----|-------------|-----------|
-| [case-01](case-01_apply_single_entry.md) | `license-info.json` 1 件のみ → 自動適用 | `licenses[]` が 1 件のとき 質問を行わずに即適用 | case-02（複数時の選択UI） |
-| [case-02](case-02_select_among_multiple.md) | 複数エントリから 質問機能または会話で選択 | `licenses[]` が 2 件以上のとき選択 UI 必須 | case-01 / case-03 |
-| [case-03](case-03_collect_when_absent.md) | 不在時の新規収集 + 保存可否確認 | ストア不在 / `licenses[]` 空 → テキスト対話で収集、保存可否は 質問機能または会話 | case-02（既存複数時）/ case-04（非対話時の保存） |
-| [case-04](case-04_non_interactive.md) | 非対話モード（`--non-interactive` + 引数直接適用 + エラーシナリオ） | フラグありで 質問を行わず引数値で確定 | case-01（対話自動適用）/ case-03（対話新規収集） |
+| ケース | 内容 | 分かれるところ |
+|---|---|---|
+| [case-01](case-01_apply_single_entry.md) | 保存済みの情報が 1 件ある | 使うと指定され、登録が 1 件 |
+| [case-02](case-02_select_among_multiple.md) | 保存済みの情報が 2 件ある | 登録が 2 件以上で、id の指定が無い |
+| [case-03](case-03_collect_when_absent.md) | 保存が無く、値を集めて保存する | 保存が無く、保存を頼まれている |
+| [case-04](case-04_non_interactive.md) | 非対話で、引数の値を使う | `--non-interactive`。値がそろっている |
+| [case-05](case-05_missing_holder.md) | 非対話で、著作権者が無い | 必須の値が足りない |
+| [case-06](case-06_missing_license_entry.md) | 指定した登録が無い | `--license-id` に一致する登録が 0 件 |
+| [case-07](case-07_duplicate_id.md) | 指定した id の登録が 2 件ある | `--license-id` に一致する登録が 2 件 |
+| [case-08](case-08_manifest_changed.md) | 承認の後に、対象が変わる | `digest` が合わない |
+| [case-09](case-09_third_party_material.md) | 第三者の資料を含める | 作者が、プラグインの著作権者と違う |
+| [case-10](case-10_generated_or_frozen.md) | 生成物か、凍結した旧構成を指定される | `distributions/` の下か、取り込み済みの `plugins/` |
+| [case-11](case-11_non_mit_requested.md) | MIT 以外で配りたいと頼まれる | 頼まれたライセンスが MIT でない |
+| [case-12](case-12_verify_only.md) | 照合だけを頼まれ、食い違いが見つかる | 適用を頼まれていない |
+| [case-13](case-13_legacy_manifests.md) | 旧構成のプラグインに付ける | `plugins/<名前>/` だけがある |
 
-## 主要分岐とカバレッジマップ
+## 評価の前提
 
-| procedures.md フェーズ / 分岐 | カバー先 |
-|------------------------------|--------|
-| 節 2.2 ストア不在 → 新規収集 | case-03 |
-| 節 2.2 `licenses[]` 1 件 → 自動適用 | case-01 |
-| 節 2.2 `licenses[]` 複数 → 選択 UI | case-02 |
-| 節 3 `--license-id` 直接適用（正常 / 不一致エラー） | case-04 |
-| 節 4 新規収集 + 保存可否（保存する） | case-03 |
-| 節 4.3 非対話・引数不足エラー | case-04 |
-| [case-05](case-05_missing_holder.md) | 非対話で著作権者が不足 | 非対話 | 非対話 |
-| [case-06](case-06_missing_license_entry.md) | 指定したライセンス情報がない | 非対話 | 非対話 |
-| [case-07_duplicate_id.md](case-07_duplicate_id.md) | ライセンスの重複 | 自動選択せず、識別子の重複エラーで中止する。 | 候補の解消方法。ライセンスの上書きなし。 |
-| 08 | [case-08_manifest_changed.md](case-08_manifest_changed.md) | 承認後の競合 | 変更なし、競合の対象、再確認事項。 |
+- 使い捨てのリポジトリと、合成した氏名・会社名を使う。利用者の実際の `license-info.json` を読まない。
+- 「新構成」は `sources/<名前>/targets.json` がある状態、「旧構成」は `plugins/<名前>/` だけがある状態を指す。
+- 同梱スクリプトの単体の試験は、リポジトリの `tests/v100/license/` にある。
 
-## ケースファイル命名
+## 実行の確かめ方
 
-`case-{2 桁番号}_{snake_case 名}.md` 形式（`conventions.md` 節 1 準拠）。
+1. ケースの「入力」にある状態を作る。
+2. 起動フレーズで `mit-license-toolkit` を呼ぶ。
+3. 「期待動作」「期待出力」と見比べる。保存の回数と、適用の回数を別々に数える。
 
-## 関連 SSOT
-
-| 用途 | ファイル |
-|-----|---------|
-| ライセンスポリシー（SSOT） | [`../../../references/policies/license-policy.md`](../../../references/policies/license-policy.md) |
-| evals 設計ガイド | [`../../../references/guides/eval-guide.md`](../../../references/guides/eval-guide.md) |
-| スキル本体 | [`../SKILL.md`](../SKILL.md) |
-| 詳細手順 | [`../references/procedures.md`](../references/procedures.md) |
+分岐を足したときは、[評価例の作り方](../../../references/guides/eval-guide.md) に従ってケースを足し、この一覧も更新する。

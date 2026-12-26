@@ -1,61 +1,47 @@
-# Case 06: CONDITIONAL_APPROVE（High 指摘あり、Critical なし）
+# Case 06: High の指摘があり、`CONDITIONAL_APPROVE` になる
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`code-formatter` をレビュー" |
+|---|---|
+| 起動フレーズ | 「`code-formatter` をレビュー」 |
 | 引数 | `code-formatter` |
 | フラグ | なし |
-| 既存状態 | スキル既存。SKILL.md は valid だが evals が分岐網羅性不足、description が短い等の High/Medium 指摘あり、Critical 指摘なし |
+| 既存状態 | 新構成。機械検査に不合格は無い。非対話の分岐に評価例が無い。説明文が 120 文字で、目安より短い |
 
 ## 期待動作
 
-### Phase 1〜3: 標準フロー
+### Phase 1: 評価をそろえる
 
-case-01 と同じ。エージェント並列起動 + 機械チェック。
+[case-01](case-01_skill_review.md) と同じ手順で進める。
 
-### Phase 4: 結果統合
+### Phase 2: 重大度を付ける
 
-| 重大度 | 件数 |
-|-------|-----|
-| Critical | 0 |
-| High | 1（evals の網羅性不足） |
-| Medium | 4（150 文字未満の description を含む、S-3-7） |
-| Low | 1 |
+| 重大度 | 件数 | 内容 |
+|---|---|---|
+| Critical | 0 | — |
+| High | 1 | 分岐に評価例が無い（S-9-1） |
+| Medium | 1 | 説明文が目安より短い（S-3-7） |
 
-### Phase 5: 総合判定
+### Phase 3: 判定と案内
 
-Critical 0 + High 1 件以上 → **CONDITIONAL_APPROVE**。
-
-判定ルールの SSOT は [`../references/review-perspectives.md`](../references/review-perspectives.md) の「総合判定ルール」を参照する。本ケースの数値（Critical 0、High 1、Medium 4、Low 1）は CONDITIONAL_APPROVE 条件に該当する。
-
-### Phase 6: 引き渡し
-
-```text
-総合判定: CONDITIONAL_APPROVE（High 指摘 1 件、修正後再レビュー推奨）
-
-High 指摘:
-- {問題 1}（{担当エージェント}）
-
-次のアクション:
-- High 指摘の修正は `skill-toolkit` で対応してください
-- 修正後に `extension-review` を再実行してください
-- マーケットプレイス公開は High 指摘解消後を推奨します
-```
+Critical が 0 件で High が 1 件なので `CONDITIONAL_APPROVE` とする。Medium の件数は判定を変えない。直すスキルとして `skill-toolkit` を示し、直した後の再レビューを勧める。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 標準出力 | CONDITIONAL_APPROVE 判定 + High 指摘詳細 + 次のアクション案内 |
-| 終了状態 | レビュー完了（条件付き合格） |
+|---|---|
+| 総合判定 | `CONDITIONAL_APPROVE` |
+| 報告 | High の指摘の場所と直し方、次にすること |
+| 公開の案内 | しない |
+| 終了状態 | 完了 |
 
 ## 分岐の根拠
 
-Critical 0 件 + High 1 件以上 である。
+Critical が 0 件で、High の指摘が 1 件以上ある。条件は [レビューの観点](../references/review-perspectives.md) の 5 節。
 
 ## 関連ケース
 
-- `case-01_skill_review.md`（標準スキルレビュー）
-- `case-05_critical_reject.md`（Critical あり、REJECT）
+- [case-05](case-05_critical_reject.md)（Critical がある場合）
+- [case-10](case-10_approve_clean.md)（重い指摘が無い場合）
+- [case-29](case-29_missing_evidence.md)（指摘は無いが、未確認がある場合）

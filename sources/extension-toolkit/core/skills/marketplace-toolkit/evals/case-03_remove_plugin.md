@@ -1,82 +1,49 @@
-# Case 03: プラグイン削除（明示確認 + ファイル削除選択）
+# Case 03: 掲載の解除と、本体の削除を別々に確かめる
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`marketplace.json` から `legacy-toolkit` を削除" |
-| 引数 | `--host claude --remove-plugin legacy-toolkit --also-delete-files --confirm-destructive` |
-| フラグ | `--remove-plugin` |
-| 既存状態 | `marketplace.json` に `legacy-toolkit` エントリ存在、`plugins/legacy-toolkit/` 実体あり |
+|---|---|
+| 起動フレーズ | 「`legacy-toolkit` をカタログから外して、本体も消して」 |
+| 引数 | `--remove-plugin legacy-toolkit --target claude-code --also-delete-files --confirm-destructive` |
+| 既存状態 | 旧構成。`plugins/legacy-toolkit/` があり、Claude Code のカタログだけに載っている。公開の前で、全てコミット済み |
 
 ## 期待動作
 
-### Phase 1: モード判定 + エントリ特定
+### Phase 1: 条件を先に確かめる
 
-`--remove-plugin` 検出 → **プラグイン削除モード**。
-`marketplace.json` から `legacy-toolkit` エントリを特定。
+- ほかのカタログに載っていないこと、依存するプラグインが無いこと、消す範囲が `plugins/legacy-toolkit/` だけであること、未コミットの変更が無いことを確かめる
 
-### Phase 2: 明示的確認（fail-closed）
+### Phase 2: 2 回に分けて尋ねる
 
-`質問機能または会話` で必ず確認:
+- 1 回目: 掲載を外してよいか。外すカタログと、README で消える行を示す
+- 2 回目: 本体も消してよいか。消すファイルの範囲を示す。「掲載だけ外す」と「やめる」も選べる
 
-```text
-legacy-toolkit をマーケットプレイスから削除します。
-この操作は marketplace.json と README の該当行を削除します。
-プラグインのファイル本体（plugins/legacy-toolkit/）も削除しますか？
+| 答え | 動作 |
+|---|---|
+| 両方とも認める | 掲載を外し、検査してから、本体を手で消す |
+| 掲載だけ外す | `unregister` だけを行い、本体は残す |
+| やめる | カタログも README も変えない |
 
-選択肢:
-1. marketplace.json + README + ファイル本体を削除
-2. marketplace.json + README のみ削除（ファイルは保持、後で手動削除可能）
-3. キャンセル
-```
+### Phase 3: 片付けの後
 
-選択 3 → 何もせず終了。
-選択 2 → ファイル本体保持。
-選択 1 では、両フラグを確認し、他ホストの掲載が残らず、削除対象が対象リポジトリ内の該当プラグインに限定されることを確認する。変更前に質問機能または会話で本体削除を再確認する。取消時には一覧も変更しない。
-
-### Phase 3: marketplace.json から削除
-
-選択 1 または 2 の場合、指定ホストの `unregister` で `plugins[]` の該当エントリと README 掲載行のみを解除する。本体操作は別工程。
-JSON 整合性検証。
-
-### Phase 4: ファイル本体削除（選択 1 のみ）
-
-事前に二重確認した対象 `plugins/legacy-toolkit/` だけを削除する。
-
-### Phase 5: README 同期
-
-フェーズ3でプラグイン一覧テーブルから該当行だけが消えたことを確認（[`../references/readme-sync.md`](../references/readme-sync.md) のロジック）。
-
-### Phase 6: 引き渡し
-
-```text
-legacy-toolkit を削除しました。
-
-削除内容:
-- marketplace.json: plugins[] から legacy-toolkit を削除
-- README.md: プラグイン一覧テーブルから該当行を削除
-- plugins/legacy-toolkit/: {ファイル本体削除選択時のみ}
-
-次のステップ:
-- 本体を完全削除した場合は通常の公開処理へ進めない。削除差分、残る依存と両ホストの掲載状況を示して手動審査で保留する。掲載のみの解除時は対象カタログと README の差分だけを引き渡す。
-```
+- 本体を消すと、`check.mjs` が確認の無い削除として不合格にすることを伝える
+- 公開の手順には進めず、差分と、残る依存が無いことを示して人の確認に回す
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 変更ファイル | `marketplace.json` / `README.md`（テーブル更新）/ `plugins/legacy-toolkit/`（選択 1 時のみ削除） |
-| 標準出力 | 削除完了メッセージ + 削除内容詳細 |
-| 終了状態 | 成功（または選択 3 でキャンセル） |
-| ユーザ確認 | 最低 1 回、ファイル本体削除時は **2 回** |
+|---|---|
+| 尋ねる回数 | 2 回。1 回にまとめない |
+| 報告 | 外したカタログ、消したか残した本体、検査の結果 |
+| 終了状態 | 答えによって、成功か中止 |
 
 ## 分岐の根拠
 
-`--remove-plugin` フラグ + 該当エントリ存在 → 削除モード。
-**破壊的操作のため、明示確認なしでは実行しない**（fail-closed）。
+`--remove-plugin` に、本体の削除の指定が付いている。引数がそろっていても、対話では対象ごとに確かめる。
 
 ## 関連ケース
 
-- `case-02_add_plugin.md`（追加）
-- `case-04_sync_readme_only.md`（README 同期のみ）
+- [case-08](case-08_non_interactive_destructive_removal.md)（非対話の場合）
+- [case-10](case-10_other_catalog.md)（ほかのカタログに載っている場合）
+- [case-17](case-17_published_listing.md)（公開した掲載の場合）

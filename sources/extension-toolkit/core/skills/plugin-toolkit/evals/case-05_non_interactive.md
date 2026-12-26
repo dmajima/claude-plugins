@@ -1,45 +1,57 @@
-# Case 05: 非対話モード
+---
+runnable: true
+command: |
+  set -e
+  tool=sources/extension-toolkit/core/scripts/native/scaffold.mjs
+  node "$tool" create --root . --name dev-toolkit --target claude-code,codex --skill inspect --description demo --author Example
+  node "$tool" create --root . --name dev-toolkit --host both --skill inspect --description demo --author Example
+expect_exit_code: 0
+expect_output_regex:
+  - "^プレビュー 追加 sources/dev-toolkit/targets\\.json$"
+  - "^プレビュー 追加 client-adapters/portable/dev-toolkit/adapter\\.json$"
+expect_output_not_regex:
+  - "client-adapters/copilot/"
+  - "^追加 "
+timeout_sec: 20
+---
+
+# Case 05: 非対話での作成
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "plugin-toolkit dev-toolkit を非対話で外形作成" |
-| 引数 | `dev-toolkit --host both --skill inspect --description "開発支援" --include-types "commands,skills" --author dmajima` |
+|---|---|
+| 起動フレーズ | 「plugin-toolkit で `dev-toolkit` を非対話で作成。プレビューの内容が 3 つの配布先と 1 つのスキルだけなら、適用してよい」 |
+| 引数 | `dev-toolkit --target claude-code,codex --skill inspect --description "開発支援" --author Example` |
 | フラグ | `--non-interactive` |
-| 既存状態 | 未存在。作者・著作権者・年と適用対象は確認済み。生成案と必要な承認は同じ作業で取得済み |
+| 既存状態 | `dev-toolkit` は無い |
 
 ## 期待動作
 
-### Phase 1: モード判定
+### Phase 1: 項目を確かめる
 
-`--non-interactive` フラグありのため対話せず引数値で確定。
+名前・目的・作者がそろっているので、尋ねずに進める。任意の項目は既定値を使う（著作権者は作者、年は今の年、カテゴリは `Productivity`）。旧構成の書き方の `--host both` も、同じ配布先として受け取る。
 
-### Phase 2: 外形生成
+### Phase 2: プレビューと承認を照らす
 
-case-01 と同じ手順を非対話で実行。不足パラメータはデフォルト値を使用:
+プレビューの内容が、依頼にある承認の範囲と同じことを確かめてから適用する。ほかのファイルの変更が混ざるなど、範囲と違えば適用しない。
 
-| パラメータ | デフォルト |
-|----------|----------|
-| keywords | `[]` |
-| author | `dmajima`（引数指定済み） |
+### Phase 3: 足りない場合
 
-### Phase 3: 検証 + 引き渡し
-
-承認対象と生成案が一致するときだけ適用する。未承認時はプレビューまでで保留する。
+作者の指定が無い依頼では、何も書かずに止まる。足りない項目、何も変えていないこと、指定し直す例を伝える。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | case-01 と同じ |
-| 標準出力（要約） | 完了報告のみ |
-| 終了状態 | 成功 |
+|---|---|
+| 変わるファイル | [case-01](case-01_new_shell_only.md) と同じ。止まった場合は無し |
+| 報告 | 使った既定値、作ったファイル、検査の結果。質問はしない |
+| 終了状態 | 完了、または、書き込む前に止まる |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは `--non-interactive` フラグ である。
+`--non-interactive` があり、必須の項目と承認の範囲がそろっている。
 
 ## 関連ケース
 
-- [case-06 命名衝突検出](case-06_naming_collision.md)
+- [case-01](case-01_new_shell_only.md)（対話の場合）

@@ -1,90 +1,45 @@
-# Case 02: プラグイン追加 + README 同期
+# Case 02: 2 つのカタログに登録する
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`marketplace.json` に `dev-toolkit` を追加" |
-| 引数 | `--host claude --add-plugin dev-toolkit --description "開発支援ツール一式" --source ./plugins/dev-toolkit` |
-| フラグ | `--add-plugin` |
-| 既存状態 | `marketplace.json` 既存、`dev-toolkit` 未登録 |
+|---|---|
+| 起動フレーズ | 「`dev-toolkit` を Claude Code と Codex のカタログに登録して」 |
+| 引数 | `--add-plugin dev-toolkit --target claude-code,codex` |
+| 既存状態 | 新構成。`dev-toolkit` は `create` で作られ、`build` と `validate` に合格している。2 つのカタログはあり、`dev-toolkit` は載っていない。README は共通の表 |
 
 ## 期待動作
 
-### Phase 1: モード判定
+### Phase 1: 状態を確かめる
 
-`--add-plugin` 検出 → **プラグイン追加モード**。
+- 台帳の状態が「新規」で、正しい参照先は `./distributions/<対象>/dev-toolkit` だと判断する
+- 同じ名前の項目が、どちらのカタログにも無いことを確かめる
 
-### Phase 2: 重複チェック
+### Phase 2: プレビューから適用へ進む
 
-`marketplace.json` の `plugins[]` をスキャンし、`name == "dev-toolkit"` のエントリ未存在を確認。
-重複検出時は「更新モードに切り替えますか？」とユーザ確認。
+- `register` を `--apply` なしで動かし、変わるのが 2 つのカタログと `README.md` の 3 つだけであることを示す
+- 同じ引数に `--apply` を足す
 
-### Phase 3: プラグイン実体検証
+### Phase 3: 確かめる
 
-`./plugins/dev-toolkit/.claude-plugin/plugin.json` の存在を確認。`plugin.json` の `name` がディレクトリ名と一致することも確認。
-
-### Phase 4: marketplace.json 編集
-
-`plugins[]` に **アルファベット順** で挿入:
-
-```json
-{
-  "name": "dev-toolkit",
-  "source": "./plugins/dev-toolkit",
-  "description": "開発支援ツール一式"
-}
-```
-
-JSON 整合性検証。
-
-### Phase 5: README 同期（ADR-019 準拠）
-
-[`../references/readme-sync.md`](../references/readme-sync.md) のロジックに従い、`README.md` の既存のプラグイン一覧に反映する。
-
-- 共通表で Codex 掲載済みなら同じ行に Claude Code のコマンドを追加し、未掲載なら `dev-toolkit` 行を追加する
-- バージョンは `./plugins/dev-toolkit/.claude-plugin/plugin.json` の `version` を直接転記
-- インストールコマンドは `/plugin install dev-toolkit@{marketplace-name}` の固定形式
-
-既存の説明、備考、他のプラグインと表の外の案内は保持する。
-
-### Phase 6: 検証
-
-| 項目 | 動作 |
-|-----|------|
-| `marketplace.json` JSON valid | 必須 |
-| `plugins[]` のソースパスが実在 | 必須 |
-| README の表のうち Claude Code の導入コマンドがある行数とカタログの件数が一致 | 必須 |
-| バージョン列が `plugin.json` と一致 | 必須 |
-
-### Phase 7: 引き渡し
-
-```text
-dev-toolkit を marketplace.json に追加し、README を同期しました。
-
-次のステップ:
-1. marketplace-publish で git push + PR 作成
-2. ハンドオフ（手動でコミット）
-
-どうしますか？
-```
-
-`質問機能または会話` で接続先を選択。
+- `check.mjs` に合格する
+- Copilot CLI のカタログ、`sources/`、`distributions/` が変わっていない
+- 版がカタログに書かれておらず、README の版が `core/plugin.json` と同じである
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 変更ファイル | `marketplace.json`（plugins[] に追加）/ `README.md`（テーブル更新） |
-| 標準出力 | 追加完了メッセージ + 同期差分 + 次ステップ提案 |
+|---|---|
+| 変更ファイル | 2 つのカタログと `README.md` |
+| 一覧の行 | 1 行。2 つのホストの導入のコマンドが入り、備考は `—` |
+| 報告 | 変わった行、検査の結果、公開はしていないこと |
 | 終了状態 | 成功 |
 
 ## 分岐の根拠
 
-`--add-plugin` フラグ + 既存 `marketplace.json` あり + 重複なし → 追加モード。
+`--add-plugin` があり、名前がどのカタログにも無く、旧構成も残っていない。
 
 ## 関連ケース
 
-- `case-03_remove_plugin.md`（プラグイン削除）
-- `case-04_sync_readme_only.md`（README 同期のみ）
-- `case-05_duplicate_blocked.md`（重複検出時の阻止）
+- [case-05](case-05_duplicate_blocked.md)（既に載っている場合）
+- [case-12](case-12_imported_source_kept.md)（旧構成が残っている場合）

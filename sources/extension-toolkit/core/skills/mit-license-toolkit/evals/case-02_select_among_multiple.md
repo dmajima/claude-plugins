@@ -1,53 +1,38 @@
-# Case 02: license-info.json に複数エントリ存在し 質問機能または会話で選択
-
-## シナリオ
-
-複数のクライアントワークを 1 つのリポジトリで管理しており、`license-info.json` に 2 件のエントリが登録されている。
+# Case 02: 保存済みの情報が 2 件ある
 
 ## 入力
 
-保存先は明示された合成データに限定し、設定保存と対象への適用は個別に許可を得た条件で検証する。両ホストを対象とする場合は双方のマニフェストを照合する。
-
-ユーザ:
-> `acme-toolkit` プラグインに MIT ライセンスを追加
-
-事前状態:
-- `license-info.json` に 2 件:
-  ```json
-  {
-    "version": 1,
-    "licenses": [
-      { "id": "personal", "type": "MIT", "copyright_year": "2026", "copyright_holder": "Taro Yamada", "author": "Taro Yamada", "label": "個人プロジェクト用" },
-      { "id": "acme", "type": "MIT", "copyright_year": "2026", "copyright_holder": "Acme Corporation", "author": "Acme Corporation", "label": "Acme 社プロジェクト用" }
-    ]
-  }
-  ```
-- `plugins/acme-toolkit/` 配下に LICENSE / `plugin.json.license` なし
+| 項目 | 値 |
+|---|---|
+| 起動フレーズ | 「保存してある情報で、`acme-toolkit` に MIT を設定して」 |
+| 引数 | なし |
+| 既存状態 | 新構成。`license-info.json` に、個人用と Acme 社用の 2 件がある |
 
 ## 期待動作
 
-1. `license-info.json` を解決、`licenses[]` 2 件を検出
-2. `質問機能または会話` で利用エントリを選択（選択肢ラベルは `label`、description に holder + year）
-   - 選択肢: `個人プロジェクト用` / `Acme 社プロジェクト用` / `新規追加` / `キャンセル`
-3. ユーザが「Acme 社プロジェクト用」を選択
-4. `plugins/acme-toolkit/LICENSE` を生成（`Copyright (c) 2026 Acme Corporation`）
-5. `plugin.json.license = "MIT"` 設定
-6. 検証 PASS、`readme-toolkit` / `marketplace-publish` への接続案内
+### Phase 1: 選んでもらう
+
+- 2 件を、登録の名前・著作権者・年と一緒に並べる。「新しく入れる」「やめる」も選べる
+- プラグインの名前から Acme 社用だと推測して、尋ねずに進めない
+
+### Phase 2: 選ばれた情報で進める
+
+- Acme 社用が選ばれたら、その内容でプレビューを示し、適用の承認を別に得る
+- 「やめる」なら、何も変えない
 
 ## 期待出力
 
-選択した識別子に対応する著作権者と年を記載した LICENSE、両対応なら双方の license が MIT。
-
-## 失敗条件
-
-- 自動適用してしまう（複数あるときは選択 UI 必須）
-- 選択肢の名称や著作権者を示さず、番号だけで選択させる
-- 選択肢に「キャンセル」が含まれない（重要選択は中止可能であるべき）
+| 項目 | 期待値 |
+|---|---|
+| `LICENSE` | 選ばれた登録の年と著作権者 |
+| 質問 | 選択と、適用の承認の 2 回 |
+| 終了状態 | 成功か中止 |
 
 ## 分岐の根拠
 
-指定された保存先に複数候補があり、利用者が識別子を選択するまで確定できない。
+登録が 2 件以上あり、`--license-id` が無い。
 
 ## 関連ケース
 
-- [case-03 license-info.json 不在時に新規収集](case-03_collect_when_absent.md)
+- [case-01](case-01_apply_single_entry.md)（1 件の場合）
+- [case-07](case-07_duplicate_id.md)（指定した id が重なっている場合）

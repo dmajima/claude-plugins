@@ -1,63 +1,48 @@
-# Case 04: Python 利用スキル作成（依存定義はプラグイン直下、venv は作業先の workspace/.venv）
+# Case 04: Python を使うスキル
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "Python を使うスキル `data-analyzer` を作って" |
+|---|---|
+| 起動フレーズ | 「`dev-toolkit` に、Python で集計するスキル `data-analyzer` を作って」 |
 | 引数 | `data-analyzer --python` |
-| フラグ | `--python` |
-| 既存状態 | `data-analyzer` スキルが未存在 |
+| フラグ | なし |
+| 既存状態 | 新構成の `dev-toolkit`。`core/scripts/setup/` に環境の 1 組があり、`requirements.txt` に `openpyxl==3.1.2` がある |
 
 ## 期待動作
 
-### Phase 1: パラメータ確認
+### Phase 1: 依存を尋ねる
 
-通常のパラメータ確認に加え、プラグイン直下 `scripts/setup/requirements.txt` に追記すべき依存パッケージを確認。
+[case-01](case-01_new_skill_interactive.md) の質問に加えて、要るパッケージと版を尋ねる。
 
-### Phase 2: テンプレート展開
+### Phase 2: 置き場を分ける
 
-`references/templates/skill/` のうち `references/setup.md`（プラグイン直下スクリプトへの委譲記述）をコピー。**venv 構築・撤去スクリプト・スキル単位 `requirements.txt` はコピー / 作成しない**（ADR-024 によりプラグイン直下に集約）。
+スキルだけが使うスクリプトは `core/skills/data-analyzer/scripts/<業務>/` に置く。依存は、プラグイン直下の `core/scripts/setup/requirements.txt` に足す。スキルの下に、`requirements.txt` や環境を作るスクリプトを置かない。
 
-スキル固有の Python スクリプトが必要な場合は `scripts/{業務単位}/{name}.py` に配置する（ADR-025、スキル直下 `scripts/` は禁止）。
+### Phase 3: 版が食い違う場合
 
-### Phase 3: 依存リスト統合
+| 状態 | 動作 |
+|---|---|
+| 同じ版が既にある | 足さない |
+| 別の版がある | 新しい版に合わせる、今の版を残す、依存を見直す、から選んでもらう。今の版を使うほかのスキルも示す |
+| 非対話で、別の版がある | 今の版を残し、食い違いを未解決として伝える。解決したとは書かない |
 
-ユーザ指定の依存パッケージを **プラグイン直下** `${PACKAGE_DIR}/scripts/setup/requirements.txt` に追記する（バージョン固定推奨）。`references/setup.md` の依存パッケージセクションも該当パッケージを案内する形で同期する。
+### Phase 4: 手順に書く
 
-#### 既存依存との競合検出（同名パッケージ別バージョン）
-
-追記しようとしたパッケージが既存 requirements.txt に **同名で異なるバージョン** で存在する場合:
-
-| 状況 | アクション |
-|-----|---------|
-| 完全一致（同名同バージョン） | スキップ（重複追加しない）|
-| 同名・別バージョン | `質問機能または会話` で 3 択提示: (1) 新版で上書き、(2) 既存版を維持、(3) 追加を中止して依存要件を見直す|
-| 範囲指定が交差しない（例: `==1.2.3` vs `>=2.0`）| 同上の 3 択 + 既存スキルへの影響を警告 |
-
-`--non-interactive` モードでは競合時は既存版を維持し、依存未解決のまま成功扱いにせず、確認が必要な版を報告する。
-
-### Phase 4: 検証
-
-- 通常チェックに加え、プラグイン直下 `scripts/setup/requirements.txt` に新規依存が追加されているか
-- スキル内に `requirements.txt` / `setup_venv.sh` / `teardown_venv.sh` が **配置されていない** こと（ADR-024 責務集約）
-- スキル直下に `scripts/` ディレクトリが **存在しない** こと（ADR-025、`scripts/{業務}/` のみ許可）
-- `references/setup.md` 内で `environment-setup-toolkit` または `${PACKAGE_DIR}/scripts/setup/setup_venv.sh` への委譲が明記されているか
-- `procedures.md` 冒頭で `setup.md` を参照しているか
+環境の作成と撤去は `environment-setup-toolkit` に任せることを、手順に書く。`compatibility` に Python の最低版を書き、`adapter.json` の `runtimes` は `plugin-toolkit` の手順で合わせる。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | 通常一式 + `references/setup.md`（必要なら `scripts/{業務}/*.py`）。venv スクリプトとスキル単位 requirements.txt は作らない |
-| プラグイン直下への変更 | `${PACKAGE_DIR}/scripts/setup/requirements.txt` に依存パッケージ追記 |
-| 標準出力（要約） | 「`data-analyzer` スキルを作成（依存はプラグイン直下 requirements.txt に統合、venv 構築は environment-setup-toolkit に委譲）」+ 利用例 |
-| 終了状態 | 成功 |
+|---|---|
+| 変わるファイル | `core/skills/data-analyzer/`、`core/scripts/setup/requirements.txt`、アダプター、版、配布物、対応表、台帳 |
+| 報告 | 足した依存、環境の作り方の担当、検査の結果 |
+| 終了状態 | 完了。スキルの下に置くと `LAYOUT_SCRIPTS` で不合格になる |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは `--python` フラグの有無 である。
+同梱のスクリプトが Python を使う。
 
 ## 関連ケース
 
-- `case-01_new_skill_interactive.md`（Python なし）
+- [case-01](case-01_new_skill_interactive.md)（スクリプトを使わない場合）

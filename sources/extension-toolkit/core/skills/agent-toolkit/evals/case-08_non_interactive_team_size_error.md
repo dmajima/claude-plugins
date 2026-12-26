@@ -1,64 +1,42 @@
-# Case 08: 非対話モード + チームサイズ不足のエラー終了
+# Case 08: 2 名のチームの依頼を、非対話で受ける
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "コードレビューチームを 2 名で編成（自動）" |
-| 引数 | `--non-interactive --team code-review --members "implementation-engineer,test-engineer"` |
-| フラグ | `--non-interactive` + `--team` |
-| 既存状態 | 各メンバー既存、チーム未作成 |
+|---|---|
+| 起動フレーズ | 「コードレビューのチームを 2 名で、非対話で編成して」 |
+| 引数 | `--team code-review --members "implementation-engineer,test-engineer"` |
+| フラグ | `--non-interactive`、`--team` |
+| 既存状態 | 2 つの役割定義がある。チームは無い |
 
 ## 期待動作
 
-### Phase 1: モード判定 + メンバー数検証
+### Phase 1: 人数と観点を確かめる
 
-`--non-interactive` 検出 → 非対話モード（対話確認なし）。
-メンバー数 = 2 名 → レビュー系チームの最低 3 名要件（[`../references/team-design.md`](../references/team-design.md) 節「チームサイズ」）を満たさない。
+[チームの設計](../references/team-design.md) の下限（3 名、観点 3 つ）に届かない。足す担当を選んでもらえないので、作らずに止まる。勝手に担当を足さない。
 
-### Phase 2: fail-closed エラー終了
+### Phase 2: 止まったことを伝える
 
-非対話モードでは `質問機能または会話` による警告 + 選択肢提示が成立しないため、即時エラー終了:
+次の 4 つを伝える。
 
-```text
-[agent-toolkit] Error: Team size requirement not met (non-interactive mode).
-
-Specified members: 2 (implementation-engineer, test-engineer)
-Required: minimum 3 members for review-style teams
-  (or 2 members if perspective is structurally fixed; not applicable here)
-
-To proceed in non-interactive mode, specify at least one additional member:
-  --members "implementation-engineer,test-engineer,security-engineer"
-
-Or run in interactive mode for 質問機能または会話-based confirmation.
-```
-
-`exit 1` で終了。チーム定義ファイルは **作成しない**（中途半端な状態を作らない）。
-
-### Phase 3: 引き渡し（処理停止）
-
-| 項目 | 動作 |
-|-----|------|
-| チーム定義ファイル生成 | なし |
-| `marketplace.json` 等の編集 | なし |
-| 終了コード | 1 |
+- 対象: チーム `code-review`
+- 理由: レビューのチームには 3 名と 3 つの観点が要るが、指定は 2 名
+- 何も変えていないこと
+- 指定し直す方法: `--members` に、観点の違う担当を 1 名以上足す（例: `security-engineer`）
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 変更ファイル | なし |
-| 標準エラー出力 | チームサイズ要件エラー + 解決方法案内 |
-| 終了状態 | 失敗（exit 1）|
-| ユーザ対話 | 発生しない |
+|---|---|
+| 作られるファイル | 無い |
+| 質問 | 無い |
+| 終了状態 | 失敗。スクリプトから呼ばれた場合は、0 以外の終了コード |
 
 ## 分岐の根拠
 
-`--non-interactive` + メンバー 2 名 → 対話確認が成立しないため fail-closed。
-case-05（対話モード + 2 名指定）は警告 + 選択肢を提示するが、本ケースは対話不可のため即時エラー終了する同値分割の対称ペア。
+`--non-interactive` で、人数と観点が下限に届かない。
 
 ## 関連ケース
 
-- `case-05_team_size_warning.md`（対話モード、警告 + 選択肢提示）
-- `case-02_review_team.md`（対話モード、4 名で正常編成）
-- `case-06_non_interactive.md`（非対話モード、単体エージェントの正常生成）
+- [case-05](case-05_team_size_warning.md)（対話の場合）
+- [case-06](case-06_non_interactive.md)（非対話で成功する場合）

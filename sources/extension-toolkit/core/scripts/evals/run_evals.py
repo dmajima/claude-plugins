@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""run_evals.py - 実行ベース evals CI ランナー（B-2: improvement-backlog 由来）
+"""run_evals.py - 評価例のうち、自動で動かせるものを動かす
 
 case-*.md のフロントマターに `runnable: true` が指定されたケースを、
 実機 dry-run で実行し、`expect_output_regex` と照合して合否判定する。
@@ -38,7 +38,7 @@ case-*.md のフロントマターに `runnable: true` が指定されたケー�
     expect_output_not_regex:          # 任意（複数可）。1 つでもマッチしたら失敗
       - "(?i)error"
     timeout_sec: 120                  # 任意（既定: 120）
-    cwd: plugins/maintenance          # 任意（既定: プラグインルート）
+    cwd: .                            # 任意（既定: --scope-root のパス）
     requires_destructive: false       # 任意（既定: false）。true なら --allow-destructive 必須
     env:                              # 任意。実行時に追加する環境変数
       DRY_RUN: "1"
@@ -69,7 +69,7 @@ case-*.md のフロントマターに `runnable: true` が指定されたケー�
     }
 
 依存:
-    PyYAML（scripts/setup/requirements.txt 既存）
+    PyYAML（scripts/setup/requirements.txt）
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ import sys
 import time
 from typing import Any
 
-# python-encoding-mandatory.md 必須3点セット
+# 標準出力と標準エラー出力を、端末の設定によらず UTF-8 にする
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 

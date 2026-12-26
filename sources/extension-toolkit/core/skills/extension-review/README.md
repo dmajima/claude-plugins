@@ -1,95 +1,64 @@
-# extension-review (skill)
+# extension-review
 
-Claude Code と Codex の拡張要素（スキル・プラグイン・マーケットプレイス・コマンド・エージェント・チーム・フック）を多角的に横断レビューするスキル。
+プラグイン・スキル・フック・コマンド・役割定義・チーム・カタログを、作った担当とは別の立場で検査し、根拠を付けて総合判定を出すスキル。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス**。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+人向けの説明。AI エージェントは、スキルの実行のときにこの README を参照しない。
 
-## 責務（要約）
+## 導入と起動
 
-複数の専門エージェント（最低 3 名）を **フレッシュインスタンス（ADR-021）** で並列起動して観点別レビューを実施し、結果を統合・優先度付けして提示する。
+[プラグインの README](../../README.md) の導入手順に従う。スキルの呼び方はホストごとに違い、[ホスト別の補足](../../references/host.md) にまとめてある。
 
-## 導入手順
+## 使い方
 
-### 前提
+| 依頼の例 | 行うこと |
+|---|---|
+| 「`code-formatter` スキルをレビュー」 | 構造・手順・評価例・説明文を、別々の担当が見る |
+| 「`dev-toolkit` プラグイン全体をチェック」 | 含んでいるもの全てと、分類・版・台帳・配布物の一致を見る |
+| 「`dev-toolkit` のフックをレビュー」 | 安全と、決めた宛先に知らせが届いた記録を見る |
+| 「このリポジトリのマーケットプレイスをレビュー」 | 3 つのカタログと、ルートの README を照らし合わせる |
+| 「移行の前後で、使えるものが減っていないか確かめて」 | スキル・コマンド・フック・許可する道具・知らせの増減を、配布先ごとに比べる |
+| 「軽い指摘は直しながらレビューして」 | 直し方が 1 つに決まるものだけを直し、残りを報告する |
 
-- 利用する Claude Code または Codex、Node.js 22 以上、Git、Python 3.11 以上、PyYAML と Bash が使用可能
-- `extension-toolkit` プラグインがインストール済み（[プラグイン README の導入手順](../../README.md) 参照）
+新しい構成（`sources/<名前>/`）のプラグインも、前からの構成（`plugins/<名前>/`）のプラグインも、それぞれの決まりで見る。
 
-### 起動方法
+## 結果の読み方
 
-Claude Code では `/extension-toolkit:extension-review`、Codex では `$extension-toolkit:extension-review` を指定します。たとえば次のように依頼できます。
+### 3 つの面
 
-- 「`code-formatter` スキルをレビュー」
-- 「`dev-toolkit` プラグイン全体をチェック」
+| 面 | 答える問い |
+|---|---|
+| 規格 | Agent Plugins v1.0.0 と Agent Skills の書式に合っているか |
+| 設計 | このリポジトリの決まりに合い、内容が目的に合っているか |
+| 実測 | お使いのホストで、本当に動いたことを確かめてあるか |
 
-Claude Code では [コマンド](../../commands/extension.md) から `/extension-toolkit:extension review <対象>` としても起動できます。
+規格に合っていても、ホストで動くとは限らない。試していないものは「未実施」と書かれ、合格には数えられない。
 
-## 利用方法（最小例）
+### 総合判定
 
-ユーザ:
-> `extension-toolkit` プラグインをレビュー
+| 判定 | 意味 |
+|---|---|
+| `APPROVE` | 重い指摘も、重い項目の確認漏れも無い |
+| `CONDITIONAL_APPROVE` | 直したほうがよい重い指摘か、まだ確かめていない重い項目がある |
+| `REJECT` | 直すまで先に進めない指摘がある |
 
-応答の要約
-> 新しいセッションで配布先と対象を確認し、共通・ホスト別の検査と観点別レビューを行います。結果と根拠、未実施項目を報告します。
+判定は、頼まれた目的（作業中の確認、公開の前など）に対するもので、公開の承認ではない。公開を決めるのは利用者本人である。
 
-## トリガー例
+## 知っておくこと
 
-- 「`code-formatter` スキルをレビュー」
-- 「`dev-toolkit` プラグイン全体をチェック」
-- 「`dmajima-claude-plugins` マーケットプレイスをレビュー」
-- 「公開前に多角レビュー」
+- 最低 3 人の担当が、独立して評価する。対象が大きいほど、時間と利用量が増える。
+- 担当を起こせないホストでは、その観点を「未実施」として残す。
+- 頼まれない限り、ファイルを直さない。安全の指摘、構造、説明文は、自動修正を頼まれていても直さず、確かめる。
+- 見つけた認証情報の値は、報告に書かない。場所と種類だけを知らせる。
 
-## 内部利用エージェント
+## 動作要件
 
-レビュー対象に応じて以下を並列起動:
+Node.js 24 以上、Git、Bash、Python 3.11 以上。Python のライブラリは、[environment-setup-toolkit](../environment-setup-toolkit/README.md) が作業フォルダの中に用意する。足りないものがあれば、それを使う検査だけを「未検査」とし、ほかを続ける。
 
-### プラグイン同梱（`agents/` 配下、利用者環境に依らず常に利用可能）
+## 詳しい資料
 
-| エージェント | 観点 |
-|------------|------|
-| `plugin-structure-reviewer` | 規約準拠（conventions / ai-readability / readme-policy） |
-| `evals-coverage-reviewer` | evals 網羅性 |
-| `description-trigger-reviewer` | description のトリガー精度 |
-| `marketplace-fit-reviewer` | マーケットプレイス整合・命名衝突・依存解決 |
-
-### 各ホストで利用できる専門担当と代替手順
-
-ホストに対応する役割がなければ、同梱の役割定義を使います。`general-purpose` は汎用担当を表し、利用中のホストで対応する担当に観点を指定します。
-
-| エージェント | 観点 | 不在時フォールバック |
-|------------|------|------------------|
-| `architect` | 構造妥当性・設計判断 | `plugin-structure-reviewer` がリード兼任 |
-| `implementation-engineer` | 実装品質・正確性 | `plugin-structure-reviewer` または `general-purpose` |
-| `security-engineer` | セキュリティ（command・フック・外部公開） | `general-purpose` を専門性プロンプトで起動 |
-| `test-engineer` | テスト・evals 充実度 | `evals-coverage-reviewer`（同梱）が部分代替 |
-| `project-leader` | 大規模プラグインの整合性 | `general-purpose` |
-
-詳細なフォールバック設計は [`../../references/policies/self-containment.md`](../../references/policies/self-containment.md) を参照。
-
-## 関連スキル
-
-| スキル | 関係 |
-|-------|------|
-| `*-toolkit` | レビュー指摘の修正で再起動 |
-| `marketplace-toolkit` | マーケットプレイス本体（marketplace.json + マーケットプレイス README）レビュー後の修正 |
-| `marketplace-publish` | レビュー合格後の公開 |
-
-## 主要参照ファイル
-
-| ファイル | 内容 |
-|---------|------|
-| `SKILL.md` | スキル定義とトリガー条件 |
-| **`references/checklists/`** | **【最重要】レビュー結果報告前に必ず通過させる網羅チェックリスト集（共通 + 対象種別別 + 手順自己点検）** |
-| `references/review-perspectives.md` | 対象別レビュー観点とエージェント選定 |
-| `references/team-selection.md` | 対象別チーム / エージェントの採用ルール |
-| `references/automated-checks.md` | 機械的チェック項目とその実行方法 |
-| `scripts/checks/run_checks.py` | 機械的チェック一括実行スクリプト（Bash + venv 経由で起動） |
-| `evals/` | 動作分岐の期待挙動 |
-
-## 機械チェックの実行
-
-両ホストで [機械チェックの実行手順](references/automated-checks.md) を使います。作業 ID、対象と出力先を指定し、[共通の環境準備](../../scripts/setup/) と [依存定義](../../scripts/setup/requirements.txt) を確認してください。
-
-実行するプロセスで `PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8` を設定します。指定した `workspace/.venv` の Python は Windows では `Scripts/python.exe`、macOS と Linux では `bin/python` です。既存の仮想環境は保持します。再導入には `--install-existing` の明示、削除には所有印の確認と `--apply` が必要です。
+- [機械検査の動かし方](references/automated-checks.md)
+- [見る項目の一覧](references/checklists/README.md)
+- [採点とまとめ方](references/review-perspectives.md)
+- [担当の選び方](references/team-selection.md)

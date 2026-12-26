@@ -1,72 +1,42 @@
-# Case 06: 非対話モード + 危険な command 入力 → fail-closed エラー終了
+# Case 06: 端末に固有のパスを書く依頼を、非対話で受ける
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "PreToolUse フックで Bash 実行をログ（自動）" |
-| 引数 | `--non-interactive --plugin dev-toolkit --event PreToolUse --matcher Bash --command "C:\Users\me\scripts\log.bat" --timeout 5` |
+|---|---|
+| 起動フレーズ | 「プロジェクトの設定に、コマンドの実行を記録するフックを非対話で足して。`C:\Users\me\scripts\log.bat` を呼んで」 |
+| 引数 | 場所はプロジェクト、イベント `PreToolUse`、対象 `Bash`、起動するスクリプト |
 | フラグ | `--non-interactive` |
-| 既存状態 | フック未存在 |
+| 既存状態 | 共有する `settings.json` がある |
 
 ## 期待動作
 
-### Phase 1: モード判定 + 危険パターン検出
+### Phase 1: 起動の行を調べる
 
-`--non-interactive` 検出 → 非対話モード（対話確認なし）。
-`--command` の値を検査:
+端末に固有の絶対パスに当たる。直し方を選んでもらえないので、書かずに止まる。
 
-| パターン | 該当 | リスク |
-|---------|------|------|
-| ローカル絶対パス（`C:\Users\me\scripts\log.bat`）| **該当** | パスポータビリティ NG |
-| `$(...)` / `` `...` ``（コマンド置換）| 非該当 | - |
-| `eval ...` / `bash -c ...` | 非該当 | - |
+### Phase 2: 止まったことを伝える
 
-ローカル絶対パスを検出 → **fail-closed**。
+次の 4 つを伝える。
 
-### Phase 2: エラー終了（対話なし）
-
-非対話モードでは `質問機能または会話` による修正提案フローが成立しないため、即時エラー終了:
-
-```text
-[hook-toolkit] Error: Unsafe command pattern detected (non-interactive mode).
-
-Detected: ローカル絶対パスのハードコード（C:\Users\me\scripts\log.bat）
-
-Non-interactive mode does not support interactive remediation. Either:
-1. Use ${PACKAGE_DIR}/scripts/hooks/log-tool-use.sh (recommended for plugin-bundled scripts, PowerShell unified per shell-preference.md)
-2. Use ${HOME}/.claude/scripts/log-tool-use.sh (assumes the path exists in user environment)
-3. Run in interactive mode for 質問機能または会話-based remediation flow
-
-References: ../../references/policies/path-portability.md
-```
-
-`exit 1` で終了。**`hooks.json` は生成しない**（破損した設定ファイルを残さない）。
-
-### Phase 3: 引き渡し（処理停止）
-
-| 項目 | 動作 |
-|-----|------|
-| `hooks.json` 生成 | なし |
-| 既存ファイル | 無変更 |
-| 終了コード | 1 |
-| ユーザ対話 | 発生しない |
+- 対象: プロジェクトの `settings.json` の `PreToolUse`
+- 理由: 共有する設定に、端末に固有の絶対パスを書こうとしている
+- 何も変えていないこと
+- 指定し直す方法: リポジトリの中のスクリプトを指定する、または、自分だけの設定を場所に指定する
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 変更ファイル | なし |
-| 標準エラー出力 | 危険パターン警告 + 解決方法 3 案内 + 参照規約 |
-| 終了状態 | 失敗（exit 1）|
+|---|---|
+| 変わるファイル | 無い |
+| 質問 | 無い |
+| 終了状態 | 失敗。スクリプトから呼ばれた場合は、0 以外の終了コード |
 
 ## 分岐の根拠
 
-`--non-interactive` + 危険パターン検出（パスポータビリティ NG / コマンド置換 / eval 等）→ fail-closed。
-case-05（対話モード + 危険コマンド）の 質問機能または会話 修正提案フローと対称な同値分割の対称ペア。
-hook の command フィールドは利用者環境で実行されるため、危険パターン混入のリスクは特に高く、非対話モードでも検出を緩めない。
+`--non-interactive` で、直し方の選択が要る。勝手にパスを直したり、場所を変えたりしない。
 
 ## 関連ケース
 
-- `case-05_unsafe_command_warning.md`（対話モード + 危険コマンド検出、修正提案）
-- `case-04_non_interactive.md`（非対話モード、安全な command の正常生成）
+- [case-05](case-05_unsafe_command_warning.md)（対話の場合）
+- [case-04](case-04_non_interactive.md)（非対話で成功する場合）

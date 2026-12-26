@@ -1,43 +1,31 @@
 # scripts/
 
-## 目的
+複数の Skill とフックが使うスクリプトの索引。置き方と書き方の決まりは [scripts-policy.md](../references/policies/scripts-policy.md)。
 
-プラグイン横断の **実行可能スクリプト** を管理する（ADR-025）。
+## 入口
 
-## ファイル一覧
+| スクリプト | すること | 使い方 |
+|---|---|---|
+| [native/scaffold.mjs](native/scaffold.mjs) | 正本に対する操作、生成、検証、移行、掲載、台帳 | [native.md](../references/native.md)。`--help` で操作の一覧 |
+| [native/check.mjs](native/check.mjs) | リポジトリ全体の検査。新旧の構成の混在に対応 | [native.md](../references/native.md) の 8 節 |
+| [native/layout.mjs](native/layout.mjs) | 1 つのディレクトリの配置だけの検査 | 正本・アダプター・配布物・旧構成のどれかを引数に渡す |
+| [hooks/cli.mjs](hooks/cli.mjs) | フックと同じ検査を、手動か CI で動かす | 標準入力か `--input` に JSON |
+| [_shared/work/work.mjs](_shared/work/work.mjs) | 作業 ID の採番、進捗の再開と更新、設定の保存 | [authoring.md](../references/authoring.md) の 2 節、[説明](_shared/work/README.md) |
+| [setup/setup_venv.sh](setup/setup_venv.sh)・[setup/teardown_venv.sh](setup/teardown_venv.sh) | 作業用の Python 環境の準備と撤去 | `-WorkDir <作業フォルダ>/workspace` |
+| [evals/run_evals.py](evals/run_evals.py) | 評価例のうち、自動で動かせるものを動かす | [eval-guide.md](../references/guides/eval-guide.md) の 10 節 |
 
-| パス | 内容 |
-|------------|------|
-| [native/hook-events.json](native/hook-events.json) | 両検査が参照するホスト別既知イベント |
-| [native/check.mjs](native/check.mjs) | 両ホストの配布物とカタログの検査。手順は [native.md](../references/native.md) |
-| [native/scaffold.mjs](native/scaffold.mjs) | スキル・プラグインの雛形の生成とカタログへの登録 |
-| [native/files.mjs](native/files.mjs) | ファイルとディレクトリの検証・作成 |
-| [native/layout.mjs](native/layout.mjs) | 配布物の構成と配置規則 |
-| [setup/check-workspace.mjs](setup/check-workspace.mjs) | 作業先・既存環境・所有印の検証 |
-| [setup/requirements.txt](setup/requirements.txt) | 仮想環境に入れる依存パッケージ |
-| [setup/setup_venv.sh](setup/setup_venv.sh) / [setup/teardown_venv.sh](setup/teardown_venv.sh) | 作業用仮想環境の準備と整理 |
-| [hooks/check_version_bump.sh](hooks/check_version_bump.sh) | ターン終了時の版の照合 |
-| [hooks/check_version_bump_on_commit.sh](hooks/check_version_bump_on_commit.sh) | コミット操作の検出と版の照合 |
-| [hooks/enforce_toolkit_routing.sh](hooks/enforce_toolkit_routing.sh) | Claude Code の編集対象から担当スキルを案内 |
-| [hooks/codex_advice.sh](hooks/codex_advice.sh) | Codex のイベントを共通の照合処理に渡す |
-| [evals/run_evals.py](evals/run_evals.py) | 評価ケースの実行 |
+## 部品
 
-## 利用ルール
+| 場所 | 内容 |
+|---|---|
+| `native/` のほかの `.mjs` | 読み込み（`model`）、組み立て（`emit`）、検査（`inspect`・`validate`・`legacy`）、台帳（`ledger`）、公開範囲（`exposure`）、適用と復元（`apply`）、カタログ（`catalog`・`publish`）、取り込み（`convert`・`importer`）、操作（`operations`） |
+| [native/reasons.mjs](native/reasons.mjs) | 理由コードの一覧と、終了コードの決まり |
+| [native/hook-events.json](native/hook-events.json) | ホストごとのイベントと、フックの種類 |
+| `native/schemas/` | 固定した公式の Schema（[出典](native/schemas/agent-plugins-1.0.0/SOURCE.json)）と、設定ファイルの Schema |
+| `hooks/` のほかの `.mjs` | 3 つの通知の共通処理。対象の確定、パスの分類、版の照合、文面 |
+| [setup/check-workspace.mjs](setup/check-workspace.mjs) | 作業フォルダと、環境の持ち主の確認 |
+| [setup/requirements.txt](setup/requirements.txt) | Python の依存（版と要約値を固定） |
+| `_shared/launch/` | フックの入口を起こすランチャー。`sources/_shared/` から複製される |
 
-- 実行スクリプトは `scripts/` 配下にのみ配置する。プラグイン直下・スキル直下の `scripts/` は禁止（ADR-025）
-- シェルスクリプトは Bash（`.sh`）標準。PowerShell はフォールバック適用時のみ
-- venv 関連はプラグイン単位で統合する。スキルごとの個別 `requirements.txt` は禁止（ADR-024）
-- フックスクリプトはフェイルオープン設計（exit 0）を必須とする
-- Python スクリプトは `sys.stdout.reconfigure(encoding='utf-8')` を先頭に含める
-
-## 関連フォルダ
-
-- `setup/` の `requirements.txt` は全スキルの依存をマージしたもの
-- `hooks/` のスクリプトは [Claude Code](../../adapters/claude-code.json) または [Codex](../../adapters/codex.json) の専用設定から参照される。Bash と jq がない場合は対象スキルと版の変更を手動確認する
-
-## 作業用仮想環境
-
-[実行範囲の検査](setup/check-workspace.mjs) に Node.js と Git、シェルの実行に Bash を使う。`-WorkDir` は指定された作業 ID の `workspace`、`-RequirementsPath` は [依存定義](setup/requirements.txt) のパスとする。
-
-- [準備](setup/setup_venv.sh) は `-WorkDir <workspace> -RequirementsPath <file>` を使う。既存の環境は維持し、依存の再導入を明示した場合だけ `--install-existing` を指定する。
-- [整理](setup/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認する。削除には所有印と `--apply` の両方が必要。
+`_shared/` は生成した配布物の中だけにある。正本の木で動かすときは、`sources/_shared/` のものを使う。
+生成器（`native/`）は、正本の木から直接動かすので、`_shared/` に依存させない。

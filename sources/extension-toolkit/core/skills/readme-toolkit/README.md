@@ -1,62 +1,49 @@
-# readme-toolkit (skill)
+# readme-toolkit
 
-Claude Code のプラグイン・スキル等の `README.md`（人間向けリファレンス）を作成・更新するスキル。
-
-Claude Code では `/extension-toolkit:readme-toolkit`、Codex では `$extension-toolkit:readme-toolkit` で同じ [スキル](SKILL.md) を指定できます。
+プラグインとスキルの README を、今の内容に合わせて書く・直すスキル。配布先ごとに違う導入手順や制限を、書き分けて管理する。
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+人向けの説明。AI エージェントは、実行のときにこの README を参照せず、[スキルの手順](SKILL.md) に従う。
 
-## 責務（要約）
+## 使い方
 
-`README.md` の生成・更新のみ。`SKILL.md` 等の本体は他スキルが担当。
+Claude Code では `/extension-toolkit:readme-toolkit`、Codex では `$extension-toolkit:readme-toolkit`、Copilot CLI では `/readme-toolkit` で指定できる。導入の手順は [プラグインの README](../../README.md) にある。
 
-## 設計方針
+| 依頼の例 | 行うこと |
+|---|---|
+| 「`dev-toolkit` の README を書いて」 | 共通の本文と、配布先ごとの導入手順・制限を書き、生成した結果を読んで確かめる |
+| 「`code-formatter` スキルの説明書を更新して」 | SKILL.md と見比べ、古い記述を直す |
+| 「Codex の再承認のことも書いて」 | Codex に届く README だけに加える |
+| 「README から変更履歴を消して」 | 経緯の記述を示し、確かめてから消す |
 
-- 常に最新の実構成と一致させる
-- 過去履歴・変更経緯の記載禁止（Git 管理）
-- 「このドキュメントについて」セクションで AI 動作で不参照と明記
+## 1 つの README が、どこから作られるか
 
-## 導入手順
+新構成のプラグインでは、配布先ごとの README が 3 つのものから組み立てられる。
 
-### 前提
+| 部分 | 元 |
+|---|---|
+| 概要、使い方、知っておくこと | `sources/<名前>/core/README.md` |
+| 導入手順、通知、制限 | `client-adapters/<対象>/<名前>/readme.md` |
+| 動作要件、使えない機能 | `adapter.json` と `targets.json` の値から自動で作られる |
 
-- Claude Code または Codex がインストール済み
-- `extension-toolkit` プラグインがインストール済み（[プラグイン README の導入手順](../../README.md) 参照）
+できあがった `distributions/<対象>/<名前>/README.md` を直しても、次の生成で消える。直すのは元の側になる。
 
-### 起動方法
+## 知っておくこと
 
-以下のフレーズで自動起動します:
+- 動作を確認したホストの版は、配布される README には書かない。台帳に残した試験の結果が、リポジトリのルートの README に出る。
+- ルートの README の一覧は `marketplace-toolkit` の担当になる。
+- 旧構成（`plugins/<名前>/`）のプラグインでは、`plugins/<名前>/README.md` の 1 つを直す。
 
-- 「`foo` プラグインの README を書いて」
-- 「`bar` スキルの README を更新」
+## 動作要件
 
-または `/extension readme <対象>` 経由で起動できます（[`/extension` コマンド](../../commands/extension.md)）。
+生成と検査に Node.js 24 以上と Git。
 
-## 利用方法（最小例）
-
-ユーザ:
-> `foo` プラグインの README を書いて
-
-Claude（要約）:
-> 対象種別判定（プラグイン/スキル）→ ADR-018 4 要素を含むテンプレート展開 → 既存内容スキャン + 充填
-
-## トリガー例
-
-- 「`dev-toolkit` プラグインの README を書いて」
-- 「`code-formatter` スキルの README を最新化」
-
-## 関連スキル
+## 関連するスキル
 
 | スキル | 関係 |
-|-------|------|
-| `skill-toolkit` | スキル本体作成後に README 生成 |
-| `plugin-toolkit` | プラグイン外形作成後に README 生成 |
-| `extension-review` | README の整合性レビュー |
-
-## 主要参照ファイル
-
-| ファイル | 内容 |
-|---------|------|
-| `SKILL.md` | スキル定義とトリガー条件 |
+|---|---|
+| `plugin-toolkit` | 動作要件の元になる値と、公開する範囲を決める |
+| `skill-toolkit` | SKILL.md を書く |
+| `marketplace-toolkit` | ルートの README の一覧 |
+| `extension-review` | README と実際の内容の食い違いを見る |

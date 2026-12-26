@@ -13,7 +13,29 @@
       "desktop（手動導入）"
     ]
   },
-  "runtimes": [],
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "生成と検査、作業 ID と進捗、フックに使う。無いと、通知は出ない",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.25",
+      "purpose": "比較の基準の取得と、対象の確認に使う",
+      "check": "git --version"
+    },
+    {
+      "name": "Python",
+      "command": "python",
+      "minimumVersion": "3.11",
+      "purpose": "レビューの機械検査と、評価例の自動実行だけに使う。Bash 4 以上も要る",
+      "check": "python --version"
+    }
+  ],
   "catalog": {
     "file": ".agents/plugins/marketplace.json",
     "id": "dmajima-codex-plugins"

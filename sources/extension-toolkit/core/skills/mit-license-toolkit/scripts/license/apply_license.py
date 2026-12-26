@@ -1,11 +1,19 @@
-"""Preview a single MIT change set. Apply only the approved snapshot."""
+"""プラグインに MIT の LICENSE を置き、plugin.json の license を MIT にする。
+
+既定は、変更の予定と要約値（digest）を出すだけ。承認を得た digest を --apply に渡したときだけ書く。
+
+対象:
+  新構成  sources/<名前>（または sources/<名前>/core）。LICENSE と plugin.json
+  旧構成  plugins/<名前>。LICENSE と、置いてある方の .claude-plugin/plugin.json・.codex-plugin/plugin.json
+  distributions/ の下は生成物なので断る。
+
+終了コード: 0 は成功、1 は失敗（何も書いていないか、書いた分を戻した）。
+"""
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import os
-import re
 import sys
 import tempfile
 from contextlib import ExitStack, contextmanager
@@ -13,135 +21,129 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from plugin_license import TEMPLATE, Parser, add_store_options, check_values, locate, manifests, read_plain, store_entry
 
 
-def read(path):
-    if path.is_symlink() or path.absolute() != path.resolve():
-        raise ValueError(f"Linked path: {path}")
-    if not path.exists():
-        return None
-    if not path.is_file() or path.stat().st_nlink != 1:
-        raise ValueError(f"Expected an ordinary file: {path}")
-    return path.read_bytes()
+def writable(place):
+    root = place.root
+    if place.layout == "output":
+        raise ValueError(f"生成した配布物は直さない。正本 sources/{root.name}/core を直してから、build する")
+    if root.parent.name == "plugins" and (root.parents[1] / "sources" / root.name / "targets.json").is_file():
+        raise ValueError(f"取り込み済みの旧構成は凍結している。正本 sources/{root.name}/core を直す")
 
 
-def manifests(root):
-    found = {}
-    for host in ("claude", "codex"):
-        path = root / f".{host}-plugin" / "plugin.json"
-        raw = read(path)
-        if raw is not None:
-            data = json.loads(raw.decode("utf-8-sig"))
-            if not isinstance(data, dict) or not data.get("name"):
-                raise ValueError(f"Invalid manifest: {path}")
-            found[path] = raw, data
-    if not found or len({m["name"] for _, m in found.values()}) != 1:
-        raise ValueError("Missing or inconsistent plugin manifests")
-    return found
-
-
-def encode(text, original):
-    raw = original or b""
+def encode(text, original, layout):
+    """新構成は UTF-8（BOM なし）と LF にそろえる。旧構成は、元の BOM と改行を保つ。"""
+    raw = b"" if original is None or layout == "source" else original
     if b"\r\n" in raw:
         text = text.replace("\n", "\r\n")
     return text.encode("utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf-8")
 
 
-def plan(root, args):
-    template = Path(__file__).resolve().parents[2] / "template" / "LICENSE"
-    body = template.read_text(encoding="utf-8").replace("{year}", args.year)
-    body = body.replace("{copyright_holder}", args.holder)
-    license_path = root / "LICENSE"
-    old = read(license_path)
-    if old is not None:
-        old.decode("utf-8-sig")
-    changes = {license_path: (old, encode(body, old))}
-    for path, (raw, meta) in manifests(root).items():
-        before = meta.copy()
-        meta["license"] = "MIT"
-        if args.author and not (meta.get("author") or {}).get("name"):
-            meta["author"] = {**(meta.get("author") or {}), "name": args.author}
-        text = json.dumps(meta, ensure_ascii=False, indent=2) + "\n"
-        changes[path] = raw, raw if before == meta else encode(text, raw)
-    snapshot = [[str(p), hashlib.sha256(a).hexdigest() if a is not None else None,
-                 hashlib.sha256(b).hexdigest()] for p, (a, b) in changes.items()]
+def plan(place, year, holder, author):
+    body = TEMPLATE.read_text(encoding="utf-8").replace("{year}", year).replace("{copyright_holder}", holder)
+    license_path = place.root / "LICENSE"
+    old = read_plain(license_path)
+    changes = {license_path: (old, encode(body, old, place.layout))}
+    for path, (raw, meta) in manifests(place).items():
+        after = {**meta, "license": "MIT"}
+        named = meta.get("author") or {}
+        if author and not named.get("name"):
+            after["author"] = {**named, "name": author}
+        text = json.dumps(after, ensure_ascii=False, indent=2) + "\n"
+        changes[path] = raw, raw if after == meta else encode(text, raw, place.layout)
+    snapshot = [[str(path), old and hashlib.sha256(old).hexdigest(), hashlib.sha256(new).hexdigest()]
+                for path, (old, new) in changes.items()]
     digest = hashlib.sha256(json.dumps(snapshot).encode("utf-8")).hexdigest()
-    return digest, {p: pair for p, pair in changes.items() if pair[0] != pair[1]}
+    return digest, {path: pair for path, pair in changes.items() if pair[0] != pair[1]}
 
 
 @contextmanager
 def staged(path, data):
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
-        tmp = Path(out.name)
+        draft = Path(out.name)
         try:
             out.write(data)
-            if path.exists():
-                os.chmod(tmp, path.stat().st_mode & 0o777)
+            os.chmod(draft, mode)
         except BaseException:
             out.close()
-            tmp.unlink(missing_ok=True)
+            draft.unlink(missing_ok=True)
             raise
     try:
-        yield tmp
+        yield draft
     finally:
-        tmp.unlink(missing_ok=True)
+        draft.unlink(missing_ok=True)
 
 
-def apply(root, args, changes):
-    lock = root / ".license.lock"
-    lock.mkdir()
+def write(place, values, approved, changes):
+    lock = place.root / ".license.lock"
+    try:
+        lock.mkdir()
+    except FileExistsError:
+        raise ValueError(f"別の適用が動いているか、前の適用が途中で終わっている。動いていないことを確かめて、空のフォルダを消す: {lock}") from None
     try:
         with ExitStack() as stack:
-            ready = {p: stack.enter_context(staged(p, b)) for p, (_, b) in changes.items()}
-            if plan(root, args)[0] != args.apply:
-                raise ValueError("Stale preview")
+            ready = {path: stack.enter_context(staged(path, new)) for path, (_, new) in changes.items()}
+            if plan(place, *values)[0] != approved:
+                raise ValueError("プレビューの後に、対象が変わった")
             written = []
             try:
-                for path, tmp in ready.items():
-                    if read(path) != changes[path][0]:
-                        raise ValueError("File changed during apply")
-                    os.replace(tmp, path)
+                for path, draft in ready.items():
+                    if read_plain(path) != changes[path][0]:
+                        raise ValueError(f"適用の途中で、対象が変わった: {path}")
+                    os.replace(draft, path)
                     written.append(path)
             except BaseException:
                 for path in reversed(written):
                     old, new = changes[path]
-                    if read(path) != new:
+                    if read_plain(path) != new:
                         continue
                     if old is None:
                         path.unlink()
                     else:
-                        with staged(path, old) as tmp:
-                            os.replace(tmp, path)
+                        with staged(path, old) as draft:
+                            os.replace(draft, path)
                 raise
     finally:
         lock.rmdir()
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("plugin_dir", type=Path)
-    parser.add_argument("--year", required=True)
-    parser.add_argument("--holder", required=True)
-    parser.add_argument("--author")
-    parser.add_argument("--apply", metavar="APPROVED_SHA256")
+    parser = Parser(description="プラグインに MIT ライセンスを付ける")
+    parser.add_argument("target", type=Path, help="sources/<名前> か plugins/<名前>")
+    parser.add_argument("--year", help="著作年。2026 か 2024-2026 の形")
+    parser.add_argument("--holder", help="著作権者")
+    parser.add_argument("--author", help="作者名。plugin.json に無いときだけ入れる")
+    add_store_options(parser)
+    parser.add_argument("--apply", metavar="DIGEST", help="承認を得たプレビューの digest")
     args = parser.parse_args()
-    if not re.fullmatch(r"\d{4}(-\d{4})?", args.year) or any(
-        not value.strip() or re.search(r"[{}\r\n]", value)
-        for value in (args.holder, args.author) if value is not None
-    ):
-        parser.error("Invalid year, holder or author")
-    root = args.plugin_dir.absolute()
     try:
-        digest, changes = plan(root, args)
+        entry = store_entry(parser, args)
+        if entry and (args.year or args.holder):
+            parser.error("--info を使うときは、--year と --holder を指定しない")
+        if not entry and not (args.year and args.holder):
+            parser.error("--year と --holder の両方か、--info と --license-id が要る")
+        year, holder, author = entry or (args.year, args.holder, None)
+        values = year, holder, args.author or author
+        check_values(*values)
+        place = locate(args.target)
+        writable(place)
+        digest, changes = plan(place, *values)
         if args.apply is not None:
             if args.apply != digest:
-                parser.error("Stale or mismatched preview")
-            apply(root, args, changes)
-        print(json.dumps({"preview": args.apply is None, "digest": digest,
-                          "changes": [str(p.relative_to(root)) for p in changes]}))
+                raise ValueError("digest が、今の対象から作ったプレビューと違う。プレビューからやり直す")
+            write(place, values, digest, changes)
+        print(json.dumps({"preview": args.apply is None, "digest": digest, "layout": place.layout,
+                          "license": {"year": year, "holder": holder},
+                          "changes": [path.relative_to(place.root).as_posix() for path in changes]}, ensure_ascii=False))
     except (OSError, ValueError, TypeError, AttributeError) as exc:
-        parser.error(str(exc))
+        print(f"[FAIL] {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

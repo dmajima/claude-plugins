@@ -1,67 +1,32 @@
-# チーム定義チェックリスト
+# チームの定義のチェックリスト
 
-`references/teams/{name}.md` を対象とするチェック項目。`common.md` の項目と併用すること。
+`references/teams/<チーム>.md` を対象とする。新構成では `core/references/teams/` にある。
+出典: [役割の分担](../../../../references/guides/agent-utilization.md) の 5 節と 6 節、[チームの設計](../../../agent-toolkit/references/team-design.md)、[レビューを新しい担当に任せる決まり](../../../../references/checklists/review-freshness.md)
 
-## T-1. ファイル名・配置
+## T-1. 構成
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| T-1-1 | High | ファイル名が kebab-case + `.md`（例: `skill-review-team.md`） | [conventions.md](../../../../references/policies/conventions-structure.md) 節 1 |
-| T-1-2 | High | 配置が `plugins/{plugin}/references/teams/{name}.md`（プラグイン直下 `teams/` への配置は禁止・ADR-002） | 同 節 2.3 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| T-1-1 | High | 目的・リード・メンバー・人数・議論の回数が表にある | 人 |
+| T-1-2 | High | リードを含めて 3 人以上。2 人なら、観点が 2 つしか無い理由がある | 人 |
+| T-1-3 | Medium | 5 人まで。フックなどの安全を含むプラグイン全体のレビューだけは 6 人まで | 人 |
+| T-1-4 | High | 担当ごとの観点が分かれ、重ならず、抜けも無い | 人 |
+| T-1-5 | Medium | ほかのチームとの違いと、起動する場面が書いてある | 人 |
 
-## T-2. チーム情報テーブル
+## T-2. 役割の用意
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| T-2-1 | High | 「チーム情報」テーブルが存在し、`目的 / リード / メンバー（リード以外）/ 人数 / 議論ラウンド` を含む | 既存チーム定義（`skill-review-team.md` / `plugin-review-team.md` / `hook-security-team.md`）の構成 |
-| T-2-2 | High | リードエージェントが指定されている | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.5 |
-| T-2-3 | High | メンバー数が 3 名以上（観点が 2 つに固定の場合は 2 名でも可、その理由をチーム定義に明記） | [agent-utilization.md](../../../../references/guides/agent-utilization.md) 節 6 |
-| T-2-4 | Medium | チーム定義の人数は標準 5 名以内、フックを含む `plugin-review-team` は 6 名以内。チーム外の独立評価は別に集計する | 同上 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| T-2-1 | High | 同梱の役割は、`agents/` の本文にリンクし、解決する | `validate`（`REFERENCE_BROKEN`）、旧構成は人 |
+| T-2-2 | High | 同梱していない役割には、渡す観点が書いてあり、登録が無くても進められる | 人 |
+| T-2-3 | High | 担当の起こし方を、特定のホストの道具の名前で書いていない | 人 |
 
-## T-3. 議論ラウンド
+## T-3. 進め方と頼む文
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| T-3-1 | Medium | 議論ラウンド数が「最低 3、上限 5」の範囲で指定されている | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.5 |
-
-## T-4. メンバー構成と専門性
-
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| T-4-1 | High | 各メンバーの「ID / 配布元（プラグイン同梱 or グローバル）/ 役割 / 専門性 / 主な評価軸」が表形式で記載されている | 既存チーム定義の構成 |
-| T-4-2 | High | 同梱の役割は `agents/{name}.md` を照合する。外部の役割は現在のホストでの提供状況か T-5 の代替手段を確認し、個人設定は探索しない | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.5 |
-| T-4-3 | Medium | メンバー間で専門性が相補的（重複なし） | 同上 |
-
-## T-5. グローバルエージェント不在時のフォールバック（ADR-022）
-
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| T-5-1 | High | グローバルエージェント（`architect` / `implementation-engineer` / `security-engineer` 等）に依存する場合、不在時のフォールバックが明示されている | [self-containment.md](../../../../references/policies/self-containment.md) 節 2.2 |
-| T-5-2 | High | 代替担当はプラグイン同梱の役割、またはホストの委譲機能で専門性を指定して起動する独立した担当である | [plugin-review-team.md](../../../../references/teams/plugin-review-team.md) / [hook-security-team.md](../../../../references/teams/hook-security-team.md) |
-
-## T-6. スポーンプロンプト（ADR-021 準拠）
-
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| T-6-1 | High | 必須引き継ぎ事項（目的 / 担当役割 / ユーザー指摘 / 対象 / 観点 / 出力フォーマット）が含まれる | [review-freshness.md](../../../../references/checklists/review-freshness.md) 節 2 |
-| T-6-2 | High | 引き継ぎ禁止事項（過去レビュー結論・「修正済み」「対応完了」等のメタ評価・重大度予断）がスポーンプロンプトに含まれていない | 同 節 3 |
-| T-6-3 | High | スポーンプロンプト末尾に「過去の議論・修正履歴・他レビュアーの結論は与えていません」等の注記がある | 既存チーム定義の構成 |
-
-## T-7. 調整ガイドライン
-
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| T-7-1 | Medium | リードが論点を提示し、メンバーが反論・補強する役割分担が明示されている | 既存チーム定義の構成 |
-| T-7-2 | Medium | 合意に至らない項目はトレードオフを明示してユーザに判断を仰ぐ運用が示されている | 同上 |
-
-## T-8. 重複・差別化
-
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| T-8-1 | Medium | 既存チーム（`plugin-review-team` / `skill-review-team` / `hook-security-team` 等）と役割が重複していない、または差別化点が明示されている | [agent-utilization.md](../../../../references/guides/agent-utilization.md) 節 5.3 |
-
-## T-9. レビューエージェント並列起動（チーム定義レビュー時）
-
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| T-9-1 | High | 専用チームなし、次の 4 役（同時枠に応じて分割可）（`plugin-structure-reviewer` / `description-trigger-reviewer` / `architect` / `project-leader`）並列起動された | [review-perspectives.md](../review-perspectives.md) 節 5 / [team-selection.md](../team-selection.md) |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| T-3-1 | High | 頼む文に、目的・対象・範囲・要件・機械検査の結果・結果の形を入れる場所がある | 人 |
+| T-3-2 | High | 前の結論や「修正済み」という評価を、渡す文に含めていない。含めていないことを、担当に伝えている | 人 |
+| T-3-3 | Medium | 初回は独立して評価し、その後に突き合わせる順番になっている。議論は 3〜5 回 | 人 |
+| T-3-4 | High | 合意できない点を、選択肢と良し悪しを並べて、利用者に任せる | 人 |
+| T-3-5 | High | 実施できなかった観点を「未実施」とし、合格に数えないと書いてある | 人 |

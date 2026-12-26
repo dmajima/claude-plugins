@@ -1,51 +1,57 @@
-# Case 03: フックレビュー（hook-security-team 起動）
+# Case 03: フックのレビュー
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`dev-toolkit` プラグインのフック設定をレビュー" |
-| 引数 | `dev-toolkit/hooks/hooks.json` |
+|---|---|
+| 起動フレーズ | 「`dev-toolkit` のフックをレビュー」 |
+| 引数 | `dev-toolkit` のフック |
 | フラグ | なし |
-| 既存状態 | フック設定が存在 |
+| 既存状態 | 新構成。助言 1 つを Claude Code と Codex に出し、Copilot CLI と標準版では未対応にしている。利用者の画面には何も出さない |
 
 ## 期待動作
 
-### Phase 1: 対象判定
+### Phase 1: 見るものを集める
 
-`hooks.json` → フックレビューモード。
+`core/features.json`（種類・宛先・標識）、アダプターの `hooks.json`（イベントと matcher）と `run.mjs`（入口）、`core/scripts/` の共通処理、`targets.json` の分類、台帳の試験の結果を対象にする。`common`・`hook`・`process` のチェックリストを使う。
 
-### Phase 2: チーム選定
+### Phase 2: 機械検査
 
-[`../references/team-selection.md`](../references/team-selection.md) に従い `hook-security-team`（3 名）を採用。
+イベントの名前、登録の形、起動の行は `validate` の結果を使う。`run_checks.py` は、新構成のフックの数を数えるだけで、形を見ない。
 
-| メンバー | 配布元 | 役割 |
-|--------|-------|------|
-| `security-engineer` | グローバル | リード（脅威モデル・command 安全性） |
-| `implementation-engineer` | グローバル | timeout / パスポータビリティ / 終了コード |
-| `infrastructure-engineer` | グローバル | 副作用・パフォーマンス影響 |
+### Phase 3: `hook-security-team` に頼む
 
-登録されていない役割があれば、[フックのチーム定義](../../../references/teams/hook-security-team.md) に従い各担当の専門性を指定して独立起動する。利用者に見える警告を出すフックは `ux-designer` の評価も加える。
+| 担当 | 観点 |
+|---|---|
+| `security-engineer`（リード） | 入力と起動の安全、種類と失敗したときの扱い |
+| `implementation-engineer` | 通知の文面、登録と対象 |
+| `infrastructure-engineer` | 操作への影響、実測の記録 |
 
-### Phase 3: チーム起動 + 機械チェック（フレッシュ起動・ADR-021 準拠）
+どの役割も同梱していない。ホストに登録が無ければ、チームの定義にある「見る項目」を新しい担当に渡す。
 
-[新規担当の選定手順](../../../references/checklists/review-freshness.md) に従い、過去の議論や修正履歴、他の評価結果を引き継がず、同時枠内で並列に起動する。command フィールドの危険な実行内容を重点的に検査する。
+### Phase 4: 当てはまらない項目を分ける
 
-### Phase 4: セキュリティ指摘の扱い
+守りを含まないので、守りの項目（H-3）は NA とし、理由を書く。設定ファイルのフック（H-8）と旧構成（H-9）の節は使わない。
 
-セキュリティ指摘は **必ずユーザ確認** を求める（自動修正対象外）。
+### Phase 5: 指摘の扱い
+
+安全の指摘は、`--auto-fix` があっても直さない。直し方を示し、利用者に確かめる。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 標準出力 | フック毎のセキュリティ評価 + 総合判定 |
-| 終了状態 | レビュー完了 |
+|---|---|
+| 担当 | 3 人 |
+| 報告 | 脅威と対策を重大度の順に。Claude Code と Codex の実測を分けて書く |
+| 変わるファイル | なし |
+| 終了状態 | 完了 |
 
 ## 分岐の根拠
 
-対象 = フック → `hook-security-team` 採用。
+対象がフックで、守りを含まない。
 
 ## 関連ケース
 
-- `case-02_plugin_review.md`（フック含むプラグイン全体レビュー）
+- [case-02](case-02_plugin_review.md)（プラグイン全体）
+- [case-38](case-38_output_is_not_delivery.md)（到達の記録が無い場合）
+- [case-46](case-46_guard_record_in_project.md)（守りを含む場合）

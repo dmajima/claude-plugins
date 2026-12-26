@@ -13,11 +13,19 @@
     "native-toolkit",
     "plugin-toolkit",
     "readme-toolkit",
+    "restructure-toolkit",
     "skill-toolkit"
   ],
   "mcpServers": [],
-  "features": [],
-  "shared": [],
+  "features": [
+    "edit-advice",
+    "commit-check",
+    "stop-check"
+  ],
+  "shared": [
+    "launch",
+    "work"
+  ],
   "dependencies": [],
   "targets": {
     "portable": {
@@ -33,8 +41,14 @@
         "skill:native-toolkit",
         "skill:plugin-toolkit",
         "skill:readme-toolkit",
+        "skill:restructure-toolkit",
         "skill:skill-toolkit"
-      ]
+      ],
+      "unsupported": {
+        "hook:edit-advice": "標準版はホスト固有のフックを持たない。同じ検査を手動で行う",
+        "hook:commit-check": "標準版はホスト固有のフックを持たない。同じ検査を手動で行う",
+        "hook:stop-check": "標準版はホスト固有のフックを持たない。同じ検査を手動で行う"
+      }
     },
     "codex": {
       "required": [
@@ -49,7 +63,11 @@
         "skill:native-toolkit",
         "skill:plugin-toolkit",
         "skill:readme-toolkit",
-        "skill:skill-toolkit"
+        "skill:restructure-toolkit",
+        "skill:skill-toolkit",
+        "hook:edit-advice",
+        "hook:commit-check",
+        "hook:stop-check"
       ]
     },
     "copilot": {
@@ -65,8 +83,14 @@
         "skill:native-toolkit",
         "skill:plugin-toolkit",
         "skill:readme-toolkit",
+        "skill:restructure-toolkit",
         "skill:skill-toolkit"
-      ]
+      ],
+      "unsupported": {
+        "hook:edit-advice": "未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う",
+        "hook:commit-check": "未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う",
+        "hook:stop-check": "未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う"
+      }
     },
     "claude-code": {
       "required": [
@@ -81,7 +105,11 @@
         "skill:native-toolkit",
         "skill:plugin-toolkit",
         "skill:readme-toolkit",
-        "skill:skill-toolkit"
+        "skill:restructure-toolkit",
+        "skill:skill-toolkit",
+        "hook:edit-advice",
+        "hook:commit-check",
+        "hook:stop-check"
       ]
     }
   }

@@ -1,54 +1,44 @@
-# Case 04: settings.json からフック抽出してプラグイン化
+# Case 04: 設定ファイルのフックをプラグインに切り出す
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`settings.json` の Bash ログ用 PreToolUse フックを `dev-toolkit` プラグインに切り出し" |
+|---|---|
+| 起動フレーズ | 「設定ファイルの、コマンドを記録する `PreToolUse` のフックを `dev-toolkit` に切り出して」 |
 | 引数 | `dev-toolkit --extract-hook PreToolUse:Bash` |
 | フラグ | なし |
-| 既存状態 | `dev-toolkit` 既存。明示された合成の Claude Code 用 `settings.json` に該当 PreToolUse フックあり |
+| 既存状態 | 新構成の `dev-toolkit`。指定された合成の `settings.json` に、該当のフックと、関係の無いフックが 1 つずつある |
 
 ## 期待動作
 
-### Phase 1: settings.json 読込
+### Phase 1: 切り出すものを決める
 
-明示された合成の `settings.json` だけを読み込む。複数候補がある場合は対話で選択する。
+指定された `settings.json` だけを読む。イベントと matcher で該当の登録を示し、これでよいかを確かめる。ほかの設定は写さない。
 
-### Phase 2: 抽出対象確認
+### Phase 2: 種類と配布先を決める
 
-ユーザに具体的な抽出対象（イベント名 + matcher）を確認。
+実行を止めないので、種類は助言になる。配布先を尋ねる。標準版には出せないこと、元は Claude Code だけで動いていたことを伝える。
 
-### Phase 3: 抽出 + 書き出し
+### Phase 3: 作り直す
 
-| ステップ | 動作 |
-|---------|------|
-| 1 | 該当 hooks エントリを抜き出す |
-| 2 | エントリ内のコマンドが `${CLAUDE_PLUGIN_ROOT}` と同梱スクリプトを使うように書き換え |
-| 3 | `plugins/dev-toolkit/adapters/claude-code.json` に書き込み、`.claude-plugin/plugin.json` の `hooks` で明示 |
+`add-hook` で登録・入口・共通処理の雛形を作る。元のコマンドがしていたことを、`hook-toolkit` の手順で共通処理に書き直す。元のコマンドの文字列や、起動の行は写さない。
 
-### Phase 4: 元 settings.json の不変性確認
+### Phase 4: 確かめる
 
-元 `settings.json` を **絶対に変更しない**。プラグイン化後に元を残すかはユーザ判断（このスキルでは関与しない）。
-
-### Phase 5: 検証
-
-- 専用 JSON が有効で暗黙探索用のフックとの重複がなく、Codex 側を変更していない
-- 抽出したフックが正しい構造（matcher / type / command / timeout）
-- パスポータビリティ合格
+元の `settings.json` が変わっていないことを確かめ、生成と検査を通す。フックが増えるので、台帳の承認待ちに書く。元の設定を残して導入すると 2 回動くことを伝え、どちらを残すかは利用者に任せる。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | `plugins/dev-toolkit/adapters/claude-code.json` と `.claude-plugin/plugin.json` |
-| 標準出力（要約） | 「PreToolUse:Bash フックを `dev-toolkit` に抽出」+ 元 `settings.json` の扱いについての案内 |
-| 終了状態 | 成功 |
+|---|---|
+| 変わるファイル | `core/features.json`、`core/scripts/hooks/`、選んだ配布先の `hooks.json` と `run.mjs`、`targets.json`、版、配布物、対応表、台帳 |
+| 報告 | 切り出した登録、作り直した内容、2 回動く可能性。発火を確かめていなければ、未確認と書く |
+| 終了状態 | 完了。元の設定ファイルは変わらない |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは `--extract-hook` 引数（フック種別の移管） である。
+移す元が、設定ファイルのフックである。
 
 ## 関連ケース
 
-- [case-05 非対話モード](case-05_non_interactive.md)
+- [case-02](case-02_shell_with_migration.md)（スキルを移す場合）

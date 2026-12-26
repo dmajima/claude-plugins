@@ -1,65 +1,46 @@
-# コマンド対象チェックリスト
+# コマンドのチェックリスト
 
-既定またはマニフェストの指定先にあるコマンドを対象とするチェック項目。`common.md` の項目と併用すること。
+コマンドは Claude Code だけの部品。新構成では `client-adapters/claude-code/<名前>/commands/`、旧構成では `commands/` か manifest が指す場所にある。
+出典: [命名とファイルの形式](../../../../references/policies/conventions-naming.md) の 1.1 と 6 節、[引数の方針](../../../../references/policies/argument-policy.md)、[コマンドの手順](../../../command-toolkit/references/procedures.md)
 
-## CMD-1. ファイル名と命名
+## CMD-1. 置き場と名前
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| CMD-1-1 | High | ファイル名が kebab-case + `.md`（例: `extension.md`） | [conventions.md](../../../../references/policies/conventions-structure.md) 節 1 |
-| CMD-1-2 | High | 配置が `plugins/{plugin}/commands/{name}.md` またはマニフェストが明示するプラグイン内の配置 | 同 節 2.1 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| CMD-1-1 | High | 新構成で、ほかの配布先のアダプターや、正本の側にコマンドを置いていない | `validate`（`LAYOUT_ENTRY`） |
+| CMD-1-2 | Critical | 同じプラグインのスキルと、名前が重ならない | `validate`（`COMMAND_COLLISION`）、旧構成は `run_checks.py`（`P-1-7`） |
+| CMD-1-3 | Medium | 同じことを、ほかの配布先ではスキルから始められる。無いなら「Claude Code だけ」と、移行対応表か README の制限に書いてある | 人 |
 
-## CMD-2. frontmatter `description`
+## CMD-2. frontmatter
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| CMD-2-1 | Critical | frontmatter（YAML）が valid（パース可能） | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 1 |
-| CMD-2-2 | Medium | `description` が 60 文字以内 | [description-guide.md](../../../../references/guides/description-guide.md) 節 4 |
-| CMD-2-3 | Low | `description` がコマンドの効果 1 つに焦点を絞っている | 同上 |
-| CMD-2-4 | Low | `description` 内に引数仕様を含めていない（`argument-hint` に集約） | 同上 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| CMD-2-1 | Critical | frontmatter を読める | `run_checks.py`（frontmatter 不正） |
+| CMD-2-2 | Medium | 説明が 60 文字まで | `run_checks.py`（コマンド description） |
+| CMD-2-3 | Low | 説明が効果を 1 つだけ述べ、引数の仕様を含まない | 人 |
+| CMD-2-4 | High | 引数を取るなら、1 行の `argument-hint` がある | `run_checks.py`（argument-hint） |
+| CMD-2-5 | Medium | `argument-hint` が 60 文字まで。必須は `<…>`、省けるものは `[…]` で書いている | 長さは `run_checks.py`、書き方は人 |
 
-## CMD-3. frontmatter `argument-hint`（ADR-023 必須化）
+## CMD-3. 本文
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| CMD-3-1 | High | 引数を受け取るコマンド（本文に `$ARGUMENTS` を含む）に `argument-hint` が **必ず** 記載されている | [description-guide.md](../../../../references/guides/description-guide.md) 節 4.1 / ADR-023 |
-| CMD-3-2 | Medium | `argument-hint` が 60 文字以内 | 同上 |
-| CMD-3-3 | High | `argument-hint` に改行が含まれない（YAML 単一行） | 同上 |
-| CMD-3-4 | Medium | 必須引数は `<...>`、省略可は `[...]`、フラグは `[--flag 値]` または `[--flag]` の表記規則に従う | 同 節 4.1.1 |
-| CMD-3-5 | Critical | `argument-hint` の値が `[` `{` `&` `*` `?` `!` `\|` `>` `%` `@` 等の YAML 特殊文字で始まる場合、ダブルクォートで囲まれている（YAML パース失敗防止） | 同 節 4.1.3 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| CMD-3-1 | High | 呼び出すスキルが実在し、引数の全体をそのまま渡している。位置の指定や、命令を埋め込んで動かす形を使っていない | 人 |
+| CMD-3-2 | High | 判定・手順・既定値・質問の文をコマンドに書かず、スキルの側に置いている。対応するスキルの無い「Claude Code だけ」のコマンドは除く | 人 |
+| CMD-3-3 | Medium | 複数のスキルへ振り分ける表を、入口のスキルに置いている。コマンドの中に置くのは、旧構成か、決定がある場合（`/extension` は ADR-007）だけで、当てはまらないときの動きも書いてある | 人 |
+| CMD-3-4 | High | 実行させる長い処理を、本文に直書きしていない | `run_checks.py`（実行用インラインスクリプト） |
 
-## CMD-4. ルーティング（オーケストレータ型コマンドの場合）
+## CMD-4. 安全
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| CMD-4-1 | High | ルーティング先スキルがすべて存在する | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.3 |
-| CMD-4-2 | Medium | ルーティング表が表形式で本文に記載されている（外部設定ファイルへの切り出し禁止・ADR-007） | [architecture-decisions.md](../../../../references/architecture/decisions-001-010.md) ADR-007 |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| CMD-4-1 | Critical | 引数の値を、シェルで評価する形で埋め込んでいない | 人 |
+| CMD-4-2 | High | 削除・上書き・公開につながる引数は、起動の前に、対象と影響を示して確かめる | 人 |
 
-## CMD-5. インラインスクリプト禁止（ADR-025）
+## CMD-5. 作り替え
 
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| CMD-5-1 | High | コマンド本文内に 6 行以上のフェンス付きコードブロック（実行用）がない | [scripts-policy.md](../../../../references/policies/scripts-policy.md) 節 3.1 |
-| CMD-5-2 | High | 制御構造（`if` / `for` / `while`）を含む 5 行以上のインラインスクリプトがない | 同上 |
+処理を持つコマンドを、スキルを呼ぶだけの形に直したときだけ。ほかは NA。
 
-## CMD-6. パスポータビリティ
-
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| CMD-6-1 | High | コマンド本文内のパスが `${PLUGIN_DIR}` / `${SKILL_DIR}` / 相対パス を使用している | [path-portability.md](../../../../references/policies/path-portability.md) |
-| CMD-6-2 | High | ローカル絶対パスのハードコードがない | 同上 |
-
-## CMD-7. レビューエージェント並列起動（コマンドレビュー時）
-
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| CMD-7-1 | High | 専用チームなし、個別 4 名（`plugin-structure-reviewer` / `description-trigger-reviewer` / `implementation-engineer` / `security-engineer`）並列起動された | [review-perspectives.md](../review-perspectives.md) 節 3 |
-| CMD-7-2 | Medium | 外部実行・危険操作を含まない場合、`security-engineer` を省略し 3 名構成にすることが許容される（理由必須） | 同上 |
-
-## CMD-8. セキュリティ（実行コマンドの危険性）
-
-| 項目 | 重大度 | 確認方法 | 出典 |
-|-----|-------|---------|-----|
-| CMD-8-1 | Critical | 任意の `$ARGUMENTS` 値を `eval` / `$(...)` / バッククォートでシェル実行していない | [hook-security-team.md](../../../../references/teams/hook-security-team.md)（コマンドインジェクション観点を準用） |
-| CMD-8-2 | High | 動的データを文字列補間で `command` フィールドに埋め込まず、引数で安全に渡している | 同上 |
-| CMD-8-3 | High | 削除・上書き等の破壊的操作はユーザ確認（質問機能）を経る | [user-interaction.md](../../../../references/guides/user-interaction.md) |
+| 項目 | 重大度 | 確かめること | 見るもの |
+|---|---|---|---|
+| CMD-5-1 | High | 引数、既定値、確認の場面、独立した実行、許す道具、呼び出しの名前が保たれている | 人。前と同じ引数で動かして見比べる |

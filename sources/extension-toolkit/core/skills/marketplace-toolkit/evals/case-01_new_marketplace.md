@@ -1,86 +1,49 @@
-# Case 01: マーケットプレイス新規構築
+# Case 01: 新しいカタログを作る（プラグインはまだ無い）
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "新しいマーケットプレイス `acme-claude-plugins` を作って" |
-| 引数 | `--host claude acme-claude-plugins --owner acme-corp --description "Acme Corp 内製プラグイン"` |
-| フラグ | なし |
-| 既存状態 | 対象パスに `.claude-plugin/marketplace.json` 未存在 |
+|---|---|
+| 起動フレーズ | 「新しいマーケットプレイス `acme-plugins` を作って」 |
+| 引数 | `--target claude-code,codex --owner "Acme" --description "Acme の内製プラグイン"` |
+| 既存状態 | コミットのある Git リポジトリ。カタログ、プラグイン、README が無い |
 
 ## 期待動作
 
-### Phase 1: モード判定
+### Phase 1: 足りないことを確かめる
 
-対象パスに `marketplace.json` 未存在 → **新規構築モード**。
+- 作る場所が、対象のリポジトリのルートであることを確かめる
+- カタログの ID の案（`acme-claude-plugins`・`acme-codex-plugins`）を示し、リポジトリの URL と合わせて尋ねる。既に分かっている所有者と目的は尋ねない
 
-### Phase 2: 必須入力確認
+### Phase 2: 雛形から作る
 
-| 項目 | 動作 |
-|-----|------|
-| `name` | `acme-claude-plugins`（引数から） |
-| `owner.name` | `acme-corp`（フラグから） |
-| `description` | "Acme Corp 内製プラグイン"（フラグから） |
-| `target-path` | カレントディレクトリ or ユーザ確認 |
+- 2 つのカタログと、ルートの `README.md` を作る。`.gitignore`（`/.agent/.local/` の行）と `.gitattributes`（改行を LF にそろえる行）も作る
+- 頼まれていない Copilot CLI のカタログは作らず、README のその節も消す
+- 一覧の表は、見出しと 1 行目だけを置き、行を入れない
 
-不足項目があれば `質問機能または会話` で確認。
+### Phase 3: 確かめる
 
-### Phase 3: テンプレート展開
+- `{ }` の埋め残しが無いこと、JSON として読めること、README の表の形が決まりどおりであることを確かめる
+- `check.mjs` は「プラグインが無い」で止まるので、合格とは書かない
 
-[`../../../references/templates/marketplace/`](../../../references/templates/marketplace/) を `<target-path>` にコピー:
+### Phase 4: 引き渡す
 
-| 生成ファイル | 内容 |
-|-----------|------|
-| `<target-path>/.claude-plugin/marketplace.json` | プレースホルダ置換済 |
-| `<target-path>/README.md` | プラグイン一覧テーブルは空、追加方法・自動更新セクションは完備 |
-| `<target-path>/.gitignore` | `.claude/.local/` 等を含む |
-
-### Phase 4: プレースホルダ置換
-
-| プレースホルダ | 置換値 |
-|--------------|-------|
-| `{marketplace-name}` | `acme-claude-plugins` |
-| `{owner-name}` | `acme-corp` |
-| `{description}` | "Acme Corp 内製プラグイン" |
-| `{marketplace-url}` | 未指定なら `<未設定>` プレースホルダのまま、ユーザに後から追加するよう案内 |
-
-### Phase 5: 検証
-
-| 項目 | 動作 |
-|-----|------|
-| `marketplace.json` JSON valid | 必須 |
-| README 必須セクション存在 | 「プラグイン一覧」「マーケットプレイスの追加方法」「自動更新の有効化」が揃う |
-| プレースホルダ残存 | `{marketplace-url}` のみ許容（ユーザが後から埋める旨を提示） |
-
-### Phase 6: 引き渡し
-
-```text
-マーケットプレイス acme-claude-plugins の構築が完了しました。
-
-次のステップ:
-1. リポジトリ URL を README に反映する
-2. plugin-toolkit で最初のプラグインを作成する
-3. git init / 初回コミット / リモートリポジトリへ push
-
-plugin-toolkit を起動しますか？
-```
-
-`質問機能または会話` で次のアクション選択。
+- 次の候補として、最初のプラグインの作成（`plugin-toolkit`）を示す。push はしない
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | `<target-path>/.claude-plugin/marketplace.json` / `<target-path>/README.md` / `<target-path>/.gitignore` |
-| 標準出力 | 構築完了メッセージ + 次ステップ提案 |
+|---|---|
+| 生成ファイル | `.claude-plugin/marketplace.json`、`.agents/plugins/marketplace.json`、`README.md`、`.gitignore`、`.gitattributes` |
+| カタログの中身 | `plugins` は空。版の項目は無い |
+| 報告 | 作ったもの、決まっていない URL、`check.mjs` を動かせるのは最初のプラグインの後であること |
 | 終了状態 | 成功 |
 
 ## 分岐の根拠
 
-対象パスに `marketplace.json` 未存在 → 新規構築モードを選択。
+カタログも、載せるプラグインも無い。
 
 ## 関連ケース
 
-- `case-02_add_plugin.md`（既存マーケットプレイスへのプラグイン追加）
-- `case-06_non_interactive.md`（非対話モード）
+- [case-06](case-06_non_interactive.md)（非対話の場合）
+- [case-15](case-15_first_register.md)（載せるプラグインがある場合）

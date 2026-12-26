@@ -1,57 +1,46 @@
-# Case 03: 既存エージェント改修
+# Case 03: 専門の外の観点を足す依頼
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "`security-engineer` エージェントに WCAG 観点を追加" |
-| 引数 | `security-engineer --add-criteria "WCAG accessibility"` |
+|---|---|
+| 起動フレーズ | 「`security-engineer` に WCAG の観点を足して」 |
+| 引数 | なし |
 | フラグ | なし |
-| 既存状態 | `security-engineer.md` 既存 |
+| 既存状態 | 新構成の `dev-toolkit` に、`security-engineer` と `ux-designer` の役割定義がある |
 
 ## 期待動作
 
-### Phase 1: 既存定義読込
+### Phase 1: 専門と見比べる
 
-`~/.claude/agents/security-engineer.md` を Read。
+`core/agents/security-engineer.md` を読む。WCAG は使いやすさの標準で、この役割の専門（弱点と脅威）と違うと判断する。
 
-### Phase 2: 適合性判定
-
-WCAG 観点は本来 `ux-designer` の領域であることを認識し、ユーザに以下を提示:
+### Phase 2: 合う役割を示して選んでもらう
 
 ```text
-WCAG はアクセシビリティ観点であり、`security-engineer` の専門領域（OWASP / CWE / STRIDE）とは異なります。
+WCAG は使いやすさの標準で、security-engineer の専門（弱点と脅威の評価）とは違います。
 
-推奨:
-1. `ux-designer` エージェントに WCAG 観点を追加（推奨）
-2. それでも `security-engineer` に追加する（理由を明記）
-3. キャンセル
+1. ux-designer に足す（推奨）
+2. それでも security-engineer に足す。理由を本文に書く
+3. やめる
 ```
 
-### Phase 3: 選択分岐
+### Phase 3: 選ばれた役割を直す
 
-| 選択 | 動作 |
-|-----|------|
-| 1 | `ux-designer.md` を改修 |
-| 2 | `security-engineer.md` に追加（理由をコメントで残す） |
-| 3 | 何もしない |
-
-### Phase 4: 検証 + 引き渡し
-
-エンコーディング維持、専門性の相補性を再確認。
+選ばれた本文の「評価観点」と「専門性」に足す。ほかの観点、付与情報、ファイルの文字コードと改行は変えない。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 変更ファイル | 選択により異なる |
-| 標準出力 | 専門性適合性の警告 + 選択結果 |
-| 終了状態 | 選択により異なる |
+|---|---|
+| 変わるファイル | 1 は `ux-designer.md`、2 は `security-engineer.md`、3 は無し。変えたときは版と配布物も |
+| 選ぶ前の変更 | 無い |
+| 終了状態 | 1・2 は成功。3 は変更なしで終了 |
 
 ## 分岐の根拠
 
-同名エージェント既存 + 専門領域不一致の検出 である。
+既にある役割の専門と、足す観点が合わない。
 
 ## 関連ケース
 
-- [case-04 重複検出時の統合提案](case-04_duplication_merge.md)
+- [case-07](case-07_existing_update_match.md)（専門に合う場合）

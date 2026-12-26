@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "extension-toolkit",
-  "version": "2.5.2",
+  "version": "3.0.0",
   "description": "プラグイン・コマンド・スキル・エージェント・フックの作成、検査、公開支援",
   "author": {
     "name": "dmajima"
@@ -19,6 +19,8 @@
     "mit-license-toolkit",
     "extension-review",
     "marketplace-publish",
-    "scaffolding"
+    "scaffolding",
+    "native-toolkit",
+    "restructure-toolkit"
   ]
 }

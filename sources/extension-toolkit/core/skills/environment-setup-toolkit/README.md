@@ -1,41 +1,39 @@
 # environment-setup-toolkit
 
-Claude Code と Codex で、同じ作業 ID の Python 仮想環境を確認・構築・保守します。依存定義と実行スクリプトは対象プラグインの `scripts/setup/` にあります。
+プラグインの Python スクリプトを動かすための仮想環境を、作業フォルダの中に用意するスキル。
 
 ## このドキュメントについて
 
-この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+人向けの説明。AI エージェントは、スキルの実行のときにこの README を参照しない。
 
 ## 導入と起動
 
-[extension-toolkit の導入手順](../../README.md) に従い、利用するホストでプラグインを導入します。対象プラグインと作業 ID を指定し、次のいずれかの名前で [共通スキル](SKILL.md) を起動します。
+[プラグインの README](../../README.md) の導入手順に従う。スキルの呼び方はホストごとに違い、[ホスト別の補足](../../references/host.md) にまとめてある。
 
-| ホスト | 起動名 |
-|---|---|
-| Claude Code | `/extension-toolkit:environment-setup-toolkit` |
-| Codex | `$extension-toolkit:environment-setup-toolkit` |
+## 使い方
 
-## 利用例
+| 依頼の例 | 操作 | 行うこと |
+|---|---|---|
+| 「レビューに使う Python 環境を作って」 | `setup` | 無ければ作り、依存を入れる。あれば残す |
+| 「今の環境で足りているか見て」 | `check` | 版と依存の差を調べる。何も変えない |
+| 「この作業の環境を片付けて」 | `teardown` | 消す対象を示し、承認の後に消す |
+| 「古い環境を作り直して」 | `refresh` | 承認の後に、消してから作り直す |
 
-対象を `extension-toolkit`、作業 ID を `20260430_01_test` とした例です。作業先の `.agent/.local/work/20260430_01_test/progress.md` を確認してから実行します。
+操作と引数を直接書くこともできる。例: `setup --work-dir .agent/.local/work/20261226_01_レビュー/workspace --min-python-version 3.11`
 
-```text
-/extension-toolkit:environment-setup-toolkit setup --work-dir .agent/.local/work/20260430_01_test/workspace --min-python-version 3.11
-$extension-toolkit:environment-setup-toolkit check --work-dir .agent/.local/work/20260430_01_test/workspace
-```
+## 環境の場所と扱い
 
-最初の例は新規の場合に `workspace/.venv` を作成し、対象に同梱の `requirements.txt` を使います。`--requirements` で別の依存定義を指定できます。次の例は既存の環境を変更せず、版と依存の差分を確認します。どちらの操作も両ホストから利用できます。
+- 場所は `.agent/.local/work/<作業 ID>/workspace/.venv`。同じ作業を別のホストで続けるときも、同じ環境を使う。
+- `.agent/.local/` が Git の除外の設定に入っていなければ、`.gitignore` に 1 行足すかを尋ねる。断っても作業は続く。
+- 作ったプラグインの印が付いた環境だけを扱う。ほかの環境は使わず、消さない。
+- 作業が終わっても環境は残る。要らなくなったら、片付けを頼む。
+- 別の OS では使い回せない。
 
-## 保持と撤去
+## 動作要件
 
-- `setup` は既存環境を既定で保持します。既存環境への依存導入は変更内容と対象を確認し、承認後にだけ行います。
-- `teardown` は対象を表示します。所有印が一致し、対象を明示して撤去が承認された場合だけ削除します。`refresh` も同じ確認を経て再構築します。
-- 作業完了後は環境を残します。別の OS で再開する場合は互換性を確認し、既存環境を上書きしません。
+Node.js 24 以上、Git、Bash、venv を含む Python 3.11 以上。Windows の Bash は Git Bash を使う。依存の取得には通信が要る。
 
-## 動作要件と手順
+## 詳しい資料
 
-Bash、Node.js 22 以上、Git 管理下では Git を使います。新規構築には対象の要件を満たす Python と venv、作業先への書き込み権限が必要です。
-
-- [引数と操作手順](references/procedures.md)
-- [環境の配置・互換性と保護条件](references/python-venv.md)
-- [評価一覧](evals/README.md)
+- [引数と操作の手順](references/procedures.md)
+- [環境の配置と保護](references/python-venv.md)

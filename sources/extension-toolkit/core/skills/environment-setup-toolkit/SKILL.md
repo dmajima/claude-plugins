@@ -1,63 +1,92 @@
 ---
 name: environment-setup-toolkit
-description: "対象プラグインの Python 仮想環境と依存を確認し、作業先 workspace の .venv を作成・保守する。「仮想環境を構築」「依存を確認」「venvを片付けて」で使う。Use when preparing or inspecting a plugin virtual environment. SKIP when creating plugins (plugin-toolkit) or reviewing them (extension-review)."
+description: "対象プラグインの Python 仮想環境と依存を確認し、作業フォルダの workspace/.venv を作成・保守・撤去する。「仮想環境を構築」「依存を確認」「venvを片付けて」で使う。Use when preparing or inspecting a plugin virtual environment. SKIP when creating plugins (plugin-toolkit) or reviewing them (extension-review)."
+compatibility: Node.js 24 以上、Git、Bash、venv を含む Python 3.11 以上が要る。
 ---
 
 # Environment Setup Toolkit
 
-Claude Code では `/extension-toolkit:environment-setup-toolkit`、Codex では `$extension-toolkit:environment-setup-toolkit` で起動する。[両ホストの作成・実行手順](../../references/authoring.md) に従い、対象と作業 ID を確定する。
+プラグインの Python スクリプトを動かすための、作業用の仮想環境を用意する。環境は作業フォルダの中に作り、プラグインの置き場と、システムの Python には何も入れない。
+対象の決め方、作業 ID、進捗の残し方は [共通の進め方](../../references/authoring.md) に従う。
 
 ## 責務
 
-対象プラグインに同梱された `scripts/setup/` のスクリプトで、作業用の仮想環境を構築・保守する。依存はプラグイン単位で管理し、同じ作業 ID の環境と進捗を両ホストで引き継ぐ（ADR-024）。
+- 対象プラグインに同梱された `setup/` のスクリプトで、環境を作る・確かめる・依存を足す・片づける
+- 作業フォルダが正しい場所にあることを確かめ、別のものが作った環境を守る
+- 確かめた版と依存、確かめられなかったことを、依頼元に返す
 
-## 責務外
+## 責務外（他スキルが担当）
 
-スキル本体の作成は `skill-toolkit`、プラグインの作成や配布物の追加は `plugin-toolkit` に委譲する。ホストへのプラグイン導入、永続設定の変更、公開は行わない。
+| 業務 | 担当 |
+|---|---|
+| Python を使うスキルの本文 | `skill-toolkit` |
+| プラグインに `scripts/setup/` と依存の一覧を加える | `plugin-toolkit` |
+| プラグインの導入、ホストの設定の変更、公開 | 行わない |
+| `project-harness` の撮影用の環境 | 同プラグインの手順（場所も承認の手順も違う） |
 
 ## トリガー条件
 
-「Python 環境を作って」「依存を確認」「venv を作り直して」「この作業の環境を片付けて」など。依存を使うスキルからの依頼でも同じ手順に従う。
+- 「Python 環境を作って」「仮想環境を構築して」
+- 「依存がそろっているか確認して」
+- 「venv を作り直して」「この作業の環境を片付けて」
+- 依存を使うほかのスキルからの依頼
 
 ## 前提
 
-- `TARGET` はユーザーが選んだ対象プラグインのルート。インストール先と作業先を区別する。
-- `TASK` は作業先の `.agent/.local/work/{yyyyMMdd_nn_summary}` の絶対パス。`WORK` は `TASK/workspace` または分担するプラグイン専用の `TASK/workspace/<plugin>/workspace`。どちらも `TASK/progress.md` で対象と作業 ID を照合する。再開時に他ホストの実行許可を引き継がない。
-- Bash、Node.js 22 以上、Git 管理下では Git を使用する。新規構築には対象が要求する Python と venv が必要。既存環境を使う前に OS、実行ファイル、版、依存を確認する。
+| 決めること | 決まっていないとき |
+|---|---|
+| 対象プラグインのルート。導入先と作業フォルダを混同しない | 尋ねる |
+| 作業 ID。作業フォルダに `progress.md` がある | 続きの作業なら、その ID を使う。無ければ共通の進め方の 2 節で採番する |
+| 操作（`check`・`setup`・`teardown`・`refresh`） | 依頼の言葉から決める。確かめる依頼は `check` |
+| 依存の一覧、Python の最低版 | 同梱の `requirements.txt`、最低版は対象の動作要件 |
 
 ## 実行モード判定
 
-対話時は不足する対象、作業先、変更内容を質問機能または会話で確定する。`--non-interactive` か、必要事項が指定済みの場合はその範囲で進める。非対話でも承認を推定しない。必要な情報や許可が欠ける操作は保留し、不足事項を報告する。
+| 入力 | 動作 |
+|---|---|
+| 対象・作業 ID・操作がそろっている | その操作だけを行う |
+| 足りない項目がある | 尋ねる。`--non-interactive` なら、何も変えずに止まり、足りない項目を伝える |
+| 撤去・作り直し・今ある環境への導入で、承認が無い | 対象と影響を示して承認を得る。`--non-interactive` なら、行わずに残す |
 
 ## 実行フロー
 
-1. [引数と操作手順](references/procedures.md) で対象・動作を確定する。スキルの `--work-dir` を `-WorkDir`、`--requirements` を `-RequirementsPath`、`--min-python-version` を `-MinPythonVersion` に変換する。`--non-interactive` はスキルだけが解釈する。
-2. [配置と保護条件](references/python-venv.md) と同梱スクリプトを確認する。指定した動作だけを行う。
+### 1. 作業フォルダを確かめる
 
-| 動作 | 手順 |
+[手順](references/procedures.md) の 1 節と 2 節に従い、対象の `check-workspace.mjs` で場所を確かめる。結果で次のように分ける。
+
+| 結果 | 動作 |
 |---|---|
-| `check` | 作業先を検証し、存在・版・依存差分を読み取る。作成、更新、削除は行わない。 |
-| `setup` | `setup_venv.sh` を実行する。新規は依存指定を省略すると対象に同梱の `requirements.txt` を使用する。既存環境は保持する。所有印がない場合や作成元が異なる場合は停止し、Python を実行しない。同じ所有者で差分と変更先を示して承認を得た場合だけ `--install-existing` を追加する。 |
-| `teardown` | `teardown_venv.sh` で対象をプレビューする。作成元と所有印を照合し、表示した対象の撤去に明示承認がある場合だけ `--apply` で再実行する。 |
-| `refresh` | 再構築の前提を確認し、撤去と再作成の承認を得る。既存環境の撤去が成功し、不在を確認してから新規構築する。 |
+| 止まった（追跡済みのファイル、リンク、範囲の外、`progress.md` が無い） | 理由を伝えて止まる。場所を勝手に直さない |
+| `ignored: false` | `.gitignore` に `/.agent/.local/` の 1 行を足すかを尋ね、答えを進捗に残す。断られても続ける。答えの記録があれば尋ねない。`--non-interactive` なら足さずに続ける |
+| 何も出ない | そのまま進む |
 
-3. 対象の実パス、スクリプトの結果、実際に確認した依存、未確認事項を分けて伝える。新規構築では `Ready` に続く Python の実パス（Windows は `.venv/Scripts/python.exe`、その他は `.venv/bin/python`）を依頼元へ返す。Python を起動できない場合は同梱入口の失敗理由と終了値 `1` を報告し、最小版を緩和しない。変更時は同じ作業の `progress.md` に反映する。[完了チェックリスト](../../references/checklists/completion-checklist.md) に沿い、実行した操作だけを検証済みとする。
+### 2. 操作する
+
+| 操作 | 行うこと |
+|---|---|
+| `check` | 環境の有無、Python の版、依存の差を読み取る。何も変えない |
+| `setup` | 無ければ作り、依存を入れる。今ある環境は残す。依存を足すのは、差を示して承認を得たときだけ |
+| `teardown` | 消す対象を示す。所有印が合い、その対象への承認があるときだけ消す |
+| `refresh` | 作り直しに要るものを先に確かめ、承認を得てから、撤去と新しい構築を続けて行う |
+
+### 3. 結果を返す
+
+使う Python の絶対パス、確かめた版と依存、確かめられなかったことを分けて返す。変更したときは、同じ作業の `progress.md` を更新する。
+[作業を終える前の確認](../../references/checklists/completion-checklist.md) に沿い、実際に行った操作だけを確認済みとする。
 
 ## 重要な制約
 
-- [共通の生成・検査手順](../../references/native.md) に従い、同梱の手順や依存定義が不足する場合は停止して追加を案内する。別プラグインのスクリプトに置き換えない。
-- システム Python へのパッケージ導入、配布物内での環境作成、所有印の後付け、作業完了時の自動撤去は禁止する。
-- `project-harness` の撮影環境（`mock-capture` が使う）は本スキルの対象外。構築・確認・撤去は同プラグインの撮影環境の手順（入口は `--project-root <案件>`）に任せる。本スキルの `--work-dir` で作らず、撤去対象にも含めない。
-- 調査やデモのためにユーザーの既存環境を変更しない。副作用を伴う評価には隔離した作業先を使う。
+- プラグインの導入先、`sources/`、`distributions/` の中に環境を作らない。
+- システムの Python にパッケージを入れない。
+- 所有印の無い環境と、別のプラグインが作った環境を、使わない・変えない・消さない。所有印を後から付けない。
+- 作業が終わっても、自動で消さない。
+- 対象にスクリプトや依存の一覧が無ければ、止まって追加を案内する。別のプラグインのスクリプトで代えない。
+- 評価や実演では、使い捨ての作業フォルダを使う。
 
 ## 参照
 
-| 用途 | ファイル |
-|-----|---------|
-| 命名・配置規約 | [`../../references/policies/conventions-structure.md`](../../references/policies/conventions-structure.md) |
-| ポータブルパス | [`../../references/policies/path-portability.md`](../../references/policies/path-portability.md) |
-| 検証ルール | [`../../references/checklists/validation-rules.md`](../../references/checklists/validation-rules.md)（節 1） |
-| 完了チェックリスト | [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) |
-| 詳細手順 | [`references/procedures.md`](references/procedures.md) |
-| Python venv 仕様 | [`references/python-venv.md`](references/python-venv.md) |
-| 動作例 | [`evals/`](evals/) |
+| 用途 | 資料 |
+|---|---|
+| 引数、操作ごとの手順、結果の読み方 | [手順](references/procedures.md) |
+| 場所、Python の選び方、依存、所有印 | [環境の配置と保護](references/python-venv.md) |
+| 尋ね方 | [ホスト別の補足](../../references/host.md) |
