@@ -1,6 +1,6 @@
 # connector
 
-Backlog / Azure DevOps / GitHub / HUE ProjectBoard / ailead / Slack / Google Drive を、会話から操作します。投稿や更新の前には、必ず本文の検査と本人の承認を挟みます。
+Backlog / Azure DevOps / GitHub / HUE ProjectBoard / ailead / Slack / Google Drive を、会話から操作します。投稿や更新の前には、必ず本人の承認を挟みます。Backlog と Azure DevOps に投稿する本文は、承認の前に、表示の崩れと機密情報も検査します。
 
 ## このドキュメントについて
 
@@ -100,7 +100,8 @@ GitHub・ProjectBoard・Slack・Google Drive の書き込みは、この検査�
 - ProjectBoard の操作は、コミットのある Git のリポジトリの中で使います。それ以外の場所では、作業 ID を採番できないので、理由を伝えて止まります。
 - ProjectBoard を操作する間だけ、ログイン済みのセッション（Cookie）を、作業フォルダの中の専用のフォルダに平文で置き、終わりに消します。作業フォルダが Git の除外の設定に入っていなければ、止まらずに警告します。作業フォルダに、Git が追跡しているファイルがあれば止まります。
 - 認証情報のファイルは、本人が指定したものだけを読みます。リポジトリの中にあるなら、Git の除外の設定に入っていて、追跡されていないときだけ使います。
-- 401・403 や通信の失敗では、同じ認証や別の経路で送り直しません。書き込みの結果が分からないときは、状態を確かめてから、もう一度承認を得ます。
+- 認証情報のファイルから、自分の端末で別のプログラムへ値を直接渡す引数（`--private-pipe`）は、Windows では使えません。その操作に要る環境変数を、自分の端末で設定してください。名前は [認証の事前確認](references/credentials-precheck.md) の 2.1 節にあります。
+- 401・403 では、同じ認証や別の経路で試し直しません（ProjectBoard の読み取りでセッションが切れたときだけ、1 回ログインし直します）。書き込みは、通信が失敗しても自動では送り直しません。結果が分からないときは、状態を確かめてから、もう一度承認を得ます。
 - PR の内容のレビューは、同じマーケットプレイスの `deep-code-review` が受け持ちます。このプラグインは、PR の作成・承認・コメントなどの操作そのものを受け持ち、単独で使えます。
 
 ### ほかのプラグインからの利用
@@ -120,7 +121,7 @@ PR の操作や、取得した結果を使って処理を続けるときの受�
 | ホスト | GitHub Copilot CLI（CLI） 1.0.129 以上。機能上の下限で、この版での試験はしていない |
 | 確かめた版 | マーケットプレイスの README に書く。下限との間の版は未確認 |
 | OS | Windows、Linux（macOS は対象外。未実測） |
-| Node.js | 24 以上。操作の事前確認（local-preflight）、作業 ID・進捗、Python の環境の準備、指定した認証情報ストアの照合と保存、ailead と ProjectBoard の作業フォルダの検査に使う。確かめ方: `node --version` |
+| Node.js | 24 以上。操作の事前確認（local-preflight）、作業 ID・進捗、Python の環境の準備、指定した認証情報ストアの照合と保存、ailead の保存した版の計算、ProjectBoard の作業フォルダの検査と後始末に使う。確かめ方: `node --version` |
 | Git | 2.25 以上。作業 ID・進捗と、作業フォルダや認証情報ストアが Git に入らないことの確認に使う。確かめ方: `git --version` |
 | Bash | 4 以上。Backlog・オンプレミスの TFS・ProjectBoard との通信、認証情報ストアの照合と保存、Python の環境の準備に使う。Windows では Git Bash。確かめ方: `bash --version` |
 | curl | 7.55 以上。Backlog・オンプレミスの TFS・ProjectBoard との通信と、Slack・Google Drive の連携が無いときの代替だけに使う。確かめ方: `curl --version` |
@@ -139,6 +140,8 @@ PR の操作や、取得した結果を使って処理を続けるときの受�
 | GitHub の認証済みの接続か、GitHub CLI | PR の取得・コメント・レビュー・スレッド | [操作別に要る機能](skills/github/references/pr-operations.md) |
 | HUE ProjectBoard の内部 API（`https://<tenant>.pm.apps.worksap.com/wbs/`） | WBS のタスク | [読み取り](skills/projectboard/references/api-spec.md)・[書き込み](skills/projectboard/references/api-write.md) |
 | ailead の公開共有ページと GraphQL API（`https://dashboard.ailead.app/`） | 会議データ | [API 仕様](skills/ailead/references/api-spec.md) |
+| Slack Web API（`https://slack.com/api/`） | ホストの連携が無いときの代替（チャンネルの一覧、履歴、送信） | [代替の手順](skills/slack/references/mcp-fallback.md) |
+| Google Drive API v3（`https://www.googleapis.com/drive/v3/`） | ホストの連携が無いときの代替（検索、メタデータ、読み取りだけ） | [代替の手順](skills/google-workspace/references/mcp-fallback.md) |
 
 ProjectBoard は内部の API を、ailead は共有ページが使う API を呼ぶので、サービスの側の変更で使えなくなることがあります。そのときは、上の仕様と、各スキルのスクリプトを直します。
 

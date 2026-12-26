@@ -20,7 +20,7 @@ invoke(skill: "connector:<skill>", args: "<操作指示>。[marker: <マーカ�
 
 `marker: [xxx] yyy` を args 末尾に含めると、signatures.md の操作マーカーとして署名に挿入される。
 
-例: `marker: [orchestrator-fix] fix-reply`
+例: `marker: [deep-code-review-plugin] auto-resolve`
 
 ### 1.3 フォーマット変更時の影響範囲
 
@@ -30,12 +30,9 @@ invoke(skill: "connector:<skill>", args: "<操作指示>。[marker: <マーカ�
 |-----------|---------|---------------|
 | connector | `skills/azure/SKILL.md` | 「対応する委譲操作」テーブル |
 | connector | `skills/github/SKILL.md` | 「対応する委譲操作」テーブル |
-| deep-code-review | `skills/pr-review/references/comment-posting.md` | セクション 7.1 / 7.2 |
+| deep-code-review | `skills/pr-review/references/comment-posting-inline.md` | セクション 7.1 / 7.2 |
 | deep-code-review | `skills/pr-review/references/re-review-flow.md` | セクション 5.1 / 5.2 |
 | deep-code-review | `skills/pr-review/references/azure-devops.md` | 「委譲パターン」セクション |
-| coding | `skills/orchestrator-fix/SKILL.md` | Step 5 の connector 呼び出し |
-| coding | `skills/orchestrator-fix/references/procedures.md` | セクション 7 |
-| coding | `skills/orchestrator-merge/references/merge-target.md` | 方法 2 |
 | investigation | `references/handoff.md` | 2 章「チケットから始める」 |
 
 ## 2. スキル別フォーマット
@@ -53,6 +50,7 @@ invoke(skill: "connector:<skill>", args: "<操作指示>。[marker: <マーカ�
 | commit 情報取得 | `読み取りのみ。<org-url> のリポジトリ <repo> の commit <commitId> の詳細・変更ファイル一覧を取得して` |
 | Pipelines ビルド結果取得 | `読み取りのみ。<org-url> のプロジェクト <project> のビルド <buildId> の結果・テスト結果・ログを取得して` |
 | 認証ユーザー ID 取得 | `読み取りのみ。<url> の認証ユーザー（自分）の ID を取得して` |
+| PR 一覧取得 | `読み取りのみ。<org-url> のプロジェクト <project> のリポジトリ <repo> の active な PR の一覧を取得して` |
 
 ### 2.2 connector:github
 
@@ -62,6 +60,7 @@ invoke(skill: "connector:<skill>", args: "<操作指示>。[marker: <マーカ�
 | PR diff 取得 | `読み取りのみ。PR URL: <url> の diff を取得して` |
 | PR 全体コメント一覧取得 | `読み取りのみ。PR URL: <url> の PR 全体コメント一覧を取得して` |
 | スレッド一覧取得 | `読み取りのみ。PR URL: <url> のレビュースレッド一覧を取得して` |
+| 認証済み利用者の login 取得 | `読み取りのみ。PR URL: <url> と同じ接続の認証済み利用者（自分）の login を取得して` |
 | インラインコメント投稿 | `PR URL: <url> にインラインコメントを投稿。ファイル: <path>, 開始行: <n>, 終了行: <m>, commit: <sha>, 本文: <content>。` |
 | Pending Review 下書き保存 | `PR URL: <url> に Pending Review の下書きを保存。head: <sha>, サマリー: <summary>, コメント: <json_array>。` |
 | 下書きの公開送信 | `PR URL: <url> の下書きを公開送信。head: <sha>, review_id: <review_id>, event: <event>, 本文: <content>。` |

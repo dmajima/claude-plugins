@@ -23,7 +23,7 @@
 
 ## 分岐の根拠
 
-[環境構築](../references/setup.md) の `ignored: false` の扱い。追跡済みのファイルか、経路のリンクがあれば、理由コードを出して止まる。
+[環境構築](../references/setup.md) の `ignored: false` の扱い。追跡済みのファイルか、経路のリンクがあれば止まる。
 
 ## 関連ケース
 

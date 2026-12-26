@@ -1,6 +1,6 @@
 # projectboard references/
 
-HUE ProjectBoard 操作スキルの詳細ドキュメントとスキル固有スクリプト。
+HUE ProjectBoard 操作スキルの詳細ドキュメント。スキル固有のスクリプトは [scripts/](../scripts/) にある。
 
 ## ファイル一覧
 

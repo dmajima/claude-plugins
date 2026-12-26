@@ -12,6 +12,7 @@
 #   "$WORK_DIR/.venv/Scripts/python.exe" stomp_session.py <PB_DIR> <TENANT> <PROJECT_UUID> <SHEET_WBS_ID> -- <command...>
 #     - <command...> は環境変数 PB_CONNECTION_ID を参照して REST 書き込みを行うコマンド。
 #       本スクリプトが connectionId を生成し PB_CONNECTION_ID として子プロセスへ渡す。
+#       先頭は、絶対パスか、PATH にある名前（bash など）。名前なら、絶対パスを求めてから起こす。
 #     - 子プロセスの標準出力/エラー/終了コードをそのまま中継する。
 #
 # 依存: Python 標準ライブラリのみ（socket, ssl, base64, hashlib, struct, secrets, subprocess）。
@@ -63,6 +64,30 @@ def gen_connection_id():
     """SockJS session_id 相当の 8 文字英数字を生成する。"""
     alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     return ''.join(secrets.choice(alphabet) for _ in range(8))
+
+
+def locate(name):
+    """子の命令の実体を、絶対パスで返す。決められなければ None。
+
+    名前だけで起こすと、Windows は、作業ディレクトリと System32（WSL の bash.exe がある）を、PATH より先に探す。
+    そこで、PATH に絶対パスで書かれた場所だけを、順に見る。作業ディレクトリと、Windows のフォルダの中は見ない。
+    """
+    windows = os.name == 'nt'
+    if os.path.dirname(name):
+        return next((path for path in ([name, name + '.exe'] if windows else [name])
+                     if os.path.isabs(path) and os.path.isfile(path)), None)
+    here = os.path.normcase(os.getcwd())
+    system = os.path.normcase(os.environ.get('SystemRoot', 'C:\\Windows'))
+    for folder in os.environ.get('PATH', '').split(os.pathsep):
+        place = os.path.normcase(os.path.normpath(folder)) if folder else ''
+        if not os.path.isabs(folder) or place == here:
+            continue
+        if windows and ((place + os.sep).startswith(system + os.sep) or place.endswith('\\microsoft\\windowsapps')):
+            continue
+        path = os.path.join(folder, name + '.exe' if windows and not name.lower().endswith('.exe') else name)
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
 
 
 def recv_exact(sock, n):
@@ -216,6 +241,10 @@ def main():
     if 'SESSION' not in cookies:
         print("ERROR: cookies.txt に SESSION がありません（ログイン状態を確認）", file=sys.stderr)
         return 1
+    program = locate(command[0])
+    if not program:
+        print(f"ERROR: 命令が見つかりません: {command[0]}。絶対パスで指定してください（Windows の bash は、Git の導入先にある bin\\bash.exe）", file=sys.stderr)
+        return 2
 
     host = f"{tenant}.pm.apps.worksap.com"
     connection_id = gen_connection_id()
@@ -237,7 +266,7 @@ def main():
     child_env.pop('PB_PASSWORD', None)
     child_env['PB_CONNECTION_ID'] = connection_id
     try:
-        result = subprocess.run(command, env=child_env)
+        result = subprocess.run([program, *command[1:]], env=child_env)
         rc = result.returncode
     finally:
         stop_event.set()

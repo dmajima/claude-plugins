@@ -82,7 +82,7 @@ Azure DevOps（クラウド / オンプレ TFS・Azure DevOps Server）の PR �
 
 | 種別 | 操作 | 後続 |
 |-----|------|------|
-| 読み取り | PR 情報取得 / スレッド一覧取得 / commit 情報取得 / Pipelines ビルド・テスト結果取得 / 作業項目取得 / ブランチ確認 | Step 3 |
+| 読み取り | PR 情報取得 / PR 一覧取得 / スレッド一覧取得 / commit 情報取得 / Pipelines ビルド・テスト結果取得 / 作業項目取得 / ブランチ確認 | Step 3 |
 | 書き込み（本文あり） | PR 作成 / PR コメント投稿 / PR インラインコメント投稿 / 作業項目コメント投稿 / 説明更新 | Step 4 |
 | 書き込み（本文なし） | PR 承認（vote）/ ステータス変更 / スレッドステータス変更 | Step 4（render-check は省略可、承認は必須） |
 
@@ -143,8 +143,9 @@ invoke(skill: "connector:azure", args: "<操作指示>")
 | commit 情報取得 | `"読み取りのみ。<org-url> のリポジトリ <repo> の commit <commitId> の詳細・変更ファイル一覧を取得して"` | 読み取り系・書き込みなし |
 | Pipelines ビルド結果取得 | `"読み取りのみ。<org-url> のプロジェクト <project> のビルド <buildId> の結果・テスト結果・ログを取得して"` | 読み取り系・書き込みなし |
 | 認証ユーザー ID 取得 | `"読み取りのみ。<url> の認証ユーザー（自分）の ID を取得して"` | 読み取り系・書き込みなし |
+| PR 一覧取得 | `"読み取りのみ。<org-url> のプロジェクト <project> のリポジトリ <repo> の active な PR の一覧を取得して"` | 読み取り系・書き込みなし |
 
-**marker オプション**: 書き込み系の args に `marker: [xxx] yyy` を含めると、signatures.md の操作マーカーとして署名に挿入される。例: `"...本文: <content>。marker: [orchestrator-fix] fix-reply"`
+**marker オプション**: 書き込み系の args に `marker: [xxx] yyy` を含めると、signatures.md の操作マーカーとして署名に挿入される。例: `"...本文: <content>。marker: [deep-code-review-plugin] auto-resolve"`
 
 ### 委譲時の安全ゲート
 
@@ -171,6 +172,7 @@ PR 情報やスレッドの取得では呼び出し元が同じ作業 ID の `wo
 | commit 情報 | `commit.json` |
 | Pipelines ビルド結果 | `build-result.json` |
 | 認証ユーザー ID | `auth-user.json` |
+| PR 一覧 | `pr-list.json` |
 
 ## 参照
 

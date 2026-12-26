@@ -9,4 +9,4 @@
 | スキルの起動（`invoke`、`Skill()`） | クライアントの方法で起動し、`args` の文字列を渡す |
 | サブエージェントへの委譲（`Agent()`） | 許可された委譲の機能に、受け渡し手順の雛形を埋めた文を渡す |
 | 外部サービスの接続 | クライアントに設定した、認証済みの連携か MCP サーバーの道具を使う。この配布物は、MCP サーバーの設定を含まない |
-| シェル | `.sh` は Bash で動かす。Windows では、Git Bash の `bash.exe` を絶対パスで起こす。Python を PowerShell から起こすときは、[run_via_job.sh](../scripts/run_via_job.sh) を通す |
+| シェル | `.sh` は Bash で動かす。Windows では、Git の導入先にある `bin\bash.exe` を絶対パスで起こす。Python を PowerShell から起こすときは、[run_via_job.sh](../scripts/run_via_job.sh) を通す |

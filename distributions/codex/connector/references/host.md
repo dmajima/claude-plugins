@@ -9,4 +9,4 @@
 | スキルの起動（`invoke`、`Skill()`） | `$connector:<スキル名>` に `args` の文字列を続ける |
 | サブエージェントへの委譲（`Agent()`） | 許可された委譲の機能に、受け渡し手順の雛形を埋めた文を渡す |
 | 外部サービスの接続 | 認証済みの連携か、設定した MCP サーバーの道具を使う。MCP サーバーの一覧は `codex mcp list` で確かめられる。道具の名前の前に付くものは、登録した名前で決まる |
-| シェル | Windows では PowerShell が使われる。`.sh` を動かすときは、Git Bash の `bash.exe` を絶対パスで起こす。Python を PowerShell から起こすときは、[run_via_job.sh](../scripts/run_via_job.sh) を通す |
+| シェル | Windows では PowerShell が使われる。`.sh` を動かすときは、Git の導入先にある `bin\bash.exe` を絶対パスで起こす。Python を PowerShell から起こすときは、[run_via_job.sh](../scripts/run_via_job.sh) を通す |

@@ -135,6 +135,7 @@ error は credentials_missing、mcp_unavailable、auth_failed、unsupported_oper
 | commit 情報 | `Azure commit情報取得` | `読み取りのみ。{{org-url}} のリポジトリ {{repo}} の commit {{commitId}} の詳細・変更ファイル一覧を取得して` | `commit.json` |
 | Pipelines ビルド結果 | `Azure Pipelines結果取得` | `読み取りのみ。{{org-url}} のプロジェクト {{project}} のビルド {{buildId}} の結果・テスト結果・ログを取得して` | `build-result.json` |
 | 認証ユーザー ID | `Azure認証ユーザーID取得` | `読み取りのみ。{{url}} の認証ユーザー（自分）の ID を取得して` | `auth-user.json` |
+| PR 一覧 | `Azure PR一覧取得` | `読み取りのみ。{{org-url}} のプロジェクト {{project}} のリポジトリ {{repo}} の active な PR の一覧を取得して` | `pr-list.json` |
 
 ### 5.2 connector:github
 
@@ -144,6 +145,7 @@ error は credentials_missing、mcp_unavailable、auth_failed、unsupported_oper
 | PR diff 取得 | `GitHub PR diff取得` | `読み取りのみ。PR URL: {{url}} の diff を取得して` | `diff.txt` |
 | PR 全体コメント一覧 | `GitHub PR全体コメント取得` | `読み取りのみ。PR URL: {{url}} の PR 全体コメント一覧を取得して` | `pr-comments.json` |
 | スレッド一覧 | `GitHub PRスレッド取得` | `読み取りのみ。PR URL: {{url}} のレビュースレッド一覧を取得して` | `threads.json` |
+| 認証済み利用者の login | `GitHub認証済み利用者取得` | `読み取りのみ。PR URL: {{url}} と同じ接続の認証済み利用者（自分）の login を取得して` | `auth-user.json` |
 
 ### 5.3 connector:backlog
 
@@ -245,7 +247,7 @@ error は credentials_missing、mcp_unavailable、auth_failed、unsupported_oper
 | connector | `skills/projectboard/SKILL.md` | 同上 |
 | deep-code-review | `skills/pr-review/references/azure-devops.md` | 委譲パターンセクション |
 | meeting-minutes | `skills/minutes-composer/references/steps/ailead-flow.md` | Step 1 |
-| meeting-minutes | `commands/minutes-md.md` | Step 1 |
+| meeting-minutes | `references/work.md` | 「Git の外で使うとき」と「minutes-docx と minutes-md の通し手順」の 1 |
 | investigation | `references/handoff.md` | 2 章「チケットから始める」 |
 
 ## 8. 従来の Skill() 委譲との関係

@@ -1,12 +1,27 @@
 // Explicit, existing JSON stores only. The host never chooses a path.
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { closeSync, existsSync, fstatSync, openSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { accessSync, closeSync, constants, existsSync, fstatSync, openSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { gitEnvironment } from '../_shared/work/repository.mjs'
 
 function check(condition) {
   if (!condition) throw Error('unavailable')
+}
+
+// ファイルのあるリポジトリは、信頼できないものとして扱う。Windows は、名前だけで起こすと作業ディレクトリから先に探すので、git は、
+// PATH に絶対パスで書かれた場所から求め、このファイルの場所で起こす。対象は -C で渡す。
+const here = dirname(fileURLToPath(import.meta.url))
+function locate(name) {
+  const file = process.platform === 'win32' ? `${name}.exe` : name
+  const runs = path => { try { accessSync(path, constants.X_OK); return statSync(path).isFile() } catch { return false } }
+  // Windows の PATH には、引用符で囲んだ項目があり得る。
+  const folders = (process.env.PATH ?? '').split(delimiter).map(folder => folder.replace(/^"(.*)"$/, '$1')).filter(isAbsolute)
+  const found = folders.map(folder => join(folder, file)).find(runs)
+  check(found)
+  return found
 }
 
 function hasGitMarker(dir) {
@@ -33,9 +48,9 @@ function selectedFile(temporary) {
     // Only an empty, real directory can be ignored. Keep checking every ancestor.
     if (hasGitMarker(dir)) {
       inCheckout = true
-      const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
-      const git = (...args) => execFileSync('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', ...args], {
-        cwd: dir, env, timeout: 30000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']
+      const program = locate('git')
+      const git = (...args) => execFileSync(program, ['--no-optional-locks', '-C', dir, '-c', 'core.fsmonitor=false', ...args], {
+        cwd: here, env: gitEnvironment(), timeout: 30000, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore']
       })
       check(realpathSync.native(git('rev-parse', '--show-toplevel').trim()) === dir)
       // Never operate through an ambiguous alternate index, in either direction.
@@ -54,16 +69,6 @@ function selectedFile(temporary) {
       return { file, inCheckout }
     }
   }
-}
-
-// 値を渡してよい標準出力か。シェルのパイプだけを認め、ファイル・端末・ソケットには渡さない。ソケットは、bash の /dev/tcp のように、
-// ネットワークへ出る経路になり得る。
-function toPipe() {
-  const output = fstatSync(1)
-  if (process.platform !== 'win32') return output.isFIFO()
-  // Windows の isFIFO() は、パイプでも false を返すので、種類の値で見る。この値はソケットでも同じになるが、process.stdout は
-  // ソケットを開けずに例外になるので、書く前に止まる。
-  return (output.mode & 0o170000) === 0o010000 && process.stdout.writable
 }
 
 const validName = x => typeof x === 'string' && /^[A-Za-z0-9._-]+$/.test(x)
@@ -97,7 +102,10 @@ function run() {
     const value = item[field] || (field === 'username' && /^(ntlm|basic):(.+)$/.exec(item.auth_method)?.[2])
     check(validValue(value))
     if (values['private-pipe']) {
-      check(toPipe())
+      // Windows の Node.js は、どちらにも必ず false を返すので、Windows では使えない。種類の値で見分けると、
+      // Git Bash の設定によっては端末もパイプに見え、値が画面に出る。
+      const output = fstatSync(1)
+      check(output.isFIFO() || output.isSocket())
       process.stdout.write(value + '\n')
     } else console.log('available')
     return

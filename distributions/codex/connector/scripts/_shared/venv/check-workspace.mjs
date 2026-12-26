@@ -19,6 +19,17 @@ const [home, plugin] = (() => {
 // Windows は、起こす側の作業ディレクトリの実行ファイルを PATH より先に探す。開いたリポジトリを作業ディレクトリにしない。
 process.env.NoDefaultCurrentDirectoryInExePath = '1'
 
+// 呼び出し元が環境変数で渡した Git の設定のうち、信頼するリポジトリの指定（safe.directory）だけを引き継ぐ。隔離したアカウントで
+// 命令を動かすホスト（Codex の Windows など）は、所有者の違うリポジトリを、この形で使えるようにする。ほかの設定は、命令を動かしたり、
+// 除外の答えを変えたりできるので、引き継がない。
+function trustedRepositories(given) {
+  const count = /^\d{1,3}$/.test(given.GIT_CONFIG_COUNT ?? '') ? Number(given.GIT_CONFIG_COUNT) : 0
+  const values = Array.from({ length: count }, (_, i) => [given[`GIT_CONFIG_KEY_${i}`], given[`GIT_CONFIG_VALUE_${i}`]])
+    .filter(([key, value]) => key?.toLowerCase() === 'safe.directory' && value !== undefined)
+  return values.length ? Object.fromEntries([['GIT_CONFIG_COUNT', String(values.length)],
+    ...values.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])]) : {}
+}
+
 // 作業 ID は yyyyMMdd_nn_作業内容。暦に無い日付と、00 の番号は受けない。
 function taskId(name) {
   const [, year, month, day] = /^(\d{4})(\d{2})(\d{2})_(?!00)\d{2}_[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u.exec(name) ?? []
@@ -79,7 +90,7 @@ function verify(input, outside = false) {
   if (existsSync(venv) && !regular(join(venv, 'pyvenv.cfg'))) stop('.venv が Python の環境でない')
 
   // 足りないものを、案件の設定が決める取得先へ取りに行かせない。
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))), GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key))), ...trustedRepositories(process.env), GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' }
   const git = (...args) => execFileSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.fsmonitor=false', ...args], { cwd: scripts, env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 30000 }).trim()
   for (let dir = root; ; dir = dirname(dir)) {
     if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) {

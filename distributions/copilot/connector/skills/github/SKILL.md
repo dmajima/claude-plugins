@@ -71,7 +71,7 @@ compatibility: ホストの認証済みの GitHub 接続か、本人が選んだ
 
 | 種別 | 操作 | 後続 |
 |-----|------|------|
-| 読み取り | PR 情報取得 / 全体コメント一覧 / レビュースレッド一覧 / diff 取得 | Step 3 |
+| 読み取り | PR 情報取得 / 全体コメント一覧 / レビュースレッド一覧 / diff 取得 / 認証済み利用者の login 取得 | Step 3 |
 | 書き込み | コメント投稿 / レビュー下書き保存 / 下書きの公開 / スレッド resolve/unresolve | Step 4 |
 
 ### 3. 読み取り系の実行
@@ -117,6 +117,7 @@ invoke(skill: "connector:github", args: "<操作指示>")
 | PR diff 取得 | `"読み取りのみ。PR URL: <url> の diff を取得して"` | 読み取り系 |
 | PR 全体コメント一覧取得 | `"読み取りのみ。PR URL: <url> の PR 全体コメント一覧を取得して"` | 読み取り系 |
 | スレッド一覧取得 | `"読み取りのみ。PR URL: <url> のレビュースレッド一覧を取得して"` | GraphQL 経由 |
+| 認証済み利用者の login 取得 | `"読み取りのみ。PR URL: <url> と同じ接続の認証済み利用者（自分）の login を取得して"` | 読み取り系。自著の判定に使う |
 | インラインコメント投稿 | `"PR URL: <url> にインラインコメントを投稿。ファイル: <path>, 開始行: <n>, 終了行: <m>, commit: <sha>, 本文: <content>。"` | 範囲指定コメント |
 | Pending Review 下書き保存 | `"PR URL: <url> に Pending Review の下書きを保存。head: <sha>, サマリー: <summary>, コメント: <json_array>。"` | 公開しない |
 | 下書きの公開送信 | `"PR URL: <url> の下書きを公開送信。head: <sha>, review_id: <review_id>, event: <event>, 本文: <content>。"` | 送信内容とイベントを別途承認 |
@@ -125,7 +126,7 @@ invoke(skill: "connector:github", args: "<操作指示>")
 | スレッド unresolve | `"PR URL: <url> のスレッド <threadId> を unresolve。"` | GraphQL mutation |
 | 既存コメントへの返信 | `"PR URL: <url> のコメント <commentId> に返信。本文: <content>。"` | reply |
 
-**marker オプション**: 書き込み系の args に `marker: [xxx] yyy` を含めると、signatures.md の操作マーカーとして署名に挿入される。例: `"...本文: <content>。marker: [orchestrator-fix] fix-reply"`
+**marker オプション**: 書き込み系の args に `marker: [xxx] yyy` を含めると、signatures.md の操作マーカーとして署名に挿入される。例: `"...本文: <content>。marker: [deep-code-review-plugin] auto-resolve"`
 
 ### 委譲時の安全ゲート
 
@@ -151,6 +152,7 @@ invoke(skill: "connector:github", args: "<操作指示>")
 | PR diff 取得 | `diff.txt` |
 | PR 全体コメント一覧 | `pr-comments.json` |
 | スレッド一覧 | `threads.json` |
+| 認証済み利用者の login | `auth-user.json` |
 
 ## 参照
 

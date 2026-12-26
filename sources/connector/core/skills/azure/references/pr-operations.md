@@ -21,6 +21,15 @@ body は必ず `--data-binary` で送る（`-d` は改行を削除する。safe-
 
 - 主要フィールド: `pullRequestId` / `title` / `description` / `status`（active / completed / abandoned）/ `sourceRefName` / `targetRefName` / `createdBy.displayName` / `reviewers[]`（`vote` 含む）
 
+### PR 一覧取得
+
+| 種別 | 方法 |
+|-----|------|
+| クラウド | `az repos pr list --org {base} --project {project} --repository {repo} --status active --output json` |
+| TFS | `GET {base}/{project}/_apis/git/repositories/{repo}/pullrequests?searchCriteria.status=active&api-version=6.0` |
+
+- 返す項目: `pullRequestId` / `title` / `status`
+
 ## 2. PR 作成
 
 ### 事前確認（必須）

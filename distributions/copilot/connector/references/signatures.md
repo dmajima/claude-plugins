@@ -26,12 +26,10 @@
 
 | 呼び出し元 | 操作 | マーカー |
 |-----------|------|---------|
-| deep-code-review (pr-review) | 自動解消確認 reply | `[code-review-plugin] auto-resolve (default)` |
-| deep-code-review (pr-review) | 未解消 reply | `[code-review-plugin] unresolved; reply only` |
-| deep-code-review (pr-review) | スコープ外了承 | `[code-review-plugin] user-acknowledged scope-out` |
-| deep-code-review (pr-review) | 修正完了確認 | `[code-review-plugin] user-acknowledged fix` |
-| coding (orchestrator-fix) | 修正対応返信 | `[orchestrator-fix] fix-reply` |
-| coding (orchestrator-fix) | 修正対応サマリ | `[orchestrator-fix] fix-summary` |
+| deep-code-review (pr-review) | 自動解消確認 reply | `[deep-code-review-plugin] auto-resolve` |
+| deep-code-review (pr-review) | 未解消 reply | `[deep-code-review-plugin] unresolved; reply only` |
+| deep-code-review (pr-review) | スコープ外了承 | `[deep-code-review-plugin] user-acknowledged scope-out` |
+| deep-code-review (pr-review) | 修正完了確認 | `[deep-code-review-plugin] user-acknowledged fix` |
 
 マーカーを指定しない場合は汎用署名のみ付与する。
 
@@ -76,14 +74,10 @@ connector の書き込み系操作（コメント投稿・スレッド返信）�
 - マーカーが指定されている場合、汎用署名の末尾に `（[{マーカー文字列}]）` が全角括弧で付記されていること（署名は常に 1 行）
 - 署名が本文の最終行に位置すること（署名の後に本文テキストがないこと）
 
-## 4. 呼び出し元の責務変更
+## 4. 呼び出し元が守ること
 
-本ファイルにより、各呼び出し元プラグインは以下の変更を適用する:
-
-| 呼び出し元 | 変更前 | 変更後 |
-|-----------|--------|--------|
-| deep-code-review (pr-review) | 投稿前バリデーション SIGNATURE 項目で署名の完全一致を検証し、テンプレートから転記 | **署名の付加を行わない**。投稿前バリデーションの SIGNATURE 項目は削除。connector が自動付加 |
-| coding (orchestrator-fix) | テンプレート内に署名を含めて組み立て | **署名を本文に含めない**。connector が自動付加。マーカーが必要な場合は args に `marker:` を指定 |
+- 署名を本文に含めない。投稿前の検証でも、署名を項目にしない。署名は connector が付ける
+- 操作マーカーが要るときは、args に `marker:` を指定する
 
 ## 5. 対象サービス
 

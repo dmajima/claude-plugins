@@ -17,7 +17,7 @@
       "name": "Node.js",
       "command": "node",
       "minimumVersion": "24",
-      "purpose": "操作の事前確認（local-preflight）、作業 ID・進捗、Python の環境の準備、指定した認証情報ストアの照合と保存、ailead と ProjectBoard の作業フォルダの検査に使う",
+      "purpose": "操作の事前確認（local-preflight）、作業 ID・進捗、Python の環境の準備、指定した認証情報ストアの照合と保存、ailead の保存した版の計算、ProjectBoard の作業フォルダの検査と後始末に使う",
       "check": "node --version"
     },
     {

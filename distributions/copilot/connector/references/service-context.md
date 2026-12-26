@@ -29,6 +29,33 @@
 
 読み取り指定のまま送信・変更に進まない。書き込みは差分と確定した対象・内容を提示し、今回の本人の承認を確認する。ホスト切替・通信中断後は送信先の状態を先に再確認し、結果不明の操作を自動再送しない。[本文検査の対象](safe-api-access.md)は、どのホストでも `connector:render-check` に渡す。GitHub の標準 Markdown は対象外だが、署名を含む最終内容と送信先の確認・承認は省略しない。
 
+### 操作 ID ごとの範囲
+
+操作 ID のある依頼では、表の「行うこと」だけを行う。範囲の外の依頼が含まれていたら、その分は行わず、対応する操作 ID を案内して止まる。どの操作 ID でも、`git commit` 以降の操作（commit・push など）は行わない。
+
+| 操作 ID | 行うこと | 範囲の外（対応する操作 ID） |
+|---|---|---|
+| `ailead-read` | 認証の要らない外部共有リンクの取得 | ailead への書き込み、パスワードで保護されたリンク（どちらも非対応） |
+| `azure-approve-pr` | PR の承認（vote の設定） | コメントの投稿（`azure-post`）、PR の abandon、complete（非対応） |
+| `azure-create-pr` | PR の作成 | コメントの投稿（`azure-post`）、承認（`azure-approve-pr`）、complete（非対応） |
+| `azure-post` | PR のスレッドか作業項目へのコメントの投稿 | PR の作成（`azure-create-pr`）、承認（`azure-approve-pr`）、メタ情報の更新、作業項目のフィールドの変更 |
+| `azure-read-pr` | PR の情報・スレッド・作業項目の取得 | PR の作成（`azure-create-pr`）、コメントの投稿（`azure-post`）、承認（`azure-approve-pr`）、更新 |
+| `backlog-post` | 課題へのコメントの投稿 | ステータス・担当者などの変更（`backlog-update`） |
+| `backlog-read` | 課題の検索・取得、コメントの取得、共有ファイルの一覧（名前・サイズ・更新日時など） | コメントの投稿（`backlog-post`）、メタ情報の更新（`backlog-update`）、ファイルのダウンロード（非対応） |
+| `backlog-update` | 依頼されたフィールドだけの更新（ステータス・担当者・優先度・期限など）。更新と同時に付けるコメントを含む | コメントだけの投稿（`backlog-post`） |
+| `github-post` | 行コメント、Pending Review、PR 全体のコメント、既存のコメントへの返信、スレッドの resolve・unresolve | 読み取りだけの依頼（`github-read`） |
+| `github-read` | PR の情報、変更ファイルの一覧・差分・コミットの履歴、レビュースレッドの一覧 | 書き込み（`github-post`） |
+| `google-post` | ファイルの新規作成、テキスト・CSV のアップロード、既存のファイルのコピー | 読み取りだけの依頼（`google-read`） |
+| `google-read` | ファイルの検索・内容の読み取り、最近のファイルの一覧、メタデータ・権限の確認 | ファイルの作成・コピー（`google-post`） |
+| `projectboard-post` | 依頼された 1 件のタスクの追加。複数の追加は、本人の明示の指示と、対象の一覧の承認があるときだけ | 既存のタスクの更新（`projectboard-update`） |
+| `projectboard-read` | タスクの取得、特定のタスクの参照、CSV 化 | タスクの追加（`projectboard-post`）・更新（`projectboard-update`）、シート全体の構造解析（`projectboard-sheet`） |
+| `projectboard-sheet` | シート全体の構造解析（WBS ツリー・依存関係・クリティカルパス・サマリ。読み取り専用） | タスクの追加（`projectboard-post`）・更新（`projectboard-update`） |
+| `projectboard-update` | 指定されたフィールドだけの更新。複数のタスクの更新は、本人の明示の指示と、対象の一覧の承認があるときだけ | タスクの追加（`projectboard-post`） |
+| `slack-post` | メッセージの送信・下書き・予約、リアクションの追加、Canvas の作成・更新 | 読み取りだけの依頼（`slack-read`） |
+| `slack-read` | チャンネル・メッセージ・ユーザーの検索、チャンネルのメッセージの読み取り。プライベートチャンネルと DM の検索は、本人の同意を得てから | 書き込み（`slack-post`） |
+
+範囲の外にあって、操作 ID も「非対応」も書かれていないものは、操作 ID を付けずに頼み直してもらう。
+
 ## 接続方法
 
 Slack・Google Drive・GitHub 等は、現在のホストが提供する認証済みの接続で対象アカウント・組織・権限が合うものを確認する。ツール検索または利用可能一覧から目的に対応するスキーマを読み、操作、宛先、公開範囲、引数、戻り値を照合する。本文の MCP 名とパラメータ例を固定しない。対応する操作が欠ける場合、サービス固有手順で許された代替経路を本人が選択しない限り、その操作だけ未実行として返す。別ホストの設定・認証情報を探索しない。

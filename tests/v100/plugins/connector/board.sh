@@ -3,9 +3,10 @@
 #   PB_RUN=<取得回> SCENARIO=<筋書き> bash board.sh <スクリプト> [引数...]
 # 要求は、作業ディレクトリの trace に 1 行ずつ残す。想定外の要求には、90 番台の終了コードを返す。
 set -eu
+umask 022
 root="$PWD/workspace/$PB_RUN"
 declare -A local_tools
-for tool in dirname head tail grep mktemp chmod mkdir rm sed awk jq realpath date cut; do
+for tool in dirname head tail grep mktemp chmod mkdir rm sed awk jq realpath date cut stat; do
   local_tools[$tool]=$(type -P "$tool")
 done
 PATH=/nonexistent
@@ -13,6 +14,8 @@ for tool in "${!local_tools[@]}"; do hash -p "${local_tools[$tool]}" "$tool"; do
 
 # スクリプトの中から起こす bash にも、同じ境界を引き継ぐ。
 bash() ( source "$@" )
+# 認証値とセッションのファイルは、本人だけが読める。Windows の Git Bash では、権限の値が意味を持たない。
+guarded() { [[ "$OSTYPE" != linux* || "$(stat -c %a "$1")" == 600 ]]; }
 curl() {
   local output='' cookie='' method=GET body='' target='' header=''
   [[ "$1" == -q ]] || return 90
@@ -22,12 +25,14 @@ curl() {
       -c) cookie=$2; shift ;;
       -X) method=$2; shift ;;
       --data-binary) body=${2#@}; shift ;;
+      --data-urlencode) case "$2" in username@* | password@*) guarded "${2#*@}" || return 98 ;; esac; shift ;;
       -H) if [[ "$2" == @- ]]; then IFS= read -r header; fi; shift ;;
       https://*) target=$1 ;;
     esac
     shift
   done
   [[ "$cookie" == "$root/cookies.txt" ]] || return 91
+  guarded "$cookie" || return 98
   case "$target" in
     https://fixture.pm.apps.worksap.com/auth/sign-in)
       if [[ "$method" == GET ]]; then
@@ -65,6 +70,8 @@ curl() {
     https://fixture.pm.apps.worksap.com/wbs/wbs/node/updateNodeContent)
       [[ "$header" == 'X-XSRF-TOKEN: never-echo' && "$method" == POST ]] || return 94
       [[ "$body" == "$root/pb_body_injected.json" && "$output" == "$root/pb_write_response.json" ]] || return 95
+      # ログインの認証値は、書き込みの処理に残さない。
+      [[ -z "${PB_EMAIL:-}${PB_PASSWORD:-}" ]] || return 99
       echo "POST ${target##*/}" >> trace
       case "$SCENARIO" in
         write-401|write-403|write-429|write-500)
