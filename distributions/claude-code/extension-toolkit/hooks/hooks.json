@@ -1,0 +1,43 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 15,
+            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" advice \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" edit-advice",
+            "shell": "bash",
+            "onFailure": "continue"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 15,
+            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" advice \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" commit-check",
+            "shell": "bash",
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 15,
+            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" advice \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" stop-check",
+            "shell": "bash",
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ]
+  }
+}

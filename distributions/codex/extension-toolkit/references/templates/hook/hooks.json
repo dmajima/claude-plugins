@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "{event-name}": [
+      {
+        "matcher": "{tool-name-pattern}",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/{script-path}\"",
+            "shell": "bash",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

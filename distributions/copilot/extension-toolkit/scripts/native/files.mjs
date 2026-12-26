@@ -1,0 +1,191 @@
+// ファイルと Git の読み取り、要約値、名前の決まり。生成器と検査器の全体で使う。
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = dirname(fileURLToPath(import.meta.url))
+// Windows は、起動する側の作業ディレクトリの実行ファイルを PATH より先に探す。
+process.env.NoDefaultCurrentDirectoryInExePath = '1'
+
+export const targets = ['portable', 'codex', 'copilot', 'claude-code']
+export const targetTitles = { portable: '標準版', codex: 'Codex 版', copilot: 'Copilot CLI 版', 'claude-code': 'Claude Code 版' }
+export const catalogs = {
+  'claude-code': '.claude-plugin/marketplace.json',
+  codex: '.agents/plugins/marketplace.json',
+  copilot: '.github/plugin/marketplace.json'
+}
+export const sharedRoot = 'sources/_shared'
+export const sourceOf = name => `sources/${name}`
+export const coreOf = name => `sources/${name}/core`
+export const adapterOf = (target, name) => `client-adapters/${target}/${name}`
+export const outputOf = (target, name) => `distributions/${target}/${name}`
+export const ledgerOf = name => `docs/releases/${name}.json`
+export const mapOf = name => `docs/maps/${name}.json`
+export const importOf = name => `docs/imports/${name}.json`
+
+export const byteOrder = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b))
+export const json = value => JSON.stringify(value, null, 2) + '\n'
+export const sha256 = data => createHash('sha256').update(data).digest('hex')
+
+export function identifier(value) {
+  if (typeof value !== 'string' || value.length > 64 || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(value) ||
+      /^(con|prn|aux|nul|com\d|lpt\d)$/.test(value)) throw Error(`名前が正しくない: ${value}`)
+  return value
+}
+
+export function parseVersion(value) {
+  if (typeof value !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value)) throw Error(`版が数値 3 要素でない: ${value}`)
+  return value.split('.').map(BigInt)
+}
+
+export function compareVersions(a, b) {
+  const [left, right] = [parseVersion(a), parseVersion(b)]
+  const at = left.findIndex((part, i) => part !== right[i])
+  return at < 0 ? 0 : left[at] > right[at] ? 1 : -1
+}
+
+// --- Git -----------------------------------------------------------------------------------------------------
+
+function gitOptions() {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
+  Object.assign(env, { GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' })
+  return { cwd: here, env, windowsHide: true, timeout: 60000, maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }
+}
+
+// 対象は -C で渡し、git は信頼できる場所から起こす。
+export function gitBytes(root, ...args) {
+  return execFileSync('git', ['--no-optional-locks', '-C', root, '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=false', ...args], gitOptions())
+}
+export const readGit = (root, ...args) => gitBytes(root, ...args).toString('utf8').trim()
+export function tryGit(root, ...args) {
+  try { return readGit(root, ...args) } catch { return null }
+}
+
+export function rootPath(input) {
+  const path = resolve(input ?? readGit(process.cwd(), 'rev-parse', '--show-toplevel'))
+  if (path !== realpathSync.native(path)) throw Error('対象のルートが、リンクか別の綴りを通っている: ' + path)
+  return path
+}
+
+// コミットの中の 1 つのファイル。ルートがリポジトリの一部でも、ルートからの相対で読む。無ければ null。
+export function gitText(root, commit, path) {
+  try { return gitBytes(root, 'show', `${commit}:./${path}`).toString('utf8') } catch { return null }
+}
+
+// コミットの中のファイル。[{ path, mode, oid }]
+export function gitTree(root, commit, directory) {
+  const out = gitBytes(root, 'ls-tree', '-r', '-z', commit, '--', directory + '/').toString('utf8')
+  return out.split('\0').filter(Boolean).map(line => {
+    const [, mode, type, oid, path] = /^(\d+) (\w+) ([0-9a-f]+)\t([\s\S]+)$/.exec(line)
+    if (type !== 'blob') throw Error(`通常のファイルでない: ${path}`)
+    return { mode, oid, path: path.slice(directory.length + 1) }
+  })
+}
+
+// まとめて読む。1 件ずつ git を起こすと、Windows では時間がかかりすぎる。
+export function gitBlobs(root, oids) {
+  const unique = [...new Set(oids)]
+  if (!unique.length) return new Map()
+  const data = execFileSync('git', ['--no-optional-locks', '-C', root, 'cat-file', '--batch'],
+    { ...gitOptions(), input: unique.join('\n') + '\n', stdio: ['pipe', 'pipe', 'pipe'] })
+  const blobs = new Map()
+  for (let at = 0; at < data.length;) {
+    const end = data.indexOf(10, at)
+    const [oid, type, size] = data.subarray(at, end).toString().split(' ')
+    if (type !== 'blob') throw Error(`Git の内容を読めない: ${oid}`)
+    blobs.set(oid, data.subarray(end + 1, end + 1 + Number(size)))
+    at = end + 1 + Number(size) + 1
+  }
+  return blobs
+}
+
+// --- パス ----------------------------------------------------------------------------------------------------
+
+// 相対パスは / 区切り。リンクと、別の綴りを通る経路を拒む。
+export function inside(root, relative) {
+  let current = root
+  for (const part of relative.split('/')) {
+    if (!part || part === '.' || part === '..' || /[:\\\0]/.test(part)) throw Error(`正しくない相対パス: ${relative}`)
+    current = join(current, part)
+    const stat = lstatSync(current, { throwIfNoEntry: false })
+    if (stat && (stat.isSymbolicLink() || realpathSync.native(current) !== current)) throw Error(`リンクか別の綴りを通っている: ${relative}`)
+  }
+  return current
+}
+
+export const exists = (root, relative) => lstatSync(inside(root, relative), { throwIfNoEntry: false }) !== undefined
+export const isDirectory = (root, relative) => lstatSync(inside(root, relative), { throwIfNoEntry: false })?.isDirectory() ?? false
+
+export function readBytes(root, relative) {
+  const path = inside(root, relative)
+  const stat = lstatSync(path, { throwIfNoEntry: false })
+  if (!stat) return null
+  if (!stat.isFile()) throw Error(`通常のファイルでない: ${relative}`)
+  return readFileSync(path)
+}
+
+export const decode = data => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data)
+export function read(root, relative) {
+  const data = readBytes(root, relative)
+  return data === null ? null : decode(data)
+}
+export function parse(text, label) {
+  if (text === null) throw Error(`ファイルが無い: ${label}`)
+  try { return JSON.parse(text.replace(/^\uFEFF/, '')) } catch { throw Error(`JSON として読めない: ${label}`) }
+}
+
+// ディレクトリの下の全てのファイル。[{ path, executable }]。リンクと特殊なファイルは problems に入れる。
+export function listFiles(root, directory, problems = []) {
+  const files = []
+  const base = inside(root, directory)
+  if (!lstatSync(base, { throwIfNoEntry: false })) return files
+  const visit = prefix => {
+    for (const entry of readdirSync(join(base, prefix), { withFileTypes: true })) {
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name
+      const full = join(base, path)
+      const stat = lstatSync(full)
+      if (stat.isSymbolicLink() || (stat.isDirectory() && realpathSync.native(full) !== full)) problems.push({ path, reason: 'link' })
+      else if (stat.isDirectory()) visit(path)
+      else if (!stat.isFile()) problems.push({ path, reason: 'special' })
+      else files.push({ path, executable: process.platform !== 'win32' && (stat.mode & 0o111) !== 0 })
+    }
+  }
+  visit('')
+  return files.sort((a, b) => byteOrder(a.path, b.path))
+}
+
+// 書き出す前に、どの OS でも同じ名前で置けるかを見る。
+export function portableName(path) {
+  return path.split('/').every(part => part && !/[<>:"|?*\\\x00-\x1f]|[. ]$/.test(part) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(part))
+}
+
+// --- 要約値 --------------------------------------------------------------------------------------------------
+
+const object = (type, body) => createHash('sha1').update(`${type} ${body.length}\0`).update(body).digest()
+
+// Git の tree と同じ SHA を、索引を使わずに求める。entries は Map(パス → 内容)。mode は全て 100644。
+export function treeSha(entries) {
+  const root = new Map()
+  for (const [path, data] of entries) {
+    const parts = path.split('/')
+    let node = root
+    for (const part of parts.slice(0, -1)) {
+      if (!node.has(part)) node.set(part, new Map())
+      node = node.get(part)
+    }
+    node.set(parts.at(-1), data)
+  }
+  const hash = node => object('tree', Buffer.concat([...node].map(([name, child]) => {
+    const directory = child instanceof Map
+    return { key: directory ? name + '/' : name, line: Buffer.concat([Buffer.from(`${directory ? '40000' : '100644'} ${name}\0`), directory ? hash(child) : object('blob', child)]) }
+  }).sort((a, b) => byteOrder(a.key, b.key)).map(entry => entry.line)))
+  return hash(root).toString('hex')
+}
+
+// ファイル一覧の要約値。1 行に「SHA-256 mode パス」を、パスのバイト順に並べたものの SHA-256。
+export function listDigest(entries) {
+  const lines = [...entries].sort(([a], [b]) => byteOrder(a, b)).map(([path, data]) => `${sha256(data)} 100644 ${path}\n`)
+  return sha256(lines.join(''))
+}

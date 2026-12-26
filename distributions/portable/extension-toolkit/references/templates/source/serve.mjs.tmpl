@@ -1,0 +1,76 @@
+// {{server}}: 同梱の MCP サーバー。標準入出力で、MCP 2026-07-28 版だけに応じる。
+// 頼るのは、読込側が渡す PLUGIN_ROOT・PLUGIN_DATA と、mcp.json の env で決めた変数だけ。Git などの外部の命令を起こさない。
+// 標準出力には MCP のメッセージだけを出す。理由や記録は標準エラー出力に出す。標準入力が閉じたら終わる。
+const protocol = '2026-07-28'
+const minimumNode = 24
+const messageLimit = 1024 * 1024
+const metaKey = field => 'io.modelcontextprotocol/' + field
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+// ツールの一覧。名前は英数字と _ だけにすると、どのホストでも置き換えで衝突しない。
+const tools = [{
+  name: 'status',
+  description: 'サーバーが応答することを確かめる（雛形。実際の処理に置き換える）',
+  inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  annotations: { readOnlyHint: true, openWorldHint: false },
+  // 対象の場所は引数で受け取る。返す文に、ファイル名などの自由な文字列をそのまま入れない。
+  run: () => ({ status: 'ok' })
+}]
+
+const serverInfo = { name: '{{server}}', version: '0.1.0' }
+const result = (id, fields) => ({ jsonrpc: '2.0', id, result: { resultType: 'complete', ...fields, _meta: { [metaKey('serverInfo')]: serverInfo } } })
+const failure = (id, code, message, data) => ({ jsonrpc: '2.0', ...(id !== undefined && { id }), error: { code, message, ...(data && { data }) } })
+const hint = `This server supports only MCP ${protocol}.`
+
+function call(id, params) {
+  const tool = tools.find(item => item.name === params.name)
+  if (!tool || (params.arguments !== undefined && !isObject(params.arguments))) return failure(id, -32602, 'Invalid params: name or arguments')
+  const unknown = Object.keys(params.arguments ?? {}).some(key => !Object.hasOwn(tool.inputSchema.properties, key))
+  const output = unknown ? { status: 'error', reason: 'ARGUMENT_UNKNOWN' } : tool.run(params.arguments ?? {})
+  return result(id, { content: [{ type: 'text', text: JSON.stringify(output) }], structuredContent: output, isError: output.status === 'error' })
+}
+
+function handle(message) {
+  if (!isObject(message) || message.jsonrpc !== '2.0') return failure(undefined, -32600, 'Invalid Request')
+  const { id, method, params } = message
+  if (typeof method !== 'string') return 'result' in message || 'error' in message ? null : failure(undefined, -32600, 'Invalid Request')
+  if (!('id' in message)) return null
+  if (typeof id !== 'string' && !Number.isInteger(id)) return failure(undefined, -32600, 'Invalid Request: id must be a string or an integer')
+  // 古い世代の初期化には、対応する版を添えて、理由の分かる失敗を返す。
+  if (method === 'initialize') return failure(id, -32602, `Unsupported protocol version. ${hint}`, { supported: [protocol], requested: isObject(params) ? params.protocolVersion : undefined })
+  const meta = isObject(params) ? params._meta : undefined
+  const requested = isObject(meta) ? meta[metaKey('protocolVersion')] : undefined
+  if (typeof requested !== 'string') return failure(id, -32602, `Missing required _meta field: ${metaKey('protocolVersion')}. ${hint}`, { supported: [protocol] })
+  if (requested !== protocol) return failure(id, -32022, `Unsupported protocol version ${requested}. ${hint}`, { supported: [protocol], requested })
+  if (!isObject(meta[metaKey('clientCapabilities')])) return failure(id, -32602, `Missing required _meta field: ${metaKey('clientCapabilities')}`)
+  const cache = { ttlMs: 3600000, cacheScope: 'public' }
+  if (method === 'server/discover') return result(id, { supportedVersions: [protocol], capabilities: { tools: {} }, ...cache })
+  if (method === 'tools/list') return params.cursor === undefined ? result(id, { tools: tools.map(({ run, ...tool }) => tool), ...cache }) : failure(id, -32602, 'Invalid cursor')
+  if (method === 'tools/call') return call(id, params)
+  return failure(id, -32601, `Method not found: ${method}`)
+}
+
+async function main() {
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+  process.stdout.on('error', () => { process.exit(0) })
+  let rest = Buffer.alloc(0)
+  for await (const chunk of process.stdin) {
+    rest = Buffer.concat([rest, chunk])
+    for (let end = rest.indexOf(10); end >= 0; end = rest.indexOf(10)) {
+      let reply
+      try { reply = handle(JSON.parse(decoder.decode(rest.subarray(0, end)))) } catch { reply = failure(undefined, -32700, 'Parse error') }
+      rest = rest.subarray(end + 1)
+      if (reply) process.stdout.write(JSON.stringify(reply) + '\n')
+    }
+    if (rest.length > messageLimit) {
+      process.stderr.write(`{{server}}: 1 つの要求が ${messageLimit} バイトを超えたので終わる\n`)
+      process.exitCode = 1
+      return
+    }
+  }
+}
+
+if (Number(process.versions.node.split('.')[0]) < minimumNode) {
+  process.stderr.write(`{{server}}: Node.js ${minimumNode} 以上が必要（今の版は ${process.versions.node}）\n`)
+  process.exitCode = 1
+} else await main()

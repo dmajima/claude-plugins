@@ -1,0 +1,800 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:extension-toolkit:schema:ledger:1",
+  "title": "公開判定の台帳（docs/releases/<プラグイン名>.json）",
+  "description": "追記だけのイベントの列。状態は先頭から畳んで求める。既にある記録は直さず、訂正のイベントを足す。",
+  "type": "object",
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "plugin": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/created"
+          },
+          {
+            "$ref": "#/$defs/imported"
+          },
+          {
+            "$ref": "#/$defs/switched"
+          },
+          {
+            "$ref": "#/$defs/withdrawn"
+          },
+          {
+            "$ref": "#/$defs/release"
+          },
+          {
+            "$ref": "#/$defs/test"
+          },
+          {
+            "$ref": "#/$defs/pending"
+          },
+          {
+            "$ref": "#/$defs/approved"
+          },
+          {
+            "$ref": "#/$defs/listed"
+          },
+          {
+            "$ref": "#/$defs/exception"
+          },
+          {
+            "$ref": "#/$defs/correction"
+          }
+        ]
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "formatVersion",
+    "plugin",
+    "events"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "time": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z)?$"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "target": {
+      "enum": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    "frozen": {
+      "type": "object",
+      "properties": {
+        "digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "digest",
+        "files"
+      ],
+      "additionalProperties": false
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "digest": {
+          "$ref": "#/$defs/digest"
+        },
+        "retention": {
+          "anyOf": [
+            {
+              "const": "undecided"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        }
+      },
+      "required": [
+        "retention"
+      ],
+      "additionalProperties": false,
+      "description": "証跡の場所と、保存期間。秘密値・個人情報・会話の全文を入れない"
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^V100-(?:0[1-9]|1[0-7])$"
+        },
+        "stage": {
+          "enum": [
+            "a",
+            "b",
+            "c"
+          ]
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "description": "example、extension-toolkit、shared:launch、shared:work、プラグイン名など"
+        },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
+        "feature": {
+          "type": "string",
+          "minLength": 1
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hostVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "surface": {
+          "type": "string",
+          "minLength": 1
+        },
+        "os": {
+          "type": "string",
+          "minLength": 1
+        },
+        "route": {
+          "type": "string",
+          "minLength": 1,
+          "description": "導入経路。local-directory、github、plugin-dir など"
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "limited",
+            "unsupported",
+            "not-run",
+            "fail",
+            "not-applicable"
+          ],
+          "description": "実測合格・制限付き承認・未対応・未実施・不合格・対象外"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "observed": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      },
+      "required": [
+        "id",
+        "stage",
+        "subject",
+        "verdict"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "pass"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "observed"
+        ]
+      },
+      "else": {
+        "required": [
+          "reason"
+        ]
+      }
+    },
+    "created": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "const": "created"
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        }
+      },
+      "required": [
+        "seq",
+        "type",
+        "at"
+      ],
+      "additionalProperties": false,
+      "description": "新構成で新しく作った"
+    },
+    "imported": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "const": "imported"
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "commit": {
+              "$ref": "#/$defs/commit",
+              "description": "取り込み元の main のコミット"
+            },
+            "tree": {
+              "$ref": "#/$defs/commit",
+              "description": "そのときの plugins/<名前> の tree SHA"
+            },
+            "version": {
+              "$ref": "#/$defs/version"
+            }
+          },
+          "required": [
+            "commit",
+            "tree",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        "frozen": {
+          "$ref": "#/$defs/frozen"
+        },
+        "again": {
+          "type": "boolean",
+          "description": "取り込み直し"
+        }
+      },
+      "required": [
+        "seq",
+        "type",
+        "at",
+        "source",
+        "frozen"
+      ],
+      "additionalProperties": false,
+      "description": "旧構成を取り込んだ。旧 plugins/<名前> は凍結の対象になる"
+    },
+    "switched": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "const": "switched"
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "catalogs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "catalog": {
+                "enum": [
+                  "claude-code",
+                  "codex",
+                  "copilot"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "catalog",
+              "source"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "removed": {
+          "$ref": "#/$defs/frozen"
+        }
+      },
+      "required": [
+        "seq",
+        "type",
+        "at",
+        "version",
+        "catalogs"
+      ],
+      "additionalProperties": false,
+      "description": "カタログの参照先を新しい配布物へ変え、旧構成を撤去した"
+    },
+    "withdrawn": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "const": "withdrawn"
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "enum": [
+            "removed",
+            "replaced"
+          ]
+        },
+        "catalogs": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "claude-code",
+              "codex",
+              "copilot"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "restored": {
+          "$ref": "#/$defs/commit"
+        }
+      },
+      "required": [
+        "seq",
+        "type",
+        "at",
+        "mode",
+        "catalogs",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "description": "掲載を止めた。removed はカタログから外す、replaced は正常な内容に新しい版を付けて差し替える"
+    },
+    "release": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "const": "release"
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "sourceCommit": {
+          "$ref": "#/$defs/commit"
+        },
+        "generator": {
+          "type": "object",
+          "properties": {
+            "digest": {
+              "$ref": "#/$defs/digest"
+            },
+            "node": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "digest",
+            "node"
+          ],
+          "additionalProperties": false
+        },
+        "outputs": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/target"
+          },
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "tree": {
+                "$ref": "#/$defs/commit"
+              },
+              "digest": {
+                "$ref": "#/$defs/digest"
+              },
+              "files": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "tree",
+              "digest",
+              "files",
+              "bytes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "recovery": {
+          "type": "object",
+          "properties": {
+            "commit": {
+              "$ref": "#/$defs/commit"
+            },
+            "tag": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "seq",
+        "type",
+        "at",
+        "version",
+        "generator",
+        "outputs"
+      ],
+      "additionalProperties": false,
+      "description": "配布物の内容。tree SHA とファイル一覧の要約値、件数と容量"
+    },
+    "test": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "const": "test"
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "by": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "trees": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/target"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/commit"
+          }
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/result"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "seq",
+        "type",
+        "at",
+        "by",
+        "results"
+      ],
+      "additionalProperties": false,
+      "description": "試験の結果"
+    },
+    "pending": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "const": "pending"
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "impact": {
+          "type": "string",
+          "minLength": 1
+        },
+        "alternative": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "seq",
+        "type",
+        "at",
+        "reason",
+        "items"
+      ],
+      "additionalProperties": false,
+      "description": "承認待ち。公開範囲の拡大と、制限付き承認での掲載。本人のマージで承認が成立する"
+    },
+    "approved": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "const": "approved"
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approves": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "minItems": 1
+        },
+        "by": {
+          "type": "string",
+          "minLength": 1
+        },
+        "merge": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "seq",
+        "type",
+        "at",
+        "approves",
+        "by",
+        "merge"
+      ],
+      "additionalProperties": false,
+      "description": "承認の結果。マージの後に足す"
+    },
+    "listed": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "const": "listed"
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "catalog": {
+          "enum": [
+            "claude-code",
+            "codex",
+            "copilot"
+          ]
+        },
+        "version": {
+          "$ref": "#/$defs/version"
+        },
+        "merge": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "seq",
+        "type",
+        "at",
+        "catalog",
+        "version",
+        "merge"
+      ],
+      "additionalProperties": false,
+      "description": "掲載の結果。マージの後に足す"
+    },
+    "exception": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "const": "exception"
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "frozen": {
+          "$ref": "#/$defs/frozen"
+        },
+        "followUp": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "$ref": "#/$defs/version",
+          "description": "例外として先に掲載した版。実測は、期限までに後から行う"
+        },
+        "due": {
+          "$ref": "#/$defs/time",
+          "description": "後から行う実測の期限"
+        }
+      },
+      "required": [
+        "seq",
+        "type",
+        "at",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "description": "例外の手順（設計書 11.4 節）。安全上の修正と、悪意のある内容の除去に限る"
+    },
+    "correction": {
+      "type": "object",
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "const": "correction"
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1
+        },
+        "corrects": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "seq",
+        "type",
+        "at",
+        "corrects",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "description": "前の記録の誤りの訂正"
+    }
+  }
+}

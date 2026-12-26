@@ -1,0 +1,41 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "extension-toolkit",
+  "version": "3.0.0",
+  "description": "プラグイン・コマンド・スキル・エージェント・フックの作成、検査、公開支援",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "skill-toolkit",
+    "plugin-toolkit",
+    "command-toolkit",
+    "agent-toolkit",
+    "hook-toolkit",
+    "readme-toolkit",
+    "environment-setup-toolkit",
+    "marketplace-toolkit",
+    "mit-license-toolkit",
+    "extension-review",
+    "marketplace-publish",
+    "scaffolding",
+    "native-toolkit",
+    "restructure-toolkit"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Extension Toolkit",
+        "shortDescription": "プラグイン・コマンド・スキル・エージェント・フックの作成、検査、公開支援",
+        "longDescription": "プラグイン・コマンド・スキル・エージェント・フックの作成、検査、公開支援",
+        "developerName": "dmajima",
+        "category": "Productivity",
+        "defaultPrompt": [
+          "このリポジトリのプラグインとカタログを検査してください。"
+        ]
+      },
+      "hooks": "./com.openai/hooks/hooks.json"
+    }
+  }
+}

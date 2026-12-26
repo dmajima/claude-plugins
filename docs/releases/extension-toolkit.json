@@ -15,6 +15,44 @@
         "digest": "ff9da441e2bbbe6ea1f95777faac9fd21f29b29a67f9a4a6139f408b40d8e5f8",
         "files": 296
       }
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T01:05:45Z",
+      "reason": "extension-toolkit を新構成で作り替えた最初の版。移行対応表（docs/restructure/migration.md）の 3 章に、旧構成との差と理由がある",
+      "items": [
+        "claude-code/command:restructure",
+        "claude-code/hook:PreToolUse:NotebookEdit",
+        "claude-code/skill:restructure-toolkit",
+        "codex/skill:restructure-toolkit",
+        "copilot/skill:agent-toolkit",
+        "copilot/skill:command-toolkit",
+        "copilot/skill:environment-setup-toolkit",
+        "copilot/skill:extension-review",
+        "copilot/skill:hook-toolkit",
+        "copilot/skill:marketplace-publish",
+        "copilot/skill:marketplace-toolkit",
+        "copilot/skill:mit-license-toolkit",
+        "copilot/skill:native-toolkit",
+        "copilot/skill:plugin-toolkit",
+        "copilot/skill:readme-toolkit",
+        "copilot/skill:restructure-toolkit",
+        "copilot/skill:skill-toolkit",
+        "portable/skill:agent-toolkit",
+        "portable/skill:command-toolkit",
+        "portable/skill:environment-setup-toolkit",
+        "portable/skill:extension-review",
+        "portable/skill:hook-toolkit",
+        "portable/skill:marketplace-publish",
+        "portable/skill:marketplace-toolkit",
+        "portable/skill:mit-license-toolkit",
+        "portable/skill:native-toolkit",
+        "portable/skill:plugin-toolkit",
+        "portable/skill:readme-toolkit",
+        "portable/skill:restructure-toolkit",
+        "portable/skill:skill-toolkit"
+      ]
     }
   ]
 }

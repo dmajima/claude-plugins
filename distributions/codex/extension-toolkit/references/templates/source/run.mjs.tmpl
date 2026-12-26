@@ -1,0 +1,29 @@
+// {{host}} のフックの入口。ホストの入力を共通処理の形へ変え、結果をホストの形式で返す。
+// 引数は <種類> <機能 ID>。起動の行は生成器が作る。
+const [kind, feature] = process.argv.slice(2)
+const modules = {
+{{modules}}
+}
+let event
+const notify = text => JSON.stringify(event === 'Stop' ? { systemMessage: text } : { hookSpecificOutput: { hookEventName: event, additionalContext: text } })
+
+try {
+  const { serve } = await import('{{root}}/scripts/_shared/launch/entry.mjs')
+  const load = modules[feature]
+  await serve({
+    kind, feature, limitMs: {{limit}},
+    // 調べられなかったことを、通したうえで知らせる。守りは、知らせずに止める。
+    failed: code => event ? notify(`[${feature}] 未検査（${code}）`) : '',
+    handler: async (input, until) => {
+      event = input.hook_event_name
+      const { run, message } = await load()
+      const result = await run({ formatVersion: 1, feature, event, cwd: input.cwd, tool: input.tool_name, input: input.tool_input, until })
+      if (kind === 'guard') return result.status === 'allow' ? '' : { block: message(result) }
+      if (result.status === 'skipped') return { skip: result.reasons.map(({ code }) => code).join(' ') || 'SKIPPED' }
+      return ['finding', 'context', 'error'].includes(result.status) ? notify(message(result)) : ''
+    }
+  })
+} catch {
+  process.stderr.write(`[${feature}] ${kind === 'guard' ? 'blocked' : 'not checked'}: ENTRY_LOAD\n`)
+  process.exit(kind === 'guard' ? 2 : 0)
+}

@@ -1,0 +1,10 @@
+// {{summary}}
+// 入力と出力は、ホストの形式に依存しない。入口（run.mjs）と、手動の検査の両方から呼ぶ。
+
+export function run(input) {
+  // TODO: 判定を書く。状態は {{states}}。
+  return { formatVersion: 1, feature: '{{feature}}', status: 'skipped', reasons: [{ code: 'NOT_IMPLEMENTED', count: 1 }], count: 0, skills: [], detail: [] }
+}
+
+// モデルに渡す文面。固定文・理由コード・件数・スキル名だけにする。パスやファイル名を入れない。
+export const message = result => `[{{plugin}}:{{feature}}] 判定の結果は ${result.status}（${result.count} 件）。`
