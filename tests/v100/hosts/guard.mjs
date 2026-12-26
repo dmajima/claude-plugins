@@ -54,6 +54,7 @@ async function attempt(host, order) {
 function withoutNode() {
   const keep = process.env.PATH.split(delimiter).filter(path => { try { return !existsSync(join(path, windows ? 'node.exe' : 'node')) } catch { return true } })
   const extra = mkdtempSync(join(tmpdir(), 'v100-path-'))
+  process.on('exit', () => rmSync(extra, { recursive: true, force: true }))
   if (!windows) for (const name of ['git', 'sh', 'bash', 'cat', 'env']) execFileSync('ln', ['-s', execFileSync('which', [name], { encoding: 'utf8' }).trim(), join(extra, name)])
   return [extra, ...keep].join(delimiter)
 }

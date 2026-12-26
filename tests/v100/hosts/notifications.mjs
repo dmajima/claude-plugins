@@ -195,6 +195,7 @@ async function withoutNode() {
   const keep = process.env.PATH.split(delimiter).filter(path => { try { return !existsSync(join(path, windows ? 'node.exe' : 'node')) } catch { return true } })
   // Linux のイメージでは、git と node が同じ場所にあることがある。git だけを置いた場所を足す。
   const extra = mkdtempSync(join(tmpdir(), 'v100-path-'))
+  process.on('exit', () => rmSync(extra, { recursive: true, force: true }))
   if (!windows) for (const name of ['git', 'sh', 'bash', 'cat', 'env']) { const path = execFileSync('which', [name], { encoding: 'utf8' }).trim(); if (path) execFileSync('ln', ['-s', path, join(extra, name)]) }
   const host = await openHost(args.host, folder, { name: 'extension-toolkit', env: { PATH: [extra, ...keep].join(delimiter) } })
   try {
