@@ -17,8 +17,16 @@ const target = args.host === 'claude' ? 'claude-code' : 'codex'
 const folder = join(repo, 'tests/baseline', args.name)
 const before = JSON.parse(readFileSync(join(folder, `host-${args.host}-${windows ? 'windows' : 'linux'}.json`), 'utf8'))
 const { repositories = {}, sessions = [] } = existsSync(join(folder, 'scenarios.mjs')) ? await import(pathToFileURL(join(folder, 'scenarios.mjs'))) : {}
-// 移行前は届いていなかったもの。届く形に直すと、利用者が決めた。
-const repaired = { 'credentials-manager codex-tool': () => true }
+// 移行前と変わると、決まりか利用者の決定で分かっているもの。
+const changed = {
+  // 移行前は届いていなかった。届く形に直す（利用者の決定）。
+  'credentials-manager codex-tool': () => true,
+  // 旧構成は、Codex の Windows で `python3` を先に選ぶ。この端末では、それが pyenv か Store の入口に当たり、環境を作れなかった。新構成は、
+  // 起こせることを確かめて選ぶ（同じ記録の「軽量環境を作る Python」）。
+  'skill-router codex-prompt': () => true,
+  // 評価例は配布しないので、評価例にだけある言い方では、推薦に足りる点が付かない（skill-router の移行の記録の「動作の差」）。
+  'skill-router claude-example': () => false, 'skill-router codex-example': () => false
+}
 
 function build(root, make) {
   for (const entry of readdirSync(root)) rmSync(join(root, entry), { recursive: true, force: true })
@@ -45,7 +53,7 @@ try {
     const { code, sent } = await host.run(steps(host.cwd), { prompt })
     const { model } = before.results.find(item => item.id === id)
     for (const text of look) {
-      const expected = repaired[`${args.name} ${id}`]?.(text) ?? model[text]
+      const expected = changed[`${args.name} ${id}`]?.(text) ?? model[text]
       check(`${id}: 「${text.slice(0, 30)}」が${expected ? '届く' : '届かない'}`, sent.includes(JSON.stringify(text).slice(1, -1)) === expected)
     }
     check(`${id}: 終了コード 0`, code === 0, code)

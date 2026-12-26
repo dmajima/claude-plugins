@@ -33,4 +33,7 @@ export const events = ['claude', 'codex'].flatMap(host => [
   ask(host, 'disabled', 'match', '会議の文字起こしから議事録を作って')
 ])
 
-export const sessions = ['claude', 'codex'].map(host => ({ id: `${host}-prompt`, host, repository: 'plain', look: ['skill-router'], prompt: 'skill-router の状態を表示して、推薦を無効にして', steps: () => [{ text: 'done' }] }))
+// 探すのは、通知の標識。スキルの名前だけだと、入力の文と一覧にもあるので、届かなくても見つかる。
+// prompt は、スキルの説明文に引用してある言い方。example は、評価例にだけある言い方。
+const lines = { prompt: 'インデックスを再構築', example: 'skill-router の状態を表示して、推薦を無効にして' }
+export const sessions = ['claude', 'codex'].flatMap(host => Object.entries(lines).map(([id, prompt]) => ({ id: `${host}-${id}`, host, repository: 'plain', look: ['[skill-router'], prompt, steps: () => [{ text: 'done' }] })))

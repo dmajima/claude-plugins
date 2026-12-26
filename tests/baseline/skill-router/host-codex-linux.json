@@ -46,7 +46,19 @@
    "exit": 0,
    "hooks": [],
    "model": {
-    "skill-router": true
+    "[skill-router": true
+   },
+   "user": {
+    "informational": []
+   }
+  },
+  {
+   "id": "codex-example",
+   "repository": "plain",
+   "exit": 0,
+   "hooks": [],
+   "model": {
+    "[skill-router": true
    },
    "user": {
     "informational": []

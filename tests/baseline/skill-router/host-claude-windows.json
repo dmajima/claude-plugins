@@ -54,12 +54,41 @@
      "hook_event": "UserPromptSubmit",
      "exit_code": 0,
      "outcome": "success",
+     "stdout": "{\"continue\": true, \"suppressOutput\": true, \"hookSpecificOutput\": {\"hookEventName\": \"UserPromptSubmit\", \"additionalContext\": \"[skill-router] 推奨スキル候補（信頼度 7.3）\\n\\n推奨: skill-router:skill-router\\n根拠: keyword_overlap=+2.00\\n\\n該当する場合は /skill-router:skill-router での起動を検討してください。\\n直接合致しなければ通常応答を継続して構いません。\"}}\r\n",
+     "stderr": ""
+    }
+   ],
+   "model": {
+    "[skill-router": true
+   },
+   "user": {
+    "informational": []
+   }
+  },
+  {
+   "id": "claude-example",
+   "repository": "plain",
+   "exit": 0,
+   "hooks": [
+    {
+     "subtype": "hook_response",
+     "hook_event": "SessionStart",
+     "exit_code": 0,
+     "outcome": "success",
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "subtype": "hook_response",
+     "hook_event": "UserPromptSubmit",
+     "exit_code": 0,
+     "outcome": "success",
      "stdout": "{\"continue\": true, \"suppressOutput\": true, \"hookSpecificOutput\": {\"hookEventName\": \"UserPromptSubmit\", \"additionalContext\": \"[skill-router] 推奨スキル候補（信頼度 4.0）\\n\\n推奨: skill-router:skill-router\\n根拠: keyword_overlap=+3.00\\n\\n該当する場合は /skill-router:skill-router での起動を検討してください。\\n直接合致しなければ通常応答を継続して構いません。\"}}\r\n",
      "stderr": ""
     }
    ],
    "model": {
-    "skill-router": true
+    "[skill-router": true
    },
    "user": {
     "informational": []
