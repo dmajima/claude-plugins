@@ -1,0 +1,581 @@
+{
+  "ac": "AC-20",
+  "inv": ["INV-12", "INV-13"],
+  "batch": "first",
+  "note": "lockfile の 3 形式（requirements.txt・package-lock.json・pnpm-lock.yaml）× 正常・空・破損・巨大・未対応形式。4 形式目は AC-51（OUT_OF_RELEASE_SCOPE の細目 lockfile_format）。max_bytes の fit は、そのファイルの大きさ + plus（境界の N と N+1）",
+  "rows": [
+    {
+      "id": "ac20-req-001",
+      "title": "requirements 正常: == の固定（--hash の継続行・extras・環境の印）だけを照会し、範囲・-e・VCS・URL・path は送らない",
+      "input": {"files": {"requirements.txt": {"lines": [
+        "# 本番の依存",
+        "requests==2.31.0 \\",
+        "    --hash=sha256:0000000000000000000000000000000000000000000000000000000000000000 \\",
+        "    --hash=sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "Django[bcrypt]==4.2.7 ; python_version >= \"3.8\"",
+        "flask>=2.0",
+        "urllib3==2.0.*",
+        "six",
+        "-e git+https://example.invalid/org/repo.git#egg=internal-tool",
+        "git+https://example.invalid/org/other.git#egg=other_tool",
+        "pkg-from-url @ https://example.invalid/pkg-1.0-py3-none-any.whl",
+        "./vendor/localpkg",
+        "Pillow==10.1.0  # 注釈",
+        "zope.interface==6.1",
+        "typing_extensions==4.8.0",
+        ""
+      ]}}},
+      "expect": {
+        "files": {"requirements.txt": ["parsed", null]},
+        "public": [["PyPI", "django", "4.2.7"], ["PyPI", "pillow", "10.1.0"], ["PyPI", "requests", "2.31.0"], ["PyPI", "typing-extensions", "4.8.0"], ["PyPI", "zope-interface", "6.1"]],
+        "excluded": {"editable": 1, "path": 1, "range": 3, "url": 1, "vcs": 1},
+        "unsupported": [],
+        "reasons": [],
+        "lines": {"PyPI|requests|2.31.0": 2, "PyPI|django|4.2.7": 5, "PyPI|pillow|10.1.0": 13}
+      }
+    },
+    {
+      "id": "ac20-req-002",
+      "title": "requirements 空: 0 バイトは依存の宣言が無いファイルとして読む（読めないとはしない）",
+      "input": {"files": {"requirements.txt": {"text": ""}}},
+      "expect": {"files": {"requirements.txt": ["parsed", null]}, "public": [], "excluded": {}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "ac20-req-003",
+      "title": "requirements 空: 注釈と空白だけ",
+      "input": {"files": {"requirements.txt": {"lines": ["# 依存なし", "", "   ", "#", ""]}}},
+      "expect": {"files": {"requirements.txt": ["parsed", null]}, "public": [], "excluded": {}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "ac20-req-004",
+      "title": "requirements 破損: UTF-8 でも CP932 でも読めない → ファイル全体を UNSUPPORTED_FORMAT",
+      "input": {"files": {"requirements.txt": {"hex": "72657175657374733d3d312e300a81200a"}}},
+      "expect": {"files": {"requirements.txt": ["unsupported_format", "encoding"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-req-005",
+      "title": "requirements 破損: BOM の無い UTF-16（NUL を含む）はバイナリとして読まない",
+      "input": {"files": {"requirements.txt": {"lines": ["requests==2.31.0", ""], "encoding": "utf-16-le"}}},
+      "expect": {"files": {"requirements.txt": ["unsupported_format", "binary"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-req-006",
+      "title": "requirements 破損: 読めない行は項目ごとに UNSUPPORTED_FORMAT として数え、読める行は照会する",
+      "input": {"files": {"requirements.txt": {"lines": ["requests==2.31.0", "==1.0", "foo===", "bar==1.0 ===2", "good==1.0", "@@@", "toolong==1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0", ""]}}},
+      "expect": {
+        "files": {"requirements.txt": ["parsed", null]},
+        "public": [["PyPI", "good", "1.0"], ["PyPI", "requests", "2.31.0"]],
+        "excluded": {},
+        "unsupported": [["requirements.txt", 2, "line"], ["requirements.txt", 3, "line"], ["requirements.txt", 4, "line"], ["requirements.txt", 6, "line"], ["requirements.txt", 7, "version"]],
+        "reasons": ["UNSUPPORTED_FORMAT"]
+      }
+    },
+    {
+      "id": "ac20-req-007",
+      "title": "requirements 巨大: 上限ちょうど（N）は全件を読む",
+      "input": {"files": {"requirements.txt": {"generate": "requirements", "count": 3000}}, "max_bytes": {"fit": "requirements.txt", "plus": 0}},
+      "expect": {"files": {"requirements.txt": ["parsed", null]}, "public_count": 3000, "excluded": {}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "ac20-req-008",
+      "title": "requirements 巨大: 上限を 1 バイト超える（N+1）→ too_large。「依存なし」にしない",
+      "input": {"files": {"requirements.txt": {"generate": "requirements", "count": 3000}}, "max_bytes": {"fit": "requirements.txt", "plus": -1}},
+      "expect": {"files": {"requirements.txt": ["unsupported_format", "too_large"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-req-009",
+      "title": "requirements 正常: BOM 付きの UTF-16（Windows PowerShell の pip freeze）を読む",
+      "input": {"files": {"requirements.txt": {"lines": ["requests==2.31.0", "idna==3.6", ""], "encoding": "utf-16", "newline": "\r\n"}}},
+      "expect": {"files": {"requirements.txt": ["parsed", null]}, "public": [["PyPI", "idna", "3.6"], ["PyPI", "requests", "2.31.0"]], "excluded": {}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "ac20-req-010",
+      "title": "requirements 正常: Shift-JIS の注釈と BOM 付き UTF-8",
+      "input": {"files": {
+        "requirements.txt": {"lines": ["# 日本語の注釈", "requests==2.31.0", ""], "encoding": "cp932"},
+        "requirements-dev.txt": {"lines": ["pytest==7.4.3", ""], "encoding": "utf-8-sig"}
+      }},
+      "expect": {"files": {"requirements.txt": ["parsed", null], "requirements-dev.txt": ["parsed", null]}, "public": [["PyPI", "pytest", "7.4.3"], ["PyPI", "requests", "2.31.0"]], "excluded": {}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "ac20-req-011",
+      "title": "requirements 境界: 行の長さの上限ちょうど（N）は読み、N+1 は読めない項目",
+      "input": {"files": {
+        "requirements.txt": {"generate": "marker_line", "length": {"const": "lockfile.LINE_MAX_CHARS", "plus": 0}},
+        "requirements/long.txt": {"generate": "marker_line", "length": {"const": "lockfile.LINE_MAX_CHARS", "plus": 1}}
+      }},
+      "expect": {"files": {"requirements.txt": ["parsed", null], "requirements/long.txt": ["parsed", null]}, "public": [["PyPI", "pkg", "1.0"]], "excluded": {}, "unsupported": [["requirements/long.txt", 1, "line_too_long"]], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-req-012",
+      "title": "requirements -r・-c: 対象の中は読み、外・絶対パス・URL は「未照会」、変数は読めない項目、見つからないファイルは UNSUPPORTED_FORMAT",
+      "input": {"lockfiles": ["requirements.txt"], "files": {
+        "requirements.txt": {"lines": ["-r sub/base.txt", "-c constraints.txt", "-r ../outside.txt", "-r /etc/abs.txt", "-r https://example.invalid/r.txt", "-r missing.txt", "-r ${HOME}/x.txt", "requests==2.31.0", ""]},
+        "sub/base.txt": {"lines": ["-r ../requirements.txt", "flask==3.0.0", "--requirement=deeper.txt", ""]},
+        "sub/deeper.txt": {"lines": ["click==8.1.7", ""]},
+        "constraints.txt": {"lines": ["urllib3==2.0.7", "requests==2.31.0", ""]}
+      }},
+      "expect": {
+        "files": {"requirements.txt": ["parsed", null], "sub/base.txt": ["parsed", null], "sub/deeper.txt": ["parsed", null], "constraints.txt": ["parsed", null], "missing.txt": ["unsupported_format", "not_found"]},
+        "public": [["PyPI", "click", "8.1.7"], ["PyPI", "flask", "3.0.0"], ["PyPI", "requests", "2.31.0"], ["PyPI", "urllib3", "2.0.7"]],
+        "excluded": {"absolute_path": 1, "include_url": 1, "outside_target": 1},
+        "unsupported": [["requirements.txt", 7, "include_variable"]],
+        "reasons": ["UNSUPPORTED_FORMAT"],
+        "flags": {"PyPI|urllib3|2.0.7": {"dev": false, "constraint": true}, "PyPI|requests|2.31.0": {"dev": false, "constraint": false}}
+      }
+    },
+    {
+      "id": "ac20-req-013",
+      "title": "requirements 非公開の取得元: --extra-index-url（社内）のある木は全件を送らず、その名前はほかの記録でも送らない",
+      "input": {"lockfiles": ["app/requirements.txt", "tools/requirements.txt"], "files": {
+        "app/requirements.txt": {"lines": ["--extra-index-url https://pypi.corp.example/simple", "-r common.txt", "requests==2.31.0", "corp-sdk==1.4.0", ""]},
+        "app/common.txt": {"lines": ["six==1.16.0", ""]},
+        "tools/requirements.txt": {"lines": ["black==23.11.0", "requests==2.31.0", ""]}
+      }},
+      "expect": {
+        "files": {"app/requirements.txt": ["parsed", null], "app/common.txt": ["parsed", null], "tools/requirements.txt": ["parsed", null]},
+        "public": [["PyPI", "black", "23.11.0"]],
+        "excluded": {"private_name": 1, "private_registry": 3},
+        "unsupported": [],
+        "reasons": []
+      }
+    },
+    {
+      "id": "ac20-req-014",
+      "title": "requirements 公開の取得元の明示（pypi.org・download.pytorch.org）は送る",
+      "input": {"files": {"requirements.txt": {"lines": ["-i https://pypi.org/simple", "--extra-index-url https://download.pytorch.org/whl/cu118", "torch==2.1.0+cu118", ""]}}},
+      "expect": {"files": {"requirements.txt": ["parsed", null]}, "public": [["PyPI", "torch", "2.1.0+cu118"]], "excluded": {}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "ac20-req-015",
+      "title": "requirements --find-links・--no-index は非公開の取得元として扱う",
+      "input": {"files": {
+        "requirements.txt": {"lines": ["-f ./wheels", "numpy==1.26.2", ""]},
+        "requirements/offline.txt": {"lines": ["--no-index", "scipy==1.11.4", ""]}
+      }},
+      "expect": {"files": {"requirements.txt": ["parsed", null], "requirements/offline.txt": ["parsed", null]}, "public": [], "excluded": {"private_registry": 2}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "ac20-npm-001",
+      "title": "package-lock 正常 v3: 公開レジストリだけを送り、非公開・git・file・link・workspace・同梱・取得元不明・URL は送らない",
+      "input": {"files": {"package-lock.json": {"json": {
+        "name": "app", "version": "1.0.0", "lockfileVersion": 3, "requires": true,
+        "packages": {
+          "": {"name": "app", "version": "1.0.0"},
+          "node_modules/lodash": {"version": "4.17.21", "resolved": "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz", "integrity": "sha512-x"},
+          "node_modules/@babel/core": {"version": "7.24.0", "resolved": "https://registry.npmjs.org/@babel/core/-/core-7.24.0.tgz", "dev": true},
+          "node_modules/foo": {"name": "bar", "version": "2.0.0", "resolved": "https://registry.npmjs.org/bar/-/bar-2.0.0.tgz"},
+          "node_modules/a": {"version": "1.0.0", "resolved": "https://registry.npmjs.org/a/-/a-1.0.0.tgz"},
+          "node_modules/a/node_modules/lodash": {"version": "3.10.1", "resolved": "https://registry.npmjs.org/lodash/-/lodash-3.10.1.tgz"},
+          "node_modules/yarnreg": {"version": "1.0.0", "resolved": "https://registry.yarnpkg.com/yarnreg/-/yarnreg-1.0.0.tgz"},
+          "node_modules/@corp/ui": {"version": "1.2.0", "resolved": "https://npm.corp.example/@corp/ui/-/ui-1.2.0.tgz"},
+          "node_modules/gitdep": {"version": "1.0.0", "resolved": "git+ssh://git@github.com/org/gitdep.git#0123abc"},
+          "node_modules/localdep": {"version": "0.1.0", "resolved": "file:../localdep"},
+          "node_modules/ws-link": {"resolved": "packages/ws-link", "link": true},
+          "packages/ws-link": {"name": "ws-link", "version": "0.0.1"},
+          "node_modules/bundled-child": {"version": "1.0.0", "inBundle": true},
+          "node_modules/noresolved": {"version": "1.0.0"},
+          "node_modules/tarball": {"version": "1.0.0", "resolved": "https://example.invalid/downloads/tarball.tgz"}
+        }}}}},
+      "expect": {
+        "files": {"package-lock.json": ["parsed", null]},
+        "public": [["npm", "@babel/core", "7.24.0"], ["npm", "a", "1.0.0"], ["npm", "bar", "2.0.0"], ["npm", "lodash", "3.10.1"], ["npm", "lodash", "4.17.21"], ["npm", "yarnreg", "1.0.0"]],
+        "excluded": {"bundled": 1, "path": 1, "private_registry": 1, "registry_unknown": 1, "url": 1, "vcs": 1, "workspace": 2},
+        "unsupported": [],
+        "reasons": [],
+        "flags": {"npm|@babel/core|7.24.0": {"dev": true, "constraint": false}, "npm|lodash|4.17.21": {"dev": false, "constraint": false}},
+        "lines": {"npm|lodash|4.17.21": 11}
+      }
+    },
+    {
+      "id": "ac20-npm-002",
+      "title": "package-lock 正常 v2: packages の鍵だけを読む（v1 互換の dependencies は読まない）",
+      "input": {"files": {"package-lock.json": {"json": {
+        "name": "app2", "lockfileVersion": 2,
+        "packages": {"": {"name": "app2"}, "node_modules/express": {"version": "4.18.2", "resolved": "https://registry.npmjs.org/express/-/express-4.18.2.tgz"}},
+        "dependencies": {"express": {"version": "4.18.2"}, "ignored-v1-only": {"version": "9.9.9"}}}}}},
+      "expect": {"files": {"package-lock.json": ["parsed", null]}, "public": [["npm", "express", "4.18.2"]], "excluded": {}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "ac20-npm-003",
+      "title": "npm-shrinkwrap.json は package-lock と同じ形として読む",
+      "input": {"files": {"pkg/npm-shrinkwrap.json": {"json": {"lockfileVersion": 3, "packages": {"": {}, "node_modules/semver": {"version": "7.5.4", "resolved": "https://registry.npmjs.org/semver/-/semver-7.5.4.tgz"}}}}}},
+      "expect": {"files": {"pkg/npm-shrinkwrap.json": ["parsed", null]}, "public": [["npm", "semver", "7.5.4"]], "excluded": {}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "ac20-npm-004",
+      "title": "package-lock 空: 0 バイトは JSON として読めない",
+      "input": {"files": {"package-lock.json": {"text": ""}}},
+      "expect": {"files": {"package-lock.json": ["unsupported_format", "invalid_json"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-npm-005",
+      "title": "package-lock 空: 依存の無いプロジェクト（packages が根だけ）",
+      "input": {"files": {"package-lock.json": {"json": {"name": "empty", "lockfileVersion": 3, "packages": {"": {"name": "empty"}}}}}},
+      "expect": {"files": {"package-lock.json": ["parsed", null]}, "public": [], "excluded": {}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "ac20-npm-006",
+      "title": "package-lock 破損: 途中で切れた JSON",
+      "input": {"files": {"package-lock.json": {"text": "{\"lockfileVersion\": 3, \"packages\": {\"node_modules/a\": {\"version\": \"1.0.0\""}}},
+      "expect": {"files": {"package-lock.json": ["unsupported_format", "invalid_json"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-npm-007",
+      "title": "package-lock 破損: packages が配列",
+      "input": {"files": {"package-lock.json": {"json": {"lockfileVersion": 3, "packages": []}}}},
+      "expect": {"files": {"package-lock.json": ["unsupported_format", "no_packages"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-npm-008",
+      "title": "package-lock 破損: 読めない項目は項目ごとに数え、読める項目は照会する",
+      "input": {"files": {"package-lock.json": {"json": {"lockfileVersion": 3, "packages": {
+        "node_modules/ok": {"version": "1.0.0", "resolved": "https://registry.npmjs.org/ok/-/ok-1.0.0.tgz"},
+        "node_modules/notobj": "x",
+        "node_modules/badver": {"version": "latest", "resolved": "https://registry.npmjs.org/badver/-/badver-1.0.0.tgz"},
+        "node_modules/Bad Name": {"version": "1.0.0", "resolved": "https://registry.npmjs.org/x/-/x-1.0.0.tgz"},
+        "node_modules/noversion": {"resolved": "https://registry.npmjs.org/noversion/-/noversion-1.0.0.tgz"}
+      }}}}},
+      "expect": {
+        "files": {"package-lock.json": ["parsed", null]},
+        "public": [["npm", "ok", "1.0.0"]],
+        "excluded": {},
+        "unsupported_items": 4,
+        "reasons": ["UNSUPPORTED_FORMAT"]
+      }
+    },
+    {
+      "id": "ac20-npm-009",
+      "title": "package-lock 破損: 深い入れ子（再帰の上限）は JSON として読めない",
+      "input": {"files": {"package-lock.json": {"generate": "deep_json", "depth": 200000}}},
+      "expect": {"files": {"package-lock.json": ["unsupported_format", "invalid_json"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-npm-010",
+      "title": "package-lock 破損: NaN などの非数値の定数",
+      "input": {"files": {"package-lock.json": {"text": "{\"lockfileVersion\": NaN, \"packages\": {}}"}}},
+      "expect": {"files": {"package-lock.json": ["unsupported_format", "invalid_json"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-npm-011",
+      "title": "package-lock 巨大: 上限ちょうど（N）は全件を読む",
+      "input": {"files": {"package-lock.json": {"generate": "package-lock", "count": 5000}}, "max_bytes": {"fit": "package-lock.json", "plus": 0}},
+      "expect": {"files": {"package-lock.json": ["parsed", null]}, "public_count": 5000, "excluded": {}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "ac20-npm-012",
+      "title": "package-lock 巨大: 上限を 1 バイト超える（N+1）→ too_large",
+      "input": {"files": {"package-lock.json": {"generate": "package-lock", "count": 5000}}, "max_bytes": {"fit": "package-lock.json", "plus": -1}},
+      "expect": {"files": {"package-lock.json": ["unsupported_format", "too_large"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-npm-013",
+      "title": "package-lock 未対応形式: lockfileVersion 1 は同じ種類の読めない形（UNSUPPORTED_FORMAT）",
+      "input": {"files": {"package-lock.json": {"json": {"name": "old", "lockfileVersion": 1, "dependencies": {"a": {"version": "1.0.0"}}}}}},
+      "expect": {"files": {"package-lock.json": ["unsupported_format", "lockfile_version_unsupported"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-npm-014",
+      "title": "package-lock 未対応形式: lockfileVersion が無い・文字列・4",
+      "input": {"files": {
+        "a/package-lock.json": {"json": {"packages": {}}},
+        "b/package-lock.json": {"json": {"lockfileVersion": "3", "packages": {}}},
+        "c/package-lock.json": {"json": {"lockfileVersion": 4, "packages": {}}},
+        "d/package-lock.json": {"json": []}
+      }},
+      "expect": {"files": {"a/package-lock.json": ["unsupported_format", "lockfile_version_unknown"], "b/package-lock.json": ["unsupported_format", "lockfile_version_unknown"], "c/package-lock.json": ["unsupported_format", "lockfile_version_unsupported"], "d/package-lock.json": ["unsupported_format", "not_object"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-pnpm-001",
+      "title": "pnpm 正常 v9: name@version の鍵。非公開の tarball・file・git・link（importers）は送らない。snapshots は読まない",
+      "input": {"files": {"pnpm-lock.yaml": {"lines": [
+        "lockfileVersion: '9.0'",
+        "",
+        "settings:",
+        "  autoInstallPeers: true",
+        "",
+        "importers:",
+        "",
+        "  .:",
+        "    dependencies:",
+        "      vue:",
+        "        specifier: ^3.4.0",
+        "        version: 3.4.21(typescript@5.4.2)",
+        "      my-lib:",
+        "        specifier: workspace:*",
+        "        version: link:packages/my-lib",
+        "    devDependencies:",
+        "      typescript:",
+        "        specifier: ^5.4.0",
+        "        version: 5.4.2",
+        "",
+        "packages:",
+        "",
+        "  '@vue/shared@3.4.21':",
+        "    resolution: {integrity: sha512-aaa}",
+        "",
+        "  vue@3.4.21:",
+        "    resolution: {integrity: sha512-bbb}",
+        "    peerDependencies:",
+        "      typescript: '*'",
+        "    peerDependenciesMeta:",
+        "      typescript:",
+        "        optional: true",
+        "",
+        "  typescript@5.4.2:",
+        "    resolution: {integrity: sha512-ccc}",
+        "    engines: {node: '>=14.17'}",
+        "    hasBin: true",
+        "",
+        "  '@corp/ui@1.2.0':",
+        "    resolution: {integrity: sha512-ddd, tarball: https://npm.corp.example/@corp/ui/-/ui-1.2.0.tgz}",
+        "",
+        "  local-pkg@file:../local-pkg:",
+        "    resolution: {directory: ../local-pkg, type: directory}",
+        "",
+        "  gitpkg@https://codeload.github.com/org/gitpkg/tar.gz/0123abc:",
+        "    resolution: {tarball: https://codeload.github.com/org/gitpkg/tar.gz/0123abc}",
+        "    version: 1.0.0",
+        "",
+        "  repo-pkg@git+https://github.com/org/repo-pkg.git#0123abc:",
+        "    resolution: {commit: 0123abc, repo: https://github.com/org/repo-pkg.git, type: git}",
+        "    version: 2.0.0",
+        "",
+        "snapshots:",
+        "",
+        "  vue@3.4.21(typescript@5.4.2):",
+        "    dependencies:",
+        "      '@vue/shared': 3.4.21",
+        ""
+      ]}}},
+      "expect": {
+        "files": {"pnpm-lock.yaml": ["parsed", null]},
+        "public": [["npm", "@vue/shared", "3.4.21"], ["npm", "typescript", "5.4.2"], ["npm", "vue", "3.4.21"]],
+        "excluded": {"path": 1, "private_registry": 1, "vcs": 2, "workspace": 1},
+        "unsupported": [],
+        "reasons": [],
+        "lines": {"npm|@vue/shared|3.4.21": 23, "npm|vue|3.4.21": 26}
+      }
+    },
+    {
+      "id": "ac20-pnpm-002",
+      "title": "pnpm 正常 v6: /name@version の鍵（peer の接尾辞を外す）・dev の印・鍵に版の無い git の項目",
+      "input": {"files": {"pnpm-lock.yaml": {"lines": [
+        "lockfileVersion: '6.0'",
+        "",
+        "dependencies:",
+        "  lodash:",
+        "    specifier: ^4.17.21",
+        "    version: 4.17.21",
+        "  my-lib:",
+        "    specifier: link:../my-lib",
+        "    version: link:../my-lib",
+        "",
+        "devDependencies:",
+        "  '@babel/core':",
+        "    specifier: ^7.24.0",
+        "    version: 7.24.0(supports-color@8.1.1)",
+        "",
+        "packages:",
+        "",
+        "  /lodash@4.17.21:",
+        "    resolution: {integrity: sha512-aaa}",
+        "    dev: false",
+        "",
+        "  /@babel/core@7.24.0(supports-color@8.1.1):",
+        "    resolution: {integrity: sha512-bbb}",
+        "    engines: {node: '>=6.9.0'}",
+        "    dev: true",
+        "",
+        "  /supports-color@8.1.1:",
+        "    resolution: {integrity: sha512-ccc}",
+        "    dev: true",
+        "",
+        "  github.com/org/r/0123456789abcdef0123456789abcdef01234567:",
+        "    resolution: {tarball: https://codeload.github.com/org/r/tar.gz/0123456789abcdef0123456789abcdef01234567}",
+        "    name: r",
+        "    version: 1.0.0",
+        "    dev: false",
+        ""
+      ]}}},
+      "expect": {
+        "files": {"pnpm-lock.yaml": ["parsed", null]},
+        "public": [["npm", "@babel/core", "7.24.0"], ["npm", "lodash", "4.17.21"], ["npm", "supports-color", "8.1.1"]],
+        "excluded": {"vcs": 1, "workspace": 1},
+        "unsupported": [],
+        "reasons": [],
+        "flags": {"npm|@babel/core|7.24.0": {"dev": true, "constraint": false}, "npm|lodash|4.17.21": {"dev": false, "constraint": false}}
+      }
+    },
+    {
+      "id": "ac20-pnpm-003",
+      "title": "pnpm 空: 0 バイトは lockfileVersion が分からない → 全体を UNSUPPORTED_FORMAT",
+      "input": {"files": {"pnpm-lock.yaml": {"text": ""}}},
+      "expect": {"files": {"pnpm-lock.yaml": ["unsupported_format", "lockfile_version_unknown"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-pnpm-004",
+      "title": "pnpm 空: 版だけ・packages: {} は依存の無いファイルとして読む",
+      "input": {"files": {
+        "a/pnpm-lock.yaml": {"lines": ["lockfileVersion: '9.0'", ""]},
+        "b/pnpm-lock.yaml": {"lines": ["lockfileVersion: '9.0'", "", "packages: {}", ""]}
+      }},
+      "expect": {"files": {"a/pnpm-lock.yaml": ["parsed", null], "b/pnpm-lock.yaml": ["parsed", null]}, "public": [], "excluded": {}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "ac20-pnpm-005",
+      "title": "pnpm 破損: 読めない鍵・版・字下げは項目ごとに数える。属性の行が読めない項目は送らない（取得元を見落とさない）",
+      "input": {"files": {"pnpm-lock.yaml": {"lines": [
+        "lockfileVersion: '9.0'",
+        "",
+        "packages:",
+        "",
+        "  good@1.0.0:",
+        "    resolution: {integrity: sha512-a}",
+        "",
+        "  badver@latest:",
+        "    resolution: {integrity: sha512-b}",
+        "",
+        "  nover:",
+        "    resolution: {integrity: sha512-c}",
+        "",
+        "  tabbed@1.0.0:",
+        "\t  resolution: {integrity: sha512-d, tarball: https://npm.corp.example/tabbed/-/tabbed-1.0.0.tgz}",
+        "",
+        "   three@1.0.0:",
+        "    resolution: {integrity: sha512-e}",
+        "",
+        "  'unterminated@1.0.0:",
+        "    resolution: {integrity: sha512-f}",
+        "",
+        "  trailing@1.0.0: x",
+        ""
+      ]}}},
+      "expect": {
+        "files": {"pnpm-lock.yaml": ["parsed", null]},
+        "public": [["npm", "good", "1.0.0"]],
+        "excluded": {},
+        "unsupported": [["pnpm-lock.yaml", 8, "version"], ["pnpm-lock.yaml", 11, "key"], ["pnpm-lock.yaml", 14, "entry_lines"], ["pnpm-lock.yaml", 17, "indent"], ["pnpm-lock.yaml", 20, "key"], ["pnpm-lock.yaml", 23, "key"]],
+        "reasons": ["UNSUPPORTED_FORMAT"]
+      }
+    },
+    {
+      "id": "ac20-pnpm-006",
+      "title": "pnpm 破損: NUL を含むファイル",
+      "input": {"files": {"pnpm-lock.yaml": {"hex": "6c6f636b66696c6556657273696f6e3a2027392e30270a00"}}},
+      "expect": {"files": {"pnpm-lock.yaml": ["unsupported_format", "binary"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-pnpm-007",
+      "title": "pnpm 巨大: 上限ちょうど（N）は全件を読む",
+      "input": {"files": {"pnpm-lock.yaml": {"generate": "pnpm-lock", "count": 4000}}, "max_bytes": {"fit": "pnpm-lock.yaml", "plus": 0}},
+      "expect": {"files": {"pnpm-lock.yaml": ["parsed", null]}, "public_count": 4000, "excluded": {}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "ac20-pnpm-008",
+      "title": "pnpm 巨大: 上限を 1 バイト超える（N+1）→ too_large",
+      "input": {"files": {"pnpm-lock.yaml": {"generate": "pnpm-lock", "count": 4000}}, "max_bytes": {"fit": "pnpm-lock.yaml", "plus": -1}},
+      "expect": {"files": {"pnpm-lock.yaml": ["unsupported_format", "too_large"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-pnpm-009",
+      "title": "pnpm 未対応形式: lockfileVersion 5.4（/name/version の鍵）・7.0 は全体を UNSUPPORTED_FORMAT",
+      "input": {"files": {
+        "a/pnpm-lock.yaml": {"lines": ["lockfileVersion: 5.4", "", "packages:", "", "  /lodash/4.17.21:", "    resolution: {integrity: sha512-a}", ""]},
+        "b/pnpm-lock.yaml": {"lines": ["lockfileVersion: '7.0'", ""]}
+      }},
+      "expect": {"files": {"a/pnpm-lock.yaml": ["unsupported_format", "lockfile_version_unsupported"], "b/pnpm-lock.yaml": ["unsupported_format", "lockfile_version_unsupported"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-pnpm-010",
+      "title": "pnpm 未対応形式: lockfileVersion の無いファイル",
+      "input": {"files": {"pnpm-lock.yaml": {"lines": ["packages:", "", "  lodash@4.17.21:", "    resolution: {integrity: sha512-a}", ""]}}},
+      "expect": {"files": {"pnpm-lock.yaml": ["unsupported_format", "lockfile_version_unknown"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    },
+    {
+      "id": "ac20-pnpm-011",
+      "title": "pnpm 正常: CRLF の改行でも行番号が同じ",
+      "input": {"files": {"pnpm-lock.yaml": {"lines": ["lockfileVersion: '9.0'", "", "packages:", "", "  lodash@4.17.21:", "    resolution: {integrity: sha512-a}", ""], "newline": "\r\n"}}},
+      "expect": {"files": {"pnpm-lock.yaml": ["parsed", null]}, "public": [["npm", "lodash", "4.17.21"]], "excluded": {}, "unsupported": [], "reasons": [], "lines": {"npm|lodash|4.17.21": 5}}
+    },
+    {
+      "id": "ac51-001",
+      "title": "4 形式目以降は OUT_OF_RELEASE_SCOPE（lockfile_format）の「未確認」で、依存の「該当なし」にしない",
+      "input": {"files": {
+        "yarn.lock": {"text": "x"}, "py/poetry.lock": {"text": "x"}, "dotnet/packages.lock.json": {"text": "{}"},
+        "php/composer.lock": {"text": "{}"}, "rb/Gemfile.lock": {"text": "x"}, "uv.lock": {"text": "x"}
+      }},
+      "expect": {
+        "files": {"yarn.lock": ["out_of_release_scope", "lockfile_format"], "py/poetry.lock": ["out_of_release_scope", "lockfile_format"], "dotnet/packages.lock.json": ["out_of_release_scope", "lockfile_format"], "php/composer.lock": ["out_of_release_scope", "lockfile_format"], "rb/Gemfile.lock": ["out_of_release_scope", "lockfile_format"], "uv.lock": ["out_of_release_scope", "lockfile_format"]},
+        "public": [], "excluded": {}, "unsupported": [],
+        "reasons": ["OUT_OF_RELEASE_SCOPE"],
+        "reason_counts": {"OUT_OF_RELEASE_SCOPE": 6}
+      }
+    },
+    {
+      "id": "ac51-002",
+      "title": "対応形式と 4 形式目の混在: 対応形式は照会し、4 形式目は OUT_OF_RELEASE_SCOPE",
+      "input": {"files": {"requirements.txt": {"lines": ["requests==2.31.0", ""]}, "web/yarn.lock": {"text": "x"}}},
+      "expect": {"files": {"requirements.txt": ["parsed", null], "web/yarn.lock": ["out_of_release_scope", "lockfile_format"]}, "public": [["PyPI", "requests", "2.31.0"]], "excluded": {}, "unsupported": [], "reasons": ["OUT_OF_RELEASE_SCOPE"]}
+    },
+    {
+      "id": "ac51-003",
+      "title": "lockfile でないファイル（マニフェスト・説明）は読まない",
+      "input": {"files": {"README.md": {"text": "x"}, "package.json": {"text": "{}"}, "pyproject.toml": {"text": "x"}}},
+      "expect": {"files": {}, "public": [], "excluded": {}, "unsupported": [], "reasons": [], "reads": 0}
+    },
+    {
+      "id": "taint-001",
+      "title": "非公開の取得元で見つかった名前は、取得元の記録の無い pnpm の項目でも送らない（private_name）",
+      "input": {"files": {
+        "web/package-lock.json": {"json": {"lockfileVersion": 3, "packages": {"": {"name": "web"}, "node_modules/@corp/ui": {"version": "1.2.0", "resolved": "https://npm.corp.example/@corp/ui/-/ui-1.2.0.tgz"}}}},
+        "admin/pnpm-lock.yaml": {"lines": ["lockfileVersion: '9.0'", "", "packages:", "", "  '@corp/ui@1.2.0':", "    resolution: {integrity: sha512-a}", "", "  lodash@4.17.21:", "    resolution: {integrity: sha512-b}", ""]}
+      }},
+      "expect": {"files": {"web/package-lock.json": ["parsed", null], "admin/pnpm-lock.yaml": ["parsed", null]}, "public": [["npm", "lodash", "4.17.21"]], "excluded": {"private_name": 1, "private_registry": 1}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "taint-002",
+      "title": "作業ツリーの中の自分のパッケージの名前（根・workspace）は、ほかの記録でも送らない",
+      "input": {"files": {
+        "package-lock.json": {"json": {"lockfileVersion": 3, "packages": {"": {"name": "my-app"}, "packages/shared": {"name": "my-shared", "version": "0.1.0"}}}},
+        "other/pnpm-lock.yaml": {"lines": ["lockfileVersion: '9.0'", "", "packages:", "", "  my-app@1.0.0:", "    resolution: {integrity: sha512-a}", "", "  my-shared@0.1.0:", "    resolution: {integrity: sha512-b}", ""]}
+      }},
+      "expect": {"files": {"package-lock.json": ["parsed", null], "other/pnpm-lock.yaml": ["parsed", null]}, "public": [], "excluded": {"private_name": 2, "workspace": 1}, "unsupported": [], "reasons": []}
+    },
+    {
+      "id": "comp-001",
+      "title": "既知の侵害版の照合（kb-knowledge の entries 形）: 名前と版の完全一致。matching.enabled が false の項目は使わない",
+      "input": {
+        "compromised": {"entries": [
+          {"id": "CMP-A", "ecosystem": "pypi", "package": "LiteLLM", "compromised_versions": ["1.82.7"], "matching": {"enabled": true}},
+          {"id": "CMP-B", "ecosystem": "npm", "package": "debug", "compromised_versions": ["4.4.2"], "matching": {"enabled": true}},
+          {"id": "CMP-C", "ecosystem": "npm", "package": "chalk", "compromised_versions": ["5.6.1"], "matching": {"enabled": false}}
+        ]},
+        "files": {
+          "requirements.txt": {"lines": ["litellm==1.82.7", "litellm-helper==1.82.7", ""]},
+          "package-lock.json": {"json": {"lockfileVersion": 3, "packages": {"": {}, "node_modules/debug": {"version": "4.4.2", "resolved": "https://registry.npmjs.org/debug/-/debug-4.4.2.tgz"}, "node_modules/chalk": {"version": "5.6.1", "resolved": "https://registry.npmjs.org/chalk/-/chalk-5.6.1.tgz"}}}}
+        }
+      },
+      "expect": {"compromised": [["CMP-A", "PyPI", "litellm", "1.82.7"], ["CMP-B", "npm", "debug", "4.4.2"]], "reasons": []}
+    },
+    {
+      "id": "comp-002",
+      "title": "既知の侵害版の照合（取り決め 5.14 の items 形）と、送らない依存（非公開の取得元）の照合",
+      "input": {
+        "compromised": {"items": [{"ecosystem": "npm", "name": "debug", "versions": ["4.4.2"], "advisory": "GHSA-2222-3333-4444"}]},
+        "files": {"package-lock.json": {"json": {"lockfileVersion": 3, "packages": {"": {}, "node_modules/debug": {"version": "4.4.2", "resolved": "https://npm.corp.example/debug/-/debug-4.4.2.tgz"}}}}}
+      },
+      "expect": {"compromised": [[null, "npm", "debug", "4.4.2"]], "public": [], "excluded": {"private_registry": 1}, "reasons": []}
+    },
+    {
+      "id": "read-001",
+      "title": "読み手の失敗（リンク・想定外の例外・bytes でない値）は UNSUPPORTED_FORMAT として数え、黙って飛ばさない",
+      "input": {"files": {
+        "requirements.txt": {"read_failure": "link"},
+        "package-lock.json": {"read_exception": true},
+        "pnpm-lock.yaml": {"read_returns": "str"}
+      }},
+      "expect": {"files": {"requirements.txt": ["unsupported_format", "link"], "package-lock.json": ["unsupported_format", "unreadable"], "pnpm-lock.yaml": ["unsupported_format", "unreadable"]}, "public": [], "excluded": {}, "unsupported": [], "reasons": ["UNSUPPORTED_FORMAT"]}
+    }
+  ]
+}

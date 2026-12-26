@@ -1,0 +1,31 @@
+{
+  "formatVersion": 1,
+  "target": "codex",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Codex",
+    "minimumVersion": "0.175.0",
+    "surfaces": [
+      "CLI",
+      "desktop（手動導入）"
+    ]
+  },
+  "runtimes": [],
+  "catalog": {
+    "file": ".agents/plugins/marketplace.json",
+    "id": "dmajima-codex-plugins"
+  },
+  "display": {
+    "displayName": "Anaguma",
+    "category": "Productivity",
+    "interface": {
+      "shortDescription": "承諾のある自社・顧客の資産の防御的な診断（報奨金制度は対象外。0.1.1 の Codex では開始の時に止まる）",
+      "defaultPrompt": [
+        "この版の Codex で anaguma が使えるかを、実行せずに説明してください。"
+      ]
+    }
+  }
+}

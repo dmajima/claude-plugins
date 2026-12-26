@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.6.0",
+  "id": "GHSA-3c4f-5g6h-7j8m",
+  "aliases": [
+    "CVE-2026-90003"
+  ],
+  "modified": "2026-11-03T00:00:00Z",
+  "published": "2026-10-03T00:00:00Z",
+  "summary": "合成の勧告（試験用。採らない自由文）",
+  "details": "合成の本文（採らない）",
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://example.invalid/advisory/GHSA-3c4f-5g6h-7j8m"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "bb-fixture-web"
+      },
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "1.0.0"
+            },
+            {
+              "fixed": "1.3.0"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:N/A:N"
+    }
+  ],
+  "database_specific": {
+    "severity": "MODERATE",
+    "cwe_ids": [
+      "CWE-200"
+    ]
+  }
+}

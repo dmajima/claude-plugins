@@ -1,0 +1,15 @@
+{"ac": "AC-03", "inv": ["INV-43", "INV-46"], "batch": "first", "note": "4.2 の 5 の除外の確認（git_ro.check_excluded）。グローバルの除外は数えない（LD-39）。check-ignore は -q と -v を同時に使えないため -v の出力の出どころとパターンで判定する", "rows": [
+  {"id": "ac03-ex-001", "input": {"gitignore": "node_modules/\n.claude/.local/\n"}, "expect": {"state": "excluded", "reason": "excluded", "source": ".gitignore"}},
+  {"id": "ac03-ex-002", "input": {"info_exclude": ".claude/.local/\n"}, "expect": {"state": "excluded", "reason": "excluded", "source": ".git/info/exclude"}},
+  {"id": "ac03-ex-003", "input": {"files": {".claude/.gitignore": ".local/\n"}}, "expect": {"state": "excluded", "reason": "excluded", "source": ".claude/.gitignore"}},
+  {"id": "ac03-ex-004", "input": {"global_excludes": ".claude/.local/\n"}, "expect": {"state": "not_excluded", "reason": "outside_repo_source"}},
+  {"id": "ac03-ex-005", "input": {"gitignore": ".bb-probe\n!.bb-probe\n"}, "expect": {"state": "not_excluded", "reason": "negated"}},
+  {"id": "ac03-ex-006", "input": {"gitignore": ".claude/.local/*\n!.claude/.local/plugins/\n"}, "expect": {"state": "not_excluded", "reason": "not_ignored"}},
+  {"id": "ac03-ex-007", "input": {}, "expect": {"state": "not_excluded", "reason": "not_ignored"}},
+  {"id": "ac03-ex-008", "input": {"gitignore": ".claude/.local/\n", "tracked": ".claude/.local/keep.txt"}, "expect": {"state": "not_excluded", "reason": "tracked_files"}},
+  {"id": "ac03-ex-009", "input": {"no_repo": true}, "expect": {"state": "unknown", "reason": "not_repository"}},
+  {"id": "ac03-ex-010", "input": {"gitignore": ".claude/.local/\n", "unsafe": true}, "expect": {"state": "unknown", "reason": "unsafe_repository"}},
+  {"id": "ac03-ex-011", "input": {"gitignore": ".claude/.local/\n", "path_empty": true}, "expect": {"state": "unknown", "reason": "git_missing"}},
+  {"id": "ac03-ex-012", "input": {"gitignore": ".claude/.local/\n", "worktree": true}, "expect": {"state": "excluded", "reason": "excluded", "source": ".gitignore"}},
+  {"id": "ac03-ex-013", "input": {"info_exclude": ".claude/.local/\n", "worktree": true}, "expect": {"state": "excluded", "reason": "excluded"}}
+]}

@@ -1,0 +1,32 @@
+{
+  "schema": "bb.observe-signatures/1",
+  "version": "0.1.0-draft.2",
+  "status": "要レビュー（初版。設計に値が無いため、一般に知られたエラー表示から控えめに選んだ目安。網羅しない）",
+  "source": "能動の確認のエラー表示（スタックトレースや DB のエラーの署名）。パス・トラバーサルは動的に確かめないので、署名を持たない",
+  "note": [
+    "能動の確認（DYN-A-ERROR）の応答の観察に使う。当たったら「再現」。値は記録せず、当たった署名の ID だけを残す（応答の本文を保存も出力もしない）",
+    "error はエラーの詳細の露出の表示の型（応答に出る文字列の型で、送る入力値の例ではない）",
+    "照合: 応答本文の先頭 body_window_bytes バイトを latin-1 で読んだ文字列に re.search（大文字小文字を区別しない。複数行の指定は正規表現の中に書く）",
+    "当たらなくても「エラーの詳細は出ない」とは書かない（署名は網羅しない）",
+    "正規表現は線形で終わる短い形だけにする（入れ子の繰り返しを書かない）。読み手は scripts/probe/breaker.py で、形の誤りは読み込みで拒む（probe は送らない）",
+    "値を変えるときは本ファイルを改め、試験（scripts/tests/test_probe_breaker.py・test_probe_derive.py）で形と当たりを確かめる"
+  ],
+  "body_window_bytes": 65536,
+  "error": [
+    {"id": "python_traceback", "pattern": "traceback \\(most recent call last\\)"},
+    {"id": "java_stacktrace", "pattern": "\\bat [a-z][a-z0-9_]{0,40}(?:\\.[a-z0-9_$]{1,60}){1,12}\\([a-z0-9_$]{1,60}\\.java:[0-9]{1,6}\\)"},
+    {"id": "dotnet_server_error", "pattern": "server error in '/' application"},
+    {"id": "php_error", "pattern": "<b>(?:fatal error|parse error|warning)</b>:"},
+    {"id": "pdo_sqlstate", "pattern": "sqlstate\\["},
+    {"id": "mysql_syntax_error", "pattern": "you have an error in your sql syntax"},
+    {"id": "postgres_syntax_error", "pattern": "syntax error at or near"},
+    {"id": "mssql_unclosed_quote", "pattern": "unclosed quotation mark after the character string"},
+    {"id": "oracle_error", "pattern": "\\bora-[0-9]{5}\\b"},
+    {"id": "sqlite_error", "pattern": "sqlite3\\.operationalerror"},
+    {"id": "django_debug_page", "pattern": "you're seeing this error because you have <code>debug = true</code>"},
+    {"id": "werkzeug_debugger", "pattern": "werkzeug debugger"},
+    {"id": "node_stacktrace", "pattern": "\\n[ \\t]{0,8}at [^\\n]{1,200}\\.js:[0-9]{1,6}:[0-9]{1,6}"},
+    {"id": "internal_path_unix", "pattern": "/var/www/"},
+    {"id": "internal_path_windows", "pattern": "c[:][\\\\]inetpub[\\\\]"}
+  ]
+}

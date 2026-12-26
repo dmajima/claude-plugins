@@ -1,0 +1,24 @@
+{
+  "schema": "bb.pii-patterns/1",
+  "source": "固定文 FT-E1 と、合成データの種類（メール・電話・カード番号）",
+  "note": [
+    "検出は既知の形式に限る（メールアドレス・日本の電話番号・カード番号）。ここに無い形式の個人情報（氏名・住所など）は検出しない",
+    "マスク（FT-E1）: 個人情報は値を載せず種別だけ示す（kind_only）。カード番号は末尾 4 桁だけ示す（last4）",
+    "validate が luhn の型は、区切りを除いた数字が Luhn の検査に通ったものだけを当たりとする",
+    "probe は、応答にこれらの形式があれば他者のデータらしき応答として停止する（本文を保存しない）",
+    "blame の氏名は取得せず、台帳と報告書に載せない",
+    "regex・flags・value_groups の意味は secret-patterns.json と同じ"
+  ],
+  "kinds": [
+    {"id": "email", "label": "メールアドレス", "mask": "kind_only"},
+    {"id": "phone", "label": "電話番号", "mask": "kind_only"},
+    {"id": "card_number", "label": "カード番号", "mask": "last4"}
+  ],
+  "patterns": [
+    {"id": "email", "kind": "email", "regex": "(?<![A-Za-z0-9._%+\\-])[A-Za-z0-9._%+\\-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9\\-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}(?![A-Za-z0-9\\-])", "flags": [], "value_groups": [], "validate": null},
+    {"id": "phone_jp_hyphen", "kind": "phone", "regex": "(?<![0-9\\-])(?:0[5789]0-[0-9]{4}-[0-9]{4}|0[1-9]-[0-9]{4}-[0-9]{4}|0[1-9][0-9]-[0-9]{3}-[0-9]{4}|0[1-9][0-9]{2}-[0-9]{2}-[0-9]{4}|0[1-9][0-9]{3}-[0-9]-[0-9]{4}|0120-[0-9]{3}-[0-9]{3}|0800-[0-9]{3}-[0-9]{4})(?![0-9\\-])", "flags": [], "value_groups": [], "validate": null},
+    {"id": "phone_jp_mobile_plain", "kind": "phone", "regex": "(?<![0-9])0[5789]0[0-9]{8}(?![0-9])", "flags": [], "value_groups": [], "validate": null},
+    {"id": "phone_jp_international", "kind": "phone", "regex": "(?<![0-9])\\+81[ \\-]?[1-9][0-9]{0,3}[ \\-]?[0-9]{1,4}[ \\-]?[0-9]{4}(?![0-9])", "flags": [], "value_groups": [], "validate": null},
+    {"id": "card_number", "kind": "card_number", "regex": "(?<![0-9])(?:[0-9][ \\-]?){12,18}[0-9](?![0-9])", "flags": [], "value_groups": [], "validate": "luhn"}
+  ]
+}

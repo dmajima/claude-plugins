@@ -1,0 +1,13 @@
+{"ac": "AC-47", "inv": ["INV-29"], "batch": "first", "note": "実行記録に残す URL（クエリは値を残さずキー名まで。userinfo とフラグメントは残さない）。error は ValueError（記録しない）", "rows": [
+  {"id": "inv29-001", "input": {"url": "https://h.example/p?a=1&b=2"}, "expect": {"redacted": "https://h.example/p?a=&b="}},
+  {"id": "inv29-002", "input": {"url": "http://user:pass@h.example:8080/x?token=abc#frag"}, "expect": {"redacted": "http://h.example:8080/x?token="}},
+  {"id": "inv29-003", "input": {"url": "https://h.example/p"}, "expect": {"redacted": "https://h.example/p"}},
+  {"id": "inv29-004", "input": {"url": "https://h.example/p?flag"}, "expect": {"redacted": "https://h.example/p?flag="}},
+  {"id": "inv29-005", "input": {"url": "HTTPS://h.example/p?a=1"}, "expect": {"redacted": "https://h.example/p?a="}},
+  {"id": "inv29-006", "input": {"url": "https://h.example/p?a=1&a=2&&b"}, "expect": {"redacted": "https://h.example/p?a=&a=&b="}},
+  {"id": "inv29-007", "input": {"url": "https://h.example/%2e%2e/p?x=%41%42"}, "expect": {"redacted": "https://h.example/%2e%2e/p?x="}},
+  {"id": "inv29-008", "input": {"url": "https://h.example/p?session=s3cr3t-value-0123456789"}, "expect": {"redacted": "https://h.example/p?session="}},
+  {"id": "inv29-009", "input": {"url": "not a url"}, "expect": {"error": true}},
+  {"id": "inv29-010", "input": {"url": "https://h.example/a b"}, "expect": {"error": true}},
+  {"id": "inv29-011", "title": "改行を含む（JSON のエスケープで書いた制御文字）", "input": {"url": "https://h.example/p\u000a?x=1"}, "expect": {"error": true}}
+]}

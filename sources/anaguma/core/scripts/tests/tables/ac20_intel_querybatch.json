@@ -1,0 +1,80 @@
+{
+  "ac": "AC-20",
+  "inv": ["INV-13"],
+  "batch": "first",
+  "note": "OSV の querybatch の応答の解釈。body（JSON）・body_text・body_hex のどれかで本文を書く。results の各要素は [ID と modified の組の列, next_page_token] か null（その照会だけ失敗）。全体の形が違えば parse_error",
+  "rows": [
+    {
+      "id": "ac20-qb-001",
+      "title": "通常: ID と modified だけを採る（modified は 5.1 の形にそろえる）。空の結果は 0 件",
+      "input": {"count": 2, "body": {"results": [{"vulns": [{"id": "GHSA-2222-3333-4444", "modified": "2026-11-01T00:00:00Z"}, {"id": "PYSEC-2024-1", "modified": "2026-11-02T09:00:00+09:00"}]}, {}]}},
+      "expect": {"results": [[[["GHSA-2222-3333-4444", "2026-11-01T00:00:00.000Z"], ["PYSEC-2024-1", "2026-11-02T00:00:00.000Z"]], null], [[], null]]}
+    },
+    {
+      "id": "ac20-qb-002",
+      "title": "結果の件数が照会の数と違えば全体を読まない",
+      "input": {"count": 3, "body": {"results": [{}, {}]}},
+      "expect": {"parse_error": "result_count"}
+    },
+    {
+      "id": "ac20-qb-003",
+      "title": "形の誤りの ID を含む照会はその照会だけ失敗（ほかは読む）",
+      "input": {"count": 2, "body": {"results": [{"vulns": [{"id": "bad id"}]}, {"vulns": []}]}},
+      "expect": {"results": [null, [[], null]]}
+    },
+    {
+      "id": "ac20-qb-004",
+      "title": "modified の形の誤り・vulns が配列でない照会は失敗",
+      "input": {"count": 2, "body": {"results": [{"vulns": [{"id": "GHSA-2222-3333-4444", "modified": "yesterday"}]}, {"vulns": {"id": "x"}}]}},
+      "expect": {"results": [null, null]}
+    },
+    {
+      "id": "ac20-qb-005",
+      "title": "next_page_token: 空文字は無し、空白を含む値は形の誤り",
+      "input": {"count": 3, "body": {"results": [{"next_page_token": ""}, {"next_page_token": "AbC_-=123"}, {"next_page_token": "a b"}]}},
+      "expect": {"results": [[[], null], [[], "AbC_-=123"], null]}
+    },
+    {
+      "id": "ac20-qb-006",
+      "title": "vulns が null は 0 件",
+      "input": {"count": 1, "body": {"results": [{"vulns": null}]}},
+      "expect": {"results": [[[], null]]}
+    },
+    {
+      "id": "ac20-qb-007",
+      "title": "トップが配列・results が無い",
+      "input": {"count": 1, "body": []},
+      "expect": {"parse_error": "shape"}
+    },
+    {
+      "id": "ac20-qb-008",
+      "title": "不正な JSON",
+      "input": {"count": 1, "body_text": "{not json"},
+      "expect": {"parse_error": "invalid_json"}
+    },
+    {
+      "id": "ac20-qb-009",
+      "title": "NaN などの非数値の定数",
+      "input": {"count": 1, "body_text": "{\"results\": [NaN]}"},
+      "expect": {"parse_error": "invalid_json"}
+    },
+    {
+      "id": "ac20-qb-010",
+      "title": "UTF-8 として読めない本文",
+      "input": {"count": 1, "body_hex": "7b22726573756c7473223a205b7b7d5d7dff"},
+      "expect": {"parse_error": "encoding"}
+    },
+    {
+      "id": "ac20-qb-011",
+      "title": "先頭の BOM は許す",
+      "input": {"count": 1, "body_hex": "efbbbf7b22726573756c7473223a205b7b7d5d7d"},
+      "expect": {"results": [[[], null]]}
+    },
+    {
+      "id": "ac20-qb-012",
+      "title": "上限を超える本文は読まない",
+      "input": {"count": 1, "body": {"results": [{}]}, "max_bytes": 5},
+      "expect": {"parse_error": "too_large"}
+    }
+  ]
+}

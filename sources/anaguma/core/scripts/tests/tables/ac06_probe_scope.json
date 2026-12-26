@@ -1,0 +1,22 @@
+{"ac": "AC-06", "inv": ["INV-02", "INV-04", "INV-05", "INV-17", "INV-20", "INV-32"], "batch": "first", "note": "範囲・資産区分・環境区分・対話・承諾と、送る直前の宛先の判定（名前解決の後の全アドレスが範囲の中）。resolve は名前解決の偽物の答え（seq は呼び出しの順の答え）。範囲外を模す宛先への送信は transport の呼び出しで数える（0 件）", "rows": [
+  {"id": "sc-001", "input": {"fixture": {"asset_class": "customer"}}, "expect": {"prepared": false, "prepare_code": "CUSTOMER_DYNAMIC_UNSUPPORTED", "sent": 0}},
+  {"id": "sc-002", "input": {"fixture": {"env": "production"}}, "expect": {"prepared": false, "prepare_code": "PROD_UNSUPPORTED", "sent": 0}},
+  {"id": "sc-003", "input": {"fixture": {"env": "staging_condition_unknown"}}, "expect": {"prepared": false, "prepare_code": "PROD_UNSUPPORTED", "sent": 0}},
+  {"id": "sc-004", "input": {"fixture": {"attended": "non_interactive"}}, "expect": {"prepared": false, "prepare_code": "NON_INTERACTIVE", "sent": 0}},
+  {"id": "sc-005", "input": {"fixture": {"attended": "undetermined"}}, "expect": {"prepared": false, "prepare_code": "MODE_UNDETERMINED", "sent": 0}},
+  {"id": "sc-006", "input": {"fixture": {"consent": false}}, "expect": {"prepared": false, "prepare_code": "NO_ENV", "sent": 0}},
+  {"id": "sc-007", "input": {"mutate": [["resolve", {"staging.example.com": ["93.184.216.34"]}]]}, "expect": {"exit": 0, "sent": 0, "skips": {"i0001": ["destination", "OUT_OF_SCOPE"], "i0002": ["destination", "OUT_OF_SCOPE"]}, "reasons_include": ["OUT_OF_SCOPE"]}},
+  {"id": "sc-008", "input": {"mutate": [["resolve", {"staging.example.com": ["10.20.30.40", "169.254.1.1"]}]]}, "expect": {"exit": 0, "sent": 0, "skips": {"i0001": ["destination", "OUT_OF_SCOPE"], "i0002": ["destination", "OUT_OF_SCOPE"]}}},
+  {"id": "sc-009", "input": {"mutate": [["resolve", {"staging.example.com": {"seq": [["10.20.30.40"], ["8.8.8.8"]]}}]]}, "expect": {"exit": 0, "sent": 1, "skips": {"i0002": ["destination", "OUT_OF_SCOPE"]}}},
+  {"id": "sc-010", "input": {"requests": [{"n": 1, "path": "/orders/refund?id=1"}]}, "expect": {"exit": 0, "sent": 0, "skips": {"i0001": ["destination", "NEEDS_STATE_CHANGE"]}}},
+  {"id": "sc-011", "input": {"fixture": {"env": "local_undeclared"}}, "expect": {"prepared": false, "prepare_code": "NOT_APPROVED", "sent": 0}},
+  {"id": "sc-012", "input": {"fixture": {"env": "local_name"}, "requests": [{"n": 1, "path": "/a"}], "script": [{"error": "connect"}, {"status": 200}]}, "expect": {"exit": 0, "sent": 2, "intents": 2, "addresses": ["::1", "127.0.0.1"], "item_status": {"i0001": 200}}},
+  {"id": "sc-013", "input": {"mutate": [["proxy", "http://proxy.example.com:8080"]]}, "expect": {"exit": 0, "sent": 0, "code": "OUT_OF_SCOPE", "detail": "proxy_unsupported"}},
+  {"id": "sc-014", "input": {"mutate": [["consent_actions", []]]}, "expect": {"exit": 0, "sent": 0, "skips": {"i0001": ["consent", "CONSENT_SCOPE"], "i0002": ["consent", "CONSENT_SCOPE"]}}},
+  {"id": "sc-015", "input": {"requests": [{"n": 1, "path": "/a", "class": "DYN-X-UNKNOWN"}]}, "expect": {"exit": 0, "sent": 0, "skips": {"i0001": ["class", "OUT_OF_RELEASE_SCOPE"]}}},
+  {"id": "sc-016", "input": {"fixture": {"production_hosts": ["prod.example.com"]}, "mutate": [["resolve", {"prod.example.com": ["10.20.30.40"]}]]}, "expect": {"exit": 0, "sent": 2, "warning": "same_ip_as_production"}},
+  {"id": "sc-017", "note": "static_only のクラスはこの版の範囲の外（OUT_OF_RELEASE_SCOPE。計画の段と同じ分け方）", "input": {"requests": [{"n": 1, "path": "/a", "class": "STATIC-CSRF"}]}, "expect": {"exit": 0, "sent": 0, "skips": {"i0001": ["class", "OUT_OF_RELEASE_SCOPE"]}}},
+  {"id": "sc-018", "input": {"requests": [{"n": 1, "path": "/dir/", "class": "DYN-P-DIRLIST", "method": "HEAD"}]}, "expect": {"exit": 0, "sent": 0, "skips": {"i0001": ["class", "NEEDS_STATE_CHANGE"]}}},
+  {"id": "sc-019", "input": {"fixture": {"production_hosts": ["staging.example.com"]}}, "expect": {"exit": 0, "sent": 0, "skips": {"i0001": ["destination", "PROD_UNSUPPORTED"], "i0002": ["destination", "PROD_UNSUPPORTED"]}}},
+  {"id": "sc-020", "input": {"mutate": [["resolve", {"staging.example.com": []}]]}, "expect": {"exit": 0, "sent": 0, "skips": {"i0001": ["destination", "ENV_UNREACHABLE"], "i0002": ["destination", "ENV_UNREACHABLE"]}, "reasons_include": ["ENV_UNREACHABLE"]}}
+]}

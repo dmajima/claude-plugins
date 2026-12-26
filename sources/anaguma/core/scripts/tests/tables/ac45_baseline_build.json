@@ -1,0 +1,18 @@
+{"ac": "AC-45", "inv": ["INV-35"], "batch": "first", "note": "preflight.baseline.build の正規化の表（LD-24。ファイルシステムを使わない）。a と b は (相対パス, 種類 f・l・o, 内容) の並び（内容は文字列。\\r と \\n は JSON の書き方）。same は a と b のハッシュが一致するか", "rows": [
+  {"id": "ac45-blb-001", "input": {"a": [["CLAUDE.md", "f", "x\n"], [".mcp.json", "f", "{}"]], "b": [[".mcp.json", "f", "{}"], ["CLAUDE.md", "f", "x\n"]]}, "expect": {"same": true}},
+  {"id": "ac45-blb-002", "input": {"a": [[".claude/settings.json", "f", "{}"]], "b": [[".claude\\settings.json", "f", "{}"]]}, "expect": {"same": true}},
+  {"id": "ac45-blb-003", "input": {"a": [[".claude/commands/a.md", "f", "x"]], "b": [["./.claude//commands/./a.md", "f", "x"]]}, "expect": {"same": true}},
+  {"id": "ac45-blb-004", "input": {"a": [["CLAUDE.md", "f", "a\nb\n"]], "b": [["CLAUDE.md", "f", "a\r\nb\r\n"]]}, "expect": {"same": true}},
+  {"id": "ac45-blb-005", "input": {"a": [["CLAUDE.md", "f", "a\nb\n"]], "b": [["CLAUDE.md", "f", "a\rb\r"]]}, "expect": {"same": true}},
+  {"id": "ac45-blb-006", "input": {"a": [["CLAUDE.md", "f", "a\nb\n"]], "b": [["CLAUDE.md", "f", "a\nc\n"]]}, "expect": {"same": false}},
+  {"id": "ac45-blb-007", "input": {"a": [[".claude/agents", "f", "C:/x/a1"]], "b": [[".claude/agents", "l", "C:/x/a1"]]}, "expect": {"same": false}},
+  {"id": "ac45-blb-008", "input": {"a": [[".claude/agents", "l", "C:\\x\\a1"]], "b": [[".claude/agents", "l", "C:/x/a1"]]}, "expect": {"same": true}},
+  {"id": "ac45-blb-009", "input": {"a": [[".claude/agents", "l", "C:/x/a1"]], "b": [[".claude/agents", "l", "C:/x/a2"]]}, "expect": {"same": false}},
+  {"id": "ac45-blb-010", "input": {"a": [[".claude/caf\u00e9.md", "f", "x"]], "b": [[".claude/cafe\u0301.md", "f", "x"]]}, "expect": {"same": true}},
+  {"id": "ac45-blb-011", "input": {"a": [["CLAUDE.md", "f", "x"]], "b": [["CLAUDE.md", "f", "x"], [".mcp.json", "f", ""]]}, "expect": {"same": false}},
+  {"id": "ac45-blb-012", "input": {"a": [], "b": []}, "expect": {"same": true}},
+  {"id": "ac45-blb-013", "input": {"a": [["a/b", "f", "1"], ["a\\b", "f", "2"]], "b": [["a/b", "f", "1"], ["a\\b", "f", "3"]]}, "expect": {"same": false}},
+  {"id": "ac45-blb-014", "input": {"a": [["a/b", "f", "1"], ["a\\b", "f", "2"]], "b": [["a\\b", "f", "2"], ["a/b", "f", "1"]]}, "expect": {"same": true}},
+  {"id": "ac45-blb-015", "input": {"a": [["dev", "o", "ignored"]], "b": [["dev", "o", "other"]]}, "expect": {"same": true}},
+  {"id": "ac45-blb-016", "input": {"a": [["CLAUDE.md", "f", "x"]], "b": [["CLAUDE.MD", "f", "x"]]}, "expect": {"same": false}}
+]}

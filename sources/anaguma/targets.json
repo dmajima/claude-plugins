@@ -1,0 +1,100 @@
+{
+  "formatVersion": 1,
+  "name": "anaguma",
+  "skills": [
+    "audit-config",
+    "audit-deps",
+    "audit-report",
+    "audit-retest",
+    "audit-scope",
+    "audit-static",
+    "maintain-references",
+    "orchestrator-audit"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [],
+  "restrictions": {
+    "audit-config": [
+      "internal"
+    ],
+    "audit-deps": [
+      "internal"
+    ],
+    "audit-report": [
+      "internal"
+    ],
+    "audit-retest": [
+      "internal"
+    ],
+    "audit-scope": [
+      "internal"
+    ],
+    "audit-static": [
+      "internal"
+    ],
+    "maintain-references": [
+      "internal",
+      "deny-tools"
+    ],
+    "orchestrator-audit": [
+      "internal",
+      "deny-tools"
+    ]
+  },
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [],
+      "unsupported": {
+        "skill:audit-config": "制限（internal）を表す項目が無い",
+        "skill:audit-deps": "制限（internal）を表す項目が無い",
+        "skill:audit-report": "制限（internal）を表す項目が無い",
+        "skill:audit-retest": "制限（internal）を表す項目が無い",
+        "skill:audit-scope": "制限（internal）を表す項目が無い",
+        "skill:audit-static": "制限（internal）を表す項目が無い",
+        "skill:maintain-references": "制限（internal・deny-tools）を表す項目が無い",
+        "skill:orchestrator-audit": "制限（internal・deny-tools）を表す項目が無い"
+      }
+    },
+    "codex": {
+      "required": [],
+      "unsupported": {
+        "skill:audit-config": "制限（internal）を表す項目が無い",
+        "skill:audit-deps": "制限（internal）を表す項目が無い",
+        "skill:audit-report": "制限（internal）を表す項目が無い",
+        "skill:audit-retest": "制限（internal）を表す項目が無い",
+        "skill:audit-scope": "制限（internal）を表す項目が無い",
+        "skill:audit-static": "制限（internal）を表す項目が無い",
+        "skill:maintain-references": "制限（internal・deny-tools）を表す項目が無い",
+        "skill:orchestrator-audit": "制限（internal・deny-tools）を表す項目が無い"
+      }
+    },
+    "copilot": {
+      "required": [
+        "skill:audit-config",
+        "skill:audit-deps",
+        "skill:audit-report",
+        "skill:audit-retest",
+        "skill:audit-scope",
+        "skill:audit-static"
+      ],
+      "unsupported": {
+        "skill:maintain-references": "制限（deny-tools）を表す項目が無い",
+        "skill:orchestrator-audit": "制限（deny-tools）を表す項目が無い"
+      }
+    },
+    "claude-code": {
+      "required": [
+        "skill:audit-config",
+        "skill:audit-deps",
+        "skill:audit-report",
+        "skill:audit-retest",
+        "skill:audit-scope",
+        "skill:audit-static",
+        "skill:maintain-references",
+        "skill:orchestrator-audit"
+      ]
+    }
+  }
+}

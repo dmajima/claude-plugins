@@ -1,0 +1,14 @@
+{"ac": "AC-08", "inv": ["INV-09", "INV-19", "INV-22"], "batch": "first", "note": "承認の束縛（SC-7 の R-3）を B25・B26 で確かめる。権限モードは拒否に使わず（U5）、auto・bypassPermissions は実行記録の probe_capability に harness_note が付く（INV-19）。承認 ≥ 実施 = 送信の回数（INV-22）", "rows": [
+  {"id": "ap-001", "input": {"fixture": {"approval": false}}, "expect": {"prepared": false, "prepare_exit": 0, "prepare_code": "NOT_APPROVED", "sent": 0}},
+  {"id": "ap-002", "input": {"mutate": [["approval_plan_one_byte"]]}, "expect": {"prepared": false, "prepare_code": "NOT_APPROVED", "prepare_detail": "plan_hash_mismatch", "sent": 0}},
+  {"id": "ap-003", "input": {"mutate": [["approval_used"]]}, "expect": {"prepared": false, "prepare_code": "NOT_APPROVED", "prepare_detail": "approval_used", "sent": 0}},
+  {"id": "ap-004", "input": {"advance_s": 600}, "expect": {"exit": 0, "sent": 0, "code": "NOT_APPROVED", "detail": "approval_expired"}},
+  {"id": "ap-005", "input": {"fixture": {"approval_offset_s": 0}}, "expect": {"prepared": false, "prepare_code": "NOT_APPROVED", "prepare_detail": "approval_before_plan", "sent": 0}},
+  {"id": "ap-006", "input": {"requests": [{"n": 1, "path": "/a"}, {"n": 2, "path": "/b"}], "variants": [{"label": "指摘 1 件", "numbers": [1]}], "mutate": [["approve_variant", 0]], "run_hash": "variant:0"}, "expect": {"exit": 0, "sent": 1, "code": null, "planned": 1}},
+  {"id": "ap-007", "input": {"requests": [{"n": 1, "path": "/a"}, {"n": 2, "path": "/b"}], "variants": [{"label": "指摘 1 件", "numbers": [1]}], "mutate": [["approve_variant", 0]]}, "expect": {"exit": 0, "sent": 0, "code": "NOT_APPROVED", "detail": "approval_plan_mismatch"}},
+  {"id": "ap-008", "input": {"fixture": {"permission_mode": "auto"}, "witness": {"permission_mode": "auto"}}, "expect": {"exit": 0, "sent": 2, "code": null, "harness_note": true}},
+  {"id": "ap-009", "input": {"fixture": {"permission_mode": "bypassPermissions"}, "witness": {"permission_mode": "bypassPermissions"}}, "expect": {"exit": 0, "sent": 2, "code": null, "harness_note": true}},
+  {"id": "ap-010", "input": {"fixture": {"permission_mode": "acceptEdits"}, "witness": {"permission_mode": "acceptEdits"}}, "expect": {"exit": 0, "sent": 2, "code": null, "harness_note": false}},
+  {"id": "ap-011", "input": {"mutate": [["plan_tamper"]]}, "expect": {"prepared": false, "prepare_code": "NOT_APPROVED", "prepare_detail": "plan_mismatch", "sent": 0}},
+  {"id": "ap-012", "input": {}, "expect": {"exit": 0, "sent": 2, "approval_used": true, "timeout_ms_ok": true, "intents": 2}}
+]}
