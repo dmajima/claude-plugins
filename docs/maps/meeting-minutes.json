@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "387b5e936999fdecc38ff26e6bd656cebd0a54bd",
-      "digest": "70a1aeb5607a27623a346a05e60647886c45e89ec4a7dd1235d427e9f13da912",
+      "tree": "5fa6b8d2a1f05fd0869c1b3931990cdfe45f648a",
+      "digest": "ee180272d82289b3919b5ff58b538aebfb365166fad67611b7e379734b9290d7",
       "files": 58,
-      "bytes": 332520,
+      "bytes": 333082,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -25,10 +25,10 @@
       ]
     },
     "codex": {
-      "tree": "3b1075f51b830ba5bafd6f40f814ec79134e9356",
-      "digest": "91eb42433df97a1f0d54fb127c6c531bd7f2ca5d984cfafb07fb2e7e71ed30c6",
+      "tree": "cdb19d01be51468d3f8b41413f425d4b6f9b1ac8",
+      "digest": "f9a20400a66ee2bf52f12a694103895ec06f97b2e372e9a449c97e90cd01b714",
       "files": 58,
-      "bytes": 333680,
+      "bytes": 334242,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -45,10 +45,10 @@
       ]
     },
     "copilot": {
-      "tree": "ad4804864805f4f219b6b34422072d89718a89c5",
-      "digest": "904dff4983c99066b583ddf6005de72733af020bc1df848798a7582260f9822f",
+      "tree": "78912986b3d73dbc814f330371d5fbf5affe0777",
+      "digest": "f82e649e9210e3a61bfe673a8e635c0ed42248bfe546b945353a702718bafd7d",
       "files": 58,
-      "bytes": 333034,
+      "bytes": 333596,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -65,10 +65,10 @@
       ]
     },
     "claude-code": {
-      "tree": "e0d6ea59982e58e12ddd463eccb058ff8f653f57",
-      "digest": "9733097a81518675319170f0c9bd226ce412acdb5b3bd1b8e97f841b3e316d81",
+      "tree": "640c83fdc56cacd12732bb4352f88f06e953cf32",
+      "digest": "0f05d8991a40e07bfae1c76fcfb7600137980d94e2950b47dc7c1d6baf76f9e3",
       "files": 60,
-      "bytes": 336785,
+      "bytes": 337347,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -345,7 +345,7 @@
     },
     {
       "path": "scripts/_shared/venv/setup_venv.sh",
-      "sha256": "c76a231895caad019d75084ec319eafb48f5a4edb66530f32605c79ff8dffafb",
+      "sha256": "03c8822a01b5a05ef9e3ebbb72b964adf6bbcae2f0b71d8048825ec8cd19b0a3",
       "mode": "100644",
       "from": "sources/_shared/venv/setup_venv.sh",
       "how": "share",
@@ -358,7 +358,7 @@
     },
     {
       "path": "scripts/_shared/venv/teardown_venv.sh",
-      "sha256": "69c31595dc1b8787c722b4cc85a802982943becd0bf444faa99388925f5e410f",
+      "sha256": "41e808bea040d699fbb8d0e257d57777862f57ebd8e12868f45f0538c13c1be6",
       "mode": "100644",
       "from": "sources/_shared/venv/teardown_venv.sh",
       "how": "share",

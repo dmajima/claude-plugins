@@ -238,3 +238,15 @@ test('Git Bash の道具が PATH に無くても、環境の準備を始めら�
     assert.doesNotMatch(result.stderr, /command not found/)
   }
 })
+
+test('環境の準備の入口は、どの区切りのパスで起こされても、作業ディレクトリに置かれた同名のスクリプトを動かさない', { skip: !existsSync(bash) && 'bash が無い' }, () => {
+  const mark = join(folder, 'ran')
+  writeFileSync(join(root, 'check-workspace.mjs'), `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(mark)}, 'x')\n`)
+  const at = name => join(dirname(script), name)
+  const spelled = name => process.platform === 'win32' ? [at(name), at(name).replaceAll('\\', '/'), at(name).replace(/\\([^\\]+)$/, '/$1'), at(name).replaceAll('\\', '/').replace(/\/([^/]+)$/, '\\$1')] : [at(name)]
+  for (const name of ['setup_venv.sh', 'teardown_venv.sh']) for (const path of spelled(name)) {
+    const result = spawnSync(bash, ['--noprofile', '--norc', path], { cwd: root, encoding: 'utf8' })
+    assert.equal(existsSync(mark), false, `動いた: ${path}`)
+    assert.deepEqual([result.status, /使い方/.test(result.stderr)], [2, true], `${path}: ${result.stderr}`)
+  }
+})
