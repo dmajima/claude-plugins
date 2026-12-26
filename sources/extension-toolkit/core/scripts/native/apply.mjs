@@ -88,11 +88,13 @@ export function startOf(pid) {
 }
 // 自分の始まり。Windows では調べるのに時間がかかるので、Node.js が動き始めた時刻で代える。プロセスの始まりより、少しだけ後になる。
 const ownStart = () => process.platform === 'linux' ? startOf(process.pid) : Math.round(performance.timeOrigin)
-const working = ({ pid, begun }) => {
-  if (!running(pid)) return false
-  const start = startOf(pid)
-  if (start === null || begun === null) return true // 見分けられない
-  return process.platform === 'linux' ? start === begun : start <= begun + 100
+function working({ pid, begun }) {
+  // 終わった番号を、短い間だけ別のプログラムが使い、始まりを調べている間に終わることがある。読めなければ、動いているかから見直す。
+  for (let tries = 0; begun !== null && tries < 3 && running(pid); tries++) {
+    const start = startOf(pid)
+    if (start !== null) return process.platform === 'linux' ? start === begun : start <= begun + 100
+  }
+  return running(pid) // 始まりが分からなければ、見分けられない。動いていれば、持ち主とみなす
 }
 
 // 画面に出すので、書式に合うものだけを使う。

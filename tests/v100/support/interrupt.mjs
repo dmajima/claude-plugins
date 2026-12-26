@@ -1,6 +1,7 @@
 // 適用の途中で起きることを、子プロセスの中で起こす。引数は <ルート> <筋書き> <割り込む位置>。
 // 書く内容は、本物の build --apply と同じ計画（配布物と対応表の置き換え）を使う。
-import fs, { existsSync, writeFileSync } from 'node:fs'
+import childProcess from 'node:child_process'
+import fs, { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -20,7 +21,27 @@ if (['kill-rename', 'kill-recover', 'hold-rename'].includes(started)) {
   syncBuiltinESMExports()
 }
 
+// ロックの持ち主の始まりを調べる直前に、そのプロセスを終わらせる。調べる手段は、Windows では PowerShell、Linux では /proc。
+let ended = 0
+if (started === 'end-owner') {
+  const { pid } = JSON.parse(readFileSync(join(process.argv[2], '.agent/.local/plugins/extension-toolkit/apply/lock/owner.json'), 'utf8'))
+  const end = () => {
+    ended++
+    try { for (process.kill(pid, 'SIGKILL'); ;) { process.kill(pid, 0); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20) } } catch { /* 終わった */ }
+  }
+  const { execFileSync } = childProcess, { readFileSync: readFile } = fs
+  childProcess.execFileSync = (file, ...rest) => { if (/powershell\.exe$/i.test(file)) end(); return execFileSync(file, ...rest) }
+  fs.readFileSync = (path, ...rest) => { if (path === `/proc/${pid}/stat`) end(); return readFile(path, ...rest) }
+  syncBuiltinESMExports()
+}
+
 const load = name => import(pathToFileURL(join(native, name)))
+if (started === 'end-owner') {
+  const { recover } = await load('apply.mjs')
+  recover(process.argv[2], { apply: true })
+  console.log(JSON.stringify({ ended }))
+  process.exit(0)
+}
 if (started === 'kill-recover') {
   const { recover } = await load('apply.mjs')
   recover(process.argv[2], { apply: true })

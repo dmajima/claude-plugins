@@ -6,10 +6,10 @@ import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { builtRepository, core, ledgerFile } from '../support/example.mjs'
 import { evidence, importedRepository, recordTest } from '../support/legacy.mjs'
-import { assertPassed, assertUnchanged, check, cli, cloned, commit, editJson, explain, git, has, native, readJson, remove, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
+import { assertPassed, assertUnchanged, check, cli, cloned, commit, editJson, explain, git, has, launch, native, readJson, remove, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
 
 const { machine, startOf } = await import(pathToFileURL(join(native, 'apply.mjs')))
 
@@ -146,6 +146,15 @@ describe('V100-10(a) 途中で終わった操作の番号を、別のプログ�
     assertPassed(await cli(root, ['recover', '--apply']))
     assert.ok(!has(root, lock), 'ロックが片付いている')
     assertPassed(await cli(root, ['build', '--name', 'mini', '--apply']), '続けて使える')
+  })
+
+  // 番号を使い回すのは、git のような、すぐに終わるプログラムのことが多い。
+  test('V100-10(a) 始まりを調べている間に終わったプログラムなら、復元を妨げない', { skip: !['win32', 'linux'].includes(process.platform) && 'プロセスの始まりを調べられない OS' }, async t => {
+    const root = await held(t, -60_000)
+    const result = await launch(process.execPath, [fileURLToPath(new URL('../support/interrupt.mjs', import.meta.url)), root, 'end-owner'])
+    assert.equal(result.code, 0, result.stderr)
+    assert.deepEqual(JSON.parse(result.stdout), { ended: 1 }, '検体の確かめ: 調べる直前に終わらせている')
+    assert.ok(!has(root, lock), 'ロックが片付いている')
   })
 
   test('V100-10(a) ロックを取ったプロセスそのものなら、動いている操作とみなして断る', async t => {

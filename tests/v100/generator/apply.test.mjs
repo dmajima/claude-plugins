@@ -158,7 +158,7 @@ describe('V100-10(a) 強制終了からの復元', { concurrency: 4 }, () => {
     write(root, edited, foreign)
     const result = await recover(root, '--apply')
     assert.equal(result.code, 1, explain(result))
-    assert.ok(result.stdout.includes(edited), '触れなかったファイルを知らせる')
+    assert.ok(result.stdout.includes(edited), `触れなかったファイルを知らせる\n${explain(result)}`)
     assert.equal(readText(root, edited), foreign)
     const left = difference(before, state(root)).map(line => line.slice(2)).filter(path => path !== edited && !edited.startsWith(`${path}/`))
     assert.deepEqual(left, [], '自分の変更が残った')
