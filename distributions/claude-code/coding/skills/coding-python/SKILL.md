@@ -1,7 +1,7 @@
 ---
 name: coding-python
 description: Python のコード実装・構造設計を PEP 8 とプロジェクト規約優先で支援する言語スキル。「Python で実装して」「この Python を直して」「pytest を追加して」等で起動する。Use when implementing or structuring Python code. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or other languages (coding-*).
-compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.25 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
+compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.26 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
 ---
 
 # Coding Python（Python 言語スキル）

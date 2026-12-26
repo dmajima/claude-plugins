@@ -23,7 +23,7 @@
     {
       "name": "Git",
       "command": "git",
-      "minimumVersion": "2.25",
+      "minimumVersion": "2.26",
       "purpose": "実装・設計の作業 ID と進捗に使う。規約の確認だけなら、対象のルートを指定すれば要らない",
       "check": "git --version"
     }

@@ -15,7 +15,7 @@ ailead の外部共有リンクから会議データを取得するコネクタ�
 ### 前提
 
 - connector を導入済み
-- Bash 4 以上、Git 2.25 以上、Node.js 24 以上、Python 3.11 以上。`requests` は[作業用仮想環境](references/setup.md)に導入します。
+- Bash 4 以上、Git 2.26 以上、Node.js 24 以上、Python 3.11 以上。`requests` は[作業用仮想環境](references/setup.md)に導入します。
 - 認証情報の登録は不要（ailead の外部共有リンクは公開アクセス）
 
 ### 起動方法

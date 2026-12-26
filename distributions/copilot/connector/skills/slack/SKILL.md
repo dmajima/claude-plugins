@@ -1,7 +1,7 @@
 ---
 name: slack
 description: "Slack のチャンネル・メッセージ・ユーザー・Canvas を MCP 経由で操作するスキル。「Slack の #general を読んで」「Slack でメッセージを送って」「Canvas を作成して」等で起動。Use when searching, reading, or sending Slack messages or managing Canvases. SKIP when target is another service (use backlog / azure / projectboard / ailead / google-workspace)."
-compatibility: ホストの認証済みの Slack 連携が要る。連携が無いときの直接の利用には、Bash 4 以上、curl 7.55 以上、Node.js 24 以上、Git 2.25 以上が要る。
+compatibility: ホストの認証済みの Slack 連携が要る。連携が無いときの直接の利用には、Bash 4 以上、curl 7.55 以上、Node.js 24 以上、Git 2.26 以上が要る。
 ---
 
 # Slack Connector

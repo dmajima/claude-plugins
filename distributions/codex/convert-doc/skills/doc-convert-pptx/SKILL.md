@@ -1,7 +1,7 @@
 ---
 name: doc-convert-pptx
 description: Markdown ファイルを Wiki スタイルの PowerPoint (PPTX) スライドに変換するスキル（入力 MD → 出力 PPTX）。「MD を PPTX に変換」「資料をスライドにして」「設計書を PPTX で出力」等で起動する。Use when converting Markdown into PPTX slides. SKIP when reading slides (doc-convert-from-pptx) or designing themes (doc-add-design-pptx).
-compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.25 以上も要る。
+compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.26 以上も要る。
 ---
 
 # doc-convert-pptx スキル
@@ -46,7 +46,7 @@ Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する�
 ## 前提
 
 - 入力 Markdown ファイルがローカルに存在し読み取り可能
-- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.25 以上も要る
+- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.26 以上も要る
 - mermaid 図を含む場合はインターネット接続必要（オフライン時はテキストコードブロックにフォールバック）
 
 ## 実行モード判定

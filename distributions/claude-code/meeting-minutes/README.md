@@ -108,7 +108,7 @@ Word の議事録と、ailead から取得した会議の議事録は、作っ�
 | OS | Windows、Linux（macOS は対象外。未実測） |
 | Python | 3.11 以上。文字起こしの整形（local-minutes・transcript-converter）と、Markdown と Word の出力（local-minutes・md-renderer・docx-renderer）に使う。確かめ方: `python --version` |
 | Node.js | 24 以上。作業 ID と進捗の記録、Python の環境の準備に使う。確かめ方: `node --version` |
-| Git | 2.25 以上。作業フォルダを置くリポジトリの確認に使う。Git の外で使うときは要らない。確かめ方: `git --version` |
+| Git | 2.26 以上。作業フォルダを置くリポジトリの確認に使う。Git の外で使うときは要らない。確かめ方: `git --version` |
 | Bash | 4 以上。Python の環境の準備と、Word の出力（docx-renderer）に使う。Windows では Git for Windows に入っているものを使う。確かめ方: `bash --version` |
 | 依存するプラグイン | なし |
 

@@ -1,7 +1,7 @@
 ---
 name: local-minutes
 description: ローカルの VTT・SRT・テキストから議事録を作成し、Markdown で出力する。「この文字起こしから議事録を作って」「文字起こしを議事録に」「ローカルで議事録作成」「途中の議事録を再開」で使う。Use when preparing local minutes. SKIP when fetching meetings, creating JSON (minutes-composer) or exporting Word (docx-renderer).
-compatibility: Python 3.11 以上（標準ライブラリだけ）と Git 2.25 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上と Bash 4 以上も要る。
+compatibility: Python 3.11 以上（標準ライブラリだけ）と Git 2.26 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上と Bash 4 以上も要る。
 ---
 
 # ローカル議事録の作成

@@ -20,10 +20,22 @@ const timeLimit = 30_000
 const here = dirname(fileURLToPath(import.meta.url))
 process.env.NoDefaultCurrentDirectoryInExePath = '1'
 
-// GIT_ で始まる変数は、別の作業ツリーや索引を指せるので、呼び出し元の分を全て外す。部分的な複製に足りないものを、案件の
-// 設定が決める取得先（命令のこともある）へ取りに行かせない。
-const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)))
-Object.assign(environment, { GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' })
+// 呼び出し元が環境変数で渡した Git の設定のうち、信頼するリポジトリの指定（safe.directory）だけを引き継ぐ。隔離したアカウントで
+// 命令を動かすホスト（Codex の Windows など）は、所有者の違うリポジトリを、この形で使えるようにする。ほかの設定は、命令を動かしたり、
+// 除外の答えを変えたりできるので、引き継がない。
+function trustedRepositories(given) {
+  const count = /^\d{1,3}$/.test(given.GIT_CONFIG_COUNT ?? '') ? Number(given.GIT_CONFIG_COUNT) : 0
+  const values = Array.from({ length: count }, (_, i) => [given[`GIT_CONFIG_KEY_${i}`], given[`GIT_CONFIG_VALUE_${i}`]])
+    .filter(([key, value]) => key?.toLowerCase() === 'safe.directory' && value !== undefined)
+  return values.length ? Object.fromEntries([['GIT_CONFIG_COUNT', String(values.length)],
+    ...values.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])]) : {}
+}
+
+// git に渡す環境。GIT_ で始まる変数は、別の作業ツリーや索引を指せるので、呼び出し元の分を外す。部分的な複製に足りないものを、
+// 案件の設定が決める取得先（命令のこともある）へ取りに行かせない。誤りの行を見分けるので、文は英語で受け取る。
+export const gitEnvironment = () => ({ ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name))),
+  ...trustedRepositories(process.env), LC_ALL: 'C', GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' })
+const environment = gitEnvironment()
 
 function gitAt(directory) {
   const ask = (args, input) => {
@@ -37,6 +49,9 @@ function gitAt(directory) {
     const unread = ['EPIPE', 'EOF'].includes(error?.code) && status > 1
     const failure = unread ? null : error?.code ?? signal
     check(!failure, 'GIT_FAILED', { ENOENT: 'git が見つからない', ETIMEDOUT: '時間切れ' }[failure] ?? failure)
+    // 索引や木を読み切れないと、git は誤りを書き、足りない一覧を返したまま 0 で終わることがある。答えとして扱わない。
+    const complaint = status < 2 && /^(?:error|fatal|BUG): .*/m.exec(stderr)?.[0]
+    check(!complaint, 'GIT_FAILED', complaint)
     return { status, text: stdout.replace(/\r?\n$/, ''), error: stderr.trim().split(/\r?\n/)[0] || `終了コード ${status}` }
   }
   const git = (...args) => ask(args)
@@ -75,9 +90,10 @@ export function openProject(given, unit) {
   const tracked = index.text.split('\0').filter(name => inArea.test(name)).length
   check(!tracked, 'TRACKED_FILES', `${tracked} 件。git ls-files -- '${patterns.join("' '")}' で確かめる`)
 
-  // 除外の設定に入っているか。省けば作業領域の全体。その一部だけ除外を取り消した案件があるので、認証情報を置くときは、その場所を渡す。
-  function ignored(place = area + '/') {
-    check(isInnerPath(place.replace(/\/$/, '')), 'USAGE', 'リポジトリからの相対パスを渡す')
+  // 除外の設定に入っているか。作業領域の一部だけ除外を取り消した案件があるので、これから書く場所を渡す。末尾に / を付けたフォルダが
+  // 除外されていれば、その中身も全て除外されている。
+  function ignored(place) {
+    check(place && isInnerPath(place.replace(/\/$/, '')), 'USAGE', 'これから書く場所を、リポジトリからの相対パスで渡す')
     const { status, error } = git('check-ignore', '--no-index', '-q', '--', place)
     check(status === 0 || status === 1, 'GIT_FAILED', error)
     return status === 0

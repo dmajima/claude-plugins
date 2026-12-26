@@ -1,7 +1,7 @@
 ---
 name: orchestrator-test
 description: "指定プロジェクトのテスト計画・実行・評価を統括し、同じ作業 ID に成果物と再開条件を記録する。「テスト全体を進めて」「全レベルのテスト」「テストを計画から報告まで」で使う。Use when orchestrating the test lifecycle across levels. SKIP when only designing cases (test-design) or reviewing results (test-review)."
-compatibility: Node.js 24 以上、Git 2.25 以上、Python 3.11 以上と PyYAML、Bash 4 以上（作業用の Python 環境の準備）が要る。画面の試験には Playwright MCP が要る。
+compatibility: Node.js 24 以上、Git 2.26 以上、Python 3.11 以上と PyYAML、Bash 4 以上（作業用の Python 環境の準備）が要る。画面の試験には Playwright MCP が要る。
 allowed-tools:
   - Read
   - Grep

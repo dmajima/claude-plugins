@@ -1,7 +1,7 @@
 ---
 name: transcript-converter
 description: "会議の字幕や文字起こしファイルを整形し、議事録作成で参照できる発話テキストに変換する。「文字起こしを整形」「VTTを変換」「字幕から発話テキストを作成」で使う。Use when converting transcripts or subtitle files for minutes. SKIP when writing the minutes themselves (minutes-composer)."
-compatibility: Python 3.11 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上、Git 2.25 以上、Bash 4 以上も要る。
+compatibility: Python 3.11 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上、Git 2.26 以上、Bash 4 以上も要る。
 ---
 
 # Transcript Converter

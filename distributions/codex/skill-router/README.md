@@ -101,7 +101,7 @@ Claude Code 版と Codex 版では、何もしなくても、セッションの�
 | OS | Windows、Linux（macOS は対象外。未実測） |
 | Node.js | 24 以上。フックの入口、自動推薦の操作（skill-router）、手動の検索（suggest-skill）、作業 ID・進捗に使う。無いと、推薦は出ない。確かめ方: `node --version` |
 | Python | 3.11 以上。索引作りと採点に使う。標準ライブラリだけで動く。Linux では python3。無いと、推薦は出ない。確かめ方: `python --version` |
-| Git | 2.25 以上。保存先が Git の管理下にあるときの確認と、作業 ID・進捗に使う。確かめ方: `git --version` |
+| Git | 2.26 以上。保存先が Git の管理下にあるときの確認と、作業 ID・進捗に使う。確かめ方: `git --version` |
 | Bash | 4 以上。作業用の Python 環境を作る・消すときだけ使う。Windows では Git for Windows に入っているものを使う。確かめ方: `bash --version` |
 | 依存するプラグイン | なし |
 

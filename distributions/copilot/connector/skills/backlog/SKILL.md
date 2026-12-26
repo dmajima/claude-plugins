@@ -1,7 +1,7 @@
 ---
 name: backlog
 description: Backlog の課題検索・課題/コメント取得・コメント投稿・メタ情報更新（ステータス等）・共有ファイル一覧取得を行うスキル。「Backlog で PROJ-123 を取得」「課題検索」「コメント投稿」「ステータス変更」等で起動。/file/ か /alias/file/ を含む Backlog URL の入力でも起動。Use when operating Backlog issues or shared files. SKIP when target is Azure DevOps (use azure) or rendering-only check (use render-check).
-compatibility: Bash 4 以上、curl 7.55 以上、jq 1.6 以上が要る。指定した認証情報ストアの照合には、Node.js 24 以上と Git 2.25 以上も要る。
+compatibility: Bash 4 以上、curl 7.55 以上、jq 1.6 以上が要る。指定した認証情報ストアの照合には、Node.js 24 以上と Git 2.26 以上も要る。
 ---
 
 # Backlog

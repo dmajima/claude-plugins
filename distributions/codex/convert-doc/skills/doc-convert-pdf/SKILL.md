@@ -1,7 +1,7 @@
 ---
 name: doc-convert-pdf
 description: Markdown を Wiki スタイル PDF に変換するスキル（入力 MD → 出力 PDF、HTML 版と同一デザイン）。「MD を PDF に変換」「資料を PDF で出力」「設計書を PDF 化して」等で起動する。Use when converting a Markdown file into a styled PDF. SKIP when reading PPTX (doc-convert-from-pptx) or exporting HTML (doc-convert-html) or slides (doc-convert-pptx).
-compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.25 以上も要る。PDF の出力には Playwright の Chromium か、Chromium 系のブラウザの実行ファイルも要る。
+compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.26 以上も要る。PDF の出力には Playwright の Chromium か、Chromium 系のブラウザの実行ファイルも要る。
 ---
 
 # doc-convert-pdf スキル
@@ -44,7 +44,7 @@ PDF の既定はオフライン。Mermaid の外部描画は図の送信先と�
 ## 前提
 
 - 入力 Markdown ファイルがローカルに存在し読み取り可能
-- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.25 以上も要る
+- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.26 以上も要る
 - Playwright と Chromium を準備する。未導入の場合のダウンロードは許可を得て行う。準備済みなら既定の変換にインターネット接続は不要
 - 同一プラグイン内に `doc-convert-html` スキルが配備されている
 

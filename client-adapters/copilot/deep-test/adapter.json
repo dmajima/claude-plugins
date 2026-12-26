@@ -23,7 +23,7 @@
     {
       "name": "Git",
       "command": "git",
-      "minimumVersion": "2.25",
+      "minimumVersion": "2.26",
       "purpose": "作業フォルダの確認と、解析での変更頻度・差分の取得に使う",
       "check": "git --version"
     },

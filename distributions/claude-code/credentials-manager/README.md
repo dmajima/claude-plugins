@@ -114,7 +114,7 @@ Claude Code 用に作成した JSON のファイルがある場合は、保管�
 | 前提 | Windows では Git Bash が要る。Git Bash の無い Windows は対象外 |
 | OS | Windows、Linux（macOS は対象外。未実測） |
 | Node.js | 24 以上。自動の通知と、規則のひな形の配置、作業 ID・進捗、作業用の Python の環境の準備に使う。無いと、通知は出ない。確かめ方: `node --version` |
-| Git | 2.25 以上。作業 ID・進捗と、作業用の Python の環境や既存 JSON の保管先が Git に入らないことの確認に使う。確かめ方: `git --version` |
+| Git | 2.26 以上。作業 ID・進捗と、作業用の Python の環境や既存 JSON の保管先が Git に入らないことの確認に使う。確かめ方: `git --version` |
 | Bash | 4 以上。自動の通知の起動と、作業用の Python の環境の準備に使う。Windows では Git Bash。確かめ方: `bash --version` |
 | Python | 3.11 以上。OS の保管先の操作のプレビューと、本人が端末で行う実際の操作（local_vault.py）だけに使う。確かめ方: `python --version` |
 | 依存するプラグイン | なし |

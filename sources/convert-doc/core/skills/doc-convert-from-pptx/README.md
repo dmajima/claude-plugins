@@ -62,7 +62,7 @@ PowerPoint (PPTX) をエージェントが読み込める Markdown に変換す�
 |------|------|
 | Python | 3.11 以上 |
 | Node.js | 24 以上（Python の環境の準備と、作業 ID・進捗の記録に使う） |
-| Git | 2.25 以上（Git の中で使うときだけ） |
+| Git | 2.26 以上（Git の中で使うときだけ） |
 | 主要依存 | `python-pptx` (PPTX パース), `lxml` (SmartArt XML 解析・XXE 対策), `Pillow` (画像メタ取得) |
 | 依存リスト | `$PLUGIN/scripts/setup/requirements.txt`（版と SHA-256 を固定） |
 | シェル | Bash 4 以上（Windows では Git for Windows に入っているもの） |

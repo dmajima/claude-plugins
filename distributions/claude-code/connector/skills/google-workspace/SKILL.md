@@ -1,7 +1,7 @@
 ---
 name: google-workspace
 description: Google Drive のファイル検索・読取・作成・コピー・メタデータ取得・権限確認を MCP 経由で行うスキル。「Drive で議事録を検索して」「Google ドキュメントを作成して」「スプレッドシートを読んで」等で起動。Use when searching, reading, or creating Google Drive files. SKIP when target is another service (use backlog / azure / projectboard / ailead / slack).
-compatibility: ホストの認証済みの Google Drive 連携が要る。連携が無いときの直接の読み取りには、Bash 4 以上、curl 7.55 以上、Node.js 24 以上、Git 2.25 以上が要る。
+compatibility: ホストの認証済みの Google Drive 連携が要る。連携が無いときの直接の読み取りには、Bash 4 以上、curl 7.55 以上、Node.js 24 以上、Git 2.26 以上が要る。
 ---
 
 # Google Workspace Connector

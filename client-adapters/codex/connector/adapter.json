@@ -24,7 +24,7 @@
     {
       "name": "Git",
       "command": "git",
-      "minimumVersion": "2.25",
+      "minimumVersion": "2.26",
       "purpose": "作業 ID・進捗と、作業フォルダや認証情報ストアが Git に入らないことの確認に使う",
       "check": "git --version"
     },

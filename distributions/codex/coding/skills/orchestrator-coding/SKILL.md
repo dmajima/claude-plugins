@@ -1,7 +1,7 @@
 ---
 name: orchestrator-coding
 description: リポジトリの実装業務を 6 フェーズで統括する多言語オーケストレーター。言語検出で言語スキル 8 種へ委譲し、プロジェクト独自規約を優先する。「実装して」「機能追加して」「バグを直して」等で起動する。Use when the user requests code implementation or bug fixes. SKIP when design-only (orchestrator-design), 1-3 file single-language tasks (coding-*), or plugin creation (plugin-toolkit).
-compatibility: Node.js 24 以上と Git 2.25 以上が要る（規約の読み取り、作業 ID と進捗）。ビルド・Lint・テストには、対象のプロジェクトのツールを使う。
+compatibility: Node.js 24 以上と Git 2.26 以上が要る（規約の読み取り、作業 ID と進捗）。ビルド・Lint・テストには、対象のプロジェクトのツールを使う。
 ---
 
 # Orchestrator Coding（実装ワークフロー統括）

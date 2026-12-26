@@ -171,7 +171,7 @@ flowchart LR
 | 確かめた版 | マーケットプレイスの README に書く。下限との間の版は未確認 |
 | OS | Windows、Linux（macOS は対象外。未実測） |
 | Node.js | 24 以上。作業 ID と進捗、作業用の Python 環境の準備、Playwright Test の実走、証跡のアーカイブに使う。確かめ方: `node --version` |
-| Git | 2.25 以上。作業フォルダの確認と、解析での変更頻度・差分の取得に使う。確かめ方: `git --version` |
+| Git | 2.26 以上。作業フォルダの確認と、解析での変更頻度・差分の取得に使う。確かめ方: `git --version` |
 | Python | 3.11 以上。実績の記録と集計、手動の手順書、報告書の生成に使う。確かめ方: `python --version` |
 | Bash | 4 以上。作業用の Python 環境の準備と、証跡のアーカイブの入口に使う。確かめ方: `bash --version` |
 | 依存するプラグイン | なし |

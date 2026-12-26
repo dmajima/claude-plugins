@@ -1,7 +1,7 @@
 ---
 name: orchestrator-design
 description: 対象リポジトリの設計業務（実装なし）を 4 フェーズで統括する多言語オーケストレーター。言語検出で言語スキル 8 種の構造知識を参照し、設計原則 SSOT に基づく設計書を作成する。「設計して」「設計書を作って」「実装方針を検討して」等で起動する。Use when the user requests design documents without coding. SKIP when coding (orchestrator-coding) or single-language advice (coding-*).
-compatibility: Node.js 24 以上と Git 2.25 以上が要る（規約の読み取り、作業 ID と進捗）。
+compatibility: Node.js 24 以上と Git 2.26 以上が要る（規約の読み取り、作業 ID と進捗）。
 ---
 
 # Orchestrator Design（設計ワークフロー統括）

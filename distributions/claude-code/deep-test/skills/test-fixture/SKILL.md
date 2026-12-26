@@ -1,7 +1,7 @@
 ---
 name: test-fixture
 description: "テスト用のデータ・認証状態・再利用可能な Playwright フィクスチャを隔離した作業領域に準備する。「フィクスチャを作成」「テストデータを準備」「画面試験の初期状態を用意」で使う。Use when preparing test fixtures and initial state. SKIP when provisioning infrastructure (test-environment)."
-compatibility: Node.js 24 以上と Git 2.25 以上が要る（作業フォルダと、ログイン状態の置き場の確認）。
+compatibility: Node.js 24 以上と Git 2.26 以上が要る（作業フォルダと、ログイン状態の置き場の確認）。
 allowed-tools:
   - Read
   - Grep

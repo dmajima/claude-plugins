@@ -1,7 +1,7 @@
 ---
 name: md-renderer
 description: "確認済みの構造化議事録 JSON から見出しと項目を整理し、作業先に Markdown ファイルを出力する。「議事録をMarkdownで出力」「議事録をMDに変換」「テキスト版議事録を作って」で使う。Use when rendering meeting minutes as Markdown. SKIP when creating Word documents (docx-renderer)."
-compatibility: Python 3.11 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上、Git 2.25 以上、Bash 4 以上も要る。
+compatibility: Python 3.11 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上、Git 2.26 以上、Bash 4 以上も要る。
 ---
 
 # Md Renderer

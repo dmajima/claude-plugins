@@ -1,7 +1,7 @@
 ---
 name: test-setup
 description: "対象環境のテストランナーと Playwright 等の前提を検出し、利用できるツールと不足を作業記録に残す。「テストツールを準備」「テストランナーを検出」「試験の前提を確認」で使う。Use when checking the test toolchain. SKIP when creating containers (test-environment) or designing cases (test-design)."
-compatibility: Node.js 24 以上、Git 2.25 以上、Python 3.11 以上、Bash 4 以上（作業用の Python 環境の準備）が要る。
+compatibility: Node.js 24 以上、Git 2.26 以上、Python 3.11 以上、Bash 4 以上（作業用の Python 環境の準備）が要る。
 allowed-tools:
   - Read
   - Grep

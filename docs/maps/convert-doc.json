@@ -5,8 +5,8 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "31e5b522db4cbec7cc1e0d16f697913da908272e",
-      "digest": "5f309c4b7a557af2054da9a0ea7d1606b6e33b2ef41d2ef215865e554652b446",
+      "tree": "54c2e9ee6fae9ad7f3c153c115a43f05fbaf59c3",
+      "digest": "de2790dced768cd966fc37661fb55dbce222d6196650d91523bde2d66fc47140",
       "files": 83,
       "bytes": 758035,
       "features": [
@@ -25,8 +25,8 @@
       ]
     },
     "codex": {
-      "tree": "3b93ec9af8354f62144b0c5c0a78bd684bc4b62e",
-      "digest": "9cebbfe417b56a2b539da49dd99c968a66e276933da75ac7fa86358e66b662a5",
+      "tree": "9d0bf2cb26f57d0479c05ce16d1b9f96845a1aac",
+      "digest": "4ae3fd0c6faa45c5449d03d5bbbfeaaf0f28db5d6adf7b9953ffca41fc0d9672",
       "files": 83,
       "bytes": 759366,
       "features": [
@@ -45,8 +45,8 @@
       ]
     },
     "copilot": {
-      "tree": "36160a7dba3039c250c442b8ce9186576336fe55",
-      "digest": "d7970cea8b2fd7abf146ac6d7ddf6244682762b4458c3ed6d5d9cb76228c8f48",
+      "tree": "c5daddf45d7330c0e88e6f7f89d50dfa2e9375d9",
+      "digest": "cd3d52a93e8bbf688f3f29368531ba5338a39305b5f6199ae77fe9b4d6e5c295",
       "files": 83,
       "bytes": 758414,
       "features": [
@@ -65,8 +65,8 @@
       ]
     },
     "claude-code": {
-      "tree": "fa545d5c68aa51a6151c0adf1f45ccfd397c87b4",
-      "digest": "342df3180f1bcfcf6ed1a864d3ec6ceb1a7b775312578a3044f473e487e3a3a2",
+      "tree": "dc04a9e9ba9806157a7c0126426eae6b34bbb1d1",
+      "digest": "0274fdb6a15c18c82af3218560cf309845232570bdf3abbc72bea87ff4201a66",
       "files": 90,
       "bytes": 773371,
       "features": [
@@ -111,7 +111,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "efde653718e04e21fd28cbcfc4ccfe6b6e895f09b1c85f1dac9ea21e669a0e4e",
+      "sha256": "3f5017fb28e6ede30e432a465dc4434fe21b1603e2e12921a280a23d2840e76d",
       "mode": "100644",
       "from": "sources/convert-doc/core/README.md",
       "how": "compose",
@@ -121,7 +121,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "9345e927fd19941b303b9a3c3287436aa81a823434c9fe46a43acdd7ee68c0ad",
+      "sha256": "15e472a4426c8cf3caf38e0c38a9d06115fed4d0d60fdab7965f5d4483b47515",
       "mode": "100644",
       "from": "sources/convert-doc/core/README.md",
       "how": "compose",
@@ -131,7 +131,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "05cf2f7e217430344b1c85962f757bad8695adc17707d60d940d294fd602cabb",
+      "sha256": "1300b69272c35da7a6d185c366c428a2ec5656dde3221535ab2f01f78d949986",
       "mode": "100644",
       "from": "sources/convert-doc/core/README.md",
       "how": "compose",
@@ -141,7 +141,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "982a8b95edc2f3168e3f989de118ee2f9fc2b11fed75bfa269d7d347a1424e93",
+      "sha256": "d3df0492ed9b207b4e8540cf91e566bc74cfcf9a9531f669cfc64db59e19e0df",
       "mode": "100644",
       "from": "sources/convert-doc/core/README.md",
       "how": "compose",
@@ -837,7 +837,7 @@
     },
     {
       "path": "skills/doc-add-design-html/SKILL.md",
-      "sha256": "5cad7917857d6bcc1a88e218b3fd83b74636bbbc2603b5673858e5deb23f344c",
+      "sha256": "74739d54d358c894345dc2356800656a5027dc7ae121919a35b89bc1763b9328",
       "mode": "100644",
       "from": "sources/convert-doc/core/skills/doc-add-design-html/SKILL.md",
       "how": "copy",
@@ -902,7 +902,7 @@
     },
     {
       "path": "skills/doc-add-design-pptx/SKILL.md",
-      "sha256": "39a9dda9c3db275030d0fb57310e33720286e89306fb28e7227afb96ab32f926",
+      "sha256": "f117d3ca8fb700b2fa33121b9f860047497d3705ebca8422b797f93514baa488",
       "mode": "100644",
       "from": "sources/convert-doc/core/skills/doc-add-design-pptx/SKILL.md",
       "how": "copy",
@@ -954,7 +954,7 @@
     },
     {
       "path": "skills/doc-convert-from-pptx/README.md",
-      "sha256": "c5ea38ad20dc310cc1609aa5dfa5484fb96d334ea2adeaa6dcd23b0990b36f81",
+      "sha256": "73851222a98138c4fcbadc04813672073033eb78b42f62510a845d71949b1dd0",
       "mode": "100644",
       "from": "sources/convert-doc/core/skills/doc-convert-from-pptx/README.md",
       "how": "copy",
@@ -967,7 +967,7 @@
     },
     {
       "path": "skills/doc-convert-from-pptx/SKILL.md",
-      "sha256": "d46eeca75d0650eddc0594af775d157357990043a9885dbc0f9538d66b75fa75",
+      "sha256": "55d2bc2768ce70a506f1432d7fc7748801882a8e5c4c1a1cfb7aaca0ff869818",
       "mode": "100644",
       "from": "sources/convert-doc/core/skills/doc-convert-from-pptx/SKILL.md",
       "how": "copy",
@@ -1084,7 +1084,7 @@
     },
     {
       "path": "skills/doc-convert-html/SKILL.md",
-      "sha256": "0cc668b13e71d2c65f14ea56adff2d57942b6a1ec30ee26d93ff0ed3fbd67f0e",
+      "sha256": "6104f45d3e98e2f1319d0b001bb40b9e2540b8d3d6ed68f2aea990faff802519",
       "mode": "100644",
       "from": "sources/convert-doc/core/skills/doc-convert-html/SKILL.md",
       "how": "copy",
@@ -1214,7 +1214,7 @@
     },
     {
       "path": "skills/doc-convert-pdf/SKILL.md",
-      "sha256": "f093630bb4d178b5a724c5b9d04d9fb640e7c9a482206834b4fda7631f4dfc3b",
+      "sha256": "19427ea04646a73875d712b9734db1770f4e00861ee3adc241afb58550a54a65",
       "mode": "100644",
       "from": "sources/convert-doc/core/skills/doc-convert-pdf/SKILL.md",
       "how": "copy",
@@ -1266,7 +1266,7 @@
     },
     {
       "path": "skills/doc-convert-pptx/SKILL.md",
-      "sha256": "70757a947b8c01b8863095d9e8bdc153d64d4e7696f629d847baec32d17e6b26",
+      "sha256": "8ecf8aa2ffe4450758ae92bb51dfdfdd51107449d01128a89edbd38257f4ba01",
       "mode": "100644",
       "from": "sources/convert-doc/core/skills/doc-convert-pptx/SKILL.md",
       "how": "copy",

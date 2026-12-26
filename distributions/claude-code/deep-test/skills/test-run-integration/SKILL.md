@@ -1,7 +1,7 @@
 ---
 name: test-run-integration
 description: "結合テスト（TC-ITA・TC-ITB）の指定ケースを許可された環境で実行し、中間結果 JSON と実施できなかった理由を返す。「結合テストを実行」「内部結合テストを実施」「結合のケースを実行して」で使う。Use when running integration test cases. SKIP when designing cases (test-design) or running unit tests (test-run-unit)."
-compatibility: Node.js 24 以上と Git 2.25 以上が要る（作業フォルダの確認と、Playwright Test の実走）。画面の操作には Playwright MCP が要る。
+compatibility: Node.js 24 以上と Git 2.26 以上が要る（作業フォルダの確認と、Playwright Test の実走）。画面の操作には Playwright MCP が要る。
 allowed-tools:
   - Read
   - Grep

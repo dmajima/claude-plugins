@@ -1,7 +1,7 @@
 ---
 name: azure
 description: Azure DevOps（クラウド / オンプレ TFS）の PR 作成・コメント投稿・PR 承認・作業項目コメントを行うスキル。「PR を作成」「PR を承認」「作業項目にコメント」「Azure Pipelines のビルド結果を取得」「コミットを取得」で起動。Use when handling Azure PRs, builds and commits. SKIP when Backlog (use backlog), GitHub (use github), or PR review analysis (use pr-review).
-compatibility: クラウドの Azure DevOps には Azure CLI と azure-devops 拡張、オンプレミスの TFS には Bash 4 以上と curl 7.55 以上が要る。投稿の組み立てには jq 1.6 以上、指定した認証情報ストアの照合には Node.js 24 以上と Git 2.25 以上も要る。
+compatibility: クラウドの Azure DevOps には Azure CLI と azure-devops 拡張、オンプレミスの TFS には Bash 4 以上と curl 7.55 以上が要る。投稿の組み立てには jq 1.6 以上、指定した認証情報ストアの照合には Node.js 24 以上と Git 2.26 以上も要る。
 ---
 
 # Azure

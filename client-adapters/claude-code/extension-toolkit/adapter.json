@@ -27,7 +27,7 @@
     {
       "name": "Git",
       "command": "git",
-      "minimumVersion": "2.25",
+      "minimumVersion": "2.26",
       "purpose": "比較の基準の取得と、対象の確認に使う",
       "check": "git --version"
     },

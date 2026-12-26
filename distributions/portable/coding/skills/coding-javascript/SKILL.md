@@ -1,7 +1,7 @@
 ---
 name: coding-javascript
 description: JavaScript（tsconfig なし）の実装・設計を Prettier 既定とプロジェクト規約優先で支援する言語スキル。「JS で実装して」「JS を直して」「Express ルートを書いて」等で起動する。Use when implementing or structuring JavaScript code. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or TS/other languages (coding-*).
-compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.25 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
+compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.26 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
 ---
 
 # Coding JavaScript（JavaScript 言語スキル）

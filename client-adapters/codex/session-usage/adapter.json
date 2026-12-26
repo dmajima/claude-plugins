@@ -24,7 +24,7 @@
     {
       "name": "Git",
       "command": "git",
-      "minimumVersion": "2.25",
+      "minimumVersion": "2.26",
       "purpose": "集計の結果を作業フォルダで引き渡すときだけ使う",
       "check": "git --version"
     }

@@ -1,7 +1,7 @@
 ---
 name: docx-renderer
 description: "構造化された議事録 JSON から Word 用テンプレートを使って DOCX を指定された作業先に生成する。「議事録をWordで出力」「議事録をdocxに変換」「Word版の議事録を作って」で使う。Use when rendering structured meeting minutes as Word. SKIP when creating Markdown (md-renderer)."
-compatibility: Python 3.11 以上（python-docx）と Bash 4 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上と Git 2.25 以上も要る。
+compatibility: Python 3.11 以上（python-docx）と Bash 4 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上と Git 2.26 以上も要る。
 ---
 
 # Docx Renderer

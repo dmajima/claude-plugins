@@ -1,7 +1,7 @@
 ---
 name: doc-add-design-html
 description: convert-html / convert-pdf 用の新しいデザイン CSS を契約検証（JS 動作保証）付きで作成・配置するスキル。「HTML のデザインを追加」「新しい CSS テーマを作って」「資料の見た目を変えるデザイン追加」等で起動する。Use when creating a new design CSS for Markdown-to-HTML/PDF output. SKIP when adding slide themes (doc-add-design-pptx) or converting (doc-convert-html, doc-convert-pdf).
-compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.25 以上も要る。
+compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.26 以上も要る。
 ---
 
 # doc-add-design-html スキル
@@ -41,7 +41,7 @@ convert-html / convert-pdf が使う新しいデザイン（CSS、必要時は�
 
 ## 前提
 
-- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.25 以上も要る
+- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.26 以上も要る
 - 初回起動時はインターネット接続あり（依存パッケージインストール用）
 
 ## 実行モード判定

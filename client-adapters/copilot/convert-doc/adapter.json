@@ -30,7 +30,7 @@
     {
       "name": "Git",
       "command": "git",
-      "minimumVersion": "2.25",
+      "minimumVersion": "2.26",
       "purpose": "作業フォルダを置くリポジトリの確認に使う。Git の外で使うときは要らない",
       "check": "git --version"
     },

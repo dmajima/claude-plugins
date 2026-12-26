@@ -1,7 +1,7 @@
 ---
 name: coding-html
 description: HTML のマークアップ実装・構造設計を Google HTML/CSS Style Guide とプロジェクト規約優先で支援する言語スキル。「HTML を書いて」「フォームを追加して」「マークアップを直して」等で起動する。Use when implementing or structuring HTML markup. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or style/logic changes (coding-*).
-compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.25 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
+compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.26 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
 ---
 
 # Coding HTML（HTML 言語スキル）

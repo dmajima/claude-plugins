@@ -1,7 +1,7 @@
 ---
 name: coding-css
 description: CSS/SCSS のスタイル実装・設計を Google HTML/CSS Style Guide + BEM とプロジェクト規約優先で支援する言語スキル。「CSS を書いて」「Flexbox でレイアウトして」「レスポンシブにして」等で起動する。Use when implementing or structuring CSS styles. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or markup changes (coding-*).
-compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.25 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
+compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.26 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
 ---
 
 # Coding CSS（CSS 言語スキル）

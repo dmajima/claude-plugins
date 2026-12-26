@@ -5,8 +5,8 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "83fe172eb4d02fed5a3e6ac6c265c2b8881d64cb",
-      "digest": "808c64a5787ee51ddf4ca6c84305d7db775c4b6337576e20fb5ae5502fbe9585",
+      "tree": "5c5a8558dbdb99f79008bdb3e528992b62404420",
+      "digest": "765e0604cfdbd424b8480b4fde58b7235e218b6a1bd5383848121a146498ca61",
       "files": 236,
       "bytes": 1635297,
       "features": [
@@ -44,8 +44,8 @@
       ]
     },
     "codex": {
-      "tree": "4105fd2a373545a5ca87a2487c61e483cbcb5db3",
-      "digest": "6253f94b2dc4f275178cf9fcf38ed4ad7948c68f3f02b7608db2b429c5d3ca2f",
+      "tree": "f836c0635f7c70193eaacb79a6aec9363ec9e65e",
+      "digest": "7005e6d77748dee655b3f0d0b0f92405336d4a9732f34998d683c14e78c944e3",
       "files": 238,
       "bytes": 1642389,
       "features": [
@@ -74,8 +74,8 @@
       ]
     },
     "copilot": {
-      "tree": "5dcb1fdef3ddad60d177c5aaec0d5e360202a0b7",
-      "digest": "33a5fa88416f703c33bab791e138aa13a6a63ea7e0ba3c51fe5b08dd403070f8",
+      "tree": "be40b17b15761df2ffd3e288b3ce57a0fe72ce53",
+      "digest": "80c2188c123e6d54fb6eb166a803881fa2cfb3a48b48ea8dba7a47fe09a10512",
       "files": 236,
       "bytes": 1635646,
       "features": [
@@ -113,8 +113,8 @@
       ]
     },
     "claude-code": {
-      "tree": "899aa43dd501d8f27cbda4eae0686352afec6c7a",
-      "digest": "63241e036539fa992b95b157b55b879010510c57dd56d1946eb1052168d31469",
+      "tree": "31f99b66c0238bc20c05c0382dcc68471baeed5b",
+      "digest": "5b176a04e7a7d334d897f4710253d229bb6563ecf576d4391a756e181e777763",
       "files": 240,
       "bytes": 1644425,
       "features": [
@@ -169,7 +169,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "99b8a7068ec744b5ef9e45a754e07caa3ec0adebbcf1b1de48f2826107b0957a",
+      "sha256": "c480fcdd8308e9e5c83f3bc61241777f300f0c24ddce5eecbb001d16c9d595f7",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/README.md",
       "how": "compose",
@@ -179,7 +179,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "d6eb1794a817171c7a55a6cafb04778b0db2e1f5c5d1d7e5b56bc48d6d622636",
+      "sha256": "3f3c8799584be0fe35441f34fa194c07f4a907edbe49a0fa1a0d36a2d6af64d7",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/README.md",
       "how": "compose",
@@ -189,7 +189,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c422438e8c65a26cf282dd758be0af41cd93194cbed853564e9aa99fd1891cf6",
+      "sha256": "7c22abdf492ead3117dc89d828a3c5414d23a49bd14fb82f6ec28f29598f6ae3",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/README.md",
       "how": "compose",
@@ -199,7 +199,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "1ef7e548f66165942b9502558807f4480afbb89a583ebfdd0ae62581991780c2",
+      "sha256": "82134011a3e693119a71de3e21e8e8d57d206acfdc080e746cb7973bd19e017c",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/README.md",
       "how": "compose",

@@ -25,7 +25,7 @@ WBS タスクを操作するスキル。タスクの読み取り・追加・更�
 
 ### 前提
 
-- Bash 4 以上（Windows では Git Bash） / curl 7.55 以上 / jq 1.6 以上 / Python 3.11 以上 / Node.js 24 以上 / Git 2.25 以上
+- Bash 4 以上（Windows では Git Bash） / curl 7.55 以上 / jq 1.6 以上 / Python 3.11 以上 / Node.js 24 以上 / Git 2.26 以上
 - credentials-manager プラグイン（認証情報の一元管理。**オプション** — 未導入でも 明示指定したストアまたは本人の非公開端末で設定可能）
 
 ### 事前準備（認証情報・任意）

@@ -66,7 +66,7 @@ git -C <複製先> checkout <使うコミットかタグ>
 | 前提 | Windows では Git Bash が要る。Git Bash の無い Windows は対象外 |
 | OS | Windows、Linux（macOS は対象外。未実測） |
 | Node.js | 24 以上。使用量の集計と、作業 ID・進捗に使う。確かめ方: `node --version` |
-| Git | 2.25 以上。集計の結果を作業フォルダで引き渡すときだけ使う。確かめ方: `git --version` |
+| Git | 2.26 以上。集計の結果を作業フォルダで引き渡すときだけ使う。確かめ方: `git --version` |
 | 依存するプラグイン | なし |
 
 ## ライセンス

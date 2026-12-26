@@ -1,7 +1,7 @@
 ---
 name: minutes-composer
 description: "会議の文字起こしとトピック要約から決定事項と対応事項を抽出し、構造化議事録 JSON を作成する。「文字起こしから議事録」「会議の議事録を作って」「議事録データを構成」で使う。Use when composing structured minutes from meeting text. SKIP when checking existing minutes (minutes-reviewer)."
-compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.25 以上が要る。文字起こしの整形と出力まで行うときは、Python 3.11 以上と Bash 4 以上も要る。
+compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.26 以上が要る。文字起こしの整形と出力まで行うときは、Python 3.11 以上と Bash 4 以上も要る。
 trigger:
   - "議事録 または minutes を含む作成依頼（データ取得済みの場合）"
   - "connector:ailead / transcript-converter の出力を受けての議事録構成依頼"

@@ -1,7 +1,7 @@
 ---
 name: test-report
 description: "workspace/deep-test/<slug>/ の実績 YAML と証跡を照合し、合否・未実施理由・残課題をテスト報告書にまとめる。「テスト報告書を作成」「試験結果をまとめて」「テスト実績を集計」で使う。Use when rendering a report from recorded test results. SKIP when handling inputs/<slug>/ text evidence (local-report) or test review (test-review)."
-compatibility: Node.js 24 以上、Git 2.25 以上、Python 3.11 以上と PyYAML・openpyxl、Bash 4 以上（作業用の Python 環境の準備）が要る。
+compatibility: Node.js 24 以上、Git 2.26 以上、Python 3.11 以上と PyYAML・openpyxl、Bash 4 以上（作業用の Python 環境の準備）が要る。
 allowed-tools:
   - Read
   - Grep

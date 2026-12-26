@@ -1,7 +1,7 @@
 ---
 name: local-vault
 description: "ホスト別の OS 保管先に対する本人操作の手順と対象の別名をプレビューする。実値は扱わない。「OS保管先の手順」「キーチェーンの登録を準備」「端末の保管先を確認」で使う。Use when planning a local vault operation by alias. SKIP when using an existing JSON store (credentials-manager) or transferring secrets."
-compatibility: 手順のプレビューに Python 3.11 以上、その環境の準備と作業の記録に Node.js 24 以上・Git 2.25 以上・Bash 4 以上が要る。
+compatibility: 手順のプレビューに Python 3.11 以上、その環境の準備と作業の記録に Node.js 24 以上・Git 2.26 以上・Bash 4 以上が要る。
 ---
 
 # OS 保管先の明示操作

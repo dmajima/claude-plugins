@@ -36,8 +36,8 @@
       ]
     },
     "codex": {
-      "tree": "9fa6057e1f00fcb2214649e814b3c1efde1daa8a",
-      "digest": "acd8010c09598b693ed3e2153e121b3cb38e2f0e520ed83b2c94dbeb5438552d",
+      "tree": "f4ed424f813233274fe857f6858fe971efe9e78d",
+      "digest": "0800c7832b847e95ef6102313cc28b865e3e24a735a94d6f98cf18ff50d23a4e",
       "files": 65,
       "bytes": 545012,
       "features": [
@@ -89,8 +89,8 @@
       ]
     },
     "claude-code": {
-      "tree": "7c7cc7b12d48e0063890ec93759ed3a1a96be10a",
-      "digest": "860b482b3d8cdd7cfc920f30362b8b6bbe3b8204081ad4b8e3fc0c81139adf9d",
+      "tree": "3fa0e201e422aaa535ee003eee74fdf1491a0ccd",
+      "digest": "1c7131fd394c0f35838a559a6c89b28da6708eb6a2426bf8aadedcc5d26b63d7",
       "files": 69,
       "bytes": 548298,
       "features": [
@@ -137,7 +137,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "7d58a881ee21ecdb97f6a5b80aa9faa102b2a680d477495819cd7ca578bbb6f4",
+      "sha256": "ac883bd9bb94b7fa5254f49bad1360e2b22364cd7bf6907d4de185a83a39f245",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -147,7 +147,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "fef1e7acfe9a258fc4f97170d6c56c9058637c8b69009152a6a542c4628b491b",
+      "sha256": "5f634fe32277c7546b1b809f21e3fd2f1ca05cc4212cb0b6c7e9250745950ee5",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",

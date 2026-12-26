@@ -1,7 +1,7 @@
 ---
 name: doc-convert-from-pptx
 description: PowerPoint (PPTX) を Markdown に変換するスキル。入力 PPTX → 出力 MD。「PPTX を Markdown に変換」「スライドを MD にして」「PowerPoint を読める形に」「設計書 PPTX を解析」「.pptx をテキスト化」等で起動。Use when converting PowerPoint to Markdown. SKIP when exporting Markdown to slides (doc-convert-pptx), HTML (doc-convert-html) or PDF (doc-convert-pdf).
-compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.25 以上も要る。
+compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.26 以上も要る。
 ---
 
 # doc-convert-from-pptx スキル
@@ -67,7 +67,7 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
 ## 前提
 
 - 入力 PPTX ファイルがローカルに存在し読み取り可能
-- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.25 以上も要る
+- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.26 以上も要る
 - 画像抽出・JSON / Markdown 出力先ディレクトリへの書き込み権限があること
 
 ## 実行モード判定

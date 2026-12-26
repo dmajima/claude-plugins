@@ -1,7 +1,7 @@
 ---
 name: doc-add-design-pptx
 description: convert-pptx 用の新しいデザインテーマ（テーマ JSON・構図含む）を検証付きで作成・配置するスキル。「PPTX のデザインを追加」「スライドの配色テーマを作って」「表紙のレイアウトを変えたテーマがほしい」等で起動する。Use when creating a new design theme for Markdown-to-PPTX conversion. SKIP when adding web themes (doc-add-design-html) or exporting slides (doc-convert-pptx).
-compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.25 以上も要る。
+compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.26 以上も要る。
 ---
 
 # doc-add-design-pptx スキル
@@ -41,7 +41,7 @@ convert-pptx が使う新しいデザインテーマ（テーマ JSON）を作�
 
 ## 前提
 
-- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.25 以上も要る
+- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.26 以上も要る
 - 初回起動時はインターネット接続あり（python-pptx 等のパッケージインストール用）
 
 ## 実行モード判定

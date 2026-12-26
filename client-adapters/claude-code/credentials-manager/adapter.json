@@ -27,7 +27,7 @@
     {
       "name": "Git",
       "command": "git",
-      "minimumVersion": "2.25",
+      "minimumVersion": "2.26",
       "purpose": "作業 ID・進捗と、作業用の Python の環境や既存 JSON の保管先が Git に入らないことの確認に使う",
       "check": "git --version"
     },

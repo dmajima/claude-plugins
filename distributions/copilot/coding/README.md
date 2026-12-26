@@ -121,7 +121,7 @@ copilot plugin install coding@dmajima-copilot-plugins
 | 確かめた版 | マーケットプレイスの README に書く。下限との間の版は未確認 |
 | OS | Windows、Linux（macOS は対象外。未実測） |
 | Node.js | 24 以上。案件の規約の読み取り（project-conventions と、実装・設計での規約の解決）と、作業 ID・進捗（実装・設計）に使う。確かめ方: `node --version` |
-| Git | 2.25 以上。実装・設計の作業 ID と進捗に使う。規約の確認だけなら、対象のルートを指定すれば要らない。確かめ方: `git --version` |
+| Git | 2.26 以上。実装・設計の作業 ID と進捗に使う。規約の確認だけなら、対象のルートを指定すれば要らない。確かめ方: `git --version` |
 | 依存するプラグイン | なし |
 
 ## 直し方

@@ -115,7 +115,7 @@ PR の操作や、取得した結果を使って処理を続けるときの受�
 | ホスト | Agent Plugins v1.0.0 に対応したクライアント |
 | OS | Windows、Linux（macOS は対象外。未実測） |
 | Node.js | 24 以上。操作の事前確認（local-preflight）、作業 ID・進捗、Python の環境の準備、指定した認証情報ストアの照合と保存、ailead の保存した版の計算、ProjectBoard の作業フォルダの検査と後始末に使う。確かめ方: `node --version` |
-| Git | 2.25 以上。作業 ID・進捗と、作業フォルダや認証情報ストアが Git に入らないことの確認に使う。確かめ方: `git --version` |
+| Git | 2.26 以上。作業 ID・進捗と、作業フォルダや認証情報ストアが Git に入らないことの確認に使う。確かめ方: `git --version` |
 | Bash | 4 以上。Backlog・オンプレミスの TFS・ProjectBoard との通信、認証情報ストアの照合と保存、Python の環境の準備に使う。Windows では Git Bash。確かめ方: `bash --version` |
 | curl | 7.55 以上。Backlog・オンプレミスの TFS・ProjectBoard との通信と、Slack・Google Drive の連携が無いときの代替だけに使う。確かめ方: `curl --version` |
 | jq | 1.6 以上。Backlog・Azure DevOps・ProjectBoard に送る内容の組み立てと、応答の読み取りだけに使う。確かめ方: `jq --version` |

@@ -1,7 +1,7 @@
 ---
 name: coding-sql
 description: SQL の実装を広く受け入れられた慣習とプロジェクト独自規約（優先）で支援する言語スキル。MySQL / SQL Server / PostgreSQL の方言に対応。「SQL を書いて」「クエリを最適化して」「マイグレーションを作って」等で起動する。Use when writing or optimizing SQL. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or ORM model code (coding-*).
-compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.25 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
+compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.26 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
 ---
 
 # Coding SQL（SQL 言語スキル）

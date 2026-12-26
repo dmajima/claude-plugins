@@ -2,7 +2,7 @@
 
 ## venv 構築
 
-Bash 4 以上、Git 2.25 以上、Node.js 24 以上と Python 3.11 以上を用意する。
+Bash 4 以上、Git 2.26 以上、Node.js 24 以上と Python 3.11 以上を用意する。
 
 [実行条件と作業先](../../../references/service-context.md)に従い、対象プロジェクト、明示したタスク ID と `progress.md`、スキルとプラグインの配置を先に確認する。以下の変数はこの確認で解決した絶対パスを使う。
 

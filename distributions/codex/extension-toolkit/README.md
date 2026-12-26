@@ -70,7 +70,7 @@ codex plugin add extension-toolkit@dmajima-codex-plugins
 | 確かめた版 | マーケットプレイスの README に書く。下限との間の版は未確認 |
 | OS | Windows、Linux（macOS は対象外。未実測） |
 | Node.js | 24 以上。生成と検査、作業 ID と進捗、フックに使う。無いと、通知は出ない。確かめ方: `node --version` |
-| Git | 2.25 以上。比較の基準の取得と、対象の確認に使う。確かめ方: `git --version` |
+| Git | 2.26 以上。比較の基準の取得と、対象の確認に使う。確かめ方: `git --version` |
 | Python | 3.11 以上。レビューの機械検査と、評価例の自動実行だけに使う。Bash 4 以上も要る。確かめ方: `python --version` |
 | 依存するプラグイン | なし |
 

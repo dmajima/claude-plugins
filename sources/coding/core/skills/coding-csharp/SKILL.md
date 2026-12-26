@@ -1,7 +1,7 @@
 ---
 name: coding-csharp
 description: C# のコード実装・構造設計を Microsoft C# 規約とプロジェクト規約優先で支援する言語スキル。「C# で実装して」「この C# を直して」「ASP.NET Core の API を書いて」等で起動する。Use when implementing or structuring C# code. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or other languages (coding-*).
-compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.25 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
+compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.26 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
 ---
 
 # Coding C#（C# 言語スキル）

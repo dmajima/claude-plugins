@@ -1,7 +1,7 @@
 ---
 name: projectboard
 description: HUE ProjectBoard の WBS タスク読み書き・スケジュールシート構造解析（クリティカルパス含む）を行うスキル。「ProjectBoard のタスクを取得」「WBS を CSV で」「タスクを追加」「クリティカルパスを分析」等で起動。書き込み前に承認必須。Use when operating HUE ProjectBoard WBS tasks or schedule sheets. SKIP when target is Backlog (use backlog) or Azure DevOps (use azure).
-compatibility: Node.js 24 以上、Git 2.25 以上、Bash 4 以上、curl 7.55 以上、jq 1.6 以上、Python 3.11 以上が要る。
+compatibility: Node.js 24 以上、Git 2.26 以上、Bash 4 以上、curl 7.55 以上、jq 1.6 以上、Python 3.11 以上が要る。
 ---
 
 # ProjectBoard

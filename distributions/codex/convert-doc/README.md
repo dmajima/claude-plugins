@@ -100,7 +100,7 @@ HTML・PDF・PowerPoint では、コードブロックの色分け、画像の�
 | OS | Windows、Linux（macOS は対象外。未実測） |
 | Python | 3.11 以上。変換（HTML・PDF・PowerPoint と、PowerPoint からの取り込み）と、デザインの検証に使う。Linux では python3。確かめ方: `python --version` |
 | Node.js | 24 以上。Python の環境の準備と、作業 ID・進捗の記録に使う。確かめ方: `node --version` |
-| Git | 2.25 以上。作業フォルダを置くリポジトリの確認に使う。Git の外で使うときは要らない。確かめ方: `git --version` |
+| Git | 2.26 以上。作業フォルダを置くリポジトリの確認に使う。Git の外で使うときは要らない。確かめ方: `git --version` |
 | Bash | 4 以上。Python の環境の準備と、PowerPoint を扱うスクリプトの時間切れ付きの起動に使う。Windows では Git for Windows に入っているものを使う。確かめ方: `bash --version` |
 | 依存するプラグイン | なし |
 

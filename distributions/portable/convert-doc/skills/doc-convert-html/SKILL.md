@@ -1,7 +1,7 @@
 ---
 name: doc-convert-html
 description: "信頼できる UTF-8 Markdown から目次・表・画像を含む単一の HTML を作業フォルダに出力する。「MDをHTMLに変換」「設計書をHTMLで出力」「MarkdownをWiki風に変換」で使う。Use when rendering Markdown as a local HTML document. SKIP when exporting PDF (doc-convert-pdf) or slides (doc-convert-pptx)."
-compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.25 以上も要る。
+compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.26 以上も要る。
 ---
 
 # Markdown を HTML に変換する

@@ -1,7 +1,7 @@
 ---
 name: credentials-reader
 description: "非機密の別名で本人が登録有無を調べる手順を示す。明示された既存 JSON 保管先では一覧と有無の確認に限る。「認証情報の登録を確認」「保存した別名の有無を確認」「既存JSONの登録一覧」で使う。Use when previewing a credential presence check. SKIP when changing credentials (credentials-manager) or displaying secrets."
-compatibility: 手順のプレビューに Python 3.11 以上、その環境の準備と作業の記録に Node.js 24 以上・Git 2.25 以上・Bash 4 以上が要る。
+compatibility: 手順のプレビューに Python 3.11 以上、その環境の準備と作業の記録に Node.js 24 以上・Git 2.26 以上・Bash 4 以上が要る。
 ---
 
 # 認証情報の有無を確認する手順

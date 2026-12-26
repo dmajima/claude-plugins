@@ -31,7 +31,7 @@
     {
       "name": "Git",
       "command": "git",
-      "minimumVersion": "2.25",
+      "minimumVersion": "2.26",
       "purpose": "保存先が Git の管理下にあるときの確認と、作業 ID・進捗に使う",
       "check": "git --version"
     },

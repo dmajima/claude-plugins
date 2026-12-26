@@ -1,7 +1,7 @@
 ---
 name: minutes-reviewer
 description: "会議の文字起こし transcript.txt と作成済みの議事録 minutes.json を突合し、誤りや漏れ、根拠を確認結果として示す。「議事録をレビュー」「会議記録の誤りを確認」「決定事項の漏れを照合」で使う。Use when checking draft meeting minutes against the source. SKIP when composing new meeting minutes (minutes-composer)."
-compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.25 以上が要る。
+compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.26 以上が要る。
 trigger:
   - "Word または外部入力の Markdown の出力前。ローカル Markdown の独立査読は別途依頼された場合"
   - "議事録をレビューして や チェックして などの依頼"

@@ -1,7 +1,7 @@
 ---
 name: ailead
 description: ailead の外部共有リンク（dashboard.ailead.app/share/）から文字起こし・AI要約・参加者情報を取得するスキル。「ailead の共有 URL からデータ取得」「文字起こしを取得して」「議事録素材を取得して」等で起動。Use when fetching ailead shared link data. SKIP when compiling minutes (minutes-composer) or posting to Backlog (use backlog) / Azure (use azure).
-compatibility: Node.js 24 以上、Git 2.25 以上、Bash 4 以上、Python 3.11 以上が要る。
+compatibility: Node.js 24 以上、Git 2.26 以上、Bash 4 以上、Python 3.11 以上が要る。
 ---
 
 # ailead Connector
@@ -44,7 +44,7 @@ ailead の外部共有リンクから会議データ（文字起こし・AI要�
 
 - 対象は dashboard.ailead.app の **外部共有ページ**（認証不要な公開共有リンク）のみ
 - 共有ページの HTML と GraphQL Persisted Query を使い、同梱スクリプトでデータを取得する
-- Bash 4 以上、Git 2.25 以上、Node.js 24 以上、Python 3.11 以上と `requests` ライブラリが必要（venv で管理）
+- Bash 4 以上、Git 2.26 以上、Node.js 24 以上、Python 3.11 以上と `requests` ライブラリが必要（venv で管理）
 
 ## 実行モード判定
 

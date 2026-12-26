@@ -122,5 +122,5 @@
 | 用途 | 最低版 | 確かめ方 |
 |---|---|---|
 | フックの入口、作業 ID を採番する Skill、生成と検査 | Node.js 24 | `node --version` |
-| 比較の基準、対象の確認 | Git 2.25 | `git --version` |
+| 比較の基準、対象の確認 | Git 2.26 | `git --version` |
 | Python を使う処理 | プラグインごと。extension-toolkit は 3.11 | `python --version` |

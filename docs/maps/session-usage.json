@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "81c26a13cd6cedb89a9b82017fac0f2b18dd5e51",
-      "digest": "c11619403675ea6de1e68a41f166b38b41b940a599157062404c12a29accc79e",
+      "tree": "29bfa2c3953488e90420b132c47c6f2cec1104e2",
+      "digest": "34f339c43a5d9b3c944d112cd84cb80a165953d62e87b34dc10b634674d81b2c",
       "files": 27,
-      "bytes": 125631,
+      "bytes": 127698,
       "features": [
         "skill:local-usage",
         "skill:usage-report"
@@ -21,10 +21,10 @@
       ]
     },
     "codex": {
-      "tree": "d52e520e75c47a2441ba78bb35e71faace3a8056",
-      "digest": "1652b509eb4c2324a00a33b9897b6cdfd244a606c145a1e181e4a40af1e6a9f3",
+      "tree": "6155d245cdbe2312c2d47f5ac857333c81e63da5",
+      "digest": "4d3d56fbd527ebcf7abae7a92f5446687a8b36255c7fa94626be290cc810b900",
       "files": 27,
-      "bytes": 126321,
+      "bytes": 128388,
       "features": [
         "skill:local-usage",
         "skill:usage-report"
@@ -37,10 +37,10 @@
       ]
     },
     "copilot": {
-      "tree": "1ac570f5f27949c71c08ee9902e1b4242ffbc89c",
-      "digest": "3e8a279d498891442007c3ef11f2c318b409093a3bfa2f72cf30b8ccf59ce9d4",
+      "tree": "e51827c0fe6b0a6d477dad01eba3452b72969a2a",
+      "digest": "ece80ad0814eb31ba07220cf04418f473cfd0466cef244abcc16aee3f1549b9a",
       "files": 27,
-      "bytes": 125940,
+      "bytes": 128007,
       "features": [
         "skill:local-usage",
         "skill:usage-report"
@@ -53,10 +53,10 @@
       ]
     },
     "claude-code": {
-      "tree": "404d2672ff3e97828642784689308cc2a8b4bb70",
-      "digest": "2586cb3c0a04e85b90bf9ad682d3d6c79ac52e372b3f1ffca4f7e3a5c6162e9d",
+      "tree": "d95699a4c6cb7b4c8f17ef6e6684ab0e81907b3c",
+      "digest": "d39d096e7797a33e4a7d1ec29eeb4e3c576593d6a7a1e410cd9fe80b4798d598",
       "files": 28,
-      "bytes": 127167,
+      "bytes": 129234,
       "features": [
         "skill:local-usage",
         "skill:usage-report"
@@ -95,7 +95,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "f002b437bef69ae329138a2aec67e4ae40fcece75bf2688d6a5ae9e878fab7df",
+      "sha256": "f2cec3877466b99bfd2effb334a66fc7b609c0cfa80b3a6157d6625a11b27e76",
       "mode": "100644",
       "from": "sources/session-usage/core/README.md",
       "how": "compose",
@@ -105,7 +105,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "33249771ccfdd8e35b4193953fc75a85bbd456ac0b8eac4ce59733b7ee7440e6",
+      "sha256": "5a082a52e7d2799d64c3c7064a87234a7c5503bcd635398e0d11f636c566aa39",
       "mode": "100644",
       "from": "sources/session-usage/core/README.md",
       "how": "compose",
@@ -115,7 +115,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "7cfaf30ba2b326db560392f824b47dec815206093b2482b5c24cc5ba98119078",
+      "sha256": "5a914ee5fe0fa338318171730217fa3b0d1702ec2375269d1fccfb891b025e1d",
       "mode": "100644",
       "from": "sources/session-usage/core/README.md",
       "how": "compose",
@@ -125,7 +125,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "84ba01f8a4280b8cc0e50dfac13028453279b7ac65b742315b08d31ee38bc9c8",
+      "sha256": "7184303e721ba728ae88ad115a3b0459ac918a8e450d18f882142ef8af369e0e",
       "mode": "100644",
       "from": "sources/session-usage/core/README.md",
       "how": "compose",
@@ -267,7 +267,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "282c8b876bc066d1ab2c7947a3b14a54e7d7a64fadcf93fce90c8c649e925bcb",
+      "sha256": "41c7806101ac1649200f6b4f114377bacc1fdeab3d5e0821c4451bc2db015377",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -332,7 +332,7 @@
     },
     {
       "path": "scripts/_shared/work/repository.mjs",
-      "sha256": "d496f8f464a888080d5cafbeb0fac20692aa6c59a4fd337d5bb916394932f476",
+      "sha256": "a837c8603a369d160f1af1a53820ef644b206babe2e8d857ece40cb9b626e2f7",
       "mode": "100644",
       "from": "sources/_shared/work/repository.mjs",
       "how": "share",
@@ -371,7 +371,7 @@
     },
     {
       "path": "scripts/_shared/work/settings.mjs",
-      "sha256": "5b888dfa936e07f3ca5ae6d9a69684e42e8964e2b394084b98dcedc2fc34c967",
+      "sha256": "e6bdf918a9fa906a3af8fbf9007cc7e3ec9f8858a46e552160be571dea718340",
       "mode": "100644",
       "from": "sources/_shared/work/settings.mjs",
       "how": "share",
@@ -397,7 +397,7 @@
     },
     {
       "path": "scripts/_shared/work/tasks.mjs",
-      "sha256": "071ab0a5edf5783caeda8c22bd8c9fc22d3ac869c876aaf942acf8ce24e7a2af",
+      "sha256": "6916bed5af9bdadce95e7701fe6089aeff06beef54c0a2b5f8fa46fa96146de2",
       "mode": "100644",
       "from": "sources/_shared/work/tasks.mjs",
       "how": "share",

@@ -8,7 +8,7 @@ projectboard スキルの実行前提と、作業用の Python 環境・取得�
 |------|------|------|
 | Bash 4 以上（Windows では Git Bash） | scripts/ 配下のシェルスクリプト実行 | 必須 |
 | Node.js 24 以上 | 作業先の検査、取得回の作成と後始末 | 必須 |
-| Git 2.25 以上 | 作業先が Git に入らないことの確認 | 必須 |
+| Git 2.26 以上 | 作業先が Git に入らないことの確認 | 必須 |
 | curl 7.55 以上 | ProjectBoard API 呼び出し | 必須 |
 | jq 1.6 以上 | JSON 整形・リクエストボディ構築 | 必須 |
 | Python 3.11 以上 | urlKey 変換・CSV 整形・スケジュール解析・**WebSocket+STOMP 接続**（書き込み時） | 必須 |

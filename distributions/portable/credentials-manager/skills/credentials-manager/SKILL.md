@@ -1,7 +1,7 @@
 ---
 name: credentials-manager
 description: "OS 保管先の本人操作をプレビューする。明示された既存 JSON 保管先では管理と修復の手順を示す。「認証情報を登録したい」「保存済みの項目を更新して」「認証情報を修復」で使う。Use when planning credential changes or JSON store repair. SKIP when checking presence (credentials-reader) or requesting secret values."
-compatibility: 手順のプレビューに Python 3.11 以上、その環境の準備と作業の記録に Node.js 24 以上・Git 2.25 以上・Bash 4 以上が要る。
+compatibility: 手順のプレビューに Python 3.11 以上、その環境の準備と作業の記録に Node.js 24 以上・Git 2.26 以上・Bash 4 以上が要る。
 ---
 
 # 認証情報の管理手順を確認する

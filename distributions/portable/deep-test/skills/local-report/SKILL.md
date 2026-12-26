@@ -1,7 +1,7 @@
 ---
 name: local-report
 description: 共通作業の inputs/<slug>/ にあるテストケース・実績 YAML・テキスト証跡を照合し、Markdown 報告書と次のテスト候補を生成する。「実績を検証」「手元のテキスト証跡で報告書を作成」「再テスト候補を提示」に使う。Use when reporting local test results. SKIP when running tests (orchestrator-test) or reporting workspace/deep-test runs (test-report).
-compatibility: Node.js 24 以上、Git 2.25 以上、Python 3.11 以上と PyYAML、Bash 4 以上（作業用の Python 環境の準備）が要る。
+compatibility: Node.js 24 以上、Git 2.26 以上、Python 3.11 以上と PyYAML、Bash 4 以上（作業用の Python 環境の準備）が要る。
 ---
 
 # ローカル実績の検証と報告
