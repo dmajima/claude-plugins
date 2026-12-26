@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "b393e97ba8fc7e35cd130dc526e4793e9a780554",
-      "digest": "b28266c98be074a57286095f4ea56b97a8611b8112baaa2de9717d0796dd898b",
+      "tree": "9093ad74fc2814e280f73d4733ea54b158c822c7",
+      "digest": "7e569aaedcb1c710e2aaee8b29a001a388fb04b4b45753c32278e8c981fd1b24",
       "files": 61,
-      "bytes": 538738,
+      "bytes": 540320,
       "features": [
         "skill:suggest-skill"
       ],
@@ -36,10 +36,10 @@
       ]
     },
     "codex": {
-      "tree": "58f67942a717f04709d69863320bd871a9c5eebe",
-      "digest": "f1fb65b35a95cae28b5fbbdfd0c4e259b52c89694e89db482d37a98d8f41e9f2",
+      "tree": "a5d1afc9c00587e36fecaff37e1cc12ecb77ae5f",
+      "digest": "9dd65d98f98dc4e45adfb673b9319e14a1037132c851ec409ebd8d65c9b24393",
       "files": 65,
-      "bytes": 565429,
+      "bytes": 567216,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -58,10 +58,10 @@
       ]
     },
     "copilot": {
-      "tree": "114342b20f644062f55caecda4b406acb90c842a",
-      "digest": "290f5ab6c6af166f249ef0e7d8552e81f9bc2d9039a10442189cf549e6880f86",
+      "tree": "e5f5bd1169431e168d49c31723c463ebf1195944",
+      "digest": "775eb7fa90ef1207534bc74eb0f3c3ba0f9346e5a69b02aec82e4938a8239f29",
       "files": 61,
-      "bytes": 539109,
+      "bytes": 540691,
       "features": [
         "skill:suggest-skill"
       ],
@@ -89,10 +89,10 @@
       ]
     },
     "claude-code": {
-      "tree": "c799665c6d22e1eeb0452eb8c2897c930a6cd333",
-      "digest": "d03030fbefd55c9618c51e87544ee064490587bc083db004bdcd0b311c28a5ba",
+      "tree": "c73ed8caaf6a6072c20cc18eb93167a5c9b4420f",
+      "digest": "8748d88ae4c315e279d64ec35942ad98a202a2bca5432b742203d5199f7b0fad",
       "files": 69,
-      "bytes": 570068,
+      "bytes": 572664,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -137,7 +137,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "44f5cc05fa76ffa02029f23a5fa7490efeee39f3f3577806b6c572bb1004f06a",
+      "sha256": "84d643caf4b344e5f2597e229b4dd4bdc630e30843ae07da8eeca7a09c0c6d05",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -329,7 +329,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "f35175079719a972ea110218489d43393508e2c9f28bc2f74c2a15019790864b",
+      "sha256": "99ccda95075c948bcb11758be9cd3b941dfd777531411f2484c10c2bac3dbd58",
       "mode": "100644",
       "from": "client-adapters/claude-code/skill-router/host.md",
       "how": "copy",
@@ -421,7 +421,7 @@
     },
     {
       "path": "scripts/CLAUDE.md",
-      "sha256": "3a99e764a333bd8c8aeabb68c231571674676822dccdb6bd2a80de5fcb53b089",
+      "sha256": "040bc722f580ddf1803747600dba399e0680eaae61b7da8cb1d36e8443f60403",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/CLAUDE.md",
       "how": "copy",
@@ -694,7 +694,7 @@
     },
     {
       "path": "scripts/commands/router.mjs",
-      "sha256": "cc5f3e70d26799afade6c030cf95d87ea8d95bc5af2c1c2487b0cf9a01c0fcc4",
+      "sha256": "e88d4a3e3b027305d2c594efdd565d74aabb9605261d606953138764328e1b54",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/commands/router.mjs",
       "how": "copy",
@@ -707,7 +707,7 @@
     },
     {
       "path": "scripts/commands/router_ops.py",
-      "sha256": "b24814748dcb41825cff7e5c0eb6b22bf29fa15cea4348e6f4240a9d742abe8a",
+      "sha256": "14e0c708a297d0706be9be6e045deef3796e25016fa1d6b18a662f7aba8a9dd7",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/commands/router_ops.py",
       "how": "copy",
@@ -863,7 +863,7 @@
     },
     {
       "path": "scripts/routing/build_index.py",
-      "sha256": "ba60b20d637114482cb47adc713ffdebdf60c097582a5e1033f58fbf33432ef7",
+      "sha256": "ee30f4e44cde6018efb7af2f8c24adf83301167ee5f8d9cd66124a84e218eb78",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/routing/build_index.py",
       "how": "copy",
@@ -941,7 +941,7 @@
     },
     {
       "path": "scripts/routing/index_store.py",
-      "sha256": "e927610fb3621dfc28942a7551765c5cc608291b8aa341c6184b1ddf7bd64488",
+      "sha256": "5388c5040952edba113654bbbb106019593d1c40bc7a8b6eb6cdbfc0725b1cfc",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/routing/index_store.py",
       "how": "copy",
@@ -1069,7 +1069,7 @@
     },
     {
       "path": "skills/skill-router/SKILL.md",
-      "sha256": "21ac28feb2bac605df2bdf91463cafc422189f9f5aa84f3b6e50071e72c25325",
+      "sha256": "296a198e7e4db513b93763f77449fb043824c2aae3e558fa40d84424b1f4901e",
       "mode": "100644",
       "from": "sources/skill-router/core/skills/skill-router/SKILL.md",
       "how": "copy",

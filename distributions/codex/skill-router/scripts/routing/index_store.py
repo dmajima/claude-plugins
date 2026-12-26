@@ -17,36 +17,51 @@ INVERTED_SCHEMA_VERSION = 1
 MAX_POSTINGS_PER_KEYWORD = 50
 
 
-def _scope() -> tuple[Path, ...]:
+def project() -> Path:
+    return Path(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()))
+
+
+def _scope(folder: Path | None = None) -> tuple[Path, ...]:
     # Codex only reads its user registry. Claude also applies project overrides.
     if config_io.is_codex():
         return (config_io.codex_home() / "config.toml",)
-    project = Path(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()))
-    return (config_io.claude_home() / "settings.json", project)
+    return (config_io.claude_home() / "settings.json", folder or project())
 
 
-def snapshot_path(base: Path) -> Path:
+def snapshot_path(base: Path, folder: Path | None = None) -> Path:
     """Separate project/profile settings without persisting the working path."""
-    key = "\0".join(os.path.normcase(str(p.resolve())) for p in _scope())
+    key = "\0".join(os.path.normcase(str(p.resolve())) for p in _scope(folder))
     digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
     return base / f"index-{digest}.json"
 
 
-def find_project(base: Path) -> None:
-    """Start an operation from the project that owns an index, at or above here.
+# A hook is told which project was opened. A tool is not: it starts wherever the
+# agent happens to be, often below the project, and an index is named after the
+# project. The two functions below work out what an operation is about. Codex
+# has one index for the whole profile and needs neither.
 
-    A hook is told which project was opened. A tool is not: it starts wherever
-    the agent happens to be, often below the project, and the index is named
-    after the project. Without any index the working directory stays the project.
+
+def find_project(base: Path) -> None:
+    """Show the nearest index at or above here. Its folder may not be the opened
+    project, so the answer names it. Without any index the folder stays as it is.
     """
-    if config_io.is_codex():
-        return  # one index for the whole profile
-    start = Path(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()))
-    for folder in (start, *start.parents):
-        os.environ["CLAUDE_PROJECT_DIR"] = str(folder)
-        if snapshot_path(base).is_file():
-            return
-    os.environ["CLAUDE_PROJECT_DIR"] = str(start)
+    here = project()
+    owner = next((f for f in (here, *here.parents) if snapshot_path(base, f).is_file()), here)
+    os.environ["CLAUDE_PROJECT_DIR"] = str(owner)
+
+
+def projects_to_build(base: Path) -> list[Path]:
+    """Every folder that may be the opened project: the owners of the indexes at
+    or above here, and the repository around here (outside any, this folder),
+    which may have been opened without getting an index.
+
+    From the top down. The vector cache keeps only the skills of the index built
+    last, and that should be the nearest one.
+    """
+    here = project()
+    above = (here, *here.parents)
+    root = next((f for f in above if (f / ".git").exists()), here)
+    return [f for f in reversed(above) if f == root or snapshot_path(base, f).is_file()]
 
 
 def _read(path: Path, limit: int) -> bytes:

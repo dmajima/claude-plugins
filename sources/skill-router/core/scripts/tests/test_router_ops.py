@@ -131,13 +131,18 @@ class AnswerTests(unittest.TestCase):
                          {"content_hash": None, "model": "other", "idx": None, "generated_at": None})
         self.assertIsNone(self._run("router-embedding-cache", "--show", "demo:missing")["entry"])
 
+    def test_answer_names_the_folder_only_where_there_is_one_index_per_folder(self) -> None:
+        self.assertEqual(self._run("router-status")["project"], str(self.root))
+        with mock.patch.dict(os.environ, SKILL_ROUTER_HOST="codex", CODEX_HOME=str(self.root / "codex")):
+            self.assertNotIn("project", self._run("router-status"))
+
     def test_refused_storage_says_why_and_repeats_nothing(self) -> None:
         self._index(generated_at=PLANTED)
         with mock.patch.object(config_io, "require_private_storage", side_effect=config_io.StorageRefused("TRACKED")):
             for action in (("router-status",), ("router-status", "--clean"), ("router-embedding-cache",)):
                 self.assertEqual(self._run(*action), {
                     "base": str(self.base), "venv_base": str(self.root / "venv"), "toggle": "on",
-                    "usable": False, "reason": "TRACKED"})
+                    "project": str(self.root), "usable": False, "reason": "TRACKED"})
 
 
 if __name__ == "__main__":

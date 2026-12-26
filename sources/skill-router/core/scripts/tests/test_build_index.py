@@ -418,6 +418,40 @@ class BuildEntryPointSmokeTests(unittest.TestCase):
                 store.find_project(self.base)
                 self.assertEqual(Path(os.environ["CLAUDE_PROJECT_DIR"]), expected)
 
+    def test_rebuild_covers_every_folder_that_may_be_the_opened_one(self) -> None:
+        """索引のある上のフォルダの全部と、Git のルート（外なら、いるフォルダ）を、近いものを最後にして作ること。"""
+        store = build_index.index_store
+        top = Path(self._tmp.name).resolve() / "work"
+        repo, below, plain = top / "repo", top / "repo/src/app", top / "plain"
+        for folder in (repo / ".git", below, plain):
+            folder.mkdir(parents=True)
+
+        def covered(folder: Path) -> list[Path]:
+            with mock.patch.dict(os.environ, SKILL_ROUTER_HOST="claude", CLAUDE_PROJECT_DIR=str(folder)):
+                return store.projects_to_build(self.base)
+
+        def index(folder: Path) -> None:
+            with mock.patch.dict(os.environ, SKILL_ROUTER_HOST="claude"):
+                store.snapshot_path(self.base, folder).write_text("{}", encoding="utf-8")
+
+        self.assertEqual((covered(below), covered(plain)), ([repo], [plain]))
+        index(top)
+        self.assertEqual((covered(below), covered(plain)), ([top, repo], [top, plain]))
+        index(below)
+        self.assertEqual((covered(below), covered(repo)), ([top, repo, below], [top, repo]))
+
+    def test_rebuild_of_an_operation_builds_each_of_them(self) -> None:
+        """操作のときだけ、範囲の全部を順に作ること。フックと Codex は、渡された 1 つだけ。"""
+        folders = [self.base / "one", self.base / "two"]
+        for host, argv, expected in (("claude", ["--find-project"], folders), ("claude", [], [self.base]), ("codex", ["--find-project"], [self.base])):
+            built: list[Path] = []
+            with self.subTest(host=host, argv=argv), \
+                    mock.patch.dict(os.environ, SKILL_ROUTER_HOST=host, CODEX_HOME=str(self.base), CLAUDE_PROJECT_DIR=str(self.base)), \
+                    mock.patch.object(build_index.index_store, "projects_to_build", return_value=folders), \
+                    mock.patch.object(build_index, "build", side_effect=lambda: built.append(build_index.index_store.project())):
+                self.assertEqual(build_index.main(argv), 0)
+                self.assertEqual(built, expected)
+
     def test_unwritable_index_keeps_the_previous_one(self) -> None:
         """`index.json` をディレクトリとして同梱されても例外を外へ出さない。
 

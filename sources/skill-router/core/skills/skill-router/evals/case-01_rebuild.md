@@ -31,7 +31,8 @@ router のインデックスを再構築して
 | 標準出力 | `index-<scope>.json` の `stats` フィールドの抜粋（`total_skills_indexed` / `skills_with_evals` / `skipped_plugins` / `scan_duration_ms`）と `inverted` の `stats.skipped_overgeneric_keywords` |
 | venv 未構築時 | 軽量 venv で実行され heuristic のみで再構築される（`stats.embedding.enabled=false`） |
 | 副作用 | `<base>/index-<scope>.json`（本体と逆引き）の `generated_at` 更新（`embedding.enabled=true` 時は `embeddings_cache/vectors.npz` + `manifest.json` も差分更新） |
-| 失敗時 | 終了コード 1 と理由コードを伝え、`<base>/error.log` があれば末尾を要約する。前の索引は残る。索引を書き換えられないだけなら終了コードは 0 なので、`generated_at` で成功を確かめる |
+| 作る範囲（Claude Code） | 作業ディレクトリから上へ見つかる索引の全部と、Git のルート（Git の外なら作業ディレクトリ）の分（case-31） |
+| 失敗時 | 終了コード 1 と理由コード（途中の失敗なら `INDEX_FAILED`）を伝え、`<base>/error.log` があれば末尾を要約する。前の索引は残る。索引を書き換えられないだけなら終了コードは 0 なので、`generated_at` で成功を確かめる |
 
 ## 分岐の根拠
 

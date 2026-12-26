@@ -35,7 +35,7 @@
 | ファイル | 説明 |
 |---------|------|
 | `routing/build_index.py` | インストール済みスキルを走査して 索引と逆引きを一括で発行する |
-| `routing/index_store.py` | 設定先ごとの `index-<scope>.json` を選択し、読み込む。操作では、作業ディレクトリから上へ、索引のあるプロジェクトを探す |
+| `routing/index_store.py` | 設定先ごとの `index-<scope>.json` を選択し、読み込む。操作では、見る索引（作業ディレクトリから上へ、いちばん近いもの）と、作り直す範囲を決める |
 | `routing/route.py` | プロンプトのスコアリングと、モデルに渡す文の生成。high / mid / low の帯判定を行う |
 | `routing/config_io.py` | `config.json` のローダと、`<base>` / `<venv-base>` の受け取り（`resolve_base_dir()` / `resolve_venv_base()`）。置き場の確認（追跡・リンク・除外の状態）と、使わないときの理由（`StorageRefused`）もここにある。`build_index` と `route` が共用 |
 | `routing/text_tokens.py` | キーワード抽出。索引構築（`build_index`）と照合（`route`）が同一規則を使うための単一の出典 |

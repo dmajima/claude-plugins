@@ -185,10 +185,13 @@ def main(argv: list[str]) -> int:
     action, toggle, *args = argv
     inspect = {"router-status": status, "router-embedding-cache": cache}[action]
     base = config_io.resolve_base_dir()
+    codex = config_io.is_codex()
     if args[:1] == ["--find-project"]:
-        index_store.find_project(base)
         args = args[1:]
-    answer = {"base": str(base), "venv_base": str(config_io.resolve_venv_base()), "toggle": toggle}
+        if not codex:
+            index_store.find_project(base)
+    answer = {"base": str(base), "venv_base": str(config_io.resolve_venv_base()), "toggle": toggle,
+              **({} if codex else {"project": str(index_store.project())})}
     try:
         config_io.require_private_storage(base)
     except config_io.StorageRefused as exc:

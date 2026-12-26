@@ -594,8 +594,6 @@ def main(argv: Sequence[str] = ()) -> int:
     reason. Returning 0 for a failure made it look as if there was no skill.
     """
     try:
-        if "--find-project" in argv:
-            index_store.find_project(resolve_base_dir())
         # Record "the venv was used" from the process that actually runs in it
         # (see venv_lifecycle.touch_last_used_if_active).  A no-op under the
         # system interpreter.
@@ -605,7 +603,12 @@ def main(argv: Sequence[str] = ()) -> int:
             venv_lifecycle.touch_last_used_if_active()
         except Exception:  # pragma: no cover - never block indexing
             pass
-        build()
+        if "--find-project" in argv and not config_io.is_codex():
+            for project in index_store.projects_to_build(resolve_base_dir()):
+                os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+                build()
+        else:
+            build()
         return 0
     except config_io.StorageRefused:
         return config_io.EXIT_STORAGE_REFUSED

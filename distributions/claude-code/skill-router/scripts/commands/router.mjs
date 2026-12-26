@@ -21,17 +21,19 @@ const reasons = {
   RUNTIME_FAILED: () => 'Python の環境を作れない。空き容量と、書き込みの権限を確かめる',
   PLACE_UNKNOWN: () => '保存先を決められない。設定フォルダとデータ領域が絶対パスで、途中にリンクが無いことを確かめる',
   PLACE_REFUSED: () => '保存先を使わない。理由は router-status の reason に出る',
+  INDEX_FAILED: () => '索引を作り直せない。前の索引は残っている。router-status の base にある error.log の末尾を見る',
   HOME_UNKNOWN: () => 'OS のアカウント情報から、ホームを求められない'
 }
 const explain = (code, detail) => `skill-router: 操作できない（${code}）${reasons[code] ? '。' + reasons[code](detail) : ''}`
 
-// ホストは、操作には、データ領域も、開いているプロジェクトの場所も渡さない。データ領域は自分の導入先から求める。
+// ホストは、操作には、データ領域も、開いているプロジェクトの場所も渡さない。データ領域は自分の導入先から求める。変数に値があっても、
+// 別のプラグインのフックの中から起こしたセッションや、開いた案件の設定が残したものなので、導入先から求められないときだけ使う。
 // プロジェクトは作業ディレクトリとみなし、索引の持ち主を、そこから上へ Python の側で探す（--find-project）。
 function openHere(host) {
   const known = process.env.CLAUDE_PROJECT_DIR
   const project = known || process.cwd()
   const config = host === 'codex' ? process.env.CODEX_HOME : process.env.CLAUDE_CONFIG_DIR
-  const given = { host, config, project, ...(host === 'claude' && { data: process.env.CLAUDE_PLUGIN_DATA || installedData(pluginRoot, config) }) }
+  const given = { host, config, project, ...(host === 'claude' && { data: installedData(pluginRoot, config) ?? process.env.CLAUDE_PLUGIN_DATA }) }
   return { ...openRouter(given, [process.cwd(), project]), find: known ? [] : ['--find-project'] }
 }
 
@@ -41,6 +43,7 @@ function python(router, script, args) {
   if (!file) throw new HookFailure('RUNTIME_FAILED')
   const { status } = runPython(router, file, script, args, { stdio: ['ignore', 'inherit', 'inherit'] })
   if (status === refused) throw new HookFailure('PLACE_REFUSED')
+  if (status !== 0 && script === 'routing/build_index.py') throw new HookFailure('INDEX_FAILED')
   return status ?? 1
 }
 
@@ -59,8 +62,9 @@ function turnOff(router) {
 }
 
 function turnOn(router) {
-  // どれか 1 つの場所でも使えなければ、どの印も消さない。追跡されている印を残して、ほかだけを消すと、止まったままになる。
-  if (router.flags.at(-1) === null) throw new Refused(failed)
+  // 途中のリンクなどで使えない場所は、印を見る側（isDisabled）も見ないので、数えない。残りのどれか 1 つの印でも消してよい場所に
+  // 無ければ、どれも消さない。追跡されている印を残して、ほかだけを消すと、止まったままになる。
+  if (!router.base) throw new Refused(failed)
   const flags = [...new Set(router.flags.filter(base => base && lstatSync(flagOf(base), { throwIfNoEntry: false })))]
   if (flags.some(base => !checkStorage(base, router.home).usable)) throw new Refused(failed)
   for (const base of flags) rmSync(flagOf(base))

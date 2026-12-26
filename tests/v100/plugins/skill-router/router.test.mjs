@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
-import { hosts } from '../../support/fire.mjs'
+import { distributionOf, hosts } from '../../support/fire.mjs'
 import { linkDirectory } from '../../support/links.mjs'
 import { assertUnchanged, filesUnder, git, initialize, launch, snapshot, windows } from '../../support/repo.mjs'
 import { machine, onlyNode, placePlugin, put, python, scriptsOf, trap, withPython } from './support.mjs'
@@ -290,7 +290,7 @@ describe('skill-router の操作', { concurrency: 4 }, () => {
         assert.equal((await pc.ask(wanted, options)).stderr, '[recommend] not checked: PLACE_REFUSED\n')
         assert.equal((await pc.start('startup', options)).stderr, '[build-index] not checked: PLACE_REFUSED\n')
       }
-      for (const args of [['router-status'], ['router-status', '--clean'], ['router-embedding-cache']]) assert.deepEqual(await answer(pc, args, 0, options), { base, venv_base: venv, toggle: 'on', usable: false, reason })
+      for (const args of [['router-status'], ['router-status', '--clean'], ['router-embedding-cache']]) assert.deepEqual(await answer(pc, args, 0, options), { base, venv_base: venv, toggle: 'on', project: pc.repo, usable: false, reason })
       assert.match((await operate(pc, ['router-rebuild'], 1, options)).stderr, /^skill-router: 操作できない（PLACE_REFUSED）。/)
       assertUnchanged(before, snapshot(base), reason)
     }
@@ -403,6 +403,101 @@ describe('skill-router の操作', { concurrency: 4 }, () => {
     }
   })
 
+  test('V100-07 作り直しは、上へ見つかる索引の全部と、Git のルートの分を作る。状態は、どのフォルダを見ているかを答える', withPython, async t => {
+    const { pc } = finance(t, 'claude')
+    const root = pc.installSelf(), data = join(pc.config, 'plugins/data/skill-router-market'), old = '2020-01-01T00:00:00+00:00'
+    const bare = { CLAUDE_PLUGIN_DATA: undefined, CLAUDE_PROJECT_DIR: undefined }
+    // 開いたフォルダの場所は、フックにだけ渡される。
+    const opened = folder => {
+      const fire = (name, more) => pc.run({ session_id: 'sample', cwd: folder, hook_event_name: name, ...more }, { root, cwd: folder, env: { CLAUDE_PLUGIN_DATA: data, CLAUDE_PROJECT_DIR: folder } })
+      return { start: () => fire('SessionStart', { source: 'startup' }), ask: () => fire('UserPromptSubmit', { prompt: wanted }) }
+    }
+    const operation = (action, cwd, code = 0) => operate(pc, [action], code, { package: root, env: bare, cwd })
+    const seen = async cwd => { const { project, generated_at: made, stats } = JSON.parse((await operation('router-status', cwd)).stdout); return [project, made === null ? null : made === old ? 'old' : 'new', stats?.total_skills_indexed ?? null] }
+    const indexes = () => readdirSync(data).filter(path => path.startsWith('index-'))
+    const age = () => { for (const file of indexes()) put(join(data, file), { ...read(join(data, file)), generated_at: old }) }
+    const below = join(pc.repo, 'src/app'), plain = join(pc.root, 'Git の外/資料')
+    for (const folder of [data, below, plain]) mkdirSync(folder, { recursive: true })
+
+    // 索引がまだ無いとき。いるフォルダではなく、Git のルートの分だけを作る。
+    assert.deepEqual(await seen(below), [below, null, null])
+    await operation('router-rebuild', below)
+    assert.equal(indexes().length, 1)
+    assert.deepEqual(await seen(below), [pc.repo, 'new', 1])
+    assert.ok((await opened(pc.repo).ask()).said, 'フックの使う索引ではないものを作った')
+
+    // 親のフォルダだけを、前に開いたことがあるとき。親の索引を見ていることが分かり、作り直すと、両方ができる。
+    for (const file of indexes()) rmSync(join(data, file))
+    await opened(pc.root).start()
+    age()
+    assert.equal((await opened(pc.repo).ask()).stderr, '[recommend] not checked: NO_RECOMMENDATION\n')
+    assert.deepEqual(await seen(pc.repo), [pc.root, 'old', 1])
+    await operation('router-rebuild', pc.repo)
+    assert.deepEqual([indexes().length, await seen(pc.root), await seen(pc.repo)], [2, [pc.root, 'new', 1], [pc.repo, 'new', 1]])
+    assert.ok((await opened(pc.repo).ask()).said)
+
+    // 下のフォルダも開いたことがあれば、その分と、上の全部。増えはしない。
+    await opened(below).start()
+    age()
+    await operation('router-rebuild', below)
+    assert.deepEqual([indexes().length, await seen(below), await seen(pc.repo), await seen(pc.root)], [3, [below, 'new', 1], [pc.repo, 'new', 1], [pc.root, 'new', 1]])
+
+    // Git の外では、いるフォルダの分。
+    await operation('router-rebuild', plain)
+    assert.deepEqual([indexes().length, await seen(plain)], [4, [plain, 'new', 1]])
+
+    // どれにも当たらないフォルダ（リポジトリの途中）を開いているとき。host.md のとおり、開いている場所を渡せば、その分を作る。
+    const middle = join(pc.repo, 'src'), given = { package: root, cwd: middle, env: { ...bare, CLAUDE_PROJECT_DIR: middle } }
+    await operate(pc, ['router-rebuild'], 0, given)
+    assert.deepEqual([indexes().length, (await answer(pc, ['router-status'], 0, given)).project], [5, middle])
+    assert.ok((await opened(middle).ask()).said)
+  })
+
+  test('V100-08 索引を作り直せないときは、理由コードと、できることを示す。前の索引は残る', withPython, async t => {
+    await Promise.all(hosts.map(async host => {
+      const { pc, index } = finance(t, host)
+      await pc.start()
+      const file = await index(), before = readFileSync(file)
+      // 途中で落ちる部品。Python の出した文は、答えに出さない。
+      const packed = join(pc.root, '壊れた写し/skill-router')
+      cpSync(distributionOf('skill-router', host), packed, { recursive: true })
+      writeFileSync(join(packed, 'scripts/routing/index_store.py'), readFileSync(join(packed, 'scripts/routing/index_store.py'), 'utf8').replace('def build_inverted_index(', 'def build_inverted_index(*_, **__):\n    raise RuntimeError("sample")\n\n\ndef unused('))
+      const { stdout, stderr } = await operate(pc, ['router-rebuild'], 1, { package: packed })
+      assert.equal(stdout, '')
+      assert.match(stderr, /^skill-router: 操作できない（INDEX_FAILED）。.*前の索引は残っている.*error\.log/, host)
+      assert.ok(!stderr.includes('sample'), stderr)
+      assert.deepEqual(readFileSync(file), before, `${host}: 前の索引に触れた`)
+      assert.match(readFileSync(join(pc.base, 'error.log'), 'utf8'), /RuntimeError/)
+    }))
+  })
+
+  test('V100-08 操作は、引き継いだ CLAUDE_PLUGIN_DATA より、自分の導入先から求めた場所を使う', withPython, async t => {
+    const { pc } = finance(t, 'claude')
+    const root = pc.installSelf(), data = join(pc.config, 'plugins/data/skill-router-market'), other = join(pc.root, '別のプラグインの領域')
+    await pc.start('startup', { root, env: { CLAUDE_PLUGIN_DATA: data } })
+    // 別のプラグインのフックの中から起こしたセッションや、開いた案件の設定が残した値。
+    const env = { CLAUDE_PLUGIN_DATA: other }
+    const state = await answer(pc, ['router-status'], 0, { package: root, env })
+    assert.deepEqual([state.base, state.venv_base, state.stats?.total_skills_indexed], [data, data, 1])
+    await operate(pc, ['router-rebuild'], 0, { package: root, env })
+    assert.ok((await operate(pc, ['router-toggle', 'off'], 0, { package: root, env })).stdout.includes(join(data, 'disabled')))
+    assert.ok(!existsSync(other), '引き継いだ場所を使った')
+  })
+
+  test('V100-12 設定フォルダの側だけがリンクを通る端末でも、推薦は動き、停止した後に再開できる', withPython, async t => {
+    const { pc } = finance(t, 'claude')
+    linkDirectory(pc.config, '.local', join(pc.root, '移した .local'))
+    await pc.start()
+    assert.ok((await pc.ask(wanted)).said)
+    await operate(pc, ['router-toggle', 'off'])
+    assert.equal((await pc.ask(wanted)).stderr, '[recommend] not checked: DISABLED\n')
+    assert.equal((await operate(pc, ['router-toggle', 'on'])).stdout, 'skill-router toggled ON (cleared 1 flag(s))\n')
+    assert.ok((await pc.ask(wanted)).said)
+    // 使う場所が 1 つも無ければ、再開したとは言わない。
+    const nowhere = { CLAUDE_PLUGIN_DATA: join(pc.config, '.local/router'), CLAUDE_PROJECT_DIR: pc.root }
+    for (const action of ['off', 'on']) assert.equal((await operate(pc, ['router-toggle', action], 1, { env: nowhere })).stderr, refusal, action)
+  })
+
   test('V100-08 引数の誤りは終了コード 2、動けないときは 1 と理由コード。どちらも、何も書かない', async t => {
     for (const host of hosts) {
       const pc = machine(t, host)
@@ -420,7 +515,10 @@ describe('skill-router の操作', { concurrency: 4 }, () => {
       }
       await missing('PYTHON_MISSING', 'Python 3.11 以上が PATH に無い', { PATH: pc.root })
       await missing('PLACE_UNKNOWN', '設定フォルダ', { CLAUDE_PLUGIN_DATA: undefined, CLAUDE_PROJECT_DIR: pc.root, CLAUDE_CONFIG_DIR: 'relative', CODEX_HOME: 'relative' })
-      assert.equal((await operate(pc, ['router-toggle', 'on'], 1, { env: { CLAUDE_CONFIG_DIR: 'relative', CODEX_HOME: 'relative' } })).stderr, refusal)
+      // Claude Code は、使う場所（データ領域）があるので再開できる。Codex は、設定フォルダのほかに場所が無い。
+      const relative = { env: { CLAUDE_CONFIG_DIR: 'relative', CODEX_HOME: 'relative' } }
+      if (host === 'claude') assert.equal((await operate(pc, ['router-toggle', 'on'], 0, relative)).stdout, 'skill-router toggled ON (cleared 0 flag(s))\n')
+      else assert.equal((await operate(pc, ['router-toggle', 'on'], 1, relative)).stderr, refusal)
       // 専用のデータ領域は、使えるかを見るために作る。中には何も置かない。
       assert.deepEqual(filesUnder(pc.data), [])
       assertUnchanged(before, snapshot(pc.root, { except: ['data'] }), host)
