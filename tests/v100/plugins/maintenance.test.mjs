@@ -3,7 +3,7 @@
 // cleanup-preview.md・portable-settings.md、phase-secret-filter.md、配布先ごとの host.md）から決める。
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -40,6 +40,8 @@ async function refuses(path, args, options) {
   shown(result)
   return result.stderr
 }
+// Windows では、権限の要らないジャンクションを使う。
+const linkTo = (target, path) => symlinkSync(target, path, windows ? 'junction' : 'dir')
 // Windows は、場所を書かない命令を、作業ディレクトリから先に探す。開いた案件に、何もしない偽物を置く。
 const plant = (root, name) => copyFileSync('C:\\Windows\\System32\\whoami.exe', join(root, name))
 const exposed = { NoDefaultCurrentDirectoryInExePath: undefined }
@@ -141,7 +143,7 @@ describe('maintenance 整理の候補', { concurrency: 4 }, () => {
       ['20240102_03_別名の元', 'unsafe-progress'], ['20240102_04_別名', 'unsafe-progress']])
     const outer = join(dirname(root), 'リンクの案件')
     mkdirSync(outer)
-    symlinkSync(join(root, '.agent'), join(outer, '.agent'), windows ? 'junction' : 'dir')
+    linkTo(join(root, '.agent'), join(outer, '.agent'))
     await refuses(tool, ['--root', outer])
   })
 
@@ -170,6 +172,15 @@ describe('maintenance 整理の候補', { concurrency: 4 }, () => {
     const reasons = Object.fromEntries(kept.map(({ name, reason }) => [name, reason]))
     assert.deepEqual(reasons, { '20261213_01_確認': 'active', [tasks[0].task]: 'active', [tasks[1].task]: 'paused', [tasks[2].task]: 'handoff',
       [held.task]: 'lock-or-draft', [former.task]: 'lock-or-draft', [conflicted.task]: 'lock-or-draft' })
+  })
+
+  test('ロック・下書き・競合の名前は、綴りの違いと、退けたロックも含めて残す', async t => {
+    const { task, preview } = desk(t)
+    // <名前>.lock-<8 桁> は、investigation が、残ったロックを退けるときの名前。
+    const names = ['progress.md.lock-1a2b3c4d', 'PROGRESS.MD.LOCK', 'progress.conflict.md', 'progress.md.Draft']
+    names.forEach((name, i) => write(task(`20250101_0${i + 1}_見本`), name, ''))
+    const { candidates, protected: kept } = await preview()
+    assert.deepEqual([candidates, kept.map(({ reason }) => reason)], [[], names.map(() => 'lock-or-draft')])
   })
 
   test('旧い書式と読み違えやすい書き方では、最後の状態行が「完了」と読めるものだけを候補にする', async t => {
@@ -260,6 +271,23 @@ describe('maintenance 整理の閾値', { concurrency: 4 }, () => {
     assert.deepEqual(readdirSync(join(root, '.agent/.local')).sort(), ['cleanup-config.json', 'work'])
   })
 
+  test('ほかの変更のロックがあれば、それと分かる理由で止まる。何も書かず、ロックも消さない', async t => {
+    const { root, ask, refused } = bench(t)
+    const change = ['--set-days', '9', '--gitignore', 'add']
+    const { digest } = await ask(...change)
+    remove(root, '.gitignore')
+    const lock = join(root, `${saved}.lock`)
+    mkdirSync(lock)
+    const before = snapshot(root)
+    const said = await refused(...change, '--apply', digest)
+    assert.match(said, /^LOCKED: .*\.agent\/\.local\/cleanup-config\.json\.lock/)
+    assert.ok(!said.includes(root), '端末のパスを出した')
+    assertUnchanged(before, snapshot(root))
+    assert.ok(existsSync(lock))
+    rmdirSync(lock)
+    assert.equal((await ask(...change, '--apply', digest)).policy.days, 9)
+  })
+
   test('旧配置の整理設定があっても、読み書きせず、今の案件の閾値と判定に使わない', async t => {
     const { root } = project(t)
     const place = temporary(t)
@@ -295,6 +323,10 @@ describe('maintenance 整理の閾値', { concurrency: 4 }, () => {
     // 既に入っていれば、重ねて足さない。
     assert.equal((await change('--set-days', '80', '--gitignore', 'add')).gitignoreAppend, null)
     assert.equal(readText(root, '.gitignore'), '/.agent/.local/\n')
+    // 作業領域は除外していても、閾値のファイルだけ除外を取り消していれば、入っていないと答える。1 行を足せば、入る。
+    write(root, '.gitignore', `/.agent/.local/*\n!/${saved}\n`)
+    assert.equal((await ask('--show')).ignored, false)
+    assert.equal((await change('--set-days', '70', '--gitignore', 'add')).ignored, true)
   })
 
   test('追跡済みのファイル、リンク、入れ子のリポジトリ、ルートでない場所では、理由コードを出して止まる', async t => {
@@ -310,7 +342,7 @@ describe('maintenance 整理の閾値', { concurrency: 4 }, () => {
     await stopped('NOT_GIT_ROOT', root => join(root, '.agent'))
     await stopped('LINKED_PATH', root => {
       const outer = join(dirname(root), '別の名前')
-      symlinkSync(root, outer, windows ? 'junction' : 'dir')
+      linkTo(root, outer)
       return outer
     })
     await stopped('LINKED_PATH', root => {
@@ -453,6 +485,7 @@ describe('maintenance Codex の更新', () => {
     t.after(() => { process.env.CODEX_HOME = prior })
     return { root, profile, made: host([entry('a', forms.標準の形式)]), args: ['--target', 'current-project', '--root', root] }
   }
+  const whole = ['--target', 'all']
 
   test('今の案件だけの更新は、案件の中の設定フォルダが除外されているときだけ動き、カタログは更新しない', t => {
     for (const folder of ['.agent/.local/codex', '.agent/.local/profiles/codex']) {
@@ -467,44 +500,90 @@ describe('maintenance Codex の更新', () => {
     const { root, made, args } = confined(t)
     remove(root, '.gitignore')
     const before = snapshot(root)
-    assert.throws(() => made.run(...args), { reason: 'NOT_IGNORED' })
+    for (const range of [args, whole]) {
+      assert.throws(() => made.run(...range), { reason: 'NOT_IGNORED' })
+      for (const more of [['--dry-run'], ['--apply', 'x']]) assert.match(await refuses('update/codex-update.mjs', [...range, ...more]), /^NOT_IGNORED: .*認証情報/)
+    }
     assert.deepEqual(made.calls, [])
-    for (const more of [['--dry-run'], ['--apply', 'x']]) assert.match(await refuses('update/codex-update.mjs', [...args, ...more]), /^NOT_IGNORED: .*認証情報/)
     assertUnchanged(before, snapshot(root))
     // 作業領域は除外していても、設定フォルダの除外を取り消しているか、認証情報のファイルだけを除外しているなら、同じ。
     const inner = '.agent/.local/codex/.gitignore'
     for (const [rules, own] of [['/.agent/.local/*\n!/.agent/.local/codex/\n'], ['auth.json\n'], ['', '*\n!auth.json\n']]) {
       write(root, '.gitignore', rules)
       if (own) write(root, inner, own)
-      assert.throws(() => made.run(...args), { reason: 'NOT_IGNORED' }, rules + own)
+      for (const range of [args, whole]) assert.throws(() => made.run(...range), { reason: 'NOT_IGNORED' }, rules + own)
     }
     assert.deepEqual(made.calls, [])
     // 設定フォルダが丸ごと除外されていれば、書き方は問わない。
     for (const [rules, own] of [['/.agent/.local/codex/\n', '\n'], ['/.agent/\n', '\n'], ['', '*\n']]) {
       write(root, '.gitignore', rules)
       write(root, inner, own)
-      assert.equal(made.run(...args).dryRun, true, rules + own)
+      for (const range of [args, whole]) assert.equal(made.run(...range).dryRun, true, rules + own)
     }
   })
 
   test('追跡済み・リンク・入れ子のリポジトリ・Git の外と、案件に限定できない設定フォルダでも、CLI を起こさずに止まる', t => {
-    const stopped = (expected, prepare, options) => {
+    // ranges は、止まる範囲。全体の更新は、分けて置いた設定フォルダを指しているときだけ確かめる。
+    const stopped = (expected, prepare, { ranges = args => [args, whole], ...options } = {}) => {
       const { root, profile, made, args } = confined(t, options)
       prepare(root, profile)
-      assert.throws(() => made.run(...args), expected)
+      for (const range of ranges(args)) assert.throws(() => made.run(...range), expected, range.join(' '))
       assert.deepEqual(made.calls, [])
     }
+    const away = (path, keep) => { const place = join(temporary(t), 'よそ'); mkdirSync(join(place, keep), { recursive: true }); rmSync(path, { recursive: true }); linkTo(place, path) }
     stopped({ reason: 'TRACKED_FILES' }, (root, profile) => { write(profile, 'config.toml', ''); git(root, 'add', '-f', '.agent/.local/codex/config.toml') })
     stopped({ reason: 'NESTED_REPOSITORY' }, (root, profile) => { mkdirSync(join(profile, '.git')) })
+    stopped({ reason: 'NESTED_REPOSITORY' }, root => { mkdirSync(join(root, '.agent/.git')) })
     stopped({ reason: 'NESTED_REPOSITORY' }, root => { mkdirSync(join(root, '.agent/.local/profiles/.git')) }, { folder: '.agent/.local/profiles/codex' })
-    stopped({ reason: 'NOT_GIT_ROOT' }, root => { remove(root, '.git') })
-    // 通常のホーム、案件の別の場所、リンク、存在しない場所。
-    stopped(Error, () => { process.env.CODEX_HOME = join(home, 'codex') })
-    stopped(Error, () => { delete process.env.CODEX_HOME })
-    stopped(Error, root => { process.env.CODEX_HOME = join(root, 'codex'); mkdirSync(process.env.CODEX_HOME) })
-    stopped(Error, root => { process.env.CODEX_HOME = join(root, '.agent/.local') })
-    stopped(Error, (root, profile) => { process.env.CODEX_HOME = join(root, '.agent/.local/link'); symlinkSync(profile, process.env.CODEX_HOME, windows ? 'junction' : 'dir') })
-    stopped(Error, root => { process.env.CODEX_HOME = join(root, '.agent/.local/none') })
+    // 設定フォルダまでの経路のリンク。行き先の別名を CODEX_HOME にした場合も、同じ。
+    stopped({ reason: 'LINKED_PATH' }, (root, profile) => away(profile, ''))
+    stopped({ reason: 'LINKED_PATH' }, root => away(join(root, '.agent/.local'), 'codex'))
+    stopped({ reason: 'LINKED_PATH' }, root => away(join(root, '.agent'), '.local/codex'))
+    stopped({ reason: 'LINKED_PATH' }, (root, profile) => { process.env.CODEX_HOME = join(root, '.agent/.local/link'); linkTo(profile, process.env.CODEX_HOME) })
+    // 通常のホーム、案件の別の場所、存在しない場所、Git の外は、案件だけの更新には使えない。
+    const narrow = { ranges: args => [args] }
+    stopped(Error, () => { process.env.CODEX_HOME = join(home, 'codex') }, narrow)
+    stopped(Error, () => { delete process.env.CODEX_HOME }, narrow)
+    stopped(Error, root => { process.env.CODEX_HOME = join(root, 'codex'); mkdirSync(process.env.CODEX_HOME) }, narrow)
+    stopped(Error, root => { process.env.CODEX_HOME = join(root, '.agent/.local') }, narrow)
+    stopped(Error, root => { process.env.CODEX_HOME = join(root, '.agent/.local/none') }, narrow)
+    stopped({ reason: 'NOT_GIT_ROOT' }, root => { remove(root, '.git') }, narrow)
+    process.env.CODEX_HOME = join(home, 'codex')
+  })
+
+  test('全体の更新は、設定フォルダが Git の案件の作業領域の中にあるときだけ、同じ条件で確かめる', t => {
+    const { root, profile, made } = confined(t)
+    const base = temporary(t)
+    // 作業領域が除外されていない案件。設定フォルダの指し方を変えても、中にあれば止まる。
+    write(root, '.gitignore', '\n')
+    const link = join(base, '別名')
+    linkTo(profile, link)
+    const deep = join(root, '.agent/.local/work/20250101_01_x/.agent/.local/codex')
+    mkdirSync(deep, { recursive: true })
+    for (const place of [profile, link, deep, join(root, '.agent/.local'), ...(windows ? [profile.replace('.agent', '.Agent').replace('.local', '.LOCAL')] : [])]) {
+      process.env.CODEX_HOME = place
+      assert.throws(() => made.run(...whole), { reason: 'NOT_IGNORED' }, place)
+    }
+    if (windows) {
+      linkTo(temporary(t), join(root, '.agent/.local/よそ'))
+      process.env.CODEX_HOME = join(root, '.Agent/.local/よそ')
+      assert.throws(() => made.run(...whole), { reason: 'LINKED_PATH' })
+    }
+    // ルートでない場所の作業領域は、除外の設定（/.agent/.local/）が届かない。確かめられないので止まる。
+    const inner = join(root, 'packages/a/.agent/.local/codex')
+    mkdirSync(inner, { recursive: true })
+    process.env.CODEX_HOME = inner
+    assert.throws(() => made.run(...whole), { reason: 'NOT_GIT_ROOT' })
+    assert.deepEqual(made.calls, [])
+    // 作業領域の外（通常のホームなど）と、Git の外では、除外を確かめない。
+    const outside = join(base, 'x/.agent/.local/codex')
+    for (const place of [join(root, 'codex'), join(base, 'codex'), outside]) {
+      mkdirSync(place, { recursive: true })
+      process.env.CODEX_HOME = place
+      assert.equal(made.run(...whole).dryRun, true, place)
+    }
+    delete process.env.CODEX_HOME
+    assert.equal(made.run(...whole).dryRun, true)
     process.env.CODEX_HOME = join(home, 'codex')
   })
 
@@ -705,7 +784,7 @@ describe('maintenance 設定の同期', () => {
       mkdirSync(outside)
       const link = host === 'codex' ? theirs('skills/link') : mine('skills/link')
       mkdirSync(dirname(link), { recursive: true })
-      symlinkSync(outside, link, windows ? 'junction' : 'dir')
+      linkTo(outside, link)
       for (const args of [pull, push]) assert.throws(() => run(args))
       // 同じ内容でも、設定の場所が違えば、承認は使い回せない。
       const [first, isolated] = ['設定 1', '設定 2'].map(part => join(base, part))
@@ -720,7 +799,7 @@ describe('maintenance 設定の同期', () => {
       use(isolated)
       const { digest } = run(global)
       assert.notEqual(digest, other)
-      symlinkSync(outside, join(isolated, '.local/plugins/maintenance/backup'), windows ? 'junction' : 'dir')
+      linkTo(outside, join(isolated, '.local/plugins/maintenance/backup'))
       assert.throws(() => run([...global, '--apply', digest]))
       assert.deepEqual([read(join(isolated, 'rules/rule.md')), readdirSync(outside)], ['before', []])
       use(config)
@@ -740,6 +819,50 @@ describe('maintenance 設定の同期', () => {
         unlinkSync(path)
       }
     }
+  })
+
+  test('認証情報の名前のファイルとフォルダは、どちらの向きでも対象にしない。削除の指定でも消さない', t => {
+    const { run, apply, map, pull, push, mine, theirs } = sides(t, 'claude')
+    apply(map('skills'))
+    const names = [
+      ...['json', 'yml', 'yaml'].flatMap(kind => ['credentials', 'secrets'].map(name => `${name}.${kind}`)), 'credential.json', 'secret.json', '.credentials.json', 'auth.json',
+      '.env', '.env.local', '.netrc', '.git-credentials', '.npmrc', '.pgpass', '.dockercfg', '.gitignore',
+      ...['.local', '.git', '.ssh', '.gnupg', '.aws', '.docker', '.kube'].map(folder => `${folder}/x`),
+      ...['pem', 'key', 'pfx', 'p12', 'jks', 'keystore', 'crt', 'cer', 'der', 'asc', 'gpg'].map(kind => `a.${kind}`),
+      ...['rsa', 'dsa', 'ecdsa', 'ed25519', 'xmss'].flatMap(kind => [`id_${kind}`, `id_${kind}.pub`, `id_${kind}.bak`]),
+      'serviceAccountKey.json', 'service-account.json', 'application_default_credentials.json', 'gcloud-credentials.json',
+      'my-token.txt', 'client_secret.json', 'password.txt', 'keyring.db', '大文字/ID_RSA', '大文字/.NetRC', '大文字/A.P12', '大文字/.AWS/x']
+    // 似ているが、認証情報ではない名前。
+    const plain = ['a.md', 'aws/guide.md', 'docker.md', 'id_rsa-guide.md', 'monkey.md', 'npmrc.md', 'service-accounts.md']
+    // 両側に同じものを置くと、外れていなくても差分に出ないので、置く場所を分ける。
+    for (const name of names) { put(theirs('skills/a', name), secret); put(mine('skills/b', name), secret) }
+    for (const name of plain) put(theirs('skills/a', name), 'theirs')
+    put(mine('skills/b/mine.md'), 'mine')
+    const changes = args => run(args).changes.map(({ rel, action }) => `${action} ${rel.split('/skills/')[1]}`).sort()
+    const each = action => plain.map(name => `${action} a/${name}`)
+    assert.deepEqual(changes(pull), each('add').sort())
+    assert.deepEqual(changes(push), ['add b/mine.md'])
+    assert.deepEqual(changes([...pull, '--prune']), [...each('add'), 'delete b/mine.md'].sort())
+    assert.deepEqual(changes([...push, '--prune']), ['add b/mine.md', ...each('delete')].sort())
+  })
+
+  test('ほかの適用のロックがあれば、それと分かる理由で止まる。何も書かず、ロックも消さない', async t => {
+    const { config, run, apply, map, pull, mine, theirs, local } = sides(t, 'codex')
+    apply(map('rules'))
+    put(theirs('rules/a.md'), 'theirs')
+    const lock = join(config, '.local/plugins/maintenance/sync.lock')
+    mkdirSync(lock)
+    const { digest } = run(pull)
+    assert.throws(() => run([...pull, '--apply', digest]), { reason: 'LOCKED' })
+    assert.deepEqual([existsSync(lock), existsSync(join(local, '.codex/rules/a.md'))], [true, false])
+    // 対応の登録も、同じロックで止まる。端末のパスは出さない。
+    const again = map('rules,skills')
+    const said = await refuses('sync/sync-settings.mjs', [...again, '--apply', (await passes('sync/sync-settings.mjs', again)).digest])
+    assert.match(said, /^LOCKED: .*\.local\/plugins\/maintenance\/sync\.lock/)
+    assert.ok(!said.includes(config), '端末のパスを出した')
+    rmdirSync(lock)
+    apply(pull)
+    assert.equal(read(join(local, '.codex/rules/a.md')), 'theirs')
   })
 
   test('Codex の設定は、食い違うと自動では合わせない', t => {
@@ -917,7 +1040,10 @@ describe('maintenance 配布先ごとの内容', () => {
       assert.deepEqual(readdirSync(join(place, 'skills')).sort(), ['cleanup-workspace', ...(updates ? ['plugin-updater'] : []), 'sync-settings'], target)
       // 出さない配布先には、そのスクリプトも入れない。使えないことと理由は、README に出る。
       assert.equal(readdirSync(place, { recursive: true }).some(path => /codex-update|enabled-plugins/.test(path)), updates, target)
-      assert.equal(/^\| スキル `plugin-updater` \| .*更新の手順が無い/m.test(readText(place, 'README.md')), !updates, target)
+      const guide = readText(place, 'README.md')
+      assert.equal(/^\| スキル `plugin-updater` \| .*更新の手順が無い/m.test(guide), !updates, target)
+      assert.equal(guide.includes('update-all'), updates, target)
+      assert.equal(/^### プラグインの更新$/m.test(guide), updates, target)
       for (const [path, ids] of Object.entries(operations)) {
         if (!updates && path.startsWith('skills/plugin-updater/')) continue
         for (const id of ids) assert.ok(readText(place, path).includes(`\`${id}\``), `${target} の ${id}`)

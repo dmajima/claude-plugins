@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, realpathSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { homedir } from 'node:os'
@@ -24,7 +24,7 @@ const cli = (...args) => JSON.parse(execFileSync('codex', ['plugin', ...args, '-
 // リポジトリに加えて、除外の設定に入っていないだけでも止める。確かめて続ける形にはしない。
 // 作業領域の全体ではなく、設定フォルダそのものを見る。領域の中で除外を取り消していると、全体の答えでは見落とす。
 function confineProfile(root, home) {
-  const folders = relative(join(resolve(root), area), home).split(sep)
+  const folders = relative(join(resolve(root), area), home).split(sep).filter(Boolean)
   const profile = [area, ...folders].join('/')
   const { files, ignored } = openProject(root, 'plugins')
   for (let depth = 1; depth <= folders.length; depth++) refuseNested(files, [area, ...folders.slice(0, depth)].join('/'))
@@ -32,6 +32,23 @@ function confineProfile(root, home) {
     throw Object.assign(Error('案件の中の設定フォルダが、Git の除外の設定に入っていない。認証情報を持ち得るので、続けない'), { reason: 'NOT_IGNORED' })
   }
 }
+
+// 設定フォルダが、Git の管理下にある作業領域の中なら、確かめるときのルート。作業領域の中でないか、Git の外なら undefined。
+// リポジトリのルートでない場所の作業領域には、除外の設定（/.agent/.local/）が届かない。その場所を返し、共有の検査に
+// NOT_GIT_ROOT で止めさせる。
+function projectOf(home) {
+  const names = home.split(sep)
+  const [outer, inner] = area.split('/')
+  const same = (name, known) => (process.platform === 'win32' ? name?.toLowerCase() : name) === known
+  const at = names.findLastIndex((name, i) => same(name, outer) && same(names[i + 1], inner))
+  if (at < 0) return undefined
+  const nearest = resolve(names.slice(0, at).join(sep) + sep)
+  for (let dir = nearest; ; dir = dirname(dir)) {
+    if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) return relative(join(dir, area), home).startsWith('..') ? nearest : dir
+    if (dirname(dir) === dir) return undefined
+  }
+}
+const actual = path => { try { return realpathSync.native(path) } catch { return path } }
 
 export function run(argv, command = cli) {
   const { values: args, tokens } = parseArgs({ args: argv, tokens: true, options: {
@@ -46,9 +63,16 @@ export function run(argv, command = cli) {
   if (args.target === 'current-project') {
     // A global installation cannot be narrowed to the current project by filtering IDs.
     check(args.root && process.env.CODEX_HOME && home.startsWith(join(resolve(args.root), area) + sep))
-    check(lstatSync(home).isDirectory() && realpathSync.native(home) === home)
     confineProfile(args.root, home)
-  } else check(args.root === undefined)
+    check(lstatSync(home).isDirectory() && realpathSync.native(home) === home)
+  } else {
+    check(args.root === undefined)
+    // 分けて置いた設定フォルダを指していれば、全体の更新でも同じ条件で確かめる。リンクなどの別名で指していても、行き先で確かめる。
+    for (const place of new Set([home, actual(home)])) {
+      const root = projectOf(place)
+      if (root !== undefined) confineProfile(root, place)
+    }
+  }
   const market = command('marketplace', 'list').marketplaces
   check(Array.isArray(market) && market.every(m => valid(m.name)))
   const names = market.map(m => m.name).sort()

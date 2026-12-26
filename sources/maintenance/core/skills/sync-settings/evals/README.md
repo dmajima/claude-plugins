@@ -55,3 +55,4 @@
 | [case-40](case-40_outside_git.md) | Git の外での同期 |
 | [case-41](case-41_named_host.md) | 対象のホストの名指しが要るホスト |
 | [case-42](case-42_legacy_mapping.md) | 旧配置の対応の名指し |
+| [case-43](case-43_leftover_lock.md) | 適用のロックが残っている |

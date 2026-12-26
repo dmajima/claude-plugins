@@ -12,6 +12,7 @@
 | [cleanup-preview.mjs](cleanup/cleanup-preview.mjs) | 整理候補と除外理由の確認 |
 | [sync-settings.mjs](sync/sync-settings.mjs) | 同期設定と差分の確認・適用 |
 | [git.mjs](lib/git.mjs) | 上の処理が使う、Git への問い合わせ |
+| [lock.mjs](lib/lock.mjs) | 上の処理が使う、保存と適用の排他 |
 | [_shared/work/work.mjs](_shared/work/work.mjs) | 作業 ID の採番、再開、進捗の更新。使い方は [手順](_shared/work/guide.md) |
 
 ## 利用ルール

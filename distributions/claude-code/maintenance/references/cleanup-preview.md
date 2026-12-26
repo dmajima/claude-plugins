@@ -29,11 +29,12 @@ JSON の `candidates` に候補名、`protected` に名前と理由を返す。`
 
 - 案件に `.agent/.local/` があるとき、[cleanup-config.mjs](../scripts/cleanup/cleanup-config.mjs) に `--root "<案件ルート>" --show` を渡す。設定先は同じフォルダの `cleanup-config.json`。表示に確認は要らない。明示的に「保存した閾値で確認」と言われた場合は表示された `days`、`keep-recent`、`active-session-minutes` を上記のプレビューに同名の引数で渡す。保護時間の下限は 5 分。
 - 変更の依頼は `--show` に代えて `--set-days N`、`--set-keep-recent N`、`--set-active-session-minutes N` を指定する。初期化は `--reset` を単独で使う。現在値と次の値を提示し、利用者の明示承認後に同じ引数に `--apply <digest>` を加える。不明な対象、未確認の変更、無効な値は拒否する。
-- 共通設定の対象は現在のプロジェクトだけ。旧配置（利用者の設定の場所の `.local/plugins/maintenance/`）にある整理設定は、読み書きせず、判定にも使わない。名指しされたら、そのことを伝え、同じ値が要るなら、上の操作で今の案件の閾値にする。
+- `LOCKED` で止まったら、ほかの変更が動いていないことを利用者に確かめる。途中で終わった変更の跡なら、承認を得てから `.agent/.local/cleanup-config.json.lock`（空のフォルダ）を消して、プレビューからやり直す。
+- 共通設定の対象は現在のプロジェクトだけ。旧配置（Claude Code の利用者の設定の場所の `.local/plugins/maintenance/`）にある整理設定は、読み書きせず、判定にも使わない。名指しされたら、そのことを伝え、同じ値が要るなら、上の操作で今の案件の閾値にする。
 
 ### Git の除外の設定に入っていないとき
 
-結果の `ignored` は、`.agent/.local/` が Git の除外の設定に入っているかを表す。`false` でも止めない。
+結果の `ignored` は、閾値を置く `.agent/.local/cleanup-config.json` が Git の除外の設定に入っているかを表す。`false` でも止めない。
 
 | 操作 | `ignored` が `false` のとき |
 |---|---|

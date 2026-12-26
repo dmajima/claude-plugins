@@ -36,3 +36,4 @@
 | [case-26](case-26_shared_records.md) | 作業 ID の手順が書いた進捗とロック |
 | [case-27](case-27_tracked_area.md) | 追跡済みの作業領域での閾値操作 |
 | [case-28](case-28_legacy_config.md) | 旧配置の整理設定の名指し |
+| [case-29](case-29_leftover_lock.md) | 閾値の変更のロックが残っている |

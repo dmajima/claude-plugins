@@ -1,13 +1,13 @@
 // Host-native settings <-> explicitly selected staging checkout.
 // Git transport, commit, push and PR are separate user-approved steps.
 import { createHash, randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync,
-  unlinkSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { git as gitAt } from '../lib/git.mjs'
+import { locked } from '../lib/lock.mjs'
 
 const fail = () => { throw Error('Invalid path, arguments, mapping or snapshot') }
 const check = condition => { if (!condition) fail() }
@@ -15,7 +15,16 @@ const stat = path => lstatSync(path, { throwIfNoEntry: false })
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 const stringify = obj => JSON.stringify(obj, null, 2) + '\n'
 const overlap = (a, b) => a === b || a.startsWith(b + sep) || b.startsWith(a + sep)
-const restricted = /^(?:\.git.*|\.local|\.env(?:\..*)?|\.?credentials?.*|auth\.json|.*(?:secret|token|password|keyring).*|.*\.(?:key|pem|pfx)|id_rsa|id_ed25519)$/i
+// 名前だけで外すもの。中身は読まず、差分にも出さない。フォルダなら、その下の全部を外す。
+const restricted = new RegExp('^(?:' + [
+  // Git の情報、このプラグインなどの手元のデータ、環境変数、認証情報らしい名前
+  String.raw`\.git.*|\.local|\.env(?:\..*)?|auth\.json|\.?credentials?.*|.*(?:secret|token|password|keyring).*`,
+  // 道具の認証の設定と、クラウドの鍵
+  String.raw`\.netrc|\.npmrc|\.pgpass|\.dockercfg|\.ssh|\.gnupg|\.aws|\.docker|\.kube`,
+  String.raw`serviceAccountKey\.json|service-account\.json|application_default_credentials\.json|gcloud-credentials\.json`,
+  // 鍵と証明書。公開鍵と、写し（id_rsa.bak など）も含める
+  String.raw`.*\.(?:key|pem|pfx|p12|jks|keystore|crt|cer|der|asc|gpg)|id_(?:rsa|dsa|ecdsa|ed25519|xmss)(?:\..*)?`
+].join('|') + ')$', 'i')
 const hostOnly = /\b(?:trust_level|trusted_projects|trusted_mcp_servers|auth_tokens?|http_headers|env_http_headers|auth_token|apiKeyHelper|forceLoginOrgUUID)\b["']?\s*[:=]/i
 const sensitive = /(?:\b(?:api[-_]?key|password|access[-_]?token|refresh[-_]?token|private[-_]?key|client[-_]?secret|bearer[-_]?token|authorization|auth[-_]?token|[a-z_]+_(?:KEY|TOKEN|SECRET))\b["']?\s*[:=]|-----BEGIN [^\r\n]*PRIVATE KEY-----|https?:\/\/[^/\s]+:[^/\s]+@|\b(?:sk-|gh[pousr]_)[\w-]{15,})/i
 
@@ -219,24 +228,25 @@ export function sync(argv, verify = validateCheckout) {
   if (a.apply === undefined) return { ...plan, digest, dryRun: true }
   check(digest === a.apply)
   const backup = '.local/plugins/maintenance/backup/' + randomUUID()
-  const lock = safe(global, '.local/plugins/maintenance/sync.lock')
+  const name = '.local/plugins/maintenance/sync.lock'
+  const lock = safe(global, name)
   mkdirSync(join(lock, '..'), { recursive: true, mode: 0o700 })
-  mkdirSync(lock)
-  try {
+  locked(lock, `設定の場所の ${name}`, () => {
     check(read(safe(global, state)) === text)
     for (const { dir, rel, before } of mutations) {
       check(read(safe(dir, rel)) === before)
       if (before !== null) replace(global, backup + '/' + rel, null, before)
     }
     for (const { dir, rel, before, after } of mutations) replace(dir, rel, before, after)
-  } finally { rmdirSync(lock) }
+  })
   return { ...plan, dryRun: false, backup: mutations.some(m => m.before !== null) ? backup : null }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try { console.log(JSON.stringify(sync(process.argv.slice(2)))) }
-  catch {
-    console.error('Check mapping, scope, clean checkout, UTF-8 files, sensitive keys, strategy or preview digest. Review backups before retrying.')
+  catch (error) {
+    console.error(error.reason ? `${error.reason}: ${error.message}`
+      : 'Check mapping, scope, clean checkout, UTF-8 files, sensitive keys, strategy or preview digest. Review backups before retrying.')
     process.exitCode = 1
   }
 }

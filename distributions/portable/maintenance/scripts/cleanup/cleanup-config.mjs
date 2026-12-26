@@ -1,14 +1,16 @@
 // An explicit, project-local policy for cleanup previews. No implicit settings discovery.
 import { createHash, randomUUID } from 'node:crypto'
-import { lstatSync, readFileSync, realpathSync, renameSync, writeFileSync, mkdirSync, rmdirSync } from 'node:fs'
+import { lstatSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { openProject } from '../_shared/work/repository.mjs'
+import { locked } from '../lib/lock.mjs'
 
 function check(value) { if (!value) throw Error('Invalid project, policy or arguments') }
 const defaults = { days: 30, 'keep-recent': 0, 'active-session-minutes': 5 }
 const keys = Object.keys(defaults)
+const store = '.agent/.local/cleanup-config.json' // 案件のルートからの相対
 
 function validate(policy) {
   check(Object.keys(policy).length === keys.length)
@@ -19,7 +21,7 @@ function validate(policy) {
 
 function location(root) {
   let path = root
-  for (const part of ['', '.agent', '.local', 'cleanup-config.json']) {
+  for (const part of ['', ...store.split('/')]) {
     path = join(path, part)
     const s = lstatSync(path, { throwIfNoEntry: false })
     if (part === 'cleanup-config.json' && !s) return { path, policy: defaults }
@@ -49,7 +51,7 @@ export function configure(argv) {
   check([a.show, a.reset, changes.length].filter(Boolean).length === 1)
   if (a.show) {
     check(a.apply === undefined && a.gitignore === undefined)
-    return { policy, ignored: project.ignored() }
+    return { policy, ignored: project.ignored(store) }
   }
   const next = a.reset ? defaults : { ...policy }
   for (const k of changes) {
@@ -60,25 +62,23 @@ export function configure(argv) {
   const digest = createHash('sha256').update(JSON.stringify([path, policy, next])).digest('hex')
   const append = apply => a.gitignore === 'add' ? project.addIgnoreLine(apply) : null
   if (a.apply === undefined) {
-    return { dryRun: true, policy, next, digest, ignored: project.ignored(), gitignoreAppend: append(false) }
+    return { dryRun: true, policy, next, digest, ignored: project.ignored(store), gitignoreAppend: append(false) }
   }
   check(digest === a.apply)
-  const lock = path + '.lock'
-  mkdirSync(lock)
-  try {
+  return locked(path + '.lock', store + '.lock', () => {
     check(JSON.stringify(location(root).policy) === JSON.stringify(policy))
     const gitignoreAppend = append(true)
     const temp = path + '.' + randomUUID() + '.tmp'
     writeFileSync(temp, JSON.stringify(next, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
     renameSync(temp, path)
-    return { dryRun: false, policy: next, ignored: project.ignored(), gitignoreAppend }
-  } finally { rmdirSync(lock) }
+    return { dryRun: false, policy: next, ignored: project.ignored(store), gitignoreAppend }
+  })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try { console.log(JSON.stringify(configure(process.argv.slice(2)))) }
   catch (error) {
-    // 共有の検査が止めたときは、理由コードを付ける。作業 ID と進捗の手順の 5 節で引ける。
+    // 理由コードは、共有の検査のものなら作業 ID と進捗の手順の 5 節で、LOCKED なら整理の手順で引ける。
     console.error(error.reason ? `${error.reason}: ${error.message}` : 'Check project, threshold values and preview digest.')
     process.exitCode = 1
   }
