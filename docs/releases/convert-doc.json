@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "plugin": "convert-doc",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:31:31Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "443ce364e41362b35cb403d22e369eca900c48ec",
+        "version": "5.3.2"
+      },
+      "frozen": {
+        "digest": "6190d7747db58df3b2d8743518a49fa0fb4b79b9d6b8c18d7bcfb1b580e45d0d",
+        "files": 268
+      }
+    }
+  ]
+}

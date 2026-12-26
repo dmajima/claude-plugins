@@ -1,0 +1,58 @@
+{
+  "formatVersion": 1,
+  "name": "convert-doc",
+  "skills": [
+    "doc-add-design-html",
+    "doc-add-design-pptx",
+    "doc-convert-from-pptx",
+    "doc-convert-html",
+    "doc-convert-pdf",
+    "doc-convert-pptx"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:doc-add-design-html",
+        "skill:doc-add-design-pptx",
+        "skill:doc-convert-from-pptx",
+        "skill:doc-convert-html",
+        "skill:doc-convert-pdf",
+        "skill:doc-convert-pptx"
+      ]
+    },
+    "codex": {
+      "required": [
+        "skill:doc-add-design-html",
+        "skill:doc-add-design-pptx",
+        "skill:doc-convert-from-pptx",
+        "skill:doc-convert-html",
+        "skill:doc-convert-pdf",
+        "skill:doc-convert-pptx"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:doc-add-design-html",
+        "skill:doc-add-design-pptx",
+        "skill:doc-convert-from-pptx",
+        "skill:doc-convert-html",
+        "skill:doc-convert-pdf",
+        "skill:doc-convert-pptx"
+      ]
+    },
+    "claude-code": {
+      "required": [
+        "skill:doc-add-design-html",
+        "skill:doc-add-design-pptx",
+        "skill:doc-convert-from-pptx",
+        "skill:doc-convert-html",
+        "skill:doc-convert-pdf",
+        "skill:doc-convert-pptx"
+      ]
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "convert-doc",
+  "version": "5.3.2",
+  "description": "Markdown・HTML・PDF・PowerPoint 変換とデザイン追加",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "markdown",
+    "html",
+    "pdf",
+    "pptx",
+    "powerpoint",
+    "conversion",
+    "documentation",
+    "mermaid",
+    "wiki-style",
+    "pptx-import",
+    "convert-from-pptx",
+    "design",
+    "theme"
+  ]
+}
