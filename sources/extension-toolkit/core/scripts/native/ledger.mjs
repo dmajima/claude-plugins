@@ -35,6 +35,9 @@ export function readLedger(root, name, report) {
   return null
 }
 
+// 訂正できる記録。取り込み・切替・掲載停止は、ファイルを変えた操作の記録なので、訂正では無かったことにできない。
+export const correctable = ['release', 'test', 'pending', 'approved', 'listed', 'exception']
+
 // 記録の順の決まり（設計書 11.1 節）。切替済みを旧構成へ戻さない。取り込みと新規の作成は、混ぜない。
 const orders = {
   created: state => state === null,
@@ -45,11 +48,14 @@ const orders = {
 // 先頭から畳む。state は old（台帳なし）・created・imported・switched。
 export function foldLedger(ledger) {
   // published は、一度でも掲載した版と、その内容（分からなければ null）。urgent は、実測を後に回した緊急の差し替えと例外（設計書 11.4 節）。
-  // problems は、順の決まりに合わない記録。
+  // 差し替えの basis は、戻し先の内容。problems は、順の決まりに合わない記録。訂正（correction）された記録は、無かったものとして数える。
   const state = { state: ledger ? 'created' : 'old', frozen: null, source: null, listings: {}, pending: [], results: [], published: new Map(), urgent: [], problems: [] }
   const releases = new Map() // まだ掲載していない版の記録は、後のもので置き換わる
+  const events = ledger?.events ?? []
+  const withdrawn = new Set(events.filter(event => event.type === 'correction').map(event => event.corrects))
   let known = null
-  for (const event of ledger?.events ?? []) {
+  for (const event of events) {
+    if (withdrawn.has(event.seq) && correctable.includes(event.type)) continue
     if (orders[event.type]) {
       if (!orders[event.type](known)) state.problems.push(`${event.seq} 番の ${event.type} が、${known} の後にある`)
       known = event.type
@@ -63,7 +69,7 @@ export function foldLedger(ledger) {
     if (event.type === 'withdrawn') for (const catalog of event.catalogs) state.listings[catalog] = event.mode === 'removed' ? { status: 'withdrawn', tree: event.trees?.[catalog] } : { ...state.listings[catalog], status: 'listed', version: event.version }
     if (event.type === 'withdrawn' && event.mode === 'replaced') {
       state.published.set(event.version, event.trees)
-      state.urgent.push({ version: event.version, trees: event.trees, due: event.due })
+      state.urgent.push({ version: event.version, trees: event.trees, due: event.due, basis: event.basis ?? {} })
     }
     if (event.type === 'listed') {
       state.listings[event.catalog] = { ...state.listings[event.catalog], status: 'listed', version: event.version }
@@ -72,8 +78,7 @@ export function foldLedger(ledger) {
     if (event.type === 'exception' && event.frozen) state.frozen = event.frozen
     if (event.type === 'exception' && event.version) state.urgent.push({ version: event.version, trees: event.trees, due: event.due })
     if (event.type === 'release') releases.set(event.version, Object.fromEntries(Object.entries(event.outputs).map(([target, output]) => [target, output.tree])))
-    if (event.type === 'pending') state.pending.push({ ...event, approved: false })
-    if (event.type === 'approved') for (const item of state.pending) if (event.approves.includes(item.seq)) item.approved = true
+    if (event.type === 'pending') state.pending.push(event)
     if (event.type === 'test') state.results.push(...event.results.map(result => ({ ...result, seq: event.seq, trees: event.trees ?? {}, version: event.version })))
   }
   return state
@@ -84,7 +89,8 @@ export function checkAppendOnly(root, base, name, ledger, report) {
   const where = ledgerOf(name)
   const text = gitText(root, base, where)
   if (text === null) return 0
-  const before = JSON.parse(text).events ?? []
+  let before
+  try { before = JSON.parse(text).events ?? [] } catch { throw Object.assign(Error('基準の台帳が、JSON として読めない'), { code: 'GIT_UNREADABLE' }) }
   if (!ledger || before.length > ledger.events.length || before.some((event, i) => JSON.stringify(event) !== JSON.stringify(ledger.events[i]))) report.add('LEDGER_REWRITTEN', where)
   return before.length
 }

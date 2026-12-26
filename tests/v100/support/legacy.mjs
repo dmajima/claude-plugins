@@ -160,6 +160,11 @@ export function evidence(root, name, { targets = ['claude-code', 'codex'], os, s
       ...(verdict === 'pass' ? { observed: '配布物に埋めた標識を確かめた' } : { reason: '試験のため' }), evidence: { retention: 'undecided' }
     }))))
   })
+  // 代表の Skill は、発見から成果物までの通しを、実際のモデルで確かめる（設計書 9.2 節の証拠の段）。
+  for (const target of targets) {
+    const first = results.find(result => result.target === target && result.feature.startsWith('skill:') && result.stage === 'c')
+    if (first && verdict === 'pass') first.proof = 'model'
+  }
   // 試したときの版と内容を添える。
   return { by: 'tester', version: readJson(root, `${core(name)}/plugin.json`).version, trees: placedTrees(root, name), results }
 }

@@ -50,7 +50,7 @@ describe('V100-10(a) コミットしていない内容を消さない', { concur
       const root = await switched(t)
       const from = git(root, 'rev-parse', 'HEAD')
       write(root, path, '書きかけ\n')
-      await refused(root, () => change(root, 'withdraw', '--mode', 'replace', '--from', from, '--version', '1.2.9', '--reason', '試験'), /コミットしていない/, path)
+      await refused(root, () => change(root, 'withdraw', '--mode', 'replace', '--due', '2027-01-31', '--from', from, '--version', '1.2.9', '--reason', '試験'), /コミットしていない/, path)
       assert.equal(readText(root, path), '書きかけ\n')
     }
   })

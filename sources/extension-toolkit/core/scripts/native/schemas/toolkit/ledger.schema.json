@@ -63,7 +63,7 @@
   "$defs": {
     "time": {
       "type": "string",
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z)?$"
+      "pattern": "^\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])(?:T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?Z)?$"
     },
     "commit": {
       "type": "string",
@@ -162,15 +162,18 @@
         },
         "hostVersion": {
           "type": "string",
-          "minLength": 1
+          "pattern": "^[^|\\r\\n]*[^|\\s][^|\\r\\n]*$",
+          "description": "README の表に出すので、縦線と改行を使わない"
         },
         "surface": {
           "type": "string",
           "minLength": 1
         },
         "os": {
-          "type": "string",
-          "minLength": 1
+          "enum": [
+            "windows",
+            "linux"
+          ]
         },
         "route": {
           "enum": [
@@ -201,6 +204,13 @@
         },
         "evidence": {
           "$ref": "#/$defs/evidence"
+        },
+        "proof": {
+          "enum": [
+            "cli",
+            "model"
+          ],
+          "description": "証拠の段。実際の CLI と模擬の応答（cli。省くとこれ）か、実際の CLI と実際のモデル（model）"
         }
       },
       "required": [
@@ -455,6 +465,10 @@
         "due": {
           "$ref": "#/$defs/time",
           "description": "差し替えた後に行う実測の期限"
+        },
+        "basis": {
+          "$ref": "#/$defs/trees",
+          "description": "差し替えの戻し先のコミットにあった配布物。実測合格の記録があるもの"
         }
       },
       "required": [
@@ -568,6 +582,39 @@
           },
           "required": [],
           "additionalProperties": false
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "marketplace": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "version": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "description": "依存するプラグインと、版の条件"
         }
       },
       "required": [

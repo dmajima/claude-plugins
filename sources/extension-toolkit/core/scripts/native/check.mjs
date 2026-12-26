@@ -160,8 +160,11 @@ function main() {
   const retired = []
   if (git && readGit(root, 'rev-parse', '--show-prefix') === '') checkWorkArea(root, report)
   const base = git ? resolveBase(root, args.base) : null
-  if (!base) report.add('BASE_UNAVAILABLE', '.', args.base ? `--base ${args.base}` : '')
-  else {
+  if (!base) {
+    report.add('BASE_UNAVAILABLE', '.', args.base ? `--base ${args.base}` : '')
+    // 変えたファイルの機密と、旧構成の版は、基準が無いと見られない。
+    for (const category of ['safety', 'legacy']) report.unexamined.add(category)
+  } else {
     const old = new Map([...plugins].filter(([, plugin]) => plugin.old).map(([name, plugin]) => [name, plugin.old]))
     const switched = new Set([...plugins].filter(([, plugin]) => plugin.state === 'switched').map(([name]) => name))
     retired.push(...checkLegacyVersions(root, base, old, switched, (name, message) => report.add('LEGACY_VERSION', `plugins/${name}`, message)))
@@ -188,7 +191,7 @@ function main() {
 }
 
 try { process.exitCode = main() } catch (error) {
-  if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, exitCode: 1, reason: 'FAILED', message: shownLines(error.message) }))
+  if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, exitCode: 1, reason: error.code ?? 'FAILED', message: shownLines(error.message) }))
   else console.error(shownLines(error.message))
   process.exitCode = 1
 }
