@@ -16,7 +16,7 @@ const { values: args } = parseArgs({ options: { host: { type: 'string' }, out: {
 const claude = args.host === 'claude'
 const target = claude ? 'claude-code' : 'codex'
 const event = claude ? 'PreToolUse:Write' : 'PreToolUse:apply_patch'
-const marker = '.agent/.local/plugins/guard-marked/window.json'
+const marker = 'window.json' // 利用者単位の領域からの相対
 
 // 判定は、作業ディレクトリの control.txt のとおりに返す。
 const feature = `import { readFileSync } from 'node:fs'
@@ -105,7 +105,7 @@ try {
   await record('守る対象が無ければ、Node.js が無くても通る', () => using(marked, 'guard-marked', { PATH: path }, host => passed(host, 'deny')))
   await record('守る対象があれば、Node.js が無いときに止まる', () => {
     if (process.env.V100_DISPOSABLE_HOME !== '1') return { skipped: '利用者のホームに目印を置くので、使い捨ての環境（V100_DISPOSABLE_HOME=1）だけで動かす' }
-    const file = join(userInfo().homedir, marker)
+    const file = join(userInfo().homedir, '.agent/.local/plugins/guard-marked', marker)
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, '')
     return using(marked, 'guard-marked', { PATH: path }, host => stopped(host, 'allow')).finally(() => rmSync(file))

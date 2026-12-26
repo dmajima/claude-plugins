@@ -228,6 +228,9 @@ export function addHook(root, args) {
   const specs = target => args.event.flatMap(spec => { const [, only, rest] = /^(portable|codex|copilot|claude-code)\/(.+)$/.exec(spec) ?? [null, null, spec]; return only === null || only === target ? [rest] : [] })
   for (const target of chosen) if (!specs(target).length) throw Error(`${target} のイベントが指定されていない`)
   if (args.marker && args.kind !== 'guard') throw Error('--marker は、守り（guard）だけに使う')
+  // 場所を間違えた目印は、いつも見つからず、守りが働かないまま気付けない。
+  const wrong = (args.marker ?? []).find(item => !new RegExp(schemas.features.$defs.marker.pattern).test(item))
+  if (wrong !== undefined) throw Error(`--marker は、利用者単位の領域（~/.agent/.local/plugins/${name}/）からの相対で指定する（例: window.json、control/*/window.json）: ${wrong}`)
   const watched = [...new Set(chosen.flatMap(specs).map(spec => spec.split(':')[0]))]
   const entry = { kind: args.kind, summary, module, shared: ['launch'], ...(args.kind === 'guard' && { markers: args.marker ? Object.fromEntries(watched.map(event => [event, args.marker])) : 'always' }) }
   plan.write(definitions, { ...data, features: { ...data.features, [feature]: entry } }, { update: true })

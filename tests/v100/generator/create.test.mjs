@@ -173,6 +173,23 @@ describe('V100-10(a) 追加（add-*）', { concurrency: 6 }, () => {
     assertUnchanged(before, snapshot(root))
   })
 
+  test('V100-08(a) 守りの目印は、利用者単位の領域からの相対だけを受ける。書き間違えると、守りがいつも働かない', async t => {
+    const root = await empty(t)
+    assertPassed(await create(root))
+    const guard = marker => add(root, 'add-hook', '--feature', 'edit-guard', '--kind', 'guard', '--target', 'claude-code,codex', '--event', 'PreToolUse', '--description', '編集を調べて止める', '--marker', marker)
+    const before = snapshot(root)
+    for (const marker of ['.agent/.local/plugins/fresh/window.json', '.claude/.local/plugins/fresh/window.json', '~/window.json', '/window.json', 'C:\\window.json', '../window.json', 'a//b']) {
+      const result = await guard(marker)
+      assert.equal(result.code, 1, marker)
+      assert.match(result.data.message, /からの相対/, marker)
+    }
+    assertUnchanged(before, snapshot(root))
+    assertPassed(await guard('control/*/window.json'))
+    await assertReleasable(root, '目印つきの守り')
+    const hooks = readText(root, `${output('codex', 'fresh')}/com.openai/hooks/hooks.json`)
+    assert.ok(hooks.includes('.agent/.local/plugins/fresh/control/*/window.json'), hooks)
+  })
+
   test('V100-10(a) 旧構成のままのプラグインには足さず、取り込みを案内する', async t => {
     const root = await cloned(t, 'imported', importedRepository)
     const before = snapshot(root)

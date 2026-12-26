@@ -37,6 +37,7 @@ const rejected = [
     write(root, `${core()}/scripts/test/edit-advice.mjs`, readText(root, `${core()}/scripts/hooks/edit-advice.mjs`))
     editJson(root, `${core()}/features.json`, data => { data.features['edit-advice'].module = 'scripts/test/edit-advice.mjs' })
   }, 'OUTPUT_INCOMPLETE'],
+  ['V100-08', '守りの目印を、利用者単位の領域の外側から書いている（いつも見つからず、守りが働かない）', root => editJson(root, `${core()}/features.json`, data => { data.features['edit-advice'] = { ...data.features['edit-advice'], kind: 'guard', markers: { PreToolUse: ['.agent/.local/plugins/example/window.json'] } } }), 'FEATURES_SCHEMA'],
   ['V100-06', 'コマンドの説明が無い', root => write(root, `${adapter('claude-code')}/commands/check.md`, '---\nargument-hint: x\n---\n\n本文。\n'), 'COMMAND_FORM'],
   ['V100-06', 'コマンドの本文が無い', root => write(root, `${adapter('claude-code')}/commands/check.md`, '---\ndescription: 検査\n---\n'), 'COMMAND_FORM'],
   ['V100-06', 'コマンドの frontmatter を読めない', root => write(root, `${adapter('claude-code')}/commands/check.md`, '---\ndescription: 確認: 対象を調べる\n---\n\n本文。\n'), 'COMMAND_FORM'],
