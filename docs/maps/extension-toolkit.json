@@ -44,10 +44,10 @@
       ]
     },
     "codex": {
-      "tree": "32e99b11c30e4d5769e92ebc2d6c853f9aa6fbad",
-      "digest": "a56292e974aa3e8c3d2f9b5e96ff50128e17eec9b43cc54347716eea592df8a2",
+      "tree": "cf3c4cb5a7818a7d144f3b06ad59c0b69b86a4ab",
+      "digest": "926059f760e704ae0a3599d66fa54b7ecbbc447a2310a2acefda29d41c12715c",
       "files": 238,
-      "bytes": 1643547,
+      "bytes": 1643763,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -113,10 +113,10 @@
       ]
     },
     "claude-code": {
-      "tree": "9d817f51a09b51cebc785d2f885c64559594d02a",
-      "digest": "23d7a73dc586b56822b9339c97789ee8748ed077fcec91e4407e1d0fc68e4943",
+      "tree": "4260dd277223ef85722da889e12c2b33e9d6e059",
+      "digest": "6e475add8cc38529dfe61c7c02f32f216374d763f56e7d005dabb12028afe684",
       "files": 240,
-      "bytes": 1645583,
+      "bytes": 1645799,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -169,7 +169,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c480fcdd8308e9e5c83f3bc61241777f300f0c24ddce5eecbb001d16c9d595f7",
+      "sha256": "8f55974bd4d05a042d4bcb65b3c5855687f72bc8aa7436a4deb5d893360cd4e4",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/README.md",
       "how": "compose",
@@ -179,7 +179,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "3f3c8799584be0fe35441f34fa194c07f4a907edbe49a0fa1a0d36a2d6af64d7",
+      "sha256": "5e478a654d785290aaa2e280447315cc635a898d84a191629335012ad71ae889",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/README.md",
       "how": "compose",

@@ -23,4 +23,5 @@ codex plugin add extension-toolkit@dmajima-codex-plugins
 
 - 2.x からの更新では、フックの承認をやり直します。Codex がこのプラグインに割り当てるデータ領域も変わりますが、このプラグインはその領域を使いません。
 - 0.174.0 以前の Codex では、フックが警告なしに 0 件になります。
+- Node.js の入った場所が、開いたフォルダの中にあるとき（ホームを開いたときの `~/.nvm` など）も、通知は出ません。リポジトリのフォルダを開いてください。
 - コマンドの入口はありません。旧構成からの移行は `$extension-toolkit:restructure-toolkit` を使います。

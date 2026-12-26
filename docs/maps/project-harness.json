@@ -30,10 +30,10 @@
       ]
     },
     "codex": {
-      "tree": "6c35fe4455635dc65f9e84721727d59841eff377",
-      "digest": "9013464520522b20052b52e53a8369ca77698c123f2f94ad9c75cbfa3f08a6a4",
+      "tree": "4f69967bf3475ce9b858fb60910500697e1524a0",
+      "digest": "bcc5e8ac18813454afdd5ef65a6564d0248c51843b4e3abaaabebab31fd09077",
       "files": 93,
-      "bytes": 798951,
+      "bytes": 799167,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -77,10 +77,10 @@
       ]
     },
     "claude-code": {
-      "tree": "272cc44ec1f1500e5bf13f316e0c5ec14b19ad59",
-      "digest": "b7ee13cc9b5771e53a7e1ebef393a5ec4738056d1b1806c18c9db86752250320",
+      "tree": "20630977f6ee70f2b56a564d37fe6eee6a486046",
+      "digest": "35796da4b3266aff3c35addbd6ad063cfe815248d53ba42178981e92e03318d7",
       "files": 96,
-      "bytes": 808900,
+      "bytes": 809116,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -125,7 +125,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "9b176573885693646fe0e3e12717b15f3d51afa48238e61e0807adb56857ca86",
+      "sha256": "2b58d97a0f842f966043ad50d2789496855b7d33aa1974016a2db123560601cb",
       "mode": "100644",
       "from": "sources/project-harness/core/README.md",
       "how": "compose",
@@ -135,7 +135,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "ff1cc836230b17a095540f6e945660089fab07d30cf06fc5c9e7691651022ff3",
+      "sha256": "2b01464fd99fa0b3281fc4f9cd7d0471c72631fc85424e0ae19719fbc174fa23",
       "mode": "100644",
       "from": "sources/project-harness/core/README.md",
       "how": "compose",
