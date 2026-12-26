@@ -33,6 +33,7 @@ node --test --test-reporter=./tests/v100/support/summary.mjs --test-reporter-des
 ```
 
 - 所要時間の試験（`launch/form.test.mjs`）は、ほかの試験と同時に動かすと、遅く出ることがあります。CI では単独で動かします。
+- 仮のドライブ文字（`subst`）の試験（`launch/drives.test.mjs`。Windows だけ）は、環境変数 `V100_DRIVES=1` があるときだけ動きます。ドライブ文字は端末の全てのプログラムに見え、同時に動くほかの試験にも影響するので、このファイルだけを動かしてください。
 - 利用者のホームに書く試験は、環境変数 `V100_DISPOSABLE_HOME=1` があるときだけ動きます。使い捨てのコンテナか、試験用のアカウントで付けてください。
 - `checks/` と `license/` は Python の `unittest` です（`python -m unittest discover -s tests/v100/checks`）。
 - 期待値は、設計と規格の文面から決めています。試験が落ちたときに、期待値を結果に合わせて変えません。

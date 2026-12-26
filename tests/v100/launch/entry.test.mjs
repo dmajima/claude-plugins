@@ -228,22 +228,6 @@ test('V100-08(a) narrowPath は、ツールの対象の中の項目を、どの�
   assert.deepEqual(traps.sprung(), [])
 })
 
-const skipDrive = !windows ? 'Windows だけ' : process.env.V100_DISPOSABLE_HOME !== '1' && '端末のドライブ文字を一時的に増やすので、V100_DISPOSABLE_HOME=1 を設定した、捨ててよい環境でだけ動かす'
-test('V100-08(a) narrowPath は、仮のドライブ文字を通した項目も除く', { skip: skipDrive }, async () => {
-  const subst = (...args) => execFileSync('C:\\Windows\\System32\\subst.exe', args, { windowsHide: true })
-  const letter = [...'QRSTUVWXY'].map(name => name + ':').find(name => !existsSync(name + '\\'))
-  // [文字の先, 対象の作業ツリー, 偽物のある項目]
-  for (const [target, directory, item] of [[repo, repo, letter + '\\node_modules\\.bin'], [repo, letter + '\\下位', bin], [join(repo, 'node_modules'), repo, letter + '\\.bin'], ['\\\\localhost\\' + repo.replace(':', '$'), repo, letter + '\\node_modules\\.bin']]) {
-    if (!existsSync(target)) continue // 自分の共有を開けない端末
-    subst(letter, target)
-    try {
-      const [PATH, stdout] = await narrowed([directory], pathOf(item, real, nodeFolder), { cwd: elsewhere })
-      assert.match(stdout ?? '', /^git version /, `${directory} ${item}`)
-      assert.deepEqual([traps.sprung(), PATH.split(';').includes(item)], [[], false], `${directory} ${item}`)
-    } finally { subst(letter, '/d') }
-  }
-})
-
 test('V100-08(a) narrowPath の後は、作業ディレクトリの偽物を起こさない', async () => {
   // PATH が空だと、Linux では作業ディレクトリを探す。Windows は、PATH より先に作業ディレクトリを探す。
   for (const PATH of [pathOf(...inside), '', undefined, pathOf(real, nodeFolder)]) {

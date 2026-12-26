@@ -3,38 +3,16 @@
 //   除く範囲は、相対の項目、作業ディレクトリ、ホストが環境変数で渡すプロジェクト、そこから上の Git のルートの配下、UNC。
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync, symlinkSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join, parse, relative as relativePath, sep } from 'node:path'
+import { existsSync, mkdirSync, symlinkSync } from 'node:fs'
+import { join, parse, relative as relativePath, sep } from 'node:path'
 import { test } from 'node:test'
-import { bash, cmd, each, elsewhere, ends, environment, execute, forward, fresh, git, launch, nodeFolder, pathIn, pathOf, Plugin, repository, scratch, shortName, swapCase, Traps, ways, windows, wrapNode } from './lib.mjs'
+import { checks, inside } from './checks.mjs'
+import { bash, each, elsewhere, forward, fresh, git, launch, nodeFolder, pathIn, pathOf, Plugin, repository, scratch, shortName, swapCase, Traps, ways, windows, wrapNode } from './lib.mjs'
 
 const plugin = new Plugin()
 const traps = new Traps()
 const link = (target, path) => { symlinkSync(target, path, windows ? 'junction' : 'dir'); return path }
-const inside = (path, folder) => (realpathSync.native(path).toLowerCase() + sep).startsWith(realpathSync.native(folder).toLowerCase() + sep)
-
-// 防護が無いときに、この PATH の項目から偽の node が動くか。試験が空振りでないことの確かめ。
-async function effective(item, cwd, before = '') {
-  const env = environment({ PATH: item })
-  await execute(bash, ['-p', '-c', before + 'node x'], { cwd, env, limit: 10_000 })
-  if (windows && !before) await execute(cmd, ['/d', '/s', '/c', '"node x"'], { cwd, env, limit: 10_000, windowsVerbatimArguments: true })
-  return traps.sprung().length > 0
-}
-
-// 項目を PATH の先頭に並べ、最後に本物の node の場所を置いて起こす。偽物が動かず、本物が見つかり、入口に渡る PATH にも残らないこと。
-async function survives(label, { cwd, items, opened, env = {}, before = '', using = ways }) {
-  const PATH = before ? nodeFolder : pathOf(...items, nodeFolder)
-  await each(using, async way => {
-    const { status, stderr, ran } = await launch(plugin, { way, kind: 'guard', cwd, before, env: { PATH, ...env } })
-    const where = `${label} ${way}`
-    assert.deepEqual([status, stderr, ran.length], [0, '', 1], where)
-    assert.equal(realpathSync.native(ran[0].node), realpathSync.native(process.execPath), where)
-    const left = pathIn(ran[0].env).split(windows ? ';' : ':')
-    assert.deepEqual(left.filter(item => !(windows ? /^[A-Za-z]:[\\/]/ : /^\//).test(item) || inside(item, opened)), [], `${where} の、入口に渡る PATH`)
-  })
-  assert.deepEqual(traps.sprung(), [], label)
-}
+const { effective, survives } = checks(plugin, traps)
 
 // --- 開いたリポジトリ ----------------------------------------------------------------------------------------
 
@@ -297,122 +275,6 @@ test('V100-08(a) Git Bash の別名からも、偽物を起こさない', { skip
   }
   assert.ok(working.length >= 6)
   for (const cwd of [repo, deep]) for (const alias of aliases) await survives(alias, { cwd, before: `export PATH='${alias}':"$PATH"; `, opened: repo, using: ['Git Bash'] })
-})
-
-const skipDrive = !windows ? 'Windows だけ' : process.env.V100_DISPOSABLE_HOME !== '1' && '端末のドライブ文字を一時的に増やすので、V100_DISPOSABLE_HOME=1 を設定した、捨ててよい環境でだけ動かす'
-const guard = new Plugin(ends.quit(2))
-
-// 仮のドライブ文字を作って work を動かし、必ず外す。targets は、前に作った文字を受け取って先を返す関数でもよい。
-async function lettered(targets, work) {
-  const subst = (...args) => execFileSync('C:\\Windows\\System32\\subst.exe', args, { windowsHide: true, stdio: 'pipe' })
-  const free = [...'QRSTUVWXY'].map(name => name + ':').filter(name => !existsSync(name + '\\'))
-  const made = []
-  try {
-    for (const target of targets) { subst(free[made.length], typeof target === 'function' ? target(made) : target); made.push(free[made.length]) }
-    await work(...made)
-  } finally { for (const letter of made.reverse()) subst(letter, '/d') }
-}
-// 守りの入口は 2 で終わる。偽物が動けば 0 になる。[終了コード, 入口の回数, 理由] を、起こし方ごとに返す。
-async function guarded(label, { cwd, item, env = {} }) {
-  assert.ok(await effective(item, elsewhere), `罠の確かめ: ${label} ${item}`)
-  const made = await each(ways, async way => {
-    const { status, ran, reasons } = await launch(guard, { way, kind: 'guard', cwd, env: { PATH: pathOf(item, nodeFolder), ...env } })
-    return [status, ran.length, reasons.join()]
-  })
-  assert.deepEqual([traps.sprung(), made.map(([status]) => status)], [[], ways.map(() => 2)], `${label} ${cwd} ${item}`)
-  return Object.fromEntries(ways.map((way, i) => [way, made[i]]))
-}
-
-// 仮のドライブ文字の先にする検体。どの端末の文字コードでも書ける字だけのものと、日本語（「表」の 2 バイト目は、\ と同じ値）のもの。
-// subst.exe の出力は、端末の文字コードに無い字を ? にする（英語の Windows での日本語など）。読み返せない端末では、日本語のものを飛ばす。
-// そのときの扱いは、下の「先を読み取れない仮のドライブ文字」で見る。
-async function spelled(t, work) {
-  for (const name of ['opened tree 5', '開いた 表 5']) {
-    const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'v100-plain-')))
-    t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
-    const repo = repository(join(folder, name))
-    let shown
-    await lettered([repo], async letter => { shown = execFileSync('C:\\Windows\\System32\\subst.exe', { windowsHide: true }).toString('latin1').split('\r\n').find(line => line.startsWith(letter)) })
-    if (shown.includes('?')) { t.diagnostic(`${name}: この端末の文字コードでは、先を読み返せないので試していない`); continue }
-    const deep = join(repo, 'lower', 'deep')
-    mkdirSync(deep, { recursive: true })
-    for (const place of [repo, deep]) traps.plant(place)
-    await work({ repo, deep, bin: traps.plant(join(repo, 'node_modules', '.bin')) })
-  }
-}
-
-test('V100-08(a) 仮のドライブ文字を通しても、偽物を起こさない', { skip: skipDrive }, t => spelled(t, async ({ repo, deep, bin }) => {
-  const cases = {
-    '先がルート': [[repo], letter => [[repo, `${letter}\\node_modules\\.bin`], [`${letter}\\lower\\deep`, bin], [`${letter}\\lower`, `${letter}\\node_modules\\.bin`]]],
-    '先がルートの上': [[dirname(repo)], letter => [[repo, letter + bin.slice(dirname(repo).length)], [letter + deep.slice(dirname(repo).length), bin]]],
-    '重ね': [[dirname(repo), ([letter]) => letter + repo.slice(dirname(repo).length)], (_, letter) => [[repo, `${letter}\\node_modules\\.bin`], [`${letter}\\lower`, bin]]]
-  }
-  for (const [label, [targets, situations]] of Object.entries(cases)) {
-    await lettered(targets, async (...letters) => {
-      for (const [cwd, item] of situations(...letters)) for (const [way, result] of Object.entries(await guarded(label, { cwd, item }))) assert.deepEqual(result, [2, 1, ''], `${label} ${way} ${cwd} ${item}`)
-      const project = letters.at(-1) + (label === '先がルートの上' ? repo.slice(dirname(repo).length) : '\\')
-      await survives(`${label}、プロジェクトだけ`, { cwd: elsewhere, items: [bin], opened: repo, env: { CLAUDE_PROJECT_DIR: project } })
-    })
-  }
-}))
-
-// 上の階層をたどっても、範囲のルートに当たらない形。文字の先を、元の綴りに直して比べる必要がある。
-test('V100-08(a) 仮のドライブ文字の先がリポジトリの下位でも、偽物を起こさない', { skip: skipDrive }, async t => {
-  const odd = repository(join(fresh('字'), 'École 😀 日本'))
-  const lower = join(odd, '下位')
-  const planted = traps.plant(join(lower, 'bin'), ['node'])
-  await spelled(t, async ({ repo, deep, bin }) => {
-    const modules = join(repo, 'node_modules')
-    const share = `\\\\localhost\\${modules.replace(':', '$')}`
-    const cases = {
-      'そのまま': [[modules], letter => [[repo, letter + '\\.bin'], [deep, letter + '\\.bin']]],
-      '重ね': [[repo, ([letter]) => letter + '\\node_modules'], (_, letter) => [[repo, letter + '\\.bin']]],
-      '端末の文字コードに無い字': [[lower], letter => [[odd, letter + '\\bin']]],
-      '作業ディレクトリ': [[join(repo, 'lower')], letter => [[letter + '\\', bin], [letter + '\\deep', bin]]],
-      'ネットワークの場所': [[share], letter => [[repo, letter + '\\.bin']]]
-    }
-    for (const [label, [targets, situations]] of Object.entries(cases)) {
-      if (targets[0] === share && !existsSync(share)) { t.diagnostic(`${label}: この端末では、自分の共有を開けないので試していない`); continue }
-      await lettered(targets, async (...letters) => {
-        for (const [cwd, item] of situations(...letters)) {
-          for (const [way, result] of Object.entries(await guarded(label, { cwd, item }))) assert.deepEqual(result, [2, 1, ''], `${label} ${way} ${cwd} ${item}`)
-        }
-      })
-    }
-  })
-  // bash 版は、文字コードに無い字も読めるので、作業ディレクトリがその下位でも見分けられる。
-  await lettered([lower], async letter => {
-    const { 'Git Bash': result } = await guarded('読める作業ディレクトリ', { cwd: letter + '\\', item: planted })
-    assert.deepEqual(result, [2, 1, ''])
-  })
-})
-
-test('V100-08(a) 先を読み取れない仮のドライブ文字は使わず、作業ディレクトリがそこなら、見分けられないとして扱う', { skip: skipDrive }, async t => {
-  // 端末の文字コードに無い字は、subst.exe の出力で失われる。
-  const odd = repository(join(fresh('字'), 'École 😀 Å'))
-  const cases = { 'ネットワークの場所': [`\\\\localhost\\${repo.replace(':', '$')}`, repo, bin, '\\node_modules\\.bin'], '端末の文字コードに無い字': [odd, odd, traps.plant(join(odd, 'bin'), ['node']), '\\bin'] }
-  for (const [label, [target, root, planted, below]] of Object.entries(cases)) {
-    if (!existsSync(target)) { t.diagnostic(`${label}: この端末では、自分の共有を開けないので試していない`); continue }
-    await lettered([target], async letter => {
-      // 項目とプロジェクトなら、無いものとして進む。
-      for (const [way, result] of Object.entries(await guarded(label, { cwd: root, item: letter + below }))) assert.deepEqual(result, [2, 1, ''], `項目 ${label} ${way}`)
-      for (const [way, result] of Object.entries(await guarded(label, { cwd: root, item: planted, env: { CLAUDE_PROJECT_DIR: letter + '\\' } }))) assert.deepEqual(result, [2, 1, ''], `プロジェクト ${label} ${way}`)
-      // 作業ディレクトリなら、偽物を起こさない。launch.ps1 は、見分けられないとして止め、守りのほかは理由を残して通す。
-      const { cmd: ps1 } = await guarded(label, { cwd: letter + '\\', item: planted })
-      assert.deepEqual(ps1, [2, 0, 'DIRECTORY_UNKNOWN'], `作業ディレクトリ ${label}`)
-      const { status, reasons, ran } = await launch(guard, { way: 'cmd', kind: 'advice', cwd: letter + '\\', env: { PATH: pathOf(planted, nodeFolder) } })
-      assert.deepEqual([status, reasons, ran.length], [0, ['DIRECTORY_UNKNOWN'], 0], `助言 ${label}`)
-    })
-  }
-  assert.deepEqual(traps.sprung(), [])
-})
-
-test('V100-08(a) 仮のドライブ文字の先が無くなっていても、失敗せず、中の偽物を除く', { skip: skipDrive }, async () => {
-  const gone = fresh('消える先')
-  await lettered([gone], async letter => {
-    rmdirSync(gone)
-    await survives('先が無い', { cwd: repo, items: [letter + '\\', letter + '\\bin', bin], opened: repo, env: { CLAUDE_PROJECT_DIR: letter + '\\' } })
-  })
 })
 
 test('V100-08(a) ASCII でない文字の大小文字が違い、ロケールを上書きされても、偽物を起こさない', { skip: !windows && 'Windows だけ。ほかは大小文字を区別する' }, async () => {

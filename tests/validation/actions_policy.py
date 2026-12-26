@@ -102,7 +102,9 @@ class ActionsPolicy(unittest.TestCase):
             else
               # The time limits of the launcher are measured while nothing else runs.
               run time tests/v100/launch/form.test.mjs
-              run others tests/v100/!(generator|launch)/*.test.mjs tests/v100/launch/!(form).test.mjs
+              # A drive letter appears for every program on the machine, and PowerShell reports drives that vanish while it starts.
+              V100_DRIVES=1 run drives tests/v100/launch/drives.test.mjs
+              run others tests/v100/!(generator|launch)/*.test.mjs tests/v100/launch/!(form|drives).test.mjs
             fi
             exit "$status"
             '''))
