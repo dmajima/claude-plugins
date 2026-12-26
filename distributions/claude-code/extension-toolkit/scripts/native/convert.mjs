@@ -82,8 +82,18 @@ export function convertLegacy(name, files, entries = {}) {
     return mention(lines.join('\n'))
   }
 
+  // リポジトリのルートからの綴り。旧構成に実在するものだけを、正本の場所に書き換える。作業領域（.agent/.local/plugins/<名前>/）などの、続きの綴りには当てない。
+  const own = `(?<![\\w./\\\\~%}-])plugins/${name}/`
+  const ownPath = new RegExp(own + '([\\w.@-]+(?:/[\\w.@-]+)*/?)', 'g')
+  const ownLeft = new RegExp(own)
+  const rooted = (all, spelled) => {
+    const path = spelled.replace(/\.+$/, ''), target = path.replace(/\/$/, '')
+    const place = files.has(target) ? placeInSource(target, name) : folders.has(target) ? placeInSource(target + '/x', name)?.slice(0, -2) : null
+    return place ? place + (path.endsWith('/') ? '/' : '') + spelled.slice(path.length) : all
+  }
+
   // 本文に書かれた置き場の名前。リンクの書き換えと重ならない綴りだけを直す。
-  const mention = text => text.replace(/references\/scripts\//g, 'scripts/').replace(/references\/hosts\/(claude-code|codex)\.md/g, hostNotes).replace(/adapters\/claude-commands\//g, 'commands/')
+  const mention = text => text.replace(ownPath, rooted).replace(/references\/scripts\//g, 'scripts/').replace(/references\/hosts\/(claude-code|codex)\.md/g, hostNotes).replace(/adapters\/claude-commands\//g, 'commands/')
 
   function convertScript(path, text) {
     const result = text.split('\n').map((line, i) => {
@@ -133,7 +143,7 @@ export function convertLegacy(name, files, entries = {}) {
     }
     if (path.endsWith('.md')) text = convertMarkdown(path, text)
     else if (scriptFile.test(path)) text = convertScript(path, text)
-    for (const [i, line] of text.split('\n').entries()) if (oldPlaces.test(line)) note(path, i + 1, `旧構成の置き場が書かれている: ${line.trim().slice(0, 120)}`)
+    for (const [i, line] of text.split('\n').entries()) if (oldPlaces.test(line) || ownLeft.test(line)) note(path, i + 1, `旧構成の置き場が書かれている: ${line.trim().slice(0, 120)}`)
     const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(path)?.[1]
     const role = /^agents\/([^/]+)\.md$/.exec(path)?.[1]
     if (skill || role) {
