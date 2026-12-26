@@ -8,16 +8,16 @@
 
 ```powershell
 & chcp.com 65001 | Out-Null; [Console]::InputEncoding = [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8;
-& $PY "$PLUGIN/scripts/convert-html/convert.py" "$MD" "$OUT" --offline --no-clobber
+& $PY -B "$PLUGIN/scripts/convert-html/convert.py" "$MD" "$OUT" --offline --no-clobber
 ```
 
 ```bash
-"$PY" "$PLUGIN/scripts/convert-html/convert.py" "$MD" "$OUT" --offline --no-clobber
+"$PY" -B "$PLUGIN/scripts/convert-html/convert.py" "$MD" "$OUT" --offline --no-clobber
 ```
 
 - `--offline` は Mermaid の外部描画を送信前に停止し、標準 CSS から Google Fonts の読み込みを除く。入力や独自テンプレートに含まれる外部参照の除去や生 HTML の無害化は行わない。
 - `--no-clobber` は既存の出力を排他的な新規作成で保護する。
-- `.agent/.local/` 配下の出力では、変換前と書き込み直前にリンクと Git 境界を検査する。Git 管理下では対象ルートのディレクトリ全体が除外・未追跡でなければ停止する。出力先の親は[作業手順](../../../references/workspace.md)に従い事前に準備する。
+- `.agent/.local/` 配下の出力では、変換前と書き込み直前にリンクと Git 境界を検査する。追跡済みのファイルがあるか、リンクを通るか、検査できなければ、終了コード 2 で停止する。Git の除外の設定に入っていないだけなら、`ignored: false` を含む警告を標準エラー出力に出して続ける。`.gitignore` に足すかは[作業手順](../../../references/workspace.md)に従って利用者に確かめ、答えを得ていれば尋ね直さない。出力先の親も同じ手順に従い事前に準備する。
 - `--title` は省略可能（省略時はMD内の最初のH1見出しを使用）
 - `--html-template` は省略可能（省略時は skill→plugin の順で `assets/html/template.html` を解決）
 - `--css-template` は省略可能（省略時は skill→plugin の順で `assets/css/template.css` を解決）
@@ -40,7 +40,7 @@
 7. **ローカル画像base64埋め込み**
 8. **H1除去** — `doc-title` として別途表示するため本文から削除
 9. **TOC制御** — 目次トグルの選択に応じて目次を出力
-10. **HTML組み立て** — CSS + Pygments CSS + 選択されたJSフィーチャーをインライン埋め込み
+10. **HTML組み立て** — CSS + Pygments CSS + 選択されたJSフィーチャーをインライン埋め込み。CSS はコメントと余分な空白を（ライセンスのコメントは残す）、JS は字下げ・行末の空白・空行だけを取り除く。テンプレート文字列か、行末の `\` で続く行を含む JS は、そのまま埋め込む
 
 ## Mermaid 変換について
 

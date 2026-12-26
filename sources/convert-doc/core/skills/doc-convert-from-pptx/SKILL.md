@@ -1,6 +1,7 @@
 ---
 name: doc-convert-from-pptx
 description: PowerPoint (PPTX) を Markdown に変換するスキル。入力 PPTX → 出力 MD。「PPTX を Markdown に変換」「スライドを MD にして」「PowerPoint を読める形に」「設計書 PPTX を解析」「.pptx をテキスト化」等で起動。Use when converting PowerPoint to Markdown. SKIP when exporting Markdown to slides (doc-convert-pptx), HTML (doc-convert-html) or PDF (doc-convert-pdf).
+compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.25 以上も要る。
 ---
 
 # doc-convert-from-pptx スキル
@@ -13,7 +14,7 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
 
 ## 作業と再開
 
-開始時・再開時は[共通手順](../../references/workspace.md)で対象と Git 境界を確認し、同じ作業フォルダの `progress.md` を更新する。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
+開始時・再開時は [共通手順](../../references/workspace.md) で作業先を決め、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で採番・再開・進捗の更新を行う。採番の `--topic` は `convert_from_pptx`。Git の管理下にないフォルダでは、共通手順の「Git の外で使う」に従う。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
 
 ## 責務
 
@@ -55,7 +56,7 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
 ## トリガー条件
 
 - 「PPTX を Markdown に変換」「スライドを MD にして」「PowerPoint 資料を読める形にして」「設計書 PPTX を転記」等の自然言語依頼
-- Codex は `$convert-doc:doc-convert-from-pptx`、Claude Code は `/convert-doc:doc-convert-from-pptx` または `/convert-from-pptx`
+- スキルの名指しと、コマンドの入口（[ホスト別の補足](../../references/host.md)）
 - 他スキルからの `doc-convert-from-pptx` の呼び出し
 
 このスキルを起動しないケース:
@@ -66,7 +67,7 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
 ## 前提
 
 - 入力 PPTX ファイルがローカルに存在し読み取り可能
-- Python 3.9+ が利用可能
+- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.25 以上も要る
 - 画像抽出・JSON / Markdown 出力先ディレクトリへの書き込み権限があること
 
 ## 実行モード判定
@@ -89,11 +90,11 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
 
 ## 実行フロー（2 フェーズ・推奨）
 
-1. **作業フォルダの作成または再開**（`.agent/.local/work/yyyyMMdd_nn_convert_from_pptx/{inputs,workspace}`）
-2. **venv 構築**（`workspace/.venv` 配下、`../../scripts/setup/setup_venv.sh`）
+1. **作業フォルダの作成または再開**（`.agent/.local/work/<作業 ID>/`。入力の写しは `inputs/`、中間のファイルは `workspace/`）
+2. **venv 構築**（`workspace/.venv` 配下、[`references/setup.md`](references/setup.md)）
 3. **Phase 1: 構造化 JSON 抽出**
    ```bash
-   "$PY" "$PLUGIN/scripts/convert-from-pptx/convert_from_pptx.py" \
+   "$PY" -B "$PLUGIN/scripts/convert-from-pptx/convert_from_pptx.py" \
      "<入力 PPTX パス>" "$SESSION_DIR/<stem>.md" \
      --workspace-root "$SESSION_DIR" \
      --structured-json "$SESSION_DIR/workspace/structured.json" \
@@ -112,7 +113,7 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
 5. **画像ファイル**は Phase 1 で `<basename>_images/` に既に抽出済み（Markdown から相対参照可能）
 6. **Phase 3: カバレッジ検証**
    ```bash
-   "$PY" "$PLUGIN/scripts/convert-from-pptx/verify_md.py" \
+   "$PY" -B "$PLUGIN/scripts/convert-from-pptx/verify_md.py" \
      "<入力 PPTX パス>" "<生成 MD パス>" \
      --report "$SESSION_DIR/coverage_report.json" --threshold 0.85
    ```
@@ -129,7 +130,7 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
 LLM 呼び出しが行えない自動処理コンテキストでは、従来通り Python 単独で Markdown を直接生成する:
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$PLUGIN/scripts/convert-from-pptx/convert_from_pptx.py" \
   "<入力 PPTX>" "<出力 MD>" [--include-notes]
 ```
@@ -144,8 +145,7 @@ Phase 2 でエージェントが JSON を解釈する際の規則は [`reference
 
 - 変換スクリプト: `../../scripts/convert-from-pptx/convert_from_pptx.py`
 - 検証スクリプト: `../../scripts/convert-from-pptx/verify_md.py`
-- venv セットアップ: `../../scripts/setup/setup_venv.sh`
-- venv 撤去: `../../scripts/setup/teardown_venv.sh`
+- venv の準備と撤去: `../../scripts/_shared/venv/setup_venv.sh`・`teardown_venv.sh`
 - 大規模 PPTX 等で Python ハング事象の懸念がある場合は、Windows の Bash から `run_via_job.sh` ラッパー経由で起動できる。Bash 経由なら Start-Job 二段構成は不要
 
 ## オプション
@@ -172,4 +172,5 @@ CLI オプションの一覧と選択ガイドは [`references/options.md`](refe
 | JSON スキーマと Phase 2 解釈ガイド | [`references/json-schema.md`](references/json-schema.md) |
 | Phase 3 検証ガイド（漏れ・誤転記の担保） | [`references/validation.md`](references/validation.md) |
 | 大規模 PPTX のサイズ別フロー | [`references/large-pptx-workflow.md`](references/large-pptx-workflow.md) |
-| 動作分岐の期待挙動ケース | [`evals/`](evals/) |
+| 作業先・再開・Git の外での使い方 | [`../../references/workspace.md`](../../references/workspace.md) |
+| 起動の書き方と、ホストで違うこと | [`../../references/host.md`](../../references/host.md) |

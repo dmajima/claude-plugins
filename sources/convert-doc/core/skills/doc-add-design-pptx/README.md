@@ -12,20 +12,16 @@ convert-pptx（Markdown → PPTX 変換）で使える **新しいデザイン�
 変換パイプライン（`convert_pptx.py`）自体は共通のまま、テーマ JSON だけでデザインを切り替えるため、
 デザインごとの動作不良が構造的に起きにくいのが特徴です。
 
-Claude Code では `/convert-doc:doc-add-design-pptx`、Codex では `$convert-doc:doc-add-design-pptx` で同じ [スキル](SKILL.md) を指定できます。
+起動の書き方はホストによって違います。[プラグインの README](../../README.md) の導入手順を見てください。
 
 ## このドキュメントについて
 
-本ファイルは人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照しません。
+本ファイルは人間向けのリファレンスです。エージェントは実行時にこの README を参照しません。
 スキルの動作定義は `SKILL.md` と `references/` を参照してください。
 
 ## 導入手順
 
-[プラグインの導入手順](../../README.md) で利用するホストと依存パッケージを確認してください。 以下は Claude Code 用の例です。
-
-```text
-/plugin install convert-doc@dmajima-claude-plugins
-```
+[プラグインの導入手順](../../README.md) で、利用するホストと動作要件を確認してください。
 
 依存パッケージ（テーマ検証・サンプル変換で convert-pptx と同一の venv 依存を使用）はスキル初回起動時に自動インストールされます。
 
@@ -35,7 +31,6 @@ Claude Code では `/convert-doc:doc-add-design-pptx`、Codex では `$convert-d
 
 - 「PPTX にダークテーマを追加して」
 - 「スライドの新しい配色テーマを作って」
-- `/add-design-pptx`
 
 流れ: デザイン名・コンセプト確定 → テーマ JSON 生成 → `validate_theme.py` 検証 →
 サンプル変換 → 配置先確認 → 配置。
@@ -47,7 +42,7 @@ Claude Code では `/convert-doc:doc-add-design-pptx`、Codex では `$convert-d
 出力（開発リポジトリで配布資産としての追加を依頼した場合）:
 
 ```
-plugins/convert-doc/assets/pptx-themes/corp-green.json
+sources/convert-doc/core/assets/pptx-themes/corp-green.json
 ```
 
 利用者環境での実行時:
@@ -60,13 +55,13 @@ plugins/convert-doc/assets/pptx-themes/corp-green.json
 明示指定する場合:
 
 ```bash
-"${VENV_PYTHON:?}" convert_pptx.py input.md output.pptx --theme "<テーマ JSON の絶対パス>"
+"${VENV_PYTHON:?}" -B convert_pptx.py input.md output.pptx --theme "<テーマ JSON の絶対パス>"
 ```
 
 ## カスタマイズ・拡張
 
 - テーマ JSON のスキーマ: `references/theme-schema.md`（構図 `composition` の仕様・既定構図リファレンス・executive 風の記述例を含む）
-- デフォルト値の取得: `python convert_pptx.py --dump-default-theme`（構図は動的追従のため含まれない。既定構図は `theme-schema.md` を参照）
+- デフォルト値の取得: `python -B convert_pptx.py --dump-default-theme`（構図は動的追従のため含まれない。既定構図は `theme-schema.md` を参照）
 - 検証ロジック: `scripts/add-design-pptx/validate_theme.py`（プラグイン共通 scripts 配下）は
   `convert_pptx.py` の `load_theme` を直接使うため、スキーマ変更時の追従作業は不要
 - 既定構図リファレンスの同期照合: `scripts/add-design-pptx/check_default_composition.py`
@@ -74,17 +69,14 @@ plugins/convert-doc/assets/pptx-themes/corp-green.json
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
 skills/doc-add-design-pptx/
 ├── SKILL.md                        # スキル定義（エージェントが実行時に読む）
 ├── README.md                       # 本ファイル（人間向け）
-├── references/
-│   ├── procedures.md               # 実行手順詳細
-│   ├── theme-schema.md             # テーマ JSON スキーマ
-│   └── setup.md                    # venv 構築・削除
-└── evals/                          # 動作例と期待結果、demo.sh
+└── references/
+    ├── procedures.md               # 実行手順詳細
+    ├── theme-schema.md             # テーマ JSON スキーマ
+    └── setup.md                    # venv 構築・削除
 ```
 
 関連スクリプト（プラグイン共通）:

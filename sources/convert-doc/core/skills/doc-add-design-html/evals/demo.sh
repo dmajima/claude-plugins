@@ -7,6 +7,7 @@
 # 使い方:
 #   bash demo.sh "<python パス（venv でなくても可）>"
 set -uo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 
 PY="${1:?Usage: demo.sh <python-path>}"
 SCRIPT_DIR="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

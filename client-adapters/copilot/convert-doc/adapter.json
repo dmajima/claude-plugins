@@ -12,7 +12,36 @@
       "CLI"
     ]
   },
-  "runtimes": [],
+  "runtimes": [
+    {
+      "name": "Python",
+      "command": "python",
+      "minimumVersion": "3.11",
+      "purpose": "変換（HTML・PDF・PowerPoint と、PowerPoint からの取り込み）と、デザインの検証に使う。Linux では python3",
+      "check": "python --version"
+    },
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "Python の環境の準備と、作業 ID・進捗の記録に使う",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.25",
+      "purpose": "作業フォルダを置くリポジトリの確認に使う。Git の外で使うときは要らない",
+      "check": "git --version"
+    },
+    {
+      "name": "Bash",
+      "command": "bash",
+      "minimumVersion": "4",
+      "purpose": "Python の環境の準備と、PowerPoint を扱うスクリプトの時間切れ付きの起動に使う。Windows では Git for Windows に入っているものを使う",
+      "check": "bash --version"
+    }
+  ],
   "catalog": {
     "file": ".github/plugin/marketplace.json",
     "id": "dmajima-copilot-plugins"

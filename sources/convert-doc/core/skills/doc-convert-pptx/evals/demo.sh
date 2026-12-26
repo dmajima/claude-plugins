@@ -8,6 +8,7 @@
 #   bash demo.sh "<venv の python.exe パス>"
 #   例: bash demo.sh ".agent/.local/work/<session>/workspace/.venv/Scripts/python.exe"
 set -uo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 
 PY="${1:?Usage: demo.sh <venv-python-path>}"
 SCRIPT_DIR="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

@@ -2,7 +2,7 @@
 
 PowerPoint (PPTX) をエージェントが読み込める Markdown に変換するスキル。`convert-doc` プラグインに同梱されている。
 
-Claude Code では `/convert-doc:doc-convert-from-pptx`、Codex では `$convert-doc:doc-convert-from-pptx` で同じ [スキル](SKILL.md) を指定できます。
+起動の書き方はホストによって違います。[プラグインの README](../../README.md) の導入手順を見てください。
 
 ## このドキュメントについて
 
@@ -10,13 +10,9 @@ Claude Code では `/convert-doc:doc-convert-from-pptx`、Codex では `$convert
 
 ## 導入手順
 
-[プラグインの導入手順](../../README.md) で利用するホストと依存パッケージを確認してください。 以下は Claude Code 用の例です。
+[プラグインの導入手順](../../README.md) で、利用するホストと動作要件を確認してください。
 
-```text
-/plugin install convert-doc@dmajima-claude-plugins
-```
-
-依存パッケージ（python-pptx / Pillow / lxml）は初回実行時に `../../scripts/setup/setup_venv.sh` が自動で venv を構築してインストールします。依存導入後の変換処理は外部ネットワークアクセスを行いません（オフライン環境でも動作）。
+依存パッケージ（python-pptx / Pillow / lxml）は、初回実行時に作業用の venv を構築してインストールします。依存導入後の変換処理は外部ネットワークアクセスを行いません（オフライン環境でも動作）。
 
 ## 使い方
 
@@ -42,11 +38,12 @@ Claude Code では `/convert-doc:doc-convert-from-pptx`、Codex では `$convert
 [共通手順](../../references/workspace.md)で `PY` と `PLUGIN` を設定して Bash から実行します。
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$PLUGIN/scripts/convert-from-pptx/convert_from_pptx.py" \
   "<入力PPTX>" "<出力MD>" \
   [--images-dir DIR] [--no-mermaid] [--include-notes]
 ```
+
 ## 仕組み
 
 1. 入力 PPTX を `python-pptx` で読み込み
@@ -63,41 +60,36 @@ Claude Code では `/convert-doc:doc-convert-from-pptx`、Codex では `$convert
 
 | 項目 | 内容 |
 |------|------|
-| Python | 3.9 以上 |
+| Python | 3.11 以上 |
 | 主要依存 | `python-pptx` (PPTX パース), `lxml` (SmartArt XML 解析・XXE 対策), `Pillow` (画像メタ取得) |
-| 依存リスト | `$PLUGIN/scripts/setup/requirements.txt`（バージョン下限固定） |
-| シェル | PowerShell 7+（Windows 11 主動作環境）、`.sh` は POSIX 環境向けの互換版 |
+| 依存リスト | `$PLUGIN/scripts/setup/requirements.txt`（版と SHA-256 を固定） |
+| シェル | Bash 4 以上（Windows では Git for Windows に入っているもの） |
 | 外部通信 | なし（オフライン動作） |
 | 出力エンコーディング | UTF-8 / LF / BOM なし |
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
-plugins/convert-doc/
+convert-doc/
 ├── scripts/
-│   ├── setup/                       # 統合 venv 構築（プラグイン共通、ADR-024）
-│   │   ├── requirements.txt         # 全スキル分の依存をマージ（バージョン下限固定）
-│   │   ├── setup_venv.sh           # Bash 版 venv 構築
-│   │   └── teardown_venv.sh        # Bash 版 venv 削除
-│   └── convert-from-pptx/           # 本スキル業務スクリプト（ADR-025）
+│   ├── setup/requirements.txt       # 全スキル分の依存の一覧（版と SHA-256 を固定）
+│   ├── _shared/venv/                # 作業用 venv の準備と撤去
+│   └── convert-from-pptx/           # 本スキルの業務スクリプト
 │       ├── convert_from_pptx.py     # PPTX → Markdown / JSON 変換
 │       ├── verify_md.py             # Phase 3 カバレッジ検証
-│       ├── run_via_job.sh           # Start-Job 経由ラッパー（Windows ハング対策）
+│       ├── run_via_job.sh           # 時間切れ付きの起動ラッパー（Windows ハング対策）
 │       └── run_verify_via_job.sh    # 検証用ラッパー
 └── skills/doc-convert-from-pptx/
     ├── SKILL.md
     ├── README.md
-    ├── references/
-    │   ├── design.md                # 設計方針・対応規則
-    │   ├── procedures.md            # 標準実行手順
-    │   ├── setup.md                 # 環境構築
-    │   ├── options.md               # CLI オプション一覧
-    │   ├── json-schema.md           # 構造化 JSON スキーマ
-    │   ├── validation.md            # Phase 3 検証ガイド
-    │   └── large-pptx-workflow.md   # 大規模 PPTX フロー
-    └── evals/                       # 動作例と期待結果、demo.sh
+    └── references/
+        ├── design.md                # 設計方針・対応規則
+        ├── procedures.md            # 標準実行手順
+        ├── setup.md                 # 環境構築
+        ├── options.md               # CLI オプション一覧
+        ├── json-schema.md           # 構造化 JSON スキーマ
+        ├── validation.md            # Phase 3 検証ガイド
+        └── large-pptx-workflow.md   # 大規模 PPTX フロー
 ```
 
 ## カスタマイズ

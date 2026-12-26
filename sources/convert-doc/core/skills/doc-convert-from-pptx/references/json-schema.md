@@ -139,7 +139,7 @@ JSON を読んで Markdown を生成する際の判断基準。
 LLM 呼び出しが行えない場面では、JSON を生成せず Python 単独で Markdown を生成する従来モードを利用する:
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$PLUGIN/scripts/convert-from-pptx/convert_from_pptx.py" \
   "<input.pptx>" "<output.md>"
 ```

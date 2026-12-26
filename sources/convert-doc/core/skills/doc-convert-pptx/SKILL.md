@@ -1,6 +1,7 @@
 ---
 name: doc-convert-pptx
 description: Markdown ファイルを Wiki スタイルの PowerPoint (PPTX) スライドに変換するスキル（入力 MD → 出力 PPTX）。「MD を PPTX に変換」「資料をスライドにして」「設計書を PPTX で出力」等で起動する。Use when converting Markdown into PPTX slides. SKIP when reading slides (doc-convert-from-pptx) or designing themes (doc-add-design-pptx).
+compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.25 以上も要る。
 ---
 
 # doc-convert-pptx スキル
@@ -9,7 +10,7 @@ Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する�
 
 ## 作業と再開
 
-開始時・再開時は[共通手順](../../references/workspace.md)で対象と Git 境界を確認し、同じ作業フォルダの `progress.md` を更新する。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
+開始時・再開時は [共通手順](../../references/workspace.md) で作業先を決め、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で採番・再開・進捗の更新を行う。採番の `--topic` は `convert_pptx`。Git の管理下にないフォルダでは、共通手順の「Git の外で使う」に従う。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
 
 既定はオフライン。図のコードを mermaid.ink に送る今回の許可がある場合だけ `--allow-mermaid-upload` を指定する。画像 URL を検査し、全取得先へのアクセス許可がある場合だけ `--allow-remote-images` を指定する。未描画の図や除外した画像を報告する。
 
@@ -33,7 +34,7 @@ Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する�
 ## トリガー条件
 
 - 「MD を PowerPoint に変換」「資料をスライドにして」「設計書を PPTX で出力」等の自然言語依頼
-- Codex は `$convert-doc:doc-convert-pptx`、Claude Code は `/convert-doc:doc-convert-pptx` または `/convert-pptx`
+- スキルの名指しと、コマンドの入口（[ホスト別の補足](../../references/host.md)）
 - 他スキルからの `doc-convert-pptx` の呼び出し
 
 このスキルを起動しないケース:
@@ -45,20 +46,20 @@ Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する�
 ## 前提
 
 - 入力 Markdown ファイルがローカルに存在し読み取り可能
-- Python 3.9+ が利用可能
+- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.25 以上も要る
 - mermaid 図を含む場合はインターネット接続必要（オフライン時はテキストコードブロックにフォールバック）
 
 ## 実行モード判定
 
 | 入力 | モード | 動作 |
 |-----|-------|------|
-| `/convert-pptx` または自然言語依頼 | 通常（対話） | 16:9 ワイドスクリーン。追加テーマが存在する場合はテーマ選択 UI を提示 |
+| 名指し・コマンド・自然言語の依頼 | 通常（対話） | 16:9 ワイドスクリーン。追加テーマが存在する場合はテーマ選択 UI を提示 |
 | `--aspect 4:3` / `--primary-color` / `--theme` 等の指定 | カスタム | 指定されたアスペクト比・色・テーマで処理 |
 | 別スキルからの呼び出し | 非対話 | テーマ選択 UI を出さずデフォルトデザイン（または引数指定テーマ）で処理 |
 
 ## 実行フロー
 
-1. **作業フォルダの作成または再開**（`.agent/.local/work/yyyyMMdd_nn_convert_pptx/{inputs,workspace}`）
+1. **作業フォルダの作成または再開**（`.agent/.local/work/<作業 ID>/`。入力の写しは `inputs/`、中間のファイルは `workspace/`）
 2. **venv 構築**（`workspace/.venv` 配下）→ 依存パッケージをインストール
 3. **テーマの選択**（対話モード時のみ・追加テーマが存在する場合のみ。詳細は [`references/theme-selection.md`](references/theme-selection.md)）
 4. **変換スクリプト実行**（`../../scripts/convert-pptx/convert_pptx.py`）
@@ -121,4 +122,6 @@ Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する�
 | 環境構築 | [`references/setup.md`](references/setup.md) |
 | 変換実行手順 | [`references/procedures.md`](references/procedures.md) |
 | テーマの対話選択ルール | [`references/theme-selection.md`](references/theme-selection.md) |
-| 動作分岐の期待挙動ケース | [`evals/`](evals/) |
+| テーマの配置場所と探索順序 | [`../../references/design-locations.md`](../../references/design-locations.md) |
+| 作業先・再開・Git の外での使い方 | [`../../references/workspace.md`](../../references/workspace.md) |
+| 起動の書き方と、ホストで違うこと | [`../../references/host.md`](../../references/host.md) |

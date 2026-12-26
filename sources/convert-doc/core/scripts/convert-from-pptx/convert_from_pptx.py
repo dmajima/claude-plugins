@@ -107,7 +107,7 @@ MAX_IMAGE_COUNT_PER_PPTX = 1000
 MAX_ID_STRING_LEN = 32  # 数値属性文字列の長さ上限 (CWE-754, int_max_str_digits 対策)
 
 # 双方向制御文字 (Bidi / homograph 偽装対策、CWE-1007)
-_BIDI_CONTROL_CHARS = "‎‏‪‫‬‭‮⁦⁧⁨⁩"
+_BIDI_CONTROL_CHARS = "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
 _BIDI_CONTROL_RE = re.compile(f"[{_BIDI_CONTROL_CHARS}]")
 
 ALLOWED_IMAGE_EXTS = {"png", "jpg", "jpeg", "gif", "bmp", "tiff", "webp", "emf", "wmf"}
@@ -175,7 +175,7 @@ def _mermaid_escape_label(text: str) -> str:
     # `&` を先にエスケープ（後段の `&lt;` 等を二重デコードさせないため）
     text = text.replace("&", "&amp;")
     # 改行は Unicode 非文字 SENTINEL で退避（入力に出現しないため衝突しない）
-    SENTINEL = "￿BR￾"
+    SENTINEL = "\uffffBR\ufffe"
     text = text.replace("\n", SENTINEL)
     # HTML / Mermaid メタ文字を包括的にエスケープ（XSS / SVG onclick / 構文破壊対策）
     text = text.replace("<", "&lt;").replace(">", "&gt;")

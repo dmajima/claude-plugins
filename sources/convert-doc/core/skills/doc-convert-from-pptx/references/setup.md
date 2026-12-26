@@ -2,7 +2,7 @@
 
 ## 依存パッケージ
 
-`$PLUGIN/scripts/setup/requirements.txt` で管理。
+`$PLUGIN/scripts/setup/requirements.txt` で管理（Python 3.11 以上。版と SHA-256 を固定）。
 
 | パッケージ | 用途 |
 |---------|------|
@@ -11,19 +11,16 @@
 
 ## 構築スクリプト
 
-[共通手順](../../../references/workspace.md)の `PLUGIN` と `SESSION_DIR` を設定し、作業フォルダの `workspace/` に venv を構築する。失敗時は停止。成功後に共通手順に従って `PY` を設定する。
+[共通手順](../../../references/workspace.md)の `PLUGIN` と `SESSION_DIR` を設定し、作業フォルダの `workspace/` に venv を構築する。失敗時は停止。成功後に共通手順に従って `PY` を設定する。Git の外で使うときは、構築と削除の命令の末尾に `--outside-git` を付ける。
 
 ```bash
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
-bash "$PLUGIN/scripts/setup/setup_venv.sh" \
-  -WorkDir "$SESSION_DIR/workspace" \
-  -RequirementsPath "$PLUGIN/scripts/setup/requirements.txt"
+bash "$PLUGIN/scripts/_shared/venv/setup_venv.sh" -WorkDir "$SESSION_DIR/workspace" -MinPythonVersion 3.11
 ```
 ## 削除スクリプト（今回作成した不要な venv に限る）
 
 ```bash
-bash "$PLUGIN/scripts/setup/teardown_venv.sh" \
-  -WorkDir "$SESSION_DIR/workspace"
+bash "$PLUGIN/scripts/_shared/venv/teardown_venv.sh" -WorkDir "$SESSION_DIR/workspace"
 ```
 ## オフライン要件
 

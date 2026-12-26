@@ -21,6 +21,7 @@
 | [case-13_default_edit_refusal.md](case-13_default_edit_refusal.md) | デフォルトデザイン直接変更の依頼への対応 |
 | [case-14_destination_missing.md](case-14_destination_missing.md) | 配置先の指定なし |
 | [case-15_sample_failure.md](case-15_sample_failure.md) | HTML 試作の失敗 |
+| [case-16_unignored_placement.md](case-16_unignored_placement.md) | 未除外のプロジェクトへの配置 |
 
 ## デモ実行スクリプト
 
@@ -33,11 +34,11 @@
 
 ```bash
 # CSS 契約検証
-"$PY" "$PLUGIN/scripts/add-design-html/validate_css.py" <design.css>
+"$PY" -B "$PLUGIN/scripts/add-design-html/validate_css.py" <design.css>
 
 # HTML ペア検証
-"$PY" "$PLUGIN/scripts/add-design-html/validate_html.py" <design.html>
+"$PY" -B "$PLUGIN/scripts/add-design-html/validate_html.py" <design.html>
 
 # サンプル変換
-"$PY" "$PLUGIN/scripts/convert-html/convert.py" <sample.md> <out.html> --css-template <design.css>
+"$PY" -B "$PLUGIN/scripts/convert-html/convert.py" <sample.md> <out.html> --css-template <design.css>
 ```

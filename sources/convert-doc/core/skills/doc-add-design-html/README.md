@@ -13,20 +13,16 @@ HTML 構造・変換処理・JS 機能は全デザイン共通のまま **CSS �
 デザインを増やしても JS 機能のバグやデザインごとの動作不良が構造的に起きにくいのが特徴です。
 CSS だけで表現できないデザインに限り、JS 契約を守った同名 HTML テンプレートをペアで持てます。
 
-Claude Code では `/convert-doc:doc-add-design-html`、Codex では `$convert-doc:doc-add-design-html` で同じ [スキル](SKILL.md) を指定できます。
+起動の書き方はホストによって違います。[プラグインの README](../../README.md) の導入手順を見てください。
 
 ## このドキュメントについて
 
-本ファイルは人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照しません。
+本ファイルは人間向けのリファレンスです。エージェントは実行時にこの README を参照しません。
 スキルの動作定義は `SKILL.md` と `references/` を参照してください。
 
 ## 導入手順
 
-[プラグインの導入手順](../../README.md) で利用するホストと依存パッケージを確認してください。 以下は Claude Code 用の例です。
-
-```text
-/plugin install convert-doc@dmajima-claude-plugins
-```
+[プラグインの導入手順](../../README.md) で、利用するホストと動作要件を確認してください。
 
 依存パッケージ（検証用のサンプル変換で convert-html と同一の venv 依存を使用。検証スクリプト自体は標準ライブラリのみ）はスキル初回起動時に自動インストールされます。
 
@@ -36,7 +32,6 @@ Claude Code では `/convert-doc:doc-add-design-html`、Codex では `$convert-d
 
 - 「HTML 資料にダークテーマのデザインを追加して」
 - 「ドキュメントの見た目のバリエーションを増やしたい」
-- `/add-design-html`
 
 流れ: デザイン名・コンセプト確定 → CSS 生成（必要時 HTML ペアも） → `validate_css.py` /
 `validate_html.py` 検証 → サンプル変換 → 配置先確認 → 配置。
@@ -61,7 +56,7 @@ sources/convert-doc/core/assets/css/warm-paper.css
 明示指定する場合:
 
 ```bash
-"${VENV_PYTHON:?}" convert.py input.md output.html --css-template "<デザイン CSS の絶対パス>"
+"${VENV_PYTHON:?}" -B convert.py input.md output.html --css-template "<デザイン CSS の絶対パス>"
 ```
 
 ## カスタマイズ・拡張
@@ -73,17 +68,14 @@ sources/convert-doc/core/assets/css/warm-paper.css
 
 ## ファイル構成
 
-[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
-
 ```
 skills/doc-add-design-html/
 ├── SKILL.md                        # スキル定義（エージェントが実行時に読む）
 ├── README.md                       # 本ファイル（人間向け）
-├── references/
-│   ├── procedures.md               # 実行手順詳細
-│   ├── css-contract.md             # セレクタ契約・JS 契約の全リスト
-│   └── setup.md                    # venv 構築・削除
-└── evals/                          # 動作例と期待結果、demo.sh
+└── references/
+    ├── procedures.md               # 実行手順詳細
+    ├── css-contract.md             # セレクタ契約・JS 契約の全リスト
+    └── setup.md                    # venv 構築・削除
 ```
 
 関連スクリプト（プラグイン共通）:

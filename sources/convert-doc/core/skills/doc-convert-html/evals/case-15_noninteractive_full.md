@@ -1,10 +1,10 @@
-# Case 15: 非対話モード（/convert-html-full 指定）
+# Case 15: 非対話モード（選択質問なしの指定）
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| 起動フレーズ | "/convert-html-full input.md output.html" |
+| 起動フレーズ | 「標準 CSS・全 JS・選択質問なしで、input.md を output.html に変換して」（コマンドの入口 `convert-html-full input.md output.html` と同じ） |
 | モード | 非対話 |
 
 ## 期待動作
@@ -24,7 +24,7 @@
 
 ## 分岐の根拠
 
-SKILL.md の実行モード判定表で「`/convert-html-full` → 非対話モード」に該当。CSS / JS の対話プロンプトを出さず全機能有効で処理する分岐。
+SKILL.md の「実行フロー」3 の非対話に該当。CSS / JS の対話プロンプトを出さず全機能有効で処理する分岐。
 
 ## 関連ケース
 

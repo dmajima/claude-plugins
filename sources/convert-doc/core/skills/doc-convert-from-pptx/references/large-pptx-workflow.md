@@ -17,7 +17,7 @@
 ### 2.1 抽出
 
 ```bash
-"$PY" "$PLUGIN/scripts/convert-from-pptx/convert_from_pptx.py" \
+"$PY" -B "$PLUGIN/scripts/convert-from-pptx/convert_from_pptx.py" \
   "<入力 PPTX>" "$SESSION_DIR/<stem>.md" \
   --workspace-root "$SESSION_DIR" --per-slide-json   "$SESSION_DIR/workspace/json/" \
   --compact-view     "$SESSION_DIR/workspace/views/" \

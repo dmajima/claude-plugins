@@ -104,9 +104,10 @@ export PYTHONIOENCODING=utf-8
 
 # stderr を stdout にマージして実行
 set +e
-if command -v timeout >/dev/null 2>&1; then
+# Windows には、名前が同じで働きの違う timeout.exe がある。GNU のものだけが --version に答える。
+if timeout --version >/dev/null 2>&1; then
   timeout --foreground "$timeout_sec" \
-    "$python_exe" -u "$convert_script" "$input_path" "$output_path" \
+    "$python_exe" -B -u "$convert_script" "$input_path" "$output_path" \
     "${extra_args[@]+"${extra_args[@]}"}" 2>&1
   rc=$?
   if [[ $rc -eq 124 ]]; then
@@ -114,7 +115,7 @@ if command -v timeout >/dev/null 2>&1; then
     exit 124
   fi
 else
-  "$python_exe" -u "$convert_script" "$input_path" "$output_path" \
+  "$python_exe" -B -u "$convert_script" "$input_path" "$output_path" \
     "${extra_args[@]+"${extra_args[@]}"}" 2>&1
   rc=$?
 fi

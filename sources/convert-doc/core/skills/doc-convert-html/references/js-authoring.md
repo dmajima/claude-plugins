@@ -80,6 +80,8 @@ var el = document.getElementById('other-feature-element');
 - `description`: 機能の説明（1行）
 - `dom_prefix`: このファイルが使用するDOM IDのプレフィックス（他と重複禁止）
 
+登録した機能を変換のときに選ぶ手順は [CSS / JS の選択ルール](css-js-selection.md) にある。
+
 ## 埋め込み順序
 
 `convert.py` は `--js-features` の指定順にファイルを結合する。省略時は `features.json` の配列順を使う。

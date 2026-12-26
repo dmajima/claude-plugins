@@ -1,6 +1,6 @@
 # Case 01: CSS が合算 1 ファイル → 選択プロンプトなし
 
-> 前提の注意: v4.0.0 以降の配布状態ではサンプルデザイン `warm-paper.css` が
+> 前提の注意: 配布した状態ではサンプルデザイン `warm-paper.css` が
 > `$PLUGIN/assets/css/` に同梱されるため、クリーンインストールの既定は
 > 合算 2 ファイル（→ [case-02](case-02_css_multi_interactive.md) の分岐）になる。
 > 本ケースは「合算 1 ファイル」分岐の仕様検証であり、サンプルを除去したカスタム構成や
@@ -28,7 +28,7 @@
 
 ## 分岐の根拠
 
-`SKILL.md`「実行モード判定」および `references/css-js-selection.md`「制約」節:
+`SKILL.md`「実行フロー」3 および `references/css-js-selection.md`「制約」節:
 > `$SKILL_DIR/assets/css/` と `$PLUGIN/assets/css/` の合算で `.css` ファイルが 1 つだけの場合は選択肢を提示せずにそのまま使用する
 
 ## 関連ケース

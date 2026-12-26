@@ -31,7 +31,7 @@
 [共通手順](../../../references/workspace.md)に従い、`PLUGIN` と `PY` を設定する。
 
 ```bash
-"$PY" "$PLUGIN/scripts/convert-pdf/convert_pdf.py" <ケースの入力> <出力> [オプション]
+"$PY" -B "$PLUGIN/scripts/convert-pdf/convert_pdf.py" <ケースの入力> <出力> [オプション]
 ```
 
 ## デモ実行スクリプト

@@ -2,7 +2,7 @@
 
 Markdown を Wiki デザインの PowerPoint (PPTX) に変換するスキル。`convert-doc` プラグインに同梱されている。
 
-Claude Code では `/convert-doc:doc-convert-pptx`、Codex では `$convert-doc:doc-convert-pptx` で同じ [スキル](SKILL.md) を指定できます。
+起動の書き方はホストによって違います。[プラグインの README](../../README.md) の導入手順を見てください。
 
 ## このドキュメントについて
 
@@ -10,13 +10,9 @@ Claude Code では `/convert-doc:doc-convert-pptx`、Codex では `$convert-doc:
 
 ## 導入手順
 
-[プラグインの導入手順](../../README.md) で利用するホストと依存パッケージを確認してください。 以下は Claude Code 用の例です。
+[プラグインの導入手順](../../README.md) で、利用するホストと動作要件を確認してください。
 
-```text
-/plugin install convert-doc@dmajima-claude-plugins
-```
-
-依存パッケージ（python-pptx / Pillow / requests / Pygments）は初回実行時に `../../scripts/setup/setup_venv.sh` が自動で venv を構築してインストールします。
+依存パッケージ（python-pptx / Pillow / requests / Pygments）は、初回実行時に作業用の venv を構築してインストールします。
 
 ## 使い方
 
@@ -32,7 +28,7 @@ Claude Code では `/convert-doc:doc-convert-pptx`、Codex では `$convert-doc:
 [共通手順](../../references/workspace.md)で `PY` と `PLUGIN` を設定して Bash から実行します。
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$PLUGIN/scripts/convert-pptx/convert_pptx.py" \
   "<入力MD>" "<出力PPTX>" \
   [--title "主題"] [--subtitle "副題"] [--aspect 16:9] [--theme "<テーマJSONの絶対パス>"]
@@ -64,7 +60,6 @@ Claude Code では `/convert-doc:doc-convert-pptx`、Codex では `$convert-doc:
 skills/doc-convert-pptx/
 ├── SKILL.md
 ├── README.md
-├── evals/                    # 動作分岐の期待挙動ケース
 └── references/
     ├── procedures.md
     ├── setup.md
@@ -77,15 +72,14 @@ skills/doc-convert-pptx/
 scripts/
 ├── convert-pptx/
 │   └── convert_pptx.py
-└── setup/
-    ├── requirements.txt
-    ├── setup_venv.sh
-    └── teardown_venv.sh
+├── setup/
+│   └── requirements.txt
+└── _shared/venv/             # 作業用 venv の準備と撤去
 ```
 
 ## カスタマイズ
 
-- **色・フォント・サイズ・レイアウトの変更（推奨）**: `doc-add-design-pptx` スキル（`/add-design-pptx`）でテーマ JSON を作成し `--theme` で適用する。既定値の一覧は `convert_pptx.py --dump-default-theme` で取得できる
+- **色・フォント・サイズ・レイアウトの変更（推奨）**: `doc-add-design-pptx` スキルでテーマ JSON を作成し `--theme` で適用する。既定値の一覧は `convert_pptx.py --dump-default-theme` で取得できる
 - デフォルトデザイン自体の変更: `scripts/convert-pptx/convert_pptx.py` の `Theme` dataclass のフィールドデフォルトを編集する
 - スライド分割規則の変更（例: H3 でもスライド分割する）は `split_into_slides` を編集する
 - mermaid / 画像の最大サイズはテーマ JSON の `layout_in.mermaid_max_width` 等で変更できる

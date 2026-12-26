@@ -23,6 +23,7 @@
 | [case-15_composition_warnings.md](case-15_composition_warnings.md) | composition の変換時警告（title_band_height 併記 / "sym" 負値解決） |
 | [case-16_destination_missing.md](case-16_destination_missing.md) | 配置先の指定なし |
 | [case-17_sample_failure.md](case-17_sample_failure.md) | PPTX 試作の失敗 |
+| [case-18_unignored_placement.md](case-18_unignored_placement.md) | 未除外のプロジェクトへの配置 |
 
 case-13 のみ「検証観点（機械確認可能）」節を持つ。構図には独立した機械照合スクリプト
 （`check_default_composition.py`）があり、期待挙動をコマンドで再確認できるため
@@ -42,8 +43,8 @@ round-trip・エラー/警告系を通しで確認する再現スクリプト。
 
 ```bash
 # テーマ検証
-"$PY" "$PLUGIN/scripts/add-design-pptx/validate_theme.py" <theme.json>
+"$PY" -B "$PLUGIN/scripts/add-design-pptx/validate_theme.py" <theme.json>
 
 # サンプル変換
-"$PY" "$PLUGIN/scripts/convert-pptx/convert_pptx.py" <sample.md> <out.pptx> --theme <theme.json>
+"$PY" -B "$PLUGIN/scripts/convert-pptx/convert_pptx.py" <sample.md> <out.pptx> --theme <theme.json>
 ```

@@ -1,6 +1,7 @@
 ---
 name: doc-add-design-html
 description: convert-html / convert-pdf 用の新しいデザイン CSS を契約検証（JS 動作保証）付きで作成・配置するスキル。「HTML のデザインを追加」「新しい CSS テーマを作って」「資料の見た目を変えるデザイン追加」等で起動する。Use when creating a new design CSS for Markdown-to-HTML/PDF output. SKIP when adding slide themes (doc-add-design-pptx) or converting (doc-convert-html, doc-convert-pdf).
+compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.25 以上も要る。
 ---
 
 # doc-add-design-html スキル
@@ -9,7 +10,7 @@ convert-html / convert-pdf が使う新しいデザイン（CSS、必要時は�
 
 ## 作業と再開
 
-開始時・再開時は[共通手順](../../references/workspace.md)で対象と Git 境界を確認し、同じ作業フォルダの `progress.md` を更新する。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
+開始時・再開時は [共通手順](../../references/workspace.md) で作業先を決め、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で採番・再開・進捗の更新を行う。採番の `--topic` は `add_design_html`。Git の管理下にないフォルダでは、共通手順の「Git の外で使う」に従う。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
 
 ## 責務
 
@@ -31,7 +32,7 @@ convert-html / convert-pdf が使う新しいデザイン（CSS、必要時は�
 ## トリガー条件
 
 - 「HTML（ドキュメント / 資料）の新しいデザイン・テーマ・配色を追加して」等の自然言語依頼
-- Codex は `$convert-doc:doc-add-design-html`、Claude Code は `/convert-doc:doc-add-design-html` または `/add-design-html`
+- スキルの名指しと、コマンドの入口（[ホスト別の補足](../../references/host.md)）
 
 このスキルを起動しないケース:
 
@@ -40,7 +41,7 @@ convert-html / convert-pdf が使う新しいデザイン（CSS、必要時は�
 
 ## 前提
 
-- Python 3.9+ が利用可能（検証スクリプトとサンプル変換用）
+- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.25 以上も要る
 - 初回起動時はインターネット接続あり（依存パッケージインストール用）
 
 ## 実行モード判定
@@ -53,7 +54,7 @@ convert-html / convert-pdf が使う新しいデザイン（CSS、必要時は�
 ## 実行フロー
 
 1. **要件確定** — デザイン名（kebab-case、予約名 `template` / `default` 不可）・コンセプト・HTML 構造変更の要否を確定
-2. **作業フォルダの作成または再開** — `.agent/.local/work/yyyyMMdd_nn_add_design_html/{inputs,workspace}`
+2. **作業フォルダの作成または再開** — `.agent/.local/work/<作業 ID>/`。入力の写しは `inputs/`、中間のファイルは `workspace/`
 3. **venv 構築** — `workspace/.venv` 配下（[`references/setup.md`](references/setup.md)）
 4. **ベース読込** — デフォルト `template.css`（+ HTML ペア生成時は `template.html`）と [`references/css-contract.md`](references/css-contract.md) を読み込む
 5. **CSS 生成** — 契約セレクタを網羅した新デザイン CSS を `workspace/` に生成（HTML ペアが必要な場合は同名 `.html` も生成）
@@ -100,4 +101,5 @@ convert-html / convert-pdf が使う新しいデザイン（CSS、必要時は�
 | 詳細手順 | [`references/procedures.md`](references/procedures.md) |
 | セレクタ契約・JS 契約の全リスト | [`references/css-contract.md`](references/css-contract.md) |
 | デザイン配置規約（プラグイン共通） | [`../../references/design-locations.md`](../../references/design-locations.md) |
-| 動作分岐の期待挙動ケース | [`evals/`](evals/) |
+| 作業先・再開・Git の外での使い方 | [`../../references/workspace.md`](../../references/workspace.md) |
+| 起動の書き方と、ホストで違うこと | [`../../references/host.md`](../../references/host.md) |

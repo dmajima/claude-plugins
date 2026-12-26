@@ -12,7 +12,7 @@
 ## 変換スクリプト実行
 
 ```bash
-"$PY" "$PLUGIN/scripts/convert-pptx/convert_pptx.py" "<入力MDファイルパス>" "<出力PPTXファイルパス>"
+"$PY" -B "$PLUGIN/scripts/convert-pptx/convert_pptx.py" "<入力MDファイルパス>" "<出力PPTXファイルパス>"
 ```
 
 必要なオプションだけを末尾に加える。`--title "主題"`、`--subtitle "副題"`、`--aspect 16:9`、`--primary-color "#003879"`、`--max-body-chars 2400`、`--theme "<テーマJSONの絶対パス>"` を指定できる。
@@ -28,7 +28,7 @@
 内蔵デフォルトデザインの全パラメータは以下で JSON として取得できる（新テーマ作成の起点。作成自体は `doc-add-design-pptx` スキルが担当）。
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$PLUGIN/scripts/convert-pptx/convert_pptx.py" \
   --dump-default-theme
 ```

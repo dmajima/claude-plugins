@@ -83,7 +83,7 @@ markdown の `footnotes` 拡張を有効化しておらず生成されない（�
 ## 4. 検証コマンド
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$PLUGIN/scripts/add-design-html/validate_css.py" \
   "<design.css>"
 ```

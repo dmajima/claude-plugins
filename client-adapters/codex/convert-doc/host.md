@@ -1,7 +1,12 @@
-# Codex からの起動
+# ホスト別の補足（Codex）
 
-カタログから導入後、新しいセッションで `$convert-doc:doc-convert-html` を選び、入力パスと必要なら再開する作業フォルダ名を指定する。
+共通の手順のうち、Codex で読み替えることだけを書く。
 
-> $convert-doc:doc-convert-html 「仕様 サンプル.md」を標準デザインの HTML に変換。外部送信なし。
-
-選択された [スキル](../skills/doc-convert-html/SKILL.md) の実体を基準に共通手順を使う。通常の対話では [共通の CSS と JS 選択](../skills/doc-convert-html/references/css-js-selection.md) を使う。`convert-html-full` 相当の指定または非対話呼び出しでは CSS と JS を質問せず、指定がなければ標準 CSS・全 JS を使う。入力・出力・タイトルの指定を引き継ぐ。常に `--no-clobber` を付け、図を mermaid.ink に送る今回の明示許可がある場合だけ `--offline` を外せる。
+| 共通の手順の言い方 | Codex での行い方 |
+|---|---|
+| スキルの名指し | `$convert-doc:<スキル名>` |
+| 別スキルを呼ぶ | `$convert-doc:<スキル名>` に、入力・出力・オプションを続ける |
+| コマンドの入口 | 無い。`$convert-doc:doc-convert-html` に「標準 CSS・全 JS・選択質問なし」（`convert-html-full` に当たる）と指定されたら、CSS と JS を尋ねない |
+| 対話 UI | 質問の機能があればそれを使い、無ければ会話で尋ねる |
+| 範囲ごとの分担 | 許可された委譲の機能に、範囲と出力先を渡す。使えなければ、範囲を順に処理する |
+| シェル | Windows では PowerShell が使われる。`.sh` を動かすときは、Git for Windows の `bin\bash.exe` を絶対パスで起動する。PowerPoint を扱うスクリプトを、PowerShell から直接起動しない |

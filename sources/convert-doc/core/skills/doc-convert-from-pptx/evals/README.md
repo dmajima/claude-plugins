@@ -88,7 +88,7 @@
 [共通手順](../../../references/workspace.md)に従い、`PLUGIN` と `PY` を設定する。
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$PLUGIN/scripts/convert-from-pptx/convert_from_pptx.py" \
   "<入力PPTX>" "<出力MD>" [オプション]
 ```

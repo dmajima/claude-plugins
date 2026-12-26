@@ -23,7 +23,7 @@
 ## 2. デフォルトテーマの取得
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$PLUGIN/scripts/convert-pptx/convert_pptx.py" \
   --dump-default-theme > "$SESSION_DIR/workspace/default-theme.json"
 ```
@@ -59,7 +59,7 @@
 ## 4. スキーマ検証
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$PLUGIN/scripts/add-design-pptx/validate_theme.py" \
   "$SESSION_DIR/workspace/<design-name>.json"
 ```
@@ -72,7 +72,7 @@
 見出し・段落・箇条書き・コードブロック・表・水平線を含むサンプル MD を `workspace/` に用意し、実変換する。
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$PLUGIN/scripts/convert-pptx/convert_pptx.py" \
   "$SESSION_DIR/workspace/sample.md" \
   "$SESSION_DIR/workspace/sample-<design-name>.pptx" \
@@ -88,12 +88,13 @@
 
 | モード | 配置先 |
 |-------|--------|
-| 開発モード（convert-doc ソースリポジトリ内） | `<repo_root>/plugins/convert-doc/assets/pptx-themes/<design-name>.json` |
+| 開発モード（convert-doc ソースリポジトリ内） | `<repo_root>/sources/convert-doc/core/assets/pptx-themes/<design-name>.json` |
 | 利用者モード | `<designs>/pptx-themes/<design-name>.json`（`<designs>` は design-locations.md 節 3） |
 
-- 配置先の実パスと Git 境界を確認し、承認済みの配置先ディレクトリが無ければ作成する。旧資産を自動移行しない
+- 配置先の実パスを確認し、リンクを通るなら置かない。利用者モードでは、`.agent/.local/` に追跡済みのファイルが無いことも確認する。承認済みの配置先ディレクトリが無ければ作成する。旧資産を自動移行しない
 - 判定結果と配置先パスをユーザーに提示し、承認を得てからコピーする（対話モード時）
 - 同名ファイルが既にある場合は無確認で上書きしない
+- 開発モードで配置したら、配布物を生成し直す。`distributions/` の中には直接置かない
 
 ## 7. 使い方案内
 

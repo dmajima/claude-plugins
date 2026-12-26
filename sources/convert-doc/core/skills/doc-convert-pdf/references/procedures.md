@@ -7,7 +7,7 @@
 ## 変換スクリプト実行
 
 ```bash
-"$PY" "$PLUGIN/scripts/convert-pdf/convert_pdf.py" "<入力MDファイルパス>" "<出力PDFファイルパス>"
+"$PY" -B "$PLUGIN/scripts/convert-pdf/convert_pdf.py" "<入力MDファイルパス>" "<出力PDFファイルパス>"
 ```
 
 必要なオプションだけを末尾に加える。`--title "タイトル文字列"`、`--format A4`、`--landscape`、`--margin 20mm`、`--no-background`、`--css-template "<デザインCSSの絶対パス>"`、`--html-template "<HTMLテンプレートの絶対パス>"` を指定できる。
@@ -24,7 +24,7 @@
 | ユーザー指定 | 出力先 |
 |---|---|
 | 出力パスを明示指定 | 指定パス |
-| 出力パスなし | `.agent/.local/work/yyyyMMdd_nn_convert_pdf/<stem>.pdf` |
+| 出力パスなし | `$SESSION_DIR/<stem>.pdf`（作業フォルダの直下） |
 
 ## convert_pdf.py の変換処理フロー
 

@@ -1,6 +1,7 @@
 ---
 name: doc-add-design-pptx
 description: convert-pptx 用の新しいデザインテーマ（テーマ JSON・構図含む）を検証付きで作成・配置するスキル。「PPTX のデザインを追加」「スライドの配色テーマを作って」「表紙のレイアウトを変えたテーマがほしい」等で起動する。Use when creating a new design theme for Markdown-to-PPTX conversion. SKIP when adding web themes (doc-add-design-html) or exporting slides (doc-convert-pptx).
+compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.25 以上も要る。
 ---
 
 # doc-add-design-pptx スキル
@@ -11,7 +12,7 @@ convert-pptx が使う新しいデザインテーマ（テーマ JSON）を作�
 
 ## 作業と再開
 
-開始時・再開時は[共通手順](../../references/workspace.md)で対象と Git 境界を確認し、同じ作業フォルダの `progress.md` を更新する。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
+開始時・再開時は [共通手順](../../references/workspace.md) で作業先を決め、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で採番・再開・進捗の更新を行う。採番の `--topic` は `add_design_pptx`。Git の管理下にないフォルダでは、共通手順の「Git の外で使う」に従う。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
 
 ## 責務
 
@@ -31,7 +32,7 @@ convert-pptx が使う新しいデザインテーマ（テーマ JSON）を作�
 ## トリガー条件
 
 - 「PPTX（スライド / PowerPoint）の新しいデザイン・テーマ・配色を追加して」等の自然言語依頼
-- Codex は `$convert-doc:doc-add-design-pptx`、Claude Code は `/convert-doc:doc-add-design-pptx` または `/add-design-pptx`
+- スキルの名指しと、コマンドの入口（[ホスト別の補足](../../references/host.md)）
 
 このスキルを起動しないケース:
 
@@ -40,7 +41,7 @@ convert-pptx が使う新しいデザインテーマ（テーマ JSON）を作�
 
 ## 前提
 
-- Python 3.9+ が利用可能
+- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.25 以上も要る
 - 初回起動時はインターネット接続あり（python-pptx 等のパッケージインストール用）
 
 ## 実行モード判定
@@ -53,7 +54,7 @@ convert-pptx が使う新しいデザインテーマ（テーマ JSON）を作�
 ## 実行フロー
 
 1. **要件確定** — デザイン名（kebab-case、予約名 `default` / `template` 不可）とデザインコンセプト（配色・フォント等）を確定
-2. **作業フォルダの作成または再開** — `.agent/.local/work/yyyyMMdd_nn_add_design_pptx/{inputs,workspace}`
+2. **作業フォルダの作成または再開** — `.agent/.local/work/<作業 ID>/`。入力の写しは `inputs/`、中間のファイルは `workspace/`
 3. **venv 構築** — `workspace/.venv` 配下（[`references/setup.md`](references/setup.md)）
 4. **デフォルトテーマ取得** — `convert_pptx.py --dump-default-theme` でベース値を取得
 5. **テーマ JSON 生成** — [`references/theme-schema.md`](references/theme-schema.md) に従い `workspace/` に生成
@@ -89,4 +90,5 @@ convert-pptx が使う新しいデザインテーマ（テーマ JSON）を作�
 | 詳細手順 | [`references/procedures.md`](references/procedures.md) |
 | テーマ JSON スキーマ | [`references/theme-schema.md`](references/theme-schema.md) |
 | デザイン配置規約（プラグイン共通） | [`../../references/design-locations.md`](../../references/design-locations.md) |
-| 動作分岐の期待挙動ケース | [`evals/`](evals/) |
+| 作業先・再開・Git の外での使い方 | [`../../references/workspace.md`](../../references/workspace.md) |
+| 起動の書き方と、ホストで違うこと | [`../../references/host.md`](../../references/host.md) |

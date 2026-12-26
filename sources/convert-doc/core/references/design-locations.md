@@ -5,7 +5,7 @@ convert-doc プラグインのデザインアセット（HTML 用 CSS / HTML テ
 `doc-convert-html` / `doc-convert-pdf` / `doc-convert-pptx`（利用側）と
 `doc-add-design-html` / `doc-add-design-pptx`（作成側）の全スキルがこの規約に従う。
 
-[共通手順](workspace.md)の `SKILL_DIR` と `PLUGIN` を使用する。Codex と Claude Code は同じ探索順で、対象プロジェクトのデザインを利用する。
+[共通手順](workspace.md)の `SKILL_DIR` と `PLUGIN` を使用する。どのホストでも同じ探索順で、対象プロジェクトのデザインを利用する。
 
 ## 1. デザインの単位
 
@@ -41,9 +41,9 @@ convert-doc プラグインのデザインアセット（HTML 用 CSS / HTML テ
 
 ## 3. ローカルデザインディレクトリ
 
-`<designs>` は対象プロジェクト直下の `.agent/.local/plugins/convert-doc/designs/` とする。明示された非 Git プロジェクトでも同じ相対位置を使う。対象が不明の場合は停止する。作業フォルダ、ホーム、プラグインキャッシュには永続デザインを保存しない。
+`<designs>` は対象プロジェクト直下の `.agent/.local/plugins/convert-doc/designs/` とする。Git の外では、利用者が対象として指定したフォルダの下で、同じ相対位置を使う。対象が不明の場合は停止する。作業フォルダ、ホーム、プラグインキャッシュには永続デザインを保存しない。
 
-列挙・配置の前に [共通手順](workspace.md) の Git 除外・未追跡と実パスを確認し、リンクやジャンクション経由の参照は停止する。旧 Claude Code 用の資産は今回指定されたファイルだけを読み取り専用で使える。旧ディレクトリの走査、同名ペアの自動探索、別ホストの設定参照、移動や移行は行わない。ペアも個別指定を受ける。
+列挙・配置の前に [共通手順](workspace.md) のとおり実パスを確認し、追跡済みのファイルがある場合と、リンクやジャンクション経由の参照は停止する。Git の除外の設定に入っていないだけなら、配置の前に `.gitignore` に足すかを利用者に確かめ、断られても続ける。答えを得ていれば尋ね直さない。ほかの場所に残る旧い資産は、今回指定されたファイルだけを読み取り専用で使える。旧ディレクトリの走査、同名ペアの自動探索、別ホストの設定参照、移動や移行は行わない。ペアも個別指定を受ける。
 
 ```
 .agent/.local/plugins/convert-doc/designs/
@@ -61,7 +61,7 @@ convert-doc プラグインのデザインアセット（HTML 用 CSS / HTML テ
 
 | 判定 | 条件 | 配置先 |
 |------|------|--------|
-| 開発モード | 対象が convert-doc の開発リポジトリで、配布資産としての追加が明示された | `<repo_root>/plugins/convert-doc/assets/{css,html,pptx-themes}/`（配布物として追加） |
+| 開発モード | 対象が convert-doc の開発リポジトリで、配布資産としての追加が明示された | `<repo_root>/sources/convert-doc/core/assets/{css,html,pptx-themes}/`（正本に追加し、配布物を生成し直す） |
 | 利用者モード | 上記以外 | 節 3 のローカルデザインディレクトリ |
 
 - 判定結果と配置先はユーザーに提示し、今回明示された配置先のみへ書き込む。不明なら対話 UI または会話で確認する

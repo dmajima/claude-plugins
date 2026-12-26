@@ -8,6 +8,7 @@
 # 使い方:
 #   bash demo.sh "<venv の python.exe パス>"
 set -uo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 
 PY="${1:?Usage: demo.sh <venv-python-path>}"
 SCRIPT_DIR="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

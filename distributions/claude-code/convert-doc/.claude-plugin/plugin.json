@@ -1,0 +1,24 @@
+{
+  "name": "convert-doc",
+  "version": "6.0.0",
+  "description": "Markdown を HTML / PDF / PPTX に変換し、PPTX の取り込みとデザイン追加にも対応する",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "markdown",
+    "html",
+    "pdf",
+    "pptx",
+    "powerpoint",
+    "conversion",
+    "documentation",
+    "mermaid",
+    "wiki-style",
+    "pptx-import",
+    "convert-from-pptx",
+    "design",
+    "theme"
+  ]
+}

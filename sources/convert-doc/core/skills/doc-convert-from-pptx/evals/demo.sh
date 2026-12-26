@@ -22,6 +22,7 @@
 # 全 7 ケースが期待結果を返したら exit 0。
 
 set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
 
 # --- 引数パース ---
 input_pptx=""
@@ -110,10 +111,10 @@ invoke_case() {
   fi
 
   if [[ "$pass" == "true" ]]; then
-    ((pass_count++))
+    pass_count=$((pass_count + 1))
     printf 'rc=%d / expected=%d / pass=true\n' "$rc" "$expected_rc"
   else
-    ((fail_count++))
+    fail_count=$((fail_count + 1))
     printf 'rc=%d / expected=%d / pass=false\n' "$rc" "$expected_rc"
   fi
   results+=("$name | expected=$expected_rc | actual=$rc | pass=$pass")
@@ -144,13 +145,16 @@ invoke_case "case-11 (invalid pptx magic)" 1 "Input file is not a valid PPTX" \
 printf '\n--- case-47 (fail-close stderr flush) ---\n'
 printf 'case-09 で同時検証済み（Error メッセージが呼び出し元に到達したこと）\n'
 results+=("case-47 (fail-close stderr flush) | expected=(case-09 で代用) | actual=(case-09 で代用) | pass=true")
-((pass_count++))
+pass_count=$((pass_count + 1))
 
 # === Case 48: タイムアウト発火 ===
 out48="$work_dir/demo_case48.md"
 rm -f "$out48"
+# 起動の途中で待たせて、変換の速さによらず時間切れにする
+mkdir -p "$work_dir/slow"
+printf 'import time\ntime.sleep(20)\n' > "$work_dir/slow/sitecustomize.py"
 invoke_case "case-48 (timeout exit 124)" 124 "" \
-  bash "$wrapper" "$input_pptx" "$out48" --python-exe "$python_exe" --timeout-sec 1
+  env PYTHONPATH="$work_dir/slow" bash "$wrapper" "$input_pptx" "$out48" --python-exe "$python_exe" --timeout-sec 1
 
 # === Case 49: PythonExe 未指定 ===
 out49="$work_dir/demo_case49.md"
@@ -170,8 +174,8 @@ if [[ -f "$out50" ]]; then
   mermaid_hits=$(grep -cF '```mermaid' "$out50" || true)
   if [[ "$mermaid_hits" -gt 0 ]]; then
     printf '  --no-mermaid 効果検証: mermaid ブロック %d 件検出 (期待 0)\n' "$mermaid_hits"
-    ((fail_count++))
-    ((pass_count--))
+    fail_count=$((fail_count + 1))
+    pass_count=$((pass_count - 1))
   else
     printf '  --no-mermaid 効果検証: mermaid ブロック 0 件 (OK)\n'
   fi

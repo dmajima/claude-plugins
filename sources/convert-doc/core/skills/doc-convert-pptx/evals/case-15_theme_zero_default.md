@@ -1,6 +1,6 @@
 # Case 15: テーマ 0 個（選択 UI なし）
 
-> 前提の注意: v4.0.0 以降の配布状態ではサンプルテーマ `dark-console.json` が
+> 前提の注意: 配布した状態ではサンプルテーマ `dark-console.json` が
 > `$PLUGIN/assets/pptx-themes/` に同梱されるため、クリーンインストールの
 > 既定は 1 件（→ [case-13](case-13_theme_selection.md) の分岐）になる。本ケースは
 > 「0 件」分岐の仕様検証であり、サンプルを除去したカスタム構成で成立する

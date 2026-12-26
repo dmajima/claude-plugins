@@ -6,7 +6,7 @@
 
 Windows + PowerShell + python-pptx の組み合わせで、`Start-Process -NoNewWindow`
 または `&` 演算子 + ファイルリダイレクトで Python を子プロセスとして起動すると、
-`python-pptx.Presentation` 呼び出しで**ハングして終了しない既知事象**がある。Windows では Bash から起動する。PowerShell のみを使う場合はタイムアウト付きの `Start-Job` を使う。以下のシェルスクリプトは Bash 用で、`Start-Job` を呼び出さない。Unix では Bash から `"$PY"` とスクリプトの実体を直接指定する。
+`python-pptx.Presentation` 呼び出しで**ハングして終了しない既知事象**がある。Windows では Bash から起動する。PowerShell のみを使う場合はタイムアウト付きの `Start-Job` を使う。以下のシェルスクリプトは Bash 用で、`Start-Job` を呼び出さない。Unix では Bash から `"$PY" -B` でスクリプトの実体を直接指定する。
 
 ### Windows の Bash 用ラッパー（.exe 専用）
 

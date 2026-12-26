@@ -2,7 +2,7 @@
 
 Markdown を Wiki デザインの PDF に変換するスキル。`convert-doc` プラグインに同梱されている。
 
-Claude Code では `/convert-doc:doc-convert-pdf`、Codex では `$convert-doc:doc-convert-pdf` で同じ [スキル](SKILL.md) を指定できます。
+起動の書き方はホストによって違います。[プラグインの README](../../README.md) の導入手順を見てください。
 
 ## このドキュメントについて
 
@@ -10,16 +10,14 @@ Claude Code では `/convert-doc:doc-convert-pdf`、Codex では `$convert-doc:d
 
 ## 導入手順
 
-[プラグインの導入手順](../../README.md) で利用するホストと依存パッケージを確認してください。 以下は Claude Code 用の例です。
+[プラグインの導入手順](../../README.md) で、利用するホストと動作要件を確認してください。
 
-```text
-/plugin install convert-doc@dmajima-claude-plugins
-```
+初回は、次の準備をします。
 
-初回実行時に `../../scripts/setup/setup_venv.sh` が以下を自動で実行します。
+1. 作業用の venv への `playwright / markdown / Pygments / Pillow` のインストール
+2. `"$PY" -m playwright install chromium` による Chromium バイナリのダウンロード（~120MB。許可を得てから行う）
 
-1. `playwright / markdown / Pygments / rcssmin / rjsmin / Pillow` のインストール
-2. `"$PY" -m playwright install chromium` による Chromium バイナリのダウンロード（~120MB）
+端末に入っている Chrome や Edge の実行ファイルを `--chromium` で指定すれば、2 のダウンロードは要りません。
 
 `PLAYWRIGHT_BROWSERS_PATH` 環境変数で Chromium キャッシュを共有すると、再ダウンロードを避けられます。詳細は `references/setup.md` を参照。
 
@@ -37,7 +35,7 @@ Claude Code では `/convert-doc:doc-convert-pdf`、Codex では `$convert-doc:d
 [共通手順](../../references/workspace.md)で `PY` と `PLUGIN` を設定して Bash から実行します。
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$PLUGIN/scripts/convert-pdf/convert_pdf.py" \
   "<入力MD>" "<出力PDF>" [--title "タイトル"] [--format A4] [--landscape] \
   [--css-template "<デザインCSSの絶対パス>"]
@@ -69,7 +67,6 @@ Claude Code では `/convert-doc:doc-convert-pdf`、Codex では `$convert-doc:d
 skills/doc-convert-pdf/
 ├── SKILL.md
 ├── README.md
-├── evals/                    # 動作分岐の期待挙動ケース
 └── references/
     ├── procedures.md
     └── setup.md
@@ -81,14 +78,13 @@ skills/doc-convert-pdf/
 scripts/
 ├── convert-pdf/
 │   └── convert_pdf.py
-└── setup/
-    ├── requirements.txt
-    ├── setup_venv.sh
-    └── teardown_venv.sh
+├── setup/
+│   └── requirements.txt
+└── _shared/venv/             # 作業用 venv の準備と撤去
 ```
 
 ## カスタマイズ
 
-- **新しいデザインの追加（推奨）**: `doc-add-design-html` スキル（`/add-design-html`）を使う。convert-html と共有の CSS 資産として追加され、`--css-template` パススルーで PDF にも適用できる
+- **新しいデザインの追加（推奨）**: `doc-add-design-html` スキルを使う。convert-html と共有の CSS 資産として追加され、`--css-template` パススルーで PDF にも適用できる
 - デフォルトデザイン自体の変更はプラグイン共通の `sources/convert-doc/core/assets/css/template.css` を編集する（convert-html と共有）
 - Playwright の PDF オプション（ヘッダー/フッター、印刷オプション）は `scripts/convert-pdf/convert_pdf.py` の `page.pdf(...)` 呼び出し箇所を編集する

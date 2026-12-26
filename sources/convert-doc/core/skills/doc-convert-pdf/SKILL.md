@@ -1,6 +1,7 @@
 ---
 name: doc-convert-pdf
 description: Markdown を Wiki スタイル PDF に変換するスキル（入力 MD → 出力 PDF、HTML 版と同一デザイン）。「MD を PDF に変換」「資料を PDF で出力」「設計書を PDF 化して」等で起動する。Use when converting a Markdown file into a styled PDF. SKIP when reading PPTX (doc-convert-from-pptx) or exporting HTML (doc-convert-html) or slides (doc-convert-pptx).
+compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.25 以上も要る。PDF の出力には Playwright の Chromium か、Chromium 系のブラウザの実行ファイルも要る。
 ---
 
 # doc-convert-pdf スキル
@@ -9,7 +10,7 @@ Markdown ファイルを Wiki デザインの PDF に変換する。
 
 ## 作業と再開
 
-開始時・再開時は[共通手順](../../references/workspace.md)で対象と Git 境界を確認し、同じ作業フォルダの `progress.md` を更新する。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
+開始時・再開時は [共通手順](../../references/workspace.md) で作業先を決め、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で採番・再開・進捗の更新を行う。採番の `--topic` は `convert_pdf`。Git の管理下にないフォルダでは、共通手順の「Git の外で使う」に従う。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
 
 PDF の既定はオフライン。Mermaid の外部描画は図の送信先と内容の明示許可を今回得た場合のみ `--allow-mermaid-upload` を使用する。Chromium 本体を明示する場合は `--chromium` に実行ファイルを指定する。既存 PDF は上書きしない。
 
@@ -32,7 +33,7 @@ PDF の既定はオフライン。Mermaid の外部描画は図の送信先と�
 ## トリガー条件
 
 - 「MD を PDF に変換」「資料を PDF で出力」「設計書を PDF 化して」等の自然言語依頼
-- Codex は `$convert-doc:doc-convert-pdf`、Claude Code は `/convert-doc:doc-convert-pdf` または `/convert-pdf`
+- スキルの名指しと、コマンドの入口（[ホスト別の補足](../../references/host.md)）
 - 他スキルからの `doc-convert-pdf` の呼び出し
 
 このスキルを起動しないケース:
@@ -43,7 +44,7 @@ PDF の既定はオフライン。Mermaid の外部描画は図の送信先と�
 ## 前提
 
 - 入力 Markdown ファイルがローカルに存在し読み取り可能
-- Python 3.9+ が利用可能
+- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.25 以上も要る
 - Playwright と Chromium を準備する。未導入の場合のダウンロードは許可を得て行う。準備済みなら既定の変換にインターネット接続は不要
 - 同一プラグイン内に `doc-convert-html` スキルが配備されている
 
@@ -51,13 +52,13 @@ PDF の既定はオフライン。Mermaid の外部描画は図の送信先と�
 
 | 入力 | モード | 動作 |
 |-----|-------|------|
-| `/convert-pdf` または自然言語依頼 | 通常（対話） | デフォルトオプション（A4 縦・背景印刷あり）で処理。追加デザインが存在する場合はデザイン選択 UI を提示 |
+| 名指し・コマンド・自然言語の依頼 | 通常（対話） | デフォルトオプション（A4 縦・背景印刷あり）で処理。追加デザインが存在する場合はデザイン選択 UI を提示 |
 | `--landscape` / `--no-background` / `--format` / `--css-template` 等のオプション指定 | カスタム | 指定されたオプションで処理 |
 | 別スキルからの呼び出し | 非対話 | デザイン選択 UI を出さずデフォルトデザイン（または引数指定デザイン）で処理 |
 
 ## 実行フロー
 
-1. **作業フォルダの作成または再開**（`.agent/.local/work/yyyyMMdd_nn_convert_pdf/{inputs,workspace}`）
+1. **作業フォルダの作成または再開**（`.agent/.local/work/<作業 ID>/`。入力の写しは `inputs/`、中間のファイルは `workspace/`）
 2. **venv 構築**（`workspace/.venv` 配下）→ 依存パッケージをインストール
 3. **Chromium インストール**（初回のみ、`playwright install chromium`）
 4. **デザインの選択**（対話モード時のみ・追加デザインが存在する場合のみ。convert-html と共通の [`../doc-convert-html/references/css-js-selection.md`](../doc-convert-html/references/css-js-selection.md) に従い、選択結果を `--css-template`（ペア HTML があれば `--html-template` も）で渡す。本スキルはスキル固有 `assets/css/` を持たないため、実効的な探索対象はプラグイン共通とローカルデザインの 2 箇所）
@@ -105,4 +106,6 @@ PDF の既定はオフライン。Mermaid の外部描画は図の送信先と�
 |-----|---------|
 | 環境構築 | [`references/setup.md`](references/setup.md) |
 | 変換実行手順 | [`references/procedures.md`](references/procedures.md) |
-| 動作分岐の期待挙動ケース | [`evals/`](evals/) |
+| デザインの配置場所と探索順序 | [`../../references/design-locations.md`](../../references/design-locations.md) |
+| 作業先・再開・Git の外での使い方 | [`../../references/workspace.md`](../../references/workspace.md) |
+| 起動の書き方と、ホストで違うこと | [`../../references/host.md`](../../references/host.md) |

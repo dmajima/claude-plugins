@@ -11,15 +11,9 @@ Markdown ファイルを Wiki スタイルのデザインが適用された自�
 
 ## 導入手順
 
-[プラグインの導入手順](../../README.md) で利用するホストと依存パッケージを確認してください。
+[プラグインの導入手順](../../README.md) で、利用するホストと動作要件を確認してください。ホストごとの起動の書き方も、同じ所にあります。
 
-導入後、Claude Code では `/convert-doc:doc-convert-html`、Codex では `$convert-doc:doc-convert-html` を選択します。両ホストで CSS と JS の選択手順を共有します。非対話時の既定は標準デザイン・全 JS・外部送信なしです。以下のコマンド例は Claude Code 用です。
-
-```text
-/plugin install convert-doc@dmajima-claude-plugins
-```
-
-依存パッケージ（markdown / Pygments / rcssmin / rjsmin / Pillow）は[環境構築手順](references/setup.md) に沿ってタスク内の venv に導入します。
+CSS と JS の選択手順は、どのホストでも同じです。非対話時の既定は標準デザイン・全 JS・外部送信なしです。依存パッケージ（markdown / Pygments / Pillow）は[環境構築手順](references/setup.md) に沿ってタスク内の venv に導入します。
 
 ## 使い方
 
@@ -65,8 +59,8 @@ Markdown ファイルを Wiki スタイルのデザインが適用された自�
 ```
 ユーザー: 「要件定義書.md を HTML に変換して」
 
-Claude の動作:
-  1. venv を構築（.agent/.local/work/20260408_01_convert_html/workspace/.venv）
+エージェントの動作:
+  1. 作業 ID を採番し、venv を構築（.agent/.local/work/20260408_01_convert_html/workspace/.venv）
   2. CSSファイルが複数ある場合: 対話 UI または会話（単一選択）で選択させる
   3. JS機能の選択: 対話 UI または会話（複数選択）で除外機能を選択させる
      ※ 何も選ばない = 全機能有効 / 「全て不要」を選択 = JS埋め込みなし
@@ -82,14 +76,14 @@ Claude の動作:
 ### CSS テーマを追加する
 
 CSS / HTML テンプレートは **プラグイン共通** として `sources/convert-doc/core/assets/css/` に置かれており、
-convert-html と convert-pdf が同じファイルを参照する。
+convert-html と convert-pdf が同じファイルを参照する。自分のプロジェクトだけで使うデザインは、`doc-add-design-html` スキルで追加する。以下は、リポジトリの正本を直す場合の手順で、直した後に配布物を生成し直す。
 
 1. **全スキルに反映したい場合**: `sources/convert-doc/core/assets/css/` に新しい `.css` ファイルを追加する
 2. **convert-html だけに反映したい場合**: `skills/doc-convert-html/assets/css/` に新しい `.css` ファイルを追加する（スキル側の同名ファイルはプラグイン共通を上書きする）
 3. 複数 CSS が存在する場合は、スキル実行時に自動的に選択肢として提示される
 
 ```
-plugins/convert-doc/
+sources/convert-doc/core/
 ├── assets/css/
 │   └── template.css          # 共通デフォルトテーマ（HTML と PDF 両方が使う）
 └── skills/doc-convert-html/assets/css/
@@ -145,7 +139,6 @@ skills/doc-convert-html/
 │       ├── features.json             # JS 機能の登録ファイル
 │       ├── lightbox.js               # ライトボックス機能
 │       └── toc-toggle.js             # 目次トグル機能
-├── evals/                            # 動作分岐の期待挙動ケース
 └── references/
     ├── setup.md                      # 環境構築手順（エージェント参照用）
     ├── procedures.md                 # 変換実行手順（エージェント参照用）
@@ -161,11 +154,10 @@ skills/doc-convert-html/
 scripts/
 ├── convert-html/
 │   └── convert.py                    # Markdown → HTML 変換スクリプト
-└── setup/
-    ├── requirements.txt
-    ├── setup_venv.sh
-    └── teardown_venv.sh
+├── setup/
+│   └── requirements-html.txt         # HTML だけの依存の一覧
+└── _shared/venv/                     # 作業用 venv の準備と撤去
 ```
 
-CSS と HTML テンプレートは **プラグイン共通** のため `sources/convert-doc/core/assets/` に配置されている。
-詳細は `sources/convert-doc/core/README.md` の「assets の階層ポリシー」を参照。
+CSS と HTML テンプレートは **プラグイン共通** のため、プラグイン直下の `assets/` に配置されている。
+詳細は [プラグインの README](../../README.md) の ADR-001 を参照。

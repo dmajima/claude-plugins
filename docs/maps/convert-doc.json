@@ -1,0 +1,1307 @@
+{
+  "formatVersion": 1,
+  "plugin": "convert-doc",
+  "version": "6.0.0",
+  "dependencies": [],
+  "outputs": {
+    "portable": {
+      "tree": "dc7099a8c89b7f66e28f964089232f8476d17333",
+      "digest": "74998b32396729c6f3f8915042712a66632e1008d46e7a81e5fd5ce18a9f221f",
+      "files": 82,
+      "bytes": 737066,
+      "features": [
+        "skill:doc-add-design-html",
+        "skill:doc-add-design-pptx",
+        "skill:doc-convert-from-pptx",
+        "skill:doc-convert-html",
+        "skill:doc-convert-pdf",
+        "skill:doc-convert-pptx"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "codex": {
+      "tree": "b1732b3a2b6dbeefbc063654e1a8a8504cf411f5",
+      "digest": "0bbceb6701b0f2c43e6b5edc845e7b57ff2d2b3345ce89049c89c04bfd1ce598",
+      "files": 82,
+      "bytes": 738397,
+      "features": [
+        "skill:doc-add-design-html",
+        "skill:doc-add-design-pptx",
+        "skill:doc-convert-from-pptx",
+        "skill:doc-convert-html",
+        "skill:doc-convert-pdf",
+        "skill:doc-convert-pptx"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "copilot": {
+      "tree": "04f761534dfbc92102700adb9aef4dc3fcb02bba",
+      "digest": "ba989f8ff395e74367bc2b330668462eb88b3b419ed5bf2822ee9672227c1200",
+      "files": 82,
+      "bytes": 737445,
+      "features": [
+        "skill:doc-add-design-html",
+        "skill:doc-add-design-pptx",
+        "skill:doc-convert-from-pptx",
+        "skill:doc-convert-html",
+        "skill:doc-convert-pdf",
+        "skill:doc-convert-pptx"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "claude-code": {
+      "tree": "6d0231a5994239b9ec8fec353fe0733700eac60e",
+      "digest": "be6709382b3d5d2383f9415f381d6354eff4f1cafac6f1b45cddd244e5e34895",
+      "files": 89,
+      "bytes": 752402,
+      "features": [
+        "skill:doc-add-design-html",
+        "skill:doc-add-design-pptx",
+        "skill:doc-convert-from-pptx",
+        "skill:doc-convert-html",
+        "skill:doc-convert-pdf",
+        "skill:doc-convert-pptx"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "path": ".claude-plugin/plugin.json",
+      "sha256": "b46c4bc6f956fceded57440bececb5fd13909208dbc114d2fb5f9f2266833cad",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/plugin.json と client-adapters/claude-code/convert-doc/adapter.json",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/LICENSE",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "d619d5b2630363c8160bb2ff8deec9c19755b142a32dc8949c839f837029fc14",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/README.md",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "720dc146f6d7e1109ad73440fda63cac8aaa29dfeeab693c7634f93678e66965",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/README.md",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "eca7b3c96f0afa8652329a3a594a8374ce5ea8c7d49022a4dc49ac6f2c906d53",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/README.md",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "5d0106258538de6395ea2dbdc9a824faed02ba4f4d71eacc6d94f287a59febf0",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/README.md",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "assets/css/template.css",
+      "sha256": "c3bfe7c9b5efc2cc8f12dc546cbdc3f5ef993668b60d9a3fc59bfc021ae60aef",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/assets/css/template.css",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "assets/css/warm-paper.css",
+      "sha256": "a307cdb3c097d6aaf40ebc141a1b7340a7f9f555391cfea55af7ba2b95516301",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/assets/css/warm-paper.css",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "assets/html/template.html",
+      "sha256": "333f328acc277d17afe4aa183e317971fc056566116e5af6c8b0bb4fd13da6b6",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/assets/html/template.html",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "assets/pptx-themes/dark-console.json",
+      "sha256": "6c2eb497a9a69a331a783f21a8a04d7600e4cc386b127698c4e545c036919875",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/assets/pptx-themes/dark-console.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/add-design-html.md",
+      "sha256": "776d1388b69446118cebdedc50f5d6f1adda8d8b9aa23f73d8a5e1b8bd3a98cd",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/convert-doc/commands/add-design-html.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/add-design-pptx.md",
+      "sha256": "5e356400aff6d8c041a56ad596a11d951ae662e45edc9e91798c49517c1e3116",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/convert-doc/commands/add-design-pptx.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/convert-from-pptx.md",
+      "sha256": "4e345afc967e533bc81a723d691f6c3c0f685c24e8b6a56f4b10e0eb3986f638",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/convert-doc/commands/convert-from-pptx.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/convert-html-full.md",
+      "sha256": "8cdaf7e0de0e21c35c7c0e7ec03b9433ae965b79fc0567837e25c050a494fd22",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/convert-doc/commands/convert-html-full.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/convert-html.md",
+      "sha256": "cd898658adb0d15f904bb19aa5718d86e93546e00ff4b414b1c7e9902d6c9616",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/convert-doc/commands/convert-html.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/convert-pdf.md",
+      "sha256": "5e250e8d91b9a53c99ff243e3b42a54d8f729627ba4d3f58d7078fbd82421cba",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/convert-doc/commands/convert-pdf.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/convert-pptx.md",
+      "sha256": "8fb540f22a1e5cf047b4668747f4ecd57d3b47f8337194ab23f1e0e5bba03efe",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/convert-doc/commands/convert-pptx.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "ec5b20308b54f9ce5881d4f2d0cac09571b8c8dad862b8c663e3dc7225e20102",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/plugin.json と client-adapters/codex/convert-doc/adapter.json",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "38abd9d571e9ba2229247fd155b9f26b971f41c1bc253067f8d54faec251ed44",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/plugin.json と client-adapters/copilot/convert-doc/adapter.json",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "38abd9d571e9ba2229247fd155b9f26b971f41c1bc253067f8d54faec251ed44",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/plugin.json と client-adapters/portable/convert-doc/adapter.json",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/CLAUDE.md",
+      "sha256": "69b1f8f961c57f9cd9373a016c0070f946067aac354ec29982fbbb7f5340a607",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/references/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/README.md",
+      "sha256": "88104ed46e39fd2e3824b57407a05bff8f0282ba0667ad148111f5f1319679b8",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/references/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/design-locations.md",
+      "sha256": "a24e9f79dd489d2afcd80b18e7b3187f56161cfd62f626d6e162955abfedc81a",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/references/design-locations.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "af2199d8ee20672c7280822a720bba89f7798706dda641a334262be35aba5c4a",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/convert-doc/host.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "ccf0e4c71182a986ae1e6199267448999d0e02f9a1e2f3bc393d1ea1a7a30570",
+      "mode": "100644",
+      "from": "client-adapters/codex/convert-doc/host.md",
+      "how": "copy",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "f495cc14d5362aa7c8484ce4ca93dd6b15cb462333339ba8360c7289f6652fa2",
+      "mode": "100644",
+      "from": "client-adapters/copilot/convert-doc/host.md",
+      "how": "copy",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "333e4b67a1b3c26e67f761ed7df1c6dc0a26dfd945b855157d4397a5fa728bf2",
+      "mode": "100644",
+      "from": "client-adapters/portable/convert-doc/host.md",
+      "how": "copy",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/workspace.md",
+      "sha256": "90f15e5c82f6225791fc2c02b9ec6b5a0c1e91f9fdd6e1378e31bc6056e5de0c",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/references/workspace.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/CLAUDE.md",
+      "sha256": "8fc80c810ed0f5dde6ffbd9e3539734bd0b97e08709e8fd3da0bccb32c699121",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/venv/check-workspace.mjs",
+      "sha256": "0595f2088e3f0572b4db43414f4228bf2aa83af762e82296a409c4550be0b266",
+      "mode": "100644",
+      "from": "sources/_shared/venv/check-workspace.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/venv/setup_venv.sh",
+      "sha256": "c76a231895caad019d75084ec319eafb48f5a4edb66530f32605c79ff8dffafb",
+      "mode": "100644",
+      "from": "sources/_shared/venv/setup_venv.sh",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/venv/teardown_venv.sh",
+      "sha256": "69c31595dc1b8787c722b4cc85a802982943becd0bf444faa99388925f5e410f",
+      "mode": "100644",
+      "from": "sources/_shared/venv/teardown_venv.sh",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/README.md",
+      "sha256": "83486572760cd7e0dfafeb547cdab71eed4867a2a4e61fa2be12194144ce38e3",
+      "mode": "100644",
+      "from": "sources/_shared/work/README.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/format.mjs",
+      "sha256": "60835b67a7115f0a863a94b6f1134eba3dfe7c60547ddfa3cbdd9cf142a324f7",
+      "mode": "100644",
+      "from": "sources/_shared/work/format.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/guide.md",
+      "sha256": "d2bc89df11ae7b60f040306ef8bf2eae74c795cd6a295018cf62d2587274128e",
+      "mode": "100644",
+      "from": "sources/_shared/work/guide.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/progress.mjs",
+      "sha256": "7e7b31fcd6d80c1af5f641e5621aac866b3e897b87ca6c81fe4a8a2448f6e592",
+      "mode": "100644",
+      "from": "sources/_shared/work/progress.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/report.mjs",
+      "sha256": "53ed72ed0f31e854f07c343b4febbdd89ed9a635b171d13b900615bd61a4e633",
+      "mode": "100644",
+      "from": "sources/_shared/work/report.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/repository.mjs",
+      "sha256": "bc45f64f068b96a3e59c0ad8183c8bc760003a3eac7c5213c9447985500fced2",
+      "mode": "100644",
+      "from": "sources/_shared/work/repository.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/schema.mjs",
+      "sha256": "53a11defb25fb53849de1df5a5761f8004da9eda5c579b1b4fb6ef841a5d998c",
+      "mode": "100644",
+      "from": "sources/_shared/work/schema.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/secrets.mjs",
+      "sha256": "f96ce58bba71bdbac5fb701f49426a14ec2f0e435eb56cc6b497bd37ecd3f889",
+      "mode": "100644",
+      "from": "sources/_shared/work/secrets.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/settings.mjs",
+      "sha256": "5b888dfa936e07f3ca5ae6d9a69684e42e8964e2b394084b98dcedc2fc34c967",
+      "mode": "100644",
+      "from": "sources/_shared/work/settings.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/storage.mjs",
+      "sha256": "3dc46c724eb3f64c1a477434d9d299b3b481cee3139b6f2083bccb2f06c5d045",
+      "mode": "100644",
+      "from": "sources/_shared/work/storage.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/tasks.mjs",
+      "sha256": "071ab0a5edf5783caeda8c22bd8c9fc22d3ac869c876aaf942acf8ce24e7a2af",
+      "mode": "100644",
+      "from": "sources/_shared/work/tasks.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/work.mjs",
+      "sha256": "8362bbfd2eb882d6e23c0b6378d214d2f76fbb16670486b36472bb81d874cd5f",
+      "mode": "100644",
+      "from": "sources/_shared/work/work.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/add-design-html/validate_css.py",
+      "sha256": "99ff8ec9bcd2e402fd0a6bef2ba361b778ecf9dd529bad82ec7e2696631fc1ae",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/add-design-html/validate_css.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/add-design-html/validate_html.py",
+      "sha256": "13bc97f4bbdfaff38aca8379f6a040974196025123b8b7145ff81edf13f1b867",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/add-design-html/validate_html.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/add-design-pptx/check_default_composition.py",
+      "sha256": "66fc386da787da3503c97d10064562ee7802e42f35ceea0b80c969dafbdfe80f",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/add-design-pptx/check_default_composition.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/add-design-pptx/validate_theme.py",
+      "sha256": "9955f0af8f924919971a52dfe66870781854f7ffc4e45a71098c28cb266074d1",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/add-design-pptx/validate_theme.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/convert-from-pptx/convert_from_pptx.py",
+      "sha256": "cee5cd81c455f2e8687d08f3e07a311459e2898b436a78e3aeaa22625b903e53",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/convert-from-pptx/convert_from_pptx.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/convert-from-pptx/run_verify_via_job.sh",
+      "sha256": "d8f4f9102fa4eee13b8380dd53ef96a7031aa3476eb688089378e8a6573fc43e",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/convert-from-pptx/run_verify_via_job.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/convert-from-pptx/run_via_job.sh",
+      "sha256": "378acf2ba823db2ec646328525ecd1dd1d33199af681e3f4e5fd0bdedf8eed72",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/convert-from-pptx/run_via_job.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/convert-from-pptx/verify_md.py",
+      "sha256": "da461bd900676c635c3063763c843f9067636b42a597988c34ad6af3abb70ff3",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/convert-from-pptx/verify_md.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/convert-html/convert.py",
+      "sha256": "89081b544569710efa41d8ce1f3d1a5cfeb649fcbebeed275f3b3fd04e725f15",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/convert-html/convert.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/convert-pdf/convert_pdf.py",
+      "sha256": "db927de770ddb5bc0b6d8427de7bf7ccfaf4dde0eddec5c6418f0394efd9c7d9",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/convert-pdf/convert_pdf.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/convert-pptx/convert_pptx.py",
+      "sha256": "e46158df1062f2130772cdcd5ab967816a95cb7ded17ad3a096439e9fdfe70a8",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/convert-pptx/convert_pptx.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/convert-pptx/run_via_job.sh",
+      "sha256": "a9e4342814a8ceaba1efdec69d8d564c0053aec994c6ebd112a6feb47c45a13a",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/convert-pptx/run_via_job.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/ruff.toml",
+      "sha256": "1d5f0bb60191493e368671b9e8f306fce8e229bd3108ed52e93efe5bd0d66e95",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/ruff.toml",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/requirements-html.txt",
+      "sha256": "c8cd6123b52bc0176f7cc9889eacf336da47da1073bf36745752d60bb62263fd",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/setup/requirements-html.txt",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/requirements.txt",
+      "sha256": "7d76c3cdb32f1910dd6de88ef3a99c582d639a113b5e41db4b54a5c652d53d49",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/setup/requirements.txt",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/shared/doc_paths.py",
+      "sha256": "b6bd386b417f81a5a555964fae167dd3af8cf23008bfa4b0f71c12e86618b92c",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/scripts/shared/doc_paths.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-add-design-html/README.md",
+      "sha256": "9a3022d856ad3af01fb2900580427279494a21d571bdfa24339e6b9bdab0bef5",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-add-design-html/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-add-design-html/SKILL.md",
+      "sha256": "5cad7917857d6bcc1a88e218b3fd83b74636bbbc2603b5673858e5deb23f344c",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-add-design-html/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-add-design-html/references/css-contract.md",
+      "sha256": "6b587792f0186b055485174f844e1b0f93d45245e5e24a66b10db0f81a783da9",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-add-design-html/references/css-contract.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-add-design-html/references/procedures.md",
+      "sha256": "076544e53e9d403921c5a9edd08c650793f7cd6654588ec430ce792a568d5a3b",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-add-design-html/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-add-design-html/references/setup.md",
+      "sha256": "f16b900fc5855f0a58c9ebef4f93535ac48d6bbf119d5b04d7deb70b34519efa",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-add-design-html/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-add-design-pptx/README.md",
+      "sha256": "305b684ae064479fbcd708bc071f5c2626530dc3c9adc8478dc9b77ee25e1db8",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-add-design-pptx/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-add-design-pptx/SKILL.md",
+      "sha256": "39a9dda9c3db275030d0fb57310e33720286e89306fb28e7227afb96ab32f926",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-add-design-pptx/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-add-design-pptx/references/procedures.md",
+      "sha256": "5abee7c50b259884832e18f8793116b8a727dd1d487fa7dd4cf51e1398d9400c",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-add-design-pptx/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-add-design-pptx/references/setup.md",
+      "sha256": "bf40cc3d0c05266f2c6365031b77b8d9dcd6cf549790de83486b8446691e4719",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-add-design-pptx/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-add-design-pptx/references/theme-schema.md",
+      "sha256": "daa1651ddb36b1acf16fcf1a10c950096026f52c4faa2f8a1f4de8ca69c9886e",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-add-design-pptx/references/theme-schema.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-from-pptx/README.md",
+      "sha256": "d6a0436247eac79f9b4750569b60e05d3e46131e47090b9364e1b4fae2d12ed4",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-from-pptx/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-from-pptx/SKILL.md",
+      "sha256": "ffbdcd477aaad22730d7996db47fe6ea6eb27fc2bbcd2ab0a881f008ca0019b3",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-from-pptx/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-from-pptx/references/design.md",
+      "sha256": "2a379cb65a02de0aa4d30834318f3908f4624de230e8afffe714da72e0ee939d",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-from-pptx/references/design.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-from-pptx/references/json-schema.md",
+      "sha256": "e1aa9b06ea41d3ef092304e806f3c6fac425be7a914aa2ed4ba655895b4016fc",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-from-pptx/references/json-schema.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-from-pptx/references/large-pptx-workflow.md",
+      "sha256": "29af385a74112be2ec243e932cd146f63ce7eacf3b9983ecd6a1e5ec49310669",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-from-pptx/references/large-pptx-workflow.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-from-pptx/references/options.md",
+      "sha256": "a21c52633077a43a012a9510b48d4a6b74a9bfcedd84aaacdc2737f880fb15fa",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-from-pptx/references/options.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-from-pptx/references/procedures.md",
+      "sha256": "8d8a39085f5f65eb6a0df1afc25a18f22bee431cd8f0effcb3831b4648583dd6",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-from-pptx/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-from-pptx/references/setup.md",
+      "sha256": "53b9cba0d4f059ed25e7bc1c44f48170441006c8061bbfa012f0bb37b7f9035e",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-from-pptx/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-from-pptx/references/validation.md",
+      "sha256": "5eef1bb5240f6e0bc0e2269884d7ce150b34b2152084f137d034e26e11a0fa0b",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-from-pptx/references/validation.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-html/README.md",
+      "sha256": "e6431ffe3c0680db85f4a63ca377b68faab257b48ec72a2061d276ff30ce1152",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-html/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-html/SKILL.md",
+      "sha256": "faf89ec5e0ac206d121788f3308db7a3ad0ae0574d72972a45b87764d2af38bb",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-html/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-html/assets/js/features.json",
+      "sha256": "dfb2aae33f93057744098f696967a033a55f216b9d47f83ba05f417a0328cd3c",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-html/assets/js/features.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-html/assets/js/lightbox.js",
+      "sha256": "971f403be7a7081c456574fb1d595378e13d06860defaacb1611a0fd2da21c8a",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-html/assets/js/lightbox.js",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-html/assets/js/toc-toggle.js",
+      "sha256": "a396427bff34b9ca17d660fe04397d095e39654d3188358557ab283af133591e",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-html/assets/js/toc-toggle.js",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-html/references/css-js-selection.md",
+      "sha256": "aec89ff84b5bfeb5507274a6ec2f32baba909b7cbd08e65432bc30e6e35e6bff",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-html/references/css-js-selection.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-html/references/js-authoring.md",
+      "sha256": "e39c8c08df5e111c6d52f4c9ec7b4353fadff98b649c415fcfa0332ade7df593",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-html/references/js-authoring.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-html/references/procedures.md",
+      "sha256": "09030c8bfdea42519a42dd2ca7702b845233c78368d22b62cd8e7326597c7757",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-html/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-html/references/setup.md",
+      "sha256": "c2eb9df8fcb6b6f4972f25609025f250e540f29a7b7927e700415a783d9bceb3",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-html/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-html/references/template/js-feature-template.js",
+      "sha256": "22813ef46f26f0c5216ccd04f6a7dffc3d5423224d1432a02b72f5f48f8ab9c9",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-html/references/template/js-feature-template.js",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-pdf/README.md",
+      "sha256": "03c37249ac30b38ee90c889fdbc1925f3da1e80c42c2a5efa8f0386223d68b9f",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-pdf/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-pdf/SKILL.md",
+      "sha256": "f093630bb4d178b5a724c5b9d04d9fb640e7c9a482206834b4fda7631f4dfc3b",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-pdf/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-pdf/references/procedures.md",
+      "sha256": "a3b62723a3de1409bae4c32ee584c690a03ca79024f9b8d0e34439315890425b",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-pdf/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-pdf/references/setup.md",
+      "sha256": "0768f25850341c545197653f7ec20d2d402613a48d905ff2bb0e2b33bf01e311",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-pdf/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-pptx/README.md",
+      "sha256": "9b29c5437bc8f9e00b4712969a8441307c1a5f2423f8671c217ea637aab77ab2",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-pptx/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-pptx/SKILL.md",
+      "sha256": "70757a947b8c01b8863095d9e8bdc153d64d4e7696f629d847baec32d17e6b26",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-pptx/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-pptx/references/procedures.md",
+      "sha256": "77503995925c9190efb8f0ce6e0de7f8f4c79c585c606ab913d3991f56028509",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-pptx/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-pptx/references/setup.md",
+      "sha256": "d6daa20f00d3cb94f37594d4a0a19880e15a390498df0c4c82921c9b7931d8b6",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-pptx/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/doc-convert-pptx/references/theme-selection.md",
+      "sha256": "f3f84c1fe33dcbef999b19f844f74d5079a906f8fecd8ae39ed50631adff6b4b",
+      "mode": "100644",
+      "from": "sources/convert-doc/core/skills/doc-convert-pptx/references/theme-selection.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    }
+  ]
+}

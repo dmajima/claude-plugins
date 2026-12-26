@@ -3,7 +3,7 @@
 convert.py - Markdown to self-contained HTML converter
 Usage: python convert.py <input.md> [output.html] [--title TITLE] [--css-template PATH]
 
-Dependencies: markdown, Pygments, rcssmin, rjsmin, Pillow
+Dependencies: markdown, Pygments, Pillow
 """
 
 import argparse
@@ -35,8 +35,13 @@ MAX_REMOTE_BYTES = 20 * 1024 * 1024
 IMAGE_COMPRESS_THRESHOLD = 200 * 1024  # 200 KB
 
 
-def check_local_output(output: Path) -> None:
-    """Validate the actual local workspace, independent of cwd and Git overrides."""
+def check_local_output(output: Path) -> Optional[bool]:
+    """Validate the actual local workspace, independent of cwd and Git overrides.
+
+    Returns whether Git ignores .agent/.local/, or None if there is nothing to ask Git
+    about. Links and tracked files raise. An unignored workspace does not: the caller
+    reports it, and the skill asks the user whether to add the rule.
+    """
     def local_root(path: Path) -> Optional[Path]:
         for parent in path.parents:
             if parent.name.lower() == ".local" and parent.parent.name.lower() == ".agent":
@@ -47,7 +52,7 @@ def check_local_output(output: Path) -> None:
     resolved = output.resolve()
     root = local_root(absolute)
     if not root and not local_root(resolved):
-        return  # Standalone CLI conversion outside the workspace.
+        return None  # Standalone CLI conversion outside the workspace.
     if not root or absolute != resolved:
         raise ValueError("Linked workspace output")
     for path in (absolute, *absolute.parents):
@@ -72,24 +77,36 @@ def check_local_output(output: Path) -> None:
             raise ValueError("Expected .agent/.local/ at the Git root")
         break
     else:
-        return  # Explicitly selected non-Git project.
+        return None  # Explicitly selected non-Git project.
 
+    # The project is untrusted: it must not supply the git executable (Windows searches
+    # the current directory first), another index, or a remote to fetch missing objects from.
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
-    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    env.update(GIT_ALLOW_PROTOCOL="none", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
 
-    def git(*args: str) -> bytes:
+    def git(*args: str) -> "subprocess.CompletedProcess[bytes]":
         return subprocess.run(
-            ["git", "-c", "core.fsmonitor=false", *args], cwd=root, env=env,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=10,
-        ).stdout
+            ["git", "--no-optional-locks", "-C", str(root), "-c", "core.fsmonitor=false", *args],
+            cwd=Path(__file__).resolve().parent, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10,
+        )
 
-    top = git("rev-parse", "--show-toplevel").rstrip(b"\r\n").decode("utf-8")
+    def read(*args: str) -> bytes:
+        result = git(*args)
+        result.check_returncode()
+        return result.stdout
+
+    top = read("rev-parse", "--show-toplevel").rstrip(b"\r\n").decode("utf-8")
     if not root.samefile(top):
         raise ValueError("Expected Git root")
-    # Check the directory itself. A child-only rule or a negated match must fail.
-    git("check-ignore", "--no-index", "-q", "--", ".agent/.local")
-    if git("ls-files", "-z", "--", ".agent/.local"):
+    if read("ls-files", "-z", "--", ".agent/.local"):
         raise ValueError("Tracked files in .agent/.local/")
+    # Ask about the directory itself. A child-only rule or a negated match does not ignore it.
+    ignored = git("check-ignore", "--no-index", "-q", "--", ".agent/.local")
+    if ignored.returncode not in (0, 1):
+        ignored.check_returncode()
+    return ignored.returncode == 0
 
 
 def has_background_in_init(diagram_code: str) -> bool:
@@ -182,7 +199,7 @@ def _is_external_path_ref(src: str) -> bool:
     )
 
 
-# mimetypes on Python 3.9 does not know these modern formats.
+# mimetypes does not know these modern formats on every supported Python.
 _EXTRA_IMAGE_MIME = {".webp": "image/webp", ".avif": "image/avif"}
 
 
@@ -427,7 +444,7 @@ def process_mermaid_blocks(md_text: str) -> tuple:
         key = f"MERMAID_PLACEHOLDER_{counter[0]}_END"
         svg = fetch_mermaid_svg(code)
         # BOM・先頭空白を除いた先頭がSVG/XML宣言で始まることを厳格チェック
-        svg_stripped = svg.lstrip("﻿").lstrip()
+        svg_stripped = svg.lstrip("\ufeff").lstrip()
         if svg_stripped.startswith("<svg") or svg_stripped.startswith("<?xml"):
             # init ディレクティブに background が指定されている場合は注入しない
             background = None if has_background_in_init(code) else "#ffffff"
@@ -520,24 +537,81 @@ def combine_js_assets(js_dir: Path, selected_files: list) -> str:
     return "\n\n".join(parts)
 
 
+# One CSS token (CSS Syntax Level 3). Only these five characters are CSS whitespace;
+# other Unicode spaces belong to names. A name keeps the space that ends a hex escape.
+_CSS_TOKEN = re.compile(
+    r"""(?P<space>[ \t\r\n\f]+)
+    | (?P<comment>/\*.*?\*/)
+    | (?P<string>"(?:[^"\\\r\n\f]|\\(?:\r\n|.))*" | '(?:[^'\\\r\n\f]|\\(?:\r\n|.))*')
+    | (?P<name>(?:[0-9A-Za-z_-] | [^\x00-\x7f]
+        | \\(?:[0-9A-Fa-f]{1,6}(?:\r\n|[ \t\r\n\f])? | [^\r\n\f0-9A-Fa-f]))+)
+    | (?P<mark>[{};])
+    | (?P<other>[^"'\\])""",
+    re.DOTALL | re.VERBOSE,
+)
+_CSS_QUOTED_URL = re.compile(r"""\([ \t\r\n\f]*["']""")
+_CSS_RAW_URL = re.compile(r"\((?:[^\\)]|\\.)*\)", re.DOTALL)
+_LICENSE_COMMENT = re.compile(r"^/\*!|@license|@preserve|licen[cs]e|copyright|\(c\)|©|ライセンス|著作権", re.IGNORECASE)
+
+
 def minify_css(css: str) -> str:
-    """Minify CSS using rcssmin. Falls back to the original string if unavailable."""
-    try:
-        import rcssmin
-        return rcssmin.cssmin(css)
-    except ImportError:
-        print("Warning: rcssmin not installed — CSS will not be minified.", file=sys.stderr)
-        return css
+    """Drop comments and shrink whitespace. Strings, url(), escapes, custom property values and
+    license comments stay as written.
+
+    Spaces inside other values and in selectors shrink to one, because calc() and combinators
+    need it. They disappear only next to a brace or a semicolon. Source that cannot be read to
+    the end (an open string, comment or url) is returned unchanged.
+    """
+    out = []
+    pos = 0
+    gap = False  # Whitespace since the last token.
+    cut = False  # A dropped comment since the last token.
+    depth = None  # Open brackets in a custom property value, or None outside of one.
+    while pos < len(css):
+        token = _CSS_TOKEN.match(css, pos)
+        if not token or (token.lastgroup == "other" and css.startswith("/*", pos)):
+            return css
+        kind, text, pos = token.lastgroup, token.group(), token.end()
+        if kind == "name" and css.startswith("(", pos):
+            if "\\" in text:
+                return css  # An escaped name can still spell url.
+            if text.lower() == "url" and not _CSS_QUOTED_URL.match(css, pos):
+                raw = _CSS_RAW_URL.match(css, pos)
+                if not raw:
+                    return css
+                text, pos = text + raw.group(), raw.end()
+        if depth == 0 and text in (";", "}", ")", "]"):
+            depth = None
+        if depth is not None:  # Scripts can read this value back, spaces included.
+            depth += (text in ("(", "[", "{")) - (text in (")", "]", "}"))
+            out.append(text)
+            continue
+        if kind == "space":
+            gap = True
+            continue
+        if kind == "comment" and not _LICENSE_COMMENT.search(text):
+            cut = True
+            continue
+        if text == ":" and out and out[-1].startswith("--"):
+            depth = 0
+        if out and (gap or cut) and kind != "mark" and out[-1] not in ("{", "}", ";"):
+            out.append(" " if gap else "/**/")  # Two tokens must not become one.
+        out.append(text)
+        gap = cut = False
+    return "".join(out)
 
 
 def minify_js(js: str) -> str:
-    """Minify JS using rjsmin. Falls back to the original string if unavailable."""
-    try:
-        import rjsmin
-        return rjsmin.jsmin(js)
-    except ImportError:
-        print("Warning: rjsmin not installed — JS will not be minified.", file=sys.stderr)
+    """Drop indentation, trailing blanks and empty lines. Comments and line breaks stay.
+
+    A line break can sit inside a literal only as part of a template literal or after a
+    backslash. Without either of them, every line starts and ends outside the literals, so this
+    cannot change a value. Source with either of them is returned unchanged.
+    """
+    if "`" in js or re.search(r"\\[\r\n]", js):
         return js
+    lines = (line.strip(" \t\r") for line in js.split("\n"))
+    return "\n".join(line for line in lines if line)
 
 
 def read_html_template(template_path: Path) -> str:
@@ -676,16 +750,18 @@ def main():
 
     output_path = Path(args.output) if args.output else input_path.with_suffix(".html")
 
-    def validate_output() -> None:
+    def validate_output() -> Optional[bool]:
         try:
-            check_local_output(output_path)
+            return check_local_output(output_path)
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
             parser.error(f"Cannot verify .agent/.local/ workspace: {exc}")
 
-    validate_output()
+    if validate_output() is False:
+        print("Warning: .agent/.local/ is not ignored by Git (ignored: false). Converting anyway. "
+              "Ask the user whether to add /.agent/.local/ to .gitignore.", file=sys.stderr)
 
     # Path(__file__) = <plugin_root>/scripts/convert-html/convert.py
-    plugin_root = Path(__file__).resolve().parents[3]
+    plugin_root = Path(__file__).resolve().parents[2]
     skill_root = plugin_root / "skills" / "doc-convert-html"
 
     def _resolve_asset(relative_path: str) -> Path:

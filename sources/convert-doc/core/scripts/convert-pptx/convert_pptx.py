@@ -979,7 +979,7 @@ def _lex_code_lines(code_text: str, lang: str):
         yield line
 
 
-NBSP = " "
+NBSP = "\u00a0"
 
 def _normalize_leading(line_tokens):
     """Convert leading-whitespace-only runs to NBSP so PowerPoint preserves indentation.

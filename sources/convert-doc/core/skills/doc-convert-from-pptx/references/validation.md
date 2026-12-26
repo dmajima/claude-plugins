@@ -18,7 +18,7 @@ PPTX → Markdown 変換の最終フェーズとして、生成された Markdow
 ### 2.1 実行
 
 ```bash
-"$PY" "$PLUGIN/scripts/convert-from-pptx/verify_md.py" \
+"$PY" -B "$PLUGIN/scripts/convert-from-pptx/verify_md.py" \
   "<入力 PPTX>" "<生成 MD>" \
   --report "$SESSION_DIR/coverage_report.json" --threshold 0.85
 ```
@@ -121,7 +121,7 @@ PPTX → Markdown 変換の最終フェーズとして、生成された Markdow
 [作業フォルダ](../../../references/workspace.md)の直下に保存する。
 
 ```
-.agent/.local/work/{session}/
+.agent/.local/work/<作業 ID>/
 ├── <出力MD>.md
 ├── coverage_report.json     ← Phase 3 機械検証レポート
 ├── inputs/

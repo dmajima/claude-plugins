@@ -12,7 +12,7 @@ Usage:
     [--css-template path/to/design.css]
     [--html-template path/to/design.html]
 
-Dependencies: playwright (+ chromium), markdown, Pygments, rcssmin, rjsmin, Pillow
+Dependencies: playwright (+ chromium), markdown, Pygments, Pillow
 """
 
 import argparse
@@ -90,7 +90,7 @@ def generate_html(
     """
     convert_html = locate_convert_html_script()
     html_path = workspace_tmp / (input_md.stem + ".html")
-    cmd = [sys.executable, str(convert_html), str(input_md), str(html_path)]
+    cmd = [sys.executable, "-B", str(convert_html), str(input_md), str(html_path)]
     cmd.append("--allow-mermaid-upload" if allow_mermaid_upload else "--offline")
     if title:
         cmd.extend(["--title", title])

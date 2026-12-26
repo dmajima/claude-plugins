@@ -15,7 +15,7 @@ convert-pptx のテーマ JSON（`convert_pptx.py --theme <path>` で適用）�
   予約名の混入を避ける）
 
 ```bash
-"$PY" \
+"$PY" -B \
   "$PLUGIN/scripts/convert-pptx/convert_pptx.py" \
   --dump-default-theme
 ```

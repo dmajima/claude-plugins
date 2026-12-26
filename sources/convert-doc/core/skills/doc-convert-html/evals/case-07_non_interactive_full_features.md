@@ -4,7 +4,7 @@
 
 以下のいずれかの呼び出し方:
 
-- `/convert-html-full <入力MD>`
+- コマンドの入口 `convert-html-full <入力MD>`（入口の無いホストでは「標準 CSS・全 JS・選択質問なし」の指定）
 - 別スキル / コマンドからの `doc-convert-html` 呼び出し（features 引数を渡さない）
 
 ## 期待動作
@@ -21,7 +21,7 @@
 
 ## 分岐の根拠
 
-`commands/convert-html-full.md`:
+コマンドの入口 `convert-html-full`:
 > CSS の選択プロンプトは出さない / JS 機能の選択プロンプトは出さない / `--js-features` オプションを **省略** することで `features.json` 記載の全機能が有効になる
 
 `references/css-js-selection.md`:

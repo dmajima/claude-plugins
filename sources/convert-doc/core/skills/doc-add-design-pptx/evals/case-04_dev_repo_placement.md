@@ -8,17 +8,17 @@
 ## 期待動作
 
 1. 開発対象と配布資産としての追加依頼を確認し **開発モード** と判定する
-2. 配置先 `<repo_root>/plugins/convert-doc/assets/pptx-themes/ocean-blue.json` を提示する
+2. 配置先 `<repo_root>/sources/convert-doc/core/assets/pptx-themes/ocean-blue.json` を提示する
 3. 承認後に配置する（`assets/pptx-themes/` が無ければ作成）
 
 ## 期待出力
 
-- リポジトリの `plugins/convert-doc/assets/pptx-themes/ocean-blue.json`（配布物として git 管理対象になる位置）
+- リポジトリの `sources/convert-doc/core/assets/pptx-themes/ocean-blue.json`（正本として git 管理対象になる位置）と、そこから生成し直した配布物
 
 ## 分岐の根拠
 
 `references/design-locations.md` 節 4:
-> 開発モード: 開発対象と配布資産としての追加依頼を確認した → `<repo_root>/plugins/convert-doc/assets/...`
+> 開発モード: 開発対象と配布資産としての追加依頼を確認した → `<repo_root>/sources/convert-doc/core/assets/...`
 
 ## 関連ケース
 
