@@ -13,6 +13,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 
 import collections
 from concurrent.futures import ThreadPoolExecutor
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -544,6 +546,41 @@ class RepositoryTest(Fixture):
             alone = self.scan(target, "", "--base", start)
             self.assertEqual((alone["issues"], alone["version_check"]["status"]), ([], "skipped"))
             self.assertIn("validate", alone["version_check"]["reason"])
+
+    def test_commands_in_the_settings_of_the_repository_do_not_run(self):
+        # 変換の命令（filter）は、作業中の内容を比べるときに Git が起こす。受け取ったリポジトリの設定は信頼できない。
+        base = self.legacy_plugin()
+        self.write(".gitattributes", "*.md filter=demo\n")
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "base")
+        marker = self.tmp / "ran.txt"
+        self.git("config", "filter.demo.clean", f"echo ran > '{marker.as_posix()}'; cat")
+        self.git("config", "filter.demo.required", "true")
+        self.write(f"{base}/README.md", "# 変更\n\n## ライセンス\n\n[MIT License](LICENSE)\n")
+        self.git("status", "--porcelain")
+        self.assertTrue(marker.exists(), "罠が効いていない")
+        marker.unlink()
+        result = self.scan("", "", "--base", "main")
+        self.assertEqual(result["version_check"]["status"], "completed")
+        self.assertFalse(marker.exists(), "設定にある命令が動いた")
+
+    def test_programs_inside_the_repository_are_not_used_as_git(self):
+        spec = importlib.util.spec_from_file_location("run_checks", CHECKER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        name = "git.exe" if os.name == "nt" else "git"
+        (self.repo / ".git").mkdir()
+        inner = self.repo / "docs"
+        outer = self.tmp / "outside"
+        for folder in (self.repo, self.repo / "bin", inner, outer):
+            folder.mkdir(exist_ok=True)
+            # 動かさない検体。NUL を含めて、シェルの命令として読まれないようにする。
+            (folder / name).write_bytes(b"\0\0")
+            (folder / name).chmod(0o755)
+        for items, expected in (((".", "", "bin", self.repo, self.repo / "bin", inner, outer), outer / name), ((".", self.repo / "bin"), None)):
+            with mock.patch.dict(os.environ, PATH=os.pathsep.join(map(str, items))):
+                self.assertEqual(module._git_program(inner), str(expected) if expected else None)
 
     def test_dependency_on_a_switched_plugin(self):
         self.new_plugin("tool", version="0.1.0")

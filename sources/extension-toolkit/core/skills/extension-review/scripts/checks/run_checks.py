@@ -1690,17 +1690,59 @@ def check_python_start_job_wrapper(target: pathlib.Path, collector: IssueCollect
 # --------------------------------------------------------------------------- #
 
 
-def _git_run(cwd: pathlib.Path, *args: str, data: bytes | None = None) -> bytes | None:
-    """呼び出し元の Git 環境でなく、対象 worktree のみを読み取る。"""
+def _git_program(target: pathlib.Path) -> str | None:
+    """PATH から git を探す。検査するリポジトリの中を指す項目と、相対の項目は使わない。
+
+    Windows は、名前だけで起こすと、作業ディレクトリに置かれた git.exe を先に使う。だから絶対パスで起こす。
+    """
+    name = "git.exe" if os.name == "nt" else "git"
+    here = target.resolve()
+    opened = [here]
+    for place in (here, *here.parents):
+        if (place / ".git").exists():
+            opened.append(place)
+        if (place / ".git").is_dir():
+            break
+    for item in os.environ.get("PATH", "").split(os.pathsep):
+        if not os.path.isabs(item):
+            continue
+        try:
+            program = (pathlib.Path(item) / name).resolve()
+            usable = program.is_file() and os.access(program, os.X_OK)
+        except OSError:
+            continue
+        if usable and not any(program.is_relative_to(place) for place in opened):
+            return str(program)
+    return None
+
+
+def _git_run(cwd: pathlib.Path, *args: str, data: bytes | None = None, settings: tuple[str, ...] = ()) -> bytes | None:
+    """呼び出し元の Git 環境でなく、対象 worktree のみを読み取る。対象は -C で渡し、git はこのスクリプトの場所から起こす。"""
+    program = _git_program(cwd)
+    if program is None:
+        return None
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env.update(GIT_ALLOW_PROTOCOL="none", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
     try:
         proc = subprocess.run(
-            ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "--literal-pathspecs", *args],
-            cwd=cwd, env=env, input=data, capture_output=True, timeout=30,
+            [program, "--no-optional-locks", "-C", str(cwd), "-c", "core.fsmonitor=false", *settings, "--literal-pathspecs", *args],
+            cwd=pathlib.Path(__file__).resolve().parent, env=env, input=data, capture_output=True, timeout=30,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
     return proc.stdout if proc.returncode == 0 else None
+
+
+def _without_filters(repo: pathlib.Path) -> tuple[str, ...] | None:
+    """作業中の内容を比べるときに Git が起こす変換の命令（filter）を、空で上書きする指定。打ち消せなければ None。
+
+    命令はリポジトリの設定に書かれている。受け取ったリポジトリの設定は信頼できない。
+    """
+    raw = _git_run(repo, "config", "--null", "--name-only", "--get-regexp", r"^filter\.")
+    names = sorted({key.rpartition(".")[0] for key in (raw or b"").decode("utf-8", errors="replace").split("\0") if key})
+    if any("=" in name for name in names):
+        return None
+    return tuple(part for name in names for key, value in (("clean", ""), ("process", ""), ("required", "false")) for part in ("-c", f"{name}.{key}={value}"))
 
 
 def _versions(repo: pathlib.Path, specs: set[str]) -> dict[str, str | None]:
@@ -1784,7 +1826,8 @@ def check_version_bump(target: pathlib.Path, collector: IssueCollector) -> None:
     history = _git_run(repo, "log", "--first-parent", "--diff-merges=first-parent", "--no-renames",
                        "--format=%x00%x00%H %P", "--name-only", "-z",
                        status["base_sha"] + "..HEAD", "--", *paths)
-    dirty = _git_run(repo, "status", "--porcelain=v1", "--no-renames", "-z", "--", *paths)
+    settings = _without_filters(repo)
+    dirty = None if settings is None else _git_run(repo, "status", "--porcelain=v1", "--no-renames", "--ignore-submodules=dirty", "-z", "--", *paths, settings=settings)
     if history is None or dirty is None:
         status["reason"] = "Git 履歴または変更一覧の取得失敗"
         collector.add("High", "版検査未実施", target, status["reason"])
