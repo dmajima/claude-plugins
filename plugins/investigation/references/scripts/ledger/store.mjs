@@ -1,0 +1,278 @@
+// The task folder, its lock and atomic replacement. Nothing outside the task folder is written.
+import { randomUUID } from 'node:crypto'
+import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
+import { dirname, join } from 'node:path'
+import { digest, InputError, need } from './files.mjs'
+import { HIDDEN } from './mask.mjs'
+import { openMemory } from './memory.mjs'
+import { READING } from './outline.mjs'
+
+// FORMAT is the shape of the file, RULES the way levels are worked out from it. READING, in outline.mjs, is the way the lines around a quotation are read. A ledger names all three, because an older plugin cannot judge what a newer one wrote.
+const FORMAT = 2
+export const RULES = 9
+// When FORMAT grows, add a function that turns the old shape into the next one. Old investigations must stay readable.
+const upgrades = { 1: ledger => ({ ...ledger, format: 2, copies: {}, pages: {} }) }
+export const WORK = ['.agent', '.local', 'work']
+// Claude Code says so. Other hosts do not tell.
+export const inCloud = process.env.CLAUDE_CODE_REMOTE === 'true'
+const TASK = /^\d{8}_(?!00)\d{2}_[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u
+export const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+// Virus scanners may hold a new file for a moment on Windows.
+export function patiently(work) {
+  for (let attempt = 0; ; attempt++) {
+    try { return work() } catch (error) {
+      if (attempt >= 20 || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error
+      pause(50 * (attempt + 1))
+    }
+  }
+}
+
+export function enter(root, parts, create = false) {
+  let dir = root
+  for (const part of parts) {
+    dir = join(dir, part)
+    if (create) {
+      try { mkdirSync(dir) } catch (error) {
+        need(!['EACCES', 'EPERM', 'EROFS', 'ENOSPC', 'ENOTDIR'].includes(error.code), `cannot make the folder ${dir} (${error.code}). Without it there is no ledger`)
+        if (error.code !== 'EEXIST') throw error
+      }
+    }
+    const info = lstatSync(dir, { throwIfNoEntry: false })
+    if (!info) return null
+    need(info.isDirectory() && !info.isSymbolicLink() && realpathSync.native(dir) === dir, `${part} is not an ordinary folder here, but a file, a link or an alias (${parts.join('/')}). Ask the user what it is`)
+  }
+  return dir
+}
+
+// Nothing in here belongs into a commit. The folder says so itself, so neither the settings of the project nor those in .git change, and nobody has to be asked.
+export function keepOut(repo) {
+  if (!repo.git) return
+  need(!repo.text('ls-files', '--', '.agent/.local/'), 'Git already tracks files under .agent/.local/. Stop and ask the user')
+  const hidden = () => repo.raw('check-ignore', '--no-index', '-q', '--', '.agent/.local/work/') !== null
+  if (hidden()) return
+  const file = join(enter(repo.root, WORK.slice(0, 2), true), '.gitignore')
+  try { writeFileSync(file, '# Records of investigations. This folder keeps itself out of every commit. The slash keeps its files open to a search that starts inside.\n/*\n', { flag: 'wx' }) } catch (error) { if (error.code !== 'EEXIST') throw error }
+  need(hidden(), 'a rule of this repository brings .agent/.local/ back into Git. Ask the user to exclude it, for example with the line /.agent/.local/ in .gitignore')
+}
+
+function taskFolder(root, id) {
+  need(TASK.test(id ?? '') && !id.endsWith('.'), 'invalid task ID')
+  const dir = enter(root, [...WORK, id])
+  need(dir, `no such task: ${id}. Find it with list, and give the folder where the work began as --root`)
+  return dir
+}
+
+export function taskIds(root) {
+  const dir = enter(root, WORK)
+  return dir ? readdirSync(dir).filter(name => TASK.test(name)).sort() : []
+}
+
+// A copy takes a while. Find what is wrong with the rest of the request before it is taken.
+export function checkStart(root, id, topic) {
+  need(id || (TASK.test(`20260101_01_${topic}`) && !topic.endsWith('.')), 'topic may contain letters, digits, ".", "_" and "-" only')
+  const dir = id ? taskFolder(root, id) : null
+  need(!dir || !lstatSync(join(dir, FILE), { throwIfNoEntry: false }), 'this task already has a ledger')
+  return dir
+}
+
+// Same numbering and progress heading as the other plugins, so either can resume the task. `about` is the repository in question, which may be a copy.
+export function createTask(repo, topic, about = repo, now = new Date()) {
+  const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('')
+  const base = enter(repo.root, WORK, true)
+  for (let n = 1; n <= 99; n++) {
+    const prefix = `${date}_${String(n).padStart(2, '0')}_`
+    if (readdirSync(base).some(name => name.startsWith(prefix))) continue
+    const reservation = join(base, prefix + '.lock')
+    try { mkdirSync(reservation) } catch (error) { if (error.code === 'EEXIST') continue; throw error }
+    try {
+      if (readdirSync(base).some(name => name.startsWith(prefix) && name !== prefix + '.lock')) continue
+      const dir = join(base, prefix + topic)
+      mkdirSync(dir)
+      writeFileSync(join(dir, 'progress.md'), `# 作業進捗\n\n- 目的・完了条件　調査（${topic}）の報告書を作る\n` +
+        `- 対象ブランチ／基準コミット　${about.branch ?? 'なし'} / ${about.head ?? 'なし'}\n- 状態　進行中\n- 完了　なし\n- 未完了　調査と報告\n` +
+        `- 決定・制約　調査対象は変更しない\n- 成果物　なし\n- 次の作業　台帳（investigation.json）に問いを登録する\n- 更新日時　${now.toISOString()}\n`, { flag: 'wx' })
+      return prefix + topic
+    } finally { rmdirSync(reservation) }
+  }
+  need(false, 'no free task number for today')
+}
+
+// A command that was stopped leaves its lock behind. Whether its process is still there can only be told on the same machine.
+const readOwner = lock => { try { return readFileSync(join(lock, 'pid'), 'utf8') } catch { return '' } }
+const isLost = owner => {
+  const [pid, ...host] = owner.split(' ')
+  if (!/^\d+$/.test(pid) || host.join(' ') !== hostname()) return false
+  try { process.kill(Number(pid), 0); return false } catch (error) { return error.code === 'ESRCH' }
+}
+export function locked(dir, name, work) {
+  const lock = join(dir, name + '.lock')
+  const owner = join(lock, 'pid')
+  for (let attempt = 0; ; attempt++) {
+    try { mkdirSync(lock); break } catch (error) {
+      if (!['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error
+      if (attempt < 50 && !(attempt % 10 === 9 && isLost(readOwner(lock)))) { pause(100); continue }
+      const held = readOwner(lock)
+      if (attempt < 50) {
+        // Only one of those who wait can move it away.
+        const aside = `${lock}-${randomUUID().slice(0, 8)}`
+        try { renameSync(lock, aside) } catch { continue }
+        if (readOwner(aside) !== held) { try { renameSync(aside, lock) } catch { /* somebody has taken it again */ } continue }
+        try { unlinkSync(join(aside, 'pid')); rmdirSync(aside) } catch { /* an empty folder beside it does no harm */ }
+        continue
+      }
+      const age = Math.round((Date.now() - (lstatSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now())) / 1000)
+      need(false, `${name}.lock is held by process ${held.split(' ')[0] || 'unknown'} for ${age} s. Remove the folder only if that process is gone`)
+    }
+  }
+  try {
+    writeFileSync(owner, `${process.pid} ${hostname()}`)
+    return work()
+  } finally {
+    try { unlinkSync(owner) } catch { /* not written */ }
+    rmdirSync(lock)
+  }
+}
+
+function replace(path, text) {
+  const draft = path + '.' + randomUUID().slice(0, 8) + '.tmp'
+  writeFileSync(draft, text, { flag: 'wx' })
+  try { patiently(() => renameSync(draft, path)) } catch (error) { unlinkSync(draft); throw error }
+}
+
+// What was hidden is remembered beside the task folders, and not in them, because this file must not be handed on with one of them.
+const MEMORY = '.fingerprints'
+function readMemory(dir, id) {
+  const folder = enter(dirname(dir), [MEMORY]), file = folder && join(folder, id + '.json'), info = file && lstatSync(file, { throwIfNoEntry: false })
+  if (!info) return openMemory()
+  need(info.isFile() && info.nlink === 1, 'unexpected link: ' + file)
+  try { return openMemory(JSON.parse(readFileSync(file, 'utf8'))) } catch { need(false, `${file} cannot be read. It tells what must stay hidden. Restore it, or delete it when it is lost for good`) }
+}
+const writeMemory = (dir, id, memory) => replace(join(enter(dirname(dir), [MEMORY], true), id + '.json'), JSON.stringify(memory) + '\n')
+
+const seal = ledger => digest(JSON.stringify({ ...ledger, seal: undefined }))
+// Where a ledger was recorded. One that came with a repository must not open other folders of this machine.
+export const homeOf = root => digest(root)
+const FILE = 'investigation.json'
+
+export const baseOf = repo => repo.git ? { branch: repo.branch, commit: repo.head } : null
+export function createLedger(repo, id, { depth, previous = null, joined = false, title = '', about = repo, copies = {}, pages = {}, memory, keys }, now = new Date()) {
+  checkStart(repo.root, id)
+  const dir = taskFolder(repo.root, id)
+  for (const name of ['workspace', 'inputs', 'evidence']) enter(dir, [name], true)
+  const ledger = { format: FORMAT, rules: RULES, reading: READING, id, title: title || '', request: '', origin: '', depth, previous, joined,
+    created: now.toISOString(), updated: now.toISOString(), base: baseOf(about),
+    home: homeOf(repo.root), keys: keys ?? [], repos: {}, copies, pages, questions: [], claims: [], evidence: [], scans: [], briefs: [], reviews: [], gaps: [], next: [], hits: null }
+  ledger.seal = seal(ledger)
+  // What the investigation before this one has hidden stays hidden here. An older one with the same number is gone, and nobody needs its fingerprints any more.
+  if (memory && !memory.isEmpty) writeMemory(dir, id, memory); else { const folder = enter(dirname(dir), [MEMORY]); if (folder) rmSync(join(folder, id + '.json'), { force: true }) }
+  writeFileSync(join(dir, FILE), JSON.stringify(ledger, null, 2) + '\n', { flag: 'wx' })
+  return dir
+}
+
+export function load(root, id) {
+  const dir = taskFolder(root, id)
+  const file = join(dir, FILE)
+  // Another command may replace the ledger and its hits between the two reads. Then the file has changed, and the next look finds both.
+  for (let attempt = 0; ; attempt++) {
+    try { return read(dir, file, id) } catch (error) {
+      if (!(error instanceof MissingError) || attempt >= 10 || digest(readFileSync(file, 'utf8')) === error.seen) throw error
+      pause(20)
+    }
+  }
+}
+
+class MissingError extends InputError {}
+function read(dir, file, id) {
+  const info = lstatSync(file, { throwIfNoEntry: false })
+  need(info, 'this task has no ledger. Run start --task ' + id)
+  need(info.isFile() && info.nlink === 1, 'unexpected link: ' + FILE)
+  const text = readFileSync(file, 'utf8')
+  let ledger, strange
+  // A ledger can come with a repository. What it hands to Git as a version must be one, and no option.
+  try { ledger = JSON.parse(text, (key, value) => { if (key === 'commit' && value && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(value)) strange = true; return value }) } catch { need(false, FILE + ' is not valid JSON') }
+  need(ledger && typeof ledger === 'object' && !strange, FILE + ' is not a ledger')
+  need(ledger.seal === seal(ledger), FILE + ' was edited by hand. Restore it, or start a new task')
+  need(ledger.id === id, `${FILE} belongs to the task ${String(ledger.id).slice(0, 100)}. Give the folder that name again`)
+  need(ledger.format <= FORMAT && !(ledger.rules > RULES) && !(ledger.reading > READING), 'this ledger was written by a newer version of the plugin. Update the plugin on this machine')
+  while (ledger.format < FORMAT) ledger = upgrades[ledger.format](ledger)
+  let hits = []
+  if (ledger.hits) {
+    need(/^hits-[0-9a-f]{12}\.jsonl$/.test(ledger.hits), 'invalid hits file name')
+    let rows
+    try { rows = readFileSync(join(dir, ledger.hits), 'utf8') } catch {
+      throw Object.assign(new MissingError(ledger.hits + ' is missing or cannot be read. Restore it, or start a new task'), { seen: digest(text) })
+    }
+    need(ledger.hits === `hits-${digest(rows).slice(0, 12)}.jsonl`, ledger.hits + ' was edited by hand')
+    hits = rows.split('\n').filter(Boolean).map(row => JSON.parse(row))
+  }
+  // Before there were fingerprints, a ledger did not name any. What it has hidden is known nowhere, and the empty name stands for that.
+  ledger.keys ??= [...ledger.evidence.map(e => e.excerpt), ...hits.map(hit => hit.text)].some(words => words?.includes(HIDDEN)) ? [''] : []
+  return { dir, ledger, hits, memory: readMemory(dir, id), read: digest(text) }
+}
+
+// Another command saved first. The caller may start over from the new state.
+export class ChangedError extends InputError {}
+
+// Hits are stored under a name derived from their content, so the ledger always points to a complete file.
+export function save(state, now = new Date()) {
+  const { dir, ledger, hits } = state
+  const file = join(dir, FILE)
+  locked(dir, FILE, () => {
+    if (digest(readFileSync(file, 'utf8')) !== state.read) throw new ChangedError('the ledger changed while this command was running. Run it again')
+    // The ledger names every key that was used for it. On another machine it is another one.
+    if (state.memory?.isDirty) { writeMemory(dir, ledger.id, state.memory); ledger.keys = [...new Set([...ledger.keys, state.memory.name])] }
+    const old = ledger.hits
+    const rows = hits.map(hit => JSON.stringify(hit) + '\n').join('')
+    ledger.hits = rows ? `hits-${digest(rows).slice(0, 12)}.jsonl` : null
+    if (ledger.hits && ledger.hits !== old) replace(join(dir, ledger.hits), rows)
+    ledger.updated = now.toISOString()
+    ledger.reading = READING
+    ledger.seal = seal(ledger)
+    const text = JSON.stringify(ledger, null, 2) + '\n'
+    replace(file, text)
+    state.read = digest(text)
+    // The ledger is saved by now. A list that another program holds open may stay, and nothing reads it any more.
+    if (old && old !== ledger.hits) try { patiently(() => unlinkSync(join(dir, old))) } catch { /* it does no harm */ }
+  })
+}
+
+// Generated files are replaced only while nobody has edited them.
+const marker = /\n<!-- generated from investigation\.json ([0-9a-f]{16}) -->\n$/
+export function writeGenerated(dir, name, body) {
+  const file = join(dir, name)
+  const info = lstatSync(file, { throwIfNoEntry: false })
+  if (info) {
+    need(info.isFile() && info.nlink === 1, 'unexpected link: ' + name)
+    const text = readFileSync(file, 'utf8')
+    const found = marker.exec(text)
+    need(found && digest(text.slice(0, found.index)).startsWith(found[1]), name + ' was edited by hand. Move it aside before generating it again')
+  }
+  replace(file, `${body}\n<!-- generated from investigation.json ${digest(body).slice(0, 16)} -->\n`)
+  return file
+}
+
+export function writeNew(dir, name, text) {
+  // Whoever hands a task over may leave this folder out.
+  const folder = enter(dir, ['workspace'], true)
+  try { writeFileSync(join(folder, name), text, { flag: 'wx' }) } catch (error) {
+    if (error.code !== 'EEXIST') throw error
+    need(false, `workspace/${name} exists already and was not written by this request. Run the command again to get the next number`)
+  }
+  return join(folder, name)
+}
+
+export function addProgress(dir, { status, done, next, artifact }, now = new Date()) {
+  const file = join(dir, 'progress.md')
+  const info = lstatSync(file, { throwIfNoEntry: false })
+  if (!info) return false
+  need(info.isFile() && info.nlink === 1, 'unexpected link: progress.md')
+  const plain = text => text.replace(/[\x00-\x1f\u2028\u2029]+/g, ' ').replaceAll('](', '] (').trim()
+  locked(dir, 'progress.md', () => {
+    const text = readFileSync(file, 'utf8')
+    const eol = text.includes('\r\n') ? '\r\n' : '\n'
+    replace(file, text + ['', '## 更新', '- 状態　' + status, '- 完了　' + plain(done), '- 次の作業　' + plain(next),
+      '- 更新日時　' + now.toISOString(), `- 成果物　[成果](${artifact})`, ''].join(eol))
+  })
+  return true
+}

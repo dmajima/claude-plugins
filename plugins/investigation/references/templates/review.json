@@ -1,0 +1,15 @@
+{
+  "reviews": [
+    {
+      "brief": "B1", "target": "C1", "verdict": "upheld",
+      "tried": ["環境ごとの設定 3 ファイルで、同じキーの上書きを探した", "基準額ちょうどの場合の比較の向きを確かめた"],
+      "opened": ["src/Order/Shipping.cs:1-40", "web.Release.config:1-22"], "counter": [], "note": "上書きは web.config の 1 か所だけだった"
+    },
+    {
+      "brief": "B1", "target": "C2", "verdict": "refuted",
+      "tried": ["値を読み込む処理から、参照の順をたどった"], "opened": ["src/Config/Loader.cs:12-48"],
+      "counter": [{ "path": "src/Config/Loader.cs", "lines": "30-34", "expect": "campaign", "fact": "キャンペーン期間中は、DB の値が設定ファイルより優先される" }],
+      "note": "期間外に限れば正しい"
+    }
+  ]
+}

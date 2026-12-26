@@ -29,7 +29,7 @@ const archive = execFileSync('git', ['archive', legacy, market, folder], {
 execFileSync('tar', ['-xf', '-'], { cwd: active, env: cc.env, input: archive })
 // Plugins first listed after the legacy release must be absent from its catalogue.
 // Name them here explicitly. Every other entry is still compared in full.
-const added = ['anaguma']
+const added = ['anaguma', 'investigation']
 // Plugins whose skills joined another one since. Their entry is gone, and only the legacy catalogue lists them.
 const joined = { 'design-bridge': 'project-harness' }
 // Check the retired external allowlist separately, preserving all other registration fields.

@@ -47,6 +47,9 @@ jobs:
       - name: Test offline fixtures, scoring and the live model boundary
         run: node --test tests/business/transport.test.mjs tests/business/live/controls.test.mjs tests/business/local-only.test.mjs
       - run: node tests/validation/usage.mjs
+      - run: node --test "tests/investigation/*.test.mjs"
+      - shell: bash
+        run: bash plugins/investigation/skills/orchestrator-investigation/evals/demo.sh
       - run: node tests/wave1/generation.mjs
       - run: node tests/wave1/checks.mjs
       - run: node tests/wave1/retirement.mjs
@@ -127,6 +130,12 @@ jobs:
         run: node tests/extra/design-capture.mjs plugins/project-harness "$(command -v bash)"
       - run: node tests/extra/design-setup.mjs plugins/project-harness --links
       - run: node tests/harness/capture-compat.mjs plugins/project-harness
+      # The oldest version that the scripts of the investigation support. It stays selected for the last step.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: node --test "tests/investigation/*.test.mjs"
       # Last: the browser regression record and the review date of the pinned browser, which need a person.
       - run: node tests/extra/capture-record.mjs
 

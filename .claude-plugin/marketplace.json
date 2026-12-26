@@ -244,6 +244,31 @@
       ]
     },
     {
+      "name": "investigation",
+      "source": "./plugins/investigation",
+      "description": "仕様・原因・影響範囲・技術の調査と再検証を行い、必要なら引用と確度で裏付ける調査専用プラグイン",
+      "category": "developer-tools",
+      "author": {
+        "name": "dmajima"
+      },
+      "keywords": [
+        "investigation",
+        "research",
+        "root-cause-analysis",
+        "impact-analysis",
+        "code-reading",
+        "evidence",
+        "citation",
+        "confidence",
+        "adversarial-review",
+        "git-history",
+        "technology-comparison",
+        "log-analysis",
+        "shift-jis",
+        "recheck"
+      ]
+    },
+    {
       "name": "maintenance",
       "source": "./plugins/maintenance",
       "description": "対象と変更内容を事前に確認しながら、利用中の開発環境の保守を支援する",

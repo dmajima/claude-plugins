@@ -18,6 +18,8 @@
 | 画面設計の 3 スキル | 版の保存・照合、撮影環境の構築と撤去の条件、撮影の入口、外部と送受信する経路と未知の実行ファイルがないこと | `tests/extra/` の `design.mjs`・`design-setup.mjs`・`design-capture.mjs`（引数は `plugins/project-harness`） |
 | design-bridge からの切り替え | 旧版で作った撮影環境を作り直さずに使える。旧名だけの推薦の索引が新しい名前に作り直される。両 CLI で併存・旧版の削除・切り戻しができ、統合版だけで 7 スキルが 1 つずつ出る | `node tests/harness/capture-compat.mjs`、`node tests/harness/router-switch.mjs <仮想環境の Python>`、`node tests/extra/switch-hosts.mjs`（両 CLI が要る） |
 | 操作名の対応 | [コマンド対応表](commands.md) と両ホストで公開されるスキルを照合する | `node tests/continuity/portability.mjs` と `node tests/repair/router.mjs` |
+| 調査台帳 | 引用の照合、確度の計算、文字コード、伏せ字、敵対的なリポジトリ、過去の台帳との照合、手元の試験用サーバーからの複製 | `node --test "tests/investigation/*.test.mjs"` |
+| 調査の実モデル評価 | 架空の通販リポジトリでの正答、引用の正確さ、時間と費用。モデルの利用枠を使うため、ローカルで明示したときだけ行う | [手順と測定結果](../tests/investigation/live/README.md) |
 | 導入後の変換 | 合成した日本語、表、画像を含む Markdown を HTML に変換し、引き継ぎ後も内容と出力先を確認する | [手動 CLI 試験](../.github/workflows/plugin-checks.yml) の `tests/continuity/flow.mjs` |
 
 ## 配布と試験の境界

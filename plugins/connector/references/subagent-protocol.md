@@ -236,6 +236,7 @@ error は credentials_missing、mcp_unavailable、auth_failed、unsupported_oper
 | deep-code-review | `skills/pr-review/references/azure-devops.md` | 委譲パターンセクション |
 | meeting-minutes | `skills/minutes-composer/references/steps/ailead-flow.md` | Step 1 |
 | meeting-minutes | `commands/minutes-md.md` | Step 1 |
+| investigation | `references/handoff.md` | 2 章「チケットから始める」 |
 
 ## 8. 従来の Skill() 委譲との関係
 
