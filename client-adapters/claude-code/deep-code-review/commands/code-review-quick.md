@@ -15,7 +15,7 @@ allowed-tools:
 - 動員観点別スキル: 3種（`code-review-implementation` / `code-review-testing` / `code-review-security`）
 - 各観点別スキルが内部で 1〜3 エージェントを起動する（最大 7 種：impl + linter + perf + test + runner + sec + dep）
 - 動的な絞り込みは行わない（必須トリオの 3 観点別スキルは常に動員。`code-review-architecture` / `code-review-frontend` は起動しない）
-- Agent Teams は採用しない（簡易モードはフォールバック条件）
+- チームレビューは採用しない（簡易モードはフォールバック条件）
 
 ## 動作・実行手順
 

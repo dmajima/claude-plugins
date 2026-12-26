@@ -121,7 +121,7 @@
     </tr>
     <tr>
         <td>比較ブランチ</td>
-        <td><origin/develop（自動判定）/ master（CLAUDE.md指定）/ PR #<N> 等></td>
+        <td><origin/develop（自動判定）/ master（プロジェクト規約の指定）/ PR #<N> 等></td>
     </tr>
     <tr>
         <td>対象 head SHA</td>

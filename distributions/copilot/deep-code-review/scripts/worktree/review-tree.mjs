@@ -1,21 +1,29 @@
 // PR 用の作業ツリー。1 つのレビューの作業だけが使い、所有の記録は、PR の内容の外（隣の JSON）に置く。
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openProject } from '../_shared/work/repository.mjs'
 import { readProgress } from '../progress-anchor.mjs'
 
-// GIT_ で始まる変数は、別の作業ツリーや索引を指せるので外す。PR のブランチの取得に要る、利用者の接続と設定ファイルの指定だけを残す。
-const connection = /^GIT_(?:SSH|SSL|ASKPASS|TERMINAL_PROMPT|ALLOW_PROTOCOL|PROXY|HTTP|CONFIG_(?:GLOBAL|SYSTEM|NOSYSTEM)$)/i
-const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name) || connection.test(name)))
+// GIT_ で始まる変数は、別の作業ツリーや索引を指せるので外す。PR のブランチの取得と取り出しに要る、利用者の接続・LFS・設定の指定だけを残す。
+// 設定の組（GIT_CONFIG_COUNT）には、所有者の違うリポジトリを使うための指定（safe.directory）も入る。下の -c は、どの設定よりも優先される。
+const given = /^GIT_(?:SSH|SSL|ASKPASS|TERMINAL_PROMPT|ALLOW_PROTOCOL|PROXY|HTTP|LFS_|CONFIG_(?:GLOBAL|SYSTEM|NOSYSTEM|COUNT|KEY_\d+|VALUE_\d+)$)/i
+const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name) || given.test(name)))
 // 開いたリポジトリに置かれた git.exe を動かさないよう、作業ディレクトリはこのファイルの場所にし、対象は -C で渡す。
 const here = dirname(fileURLToPath(import.meta.url))
 const timeLimit = 10 * 60 * 1000
-const git = (directory, ...args) => execFileSync('git',
-  ['--no-optional-locks', '-C', directory, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args],
-  { cwd: here, env: environment, encoding: 'utf8', windowsHide: true, timeout: timeLimit, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+function git(directory, ...args) {
+  try {
+    return execFileSync('git',
+      ['--no-optional-locks', '-C', directory, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...args],
+      { cwd: here, env: environment, encoding: 'utf8', windowsHide: true, timeout: timeLimit, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  } catch (error) {
+    if (error.code !== 'ETIMEDOUT') throw error
+    throw Error(`時間切れ: git ${args[0]} が ${timeLimit / 60_000} 分で終わらなかった`)
+  }
+}
 
 function check(ok, reason = 'Unexpected path or review state') {
   if (!ok) throw Error(reason)
@@ -90,12 +98,27 @@ function run() {
     }
     const clean = path => check(!git(path, 'status', '--porcelain', '--untracked-files=all', '--ignored'),
       'Preserving a worktree with local changes, ignored files or untracked files')
+    // 記録の無い、空のフォルダ。取り出しに失敗したときに、まだ掴まれていて消せなかった跡なので、無いものとして扱う。
+    const vacant = slug => !checked(metaFile(slug), 'file') && checked(join(base, slug)) && !readdirSync(join(base, slug)).length
+    // 時間切れで止まるのは、直に起こした git だけ。登録と取り出しを 1 回で起こすと、孫の git が、片付けた後も書き続ける。
+    function create(path, head) {
+      try {
+        git(root, 'worktree', 'add', '--detach', '--no-checkout', path, head)
+        git(path, 'reset', '--hard', '--quiet', '--no-recurse-submodules')
+      } catch (error) {
+        // 始める前は無かった場所なので、作りかけを消してから止まる。残すと、この作業の一覧も整理も止まる。
+        for (const discard of [() => git(root, 'worktree', 'remove', '--force', '--force', path), () => rmSync(path, { recursive: true, force: true })]) {
+          try { discard() } catch { /* 登録の前に失敗したか、フィルターなどが、まだ掴んでいる */ }
+        }
+        throw error
+      }
+    }
     if (action === 'setup') {
       git(root, 'check-ref-format', '--branch', target)
       check(git(root, 'remote').split(/\r?\n/).includes(remote))
       const slug = key(target)
       const path = join(base, slug)
-      const existing = checked(path) ? verify(slug) : null
+      const existing = checked(path) && !vacant(slug) ? verify(slug) : null
       if (existing) {
         check(existing.branch === target && existing.remote === remote)
         clean(path)
@@ -106,13 +129,13 @@ function run() {
       git(root, 'fetch', '--no-write-fetch-head', '--no-tags', '--no-recurse-submodules', remote, ref)
       git(root, 'cat-file', '-e', head + '^{commit}')
       if (existing) git(path, 'checkout', '--detach', head)
-      else git(root, 'worktree', 'add', '--detach', path, head)
+      else create(path, head)
       const record = { branch: target, head, remote, task: id, timestamp: new Date().toISOString() }
       writeFileSync(metaFile(slug), JSON.stringify(record), { flag: existing ? 'w' : 'wx' })
       console.log(verify(slug).path)
       return tell()
     }
-    const entries = readdirSync(base).filter(name => /^pr-[a-f0-9]{20}$/.test(name))
+    const entries = readdirSync(base).filter(name => /^pr-[a-f0-9]{20}$/.test(name) && !vacant(name))
       .map(verify).sort((a, b) => a.timestamp.localeCompare(b.timestamp))
     const listing = entries.map(e => [e.branch, e.timestamp, e.path, e.head].join('\t')).join('\n')
     if (reading) return show(listing)

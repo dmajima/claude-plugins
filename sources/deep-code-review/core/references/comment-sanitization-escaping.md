@@ -61,7 +61,7 @@ PR ホスティングサービスの **Markdown レンダラ** は特定の文�
 SAFE=$(printf '%s' "$SAFE" | node "$PACKAGE_DIR/scripts/comments/escape-references.mjs") || exit 1
 ```
 
-Node.js を使えないときは `\#`、`\@`、`\!` を手動で補い、変換結果を照合する。
+変換のスクリプトを動かせないときは `\#`、`\@`、`\!` を手動で補い、変換結果を照合する。
 
 ### 5.5.4 既知の例外と制限
 

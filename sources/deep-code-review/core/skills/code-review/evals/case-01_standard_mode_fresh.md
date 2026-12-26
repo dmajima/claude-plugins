@@ -26,7 +26,7 @@ references/flow/flow.md Step 0-P-2「state.yaml なし → 初回レビューと
 - Step 1: 比較ブランチを origin/develop → origin/main → origin/master の順で自動判定する（scope-detection.md セクション 1.2）
 - Step 2: 差分ファイルとマーカーファイルから言語・FW を検出し（language-detection.md / C23）、適用観点プロファイル一覧を確定する。プロジェクト規約を読み込み project-rules-summary（最大 2,000 文字）を生成し、言語・FW 検出結果を適用規約サマリとして統合、末尾に U14 コード信頼性原則の注意喚起を含める（flow.md Step 4）
 - Step 3: 必須トリオに加え、設計影響があれば architecture、UI 変更があれば frontend を動員判定する
-- Step 3.5: チーム機能または独立した担当への委譲 採用条件に該当しないため、サブエージェント方式（Step 4）に分岐する
+- Step 3.5: チームレビューの採用条件に該当しないため、サブエージェント方式（Step 4）に分岐する
 - Step 4: 選定した観点別スキルを 独立して起動する。並列化できる場合は並列、できない場合は担当を分けて順次実行する（ホストのスキル呼び出し機能・Independent 型）
 - Step 5-6: 結果統合・重複排除を行い、Finding ID（CR-001 から）を一括採番する
 - Step 7: レビュー結果を判定する（Critical / High が 1 件以上なら NG・再レビュー要）

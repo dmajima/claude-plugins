@@ -20,7 +20,7 @@ allowed-tools:
 [実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。
 
 > **権限ポリシー**
-> - 書き込みは記録担当による進捗更新、同じタスクの state.yaml、サマリー候補の review-summary.md、inputs の管理に限定する。レビュー対象のソースや PR に直接書き込まない。
+> - 書き込みは記録担当による進捗更新、同じタスクの state.yaml、サマリー候補の review-summary.md、inputs の管理、利用者が認めた `.gitignore` の 1 行に限定する。レビュー対象のソースや PR に直接書き込まない。
 > - 通常の観点別レビューは観点別スキル（`code-review-implementation`, `code-review-testing`, `code-review-security`, `code-review-architecture`, `code-review-frontend`）に **スキル呼び出し機能経由で委譲** する。
 > - PR の識別子を伴う依頼は開始前に呼び出し元が `pr-review` を選ぶ。誤って受領した場合は呼び出し元へ戻し、相互委譲しない。
 > - Git の読み取り、作業先の作成、検証は対象と引数ごとに現在のホストで権限を確認する。同梱役割への委譲では[役割の選定と制約](../../references/agents.md)に従い、チーム機能がなくても選定した専門評価を保持する。
@@ -175,7 +175,7 @@ Step 3.5 の チームレビューの採用判定（5パターン選定・フォ
 ## 重要な制約
 
 - 基本原則（上記セクション参照）を厳守すること。特に「提出コードの信頼性原則」「プロジェクト規約の最優先遵守」「別 PR 推奨の禁止」「PR 外への影響禁止」
-- 書き込みは、レビュー結果出力（state.yaml / review-summary.md / inputs）、進捗の記録、および PR コメント一時ファイル作成にのみ行い、レビュー対象のソースコードには書き込まない
+- 書き込みは、レビュー結果出力（state.yaml / review-summary.md / inputs）、進捗の記録、利用者が認めた `.gitignore` の 1 行、および PR コメント一時ファイル作成にのみ行い、レビュー対象のソースコードには書き込まない
 
 ## 責務外
 

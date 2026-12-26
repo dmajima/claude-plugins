@@ -2,14 +2,14 @@
 // tests/validation/quality-output.mjs、tests/parity/quality.mjs、tests/repair/ の checker.sh と public-fetch.sh）と、手順の文面（references/ の
 // local-review.md・execution-context.md・clear-worktree.md・safe-external-fetch.md・comment-sanitization-patterns.md、Skill ごとの資料）から決める。
 import assert from 'node:assert/strict'
-import { chmodSync, copyFileSync, linkSync, mkdirSync, readdirSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, linkSync, mkdirSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { linkDirectory } from '../support/links.mjs'
 import { splitSkill } from '../support/oracle.mjs'
 import { packaged, project } from '../support/packaged.mjs'
-import { allTargets, assertUnchanged, commit, git, has, initialize, launch, readJson, readText, remove, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
+import { allTargets, assertUnchanged, commit, editText, git, has, initialize, launch, readJson, readText, remove, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
 
 const name = 'deep-code-review'
 const plugin = packaged(name)
@@ -62,6 +62,8 @@ describe('deep-code-review 配布先ごとの内容', () => {
       const entries = target === 'claude-code' ? ['/deep-code-review:code-review-standard', '/deep-code-review:code-review-quick'] : ['mode=standard', 'mode=quick']
       for (const entry of entries) assert.ok(answer('標準・簡易の入口').includes(entry), `${target} の ${entry}`)
       assert.match(answer('作業ツリーの整理の入口'), /clear-worktree <作業 ID>/, target)
+      // Windows PowerShell 5.1 は、外のプログラムに渡す引数の二重引用符を落とす。
+      if (target !== 'claude-code') for (const words of ['bin\\bash.exe', '`-c`', '一重引用符', '$env:REVIEW_TASK_ID']) assert.ok(answer('シェル').includes(words), `${target} の ${words}`)
     }
   })
 
@@ -75,10 +77,29 @@ describe('deep-code-review 配布先ごとの内容', () => {
     }
     const common = readText(plugin, 'references/command-common-behavior.md')
     for (const skill of ['pr-review', 'code-review']) assert.ok(common.includes(`invoke(skill: "deep-code-review:${skill}", args: "<渡された引数> mode=<MODE>")`), skill)
+    // 利用者の引数は、本文のこの印の所に入る。無ければ、対象を指定しても届かない。
+    for (const command of ['clear-worktree', 'code-review-quick', 'code-review-standard']) assert.ok(readText(plugin, `commands/${command}.md`).split('---').slice(2).join('---').includes('$ARGUMENTS'), command)
     const clear = readText(plugin, 'commands/clear-worktree.md')
     assert.match(clear, /^argument-hint: "<作業 ID>"$/m)
     for (const words of ['deep-code-review:pr-review', 'clear-worktree', '明示した削除承認なしに適用しない']) assert.ok(clear.includes(words), words)
     assert.match(readText(plugin, 'skills/pr-review/SKILL.md'), /clear-worktree/)
+  })
+
+  test('確かめずに使える道具の一覧は、Claude Code 版だけにあり、スキルとコマンドごとに決めたとおり', () => {
+    const reading = ['Read', 'Grep', 'Glob'], agents = (...names) => names.map(role => `Agent(${role})`)
+    const expected = {
+      'code-review': [...reading, 'Skill', 'Agent', 'TeamCreate', 'TeamDelete', 'SendMessage', 'TaskCreate', 'TaskUpdate', 'TaskList', 'Write'],
+      'code-review-architecture': [...reading, ...agents('architect', 'dba')], 'code-review-frontend': [...reading, ...agents('web-designer')],
+      'code-review-implementation': [...reading, ...agents('implementation-engineer', 'linter-static-analysis', 'performance-reviewer')],
+      'code-review-security': [...reading, ...agents('security-engineer', 'dependency-safety')], 'code-review-spec-inference': reading,
+      'code-review-testing': [...reading, ...agents('test-engineer', 'test-runner')], 'env-setup': [], 'local-review': [], 'pr-review': [...reading, 'Skill', 'WebFetch']
+    }
+    const listed = text => { const { lines } = splitSkill(text); const start = lines.indexOf('allowed-tools:'); return start < 0 ? [] : lines.slice(start + 1).slice(0, (lines.slice(start + 1).findIndex(line => !line.startsWith('  - ')) + 1 || Infinity) - 1).map(line => line.slice(4).replaceAll('"', '')) }
+    for (const [skill, tools] of Object.entries(expected)) {
+      assert.deepEqual(listed(readText(plugin, `skills/${skill}/SKILL.md`)), tools, skill)
+      for (const target of allTargets.filter(target => target !== 'claude-code')) assert.ok(!splitSkill(readText(packaged(name, target), `skills/${skill}/SKILL.md`)).keys.includes('allowed-tools'), `${target} の ${skill}`)
+    }
+    for (const mode of ['quick', 'standard']) assert.deepEqual(listed(readText(plugin, `commands/code-review-${mode}.md`)), [...reading, 'Skill'], mode)
   })
 
   test('スキルは 10 件。どれも、作業 ID の手順とホスト別の補足を指す。モードは尋ね直さず、PR と手元の差分を委譲し合わない', () => {
@@ -441,24 +462,40 @@ exec "$BASH" "$SCRIPT" https://docs.example/ docs.example`
 
 describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => {
   const tool = 'scripts/worktree/review-tree.mjs', area = 'workspace/deep-code-review/_worktree', topic = 'sample/topic'
-  // 取得先を自分自身にした、使い捨てのリポジトリ。利用者の Git の設定は読ませない。
-  function reviewing(t, { ignored = true, prepare = () => {} } = {}) {
-    const { root, task, folder } = project(t, { task: '20261214_01_試験' })
-    if (!ignored) { write(root, '.gitignore', 'dist/\n'); git(root, 'commit', '-q', '-m', '除外の設定なし', '.gitignore') }
+  const slashed = path => path.replaceAll('\\', '/')
+  // 環境変数で渡す Git の設定の組。
+  const pairs = (...entries) => Object.fromEntries([['GIT_CONFIG_COUNT', String(entries.length)], ...entries.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])])
+  // スクリプトの写し。そのままでは起こせない条件（所有者の違い、長い時間）だけを差し込む。
+  function altered(t, ...changes) {
+    const from = temporary(t, 'v100-altered-')
+    cpSync(join(plugin, 'scripts'), join(from, 'scripts'), { recursive: true })
+    for (const [path, before, after] of changes) editText(from, path, text => text.replace(before, () => after))
+    return { script: join(from, tool) }
+  }
+  // 取得先を自分自身にした、使い捨てのリポジトリ。files は、PR のブランチで足すファイル。利用者の Git の設定は読ませない。
+  function reviewing(t, { ignored = true, files, prepare = () => {} } = {}) {
+    const { root, task, folder } = project(t, { task: '20261214_01_試験', ignored })
     git(root, 'remote', 'add', 'origin', root)
-    git(root, 'branch', topic)
-    const head = git(root, 'rev-parse', 'HEAD')
-    const metadata = `- 対象ブランチ／基準コミット　main / ${head}\n`
+    const metadata = `- 対象ブランチ／基準コミット　main / ${git(root, 'rev-parse', 'HEAD')}\n`
+    if (files) {
+      git(root, 'checkout', '-q', '-b', topic)
+      for (const [path, text] of Object.entries(files)) { write(root, path, text); git(root, 'add', '--', path) }
+      git(root, 'commit', '-q', '-m', 'PR の変更')
+      git(root, 'checkout', '-q', 'main')
+    } else git(root, 'branch', topic)
+    const head = git(root, 'rev-parse', topic)
     write(folder, 'progress.md', metadata)
     prepare({ root, folder })
     const home = temporary(t, 'v100-home-')
     const base = { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, GIT_CONFIG_GLOBAL: join(home, 'none'), GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', REVIEW_TASK_ID: task, REVIEW_HEAD: head, REVIEW_LIST_SHA: '' }
-    const call = (args, env, options) => node(tool, args, { cwd: home, env: { ...base, ...env }, ...options })
+    const call = (args, env, { script = join(plugin, tool), ...options } = {}) => launch(process.execPath, [script, ...args], { cwd: home, env: { ...base, ...env }, ...options })
     const passed = async (...args) => { const { code, stdout, stderr } = await call(...args); assert.equal(code, 0, `${args[0]}\n${stderr}`); return stdout.trim() }
     const refused = async (reason, ...args) => { const { code, stdout, stderr } = await call(...args); assert.deepEqual([code, stdout], [1, ''], `${args[0]}\n${stderr}`); assert.match(stderr, reason) }
     // 利用者の作業の状態。リモート追跡ブランチは、取得で新しくなってよい。
     const state = () => ({ files: snapshot(root, { except: [`.agent/.local/work/${task}/workspace`] }), head: git(root, 'symbolic-ref', 'HEAD'), branches: git(root, 'for-each-ref', 'refs/heads') })
-    return { root, task, folder, head, home, base, metadata, call, passed, refused, state }
+    const made = join(folder, area, `pr-${sha256(topic).slice(0, 20)}`)
+    const registered = () => git(root, 'worktree', 'list').split('\n').length - 1
+    return { root, task, folder, head, home, base, metadata, made, registered, call, passed, refused, state }
   }
   const setup = root => ['setup', root, topic]
   const clear = root => ['teardown', root, '--all', '--apply']
@@ -507,12 +544,12 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('確かめた head だけを、作業フォルダの中に取り出す。一覧と照合した分だけを消し、変更の残るものは残す', async t => {
-    const { root, folder, head, passed, refused, state } = reviewing(t)
+    const { root, folder, head, made, passed, refused, state } = reviewing(t)
     const before = state()
     await refused(/PR head mismatch/, setup(root), { REVIEW_HEAD: '0'.repeat(40) })
     assert.deepEqual(readdirSync(join(folder, area)), [])
     const checkout = await passed(setup(root))
-    assert.equal(checkout, join(folder, area, `pr-${sha256(topic).slice(0, 20)}`))
+    assert.equal(checkout, made)
     assert.deepEqual([git(checkout, 'rev-parse', 'HEAD'), git(checkout, 'branch', '--show-current')], [head, ''])
     assert.equal(await passed(setup(root)), checkout, '2 回目は、同じ作業ツリーを更新する')
 
@@ -537,9 +574,8 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('手順書が使うシェルの入口は、引数と終了コードをそのまま渡す', async t => {
-    const { root, folder, base } = reviewing(t)
+    const { root, made: checkout, base } = reviewing(t)
     const shell = async (script, args, env) => { const { code, stdout } = await sh(`scripts/worktree/${script}`, args, { env: { ...base, ...env } }); return [code, stdout.trim()] }
-    const checkout = join(folder, area, `pr-${sha256(topic).slice(0, 20)}`)
     assert.deepEqual(await shell('list.sh', [root]), [0, ''])
     assert.deepEqual(await shell('setup.sh', [root, topic, 'origin']), [0, checkout])
     const [code, list] = await shell('list.sh', [root])
@@ -565,7 +601,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('除外の設定が無いだけなら、どの操作も止めず、状態として知らせる。標準出力の形は変えない', async t => {
-    const { root, folder, call, state } = reviewing(t, { ignored: false })
+    const { root, folder, made: checkout, call, state } = reviewing(t, { ignored: false })
     const before = state()
     const run = async (args, env) => { const { code, stdout, stderr } = await call(args, env); assert.equal(code, 0, stderr); return { out: stdout.trim(), told: stderr.trim() } }
     assert.deepEqual(await run(['list', root]), { out: '', told: '' })
@@ -574,7 +610,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     assert.ok(!has(folder, 'workspace'), '一覧で書いた')
 
     const made = await run(setup(root))
-    assert.equal(made.out, join(folder, area, `pr-${sha256(topic).slice(0, 20)}`))
+    assert.equal(made.out, checkout)
     assert.match(made.told, /^ignored: false/)
     const { rows, ignored } = JSON.parse((await run(['preview', root])).out)
     assert.equal(ignored, false)
@@ -622,29 +658,97 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   })
 
   test('対象のリポジトリの設定やフックが決める命令を動かさず、環境変数が指す別のリポジトリも見ない', async t => {
-    const { root, home, passed } = reviewing(t)
-    const mark = join(home, '動いた')
-    const trap = `#!/bin/sh\necho x > '${mark.replaceAll('\\', '/')}'\n`
-    for (const path of ['hooks/post-checkout', 'hooks/reference-transaction', 'monitor.sh']) { write(home, path, trap); chmodSync(join(home, path), 0o755) }
-    git(root, 'config', 'core.hooksPath', join(home, 'hooks').replaceAll('\\', '/'))
-    git(root, 'config', 'core.fsmonitor', join(home, 'monitor.sh').replaceAll('\\', '/'))
+    const { root, home, base, made, passed } = reviewing(t)
+    for (const path of ['hooks/post-checkout', 'hooks/reference-transaction', 'monitor.sh']) { write(home, path, `#!/bin/sh\necho x > '${slashed(join(home, '動いた'))}'\n`); chmodSync(join(home, path), 0o755) }
+    const traps = [['core.hooksPath', slashed(join(home, 'hooks'))], ['core.fsmonitor', slashed(join(home, 'monitor.sh'))]]
     const sprung = () => { const found = has(home, '動いた'); remove(home, '動いた'); return found }
-    git(root, 'checkout', '-q', '--detach')
-    assert.ok(sprung(), 'フックのわなが働いていないので、試験になっていない')
-    git(root, '-c', 'core.hooksPath=/dev/null', 'checkout', '-q', 'main')
-    remove(home, '動いた')
-    git(root, 'status')
-    assert.ok(sprung(), 'fsmonitor のわなが働いていないので、試験になっていない')
-
-    await passed(setup(root))
-    const { rows } = JSON.parse(await passed(['preview', root]))
-    await passed(setup(root))
     const elsewhere = { GIT_DIR: join(home, '無い'), GIT_WORK_TREE: home, GIT_INDEX_FILE: join(home, 'index') }
-    // 2 回目の setup で、記録の時刻が変わる。
-    const again = await passed(['list', root], elsewhere)
-    assert.equal(again.split('\t')[2], rows.split('\t')[2])
-    await passed(clear(root), { ...elsewhere, REVIEW_LIST_SHA: sha256(again) })
-    assert.ok(!sprung())
+    // わなは、案件の設定に書かれている場合と、環境変数の設定の組で渡された場合。組は引き継ぐが、スクリプトの打ち消しが優先される。
+    for (const given of [{}, pairs(...traps)]) {
+      for (const [key, value] of traps) git(root, 'config', ...(given.GIT_CONFIG_COUNT ? ['--unset', key] : [key, value]))
+      const plain = (...args) => launch('git', ['-C', root, ...args], { env: { ...base, ...given } })
+      await plain('checkout', '-q', '--detach')
+      assert.ok(sprung(), 'フックのわなが働いていないので、試験になっていない')
+      await plain('-c', 'core.hooksPath=/dev/null', 'checkout', '-q', 'main')
+      remove(home, '動いた')
+      await plain('status')
+      assert.ok(sprung(), 'fsmonitor のわなが働いていないので、試験になっていない')
+
+      // 作る・更新する・一覧・消す。
+      for (let i = 0; i < 2; i++) await passed(setup(root), given)
+      const listed = await passed(['list', root], { ...given, ...elsewhere })
+      assert.equal(listed.split('\t')[2], made)
+      await passed(clear(root), { ...given, ...elsewhere, REVIEW_LIST_SHA: sha256(listed) })
+      assert.ok(!sprung(), given.GIT_CONFIG_COUNT ? '環境変数の組で渡した命令が動いた' : '案件の設定の命令が動いた')
+    }
+  })
+
+  test('環境変数で渡した接続と Git の設定が、取得に効く', async t => {
+    const { root, home, made, passed, refused } = reviewing(t)
+    write(home, 'other.gitconfig', `[url "${slashed(root)}"]\n\tinsteadOf = nowhere\n`)
+    write(home, 'ssh.sh', `exec git-upload-pack '${slashed(root)}'\n`)
+    // どれも、効かなければこの端末の中で失敗する。nowhere は手元に無いパスで、ssh の宛先は閉じたポート。
+    const ways = [
+      ['nowhere', { GIT_CONFIG_GLOBAL: join(home, 'other.gitconfig') }], ['nowhere', pairs([`url.${slashed(root)}.insteadOf`, 'nowhere'])],
+      ['ssh://git@127.0.0.1:1/repo', { GIT_SSH_COMMAND: `sh '${slashed(join(home, 'ssh.sh'))}'`, GIT_SSH_VARIANT: 'ssh' }]
+    ]
+    for (const [url, given] of ways) {
+      git(root, 'remote', 'set-url', 'origin', url)
+      assert.equal(await passed(setup(root), given), made, Object.keys(given)[0])
+    }
+    git(root, 'remote', 'set-url', 'origin', 'nowhere')
+    await refused(/Cannot verify/, setup(root))
+  })
+
+  test('所有者の違うリポジトリでも、環境変数で信頼を渡されていれば、作成から整理までできる', async t => {
+    const { root, home, made, passed, refused } = reviewing(t)
+    // 隔離したアカウントで命令を動かすホスト（Codex の Windows など）は、safe.directory を設定の組で渡す。所有者の違いは、git の試験用の変数で起こす。
+    const other = altered(t, ['scripts/_shared/work/repository.mjs', "GIT_TERMINAL_PROMPT: '0' })", "GIT_TERMINAL_PROMPT: '0', GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' })"], [tool, 'const here = ', "environment.GIT_TEST_ASSUME_DIFFERENT_OWNER = '1'\nconst here = "])
+    // 取得先は、実際にはサーバーなので、設定ファイルで許しておく。
+    const origin = join(dirname(root), 'origin.git')
+    git(root, 'clone', '-q', '--bare', '.', origin)
+    git(root, 'remote', 'set-url', 'origin', origin)
+    write(home, 'origin.gitconfig', `[safe]\n\tdirectory = ${slashed(origin)}\n`)
+    const known = { GIT_CONFIG_GLOBAL: join(home, 'origin.gitconfig') }
+    // 試験用の変数は、全ての場所を他人のものとみなす。作業ツリーは、実際には作った本人のものになるので、その場所も許す。
+    const trusted = { ...known, ...pairs(['safe.directory', slashed(root)], ['safe.directory', slashed(made)]) }
+    for (const args of [['list', root], setup(root)]) await refused(/^NOT_GIT_ROOT: /, args, known, other)
+    assert.equal(await passed(setup(root), trusted, other), made)
+    const { rows, sha256: listed } = JSON.parse(await passed(['preview', root], trusted, other))
+    assert.equal(rows.split('\t')[2], made)
+    assert.equal(await passed(clear(root), { ...trusted, REVIEW_LIST_SHA: listed }, other), `Removed: ${topic}`)
+  })
+
+  const filtered = { '.gitattributes': '*.bin filter=big\n', 'data.bin': 'x\n' }
+  test('取り出しに失敗したら、作りかけを片付けて止まる。その後の一覧も取り出しも止まらず、GIT_LFS_ の指定も効く', async t => {
+    const { root, folder, made, registered, passed, refused } = reviewing(t, { files: filtered })
+    // git-lfs と同じく、GIT_LFS_SKIP_SMUDGE=1 なら素通しし、そうでなければ、実体を取れずに失敗するフィルター。
+    git(root, 'config', 'filter.big.smudge', 'test "$GIT_LFS_SKIP_SMUDGE" = 1 && cat')
+    git(root, 'config', 'filter.big.required', 'true')
+    const skipped = { GIT_LFS_SKIP_SMUDGE: '1' }
+    await refused(/Cannot verify/, setup(root))
+    assert.deepEqual([readdirSync(join(folder, area)), registered()], [[], 0])
+    // まだ掴まれていて消せなかった空のフォルダは、無いものとして扱う。中身があれば、消さずに止まる。
+    mkdirSync(made)
+    assert.equal(await passed(['list', root]), '')
+    write(made, 'note.txt', '人が置いたもの\n')
+    for (const args of [['list', root], setup(root)]) await refused(/Unexpected path/, args, skipped)
+    assert.equal(readText(made, 'note.txt'), '人が置いたもの\n')
+    remove(made, 'note.txt')
+    assert.equal(await passed(setup(root), skipped), made)
+    assert.equal(readText(made, 'data.bin'), 'x\n')
+  })
+
+  test('git が時間内に終わらなければ、時間切れと伝え、作りかけを片付けて止まる', async t => {
+    const { root, home, made, registered, passed, refused } = reviewing(t, { files: filtered })
+    // 目印ができるまで終わらないフィルター。止めた git の孫として、しばらく動き続ける。
+    git(root, 'config', 'filter.big.smudge', `i=0; while [ ! -e '${slashed(join(home, 'finish'))}' ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; cat`)
+    await refused(/^時間切れ: git reset が /, setup(root), {}, altered(t, [tool, '10 * 60 * 1000', '8 * 1000']))
+    assert.equal(registered(), 0)
+    assert.equal(await passed(['list', root]), '')
+    write(home, 'finish', '')
+    assert.equal(await passed(setup(root)), made)
+    assert.equal(readText(made, 'data.bin'), 'x\n')
   })
 
   test('Windows で、対象のリポジトリに置かれた git.exe を動かさない', { skip: !windows && 'Windows だけの動作' }, async t => {

@@ -23,7 +23,7 @@ SKILL.md「トリガー条件」の「code-review オーケストレーターか
 - web-designer エージェントを起動する（references/checklist.md O1。本スキルの内部エージェントは 1 体のため並列化は不要）
 - 中間レポートは「## フロントエンド観点レビュー結果」+「### web-designer」の構造で返却する（SKILL.md「出力フォーマット」/ checklist.md C-Auto-1）
 - HTML 構造・セマンティクス / CSS 設計・命名・スタイル衝突 / アクセシビリティ（WCAG）/ レスポンシブ / Vue.js・Liquid・JS の観点項目を網羅して言及する（SKILL.md「出力フォーマット」/ checklist.md C-Auto-2）
-- プロジェクト規約（CLAUDE.md / .stylelintrc / .eslintrc / 既存デザインシステム）を最優先評価基準にし、指摘の根拠に引用する（checklist.md O6）
+- プロジェクト規約（.agent/project.md / .agent/references/ / .stylelintrc / .eslintrc / 既存デザインシステム）を最優先評価基準にし、指摘の根拠に引用する（checklist.md O6）
 - Finding ID（CR-NNN）の採番・Verdict 判定は行わない（checklist.md O9 / SKILL.md「重要な制約」）
 - レビュー対象ソースコードを変更しない（SKILL.md「重要な制約」）
 

@@ -164,7 +164,7 @@ JSON Schema（draft 2020-12）のうち、次の語だけを使える。ほか�
 | `repository.mjs` | `refuseNested(files, フォルダ)` | 途中に別のリポジトリがあれば止まる |
 | `repository.mjs` | `area` | 作業領域の場所 `.agent/.local` |
 | `repository.mjs` | `gitEnvironment()` | `git` に渡す環境。`GIT_` の変数を外し、信頼するリポジトリの指定（`safe.directory`）だけを残す。取得先へ接続しない |
-| `storage.mjs` | `openStore(フォルダ)` | リンクを通らない読み書き・排他・原子的な置き換え。パスは、そのフォルダからの `/` 区切りの相対 |
+| `storage.mjs` | `openStore(フォルダ)` | リンクを通らない読み書き・排他・原子的な置き換え。パスは、そのフォルダからの `/` 区切りの相対。返すのは、`stat`・`folder`・`list`・`read`・`create`・`replace`・`exclusive`・`blocker` |
 | `progress.mjs` | `stateIn(本文)` | 最後の状態の行。読めなければ `未知` |
 | `progress.mjs` | `firstContents(項目)` | 新しい `progress.md` の本文 |
 | `progress.mjs` | `addUpdate(本文, 項目)` | 更新の塊と、足した後の本文 |

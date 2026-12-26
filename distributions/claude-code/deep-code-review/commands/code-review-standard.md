@@ -15,7 +15,7 @@ allowed-tools:
 - 動員観点別スキル: 5種（`code-review-implementation` / `code-review-testing` / `code-review-security` / `code-review-architecture` / `code-review-frontend`）
 - 各観点別スキルが内部で 1〜3 エージェント（合計 10 種のエージェント）を並列起動する
 - architecture / frontend は差分内容に該当しない場合のみオーケストレーターが省略
-- Agent Teams を採用する場合がある（大規模変更・セキュリティクリティカル変更時等）
+- チームレビューを採用する場合がある（大規模変更・セキュリティクリティカル変更時等）
 
 ## 動作・実行手順
 

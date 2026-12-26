@@ -32,4 +32,5 @@
 ## 関連ケース
 
 - case-05: 非対話モードの既定動作
+- case-36: 足すことを選んだ場合の、レビュー対象
 - [local-review の case-09](../../local-review/evals/case-09_not_ignored.md): 手元の差分だけの場合

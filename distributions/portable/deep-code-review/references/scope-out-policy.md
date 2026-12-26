@@ -50,7 +50,7 @@
 | PR 自体への書き込み | PR スレッドへのコメント・インラインコメント投稿 / 既存自著スレッドへの reply / 解消確認時の status 更新（auto-resolve=false が既定。`auto-resolve=false` 指定時を除く） |
 | ローカル git 操作（読み取り中心） | `git fetch` / `git worktree add`（PR ブランチを分離ディレクトリに配置）/ `git diff` / レビュー後の **worktree 削除 or 維持** |
 | 外部リソースの **読み取り** | description 内リンクの fetch（`safe-external-fetch.md` のホワイトリスト遵守） / 仕様書ファイルの読み取り |
-| ローカル作業領域への書き込み | `.agent/.local/work/{...}/` 配下のセッションファイル（`universal-rules-environment.md` の U3・U4 に従う） |
+| ローカル作業領域への書き込み | `.agent/.local/work/{...}/` 配下のセッションファイル（`universal-rules-environment.md` の U3・U4 に従う）と、利用者が認めた `.gitignore` の 1 行 |
 
 ### 1.5.3 例外（ユーザーの明示要求）
 
