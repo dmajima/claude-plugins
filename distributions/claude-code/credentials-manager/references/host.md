@@ -36,6 +36,6 @@ node "$SCRIPT" --apply project --project "<プロジェクトのルート>"
 | 置く先 | 場所 |
 |---|---|
 | `user` | 利用者の設定ディレクトリ（`CLAUDE_CONFIG_DIR`、無ければホームの `.claude`）の `rules/security/` |
-| `project` | プロジェクトの `.claude/rules/security/`。`--project` を省くと `CLAUDE_PROJECT_DIR` を使う |
+| `project` | プロジェクトの `.claude/rules/security/`。`--project` には、既にあるフォルダを書く。相対で書くと、命令を動かした場所から決まる。省くと `CLAUDE_PROJECT_DIR` を使う |
 
 既にあるファイルは変えない。設定ファイルへの参照も足さない。経路にリンクがあれば、置かずに止まる。

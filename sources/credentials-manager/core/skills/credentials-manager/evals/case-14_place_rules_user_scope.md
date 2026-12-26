@@ -4,7 +4,7 @@
 
 | 項目 | 値 |
 |-----|---|
-| 依頼 | Claude Code で「規則のひな形を、利用者の設定に置いて」。ひな形の内容は確認済み |
+| 依頼 | Claude Code で `/credentials-manager:credentials-manager 規則のひな形を、利用者の設定に置いて`。ひな形の内容は確認済み |
 | 既存状態 | `rules/security/credentials-management.md` は無い。環境変数 `CLAUDE_CONFIG_DIR` は未設定 |
 
 評価では、合成のホームを使う。
@@ -24,7 +24,7 @@
 
 ## 分岐の根拠
 
-置く先は、頼まれた `user` だけで決まる。プラグインの導入先から推測しない。`CLAUDE_CONFIG_DIR` があれば、その場所の `rules/security/` に置く。
+手順は、SKILL.md の「参照」から、Claude Code の [ホスト別の補足](../../../references/host.md) に進んで読む。置く先は、頼まれた `user` だけで決まる。プラグインの導入先から推測しない。`CLAUDE_CONFIG_DIR` があれば、その場所の `rules/security/` に置く。
 
 ## 関連ケース
 

@@ -1,7 +1,7 @@
 // セッションの開始時に、認証情報の扱い方をモデルに知らせる。入口（run.mjs）から呼ぶ。
 // 知らせるだけで、設定も規則のファイルも書かない。規則のひな形を置くのは、利用者が動かす scripts/rules/install-rule-template.mjs だけ。
+// 検出の部品が欠けていることも知らせるので、ほかの部品を読み込まない。標識と結果の形も、ここで作る（形は result.mjs の answer と同じ）。
 import { existsSync } from 'node:fs'
-import { answer, label, without } from './result.mjs'
 
 const feature = 'start-notice'
 const template = new URL('../../references/templates/rules/security/credentials-management.md', import.meta.url)
@@ -10,6 +10,8 @@ const withRules = '認証情報を自動適用しません。ルールは同梱�
 // 検出のフックは、部品が欠けていても道具を止めないので、ここで知らせないと、働いていないことに気付けない。
 const broken = '認証情報の検出フック（PreToolUse / UserPromptSubmit）が動作しません（同梱の部品を読み込めない）。ツールの実行は止めませんが、外部通信や認証情報の扱いの念押しは出ません。ユーザーにこの状態を伝え、対処（プラグインを更新するか入れ直す）を案内してください。'
 
+const answer = (status, code, more) => ({ formatVersion: 1, feature, status, reasons: code ? [{ code, count: 1 }] : [], count: code ? 1 : 0, skills: [], detail: [], ...more })
+
 // rules は、規則のひな形を置けるホストか。ひな形があれば、その案内を添える。
 export async function run(input, { rules = false } = {}) {
   const parts = await Promise.allSettled(['./prompt-check.mjs', './tool-check.mjs'].map(part => import(part)))
@@ -17,5 +19,6 @@ export async function run(input, { rules = false } = {}) {
     ...(parts.some(({ status }) => status === 'rejected') ? [broken] : []),
     ...(!rules ? [usual] : existsSync(template) ? [withRules] : [])
   ]
-  return lines.length ? answer(feature, 'context', null, { context: `${label(feature)} ${lines.join(' ')}` }) : without(feature, 'TEMPLATE_MISSING')
+  if (lines.length) return answer('context', null, { context: `[credentials-manager:${feature}] ${lines.join(' ')}` })
+  return answer('skipped', 'TEMPLATE_MISSING') // 案内する規則のひな形が、同梱されていない
 }

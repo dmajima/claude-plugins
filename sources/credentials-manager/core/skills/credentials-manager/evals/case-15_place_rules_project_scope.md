@@ -4,7 +4,7 @@
 
 | 項目 | 値 |
 |-----|---|
-| 依頼 | Claude Code で「規則のひな形を、このプロジェクトに置いて」。ひな形の内容は確認済み |
+| 依頼 | Claude Code で `/credentials-manager:credentials-manager 規則のひな形を、このプロジェクトに置いて`。ひな形の内容は確認済み |
 | 既存状態 | プロジェクトに `.claude/rules/security/credentials-management.md` は無い |
 
 評価では、合成のプロジェクトを使う。

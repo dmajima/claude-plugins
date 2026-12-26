@@ -11,3 +11,4 @@
 | [case-05](case-05_no_environment.md) | 専用環境がない |
 | [case-06](case-06_host_without_own_area.md) | 専用の領域が無いホスト |
 | [case-07](case-07_unignored_workspace.md) | 作業フォルダが Git の除外の設定に入っていない |
+| [case-08](case-08_outside_git.md) | Git の外で使う |

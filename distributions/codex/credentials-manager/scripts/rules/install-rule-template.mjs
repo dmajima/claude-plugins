@@ -2,6 +2,7 @@
 // 利用者が、置く先を決めて頼んだときにだけ動かす。フックからは動かさない。
 //   node install-rule-template.mjs --apply user
 //   node install-rule-template.mjs --apply project [--project <プロジェクトのルート>]
+// プロジェクトのルートは、既にあるフォルダだけ。相対で書くと、動かした場所から決まる。
 // 置く先は、user が設定ディレクトリ（CLAUDE_CONFIG_DIR、無ければホームの .claude）、project がプロジェクトの .claude の、どちらも rules/security/。
 import { constants, copyFileSync, lstatSync, mkdirSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
@@ -10,6 +11,9 @@ import { fileURLToPath } from 'node:url'
 const name = 'credentials-management.md'
 const template = fileURLToPath(new URL(`../../references/templates/rules/security/${name}`, import.meta.url))
 const usage = '使い方: node install-rule-template.mjs --apply user\n        node install-rule-template.mjs --apply project [--project <プロジェクトのルート>]'
+
+const kindOf = path => lstatSync(path, { throwIfNoEntry: false })
+const isLink = path => kindOf(path)?.isSymbolicLink() ?? false
 
 class Stop extends Error {
   constructor(message, exitCode = 1) { super(message); this.exitCode = exitCode }
@@ -22,11 +26,10 @@ function settingsOf([apply, scope, option, given, ...rest]) {
   const base = scope === 'user' ? config || profile || home : place ? resolve(place) : project
   if (!base) throw new Stop(scope === 'user' ? '設定ディレクトリの場所が分かりません。CLAUDE_CONFIG_DIR で指定してください。' : 'プロジェクトの場所が分かりません。--project <プロジェクトのルート> で指定してください。')
   if (!isAbsolute(base) || base.split(/[\\/]/).includes('..')) throw Error('場所の書き方')
+  // 書き間違えた場所に、新しいフォルダを作らない。
+  if (scope === 'project' && !kindOf(base)?.isDirectory()) throw new Stop(`プロジェクトのフォルダが無いか、フォルダではありません: ${base}`)
   return [scope, scope === 'user' && config ? base : join(base, '.claude')]
 }
-
-const kindOf = path => lstatSync(path, { throwIfNoEntry: false })
-const isLink = path => kindOf(path)?.isSymbolicLink() ?? false
 
 function install(folder) {
   const target = join(folder, name)

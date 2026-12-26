@@ -28,7 +28,7 @@ compatibility: 手順のプレビューに Python 3.11 以上、その環境の�
 
 ## 前提
 
-[local-vault の共通手順](../../references/local-vault.md) を優先する。利用中のホスト、操作、機密を含まない別名だけを確認する。ホストの値は [ホスト別の補足](../../references/host.md) にある。別のホストや保管先の認可・登録内容を引き継がない。
+[local-vault の共通手順](../../references/local-vault.md) を優先する。利用中のホスト、操作、機密を含まない別名だけを確認する。ホストの値は [ホスト別の補足](../../references/host.md) にある。別の領域や保管先の認可・登録内容を引き継がない。
 
 ## 実行フロー
 

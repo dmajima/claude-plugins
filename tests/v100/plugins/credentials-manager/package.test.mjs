@@ -25,20 +25,29 @@ test('V100-07 Skill の名前と説明が、どの配布先でも移行前と同
     assert.deepEqual(readdirSync(join(root, 'skills')).sort().map(skill => { const text = read(root, 'skills', skill, 'SKILL.md'); return [field(text, 'name'), field(text, 'description')] }), wanted, target)
     assert.equal(existsSync(join(root, 'commands')), target === 'claude-code', target)
   }
+  // フックの無い配布先の説明に、動かない注意喚起を書かない。
+  for (const target of ['copilot', 'portable']) assert.doesNotMatch(JSON.parse(read(packaged(name, target), 'plugin.json')).description, /注意喚起|通知|検出/, target)
   const [command, ...others] = before.commands, text = read(plugin, 'commands/manage.md')
   assert.deepEqual(others, [])
   assert.deepEqual([readdirSync(join(plugin, 'commands')), field(text, 'description'), field(text, 'argument-hint')], [['manage.md'], command.description, command['argument-hint']])
 })
 
 // 平文の認証情報を置くので、ほかの作業ファイルと違って、除外の設定に入っていなければ止める（利用者の決定。inventory-ignore-stops.md の停-12〜20）。
-test('V100-14 既存の JSON の保管先は、場所が移行前と同じで、Git の除外と追跡を確かめられなければ止める', () => {
+test('V100-14 保管先の場所と、止まる決まり・値を扱わない決まりが、どの配布先の文書にもある', () => {
   const places = ['<repo_root>/.claude/.local/plugins/credentials-manager/credentials.json', '~/.claude/.local/plugins/credentials-manager/credentials.json']
   const rules = {
-    'skills/credentials-manager/references/operations.md': [/除外・追跡状況を確認できない場合は処理を停止する/, /上書きしない退避先と Git 除外を確認する。.*失敗時は中止する/],
+    'skills/credentials-manager/references/operations.md': [/途中にリンクがある、.*場合は停止する/, /`git ls-files -- \.claude\/\.local\/` が空であることも必要/, /除外・追跡状況を確認できない場合は処理を停止する/, /上書きしない退避先と Git 除外を確認する。.*失敗時は中止する/],
     'skills/credentials-manager/references/claude-store.md': [/除外・追跡状況を確認する。設定不備を警告だけで済ませず停止する/],
     'skills/credentials-manager/references/security.md': [/Git 除外・追跡の検査が通らない場合、書き込み・退避・修復を行わない/],
     'skills/credentials-manager/README.md': [/除外・追跡状況が不明な場合、.*停止します/],
     'references/templates/rules/security/credentials-management.md': [/個別承認と Git 除外・追跡状況を確認する/, /確認不能の場合、照合、保存、適用、変更を行わない/],
+    // OS の保管先を変えるのは本人だけ。値を受け取ったら止まる。知らせだけで、既存の JSON を選ばない。
+    'skills/credentials-manager/SKILL.md': [/エージェントは `--apply` を実行せず/, /実値を受け取った場合は再掲・記録・処理せず停止する/, /フック通知・通信の依頼・候補の検出だけでは旧保管先を選択しない/],
+    'skills/credentials-reader/SKILL.md': [/エージェントは `--apply` を実行せず/, /実値を受け取った場合は再掲・記録・処理せず停止する/, /フック通知・通信の依頼・候補の検出だけでは旧保管先を選択しない/],
+    'skills/local-vault/SKILL.md': [/エージェントは `--apply` を実行しない/, /実値が渡された場合は再掲・記録・処理せず停止する/],
+    'skills/credentials-reader/references/claude-store.md': [/秘密を含む JSON の読み取り結果をエージェントに渡さない/, /非対話・対象不明・権限不足なら停止する/],
+    'skills/credentials-reader/references/auto-match.md': [/完全一致の候補が 1 件でも自動適用しない/],
+    'references/local-vault.md': [/利用者が非公開端末で実行するまで OS 保管先を開かない/, /末尾に `--apply` を追加し、自身で実行する/],
     'references/completion-checklist.md': [/実際の Git 除外と未追跡を確認した/],
     'README.md': [/Git の除外の対象で、.*確認できなければ、保管先を開かずに止まります/]
   }
@@ -46,6 +55,7 @@ test('V100-14 既存の JSON の保管先は、場所が移行前と同じで、
     for (const [path, texts] of Object.entries(rules)) for (const wanted of texts) assert.match(read(packaged(name, target), path), wanted, `${target} ${path}`)
     for (const path of ['README.md', 'skills/credentials-manager/references/operations.md']) for (const place of places) assert.ok(read(packaged(name, target), path).includes(place), `${target} ${path}: ${place}`)
   }
+  assert.match(read(plugin, 'commands/manage.md'), /入力に値があれば復唱・転送せず停止する/)
 })
 
 test('V100-07 道具を使う直前に起きる道具と、文書の表にある道具が同じ', () => {

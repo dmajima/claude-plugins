@@ -65,7 +65,7 @@ describe('credentials-manager OS の保管先の操作', { concurrency: 4, skip 
 
 // 手順書のコードの塊を、変数に値を入れて、書いてあるとおりに Bash で動かす。
 const guide = readFileSync(join(plugin, 'references/local-vault.md'), 'utf8')
-const [, commands] = /```sh\n([\s\S]*?)```/.exec(guide)
+const [commands, cleanup] = [...guide.matchAll(/```sh\n([\s\S]*?)```/g)].map(([, code]) => code.trimEnd())
 function shell(code, variables, env = {}) {
   const lines = Object.entries(variables).map(([key, value]) => `${key}='${slashed(value)}'`)
   return launch(bash, ['--noprofile', '--norc', '-c', ['set -eu', ...lines, code].join('\n')], { cwd: home, env: { ...isolated, ...env } })
@@ -127,6 +127,24 @@ describe('credentials-manager Python の環境', { concurrency: 3 }, () => {
     assert.deepEqual([existsSync(join(own, '.venv')), existsSync(join(workspace, '.venv/pyvenv.cfg'))], [false, true])
     // 決まった場所のほかでは作らない。
     assert.equal((await run('setup', join(workspace, 'wrong/workspace'), '--no-packages')).code, 1)
+  })
+
+  test('V100-14 準備と片付けの命令が、手順書のとおりに動く。Git の外では、--outside-git を足したときだけ動く', async t => {
+    assert.match(guide, /Git の外では、1 行目の末尾に `--outside-git` を足す/)
+    const outside = join(temporary(t, 'v100-Git の外-'), '決めた場所')
+    mkdirSync(outside)
+    const scripts = ['setup', 'teardown'].map(script => join(plugin, `scripts/_shared/venv/${script}_venv.sh`)), [first] = commands.split('\n'), steps = cleanup.split('\n')
+    assert.equal(steps.length, 2)
+    for (const [folder, more] of [[project(t).folder, ''], [outside, ' --outside-git']]) {
+      environment(join(folder, 'workspace'))
+      const run = line => shell(line + more, { SETUP: scripts[0], TEARDOWN: scripts[1], TASK_DIR: folder }), left = () => existsSync(join(folder, 'workspace/.venv'))
+      const results = []
+      for (const line of [first, ...steps]) { const { code, stdout } = await run(line); results.push([code, /既にある環境を残した|プレビュー|消した/.exec(stdout)?.[0], left()]) }
+      assert.deepEqual(results, [[0, '既にある環境を残した', true], [0, 'プレビュー', true], [0, '消した', false]], more)
+    }
+    environment(join(outside, 'workspace'))
+    for (const line of [first, ...steps]) { const { code, stderr } = await shell(line, { SETUP: scripts[0], TEARDOWN: scripts[1], TASK_DIR: outside }); assert.equal(code, 1, line); assert.match(stderr, /作業フォルダとして使えない/) }
+    assert.ok(existsSync(join(outside, 'workspace/.venv')))
   })
 
   test('V100-14 作業先が Git の除外に入っていなくても、環境の準備は止めずに知らせる', async t => {

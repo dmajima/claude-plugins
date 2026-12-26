@@ -5,10 +5,11 @@ import { isAbsolute } from 'node:path'
 
 const [kind, feature] = process.argv.slice(2)
 // 機能ごとの、共通処理の読み込みと、自分で終える上限（ミリ秒）。上限は、hooks.json の打ち切りの秒数より短くする。
+// Windows では、起動だけで数秒かかることがあるので、その分を空けておく。打ち切られると、調べられなかったことも知らせられない。
 const features = {
-  'start-notice': { load: () => import('../../scripts/hooks/start-notice.mjs'), limitMs: 7000 },
-  'prompt-check': { load: () => import('../../scripts/hooks/prompt-check.mjs'), limitMs: 7000 },
-  'tool-check': { load: () => import('../../scripts/hooks/tool-check.mjs'), limitMs: 7000 }
+  'start-notice': { load: () => import('../../scripts/hooks/start-notice.mjs'), limitMs: 5000 },
+  'prompt-check': { load: () => import('../../scripts/hooks/prompt-check.mjs'), limitMs: 5000 },
+  'tool-check': { load: () => import('../../scripts/hooks/tool-check.mjs'), limitMs: 5000 }
 }
 // 機能ごとのイベントと、ホストの入力から取り出す項目。足りないか、形が違えば、取り出さない。利用者の入力は、空のことがある。
 const filled = value => typeof value === 'string' && value !== ''

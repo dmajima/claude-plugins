@@ -28,7 +28,7 @@ OS 保管先の本人操作をプレビューする。明示された既存 JSON
 
 ## 前提
 
-[local-vault の共通手順](../../references/local-vault.md) を優先する。利用中のホスト、操作、機密を含まない別名だけを確認する。ホストの値は [ホスト別の補足](../../references/host.md) にある。別のホストや保管先の認可・登録内容を引き継がない。
+[local-vault の共通手順](../../references/local-vault.md) を優先する。利用中のホスト、操作、機密を含まない別名だけを確認する。ホストの値は [ホスト別の補足](../../references/host.md) にある。別の領域や保管先の認可・登録内容を引き継がない。
 
 ## 実行フロー
 
@@ -50,5 +50,6 @@ OS 保管先の本人操作をプレビューする。明示された既存 JSON
 
 - [OS 保管先の操作](../../references/local-vault.md)
 - [ホスト別の補足](../../references/host.md)
+- 規則のひな形を置く依頼のときに読む: [ホスト別の補足](../../references/host.md)。置く手順が無いホストでは、そう伝えて止まる
 - 自動の通知（`[credentials-manager:…]`）の意味を確かめるときだけ読む: [検出する範囲](../../references/detection.md)
 - 既存の JSON 保管先が明示されたときだけ読む: [管理の手順](references/claude-store.md)、[操作の仕様](references/operations.md)、[書き込み時の制約](references/security.md)、[完了前チェック](../../references/completion-checklist.md)

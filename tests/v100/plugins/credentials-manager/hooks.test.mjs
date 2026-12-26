@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { describe, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { events, repositories } from '../../../baseline/credentials-manager/scenarios.mjs'
 import { distributionOf, fire, hosts, registrations, sample } from '../../support/fire.mjs'
 import { assertUnchanged, difference, repository, snapshot, temporary, windows } from '../../support/repo.mjs'
@@ -42,10 +43,9 @@ describe('credentials-manager フック', { concurrency: 3 }, () => {
       assert.deepEqual(shape(now), shape(before), host)
       assert.deepEqual(now.map(({ onFailure }) => onFailure), ['continue', 'continue', 'continue'])
       assert.deepEqual(now.map(({ command }) => /launch\.sh" (\w+) "[^"]+\/run\.mjs" ([\w-]+)$/.exec(command).slice(1).join(' ')), ['context start-notice', 'context prompt-check', 'advice tool-check'])
-      // 登録した秒数より先に、自分で終える。
+      // 登録した秒数より先に、自分で終える。Windows の Codex は、起動に数秒かかることがあるので、余りを大きくとる。
       const limits = [...readFileSync(join(distributionOf(name, host), entry[host]), 'utf8').matchAll(/limitMs: (\d+)/g)].map(([, limit]) => Number(limit))
-      assert.equal(limits.length, 3)
-      assert.ok(limits.every(limit => limit < 10000))
+      assert.deepEqual(limits, Array(3).fill(host === 'codex' ? 5000 : 7000))
     }
   })
 
@@ -103,13 +103,46 @@ describe('credentials-manager フック', { concurrency: 3 }, () => {
     for (const host of hosts) silent(await call(host, { ...tool, tool_input: {} }), 'tool-check') // 命令が無いだけなら、調べるものが無い
   })
 
+  // README の制限と detection.md に書いたとおりか。共有のランチャーの決まりが変わったら、文書も直す。
+  test('V100-07 Node.js が、開いたフォルダの中にしか無ければ、起こさずに理由だけを残す。その中のリポジトリを開けば動く', async t => {
+    const home = join(temporary(t, 'v100-home-'), 'ホーム'), bin = join(home, '.nvm/bin')
+    mkdirSync(bin, { recursive: true })
+    cpSync(process.execPath, join(bin, windows ? 'node.exe' : 'node'))
+    const { root } = sample(t, repositories.plain), inside = join(home, 'src/対象 repo')
+    cpSync(root, inside, { recursive: true })
+    const folder = join(home, 'リポジトリでないフォルダ')
+    mkdirSync(folder)
+    const missing = async (host, event) => silent(await call(host, event, { home, env: { PATH: bin } }), features[event.hook_event_name], 'NODE_MISSING')
+    const found = async (host, cwd) => assert.match((await call(host, inputs(cwd)[2], { home, env: { PATH: bin } }))[0].said ?? '', /^\[credentials-manager:tool-check\] (?!未検査)/, host)
+    for (const host of hosts) {
+      for (const event of inputs(home)) await missing(host, event)
+      await found(host, folder)
+      await found(host, inside)
+    }
+    // ホームが Git のリポジトリなら、その下の、リポジトリでないフォルダも、ホームを開いたのと同じになる。
+    mkdirSync(join(home, '.git'))
+    for (const host of hosts) { await missing(host, inputs(folder)[2]); await found(host, inside) }
+  })
+
+  test('V100-07 32 MiB を超える入力は、判定に進まない。道具の前の検出は未検査を知らせ、利用者の入力の検出は何も知らせない', async t => {
+    const { root } = sample(t, repositories.plain), large = 'x'.repeat(33 * 1024 * 1024)
+    const [, prompt, tool] = inputs(root)
+    for (const [host, event] of [['claude', { ...prompt, prompt: large }], ['codex', { ...tool, tool_input: { command: large } }]]) unchecked(await call(host, event), event.hook_event_name, 'INPUT_TOO_LARGE')
+  })
+
   test('V100-07 部品が欠けていれば、開始時にそのことを知らせ、道具の前の検出は未検査を知らせる', async t => {
     const { root } = sample(t, repositories.plain)
     const [start, prompt, tool] = inputs(root)
     const notice = '認証情報の検出フック（PreToolUse / UserPromptSubmit）が動作しません（同梱の部品を読み込めない）。ツールの実行は止めませんが、外部通信や認証情報の扱いの念押しは出ません。ユーザーにこの状態を伝え、対処（プラグインを更新するか入れ直す）を案内してください。 '
     for (const host of hosts) {
       const [{ said: usual }] = await call(host, start)
-      const broken = altered(t, host, place => rmSync(join(place, 'scripts/hooks/secrets.mjs')))
+      // どの部品が欠けても、開始時の注意は動く。
+      for (const part of ['files.mjs', 'prompt-check.mjs', 'result.mjs', 'secrets.mjs', 'tool-check.mjs']) {
+        const place = altered(t, host, where => rmSync(join(where, 'scripts/hooks', part)))
+        const { run } = await import(pathToFileURL(join(place, 'scripts/hooks/start-notice.mjs')).href)
+        assert.equal((await run({}, { rules: host === 'claude' })).context, usual.replace('start-notice] ', `start-notice] ${notice}`), `${host} ${part}`)
+      }
+      const broken = altered(t, host, place => rmSync(join(place, 'scripts/hooks/result.mjs')))
       const [{ said, stderr }] = await call(host, start, { root: broken })
       assert.deepEqual([said, stderr], [usual.replace('start-notice] ', `start-notice] ${notice}`), ''])
       unchecked(await call(host, prompt, { root: broken }), 'UserPromptSubmit', 'ENTRY_FAILED')
@@ -125,7 +158,7 @@ describe('credentials-manager フック', { concurrency: 3 }, () => {
     const { root } = sample(t, repositories.plain)
     const slow = 'const end = Date.now() + 20000\nwhile (Date.now() < end) { /* 同期の処理で止まる */ }\n'
     for (const host of hosts) {
-      const place = altered(t, host, (where, edit) => { edit(entry[host], text => text.replaceAll('limitMs: 7000', 'limitMs: 700')); edit('scripts/hooks/secrets.mjs', text => slow + text) })
+      const place = altered(t, host, (where, edit) => { edit(entry[host], text => text.replace(/limitMs: \d+/g, 'limitMs: 700')); edit('scripts/hooks/secrets.mjs', text => slow + text) })
       for (const event of inputs(root).slice(1)) {
         const results = await call(host, event, { root: place })
         // 同期の処理で止まると、見張りがプロセスごと終わらせ、ランチャーも、入口が失敗したことを残す。Linux では、シェルも、子が止められたことを 1 行書く。

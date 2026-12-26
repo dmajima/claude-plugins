@@ -43,8 +43,16 @@ git -C <複製先> checkout <使うコミットかタグ>
 
 ### 規則のひな形
 
-認証情報の扱い方を、規則のファイルとしていつも読ませることもできます。[ひな形](references/templates/rules/security/credentials-management.md) の内容を確かめてから、「規則のひな形を、利用者の設定に置いて」か「このプロジェクトに置いて」と頼みます。`~/.claude/rules/security/` か、プロジェクトの `.claude/rules/security/` に置きます。頼まれずに置くことはなく、既にあるファイルは変えません。
+認証情報の扱い方を、規則のファイルとしていつも読ませることもできます。[ひな形](references/templates/rules/security/credentials-management.md) の内容を確かめてから、置く先に合わせて、次のどちらかを入力します。
+
+```text
+/credentials-manager:credentials-manager 規則のひな形を、利用者の設定に置いて
+/credentials-manager:credentials-manager 規則のひな形を、このプロジェクトに置いて
+```
+
+1 行目は `~/.claude/rules/security/` に、2 行目はプロジェクトの `.claude/rules/security/` に置きます。頼まれずに置くことはなく、既にあるファイルは変えません。
 
 ### 制限
 
 - Node.js 24 以上が無いと、通知は出ません。Node.js が全く無い場合は、出ていないことも知らされません。
+- Node.js の入った場所が、開いたフォルダの中にあるときも、通知は出ず、出ていないことも知らされません。ホームを開いたときの、`~/.nvm` などに入れた Node.js が当たります。ホームが Git のリポジトリなら、その下の、リポジトリでないフォルダを開いたときも同じです。開いたフォルダに置かれたプログラムを動かさないためです。リポジトリのフォルダを開くか、ホームの外に入れた Node.js を `PATH` に足すと、通知が出ます。

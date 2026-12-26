@@ -91,6 +91,15 @@ describe('credentials-manager 規則のひな形の配置', { concurrency: 4 }, 
     await refused('相対の場所', ['--apply', 'user'], { CLAUDE_CONFIG_DIR: '設定' })
     await refused('.. を含む場所', ['--apply', 'user'], { CLAUDE_CONFIG_DIR: `${root}/設定/../ほか` })
     await refused('.. を含むプロジェクト', ['--apply', 'project'], { CLAUDE_PROJECT_DIR: `${project}/../ほか` })
+    // 書き間違えた場所には、新しいフォルダを作らない。
+    const file = join(root, 'ファイル')
+    writeFileSync(file, '')
+    for (const [args, env, cwd] of [[['--project', join(root, '無い')], {}], [['--project', '無い'], {}], [['--project', `${project}/../無い`], {}], [['--project', file], {}], [[], { CLAUDE_PROJECT_DIR: join(root, '無い') }], [['--project', '対象 repo'], {}, home]]) {
+      const before = snapshot(root), { code, stdout, stderr } = await run(['--apply', 'project', ...args], env, cwd)
+      assert.deepEqual([code, stdout], [1, ''], args.join(' '))
+      assert.match(stderr, /^プロジェクトのフォルダが無いか、フォルダではありません: /)
+      assertUnchanged(before, snapshot(root), args.join(' '))
+    }
     if (windows) return
     // 書き込む権限の無い場所と、行き先の無いリンク。
     const closed = join(root, '閉じた設定')

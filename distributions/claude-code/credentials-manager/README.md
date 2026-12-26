@@ -53,11 +53,19 @@ git -C <複製先> checkout <使うコミットかタグ>
 
 ### 規則のひな形
 
-認証情報の扱い方を、規則のファイルとしていつも読ませることもできます。[ひな形](references/templates/rules/security/credentials-management.md) の内容を確かめてから、「規則のひな形を、利用者の設定に置いて」か「このプロジェクトに置いて」と頼みます。`~/.claude/rules/security/` か、プロジェクトの `.claude/rules/security/` に置きます。頼まれずに置くことはなく、既にあるファイルは変えません。
+認証情報の扱い方を、規則のファイルとしていつも読ませることもできます。[ひな形](references/templates/rules/security/credentials-management.md) の内容を確かめてから、置く先に合わせて、次のどちらかを入力します。
+
+```text
+/credentials-manager:credentials-manager 規則のひな形を、利用者の設定に置いて
+/credentials-manager:credentials-manager 規則のひな形を、このプロジェクトに置いて
+```
+
+1 行目は `~/.claude/rules/security/` に、2 行目はプロジェクトの `.claude/rules/security/` に置きます。頼まれずに置くことはなく、既にあるファイルは変えません。
 
 ### 制限
 
 - Node.js 24 以上が無いと、通知は出ません。Node.js が全く無い場合は、出ていないことも知らされません。
+- Node.js の入った場所が、開いたフォルダの中にあるときも、通知は出ず、出ていないことも知らされません。ホームを開いたときの、`~/.nvm` などに入れた Node.js が当たります。ホームが Git のリポジトリなら、その下の、リポジトリでないフォルダを開いたときも同じです。開いたフォルダに置かれたプログラムを動かさないためです。リポジトリのフォルダを開くか、ホームの外に入れた Node.js を `PATH` に足すと、通知が出ます。
 
 ## 使い方
 
@@ -80,7 +88,7 @@ git -C <複製先> checkout <使うコミットかタグ>
 | `credentials-reader` | 指定名の有無、開示許可済みの別名の一覧、送信先の確認の手順 |
 | `credentials-manager` | 追加（save）・編集（update）・削除（delete）・修復（repair）の手順。修復は、既存の JSON だけ |
 
-3 つのスキルは、同じ OS の保管先のプレビューを使います。保管先は、Windows の資格情報マネージャーか、Linux の Secret Service です。ホストごとに登録内容と承認を分けるので、別のホストの登録は見えません。
+3 つのスキルは、同じ OS の保管先のプレビューを使います。保管先は、Windows の資格情報マネージャーか、Linux の Secret Service です。登録内容と承認を、領域（`codex` 用と `claude` 用）ごとに分けるので、もう一方の領域の登録は見えません。
 
 ### 既存の JSON 保管先
 
@@ -130,7 +138,7 @@ OS の保管先を本人が操作するときは、Windows の資格情報マネ
 | 検出する秘密値の形 | `scripts/hooks/secrets.mjs` |
 | 検出するファイル | `scripts/hooks/files.mjs` |
 | 検出する命令と道具 | `scripts/hooks/tool-check.mjs`。道具を増やすときは、フックの登録の `matcher` も直します |
-| 知らせる語句 | `scripts/hooks/result.mjs` |
+| 知らせる語句 | `scripts/hooks/result.mjs`。開始時の文は `scripts/hooks/start-notice.mjs` |
 | 検出の範囲の説明 | `references/detection.md` と、`references/templates/rules/security/credentials-management.md` の 1.2・1.3 節 |
 
 検出の試験は、リポジトリの `tests/v100/plugins/credentials-manager/` にあります。道具の表と `matcher` と説明が合っていることと、大きな入力で遅くならないことも確かめます。

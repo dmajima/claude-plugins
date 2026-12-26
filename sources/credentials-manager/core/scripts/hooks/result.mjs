@@ -1,4 +1,4 @@
-// 3 つのフックの、理由コード・知らせる語句・結果の形。結果の形は、extension-toolkit の hook-result.schema.json に従う。
+// 入力と道具の検出の、理由コード・知らせる語句・結果の形。結果の形は、extension-toolkit の hook-result.schema.json に従う。
 // 語句は全て固定の文にする。入力にあった値・パス・名前は、秘密値や指示の文を含み得るので、入れない。
 
 // 見つけたもの（または、判定できないこと）と、その語句。
@@ -38,7 +38,6 @@ export const findings = {
 export const others = {
   NOT_FOUND: ['skipped', '知らせるものが無い'],
   NOT_TARGET: ['skipped', '調べる道具でない'],
-  TEMPLATE_MISSING: ['skipped', '案内する規則のひな形が、同梱されていない'],
   INPUT_INVALID: ['error', '入力の形が正しくない'],
   CHECK_FAILED: ['error', '判定の途中で失敗した']
 }

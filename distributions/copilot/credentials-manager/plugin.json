@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "credentials-manager",
   "version": "4.0.0",
-  "description": "認証情報の有無の照会、本人による保管と更新、入力時の注意喚起",
+  "description": "認証情報の有無の照会と、本人による保管・更新の手順",
   "author": {
     "name": "dmajima"
   },

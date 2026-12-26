@@ -12,6 +12,9 @@
       "CLI"
     ]
   },
+  "display": {
+    "description": "認証情報の有無の照会と、本人による保管・更新の手順"
+  },
   "runtimes": [
     {
       "name": "Node.js",
