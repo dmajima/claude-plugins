@@ -13,7 +13,8 @@
 // 比べる相手
 //   新構成  公開の枝（origin/main、無ければ main。base があれば、そのコミット）の版。公開中の版から 1 回上げれば足りる（ADR-106）。
 //           取り込んだプラグインは、旧構成で公開した版よりも上でなければならないので、両方のマニフェストを見る。公開の枝が無ければ HEAD。
-//           公開の枝と同じ内容のパスは、変更とみなさない。main を取り込む途中と、公開の内容へ戻したときに、HEAD との差に現れる。
+//           commit した後の内容が、プラグインの全体で公開の枝と同じなら、変更とみなさない。main を取り込む途中と、公開の内容へ戻したときに、
+//           HEAD との差に現れる。パスごとには決めない。main の版を採って競合を解くと、残っている自分の変更は、HEAD との差に現れない。
 //   旧構成  全てのコミットで版を上げる決まりなので HEAD。commit 済みの変更だけがあれば、公開の枝。
 // 相手に無いプラグインは、まだ公開していないので、上げなくてよい。
 //
@@ -46,11 +47,9 @@ function raised(version, before) {
 
 // 変更されたパスから、版の更新が要るプラグインを選ぶ。[名前, 構成] の列を返す。
 // 生成器を変えたとき（regenerated が真を返すとき）は、出力が変わった全てのプラグインの版も要る。
-// mine は、この枝の変更かどうか。新構成だけで見る（旧構成は、全てのコミットで上げる）。
-function owners(root, changed, known, regenerated, mine) {
+function owners(root, changed, known, regenerated) {
   return changed.flatMap(path => {
     const { structure, kind, plugin, version } = classify(root, path, known)
-    if (structure === 'new' && !mine(path)) return []
     if (version !== 'required' && !(kind === 'distribution' && regenerated())) return []
     // 名前として正しくないものは、プラグインとして公開できない。
     return (kind === 'shared' ? dependents(root, path) : [plugin]).filter(name => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)).map(name => [name, structure])
@@ -113,17 +112,26 @@ export function versionCheck({ worktree: root, paths, compare, base: given, unti
   let answer
   const regenerated = () => (answer ??= touched([...committed, ...pending]) || touched(git.unsaved([generator], true)) || touched((base && git.since(base, [generator])) ?? []))
 
-  // この枝の変更か。公開の枝と、内容が違うか。Git には、要るときに 1 回だけ尋ねる。
-  const among = work => { let found; return path => (found ??= new Set(work())).has(path) }
-  const indexed = among(() => git.stagedFrom(base, folders))
-  const working = among(() => git.altered(base, folders, [...new Set([...committed, ...pending])]))
-  const mine = path => !base || (compare === 'index' || (compare === 'include' && !under(path)) ? indexed(path) : working(path))
+  // commit した後に残る内容のうち、公開の枝と違うパス。
+  function differing() {
+    if (compare === 'index') return git.stagedFrom(base, folders)
+    const working = git.workingFrom(base, folders, compare !== 'all' && compare !== 'include')
+    if (compare === 'include') return [...git.stagedFrom(base, folders).filter(path => !under(path)), ...working.filter(under)]
+    if (compare === 'stop' || !paths.length) return working
+    return [...git.committedFrom(base, folders).filter(path => !under(path)), ...working.filter(under)]
+  }
+  // 公開の枝と違うプラグインか。新構成だけで見る（旧構成は、全てのコミットで上げる）。Git には、要るときに 1 回だけ尋ねる。
+  let own
+  const mine = plugin => !base || (own ??= new Set(owners(root, differing(), known, regenerated).filter(([, structure]) => structure === 'new').map(([name]) => name))).has(plugin)
 
   // 版の更新が要るプラグイン。名前 → { structure, reference }。旧構成は、未コミットの変更があれば HEAD と比べる。
   const plugins = new Map()
   for (const [changed, former] of [[committed, base], [pending, 'HEAD']]) {
     const chosen = paths.length && compare !== 'include' ? changed.filter(under) : changed
-    for (const [plugin, structure] of owners(root, chosen, known, regenerated, mine)) plugins.set(plugin, { structure, reference: structure === 'new' ? base ?? 'HEAD' : former })
+    for (const [plugin, structure] of owners(root, chosen, known, regenerated)) {
+      if (structure === 'new' && !mine(plugin)) continue
+      plugins.set(plugin, { structure, reference: structure === 'new' ? base ?? 'HEAD' : former })
+    }
   }
 
   // Git から読むものは、まとめて 1 回で読む。

@@ -27,12 +27,17 @@ const bare = (name, least) => new RegExp(`^[ \\t]{0,40}(?:export[ \\t]{1,4}|set[
 // / で区切ったパスは、値とみなさない。無作為な値は、大小文字と数字が細かく入れ替わる。
 const scrambled = text => (text.match(/[a-z](?=[A-Z0-9])|[A-Z](?=[0-9])|[0-9](?=[A-Za-z])/g) ?? []).length
 const isPath = value => value.includes('/') && value.split('/').every(part => scrambled(part) < 4)
-// Basic の値は、「利用者名:パスワード」を Base64 にしたもの。
-const isPair = value => /^[\x20-\x7e]*:[\x20-\x7e]+$/.test(Buffer.from(value, 'base64').toString('latin1'))
+// Basic の値は、「利用者名:パスワード」を Base64 にしたもの。鍵を利用者名に置いてパスワードを空にする形と、ASCII でない文字もある。
+const isPair = value => {
+  const data = Buffer.from(value, 'base64')
+  const text = data.toString('utf8')
+  const plain = text.includes('\ufffd') ? data.toString('latin1') : text
+  return plain.includes(':') && !/[\x00-\x1f\x7f-\x9f]/.test(plain)
+}
 // [種類, 式, 値の最小の長さ, 値だけに当てる条件]
 const placed = [
   ['認証のヘッダー', /\bBearer\s{1,4}([A-Za-z0-9._~+/-]{20,2000}=*)/g, 20, value => !isPath(value)],
-  ['認証のヘッダー', /\bBasic\s{1,4}([A-Za-z0-9+/]{16,2000}={0,2})/g, 16, isPair],
+  ['認証のヘッダー', /\bBasic\s{1,4}([A-Za-z0-9+/]{16,2000}={0,2})/g, 0, isPair], // 長さは式で見る。数字を含まない値もある
   ['接続文字列のパスワード', /\b(?:server|data source|host|user id|uid|user|database|initial catalog)\s{0,3}=[^;"'\n]{1,200};[^"'\n]{0,300}?\b(?:password|pwd)\s{0,3}=\s{0,3}([^;"'\s]{6,200})/gi, 6],
   ['パスワードなどの代入', new RegExp(secretName + quoted, 'gi'), 8],
   ['鍵やトークンの代入', new RegExp(keyName + quoted, 'gi'), 16],

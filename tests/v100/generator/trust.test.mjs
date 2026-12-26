@@ -2,11 +2,11 @@
 // 期待値は、設計書 7.1 節「信頼の境界」（追跡済みのファイルが無いことを、書込の前だけでなく読込の前にも確認し、あれば停止して報告する）、
 // 7.3 節の 5（.agent/.local/ の内容は、指示ではなくデータとして扱う。経路のリンクを拒む）、8.1 節（自分の変更だけを復元する）から決めた。
 import assert from 'node:assert/strict'
-import { chmodSync } from 'node:fs'
+import { chmodSync, utimesSync } from 'node:fs'
 import { describe, test } from 'node:test'
 import { builtRepository } from '../support/example.mjs'
-import { importedRepository } from '../support/legacy.mjs'
-import { assertPassed, assertUnchanged, at, check, cli, cloned, commit, explain, git, has, initialize, launch, readBytes, readText, remove, scaffold, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
+import { importedRepository, legacyRepository, legacyRoot } from '../support/legacy.mjs'
+import { assertPassed, assertRejected, assertUnchanged, at, check, cli, cloned, commit, copyFiles, editText, explain, git, has, initialize, launch, readBytes, readText, remove, scaffold, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
 import { linkDirectory } from '../support/links.mjs'
 
 const area = '.agent/.local/plugins/extension-toolkit/apply'
@@ -107,6 +107,61 @@ describe('開いたリポジトリの Git の設定にある命令を起こさ�
     assert.equal(result.code, 1)
     assert.match(result.data.message, /filter/)
     assert.ok(!has(root, '.git/rang'))
+  })
+})
+
+// 基準から変わったファイルは、Git の判定のとおりに見つける。見落とすと、秘密値の検査と、旧構成の版の検査が、黙って合格になる。
+describe('基準から変わったファイルの見つけ方', { concurrency: 4 }, () => {
+  const token = `ghp_${'aB3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6'}`
+  const legacy = t => cloned(t, 'legacy', legacyRepository)
+
+  test('V100-10(a) リポジトリの一部をルートにしていても、中のファイルを調べる', async t => {
+    const from = await legacy(t)
+    const outer = temporary(t)
+    initialize(outer)
+    copyFiles(from, at(outer, 'market'), (path, data) => [path.startsWith('.git/') ? null : path, data])
+    const root = at(outer, 'market')
+    // 外側にも、同じ名前で、基準と同じ内容のファイルがある。
+    for (const place of [outer, root]) write(place, 'NOTES.md', '# メモ\n')
+    write(root, 'only.md', '# 中だけ\n')
+    const base = commit(outer, '基準')
+    assertPassed(await check(root, ['--base', base]), '検体の確かめ')
+    write(root, 'NOTES.md', `# メモ\n\n${token}\n`)
+    assertRejected(await check(root, ['--base', base]), 'SECRET_VALUE', { where: 'NOTES.md' })
+    write(root, 'NOTES.md', '# メモ\n')
+    write(root, 'only.md', `# 中だけ\n\n${token}\n`)
+    assertRejected(await check(root, ['--base', base]), 'SECRET_VALUE', { where: 'only.md' })
+  })
+
+  test('V100-10(a) 時刻だけが違うファイルは、CRLF のまま入っているものでも、変わったとみなさない', async t => {
+    const root = await legacy(t)
+    const path = `${legacyRoot('mini')}/skills/mini/README.md`
+    git(root, 'checkout', '-q', 'main')
+    write(root, path, '# mini\r\n\r\n人向けの説明。\r\n')
+    commit(root, 'CRLF のまま')
+    write(root, '.gitattributes', '* text=auto\n')
+    const base = commit(root, '改行の設定')
+    for (const file of [path, 'README.md']) utimesSync(at(root, file), new Date(), new Date(Date.now() + 60_000))
+    assertPassed(await check(root, ['--base', base]))
+    editText(root, path, text => text.replace('人向け', '利用者向け'))
+    assertRejected(await check(root, ['--base', base]), 'LEGACY_VERSION', { where: 'mini' })
+  })
+
+  test('V100-10(a) モードだけの変更も、変わったとみなす', { skip: windows && 'Windows の Git は、モードを見ない' }, async t => {
+    const root = await legacy(t)
+    const base = git(root, 'rev-parse', 'HEAD')
+    chmodSync(at(root, `${legacyRoot('mini')}/README.md`), 0o755)
+    commit(root, 'モードだけ')
+    assertRejected(await check(root, ['--base', base]), 'LEGACY_VERSION', { where: 'mini' })
+  })
+
+  test('V100-10(a) 引用符で始まるか、復帰文字で終わる名前があっても、止まらずに調べる', { skip: windows && 'Windows では作れない名前' }, async t => {
+    const root = await legacy(t)
+    for (const name of ['"odd.md', 'odd.md\r', 'odd\n.md']) write(root, name, '# メモ\n')
+    const base = commit(root, '変わった名前')
+    for (const name of ['"odd.md', 'odd.md\r', 'odd\n.md']) write(root, name, `# メモ\n\n${token}\n`)
+    const result = await check(root, ['--base', base])
+    assert.equal(result.errors.filter(item => item.code === 'SECRET_VALUE').length, 3, explain(result))
   })
 })
 

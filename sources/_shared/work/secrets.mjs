@@ -4,8 +4,13 @@
 // / で区切ったパスは、値とみなさない。無作為な値は、大小文字と数字が細かく入れ替わる。
 const scrambled = text => (text.match(/[a-z](?=[A-Z0-9])|[A-Z](?=[0-9])|[0-9](?=[A-Za-z])/g) ?? []).length
 const isPath = value => value.includes('/') && value.split('/').every(part => scrambled(part) < 4)
-// Basic の値は、「利用者名:パスワード」を Base64 にしたもの。
-const isPair = value => /^[\x20-\x7e]*:[\x20-\x7e]+$/.test(Buffer.from(value, 'base64').toString('latin1'))
+// Basic の値は、「利用者名:パスワード」を Base64 にしたもの。鍵を利用者名に置いてパスワードを空にする形と、ASCII でない文字もある。
+const isPair = value => {
+  const data = Buffer.from(value, 'base64')
+  const text = data.toString('utf8')
+  const plain = text.includes('\ufffd') ? data.toString('latin1') : text
+  return plain.includes(':') && !/[\x00-\x1f\x7f-\x9f]/.test(plain)
+}
 const shapes = [
   ['クラウドの鍵', /\b(?:AKIA|ASIA|ABIA|ACCA)([0-9A-Z]{16})\b/g],
   ['GitHub のトークン', /\b(?:gh[pousr]_|github_pat_)([A-Za-z0-9_]{22,255})/g],

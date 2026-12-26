@@ -57,6 +57,8 @@ const secrets = {
   // 秘密値を置く場所の形
   '認証のヘッダー（Bearer）': `Authorization: Bearer ${draw('bearer', 40)}`,
   '認証のヘッダー（Basic）': `Authorization: Basic ${Buffer.from(`service:${draw('basic', 20)}`).toString('base64')}`,
+  '認証のヘッダー（Basic。鍵を利用者名に置き、パスワードが空）': `Authorization: Basic ${Buffer.from(`${draw('basic2', 32)}:`).toString('base64')}`,
+  '認証のヘッダー（Basic。日本語のパスワード）': `Authorization: Basic ${Buffer.from('service:ひみつの合言葉').toString('base64')}`,
   '認証のヘッダー（独自の名前）': `"X-API-Key": "${draw('header', 32)}"`,
   '環境値（JSON の _TOKEN）': `"SERVICE_TOKEN": "${draw('env1', 32)}"`,
   '環境値（JSON の _API_KEY）': `"SERVICE_API_KEY": "${draw('env2', 32)}"`,

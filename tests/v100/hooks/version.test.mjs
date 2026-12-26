@@ -80,7 +80,8 @@ test('V100-07 取り込んだプラグインは、commit の前も後も、旧�
   assert.deepEqual(seen(stop(both)), stale(source('demo', '1.10.0', '1.9.0')))
 })
 
-test('V100-07 main を取り込む途中では、この枝で変えていないプラグインの版を知らせない', () => {
+// 11.2 節: 公開中の内容から変わったら、版を上げる。commit した後のプラグインの全体を、公開の枝と比べて決める。
+test('V100-07 main を取り込む途中では、この枝で変えたプラグインの版だけを知らせる', () => {
   const shared = 'sources/_shared/launch/launch.sh'
   const repository = new Repository(undefined, { ...mixed, 'README.md': '一覧\n' })
   repository.git('checkout', '-q', '-b', 'work')
@@ -92,20 +93,49 @@ test('V100-07 main を取り込む途中では、この枝で変えていない�
   assert.throws(() => repository.git('merge', '-q', '--no-edit', 'main'), '検体の確かめ: README が衝突する')
   repository.write({ 'README.md': '一覧 両方\n' })
   const command = 'git add README.md && git commit --no-edit'
-  // この commit に入る変更（HEAD との差。contracts.md の 6.1）は、main の内容だけである。
-  for (const line of [command, 'git commit -a --no-edit']) assert.deepEqual(seen(commit(repository, line)), nothing, line)
-  // 応答の終わりには、公開の枝から分かれた後の commit も見る。この枝で変えた demo だけは、公開中の 1.3.0 より上にする必要がある。
-  assert.deepEqual(seen(stop(repository)), stale(source('demo', '1.3.0')))
+  // この枝で変えた demo だけは、公開中の 1.3.0 より上にする必要がある。other と、共有の正本を使うプラグインは、main のまま。
+  const demo = stale(source('demo', '1.3.0'))
+  for (const line of [command, 'git commit -a --no-edit']) assert.deepEqual(seen(commit(repository, line)), demo, line)
+  assert.deepEqual(seen(stop(repository)), demo)
   repository.stage('README.md')
-  assert.deepEqual(seen(commit(repository, 'git commit --no-edit')), nothing)
-  // 取り込みと一緒に demo も直すなら、その分は知らせる。
+  assert.deepEqual(seen(commit(repository, 'git commit --no-edit')), demo)
+  // 取り込みと一緒に demo を直しても、同じ。
   repository.write({ [skill]: '取り込みと一緒に直した\n' }).stage(skill)
-  assert.deepEqual(seen(commit(repository, 'git commit --no-edit')), stale(source('demo', '1.3.0')))
+  assert.deepEqual(seen(commit(repository, 'git commit --no-edit')), demo)
   repository.write({ [manifest('demo')]: version('1.3.1') }).stage(manifest('demo'))
   assert.deepEqual(seen(commit(repository, 'git commit --no-edit')), nothing)
   assert.deepEqual(seen(stop(repository)), nothing)
   repository.commit('取り込んだ')
   assert.deepEqual(seen(stop(repository)), nothing)
+})
+
+test('V100-07 どのプラグインも変えていない枝へ main を取り込むだけなら、知らせない', () => {
+  const repository = new Repository(undefined, { ...mixed, 'README.md': '一覧\n' })
+  repository.git('checkout', '-q', '-b', 'work')
+  repository.write({ 'README.md': '一覧 この枝\n' }).commit('この枝の変更')
+  repository.git('checkout', '-q', 'main')
+  repository.write({ [skill]: 'main で直した\n', [manifest('demo')]: version('1.3.0'), 'sources/_shared/launch/launch.sh': 'main で直した\n', 'README.md': '一覧 main\n' }).commit('main の変更')
+  repository.git('checkout', '-q', 'work')
+  assert.throws(() => repository.git('merge', '-q', '--no-edit', 'main'), '検体の確かめ: README が衝突する')
+  repository.write({ 'README.md': '一覧 両方\n' })
+  for (const line of ['git add README.md && git commit --no-edit', 'git commit -a --no-edit']) assert.deepEqual(seen(commit(repository, line)), nothing, line)
+  assert.deepEqual(seen(stop(repository)), nothing)
+})
+
+// main の版を採ると、版の行は公開の枝と同じになり、残っている自分の変更は HEAD との差に現れない。パスごとに見ると、どちらも見落とす。
+test('V100-07 版の行の競合を、main の版で解いた取り込みでは、残っている自分の変更の分を知らせる', () => {
+  const repository = branch(new Repository(undefined, mixed))
+  repository.write({ [skill]: 'この枝で直した\n', [manifest('demo')]: version('1.2.1') }).commit('この枝の変更')
+  assert.deepEqual(seen(stop(repository)), nothing, '検体の確かめ: 版は上げてある')
+  repository.git('checkout', '-q', 'main')
+  repository.write({ 'sources/demo/core/README.md': 'main で直した\n', [manifest('demo')]: version('1.3.0') }).commit('main の変更')
+  repository.git('checkout', '-q', 'work')
+  assert.throws(() => repository.git('merge', '-q', '--no-edit', 'main'), '検体の確かめ: 版の行が衝突する')
+  repository.write({ [manifest('demo')]: version('1.3.0') }).stage(manifest('demo'))
+  const demo = stale(source('demo', '1.3.0'))
+  for (const line of ['git commit --no-edit', 'git commit -a --no-edit', 'git add -A && git commit --no-edit']) assert.deepEqual(seen(commit(repository, line)), demo, line)
+  repository.write({ [manifest('demo')]: version('1.3.1') }).stage(manifest('demo'))
+  assert.deepEqual(seen(commit(repository, 'git commit --no-edit')), nothing)
 })
 
 test('V100-07 公開の内容へ戻しただけなら、知らせない。まだ追跡していないファイルを足せば知らせる', () => {

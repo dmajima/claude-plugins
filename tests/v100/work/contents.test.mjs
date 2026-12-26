@@ -84,6 +84,25 @@ test('V100-12 秘密値の種類は、リポジトリの機密の検査の「発
   for (const [kind, value] of Object.entries(samples)) assert.deepEqual([secretKind(value), findSecrets(value).some(({ rule }) => rule === kind)], [kind, true], kind)
 })
 
+test('V100-12 Basic の値は、パスワードが空でも、ASCII でない文字を含んでも、両方の検査が見つける', async () => {
+  const { findSecrets } = await import(pathToFileURL(join(toolkit, 'scripts/native/secrets.mjs')).href)
+  const { secretKind } = await load('secrets.mjs')
+  // 種が同じなら同じ値になる、合成の値。
+  let seed = 20261226
+  const next = limit => (seed = seed * 48271 % 2147483647) % limit
+  const word = (letters, length) => Array.from({ length }, () => letters[next(letters.length)]).join('')
+  const ascii = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', japanese = 'あいうえおかきくけこさしすせそ合言葉秘密鍵長考中', western = 'áéíóúñçßÄÖÜabcdefgh'
+  const forms = {
+    'ふつう': () => Buffer.from(`user${next(100)}:${word(ascii, 12)}`), 'パスワードが空': () => Buffer.from(`${word(ascii, 16 + next(20))}:`),
+    '日本語': () => Buffer.from(`user${next(100)}:${word(japanese, 5 + next(8))}`), '1 バイトの文字': () => Buffer.from(`user${next(100)}:${word(western, 12)}`, 'latin1')
+  }
+  for (const [form, make] of Object.entries(forms)) {
+    const texts = Array.from({ length: 300 }, () => `Authorization: Basic ${make().toString('base64')}`)
+    assert.deepEqual([texts.filter(text => !findSecrets(text).length).length, texts.filter(text => !secretKind(text)).length], [0, 0], `${form}: 見つけ損ねた数（生成器、共有）`)
+  }
+  for (const text of ['Basic authenticationHeaderValue を使う', 'Basic AuthenticationMiddleware の設定', 'Basic sources/example/core/skills/v2/SKILL.md']) assert.deepEqual([findSecrets(text).length, secretKind(text)], [0, undefined], text)
+})
+
 // --- 完了の判定と許可 ---------------------------------------------------------------------------------------
 
 test('V100-15 完了の判定と許可を表す項目は、最上位と 1 段下にあれば、設定に書かない', async () => {
