@@ -1,0 +1,42 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "project-harness",
+  "version": "4.5.3",
+  "description": "案件仕様と画面設計（設計書・モック・画像）の作成、鮮度の確認、コード変更の文書反映と進捗管理",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "harness",
+    "harness-engineering",
+    "claude-harness",
+    "project-setup",
+    "claude-md",
+    "documentation",
+    "spec-sync",
+    "spec-first",
+    "requirements",
+    "specs",
+    "system-designs",
+    "flows",
+    "environments",
+    "conventions",
+    "architecture",
+    "adr",
+    "glossary",
+    "sync",
+    "freshness-check",
+    "session-start",
+    "init",
+    "define",
+    "update",
+    "design",
+    "design-bridge",
+    "screen-design",
+    "screen-spec",
+    "mockup",
+    "screenshot",
+    "ui"
+  ]
+}

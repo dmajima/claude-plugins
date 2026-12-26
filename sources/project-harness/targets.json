@@ -1,0 +1,63 @@
+{
+  "formatVersion": 1,
+  "name": "project-harness",
+  "skills": [
+    "bridge-mock",
+    "harness-define",
+    "harness-init",
+    "harness-project",
+    "harness-update",
+    "local-design",
+    "mock-capture"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:bridge-mock",
+        "skill:harness-define",
+        "skill:harness-init",
+        "skill:harness-project",
+        "skill:harness-update",
+        "skill:local-design",
+        "skill:mock-capture"
+      ]
+    },
+    "codex": {
+      "required": [
+        "skill:bridge-mock",
+        "skill:harness-define",
+        "skill:harness-init",
+        "skill:harness-project",
+        "skill:harness-update",
+        "skill:local-design",
+        "skill:mock-capture"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:bridge-mock",
+        "skill:harness-define",
+        "skill:harness-init",
+        "skill:harness-project",
+        "skill:harness-update",
+        "skill:local-design",
+        "skill:mock-capture"
+      ]
+    },
+    "claude-code": {
+      "required": [
+        "skill:bridge-mock",
+        "skill:harness-define",
+        "skill:harness-init",
+        "skill:harness-project",
+        "skill:harness-update",
+        "skill:local-design",
+        "skill:mock-capture"
+      ]
+    }
+  }
+}

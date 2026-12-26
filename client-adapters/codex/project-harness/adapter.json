@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "target": "codex",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Codex",
+    "minimumVersion": "0.175.0",
+    "surfaces": [
+      "CLI",
+      "desktop（手動導入）"
+    ]
+  },
+  "runtimes": [],
+  "catalog": {
+    "file": ".agents/plugins/marketplace.json",
+    "id": "dmajima-codex-plugins"
+  },
+  "display": {
+    "displayName": "Project Harness",
+    "category": "Productivity",
+    "interface": {
+      "defaultPrompt": [
+        "このリポジトリの共有ハーネスを読み取り専用で確認してください。",
+        "設計書から画面モックを作成",
+        "画面モックを画像で確認"
+      ]
+    }
+  }
+}
