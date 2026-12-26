@@ -97,7 +97,7 @@ describe('V100-13(a) 試験の結果を、試した内容にだけ結び付け�
       await refused(root, () => record(root, 'test', { ...body, results }), /台帳に書けない/, `${key} が無い`)
     }
   })
-  test('V100-13(a) GitHub から導入した合格が無ければ、実測合格としない（8.3 節、V100-09）', async t => {
+  test('V100-13(a) GitHub から導入した合格が無ければ、実測合格としない（8.3 節の導入経路）', async t => {
     const root = await imported(t)
     const body = evidence(root, 'mini')
     await recordTest(root, 'mini', { ...body, results: body.results.map(result => ({ ...result, route: 'local-directory' })) })

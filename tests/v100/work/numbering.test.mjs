@@ -65,7 +65,7 @@ function assertSeparate(sample, made) {
 
 test('V100-14 同じ日に同時に作っても、番号と ID が重ならず、全てが成功する', async () => {
   const sample = project()
-  assertSeparate(sample, await createTogether(sample, 12, standard))
+  assertSeparate(sample, await createTogether(sample, 24, standard))
 })
 
 test('V100-14 番号を確かめてから作るまでが長引いても、番号が重ならない', async () => {
