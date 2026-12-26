@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "50e7bc40594f51d028bf120fde5f84bdb851cfa5",
-      "digest": "afe42d922760885997749febd8f30e44937d2ee04356a229de172a12fc023e8a",
+      "tree": "7644a80a7d69ed90c240540fa3a84be53bade892",
+      "digest": "7feabade1d2d97935dac011735be81dfe9350d3d1c670030b80538dbd0d00616",
       "files": 82,
-      "bytes": 737696,
+      "bytes": 742044,
       "features": [
         "skill:doc-add-design-html",
         "skill:doc-add-design-pptx",
@@ -25,10 +25,10 @@
       ]
     },
     "codex": {
-      "tree": "4defaf0980ebacd3ac15cb4c62e2005d681ba56d",
-      "digest": "a1899206a732733d01d4632a0bd80148ec717e98a698795eb90fa54c118c1006",
+      "tree": "28add199591803ced9123f6d437a7e913d1c6c94",
+      "digest": "3f2caa419cd8dd97f2b9cee2182136ac826dcdb58f75cc781a65c079e0bd0fca",
       "files": 82,
-      "bytes": 739027,
+      "bytes": 743375,
       "features": [
         "skill:doc-add-design-html",
         "skill:doc-add-design-pptx",
@@ -45,10 +45,10 @@
       ]
     },
     "copilot": {
-      "tree": "a86437bb4b5eb93d9d744375d1d1e875b4d7b363",
-      "digest": "9762cf14d87422a909b98af202d2b1e02b27d91d89a9bc9be8e62b1486b6dbb1",
+      "tree": "6763bc5468532ccf77cc39954eaee1efabfe5cf2",
+      "digest": "78d0e3188656394a773bc8d5c3bacb0c39f4f527f0c1e6cae3dc482484b74451",
       "files": 82,
-      "bytes": 738075,
+      "bytes": 742423,
       "features": [
         "skill:doc-add-design-html",
         "skill:doc-add-design-pptx",
@@ -65,10 +65,10 @@
       ]
     },
     "claude-code": {
-      "tree": "396f8c05c9b79d1c5b6772d27a705e4f4aa91313",
-      "digest": "6a5ae87f24eba860eb4b090936478fb7c3c7e3b9951105affe85b9edd32b0e36",
+      "tree": "2640f526698b43515d2c3cbea3ebc5be2bc56caf",
+      "digest": "d0dc4087fae79df55e172690c7d3f9b28458afe992aca415db34a09a2849c0aa",
       "files": 89,
-      "bytes": 753032,
+      "bytes": 757380,
       "features": [
         "skill:doc-add-design-html",
         "skill:doc-add-design-pptx",
@@ -408,7 +408,7 @@
     },
     {
       "path": "scripts/_shared/venv/check-workspace.mjs",
-      "sha256": "71787516aab237ac31d2ef123d4b69d161a7c72e391c6869f6aacd5defca2e9a",
+      "sha256": "81f97d0144ff2e6ae1406f23bcc3296693f27e3228197220992fa31c6dd1e2e1",
       "mode": "100644",
       "from": "sources/_shared/venv/check-workspace.mjs",
       "how": "share",
@@ -421,7 +421,7 @@
     },
     {
       "path": "scripts/_shared/venv/setup_venv.sh",
-      "sha256": "c76a231895caad019d75084ec319eafb48f5a4edb66530f32605c79ff8dffafb",
+      "sha256": "03c8822a01b5a05ef9e3ebbb72b964adf6bbcae2f0b71d8048825ec8cd19b0a3",
       "mode": "100644",
       "from": "sources/_shared/venv/setup_venv.sh",
       "how": "share",
@@ -434,7 +434,7 @@
     },
     {
       "path": "scripts/_shared/venv/teardown_venv.sh",
-      "sha256": "69c31595dc1b8787c722b4cc85a802982943becd0bf444faa99388925f5e410f",
+      "sha256": "41e808bea040d699fbb8d0e257d57777862f57ebd8e12868f45f0538c13c1be6",
       "mode": "100644",
       "from": "sources/_shared/venv/teardown_venv.sh",
       "how": "share",
@@ -447,7 +447,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "83486572760cd7e0dfafeb547cdab71eed4867a2a4e61fa2be12194144ce38e3",
+      "sha256": "01e55f0385cbda071338786b867f1ae8c0acfe95a1f2a65f55285dc09dcabee3",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -473,7 +473,7 @@
     },
     {
       "path": "scripts/_shared/work/guide.md",
-      "sha256": "d2bc89df11ae7b60f040306ef8bf2eae74c795cd6a295018cf62d2587274128e",
+      "sha256": "04232d83a276a8dbfcb15d3a262fad83ff0173751946adb29422d865e88a5d5b",
       "mode": "100644",
       "from": "sources/_shared/work/guide.md",
       "how": "share",
@@ -668,7 +668,7 @@
     },
     {
       "path": "scripts/convert-from-pptx/run_verify_via_job.sh",
-      "sha256": "d8f4f9102fa4eee13b8380dd53ef96a7031aa3476eb688089378e8a6573fc43e",
+      "sha256": "f5ee71808c39c2f0a780e7ba3293a26963e73f20e10be75c643bcf22342fb4a0",
       "mode": "100644",
       "from": "sources/convert-doc/core/scripts/convert-from-pptx/run_verify_via_job.sh",
       "how": "copy",
@@ -681,7 +681,7 @@
     },
     {
       "path": "scripts/convert-from-pptx/run_via_job.sh",
-      "sha256": "378acf2ba823db2ec646328525ecd1dd1d33199af681e3f4e5fd0bdedf8eed72",
+      "sha256": "3db88073011473110841535c2ce6e925f4cd81f6ce8b5e3b3c330a1275beb2ee",
       "mode": "100644",
       "from": "sources/convert-doc/core/scripts/convert-from-pptx/run_via_job.sh",
       "how": "copy",
@@ -746,7 +746,7 @@
     },
     {
       "path": "scripts/convert-pptx/run_via_job.sh",
-      "sha256": "a9e4342814a8ceaba1efdec69d8d564c0053aec994c6ebd112a6feb47c45a13a",
+      "sha256": "65cd7e5bc61a5579109613f004cd6327d35271aed34847a3bec755ef3045da69",
       "mode": "100644",
       "from": "sources/convert-doc/core/scripts/convert-pptx/run_via_job.sh",
       "how": "copy",

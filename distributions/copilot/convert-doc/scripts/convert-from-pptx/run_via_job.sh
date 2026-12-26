@@ -62,8 +62,8 @@ if [[ -z "$python_exe" || ! -f "$python_exe" ]]; then
 fi
 
 # SEC-M2: PythonExe は .exe 拡張子であることを検証
-case "$(printf '%s' "$python_exe" | tr 'A-Z' 'a-z')" in
-  *.exe) ;;
+case "$python_exe" in
+  *.[eE][xX][eE]) ;;
   *)
     echo "PythonExe must be a .exe file: $python_exe" >&2
     exit 2
@@ -90,7 +90,12 @@ if [[ "$timeout_sec" -le 0 ]]; then
   fi
 fi
 
-script_dir="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# シェルの組み込みだけで、自分の場所を求める。道具が PATH に無い bash からも起こせる。
+# Windows では \ の区切りでも渡される。区切りとみなさないと、作業ディレクトリに置かれた同名のスクリプトを起こしてしまう。
+script_dir=${BASH_SOURCE[0]}
+case ${BASH_VERSINFO[5]} in *-msys | *-cygwin) script_dir=${script_dir//\\//} ;; esac
+case $script_dir in */*) script_dir=${script_dir%/*} ;; *) script_dir=. ;; esac
+script_dir="$(cd -- "$script_dir" && pwd)"
 convert_script="$script_dir/convert_from_pptx.py"
 if [[ ! -f "$convert_script" ]]; then
   echo "convert_from_pptx.py not found at expected location: $convert_script" >&2

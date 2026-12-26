@@ -3,7 +3,7 @@
 // Python を使う試験は、環境変数 V100_PLUGIN_PYTHON に、scripts/setup/requirements.txt を入れた Python の絶対パスがあるときだけ動く。
 // PDF と、ブラウザで開いて確かめる試験は、さらに V100_PLUGIN_CHROMIUM に、Chromium 系のブラウザの実行ファイルの絶対パスがあるときだけ動く。
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
@@ -18,6 +18,9 @@ const python = process.env.V100_PLUGIN_PYTHON
 const skip = python ? false : '環境変数 V100_PLUGIN_PYTHON（scripts/setup/requirements.txt を入れた Python の絶対パス）が無い'
 const browser = process.env.V100_PLUGIN_CHROMIUM
 const skipBrowser = skip || (browser ? false : '環境変数 V100_PLUGIN_CHROMIUM（Chromium 系のブラウザの実行ファイルの絶対パス）が無い')
+// 環境を新しく作れる Python。venv の部品を別に入れる OS もある。
+const maker = windows ? 'python' : 'python3'
+const skipMaking = spawnSync(maker, ['-I', '-c', 'import ensurepip, sys, venv; sys.exit(sys.version_info < (3, 11))']).status === 0 ? false : `${maker}（3.11 以上で、venv を作れるもの）が無い`
 // PATH の先頭にある bash.exe は、WSL のものであることがある。Git に同梱のものを、git の場所から求める。
 const gitRoot = windows ? resolve(execFileSync('git', ['--exec-path'], { encoding: 'utf8' }).trim(), '../../..') : null
 const bash = windows ? join(gitRoot, 'bin/bash.exe') : '/bin/bash'
@@ -31,7 +34,7 @@ const [local, roaming, scratch] = ['AppData/Local', 'AppData/Roaming', 'tmp'].ma
 for (const path of [local, roaming, scratch]) mkdirSync(path, { recursive: true })
 const isolated = {
   HOME: home, USERPROFILE: home, LOCALAPPDATA: local, APPDATA: roaming, XDG_CONFIG_HOME: undefined, TEMP: scratch, TMP: scratch, TMPDIR: scratch,
-  PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', CONVERT_HTML_SCRIPT: undefined, CONVERT_PPTX_PYTHON: undefined, CONVERT_FROM_PPTX_PYTHON: undefined
+  PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: undefined, CONVERT_HTML_SCRIPT: undefined, CONVERT_PPTX_PYTHON: undefined, CONVERT_FROM_PPTX_PYTHON: undefined
 }
 const py = (script, args, { from = plugin, cwd = home, env, input } = {}) => launch(python, ['-B', join(from, 'scripts', script), ...args], { cwd, env: { ...isolated, ...env }, input })
 const helper = (script, args, input) => launch(python, ['-I', '-B', join(import.meta.dirname, name, script), ...args], { cwd: home, env: isolated, input: JSON.stringify(input) })
@@ -153,6 +156,32 @@ describe('convert-doc 作業用の環境', { concurrency: 4 }, () => {
     await ends(0, run('setup', ['-WorkDir', join(folder, 'workspace'), '-MinPythonVersion', '3.11', '--outside-git']), /既にある環境を残した/)
     const { root } = project(t)
     await ends(1, run('setup', ['-WorkDir', join(root, 'workspace'), '--outside-git']), /Git の管理下/)
+  })
+
+  test('Git の外でも、ほかの担当の環境があれば、自分の名前の場所を使う', async t => {
+    const folder = join(temporary(t), '資料 置き場')
+    mkdirSync(folder)
+    const venv = environment(join(folder, 'workspace'), 'connector')
+    await ends(1, run('setup', ['-WorkDir', join(folder, 'workspace'), '--outside-git']), /convert-doc\/workspace を指定する/)
+    const own = join(folder, 'workspace', name, 'workspace')
+    await ends(0, run('teardown', ['-WorkDir', own, '--outside-git']), /環境は無い/)
+    environment(own, name)
+    await ends(0, run('setup', ['-WorkDir', own, '--outside-git']), /既にある環境を残した/)
+    await ends(0, run('teardown', ['-WorkDir', own, '--apply', '--outside-git']), /消した:/)
+    assert.ok(existsSync(join(venv, 'pyvenv.cfg')))
+  })
+
+  // 資料に、検査は標準ライブラリだけで動くと書いてある。ライブラリの入っていない、作ったばかりの環境で確かめる。
+  test('HTML と PDF のデザインの検査は、依存を入れていない新しい環境で動く', { skip: skipMaking }, async t => {
+    const { folder } = project(t)
+    const workspace = join(folder, 'workspace')
+    await ends(0, run('setup', ['-WorkDir', workspace, '-MinPythonVersion', '3.11', '--no-packages']), /依存は入れていない/)
+    const made = join(workspace, '.venv', windows ? 'Scripts/python.exe' : 'bin/python')
+    const check = (...args) => launch(made, ['-B', ...args], { cwd: folder, env: isolated })
+    await ends(1, check('-c', 'import markdown'), /No module named 'markdown'/)
+    for (const [script, design] of [['validate_css.py', 'css/template.css'], ['validate_css.py', 'css/warm-paper.css'], ['validate_html.py', 'html/template.html']]) {
+      await ends(0, check(join(plugin, 'scripts/add-design-html', script), join(plugin, 'assets', design)), /PASS/)
+    }
   })
 })
 
@@ -517,11 +546,23 @@ describe('convert-doc PowerPoint', { concurrency: 4 }, () => {
     assert.ok(!has(folder, 'x.md'))
   })
 
-  // PowerShell から usr/bin/bash.exe を直接起動すると、System32 の timeout.exe（待つだけの別の命令）が先に見つかる。
-  testPython('Windows の timeout.exe が先に見つかっても、変換できる', { skip: windows ? false : 'Windows だけの命令' }, async t => {
+  // PowerShell から usr/bin/bash.exe を直接起動すると、道具が PATH に無いか、System32 の timeout.exe（待つだけの別の命令）が先に見つかる。
+  const bare = (folder, tools, spell) => (script, ...args) => launch(join(gitRoot, 'usr/bin/bash.exe'), ['--noprofile', '--norc', spell(join(plugin, 'scripts', script)), ...args, '-PythonExe', spell(resolve(python))],
+    { cwd: folder, env: { ...isolated, PATH: [join(process.env.SystemRoot, 'System32'), ...tools.map(path => join(gitRoot, path))].join(';') } })
+
+  testPython('どの区切りのパスで起こされても、作業ディレクトリに置かれた同じ名前のスクリプトを動かさない', { skip: windows ? false : 'Windows だけの区切り' }, async t => {
     const folder = await slides(t)
-    const env = { ...isolated, PATH: [join(process.env.SystemRoot, 'System32'), join(gitRoot, 'usr/bin')].join(';') }
-    const run = (script, ...args) => launch(join(gitRoot, 'usr/bin/bash.exe'), ['--noprofile', '--norc', slashed(join(plugin, 'scripts', script)), ...args, '-PythonExe', slashed(python)], { cwd: folder, env })
+    for (const file of ['convert_pptx.py', 'convert_from_pptx.py', 'verify_md.py']) write(folder, file, "raise SystemExit('置かれたものが動いた')\n")
+    const spellings = [path => path, slashed, path => path.replace(/\\([^\\]+)$/, '/$1'), path => slashed(path).replace(/\/([^/]+)$/, '\\$1')]
+    for (const [i, spell] of spellings.entries()) await ends(0, bare(folder, [], spell)('convert-from-pptx/run_via_job.sh', 'out.pptx', `${i}.md`), /Wrote:/)
+    const run = bare(folder, [], path => path)
+    await ends(0, run('convert-from-pptx/run_verify_via_job.sh', 'out.pptx', '0.md'), /RESULT: PASSED/)
+    await ends(0, run('convert-pptx/run_via_job.sh', '日本語 仕様.md', 'b.pptx'), /Generated:/)
+  })
+
+  for (const [title, tools] of [['Windows の timeout.exe が先に見つかっても、変換できる', ['usr/bin']], ['Git Bash の道具が PATH に無くても、変換できる', []]]) testPython(title, { skip: windows ? false : 'Windows だけの命令' }, async t => {
+    const folder = await slides(t)
+    const run = bare(folder, tools, slashed)
     await ends(0, run('convert-from-pptx/run_via_job.sh', 'out.pptx', 'a.md'), /Wrote:/)
     await ends(0, run('convert-from-pptx/run_verify_via_job.sh', 'out.pptx', 'a.md'), /RESULT: PASSED/)
     await ends(0, run('convert-pptx/run_via_job.sh', '日本語 仕様.md', 'b.pptx'), /Generated:/)
