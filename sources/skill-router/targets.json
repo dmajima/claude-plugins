@@ -1,0 +1,38 @@
+{
+  "formatVersion": 1,
+  "name": "skill-router",
+  "skills": [
+    "skill-router",
+    "suggest-skill"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:skill-router",
+        "skill:suggest-skill"
+      ]
+    },
+    "codex": {
+      "required": [
+        "skill:skill-router",
+        "skill:suggest-skill"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:skill-router",
+        "skill:suggest-skill"
+      ]
+    },
+    "claude-code": {
+      "required": [
+        "skill:skill-router",
+        "skill:suggest-skill"
+      ]
+    }
+  }
+}

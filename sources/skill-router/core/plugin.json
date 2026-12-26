@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "skill-router",
+  "version": "2.2.3",
+  "description": "現在のホストで使えるスキルの自動推薦を管理する",
+  "author": {
+    "name": "dmajima"
+  },
+  "homepage": "https://github.com/dmajima/claude-plugins",
+  "repository": "https://github.com/dmajima/claude-plugins",
+  "license": "MIT",
+  "keywords": [
+    "skill-router",
+    "router",
+    "user-prompt-submit",
+    "session-start",
+    "skill-invocation",
+    "additional-context",
+    "hooks",
+    "embedding",
+    "fastembed",
+    "offline"
+  ]
+}

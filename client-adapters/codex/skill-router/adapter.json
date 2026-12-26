@@ -1,0 +1,31 @@
+{
+  "formatVersion": 1,
+  "target": "codex",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Codex",
+    "minimumVersion": "0.175.0",
+    "surfaces": [
+      "CLI",
+      "desktop（手動導入）"
+    ]
+  },
+  "runtimes": [],
+  "catalog": {
+    "file": ".agents/plugins/marketplace.json",
+    "id": "dmajima-codex-plugins"
+  },
+  "display": {
+    "displayName": "Skill Router",
+    "category": "Productivity",
+    "interface": {
+      "shortDescription": "ローカル推薦・索引更新・キャッシュと自動推薦の管理",
+      "defaultPrompt": [
+        "このカタログから議事録を作成できるスキルの候補を挙げてください。"
+      ]
+    }
+  }
+}

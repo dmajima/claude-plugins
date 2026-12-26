@@ -1,0 +1,106 @@
+"""One JSON snapshot per set of host settings, including the reverse lookup."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import config_io
+
+
+MAX_INDEX_BYTES = 4_194_304  # each legacy file, twice that for a combined snapshot
+INVERTED_SCHEMA_VERSION = 1
+MAX_POSTINGS_PER_KEYWORD = 50
+
+
+def _scope() -> tuple[Path, ...]:
+    # Codex only reads its user registry. Claude also applies project overrides.
+    if config_io.is_codex():
+        return (config_io.codex_home() / "config.toml",)
+    project = Path(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()))
+    return (config_io.claude_home() / "settings.json", project)
+
+
+def snapshot_path(base: Path) -> Path:
+    """Separate project/profile settings without persisting the working path."""
+    key = "\0".join(os.path.normcase(str(p.resolve())) for p in _scope())
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
+    return base / f"index-{digest}.json"
+
+
+def load_index(base: Path) -> dict[str, Any]:
+    """Read a single bounded file. Never pair a legacy index with a second file."""
+    path = snapshot_path(base)
+    if config_io.is_reparse_point(path):
+        return {}
+    legacy = not path.exists()
+    if legacy:
+        path = base / "index.json"
+    try:
+        if config_io.is_reparse_point(path) or not path.is_file():
+            return {}
+        limit = MAX_INDEX_BYTES if legacy else 2 * MAX_INDEX_BYTES
+        with path.open("rb") as fh:
+            raw = fh.read(limit + 1)
+        if len(raw) > limit:
+            return {}
+        index = json.loads(raw.decode("utf-8"))
+        if not isinstance(index, dict):
+            return {}
+        if legacy:
+            scopes = index.get("scopes", {})
+            for field, expected in zip(("user_settings_path", "project_dir"), _scope()):
+                if not isinstance(scopes, dict):
+                    return {}
+                value = scopes.get(field)
+                if value is not None and Path(value).resolve() != expected.resolve():
+                    return {}
+        elif index.get("snapshot") != path.stem or not isinstance(index.get("inverted"), dict):
+            return {}
+        return index
+    except (OSError, ValueError, TypeError, RecursionError):
+        return {}
+
+
+def build_inverted_index(
+    skills: list[dict[str, Any]],
+    max_postings: int = MAX_POSTINGS_PER_KEYWORD,
+) -> dict[str, Any]:
+    raw: dict[str, list[str]] = {}
+    for skill in skills:
+        for kw in set(skill.get("keywords", []) + skill.get("trigger_phrases", [])):
+            kw_norm = kw.strip().lower()
+            if not kw_norm:
+                continue
+            raw.setdefault(kw_norm, []).append(skill["qualified_name"])
+
+    overgeneric: list[str] = []
+    pruned: dict[str, list[str]] = {}
+    for kw, postings in raw.items():
+        unique = sorted(set(postings))
+        if len(unique) > max_postings:
+            overgeneric.append(kw)
+            continue
+        pruned[kw] = unique
+
+    return {
+        "schema_version": INVERTED_SCHEMA_VERSION,
+        "generated_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
+        "stats": {
+            "total_keywords": len(pruned),
+            "total_postings": sum(len(v) for v in pruned.values()),
+            "skipped_overgeneric_keywords": len(overgeneric),
+        },
+        "index": pruned,
+        "overgeneric": sorted(overgeneric),
+    }
+
+
+def inverted_for(index: dict[str, Any], max_postings: int) -> dict[str, Any]:
+    """Reconstruct old postings in memory from the same loaded skill list."""
+    if "snapshot" in index:
+        return index["inverted"]
+    return build_inverted_index(index.get("skills", []), max_postings)
