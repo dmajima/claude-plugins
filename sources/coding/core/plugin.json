@@ -1,0 +1,31 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "coding",
+  "version": "2.0.16",
+  "description": "対象プロジェクトの規約を確認し、8言語の実装と設計を支援します。",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "coding",
+    "implementation",
+    "implementation-workflow",
+    "multi-language",
+    "csharp",
+    "python",
+    "javascript",
+    "typescript",
+    "html",
+    "css",
+    "php",
+    "sql",
+    "coding-conventions",
+    "language-profile",
+    "framework-detection",
+    "self-review",
+    "orchestration",
+    "design",
+    "design-workflow"
+  ]
+}

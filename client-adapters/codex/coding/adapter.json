@@ -1,0 +1,31 @@
+{
+  "formatVersion": 1,
+  "target": "codex",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Codex",
+    "minimumVersion": "0.175.0",
+    "surfaces": [
+      "CLI",
+      "desktop（手動導入）"
+    ]
+  },
+  "runtimes": [],
+  "catalog": {
+    "file": ".agents/plugins/marketplace.json",
+    "id": "dmajima-codex-plugins"
+  },
+  "display": {
+    "displayName": "Coding",
+    "category": "Productivity",
+    "interface": {
+      "shortDescription": "規約に沿った設計と実装",
+      "defaultPrompt": [
+        "このプロジェクトで適用する C# の規約と根拠を確認してください。"
+      ]
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "plugin": "coding",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:23:25Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "189ba9fb61e4413b3cc9dc555e825a8514d79b2c",
+        "version": "2.0.16"
+      },
+      "frozen": {
+        "digest": "fecae3274cb7c851dcb37fc93bc7fd206f7b05b6ff87af7b388e87a9f2da2971",
+        "files": 161
+      }
+    }
+  ]
+}

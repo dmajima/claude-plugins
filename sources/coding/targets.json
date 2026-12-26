@@ -1,0 +1,83 @@
+{
+  "formatVersion": 1,
+  "name": "coding",
+  "skills": [
+    "coding-csharp",
+    "coding-css",
+    "coding-html",
+    "coding-javascript",
+    "coding-php",
+    "coding-python",
+    "coding-sql",
+    "coding-typescript",
+    "orchestrator-coding",
+    "orchestrator-design",
+    "project-conventions"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:coding-csharp",
+        "skill:coding-css",
+        "skill:coding-html",
+        "skill:coding-javascript",
+        "skill:coding-php",
+        "skill:coding-python",
+        "skill:coding-sql",
+        "skill:coding-typescript",
+        "skill:orchestrator-coding",
+        "skill:orchestrator-design",
+        "skill:project-conventions"
+      ]
+    },
+    "codex": {
+      "required": [
+        "skill:coding-csharp",
+        "skill:coding-css",
+        "skill:coding-html",
+        "skill:coding-javascript",
+        "skill:coding-php",
+        "skill:coding-python",
+        "skill:coding-sql",
+        "skill:coding-typescript",
+        "skill:orchestrator-coding",
+        "skill:orchestrator-design",
+        "skill:project-conventions"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:coding-csharp",
+        "skill:coding-css",
+        "skill:coding-html",
+        "skill:coding-javascript",
+        "skill:coding-php",
+        "skill:coding-python",
+        "skill:coding-sql",
+        "skill:coding-typescript",
+        "skill:orchestrator-coding",
+        "skill:orchestrator-design",
+        "skill:project-conventions"
+      ]
+    },
+    "claude-code": {
+      "required": [
+        "skill:coding-csharp",
+        "skill:coding-css",
+        "skill:coding-html",
+        "skill:coding-javascript",
+        "skill:coding-php",
+        "skill:coding-python",
+        "skill:coding-sql",
+        "skill:coding-typescript",
+        "skill:orchestrator-coding",
+        "skill:orchestrator-design",
+        "skill:project-conventions"
+      ]
+    }
+  }
+}
