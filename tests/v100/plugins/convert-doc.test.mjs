@@ -402,6 +402,8 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
       // コメントの中の見出し・目次・図・表の区切り・空行は、資料の一部として読まない。
       ['<!--\n# 社内のメモ\n\n```mermaid\ngraph TD\n```\n-->\n\n# 題名\n\n<!--\n## 目次\n社内のメモ\n-->\n\n## 節\n\n本文 A\n', '題名'],
       ['# 題名\n\n## 節\n\n本文 A\n\n- 項目\n\n    <!--\n    社内のメモ\n\n    社内のメモ\n    -->\n\n|a|b|\n|---|---|\n|1 <!-- 社内のメモ | 社内のメモ -->|2|\n', '題名'],
+      // 題がコメントだけなら、題は空にする。行の終わりのコメントの前の空白は、改行の印にしない。
+      ['# <!-- 社内のメモ -->\n\n## 節\n\n本文 A  <!-- 社内のメモ -->\n続き <!-- 社内のメモ --> <!-- 社内のメモ -->\n続き\n', ''],
       ['# 画面 A --> 画面 B\n\n## 節 --> 次\n\n本文 A --> B と `x --> y`\n', '画面 A --> 画面 B'],
       ['# 題名 <!-- 閉じない\n\n## 節\n\n本文 A\n', '題名 &lt;!-- 閉じない'],
       ['# {{BODY_HTML}} の説明\n\n## {{JS_BLOCK}} と {{BODY_HTML}}\n\n本文 A と {{CSS}} と {{TITLE}}\n', '{{BODY_HTML}} の説明']
@@ -412,7 +414,7 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
       const html = readText(folder, `${i}.html`)
       assert.match(html, /^\s*<!DOCTYPE html>/, source)
       for (const part of [`<title>${title}</title>`, `<span class="doc-title">${title}</span>`, '<style>', '<aside id="toc-sidebar">', '<script>', '本文 A', '</html>']) assert.equal(html.split(part).length, 2, `${source}\n${part}`)
-      assert.doesNotMatch(html, /<!--|&lt;!-- --&gt;|社内のメモ|プレースホルダー/, source)
+      assert.doesNotMatch(html, /<!--|&lt;!-- --&gt;|社内のメモ|プレースホルダー|<br/, source)
       // 本文のコードと、資料が説明している雛形の印は、文字のまま残る。
       if (source.includes('`x --> y`')) assert.ok(html.includes('<code>x --&gt; y</code>'))
       if (source.includes('{{CSS}}')) for (const text of ['{{CSS}} と {{TITLE}}</p>', '{{JS_BLOCK}} と {{BODY_HTML}}</h2>', '{{JS_BLOCK}} と {{BODY_HTML}}</a>']) assert.ok(html.includes(text), text)
@@ -478,6 +480,33 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
     const html = readText(folder, '外.html')
     assert.ok(html.includes('src="../秘密.png"'))
     assert.ok(!html.includes(png))
+  })
+
+  testPython('文字の無い確認項目は、次の見出し・段落・表・コード・項目を取り込まない。見出しも、次の行から文字を取らない', async t => {
+    const folder = temporary(t)
+    let number = 0
+    const html = async source => {
+      const page = `${++number}.html`
+      write(folder, '資料.md', source)
+      await ends(0, convert(join(folder, '資料.md'), join(folder, page)))
+      return readText(folder, page)
+    }
+    const blocks = ['## 節', '段落', '| a | b |\n|---|---|\n| c | d |', '```js\nx = 1\n```', '- 項目\n- [ ] 二つ目']
+    const checks = text => ['# 題', ...blocks.flatMap(block => [`- [x] 済み\n- [ ]${text}`, block]), `- [ ]${text}\n`].join('\n\n')
+    // 文字のある項目と、その文字の所だけが違う。
+    const expected = (await html(checks(' 印'))).replaceAll('印</span>', '</span>')
+    assert.equal(expected.split('disabled> </span>').length, blocks.length + 2)
+    for (const text of [' <!-- 社内のメモ -->', ' ', '']) assert.equal(await html(checks(text)), expected, `「${text}」`)
+    for (const [source, title, sections] of [
+      ['# 題名\n\n## <!-- 社内のメモ -->\n目次\n\n## 節\n\n本文\n', '題名', ['', '節']],
+      // 全角の空白でも、題・目次・確認項目として読む。
+      ['#　題名\n\n##　目次\n\n- 節\n\n## 節\n\n- [x]　済み\n', '題名', ['節']]
+    ]) {
+      const page = await html(source)
+      assert.ok(page.includes(`<title>${title}</title>`), source)
+      assert.deepEqual([...page.matchAll(/<li><a href="#[^"]*">(.*?)<\/a>/g)].map(link => link[1]), sections, source)
+      assert.equal(page.includes('checked=""> 済み</span>'), source.includes('済み'), source)
+    }
   })
 
   testPython('題名はコードの中の行から取らず、コードの中身を書き換えない。デザインと JS の指定に従う', async t => {

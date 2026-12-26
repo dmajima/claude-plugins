@@ -1056,7 +1056,7 @@ def strip_inline_markdown(text: str) -> str:
     """Minimal inline cleanup for display in text frames."""
     # GFM task list markers -> unicode ballot boxes. Do this *before* we strip
     # links so the brackets are not confused with link syntax.
-    text = re.sub(r"^\s*\[[ xX]\]\s+", lambda m: ("☑ " if "x" in m.group(0).lower() else "☐ "), text)
+    text = re.sub(r"^\s*\[[ xX]\](?:\s+|$)", lambda m: ("☑ " if "x" in m.group(0).lower() else "☐ "), text)
     # Links: [text](url) -> text
     text = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1", text)
     # Inline code

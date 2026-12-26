@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "6b61416d66c499259deec0c2b93b7e9c585c8009",
-      "digest": "1f6b06f0df73126d05595ae2f3491a1c18c9b47ce54030e851ddd45072109272",
+      "tree": "9f18c98a147d20585b930f57e2f738b7c9071b1b",
+      "digest": "5fb6f624245edf7d83b587109b85b4990afa0249a422db72956b3ef4f8d7d364",
       "files": 83,
-      "bytes": 766241,
+      "bytes": 767014,
       "features": [
         "skill:doc-add-design-html",
         "skill:doc-add-design-pptx",
@@ -25,10 +25,10 @@
       ]
     },
     "codex": {
-      "tree": "1e0a216c242d0fb6a135c9fe25831fcad8f80c96",
-      "digest": "13b67473b026f9a40b35b0763a845f917da0a8e3c6263773aa44a138558f50a0",
+      "tree": "2fc953616757af1c9ecf6c3ea6ed2e5a1e31d7c8",
+      "digest": "4b559456752715184aad7507ace8b23094646ef88180eece1abcb12f3ee6f615",
       "files": 83,
-      "bytes": 767572,
+      "bytes": 768345,
       "features": [
         "skill:doc-add-design-html",
         "skill:doc-add-design-pptx",
@@ -45,10 +45,10 @@
       ]
     },
     "copilot": {
-      "tree": "c97a048c75af99af0214f3c39b22ffbc65a33024",
-      "digest": "7242aebbe858e810f0af5395c5dc8d4aeb6746b46853aedc36201d623744ad90",
+      "tree": "e74fb5843c406a1a85ad794a94385d53a46c9aa0",
+      "digest": "c5052620ec8671aa4b6b2d0f140377f84758c7407330949d2f31ab1fdd5c4706",
       "files": 83,
-      "bytes": 766620,
+      "bytes": 767393,
       "features": [
         "skill:doc-add-design-html",
         "skill:doc-add-design-pptx",
@@ -65,10 +65,10 @@
       ]
     },
     "claude-code": {
-      "tree": "25a8f037951a5196a29558b7d3ec8d376fa6c262",
-      "digest": "e3176948b65f310baf30da2cb519e0f62b87c69ba877de5908074d49a80f5661",
+      "tree": "61ac87935d6ca33fdd012c4b9ad5ddf4003bfee0",
+      "digest": "cdedfa8fc9aa579d460d775b61e49690d74e2489eefabe84ce81ceaf21cfe2d7",
       "files": 90,
-      "bytes": 781577,
+      "bytes": 782350,
       "features": [
         "skill:doc-add-design-html",
         "skill:doc-add-design-pptx",
@@ -111,7 +111,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "3f5017fb28e6ede30e432a465dc4434fe21b1603e2e12921a280a23d2840e76d",
+      "sha256": "9ea1f70e323f6725685170d913ca412a96fe9d4dceda2a2d1dad16714e2a6046",
       "mode": "100644",
       "from": "sources/convert-doc/core/README.md",
       "how": "compose",
@@ -121,7 +121,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "15e472a4426c8cf3caf38e0c38a9d06115fed4d0d60fdab7965f5d4483b47515",
+      "sha256": "9b018dc01443a9e6ca2853741a24437ea225ab17bf2ed3571b86ac32fa7409e4",
       "mode": "100644",
       "from": "sources/convert-doc/core/README.md",
       "how": "compose",
@@ -131,7 +131,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "1300b69272c35da7a6d185c366c428a2ec5656dde3221535ab2f01f78d949986",
+      "sha256": "115113bc720296312e392c2ec3e5058cec4f3a1b212519cb42b5937ead22c3ef",
       "mode": "100644",
       "from": "sources/convert-doc/core/README.md",
       "how": "compose",
@@ -141,7 +141,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "d3df0492ed9b207b4e8540cf91e566bc74cfcf9a9531f669cfc64db59e19e0df",
+      "sha256": "319983305ec459b3244ab429f5139fbc64c8b11abcbd97a2641f1f4bfb82b482",
       "mode": "100644",
       "from": "sources/convert-doc/core/README.md",
       "how": "compose",
@@ -707,7 +707,7 @@
     },
     {
       "path": "scripts/convert-html/convert.py",
-      "sha256": "11a1c7dc0aa509d6e40533a0f2905dce63b7b9dec23bf7d8a94ba3f52f7e7e28",
+      "sha256": "af00bf3808a8d24cd12a2fb8beb36a4ba646a053135d5602de734ac271e99b1e",
       "mode": "100644",
       "from": "sources/convert-doc/core/scripts/convert-html/convert.py",
       "how": "copy",
@@ -733,7 +733,7 @@
     },
     {
       "path": "scripts/convert-pptx/convert_pptx.py",
-      "sha256": "b115b7e8fd14090d6653cfbe23052f4a2d8cf3afaf2d88f19f5bd11341a08e5e",
+      "sha256": "71da4e6d358f1eb23d19509b90d7a3f74efdba2864d8fa926b1c71ce3f38f4a8",
       "mode": "100644",
       "from": "sources/convert-doc/core/scripts/convert-pptx/convert_pptx.py",
       "how": "copy",
@@ -811,7 +811,7 @@
     },
     {
       "path": "scripts/shared/md_comments.py",
-      "sha256": "48adac92455e735b144a836fc14ceb2a48299eed7400e2b5029758692c5b108f",
+      "sha256": "33e8c297bd39d9328d212f20cd4c8272f751d3c83f2f2351f215c4aef8124538",
       "mode": "100644",
       "from": "sources/convert-doc/core/scripts/shared/md_comments.py",
       "how": "copy",

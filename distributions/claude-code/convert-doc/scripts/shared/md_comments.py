@@ -31,9 +31,10 @@ _TOKEN_RE = re.compile(
 )
 # A heading or a table row: its text ends with the line.
 _ONE_LINE_RE = re.compile(r"[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)*+#|[^\n]*\|")
-# What may precede a comment that starts its line: indentation and the marks of items, quotes and headings.
-_LINE_START_RE = re.compile(r"[ \t]*(?:(?:[-*+>]|\d+[.)])[ \t]+)*+(?P<heading>#{1,6}[ \t]+)?")
-_COMMENT_LINE_RE = re.compile(r"( {0,3})<!--")
+# What may precede a comment that starts its line: indentation and the marks of items and quotes.
+_LINE_START_RE = re.compile(r"[ \t]*(?:(?:[-*+>]|\d+[.)])[ \t]+)*+")
+_COMMENT_LINE_RE = re.compile(r" {0,3}<!--")
+_LINE_REST_RE = re.compile(r"[ \t]*$", re.MULTILINE)
 _BLANK_LINE_RE = re.compile(r"\n[ \t]*\n")
 
 
@@ -48,7 +49,12 @@ def replace_comments(text: str, alone: str, inline: str | None = None) -> str:
     out = []
     copied = 0
     for start, end, first in _comments(text + "\n"):
-        out += [text[copied:start], alone if first or inline is None else inline]
+        before, sign = text[copied:start], alone if first or inline is None else inline
+        if not sign and _LINE_REST_RE.match(text, end):
+            # Two blanks at the end of a line are a line break. Those before the comment go with it.
+            while not (before := before.rstrip(" \t")) and out:
+                before = out.pop()
+        out += [before, sign]
         copied = end
     return "".join([*out, text[copied:]])
 
@@ -56,7 +62,7 @@ def replace_comments(text: str, alone: str, inline: str | None = None) -> str:
 def _comments(text: str):
     """Yield the start and the end of every comment, and whether it starts its line.
 
-    A comment that starts its line may contain blank lines. After a heading mark or other text it
+    A comment that starts its line may contain blank lines. After text or the mark of a heading it
     has to end in the same paragraph; otherwise, and without a "-->", the "<!--" is text.
     """
     blocks = _Blocks()
@@ -68,7 +74,7 @@ def _comments(text: str):
             continue
         if fence := _FENCE_RE.match(text, at):
             if fence["fence"]:
-                blocks.stand_alone()
+                blocks.is_code("")  # No text goes on below it.
             at = fence.end() + 1
             continue
         one_line = _ONE_LINE_RE.match(text, at)
@@ -84,14 +90,14 @@ def _comments(text: str):
             if end < at:
                 return  # No comment ends after this point.
             first = _LINE_START_RE.fullmatch(text, passed, start)
-            if (not first or first["heading"]) and _BLANK_LINE_RE.search(text, start, end):
+            if not first and _BLANK_LINE_RE.search(text, start, end):
                 continue
             yield start, end, bool(first)
             at, stop = end, text.index("\n", end)
             if first:
                 passed = end
-        if (note := _COMMENT_LINE_RE.match(text, begin)) and not text[passed:at].strip():
-            blocks.stand_alone(indented=bool(note[1]))
+        if _COMMENT_LINE_RE.match(text, begin) and not text[passed:at].strip():
+            blocks.is_code("")
             blocks.note = True
 
 
@@ -120,12 +126,6 @@ class _Blocks:
         self.items = []
         self.open = False
 
-    def stand_alone(self, indented: bool = False):
-        """The last line was a comment or a fence: a block of its own, outside of any item unless indented."""
-        if not self.html:
-            for line in ("",) if indented else ("", "x", ""):
-                self.is_code(line)
-
     def is_code(self, line: str) -> bool:
         """Read the next line, with spaces for tabs. Returns whether indentation makes it code."""
         text = line.lstrip(" ")
@@ -142,7 +142,7 @@ class _Blocks:
             at = mark.end()
             items.append(at)
             kinds += mark["kind"] or "-"
-        if columns < 4:  # A tag has effect up to the next block that starts with text.
+        if columns < 4 and not text.startswith("<!--"):  # A tag has effect up to the next block of text.
             self.html = bool(_TAG_RE.match(text)) or self.html and not starts
         code = self._commonmark(columns, items, heading)
         code &= self._python_markdown(columns, kinds.partition(")")[0], heading)  # It has no "1)".

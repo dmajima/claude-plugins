@@ -305,15 +305,16 @@ def preprocess_task_lists(md_text: str) -> str:
     (e.g. to remove the bullet marker and left-align with the checkbox).
     """
     def _sub(match: "re.Match[str]") -> str:
-        indent, marker, state, rest = match.group(1), match.group(2), match.group(3), match.group(4)
+        indent, marker, state, rest = match.group(1), match.group(2), match.group(3), match.group(4) or ""
         checked = ' checked=""' if state.lower() == "x" else ""
         return (
             f'{indent}{marker} <span class="task-list-item">'
             f'<input type="checkbox" disabled{checked}> {rest}</span>'
         )
 
+    # [^\S\n] is any blank but the line end: an item without text must not take in the next block.
     return re.sub(
-        r"^([ \t]*)([-*+])\s+\[([ xX])\]\s+(.*)$",
+        r"^([ \t]*)([-*+])[^\S\n]+\[([ xX])\](?:[^\S\n]+(.*))?$",
         _sub,
         md_text,
         flags=re.MULTILINE,
@@ -326,7 +327,7 @@ def remove_inline_toc(md_text: str) -> str:
     """
     # 「## 目次」見出しから次のH2見出しまで（またはファイル末尾まで）を削除
     return re.sub(
-        r"^##\s+目次\s*\n.*?(?=^##\s|\Z)",
+        r"^##[^\S\n]+目次[^\S\n]*\n.*?(?=^##\s|\Z)",
         "",
         md_text,
         flags=re.MULTILINE | re.DOTALL,
@@ -716,10 +717,10 @@ def remove_first_h1(html: str) -> str:
 
 
 def extract_title_from_md(md_text: str) -> str:
-    """Extract first H1 heading from markdown as document title."""
-    m = re.search(r"^#\s+(.+)$", md_text, re.MULTILINE)
+    """Extract first H1 heading from markdown as document title. It can be without text."""
+    m = re.search(r"^#(?:[^\S\n]+(.*))?$", md_text, re.MULTILINE)
     if m:
-        return m.group(1).strip()
+        return (m.group(1) or "").strip()
     return "Document"
 
 
