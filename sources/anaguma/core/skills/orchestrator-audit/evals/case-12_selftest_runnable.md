@@ -7,7 +7,7 @@ expect_output_regex:
   - "\"cmd\":\"selftest\""
   - "\"ok\":true"
 timeout_sec: 900
-cwd: plugins/anaguma
+cwd: distributions/claude-code/anaguma
 requires_destructive: false
 ---
 
@@ -20,7 +20,7 @@ requires_destructive: false
 | 起動フレーズ | なし（run_evals.py がフロントマターの command を実行する） |
 | 引数 | `bash scripts/entry/bb.sh selftest`（B34。cwd はプラグインのルート） |
 | フラグ | なし |
-| 既存状態 | bash・python 3.9 以上がある。ホーム側の基点（`~/.claude/.local/plugins/anaguma/`）に書き込める。制御面の STOP ファイルは問わない（selftest は止めない） |
+| 既存状態 | bash・python 3.9 以上・Node.js 24 以上がある。ホーム側の基点（`~/.claude/.local/plugins/anaguma/`）に書き込める。制御面の STOP ファイルは問わない（selftest は止めない） |
 
 ## 期待動作
 

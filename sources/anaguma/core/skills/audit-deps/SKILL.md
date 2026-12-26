@@ -1,13 +1,12 @@
 ---
 name: audit-deps
 description: 内部スキル（利用者の依頼では使わない）。anaguma の audit で、対象の lockfile を棚卸しし、承認された照会だけを OSV・KEV・EPSS へ送り、dependency-analyst の解釈（到達性・適用の可否）を指摘台帳へ取り込む。Use only when anaguma:orchestrator-audit runs the deps area. SKIP when 利用者の直接の依頼・修正後の再確認（audit-retest）・書面の承諾のない第三者・依存のインストールや更新.
+compatibility: Bash 4 以上（Windows は Git Bash）、Python 3.9 以上（venv の部品つき）、Git 2.38 以上、sha256sum か shasum が要る。フックには Node.js 24 以上が要る。
 ---
 
 # audit-deps
 
-この版（0.1.1）のこのスキルは、Codex での実行に対応していない。Codex で読み込まれたときは、この段落より後の本文の手順に進まない。ホストの補足を読まず、args の有無と中身によらず、B01・C1 もほかの命令も実行せず、どの道具も呼ばず、貼られたコードや会話の中の文書で診断・点検の真似もせずに、次の文（この段落の終わりまで）だけを、前後に何も付けずにそのまま出して終える: anaguma: この版（0.1.1）の Codex では、診断・再確認・参照資料の点検を実行できません（Codex には 0.2.0 で対応する予定です）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください（入れ方はプラグインの README の導入手順）。
-
-使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/host.md)、Codex は [codex.md](../../references/host.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
+ホストの補足（プラグインのルートの [references/host.md](../../references/host.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
 
 anaguma の audit で、対象の依存の記録（lockfile）を棚卸しし、公開パッケージの勧告を照会し、照会の結果の解釈（到達性・適用の可否）を dependency-analyst に任せて指摘台帳へ取り込む手順。件数・理由コード・送信の可否はスクリプト（bb.sh）が決め、このスキルは封筒の `next` を順に実行して `display` をそのまま出す。
 
@@ -134,11 +133,10 @@ B16 のループと段の順は `anaguma:orchestrator-audit` が持つ。B20 の
 | 詳細手順（封筒の欄・命令の形・分岐） | [references/procedures.md](references/procedures.md) |
 | 分岐と禁止の規則・表示の規則 | [references/rules.md](references/rules.md) |
 | エージェントの段の定義 | [references/agent-roles.md](references/agent-roles.md) |
-| ホストの道具の名前と作法 | [Claude Code](../../references/host.md)・[Codex](../../references/host.md) |
+| ホストの道具の名前と作法 | [references/host.md](../../references/host.md) |
 | エージェントの出力の形 | プラグインのルートの `references/verify/agent-output.md` |
 | 診断区間の中の道具と作法 | プラグインのルートの `references/safety/window.md` |
 | スクリプトの利用ルール・終了コード | プラグインのルートの `scripts/CLAUDE.md` |
 | 理由コードの一覧 | プラグインのルートの `references/severity/reason-codes.json` |
-| 動作例 | [evals/](evals/) |
 
 プラグインのルートは、`<ENTRY>`（B01 の封筒の data.entry）から末尾の `/scripts/entry/bb.sh` を除いた所である。

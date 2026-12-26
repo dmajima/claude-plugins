@@ -9,7 +9,7 @@
 #   残れば U（REMATCH_FAILED。改名や大幅な変更）、参照 0 件なら V（削除）。読めない・条件が欠ける・走査が上限で止まった
 #   ときも U（「パターンが消えた」を「直った」にしない）
 #   依存の指摘（condition.kind が advisory）は lockfile の今の記載ごとに 1 要素: 同じ版が残れば R、パッケージの記載が
-#   無くなれば V。版が変わった記載は、既知の侵害版の一覧（knowledge/compromised.json。上げた先の版も一覧の同じ項目に
+#   無くなれば V。版が変わった記載は、既知の侵害版の一覧（references/knowledge/compromised.json。上げた先の版も一覧の同じ項目に
 #   当たれば R）と、同じ retest の実行の依存の照会（B19 の tmp/intel-results.json）の結果で決め（元の勧告が残れば R、
 #   照会できて勧告が無ければ V、照会の失敗は U）、結果が無ければ U（REMATCH_FAILED）
 # - 動的な再確認の要求を作業フォルダの tmp/dynamic-requests.json（scope/plan.py が読む。bb.dynamic-requests/1）に書く

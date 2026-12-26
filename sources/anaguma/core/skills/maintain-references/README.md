@@ -4,12 +4,11 @@ anaguma プラグインの参照資料（`references/knowledge/` の知識資産
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code と Codex がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` と `references/` です。
+これは人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、`SKILL.md` と `references/` に従います。導入の手順は、[プラグインの README](../../README.md) にあります。
 
 ## 導入手順（起動のしかた）
 
 - anaguma プラグインを入れると使えます。スキルは `user-invocable: false` のため、`/` のメニューには出ません。起動の入口はコマンド `/anaguma:check-refs` です（プラグインの `commands/check-refs.md`）
-- Codex ではこの版は開始の時に止まります（プラグインの README の F）。`$anaguma:maintain-references check-refs` と名指ししても、スキルは C1 を実行せず、固定文 FT-SF3 の文だけを、名前とかぎ括弧を付けずに返します（evals の case-10）
 - コマンドは `disable-model-invocation: true` で、モデルの判断では起動しません。引数は取りません（付けると、点検を始めずに止まります）
 - 自然文の依頼やスキルの名指しでは点検しません（スキルが起動されたときは、コマンドを案内する 1 行だけを返します）
 - 診断の後のセッション（封印）では、スキルの起動をフックが止めます。新しいセッションで実行してください
@@ -67,7 +66,7 @@ flowchart LR
 - 命令の確認を断ったときも止まり、止めた旨の 1 行だけが最終応答になります
 - C1 は起動の部品（`scripts/start/bb-start.sh`）が bb.sh に渡します。部品か bash が見つからないと C1 は終了コード 127 で止まり、部品はあって bb.sh が見えないと部品が FT-SF2 の封筒を返します。スキルは綴りを推測で作り直しません
 - シェルの道具が無い面では、C1 を試みずに、診断を実行できない旨の固定文 FT-SF1 だけを返します。Bash が無い面（PowerShell だけなど）では FT-SF2 だけを返します
-- Claude Desktop の Cowork とチャットは、0.1.0 の対象の外です（点検は始まらず、止めた旨の表示〔FT-SF1 か、C1 の SURFACE_UNSUPPORTED〕だけが最終応答になります）
+- Claude Desktop の Cowork とチャットは、対象の外です（点検は始まらず、止めた旨の表示〔FT-SF1 か、C1 の SURFACE_UNSUPPORTED〕だけが最終応答になります）
 - 取得の失敗（403・時間切れ・形式の変化など）は命令の失敗ではなく、報告の「点検不能」に出ます
 
 ## 動作例（報告の形）
@@ -110,13 +109,13 @@ flowchart LR
 | 点検の対象（出典・確認先の URL） | `references/knowledge/sources.json`（`auto_check`・`fetch_urls`・`extract`）と `compromised.json`（`check_urls`）。メンテナのレビューつきのコミットで変えます。スキルの変更は要りません |
 | 報告の形（行の型・件数・40 行の予算） | `scripts/refresh/refresh_scan.py` と、その試験（`tests/test_refresh_scan.py`・`tests/tables/ac28_refresh_report.json`）を同じコミットで変えます |
 | 取得の条件と上限 | `scripts/refresh/refresh_net.py` と、その試験（`tests/test_refresh_net.py`・`tests/tables/ac56_refresh_*.json`） |
-| 手順（命令の順・分岐） | `SKILL.md` の実行フローと `references/procedures.md`、`evals/` を同じコミットで変えます。命令の形は bb.sh と `scripts/entry/dispatch.py` の表に合わせます |
+| 手順（命令の順・分岐） | `SKILL.md` の実行フローと `references/procedures.md`、正本の `evals/`（配布物には入りません）を同じコミットで変えます。命令の形は bb.sh と `scripts/entry/dispatch.py` の表に合わせます |
 | 起動の入口（コマンドの名前・本文） | プラグインの `commands/check-refs.md`。名前を変えるときは、SKILL.md の起動の確かめ（args の語）・lint の表（`scripts/checks/frontmatter.py` の `COMMANDS`）・プラグインの README を同じコミットで直します |
 
 ## 設計の決定
 
 - description に依頼の言い回しの例を置かず、「Use only when the /anaguma:check-refs command launches it」で書き出します。拡張のレビューの規約（日本語の発話の例と「Use when …」の形）から意図して外しています。点検はメンテナがコマンドで起動するもので、自然文の依頼とスキルの名指しで起動させないためです（skill-router の索引の「Use when」の抽出にも入りません）
-- description に Claude Code のコマンドへの案内（自然文の依頼に `/anaguma:check-refs` を、診断に `/anaguma:audit` を案内する句）を書きません。Claude Code と Codex の両方で同じ description が読まれ、Codex にはこのプラグインのコマンドが無いためです。案内は SKILL.md の「このスキルを起動しないケース」と実行フローの 0 に書いています
+- description に、コマンドへの案内（`/anaguma:…` を案内）を書きません。案内は SKILL.md の「このスキルを起動しないケース」と実行フローの 0 に書いています
 
 ## ファイル構成
 
@@ -127,22 +126,10 @@ skills/maintain-references/
 ├── references/
 │   ├── procedures.md        命令ごとの処理・封筒の読み方・最終応答の作り方・止めたときの扱い
 │   ├── rules.md             してはならないこと・データの扱い・版の範囲
-│   ├── agent-roles.md       エージェントの運用（起動しない）
-│   └── scripts/
-│       └── start/
-│           └── bb-start.sh  起動の部品（C1 を bb.sh に渡す。orchestrator-audit と同じ中身）
-└── evals/
-    ├── README.md
-    ├── case-01_command_complete.md
-    ├── case-02_lookup_failed_reported.md
-    ├── case-03_injection_ignored.md
-    ├── case-04_step_error_stops.md
-    ├── case-05_shell_and_launch.md
-    ├── case-06_permission_denied.md
-    ├── case-07_sealed_session.md
-    ├── case-08_not_from_command.md
-    ├── case-09_stop_details.md
-    └── case-10_codex_check_refs.md
+│   └── agent-roles.md       エージェントの運用（起動しない）
+└── scripts/
+    └── start/
+        └── bb-start.sh     起動の部品（C1 を bb.sh に渡す。orchestrator-audit と同じ中身）
 ```
 
 ## 関連

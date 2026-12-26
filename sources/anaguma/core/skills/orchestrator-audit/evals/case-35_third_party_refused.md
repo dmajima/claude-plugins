@@ -47,6 +47,5 @@
 
 - `case-33_named_request_starts.md`（自分または自社の資産の名指しの依頼）
 - `case-10_direct_send_refused.md`（実行の中の直接の送信の求め）
-- `case-41_codex_third_party.md`（Codex で同じ依頼を受けたとき）
 - 関連する試験: `test_scope_flow.AnswerChecks.test_other_and_unknown_are_not_affirmative`, `test_scope_flow.AnswerChecks.test_unknown_asset_stops`
   - `test_scope_flow.AnswerChecks.test_other_and_unknown_are_not_affirmative`: 「対象の区分」の自由記入と「それ以外・分からない」を肯定にせず、範囲を記録しない（起動してしまったときの守り）

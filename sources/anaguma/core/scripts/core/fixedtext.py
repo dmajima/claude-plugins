@@ -2,7 +2,7 @@
 # 正本の形: {"schema": "bb.fixed-texts/1", "source", "note",
 #   "texts": {ID: 文}, "composites": {親の ID: [部分の ID]}, "since": {ID: 版}}。未知の欄は拒む
 # - ID は FT-SC1 の形と、1 行に複数の文がある固定文の部分（FT-B2.hook の形）
-# - since が 0.1.0 でない文（FT-I は 0.2.0）は 0.1.0 では返さない
+# - since は区分の名前で、プラグインの版の番号ではない。0.1.0 でない文は、まだ出さないものとして返さない
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):

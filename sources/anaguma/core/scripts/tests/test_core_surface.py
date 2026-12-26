@@ -1,9 +1,9 @@
 # 面の表と許可名の /2 の読み方・面の判定の試験（12-desktop-cowork-design の 3.1・3.3.1・5.1 の L1 の表の O1 の行・
 # 13-desktop-contracts の 1〜3 章・LD-129・LD-133。core/surface.py）
-# - 面の表の形（欄ごとの入れ物・面ごとの欄・値の形・0.1.0 の不変条件）を、試験の中の面の表（実物と同じ形）で確かめる
+# - 面の表の形（欄ごとの入れ物・面ごとの欄・値の形・不変条件）を、試験の中の面の表（実物と同じ形）で確かめる
 #   （実物の面の表の値と印は test_core_surface_profiles.py）。LD-133（U20）: 面は cli と desktop-code だけ（cowork の面と、cowork とだけ
 #   比べるための base・topology・dynamic の欄は置かない）
-# - 実物の許可名の /2 の command_tools・file_tools・check_form・progress_entrypoints と、今の guard.py の定数・guard.sh の道具の名前・
+# - 実物の許可名の /2 の command_tools・file_tools・check_form・progress_entrypoints と、今の guard.py の定数・フックの Node.js の段の道具の名前・
 #   dispatch の表との一致と、許可名の変異が拒まれること
 # - 面の判定（3.1.2 の各行）・REMOTE・ルートの綴りの SHA-256・値の形の確かめ
 import sys
@@ -170,7 +170,7 @@ class ProfileShape(unittest.TestCase):
 
 
 class RealAllowlist(unittest.TestCase):
-    """許可名の /2。今の CLI の名前と挙動（guard.py の定数・guard.sh の道具の名前・dispatch の表）を変えない"""
+    """許可名の /2。今の CLI の名前と挙動（guard.py の定数・フックの Node.js の段の道具の名前・dispatch の表）を変えない"""
 
     def setUp(self):
         self.data = allowlist_data()
@@ -238,15 +238,16 @@ class RealAllowlist(unittest.TestCase):
         self.assertIsNotNone(self.table.check_form[1].fullmatch(rest))
         self.assertIsNone(self.table.check_form[1].fullmatch(rest.replace("check ", "check  ")))
 
-    def test_guard_sh_tool_names(self):
-        # guard.sh の bash の段のシェルの道具の名前（GUARD_RE_CMD_HEAD の選択肢と GUARD_SHELL_TOOLS）は、表の名前と同じ
-        with open(os.path.join(_SCRIPTS, "hooks", "guard.sh"), "r", encoding="utf-8") as handle:
-            text = handle.read()
-        match = re.search(r"^GUARD_RE_CMD_HEAD='[^']*?\"tool_name\"[^']*?\"\(([A-Za-z0-9_|]+)\)\"", text, re.M)
-        self.assertIsNotNone(match)
-        self.assertEqual(set(match.group(1).split("|")), set(self.table.shell_names()))
-        match = re.search(r"^GUARD_SHELL_TOOLS='([^']*)'$", text, re.M)
-        self.assertEqual(tuple(match.group(1).split(" ")), self.table.shell_names())
+    def test_hook_shell_tool_names(self):
+        # フックの Node.js の段は、シェルの道具の名前を許可名の表（command_tools）から読み、処理の中に別の一覧を持たない
+        texts = {}
+        for name in ("guard.mjs", "lexical.mjs"):
+            with open(os.path.join(_SCRIPTS, "hooks", name), "r", encoding="utf-8") as handle:
+                texts[name] = handle.read()
+            for tool in self.table.shell_names():
+                self.assertNotRegex(texts[name], r"['\"`|(]%s['\"`|)]" % re.escape(tool), name)
+        self.assertIn("window-allowlist.json", texts["guard.mjs"])
+        self.assertIn("allow.command_tools", texts["lexical.mjs"])
 
     def test_guard_spec_parity(self):
         # guard.py は許可名の /2 の形（surface.ALLOWLIST_SPEC）で読み、/2 の表を持つ

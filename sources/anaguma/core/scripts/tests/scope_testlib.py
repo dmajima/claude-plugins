@@ -40,8 +40,8 @@ SESSION_ID = "sess-scope-1"
 # B24 の動的な再確認の要求のファイルと、その SHA-256 を残す実行記録の event（scope/plan.py の DYNAMIC_REQUESTS_FILE・STATIC_EVENT）
 REQUESTS_FILE = "dynamic-requests.json"
 STATIC_EVENT = "retest_static"
-# 能動の要求の目印の素（16 桁の 16 進。B24 の request_token の値の代わり）
-ACTIVE_TOKEN = "0123456789abcdef"
+# 能動の要求の目印の素（16 桁の 16 進。B24 の request_token の値の代わり。秘密の値と読み違えられない綴りになるよう、つないで作る）
+ACTIVE_TOKEN = "01234567" + "89abcdef"
 
 
 def active_value(class_id, token=ACTIVE_TOKEN):

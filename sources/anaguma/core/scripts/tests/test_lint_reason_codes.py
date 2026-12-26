@@ -1,7 +1,8 @@
 """理由コードの正本の lint の試験（AC-24 (d)・08-impl-contracts の 6.1・6.4。checks/reason_codes.py の check）。
 
-表の行: 配布物の大文字の符号が理由コードの一覧の中にあること。scripts の識別子・*.sh の変数・NON_REASON の名前（環境変数など）は
-理由コードではないので当たらない。試験のファイル（一覧の外のコードを拒む試験）と小文字のフックの符号は対象外。一覧が無ければ失敗。
+表の行: 配布物の大文字の符号が理由コードの一覧の中にあること。scripts の識別子・*.sh の変数・*.mjs の識別子・NON_REASON の名前（環境変数
+など）は理由コードではないので当たらない（*.mjs の引用符の中の符号は当たる）。試験のファイル（一覧の外のコードを拒む試験）と、共有の部品と、
+小文字のフックの符号は対象外。一覧が無ければ失敗。
 実物: プラグインの配布物で違反 0 件。
 """
 import sys
@@ -49,6 +50,11 @@ ROWS = (
     ("rc-009", tree({"references/x.md": "deny.not_allowed と allow.fast\n"}), []),
     ("rc-010", tree({"references/x.md": "OLD_NAME_A\nOLD_NAME_A\nOLD_NAME_A\n"}), ["reason.unknown"]),
     ("rc-011", tree({"skills/s/evals/case-01_x.md": "NOT_APPROVED と CONSENT_GONE\n"}), ["reason.unknown"]),
+    # Node.js のファイルの識別子は通し、引用符の中の符号は理由コードの値になり得るので見る
+    ("rc-012", tree({S + "hooks/guard.mjs": "const MAX_BYTES = 4096 // MAX_BYTES まで読む\nprocess.stdout.write(`${MAX_BYTES}`)\n",
+                     "references/x.md": "MAX_BYTES まで\n"}), []),
+    ("rc-013", tree({S + "hooks/guard.mjs": "const code = 'NO_SUCH_CODE'\n"}), ["reason.unknown"]),
+    ("rc-014", tree({S + "_shared/launch/launch.sh": "#!/bin/bash\nfinish KIND_UNKNOWN_X\n"}), []),
 )
 
 

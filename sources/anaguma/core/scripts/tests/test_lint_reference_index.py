@@ -1,10 +1,11 @@
-"""references の直下のフォルダの索引の lint の試験（checks/reference_index.py の check）。
+"""references の直下のフォルダと scripts/ の索引の lint の試験（checks/reference_index.py の check）。
 
-表の行: fixture の references で、直下のフォルダの CLAUDE.md が無い（ri-002）・「目的」「利用ルール」「ファイル一覧」の節が無いか空
+表の行: fixture の scripts/ で、CLAUDE.md が無い（ri-002）・「目的」「利用ルール」「ファイル一覧」の節が無いか空
 （ri-005〜ri-007）・子孫のファイルの相対パスが表の行に無い（ri-003・長いパスの一部だけ ri-008・表の外の文だけ ri-011）・パスの行に用途の
 セルが無い（ri-004）を違反にする。数えないもの: フォルダの中の README.md と CLAUDE.md（ri-009。雛形のフォルダの中のものは数える ri-010）・
-references の直下のファイル（ri-012）。「./」を付けたパスも通す（ri-013）。
-実物: 配布物の references の直下のすべてのフォルダで違反 0 件（extension-toolkit の自動の検査の索引の照らし方と同じ）。
+references の直下のファイル（ri-012）・共有の部品（ri-014）。「./」を付けたパスも通す（ri-013）。references の直下のフォルダにも同じ決まりを
+当てる（ri-015〜ri-017）。
+実物: 配布物の references の直下のすべてのフォルダと scripts/ で違反 0 件（extension-toolkit の自動の検査の索引の照らし方と同じ）。
 """
 import sys
 
@@ -69,6 +70,14 @@ ROWS = (
     # references の直下のファイルは、どのフォルダの索引にも載せない
     ("ri-012", tree(index(), extra={"references/top.md": "x\n"}), []),
     ("ri-013", tree(index(rows=ROWS_GOOD.replace("`a.py`", "`./a.py`"))), []),
+    # 共有の部品（scripts/_shared/）は、外で保守するので数えない
+    ("ri-014", tree(index(), extra={"scripts/_shared/launch/launch.sh": "x\n"}), []),
+    # references の直下のフォルダごとに、そのフォルダの CLAUDE.md を見る
+    ("ri-015", tree(index(), extra={"references/safety/rules.md": "x\n"}), ["index.missing"]),
+    ("ri-016", tree(index(), extra={"references/safety/rules.md": "x\n",
+                                    "references/safety/CLAUDE.md": index(rows="| `rules.md` | 規則 |\n")}), []),
+    ("ri-017", tree(index(), extra={"references/safety/rules.md": "x\n", "references/safety/sub/more.md": "x\n",
+                                    "references/safety/CLAUDE.md": index(rows="| `rules.md` | 規則 |\n")}), ["index.path"]),
 )
 
 

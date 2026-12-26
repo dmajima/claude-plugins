@@ -4,9 +4,8 @@
   - 文書（md・JSON。試験と正本のファイルを除く）の「FT-<ID>「…」」の引用が正本と 1 字も違わない
     （〈…〉の差し込みは空でない任意の文字列に当たる。FT-B2・FT-M は部分のどれか、または部分をつないだ全体と一致すればよい）
   - 文書とスクリプトに現れる固定文の ID（FT-SC1・FT-B2.hook の形）が一覧にある
-  - スクリプトが since が 0.2.0 の固定文（FT-I）を使わない（0.1.0 では表示しない）
-  README の逐語（ID を書かない固定文）は readme.py が確かめる。8 つの SKILL.md の冒頭の Codex の段落の FT-SF3（ID とかぎ括弧を
-  書かずに値だけを置く。モデルが ID と括弧ごと写さないように）は、試験の test_lint_companion_read の CodexOpening が確かめる
+  - スクリプトが、since が 0.1.0 でない固定文（まだ表示しないもの）を使わない
+  README の逐語（ID を書かない固定文）は readme.py が確かめる
 - check_length: 長さの予算（A は 4 点の合計 330 字・B1 は 50 字・C は各 70 字・D は固定 4 行・E は 2 行）
 """
 import sys
@@ -139,7 +138,7 @@ def check_verbatim(root=None):
             if not book.known(value):
                 problems.append(distribution.violation(item.rel, node.lineno, "fixed.id", "固定文の ID %s が正本の一覧に無い" % value))
             elif book.since.get(value, RELEASE) != RELEASE:
-                problems.append(distribution.violation(item.rel, node.lineno, "fixed.since", "%s は %s 以降の固定文で、%s では使わない" % (value, book.since[value], RELEASE)))
+                problems.append(distribution.violation(item.rel, node.lineno, "fixed.since", "%s はまだ表示しない固定文（since が %s）で、使わない" % (value, book.since[value])))
     return problems
 
 

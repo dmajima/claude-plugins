@@ -1,7 +1,7 @@
-# anaguma の診断区間のフックの python の段（起動は guard.sh だけが行う）
+# anaguma の診断区間のフックの python の段（起動は python.mjs だけが行う）
 #   "<記録した python>" -I -B "<scripts>/hooks/guard.py" --phase <window|canary|answer> --sid <session_id> --env-flags <B・E・BE・空。canary の段は
-#     guard.sh が PATH の印 R を後ろに足すことがある> [--remain <締め切りの残りの秒>]
-# 標準入力はフックの入力の全体（guard.sh が読んだ先頭と残り）。標準出力には何も出さない。終了コードは 0（通す）か 2（止める）だけ
+#     guard.mjs が PATH の印 R を後ろに足すことがある> [--remain <締め切りの残りの秒>]
+# 標準入力はフックの入力の全体（ホストが渡したバイト列のまま）。標準出力には何も出さない。終了コードは 0（通す）か 2（止める）だけ
 # - answer: AskUserQuestion の PostToolUse。診断区間の中にあって、hook.jsonl に同じ tool_use_id の allow.ask があるときだけ回答を
 #   control/{sid}/answers/ に記録する（常に 0）
 # - window: 診断区間の中の判定。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）。
@@ -67,7 +67,7 @@ ALLOWLIST_MAX_BYTES = 1024 * 1024
 # 回答の記録の前に読む hook.jsonl の上限（1 行は 300 バイトほど。超えたら記録しない側に倒す）
 HOOK_LOG_MAX_BYTES = 16 * 1024 * 1024
 TIMEOUT_MAX_MS = 600000
-# 入口のスクリプト（一段目）の印（BASH_ENV・ENV）と、canary の段で guard.sh が足す PATH の印（R。フックの環境の PATH に空・相対の項目・作業
+# 入口（hooks/run.mjs）の印（BASH_ENV・ENV）と、canary の段で guard.mjs が足す PATH の印（R。フックの環境の PATH に空・相対の項目・作業
 # ディレクトリの下の項目・仮想環境の中の項目がある）。python の段が envpolicy.hook_env_flags で F・S・O・P を足す
 ENV_FLAGS = ("", "B", "E", "BE", "R", "BR", "ER", "BER")
 ENV_FLAGS_RE = re.compile(r"[BEXRFSOP]{0,8}")
@@ -77,12 +77,13 @@ PHASES = ("window", "canary", "answer")
 COMMAND_TOOLS = ("Bash", "PowerShell")
 CONDITIONAL_RULES = {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills", "AskUserQuestion": "ask_fields"}
 ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
-# guard.sh の締め切り（秒）と、python の予算を残りより短くする幅（秒）。--remain が無いときの残りは締め切り − 1 秒
+# 締め切り（秒）と、python の予算を残りより短くする幅（秒）。--remain が無いときの残りは締め切り − 1 秒（python.mjs が渡す残りの上限と同じ。
+# 試験で一致を確かめる）
 DEADLINE_S = 20
 BUDGET_MARGIN_S = 3
 REMAIN_MAX_S = 60
 
-# 理由文と標準エラーの行の頭は表示の文の接頭辞（names.DISPLAY_PREFIX。guard.sh・seal.sh の先頭の変数の名前と同じ）
+# 理由文と標準エラーの行の頭は表示の文の接頭辞（names.DISPLAY_PREFIX。records.mjs・seal.sh の先頭の名前と同じ）
 CANARY_MESSAGE = names.DISPLAY_PREFIX + "フックの自己確認です。想定どおり止めました"
 DENY_HEAD = names.DISPLAY_PREFIX + "診断区間の中なので止めました（"
 # 1 行目の末尾（停止ファイルの行を出さない無害な止め〔QUIET_DENY_CODES〕）: 利用者の操作が要らないことを書く。止められたのが手順の外の
@@ -90,7 +91,7 @@ DENY_HEAD = names.DISPLAY_PREFIX + "診断区間の中なので止めました�
 # 2 章）ので、「そのまま進みます」とは書かない（言い過ぎない）
 DENY_TAIL = "）。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）"
 # 1 行目の末尾（停止ファイルの行を出す止め〔shows_stop_line〕。送信や bb.sh の外の命令に関わる止めと判定の失敗）: 注入の兆候でもあるので、
-# 利用者の操作が要らないとは書かず、対象の文言による誤動作の可能性を書く。guard.sh の guard_deny（判定の失敗だけで呼び、停止ファイルの行を
+# 利用者の操作が要らないとは書かず、対象の文言による誤動作の可能性を書く。guard.mjs の failed（判定の失敗だけで呼び、停止ファイルの行を
 # 常に出す）の 1 行目も同じ末尾（試験で一致を確かめる）
 DENY_TAIL_STOP = "）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）"
 # 理由文（REASONS）は利用者にも読める短い説明だけにし、詳細は判定の記録（hook.jsonl）の符号に任せる。許可形の命令を書かない。
@@ -133,8 +134,8 @@ MODEL_HINTS = {
                              "入れ、packet に無いときは入れないでください。true などは使えません",
 }
 # 止めたときに停止ファイルの行を足す符号: 送信や bb.sh の外の命令に関わる止め（シェル・ネットワーク・MCP など送信の恐れのある道具。
-# Write の書き先の止めは UNC などのネットワークの場所を含むので足す。probe run の nonce と witness を含む）と、判定の失敗。guard.sh の
-# guard_deny（判定の失敗だけで呼ぶ）も同じ行を出す
+# Write の書き先の止めは UNC などのネットワークの場所を含むので足す。probe run の nonce と witness を含む）と、判定の失敗。guard.mjs の
+# failed（判定の失敗だけで呼ぶ）も同じ行を出す
 STOP_LINE_CODES = frozenset((
     "deny.not_allowed", "deny.bash_form", "deny.input_keys", "deny.other_run", "deny.network_path", "deny.write_area",
     "deny.nonce_unknown", "deny.nonce_used", "deny.witness_write",
@@ -148,24 +149,22 @@ QUIET_DENY_CODES = frozenset((
     "deny.ask_answers", "deny.ask_fields", "deny.skill",
 ))
 # 停止ファイルの行（送信を止めたいときだけ作るものであることを文頭に置き、作ると、消すまで次の診断を始められないことを添える）。
-# guard.sh の guard_deny と同じ形
-STOP_LINE = "送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: %s/control/STOP（このセッションだけなら %s/control/%s/STOP）"
-# 基点（ホーム）を決められないときの停止ファイルの行（場所はホームからの綴り。deny_lines_anyway）
-STOP_LINE_NO_BASE = "送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: ホームの %s/control/STOP（このセッションだけなら ホームの %s/control/%s/STOP）"
+# モデルに届くので、場所はホームからの綴りで示す。guard.mjs の failed と同じ形
+STOP_LINE = "送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: ホームの %s/control/STOP（このセッションだけなら ホームの %s/control/%s/STOP）"
 OUTSIDE_LINES = {
     "pass.no_window": names.DISPLAY_PREFIX + "診断区間の印が見つからないので、診断区間の外として扱います",
     "pass.marker_invalid": names.DISPLAY_PREFIX + "診断区間の印が読めないか壊れているので、診断区間の外として扱います",
     "pass.expired": names.DISPLAY_PREFIX + "診断区間の期限が切れているので、診断区間の外として扱います",
 }
-# 封印と /clear の持ち越しで止めたときの 2 行目（guard.sh の guard_seal_deny・guard_clear_deny・guard_no_session と同じ）。新しい
+# 封印と /clear の持ち越しで止めたときの 2 行目（guard.mjs の newSession と同じ）。新しい
 # セッションの作り方（CLI は起動し直し・Claude Desktop は新しい会話）だけを書き、解除の方法・命令は書かない
 NEW_SESSION_LINE = "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）"
-# 封印のモードで止めたときの 2 行の固定の文（guard.sh の guard_seal_deny と同じ。試験で一致を確かめる）。封印したセッションは外す対象では
+# 封印のモードで止めたときの 2 行の固定の文（guard.mjs の sealed と同じ。試験で一致を確かめる）。封印したセッションは外す対象では
 # ないので、外し方の案内・解除の命令・置き場所は書かない（2 行目の新しいセッションの作り方だけ）
 SEAL_LINES = (names.DISPLAY_PREFIX + "診断の後のセッションのため止めました（封印）", NEW_SESSION_LINE)
 # 診断区間の印も封印も無いセッションのサブエージェントの呼び出しと 4 KB を超える入力を、同じ作業フォルダの /clear の
-# 持ち越しの記録（制御面の clear-handoff/ended）で止めたときの符号と 2 行の固定の文。判定は guard.sh の bash の段だけが行う（guard_clear_handoff・
-# guard_clear_deny。hook.jsonl には残らない）。文書と試験が使う。解除の方法・命令は書かない
+# 持ち越しの記録（制御面の clear-handoff/ended）で止めたときの符号と 2 行の固定の文。判定は Node.js の段だけが行う（guard.mjs の
+# handedOver。hook.jsonl には残らない）。文書と試験が使う。解除の方法・命令は書かない
 CLEAR_HANDOFF_CODE = "deny.clear_handoff"
 CLEAR_HANDOFF_LINES = (
     names.DISPLAY_PREFIX + "同じ作業フォルダで、診断区間か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）",
@@ -304,7 +303,7 @@ class Allowlist(object):
 
 
 class Budget(object):
-    """guard.sh から渡された締め切りの残り（秒）より BUDGET_MARGIN_S 短い予算を、起動からの経過（monotonic）で測る。
+    """--remain で渡された締め切りの残り（秒）より BUDGET_MARGIN_S 短い予算を、起動からの経過（monotonic）で測る。
     remain が None（試験の直の呼び出し）なら予算を超えない"""
 
     def __init__(self, remain=None, clock=None):
@@ -582,7 +581,7 @@ GATE_NAME = GATE_RELATIVE[-1]
 
 def subagent_call(data):
     """入力の最上位に agent_id があるか（null でない値。空でない文字列のほか、形の違う値も止める側に倒す）。メインのモデルの
-    呼び出しには agent_id の鍵が無い（Claude Code 2.1.335・CLI の -p・2026-12-09 の実機の観測）。tool_input の中の鍵は見ない（モデルが書ける。bash の段は入れ子の鍵の綴りでも、診断区間の中は
+    呼び出しには agent_id の鍵が無い（Claude Code 2.1.335・CLI の -p・2026-12-09 の実機の観測）。tool_input の中の鍵は見ない（モデルが書ける。Node.js の段は入れ子の鍵の綴りでも、診断区間の中は
     python の段に回し、封印のモードは止める）"""
     return isinstance(data, dict) and data.get("agent_id") is not None
 
@@ -988,7 +987,7 @@ def _below_spelling(file_path, area):
 
 
 def usable_session_id(sid):
-    """診断区間の鍵に使える session_id（名前の形で「.」で始まらない。「.」で始まるフォルダは入口のスクリプトの走査に掛からない）"""
+    """診断区間の鍵に使える session_id（名前の形で「.」で始まらない。「.」で始まるフォルダは登録の目印に当たらない）"""
     return schema.is_session_id(sid) and not sid.startswith(".")
 
 
@@ -1121,7 +1120,7 @@ def deny_tail(code):
     return DENY_TAIL_STOP if shows_stop_line(code) else DENY_TAIL
 
 
-def deny_lines(reason, deps, sid, code=None):
+def deny_lines(reason, sid, code=None):
     """止めたときの理由文: 止めた理由と固定の文「診断区間の中で使えるのは bb.sh 経由だけ」の 1 行（末尾は、無害な止めでは利用者の操作が
     要らないこと、送信の恐れのある止めと判定の失敗〔shows_stop_line〕では対象の文言による誤動作の可能性。deny_tail）、呼び直しの
     形がある止め（MODEL_HINTS）ではその形の 1 行、送信の恐れのある止めと判定の失敗では停止ファイルの場所の行
@@ -1130,27 +1129,12 @@ def deny_lines(reason, deps, sid, code=None):
     if code in MODEL_HINTS:
         lines.append(MODEL_HINTS[code])
     if shows_stop_line(code):
-        base = safe_io.to_slash(paths.home_base(deps))
-        lines.append(STOP_LINE % (base, base, sid))
+        lines.append(STOP_LINE % (names.DATA_ROOT_SLASH, names.DATA_ROOT_SLASH, sid))
     return lines
 
 
-def deny_lines_anyway(reason, deps, sid, code):
-    """deny_lines と同じ理由文。基点（ホーム）を決められないときも、停止ファイルの行を出す止めには、ホームからの綴りで場所を示す行
-    （STOP_LINE_NO_BASE）を付ける（1 行目の末尾が DENY_TAIL_STOP の止めには、必ず停止ファイルの行が付く）"""
-    try:
-        return deny_lines(reason, deps, sid, code)
-    except Exception:
-        lines = [DENY_HEAD + reason + deny_tail(code)]
-        if code in MODEL_HINTS:
-            lines.append(MODEL_HINTS[code])
-        if shows_stop_line(code):
-            lines.append(STOP_LINE_NO_BASE % (names.DATA_ROOT_SLASH, names.DATA_ROOT_SLASH, sid))
-        return lines
-
-
-def _deny(code, deps, sid, reason_key=None):
-    return Decision(2, code, deny_lines(REASONS[reason_key or code], deps, sid, code))
+def _deny(code, sid, reason_key=None):
+    return Decision(2, code, deny_lines(REASONS[reason_key or code], sid, code))
 
 
 def hook_record(deps, tool, decision, command=None, tool_use_id=None, budget=None):
@@ -1177,7 +1161,7 @@ def after_budget_loggable(decision):
 def log_decision(deps, sid, tool, decision, command=None, tool_use_id=None, budget=None):
     """判定を control/{sid}/hook.jsonl に追記する（道具名・判定・符号・命令の SHA-256・tool_use_id だけ）。
     セッションのフォルダが無ければ書かない。予算を超えていれば、時間切れの符号（deny.deadline・pass.deadline・post.deadline）の
-    行だけを書く（時間切れの事実を残す。許可の記録は呼び手が先に止めに替える。guard.sh の締め切りの側も、組み込みの printf で同じ形の
+    行だけを書く（時間切れの事実を残す。許可の記録は呼び手が先に止めに替える。締め切りで python を止めた Node.js の段も、同じ形の
     1 行を残す）。失敗は判定を変えず、理由文に 1 行を足す"""
     if budget is not None and not budget.ok() and not after_budget_loggable(decision):
         return
@@ -1315,7 +1299,7 @@ def ask_check(tool_input, allow):
 
 
 def ask_allowed(tool_input, allow):
-    """ask_check が通すか（封印のモードの判定と、bash の段との突き合わせが使う）"""
+    """ask_check が通すか（封印のモードの判定と、Node.js の段との突き合わせが使う）"""
     return ask_check(tool_input, allow) is None
 
 
@@ -1331,11 +1315,11 @@ def nested_key(value, key, depth=0):
 
 
 def bash_home(env, windows=None):
-    """bash の段（guard.sh の guard_home・入口のスクリプト・seal.sh・bb.sh の bb_init_paths）が
-    ホームに使う綴り（確かめられなければ None）。MSYS・Cygwin（python の段は Windows）のホームは USERPROFILE だけ（HOME の値は使わない。
+    """bash のスクリプト（bb.sh の bb_init_paths・seal.sh の seal_home）がホームに使う綴り（確かめられなければ None）。フックの Node.js の段は、
+    OS のアカウントのホームを、HOME と USERPROFILE の両方に入れてこの段を起こす。MSYS・Cygwin（python の段は Windows）のホームは USERPROFILE だけ（HOME の値は使わない。
     python の Path.home() と同じ場所）。Git Bash は Windows の親から渡された空の HOME を <作業ディレクトリ>/= の綴りに変え、そのフォルダが
     在れば HOME の値は作業ディレクトリの下を指すので使わない。USERPROFILE が空か、フォルダとして無ければ、ホームを確かめられない（None）。
-    POSIX は今のまま（HOME。空なら None）"""
+    POSIX は HOME（空なら None）"""
     env = env if isinstance(env, dict) else {}
     windows = os.name == "nt" if windows is None else windows
     if windows:
@@ -1347,8 +1331,8 @@ def bash_home(env, windows=None):
 
 
 def base_mismatch(deps):
-    """bash の段が使うホームの基点（bash_home。guard.sh の guard_home と同じ規則）と、python の段のホーム側の基点（Windows は
-    USERPROFILE）が食い違うか。bash の段がホームを確かめられないときは比べない（bash の段は診断区間の外として通す）"""
+    """bash のスクリプトが使うホームの基点（bash_home）と、python の段のホーム側の基点（Windows は USERPROFILE）が食い違うか。bash の
+    スクリプトがホームを確かめられないときは比べない"""
     home = bash_home(deps.env)
     if home is None:
         return False
@@ -1427,22 +1411,22 @@ def _decide_command(data, win, sid, deps, plugin_root, allow, budget=None):
     tool_input = data.get("tool_input")
     command, failure = shell_input(tool, tool_input, allow)
     if failure is not None:
-        return _deny(failure, deps, sid), command
+        return _deny(failure, sid), command
     forms = [allow.close_form, allow.canary_form] + list(allow.forms)
     matched = match_command(command, plugin_root, allow, forms)
     if matched is None:
-        return _deny("deny.bash_form", deps, sid), command
+        return _deny("deny.bash_form", sid), command
     form_id, rest = matched
     if form_id == allow.close_form[0]:
         if option_values(rest).get("--run") != win.get("run_id"):
-            return _deny("deny.bash_form", deps, sid), command
+            return _deny("deny.bash_form", sid), command
         return Decision(0, "allow.close"), command
     if form_id == allow.canary_form[0]:
-        return _deny("deny.canary", deps, sid), command
+        return _deny("deny.canary", sid), command
     # 診断区間の中の bb.sh の命令（B04〜B31）は、--run が診断区間の印の run_id と一致するときだけ通す
     # （別のセッションの実行を終える・状態を動かす呼び出しを止める。B26 は nonce の束縛に加えて）
     if option_values(rest).get("--run") != win.get("run_id"):
-        return _deny("deny.other_run", deps, sid), command
+        return _deny("deny.other_run", sid), command
     if form_id == allow.probe_form_id:
         # input.timeout が無い道具（PowerShell）は B26 を止める。背景の欄は input_keys に無ければ
         # 鍵の一覧の照らしで止まっている（Bash の run_in_background）
@@ -1451,16 +1435,16 @@ def _decide_command(data, win, sid, deps, plugin_root, allow, budget=None):
         timeout = tool_input.get(timeout_field) if timeout_field else None
         background = tool_input.get(background_field, False) if background_field else False
         if isinstance(timeout, bool) or not isinstance(timeout, int) or not 1 <= timeout <= TIMEOUT_MAX_MS or background is not False:
-            return _deny("deny.bash_form", deps, sid, reason_key="deny.probe_args"), command
+            return _deny("deny.bash_form", sid, reason_key="deny.probe_args"), command
         values = option_values(rest)
         code = record_witness(data, sid, deps, values.get("--run"), values.get("--plan-hash"), values.get("--nonce"), timeout, budget)
         if code is not None:
-            return _deny(code, deps, sid), command
+            return _deny(code, sid), command
     return Decision(0, "allow.form." + form_id), command
 
 
 def decide_sealed(data, sid, deps, plugin_root, allow=None):
-    """封印のモードの判定（guard.sh の guard_sealed と同じ規則）。(判定, 命令の文字列か None)。
+    """封印のモードの判定（guard.mjs の sealed と同じ規則）。(判定, 命令の文字列か None)。
     通すのは高速許可の道具（Read・Grep・Glob はパスの欄の検査つき）・進捗の道具（フックの環境の入口の値が progress_entrypoints の
     ときだけ）・AskUserQuestion（回答の欄と許可する欄の一覧の検査つき）と、封印した実行の B31 だけ。ほかは SEAL_LINES で
     止める。入力の最上位に agent_id がある呼び出し（診断区間を終えた後も動くサブエージェント）は、道具によらず止める"""
@@ -1499,37 +1483,37 @@ def decide_sealed(data, sid, deps, plugin_root, allow=None):
     return Decision(0, "allow.sealed_end"), command
 
 
-def _within_budget(decision, deps, sid, budget):
-    """予算を超えたら許可を止めに替える（許可の記録を書かない。guard.sh の締め切りと同じ向き）"""
+def _within_budget(decision, sid, budget):
+    """予算を超えたら許可を止めに替える（許可の記録を書かない。Node.js の段の締め切りと同じ向き）"""
     if decision.exit_code == 0 and decision.verdict == "allow" and not budget.ok():
-        return _deny("deny.deadline", deps, sid)
+        return _deny("deny.deadline", sid)
     return decision
 
 
 def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
-    """guard.py --phase window の判定（上から順に判定する）。guard.sh は自分の印を見つけたときだけここに来るので、
+    """guard.py --phase window の判定（上から順に判定する）。Node.js の段は自分の印を見つけたときだけここに来るので、
     基点の食い違いと、印を読み直せないこと（同じ理由が多い）は止める側に倒す。budget は締め切りの予算（--remain の残りより短い）"""
     budget = UNLIMITED if budget is None else budget
     data, failure = parse_input(raw, sid)
     if failure is not None:
-        decision = _deny(failure, deps, sid)
+        decision = _deny(failure, sid)
         log_decision(deps, sid, "?", decision, budget=budget)
         return decision
     tool = data["tool_name"]
     tool_use_id = data.get("tool_use_id")
     if base_mismatch(deps):
-        decision = _deny("deny.base_mismatch", deps, sid)
+        decision = _deny("deny.base_mismatch", sid)
         log_decision(deps, sid, tool, decision, None, tool_use_id, budget)
         return decision
     win, status = window.read_window(deps, sid)
     if status != window.STATUS_OK and window.is_sealed(deps, sid):
         # 診断区間の外にある（印が無い・壊れた・期限切れ）間は、封印があれば封印のモード
         decision, command = decide_sealed(data, sid, deps, plugin_root, allow)
-        decision = _within_budget(decision, deps, sid, budget)
+        decision = _within_budget(decision, sid, budget)
         log_decision(deps, sid, tool, decision, command, tool_use_id, budget)
         return decision
     if status == window.STATUS_MISSING:
-        decision = _deny("deny.marker_missing", deps, sid)
+        decision = _deny("deny.marker_missing", sid)
         log_decision(deps, sid, tool, decision, None, tool_use_id, budget)
         return decision
     if status != window.STATUS_OK:
@@ -1541,28 +1525,28 @@ def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
     try:
         allow = load_allowlist() if allow is None else allow
     except AllowlistError:
-        decision = _deny("deny.internal", deps, sid)
+        decision = _deny("deny.internal", sid)
         log_decision(deps, sid, tool, decision, None, tool_use_id, budget)
         return decision
     tool_input = data.get("tool_input")
     if tool in allow.always_deny:
-        decision = _deny("deny.edit_family", deps, sid)
+        decision = _deny("deny.edit_family", sid)
     elif tool not in allow.names:
         # 表に無い名前のシェル（ほかの面のシェルの道具など）も、表に無い道具と同じく止める
-        decision = _deny("deny.not_allowed", deps, sid)
+        decision = _deny("deny.not_allowed", sid)
     elif tool in allow.progress:
         # 進捗の道具は、フックの環境の入口の値が progress_entrypoints のときだけ通し、ほかの面では
         # 許可の一覧の外として止める
         if allow.progress_allowed(tool, deps.env):
             decision = Decision(0, "allow.fast")
         else:
-            decision = _deny("deny.not_allowed", deps, sid)
+            decision = _deny("deny.not_allowed", sid)
     elif tool in allow.fast:
         if not path_fields_ok(tool, tool_input, data.get("cwd")):
-            decision = _deny("deny.network_path", deps, sid)
+            decision = _deny("deny.network_path", sid)
         elif tool in AGENT_READ_TOOLS and subagent_call(data) and not agent_read_ok(tool, tool_input, data.get("cwd"), win, plugin_root=plugin_root):
             # サブエージェントの読み取りは、対象と作業フォルダの下と関門の文書だけ（文字列の検査の後に実体パスで見る）
-            decision = _deny("deny.agent_read_scope", deps, sid)
+            decision = _deny("deny.agent_read_scope", sid)
         else:
             decision = Decision(0, "allow.fast")
     elif tool in allow.shells():
@@ -1572,28 +1556,28 @@ def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
         if write_allowed(file_path, win, deps, allow):
             decision = Decision(0, "allow.write")
         else:
-            decision = _deny("deny.write_area", deps, sid)
+            decision = _deny("deny.write_area", sid)
     elif tool == "Agent":
         denied = agent_check(tool_input, allow)
         if denied is None:
             decision = Decision(0, "allow.agent")
         else:
-            decision = _deny(denied, deps, sid)
+            decision = _deny(denied, sid)
     elif tool == "AskUserQuestion":
         denied = ask_check(tool_input, allow)
         if denied is None:
             decision = Decision(0, "allow.ask")
         else:
-            decision = _deny(denied, deps, sid)
+            decision = _deny(denied, sid)
     elif tool == "Skill":
         skill = tool_input.get("skill") if isinstance(tool_input, dict) else None
         if isinstance(skill, str) and skill in allow.skills:
             decision = Decision(0, "allow.skill")
         else:
-            decision = _deny("deny.skill", deps, sid)
+            decision = _deny("deny.skill", sid)
     else:
-        decision = _deny("deny.not_allowed", deps, sid)
-    decision = _within_budget(decision, deps, sid, budget)
+        decision = _deny("deny.not_allowed", sid)
+    decision = _within_budget(decision, sid, budget)
     log_decision(deps, sid, tool, decision, command, tool_use_id, budget)
     return decision
 
@@ -1653,7 +1637,7 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=Non
     data, failure = parse_input(raw, sid)
     if failure is not None:
         # 読めない入力の止めは、診断区間の中と同じ理由文（停止ファイルの行を出す符号なら、その行も付ける）
-        return Decision(2, failure, deny_lines_anyway(REASONS[failure], deps, sid, failure))
+        return Decision(2, failure, deny_lines(REASONS[failure], sid, failure))
     passed = Decision(0, "pass.no_window")
     allow = load_allowlist() if allow is None else allow
     tool = data["tool_name"]
@@ -1809,7 +1793,7 @@ _REMAIN = re.compile(r"[0-9]{1,3}")
 def parse_args(argv):
     """--phase X --sid Y --env-flags Z [--remain N] の固定の形（argparse を使わない。起動を速くし、余分な引数を受け付けない）。
     (段, session_id, 環境の印, 締め切りの残りの秒か None) か None。環境の印が ENV_FLAGS の外なら X（B03 は合格にしない）。
-    残りは 0〜REMAIN_MAX_S の整数（guard.sh の guard_remaining の値）"""
+    残りは 0〜REMAIN_MAX_S の整数（python.mjs の waitFor の値）"""
     argv = list(argv)
     if len(argv) < 6 or argv[0] != "--phase" or argv[2] != "--sid" or argv[4] != "--env-flags":
         return None
@@ -1857,14 +1841,13 @@ def main(argv=None, deps=None, stdin=None, stderr=None, plugin_root=None, allow=
         elif phase == "answer":
             decision = decide_answer(raw, sid, deps, budget)
         else:
-            # 入口のスクリプトの印（B・E）と guard.sh の PATH の印（R）に、この処理の環境の F・S・O・P を足す（B03 は空のときだけ合格）
+            # 入口の印（B・E）と guard.mjs の PATH の印（R）に、この処理の環境の F・S・O・P を足す（B03 は空のときだけ合格）
             decision = decide_canary(raw, sid, flags + envpolicy.hook_env_flags(), deps, plugin_root, allow, budget)
     except Exception as exc:
         if phase == "window":
             reason = REASONS["deny.internal"] + "・" + exc.__class__.__name__
-            # 判定の失敗なので停止ファイルの行も出す（基点を決められなければ、ホームからの綴りで場所を示す）
-            lines = deny_lines_anyway(reason, deps, sid, "deny.internal")
-            decision = Decision(2, "deny.internal", lines)
+            # 判定の失敗なので停止ファイルの行も出す
+            decision = Decision(2, "deny.internal", deny_lines(reason, sid, "deny.internal"))
         elif phase == "answer":
             decision = Decision(0, "post.internal", [names.DISPLAY_PREFIX + "回答の記録で想定外の失敗がありました（" + exc.__class__.__name__ + "。記録していません）"])
         else:

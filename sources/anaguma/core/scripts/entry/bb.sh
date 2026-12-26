@@ -8,22 +8,24 @@
 # Codex:
 # - Codex のセッション（bb.sh の環境に CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方があり、どちらも空でない）は、bb_main の最初で
 #   サブコマンドによらず（B01 のほか、B02 から先の命令と selftest も）、引数の形・クラウドの印・入口の値の確かめより前に、作業フォルダも
-#   ホームの下のものも作る前に SURFACE_UNSUPPORTED で止める（細目 host_codex。この版は Codex での診断・再確認・点検に対応していない。
+#   ホームの下のものも作る前に SURFACE_UNSUPPORTED で止める（細目 host_codex。このプラグインは Claude Code だけに出しており、Codex では使えない。
 #   どちらか 1 つだけ・空の値は Codex と見なさず、後の確かめに進む。見分けは環境変数だけなので境界ではない〔止める向きの予備の守り〕）
 # Desktop 対応:
 # - 作業フォルダの基点はホーム側の基点だけ
 # - B01 は、クラウドのセッション（CLAUDE_CODE_REMOTE が true）を作業フォルダを作る前に SURFACE_UNSUPPORTED で止め、
 #   sha256sum か shasum が無ければ終了コード 13 で止める（CLI にも効く）
+# - B01（audit・retest）と自己試験は、フックが使う Node.js（BB_NODE_MIN 以上）を PATH から起動できなければ、作業フォルダを作る前に
+#   終了コード 13 で止める（bb_node_ok）
 # - B01 は、bb.sh の環境の CLAUDE_CODE_ENTRYPOINT が面の表の cli と desktop-code の entrypoints（BB_ENTRYPOINTS）の
 #   どれとも同じでない（無い・空を含む）とき、作業フォルダを作る前に SURFACE_UNSUPPORTED で止める（細目 entrypoint。クラウドは
 #   remote）。B03 はフックの環境の入口の値でもう一度決める（Cowork とチャットはここで止まる）
 # - ENTRY は BASH_SOURCE の綴りの . と .. を字句で畳んだもの（リンクは解かない。CLI で CLAUDE_PLUGIN_ROOT の綴りと同じになる）
-# - Windows（MSYS・Cygwin）のホームは USERPROFILE だけ（HOME の値は使わない。フックの入口のスクリプト・guard.sh・seal.sh・guard.py と
-#   同じ規則）
+# - Windows（MSYS・Cygwin）のホームは USERPROFILE だけ（HOME の値は使わない。seal.sh の release と同じ規則）。フックは OS のアカウントの
+#   ホームを使うので、2 つが違う場所を指す環境では、B03 が canary の記録を見つけず、診断区間を始めない
 # - 最初の外部の命令より前に、PATH から空・相対の項目と、作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR の下の
 #   項目を除く（sp_safe_path。作業ディレクトリ〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに
 #   置かれた date・od・mkdir・rm・sha256sum・python3 などを動かさない。根〔/・ドライブの根〕と、ホームそのものかホームの上の場所は除く場所に
-#   しない。項目が残らなければ /dev/null にして作業ディレクトリを探させない。guard.sh・seal.sh・setup_venv.sh・teardown_venv.sh と同じ規則）
+#   しない。項目が残らなければ /dev/null にして作業ディレクトリを探させない。setup_venv.sh・teardown_venv.sh と同じ規則）
 
 # 本プラグインの名前（このファイルではここだけに書く。基点の綴りに使う。core/names.py の PLUGIN_NAME と同じ値で、checks/naming.py が
 # 確かめる）
@@ -85,8 +87,7 @@ BB_PATH0=$PATH
 # Python など〕の項目を残す）。項目が残らなければ /dev/null にして作業ディレクトリを探させない（空の PATH は作業ディレクトリを探す）。
 # 組み込みだけを使う（すべての OS で、場所を子のシェルで cd した後の PWD〔論理と物理。物理の綴りはシンボリックリンク・macOS の /tmp と
 # /private/tmp・綴りの中の .. を解いたもの。MSYS・Cygwin では mount の表で変えた /tmp/... などの綴りにもなる。MSYS では pwd -W の C:/... の
-# 綴りも〕も足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）。guard.sh の guard_safe_path と同じ規則
-# （seal.sh は外部の命令を標準の PATH〔command -p〕で引くので PATH を整えない）
+# 綴りも〕も足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）
 SP_PATH_NONE=/dev/null
 SP_SKIPS=()
 
@@ -242,6 +243,9 @@ BB_RE_TARGET_NULL='^null[}][[:space:]]*$'
 # B01 で通す bb.sh の環境の CLAUDE_CODE_ENTRYPOINT（面の表の cli と desktop-code の entrypoints をこの並びで。
 # core/surface.Profiles.host_entrypoints と同じ。試験で突き合わせる）
 BB_ENTRYPOINTS='cli sdk-cli claude-desktop'
+# フックが使う Node.js の最低の版（scripts/_shared/launch/entry.mjs の minimumNode と同じ。試験で突き合わせる）と、版の表示の形
+BB_NODE_MIN=24
+BB_RE_NODE='^v([0-9]{1,4})[.][0-9]'
 # 基点のホームからの相対
 BB_BASE_REL=".claude/.local/plugins/$BB_PLUGIN_NAME"
 # 基点の下の、無いかリンクでないフォルダであることを求める場所（core/paths.BASE_SUBDIRS と同じ）
@@ -261,6 +265,7 @@ BB_MSG_CLOSE_LINK='制御面のフォルダにリンク（シンボリックリ�
 BB_MSG_SELFTEST_START='自己試験の準備に失敗しました'
 BB_MSG_SELFTEST_NOOUT='自己試験の結果を読めませんでした（試験の出力 tmp/test_hooks.out・tmp/run_all.err を、この実行の作業フォルダ〔ホーム側の基点の work/<run_id>〕に残しました。自動では消しません）'
 BB_MSG_SHA='sha256sum か shasum が要ります（記録した python の確かめに使います）'
+BB_MSG_NODE='Node.js 24 以上が要ります（フックが使います。PATH に使える node が無いか、版が古いか、版を読めません。作業ディレクトリと、それを含むリポジトリの中の node は使いません）。Node.js を入れ、PATH から node を起動できる端末から、Claude Code（自己試験は selftest の命令）を起動し直してください'
 # B03〜B31 の state.json の対象の実体パスの綴りを読めないとき（bb_target_path。state.json がリンクか無い・最上位の欄が無いときも。
 # B32 は state.json を読まないので使わない）
 BB_MSG_TARGET_PATH='実行の状態（state.json）の対象の実体パスの綴りを読めないため止めました。送信はしていません'
@@ -268,13 +273,13 @@ BB_MSG_TARGET_PATH='実行の状態（state.json）の対象の実体パスの�
 BB_MSG_PYENV='Python の仮想環境が有効か、PATH に相対の項目か仮想環境の中の項目（親のフォルダに pyvenv.cfg がある場所）があるため、始めません（対象の中の python や bash などを動かさないため）。仮想環境を無効にして（deactivate など）PATH を直した端末から、Claude Code（自己試験は selftest の命令）を起動し直してください'
 # 基点の下のフォルダのリンク（entry/dispatch.py の BASE_LINK_MESSAGE と同じ文）
 BB_MSG_BASE_LINK='基点の下の work・pending・control・registry のどれかがリンク（シンボリックリンク・junction）かフォルダでないので止めました'
-# SURFACE_UNSUPPORTED の 3 要素（severity/reason-codes.json の逐語。試験で突き合わせる）
+# SURFACE_UNSUPPORTED の 3 要素（references/severity/reason-codes.json の逐語。試験で突き合わせる）
 BB_SU_WHAT='この面は診断の対象の外（Cowork・チャット・クラウドのセッション〔CLAUDE_CODE_REMOTE が true〕と、入口の値〔CLAUDE_CODE_ENTRYPOINT〕が無いか一覧に無いセッションでは始めない）'
 BB_SU_IMPACT='診断を始めていない（作業フォルダを作っていない）'
 BB_SU_NEXT='Claude Code の CLI か、Claude Desktop の Code の面（Local のセッション）で実行する'
-# SURFACE_UNSUPPORTED の細目 host_codex の何が起きたか（severity/reason-codes.json の細目の what の逐語。影響と次の手段は上の 2 つのまま。
+# SURFACE_UNSUPPORTED の細目 host_codex の何が起きたか（references/severity/reason-codes.json の細目の what の逐語。影響と次の手段は上の 2 つのまま。
 # 試験で突き合わせる）
-BB_SU_CODEX_WHAT='この版（0.1.1）の Codex では、診断・再確認・参照資料の点検を始められない（Codex には 0.2.0 で対応する予定）'
+BB_SU_CODEX_WHAT='Codex では、診断・再確認・参照資料の点検を始められない（このプラグインを使えるのは Claude Code だけ）'
 
 bb_emit() {
   # $1 終了コード  $2 cmd（検証した語）  $3 run_id（検証済みか空）  $4 表示の 1 行（固定文）
@@ -474,11 +479,21 @@ bb_has_sha_tool() {
   command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1
 }
 
+bb_node_ok() {
+  # フックが使う Node.js（BB_NODE_MIN 以上）を、フックと同じ決め方で起動できるか。B01 が canary の待ち（pending）を置いた後に node を
+  # 起こせないと、守りのフックは判定できずに、ほかのセッションも含むすべての道具の呼び出しを止め、記録を片づけるフックも動かない。その印を
+  # 置く前に止める。フックと同じランチャーに、起動した時の PATH を渡して起こす（PATH の絞り方と、node の動作を変える変数の外し方が同じに
+  # なる。種類を lifecycle にして目印を渡さないので、起こせなければ何も表示せずに終わる）
+  local out
+  out=$(PATH=$BB_PATH0 /bin/bash -p "$BB_SCRIPTS/_shared/launch/launch.sh" lifecycle "$BB_SCRIPTS_NATIVE/entry/node_version.mjs" node-version 2>/dev/null) || return 1
+  [[ $out =~ $BB_RE_NODE ]] && [ "${BASH_REMATCH[1]}" -ge "$BB_NODE_MIN" ]
+}
+
 bb_python_env_ok() {
   # B01・B34 で venv を作る前に、組み込みの命令だけで確かめる（外部の命令を起動しない）。有効な Python の仮想環境（VIRTUAL_ENV・CONDA_PREFIX）か、
   # 起動した時の PATH（BB_PATH0）に空・相対の項目か、綴りに . か .. の段がある絶対の項目（/./・/../ を含む・末尾が /. か /..。末尾の /. は下の
   # 親を 1 つずらし、字句の .. は仮想環境の中を外に見せるので、ファイルシステムで解かずに相対の項目と同じに数える。止めすぎの側。フックの
-  # canary の段の guard_path_flag と同じ規則）か、親のフォルダに pyvenv.cfg がある項目（venv の bin・Scripts）があれば 1 を返し、種類を
+  # canary の段〔hooks/places.mjs の pathMarked〕と同じ規則）か、親のフォルダに pyvenv.cfg がある項目（venv の bin・Scripts）があれば 1 を返し、種類を
   # BB_PYENV_KIND に入れる。PATH の整え（sp_safe_path）が除くのは作業ディレクトリ・CLAUDE_PROJECT_DIR の下だけで、作業ディレクトリの外にある
   # 対象の .venv/bin は残り、setup_venv.sh がそこの python3 を探し得るので、始める前に止める（その PATH の先頭の bash が bb.sh を起動した後では
   # 防げない。その前提は FT-S5 に書く）。作業ディレクトリと CLAUDE_PROJECT_DIR の下の項目は、ここでは止めない（bb.sh の外部の命令は
@@ -762,6 +777,8 @@ bb_session_start() {
   bb_require_python_env "session start"
   # 記録した python の確かめ（bb_load_venv）に sha256sum か shasum が要る（作業フォルダを作る前に止める）
   bb_has_sha_tool || bb_fail 13 "session start" "" "$BB_MSG_SHA"
+  # フックが使う Node.js（参照資料の点検は診断区間を始めず、フックの待ちの印も置かないので確かめない）
+  [ "$mode" = refresh ] || bb_node_ok || bb_fail 13 "session start" "" "$BB_MSG_NODE"
   # 基点の下の work・pending・control・registry のリンクは、作業フォルダと venv を作る前に止める
   bb_base_dirs_ok "$BB_BASE" || bb_fail 13 "session start" "" "$BB_MSG_BASE_LINK"
   bb_new_run || bb_fail 13 "session start" "" "$BB_MSG_WORK"
@@ -853,6 +870,8 @@ bb_selftest() {
   local rc hooks=missing out line
   # B01 と同じく、有効な Python の仮想環境と、PATH の相対の項目・仮想環境の中の項目があれば、作業フォルダと venv を作る前に止める
   bb_require_python_env selftest
+  # フックの試験が Node.js を使う
+  bb_node_ok || bb_fail 13 selftest "" "$BB_MSG_NODE"
   bb_base_dirs_ok "$BB_BASE" || bb_fail 13 selftest "" "$BB_MSG_BASE_LINK"
   bb_new_run || bb_fail 13 selftest "" "$BB_MSG_WORK"
   bb_setup_new_venv selftest
@@ -885,7 +904,7 @@ bb_selftest() {
 bb_main() {
   local arg prev run= nonce= form ok=
   # Codex のセッションは、サブコマンドによらず最初に止める（引数の形・ホームの確かめより前で、作業フォルダもホームの下のものも作らない。
-  # クラウドの印と入口の値の確かめより前。この版は Codex での診断・再確認・点検に対応していない。メンテナが端末で打つ selftest も止まる）。
+  # クラウドの印と入口の値の確かめより前。Codex では使えない。メンテナが端末で打つ selftest も止まる）。
   # 見分けは環境変数だけなので境界ではない（止める向きの予備の守り）
   if bb_is_codex; then
     bb_unsupported host_codex "$(bb_cmd_word "$@")"

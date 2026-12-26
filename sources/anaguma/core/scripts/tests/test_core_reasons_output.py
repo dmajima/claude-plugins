@@ -189,14 +189,15 @@ class Order(unittest.TestCase):
         self.assertNotIn("Cowork", surface_stop["next"])
         # 何が起きたかは括弧の中も含めて 1 文（bb.sh の BB_SU_WHAT と同じ文。一致は test_entry_bbsh_surface が見る）
         self.assertNotIn("。", book.get("SURFACE_UNSUPPORTED")["what"])
-        # Codex のセッション（細目 host_codex）は細目の何が起きたか（この版の Codex では診断・再確認・参照資料の点検を始めないこと・
-        # 0.2.0 で対応する予定であること）を出し、影響と次の手段は項目の文のまま（作業フォルダを作っていない・Claude Code の面で実行する）。
-        # ほかの細目の文は変わらない。版を約束する言い方は「0.2.0 で対応する予定」にそろえ、「次の版」と書かない（0.1 系の版を出すと誤りになる）
+        # Codex のセッション（細目 host_codex）は細目の何が起きたか（Codex では診断・再確認・参照資料の点検を始めないことと、使えるのは
+        # Claude Code だけであること）を出し、影響と次の手段は項目の文のまま（作業フォルダを作っていない・Claude Code の面で実行する）。
+        # ほかの細目の文は変わらない。対応の予定（「次の版」「予定」）を書かない
         codex = book.stop("SURFACE_UNSUPPORTED", detail="host_codex")
         self.assertEqual(book.detail_whats["SURFACE_UNSUPPORTED"], {"host_codex": codex["what"]})
-        self.assertEqual(codex["what"], "この版（0.1.1）の Codex では、診断・再確認・参照資料の点検を始められない（Codex には 0.2.0 で対応する予定）")
+        self.assertEqual(codex["what"], "Codex では、診断・再確認・参照資料の点検を始められない（このプラグインを使えるのは Claude Code だけ）")
         self.assertIn("参照資料の点検", codex["what"])
         self.assertNotIn("次の版", codex["what"])
+        self.assertNotIn("予定", codex["what"])
         self.assertNotIn("。", codex["what"])
         self.assertNotEqual(codex["what"], surface_stop["what"])
         self.assertEqual((codex["impact"], codex["next"]), (surface_stop["impact"], surface_stop["next"]))

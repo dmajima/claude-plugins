@@ -1,11 +1,14 @@
 """理由コードの正本の検査。
 
 配布物（SKILL.md・references・scripts・evals・エージェント・コマンド・README）に現れる大文字の符号
-（英大文字で始まり、下線でつないだ大文字と数字の語。例 OUT_OF_SCOPE）が、すべて severity/reason-codes.json の一覧にあり、
+（英大文字で始まり、下線でつないだ大文字と数字の語。例 OUT_OF_SCOPE）が、すべて references/severity/reason-codes.json の一覧にあり、
 別名を持たないことを確かめる。理由コードでない大文字の名前は次の 2 つで見分ける:
-- プログラムの名前: scripts の Python の識別子（AST。試験の識別子を含む）と、*.sh の変数の名前。どちらも配布物から自動で集める
-- NON_REASON: 環境変数・対象の側の設定の鍵・外部の識別子。新しく書くときはここに足す（区分と理由を添える）
+- プログラムの名前: scripts の Python の識別子（AST。試験の識別子を含む）と、*.sh の変数と *.mjs の識別子の名前。どれも配布物から自動で
+  集める（*.mjs は、注記と引用符の中を除いた本文の語。引用符の中の符号は理由コードの値になり得るので、集めない）
+- NON_REASON: 環境変数・対象の側の設定の鍵・外部の識別子・フックの結果の符号。新しく書くときはここに足す（区分と理由を添える）
 試験（tests/・hooks/tests/）は、一覧の外のコードが拒まれることを確かめるために一覧の外の符号を書くので対象外。
+共有の部品（scripts/_shared/ のランチャー）の理由の符号は、このプラグインの理由コードではないので対象外（distribution.py の
+「検査の対象」の節の (4)）。
 フックの判定の符号（allow.fast などの小文字のドット区切り）は形が違うので当たらない。
 """
 import sys
@@ -23,12 +26,12 @@ from checks import distribution
 
 BOOK = "references/severity/reason-codes.json"
 TOKEN = re.compile(r"(?<![A-Za-z0-9_])[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+(?![A-Za-z0-9_])")
-EXCLUDE = ("references/licenses/",)  # 試験は distribution.doc_entries が除く
+EXCLUDE = ("references/licenses/",) + distribution.SHARED  # 試験は distribution.doc_entries が除く
 EXCLUDE_SUFFIXES = (".sha256",)
 
 # 理由コードでない大文字の名前（区分ごと。プログラムの識別子と *.sh の変数は自動で集めるので、ここには書かない）
 NON_REASON = frozenset((
-    # 環境変数（本プラグインが読む・消す・固定する・確かめる名前。core/envpolicy.py・guard.sh・bb.sh・setup の文書）
+    # 環境変数（本プラグインが読む・消す・固定する・確かめる名前。core/envpolicy.py・フックの処理・bb.sh・setup の文書）
     "CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA", "CLAUDE_SKILL_DIR", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT",
     "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_SESSION_ID", "BASH_ENV", "BASH_REMATCH", "BASH_SOURCE",
     # クラウドのセッションの印（B01 の面の判定）とフックが W を探す候補（面の表の hook_base_sources）
@@ -52,15 +55,19 @@ NON_REASON = frozenset((
     "CVSS_V2", "CVSS_V3", "CVSS_V4", "A01_2025", "ISSUE_TEMPLATE", "CERT_NONE", "BASH_ARGV0",
     # 外部の識別子（Python の tokenize の字句の種類。版によって無いので checks/internal_ids.py が名前で引く）
     "FSTRING_MIDDLE", "TSTRING_MIDDLE",
-    # 外部の識別子（Windows のパスの長さの上限〔260 文字〕の名前。長いパスの案内〔ops/env-guide.md・ops/limits.md〕と core/safe_io.py の
+    # 外部の識別子（Windows のパスの長さの上限〔260 文字〕の名前。長いパスの案内〔references/ops/env-guide.md・references/ops/limits.md〕と core/safe_io.py の
     # 書き込みの失敗の表示と注記が書く）
     "MAX_PATH",
-    # 外部の識別子（Codex のモデルのシェルから WSL の bash を起こせなかったときの、WSL のエラーの名前。Codex の確かめの記録と観測の文
-    # 〔ops/release-checks.md・ops/limits.md・hosts/codex.md〕が書く）
-    "E_ACCESSDENIED",
-    # 外部の環境変数（OpenAI の宛先を替える変数。codex exec の既定の provider がこれを使わないことを、メンテナ向けの注意
-    # 〔ops/release-checks.md の 3 章〕が書く。本プラグインは読まない）
-    "OPENAI_BASE_URL",
+    # 外部の環境変数（開発元のリポジトリの試験に python の場所を渡す。メンテナ向けの手順〔references/ops/release-checks.md〕だけが書く。
+    # 本プラグインは読まない）
+    "V100_PLUGIN_PYTHON",
+    # 共有のランチャーと入口（scripts/_shared/launch/）の理由の符号。守りのフックが判定できずに止めたときに「[window-guard] blocked: 」の後ろに
+    # 出る（references/ops/incident.md の 1 章の表が、直し方と並べて書く。TIME_LIMIT・INPUT_INVALID はフックの入口と処理も使う）
+    "NODE_MISSING", "NODE_TOO_OLD", "HOME_UNKNOWN", "MARKER_UNREADABLE", "DIRECTORY_UNKNOWN", "TIME_LIMIT", "INPUT_INVALID",
+    "INPUT_TOO_LARGE", "ENTRY_LOAD",
+    # フックの処理（scripts/hooks/guard.mjs・seal.mjs）が入口に返す結果の符号（利用者にもモデルにも、符号ではなく止めの文が出る）
+    "WINDOW_FAILED", "WINDOW_DENIED", "CANARY_FAILED", "SESSION_UNKNOWN", "CLEAR_HANDOFF", "WINDOW_MISSING", "PYTHON_UNCONFIRMED",
+    "CHECK_FAILED",
 ))
 
 _SH_NAMES = (
@@ -68,6 +75,11 @@ _SH_NAMES = (
     re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)"),
     re.compile(r"\b(?:local|export|readonly|unset|declare|typeset)\s+(?:-[A-Za-z]+\s+)*([A-Za-z_][A-Za-z0-9_]*)"),
 )
+
+
+# *.mjs の本文から除く部分（注記と、引用符・バッククォートの中）と、残りの識別子
+_JS_SKIP = re.compile(r"//[^\n]*|/\*.*?\*/|'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"|`(?:[^`\\]|\\.)*`", re.S)
+_JS_NAME = re.compile(r"(?<![A-Za-z0-9_$])[A-Za-z_][A-Za-z0-9_]*")
 
 
 def book_codes(root=None):
@@ -87,7 +99,7 @@ def book_codes(root=None):
 
 
 def program_symbols(root=None):
-    """scripts の Python の識別子（試験を含む。識別子は理由コードの値ではない）と、*.sh の変数の名前"""
+    """scripts の Python の識別子（試験を含む。識別子は理由コードの値ではない）と、*.sh の変数・*.mjs の識別子の名前"""
     root = distribution.pin(root)
     names = set()
     for item in distribution.code_entries(root):
@@ -114,6 +126,8 @@ def program_symbols(root=None):
     for item in distribution.text_entries(root, suffixes=(".sh",)):
         for pattern in _SH_NAMES:
             names.update(match.group(1) for match in pattern.finditer(item.text))
+    for item in distribution.text_entries(root, suffixes=(".mjs",)):
+        names.update(_JS_NAME.findall(_JS_SKIP.sub(" ", item.text)))
     return names
 
 

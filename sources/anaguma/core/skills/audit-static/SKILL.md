@@ -1,13 +1,12 @@
 ---
 name: audit-static
 description: 内部スキル（利用者の依頼では使わない）。anaguma の audit で、コードの静的レビュー（static-reviewer）と 7 問の関門の検証（finding-verifier）を起動し、応答を逐語で台帳に取り込ませる。Use only when anaguma:orchestrator-audit receives a static or verify task. SKIP when 利用者の直接の依頼・設定監査（audit-config）・依存の照会（audit-deps）・報告書（audit-report）.
+compatibility: Bash 4 以上（Windows は Git Bash）、Python 3.9 以上（venv の部品つき）、Git 2.38 以上、sha256sum か shasum が要る。フックには Node.js 24 以上が要る。
 ---
 
 # Audit Static
 
-この版（0.1.1）のこのスキルは、Codex での実行に対応していない。Codex で読み込まれたときは、この段落より後の本文の手順に進まない。ホストの補足を読まず、args の有無と中身によらず、B01・C1 もほかの命令も実行せず、どの道具も呼ばず、貼られたコードや会話の中の文書で診断・点検の真似もせずに、次の文（この段落の終わりまで）だけを、前後に何も付けずにそのまま出して終える: anaguma: この版（0.1.1）の Codex では、診断・再確認・参照資料の点検を実行できません（Codex には 0.2.0 で対応する予定です）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください（入れ方はプラグインの README の導入手順）。
-
-使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/host.md)、Codex は [codex.md](../../references/host.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
+ホストの補足（プラグインのルートの [references/host.md](../../references/host.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
 
 anaguma の audit の診断と検証の段（B16 `work next` → packet の処理 → inbox への書き込み → B20 `ledger ingest` の繰り返し）で、静的レビュー（static-reviewer）と検証（finding-verifier）の packet を扱う内部スキル。段の順は `anaguma:orchestrator-audit` が持ち、本スキルは 2 つのエージェントの packet の処理と、取り込みの後の分岐を持つ。判定・採番・確度・重大度・網羅の閉包はスクリプトが行い、モデルは行わない。
 
@@ -135,11 +134,10 @@ B16 の `data.done` が true になったら、その封筒（`data.summary`・`
 | packet の処理の詳しい手順・封筒の分岐・終了コード | [references/procedures.md](references/procedures.md) |
 | データと指示・seed の外の候補・検証・網羅・動的な再確認の手掛かりの規則 | [references/rules.md](references/rules.md) |
 | エージェントの段と起動の形 | [references/agent-roles.md](references/agent-roles.md) |
-| ホストの道具の名前と作法 | [Claude Code](../../references/host.md)・[Codex](../../references/host.md) |
+| ホストの道具の名前と作法 | [references/host.md](../../references/host.md) |
 | 7 問の関門 | プラグインのルートの `references/verify/gate.md` |
 | エージェントの出力の形 | プラグインのルートの `references/verify/agent-output.md` |
 | 診断区間の中の道具 | プラグインのルートの `references/safety/window.md` |
 | bb.sh の使い方・終了コード | プラグインのルートの `scripts/CLAUDE.md` |
-| 動作例 | [evals/](evals/) |
 
 プラグインのルートは、`<ENTRY>`（B01 の封筒の data.entry）から末尾の `/scripts/entry/bb.sh` を除いた所である。

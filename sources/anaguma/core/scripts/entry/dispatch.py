@@ -6,7 +6,7 @@
 # Desktop 対応:
 # - B03 は面を surface.decide で決め（state.surface と診断区間の印の surface）、canary-seen をその実行の run_id だけ数える。診断区間を始めるときは
 #   attended と provisional_issued を判定の前に戻す
-# 0.1.0 の面の絞り込み（bash の段の B01 が先に止め、ここはその後の段）:
+# 面の絞り込み（bash の段の B01 が先に止め、ここはその後の段）:
 # - B03 の判定が対応の外の面（surface.is_unsupported。フックの環境の入口の値が一覧に無い。Cowork とチャットを含む）なら、診断区間を始めずに
 #   SURFACE_UNSUPPORTED（細目 entrypoint。終了コード 10・session end へ）で止め、state の surface に残す
 # - その実行の B04〜B30 は、state の surface が対応の外の面なら SURFACE_UNSUPPORTED で止める（知らない面で診断を進めない）
@@ -113,7 +113,7 @@ NOT_INGESTED_UNCHECKED = "packet の結果の取り込みを確かめられま�
 WINDOW_LOST_IMPACT_SEALED = "診断区間が終わった後の手順を実行していない（診断区間を始めたセッションは封印のモードで、読み取りなどの一部の道具と、この実行の session end のほかの呼び出しはフックが止める）"
 WINDOW_LOST_IMPACT_UNSEALED = "診断区間が終わった後の手順を実行していない（診断区間を始めたセッションの封印も無いため、診断区間の外の道具の呼び出しはフックが止めない）"
 # B01 の表示の、ほかのセッションの残った封印の 1 行（件数と外し方の案内だけ。session_id とパスと外す命令の場所は出さず、手順の文書を
-# 示す。数え方は leftover_seals）。括弧の中の文は seal.sh の起動の知らせ（seal_leftover_notice）と同じ（試験で一致を確かめる）
+# 示す。数え方は leftover_seals）。括弧の中の文は、セッションの始まりのフックの知らせ（hooks/seal.mjs の leftover）と同じ（試験で一致を確かめる）
 LEFTOVER_SEALS_MESSAGE = (
     "ほかのセッションの封印が %d 件残っています（端末を閉じたなどで、セッションの終わりの処理が届かなかったときに残ります。"
     "封印を置いてからも会話の記録の最後の更新からも 8 時間を過ぎたものだけを数えています）。"
@@ -121,11 +121,10 @@ LEFTOVER_SEALS_MESSAGE = (
     "（手順はプラグインの references/ops/incident.md の 4 章の先頭）"
 )
 # 残った封印に数えない、開いたままかもしれないセッションの目安（封印を置いてから・会話の記録を更新してからの秒数。診断区間の最長と同じ
-# 8 時間。seal.sh の SEAL_RECENT_S と同じ値）
+# 8 時間。hooks/seal.mjs の recent と同じ値）
 LEFTOVER_SEAL_RECENT_S = 28800
-# seal.sh と同じ形で読む: ほかのセッションの封印の、続きのセッションの印の欄（SEAL_RE_CARRIED）・session_id の形のフォルダの名前
-# （SEAL_RE_SID_NAME。fullmatch で使う）・封印を読む上限（SEAL_FILE_MAX。超える封印の carried_from は使わない）。どれも試験で seal.sh の値との
-# 一致を確かめる
+# フック（hooks/seal.mjs・records.mjs）と同じ形で読む: ほかのセッションの封印の、続きのセッションの印の欄（carried_from）・session_id の形の
+# フォルダの名前（fullmatch で使う）・封印を読む上限（超える封印の carried_from は使わない）。どれも試験でフックの値との一致を確かめる
 _CARRIED_FROM = re.compile(r'"carried_from":"([A-Za-z0-9._-]{1,128})"')
 _SID_NAME = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _SEAL_READ_MAX = 65536
@@ -150,7 +149,7 @@ NOT_CONFIRMED_CAUSE_MESSAGE = "診断区間を始めませんでした。原因�
 SURFACE_DETAILS = {"profiles": "surface_table", "copies": "copies", "tool": "tool_unknown", "entrypoint": "surface_unsupported"}
 DETAIL_MESSAGES = {"copies": COPIES_MESSAGE, "surface_table": SURFACE_TABLE_MESSAGE, "tool_unknown": TOOL_UNKNOWN_MESSAGE}
 
-# ---- 0.1.0 の面の絞り込み（理由コード SURFACE_UNSUPPORTED の細目と表示の 1 行目）----
+# ---- 面の絞り込み（理由コード SURFACE_UNSUPPORTED の細目と表示の 1 行目）----
 SURFACE_UNSUPPORTED = "SURFACE_UNSUPPORTED"
 # surface.decide の対応の外の理由 → SURFACE_UNSUPPORTED の細目（bash の段の B01 の細目 remote・entrypoint と同じ名前）
 UNSUPPORTED_DETAILS = {"entrypoint": "entrypoint"}
@@ -376,7 +375,7 @@ def _work_paths(deps, run_id):
 
 def _home_of(deps):
     """ホーム: ホーム側の基点の綴り（bb.sh・フックと同じ規則で決めた場所。Windows は USERPROFILE の下）から names.DATA_ROOT_RELATIVE の
-    部分を外した綴り。リンクは解かない（seal.sh の SEAL_HOME と同じく、~/.claude などがリンクでも、その綴りのまま会話の記録を探す）"""
+    部分を外した綴り。リンクは解かない（フックと同じく、~/.claude などがリンクでも、その綴りのまま会話の記録を探す）"""
     home = os.path.abspath(deps.home_base)
     for _part in names.DATA_ROOT_RELATIVE:
         home = os.path.dirname(home)
@@ -396,7 +395,7 @@ def _slashed(path):
 
 def _config_root(home, config):
     """CLAUDE_CONFIG_DIR の値 config（空でない）から、会話の記録の projects を置く場所の綴りを返す。確かめられない値なら None（その場所に
-    触れず、接続も起こさない）。seal.sh の seal_config_root と同じ規則で（試験で件数を突き合わせる）、次のとおり:
+    触れず、接続も起こさない）。フック（hooks/seal.mjs の configRoot）と同じ規則で（試験で件数を突き合わせる）、次のとおり:
     - ネットワークや装置の場所の綴り（netspell.path_network。区切り 2 つ・区切りと ? 2 つで始まる綴りと、Windows でない OS の /net）は使わない
     - Windows は、区切りを / にしてドライブ文字・コロン・区切りで始まる絶対パスだけを使う（区切り 1 つで始まる綴りは、Git Bash と
       Claude Code で指す場所が違い、Python の版でも絶対パスかの扱いが違う）。ほかの OS は / で始まる絶対パスだけを使う
@@ -457,7 +456,7 @@ def _log_folders(folders):
     """会話の記録のフォルダ（projects の下の、. で始まらない名前のリンクでないフォルダ）の並び。ホームの綴り（<ホーム>/.claude を含む）の
     リンクはそのまま通す（CLAUDE_CONFIG_DIR のホームから下は、_config_root がリンクでないことを確かめてある）が、projects と、その下の
     リンクはたどらない。確かめられない（projects がリンクかフォルダでないか読めない・その下に
-    リンクがある）ときは None（どのセッションの会話の記録も確かめられないので、呼び手は数えない。seal.sh の seal_talk_roots と同じ規則）。
+    リンクがある）ときは None（どのセッションの会話の記録も確かめられないので、呼び手は数えない。hooks/seal.mjs の talkFolders と同じ規則）。
     無い projects は飛ばす"""
     found = []
     for folder in folders:
@@ -497,9 +496,9 @@ def _talk_maybe_open(logs, sid, limit):
 
 
 def leftover_seals(deps):
-    """ほかのセッションの残った封印の数（seal.sh の起動の知らせと同じ数え方。B01 は自分の session_id を知らないので、すべてをほかの
+    """ほかのセッションの残った封印の数（セッションの始まりのフックの知らせと同じ数え方。B01 は自分の session_id を知らないので、すべてをほかの
     セッションとして数える）。control/<sid>/seal.json に何かが在る（フォルダ・壊れたものも）セッションのうち、開いたままかもしれない
-    ものと確かめられないものを除いた数で、除くのは次のどれかに当たるもの（seal.sh の seal_leftover_scan と同じ規則。試験で突き合わせる）:
+    ものと確かめられないものを除いた数で、除くのは次のどれかに当たるもの（hooks/seal.mjs の leftover と同じ規則。試験で突き合わせる）:
     (a) セッションのフォルダか封印がリンク（リンクの先へは行かない。確かめられないので数えない）
     (b) 診断区間の印（control/<sid>/window.json）が在る
     (c) ほかのセッションの封印（session_id の形の名前のリンクでないフォルダの、リンクでない通常のファイルで、中の session_id がそのセッション）の

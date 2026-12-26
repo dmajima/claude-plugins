@@ -9,7 +9,6 @@ import contextlib
 import io
 import json
 import os
-import re
 import shutil
 import tempfile
 import unittest
@@ -32,6 +31,7 @@ PLAN = "ab" * 32
 ROOT = "C:/plug"
 ENTRY = ROOT + "/scripts/entry/bb.sh"
 B26 = 'bash "%s" probe run --run %s --plan-hash %s --nonce %s' % (ENTRY, RUN, PLAN, NONCE)
+STOP_LINE = guard.STOP_LINE % (names.DATA_ROOT_SLASH, names.DATA_ROOT_SLASH, SID)
 
 
 def load_table(name):
@@ -177,11 +177,6 @@ AGENT_ORDER_ROWS = (
 )
 
 
-# デモの確かめ（orchestrator-audit/evals/demo.sh の agents。LD-130 の (6)）が、run_in_background の形で止められた Agent の呼び出しを
-# 見分けるために持つ理由文の決まった部分の代入の行（demo.sh は文字列として読み、実行しない）
-DEMO_REASON = re.compile(r'^background_reason = "([^"\\\n]+)"$', re.MULTILINE)
-
-
 def agent_input(value):
     """AGENT_GOOD の run_in_background を value にした tool_input（MISSING なら欄を除く）"""
     tool_input = dict(AGENT_GOOD)
@@ -293,18 +288,6 @@ class AgentBackground(GuardBase):
         self.assertNotEqual(reason, guard.REASONS["deny.agent"])
         self.assertEqual(sorted(guard.MODEL_HINTS), ["deny.agent_background"])
 
-    def test_demo_matches_reason(self):
-        # demo.sh の background_reason は、この理由文の部分で、ほかの理由文には無い（理由文を変えたら demo.sh も直す。ずれると、
-        # デモが呼び直しの前の呼び出しを NG に数えるか、ほかの理由で止められた呼び出しを NG から外す）。代入の行がちょうど 1 つ
-        # 取り出せなければ落とす（空の合格にしない）
-        path = os.path.join(paths.plugin_root(), "skills", "orchestrator-audit", "evals", "demo.sh")
-        with open(path, encoding="utf-8") as handle:
-            found = DEMO_REASON.findall(handle.read())
-        self.assertEqual(len(found), 1, "demo.sh に background_reason の代入の行がちょうど 1 つありません（%d 行）" % len(found))
-        marker = found[0]
-        self.assertIn(marker, guard.REASONS["deny.agent_background"])
-        self.assertEqual([code for code, text in sorted(guard.REASONS.items()) if marker in text], ["deny.agent_background"])
-
 
 # 改名の前の名前空間（旧い名前）。この試験のファイルが旧い名前の lint（checks/oldname.py）に掛からないよう、綴りを分けて組み立てる
 OLD_NAMESPACE = "bug" + "-bounty:"
@@ -360,7 +343,7 @@ class DenyText(GuardBase):
             hook_input("Agent", dict(AGENT_GOOD, run_in_background=True)),
             b"{",
         )
-        base = safe_io.to_slash(paths.home_base(self.deps))
+        place = "ホームの " + names.DATA_ROOT_SLASH + "/control/"
         for raw in raws:
             with self.subTest(raw=raw[:60]):
                 decision = self.decide(raw)
@@ -371,12 +354,13 @@ class DenyText(GuardBase):
                 self.assertEqual(decision.lines[:len(head)], head)
                 if guard.shows_stop_line(decision.code):
                     self.assertEqual(len(decision.lines), len(head) + 1)
-                    self.assertIn(base + "/control/STOP", decision.lines[-1])
-                    self.assertIn(base + "/control/" + SID + "/STOP", decision.lines[-1])
+                    self.assertIn(place + "STOP", decision.lines[-1])
+                    self.assertIn(place + SID + "/STOP", decision.lines[-1])
                 else:
                     self.assertEqual(len(decision.lines), len(head))
                 text = "\n".join(decision.lines)
-                for forbidden in ("window close", 'bash "', ENTRY, "--run", "--nonce", "canary fire"):
+                # モデルに届くので、端末の場所（ホームの絶対パス）も書かない
+                for forbidden in ("window close", 'bash "', ENTRY, "--run", "--nonce", "canary fire", self.tmp, safe_io.to_slash(self.tmp)):
                     self.assertNotIn(forbidden, text)
 
 
@@ -404,9 +388,7 @@ class StopLine(GuardBase):
 
     def test_lines_by_code(self):
         self.open_window()
-        base = safe_io.to_slash(paths.home_base(self.deps))
-        stop_line = guard.STOP_LINE % (base, base, SID)
-        self.assertTrue(stop_line.startswith("送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: "))
+        self.assertTrue(STOP_LINE.startswith("送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: "))
         rows = (
             (hook_input("WebFetch", {"url": "x"}), "deny.not_allowed", True),
             (hook_input("mcp__srv__tool", {"x": 1}), "deny.not_allowed", True),
@@ -424,7 +406,7 @@ class StopLine(GuardBase):
                 self.assertEqual((decision.exit_code, decision.code), (2, code))
                 # 停止ファイルの行を出す止めの 1 行目の末尾は、対象の文言による誤動作の可能性（無害な止めは、利用者の操作が要らないこと）
                 self.assertEqual(decision.lines[0], guard.DENY_HEAD + guard.REASONS[code] + (guard.DENY_TAIL_STOP if stop else guard.DENY_TAIL))
-                self.assertEqual(decision.lines[1:], [stop_line] if stop else [])
+                self.assertEqual(decision.lines[1:], [STOP_LINE] if stop else [])
 
     def test_user_facing_wording(self):
         # 1 行目は利用者の操作が要らないことで終わる（手順の中の呼び出しなら、スキルが理由文を示して実行を終えるので
@@ -454,11 +436,10 @@ class StopLine(GuardBase):
                 self.assertIn(code, guard.REASONS)
                 self.assertIn("（モデル向け）", hint)
         # 呼び直しの形の 2 行目と停止ファイルの行の順（2 行目が先）。停止ファイルの行の付く符号に呼び直しの形を足しても順は同じ
-        base = safe_io.to_slash(paths.home_base(self.deps))
         with mock.patch.dict(guard.MODEL_HINTS, {"deny.not_allowed": "呼び直す形（モデル向け）: 試験"}):
-            lines = guard.deny_lines(guard.REASONS["deny.not_allowed"], self.deps, SID, "deny.not_allowed")
+            lines = guard.deny_lines(guard.REASONS["deny.not_allowed"], SID, "deny.not_allowed")
         self.assertEqual(lines, [guard.DENY_HEAD + guard.REASONS["deny.not_allowed"] + guard.DENY_TAIL_STOP,
-                                 "呼び直す形（モデル向け）: 試験", guard.STOP_LINE % (base, base, SID)])
+                                 "呼び直す形（モデル向け）: 試験", STOP_LINE])
 
     def test_internal_failure_in_main_shows_stop_line(self):
         # 判定の想定外の失敗（deny.internal）も停止ファイルの行を出す
@@ -467,16 +448,15 @@ class StopLine(GuardBase):
         with mock.patch.object(guard, "decide_window", side_effect=RuntimeError("x")):
             code = guard.main(["--phase", "window", "--sid", SID, "--env-flags", ""], deps=self.deps, stdin=io.BytesIO(b"{}"), stderr=err, plugin_root=ROOT)
         self.assertEqual(code, 2)
-        base = safe_io.to_slash(paths.home_base(self.deps))
         self.assertEqual(err.getvalue().split("\n"), [
             guard.DENY_HEAD + guard.REASONS["deny.internal"] + "・RuntimeError" + guard.DENY_TAIL_STOP,
-            guard.STOP_LINE % (base, base, SID),
+            STOP_LINE,
             "",
         ])
 
     def test_stop_tail_always_has_the_stop_line(self):
-        # 1 行目の末尾が「対象の文言による誤動作の可能性」（DENY_TAIL_STOP）の止めには、必ず停止ファイルの行が付く: 基点（ホーム）を決められない
-        # 想定外の失敗では、ホームからの綴りで場所を示す行（STOP_LINE_NO_BASE）を付ける
+        # 1 行目の末尾が「対象の文言による誤動作の可能性」（DENY_TAIL_STOP）の止めには、必ず停止ファイルの行が付く。基点（ホーム）を決められない
+        # 想定外の失敗でも同じ
         self.open_window()
         err = io.StringIO()
         with mock.patch.object(guard, "decide_window", side_effect=RuntimeError("x")), \
@@ -485,16 +465,14 @@ class StopLine(GuardBase):
         self.assertEqual(code, 2)
         self.assertEqual(err.getvalue().split("\n"), [
             guard.DENY_HEAD + guard.REASONS["deny.internal"] + "・RuntimeError" + guard.DENY_TAIL_STOP,
-            guard.STOP_LINE_NO_BASE % (names.DATA_ROOT_SLASH, names.DATA_ROOT_SLASH, SID),
+            STOP_LINE,
             "",
         ])
-        self.assertTrue(guard.STOP_LINE_NO_BASE.startswith(guard.STOP_LINE.split(": ")[0] + ": "))
         # 自己確認の段（canary）の読めない入力の止めも、診断区間の中と同じく停止ファイルの行が付く
-        base = safe_io.to_slash(paths.home_base(self.deps))
         decision = guard.decide_canary(b"\xff\xfe not json", SID, "", self.deps, ROOT, self.allow)
         self.assertEqual(decision.exit_code, 2)
         self.assertTrue(guard.shows_stop_line(decision.code), decision.code)
-        self.assertEqual(decision.lines, [guard.DENY_HEAD + guard.REASONS[decision.code] + guard.DENY_TAIL_STOP, guard.STOP_LINE % (base, base, SID)])
+        self.assertEqual(decision.lines, [guard.DENY_HEAD + guard.REASONS[decision.code] + guard.DENY_TAIL_STOP, STOP_LINE])
         for line in decision.lines:
             self.assertTrue(line.endswith(guard.DENY_TAIL_STOP) or line.startswith("送信を止めたいときだけ、"))
 
@@ -525,7 +503,7 @@ class MarkerStates(GuardBase):
         self.assertEqual(self.decide(hook_input("Edit", {})).code, "pass.expired")
 
     def test_missing_broken_future(self):
-        # guard.sh は印を見つけたときだけ python の段を起動するので、読み直せない印は止める側に倒す（基点の食い違い・競合）
+        # Node.js の段は印を見つけたときだけ python の段を起動するので、読み直せない印は止める側に倒す（基点の食い違い・競合）
         raw = hook_input("Edit", {"file_path": "x"})
         decision = self.decide(raw)
         self.assertEqual((decision.exit_code, decision.code), (2, "deny.marker_missing"))
@@ -542,7 +520,7 @@ class MarkerStates(GuardBase):
         self.assertEqual(self.decide(raw).code, "pass.marker_invalid")
 
     def test_base_mismatch(self):
-        # LD-56 の (5): bash の段の基点（Windows は USERPROFILE、ほかは HOME。LD-128 の (1)）と python の段のホーム側の基点が食い違えば止める
+        # LD-56 の (5): bash のスクリプトの基点（Windows は USERPROFILE、ほかは HOME。LD-128 の (1)）と python の段のホーム側の基点が食い違えば止める
         self.open_window()
         raw = hook_input("Read", {"file_path": "x"})
         home = os.path.join(self.tmp, "home")
@@ -558,7 +536,7 @@ class MarkerStates(GuardBase):
             self.assertEqual(guard.decide_window(raw, SID, self.deps.replace(env={"USERPROFILE": msys}), ROOT, self.allow).code, "allow.fast")
 
     def test_base_mismatch_follows_home_rule(self):
-        # LD-120 の補い 3（LD-128 の (1)）: bash の段は、Windows では USERPROFILE だけを使い、HOME の値は使わない（Git Bash の
+        # LD-120 の補い 3（LD-128 の (1)）: bash のスクリプトは、Windows では USERPROFILE だけを使い、HOME の値は使わない（Git Bash の
         # <作業ディレクトリ>/= の綴りがフォルダとして在っても使わない）。python の段も同じ規則でホームを決めてから比べる（ほかの OS は
         # HOME のまま）
         self.open_window()
@@ -581,7 +559,7 @@ class MarkerStates(GuardBase):
                 ({"HOME": bogus, "USERPROFILE": other}, "deny.base_mismatch"),
                 ({"HOME": other, "USERPROFILE": home}, "allow.fast"),
                 ({"HOME": home, "USERPROFILE": other}, "deny.base_mismatch"),
-                # ホームを確かめられない（bash の段は診断区間の外として通すので、python の段は比べない）
+                # bash のスクリプトがホームを確かめられないときは、比べない
                 ({"HOME": bogus, "USERPROFILE": ""}, "allow.fast"),
                 ({"HOME": bogus, "USERPROFILE": os.path.join(self.tmp, "nope")}, "allow.fast"),
             )
@@ -942,7 +920,7 @@ class Main(GuardBase):
                 self.assertEqual(code, 2)
                 self.assertIn("引数の形", err)
         self.assertEqual(guard.parse_args(["--phase", "canary", "--sid", SID, "--env-flags", "zz"]), ("canary", SID, "X", None))
-        # canary の段で guard.sh が足す PATH の印 R（入口の印の後ろ）は、そのまま受け取る。並びの違う形は X
+        # canary の段で guard.mjs が足す PATH の印 R（入口の印の後ろ）は、そのまま受け取る。並びの違う形は X
         for flags in ("R", "BR", "ER", "BER"):
             with self.subTest(flags=flags):
                 self.assertEqual(guard.parse_args(["--phase", "canary", "--sid", SID, "--env-flags", flags]), ("canary", SID, flags, None))
@@ -995,7 +973,7 @@ class Main(GuardBase):
             ("", {"PS4": "+ "}, "P"),
             ("BE", {"BASH_FUNC_a%%": "x", "SHELLOPTS": "x", "BASHOPTS": "x", "PS4": "x"}, "BEFSOP"),
             ("zz", {}, "X"),
-            # guard.sh の PATH の印 R も canary の記録に残る（B03 は空のときだけ合格）
+            # guard.mjs の PATH の印 R も canary の記録に残る（B03 は空のときだけ合格）
             ("R", {}, "R"),
             ("BR", {"PS4": "+ "}, "BRP"),
             ("BER", {"BASH_FUNC_a%%": "x", "SHELLOPTS": "x", "BASHOPTS": "x", "PS4": "x"}, "BERFSOP"),

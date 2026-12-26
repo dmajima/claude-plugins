@@ -25,7 +25,7 @@
 #   ネットワークの判定を済ませ（当たれば worktree_link_network。無視される所と入れ子の下を含む）、UTF-8 で表せない名前は
 #   name_unrepresentable の検査不能にする（walk 方式と git のフォルダの記録も同じ）。B30 の差分の行と data の changes のパスは
 #   表示の置き換え（_shown）を通す
-# - 読まないファイル（evidence/do-not-read.json に名前が当たるダンプ・ログ・バックアップ・本番データの複製）は、どちらの方式
+# - 読まないファイル（references/evidence/do-not-read.json に名前が当たるダンプ・ログ・バックアップ・本番データの複製）は、どちらの方式
 #   でも内容を開かず、大きさと mtime を記録する。一覧を読めなければ git 方式は検査不能
 # - walk 方式（git の管理外・対象がリポジトリの下のフォルダ・git が無い）: ファイルの大きさと mtime、フォルダとリンクの有無
 # - 上限の超過・safe.directory による停止・git の失敗・時間切れは「検査不能」（unverifiable）。「差分 0」と書かない
@@ -318,7 +318,7 @@ def _do_not_read_path():
 
 
 def _do_not_read_rules():
-    """evidence/do-not-read.json の照合の規則 [(小文字の suffixes, names の正規表現)]。読めない・形が違えば検査不能"""
+    """references/evidence/do-not-read.json の照合の規則 [(小文字の suffixes, names の正規表現)]。読めない・形が違えば検査不能"""
     if not _DO_NOT_READ_RULES:
         try:
             doc = safe_io.read_json(_do_not_read_path(), max_bytes=DO_NOT_READ_MAX_BYTES)

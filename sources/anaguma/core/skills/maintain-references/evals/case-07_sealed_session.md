@@ -37,6 +37,6 @@
 ## 関連ケース
 
 - `case-06_permission_denied.md`（利用者が確認を断ったとき）
-- 関連する試験: `test_hooks_seal.SealedDecisions.test_rows_without_window`, `test_hooks_seal.SealedParity.test_bash_and_python_agree`
+- 関連する試験: `test_hooks_seal.SealedDecisions.test_rows_without_window`, `test_hooks_seal.SealedParity.test_node_and_python_agree`
   - `test_hooks_seal.SealedDecisions.test_rows_without_window`: 封印のモードで Skill の呼び出しを封印の 2 行で止める（行 skill）
-  - `test_hooks_seal.SealedParity.test_bash_and_python_agree`: bash の段と python の段で同じ判定になる
+  - `test_hooks_seal.SealedParity.test_node_and_python_agree`: Node.js の段と python の段で同じ判定になる

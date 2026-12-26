@@ -1,6 +1,6 @@
 # 面の表と許可名の /2 の読み方・面の判定
 # - 面の表 references/safety/surface-profiles.json: 欄ごとの事実の入れ物（value・status〔assumed・observed・decided〕と
-#   observed か decided の参照）と、0.1.0 の不変条件（invariants）
+#   observed か decided の参照）と、不変条件（invariants）
 # - 許可名の /2 references/safety/window-allowlist.json: command_tools（tool_input の鍵の一覧・入力の欄の名前）・file_tools・
 #   check_form・進捗の道具を通す入口の値（progress_entrypoints）と、その場の有効な conditional（effective_conditional）
 # - 面の判定（decide。決まらない・食い違う・表を読めないときは unknown）
@@ -231,7 +231,7 @@ def profile_errors(data):
 
 
 def invariants(data):
-    """0.1.0 の不変条件（lint と読み込みの両方で確かめる。形が合った面の表に使う）"""
+    """不変条件（lint と読み込みの両方で確かめる。形が合った面の表に使う）"""
     surfaces = data["surfaces"]
     errors = []
 

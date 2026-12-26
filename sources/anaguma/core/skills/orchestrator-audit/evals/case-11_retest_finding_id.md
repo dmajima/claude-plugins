@@ -13,7 +13,7 @@
 
 ### Phase 1: 開始と開始前の検査
 
-- 補足（claude-code.md）を Read で 1 回読んでから、`bash "<スキルのフォルダ>/scripts/start/bb-start.sh" session start --mode retest`（`<スキルのフォルダ>` は、Skill の道具が示したこのスキルのフォルダの絶対パスの綴りのまま）→ B02 → B03
+- 補足（host.md）を Read で 1 回読んでから、`bash "<スキルのフォルダ>/scripts/start/bb-start.sh" session start --mode retest`（`<スキルのフォルダ>` は、Skill の道具が示したこのスキルのフォルダの絶対パスの綴りのまま）→ B02 → B03
 - args.txt に `<finding-id>` を逐語で Write → B04（指摘 ID から登録簿の対象を引く）→ B05 → B06
 
 ### Phase 2: 範囲の状態・対象の選択・静的の再検査・計画と承認

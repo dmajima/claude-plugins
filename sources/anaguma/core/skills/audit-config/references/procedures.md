@@ -11,7 +11,7 @@
 | packet の欄（エージェントが読む） | 内容 |
 |---|---|
 | `files` | 判定の対象の設定ファイル。`category` は在庫の設定の種類（[viewpoints.md](viewpoints.md) の 5 章） |
-| `viewpoints` | 判定する観点（`p_level` は P1 か P2。版の範囲の 0.1.0 で、areas に config を含むもの） |
+| `viewpoints` | 判定する観点（`p_level` は P1 か P2。観点表の版の区分が `0.1.0`〔この版で判定する範囲〕で、areas に config を含むもの） |
 | `candidates` | 言語に依存しない seed（`kind` が config の設定の兆候・secret の秘密の形）の一致。値は持たない |
 | `do_not_read`・`links` | 読まないファイルとリンク。エージェントは読まない |
 

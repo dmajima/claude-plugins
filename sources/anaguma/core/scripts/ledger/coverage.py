@@ -1,5 +1,5 @@
 # 網羅の閉包
-# 観点表（knowledge/viewpoints.json）の全項目に、次のどれか 1 つを必ず付ける。黙って穴を消さない
+# 観点表（references/knowledge/viewpoints.json）の全項目に、次のどれか 1 つを必ず付ける。黙って穴を消さない
 #   clean（異常なし）・finding（指摘あり）・not_applicable（対象外）・out_of_scope（範囲外）・
 #   unsupported（対象外〔この診断では扱わない〕）・not_performed（未実施。理由の符号つき）
 # - 版区分が 0.1.0 でない項目: 0.1.x・0.2.0・対象外 → unsupported、範囲外 → out_of_scope（「リポジトリの内容から判定できない項目」に出し、表の行にしない）

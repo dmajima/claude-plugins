@@ -456,7 +456,7 @@ class RemoteSettings(Base):
                 self.assert_refused(git_ro.DETAIL_REMOTE_FILES)
         # 空のフォルダは通す（古い git の雛形は .git/branches を空で作る）
         self.fresh()
-        os.makedirs(self.git_path("branches"))
+        os.makedirs(self.git_path("branches"), exist_ok=True)
         os.makedirs(self.git_path("remotes"))
         self.assert_passes()
 

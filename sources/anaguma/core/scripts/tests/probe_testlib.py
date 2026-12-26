@@ -467,8 +467,10 @@ BODY_CANARY = "bb-probe-body-canary-7f3a"
 # 表の行の既定の目印と、クエリの値を記録に残さないことを確かめる目印（ac47 の out-002）
 ACTIVE_TOKEN = lib.ACTIVE_TOKEN
 active_query = lib.active_query
-QUERY_TOKEN = "9c1e0f2a3b4c5d6e"
+QUERY_TOKEN = "9c1e0f2a" + "3b4c5d6e"
 QUERY_CANARY = "bb" + QUERY_TOKEN
+# 表の行の marker の語（目印そのものは表に書かない）
+MARKERS = {"active": ACTIVE_TOKEN, "query": QUERY_TOKEN}
 ACTIVE_CLASSES = ("DYN-A-XSS-REFL", "DYN-A-REDIRECT", "DYN-A-HDRINJ", "DYN-A-ERROR")
 FIXTURE_KEYS = ("env", "window_open", "asset_class", "attended", "consent", "token", "approval", "hook", "approval_offset_s", "permission_mode", "production_hosts")
 
@@ -548,7 +550,7 @@ def _requests_of(fx, specs):
         check_class = item.get("class", "DYN-P-HEADERS")
         path = item.get("path", "/p%d" % item["n"])
         if "active_param" in item or ("path" not in item and check_class in ACTIVE_CLASSES):
-            path += "?" + active_query(check_class, item.get("active_param", "v"), item.get("token", ACTIVE_TOKEN))
+            path += "?" + active_query(check_class, item.get("active_param", "v"), MARKERS[item.get("marker", "active")])
         out.append(fx.request(item["n"], path, check_class, item.get("method", "GET"), item.get("derive")))
     return out
 

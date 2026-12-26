@@ -675,6 +675,23 @@ class SameAsLsFilesOthers(Base):
         proc = self.sb.git(["ls-files", "-z", "--others", "--exclude-standard"], target, check=False)
         return proc.returncode, [p for p in proc.stdout.split("\0") if p], proc.stderr
 
+    def blank_lines(self, ignore):
+        target = self.target(files={".gitignore": ignore, "app.py": "x\n"})
+        for rel in ("docs/b.md", "build/x.txt", "new.txt"):
+            tl.write(os.path.join(target, *rel.split("/")), "x\n")
+        code, listed, err = self.others_raw(target)
+        self.assertEqual((code, sorted(listed)), (0, ["docs/b.md", "new.txt"]), err)
+        self.assert_passes(self.snapshot())
+        untracked = set(self.record(tree_guard.BEFORE_NAME)["entries"]) - self.tracked_of(target)
+        self.assertEqual(sorted(untracked), sorted(listed))
+
+    # 空行（CRLF）か空白だけの行のある .gitignore。git は、末尾に / を付けたフォルダをどれも無視と答えるので、/ を付けずに尋ねる
+    def test_blank_crlf_line_does_not_hide_folders(self):
+        self.blank_lines(b"build/\r\n\r\n")
+
+    def test_line_of_spaces_does_not_hide_folders(self):
+        self.blank_lines(b"build/\n   \n")
+
     def test_magic_looking_names_are_literal(self):
         # パスの指定の魔法に見える名前（: で始まる）も、頭に ./ を付けて渡すので字句どおりに照らす（全体が止まらない）。
         # Windows はファイル名に : を使えないので、ほかの OS でだけ置く

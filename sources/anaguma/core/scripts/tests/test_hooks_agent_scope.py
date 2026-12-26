@@ -1,4 +1,5 @@
-# サブエージェントの読み取りの範囲の試験（H-2・L-1。LD-131 の補い。hooks/guard.py の agent_read_ok・subagent_call と guard.sh の高速経路）
+# サブエージェントの読み取りの範囲の試験（H-2・L-1。LD-131 の補い。hooks/guard.py の agent_read_ok・subagent_call と、Node.js の段の
+# 高速経路〔hooks/lexical.mjs〕）
 # - 表（tables/ld131_agent_read_scope.json）: 診断区間の中で、入力の最上位に agent_id がある Read・Grep・Glob は、パスの欄の実体パスが診断区間の印の
 #   target_realpath か作業フォルダ（work.root）の下のときだけ通す（ほかは deny.agent_read_scope）。agent_id の無い呼び出しは今のまま
 # - 直接: target_realpath が無いときは止める・agent_id の形・~ で始まる値・理由文（場所と許可の形を書かない）・ネットワークの綴りは
@@ -6,7 +7,7 @@
 # - リンク: POSIX のシンボリックリンクと Windows の junction で、対象と作業フォルダの外へ出る読み取りを止める（realpath の後で包含を
 #   見る）。I-d（LD-131 の補い 2）: リンクを作れるはずの環境（Windows の junction・Windows でない OS のシンボリックリンク）で作れなければ
 #   失敗にする。Windows のシンボリックリンク（開発者モードが要る）は、作れなければ環境の未実施
-# - bash の段（guard_fast_ok）: "agent_id" の鍵の形がある Read・Grep・Glob は高速経路で通さない（python の段が範囲を見る）。bash の段が
+# - Node.js の段（quickOk）: "agent_id" の鍵の形がある Read・Grep・Glob は高速経路で通さない（python の段が範囲を見る）。Node.js の段が
 #   通すものは python の段も通す
 # 制御面と対象は一時フォルダに作る（利用者のホーム側の基点に触れない）。ネットワークは使わない（ホスト名は予約のドメインだけ）
 import sys
@@ -29,10 +30,11 @@ if _SCRIPTS not in sys.path:
 if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
+import hook_testlib  # noqa: E402
 from core import jsonio, names, netspell, paths, safe_io, window  # noqa: E402
 from core.deps import Deps  # noqa: E402
 from hooks import guard  # noqa: E402
-from test_hooks_paths import BASH, forbid_fs, run_bash  # noqa: E402
+from test_hooks_paths import fast, forbid_fs  # noqa: E402
 
 RUN = "r20261123T010203Z-1a2b3c4d"
 RUN2 = "r20261123T010204Z-5e6f7a8b"
@@ -654,9 +656,9 @@ def compact(tool, tool_input, agent_key='"agent_id":"a1",', cwd="C:/t"):
             '"tool_name":"%s","tool_input":%s,"tool_use_id":"t"}' % (SID, cwd, agent_key, tool, body))
 
 
-@unittest.skipIf(BASH is None, "環境: bash が見つからない")
+@unittest.skipIf(hook_testlib.NODE is None, "環境: node が見つからない")
 class AgentFastParity(ScopeBase):
-    """bash の段（guard_fast_ok）は "agent_id" の鍵の形がある Read・Grep・Glob を高速経路で通さない。通すものは python の段
+    """Node.js の段（quickOk）は "agent_id" の鍵の形がある Read・Grep・Glob を高速経路で通さない。通すものは python の段
     （decide_window）も通す"""
 
     def rows(self):
@@ -677,17 +679,15 @@ class AgentFastParity(ScopeBase):
             mention["pattern" if tool != "Read" else "x"] = '"agent_id":"a1"'
             rows.append(("%s-mention-%s" % (tool, tool_input), compact(tool, mention, "", target), None))
             rows.append(("%s-main-%s" % (tool, tool_input), compact(tool, tool_input, "", target), None))
-        # 高速許可のほかの道具は、agent_id があっても guard_fast_ok は通す（範囲を見るのは Read・Grep・Glob だけ。診断区間の中の段は、印の期限の
+        # 高速許可のほかの道具は、agent_id があっても quickOk は通す（範囲を見るのは Read・Grep・Glob だけ。診断区間の中の段は、印の期限の
         # 内と確かめてから通す。WindowFastDeferral）
         rows.append(("toolsearch-agent", compact("ToolSearch", {"query": "x"}, '"agent_id":"a1",', target), "yes"))
         return rows
 
-    def test_bash_routes_agent_reads(self):
+    def test_agent_reads_go_to_python(self):
         self.open_window()
         rows = self.rows()
-        body = ('OSTYPE=%s\nwhile IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; '
-                'if guard_fast_ok; then echo yes; else echo no; fi; done') % ("msys" if WINDOWS else "linux-gnu")
-        lines = run_bash(body, [raw for _name, raw, _want in rows])
+        lines = fast([raw for _name, raw, _want in rows])
         self.assertEqual(len(lines), len(rows))
         for (name, raw, want), line in zip(rows, lines):
             with self.subTest(row=name):
@@ -695,17 +695,16 @@ class AgentFastParity(ScopeBase):
                     self.assertEqual(line, want)
                 decision = guard.decide_window(raw.encode("utf-8"), SID, self.deps, ROOT, self.allow)
                 if line == "yes":
-                    self.assertEqual(decision.exit_code, 0, "bash の段だけが通した: " + decision.code)
+                    self.assertEqual(decision.exit_code, 0, "Node.js の段だけが通した: " + decision.code)
         # 対照: 鍵の形（"agent_id" と :）が無い・逃がされた綴りは当たらない。鍵の形は空白を挟んでも当たる
-        probe = 'while IFS= read -r h; do GUARD_HEAD=$h; if guard_agent_key; then echo yes; else echo no; fi; done'
         samples = ('{"a":"x","agent_id":"y"}', '{"agent_id" :1}', '{"x":{"agent_id":1}}', '{"a":"\\"agent_id\\":1"}', '{"a":"agent_id"}',
                    '{"agent_ids":1}', '{"my_agent_id":1}', '{"agent_id"}')
-        self.assertEqual(run_bash(probe, list(samples)), ["yes", "yes", "yes", "no", "no", "no", "no", "no"])
+        self.assertEqual(hook_testlib.call([["agent", text] for text in samples]), [True, True, True, False, False, False, False, False])
 
 
-@unittest.skipIf(BASH is None, "環境: bash が見つからない")
+@unittest.skipIf(hook_testlib.NODE is None, "環境: node が見つからない")
 class WindowFastDeferral(ScopeBase):
-    """L-1（LD-131 の補い）: guard.sh の診断区間の段（guard_in_window）は、"agent_id" の鍵の形がある入力と、全体が先頭 4 KB に収まらない入力を、
+    """L-1（LD-131 の補い）: Node.js の段の診断区間の判定（guard.mjs の inside）は、"agent_id" の鍵の形がある入力と、全体が先頭 4 KB に収まらない入力を、
     高速許可の道具でもすぐには通さず、印の期限の内と確かめてから通す。期限切れの印と封印のときは封印のモードで止める（期限を見る前に
     通すと、診断区間を終えた後も動くサブエージェントの呼び出しが封印のモードの判定に届かない）。python の段は動かさない（記録した python は無い）"""
 
@@ -715,15 +714,11 @@ class WindowFastDeferral(ScopeBase):
         self.open_window()
         if sealed:
             window.create_seal(self.deps, SID, RUN)
-        marker = safe_io.to_slash(paths.window_path(self.deps, SID))
-        body = (
-            "OSTYPE=%s\nguard_launch_ok() { return 0; }\nGUARD_SID='%s'\nGUARD_BASE='%s'\nGUARD_SEAL='%s'\n"
-            'while IFS= read -r h; do e=$(mktemp); ( GUARD_HEAD=${h:0:$GUARD_HEAD_MAX}; GUARD_COMPLETE=; [ "${#h}" -lt "$GUARD_HEAD_MAX" ] && GUARD_COMPLETE=1; '
-            "GUARD_MALFORMED=; guard_in_window '%s' ) >/dev/null 2>\"$e\"; rc=$?; err=; IFS= read -r -d '' err <\"$e\"; rm -f \"$e\"; "
-            'case $err in *"%s"*) echo "$rc:seal" ;; *) echo "$rc" ;; esac; done'
-        ) % ("msys" if WINDOWS else "linux-gnu", SID, safe_io.to_slash(self.home), safe_io.to_slash(paths.seal_path(self.deps, SID)), marker,
-             guard.SEAL_LINES[0])
-        return run_bash(body, [raw for _name, raw, _want in rows])
+        lines = []
+        for _name, raw, _want in rows:
+            done = hook_testlib.run_hook("PreToolUse", raw, os.path.join(self.tmp, "home"))
+            lines.append("%d%s" % (done.returncode, ":seal" if guard.SEAL_LINES[0] in done.stderr else ""))
+        return lines
 
     def rows(self):
         target = safe_io.to_slash(self.target)

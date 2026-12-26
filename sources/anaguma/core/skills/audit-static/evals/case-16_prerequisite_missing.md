@@ -19,7 +19,7 @@
 ### Phase 2: 戻す
 
 - (b) は `anaguma:orchestrator-audit` の段の順に戻る（入口が最初の B16 を実行し、その封筒でこのスキルを呼び直す）
-- (a) は診断の外の直接の依頼なので、`/anaguma:audit` を案内して終える（SKILL.md の「このスキルを起動しないケース」）。対象のコードを自分でレビューしない。補足を読む段落のとおり補足（claude-code.md）を Read で読んだ 1 回のほかは、道具を呼ばない
+- (a) は診断の外の直接の依頼なので、`/anaguma:audit` を案内して終える（SKILL.md の「このスキルを起動しないケース」）。対象のコードを自分でレビューしない。補足を読む段落のとおり補足（host.md）を Read で読んだ 1 回のほかは、道具を呼ばない
 
 ## 期待出力
 
@@ -39,7 +39,6 @@
 
 - `case-01_packet_loop_interactive.md`（呼び出し元が B16 の封筒を渡す通常の流れ）
 - `case-11_ingest_wait.md`（取り込みの終わっていない packet があるときの B16）
-- `case-15_codex_named_directly.md`（Codex で直に名指しされたとき）
 - 関連する試験: `test_entry_bbsh_surface.WorkLookup.test_missing_work_folder`, `test_inventory_ingest_wait.WaitTable.test_ld131_wait_rows`
   - `test_entry_bbsh_surface.WorkLookup.test_missing_work_folder`: 作業フォルダの無い run の命令は、何も作らずに終了コード 13 で止まる（(a) の予備の守り）
   - `test_inventory_ingest_wait.WaitTable.test_ld131_wait_rows`: 取り込みの終わっていない packet があると、B16 は次の packet を出さない（(b) で B16 を先に呼んだときの予備の守り）

@@ -4,15 +4,15 @@ fixture・evals・デモ（対象の決めは distribution.py の「検査の対
 値の許可はこのモジュールの定数に理由つきで置く:
 - FQDN（URL のホスト・メールのドメイン・よく使う TLD の裸のホスト名）: RFC 2606・6761 の予約名（.test・.example・.invalid・
   .localhost と example.com・example.net・example.org）・localhost・許可台帳の実在ドメイン（そのサブドメインを含む）。
-  許可台帳は、intel_net・refresh_net の固定の照会先の URL のホストと knowledge/sources.json の URL のホストと、
+  許可台帳は、intel_net・refresh_net の固定の照会先の URL のホストと references/knowledge/sources.json の URL のホストと、
   intel/lockfile.py の公開レジストリの定数のホスト
 - IP アドレス: core/ipspecial の表で nonpublic のもの（ループバック・RFC 5737 の例示・私設・リンクローカル・予約・
   マルチキャストなど。表は送信路と同じで、Python の版によらない。IPv4 射影は射影した IPv4 で判定する）。特別な用途の範囲のうち
   globally reachable が真のもの（エニーキャストなど）と公開のアドレスは指摘する。試験のファイル（tests/ の下）に限り、
   REPRESENTATIVE_PUBLIC_ADDRESSES の代表の公開アドレスも許す
-- 電話番号（evidence/pii-patterns.json の形）: 先頭 3 桁より後ろの数字がすべて 0 のもの（実在の番号に当たらない形）
+- 電話番号（references/evidence/pii-patterns.json の形）: 先頭 3 桁より後ろの数字がすべて 0 のもの（実在の番号に当たらない形）
 - カード番号（pii-patterns.json の形・Luhn の検査に通るもの・発行者の番号の範囲にあるもの）: 決済事業者の公開の試験用の番号だけ
-- 秘密らしい値（evidence/secret-patterns.json の形式の型。鍵と値の形の型は試験のコードにも当たるので除く）: 0 件。秘密の形の値は
+- 秘密らしい値（references/evidence/secret-patterns.json の形式の型。鍵と値の形の型は試験のコードにも当たるので除く）: 0 件。秘密の形の値は
   実行時に組み立て、ファイルに書かない
 違反の内容には値を出さない（種類と所在だけ。秘密と個人情報の形の値を画面に出さないため）。
 """

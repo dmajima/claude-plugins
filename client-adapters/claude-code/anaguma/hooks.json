@@ -1,0 +1,54 @@
+{
+  "formatVersion": 1,
+  "features": {
+    "window-guard": {
+      "PreToolUse": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "timeout": 30
+            }
+          ]
+        }
+      ]
+    },
+    "answer-record": {
+      "PostToolUse": [
+        {
+          "matcher": "AskUserQuestion",
+          "hooks": [
+            {
+              "type": "command",
+              "timeout": 30
+            }
+          ]
+        }
+      ]
+    },
+    "session-end": {
+      "SessionEnd": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "timeout": 10
+            }
+          ]
+        }
+      ]
+    },
+    "session-start": {
+      "SessionStart": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "timeout": 10
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -12,7 +12,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 import time
 import unittest
@@ -26,15 +25,13 @@ if _SCRIPTS not in sys.path:
 if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
-from core import BBError, envpolicy, fixedtext, jsonio, paths, reasons, registry, safe_io, schema, window  # noqa: E402
+import hook_testlib  # noqa: E402  （残った封印の数え方と知らせの文を、セッションの始まりのフックと突き合わせる）
+from core import BBError, fixedtext, jsonio, paths, reasons, registry, safe_io, schema, window  # noqa: E402
 from core.deps import Deps  # noqa: E402
 from entry import dispatch  # noqa: E402
-from test_entry_bbsh import BASH  # noqa: E402  （Git Bash か POSIX の bash の探し方は bb.sh の試験と同じ）
 
 RUN = "r20261123T010203Z-1a2b3c4d"
 CLI = os.path.join(_SCRIPTS, "entry", "cli.py")
-# 残った封印の数え方の写しの元（B01 の数え方と表示の文を突き合わせる）
-SEAL_SH = os.path.join(_SCRIPTS, "hooks", "seal.sh")
 # write_canary の欄を除く印（古い形の記録を作る）
 DROP = object()
 TEXTS = fixedtext.FixedTexts({"FT-SC1": "最初の 1 行目", "FT-SC2": "最初の 2 行目", "FT-L": "提出前の確認"})
@@ -217,7 +214,7 @@ class SessionStart(SessionBase):
 
 
 class LeftoverSeals(SessionBase):
-    """B01 の表示の、ほかのセッションの残った封印の件数と外し方の案内（seal.sh の起動の知らせと同じ数え方。session_id とパスは出さない）。
+    """B01 の表示の、ほかのセッションの残った封印の件数と外し方の案内（セッションの始まりのフックの知らせと同じ数え方。session_id とパスは出さない）。
     数えないのは、診断区間の印がある・続きのセッションの封印の carried_from が指す（/clear の前）・封印を置いてから 8 時間の内・会話の記録の
     更新が 8 時間の内のセッション（開いたままかもしれない）。リンクの先へは行かず、会話の記録を確かめられない（CLAUDE_CONFIG_DIR が使えない
     綴り・リンク）ときは数えない側に倒す"""
@@ -280,7 +277,7 @@ class LeftoverSeals(SessionBase):
         # 5: 封印を置いてから 8 時間の内・6: 会話の記録の更新が 8 時間の内・7: 会話の記録が古い（数える）・8: 封印の場所がフォルダ
         # （壊れた記録も数える）・9: 中の session_id が違う封印の carried_from は効かない（10 を数える）・11: 自分を指す carried_from は
         # 効かない（数える）・名前が session_id の形でないフォルダ: 封印は数え、会話の記録は見ず、その carried_from も効かない（12 を数える）
-        # （seal.sh の seal_leftover_scan・seal_chain_scan・seal_talk_recent と同じ）
+        # （セッションの始まりのフックと同じ）
         self.seal(11, carried_from=11)
         odd = os.path.join(paths.control_dir(self.deps), "odd name")
         os.makedirs(odd)
@@ -365,7 +362,7 @@ class LeftoverSeals(SessionBase):
 
     def test_config_dir_rules(self):
         # CLAUDE_CONFIG_DIR の値ごとの、会話の記録の projects を置く場所（None は確かめられない値で、その場所に触れずに数えない）。
-        # 綴りの形・ホームの下・. と ..・途中のリンク（seal.sh の seal_config_root と同じ形の規則に、ホームの下と途中のリンクを足した規則）
+        # 綴りの形・ホームの下・. と ..・途中のリンク（セッションの始まりのフックと同じ規則）
         home = os.path.join(self.tmp, "home")
         slash = safe_io.to_slash(home)
         os.makedirs(os.path.join(home, "cfg", "deep"))
@@ -421,7 +418,7 @@ class LeftoverSeals(SessionBase):
 
     def test_home_spelling_is_not_resolved(self):
         # 会話の記録は、ホーム側の基点の綴り（リンクを解かない）から求めたホームの .claude/projects で探す（~/.claude がリンクでも、
-        # seal.sh の SEAL_HOME と同じ場所）
+        # フックと同じ場所）
         real = os.path.join(self.tmp, "dotfiles-claude")
         os.makedirs(real)
         home = os.path.join(self.tmp, "home2")
@@ -505,7 +502,7 @@ class LeftoverSeals(SessionBase):
 
     def test_unreadable_projects_are_not_counted(self):
         # 会話の記録の場所（projects）を読めないときは、どのセッションの会話の記録も確かめられないので数えない（B01 は表示を足さずに開始を続ける）。
-        # 名前が session_id の形でないフォルダの封印は、会話の記録を見ないので数える（seal.sh の seal_talk_roots・seal_talk_recent と同じ）
+        # 名前が session_id の形でないフォルダの封印は、会話の記録を見ないので数える（セッションの始まりのフックと同じ）
         self.log(1, self.OLD)
         self.seal(1)
         odd = os.path.join(paths.control_dir(self.deps), "odd name")
@@ -527,60 +524,44 @@ class LeftoverSeals(SessionBase):
             env = self.start()
         self.assertEqual((env["exit"], env["data"]["leftover_seals"], env["display"][-1]), (0, 1, self.line(1)))
 
-    def test_same_rules_as_seal_sh(self):
-        # 数え方の定数・正規表現と、表示の括弧の中の文と案内は、seal.sh の起動の知らせ（seal_leftover_scan・seal_leftover_notice）と同じ
-        with open(SEAL_SH, encoding="utf-8") as handle:
-            text = handle.read()
+    def notice(self, config=None):
+        """同じ制御面の記録を見たときの、セッションの始まりのフックの知らせの文（無ければ空。自分の session_id は、記録に無いもの）。config は
+        CLAUDE_CONFIG_DIR の値（None は無し）"""
+        home = os.path.join(self.tmp, "home")
+        payload = {"session_id": "s-startup-1", "transcript_path": os.path.join(home, "none.jsonl"), "cwd": home, "hook_event_name": "SessionStart",
+                   "source": "startup"}
+        done = hook_testlib.run_hook("SessionStart", json.dumps(payload), home, cwd=home, CLAUDE_CONFIG_DIR=config)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        return json.loads(done.stdout)["systemMessage"] if done.stdout.strip() else ""
 
-        def seal_value(name):
-            found = re.search(r"^%s=(?:'([^']*)'|(\S+))$" % name, text, re.M)
-            self.assertIsNotNone(found, name)
-            return found.group(1) if found.group(1) is not None else found.group(2)
-
-        self.assertEqual(int(seal_value("SEAL_RECENT_S")), dispatch.LEFTOVER_SEAL_RECENT_S)
-        self.assertEqual(int(seal_value("SEAL_FILE_MAX")), dispatch._SEAL_READ_MAX)
-        self.assertEqual(seal_value("SEAL_RE_SID_NAME"), dispatch._SID_NAME.pattern)
-        self.assertEqual(seal_value("SEAL_RE_CARRIED"), dispatch._CARRIED_FROM.pattern)
-        self.assertEqual(dispatch.LEFTOVER_SEAL_RECENT_S, 8 * 3600)
-        notice = re.search(r'seal_message "ほかのセッションの封印が \$SEAL_LEFT 件残っています(（[^"]*?）)。(診断中か[^"]*?で) \$how"', text)
-        self.assertIsNotNone(notice)
-        ours = re.match(r"ほかのセッションの封印が %d 件残っています(（.*?）)。(診断中か.*?で)外せます（手順はプラグインの references/ops/incident\.md の "
-                        r"4 章の先頭）$", dispatch.LEFTOVER_SEALS_MESSAGE)
+    def test_same_notice_as_the_hook(self):
+        # 表示の括弧の中の文と案内は、セッションの始まりのフックの知らせと同じ（外し方の形だけが違う: B01 は手順の文書を、フックは外す命令を示す）
+        self.clock.t = time.time()
+        self.seal(1)
+        ours = re.fullmatch(r"ほかのセッションの封印が %d 件残っています(（.*?）)。(診断中か.*?で)外せます（手順はプラグインの references/ops/incident\.md の "
+                            r"4 章の先頭）", dispatch.LEFTOVER_SEALS_MESSAGE)
         self.assertIsNotNone(ours)
+        notice = re.fullmatch(r"anaguma: ほかのセッションの封印が 1 件残っています(（.*?）)。(診断中か.*?で) bash -p '[^']+/scripts/hooks/seal\.sh' release を"
+                              r"実行し、確かめてから外してください（手順はプラグインの references/ops/incident\.md の 4 章）", self.notice())
+        self.assertIsNotNone(notice)
         self.assertEqual(ours.groups(), notice.groups())
         self.assertIn("8 時間", ours.group(1))
-
-    def seal_sh_count(self, config=None):
-        """seal.sh の seal_leftover_scan（起動の知らせの数え方。自分の session_id は無い形）で、同じ制御面の記録を数えた件数。config は
-        CLAUDE_CONFIG_DIR の値（None は無し）"""
-        script = ('source "$1" --source-only || exit 3\nSEAL_BASE=$2\nSEAL_HOME=$3\nSEAL_SID=\nseal_leftover_scan\nseal_ref_drop\n'
-                  'printf "%s\\n" "$SEAL_LEFT"\n')
-        env = envpolicy.child_env()
-        env["TMP"] = env["TEMP"] = tempfile.gettempdir()
-        if config is not None:
-            env["CLAUDE_CONFIG_DIR"] = config
-        done = subprocess.run([BASH, "-c", script, "bash", safe_io.to_slash(SEAL_SH), safe_io.to_slash(paths.home_base(self.deps)),
-                               safe_io.to_slash(os.path.join(self.tmp, "home"))],
-                              env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
-        self.assertEqual((done.returncode, done.stderr), (0, ""))
-        self.assertEqual([name for name in os.listdir(paths.home_base(self.deps)) if name.startswith(".seal-ref.")], [])
-        return int(done.stdout.strip())
+        self.assertEqual(dispatch.LEFTOVER_SEAL_RECENT_S, 8 * 3600)
 
     def both_counts(self, config=None):
-        """(seal.sh の件数, B01 の件数)"""
+        """(セッションの始まりのフックの件数, B01 の件数)"""
         deps = self.deps if config is None else self.deps.replace(env={"CLAUDE_CONFIG_DIR": config})
-        return self.seal_sh_count(config), dispatch.leftover_seals(deps)
+        found = re.search(r"封印が ([0-9]+) 件残っています", self.notice(config))
+        return int(found.group(1)) if found else 0, dispatch.leftover_seals(deps)
 
-    @unittest.skipIf(BASH is None, "bash が見つからない")
-    def test_counts_like_seal_sh(self):
-        # 同じ制御面の記録を、seal.sh の seal_leftover_scan と B01 で数え、同じ件数になる（test_rows の行。時刻は今の時刻を使う）
+    def test_counts_like_the_hook(self):
+        # 同じ制御面の記録を、セッションの始まりのフックと B01 で数え、同じ件数になる（test_rows の行。時刻は今の時刻を使う）
         self.clock.t = time.time()
         self.test_rows()
         self.assertEqual(self.both_counts(), (9, 9))
 
-    @unittest.skipIf(BASH is None, "bash が見つからない")
-    def test_unsure_rows_like_seal_sh(self):
-        # 確かめられない記録（リンク・通常のファイルでない会話の記録・使えない CLAUDE_CONFIG_DIR）も、seal.sh と B01 で同じ数え方（数えない側）
+    def test_unsure_rows_like_the_hook(self):
+        # 確かめられない記録（リンク・通常のファイルでない会話の記録・使えない CLAUDE_CONFIG_DIR）も、フックと B01 で同じ数え方（数えない側）
         self.clock.t = time.time()
         self.seal(1)
         self.seal(2)

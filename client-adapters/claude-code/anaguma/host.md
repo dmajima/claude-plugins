@@ -4,7 +4,6 @@ anaguma のスキルの本文（各スキルの SKILL.md と、そのスキル�
 
 - 本書は、入口のスキル（orchestrator-audit・maintain-references）の冒頭で 1 回、Read で読む（9 章）。下位のスキルは、同じセッションで読んだ本書に従う
 - 本書の章の名前（「シェルの道具」「packet の処理」など）は、本文が「ホストの補足の〜」と書いて指す名前と同じである
-- 各スキルの本文の冒頭の、Codex で読み込まれたときの段落は、Claude Code では当たらない（Claude Code では、その次の補足を読む段落から本文に従う）
 
 ## 1. 言い方と道具
 
@@ -140,7 +139,7 @@ bash "<スキルのフォルダ>/scripts/start/bb-start.sh" session start --mode
 
 ## 11. 面・権限・セッション
 
-- 0.1.x で使える面は、Claude Code の CLI と、Claude Desktop の Code の面（Local のセッション）だけ。Cowork とチャットは対象の外で、入口のシェルの道具の確かめ（FT-SF1）か、B01・B03 の SURFACE_UNSUPPORTED で止まる（プラグインのルートの `references/safety/window.md` の 11 章）
+- 使える面は、Claude Code の CLI と、Claude Desktop の Code の面（Local のセッション）だけ。Cowork とチャットは対象の外で、入口のシェルの道具の確かめ（FT-SF1）か、B01・B03 の SURFACE_UNSUPPORTED で止まる（プラグインのルートの `references/safety/window.md` の 11 章）
 - 確認中（B05 の data.attended_provisional が true）は、Desktop の Code の面で CLAUDE_CODE_SESSION_ATTENDED が無いときに起きる
 - 非対話の実行は `claude -p`。本文の「最後の応答」は、`claude -p` では結果として残る文である。対話のセッションでは、スキルの起動と道具の呼び出しの確認が出たら利用者が承認し、`claude -p` では事前承認の設定に従う（maintain-references の C1〜C5 は事前承認されている）
 - 本文の「ホストの権限の仕組みに許可されなかった」は、道具の呼び出しが Claude Code の権限の仕組みに許可されなかった（利用者が呼び出しの許可を断った・権限の設定が拒んだ）ことを指す。フックの理由文での止めは別の扱いである

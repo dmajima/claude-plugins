@@ -12,11 +12,7 @@ fixture で、次を確かめる:
   mcp__workspace__bash を数えないことにしたので、数え方に戻すと違反になる
 固定文は references/fixed-text/fixed-texts.json から読む（試験に文を書き写さない）。行の位置でなく、見出しと段落の形で冒頭を決める
 （O6 が冒頭を ## の見出しの節に移すときは、この試験の冒頭の決め方を同じコミットで直す）。
-Codex の補足（references/host.md）の「開始の時に止まる」の章: この版の Codex で 8 つのスキルの本文の冒頭の決まりが出して終える
-文は FT-SF3 の逐語（モデルが文を作る形にしない）。Codex の補足のどこにも FT-SF1 の文を置かず（Codex では使わない）、補足をシェルの道具で
-表示して読む前の決まりを残さない（今の決まりでは Codex は補足を読まない。8 つの冒頭の決まりの逐語は test_lint_companion_read の
-CodexOpening が確かめる）。CodexShellStop の表の行（表は試験の中で作る）。
-実物: 5 つの入口のファイルと Codex の補足で違反 0 件。
+実物: 5 つの入口のファイルで違反 0 件。
 """
 import sys
 
@@ -221,93 +217,6 @@ ROWS = (
     ("es-016", tree([(K, move_stop_after_start)]), [(K, "FT-SF1 が本文の最初の起動の指示より後にある")]),
     ("es-017", tree(drop=(K,)), [(K, "ファイルが無い")]),
 )
-
-
-# ---- Codex の補足の「開始の時に止まる」の章（FT-SF3）----
-
-CODEX = "references/host.md"
-CODEX_SECTION = "## 2. 開始の時に止まる"
-# モデルが自分で文を作る形の名残（固定文にした前の書き方）
-AUTHORED = "短く伝えて終える"
-# 補足をシェルの道具で表示して読む前の決まりの名残（今の決まりでは、Codex のモデルは補足を読まない）
-SHELL_READ = "表示して読む"
-
-
-def codex_problems(root=None):
-    """(相対パス, 内容) の並び（違反が無ければ空）"""
-    root = distribution.pin(root)
-    try:
-        texts = json.loads(distribution.text_of(root, FIXED))["texts"]
-        codex_text, stop = texts["FT-SF3"], texts["FT-SF1"]
-        if not (isinstance(codex_text, str) and codex_text and isinstance(stop, str) and stop):
-            raise ValueError("empty")
-    except (TypeError, ValueError, KeyError):
-        return [(FIXED, "FT-SF3・FT-SF1 の文を読めない")]
-    text = distribution.text_of(root, CODEX)
-    if text is None:
-        return [(CODEX, "ファイルが無い")]
-    found = []
-    if stop in text:
-        found.append((CODEX, "Codex の補足に FT-SF1 の文がある（Codex では使わない）"))
-    if AUTHORED in text:
-        found.append((CODEX, "Codex の補足にモデルが文を作る形が残っている"))
-    if SHELL_READ in text:
-        found.append((CODEX, "Codex の補足に、補足をシェルの道具で表示して読む前の決まりが残っている"))
-    start = text.find("\n" + CODEX_SECTION + "\n")
-    if start < 0:
-        return found + [(CODEX, "開始の時に止まるの章が無い")]
-    end = text.find("\n## ", start + 1)
-    section = text[start:end if end >= 0 else len(text)]
-    if "FT-SF3「%s」" % codex_text not in section:
-        found.append((CODEX, "開始の時に止まるの章に FT-SF3 の文が逐語で無い"))
-    return found
-
-
-def codex_text():
-    return json.loads(ls.read_real(FIXED).decode("utf-8"))["texts"]["FT-SF3"]
-
-
-def codex_tree(change=None):
-    files = {CODEX: ls.read_real(CODEX).decode("utf-8"), FIXED: ls.read_real(FIXED).decode("utf-8")}
-    if change is not None:
-        files[CODEX] = change(files[CODEX])
-    return files
-
-
-def codex_rows():
-    """表の行（実物の写しから試験の中で作る）"""
-    quote = "FT-SF3「%s」" % codex_text()
-    return (
-        ("cs-001", codex_tree(), []),
-        ("cs-002", codex_tree(lambda text: text.replace(quote, "")), [(CODEX, "開始の時に止まるの章に FT-SF3 の文が逐語で無い")]),
-        ("cs-003", codex_tree(lambda text: text.replace(codex_text(), codex_text()[:-1])), [(CODEX, "開始の時に止まるの章に FT-SF3 の文が逐語で無い")]),
-        ("cs-004", codex_tree(lambda text: text.replace(quote, "Codex では始めないことを" + AUTHORED)),
-         [(CODEX, "開始の時に止まるの章に FT-SF3 の文が逐語で無い"), (CODEX, "Codex の補足にモデルが文を作る形が残っている")]),
-        # FT-SF1 の文は、章によらず Codex の補足に置かない
-        ("cs-005", codex_tree(lambda text: text.replace(quote, quote + " FT-SF1「%s」" % stop_text())),
-         [(CODEX, "Codex の補足に FT-SF1 の文がある（Codex では使わない）")]),
-        ("cs-006", codex_tree(lambda text: text + "\n- 本文の FT-SF1「%s」は使わない\n" % stop_text()),
-         [(CODEX, "Codex の補足に FT-SF1 の文がある（Codex では使わない）")]),
-        # FT-SF3 の引用を別の章へ移すと、開始の時に止まるの章に無い
-        ("cs-007", codex_tree(lambda text: text.replace(quote, "FT-SF3 の文", 1) + "\n- " + quote + "\n"),
-         [(CODEX, "開始の時に止まるの章に FT-SF3 の文が逐語で無い")]),
-        ("cs-008", codex_tree(lambda text: text.replace("\n" + CODEX_SECTION + "\n", "\n## 2. 止め方\n", 1)), [(CODEX, "開始の時に止まるの章が無い")]),
-        # 前の決まり（補足をシェルの道具で表示して読む）に戻す
-        ("cs-009", codex_tree(lambda text: text + "\n- 本書は、シェルの道具でこのファイルだけを表示して読む\n"),
-         [(CODEX, "Codex の補足に、補足をシェルの道具で表示して読む前の決まりが残っている")]),
-    )
-
-
-class CodexShellStop(unittest.TestCase):
-    def test_fixture_rows(self):
-        for row_id, files, expect in codex_rows():
-            with self.subTest(id=row_id):
-                with ls.Tree(files) as root:
-                    self.assertEqual(sorted(codex_problems(root)), sorted(expect))
-
-    if APPLY_TO_DISTRIBUTION:
-        def test_distribution(self):
-            self.assertEqual(codex_problems(), [])
 
 
 class EntryShellStop(unittest.TestCase):

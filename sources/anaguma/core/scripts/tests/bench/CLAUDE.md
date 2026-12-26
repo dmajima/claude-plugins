@@ -31,5 +31,5 @@ L4 の誤検知ベンチ（AC-36）の検体・期待ラベル・採点のスク
 | フォルダ | 関係 |
 |---|---|
 | `../` | 試験の入口（run_all.py）と採点の試験（test_bench_score.py） |
-| `../../../knowledge/` | 観点表（viewpoints.json。ラベルの観点の ID とクラスの CWE の出どころ）と seed |
-| `../../../verify/` | エージェントの出力の形（台帳に入る指摘の欄の出どころ） |
+| `../../../references/knowledge/` | 観点表（viewpoints.json。ラベルの観点の ID とクラスの CWE の出どころ）と seed |
+| `../../../references/verify/` | エージェントの出力の形（台帳に入る指摘の欄の出どころ） |

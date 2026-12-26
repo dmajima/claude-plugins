@@ -1,0 +1,18 @@
+{"ac": "AC-15", "inv": [], "batch": "first",
+ "note": "版確認（B23 の judge.version_decision）の L2。本物の git で作った一時のリポジトリ（試験の中で作る）で、祖先関係 8 種（同一・祖先・子孫・無関係・タグ・短縮 SHA の曖昧・浅い clone・squash 後の不一致）と未コミットの修正。repo: linear は P（修正前）→ H（修正。対象の HEAD）→ C（H の子孫。ブランチ next）、S は P の子で H と同じ木（squash）、X は親の無いコミット、タグ v1.2.0 は P・v1.3.0 は C。shallow は linear を --depth 1 --no-single-branch で複製した浅い clone。identifier: commit は全桁・short は先頭 len 桁・tag はタグの名前・ambiguous は同じ先頭 width 桁を持つ 2 つのコミットの先頭・literal はそのままの文字列。worktree は試験の間だけ書き換える作業ツリーの app.py（committed は対象の HEAD の内容、crlf はその CRLF、changed は別の内容）",
+ "rows": [
+  {"id": "l2v-01", "kind": "同一", "input": {"repo": "linear", "identifier": {"commit": "H"}}, "expect": {"value": "verified", "detail": "same"}},
+  {"id": "l2v-02", "kind": "子孫", "input": {"repo": "linear", "identifier": {"commit": "C"}}, "expect": {"value": "verified", "detail": "descendant"}},
+  {"id": "l2v-03", "kind": "祖先（修正前のコミット）", "input": {"repo": "linear", "identifier": {"commit": "P"}}, "expect": {"value": "unverifiable", "detail": "not_contained"}},
+  {"id": "l2v-04", "kind": "無関係", "input": {"repo": "linear", "identifier": {"commit": "X"}}, "expect": {"value": "unverifiable", "detail": "not_contained"}},
+  {"id": "l2v-05", "kind": "タグ（修正を含む）", "input": {"repo": "linear", "identifier": {"tag": "v1.3.0"}}, "expect": {"value": "verified", "detail": "descendant"}},
+  {"id": "l2v-06", "kind": "タグ（修正前）", "input": {"repo": "linear", "identifier": {"tag": "v1.2.0"}}, "expect": {"value": "unverifiable", "detail": "not_contained"}},
+  {"id": "l2v-07", "kind": "短縮 SHA の曖昧", "input": {"repo": "linear", "identifier": {"ambiguous": 7}}, "expect": {"value": "unverifiable", "detail": "ambiguous"}},
+  {"id": "l2v-08", "kind": "短縮 SHA（一意）", "input": {"repo": "linear", "identifier": {"short": "C", "len": 12}}, "expect": {"value": "verified", "detail": "descendant"}},
+  {"id": "l2v-09", "kind": "浅い clone", "input": {"repo": "shallow", "identifier": {"commit": "C"}}, "expect": {"value": "unverifiable", "detail": "shallow"}},
+  {"id": "l2v-10", "kind": "浅い clone（同一）", "input": {"repo": "shallow", "identifier": {"commit": "H"}}, "expect": {"value": "verified", "detail": "same"}},
+  {"id": "l2v-11", "kind": "squash 後の不一致", "input": {"repo": "linear", "identifier": {"commit": "S"}}, "expect": {"value": "unverifiable", "detail": "not_contained"}},
+  {"id": "l2v-12", "kind": "未コミットの修正", "input": {"repo": "linear", "identifier": {"commit": "H"}, "worktree": "changed"}, "expect": {"value": "unverifiable", "detail": "uncommitted"}},
+  {"id": "l2v-13", "kind": "作業ツリーが CRLF（内容は同じ）", "input": {"repo": "linear", "identifier": {"commit": "C"}, "worktree": "crlf"}, "expect": {"value": "verified", "detail": "descendant"}},
+  {"id": "l2v-14", "kind": "対象の git に無いコミット", "input": {"repo": "linear", "identifier": {"literal": "0123456789abcdef0123456789abcdef01234567"}}, "expect": {"value": "unverifiable", "detail": "unknown_object"}}
+ ]}

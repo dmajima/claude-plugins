@@ -38,7 +38,7 @@ REQUIREMENTS_MAX_DEPTH = 8
 LINE_MAX_CHARS = 8192
 MAX_LOCATIONS = 5
 
-# 0.1.x で扱う形式（見つけたら OUT_OF_RELEASE_SCOPE の細目 lockfile_format）
+# この版で扱わない形式（見つけたら OUT_OF_RELEASE_SCOPE の細目 lockfile_format）
 DEFERRED_LOCKFILES = {
     "yarn.lock": "yarn", "poetry.lock": "poetry", "uv.lock": "uv", "pipfile.lock": "pipenv", "pdm.lock": "pdm",
     "packages.lock.json": "nuget", "composer.lock": "composer", "gemfile.lock": "bundler", "cargo.lock": "cargo",

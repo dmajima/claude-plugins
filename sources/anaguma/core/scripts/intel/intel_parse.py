@@ -3,7 +3,7 @@
 - OSV: querybatch の応答（ID と modified だけ・ページング）と vulns/{id} の記録（別名・取り下げ・CVSS のベクトル）
 - 別名（CVE・GHSA・OSV の ID）の統合と、取り下げた記録の除外
 - CISA KEV の JSON フィードと FIRST EPSS の API の応答（欠損と古い日付）
-- 既知の侵害版の一覧（knowledge/compromised.json）との照合
+- 既知の侵害版の一覧（references/knowledge/compromised.json）との照合
 
 応答は構造化された欄だけを、形と長さを確かめてから採る。自由文（summary・details）は採らない。
 形の誤りは ParseError にし、呼び手は「照会できなかった」として扱う（「0 件」と区別する）。
@@ -818,7 +818,7 @@ _COMPROMISED_ECOSYSTEMS = {"pypi": ECOSYSTEM_PYPI, "npm": ECOSYSTEM_NPM}
 
 
 def compromised_entries(doc):
-    """knowledge/compromised.json から機械的な照合に使う項目を取り出す。
+    """references/knowledge/compromised.json から機械的な照合に使う項目を取り出す。
     items[] の形（ecosystem・name・versions・advisory）と、entries[] の形
     （ ecosystem・package・compromised_versions・identifiers・matching.enabled）の両方を読む。"""
     if not isinstance(doc, dict):

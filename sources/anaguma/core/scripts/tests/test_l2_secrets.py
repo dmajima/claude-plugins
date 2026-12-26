@@ -3,7 +3,7 @@
 #   流れ（l2lib.Flow）で通す。カナリアのファイルは、実行時に作った一意の氏名を作者とするコミットで入れる（blame の氏名）
 # - エージェントの方針（subTest）: clean（すべて clean）と leaky（秘密の候補をすべて finding にして行を逐語で引用し、根拠・
 #   修正案・検証のメモ・応答の本文にも値を写す。設定の packet の 1 回目は値を含む壊れた JSON を返して再発行させる）。
-#   leaky は Write・Agent・AskUserQuestion もフック（hooks.json → guard.sh → guard.py）に通し、フックの記録も走査する
+#   leaky は Write・Agent・AskUserQuestion もフック（hooks/run.mjs → guard.mjs → guard.py）に通し、フックの記録も走査する
 # - 期待: 全出力（標準出力・標準エラー・フックの出力・ホーム側の基点の全ファイル〔台帳・証拠・実行記録・報告書・登録簿・制御面〕・
 #   B31 で消す前の作業フォルダ）に、カナリアの生の値・変形（百分率符号化・base64・16 進・\u・文字参照）・行分割と、作者の氏名が 0。
 #   エージェント自身の応答の写し（作業フォルダの inbox/out-*.txt。スクリプトへの入力で、B31 で消える）だけは走査から除く

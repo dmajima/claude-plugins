@@ -7,8 +7,9 @@
 # - 手動で実行するときに `& python.exe script.py` の形を打たせないための単一入口
 #
 # Start-Job の形でない理由: PowerShell から子プロセスとして起動した Python が止まる事象（python-pptx などで知られる）は、
-# PowerShell の起動の経路の事象で、bash から起動したときは起きない。このプラグインは Python を bash（bb.sh・guard.sh・
-# このラッパー）からだけ起動し、PowerShell からは起動しないので、PowerShell の Start-Job を使わず bash の timeout で包む。
+# PowerShell の起動の経路の事象で、bash から起動したときは起きない。このプラグインは Python を、bash（bb.sh・
+# このラッパー）とフックの Node.js の処理からだけ起動し、PowerShell からは起動しないので、PowerShell の Start-Job を使わず bash の
+# timeout で包む。
 #
 # 補足: 診断の手順は bb.sh だけを入口にし、このラッパーを経由しない（bb.sh が記録した python を -I -B で起動する）。
 # このラッパーは、開発者が手で tests/run_all.py などを回すときの防御層である。

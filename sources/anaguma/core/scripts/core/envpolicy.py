@@ -16,7 +16,7 @@ from core import netspell
 # CLAUDE_CODE_REMOTE（クラウドのセッションの印）は B01 の面の判定（SURFACE_UNSUPPORTED。止める向き）だけに使う
 # CLAUDE_CONFIG_DIR（Claude Code の設定のフォルダ）は B01 の残った封印の数え方（entry/dispatch.py の _projects_dirs）で、会話の記録の
 # 更新時刻を見る場所を足すだけに使う（中身は読まず、ホームから下の綴りのリンクとその下のリンクはたどらない。使えない綴り・ネットワークや
-# 装置の場所・ホームの外なら、その場所に触れずに数えない側に倒す。seal.sh の起動の知らせと同じ数え方）
+# 装置の場所・ホームの外なら、その場所に触れずに数えない側に倒す。セッションの始まりのフックの知らせと同じ数え方）
 READ_ALLOWED = (
     "HOME",
     "USERPROFILE",
@@ -64,9 +64,9 @@ DANGEROUS_OVERRIDE_EXACT = ("PATH", "BASH_ENV", "ENV", "NODE_OPTIONS", "HOME", "
 DANGEROUS_OVERRIDE_PREFIXES = ("PYTHON", "CLAUDE_", "LD_", "DYLD_", "GIT_", "SSL_CERT_", "BASH_FUNC_")
 DANGEROUS_OVERRIDE_SUFFIXES = ("_PROXY",)
 # 診断区間を始めない条件のうち、フックの python の段が自分の環境で確かめる名前と印の文字。
-# BASH_ENV・ENV（B・E）はフックの入口のスクリプト（一段目）が確かめる（2 つ目の bash では空にしてあるため）
+# BASH_ENV・ENV（B・E）はフックの入口（hooks/run.mjs）が確かめる（python を起こすときには外してあるため）
 HOOK_ENV_FLAGS = (("F", "BASH_FUNC_", True), ("S", "SHELLOPTS", False), ("O", "BASHOPTS", False), ("P", "PS4", False))
-# canary の段で guard.sh が足す、フックの環境の PATH の印（空・相対の項目か、綴りに . か .. の段がある項目か、入り口の作業ディレクトリ・
+# canary の段で、フックの Node.js の段（hooks/places.mjs の pathMarked）が足す、フックの環境の PATH の印（空・相対の項目か、綴りに . か .. の段がある項目か、入り口の作業ディレクトリ・
 # CLAUDE_PROJECT_DIR・入力の cwd の下の項目か、仮想環境の中の項目がある。フックの設定の command は PATH で bash を探さないが、bb.sh を起こす
 # モデルの命令の bash は PATH で探すので、そこに置かれた bash が bb.sh より先に動き得る）。B03 は canary の記録の env_flags が空のときだけ合格
 HOOK_PATH_FLAG = "R"

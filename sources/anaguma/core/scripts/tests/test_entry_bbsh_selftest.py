@@ -63,7 +63,7 @@ class SelftestKeepsLogs(unittest.TestCase):
         cls.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-selftest-"))
         plugin = os.path.join(cls.tmp, "plugin")
         shutil.copytree(paths.plugin_root(), plugin, ignore=shutil.ignore_patterns("__pycache__"))
-        scripts = os.path.join(plugin, "references", "scripts")
+        scripts = os.path.join(plugin, "scripts")
         cls.bb = os.path.join(scripts, "entry", "bb.sh")
         cls.result = os.path.join(scripts, "tests", "fake_result.json")
         _write(os.path.join(scripts, "tests", "run_all.py"), FAKE_RUN_ALL)

@@ -409,9 +409,8 @@ class TempHome(object):
 def snapshot_plugin_files():
     """点検で変わってはならないプラグインのファイル（知識資産・出典台帳・refresh のコード）の内容の写し"""
     found = {}
-    references = paths.references_root()
-    for folder in ("knowledge", "provenance", os.path.join("scripts", "refresh")):
-        base = os.path.join(references, folder)
+    for folder in (os.path.join("references", "knowledge"), os.path.join("references", "provenance"), os.path.join("scripts", "refresh")):
+        base = os.path.join(paths.plugin_root(), folder)
         for name in sorted(os.listdir(base)):
             path = os.path.join(base, name)
             if os.path.isfile(path):

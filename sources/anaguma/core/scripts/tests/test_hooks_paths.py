@@ -1,9 +1,9 @@
-# パスの欄の文字列の検査の試験（LD-88。hooks/guard.py の network_spelling・path_fields_ok・write_allowed と guard.sh の高速経路）
+# パスの欄の文字列の検査の試験（LD-88。hooks/guard.py の network_spelling・path_fields_ok・write_allowed と、Node.js の段の高速経路〔hooks/lexical.mjs〕）
 # - L1 の表（tables/ld88_network_paths.json）: realpath・lstat・stat・open などを、表の綴りで呼ばれたら失敗する偽物に
 #   差し替えて decide_window を回し、UNC・\\?\UNC\・\\.\pipe\・//host・混在の綴りが、ファイルシステムに触れずに止まる
 # - 直接の関数（write_allowed・path_fields_ok）は、どの呼び出しでも失敗する偽物の下で、ネットワークの綴りを止める
-# - guard.sh の高速経路の検査（guard_fast_ok）と python の段の突き合わせ: bash の段が通す入力は python の段も通す
-# - Windows でない OS の規則（LD-98 の補い・LD-100 の (1)・LD-103）は、netspell.WINDOWS と bash の OSTYPE を差し替えて、どの OS の
+# - 高速経路の検査（lexical.mjs の quickOk）と python の段の突き合わせ: Node.js の段が通す入力は python の段も通す
+# - Windows でない OS の規則（LD-98 の補い・LD-100 の (1)・LD-103）は、netspell.WINDOWS と Node.js の段の OS の規則を差し替えて、どの OS の
 #   上でも回す（/net の先頭の綴り・. と .. を解いた綴り・フックの入力の cwd と結んだ相対の綴り・cwd が分からないときの相対の綴り）
 # 名前解決・ネットワークは使わない（偽物が呼ばれた時点で失敗にする。ホスト名は予約のドメインだけ）
 import sys
@@ -18,7 +18,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -28,8 +27,11 @@ _TESTS = os.path.dirname(os.path.realpath(__file__))
 _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
+if _TESTS not in sys.path:
+    sys.path[:0] = [_TESTS]
 
-from core import envpolicy, jsonio, netspell, paths, safe_io, window  # noqa: E402
+import hook_testlib  # noqa: E402
+from core import jsonio, netspell, paths, safe_io, window  # noqa: E402
 from core.deps import Deps  # noqa: E402
 from hooks import guard  # noqa: E402
 
@@ -37,7 +39,6 @@ RUN = "r20261123T010203Z-1a2b3c4d"
 SID = "5b82308b-4773-4dea-9424-e47e5e450d22"
 ROOT = "C:/plug"
 ENTRY = ROOT + "/scripts/entry/bb.sh"
-GUARD_SH = os.path.join(_SCRIPTS, "hooks", "guard.sh")
 
 # ファイルシステムに触れる関数（os.path の述語は Windows では stat を通らない高速の実装があるので、述語も差し替える）
 FS_TARGETS = (
@@ -882,47 +883,12 @@ class DirectFunctions(PathBase):
                          {"Read": ("head",), "Grep": ("any",), "Glob": ("any", "any")})
 
 
-# ---- guard.sh の高速経路の検査との突き合わせ ----
+# ---- Node.js の段の高速経路の検査との突き合わせ ----
 
 
-def find_bash():
-    """Git Bash か POSIX の bash（Windows の System32 の bash は WSL を起動するので使わない）"""
-    folders = [folder for folder in (envpolicy.get("PATH") or "").split(os.pathsep) if folder]
-    if os.name == "nt":
-        folders = [folder for folder in folders if "system32" not in folder.lower() and "windowsapps" not in folder.lower()]
-        folders.append(r"C:\Program Files\Git\bin")
-    return shutil.which("bash", path=os.pathsep.join(folders))
-
-
-BASH = find_bash()
-
-
-def run_bash(body, lines):
-    """guard.sh の関数を読み込んだ bash で body を実行する。入力は LF の一時ファイルから標準入力に 1 行ずつ渡す
-    （Windows では空白の無い引数を MSYS が glob と波括弧で展開し、文字列の標準入力は改行が CRLF に変わるため）"""
-    fd, lines_file = tempfile.mkstemp(prefix="bb-paths-", suffix=".txt")
-    os.close(fd)
-    try:
-        with open(lines_file, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("".join(line + "\n" for line in lines))
-        script = 'source "$GUARD_SH_PATH" --source-only || exit 3\nexec <"$LINES_FILE" || exit 4\n' + body
-        env = envpolicy.child_env()
-        env["GUARD_SH_PATH"] = GUARD_SH.replace("\\", "/")
-        env["LINES_FILE"] = lines_file.replace("\\", "/")
-        done = subprocess.run(
-            [BASH, "-c", script, "guard-paths"],
-            env=env,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=120,
-        )
-    finally:
-        os.remove(lines_file)
-    if done.returncode != 0:
-        raise AssertionError("bash の実行に失敗: %s %s" % (done.returncode, done.stderr[:300]))
-    return done.stdout.split("\n")[:-1]
+def fast(raws, system=None):
+    """高速許可の道具を、Node.js の段だけで通すか（yes・no の並び）。system は OS の規則（windows か posix。無ければ動いている OS）"""
+    return ["yes" if passed else "no" for passed in hook_testlib.call([["quick", raw] for raw in raws], system)]
 
 
 def compact(tool, tool_input):
@@ -931,13 +897,13 @@ def compact(tool, tool_input):
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
-@unittest.skipIf(BASH is None, "bash が見つからない")
+@unittest.skipIf(hook_testlib.NODE is None, "node が見つからない")
 class FastPathParity(unittest.TestCase):
-    """bash の段（guard_fast_ok）が通す入力は、python の段（path_fields_ok）も通す。ネットワークの綴りは bash の段で通さない"""
+    """Node.js の段（quickOk）が通す入力は、python の段（path_fields_ok）も通す。ネットワークの綴りは Node.js の段で通さない"""
 
     @staticmethod
     def read_fast(value):
-        """LD-98 の (1): Read の file_path を bash の段だけで通すのは、1 文字目が英字か、区切り 1 つの後に区切り以外が続く形だけ
+        """LD-98 の (1): Read の file_path を Node.js の段だけで通すのは、1 文字目が英字か、区切り 1 つの後に区切り以外が続く形だけ
         （ほかは python の段が trim してから判定する）"""
         return bool(re.match(r"[A-Za-z]|[/\\][^/\\]", value))
 
@@ -956,7 +922,7 @@ class FastPathParity(unittest.TestCase):
             # Grep・Glob は止める
             for value in DirectFunctions.MIDDLE + ("C:\\\\u0041",):
                 rows.append(("%s-%s-middle-%r" % (tool, field, value), compact(tool, {field: value}), self.read_fast(value) if not anywhere else False))
-            # LD-107 の (4) は Windows でない OS だけ: Windows（msys）の bash の段は ~ で始まる値も高速経路のまま（Read は 1 文字目の形が
+            # LD-107 の (4) は Windows でない OS だけ: Windows の Node.js の段は ~ で始まる値も高速経路のまま（Read は 1 文字目の形が
             # 合わないので python の段が判定する）
             for value in ("~/x", "~", "a~b"):
                 rows.append(("%s-%s-home-%r" % (tool, field, value), compact(tool, {field: value}), self.read_fast(value) if tool == "Read" else True))
@@ -978,17 +944,16 @@ class FastPathParity(unittest.TestCase):
         ]
         return rows
 
-    def test_bash_fast_implies_python_allow(self):
-        # Windows の bash の段（OSTYPE=msys）の期待。Windows でない OS の分岐（/net と、1 文字目が ASCII の外の値）は
+    def test_fast_implies_python_allow(self):
+        # Windows の規則の期待。Windows でない OS の分岐（/net と、1 文字目が ASCII の外の値）は
         # test_automount_parity_on_other_os が確かめる
         rows = self.rows()
-        body = 'OSTYPE=msys\nwhile IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; if guard_fast_ok; then echo yes; else echo no; fi; done'
-        lines = run_bash(body, [raw for _name, raw, _want in rows])
+        lines = fast([raw for _name, raw, _want in rows], "windows")
         self.assertEqual(len(lines), len(rows))
         patcher = mock.patch.object(netspell, "WINDOWS", True)
         patcher.start()
         self.addCleanup(patcher.stop)
-        for (name, raw, want_bash), line in zip(rows, lines):
+        for (name, raw, want_fast), line in zip(rows, lines):
             with self.subTest(row=name):
                 try:
                     data = jsonio.loads(raw)
@@ -997,12 +962,12 @@ class FastPathParity(unittest.TestCase):
                     data = None
                 python_ok = data is not None and guard.path_fields_ok(data["tool_name"], data.get("tool_input"))
                 if line == "yes":
-                    self.assertTrue(python_ok, "bash の段だけが通した")
-                if want_bash is not None:
-                    self.assertEqual(line == "yes", want_bash)
+                    self.assertTrue(python_ok, "Node.js の段だけが通した")
+                if want_fast is not None:
+                    self.assertEqual(line == "yes", want_fast)
 
     def test_automount_parity_on_other_os(self):
-        # LD-98 の補い: Windows でない OS の bash の段（OSTYPE で決める）は /net で始まる値を高速経路で通さず、通すものは python の段
+        # LD-98 の補い: Windows でない OS の Node.js の段（OSTYPE で決める）は /net で始まる値を高速経路で通さず、通すものは python の段
         # （netspell.WINDOWS が偽）も通す。1 文字目が空白・ASCII の外の値も python の段に回す
         rows = []
         for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Glob", "path"), ("Glob", "pattern")):
@@ -1033,7 +998,7 @@ class FastPathParity(unittest.TestCase):
                 rows.append(("%s-%s-home-%r" % (tool, field, value), compact(tool, {field: value}), False))
             for value in ("a~b", "/a/~/x", "x/~"):
                 rows.append(("%s-%s-home-mid-%r" % (tool, field, value), compact(tool, {field: value}), None))
-        # LD-104 の (1): Windows でない OS の bash の段は、path のある Glob を python の段に回す（ふつうの組も、鍵の順によらず）。
+        # LD-104 の (1): Windows でない OS の Node.js の段は、path のある Glob を python の段に回す（ふつうの組も、鍵の順によらず）。
         # path の無い Glob は従来どおり
         # LD-106 の (7) の path の側の形（python の段がつないだ綴りで判定する）も回す
         for path, pattern in (("/a/b", "**/*.py"), ("/", "net/attacker.example/*"), ("/a", "../net/x/*"), ("/a/", "/x/*"),
@@ -1051,29 +1016,26 @@ class FastPathParity(unittest.TestCase):
             rows.append(("glob-expansion-%r" % pattern, compact("Glob", {"pattern": pattern}), False))
         for pattern in ("/tmp/*.log", "x/{a,b}/*", "**/*.{js,ts}", "src/@(a|b)/*.py", "/src/+(x)/*.py"):
             rows.append(("glob-expansion-ok-%r" % pattern, compact("Glob", {"pattern": pattern}), True))
-        body = 'OSTYPE=linux-gnu\nwhile IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; if guard_fast_ok; then echo yes; else echo no; fi; done'
-        lines = run_bash(body, [raw for _name, raw, _want in rows])
+        lines = fast([raw for _name, raw, _want in rows], "posix")
         self.assertEqual(len(lines), len(rows))
         with mock.patch.object(netspell, "WINDOWS", False):
-            for (name, raw, want_bash), line in zip(rows, lines):
+            for (name, raw, want_fast), line in zip(rows, lines):
                 with self.subTest(row=name):
                     data = jsonio.loads(raw)
                     python_ok = guard.path_fields_ok(data["tool_name"], data.get("tool_input"))
                     if line == "yes":
-                        self.assertTrue(python_ok, "bash の段だけが通した")
-                    if want_bash is not None:
-                        self.assertEqual(line == "yes", want_bash)
-        # 対照: Windows（msys）の bash の段は /net を高速経路で通し、python の段（netspell.WINDOWS が真）も通す。. と .. を含む値・
-        # .. で始まる相対の値も Windows の bash の段では回さない
-        windows_lines = run_bash(body.replace("OSTYPE=linux-gnu", "OSTYPE=msys"),
-                                 [compact("Read", {"file_path": "/net/attacker.example/s"}),
-                                  compact("Read", {"file_path": "/./net/attacker.example/s"}),
-                                  compact("Grep", {"pattern": "x", "path": "../../net/attacker.example"})])
+                        self.assertTrue(python_ok, "Node.js の段だけが通した")
+                    if want_fast is not None:
+                        self.assertEqual(line == "yes", want_fast)
+        # 対照: Windows の Node.js の段は /net を高速経路で通し、python の段（netspell.WINDOWS が真）も通す。. と .. を含む値・
+        # .. で始まる相対の値も Windows の Node.js の段では回さない
+        windows_lines = fast([compact("Read", {"file_path": "/net/attacker.example/s"}), compact("Read", {"file_path": "/./net/attacker.example/s"}),
+                              compact("Grep", {"pattern": "x", "path": "../../net/attacker.example"})], "windows")
         self.assertEqual(windows_lines, ["yes", "yes", "yes"])
-        # LD-107 の (4) の対照: Windows（msys）の bash の段は ~ で始まる値も高速経路で通し、python の段（netspell.WINDOWS が真）も通す
+        # LD-107 の (4) の対照: Windows の Node.js の段は ~ で始まる値も高速経路で通し、python の段（netspell.WINDOWS が真）も通す
         home_inputs = [compact("Grep", {"pattern": "x", "path": "~/x"}), compact("Glob", {"pattern": "~/*.txt"}),
                        compact("Glob", {"pattern": "*", "path": "~user/x"})]
-        self.assertEqual(run_bash(body.replace("OSTYPE=linux-gnu", "OSTYPE=msys"), home_inputs), ["yes", "yes", "yes"])
+        self.assertEqual(fast(home_inputs, "windows"), ["yes", "yes", "yes"])
         with mock.patch.object(netspell, "WINDOWS", True):
             for raw in home_inputs:
                 data = jsonio.loads(raw)
@@ -1081,7 +1043,7 @@ class FastPathParity(unittest.TestCase):
                     self.assertTrue(guard.path_fields_ok(data["tool_name"], data.get("tool_input"), "/srv/p"))
 
     def test_glob_join_parity_on_windows(self):
-        # LD-104 の (2): Windows（msys）の bash の段も、path の末尾と pattern の先頭がどちらも区切り（/ と \ の組み合わせ。端が空白など
+        # LD-104 の (2): Windows の Node.js の段も、path の末尾と pattern の先頭がどちらも区切り（/ と \ の組み合わせ。端が空白など
         # なら trim の後の形を python の段が見る）の Glob を高速経路で通さない。ふつうの組は通し、通すものは python の段
         # （netspell.WINDOWS が真）も通す。止める組は python の段も止める
         b = chr(92)
@@ -1109,8 +1071,7 @@ class FastPathParity(unittest.TestCase):
             ({"path": "/{net,x}/attacker.example", "pattern": "*"}, "yes"),
             ({"path": "/@(net)/attacker.example", "pattern": "*"}, "yes"),
         )
-        body = 'OSTYPE=msys\nwhile IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; if guard_fast_ok; then echo yes; else echo no; fi; done'
-        lines = run_bash(body, [compact("Glob", tool_input) for tool_input, _want in rows])
+        lines = fast([compact("Glob", tool_input) for tool_input, _want in rows], "windows")
         self.assertEqual(len(lines), len(rows))
         with mock.patch.object(netspell, "WINDOWS", True):
             for (tool_input, want), line in zip(rows, lines):
@@ -1119,24 +1080,18 @@ class FastPathParity(unittest.TestCase):
                     self.assertIs(guard.path_fields_ok("Glob", tool_input, "/srv/p"), want == "yes")
 
     def test_incomplete_head_is_not_fast(self):
-        # 入力の全体が先頭 4 KB に収まらない（GUARD_COMPLETE が空）なら Read・Grep・Glob は高速経路に回さない
-        raw = compact("Read", {"file_path": "C:/x"})
-        body = 'while IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=; GUARD_MALFORMED=; guard_head_tool; ' \
-               'if guard_fast_ok; then echo yes; else echo no; fi; done'
-        self.assertEqual(run_bash(body, [raw, compact("ToolSearch", {"query": "x"})]), ["no", "yes"])
+        # 入力の全体が先頭 4 KB に収まらないなら Read・Grep・Glob は高速経路に回さない
+        rows = [compact("Read", {"file_path": "C:/x"}), compact("ToolSearch", {"query": "x"})]
+        self.assertEqual(hook_testlib.call([["quick", raw, False] for raw in rows]), [False, True])
 
     def test_complete_flag_from_read(self):
-        # guard_main の read: 4,096 バイト未満で終わりに達した入力だけが「全体が収まった」になる
-        body = (
-            'while IFS= read -r line; do printf "%s" "$line" | { IFS= read -r -d "" -n "$GUARD_HEAD_MAX" h; rc=$?; '
-            'if [ "$rc" -ne 0 ]; then echo "complete ${#h}"; else echo "partial ${#h}"; fi; }; done'
-        )
+        # 4,096 バイト未満で終わりに達した入力だけが「全体が収まった」になる
         small = compact("Read", {"file_path": "C:/x"})
         big = compact("Read", {"file_path": "C:/" + "a" * 5000})
         exact = compact("Read", {"file_path": "C:/"})
         exact = exact.replace('"C:/"', '"C:/' + "a" * (4096 - len(exact)) + '"')
         self.assertEqual(len(exact), 4096)
-        self.assertEqual(run_bash(body, [small, big, exact]), ["complete %d" % len(small), "partial 4096", "partial 4096"])
+        self.assertEqual(hook_testlib.call([["size", text] for text in (small, big, exact)]), [[True, len(small)], [False, 4096], [False, 4096]])
 
 
 if __name__ == "__main__":

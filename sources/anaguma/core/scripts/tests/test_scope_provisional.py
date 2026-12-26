@@ -56,7 +56,7 @@ def open_window(home, sid=SID):
         "workspace": safe_io.to_slash(paths.workspace_dir(deps, RUN)),
     }
     capability = {"deny_effective": True, "permission_mode": "default", "agent_context": "main", "canary_at": None}
-    entry = safe_io.to_slash(os.path.join(home.root, "plugin", "references", "scripts", "entry", "bb.sh"))
+    entry = safe_io.to_slash(os.path.join(home.root, "plugin", "scripts", "entry", "bb.sh"))
     window.create_window(deps, sid, RUN, home.state()["mode"], venv, entry, work, capability)
     home.update_state(session_id=sid)
 

@@ -5,7 +5,8 @@
 - 違反は Violation（パス・行・規則・内容）。パスは根からの相対で「/」区切り、行は 1 始まり（行に結び付かないものは 0）
 - check_bundle: PDF・Excel・Word・画像・フォント・圧縮・データとキャッシュ・実行形式を同梱しない。
   拡張子と先頭のバイト列の両方で見て、UTF-8 として読めないファイルとリンクも違反にする
-- check_line_limit: references の文書とモデルが読むデータ（md・JSON）は 300 行以内。scripts/ のコードと試験のデータ（JSON）は対象外
+- check_line_limit: references と scripts の文書（md）と、モデルが読むデータ（references の JSON）は 300 行以内。scripts/ のコードと
+  試験のデータ（JSON）は対象外
 """
 import sys
 
@@ -20,6 +21,7 @@ import stat
 
 SKIP_DIRS = ("__pycache__",)
 SCRIPTS = "scripts/"
+REFERENCES = "references/"
 REPARSE_POINT = 0x400  # Windows の FILE_ATTRIBUTE_REPARSE_POINT（junction とシンボリックリンク）
 
 # ---- 検査の対象（除外と許可の決め。ここ 1 か所に書き、各検査は下の関数 code_entries・doc_entries・is_test・is_sample で選ぶ）----
@@ -34,9 +36,14 @@ REPARSE_POINT = 0x400  # Windows の FILE_ATTRIBUTE_REPARSE_POINT（junction と
 #     プラグインのスクリプトではなくデータ（脆弱な書き方を含む）。コードの検査（AST のすべて）から外し、テキストの検査と合成データの
 #     検査には含める
 # (3) 合成データの対象は試験（検体を含む）と evals とデモ。値の許可（RFC 2606・6761 の予約名・許可台帳・
-#     代表の公開アドレス〔試験のファイルだけ〕と電話の形）は、checks/synthetic.py の定数に理由つきで置く
+#     代表の公開アドレス〔試験のファイルだけ〕と電話の形）は、checks/synthetic.py の定数に理由つきで置く。evals とデモは配布物に入らない
+#     ので、開発元のリポジトリの試験が、配布物の写しに evals を足した根で同じ検査を回す（has_evals が真の根）
+# (4) 共有の部品（scripts/_shared/）: 生成器が入れる、ほかのプラグインと共通のランチャーで、このプラグインの外で保守し、外で試験する。
+#     このプラグインのコードの書き方の決まり（シェルの構文・理由コード・名前・索引）の検査から外し、テキストの検査（隠し文字・分類 C・
+#     検査文字列・旧い名前・同梱しない形式）には含める
 TESTS = ("scripts/tests/", "scripts/hooks/tests/")
 SAMPLES = ("scripts/tests/bench/samples/",)
+SHARED = ("scripts/_shared/",)
 
 Violation = collections.namedtuple("Violation", "path line rule detail")
 
@@ -60,9 +67,9 @@ class Entry(object):
 
 
 def plugin_root():
-    """プラグインの根（checks → scripts → references → プラグイン）の実体パス"""
+    """プラグインの根（checks → scripts → プラグイン）の実体パス"""
     here = os.path.dirname(os.path.realpath(__file__))
-    return os.path.dirname(os.path.dirname(os.path.dirname(here)))
+    return os.path.dirname(os.path.dirname(here))
 
 
 class Pinned(object):
@@ -109,6 +116,16 @@ def is_test(rel):
 
 def is_sample(rel):
     return rel.startswith(SAMPLES)
+
+
+def is_shared(rel):
+    """共有の部品か（上の (4)）"""
+    return rel.startswith(SHARED)
+
+
+def has_evals(root=None):
+    """evals を持つ根か（配布物は持たない。上の (3)）"""
+    return any(item.rel.startswith("skills/") and item.rel.split("/")[2:3] == ["evals"] for item in snapshot(root))
 
 
 def in_tests_folder(rel):
@@ -311,11 +328,13 @@ LINE_SCOPE_SUFFIXES = (".md", ".json")
 
 def in_line_scope(rel):
     """行数の上限の対象: 文書（md）とモデルが読むデータ（JSON）。scripts/ の下は文書（CLAUDE.md・README.md など）だけを見て、
-    コード（.py・.sh）と試験のデータ（試験の表・ベンチのラベルなどの JSON）は行数で縛らない"""
+    コード（.py・.sh・.mjs）と試験のデータ（試験の表・ベンチのラベルなどの JSON）は行数で縛らない"""
     if not rel.endswith(LINE_SCOPE_SUFFIXES):
         return False
-    if rel.startswith("references/"):
-        return rel.endswith(".md") or not rel.startswith(SCRIPTS)
+    if rel.startswith(SCRIPTS):
+        return rel.endswith(".md")
+    if rel.startswith(REFERENCES):
+        return True
     parts = rel.split("/")
     return len(parts) >= 4 and parts[0] == "skills" and parts[2] == "references"
 
@@ -327,7 +346,7 @@ def count_lines(text):
 
 
 def check_line_limit(root=None, limit=LINE_LIMIT):
-    """references（プラグインとスキルの）の md・JSON で、行数が上限を超えるもの"""
+    """references（プラグインとスキルの）の md・JSON と scripts の md で、行数が上限を超えるもの"""
     root = pin(root)
     problems = []
     for item in text_entries(root):

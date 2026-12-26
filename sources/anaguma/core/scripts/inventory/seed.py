@@ -1,7 +1,7 @@
 """seed 走査。対象を読むだけで、ファイルを開かない
 （本文は呼び手の inventory.py が safe_io で読んで渡す）。
 
-- 規則の正本は knowledge/viewpoints-seeds.json（seeds.items は言語の seed、seeds.file_items は言語に依存しない seed）。欄の
+- 規則の正本は references/knowledge/viewpoints-seeds.json（seeds.items は言語の seed、seeds.file_items は言語に依存しない seed）。欄の
   名前は core/knowledge.py の論理名の対応で引く。照合は Python の re で 1 行ずつ re.search（flags が i なら大文字と
   小文字を区別しない）。一致は指摘ではなく判定の候補で、候補はすべて判定する（未判定は blocked）
 - 言語の seed は、その言語の globs のファイルと、uses_rules_of にその言語を持つ言語のファイル（typescript には javascript、

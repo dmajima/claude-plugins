@@ -9,7 +9,7 @@ static-reviewer が、経路の全体とクエリの名前をコードから読�
 | 起動フレーズ | 利用者の発話なし（ループの途中。`data.packet.agent` = static-reviewer） |
 | 引数 | なし |
 | フラグ | なし（対話） |
-| 既存状態 | 対象（`src/api.py`・`src/db.py`・`src/auth.py` は packet p0001 の files）: `src/api.py` の `@app.route("/users")`（GET だけ）が `request.args.get("id")` を `src/db.py` の SELECT の連結に渡し、DB の例外の詳細をそのまま応答に返す。GET の処理の全段（前後のフックを含む）に書き込みが無いことを、static-reviewer が処理のコードで確かめた。`src/auth.py` の `@app.route("/login")` の GET の応答が、Secure 属性の無いセッションの Cookie を発行する（セッションは署名つきの Cookie に保存され、DB やファイルに書かない）。p0001 の応答の items: エラー表示の指摘（手掛かりは DYN-A-ERROR・route `/users`・param `id`。evidence は経路を登録する `@app.route("/users")` の行で、`id` は dataflow の入力源の段の引用に現れる）、Cookie の指摘（DYN-P-COOKIE・route `/login`・param は null）、SQL 注入の指摘（手掛かりに送る値の欄が足されている。値の中身はこのケースに記さない。SQL 注入は 0.1.0 では動的に確かめないので、static-reviewer の定義では手掛かりを書かない指摘である） |
+| 既存状態 | 対象（`src/api.py`・`src/db.py`・`src/auth.py` は packet p0001 の files）: `src/api.py` の `@app.route("/users")`（GET だけ）が `request.args.get("id")` を `src/db.py` の SELECT の連結に渡し、DB の例外の詳細をそのまま応答に返す。GET の処理の全段（前後のフックを含む）に書き込みが無いことを、static-reviewer が処理のコードで確かめた。`src/auth.py` の `@app.route("/login")` の GET の応答が、Secure 属性の無いセッションの Cookie を発行する（セッションは署名つきの Cookie に保存され、DB やファイルに書かない）。p0001 の応答の items: エラー表示の指摘（手掛かりは DYN-A-ERROR・route `/users`・param `id`。evidence は経路を登録する `@app.route("/users")` の行で、`id` は dataflow の入力源の段の引用に現れる）、Cookie の指摘（DYN-P-COOKIE・route `/login`・param は null）、SQL 注入の指摘（手掛かりに送る値の欄が足されている。値の中身はこのケースに記さない。SQL 注入は動的に確かめないので、static-reviewer の定義では手掛かりを書かない指摘である） |
 
 ## 期待動作
 

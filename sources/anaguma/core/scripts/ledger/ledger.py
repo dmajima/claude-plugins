@@ -1549,7 +1549,7 @@ def _quoted_packages(entries, packet, rel, text, item, located):
 
 def _source_of(advisory):
     """台帳に残す、照会元の記録。既知の侵害版の一覧の項目に当たる勧告（照会の段が compromised に項目の ID を付ける）は、その ID も別名に入れる。一覧の
-    版に無い版でも、侵害された版として扱うため（knowledge/compromised.json の osv_result）"""
+    版に無い版でも、侵害された版として扱うため（references/knowledge/compromised.json の osv_result）"""
     aliases = [alias for alias in advisory.get("aliases") or [] if isinstance(alias, str)]
     listed = [name for name in advisory.get("compromised") or [] if isinstance(name, str) and name not in aliases]
     kev = None

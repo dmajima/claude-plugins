@@ -118,7 +118,7 @@ CHAPTER_NOTE = "章の番号（「3 診断結果」など）は、HTML の報告
 
 # ---- 固定の文（固定文の ID を持たない、本モジュールの決まった言い回し）----
 
-HOOK_NOTE = "フック未稼働。書き込みは事後検出のみ"  # evidence/report-structure.md の 2 章
+HOOK_NOTE = "フック未稼働。書き込みは事後検出のみ"  # references/evidence/report-structure.md の 2 章
 _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
 
 

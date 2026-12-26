@@ -35,6 +35,7 @@
 |---|---|
 | 判定の締め切りを超えた（理由文の括弧の中が、フックの判定が時間内に終わらなかった旨） | 本体と同じ。同じ呼び出しを続けて繰り返さず、B30 → B31 で終える |
 | Agent が run_in_background の形の理由で止められた | 例外。同じ subagent_type・description・prompt で、run_in_background を packet の形にして 1 回だけ呼び直す。2 回目も止められたら本体と同じ（`anaguma:audit-static` の evals の case-09） |
+| フックが判定できずに止めた（理由が「[window-guard] blocked: NODE_MISSING」の 1 行だけ。フックの環境の PATH に Node.js が無い） | B30・B31・B32 も同じ理由で止まるので、それぞれ 1 回で終え、繰り返さない。理由の 1 行と、直し方の場所（プラグインのルートの `references/ops/incident.md` の 1 章の表）を示して終える。制御面の記録を消さない |
 | 手順の外の呼び出し（進捗の記録の道具・inbox と workspace の外への Write）が止められた | このケースに当たらない（`case-28_off_procedure_call_denied.md`） |
 
 ## 分岐の根拠

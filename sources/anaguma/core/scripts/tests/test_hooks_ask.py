@@ -1,9 +1,9 @@
-# AskUserQuestion の検査と回答の記録の試験（LD-86 の (1)(2)・LD-95 の (2)(3)。hooks/guard.py の ask_check・decide_answer と
-# guard.sh の guard_ask_ok）
+# AskUserQuestion の検査と回答の記録の試験（LD-86 の (1)(2)・LD-95 の (2)(3)。hooks/guard.py の ask_check・decide_answer と、
+# Node.js の段の検査〔hooks/lexical.mjs の askOk〕）
 # - LD-86 の (2)・LD-95 の (3): 診断区間の中の AskUserQuestion は高速経路から外し、python の段で answers・annotations の欄（利用者の回答を
 #   入れる欄）がある呼び出しを止める（deny.ask_answers）。ほかの欄は許可する欄の一覧（直下は questions、問は question・header・
 #   options・multiSelect、選択肢は label・description）で縛り、外の欄・形の違いは止める（deny.ask_fields）。封印のモードでは
-#   bash の段が、許可する欄だけで問の正規形の並びの入力だけを通す（python の段より保守的）
+#   Node.js の段が、許可する欄だけで問の正規形の並びの入力だけを通す（python の段より保守的）
 # - LD-86 の (1)・LD-95 の (2): PostToolUse（matcher は AskUserQuestion）: そのセッションが診断区間の中にあって、hook.jsonl に同じ
 #   tool_use_id の allow.ask（PreToolUse の判定）があるときだけ、問の正規形の SHA-256・選ばれた回答（label か、自由記入の SHA-256）・
 #   tool_use_id・時刻を control/{sid}/answers/{tool_use_id}.json に書く。回答は入力の answers を先に見て、無ければ tool_response から
@@ -19,7 +19,6 @@ sys.stderr.reconfigure(encoding="utf-8")
 import json
 import os
 import shutil
-import subprocess
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -29,8 +28,11 @@ _TESTS = os.path.dirname(os.path.realpath(__file__))
 _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
+if _TESTS not in sys.path:
+    sys.path[:0] = [_TESTS]
 
-from core import askbind, envpolicy, jsonio, paths, safe_io, window  # noqa: E402
+import hook_testlib  # noqa: E402
+from core import askbind, jsonio, paths, safe_io, window  # noqa: E402
 from core.deps import Deps  # noqa: E402
 from hooks import guard  # noqa: E402
 
@@ -411,28 +413,17 @@ class AnswerRecord(AskBase):
         self.assertEqual(code, 0)
 
 
-# ---- guard.sh の封印のモードの AskUserQuestion の検査（guard_ask_ok）と python の段の突き合わせ ----
+# ---- Node.js の段の、封印のモードの AskUserQuestion の検査（askOk）と python の段の突き合わせ ----
 
 
-def find_bash():
-    folders = [folder for folder in (envpolicy.get("PATH") or "").split(os.pathsep) if folder]
-    if os.name == "nt":
-        folders = [folder for folder in folders if "system32" not in folder.lower() and "windowsapps" not in folder.lower()]
-        folders.append(r"C:\Program Files\Git\bin")
-    return shutil.which("bash", path=os.pathsep.join(folders))
-
-
-BASH = find_bash()
-
-
-@unittest.skipIf(BASH is None, "bash が見つからない")
+@unittest.skipIf(hook_testlib.NODE is None, "node が見つからない")
 class AskParity(AskBase):
-    """bash の段（guard_ask_ok）が通す入力は、python の段（ask_check）も通す。bash の段は許可する欄だけで問の正規形の並び
+    """Node.js の段（askOk）が通す入力は、python の段（ask_check）も通す。Node.js の段は許可する欄だけで問の正規形の並び
     （question・header・options・multiSelect、label・description）の入力だけを通す（LD-95 の (3)。python の段より保守的）"""
 
-    # bash の段が通す行と、止める行（python の段は通すが、bash の段は保守的に止める行を含む）
-    BASH_YES = ("plain", "empty-questions", "no-multiselect", "spaces", "escapes-in-text", "envelope-extra")
-    BASH_NO = ("answers", "annotations", "both", "answers-empty", "answers-null", "answers-and-metadata", "metadata", "preview", "question-extra",
+    # Node.js の段が通す行と、止める行（python の段は通すが、Node.js の段は保守的に止める行を含む）
+    PASSED = ("plain", "empty-questions", "no-multiselect", "spaces", "escapes-in-text", "envelope-extra")
+    STOPPED = ("answers", "annotations", "both", "answers-empty", "answers-null", "answers-and-metadata", "metadata", "preview", "question-extra",
                "label-top", "question-top", "label-in-question", "questions-in-option", "no-questions", "questions-not-list", "question-not-object",
                "options-not-list", "option-not-object", "escaped-key", "big", "order", "nested-tool-input", "tool-input-twice", "key-with-brace",
                "question-object", "no-top-tool-input", "label-mentions")
@@ -440,7 +431,7 @@ class AskParity(AskBase):
     def raw_line(self, tool_input, **extra):
         return json.dumps(json.loads(hook_input("AskUserQuestion", tool_input, **extra)), ensure_ascii=False, separators=(",", ":"))
 
-    def test_bash_ask_ok_implies_python(self):
+    def test_ask_ok_implies_python(self):
         plain = self.raw_line({"questions": QUESTIONS})
         text_q = [dict(QUESTIONS[0], question='引用 "x" と \\ と {[}] と \\n の文', header="h\\t")]
         rows = [(name, self.raw_line(tool_input)) for name, tool_input, _code in ASK_ROWS] + [
@@ -452,7 +443,7 @@ class AskParity(AskBase):
             ("escapes-in-text", self.raw_line({"questions": text_q})),
             # 入力の外側（Claude Code が足す欄）は見ない
             ("envelope-extra", self.raw_line({"questions": QUESTIONS}, prompt_id="p1", effort={"level": "medium"})),
-            # python の段は通すが、bash の段は問の正規形の並びのほかを止める（保守的）
+            # python の段は通すが、Node.js の段は問の正規形の並びのほかを止める（保守的）
             ("order", self.raw_line({"questions": [{"header": "h", "question": "q", "options": [{"label": "a", "description": "d"}], "multiSelect": False}]})),
             ("question-object", self.raw_line({"questions": [dict(QUESTIONS[0], question={"x": 1})]})),
             # tool_input の入れ子・重ね・入力の最上位に無い tool_input
@@ -461,22 +452,8 @@ class AskParity(AskBase):
             ("key-with-brace", self.raw_line({"questions": QUESTIONS, "a}b": 1})),
             ("no-top-tool-input", plain.replace('"tool_input":', '"effort":{"tool_input":', 1).replace(',"tool_use_id":', '},"tool_use_id":', 1)),
         ]
-        lines = [raw for _name, raw in rows]
-        inputs = os.path.join(self.tmp, "inputs.txt")
-        with open(inputs, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("".join(line + "\n" for line in lines))
-        guard_sh = os.path.join(_SCRIPTS, "hooks", "guard.sh").replace("\\", "/")
-        script = (
-            'source "$GUARD_SH_PATH" --source-only || exit 3\n'
-            'while IFS= read -r h; do GUARD_HEAD=${h:0:4096}; GUARD_COMPLETE=; [ "${#h}" -lt 4096 ] && GUARD_COMPLETE=1; GUARD_MALFORMED=; '
-            'guard_head_tool; if guard_ask_ok; then echo yes; else echo no; fi; done <"$INPUTS"\n'
-        )
-        env = envpolicy.child_env()
-        env.update({"GUARD_SH_PATH": guard_sh, "INPUTS": safe_io.to_slash(inputs)})
-        done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
-        answers = done.stdout.split()
-        self.assertEqual(len(answers), len(rows), done.stderr[:300])
-        self.assertEqual(sorted(self.BASH_YES + self.BASH_NO), sorted(name for name, _raw in rows))
+        answers = hook_testlib.call([["ask", raw] for _name, raw in rows])
+        self.assertEqual(sorted(self.PASSED + self.STOPPED), sorted(name for name, _raw in rows))
         for (name, line), answer in zip(rows, answers):
             with self.subTest(row=name):
                 try:
@@ -485,9 +462,9 @@ class AskParity(AskBase):
                     # 重複した鍵などは python の段が読めずに止める（deny.parse_error）
                     data = None
                 python_ok = isinstance(data, dict) and guard.ask_allowed(data.get("tool_input"), self.allow)
-                if answer == "yes":
-                    self.assertTrue(python_ok, "bash の段だけが通した")
-                self.assertEqual(answer, "yes" if name in self.BASH_YES else "no")
+                if answer:
+                    self.assertTrue(python_ok, "Node.js の段だけが通した")
+                self.assertEqual(answer, name in self.PASSED)
 
 
 if __name__ == "__main__":

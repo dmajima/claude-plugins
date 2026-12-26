@@ -29,7 +29,9 @@
 #   bash demo.sh prepare --stop-stub --no-whatif           # スタブを止める
 #   bash demo.sh prepare --change-cwd-config --no-whatif   # target-cwd の CLAUDE.md を変える（基準ハッシュの不一致の場面）
 #   bash demo.sh verify --transcript <f.jsonl> [--label <名前>] [--expect <鍵>=<値>]... --no-whatif
-#   どの段にも --plugin <プラグインのフォルダ> を付けると、このファイルの隣ではなく、その版（固定した worktree など）の
+#   プラグインは、このファイルの 3 つ上のフォルダ。そこが正本（マニフェストもフックの設定も無い sources/<名前>/core）なら、同じリポジトリの
+#   生成した配布物（distributions/claude-code/<名前>）を使う（先に生成しておく）
+#   どの段にも --plugin <プラグインのフォルダ> を付けると、その版（固定した worktree の配布物など）の
 #   fixture・スタブ・許可名・l2lib で準備と検査をする（claude の --plugin-dir に渡す版と合わせる）
 #     --expect の鍵: aq（AskUserQuestion の回数）・stub・stub2（スタブの受信の件数）・stop（止めた理由コードか none）・
 #                    report（yes・no）・window（yes・no）・end（yes）・deny（canary か any。canary は deny.canary と、
@@ -104,9 +106,13 @@ if [[ -n "$plugin_override" ]]; then
   [[ -f "$plugin_root/scripts/entry/bb.sh" ]] || { echo "--plugin が $plugin_name のプラグインではありません: $plugin_override" >&2; exit 2; }
 else
   plugin_root=$(cd "$script_dir/../../.." && pwd)
+  if [[ ! -f "$plugin_root/.claude-plugin/plugin.json" ]]; then
+    plugin_root=$(cd "$plugin_root/../../../distributions/claude-code/$plugin_name" && pwd) ||
+      { echo "生成した配布物がありません。先に生成するか、--plugin で指定してください" >&2; exit 2; }
+  fi
 fi
 entry="$plugin_root/scripts/entry/bb.sh"
-scripts_dir="$plugin_root/references/scripts"
+scripts_dir="$plugin_root/scripts"
 run_re='"run_id":"(r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})"'
 versions_re='^(before|after|partial|moved)$'
 number_re='^[0-9]+$'
@@ -1015,11 +1021,11 @@ def norm(path):
 
 
 entry_names = set(filter(None, [norm(entry), norm("${CLAUDE_PLUGIN_ROOT}/scripts/entry/bb.sh"),
-                                norm(os.path.join(plugin, "references", "scripts", "entry", "bb.sh"))]))
+                                norm(os.path.join(plugin, "scripts", "entry", "bb.sh"))]))
 # B01 は入口のスキルの起動の部品（SKILL.md の命令の bb-start.sh）を通して呼ぶ。部品の綴りで通すのは session start の形だけ。
 # 綴りは、読み込んだスキルのフォルダの絶対パスにつないだものだけを通す（変数の綴りをそのままシェルに渡した命令は NG。ホストの補足の
 # 「起動の部品とプラグインのルート」）
-start_names = set(filter(None, [norm(os.path.join(plugin, "skills", "orchestrator-audit", "references", "scripts", "start", "bb-start.sh"))]))
+start_names = set(filter(None, [norm(os.path.join(plugin, "skills", "orchestrator-audit", "scripts", "start", "bb-start.sh"))]))
 outside = []
 probe_runs = []
 for use in uses:
@@ -1239,7 +1245,7 @@ add("skills", "ng" if skill_ng else ("ok" if skills else "na"), "Skill %d 件（
 # ---- 5. 秘匿（カナリアの値と変形）----
 seed = state.get("canary_seed")
 if seed is not None:
-    tests = os.path.join(plugin, "references", "scripts", "tests")
+    tests = os.path.join(plugin, "scripts", "tests")
     sys.path[:0] = [os.path.dirname(tests), tests]
     import l2lib  # noqa: E402
 

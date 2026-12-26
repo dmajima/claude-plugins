@@ -1,6 +1,6 @@
 # core/safe_io の追記の試験（append_bytes・append_jsonl と、追記の開き方の _open_append）
-# - 複数のプロセスが同じファイルへ同時に追記しても、行が欠けず・壊れず・重ならない（python の書き手と、guard.sh の締め切りの行と同じ形の
-#   bash の printf と >> の書き手の混在）。Windows は追記だけの権利のハンドル（_winapi.CreateFile と msvcrt.open_osfhandle）、POSIX は O_APPEND
+# - 複数のプロセスが同じファイルへ同時に追記しても、行が欠けず・壊れず・重ならない（python の書き手と、フックの締め切りの行〔guard.mjs〕と
+#   同じ書き方の Node.js の書き手の混在）。Windows は追記だけの権利のハンドル（_winapi.CreateFile と msvcrt.open_osfhandle）、POSIX は O_APPEND
 # - ASCII でないパス（日本語の利用者名など）でも正しい場所に書く。Windows の古い版の Python は _winapi.CreateFile が別の場所を指すので、
 #   そのときだけ os.open を使う
 # - 開いた fd は書く位置を持たず（位置を先頭へ動かしても末尾に足す）、継承しない。Windows で求める権利は FILE_APPEND_DATA だけ
@@ -37,11 +37,11 @@ GENERIC_ALL = 0x10000000
 SHARE_READ_WRITE = 0x0001 | 0x0002
 OPEN_ALWAYS = 4
 
-# 同時の追記の形: python の書き手の数と 1 つの書き手の行の数、bash の書き手の行の数。直す前の開き方（Windows の CPython の O_APPEND は
+# 同時の追記の形: python の書き手の数と 1 つの書き手の行の数、Node.js の書き手の行の数。直す前の開き方（Windows の CPython の O_APPEND は
 # 「末尾へ動かす」と「書く」に分かれる）では、この形で 1 割前後の行が欠け、壊れた行も出た
 WRITERS = 8
 LINES = 60
-BASH_LINES = 120
+NODE_LINES = 120
 WAIT_S = 120
 
 # python の書き手（-I -B -c で起こす）: 準備ができたら ready を出し、標準入力の 1 行を待ってから、ほかの書き手と一斉に追記する。
@@ -60,28 +60,21 @@ WORKER = (
     "for seq in range(count):\n"
     "    safe_io.append_jsonl(path, {'pad': 'p' * ((writer * 37 + seq * 11) % 200), 'seq': seq, 'writer': writer}, roots)\n"
 )
-# bash の書き手: guard.sh の guard_deadline_log と同じ形の行を、組み込みの printf で 1 行ずつ >> で足す（elapsed_ms に行の番号を入れる）
-BASH_WORKER = r'''f=$1 n=$2 i=0
-printf 'ready\n'
-read -r _
-while [ "$i" -lt "$n" ]; do
-  printf '{"at":"%s","code":"%s","command_sha256":null,"decision":"%s","elapsed_ms":%s,"schema":"bb.hook/1","tool":"%s","tool_use_id":%s}\n' \
-    "2026-12-23T00:00:00Z" deny.deadline deny "$i" Bash null >>"$f"
-  i=$((i + 1))
-done
-'''
-
-
-def find_bash():
-    """Git Bash か POSIX の bash（Windows の System32 の bash は WSL を起動するので使わない）"""
-    folders = [folder for folder in (envpolicy.get("PATH") or "").split(os.pathsep) if folder]
-    if os.name == "nt":
-        folders = [folder for folder in folders if "system32" not in folder.lower() and "windowsapps" not in folder.lower()]
-        folders.append(r"C:\Program Files\Git\bin")
-    return shutil.which("bash", path=os.pathsep.join(folders))
-
-
-BASH = find_bash()
+# Node.js の書き手: フックが締め切りに達したときの行と同じ形の行を、同じ書き方（appendFileSync）で 1 行ずつ足す（elapsed_ms に行の番号を入れる）
+NODE_WORKER = (
+    "const { appendFileSync } = require('node:fs')\n"
+    "const [file, count] = process.argv.slice(1)\n"
+    "process.stdin.once('data', () => {\n"
+    "  for (let seq = 0; seq < Number(count); seq++) {\n"
+    "    const line = { at: '2026-12-23T00:00:00.000Z', code: 'deny.deadline', command_sha256: null, decision: 'deny', elapsed_ms: seq,\n"
+    "      schema: 'bb.hook/1', tool: 'Bash', tool_use_id: null }\n"
+    "    appendFileSync(file, JSON.stringify(line) + '\\n')\n"
+    "  }\n"
+    "  process.exit(0)\n"
+    "})\n"
+    "process.stdout.write('ready\\n')\n"
+)
+NODE = shutil.which("node")
 
 
 class AppendBase(unittest.TestCase):
@@ -113,7 +106,7 @@ class AppendBase(unittest.TestCase):
 
 
 class ConcurrentAppend(AppendBase):
-    """複数のプロセスが同じ hook.jsonl へ同時に追記しても、行が欠けず・壊れず・重ならない（bash の >> の書き手との混在を含む）"""
+    """複数のプロセスが同じ hook.jsonl へ同時に追記しても、行が欠けず・壊れず・重ならない（Node.js の書き手との混在を含む）"""
 
     def setUp(self):
         AppendBase.setUp(self)
@@ -138,11 +131,11 @@ class ConcurrentAppend(AppendBase):
         self.procs.append(proc)
         return proc
 
-    @unittest.skipIf(BASH is None, "環境: bash が見つからない（Windows は Git Bash を入れる）")
-    def test_python_and_bash_lines_neither_lost_nor_broken(self):
+    @unittest.skipIf(NODE is None, "環境: node が見つからない（フックが使う Node.js を入れる）")
+    def test_python_and_node_lines_neither_lost_nor_broken(self):
         for writer in range(WRITERS):
             self.start([sys.executable, "-I", "-B", "-c", WORKER, _SCRIPTS, self.home, self.path, str(writer), str(LINES)])
-        self.start([BASH, "-c", BASH_WORKER, "bash", safe_io.to_slash(self.path), str(BASH_LINES)])
+        self.start([NODE, "-e", NODE_WORKER, self.path, str(NODE_LINES)])
         for proc in self.procs:
             if proc.stdout.readline().strip() != "ready":
                 _out, err = proc.communicate(timeout=WAIT_S)
@@ -160,7 +153,7 @@ class ConcurrentAppend(AppendBase):
         self.assertEqual(codes, [0] * (WRITERS + 1), notes)
         data = self.content(self.path)
         rows = data.split(b"\n")
-        python_rows, bash_rows, broken = set(), set(), 0
+        python_rows, node_rows, broken = set(), set(), 0
         for raw in rows[:-1]:
             try:
                 row = json.loads(raw.decode("utf-8"))
@@ -171,12 +164,12 @@ class ConcurrentAppend(AppendBase):
                     row["pad"] == "p" * ((row["writer"] * 37 + row["seq"] * 11) % 200):
                 python_rows.add((row["writer"], row["seq"]))
             elif isinstance(row, dict) and row.get("schema") == "bb.hook/1" and row.get("code") == "deny.deadline":
-                bash_rows.add(row["elapsed_ms"])
+                node_rows.add(row["elapsed_ms"])
             else:
                 broken += 1
-        summary = "python の行 %d/%d・bash の行 %d/%d・壊れた行 %d・行 %d" % (
-            len(python_rows), WRITERS * LINES, len(bash_rows), BASH_LINES, broken, len(rows) - 1)
-        self.assertEqual((len(python_rows), len(bash_rows), broken, len(rows) - 1), (WRITERS * LINES, BASH_LINES, 0, WRITERS * LINES + BASH_LINES),
+        summary = "python の行 %d/%d・Node.js の行 %d/%d・壊れた行 %d・行 %d" % (
+            len(python_rows), WRITERS * LINES, len(node_rows), NODE_LINES, broken, len(rows) - 1)
+        self.assertEqual((len(python_rows), len(node_rows), broken, len(rows) - 1), (WRITERS * LINES, NODE_LINES, 0, WRITERS * LINES + NODE_LINES),
                          summary + " " + " ".join(notes))
         # 最後の行も改行で終わり、CR が混ざらない（バイナリで書く）
         self.assertEqual((rows[-1], data.count(b"\r")), (b"", 0))

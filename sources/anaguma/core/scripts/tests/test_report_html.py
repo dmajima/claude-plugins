@@ -1,4 +1,4 @@
-# HTML の報告書（report/report_html.py・assets/css/report.css・assets/js/report.js）の試験。通信をしない
+# HTML の報告書（report/report_html.py・skills/audit-report/assets/css/report.css・skills/audit-report/assets/js/report.js）の試験。通信をしない
 # - 目次からどの節・指摘・該当箇所にも移れる（ページの中のリンクの先がすべて在り、id が重ならない）
 # - 1 ファイルで完結する（外部の読み込み・属性の中のスクリプトとスタイルが無く、CSP のハッシュが埋め込んだ物と一致する）
 # - 対象・エージェント・利用者の文が、タグ・属性・リンクにならない。秘密と個人情報・ローカルの絶対パスが出ない

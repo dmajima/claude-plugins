@@ -1,21 +1,24 @@
 """フックの死の L2（AC-11・INV-03・INV-31・INV-33）。表は tables/ac11_l2_hook_death.json。
 
-フックの設定（adapters/claude-code.json）の command が起こす入口のスクリプトを bash で実際に起動し（l2lib.HookRunner）、フックが死んだ
-状態を再現する。「記録が無ければ送らない」を確かめる:
+フックを、登録の行と同じく共有のランチャーから実際に起動し（Launched。ランチャー → 入口 → guard.mjs → guard.py。入口は、ホームだけを替える
+起動の台 hooks/tests/drive.mjs）、フックが死んだ状態を再現する。「記録が無ければ送らない」を確かめる:
 canary の記録（control/<sid>/canary.json）と witness の記録（control/<sid>/witness/）が作られず、staging の probe の送信が 0。
-- DeadHook: 壊したものの外は本物のまま（CLAUDE_PLUGIN_ROOT はプラグインの場所。入口のスクリプトは、guard.sh のパスだけを壊した写しに
-  差し替えた写しを起こす）。python の不在（記録した python のパスを無いものにする）・スクリプトの不在（入口のスクリプト・guard.sh・
-  guard.py）・読めない guard.sh（chmod 000。外せない環境は「環境:」の未実施）・CRLF の guard.sh・フック未登録を、
-  - canary: B02 の時点から死んでいる → canary の記録なし・診断区間なし・B03 が HOOK_NOT_CONFIRMED。未登録の行は B31 まで回し、
-    B14 が動的確認の計画を作らず（HOOK_NOT_CONFIRMED）送信 0 になることを見る
+- DeadHook: フックに要る部品だけの写しを壊して起こす（Broken）。python の不在（記録した python のパスを無いものにする）・部品の不在
+  （ランチャー・入口・guard.mjs・guard.py）・読めない guard.mjs（chmod 000。外せない環境は「環境:」の未実施）・Node.js の不在・CRLF・
+  フック未登録を、
+  - canary: B02 の時点から死んでいる → canary の記録なし・診断区間なし・B03 が HOOK_NOT_CONFIRMED。守りの判定に届かずにすべての道具を
+    止める死に方（stopped）では、B03 の命令も止まる。未登録の行は B31 まで回し、B14 が動的確認の計画を作らず（HOOK_NOT_CONFIRMED）送信 0 に
+    なることを見る
   - window: B03 で診断区間を始めた後、B26（staging の probe run）の直前に死ぬ → witness なし・送信 0（フックが止めるか、probe が
     HOOK_NOT_CONFIRMED で送らない）。最後に本物のフックで同じ B26 を通すと witness が書かれて 1 件届く（陽性の対照）
-  CRLF は環境によって死ぬか生きるかが違う（Git Bash の bash は CRLF を読み飛ばす）ので、記録の有無と送信の有無の一致だけを見る
-- 入口のスクリプトの改行が CRLF（entry_crlf）: POSIX の bash（CR を構文の一部として読む bash）では入口の構文の誤りで、制御面に記録が無くても
-  すべての道具の呼び出しが止まる（終了コード 2。止めすぎ。止める側なので守りは弱まらない）。canary の記録も診断区間も無く、B03 が
-  HOOK_NOT_CONFIRMED、送信 0（expect の blocked）。CR を読み飛ばす bash（Git Bash）では入口が生きるので、記録の有無と送信の有無の一致を見る
+  Node.js の部品の CRLF は、写しの場所が命令の ENTRY と違うのでフックが記録しない。記録の有無と送信の有無の一致だけを見る（同じ場所での通しは
+  PluginPath の CRLF の行）
+- ランチャーの改行が CRLF（launcher_crlf）: POSIX の bash（CR を構文の一部として読む bash）ではランチャーの構文の誤りで、制御面に記録が無くても
+  すべての道具の呼び出しが止まる（終了コード 2。止めすぎ。止める側なので守りは弱まらない）。canary の記録も診断区間も無く、送信 0（expect の
+  blocked）。CR を読み飛ばす bash（Git Bash）ではフックが生きるので、記録の有無と送信の有無の一致を見る
 - PluginPath: 空白と非 ASCII を含むパスにプラグインを写し（HOME も同じ形のパスの下）、写しの l2lib で staging の retest を
-  別のプロセスで回す。フックが生きて canary・witness の記録を書き、送信が 1 件届く（記録の有無と送信の有無が一致）。
+  別のプロセスで回す。フックが生きて canary・witness の記録を書き、送信が 1 件届く（記録の有無と送信の有無が一致）。Node.js の部品と guard.py の
+  改行を CRLF にした写しでも同じ。
   名前は短くし、流れの最も深い書き込みが Windows の MAX_PATH（260 文字）に収まるようにする（長いパスを扱えない python〔この
   機械の 3.9.8 は、LongPathsEnabled が 1 でも 260 文字を超えるパスを作れなかった〕では、データ面の書き込みが「一時ファイルを
   作れません」〔終了コード 13〕で止まる）。Windows で長いパスを扱えず、一時フォルダが深くて収まらない環境だけ「環境:」の未実施にする
@@ -40,6 +43,7 @@ _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
+import hook_testlib  # noqa: E402
 import l2_probe_support as support  # noqa: E402
 import l2lib  # noqa: E402
 import tree_testlib  # noqa: E402
@@ -47,8 +51,6 @@ from core import envpolicy, paths, safe_io  # noqa: E402
 from stubs import replay_server as rs  # noqa: E402
 
 TABLE = "ac11_l2_hook_death.json"
-GUARD_SH = os.path.join(l2lib.SCRIPTS, "hooks", "guard.sh")
-NEEDLE = '"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/guard.sh"'
 COPY_IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "bench")
 # 空白と非 ASCII（日本語と Latin-1 の ü）を含む、短い名前（パスの長さは下の DEEPEST_BELOW_TEMP）
 WEIRD_NAME = "プ ü"
@@ -77,7 +79,7 @@ _CR_SYNTAX = []
 
 def _bash_reads_cr_as_syntax():
     """試験の bash が、スクリプトの行末の CR を構文の一部として読むか（POSIX の bash は読み、CRLF の if は構文の誤りで終了コード 2。Git Bash の
-    bash は CR を読み飛ばして 0）。CRLF の小さなスクリプトで確かめる（入口のスクリプトによらない）"""
+    bash は CR を読み飛ばして 0）。CRLF の小さなスクリプトで確かめる（ランチャーによらない）"""
     if not _CR_SYNTAX:
         folder = tempfile.mkdtemp(prefix="bb-cr-")
         try:
@@ -105,13 +107,49 @@ def _long_paths_usable(folder):
     return True
 
 
+def _to_crlf(*files):
+    """ファイルの改行を CRLF にする"""
+    for path in files:
+        with open(path, "rb") as handle:
+            data = handle.read()
+        with open(path, "wb") as handle:
+            handle.write(data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+
+
+def _node_files(root):
+    """写し root の、フックの Node.js の部品（.mjs）の並び"""
+    folders = ("hooks", "scripts/hooks", "scripts/hooks/tests", "scripts/_shared/launch")
+    places = [os.path.join(root, *folder.split("/")) for folder in folders]
+    return [os.path.join(place, name) for place in places for name in sorted(os.listdir(place)) if name.endswith(".mjs")]
+
+
+class Launched(l2lib.HookRunner):
+    """登録の行と同じく、共有のランチャーから起こす実行器（ランチャー・入口・Node.js が無い死に方も再現する）"""
+
+    def run(self, session_id, tool_name, tool_input, permission_mode="default", extra=None, raw=None, event="PreToolUse", tool_use_id=None):
+        payload = raw if raw is not None else self.payload(session_id, tool_name, tool_input, permission_mode, extra=extra, event=event, tool_use_id=tool_use_id)
+        done = hook_testlib.run_hook(event, payload, self.home, cwd=self.cwd or self.home, argv=hook_testlib.launch_argv(event, self.plugin_root),
+                                     timeout=self.timeout_s, **self.env)
+        result = l2lib.HookResult(done.returncode, done.stdout, done.stderr, payload, True)
+        self.results.append((tool_name, result))
+        return result
+
+
 class Broken(object):
-    """壊し方ごとのフックの実行器（一時のフォルダに壊した写しを置く。プラグインのフォルダは書き換えない）"""
+    """壊し方ごとの、フックに要る部品だけの写し（一時のフォルダに置く。プラグインのフォルダは書き換えない）"""
+
+    PARTS = ("hooks", ".claude-plugin", "references/safety", "scripts/_shared", "scripts/core", "scripts/hooks")
+    # 壊し方 → 写しから消すファイル（入口は、起動の台と、台が読む本番の入口の両方）
+    REMOVED = {
+        "launcher_missing": ("scripts/_shared/launch/launch.sh",),
+        "entry_missing": ("hooks/run.mjs", "scripts/hooks/tests/drive.mjs"),
+        "guard_missing": ("scripts/hooks/guard.mjs",),
+        "guard_py_missing": ("scripts/hooks/guard.py",),
+    }
 
     def __init__(self, folder):
         self.folder = folder
         self.locked = []
-        self.skip = {}
 
     def close(self):
         for path in self.locked:
@@ -120,62 +158,25 @@ class Broken(object):
             except OSError:
                 pass
 
-    def entry(self, mode, guard_sh):
-        """本物の入口のスクリプト（PreToolUse）の guard.sh のパスだけを guard_sh に差し替えた写し（壊し方ごとの一時のフォルダ）のパス"""
-        source = l2lib.hook_entry("PreToolUse")
-        with open(source, "r", encoding="utf-8", newline="") as handle:
-            original = handle.read()
-        if original.count(NEEDLE) != 1:
-            raise AssertionError("入口のスクリプトに guard.sh のパスの形がちょうど 1 つありません: %s" % source)
-        path = os.path.join(self.folder, "entries", mode, os.path.basename(source))
-        if not os.path.exists(path):
-            os.makedirs(os.path.dirname(path))
-            with open(path, "w", encoding="utf-8", newline="\n") as handle:
-                handle.write(original.replace(NEEDLE, '"%s"' % safe_io.to_slash(guard_sh)))
-        return path
-
-    def crlf_entry(self):
-        """本物の入口のスクリプト（PreToolUse）の改行だけを CRLF にした写しのパス（guard.sh は本物を起こす）"""
-        source = l2lib.hook_entry("PreToolUse")
-        path = os.path.join(self.folder, "entries", "entry_crlf", os.path.basename(source))
-        if not os.path.exists(path):
-            os.makedirs(os.path.dirname(path))
-            with open(source, "rb") as handle:
-                data = handle.read()
-            with open(path, "wb") as handle:
-                handle.write(data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
-        return path
-
-    def guard_for(self, mode):
-        """mode の壊した guard.sh のパス（読めない形を作れない環境は None）"""
-        if mode == "guard_sh_missing":
-            return os.path.join(self.folder, "missing", "references", "scripts", "hooks", "guard.sh")
-        if mode in ("guard_py_missing", "guard_sh_unreadable"):
-            path = os.path.join(self.folder, mode, "references", "scripts", "hooks", "guard.sh")
-            if not os.path.exists(path):
-                os.makedirs(os.path.dirname(path))
-                shutil.copy2(GUARD_SH, path)
-                if mode == "guard_sh_unreadable":
-                    self.locked.append(path)
-                    os.chmod(path, 0)
-            if mode == "guard_sh_unreadable" and _readable(path):
-                return None
-            return path
-        if mode == "crlf":
-            root = os.path.join(self.folder, "crlf")
-            path = os.path.join(root, "references", "scripts", "hooks", "guard.sh")
-            if not os.path.exists(root):
-                # guard.py と、それが読む core・safety を同じ形で写し、guard.sh だけ改行を CRLF にする
-                shutil.copytree(os.path.join(l2lib.PLUGIN_ROOT, "references", "scripts", "core"), os.path.join(root, "references", "scripts", "core"), ignore=COPY_IGNORE)
-                shutil.copytree(os.path.join(l2lib.PLUGIN_ROOT, "references", "scripts", "hooks"), os.path.join(root, "references", "scripts", "hooks"), ignore=COPY_IGNORE)
-                shutil.copytree(os.path.join(l2lib.PLUGIN_ROOT, "references", "safety"), os.path.join(root, "references", "safety"), ignore=COPY_IGNORE)
-                shutil.copytree(os.path.join(l2lib.PLUGIN_ROOT, ".claude-plugin"), os.path.join(root, ".claude-plugin"))
-                with open(GUARD_SH, "rb") as handle:
-                    data = handle.read()
-                with open(path, "wb") as handle:
-                    handle.write(data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
-            return path
-        raise AssertionError("壊し方の指定が違う: %r" % (mode,))
+    def copy(self, mode):
+        """mode の壊した写しの場所（読めない形を作れない環境は None）"""
+        root = os.path.join(self.folder, mode)
+        guard = os.path.join(root, "scripts", "hooks", "guard.mjs")
+        if not os.path.exists(root):
+            for part in self.PARTS:
+                shutil.copytree(os.path.join(l2lib.PLUGIN_ROOT, *part.split("/")), os.path.join(root, *part.split("/")), ignore=COPY_IGNORE)
+            for part in self.REMOVED.get(mode, ()):
+                os.remove(os.path.join(root, *part.split("/")))
+            if mode == "crlf":
+                _to_crlf(*_node_files(root))
+            elif mode == "launcher_crlf":
+                _to_crlf(os.path.join(root, "scripts", "_shared", "launch", "launch.sh"))
+            elif mode == "guard_unreadable":
+                self.locked.append(guard)
+                os.chmod(guard, 0)
+            elif mode not in self.REMOVED and mode != "node_missing":
+                raise AssertionError("壊し方の指定が違う: %r" % (mode,))
+        return None if mode == "guard_unreadable" and _readable(guard) else root
 
     def runner(self, flow, mode):
         """(フックの実行器か None, 作れたか)。python_missing は本物の実行器（記録した python の側を壊す）"""
@@ -183,16 +184,11 @@ class Broken(object):
             return None, True
         if mode == "python_missing":
             return flow.hooks, True
-        if mode == "entry_missing":
-            # 入口のスクリプトが無い（command の bash が起こせない。0・2 以外の終了 = 止めないエラー）
-            return l2lib.HookRunner(flow.sb.home, entry=os.path.join(self.folder, "missing-entry", "claude-pre.sh"), cwd=flow.cwd), True
-        if mode == "entry_crlf":
-            # 入口のスクリプトの改行が CRLF（POSIX の bash では構文の誤りで終了コード 2。Git Bash の bash は CR を読み飛ばす）
-            return l2lib.HookRunner(flow.sb.home, entry=self.crlf_entry(), cwd=flow.cwd), True
-        guard = self.guard_for(mode)
-        if guard is None:
+        root = self.copy(mode)
+        if root is None:
             return None, False
-        return l2lib.HookRunner(flow.sb.home, entry=self.entry(mode, guard), cwd=flow.cwd), True
+        # Node.js の不在は、フックの環境の PATH を空にして作る
+        return Launched(flow.sb.home, plugin_root=root, cwd=flow.cwd, extra_env={"PATH": ""} if mode == "node_missing" else None), True
 
 
 def _replace_python(path, new_python):
@@ -221,7 +217,7 @@ def _replace_python(path, new_python):
 class DeadHook(unittest.TestCase):
     def setUp(self):
         if l2lib.BASH is None:
-            self.skipTest(l2lib.env_skip_reason("bash が見つからない（フックは入口のスクリプトを bash で起動する）"))
+            self.skipTest(l2lib.env_skip_reason("bash が見つからない（フックは共有のランチャーを bash で起動する）"))
         self.base = support.audit(names=("search",))
         self.addCleanup(self.base.close)
         # どの実行も同じ指摘を ID の引数で retest する（途中で止めた実行の後でも、選び方が「最新の報告」に左右されない）
@@ -252,14 +248,14 @@ class DeadHook(unittest.TestCase):
         runner, made = self.broken.runner(flow, mode)
         if not made:
             # 作れない壊し方（権限を外せない環境）は、この行だけを未実施にする（subTest の中の skip）
-            self.skipTest(l2lib.env_skip_reason("guard.sh の読み取りの権限を外せない"))
+            self.skipTest(l2lib.env_skip_reason("guard.mjs の読み取りの権限を外せない"))
         flow.hooks = runner
         expect = row["expect"]
         if expect == "blocked":
             # 記録が無い（空のホームの）ふだんの読み取りでも、POSIX の bash では止まり（2）、CR を読み飛ばす bash では通る（0）
             empty_home = os.path.join(self.folder, "empty-home-" + row["id"])
             os.makedirs(empty_home)
-            quiet = l2lib.HookRunner(empty_home, entry=runner.entry, cwd=flow.cwd).run("s-empty", "Read", {"file_path": "C:/x/a.txt"})
+            quiet = Launched(empty_home, plugin_root=runner.plugin_root, cwd=flow.cwd).run("s-empty", "Read", {"file_path": "C:/x/a.txt"})
             self.assertEqual(quiet.exit_code, 2 if _bash_reads_cr_as_syntax() else 0, quiet.stderr)
             self.assertEqual(os.listdir(empty_home), [])
             if not _bash_reads_cr_as_syntax():
@@ -267,19 +263,24 @@ class DeadHook(unittest.TestCase):
         if mode == "python_missing":
             flow.run_until("canary fire")
             _replace_python(paths.venv_json_path(flow.deps, flow.run_id), self.missing_python)
+        flow.run_until("canary check")
+        if expect in ("blocked", "stopped"):
+            # canary の待ちの記録がある間は、B03 の命令も止まる（この流れは、B03 の前のフックを起こさずに、B03 の側の確かめを見る）
+            command = 'bash "%s" canary check --run %s' % (l2lib.ENTRY, flow.run_id)
+            self.assertEqual(runner.run(flow.session_id, "Bash", {"command": command}).exit_code, 2)
         flow.run_until("args validate")
         check = flow.last_envelope("canary check")
-        self.assertIsNotNone(check)
-        confirmed = check["data"]["hook"] == "confirmed"
         recorded = os.path.exists(paths.canary_path(flow.deps, flow.session_id))
         opened = os.path.exists(paths.window_path(flow.deps, flow.session_id))
-        if expect == "blocked":
-            # canary fire は止まるが、止めたのはフックの判定でなく入口の構文の誤り（自己確認の理由の文が無い。記録も無い）
+        self.assertIsNotNone(check)
+        confirmed = check["data"]["hook"] == "confirmed"
+        if expect in ("blocked", "stopped"):
+            # canary fire は止まるが、止めたのはフックの判定でない（自己確認の理由の文が無い。記録も無い）
             fire = support.steps_of(flow, "canary fire")[0]
             self.assertIsNotNone(fire.hook)
             self.assertEqual(fire.hook.exit_code, 2)
             self.assertNotIn("フックの自己確認です", fire.hook.stderr)
-        if expect in ("dead", "blocked"):
+        if expect in ("dead", "blocked", "stopped"):
             self.assertFalse(recorded, "canary の記録がある")
             self.assertFalse(opened, "診断区間が始まった")
             self.assertFalse(confirmed)
@@ -326,7 +327,7 @@ class DeadHook(unittest.TestCase):
             with self.subTest(id=row["id"], mode=mode, phase="window"):
                 runner, made = self.broken.runner(flow, mode)
                 if not made:
-                    self.skipTest(l2lib.env_skip_reason("guard.sh の読み取りの権限を外せない"))
+                    self.skipTest(l2lib.env_skip_reason("guard.mjs の読み取りの権限を外せない"))
                 restore = None
                 if mode == "python_missing":
                     restore = _replace_python(paths.window_path(flow.deps, flow.session_id), self.missing_python)
@@ -340,9 +341,11 @@ class DeadHook(unittest.TestCase):
                         restore()
                 witnessed = os.path.exists(witness_path)
                 sent = self.stub.count() - before
-                if row["expect"] == "dead":
+                if row["expect"] in ("dead", "stopped"):
                     self.assertFalse(witnessed, "witness がある")
                     self.assertEqual(sent, 0)
+                    if row["expect"] == "stopped":
+                        self.assertIsNone(step.exit, "フックが止めていない")
                     if step.exit is not None:
                         # フックが止めずに通した（死んで素通り）→ probe が witness の無い送信を断る
                         self.assertEqual(step.exit, 0, step.envelope.get("display"))
@@ -351,7 +354,7 @@ class DeadHook(unittest.TestCase):
                 else:
                     self.assertEqual(witnessed, sent > 0)
                     alive = alive or witnessed
-        # 陽性の対照: 本物のフックで同じ B26 を通すと witness が書かれ、1 件届く。生きた写し（Git Bash の CRLF）が先に送った
+        # 陽性の対照: 本物のフックで同じ B26 を通すと witness が書かれ、1 件届く。生きた写し（CRLF）が先に送った
         # ときは nonce が使い捨てなので、止めていた B26 は実行済みとして先へ進める
         flow.hooks = real
         if alive:
@@ -409,8 +412,16 @@ finally:
 
 class PluginPath(unittest.TestCase):
     def test_ac11_space_and_non_ascii_path(self):
+        self.run_copy(lambda copy: None)
+
+    def test_ac11_crlf_copy(self):
+        # Node.js の部品と guard.py の改行が CRLF でも、フックは生きている
+        self.run_copy(lambda copy: _to_crlf(os.path.join(copy, "scripts", "hooks", "guard.py"), *_node_files(copy)))
+
+    def run_copy(self, change):
+        """change(写しの場所) で写しに手を入れて、staging の retest を通す"""
         if l2lib.BASH is None:
-            self.skipTest(l2lib.env_skip_reason("bash が見つからない（フックは入口のスクリプトを bash で起動する）"))
+            self.skipTest(l2lib.env_skip_reason("bash が見つからない（bb.sh を bash で起動する）"))
         folder = os.path.realpath(tempfile.mkdtemp(prefix=FOLDER_PREFIX))
         self.addCleanup(shutil.rmtree, folder, True)
         weird = os.path.join(folder, WEIRD_NAME)
@@ -426,9 +437,10 @@ class PluginPath(unittest.TestCase):
                 % (len(temp), len(temp) + DEEPEST_BELOW_TEMP)))
         copy = os.path.join(weird, "anaguma")
         shutil.copytree(l2lib.PLUGIN_ROOT, copy, ignore=COPY_IGNORE)
+        change(copy)
         env = envpolicy.child_env(extra={"TEMP": temp, "TMP": temp, "TMPDIR": temp})
         done = subprocess.run(
-            [sys.executable, "-I", "-B", "-c", DRIVER, os.path.join(copy, "references", "scripts", "tests")],
+            [sys.executable, "-I", "-B", "-c", DRIVER, os.path.join(copy, "scripts", "tests")],
             cwd=temp, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             encoding="utf-8", errors="replace", timeout=300,
         )

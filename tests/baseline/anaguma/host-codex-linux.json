@@ -1,0 +1,64 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "2ba4b2d78ed3b80d6cfe2e6c32ea9f6bf6141e05",
+  "version": "0.1.1"
+ },
+ "environment": {
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "node": "24.24.0",
+  "host": "codex-cli 0.180.0"
+ },
+ "discovered": {
+  "skills": [
+   "anaguma:audit-config",
+   "anaguma:audit-deps",
+   "anaguma:audit-report",
+   "anaguma:audit-retest",
+   "anaguma:audit-scope",
+   "anaguma:audit-static",
+   "anaguma:maintain-references",
+   "anaguma:orchestrator-audit"
+  ],
+  "errors": [],
+  "hooks": [
+   {
+    "event": "preToolUse",
+    "matcher": null,
+    "timeout": 10,
+    "trust": "trusted"
+   },
+   {
+    "event": "postToolUse",
+    "matcher": null,
+    "timeout": 10,
+    "trust": "trusted"
+   },
+   {
+    "event": "sessionStart",
+    "matcher": null,
+    "timeout": 10,
+    "trust": "trusted"
+   },
+   {
+    "event": "sessionEnd",
+    "matcher": null,
+    "timeout": 3,
+    "trust": "trusted"
+   }
+  ],
+  "warnings": [],
+  "hookErrors": []
+ },
+ "trust": {
+  "before": [
+   "untrusted",
+   "untrusted",
+   "untrusted",
+   "untrusted"
+  ],
+  "warnings": []
+ },
+ "results": [],
+ "screens": []
+}

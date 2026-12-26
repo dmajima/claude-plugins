@@ -1,5 +1,5 @@
 # 報告書と封筒の秘匿
-# - マスクの実装は 1 つ: 既知の形式（evidence/secret-patterns.json・pii-patterns.json）の当て方と伏せ方は
+# - マスクの実装は 1 つ: 既知の形式（references/evidence/secret-patterns.json・pii-patterns.json）の当て方と伏せ方は
 #   ledger/ledger.py の mask_text が正本で、ここはそれを呼ぶ（report → ledger の向き。ledger から report は呼ばない）
 # - ここに足すのは報告書と封筒に固有の処理だけ:
 #   1. 変形した値の走査（変形を含む秘匿の走査）: 百分率符号化・\u と \x の逃がし・HTML の文字参照を解いた行と、

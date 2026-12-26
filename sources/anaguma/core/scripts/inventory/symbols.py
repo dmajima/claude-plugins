@@ -19,7 +19,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import re
 
-# 拡張子と言語（knowledge/viewpoints-seeds.json の seeds.languages の globs と同じ。試験で一致を確かめる）
+# 拡張子と言語（references/knowledge/viewpoints-seeds.json の seeds.languages の globs と同じ。試験で一致を確かめる）
 LANGUAGE_EXTENSIONS = (
     ("python", (".py",)),
     ("javascript", (".js", ".mjs", ".cjs", ".jsx")),

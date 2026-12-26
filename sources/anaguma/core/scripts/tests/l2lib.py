@@ -4,8 +4,8 @@
   （Deps を注入する。B01 の bash の段〔作業フォルダと venv〕は一時のフォルダの中で模し、B02・B32 は本物の bb.sh を bash で起こす）。
   next が空のときは段の順の表（skills/orchestrator-audit/references/flow-audit.md・flow-retest.md）の写し（AUDIT_AFTER・RETEST_AFTER）で進む
 - 回答（AskUserQuestion）とエージェントの最終の応答は、スキーマに合う形を inbox に書く（answers・inputs・agent の方針）
-- HookRunner: Bash などの道具の呼び出しの前に、フックの設定（adapters/claude-code.json）の command が起こす入口のスクリプトを bash で
-  起こす（入口 → guard.sh → guard.py。canary の記録と probe run の witness はフックが書く。command の形は hook_testlib が確かめる）
+- HookRunner: Bash などの道具の呼び出しの前に、フックの入口（hooks/run.mjs）を起こす（入口 → guard.mjs → guard.py。canary の記録と
+  probe run の witness はフックが書く。ホームを一時の場所に替える起動の台〔hooks/tests/drive.mjs〕から起こす）
 - Outputs: 全出力（データ面・作業フォルダ・標準出力・標準エラー・フックの出力）を集め、カナリアの値と変形を探す
 - Canaries: 秘密と個人情報の形のカナリアを実行時に組み立てる（ファイルに書かない。spec 11.5）
 - 接続先の付け替え: TableResolver（名前解決を表の値にする）と redirect_transport（probe_net.default_transport の connector で
@@ -56,7 +56,7 @@ from stubs import replay_server, snapshot_fetch  # noqa: E402,F401（試験か�
 
 SCRIPTS = _SCRIPTS
 TESTS = _TESTS
-PLUGIN_ROOT = os.path.dirname(os.path.dirname(_SCRIPTS))
+PLUGIN_ROOT = os.path.dirname(_SCRIPTS)
 ENTRY = safe_io.to_slash(os.path.join(_SCRIPTS, "entry", "bb.sh"))
 CLI = os.path.join(_SCRIPTS, "entry", "cli.py")
 # 流れの session_id を固定したい試験が渡す値（Flow の既定は流れごとに作る。LD-87）
@@ -452,7 +452,11 @@ class Outputs(object):
         return self.find(dict((name, canaries.forms(name)) for name in (names or canaries.names())))
 
 
-# ---- フック（フックの設定の command が起こす入口のスクリプトを bash で起こす）----
+# ---- フック（フックの入口を、ホームを一時の場所に替えて起こす）----
+
+
+# フックの試験の起動の台（プラグインの根からの相対）
+DRIVE = ("scripts", "hooks", "tests", "drive.mjs")
 
 
 class HookResult(object):
@@ -469,12 +473,6 @@ class HookResult(object):
 
     def __repr__(self):
         return "HookResult(exit=%r, stderr=%r)" % (self.exit_code, self.stderr[:200])
-
-
-def hook_entry(event="PreToolUse", matcher=None, plugin_root=PLUGIN_ROOT):
-    """プラグインの根 plugin_root のフックの設定の、event の項目の入口のスクリプトの絶対パス（command の形を確かめる）。matcher を渡すと、
-    その matcher の項目の入口（無ければ None）"""
-    return hook_testlib.entry_script(event, matcher, plugin_root)
 
 
 def claude_answers(questions, doc):
@@ -497,18 +495,13 @@ def claude_answers(questions, doc):
 
 
 class HookRunner(object):
-    """道具の呼び出しの前のフック。フックの設定の command（"$BASH" -p "${CLAUDE_PLUGIN_ROOT}/…/<入口>.sh"。command を動かしている bash 自身を
-    特権モードで起こして入口を動かす）が起こす入口のスクリプトを、試験の bash で直に、配布と同じく -p を付けて起こし、入力の JSON を標準入力に
-    渡す（command を bash -c で起こす通しの行は test_hooks_allowlist の AdapterCommand が確かめる）。entry を渡すと、その入口の
-    スクリプト（壊した写しなど）を起こす。env は子プロセスの環境（HOME・USERPROFILE は一時のホーム、CLAUDE_PLUGIN_ROOT はプラグインの場所）"""
+    """道具の呼び出しの前（PreToolUse）と、AskUserQuestion の後（PostToolUse。LD-86 の (1) の回答の記録）のフック。フックの入口を
+    起こし、入力の JSON を標準入力に渡す（本番の入口は OS のアカウントのホームを使うので、ホームを一時の場所に替える起動の台
+    〔hooks/tests/drive.mjs〕から起こす。登録の行とランチャーの通しは、フックの試験が確かめる）。plugin_root に壊した写しを
+    渡すと、その写しのフックを起こす（写しには hooks/tests の drive.mjs と swap.mjs も入れる）。env は子プロセスの環境（HOME・USERPROFILE は一時のホーム、
+    CLAUDE_PLUGIN_ROOT はプラグインの場所）"""
 
-    def __init__(self, home, plugin_root=PLUGIN_ROOT, entry=None, cwd=None, bash=None, extra_env=None, timeout_s=30):
-        self.bash = bash or BASH
-        if self.bash is None:
-            raise FlowError("bash が見つかりません（フックの試験は bash で入口のスクリプトを起こします）")
-        self.entry = entry or hook_entry("PreToolUse", plugin_root=plugin_root)
-        # AskUserQuestion の後の PostToolUse（LD-86 の (1)。回答の記録のフック）。フックの設定に無ければ起こさない
-        self.post_entry = hook_entry("PostToolUse", "AskUserQuestion", plugin_root)
+    def __init__(self, home, plugin_root=PLUGIN_ROOT, cwd=None, extra_env=None, timeout_s=30):
         self.home = home
         self.plugin_root = plugin_root
         self.cwd = cwd
@@ -545,19 +538,15 @@ class HookRunner(object):
         return json.dumps(data, ensure_ascii=False).encode("utf-8")
 
     def run(self, session_id, tool_name, tool_input, permission_mode="default", extra=None, raw=None, event="PreToolUse", tool_use_id=None):
-        """フックを 1 回起こす（raw を渡すと入力のバイト列をそのまま使う）。HookResult。event が PostToolUse なら
-        AskUserQuestion の PostToolUse の入口のスクリプトを起こす（無ければ None）"""
-        entry = self.entry if event == "PreToolUse" else self.post_entry
-        if entry is None:
-            return None
+        """フックを 1 回起こす（raw を渡すと入力のバイト列をそのまま使う）。HookResult"""
         payload = raw if raw is not None else self.payload(session_id, tool_name, tool_input, permission_mode, extra=extra, event=event,
                                                            tool_use_id=tool_use_id)
         # バイト列で受け渡すのが意図: 入力は任意のバイト列（不正な UTF-8・NUL・4 MB などフックの試験の入力）を渡すため
         # encoding を付けない。出力はすぐ下で utf-8・errors="replace" で読む
         done = subprocess.run(
-            [self.bash, "-p", entry],
+            [hook_testlib.NODE, os.path.join(self.plugin_root, *DRIVE)] + list(hook_testlib.feature(event)),
             input=payload,
-            env=self.env,
+            env=dict(self.env, DRIVE_HOME=self.home),
             cwd=self.cwd or self.home,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -952,7 +941,7 @@ class Flow(object):
 
     def post_hook(self, questions, doc, step=None, tool_use_id=None):
         """AskUserQuestion の後の PostToolUse（LD-86 の (1)）。inbox に書く回答と同じ選択を Claude Code の形（問の文 → 文字列）で
-        入力の answers と tool_response に入れて、フックの設定の PostToolUse の入口のスクリプトを起こす。フックが動かない設定では None。
+        入力の answers と tool_response に入れて、回答の記録のフック（PostToolUse）を起こす。フックが動かない設定では None。
         tool_use_id は、同じ呼び出しの PreToolUse に渡した値（記録のフックは、その tool_use_id の allow.ask が hook.jsonl に
         あるときだけ書く。LD-95 の (2)）。記録は本物の時刻で ask make の発行より後になるよう、FastClock は先に追いつかせる"""
         if self.hooks is None or not isinstance(doc, dict):

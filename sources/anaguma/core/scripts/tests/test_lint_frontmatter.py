@@ -1,6 +1,6 @@
 """frontmatter の lint の試験（AC-02 (i)(ii)・08-impl-contracts の 8.5・LD-28・LD-36。checks/frontmatter.py の check）。
 
-表の行: スキル（name がフォルダ名・user-invocable は false・description は 300 字以内で入口のほかは 150 字以上・入口は SKIP when と
+表の行: スキル（name がフォルダ名・compatibility に要るランタイムと最低版がある・user-invocable は false・description は 300 字以内で入口のほかは 150 字以上・入口は SKIP when と
 除く用途を含む・disallowed-tools は入口と maintain-references だけが決まった集合で持つ・allowed-tools と hooks を置かない）、
 エージェント（鍵は 4 つ・tools は Read, Grep, Glob だけ）、コマンド（一覧の名前だけ・description は 60 字以内・argument-hint は
 コマンドごとに決まった値で置く〔audit・retest は主な引数の形、引数を取らない check-refs は「（引数なし）」〕・disable-model-invocation は
@@ -40,8 +40,12 @@ COMMAND_BODY = "\nSkill ツールで `anaguma:orchestrator-audit` を起動す�
 REFS_BODY = "\nSkill ツールで `anaguma:maintain-references` を起動する。\n\n```text\ncheck-refs $ARGUMENTS\n```\n"
 
 
-def skill(name, extra="", description=LONG, invocable="false"):
-    return {"skills/%s/SKILL.md" % name: "---\nname: %s\ndescription: %s\nuser-invocable: %s\n%s---\n# x\n" % (name, description, invocable, extra)}
+NEEDS = "Bash 4 以上、Python 3.9 以上、Git 2.38 以上が要る。フックには Node.js 24 以上が要る"
+
+
+def skill(name, extra="", description=LONG, invocable="false", needs=NEEDS):
+    lines = ["name: " + name, "description: " + description] + (["compatibility: " + needs] if needs is not None else []) + ["user-invocable: " + invocable]
+    return {"skills/%s/SKILL.md" % name: "---\n%s\n%s---\n# x\n" % ("\n".join(lines), extra)}
 
 
 def agent(name, lines):
@@ -107,7 +111,7 @@ GOOD_AGENT = "name: static-reviewer\ndescription: 静的レビュー担当\nmode
 
 ROWS = (
     ("fm-001", skill("audit-static"), []),
-    ("fm-002", {"skills/audit-static/SKILL.md": "---\nname: other\ndescription: %s\nuser-invocable: false\n---\n" % LONG}, ["frontmatter.name"]),
+    ("fm-002", {"skills/audit-static/SKILL.md": "---\nname: other\ndescription: %s\ncompatibility: %s\nuser-invocable: false\n---\n" % (LONG, NEEDS)}, ["frontmatter.name"]),
     ("fm-003", skill("audit-static", invocable="true"), ["frontmatter.invocable"]),
     ("fm-004", skill("audit-static", extra="allowed-tools: Bash\n"), ["frontmatter.key"]),
     ("fm-005", skill("audit-static", extra="disallowed-tools: Edit\n"), ["frontmatter.disallowed"]),
@@ -157,6 +161,10 @@ ROWS = (
     ("fm-040", skill("audit-static", description="[" + LONG + "]"), ["frontmatter.syntax"]),
     ("fm-041", skill("audit-static", description="\"" + LONG + "（例: 注入）\""), []),
     ("fm-042", skill("audit-static", description=LONG + "（/anaguma:audit を案内）・C#"), []),
+    # 要るランタイムと最低版（どのスキルも bb.sh とフックを使う）
+    ("fm-044", skill("audit-static", needs=None), ["frontmatter.missing"]),
+    ("fm-045", skill("audit-static", needs=NEEDS.replace("Git 2.38", "Git 2.25")), ["frontmatter.compatibility"]),
+    ("fm-046", skill("audit-static", needs=NEEDS + "。" * 500), ["frontmatter.compatibility"]),
     ("fm-043", plain_command("check-refs", REFS_GOOD.replace("description: 参照資料の鮮度を点検する", "description: 点検: 参照資料")), ["frontmatter.syntax"]),
 )
 

@@ -1,9 +1,9 @@
 """プラグインのフォルダに __pycache__ を書かない起動（LD-68。INV-40 の「-I -B で起動」・scripts/CLAUDE.md の利用ルールの 6）。
 
-- 起動の形: bb.sh・guard.sh・setup/setup_venv.sh・run/run_via_job.sh・hooks/tests/test_hooks.sh の python の起動と、
+- 起動の形: bb.sh・setup/setup_venv.sh・run/run_via_job.sh・hooks/tests/test_hooks.sh と、フックの hooks/python.mjs の python の起動と、
   試験の python から python を起こす箇所（sys.executable と -I の並び）は、すべて -I -B（-I は PYTHONDONTWRITEBYTECODE も無視する）
-- 実際の起動: プラグインの写し（一時のフォルダ。__pycache__ と tests を除く）の guard.sh（フックの設定の command が起こす入口の
-  スクリプトから。canary の段と診断区間の段）・bb.sh（記録した python へ渡す段）・run_via_job.sh（コードの中の保護の無いスクリプト）を起動し、写しに
+- 実際の起動: プラグインの写し（一時のフォルダ。__pycache__ と、起動の台のほかの tests を除く）のフック（入口から guard.py まで。
+  canary の段と診断区間の段）・bb.sh（記録した python へ渡す段）・run_via_job.sh（コードの中の保護の無いスクリプト）を起動し、写しに
   __pycache__ も .pyc もできない。最後に -B を付けない起動で写しに .pyc ができることを確かめ、検出が効いていることを示す
 """
 import sys
@@ -34,7 +34,9 @@ from core import deps as deps_mod  # noqa: E402
 from core import envpolicy, paths, safe_io  # noqa: E402
 from entry import dispatch  # noqa: E402
 
-SHELL_LAUNCHERS = ("entry/bb.sh", "hooks/guard.sh", "setup/setup_venv.sh", "run/run_via_job.sh", "hooks/tests/test_hooks.sh")
+SHELL_LAUNCHERS = ("entry/bb.sh", "setup/setup_venv.sh", "run/run_via_job.sh", "hooks/tests/test_hooks.sh")
+# フックの処理のうち、python を起こす部品（引数の並びは単引用符の綴り）
+HOOK_LAUNCHER = "hooks/python.mjs"
 # -I が独立した語として現れる行（python の起動とその説明）。どれも -I -B であること
 _FLAG_I = re.compile(r"(?:^|\s)-I(?:\s|$)")
 _QUOTE = '"'
@@ -79,6 +81,10 @@ class LaunchFlags(unittest.TestCase):
                 self.assertTrue(launches, "python の起動が見つからない")
                 for line in launches:
                     self.assertIn(" -I -B ", " " + line + " ", line.strip())
+        with self.subTest(file=HOOK_LAUNCHER):
+            with open(os.path.join(_SCRIPTS, *HOOK_LAUNCHER.split("/")), "r", encoding="utf-8") as handle:
+                text = handle.read()
+            self.assertEqual((text.count("'-I'"), text.count("['-I', '-B', ")), (1, 1), "python の起動が 1 か所でないか、-I -B で始まらない")
         for path in sorted(glob.glob(os.path.join(_TESTS, "*.py"))):
             with open(path, "r", encoding="utf-8") as handle:
                 text = handle.read()
@@ -94,9 +100,12 @@ class NoBytecode(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.copy = os.path.join(self.tmp, "plugin")
         ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "tests")
-        for name in (".claude-plugin", "adapters", "references"):
+        for name in (".claude-plugin", "hooks", "references", "scripts"):
             shutil.copytree(os.path.join(l2lib.PLUGIN_ROOT, name), os.path.join(self.copy, name), ignore=ignore)
-        self.scripts = os.path.join(self.copy, "references", "scripts")
+        self.scripts = os.path.join(self.copy, "scripts")
+        os.makedirs(os.path.join(self.scripts, "hooks", "tests"))
+        for name in ("drive.mjs", "swap.mjs"):
+            shutil.copyfile(os.path.join(_SCRIPTS, "hooks", "tests", name), os.path.join(self.scripts, "hooks", "tests", name))
         self.home = os.path.join(self.tmp, "home")
         self.cwd = os.path.join(self.tmp, "ws")
         os.makedirs(self.home)
@@ -128,7 +137,7 @@ class NoBytecode(unittest.TestCase):
         nonce = start["data"]["canary"]["nonce"]
         self.assertTrue(safe_io.same_path(entry, os.path.join(self.scripts, "entry", "bb.sh")))
         hooks = l2lib.HookRunner(self.home, plugin_root=self.copy, cwd=self.cwd)
-        # guard.sh の canary の段（写しの guard.py が止めて記録する）→ B03 で診断区間が始まる → 診断区間の段（写しの guard.py が通す）
+        # canary の段（写しの guard.py が止めて記録する）→ B03 で診断区間が始まる → 診断区間の段（写しの guard.py が通す）
         fired = hooks.run(SID, "Bash", {"command": 'bash "%s" canary fire --run %s --nonce %s' % (entry, run_id, nonce), "timeout": 600000})
         self.assertEqual(fired.exit_code, 2, fired.stderr)
         checked = dispatch.canary_check(deps, run_id, nonce)

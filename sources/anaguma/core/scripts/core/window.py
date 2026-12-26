@@ -27,13 +27,13 @@ STATUS_INVALID = "invalid"
 STATUS_EXPIRED = "expired"
 STATUS_FUTURE = "future_mtime"
 
-# bash が読む欄
+# bash（bb.sh）とフックの Node.js の段が読む欄
 BASH_FIELDS = ("python", "pyvenv_cfg", "pyvenv_cfg_sha256", "created_epoch", "expires_epoch")
 
-# 封印（置き場所は paths.seal_path・paths.sealed_ended_path）。bash の段（guard.sh）は run_id と session_id だけを読む。
-# SessionEnd のフック（seal.sh）が sealed-ended/{sid}.json へ移し、SessionStart（resume）のフックが戻す。
+# 封印（置き場所は paths.seal_path・paths.sealed_ended_path）。フックの判定（guard.mjs）は run_id と session_id だけを読む。
+# SessionEnd のフック（seal.mjs）が sealed-ended/{sid}.json へ移し、SessionStart（resume）のフックが戻す。
 # sealed-ended は自動では消さない（ローカルデータの削除は手動）。
-# 任意の欄 carried_from: seal.sh が /clear の後の新しいセッションに持ち越して作った封印の、前のセッションの session_id
+# 任意の欄 carried_from: seal.mjs が /clear の後の新しいセッションに持ち越して作った封印の、前のセッションの session_id
 # （新しいセッションの SessionEnd が、前のセッションの control の封印を sealed-ended へ移すのに使う）。B03 が置く封印には入れない
 SEAL = schema.Obj(
     required={
@@ -123,7 +123,7 @@ def create_window(deps, sid, run_id, mode, venv, entry, work, capability, attend
                   surface=None):
     """診断区間の印を作る。venv は venv.json の内容。bash が読む欄が安全でなければ WindowUnsafe。
     surface は B03 の面の判定（任意。フックは読まない）"""
-    # 「.」で始まる名前はフックの入口のスクリプトの control/*/window.json の走査に掛からないので診断区間の鍵にしない
+    # 「.」で始まる名前はフックのランチャーの control/*/window.json の走査に掛からないので診断区間の鍵にしない
     if not schema.is_session_id(sid) or sid.startswith("."):
         raise WindowUnsafe("session_id の形が違います")
     now = deps.now_epoch()

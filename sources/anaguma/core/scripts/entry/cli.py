@@ -1,6 +1,6 @@
 # python の入口。起動は bb.sh だけが行う:
 #   "<記録した python>" -I -B "<scripts>/entry/cli.py" <サブコマンド> ...
-# 先頭で UTF-8 を再構成し、読み込み先を references/scripts の実体パスに固定し、危険な環境変数を消してから表に渡す
+# 先頭で UTF-8 を再構成し、読み込み先を scripts の実体パスに固定し、危険な環境変数を消してから表に渡す
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):

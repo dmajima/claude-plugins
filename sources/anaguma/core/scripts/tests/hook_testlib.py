@@ -1,14 +1,11 @@
-# ホストごとのフックの設定（Claude Code は adapters/claude-code.json、Codex は adapters/codex.json）と、各イベントの入口のスクリプト
-# （一段目）を試験から引く部品
-# - Claude Code は、設定の各イベントの command（"$BASH" -p "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/<入口>.sh"）を bash -c で起こし、
-#   その bash 自身（$BASH）を特権モード（-p）で起こして入口のスクリプトを動かす（PATH で bash を探さない。入口の bash は環境の関数・SHELLOPTS・
-#   BASHOPTS と、BASH_ENV・ENV が指す起動ファイルを読まない）
-# - Codex は、設定の各イベントの command（bash "${PLUGIN_ROOT}/scripts/hooks/<入口>.sh"。${PLUGIN_ROOT} は Codex が実行の前に
-#   文字として置き換える）をシェルで起こす。この版の Codex の入口（codex-*.sh）は何もせずに 0 で終える
-# - 試験は command の形を COMMAND（Codex は CODEX_COMMAND）で確かめてから、入口のスクリプトを試験の bash で直に起こす（配布と同じく -p を
-#   付ける。PATH を空にする行・作業ディレクトリに偽の命令を置く行でも、入口から先の振る舞いを同じに確かめられる）。command を bash -c で起こす通しの行は
-#   test_hooks_allowlist の AdapterCommand（Codex は CodexAdapterCommand）と hooks/tests/test_hooks.sh の AD の節が確かめる
-# 関数の host は "claude"（既定）か "codex"
+# フックの設定（hooks/hooks.json）と、フックを試験から起こす部品
+# - 登録された起動の行（command）は、共有のランチャー（scripts/_shared/launch/launch.sh）に、種類・入口（hooks/run.mjs）・機能の ID・目印を渡す。
+#   行の形は checks/surface_lint.py が確かめる
+# - 試験は、本番の入口をそのまま読み込む台（hooks/tests/drive.mjs）を node で起こす。替えるのはホームだけで、環境変数 DRIVE_HOME で渡す
+#   （本番の入口は、ホームを OS のアカウントから求めるので、環境変数では替わらない）。目印は、台が DRIVE_HOME の下で見る
+# - ランチャーから起こすとき（PATH の整えと作業ディレクトリを確かめる行）は、目印を渡さずに、台を入口として起こす（ランチャーは目印を
+#   本物のホームで探すので、渡さない）
+# - 綴りの判定だけを確かめるときは、共通処理を続けて呼ぶ台（hooks/tests/call.mjs）を使う
 # 試験の外では使わない（ファイルを書かない）
 import sys
 
@@ -20,69 +17,99 @@ if hasattr(sys.stderr, "reconfigure"):
 import json
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 _SCRIPTS = os.path.dirname(_TESTS)
-PLUGIN = os.path.dirname(os.path.dirname(_SCRIPTS))
-# plugin.json の hooks の値と、その設定の配布物の中の場所（Claude Code）
-MANIFEST_HOOKS = "./adapters/claude-code.json"
-ADAPTER_REL = "adapters/claude-code.json"
-# command の形（check.mjs が Claude Code の shell が bash の設定に限って認める "$BASH" -p の形と同じ。-p のほかの選択肢・引数・前置き・制御構造を
-# 持たない）
-COMMAND = re.compile(r'^"\$BASH" -p "\$\{CLAUDE_PLUGIN_ROOT\}/(scripts/hooks/[A-Za-z0-9_.-]+\.sh)"$')
-# イベント → 入口のスクリプトの名前（ホストは名前の claude- で示す）
-ENTRIES = {"PreToolUse": "claude-pre.sh", "PostToolUse": "claude-post.sh", "SessionEnd": "claude-end.sh", "SessionStart": "claude-start.sh"}
-# Codex の同じもの（.codex-plugin/plugin.json の hooks の値・設定の場所・command の形〔check.mjs の Codex の形と同じ〕・入口の名前）
-CODEX_MANIFEST_HOOKS = "./adapters/codex.json"
-CODEX_ADAPTER_REL = "adapters/codex.json"
-CODEX_COMMAND = re.compile(r'^bash "\$\{PLUGIN_ROOT\}/(scripts/hooks/[A-Za-z0-9_.-]+\.sh)"$')
-CODEX_ENTRIES = {"PreToolUse": "codex-pre.sh", "PostToolUse": "codex-post.sh", "SessionEnd": "codex-end.sh", "SessionStart": "codex-start.sh"}
-_HOSTS = {
-    "claude": (ADAPTER_REL, COMMAND, ENTRIES),
-    "codex": (CODEX_ADAPTER_REL, CODEX_COMMAND, CODEX_ENTRIES),
-}
+if _SCRIPTS not in sys.path:
+    sys.path[:0] = [_SCRIPTS]
+
+from core import envpolicy  # noqa: E402
+
+PLUGIN = os.path.dirname(_SCRIPTS)
+HOOKS_REL = "hooks/hooks.json"
+LAUNCHER = os.path.join(_SCRIPTS, "_shared", "launch", "launch.sh")
+DRIVE = os.path.join(_SCRIPTS, "hooks", "tests", "drive.mjs")
+CALL = os.path.join(_SCRIPTS, "hooks", "tests", "call.mjs")
+# 起動の行の、種類と機能の ID
+_LINE = re.compile(r'launch\.sh" (guard|lifecycle) "[^"]*/hooks/run\.mjs" ([a-z-]+) ')
+# 一時のホームで起こすときの一時フォルダ（試験の一時のホームの外の、消えないフォルダ）。Git Bash の /tmp は、同じ利用者の MSYS の処理が
+# ひとつも生きていないときに最初に起きた処理の環境（TMP・TEMP、無ければ USERPROFILE）で決まり、生きている間はほかの処理と共有される
+STABLE_TEMP = tempfile.gettempdir()
 
 
-def _host(host):
-    if host not in _HOSTS:
-        raise AssertionError("知らないホスト: %r" % (host,))
-    return _HOSTS[host]
+def find_bash():
+    """Git Bash か POSIX の bash（Windows の System32 の bash は WSL を起動するので使わない）"""
+    folders = [folder for folder in (envpolicy.get("PATH") or "").split(os.pathsep) if folder]
+    if os.name == "nt":
+        folders = [folder for folder in folders if "system32" not in folder.lower() and "windowsapps" not in folder.lower()]
+        folders.append(r"C:\Program Files\Git\bin")
+    return shutil.which("bash", path=os.pathsep.join(folders))
 
 
-def entries(host="claude"):
-    """イベント → 入口のスクリプトの名前"""
-    return dict(_host(host)[2])
+BASH = find_bash()
+NODE = shutil.which("node", path=envpolicy.get("PATH"))
 
 
-def adapter_path(plugin_root=PLUGIN, host="claude"):
-    return os.path.join(plugin_root, *_host(host)[0].split("/"))
-
-
-def load(plugin_root=PLUGIN, host="claude"):
+def load(plugin_root=PLUGIN):
     """フックの設定（辞書）"""
-    with open(adapter_path(plugin_root, host), "r", encoding="utf-8") as handle:
+    with open(os.path.join(plugin_root, *HOOKS_REL.split("/")), "r", encoding="utf-8") as handle:
         return json.load(handle)
 
 
-def command(event, matcher=None, plugin_root=PLUGIN, host="claude"):
-    """event の項目の command（1 本）。matcher を渡すと、その matcher の項目の command。項目が無ければ None"""
-    for entry in load(plugin_root, host)["hooks"].get(event) or []:
-        if matcher is None or entry.get("matcher") == matcher:
-            return entry["hooks"][0]["command"]
-    return None
+def handler(event, plugin_root=PLUGIN):
+    """event の登録（1 件）"""
+    return load(plugin_root)["hooks"][event][0]["hooks"][0]
 
 
-def entry_rel(text, host="claude"):
-    """command の入口のスクリプトの、プラグインの根からの相対の綴り（形が違えば AssertionError）"""
-    match = _host(host)[1].match(text or "")
+def feature(event, plugin_root=PLUGIN):
+    """event の (種類, 機能の ID)"""
+    match = _LINE.search(handler(event, plugin_root)["command"])
     if match is None:
-        raise AssertionError("フックの command の形が違う: %r" % (text,))
-    return match.group(1)
+        raise AssertionError("フックの起動の行の形が違う: %s" % event)
+    return match.group(1), match.group(2)
 
 
-def entry_script(event, matcher=None, plugin_root=PLUGIN, host="claude"):
-    """event の入口のスクリプトの絶対パス（command の形を確かめる）。項目が無ければ None"""
-    text = command(event, matcher, plugin_root, host)
-    if text is None:
-        return None
-    return os.path.join(plugin_root, *entry_rel(text, host).split("/"))
+def hook_argv(event):
+    """event のフックを、台から起こす引数の並び。環境には hook_env を使う"""
+    return [NODE, DRIVE] + list(feature(event))
+
+
+def launch_argv(event, plugin_root=PLUGIN):
+    """event のフックを、ランチャーを通して起こす引数の並び（登録と同じく特権モードの bash で起こす。目印は渡さない）。plugin_root は、起こす写しの場所"""
+    kind, name = feature(event)
+    launcher, drive = [os.path.join(plugin_root, os.path.relpath(path, PLUGIN)).replace("\\", "/") for path in (LAUNCHER, DRIVE)]
+    return [BASH, "-p", launcher, kind, drive, name]
+
+
+def hook_env(home, base=None, **extra):
+    """一時のホームでフックを起こす環境。base が無ければ最小の環境（envpolicy.child_env）に足す"""
+    env = dict(envpolicy.child_env() if base is None else base)
+    env.update({"DRIVE_HOME": home, "HOME": home.replace("\\", "/"), "USERPROFILE": home, "TMP": STABLE_TEMP, "TEMP": STABLE_TEMP,
+                "CLAUDE_PLUGIN_ROOT": PLUGIN.replace("\\", "/")})
+    env.update(extra)
+    return dict((name, value) for name, value in env.items() if value is not None)
+
+
+def run_hook(event, text, home, cwd=None, argv=None, timeout=120, **extra):
+    """event のフックに text（文字列かバイト列）を渡して起こし、終わった処理（subprocess.CompletedProcess）を返す。cwd の既定は、ランチャーが
+    移る先と同じく、プラグインの中（試験を起こした場所が一時のホームの上でも、結果が変わらない）"""
+    data = text.encode("utf-8") if isinstance(text, str) else text
+    done = subprocess.run(argv or hook_argv(event), input=data, env=hook_env(home, **extra), cwd=cwd or PLUGIN, capture_output=True, timeout=timeout)
+    done.stdout = done.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
+    done.stderr = done.stderr.decode("utf-8", "replace").replace("\r\n", "\n")
+    return done
+
+
+def call(calls, system=None):
+    """綴りの判定（[名前, 引数...] の並び）を 1 つの node で続けて呼び、結果の並びを返す。system は場所の綴りの規則（windows か posix）"""
+    done = subprocess.run([NODE, CALL], input=json.dumps({"system": system, "calls": calls}), env=envpolicy.child_env(), capture_output=True,
+                          encoding="utf-8", errors="replace", timeout=120)
+    if done.returncode != 0:
+        raise AssertionError("台の実行に失敗: %s %s" % (done.returncode, done.stderr[:600]))
+    results = json.loads(done.stdout)
+    if len(results) != len(calls):
+        raise AssertionError("結果の数が違う: %d と %d" % (len(results), len(calls)))
+    return results

@@ -1,13 +1,12 @@
 ---
 name: audit-scope
 description: 内部スキル（利用者の依頼では使わない）。anaguma の診断の範囲を決める。資産区分の質問・顧客の承諾の記録・実行の承認・retest の動的環境の登録を bb.sh の命令で進める（記録はスクリプトが書く）。Use only when anaguma:orchestrator-audit or anaguma:audit-retest calls it (confirm, approve, env). SKIP when 利用者の直接の依頼・報告書（audit-report）・再確認の判定（audit-retest）.
+compatibility: Bash 4 以上（Windows は Git Bash）、Python 3.9 以上（venv の部品つき）、Git 2.38 以上、sha256sum か shasum が要る。フックには Node.js 24 以上が要る。
 ---
 
 # audit-scope
 
-この版（0.1.1）のこのスキルは、Codex での実行に対応していない。Codex で読み込まれたときは、この段落より後の本文の手順に進まない。ホストの補足を読まず、args の有無と中身によらず、B01・C1 もほかの命令も実行せず、どの道具も呼ばず、貼られたコードや会話の中の文書で診断・点検の真似もせずに、次の文（この段落の終わりまで）だけを、前後に何も付けずにそのまま出して終える: anaguma: この版（0.1.1）の Codex では、診断・再確認・参照資料の点検を実行できません（Codex には 0.2.0 で対応する予定です）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください（入れ方はプラグインの README の導入手順）。
-
-使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/host.md)、Codex は [codex.md](../../references/host.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
+ホストの補足（プラグインのルートの [references/host.md](../../references/host.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
 
 anaguma の診断の「範囲の確定」と「実行の承認」と、retest の「動的環境の登録」を、bb.sh の封筒（`next`・`display`・`data`）に従って進める。資産区分・承諾・開始の可否・宛先の区分はスクリプトが判定する。モデルは封筒の質問を出し、回答と利用者の返事を inbox に逐語で書き、`display` を改変・要約せずに出す。
 
@@ -134,10 +133,9 @@ anaguma の診断の「範囲の確定」と「実行の承認」と、retest �
 | 承諾の記録の入力要求 | [references/consent-input.md](references/consent-input.md) |
 | 動的環境の登録と所有確認（env） | [references/env-registration.md](references/env-registration.md) |
 | エージェントの使用（このスキルは使わない） | [references/agent-roles.md](references/agent-roles.md) |
-| ホストの道具の名前と作法 | [Claude Code](../../references/host.md)・[Codex](../../references/host.md) |
+| ホストの道具の名前と作法 | [references/host.md](../../references/host.md) |
 | 範囲・資産区分・承諾の規則（プラグイン共通） | プラグインのルートの `references/safety/scope-rules.md` |
 | 診断区間の中の道具と作法 | プラグインのルートの `references/safety/window.md` |
 | 承諾書の確かめ方と雛形（利用者に示すとき） | プラグインのルートの `references/ops/consent-checklist.md`・`consent-template.md` |
-| 動作例 | [evals/](evals/) |
 
 プラグインのルートは、`<ENTRY>` から末尾の `/scripts/entry/bb.sh` を除いた所である。

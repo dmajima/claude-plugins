@@ -4,7 +4,7 @@ anaguma の修正後の再確認（retest）で、対象の指摘の選択・静
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code と Codex がスキルの動作中に参照することはありません。スキルの動作の本体は `SKILL.md` と `references/` を参照してください。
+これは人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、`SKILL.md` と `references/` に従います。導入の手順は、[プラグインの README](../../README.md) にあります。
 
 ## 概要
 
@@ -19,7 +19,6 @@ anaguma の修正後の再確認（retest）で、対象の指摘の選択・静
 
 - Claude Code がインストール済み
 - anaguma プラグインがインストール済み（導入の手順はプラグインの README を参照）
-- Codex ではこの版は開始の時に止まります（プラグインの README の F）。Codex でこのスキルを名指ししても、命令を実行せず、固定文 FT-SF3 の文だけを、名前とかぎ括弧を付けずに返します
 
 ### 起動方法
 
@@ -71,16 +70,16 @@ anaguma の修正後の再確認（retest）で、対象の指摘の選択・静
 
 ## カスタマイズ・拡張
 
-- 段の順・質問・送る値・判定はスクリプト（`scripts/` の ledger・scope・probe）が決めます。スキルの側で変えず、変えるときはスクリプトと試験（`scripts/tests/`）を同じコミットで直し、`references/procedures.md` と `evals/` を合わせます
+- 段の順・質問・送る値・判定はスクリプト（`scripts/` の ledger・scope・probe）が決めます。スキルの側で変えず、変えるときはスクリプトと試験（`scripts/tests/`）を同じコミットで直し、`references/procedures.md` と正本の `evals/`（配布物には入りません）を合わせます
 - 動的確認のクラス（受動・能動・静的のみ）は、プラグインの `references/knowledge/dynamic-classes.json` が正本です
-- 分岐を足したときは `evals/` にケースを足します
+- 分岐を足したときは、正本の `evals/` にケースを足します
 
 ## 設計の決定
 
 - description に利用者の発話の例を置きません。このスキルは入口のスキル（`anaguma:orchestrator-audit`）からだけ呼ばれる内部のスキルで、名指しの無い利用者の依頼で起動させないためです。拡張のレビューの規約（description に日本語の発話の例を 3 つ以上置く）から、意図して外しています。利用者の依頼は `/anaguma:retest` へ案内します
 - `user-invocable: false` は `/` のメニューに出さないだけで、モデルの判断での呼び出しは止まりません。`disable-model-invocation` は入口のスキルからの呼び出しも塞ぐので付けません。そのため、起動の条件は description の書き方（発話の例を置かない・「Use only when」）で絞ります（拡張のレビューの規約には、ほかのスキルからだけ呼ぶスキルの例外の定めがありません）
 - description は「Use only when …」で書き出します。拡張のレビューの規約の「Use when …」の形から意図して外しています（名指しの無い依頼と利用者の直接の依頼で起動させないための形で、skill-router の索引の「Use when」の抽出にも入りません）
-- description に Claude Code のコマンドへの案内（`/anaguma:…` を案内）を書きません。Claude Code と Codex の両方で同じ description が読まれ、Codex にはこのプラグインのコマンドが無いためです。案内は SKILL.md の「このスキルを起動しないケース」に書いています
+- description に、コマンドへの案内（`/anaguma:…` を案内）を書きません。案内は SKILL.md の「このスキルを起動しないケース」に書いています
 
 ## ファイル構成
 
@@ -88,31 +87,11 @@ anaguma の修正後の再確認（retest）で、対象の指摘の選択・静
 audit-retest/
 ├── SKILL.md                 # スキルの定義（概要・トリガー・流れ）
 ├── README.md                # 本ファイル（人間向け）
-├── references/
-│   ├── procedures.md        # 段ごとの手順・封筒の扱い・戻し方
-│   ├── probe.md             # probe の起動（B25・B26）・停止ファイル・承認画面
-│   ├── rules.md             # 表示の規則・承認の質問の作法・依頼への対応
-│   └── agent-roles.md       # エージェントの使用（使わない）
-└── evals/
-    ├── README.md
-    ├── case-01_staging_active_finding_id.md
-    ├── case-02_local_variants_no_args.md
-    ├── case-03_first_retest_local_env.md
-    ├── case-04_first_retest_staging_public.md
-    ├── case-05_declined_static_only.md
-    ├── case-06_non_interactive.md
-    ├── case-07_customer_or_production.md
-    ├── case-08_hook_not_confirmed.md
-    ├── case-09_stop_file.md
-    ├── case-10_breaker_and_edge.md
-    ├── case-11_user_requests.md
-    ├── case-12_scope_unregistered_stop.md
-    ├── case-13_stop_file_during_probe.md
-    ├── case-14_probe_timeout_mismatch.md
-    ├── case-15_window_lost.md
-    ├── case-16_local_without_hook.md
-    ├── case-17_env_consent_missing.md
-    └── case-18_zero_targets.md
+└── references/
+    ├── procedures.md        # 段ごとの手順・封筒の扱い・戻し方
+    ├── probe.md             # probe の起動（B25・B26）・停止ファイル・承認画面
+    ├── rules.md             # 表示の規則・承認の質問の作法・依頼への対応
+    └── agent-roles.md       # エージェントの使用（使わない）
 ```
 
 ## 関連スキル

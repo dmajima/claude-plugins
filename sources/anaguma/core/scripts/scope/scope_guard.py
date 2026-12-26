@@ -29,7 +29,7 @@ LAYER_KINDS = ("outsourced_ops", "managed_saas_edge", "partner_group")
 ANSWERS_VALID_DAYS = 90
 TOKEN_MAX_DAYS = 90
 TOKEN_MAX_BYTES = 1024
-# B10 の nonce で捨てる形（数字が 11 桁以上続く）。11 桁は evidence/pii-patterns.json の数字だけの形の最も短いもの（携帯電話の
+# B10 の nonce で捨てる形（数字が 11 桁以上続く）。11 桁は references/evidence/pii-patterns.json の数字だけの形の最も短いもの（携帯電話の
 # 11 桁）に合わせた。置いたトークンを probe が他者のデータらしき応答として伏せないため
 TOKEN_NONCE_DIGIT_RUN = re.compile(r"[0-9]{11}")
 # B10 の nonce を引く回数の上限（最初の 1 回を含む。引き切ったら内部の誤り）

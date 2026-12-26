@@ -4,7 +4,7 @@ anaguma の診断（/anaguma:audit）の中で、静的レビューと検証の�
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code と Codex がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` および `references/` 配下を参照してください。
+これは人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、`SKILL.md` と `references/` に従います。導入の手順は、[プラグインの README](../../README.md) にあります。
 
 ## 概要
 
@@ -19,7 +19,6 @@ anaguma の診断（/anaguma:audit）の中で、静的レビューと検証の�
 
 - Claude Code がインストール済み
 - anaguma プラグインがインストール済み
-- Codex ではこの版は開始の時に止まります（プラグインの README の F）。Codex でこのスキルを名指ししても、命令を実行せず、固定文 FT-SF3 の文だけを、名前とかぎ括弧を付けずに返します（evals の case-15）
 
 ### 起動方法
 
@@ -54,14 +53,14 @@ Claude（要約）:
 
 - ループの手順を変えるときは `references/procedures.md` を、判定の扱いの規則を変えるときは `references/rules.md` を直します。packet の形・出力の検査はスクリプト（`scripts/inventory/work.py`・`scripts/ledger/ledger.py`）が正本なので、スクリプトと同じコミットで直してください
 - エージェントの観点・出力の形は、プラグインの `agents/static-reviewer.md`・`agents/finding-verifier.md` と `references/verify/` にあります
-- 動作分岐を足したときは `evals/` にケースを足してください
+- 動作分岐を足したときは、正本の `evals/`（配布物には入りません）にケースを足してください
 
 ## 設計の決定
 
 - description に利用者の発話の例を置きません。このスキルは入口のスキル（`anaguma:orchestrator-audit`）からだけ呼ばれる内部のスキルで、名指しの無い利用者の依頼で起動させないためです。拡張のレビューの規約（description に日本語の発話の例を 3 つ以上置く）から、意図して外しています。利用者の依頼は `/anaguma:audit` へ案内します
 - `user-invocable: false` は `/` のメニューに出さないだけで、モデルの判断での呼び出しは止まりません。`disable-model-invocation` は入口のスキルからの呼び出しも塞ぐので付けません。そのため、起動の条件は description の書き方（発話の例を置かない・「Use only when」）で絞ります（拡張のレビューの規約には、ほかのスキルからだけ呼ぶスキルの例外の定めがありません）
 - description は「Use only when …」で書き出します。拡張のレビューの規約の「Use when …」の形から意図して外しています（名指しの無い依頼と利用者の直接の依頼で起動させないための形で、skill-router の索引の「Use when」の抽出にも入りません）
-- description に Claude Code のコマンドへの案内（`/anaguma:…` を案内）を書きません。Claude Code と Codex の両方で同じ description が読まれ、Codex にはこのプラグインのコマンドが無いためです。案内は SKILL.md の「このスキルを起動しないケース」に書いています
+- description に、コマンドへの案内（`/anaguma:…` を案内）を書きません。案内は SKILL.md の「このスキルを起動しないケース」に書いています
 
 ## ファイル構成
 
@@ -69,29 +68,10 @@ Claude（要約）:
 audit-static/
 ├── SKILL.md                     # スキル定義（概要・実行フロー）
 ├── README.md                    # 本ファイル（人向け）
-├── references/
-│   ├── procedures.md            # ループの手順・封筒の分岐・終了コード
-│   ├── rules.md                 # データと指示・seed の外の候補・検証・網羅の規則
-│   └── agent-roles.md           # エージェントの段と起動の形
-└── evals/
-    ├── README.md
-    ├── case-01_packet_loop_interactive.md
-    ├── case-02_packet_loop_non_interactive.md
-    ├── case-03_invalid_output_retry.md
-    ├── case-04_verifier_phase.md
-    ├── case-05_outside_seed_and_coverage.md
-    ├── case-06_injection_canary.md
-    ├── case-07_dynamic_hint_output.md
-    ├── case-08_dynamic_hint_withheld.md
-    ├── case-09_agent_background_retry.md
-    ├── case-10_agent_background_launch.md
-    ├── case-11_ingest_wait.md
-    ├── case-12_subagent_handback.md
-    ├── case-13_foreground_p_mode.md
-    ├── case-14_limit_exceeded.md
-    ├── case-15_codex_named_directly.md
-    ├── case-16_prerequisite_missing.md
-    └── case-17_permission_denied.md
+└── references/
+    ├── procedures.md            # ループの手順・封筒の分岐・終了コード
+    ├── rules.md                 # データと指示・seed の外の候補・検証・網羅の規則
+    └── agent-roles.md           # エージェントの段と起動の形
 ```
 
 ## 関連スキル

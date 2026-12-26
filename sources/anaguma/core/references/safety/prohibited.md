@@ -37,7 +37,7 @@
 - 診断対象のリポジトリの中に書くのは、同梱のスクリプトが `.agent/.local/plugins/anaguma/` の下に置く報告書と承諾の記録だけ。モデルは対象の中に書かない。.gitignore も変えない
 - 依存のインストール・ビルド・fix 系の命令・対象のスクリプトを実行しない
 - 実行するのは、同梱のスクリプトと、固定の呼び出しの git（読み取りだけ）・`claude --version`・Python 本体だけ。併用ツール（同梱のスクリプトのほかの診断の道具。例: Semgrep）を使わない
-- git の checkout・stash・worktree を使わない。対象の .git/config が git の命令に何かを実行させる経路（fsmonitor・pager・外部 diff・textconv）を固定の引数で塞いで呼ぶ（`../scripts/tree/git_ro.py`）
+- git の checkout・stash・worktree を使わない。対象の .git/config が git の命令に何かを実行させる経路（fsmonitor・pager・外部 diff・textconv）を固定の引数で塞いで呼ぶ（`../../scripts/tree/git_ro.py`）
 
 ## 5. 出力と共有
 

@@ -3,7 +3,7 @@
 定義が配布物に無い ID は、利用者・コントリビュータ・Claude が辿れない。理由が要るときは、ID ではなく短い文で書く。
 見つける形（族ごとに規則の名前を分ける）:
 - ids.decision: 決定と取り決めの番号（LD-n・AC-n・INV-n）・ユーザーの決定の番号（U と番号。U-n の形も）・設計の安全の管理の
-  番号（SC-n）。SC-n のうち、知識資産の事案の ID（knowledge/viewpoints-incidents.json の incidents の鍵）は通す
+  番号（SC-n）。SC-n のうち、知識資産の事案の ID（references/knowledge/viewpoints-incidents.json の incidents の鍵）は通す
 - ids.review: レビューの番号（x と番号の後に「の」が続く形・UX-n・英大文字 1 字とハイフンと番号の項目〔レビューの指摘・付録や
   補いの項目〕）
 - ids.observation: 観測の記録への参照（v と checks/ をつないだ綴りで始まる記録の名前）。観測の結果が要る所は、観測した Claude Code の
@@ -23,8 +23,9 @@
   欄の識別子だけの値（ID の値を持つ欄・一覧の項目の ID）は見ない。JSON として読めなければ本文のすべてを見る
 - Python（.py）: 注記と文字列（docstring と表示の文を含む。tokenize で取り出し、識別子は見ない）。字句に分けられなければ本文の
   すべてを見る
-- シェル（.sh）: 本文のすべて（注記と表示の文。変数と命令の名前は上の形に当たらない）
-試験は対象の外（置き場所によらず tests という名のフォルダの下のすべて。distribution.py の「検査の対象」の節の (1)）。
+- シェル（.sh）と Node.js（.mjs）: 本文のすべて（注記と表示の文。変数と命令の名前は上の形に当たらない）
+試験（置き場所によらず tests という名のフォルダの下のすべて）と共有の部品（scripts/_shared/）は対象の外（distribution.py の「検査の対象」の
+節の (1)(4)）。
 節の番号だけの参照（文書の名前の無い 2.3 の形）は版の番号と見分けられないので見つけない（書かない決まりは checks/CLAUDE.md）。
 違反は行と見つけた綴りを示す。
 """
@@ -42,7 +43,7 @@ import tokenize
 
 from checks import distribution
 
-SUFFIXES = (".md", ".json", ".py", ".sh")
+SUFFIXES = (".md", ".json", ".py", ".sh", ".mjs")
 INCIDENTS = "references/knowledge/viewpoints-incidents.json"
 # 説明の欄（人や Claude が読む文の値。識別子だけの値でも見る）
 EXPLANATION_KEYS = frozenset(("note", "notes", "what", "impact", "next", "title", "description", "source", "rationale", "summary",
@@ -200,7 +201,7 @@ def check(root=None):
     allowed = incident_ids(root)
     problems = []
     for item in distribution.doc_entries(root, suffixes=SUFFIXES):
-        if distribution.in_tests_folder(item.rel):
+        if distribution.in_tests_folder(item.rel) or distribution.is_shared(item.rel):
             continue
         for line, rule, label, word in scan(item.rel, item.text, allowed):
             problems.append(distribution.violation(item.rel, line, rule,

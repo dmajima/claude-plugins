@@ -4,7 +4,7 @@ anaguma の診断で、対象の資産区分・顧客の承諾の記録・実行
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code と Codex がスキルの動作中に参照することはありません。スキルの動作の本体は `SKILL.md` と `references/` を参照してください。
+これは人間向けのリファレンスです。エージェントは実行時にこの README を参照せず、`SKILL.md` と `references/` に従います。導入の手順は、[プラグインの README](../../README.md) にあります。
 
 ## 導入手順
 
@@ -12,7 +12,6 @@ anaguma の診断で、対象の資産区分・顧客の承諾の記録・実行
 
 - Claude Code がインストール済みで、anaguma プラグインがインストール済みであること
 - このスキルは `user-invocable: false` で、`/` のメニューに出ません。利用者が直接起動するものではなく、入口のコマンド `/anaguma:audit` から `anaguma:orchestrator-audit` が Skill で呼びます
-- Codex ではこの版は開始の時に止まります（プラグインの README の F）。Codex でこのスキルを名指ししても、命令を実行せず、固定文 FT-SF3 の文だけを、名前とかぎ括弧を付けずに返します
 
 ### 起動のされ方
 
@@ -81,14 +80,14 @@ Claude（要約）:
 
 - 質問の文面・選択肢・雛形・開始の条件はスクリプト（`scripts/scope/`）が作ります。スキルの側で変えず、変えるときはスクリプトと試験（`scripts/tests/`）を同じコミットで直します
 - 動的環境の宛先の雛形・登録の質問・本番相当の判定・所有確認のトークンの形もスクリプト（`scripts/scope/ask.py`・`scope_guard.py`）が作ります。登録の段の手順は `references/env-registration.md` です
-- 分岐を足したときは `evals/` にケースを足します（安全に関わるケースは対応する試験名を書きます）
+- 分岐を足したときは、正本の `evals/`（配布物には入りません）にケースを足します（安全に関わるケースは対応する試験名を書きます）
 
 ## 設計の決定
 
 - description に利用者の発話の例を置きません。このスキルは入口のスキル（`anaguma:orchestrator-audit`。retest の動的環境の登録は `anaguma:audit-retest`）からだけ呼ばれる内部のスキルで、名指しの無い利用者の依頼で起動させないためです。拡張のレビューの規約（description に日本語の発話の例を 3 つ以上置く）から、意図して外しています。利用者の依頼は `/anaguma:audit`（範囲の登録だけなら `scope-only`）へ案内します
 - `user-invocable: false` は `/` のメニューに出さないだけで、モデルの判断での呼び出しは止まりません。`disable-model-invocation` は入口のスキルからの呼び出しも塞ぐので付けません。そのため、起動の条件は description の書き方（発話の例を置かない・「Use only when」）で絞ります（拡張のレビューの規約には、ほかのスキルからだけ呼ぶスキルの例外の定めがありません）
 - description は「Use only when …」で書き出します。拡張のレビューの規約の「Use when …」の形から意図して外しています（名指しの無い依頼と利用者の直接の依頼で起動させないための形で、skill-router の索引の「Use when」の抽出にも入りません）
-- description に Claude Code のコマンドへの案内（`/anaguma:…` を案内）を書きません。Claude Code と Codex の両方で同じ description が読まれ、Codex にはこのプラグインのコマンドが無いためです。案内は SKILL.md の「このスキルを起動しないケース」に書いています
+- description に、コマンドへの案内（`/anaguma:…` を案内）を書きません。案内は SKILL.md の「このスキルを起動しないケース」に書いています
 
 ## ファイル構成
 
@@ -96,36 +95,13 @@ Claude（要約）:
 audit-scope/
 ├── SKILL.md                 # スキルの定義（概要・トリガー・流れ）
 ├── README.md                # 本ファイル（人間向け）
-├── references/
-│   ├── procedures.md        # 段ごとの手順と分岐
-│   ├── envelope.md          # bb.sh の封筒の扱い・終了コード・戻し方
-│   ├── answers.md           # AskUserQuestion の回答の書き方
-│   ├── consent-input.md     # 承諾の記録の入力要求
-│   ├── env-registration.md  # 動的環境の登録と所有確認（env）
-│   └── agent-roles.md       # エージェントの使用（使わない）
-└── evals/
-    ├── README.md
-    ├── case-01_self_first_audit.md
-    ├── case-02_customer_first_audit.md
-    ├── case-03_consent_input_retry_missing.md
-    ├── case-04_asset_unknown_stop.md
-    ├── case-05_customer_gate_stop.md
-    ├── case-06_non_interactive.md
-    ├── case-07_no_response_downgrade.md
-    ├── case-08_rerun_then_abort.md
-    ├── case-09_scope_only_customer_register.md
-    ├── case-10_user_interruptions.md
-    ├── case-11_customer_recorded_consent.md
-    ├── case-12_acceptance_proposal.md
-    ├── case-13_consent_renewal_scope_only.md
-    ├── case-14_customer_cwd_in_target.md
-    ├── case-15_env_local.md
-    ├── case-16_env_staging_public.md
-    ├── case-17_hook_denied_call.md
-    ├── case-18_question_dismissed.md
-    ├── case-19_downgrade_with_confirmed_scope.md
-    ├── case-20_answer_file_error.md
-    └── case-21_scope_change_after_read.md
+└── references/
+    ├── procedures.md        # 段ごとの手順と分岐
+    ├── envelope.md          # bb.sh の封筒の扱い・終了コード・戻し方
+    ├── answers.md           # AskUserQuestion の回答の書き方
+    ├── consent-input.md     # 承諾の記録の入力要求
+    ├── env-registration.md  # 動的環境の登録と所有確認（env）
+    └── agent-roles.md       # エージェントの使用（使わない）
 ```
 
 ## 関連スキル

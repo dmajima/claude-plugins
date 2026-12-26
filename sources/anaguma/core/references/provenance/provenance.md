@@ -67,7 +67,7 @@
 | Markdown（方式 2・3） | H1 の直下の 2 行。2 行目は「出典: 」で始まり、上流の名前・コミット・著作権者・ライセンスを書く。3 行目は「改変: 」で始まり、改変の旨・「SPDX: 」と SPDX 式・ライセンス本文の所在（references/licenses/）を書く。台帳の `display.kind` は `h1_two_lines` |
 | Markdown（frontmatter で始まるもの。エージェントの定義など。方式 2・3） | frontmatter の閉じの「---」の後の、空行を除いた最初の行を H1 とし、その直下の 2 行（形は上と同じ）。台帳の `display.kind` は `frontmatter_h1_two_lines` |
 | JSON（方式 2・3） | 最上位の `attribution` か `notices.attribution`（どちらかは台帳の行の `display.key`）の `source`（「出典: 」で始まる）・`modification`（「改変: 」で始まる）・`spdx` |
-| スクリプト | 冒頭のコメントに Copyright 行を逐語で書く（0.1.0 ではコードの取り込みは無い） |
+| スクリプト | 冒頭のコメントに Copyright 行を逐語で書く（コードの取り込みは無い） |
 | 方式 1 | 表示の義務なし。台帳の行と README の謝辞で示す |
 
 vendored を素材にしたファイルの 2 行（PV-001〜003・PV-013 と同じ文）:

@@ -64,7 +64,7 @@ LANGUAGE_NAMES = {
     "vb": "Visual Basic", "fsharp": "F#", "perl": "Perl", "lua": "Lua", "r": "R", "dart": "Dart", "elixir": "Elixir", "erlang": "Erlang", "clojure": "Clojure", "groovy": "Groovy",
     "powershell": "PowerShell", "shell": "シェルスクリプト", "batch": "バッチファイル", "svelte": "Svelte", "astro": "Astro", "coffeescript": "CoffeeScript", "solidity": "Solidity",
 }
-DETECTION_NOTE = "秘密と個人情報の検出は既知の形式に限ります。形式の外の値は伏せられないことがあります。"  # evidence/masking.md
+DETECTION_NOTE = "秘密と個人情報の検出は既知の形式に限ります。形式の外の値は伏せられないことがあります。"  # references/evidence/masking.md
 PENDING_FILES_SHOWN = 10  # 取り込みの終わっていない packet のファイルの表示の上限（残りは件数）
 NOT_REVIEWED_RELEASE = "対象外"  # 観点表の版区分「対象外」（本プラグインの診断の対象にしない）
 REFERENCE_NOTE = "診断に使った資料（診断項目の一覧・出典一覧など）: "  # 資料の側の不備の知らせの頭（対象の問題と読み違えない形）

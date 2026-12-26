@@ -13,10 +13,42 @@
       "デスクトップアプリ"
     ],
     "requirements": [
-      "Windows では Git Bash が要る。Git Bash の無い Windows は対象外"
+      "Windows では Git Bash が要る。Git Bash の無い Windows は対象外",
+      "デスクトップアプリでは、Code の面の Local のセッションで使う",
+      "診断と再確認には、権限モード auto が要る",
+      "`sha256sum` か `shasum` が要る。記録した Python が替わっていないことの確かめに使う"
     ]
   },
-  "runtimes": [],
+  "runtimes": [
+    {
+      "name": "Bash",
+      "command": "bash",
+      "minimumVersion": "4",
+      "purpose": "診断と点検の入口（`bb.sh`）、フックのランチャー、残った封印を外す命令に使う。Windows では Git Bash",
+      "check": "bash --version"
+    },
+    {
+      "name": "Python",
+      "command": "python3",
+      "minimumVersion": "3.9",
+      "purpose": "範囲・承諾・宛先・重大度の判定、指摘台帳、報告書、フックの判定の一部、自己試験に使う。標準ライブラリと venv の部品だけを使う（Debian 系では python3-venv）",
+      "check": "python3 --version"
+    },
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "フック（診断区間と封印の検査、回答の記録）に使う。無いと、診断と再確認は始まらない",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.38",
+      "purpose": "対象の読み取りに使う。古いか版を読めないと、診断は進まない",
+      "check": "git --version"
+    }
+  ],
   "catalog": {
     "file": ".claude-plugin/marketplace.json",
     "id": "dmajima-claude-plugins"

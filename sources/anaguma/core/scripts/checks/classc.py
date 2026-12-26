@@ -6,14 +6,9 @@
                     [a-z0-9]+ のトークンにし、8 トークンの n-gram（空白 1 つでつなぐ）の SHA-256 をすべて一覧と照合する（間引かない）
 - check_teststrings 検査文字列（provenance.md の 6 章）: 各テキストファイルを NFKC で正規化し、str.isspace が真の文字を除き、
                     一覧にある長さごとの窓のすべての位置の部分文字列の SHA-256 を一覧と照合する
-- check_manifest    plugin.json に mcpServers が無く、鍵が決まった集合の中。hooks は Claude Code のフックの設定
-                    （adapters/claude-code.json）を指し、その設定がある（無いと既定の置き場所を探し、フックが登録されない）。.mcp.json を
-                    同梱しない。コマンド・スキル・エージェントの名前が分類 C の名前の一覧に無い。出典台帳に分類 C の行が無い。
-                    Codex のマニフェスト（.codex-plugin/plugin.json）か Codex のフックの設定（adapters/codex.json）があれば、マニフェストが
-                    あり（設定だけでは登録されない）、鍵が決まった集合の中（dependencies と allowCrossMarketplaceDependenciesOn を置かない）、
-                    name・license・version が Claude Code のマニフェストと同じ、hooks がちょうど ./adapters/codex.json でその設定があり、
-                    skills が ./skills/、description が空でない文字列、interface の鍵が決まった集合の中で、displayName と
-                    shortDescription は空でない文字列、defaultPrompt は空でない文字列の空でない並び
+- check_manifest    plugin.json に mcpServers が無く、鍵が決まった集合の中。hooks の鍵を置かない（フックの設定は Claude Code が既定で読む
+                    hooks/hooks.json に置く。鍵でも指すと二重に登録される）で、その設定がある（無いとフックが登録されない）。.mcp.json を
+                    同梱しない。コマンド・スキル・エージェントの名前が分類 C の名前の一覧に無い。出典台帳に分類 C の行が無い
 
 check_teststrings の速さ（2026-11-23 の実測。Windows・Python 3.14・配布物の正規化の後 約 363 万字・窓 約 6,500 万）:
 素直に窓ごとに文字列を切り出して UTF-8 にしてから hashlib で照合すると約 31 秒。ファイルごとに 1 回だけ UTF-8 にして
@@ -56,22 +51,9 @@ COUNT = re.compile(r"(?:^|\s)count=([0-9]+)(?:\s|$)")
 TESTSTRING_LINE = re.compile(r"([1-9][0-9]*)\t([0-9a-f]{64})")
 
 MANIFEST = ".claude-plugin/plugin.json"
-MANIFEST_KEYS = ("name", "version", "description", "author", "homepage", "repository", "license", "category", "keywords",
-                 "dependencies", "hooks")
-# plugin.json の hooks の値（マニフェストからの相対）と、その設定の配布物の中の場所
-MANIFEST_HOOKS = "./adapters/claude-code.json"
-HOOKS_ADAPTER = "adapters/claude-code.json"
-# Codex のマニフェスト（鍵の集合・hooks の値・その設定の場所・skills の値・interface の鍵）。Claude Code の依存の欄（dependencies・
-# allowCrossMarketplaceDependenciesOn）は Codex のマニフェストに写さない（鍵の集合の外）
-CODEX_MANIFEST = ".codex-plugin/plugin.json"
-CODEX_MANIFEST_KEYS = ("name", "version", "description", "license", "author", "hooks", "skills", "interface")
-CODEX_MANIFEST_HOOKS = "./adapters/codex.json"
-CODEX_HOOKS_ADAPTER = "adapters/codex.json"
-CODEX_SKILLS = "./skills/"
-CODEX_INTERFACE_KEYS = ("displayName", "shortDescription", "defaultPrompt")
-# interface の値の型: 文字列の欄（画面の名前と短い説明）と、文字列の並びの defaultPrompt（モデルに送る文の例）
-CODEX_INTERFACE_TEXT_KEYS = ("displayName", "shortDescription")
-CODEX_LICENSE = "MIT"
+MANIFEST_KEYS = ("name", "version", "description", "author", "homepage", "repository", "license", "keywords", "dependencies")
+# フックの設定の、配布物の中の場所（Claude Code が既定で読む。plugin.json の hooks では指さない）
+HOOKS = "hooks/hooks.json"
 PLUGIN_NAME = names.PLUGIN_NAME
 
 _DIGEST = operator.methodcaller("digest")
@@ -268,70 +250,6 @@ def _names(root):
     return commands, skills, agents
 
 
-def _check_codex_manifest(root, claude):
-    """Codex のマニフェストの違反（Codex のマニフェストも Codex のフックの設定も無ければ空）。claude は Claude Code のマニフェスト（辞書か None）"""
-    text = distribution.text_of(root, CODEX_MANIFEST)
-    adapter = distribution.entry(root, CODEX_HOOKS_ADAPTER) is not None
-    if text is None:
-        if adapter:
-            return [distribution.violation(CODEX_HOOKS_ADAPTER, 0, "manifest.hooks",
-                                           "%s があるのに %s が無い（Codex のフックの設定がマニフェストから指されず、登録されない）"
-                                           % (CODEX_HOOKS_ADAPTER, CODEX_MANIFEST))]
-        return []
-    try:
-        manifest = json.loads(text)
-    except ValueError:
-        manifest = None
-    if not isinstance(manifest, dict):
-        return [distribution.violation(CODEX_MANIFEST, 0, "manifest.json", "Codex の plugin.json が JSON の辞書でない")]
-    problems = []
-    for key in sorted(manifest):
-        if key in ("mcpServers", "lspServers"):
-            problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.mcp", "Codex の plugin.json に %s を置かない" % key))
-        elif key not in CODEX_MANIFEST_KEYS:
-            problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.key",
-                                                   "Codex の plugin.json の鍵 %s は決まった集合の外（dependencies と allowCrossMarketplaceDependenciesOn は"
-                                                   "写さない）" % key))
-    if manifest.get("name") != PLUGIN_NAME:
-        problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.name", "Codex の plugin.json の name は %s" % PLUGIN_NAME))
-    if manifest.get("hooks") != CODEX_MANIFEST_HOOKS:
-        problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.hooks",
-                                               "Codex の plugin.json の hooks は %s（フックの設定を明示する）" % CODEX_MANIFEST_HOOKS))
-    elif not adapter:
-        problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.hooks", "Codex の plugin.json の hooks が指す %s が無い" % CODEX_HOOKS_ADAPTER))
-    if manifest.get("license") != CODEX_LICENSE:
-        problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.codex", "Codex の plugin.json の license は %s" % CODEX_LICENSE))
-    if manifest.get("skills") != CODEX_SKILLS:
-        problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.codex",
-                                               "Codex の plugin.json の skills は %s（文字列。共通のスキルをすべて公開する）" % CODEX_SKILLS))
-    version = manifest.get("version")
-    if not isinstance(version, str) or claude is None or claude.get("version") != version:
-        problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.codex",
-                                               "Codex の plugin.json の version が Claude Code の plugin.json の version と同じでない"))
-    if not _text_value(manifest.get("description")):
-        problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.codex",
-                                               "Codex の plugin.json の description は空でない文字列（一覧に出る説明）"))
-    interface = manifest.get("interface")
-    if interface is not None and (not isinstance(interface, dict) or not set(interface) <= set(CODEX_INTERFACE_KEYS)):
-        problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.codex",
-                                               "Codex の plugin.json の interface は %s の鍵だけの辞書" % "・".join(CODEX_INTERFACE_KEYS)))
-    elif interface is not None:
-        for key in CODEX_INTERFACE_TEXT_KEYS:
-            if key in interface and not _text_value(interface[key]):
-                problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.codex",
-                                                       "Codex の plugin.json の interface の %s は空でない文字列" % key))
-        prompts = interface.get("defaultPrompt")
-        if "defaultPrompt" in interface and not (isinstance(prompts, list) and prompts and all(_text_value(item) for item in prompts)):
-            problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.codex",
-                                                   "Codex の plugin.json の interface の defaultPrompt は空でない文字列の空でない並び"))
-    return problems
-
-
-def _text_value(value):
-    """空白だけでない文字列か"""
-    return isinstance(value, str) and bool(value.strip())
-
-
 def check_manifest(root=None):
     root = distribution.pin(root)
     problems = []
@@ -346,16 +264,15 @@ def check_manifest(root=None):
         for key in sorted(manifest):
             if key in ("mcpServers", "lspServers"):
                 problems.append(distribution.violation(MANIFEST, 0, "manifest.mcp", "plugin.json に %s を置かない" % key))
+            elif key == "hooks":
+                problems.append(distribution.violation(MANIFEST, 0, "manifest.hooks",
+                                                       "plugin.json に hooks を置かない（既定で読まれる %s と二重に登録される）" % HOOKS))
             elif key not in MANIFEST_KEYS:
                 problems.append(distribution.violation(MANIFEST, 0, "manifest.key", "plugin.json の鍵 %s は決まった集合の外" % key))
         if manifest.get("name") != PLUGIN_NAME:
             problems.append(distribution.violation(MANIFEST, 0, "manifest.name", "plugin.json の name は %s" % PLUGIN_NAME))
-        if manifest.get("hooks") != MANIFEST_HOOKS:
-            problems.append(distribution.violation(MANIFEST, 0, "manifest.hooks",
-                                                   "plugin.json の hooks は %s（フックの設定を明示する）" % MANIFEST_HOOKS))
-        elif distribution.entry(root, HOOKS_ADAPTER) is None:
-            problems.append(distribution.violation(MANIFEST, 0, "manifest.hooks", "plugin.json の hooks が指す %s が無い" % HOOKS_ADAPTER))
-    problems.extend(_check_codex_manifest(root, manifest if isinstance(manifest, dict) else None))
+    if distribution.entry(root, HOOKS) is None:
+        problems.append(distribution.violation(HOOKS, 0, "manifest.hooks", "フックの設定が無い（フックが登録されない）"))
     for item in distribution.snapshot(root):
         if item.rel.rsplit("/", 1)[-1] == ".mcp.json":
             problems.append(distribution.violation(item.rel, 0, "manifest.mcp", ".mcp.json を同梱しない（MCP の自動起動）"))

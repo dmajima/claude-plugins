@@ -1,20 +1,19 @@
 # フックの所要時間を測る道具（開発者・メンテナが手で回す。診断の手順と自己試験からは使わない）
 #   <venv の python> -I -B scripts/hooks/tests/measure_hooks.py [--runs N] [--bash <bash の場所>] [--warm] [--json]
 #     [--only <場面,…>] [--plugin-root <別の写しのプラグインの根。直す前と後を比べるとき>]
-# 一時のホームに制御面の記録を作り、フックの設定（.claude-plugin/plugin.json の hooks が指す adapters/claude-code.json。hooks の鍵が無い
-# 古い写しは既定の hooks/hooks.json）の各イベントの command を Claude Code と同じく bash -c で起こして（command は、command を動かしている
-# bash 自身〔$BASH〕を特権モード〔-p〕で起こして入口のスクリプト〔一段目〕を動かし、PATH で bash を探さない）、起動から終わりまでの時間（ミリ秒）を測り、場面ごとの p50・
-# p95・p99・最大を出す（百分位は小さい順に並べた ceil(比 × 回数) 番目の値。回数が 100 より少ないと p99 は最大と同じ）。測る bash のフォルダを
-# PATH の先頭に足す（今の形の command は PATH を使わない。PATH で bash を探す前の形〔bash "…"〕の写しを --plugin-root で比べるときに、その
-# command の bash が測る bash と同じものになるようにする。Windows の Git の bin\bash.exe は、自分でも Git の usr\bin を PATH の先頭に足す）。
-# 利用者のホーム側の基点には触れない。ネットワークは使わない
+# 一時のホームに制御面の記録を作り、フックの登録（hooks/hooks.json。.claude-plugin/plugin.json の hooks が別の設定を指す古い写しは、その設定）の
+# 各イベントの起動の行を Claude Code と同じく bash -c で起こして、起動から終わりまでの時間（ミリ秒）を測り、場面ごとの p50・p95・p99・最大を出す
+# （百分位は小さい順に並べた ceil(比 × 回数) 番目の値。回数が 100 より少ないと p99 は最大と同じ）。共有のランチャーを使う行は、ホームを環境変数で
+# 替えられないので、入口を台（drive.mjs。ホームだけを一時の場所に替えて、本番の入口をそのまま読み込む）に替え、本物のホームで探される目印を外す。
+# 測る bash のフォルダを PATH の先頭に足す（PATH で bash を探す前の形の写しを --plugin-root で比べるときに、その行の bash が測る bash と同じものに
+# なるようにする）。利用者のホーム側の基点には触れない。ネットワークは使わない
 # 場面（names）:
-#   pre-none          PreToolUse の一段目だけ（制御面に記録が無い。入口のスクリプトが bash の組み込みだけで終わる。ふだんの道具の呼び出し）
-#   pre-other-seal    PreToolUse（ほかのセッションの封印が残っている。一段目が guard.sh を起動し、診断区間の外として素通り）
-#   pre-expired       PreToolUse（ほかのセッションの期限切れの印と期限切れの pending。guard.sh が片づける回。回ごとに作り直す）
-#   pre-sealed-read   PreToolUse（自分のセッションの封印。Read を封印のモードで通す。bash の段だけ）
-#   pre-sealed-deny   PreToolUse（自分のセッションの封印。Bash を封印のモードで止める。bash の段だけ）
-#   pre-window-fast   PreToolUse（自分のセッションの診断区間の中。Read を高速経路で通す。bash の組み込みだけ）
+#   pre-none          PreToolUse（制御面に記録が無い。ランチャーが目印を見るだけで、node を起こさずに終わる。ふだんの道具の呼び出し）
+#   pre-other-seal    PreToolUse（ほかのセッションの封印が残っている。node を起こし、診断区間の外として通す）
+#   pre-expired       PreToolUse（ほかのセッションの期限切れの印と期限切れの pending。片づける回。回ごとに作り直す）
+#   pre-sealed-read   PreToolUse（自分のセッションの封印。Read を封印のモードで通す）
+#   pre-sealed-deny   PreToolUse（自分のセッションの封印。Bash を封印のモードで止める）
+#   pre-window-fast   PreToolUse（自分のセッションの診断区間の中。Read を高速経路で通す）
 #   pre-window-python PreToolUse（自分のセッションの診断区間の中。Edit を python の段で止める。venv の python で回したときだけ）
 #   end-sealed        SessionEnd（自分のセッションの封印を sealed-ended へ移す。回ごとに作り直す）
 #   end-window        SessionEnd（封印と期限の内の診断区間の印〔対象の実体パスつき〕と実行の state.json がある。対象の場所には触れずに移す）
@@ -22,7 +21,7 @@
 # SessionEnd のフックは、Claude Code が全体に短い時間の予算（既定 1.5 秒。プラグインの timeout では上がらない）を当てるので、end-* の p95 が
 # それより十分に短いことを確かめる
 #   start-resume      SessionStart（resume。sealed-ended から封印を戻す。回ごとに作り直す）
-#   start-startup     SessionStart（startup。ほかのセッションの 8 時間より前の封印が残っているときの知らせ。時刻を比べる基準のファイルを作って消す）
+#   start-startup     SessionStart（startup。ほかのセッションの 8 時間より前の封印が残っているときの知らせ）
 # --warm: 測る間、別の bash を 1 つ起こしたままにする（Windows の Git Bash は、同じ利用者の MSYS の処理が 1 つでも生きていると起動が速い。
 #   Git Bash の端末を開いているかどうかで、ふだんの値が変わる）
 import sys
@@ -89,11 +88,17 @@ def hooks_file(plugin):
     return os.path.join(plugin, *relative.split("/"))
 
 
-def commands(plugin):
-    """プラグインの根 plugin のフックの設定の各イベントの command"""
+def lines(plugin):
+    """プラグインの根 plugin のフックの登録の、各イベントの起動の行と、記録が無いときの行（none）。共有のランチャーを使う行は、入口を台に替えて
+    目印を外す。記録が無いときの行は、本番の入口のまま、どのプラグインのものでもない名前の目印を渡して、ランチャーだけで終わる所を測る"""
     with open(hooks_file(plugin), encoding="utf-8") as handle:
         hooks = json.load(handle)["hooks"]
-    return dict((event, hooks[event][0]["hooks"][0]["command"]) for event in ("PreToolUse", "SessionEnd", "SessionStart"))
+    table = dict((event, hooks[event][0]["hooks"][0]["command"]) for event in ("PreToolUse", "SessionEnd", "SessionStart"))
+    table["none"] = table["PreToolUse"].replace("/plugins/%s/" % names.PLUGIN_NAME, "/plugins/%s-none/" % names.PLUGIN_NAME)
+    for event in ("PreToolUse", "SessionEnd", "SessionStart"):
+        if "/hooks/run.mjs" in table[event]:
+            table[event] = table[event].split(' ".claude/', 1)[0].replace("/hooks/run.mjs", "/scripts/hooks/tests/drive.mjs")
+    return table
 
 
 def write(path, text):
@@ -145,7 +150,7 @@ class Home(object):
     def window(self, sid, created, expires, python="x", cfg="y", cfg_sha="a" * 64, target=None):
         record = {"schema": "bb.window/1", "session_id": sid, "run_id": RUN, "mode": "retest", "python": to_slash(python),
                   "pyvenv_cfg": to_slash(cfg), "pyvenv_cfg_sha256": cfg_sha, "created_epoch": created, "expires_epoch": expires,
-                  "entry": to_slash(os.path.join(PLUGIN, "references", "scripts", "entry", "bb.sh")),
+                  "entry": to_slash(os.path.join(PLUGIN, "scripts", "entry", "bb.sh")),
                   "work": {"root": "C:/w", "inbox": "C:/w/inbox", "workspace": "C:/w/workspace"}, "data_root": None,
                   "target_realpath": None if target is None else to_slash(target),
                   "capability": {"deny_effective": True, "permission_mode": "default", "agent_context": "main", "canary_at": "2026-12-01T00:00:00.000Z"},
@@ -170,7 +175,7 @@ def session_input(sid, event, **extra):
 
 
 def scenarios(home):
-    """(名前, イベント, 入力, 毎回の準備〔None は最初だけ〕, 期待の終了コード)"""
+    """(名前, 起動の行の名前, 入力, 準備, 準備を回ごとに行うか, 期待の終了コード)"""
     now = int(time.time())
     rows = []
 
@@ -213,7 +218,7 @@ def scenarios(home):
         home.reset()
         home.seal(SID, where="ended")
 
-    rows.append(("pre-none", "PreToolUse", pre_input(SID, "Bash", {"command": "ls"}), none, False, 0))
+    rows.append(("pre-none", "none", pre_input(SID, "Bash", {"command": "ls"}), none, False, 0))
     rows.append(("pre-other-seal", "PreToolUse", pre_input(SID, "Bash", {"command": "ls"}), other_seal, False, 0))
     rows.append(("pre-expired", "PreToolUse", pre_input(SID, "Bash", {"command": "ls"}), expired, True, 0))
     rows.append(("pre-sealed-read", "PreToolUse", pre_input(SID, "Read", {"file_path": "C:/x/a.txt"}), sealed, False, 0))
@@ -283,12 +288,13 @@ def main(argv=None):
     env["HOME"] = to_slash(home.home)
     env["USERPROFILE"] = home.home
     env["CLAUDE_PLUGIN_ROOT"] = to_slash(plugin)
-    # 測る bash のフォルダを PATH の先頭に足す（今の形の command は "$BASH" -p で入口を起こすので PATH を使わない。PATH で bash を探す前の形の写しを
-    # 比べるときに、その command の bash を測る bash にそろえる）
+    env["DRIVE_HOME"] = home.home
+    # 測る bash のフォルダを PATH の先頭に足す（今の形の行は /bin/bash を起こすので PATH を使わない。PATH で bash を探す前の形の写しを比べるときに、
+    # その行の bash を測る bash にそろえる）
     env["PATH"] = os.path.dirname(os.path.abspath(bash)) + os.pathsep + env.get("PATH", "")
     # Git Bash の /tmp を、消えない一時フォルダにする（一時のホームを指させない）
     env["TMP"] = env["TEMP"] = tempfile.gettempdir()
-    table = commands(plugin)
+    table = lines(plugin)
     anchor = None
     results = []
     only = set(args.only.split(",")) if args.only else None
@@ -298,7 +304,7 @@ def main(argv=None):
             anchor = subprocess.Popen([bash, "-c", "read -r _"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                       env=env, encoding="utf-8", errors="replace")
             time.sleep(1.0)
-        for name, event, text, prepare, each, want_rc in scenarios(home):
+        for name, line, text, prepare, each, want_rc in scenarios(home):
             if only is not None and name not in only:
                 continue
             times = []
@@ -307,7 +313,7 @@ def main(argv=None):
             for index in range(WARMUP_RUNS + args.runs):
                 if each and index > 0:
                     prepare()
-                elapsed, rc, err = run_once(bash, table[event], text, env, home.work)
+                elapsed, rc, err = run_once(bash, table[line], text, env, home.work)
                 if rc != want_rc:
                     problems.append("終了コード %d（期待 %d）: %s" % (rc, want_rc, err.strip()[:160]))
                 if index >= WARMUP_RUNS:

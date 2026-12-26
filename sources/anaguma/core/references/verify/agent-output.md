@@ -1,6 +1,6 @@
 # エージェントの出力（agent-output）
 
-4 つのエージェント（static-reviewer・config-auditor・dependency-analyst・finding-verifier）が返す最終の応答の形。検査は `../scripts/ledger/ledger.py` が行い、本書と食い違えば ledger のスキーマの検査が正。
+4 つのエージェント（static-reviewer・config-auditor・dependency-analyst・finding-verifier）が返す最終の応答の形。検査は `../../scripts/ledger/ledger.py` が行い、本書と食い違えば ledger のスキーマの検査が正。
 
 ## 1. 全体の形
 

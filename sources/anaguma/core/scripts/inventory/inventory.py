@@ -2,7 +2,7 @@
 
 対象は読むだけ（書き込まない・対象のスクリプトを実行しない）。読み取りは core.safe_io（リンク非追従・実体パスの封じ込め）だけで、
 一覧は os.listdir と lstat。リンク・junction・reparse point は先を読まず（os.readlink の文字列だけで内外を分ける）、
-do_not_read（evidence/do-not-read.json。ダンプ・ログ・バックアップ・本番データの複製）・名前でバイナリと分かるファイル・
+do_not_read（references/evidence/do-not-read.json。ダンプ・ログ・バックアップ・本番データの複製）・名前でバイナリと分かるファイル・
 特殊なファイル（FIFO・デバイス・Windows の予約名）は開かない。
 
 上限（超えたら新しい仕事の発行をやめ、在庫を「未完了」として LIMIT_EXCEEDED で止める）:
@@ -346,7 +346,7 @@ def _utf8_name(name):
 
 
 class DoNotRead(object):
-    """evidence/do-not-read.json の照合（名前だけ。中身を開かない。大文字小文字を区別しない）。"""
+    """references/evidence/do-not-read.json の照合（名前だけ。中身を開かない。大文字小文字を区別しない）。"""
 
     def __init__(self, doc):
         if not isinstance(doc, dict) or doc.get("schema") != "bb.do-not-read/1" or not isinstance(doc.get("categories"), list):

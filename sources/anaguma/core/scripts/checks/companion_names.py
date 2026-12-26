@@ -1,11 +1,9 @@
 """ホストの補足の名前の閉包の検査。
 
 スキルの本文（各スキルの SKILL.md と、そのスキルの references の md）は、ホストの道具と作法を「ホストの補足の「<名前>」」の形で指し、
-ホストの補足（references/hosts/ の claude-code.md と codex.md）が、その名前の章か項目を持つ前提で書いてある。章の名前を変えたときの
-参照の切れを見つける（補足の章を改名したのに本文を直し忘れると、モデルが読み替えの先を見つけられない）。
-- companion.claude: 本文が指す名前が、claude-code.md の章の見出し（「## <番号>. <名前>」）にも、項目の定義（「（本文の「<名前>」）」）にも無い
-- companion.codex: 本文が指す名前が、codex.md の章の見出しにも、見出しに「この版に無い章」を含む章の本文（この版の Codex に無い章と
-  項目の一覧）にも無い（この版の Codex は補足を読まないが、どの名前も codex.md で扱いを決めておく）
+ホストの補足（references/host.md）が、その名前の章か項目を持つ前提で書いてある。章の名前を変えたときの参照の切れを見つける（補足の章を
+改名したのに本文を直し忘れると、モデルが読み替えの先を見つけられない）。
+- companion.name: 本文が指す名前が、補足の章の見出し（「## <番号>. <名前>」）にも、項目の定義（「（本文の「<名前>」）」）にも無い
 - companion.missing: 本文が名前を指すのに、補足のファイルが無いか読めない（fail-closed）
 本文が名前を 1 つも指さないときは、補足を読まずに通す。スキルの README と evals は本文でないので見ない。
 """
@@ -20,13 +18,10 @@ import re
 
 from checks import distribution
 
-CLAUDE = "references/host.md"
-CODEX = "references/host.md"
-ABSENT_CHAPTER = "この版に無い章"
+HOST = "references/host.md"
 REFERENCE = re.compile("ホストの補足の「([^」\n]+)」")
 CHAPTER = re.compile(r"(?m)^##[ \t]+[0-9]+\.[ \t]*(.+?)[ \t]*$")
 DEFINED = re.compile("（本文の「([^」\n]+)」）")
-HEADING = re.compile(r"(?m)^##[ \t]+(.+?)[ \t]*$")
 
 
 def body_entry(rel):
@@ -49,20 +44,9 @@ def references(root=None):
     return found
 
 
-def claude_names(text):
+def defined_names(text):
+    """補足が持つ名前（章の見出しと項目の定義）"""
     return set(CHAPTER.findall(text)) | set(DEFINED.findall(text))
-
-
-def codex_accounts(text):
-    """(章の見出しの名前の集合, この版に無い章の本文)"""
-    absent = ""
-    marks = list(HEADING.finditer(text))
-    for index, mark in enumerate(marks):
-        if ABSENT_CHAPTER in mark.group(1):
-            end = marks[index + 1].start() if index + 1 < len(marks) else len(text)
-            absent = text[mark.end():end]
-            break
-    return set(CHAPTER.findall(text)), absent
 
 
 def check(root=None):
@@ -70,19 +54,9 @@ def check(root=None):
     names = references(root)
     if not names:
         return []
-    problems = []
-    claude = distribution.text_of(root, CLAUDE)
-    codex = distribution.text_of(root, CODEX)
-    for rel, text in ((CLAUDE, claude), (CODEX, codex)):
-        if text is None:
-            problems.append(distribution.violation(rel, 0, "companion.missing", "本文がホストの補足の名前を指すのに、補足のファイルが無いか読めない"))
-    defined = claude_names(claude) if claude is not None else None
-    chapters, absent = codex_accounts(codex) if codex is not None else (None, "")
-    for name, (rel, line) in sorted(names.items()):
-        if defined is not None and name not in defined:
-            problems.append(distribution.violation(rel, line, "companion.claude",
-                                                   "ホストの補足の「%s」が %s の章の見出しにも項目の定義にも無い" % (name, CLAUDE)))
-        if chapters is not None and name not in chapters and name not in absent:
-            problems.append(distribution.violation(rel, line, "companion.codex",
-                                                   "ホストの補足の「%s」が %s の章の見出しにも「%s」の一覧にも無い" % (name, CODEX, ABSENT_CHAPTER)))
-    return problems
+    host = distribution.text_of(root, HOST)
+    if host is None:
+        return [distribution.violation(HOST, 0, "companion.missing", "本文がホストの補足の名前を指すのに、補足のファイルが無いか読めない")]
+    defined = defined_names(host)
+    return [distribution.violation(rel, line, "companion.name", "ホストの補足の「%s」が %s の章の見出しにも項目の定義にも無い" % (name, HOST))
+            for name, (rel, line) in sorted(names.items()) if name not in defined]

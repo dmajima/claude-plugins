@@ -1,0 +1,29 @@
+{
+  "ac": "LD-85",
+  "inv": ["INV-49"],
+  "batch": "first",
+  "note": "範囲を変える段の前の検査（LD-85 の (1)(2)(4) の L1）。calls の行ごとに一時のホームを作り、setup の手順（試験の関数。名前の意味は試験の SETUPS の説明）で、その段が通る直前の状態にする。read_steps の各命令を state.steps に足したときは、その段が終了コード 10・SCOPE_CHANGE_AFTER_READ で止まり、display は 3 要素だけ、ホームとデータ面と対象の全ファイルが 1 バイトも変わらないこと。not_read_steps だけを足したときと、足さないときは止めず、expect の data の欄の値になること。argv の <R> は run_id。after_read の行は、範囲を変えない段（approve・rerun）が読む段の後でも止まらないこと",
+  "read_steps": ["inventory scan", "work next", "work retry", "intel lockfiles", "intel query", "ledger ingest", "retest select", "retest version", "retest static", "probe prepare", "probe run", "retest judge", "report render", "ledger nsm", "tree verify"],
+  "not_read_steps": ["session start", "canary check", "args validate", "preflight run", "tree snapshot", "scope show", "acceptance check", "mode downgrade", "plan make", "ask make", "ask record", "consent template", "consent check", "scope token"],
+  "calls": [
+    {"id": "ld85-001", "mode": "audit", "setup": "fresh", "argv": "ask make --run <R> --step asset", "expect": {"step": "asset"}},
+    {"id": "ld85-002", "mode": "audit", "setup": "asset_answered", "argv": "ask record --run <R> --step asset --inbox answer-asset.json", "expect": {"asset_class": "self"}},
+    {"id": "ld85-003", "mode": "audit", "setup": "customer_answered", "argv": "ask record --run <R> --step asset --inbox answer-asset.json", "expect": {"asset_class": "customer"}},
+    {"id": "ld85-004", "mode": "audit", "setup": "customer", "argv": "consent template --run <R>", "expect": {"kind": "customer", "inbox_name": "consent-1.txt"}},
+    {"id": "ld85-005", "mode": "audit", "setup": "customer_input", "argv": "consent check --run <R> --inbox consent-1.txt", "expect": {"kind": "customer", "accepted": true}},
+    {"id": "ld85-006", "mode": "retest", "setup": "self_asset", "argv": "ask make --run <R> --step env", "expect": {"need_input": true}},
+    {"id": "ld85-007", "mode": "retest", "setup": "env_url", "argv": "ask record --run <R> --step env --inbox env-url.txt", "expect": {"registered": false}},
+    {"id": "ld85-008", "mode": "retest", "setup": "env_local_url", "argv": "ask record --run <R> --step env --inbox env-url.txt", "expect": {"registered": true, "class": "local"}},
+    {"id": "ld85-009", "mode": "retest", "setup": "env_draft", "argv": "ask make --run <R> --step env", "expect": {"step": "env"}},
+    {"id": "ld85-010", "mode": "retest", "setup": "env_answered", "argv": "ask record --run <R> --step env --inbox answer-env.json", "expect": {"registered": true, "class": "staging"}},
+    {"id": "ld85-011", "mode": "retest", "setup": "env_partial", "argv": "ask make --run <R> --step layers", "expect": {"step": "layers"}},
+    {"id": "ld85-012", "mode": "retest", "setup": "layers_answered", "argv": "ask record --run <R> --step layers --inbox answer-layers.json", "expect": {"layers": ["outsourced_ops"]}},
+    {"id": "ld85-013", "mode": "retest", "setup": "env_registered", "argv": "consent template --run <R>", "expect": {"kind": "env", "inbox_name": "consent-1.txt"}},
+    {"id": "ld85-014", "mode": "retest", "setup": "env_consent_input", "argv": "consent check --run <R> --inbox consent-1.txt", "expect": {"kind": "env", "accepted": true}},
+    {"id": "ld85-015", "mode": "retest", "setup": "env_registered", "argv": "scope token --run <R> --env e1", "expect": {"issued": true, "env_id": "e1"}}
+  ],
+  "after_read": [
+    {"id": "ld85-101", "mode": "audit", "setup": "self_asset", "step": "approve", "expect": {"approved": true}},
+    {"id": "ld85-102", "mode": "audit", "setup": "self_rerun", "step": "rerun", "expect": {"confirmed": true}}
+  ]
+}

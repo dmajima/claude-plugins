@@ -8,7 +8,7 @@
 表示の文・f 文字列を見て識別子は通し、字句に分けられないソースは本文のすべてを見ること（id-035〜id-040）。シェルは注記と表示の文を
 見ること（id-041〜id-043）。試験のフォルダと、見る種類の外のファイルは通すこと（id-044〜id-046）。観測の記録への参照
 （記録の名前の綴り）を見つけ、綴りの一部だけは通すこと（id-047〜id-049）。tests という名のフォルダの下は、置き場所によらず
-通すこと（id-050）。
+通すこと（id-050）。Node.js のファイルは本文のすべてを見て、共有の部品は通すこと（id-051・id-052）。
 ID の綴りはこの試験のファイルにも書かない（試験のファイルも同じ形で確かめる）。綴りは実行時に文字列をつないで組み立てる。
 実物: プラグインの配布物で違反 0 件。
 """
@@ -152,6 +152,8 @@ ROWS = (
     ("id-049", doc("checks/ の検査と prechecks/x と " + "v" + "checks の語\n"), []),
     # tests という名のフォルダの下は、置き場所によらず対象の外
     ("id-050", {"skills/x/tests/case.md": "（" + DECISION + "）\n", "references/tests/y.json": json.dumps({"note": INVARIANT})}, []),
+    ("id-051", {ls.SCRIPTS + "hooks/guard.mjs": "// 上限（" + DECISION + "）\nconst text = '" + CRITERION + "'\n"}, ["ids.decision", "ids.decision"]),
+    ("id-052", {ls.SCRIPTS + "_shared/launch/entry.mjs": "// " + DECISION + "\n"}, []),
 )
 
 

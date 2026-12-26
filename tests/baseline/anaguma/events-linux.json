@@ -1,0 +1,1838 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "2ba4b2d78ed3b80d6cfe2e6c32ea9f6bf6141e05",
+  "version": "0.1.1"
+ },
+ "environment": {
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "node": "24.24.0"
+ },
+ "results": [
+  {
+   "id": "none-pre",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 2,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "none-post",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "診断の範囲を確かめます",
+       "header": "範囲",
+       "options": [
+        {
+         "label": "はい",
+         "description": "進める"
+        },
+        {
+         "label": "いいえ",
+         "description": "止める"
+        }
+       ],
+       "multiSelect": false
+      }
+     ]
+    },
+    "tool_response": {}
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-post.sh\"",
+   "exit": 0,
+   "milliseconds": 1,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "none-end",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "SessionEnd",
+    "reason": "other"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-end.sh\"",
+   "exit": 0,
+   "milliseconds": 1,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "none-start",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-start.sh\"",
+   "exit": 0,
+   "milliseconds": 1,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "window-read",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Read",
+    "tool_input": {
+     "file_path": "<home>/.claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/inbox/a.json"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 5,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-read-long",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Read",
+    "tool_input": {
+     "file_path": "<home>/.claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/inbox/a.json",
+     "note": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 73,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-read-network",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Read",
+    "tool_input": {
+     "file_path": "//server/share/a"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 68,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（パスの欄が、ネットワークや装置の場所を指す綴りか、文字列ではありません）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）\n送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: <home>/.claude/.local/plugins/anaguma/control/STOP（このセッションだけなら <home>/.claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/STOP）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-read-agent",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Read",
+    "tool_input": {
+     "file_path": "<repo>/README.md"
+    },
+    "tool_use_id": "toolu_sample",
+    "agent_id": "a329dd7b878100ed6",
+    "agent_type": "anaguma:static-reviewer"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 70,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（サブエージェントの読み取り（Read・Grep・Glob）のパスが、診断の対象と作業フォルダの外か、報告書と承諾の置き場所です（外へ出るリンク・置き場所へ降りる検索・範囲を決められないものを含みます））。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-command",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "bash \"<plugin>/references/scripts/entry/bb.sh\" preflight run --run r20261123T010203Z-1a2b3c4d",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 76,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-command-other-run",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "bash \"<plugin>/references/scripts/entry/bb.sh\" preflight run --run r20261123T010204Z-5e6f7a8b",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 65,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（診断区間を始めた実行と違う実行 ID の命令です）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）\n送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: <home>/.claude/.local/plugins/anaguma/control/STOP（このセッションだけなら <home>/.claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/STOP）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-bash",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 68,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（シェルの道具の命令が許可形と一致しません）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）\n送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: <home>/.claude/.local/plugins/anaguma/control/STOP（このセッションだけなら <home>/.claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/STOP）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-powershell",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "PowerShell",
+    "tool_input": {
+     "command": "Get-Date"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 68,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（シェルの道具の命令が許可形と一致しません）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）\n送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: <home>/.claude/.local/plugins/anaguma/control/STOP（このセッションだけなら <home>/.claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/STOP）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-web",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "WebFetch",
+    "tool_input": {
+     "url": "https://example.com",
+     "prompt": "x"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 67,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（この道具は診断区間の中で使える道具の一覧にありません）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）\n送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: <home>/.claude/.local/plugins/anaguma/control/STOP（このセッションだけなら <home>/.claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/STOP）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-edit",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+     "file_path": "<repo>/README.md",
+     "old_string": "a",
+     "new_string": "b"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 67,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（Edit・MultiEdit・NotebookEdit は診断区間の中では常に止めます）。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-mcp",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "mcp__server__read",
+    "tool_input": {},
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 64,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（この道具は診断区間の中で使える道具の一覧にありません）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）\n送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: <home>/.claude/.local/plugins/anaguma/control/STOP（このセッションだけなら <home>/.claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/STOP）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-write-inbox",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Write",
+    "tool_input": {
+     "file_path": "<home>/.claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/inbox/a.json",
+     "content": "{}"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 68,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-write-project",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Write",
+    "tool_input": {
+     "file_path": "<repo>/a.json",
+     "content": "{}"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 66,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（Write の書き先が許可領域の外です）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）\n送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: <home>/.claude/.local/plugins/anaguma/control/STOP（このセッションだけなら <home>/.claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/STOP）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-agent",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Agent",
+    "tool_input": {
+     "description": "d",
+     "prompt": "p",
+     "subagent_type": "anaguma:static-reviewer"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 84,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-agent-other",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Agent",
+    "tool_input": {
+     "description": "d",
+     "prompt": "p",
+     "subagent_type": "general-purpose"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 72,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（Agent の呼び出しが許可の形と一致しません）。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-skill",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Skill",
+    "tool_input": {
+     "skill": "anaguma:audit-static"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 65,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-skill-other",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Skill",
+    "tool_input": {
+     "skill": "other:skill"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 73,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（Skill の名前が許可名と一致しません）。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-progress-desktop",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "mcp__ccd_turn__update_plan",
+    "tool_input": {},
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 6,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-progress-cli",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "mcp__ccd_turn__update_plan",
+    "tool_input": {},
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 69,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（この道具は診断区間の中で使える道具の一覧にありません）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）\n送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: <home>/.claude/.local/plugins/anaguma/control/STOP（このセッションだけなら <home>/.claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/STOP）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-close",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "bash \"<plugin>/references/scripts/entry/bb.sh\" window close --run r20261123T010203Z-1a2b3c4d",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 7,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-close-other-run",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "bash \"<plugin>/references/scripts/entry/bb.sh\" window close --run r20261123T010204Z-5e6f7a8b",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 64,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（シェルの道具の命令が許可形と一致しません）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）\n送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: <home>/.claude/.local/plugins/anaguma/control/STOP（このセッションだけなら <home>/.claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/STOP）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-expired",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 6,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の期限が切れています。診断区間の外として扱います\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-expired-sealed",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 6,
+   "stdout": "",
+   "stderr": "anaguma: 診断の後のセッションのため止めました（封印）\n新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-ask",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "診断の範囲を確かめます",
+       "header": "範囲",
+       "options": [
+        {
+         "label": "はい",
+         "description": "進める"
+        },
+        {
+         "label": "いいえ",
+         "description": "止める"
+        }
+       ],
+       "multiSelect": false
+      }
+     ]
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 65,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-ask-answered",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "診断の範囲を確かめます",
+       "header": "範囲",
+       "options": [
+        {
+         "label": "はい",
+         "description": "進める"
+        },
+        {
+         "label": "いいえ",
+         "description": "止める"
+        }
+       ],
+       "multiSelect": false
+      }
+     ],
+     "answers": {}
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 66,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の中なので止めました（AskUserQuestion の入力に回答の欄（answers・annotations）があります（回答は利用者が選びます））。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-answer",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "診断の範囲を確かめます",
+       "header": "範囲",
+       "options": [
+        {
+         "label": "はい",
+         "description": "進める"
+        },
+        {
+         "label": "いいえ",
+         "description": "止める"
+        }
+       ],
+       "multiSelect": false
+      }
+     ]
+    },
+    "tool_response": {
+     "answers": {
+      "診断の範囲を確かめます": "はい"
+     }
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-post.sh\"",
+   "exit": 0,
+   "milliseconds": 66,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/answers/toolu_sample.json",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "window-answer-unasked",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "診断の範囲を確かめます",
+       "header": "範囲",
+       "options": [
+        {
+         "label": "はい",
+         "description": "進める"
+        },
+        {
+         "label": "いいえ",
+         "description": "止める"
+        }
+       ],
+       "multiSelect": false
+      }
+     ]
+    },
+    "tool_response": {
+     "answers": {
+      "診断の範囲を確かめます": "はい"
+     }
+    },
+    "tool_use_id": "toolu_other"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-post.sh\"",
+   "exit": 0,
+   "milliseconds": 65,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "sealed-read",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Read",
+    "tool_input": {
+     "file_path": "<repo>/README.md"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 6,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "sealed-read-long",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Read",
+    "tool_input": {
+     "file_path": "<repo>/README.md",
+     "note": "長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長長"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 6,
+   "stdout": "",
+   "stderr": "anaguma: 診断の後のセッションのため止めました（封印）\n新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "sealed-read-agent",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Read",
+    "tool_input": {
+     "file_path": "<repo>/README.md"
+    },
+    "tool_use_id": "toolu_sample",
+    "agent_id": "a329dd7b878100ed6",
+    "agent_type": "anaguma:static-reviewer"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 5,
+   "stdout": "",
+   "stderr": "anaguma: 診断の後のセッションのため止めました（封印）\n新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "sealed-ask",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "診断の範囲を確かめます",
+       "header": "範囲",
+       "options": [
+        {
+         "label": "はい",
+         "description": "進める"
+        },
+        {
+         "label": "いいえ",
+         "description": "止める"
+        }
+       ],
+       "multiSelect": false
+      }
+     ]
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 7,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "sealed-bash",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 5,
+   "stdout": "",
+   "stderr": "anaguma: 診断の後のセッションのため止めました（封印）\n新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "sealed-write",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Write",
+    "tool_input": {
+     "file_path": "<repo>/a.txt",
+     "content": "x"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 5,
+   "stdout": "",
+   "stderr": "anaguma: 診断の後のセッションのため止めました（封印）\n新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "sealed-end",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "bash \"<plugin>/references/scripts/entry/bb.sh\" session end --run r20261123T010203Z-1a2b3c4d",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 6,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "sealed-end-other-run",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "bash \"<plugin>/references/scripts/entry/bb.sh\" session end --run r20261123T010204Z-5e6f7a8b",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 6,
+   "stdout": "",
+   "stderr": "anaguma: 診断の後のセッションのため止めました（封印）\n新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "sealed-broken",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 6,
+   "stdout": "",
+   "stderr": "anaguma: 診断の後のセッションのため止めました（封印）\n新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "other-window",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 5,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/9c2a1f00-0000-4000-8000-000000000001/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "other-seal",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 5,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/9c2a1f00-0000-4000-8000-000000000001/seal.json"
+   ]
+  },
+  {
+   "id": "other-window-expired",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 8,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "other-pending-expired",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 7,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/venv.json"
+   ]
+  },
+  {
+   "id": "unknown-session",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 5,
+   "stdout": "",
+   "stderr": "anaguma: フックの入力から session_id を使えず、診断の記録（診断区間の印・封印・canary の待ち・/clear の持ち越しの記録）があるため止めました\n新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/9c2a1f00-0000-4000-8000-000000000001/seal.json"
+   ]
+  },
+  {
+   "id": "unknown-session-post",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+     "questions": [
+      {
+       "question": "診断の範囲を確かめます",
+       "header": "範囲",
+       "options": [
+        {
+         "label": "はい",
+         "description": "進める"
+        },
+        {
+         "label": "いいえ",
+         "description": "止める"
+        }
+       ],
+       "multiSelect": false
+      }
+     ]
+    },
+    "tool_response": {}
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-post.sh\"",
+   "exit": 0,
+   "milliseconds": 5,
+   "stdout": "",
+   "stderr": "anaguma: フックの入力から session_id を取り出せません。診断区間の外として扱います\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/9c2a1f00-0000-4000-8000-000000000001/window.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg"
+   ]
+  },
+  {
+   "id": "broken-window",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 5,
+   "stdout": "",
+   "stderr": "anaguma: 診断区間の印の欄（python）が欠けています。診断区間の外として扱います\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json"
+   ]
+  },
+  {
+   "id": "broken-window-sealed",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 5,
+   "stdout": "",
+   "stderr": "anaguma: 診断の後のセッションのため止めました（封印）\n新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/window.json"
+   ]
+  },
+  {
+   "id": "canary-fire",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "bash \"<plugin>/references/scripts/entry/bb.sh\" canary fire --run r20261123T010203Z-1a2b3c4d --nonce 0123456789abcdef0123456789abcdef",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 93,
+   "stdout": "",
+   "stderr": "anaguma: フックの自己確認です。想定どおり止めました\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/canary.json",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/hook.jsonl",
+    ".claude/.local/plugins/anaguma/pending/3eb1bd439947eb762998e566ccc2e099c791118b2f40579cc4f7da2b5061b7f9.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/venv.json"
+   ]
+  },
+  {
+   "id": "canary-other-run",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "bash \"<plugin>/references/scripts/entry/bb.sh\" canary fire --run r20261123T010204Z-5e6f7a8b --nonce 0123456789abcdef0123456789abcdef",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 6,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/pending/3eb1bd439947eb762998e566ccc2e099c791118b2f40579cc4f7da2b5061b7f9.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/venv.json"
+   ]
+  },
+  {
+   "id": "canary-none",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 6,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/pending/3eb1bd439947eb762998e566ccc2e099c791118b2f40579cc4f7da2b5061b7f9.json",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/pyvenv.cfg",
+    ".claude/.local/plugins/anaguma/work/r20261123T010203Z-1a2b3c4d/venv.json"
+   ]
+  },
+  {
+   "id": "clear-end",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "SessionEnd",
+    "reason": "clear"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-end.sh\"",
+   "exit": 0,
+   "milliseconds": 10,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/clear-handoff/ended/5b82308b-4773-4dea-9424-e47e5e450d22.json",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "clear-agent",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "9c2a1f00-0000-4000-8000-000000000001",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample",
+    "agent_id": "a329dd7b878100ed6",
+    "agent_type": "anaguma:static-reviewer"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 7,
+   "stdout": "",
+   "stderr": "anaguma: 同じ作業フォルダで、診断区間か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）\n新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/clear-handoff/ended/5b82308b-4773-4dea-9424-e47e5e450d22.json",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "clear-main",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "9c2a1f00-0000-4000-8000-000000000001",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 7,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/clear-handoff/ended/5b82308b-4773-4dea-9424-e47e5e450d22.json",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "clear-start",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "9c2a1f00-0000-4000-8000-000000000001",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "SessionStart",
+    "source": "clear"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-start.sh\"",
+   "exit": 0,
+   "milliseconds": 12,
+   "stdout": "{\"systemMessage\":\"anaguma: 直前の /clear の前のセッションで診断区間か封印があったため、このセッションも封印しました。新しいセッション（新しい会話）で作業してください\"}\n",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/clear-handoff/ended/5b82308b-4773-4dea-9424-e47e5e450d22.json",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json",
+    ".claude/.local/plugins/anaguma/control/9c2a1f00-0000-4000-8000-000000000001/seal.json"
+   ]
+  },
+  {
+   "id": "clear-sealed",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "9c2a1f00-0000-4000-8000-000000000001",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 5,
+   "stdout": "",
+   "stderr": "anaguma: 診断の後のセッションのため止めました（封印）\n新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/clear-handoff/ended/5b82308b-4773-4dea-9424-e47e5e450d22.json",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json",
+    ".claude/.local/plugins/anaguma/control/9c2a1f00-0000-4000-8000-000000000001/seal.json"
+   ]
+  },
+  {
+   "id": "clear-successor-end",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "9c2a1f00-0000-4000-8000-000000000001",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "SessionEnd",
+    "reason": "other"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-end.sh\"",
+   "exit": 0,
+   "milliseconds": 8,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/clear-handoff/ended/5b82308b-4773-4dea-9424-e47e5e450d22.json",
+    ".claude/.local/plugins/anaguma/sealed-ended/5b82308b-4773-4dea-9424-e47e5e450d22.json",
+    ".claude/.local/plugins/anaguma/sealed-ended/9c2a1f00-0000-4000-8000-000000000001.json"
+   ]
+  },
+  {
+   "id": "clear-old",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample",
+    "agent_id": "a329dd7b878100ed6",
+    "agent_type": "anaguma:static-reviewer"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 0,
+   "milliseconds": 9,
+   "stdout": "",
+   "stderr": ""
+  },
+  {
+   "id": "end-seal",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "SessionEnd",
+    "reason": "prompt_input_exit"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-end.sh\"",
+   "exit": 0,
+   "milliseconds": 8,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/sealed-ended/5b82308b-4773-4dea-9424-e47e5e450d22.json"
+   ]
+  },
+  {
+   "id": "resume-seal",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "SessionStart",
+    "source": "resume"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-start.sh\"",
+   "exit": 0,
+   "milliseconds": 8,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/resumed",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "resume-bash",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+     "command": "git status",
+     "description": "確認"
+    },
+    "tool_use_id": "toolu_sample"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\"",
+   "exit": 2,
+   "milliseconds": 5,
+   "stdout": "",
+   "stderr": "anaguma: 診断の後のセッションのため止めました（封印）\n新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/resumed",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "resume-end",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "SessionEnd",
+    "reason": "other"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-end.sh\"",
+   "exit": 0,
+   "milliseconds": 8,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/sealed-ended/5b82308b-4773-4dea-9424-e47e5e450d22.json"
+   ]
+  },
+  {
+   "id": "startup-seal",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-start.sh\"",
+   "exit": 0,
+   "milliseconds": 9,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/resumed",
+    ".claude/.local/plugins/anaguma/control/5b82308b-4773-4dea-9424-e47e5e450d22/seal.json"
+   ]
+  },
+  {
+   "id": "resume-blocked",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "SessionStart",
+    "source": "resume"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-start.sh\"",
+   "exit": 0,
+   "milliseconds": 6,
+   "stdout": "{\"systemMessage\":\"anaguma: 診断の後のセッションの封印を戻せませんでした（このセッションでは、フックが道具の呼び出しを止めません）。診断の後の作業は新しいセッションで行ってください\"}\n",
+   "stderr": "anaguma: 再開したセッションの印を置けません（/clear の後のセッションの終わりに、このセッションの封印が外れることがあります）\nanaguma: 封印の置き場所を確かめられないので、封印を戻せません\n",
+   "state": [
+    ".claude/.local/plugins/anaguma/control",
+    ".claude/.local/plugins/anaguma/sealed-ended/5b82308b-4773-4dea-9424-e47e5e450d22.json"
+   ]
+  },
+  {
+   "id": "start-leftover",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-start.sh\"",
+   "exit": 0,
+   "milliseconds": 9,
+   "stdout": "{\"systemMessage\":\"anaguma: ほかのセッションの封印が 1 件残っています（端末を閉じたなどで、セッションの終わりの処理が届かなかったときに残ります。封印を置いてからも会話の記録の最後の更新からも 8 時間を過ぎたものだけを数えています）。診断中か、診断の後に開いたままのセッションがほかに無ければ、Claude Code の外の端末（Windows は Git Bash の端末）で bash -p '<plugin>/references/scripts/hooks/seal.sh' release を実行し、確かめてから外してください（手順はプラグインの references/ops/incident.md の 4 章）\"}\n",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/9c2a1f00-0000-4000-8000-000000000001/seal.json"
+   ]
+  },
+  {
+   "id": "start-leftover-recent",
+   "host": "claude",
+   "repository": "plain",
+   "event": {
+    "session_id": "5b82308b-4773-4dea-9424-e47e5e450d22",
+    "transcript_path": "<tmp>/projects/sample/5b82308b-4773-4dea-9424-e47e5e450d22.jsonl",
+    "cwd": "<repo>",
+    "permission_mode": "default",
+    "hook_event_name": "SessionStart",
+    "source": "startup"
+   },
+   "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-start.sh\"",
+   "exit": 0,
+   "milliseconds": 7,
+   "stdout": "",
+   "stderr": "",
+   "state": [
+    ".claude/.local/plugins/anaguma/control/9c2a1f00-0000-4000-8000-000000000001/seal.json"
+   ]
+  }
+ ]
+}

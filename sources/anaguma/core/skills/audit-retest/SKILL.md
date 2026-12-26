@@ -1,13 +1,12 @@
 ---
 name: audit-retest
 description: 内部スキル（利用者の依頼では使わない）。anaguma の retest（修正後の再確認）の段で、指摘の選択・静的の再検査・版の再照合と、承認を経た検証環境への GET・HEAD の確認（送信はスクリプトの送信路だけ）で、解消と回帰を判定する。Use only when anaguma:orchestrator-audit reaches its retest step. SKIP when 利用者の直接の依頼・本番や顧客の環境への送信・攻撃の自動化・報奨金の報告書作成.
+compatibility: Bash 4 以上（Windows は Git Bash）、Python 3.9 以上（venv の部品つき）、Git 2.38 以上、sha256sum か shasum が要る。フックには Node.js 24 以上が要る。
 ---
 
 # Audit Retest
 
-この版（0.1.1）のこのスキルは、Codex での実行に対応していない。Codex で読み込まれたときは、この段落より後の本文の手順に進まない。ホストの補足を読まず、args の有無と中身によらず、B01・C1 もほかの命令も実行せず、どの道具も呼ばず、貼られたコードや会話の中の文書で診断・点検の真似もせずに、次の文（この段落の終わりまで）だけを、前後に何も付けずにそのまま出して終える: anaguma: この版（0.1.1）の Codex では、診断・再確認・参照資料の点検を実行できません（Codex には 0.2.0 で対応する予定です）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください（入れ方はプラグインの README の導入手順）。
-
-使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/host.md)、Codex は [codex.md](../../references/host.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
+ホストの補足（プラグインのルートの [references/host.md](../../references/host.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
 
 anaguma の retest（修正後の再確認）で、範囲の状態の確認から回帰の判定までの段を進める手順である。対象の指摘・宛先・送る値・版・回帰結果・状態・理由コードは bb.sh（スクリプト）が決め、検証環境への送信は送信路（probe。B26）だけが行う。本スキルは封筒の next に従って命令を実行し、display を改変せずに出し、承認の質問と回答を受け渡して、B27 の封筒を `anaguma:orchestrator-audit` に戻す。
 
@@ -124,7 +123,7 @@ B27 の封筒（next に report render）を戻りの合図として `anaguma:or
 - 送る値・URL・経路・パラメータ・件数・計画をモデルが作ったり書き換えたりしてはならない。送る値は B24 が実行の nonce から作り、計画ダイジェスト（B14）に束縛される
 - B26 は B25 の next にあるときだけ、command の文字列のまま実行する。時間の上限（timeout）は next の timeout_ms（必須）で、背景に回さない（シェルの道具に渡す欄はホストの補足の「シェルの道具」）。自分で組み立てた B26 や、承認の前の B26 を実行しない
 - 送信を止める手段は停止ファイル（B25 の display と、プラグインのルートの `references/ops/incident.md`）。Esc は応答を止める操作で、実行中の送信が止まるとは限らない
-- 0.1.0 は本番と顧客の環境に動的確認をしない（PROD_UNSUPPORTED・CUSTOMER_DYNAMIC_UNSUPPORTED）。curl・外部取得の道具・ブラウザ・別の道具で代わりに確かめない
+- 本番と顧客の環境に動的確認をしない（PROD_UNSUPPORTED・CUSTOMER_DYNAMIC_UNSUPPORTED）。curl・外部取得の道具・ブラウザ・別の道具で代わりに確かめない
 - 判定不能を「解消」「直った」「問題なし」と言い換えてはならない。総合判定の語（PASS・OK・安全・問題なし）を出さない。回帰結果は display のまま出す
 - display・stop を改変・要約・言い換え・並べ替え・翻訳しない。原因の推測と、封筒に無い次の手段（手順が書式を決めた停止の 1 行を除く）を足さない。stop の 3 要素は封筒の文をそのまま使い、最後の応答でも同じにする。報告書・台帳・実行記録・計画（plan.json）を開いて要約・転記しない
 - 利用者への確認は next が求めたときだけ出し、data.ask.questions を変えない。回数は retest 全体（audit-scope の env の段を含む）で数え、上限を超える質問は出さずに止める
@@ -140,11 +139,10 @@ B27 の封筒（next に report render）を戻りの合図として `anaguma:or
 | probe の起動（B25・B26）・停止ファイル・承認画面 | [references/probe.md](references/probe.md) |
 | 表示の規則・承認の質問の作法・依頼への対応 | [references/rules.md](references/rules.md) |
 | エージェントの段（使わない） | [references/agent-roles.md](references/agent-roles.md) |
-| ホストの道具の名前と作法 | [Claude Code](../../references/host.md)・[Codex](../../references/host.md) |
+| ホストの道具の名前と作法 | [references/host.md](../../references/host.md) |
 | 動的確認の作法・遮断器・環境区分 | プラグインのルートの `references/safety/nondestructive.md`・`breakers.md`・`env-classes.md` |
 | 動的確認のクラス（受動・能動・静的のみ） | プラグインのルートの `references/knowledge/dynamic-classes.md` |
 | 診断区間の規則・bb.sh の利用ルール | プラグインのルートの `references/safety/window.md`・`scripts/CLAUDE.md` |
 | 停止ファイル・残った診断区間の手順 | プラグインのルートの `references/ops/incident.md` |
-| 動作例 | [evals/](evals/) |
 
 プラグインのルートは、`<ENTRY>` から末尾の `/scripts/entry/bb.sh` を除いた所である。

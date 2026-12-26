@@ -3,7 +3,7 @@
 # - Codex のセッション（CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方）の SURFACE_UNSUPPORTED（細目 host_codex。サブコマンドによらず、
 #   引数の形・クラウドの印・入口の値より前に、作業フォルダもホームの下のものも作る前に止める。CodexHost）
 # - LD-133（U20）: B01 の --base work（Cowork の分かれた形）は形に無い（使い方の誤り）。作業フォルダはホーム側の基点だけで探す
-# - sha256sum か shasum の無い PATH・HOME が空のときの USERPROFILE・ENTRY の字句の正規化（. と ..）・起動の部品 bb-start.sh（FT-SF2）・
+# - sha256sum か shasum の無い PATH・フックが使う Node.js の無い PATH と古い版・HOME が空のときの USERPROFILE・ENTRY の字句の正規化（. と ..）・起動の部品 bb-start.sh（FT-SF2）・
 #   data.entry とフックの CLAUDE_PLUGIN_ROOT の綴りの一致（I-d）・基点の下のフォルダのリンク（L-5）・setup_venv.sh の場所の形
 # - LD-133 の (A)（x20 の M1）: bb.sh・setup_venv.sh・teardown_venv.sh は、最初の外部の命令の前に PATH から空・相対の項目と、作業
 #   ディレクトリ・CLAUDE_PROJECT_DIR の下の項目を除く（根とホームとホームの上は除く場所にしない）。3 つの写しは同じ
@@ -40,7 +40,7 @@ TEARDOWN = os.path.join(_SCRIPTS, "setup", "teardown_venv.sh")
 PLUGIN = paths.plugin_root()
 # 起動の部品の場所（各スキルの scripts/start/。x20 の H4・U22）
 START_NAMES = ("orchestrator-audit", "maintain-references")
-START_REL = ("references", "scripts", "start", "bb-start.sh")
+START_REL = ("scripts", "start", "bb-start.sh")
 STARTS = [os.path.join(PLUGIN, "skills", name, *START_REL) for name in START_NAMES]
 RUN = "r20261129T010203Z-1a2b3c4d"
 NONCE = "0123456789abcdef0123456789abcdef"
@@ -51,7 +51,7 @@ START = ["session", "start", "--mode", "audit"]
 BLOCK_HEAD = "# ---- PATH の整え（bb.sh・setup_venv.sh・teardown_venv.sh の同じ写し。"
 BLOCK_TAIL = "# ---- PATH の整え（ここまで）----"
 # 偽の命令（動いたら印のファイルに名前を足す）
-FAKES = ("date", "od", "mkdir", "rm", "sleep", "sha256sum", "shasum", "python3", "python", "cygpath", "mv", "cat", "uname")
+FAKES = ("date", "od", "mkdir", "rm", "sleep", "sha256sum", "shasum", "python3", "python", "cygpath", "mv", "cat", "uname", "node")
 
 
 def text_of(path):
@@ -336,7 +336,7 @@ class CodexHost(ShBase):
         # 入口のスキルの起動の部品（orchestrator-audit の B01 と maintain-references の C1）を通しても同じ
         expected = unsupported("host_codex")
         for start, mode in ((STARTS[0], "audit"), (STARTS[0], "retest"), (STARTS[1], "refresh")):
-            with self.subTest(start=os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(start))))), mode=mode):
+            with self.subTest(start=os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(start)))), mode=mode):
                 code, envelope = self.bb("session", "start", "--mode", mode, script=start, env=self.codex_env())
                 self.assertEqual((code, envelope), (10, expected))
         self.assert_nothing_made()
@@ -394,6 +394,61 @@ class Prerequisites(ShBase):
         code, envelope = self.bb(*START, env=dict(self.env, PATH=empty))
         self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_SHA")]))
         self.assertFalse(os.path.exists(self.home_base))
+
+    def tool_folder(self, name, node=None):
+        """sha256sum と、node（中身が node の行のスクリプト。None なら置かない）だけがあるフォルダを作り、PATH の値を返す"""
+        folder = os.path.join(self.tmp, name)
+        os.chmod(self.write(os.path.join(folder, "sha256sum"), "#!/bin/sh\nexit 1\n"), 0o755)
+        if node is not None:
+            os.chmod(self.write(os.path.join(folder, "node"), "#!/bin/sh\n%s\n" % node), 0o755)
+        return folder
+
+    def assert_node_stops(self, path, *modes, **changes):
+        for argv in modes or (START, ["session", "start", "--mode", "retest"], ["selftest"]):
+            with self.subTest(path=os.path.basename(path), argv=argv[-1]):
+                code, envelope = self.bb(*argv, env=dict(self.env, PATH=path, **changes))
+                self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_NODE")]))
+                self.assertFalse(os.path.exists(self.home_base))
+
+    def test_node_is_required(self):
+        # フックが使う Node.js が無ければ、待ちの印（pending）はもちろん作業フォルダも作る前に止める
+        self.assert_node_stops(self.tool_folder("tools-missing"))
+
+    @unittest.skipIf(os.name == "nt", "環境: 偽の node はスクリプトで作る（Windows のランチャーは node.exe だけを使う）")
+    def test_node_must_be_usable(self):
+        # 古い・版を読めない・起動できない node も、無いのと同じに止める
+        rows = (("too_old", "echo v22.21.0"), ("one_below", "echo v23.11.1"), ("unreadable", "echo node"), ("bare_number", "echo 24.0.0"),
+                ("silent", ":"), ("fails", "exit 1"))
+        for name, node in rows:
+            self.assert_node_stops(self.tool_folder("tools-" + name, node), START)
+
+    def test_node_in_the_working_directory_is_not_used(self):
+        # 作業ディレクトリの中の node は、フックのランチャーと同じく使わない（対象のリポジトリに置かれた node を動かさない）
+        tools = self.tool_folder("tools-own")
+        if os.name == "nt":
+            link_dir(os.path.dirname(shutil.which("node")), os.path.join(self.w, "nodejs"))
+        else:
+            os.chmod(self.write(os.path.join(self.w, "nodejs", "node"), "#!/bin/sh\necho v24.0.0\n"), 0o755)
+        self.assert_node_stops(tools + os.pathsep + os.path.join(self.w, "nodejs"), START)
+
+    def test_node_goes_on(self):
+        # 使える node があれば、次の確かめ（命令の無い PATH なので作業フォルダを作れない 13）まで進む。node の動作を変える変数は、
+        # ランチャーが外してから起こす。参照資料の点検（refresh）は診断区間を始めないので、node が無くても進む
+        if os.name == "nt":
+            paths_ = [self.tool_folder("tools-real") + os.pathsep + os.path.dirname(shutil.which("node"))]
+        else:
+            paths_ = [self.tool_folder("tools-" + version, "echo %s" % version) for version in ("v24.0.0", "v26.3.1")]
+        for path in paths_:
+            with self.subTest(path=path):
+                code, envelope = self.bb(*START, env=dict(self.env, PATH=path, NODE_OPTIONS="--require ./no-such-file.js"))
+                self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_WORK")]))
+        code, envelope = self.bb("session", "start", "--mode", "refresh", env=dict(self.env, PATH=self.tool_folder("tools-refresh")))
+        self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_WORK")]))
+
+    def test_node_version_matches_the_hooks(self):
+        # bb.sh の最低の版は、フックの共有の入口（ランチャーの部品）が求める版と同じ
+        entry = text_of(os.path.join(_SCRIPTS, "_shared", "launch", "entry.mjs"))
+        self.assertEqual(re.findall(r"^const minimumNode = ([0-9]+)$", entry, re.M), re.findall(r"^BB_NODE_MIN=([0-9]+)$", bb_text(), re.M))
 
     def test_empty_home_without_fallback_is_13(self):
         env = dict(self.env, HOME="", USERPROFILE="")
@@ -531,12 +586,13 @@ class StartPart(ShBase):
         self.assertIn("\nstart_name='%s'\n" % names.PLUGIN_NAME, text)
         self.assertIn("start_message=\"$start_name\"'%s'" % sf2[len(names.PLUGIN_NAME):], text)
 
-    def test_no_scripts_folder_directly_under_skills(self):
-        # 実行のスクリプトは各スキルの scripts/ の下に置き、スキル直下に scripts/ を置かない（x20 の H4・U22）
+    def test_scripts_folder_of_the_skills(self):
+        # スキルのスクリプトは、入口の 2 つのスキルの直下の scripts/ にある起動の部品だけ。references/ の下にスクリプトを置かない
         skills = os.path.join(PLUGIN, "skills")
         for name in sorted(os.listdir(skills)):
             with self.subTest(skill=name):
-                self.assertFalse(os.path.exists(os.path.join(skills, name, "scripts")))
+                self.assertEqual(os.path.isdir(os.path.join(skills, name, "scripts")), name in START_NAMES)
+                self.assertFalse(os.path.exists(os.path.join(skills, name, "references", "scripts")))
         for start in STARTS:
             with self.subTest(start=start):
                 self.assertTrue(os.path.isfile(start))
@@ -757,8 +813,7 @@ class SafePath(ShBase):
         home_bin = os.path.join(self.home, "bin")
         for folder in (inner, other, home_bin):
             os.makedirs(folder, exist_ok=True)
-        # 区切りの重なった綴り（a//b）の項目も、同じ場所として比べる（guard.sh の guard_safe_path と同じ表。test_hooks_seal の
-        # ClearSafePath.test_rows_match_the_entry。seal.sh は外部の命令を標準の PATH〔command -p〕で引くので PATH を整えない）
+        # 区切りの重なった綴り（a//b）の項目も、同じ場所として比べる
         doubled = self.bash_path(project).replace("/project", "//project") + "/dbl"
         entries = ["", ".", "rel/bin"] + [self.bash_path(item) for item in (inner, project, other, home_bin)] + [doubled]
         everything = [self.bash_path(item) for item in (inner, project, other, home_bin)] + [doubled]
@@ -794,7 +849,7 @@ class SafePath(ShBase):
 
     def test_mount_spelling_of_the_place(self):
         # Git Bash で作業ディレクトリが mount の表の別の綴り（%TEMP% の下は /tmp/...）のときも、同じ場所のドライブの綴り（/c/...）の PATH の
-        # 項目を除く（cd した後の pwd -W の綴りも足す。guard.sh の guard_safe_path と同じ。seal.sh は PATH を整えない）
+        # 項目を除く（cd した後の pwd -W の綴りも足す）
         if os.name != "nt":
             self.skipTest("環境: mount の表の綴りは Windows の Git Bash だけ")
         project = os.path.join(self.tmp, "project")
@@ -959,7 +1014,7 @@ class PythonEnv(ShBase):
     def test_check_rows(self):
         # 確かめだけを回す表: // で始まるネットワークの綴りの項目は中を見ない（接続を起こさない）ので止めない。区切りの後ろの / も同じ場所。
         # 綴りに . か .. の段がある絶対の項目（/./・/../ を含む・末尾が /. か /..）は、ファイルシステムで解かずに相対の項目と同じに止める（末尾の
-        # /. は親を 1 つずらして仮想環境の確かめを外し、字句の .. は場所を外に見せる。フックの canary の段の guard_path_flag と同じ規則。ネット
+        # /. は親を 1 つずらして仮想環境の確かめを外し、字句の .. は場所を外に見せる。フックの canary の段〔hooks/places.mjs の pathMarked〕と同じ規則。ネット
         # ワークの綴りにも当てる）。名前が . で始まるだけの段（.hidden・..x）は当たらない
         venv_bin = safe_io.to_slash(self.venv_bin(os.path.join(self.tmp, "t-rows")))
         plain = safe_io.to_slash(os.path.join(self.tmp, "plain-bin"))

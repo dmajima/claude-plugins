@@ -3,7 +3,8 @@
 yaml は使えないので、先頭の「---」から次の「---」までを「鍵: 値」の 1 行ずつとして自前で読む（入れ子・複数行の値は書式の違反）。
 引用符で囲まない値の「: 」・「 #」と、先頭の YAML の印（[ { & * ! | > % @ `）も書式の違反にする（Claude Code は YAML として読むので、
 読めない frontmatter のスキル・エージェント・コマンドは読み込まれない）。
-- スキル: 鍵は name・description・user-invocable・disallowed-tools だけ。name はフォルダ名、user-invocable は false、
+- スキル: 鍵は name・description・compatibility・user-invocable・disallowed-tools だけ。name はフォルダ名、user-invocable は false、
+  compatibility は要るランタイムと最低版（どのスキルも bb.sh を使う。COMPATIBILITY の名前と版を含み、500 字以内）、
   description は 300 字以内（入口のほかは 150 字以上）。入口は SKIP when と除く 4 つの用途を含む。
   disallowed-tools は入口（orchestrator-audit）と maintain-references だけが決まった集合で持ち、ほかの 6 本は持たない。
   allowed-tools と hooks は置かない
@@ -27,8 +28,11 @@ from checks import distribution
 from core import names
 
 ENTRY_SKILL = "orchestrator-audit"
-SKILL_KEYS = ("name", "description", "user-invocable", "disallowed-tools")
-SKILL_REQUIRED = ("name", "description", "user-invocable")
+SKILL_KEYS = ("name", "description", "compatibility", "user-invocable", "disallowed-tools")
+SKILL_REQUIRED = ("name", "description", "compatibility", "user-invocable")
+# compatibility に含める語（bb.sh とフックが要るランタイムと、その最低版。README の「動作要件」と同じ）
+COMPATIBILITY = ("Bash 4", "Python 3.9", "Git 2.38", "Node.js 24")
+COMPATIBILITY_MAX = 500
 DISALLOWED = {
     "orchestrator-audit": ("Edit", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch"),
     "maintain-references": ("Write", "Edit", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch"),
@@ -144,6 +148,14 @@ def check_skill(rel, text):
         found.append(distribution.violation(rel, 1, "frontmatter.name", "name がフォルダ名 %s と違う" % folder))
     if "user-invocable" in fields and fields["user-invocable"] != "false":
         found.append(distribution.violation(rel, 1, "frontmatter.invocable", "user-invocable は false にする"))
+    compatibility = fields.get("compatibility")
+    if compatibility is not None:
+        missing = [word for word in COMPATIBILITY if word not in compatibility]
+        if missing:
+            found.append(distribution.violation(rel, 1, "frontmatter.compatibility", "compatibility に %s が無い" % "・".join(missing)))
+        if len(compatibility) > COMPATIBILITY_MAX:
+            found.append(distribution.violation(rel, 1, "frontmatter.compatibility",
+                                                "compatibility が %d 字で %d 字を超える" % (len(compatibility), COMPATIBILITY_MAX)))
     description = fields.get("description", "")
     if len(description) > DESCRIPTION_MAX:
         found.append(distribution.violation(rel, 1, "frontmatter.description", "description が %d 字で 300 字を超える" % len(description)))

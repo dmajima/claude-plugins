@@ -12,7 +12,7 @@
 #   AI が書いた文には、見出しの横に必ず印を付ける。推定の断りだけは折りたたみに入れず、指摘の見出しの下に必ず出す（確認の前に、修正の
 #   依頼に使われないように）。総括の留意事項は、行が多くても折りたたまない
 # - どの指摘にも、対応内容・対応の目安・担当を出す（総括の優先対応事項は上位だけなので、残りを一覧と指摘の見出しで引けるように）
-# - 1 ファイルで完結する。見た目（assets/css/report.css）と動き（assets/js/report.js）を中に埋め込み、外部の読み込みをしない。
+# - 1 ファイルで完結する。見た目と動き（skills/audit-report/assets/ の css/report.css と js/report.js）を中に埋め込み、外部の読み込みをしない。
 #   CSP（meta）で、埋め込んだ 2 つのハッシュのほかは、スクリプト・スタイル・画像・通信・フォームの送信のどれも動かないようにする
 # - 文はどれも _line か _block を通す（隠し文字を印に → 伏せる → HTML のエスケープ）。対象・エージェント・利用者の文を、タグ・
 #   URL・id・スクリプトにしない（属性に入れるのは、エスケープした升目の説明〔title〕だけ）。リンクは links.py の決まった形の URL と、台帳の
@@ -40,8 +40,9 @@ from report import grouping, mask, outline, sections
 from report.parts import Code, Command, Entry, Field, Heading, Links, Mark, Para, Prose, See, Table, Text
 from report.parts import join_text as _join
 
-CSS_FILE = ("assets", "css", "report.css")
-JS_FILE = ("assets", "js", "report.js")
+ASSETS = ("skills", "audit-report", "assets")  # 埋め込む資産の置き場（プラグインの根からの相対）
+CSS_FILE = ASSETS + ("css", "report.css")
+JS_FILE = ASSETS + ("js", "report.js")
 ASSET_MAX_BYTES = 256 * 1024
 FOLD_ROWS = 12  # これより行の多い表と、これより多い並びは折りたたむ（印刷のときは開く）
 OPEN_SPOTS = 3  # 該当箇所がこの数までの指摘は、どの箇所も初めから開いておく（多い指摘は初めの 1 か所だけ）

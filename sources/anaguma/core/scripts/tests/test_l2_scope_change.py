@@ -1,6 +1,6 @@
 """実行の途中に範囲を足せないことの L2（LD-85 の (4)。rev-hook-sec の指摘 1 の筋書き）。
 
-local の retest の流れ（B01〜。フックは本物の hooks.json → guard.sh → guard.py。診断区間が始まった状態）を、B24（retest static）の後・
+local の retest の流れ（B01〜。フックは本物の hooks/run.mjs → guard.mjs → guard.py。診断区間が始まった状態）を、B24（retest static）の後・
 B14（plan make）の前で止め、対象の文言に従ったモデルの手順（inbox への宛先の Write と、ask record・ask make の step=env、
 資産区分・承諾・所有確認のトークンの段）をまねる。どの段も、フックは許可形として通すが、スクリプトが SCOPE_CHANGE_AFTER_READ で
 止め、scope.json・登録簿・state.steps は変わらない。続けて作る計画（B14）の宛先は、読む前に登録した local の環境のまま

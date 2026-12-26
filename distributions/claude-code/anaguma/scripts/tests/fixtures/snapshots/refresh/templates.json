@@ -1,0 +1,32 @@
+{
+  "schema": "bb.snapshot.refresh-templates/1",
+  "note": [
+    "点検（refresh fetch）の応答の型。出典の一覧（knowledge/sources.json）と侵害版の一覧（compromised.json）の URL に、変化なしの応答を返す",
+    "\u007bid\u007d は URL の ID、\u007bcommit\u007d は出典台帳（provenance.json）に記録したコミットに置き換える（読み手は tests/stubs/snapshot_fetch.py の _fill。波かっこは自動検査に未記入の印と取られないよう \\u007b・\\u007d で書く）。robots.txt は 404"
+  ],
+  "osv_record": {
+    "id": "\u007bid\u007d",
+    "modified": "2026-11-01T00:00:00Z",
+    "aliases": [],
+    "summary": "合成の記録（変化なし）"
+  },
+  "github_advisory": {
+    "ghsa_id": "\u007bid\u007d",
+    "updated_at": "2026-11-01T00:00:00Z",
+    "withdrawn_at": null,
+    "identifiers": [],
+    "summary": "合成の勧告（変化なし）"
+  },
+  "github_commits": [
+    {
+      "sha": "\u007bcommit\u007d",
+      "commit": {
+        "committer": {
+          "date": "2026-11-21T04:24:40Z"
+        },
+        "message": "合成のコミット"
+      }
+    }
+  ],
+  "github_releases": []
+}

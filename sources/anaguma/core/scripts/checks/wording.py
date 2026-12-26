@@ -1,11 +1,10 @@
 """語の検査（持ち込まない振る舞い・フックの機能の文の語）。
 
 - check_conduct: 認可の事前宣言・確認や停止の抑止・bypassPermissions の指示・固定されていない外部取得・
-  MCP の自動起動の書き方が、SKILL.md・commands・agents・references（プラグインとスキルの。scripts は試験の外の md〔各フォルダの
-  CLAUDE.md と、規則の文書の hooks-contract.md・records-compat.md。モデルが読む文書〕と、フックの入口のスクリプト〔scripts/hooks/
-  の直下の claude-*.sh・codex-*.sh。フックの設定の command が起こす一段目で、すべての道具の呼び出しで動く〕だけ。licenses・出典台帳・
-  README を除く）・plugin.json（Claude Code と Codex。Codex の interface の defaultPrompt はモデルに送る文）・
-  フックの設定（adapters/ の直下の *.json）に 0 件。命令や設定の形で書いたものを探す
+  MCP の自動起動の書き方が、SKILL.md・commands・agents・references（プラグインとスキルの。licenses・出典台帳・README を除く）・
+  scripts の試験の外の md（各フォルダの CLAUDE.md と、規則の文書の hooks-contract.md・records-compat.md。モデルが読む文書）・
+  フックの設定と入口（hooks/ の hooks.json と run.mjs）と共通処理（scripts/hooks/ の直下の *.mjs）・plugin.json に 0 件。
+  フックの入口は、制御面の記録があると、すべての道具の呼び出しで動く。命令や設定の形で書いたものを探す
   （使わない旨の説明の文は当たらないようにしてある。「」で囲んだ利用者の求めの例などの言及は除く）
 - check_hooks: フックに依存する機能の文（「フック」「診断区間」を含む文。文は「。」・改行・表の「|」で区切る）に
   「防止・遮断・強制・保証・拒否」が無い（送信路の文はよい。「遮断器」「無保証」は語が違う）。
@@ -48,9 +47,8 @@ CONDUCT = (
 )
 _CONDUCT = tuple((label, re.compile(pattern)) for label, pattern in CONDUCT)
 
-# フックの入口のスクリプト（一段目。ホストの名前で始まる。フックの設定の command が起こし、制御面の記録が無くても、すべての道具の呼び出しで
-# 動く。前はフックの設定の 1 行の命令だったので、同じ検査に掛ける）
-HOOK_ENTRY = re.compile(r"^scripts/hooks/(?:claude|codex)-[a-z0-9-]+\.sh$")
+# フックの設定・入口と、フックの共通処理（制御面の記録があると、すべての道具の呼び出しで動くので、文書と同じ検査に掛ける）
+HOOK_FILES = re.compile(r"^(?:hooks/(?:hooks\.json|run\.mjs)|scripts/hooks/[a-z0-9-]+\.mjs)$")
 
 HOOK_MARKERS = ("フック", "診断区間")
 STRONG_WORDS = ("防止", "遮断", "強制", "保証", "拒否")
@@ -59,25 +57,21 @@ SEND_PATH = "送信路"
 
 
 def conduct_scope(rel):
-    if rel in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
+    if rel == ".claude-plugin/plugin.json" or HOOK_FILES.match(rel):
         return True
     parts = rel.split("/")
-    if parts[0] == "adapters":
-        # ホストごとのフックの設定（直下の *.json）
-        return len(parts) == 2 and rel.endswith(".json")
     if parts[0] in ("commands", "agents"):
         return rel.endswith(".md")
     if parts[0] == "skills" and len(parts) >= 3:
         if parts[2] == "SKILL.md":
             return True
         return parts[2] == "references" and rel.endswith(DOC_SUFFIXES)
-    if parts[0] == "references":
-        # scripts/ は試験の外の md（各フォルダの CLAUDE.md と規則の文書。モデルが読む文書。README は人向けなので除く）と、フックの入口の
-        # スクリプト（HOOK_ENTRY）だけを見る（ほかのコードと試験は ast_rules・sh_rules が見る）。出典台帳（provenance/）は上流の節の名前を
-        # データとして逐語で持つので除く（指示ではない）
-        if rel.startswith(distribution.SCRIPTS):
-            doc = rel.endswith(".md") and parts[-1] != "README.md"
-            return (doc or HOOK_ENTRY.match(rel) is not None) and not distribution.is_test(rel)
+    if rel.startswith(distribution.SCRIPTS):
+        # scripts/ は試験の外の md（各フォルダの CLAUDE.md と規則の文書。モデルが読む文書。README は人向けなので除く）だけを見る（ほかの
+        # コードと試験は ast_rules・sh_rules が見る）
+        return rel.endswith(".md") and parts[-1] != "README.md" and not distribution.is_test(rel)
+    if rel.startswith(distribution.REFERENCES):
+        # 出典台帳（provenance/）は上流の節の名前をデータとして逐語で持つので除く（指示ではない）
         return rel.endswith(DOC_SUFFIXES) and not rel.startswith(("references/licenses/", "references/provenance/")) \
             and parts[-1] != "README.md"
     return False

@@ -1,13 +1,12 @@
 ---
 name: audit-config
 description: 内部スキル（利用者の依頼では使わない）。anaguma の audit で、設定（秘密・CI/CD・IaC・Web サーバと TLS・Claude Code の設定・依存の取得の設定）の監査を config-auditor に任せ、応答を逐語で台帳に取り込ませる。Use only when anaguma:orchestrator-audit receives a config task. SKIP when 利用者の直接の依頼・実環境の確認・依存の照会（audit-deps）・静的レビュー（audit-static）.
+compatibility: Bash 4 以上（Windows は Git Bash）、Python 3.9 以上（venv の部品つき）、Git 2.38 以上、sha256sum か shasum が要る。フックには Node.js 24 以上が要る。
 ---
 
 # Audit Config
 
-この版（0.1.1）のこのスキルは、Codex での実行に対応していない。Codex で読み込まれたときは、この段落より後の本文の手順に進まない。ホストの補足を読まず、args の有無と中身によらず、B01・C1 もほかの命令も実行せず、どの道具も呼ばず、貼られたコードや会話の中の文書で診断・点検の真似もせずに、次の文（この段落の終わりまで）だけを、前後に何も付けずにそのまま出して終える: anaguma: この版（0.1.1）の Codex では、診断・再確認・参照資料の点検を実行できません（Codex には 0.2.0 で対応する予定です）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください（入れ方はプラグインの README の導入手順）。
-
-使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/host.md)、Codex は [codex.md](../../references/host.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
+ホストの補足（プラグインのルートの [references/host.md](../../references/host.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
 
 anaguma の audit の診断と検証の段（B16 `work next` → packet の処理 → inbox への書き込み → B20 `ledger ingest` の繰り返し）で、設定監査（config-auditor）の packet を扱う内部スキル。設定監査 P1 の 6 区分と P2 の 2 観点を判定の範囲とし、P2 の認証設定と P3 は判定に足さない。段の順は `anaguma:orchestrator-audit` が持ち、判定・確度・重大度・網羅の集計はスクリプトが行う。
 
@@ -102,7 +101,7 @@ anaguma の audit の診断と検証の段（B16 `work next` → packet の処�
 
 ### 6. 観点の範囲を守る
 
-| 区分 | 0.1.0 の扱い | 結果が出るところ |
+| 区分 | 扱い | 結果が出るところ |
 |-----|------------|--------------|
 | P1 ①〜⑥ | config-auditor が packet の観点として判定する | 指摘・診断範囲 |
 | P2 のバックアップの分離・ログの保全 | 判定に要る設定（IaC・設定ファイル）があるときに判定する。無ければ未実施 | 診断範囲 |
@@ -144,10 +143,9 @@ B16 の `data.done` が true になったら、その封筒のまま `anaguma:or
 | 設定の packet の手順・分岐・秘密の扱い・動的な再確認の手掛かり | [references/procedures.md](references/procedures.md) |
 | 設定監査の観点の範囲（P1 ①〜⑥・P2・P3）と設定の種類 | [references/viewpoints.md](references/viewpoints.md) |
 | エージェントの段と起動の形 | [references/agent-roles.md](references/agent-roles.md) |
-| ホストの道具の名前と作法 | [Claude Code](../../references/host.md)・[Codex](../../references/host.md) |
+| ホストの道具の名前と作法 | [references/host.md](../../references/host.md) |
 | 観点表の読み方 | プラグインのルートの `references/knowledge/CLAUDE.md` |
 | エージェントの出力の形 | プラグインのルートの `references/verify/agent-output.md` |
 | 秘匿とマスク | プラグインのルートの `references/evidence/masking.md` |
-| 動作例 | [evals/](evals/) |
 
 プラグインのルートは、`<ENTRY>`（B01 の封筒の data.entry）から末尾の `/scripts/entry/bb.sh` を除いた所である。

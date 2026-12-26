@@ -1,19 +1,13 @@
-# 診断区間の許可名のファイルとフックの設定・入口のスクリプト・guard.sh の一致の試験（08-impl-contracts の 3.2・3.3・5.11。AC-12・INV-51・AC-55）
+# 診断区間の許可名のファイルと、フックの登録・Node.js の段（hooks/*.mjs）・python の段（guard.py）・seal.sh の一致の試験（AC-12・INV-51・AC-55）
 # - window-allowlist.json の形・許可名・agents の欄が agents/ のファイル名と一致すること（INV-51）
-# - bb_forms・canary_form・close_form が entry/dispatch の 3.2 の表と同じ正規表現であること
-# - guard.sh の定数（高速許可・B32 の REST・entry_relative）が JSON と一致すること
-# - フックの設定（plugin.json の hooks が指す adapters/claude-code.json）の形（shell bash・PreToolUse と PostToolUse は timeout 30・
-#   SessionStart と SessionEnd は 10〔LD-121 の (4)〕・PreToolUse は matcher を置かない・command は、command を動かしている bash 自身〔$BASH〕で
-#   入口のスクリプトを起こすだけ）と、onFailure を使わないこと（OP-11）。既定の置き場所の hooks/hooks.json は置かない
-# - 入口のスクリプト（一段目。claude-pre.sh・claude-post.sh・claude-end.sh・claude-start.sh）の中身（BASH_ENV・ENV の印・ホームの規則
-#   〔LD-120 の (1)〕・走査の綴り・-p の起動と引数・組み込みだけ）と、command を bash -c で起こす通し（AdapterCommand。PATH で bash を探さず、
-#   PATH に bash が無くても、PATH の先頭に偽の bash があっても本物の入口が動くこと。外側のシェルに $BASH が無ければ 0・2 の外で終わること）
-# - guard.sh のシェルの道具の名前・鍵の一覧と締め切りの定数が、許可名の /2 の command_tools と guard.py と同じこと
+# - bb_forms・canary_form・close_form が entry/dispatch の表と同じ正規表現であること
+# - Node.js の段は window-allowlist.json を直接読み、許可名の写しを持たないこと。残る値（先頭の長さ・締め切り・片づけの古さ・理由文）が、
+#   guard.py・core/window・seal.sh と同じこと
+# - フックの登録（hooks/hooks.json）の形（shell bash・PreToolUse と PostToolUse は timeout 30・SessionStart と SessionEnd は 10・PreToolUse は
+#   matcher を置かない・守りは onFailure が block）と、起動の行を bash -c で起こす通し（LauncherCommand。共有のランチャーから台を起こす。
+#   PATH の偽の bash に当たらず、環境の関数と選択肢に左右されないこと）
 # - LD-129 の (4)・LD-133 の (A)（x20 の M3）: 進捗の道具（progress_tools）は、フックの環境の CLAUDE_CODE_ENTRYPOINT が
-#   progress_entrypoints（claude-desktop）のときだけ、guard.py と guard.sh の bash の段（診断区間の中の高速経路・封印のモード）が通すこと
-# - Codex のフックの設定（.codex-plugin/plugin.json の hooks が指す adapters/codex.json）の形と、この版の何もしない入口のスクリプト
-#   （codex-*.sh）。command を bash -c で起こす通しで、入力を読まず・何も書かず・Claude Code の制御面の記録に触れずに 0 で終わること
-#   （CodexAdapterJson・CodexEntryScripts・CodexAdapterCommand）
+#   progress_entrypoints（claude-desktop）のときだけ、2 つの段（診断区間の中の高速経路・封印のモード）が通すこと
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -25,6 +19,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
@@ -33,27 +28,23 @@ if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
 import hook_testlib  # noqa: E402
-from checks import naming, sh_rules  # noqa: E402
+from checks import sh_rules, surface_lint  # noqa: E402
 from core import askbind, envpolicy, names, paths, schema, surface, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 from hooks import guard  # noqa: E402
 from inventory import work  # noqa: E402
-from test_entry_bbsh import BASH  # noqa: E402  （Git Bash か POSIX の bash の探し方は bb.sh の試験と同じ）
 from test_hooks_guard import ROOT, RUN, SID, GuardBase, hook_input  # noqa: E402  （診断区間と封印の偽物は guard の試験と同じ）
 
 PLUGIN = paths.plugin_root()
 ALLOWLIST = os.path.join(PLUGIN, "references", "safety", "window-allowlist.json")
 MANIFEST = os.path.join(PLUGIN, ".claude-plugin", "plugin.json")
-ADAPTER = hook_testlib.adapter_path(PLUGIN)
-GUARD_SH = os.path.join(_SCRIPTS, "hooks", "guard.sh")
+HOOKS = os.path.join(PLUGIN, *hook_testlib.HOOKS_REL.split("/"))
+ENTRY = os.path.join(PLUGIN, "hooks", "run.mjs")
 SEAL_SH = os.path.join(_SCRIPTS, "hooks", "seal.sh")
 TEST_HOOKS_SH = os.path.join(_SCRIPTS, "hooks", "tests", "test_hooks.sh")
-# イベント → 入口のスクリプト（一段目）の場所
-ENTRY_FILES = dict((event, os.path.join(_SCRIPTS, "hooks", name)) for event, name in hook_testlib.ENTRIES.items())
-# Codex のマニフェスト・フックの設定・入口のスクリプトの場所
-CODEX_MANIFEST = os.path.join(PLUGIN, ".codex-plugin", "plugin.json")
-CODEX_ADAPTER = hook_testlib.adapter_path(PLUGIN, "codex")
-CODEX_ENTRY_FILES = dict((event, os.path.join(_SCRIPTS, "hooks", name)) for event, name in hook_testlib.entries("codex").items())
+# Node.js の段の共通処理
+MODULES = ("guard", "lexical", "places", "python", "records", "result", "seal")
+BASH = hook_testlib.BASH
 # B03（canary check）は診断区間が始まる前に 1 回だけ走るので診断区間の許可形に入れない（LD-87 の (5)）
 WINDOW_FORMS = ["B%02d" % number for number in range(4, 32)]
 
@@ -66,12 +57,6 @@ def read_json(path):
 def read_text(path):
     with open(path, encoding="utf-8", newline="") as handle:
         return handle.read()
-
-
-def shell_constant(text, name):
-    """guard.sh の「NAME='値'」の 1 行の値"""
-    match = re.search(r"^%s='([^']*)'$" % re.escape(name), text, re.M)
-    return match.group(1) if match else None
 
 
 class AllowlistFile(unittest.TestCase):
@@ -202,276 +187,266 @@ class ProgressTools(GuardBase):
                     self.assertEqual(self.decide_env(hook_input(name, self.INPUTS[name]), env).code, "deny.sealed")
         self.assertEqual(self.decide_env(hook_input("mcp__ccd_session__mark_chapter", {}), self.DESKTOP).code, "deny.sealed")
 
-    @unittest.skipIf(BASH is None, "環境: bash が見つからない")
-    def test_bash_stage_follows_the_entrypoint(self):
-        # guard.sh の bash の段だけで決まる所（診断区間の中の高速経路・封印のモード〔guard_sealed〕）でも、2 つの名前はフックの環境の入口の値が
-        # claude-desktop のときだけ 0 で通り、ほかの面とほかの mcp__ccd_ の名前は通さない。印の無い診断区間の中（高速経路に乗らない呼び出し）は
-        # 封印のモードに回る（封印を置いた基点で回す）ので、高速経路に乗らなければ 2 になる。関数の定義だけを読み込み（source guard.sh
-        # --source-only）、先頭 4 KB の入力を直に渡す（test_hooks_seal の SealedParity と同じ）
+    @unittest.skipIf(hook_testlib.NODE is None, "環境: node が見つからない")
+    def test_node_stage_follows_the_entrypoint(self):
+        # Node.js の段だけで決まる所（診断区間の中の高速経路・封印のモード）でも、2 つの名前はフックの環境の入口の値が claude-desktop のときだけ
+        # 0 で通り、ほかの面とほかの mcp__ccd_ の名前は通さない。読めない印と封印を置くので、高速経路に乗らない呼び出しは封印のモードに回って 2 に
+        # なる。印を外すと、封印のモードだけの判定になる
         tools = [(name, self.INPUTS[name]) for name in self.NAMES] + [("mcp__ccd_session__mark_chapter", {}), ("mcp__ccd_turn__other", {})]
-        inputs = os.path.join(self.tmp, "inputs.txt")
-        with open(inputs, "w", encoding="utf-8", newline="\n") as handle:
-            for tool, tool_input in tools:
-                handle.write(json.dumps(json.loads(hook_input(tool, tool_input).decode("utf-8")), ensure_ascii=False, separators=(",", ":")) + "\n")
-        base = os.path.join(self.tmp, "sealed-base")
-        os.makedirs(base)
-        with open(os.path.join(base, "seal.json"), "w", encoding="utf-8") as handle:
-            handle.write("{}\n")
-        script = (
-            'source "$GUARD_SH_PATH" --source-only || exit 3\n'
-            'GUARD_SID=%s\nGUARD_SEAL="$BASE/seal.json"\nGUARD_BASE="$BASE"\n'
-            'while IFS= read -r h; do\n'
-            '  ( GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_in_window "$BASE/window.json" ) >/dev/null 2>&1; w=$?\n'
-            '  ( GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_sealed ) >/dev/null 2>&1; s=$?\n'
-            '  echo "$w $s"\n'
-            'done <"$INPUTS"\n' % SID
-        )
         rows = [("desktop", self.DESKTOP)] + [("other_%d" % index, env) for index, env in enumerate(self.OTHERS)]
-        for row_id, extra in rows:
-            env = envpolicy.child_env()
-            env.pop("CLAUDE_CODE_ENTRYPOINT", None)
-            env.update({"GUARD_SH_PATH": os.path.join(_SCRIPTS, "hooks", "guard.sh").replace("\\", "/"), "BASE": base.replace("\\", "/"),
-                        "INPUTS": inputs.replace("\\", "/"), "CLAUDE_PLUGIN_ROOT": "/plug"})
-            env.update(extra)
-            done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
-            lines = done.stdout.splitlines()
-            self.assertEqual(len(lines), len(tools), done.stderr[:500])
-            for (tool, _tool_input), line in zip(tools, lines):
-                with self.subTest(row=row_id, tool=tool):
-                    expect = "0 0" if row_id == "desktop" and tool in self.NAMES else "2 2"
-                    self.assertEqual(line, expect)
+        home = os.path.join(self.tmp, "sealed-home")
+        session = os.path.join(home, *(names.DATA_ROOT_RELATIVE + ("control", SID)))
+        os.makedirs(session)
+        with open(os.path.join(session, "seal.json"), "w", encoding="utf-8") as handle:
+            handle.write("{}\n")
+        for state in ("window", "sealed"):
+            marker = os.path.join(session, "window.json")
+            if state == "window":
+                with open(marker, "w", encoding="utf-8") as handle:
+                    handle.write("{}\n")
+            else:
+                os.remove(marker)
+            for row_id, extra in rows:
+                for tool, tool_input in tools:
+                    with self.subTest(state=state, row=row_id, tool=tool):
+                        done = hook_testlib.run_hook("PreToolUse", hook_input(tool, tool_input), home, **extra)
+                        self.assertEqual(done.returncode, 0 if row_id == "desktop" and tool in self.NAMES else 2, done.stderr[:300])
 
 
-class GuardShellConstants(unittest.TestCase):
+class NodeConstants(unittest.TestCase):
+    """Node.js の段が持つ値の一致。許可名は window-allowlist.json を直接読むので、写しを持たない"""
+
     def setUp(self):
-        self.text = read_text(GUARD_SH)
+        self.modules = dict((name, read_text(os.path.join(_SCRIPTS, "hooks", name + ".mjs"))) for name in MODULES)
+        self.entry = read_text(ENTRY)
+        self.seal_sh = read_text(SEAL_SH)
         self.data = read_json(ALLOWLIST)
 
-    def test_fast_path_constant(self):
-        value = shell_constant(self.text, "GUARD_FAST_PATH")
-        self.assertEqual(value.split(" "), self.data["fast_path"])
-        # LD-133 の (A)（x20 の M3）: 進捗の道具と、それを通す入口の値も許可名と同じ
-        self.assertEqual(shell_constant(self.text, "GUARD_PROGRESS_TOOLS").split(" "), self.data["progress_tools"])
-        self.assertEqual(shell_constant(self.text, "GUARD_PROGRESS_ENTRYPOINTS").split(" "), self.data["progress_entrypoints"])
-        self.assertIn("${CLAUDE_CODE_ENTRYPOINT-}", self.text)
+    def number(self, module, name):
+        """<module>.mjs の「const 名前 = 数」の値"""
+        match = re.search(r"^const %s = (\d+)(?: //.*)?$" % name, self.modules[module], re.M)
+        self.assertIsNotNone(match, "%s の %s" % (module, name))
+        return int(match.group(1))
 
-    def test_close_and_entry_constants(self):
-        self.assertEqual(shell_constant(self.text, "GUARD_CLOSE_REST"), self.data["close_form"]["re"])
-        # 封印のモードで通す B31 の形（LD-87 の (2)）は bb_forms の B31 と同じ
-        self.assertEqual(shell_constant(self.text, "GUARD_END_REST"), [item["re"] for item in self.data["bb_forms"] if item["id"] == "B31"][0])
-        self.assertEqual(guard.SEAL_END_FORM_ID, "B31")
-        self.assertEqual(shell_constant(self.text, "GUARD_ENTRY_RELATIVE"), self.data["entry_relative"])
-        # 高速経路で読む先頭（0.3 の定数）・作成からの診断区間の最長（core/window と同じ）・python の段の入力の上限（0.3 の定数）
-        self.assertEqual(self.number("GUARD_HEAD_MAX"), 4096)
-        self.assertEqual(self.number("GUARD_WINDOW_MAX_S"), window.WINDOW_MAX_S)
-        self.assertEqual(self.number("GUARD_FILE_MAX"), 65536)
-        self.assertEqual(self.number("GUARD_ENTRY_MAX"), 1024)
-        self.assertEqual(guard.INPUT_LIMIT, 262144)
-
-    def test_seal_constants(self):
-        # rev-impl-tests の Major 3: seal.sh の先頭の上限も guard.sh と同じ 4,096 バイトで、どちらも LC_ALL=C（バイト単位）で読む
-        seal = read_text(SEAL_SH)
-        self.assertEqual(self.number("SEAL_HEAD_MAX", seal), 4096)
-        self.assertEqual(self.number("SEAL_FILE_MAX", seal), 65536)
-        for text in (self.text, seal):
-            self.assertRegex(text, r"(?m)^LC_ALL=C$")
-
-    def number(self, name, text=None):
-        match = re.search(r"^%s=(\d+)$" % name, self.text if text is None else text, re.M)
+    def shell_number(self, name):
+        match = re.search(r"^%s=(\d+)$" % name, self.seal_sh, re.M)
         self.assertIsNotNone(match, name)
         return int(match.group(1))
 
+    @unittest.skipIf(hook_testlib.NODE is None, "環境: node が見つからない")
+    def test_allowlist_is_read_directly(self):
+        # 高速許可・進捗の道具・許可形・ENTRY の綴り・鍵の一覧の写しを、Node.js の段に書かない
+        copies = self.data["progress_tools"] + self.data["progress_entrypoints"] + [self.data["entry_relative"], "window close --run", "session end --run"]
+        copies += [name for name in self.data["fast_path"] if name not in ("Read", "Grep", "Glob")]
+        for module, text in self.modules.items():
+            for word in copies:
+                with self.subTest(module=module, word=word):
+                    self.assertNotIn(word, text)
+        self.assertIn("references/safety/window-allowlist.json", self.modules["guard"])
+        # 振る舞いも許可名どおり: 高速許可の道具だけがその場で通り、命令の形は close_form と B31
+        self.assertEqual(guard.SEAL_END_FORM_ID, "B31")
+        tools = self.data["fast_path"] + self.data["progress_tools"] + sorted(self.data["conditional"]) + self.data["always_deny"]
+        rows = [["quick", hook_input(tool, {}).decode("utf-8")] for tool in tools]
+        self.assertEqual(hook_testlib.call(rows), [tool in self.data["fast_path"] for tool in tools])
+        root = "C:/plug"
+        entry = root + "/" + self.data["entry_relative"]
+        for name, rest in (("close", "window close --run " + RUN), ("end", "session end --run " + RUN)):
+            for tool, spec in self.data["command_tools"].items():
+                inputs = [dict((key, "x") for key in spec["input_keys"]), {}, {"x": 1}]
+                texts = [json.dumps(json.loads(hook_input(tool, dict([("command", 'bash "%s" %s' % (entry, rest))] + [(key, value) for key, value in extra.items() if key != "command"])))) for extra in inputs]
+                with self.subTest(form=name, tool=tool):
+                    self.assertEqual(hook_testlib.call([[name, text, root, RUN] for text in texts]), [True, True, False])
+        self.assertEqual(sorted(guard.COMMAND_TOOLS), sorted(self.data["command_tools"]))
+
+    def test_limits(self):
+        # 綴りで読む先頭（先頭の 4,096 バイト）・ENTRY の長さ・記録を読む上限・作成からの診断区間の最長（core/window と同じ）・python の段の入力の上限
+        self.assertEqual(self.number("lexical", "headLimit"), 4096)
+        self.assertEqual(self.number("lexical", "entryLimit"), 1024)
+        self.assertEqual(self.number("records", "contentLimit"), 65536)
+        self.assertEqual(self.number("records", "windowLimit"), window.WINDOW_MAX_S)
+        self.assertEqual(guard.INPUT_LIMIT, 262144)
+
     def test_ask_constant(self):
-        # LD-95 の (3): 封印のモードの bash の段の AskUserQuestion の形（骨組みの正規表現）の鍵は、許可する欄の一覧の名前だけで、
-        # 問と選択肢の鍵の並びは一覧の並び（問の正規形）と同じ
-        value = shell_constant(self.text, "GUARD_ASK_RE")
-        self.assertIsNotNone(value)
-        keys = re.findall(r"@([A-Za-z_]+):", value)
-        allowed = self.data["ask_input_keys"] + self.data["ask_question_keys"] + self.data["ask_option_keys"]
-        self.assertEqual(set(keys), set(allowed))
-        self.assertEqual(keys[0], "questions")
-        first_question = keys[1 : 1 + len(self.data["ask_question_keys"]) + 2 * len(self.data["ask_option_keys"])]
-        self.assertEqual([key for key in first_question if key in self.data["ask_question_keys"]], self.data["ask_question_keys"])
-        self.assertEqual([key for key in first_question if key in self.data["ask_option_keys"]][: len(self.data["ask_option_keys"])],
-                         self.data["ask_option_keys"])
-        for word in self.data["ask_denied_keys"]:
-            self.assertNotIn(word, value)
-        self.assertIsNotNone(shell_constant(self.text, "GUARD_RE_SK_STR"))
-        self.assertIsNotNone(shell_constant(self.text, "GUARD_RE_SK_OTHER"))
-
-    def test_command_tool_constants(self):
-        # 13-desktop-contracts の 6 章: guard.sh の GUARD_RE_CMD_HEAD の道具の名前・シェルの道具の名前・鍵の一覧は、許可名の /2 の
-        # command_tools と同じ
-        tools = self.data["command_tools"]
-        head = shell_constant(self.text, "GUARD_RE_CMD_HEAD")
-        match = re.search(r'"tool_name"\[\[:space:\]\]\*:\[\[:space:\]\]\*"\(([^)]*)\)"', head)
-        self.assertIsNotNone(match)
-        self.assertEqual(sorted(match.group(1).split("|")), sorted(tools))
-        self.assertEqual(shell_constant(self.text, "GUARD_SHELL_TOOLS").split(" "), sorted(tools))
-        pairs = dict(item.split("=", 1) for item in shell_constant(self.text, "GUARD_INPUT_KEYS").split(" "))
-        self.assertEqual(sorted(pairs), sorted(tools))
-        for tool, spec in tools.items():
-            with self.subTest(tool=tool):
-                self.assertEqual(pairs[tool].split(","), spec["input_keys"])
-        # guard.py の定数も同じ
-        self.assertEqual(sorted(guard.COMMAND_TOOLS), sorted(tools))
-
-    def test_split_constants_are_gone(self):
-        # LD-133（U20）: Cowork の分かれた形の canary の段・錨・フックの python の部品は guard.sh に無い
-        for name in ("GUARD_VM_TOOLS", "GUARD_HOST_TOOLS", "GUARD_CANARY_REST", "GUARD_BASE_SOURCES", "GUARD_SPLIT_DEADLINE_S",
-                     "GUARD_CLIENT_MAX_S", "guard_split_main", "guard_anchored", "hookrun", "split.json", "split-window", "mcp__workspace__bash"):
-            with self.subTest(name=name):
-                self.assertNotIn(name, self.text)
+        # LD-95 の (3): 封印のモードの AskUserQuestion の形（骨組みの正規表現）の鍵は、許可する欄の一覧の名前だけで、問と選択肢の鍵の並びは
+        # 一覧の並び（問の正規形）と同じ
+        lines = dict(re.findall(r"^const (option|question|asked) = (.*)$", self.modules["lexical"], re.M))
+        keys = dict((name, re.findall(r"@([A-Za-z_]+):", line)) for name, line in lines.items())
+        self.assertEqual(keys, {"option": self.data["ask_option_keys"], "question": self.data["ask_question_keys"], "asked": self.data["ask_input_keys"]})
+        for line in lines.values():
+            for word in self.data["ask_denied_keys"]:
+                self.assertNotIn(word, line)
 
     def test_deadline_constants(self):
-        # LD-121: 締め切り 20 秒と python の予算の幅 3 秒は、bash の段と python の段で同じ。フックの設定の timeout（30 秒）より短い
-        self.assertEqual(self.number("GUARD_DEADLINE_S"), guard.DEADLINE_S)
+        # LD-121: python の段の締め切りは起動から 20 秒（入口の上限より 3 秒前）、python の予算の幅は 3 秒。フックの登録の timeout より短い
+        limits = dict((name, int(limit)) for name, limit in re.findall(r"^  '([a-z-]+)': \{.*limitMs: (\d+) \}", self.entry, re.M))
+        self.assertEqual(sorted(limits), sorted(hook_testlib.feature(event)[1] for event in HooksJson.EVENTS))
+        for event in HooksJson.EVENTS:
+            with self.subTest(event=event):
+                self.assertLess(limits[hook_testlib.feature(event)[1]], HooksJson.TIMEOUTS[event] * 1000)
+        for name in ("window-guard", "answer-record"):
+            self.assertEqual(limits[name] - self.number("python", "closing") * 1000, guard.DEADLINE_S * 1000)
         self.assertEqual(guard.DEADLINE_S, 20)
-        self.assertEqual(self.number("GUARD_BUDGET_MARGIN_S"), guard.BUDGET_MARGIN_S)
+        # 端末の時計が戻っても、python の段を待つのは、残りの無い呼び出しの既定（締め切り − 1 秒）まで
+        self.assertEqual(self.number("python", "longest"), guard.DEADLINE_S - 1)
+        self.assertEqual(self.number("python", "reserve"), guard.BUDGET_MARGIN_S)
         self.assertEqual(guard.BUDGET_MARGIN_S, 3)
         self.assertLessEqual(guard.REMAIN_MAX_S, 60)
 
-    def test_exit_codes_only_0_and_2(self):
-        # フックの終了コードは 0 か 2 だけ（2.4）。封印のフック（SessionEnd・SessionStart）は止めないので 0 だけ。trap の文字列の
-        # 中の exit（見張りの子の `exit 0'`）も数える（引用符と ; で切る）。seal.sh のうち、利用者が端末で打つ release（seal_release_main）
-        # だけは、外せない・端末でないことを 1・2 で返す（フックからは起動しない）
-        pattern = r"\bexit\s+([^\s;'\"]+)"
-        codes = set(re.findall(pattern, self.text))
-        self.assertEqual(codes, {"0", "2"})
-        seal = read_text(SEAL_SH)
-        start = seal.index("\nseal_release_main() {")
-        end = seal.index("\n}\n", start)
-        self.assertEqual(set(re.findall(pattern, seal[:start] + seal[end:])), {"0"})
-        self.assertEqual(set(re.findall(pattern, seal[start:end])), {"0", "1", "2"})
+    def test_split_constants_are_gone(self):
+        # LD-133（U20）: Cowork の分かれた形の canary の段・錨・フックの python の部品は無い
+        for module, text in list(self.modules.items()) + [("run", self.entry)]:
+            for name in ("hookrun", "split.json", "split-window", "mcp__workspace__bash"):
+                with self.subTest(module=module, name=name):
+                    self.assertNotIn(name, text)
 
-    def test_seal_lines_agree(self):
-        # 封印のモードの理由文（2 行）は bash の段と python の段で同じ。2 行目は新しいセッションの作り方だけで、封印した
-        # セッションは外す対象ではないので、外し方の文書の案内・解除の命令・置き場所を書かない
-        first = guard.SEAL_LINES[0][len(names.DISPLAY_PREFIX):]
-        self.assertEqual(len(guard.SEAL_LINES), 2)
-        self.assertTrue(guard.SEAL_LINES[0].startswith(names.DISPLAY_PREFIX))
-        self.assertEqual(guard.SEAL_LINES[1], guard.NEW_SESSION_LINE)
-        body = self.text[self.text.index("\nguard_seal_deny() {"):]
-        body = body[: body.index("\n}\n")]
-        # 関数の頭の行（{ の行）の後の、注記でない行
-        code = [line.strip() for line in body.split("\n")[2:] if line.strip() and not line.strip().startswith("#")]
-        self.assertEqual(code, ['guard_note "%s"' % first, "printf '%%s\\n' \"%s\" >&2" % guard.SEAL_LINES[1], "exit 2"])
-        self.assertNotIn("GUARD_SEAL_HELP", self.text)
-        self.assertFalse(hasattr(guard, "SEAL_HELP_LINE"))
-        for line in guard.SEAL_LINES:
-            for word in ("window close", "bash \"", "release", "seal.sh", "seal.json", "sealed-ended", "削除", "消して", "外し方", "incident.md"):
-                self.assertNotIn(word, line)
+    def test_production_has_no_replacement(self):
+        # 本番の入口と共通処理には、ホームや判定を差し替える手段が無い（差し替えは、試験の台〔hooks/tests/swap.mjs〕が読み込むときに包んで行う）
+        for module, text in list(self.modules.items()) + [("run", self.entry)]:
+            for word in ("DRIVE_", "swap", "registerHooks", "os.homedir", "homedir(", "process.env.HOME)", "process.env.USERPROFILE)"):
+                with self.subTest(module=module, word=word):
+                    self.assertNotIn(word, text)
 
-    def string(self, name):
-        """guard.sh の「名前='値'」の値"""
-        match = re.search(r"^%s='([^']*)'$" % name, self.text, re.M)
-        self.assertIsNotNone(match, name)
-        return match.group(1)
+    def test_exit_codes(self):
+        # 入口は、守りで判定できなければ 2、ほかは 0 で終える。seal.sh（利用者が端末で打つ release）は 0・1・2
+        self.assertIn("process.exitCode = kind === 'lifecycle' ? 0 : 2", self.entry)
+        for text in self.modules.values():
+            self.assertNotIn("process.exit", text)
+        self.assertEqual(set(re.findall(r"\bexit\s+([^\s;'\"]+)", self.seal_sh)), {"0", "1", "2"})
 
-    def test_clear_handoff_lines_agree(self):
-        # LD-132 の補い（M-1 の (b)）: /clear の持ち越しの記録で止めたときの理由文（2 行。符号は deny.clear_handoff）は guard.sh の
-        # guard_clear_deny と guard.py の定数で同じ。封印と同じく解除の方法・命令・置き場所・待つ時間を書かない（2 行目は封印と同じ）
+    def test_lines_agree(self):
+        # 止めたときの文は 2 つの段で同じ。封印と /clear の持ち越しの 2 行目は新しいセッションの作り方だけで、封印したセッションは外す対象では
+        # ないので、外し方の文書の案内・解除の命令・置き場所・待つ時間を書かない
+        text = self.modules["guard"]
+        prefix = len(names.DISPLAY_PREFIX)
+        self.assertEqual((guard.SEAL_LINES[1], guard.CLEAR_HANDOFF_LINES[1]), (guard.NEW_SESSION_LINE, guard.NEW_SESSION_LINE))
+        self.assertEqual(text.count(guard.NEW_SESSION_LINE), 1)
+        self.assertEqual(text.count("止めました"), 4)
+        for lines, unwanted in ((guard.SEAL_LINES, ("window close", "bash \"", "release", "seal.sh", "seal.json", "sealed-ended", "削除", "消して", "外し方", "incident.md")),
+                                (guard.CLEAR_HANDOFF_LINES, ("window close", "bash \"", "seal.json", "sealed-ended", "clear-handoff", "削除", "消して", "外し", "待って", "秒", "分後"))):
+            with self.subTest(line=lines[0]):
+                self.assertEqual(len(lines), 2)
+                self.assertTrue(lines[0].startswith(names.DISPLAY_PREFIX))
+                self.assertIn("`${PLUGIN}: %s`, newSession)" % lines[0][prefix:], text)
+                for line in lines:
+                    for word in unwanted:
+                        self.assertNotIn(word, line)
         self.assertEqual(guard.CLEAR_HANDOFF_CODE, "deny.clear_handoff")
-        first = guard.CLEAR_HANDOFF_LINES[0][len(names.DISPLAY_PREFIX):]
-        self.assertTrue(guard.CLEAR_HANDOFF_LINES[0].startswith(names.DISPLAY_PREFIX))
-        body = self.text[self.text.index("\nguard_clear_deny() {"):]
-        body = body[: body.index("\n}\n")]
-        self.assertIn('guard_note "%s"' % first, body)
-        self.assertIn("printf '%%s\\n' \"%s\" >&2" % guard.CLEAR_HANDOFF_LINES[1], body)
-        self.assertIn("exit 2", body)
-        self.assertEqual(guard.CLEAR_HANDOFF_LINES[1], guard.SEAL_LINES[1])
-        for line in guard.CLEAR_HANDOFF_LINES:
-            for word in ("window close", "bash \"", "seal.json", "sealed-ended", "clear-handoff", "削除", "消して", "外し", "待って", "秒", "分後"):
-                self.assertNotIn(word, line)
-
-    def test_new_session_line(self):
-        # x20 の UX の M11: 封印・/clear の持ち越し・session_id を使えないときの 2 行目は同じ文で、新しいセッションの作り方（CLI は
-        # 起動し直し・Claude Desktop は新しい会話）を示す。bash の段の 3 か所（guard_seal_deny・guard_no_session・guard_clear_deny）も同じ文
-        line = guard.NEW_SESSION_LINE
-        self.assertEqual((guard.SEAL_LINES[1], guard.CLEAR_HANDOFF_LINES[1]), (line, line))
-        self.assertTrue(line.startswith("新しいセッションで作業してください"))
+        # x20 の UX の M11: 2 行目は、新しいセッションの作り方（CLI は起動し直し・Claude Desktop は新しい会話）を示す
         for word in ("CLI", "起動し直し", "Claude Desktop", "新しい会話"):
-            self.assertIn(word, line)
-        self.assertEqual(self.text.count("printf '%%s\\n' \"%s\" >&2" % line), 3)
-        self.assertNotIn("printf '%s\\n' \"新しいセッションで作業してください\" >&2", self.text)
-
-    def test_stop_line_agrees(self):
-        # 停止ファイルの行（判定の失敗で止める bash の段の guard_deny と、python の段の STOP_LINE）は同じ形で、作ると消すまで次の診断を
-        # 始められないことを添える
-        body = self.text[self.text.index("\nguard_deny() {"):]
-        body = body[: body.index("\n}\n")]
-        bash_line = guard.STOP_LINE % ("$GUARD_NATIVE", "$GUARD_NATIVE", "$GUARD_SID")
-        self.assertIn("printf '%%s\\n' \"%s\" >&2" % bash_line, body)
+            self.assertIn(word, guard.NEW_SESSION_LINE)
+        # 判定の失敗で止める文（1 行目の末尾は、停止ファイルの行を出す止めの DENY_TAIL_STOP）と停止ファイルの行
+        self.assertIn("`${PLUGIN}: %s${why}%s`," % (guard.DENY_HEAD[prefix:], guard.DENY_TAIL_STOP), text)
+        self.assertIn("`%s`)" % (guard.STOP_LINE % ("${area}", "${area}", "${session}")), text)
+        self.assertIn("export const area = `%s`\n" % names.DATA_ROOT_SLASH.replace(names.PLUGIN_NAME, "${PLUGIN}"), self.modules["records"])
         self.assertIn("（作ると、消すまで次の診断を始められません）", guard.STOP_LINE)
-        # 1 行目（guard_note が表示の文の接頭辞を足す）も python の段の DENY_HEAD と、停止ファイルの行を出す止めの末尾 DENY_TAIL_STOP と
-        # 同じ形（この段は判定の失敗だけで止め、停止ファイルの行を常に出す）
-        head = guard.DENY_HEAD[len(names.DISPLAY_PREFIX):]
-        self.assertIn('guard_note "%s$1%s"' % (head, guard.DENY_TAIL_STOP), body)
-        self.assertNotIn("利用者の操作は要りません", body)
+        self.assertNotIn("利用者の操作は要りません", text)
+        # python の書く行のうち、モデルに返す行の頭
+        heads = re.search(r"^const heads = \[(.*)\]$", self.modules["python"], re.M).group(1)
+        for line in [guard.MODEL_HINTS["deny.agent_background"], guard.STOP_LINE, guard.NEW_SESSION_LINE]:
+            with self.subTest(line=line[:20]):
+                self.assertTrue(any(line.startswith(head) for head in re.findall(r"'([^']+)'", heads)))
 
-    def test_tidy_and_deadline_constants_agree(self):
-        # 残った記録の片づけ（guard.sh の guard_tidy・seal.sh の seal_tidy）は同じ規則: 診断区間の印の作成と期限の欄・作成からの上限・
-        # pending の期限の欄・対象の実体パスの欄の正規表現と値が同じ。作成からの上限は core/window の WINDOW_MAX_S と同じ
-        seal = read_text(SEAL_SH)
-        for guard_name, seal_name in (("GUARD_RE_CREATED", "SEAL_RE_W_CREATED"), ("GUARD_RE_EXPIRES", "SEAL_RE_W_EXPIRES"),
-                                      ("GUARD_RE_PENDING_AT", "SEAL_RE_PENDING_AT"), ("GUARD_RE_TARGET", "SEAL_RE_TARGET"),
-                                      ("GUARD_WINDOW_MAX_S", "SEAL_WINDOW_MAX_S")):
-            with self.subTest(name=guard_name):
-                guard_value = re.search(r"^%s=('[^']*'|\S+)$" % guard_name, self.text, re.M)
-                seal_value = re.search(r"^%s=('[^']*'|\S+)$" % seal_name, seal, re.M)
-                self.assertIsNotNone(guard_value)
-                self.assertIsNotNone(seal_value)
-                self.assertEqual(guard_value.group(1), seal_value.group(1))
-        self.assertEqual(self.number("GUARD_WINDOW_MAX_S"), window.WINDOW_MAX_S)
+    def test_tidy_agrees_with_release(self):
+        # 残った記録の片づけは、Node.js の処理（records.mjs・seal.mjs）と、利用者が端末で打つ seal.sh release で同じ値を使う
+        self.assertEqual(self.number("records", "windowLimit"), self.shell_number("SEAL_WINDOW_MAX_S"))
+        self.assertEqual(self.number("records", "contentLimit"), self.shell_number("SEAL_FILE_MAX"))
+        self.assertEqual(self.number("records", "windowOf"), 60)
+        self.assertIn("const keepFor = windowOf * 2\n", self.modules["records"])
+        self.assertEqual(self.shell_number("SEAL_CLEAR_KEEP_S"), 120)
         # 開いたままのセッションの手がかりの時間（残った封印の知らせが数える古さ）は、診断区間の最長と同じ。知らせの文の「8 時間」もこの値
-        self.assertEqual(self.number("SEAL_RECENT_S", seal), window.WINDOW_MAX_S)
+        self.assertEqual((self.number("seal", "recent"), self.shell_number("SEAL_RECENT_S")), (window.WINDOW_MAX_S, window.WINDOW_MAX_S))
         self.assertEqual(window.WINDOW_MAX_S, 8 * 3600)
+        # 実行の分からない封印の ID
+        unknown = re.search(r"^const unknownRun = '([^']*)'$", self.modules["seal"], re.M).group(1)
+        self.assertEqual(re.search(r"^SEAL_CLEAR_RUN_UNKNOWN='([^']*)'$", self.seal_sh, re.M).group(1), unknown)
 
-    def test_clear_handoff_constants(self):
-        # LD-132 の補い（M-1 の (b)）: guard.sh が読む持ち越しの記録の置き場所・結ぶ時間（60 秒）・走査で消す古さ（時間の 2 倍）・欄の正規表現は
-        # seal.sh と同じ。LD-132 の補い 4（I-a）: プロジェクトの鍵の欄の正規表現も同じ
-        seal = read_text(SEAL_SH)
-        for guard_name, seal_name in (("GUARD_CLEAR_DIR", "SEAL_CLEAR_DIR"), ("GUARD_RE_CLEAR_KEY", "SEAL_RE_REC_KEY"),
-                                      ("GUARD_RE_CLEAR_EPOCH", "SEAL_RE_REC_EPOCH"), ("GUARD_RE_CLEAR_PROJ", "SEAL_RE_REC_PROJ")):
-            with self.subTest(name=guard_name):
-                guard_value = re.search(r"^%s=('[^']*'|\S+)$" % guard_name, self.text, re.M)
-                seal_value = re.search(r"^%s=('[^']*'|\S+)$" % seal_name, seal, re.M)
-                self.assertIsNotNone(guard_value)
-                self.assertIsNotNone(seal_value)
-                self.assertEqual(guard_value.group(1), seal_value.group(1))
-        self.assertEqual(self.number("GUARD_CLEAR_WINDOW_S"), self.number("SEAL_CLEAR_WINDOW_S", seal))
-        self.assertEqual(self.number("GUARD_CLEAR_WINDOW_S"), 60)
-        self.assertEqual(self.number("GUARD_CLEAR_KEEP_S"), self.number("SEAL_CLEAR_KEEP_S", seal))
-        self.assertEqual(self.number("GUARD_CLEAR_KEEP_S"), 2 * self.number("GUARD_CLEAR_WINDOW_S"))
-        # LD-132 の補い 2 の N-2: guard.sh が python の段の子に渡す PATH から項目がすべて除かれたときの値は、作業ディレクトリを探さない絶対の
-        # 綴り。seal.sh は外部の命令をすべて標準の PATH（command -p）で引き、python を起動しないので、PATH を整えない（その値を持たない）
-        guard_none = re.search(r"^GUARD_PATH_NONE=(\S+)$", self.text, re.M)
-        self.assertIsNotNone(guard_none)
-        self.assertTrue(guard_none.group(1).startswith("/"))
-        self.assertIsNone(re.search(r"^SEAL_PATH_NONE=", seal, re.M))
+    @unittest.skipIf(BASH is None or hook_testlib.NODE is None, "環境: bash か node が見つからない")
+    def test_tidy_removes_the_same_records_as_release(self):
+        # 同じ記録を 2 つのホームに置き、SessionStart（startup）と release（端末でないので一覧は出さずに 2 で終わる。片づけは先に済む）で、
+        # 残る記録が同じになる
+        now = int(time.time())
+
+        def iso(epoch):
+            return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(epoch))
+
+        def marker(sid, left, schema_name="bb.window/1"):
+            return '{"created_epoch":%d,"expires_epoch":%d,"schema":"%s","session_id":"%s"}\n' % (min(now, now + left) - 10, now + left, schema_name, sid)
+
+        def waiting(left, schema_name="bb.pending/1"):
+            return '{"expires_at":"%s","schema":"%s"}\n' % (iso(now + left), schema_name)
+
+        def handed(age, kind="ended"):
+            return '{"cwd_key":"?","epoch":%d,"project_key":"?","schema":"bb.clear-%s/1","session_id":"x"}\n' % (now - age, kind)
+
+        files = {
+            "control/live/window.json": (marker("live", 1000), 0), "control/dead/window.json": (marker("dead", -10), 0),
+            "control/long/window.json": ('{"created_epoch":%d,"expires_epoch":%d,"schema":"bb.window/1"}\n' % (now - 28810, now + 1000), 0),
+            "control/next/window.json": (marker("next", -10, "bb.window/2"), 0), "control/broken/window.json": ("{", 0),
+            "control/live/.window.json.tidy.1.2": (marker("live", -10), 0), "control/dead/.window.json.tidy.1.2": (marker("dead", 1000), 0),
+            "control/sealed/seal.json": ('{"run_id":"%s","schema":"bb.seal/1","session_id":"sealed"}\n' % RUN, 0), "control/sealed/resumed": ("{}\n", 0),
+            "pending/a.json": (waiting(-10), 0), "pending/b.json": (waiting(1000), 0), "pending/c.json": (waiting(-10, "bb.pending/2"), 0), "pending/d.json": ("{", 0),
+            "clear-handoff/ended/new.json": (handed(5), 500), "clear-handoff/ended/old.json": (handed(130), 0), "clear-handoff/ended/ahead.json": (handed(-130), 0),
+            "clear-handoff/ended/bad-old.json": ("{", 500), "clear-handoff/ended/bad-new.json": ("{", 0), "clear-handoff/started/old.json": (handed(130, "started"), 0),
+            "clear-handoff/started/bad-old.json": ("", 500), "sealed-ended/x.json": ("{}\n", 90000), ".seal-ref.%d.1.2" % (now - 100): ("", 0), ".seal-ref.%d.1.2" % now: ("", 0),
+        }
+
+        def left_after(argv, env, text=None):
+            home = tempfile.mkdtemp(prefix="bb-tidy-")
+            self.addCleanup(shutil.rmtree, home, True)
+            base = os.path.join(home, *names.DATA_ROOT_RELATIVE)
+            for rel, (content, age) in files.items():
+                path = os.path.join(base, *rel.split("/"))
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                    handle.write(content)
+                os.utime(path, (now - age, now - age))
+            done = subprocess.run(argv, input=text, env=hook_testlib.hook_env(home, **env), capture_output=True, encoding="utf-8", errors="replace", timeout=120)
+            found = []
+            for folder, _dirs, items in os.walk(base):
+                for item in items:
+                    rel = os.path.relpath(os.path.join(folder, item), base).replace("\\", "/")
+                    found.append(re.sub(r"(/broken/[a-z]+\..*\.json)\..*$", r"\1", rel))
+            return done.returncode, sorted(found)
+
+        start = json.dumps({"session_id": SID, "cwd": self.__class__.__name__, "hook_event_name": "SessionStart", "source": "startup"})
+        rc, by_node = left_after(hook_testlib.hook_argv("SessionStart"), {}, start)
+        self.assertEqual(rc, 0)
+        rc, by_shell = left_after([BASH, "-p", SEAL_SH.replace("\\", "/"), "release"], {}, "")
+        self.assertEqual(rc, 2)
+        self.assertEqual(by_node, by_shell)
+        gone = sorted(set(files) - set(by_node))
+        self.assertEqual(gone, sorted([
+            "control/dead/window.json", "control/long/window.json", "control/live/.window.json.tidy.1.2", "pending/a.json", "clear-handoff/ended/old.json",
+            "clear-handoff/ended/ahead.json", "clear-handoff/ended/bad-old.json", "clear-handoff/started/old.json", "clear-handoff/started/bad-old.json",
+            ".seal-ref.%d.1.2" % (now - 100)]))
 
 
-class AdapterJson(unittest.TestCase):
+class HooksJson(unittest.TestCase):
     # PreToolUse（診断区間と封印の検査。LD-133: Cowork の仮想マシンのシェルの入り口は外したので 1 本。matcher を置かず、すべての道具の
     # 呼び出しに当てる）・PostToolUse（AskUserQuestion の回答の記録。LD-86 の (1)）・SessionEnd と SessionStart（封印を移す・戻す。LD-87 の (3)(4)）
     EVENTS = ["PreToolUse", "PostToolUse", "SessionEnd", "SessionStart"]
     MATCHERS = {"PostToolUse": "AskUserQuestion"}
-    # LD-121 の (4): PreToolUse と PostToolUse は 30 秒（guard.sh の締め切り 20 秒より長い）、SessionStart・SessionEnd は 10 秒のまま
+    # LD-121 の (4): PreToolUse と PostToolUse は 30 秒（python の段の締め切り 20 秒より長い）、SessionStart・SessionEnd は 10 秒
     TIMEOUTS = {"PreToolUse": 30, "PostToolUse": 30, "SessionEnd": 10, "SessionStart": 10}
+    # 走査する記録（PreToolUse は診断区間の印・封印〔LD-87 の (4)〕・pending・/clear の持ち越しの記録〔LD-132 の補いの M-1 の (b)〕、
+    # PostToolUse は診断区間の印だけ〔記録は診断区間の中にあるときだけ〕、SessionEnd は封印と診断区間の印〔LD-132〕、SessionStart は終わった
+    # セッションの封印・封印・診断区間の印・/clear で終わったセッションの記録〔LD-132〕）。1 つも無ければ、ランチャーが node を起こさずに終える
+    SCANS = {
+        "PreToolUse": ("control/*/window.json", "control/*/seal.json", "pending/*.json", "clear-handoff/ended/*.json"),
+        "PostToolUse": ("control/*/window.json",),
+        "SessionEnd": ("control/*/seal.json", "control/*/window.json"),
+        "SessionStart": ("sealed-ended/*.json", "control/*/seal.json", "control/*/window.json", "clear-handoff/ended/*.json"),
+    }
 
     def setUp(self):
-        self.data = read_json(ADAPTER)
+        self.data = read_json(HOOKS)
 
-    def test_manifest_points_to_the_adapter(self):
-        # plugin.json の hooks がフックの設定を明示する（無いと既定の置き場所を探し、フックが登録されない）。既定の置き場所の hooks/hooks.json は
-        # 置かない（マニフェストの設定と二重に登録される）
-        manifest = read_json(MANIFEST)
-        self.assertEqual(manifest["hooks"], hook_testlib.MANIFEST_HOOKS)
-        self.assertEqual(os.path.normcase(os.path.join(PLUGIN, *manifest["hooks"][len("./"):].split("/"))), os.path.normcase(ADAPTER))
-        self.assertFalse(os.path.lexists(os.path.join(PLUGIN, "hooks")))
+    def test_manifest_leaves_the_default_place(self):
+        # フックの登録は、Claude Code が既定で読む hooks/hooks.json に置く。plugin.json の hooks の鍵でも指すと二重に登録される
+        self.assertNotIn("hooks", read_json(MANIFEST))
+        self.assertTrue(os.path.isfile(HOOKS))
 
     def test_events_and_hook_shape(self):
-        self.assertEqual(sorted(self.data), ["description", "hooks"])
         self.assertEqual(list(self.data["hooks"]), self.EVENTS)
         for event in self.EVENTS:
             with self.subTest(event=event):
@@ -480,145 +455,54 @@ class AdapterJson(unittest.TestCase):
                 entry = entries[0]
                 self.assertEqual(len(entry["hooks"]), 1)
                 hook = entry["hooks"][0]
-                self.assertEqual(sorted(hook), ["command", "shell", "timeout", "type"])
+                self.assertEqual(sorted(hook), ["command", "onFailure", "shell", "timeout", "type"])
                 self.assertEqual((hook["type"], hook["shell"], hook["timeout"]), ("command", "bash", self.TIMEOUTS[event]))
                 if event in self.MATCHERS:
                     self.assertEqual(sorted(entry), ["hooks", "matcher"])
                     self.assertEqual(entry["matcher"], self.MATCHERS[event])
                 else:
                     # PreToolUse は matcher を置かない（matcher の無い項目がすべての道具の呼び出しに当たる。* は正規表現として読めず、空の値は
-                    # 全部の道具に当たる意味を版の解釈に任せるので置かない）。SessionEnd・SessionStart の source・reason の絞り込みは seal.sh が
+                    # 全部の道具に当たる意味を版の解釈に任せるので置かない）。SessionEnd・SessionStart の source・reason の絞り込みは seal.mjs が
                     # 入力で行う（matcher に頼らない）
                     self.assertEqual(sorted(entry), ["hooks"])
-                # command は入口のスクリプトを起こすだけ（-p のほかの選択肢・引数・前置き・制御構造を持たない。command を動かしている bash 自身
-                # 〔$BASH。shell が bash なので Claude Code が起こした bash〕を特権モード〔-p〕で起こし、PATH で bash を探さない。入口の bash は
-                # 環境の関数・SHELLOPTS・BASHOPTS と BASH_ENV・ENV の起動ファイルを読まない。ホストは入口の名前の claude- で決める）
-                self.assertEqual(hook["command"], '"$BASH" -p "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/%s"' % hook_testlib.ENTRIES[event])
-                self.assertEqual(os.path.normcase(hook_testlib.entry_script(event)), os.path.normcase(ENTRY_FILES[event]))
+                # 守りは、起動の失敗（node が無い・部品が無い・時間切れ）を拒否にする。ほかの 3 つは通す
+                kind = hook_testlib.feature(event)[0]
+                self.assertEqual((kind, hook["onFailure"]), ("guard", "block") if event == "PreToolUse" else ("lifecycle", "continue"))
+                # 起動の行は、/bin/bash を特権モード（-p）で起こす 1 つの綴り。走査する記録は、本プラグインの名前（core/names.py）の置き場所だけ
+                self.assertEqual(hook["command"], surface_lint.hook_command(event))
+                self.assertTrue(hook["command"].startswith('/bin/bash -p "${CLAUDE_PLUGIN_ROOT}/'))
+                scanned = re.findall(r'"(\.claude/[^"]+)"', hook["command"])
+                self.assertEqual(scanned, [names.DATA_ROOT_SLASH + "/" + place for place in self.SCANS[event]])
 
     def test_no_split_entry(self):
         # LD-133（U20）: 道具の名前ごとの PreToolUse の入り口（Cowork の仮想マシンのシェルの段）と、錨の記録の走査は無い
         self.assertEqual([sorted(entry) for entry in self.data["hooks"]["PreToolUse"]], [["hooks"]])
-        for path in [ADAPTER] + sorted(ENTRY_FILES.values()):
-            text = read_text(path)
-            for word in ("mcp__workspace__bash", "split", "Cowork"):
-                with self.subTest(file=os.path.basename(path), word=word):
-                    self.assertNotIn(word, text)
-
-    def test_no_on_failure(self):
-        self.assertNotIn("onFailure", read_text(ADAPTER))
+        for word in ("mcp__workspace__bash", "split", "Cowork"):
+            with self.subTest(word=word):
+                self.assertNotIn(word, read_text(HOOKS))
 
 
-class EntryScripts(unittest.TestCase):
-    """フックの入口のスクリプト（一段目。設定の command が特権モード〔-p〕の bash で動かす）。制御面にイベントごとの記録が無ければ bash の
-    組み込みだけで 0、あれば BASH_ENV と ENV を空にした特権モード（-p）の bash で guard.sh・seal.sh を決まった引数で起こす。コードの行
-    （注記を除く）を全部突き合わせる（入口が -p で動いても、BASH_ENV・ENV の変数は残るので、最初の文の印は同じに取れる）"""
+@unittest.skipIf(BASH is None or hook_testlib.NODE is None, "環境: bash か node が見つからない")
+class LauncherCommand(unittest.TestCase):
+    """フックの登録の起動の行を、Claude Code と同じく bash -c で起こす通しの試験。替えるのは 2 つだけ: 入口（hooks/run.mjs）を、それをそのまま
+    読み込む台（hooks/tests/drive.mjs）にし、本物のホームで探される目印を外す（目印は台が一時のホームで見る）。一時のホームを使い、利用者の
+    ホーム側の基点に触れない"""
 
-    # LD-120 の補い 3（LD-128 の (1)）: 4 つの入口は同じ規則でホームを決める（guard.sh・seal.sh・bb.sh と同じ。test_hooks.sh の hk-home で
-    # 振る舞いを突き合わせる）。MSYS・Cygwin は USERPROFILE だけ（HOME の値は使わない）。ホームを確かめられなければ、印を探さずに 0
-    HOME_RULE = [
-        'if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]]; then',
-        '  h=${USERPROFILE:-}',
-        '  [ -n "$h" ] && [ -d "$h" ] || exit 0',
-        'else',
-        '  h=${HOME:-}',
-        '  [ -n "$h" ] || exit 0',
-        'fi',
-    ]
-    # 走査する記録（PreToolUse は診断区間の印・封印〔LD-87 の (4)〕・pending・/clear の持ち越しの記録〔LD-132 の補いの M-1 の (b)〕、
-    # PostToolUse は診断区間の印だけ〔記録は診断区間の中にあるときだけ〕、SessionEnd は封印と診断区間の印〔LD-132〕、SessionStart は終わった
-    # セッションの封印・封印・診断区間の印・/clear で終わったセッションの記録〔LD-132〕）
-    SCANS = {
-        "PreToolUse": ("control/*/window.json", "control/*/seal.json", "pending/*.json", "clear-handoff/ended/*.json"),
-        "PostToolUse": ("control/*/window.json",),
-        "SessionEnd": ("control/*/seal.json", "control/*/window.json"),
-        "SessionStart": ("sealed-ended/*.json", "control/*/seal.json", "control/*/window.json", "clear-handoff/ended/*.json"),
-    }
-    # 起こす本体と引数（PreToolUse は BASH_ENV・ENV の印。値は渡さない）
-    TARGETS = {"PreToolUse": ("guard.sh", '"$f"'), "PostToolUse": ("guard.sh", "post"), "SessionEnd": ("seal.sh", "end"),
-               "SessionStart": ("seal.sh", "start")}
-
-    def code(self, event):
-        """注記の行と空の行を除いたコードの行"""
-        return [line for line in read_text(ENTRY_FILES[event]).split("\n") if line.strip() and not line.lstrip().startswith("#")]
-
-    def expected(self, event):
-        lines = []
-        if event == "PreToolUse":
-            # BASH_ENV・ENV の印は最初の文で取る（2 つ目の bash では空にするので、guard.sh は自分では確かめられない）
-            lines.append('f="${BASH_ENV+B}${ENV+E}"')
-        lines.append("name='%s'" % names.PLUGIN_NAME)
-        lines.extend(self.HOME_RULE)
-        lines.append('b="$h/%s/$name"' % names.DATA_ROOT_SLASH.rsplit("/", 1)[0])
-        lines.append("for m in %s; do" % " ".join('"$b"/' + glob for glob in self.SCANS[event]))
-        # 存在の判定は -e か -L（壊れた・フォルダの記録も記録として起こす。-f を使わない。LD-92 の (3)）
-        lines.append('  if [ -e "$m" ] || [ -L "$m" ]; then')
-        script, argument = self.TARGETS[event]
-        # 2 つ目の bash は特権モード（-p）: 環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（LD-56 の (2)）
-        lines.append('    BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/scripts/hooks/%s" %s' % (script, argument))
-        lines.append("  fi")
-        lines.append("done")
-        lines.append("exit 0")
-        return lines
-
-    def test_code_lines(self):
-        for event in sorted(ENTRY_FILES):
-            with self.subTest(event=event):
-                self.assertEqual(self.code(event), self.expected(event))
-
-    def test_builtins_only(self):
-        # 記録が無ければ bash の組み込みだけ（入力を読まず・外部の命令と python と 2 つ目の bash を起動せずに exit 0）。exec の 1 行のほかに
-        # 外部の命令・コマンドの置換・リダイレクト・パイプ・cd・読み込み・eval が無い
-        for event in sorted(ENTRY_FILES):
-            code = "\n".join(self.code(event))
-            for forbidden in ("$(", "`", "read ", "cat", "python", ">", "<", "cd ", "eval", "source", "command ", "[ -f "):
-                with self.subTest(event=event, forbidden=forbidden):
-                    self.assertNotIn(forbidden, code)
-            with self.subTest(event=event, forbidden="|"):
-                # パイプを使わない（「-e か -L」と「ホームの確かめ」の || は使う。LD-92 の (3)）
-                self.assertNotIn("|", code.replace("||", ""))
-            with self.subTest(event=event, what="exec"):
-                self.assertEqual(code.count("exec "), 1)
-
-    def test_base_is_the_plugin_name_only(self):
-        # 走査の基点は、本プラグインの名前（core/names.py）の置き場所だけ。名前は先頭の変数から組み立てる（checks/naming.py）。改名の前の
-        # 置き場所（この試験のファイルが旧い名前の lint に掛からないよう、綴りを分けて組み立てる）の記録では起動しない
-        for event in sorted(ENTRY_FILES):
-            text = read_text(ENTRY_FILES[event])
-            with self.subTest(event=event):
-                self.assertEqual(re.findall(r"^name='([^']*)'$", text, re.M), [names.PLUGIN_NAME])
-                self.assertEqual(re.findall(r'^b="([^"]*)"$', text, re.M), ["$h/" + names.DATA_ROOT_SLASH.rsplit("/", 1)[0] + "/$name"])
-                self.assertNotIn("/plugins/" + "bug" + "-bounty/", text)
-
-    def test_targets_exist(self):
-        for event in sorted(ENTRY_FILES):
-            with self.subTest(event=event):
-                self.assertTrue(os.path.isfile(os.path.join(_SCRIPTS, "hooks", self.TARGETS[event][0])))
-                self.assertTrue(read_text(ENTRY_FILES[event]).startswith("#!/usr/bin/env bash\n"))
-
-
-@unittest.skipIf(BASH is None, "環境: bash が見つからない")
-class AdapterCommand(unittest.TestCase):
-    """フックの設定の command を、Claude Code と同じく bash -c で起こす通しの試験（command は、command を動かしている bash 自身〔$BASH〕を
-    特権モード〔-p〕で起こして入口のスクリプトを動かし、入口が -p の bash で guard.sh・seal.sh を起こす）。command は PATH で bash を探さない
-    ので、PATH は整えない（ほかの試験は、入口のスクリプトを試験の bash で直に起こす。hook_testlib）。一時のホームを使い、利用者のホーム側の
-    基点に触れない"""
-
-    # 入口の bash が特権モードでないと本体を起こさずに 0 で終わり得る、環境の選択肢と関数（-p の bash は読まない。BASH_ENV が指すファイルの
-    # 選択肢〔set -f〕の行は、ファイルを一時フォルダに作るので bash_env_rows が足す。外側の bash に効く SHELLOPTS の noexec と BASH_ENV の中の
-    # exit は、プラグインの中からは塞げないので、ここに入れない）
+    # 環境の選択肢と関数。起動の行の bash は特権モード（-p）なので、どれも読まない。外側の bash に効く SHELLOPTS の noexec と BASH_ENV の中の
+    # exit は、プラグインの中からは塞げないので、ここに入れない
     PRIVILEGED_ROWS = (
         ("noglob", {"SHELLOPTS": "braceexpand:hashall:interactive-comments:noglob"}),
         ("failglob", {"BASHOPTS": "failglob"}),
         ("onecmd", {"SHELLOPTS": "braceexpand:hashall:interactive-comments:onecmd"}),
         ("function-exec", {"BASH_FUNC_exec%%": "() { builtin exit 0; }"}),
         ("function-bracket", {"BASH_FUNC_[%%": "() { return 1; }"}),
+        ("function-cd", {"BASH_FUNC_cd%%": "() { builtin exit 0; }"}),
     )
 
     SESSION = "5b82308b-4773-4dea-9424-e47e5e450d22"
 
     def setUp(self):
-        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-adapter-"))
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-launcher-"))
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.home = os.path.join(self.tmp, "home")
         self.cwd = os.path.join(self.tmp, "cwd")
@@ -626,29 +510,26 @@ class AdapterCommand(unittest.TestCase):
         os.makedirs(self.cwd)
         self.base = os.path.join(self.home, *names.DATA_ROOT_RELATIVE)
 
-    def env(self, path=None, extra=None):
-        env = envpolicy.child_env()
-        env["HOME"] = self.home.replace("\\", "/")
-        env["USERPROFILE"] = self.home
-        env["CLAUDE_PLUGIN_ROOT"] = PLUGIN.replace("\\", "/")
-        # Git Bash の /tmp を、消えない一時フォルダにする（一時のホームを指させない）
-        env["TMP"] = env["TEMP"] = tempfile.gettempdir()
-        if path is not None:
-            env["PATH"] = path
-        env.update(extra or {})
-        return env
-
     def run_text(self, text, data, path=None, outer=None, extra=None):
         """命令の文字列 text を bash -c で起こし（outer を渡すと、外側の bash でその文を実行してから text を eval する。extra はフックの環境に
         足す変数）、入力の JSON を標準入力に渡す。(終了コード, 標準出力, 標準エラー)"""
-        argv = [BASH, "-c", text] if outer is None else [BASH, "-c", outer + '; eval "$1"', "bb-adapter", text]
-        done = subprocess.run(argv, input=json.dumps(data, ensure_ascii=False).encode("utf-8"), env=self.env(path, extra), cwd=self.cwd,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        env = hook_testlib.hook_env(self.home, **(extra or {}))
+        if path is not None:
+            env["PATH"] = path
+        argv = [BASH, "-c", text] if outer is None else [BASH, "-c", outer + '; eval "$1"', "bb-launcher", text]
+        done = subprocess.run(argv, input=json.dumps(data, ensure_ascii=False).encode("utf-8"), env=env, cwd=self.cwd, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, timeout=120)
         return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
 
+    @staticmethod
+    def line(event):
+        """登録の起動の行の、入口を台に替え、目印を外したもの"""
+        command = hook_testlib.handler(event)["command"].split(' ".claude/', 1)[0]
+        assert command.count("/hooks/run.mjs") == 1
+        return command.replace("/hooks/run.mjs", "/scripts/hooks/tests/drive.mjs")
+
     def run_command(self, event, data, path=None, outer=None, extra=None):
-        """event の command を bash -c で起こす。(終了コード, 標準出力, 標準エラー)"""
-        return self.run_text(hook_testlib.command(event), data, path, outer, extra)
+        return self.run_text(self.line(event), data, path, outer, extra)
 
     def fake_bash(self, name, body):
         """偽の bash（名前が bash の sh のスクリプト。Git Bash も POSIX の bash も、PATH の探索でこれに当たる）を置いたフォルダ"""
@@ -662,30 +543,29 @@ class AdapterCommand(unittest.TestCase):
 
     def tool_input(self, tool, tool_input, event="PreToolUse"):
         return {"session_id": self.SESSION, "transcript_path": "t.jsonl", "cwd": self.cwd.replace("\\", "/"), "permission_mode": "default",
-                "hook_event_name": event, "tool_name": tool, "tool_input": tool_input, "tool_use_id": "toolu_adapter"}
+                "hook_event_name": event, "tool_name": tool, "tool_input": tool_input, "tool_use_id": "toolu_launcher"}
 
     def session_input(self, event, **extra):
         data = {"session_id": self.SESSION, "transcript_path": "t.jsonl", "cwd": self.cwd.replace("\\", "/"), "hook_event_name": event}
         data.update(extra)
         return data
 
-    def seal_record(self):
-        return '{"created_at":"2026-12-01T00:00:00.000Z","run_id":"r20261123T010203Z-1a2b3c4d","schema":"bb.seal/1","session_id":"%s"}\n' % self.SESSION
-
-    def write_seal(self):
-        path = os.path.join(self.base, "control", self.SESSION, "seal.json")
-        os.makedirs(os.path.dirname(path))
+    def put(self, rel):
+        path = os.path.join(self.base, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(self.seal_record())
+            handle.write('{"created_at":"2026-12-01T00:00:00.000Z","run_id":"r20261123T010203Z-1a2b3c4d","schema":"bb.seal/1","session_id":"%s"}\n' % self.SESSION)
         return path
 
-    def write_sealed_ended(self):
-        """終えたセッションの封印（sealed-ended）だけを置く。(resume で戻す先の control の封印の場所, sealed-ended の場所)"""
-        ended = os.path.join(self.base, "sealed-ended", self.SESSION + ".json")
-        os.makedirs(os.path.dirname(ended))
-        with open(ended, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(self.seal_record())
-        return os.path.join(self.base, "control", self.SESSION, "seal.json"), ended
+    def write_seal(self):
+        return self.put("control/%s/seal.json" % self.SESSION)
+
+    def ended_path(self):
+        return os.path.join(self.base, "sealed-ended", self.SESSION + ".json")
+
+    def assert_blocked(self, result):
+        """封印の 2 行だけで止まった"""
+        self.assertEqual(result, (2, "", "\n".join(guard.SEAL_LINES) + "\n"))
 
     def test_no_record_ends_quietly(self):
         # 記録が無ければ、どのイベントも 0・出力なしで終わり、状態のフォルダを作らない
@@ -700,309 +580,84 @@ class AdapterCommand(unittest.TestCase):
 
     def test_seal_round_trip(self):
         # 封印のあるセッション: PreToolUse は Bash を止め（2 行の理由文）、Read を通す。SessionEnd が封印を sealed-ended へ移し、SessionStart の
-        # resume が戻す（command → 入口のスクリプト → -p の guard.sh・seal.sh の通し）
+        # resume が戻す（起動の行 → ランチャー → 入口 → 共通処理の通し）
         control = self.write_seal()
-        rc, out, err = self.run_command("PreToolUse", self.tool_input("Bash", {"command": "rm -rf /"}))
-        self.assertEqual((rc, out), (2, ""))
-        self.assertEqual(err.split("\n"), list(guard.SEAL_LINES) + [""])
+        self.assert_blocked(self.run_command("PreToolUse", self.tool_input("Bash", {"command": "rm -rf /"})))
         self.assertEqual(self.run_command("PreToolUse", self.tool_input("Read", {"file_path": "C:/x/a.txt"})), (0, "", ""))
         self.assertEqual(self.run_command("SessionEnd", self.session_input("SessionEnd", reason="other")), (0, "", ""))
-        ended = os.path.join(self.base, "sealed-ended", self.SESSION + ".json")
         self.assertFalse(os.path.lexists(control))
-        self.assertTrue(os.path.isfile(ended))
-        rc, out, _err = self.run_command("SessionStart", self.session_input("SessionStart", source="resume"))
-        self.assertEqual((rc, out), (0, ""))
+        self.assertTrue(os.path.isfile(self.ended_path()))
+        self.assertEqual(self.run_command("SessionStart", self.session_input("SessionStart", source="resume"))[:2], (0, ""))
         self.assertTrue(os.path.isfile(control))
-        self.assertFalse(os.path.lexists(ended))
+        self.assertFalse(os.path.lexists(self.ended_path()))
 
     def test_command_does_not_look_up_bash(self):
-        # command は、command を動かしている bash 自身（$BASH。Claude Code が起こした bash の絶対の綴りで、bash は環境の値を使わない）で入口を
-        # 起こし、PATH で bash を探さない。PATH に bash が無くても、PATH の先頭に偽の bash（何もせずに 127 で終わるもの・印を書いて 0 で終わる
-        # もの）があっても、本物の入口が動いて封印どおりに止める・通す（4 つのイベントとも）。偽の bash は起きない（印が無い）
+        # 起動の行は /bin/bash を絶対の綴りで起こし、PATH で bash を探さない。PATH に bash が無くても、PATH の先頭に偽の bash（何もせずに 127 で
+        # 終わるもの・印を書いて 0 で終わるもの）があっても、本物の入口が動いて封印どおりに止める・通す（4 つのイベントとも）。偽の bash は
+        # 起きない（印が無い）
         mark = os.path.join(self.tmp, "fake-bash-ran")
         real = envpolicy.child_env().get("PATH", "")
-        empty = os.path.join(self.tmp, "no-bash")
-        os.makedirs(empty)
+        only_node = os.path.dirname(hook_testlib.NODE)
         failing = self.fake_bash("fake-127", "exit 127\n")
         marking = self.fake_bash("fake-mark", 'printf x >"%s"\nexit 0\n' % mark.replace("\\", "/"))
-        # 陽性の対照: PATH で bash を探す命令（前の形の bash "…" と同じ探し方）なら、偽の bash に当たる（127 で終わる・印を書く）
+        # 陽性の対照: PATH で bash を探す命令なら、偽の bash に当たる（127 で終わる・印を書く）
         self.assertEqual(self.run_text("bash -c :", {}, path=failing + os.pathsep + real)[0], 127)
         self.assertEqual(self.run_text("bash -c :", {}, path=marking + os.pathsep + real)[0], 0)
         self.assertTrue(os.path.isfile(mark))
         os.remove(mark)
-        for label, path in (("no-bash", empty), ("fake-127", failing + os.pathsep + real), ("fake-mark", marking + os.pathsep + real)):
+        for label, path in (("only-node", only_node), ("fake-127", failing + os.pathsep + real), ("fake-mark", marking + os.pathsep + real)):
             with self.subTest(path=label):
                 shutil.rmtree(self.base, True)
                 control = self.write_seal()
-                rc, out, err = self.run_command("PreToolUse", self.tool_input("Bash", {"command": "rm -rf /"}), path=path)
-                self.assertEqual((rc, out), (2, ""))
-                self.assertEqual(err.split("\n"), list(guard.SEAL_LINES) + [""])
+                self.assert_blocked(self.run_command("PreToolUse", self.tool_input("Bash", {"command": "rm -rf /"}), path=path))
                 self.assertEqual(self.run_command("PreToolUse", self.tool_input("Read", {"file_path": "C:/x/a.txt"}), path=path), (0, "", ""))
                 self.assertEqual(self.run_command("PostToolUse", self.tool_input("AskUserQuestion", {"questions": []}, "PostToolUse"), path=path),
                                  (0, "", ""))
                 self.assertEqual(self.run_command("SessionEnd", self.session_input("SessionEnd", reason="other"), path=path), (0, "", ""))
                 self.assertFalse(os.path.lexists(control))
-                rc, out, _err = self.run_command("SessionStart", self.session_input("SessionStart", source="resume"), path=path)
-                self.assertEqual((rc, out), (0, ""))
+                self.assertEqual(self.run_command("SessionStart", self.session_input("SessionStart", source="resume"), path=path)[:2], (0, ""))
                 self.assertTrue(os.path.isfile(control))
         self.assertFalse(os.path.lexists(mark))
 
+    def test_missing_node(self):
+        # node が PATH に無ければ、守りは止め、ほかの 3 つは何もせずに通す
+        control = self.write_seal()
+        empty = os.path.join(self.tmp, "no-node")
+        os.makedirs(empty)
+        rc, out, err = self.run_command("PreToolUse", self.tool_input("Read", {"file_path": "C:/x/a.txt"}), path=empty)
+        self.assertEqual((rc, out), (2, ""))
+        self.assertIn("NODE_MISSING", err)
+        rc, out, err = self.run_command("SessionEnd", self.session_input("SessionEnd", reason="other"), path=empty)
+        self.assertEqual((rc, out), (0, ""))
+        self.assertIn("NODE_MISSING", err)
+        self.assertTrue(os.path.isfile(control))
+
     def test_outer_shell_without_bash_variable(self):
-        # 外側のシェルに $BASH が無い（bash でない）ときは、command の "$BASH" が空の命令の名前になり、0・2 の外の終了コード（127 など。止めない
-        # エラー）で終わる（PATH に bash が無いと止めないエラーになった前の形と同じ扱い。canary〔B02〕を止められず、B03 が診断区間を始めない）。
-        # ここでは外側の bash で BASH を外してから command を評価する
+        # 起動の行は $BASH を使わないので、外側のシェルに $BASH が無くても、同じに止める
         self.write_seal()
-        rc, out, _err = self.run_command("PreToolUse", self.tool_input("Bash", {"command": "rm -rf /"}), outer="unset BASH")
-        self.assertNotIn(rc, (0, 2))
-        self.assertEqual(out, "")
+        self.assert_blocked(self.run_command("PreToolUse", self.tool_input("Bash", {"command": "rm -rf /"}), outer="unset BASH"))
 
     def bash_env_rows(self):
-        """BASH_ENV が指すファイルの中の選択肢の行（set -f。-p の bash は BASH_ENV を読まない。command を評価する外側の bash も読むが、command の
-        綴りに glob の文字は無いので外側には効かない。ファイルは一時フォルダに作る）"""
+        """BASH_ENV が指すファイルの中の選択肢の行（set -f。-p の bash は BASH_ENV を読まない。起動の行を評価する外側の bash は読むが、行の綴りの
+        glob の文字は引用符の中だけなので、外側には効かない。ファイルは一時フォルダに作る）"""
         path = os.path.join(self.tmp, "bash-env-noglob.sh")
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("set -f\n")
         return [("bash-env-noglob", {"BASH_ENV": path.replace("\\", "/")})]
 
     def test_privileged_entry_ignores_environment(self):
-        # command は入口を特権モード（-p）の bash で動かすので、フックの環境に SHELLOPTS（noglob・onecmd）・BASHOPTS（failglob）・環境の関数
-        # （exec・[）・BASH_ENV が指すファイルの選択肢（set -f）があっても、封印のある PreToolUse は止め（2 と封印の 2 行）、sealed-ended だけの
-        # セッションの SessionStart（resume）は封印を戻す。陽性の対照: -p の無い形（"$BASH" "…"）は、同じ環境で本体を起こさずに 0 で終わり、
-        # 封印を戻さない（環境の値が効いていること）
+        # フックの環境に SHELLOPTS（noglob・onecmd）・BASHOPTS（failglob）・環境の関数（exec・[・cd）・BASH_ENV が指すファイルの選択肢（set -f）が
+        # あっても、封印のある PreToolUse は止め（2 と封印の 2 行）、sealed-ended だけのセッションの SessionStart（resume）は封印を戻す
         for label, extra in list(self.PRIVILEGED_ROWS) + self.bash_env_rows():
-            for privileged in (True, False):
-                with self.subTest(env=label, privileged=privileged):
-                    pre, start = hook_testlib.command("PreToolUse"), hook_testlib.command("SessionStart")
-                    if not privileged:
-                        pre, start = pre.replace('"$BASH" -p ', '"$BASH" ', 1), start.replace('"$BASH" -p ', '"$BASH" ', 1)
-                    shutil.rmtree(self.base, True)
-                    self.write_seal()
-                    rc, out, err = self.run_text(pre, self.tool_input("Bash", {"command": "rm -rf /"}), extra=extra)
-                    shutil.rmtree(self.base, True)
-                    control, ended = self.write_sealed_ended()
-                    rc_start, out_start, _err = self.run_text(start, self.session_input("SessionStart", source="resume"), extra=extra)
-                    if privileged:
-                        self.assertEqual((rc, out), (2, ""))
-                        self.assertEqual(err.split("\n"), list(guard.SEAL_LINES) + [""])
-                        self.assertEqual((rc_start, out_start), (0, ""))
-                        self.assertTrue(os.path.isfile(control))
-                        self.assertFalse(os.path.lexists(ended))
-                    else:
-                        self.assertEqual((rc, rc_start), (0, 0))
-                        self.assertFalse(os.path.lexists(control))
-                        self.assertTrue(os.path.isfile(ended))
-
-
-class CodexAdapterJson(unittest.TestCase):
-    """Codex のフックの設定（.codex-plugin/plugin.json の hooks が指す adapters/codex.json）。事象の並びは Claude Code の設定と同じ
-    （PreToolUse・PostToolUse・SessionEnd・SessionStart）。各事象に matcher の無い項目が 1 つ・ハンドラが 1 つ。ハンドラの欄は type・command・
-    timeout だけ（Claude Code だけの shell を置かない）。timeout は PreToolUse・PostToolUse・SessionStart が 10 秒、SessionEnd が 3 秒（Codex の
-    上限）。command は Codex の入口のスクリプト（codex-*.sh）を起こすだけ"""
-
-    TIMEOUTS = {"PreToolUse": 10, "PostToolUse": 10, "SessionEnd": 3, "SessionStart": 10}
-
-    def setUp(self):
-        self.data = read_json(CODEX_ADAPTER)
-
-    def test_manifest_points_to_the_adapter(self):
-        manifest = read_json(CODEX_MANIFEST)
-        self.assertEqual(manifest["hooks"], hook_testlib.CODEX_MANIFEST_HOOKS)
-        self.assertEqual(os.path.normcase(os.path.join(PLUGIN, *manifest["hooks"][len("./"):].split("/"))), os.path.normcase(CODEX_ADAPTER))
-        # 両方のマニフェストの名前・版・ライセンスは同じ。共通のスキルをすべて公開する。Claude Code の依存の欄を写さない
-        claude = read_json(MANIFEST)
-        self.assertEqual((manifest["name"], manifest["version"], manifest["license"]), (claude["name"], claude["version"], claude["license"]))
-        self.assertEqual(manifest["skills"], "./skills/")
-        for key in ("dependencies", "allowCrossMarketplaceDependenciesOn"):
-            with self.subTest(key=key):
-                self.assertNotIn(key, manifest)
-
-    def test_events_match_claude_code(self):
-        self.assertEqual(sorted(self.data), ["description", "hooks"])
-        self.assertEqual(list(self.data["hooks"]), list(read_json(ADAPTER)["hooks"]))
-        self.assertEqual(list(self.data["hooks"]), AdapterJson.EVENTS)
-
-    def test_hook_shape(self):
-        for event in AdapterJson.EVENTS:
-            with self.subTest(event=event):
-                entries = self.data["hooks"][event]
-                self.assertEqual(len(entries), 1)
-                # matcher を置かない（* は正規表現として読めず、check.mjs が拒む。matcher の無い項目がすべてに当たる）
-                self.assertEqual(sorted(entries[0]), ["hooks"])
-                self.assertEqual(len(entries[0]["hooks"]), 1)
-                hook = entries[0]["hooks"][0]
-                self.assertEqual(sorted(hook), ["command", "timeout", "type"])
-                self.assertEqual((hook["type"], hook["timeout"]), ("command", self.TIMEOUTS[event]))
-                self.assertEqual(hook["command"], 'bash "${PLUGIN_ROOT}/scripts/hooks/%s"' % hook_testlib.CODEX_ENTRIES[event])
-                self.assertEqual(os.path.normcase(hook_testlib.entry_script(event, host="codex")), os.path.normcase(CODEX_ENTRY_FILES[event]))
-
-    def test_hosts_do_not_share_entries(self):
-        # Claude Code の設定は claude- の入口だけ、Codex の設定は codex- の入口だけを起こす（ホストは起きた入口の名前で決める）
-        claude, codex = read_text(ADAPTER), read_text(CODEX_ADAPTER)
-        for text, other in ((claude, "scripts/hooks/codex-"), (claude, "${PLUGIN_ROOT}"),
-                            (codex, "scripts/hooks/claude-"), (codex, "${CLAUDE_PLUGIN_ROOT}"), (codex, '"shell"')):
-            with self.subTest(other=other):
-                self.assertNotIn(other, text)
-        self.assertNotIn("onFailure", codex)
-
-
-class CodexEntryScripts(unittest.TestCase):
-    """Codex の入口のスクリプト（codex-pre.sh・codex-post.sh・codex-end.sh・codex-start.sh）。この版は何もしない: コードの行（注記を除く）は
-    exit 0 の 1 行だけ（入力を読まず・何も書かず・制御面を見ず・guard.sh と seal.sh を起こさない）。この期待を変える（入口の中身を変える）
-    ときは、入口のスクリプトの名前（command の綴り）も変える（Codex の信頼はフックの定義だけから作る値に結び付き、中身だけの変更では、この版で
-    信頼した利用者のもとで新しい中身が確かめ直しなしで動く。scripts/hooks-contract.md の「中身を変えるときの決まり」）。0.1.0 の
-    4 つの名前は凍結した一覧（FROZEN_0_1_0）に置き、その名前のファイルがあれば、中身が exit 0 だけであることを別に確かめる（入口の一覧と期待を
-    一緒に変えても、名前を変えずに中身だけを変えた更新は落ちる）"""
-
-    # 0.1.0 で配った入口の名前（凍結した一覧。書き換えない）。この名前のファイルが残る限り、中身は 0.1.0 と同じ何もしない形（コードの行は
-    # exit 0 だけ）。中身を変えるときは新しい名前の入口を作る（入口の名前とこの試験の期待を一緒に変えて通す形にしない）
-    FROZEN_0_1_0 = ("codex-pre.sh", "codex-post.sh", "codex-end.sh", "codex-start.sh")
-
-    def test_code_lines(self):
-        self.assertEqual(sorted(CODEX_ENTRY_FILES), sorted(AdapterJson.EVENTS))
-        for event, path in sorted(CODEX_ENTRY_FILES.items()):
-            with self.subTest(event=event):
-                code = [line for line in read_text(path).split("\n") if line.strip() and not line.lstrip().startswith("#")]
-                self.assertEqual(code, ["exit 0"])
-
-    def test_frozen_names_keep_the_empty_body(self):
-        # 中身だけを変えた更新（入口の名前は 0.1.0 のまま）は、この試験で落ちる。1 行目の shebang・注記・空行を除いたコードの行が exit 0 だけ
-        folder = os.path.join(_SCRIPTS, "hooks")
-        for name in self.FROZEN_0_1_0:
-            path = os.path.join(folder, name)
-            if not os.path.lexists(path):
-                continue
-            with self.subTest(name=name):
-                self.assertTrue(os.path.isfile(path) and not os.path.islink(path))
-                lines = read_text(path).split("\n")
-                self.assertEqual(lines[0], "#!/usr/bin/env bash")
-                code = [line for line in lines[1:] if line.strip() and not line.lstrip().startswith("#")]
-                self.assertEqual(code, ["exit 0"])
-
-    def test_shape_and_name(self):
-        for event, path in sorted(CODEX_ENTRY_FILES.items()):
-            text = read_text(path)
-            with self.subTest(event=event):
-                self.assertTrue(text.startswith("#!/usr/bin/env bash\n"))
-                self.assertTrue(text.endswith("\nexit 0\n"))
-                self.assertNotIn("\r", text)
-                # プラグインの名前を使わないので checks/naming.py の SHELL_FILES に置かない（一覧の外のシェルの規則が掛かる）
-                self.assertNotIn("scripts/hooks/" + os.path.basename(path), naming.SHELL_FILES)
-
-
-@unittest.skipIf(BASH is None, "環境: bash が見つからない")
-class CodexAdapterCommand(unittest.TestCase):
-    """Codex のフックの設定の command を bash -c で起こす通しの試験（Codex は command の ${PLUGIN_ROOT} を実行の前に文字として置き換えて
-    シェルで起こす。ここでは PLUGIN_ROOT を環境に置いて bash -c に展開させる。PATH の先頭は試験の bash のフォルダ）。入力を読まず（標準入力の
-    ファイルの位置が動かない）、何も書かず（標準出力・標準エラーが空で、ホーム・作業ディレクトリ・PLUGIN_DATA の中身が変わらない）、0 で
-    終わる。一時のホームが空なら .claude を作らない。Claude Code の制御面に記録（診断区間の印・封印・pending・/clear の持ち越し・終わった
-    セッションの封印）があっても同じで、同じ記録に Claude Code の SessionEnd の command を当てると封印が移る（記録が生きていること）"""
-
-    SESSION = "019b4c2e-7a10-7d3e-9b2a-5c8d1e0f3a6b"
-    OTHER = "019b4c2e-7a10-7d3e-9b2a-000000000002"
-    RUN = "r20261123T010203Z-1a2b3c4d"
-
-    def setUp(self):
-        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-codex-adapter-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.home = os.path.join(self.tmp, "home")
-        self.cwd = os.path.join(self.tmp, "cwd")
-        self.data_dir = os.path.join(self.tmp, "plugin-data")
-        os.makedirs(self.home)
-        os.makedirs(self.cwd)
-        self.base = os.path.join(self.home, *names.DATA_ROOT_RELATIVE)
-
-    def env(self):
-        env = envpolicy.child_env()
-        env["HOME"] = self.home.replace("\\", "/")
-        env["USERPROFILE"] = self.home
-        # Codex はプラグインのフックに PLUGIN_ROOT・PLUGIN_DATA と、互換の CLAUDE_PLUGIN_ROOT・CLAUDE_PLUGIN_DATA を渡す
-        env["PLUGIN_ROOT"] = env["CLAUDE_PLUGIN_ROOT"] = PLUGIN.replace("\\", "/")
-        env["PLUGIN_DATA"] = env["CLAUDE_PLUGIN_DATA"] = self.data_dir.replace("\\", "/")
-        env["TMP"] = env["TEMP"] = tempfile.gettempdir()
-        env["PATH"] = os.path.dirname(os.path.abspath(BASH)) + os.pathsep + env.get("PATH", "")
-        return env
-
-    def payload(self, event):
-        """Codex のフックの入力の形（共通の欄と、事象ごとの欄）"""
-        data = {"session_id": self.SESSION, "transcript_path": None, "cwd": self.cwd.replace("\\", "/"), "hook_event_name": event, "model": "m"}
-        if event in ("PreToolUse", "PostToolUse"):
-            data.update({"turn_id": "t1", "permission_mode": "default", "tool_name": "Bash", "tool_use_id": "exec-1",
-                         "tool_input": {"command": "rm -rf /"}})
-            if event == "PostToolUse":
-                data["tool_response"] = "x"
-        elif event == "SessionStart":
-            data["source"] = "startup"
-        else:
-            data["reason"] = "other"
-        return json.dumps(data).encode("utf-8")
-
-    def run_command(self, command, data):
-        """command を bash -c で起こし、入力をファイルから標準入力に渡す。(終了コード, 標準出力, 標準エラー, 標準入力のファイルの位置)"""
-        path = os.path.join(self.tmp, "stdin.json")
-        with open(path, "wb") as handle:
-            handle.write(data)
-        with open(path, "rb") as handle:
-            done = subprocess.run([BASH, "-c", command], stdin=handle, env=self.env(), cwd=self.cwd, stdout=subprocess.PIPE,
-                                  stderr=subprocess.PIPE, timeout=120)
-            offset = os.lseek(handle.fileno(), 0, os.SEEK_CUR)
-        return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace"), offset
-
-    @staticmethod
-    def tree(root):
-        """root の下のすべて（相対の綴り → 中身のバイト列。フォルダは None）"""
-        found = {}
-        for folder, dirs, files in os.walk(root):
-            for name in dirs:
-                found[os.path.relpath(os.path.join(folder, name), root)] = None
-            for name in files:
-                path = os.path.join(folder, name)
-                with open(path, "rb") as handle:
-                    found[os.path.relpath(path, root)] = handle.read()
-        return found
-
-    def put(self, rel, text):
-        path = os.path.join(self.base, *rel.split("/"))
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(text)
-
-    def write_records(self):
-        """Claude Code の制御面の記録（診断区間の印・封印・pending・/clear の持ち越し・終わったセッションの封印）"""
-        seal = '{"created_at":"2026-12-01T00:00:00.000Z","run_id":"%s","schema":"bb.seal/1","session_id":"%s"}\n'
-        self.put("control/%s/seal.json" % self.SESSION, seal % (self.RUN, self.SESSION))
-        self.put("control/%s/window.json" % self.OTHER, '{"run_id":"%s","schema":"bb.window/1"}\n' % self.RUN)
-        self.put("pending/p1.json", '{"run_id":"%s","schema":"bb.pending/1"}\n' % self.RUN)
-        self.put("clear-handoff/ended/%s.json" % self.OTHER, '{"run_id":"%s","schema":"bb.clear-ended/1","session_id":"%s"}\n' % (self.RUN, self.OTHER))
-        self.put("sealed-ended/%s.json" % self.OTHER, seal % (self.RUN, self.OTHER))
-
-    def test_reading_is_detected(self):
-        # 標準入力のファイルの位置の確かめが働くこと（入力を読む command は位置を動かす）
-        rc, _out, _err, offset = self.run_command("cat >/dev/null", self.payload("PreToolUse"))
-        self.assertEqual(rc, 0)
-        self.assertGreater(offset, 0)
-
-    def test_empty_home_stays_empty(self):
-        for event in AdapterJson.EVENTS:
-            with self.subTest(event=event):
-                self.assertEqual(self.run_command(hook_testlib.command(event, host="codex"), self.payload(event)), (0, "", "", 0))
-        self.assertEqual(os.listdir(self.home), [])
-        self.assertEqual(os.listdir(self.cwd), [])
-        self.assertFalse(os.path.lexists(self.data_dir))
-
-    def test_claude_records_are_left_alone(self):
-        self.write_records()
-        before_home, before_cwd = self.tree(self.home), self.tree(self.cwd)
-        for event in AdapterJson.EVENTS:
-            with self.subTest(event=event):
-                self.assertEqual(self.run_command(hook_testlib.command(event, host="codex"), self.payload(event)), (0, "", "", 0))
-                self.assertEqual(self.tree(self.home), before_home)
-                self.assertEqual(self.tree(self.cwd), before_cwd)
-        self.assertFalse(os.path.lexists(self.data_dir))
-        # 同じ記録に Claude Code の SessionEnd の command を当てると、封印を sealed-ended へ移す（Claude Code の入口には生きた記録）
-        rc, out, _err, _offset = self.run_command(hook_testlib.command("SessionEnd"), self.payload("SessionEnd"))
-        self.assertEqual((rc, out), (0, ""))
-        self.assertFalse(os.path.lexists(os.path.join(self.base, "control", self.SESSION, "seal.json")))
-        self.assertTrue(os.path.isfile(os.path.join(self.base, "sealed-ended", self.SESSION + ".json")))
+            with self.subTest(env=label):
+                shutil.rmtree(self.base, True)
+                self.write_seal()
+                self.assert_blocked(self.run_command("PreToolUse", self.tool_input("Bash", {"command": "rm -rf /"}), extra=extra))
+                shutil.rmtree(self.base, True)
+                ended = self.put("sealed-ended/%s.json" % self.SESSION)
+                self.assertEqual(self.run_command("SessionStart", self.session_input("SessionStart", source="resume"), extra=extra)[:2], (0, ""))
+                self.assertTrue(os.path.isfile(os.path.join(self.base, "control", self.SESSION, "seal.json")))
+                self.assertFalse(os.path.lexists(ended))
 
 
 class DangerousEnvironment(unittest.TestCase):
@@ -1034,7 +689,7 @@ class DangerousEnvironment(unittest.TestCase):
                 self.assertIn(name, what)
 
     def test_create_window_refuses_dot_session(self):
-        # 入口のスクリプトの control/*/window.json の走査に掛からない「.」で始まる名前は診断区間の鍵にしない
+        # ランチャーの control/*/window.json の走査に掛からない「.」で始まる名前は診断区間の鍵にしない
         for sid in (".hidden", "..", "."):
             with self.subTest(sid=sid):
                 with self.assertRaises(window.WindowUnsafe):
@@ -1042,7 +697,7 @@ class DangerousEnvironment(unittest.TestCase):
 
 
 class ShellSyntax(unittest.TestCase):
-    """bash 4 以降の構文を使わない（AC-55。checks/sh_rules.py の前に、フックのファイル〔guard.sh・seal.sh・入口のスクリプト〕だけを確かめる）"""
+    """bash 4 以降の構文を使わない（AC-55。checks/sh_rules.py の前に、フックのファイル〔seal.sh と試験の test_hooks.sh〕だけを確かめる）"""
 
     PATTERNS = (
         r"\b(declare|local|typeset)\s+-[A-Za-z]*[An]",
@@ -1072,15 +727,12 @@ class ShellSyntax(unittest.TestCase):
             yield number, line
 
     def test_epochseconds_only_behind_the_version_check(self):
-        # LD-132 の補い 2 の N-2: guard.sh と seal.sh は、今の時刻に bash 5 以降の EPOCHSECONDS を版で分けた 1 行の形だけで使う（それぞれ 1 か所）
-        for path in (GUARD_SH, SEAL_SH):
-            with self.subTest(file=os.path.basename(path)):
-                lines = [line for _number, line in enumerate(read_text(path).split("\n")) if "EPOCHSECONDS" in line and not line.lstrip().startswith("#")]
-                self.assertEqual(len(lines), 1, lines)
-                self.assertIsNotNone(sh_rules.GUARDED_EPOCHSECONDS.match(lines[0]), lines[0])
+        # LD-132 の補い 2 の N-2: seal.sh は、今の時刻に bash 5 以降の EPOCHSECONDS を版で分けた 1 行の形だけで使う（1 か所）
+        lines = [line for line in read_text(SEAL_SH).split("\n") if "EPOCHSECONDS" in line and not line.lstrip().startswith("#")]
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIsNotNone(sh_rules.GUARDED_EPOCHSECONDS.match(lines[0]), lines[0])
 
-    FILES = (GUARD_SH, SEAL_SH, TEST_HOOKS_SH) + tuple(ENTRY_FILES[event] for event in sorted(ENTRY_FILES)) \
-        + tuple(CODEX_ENTRY_FILES[event] for event in sorted(CODEX_ENTRY_FILES))
+    FILES = (SEAL_SH, TEST_HOOKS_SH)
 
     def test_no_bash4_constructs(self):
         for path in self.FILES:

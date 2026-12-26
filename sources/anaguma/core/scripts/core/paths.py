@@ -37,12 +37,12 @@ def scripts_root():
     return os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 
-def references_root():
+def plugin_root():
     return os.path.dirname(scripts_root())
 
 
-def plugin_root():
-    return os.path.dirname(references_root())
+def references_root():
+    return os.path.join(plugin_root(), "references")
 
 
 def plugin_version():

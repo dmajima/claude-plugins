@@ -27,7 +27,7 @@ from bench import score  # noqa: E402
 
 BENCH = os.path.join(_TESTS, "bench")
 LABELS = os.path.join(BENCH, "labels.json")
-VIEWPOINTS = os.path.join(os.path.dirname(os.path.dirname(_TESTS)), "knowledge", "viewpoints.json")
+VIEWPOINTS = os.path.join(os.path.dirname(os.path.dirname(_TESTS)), "references", "knowledge", "viewpoints.json")
 ABSENT = object()  # 実行の一覧に行を書かない（検体の欠け）
 NOFILE = object()  # 状態は ok だが台帳のファイルを作らない
 CLASSES = [

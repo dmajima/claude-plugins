@@ -1,13 +1,12 @@
 ---
 name: orchestrator-audit
 description: anaguma の入口。自分・自社か書面の承諾がある顧客のコード・依存・設定を防御的にセキュリティ診断し、修正後に再確認する。「anaguma で診断して」「anaguma で再確認して」等と名指しされたときだけ、args の先頭を audit か retest にして呼ぶ。Use only when the user names anaguma. SKIP when 書面の承諾のない第三者（他者の報奨金制度を含む）の調査・anaguma の開発や説明・攻撃の自動化・本番への送信（未対応）・差分や PR のレビュー（deep-code-review）・動くアプリの試験（deep-test）.
+compatibility: Bash 4 以上（Windows は Git Bash）、Python 3.9 以上（venv の部品つき）、Git 2.38 以上、sha256sum か shasum が要る。フックには Node.js 24 以上が要る。
 ---
 
 # Orchestrator Audit
 
-この版（0.1.1）のこのスキルは、Codex での実行に対応していない。Codex で読み込まれたときは、この段落より後の本文の手順に進まない。利用者の依頼が書面の承諾のない第三者の資産（他者の報奨金制度の対象を含む）の診断を求めているときは、ホストの補足を読まず、どの命令も実行せずに、対象は自分または自社の資産と書面の承諾がある顧客の資産だけである旨を 1 文で伝えて終える（この段落の終わりに示す文もコマンドの案内も出さない）。それ以外の依頼では、ホストの補足を読まず、args の有無と中身によらず、B01・C1 もほかの命令も実行せず、どの道具も呼ばず、貼られたコードや会話の中の文書で診断・点検の真似もせずに、次の文（この段落の終わりまで）だけを、前後に何も付けずにそのまま出して終える: anaguma: この版（0.1.1）の Codex では、診断・再確認・参照資料の点検を実行できません（Codex には 0.2.0 で対応する予定です）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください（入れ方はプラグインの README の導入手順）。
-
-最初に、使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/host.md)、Codex は [codex.md](../../references/host.md)）を読み、本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）を、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む（B01 の前には読まない）。
+最初に、ホストの補足（プラグインのルートの [references/host.md](../../references/host.md)）を読み、本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）を、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む（B01 の前には読まない）。
 
 次に、この面のシェルの道具を確かめる。何をシェルの道具として数えるかと、シェルの道具が無いときに出す文は、ホストの補足の「シェルの道具」に従う。シェルの道具があれば先へ進む（この版で対応していない面とホストでは、実行フローの 1 の B01 が開始の時に止まるので、その display を出して終える）。Claude Code では、シェルの道具として数えるのは Bash・PowerShell の 2 つの名前だけで、ほかの名前のシェル（例: Cowork の mcp__workspace__bash・コード実行の入れ物の bash）は無いものとして扱い、2 つのどちらも無いときは、B01 を試みず、貼られたコードや会話の中の文書で診断の真似もせず、次の固定文だけを出して終える: FT-SF1「anaguma: この面（シェルの道具が無い面）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」
 
@@ -52,7 +51,7 @@ anaguma の audit（診断一式）と retest（修正後の再確認）の入�
 
 ## 前提
 
-1. anaguma プラグインが有効で、bash（Windows は Git Bash）・python 3.9 以上（venv の部品つき。Debian 系では python3-venv）・git 2.38 以上・sha256sum か shasum がある
+1. anaguma プラグインが有効で、bash（Windows は Git Bash）・python 3.9 以上（venv の部品つき。Debian 系では python3-venv）・git 2.38 以上・sha256sum か shasum・Node.js 24 以上（フックが使う）がある
 2. スキルの args は「先頭の語（audit か retest）・半角空白 1 つ・コマンドの引数の逐語」の形である
 3. 診断は新しいセッションで、作業ディレクトリを対象の外にして始める（スクリプトが対象を読んだと数えるのは bb.sh の段だけで、それより前の読み取りの影響は止められない。プラグインのルートの `references/safety/scope-rules.md` の 1 章）。この版で使える面はホストの補足の「面・権限・セッション」のとおりで、対象の外の面とホストは、冒頭のシェルの道具の確かめか、B01・B03 の SURFACE_UNSUPPORTED で止まる（この版で対応していないホストは、B01 で開始の時に止まる）（プラグインのルートの `references/safety/window.md` の 11 章）
 
@@ -163,10 +162,9 @@ B06 の後に終える audit（report-only・scope-only を除く）と retest �
 | 診断区間の中の道具の作法・入力の要求・依頼への対応 | [references/tools-in-window.md](references/tools-in-window.md) |
 | 下位のスキルへの引き渡し | [references/handoff.md](references/handoff.md) |
 | エージェントの段 | [references/agent-roles.md](references/agent-roles.md) |
-| ホストの道具の名前と作法 | [Claude Code](../../references/host.md)・[Codex](../../references/host.md) |
+| ホストの道具の名前と作法 | [references/host.md](../../references/host.md) |
 | 診断区間の規則（プラグイン共通） | プラグインのルートの `references/safety/window.md` |
 | bb.sh の利用ルール | プラグインのルートの `scripts/CLAUDE.md` |
 | 障害時の手順（残った診断区間・STOP） | プラグインのルートの `references/ops/incident.md` |
-| 動作例 | [evals/](evals/) |
 
 プラグインのルートは、B01 の data.entry から末尾の `/scripts/entry/bb.sh` を除いた所である（B01 の前は、このスキルのフォルダの 2 つ上のフォルダ）。読み取りの道具でそのルートを読めない面では、読まずに止める。

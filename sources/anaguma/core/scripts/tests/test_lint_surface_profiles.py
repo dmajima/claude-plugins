@@ -1,7 +1,7 @@
 """面の表の lint の試験（12-desktop-cowork-design の 3.1.3・5.1 の lint の行・13-desktop-contracts の 6 章。
 checks/surface_lint.py の check_profiles）。
 
-表の行: 実物の面の表の写しに変異を当てた fixture で、欄ごとの入れ物の形・面ごとの欄・値の形・0.1.0 の不変条件・
+表の行: 実物の面の表の写しに変異を当てた fixture で、欄ごとの入れ物の形・面ごとの欄・値の形・不変条件・
 remote_env が READ_ALLOWED にあることを確かめる。LD-133（U20）: 面は cli と desktop-code だけ（cowork の面・cowork とだけ比べる欄を
 置いた表は違反）。ファイルが無い・JSON として読めない（重複した鍵を含む）ときは違反。
 実物: プラグインの面の表で違反 0 件。

@@ -215,7 +215,7 @@ def notices(table=None):
 
 def from_advisory(advisory):
     """依存の指摘の、台帳に残す重大度。照会元の区分（severity_label）をそのまま使い、無ければ unrated。
-    CVSS は計算しない（0.1.x）。KEV・EPSS は raised_by に入れる（KEV の掲載による引き上げは level_of）"""
+    CVSS は計算しない。KEV・EPSS は raised_by に入れる（KEV の掲載による引き上げは level_of）"""
     advisory = advisory or {}
     label_doc = advisory.get("severity_label") or {}
     level = label_doc.get("level") if label_doc.get("level") in LEVELS else "unrated"

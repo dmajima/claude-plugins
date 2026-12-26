@@ -12,8 +12,15 @@
     "orchestrator-audit"
   ],
   "mcpServers": [],
-  "features": [],
-  "shared": [],
+  "features": [
+    "window-guard",
+    "answer-record",
+    "session-end",
+    "session-start"
+  ],
+  "shared": [
+    "launch"
+  ],
   "restrictions": {
     "audit-config": [
       "internal"
@@ -43,47 +50,13 @@
     ]
   },
   "dependencies": [],
+  "bundle": {
+    "tests": [
+      "scripts/tests",
+      "scripts/hooks/tests"
+    ]
+  },
   "targets": {
-    "portable": {
-      "required": [],
-      "unsupported": {
-        "skill:audit-config": "制限（internal）を表す項目が無い",
-        "skill:audit-deps": "制限（internal）を表す項目が無い",
-        "skill:audit-report": "制限（internal）を表す項目が無い",
-        "skill:audit-retest": "制限（internal）を表す項目が無い",
-        "skill:audit-scope": "制限（internal）を表す項目が無い",
-        "skill:audit-static": "制限（internal）を表す項目が無い",
-        "skill:maintain-references": "制限（internal・deny-tools）を表す項目が無い",
-        "skill:orchestrator-audit": "制限（internal・deny-tools）を表す項目が無い"
-      }
-    },
-    "codex": {
-      "required": [],
-      "unsupported": {
-        "skill:audit-config": "制限（internal）を表す項目が無い",
-        "skill:audit-deps": "制限（internal）を表す項目が無い",
-        "skill:audit-report": "制限（internal）を表す項目が無い",
-        "skill:audit-retest": "制限（internal）を表す項目が無い",
-        "skill:audit-scope": "制限（internal）を表す項目が無い",
-        "skill:audit-static": "制限（internal）を表す項目が無い",
-        "skill:maintain-references": "制限（internal・deny-tools）を表す項目が無い",
-        "skill:orchestrator-audit": "制限（internal・deny-tools）を表す項目が無い"
-      }
-    },
-    "copilot": {
-      "required": [
-        "skill:audit-config",
-        "skill:audit-deps",
-        "skill:audit-report",
-        "skill:audit-retest",
-        "skill:audit-scope",
-        "skill:audit-static"
-      ],
-      "unsupported": {
-        "skill:maintain-references": "制限（deny-tools）を表す項目が無い",
-        "skill:orchestrator-audit": "制限（deny-tools）を表す項目が無い"
-      }
-    },
     "claude-code": {
       "required": [
         "skill:audit-config",
@@ -93,7 +66,11 @@
         "skill:audit-scope",
         "skill:audit-static",
         "skill:maintain-references",
-        "skill:orchestrator-audit"
+        "skill:orchestrator-audit",
+        "hook:window-guard",
+        "hook:answer-record",
+        "hook:session-end",
+        "hook:session-start"
       ]
     }
   }

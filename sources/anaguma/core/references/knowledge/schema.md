@@ -1,6 +1,6 @@
 # 知識資産の JSON の項目（schema）
 
-`knowledge/` の JSON の欄の名前と構造の定義。資産を読むスクリプト（`../scripts/core/knowledge.py`・`../scripts/checks/knowledge_lint.py`）は、この文書の欄に合わせる（この文書が欄の正本）。スクリプトの論理名との対応は、末尾の表のとおり。確認の間隔・期限切れの扱い・更新の手順は `maintenance.md` にある。
+`knowledge/` の JSON の欄の名前と構造の定義。資産を読むスクリプト（`../../scripts/core/knowledge.py`・`../../scripts/checks/knowledge_lint.py`）は、この文書の欄に合わせる（この文書が欄の正本）。スクリプトの論理名との対応は、末尾の表のとおり。確認の間隔・期限切れの扱い・更新の手順は `maintenance.md` にある。
 
 ## 共通
 
@@ -26,7 +26,7 @@
 | `items[].id`・`title` | 観点の ID（`VP-<群>-<番号>`）と題名 |
 | `group` | 群（ASW・SQL・IPA20・TLS・ST・LATER・CFG・INC・P3） |
 | `origin_id` | 事案の調査のチェック項目の ID（`C-SC-01` など。INC だけ） |
-| `release`・`release_basis` | 版区分（`0.1.0`・`0.1.x`・`0.2.0`・`対象外`・`範囲外`）とその根拠 |
+| `release`・`release_basis` | 版区分（`0.1.0`・`0.1.x`・`0.2.0`・`対象外`・`範囲外`）とその根拠。区分の名前で、プラグインの版の番号ではない（`0.1.0` は今の版で判定する範囲、`0.1.x` と `0.2.0` は今の版で判定しない範囲） |
 | `means` | 手段（静的・依存・設定・回帰） |
 | `areas` | 判定するスキル（`static`・`config`・`deps`・`retest`） |
 | `coverage_scope` | 網羅の出し方（`audit`・`retest`・`fixed_note`） |
@@ -135,7 +135,7 @@
 
 ## スクリプトの論理名との対応
 
-スクリプトの一部は欄を論理名で呼ぶ。論理名から本フォルダの欄への対応は `../scripts/core/knowledge.py` が持つ。「同名」は名前が同じ欄。
+スクリプトの一部は欄を論理名で呼ぶ。論理名から本フォルダの欄への対応は `../../scripts/core/knowledge.py` が持つ。「同名」は名前が同じ欄。
 
 | 論理名の配列 | 論理名 → 本フォルダの欄 |
 |---|---|

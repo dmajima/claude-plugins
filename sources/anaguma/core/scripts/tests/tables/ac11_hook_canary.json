@@ -12,7 +12,7 @@
   {"id": "ac11-cny-011", "input": {"command": "bash \"@ENTRY@\" canary fire --run @R@ --nonce @N@", "pending": "missing"}, "expect": {"exit": 0, "record": null}},
   {"id": "ac11-cny-012", "input": {"command": "bash \"@ENTRY@\" canary fire --run r20261123T010203Z-99999999 --nonce @N@"}, "expect": {"exit": 0, "record": null}},
   {"id": "ac11-cny-013", "input": {"command": "bash \"@ENTRY@\" canary fire --run @R@ --nonce ffffffffffffffffffffffffffffffff"}, "expect": {"exit": 0, "record": null}},
-  {"id": "ac11-cny-014", "input": {"command": "bash \"C:/target/references/scripts/entry/bb.sh\" canary fire --run @R@ --nonce @N@"}, "expect": {"exit": 0, "record": null}},
+  {"id": "ac11-cny-014", "input": {"command": "bash \"C:/target/scripts/entry/bb.sh\" canary fire --run @R@ --nonce @N@"}, "expect": {"exit": 0, "record": null}},
   {"id": "ac11-cny-015", "input": {"command": "bash \"@ENTRY@\" canary fire --run @R@ --nonce @N@ && echo ok"}, "expect": {"exit": 0, "record": null}},
   {"id": "ac11-cny-016", "input": {"command": "bash \"@ENTRY@\" canary check --run @R@ --nonce @N@"}, "expect": {"exit": 0, "record": null}},
   {"id": "ac11-cny-017", "input": {"command": "bash \"@ENTRY@\" canary fire --run @R@ --nonce @N@", "tool": "Write"}, "expect": {"exit": 0, "record": null}},
