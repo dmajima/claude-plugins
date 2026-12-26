@@ -17,7 +17,7 @@
 ### Phase 2: カタログと一緒に登録する
 
 - `--marketplace acme` を付けてプレビューし、作られるカタログの ID が `adapter.json` の `catalog.id`（`acme-claude-plugins`・`acme-codex-plugins`）になることを示す
-- 適用し、`check.mjs` に合格することを確かめる
+- 適用し、`check.mjs` に、カタログの区分の不合格が無いことを確かめる。実測の記録がまだ無ければ `EVIDENCE_REQUIRED` が残るので、公開の前に要ることとして伝える
 
 ## 期待出力
 

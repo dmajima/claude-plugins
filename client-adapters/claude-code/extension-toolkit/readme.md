@@ -5,6 +5,22 @@
 
 導入の後、`/extension-toolkit:extension` と入力し、作りたいものを答えると始まります。新しい版は `/plugin update` で取り込みます。セッションの開始時に自動で更新するには、`~/.claude/settings.json` の `extraKnownMarketplaces` で、このカタログに `"autoUpdate": true` を付けます。
 
+### 手元に複製してから導入する
+
+公開リポジトリへ直接つなげない環境や、版を固定したい場合は、リポジトリを複製し、その場所を登録します。
+
+```sh
+git clone https://github.com/dmajima/claude-plugins <複製先>
+git -C <複製先> checkout <使うコミットかタグ>
+```
+
+```text
+/plugin marketplace add <複製先の絶対パス>
+/plugin install extension-toolkit@dmajima-claude-plugins
+```
+
+2 行目の `checkout` は、版を固定するときだけ行います。新しい版は、複製先を更新してから `/plugin update` で取り込みます。
+
 ### コマンド
 
 | コマンド | 用途 |

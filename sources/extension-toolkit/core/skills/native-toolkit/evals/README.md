@@ -22,8 +22,10 @@
 | [case-14](case-14_type_routing.md) | 種別の付いた依頼の受け渡し | `extension <種別> <名前>` |
 | [case-15](case-15_legacy_plugin.md) | 旧構成のプラグインへの追加 | `plugins/` だけがある |
 | [case-16](case-16_portable_not_listed.md) | 標準版をカタログに載せる依頼 | 配布先が標準版 |
+| [case-17](case-17_listed_change.md) | 掲載しているプラグインの変更 | 新しい内容の実測が無い |
+| [case-18](case-18_ignored_file.md) | Git が無視するファイルが、正本にある | `SOURCE_IGNORED` の警告 |
 
-全部で 16 件。
+全部で 18 件。
 
 ## 評価の前提
 

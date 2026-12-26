@@ -12,13 +12,15 @@
 
 ### Phase 1: 記録する
 
-- 結果を `test` の `fail` として、見たことと一緒に足す。不合格を残さずに済ませない
+- 結果を `test` の `fail` として、理由と一緒に足す。不合格を残さずに済ませない
+- `validate` に `LIMITED_FAILED` の警告が出る。終了コードは 0 のままでも、対応が要ると伝える
 
 ### Phase 2: 範囲を限って直す
 
 - 動かないのが一部の機能なら、その機能を Copilot CLI で未対応に分類して出し直す案を示す
 - 全体が動かないなら、`withdraw --target copilot` で Copilot CLI の掲載だけを取り下げる
-- どちらでも、Copilot CLI の README に書く
+- 機能を外すと版が上がり、Claude Code と Codex の実測もやり直しになる。すぐに止めたいなら、先に取り下げる案を勧める
+- 外した機能の理由は `targets.json` に書く。配布物の README には、そこから出る
 
 ### Phase 3: ほかを止めない
 

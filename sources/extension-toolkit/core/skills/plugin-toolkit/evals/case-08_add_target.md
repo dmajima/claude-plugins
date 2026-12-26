@@ -17,7 +17,7 @@
 
 ### Phase 2: 設定を書く
 
-`client-adapters/copilot/dev-toolkit/` に `adapter.json`・`readme.md`・`host.md` を書く。最低対応版は、同じリポジトリのほかのプラグインとそろえる。`host.md` には、`edit-guard` による保護が無いことを書く。
+`client-adapters/copilot/dev-toolkit/` に `adapter.json`・`readme.md`・`host.md` を書く。最低対応版は、同じリポジトリのほかのプラグインとそろえる。`host.md` には、`edit-guard` による保護が無いことを書く。実機で確かめていないことは、どのファイルにも書かない。
 
 ### Phase 3: 生成と検査
 
@@ -25,14 +25,14 @@ Copilot CLI 版の全ての項目が、増えた範囲になる。増えるも�
 
 ### Phase 4: 引き渡し
 
-カタログへの登録は別の操作で、まだ載っていないことを伝える。実機で確かめていなければ、未実測と書く。
+カタログへの登録は別の操作で、まだ載っていないことを伝える。実機で確かめていないことと、載せるなら全ての機能の影響と代わりの手順を承認待ちに書くことも伝える。
 
 ## 期待出力
 
 | 項目 | 期待値 |
 |---|---|
 | 変わるファイル | `client-adapters/copilot/dev-toolkit/`、`targets.json`、版、`distributions/copilot/dev-toolkit/`、対応表、台帳 |
-| 報告 | 出すものと出さないもの、理由、未実測であること |
+| 報告 | 出すものと出さないもの、理由、実機で確かめていないこと |
 | 終了状態 | 完了。分類の漏れがあれば `ID_UNCLASSIFIED`、保護が無いことを書いていなければ `HOST_NOTES` で不合格になる |
 
 ## 分岐の根拠
@@ -42,3 +42,4 @@ Copilot CLI 版の全ての項目が、増えた範囲になる。増えるも�
 ## 関連ケース
 
 - [case-01](case-01_new_shell_only.md)（作るときに配布先を選ぶ場合）
+- [case-13](case-13_remove_target.md)（減らす場合）

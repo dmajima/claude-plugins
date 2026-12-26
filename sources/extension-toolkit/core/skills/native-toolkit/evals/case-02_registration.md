@@ -7,7 +7,7 @@
 | 起動フレーズ | 「`demo` の版を上げたので、README の表も合わせて」 |
 | 引数 | なし |
 | フラグ | なし |
-| 既存状態 | 新構成の `demo`。配布先は Claude Code と Codex で、Claude Code のカタログにだけ載っている |
+| 既存状態 | 新構成の `demo`。配布先は Claude Code と Codex で、Claude Code のカタログにだけ載っている。新しい版の実測合格は、台帳にある |
 
 ## 期待動作
 

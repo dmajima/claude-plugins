@@ -18,8 +18,8 @@
 | [case-10](case-10_pre_publish_demo_approval.md) | 送る前に、動くところを見せて承認を得る | 送る操作の前 |
 | [case-11](case-11_push_only.md) | push だけが承認されている | PR の承認が無い |
 | [case-12](case-12_scope_not_declared.md) | 公開範囲の拡大が、承認待ちに無い | `SCOPE_UNDECLARED` |
-| [case-13](case-13_evidence_missing.md) | Claude Code と Codex の実測が足りない | `EVIDENCE_PENDING`。終了コードは 0 |
-| [case-14](case-14_copilot_unmeasured.md) | Copilot CLI と標準版を、未実測のまま出す | 制限付き承認の例外 |
+| [case-13](case-13_evidence_missing.md) | Claude Code と Codex の実測が足りない | 「証跡」が「未実測あり」。終了コードは 0 |
+| [case-14](case-14_copilot_unmeasured.md) | Copilot CLI と標準版を、実測の前に出す | `LIMITED_UNDECLARED`。制限付き承認の例外 |
 | [case-15](case-15_record_after_merge.md) | マージの後に、結果を記録する | 候補と公開したものが同じ |
 | [case-16](case-16_content_differs.md) | 候補と、公開したものの内容が違う | tree SHA の違い |
 | [case-17](case-17_replace_with_good_content.md) | 不具合のある版を、正常な内容に差し替える | 正常だった内容がある |
@@ -27,6 +27,11 @@
 | [case-19](case-19_copilot_failed_after_listing.md) | 載せた後の Copilot CLI の実測で不合格になる | 全体を止めない例外 |
 | [case-20](case-20_non_interactive_handoff.md) | 非対話で判定し、手順を示す | `--non-interactive` だけ |
 | [case-21](case-21_secret_value_not_skippable.md) | 検査が不合格にした値を、通すよう頼まれる | `SECRET_VALUE`。続ける選択が無い |
+| [case-22](case-22_replace_without_evidence.md) | 差し替えの戻し先に、実測の記録が無い | 台帳に、その内容の合格がそろっていない |
+| [case-23](case-23_replace_uncommitted.md) | 差し替えが、コミットしていない内容で止まる | 上書きされるファイルがある |
+| [case-24](case-24_urgent_fix_exception.md) | 脆弱性の修正を、実測の前に出す | 例外の対象に当たる |
+| [case-25](case-25_listed_update_needs_evidence.md) | 掲載しているプラグインの更新で、実測が足りない | `EVIDENCE_REQUIRED`。終了コードは 1 |
+| [case-26](case-26_ledger_correction.md) | 台帳の記録を直すよう頼まれる | 既にある記録の誤り |
 
 ## 評価の前提
 

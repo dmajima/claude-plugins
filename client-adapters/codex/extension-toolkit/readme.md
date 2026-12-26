@@ -7,6 +7,8 @@ codex plugin add extension-toolkit@dmajima-codex-plugins
 
 始めるには `$extension-toolkit:native-toolkit` を選び、作りたいものを伝えます。
 
+公開リポジトリへ直接つなげない環境では、リポジトリを手元に複製し、その絶対パスを 1 行目の `dmajima/claude-plugins` の代わりに指定します。
+
 ### 自動の通知
 
 | いつ | 知らせること | 宛先 |

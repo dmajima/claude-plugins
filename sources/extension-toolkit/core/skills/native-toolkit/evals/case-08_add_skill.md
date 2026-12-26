@@ -7,7 +7,7 @@
 | 起動フレーズ | 「`demo` に、結果を要約するスキル `summarize` を足して。内容を見てから適用する」 |
 | 引数 | `--name demo --skill summarize --description "結果を要約する"` |
 | フラグ | なし |
-| 既存状態 | 新構成の `demo`。配布先は Claude Code・Codex と標準版。同じ名前のスキルもコマンドも無い |
+| 既存状態 | 新構成の `demo`。配布先は Claude Code・Codex と標準版。同じ名前のスキルもコマンドも無く、カタログには載っていない |
 
 ## 期待動作
 
@@ -39,3 +39,4 @@
 
 - [case-05](case-05_command_collision.md)（名前が重なる場合）
 - [case-11](case-11_scope_growth.md)（頼まれていない拡大が見つかった場合）
+- [case-17](case-17_listed_change.md)（カタログに載っている場合）

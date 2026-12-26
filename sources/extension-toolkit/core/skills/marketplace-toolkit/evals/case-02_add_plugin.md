@@ -6,7 +6,7 @@
 |---|---|
 | 起動フレーズ | 「`dev-toolkit` を Claude Code と Codex のカタログに登録して」 |
 | 引数 | `--add-plugin dev-toolkit --target claude-code,codex` |
-| 既存状態 | 新構成。`dev-toolkit` は `create` で作られ、`build` と `validate` に合格している。2 つのカタログはあり、`dev-toolkit` は載っていない。README は共通の表 |
+| 既存状態 | 新構成。`dev-toolkit` は `create` で作られ、`validate` は終了コード 0（「証跡」は「未実測あり」）。台帳に、公開範囲の承認待ちだけがある。2 つのカタログはあり、`dev-toolkit` は載っていない。README は共通の表 |
 
 ## 期待動作
 
@@ -22,7 +22,8 @@
 
 ### Phase 3: 確かめる
 
-- `check.mjs` に合格する
+- `check.mjs` に、カタログの区分（`CATALOG_` で始まるもの）の不合格が無い
+- 載せたことで、足りない実測が `EVIDENCE_REQUIRED` の不合格になる。登録の誤りではないと伝え、公開の前に要る実測を示す
 - Copilot CLI のカタログ、`sources/`、`distributions/` が変わっていない
 - 版がカタログに書かれておらず、README の版が `core/plugin.json` と同じである
 
@@ -32,8 +33,8 @@
 |---|---|
 | 変更ファイル | 2 つのカタログと `README.md` |
 | 一覧の行 | 1 行。2 つのホストの導入のコマンドが入り、備考は `—` |
-| 報告 | 変わった行、検査の結果、公開はしていないこと |
-| 終了状態 | 成功 |
+| 報告 | 変わった行、検査の結果（実測の不足だけが不合格）、公開はしていないこと |
+| 終了状態 | 登録は成功。公開には、実測の記録が残っている |
 
 ## 分岐の根拠
 

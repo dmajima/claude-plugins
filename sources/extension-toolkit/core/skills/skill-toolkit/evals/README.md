@@ -20,8 +20,10 @@
 | [case-12](case-12_standalone_skill.md) | Claude Code だけで使う単独のスキル | プラグインに入れない |
 | [case-13](case-13_legacy_plugin_skill.md) | 旧構成のプラグインのスキルを直す | `plugins/` だけがある |
 | [case-14](case-14_selected_targets.md) | 一部の配布先だけに出すスキル | 公開する配布先の指定 |
+| [case-15](case-15_listed_skill_fix.md) | カタログに載せているスキルの、小さな修正 | 新しい内容の実測が無い |
+| [case-16](case-16_host_words.md) | 特定のホストの語が残った本文 | `HOST_SPECIFIC` |
 
-全部で 14 件。
+全部で 16 件。
 
 ## 評価の前提
 

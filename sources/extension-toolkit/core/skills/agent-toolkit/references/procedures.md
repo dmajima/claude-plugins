@@ -26,7 +26,7 @@
 
 - 重ねられる項目は、`model`・`tools`・`disallowedTools`・`effort`・`maxTurns`・`skills`・`memory`・`memory_scope`・`background`・`isolation`・`color`。
 - `permissionMode`・`hooks`・`mcpServers`・`initialPrompt` は、プラグインの役割定義では無視されるので書けない。
-- 本文の frontmatter に、これらの項目を書くと不合格になる。
+- 本文の frontmatter に、これらの項目を書くと `AGENT_FIELD` で不合格になる。
 
 ## 3. 足す・直す
 

@@ -17,8 +17,10 @@
 | [case-09](case-09_restructure_request.md) | 旧構成を新構成へ移す依頼 | 担当が違う |
 | [case-10](case-10_version_decision.md) | 版を上げるかどうか | 配布物が変わるか |
 | [case-11](case-11_legacy_in_place.md) | 旧構成のプラグインを、そのまま直す | `plugins/` だけがある |
+| [case-12](case-12_name_in_ledger.md) | 前にあったプラグインの名前で作る | 台帳だけが残っている |
+| [case-13](case-13_remove_target.md) | 配布先を減らす | 外す配布先が掲載されている |
 
-全部で 11 件。
+全部で 13 件。
 
 ## 評価の前提
 

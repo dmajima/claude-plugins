@@ -16,7 +16,7 @@ case-*.md のフロントマターに `runnable: true` が指定されたケー�
 呼び出し方:
     python run_evals.py --target <evals ディレクトリ or プラグインルート> \\
         --output <結果 JSON 出力先> [--scope-root <スコープルート>] \\
-        [--parallel 4] [--allow-destructive]
+        [--parallel 4] [--allow-destructive] [--list]
 
 引数:
     --target              evals ディレクトリ or それを含む親（再帰探索）
@@ -24,6 +24,7 @@ case-*.md のフロントマターに `runnable: true` が指定されたケー�
     --scope-root          パストラバーサル防止のため target がこの配下にあることを保証
     --parallel            並列実行数（既定: 4）
     --allow-destructive   requires_destructive: true のケースも実行する（既定: スキップ）
+    --list                1 つも動かさずに、動かすはずの命令・作業ディレクトリ・足す環境変数を示す
 
 入力ケースのフロントマター仕様:
 
@@ -151,6 +152,12 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any] | None, str]:
     return fm, body
 
 
+def visible(value: Any) -> str:
+    """命令を 1 行で示す。評価例は受け取った内容なので、改行・制御文字・見えない文字は、そのまま出さない。"""
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    return "".join(c if c.isprintable() else f"\\u{ord(c):04x}" for c in text)
+
+
 def preview(text: str, limit: int = PREVIEW_LIMIT) -> str:
     """長文の冒頭プレビューを返す。"""
     text = text or ""
@@ -186,8 +193,9 @@ def execute_case(
     cwd_base: pathlib.Path,
     allow_destructive: bool,
     scope_root: pathlib.Path | None = None,
+    listing: bool = False,
 ) -> dict[str, Any]:
-    """1 ケースを実行し、結果 dict を返す。"""
+    """1 ケースを実行し、結果 dict を返す。listing なら、動かすはずの内容だけを返す。"""
     started = time.monotonic()
     try:
         text = case_file.read_text(encoding="utf-8")
@@ -286,9 +294,21 @@ def execute_case(
             "stderr_preview": "",
         }
 
-    # コマンドは bash で起動（通常運用、shell-preference.md 準拠）。
-    # pwsh が必要な場合は eval-guide.md / case-template.md のフォールバック節を参照。
-    # command 文字列は shell スクリプトとして bash -c に渡す。
+    if listing:
+        return {
+            "case_file": str(case_file),
+            "status": "listed",
+            "reason": "not run",
+            "command": command,
+            "cwd": str(run_cwd),
+            "env": extra_env if isinstance(extra_env, dict) else {},
+            "exit_code": None,
+            "duration_sec": 0.0,
+            "stdout_preview": "",
+            "stderr_preview": "",
+        }
+
+    # コマンドは bash で起動する。command 文字列は shell スクリプトとして bash -c に渡す。
     try:
         # Resolving the executable first prevents CreateProcess preferring
         # System32's WSL launcher to Git Bash on the caller's PATH.
@@ -386,6 +406,11 @@ def main() -> int:
         action="store_true",
         help="requires_destructive: true のケースも実行する（既定: スキップ）",
     )
+    parser.add_argument(
+        "--list",
+        action="store_true",
+        help="1 つも動かさずに、動かすはずの命令を示す",
+    )
     args = parser.parse_args()
 
     target = pathlib.Path(args.target)
@@ -421,15 +446,24 @@ def main() -> int:
                 cwd_base,
                 args.allow_destructive,
                 scope_root_resolved,
+                args.list,
             ): case
             for case in case_files
         }
         for fut in concurrent.futures.as_completed(futures):
             res = fut.result()
             status = res["status"]
-            tag = {"passed": "[PASS]", "failed": "[FAIL]", "skipped": "[SKIP]"}.get(status, "[?]")
-            print(f"{tag} {res['case_file']} ({res['reason']})")
+            tag = {"passed": "[PASS]", "failed": "[FAIL]", "skipped": "[SKIP]", "listed": "[LIST]"}.get(status, "[?]")
+            print(f"{tag} {visible(res['case_file'])} ({visible(res['reason'])})")
             results.append(res)
+
+    if args.list:
+        for res in sorted((r for r in results if r["status"] == "listed"), key=lambda r: r["case_file"]):
+            print(f"--- {visible(res['case_file'])}\n作業ディレクトリ: {visible(res['cwd'])}")
+            if res["env"]:
+                print(f"足す環境変数: {visible(res['env'])}")
+            for line in res["command"].rstrip("\n").split("\n"):
+                print(f"| {visible(line)}")
 
     # 集計
     total = len(results)
@@ -437,6 +471,7 @@ def main() -> int:
     passed = sum(1 for r in results if r["status"] == "passed")
     failed = sum(1 for r in results if r["status"] == "failed")
     skipped = sum(1 for r in results if r["status"] == "skipped")
+    listed = sum(1 for r in results if r["status"] == "listed")
 
     output_path = pathlib.Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -450,6 +485,7 @@ def main() -> int:
                 "passed": passed,
                 "failed": failed,
                 "skipped": skipped,
+                "listed": listed,
                 "results": sorted(results, key=lambda r: r["case_file"]),
             },
             ensure_ascii=False,
@@ -459,7 +495,7 @@ def main() -> int:
     )
     print(
         f"[DONE] wrote {output_path} "
-        f"(total={total}, runnable={runnable}, passed={passed}, failed={failed}, skipped={skipped})"
+        f"(total={total}, runnable={runnable}, passed={passed}, failed={failed}, skipped={skipped}, listed={listed})"
     )
     return 0 if failed == 0 else 1
 

@@ -6,7 +6,7 @@
 |---|---|
 | 起動フレーズ | 「`dev-toolkit` を Codex のカタログから外して、本体も消して」 |
 | 引数 | `--remove-plugin dev-toolkit --target codex --also-delete-files --confirm-destructive` |
-| 既存状態 | 新構成。`dev-toolkit` は Claude Code と Codex の両方に載っている |
+| 既存状態 | 新構成。`dev-toolkit` は Claude Code と Codex の両方に載っている。まだ公開しておらず、台帳に掲載の記録は無い |
 
 ## 期待動作
 

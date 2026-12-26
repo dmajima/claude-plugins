@@ -25,6 +25,7 @@
 | [case-17](case-17_published_listing.md) | 公開した掲載を止めるよう頼まれる | 公開済みで、台帳がある |
 | [case-18](case-18_imported_row_version.md) | 取り込み済みの、README の版が古いと言われる | カタログが旧構成を参照している |
 | [case-19](case-19_table_shape_differs.md) | README の表の形が違って、登録が止まる | 表の 1 行目が、決まった形と違う |
+| [case-20](case-20_withdrawn_content.md) | 取り下げた内容を、載せ直すよう頼まれる | 台帳の取り下げの記録と、同じ内容 |
 
 ## 評価の前提
 

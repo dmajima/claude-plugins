@@ -7,7 +7,7 @@
 | 起動フレーズ | 「`code-formatter` スキルに、直さずに確かめるだけのモードを追加」 |
 | 引数 | `code-formatter` |
 | フラグ | なし |
-| 既存状態 | 新構成の `dev-toolkit` に `code-formatter` がある。Claude Code に導入された写しが、利用者の端末にもある |
+| 既存状態 | 新構成の `dev-toolkit` に `code-formatter` がある。Claude Code に導入された写しが、利用者の端末にもある。今の版は、まだどのカタログにも載せていない |
 
 ## 期待動作
 
@@ -43,3 +43,4 @@
 
 - [case-08](case-08_size_overflow_split.md)（200 行を超える場合）
 - [case-13](case-13_legacy_plugin_skill.md)（旧構成のプラグインの場合）
+- [case-15](case-15_listed_skill_fix.md)（カタログに載せている場合）

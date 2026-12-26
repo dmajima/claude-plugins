@@ -40,9 +40,11 @@ node "$PLUGIN_DIR/scripts/native/check.mjs" --root "$ROOT" --base "$BASE_SHA" --
 
 `--json` の `verdicts` が区分ごとの判定、`items` が理由コード・重さ・場所。読むときの注意は次のとおり。
 
-- `validate` の `outputs` が空なら、正本の JSON を読めずに、組み立ての前で止まっている。ほかの区分は `pass` と出ていても調べていないので、未検査とする。同じとき `check.mjs` には「正本が無い」という指摘も並ぶが、原因は 1 つである。
+- `validate` の `outputs` が空なら、正本の JSON を読めずに、組み立ての前で止まっている。ほかの区分は `not-checked` になる。同じとき `check.mjs` には「正本が無い」という指摘も並ぶが、原因は 1 つである。
 - 終了コード 2 と `not-checked` は未検査。多くは、基準のコミットを取れないためで、`--base` を渡してやり直す。
-- 「証跡」の `pass` は、不合格の記録が無いことしか表さない。`EVIDENCE_PENDING` がある機能は、実測が済んでいない。
+- 「証跡」の `pending`（未実測あり）は、足りない実測があることを表す。掲載していない間は、これがあっても終了コードは 0 になる。足りないものは `EVIDENCE_PENDING` に、急ぎの差し替えか例外で後に回したものは、期限と一緒に `EVIDENCE_DEFERRED` に出る。
+- `EVIDENCE_REQUIRED` と `LIMITED_UNDECLARED` は、正本の誤りではなく、掲載に要る実測か承認待ちが足りない印である。内容の指摘と分けて報告する。
+- `validate` はカタログを見ない。カタログとルートの README は `check.mjs` で確かめる。
 - 公開範囲は、増えたもの（`SCOPE_` で始まるもの）だけが出る。減ったものと、知らせるだけのフックが守りに変わったことは出ないので、[前後の比較](checklists/migration.md) と [フックの項目](checklists/hook.md) で見る。
 - `SECRET_VALUE` と `PERSONAL_DATA` は、説明のための例でも、書き直すまで不合格のままになる。`PERSONAL_LIKELY` は報告なので、人が確かめる。
 - 秘密は、3 つの道具が違う範囲を見る（[秘密の検査](../../marketplace-publish/references/secret-scan.md) の 3 節）。1 つの合格で済ませない。

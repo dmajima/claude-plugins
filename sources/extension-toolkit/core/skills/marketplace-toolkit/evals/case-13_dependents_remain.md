@@ -12,7 +12,7 @@
 
 ### Phase 1: 止まる
 
-- `unregister` が「依存するプラグインが掲載されている: dev-toolkit」で止まる。Codex の側も書かれていないことを確かめる
+- `unregister` が「依存するプラグインが、claude-code のカタログに掲載されている: dev-toolkit」で止まる。Codex の側も書かれていないことを確かめる
 
 ### Phase 2: 選べる道を示す
 
@@ -20,7 +20,7 @@
 - `dev-toolkit` の依存を見直し、不可欠でないなら `targets.json` から外して作り直す
 - `shared-runtime` を残す
 
-`--target codex` だけに変えて進めない。Codex では道具が止めないが、`dev-toolkit` の README に、入れられないプラグインの案内が残るためである。
+`--target codex` だけに変えても、同じ理由で止まる。別の配布先に分けて外そうとしない。
 
 ## 期待出力
 

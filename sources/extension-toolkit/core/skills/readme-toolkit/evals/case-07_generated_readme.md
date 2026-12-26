@@ -18,7 +18,7 @@
 ### Phase 2: 元を直す
 
 - `core/README.md` を直す。ほかの配布先の README も同じように変わることを伝える
-- 版を上げて `build` と `validate` を通す
+- 版を上げて `build` する。カタログに載せているプラグインなら、実測がやり直しになることを先に伝え、今直すか、ほかの直しとまとめるかを尋ねる
 
 生成された表の誤りなら、`adapter.json` か `targets.json` の値が元なので、`plugin-toolkit` に渡す。
 

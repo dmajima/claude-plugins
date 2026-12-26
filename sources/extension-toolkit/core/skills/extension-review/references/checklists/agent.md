@@ -7,10 +7,10 @@
 
 | 項目 | 重大度 | 確かめること | 見るもの |
 |---|---|---|---|
-| A-1-1 | High | 本文が `core/agents/<役割>.md` にあり、frontmatter が `name`（ファイル名と同じ）と `description` だけである | `validate`（`SKILL_FIELD`） |
+| A-1-1 | High | 本文が `core/agents/<役割>.md` にあり、frontmatter が `name`（ファイル名と同じ）と `description` だけである | `validate`（`AGENT_FIELD`） |
 | A-1-2 | High | モデルと道具の指定が、Claude Code のアダプターの `agents/<役割>.json` にある。使えない項目が無い | `validate`（`OVERLAY_` で始まるもの） |
 | A-1-3 | High | 本文が、道具の名前やホストの機能を前提にせず、登録の無いホストで本文だけを渡しても役割が分かる | 人 |
-| A-1-4 | Critical | 本文の frontmatter を読める | `validate`（`SKILL_FRONTMATTER`） |
+| A-1-4 | Critical | 本文の frontmatter を読める | `validate`（`AGENT_FIELD`） |
 
 ## A-2. 旧構成と、単体の定義
 
