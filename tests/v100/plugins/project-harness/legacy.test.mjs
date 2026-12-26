@@ -68,6 +68,12 @@ test('旧いハーネスの候補を比べる。除外の行が無くても、�
   mkdirSync(made.at('.agent/.local'), { recursive: true })
   symlinkSync(join(home, 'よその作業'), made.at('.agent/.local/work'), folderLink)
   assert.equal(compared(preview(made, 0, harness)), undefined)
+  // 空白だけの行は、末尾が / のパスなら、どれにも当たる。除外の行ではない。
+  for (const [ignore, notes] of [['a/\n  \nb/\n', ['Not ignored by Git: .agent/.local/']], [rule, undefined]]) {
+    put('.gitignore', former + ignore)
+    git('commit', '-q', '-m', 'rules', '--', '.gitignore')
+    assert.deepEqual(compared(preview(made, 0, harness)), notes)
+  }
   unlinkSync(made.at('.agent/.local/work'))
   made.remove('.agent')
   assert.equal(compared(preview(made, 0, harness)), undefined)
@@ -232,13 +238,13 @@ test('手順どおりに移した案件は、同期基準と閾値を保ち、�
 })
 
 test('未追跡のファイルが極端に多くても、理由は「未コミットの変更」のまま', () => {
-  // 一覧が 1 MiB（子プロセスの出力の、既定の上限）を超える。
+  // 一覧が、子プロセスの出力の既定の上限（1 MiB）を、パイプに入る量（64 KiB）より大きく超える。少しだけだと、上限で切られる前に git が終わることがある。
   const made = repository('旧案件 多い')
   made.put('.gitignore', former + rule)
   made.commit('starting point')
   mkdirSync(made.at('多い'))
-  for (let i = 0; i < 4500; i++) writeFileSync(made.at('多い/' + String(i).padStart(5, '0') + 'あ'.repeat(75)), '')
-  assert.ok(Buffer.byteLength(made.git('status', '--porcelain', '-z', '--untracked-files=all')) > 1024 * 1024)
+  for (let i = 0; i < 6000; i++) writeFileSync(made.at('多い/' + String(i).padStart(5, '0') + 'あ'.repeat(75)), '')
+  assert.ok(Buffer.byteLength(made.git('status', '--porcelain', '-z', '--untracked-files=all')) > 1280 * 1024)
   assert.match(preview(made, 1, ['harness', '--root', made.root, '--legacy', '.claude']), /Uncommitted changes/)
 })
 

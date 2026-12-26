@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "828aec18b90cc254683648dac891a06f91ccfd33",
-      "digest": "fcc0415d28468a3a0817976bfb067962dc6a62b8774de307845d66b14894a422",
+      "tree": "9350d63c46304f80a3b3558b125c669020df1d0f",
+      "digest": "0bbe33dd600d0ef5b74301ed30d3152c3349a7dac631525fecb04ea96ac3f872",
       "files": 91,
-      "bytes": 796092,
+      "bytes": 797155,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -30,10 +30,10 @@
       ]
     },
     "codex": {
-      "tree": "8718b8337183d8e73924ad72fb4c5ba0faa145d4",
-      "digest": "2bc1cb7b6e721b59aa4c66ac39e9aecb3f786fcaf5222ad9f87f00127509617e",
+      "tree": "673310facccbe67e44226e589c556dac61795390",
+      "digest": "2dc60a72b08445081d2a9ee7978b116b2d0bef56ba1ce4edf3d87de7757d1126",
       "files": 93,
-      "bytes": 804538,
+      "bytes": 805601,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -52,10 +52,10 @@
       ]
     },
     "copilot": {
-      "tree": "e23f6f9c815bf83e8ee227dcea9c26b0c443f302",
-      "digest": "c0cfbb66d3ecad5efe2f2950027a4be62c024cf23607992a4ad4e337c8a4d329",
+      "tree": "eee8d926f16f88cf8e5958cd5c96d9e05fcf10e6",
+      "digest": "7bab0c9161dcb9bb0a84ec872e4e06509b094f8440351c4fa3e472c5c62f77c2",
       "files": 91,
-      "bytes": 796507,
+      "bytes": 797570,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -77,10 +77,10 @@
       ]
     },
     "claude-code": {
-      "tree": "0310b0e23ec65957451ea02a46e9515926bf6e02",
-      "digest": "f6056b0efc654460f17902b6e0b1101619370312f45f3d2ef4f87ca93a78ec4c",
+      "tree": "f407310234efd31de745f5b3e0f13491845ada7a",
+      "digest": "4e7e29f7f4868fea780fd6a1ca627ebc99dc8005206a05cb61ef2cc1d30bd859",
       "files": 96,
-      "bytes": 814487,
+      "bytes": 815550,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -382,7 +382,7 @@
     },
     {
       "path": "references/legacy-preview.md",
-      "sha256": "4b5daefcbe8ae68d1cecce5c1e99fa030aea776cb354bcdf485f42f67c9dded8",
+      "sha256": "f629a31ff25c3a90601c01d609c1f175f08f7be8c34eb0a3352bd3176c343eb5",
       "mode": "100644",
       "from": "sources/project-harness/core/references/legacy-preview.md",
       "how": "copy",
@@ -408,7 +408,7 @@
     },
     {
       "path": "references/project.md",
-      "sha256": "2f32fcd28c95d6a57a014def621f6e2be1aae405c1ef1b54882ca4128aecdeae",
+      "sha256": "1c4daa572ea968919e2a32723927017fa0d2e0af58fc334a14a5b2866d50210a",
       "mode": "100644",
       "from": "sources/project-harness/core/references/project.md",
       "how": "copy",
@@ -434,7 +434,7 @@
     },
     {
       "path": "references/structure-spec.md",
-      "sha256": "2521512cb126244cae83618dfd9aafd59e89fe4160334eb10cd94f47895e3f18",
+      "sha256": "d30fc8dd4410b2038007d1952d5af898df140cfce5082b60bbc17771563b1f3f",
       "mode": "100644",
       "from": "sources/project-harness/core/references/structure-spec.md",
       "how": "copy",
@@ -447,7 +447,7 @@
     },
     {
       "path": "references/sync-spec.md",
-      "sha256": "3ec8fd1033f03d402e717e97035d88ca44c72bd62467992230edf1391d0c8ccf",
+      "sha256": "74d6c64c3f9c684e88a7e2730c57747974d7a85b950addddb4b4c7a16361c31c",
       "mode": "100644",
       "from": "sources/project-harness/core/references/sync-spec.md",
       "how": "copy",
@@ -876,7 +876,7 @@
     },
     {
       "path": "scripts/harness.mjs",
-      "sha256": "a47dde332189b0812a893fb9ba680258201f3a8ed75975500e128e0eeb150bf3",
+      "sha256": "b470bd1c3a7c9a56c02db7cd54055b5006ff4628ff7c76805cfa95ff3817021c",
       "mode": "100644",
       "from": "sources/project-harness/core/scripts/harness.mjs",
       "how": "copy",
@@ -889,7 +889,7 @@
     },
     {
       "path": "scripts/hooks/sync-notice.mjs",
-      "sha256": "0f9a7c2f55fe78b61a2128d9fc57ba9ce6b6a509a1e37e219d7890831c2ba6bd",
+      "sha256": "8e59d2bc4347b0bb29b4050d05582a10c724f371d793f79f4fd3e9e3257b6e31",
       "mode": "100644",
       "from": "sources/project-harness/core/scripts/hooks/sync-notice.mjs",
       "how": "copy",

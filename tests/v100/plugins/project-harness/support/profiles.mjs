@@ -40,7 +40,7 @@ export const harnessScripts = {
       'gitAt(process.cwd())',
       'gitAt(root)',
       `git.ask('', 'check-ignore', '--no-index', '--', ...paths)`,
-      `git.ask('', 'check-ignore', '--no-index', '--', ...places.map(place => '.agent/.local/' + place))`,
+      `git.ask('', 'check-ignore', ...more, '--no-index', '--', ...places.map(place => '.agent/.local/' + place))`,
       "git.ask('', 'config', '--get-regexp', '^remote\\\\..*\\\\.promisor$')",
       'gitAt(root, Date.now() + patience)'
     ]

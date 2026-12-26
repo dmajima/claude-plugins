@@ -146,7 +146,7 @@ async function stuck(t) {
   t.after(() => { for (const socket of sockets) socket.destroy(); server.close() })
   return '//./pipe/' + id
 }
-const includes = (root, place) => appendFileSync(join(root, '.git/config'), `[include]\n\tpath = ${place}\n`)
+const includes = (root, place, directory = '.git') => appendFileSync(join(root, directory, 'config'), `[include]\n\tpath = ${place}\n`)
 
 test('V100-07 ハーネスの無い案件では、git を起こさない。リンクの先のハーネスも見ない', async t => {
   const { root, put } = sample(t, repositories.plain)
@@ -160,6 +160,24 @@ test('V100-07 ハーネスの無い案件では、git を起こさない。リ�
   rmSync(join(root, '.agent'))
   put('.agent/references/other.md', '')
   quiet('HARNESS_MISSING', await fire(name, 'codex', start(root)))
+})
+
+test('V100-07 ハーネスのある案件の中にある別の案件では、内側だけを見る。内側にハーネスが無ければ、git を起こさない', async t => {
+  const { root, git, put } = harness(t, state({ threshold_commits: 1 }))
+  const add = (from, to) => git('-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', from.root, to)
+  const plain = sample(t, repositories.plain)
+  add(plain, '部品')
+  add(harness(t, state({ threshold_commits: 2 }), 2), 'ハーネスのある部品')
+  // Git のディレクトリを中に持つ、受け取ったフォルダ。サブモジュールと同じく、.git はファイルになっている。
+  put('受け取った物/.git', 'gitdir: 中身\n')
+  cpSync(join(plain.root, '.git'), join(root, '受け取った物/中身'), { recursive: true })
+  const place = await stuck(t)
+  for (const [folder, directory] of [['部品', '.git/modules/部品'], ['受け取った物', '受け取った物/中身']]) {
+    assert.match(readFileSync(join(root, folder, '.git'), 'utf8'), /^gitdir: /)
+    includes(root, place, directory)
+    for (const host of hosts) quiet('HARNESS_MISSING', await fire(name, host, start(join(root, folder))))
+  }
+  for (const host of hosts) assert.match((await fire(name, host, start(join(root, 'ハーネスのある部品'))))[0].said ?? '', /最終同期から 2 コミット以上/, host)
 })
 
 test('V100-07 案件の設定が指す場所で git が止まっても、登録した秒数より前に、自分で終える', async t => {

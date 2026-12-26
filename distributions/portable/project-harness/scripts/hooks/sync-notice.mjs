@@ -50,10 +50,11 @@ const answer = (status, code, more) => ({ formatVersion: 1, feature, status, rea
 export function run({ cwd, until }) {
   try {
     if (typeof cwd !== 'string' || !isAbsolute(cwd)) throw new HookFailure('INPUT_INVALID')
-    const [folder, ...holders] = repositoryRanges(cwd)
-    if (!holders.length) return answer('skipped', 'WORKTREE_MISSING')
+    const [folder, nearest] = repositoryRanges(cwd)
+    if (!nearest) return answer('skipped', 'WORKTREE_MISSING')
     // ハーネスの無い案件では、git を起こさない。git は案件の設定を読み、設定は、ほかの場所を読ませることができる。
-    if (!holders.some(stateFile)) return answer('skipped', 'HARNESS_MISSING')
+    // .git がファイル（サブモジュールなど）なら外側にも案件があるが、git が読むのは内側の設定なので、内側だけを見る。
+    if (!stateFile(nearest)) return answer('skipped', 'HARNESS_MISSING')
     cleanEnvironment(folder)
     const at = path => {
       const git = gitAt(path, until)

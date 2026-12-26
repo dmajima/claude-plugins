@@ -64,18 +64,22 @@ function run() {
   // can take back the rule for a part of the folder, so the question is about the two folders that are written to, and
   // about files in them: a line of spaces, or an empty one with CRLF, matches any path that ends with a slash. Git does
   // not look past a link on the way; then the folder as a whole answers.
-  function exclusion() {
+  function covered(line, ...more) {
     const ignored = (...places) => {
-      const { status, stdout } = git.ask('', 'check-ignore', '--no-index', '--', ...places.map(place => '.agent/.local/' + place))
-      return [0, 1].includes(status) ? stdout.split('\n').filter(Boolean).length === places.length : undefined
+      const { status, stdout } = git.ask('', 'check-ignore', ...more, '--no-index', '--', ...places.map(place => '.agent/.local/' + place))
+      return [0, 1].includes(status) ? stdout.split('\n').filter(one => line.test(one)).length === places.length : undefined
     }
     const task = ['', 'progress.md', 'inputs/x', 'workspace/x'].map(name => 'work/20260101_01_x/' + name)
     const answer = ignored('work/', ...task, 'plugins/', 'plugins/x/x') ?? ignored('', 'x')
     assert(answer !== undefined, 'Git cannot tell whether .agent/.local/ is ignored')
-    return !answer && { ignored: false }
+    return answer
   }
-  // init plans the rule where Git does not ignore the folder yet, or where the user asks for it.
-  if (init && !ignore.split(/\r?\n/).includes('/.agent/.local/') && (values.gitignore === 'add' || (values.gitignore !== 'skip' && exclusion()))) {
+  const exclusion = () => !covered(/./) && { ignored: false }
+  // The harness is shared through Git. So init plans the rule unless a .gitignore of the project covers the folder: what
+  // .git/info/exclude or the settings of one user ignore, Git shows in every other clone. With -v each line starts with
+  // the file, the number and the text of the rule that decides, and a text that starts with ! takes a rule back.
+  const ours = /^(?:\.agent\/(?:\.local\/)?)?\.gitignore:\d+:(?!!)/
+  if (init && !ignore.split(/\r?\n/).includes('/.agent/.local/') && (values.gitignore === 'add' || (values.gitignore !== 'skip' && !covered(ours, '-v')))) {
     append('.gitignore', '/.agent/.local/\n')
   }
 

@@ -2,7 +2,7 @@
 // 期待の根拠は references/project.md、sync-spec.md の 1 節、git-check.md。案件は、どれも一時のフォルダに作る。
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { packaged } from '../../support/packaged.mjs'
@@ -156,22 +156,46 @@ test('除外の設定に入っていなくても止まらず、結果で伝え�
   mkdirSync(made.at(local), { recursive: true })
   mkdirSync(join(home, 'よその作業'))
   symlinkSync(join(home, 'よその作業'), made.at(local + 'work'), folderLink)
-  for (const [rules, expected] of [[rule + '\n', listed], ['*.tmp\n', unlisted]]) {
+  for (const [rules, expected] of [[rule + '\n', listed], ['*.tmp\n', unlisted], ['a/\n  \nb/\n', unlisted]]) {
     made.put('.gitignore', rules)
     reads().forEach(expected)
   }
   unlinkSync(made.at(local + 'work'))
-  // 別の書き方で既に除外されていれば、行を足す計画を出さない。足すと答えたときは足す。
-  const planned = (...more) => made.harness(['init', '--host', 'both', ...more]).files
-  made.put('.gitignore', '.agent/.local\n')
-  reads().forEach(listed)
-  assert.deepEqual([planned(), planned('--gitignore', 'skip'), planned('--gitignore', 'add')], [[], [], ['.gitignore']])
-  // 除外の設定は .git/info/exclude にも書ける。
-  made.put('.gitignore', '')
-  assert.deepEqual(planned(), ['.gitignore'])
-  appendFileSync(made.at('.git/info/exclude'), rule + '\n')
-  reads().forEach(listed)
-  assert.deepEqual(planned(), [])
+})
+
+test('init は、案件の .gitignore が除外していなければ、行を足す計画を出す。自分だけの除外は、ほかの人の複製に届かない', t => {
+  const made = project({ '.gitignore': '' })
+  made.init(['--host', 'both', '--gitignore', 'skip'])
+  mkdirSync(made.at(local))
+  mkdirSync(join(home, '.config/git'), { recursive: true })
+  t.after(() => rmSync(join(home, '.config'), { recursive: true }))
+  const places = { root: made.at('.gitignore'), agent: made.at('.agent/.gitignore'), inside: made.at(local + '.gitignore'), own: made.at('.git/info/exclude'), user: join(home, '.config/git/ignore') }
+  const planned = (...more) => made.harness(['init', '--host', 'both', ...more])
+  const all = rule + '\n', part = name => rule + name + '/\n'
+  // [除外を書く場所と中身、Git が除外しているか、行を足す計画が出るか]
+  for (const [rules, ignored, adds] of [
+    [{}, false, true],
+    // 案件の .gitignore なら、書き方と階層を問わない。
+    [{ agent: '.local/\n' }, true, false], [{ inside: '*\n' }, true, false], [{ root: part('work') + part('plugins') }, true, false],
+    // 自分だけの除外。書く場所の片方だけがそれに頼っているときも、足す。
+    [{ own: all }, true, true], [{ user: all }, true, true], [{ root: part('work'), own: part('plugins') }, true, true],
+    // 案件の .gitignore が、除外を取り消している。
+    [{ root: '!' + all, own: all }, false, true], [{ root: `${rule}**\n!${part('work')}!${rule}work/**\n` }, false, true],
+    [{ root: '.agent/.local\n' }, true, false]
+  ]) {
+    for (const [place, path] of Object.entries(places)) writeFileSync(path, rules[place] ?? '')
+    const plan = planned()
+    assert.deepEqual([plan.files, plan.ignored ?? true, made.harness(['check', '--host', 'both']).ignored ?? true], [adds ? ['.gitignore'] : [], ignored, ignored], JSON.stringify(rules))
+  }
+  // 別の書き方で除外されていても、足すと答えたときは足す。
+  assert.deepEqual([planned('--gitignore', 'skip').files, planned('--gitignore', 'add').files], [[], ['.gitignore']])
+  // 自分だけの除外に頼ると、複製した側は未除外で始まる。計画どおりに足せば、除外される。
+  for (const place of ['root', 'agent', 'inside', 'user']) rmSync(places[place])
+  writeFileSync(places.own, all)
+  const cloned = name => { made.commit(name); made.git('clone', '-q', made.root, join(home, name)); return open(join(home, name), home).harness(['check', '--host', 'both']).ignored ?? true }
+  assert.equal(cloned('足す前の複製'), false)
+  assert.deepEqual(made.init().done.files, ['.gitignore'])
+  assert.equal(cloned('足した後の複製'), true)
 })
 
 test('.agent/.local かその手前がリンクなら、たどらずに止まる', () => {
@@ -312,14 +336,14 @@ test('守りを 1 つ外した写しは、違う答えになる', () => {
   const skip = ['init', '--host', 'both', '--gitignore', 'skip']
   const made = project({ '.gitignore': '*.tmp\n' })
   assert.equal(made.harness(skip).ignored, false)
-  assert.ok(!Object.hasOwn(using(made, copy('silent', 'return !answer && { ignored: false }', 'return false')).harness(skip), 'ignored'))
+  assert.ok(!Object.hasOwn(using(made, copy('silent', '!covered(/./) && { ignored: false }', 'false')).harness(skip), 'ignored'))
   assert.ok(!made.harness(skip).files.includes('.gitignore'))
-  assert.ok(using(made, copy('deaf', "(values.gitignore !== 'skip' && exclusion())", 'exclusion()')).harness(skip).files.includes('.gitignore'))
+  assert.ok(using(made, copy('deaf', "(values.gitignore !== 'skip' && !covered(ours, '-v'))", "!covered(ours, '-v')")).harness(skip).files.includes('.gitignore'))
   // 未除外で止めていた前の動きに戻すと、断った案件の検査が失敗する。
   made.init(skip.slice(1))
   made.commit('harness')
   assert.equal(made.harness(['check', '--host', 'both']).drift, 0)
-  using(made, copy('strict', 'return !answer && { ignored: false }', "assert(answer, 'Missing rule')")).harness(['check', '--host', 'both'], /Missing rule/)
+  using(made, copy('strict', '!covered(/./) && { ignored: false }', "assert(covered(/./), 'Missing rule')")).harness(['check', '--host', 'both'], /Missing rule/)
   made.put(local + 'note.md', 'mock')
   made.git('add', '-f', '--', local + 'note.md')
   const check = ['check', '--host', 'both']
