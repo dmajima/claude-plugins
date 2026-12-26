@@ -1,0 +1,30 @@
+{
+  "formatVersion": 1,
+  "target": "codex",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Codex",
+    "minimumVersion": "0.175.0",
+    "surfaces": [
+      "CLI",
+      "desktop（手動導入）"
+    ]
+  },
+  "runtimes": [],
+  "catalog": {
+    "file": ".agents/plugins/marketplace.json",
+    "id": "dmajima-codex-plugins"
+  },
+  "display": {
+    "displayName": "Session Usage",
+    "category": "Productivity",
+    "interface": {
+      "defaultPrompt": [
+        "指定したタスクにある匿名の使用量 CSV を集計してください。"
+      ]
+    }
+  }
+}
