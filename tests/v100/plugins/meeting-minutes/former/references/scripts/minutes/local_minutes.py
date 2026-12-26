@@ -1,0 +1,180 @@
+"""Prepare or render a local meeting in an existing shared task."""
+import sys
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import runpy
+import subprocess
+from pathlib import Path
+
+SKILLS = Path(__file__).resolve().parents[3] / "skills"
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def check_git_boundary(root):
+    """Use the selected worktree's own index and exclude rules, never the caller's."""
+    for base in (root, *root.parents):
+        try:
+            (base / ".git").lstat()
+        except FileNotFoundError:
+            continue
+        require(base == root, "Expected Git root")
+        break
+    else:
+        return  # An explicitly selected project outside Git.
+
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+
+    def git(*args):
+        return subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", *args], cwd=root, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10, check=True,
+        ).stdout
+
+    top = git("rev-parse", "--show-toplevel").rstrip(b"\r\n").decode("utf-8")
+    require(root.samefile(top), "Expected Git root")
+    git("check-ignore", "-q", "--no-index", "--", ".agent/.local")
+    require(not git("ls-files", "-z", "--", ".agent/.local"), "Tracked workspace files")
+
+
+def child(root, name):
+    require(re.fullmatch(r'[^/\\:*?"<>|\x00-\x1f]+', name) and not name.endswith((" ", "."))
+            and not re.match(r"^(con|prn|aux|nul|com\d|lpt\d)(\.|$)", name, re.I), "Unsafe path")
+    path = root / name
+    require(not path.is_symlink() and path.resolve() == path, "Linked path")
+    return path
+
+
+def read_bytes(path):
+    require(path.is_file() and path.stat().st_nlink == 1, "Missing or linked input")
+    return path.read_bytes()
+
+
+def decode_text(raw):
+    text = raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+    require(text.strip() and "\x00" not in text, "Invalid text input")
+    return text
+
+
+def read(path):
+    return decode_text(read_bytes(path))
+
+
+def digest(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def prepare(task, workspace, source):
+    parts = source.split("/")
+    require(len(parts) == 2 and parts[0] == "inputs", "Expected inputs/<filename>")
+    path = child(child(task, "inputs"), parts[1])
+    ext = path.suffix.lower()
+    require(ext in {".vtt", ".srt", ".txt"}, "Expected VTT, SRT or TXT")
+    code = runpy.run_path(str(SKILLS / "transcript-converter/references/scripts/convert/convert_transcript.py"))
+    try:
+        fmt, segments = code["parse_transcript"](read(path), ext)
+    except code["TeamsTimeError"] as exc:
+        sys.exit(f"ERROR: {exc}")
+    require(segments and all(s["text"].strip() and 0 <= s["startTime"] <= s["endTime"]
+                             for s in segments), "Invalid or empty transcript")
+    transcript = code["build_transcript_txt"](segments)
+    metadata = code["build_metadata"](segments, fmt, path.stem)
+    metadata["transcriptSHA256"] = digest(transcript)
+    return {
+        child(workspace, "transcript.txt"): transcript,
+        child(workspace, "metadata.json"): json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
+    }
+
+
+def render(task, workspace, require_review=False):
+    transcript = read_bytes(child(workspace, "transcript.txt"))
+    decode_text(transcript)
+    metadata = json.loads(read(child(workspace, "metadata.json")))
+    transcript_hash = hashlib.sha256(transcript).hexdigest()
+    require(metadata.get("transcriptSHA256") == transcript_hash, "Changed transcript")
+    # Bind the review to the exact bytes that will be rendered, including any BOM or CRLF.
+    raw = read_bytes(child(workspace, "minutes.json"))
+    minutes = json.loads(raw.decode("utf-8-sig"))
+    require(minutes["version"] == "2.0" and minutes["metadata"]["title"].strip(), "Invalid minutes")
+    require(minutes["metadata"].get("transcriptSHA256") == transcript_hash, "Unrelated minutes")
+    log = read(child(workspace, "verification-log.md"))
+    minutes_hash = hashlib.sha256(raw).hexdigest()
+    header = (f"# 突合検証ログ\n\n- transcriptSHA256 {transcript_hash}\n"
+              f"- minutesSHA256 {minutes_hash}\n")
+    require(log.startswith(header) and log[len(header):].strip(), "Missing or stale review")
+    result = child(workspace, "review-result.json")
+    if require_review or result.exists():
+        require(result.is_file(), "Independent review required")
+        review = json.loads(read(result))
+        expected = {"transcriptSHA256": transcript_hash, "minutesSHA256": minutes_hash}
+        require(isinstance(review, dict) and review.get("inputHashes") == expected
+                and not log[len(header):].startswith("- responseSHA256 "), "Unrelated independent review")
+        require(review.get("corrections") == [] and review.get("additions") == [],
+                "Incomplete or unresolved independent review")
+    minutes["metadata"].setdefault("location", "不明")
+    agendas = minutes["agendas"]
+    require(isinstance(agendas, list) and agendas and isinstance(minutes["actionItems"], list),
+            "Expected agendas and actionItems")
+    for agenda in agendas:
+        require(agenda["title"].strip(), "Missing agenda title")
+        for key in ("specifications", "discussions", "concerns", "conclusions"):
+            items = agenda.get(key, [])
+            require(isinstance(items, list) and all(isinstance(i, str) for i in items),
+                    "Expected agenda lists")
+    renderer = runpy.run_path(str(SKILLS / "md-renderer/references/scripts/output/generate_md.py"))
+    return {child(task, "minutes.md"): renderer["render"](minutes)}
+
+
+def main():
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("stage", choices=["prepare", "render"])
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--task", required=True)
+    parser.add_argument("--input")
+    parser.add_argument("--require-review", action="store_true", help="Require a matching clean independent review for render")
+    parser.add_argument("--apply", action="store_true")
+    args = parser.parse_args()
+    require((args.stage == "prepare") == (args.input is not None), "Use --input only with prepare")
+    require(not args.require_review or args.stage == "render", "Use --require-review only with render")
+    require(re.fullmatch(r"[0-9]{8}_(?!00)[0-9]{2}_[^\W_][\w.-]{0,79}", args.task) and not args.task.endswith("."), "Invalid task ID")
+    root = args.root.absolute()
+    require(root.resolve(strict=True) == root, "Invalid root")
+    check_git_boundary(root)
+    task = root
+    for name in (".agent", ".local", "work", args.task):
+        task = child(task, name)
+    progress = child(task, "progress.md")
+    snapshot = read(progress)
+    required = args.require_review or any(line.strip() == "- 独立査読　必須" for line in snapshot.splitlines())
+    workspace = child(task, "workspace")
+    outputs = (prepare(task, workspace, args.input) if args.stage == "prepare"
+               else render(task, workspace, required))
+    for path in outputs:
+        require(not path.exists(), "Output already exists")
+    if args.apply:
+        check_git_boundary(root)
+        require(read(progress) == snapshot, "Progress changed")
+        workspace.mkdir(exist_ok=True)
+        for path, text in outputs.items():
+            with open(path, "x", encoding="utf-8", newline="\n") as file:
+                file.write(text)
+    print(json.dumps({"preview": not args.apply, "task": args.task,
+                      "outputs": [p.relative_to(task).as_posix() for p in outputs]}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, OverflowError,
+            subprocess.SubprocessError):
+        sys.exit("Check Git workspace, task, progress, inputs, schema, transcript hash, verification log and output conflicts.")

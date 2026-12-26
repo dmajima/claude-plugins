@@ -27,7 +27,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」表: 「入力ファイル不在 → 対話 → minutes-composer の実行を提案」に該当。`workspace/minutes.json` と `workspace/transcript.txt` の存在が非対話モードの前提条件であり、`minutes.json` が不在の場合は対話モードで上流スキル（minutes-composer）の起動をユーザーに提案する。
+SKILL.md「実行モード判定」表: 「議事録の不在・空白のみ・解析不能・議題なし → 対話」に該当。`workspace/minutes.json` が無いので検証を中止し、`minutes-composer` での再作成をユーザーに案内する。
 
 ## 関連ケース
 

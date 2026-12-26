@@ -30,7 +30,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「前提」: 「minutes-composer が出力した minutes.json がセッション作業領域の workspace/ に存在すること」。この前提が満たされない場合のエラーパス。`references/procedures.md` トラブルシューティング表: 「python-docx がない → requirements.txt で venv を再構築」の前段階として、そもそも入力ファイルが存在しないケース。
+SKILL.md「前提」: 「minutes-composer が出力した minutes.json がセッション作業領域の workspace/ に存在すること」。この前提が満たされない場合のエラーパス。`references/procedures.md` トラブルシューティング表: 「`python-docx` がない → 準備のコマンドに `--install-existing` を付けて、依存を入れ直す」の前段階として、そもそも入力ファイルが存在しないケース。
 
 ## 関連ケース
 

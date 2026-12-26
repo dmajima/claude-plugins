@@ -15,7 +15,7 @@
   {"name": "森由香", "organization": "七浜株式会社", "role": "participant"},
   {"name": "島田 良", "organization": "空野株式会社", "role": "participant"},
   {"name": "谷 直樹", "organization": "空野株式会社", "role": "participant"},
-  {"name": "Rimo議事録Bot", "organization": "Rimo", "role": "bot"}
+  {"name": "きろくBot", "organization": "きろくサービス", "role": "bot"}
 ]
 ```
 

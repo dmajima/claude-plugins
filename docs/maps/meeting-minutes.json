@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "dac4bc2daaebe93f27608032f71430efc47d6b50",
-      "digest": "4e893bbc0f61b6f768d92ad7d590363e812c8e5ed2402fd7bc926cfba7349ad6",
+      "tree": "673ce0c01aaa506eab45472ab3637431dd711530",
+      "digest": "f90bd377b65a4d92505444e78bdd23e39130a3d4ea8e6bfb967252179a15564a",
       "files": 58,
-      "bytes": 339295,
+      "bytes": 342688,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -25,10 +25,10 @@
       ]
     },
     "codex": {
-      "tree": "1f71c296f26d109a7b2b0a29528af6a210e1b88a",
-      "digest": "5f4bbf2e5cb7d400895f18d281f0b9cb1b2e5a74f252a8e65565651140cc97c9",
+      "tree": "e9195080752368885d7c42607eae4ebc0a44d8f3",
+      "digest": "3b4fe3e78e2357d89834d7fb552d7e17e06021dc417e2d81e76f1645ce25a1f0",
       "files": 58,
-      "bytes": 340455,
+      "bytes": 343848,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -45,10 +45,10 @@
       ]
     },
     "copilot": {
-      "tree": "6d403dce9c0783c49f8465a61f6c171097732b40",
-      "digest": "0ae33633c7fcc41199d9228224568baf752e1490a57e3e74f5dd975f0be01770",
+      "tree": "933ed5f17a05d27704d4ed631d6e992f133ac6bd",
+      "digest": "76da918d9d90b654b5ebfd344a0dec71d48443cb87e368cf0ab313299ab06e22",
       "files": 58,
-      "bytes": 339809,
+      "bytes": 343202,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -65,10 +65,10 @@
       ]
     },
     "claude-code": {
-      "tree": "e5da8aba92d371515574a333491515a68d7087fc",
-      "digest": "c3678a31d7c17bbeac0e5869f3d19275042c448ae27b9f9d71c80759e1b701c1",
+      "tree": "0da7f7d090060e44c59f7a3a64f5894c24edcb20",
+      "digest": "41f6b81907fa340953554b5166e5f8834c6b7e22fcaab2e043fdf3ca4bd8dd18",
       "files": 60,
-      "bytes": 343560,
+      "bytes": 346953,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -293,7 +293,7 @@
     },
     {
       "path": "references/local-minutes.md",
-      "sha256": "2aaf7655720c5c1e8c425766907757390b04f4dccf6c42b6e084d899a77b4c91",
+      "sha256": "a0b5b1032dd84bdc1d8e76f1cef9e4f064e7d7627cef26639d9995cdaeddd704",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/references/local-minutes.md",
       "how": "copy",
@@ -306,7 +306,7 @@
     },
     {
       "path": "references/work.md",
-      "sha256": "a88acf71bbbc72665d00f9690ca7ed1dd96ece5cc01311b64a42706ec0cb4b52",
+      "sha256": "d7520748bdb64a8d1e849b871f887bf3ee5e9663a993f4e4c3ddc2c27733dbbc",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/references/work.md",
       "how": "copy",
@@ -332,7 +332,7 @@
     },
     {
       "path": "scripts/_shared/venv/check-workspace.mjs",
-      "sha256": "1150d5c4a50008b45e190e07a0a27c608d7bdd52eeee0e89f3a3c60f963b8559",
+      "sha256": "7e81b62a8326a26cd210dc198ebe1c6621274cc2dd8bb9a16cc03dfc1d5f180a",
       "mode": "100644",
       "from": "sources/_shared/venv/check-workspace.mjs",
       "how": "share",
@@ -371,7 +371,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "f9d04f8d59b23aceafa270bcd2aec09bc4ce4ce9d7fb4eebba23deb8cc0e83a9",
+      "sha256": "41c7806101ac1649200f6b4f114377bacc1fdeab3d5e0821c4451bc2db015377",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -436,7 +436,7 @@
     },
     {
       "path": "scripts/_shared/work/repository.mjs",
-      "sha256": "66ef6114501e44afabbcf0552d178fe6e7fdcc5c1d18eacaed18dd40f16ad1ef",
+      "sha256": "8092ed2e0c178ff8dfad5dd9e84734830504b37dba12d93865faac9089a90f54",
       "mode": "100644",
       "from": "sources/_shared/work/repository.mjs",
       "how": "share",
@@ -475,7 +475,7 @@
     },
     {
       "path": "scripts/_shared/work/settings.mjs",
-      "sha256": "5b888dfa936e07f3ca5ae6d9a69684e42e8964e2b394084b98dcedc2fc34c967",
+      "sha256": "e6bdf918a9fa906a3af8fbf9007cc7e3ec9f8858a46e552160be571dea718340",
       "mode": "100644",
       "from": "sources/_shared/work/settings.mjs",
       "how": "share",
@@ -501,7 +501,7 @@
     },
     {
       "path": "scripts/_shared/work/tasks.mjs",
-      "sha256": "071ab0a5edf5783caeda8c22bd8c9fc22d3ac869c876aaf942acf8ce24e7a2af",
+      "sha256": "6916bed5af9bdadce95e7701fe6089aeff06beef54c0a2b5f8fa46fa96146de2",
       "mode": "100644",
       "from": "sources/_shared/work/tasks.mjs",
       "how": "share",
@@ -527,7 +527,7 @@
     },
     {
       "path": "scripts/minutes/local_minutes.py",
-      "sha256": "61f0c2b2bb0bcba60a3c978ce3541ea47caf43ad505a5968dfd4ef5f2a224e53",
+      "sha256": "990d661de441825f853687bbf237c51c0304e4d416b4154da653320d97a09648",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/scripts/minutes/local_minutes.py",
       "how": "copy",
@@ -679,7 +679,7 @@
     },
     {
       "path": "skills/local-minutes/SKILL.md",
-      "sha256": "ff5adbf3594293d6173e2eaad233f66da0bd38950714c12d038cd9059d8c7af8",
+      "sha256": "78e29ea075587b367e3146e661cd79353362e17c99de1f1903b46c132d8d84da",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/skills/local-minutes/SKILL.md",
       "how": "copy",
@@ -801,7 +801,7 @@
     },
     {
       "path": "skills/minutes-composer/references/schema/minutes-schema.md",
-      "sha256": "1f287361c984c749eb6ddee3f46aaf3158bb3f882d234c691a180591d5421877",
+      "sha256": "1848cc91376edde5e6056b1f911dd06adba4d1c4e6b8e1851cf997f75eaff950",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/skills/minutes-composer/references/schema/minutes-schema.md",
       "how": "copy",
@@ -814,7 +814,7 @@
     },
     {
       "path": "skills/minutes-composer/references/steps/ailead-flow.md",
-      "sha256": "c3170e2f5dd5f86b21fcd8d5a12bbd4d43eeb1d90018b179adb55762205d9398",
+      "sha256": "15640fbc723273ddafead0ec58f3f5b7676abf8f0e474966b8b21c6ccd00f369",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/skills/minutes-composer/references/steps/ailead-flow.md",
       "how": "copy",

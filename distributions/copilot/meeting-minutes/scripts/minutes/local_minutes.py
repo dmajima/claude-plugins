@@ -15,6 +15,9 @@ from pathlib import Path
 SKILLS = Path(__file__).resolve().parents[2] / "skills"
 # 進捗の「独立査読　必須」の記録。「決定・制約」の行に書いたものも、単独の行も数える。
 REVIEW_REQUIRED = re.compile(r"^[ \t]*- (?:決定・制約[ \t\u3000].*)?独立査読[ \t\u3000]*必須", re.M)
+# 索引にあると、作業領域の中のファイルになり得る名前。綴り（大文字と小文字）の違う名前と、Windows の短い名前（AGENT~1 など）も、
+# 同じディレクトリに取り出される。.agent そのものが索引にあれば、サブモジュールかリンクである。
+IN_AREA = re.compile(rb"\.agent\Z|(?:\.agent|ag[^/]*~\d+)/(?:\.local|lo[^/]*~\d+)(?:/|\Z)", re.I)
 
 
 def require(condition, reason):
@@ -26,6 +29,7 @@ def git_environment():
     """git に渡す環境。GIT_ の変数を外し、信頼するリポジトリの指定（safe.directory）だけを残す。
 
     隔離したアカウントで命令を動かすホスト（Codex の Windows など）は、所有者の違うリポジトリを、GIT_CONFIG_COUNT の組で使えるようにする。
+    部分的な複製に足りないものを、案件の設定が決める取得先（命令のこともある）へ取りに行かせない。誤りの行を見分けるので、文面は訳させない。
     """
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
     count = os.environ.get("GIT_CONFIG_COUNT", "")
@@ -34,14 +38,16 @@ def git_environment():
     trusted = [value for key, value in pairs if key.lower() == "safe.directory" and value is not None]
     for i, value in enumerate(trusted):
         env.update({"GIT_CONFIG_COUNT": str(len(trusted)), f"GIT_CONFIG_KEY_{i}": "safe.directory", f"GIT_CONFIG_VALUE_{i}": value})
+    env.update(GIT_ALLOW_PROTOCOL="none", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0", LC_ALL="C")
     return env
 
 
-def check_git_boundary(root):
+def check_git_boundary(root, files=()):
     """対象の作業ツリー自身の索引を見る。呼び出し元の GIT_ の環境変数には従わない。
 
-    追跡済みのファイルがあれば止まる。.agent/.local/ が除外の設定に入っているかは、止めずに真偽で返す
-    （尋ねるのは、呼び出した手順の側）。Git の外では None を返す。
+    作業領域に追跡済みのファイルがあれば止まる。files が全て除外の設定に入っているかは、止めずに真偽で返す（尋ねるのは、
+    呼び出した手順の側）。作業領域の一部だけ除外を取り消した案件があるので、フォルダでなく、使うファイルで確かめる。
+    files が無いときと、Git の外では、None を返す。
     """
     for base in (root, *root.parents):
         try:
@@ -54,22 +60,30 @@ def check_git_boundary(root):
         return None  # 明示された、Git の外のプロジェクト。
 
     env = git_environment()
-    # Windows は、作業ディレクトリの実行ファイルを PATH より先に探す。開いたリポジトリに置かれた git.exe を動かさない。
+    # 開いたリポジトリに置かれた git を動かさない。Windows は、作業ディレクトリの実行ファイルを PATH より先に探す。PATH に「.」が
+    # あれば、どの OS でも作業ディレクトリから探すので、作業ディレクトリもこのプラグインの場所にする。
     os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
+    os.chdir(SKILLS.parent)
 
     def git(*args, accepted=(0,)):
         result = subprocess.run(
             ["git", "--no-optional-locks", "-C", str(root), "-c", "core.fsmonitor=false", *args], env=env,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10,
         )
-        require(result.returncode in accepted, "Git failed")
-        return result
+        # 読めないものがあると、一覧から落とし、誤りを書いたまま 0 で終わることがある。
+        failed = re.search(rb"^(?:error|fatal|BUG): ", result.stderr, re.M)
+        require(result.returncode in accepted and not failed, "Git failed")
+        return result.stdout
 
-    top = git("rev-parse", "--show-toplevel").stdout.rstrip(b"\r\n").decode("utf-8")
+    top = git("rev-parse", "--show-toplevel").rstrip(b"\r\n").decode("utf-8")
     require(root.samefile(top), "Expected Git root")
-    require(not git("ls-files", "-z", "--", ".agent/.local").stdout, "Tracked workspace files")
-    # 終了コードは、除外されていれば 0、いなければ 1。ほかは、確かめられなかったことを表す。
-    return git("check-ignore", "-q", "--no-index", "--", ".agent/.local/", accepted=(0, 1)).returncode == 0
+    listed = git("ls-files", "-z", "--", ":(icase).agent", ":(icase)ag*~*").split(b"\0")
+    require(not any(IN_AREA.match(name) for name in listed), "Tracked workspace files")
+    if not files:
+        return None
+    names = [path.relative_to(root).as_posix() for path in files]
+    # 除外されているものだけが、1 行に 1 つ返る。1 つも無ければ、終了コードが 1 になる。
+    return git("check-ignore", "--no-index", "--", *names, accepted=(0, 1)).count(b"\n") == len(names)
 
 
 def child(root, name):
@@ -174,7 +188,7 @@ def main():
     require(re.fullmatch(r"[0-9]{8}_(?!00)[0-9]{2}_[^\W_][\w.-]{0,79}", args.task) and not args.task.endswith("."), "Invalid task ID")
     root = args.root.absolute()
     require(root.resolve(strict=True) == root, "Invalid root")
-    ignored = check_git_boundary(root)
+    check_git_boundary(root)
     task = root
     for name in (".agent", ".local", "work", args.task):
         task = child(task, name)
@@ -186,8 +200,10 @@ def main():
                else render(task, workspace, required))
     for path in outputs:
         require(not path.exists(), "Output already exists")
+    sources = ([task / args.input] if args.stage == "prepare" else
+               [workspace / name for name in ("transcript.txt", "metadata.json", "minutes.json", "verification-log.md")])
+    ignored = check_git_boundary(root, [progress, *sources, *outputs])
     if args.apply:
-        ignored = check_git_boundary(root)
         require(read(progress) == snapshot, "Progress changed")
         workspace.mkdir(exist_ok=True)
         for path, text in outputs.items():

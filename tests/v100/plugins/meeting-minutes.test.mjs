@@ -9,7 +9,7 @@ import { delimiter, dirname, join, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { linkDirectory } from '../support/links.mjs'
 import { packaged, project } from '../support/packaged.mjs'
-import { assertUnchanged, filesUnder, git, launch, snapshot, temporary, windows } from '../support/repo.mjs'
+import { assertUnchanged, commit, filesUnder, git, launch, snapshot, temporary, windows, write } from '../support/repo.mjs'
 
 const plugin = packaged('meeting-minutes')
 const at = (...parts) => join(plugin, ...parts)
@@ -64,6 +64,13 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
   const log = 'workspace/verification-log.md', result = 'workspace/review-result.json'
   const header = (minutes, transcript) => `# 突合検証ログ\n\n- transcriptSHA256 ${transcript}\n- minutesSHA256 ${sha(minutes)}\n`
   const evidence = '\n青木の発言で資料の共有と期限を確認。開催日は不明。\n'
+  // 手順書に書いてある、独立査読が必要なことの記録。単独の行と、「決定・制約」の値。
+  function recorded() {
+    const guide = readFileSync(at('references/local-minutes.md'), 'utf8')
+    const alone = /```markdown\n(- 独立査読.*)\n```/.exec(guide)?.[1], decision = /`--decision "([^"]+)"`/.exec(guide)?.[1]
+    assert.ok(alone && decision, '手順書に、独立査読の記録の 2 つの形が要る')
+    return { alone, decision }
+  }
 
   function meeting(t, options) {
     const { root, task, folder } = project(t, options)
@@ -98,7 +105,30 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
       }
       return { transcript, data }
     }
-    return { root, task, folder, put, bytes, read, call, passes, refused, never, record, composed }
+    // 突合まで済ませ、出力できる状態にする。
+    const ready = async () => {
+      const { transcript, data } = await composed()
+      const minutes = JSON.stringify(data)
+      put('workspace/minutes.json', minutes)
+      put(log, header(minutes, transcript) + evidence)
+      return { transcript, minutes }
+    }
+    // 独立査読が必要なことを、手順書のとおり、2 つの形で残す。
+    const demand = async () => { const { alone, decision } = recorded(); put('progress.md', `${read('progress.md')}${alone}\n`); await record('--decision', decision) }
+    return { root, task, folder, put, bytes, read, call, passes, refused, never, record, composed, ready, demand }
+  }
+  // 中身を細工できる、スクリプトと変換・出力の処理の写し。
+  function copied(t) {
+    const place = join(temporary(t, 'v100-minutes-'), 'copy')
+    for (const path of ['scripts/minutes', 'skills']) cpSync(at(path), join(place, path), { recursive: true })
+    return { copy: join(place, 'scripts/minutes/local_minutes.py'), converter: join(place, 'skills/transcript-converter/scripts/convert/convert_transcript.py') }
+  }
+  // リポジトリの設定に書く、動けば印を残すだけの命令。
+  function trap(root, name) {
+    const mark = join(dirname(root), `動いた ${name}`), script = join(root, '.git', `${name}.sh`)
+    writeFileSync(script, `echo x >> '${slashed(mark)}'\nexit 1\n`)
+    const armed = () => { try { git(root, 'ls-files') } catch { /* 見るのは印だけ */ } assert.ok(existsSync(mark), 'わなが働いていないので、試験になっていない'); rmSync(mark) }
+    return { command: `sh '${slashed(script)}'`, armed, silent: () => assert.ok(!existsSync(mark), `リポジトリの設定が決める命令が動いた: ${name}`) }
   }
 
   test('プレビューは何も書かず、--apply で文字起こしと会議の情報を書く。既にあれば書き直さない', async t => {
@@ -137,13 +167,85 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
     assert.deepEqual(readdirSync(join(folder, 'workspace')).sort(), ['metadata.json', 'transcript.txt'])
   })
 
-  test('作業領域に追跡済みのファイルがあれば、除外していても止まる', async t => {
-    const { root, task, passes, never } = meeting(t)
-    const tracked = `.agent/.local/work/${task}/progress.md`
-    git(root, 'add', '-f', '--', tracked)
+  test('除外を一部だけ取り消した設定では、その工程で使うファイルが 1 つでもコミットに入り得れば、ignored が false になる', async t => {
+    const { root, task, put, bytes, folder, passes, ready } = meeting(t)
+    await ready()
+    const made = outputs.map(path => [path, bytes(path)]), seen = new Set()
+    const direct = '/.agent/.local/work/*/*\n'
+    for (const text of ['*.md\n', '/.agent/.local/*\n!/.agent/.local/work/\n', direct, ...['progress.md', 'inputs/', 'workspace/', 'minutes.md'].map(name => `${direct}!/.agent/.local/work/*/${name}\n`)]) {
+      writeFileSync(join(root, '.gitignore'), text)
+      // 期待値は、出力まで済んだ形で、git add が実際に入れるものから決める。
+      put('minutes.md', '出力した後の形')
+      const added = git(root, 'add', '-A', '-n').split('\n')
+      rmSync(join(folder, 'minutes.md'))
+      const expected = (...used) => !used.some(path => added.includes(`add '.agent/.local/work/${task}/${path}'`))
+      const check = async (args, ...used) => { const { ignored } = await passes(args); assert.equal(ignored, expected('progress.md', ...outputs, ...used), `${args[0]} ${JSON.stringify(text)}`); seen.add(`${args[0]} ${ignored}`) }
+      await check(['render'], 'workspace/minutes.json', log, 'minutes.md')
+      for (const path of outputs) rmSync(join(folder, path))
+      await check(prepare, input)
+      for (const [path, data] of made) put(path, data)
+    }
+    assert.equal(seen.size, 4, '両方の工程で、両方の答えを見る')
+  })
+
+  test('作業領域に追跡済みのファイルがあれば、除外していても、整形も出力も止まる。綴りの違う名前と、短い名前も数える', async t => {
+    const started = meeting(t), checked = meeting(t)
+    await checked.ready()
+    for (const [{ root, task, passes, refused, never }, args] of [[started, prepare], [checked, ['render']]]) {
+      const blob = git(root, 'hash-object', '-w', 'README.md')
+      const track = (name, mode = '100644') => git(root, 'update-index', '--add', '--cacheinfo', `${mode},${blob},${name}`)
+      for (const [name, mode] of [[`.agent/.local/work/${task}/progress.md`], ['.AGENT/.Local/x'], ['AGENT~1/LOCAL~1/x'], ['.agent', '120000']]) {
+        track(name, mode)
+        await refused([...args, '--apply'])
+        git(root, 'update-index', '--force-remove', '--', name)
+      }
+      track('.agent/.local/x')
+      await never(args)
+      git(root, 'update-index', '--force-remove', '--', '.agent/.local/x')
+      // 領域の外の、似た名前では止まらない。
+      for (const name of ['.agent/project.md', '.agent/.localized/x', '.agents/.local/x', 'agenda~1']) track(name)
+      assert.equal((await passes(args)).preview, true)
+    }
+  })
+
+  test('Git が読めないときは、追跡済みのファイルが無いとはみなさず止まる', async t => {
+    const { root, never } = meeting(t)
+    writeFileSync(join(root, '.git/index'), '壊れた索引')
     await never(prepare)
-    git(root, 'update-index', '--force-remove', '--', tracked)
+  })
+
+  test('リポジトリの設定に書かれた、変更を見張る命令を動かさない', async t => {
+    const { root, passes } = meeting(t)
+    const { command, armed, silent } = trap(root, 'monitor')
+    git(root, 'config', 'core.fsmonitor', command)
+    armed()
     assert.equal((await passes(prepare)).preview, true)
+    silent()
+  })
+
+  // 索引でフォルダを 1 つにまとめていて（sparse index）、その木が足りないと、git は取得先へ取りに行く。取れなければ、誤りを書いて、
+  // 一覧から落としたまま 0 で終わる。
+  test('足りないものを、リポジトリの設定が決める取得先へ取りに行かず、追跡済みが無いともみなさない', async t => {
+    const { root, put, read, never } = meeting(t)
+    const progress = read('progress.md')
+    write(root, 'src/a.txt', 'a\n')
+    write(root, '.agent/.local/kept.txt', '第三者が入れたファイル\n')
+    git(root, 'add', '-f', '--', '.agent/.local/kept.txt')
+    commit(root)
+    git(root, 'sparse-checkout', 'init', '--cone', '--sparse-index')
+    git(root, 'sparse-checkout', 'set', 'src')
+    assert.ok(git(root, 'ls-files', '--sparse').split('\n').includes('.agent/'), '.agent が 1 つにまとまっていないので、試験になっていない')
+    put('progress.md', progress)
+    put(input, cue)
+    await never(prepare)
+    const lost = git(root, 'rev-parse', 'HEAD:.agent')
+    rmSync(join(root, '.git/objects', lost.slice(0, 2), lost.slice(2)), { force: true })
+    const { command, armed, silent } = trap(root, 'fetch')
+    for (const [key, value] of [['core.repositoryformatversion', '1'], ['extensions.partialClone', 'origin'], ['remote.origin.promisor', 'true'], ['remote.origin.url', 'ssh://example.invalid/x'], ['core.sshCommand', command]]) git(root, 'config', key, value)
+    armed()
+    await never(prepare)
+    await never(['render'])
+    silent()
   })
 
   test('範囲の外、違う綴りの作業 ID、リンクを通る入力では止まる', async t => {
@@ -178,8 +280,7 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
 
   test('環境変数で信頼を渡されていれば、所有者の違うリポジトリでも進む。ほかの設定は引き継がない', async t => {
     const { root, task } = meeting(t, { ignored: false })
-    const place = temporary(t, 'v100-minutes-'), copy = join(place, 'copy/scripts/minutes/local_minutes.py'), listed = join(place, '除外の一覧')
-    for (const path of ['scripts/minutes', 'skills']) cpSync(at(path), join(place, 'copy', path), { recursive: true })
+    const { copy } = copied(t), listed = join(temporary(t, 'v100-minutes-'), '除外の一覧')
     writeFileSync(listed, '.agent/\n')
     // 所有者の違いは、git の試験用の変数で起こす。
     const text = readFileSync(tool, 'utf8'), tail = '    return env\n'
@@ -191,11 +292,35 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
     assert.equal(JSON.parse((await succeeds(ask(given))).stdout).ignored, false)
   })
 
-  test('開いたリポジトリに置かれた git.exe を動かさない', { skip: !windows && '実行ファイルを作業ディレクトリから探すのは Windows だけ' }, async t => {
+  test('開いたリポジトリに置かれた git を、PATH に「.」があっても動かさない', async t => {
     const { root, passes } = meeting(t)
-    copyFileSync(join(process.env.SystemRoot, 'System32/whoami.exe'), join(root, 'git.exe'))
+    if (windows) copyFileSync(join(process.env.SystemRoot, 'System32/whoami.exe'), join(root, 'git.exe'))
+    else writeFileSync(join(root, 'git'), '#!/bin/sh\nexit 3\n', { mode: 0o755 })
     // 起こす側が、作業ディレクトリを探させない指定を持っていない場合。
-    assert.equal((await passes(prepare, { cwd: root, env: { NoDefaultCurrentDirectoryInExePath: undefined } })).ignored, true)
+    for (const PATH of [process.env.PATH, ['.', process.env.PATH].join(delimiter)]) assert.equal((await passes(prepare, { place: '.', cwd: root, env: { PATH, NoDefaultCurrentDirectoryInExePath: undefined } })).ignored, true)
+  })
+
+  test('変換している間に、進捗か追跡の状態が変わったら、書かずに止まる', async t => {
+    const { root, task, folder, put, read } = meeting(t)
+    const { copy, converter } = copied(t)
+    const original = readFileSync(converter, 'utf8'), progress = read('progress.md'), place = `.agent/.local/work/${task}/progress.md`
+    const run = () => py(copy, [...prepare, '--root', root, '--task', task, '--apply'])
+    // 変換の処理が動いたときに、ほかの担当の操作が割り込んだ形を作る。
+    for (const change of [
+      `with open(${JSON.stringify(slashed(join(folder, 'progress.md')))}, 'a', encoding='utf-8') as f:\n    f.write('- 次の作業　割り込み\\n')`,
+      `import subprocess\nsubprocess.run(['git', '-C', ${JSON.stringify(slashed(root))}, 'add', '-f', '--', ${JSON.stringify(place)}], check=True)`
+    ]) {
+      writeFileSync(converter, `${original}\n${change}\n`)
+      const { code, stdout, stderr } = await run()
+      assert.deepEqual([code, stdout], [1, ''], change)
+      assert.match(stderr, /Check Git workspace/)
+      assert.ok(!existsSync(join(folder, 'workspace')), change)
+      assert.ok(read('progress.md') !== progress || git(root, 'ls-files', '--', place), '割り込みが起きていないので、試験になっていない')
+      put('progress.md', progress)
+      git(root, 'update-index', '--force-remove', '--', place)
+    }
+    writeFileSync(converter, original)
+    assert.equal(JSON.parse((await succeeds(run())).stdout).preview, false)
   })
 
   test('Git の外に既にある作業フォルダでは、Git の確かめを省き、ignored を null にする', async t => {
@@ -230,7 +355,9 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
     const elsewhere = sha('別会議')
     const other = JSON.stringify({ ...data, metadata: { title: '別会議', transcriptSHA256: elsewhere } })
     const old = JSON.stringify({ ...data, metadata: { title: '定例' } })
+    const unknown = JSON.stringify({ ...data, version: '3.0' })
     for (const [name, json, text] of [
+      ['定義の版が違う議事録', unknown, header(unknown, transcript) + evidence],
       ['原文の値が無い議事録', old, header(old, transcript) + evidence],
       ['別の会議の議事録', other, header(minutes, transcript) + evidence],
       ['別の会議の議事録に合わせたログ', other, header(other, transcript) + evidence],
@@ -286,12 +413,29 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
     assert.ok(!existsSync(join(folder, 'minutes.md')))
   })
 
+  // 前の版（2.0.27）のスクリプトは、写しの検体から起こす。
+  test('独立査読の記録を手順書のとおりに残せば、前の版が続きを受け持っても、査読なしでは出力できない', async t => {
+    const { root, task, put, read, passes, never, record, demand, ready } = meeting(t)
+    const { transcript, minutes } = await ready()
+    const former = () => py(join(import.meta.dirname, 'meeting-minutes/former/references/scripts/minutes/local_minutes.py'), ['render', '--root', root, '--task', task])
+    const progress = read('progress.md')
+    // 前の版は、「決定・制約」の行を読まない。単独の行も残すのは、このため。
+    await record('--decision', recorded().decision)
+    await succeeds(former())
+    await never(['render'])
+    put('progress.md', progress)
+    await demand()
+    assert.equal((await former()).code, 1)
+    await never(['render'])
+    put(result, JSON.stringify({ inputHashes: { transcriptSHA256: transcript, minutesSHA256: sha(minutes) }, corrections: [], additions: [] }))
+    await succeeds(former())
+    assert.equal((await passes(['render'])).preview, true)
+  })
+
   test('独立査読つきの作業で、反対の理由と保留の経緯、年の無い期限が Markdown まで残る', async t => {
-    const { put, read, passes, never, record } = meeting(t, { task: '20271227_01_年末会議' })
-    // 手順書に書いた値で進捗に残せば、出力の側が必須と読む。
-    const [, decision] = /`--decision "([^"]+)"`/.exec(readFileSync(at('references/local-minutes.md'), 'utf8'))
-    await record('--decision', decision)
-    assert.ok(read('progress.md').includes('\n- 決定・制約　独立査読　必須\n'))
+    const { put, read, passes, never, demand } = meeting(t, { task: '20271227_01_年末会議' })
+    await demand()
+    for (const line of ['- 独立査読　必須', '- 決定・制約　独立査読　必須']) assert.ok(read('progress.md').includes(`\n${line}\n`), line)
     put('inputs/年末会議.vtt', `WEBVTT
 
 00:00:00.000 --> 00:00:05.000

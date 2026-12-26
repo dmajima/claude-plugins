@@ -27,7 +27,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」表: 「入力ファイル不在 → 対話 → データ取得スキル（connector:ailead / transcript-converter）の起動を提案」に該当。`workspace/transcript.txt` と `workspace/metadata.json` の存在が非対話モードの前提条件であり、これらが不在の場合は対話モードで上流スキルの起動をユーザーに提案する。
+SKILL.md「実行モード判定」表: 「本文の提供がなく入力ファイルが不足 → 対話」に該当。欠けたファイルと確認先を示し、ailead 共有リンクからの取得（connector:ailead）と、ファイル・貼り付けからの整形（transcript-converter）を案内して、回答まで取得・作成を止める。
 
 ## 関連ケース
 
