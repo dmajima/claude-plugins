@@ -1,0 +1,31 @@
+{
+  "formatVersion": 1,
+  "target": "codex",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Codex",
+    "minimumVersion": "0.175.0",
+    "surfaces": [
+      "CLI",
+      "desktop（手動導入）"
+    ]
+  },
+  "runtimes": [],
+  "catalog": {
+    "file": ".agents/plugins/marketplace.json",
+    "id": "dmajima-codex-plugins"
+  },
+  "display": {
+    "displayName": "Meeting Minutes",
+    "category": "Productivity",
+    "interface": {
+      "shortDescription": "文字起こしから議事録を作成",
+      "defaultPrompt": [
+        "指定した作業のローカル文字起こしを基に、議事録を Markdown で作成してください。"
+      ]
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "formatVersion": 1,
+  "name": "meeting-minutes",
+  "skills": [
+    "docx-renderer",
+    "local-minutes",
+    "md-renderer",
+    "minutes-composer",
+    "minutes-reviewer",
+    "transcript-converter"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:docx-renderer",
+        "skill:local-minutes",
+        "skill:md-renderer",
+        "skill:minutes-composer",
+        "skill:minutes-reviewer",
+        "skill:transcript-converter"
+      ]
+    },
+    "codex": {
+      "required": [
+        "skill:docx-renderer",
+        "skill:local-minutes",
+        "skill:md-renderer",
+        "skill:minutes-composer",
+        "skill:minutes-reviewer",
+        "skill:transcript-converter"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:docx-renderer",
+        "skill:local-minutes",
+        "skill:md-renderer",
+        "skill:minutes-composer",
+        "skill:minutes-reviewer",
+        "skill:transcript-converter"
+      ]
+    },
+    "claude-code": {
+      "required": [
+        "skill:docx-renderer",
+        "skill:local-minutes",
+        "skill:md-renderer",
+        "skill:minutes-composer",
+        "skill:minutes-reviewer",
+        "skill:transcript-converter"
+      ]
+    }
+  }
+}

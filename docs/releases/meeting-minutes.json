@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "plugin": "meeting-minutes",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:23:23Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "438ba9f25ae127dbae4475724053532d95926992",
+        "version": "2.0.27"
+      },
+      "frozen": {
+        "digest": "cc40617a576e0293b18a401c096ab753e57eeb758f48b72abf74782c79703e3f",
+        "files": 98
+      }
+    }
+  ]
+}

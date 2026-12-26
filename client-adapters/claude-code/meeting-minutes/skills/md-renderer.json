@@ -1,0 +1,9 @@
+{
+  "formatVersion": 1,
+  "frontmatter": {
+    "trigger": [
+      "議事録の md / Markdown 出力を依頼された場合",
+      "minutes-composer の出力後に Markdown で出して 等の依頼"
+    ]
+  }
+}

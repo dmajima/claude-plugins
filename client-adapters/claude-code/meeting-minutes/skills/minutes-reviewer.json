@@ -1,0 +1,9 @@
+{
+  "formatVersion": 1,
+  "frontmatter": {
+    "trigger": [
+      "Word または外部入力の Markdown の出力前。ローカル Markdown の独立査読は別途依頼された場合",
+      "議事録をレビューして や チェックして などの依頼"
+    ]
+  }
+}
