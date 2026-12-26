@@ -9,6 +9,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 import html
 import io
 import json
+import random
 import re
 import subprocess
 import tempfile
@@ -483,10 +484,78 @@ COMMENTS = [
 ]
 
 
-def visible(text):
-    """HTML に変換したときに見える文字。"""
-    body = convert.convert_markdown_to_html(convert.replace_comments(text, "<!-- -->", ""))[0]
+def visible(text, drop=True):
+    """HTML に変換したときに見える文字。drop=False なら、python-markdown だけに任せたとき。"""
+    body = convert.convert_markdown_to_html(convert.replace_comments(text, "<!-- -->", "") if drop else text)[0]
     return html.unescape(re.sub(r"<[^>]*>", "", convert.strip_html_comments(body)))
+
+
+def on_slides(text):
+    """PowerPoint に変換したときに見える文字。"""
+    return "\n".join(" ".join([b.text, *(cell for row in b.rows for cell in row if isinstance(cell, str))]) for b in slides.parse_markdown(text))
+
+
+# 「残す」はコードの中のコメントで、「社内」は出してはいけないメモ。コードかどうかは、python-markdown と CommonMark の実物で確かめた。
+READERS = [
+    # 字下げのコードの中では、空行の後の字下げも、一覧や見出しに見える行も、コードの続き。
+    "    <body>\n\n      <!-- 残す -->\n    </body>",
+    "    - 項目\n\n      <!-- 残す -->",
+    "- 項目\n\n        <body>\n\n          <!-- 残す -->",
+    "- 項目\n\n段落\n\n    <!-- 残す -->",
+    "- 項目\n        - 続き\n\n        <!-- 残す -->",
+    "段落\n- 項目\n\n      <!-- 残す -->",
+    "1) 項目\n\n       <!-- 残す -->",
+    "段落\n\n\t<!-- 残す -->",
+    "* * *\n\n    <!-- 残す -->",
+    "節\n---\n    <!-- 残す -->",
+    "- 項目\n\n<!-- 社内 -->\n\n    <!-- 残す -->",
+    # 柵の中の一覧は、後ろの字下げに関わらない。柵は、項目の 1 行目と引用の中にもある。
+    "```yaml\n- a: 1\n```\n\n    <!-- 残す -->",
+    "- 項目\n```\nコード\n```\n\n    <!-- 残す -->",
+    "- ```html\n    <!-- 残す -->\n    ```\n- 項目 <!-- 社内 -->",
+    "- ```html\n- 項目 <!-- 社内 -->\n```",
+    "```\nコード\n  ```\n段落 <!-- 社内 -->\n```",
+    "> 説明 <!-- 社内 -->\n>\n> ```html\n> <!-- 残す -->\n> ```",
+    "> 説明 <!-- 社内 -->\n>\n>     <!-- 残す -->",
+    "> - 項目\n>\n>     段落 <!-- 社内 -->\n>\n>         <!-- 残す -->",
+    "> - 項目\n\n    <!-- 残す -->",
+    "> - 項目\n続き\n>\n>     段落 <!-- 社内 -->",
+    "> 1. 項目\n    ## 続き\n>       段落 <!-- 社内 -->",
+    ">\n1. 項目\n>     段落 <!-- 社内 -->",
+    "> 項目\n## 節\n>     <!-- 残す -->",
+    "> 引用\n\n段落\n> 1. 項目\n>\n>        段落 <!-- 社内 -->",
+    # 数え方が違う所。片方だけがコードとみなす。
+    "- 項目\n\n    段落\n## 節\n\n    段落 <!-- 社内 -->",
+    "- 項目\n\n  段落\n\n    - 入れ子 <!-- 社内 -->",
+    "- 項目\n続き\n\n  段落\n\n    段落 <!-- 社内 -->",
+    "- 項目\n\n    - 子\n- 次の項目\n\n        段落 <!-- 社内 -->",
+    "- - 項目\n\n        段落 <!-- 社内 -->",
+    "-    項目\n\n        段落 <!-- 社内 -->",
+    "1) 項目\n\n    段落 <!-- 社内 -->",
+    "1. 項目\n    1. 入れ子\n- 項目\n\n        段落 <!-- 社内 -->",
+    "<div>\n\n    <!-- 社内 -->\n    <p>文</p>\n\n</div>",
+    "<div>\n文\n\n    <!-- 社内 -->\n\n</div>",
+    # コメントのすぐ下の字下げは、どちらもコードとみなすが、続きのメモとして扱う。
+    "- 項目\n<!-- 社内 -->\n    <!-- 社内 -->\n    <!-- 社内 -->\n- 項目",
+    "<!-- 社内 -->\n1. 項目\n\n       段落 <!-- 社内 -->",
+    "- 項目\n   <!-- 社内 -->\n\n    段落 <!-- 社内 -->",
+    # コメントの中の行は、項目の深さを変えない。
+    "- 項目\n\n    <!--\n社内\n\n社内\n    -->\n\n    段落 <!-- 社内 -->",
+    "<!-- 社内\n\n    社内 --> <!-- 社内 -->",
+    # 別の項目・見出し・引用・表の行の逆引用符は、組にならない。段落の中では、行をまたいで組になる。
+    "- 記号 ` を使う <!-- 社内 -->\n- もう 1 つの ` も使う",
+    "1. 記号 ` を使う <!-- 社内 -->\n2. もう 1 つの ` も使う",
+    "記号 ` を使う <!-- 社内 -->\n## もう 1 つの `",
+    "## 記号 `\nもう 1 つ <!-- 社内 --> の `",
+    "記号 ` を使う <!-- 社内 -->\n> もう 1 つの `",
+    "記号 ` を使う\n<!-- 社内 -->\nもう 1 つの `",
+    "記号 ` を使う <!-- 社内 -->\n---\nもう 1 つの `",
+    "記号 ` を使う <!-- 社内 -->\n***\nもう 1 つの `",
+    "記号 ` を使う <!-- 社内 -->\n~~~\nコード\n~~~\nもう 1 つの `",
+    "記号 ` を使う <!-- 社内 -->\n| ` | う |\n|---|---|\n| え | お |",
+    "| あ | い |\n|---|---|\n| 記号 ` <!-- 社内 --> | う |\n| ` | え |",
+    "段落の `コード\nの続き <!-- 残す -->` <!-- 社内 -->",
+]
 
 
 class Comments(unittest.TestCase):
@@ -512,18 +581,43 @@ class Comments(unittest.TestCase):
         self.assertEqual((title, subtitle), (None, None))
         self.assertEqual([(s.title, [b.text for b in s.blocks if b.text]) for s in sections], [(None, ["概要"]), ("節", ["本文"])])
 
+    def test_readers(self):
+        """コメント　字下げと逆引用符のどこまでがコードかは、python-markdown と CommonMark の両方に合わせる"""
+        for source in READERS:
+            for where, text in (("PowerPoint", on_slides(source)), ("HTML", visible(source))):
+                with self.subTest((where, source)):
+                    self.assertEqual("残す" in text, "残す" in source)
+                    self.assertNotIn("社内", text)
+
+    def test_random(self):
+        """コメント　無作為の資料でも、python-markdown が隠すメモは、PowerPoint にも HTML にも出ない"""
+        notes = lambda text: set(re.findall(r"語\d+", text))
+        rnd = random.Random(1)
+        kept = 0
+        for _ in range(500):
+            lines = []
+            for n in range(rnd.randint(2, 9)):
+                indent, mark = " " * rnd.choice([0, 0, 0, 1, 2, 3, 4, 4, 6, 8, 8, 12]), rnd.choice(["", "", "", "- ", "* ", "-   ", "1. ", "10. ", "1) ", "- - ", "## "])
+                lines += [f"{indent}{mark}文 <!-- 語{n} -->"] + [""] * rnd.randint(0, 1)
+            source = "\n".join(lines)
+            with self.subTest(source):
+                code = notes(visible(source, drop=False))
+                self.assertLessEqual(notes(on_slides(source)), code)
+                self.assertLessEqual(notes(visible(source)), code)
+                kept += len(notes(on_slides(source)))
+        self.assertGreater(kept, 200)
+
     def test_fence_in_item(self):
         """コメント　一覧の項目の中の柵は、空行を挟んでもコードとして残す。閉じ忘れた柵は、後ろの柵と組にしない"""
-        words = lambda text: " ".join(" ".join([b.text, *(text for _, text in b.rows)]) for b in slides.parse_markdown(text))
         for mark in ("- ", "1. "):
             for deep in ("  ", "   ", "    ", "\t"):
                 for fence in ("```", "~~~"):
                     with self.subTest((mark, deep, fence)):
                         item = f"{mark}項目\n\n{deep}{fence}html\n{deep}<p>\n\n{deep}<!-- 残す -->\n{deep}{fence}"
-                        self.assertIn("<!-- 残す -->", words(f"{item}\n\n本文 <!-- 社内 -->"))
-                        self.assertNotIn("社内", words(f"{item}\n\n本文 <!-- 社内 -->"))
+                        self.assertIn("<!-- 残す -->", on_slides(f"{item}\n\n本文 <!-- 社内 -->"))
+                        self.assertNotIn("社内", on_slides(f"{item}\n\n本文 <!-- 社内 -->"))
                         opened = item[:item.rindex("\n")]
-                        self.assertNotIn("社内", words(f"{opened}\n\n本文 <!-- 社内 -->\n\n{fence}\n別のコード\n{fence}"))
+                        self.assertNotIn("社内", on_slides(f"{opened}\n\n本文 <!-- 社内 -->\n\n{fence}\n別のコード\n{fence}"))
 
     def test_time(self):
         """コメント　調べる時間とメモリは、資料の大きさに見合う。大きな画像を埋め込んだ段落に、閉じない逆引用符があってもよい"""
@@ -531,7 +625,7 @@ class Comments(unittest.TestCase):
         begin = time.perf_counter()
         slides.drop_comments(part * 10_000)
         self.assertLess(time.perf_counter() - begin, 10)
-        picture = "本文 ` と ![絵](data:image/png;base64," + "Ab9+/" * 400_000 + ")"
+        picture = "本文 ` と ![絵](data:image/png;base64," + "Ab9+/" * 400_000 + ") <!-- 社内 -->"
         tracemalloc.start()
         try:
             convert.replace_comments(picture, "")
@@ -623,6 +717,7 @@ class Report(unittest.TestResult):
     def __init__(self):
         super().__init__()
         self.rows = []
+        self.failed = None
 
     def add(self, test, result, detail=""):
         self.rows.append({"name": test.shortDescription() or test.id(), "result": result, "detail": detail})
@@ -637,6 +732,12 @@ class Report(unittest.TestResult):
         self.add(test, "fail", self._exc_info_to_string(err, test))
 
     addError = addFailure
+
+    def addSubTest(self, test, subtest, err):
+        # 小分けの検査で落ちたら、1 件目を、その試験の結果として出す。
+        if err and self.failed is not test:
+            self.failed = test
+            self.addFailure(test, err)
 
 
 if __name__ == "__main__":
