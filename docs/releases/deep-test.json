@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "plugin": "deep-test",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:23:30Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "a128e18ba60cbb85d5b3f290698c14f967fd1e25",
+        "version": "3.2.6"
+      },
+      "frozen": {
+        "digest": "3d3e02031997c4640e5d1396d2b198ea5b913eb3e282c19d6984bfb419160fb8",
+        "files": 342
+      }
+    }
+  ]
+}

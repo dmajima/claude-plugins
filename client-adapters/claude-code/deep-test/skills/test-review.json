@@ -1,0 +1,15 @@
+{
+  "formatVersion": 1,
+  "frontmatter": {
+    "allowed-tools": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Edit",
+      "Agent(deep-test:coverage-reviewer)",
+      "Agent(deep-test:feasibility-reviewer)",
+      "Agent(deep-test:user-perspective-reviewer)",
+      "Agent(deep-test:defect-analyst)"
+    ]
+  }
+}

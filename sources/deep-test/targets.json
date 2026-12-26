@@ -1,0 +1,103 @@
+{
+  "formatVersion": 1,
+  "name": "deep-test",
+  "skills": [
+    "local-report",
+    "orchestrator-test",
+    "test-analyze",
+    "test-design",
+    "test-environment",
+    "test-fixture",
+    "test-report",
+    "test-review",
+    "test-run-functional",
+    "test-run-integration",
+    "test-run-performance",
+    "test-run-scenario",
+    "test-run-security",
+    "test-run-unit",
+    "test-setup"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:local-report",
+        "skill:orchestrator-test",
+        "skill:test-analyze",
+        "skill:test-design",
+        "skill:test-environment",
+        "skill:test-fixture",
+        "skill:test-report",
+        "skill:test-review",
+        "skill:test-run-functional",
+        "skill:test-run-integration",
+        "skill:test-run-performance",
+        "skill:test-run-scenario",
+        "skill:test-run-security",
+        "skill:test-run-unit",
+        "skill:test-setup"
+      ]
+    },
+    "codex": {
+      "required": [
+        "skill:local-report",
+        "skill:orchestrator-test",
+        "skill:test-analyze",
+        "skill:test-design",
+        "skill:test-environment",
+        "skill:test-fixture",
+        "skill:test-report",
+        "skill:test-review",
+        "skill:test-run-functional",
+        "skill:test-run-integration",
+        "skill:test-run-performance",
+        "skill:test-run-scenario",
+        "skill:test-run-security",
+        "skill:test-run-unit",
+        "skill:test-setup"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:local-report",
+        "skill:orchestrator-test",
+        "skill:test-analyze",
+        "skill:test-design",
+        "skill:test-environment",
+        "skill:test-fixture",
+        "skill:test-report",
+        "skill:test-review",
+        "skill:test-run-functional",
+        "skill:test-run-integration",
+        "skill:test-run-performance",
+        "skill:test-run-scenario",
+        "skill:test-run-security",
+        "skill:test-run-unit",
+        "skill:test-setup"
+      ]
+    },
+    "claude-code": {
+      "required": [
+        "skill:local-report",
+        "skill:orchestrator-test",
+        "skill:test-analyze",
+        "skill:test-design",
+        "skill:test-environment",
+        "skill:test-fixture",
+        "skill:test-report",
+        "skill:test-review",
+        "skill:test-run-functional",
+        "skill:test-run-integration",
+        "skill:test-run-performance",
+        "skill:test-run-scenario",
+        "skill:test-run-security",
+        "skill:test-run-unit",
+        "skill:test-setup"
+      ]
+    }
+  }
+}
