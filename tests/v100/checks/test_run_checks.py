@@ -557,7 +557,12 @@ class RepositoryTest(Fixture):
         marker = self.tmp / "ran.txt"
         self.git("config", "filter.demo.clean", f"echo ran > '{marker.as_posix()}'; cat")
         self.git("config", "filter.demo.required", "true")
-        self.write(f"{base}/README.md", "# 変更\n\n## ライセンス\n\n[MIT License](LICENSE)\n")
+        # 大きさが索引の記録と違うと、Git は中身を読まずに「変更あり」とし、命令を起こさない。大きさは変えず、時刻を変える。
+        readme = self.repo / base / "README.md"
+        before = readme.stat()
+        self.write(f"{base}/README.md", readme.read_text(encoding="utf-8").replace("# old\n", "# new\n"))
+        os.utime(readme, (before.st_atime + 10, before.st_mtime + 10))
+        self.assertEqual(readme.stat().st_size, before.st_size)
         self.git("status", "--porcelain")
         self.assertTrue(marker.exists(), "罠が効いていない")
         marker.unlink()
