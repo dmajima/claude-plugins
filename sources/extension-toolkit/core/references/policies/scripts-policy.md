@@ -67,6 +67,9 @@ sources/<プラグイン>/core/
 | `scripts/setup/requirements.txt` | 全ての Skill の依存をまとめた一覧。版とハッシュを固定する |
 | `<作業フォルダ>/workspace/.venv/` | 環境の実体。配布物には含めない |
 
+環境を作る・消すスクリプトは、このプラグインの [scripts/setup/](../../scripts/setup/) と同じ内容にする。プラグインの名前と `requirements.txt` は、配布物の manifest の位置から求めるので、写したまま直さずに使える。
+同じリポジトリの複数のプラグインで使うなら、2 つのスクリプトと `check-workspace.mjs` を `sources/_shared/venv/` に 1 組だけ置き、`targets.json` の `shared` に `venv` と書く。配布物では `scripts/_shared/venv/` に入る。このとき、`scripts/setup/` には `requirements.txt` だけを置く。
+
 ### 5.2 決まり
 
 - 環境はプラグインで 1 つ。Skill の下に、環境を作るスクリプトや `requirements.txt` を置かない。
@@ -87,6 +90,8 @@ bash "$PLUGIN_DIR/scripts/setup/setup_venv.sh" -WorkDir "$TASK_DIR/workspace"
 "$TASK_DIR/workspace/.venv/Scripts/python.exe" "$PLUGIN_DIR/scripts/<業務>/main.py"   # Windows。ほかの OS は bin/python
 bash "$PLUGIN_DIR/scripts/setup/teardown_venv.sh" -WorkDir "$TASK_DIR/workspace" --apply
 ```
+
+Git の外で使うことを認めるプラグインでは、利用者が指定したフォルダの `workspace` を渡し、`--outside-git` を付ける。Git の中では使えない。
 
 案件ごとに長く使う環境（project-harness の撮影など）と、フックが使う環境（skill-router など）は、作る条件と置き場が違う。それぞれのプラグインの手順に従う。
 

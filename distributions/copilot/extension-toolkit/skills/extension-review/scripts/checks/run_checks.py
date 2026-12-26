@@ -1941,6 +1941,20 @@ def script_fences(text: str, *, powershell_only: bool = False) -> Iterator[tuple
             body.append(line.strip())
 
 
+def _uses_shared_setup(plugin: pathlib.Path, files: set[pathlib.Path]) -> bool:
+    """環境のスクリプトを共有の正本（sources/_shared/venv/）から使うか。配布物では複製、正本では targets.json の shared で見る。"""
+    if all(plugin / "scripts" / "_shared" / "venv" / name in files for name in ("setup_venv.sh", "teardown_venv.sh")):
+        return True
+    package = new_package(plugin)
+    if package is None or package.layout != "source":
+        return False
+    try:
+        shared = json.loads(read_text_safe(plugin.parent / "targets.json") or "").get("shared")
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(shared, list) and "venv" in shared
+
+
 def _check_python_setup(plugin: pathlib.Path, setup: pathlib.Path, sources: list[pathlib.Path],
                         files: set[pathlib.Path], collector: IssueCollector) -> None:
     """SP-3 の外部依存を静的に検出する。検査対象の Python は実行しない。setup は共通のセットアップの置き場。"""
@@ -1958,7 +1972,7 @@ def _check_python_setup(plugin: pathlib.Path, setup: pathlib.Path, sources: list
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 imports.add(node.module.partition(".")[0])
     if imports - local - sys.stdlib_module_names:
-        for name in ("setup_venv.sh", "teardown_venv.sh", "requirements.txt"):
+        for name in ("requirements.txt",) if _uses_shared_setup(plugin, files) else ("setup_venv.sh", "teardown_venv.sh", "requirements.txt"):
             path = setup / name
             if path not in files or not (read_text_safe(path) or "").strip():
                 collector.add("High", "外部 Python 依存の共通セットアップ不足", path,

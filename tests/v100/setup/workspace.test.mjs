@@ -109,3 +109,46 @@ test('引数の誤りは、何も作らずに 2 で終わる', () => {
   for (const args of [[], ['setup'], ['setup', '-WorkDir'], ['setup', '-WorkDir', workspace, '--unknown'], ['setup', '-WorkDir', workspace, '-MinPythonVersion', 'x'], ['teardown', '-WorkDir', workspace, '--install-existing']]) assert.equal(run(...args).status, 2, args.join(' '))
   assert.ok(!existsSync(workspace))
 })
+
+// 6 つのプラグインが使う共有の正本と、extension-toolkit が手本として配る写し。
+const shared = join(repo, 'sources/_shared/venv')
+test('共有の正本と、extension-toolkit の scripts/setup/ が一致する', () => {
+  for (const file of ['check-workspace.mjs', 'setup_venv.sh', 'teardown_venv.sh']) assert.equal(readFileSync(join(shared, file), 'utf8'), readFileSync(join(dirname(script), file), 'utf8'), file)
+})
+
+test('プラグインの名前と依存の一覧を、配布物のルートから求める', () => {
+  for (const [index, manifest] of ['plugin.json', '.claude-plugin/plugin.json'].entries()) {
+    const dist = join(folder, `dist${index}`)
+    const at = join(dist, 'scripts/_shared/venv/check-workspace.mjs')
+    mkdirSync(dirname(at), { recursive: true })
+    writeFileSync(at, readFileSync(join(shared, 'check-workspace.mjs')))
+    const setup = work => spawnSync(process.execPath, [at, 'setup', '-WorkDir', work], { cwd: root, encoding: 'utf8' })
+    assert.match(setup(workspace).stderr, /プラグインの名前が分からない/)
+    mkdirSync(dirname(join(dist, manifest)), { recursive: true })
+    writeFileSync(join(dist, manifest), JSON.stringify({ name: 'demo' }))
+    // 依存の一覧が無いところまで進む。そこまでに、作業フォルダには何も作らない。
+    const missing = `依存の一覧が無い: ${join(dist, 'scripts/setup/requirements.txt')}`
+    for (const work of [workspace, join(task, 'workspace/demo/workspace')]) { const result = setup(work); assert.equal(result.status, 1); assert.ok(result.stderr.includes(missing), result.stderr) }
+    assert.match(setup(join(task, 'workspace/other/workspace')).stderr, /でない/)
+    assert.equal(existsSync(workspace), false)
+  }
+})
+
+// 利用者が指定したフォルダを作業先にする場合（作業 ID と進捗は無い）。
+test('Git の外では、指定したフォルダの workspace だけを --outside-git で受け入れる', () => {
+  const plain = join(folder, '資料 置き場')
+  mkdirSync(plain)
+  const outside = input => run(input, '--outside-git')
+  assert.equal(outside(join(plain, 'workspace')).status, 0, outside(join(plain, 'workspace')).stderr)
+  rejects(join(plain, 'workspace'), /でない/)
+  for (const [input, reason] of [[plain, /workspace でない/], [join(folder, '無い/workspace'), /フォルダが無い/], [join(root, 'workspace'), /Git の管理下/], [workspace, /Git の管理下/], [`${plain}/x/../workspace`, /\.\./]]) {
+    const result = outside(input)
+    assert.equal(result.status, 1, `受け入れた: ${input}`)
+    assert.match(result.stderr, reason)
+  }
+  mkdirSync(join(plain, 'workspace/.venv'), { recursive: true })
+  assert.match(outside(join(plain, 'workspace')).stderr, /Python の環境でない/)
+  const alias = join(folder, '別名')
+  symlinkSync(plain, alias, 'junction')
+  assert.match(outside(join(alias, 'workspace')).stderr, /リンクか別の綴り/)
+})

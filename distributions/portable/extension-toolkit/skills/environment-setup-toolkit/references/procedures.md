@@ -4,7 +4,7 @@
 
 | 記号 | 内容 |
 |---|---|
-| `SETUP` | 対象プラグインの、環境を作るスクリプトの置き場。新構成の正本（`core/`）と配布物では `scripts/setup/`、旧構成では `references/scripts/setup/`。`setup_venv.sh`・`teardown_venv.sh`・`check-workspace.mjs`・`requirements.txt` がある |
+| `SETUP` | 対象プラグインの、環境を作るスクリプトの置き場。新構成の正本（`core/`）と配布物では `scripts/setup/`、旧構成では `references/scripts/setup/`。`setup_venv.sh`・`teardown_venv.sh`・`check-workspace.mjs`・`requirements.txt` がある。共有の正本を使うプラグイン（`targets.json` の `shared` に `venv` がある）では、配布物の `scripts/_shared/venv/` で、`requirements.txt` だけが `scripts/setup/` にある |
 | `TASK` | 作業フォルダ（`.agent/.local/work/<作業 ID>/`） |
 | `WORKSPACE` | `TASK/workspace`。1 つの作業を複数のプラグインで分けるときは `TASK/workspace/<プラグイン名>/workspace` |
 | `PY` | 環境の中の Python。Windows は `WORKSPACE/.venv/Scripts/python.exe`、Linux は `WORKSPACE/.venv/bin/python` |
@@ -20,6 +20,7 @@
 | `--min-python-version` | `-MinPythonVersion`。`3.11` や `3.11.2` の形 |
 | `--non-interactive` | スキルだけが解釈する。スクリプトには渡さない |
 
+`--outside-git` は、Git の外で使うことを手順に書いてあるプラグインでだけ、利用者が指定したフォルダの `workspace` と一緒に渡す。
 `--apply`（撤去）と `--install-existing`（今ある環境への導入）は、対象と内容への承認を得てから、その操作だけに足す。
 終了コードは、成功が 0、引数の誤りが 2、それ以外の失敗が 1。
 

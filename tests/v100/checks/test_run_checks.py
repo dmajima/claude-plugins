@@ -342,6 +342,24 @@ class PythonTest(Fixture):
             self.write(f"{core}/references/scripts/setup/{name}", "x\n")
         self.assertEqual(len(self.places(self.scan(core), SETUP_MISSING)), 3)
 
+    def test_shared_scripts_need_only_the_list_of_dependencies(self):
+        # sources/_shared/venv/ を使うプラグイン（scripts-policy.md の 5.1 節）。
+        core = self.new_plugin()
+        self.write(f"{core}/scripts/read/main.py", "import outside_library\n")
+        targets = f"{core.rsplit('/', 1)[0]}/targets.json"
+        before = json.loads((self.repo / targets).read_text(encoding="utf-8"))
+        for shared, missing in ((["work"], 3), ("venv", 3), (["work", "venv"], 1)):
+            with self.subTest(shared=shared):
+                self.write(targets, {**before, "shared": shared})
+                self.assertEqual(len(self.places(self.scan(core), SETUP_MISSING)), missing)
+        self.write(f"{core}/scripts/setup/requirements.txt", "outside-library==1.0\n")
+        self.assertEqual(self.places(self.scan(core), SETUP_MISSING), [])
+        output = self.place_output("codex")
+        self.assertEqual(len(self.places(self.scan(output), SETUP_MISSING)), 2)
+        for name in ("setup_venv.sh", "teardown_venv.sh"):
+            self.write(f"{output}/scripts/_shared/venv/{name}", "exit 0\n")
+        self.assertEqual(self.places(self.scan(output), SETUP_MISSING), [])
+
     def test_output_alone_is_checked_with_the_new_place(self):
         core = self.new_plugin()
         self.write(f"{core}/scripts/read/main.py", "import outside_library\n")

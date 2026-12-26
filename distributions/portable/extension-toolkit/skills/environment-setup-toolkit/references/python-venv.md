@@ -33,7 +33,7 @@
 
 ## 3. 依存
 
-- 依存の一覧は、プラグインに 1 つ（`scripts/setup/requirements.txt`）。スキルごとに分けない。
+- 依存の一覧は、プラグインに 1 つ（`scripts/setup/requirements.txt`）。スキルごとに分けない。共有の正本から環境のスクリプトを使うプラグインでも、同じ場所に置く。
 - 配布する一覧は、版を `==` で固定し、全ての依存に SHA-256 を付ける（[scripts-policy.md](../../../references/policies/scripts-policy.md)）。
 - 依存は、環境の中の Python から入れる。システムの Python、シェルの設定、`pip` 自身は変えない。
 - 今ある環境に依存を足すと、同じ環境を使うほかのスキルにも影響する。足す前に伝える。

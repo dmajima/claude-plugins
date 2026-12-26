@@ -1,12 +1,21 @@
 // 作業用の Python 環境を作る・消す前に、置き場が正しい作業フォルダであることを確かめる。
 // 対象のプロジェクトを、プラグインの導入先から推測しない。
+// 同じ内容を sources/_shared/venv/ と extension-toolkit の scripts/setup/ に置く。直すときは両方を直す。
 import { execFileSync } from 'node:child_process'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const scripts = dirname(fileURLToPath(import.meta.url))
-const plugin = 'extension-toolkit'
+// 使うプラグインの名前と依存の一覧は、このスクリプトを含む配布物のルートから求める。
+const [home, plugin] = (() => {
+  for (let dir = scripts; dir !== dirname(dir); dir = dirname(dir)) for (const file of ['plugin.json', '.claude-plugin/plugin.json']) {
+    if (!existsSync(join(dir, file))) continue
+    const { name } = JSON.parse(readFileSync(join(dir, file), 'utf8'))
+    if (typeof name === 'string' && /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(name)) return [dir, name]
+  }
+  return [scripts, null]
+})()
 // Windows は、起こす側の作業ディレクトリの実行ファイルを PATH より先に探す。開いたリポジトリを作業ディレクトリにしない。
 process.env.NoDefaultCurrentDirectoryInExePath = '1'
 
@@ -18,11 +27,33 @@ function taskId(name) {
   return date.getUTCMonth() === Number(month) - 1 && date.getUTCDate() === Number(day)
 }
 
+// Git の外で、利用者が指定したフォルダを作業先にする場合の確かめ。作業 ID と進捗は無い。
+function verifyOutside(workspace, stop) {
+  const folder = dirname(workspace)
+  if (basename(workspace) !== 'workspace') stop('<指定したフォルダ>/workspace でない')
+  const given = lstatSync(folder, { throwIfNoEntry: false })
+  if (!given) stop('指定したフォルダが無い')
+  if (given.isSymbolicLink() || realpathSync.native(folder) !== folder) stop('リンクか別の綴りを通っている')
+  if (!given.isDirectory()) stop('指定したものがフォルダでない')
+  for (let dir = folder; ; dir = dirname(dir)) {
+    if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) stop('Git の管理下にある。作業 ID を採る')
+    if (dirname(dir) === dir) break
+  }
+  const venv = join(workspace, '.venv')
+  for (const path of [workspace, venv]) {
+    const info = lstatSync(path, { throwIfNoEntry: false })
+    if (info && (!info.isDirectory() || info.isSymbolicLink() || realpathSync.native(path) !== path)) stop('途中にリンクか、ディレクトリでないものがある')
+  }
+  if (existsSync(venv) && !existsSync(join(venv, 'pyvenv.cfg'))) stop('.venv が Python の環境でない')
+  return { ignored: null }
+}
+
 // 正しい作業フォルダなら { ignored } を返す。ignored は、.agent/.local/ が Git の除外の設定に入っているか。Git の外では null。
-function verify(input) {
+function verify(input, outside = false) {
   const stop = reason => { throw Error(`作業フォルダとして使えない: ${reason}`) }
   if (/(^|[\\/])\.\.([\\/]|$)/.test(input)) stop('.. を含む')
   const workspace = resolve(input)
+  if (outside) return verifyOutside(workspace, stop)
   // 委譲されたプラグインは、同じ作業の workspace/<プラグイン名>/workspace に、自分の環境を持てる。
   const scoped = basename(dirname(workspace)) === plugin && basename(resolve(workspace, '../..')) === 'workspace'
   const task = scoped ? resolve(workspace, '../../..') : dirname(workspace)
@@ -58,13 +89,13 @@ function verify(input) {
   }
 }
 
-const usage = `使い方: node check-workspace.mjs <workspace>
-        node check-workspace.mjs setup -WorkDir <workspace> [-RequirementsPath <file>] [-MinPythonVersion X.Y] [--install-existing]
-        node check-workspace.mjs teardown -WorkDir <workspace> [--apply]`
+const usage = `使い方: node check-workspace.mjs <workspace> [--outside-git]
+        node check-workspace.mjs setup -WorkDir <workspace> [-RequirementsPath <file>] [-MinPythonVersion X.Y] [--install-existing] [--outside-git]
+        node check-workspace.mjs teardown -WorkDir <workspace> [--apply] [--outside-git]`
 
 function options(setup, args) {
   const names = { '-WorkDir': 'work', '--work-dir': 'work', ...(setup && { '-RequirementsPath': 'requirements', '--requirements-path': 'requirements', '-MinPythonVersion': 'minimum', '--min-python-version': 'minimum' }) }
-  const flags = setup ? { '--install-existing': 'install' } : { '--apply': 'apply' }
+  const flags = { ...(setup ? { '--install-existing': 'install' } : { '--apply': 'apply' }), '--outside-git': 'outside' }
   const order = setup ? ['work', 'requirements', 'minimum'] : ['work']
   const found = {}
   const wrong = () => { throw Object.assign(Error(usage), { exitCode: 2 }) }
@@ -81,12 +112,14 @@ function options(setup, args) {
 
 function main([action, ...args]) {
   if (!['setup', 'teardown'].includes(action)) {
-    if (!action || args.length) throw Object.assign(Error(usage), { exitCode: 2 })
-    return report(verify(action))
+    const outside = args.length === 1 && args[0] === '--outside-git'
+    if (!action || action.startsWith('-') || args.length && !outside) throw Object.assign(Error(usage), { exitCode: 2 })
+    return report(verify(action, outside))
   }
+  if (!plugin) throw Error('プラグインの名前が分からない。配布物の中のスクリプトを使う')
   const setup = action === 'setup'
   const given = options(setup, args)
-  const state = verify(given.work)
+  const state = verify(given.work, given.outside)
   const venv = resolve(given.work, '.venv')
   // 作ったプラグインの印。ほかのプラグインや利用者の環境を、書き換えたり消したりしない。
   const marker = join(venv, '.agent-venv-owner')
@@ -113,7 +146,7 @@ function main([action, ...args]) {
       return report(state)
     }
   }
-  const requirements = resolve(given.requirements ?? join(scripts, 'requirements.txt'))
+  const requirements = resolve(given.requirements ?? join(home, 'scripts/setup/requirements.txt'))
   if (!lstatSync(requirements, { throwIfNoEntry: false })?.isFile()) throw Error(`依存の一覧が無い: ${requirements}`)
   if (!/^\s*--hash=|\s--hash=/m.test(readFileSync(requirements, 'utf8'))) console.log(`注意: 依存の一覧に、内容を確かめるための SHA-256（--hash）が無い: ${requirements}`)
   const python = join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
@@ -127,7 +160,7 @@ function main([action, ...args]) {
   if (!existing) {
     mkdirSync(venv, { recursive: true })
     run(launcher, '-I', '-m', 'venv', venv)
-    verify(given.work)
+    verify(given.work, given.outside)
     writeFileSync(marker, owner, { flag: 'wx' })
   }
   run(python, '-I', '-m', 'pip', 'install', '--disable-pip-version-check', '-r', requirements)
