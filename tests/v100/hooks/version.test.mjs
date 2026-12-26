@@ -80,6 +80,47 @@ test('V100-07 取り込んだプラグインは、commit の前も後も、旧�
   assert.deepEqual(seen(stop(both)), stale(source('demo', '1.10.0', '1.9.0')))
 })
 
+test('V100-07 main を取り込む途中では、この枝で変えていないプラグインの版を知らせない', () => {
+  const shared = 'sources/_shared/launch/launch.sh'
+  const repository = new Repository(undefined, { ...mixed, 'README.md': '一覧\n' })
+  repository.git('checkout', '-q', '-b', 'work')
+  repository.write({ [skill]: 'この枝で直した\n', 'README.md': '一覧 この枝\n' }).commit('この枝の変更')
+  // main では、ほかのプラグインと共有の正本が変わり、版も上がっている。
+  repository.git('checkout', '-q', 'main')
+  repository.write({ 'sources/other/core/README.md': 'main で直した\n', [manifest('other')]: version('0.5.0'), [shared]: 'main で直した\n', [manifest('demo')]: version('1.3.0'), 'README.md': '一覧 main\n' }).commit('main の変更')
+  repository.git('checkout', '-q', 'work')
+  assert.throws(() => repository.git('merge', '-q', '--no-edit', 'main'), '検体の確かめ: README が衝突する')
+  repository.write({ 'README.md': '一覧 両方\n' })
+  const command = 'git add README.md && git commit --no-edit'
+  // この commit に入る変更（HEAD との差。contracts.md の 6.1）は、main の内容だけである。
+  for (const line of [command, 'git commit -a --no-edit']) assert.deepEqual(seen(commit(repository, line)), nothing, line)
+  // 応答の終わりには、公開の枝から分かれた後の commit も見る。この枝で変えた demo だけは、公開中の 1.3.0 より上にする必要がある。
+  assert.deepEqual(seen(stop(repository)), stale(source('demo', '1.3.0')))
+  repository.stage('README.md')
+  assert.deepEqual(seen(commit(repository, 'git commit --no-edit')), nothing)
+  // 取り込みと一緒に demo も直すなら、その分は知らせる。
+  repository.write({ [skill]: '取り込みと一緒に直した\n' }).stage(skill)
+  assert.deepEqual(seen(commit(repository, 'git commit --no-edit')), stale(source('demo', '1.3.0')))
+  repository.write({ [manifest('demo')]: version('1.3.1') }).stage(manifest('demo'))
+  assert.deepEqual(seen(commit(repository, 'git commit --no-edit')), nothing)
+  assert.deepEqual(seen(stop(repository)), nothing)
+  repository.commit('取り込んだ')
+  assert.deepEqual(seen(stop(repository)), nothing)
+})
+
+test('V100-07 公開の内容へ戻しただけなら、知らせない。まだ追跡していないファイルを足せば知らせる', () => {
+  const repository = branch(new Repository(undefined, mixed)).write({ [skill]: '直した\n' }).commit()
+  const demo = stale(source('demo', '1.2.0'))
+  assert.deepEqual(seen(stop(repository)), demo)
+  repository.git('checkout', '-q', 'main', '--', skill)
+  assert.deepEqual(seen(commit(repository)), nothing)
+  assert.deepEqual(seen(stop(repository)), nothing)
+  repository.write({ 'sources/demo/core/references/new.md': '足した\n' })
+  assert.deepEqual(seen(stop(repository)), demo)
+  assert.deepEqual(seen(commit(repository)), nothing, '索引には入っていない')
+  assert.deepEqual(seen(commit(repository, 'git add -A && git commit -m x')), demo)
+})
+
 test('V100-07 公開の枝の版を読めなければ、HEAD から上がっていても未検査と知らせる', () => {
   const old = 'plugins/demo/.claude-plugin/plugin.json'
   for (const [path, text] of [[manifest('demo'), '{'], [manifest('demo'), version('1.2')], [old, '{'], [old, '{}']]) {

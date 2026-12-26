@@ -94,8 +94,18 @@ export function comparing(root) {
   return drivers.flatMap(driver => ['-c', `${driver}.clean=`, '-c', `${driver}.process=`, '-c', `${driver}.required=false`])
 }
 // 基準のコミットから変わったパス（消えたものを含む）。
+// git diff は、時刻だけが違うファイルがあると索引を書き直し、リポジトリに置かれたフック（post-index-change）を起こす。--no-optional-locks では
+// 止まらないので、書き直しをやめさせて、時刻だけが違うものは中身を比べて除く。
 export function changedPaths(root, commit, options = [], paths = []) {
-  return gitBytes(root, ...comparing(root), 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=dirty', '--name-only', '-z', '--relative', ...options, commit, '--', ...paths).toString('utf8').split('\0').filter(Boolean)
+  const safe = comparing(root)
+  const lines = (...args) => gitBytes(root, ...args).toString('utf8').split('\0').filter(Boolean)
+  const found = [...new Set(lines(...safe, '-c', 'diff.autoRefreshIndex=false', 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=dirty', '--name-only', '-z', '--relative', ...options, commit, '--', ...paths))]
+  if (!found.length) return found
+  const before = new Map(lines('ls-tree', '-r', '-z', commit, '--', ...paths).map(line => /^\d+ \w+ ([0-9a-f]+)\t([\s\S]+)$/.exec(line)).map(([, oid, path]) => [path, oid]))
+  const present = found.filter(path => before.has(path) && !path.includes('\n') && lstatSync(join(root, path), { throwIfNoEntry: false })?.isFile())
+  const now = present.length ? runGit(root, [...safe, 'hash-object', '--stdin-paths'], present.join('\n') + '\n').toString('utf8').split('\n') : []
+  const same = new Set(present.filter((path, i) => now[i] === before.get(path)))
+  return found.filter(path => !same.has(path))
 }
 // コミットしていない内容のあるパス。Git の外では null。
 export function uncommitted(root, places, { ignored = false } = {}) {

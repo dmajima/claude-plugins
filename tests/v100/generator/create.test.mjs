@@ -173,6 +173,20 @@ describe('V100-10(a) 追加（add-*）', { concurrency: 6 }, () => {
     assertUnchanged(before, snapshot(root))
   })
 
+  test('V100-06(a) 種類の判定に使う項目を持たないイベントには、登録しない。登録すると、いつも失敗する', async t => {
+    const root = await empty(t)
+    assertPassed(await create(root))
+    const before = snapshot(root)
+    const hook = (kind, event) => add(root, 'add-hook', '--feature', `some-${kind}`, '--kind', kind, '--target', 'claude-code,codex', '--event', event, '--description', '検体')
+    for (const [kind, event] of [['context', 'SubagentStart'], ['context', 'PreToolUse'], ['context', 'SessionEnd'], ['lifecycle', 'Stop'], ['lifecycle', 'UserPromptSubmit'], ['lifecycle', 'codex/SubagentStop']]) {
+      const result = await hook(kind, event)
+      assert.equal(result.code, 1, `${kind} ${event}`)
+      assert.match(result.data.message, /判定に使う項目が無い|イベントが指定されていない/, `${kind} ${event}`)
+    }
+    assertUnchanged(before, snapshot(root))
+    for (const [kind, event] of [['context', 'UserPromptSubmit'], ['lifecycle', 'PreCompact'], ['advice', 'SubagentStop']]) assertPassed(await hook(kind, event), `${kind} ${event}`)
+  })
+
   test('V100-08(a) 守りの目印は、利用者単位の領域からの相対だけを受ける。書き間違えると、守りがいつも働かない', async t => {
     const root = await empty(t)
     assertPassed(await create(root))

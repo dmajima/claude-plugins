@@ -23,6 +23,8 @@ const scaffold = join(process.env.V100_GENERATOR ?? join(root, 'sources/extensio
 const toolkit = (operation, ...args) => execFileSync(process.execPath, [scaffold, operation, '--root', market.root, '--name', 'probe', ...args, '--apply'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
 toolkit('create', '--author', 'Example', '--description', '検体', '--target', 'claude-code,codex')
 for (const [kind, names] of Object.entries(events)) toolkit('add-hook', '--feature', `probe-${kind}`, '--kind', kind, '--target', 'claude-code,codex', ...names.flatMap(name => ['--event', name]), '--description', '検体')
+// 秒数の違う機能を、後から足す。自分で終える上限は、15 秒のものが 12 秒、4 秒のものが 1 秒になる。
+toolkit('add-hook', '--feature', 'probe-short', '--kind', 'guard', '--target', 'claude-code,codex', '--event', 'PreToolUse', '--description', '検体', '--timeout', '4')
 toolkit('build')
 const built = host => market.at(`distributions/${targets[host]}/probe`)
 
@@ -97,6 +99,25 @@ test('V100-08 雛形の入口は、ホストの入力を、種類ごとの Schem
     assert.deepEqual(rest, { formatVersion: 1, feature: `probe-${kind}`, ...expected }, label)
     assert.ok(until > start && until < start + 60000, label)
   }, 4)
+})
+
+test('V100-08 雛形の入口は、自分で終える上限を、機能ごとに登録した秒数から決める', async () => {
+  await each(hosts, async host => {
+    const dist = join(fresh('遅い判定'), 'probe')
+    cpSync(built(host), dist, { recursive: true })
+    // どちらの判定も 1.6 秒かかる。
+    for (const [feature, kind] of [['probe-guard', 'guard'], ['probe-short', 'guard']]) {
+      writeFileSync(join(dist, `scripts/hooks/${feature}.mjs`), `export async function run() {
+  await new Promise(done => setTimeout(done, 1600))
+  return { formatVersion: 1, feature: '${feature}', status: 'allow', reasons: [], count: 0, skills: [], detail: [] }
+}
+export const message = () => ''
+`)
+      const { status, stderr } = await execute(process.execPath, [join(dist, entries[host]), kind, feature], { input: JSON.stringify(samples.guard) })
+      const expected = feature === 'probe-short' ? [2, '[probe-short] blocked: TIME_LIMIT'] : [0, '']
+      assert.deepEqual([status, stderr.trim()], expected, `${host} ${feature}`)
+    }
+  })
 })
 
 test('V100-08 雛形の助言は、対象の作業ツリーを 1 つに決められなければ、共通処理を呼ばずに未検査にする', async () => {

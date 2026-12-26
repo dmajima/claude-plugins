@@ -4,8 +4,9 @@ import { readFileSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 const [kind, feature] = process.argv.slice(2)
-const modules = {
-{{modules}}
+// 機能ごとの、共通処理の読み込みと、自分で終える上限（ミリ秒）。上限は、hooks.json の打ち切りの秒数より短くする。過ぎると、ホストに打ち切られて理由が残らない。
+const features = {
+{{features}}
 }
 
 // --- ホストの入力から、共通処理の入力へ ----------------------------------------------------------------------
@@ -80,9 +81,9 @@ function answer(event, result, message) {
 
 try {
   const parts = await import('{{root}}/scripts/_shared/launch/entry.mjs')
-  const load = modules[feature]
+  const { load, limitMs = 10000 } = features[feature] ?? {}
   await parts.serve({
-    kind, feature, limitMs: {{limit}},
+    kind, feature, limitMs,
     failed: (code, input) => kind === 'advice' && input?.hook_event_name ? notify(input.hook_event_name, `${label()} 未検査（${code}）`) : '',
     handler: async (input, until) => {
       const request = requestOf(input, until, parts)

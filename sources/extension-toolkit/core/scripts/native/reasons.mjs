@@ -91,6 +91,7 @@ export const reasons = {
   HOOK_PORTABLE: ['native', 'error', '標準版は固有機能を持たない。未対応（unsupported）に分類する'],
   HOOK_EVENT: ['native', 'error', 'そのホストに無いイベント'],
   HOOK_ENTRY: ['native', 'warning', 'フックの入口（run.mjs）に、登録した機能の ID が無い。守りなら、いつも止まる'],
+  HOOK_LIMIT: ['native', 'warning', 'フックの入口が自分で終える上限が、登録した打ち切りの秒数以上になっている。ホストに打ち切られて、理由が残らない'],
   HOOK_OVERLAP: ['native', 'warning', '同じ機能の 2 つの matcher が重なるかを、機械では決められない。重なると、同じ判定が 2 回出る'],
   HOOK_HANDLER: ['native', 'error', 'フックの登録の形が正しくないか、生成器が決める項目を書いている'],
   GUARD_UNSUPPORTED: ['native', 'error', '拒否を保証できない配布先に、守りを出力しようとしている'],

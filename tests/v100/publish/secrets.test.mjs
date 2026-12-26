@@ -81,7 +81,8 @@ const harmless = {
   '予約されたホスト名': ['example.com', 'api.example.org', 'db.invalid'].map(name => `https://app:${draw('reserved', 20)}@${name}/`),
   // 8.2 節: 台帳は、tree SHA とダイジェストを必ず持つ。
   '要約値': [`"tree": "${draw('tree', 40, '0123456789abcdef')}"`, `"digest": "${draw('digest', 64, '0123456789abcdef')}"`],
-  '名前と、ふつうの語': ['パスワードは、利用者が入力する。password は保存しない。', 'token の有効期限は 3600 秒。', 'API_KEY を環境変数で渡す。', '"password": "required"', 'secret: "credentials-manager"']
+  '名前と、ふつうの語': ['パスワードは、利用者が入力する。password は保存しない。', 'token の有効期限は 3600 秒。', 'API_KEY を環境変数で渡す。', '"password": "required"', 'secret: "credentials-manager"'],
+  '認証の種類の名前に続くパスと、トークンの頭と同じ名前': ['Basic sources/example/core/skills/v2/SKILL.md', 'Bearer docs/v2/api/Reference1/index2.md', 'npm_config_registry_override_for_tests_only=1', 'pypi-publish-action-with-attestations-v2']
 }
 
 // --- 操作 ----------------------------------------------------------------------------------------------------

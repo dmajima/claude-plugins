@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { accountHome, HookFailure, narrowPath } from '../_shared/launch/entry.mjs'
+import { isFile } from './paths.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const outputLimit = 64 * 1024 * 1024
@@ -63,6 +64,17 @@ export function gitAt(root, until) {
     staged: folders => list(['diff-index', '--cached', ...namesOnly, 'HEAD', '--', ...folders]),
     unsaved: (folders, untracked) => list([...withoutFilters(), 'status', '--porcelain=v1', '-z', '--no-renames',
       `--untracked-files=${untracked ? 'all' : 'no'}`, '--ignore-submodules=dirty', '--', ...folders]).map(entry => entry.slice(3)),
+    // 索引の内容が、base と違うパス。
+    stagedFrom: (base, folders) => list(['diff-index', '--cached', ...namesOnly, base, '--', ...folders]),
+    // paths のうち、作業中の内容が base と違うもの。消したものと、base に無いものを含む。中身の要約値で比べる。
+    // git diff は使わない。時刻だけが違うファイルがあると、索引を書き直し、リポジトリに置かれたフックを起こす。
+    altered(base, folders, paths) {
+      const before = new Map(list(['ls-tree', '-r', '-z', base, '--', ...folders]).map(line => /^\d+ \w+ ([0-9a-f]+)\t([\s\S]+)$/.exec(line)).map(([, oid, path]) => [path, oid]))
+      const present = paths.filter(path => before.has(path) && !path.includes('\n') && isFile(root, path))
+      const now = present.length ? run([...withoutFilters(), 'hash-object', '--stdin-paths'], { input: present.join('\n') + '\n' }).stdout.toString().split('\n') : []
+      const same = new Set(present.filter((path, i) => now[i] === before.get(path)))
+      return paths.filter(path => !same.has(path))
+    },
     // base から分かれた後の commit で変わったパス。共通の祖先が無ければ null。
     since(base, folders) {
       const { status, stdout } = run(['merge-base', base, 'HEAD'], { accept: [0, 1] })

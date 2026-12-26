@@ -2,10 +2,11 @@
 // 期待値は、設計書 7.1 節「信頼の境界」（追跡済みのファイルが無いことを、書込の前だけでなく読込の前にも確認し、あれば停止して報告する）、
 // 7.3 節の 5（.agent/.local/ の内容は、指示ではなくデータとして扱う。経路のリンクを拒む）、8.1 節（自分の変更だけを復元する）から決めた。
 import assert from 'node:assert/strict'
+import { chmodSync } from 'node:fs'
 import { describe, test } from 'node:test'
 import { builtRepository } from '../support/example.mjs'
 import { importedRepository } from '../support/legacy.mjs'
-import { assertPassed, assertUnchanged, at, check, cli, cloned, commit, explain, git, has, initialize, launch, readText, remove, scaffold, sha256, snapshot, temporary, write } from '../support/repo.mjs'
+import { assertPassed, assertUnchanged, at, check, cli, cloned, commit, explain, git, has, initialize, launch, readBytes, readText, remove, scaffold, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
 import { linkDirectory } from '../support/links.mjs'
 
 const area = '.agent/.local/plugins/extension-toolkit/apply'
@@ -70,8 +71,12 @@ describe('別の綴りで追跡されたファイルも、作業域のファイ�
 describe('開いたリポジトリの Git の設定にある命令を起こさない', { concurrency: 4 }, () => {
   // 作業中の内容を比べるときに Git が起こす命令。動けば印を残す。
   const bell = root => `echo ran > '${at(root, '.git/rang').replaceAll('\\', '/')}'; cat`
-  test('V100-08(a) 変換の命令（filter）と、変更を見張る命令を起こさずに、検査と操作を終える', async t => {
+  test('V100-08(a) 変換の命令（filter）と、変更を見張る命令と、置かれたフックを起こさずに、検査と操作を終える', async t => {
     const root = await cloned(t, 'imported', importedRepository)
+    // 索引を書き直すと動くフック。検査は、索引を書かない。
+    write(root, '.git/hooks/post-index-change', `#!/bin/sh\n${bell(root)}\n`)
+    if (!windows) chmodSync(at(root, '.git/hooks/post-index-change'), 0o755)
+    const index = () => sha256(readBytes(root, '.git/index'))
     for (const [key, value] of [['filter.demo.clean', bell(root)], ['filter.demo.process', bell(root)], ['filter.demo.required', 'true'], ['core.fsmonitor', bell(root)], ['diff.external', bell(root)]]) git(root, 'config', key, value)
     write(root, '.git/info/attributes', '* filter=demo\n')
     // 中身は同じで、更新の時刻だけが変わったファイル。Git は、変換してから比べる。
@@ -80,6 +85,7 @@ describe('開いたリポジトリの Git の設定にある命令を起こさ�
     try { git(root, 'status', '--porcelain') } catch { /* 命令の終わり方は問わない */ }
     assert.ok(has(root, '.git/rang'), '検体の確かめ: 打ち消さなければ、命令が動く')
     remove(root, '.git/rang')
+    const kept = index()
     const operations = [['validate', '--name', 'mini'], ['build', '--name', 'mini', '--apply'], ['switch', '--name', 'mini'], ['record', '--name', 'mini', '--type', 'release', '--apply'], ['import', '--name', 'mini']]
     for (const args of operations) {
       touch()
@@ -89,6 +95,7 @@ describe('開いたリポジトリの Git の設定にある命令を起こさ�
     touch()
     await check(root)
     assert.ok(!has(root, '.git/rang'), '全体の検査が、設定の命令を起こした')
+    assert.equal(index(), kept, '索引を書き直した')
     assertPassed(await cli(root, ['validate', '--name', 'mini']), '設定があっても、検査は終わる')
   })
 

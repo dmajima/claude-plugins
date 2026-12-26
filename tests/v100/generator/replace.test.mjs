@@ -261,11 +261,17 @@ describe('V100-10(a) 作った直後', { concurrency: 4 }, () => {
     assertPassed(await hook('second-advice', 'SessionStart'))
     for (const target of ['claude-code', 'codex']) {
       const text = readText(root, `${adapter(target, 'fresh')}/run.mjs`)
-      for (const feature of ['first-advice', 'second-advice']) assert.match(text, new RegExp(`'${feature}': \\(\\) => import\\('[./]+/scripts/hooks/${feature}\\.mjs'\\)`), `${target} の ${feature}`)
+      for (const feature of ['first-advice', 'second-advice']) assert.match(text, new RegExp(`'${feature}': \\{ load: \\(\\) => import\\('[./]+/scripts/hooks/${feature}\\.mjs'\\)`), `${target} の ${feature}`)
     }
-    assertPassed(await cli(root, ['build', '--name', 'fresh', '--apply']))
+    const generated = await cli(root, ['build', '--name', 'fresh', '--apply'])
+    assertPassed(generated)
+    assert.ok(!generated.data.notes.some(note => note.includes('HOOK_LIMIT')), generated.data.notes.join('\n'))
+    // 登録の秒数だけを短くすると、自分で終える前に、ホストに打ち切られる。
+    editText(root, `${adapter('codex', 'fresh')}/hooks.json`, text => text.replace('"timeout": 15', '"timeout": 10'))
+    const shortened = await cli(root, ['plan', '--name', 'fresh'])
+    assert.deepEqual(shortened.data.notes.filter(note => note.includes('HOOK_LIMIT')).length, 1, shortened.data.notes.join('\n'))
     const path = `${adapter('codex', 'fresh')}/run.mjs`
-    editText(root, path, text => text.replace('const modules = {', 'const modules = { // 手を入れた'))
+    editText(root, path, text => text.replace('const features = {', 'const features = { // 手を入れた'))
     const before = readBytes(root, path)
     const third = await hook('third-advice', 'Stop')
     assertPassed(third)

@@ -232,6 +232,10 @@ export function addHook(root, args) {
   const wrong = (args.marker ?? []).find(item => !new RegExp(schemas.features.$defs.marker.pattern).test(item))
   if (wrong !== undefined) throw Error(`--marker は、利用者単位の領域（~/.agent/.local/plugins/${name}/）からの相対で指定する（例: window.json、control/*/window.json）: ${wrong}`)
   const watched = [...new Set(chosen.flatMap(specs).map(spec => spec.split(':')[0]))]
+  // 雛形の入口は、文脈の追加と開始・終了では、利用者の入力か、始まり方・終わる理由を読む。それを持たないイベントでは、いつも失敗する。
+  const readable = hookEvents.templateEvents[args.kind]
+  const silent = chosen.filter(target => target !== 'copilot').flatMap(specs).map(spec => spec.split(':')[0]).find(event => readable && !readable.includes(event))
+  if (silent) throw Error(`${silent} の入力には、${args.kind} の判定に使う項目が無い。${args.kind} は ${readable.join('・')} に登録する。ほかのイベントなら、種類を advice か guard にする`)
   const entry = { kind: args.kind, summary, module, shared: ['launch'], ...(args.kind === 'guard' && { markers: args.marker ? Object.fromEntries(watched.map(event => [event, args.marker])) : 'always' }) }
   plan.write(definitions, { ...data, features: { ...data.features, [feature]: entry } }, { update: true })
   plan.write(`${coreOf(name)}/${module}`, template('feature.mjs.tmpl', { summary, feature, plugin: name, states: { guard: 'allow・deny・error（deny と error には、理由コードを付ける）', context: '追加する文脈（context）・skipped・error', lifecycle: 'ok・skipped・error', advice: 'ok・finding・skipped・error' }[args.kind] }))
@@ -252,15 +256,15 @@ export function addHook(root, args) {
     }
     plan.write(path, { ...hooks, features: { ...hooks.features, [feature]: events } }, { update: true })
     const run = `${folder}/run.mjs`
-    if (read(root, run) === null) {
-      const root_ = target === 'claude-code' ? '..' : '../..'
-      plan.write(run, template('run.mjs.tmpl', { host: hosts[target].name, root: root_, limit: String(Math.max(1000, timeout * 1000 - 3000)), modules: `  '${feature}': () => import('${root_}/${module}')` }))
-    } else {
+    const root_ = target === 'claude-code' ? '..' : '../..'
+    const row = `  '${feature}': { load: () => import('${root_}/${module}'), limitMs: ${Math.max(1000, timeout * 1000 - 3000)} }`
+    if (read(root, run) === null) plan.write(run, template('run.mjs.tmpl', { host: hosts[target].name, root: root_, features: row }))
+    else {
       // 雛形から作った入口なら、処理の一覧に足す。書き方を変えてある入口は、人が足す。
       const before = decode(plan.current(run))
-      const after = before.replace(/^const modules = \{\n((?: {2}'[a-z0-9-]+': \(\) => import\('[^'\n]+'\),?\n)+)\}$/m, (_, rows) => `const modules = {\n${rows.trimEnd().replace(/,?$/, ',')}\n  '${feature}': () => import('${target === 'claude-code' ? '..' : '../..'}/${module}')\n}`)
+      const after = before.replace(/^const features = \{\n((?: {2}'[a-z0-9-]+': \{ load: \(\) => import\('[^'\n]+'\), limitMs: \d+ \},?\n)+)\}$/m, (_, rows) => `const features = {\n${rows.trimEnd().replace(/,?$/, ',')}\n${row}\n}`)
       if (after !== before) plan.write(run, after, { update: true })
-      else plan.notes.push(`${run} に、${feature} の読み込みを足す`)
+      else plan.notes.push(`${run} に、${feature} の読み込みと、自分で終える上限を足す:${row.slice(1)}`)
     }
   }
   needNode(plan, name, args.kind === 'guard' ? 'フックに使う。無いと、守りの対象があるときの操作は止まる' : 'フックに使う。無いと、調べずに通す', chosen)

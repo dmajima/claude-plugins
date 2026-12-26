@@ -68,7 +68,8 @@ test('V100-15 既に入っている秘密値は、読むときも渡さない。
 test('V100-15 伏せ字、見本、ふつうの文は、秘密値とみなさない', async () => {
   const { sample, task, sha } = await handed('作業')
   const texts = ['gh' + 'p_' + 'x'.repeat(36), 'gh' + 'p_' + '1234...', 'Bearer authentication-is-required-here', 'Basic の認証ではなく、鍵の置き場だけを書く', 'AKIA で始まる鍵',
-    ['-----BEGIN', 'PRIVATE', 'KEY-----'].join(' ') + ' ... -----END', '0123456789abcdef0123456789abcdef01234567']
+    ['-----BEGIN', 'PRIVATE', 'KEY-----'].join(' ') + ' ... -----END', '0123456789abcdef0123456789abcdef01234567',
+    'Basic sources/example/core/skills/v2/SKILL.md を直した', 'Bearer docs/v2/api/Reference1/index2.md を読む', 'npm_config_registry_override_for_tests_only を外した']
   await sample.pass(put('--sha', (await sample.pass(['settings', 'get', ...place])).sha, '--apply'), { input: JSON.stringify({ formatVersion: 1, texts }) })
   await sample.pass(sample.update(task, sha, '--done', texts.join(' / '), '--apply'))
 })

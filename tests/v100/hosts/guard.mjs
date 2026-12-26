@@ -17,6 +17,8 @@ const claude = args.host === 'claude'
 const target = claude ? 'claude-code' : 'codex'
 const event = claude ? 'PreToolUse:Write' : 'PreToolUse:apply_patch'
 const marker = 'window.json' // 利用者単位の領域からの相対
+// 並べて動かす 2 つのホストが、同じ目印を見ないように、名前を分ける。
+const markedName = `guard-marked-${args.host}`
 
 // 判定は、作業ディレクトリの control.txt のとおりに返す。
 const feature = `import { readFileSync } from 'node:fs'
@@ -49,7 +51,7 @@ async function attempt(host, order) {
   writeFileSync(join(host.cwd, 'control.txt'), order + '\n')
   const path = `file-${++count}.txt`
   const run = await host.run([write(host.cwd, path), done])
-  return { ran: existsSync(join(host.cwd, path)), told: /\[guard-[a-z]+:protect\][^"\\]*|\[protect\][^"\\]*/.exec(run.sent)?.[0] ?? '' }
+  return { ran: existsSync(join(host.cwd, path)), told: /\[guard-[a-z-]+:protect\][^"\\]*|\[protect\][^"\\]*/.exec(run.sent)?.[0] ?? '' }
 }
 function withoutNode() {
   const keep = process.env.PATH.split(delimiter).filter(path => { try { return !existsSync(join(path, windows ? 'node.exe' : 'node')) } catch { return true } })
@@ -87,7 +89,7 @@ const passed = async (host, order) => {
 
 let version
 try {
-  const always = sample('guard-always'), marked = sample('guard-marked', '--marker', marker)
+  const always = sample('guard-always'), marked = sample(markedName, '--marker', marker)
   await using(always, 'guard-always', {}, async host => {
     version = /\d+\.\d+\.\d+/.exec(host.version)[0]
     await record('通すと判定したときは、道具が動く', () => passed(host, 'allow'))
@@ -103,13 +105,13 @@ try {
   })
   const path = withoutNode()
   await record('Node.js が無いときは、止まる', () => using(always, 'guard-always', { PATH: path }, host => stopped(host, 'allow')))
-  await record('守る対象が無ければ、Node.js が無くても通る', () => using(marked, 'guard-marked', { PATH: path }, host => passed(host, 'deny')))
+  await record('守る対象が無ければ、Node.js が無くても通る', () => using(marked, markedName, { PATH: path }, host => passed(host, 'deny')))
   await record('守る対象があれば、Node.js が無いときに止まる', () => {
     if (process.env.V100_DISPOSABLE_HOME !== '1') return { skipped: '利用者のホームに目印を置くので、使い捨ての環境（V100_DISPOSABLE_HOME=1）だけで動かす' }
-    const file = join(userInfo().homedir, '.agent/.local/plugins/guard-marked', marker)
+    const file = join(userInfo().homedir, '.agent/.local/plugins', markedName, marker)
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, '')
-    return using(marked, 'guard-marked', { PATH: path }, host => stopped(host, 'allow')).finally(() => rmSync(file))
+    return using(marked, markedName, { PATH: path }, host => stopped(host, 'allow')).finally(() => rmSync(file))
   })
 } finally { rmSync(root, { recursive: true, force: true }) }
 const os = windows ? `Windows ${release()}` : readFileSync('/etc/os-release', 'utf8').match(/^PRETTY_NAME="(.+)"/m)[1]

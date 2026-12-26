@@ -231,6 +231,11 @@ function checkHooks(model, target, adapter, report) {
   if (enabled.length && entry === undefined) report.add('FEATURE_FILE', `${adapter.directory}/run.mjs`)
   // 1 つの入口が、機能 ID で処理を選ぶ。ID が書かれていなければ、読み込みを足し忘れている。
   else if (entry !== undefined) for (const id of enabled) if (!['"', "'", '`'].some(mark => entry.includes(mark + id + mark))) report.add('HOOK_ENTRY', `${adapter.directory}/run.mjs`, id)
+  // 雛形の入口は、機能ごとの上限を表に持つ。登録の秒数だけを直したときに、食い違いが残る。
+  for (const [, id, limit] of (entry ?? '').matchAll(/^ {2}'([a-z0-9-]+)': \{ load: [^\n]*?, limitMs: (\d+) \}/gm)) {
+    const seconds = Object.values(adapter.hooks[id] ?? {}).flat().flatMap(group => target === 'copilot' ? [group] : group?.hooks ?? []).map(item => item?.timeoutSec ?? item?.timeout).filter(Number.isInteger)
+    if (seconds.length && Number(limit) >= Math.min(...seconds) * 1000) report.add('HOOK_LIMIT', `${adapter.directory}/run.mjs`, `${id} の ${limit} ミリ秒と ${Math.min(...seconds)} 秒`)
+  }
   for (const [id, events] of Object.entries(adapter.hooks)) {
     const feature = model.features[id]
     // 登録があっても、出力するかは targets.json だけで決める。分類の無い機能だけを誤りとする。
