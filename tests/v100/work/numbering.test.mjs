@@ -216,6 +216,16 @@ test('V100-14 実際の時計でも、日本と日付の違う地域では、そ
   }
 })
 
+test('V100-14 案件の資料に長い空白の行があっても、行の長さに見合う時間で終わる', async () => {
+  const sample = project()
+  // 前の書き方では、時間が長さの 2 乗で伸び、この長さで 2 分を超えていた。
+  const blank = ' '.repeat(400_000)
+  sample.put('.agent/project.md', `# 案件\n${blank}あ\n${'| '.repeat(200_000)}あ\n- タイムゾーン UTC\n`)
+  const started = Date.now()
+  assert.equal((await sample.pass(['start', '--topic', '確認', '--goal', '目的'])).timezone, 'UTC')
+  assert.ok(Date.now() - started < 20_000, `${Date.now() - started} ミリ秒`)
+})
+
 test('V100-14 タイムゾーンの行が決まった書き方でないか、IANA の名前でなければ、採番せずに止まる', async () => {
   const names = ['Asia/Tokio', '日本時間', '+09:00', 'UTC+9', 'JST', 'pst', 'Asia/Tokyo（日本）', 'Asia/Tokyo UTC', '../UTC']
   // 読み飛ばすと、案件の指定に気付かずに日本時間を使うことになる。

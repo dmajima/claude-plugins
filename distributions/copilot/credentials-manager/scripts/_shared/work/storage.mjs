@@ -194,7 +194,10 @@ export function openStore(base) {
     const found = lockAt(relative)
     if (!found) return { facts: null, text: '今は解けているので、読み直してやり直す' }
     const { facts, text, expired } = describeLock(found, now)
-    return { facts, text: text + (expired ? '。10 分を超えて残っているので、利用者が確かめれば unlock で解ける' : '') }
+    // 前の版のスクリプトは、所有者の記録の代わりに、別のファイルを置く。unlock は、中身の分からないロックを解かない。
+    const advice = found.occupied ? '。所有者の記録のほかのものが入っているので、unlock では解けない。中身を確かめて、もう動いていなければ、このディレクトリを手で消す'
+      : expired ? '。10 分を超えて残っているので、利用者が確かめれば unlock で解ける' : ''
+    return { facts, text: text + advice }
   }
 
   return { stat, folder, list, read, create, replace, keepDraft, lockAt, release, exclusive, blocker }
