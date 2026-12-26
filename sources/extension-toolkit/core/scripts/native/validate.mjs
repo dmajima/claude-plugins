@@ -1,6 +1,6 @@
 // 1 つのプラグインの検証。正本、組み立てた結果、置いてある配布物、台帳を、区分ごとに判定する。
 import { readdirSync } from 'node:fs'
-import { adapterOf, compareVersions, coreOf, decode, exists, gitText, importOf, inside, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, parse, read, readBytes, sharedRoot, sourceOf, tryGit, treeSha } from './files.mjs'
+import { adapterOf, compareVersions, coreOf, decode, exists, gitText, hasGit, importOf, inside, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, parse, read, readBytes, sharedRoot, sourceOf, treeSha, tryGit, uncommitted } from './files.mjs'
 import { listsOutput } from './catalog.mjs'
 import { buildMap, emitTarget } from './emit.mjs'
 import { expansions, filesAt } from './exposure.mjs'
@@ -95,12 +95,9 @@ function checkVersion(root, base, name, built, ledger, report) {
       if (old && compareVersions(version, old) <= 0) report.add('VERSION_NOT_RAISED', where, `旧構成の ${old} から ${version}`)
     }
   } catch { /* 版の書式の誤りは、manifest の検査が報告する */ }
-  // 台帳にある版と同じ番号なら、内容も同じでなければならない。まだ掲載していない版の記録は、その後の版で置き換わる。
-  const state = foldLedger(ledger)
-  for (const release of state.releases) {
-    if (release.version !== version || !state.published.has(version)) continue
-    for (const output of built.outputs) if (release.outputs[output.target] && release.outputs[output.target].tree !== output.tree) report.add('VERSION_REUSED', where, `${version} の ${output.target}`)
-  }
+  // 一度でも掲載した版と同じ番号なら、内容も同じでなければならない。
+  const trees = foldLedger(ledger).published.get(version)
+  for (const output of built.outputs) if (trees?.[output.target] && trees[output.target] !== output.tree) report.add('VERSION_REUSED', where, `${version} の ${output.target}`)
 }
 
 // 増えた公開範囲が、この変更で足した承認待ちに全て書かれていること。
@@ -111,7 +108,8 @@ function checkScope(root, base, name, built, ledger, known, report) {
   return grown
 }
 
-// 既存の 2 ホストの実測。対応と表記した OS とホストの面の全てで、同じ内容（tree SHA）の合格が要る。
+// 既存の 2 ホストの実測。対応と表記した OS とホストの面の全てで、同じ内容（tree SHA）の合格が要る（設計書 8.3 節）。
+// 導入経路は、利用者が実際に通る GitHub のカタログで、機能ごとに 1 回は合格していること（11.1 節、V100-09）。
 // 任意の機能は、影響と代わりの手順を承認待ちに書いた制限付き承認でもよい。掲載していなければ、足りないことを知らせるだけにする。
 function checkEvidence(root, name, built, ledger, state, report) {
   const where = ledgerOf(name)
@@ -120,7 +118,9 @@ function checkEvidence(root, name, built, ledger, state, report) {
     const output = built.outputs.find(item => item.target === target)
     const settings = built.model.adapters[target]?.settings
     if (!output || !settings) continue
-    const live = ledger !== null && listsOutput(root, target, name) && !state.urgent.has(built.model.manifest.version)
+    const live = ledger !== null && listsOutput(root, target, name)
+    // 緊急の差し替えと例外は、その内容に限って、実測を後に回せる。
+    const urgent = state.urgent.findLast(item => item.version === built.model.manifest.version && item.trees?.[target] === output.tree)
     const places = (settings.os ?? []).flatMap(os => (settings.host?.surfaces?.length ? settings.host.surfaces : [undefined]).map(surface => ({ os, surface })))
     for (const id of built.model.classes[target].enabled) {
       // 同じ組み合わせを試し直したときは、後の結果を使う。
@@ -133,23 +133,47 @@ function checkEvidence(root, name, built, ledger, state, report) {
       const accepted = optional && agreed.has(`${target}/${id}`) ? ['pass', 'limited'] : ['pass']
       const failures = found.filter(result => result.verdict === 'fail')
       const missing = places.filter(({ os, surface }) => !found.some(result => accepted.includes(result.verdict) && result.os === os && (surface === undefined || result.surface === surface)))
+      const absent = missing.map(({ os, surface }) => [os, surface].filter(Boolean).join('・'))
+      if (!found.some(result => accepted.includes(result.verdict) && result.route === 'github')) absent.push('GitHub から導入した場合')
       if (failures.length) report.add('EVIDENCE_FAILED', where, `${target} の ${id}: ${failures.map(result => `${result.id} ${result.os ?? ''} ${result.surface ?? ''}`.trim()).join('、')}`)
-      else if (missing.length) report.add(live ? 'EVIDENCE_REQUIRED' : 'EVIDENCE_PENDING', where, `${target} の ${id}: ${missing.map(({ os, surface }) => [os, surface].filter(Boolean).join('・')).join('、')}`)
+      else if (absent.length) report.add(!live ? 'EVIDENCE_PENDING' : urgent ? 'EVIDENCE_DEFERRED' : 'EVIDENCE_REQUIRED', where, `${target} の ${id}: ${absent.join('、')}${live && urgent ? `。期限 ${urgent.due ?? 'の記録なし'}` : ''}`)
     }
   }
+  checkLimited(root, name, built, state, agreed, where, report)
 }
 
-function checkState(root, name, state, report) {
+// Copilot CLI 版は、実測の前に、制限付き承認で掲載できる（設計書 9.2 節）。全ての機能の影響と代わりの手順を、承認待ちに書く。
+// 掲載の後の実測の不合格では、既存の 2 ホストへのリリースを止めない。
+function checkLimited(root, name, built, state, agreed, where, report) {
+  const output = built.outputs.find(item => item.target === 'copilot')
+  if (!output || !listsOutput(root, 'copilot', name)) return
+  const absent = [], failed = []
+  for (const id of built.model.classes.copilot.enabled) {
+    const last = state.results.findLast(result => result.stage === 'c' && result.target === 'copilot' && result.feature === id && result.trees.copilot === output.tree)
+    if (last?.verdict === 'fail') failed.push(id)
+    else if (last?.verdict !== 'pass' && !agreed.has(`copilot/${id}`)) absent.push(id)
+  }
+  if (absent.length) report.add('LIMITED_UNDECLARED', where, `copilot の ${absent.join('、')}`)
+  if (failed.length) report.add('LIMITED_FAILED', where, `copilot の ${failed.join('、')}`)
+}
+
+function checkState(root, name, built, state, report) {
   const legacy = isDirectory(root, `plugins/${name}`)
   const where = ledgerOf(name)
+  for (const problem of state.problems) report.add('LEDGER_STATE', where, problem)
+  // カタログごとの掲載の状態と、実際のカタログ。
+  for (const [target, { status, tree }] of Object.entries(state.listings)) {
+    const listed = listsOutput(root, target, name)
+    if (status === 'listed' && !listed) report.add('LEDGER_STATE', where, `台帳では掲載中なのに、${target} のカタログが新しい配布物を指していない。掲載を止めるのは withdraw`)
+    if (status === 'withdrawn' && listed && tree && tree === built.outputs.find(output => output.target === target)?.tree) report.add('LEDGER_STATE', where, `取り下げた内容を、そのまま ${target} のカタログに載せている`)
+  }
   if (state.state === 'switched' && legacy) report.add('LEDGER_STATE', where, `切替済みなのに plugins/${name} が残っている`)
   if (state.state === 'imported') {
     if (!legacy) report.add('LEDGER_STATE', where, `取り込み済みなのに plugins/${name} が無い`)
     else {
       const now = frozenDigest(root, 'HEAD', name)
       if (now && now.digest !== state.frozen.digest) report.add('FROZEN_CHANGED', `plugins/${name}`)
-      const dirty = tryGit(root, 'status', '--porcelain', '--untracked-files=no', '--', `plugins/${name}`)
-      if (dirty) report.add('FROZEN_CHANGED', `plugins/${name}`, 'コミットしていない変更')
+      if (uncommitted(root, [`plugins/${name}`])?.length) report.add('FROZEN_CHANGED', `plugins/${name}`, 'コミットしていない変更')
     }
   }
 }
@@ -159,12 +183,14 @@ export function validatePlugin(root, name, report, { shared, base, sourceOnly = 
   const built = build(root, name, report, { shared })
   if (!built) for (const category of Object.keys(pluginCategories)) report.unexamined.add(category)
   if (!built || sourceOnly) return built && { ...built, base: null, state: null, grown: [] }
+  // Git の外なら、mode と凍結の検査は要らない。中なのに git が動かなければ、合格と言わない。
+  if (hasGit(root) && tryGit(root, 'rev-parse', '--is-inside-work-tree') === null) report.add('GIT_UNAVAILABLE', name)
   checkSourceModes(root, built.model, report)
   compareOutputs(root, name, built, report)
   const ledger = readLedger(root, name, report)
   if (!ledger) report.add('LEDGER_MISSING', ledgerOf(name))
   const state = foldLedger(ledger)
-  checkState(root, name, state, report)
+  checkState(root, name, built, state, report)
   const commit = resolveBase(root, base)
   let grown = []
   if (!commit) {

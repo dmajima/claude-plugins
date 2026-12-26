@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { catalogs, compareVersions, coreOf, gitBlobs, gitText, gitTree, importOf, json, parse, read, readBytes, sha256, tryGit } from './files.mjs'
+import { catalogs, compareVersions, coreOf, gitBlobs, gitOptions, gitText, gitTree, importOf, json, parse, read, readBytes, sha256, tryGit } from './files.mjs'
 import { convertLegacy } from './convert.mjs'
 import { isText } from './text.mjs'
 
@@ -42,7 +42,7 @@ function mergeText(base, ours, theirs) {
       return path
     })
     try {
-      return { data: execFileSync('git', ['merge-file', '-p', '--diff3', '-L', '今の正本', '-L', '前回の変換', '-L', '今回の変換', ...paths], { cwd: folder, windowsHide: true, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }), clean: true }
+      return { data: execFileSync('git', ['merge-file', '-p', '--diff3', '-L', '今の正本', '-L', '前回の変換', '-L', '今回の変換', ...paths], { ...gitOptions(), cwd: folder }), clean: true }
     } catch (error) {
       if (typeof error.status !== 'number' || error.status < 0 || error.status > 127 || !error.stdout) throw error
       return { data: error.stdout, clean: false }

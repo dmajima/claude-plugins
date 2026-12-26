@@ -14,7 +14,7 @@ const files = { 'claude-code': claudeCatalog, codex: codexCatalog, copilot: copi
 const oid = '0'.repeat(40)
 const digest = '0'.repeat(64)
 const importEvent = { type: 'imported', at: '2026-12-26', source: { commit: oid, tree: oid, version: '1.0.0' }, frozen: { digest, files: 1 } }
-const switchEvent = name => ({ type: 'switched', at: '2026-12-26', version: '1.0.1', catalogs: ['claude-code', 'codex'].map(catalog => ({ catalog, source: `./distributions/${catalog}/${name}` })) })
+const switchEvent = name => ({ type: 'switched', at: '2026-12-26', version: '1.0.1', trees: { 'claude-code': oid, codex: oid }, catalogs: ['claude-code', 'codex'].map(catalog => ({ catalog, source: `./distributions/${catalog}/${name}` })) })
 
 // 状態ごとに、あるはずのものを置く。参照先の違いだけを見るため、配布物は 4 つとも置いておく。
 const states = {

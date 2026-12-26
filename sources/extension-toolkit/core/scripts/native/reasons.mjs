@@ -1,5 +1,12 @@
 import { redact } from './secrets.mjs'
 
+// 画面・CI の記録・AI の読む出力に出す文。秘密値を伏せ、制御文字と見えない文字を \\u の表記に替える（行を消す、書き足すなどの細工を防ぐ）。
+export const shown = text => redact(text).replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, c => `\\u{${c.codePointAt(0).toString(16)}}`)
+// 改行を含む文（失敗の説明など）。
+export const shownLines = text => String(text).split('\n').map(shown).join('\n')
+// JSON に出す値の全ての文字列。
+export const shownValue = value => typeof value === 'string' ? shownLines(value) : Array.isArray(value) ? value.map(shownValue) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, shownValue(item)])) : value
+
 // 理由コードの一覧。[区分, 重さ, 意味]。重さは error（不合格）・skipped（未検査）・warning・info。
 // 区分は validate が別々に判定する単位。規格への適合（standard）と、この設計のリリース条件（release）を混ぜない。
 export const reasons = {
@@ -89,6 +96,7 @@ export const reasons = {
   PERSONAL_DATA: ['safety', 'error', '証跡に、個人の値（利用者のホームのパスか、メールアドレス）がある'],
   PERSONAL_LIKELY: ['safety', 'info', '個人の値かもしれない文字列がある。人が確かめる'],
   // 生成差分
+  GIT_UNAVAILABLE: ['generated', 'skipped', 'Git が失敗したので、mode と、凍結した旧構成の変更を確かめていない'],
   OUTPUT_ABSENT: ['generated', 'error', '配布物が生成されていない'],
   OUTPUT_MISSING: ['generated', 'error', '再生成すると出るファイルが、配布物に無い'],
   OUTPUT_STALE: ['generated', 'error', '再生成すると消えるファイルが、配布物に残っている'],
@@ -106,6 +114,9 @@ export const reasons = {
   // 証跡
   EVIDENCE_PENDING: ['evidence', 'info', '実測合格の記録が無い組み合わせがある（掲載の前に要る）'],
   EVIDENCE_REQUIRED: ['evidence', 'error', '掲載する配布物に、同じ内容での実測合格の記録が無い組み合わせがある'],
+  EVIDENCE_DEFERRED: ['evidence', 'warning', '緊急の差し替えか例外として、実測を後に回している'],
+  LIMITED_UNDECLARED: ['evidence', 'error', '実測の前に掲載する機能の、影響と代わりの手順が、承認待ちに書かれていない'],
+  LIMITED_FAILED: ['evidence', 'warning', '実測で不合格になった機能を掲載している。機能を外すか、掲載を取り下げる'],
   EVIDENCE_FAILED: ['evidence', 'error', '不合格の記録がある'],
   // 台帳
   LEDGER_MISSING: ['ledger', 'info', '台帳が無い'],
@@ -144,7 +155,7 @@ export class Report {
   add(code, place, about = '') {
     if (!Object.hasOwn(reasons, code)) throw Error(`理由コードが一覧に無い: ${code}`)
     // 説明には、調べたファイルの中身や名前が写ることがある。
-    const [where, detail] = [redact(place), redact(about)]
+    const [where, detail] = [shown(place), shown(about)]
     const [category, severity, meaning] = reasons[code]
     if (!this.items.some(item => item.code === code && item.where === where && item.detail === detail)) {
       this.items.push({ code, category, severity, where, meaning, detail })

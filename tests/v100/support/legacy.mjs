@@ -1,5 +1,5 @@
 // 旧構成（plugins/<名前>/）の検体と、それを載せたマーケットプレイス。現行の 14 プラグインの配置と書き方に合わせる。
-import { assertPassed, cli, commit, editJson, git, initialize, readJson, write } from './repo.mjs'
+import { assertPassed, cli, commit, editJson, git, initialize, readJson, write, placedTrees } from './repo.mjs'
 import { adapter, core, placeShared, targetsFile } from './example.mjs'
 
 const license = `MIT License
@@ -156,11 +156,12 @@ export function evidence(root, name, { targets = ['claude-code', 'codex'], os, s
   const results = targets.flatMap(target => {
     const settings = readJson(root, `${adapter(target, name)}/adapter.json`)
     return (features ?? selection.targets[target].required).flatMap(feature => (os ?? settings.os).flatMap(system => (surfaces?.[target] ?? settings.host.surfaces).map(surface => ({
-      id: 'V100-09', stage, subject: name, target, feature, host: settings.host.name, hostVersion: versions[target], surface, os: system, route: 'GitHub のカタログ', verdict,
+      id: 'V100-09', stage, subject: name, target, feature, host: settings.host.name, hostVersion: versions[target], surface, os: system, route: 'github', verdict,
       ...(verdict === 'pass' ? { observed: '配布物に埋めた標識を確かめた' } : { reason: '試験のため' }), evidence: { retention: 'undecided' }
     }))))
   })
-  return { by: 'tester', results }
+  // 試したときの版と内容を添える。
+  return { by: 'tester', version: readJson(root, `${core(name)}/plugin.json`).version, trees: placedTrees(root, name), results }
 }
 export async function recordTest(root, name, input) {
   assertPassed(await cli(root, ['record', '--name', name, '--type', 'test', '--input', '-', '--apply'], { input: JSON.stringify(input) }), '実測の記録')

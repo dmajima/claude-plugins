@@ -1,7 +1,7 @@
 // 機密の検査。秘密値の形をした文字列と、証跡に残してはいけない個人の値を見つける。見つけた値は、出力に出さない。
 // 規則は生成器の一部なので、版は生成器と同じコミットで固定される。規則を変えたら、全てのプラグインを検査し直す。
 // 開いたリポジトリの内容に当てるので、どの式も、長さに上限を置いて、入力の長さに比例する時間で終わるようにする。
-import { decode, exists, gitBlobs, gitBytes, isDirectory, listFiles, readBytes } from './files.mjs'
+import { changedPaths, decode, exists, gitBlobs, gitBytes, isDirectory, listFiles, readBytes } from './files.mjs'
 
 // 発行元が形を決めている値。かっこの中が、値の部分。
 const shaped = [
@@ -115,7 +115,7 @@ export function checkSecrets(root, places, report) {
 // 基準からの差分。同じファイルに前からある値は数えない。配布物は、正本の側で見る。
 export function checkChangedSecrets(root, base, report) {
   const list = (...command) => gitBytes(root, ...command).toString('utf8').split('\0').filter(Boolean)
-  const changed = [...new Set([...list('diff', '--name-only', '--relative', '--no-renames', '--no-ext-diff', '--diff-filter=d', '-z', base, '--'), ...list('ls-files', '--others', '--exclude-standard', '-z')])]
+  const changed = [...new Set([...changedPaths(root, base, ['--diff-filter=d']), ...list('ls-files', '--others', '--exclude-standard', '-z')])]
     .filter(path => { try { return !path.startsWith('distributions/') && exists(root, path) && !isDirectory(root, path) } catch { return false /* リンク。中身は、指す先で見る */ } })
   const oids = new Map(list('ls-tree', '-r', '-z', base).map(line => /^\d+ blob ([0-9a-f]+)\t([\s\S]+)$/.exec(line)).filter(Boolean).map(([, oid, path]) => [path, oid]))
   const blobs = gitBlobs(root, changed.filter(path => oids.has(path)).map(path => oids.get(path)))

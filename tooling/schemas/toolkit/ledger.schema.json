@@ -173,9 +173,12 @@
           "minLength": 1
         },
         "route": {
-          "type": "string",
-          "minLength": 1,
-          "description": "導入経路。local-directory、github、plugin-dir など"
+          "enum": [
+            "local-directory",
+            "github",
+            "manual"
+          ],
+          "description": "導入経路。ローカルのディレクトリをカタログとして登録、GitHub のリポジトリを登録、手動の導入"
         },
         "verdict": {
           "enum": [
@@ -207,23 +210,50 @@
         "verdict"
       ],
       "additionalProperties": false,
-      "if": {
-        "properties": {
-          "verdict": {
-            "const": "pass"
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "const": "pass"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "observed"
+            ]
+          },
+          "else": {
+            "required": [
+              "reason"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "verdict": {
+                "const": "pass"
+              },
+              "stage": {
+                "const": "c"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "target",
+              "feature",
+              "host",
+              "hostVersion",
+              "os",
+              "route",
+              "evidence"
+            ]
           }
         }
-      },
-      "then": {
-        "required": [
-          "observed"
-        ]
-      },
-      "else": {
-        "required": [
-          "reason"
-        ]
-      }
+      ]
     },
     "created": {
       "type": "object",
@@ -358,6 +388,9 @@
         },
         "removed": {
           "$ref": "#/$defs/frozen"
+        },
+        "trees": {
+          "$ref": "#/$defs/trees"
         }
       },
       "required": [
@@ -365,6 +398,7 @@
         "type",
         "at",
         "version",
+        "trees",
         "catalogs"
       ],
       "additionalProperties": false,
@@ -414,6 +448,13 @@
         },
         "restored": {
           "$ref": "#/$defs/commit"
+        },
+        "trees": {
+          "$ref": "#/$defs/trees"
+        },
+        "due": {
+          "$ref": "#/$defs/time",
+          "description": "差し替えた後に行う実測の期限"
         }
       },
       "required": [
@@ -425,7 +466,21 @@
         "reason"
       ],
       "additionalProperties": false,
-      "description": "掲載を止めた。removed はカタログから外す、replaced は正常な内容に新しい版を付けて差し替える"
+      "description": "掲載を止めた。removed はカタログから外す、replaced は正常な内容に新しい版を付けて差し替える。trees は、removed では外した内容、replaced では差し替えた内容",
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "replaced"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "version",
+          "restored",
+          "trees"
+        ]
+      }
     },
     "release": {
       "type": "object",
@@ -551,13 +606,7 @@
           "$ref": "#/$defs/version"
         },
         "trees": {
-          "type": "object",
-          "propertyNames": {
-            "$ref": "#/$defs/target"
-          },
-          "additionalProperties": {
-            "$ref": "#/$defs/commit"
-          }
+          "$ref": "#/$defs/trees"
         },
         "results": {
           "type": "array",
@@ -572,10 +621,12 @@
         "type",
         "at",
         "by",
+        "version",
+        "trees",
         "results"
       ],
       "additionalProperties": false,
-      "description": "試験の結果"
+      "description": "試験の結果。version と trees は、試した配布物のもの"
     },
     "pending": {
       "type": "object",
@@ -749,6 +800,9 @@
         "due": {
           "$ref": "#/$defs/time",
           "description": "後から行う実測の期限"
+        },
+        "trees": {
+          "$ref": "#/$defs/trees"
         }
       },
       "required": [
@@ -758,7 +812,18 @@
         "reason"
       ],
       "additionalProperties": false,
-      "description": "例外の手順（設計書 11.4 節）。安全上の修正と、悪意のある内容の除去に限る"
+      "description": "例外の手順（設計書 11.4 節）。安全上の修正と、悪意のある内容の除去に限る",
+      "if": {
+        "required": [
+          "version"
+        ]
+      },
+      "then": {
+        "required": [
+          "due",
+          "trees"
+        ]
+      }
     },
     "correction": {
       "type": "object",
@@ -795,6 +860,17 @@
       ],
       "additionalProperties": false,
       "description": "前の記録の誤りの訂正"
+    },
+    "trees": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/target"
+      },
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/commit"
+      },
+      "description": "配布先ごとの、配布物の tree SHA"
     }
   }
 }

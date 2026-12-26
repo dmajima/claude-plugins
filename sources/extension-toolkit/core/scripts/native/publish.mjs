@@ -2,14 +2,16 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { catalogEntry, catalogText, dependents, dropEntry, hasSupport, hostOf, legacySource, loadCatalog, newCatalog, putEntry, removeRow, sourceOfEntry, supportBlock, syncRow, syncSupport } from './catalog.mjs'
-import { adapterOf, catalogs, coreOf, decode, gitBlobs, gitTree, importOf, isDirectory, ledgerOf, listDigest, listFiles, outputOf, parse, parseVersion, read, readBytes, sourceOf, targetTitles, targets, tryGit } from './files.mjs'
-import { appendEvent, foldLedger, frozenDigest, ledgerText, readLedger } from './ledger.mjs'
+import { catalogEntry, catalogText, dependents, dropEntry, hasSupport, hostOf, legacySource, listsOutput, loadCatalog, newCatalog, putEntry, removeRow, sourceOfEntry, supportBlock, syncRow, syncSupport } from './catalog.mjs'
+import { adapterOf, catalogs, coreOf, decode, exists, gitBlobs, gitTree, importOf, isDirectory, ledgerOf, listDigest, listFiles, outputOf, parse, parseVersion, read, readBytes, sourceOf, targetTitles, targets, treeSha, tryGit, uncommitted } from './files.mjs'
+import { appendEvent, foldLedger, frozenDigest, ledgerText, readLedger, treesOf } from './ledger.mjs'
 import { line, Plan, placeOutputs, requireSource, selectTargets, templateRoot } from './operations.mjs'
 import { Report } from './reasons.mjs'
+import { findPersonal, findSecrets } from './secrets.mjs'
 import { build, sourceNames, validatePlugin } from './validate.mjs'
 
 const readme = 'README.md'
+const toolkitName = 'extension-toolkit'
 const now = args => args.at ?? new Date().toISOString().replace(/\.\d+Z$/, 'Z')
 const failed = report => report.lines().filter(text => text.startsWith('不合格')).slice(0, 12).join('\n')
 
@@ -42,6 +44,13 @@ export function buildPlanned(root, name, plan, shared) {
   } finally { rmSync(copy, { recursive: true, force: true }) }
 }
 
+// 消すか上書きする場所に、コミットしていない内容があれば止まる。控えは成功すると消えるので、後から戻せない。
+function requireCommitted(root, places, operation) {
+  const found = uncommitted(root, places, { ignored: true })
+  if (found === null) throw Error(`Git で管理していない場所では、${operation} を使えない。消す内容を戻せないため`)
+  if (found.length) throw Object.assign(Error(`コミットしていない内容があるので、止めた。コミットするか、別の場所へ移してから、やり直す:\n${found.slice(0, 10).map(path => `- ${path}`).join('\n')}${found.length > 10 ? `\n…ほか ${found.length - 10} 件` : ''}`), { code: 'UNCOMMITTED' })
+}
+
 function updateReadme(plan, root, change) {
   const text = plan.current(readme) ? decode(plan.current(readme)) : '# Plugins\n'
   plan.write(readme, change(text), { update: true })
@@ -69,11 +78,12 @@ function refreshSupport(plan, root, shared, states = {}) {
   if (block || hasSupport(plan.current(readme)?.toString('utf8') ?? '')) updateReadme(plan, root, text => syncSupport(text, block))
 }
 
-const claudeDependencies = (root, data) => name => {
+// 掲載中のプラグインが依存するもの。新構成は targets.json、旧構成は Claude Code の manifest に宣言がある。
+const dependenciesIn = (root, target, data) => name => {
   const entry = data.plugins.find(item => item.name === name)
-  const folder = typeof entry?.source === 'string' ? entry.source.slice(2) : null
-  const text = folder && isDirectory(root, folder) ? read(root, `${folder}/.claude-plugin/plugin.json`) : null
-  return text ? parse(text, folder).dependencies ?? [] : []
+  const path = sourceOfEntry(target, entry) === legacySource(name) ? `plugins/${name}/.claude-plugin/plugin.json` : `${sourceOf(name)}/targets.json`
+  const text = exists(root, path) ? read(root, path) : null
+  return text ? parse(text, path).dependencies ?? [] : []
 }
 
 function putCatalog(plan, root, target, model, { marketplace } = {}) {
@@ -98,11 +108,13 @@ export function register(root, args, { shared } = {}) {
   if (chosen.includes('portable')) throw Error('標準版は、どのカタログにも載せない')
   const state = foldLedger(readLedger(root, name))
   if (isDirectory(root, `plugins/${name}`) && chosen.some(target => target !== 'copilot')) throw Error('旧構成が残っている。既存のカタログの参照先を変えるのは switch')
-  const { model } = requireBuilt(root, name, shared)
+  const { model, outputs } = requireBuilt(root, name, shared)
+  for (const { target, tree } of outputs) if (chosen.includes(target) && state.listings[target]?.status === 'withdrawn' && state.listings[target].tree === tree) throw Error(`${target} は、同じ内容を取り下げている。直して、新しい版にしてから載せる`)
   const plan = new Plan(root)
   for (const target of chosen) putCatalog(plan, root, target, model, args)
   refreshSupport(plan, root, shared, { [name]: state })
   if (chosen.some(target => target !== 'copilot') && state.state !== 'old') plan.notes.push('既存の 2 ホストへの掲載には、必須機能の実測合格が要る。台帳に無ければ、検査は不合格になる')
+  if (chosen.includes('copilot') && state.state !== 'old') plan.notes.push('実測の前の Copilot CLI 版は、全ての機能の影響（impact）と代わりの手順（alternative）を、承認待ち（record --type pending）に書いてから載せる')
   return plan
 }
 
@@ -128,16 +140,17 @@ export function syncReadme(root, args, { shared } = {}) {
 function dropCatalog(plan, root, target, name) {
   const catalog = loadCatalog(root, target)
   if (!catalog?.data.plugins.some(entry => entry.name === name)) throw Error(`掲載していない: ${target} の ${name}`)
-  if (target === 'claude-code') {
-    const users = dependents(catalog.data, name, claudeDependencies(root, catalog.data))
-    if (users.length) throw Error(`依存するプラグインが掲載されている: ${users.join('、')}`)
-  }
+  const users = dependents(catalog.data, name, dependenciesIn(root, target, catalog.data))
+  if (users.length) throw Error(`依存するプラグインが、${target} のカタログに掲載されている: ${users.join('、')}`)
   plan.write(catalogs[target], catalogText(dropEntry(catalog.data, name)), { update: true })
   if (target !== 'copilot' && plan.current(readme)) updateReadme(plan, root, text => removeRow(text, target, catalog.data.name, name))
 }
 
 export function unregister(root, args, { shared } = {}) {
   const plan = new Plan(root)
+  const { listings } = foldLedger(readLedger(root, args.name))
+  const recorded = selectTargets(args).filter(target => listings[target]?.status === 'listed')
+  if (recorded.length) throw Error(`台帳に掲載の記録がある（${recorded.join('・')}）。掲載を止めて台帳に書くのは withdraw`)
   for (const target of selectTargets(args)) dropCatalog(plan, root, target, args.name)
   refreshSupport(plan, root, shared)
   return plan
@@ -157,16 +170,23 @@ export function switchPlugin(root, args, { shared } = {}) {
   if (!result || report.failed) throw Error(`検査に合格していない:\n${failed(report)}`)
   const missing = report.items.filter(item => item.code === 'EVIDENCE_PENDING').map(item => item.detail)
   if (missing.length && !args.candidate) throw Error(`実測合格が台帳に無い: ${missing.join('、')}。候補として試すときだけ --candidate を付ける`)
+  requireCommitted(root, [`plugins/${name}`], 'switch')
   const { model } = result
   const plan = new Plan(root)
   const listed = []
   for (const target of ['claude-code', 'codex']) {
-    const catalog = loadCatalog(root, target)
-    if (!model.classes[target] || !catalog?.data.plugins.some(entry => entry.name === name)) continue
+    // 取り下げていたものは、直した内容で載せ直す。
+    const placed = loadCatalog(root, target)?.data.plugins.some(entry => entry.name === name)
+    if (!placed && state.listings[target]?.status !== 'withdrawn') continue
+    if (!model.classes[target]) {
+      if (placed) throw Error(`${target} のカタログに載っているのに、targets.json に ${target} が無い。先に withdraw --target ${target} で取り下げる`)
+      continue
+    }
     putCatalog(plan, root, target, model)
     listed.push({ catalog: target, source: catalogEntry(target, model).source.path ?? catalogEntry(target, model).source })
   }
   if (!listed.length) throw Error(`どのカタログにも載っていない: ${name}`)
+  if (loadCatalog(root, 'copilot')?.data.plugins.some(entry => entry.name === name) && !model.classes.copilot) throw Error('copilot のカタログに載っているのに、targets.json に copilot が無い。先に withdraw --target copilot で取り下げる')
   for (const { path } of listFiles(root, `plugins/${name}`)) plan.remove(`plugins/${name}/${path}`)
   plan.remove(importOf(name))
   if (plan.current(readme)) {
@@ -178,7 +198,7 @@ export function switchPlugin(root, args, { shared } = {}) {
       return output.files.has(next) ? `](distributions/${output.target}/${name}/${next}${anchor})` : whole
     }))
   }
-  const event = { type: 'switched', at: now(args), version: model.manifest.version, catalogs: listed, removed: state.frozen, ...(args.candidate && { note: `候補としての切替。実測合格の無い組み合わせ: ${missing.join('、') || 'なし'}` }) }
+  const event = { type: 'switched', at: now(args), version: model.manifest.version, trees: treesOf(result.outputs), catalogs: listed, removed: state.frozen, ...(args.candidate && { note: `候補としての切替。実測合格の無い組み合わせ: ${missing.join('、') || 'なし'}` }) }
   const next = appendEvent(ledger, name, event)
   plan.write(ledgerOf(name), ledgerText(next), { update: true })
   refreshSupport(plan, root, shared, { [name]: foldLedger(next) })
@@ -200,7 +220,9 @@ export function withdraw(root, args, { shared } = {}) {
   let event
   if ((args.mode ?? 'remove') === 'remove') {
     for (const target of chosen) dropCatalog(plan, root, target, name)
-    event = { type: 'withdrawn', at: now(args), mode: 'removed', catalogs: chosen, reason }
+    // 外した内容を残しておき、同じものを載せ直したときに見つける。
+    const trees = Object.fromEntries(chosen.filter(target => isDirectory(root, outputOf(target, name)) && listsOutput(root, target, name)).map(target => [target, placedTree(root, target, name)]))
+    event = { type: 'withdrawn', at: now(args), mode: 'removed', catalogs: chosen, reason, ...(Object.keys(trees).length && { trees }) }
   } else if (args.mode === 'replace') {
     if (foldLedger(ledger).state === 'imported') throw Error('差し替えられるのは、新しい配布物を掲載しているプラグインだけ。取り込み済みのプラグインは、旧構成の側を直して版を上げる')
     if (chosen.length !== listed.length) throw Error('差し替えは、載っている全てのカタログで同時に行う')
@@ -213,6 +235,7 @@ export function withdraw(root, args, { shared } = {}) {
     const at = next.findIndex((part, i) => part !== top[i])
     if (at < 0 || next[at] < top[at]) throw Error(`版は、使ったことのある ${highest} より上にする`)
     const folders = [sourceOf(name), ...targets.map(target => adapterOf(target, name)), ...(args['with-shared'] ? ['sources/_shared'] : [])]
+    requireCommitted(root, [...folders, ...targets.map(target => outputOf(target, name))], 'withdraw --mode replace')
     for (const folder of folders) {
       const tree = gitTree(root, commit, folder)
       const blobs = gitBlobs(root, tree.map(entry => entry.oid))
@@ -225,8 +248,13 @@ export function withdraw(root, args, { shared } = {}) {
     const built = buildPlanned(root, name, plan, args['with-shared'] ? undefined : shared)
     for (const { path, after } of placeOutputs(root, name, built).list) after === null ? plan.remove(path) : plan.write(path, after, { update: true })
     for (const target of chosen) putCatalog(plan, root, target, built.model)
-    event = { type: 'withdrawn', at: now(args), mode: 'replaced', catalogs: chosen, reason, version: args.version, restored: commit }
-    plan.notes.push('生成器が原因の不具合なら、生成器の正本も戻してから、もう一度 build する')
+    event = { type: 'withdrawn', at: now(args), mode: 'replaced', catalogs: chosen, reason, version: args.version, restored: commit, trees: treesOf(built.outputs), ...(args.due && { due: args.due }) }
+    if (!args.due) plan.notes.push('実測を後に行う期限を、--due <yyyy-MM-dd> で台帳に残せる')
+    const others = sourceNames(root).filter(other => other !== name)
+    if (name === toolkitName && others.length) plan.notes.push(`生成器の正本も戻る。全てのプラグインの配布物が変わり得るので、build --all で作り直し、変わったものは版を上げる（${others.join('・')}）`)
+    else plan.notes.push('生成器が原因の不具合なら、extension-toolkit の正本も戻してから、もう一度 build する')
+    const users = args['with-shared'] ? others.filter(other => (parse(read(root, `${sourceOf(other)}/targets.json`), 'targets.json').shared ?? []).length) : []
+    if (users.length) plan.notes.push(`共有の正本も戻る。使っているプラグインは、配布物が変わるので、同じように差し替える: ${users.join('・')}`)
   } else throw Error('--mode は remove か replace')
   const next = appendEvent(ledger, name, event)
   plan.write(ledgerOf(name), ledgerText(next), { update: true })
@@ -243,6 +271,9 @@ export function record(root, args, input, { shared } = {}) {
   const { name, type } = args
   requireSource(root, name)
   const ledger = readLedger(root, name)
+  const reserved = ['seq', 'type', 'at'].filter(key => Object.hasOwn(input ?? {}, key))
+  if (reserved.length) throw Error(`入力に書けない項目: ${reserved.join('・')}。種類は --type、時刻は --at で指定する`)
+  const notes = []
   if (!ledger && !['created', 'release', 'test', 'pending'].includes(type)) throw Error(`台帳が無い: ${ledgerOf(name)}`)
   let body = input ?? {}
   if (type === 'release') {
@@ -259,14 +290,47 @@ export function record(root, args, input, { shared } = {}) {
     if (!items.length) return new Plan(root)
     body = { reason: line(args.reason, 'reason', 1000), items, ...body }
   }
-  if (type === 'test' && !body.trees) {
-    const { model, outputs } = requireBuilt(root, name, shared)
-    body = { version: model.manifest.version, trees: Object.fromEntries(outputs.map(({ target, tree }) => [target, tree])), ...body }
+  if (type === 'test' || (type === 'exception' && body.version !== undefined && !body.trees)) body = bindTrees(root, name, type, body, shared, notes)
+  // 凍結した旧構成を直した例外には、新しい要約値を添える（設計書 11.4 節）。例外と決めた人が、--with-frozen で明示する。
+  if (type === 'exception' && body.frozen === undefined) {
+    const frozen = isDirectory(root, `plugins/${name}`) ? frozenDigest(root, 'HEAD', name) : null
+    if (args['with-frozen'] && !frozen) throw Error(`凍結した旧構成が無い: plugins/${name}`)
+    if (args['with-frozen']) {
+      body = { ...body, frozen }
+      notes.push(`コミット済みの plugins/${name}（${frozen.files} 件）の要約値を添えた`)
+    } else if (frozen && foldLedger(ledger).frozen && frozen.digest !== foldLedger(ledger).frozen.digest) notes.push(`凍結した plugins/${name} が変わっている。安全上の修正として認めるなら、コミットしてから --with-frozen を付ける`)
   }
   if (['imported', 'switched', 'withdrawn'].includes(type)) throw Error(`${type} は、その操作が書く。record では足せない`)
+  // 台帳は公開される。検査で見つかる前に、書かずに止める。
+  const text = JSON.stringify(body)
+  const kinds = [...new Set([...findSecrets(text), ...findPersonal(text)].map(({ rule }) => rule))]
+  if (kinds.length) throw Error(`入力に、秘密値か個人の値の形をした文字列がある（${kinds.join('・')}）。台帳は公開されるので、書いていない`)
   const plan = new Plan(root)
-  const { seq: _, ...rest } = body
-  plan.write(ledgerOf(name), ledgerText(appendEvent(ledger, name, { type, at: now(args), ...rest })), { update: true })
+  plan.notes.push(...notes)
+  plan.write(ledgerOf(name), ledgerText(appendEvent(ledger, name, { type, at: now(args), ...body })), { update: true })
   return plan
+}
+
+const placedTree = (root, target, name) => treeSha(new Map(listFiles(root, outputOf(target, name)).map(({ path }) => [path, readBytes(root, `${outputOf(target, name)}/${path}`)])))
+
+// 試験の結果を、試した配布物の内容に結び付ける。実機の結果（段 c）は、試したときの tree SHA を入力に書く。
+// 省けるのは、置いてある配布物そのものを調べた結果だけ。正本からの組み立てと違えば、何を試したのか分からないので止まる。
+function bindTrees(root, name, type, body, shared, notes) {
+  const { model, outputs } = requireBuilt(root, name, shared)
+  const built = treesOf(outputs), version = model.manifest.version
+  if (!body.trees) {
+    if ((body.results ?? []).some(result => result.stage === 'c')) throw Error('実機の結果（段 c）には、試した配布物の版（version）と tree SHA（trees）を書く。試験の道具の出力か、試したときの validate の表示にある')
+    const stale = outputs.filter(({ target, tree }) => !isDirectory(root, outputOf(target, name)) || placedTree(root, target, name) !== tree).map(({ target }) => target)
+    if (stale.length) throw Error(`置いてある配布物が、正本と合わない（${stale.join('・')}）。build --apply で作り直してから記録する`)
+    if (body.version !== undefined && body.version !== version) throw Error(`入力の版 ${body.version} は、今の版 ${version} と違う。別の版の結果なら、trees も書く`)
+    notes.push(...outputs.map(({ target, tree }) => `結び付けた配布物: ${target} ${version} tree ${tree}`))
+    return { version, trees: built, ...body }
+  }
+  const same = Object.entries(body.trees).filter(([target, tree]) => built[target] === tree).map(([target]) => target)
+  const other = Object.keys(body.trees).filter(target => !same.includes(target))
+  if (body.version === undefined) throw Error('trees を書くときは、version も書く')
+  if (same.length && body.version !== version) throw Error(`${same.join('・')} は今の版 ${version} の内容なのに、入力の版は ${body.version}`)
+  if (other.length) notes.push(`今の配布物とは違う内容の結果として記録する（${other.join('・')}）。今の版の合格には数えない`)
+  return body
 }
 

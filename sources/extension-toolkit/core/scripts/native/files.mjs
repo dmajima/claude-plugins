@@ -48,7 +48,7 @@ export function compareVersions(a, b) {
 
 // --- Git -----------------------------------------------------------------------------------------------------
 
-function gitOptions() {
+export function gitOptions() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
   Object.assign(env, { GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' })
   return { cwd: here, env, windowsHide: true, timeout: 60000, maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }
@@ -61,6 +61,40 @@ export function gitBytes(root, ...args) {
 export const readGit = (root, ...args) => gitBytes(root, ...args).toString('utf8').trim()
 export function tryGit(root, ...args) {
   try { return readGit(root, ...args) } catch { return null }
+}
+
+// 上へたどって .git があるか。Git の外なのか、git が失敗したのかを見分ける。
+export function hasGit(root) {
+  for (let directory = root; ; directory = dirname(directory)) {
+    if (lstatSync(join(directory, '.git'), { throwIfNoEntry: false })) return true
+    if (dirname(directory) === directory) return false
+  }
+}
+
+// 作業中の内容を比べるとき（diff・status）、Git は、設定にある変換の命令（filter）を起こす。開いたリポジトリの設定は信頼できないので、
+// 全て空で上書きする。-c は最初の = で名前を切るので、名前に = を含むものは上書きできない。そのリポジトリは調べない。
+export function comparing(root) {
+  const keys = (tryGit(root, 'config', '--null', '--name-only', '--get-regexp', '^filter\\.') ?? '').split('\0').filter(Boolean)
+  const drivers = [...new Set(keys.map(key => key.slice(0, key.lastIndexOf('.'))))]
+  if (drivers.some(driver => driver.includes('='))) throw Object.assign(Error('リポジトリの Git の設定に、打ち消せない変換の命令（filter）がある'), { code: 'GIT_CONFIG_UNSAFE' })
+  return drivers.flatMap(driver => ['-c', `${driver}.clean=`, '-c', `${driver}.process=`, '-c', `${driver}.required=false`])
+}
+// 基準のコミットから変わったパス（消えたものを含む）。
+export function changedPaths(root, commit, options = [], paths = []) {
+  return gitBytes(root, ...comparing(root), 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--ignore-submodules=dirty', '--name-only', '-z', '--relative', ...options, commit, '--', ...paths).toString('utf8').split('\0').filter(Boolean)
+}
+// コミットしていない内容のあるパス。git が失敗したら null。
+export function uncommitted(root, places, { ignored = false } = {}) {
+  const text = tryGit(root, ...comparing(root), 'status', '--porcelain=v1', '-z', '--no-renames', '--ignore-submodules=dirty', `--untracked-files=${ignored ? 'all' : 'no'}`, ...(ignored ? ['--ignored=matching'] : []), '--', ...places)
+  return text === null ? null : text.split('\0').filter(Boolean).map(entry => entry.slice(3))
+}
+
+// 作業域（.agent/.local/）の中に取り出される、追跡済みのファイル。大小文字の違う名前と、Windows の短い名前（AGENT~1 など）は、
+// 同じディレクトリになる。.agent そのものが索引にあれば、サブモジュールかリンクである。
+const inWorkArea = /^\.agent$|^(?:\.agent|ag[^/]*~\d+)\/(?:\.local|lo[^/]*~\d+)(?:\/|$)/i
+export function trackedInWorkArea(root) {
+  if (!hasGit(root)) return []
+  return gitBytes(root, 'ls-files', '-z', '--', ':(icase).agent', ':(icase)ag*~*').toString('utf8').split('\0').filter(name => inWorkArea.test(name))
 }
 
 export function rootPath(input) {

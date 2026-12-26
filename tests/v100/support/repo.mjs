@@ -124,6 +124,14 @@ export function git(root, ...args) {
   return execFileSync('git', ['-C', root, ...args], { env, encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 }
 
+// 置いてある配布物の tree SHA を、Git に求めさせる。実機で試した人が、試した内容として控える値に当たる。
+export function placedTrees(root, name) {
+  const index = join(temporary(null, 'v100-index-'), 'index')
+  const run = (...args) => execFileSync('git', ['-C', root, ...args], { env: { ...cleanEnvironment(), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: windows ? 'NUL' : '/dev/null', GIT_INDEX_FILE: index }, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  run('-c', 'core.autocrlf=false', '-c', 'core.filemode=false', 'add', '-f', '--', 'distributions')
+  return Object.fromEntries(allTargets.filter(target => has(root, `distributions/${target}/${name}`)).map(target => [target, run('write-tree', `--prefix=distributions/${target}/${name}/`)]))
+}
+
 // 利用者の設定（autocrlf など）に左右されないリポジトリを作る。
 export function initialize(root, branch = 'main') {
   git(root, 'init', '-q', '-b', branch, '--template=')

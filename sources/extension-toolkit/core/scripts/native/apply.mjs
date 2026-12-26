@@ -4,7 +4,7 @@ import { randomUUID, createHash } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
-import { catalogs, inside, json, read, readBytes, readGit, sha256, tryGit } from './files.mjs'
+import { catalogs, inside, json, read, readBytes, sha256, trackedInWorkArea, tryGit } from './files.mjs'
 
 export const workArea = '.agent/.local/plugins/extension-toolkit/apply'
 const machine = () => createHash('sha256').update(hostname()).digest('hex').slice(0, 12)
@@ -17,9 +17,10 @@ const writable = path => places.some(place => path.startsWith(place)) || path ==
 
 // 作業域を読む前と書く前の確認（設計書 7.1・7.3 節）。追跡済みのファイルは、受け取ったリポジトリに第三者が入れたものかもしれない。
 function checkArea(root) {
-  if (tryGit(root, 'rev-parse', '--show-toplevel') === null) return
-  const area = `${process.platform === 'win32' ? ':(icase)' : ''}.agent/.local/`
-  if (readGit(root, 'ls-files', '-z', '--', area)) throw Object.assign(Error('作業域（.agent/.local/）に追跡済みのファイルがある。この道具が書いたものとは限らないので、読まずに止めた'), { code: 'WORK_TRACKED' })
+  let tracked
+  // Git の外なら 0 件。git が失敗したら、確かめられないので止まる。
+  try { tracked = trackedInWorkArea(root) } catch { throw Object.assign(Error('Git が失敗して、作業域（.agent/.local/）に追跡済みのファイルが無いことを確かめられないので、止めた'), { code: 'GIT_FAILED' }) }
+  if (tracked.length) throw Object.assign(Error('作業域（.agent/.local/）に追跡済みのファイルがある。この道具が書いたものとは限らないので、読まずに止めた'), { code: 'WORK_TRACKED' })
 }
 
 // Windows では、ウイルス検査などがファイルを掴んで、少しの間だけ失敗することがある。
@@ -137,10 +138,11 @@ export function applyChanges(root, operation, changes, { onStep = () => {} } = {
     if (existsSync(inside(root, `${workArea}/journal.json`))) throw Object.assign(Error('前の操作の変更一覧が残っている。recover で戻してから、やり直す'), { code: 'JOURNAL_PENDING' })
     const conflict = path => Object.assign(Error(`計画の後に変わっている: ${path}`), { code: 'PLAN_CONFLICT' })
     for (const { path, before } of wanted) if (digestOf(readBytes(root, path)) !== digestOf(before)) throw conflict(path)
-    mkdirSync(join(area, 'before'), { recursive: true })
+    // 控えの置き場も、経路のリンクを拒んでから使う。
+    mkdirSync(inside(root, `${workArea}/before`), { recursive: true })
     const journal = wanted.map(({ path, before, after }, i) => {
       const backup = before === null ? null : `before/${String(i + 1).padStart(6, '0')}`
-      if (backup) writeFileSync(join(area, backup), before, { flag: 'wx' })
+      if (backup) writeFileSync(inside(root, `${workArea}/${backup}`), before, { flag: 'wx' })
       return { path, before: digestOf(before), after: digestOf(after), backup }
     })
     writeAtomic(root, `${workArea}/journal.json`, Buffer.from(json({ formatVersion: 1, operation, startedAt: new Date().toISOString(), changes: journal })))

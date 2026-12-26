@@ -302,7 +302,8 @@ describe('V100-10(a) 台帳は追記だけ', { concurrency: 6 }, () => {
     const others = snapshot(root, { except: ['docs/releases'] })
     const cases = [
       ['correction', { corrects: 1, reason: '理由の書き間違い' }], ['exception', { reason: '脆弱性の修正を急ぐ', followUp: '1 週間の内に実測する' }],
-      ['listed', { catalog: 'codex', version: '0.1.0', merge: '#2' }], ['pending', { reason: '制限付き承認での掲載', items: ['copilot'], impact: '未実測', alternative: '手動の検査' }]
+      // 掲載の結果（listed）は、実際に載っていなければ状態の食い違いになる。operations.test.mjs で、切り替えた後に足す。
+      ['pending', { reason: '制限付き承認での掲載', items: ['copilot'], impact: '未実測', alternative: '手動の検査' }]
     ]
     for (const [i, [type, input]] of cases.entries()) {
       assertPassed(await record(root, type, input), type)

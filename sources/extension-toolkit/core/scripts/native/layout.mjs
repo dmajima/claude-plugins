@@ -6,8 +6,7 @@ import { isDirectory, listFiles, outputOf, readBytes, targets } from './files.mj
 import { inspectOutput } from './inspect.mjs'
 import { legacyLayout } from './legacy.mjs'
 import { loadPlugin } from './model.mjs'
-import { Report } from './reasons.mjs'
-import { redact } from './secrets.mjs'
+import { Report, shown, shownLines } from './reasons.mjs'
 
 function main(input) {
   if (!input) throw Error('使い方: node layout.mjs <確かめるディレクトリ>')
@@ -23,7 +22,7 @@ function main(input) {
   else {
     if (!['claude', 'codex'].some(host => existsSync(join(path, `.${host}-plugin/plugin.json`)))) throw Error(`プラグインのルートではない: ${path}。sources/<名前>・client-adapters/<対象>/<名前>・distributions/<対象>/<名前>・plugins/<名前> のどれかを渡す`)
     const found = legacyLayout(path)
-    for (const line of found) console.error(redact(line))
+    for (const line of found) console.error(shown(line))
     if (!found.length) console.log('合格（旧構成の配置）')
     return found.length ? 1 : 0
   }
@@ -34,6 +33,6 @@ function main(input) {
 }
 
 try { process.exitCode = main(process.argv[2]) } catch (error) {
-  console.error(redact(error.message))
+  console.error(shownLines(error.message))
   process.exitCode = 1
 }

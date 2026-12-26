@@ -7,8 +7,7 @@ import { planImport } from './importer.mjs'
 import { appendEvent, foldLedger, frozenDigest, ledgerText, readLedger } from './ledger.mjs'
 import { addAgent, addCommand, addHook, addMcp, addSkill, create, Plan, placeOutputs, requireSource } from './operations.mjs'
 import { record, register, switchPlugin, syncReadme, unregister, withdraw } from './publish.mjs'
-import { pluginCategories, Report, verdictLabels } from './reasons.mjs'
-import { redact } from './secrets.mjs'
+import { pluginCategories, Report, shownLines, shownValue, verdictLabels } from './reasons.mjs'
 import { build, sourceNames, validatePlugin } from './validate.mjs'
 
 const usage = `使い方: node scaffold.mjs <操作> [--root <リポジトリ>] [--name <プラグイン>] [--apply] [--json]
@@ -20,16 +19,16 @@ const usage = `使い方: node scaffold.mjs <操作> [--root <リポジトリ>] 
 生成      plan --name | --all        build --name | --all [--apply]        validate --name | --all [--base コミット] [--verbose]
 移行      import --name [--from コミット] [--keep-existing] [--ours パス …]     switch --name [--candidate]
 掲載      register | sync-readme | unregister --name --target 配布先,…
-          withdraw --name --reason [--mode remove|replace] [--target] [--from コミット --version x.y.z] [--with-shared]
-台帳      record --name --type test|pending|release|approved|listed|exception|correction|created [--input ファイル | -] [--from-validate --reason]
+          withdraw --name --reason [--mode remove|replace] [--target] [--from コミット --version x.y.z [--due 実測の期限]] [--with-shared]
+台帳      record --name --type test|pending|release|approved|listed|exception|correction|created [--input ファイル | -] [--from-validate --reason] [--with-frozen]
 復元      recover [--confirmed] [--accept-current]
 
 配布先は portable・codex・copilot・claude-code。旧構成の --host claude|codex|both も使える。
 書く操作の既定はプレビュー。終了コードは、0 合格、1 不合格か失敗、2 未検査あり。`
 
-const text = ['root', 'shared-root', 'name', 'skill', 'server', 'command', 'url', 'feature', 'kind', 'agent', 'model', 'tools', 'hint', 'author', 'description', 'category', 'marketplace', 'year', 'copyright-holder', 'target', 'host', 'timeout', 'base', 'from', 'mode', 'version', 'reason', 'type', 'input', 'at']
+const text = ['root', 'shared-root', 'name', 'skill', 'server', 'command', 'url', 'feature', 'kind', 'agent', 'model', 'tools', 'hint', 'author', 'description', 'category', 'marketplace', 'year', 'copyright-holder', 'target', 'host', 'timeout', 'base', 'from', 'mode', 'version', 'due', 'reason', 'type', 'input', 'at']
 const list = ['arg', 'event', 'marker', 'ours']
-const flag = ['apply', 'json', 'all', 'verbose', 'keep-existing', 'candidate', 'with-shared', 'from-validate', 'confirmed', 'accept-current', 'help']
+const flag = ['apply', 'json', 'all', 'verbose', 'keep-existing', 'candidate', 'with-shared', 'from-validate', 'with-frozen', 'confirmed', 'accept-current', 'help']
 
 function print(args, value, lines) { console.log(args.json ? JSON.stringify(value) : lines.join('\n')) }
 
@@ -163,7 +162,7 @@ function main() {
 }
 
 try { process.exitCode = main() } catch (error) {
-  if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, reason: error.code ?? 'FAILED', message: redact(error.message) }))
-  else console.error(redact(error.message))
+  if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, reason: error.code ?? 'FAILED', message: shownLines(error.message) }))
+  else console.error(shownLines(error.message))
   process.exitCode = 1
 }
