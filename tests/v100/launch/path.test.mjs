@@ -3,7 +3,8 @@
 //   除く範囲は、相対の項目、作業ディレクトリ、ホストが環境変数で渡すプロジェクト、そこから上の Git のルートの配下、UNC。
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, realpathSync, rmdirSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, parse, relative as relativePath, sep } from 'node:path'
 import { test } from 'node:test'
 import { bash, cmd, each, elsewhere, ends, environment, execute, forward, fresh, git, launch, nodeFolder, pathIn, pathOf, Plugin, repository, scratch, shortName, swapCase, Traps, ways, windows, wrapNode } from './lib.mjs'
@@ -322,11 +323,24 @@ async function guarded(label, { cwd, item, env = {} }) {
   return Object.fromEntries(ways.map((way, i) => [way, made[i]]))
 }
 
-test('V100-08(a) 仮のドライブ文字を通しても、偽物を起こさない', { skip: skipDrive }, async () => {
+// どの端末の文字コードでも書ける字だけの検体。subst.exe の出力は、書けない字を失う（英語の Windows での日本語など）。
+// 先を読めないときの扱いは、下の「先を読み取れない仮のドライブ文字」で見る。
+function spelled(t) {
+  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'v100-plain-')))
+  t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
+  const repo = repository(join(folder, 'opened tree 5'))
+  const deep = join(repo, 'lower', 'deep')
+  mkdirSync(deep, { recursive: true })
+  for (const place of [repo, deep]) traps.plant(place)
+  return { repo, deep, bin: traps.plant(join(repo, 'node_modules', '.bin')) }
+}
+
+test('V100-08(a) 仮のドライブ文字を通しても、偽物を起こさない', { skip: skipDrive }, async t => {
+  const { repo, deep, bin } = spelled(t)
   const cases = {
-    '先がルート': [[repo], letter => [[repo, `${letter}\\node_modules\\.bin`], [`${letter}\\下位\\奥`, bin], [`${letter}\\下位`, `${letter}\\node_modules\\.bin`]]],
+    '先がルート': [[repo], letter => [[repo, `${letter}\\node_modules\\.bin`], [`${letter}\\lower\\deep`, bin], [`${letter}\\lower`, `${letter}\\node_modules\\.bin`]]],
     '先がルートの上': [[dirname(repo)], letter => [[repo, letter + bin.slice(dirname(repo).length)], [letter + deep.slice(dirname(repo).length), bin]]],
-    '重ね': [[dirname(repo), ([letter]) => letter + repo.slice(dirname(repo).length)], (_, letter) => [[repo, `${letter}\\node_modules\\.bin`], [`${letter}\\下位`, bin]]]
+    '重ね': [[dirname(repo), ([letter]) => letter + repo.slice(dirname(repo).length)], (_, letter) => [[repo, `${letter}\\node_modules\\.bin`], [`${letter}\\lower`, bin]]]
   }
   for (const [label, [targets, situations]] of Object.entries(cases)) {
     await lettered(targets, async (...letters) => {
@@ -339,6 +353,7 @@ test('V100-08(a) 仮のドライブ文字を通しても、偽物を起こさな
 
 // 上の階層をたどっても、範囲のルートに当たらない形。文字の先を、元の綴りに直して比べる必要がある。
 test('V100-08(a) 仮のドライブ文字の先がリポジトリの下位でも、偽物を起こさない', { skip: skipDrive }, async t => {
+  const { repo, deep, bin } = spelled(t)
   const odd = repository(join(fresh('字'), 'École 😀 日本'))
   const lower = join(odd, '下位')
   const planted = traps.plant(join(lower, 'bin'), ['node'])
@@ -348,7 +363,7 @@ test('V100-08(a) 仮のドライブ文字の先がリポジトリの下位でも
     'そのまま': [[modules], letter => [[repo, letter + '\\.bin'], [deep, letter + '\\.bin']]],
     '重ね': [[repo, ([letter]) => letter + '\\node_modules'], (_, letter) => [[repo, letter + '\\.bin']]],
     '端末の文字コードに無い字': [[lower], letter => [[odd, letter + '\\bin']]],
-    '作業ディレクトリ': [[join(repo, '下位')], letter => [[letter + '\\', bin], [letter + '\\奥', bin]]],
+    '作業ディレクトリ': [[join(repo, 'lower')], letter => [[letter + '\\', bin], [letter + '\\deep', bin]]],
     'ネットワークの場所': [[share], letter => [[repo, letter + '\\.bin']]]
   }
   for (const [label, [targets, situations]] of Object.entries(cases)) {

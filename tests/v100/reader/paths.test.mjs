@@ -306,10 +306,14 @@ function lock(t, root) {
   defer(t, () => visit(root, true))
 }
 
+const canWrite = path => { try { writeFileSync(path, ''); return true } catch { return false } }
+
 test('V100-02(b) 読み取り専用にしたパッケージでも、読み込んで動かせる', { skip: !windows && process.getuid() === 0 && 'root では、読み取り専用にしても書ける' }, async t => {
   const root = temporaryPackage(t, { ...both, 'mcp.json': mcp({ server: { ...bundled('normal'), cwd: '${PLUGIN_ROOT}' } }) })
   bundleServer(root)
   lock(t, root)
+  // 管理者の Git Bash から起こすと、アクセス権の禁止を越えて書く権限が、子のプロセスにも渡る（CI の Windows）。root と同じで、確かめられない。
+  if (windows && canWrite(join(root, 'probe.txt'))) return t.skip('管理者の権限で、禁止を越えて書ける環境')
   for (const path of ['new.txt', 'skills/new.txt', 'plugin.json']) assert.throws(() => writeFileSync(join(root, path), ''), { code: /^(?:EACCES|EPERM)$/ }, `書込みを禁じられていない: ${path}`)
   const before = snapshot(root)
   const plugin = loadPlugin(root)
