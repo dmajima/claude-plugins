@@ -1,0 +1,62 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "omitted": {
+      "type": "stdio",
+      "command": "node"
+    },
+    "relative": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "--version"
+      ],
+      "cwd": "./scripts"
+    },
+    "root": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "--version"
+      ],
+      "cwd": "${PLUGIN_ROOT}"
+    },
+    "root-child": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "--version"
+      ],
+      "cwd": "${PLUGIN_ROOT}/scripts"
+    },
+    "data": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "--version"
+      ],
+      "cwd": "${PLUGIN_DATA}"
+    },
+    "data-child": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "--version"
+      ],
+      "cwd": "${PLUGIN_DATA}/cache"
+    },
+    "opaque": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "../outside",
+        "${HOME}",
+        "$PLUGIN_ROOT",
+        "${PLUGIN_ROOT"
+      ],
+      "env": {
+        "OTHER": "${PLUGIN_ROOT}/../outside"
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "specimen",
+  "version": "1.0.0",
+  "description": "読込の試験に使う検体",
+  "author": {
+    "name": "Example Publisher"
+  },
+  "license": "MIT",
+  "skills": "./elsewhere/",
+  "mcpServers": {
+    "inline": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "--version"
+      ]
+    }
+  }
+}

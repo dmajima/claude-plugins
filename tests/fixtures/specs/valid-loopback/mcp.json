@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "name": {
+      "type": "streamable-http",
+      "url": "http://localhost:39001/mcp"
+    },
+    "ipv4": {
+      "type": "streamable-http",
+      "url": "http://127.0.0.1:39001/mcp"
+    },
+    "ipv4-range": {
+      "type": "streamable-http",
+      "url": "http://127.8.9.10/mcp"
+    },
+    "ipv6": {
+      "type": "streamable-http",
+      "url": "http://[::1]:39001/mcp"
+    },
+    "external": {
+      "type": "streamable-http",
+      "url": "https://mcp.example.com/mcp"
+    }
+  }
+}
