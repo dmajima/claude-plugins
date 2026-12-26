@@ -6,9 +6,12 @@ import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { builtRepository, core, ledgerFile } from '../support/example.mjs'
 import { evidence, importedRepository, recordTest } from '../support/legacy.mjs'
-import { assertPassed, assertUnchanged, check, cli, cloned, commit, editJson, explain, git, has, readJson, remove, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
+import { assertPassed, assertUnchanged, check, cli, cloned, commit, editJson, explain, git, has, native, readJson, remove, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
+
+const { machine, startOf } = await import(pathToFileURL(join(native, 'apply.mjs')))
 
 const imported = t => cloned(t, 'imported', importedRepository)
 const pendingOf = root => readJson(root, ledgerFile('mini')).events.filter(event => event.type === 'pending')
@@ -126,31 +129,43 @@ test('V100-10(a) 比較の基準が無いときは、増えた公開範囲の記
 
 describe('V100-10(a) 途中で終わった操作の番号を、別のプログラムが使っているとき', { concurrency: 2 }, () => {
   const lock = '.agent/.local/plugins/extension-toolkit/apply/lock'
-  const machine = sha256(hostname()).slice(0, 12)
-  // 動いているプログラムを 1 つ用意し、その番号のロックを置く。offset は、プログラムが始まった時刻から見た、ロックを取った時刻。
+  // 動いているプログラムを 1 つ用意し、その番号のロックを置く。offset は、プログラムの始まりから見た、ロックに書いてある始まり（ミリ秒。Linux では 10 ミリ秒の単位）。
   async function held(t, offset) {
     const root = await imported(t)
     const other = spawn(process.execPath, ['-e', "process.stdout.write('x'); setInterval(() => {}, 1000)"], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
     t.after(() => other.kill('SIGKILL'))
-    const begun = Date.now()
     await new Promise(done => other.stdout.once('data', done))
-    write(root, `${lock}/owner.json`, { operation: 'build', pid: other.pid, machine, startedAt: new Date(begun + offset).toISOString() })
+    const begun = startOf(other.pid) + (windows ? offset : offset / 10)
+    write(root, `${lock}/owner.json`, { operation: 'build', pid: other.pid, machine: machine(), startedAt: new Date().toISOString(), begun })
     return root
   }
 
-  test('V100-10(a) ロックを取った後に始まったプログラムなら、復元を妨げない', async t => {
-    const root = await held(t, -60_000)
+  // 並べて動かすと、終わった番号は、すぐ後（1 秒より短い間）に、別のプログラムのものになる。
+  for (const offset of [-60_000, -300]) test(`V100-10(a) ロックを取ったプロセスの ${-offset} ミリ秒後に始まったプログラムなら、復元を妨げない`, async t => {
+    const root = await held(t, offset)
     assertPassed(await cli(root, ['recover', '--apply']))
     assert.ok(!has(root, lock), 'ロックが片付いている')
     assertPassed(await cli(root, ['build', '--name', 'mini', '--apply']), '続けて使える')
   })
 
-  test('V100-10(a) ロックを取る前から動いているなら、動いている操作とみなして断る', async t => {
-    const root = await held(t, 5_000)
+  test('V100-10(a) ロックを取ったプロセスそのものなら、動いている操作とみなして断る', async t => {
+    const root = await held(t, 0)
     for (const args of [['recover', '--apply'], ['recover', '--apply', '--confirmed']]) {
       const result = await cli(root, args)
       assert.equal(result.code, 1, explain(result))
       assert.ok(has(root, `${lock}/owner.json`), 'ロックを残す')
     }
+  })
+
+  // WSL のホスト名は、既定で Windows と同じ。番号は通じないので、無い番号でも「終わった」とは言えない。
+  test('V100-10(a) 同じ名前の、番号の通じない所（WSL と Windows など）が取ったロックは、利用者が確かめるまで片付けない', async t => {
+    const root = await imported(t)
+    write(root, `${lock}/owner.json`, { operation: 'build', pid: 999999, machine: sha256(hostname()).slice(0, 12), startedAt: new Date().toISOString(), begun: 1 })
+    const result = await cli(root, ['recover', '--apply'])
+    assert.equal(result.code, 1, explain(result))
+    assert.match(result.stdout, /--confirmed/)
+    assert.ok(has(root, `${lock}/owner.json`), 'ロックを残す')
+    assertPassed(await cli(root, ['recover', '--apply', '--confirmed']))
+    assert.ok(!has(root, lock))
   })
 })

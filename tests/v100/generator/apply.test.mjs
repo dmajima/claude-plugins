@@ -1,12 +1,14 @@
 // V100-10(a) 適用の途中の競合、強制終了からの復元、並行実行の排他、プレビュー。期待値は、設計書 8.1 節の最後の段落から決める。
 import assert from 'node:assert/strict'
-import { existsSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
-import { builtRepository, core, output, setVersion } from '../support/example.mjs'
-import { assertPassed, assertUnchanged, cli, cloned, commit, difference, editText, explain, foreign, launch, readText, remove, snapshot, temporary, write } from '../support/repo.mjs'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { builtRepository, core, output, setVersion, sourceRepository } from '../support/example.mjs'
+import { assertPassed, assertUnchanged, cli, cloned, commit, difference, editText, explain, foreign, has, launch, native, readText, remove, snapshot, temporary, write } from '../support/repo.mjs'
 
+const tool = await import(pathToFileURL(join(native, 'apply.mjs')))
 const driver = join(dirname(fileURLToPath(import.meta.url)), '../support/interrupt.mjs')
 const interrupt = async (root, ...args) => {
   const result = await launch(process.execPath, [driver, root, ...args.map(String)])
@@ -120,10 +122,31 @@ describe('V100-10(a) 強制終了からの復元', { concurrency: 4 }, () => {
     const root = await ready(t)
     const before = state(root)
     await interrupt(root, 'kill', 'last')
-    const again = await interrupt(root, 'kill-recover', 2)
-    assert.ok(again.code !== 0 || again.signal, '復元の途中で強制終了している')
+    for (const count of [2, 1]) {
+      const again = await interrupt(root, 'kill-recover', count)
+      assert.ok(again.code !== 0 || again.signal, '復元の途中で強制終了している')
+    }
     assertPassed(await recover(root, '--apply'))
     assertUnchanged(before, state(root))
+  })
+
+  // 新しいファイルばかりの操作（create）は、ディレクトリだけを作って終わることがある。
+  test('V100-10(a) 新しく作る途中で強制終了しても、復元すれば空のディレクトリも残らず、同じ名前で作り直せる', async t => {
+    const root = await cloned(t, 'source', sourceRepository)
+    const { create } = await import(pathToFileURL(join(native, 'operations.mjs')))
+    const args = { name: 'fresh', author: 'Example Publisher', description: '新しい検体を作る' }
+    const paths = create(root, args).list.map(({ path }) => path)
+    const before = state(root)
+    // 前の操作が、ディレクトリを作ったところで終わった状態。どの深さで終わっても、残りを片付ける。
+    for (const path of [paths[0], paths.at(-1), 'sources/fresh']) {
+      write(root, '.agent/.local/plugins/extension-toolkit/apply/journal.json', { formatVersion: 1, operation: 'create', startedAt: '2026-12-26T00:00:00Z', changes: paths.map(item => ({ path: item, before: null, after: '0'.repeat(64), backup: null })) })
+      mkdirSync(join(root, ...(path.includes('.') ? dirname(path) : path).split('/')), { recursive: true })
+      assert.equal((await cli(root, ['create', '--name', 'fresh', '--author', args.author, '--description', args.description, '--apply'])).code, 1, '検体の確かめ: 片付くまで作れない')
+      assertPassed(await recover(root, '--apply'))
+      assert.ok(!has(root, 'sources/fresh'), path)
+      assert.deepEqual(difference(before, state(root)).filter(line => !/^\+ (sources|client-adapters)(\/[a-z-]+)?$/.test(line)), [], path)
+    }
+    assertPassed(await cli(root, ['create', '--name', 'fresh', '--author', args.author, '--description', args.description, '--apply']))
   })
 
   test('V100-10(a) 強制終了の後に人が直したファイルには触れず、残りを戻して知らせる', async t => {
@@ -160,6 +183,46 @@ describe('V100-10(a) 並行実行の排他', { concurrency: 4 }, () => {
     const { code } = await holding
     assert.equal(code, 0, '先に始めた操作は、最後まで進む')
     assertUnchanged(await expected(t), state(root))
+  })
+
+  const attempt = work => { try { work(); return 'done' } catch (error) { return error.code ?? error.message } }
+  const lock = '.agent/.local/plugins/extension-toolkit/apply/lock'
+  const changesOf = root => [{ path: 'docs/maps/example.json', before: Buffer.from(readText(root, 'docs/maps/example.json')), after: Buffer.from('{}\n') }]
+
+  test('V100-10(a) 復元を始めた後は、もう 1 つの復元も、新しい操作も始まらない', async t => {
+    const root = await ready(t)
+    const before = state(root)
+    await interrupt(root, 'kill', 'last')
+    const tried = []
+    tool.recover(root, { apply: true, onStep: stage => {
+      if (stage !== 'claimed') return
+      for (const confirmed of [false, true]) tried.push(attempt(() => tool.recover(root, { apply: true, confirmed })))
+      tried.push(attempt(() => tool.applyChanges(root, 'build', changesOf(root))))
+    } })
+    assert.deepEqual(tried, ['LOCKED', 'LOCKED', 'LOCKED'])
+    assertUnchanged(before, state(root))
+    assert.ok(!has(root, lock))
+  })
+
+  // 8.1 節: 同じリポジトリでの並行実行はロックで防ぐ。遅れた復元が、次の操作の結果とロックを消さない。
+  for (const [title, next] of [['終わっている', false], ['まだ動いている', true]]) test(`V100-10(a) 確かめている間に、ほかの復元が済み、次の操作が${title}なら、遅れた復元は何もしない`, async t => {
+    const root = await ready(t)
+    await interrupt(root, 'kill', 'last')
+    let after
+    const code = attempt(() => tool.recover(root, { apply: true, onStep: stage => {
+      if (stage !== 'checked') return
+      tool.recover(root, { apply: true })
+      // 前と同じ操作をやり直す。結果は、強制終了した操作が書いたものと同じ内容になる。
+      const redo = spawnSync(process.execPath, [join(native, 'scaffold.mjs'), 'build', '--name', 'example', '--apply', '--root', root], { encoding: 'utf8' })
+      assert.equal(redo.status, 0, redo.stderr)
+      if (next) write(root, `${lock}/owner.json`, { operation: 'build', pid: process.pid, machine: tool.machine(), startedAt: new Date().toISOString(), begun: null })
+      after = state(root)
+    } }))
+    assert.equal(code, 'LOCKED')
+    assertUnchanged(after, state(root), '遅れた復元が、次の操作の結果を戻した')
+    assertUnchanged(await expected(t), state(root))
+    assert.equal(has(root, `${lock}/owner.json`), next, '次の操作のロック')
+    assert.ok(!has(root, `${lock}/recover-1.json`), '自分の印を残さない')
   })
 
   test('V100-10(a) 同時に始めた適用は、壊れた状態を残さない', async t => {
