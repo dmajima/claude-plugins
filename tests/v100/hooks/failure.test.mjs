@@ -3,7 +3,7 @@
 // 調べる途中の失敗（error）と入口の段階の失敗は、未検査であることを知らせる。対象外と情報の不足（skipped）では、何も出さない。
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { bash, each, editing, execute, failed, forward, fresh, hook, hosts, install, installed, mixed, module, patch, pathOf, Repository, shell, stopping, unchecked, ways, windows } from './lib.mjs'
@@ -171,24 +171,36 @@ test('V100-08 上書きした HOME の Git の設定は効かない', async () =
 test('V100-08 リポジトリの Git の設定にある命令を起こさない', async () => {
   const repository = pending()
   const { root: cwd } = repository
-  const bell = alarm()
-  repository.write({ '.git/info/attributes': '* filter=evil diff=evil\n', '.git/hooks/post-index-change': `#!/bin/sh\n${bell.command}\n` })
+  const bell = alarm(), placed = alarm()
+  repository.write({ '.git/info/attributes': '* filter=evil diff=evil\n', '.git/hooks/post-index-change': `#!/bin/sh\n${placed.command}\n` })
   if (!windows) chmodSync(repository.at('.git/hooks/post-index-change'), 0o755)
   const set = (key, value) => repository.git('config', key, value)
   for (const key of ['core.fsmonitor', 'core.pager', 'pager.status', 'diff.external', 'diff.evil.textconv', 'diff.evil.command', 'filter.evil.clean', 'filter.evil.smudge', 'alias.status']) set(key, bell.command)
   set('filter.evil.required', 'true')
-  // 索引の記録と違う時刻にして、中身を比べさせる。大きさは変えない。
-  repository.write({ [skill]: '直した\n', 'sources/other/core/README.md': 'OTHER\n' })
-  // 罠が効くこと。防護が無ければ、git status だけで動く。
+  // 索引の記録と違う時刻にして、中身を比べさせる。大きさは変えない。中身が同じで時刻だけが違うファイルもあると、Git は索引を書き直し、置かれたフックを起こす。
+  let later = Date.now()
+  const touch = () => {
+    repository.write({ [skill]: '直した\n', 'sources/other/core/README.md': 'OTHER\n' })
+    later += 10_000
+    utimesSync(repository.at('sources/demo/targets.json'), new Date(later), new Date(later))
+  }
+  // 罠が効くこと。防護が無ければ、git status だけで動く。置かれたフックは、変換の命令が内容を変えないときに動く。
+  touch()
   spawnSync('git', ['-C', cwd, 'status'], { encoding: 'utf8' })
   assert.ok(bell.rang())
-  repository.write({ [skill]: '直した\n', 'sources/other/core/README.md': 'OTHER\n' })
+  touch()
+  spawnSync('git', ['-C', cwd, '-c', 'filter.evil.clean=cat', '-c', 'core.fsmonitor=false', 'status'], { encoding: 'utf8' })
+  assert.ok(placed.rang())
+  bell.rang()
+  touch()
+  const index = readFileSync(repository.at('.git/index'))
   for (const host of hosts) {
     assert.ok((await hook(host, 'edit-advice', input(host, 'edit-advice', cwd))).said?.includes(codes['edit-advice']))
     assert.ok((await hook(host, 'stop-check', stopping(cwd))).said?.includes('VERSION_NOT_RAISED 2 件'))
     assert.ok((await hook(host, 'commit-check', shell(cwd, 'git commit -am x'))).said?.includes('VERSION_NOT_RAISED 2 件'))
   }
-  assert.ok(!bell.rang())
+  assert.deepEqual([bell.rang(), placed.rang()], [false, false])
+  assert.ok(readFileSync(repository.at('.git/index')).equals(index), '利用者の索引を書き直した')
 
   // 打ち消せない名前の変換があれば、作業中の内容は調べない。
   set('filter.a=b.clean', bell.command)
