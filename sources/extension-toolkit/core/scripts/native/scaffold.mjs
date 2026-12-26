@@ -39,7 +39,7 @@ function finish(root, operation, plan, args, extra = {}) {
   const describe = ({ path, before, after }) => ({ path, action: after === null ? 'delete' : before === null ? 'add' : 'change' })
   const marks = { add: '追加', change: '変更', delete: '削除' }
   let ignored = true, left = []
-  if (args.apply && changes.length) ({ ignored, left = [] } = applyChanges(root, operation, changes))
+  if (args.apply) ({ ignored, left = [] } = applyChanges(root, operation, changes, { same: plan.same }))
   const files = changes.map(describe)
   const notes = [...plan.notes, ...left.map(place => `変更は全て書いた。作業域を片付けられなかった: ${place}。ほかのプログラムが使い終わったら、recover --apply で片付ける`), ...(ignored ? [] : ['.agent/.local/ が Git の除外の設定に入っていない。.gitignore に /.agent/.local/ を足すかを、利用者に確かめる'])]
   print(args, { ok: true, operation, applied: Boolean(args.apply && changes.length), files, notes, ...extra }, [
@@ -93,6 +93,7 @@ function runBuild(root, args, shared, apply) {
   const all = new Plan(root)
   for (const { name, plan, report, built } of plans) {
     for (const change of plan.list) all.changes.set(change.path, change)
+    for (const [path, digest] of plan.same) all.same.set(path, digest)
     for (const line of report.lines({ verbose: args.verbose })) all.notes.push(`${name} ${line}`)
     if (built) all.notes.push(`${name}: ${built.outputs.map(({ target, files, bytes }) => `${target} ${files.size} 件 ${bytes} バイト`).join('、')}`)
   }

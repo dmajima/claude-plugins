@@ -225,6 +225,35 @@ describe('V100-10(a) 並行実行の排他', { concurrency: 4 }, () => {
     assert.ok(!has(root, `${lock}/recover-1.json`), '自分の印を残さない')
   })
 
+  // 計画はロックの前に作る。その間に復元が進むと、「変わらない」とみなしたものが古くなる。
+  test('V100-10(a) 計画のときに変わらないとみなしたファイルが、後から変わっていたら、足りないまま成功と答えない', async t => {
+    const root = await ready(t)
+    assertPassed(await build(root))
+    const { Plan } = await import(pathToFileURL(join(native, 'operations.mjs')))
+    const stale = `${output('codex')}/README.md`
+    const planned = () => {
+      const plan = new Plan(root)
+      plan.write(stale, readText(root, stale), { update: true })
+      return plan
+    }
+    // ほかに書くものがあるときと、無いとき。
+    for (const more of [[{ path: 'docs/maps/extra.json', before: null, after: Buffer.from('{}\n') }], []]) {
+      const plan = planned()
+      const kept = readText(root, stale)
+      write(root, stale, foreign) // 復元か、ほかの操作が変えた
+      const before = state(root)
+      assert.equal(attempt(() => tool.applyChanges(root, 'build', more, { same: plan.same })), 'PLAN_CONFLICT')
+      assertUnchanged(before, state(root))
+      write(root, stale, kept)
+      assert.equal(attempt(() => tool.applyChanges(root, 'build', more, { same: plan.same })), 'done')
+    }
+    // ほかの操作の途中（ロックがある間）は、書くものが無くても、「変更なし」と答えない。
+    write(root, `${lock}/owner.json`, { operation: 'recover', pid: process.pid, machine: tool.machine(), startedAt: new Date().toISOString(), begun: null })
+    const result = await cli(root, ['build', '--name', 'example', '--apply'])
+    assert.equal(result.code, 1, explain(result))
+    assert.equal(result.data.reason, 'LOCKED')
+  })
+
   test('V100-10(a) 同時に始めた適用は、壊れた状態を残さない', async t => {
     const root = await ready(t)
     const results = await Promise.all(Array.from({ length: 6 }, () => build(root)))

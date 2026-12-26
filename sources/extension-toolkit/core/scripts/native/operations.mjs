@@ -2,7 +2,7 @@
 import { realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { adapterOf, catalogs, coreOf, decode, exists, identifier, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, parse, read, readBytes, sharedRoot, sourceOf, targets, tryGit } from './files.mjs'
+import { adapterOf, catalogs, coreOf, decode, exists, identifier, isDirectory, json, ledgerOf, listFiles, mapOf, outputOf, parse, read, readBytes, sha256, sharedRoot, sourceOf, targets, tryGit } from './files.mjs'
 import { genericNotes, installGuide } from './convert.mjs'
 import { hookEvents, hosts, mcpSchemaUri, pluginSchemaUri, schemas } from './rules.mjs'
 import { validateSchema } from './schema.mjs'
@@ -28,6 +28,7 @@ export function line(value, option, limit = 1024) {
 // 計画。既にあるファイルは、明示した更新のときだけ変える。
 export class Plan {
   changes = new Map()
+  same = new Map() // 変えなくてよいとみなしたもの（パス → 要約値。無いファイルは null）。書く前に、変わっていないことを確かめ直す
   notes = []
 
   constructor(root) { this.root = root }
@@ -39,15 +40,18 @@ export class Plan {
     const before = readBytes(this.root, path)
     if (before && before.equals(after)) {
       this.changes.delete(path) // 同じ計画の中で変えたものを、元に戻した場合
+      this.same.set(path, sha256(before))
       return
     }
     if (before && !update) throw Error(`既に別の内容がある: ${path}`)
+    this.same.delete(path)
     this.changes.set(path, { path, before, after })
   }
 
   remove(path) {
     const before = readBytes(this.root, path)
     if (before) this.changes.set(path, { path, before, after: null })
+    before ? this.same.delete(path) : this.same.set(path, null)
   }
 
   edit(path, change) {

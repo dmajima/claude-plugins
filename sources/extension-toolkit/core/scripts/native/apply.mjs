@@ -210,11 +210,19 @@ function restore(root, changes) {
   return conflicts
 }
 
-// changes は [{ path, before, after }]（内容は Buffer か null）。before は計画したときの内容。
+// changes は [{ path, before, after }]（内容は Buffer か null）。before は計画したときの内容。same は、変えなくてよいとみなしたパスと要約値。
+// 計画はロックの前に作るので、その間にほかの操作か復元が進んでいれば、どちらも古くなっている。書く前に、全て確かめ直す。
 // onStep は試験が途中の失敗を起こすための差し込み口で、コマンドからは渡せない。
-export function applyChanges(root, operation, changes, { onStep = () => {} } = {}) {
+export function applyChanges(root, operation, changes, { same = new Map(), onStep = () => {} } = {}) {
   const wanted = changes.filter(({ before, after }) => !(before === null && after === null) && !(before && after && before.equals(after)))
-  if (!wanted.length) return { written: [], ignored: true }
+  const conflict = path => Object.assign(Error(`計画の後に変わっている: ${path}`), { code: 'PLAN_CONFLICT' })
+  const checkSame = () => { for (const [path, digest] of same) if (digestOf(readBytes(root, path)) !== digest) throw conflict(path) }
+  if (!wanted.length) {
+    // 書くものが無ければ、何も作らない。ただし、ほかの操作の途中なら、「変わらない」とは言えない。
+    if (['lock', 'journal.json'].some(name => existsSync(inside(root, `${workArea}/${name}`)))) throw locked('ほかの操作が動いているか、前の操作が途中で終わっている。動いていなければ recover を使う')
+    checkSame()
+    return { written: [], ignored: true }
+  }
   const outside = wanted.find(({ path }) => !writable(path))
   if (outside) throw Error(`この道具が書く場所ではない: ${outside.path}`)
   checkArea(root)
@@ -224,8 +232,8 @@ export function applyChanges(root, operation, changes, { onStep = () => {} } = {
   const left = [] // 片付けられなかったもの。変更は済んでいるので、失敗にはしない
   try {
     if (pending(root)) throw Object.assign(Error('前の操作の変更一覧が残っている。recover で戻してから、やり直す'), { code: 'JOURNAL_PENDING' })
-    const conflict = path => Object.assign(Error(`計画の後に変わっている: ${path}`), { code: 'PLAN_CONFLICT' })
     for (const { path, before } of wanted) if (digestOf(readBytes(root, path)) !== digestOf(before)) throw conflict(path)
+    checkSame()
     // 変更一覧が無いのに残っている控えは、片付けの途中か、書き始める前に終わった操作のもの。
     remove(inside(root, `${workArea}/before`))
     // 控えの置き場も、経路のリンクを拒んでから使う。
