@@ -1,7 +1,7 @@
 // skill-router の 2 つのフック（索引作りの build-index と、推薦の recommend）。配布物の登録の行を、ホストと同じシェルから起こす。
 // 期待の根拠: 移行前の基準（tests/baseline/skill-router/）、旧構成の専用の試験、利用者の決定（今の動作のまま引き継ぐ）。
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { events } from '../../../baseline/skill-router/scenarios.mjs'
@@ -205,5 +205,79 @@ describe('skill-router のフック', { concurrency: 3 }, () => {
     rmSync(used)
     assert.ok((await pc.ask(wanted)).said)
     assert.ok(!existsSync(used), 'pyvenv.cfg の無い環境を使った')
+  })
+
+  test('V100-08 索引作りに使う Python は、環境の管理の側（venv_lifecycle.py）の答えと同じときだけ、埋め込みの環境にする', withPython, async t => {
+    const packed = copyPackage(t, 'claude')
+    const pc = machine(t, 'claude')
+    await pc.start()
+    const used = join(pc.data, '.venv-last-used'), venv = join(pc.data, '.venv')
+    cpSync(join(pc.data, 'runtime/workspace/.venv'), venv, { recursive: true, verbatimSymlinks: true })
+    put(join(pc.data, '.venv-ready'), '前の依存の一覧の要約値')
+    // 有効にしていないので、管理の側は、標準ライブラリだけの環境を答える。
+    rmSync(used, { force: true })
+    assert.equal((await pc.start()).stderr, '')
+    assert.ok(!existsSync(used), '答えと違う環境を使った')
+    // 管理の側が、別の実行ファイルを答えても、それは動かさない。
+    await trap(join(pc.repo, 'tools'), 'python', pc.mark)
+    const planted = join(pc.repo, 'tools', windows ? 'python.bat' : 'python')
+    writeFileSync(join(packed, 'scripts/routing/venv_lifecycle.py'), `import sys\nsys.stdout.reconfigure(encoding="utf-8")\nprint(${JSON.stringify(planted)})\n`)
+    assert.equal((await pc.start('startup', { root: packed })).stderr, '')
+    assert.ok(!existsSync(pc.mark), '管理の側が答えたものを、そのまま動かした')
+    // 同じものを答えたときは、使う。
+    writeFileSync(join(packed, 'scripts/routing/venv_lifecycle.py'), `import sys\nsys.stdout.reconfigure(encoding="utf-8")\ndef touch_last_used_if_active(): open(${JSON.stringify(used)}, "w", encoding="utf-8").close() if sys.prefix != sys.base_prefix and "runtime" not in sys.prefix else None\nif __name__ == "__main__": print(${JSON.stringify(join(venv, windows ? 'Scripts/python.exe' : 'bin/python'))})\n`)
+    assert.equal((await pc.start('startup', { root: packed })).stderr, '')
+    assert.ok(existsSync(used), '答えと同じ環境を使わなかった')
+  })
+
+  test('V100-07 もとの Python が消えたか古い埋め込みの環境は使わず、作り直すように、環境の管理の側へ伝える', withPython, async t => {
+    const packed = copyPackage(t, 'claude')
+    const pc = machine(t, 'claude')
+    pc.install('demo', placePlugin(pc.cache('demo', '1.0.0'), 'new', 'claude', 'demo', minutes))
+    await pc.start()
+    const log = join(pc.root, '記録'), used = join(pc.data, '.venv-last-used'), config = join(pc.data, '.venv/pyvenv.cfg')
+    cpSync(join(pc.data, 'runtime/workspace/.venv'), join(pc.data, '.venv'), { recursive: true, verbatimSymlinks: true })
+    put(join(pc.data, '.venv-ready'), '要約値')
+    const lifecycle = join(packed, 'scripts/routing/venv_lifecycle.py'), text = readFileSync(lifecycle, 'utf8')
+    writeFileSync(lifecycle, text.replace('if __name__ == "__main__":\n', `if __name__ == "__main__":\n    with open(${JSON.stringify(log)}, "w", encoding="utf-8") as out: out.write(" ".join(a for a in sys.argv[1:] if not a.startswith(("/", "C:", "D:"))))\n`))
+    const usual = readFileSync(config, 'utf8')
+    for (const [changed, flag] of [[usual, ''], [usual.replace(/^version = .*$/m, 'version = 3.10.14'), ' --outdated'], [usual.replace(/^home = .*$/m, `home = ${join(pc.root, '消した Python')}`), ' --outdated']]) {
+      writeFileSync(config, changed)
+      rmSync(used, { force: true })
+      assert.ok((await pc.ask(wanted, { root: packed })).said)
+      assert.equal(existsSync(used), !flag, `${flag || '使える環境'}: 入力の処理が選んだ環境が違う`)
+      await pc.start('resume', { root: packed })
+      assert.equal(readFileSync(log, 'utf8'), `prepare --plugin-root${flag}`)
+    }
+  })
+
+  test('V100-08 Python が落ちたことの記録は、開いたリポジトリの中と、ほかの名前から見えるファイルには書かず、1 MiB で止める', withPython, async t => {
+    const packed = copyPackage(t, 'claude'), line = '[route_prompt] failed rc=7\n'
+    writeFileSync(join(packed, 'scripts/routing/route.py'), 'raise SystemExit(7)\n')
+    const pc = machine(t, 'claude')
+    await pc.start()
+    const fail = async env => silent(await pc.ask(wanted, { root: packed, env }), 'recommend', 'ROUTE_FAILED')
+    const log = join(pc.data, 'error.log')
+    await fail()
+    await fail()
+    assert.equal(readFileSync(log, 'utf8'), line + line)
+    // 上限に届くまでは足し、越えるときは足さない。
+    for (const [size, added] of [[1024 * 1024 - line.length, true], [1024 * 1024 - line.length + 1, false]]) {
+      writeFileSync(log, 'x'.repeat(size))
+      await fail()
+      assert.equal(statSync(log).size, size + (added ? line.length : 0))
+    }
+    // ほかの名前から見えるファイル（ハードリンク）には足さない。
+    rmSync(log)
+    const other = put(join(pc.root, '別のファイル'), 'そのまま')
+    linkSync(other, log)
+    await fail()
+    assert.equal(readFileSync(other, 'utf8'), 'そのまま')
+    // 保存先が開いたリポジトリの中のとき。環境は、設定フォルダの下のものを使う。
+    const inside = { CLAUDE_PLUGIN_DATA: undefined }
+    await pc.start('startup', { env: inside })
+    await fail(inside)
+    assert.ok(existsSync(join(pc.repo, '.claude/.local/plugins/skill-router')))
+    assert.ok(!existsSync(join(pc.repo, '.claude/.local/plugins/skill-router/error.log')), '開いたリポジトリの中に書いた')
   })
 })

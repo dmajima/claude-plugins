@@ -20,6 +20,7 @@ ONNX model under ``cache_dir`` and skip the download.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,24 @@ import config_io
 # air-gapped runs and the plugin must not override an explicit ``"1"``.
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 os.environ["DO_NOT_TRACK"] = "1"
+
+# Where models are downloaded from. The content of a model is not pinned, so
+# the source is taken only from ``<venv-base>/config.json``, which the opened
+# repository cannot write, never from an inherited variable. Read before the
+# import below, because huggingface_hub keeps the value it finds at import time.
+_ENDPOINT = re.compile(r"https?://[A-Za-z0-9.-]+(?::\d{1,5})?(?:/[A-Za-z0-9._~/-]*)?")
+
+
+def configured_endpoint(section: Any) -> str | None:
+    """``embedding.endpoint``: a mirror of the Hugging Face Hub, or ``None``."""
+    value = section.get("endpoint") if isinstance(section, dict) else None
+    return value if isinstance(value, str) and _ENDPOINT.fullmatch(value) else None
+
+
+os.environ.pop("HF_ENDPOINT", None)
+_endpoint = configured_endpoint(config_io.embedding_section())
+if _endpoint:
+    os.environ["HF_ENDPOINT"] = _endpoint
 
 # Lazy / optional imports.  fastembed and numpy may be missing if the
 # plugin's venv hasn't been constructed yet; everything below must

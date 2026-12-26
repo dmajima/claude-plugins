@@ -6,6 +6,7 @@
     "enabled": false,
     "model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
     "cache_dir": null,
+    "endpoint": null,
     "weight": 3.0,
     "min_similarity": 0.3,
     "max_skills_per_run": 200

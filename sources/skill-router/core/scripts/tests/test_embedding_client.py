@@ -12,6 +12,8 @@ Run from the repository root::
 """
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
 import tempfile
 import types
@@ -32,6 +34,34 @@ try:  # optional: numpy is required for most tests
     import numpy as np
 except ImportError:  # pragma: no cover - numpy missing
     np = None
+
+
+class ModelSourceTests(unittest.TestCase):
+    """The content of a model is not pinned, so an inherited variable must not
+    choose where it comes from. Only the user's own settings may."""
+
+    def test_only_plain_addresses_are_accepted(self) -> None:
+        for value in ("https://hub.example.invalid", "http://hub.example.invalid:8080/api/hf"):
+            self.assertEqual(embedding_client.configured_endpoint({"endpoint": value}), value)
+        for value in (None, "", 3, "hub.example.invalid", "file:///models", "https://user@hub.example.invalid",
+                      "https://hub.example.invalid/?a=b", "https://hub.example.invalid\nx", "https://"):
+            with self.subTest(value=value):
+                self.assertIsNone(embedding_client.configured_endpoint({"endpoint": value}))
+        self.assertIsNone(embedding_client.configured_endpoint([]))
+
+    def test_the_variable_is_replaced_before_the_library_is_imported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            # A stand-in for fastembed, which reads the variable while it is imported.
+            Path(tmp, "fastembed.py").write_text(
+                "import os\nprint(os.environ.get('HF_ENDPOINT'))\nclass TextEmbedding: pass\n", encoding="utf-8")
+            script = f"import sys; sys.path[:0] = [{str(_LIB)!r}, {tmp!r}]; import embedding_client"
+            wanted = "https://hub.example.invalid"
+            for body, expected in (("{}", "None"), ('{"embedding": {"endpoint": "' + wanted + '"}}', wanted)):
+                Path(tmp, "config.json").write_text(body, encoding="utf-8")
+                env = {**os.environ, "SKILL_ROUTER_VENV_BASE": tmp, "HF_ENDPOINT": "https://other.example.invalid"}
+                done = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "-c", script], env=env,
+                                      capture_output=True, encoding="utf-8", check=True)
+                self.assertEqual(done.stdout.strip(), expected)
 
 
 class EmbeddingConfigFromDictTests(unittest.TestCase):

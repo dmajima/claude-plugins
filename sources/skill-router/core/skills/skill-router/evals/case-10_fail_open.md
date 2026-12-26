@@ -26,7 +26,7 @@
 | 2 | `json.JSONDecodeError` / `OSError` を捕捉し `{}` を返す |
 | 3 | `index_empty` を記録し `route` が None を返す |
 | 4 | `additionalContext` を出力せず exit 0 |
-| 5 | 重大な例外時は `<base>/error.log` に 例外の型名 を書き込み、それでも exit 0 |
+| 5 | 重大な例外時は `<base>/error.log` に例外の型名を書き込み、0 以外の終了コードで知らせる。フック（`recommend.mjs`）が理由コードに直し、それでも exit 0 |
 
 ## 期待出力
 
@@ -40,7 +40,7 @@
 
 ## 分岐の根拠
 
-`scripts/routing/route.py` と `build_index.py` の `main` の `try/except` フェイルオープン構造、および `scripts/hooks/recommend.mjs` が、Python の失敗と形の違う出力を捨てて終了コード 0 で通す処理。ルーティング処理は補助機能でありユーザの本来作業をブロックしてはならないため、すべての例外パスで exit 0 を貫く。
+`scripts/hooks/recommend.mjs` と `build-index.mjs` が、Python の失敗と形の違う出力を捨てて終了コード 0 で通す処理。ルーティング処理は補助機能でありユーザの本来作業をブロックしてはならないため、フックはすべての例外パスで exit 0 を貫く。`scripts/routing/route.py` と `build_index.py` の `main` は、失敗を終了コード（保存先を使わないときは 3、ほかは 1）で知らせるだけにする。0 で終えると、失敗が「勧めるスキルが無い」に見える。
 
 ## 関連ケース
 

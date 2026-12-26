@@ -131,28 +131,18 @@ class EmbeddingGateTests(unittest.TestCase):
 
 
 class VenvBaseResolutionTests(unittest.TestCase):
-    """The venv must never resolve into a repository-relative directory."""
+    """The venv lives where the caller says, never where the repository says."""
 
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-
-    def test_plugin_data_wins(self) -> None:
-        target = Path(self._tmp.name) / "plugin-data"
-        with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": str(target)}):
-            self.assertEqual(venv_lifecycle.resolve_venv_base(), target)
-
-    def test_falls_back_to_home_not_repository(self) -> None:
-        repo = Path(self._tmp.name) / "repo"
-        (repo / ".git").mkdir(parents=True)
-        env = {k: v for k, v in os.environ.items()
-               if k not in ("CLAUDE_PLUGIN_DATA",)}
-        env["CLAUDE_PROJECT_DIR"] = str(repo)
-        with mock.patch.dict(os.environ, env, clear=True):
-            resolved = venv_lifecycle.resolve_venv_base()
-        self.assertNotIn(str(repo), str(resolved))
-        self.assertEqual(resolved.parts[-3:],
-                         (".local", "plugins", "skill-router"))
+    def test_only_the_given_directory_is_used(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "venv-base"
+            env = {k: v for k, v in os.environ.items() if not k.startswith("SKILL_ROUTER_")}
+            env.update(CLAUDE_PLUGIN_DATA=tmp, CLAUDE_PROJECT_DIR=tmp)
+            with mock.patch.dict(os.environ, env, clear=True):
+                with self.assertRaises(OSError):
+                    venv_lifecycle.resolve_venv_base()
+                os.environ["SKILL_ROUTER_VENV_BASE"] = str(target)
+                self.assertEqual(venv_lifecycle.resolve_venv_base(), target)
 
 
 class IsEnvErrorTests(unittest.TestCase):
@@ -494,6 +484,18 @@ class EnsureTests(unittest.TestCase):
         with mock.patch.object(venv_lifecycle, "construct") as mocked:
             self.assertEqual(self._ensure(), 0)
         mocked.assert_not_called()
+
+    def test_rebuilds_a_ready_venv_whose_python_is_outdated(self) -> None:
+        """完成の印があっても、もとの Python が消えたか古い（--outdated）なら、作り直すこと。"""
+        _enable_embedding(self.base)
+        with mock.patch.object(venv_lifecycle, "venv_is_ready", return_value=True), \
+                mock.patch.object(venv_lifecycle, "construct", return_value=True) as construct:
+            for flag, calls in (([], 0), (["--outdated"], 1)):
+                with self.subTest(flag=flag), mock.patch.object(sys, "stdout", io.StringIO()):
+                    construct.reset_mock()
+                    rc = venv_lifecycle.main(["prepare", "--venv-base", str(self.base),
+                                              "--plugin-root", str(self.plugin_root), *flag])
+                    self.assertEqual((rc, construct.call_count), (0, calls))
 
     def test_rebuilds_when_ready_marker_missing(self) -> None:
         """pip 完了前に中断された venv を「構築済み」と誤認しないこと。"""

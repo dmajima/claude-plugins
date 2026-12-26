@@ -105,12 +105,12 @@ function verify(input, outside = false) {
       // 大小文字の違う名前と、Windows の短い名前（AGENT~1 など）は、同じディレクトリに取り出される。
       const tracked = git('ls-files', '-z', '--', ':(icase).agent', ':(icase)ag*~*').split('\0')
       if (tracked.some(name => /^\.agent$|^(?:\.agent|ag[^/]*~\d+)\/(?:\.local|lo[^/]*~\d+)(?:\/|$)/i.test(name))) stop('.agent/.local/ に、Git が追跡しているファイルがある')
-      // 作業領域の一部だけ除外を取り消した案件があるので、これから書く作業フォルダを尋ねる。
-      try { git('check-ignore', '-q', '--no-index', '--', `.agent/.local/work/${basename(task)}/`) } catch (error) {
-        if (error.status !== 1) stop('Git の除外の設定を確かめられない') // 1 は「除外されていない」、ほかは失敗
+      // 作業領域の一部だけ除外を取り消した案件があるので、作業フォルダと、これから書くファイルの両方を尋ねる。答えは、除外されている場所の一覧。
+      const place = `.agent/.local/work/${basename(task)}/`
+      try { return { ignored: git('check-ignore', '--no-index', '--', place, place + 'workspace/x').split('\n').length === 2 } } catch (error) {
+        if (error.status !== 1) stop('Git の除外の設定を確かめられない') // 1 は「どれも除外されていない」、ほかは失敗
         return { ignored: false }
       }
-      return { ignored: true }
     }
     if (dirname(dir) === dir) return { ignored: null }
   }

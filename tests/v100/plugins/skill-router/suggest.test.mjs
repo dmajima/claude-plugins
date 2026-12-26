@@ -2,7 +2,7 @@
 // 期待の根拠: 検索の手順（references/suggestion.md）、旧構成の tests/wave4/router.mjs と tests/repair/router.mjs、
 // 旧い形しか読めないと切り替えの途中で 1 件も返せなくなるという調べ（docs/restructure/inventory-checks.md の T4）。
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { distributionOf, hosts } from '../../support/fire.mjs'
@@ -131,6 +131,27 @@ describe('skill-router の手動の検索', { concurrency: 4 }, () => {
     linkDirectory(root, placeOf(host, 'new', 'linked'), outside)
     publish([entry(host, 'linked', placeOf(host, 'new', 'linked'))])
     await refuse('議事録')
+  })
+
+  both('V100-08 ほかの名前から見えるファイル、1 MiB を超えるファイル、綴りの違うルートでは、読まずに止まる', {}, async (t, host) => {
+    const { root, found, refuse } = market(t, host, [['alpha', 'new', { compose: '議事録' }]])
+    const file = join(root, placeOf(host, 'new', 'alpha'), 'skills/compose/SKILL.md'), text = readFileSync(file, 'utf8')
+    assert.equal((await found('議事録')).length, 1)
+    const limit = 1024 * 1024, fill = size => text + 'x'.repeat(size - Buffer.byteLength(text))
+    writeFileSync(file, fill(limit))
+    assert.equal((await found('議事録')).length, 1, '上限ちょうどを読まない')
+    writeFileSync(file, fill(limit + 1))
+    await refuse('議事録')
+    writeFileSync(file, text)
+    // 中身を、範囲の外の別の名前と共有しているもの。
+    linkSync(file, join(root, '../別の名前'))
+    await refuse('議事録')
+    rmSync(join(root, '../別の名前'))
+    assert.equal((await found('議事録')).length, 1)
+    // 同じ場所を指す、別の綴り（リンクを通る場所）。
+    linkDirectory(join(root, '..'), 'リンク', root)
+    const { code, stdout } = await launch(process.execPath, [join(scriptsOf(host), 'suggest.mjs'), '--root', join(root, '../リンク'), '--host', host], { input: '議事録' })
+    assert.deepEqual([code, stdout], [1, ''])
   })
 
   both('V100-08 入力は 1 行・6 語・512 バイトまで。何も書かず、余分な引数では動かない', {}, async (t, host) => {

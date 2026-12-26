@@ -3,7 +3,7 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { hasLink, isDisabled, repositoryRoot } from '../lib/places.mjs'
-import { embeddingPython, openRouter, runPython, runtimePython } from '../lib/python.mjs'
+import { embeddingPython, openRouter, refused, runPython, runtimePython } from '../lib/python.mjs'
 import { answer, attempt, stopped } from './result.mjs'
 
 const feature = 'recommend'
@@ -35,6 +35,7 @@ export const run = ({ cwd, prompt, session, until }, given) => attempt(feature, 
     note(router, error.code ?? 'unknown')
     throw error
   }
+  if (result.status === refused) return stopped(feature, 'PLACE_REFUSED')
   if (result.status !== 0) {
     note(router, result.status ?? result.error?.code ?? result.signal)
     return stopped(feature, 'ROUTE_FAILED')

@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "260eb3a960887afac14ee47e177d1c295d59e01b",
-      "digest": "746c89939dd2390d91e049bca54c316c7fd4713cb011631cb65229fffe821d34",
+      "tree": "050ca5a4ab74ae51eed8168ef1e17e3d2a5afa70",
+      "digest": "8419c86c4e1689017b04864fce8816bcf8749bb018cc9aadf0d9dd4fb254b091",
       "files": 61,
-      "bytes": 519892,
+      "bytes": 538398,
       "features": [
         "skill:suggest-skill"
       ],
@@ -36,10 +36,10 @@
       ]
     },
     "codex": {
-      "tree": "f4ed424f813233274fe857f6858fe971efe9e78d",
-      "digest": "0800c7832b847e95ef6102313cc28b865e3e24a735a94d6f98cf18ff50d23a4e",
+      "tree": "5c99a21909a2d842a061e01111b313c971378900",
+      "digest": "7d842deeb6b9be6e841db03774ec7126767529414744cb65ea6fbcb4380450c2",
       "files": 65,
-      "bytes": 545012,
+      "bytes": 564873,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -58,10 +58,10 @@
       ]
     },
     "copilot": {
-      "tree": "d5357916ceb029f568fc48254d4ab666438b6540",
-      "digest": "457bf966d8da1207bf868c89c2c08dfd7f5b10a52d7e4cc91569bf73c7255e32",
+      "tree": "5c305cce8421a1013a0a36a5c7091c5e6c0a217e",
+      "digest": "429c680556384f3be28937ee7635b7277c2f51c62b1a9023d9b7429b773cddfc",
       "files": 61,
-      "bytes": 520263,
+      "bytes": 538769,
       "features": [
         "skill:suggest-skill"
       ],
@@ -89,10 +89,10 @@
       ]
     },
     "claude-code": {
-      "tree": "3fa0e201e422aaa535ee003eee74fdf1491a0ccd",
-      "digest": "1c7131fd394c0f35838a559a6c89b28da6708eb6a2426bf8aadedcc5d26b63d7",
+      "tree": "33ad21a389282161fb3ad5a327a433435071f36c",
+      "digest": "14e2514f9986aed9ff9065b7d66c09f7aba47d9fc63bc5f5474af9e3c120af43",
       "files": 69,
-      "bytes": 548298,
+      "bytes": 569512,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -137,7 +137,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "ac883bd9bb94b7fa5254f49bad1360e2b22364cd7bf6907d4de185a83a39f245",
+      "sha256": "c1ccfc9a75715011a758e876595f74a22def43da882f499a661c847efd1476fc",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -147,7 +147,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "5f634fe32277c7546b1b809f21e3fd2f1ca05cc4212cb0b6c7e9250745950ee5",
+      "sha256": "474702f934f3243c953353ebe4ec04ca9056a94b6e4eddf67dffafaa5dab7fda",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -157,7 +157,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "b75aea1ad709d94c24ba0dbfe87180b760d70d908d73cb035156bcbdfb78a234",
+      "sha256": "cc49438a019a5e49fe50eb2e3fc8d605d9078a80b0457fd7b2011daa7c8c6b0f",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -167,7 +167,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "0be826bc704072fc4fd5c0269f415171ddd3a472bd8663cf2d9d4a59e8679926",
+      "sha256": "ffd1c4f4829d90d95ccfeae9fd05b3d8665567e191383b81e6476460fd5e838f",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -303,7 +303,7 @@
     },
     {
       "path": "references/CLAUDE.md",
-      "sha256": "ae1214e1555b5225654b5f426fd577ce760484784b0300fba1252cc684a0f693",
+      "sha256": "6af31d447e4158b9073e2e25d2b5c1621ab2d0e5f7ddaa128591e99777aff9b4",
       "mode": "100644",
       "from": "sources/skill-router/core/references/CLAUDE.md",
       "how": "copy",
@@ -316,7 +316,7 @@
     },
     {
       "path": "references/README.md",
-      "sha256": "93eded6e01f1982863e1a710c61f57f927adf2590f767e11ac30fddd76cbe552",
+      "sha256": "88838ff96342048b05de145af612d8baf67176bc465540e2802a8c2b31de3db6",
       "mode": "100644",
       "from": "sources/skill-router/core/references/README.md",
       "how": "copy",
@@ -329,7 +329,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "0dd9945a110ca826d20801d44b738f97b18ee1daa8308a62aa5d6c5055159bf2",
+      "sha256": "f35175079719a972ea110218489d43393508e2c9f28bc2f74c2a15019790864b",
       "mode": "100644",
       "from": "client-adapters/claude-code/skill-router/host.md",
       "how": "copy",
@@ -382,7 +382,7 @@
     },
     {
       "path": "references/templates/CLAUDE.md",
-      "sha256": "a55b1c2f7fc800ba96cb60bb39db3d80251ebca92a89cd8dd6db9ac3ac6b00f8",
+      "sha256": "060221ef917d010dae37d8e3276fbf3bb1cf8af6c0c54f0139353e1443c3e66b",
       "mode": "100644",
       "from": "sources/skill-router/core/references/templates/CLAUDE.md",
       "how": "copy",
@@ -408,7 +408,7 @@
     },
     {
       "path": "references/templates/config.venv-base.default.json",
-      "sha256": "e68b48db2713498a3bf51e2e41149726e9c4d5a8443f3f4877c5bcc1c817fe65",
+      "sha256": "46157cec705091f95a5392c94405c9ea12a8ec23027a6eebb34e50a74bfb66e4",
       "mode": "100644",
       "from": "sources/skill-router/core/references/templates/config.venv-base.default.json",
       "how": "copy",
@@ -421,7 +421,7 @@
     },
     {
       "path": "scripts/CLAUDE.md",
-      "sha256": "795af1314e5e4605ec33d0f06dba1234fc8dfb7cb4d90546d74a4a8f22b43953",
+      "sha256": "3a99e764a333bd8c8aeabb68c231571674676822dccdb6bd2a80de5fcb53b089",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/CLAUDE.md",
       "how": "copy",
@@ -473,7 +473,7 @@
     },
     {
       "path": "scripts/_shared/venv/check-workspace.mjs",
-      "sha256": "e05c8029172c83f43345496bfa36ba371fa9a586ba823a51ae4877559ea18a4c",
+      "sha256": "c0287e7c5eff49d231af5c1f8eddec5415eedb2d4670fb551f435a37ba7d757d",
       "mode": "100644",
       "from": "sources/_shared/venv/check-workspace.mjs",
       "how": "share",
@@ -486,7 +486,7 @@
     },
     {
       "path": "scripts/_shared/venv/setup_venv.sh",
-      "sha256": "03c8822a01b5a05ef9e3ebbb72b964adf6bbcae2f0b71d8048825ec8cd19b0a3",
+      "sha256": "4a9d6d4d463aa7c7b49a45ea0fcb160f30fe3ca316df5baba1ffa4eef9b96b27",
       "mode": "100644",
       "from": "sources/_shared/venv/setup_venv.sh",
       "how": "share",
@@ -499,7 +499,7 @@
     },
     {
       "path": "scripts/_shared/venv/teardown_venv.sh",
-      "sha256": "41e808bea040d699fbb8d0e257d57777862f57ebd8e12868f45f0538c13c1be6",
+      "sha256": "1d2dbebcd672a2dd61da3cbc31fb3918a747c2339e1fee826f61456f7fb6beae",
       "mode": "100644",
       "from": "sources/_shared/venv/teardown_venv.sh",
       "how": "share",
@@ -512,7 +512,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "41c7806101ac1649200f6b4f114377bacc1fdeab3d5e0821c4451bc2db015377",
+      "sha256": "b43c6f535cbaa4db020af2ddde8cd444f77bdd197553f0288ea0ce628f78dd7e",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -538,7 +538,7 @@
     },
     {
       "path": "scripts/_shared/work/guide.md",
-      "sha256": "04232d83a276a8dbfcb15d3a262fad83ff0173751946adb29422d865e88a5d5b",
+      "sha256": "45a874d23b3643268d5c25d08715dbc1819e07c6ca9150e678293274690f9a3a",
       "mode": "100644",
       "from": "sources/_shared/work/guide.md",
       "how": "share",
@@ -551,7 +551,7 @@
     },
     {
       "path": "scripts/_shared/work/progress.mjs",
-      "sha256": "7e7b31fcd6d80c1af5f641e5621aac866b3e897b87ca6c81fe4a8a2448f6e592",
+      "sha256": "4f8a09a4898faf532e3ab8082fbcf5569ece296421fead1015d9f31087814fde",
       "mode": "100644",
       "from": "sources/_shared/work/progress.mjs",
       "how": "share",
@@ -577,7 +577,7 @@
     },
     {
       "path": "scripts/_shared/work/repository.mjs",
-      "sha256": "a837c8603a369d160f1af1a53820ef644b206babe2e8d857ece40cb9b626e2f7",
+      "sha256": "1674c5cb91e4cbdfae6ca5c2ee97286d9c153c0de8640b6d29a9ae66e11e9c75",
       "mode": "100644",
       "from": "sources/_shared/work/repository.mjs",
       "how": "share",
@@ -616,7 +616,7 @@
     },
     {
       "path": "scripts/_shared/work/settings.mjs",
-      "sha256": "e6bdf918a9fa906a3af8fbf9007cc7e3ec9f8858a46e552160be571dea718340",
+      "sha256": "7960227c34cdd457d65dd6b120b4694f76bf195d584879933516ce7fbad87600",
       "mode": "100644",
       "from": "sources/_shared/work/settings.mjs",
       "how": "share",
@@ -629,7 +629,7 @@
     },
     {
       "path": "scripts/_shared/work/storage.mjs",
-      "sha256": "3dc46c724eb3f64c1a477434d9d299b3b481cee3139b6f2083bccb2f06c5d045",
+      "sha256": "2c1045caedad17dc59447b36b578bff55f6a54cc8c302a714ba43ad8e9b987af",
       "mode": "100644",
       "from": "sources/_shared/work/storage.mjs",
       "how": "share",
@@ -642,7 +642,7 @@
     },
     {
       "path": "scripts/_shared/work/tasks.mjs",
-      "sha256": "6916bed5af9bdadce95e7701fe6089aeff06beef54c0a2b5f8fa46fa96146de2",
+      "sha256": "73596808b31d98d97a8191a124924e36cb1712368bf3d95a8f696106aa4d6863",
       "mode": "100644",
       "from": "sources/_shared/work/tasks.mjs",
       "how": "share",
@@ -694,7 +694,7 @@
     },
     {
       "path": "scripts/commands/router.mjs",
-      "sha256": "869d79c830acc7d18679183da7d10e4bdf526de72d2b9aef79a402d2e92df29a",
+      "sha256": "1eb2b00fd3f5b2ff12cc1a57e147d9bcc93955211ec81a30ac1fd25bc56c440b",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/commands/router.mjs",
       "how": "copy",
@@ -707,7 +707,7 @@
     },
     {
       "path": "scripts/commands/router_ops.py",
-      "sha256": "b67074eefae811dde633f27e56b8becf457087d686555e87f6cabfeaccb9893e",
+      "sha256": "b24814748dcb41825cff7e5c0eb6b22bf29fa15cea4348e6f4240a9d742abe8a",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/commands/router_ops.py",
       "how": "copy",
@@ -720,7 +720,7 @@
     },
     {
       "path": "scripts/hooks/build-index.mjs",
-      "sha256": "ae7eb60fe949bea44c744bc2c0da68d160de77b42d5a0bfe86c214c68a6ea2bc",
+      "sha256": "9e7cb54e6da428a16497fd1132474b412d5cc9d655fc721cae58fe5204a84e9f",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/hooks/build-index.mjs",
       "how": "copy",
@@ -733,7 +733,7 @@
     },
     {
       "path": "scripts/hooks/recommend.mjs",
-      "sha256": "db178ca48ab542ec5f90470215cb5a7594cb21a6a8fb0496ef233dd46d21b5e3",
+      "sha256": "1f1a658becc5f1341ffe6507a9f6559aebf41051793321adba2a8788c598b016",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/hooks/recommend.mjs",
       "how": "copy",
@@ -746,7 +746,7 @@
     },
     {
       "path": "scripts/hooks/result.mjs",
-      "sha256": "7085fe4afc0a6f697ddb031655d5956e16cc5b965445a473dc884dbe25ad3fac",
+      "sha256": "e7c05a583bd0a36f0b3b7acf91bc563966b1235bfb738af2e6c75ddc9e028bc8",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/hooks/result.mjs",
       "how": "copy",
@@ -759,7 +759,7 @@
     },
     {
       "path": "scripts/lib/places.mjs",
-      "sha256": "6f85b802c8994668dc32bd17a0c9b559df5ca31bf2b02294178692a4d7a20e55",
+      "sha256": "4bb2895f41ea045abc7b1c15aebc7c00fecafd36182c345c85e81c4788cfba50",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/lib/places.mjs",
       "how": "copy",
@@ -772,7 +772,7 @@
     },
     {
       "path": "scripts/lib/python.mjs",
-      "sha256": "f2171d24d7b30b79cc7373e9cfe72e5d8133fc3bcc4b56587ee94ced29d63609",
+      "sha256": "9d33434251a7af5ac37af94a91954ac3bf2de2d253110f4f5f1fa294b9590f09",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/lib/python.mjs",
       "how": "copy",
@@ -863,7 +863,7 @@
     },
     {
       "path": "scripts/routing/build_index.py",
-      "sha256": "0cc95267f2a5c16f852d9e316f318957280752f15e2a56fcd7298b280edd2f1a",
+      "sha256": "ba60b20d637114482cb47adc713ffdebdf60c097582a5e1033f58fbf33432ef7",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/routing/build_index.py",
       "how": "copy",
@@ -889,7 +889,7 @@
     },
     {
       "path": "scripts/routing/config_io.py",
-      "sha256": "50adbdc71f1385a659d6286b932080576c733c768885ec616ec175ea3f10ab90",
+      "sha256": "df94c4f93172769961ee965ba6ea30c4df28658b4c7f704663a7e2e4115b9b90",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/routing/config_io.py",
       "how": "copy",
@@ -902,7 +902,7 @@
     },
     {
       "path": "scripts/routing/embedding_client.py",
-      "sha256": "84de66539cb35a3af85c2a26be84e4600ca719c685efe0b29da66a278e15091f",
+      "sha256": "02fab7241c25ca52d29c8158b49c45ed519c95711e00d3ffb403d1a57b545187",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/routing/embedding_client.py",
       "how": "copy",
@@ -941,7 +941,7 @@
     },
     {
       "path": "scripts/routing/index_store.py",
-      "sha256": "51b821cad773726d111cffa553ab287ad590213d8e8f2c1d9348e26d1cc4ffc5",
+      "sha256": "e927610fb3621dfc28942a7551765c5cc608291b8aa341c6184b1ddf7bd64488",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/routing/index_store.py",
       "how": "copy",
@@ -980,7 +980,7 @@
     },
     {
       "path": "scripts/routing/route.py",
-      "sha256": "c1c9e518d5cb67f455d2c3823eceadc7542101df41f0f60cf279779c0a2ecc4c",
+      "sha256": "d6b9ddc77dc96b863d52cb1b5160b2598d4538e5f0be0d9812d016c9ba4b344c",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/routing/route.py",
       "how": "copy",
@@ -1019,7 +1019,7 @@
     },
     {
       "path": "scripts/routing/venv_lifecycle.py",
-      "sha256": "76985af391a318d24f81eb62ffdba954a2e58dba24ccb805c4077f025ee219b4",
+      "sha256": "aab90d1e640030fd3b6fd45fefb608902bb27f41729c0202c8b92db463769b49",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/routing/venv_lifecycle.py",
       "how": "copy",
@@ -1032,7 +1032,7 @@
     },
     {
       "path": "scripts/setup/requirements.txt",
-      "sha256": "e068032c33f7f4c11cf3abf59b10a32a898ddfa486c3249e400f9e60d093ca08",
+      "sha256": "7b21ce1480fa5617df4bdde49795dd79df02652e9448e3c3ff9c4dd139d2232e",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/setup/requirements.txt",
       "how": "copy",
@@ -1069,7 +1069,7 @@
     },
     {
       "path": "skills/skill-router/SKILL.md",
-      "sha256": "0be31ad3f2447566a980f42b8ec9454912fc8c120805292683e9d6a04b64c28f",
+      "sha256": "21ac28feb2bac605df2bdf91463cafc422189f9f5aa84f3b6e50071e72c25325",
       "mode": "100644",
       "from": "sources/skill-router/core/skills/skill-router/SKILL.md",
       "how": "copy",

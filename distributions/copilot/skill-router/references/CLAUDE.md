@@ -10,9 +10,11 @@
 
 両ホストで [共通操作](../scripts/commands/router.mjs) と [状態診断](../scripts/commands/router_ops.py) を使う。フックの入口はホストごとに置き、入力を同じ形に直して、同じ [索引作り](../scripts/hooks/build-index.mjs) と [推薦](../scripts/hooks/recommend.mjs) を呼ぶ。Codex の登録確認は [Codex 固有の照合](../scripts/routing/codex_registry.py) を使う。
 
-- **フェイルオープンを最優先する**。フック経路（`scripts/hooks/` と、そこから呼ばれる `scripts/routing/route.py` / `build_index.py`）はいかなる異常でも `exit 0` で透過し、ユーザのプロンプト送信・セッション開始を妨げない
+- **フェイルオープンを最優先する**。フック（`scripts/hooks/`）はいかなる異常でも `exit 0` で透過し、ユーザのプロンプト送信・セッション開始を妨げない。呼ばれる側の `scripts/routing/route.py` / `build_index.py` は、失敗を終了コードで知らせ、フックが理由コードに直す
 - **時間予算を守る**。打ち切りは、推薦が 30 秒、索引作りが 360 秒。入口は、それより短い上限（27 秒と 355 秒）で自分から終える。30 秒は異常時の上限であって運用値ではない。この幅は `embedding.enabled: true` の環境でセッション開始時の依存インストール（最大 240 秒）とプロンプト送信が競合した場合を吸収するために取っている（競合下では index 構築が通常の約 60 倍に悪化した実測がある）。プロンプト経路の Python プロセス起動は 1 回（`route.py`）に保つ
-- **`<base>` / `<venv-base>` の解決順は 2 実装で同一に保つ**。Python 側は `scripts/routing/config_io.py` の `resolve_base_dir()` / `resolve_venv_base()`、Node.js 側は `scripts/lib/places.mjs` の `findPlaces()`。両者の差（リポジトリ層を含むか否か）がセキュリティ境界そのものであるため、2 つを別レイヤに分けず、片側だけを変更しない。生成した配布物に向けた試験が、同一環境での出力を突き合わせて固定する
+- **`<base>` / `<venv-base>` を決めるのは `scripts/lib/places.mjs` の `findPlaces()` だけにする**。両者の差（リポジトリ層を含むか否か）がセキュリティ境界そのものであるため、2 つを別レイヤに分けず、Python 側（`scripts/routing/config_io.py`）では決め直さない。Python は環境変数で受け取り、無ければ失敗する
+- **操作もフックと同じ保存先を使う**。Claude Code はデータ領域の場所をフックにだけ渡すので、操作（`scripts/commands/router.mjs`）は自分の導入先から求める。確かめていない形では推測しない
+- **`<base>` から読んだ文を、操作の答えに入れない**。リポジトリから配られた内容かもしれず、答えはエージェントが読む。出すのは、数・時刻・要約値・決まった語と、実インストールと照合した名前だけ
 - 自動推薦用の仮想環境はリポジトリ配下に作らない。`<venv-base>` は利用者の領域だけから決める（[host.md](host.md)）。clone したリポジトリが同梱するインタプリタをフックが実行しないための境界であり、`<base>`（index / config / セッション）とは解決順が異なる
 - **環境変数を信用しない**。開いたリポジトリの設定で上書きされ得る。ホームは OS のアカウント情報から求め、PATH からは開いたリポジトリの中を除き、Python には `scripts/lib/python.mjs` が選んだ変数だけを渡す。Python は `-I` で起こし、作業ディレクトリをリポジトリにしない
 - **埋め込みモジュールはモジュール先頭で import しない**。`embedding_client` / `embedding_enrich` / `embedding_route` は `_load_embedding_stack()` による遅延ロードに限る。先頭に置くと numpy / fastembed の import 費用が既定構成（埋め込み無効）にも乗り、プロンプト経路ではソフト予算（1.5 秒）の判定が「費用を払い終えてから測る」ものになって無意味化する
@@ -39,7 +41,7 @@
 | 手動推薦の入力・検索範囲・停止条件を確認する | [suggestion.md](suggestion.md) |
 | フックの実行順序・起動形態を確認する | `scripts/CLAUDE.md` → `scripts/hooks/build-index.mjs` / `recommend.mjs` |
 | インデックス生成（走査対象・スキーマ）を確認する | `scripts/routing/build_index.py` の docstring |
-| `<base>` / `<venv-base>` の解決順を確認する | `scripts/routing/config_io.py` の `resolve_base_dir()` / `resolve_venv_base()` と `scripts/lib/places.mjs` |
+| `<base>` / `<venv-base>` の解決順を確認する | `scripts/lib/places.mjs` の `findPlaces()` と `installedData()` |
 | フックが使う Python の選び方・作り方を確認する | `scripts/lib/python.mjs` |
 | キーワード抽出（索引側と照合側で共有する規則）を確認する | `scripts/routing/text_tokens.py` の docstring |
 | 出力する名前の実インストール照合を確認する | `scripts/routing/installed.py` の docstring |

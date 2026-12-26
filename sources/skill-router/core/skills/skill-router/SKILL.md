@@ -38,9 +38,9 @@ compatibility: Node.js 24 以上と Python 3.11 以上が要る。扱えるの�
 
 呼び出し時に以下が満たされていること（不足時はスキル内で案内する）。
 
-1. Node.js 24 以上と Python 3.11 以上を用意する。索引作りと採点は、Python の標準ライブラリだけで動く。
+1. Node.js 24 以上と Python 3.11 以上を用意する。索引作りと採点は、Python の標準ライブラリだけで動く。3.11 以上の Python が無い端末では、自動推薦が休み、操作は理由（`PYTHON_MISSING`、古いものだけなら `PYTHON_OLD` と見つかった版）を示して止まる。
 2. 対象ホストが決まっていること。値の決め方、操作の入口、フックの有無と承認は [ホスト別の補足](../../references/host.md) にある。フックが承認されていなければその旨を伝え、手動操作で代替する。
-3. 初回の起動・診断時に `<venv-base>/runtime/workspace/.venv` をネットワーク接続なしで準備する。埋め込み専用の `<venv-base>/.venv` は有効化時だけ構築する。仮想環境の準備に失敗した場合はシステム Python で直接実行してはならない。処理を停止して準備できなかった理由を報告する。
+3. 初回の起動・診断時に `<venv-base>/runtime/workspace/.venv` をネットワーク接続なしで準備する。もとになった Python が消えたか古くなった環境は、使わずに残し、`runtime/recovery-<番号>/workspace/.venv` に作り直す。埋め込み専用の `<venv-base>/.venv` は有効化時だけ構築する。仮想環境の準備に失敗した場合はシステム Python で直接実行してはならない。処理を停止して準備できなかった理由を報告する。
 4. 索引がなければ `router-rebuild` を案内する。失敗時は手動推薦を使い、未実施の作業を報告する。
 
 ## 実行モード判定
@@ -59,8 +59,9 @@ compatibility: Node.js 24 以上と Python 3.11 以上が要る。扱えるの�
 1. 依頼から、下表の操作名と引数を決める。余分な引数があれば実行を止める。
 2. `TOOL` を本ファイルから相対の [操作スクリプト](../../scripts/commands/router.mjs) の絶対パス、`HOST` を対象ホストの `claude` または `codex` に設定する。パスに空白を含む場合も引用する。利用者の任意の文字列をシェル式として展開しない。
 3. `node "$TOOL" "$HOST" 操作名` に、下表の引数だけを個別に渡す。`--clean` と `--clear` は候補と照合値 `digest` の表示まで。利用者に対象ホスト・保存先・削除候補を示し、今回の削除を明示承認した場合だけ、同じ呼び出しの末尾に `--apply "$DIGEST"` を追加する。`DIGEST` には提示時の照合値を使う。照合値や非対話指定だけでは承認にならない。不一致や失敗時は自動再試行せず、残存分を確認して再提示する。トグルと再構築も明示依頼時に限る。
-4. 変更後は `router-status` で生成時刻、件数、スコア分布、直近10件の判定内訳、トグルを確認する。フックと再構築は失敗しても終了コードが0になり得るため、実ファイルで成功を確認する。
-5. 結果の `ignored` が `false` なら、保存先が Git の除外の設定に入っていない。`ignore_line`（トグルでは表示された行）の 1 行を、そのリポジトリの `.gitignore` に足すかを利用者に確かめる。断られても、非対話でも、足さずに続ける。追跡済みのファイルがある保存先と、経路にリンクのある保存先には書き込まれないので、その旨を伝えて止まる。
+4. 操作できないときは、終了コードが 1 になり、理由コードと、できることが標準エラー出力に出る。推測で別の場所や別の Python を使わず、その内容を伝える。変更後は `router-status` で生成時刻、件数、スコア分布、直近10件の判定内訳、トグルを確認する。再構築は、索引を書き換えられなくても終了コードが0になり得るため、生成時刻で成功を確認する。
+5. 結果の `usable` が `false` なら、その保存先は使われず、自動推薦も休んでいる。`reason`（`TRACKED` は追跡済みのファイル、`LINK` は途中のリンク、`REPOSITORY_ROOT` は Git のルートそのもの、`GIT_UNAVAILABLE` は Git に確かめられないこと）を利用者に伝えて止まる。中のファイルは、リポジトリから配られた内容かもしれないので、読まない。
+6. 結果の `ignored` が `false` なら、保存先が Git の除外の設定に入っていない。`ignore_line`（トグルでは表示された行）の 1 行を、そのリポジトリの `.gitignore` に足すかを利用者に確かめる。断られても、非対話でも、足さずに続ける。
 
 | 操作名 | 引数 | 内容 |
 |---|---|---|
@@ -72,7 +73,7 @@ compatibility: Node.js 24 以上と Python 3.11 以上が要る。扱えるの�
 ### 診断系
 
 1. 症状の切り分け
-   - 「推奨が出ない」→ index 存在 / config 閾値 / disabled 有無
+   - 「推奨が出ない」→ `router-status` の理由コードと `usable` / index 存在 / config 閾値 / disabled 有無
    - 「誤推奨が多い」→ skip_keywords 設定 / config 重み / 候補絞込結果
    - 「セッション開始が遅い」→ build_index ログ・スキル数・逆引き索引サイズ
    - 「hook がタイムアウトする」→ フックの打ち切りの秒数（補足）・`.venv-last-used` / `pyvenv.cfg` の mtime・`venv-construct.log`
@@ -108,6 +109,7 @@ compatibility: Node.js 24 以上と Python 3.11 以上が要る。扱えるの�
 | `embedding.enabled` | `false` | 親スイッチ |
 | `embedding.model` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | fastembed が対応する多言語埋め込みモデル |
 | `embedding.cache_dir` | `null` | モデル ONNX キャッシュ先（null は `<venv-base>/embeddings_cache/models/`） |
+| `embedding.endpoint` | `null` | モデルの取得先を変えるときの、Hugging Face Hub と同じ形の URL。環境変数 `HF_ENDPOINT` には従わない |
 | `embedding.weight` | `3.0` | コサイン類似度に乗じる係数 |
 | `embedding.min_similarity` | `0.3` | この値未満はスコア加算しない（ノイズ抑制） |
 | `embedding.max_skills_per_run` | `200` | 1 回のセッションの開始で再ベクトル化するスキル数の上限 |

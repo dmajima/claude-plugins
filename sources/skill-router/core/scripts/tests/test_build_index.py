@@ -387,10 +387,36 @@ class BuildEntryPointSmokeTests(unittest.TestCase):
         except (OSError, NotImplementedError, AttributeError):
             self.skipTest("symlink creation not permitted")
         with mock.patch.object(build_index, "build", side_effect=OSError("sample build exception")):
-            self.assertEqual(build_index.main(), 0)
+            self.assertEqual(build_index.main(), 1)
         self.assertEqual(outside.read_text(encoding="utf-8"), "keep me")
         self.assertFalse((self.base / "error.log").is_symlink())
         self.assertIn("sample build exception", (self.base / "error.log").read_text(encoding="utf-8"))
+
+    def test_failure_is_told_by_the_exit_code(self) -> None:
+        """失敗を 0 で終えないこと。0 では、勧めるスキルが無いことと見分けられない。"""
+        with mock.patch.object(build_index, "build", side_effect=ValueError("sample build exception")):
+            self.assertEqual(build_index.main(), 1)
+        self.assertIn("ValueError", (self.base / "error.log").read_text(encoding="utf-8"))
+
+    def test_refused_storage_has_its_own_code_and_writes_nothing(self) -> None:
+        """使わないと決めた置き場では、記録も残さず、失敗とは別の終了コードを返すこと。"""
+        refused = build_index.config_io.StorageRefused("TRACKED")
+        with mock.patch.object(build_index.config_io, "require_private_storage", side_effect=refused):
+            self.assertEqual(build_index.main(), build_index.config_io.EXIT_STORAGE_REFUSED)
+        self.assertEqual(list(self.base.iterdir()), [])
+
+    def test_operation_below_the_project_uses_the_project_above(self) -> None:
+        """下のフォルダからの操作は、索引のある、いちばん近い上のフォルダをプロジェクトとみなすこと。"""
+        project, below = self.base / "project", self.base / "project/src/app"
+        below.mkdir(parents=True)
+        store = build_index.index_store
+        with mock.patch.dict(os.environ, SKILL_ROUTER_HOST="claude", CLAUDE_PROJECT_DIR=str(project)):
+            store.snapshot_path(self.base).write_text("{}", encoding="utf-8")
+        for start, expected in ((below, project), (project, project), (self.base, self.base)):
+            with self.subTest(start=start.name), mock.patch.dict(
+                    os.environ, SKILL_ROUTER_HOST="claude", CLAUDE_PROJECT_DIR=str(start)):
+                store.find_project(self.base)
+                self.assertEqual(Path(os.environ["CLAUDE_PROJECT_DIR"]), expected)
 
     def test_unwritable_index_keeps_the_previous_one(self) -> None:
         """`index.json` をディレクトリとして同梱されても例外を外へ出さない。
@@ -423,6 +449,27 @@ class BuildEntryPointSmokeTests(unittest.TestCase):
             publish(25)
         self.assertEqual(route.load_index(self.base), before)
         self.assertEqual(list(self.base.glob(".router-*.tmp")), [])
+
+    @unittest.skipUnless(os.name == "nt", "only Windows refuses to open a file being replaced")
+    def test_reader_waits_for_a_snapshot_being_replaced(self) -> None:
+        """置き換えの最中で開けないときは、少し待って読み直し、いつまでも待たないこと。"""
+        name = "p:skill"
+        build_index._write_outputs(self.base, {"skills": [{"qualified_name": name}]}, {})
+        real, failures = Path.open, []
+
+        def refuse(path, *args, **kwargs):
+            if path.name.startswith("index-") and len(failures) < limit:
+                failures.append(path)
+                raise PermissionError(13, "being replaced")
+            return real(path, *args, **kwargs)
+
+        for limit, found in ((9, True), (100, False)):
+            failures.clear()
+            with self.subTest(limit=limit), mock.patch.object(Path, "open", refuse), \
+                    mock.patch.object(build_index.index_store.time, "sleep"):
+                index = route.load_index(self.base)
+                self.assertEqual(bool(index), found)
+                self.assertEqual(len(failures), 9 if found else 10)
 
     def test_shared_plugin_data_separates_claude_projects(self) -> None:
         projects = ["first", "second"]

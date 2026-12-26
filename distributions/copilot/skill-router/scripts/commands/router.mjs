@@ -6,25 +6,41 @@
 // 終了コードは、0 が成功、1 が失敗、2 が引数の誤り。
 import { closeSync, lstatSync, mkdirSync, openSync, rmSync } from 'node:fs'
 import { HookFailure } from '../_shared/launch/entry.mjs'
-import { checkStorage, flagOf, isDisabled } from '../lib/places.mjs'
-import { embeddingPython, openRouter, runPython, runtimePython } from '../lib/python.mjs'
+import { checkStorage, flagOf, installedData, isDisabled } from '../lib/places.mjs'
+import { embeddingPython, openRouter, pluginRoot, refused, runPython, runtimePython } from '../lib/python.mjs'
 
 const usage = '使い方: node router.mjs <claude|codex> <router-status|router-rebuild|router-toggle|router-embedding-cache> [引数]'
 const failed = 'skill-router: toggle failed. Check permissions, links and tracked storage.'
 class Refused extends Error {}
 
-// 開いているプロジェクトの場所。ホストが渡さなければ、作業ディレクトリ。
+// 動けない理由と、利用者にできること。detail は、理由に添えた値（見つかった Python の版）。
+const reasons = {
+  PYTHON_MISSING: () => 'Python 3.11 以上が PATH に無い。入れてから、やり直す',
+  PYTHON_OLD: detail => `Python 3.11 以上が要る。PATH で見つかったのは ${detail}。新しい版を入れてから、やり直す`,
+  RUNTIME_FAILED: () => 'Python の環境を作れない。空き容量と、書き込みの権限を確かめる',
+  PLACE_UNKNOWN: () => '保存先を決められない。設定フォルダとデータ領域が絶対パスで、途中にリンクが無いことを確かめる',
+  PLACE_REFUSED: () => '保存先を使わない。理由は router-status の reason に出る',
+  HOME_UNKNOWN: () => 'OS のアカウント情報から、ホームを求められない'
+}
+const explain = (code, detail) => `skill-router: 操作できない（${code}）${reasons[code] ? '。' + reasons[code](detail) : ''}`
+
+// ホストは、操作には、データ領域も、開いているプロジェクトの場所も渡さない。データ領域は自分の導入先から求める。
+// プロジェクトは作業ディレクトリとみなし、索引の持ち主を、そこから上へ Python の側で探す（--find-project）。
 function openHere(host) {
-  const project = process.env.CLAUDE_PROJECT_DIR || process.cwd()
-  const given = host === 'codex' ? { host, config: process.env.CODEX_HOME, project }
-    : { host, data: process.env.CLAUDE_PLUGIN_DATA, config: process.env.CLAUDE_CONFIG_DIR, project }
-  return openRouter(given, [process.cwd(), project])
+  const known = process.env.CLAUDE_PROJECT_DIR
+  const project = known || process.cwd()
+  const config = host === 'codex' ? process.env.CODEX_HOME : process.env.CLAUDE_CONFIG_DIR
+  const given = { host, config, project, ...(host === 'claude' && { data: process.env.CLAUDE_PLUGIN_DATA || installedData(pluginRoot, config) }) }
+  return { ...openRouter(given, [process.cwd(), project]), find: known ? [] : ['--find-project'] }
 }
 
 function python(router, script, args) {
+  if (!router.base || !router.venvBase) throw new HookFailure('PLACE_UNKNOWN')
   const file = (script === 'routing/build_index.py' && embeddingPython(router)) || runtimePython(router, { create: true })
-  if (!file) throw new HookFailure(router.venvBase ? 'PYTHON_MISSING' : 'PLACE_UNKNOWN')
-  return runPython(router, file, script, args, { stdio: ['ignore', 'inherit', 'inherit'] }).status ?? 1
+  if (!file) throw new HookFailure('RUNTIME_FAILED')
+  const { status } = runPython(router, file, script, args, { stdio: ['ignore', 'inherit', 'inherit'] })
+  if (status === refused) throw new HookFailure('PLACE_REFUSED')
+  return status ?? 1
 }
 
 // 除外の設定に入っていないだけなら止めない。足すかどうかを尋ねるのは、呼び出した手順の側。
@@ -69,11 +85,11 @@ function main([host, action = 'router-status', ...args]) {
     console.log(toggle(router, args[0] ?? 'status'))
     return 0
   }
-  if (action === 'router-rebuild') return python(router, 'routing/build_index.py', [])
-  return python(router, 'commands/router_ops.py', [action, isDisabled(router) ? 'off' : 'on', ...args])
+  if (action === 'router-rebuild') return python(router, 'routing/build_index.py', router.find)
+  return python(router, 'commands/router_ops.py', [action, isDisabled(router) ? 'off' : 'on', ...router.find, ...args])
 }
 
 try { process.exitCode = main(process.argv.slice(2)) } catch (error) {
-  console.error(error instanceof Refused ? error.message : `skill-router: 操作できない（${error instanceof HookFailure ? error.code : 'FAILED'}）`)
+  console.error(error instanceof Refused ? error.message : error instanceof HookFailure ? explain(error.code, error.message.slice(error.code.length + 1)) : explain('FAILED'))
   process.exitCode = 1
 }

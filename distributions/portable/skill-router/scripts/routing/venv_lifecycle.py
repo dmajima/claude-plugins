@@ -3,11 +3,9 @@
 Policy
 ------
 - Location
-    The venv lives under a *user-owned* directory only: ``${CLAUDE_PLUGIN_DATA}``
-    when Claude Code provides a writable location, otherwise the selected
-    host profile's ``.local/plugins/skill-router/``. Index / config / session data
-    may still resolve to a repository-relative base (see
-    :func:`build_index.resolve_base_dir`), but the interpreter the hooks
+    The venv lives under a *user-owned* directory only (``<venv-base>``, decided
+    by ``lib/places.mjs``). Index / config / session data may still live in a
+    repository-relative ``<base>``, but the interpreter the hooks
     execute must never be supplied by a checked-out repository: a clone could
     otherwise ship ``.venv/Scripts/python.exe`` and gain code execution on the
     first session.  ``--venv-base`` / ``--base`` override this for tests.
@@ -48,6 +46,13 @@ Policy
     intentional - it caps both transient errors and persistent
     misconfigurations under the same budget, preventing a broken environment
     from spinning rebuilds forever.
+
+- Outdated interpreter
+    A venv stops working when the Python it was made from is removed, and it is
+    not used when that Python is older than the plugin requires.
+    ``lib/python.mjs`` decides both from ``pyvenv.cfg`` and passes
+    ``--outdated`` to ``prepare``, which then rebuilds a venv that would
+    otherwise look ready.
 
 - Construction backoff
     Consecutive construction failures are recorded in
@@ -736,7 +741,7 @@ def cmd_ensure(args: argparse.Namespace) -> int:
     requirements = _requirements_path(Path(args.plugin_root).expanduser())
     if not venv_required(vbase, requirements):
         return 0  # stdlib-only phase, or embedding not opted into
-    if venv_is_ready(vbase, requirements):
+    if venv_is_ready(vbase, requirements) and not getattr(args, "outdated", False):
         return 0
     if construction_blocked(vbase):
         return 0  # backoff window after repeated failures
@@ -922,6 +927,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     p = sub.add_parser("prepare")
     _add_common(p)
     p.add_argument("--ttl-hours", type=float, default=None)
+    p.add_argument("--outdated", action="store_true",
+                   help="Rebuild the venv although it looks ready: the Python "
+                        "it was made from is gone or too old.")
     p.set_defaults(func=cmd_prepare, no_construct=True)
 
     p = sub.add_parser("is-env-error")

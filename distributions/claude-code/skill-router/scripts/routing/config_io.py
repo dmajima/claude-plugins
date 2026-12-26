@@ -7,15 +7,16 @@ duplicated the read logic with comments cross-referencing each other
 cycle by depending on neither side: it only performs JSON I/O, returns
 plain dicts, and lets the caller merge with whatever defaults it owns.
 
-Both base directories are resolved here as well.  They are a matched pair -
-``<base>`` may resolve inside a checked-out repository, ``<venv-base>`` never
-does - and keeping the two resolvers apart (one here, one in the indexer) was
-what forced the prompt path to import ``build_index``.
+Both directories are decided by ``lib/places.mjs`` and arrive in the environment.
+They are a matched pair - ``<base>`` may be inside a checked-out repository,
+``<venv-base>`` never is - so they are never worked out a second time here.
 
 Public surface:
 
 - :func:`resolve_base_dir()` -> Path
     Directory holding the index, config, session history and logs.
+- :func:`require_private_storage(base)`
+    Raise :class:`StorageRefused` for storage that must not be used.
 - :func:`resolve_venv_base()` -> Path
     The user-owned directory that owns the venv and the settings which can
     trigger a dependency install.
@@ -33,6 +34,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import subprocess
 import tempfile
@@ -167,56 +169,6 @@ def sanitise_for_log(value: object, limit: int = 200) -> str:
     return escaped[:limit]
 
 
-def _project_root(start: Path) -> Path | None:
-    """Walk up from `start` looking for .git, stopping at HOME boundary."""
-    home = Path(os.path.expanduser("~")).resolve()
-    cur = start.resolve()
-    while True:
-        if (cur / ".git").exists():
-            return cur
-        if cur == cur.parent or cur == home:
-            return None
-        cur = cur.parent
-
-
-def _is_link(path: Path) -> bool:
-    """True for a symlink or a Windows junction, False for a mounted volume.
-
-    ``Path.is_symlink()`` does not report junctions, and comparing resolved
-    paths, as :func:`is_reparse_point` does, mistakes an 8.3 short name in the
-    middle of a path for a redirection.
-    """
-    if path.is_symlink():
-        return True
-    try:
-        tag = getattr(path.lstat(), "st_reparse_tag", 0)
-        return (bool(tag) and tag == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0)
-                and not os.readlink(path).startswith("\\\\?\\Volume{"))
-    except (FileNotFoundError, NotADirectoryError):
-        return False
-
-
-def _has_symlink_component(path: Path) -> bool:
-    """True when ``path`` or any existing ancestor is a symlink or a junction.
-
-    ``<base>`` can resolve inside a checked-out repository, and every log /
-    index / session file is written through it.  A repository that ships
-    ``.claude/.local`` (or a file below it) as a link to e.g. ``~/.bashrc``
-    would otherwise have our writes redirected outside the repository.
-    """
-    current = path
-    for _ in range(64):  # bounded walk; deep nesting is not a real case
-        try:
-            if _is_link(current):
-                return True
-        except OSError:
-            return True
-        if current.parent == current:
-            return False
-        current = current.parent
-    return True
-
-
 def is_codex() -> bool:
     # Chosen by the adapter, not inferred from an inherited environment.
     return os.environ.get("SKILL_ROUTER_HOST") == "codex"
@@ -236,27 +188,42 @@ def codex_home() -> Path:
     return home
 
 
-def _profile_base() -> Path:
-    home = codex_home() if is_codex() else claude_home()
-    target = home / ".local" / "plugins" / "skill-router"
-    if any(is_reparse_point(p) for p in (target, *target.parents)):
-        raise OSError("Refusing a redirected router path")
-    return target
+class StorageRefused(OSError):
+    """The storage must be neither read nor written. ``reason`` is a fixed word.
+
+    ``LINK``, ``REPOSITORY_ROOT``, ``TRACKED`` or ``GIT_UNAVAILABLE``.
+    """
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
 
 
-def _plugin_data() -> Path | None:
-    value = os.environ.get("CLAUDE_PLUGIN_DATA", "").strip()
-    if not value:
-        return None
-    try:
-        candidate = Path(value).expanduser() if value == "~" or value.startswith("~/") else Path(value)
-        if candidate.is_absolute():
-            candidate.mkdir(parents=True, exist_ok=True)
-            if os.access(candidate, os.W_OK):
-                return candidate
-    except OSError:
-        pass
-    return None
+# Told to the caller as an exit code, which the Node.js side turns into the
+# reason PLACE_REFUSED. Zero would read as "there is nothing to recommend".
+EXIT_STORAGE_REFUSED = 3
+
+
+def _place(name: str) -> Path:
+    value = os.environ.get(name, "")
+    if not value or not Path(value).is_absolute():
+        raise OSError(f"{name} is not set. lib/python.mjs starts this script")
+    return Path(value)
+
+
+def resolve_base_dir() -> Path:
+    """Directory holding the index, config, session history and logs."""
+    return _place("SKILL_ROUTER_BASE")
+
+
+def resolve_venv_base() -> Path:
+    """Directory that owns the venv, its sentinels and the settings that
+
+    can trigger a dependency install.  Never inside the opened repository, so a
+    clone can neither supply the interpreter the hooks execute nor switch on a
+    ~650 MB install.
+    """
+    return _place("SKILL_ROUTER_VENV_BASE")
 
 
 def git(directory: Path, *args: str) -> subprocess.CompletedProcess:
@@ -264,16 +231,24 @@ def git(directory: Path, *args: str) -> subprocess.CompletedProcess:
 
     The directory goes through ``-C``. The working directory stays where the hook
     started, because Windows looks for programs there before it reads PATH.
+    What a partial clone lacks is not fetched: the source, which can be a
+    command, comes from the settings of that repository.
     """
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env.update(LC_ALL="C", GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="none", GIT_NO_LAZY_FETCH="1")
     try:
-        return subprocess.run(
+        done = subprocess.run(
             ["git", "-C", str(directory), "--no-optional-locks",
              "-c", "core.fsmonitor=false", *args],
             env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, timeout=3, check=False)
+            stderr=subprocess.PIPE, timeout=3, check=False)
     except subprocess.SubprocessError as exc:
         raise OSError("Cannot verify router storage") from exc
+    # Without the trees it needs, Git reports an error, lists only a part and
+    # still ends with 0. That is not an answer.
+    if not done.returncode and re.search(rb"^(?:error|fatal|BUG): ", done.stderr, re.MULTILINE):
+        raise OSError("Git could not read the repository")
+    return done
 
 
 def _repository(base: Path) -> Path | None:
@@ -288,16 +263,21 @@ def require_private_storage(base: Path) -> None:
     :func:`storage_ignored` reports the state to the skill, which asks.
     """
     if any(is_reparse_point(part) for part in (base, *base.parents)):
-        raise OSError("Refusing redirected router storage")
+        raise StorageRefused("LINK")
     root = _repository(base)
     if root is None:
         return
     if root == base:
-        raise OSError("Refusing a repository root as router storage")
+        raise StorageRefused("REPOSITORY_ROOT")
     scope = base.relative_to(root).as_posix() + "/"
-    tracked = git(root, "--literal-pathspecs", "ls-files", "-z", "--", scope)
-    if tracked.returncode or tracked.stdout:
-        raise OSError("Router storage must be untracked")
+    try:
+        tracked = git(root, "--literal-pathspecs", "ls-files", "-z", "--", scope)
+    except OSError as exc:
+        raise StorageRefused("GIT_UNAVAILABLE") from exc
+    if tracked.returncode:
+        raise StorageRefused("GIT_UNAVAILABLE")
+    if tracked.stdout:
+        raise StorageRefused("TRACKED")
 
 
 def storage_ignored(base: Path) -> tuple[bool | None, str | None]:
@@ -311,52 +291,14 @@ def storage_ignored(base: Path) -> tuple[bool | None, str | None]:
     if root is None or root == base:
         return None, None
     scope = base.relative_to(root).as_posix()
-    code = git(root, "check-ignore", "--no-index", "-q", "--", scope + "/config.json").returncode
+    try:
+        code = git(root, "check-ignore", "--no-index", "-q", "--", scope + "/config.json").returncode
+    except OSError:
+        return None, None
     if code not in (0, 1):
         return None, None
     head, local, _ = scope.partition(".local/")
     return code == 0, f"/{head}{local}" if local else f"/{scope}/"
-
-
-def resolve_base_dir() -> Path:
-    """Directory holding the index, config, session history and logs.
-
-    Kept in lock-step with ``lib/places.mjs``, which the hooks and the operations
-    use to find the off switch and the interpreter.
-
-    The repository tier is skipped when it contains a symlink component, so a
-    clone cannot redirect the plugin's writes outside its own tree.
-    """
-    if is_codex():
-        return _profile_base()
-    plugin_data = _plugin_data()
-    if plugin_data is not None:
-        return plugin_data
-
-    project = _project_root(Path(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd())))
-    if project is not None:
-        candidate = project / ".claude" / ".local" / "plugins" / "skill-router"
-        if not _has_symlink_component(candidate):
-            return candidate
-
-    return _profile_base()
-
-
-def resolve_venv_base() -> Path:
-    """Directory that owns the venv, its sentinels and the settings that
-
-    can trigger a dependency install.  Deliberately narrower than
-    :func:`resolve_base_dir`: the repository-relative tier is skipped so a
-    cloned repository can neither supply the interpreter the hooks execute nor
-    switch on a ~650 MB install.
-
-    Defined alongside :func:`resolve_base_dir` because the two are a matched
-    pair: the difference between them *is* the security boundary, and a change
-    to one that is not mirrored in the other erases it.
-    """
-    if is_codex():
-        return _profile_base()
-    return _plugin_data() or _profile_base()
 
 
 def embedding_section(venv_base: Path | None = None) -> dict[str, Any]:
@@ -368,8 +310,8 @@ def embedding_section(venv_base: Path | None = None) -> dict[str, Any]:
     ownership let a configuration exist where the venv was built but the
     feature stayed off.
     """
-    base = venv_base if venv_base is not None else resolve_venv_base()
     try:
+        base = venv_base if venv_base is not None else resolve_venv_base()
         section = load_raw_config(base).get("embedding")
     except Exception:
         return {}

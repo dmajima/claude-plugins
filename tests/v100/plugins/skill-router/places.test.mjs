@@ -1,6 +1,6 @@
 // 保存先（索引・設定・記録の base と、実行環境の venvBase）と、止める印の場所の決め方。
 // 期待の根拠: 現行の保存先の一覧（docs/restructure/inventory-storage.md の 1.3 節の P1〜P4 と SR-09）、旧構成の test_resolve_base.py。
-// 同じ条件を、旧構成の Bash（resolve_base.sh）と、同梱の Python（config_io.py）にも与えて、同じ場所になることを見る。
+// 同じ条件を、旧構成の Bash（resolve_base.sh）にも与えて、同じ場所になることを見る。同梱の Python は、決まった場所を受け取るだけ。
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -8,14 +8,17 @@ import { describe, test } from 'node:test'
 import { hosts } from '../../support/fire.mjs'
 import { linkDirectory } from '../../support/links.mjs'
 import { filesUnder, launch, repository, temporary, windows } from '../../support/repo.mjs'
-import { bash, machine, part, put, python, scriptsOf, withPython } from './support.mjs'
+import { bash, machine, part, put, withPython } from './support.mjs'
 
-const { checkStorage, findPlaces, flagOf, isDisabled } = await part('lib/places.mjs')
+const { checkStorage, findPlaces, flagOf, installedData, isDisabled } = await part('lib/places.mjs')
 const { accountHome } = await part('_shared/launch/entry.mjs')
 const tail = '.local/plugins/skill-router'
 const earlier = join(repository, 'plugins/skill-router/references/scripts/commands/resolve_base.sh')
 const comparing = existsSync(earlier) ? {} : { skip: '旧構成（plugins/skill-router）を撤去した後は、比べる相手が無い' }
 const disposable = process.env.V100_DISPOSABLE_HOME === '1' ? withPython : { skip: '本番のホームに書いてしまうので、V100_DISPOSABLE_HOME=1 を設定した、捨ててよい環境（コンテナなど）でだけ動かす' }
+
+// Windows のネットワークの場所の綴り。手元のドライブの管理用の共有で代える（見られない端末では、この場面を飛ばす）。
+const shared = path => `\\\\localhost\\${path[0]}$${path.slice(2)}`
 
 // 使い捨てのホームと、開いたリポジトリ。
 function ground(t) {
@@ -26,10 +29,13 @@ function ground(t) {
 }
 
 // 条件と、期待する base・venvBase・印を探す場所。場所は root からの相対で書く。null は、使える場所が無いこと。
+// 最後の項目は、旧構成の Bash 版の答えが違う場合の、その答え。
 const cases = [
   ['P1 専用のデータ領域があれば、それだけを使う', 'claude', { data: 'data' }, 'data', 'data', ['data', `repo/.claude/${tail}`, `home/.claude/${tail}`]],
   ['P1 前後の空白を除く', 'claude', { data: at => `  ${at('data 2')}  ` }, 'data 2', 'data 2', ['data 2', `repo/.claude/${tail}`, `home/.claude/${tail}`]],
   ['P1 先頭の ~ はホーム', 'claude', { data: () => '~/router-data' }, 'home/router-data', 'home/router-data', ['home/router-data', `repo/.claude/${tail}`, `home/.claude/${tail}`]],
+  ['P1 途中がリンクなら、使える場所が無い。ほかの場所にも移らず、止める印だけを探す', 'claude', { data: 'redirected/.local/data' }, null, null, ['redirected/.local/data', `repo/.claude/${tail}`, `home/.claude/${tail}`],
+    ['redirected/.local/data', 'redirected/.local/data']], // 旧構成は、場所は答えて、環境を作る段でリンクを見つけて止まっていた
   ['P2 無ければ、リポジトリの中。実行環境は設定フォルダの下', 'claude', {}, `repo/.claude/${tail}`, `home/.claude/${tail}`, [`repo/.claude/${tail}`, `home/.claude/${tail}`]],
   ['P2 空の値は、無いのと同じ', 'claude', { data: () => '', config: () => '' }, `repo/.claude/${tail}`, `home/.claude/${tail}`, [`repo/.claude/${tail}`, `home/.claude/${tail}`]],
   ['P2 相対の値は使わない', 'claude', { data: () => 'relative/data' }, `repo/.claude/${tail}`, `home/.claude/${tail}`, [`repo/.claude/${tail}`, `home/.claude/${tail}`]],
@@ -77,7 +83,7 @@ describe('skill-router の保存先', { concurrency: 4 }, () => {
   })
 
   test('V100-12 同じ条件で、旧構成の Bash 版と同じ場所になる', comparing, async t => {
-    const { root, home, given } = prepare(t)
+    const { root, at, home, given } = prepare(t)
     // Git Bash の綴り（/c/…、/tmp/…）を、比べる前に Windows の綴りに直させる。
     const script = put(join(root, 'ask.sh'), `source ${JSON.stringify(earlier.replaceAll('\\', '/'))}
 spell() { local value; value="$("$@" 2>/dev/null)" || { printf '%s\\n' none; return; }; ${windows ? 'cygpath -w -- "$value"' : 'printf \'%s\\n\' "$value"'}; }
@@ -93,40 +99,48 @@ while IFS= read -r line; do [[ -n "$line" ]] && spell printf '%s' "$line"; done 
       assert.equal(code, 0, stderr)
       const spelled = path => join(path, '.')
       const [base, venvBase, ...flags] = stdout.trim().split(/\r?\n/).map(line => line === 'none' ? null : spelled(line))
-      assert.deepEqual([now.base, now.venvBase, now.flags.filter(Boolean)], [base, venvBase, flags], item[0])
+      const [nowBase, nowVenvBase] = item[6]?.map(at) ?? [now.base, now.venvBase]
+      assert.deepEqual([nowBase, nowVenvBase, now.flags.filter(Boolean)], [base, venvBase, flags], item[0])
     }))
   })
 
-  test('V100-12 同じ条件で、同梱の Python と同じ場所になる', withPython, async t => {
-    const { root, home, given } = prepare(t)
-    const variables = cases.map(item => {
-      const { host, data, config, project } = given(item)
-      return { SKILL_ROUTER_HOST: host, CLAUDE_PLUGIN_DATA: data, [host === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR']: config, CLAUDE_PROJECT_DIR: project, HOME: home, USERPROFILE: home }
-    })
-    const script = put(join(root, 'ask.py'), `import json, os, sys
-sys.stdout.reconfigure(encoding="utf-8")
-sys.path.insert(0, sys.argv[1])
-import config_io
-names = ("SKILL_ROUTER_HOST", "CLAUDE_PLUGIN_DATA", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "CLAUDE_PROJECT_DIR", "HOME", "USERPROFILE")
-def ask(find):
-    try:
-        return str(find())
-    except OSError:
-        return None
-for case in json.load(open(sys.argv[2], encoding="utf-8")):
-    for name in names:
-        os.environ.pop(name, None)
-    os.environ.update(case)
-    print(json.dumps([ask(config_io.resolve_base_dir), ask(config_io.resolve_venv_base)]))
-`)
-    const list = put(join(root, 'cases.json'), variables)
-    const { code, stdout, stderr } = await launch(python, ['-I', '-B', '-X', 'utf8', script, join(scriptsOf('claude'), 'routing'), list], { cwd: root })
-    assert.equal(code, 0, stderr)
-    const answers = stdout.trim().split(/\r?\n/).map(line => JSON.parse(line))
-    for (const [i, item] of cases.entries()) {
-      const now = findPlaces(given(item), home)
-      assert.deepEqual([now.base, now.venvBase], answers[i], item[0])
-    }
+  test('V100-12 ネットワークの場所にあるプロジェクト・設定フォルダ・データ領域も、手元のドライブと同じ順で使う', { skip: !windows && 'Windows の綴りだけの場面' }, async t => {
+    const { at, home } = ground(t)
+    if (!existsSync(shared(at('repo')))) return t.skip('手元のドライブを、共有の綴りで見られない')
+    const claude = more => findPlaces({ host: 'claude', project: at('plain'), config: at('config'), ...more }, home)
+    const inside = join(shared(at('repo')), '.claude', tail), profile = join(at('config'), tail)
+    const project = claude({ project: shared(at('repo/sub')) })
+    assert.deepEqual([project.base, project.venvBase, project.flags], [inside, profile, [null, inside, profile]])
+    // リポジトリの中に置いてある止める印が効く。
+    put(flagOf(inside), '')
+    assert.equal(isDisabled(claude({ project: shared(at('repo')) })), true)
+    const config = join(shared(at('config')), tail)
+    assert.deepEqual([claude({ config: shared(at('config')) }).base, findPlaces({ host: 'codex', config: shared(at('config')), project: at('plain') }, home).venvBase], [config, config])
+    assert.equal(claude({ data: shared(at('data')) }).venvBase, shared(at('data')))
+    // 名前の読み替えを止める綴りと、装置を指す綴りは使わない。
+    for (const wrong of ['\\\\?\\' + at('data'), '\\\\.\\' + at('data'), '\\\\localhost']) assert.equal(claude({ data: wrong }).base, profile, wrong)
+  })
+
+  test('V100-12 操作は、導入先の形が決まりどおりで、領域がもうあるときだけ、フックのデータ領域を答える', t => {
+    const { at, home } = ground(t)
+    const found = (place, config = at('config')) => installedData(at(join('config', place)), config)
+    const data = (...parts) => { mkdirSync(at(join('config', 'plugins/data', ...parts)), { recursive: true }); return at(join('config', 'plugins/data', ...parts)) }
+    assert.equal(found('plugins/cache/market/skill-router/3.0.0'), undefined, 'まだ無い領域を答えた')
+    const usual = data('skill-router-market')
+    assert.equal(found('plugins/cache/market/skill-router/3.0.0'), usual)
+    for (const wrong of ['plugins/skill-router', 'plugins/other/market/skill-router/3.0.0', 'elsewhere/cache/market/skill-router/3.0.0', 'plugins/cache/market/skill-router/3.0.0/extra']) assert.equal(found(wrong), undefined, wrong)
+    for (const spelled of ['skill-router-my-market', 'skill-router-my.market']) data(spelled)
+    assert.equal(found('plugins/cache/my.market/skill-router/3.0.0'), undefined, '記号のある名前の綴りを推測した')
+    put(at('config/plugins/data/skill-router-file'), '領域ではない')
+    assert.equal(found('plugins/cache/file/skill-router/3.0.0'), undefined)
+    // 設定フォルダがリンクなら、フックが受け取る綴りで答える。そこは、リンクを通るので使わない。
+    linkDirectory(at('.'), 'リンクの設定', at('config'))
+    const linked = at('リンクの設定'), place = 'plugins/cache/market/skill-router/3.0.0'
+    const spelled = found(place, linked)
+    assert.equal(spelled, join(linked, 'plugins/data/skill-router-market'))
+    assert.equal(findPlaces({ host: 'claude', data: spelled, config: linked, project: at('plain') }, home).base, null)
+    // 別の設定フォルダを指しているときと、設定フォルダが無いときは、導入先の側で答える。
+    for (const other of [at('home/.claude'), at('無い')]) assert.equal(found(place, other), usual)
   })
 
   test('V100-12 止める印は、使える場所のどれか 1 つにあれば効く。選んでいない設定フォルダの印は見ない', t => {

@@ -21,7 +21,7 @@ router の状態を確認したい
 | Phase | 動作 |
 |-------|------|
 | 1 | skill-router スキルが起動する（high 帯） |
-| 2 | base ディレクトリ解決順位（`${CLAUDE_PLUGIN_DATA}` → `<repo>/.claude/.local/...` → Claude 設定ディレクトリ内の利用者領域）に従い `<base>` を特定 |
+| 2 | 操作のスクリプトが `<base>` を特定する。Claude Code では、自分の導入先からフックと同じデータ領域を求め、無ければ `<repo>/.claude/.local/...` → Claude 設定ディレクトリ内の利用者領域の順に探す（case-31） |
 | 3 | `<base>/index-<scope>.json`（本体と逆引き）を Read し統計を整形 |
 | 4 | `<base>/sessions/*/route_decisions.jsonl` の最終 10 件を tail し tier 別集計 |
 | 5 | `--clean` オプションの存在を補足説明 |
@@ -33,6 +33,7 @@ router の状態を確認したい
 | 標準出力 | `total_skills_indexed`, `skills_with_evals`, `scan_duration_ms`, 逆引きキーワード数, `overgeneric` 件数, 直近決定の tier 集計, スコア分布ヒストグラム |
 | 副作用 | なし（`--clean` 未指定時） |
 | disabled フラグ存在時 | 「現在 OFF（フラグ位置: <path>）」を併記 |
+| `usable: false` のとき | 統計は出ない。`reason` を伝えて止まり、`<base>` の中のファイルを読まない（case-28） |
 
 ## 分岐の根拠
 

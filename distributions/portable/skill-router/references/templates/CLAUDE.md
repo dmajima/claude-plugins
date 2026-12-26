@@ -28,6 +28,7 @@
 - キーを追加・削除・改名した場合は `schema_version` の更新要否を判断し、`../../scripts/routing/config_io.py` の読み込み処理と、正本の `scripts/tests/` の該当テストを同時に更新する
 - 本ファイルは **テンプレート** であり、利用者の `<base>/config.json` を上書きする処理を追加してはならない（`router-rebuild` 等の操作から既存設定を破壊しない）
 - 埋め込み設定（`embedding`）の既定は無効（`enabled: false`）を維持する。有効化は利用者のオプトインに限る
+- モデルの取得先（`embedding.endpoint`）は、`<venv-base>` の設定からだけ受け取る。`<base>` の設定と環境変数には従わない
 
 ## 関連フォルダ
 

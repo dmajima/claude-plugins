@@ -5,7 +5,8 @@ Outputs (atomically replaced):
   <base>/index.log             append-only log
   <base>/error.log             append-only error log
 
-The script is fail-open: any unrecoverable error logs and exits 0.
+An unrecoverable error is logged and exits non-zero. The hook reports the
+reason and lets the session start in every case.
 
 Schema support
 --------------
@@ -43,7 +44,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
@@ -93,10 +94,9 @@ SUPPORTED_INSTALLED_SCHEMA: frozenset[int] = frozenset({1, 2})
 # ---------------------------------------------------------------------------
 
 
-# ``<base>`` の解決は config_io が所有する。`<venv-base>` と対の概念であり、
-# 差分そのものがセキュリティ境界のため、2 つを別レイヤに置くと片方だけの変更で
-# 境界が消える。ここでは再エクスポートし、モジュール属性としての差し替え
-# （テストの patch）も従来どおり効くようにする。
+# ``<base>`` を決めるのは lib/places.mjs で、config_io が環境変数から受け取る。
+# ここでは再エクスポートし、モジュール属性としての差し替え（テストの patch）が
+# 効くようにする。
 resolve_base_dir = config_io.resolve_base_dir
 
 
@@ -587,8 +587,15 @@ def build() -> dict[str, Any]:
     return index
 
 
-def main() -> int:
+def main(argv: Sequence[str] = ()) -> int:
+    """Publish the index. The code only tells the hook what to report.
+
+    Never stopping a session is the job of the hook, which maps any code to a
+    reason. Returning 0 for a failure made it look as if there was no skill.
+    """
     try:
+        if "--find-project" in argv:
+            index_store.find_project(resolve_base_dir())
         # Record "the venv was used" from the process that actually runs in it
         # (see venv_lifecycle.touch_last_used_if_active).  A no-op under the
         # system interpreter.
@@ -599,7 +606,10 @@ def main() -> int:
         except Exception:  # pragma: no cover - never block indexing
             pass
         build()
-    except Exception:  # pragma: no cover - fail-open
+        return 0
+    except config_io.StorageRefused:
+        return config_io.EXIT_STORAGE_REFUSED
+    except Exception:  # pragma: no cover - reported by the hook
         try:
             base = resolve_base_dir()
             config_io.require_private_storage(base)
@@ -630,10 +640,10 @@ def main() -> int:
                     fh.write("\n")
         except OSError:
             pass
-    return 0
+        return 1
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

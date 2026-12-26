@@ -1,7 +1,7 @@
 // skill-router の試験で使う、検体のプラグイン・導入の記録・起こし方。ここには期待値を置かない。
 // ホームは OS のアカウント情報から決まり、環境変数では替えられない。だから、設定フォルダとデータ領域の変数を、必ず一時の場所に向ける。
 import assert from 'node:assert/strict'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { distributionOf, fire } from '../../support/fire.mjs'
@@ -80,15 +80,29 @@ export function machine(t, host, { path = [], env: more = {} } = {}) {
     const index = JSON.parse(readFileSync(join(base, file), 'utf8'))
     return { ...index, names: index.skills.map(skill => skill.qualified_name).sort() }
   }
+  // 自分自身を、ホストが導入する形（plugins/cache/<市場>/<名前>/<版>/）で置き、そのルートを返す。
+  function installSelf(market = 'market', folder = 'plugins/cache') {
+    const to = join(config, folder, market, name, '3.0.0')
+    cpSync(distributionOf(name, host), to, { recursive: true })
+    return to
+  }
   const event = (event, more) => ({ session_id: 'sample', cwd: repo, hook_event_name: event, ...more })
   const run = async (input, options = {}) => (await fire(name, host, input, { cwd: repo, ...options, env: { ...env, ...options.env } }))[0]
   return {
-    host, root, repo, config, data, base, env, install, cache, run, indexed, mark: join(place, 'ran'),
+    host, root, repo, config, data, base, env, install, cache, run, indexed, installSelf, mark: join(place, 'ran'),
     start: (source = 'startup', options) => run(event('SessionStart', { source }), options),
     ask: (prompt, options) => run(event('UserPromptSubmit', { prompt }), options),
     // 操作の入口。スキルの手順と同じ引数で起こす。as は、違うホストを指定するとき。
     operate: (args, { package: from, as = host, cwd = repo, env: other } = {}) => launch(process.execPath, [join(scriptsOf(host, from), 'commands/router.mjs'), as, ...args], { cwd, env: { ...env, ...other } })
   }
+}
+
+// node だけがあるフォルダ。Git の無い端末に見立てるときの PATH に使う。
+export function onlyNode(folder) {
+  if (windows) return dirname(process.execPath)
+  mkdirSync(folder, { recursive: true })
+  symlinkSync(process.execPath, join(folder, 'node'))
+  return folder
 }
 
 // 実行されると、印のファイルを残す偽の命令。Windows では .bat にする。.bat を起こさない git と node では、必ず失敗する .exe も置き、

@@ -31,7 +31,7 @@ router のインデックスを再構築して
 | 標準出力 | `index-<scope>.json` の `stats` フィールドの抜粋（`total_skills_indexed` / `skills_with_evals` / `skipped_plugins` / `scan_duration_ms`）と `inverted` の `stats.skipped_overgeneric_keywords` |
 | venv 未構築時 | 軽量 venv で実行され heuristic のみで再構築される（`stats.embedding.enabled=false`） |
 | 副作用 | `<base>/index-<scope>.json`（本体と逆引き）の `generated_at` 更新（`embedding.enabled=true` 時は `embeddings_cache/vectors.npz` + `manifest.json` も差分更新） |
-| 失敗時 | `<base>/error.log` の末尾を要約し、フェイルオープン挙動（exit 0）の事実を伝える |
+| 失敗時 | 終了コード 1 と理由コードを伝え、`<base>/error.log` があれば末尾を要約する。前の索引は残る。索引を書き換えられないだけなら終了コードは 0 なので、`generated_at` で成功を確かめる |
 
 ## 分岐の根拠
 
@@ -40,7 +40,7 @@ router のインデックスを再構築して
 ## 関連ケース
 
 - `case-02_status` — 再構築結果の確認（generated_at が新しいことを `/router-status` で観測）
-- `case-10_fail_open` — `build_index.py` がエラーで exit 0 した場合の動作
+- `case-10_fail_open` — `build_index.py` が失敗しても、フックが exit 0 で通す動作
 
 ## 備考
 

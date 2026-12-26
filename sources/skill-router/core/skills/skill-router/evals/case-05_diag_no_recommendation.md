@@ -33,6 +33,8 @@ skill-router の推奨が全然出ない
 |-------|---------|
 | index 不在 | 「インデックスが未生成です。`/router-rebuild` を実行してください」 |
 | index 空（`total_skills_indexed=0` かつ `skipped_plugins>0`） | 「`installed_plugins.json` のスキーマ変動等で全プラグインが skip されています。`<base>/index.log` を確認し、必要なら skill-router を更新してください」 |
+| 操作が `PYTHON_OLD` か `PYTHON_MISSING` で止まる | 「Python 3.11 以上が無いため、推薦が休んでいます」と、見つかった版を伝える（case-30） |
+| `usable: false` | 「保存先を使えないため、推薦が休んでいます」と、`reason` の意味を伝える（case-28） |
 | disabled フラグあり | 「現在 OFF。`/router-toggle on` で有効化してください（フラグ位置: <path>）」 |
 | 閾値超過（top1 低調） | 「mid_score 閾値が高すぎる可能性があります。`<base>/config.json` の `thresholds.mid_score` を {現在値} → {推奨値} に下げてください」 |
 | 候補絞込で 0 件 | 「`route_decisions.jsonl` に `tier: "skip"` / `reason: "no_candidates"` が記録されています。逆引き索引で候補が見つかっていません。`overgeneric` キーワードリストを確認するか、対象スキルの description に固有語彙を追加してください」 |
@@ -49,6 +51,7 @@ skill-router の推奨が全然出ない
 - `case-06_diag_over_recommendation` — 逆方向（誤推奨が多い）の診断
 - `case-08_toggle_on` — disabled 解除
 - `case-24_diag_prompt_hook_timeout` — フックがタイムアウトして推奨が失われる場合
+- `case-30_old_python` — Python の版が足りず、推薦が休んでいる場合
 
 ## 備考
 

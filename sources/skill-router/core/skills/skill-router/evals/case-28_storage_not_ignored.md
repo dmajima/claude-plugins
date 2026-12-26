@@ -32,6 +32,8 @@
 | 未除外 | 操作は完了する。`router-status` では `ignored: false` と `ignore_line` で同じことが分かる |
 | 除外済み（`ignored: true`）、Git の外（`ignored: null`） | 確認しない |
 | 保存先に追跡済みのファイルがある | 終了コード 1 と `skill-router: toggle failed. Check permissions, links and tracked storage.`。印を作らない。追跡をやめるかどうかは利用者が決める |
+| 同じ状態での `router-status` | 終了コード 0 で `usable: false` と `reason: "TRACKED"`。統計は出ず、中のファイルを読まない。フックも、読まず、書かず、推薦を休む（理由コードは `PLACE_REFUSED`） |
+| Git を起こせず、追跡されているか分からない | 同じく使わない。`reason: "GIT_UNAVAILABLE"` |
 | リポジトリの中の保存先の経路にリンクがある | その階層を使わず、設定フォルダの下の `<base>` に印を作る |
 | フック（索引作りと推薦） | 未除外でも、索引の作成・推薦・履歴の記録を続ける。何も尋ねない |
 | 副作用 | スクリプトもフックも、リポジトリにある既存の `.gitignore` を変えない |

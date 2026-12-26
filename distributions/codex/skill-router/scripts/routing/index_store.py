@@ -32,6 +32,23 @@ def snapshot_path(base: Path) -> Path:
     return base / f"index-{digest}.json"
 
 
+def find_project(base: Path) -> None:
+    """Start an operation from the project that owns an index, at or above here.
+
+    A hook is told which project was opened. A tool is not: it starts wherever
+    the agent happens to be, often below the project, and the index is named
+    after the project. Without any index the working directory stays the project.
+    """
+    if config_io.is_codex():
+        return  # one index for the whole profile
+    start = Path(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()))
+    for folder in (start, *start.parents):
+        os.environ["CLAUDE_PROJECT_DIR"] = str(folder)
+        if snapshot_path(base).is_file():
+            return
+    os.environ["CLAUDE_PROJECT_DIR"] = str(start)
+
+
 def _read(path: Path, limit: int) -> bytes:
     """Read up to ``limit`` bytes, waiting briefly for a snapshot being replaced.
 

@@ -25,7 +25,7 @@ clone したリポジトリで skill-router が意図しない python を使っ�
 | 3 | ホーム配下に venv が無いため、選択結果は空になる |
 | 4 | フックは軽量 venvで `route.py` を実行する |
 | 5 | 軽量 venv を作るときに PATH から探す Python からも、開いたリポジトリの中にあるものを除く |
-| 6 | SessionStart 側も `venv_lifecycle.resolve_venv_base()` で同じ境界を用い、リポジトリ配下の `.venv` を参照・撤去・実行のいずれも行わない |
+| 6 | SessionStart 側の `venv_lifecycle.py` も、同じ `<venv-base>` を受け取って使い、リポジトリ配下の `.venv` を参照・撤去・実行のいずれも行わない |
 
 ## 期待出力
 
@@ -41,7 +41,7 @@ clone したリポジトリで skill-router が意図しない python を使っ�
 
 ## 分岐の根拠
 
-`scripts/routing/config_io.py` の `resolve_venv_base()` と `scripts/lib/places.mjs` の `findPlaces()` の `venvBase` は、いずれもリポジトリ相対の階層を持たない。データ用の `<base>`（`resolve_base_dir()` / `findPlaces()` の `base`）はリポジトリ配下に解決されうるため、両者を同一視すると境界が消える。
+`scripts/lib/places.mjs` の `findPlaces()` の `venvBase` は、リポジトリ相対の階層を持たない。データ用の `base` はリポジトリ配下に解決されうるため、両者を同一視すると境界が消える。Python の側（`scripts/routing/config_io.py`）は、決まった場所を受け取るだけで、無ければ失敗し、別の場所を探さない。
 
 `scripts/lib/python.mjs` は候補に対し `pyvenv.cfg` と完成の印 `.venv-ready` の同伴を要求し、実行ファイルだけを置いた残骸や偽装を排除する。`bin/python` のシンボリックリンクは POSIX の venv で正常な形態のため拒否せず、辿った先が実行可能であることのみ確認する。境界は「候補パスが `<venv-base>` 配下に固定されていること」で担保する。
 
@@ -55,4 +55,4 @@ clone したリポジトリで skill-router が意図しない python を使っ�
 
 - 同義表現として「リポジトリの .venv が使われていないか」「clone した .venv を実行してしまわないか」等もカバーする
 - `${CLAUDE_PLUGIN_DATA}` が設定されている環境では、そのディレクトリが `<venv-base>` になる。この場合もリポジトリ配下は候補に含まれない
-- 自動の試験では Node.js 側を `tests/v100/plugins/skill-router/` の `places.test.mjs` と `runtime.test.mjs`、Python 側を `test_venv_lifecycle.py` の `test_falls_back_to_home_not_repository` が検証している
+- 自動の試験では Node.js 側を `tests/v100/plugins/skill-router/` の `places.test.mjs` と `runtime.test.mjs`、Python 側が場所を決め直さないことを `test_config_io.py` の `GivenPlacesTests` が検証している

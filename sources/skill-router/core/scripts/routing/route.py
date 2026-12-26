@@ -2,8 +2,9 @@
 
 Reads ``{"prompt", "session_id"}`` from stdin, scores enabled skills against the
 prompt, and prints ``{"context", "skills"}`` when a high or mid tier match is
-found.  Prints nothing otherwise and always exits 0 (fail-open).  The caller,
-``hooks/recommend.mjs``, hands the text to the host in the host's own format.
+found, and nothing otherwise.  A failure exits with a non-zero code, which the
+caller, ``hooks/recommend.mjs``, turns into a reason; it lets the prompt through
+in every case, and hands the text to the host in the host's own format.
 
 Index loading is JSON-only.  The previous ``index.pkl`` fast-load path
 has been removed because :func:`pickle.load` against a base directory
@@ -799,7 +800,10 @@ def main() -> int:
         result = route(stdin_payload if isinstance(stdin_payload, dict) else {})
         if result is not None:
             _emit(result)
-    except Exception as exc:  # pragma: no cover - fail-open
+        return 0
+    except config_io.StorageRefused:
+        return config_io.EXIT_STORAGE_REFUSED
+    except Exception as exc:  # pragma: no cover - reported by the hook
         try:
             base = config_io.resolve_base_dir()
             config_io.require_private_storage(base)
@@ -818,7 +822,7 @@ def main() -> int:
                 fh.write(type(exc).__name__ + "\n")
         except OSError:
             pass
-    return 0
+        return 1
 
 
 if __name__ == "__main__":

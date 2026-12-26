@@ -352,6 +352,9 @@ class RouteEntryPointSmokeTests(unittest.TestCase):
         )
         self._patch_base.start()
         self.addCleanup(self._patch_base.stop)
+        venv_base = mock.patch.dict(os.environ, SKILL_ROUTER_VENV_BASE=str(self.base / "venv-base"))
+        venv_base.start()
+        self.addCleanup(venv_base.stop)
         # ソフト予算はモジュール読込からの経過時間で測る。テストスイート全体の
         # 実行時間が予算（1.5 秒）を超えると、以降のケースが実行順に依存して
         # 埋め込み経路をスキップしてしまうため、ケースごとに時計を張り直す。
@@ -622,12 +625,17 @@ class RouteEntryPointSmokeTests(unittest.TestCase):
         self.assertEqual(row["tier"], "error")
         self.assertEqual(row["reason"], "exception")
 
-    def test_main_swallows_the_exception_after_recording(self) -> None:
-        """フェイルオープン契約は維持されること（main は常に 0）。"""
+    def test_main_tells_a_failure_from_no_recommendation(self) -> None:
+        """失敗を 0 と答えないこと。入力を止めないのは、呼び出すフックの側。"""
         payload = json.dumps({"session_id": "sid-open", "prompt": "hello world"})
-        with mock.patch.object(route, "load_index",
-                               side_effect=RuntimeError("boom")), \
-                mock.patch.object(sys, "stdin", io.StringIO(payload)):
+        for error, code in ((RuntimeError("boom"), 1),
+                            (route.config_io.StorageRefused("TRACKED"),
+                             route.config_io.EXIT_STORAGE_REFUSED)):
+            with self.subTest(code=code), \
+                    mock.patch.object(route, "load_index", side_effect=error), \
+                    mock.patch.object(sys, "stdin", io.StringIO(payload)):
+                self.assertEqual(route.main(), code)
+        with mock.patch.object(sys, "stdin", io.StringIO(payload)):
             self.assertEqual(route.main(), 0)
 
     def test_embedding_enabled_invokes_boost(self) -> None:
@@ -812,16 +820,6 @@ class RoutingPolicyGuardTests(unittest.TestCase):
         with mock.patch.object(route.config_io, "resolve_venv_base",
                                return_value=venv_base):
             self.assertTrue(route.config_io.embedding_enabled())
-
-    def test_venv_base_resolution_excludes_repository_tier(self) -> None:
-        """`<venv-base>` の解決にリポジトリ層が混ざらないこと。"""
-        repo = self.base / "repo"
-        (repo / ".git").mkdir(parents=True)
-        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PLUGIN_DATA"}
-        env["CLAUDE_PROJECT_DIR"] = str(repo)
-        with mock.patch.dict(os.environ, env, clear=True):
-            resolved = route.config_io.resolve_venv_base()
-        self.assertNotIn(str(repo), str(resolved))
 
 
 if __name__ == "__main__":

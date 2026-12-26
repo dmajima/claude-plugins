@@ -1,6 +1,8 @@
 # skill-router の Python の依存。プラグインに 1 つだけ置き、全てのスキルの分をまとめる。
 # 直接使うもの: `fastembed`・`numpy`・`onnxruntime`。任意の埋め込みを有効にしたときだけ使う
-# 全ての OS と CPython 3.11 以上について解決し、PyPI が公開する SHA-256 で固定してある。版を上げるときは、全ての行を入れ替える。
+# PyPI が公開する SHA-256 で固定してある。版を上げるときは、全ての行を入れ替える。
+# 入る環境: CPython 3.11〜3.14 の、Windows（x86_64）と、Linux（glibc 2.28 以上の x86_64・ARM64）。
+# 入らない環境: Windows の ARM64、Alpine（musl）、CPython 3.15。対応する wheel が無い。README の「埋め込みによる判定」にも書く。
 --only-binary :all:
 anyio==4.16.0 ; sys_platform != 'emscripten' \
     --hash=sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb \

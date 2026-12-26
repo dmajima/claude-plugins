@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { distributionOf, hosts } from '../../support/fire.mjs'
 import { linkDirectory } from '../../support/links.mjs'
 import { assertUnchanged, filesUnder, launch, repository, snapshot, temporary, windows } from '../../support/repo.mjs'
-import { bash, machine, name, placePlugin, put, python, scriptsOf, withPython } from './support.mjs'
+import { bash, machine, name, onlyNode, placePlugin, put, python, scriptsOf, withPython } from './support.mjs'
 
 const wanted = '会議の文字起こしから議事録を作って'
 const skills = { 'write-minutes': '会議の文字起こしから議事録を作成する。「議事録を作って」「会議のメモをまとめて」で使う。' }
@@ -22,6 +22,13 @@ function installed(t, host, options) {
   pc.install('demo', placePlugin(pc.cache('demo', '1.0.0'), 'new', host, 'demo', skills))
   return pc
 }
+// 尋ねられると、決めた版と、本物の Python の場所を答えるだけの、偽の Python。それを置いたフォルダを返す。
+async function answering(folder, version) {
+  const file = put(join(folder, windows ? 'python.bat' : 'python3'), windows ? `@echo off\r\necho ${version} ${python}\r\n` : `#!/bin/sh\necho '${version} ${python}'\n`)
+  if (!windows) await launch('/bin/chmod', ['755', file])
+  return folder
+}
+
 // 旧構成の本体。撤去された後は、作る元が無い。
 const origin = join(repository, 'plugins/skill-router/references/scripts')
 const upgrading = existsSync(origin) ? withPython : { skip: '旧構成（plugins/skill-router）を撤去した後は、引き継ぐものを作れない' }
@@ -148,9 +155,54 @@ describe('skill-router の Python の環境', { concurrency: 4 }, () => {
     renameSync(join(runtime, '.venv'), join(pc.root, '移した環境'))
     linkDirectory(runtime, '.venv', join(pc.root, '移した環境'))
     const before = snapshot(pc.data)
-    assert.equal(await works(), false, 'リンクを通る環境を使った')
-    assert.equal((await pc.start()).stderr, '[build-index] not checked: PYTHON_MISSING\n')
+    assert.equal((await pc.ask(wanted)).stderr, '[recommend] not checked: PLACE_UNKNOWN\n', 'リンクを通る環境を使った')
+    assert.equal((await pc.start()).stderr, '[build-index] not checked: PLACE_UNKNOWN\n')
     assertUnchanged(before, snapshot(pc.data))
+    // データ領域そのものがリンクを通るときも、同じ理由になる。
+    linkDirectory(pc.root, 'リンク', pc.data)
+    const env = { CLAUDE_PLUGIN_DATA: join(pc.root, 'リンク/router') }
+    assert.equal((await pc.ask(wanted, { env })).stderr, '[recommend] not checked: PLACE_UNKNOWN\n')
+    assert.equal((await pc.start('startup', { env })).stderr, '[build-index] not checked: PLACE_UNKNOWN\n')
+    const { code, stderr } = await pc.operate(['router-status'], { env })
+    assert.equal(code, 1)
+    assert.match(stderr, /^skill-router: 操作できない（PLACE_UNKNOWN）。/)
+  })
+
+  test('V100-07 もとの Python が消えた環境と、3.11 より古い環境は、使わずに残し、次の場所で作り直す', withPython, async t => {
+    await Promise.all(hosts.map(async host => {
+      const pc = installed(t, host)
+      await pc.start()
+      const runtime = join(pc.base, 'runtime'), config = join(runtime, 'workspace/.venv/pyvenv.cfg'), text = readFileSync(config, 'utf8')
+      const broken = { 消えた: text.replace(/^home = .*$/m, `home = ${join(pc.root, '消した Python')}`), 古い: text.replace(/^version = .*$/m, 'version = 3.10.14') }
+      let turn = 0
+      for (const [label, changed] of Object.entries(broken)) {
+        assert.notEqual(changed, text)
+        const place = join(runtime, turn ? `recovery-${turn}` : '.', 'workspace')
+        writeFileSync(join(place, '.venv/pyvenv.cfg'), turn ? readFileSync(join(place, '.venv/pyvenv.cfg'), 'utf8').replace(/^version = .*$/m, 'version = 3.10.14') : changed)
+        const before = snapshot(place)
+        assert.equal((await pc.ask(wanted)).stderr, '[recommend] not checked: RUNTIME_MISSING\n', `${host} ${label}`)
+        assert.equal((await pc.start()).stderr, '', `${host} ${label}`)
+        turn++
+        assert.ok(existsSync(join(runtime, `recovery-${turn}/workspace/.venv-ready`)), `${host} ${label}: 作り直していない`)
+        assertUnchanged(before, snapshot(place), `${host} ${label}: 前の環境に触れた`)
+        assert.ok((await pc.ask(wanted)).said, `${host} ${label}`)
+      }
+    }))
+  })
+
+  test('V100-07 3.11 より古い Python しか無い端末では、推薦を休み、理由と見つかった版が分かる', withPython, async t => {
+    await Promise.all(hosts.map(async host => {
+      const pc = installed(t, host)
+      const env = { PATH: [await answering(join(pc.root, '古い Python'), '3.10'), onlyNode(join(pc.root, 'node だけ'))].join(delimiter) }
+      assert.equal((await pc.start('startup', { env })).stderr, '[build-index] not checked: PYTHON_OLD\n', host)
+      assert.ok(!existsSync(join(pc.base, 'runtime')), '環境を作り始めた')
+      const { code, stderr } = await pc.operate(['router-status'], { env })
+      assert.equal(code, 1)
+      assert.match(stderr, /^skill-router: 操作できない（PYTHON_OLD）。Python 3\.11 以上が要る。PATH で見つかったのは 3\.10。/, host)
+      // 新しい版が PATH に加われば、次の開始から動く。
+      assert.equal((await pc.start()).stderr, '')
+      assert.ok((await pc.ask(wanted)).said)
+    }))
   })
 
   test('V100-08 開いたリポジトリに同梱された環境は、形がそろっていても、動かさない', withPython, async t => {
@@ -199,7 +251,8 @@ describe('skill-router の Python の環境', { concurrency: 4 }, () => {
     const url = pathToFileURL(join(scriptsOf('claude'), 'lib/python.mjs')).href
     const code = `import { findPython, openRouter } from ${JSON.stringify(url)}
 const given = { host: 'claude', data: ${JSON.stringify(at('data'))}, config: ${JSON.stringify(at('config'))}, project: ${JSON.stringify(at('repo'))} }
-console.log(JSON.stringify(findPython(openRouter(given, [given.project]))))`
+const router = openRouter(given, [given.project])
+try { console.log(JSON.stringify(findPython(router))) } catch (error) { console.log(JSON.stringify(error.message)) }`
     const find = async folders => {
       const PATH = folders.map(folder => folder.startsWith('.') ? folder : at(folder)).join(delimiter)
       const { code: status, stdout, stderr } = await launch(process.execPath, ['--input-type=module', '-e', code], { env: { PATH, VIRTUAL_ENV: undefined, SystemRoot: process.env.SystemRoot } })
@@ -211,11 +264,22 @@ console.log(JSON.stringify(findPython(openRouter(given, [given.project]))))`
     // 渡されたパスの区切りが混ざっていても（CI の $RUNNER_TEMP など）、同じ場所かどうかで比べる。
     const spell = path => path && (windows ? normalize(path).toLowerCase() : path)
     assert.equal(spell(await find(['空', '違う答え', '入口 1'])), spell(stdout.trim()))
-    assert.equal(await find(['空', '違う答え']), null)
-    assert.equal(await find([]), null)
+    assert.equal(await find(['空', '違う答え']), 'PYTHON_MISSING')
+    assert.equal(await find([]), 'PYTHON_MISSING')
     cpSync(at('入口 1'), at('repo/入口'), { recursive: true })
-    assert.equal(await find(['repo/入口', '.']), null, '開いたリポジトリの中の Python を使った')
-    if (windows) assert.equal(await find(['100% 入口']), null, 'cmd が読み替える名前を渡した')
+    assert.equal(await find(['repo/入口', '.']), 'PYTHON_MISSING', '開いたリポジトリの中の Python を使った')
+    if (windows) assert.equal(await find(['100% 入口']), 'PYTHON_MISSING', 'cmd が読み替える名前を渡した')
+    // 版が足りないものは飛ばす。ほかに無ければ、見つかった版を理由に添える。3.9 と 3.11 は、数として比べる。
+    for (const [folder, version] of [['古い', '3.10'], ['もっと古い', '3.9']]) await answering(at(folder), version)
+    assert.equal(spell(await find(['もっと古い', '古い', '入口 1'])), spell(stdout.trim()))
+    assert.equal(await find(['もっと古い', '古い']), 'PYTHON_OLD 3.9')
+    // 答えずに固まるものは、10 秒ほどで切り上げて、次を試す（Windows では、.bat の子が、待ち終えるまで残る）。
+    const wait = windows ? 'C:\\Windows\\System32\\ping.exe -n 40 127.0.0.1 >nul' : 'exec /bin/sleep 40'
+    put(at('固まる/' + (windows ? 'python.bat' : 'python3')), windows ? `@echo off\r\n${wait}\r\n` : `#!/bin/sh\n${wait}\n`)
+    if (!windows) await launch('/bin/chmod', ['755', at('固まる/python3')])
+    const started = Date.now()
+    assert.equal(spell(await find(['固まる', '入口 1'])), spell(stdout.trim()))
+    assert.ok(Date.now() - started < 25_000, '固まった候補を待ち続けた')
   })
 
   test('V100-08 Python に渡す環境変数。設定と置き場を変えるものを外し、pip は取得先の指定だけを残す', withPython, async t => {
@@ -225,18 +289,45 @@ console.log(JSON.stringify(findPython(openRouter(given, [given.project]))))`
     const list = join(pc.root, '変数.json')
     writeFileSync(join(packed, 'scripts/routing/build_index.py'), `import json, os, sys\nwith open(${JSON.stringify(list)}, "w", encoding="utf-8") as out: json.dump([dict(os.environ), sys.flags.isolated, sys.flags.dont_write_bytecode, sys.flags.utf8_mode, os.getcwd()], out)\n`)
     const sample = 'https://mirror.example.invalid/simple'
-    const removed = ['PIP_CONFIG_FILE', 'PIP_TARGET', 'PIP_PREFIX', 'PIP_USER', 'PIP_REQUIRE_VIRTUALENV', 'PYTHONPATH', 'PYTHONSTARTUP', 'PYENV_ROOT', 'PYENV_VERSION', 'VIRTUAL_ENV', 'GIT_DIR', 'XDG_CONFIG_HOME']
-    const passed = { PIP_INDEX_URL: sample, PIP_EXTRA_INDEX_URL: sample, PIP_NO_INDEX: '1', PIP_PROXY: 'http://proxy.example.invalid', PIP_CERT: 'x', PIP_CACHE_DIR: 'x', PIP_DEFAULT_TIMEOUT: '9', HF_HUB_OFFLINE: '1', HTTPS_PROXY: 'http://proxy.example.invalid' }
+    const removed = ['PIP_CONFIG_FILE', 'PIP_TARGET', 'PIP_PREFIX', 'PIP_USER', 'PIP_REQUIRE_VIRTUALENV', 'PYTHONPATH', 'PYTHONSTARTUP', 'PYENV_ROOT', 'PYENV_VERSION', 'VIRTUAL_ENV', 'GIT_DIR', 'XDG_CONFIG_HOME', 'XDG_CONFIG_DIRS', 'HF_ENDPOINT', 'HUGGINGFACE_CO_STAGING', 'SSL_CERT_FILE', 'SSL_CERT_DIR', 'LD_LIBRARY_PATH', 'CLAUDE_PLUGIN_DATA']
+    const passed = { PIP_INDEX_URL: sample, PIP_EXTRA_INDEX_URL: sample, PIP_NO_INDEX: '1', PIP_PROXY: 'http://proxy.example.invalid', PIP_CERT: 'x', PIP_CACHE_DIR: 'x', PIP_DEFAULT_TIMEOUT: '9', HF_HUB_OFFLINE: '1', HTTPS_PROXY: 'http://proxy.example.invalid', REQUESTS_CA_BUNDLE: 'x', CURL_CA_BUNDLE: 'x' }
     const other = join(pc.root, '別のホーム')
-    await pc.start('startup', { root: packed, env: { ...Object.fromEntries(removed.map(key => [key, join(pc.repo, 'planted')])), ...passed, HOME: other, USERPROFILE: other, SKILL_ROUTER_HOST: 'codex' } })
-    const [env, isolated, bytecode, utf8, cwd] = JSON.parse(readFileSync(list, 'utf8'))
-    assert.deepEqual([isolated, bytecode, utf8], [1, 1, 1])
-    assert.deepEqual(removed.filter(key => key in env), [])
-    assert.deepEqual(Object.keys(env).filter(key => /^LAUNCH_/i.test(key)), [], 'ランチャーが入口に渡した変数を、Python に渡した')
-    assert.deepEqual(Object.fromEntries(Object.keys(passed).map(key => [key, env[key]])), passed)
-    assert.deepEqual([env.CLAUDE_PLUGIN_DATA, env.CLAUDE_CONFIG_DIR, env.CLAUDE_PROJECT_DIR, env.SKILL_ROUTER_HOST], [pc.data, pc.config, pc.repo, 'claude'])
-    assert.ok(!('CODEX_HOME' in env), '別のホストの設定の場所を渡した')
-    assert.ok(env.HOME === env.USERPROFILE && env.HOME !== other)
-    assert.equal(cwd, join(packed, 'scripts/lib'), '開いたリポジトリを作業ディレクトリにした')
+    const given = { ...Object.fromEntries(removed.map(key => [key, join(pc.repo, 'planted')])), ...passed, HOME: other, USERPROFILE: other, SKILL_ROUTER_HOST: 'codex', SKILL_ROUTER_BASE: other, SKILL_ROUTER_VENV_BASE: other, CLAUDE_PLUGIN_DATA: pc.data }
+    // 操作は、ランチャーを通らずに起こされる。それでも、フックと同じものだけを渡す。
+    for (const [label, run] of [['フック', () => pc.start('startup', { root: packed, env: given })], ['操作', () => pc.operate(['router-rebuild'], { package: packed, env: given })]]) {
+      rmSync(list, { force: true })
+      await run()
+      const [env, isolated, bytecode, utf8, cwd] = JSON.parse(readFileSync(list, 'utf8'))
+      assert.deepEqual([isolated, bytecode, utf8], [1, 1, 1], label)
+      assert.deepEqual(removed.filter(key => key in env), [], label)
+      assert.deepEqual(Object.keys(env).filter(key => /^LAUNCH_/i.test(key)), [], 'ランチャーが入口に渡した変数を、Python に渡した')
+      assert.deepEqual(Object.fromEntries(Object.keys(passed).map(key => [key, env[key]])), passed, label)
+      // 保存先は、Node.js の側が決めたものだけを渡す。Python の側では決め直さない。
+      assert.deepEqual([env.SKILL_ROUTER_BASE, env.SKILL_ROUTER_VENV_BASE, env.CLAUDE_CONFIG_DIR, env.CLAUDE_PROJECT_DIR, env.SKILL_ROUTER_HOST], [pc.data, pc.data, pc.config, pc.repo, 'claude'], label)
+      assert.ok(!('CODEX_HOME' in env), `${label}: 別のホストの設定の場所を渡した`)
+      assert.ok(env.HOME === env.USERPROFILE && env.HOME !== other, label)
+      assert.equal(cwd, join(packed, 'scripts/lib'), `${label}: 開いたリポジトリを作業ディレクトリにした`)
+    }
+  })
+
+  test('V100-07 OS に記録の無いアカウントでも、使う場所が全て渡されていれば動く。環境変数のホームは信用しない', withPython, async t => {
+    await Promise.all(hosts.map(async host => {
+      const pc = installed(t, host)
+      // ホームを求められない端末に見立てた写し。
+      const packed = join(temporary(t, 'v100-写し-'), name)
+      cpSync(distributionOf(name, host), packed, { recursive: true })
+      const entry = join(packed, 'scripts/_shared/launch/entry.mjs'), text = readFileSync(entry, 'utf8')
+      const changed = text.replace('export function accountHome() {', "export function accountHome() {\n  throw new HookFailure('HOME_UNKNOWN')")
+      assert.notEqual(changed, text)
+      writeFileSync(entry, changed)
+      const other = join(pc.root, '別のホーム'), options = { root: packed, env: { HOME: other, USERPROFILE: other } }
+      assert.equal((await pc.start('startup', options)).stderr, '')
+      assert.ok((await pc.ask(wanted, options)).said, host)
+      assert.equal((await pc.operate(['router-status'], { package: packed, env: options.env })).code, 0)
+      // 場所が 1 つでも欠けていれば、推測しない。
+      const lacking = { ...options, env: { ...options.env, [host === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR']: undefined } }
+      assert.equal((await pc.ask(wanted, lacking)).stderr, '[recommend] not checked: HOME_UNKNOWN\n')
+      assert.deepEqual(filesUnder(other), [], `${host}: 環境変数のホームを使った`)
+    }))
   })
 })
