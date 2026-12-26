@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "example",
+  "version": "0.1.0",
+  "description": "変更対象を検査し、確認結果を出力する",
+  "author": {
+    "name": "Example Publisher"
+  },
+  "license": "MIT",
+  "keywords": [
+    "inspection"
+  ]
+}

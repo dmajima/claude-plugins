@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "features": {
+    "edit-advice": {
+      "preToolUse": [
+        {
+          "type": "command",
+          "timeoutSec": 15
+        }
+      ]
+    }
+  }
+}

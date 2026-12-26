@@ -1,0 +1,12 @@
+{
+  "formatVersion": 1,
+  "features": {
+    "edit-advice": {
+      "kind": "advice",
+      "summary": "編集の直前に、検査の対象に当たるファイルの件数と、対応する Skill をモデルに知らせる",
+      "module": "scripts/hooks/edit-advice.mjs",
+      "requires": ["scripts/lib/checks.mjs"],
+      "shared": ["launch"]
+    }
+  }
+}

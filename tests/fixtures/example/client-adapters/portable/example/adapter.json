@@ -1,0 +1,21 @@
+{
+  "formatVersion": 1,
+  "target": "portable",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Agent Plugins v1.0.0 に対応したクライアント",
+    "minimumVersion": null
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "MCP サーバーと検査のスクリプトに使う",
+      "check": "node --version"
+    }
+  ]
+}

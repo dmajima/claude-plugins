@@ -1,0 +1,38 @@
+{
+  "formatVersion": 1,
+  "target": "codex",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Codex",
+    "minimumVersion": "0.175.0",
+    "surfaces": [
+      "CLI",
+      "desktop（手動導入）"
+    ]
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "フック、MCP サーバー、検査のスクリプトに使う。無いと、フックは調べずに通す",
+      "check": "node --version"
+    }
+  ],
+  "catalog": {
+    "file": ".agents/plugins/marketplace.json",
+    "id": "example-codex-plugins"
+  },
+  "display": {
+    "displayName": "変更検査",
+    "category": "Productivity",
+    "interface": {
+      "defaultPrompt": [
+        "このプラグインを配布前に検査してください。"
+      ]
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "formatVersion": 1,
+  "target": "copilot",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "GitHub Copilot CLI",
+    "minimumVersion": "1.0.129",
+    "surfaces": [
+      "CLI"
+    ]
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "フック、MCP サーバー、検査のスクリプトに使う。無いと、フックは調べずに通す",
+      "check": "node --version"
+    }
+  ],
+  "catalog": {
+    "file": ".github/plugin/marketplace.json",
+    "id": "example-copilot-plugins"
+  },
+  "display": {
+    "category": "productivity"
+  }
+}

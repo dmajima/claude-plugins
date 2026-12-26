@@ -1,0 +1,28 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "example",
+  "version": "0.1.0",
+  "description": "変更対象を検査し、確認結果を出力する",
+  "author": {
+    "name": "Example Publisher"
+  },
+  "license": "MIT",
+  "keywords": [
+    "inspection"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "変更検査",
+        "shortDescription": "変更対象を検査し、確認結果を出力する",
+        "longDescription": "変更対象を検査し、確認結果を出力する",
+        "developerName": "Example Publisher",
+        "category": "Productivity",
+        "defaultPrompt": [
+          "このプラグインを配布前に検査してください。"
+        ]
+      },
+      "hooks": "./com.openai/hooks/hooks.json"
+    }
+  }
+}

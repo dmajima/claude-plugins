@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "type": "command",
+        "timeoutSec": 15,
+        "bash": "/bin/bash -p \"$COPILOT_PLUGIN_ROOT/scripts/_shared/launch/launch.sh\" advice \"$COPILOT_PLUGIN_ROOT/com.github.copilot/hooks/run.mjs\" edit-advice",
+        "powershell": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"$env:COPILOT_PLUGIN_ROOT/scripts/_shared/launch/launch.ps1\" advice \"$env:COPILOT_PLUGIN_ROOT/com.github.copilot/hooks/run.mjs\" edit-advice"
+      }
+    ]
+  }
+}
