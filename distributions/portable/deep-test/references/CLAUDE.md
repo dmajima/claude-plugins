@@ -26,24 +26,27 @@
 | 全工程・再テストの引数とモードを確認する | `test-arguments.md` / `test-retest-arguments.md` |
 | 確定した実績とテキスト証跡から報告書を作る | `local-report.md` |
 | worker スキルとして共通参照先を一括確認する | `common-references.md` |
+| `test-setup`・`test-environment` で要る参照先と、全 worker スキルの一覧を確認する | `common-references-details.md` |
 | テストレベルの定義・入口/出口基準・担当スキル・ケース ID プレフィクスを確認する | `test-levels.md` |
+| 特定のレベルの詳細（スキルの分割の原理、IT-a / IT-b、UAT、性能、セキュリティ）を確認する | `test-levels-details.md` |
 | 実績 YAML 共通の記述規約（YAML 規約・ID/採番）・操作規約（results_manager.py サブコマンド・exit code）を確認する | `yaml-schema.md` |
 | `test-cases.yaml` の構造・enum 値・revision 規則を確認する | `yaml-schema-cases.md` |
 | `test-results.yaml` の構造・enum 値・status の使い分け・latest を確認する | `yaml-schema-results.md` |
 | test-analyze（Phase 1.5）が生成するテスト対象理解の材料（`analysis.yaml` / `target-analysis.md`）のスキーマ・`source_availability` 縮退・リスク二軸を確認する | `yaml-schema-analysis.md` |
 | test-environment（Phase 1.7）が生成するテスト用派生環境のマニフェスト（`environment.yaml`）のスキーマ・`applicability` 縮退・ライフサイクル（up / down / status）・コマンド規約形を確認する | `yaml-schema-environment.md` |
 | 報告書（Excel / Markdown）の構成・スタイル・免責注記を確認する | `report-format.md` |
-| NG 時の提出物（再現手順・検証データ・エビデンス）要件・二段バリデーション・機微情報マスキングを確認する | `evidence-policy.md` |
+| NG 時の提出物（再現手順・検証データ・エビデンス）要件・二段バリデーション・機微情報マスキング・証跡に置かない物を確認する | `evidence-policy.md` |
 | 欠陥の severity（本番影響度）を判定する | `severity-policy.md` |
 | 再テストの対象判定（full / ng-only / ids）・集計規則を確認する | `retest-policy.md` |
 | 実績・エビデンス・報告書の配置パス / target-slug 解決 / エビデンス移送を行う | `data-locations.md` |
 | Playwright MCP の登録・既存登録検出・起動オプション・正本ツールリストを確認する | `playwright-mcp.md` |
-| Playwright Test（`.spec.ts` + フィクスチャ）の実行規約・`fixtures.yaml`（test-fixture 生成・Phase 1.6）のスキーマ・認証/モック/シードのパターン・ログイン状態の保存先と後始末を確認する | `playwright-test.md` |
+| Playwright Test（`.spec.ts` + フィクスチャ）の実行規約・`fixtures.yaml`（test-fixture 生成・Phase 1.6）のスキーマ・認証/モック/シードのパターン・実走の入口と終了コード・ログイン状態の保存先と後始末を確認する | `playwright-test.md` |
 | エージェントの選定・起動・プロンプト組み立てを行う | `agents.md` |
 | 実行時の共通規範（MCP ゲート・条件付き動的検証・SKIPPED・タイムアウト・テストデータ分離・非対話既定値）を確認する | `execution-policy.md` |
 | 手動実施（`manual-assist` / `exploratory`）ケースの提示・聴取・人間提供エビデンス受領・探索的セッション規範・手順書/チャーターシート様式を確認する | `manual-execution.md` |
 | venv を構築・削除する | `scripts/_shared/venv/`（`setup_venv.sh` / `teardown_venv.sh`）。依存の一覧は全スキル共通の `scripts/setup/requirements.txt` |
 | Python スクリプトをタイムアウト付きで実行する（任意利用のラッパー） | `scripts/run/run_via_job.sh` |
+| `automation: playwright-test` のケースを実走する・ログイン状態の置き場を確かめる・残った分を消す | `scripts/run/run-playwright.mjs`（使い方と終了コードは `playwright-test.md` 2.2） |
 | エビデンスを外部共有・クリーンアップ用にアーカイブする | `scripts/run/archive_evidence.sh`（利用手順は `data-locations.md` 7 章） |
 
 ## SSOT 所有権一覧
@@ -57,20 +60,20 @@
 | `host.md` | 動かしているホストだけの行い方（スキルの呼び方・質問・委譲・Playwright MCP の登録と確認） |
 | `test-arguments.md` / `test-retest-arguments.md` | `orchestrator-test` に渡す引数とモード |
 | `local-report.md` | 確定した実績のローカル報告の入力・停止条件・手順 |
-| `common-references.md` | 全 worker スキル（フェーズ 7 + 実行 6 の 13 スキル）共通の参照インデックス |
-| `test-levels.md` | 8 テストレベルの定義・入口/出口基準・スキルマッピング・ケース ID プレフィクス・用語注記（ユニット/単体の独自区分）・IT-a/IT-b 入口基準とスタブポリシー・UAT の位置付け・性能/セキュリティのスコープ境界・スキル分割原理 |
+| `common-references.md` / `common-references-details.md` | 全 worker スキル（フェーズ 7 + 実行 6 の 13 スキル）共通の参照インデックス |
+| `test-levels.md` / `test-levels-details.md` | 8 テストレベルの定義・入口/出口基準・スキルマッピング・ケース ID プレフィクス・用語注記（ユニット/単体の独自区分）・IT-a/IT-b 入口基準とスタブポリシー・UAT の位置付け・性能/セキュリティのスコープ境界・スキル分割原理 |
 | `yaml-schema.md` | 実績 YAML 共通の記述規約（YAML 記述規約・ID/採番規約）と操作規約（results_manager.py サブコマンド・exit code）。スキーマ定義群のハブ |
 | `yaml-schema-cases.md` | `test-cases.yaml` の完全スキーマ（meta / cases[] / revision・承認・削除の規則） |
 | `yaml-schema-results.md` | `test-results.yaml` の完全スキーマ（meta / runs[] / results[] / defect / latest / status の使い分け。enum 値のうち severity のみ severity-policy.md を参照し複製しない） |
 | `yaml-schema-analysis.md` | `analysis.yaml`（test-analyze が生成する対象理解の材料）の完全スキーマ（meta / architecture / entry_points / dependency_summary / hotspots / existing_tests_summary / testability_findings / risk_register / attack_surface_summary / coverage_viewpoints / spec_divergence / change_impact / open_questions・`source_availability` 縮退・リスク二軸注記。product risk は severity-policy.md を複製しない） |
 | `yaml-schema-environment.md` | `environment.yaml`（test-environment が生成するテスト用派生環境のマニフェスト）の完全スキーマ（meta / derived_from / derived_artifacts / project / services / endpoints / exec_forms / lifecycle / status・`applicability` 縮退・コマンド規約形。生成・更新は test-environment だけが直接書いて行い、results_manager.py を経由しない別系統） |
 | `report-format.md` | 報告書フォーマット（Excel シート構成・Markdown 章立て・スタイル・免責注記・latest 採用集計の参照） |
-| `evidence-policy.md` | エビデンス・再現手順・検証データの必須要件（NG 時提出物）・二段バリデーション・機微情報マスキング方針 |
+| `evidence-policy.md` | エビデンス・再現手順・検証データの必須要件（NG 時提出物）・二段バリデーション・機微情報マスキング方針・証跡に置かない物 |
 | `severity-policy.md` | **欠陥重要度（本番影響度）の enum 値 + 判定基準**（プラグイン内で唯一） |
 | `retest-policy.md` | 再テストモード・status×モード対象判定マトリクス・回帰テスト非代替の明記・未承認ケースの扱い・最新 run 採用の集計規則 |
 | `data-locations.md` | 実績・エビデンス・報告書の配置パス規約（`.agent/.local/work/<ID>/workspace/deep-test/` 配下）・target-slug 解決フロー・エビデンス移送手順・保持/クリーンアップ方針 |
 | `playwright-mcp.md` | Playwright MCP セットアップ・既存登録検出・起動オプション・出力先規約・正本ツールリスト（ホストの許可の一覧の同期元） |
-| `playwright-test.md` | Playwright Test（`.spec.ts` + フィクスチャ）実行規約・`fixtures.yaml` スキーマ（test-fixture 生成・Phase 1.6）・認証(storageState)/モック(route.fulfill)/シード/base(test.extend) のパターン規範・ログイン状態の保存先と扱い |
+| `playwright-test.md` | Playwright Test（`.spec.ts` + フィクスチャ）実行規約・`fixtures.yaml` スキーマ（test-fixture 生成・Phase 1.6）・認証(storageState)/モック(route.fulfill)/シード/base(test.extend) のパターン規範・実走の入口と終了コード・ログイン状態と生の出力の保存先と扱い |
 | `agents.md` | エージェント選定表・起動方式・プロンプト組み立て・共通注入事項・並列起動の原則 |
 | `execution-policy.md` | 実行共通規範（MCP ゲート・条件付き動的検証・SKIPPED 記録・タイムアウト・テストデータ分離・環境安全・非対話既定値表） |
 | `manual-execution.md` | 手動実行規範（`manual-assist` / `exploratory` の提示 3 要素・質問機能または会話 聴取設計・人間提供エビデンスの受領/移送/マスキング適用手順・中断/resume・探索的セッション規範〔チャーター・タイムボックス・セッションシート・session_findings〕・非対話の手順書縮退・手順書/チャーターシート様式） |

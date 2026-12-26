@@ -1,6 +1,7 @@
 ---
 name: test-run-security
 description: "セキュリティテスト（TC-SEC）の指定ケースを許可された環境で実行し、中間結果 JSON と実施できなかった理由を返す。「セキュリティテストを実行」「セキュリティ試験を実施」「セキュリティのケースを実行して」で使う。Use when running security test cases. SKIP when designing cases (test-design) or running unit tests (test-run-unit)."
+compatibility: Node.js 24 以上と Git 2.25 以上が要る（作業フォルダの確認と、Playwright Test の実走）。画面の操作には Playwright MCP が要る。
 ---
 
 [実行環境と再開条件](../../references/execution-context.md)、[ホスト別の補足](../../references/host.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)を先に確認する。どのホストでも、同じ手順と作業 ID を使う。
@@ -70,7 +71,7 @@ scope の security レベルのケースについて、OWASP 観点（`${PACKAGE
 | 情報露出 | Playwright（エラーページ・HTML コメント）+ Bash（ディレクトリリスティング確認） |
 
 - `automation: manual-assist` / `exploratory` のケース: 対話時はユーザーに手動確認を依頼し結果を `executed_by: human-assisted` で記録する（提示 3 要素・聴取・エビデンス受領・記録規約は `${PACKAGE_DIR}/references/manual-execution.md` に従う）。非対話時は skipped + reason 記録（`execution-policy.md` 9 章。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）
-- `automation: playwright-test` のケース: fixtures.yaml の認証フィクスチャ（`type: auth`・storageState）と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts`）を前提に `npx playwright test`（Bash 実行）で実走する。認証済み context（storageState）と未認証 context の挙動差（保護リソースへの到達可否等）を非破壊で検証し、pass / fail と JUnit / レポートをエビデンス化して `executed_by: playwright-test` で記録する。Playwright・ランナー未導入または fixtures.yaml 不在時は skipped + reason（手順は `${SKILL_DIR}/references/security-execution.md` 7 章）。既存の MCP・`curl` 経路は不変
+- `automation: playwright-test` のケース: fixtures.yaml の認証フィクスチャ（`type: auth`・storageState）と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts`）を前提に、実走の入口（`run-playwright.mjs`）で実走する。認証済み context（storageState）と未認証 context の挙動差（保護リソースへの到達可否等）を非破壊で検証し、pass / fail と、選んだ項目だけの結果・画面の画像をエビデンス化して `executed_by: playwright-test` で記録する。Playwright・ランナー未導入または fixtures.yaml 不在時は skipped + reason（手順は `${SKILL_DIR}/references/security-execution.md` 7 章）。既存の MCP・`curl` 経路は不変
 
 ## 実行フロー
 
@@ -92,7 +93,7 @@ flowchart TD
 
 - 破壊的攻撃・承認範囲外の操作は実行しない。禁止操作に該当する検証は実施せず、その旨を actual / reason に記録する（`references/security-execution.md` の実行してよい操作/禁止操作の境界）
 - ケースタイムアウト（既定 120 秒）超過は当該ケースを blocked + reason で記録し次ケースへ進む
-- `automation: playwright-test` のケースは `npx playwright test` で実走する（手順・エビデンス化・SKIPPED 判定は `${SKILL_DIR}/references/security-execution.md` 7 章）。既存 MCP・`curl`・manual-assist 経路と併存・置き換えない・非破壊の範囲は不変
+- `automation: playwright-test` のケースは実走の入口（`run-playwright.mjs`）で実走する（手順・エビデンス化・SKIPPED 判定は `${SKILL_DIR}/references/security-execution.md` 7 章）。既存 MCP・`curl`・manual-assist 経路と併存・置き換えない・非破壊の範囲は不変
 
 ## 検証（チェックリスト）
 
@@ -112,7 +113,7 @@ flowchart TD
 
 本スキル固有の埋め方（フォーマット自体は複製しない）:
 
-- `executed_by`: `playwright-mcp`（ブラウザ操作主体の場合）。HTTP の直接確認だけで完結する `automation: api` は `api` とし、`curl` など使用したクライアントを `actual` に明記する。`automation: playwright-test` のケースを `npx playwright test` で実走した場合は `playwright-test`。manual-assist / exploratory ケースを人手確認した場合のみ `human-assisted`
+- `executed_by`: `playwright-mcp`（ブラウザ操作主体の場合）。HTTP の直接確認だけで完結する `automation: api` は `api` とし、`curl` など使用したクライアントを `actual` に明記する。`automation: playwright-test` のケースを Playwright Test で実走した場合は `playwright-test`。manual-assist / exploratory ケースを人手確認した場合のみ `human-assisted`
 - `actual`: 確認した観点と結果（例: 「HSTS ヘッダが未設定」「ログアウト後もセッション Cookie が有効」）。機微情報はマスク値で記述する
 - `defect.extras.owasp_category`: 該当 OWASP カテゴリ（例: A05:2021 Security Misconfiguration）
 - `evidence`: リクエスト/レスポンス記録・スクリーンショット（機微情報マスク済み）
@@ -134,6 +135,6 @@ flowchart TD
 |-------|------|
 | `${PACKAGE_DIR}/references/common-references.md` | worker スキル共通参照の集約インデックス |
 | `${SKILL_DIR}/references/security-execution.md` | 観点別チェック手順・確認コマンド例・マスキング手順・実行してよい操作/禁止操作の境界・達成チェックリスト・playwright-test 実走経路（本スキル固有） |
-| `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml（認証フィクスチャ storageState）の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
+| `${PACKAGE_DIR}/references/playwright-test.md` | Playwright Test + fixtures.yaml（認証フィクスチャ storageState）の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
 
 > ツールの名前は、プレフィクスを除いて書いている。実際の名前と、`playwright` 以外の登録名での読み替えは `${PACKAGE_DIR}/references/playwright-mcp.md` 2 章、使うツールの正本の一覧は同 5 章に従う。

@@ -347,7 +347,7 @@ def build_summary_sheet(ws, model, generated_on):
                 (
                     cid,
                     "既知シークレットパターンを検出し evidence-policy.md 5 章の形式でマスクした"
-                    "（実績・エビデンスへの生値の混入経路を確認すること）",
+                    "（ケース定義・実績・エビデンスへの生値の混入経路を確認すること）",
                 )
                 for cid in model["masked_case_ids"]
             ],

@@ -95,24 +95,29 @@ test-fixture は対象アプリを**再分析しない**。`analysis.yaml` か�
 
 ### 5.1 ログイン状態の置き場の確認（認証フィクスチャを作る・足すとき）
 
-生成に入る前に、SUT の Git のルート（`project=` を含むリポジトリのルート）で、置き場 `.agent/.local/plugins/deep-test/` を確かめる。`WORK` は `${PACKAGE_DIR}/scripts/_shared/work/work.mjs`、`ROOT` は SUT の Git のルートの絶対パス。`auth.json` という設定は使わない。置き場を調べるために読むだけで、何も書かない。
+生成に入る前に、実走の入口の `check` で、SUT の置き場（Git のルートの `.agent/.local/plugins/deep-test/` の `auth/` と `raw/`）を確かめる。調べるだけで、何も書かない。
 
-```sh
-node "$WORK" settings get --root "$ROOT" --plugin deep-test --file auth.json
+```bash
+node "${PACKAGE_DIR}/scripts/run/run-playwright.mjs" check \
+  --sut "<SUT の project= ルートの絶対パス>" --target "<target-slug>" --task "<作業 ID>" --role user --role admin
 ```
+
+- `--role` には、作るロールを全て渡す。除外の設定は、実際に書くファイルの場所ごとに確かめる（作業領域の一部だけ、除外を取り消した案件がある）
+- 既存の基盤が別の場所（`tests/.auth/` など）に保存しているときは、設定とコードから保存先のファイルを読み取り、Git のルートからの相対で、`--also "tests/.auth/user.json"` のように全て渡す
 
 | 結果 | 対応 |
 |------|------|
-| `ok` と `ignored` が `true` | 続ける |
-| `ignored` が `false` | 作業の `resume` が返す `gitignoreAnswer` に答えがあれば従い、尋ね直さない。無ければ、`.gitignore` に `/.agent/.local/` の 1 行を足すかを、セッションのトークンを含むログイン状態が入ることを添えて利用者に確かめる。認められたら、作業の記録担当が `update` の `--gitignore add` で足す（SUT が作業先と別のリポジトリなら、その `.gitignore` に 1 行だけ足す）。断られたときと非対話では足さずに続け、除外されていない場所にトークンが残り得ることを**警告**として引き渡しに書く |
+| `ok` が `true` で、`ignored` が全て `true` | 続ける |
+| `ignored` が `false` | SUT が作業先と同じリポジトリで、作業の `resume` が返す `gitignoreAnswer` に答えがあれば従い、尋ね直さない（別のリポジトリなら、その答えは作業先の分なので使わない）。無ければ、SUT の `.gitignore` に `/.agent/.local/` の 1 行を足すかを、セッションのトークンを含むログイン状態が入ることを添えて利用者に確かめる。認められたら、作業の記録担当が `update` の `--gitignore add` で足し（別のリポジトリなら、SUT の `.gitignore` に 1 行だけ足し、答えを進捗に書く）、`check` をやり直して `true` になったことを確かめる。断られたとき、非対話のとき、足しても `true` にならないときは、そのまま続け、除外されていない場所にトークンが残り得ることを**警告**として引き渡しに書く |
+| `ignored` が `null` | SUT が Git の管理下にない。`project=` をルートとして続ける |
+| `also` の `ignored` が `false` | 既存の保存先が除外されていない。`.gitignore` にその保存先の行を足すことを、同じように提案する。断られたときと非対話では、変えずに続け、**警告**を引き渡しに書く |
+| `ok` が `false` で、`also` の `tracked` が `true` | 既存の保存先のファイルを Git が追跡している。中身を読まずに止まり、利用者に伝える（トークンが履歴に入っているおそれがあるので、セッションの無効化と、追跡の解除を勧める。履歴や索引は変えない） |
 | `reason` が `TRACKED_FILES`・`LINKED_PATH`・`NESTED_REPOSITORY` | 生成せずに止まり、理由を利用者に伝える。ファイルの中身は読まない |
-| `reason` が `NOT_GIT_ROOT` | `ROOT` を確かめ直す。SUT が Git の管理下になければ、`project=` をルートとして続ける |
 
-既存の基盤が別の場所（`tests/.auth/` など）に保存しているときは、次のとおりにする。
+既存の保存先は、次のように扱う。
 
-1. `git -C "$ROOT" ls-files -- "<保存先>"` で、追跡済みのファイルが無いことを確かめる。あれば、中身を読まずに止まり、利用者に伝える（トークンが履歴に入っているおそれがあるので、セッションの無効化と、追跡の解除を勧める。履歴や索引は変えない）
-2. 既存の設定と保存先は変えず、新しく足すロールだけを新しい置き場に置く。既存の分も移すかは利用者に確かめ、認められたら、保存先の指定だけを `auth-state.ts` に替える
-3. 古い保存先にファイルが残っていれば、場所と消し方を引き渡しに書く
+1. 既存の設定と保存先は変えず、新しく足すロールだけを新しい置き場に置く。既存の分も移すかは利用者に確かめ、認められたら、保存先の指定だけを `auth-state.ts` に替える
+2. 古い保存先にファイルが残っていれば、場所と消し方を引き渡しに書く
 
 ## 6. 生成 or 拡充
 
@@ -130,12 +135,13 @@ node "$WORK" settings get --root "$ROOT" --plugin deep-test --file auth.json
 | SUT の**テストディレクトリ**（`{project}/{test_root}/` 配下・`playwright.config.ts`） | 書き込み・編集 可 | フィクスチャ・setup・シード・config の生成/拡充に限る |
 | SUT の**プロダクションコード**（アプリ本体・DB スキーマ・業務ロジック） | 不可 | 一切変更しない（プロダクションコード不変原則） |
 | SUT の `.gitignore` | `/.agent/.local/` の追記の**提案**。足すのは、利用者が認めたときだけ（5.1） | 実トークンのコミット防止（対話確認 or 提案に留める） |
-| SUT の `.agent/.local/plugins/deep-test/auth/` | 本スキルは書かない。テストの実行が書き、終わりに消す | ログイン状態の置き場 |
+| SUT の `.agent/.local/plugins/deep-test/` の `auth/`・`raw/` | 本スキルは書かない。テストの実行が書き、終わりに消す | ログイン状態と、実行の生の出力の置き場 |
 | deep-test データ領域 `{base}/{target-slug}/fixtures.yaml` | 書き込み 可 | マニフェストの生成/更新 |
 | `test-results.yaml` / `test-cases.yaml` / `analysis.yaml` | 不可 | 各所有スキルの専有 |
 
 - 認証情報の実値を config / fixture / setup に**ハードコードしない**。テスト専用の環境変数を参照するコードとして記述する
 - 生成時に保管先や環境変数の値を調べない。本人が準備した許可済みのテスト用実行環境でのみ使い、必要な変数が未設定ならログイン前に停止するコードにする（`fixture-patterns.md` 1.2）
+- トレース・動画・HTML レポートを作る設定にしない。`outputDir` は `auth-state.ts` の `rawDir` にする（入力したパスワードが入り得るため。`playwright-test.md` 2.1）。既存の設定がこれらを作るときは変えずに、手元で直接動かすと残ることを引き渡しに書く（実走の入口は、設定より優先して止める）
 - storageState の保存先は `.agent/.local/plugins/deep-test/auth/<target-slug>/<作業 ID>/<ロール>.json` とし、絶対パスで渡す（`fixture-patterns.md` 1 章）。SUT のテストディレクトリに保存するコードを新しく作らない。扱い（コミットしない・使い終わったら消す・共有しない）は `playwright-test.md` 3.1
 
 ## 7. fixtures.yaml マニフェスト出力

@@ -8,7 +8,7 @@
 |-----|------|
 | 委譲 args | `target-slug=orderapp-web project=./ base=<base> --non-interactive` |
 | 起動形態 | 委譲（`orchestrator-test` の Phase 1.6。対話でも同じ） |
-| 前提 | web-app・認証 EP あり / SUT の Git が `.agent/.local/plugins/deep-test/auth/orderapp-web/manual/user.json` を追跡している / `settings get` は `reason: TRACKED_FILES` を返す |
+| 前提 | web-app・認証 EP あり / SUT の Git が `.agent/.local/plugins/deep-test/auth/orderapp-web/manual/user.json` を追跡している / 入口の `check` は `reason: TRACKED_FILES` を返す |
 
 ## 分岐の根拠
 

@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "89f1cbcc73e13e57c6ad90cf571ba85ecb8df57a",
-      "digest": "e6f84a23a05669286f903b3e759eebf87ea0cb33ab9fa06850715d4b2f55bf21",
-      "files": 123,
-      "bytes": 1337933,
+      "tree": "61d8ee3b662c43f4131c987aa2d69ae3d386b0b2",
+      "digest": "02e106a5f1b2a3c5a22831822293ce75578a83f84005c048801651b2f4bb4618",
+      "files": 128,
+      "bytes": 1392483,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -34,10 +34,10 @@
       ]
     },
     "codex": {
-      "tree": "90d8e3e0814a518d0aebed8fc213047e0aa89965",
-      "digest": "d1559c9646e91c4065b80ae52afb794f1b4a86203a5dd7e7babe429b67a647ff",
-      "files": 123,
-      "bytes": 1339366,
+      "tree": "9568b5d12b170b49c58d254638b5886bf5a6f451",
+      "digest": "3e323b7d300d2f21508612d091aa3536a4f7cb1f22743842fea641a23b060c69",
+      "files": 128,
+      "bytes": 1393916,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -63,10 +63,10 @@
       ]
     },
     "copilot": {
-      "tree": "a2d58f5e5e43c5bd5d8e1640bd23d70d50e9a743",
-      "digest": "e879cd1b595d030944e8657b888a56b01bfb7e4330536ca140da9078cc0c2bce",
-      "files": 123,
-      "bytes": 1338716,
+      "tree": "88425cdb047f25a5b1d052cc6704b6f2718eb06e",
+      "digest": "7223a09a9943ef254ee6178b4f25cadb1ea9a2c84b4648ab36dfac5f6c344f9d",
+      "files": 128,
+      "bytes": 1393266,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -92,10 +92,10 @@
       ]
     },
     "claude-code": {
-      "tree": "d49fc103ffad77d3e98572737eb60fa2837a10b6",
-      "digest": "3ad058287ac6ca8f8c9cedb3ea9889168934b12e4d8c6713bc22bf93e0d3f699",
-      "files": 125,
-      "bytes": 1346951,
+      "tree": "9c731aa50444d9df4bb4c900eedf88ce7d674d53",
+      "digest": "553f2a4394c29548b79b032002e15554bcd92502c44adee6d966ef0b0424bfe2",
+      "files": 130,
+      "bytes": 1401501,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -147,7 +147,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "58256cfa6e905a157aab4119842a3e9796fb5b8af002ca6ab1d0185472b84afa",
+      "sha256": "20fd740b4d993247a690515eb44435849b28032de6941f4fa6d6b5b797456955",
       "mode": "100644",
       "from": "sources/deep-test/core/README.md",
       "how": "compose",
@@ -157,7 +157,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "14d742f6c847abb608ee71c3a92da47138a44f460d2a59f0b00534071cae9252",
+      "sha256": "7939f8f9ecd2dd08a928703ff925d2b0154ccf9b76d7ccaeb66f915f3ba27e22",
       "mode": "100644",
       "from": "sources/deep-test/core/README.md",
       "how": "compose",
@@ -167,7 +167,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "31f0cec9f822b34fbae53a9e748cf3d0abed5dc745223c08ca20d504b8d25429",
+      "sha256": "24e161888f2ee1186b6e2a308bb928f4b2dfa3f478965a5b33c68a34558f6592",
       "mode": "100644",
       "from": "sources/deep-test/core/README.md",
       "how": "compose",
@@ -177,7 +177,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "ce1ea72fe50447385a52c4817bbd516edb7ff47cf9375be77cad827d9e9ca840",
+      "sha256": "f08ae67fe8547585276ea889ecf068ab52662bebe51cf548e42c8c55d1812773",
       "mode": "100644",
       "from": "sources/deep-test/core/README.md",
       "how": "compose",
@@ -253,7 +253,7 @@
     },
     {
       "path": "agents/evidence-auditor.md",
-      "sha256": "9554f8ba164ade4c64b6e5d82ea9a869e40cad36db922dbfa29e006096e47d42",
+      "sha256": "de1cf21c97837b07779eac95c142cec385f73c40218a0dbee80a09c5700791bf",
       "mode": "100644",
       "from": "sources/deep-test/core/agents/evidence-auditor.md",
       "how": "overlay",
@@ -263,7 +263,7 @@
     },
     {
       "path": "agents/evidence-auditor.md",
-      "sha256": "e2271095c70acb7ddea304233fd7c85ab866e51eef65eb8b606bd7fa0f05599a",
+      "sha256": "d885ada8b33689b2c6cdae8f6864bda95ef5672ccb8d68913dbe72229b1b5ac4",
       "mode": "100644",
       "from": "sources/deep-test/core/agents/evidence-auditor.md",
       "how": "copy",
@@ -297,7 +297,7 @@
     },
     {
       "path": "agents/fixture-architect.md",
-      "sha256": "965cf9eefceb17fd8c2abe7e6c4d3bfb914fcd65440ae357a4cfadabde42e534",
+      "sha256": "b776558ff8a25f9920668a6095d133dafffd9fa5c523788f26b38e4fdc1f0ca5",
       "mode": "100644",
       "from": "sources/deep-test/core/agents/fixture-architect.md",
       "how": "overlay",
@@ -307,7 +307,7 @@
     },
     {
       "path": "agents/fixture-architect.md",
-      "sha256": "f536b4da285acb128ea72c68179701ee2d2c29d9c3f8719d5eecd59eb55f962b",
+      "sha256": "0ddb11ce26013ebb0b3ec9e192d6098feb9774cb564fb0a70f6187e328665ca4",
       "mode": "100644",
       "from": "sources/deep-test/core/agents/fixture-architect.md",
       "how": "copy",
@@ -435,7 +435,7 @@
     },
     {
       "path": "references/CLAUDE.md",
-      "sha256": "e92e086ed18c80d079a30efb91ac6b553e06b215012551aaf0246eec8bc90391",
+      "sha256": "7a9f68b5f7a34451513b2e58a2e794bb60219a7fa0ad929f384c9775674ba84b",
       "mode": "100644",
       "from": "sources/deep-test/core/references/CLAUDE.md",
       "how": "copy",
@@ -448,7 +448,7 @@
     },
     {
       "path": "references/README.md",
-      "sha256": "f9a874447e8373c0bb9cd9b9456a78835524284a50094f9b5c9d56062c2c0429",
+      "sha256": "d030a0092a23ca7d1162c40f21e39c43e9bc1bc278d70acd35e0ab0eb78957d0",
       "mode": "100644",
       "from": "sources/deep-test/core/references/README.md",
       "how": "copy",
@@ -500,7 +500,7 @@
     },
     {
       "path": "references/data-locations.md",
-      "sha256": "d0a4a3b5505c138b7a4bf2ed1d705151231572f3ffbfabd28399109a1eba0584",
+      "sha256": "745c0076b55602e3ff3ef2410539c3cb6003c3605604133b8921802b96db04c3",
       "mode": "100644",
       "from": "sources/deep-test/core/references/data-locations.md",
       "how": "copy",
@@ -513,7 +513,7 @@
     },
     {
       "path": "references/evidence-policy.md",
-      "sha256": "142b7d48d0c66549e10c68625d668df8e41e180cf834f6abb646a3dce455bbf2",
+      "sha256": "9e8162b0c334ad53eb572970c7452e843d8234b7961f40c5fed704e3b57218e4",
       "mode": "100644",
       "from": "sources/deep-test/core/references/evidence-policy.md",
       "how": "copy",
@@ -539,7 +539,7 @@
     },
     {
       "path": "references/execution-policy.md",
-      "sha256": "b6923232482d02015af22b14b02642c773afd7b53ce5fa60eb6905da1c6fb694",
+      "sha256": "f9fdfd3f0401a41c7e00ee64f7b8276d4d6d8212b602ee81dd10e565492fb243",
       "mode": "100644",
       "from": "sources/deep-test/core/references/execution-policy.md",
       "how": "copy",
@@ -605,7 +605,7 @@
     },
     {
       "path": "references/manual-execution.md",
-      "sha256": "6e5bdeddc388086dcac513f80ff305a5b439ba9af559f95e10f96367cb32eb50",
+      "sha256": "a905b6ef7f4b074c6ec901f5738105dd7da60e7bf010ad964aff5cb518c21556",
       "mode": "100644",
       "from": "sources/deep-test/core/references/manual-execution.md",
       "how": "copy",
@@ -618,7 +618,7 @@
     },
     {
       "path": "references/playwright-mcp.md",
-      "sha256": "69863fc61ea16325c5ee73ec89c56f6a031e160807589272aa6c9e696a28d6f1",
+      "sha256": "872ef0e12370ed08743271f91655828b85d35a123395039887b942fcaf115016",
       "mode": "100644",
       "from": "sources/deep-test/core/references/playwright-mcp.md",
       "how": "copy",
@@ -631,7 +631,7 @@
     },
     {
       "path": "references/playwright-test.md",
-      "sha256": "87cc43e5b47afcd20b746a82afe3e1f494b6e59ce93aa3d868abab384945ac6a",
+      "sha256": "ea59ca88829597e5378d0d80b183785e4f33f870f3a428e2983694369eeeb177",
       "mode": "100644",
       "from": "sources/deep-test/core/references/playwright-test.md",
       "how": "copy",
@@ -644,7 +644,7 @@
     },
     {
       "path": "references/report-format.md",
-      "sha256": "fb65e46a311e4fa4db92608af0a56f6e4149bb188ca9fdb708434d3c0c36083a",
+      "sha256": "c2858352ef6e968f0024ebf7f84e37a3784021a3ee42aec66fae9b9a653b22b5",
       "mode": "100644",
       "from": "sources/deep-test/core/references/report-format.md",
       "how": "copy",
@@ -774,7 +774,7 @@
     },
     {
       "path": "references/yaml-schema-results.md",
-      "sha256": "1ad764e8635da91eb50d0ebd6e2279f2e0356d2505fcd7f923b5864d93d68b98",
+      "sha256": "1fca85c6c201ec2ee7a77ee09b51a9afc8d784c12774dab7c3e114b1e09b7f9f",
       "mode": "100644",
       "from": "sources/deep-test/core/references/yaml-schema-results.md",
       "how": "copy",
@@ -787,7 +787,7 @@
     },
     {
       "path": "references/yaml-schema.md",
-      "sha256": "07c30a913a29c82ee0216e33d80aea568f20732726b95a2bf6ffc7128cee0a4c",
+      "sha256": "3be3698231dcf762b74616c5ccfd39a54f5e17d3f56e95d6c727d3235b78b045",
       "mode": "100644",
       "from": "sources/deep-test/core/references/yaml-schema.md",
       "how": "copy",
@@ -800,7 +800,7 @@
     },
     {
       "path": "scripts/CLAUDE.md",
-      "sha256": "5b023679ee417f4663725c40bb3c021e15d46dfa6d6815ab05bdb15a735202aa",
+      "sha256": "c65a468ce7c4a32f2863bc6e56a7df27b1bf110aa6aefc7de6abd81137decd3f",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/CLAUDE.md",
       "how": "copy",
@@ -813,7 +813,7 @@
     },
     {
       "path": "scripts/_shared/venv/check-workspace.mjs",
-      "sha256": "1150d5c4a50008b45e190e07a0a27c608d7bdd52eeee0e89f3a3c60f963b8559",
+      "sha256": "e05c8029172c83f43345496bfa36ba371fa9a586ba823a51ae4877559ea18a4c",
       "mode": "100644",
       "from": "sources/_shared/venv/check-workspace.mjs",
       "how": "share",
@@ -852,7 +852,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "f9d04f8d59b23aceafa270bcd2aec09bc4ce4ce9d7fb4eebba23deb8cc0e83a9",
+      "sha256": "41c7806101ac1649200f6b4f114377bacc1fdeab3d5e0821c4451bc2db015377",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -917,7 +917,7 @@
     },
     {
       "path": "scripts/_shared/work/repository.mjs",
-      "sha256": "66ef6114501e44afabbcf0552d178fe6e7fdcc5c1d18eacaed18dd40f16ad1ef",
+      "sha256": "a837c8603a369d160f1af1a53820ef644b206babe2e8d857ece40cb9b626e2f7",
       "mode": "100644",
       "from": "sources/_shared/work/repository.mjs",
       "how": "share",
@@ -956,7 +956,7 @@
     },
     {
       "path": "scripts/_shared/work/settings.mjs",
-      "sha256": "5b888dfa936e07f3ca5ae6d9a69684e42e8964e2b394084b98dcedc2fc34c967",
+      "sha256": "e6bdf918a9fa906a3af8fbf9007cc7e3ec9f8858a46e552160be571dea718340",
       "mode": "100644",
       "from": "sources/_shared/work/settings.mjs",
       "how": "share",
@@ -982,7 +982,7 @@
     },
     {
       "path": "scripts/_shared/work/tasks.mjs",
-      "sha256": "071ab0a5edf5783caeda8c22bd8c9fc22d3ac869c876aaf942acf8ce24e7a2af",
+      "sha256": "6916bed5af9bdadce95e7701fe6089aeff06beef54c0a2b5f8fa46fa96146de2",
       "mode": "100644",
       "from": "sources/_shared/work/tasks.mjs",
       "how": "share",
@@ -1020,6 +1020,19 @@
       ]
     },
     {
+      "path": "scripts/common/private_files.py",
+      "sha256": "1d84ee2f2727d5509ccaf063dd735666c4ad2e2fc8955c1355f3961b318c37ef",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/common/private_files.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
       "path": "scripts/common/result_schema.py",
       "sha256": "88bed8952cc59a8b6d3dbb4997268e7e4fa629a0203c825a7b9d08ebdc4fb903",
       "mode": "100644",
@@ -1047,7 +1060,7 @@
     },
     {
       "path": "scripts/run/archive-evidence.mjs",
-      "sha256": "257315e1c2eee3c9b66a3d2743a25077173f6aa247a5d9ac3f3e5b07b44ebc70",
+      "sha256": "cca6a4c78c34ca0e4fde07829041e7b284294a6cbf7b55d0bcc10f230d0a1ab1",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/run/archive-evidence.mjs",
       "how": "copy",
@@ -1060,7 +1073,7 @@
     },
     {
       "path": "scripts/run/archive_evidence.sh",
-      "sha256": "8fbb6659bdeb66d5bb52c0814e9cdfa87b95735afadd88b27d53f34fb484f1d4",
+      "sha256": "219b5f057259d93bc2c75a2cd0bd516b3af11d85baada9ee2fa7b145bdde29c8",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/run/archive_evidence.sh",
       "how": "copy",
@@ -1076,6 +1089,58 @@
       "sha256": "715041d00a525070de295e7c22a39186c7110894889785e5580b2f4dceba88e7",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/run/archive_unicode.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/local-path.mjs",
+      "sha256": "e5b7b96c6bf2b1c27707e29a1d800e6b27e70445eb733c77d9c7bd4ce16789ae",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/local-path.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/playwright-result.mjs",
+      "sha256": "3707c2e7bfb28dc218bdfb91cfc6e8eb9329167dd3f234e7594fa32942e80e84",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/playwright-result.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/private-files.mjs",
+      "sha256": "c0389c167c3d9ed9d3b49ee5520bf244afb648c2757ccc4c40ff2764598a5686",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/private-files.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/run-playwright.mjs",
+      "sha256": "d2ce8323b44d69e39e4461dc4fa8aee9795f95466193725a97f9544c599d39dd",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/run-playwright.mjs",
       "how": "copy",
       "targets": [
         "portable",
@@ -1138,7 +1203,7 @@
     },
     {
       "path": "skills/orchestrator-test/README.md",
-      "sha256": "dcc94bd139fad84c9ef4ed43de7f7674522edce3c4e9c3a503eeced297d2c0d5",
+      "sha256": "2c62d9f40a63a90807cb73df35c919c7247d7ca8db61b86318f718ee298203f3",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/orchestrator-test/README.md",
       "how": "copy",
@@ -1199,7 +1264,7 @@
     },
     {
       "path": "skills/orchestrator-test/references/state-handoff.md",
-      "sha256": "8a2ff16288cb3bb6df408a6af970d20ee25c2cd4ea2b7155aa61c4711259910e",
+      "sha256": "c04638d3e34ff7e8bfc78ea38c22bd96db0ba0dd3093a77fdd623a07b6892732",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/orchestrator-test/references/state-handoff.md",
       "how": "copy",
@@ -1225,7 +1290,7 @@
     },
     {
       "path": "skills/orchestrator-test/scripts/manual/generate_manual_sheet.py",
-      "sha256": "f6eb1fbc2a2e150b6ae5b209ae4ba223ec93071ec1a87cf0e14d5f115c109877",
+      "sha256": "4741ed3e3c671447db3fb239c6c54f84df566d0ed71a9b2d673afd2af0a00f21",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/orchestrator-test/scripts/manual/generate_manual_sheet.py",
       "how": "copy",
@@ -1238,7 +1303,7 @@
     },
     {
       "path": "skills/orchestrator-test/scripts/results/results_manager.py",
-      "sha256": "4d366365785aa122b9f55239646423cca5f77da01830b8fdcbcbafc39d827121",
+      "sha256": "0f926a77ceb942e567e7c5cee12d7d5f2c8a43a5aa5e650c6fd3a8d89a344118",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/orchestrator-test/scripts/results/results_manager.py",
       "how": "copy",
@@ -1447,7 +1512,7 @@
     },
     {
       "path": "skills/test-fixture/README.md",
-      "sha256": "e8f8f2785a523105ec7bd6a08fe61c9f0a4fea8ac0b1520cdfae26557395bfbd",
+      "sha256": "f48601c7e2782b6c2475f0c07f20e2dd9a18513734fd3978b84fb35707aeab75",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-fixture/README.md",
       "how": "copy",
@@ -1460,7 +1525,7 @@
     },
     {
       "path": "skills/test-fixture/SKILL.md",
-      "sha256": "e25b34f4677ab1586621fce1484c8cd052f0c22928511a8a732e95012705abf3",
+      "sha256": "77954ba688ffc40f9673aceaf95d8c731cbd68a3f6be5a1b43a0aec37916c61c",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-fixture/SKILL.md",
       "how": "overlay",
@@ -1470,7 +1535,7 @@
     },
     {
       "path": "skills/test-fixture/SKILL.md",
-      "sha256": "e706969d2fd4a16a31c3e89c9cde86e16d7387895dcf5f7fbc5862e92cf4a8ca",
+      "sha256": "a7a08a58b70613d60184d9e94518efcb0f3223f7d41df7e5d495ad12c6b9becc",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-fixture/SKILL.md",
       "how": "copy",
@@ -1495,7 +1560,7 @@
     },
     {
       "path": "skills/test-fixture/references/fixture-patterns.md",
-      "sha256": "03696fc04e1256bb508b8d39264c2a625d4febaba5227b5a9c46887005d59653",
+      "sha256": "a3690da4fb68c82374736e10207684ad3f68df7cb86bf4d2daab0a4ce8263e41",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-fixture/references/fixture-patterns.md",
       "how": "copy",
@@ -1508,7 +1573,7 @@
     },
     {
       "path": "skills/test-fixture/references/fixture-procedures.md",
-      "sha256": "2e33017e8c0f5cc28150355cabbf23893a4a956506de27359f14c5f17e2d8985",
+      "sha256": "1a3da8931261cfee0c4bbd4ba37d682df313f989f10b52e60246804349fd0be7",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-fixture/references/fixture-procedures.md",
       "how": "copy",
@@ -1556,7 +1621,7 @@
     },
     {
       "path": "skills/test-report/references/procedures.md",
-      "sha256": "f0f45b6f5beb0049970a927ceffb3dec1cd8ddd2bab73968d321bafbbc24c980",
+      "sha256": "56d7324c1ddf95538f4ffe2a998018ecfc5e117df7f15b616ee7bc18b1400ab7",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-report/references/procedures.md",
       "how": "copy",
@@ -1582,7 +1647,7 @@
     },
     {
       "path": "skills/test-report/scripts/report/generate_excel.py",
-      "sha256": "9c1710610fce02b0c3e4299135a8f44b958d68646028c4d83902276fec8c6995",
+      "sha256": "a3cd5e3c9021f33f235a0dda0a0cabe8075b16964f3a391d799b3d14b1ba9cf5",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-report/scripts/report/generate_excel.py",
       "how": "copy",
@@ -1595,7 +1660,7 @@
     },
     {
       "path": "skills/test-report/scripts/report/generate_markdown.py",
-      "sha256": "1f0c7641abaafc6406656fd0234339238c06aa5517ee74187fc7e4802083f113",
+      "sha256": "43fac359e664afb824bc407c95a7cbe45f6840b113aa23bb9151024be1d8cf2c",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-report/scripts/report/generate_markdown.py",
       "how": "copy",
@@ -1608,7 +1673,7 @@
     },
     {
       "path": "skills/test-report/scripts/report/report_model.py",
-      "sha256": "96884b5305b7464459338f47196b096bdebdba7e51eb2d37c126752ecca50f68",
+      "sha256": "b34808f463c0edcd1bf74dd25a93132e0c1103b9424473fef5677b5c055789c7",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-report/scripts/report/report_model.py",
       "how": "copy",
@@ -1695,7 +1760,7 @@
     },
     {
       "path": "skills/test-run-functional/SKILL.md",
-      "sha256": "6a2dc28c94c93d522b806259b810b8619b6c9bec44ecb8219ad9a16914ba38e3",
+      "sha256": "defe7a0f9d2f1a8a2936af4689ed378071f65cb67deb822855b65766a85cd356",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-functional/SKILL.md",
       "how": "overlay",
@@ -1705,7 +1770,7 @@
     },
     {
       "path": "skills/test-run-functional/SKILL.md",
-      "sha256": "3f9f002a3df6d6121bc6c29b1402fd1fb58f0c4396c0152ff363c736eb516894",
+      "sha256": "02beba1de6b18cb2b217d64a13c8697e045fae3aa06b22c9ff51029f67d89d38",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-functional/SKILL.md",
       "how": "copy",
@@ -1717,7 +1782,7 @@
     },
     {
       "path": "skills/test-run-functional/references/functional-execution.md",
-      "sha256": "051311798806b9e9f69e984a028f3e069e2ed6c761d173b09277ad12e8d426dc",
+      "sha256": "6b5ec165619379ca88a0eb109afc17a0657d6de85136833edf3c86d4575a82c6",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-functional/references/functional-execution.md",
       "how": "copy",
@@ -1743,7 +1808,7 @@
     },
     {
       "path": "skills/test-run-integration/SKILL.md",
-      "sha256": "a5d6e67fbe27d0e1c1eef84ad1949a9c8987af74a19374edddab20e3628cbc3f",
+      "sha256": "c7d848239befa79328061819cb219e1fc9428b9dd742d92f1b5f4756047e8369",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-integration/SKILL.md",
       "how": "overlay",
@@ -1753,7 +1818,7 @@
     },
     {
       "path": "skills/test-run-integration/SKILL.md",
-      "sha256": "a609e2061e89f1cfa636c2169c428405d213563420abff4ba8787423a8f14f36",
+      "sha256": "c080002899884b2e014ea5ece80d05c484ac97c3d71c70cccded900b1757748e",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-integration/SKILL.md",
       "how": "copy",
@@ -1765,7 +1830,7 @@
     },
     {
       "path": "skills/test-run-integration/references/integration-execution.md",
-      "sha256": "be20526f9a2076ab8573ecf45c848c27f0a9c8167b286b98bd6f87a8400564f5",
+      "sha256": "4d48a583b9581747fe6e37014d48bfe80a9230902142e73979f8956eceff499e",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-integration/references/integration-execution.md",
       "how": "copy",
@@ -1852,7 +1917,7 @@
     },
     {
       "path": "skills/test-run-scenario/SKILL.md",
-      "sha256": "28c0b8970fa3d9f4ef81bb4a415e9703c2429ff5958a738643ba86fcd0504968",
+      "sha256": "96814ffcff0a21e0aecb2dfeced214db3b4c93b66a4eeca0bd7cae04b2722819",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-scenario/SKILL.md",
       "how": "overlay",
@@ -1862,7 +1927,7 @@
     },
     {
       "path": "skills/test-run-scenario/SKILL.md",
-      "sha256": "d4ddb229ab940ce957153764e773ca60690c29edd3fb8198006ae6e33951ff05",
+      "sha256": "2a40f6aab8ff7d798cec0346de995143482fefce65b4bd8817b9d3f8cad86ebe",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-scenario/SKILL.md",
       "how": "copy",
@@ -1874,7 +1939,7 @@
     },
     {
       "path": "skills/test-run-scenario/references/scenario-execution.md",
-      "sha256": "05819419449e560b752e6b8c185dc23b76781e802f6f55fc6c13dfeec8b97a6a",
+      "sha256": "dc0c7acd559f6a20e41ca7d01edd3f8921b4a6afee71eede8cec5a6372677b35",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-scenario/references/scenario-execution.md",
       "how": "copy",
@@ -1900,7 +1965,7 @@
     },
     {
       "path": "skills/test-run-security/SKILL.md",
-      "sha256": "776658fa1a24012eae915622430e7067449c5e33e7732df0c10e6f68a9f6dd14",
+      "sha256": "09fbdc799c518768318b0cd1769bac81dd098b31bb759a952c90230bde29abc9",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-security/SKILL.md",
       "how": "overlay",
@@ -1910,7 +1975,7 @@
     },
     {
       "path": "skills/test-run-security/SKILL.md",
-      "sha256": "c66373607342b7f05c6bef2ebdb32c24f721a0cfd4eb92eb22b00cf86b981ff5",
+      "sha256": "cf42b061daf324a7848ae21df76116a5552b0907a560f25567ee730d0ea9ba57",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-security/SKILL.md",
       "how": "copy",
@@ -1922,7 +1987,7 @@
     },
     {
       "path": "skills/test-run-security/references/security-execution.md",
-      "sha256": "80aa21025ffcd2fa2052196cac19e8ddf4f2488b08a06dcfe7cd434f59bc7a73",
+      "sha256": "9979106f80185d20c1403f3985035db26360988e450c27f08071fd4943b68595",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-run-security/references/security-execution.md",
       "how": "copy",

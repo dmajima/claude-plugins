@@ -41,6 +41,7 @@
 | 32 | case-32_cannot_number_task.md | 作業 ID を採番できない場所（Git の外・コミットなし・detached HEAD・Node.js が無い）→ 手で作らず、理由を伝えて停止 | フル（対話 / 非対話共通） |
 | 33 | case-33_not_ignored_continue.md | 作業フォルダが未除外 → 1 回だけ確かめ、断られても続ける（非対話は尋ねない） | フル（対話 / 非対話） |
 | 34 | case-34_progress_conflict_after_start_run.md | run の採番の直後に進捗の更新が競合 → 新規採番せず、同じ run_id を照合して残す | run-only（Phase 5） |
+| 35 | case-35_private_evidence_refused.md | 中間結果の証跡に、パスワードやログイン状態が入り得る物がある（`record` が exit 2）→ 直接書かず、替えを取らせて記録する | フル（Phase 5） |
 
 ## ケースファイルの構成
 

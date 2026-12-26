@@ -1,6 +1,7 @@
 ---
 name: test-run-integration
 description: "結合テスト（TC-ITA・TC-ITB）の指定ケースを許可された環境で実行し、中間結果 JSON と実施できなかった理由を返す。「結合テストを実行」「内部結合テストを実施」「結合のケースを実行して」で使う。Use when running integration test cases. SKIP when designing cases (test-design) or running unit tests (test-run-unit)."
+compatibility: Node.js 24 以上と Git 2.25 以上が要る（作業フォルダの確認と、Playwright Test の実走）。画面の操作には Playwright MCP が要る。
 ---
 
 [実行環境と再開条件](../../references/execution-context.md)、[ホスト別の補足](../../references/host.md)、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)を先に確認する。どのホストでも、同じ手順と作業 ID を使う。
@@ -55,7 +56,7 @@ description: "結合テスト（TC-ITA・TC-ITB）の指定ケースを許可さ
 
 - ケース定義本体が引数で渡されない場合は、`.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/test-cases.yaml` から該当ケースを読み取り機能で参照する（読み取りのみ）
 - `automation: manual-assist` / `exploratory` のケース: 対話時はユーザーに手動確認を依頼し `executed_by: human-assisted` で記録する（提示 3 要素・聴取・エビデンス受領・記録規約は `${PACKAGE_DIR}/references/manual-execution.md` に従う）。非対話時は skipped + reason（非対話既定値表は execution-policy.md。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）
-- `automation: playwright-test` のケース: fixtures.yaml と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts`）を前提に `npx playwright test`（Bash 実行）で実走する。外部依存（IT-b）は fixtures.yaml のモックフィクスチャ（route.fulfill）で差し替え、実接続なしに再現可能な検証を行う。pass / fail と JUnit / レポートをエビデンス化して `executed_by: playwright-test` で記録し、Playwright・ランナー未導入または fixtures.yaml 不在時は skipped + reason（手順は `${SKILL_DIR}/references/integration-execution.md` 8 章）。既存の MCP・API 補助確認・manual-assist 経路は不変
+- `automation: playwright-test` のケース: fixtures.yaml と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts`）を前提に、実走の入口（`run-playwright.mjs`）で実走する。外部依存（IT-b）は fixtures.yaml のモックフィクスチャ（route.fulfill）で差し替え、実接続なしに再現可能な検証を行う。pass / fail と、選んだ項目だけの結果・画面の画像をエビデンス化して `executed_by: playwright-test` で記録し、Playwright・ランナー未導入または fixtures.yaml 不在時は skipped + reason（手順は `${SKILL_DIR}/references/integration-execution.md` 8 章）。既存の MCP・API 補助確認・manual-assist 経路は不変
 - API 直接確認には 対象・権限・応答を照合できる HTTP クライアントを使う（Bash と `curl` は実行例の前提）。認証が必要なら本人が用意した許可済みのテスト専用接続に限る。対話・非対話とも、前提が欠ければ当該確認のみ未実施とし、理由を actual / reason と特記事項に残す。独立した画面確認を続ける
 ## 実行フロー
 
@@ -109,7 +110,7 @@ defect 3 点セット（reproduction_steps: 環境情報含む完全な再現手
 検証チェックリストを通過後、中間結果 JSON を返却する。
 
 ### playwright-test 実走経路（automation: playwright-test）
-上記 1〜8 は `automation: playwright` / `api`（Playwright MCP + API 補助確認）の経路である。`automation: playwright-test` のケースは `npx playwright test` で実走し、実行手順・エビデンス化・SKIPPED 判定は `${SKILL_DIR}/references/integration-execution.md` 8 章（playwright-test 実走経路）に従う（既存経路と併存・置き換えない）。
+上記 1〜8 は `automation: playwright` / `api`（Playwright MCP + API 補助確認）の経路である。`automation: playwright-test` のケースは実走の入口（`run-playwright.mjs`）で実走し、実行手順・エビデンス化・SKIPPED 判定は `${SKILL_DIR}/references/integration-execution.md` 8 章（playwright-test 実走経路）に従う（既存経路と併存・置き換えない）。
 ## 検証（チェックリスト）
 
 中間結果 JSON の返却前に以下を確認し、未達項目は解消してから返却する。
@@ -126,7 +127,7 @@ defect 3 点セット（reproduction_steps: 環境情報含む完全な再現手
 [ ] evidence のパスが実在するファイルを指している（{target-slug}/ 直下基準の相対パス）
 [ ] priority: high の pass ケースにもエビデンスがある
 [ ] executed_by（playwright-mcp / api）・case_revision を全エントリに記録している
-[ ] playwright-test 経路で認証フィクスチャを使ったとき、今の作業のログイン状態の置き場が残っていない（消せなければ、場所と消し方を引き渡しに書いた）
+[ ] playwright-test 経路は実走の入口から行い、結果に left が無い（消せなければ、場所と消し方を引き渡しに書いた）。標準出力・トレース・HTML レポートをエビデンスにしていない
 [ ] test-results.yaml を編集・書き込みしていない
 ```
 ## 引き渡し（中間結果 JSON 返却）
@@ -142,7 +143,7 @@ defect 3 点セット（reproduction_steps: 環境情報含む完全な再現手
 ```
 
 - `results[]` は記録対象の 1 ケースにつき 1 エントリ。フィールド定義・必須制約は execution-policy.md 4 章および yaml-schema-results.md を正とする（本書では複製しない）
-- `executed_by` はブラウザ経由の確認が主体なら `playwright-mcp`、API 直接検証が主体のケース（`automation: api`）なら `api`、`automation: playwright-test` のケースを `npx playwright test` で実走した場合は `playwright-test`（manual-assist ケースを人手確認した場合のみ `human-assisted`）
+- `executed_by` はブラウザ経由の確認が主体なら `playwright-mcp`、API 直接検証が主体のケース（`automation: api`）なら `api`、`automation: playwright-test` のケースを Playwright Test で実走した場合は `playwright-test`（manual-assist ケースを人手確認した場合のみ `human-assisted`）
 - スタブ実行・API 補助確認の未実施など、報告書の未確認事項につながる特記事項は JSON とあわせて明記して返す（未確認事項への転記はオーケストレータ / test-report が行う）
 ## 重要な制約
 
@@ -163,6 +164,6 @@ defect 3 点セット（reproduction_steps: 環境情報含む完全な再現手
 | `${PACKAGE_DIR}/references/common-references.md` | worker スキル共通参照の集約インデックス |
 | `${PACKAGE_DIR}/references/test-levels.md` | IT-a / IT-b の定義・入口基準の違い・スタブポリシー（5 章。判断基準の唯一の定義場所） |
 | `${SKILL_DIR}/references/integration-execution.md` | IT-a / IT-b の実行手順・スタブ判断の運用・API 補助確認・マスキング手順・playwright-test 実走経路（本スキル固有） |
-| `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml（モックフィクスチャ）の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
+| `${PACKAGE_DIR}/references/playwright-test.md` | Playwright Test + fixtures.yaml（モックフィクスチャ）の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
 
 > ツールの名前は、プレフィクスを除いて書いている。実際の名前と、`playwright` 以外の登録名での読み替えは `${PACKAGE_DIR}/references/playwright-mcp.md` 2 章、使うツールの正本の一覧は同 5 章に従う。

@@ -66,6 +66,7 @@ sys.path.insert(
     ),
 )
 from levels import LEVEL_DISPLAY_NAMES  # noqa: E402
+from private_files import TYPED_VALUES  # noqa: E402
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -132,6 +133,7 @@ _SECRET_PATTERNS = [
 _PREFIXED_SECRET_PATTERNS = [
     re.compile(r"(Bearer\s+)([A-Za-z0-9._-]{16,})"),  # HTTP Bearer トークン
     re.compile(r"(password\s*[:=]\s*)(\S+)", re.IGNORECASE),  # password 代入形式
+    *TYPED_VALUES,  # Playwright の操作の記録と画面の構造にある、入力した値
 ]
 
 # PEM 秘密鍵ブロック（END 行まで。END 行が欠けた断片は BEGIN 行以降すべてをマスクする）

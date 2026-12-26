@@ -1,6 +1,7 @@
 ---
 name: test-run-functional
 description: "画面機能テスト（TC-FUNC）の指定ケースを許可された環境で実行し、中間結果 JSON と実施できなかった理由を返す。「画面機能テストを実行」「単体テストの画面操作を実施」「画面機能のケースを実行して」で使う。Use when running functional test cases. SKIP when designing cases (test-design) or running unit tests (test-run-unit)."
+compatibility: Node.js 24 以上と Git 2.25 以上が要る（作業フォルダの確認と、Playwright Test の実走）。画面の操作には Playwright MCP が要る。
 allowed-tools:
   - Read
   - Grep
@@ -79,7 +80,7 @@ allowed-tools:
 
 - ケース定義本体が引数で渡されない場合は、`.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/test-cases.yaml` から該当ケースを読み取り機能で参照する（読み取りのみ）
 - `automation: manual-assist` / `exploratory` のケース: 対話時はユーザーに手動確認を依頼し `executed_by: human-assisted` で記録する（提示 3 要素・聴取・エビデンス受領・記録規約は `${PACKAGE_DIR}/references/manual-execution.md` に従う）。非対話時は skipped + reason（非対話既定値表は execution-policy.md。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）
-- `automation: playwright-test` のケース: fixtures.yaml と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts`）を前提に `npx playwright test`（Bash 実行）で実走し、pass / fail と JUnit / レポートをエビデンス化して `executed_by: playwright-test` で記録する。Playwright・ランナー未導入または fixtures.yaml 不在時は実行を偽装せず skipped + reason（手順は `${SKILL_DIR}/references/functional-execution.md` 7 章・SKIPPED 規範は execution-policy.md / playwright-test.md）。既存の MCP（`automation: playwright`）・manual-assist 経路は不変
+- `automation: playwright-test` のケース: fixtures.yaml と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts`）を前提に、実走の入口（`run-playwright.mjs`）で実走し、pass / fail と、選んだ項目だけの結果・画面の画像をエビデンス化して `executed_by: playwright-test` で記録する。Playwright・ランナー未導入または fixtures.yaml 不在時は実行を偽装せず skipped + reason（手順は `${SKILL_DIR}/references/functional-execution.md` 7 章・SKIPPED 規範は execution-policy.md / playwright-test.md）。既存の MCP（`automation: playwright`）・manual-assist 経路は不変
 
 ## 実行フロー
 
@@ -127,7 +128,7 @@ preconditions 確認（`depends_on` の依存先が同一 run 内で fail / bloc
 検証チェックリストを通過後、中間結果 JSON を返却する。
 
 ### playwright-test 実走経路（automation: playwright-test）
-上記 1〜8 は Playwright MCP 経路（`automation: playwright`）の手順。`automation: playwright-test` のケースは fixtures.yaml + SUT テストコードを前提に `npx playwright test` で実走する（実行手順・エビデンス化・SKIPPED 判定は `${SKILL_DIR}/references/functional-execution.md` 7 章）。既存の MCP・manual-assist 経路と併存し置き換えない。
+上記 1〜8 は Playwright MCP 経路（`automation: playwright`）の手順。`automation: playwright-test` のケースは fixtures.yaml + SUT テストコードを前提に、実走の入口（`run-playwright.mjs`）で実走する（実行手順・エビデンス化・SKIPPED 判定は `${SKILL_DIR}/references/functional-execution.md` 7 章）。既存の MCP・manual-assist 経路と併存し置き換えない。
 
 ## 検証（チェックリスト）
 
@@ -143,7 +144,7 @@ preconditions 確認（`depends_on` の依存先が同一 run 内で fail / bloc
 [ ] priority: high の pass ケースにもエビデンス（主要ステップのスクリーンショット）がある
 [ ] executed_by（playwright-mcp）・case_revision を全エントリに記録している
 [ ] 実行していない操作を実行済みとして報告していない（偽装禁止）
-[ ] playwright-test 経路で認証フィクスチャを使ったとき、今の作業のログイン状態の置き場が残っていない（消せなければ、場所と消し方を引き渡しに書いた）
+[ ] playwright-test 経路は実走の入口から行い、結果に left が無い（消せなければ、場所と消し方を引き渡しに書いた）。標準出力・トレース・HTML レポートをエビデンスにしていない
 [ ] test-results.yaml を編集・書き込みしていない
 ```
 
@@ -160,7 +161,7 @@ preconditions 確認（`depends_on` の依存先が同一 run 内で fail / bloc
 ```
 
 - `results[]` は記録対象の 1 ケースにつき 1 エントリ。フィールド定義・必須制約は execution-policy.md 4 章および yaml-schema-results.md を正とする（本書では複製しない）
-- `executed_by` は `playwright-mcp`（`automation: playwright-test` のケースを `npx playwright test` で実走した場合は `playwright-test`・manual-assist ケースを人手確認した場合のみ `human-assisted`）
+- `executed_by` は `playwright-mcp`（`automation: playwright-test` のケースを Playwright Test で実走した場合は `playwright-test`・manual-assist ケースを人手確認した場合のみ `human-assisted`）
 
 ## 重要な制約
 
@@ -180,6 +181,6 @@ preconditions 確認（`depends_on` の依存先が同一 run 内で fail / bloc
 |-------|------|
 | `${PACKAGE_DIR}/references/common-references.md` | worker スキル共通参照の集約インデックス |
 | `${SKILL_DIR}/references/functional-execution.md` | steps と Playwright 操作の対応表・照合方法・エビデンス取得/移送手順・status 分岐・playwright-test 実走経路（本スキル固有） |
-| `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
+| `${PACKAGE_DIR}/references/playwright-test.md` | Playwright Test + fixtures.yaml の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
 
 > ツールの名前は、プレフィクスを除いて書いている。実際の名前と、`playwright` 以外の登録名での読み替えは `${PACKAGE_DIR}/references/playwright-mcp.md` 2 章、使うツールの正本の一覧は同 5 章に従う。

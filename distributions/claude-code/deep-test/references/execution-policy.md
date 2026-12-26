@@ -70,7 +70,7 @@ flowchart TD
 | 実行手段 | 主な利用箇所 | 利用不可時の扱い |
 |---------|-------------|----------------|
 | Playwright MCP | unit 以外の 7 レベル | run 前に未ロードなら MCP ゲートで停止する（1.4）。ゲート通過後の run 中に喪失したら、MCP を必要とする未実行ケースは skipped + reason とする。本人の許可範囲内で MCP を使わず完結する手動確認や security の `automation: api` によるヘッダ確認は、各手順に従い実施できる。実行手段を無断で切り替えない |
-| Playwright Test ランナー（`npx playwright test` + フィクスチャ） | `automation: playwright-test`（fixture 前提の再現可能テスト） | Playwright / ランナー未導入・fixtures.yaml 不在時 → 対象ケースを skipped + reason（規約は `playwright-test.md`） |
+| Playwright Test ランナー（`@playwright/test` + フィクスチャ） | `automation: playwright-test`（fixture 前提の再現可能テスト） | Playwright / ランナー未導入・fixtures.yaml 不在時 → 対象ケースを skipped + reason（規約は `playwright-test.md`） |
 | テストランナー（pytest / jest / dotnet test 等） | unit | 検出不可 → 対象ケースを skipped + reason |
 | 対象アプリケーション | ブラウザ駆動レベル全般 | 対象 URL 到達不可・起動未確認 → 対象ケースを skipped + reason |
 | Docker デーモン（test-environment 派生環境） | SUT の起動（Phase 1.7 派生環境の up による base URL 提供） | ユーザー起動 URL へフォールバック。それも無い場合 → 対象ケースを skipped + reason（縮退の詳細は yaml-schema-environment.md） |
@@ -163,8 +163,9 @@ flowchart TD
 |---------|-----------|-------|
 | Playwright 実行時（executed_by: playwright-mcp） | 各ステップ実行後 | スクリーンショット（`browser_take_screenshot`） |
 | Playwright 実行時 | 失敗検出時（追加） | アクセシビリティスナップショット（`browser_snapshot`）+ コンソールログ（`browser_console_messages`）のテキスト保存 |
+| Playwright Test 実行時（executed_by: playwright-test） | 実行完了時 | 実走の入口が書いた、選んだ項目だけの結果（JSON）と、画面の画像（playwright-test.md 2.2）。標準出力・トレース・HTML レポートは保存しない（evidence-policy.md 5.4） |
 | テストランナー実行時（unit） | 実行完了時 | ランナーの実行ログ（stdout / stderr）のファイル保存 |
-| テストランナー実行時 | 失敗検出時（追加） | 失敗テストのスタックトレース（defect.extras.stack_trace にも転記） |
+| テストランナー実行時（unit） | 失敗検出時（追加） | 失敗テストのスタックトレース（defect.extras.stack_trace にも転記） |
 
 - 収集物はケース単位で `evidence/{run_id}/{case_id}/` へ移送する（移送規約・命名は data-locations.md）。pass ケースのエビデンス要否（priority: high は必須）は evidence-policy.md 参照
 

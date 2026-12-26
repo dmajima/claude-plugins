@@ -42,6 +42,7 @@ from levels import (  # noqa: E402
     LEVEL_ORDER,
     LEVEL_TERM_NOTES,
 )
+from private_files import TYPED_VALUES  # noqa: E402
 from result_schema import check_target, RESULT_STATUS, check_deprecated, check_result_statuses  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -153,6 +154,7 @@ _SECRET_PATTERNS = [
 _PREFIXED_SECRET_PATTERNS = [
     re.compile(r"(Bearer\s+)([A-Za-z0-9._-]{16,})"),  # HTTP Bearer トークン
     re.compile(r"(password\s*[:=]\s*)(\S+)", re.IGNORECASE),  # password 代入形式
+    *TYPED_VALUES,  # Playwright の操作の記録と画面の構造にある、入力した値
 ]
 
 # PEM 秘密鍵ブロック（END 行まで。END 行が欠けた断片は BEGIN 行以降すべてをマスクする）
@@ -274,7 +276,15 @@ def _mask_result_fields(result):
     return count
 
 
-def apply_secret_masking(latest_detail):
+def _mask_case_fields(case):
+    """ケース定義 1 件の転載対象フィールド（題名・手順・期待値）をその場でマスクし、置換件数を返す。"""
+    texts = {key: case[key] for key in ("title", "steps", "expected") if key in case}
+    count = _mask_mapping_values(texts)
+    case.update(texts)
+    return count
+
+
+def apply_secret_masking(latest_detail, case_by_id):
     """報告書へ転載される全テキストフィールドへ機微情報マスキングを適用する。
 
     既知シークレットパターン（API キー・各種トークン・JWT・秘密鍵・password 代入形式）に
@@ -282,14 +292,14 @@ def apply_secret_masking(latest_detail):
     （defense-in-depth）** であり、evidence-auditor（LLM によるエビデンス監査）の
     代替ではない（未知パターン・文脈依存の機微情報は本関数では検出できない）。
 
-    対象フィールド: actual / reason / evidence 表記 / extras 値 / defect.reproduction_steps /
-    defect.test_data / defect.evidence 表記 / defect.extras 値。
+    対象フィールド: ケース定義の title / steps / expected と、実績の actual / reason / evidence 表記 /
+    extras 値 / defect.reproduction_steps / defect.test_data / defect.evidence 表記 / defect.extras 値。
     マスク適用が発生したケースは stdout に [MASKED] を出力し、呼び出し元（build_model）が
     masked_case_ids としてモデルへ載せ、報告書の未確認事項に記載させる。
     """
     masked_ids = []
     for case_id in sorted(latest_detail, key=str):
-        if _mask_result_fields(latest_detail[case_id]["result"]):
+        if _mask_result_fields(latest_detail[case_id]["result"]) + _mask_case_fields(case_by_id[case_id]):
             masked_ids.append(str(case_id))
             print(f"[MASKED] {case_id} のフィールドに機微情報パターンを検出しマスクしました")
     return masked_ids
@@ -462,7 +472,13 @@ def build_model(cases_doc, results_doc):
     # 機微情報マスキング（決定論的二次防御。evidence-auditor の代替ではない）。
     # ng_rows / skipped_rows は latest_detail から文字列を複製するため、
     # 転載データ構築前のこの位置（build_model 内の共通経路）で適用する
-    masked_case_ids = apply_secret_masking(latest_detail)
+    masked_case_ids = apply_secret_masking(latest_detail, case_by_id)
+    for run in runs:
+        environment, mask_count = mask_secrets_in_text(run.get("environment"))
+        if mask_count:
+            run["environment"] = environment
+            masked_case_ids.append(f"runs[{run.get('run_id')}]")
+            print(f"[MASKED] runs[{run.get('run_id')}] の environment に機微情報パターンを検出しマスクしました")
 
     # 所見・注記（annotations）: 実行結果に影響しない注釈（results_manager.py annotate 追記分）。
     # 報告書へ転載するため本文（text）も機微情報マスキングの適用対象に含める

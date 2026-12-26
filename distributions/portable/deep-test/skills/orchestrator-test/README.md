@@ -72,8 +72,8 @@ results_manager.py の依存は PyYAML のみです。venv はセッション作
 `scripts/_shared/venv/setup_venv.sh`（プラグインルート直下。requirements はプラグイン単位で一元管理）で構築します。
 
 ```bash
-# TASK は .agent/.local/work/<ID> の絶対パス、PACKAGE は deep-test の導入先
-# WORKSPACE は同じ TASK の workspace または workspace/deep-test/workspace の絶対パス
+# TASK_DIR は作業フォルダ（.agent/.local/work/<ID>）の絶対パス、PACKAGE は deep-test の導入先
+# WORKSPACE は同じ TASK_DIR の workspace または workspace/deep-test/workspace の絶対パス
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 bash "$PACKAGE/scripts/_shared/venv/setup_venv.sh" -WorkDir "$WORKSPACE" -MinPythonVersion 3.11 || exit 1
 ```
@@ -81,7 +81,7 @@ bash "$PACKAGE/scripts/_shared/venv/setup_venv.sh" -WorkDir "$WORKSPACE" -MinPyt
 所有と依存を検証してから集計します。`PY` に Windows なら `$WORKSPACE/.venv/Scripts/python.exe`、Unix なら `$WORKSPACE/.venv/bin/python` を設定します。
 
 ```bash
-"$PY" -B "$PACKAGE/skills/orchestrator-test/scripts/results/results_manager.py" summary --base "$TASK/workspace/deep-test" --target "my-app"
+"$PY" -B "$PACKAGE/skills/orchestrator-test/scripts/results/results_manager.py" summary --base "$TASK_DIR/workspace/deep-test" --target "my-app"
 ```
 
 ## ファイル構成

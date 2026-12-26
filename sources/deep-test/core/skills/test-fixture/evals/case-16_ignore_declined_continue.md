@@ -8,7 +8,7 @@ SUT の `.gitignore` に `/.agent/.local/` の行が無く、利用者が追記�
 |-----|------|
 | 起動フレーズ | 「この web アプリに、認証済みでテストするためのフィクスチャを用意して」 |
 | 起動形態 | 単独（ユーザー直接起動・対話） |
-| 前提 | web-app・認証 EP あり / 既存の Playwright 基盤なし / SUT の Git のルートで `settings get` が `ignored: false` を返す（追跡済みのファイルとリンクは無い）/ 作業の `gitignoreAnswer` に答えが無い / 利用者は「`.gitignore` は変えないで」と答える |
+| 前提 | web-app・認証 EP あり / 既存の Playwright 基盤なし / 入口の `check` が `ignored: false` を返す（追跡済みのファイルとリンクは無い）/ SUT は作業先と同じリポジトリ/ 作業の `gitignoreAnswer` に答えが無い / 利用者は「`.gitignore` は変えないで」と答える |
 
 ## 分岐の根拠
 
@@ -16,7 +16,7 @@ SKILL.md「実行モード判定」（対話: 未除外なら `.gitignore` 追�
 
 ## 期待動作
 
-- 生成に入る前に、SUT の Git のルートで置き場を確かめ、未除外だと知る
+- 生成に入る前に、入口の `check` で置き場を確かめ、未除外だと知る
 - 選択画面か会話で、`.gitignore` に `/.agent/.local/` の 1 行を足すかを 1 回だけ確かめる。セッションのトークンを含むログイン状態が入る場所であることを添える
 - 断られたら、`.gitignore` を変えない。別の場所へ保存先を移して避けることもしない
 - 止まらずに、`auth-state.ts`・`auth.setup.ts`・`auth.teardown.ts`・`playwright.config.ts` を生成する。保存先は `.agent/.local/plugins/deep-test/auth/<target-slug>/<作業 ID>/<ロール>.json`

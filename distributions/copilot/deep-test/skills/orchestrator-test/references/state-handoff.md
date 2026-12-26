@@ -11,7 +11,7 @@ worker スキルへの引き渡しは `key=value` の空白区切り文字列で
 
 | キー | 値 | 使用フェーズ |
 |------|-----|-------------|
-| `task` / `progress-owner` | 同じ作業 ID / 親の記録担当。全呼出例で共通に渡す。子は進捗を編集せず状態・結果・未確認事項を返す。実行スキルは、`npx playwright test` に渡す `DEEP_TEST_TASK` にも `task` を使う | 全フェーズ |
+| `task` / `progress-owner` | 同じ作業 ID / 親の記録担当。全呼出例で共通に渡す。子は進捗を編集せず状態・結果・未確認事項を返す。実行スキルは、Playwright Test の実走の入口（`run-playwright.mjs`）の `--task` にも `task` を使う | 全フェーズ |
 | `target` | target-slug（解決済み） | 全フェーズ |
 | `base` | 基準ディレクトリ（解決済み。例: `.agent/.local/work/<ID>/workspace/deep-test`） | 全フェーズ |
 | `spec` | 仕様書パス（仕様乖離検出の対象。指定時のみ） | Phase 1.5 |

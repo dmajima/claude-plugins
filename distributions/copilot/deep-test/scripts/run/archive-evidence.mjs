@@ -8,24 +8,8 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
-
-function requireValid(ok, message) {
-  if (!ok) throw new Error(message)
-}
-
-function localPath(input) {
-  requireValid(input && !/[\x00-\x1f]|(?:^|[\\/])\.\.(?:$|[\\/])/.test(input), '不正なパスです')
-  const path = resolve(input)
-  // Check existing ancestors before creating any directories.
-  let current = path
-  while (!lstatSync(current, { throwIfNoEntry: false })) {
-    requireValid(dirname(current) !== current, 'パスの起点が見つかりません')
-    current = dirname(current)
-  }
-  requireValid(realpathSync.native(current) === current && !lstatSync(current).isSymbolicLink(),
-    'リンクや別名を通るパスは指定できません')
-  return path
-}
+import { localPath, requireValid } from './local-path.mjs'
+import { privateKind, recording } from './private-files.mjs'
 
 function contained(root, child) {
   const name = relative(root, child)
@@ -45,8 +29,10 @@ function digest(path) {
   }
 }
 
-// Use the same inventory for staging and for round-trip verification.
-function inventory(inputs, stage) {
+// Use the same inventory for staging and for round-trip verification. Files that may hold passwords or a login
+// state are left out unless the caller asked for them, and are listed in withheld. A recording that a person has
+// checked is named one by one.
+function inventory(inputs, stage, { everything, recordings = [], withheld = new Map() } = {}) {
   const files = new Map()
   function add(file, name) {
     const stat = lstatSync(file)
@@ -57,6 +43,8 @@ function inventory(inputs, stage) {
       return
     }
     requireValid(stat.isFile() && stat.nlink === 1 && !files.has(name), '通常ファイル以外または格納名の重複です')
+    const kind = everything || recordings.includes(file) ? null : privateKind(file)
+    if (kind) return void withheld.set(name, kind)
     files.set(name, digest(file))
     if (stage) copyFileSync(file, join(stage, name), constants.COPYFILE_EXCL)
   }
@@ -64,13 +52,13 @@ function inventory(inputs, stage) {
   return files
 }
 
-function compressAndVerify(tmp, zip, inputs, python) {
+function compressAndVerify(tmp, zip, inputs, python, wanted) {
   const stage = join(tmp, 'input')
   const check = join(tmp, 'verify')
   mkdirSync(stage)
   mkdirSync(check)
-  const expected = inventory(inputs, stage)
-  requireValid(expected.size, '空のアーカイブは作成できません')
+  const withheld = new Map(), expected = inventory(inputs, stage, { ...wanted, withheld })
+  requireValid(expected.size, withheld.size ? 'パスワードやログイン状態が入り得る物のほかに、入れる物がありません' : '空のアーカイブは作成できません')
   const name = zip ? 'evidence.zip' : 'evidence.tar.gz'
   const options = { cwd: tmp, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true }
   const env = { ...process.env }
@@ -100,18 +88,19 @@ function compressAndVerify(tmp, zip, inputs, python) {
     run('作成', tar, [zip ? '-acf' : '-czf', name, '-C', 'input', '.'])
     run('展開', tar, ['-xf', name, '-C', 'verify'])
   }
-  for (const actual of [inventory([[check, '']]), inventory(inputs)]) {
+  // The extracted files are checked as they are, so nothing withheld can hide in the archive.
+  for (const actual of [inventory([[check, '']], null, { everything: true }), inventory(inputs, null, wanted)]) {
     requireValid(actual.size === expected.size && [...expected].every(([file, sha]) => actual.get(file) === sha),
       '原本またはアーカイブの内容が一致しません')
   }
   const archive = join(tmp, name)
   chmodSync(archive, 0o600)
-  return { archive, size: expected.size }
+  return { archive, size: expected.size, withheld }
 }
 
 function main() {
   const { values, positionals } = parseArgs({
-    options: { run: { type: 'string', multiple: true }, python: { type: 'string', multiple: true } },
+    options: { run: { type: 'string', multiple: true }, python: { type: 'string', multiple: true }, 'include-private': { type: 'boolean' }, 'include-recording': { type: 'string', multiple: true, default: [] } },
     allowPositionals: true
   })
   const [source, destination, ...reports] = positionals
@@ -139,16 +128,27 @@ function main() {
   requireValid(!contained(join(root, 'evidence'), target), '証跡の外に出力してください')
   requireValid(!lstatSync(target, { throwIfNoEntry: false }), '既存の出力は上書きできません')
   const inputs = [[evidence, join(basename(root), 'evidence', run || '')]]
+  // 実績に書いた形（対象のフォルダからの相対）で受け取る。
+  const recordings = values['include-recording'].map(name => {
+    const hint = '入れる証跡の中の録画を、evidence/ からのパスで指定してください: ' + name
+    requireValid(!isAbsolute(name), hint)
+    const path = localPath(root + sep + name)
+    requireValid(contained(evidence, path) && lstatSync(path).isFile(), hint)
+    requireValid(privateKind(path) === recording, '--include-recording で入れられるのは、録画だけです: ' + name)
+    return path
+  })
   for (const report of reports) {
     const path = localPath(report)
     requireValid(lstatSync(path).isFile() && basename(path) !== basename(root), '報告書のパスが不正です')
+    const kind = values['include-private'] ? null : privateKind(path)
+    requireValid(!kind, `報告書に、パスワードやログイン状態が入り得ます（${kind}）: ${basename(path)}`)
     inputs.push([path, basename(path)])
   }
   const parent = dirname(target)
   mkdirSync(parent, { recursive: true })
   const tmp = mkdtempSync(join(localPath(parent), '.evidence-'))
   try {
-    const { archive, size } = compressAndVerify(tmp, /\.zip$/i.test(target), inputs, python)
+    const { archive, size, withheld } = compressAndVerify(tmp, /\.zip$/i.test(target), inputs, python, { everything: values['include-private'], recordings })
     // The exclusive link also protects a destination created during compression.
     try {
       linkSync(archive, target)
@@ -159,6 +159,12 @@ function main() {
       requireValid(digest(archive) === digest(target), '出力のコピーを確認できません')
     }
     console.log('[archive_evidence] 原本と照合済み ' + size + ' ファイル。原本は保持しました。')
+    if (withheld.size) {
+      console.log('[archive_evidence] パスワードやログイン状態が入り得るので、入れなかった物 ' + withheld.size + ' ファイル:')
+      for (const [name, kind] of withheld) console.log('  - ' + name.replaceAll('\\', '/') + '（' + kind + '）')
+    }
+    if (recordings.length) console.log('[archive_evidence] 指定の録画を入れました。写っている値は見分けていません: ' + values['include-recording'].join('、'))
+    if (values['include-private']) console.log('[archive_evidence] 全てのファイルを入れました。パスワードやログイン状態が入り得るので、共有しないでください。')
   } finally {
     if (dirname(tmp) === parent && basename(tmp).startsWith('.evidence-')) rmSync(tmp, { recursive: true })
   }

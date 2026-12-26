@@ -360,7 +360,7 @@ def build_markdown(model, generated_on):
     if model["masked_case_ids"]:
         lines.append(
             "機微情報マスキング適用ケース（既知シークレットパターンを検出し evidence-policy.md "
-            "5 章の形式でマスクした。実績・エビデンスへの生値の混入経路を確認すること）:"
+            "5 章の形式でマスクした。ケース定義・実績・エビデンスへの生値の混入経路を確認すること）:"
         )
         lines.append("")
         for cid in model["masked_case_ids"]:

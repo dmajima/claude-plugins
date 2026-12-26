@@ -43,7 +43,7 @@ deep-test が扱うデータ（テスト計画・ケース定義・実行実績�
 
 > 注記: test-fixture が生成する **SUT のテストコード**（`playwright.config.ts` / `{tests}/fixtures/*.ts` / `auth.setup.ts` / seed 等）は SUT 側のテストディレクトリ（`project=` 配下）に配置され、**deep-test の管理データ領域（本ツリー）とは別**である。本ツリーに置くのはフィクスチャの機械可読マニフェスト `fixtures.yaml` のみで、SUT テストコード本体は deep-test の管理対象外（書き込み境界は `playwright-test.md`）。
 
-> 注記: 認証フィクスチャの**ログイン状態（storageState）**は、本ツリーにも SUT のテストディレクトリにも置かない。SUT の Git のルートの `.agent/.local/plugins/deep-test/auth/{target-slug}/<ID>/<ロール>.json` に、テストの実行が書き、終わりに消す（扱いは `playwright-test.md` 3.1）。
+> 注記: 認証フィクスチャの**ログイン状態（storageState）**と、Playwright Test の**実行の生の出力**（トレース・失敗時の記録など）は、本ツリーにも SUT のテストディレクトリにも置かない。SUT の Git のルートの `.agent/.local/plugins/deep-test/` の `auth/{target-slug}/<ID>/<ロール>.json` と `raw/{target-slug}/<ID>/` に、テストの実行が書き、終わりに消す（扱いは `playwright-test.md` 2.2・3.1）。
 
 > 注記: **SUT の docker 資産**（compose・Dockerfile・`.env` 等）は **read-only**。test-environment は派生ファイル（`environment/compose.test.yml` / `environment/.env.test`）を本ツリー（deep-test の管理データ領域）に生成し、SUT 側（`project=` 配下）へは一切書き込まない（派生スキーマ・書き込み境界は `yaml-schema-environment.md`）。
 
@@ -61,7 +61,7 @@ deep-test が扱うデータ（テスト計画・ケース定義・実行実績�
 | `test-cases.yaml` | test-design | ケース定義・revision 管理 | `yaml-schema-cases.md` |
 | `test-results.yaml` | `orchestrator-test`（results_manager.py 経由のみ。LLM 直接編集禁止） | run 履歴 + ケース別結果 + latest 集計 | `yaml-schema-results.md` |
 | `manual/` | `orchestrator-test`（`generate_manual_sheet.py` 経由） | 手動実施ケース（manual-assist / exploratory）の実施指示書・チャーターシート（test-cases.yaml から再生成可能な派生物。排他作成し、同一秒の衝突時は拡張子の前に連番を付ける） | `manual-execution.md` 8 章 |
-| `evidence/{run_id}/{case_id}/` | 実行スキル（test-run-* の移送後処理） | スクリーンショット・ログ・トレース | `evidence-policy.md`（内容要件）・本ファイル 5 章（移送） |
+| `evidence/{run_id}/{case_id}/` | 実行スキル（test-run-* の移送後処理。Playwright Test は実走の入口が写す） | スクリーンショット・ログ・実行結果 | `evidence-policy.md`（内容要件・置かない物）・本ファイル 5 章（移送） |
 | `playwright/` | Playwright MCP | raw 出力（移送前の一時置き場） | `playwright-mcp.md`（登録・起動オプション） |
 | 報告書（Excel / Markdown） | test-report | 実績 YAML から生成する最終成果物 | `report-format.md`・本ファイル 6 章（出力先） |
 
@@ -156,8 +156,10 @@ bash "${PACKAGE_DIR}/scripts/run/archive_evidence.sh" \
 注意事項:
 
 - [実行入口](../scripts/run/archive_evidence.sh) が [検証処理](../scripts/run/archive-evidence.mjs) を呼び出す。圧縮後に再展開し、全ファイルの相対名と SHA-256 を原本と照合してから新規出力を確定する。失敗時は作業を停止して原本と既存出力を残す。
-- 終了値 0 と件数を確認し、作業 ID、run_id、保管先、照合結果を `progress.md` に記録する。原本の整理は別の操作として利用者が対象・復元可否を確認してから判断する。
-- **外部共有**: 報告書を外部ステークホルダーへ共有する際は、報告書実体（セクション 6・セッション作業領域）とエビデンス実体（本節の `evidence/`）が別ツリーにあるため、`archive_evidence.sh` に対象ディレクトリと報告書ファイルを渡して evidence 一式を 1 アーカイブにまとめる（`--run` 省略で全 run 対象）
+- 利用者が渡した録画も、既定では入らない。渡す相手に見せてよいと本人が確かめたものだけを、`--include-recording "evidence/<run_id>/<case_id>/<ファイル名>"` で 1 件ずつ指定する。自動で作られた動画には使わない
+- パスワードやログイン状態が入り得る物（トレース・HTML レポート・動画・ログイン状態など。`evidence-policy.md` 5.4）は入れずに、「入れなかった物」としてパスと種類を出す。要る証跡が含まれていたら、値を伏せた写しに替えて作り直す。手元で保管するだけのために全てを入れるなら、`--include-private` を付ける。その書庫は共有しない
+- 終了値 0 と件数、入れなかった物を確認し、作業 ID、run_id、保管先、照合結果を `progress.md` に記録する。原本の整理は別の操作として利用者が対象・復元可否を確認してから判断する。
+- **外部共有**: 報告書を外部ステークホルダーへ共有する際は、報告書実体（セクション 6・セッション作業領域）とエビデンス実体（本節の `evidence/`）が別ツリーにあるため、`archive_evidence.sh` に対象ディレクトリと報告書ファイルを渡して evidence 一式を 1 アーカイブにまとめる（`--run` 省略で全 run 対象。`--include-private` は付けない）。画像と録画に写った値は、機械では見分けられないので、渡す前に人が確かめる
 - test-results.yaml の `results[].evidence` / `defect.evidence` には原本のパスを残す。個別 run のアーカイブファイル名には run_id を含め、対応関係を保持する。
 - YAML 内の runs / results エントリは**削除しない**（推移集計・監査のため）
 - 各ケースの最新結果（`latest` が参照する run）の evidence は削除対象にしない
@@ -172,7 +174,7 @@ bash "${PACKAGE_DIR}/scripts/run/archive_evidence.sh" \
 ## 8. 禁止事項
 
 - 本規約の配置ツリー以外の場所に実績・エビデンスを出力すること
-- ログイン状態（storageState）を `evidence/`・`inputs/`・アーカイブ・報告書に入れること
+- ログイン状態（storageState）と、`evidence-policy.md` 5.4 の物を、`evidence/`・`inputs/`・共有するアーカイブ・報告書に入れること
 - `evidence/` や runs・results 履歴を自動削除する仕組みを追加すること（7.1 違反）
 - エビデンス移送を後回しにして、複数ケースの raw 出力を `playwright/` に滞留させること
 - 報告書を `{target-slug}/` 配下に保存すること（セッション作業領域直下が正位置）

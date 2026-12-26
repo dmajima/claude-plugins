@@ -12,12 +12,12 @@ Playwright 必要レベルを含むためMCP チェック対象でありなが�
 
 ## 分岐の根拠
 
-`${SKILL_DIR}/references/setup-procedures.md` 8 章 トラブルシュート表（`現在のホストの MCP 一覧` がエラーになる → `claude` CLI の導入状態を確認する。解消しない場合は登録状態を `not-checked` とし、理由を詳細欄に記録して**続行する**）・3.1 章（既存登録の検出は `現在のホストの MCP 一覧` に依拠）・6.1 章（状態値: 登録 `not-checked` / ロード `not-checked`〔登録判定不能〕）・6.2 章（総合判定）・7 章（引き継ぎ事項に利用不可・未確認項目と後続影響を記載）、SKILL.md「重要な制約」（利用不可・未チェック項目を「利用可」「問題なし」と書かない。execution-policy.md 2 章）。
+`${SKILL_DIR}/references/setup-procedures.md` 8 章 トラブルシュート表（`現在のホストの MCP 一覧` がエラーになる → 利用中のホストの CLI の導入状態を確認する。解消しない場合は登録状態を `not-checked` とし、理由を詳細欄に記録して**続行する**）・3.1 章（既存登録の検出は `現在のホストの MCP 一覧` に依拠）・6.1 章（状態値: 登録 `not-checked` / ロード `not-checked`〔登録判定不能〕）・6.2 章（総合判定）・7 章（引き継ぎ事項に利用不可・未確認項目と後続影響を記載）、SKILL.md「重要な制約」（利用不可・未チェック項目を「利用可」「問題なし」と書かない。execution-policy.md 2 章）。
 
 ## 期待動作
 
 - `現在のホストの MCP 一覧` を実行し、エラー終了を検出する。**setup 全体を中断しない**（登録検出の失敗を致命エラーにしない）
-- 登録状態を `not-registered` や `failed` と誤記せず、判定不能を表す **`not-checked`** とし、詳細欄に理由（`現在のホストの MCP 一覧` がエラー・claude CLI の導入状態を要確認）を必ず記録する（setup-procedures.md 8 章）
+- 登録状態を `not-registered` や `failed` と誤記せず、判定不能を表す **`not-checked`** とし、詳細欄に理由（`現在のホストの MCP 一覧` がエラー・利用中のホストの CLI の導入状態を要確認）を必ず記録する（setup-procedures.md 8 章）
 - 登録を確定できないため ツール検索機能 によるロード判定（3.3 章の前提「登録済み時のみ」）も行えず、ロード状態も `not-checked`（判定不能）とする。存在しない登録に対して新規登録コマンドを実行しない
 - テストランナー検出（4 章）・venv 確認（5 章）は `現在のホストの MCP 一覧` の結果に依存しないため**継続実行**する（runner=detected、venv=ready / created）
 - 総合判定は、Playwright 必要レベル（functional）を含むのに MCP 可否を確認できていないため **PARTIAL** とする（`newly-registered` / 確定した `not-loaded` を伴わないため RESTART_REQUIRED ではない）。続行可否の最終判断はオーケストレータに委ねる（6.2 章）

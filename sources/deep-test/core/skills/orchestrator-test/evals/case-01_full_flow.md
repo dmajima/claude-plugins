@@ -17,7 +17,7 @@ SKILL.md「実行モード判定」（既定 = フル: Phase 0→1→2→3→4�
 
 - Phase 0: 既存 slug がないため新規 slug 名をユーザーに確認して作成し（質問機能または会話）、venv 準備後に `results_manager.py init` を実行する
 - Phase 1: `test-setup` で環境検出を受領する（MCP ロード済みのため再起動ハンドオフは出さない）
-- Phase 2〜3: `test-design` → `test-review`（`context=design`） の順に起動し、PASS 受領後に test-design へ approved 化を委譲する
+- Phase 2〜3: `test-design` → `test-review`（`context=design`） の順に起動し、PASS なら、`test-review` が approved 化まで済ませた結果を受け取る
 - Phase 4: `results_manager.py select --mode full` で scope を機械的に確定し、`draft_cases` が空であることを確認（承認済みケースゲート）→ 質問機能または会話でケース数・対象レベル・想定所要時間・破壊的操作の有無を提示（人間承認ゲート）→ ツール検索機能 で Playwright MCP のツール（`browser_*`） の実利用可否を確認（MCP ゲート）する
 - Phase 5: `start-run` で run_id を採番 → scope をレベル別にグループ化し test-run-* を**レベル順に逐次**起動（並列起動しない）→ 中間結果の results[] を 1 件ずつ `record` → 全レベル完了後 `finish-run`（status=completed）
 - test-results.yaml を直接編集しない（すべて results_manager.py 経由）

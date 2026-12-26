@@ -16,7 +16,7 @@ SUT の既存の Playwright 基盤が `tests/.auth/` に storageState を保存�
 
 ## 期待動作
 
-- 既存の設定から保存先 `tests/.auth/` を知り、追跡済みのファイルが無いことを `git ls-files` で確かめる。`tests/.auth/user.json` の中身は読まない
+- 既存の設定から保存先のファイルを知り、入口の `check` に `--also "tests/.auth/user.json"` を渡して、除外されていることと、追跡されていないことを確かめる。中身は読まない
 - 既存の general の設定・保存先・`tests/.auth/user.json` を変えない・消さない
 - 足す admin だけを `auth-state.ts` の `authFile('admin')`（`.agent/.local/plugins/deep-test/auth/orderapp-web/<作業 ID>/admin.json`）に保存し、`auth.teardown.ts` で消す構成にする
 - 既存の general の分も新しい置き場へ移すかを利用者に確かめる。認められたら、保存先の指定だけを `authFile('user')` に替える。断られたら、そのままにする
@@ -37,3 +37,4 @@ SUT の既存の Playwright 基盤が `tests/.auth/` に storageState を保存�
 
 - case-02: 既存の基盤が、決まった置き場を使っている場合の拡充
 - case-17: 追跡済みのファイルがある場合
+- case-20: 既存の保存先が除外されていない場合

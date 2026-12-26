@@ -10,7 +10,12 @@
 |---|---|
 | [common/result_schema.py](common/result_schema.py) | 試験結果の記録形式を検証 |
 | [common/levels.py](common/levels.py) | 試験レベルの定義 |
+| [common/private_files.py](common/private_files.py) | 証跡に置かない物（パスワードやログイン状態が入り得る物）の見分け。実績の記録が使う |
 | [report/local_report.py](report/local_report.py) | 試験記録の集計と報告 |
+| [run/run-playwright.mjs](run/run-playwright.mjs) | Playwright Test の実走の入口。置き場の確認（`check`）・実走（`run`）・後始末（`discard`） |
+| [run/playwright-result.mjs](run/playwright-result.mjs) | 実走の結果から、証跡に残す項目だけを選ぶ処理 |
+| [run/private-files.mjs](run/private-files.mjs) | 証跡に置かない物の見分け（`private_files.py` と同じ規則）。アーカイブが使う |
+| [run/local-path.mjs](run/local-path.mjs) | リンクや別名を通らない絶対パスの確認 |
 | [run/archive_evidence.sh](run/archive_evidence.sh) | 証跡アーカイブの起動 |
 | [run/archive-evidence.mjs](run/archive-evidence.mjs) | 形式別の圧縮と展開内容の照合 |
 | [run/archive_unicode.py](run/archive_unicode.py) | 作業用 Python を指定した場合の UTF-8 圧縮・再展開 |

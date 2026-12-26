@@ -19,17 +19,17 @@
 | `yaml-schema-analysis.md` | analysis.yaml の完全スキーマ（test-analyze が生成する対象理解の材料。source_availability 縮退・リスク二軸） |
 | `yaml-schema-environment.md` | environment.yaml の完全スキーマ（test-environment が生成するテスト用派生環境） |
 | `report-format.md` | 報告書フォーマット（Excel シート構成・Markdown 章立て・スタイル・免責注記） |
-| `evidence-policy.md` | NG 時提出物（再現手順・検証データ・エビデンス）の要件・二段バリデーション・機微情報マスキング |
+| `evidence-policy.md` | NG 時提出物（再現手順・検証データ・エビデンス）の要件・二段バリデーション・機微情報マスキング・証跡に置かない物 |
 | `severity-policy.md` | 欠陥重要度（本番影響度）の enum 値と判定基準（プラグイン内で唯一の定義場所） |
 | `retest-policy.md` | 再テストモード・status×モード対象判定マトリクス・latest 採用の集計規則 |
 | `data-locations.md` | 実績・エビデンス・報告書の配置パス・target-slug 解決・エビデンス移送・保持方針 |
 | `playwright-mcp.md` | Playwright MCP の登録・既存登録検出・起動オプション・正本ツールリスト（ホストの許可の一覧の同期元） |
-| `playwright-test.md` | Playwright Test（`.spec.ts` + フィクスチャ）実行規約・`fixtures.yaml`（test-fixture 生成・Phase 1.6）スキーマ・認証(storageState)/モック/シード/base のパターン規範・ログイン状態の保存先と扱い |
+| `playwright-test.md` | Playwright Test（`.spec.ts` + フィクスチャ）実行規約・`fixtures.yaml`（test-fixture 生成・Phase 1.6）スキーマ・認証(storageState)/モック/シード/base のパターン規範・実走の入口・ログイン状態と生の出力の保存先と扱い |
 | `agents.md` | レビューエージェントの選定表・起動方式・プロンプト組み立て・並列起動の原則 |
 | `execution-policy.md` | 実行共通規範（ゲート 4 種・条件付き動的検証・SKIPPED 記録・タイムアウト・非対話既定値表） |
 | `manual-execution.md` | 手動実施（manual-assist / exploratory）の提示・聴取・証跡の受領・手順書の様式 |
 
-同梱スクリプトは [scripts/](../scripts/) にあります。venv の構築・削除（`_shared/venv/`）、作業 ID と進捗（`_shared/work/`）、全スキル共通の依存の一覧（`setup/requirements.txt`）、タイムアウト付きの Python の実行（`run/run_via_job.sh`）、エビデンスのアーカイブ（`run/archive_evidence.sh`）などです。
+同梱スクリプトは [scripts/](../scripts/) にあります。venv の構築・削除（`_shared/venv/`）、作業 ID と進捗（`_shared/work/`）、全スキル共通の依存の一覧（`setup/requirements.txt`）、Playwright Test の実走の入口（`run/run-playwright.mjs`）、タイムアウト付きの Python の実行（`run/run_via_job.sh`）、エビデンスのアーカイブ（`run/archive_evidence.sh`）などです。
 
 ## 設計方針（人間向けの要点）
 

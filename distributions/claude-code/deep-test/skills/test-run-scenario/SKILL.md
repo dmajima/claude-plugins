@@ -1,6 +1,7 @@
 ---
 name: test-run-scenario
 description: "システム・受入テスト（TC-SYS・TC-UAT）の指定ケースを許可された環境で実行し、中間結果 JSON と実施できなかった理由を返す。「システム・受入テストを実行」「受入試験を実施」「システム・受入のケースを実行して」で使う。Use when running scenario test cases. SKIP when designing cases (test-design) or running unit tests (test-run-unit)."
+compatibility: Node.js 24 以上と Git 2.25 以上が要る（作業フォルダの確認と、Playwright Test の実走）。画面の操作には Playwright MCP が要る。
 allowed-tools:
   - Read
   - Grep
@@ -82,7 +83,7 @@ allowed-tools:
 | `uat` | 受入観点シナリオ | 上記に加え、業務担当者目線の導線・エラーメッセージ妥当性・業務データでの成立性（`references/scenario-execution.md` の UAT 観点チェックリスト） |
 
 - `automation: manual-assist` / `exploratory` のケース: 対話時はユーザーに手動確認を依頼し結果を `executed_by: human-assisted` で記録する（提示 3 要素・聴取・エビデンス受領・記録規約は `${PACKAGE_DIR}/references/manual-execution.md` に従う）。非対話時は skipped + reason 記録（`execution-policy.md` 9 章。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）
-- `automation: playwright-test` のケース: fixtures.yaml（認証・シードフィクスチャ）と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts`）を前提に `npx playwright test`（Bash 実行）で system / uat シナリオを再現可能に実走し、pass / fail と JUnit / レポートをエビデンス化して `executed_by: playwright-test` で記録する。Playwright・ランナー未導入または fixtures.yaml 不在時は skipped + reason（手順は `${SKILL_DIR}/references/scenario-execution.md` 7 章）。既存の MCP・manual-assist 経路は不変
+- `automation: playwright-test` のケース: fixtures.yaml（認証・シードフィクスチャ）と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts`）を前提に、実走の入口（`run-playwright.mjs`）で system / uat シナリオを再現可能に実走し、pass / fail と、選んだ項目だけの結果・画面の画像をエビデンス化して `executed_by: playwright-test` で記録する。Playwright・ランナー未導入または fixtures.yaml 不在時は skipped + reason（手順は `${SKILL_DIR}/references/scenario-execution.md` 7 章）。既存の MCP・manual-assist 経路は不変
 
 ## 実行フロー
 
@@ -111,7 +112,7 @@ flowchart TD
 - エビデンス取得・移送の手順（raw 出力先からの move）は `${PACKAGE_DIR}/references/data-locations.md` 5 章、収集タイミングは `${PACKAGE_DIR}/references/execution-policy.md` 7 章に従う
 - シナリオ途中 fail 時の後続ステップ・依存ケースの扱いは `${SKILL_DIR}/references/scenario-execution.md` を参照
 - ケースタイムアウト（既定 120 秒）超過は当該ケースを blocked + reason（到達ステップ含む）で記録し次ケースへ進む
-- `automation: playwright-test` のケースは fixtures.yaml（認証・シードフィクスチャ）+ SUT テストコードを前提に `npx playwright test` で system / uat シナリオを実走する（手順・エビデンス化・SKIPPED 判定は `${SKILL_DIR}/references/scenario-execution.md` 7 章）。既存 MCP・manual-assist 経路と併存し置き換えない
+- `automation: playwright-test` のケースは fixtures.yaml（認証・シードフィクスチャ）+ SUT テストコードを前提に、実走の入口（`run-playwright.mjs`）で system / uat シナリオを実走する（手順・エビデンス化・SKIPPED 判定は `${SKILL_DIR}/references/scenario-execution.md` 7 章）。既存 MCP・manual-assist 経路と併存し置き換えない
 
 ## 検証（チェックリスト）
 
@@ -130,7 +131,7 @@ flowchart TD
 
 本スキル固有の埋め方（フォーマット自体は複製しない）:
 
-- `executed_by`: `playwright-mcp`（Playwright MCP 実行時）。`automation: playwright-test` のケースを `npx playwright test` で実走した場合は `playwright-test`。manual-assist / exploratory ケースを人手確認した場合のみ `human-assisted`
+- `executed_by`: `playwright-mcp`（Playwright MCP 実行時）。`automation: playwright-test` のケースを Playwright Test で実走した場合は `playwright-test`。manual-assist / exploratory ケースを人手確認した場合のみ `human-assisted`
 - `actual`: シナリオの完遂状況（到達ステップ・完了/中断）を必ず記述する
 - system 途中 fail で依存する後続ケース: `status: blocked` + `reason`（依存元ケース ID とその fail）
 - 中断時の未到達ケース: `status: blocked`（前提未到達）または `skipped`（実行手段喪失）+ `reason`
@@ -150,6 +151,6 @@ flowchart TD
 |-------|------|
 | `${PACKAGE_DIR}/references/common-references.md` | worker スキル共通参照の集約インデックス |
 | `${SKILL_DIR}/references/scenario-execution.md` | シナリオ実行手順・途中 fail 時の後続判断・UAT 観点チェックリスト・達成チェックリスト・playwright-test 実走経路（本スキル固有） |
-| `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml（認証・シードフィクスチャ）の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
+| `${PACKAGE_DIR}/references/playwright-test.md` | Playwright Test + fixtures.yaml（認証・シードフィクスチャ）の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
 
 > ツールの名前は、プレフィクスを除いて書いている。実際の名前と、`playwright` 以外の登録名での読み替えは `${PACKAGE_DIR}/references/playwright-mcp.md` 2 章、使うツールの正本の一覧は同 5 章に従う。

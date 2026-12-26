@@ -92,7 +92,7 @@ function recordAnswer({ files, folder }, gitignore, now) {
 // --- 読み書き -----------------------------------------------------------------------------------------------
 
 // 未除外についての項目は、案件の側に置くときだけ返す。
-const exclusion = (place, answer) => (place.ignored ? { ignored: place.ignored(), gitignoreAnswer: answer ?? answerOf(place) } : {})
+const exclusion = (place, answer) => (place.ignored ? { ignored: place.ignored(place.folder + '/'), gitignoreAnswer: answer ?? answerOf(place) } : {})
 
 export function getSettings(options) {
   const schema = schemaFrom(options.schema)

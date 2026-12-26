@@ -82,6 +82,7 @@ sys.path.insert(
     ),
 )
 from levels import CASE_ID_PATTERN, ID_PREFIX_TO_LEVEL, LEVEL_ORDER  # noqa: E402
+from private_files import RECORDING, private_kind  # noqa: E402
 from result_schema import check_target, RESULT_STATUS, check_deprecated, check_result_statuses  # noqa: E402
 
 EXIT_OK = 0
@@ -170,6 +171,28 @@ def evidence_path_issue(rel):
                 "（{target-slug}/ 直下基準の相対パスで記述してください）"
             )
     return None
+
+
+def private_evidence(paths, result):
+    """パスワードやログイン状態が入り得る証跡を {パス: 種類} で返す（evidence-policy.md 5.4）。
+
+    利用者が渡し、秘密が写っていないことを本人が確かめた録画（extras.confirmed_recordings）は除く。
+    """
+    holders = [holder for holder in (result, result.get("defect")) if isinstance(holder, dict)]
+
+    def listed(owner, key):
+        values = owner.get(key) if isinstance(owner, dict) else None
+        named = values if isinstance(values, list) else []
+        return {tuple(re.split(r"[\\/]+", rel.strip())): rel for rel in named if evidence_path_issue(rel) is None}
+
+    confirmed = {parts for holder in holders for parts in listed(holder.get("extras"), "confirmed_recordings")}
+    found = {}
+    for holder in holders:
+        for parts, rel in listed(holder, "evidence").items():
+            kind = private_kind(os.path.join(paths["target_dir"], *parts))
+            if kind and not (kind == RECORDING and parts in confirmed):
+                found[rel] = kind
+    return found
 
 
 def resolve_paths(args):
@@ -802,6 +825,11 @@ def cmd_record(args):
         recorded = results_of_run(data, args.run_id)
         require_scope_snapshot(run, definitions, recorded)
         errors, entry = validate_record_payload(payload, run, recorded)
+        private = private_evidence(paths, entry)
+        errors.extend(
+            f"evidence に、パスワードやログイン状態が入り得る物は置けません（references/evidence-policy.md 5.4）: {rel}（{kind}）"
+            for rel, kind in private.items()
+        )
         if errors:
             err(
                 "[VALIDATION] record を確定できません（test-results.yaml は変更していません）。"
@@ -809,6 +837,11 @@ def cmd_record(args):
             )
             for e in errors:
                 err(f"  - {e}")
+            if RECORDING in private.values():
+                err(
+                    "  → 利用者が渡した録画は、秘密が写っていないことを本人が確かめたものだけ、"
+                    "extras.confirmed_recordings にも挙げると記録できます（references/manual-execution.md 4 章）。"
+                )
             if entry.get("status") == "fail":
                 err(
                     "  → fail の必須 3 点セット（reproduction_steps / test_data / evidence）は"
@@ -1175,6 +1208,13 @@ def cmd_validate(args):
                         "detail": [f"status={res.get('status')} に reason がありません"],
                     }
                 )
+        private = private_evidence(paths, res)
+        if private:
+            listing = "、".join(f"{rel}（{kind}）" for rel, kind in private.items())
+            warnings.append(
+                f"パスワードやログイン状態が入り得る証跡があります: {rid} {cid} → {listing}"
+                "（共有しないでください。替え方は references/evidence-policy.md 5.4）"
+            )
         if rid not in known_run_ids:
             violations.append(
                 {

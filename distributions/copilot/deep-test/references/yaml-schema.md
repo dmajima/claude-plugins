@@ -79,7 +79,7 @@ deep-test プラグインが状態管理に用いる `test-cases.yaml`（テス�
 |------------|------|
 | `init` | target-slug 配下の初期化 |
 | `start-run` | run 開始記録（run_id 採番・scope と scope_snapshot 記録・status=in_progress）。未完了 run があれば採番・保存をせず exit 2。JSON の `active_runs_warning` に対象 ID を返す |
-| `record` | 開始時の設計と現在の定義、結果の版を照合後、ケース結果 1 件追記 + latest 更新（JSON 入力） |
+| `record` | 開始時の設計と現在の定義、結果の版、証跡に置けない物（`evidence-policy.md` 5.4）が無いことを照合後、ケース結果 1 件追記 + latest 更新（JSON 入力） |
 | `finish-run` | run 完了記録（scope と results の突合・欠落ケース検出・status 確定） |
 | `select` | 再テスト対象抽出（`retest-policy.md` のマトリクスに従い case_id リストを出力） |
 | `validate` | エビデンス欠落・整合性チェック（fail の defect 3 点セット検証・annotations 構造検証）。設計照合を通過した未完了 run の未記録ケースを `resumable_runs` として JSON 出力。照合できない場合は `scope_snapshot_mismatch` で保留 |

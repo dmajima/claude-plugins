@@ -5,9 +5,10 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { project } from '../../support/packaged.mjs'
-import { assertUnchanged, snapshot } from '../../support/repo.mjs'
-import { digest, py, refused, scripts, skip, slashed, succeeds } from './helper.mjs'
+import { assertUnchanged, launch, snapshot, temporary } from '../../support/repo.mjs'
+import { at, digest, home, isolated, putSamples, py, python, refused, samples, scripts, skip, slashed, succeeds, typed } from './helper.mjs'
 
 const levels = { UNIT: 'unit', FUNC: 'functional', ITA: 'integration-internal', ITB: 'integration-external', SYS: 'system', UAT: 'uat', PERF: 'performance', SEC: 'security' }
 const row = (id, title = '一覧表示', extra = {}) => ({ id, title, level: levels[id.split('-')[1]], review_status: 'approved', automation: id.startsWith('TC-UNIT') ? 'test-framework' : 'playwright', priority: 'medium', revision: 1, steps: ['一覧を開く', title], expected: '一覧に反映される', ...extra })
@@ -57,16 +58,17 @@ function records(t, rows, statuses = [], { state = 'completed', target = 'order-
 }
 
 describe('deep-test 再テストの対象と、実行の記録', { concurrency: 4, skip }, () => {
-  test('最新の結果とモードから、表のとおりに対象を選ぶ。下書きは分け、廃止は外す。実績は変えない', async t => {
-    const delay = row('TC-PERF-001', '遅延'), retired = row('TC-SEC-001', '廃止', { deprecated: true }), draft = row('TC-UNIT-009', '下書き', { review_status: 'draft' })
-    const p = records(t, [first, system, unit, delay, second, retired, manual, draft], ['pass', 'fail', 'blocked', 'skipped', 'na', 'fail'])
+  test('最新の結果とモードから、表のとおりに対象を選び、レベルの順に並べる。下書きは分け、廃止は外す。実績は変えない', async t => {
+    const delay = row('TC-PERF-001', '遅延'), retired = row('TC-SEC-001', '廃止', { deprecated: true })
+    const draft = row('TC-UNIT-009', '下書き', { review_status: 'draft' }), late = row('TC-SEC-009', '下書き', { review_status: 'draft' })
+    const p = records(t, [first, system, unit, delay, second, retired, manual, late, draft], ['pass', 'fail', 'blocked', 'skipped', 'na', 'fail'])
     const before = snapshot(p.root)
     const full = await p.select()
-    assert.deepEqual([full.cases.sort(), full.draft_cases, full.excluded_deprecated], [ids([first, system, unit, delay, manual]).sort(), [draft.id], [retired.id]])
+    assert.deepEqual([full.cases, full.draft_cases, full.excluded_deprecated], [ids([unit, first, manual, system, delay]), ids([draft, late]), [retired.id]])
     const again = await p.select('ng-only')
-    assert.deepEqual([again.cases.sort(), again.draft_cases], [ids([system, unit, delay, manual]).sort(), [draft.id]])
-    const chosen = await p.select('ids', ids([second, retired]))
-    assert.deepEqual([chosen.cases, chosen.excluded_deprecated], [[second.id], [retired.id]])
+    assert.deepEqual([again.cases, again.draft_cases], [ids([unit, manual, system, delay]), ids([draft, late])])
+    const chosen = await p.select('ids', ids([system, second, retired]))
+    assert.deepEqual([chosen.cases, chosen.excluded_deprecated], [ids([second, system]), [retired.id]])
     assert.match(chosen.warnings.join(' '), / na/)
     const { latest_fails, runs: [run] } = await p.json(p.command('summary'))
     assert.deepEqual([latest_fails.map(item => item.case_id), run.counts.fail, run.recorded, run.scope_size], [[system.id], 1, 5, 5])
@@ -190,15 +192,15 @@ describe('deep-test 壊れた記録と、書き込み先', { concurrency: 4, ski
       change(data)
       p.save('results', data)
       for (const action of ['validate', 'summary']) await p.denied(() => p.command(action), field, 1)
-      for (const kind of ['markdown', 'excel']) await p.denied(() => p.render(kind), field)
+      for (const kind of ['markdown', 'excel']) await p.denied(() => p.render(kind), field, 2)
       await p.denied(p.local)
     }
   })
 
   test('報告書の出力先に、実績やケースの定義を指定しても、上書きしない', async t => {
     const p = records(t, [first, second], ['pass', 'pass'])
-    await p.denied(() => p.render('markdown', p.files.results), /出力先/)
-    await p.denied(() => p.render('excel', p.files.cases), /出力先/)
+    await p.denied(() => p.render('markdown', p.files.results), /出力先/, 2)
+    await p.denied(() => p.render('excel', p.files.cases), /出力先/, 2)
     assert.match(await succeeds(p.render()), /総合判定: PASS/)
     // 同じ名前の報告書は、作り直せる。
     assert.match(await succeeds(p.render()), /pass 2 \//)
@@ -214,6 +216,103 @@ describe('deep-test 壊れた記録と、書き込み先', { concurrency: 4, ski
     writeFileSync(file, ['Bearer', 'X'.repeat(24)].join(' '))
     const { stdout, stderr } = await p.denied(p.local, /masking/)
     assert.doesNotMatch(stdout + stderr, /XXXX/)
+  })
+})
+
+describe('deep-test 証跡に置かない物', { concurrency: 4, skip }, () => {
+  test('種類の見分けは、記録（Python）とアーカイブ（Node.js）で同じ。伏せた値と、値の無い画面は置いてよい', async t => {
+    const files = putSamples(temporary(t)), paths = files.map(({ file }) => file)
+    const { privateKind } = await import(pathToFileURL(at('scripts/run/private-files.mjs')).href)
+    const source = "import sys, json\nsys.stdout.reconfigure(encoding='utf-8')\nsys.path.insert(0, sys.argv[1])\nfrom private_files import private_kind\nprint(json.dumps([private_kind(path) for path in sys.argv[2:]]))"
+    const told = JSON.parse(await succeeds(launch(python, ['-B', '-c', source, at('scripts/common'), ...paths], { cwd: home, env: isolated })))
+    const expected = files.map(({ name, kind }) => [name, kind])
+    assert.deepEqual(files.map(({ name }, i) => [name, told[i]]), expected)
+    assert.deepEqual(files.map(({ name, file }) => [name, privateKind(file)]), expected)
+  })
+
+  test('記録では、種類を示して断る。値は出さず、実績を変えない', async t => {
+    const p = records(t, [first, second]), { run_id } = await p.json(p.start(ids([first, second])))
+    putSamples(join(p.place, 'evidence'))
+    const withheld = samples.filter(([, , kind]) => kind)
+    // 結果と defect のどちらに挙げても断る。まとめて挙げれば、全ての種類を 1 度に示す。
+    const { stderr } = await p.denied(() => p.append(run_id, outcome(first.id, 'pass', { evidence: withheld.map(([name]) => `evidence/${name}`) })), /入り得る物は置けません/, 2)
+    for (const [name, , kind] of withheld) assert.ok(stderr.includes(`evidence/${name}（${kind}）`), name)
+    assert.ok(!stderr.includes(typed))
+    await p.denied(() => p.append(run_id, outcome(second.id, 'fail', { defect: { ...defect, evidence: ['evidence/trace.zip'] } })), /evidence\/trace\.zip（トレース）/, 2)
+    await succeeds(p.append(run_id, outcome(first.id, 'pass', { evidence: samples.filter(([, , kind]) => !kind).map(([name]) => `evidence/${name}`) })))
+  })
+
+  test('記録済みの実績にあれば、検証は通すが警告する', async t => {
+    const p = records(t, [first, second], ['pass', 'fail'])
+    putSamples(join(p.place, 'evidence'))
+    const data = JSON.parse(p.load('results'))
+    data.results[0].evidence = ['evidence/trace.zip', proof]
+    data.results[1].defect.evidence = ['evidence/stdout.txt']
+    p.save('results', data)
+    const { ok, warnings } = await p.json(p.command('validate'))
+    assert.deepEqual([ok, warnings.length], [true, 2])
+    assert.match(warnings[0], /TC-FUNC-001.*trace\.zip（トレース）/)
+    assert.match(warnings[1], /TC-FUNC-002.*stdout\.txt（入力した値を含む記録）/)
+    assert.ok(!warnings.join('').includes(proof))
+  })
+
+  test('利用者が渡した録画は、本人が確かめたと書いてあるものだけを受け付ける。ほかの物は、同じ所に書いても受け付けない', async t => {
+    const p = records(t, [first, second, system]), { run_id } = await p.json(p.start(ids([first, second, system])))
+    putSamples(join(p.place, 'evidence'))
+    const mine = 'evidence/screen recording.MP4', other = 'evidence/record.mov', confirmed = (...paths) => ({ extras: { confirmed_recordings: paths } })
+    const { stderr } = await p.denied(() => p.append(run_id, outcome(first.id, 'pass', { evidence: [mine] })), /screen recording\.MP4（動画）/, 2)
+    assert.match(stderr, /confirmed_recordings/)
+    await p.denied(() => p.append(run_id, outcome(first.id, 'pass', { evidence: [mine, other], ...confirmed(mine) })), /record\.mov（動画）/, 2)
+    await p.denied(() => p.append(run_id, outcome(first.id, 'pass', { evidence: ['evidence/trace.zip'], ...confirmed('evidence/trace.zip') })), /trace\.zip（トレース）/, 2)
+    await succeeds(p.append(run_id, outcome(first.id, 'pass', { evidence: [mine, proof], ...confirmed(mine) })))
+    await succeeds(p.append(run_id, outcome(second.id, 'fail', { evidence: [mine], defect: { ...defect, evidence: [mine], ...confirmed(mine) } })))
+    await succeeds(p.append(run_id, outcome(system.id)))
+    await succeeds(p.finish(run_id))
+    const { ok, warnings } = await p.json(p.command('validate'))
+    assert.deepEqual([ok, warnings], [true, []])
+  })
+
+  test('報告書と手動の手順書に写す文は、どの項目でも、秘密の値を、先頭と末尾の 4 文字だけを残して伏せる', async t => {
+    const mask = value => `${value.slice(0, 4)}****${value.slice(-4)}`
+    const bearer = 'x1'.repeat(12), texts = [
+      [`password=${typed} が表示された`, `password=${mask(typed)}`], [['Bearer', bearer].join(' '), `Bearer ${mask(bearer)}`],
+      [`Call log - fill("${typed}")`, mask(typed)], [`画面 textbox "パスワード": ${typed}`, mask(typed)]
+    ]
+    const rows = texts.map((_, i) => ({ ...manual, id: `TC-FUNC-01${i}` })), p = records(t, rows, rows.map(() => 'pass'))
+    // Excel は、全てのシートのセルを改行でつないで読む。
+    const cells = async file => succeeds(launch(python, ['-B', '-c', "import sys, openpyxl\nsys.stdout.reconfigure(encoding='utf-8')\nfor sheet in openpyxl.load_workbook(sys.argv[1]).worksheets:\n    for row in sheet.iter_rows(values_only=True):\n        print(*(value for value in row if value is not None), sep='\\n')", file], { cwd: home, env: isolated }))
+    const inspect = (text, place, times) => {
+      for (const value of [typed, bearer]) assert.ok(!text.includes(value), `${place} に秘密の値がある`)
+      for (const [, shown] of texts) assert.ok(text.split(shown).length > times, `${place}: ${shown}`)
+    }
+    const data = JSON.parse(p.load('results')), clean = structuredClone(data)
+    const both = async (place, times) => {
+      const told = await succeeds(p.render())
+      assert.match(told, /\[MASKED\]/)
+      inspect(readFileSync(join(p.folder, 'report.md'), 'utf8'), `${place}（Markdown）`, times)
+      await succeeds(p.render('excel'))
+      inspect(await cells(join(p.folder, 'report.xlsx')), `${place}（Excel）`, times)
+    }
+    for (const [i, [text]] of texts.entries()) data.results[i].actual = text
+    p.save('results', data)
+    await both('実際の結果', 1)
+    // 理由・再現手順・検証データ・補足・所見。検証データは、項目の名前から秘密と分かる値も伏せる。
+    const lines = texts.map(([text]) => text), rest = structuredClone(clean)
+    Object.assign(rest.results[0], { status: 'fail', evidence: [proof], defect: { ...defect, reproduction_steps: lines, test_data: { password: typed, 入力: lines.join(' / ') }, extras: { stack_trace: lines.join(' / ') } } })
+    Object.assign(rest.results[1], { status: 'skipped', reason: lines.join(' / ') })
+    rest.results[2].extras = { session_findings: lines }
+    for (const i of [0, 1]) rest.latest[rows[i].id].status = rest.results[i].status
+    rest.annotations = lines.map(text => ({ case_id: null, run_id: null, source: 'レビュー', text }))
+    p.save('results', rest)
+    await both('実績のほかの文', 4)
+    // ケースの定義と、実行環境。題名は、不合格の一覧と詳細にも出る。
+    clean.runs[0].environment = texts.map(([text]) => text).join(' / ')
+    p.save('results', clean)
+    p.define(rows.map((item, i) => ({ ...item, title: texts[i][0], steps: ['開く', texts[i][0]], expected: texts[i][0] })))
+    await both('ケースの定義と実行環境', 4)
+    assert.match(readFileSync(join(p.folder, 'report.md'), 'utf8'), /機微情報マスキング適用ケース[\s\S]*TC-FUNC-010[\s\S]*runs\[R20250110-101100\]/)
+    const sheet = (await succeeds(p.sheet(ids(rows)))).trim()
+    inspect(readFileSync(sheet, 'utf8'), '手順書', 1)
   })
 })
 

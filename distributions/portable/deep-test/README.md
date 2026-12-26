@@ -71,6 +71,8 @@ flowchart LR
 - 設計レビューで重大な指摘があれば、実行に進まず、設計を直します。
 - Docker の設定があるプロジェクトでは、元の設定を変えずに、テスト用の派生環境を作ります。実施の直前に起動し、結果のレビューの後に片付けます。Docker が無くても、起動済みの URL で続けられます。
 - NG（fail）には、再現手順・検証データ・証跡の 3 つが必須です。欠けたままでは、報告書を作りません。
+- Playwright Test で動かしたテストの証跡は、画面の画像と、項目を選んだ結果です。トレース・動画・HTML レポートは、入力したパスワードやログイン状態が入り得るので、証跡に残しません。
+- 手動のテストで、画面の録画を証跡として渡せます。写った値は機械では見分けられないので、パスワードや個人情報が写っていないことを、先に再生して確かめてください。
 - 目安の時間は、10 ケースで 15 分ほどです。
 
 ## できること
@@ -130,9 +132,9 @@ flowchart LR
 作業フォルダの外には、次のものを書きます。
 
 - **対象のテストコード**: `test-fixture` が、対象のプロジェクトのテストのフォルダと `playwright.config.ts` に書きます。アプリ本体のコードは変えません。
-- **ログイン状態**: 作ったテストを実行すると、セッションのトークンを含むファイルが、対象のリポジトリの `.agent/.local/plugins/deep-test/auth/{対象}/<作業 ID>/` にできます。テストの終わりに消します。途中で止めたときは残るので、消してください。コミットや共有はしないでください。
+- **ログイン状態と、実行の生の出力**: 作ったテストを実行すると、対象のリポジトリの `.agent/.local/plugins/deep-test/` に、セッションのトークンを含むファイル（`auth/{対象}/<作業 ID>/`）と、入力したパスワードが入り得る記録（`raw/{対象}/<作業 ID>/`）ができます。テストの終わりに消します。途中で止めたときは残るので、消してください。コミットや共有はしないでください。
 - **Playwright MCP の登録**: 許可を得たときだけ、使っているホストの設定に足します。
-- **テストの道具の出力**: Playwright Test、テストランナー、Docker が、対象のプロジェクトの設定に従って作るもの（報告、キャッシュ、コンテナなど）です。派生環境のコンテナは、終わりに片付けます。
+- **テストの道具の出力**: テストランナーや Docker が、対象のプロジェクトの設定に従って作るもの（報告、キャッシュ、コンテナなど）です。派生環境のコンテナは、終わりに片付けます。
 
 `.agent/.local/` が Git の除外の設定に入っていなければ、`.gitignore` に 1 行を足すかを尋ねます。断っても、警告して続けます。Git が追跡しているファイルがその中にあれば、止まります。
 同じ作業ツリーを別のホストで開くと、`.agent/.local/` の内容は、そのホストのモデルにも読まれます。途中で止めて残ったログイン状態は、ホストを替える前に消してください。
@@ -160,7 +162,7 @@ flowchart LR
 | 配布先 | 標準版 |
 | ホスト | Agent Plugins v1.0.0 に対応したクライアント |
 | OS | Windows、Linux（macOS は対象外。未実測） |
-| Node.js | 24 以上。作業 ID と進捗、作業用の Python 環境の準備、証跡のアーカイブに使う。確かめ方: `node --version` |
+| Node.js | 24 以上。作業 ID と進捗、作業用の Python 環境の準備、Playwright Test の実走、証跡のアーカイブに使う。確かめ方: `node --version` |
 | Git | 2.25 以上。作業フォルダの確認と、解析での変更頻度・差分の取得に使う。確かめ方: `git --version` |
 | Python | 3.11 以上。実績の記録と集計、手動の手順書、報告書の生成に使う。確かめ方: `python --version` |
 | Bash | 4 以上。作業用の Python 環境の準備と、証跡のアーカイブの入口に使う。確かめ方: `bash --version` |
@@ -172,13 +174,13 @@ flowchart LR
 |---|---|
 | Playwright MCP | 画面を操作するテスト（ユニットを除く 7 つのレベル）。登録済みなら、出力先が今の作業に合うときだけ使い、重ねて登録しません |
 | テストランナー（pytest・jest・vitest・dotnet test など） | ユニットテスト。対象のプロジェクトのものを使います |
-| Playwright Test（`npx playwright test`） | フィクスチャ基盤に載せた、繰り返せる画面のテスト |
+| Playwright Test（`@playwright/test`） | フィクスチャ基盤に載せた、繰り返せる画面のテスト。対象のプロジェクトのものを使います |
 | Docker と Docker Compose v2 | テスト用の派生環境 |
 | 負荷の道具（k6 など） | 性能テストのうち、多重の負荷 |
 | HTTP クライアント（`curl` など） | 外部結合の [API の補助確認](skills/test-run-integration/references/integration-execution.md) |
 
 作業用の Python 環境は、作業フォルダの中にスキルが作ります。手で作るときは [setup_venv.sh](scripts/_shared/venv/setup_venv.sh)、片付けるときは [teardown_venv.sh](scripts/_shared/venv/teardown_venv.sh) に `-WorkDir <作業フォルダの workspace>` を渡します。既にある環境は残し、`--install-existing` を付けたときだけ、依存を入れ直します。片付けは、`--apply` を付けるまで、対象を示すだけです。
-証跡を 1 つのファイルにまとめる [archive_evidence.sh](scripts/run/archive_evidence.sh) は、原本を残したまま、展開した内容と突き合わせます。作業用の Python を渡さなければ、`.tar.gz` に `tar`、`.zip` に Windows の標準の `tar.exe` か `zip`・`unzip` を使います。Windows で日本語の名前を含む場合は、[作業用の Python を渡す方法](references/data-locations.md) を使います。
+証跡を 1 つのファイルにまとめる [archive_evidence.sh](scripts/run/archive_evidence.sh) は、原本を残したまま、展開した内容と突き合わせます。トレースなど、パスワードやログイン状態が入り得る物は入れずに、名前を出します。作業用の Python を渡さなければ、`.tar.gz` に `tar`、`.zip` に Windows の標準の `tar.exe` か `zip`・`unzip` を使います。Windows で日本語の名前を含む場合は、[作業用の Python を渡す方法](references/data-locations.md) を使います。
 
 ## 直すとき
 

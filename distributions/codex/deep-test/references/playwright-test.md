@@ -2,7 +2,7 @@
 # Playwright Test 実行規約・fixtures.yaml スキーマ（playwright-test）
 
 `deep-test` プラグインの **再現可能テスト経路**（Playwright Test = `.spec.ts` + フィクスチャ）に関する規範 SSOT。
-test-fixture（Phase 1.6）が生成する `fixtures.yaml` の完全スキーマ、Playwright Test の実行規約（`npx playwright test` / projects / storageState / `test.extend`）、
+test-fixture（Phase 1.6）が生成する `fixtures.yaml` の完全スキーマ、Playwright Test の実行規約（実走の入口 / projects / storageState / `test.extend`）、
 および 認証(storageState) / モック(route.fulfill) / シード / base(test.extend) のパターン規範を定義する唯一の場所。
 フィールド・enum 値の追加・変更・改廃は本ファイルを起点に行い、他 references・スキルへは参照のみで内容を複製しない。
 
@@ -93,7 +93,6 @@ fixtures:
     provides: "ログイン済みの page（storageState 経由）"
     artifact: "tests/fixtures/auth.fixture.ts"
     usage: "test('...', async ({ authenticatedPage }) => { ... })"
-    depends_on: [adminStorageState]
     source_refs: [EP-001]            # 消費した analysis.yaml の EP / EXT ID（任意）
     status: created
     confidence: high
@@ -122,28 +121,35 @@ fixtures:
 
 | 項目 | 規範 |
 |------|------|
-| 実行コマンド | `npx playwright test`（プロジェクト絞り込みは `--project`、単一ファイルは末尾にパス指定） |
-| 設定ファイル | `playwright.config.ts` に `testDir` / `use.baseURL` / `use.ignoreHTTPSErrors` / `projects` を定義する |
+| 実走の入口 | `${PACKAGE_DIR}/scripts/run/run-playwright.mjs`（2.2）。テストの絞り込み（`--project`、ファイルのパス、`-g`）は `--` の後に渡す。人が手元で動かすときは `npx playwright test` |
+| 設定ファイル | `playwright.config.ts` に `testDir` / `outputDir` / `reporter` / `use.baseURL` / `use.ignoreHTTPSErrors` / `use.trace` / `projects` を定義する。トレース・動画・HTML レポートを作る設定にしない（2.1） |
 | 認証の再利用 | `projects` に setup プロジェクト（`auth.setup.ts`）と本体プロジェクトを分け、本体側 `use.storageState` で保存済みログイン状態を再利用する。保存先は 3.1、実行のときの渡し方と後始末は 2.2 |
 | カスタムフィクスチャ | `test.extend()` で認証済み page・モック済み context・シード済みデータ等をフィクスチャ化し、テスト側は分割代入で受け取る |
 | 証明書 | ローカル自己署名証明書は `use.ignoreHTTPSErrors: true` で無視する（`playwright-mcp.md` の `--ignore-https-errors` と同趣旨） |
 | ヘッドレス | CI / 自動実行はヘッドレスを既定とする |
 
-> 実行機構の位置付け: `playwright-test` ケースの実走経路（`npx playwright test`）は functional / integration / scenario / security の 4 実行スキルに **実装済み**（各 SKILL.md + `references/*-execution.md` の該当章）。`fixtures.yaml` / SUT テストコードが未整備、またはテストランナー未導入時は実行を偽装せず `skipped` + reason で返す（SKIPPED 規範は `execution-policy.md`）。unit / performance は playwright-test 実走の **対象外**。test-fixture は fixtures.yaml と SUT テストコードの **生成** に徹し、実走は上記 4 実行スキルが担う。
+> 実行機構の位置付け: `playwright-test` ケースの実走経路（2.2 の入口）は functional / integration / scenario / security の 4 実行スキルに **実装済み**（各 SKILL.md + `references/*-execution.md` の該当章）。`fixtures.yaml` / SUT テストコードが未整備、またはテストランナー未導入時は実行を偽装せず `skipped` + reason で返す（SKIPPED 規範は `execution-policy.md`）。unit / performance は playwright-test 実走の **対象外**。test-fixture は fixtures.yaml と SUT テストコードの **生成** に徹し、実走は上記 4 実行スキルが担う。
 
 ### 2.1 playwright.config.ts の骨子（例）
 
-以下はプロジェクト向けの設定例。テスト対象の URL と認証方式に合わせて調整する。`authFile` は、ログイン状態の置き場を絶対パスで返す関数（3.1。`tests/auth-state.ts`）。
+以下はプロジェクト向けの設定例。テスト対象の URL と認証方式に合わせて調整する。`authFile` はログイン状態のファイル、`rawDir` は実行の生の出力の置き場で、どちらも絶対パス（3.1。`tests/auth-state.ts`）。
 
 ```ts
 import { defineConfig } from '@playwright/test';
-import { authFile } from './tests/auth-state';
+import { authFile, rawDir } from './tests/auth-state';
 
 export default defineConfig({
   testDir: './tests',
+  // 失敗時の記録には、入力したパスワードが入り得る。ログイン状態と同じ扱いの場所に書かせる
+  outputDir: rawDir,
+  // HTML レポートとトレースには、合格したときもパスワードとログイン状態が入る。既定では作らない
+  reporter: 'line',
   use: {
     baseURL: process.env.BASE_URL ?? 'https://localhost:5001',
     ignoreHTTPSErrors: true,
+    trace: 'off',
+    video: 'off',
+    screenshot: 'only-on-failure',
   },
   projects: [
     { name: 'setup', testMatch: /auth\.setup\.ts/, teardown: 'cleanup' },
@@ -153,24 +159,53 @@ export default defineConfig({
       dependencies: ['setup'],
       use: { storageState: authFile('user') },
     },
+    // 認可の確認（security）のケースがあるときだけ足す。ログイン状態を渡さず、その spec だけを動かす
+    { name: 'unauthenticated', testMatch: /\.access\.spec\.ts/ },
   ],
 });
 ```
 
 - `storageState` に文字列を渡すと、Playwright はテストを起動した作業ディレクトリからの相対として読む（設定ファイルの場所からではない）。相対パスを直書きすると、起動した場所によって保存先が変わり、除外していない場所にトークンが残るので、絶対パスを渡す
 - `teardown` に指定したプロジェクトは、`setup` と、それに依存する全てのプロジェクトが終わった後に動く
+- 認可の確認の spec は `<対象>.access.spec.ts` とし、認証済みと未認証の両方のプロジェクトで動かす。期待（到達できるか、遮断されるか）は `testInfo.project.name` で分ける
 
-### 2.2 実行のときの環境変数と後始末
+### 2.2 実走の入口と後始末
 
-認証フィクスチャを使う実行では、作業 ID を `DEEP_TEST_TASK` で渡す。ログイン状態が作業ごとに分かれ、同じ対象を並行して試しても混ざらない。
+ログインを伴う試験では、Playwright が作る記録に、**入力したパスワードとログイン状態が入る**。HTML レポートとトレースには合格したときも、標準出力・JUnit・JSON・失敗時の記録（`error-context.md`）にはログインに失敗したときに入る。
+そのため、実走は [入口のスクリプト](../scripts/run/run-playwright.mjs) からだけ行い、`npx playwright test` を直接起こさない。1 回の起動は 1 ケースとする。
 
 ```bash
-cd "<SUT の project= ルート>" && DEEP_TEST_TASK="<作業 ID>" npx playwright test --project=authenticated
+node "${PACKAGE_DIR}/scripts/run/run-playwright.mjs" run \
+  --sut "<SUT の project= ルートの絶対パス>" --target "<target-slug>" --task "<作業 ID>" \
+  --evidence "<{base}/{target-slug}/evidence/{run_id}/{case_id} の絶対パス>" \
+  -- tests/<対象>.spec.ts --project=authenticated
 ```
 
-- 別のシェルでは、同じ環境変数を、そのシェルの書き方で渡す。渡さない実行（手元での手動の実行や CI）は、`manual` という名前の置き場を使う
-- ログイン状態は、最後に `cleanup` プロジェクトが消す。途中で止めた、時間切れになったなどで `<Git のルート>/.agent/.local/plugins/deep-test/auth/<target-slug>/<作業 ID>/` が残っていれば、**このフォルダだけ**を消す。消せなければ、場所と消し方を引き渡しに書く
-- 既存の基盤が別の場所に保存している場合は、実行の前後で勝手に消さず、場所を引き渡しに書く
+- 入口は、作業 ID を `DEEP_TEST_TASK` でテストコードへ渡す（ログイン状態が作業ごとに分かれる）。生の出力は、SUT の Git のルートの `.agent/.local/plugins/deep-test/raw/<target-slug>/<作業 ID>/` にだけ書かせ、終わったら、残ったログイン状態と一緒に消す
+- 証跡に残すのは、項目を選んだ結果（`80_playwright-result.json`）と、画面の画像（`81_screenshot.png`。失敗時の画面と、テストが添付したもの）だけ。標準出力の `evidence` に、実績に書く相対パスが出る
+- `--` の後ろは Playwright に渡す引数。`--project=` は Playwright のプロジェクト名で、結果は、頼んだプロジェクトのテストだけで決まる。`--reporter`・`--output`・`--trace` は渡せない
+- `--timeout-sec` に、ケースの `timeout_sec` を渡す（既定 120 秒）。同じ作業で、2 つ同時に起こさない
+- `ignored` が `false` なら、置き場が Git の除外の設定に入っていない。止めずに、トークンが残り得ることの警告を引き渡しに書く。`left` があれば、消せなかった場所と消し方を書く
+
+| 終了コード（`outcome`） | 意味 | ケースの status |
+|---|---|---|
+| 0（`passed`） | 頼んだテストが全て合格 | `pass`。`counts.flaky` があれば、やり直しで合格したことを actual に書く |
+| 1（`failed`） | 不合格がある | `fail`。`tests[].errors` と画像から、defect の 3 点セットを組み立てる。誤りの文が、対象に届かない（`net::ERR_…`）など環境の問題を示すときは `fail` にせず、`execution-policy.md` 2 章で決める |
+| 2（`not-run`） | 設定の誤り・対象なし・準備（ログイン）の失敗で、本体が動いていない | `blocked` + reason。`test.skip` で飛ばした分だけなら `skipped` + reason |
+| 3（`timed-out`） | 時間を過ぎたので止めた | `blocked` + reason |
+| 4（`refused` か `reason`） | 置き場を使えない（追跡済みのファイル・リンク・別のリポジトリ）か、前の残りを消せない | 動かさずに止まり、利用者に伝える。`blocked` + reason |
+| 64 | 引数の誤り | 引数を直してやり直す |
+| 69（`not-installed`） | SUT に `@playwright/test` が無いか、そのブラウザが端末に無い | `skipped` + reason。取得して入れるかは、利用者が決める |
+
+**トレースが調査に要るとき**だけ、同じ命令に `--keep-trace` を付けてやり直す。生の出力が、結果の `kept` の場所に残る。証跡には入らない。利用者は `npx playwright show-trace <trace.zip>` で見られる。調査が終わったら、次で消す。担当が中身を読むときも、値を写さない。
+
+```bash
+node "${PACKAGE_DIR}/scripts/run/run-playwright.mjs" discard --sut "<SUT の project= ルートの絶対パス>" --target "<target-slug>" --task "<作業 ID>"
+```
+
+- 実行そのものを外から止めたときも、残った分を同じ命令で消す。消すのは、今の作業の分だけ
+- 人が手元で `npx playwright test` を動かしたとき（作業 ID なし）は、`manual` という名前の置き場を使う。使い終わったら `--task manual` で消す
+- 既存の基盤が別の場所にログイン状態を保存している場合は、実行の前後で勝手に消さず、場所を引き渡しに書く
 
 ---
 
@@ -183,11 +218,12 @@ cd "<SUT の project= ルート>" && DEEP_TEST_TASK="<作業 ID>" npx playwright
 - `auth.setup.ts` で 1 度だけログインし、`context.storageState({ path })` で storageState を保存する。本体プロジェクトは `use.storageState` でこれを再利用し、各テストで再ログインしない
 - ロール別（admin / general 等）に storageState を分割する場合は、`analysis.yaml` の `entry_points[].auth` / `attack_surface_summary` を材料にロールを決める
 - storageState の保存先は `<Git のルート>/.agent/.local/plugins/deep-test/auth/<target-slug>/<作業 ID>/<ロール>.json` とする。Git のルートは、`project=` を含む SUT のリポジトリのルート。対象（slug）・作業 ID・ロールごとに分け、並行する作業やロールで混ぜない。SUT のテストディレクトリ（`tests/.auth/` など）には保存しない
-- 保存先は `tests/auth-state.ts` の 1 か所で決め、setup・teardown・`playwright.config.ts` の全てがそこから読む。コードは `test-fixture` のパターン集（1 章）を参照
-- storageState は**セッションのトークンを含む**。次を守る
-  - **コミットしない**: 置き場（`.agent/.local/`）が Git の除外の設定に入っていなければ、`.gitignore` に `/.agent/.local/` を足すことを提案する。断られても止めず、トークンが除外されていない場所に残り得ることを警告して続ける
-  - **追跡済みなら止まる**: `.agent/.local/` か、既存の保存先に、Git が追跡しているファイルがあれば、中身を読まずに止まり、利用者に伝える
-  - **使い終わったら消す**: 実行の終わりに `cleanup` プロジェクトで消す。残った分の扱いは 2.2
+- 保存先は `tests/auth-state.ts` の 1 か所で決め、setup・teardown・`playwright.config.ts` の全てがそこから読む。書く前と消す前に、置き場までの経路にリンクが無いことを確かめる。コードは `test-fixture` のパターン集（1 章）を参照
+- 実行の生の出力（トレース、失敗時の記録、実行の記録）は `<Git のルート>/.agent/.local/plugins/deep-test/raw/<target-slug>/<作業 ID>/` に置く。入力したパスワードとログイン状態が入り得るので、storageState と同じに扱う
+- storageState と生の出力は**パスワードやセッションのトークンを含む**。次を守る
+  - **コミットしない**: 書くファイルの場所が Git の除外の設定に入っていなければ（作業領域の一部だけ、除外を取り消した案件がある）、`.gitignore` に `/.agent/.local/` を足すことを提案する。断られても止めず、トークンが除外されていない場所に残り得ることを警告して続ける
+  - **追跡済みかリンクがあれば止まる**: `.agent/.local/` か、既存の保存先に、Git が追跡しているファイルがあるとき、置き場までの途中にリンクがあるときは、中身を読まずに止まり、利用者に伝える
+  - **使い終わったら消す**: ログイン状態は `cleanup` プロジェクトが、生の出力と残った分は実走の入口が消す（2.2）
   - **共有しない**: ほかの担当・ホスト・端末に渡さない。証跡・報告書・`inputs/`・アーカイブに入れない。中身を読み上げない。同じ作業ツリーを開いたほかのホストも `.agent/.local/` を読めるので、残したままにしない
 - 認証情報の実値を `config` / `fixture` / `setup` に **ハードコードしない**（取得方法〔テスト専用の環境変数〕・機微情報の扱いは 4 章）
 
@@ -220,7 +256,7 @@ test-fixture は deep-test で **初めて SUT にファイルを書き込むス
 | SUT の **テストディレクトリ**（`{project}/{test_root}/` 配下・`playwright.config.ts`） | 書き込み・編集 可 | フィクスチャ・setup・シード・config の生成 / 拡充に限る |
 | SUT の **プロダクションコード**（アプリ本体のソース・DB スキーマ・業務ロジック） | 不可 | 一切変更しない（プロダクションコード不変原則） |
 | SUT の `.gitignore` | `/.agent/.local/` の追記の提案。足すのは、利用者が認めたときだけ | 実トークンのコミット防止（対話確認 or 提案に留める） |
-| SUT の `.agent/.local/plugins/deep-test/auth/` | test-fixture は書かない。テストの実行が書き、終わりに消す | ログイン状態の置き場（3.1） |
+| SUT の `.agent/.local/plugins/deep-test/` の `auth/`・`raw/` | test-fixture は書かない。テストの実行が書き、終わりに消す | ログイン状態と、実行の生の出力の置き場（3.1） |
 | deep-test データ領域 `{base}/{target-slug}/fixtures.yaml` | 書き込み 可 | マニフェストの生成 / 更新 |
 | `test-results.yaml` / `test-cases.yaml` / `analysis.yaml` | 不可 | 各所有スキルの専有 |
 

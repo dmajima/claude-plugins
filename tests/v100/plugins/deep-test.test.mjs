@@ -1,29 +1,16 @@
 // deep-test に同梱のスクリプトと資料。期待値は、手順書（references/ と各スキルの資料）と、旧構成の試験の期待から決める。
-// ログイン状態の置き場と、除外の設定に入っていないときの扱いは、利用者の決定に合わせる。
 // 命令とコードは、できるだけ手順書から取り出して、書いてあるとおりに動かす。
 // Python を使う試験は、環境変数 V100_PLUGIN_PYTHON に、PyYAML と openpyxl の入った Python の絶対パスがあるときだけ動く。
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { linkDirectory } from '../support/links.mjs'
 import { packaged, project } from '../support/packaged.mjs'
 import { allTargets, assertUnchanged, filesUnder, git, launch, snapshot, temporary, windows } from '../support/repo.mjs'
-import { at, bash, digest, explain, home, isolated, plugin, py, python, read, refused, scripts, skip, slashed, succeeds } from './deep-test/helper.mjs'
-
-// 手順書のコードのうち、words を全て含む塊を 1 つ取り出す。
-function code(document, ...words) {
-  const found = [...read(document).matchAll(/```(?:bash|sh|ts)\n([\s\S]*?)```/g)].map(([, text]) => text.trimEnd()).filter(text => words.every(word => text.includes(word)))
-  assert.equal(found.length, 1, `${document} に、${words.join('・')} のコードが 1 つだけ要る`)
-  return found[0]
-}
-// 取り出した命令を、変数に値を入れて Bash で動かす。
-function shell(command, variables, { cwd = home } = {}) {
-  const lines = Object.entries({ PACKAGE_DIR: plugin, ...variables }).map(([name, value]) => { assert.ok(!value.includes("'")); return `${name}='${slashed(value)}'` })
-  return launch(bash, ['--noprofile', '--norc', '-c', ['set -eu', ...lines, command].join('\n')], { cwd, env: isolated })
-}
+import { at, bash, code, digest, explain, home, isolated, plugin, putSamples, py, python, read, refused, samples, scripts, shell, skip, slashed, succeeds, typed } from './deep-test/helper.mjs'
 
 after(() => assert.deepEqual(allTargets.flatMap(target => filesUnder(packaged('deep-test', target))).filter(path => /__pycache__|\.pyc$/.test(path)), [], '導入先にキャッシュを書いた'))
 
@@ -95,6 +82,12 @@ describe('deep-test 配布物の中身', () => {
     }
   })
 
+  test('共通の資料は、全て索引（references/CLAUDE.md）の、場面の表と所有権の表の両方に載っている', () => {
+    const [scenes, owners] = read('references/CLAUDE.md').split('## SSOT 所有権一覧')
+    const files = readdirSync(at('references')).filter(name => name.endsWith('.md') && !['CLAUDE.md', 'README.md'].includes(name))
+    assert.deepEqual(files.filter(name => !scenes.includes(`\`${name}\``) || !owners.includes(`\`${name}\``)), [])
+  })
+
   test('シェルスクリプトは、Bash の構文に合う', () => {
     const files = filesUnder(plugin).filter(path => path.endsWith('.sh'))
     assert.ok(files.includes('scripts/run/archive_evidence.sh') && files.includes('scripts/run/run_via_job.sh'))
@@ -107,102 +100,6 @@ describe('deep-test 配布物の中身', () => {
     assert.deepEqual(await seen([{ requestStart: 5, responseEnd: 20 }]), [15, null, null])
     assert.deepEqual(await seen([{ requestStart: 45, responseEnd: 1845 }], [{ name: 'first-contentful-paint', startTime: 130 }]), [1800, 130, null])
     assert.deepEqual(await seen([]), [null, null, null])
-  })
-})
-
-describe('deep-test ログイン状態の置き場', { concurrency: 4 }, () => {
-  const patterns = 'skills/test-fixture/references/fixture-patterns.md', procedures = 'skills/test-fixture/references/fixture-procedures.md'
-  const place = '.agent/.local/plugins/deep-test/auth/sample-web-app'
-  const settings = code(procedures, 'settings get', '--plugin deep-test')
-
-  // 手順書のコードを、ES モジュールのプロジェクトに置く。手順書のとおり __dirname を import.meta.dirname に替え、
-  // Node.js が読めるように、相対の import に拡張子を付ける。Playwright は、呼び出しを記録するだけの代わりを置く。
-  function site(t) {
-    const { root } = project(t)
-    const put = (path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text) }
-    const adapt = text => text.replaceAll('__dirname', 'import.meta.dirname').replace(/from '(\.[^']+)'/g, "from '$1.ts'")
-    for (const name of ['auth-state', 'auth.setup', 'auth.teardown']) put(`tests/${name}.ts`, adapt(code(patterns, `// tests/${name}.ts`)))
-    put('playwright.config.ts', adapt(code('references/playwright-test.md', 'defineConfig')))
-    put('package.json', '{ "type": "module" }')
-    put('node_modules/@playwright/test/package.json', '{ "name": "@playwright/test", "type": "module", "exports": "./index.js" }')
-    put('node_modules/@playwright/test/index.js', `export const registered = []
-export const test = (title, body) => registered.push(body)
-export const expect = () => ({ toHaveURL: async () => {} })
-export const defineConfig = value => value
-`)
-    put('drive.js', `import { writeFileSync } from 'node:fs'
-import { registered } from '@playwright/test'
-import config from './playwright.config.ts'
-import { authFile } from './tests/auth-state.ts'
-const action = process.argv[2]
-if (action === 'config') console.log(JSON.stringify({ projects: config.projects, roles: ['user', 'admin'].map(authFile) }))
-else {
-  await import(\`./tests/auth.\${action}.ts\`)
-  const page = { goto: async () => {}, getByLabel: () => ({ fill: async () => {} }), getByRole: () => ({ click: async () => {} }),
-    context: () => ({ storageState: async ({ path }) => { writeFileSync(path, '{"cookies":[]}'); console.log(path) } }) }
-  for (const body of registered) await body({ page })
-}
-`)
-    // 起動したフォルダに左右されないことも見るため、プロジェクトの外から動かす。
-    const drive = (action, task, account = { E2E_USER: 'tester', E2E_PASS: 'dummy' }) => launch(process.execPath, [join(root, 'drive.js'), action], { cwd: dirname(root), env: { ...isolated, DEEP_TEST_TASK: task, ...account } })
-    return { root, drive }
-  }
-
-  test('設定・保存・削除の全てが、対象と作業とロールで分けた同じ絶対パスを使う。使い終わったら、その作業の分だけを消す', async t => {
-    const { root, drive } = site(t)
-    const state = (task, role = 'user') => join(root, place, task, `${role}.json`)
-    const one = '20261213_01_確認', other = '20261213_02_別の作業'
-    const { projects, roles } = JSON.parse(await succeeds(drive('config', one)))
-    assert.deepEqual(roles.map(path => resolve(path)), [state(one), state(one, 'admin')])
-    const [setup, cleanup, authenticated] = ['setup', 'cleanup', 'authenticated'].map(name => projects.find(item => item.name === name))
-    assert.ok(isAbsolute(authenticated.use.storageState))
-    assert.equal(resolve(authenticated.use.storageState), state(one))
-    assert.deepEqual([authenticated.dependencies, setup.teardown], [['setup'], cleanup.name])
-
-    for (const task of [one, other]) assert.equal(resolve((await succeeds(drive('setup', task))).trim()), state(task))
-    assert.equal(resolve((await succeeds(drive('setup'))).trim()), state('manual'))
-    if (!windows) assert.equal(lstatSync(dirname(state(one))).mode & 0o777, 0o700)
-    assert.equal(git(root, 'status', '--porcelain', '--', '.agent'), '', 'ログイン状態が、追加の対象に見えている')
-
-    await succeeds(drive('teardown', one))
-    assert.deepEqual(readdirSync(join(root, place)).sort(), [other, 'manual'].sort())
-    // もう消えていても、終わりの処理は失敗しない。
-    await succeeds(drive('teardown', one))
-  })
-
-  test('作業 ID に使えない名前は受けず、置き場の外へ書かない。アカウントが無ければ、ログインの前に止まる', async t => {
-    const { root, drive } = site(t)
-    for (const task of ['..', '.', '../x', 'a/b', '.hidden', ...(windows ? ['a\\b', 'C:x'] : [])]) await refused(drive('setup', task), /DEEP_TEST_TASK/)
-    await refused(drive('setup', '20261213_01_確認', {}), /E2E_USER/)
-    assert.ok(!existsSync(join(root, '.agent/.local/plugins')))
-  })
-
-  test('生成の前の確かめは、未除外なら知らせるだけで続け、何も書かない', async t => {
-    for (const ignored of [true, false]) {
-      const { root } = project(t, { ignored })
-      const before = snapshot(root)
-      const answer = JSON.parse(await succeeds(shell(settings, { WORK: at('scripts/_shared/work/work.mjs'), ROOT: root })))
-      assert.deepEqual([answer.ok, answer.ignored], [true, ignored])
-      assertUnchanged(before, snapshot(root))
-    }
-  })
-
-  test('追跡済みのファイルか、リンクがあれば止まり、中身を出さない', async t => {
-    const { root } = project(t)
-    const ask = () => shell(settings, { WORK: at('scripts/_shared/work/work.mjs'), ROOT: root })
-    const token = ['fixture', 'session', 'token'].join('-')
-    const file = join(root, place, 'manual/user.json')
-    mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, token)
-    git(root, 'add', '--force', '--', file)
-    const { stdout, stderr } = await refused(ask(), /TRACKED_FILES/)
-    assert.ok(!(stdout + stderr).includes(token))
-    git(root, 'rm', '--cached', '-q', '--', file)
-    await succeeds(ask())
-    const plugins = join(root, '.agent/.local/plugins'), moved = join(temporary(t), 'moved')
-    renameSync(plugins, moved)
-    linkDirectory(root, '.agent/.local/plugins', moved)
-    await refused(ask(), /LINKED_PATH/)
   })
 })
 
@@ -340,6 +237,39 @@ describe('deep-test 証跡のアーカイブ', { concurrency: 4 }, () => {
     test(`${ext} は、作業用の Python を渡すと、日本語と絵文字の名前も扱える`, { skip }, t => exercise(t, ext, `資料 ${String.fromCodePoint(0x1f5c2)}/ログ ${String.fromCodePoint(0x1f30f)} 1.txt`, ['--python', own]))
   }
 
+  test('パスワードやログイン状態が入り得る物は、入れずに名前を出す。報告書に入っていれば作らない。全て入れるのは、明示したときだけ', async t => {
+    const { root, folder, base, report, call, leftovers } = evidence(t, 'log.txt'), place = join(base, 'evidence', old), inside = `my-target/evidence/${old}`
+    putSamples(place)
+    const [withheld, kept] = [true, false].map(wanted => samples.filter(([, , kind]) => Boolean(kind) === wanted))
+    const unpack = async name => { const out = temporary(t); await succeeds(launch('tar', ['-xzf', slashed(join(folder, name)).replace(slashed(root) + '/', ''), '-C', slashed(out).replace(/^([A-Za-z]):/, windows ? '/$1' : '$1:')], { cwd: root })); return filesUnder(out) }
+    const told = await succeeds(call('--run', old, base, join(folder, 'share.tar.gz'), report))
+    assert.match(told, new RegExp(`照合済み ${kept.length + 2} ファイル`))
+    for (const [name, , kind] of withheld) assert.ok(told.includes(`- ${inside}/${name}（${kind}）`), `${name}: ${told}`)
+    for (const [name] of kept) assert.ok(!told.includes(`/${name}（`), name)
+    assert.ok(!told.includes(typed))
+    assert.deepEqual(await unpack('share.tar.gz'), [...['log.txt', ...kept.map(([name]) => name)].map(name => `${inside}/${name}`), 'report.md'].sort())
+
+    const failed = join(folder, 'failed.tar.gz')
+    await refused(call('--run', old, base, failed, join(place, 'stdout.txt')), /stdout\.txt/)
+    writeFileSync(join(base, 'evidence/R20260602-090000/next.txt'), samples.find(([name]) => name === 'stdout.txt')[1])
+    await refused(call('--run', 'R20260602-090000', base, failed), /入れる物がありません/)
+    assert.deepEqual([existsSync(failed), leftovers()], [false, []])
+
+    // 録画は、指定したものだけを入れる。録画でない物・範囲の外・無いファイルは、指定できない。
+    const mine = `evidence/${old}/screen recording.MP4`
+    const some = await succeeds(call('--run', old, '--include-recording', mine, base, join(folder, 'recording.tar.gz')))
+    assert.match(some, /指定の録画を入れました。写っている値は見分けていません/)
+    assert.ok(some.includes(`- ${inside}/record.mov（動画）`))
+    assert.deepEqual(await unpack('recording.tar.gz'), ['log.txt', 'screen recording.MP4', ...kept.map(([name]) => name)].map(name => `${inside}/${name}`).sort())
+    for (const name of [`evidence/${old}/trace.zip`, `evidence/${old}/log.txt`, 'evidence/R20260602-090000/next.txt', `evidence/${old}/none.mp4`, `evidence/${old}/../${old}/record.mov`, join(base, mine)]) {
+      await refused(call('--run', old, '--include-recording', name, base, failed))
+    }
+    assert.deepEqual([existsSync(failed), leftovers()], [false, []])
+
+    assert.match(await succeeds(call('--include-private', '--run', old, base, join(folder, 'own.tar.gz'))), /共有しないでください/)
+    assert.deepEqual(await unpack('own.tar.gz'), ['log.txt', ...samples.map(([name]) => name)].map(name => `${inside}/${name}`).sort())
+  })
+
   test('手順書の命令で、古い実行の証跡を archive/ に退避できる', { skip }, async t => {
     const { folder, base, originals } = evidence(t, 'ログ.txt')
     assert.match(await succeeds(shell(command, { SESSION_DIR: folder, PYTHON_EXE: own })), /照合済み 1 ファイル/)
@@ -434,7 +364,7 @@ describe('deep-test 実績の管理と報告書', { concurrency: 4, skip }, () =
   test('実行の記録が無ければ報告書を作らない。書けない場所なら誤りにする', async t => {
     const { folder, passed, save, render } = records(t)
     save('results', { meta, runs: [], results: [], latest: {} })
-    await refused(render('markdown', 'absent.md'), /run がありません/)
+    await refused(render('markdown', 'absent.md'), /run がありません/, 2)
     assert.ok(!existsSync(join(folder, 'absent.md')))
     save('results', passed())
     await succeeds(render('markdown', 'draft.md'))

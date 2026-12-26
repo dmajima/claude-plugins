@@ -14,7 +14,7 @@
       "name": "Node.js",
       "command": "node",
       "minimumVersion": "24",
-      "purpose": "作業 ID と進捗、作業用の Python 環境の準備、証跡のアーカイブに使う",
+      "purpose": "作業 ID と進捗、作業用の Python 環境の準備、Playwright Test の実走、証跡のアーカイブに使う",
       "check": "node --version"
     },
     {

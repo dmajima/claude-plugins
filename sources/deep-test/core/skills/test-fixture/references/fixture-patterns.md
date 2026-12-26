@@ -17,10 +17,11 @@
 
 ### 1.1 auth-state.ts（ログイン状態の置き場）
 
-保存先を 1 か所で決め、setup・teardown・`playwright.config.ts` から読む。`sample-web-app` は対象の slug に置き換える。
+保存先を 1 か所で決め、setup・teardown・`playwright.config.ts` から読む。`sample-web-app`（2 か所）は対象の slug に置き換える。
 
 ```ts
 // tests/auth-state.ts
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
 // SUT の Git のルート。このファイルからの相対で書く（モノレポなら '../../..' など）
@@ -29,8 +30,18 @@ const repository = path.resolve(__dirname, '..');
 const task = process.env.DEEP_TEST_TASK || 'manual';
 if (task.startsWith('.') || task !== path.basename(task)) throw new Error('DEEP_TEST_TASK には作業 ID を指定してください');
 
-export const authDir = path.join(repository, '.agent/.local/plugins/deep-test/auth/sample-web-app', task);
+const place = path.join(repository, '.agent/.local/plugins/deep-test');
+export const authDir = path.join(place, 'auth/sample-web-app', task);
 export const authFile = (role: string) => path.join(authDir, `${role}.json`);
+// 実行の生の出力。入力したパスワードが入り得るので、ログイン状態と同じに扱う
+export const rawDir = path.join(place, 'raw/sample-web-app', task, 'output');
+
+// 置き場までの経路にリンクがあれば止まる。リポジトリの外に書かず、外のファイルを消さないために、書く前と消す前に呼ぶ
+export function assertInside(target: string) {
+  let at = target;
+  while (!existsSync(at)) at = path.dirname(at);
+  if (path.relative(realpathSync(repository), realpathSync(at)) !== path.relative(repository, at)) throw new Error('ログイン状態の置き場が、リンクを通っています');
+}
 ```
 
 - 絶対パスにする。相対パスの `storageState` は、テストを起動した作業ディレクトリからの相対として読まれる（playwright-test.md 2.1）
@@ -44,13 +55,14 @@ export const authFile = (role: string) => path.join(authDir, `${role}.json`);
 // tests/auth.setup.ts
 import { mkdir } from 'node:fs/promises';
 import { test as setup, expect } from '@playwright/test';
-import { authDir, authFile } from './auth-state';
+import { assertInside, authDir, authFile } from './auth-state';
 
 setup('authenticate', async ({ page }) => {
   // 利用者本人が許可されたテスト用実行環境に用意した変数だけを参照する
   const user = process.env.E2E_USER;
   const pass = process.env.E2E_PASS;
   if (!user || !pass) throw new Error('E2E_USER / E2E_PASS が未設定です');
+  assertInside(authDir);
 
   await page.goto('/login');
   await page.getByLabel('ユーザー名').fill(user);
@@ -75,9 +87,10 @@ setup('authenticate', async ({ page }) => {
 // tests/auth.teardown.ts
 import { rm } from 'node:fs/promises';
 import { test as teardown } from '@playwright/test';
-import { authDir } from './auth-state';
+import { assertInside, authDir } from './auth-state';
 
 teardown('ログイン状態を消す', async () => {
+  assertInside(authDir);
   await rm(authDir, { recursive: true, force: true });
 });
 ```

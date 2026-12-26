@@ -62,7 +62,7 @@ runs[].status の意味:
 | `severity` | enum | 必須 | `critical` / `high` / `medium` / `low`。**enum 値の意味・判定基準の SSOT は `severity-policy.md`**（本ファイルには複製しない） |
 | `reproduction_steps` | list[string] | 必須 | 環境情報を含む完全な再現手順（第三者が単独で再現できる粒度） |
 | `test_data` | string または map | 必須 | 欠陥を再現させる検証データ（入力値・期待値） |
-| `evidence` | list[string] | 必須 | スクリーンショット・ログ・トレースの相対パス |
+| `evidence` | list[string] | 必須 | スクリーンショット・ログ・実行結果の相対パス（置けない物は `evidence-policy.md` 5.4） |
 | `extras` | map | 任意 | 欠陥診断の文脈情報（stack_trace 等。代表キーは下表・results[] 直下と共通） |
 
 `extras` の代表キー（**results[] 直下・defect 配下で共通**。レベルごとに必要なキーを snake_case で追加してよい）:
@@ -74,6 +74,7 @@ runs[].status の意味:
 | `owasp_category` | セキュリティ | 該当する OWASP カテゴリ |
 | `stack_trace` | ユニット | 失敗時のスタックトレース |
 | `session_findings` | 探索的セッション（`automation: exploratory`） | セッション中の発見事象の一覧（事象・再現性・defect 化有無）。最重要 1 件は defect 本体に記録し、全発見を本キーとセッションシートに残す（規約は `manual-execution.md` 6 章）。defect 化する発見がないセッション（fail に至らない）の発見事象は results[] 直下の `extras.session_findings` に記録する |
+| `confirmed_recordings` | 利用者が録画を渡したケース | パスワードや個人情報が写っていないことを、本人が再生して確かめた録画の一覧。`evidence` に挙げた相対パスと同じ書き方。ここに無い動画は、`record` が受け付けない（受け取り方は `manual-execution.md` 4 章） |
 
 `extras` の使い分け（レベルを問わず共通）:
 

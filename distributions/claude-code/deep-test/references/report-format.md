@@ -72,7 +72,7 @@ test-report_{target-slug}_{yyyyMMdd}.xlsx （Markdown 形式は同名で拡張�
 
 > エビデンス参照はテスト実績データディレクトリ基準の相対パスであり、本報告書からの相対リンクではない。基準ディレクトリは test-results.yaml の実パスから導出して注記に明示する（導出不能時は「実績 YAML と同じ `{target-slug}/`」とフェイルセーフ表記）。
 
-（参考・報告書には出力しない運用知識）エビデンス実体は報告書（セッション作業領域）とは別ディレクトリにあり、外部共有時は `archive_evidence.sh` で evidence 一式をまとめる（data-locations.md 7 章）。
+（参考・報告書には出力しない運用知識）エビデンス実体は報告書（セッション作業領域）とは別ディレクトリにあり、外部共有時は `archive_evidence.sh` で evidence 一式をまとめる（証跡に置かない物は入らない。data-locations.md 7 章）。
 
 手動内訳注記（両形式でレベル別集計表の直下に必ず出力する定型文。件数 X / Y は latest 採用の実施ケースを test-cases.yaml の `automation` で機械集計した値）:
 
@@ -179,7 +179,7 @@ status 列の条件付き書式（推移・レベル別シート共通）:
 | 採用結果 | ケースごとの最新 run 結果（latest）。詳細規則は retest-policy.md |
 | severity 表記 | critical / high / medium / low（判定基準は severity-policy.md。報告書内で独自基準を定義しない） |
 | データ取得 | 集計値は生成スクリプト（report_model.py）が実績 YAML から機械集計した値を用いる（LLM による手計算・手動転記を禁止） |
-| マスキング | エビデンス・再現手順・検証データ・所見・注記本文の転載時は evidence-policy.md のマスク形式を必須適用 |
+| マスキング | ケースの題名・手順・期待値、実行環境、実際の結果、エビデンス・再現手順・検証データ・所見・注記本文の転載時は evidence-policy.md のマスク形式を必須適用 |
 | 所見・注記 | 実行結果に影響しない注釈（annotations）。追記は results_manager.py の annotate サブコマンド経由のみ（スキーマは yaml-schema-results.md 7 章）。0 件なら小節・表とも省略 |
 
 ## 6. 免責注記（両形式必須）

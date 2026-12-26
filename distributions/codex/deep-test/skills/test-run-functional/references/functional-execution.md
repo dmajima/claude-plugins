@@ -92,7 +92,7 @@ fail 判定の確定直後（次ケースへ進む前）に、以下をその場
 
 ---
 
-## 7. automation: playwright-test の実走経路（`npx playwright test`・MCP 経路と併存）
+## 7. automation: playwright-test の実走経路（実走の入口・MCP 経路と併存）
 
 本章は `automation: playwright-test` のケースを実走する経路を定める。1〜6 章の Playwright MCP 経路（`automation: playwright`）とは**併存**し、既存の MCP・manual-assist 経路を置き換えない。各ケースの `automation` 値で経路を選ぶ。
 
@@ -103,32 +103,37 @@ fail 判定の確定直後（次ケースへ進む前）に、以下をその場
 
 ### 7.2 実行（Bash）
 
-- `npx playwright test` を Bash で実行する。対象の絞り込みはプロジェクト単位で `--project`、単一ケースは末尾に `.spec.ts` のパス（必要に応じ `-g <title>`）を指定する
+- 実走は [入口のスクリプト](../../../scripts/run/run-playwright.mjs) から行い、`npx playwright test` を直接起こさない（標準出力やレポートに、入力したパスワードとログイン状態が残るため）。引数・終了コード・トレースが要るときの手順は `${PACKAGE_DIR}/references/playwright-test.md` 2.2
 
 ```bash
-# SUT の project= ルートで対象 spec を実走する例（認証済みプロジェクト・JUnit + line レポート）
-cd "<SUT の project= ルート>" && DEEP_TEST_TASK="<作業 ID>" npx playwright test tests/<対象>.spec.ts --project=authenticated --reporter=line,junit
+# 対象の 1 ケースを、認証済みのプロジェクトで実走する例
+node "${PACKAGE_DIR}/scripts/run/run-playwright.mjs" run \
+  --sut "<SUT の project= ルート>" --target "<target-slug>" --task "<作業 ID>" \
+  --evidence "<{base}/{target-slug}/evidence/{run_id}/{case_id}>" --timeout-sec <timeout_sec> \
+  -- tests/<対象>.spec.ts --project=authenticated
 ```
 
-- `DEEP_TEST_TASK` には、委譲で受け取った作業 ID（`task=`）を渡す。認証フィクスチャのログイン状態が、作業ごとの置き場に分かれる。実行の後に、今の作業の置き場が残っていないかを確かめ、残っていればその分だけを消す（`${PACKAGE_DIR}/references/playwright-test.md` 2.2）。ログイン状態のファイルは読まず、エビデンスへ写さない
+- `--sut` と `--evidence` は絶対パス、`--task` は委譲で受け取った作業 ID（`task=`）。`--` の後ろは Playwright に渡す引数で、必要に応じて `-g <title>` も使う
+- 終わったら、結果に `left` が無いことを確かめる。あれば、消せなかった場所と消し方を引き渡しに書く。ログイン状態と生の出力は読まず、エビデンスへ写さない
 - ヘッドレス・`ignoreHTTPSErrors`・`baseURL`・`storageState` 等は fixtures 基盤側の `playwright.config.ts` で定義済みの前提（playwright-test.md 2 章）。本スキルはこれらを上書きしない
 - Bash 実行の書式は本プラグインの既存 Bash 呼び出し規約（4 章の `curl` 補助確認等）に合わせる。Playwright は node/npx 実行であり Python 子プロセスではないため `run_via_job.sh` ラッパーは不要
 
 ### 7.3 結果マッピングとエビデンス化
 
-| runner の結果 | ケース status |
+| 入口の `outcome` | ケース status |
 |--------------|--------------|
-| 対象テストが全 pass | `pass` |
-| 対象テストに fail が含まれる | `fail`（defect 3 点セットは 4 章に準じて JUnit / トレースから組み立てる） |
-| 設定エラー等でテスト自体が実行されなかった | `blocked` + reason（原因を記録） |
+| `passed` | `pass` |
+| `failed` | `fail`（defect 3 点セットは 4 章に準じて、`tests[].errors` と失敗時の画像から組み立てる） |
+| `not-run` / `timed-out` / `refused` | `blocked` + reason（`errors`・`support`・`message` の原因を記録） |
+| `not-installed` | `skipped` + reason（7.4） |
 
-- エビデンス: `npx playwright test` の stdout / stderr ログ・JUnit XML・HTML レポート（`playwright-report/`）・失敗時のトレース / スクリーンショットを `evidence/{run_id}/{case_id}/` へ保存する（テストランナー実行時のエビデンス収集は `${PACKAGE_DIR}/references/execution-policy.md` 7 章に準ずる。命名例: `80_playwright-stdout.txt` / `81_junit.xml`）
+- エビデンス: 入口が `evidence/{run_id}/{case_id}/` に置いた、選んだ項目だけの結果（`80_playwright-result.json`）と画面の画像（`81_screenshot.png`）。標準出力の `evidence` のパスを、そのまま実績に書く。標準出力・トレース・HTML レポートは保存しない（`${PACKAGE_DIR}/references/evidence-policy.md` 5.4）
 - 前提不足で実走しないときも、必須の `executed_by` は選択した経路 `playwright-test` を示す。`status: skipped` と具体的な `reason` を併記し、実行・合格件数には含めない。
 - `executed_by` は `playwright-test` を記録する（`playwright-mcp` と混同しない）。`duration_sec` は runner の実行時間を用いる
 
 ### 7.4 SKIPPED 規範（実行手段不在時・偽装禁止）
 
-- Playwright 本体・テストランナー（`npx playwright test`）が未導入、または `fixtures.yaml` / SUT テストコードが不在の場合は、実行を偽装せず当該ケースを `skipped` + reason で返す（`${PACKAGE_DIR}/references/execution-policy.md` 2 章・`playwright-test.md`）。「未実施」を「問題なし」と書かない
+- Playwright 本体・テストランナー（`@playwright/test`）が未導入、または `fixtures.yaml` / SUT テストコードが不在の場合は、実行を偽装せず当該ケースを `skipped` + reason で返す（`${PACKAGE_DIR}/references/execution-policy.md` 2 章・`playwright-test.md`）。「未実施」を「問題なし」と書かない
 
 ---
 
@@ -143,4 +148,4 @@ cd "<SUT の project= ルート>" && DEEP_TEST_TASK="<作業 ID>" npx playwright
 | `${PACKAGE_DIR}/references/severity-policy.md` | severity 判定基準（唯一の SSOT） |
 | `${PACKAGE_DIR}/references/yaml-schema-results.md` | status enum・defect フィールド定義 |
 | `${PACKAGE_DIR}/references/test-levels.md` | 単体テストの定義・入口/出口基準・主な確認観点（4.2 節） |
-| `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml の実行規約・認証/モック/シードのパターン（7 章の playwright-test 実走経路） |
+| `${PACKAGE_DIR}/references/playwright-test.md` | Playwright Test + fixtures.yaml の実行規約・認証/モック/シードのパターン（7 章の playwright-test 実走経路） |

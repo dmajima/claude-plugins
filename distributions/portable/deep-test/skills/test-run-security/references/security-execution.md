@@ -170,7 +170,7 @@ curl -sk -I "https://localhost:5001/" | grep -iE '^(content-security-policy|x-fr
 | context | 構成 | 用途 |
 |---------|------|------|
 | 認証済み | 本体プロジェクトの `use.storageState`（auth フィクスチャが `auth.setup.ts` で保存した storageState を再利用） | 認証前提の機能が正しく利用でき、権限境界が保たれるか |
-| 未認証 | storageState を与えないプロジェクト（新規 context・ログインなし） | 保護リソースへ未認証で到達できてしまわないか（認可不備の検出） |
+| 未認証 | storageState を与えないプロジェクト（新規 context・ログインなし。設定例は `${PACKAGE_DIR}/references/playwright-test.md` 2.1 の `unauthenticated`） | 保護リソースへ未認証で到達できてしまわないか（認可不備の検出） |
 
 - **未認証アクセス制御**（2.1）: 未認証 context で保護 URL へアクセスし、到達できず（リダイレクト / 401 / 403 等）が期待どおりか検証する。認証済み context では正しく到達できることを対で確認する。**到達可否の観察に留め、到達後にデータを改変しない**（0.2 禁止操作は不変）
 - **セッション無効化**（2.2）: storageState を意図的に無効化（期限切れ / ログアウト相当）した context で保護 URL への再アクセスが遮断されるかを検証する
@@ -179,28 +179,34 @@ curl -sk -I "https://localhost:5001/" | grep -iE '^(content-security-policy|x-fr
 
 ### 7.3 実行（Bash）とエビデンス化
 
-- `npx playwright test` を Bash で実行する。認証済み / 未認証は `--project` で切替える。Bash 実行の書式は本プラグインの既存 Bash 呼び出し規約（2.2 / 2.4 の `curl` 観察等）に合わせる。Playwright は node/npx 実行であり `run_via_job.sh` ラッパーは不要
+- 実走は [入口のスクリプト](../../../scripts/run/run-playwright.mjs) から行い、`npx playwright test` を直接起こさない（標準出力やレポートに、入力したパスワードとログイン状態が残るため）。引数・終了コード・トレースが要るときの手順は `${PACKAGE_DIR}/references/playwright-test.md` 2.2
+- 認証済み / 未認証は `--project=` で切替える。プロジェクト名は、先に SUT の `playwright.config.ts` で確かめる（無い名前を渡すと、全てのテストが動かない）。未認証のプロジェクトが無ければ、`blocked` + reason とし、test-fixture での追加を案内する。Playwright は node の実行であり `run_via_job.sh` ラッパーは不要
 
 ```bash
-# 認証済みプロジェクトと未認証プロジェクトで同一の保護アクセス確認 spec を実走する例（JUnit + line レポート）
-cd "<SUT の project= ルート>" && DEEP_TEST_TASK="<作業 ID>" npx playwright test tests/<対象>.spec.ts --project=authenticated --project=unauthenticated --reporter=line,junit
+# 認証済みと未認証のプロジェクトで、同じ保護アクセス確認の spec を実走する例
+node "${PACKAGE_DIR}/scripts/run/run-playwright.mjs" run \
+  --sut "<SUT の project= ルート>" --target "<target-slug>" --task "<作業 ID>" \
+  --evidence "<{base}/{target-slug}/evidence/{run_id}/{case_id}>" --timeout-sec <timeout_sec> \
+  -- tests/<対象>.access.spec.ts --project=authenticated --project=unauthenticated
 ```
 
-- `DEEP_TEST_TASK` には、委譲で受け取った作業 ID（`task=`）を渡す。認証フィクスチャのログイン状態が、作業ごとの置き場に分かれる。実行の後に、今の作業の置き場が残っていないかを確かめ、残っていればその分だけを消す（`${PACKAGE_DIR}/references/playwright-test.md` 2.2）。ログイン状態のファイルは読まず、エビデンスへ写さない
+- `--sut` と `--evidence` は絶対パス、`--task` は委譲で受け取った作業 ID（`task=`）。`--` の後ろは Playwright に渡す引数で、必要に応じて `-g <title>` も使う
+- 終わったら、結果に `left` が無いことを確かめる。あれば、消せなかった場所と消し方を引き渡しに書く。ログイン状態と生の出力は読まず、エビデンスへ写さない
 
-| runner の結果 | ケース status |
+| 入口の `outcome` | ケース status |
 |--------------|--------------|
-| 期待どおりの認可挙動（未認証は遮断・認証済みは到達）で全 pass | `pass` |
-| 未認証で保護リソースに到達等の欠陥を検出 | `fail`（`extras.owasp_category` を記録・severity は severity-policy.md 4.2・JUnit / トレースから 3 点セットを組み立てる） |
-| 設定エラー等でテスト自体が実行されなかった | `blocked` + reason |
+| `passed`（期待どおりの認可挙動。未認証は遮断・認証済みは到達） | `pass` |
+| `failed`（未認証で保護リソースに到達等の欠陥を検出） | `fail`（`extras.owasp_category` を記録・severity は severity-policy.md 4.2・`tests[].errors` と失敗時の画像から 3 点セットを組み立てる） |
+| `not-run` / `timed-out` / `refused` | `blocked` + reason |
+| `not-installed` | `skipped` + reason（7.4） |
 
-- エビデンス: stdout / stderr ログ・JUnit XML・HTML レポート・失敗時トレース / スクリーンショットを `evidence/{run_id}/{case_id}/` へ保存する（テストランナー実行時のエビデンス収集は `${PACKAGE_DIR}/references/execution-policy.md` 7 章に準ずる。命名例: `80_playwright-stdout.txt` / `81_junit.xml`）。保存前に storageState 値・トークン・Set-Cookie 等の機微情報をマスクする（5 章）
+- エビデンス: 入口が `evidence/{run_id}/{case_id}/` に置いた、選んだ項目だけの結果（`80_playwright-result.json`）と画面の画像（`81_screenshot.png`）。標準出力の `evidence` のパスを、そのまま実績に書く。標準出力・トレース・HTML レポートは保存しない（`${PACKAGE_DIR}/references/evidence-policy.md` 5.4）。ほかの記録を残す場合は、保存前にトークン・Set-Cookie 等の機微情報をマスクする（5 章）
 - 前提不足で実走しないときも、必須の `executed_by` は選択した経路 `playwright-test` を示す。`status: skipped` と具体的な `reason` を併記し、実行・合格件数には含めない。
 - `executed_by` は `playwright-test` を記録する（`playwright-mcp` と混同しない）
 
 ### 7.4 SKIPPED 規範（実行手段不在時・偽装禁止）
 
-- Playwright 本体・テストランナー（`npx playwright test`）が未導入、または `fixtures.yaml`（認証フィクスチャ）/ SUT テストコードが不在の場合は、実行を偽装せず当該ケースを `skipped` + reason で返す（`${PACKAGE_DIR}/references/execution-policy.md` 2 章・`playwright-test.md`）。「未実施」を「問題なし」と書かない
+- Playwright 本体・テストランナー（`@playwright/test`）が未導入、または `fixtures.yaml`（認証フィクスチャ）/ SUT テストコードが不在の場合は、実行を偽装せず当該ケースを `skipped` + reason で返す（`${PACKAGE_DIR}/references/execution-policy.md` 2 章・`playwright-test.md`）。「未実施」を「問題なし」と書かない
 - 対象外領域（ペネトレーションテスト・SCA・SAST）を playwright-test 経路の pass で「問題なし」と結論しないのは MCP 経路と同じ（3 章・`test-levels.md` 8 章）
 
 ---
@@ -216,4 +222,4 @@ cd "<SUT の project= ルート>" && DEEP_TEST_TASK="<作業 ID>" npx playwright
 | `${PACKAGE_DIR}/references/playwright-mcp.md` | browser_network_requests / browser_handle_dialog・エビデンス出力 |
 | `${PACKAGE_DIR}/references/data-locations.md` | エビデンス移送（5 章）・パス規約 |
 | `${PACKAGE_DIR}/references/yaml-schema-results.md` | results / defect / extras（owasp_category） |
-| `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml（認証フィクスチャ storageState）の実行規約（7 章の playwright-test 実走経路） |
+| `${PACKAGE_DIR}/references/playwright-test.md` | Playwright Test + fixtures.yaml（認証フィクスチャ storageState）の実行規約（7 章の playwright-test 実走経路） |
