@@ -101,7 +101,7 @@
             "$ref": "#/$defs/path"
           },
           "uniqueItems": true,
-          "description": "導入先の自己診断に使う試験（core/ からの相対）"
+          "description": "導入先の自己診断に使う試験（core/ からの相対）。試験だけを置くフォルダを書くと、その下の全部"
         },
         "references": {
           "type": "array",

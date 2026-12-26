@@ -2,7 +2,7 @@
 import { posix } from 'node:path'
 import { byteOrder, decode, json, listDigest, sha256, targetTitles, treeSha } from './files.mjs'
 import { agentOverlayFields, guideMarker, handler, hostNotes, mcpSchemaUri, outputRules, pluginSchemaUri, requirementsMarker } from './rules.mjs'
-import { testPath } from './model.mjs'
+import { bundledTest, testPath } from './model.mjs'
 import { overlayFrontmatter } from './text.mjs'
 
 const pick = (source, keys) => Object.fromEntries(keys.filter(key => source[key] !== undefined).map(key => [key, source[key]]))
@@ -191,7 +191,6 @@ export function emitTarget(model, target, report) {
   const adapter = model.adapters[target]
   const groups = model.classes[target]
   const out = new Output(target, model.name, report)
-  const bundled = new Set(model.selection.bundle?.tests ?? [])
   for (const [id, reason] of Object.entries(groups.reasons)) out.excluded.push({ id, reason })
   const kinds = new Set()
 
@@ -199,7 +198,7 @@ export function emitTarget(model, target, report) {
     const from = `${model.core}/${path}`
     const parts = path.split('/')
     if (['plugin.json', 'features.json', 'mcp.json', 'README.md'].includes(path)) continue
-    const kind = parts[0] === 'evals' || (parts[0] === 'skills' && parts[2] === 'evals') ? 'evals' : testPath(path) && !bundled.has(path) ? 'tests' : null
+    const kind = parts[0] === 'evals' || (parts[0] === 'skills' && parts[2] === 'evals') ? 'evals' : testPath(path) && !bundledTest(model.selection, path) ? 'tests' : null
     if (kind) {
       kinds.add(kind)
       continue
@@ -225,7 +224,7 @@ export function emitTarget(model, target, report) {
       out.add(path, text, from, Object.keys(extra).length ? 'overlay' : 'copy')
       continue
     }
-    out.add(path, data, from, bundled.has(path) ? 'bundle' : 'copy')
+    out.add(path, data, from, testPath(path) ? 'bundle' : 'copy')
   }
   for (const kind of Object.keys(withheld)) if (kinds.has(kind)) out.excluded.push({ id: `files:${kind}`, reason: withheld[kind] })
   for (const { from, to } of model.selection.bundle?.references ?? []) {

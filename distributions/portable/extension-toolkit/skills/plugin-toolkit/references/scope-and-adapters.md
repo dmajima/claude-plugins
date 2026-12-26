@@ -12,7 +12,7 @@
 | `shared` | `sources/_shared/` から複製する共有スクリプト。フックがあれば `launch`、作業 ID の採番を使うなら `work` |
 | `restrictions` | 制限を付けたスキルと、その種類。書き方は [ホスト固有の項目と制限](../../skill-toolkit/references/frontmatter-and-scope.md) |
 | `dependencies` | 無いとプラグイン全体が起動できない、ほかのプラグイン。基準は [依存の判断基準](../../../references/policies/dependencies-policy.md) |
-| `bundle` | ふだんは配らないものを配る宣言。`tests` は導入先の自己診断に使う試験、`references` はスキルの中へ複製する共有資料 |
+| `bundle` | ふだんは配らないものを配る宣言。`tests` は導入先の自己診断に使う試験（ファイルか、試験だけを置くフォルダ）、`references` はスキルの中へ複製する共有資料 |
 | `targets` | 配布先ごとの分類（2 節） |
 
 ## 2. 配布先ごとの分類

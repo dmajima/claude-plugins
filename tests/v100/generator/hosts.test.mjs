@@ -254,6 +254,20 @@ describe('V100-06(a) 配布先ごとの構成', { concurrency: 6 }, () => {
     for (const target of allTargets) assert.deepEqual(filesOf(root, target).filter(path => path.endsWith('.test.mjs')), ['scripts/lib/doctor.test.mjs'], target)
   })
 
+  test('V100-06(a) 試験のフォルダを宣言すると、その下の全部が入り、ほかの試験は入らない', async t => {
+    const root = await source(t)
+    // 名前の頭が同じだけの、隣のフォルダ（tests と tests-old）は別のもの。
+    const doctor = ['scripts/doctor/tests/README.md', 'scripts/doctor/tests/fixtures/a.json', 'scripts/doctor/tests/run.mjs']
+    for (const path of doctor) write(root, `${core()}/${path}`, path.endsWith('.json') ? '{}\n' : '自己診断\n')
+    for (const path of ['scripts/lib/tests/other.mjs', 'scripts/doctor/check.test.mjs']) write(root, `${core()}/${path}`, '// 試験\n')
+    editJson(root, targetsFile(), data => { data.bundle = { tests: ['scripts/doctor/tests'] } })
+    assertPassed(await build(root))
+    for (const target of allTargets) {
+      assert.deepEqual(filesOf(root, target).filter(path => path.startsWith('scripts/doctor/')).sort(), doctor, target)
+      assert.ok(!filesOf(root, target).includes('scripts/lib/tests/other.mjs'), target)
+    }
+  })
+
   test('V100-06(a) 複数の Skill をまたぐ評価（core/evals/）も、配布物に入れない', async t => {
     const root = await source(t)
     write(root, `${core()}/evals/case-01_all.md`, '# 評価\n')

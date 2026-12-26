@@ -1,6 +1,6 @@
 // 配布物（生成した結果か、置いてあるもの）を、ファイルの内容だけから検査する。正本は見ない。
 import { decode, outputOf } from './files.mjs'
-import { checkKind, checkSkillText, checkTexts, testPath } from './model.mjs'
+import { bundledTest, checkKind, checkSkillText, checkTexts, testPath } from './model.mjs'
 import { hostNotes, hostWords, mcpSchemaUri, outputRules, schemas } from './rules.mjs'
 import { validateSchema } from './schema.mjs'
 import { findExpansion, findInvisible, isExternal, isText, links, proseLines, resolveLink } from './text.mjs'
@@ -19,7 +19,7 @@ export function inspectOutput(target, name, files, report, model = null) {
     const entry = path.split('/')[0]
     if (!rules.allowed.includes(entry)) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`)
     else checkKind(path, root, report, { standard: target !== 'claude-code' })
-    if (/^skills\/[^/]+\/evals\//.test(path) || (testPath(path) && !model?.selection.bundle?.tests?.includes(path))) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`, '評価と試験は配布しない')
+    if (/^skills\/[^/]+\/evals\//.test(path) || (testPath(path) && !bundledTest(model?.selection, path))) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`, '評価と試験は配布しない')
     if (rules.namespace && path.startsWith(rules.namespace + '/') && !path.startsWith(rules.hooks + '/')) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`)
     if (rules.hooks && path.startsWith(rules.hooks + '/') && !['hooks.json', 'run.mjs'].includes(path.slice(rules.hooks.length + 1))) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`)
   }
