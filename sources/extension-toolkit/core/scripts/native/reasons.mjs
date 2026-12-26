@@ -1,3 +1,5 @@
+import { redact } from './secrets.mjs'
+
 // 理由コードの一覧。[区分, 重さ, 意味]。重さは error（不合格）・skipped（未検査）・warning・info。
 // 区分は validate が別々に判定する単位。規格への適合（standard）と、この設計のリリース条件（release）を混ぜない。
 export const reasons = {
@@ -83,6 +85,7 @@ export const reasons = {
   HOST_EXPANSION: ['safety', 'error', 'SKILL.md の本文に、Claude Code が置換・実行する形がある'],
   HOST_EXPANSION_NOTE: ['safety', 'info', '同梱資料に、Claude Code の置換・実行の形がある（説明なら問題ない）'],
   SECRET_VALUE: ['safety', 'error', '秘密値の形をした文字列がある（値は表示しない）'],
+  SECRET_UNCHECKED: ['safety', 'skipped', '大きすぎるので、秘密値の有無を確かめていない'],
   PERSONAL_DATA: ['safety', 'error', '証跡に、個人の値（利用者のホームのパスか、メールアドレス）がある'],
   PERSONAL_LIKELY: ['safety', 'info', '個人の値かもしれない文字列がある。人が確かめる'],
   // 生成差分
@@ -138,8 +141,10 @@ export class Report {
   // 正本を読めないなどで、調べられなかった区分。指摘が無くても、合格にしない。
   unexamined = new Set()
 
-  add(code, where, detail = '') {
+  add(code, place, about = '') {
     if (!Object.hasOwn(reasons, code)) throw Error(`理由コードが一覧に無い: ${code}`)
+    // 説明には、調べたファイルの中身や名前が写ることがある。
+    const [where, detail] = [redact(place), redact(about)]
     const [category, severity, meaning] = reasons[code]
     if (!this.items.some(item => item.code === code && item.where === where && item.detail === detail)) {
       this.items.push({ code, category, severity, where, meaning, detail })

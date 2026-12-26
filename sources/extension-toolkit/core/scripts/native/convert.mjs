@@ -173,9 +173,9 @@ export function convertLegacy(name, files, entries = {}) {
     const folder = adapterOf(target, name)
     put(`${folder}/adapter.json`, {
       formatVersion: 1, target, os: ['windows', 'linux'], host: defaults.host, runtimes: [],
-      ...(defaults.catalog && { catalog: { ...defaults.catalog, id: entries.markets?.[target] ?? 'dmajima-copilot-plugins' } }), ...(Object.keys(display).length && { display })
+      ...(defaults.catalog && { catalog: { ...defaults.catalog, id: marketOf(entries, target) } }), ...(Object.keys(display).length && { display })
     })
-    put(`${folder}/readme.md`, installGuide(target, name, entries.markets?.[target] ?? 'dmajima-copilot-plugins'))
+    put(`${folder}/readme.md`, installGuide(target, name, marketOf(entries, target), entries.place))
     if (usesNotes && !out.has(`${folder}/host.md`)) put(`${folder}/host.md`, genericNotes(target))
     for (const [skill, extra] of Object.entries(overlays)) {
       const fields = target === 'claude-code' ? extra : target === 'copilot' ? Object.fromEntries((restrictions[skill] ?? []).filter(kind => restrictionFields[kind].copilot).map(kind => [restrictionFields[kind].copilot[0], extra[restrictionFields[kind].copilot[0]]])) : {}
@@ -226,11 +226,19 @@ function markReadme(text, note) {
   return result
 }
 
-export function installGuide(target, name, market) {
+// カタログの名前。Copilot CLI 用は旧構成に無いので、ほかのホスト用の名前にそろえる。
+function marketOf({ markets = {} }, target) {
+  if (markets[target]) return markets[target]
+  const [claude, codex] = [markets['claude-code'], markets.codex]
+  return /claude/.test(claude) ? claude.replace('claude', target) : /codex/.test(codex) ? codex.replace('codex', target) : `${claude ?? codex ?? 'local'}-${target}`
+}
+
+// place は、カタログを登録するときの場所（GitHub の <所有者>/<名前> など）。
+export function installGuide(target, name, market, place = '<このカタログの場所>') {
   if (target === 'portable') return 'このディレクトリを、Agent Plugins v1.0.0 に対応したクライアントに指定して読み込む。カタログには載せていない。\n'
-  if (target === 'codex') return `\`\`\`sh\ncodex plugin marketplace add dmajima/claude-plugins\ncodex plugin add ${name}@${market}\n\`\`\`\n`
-  if (target === 'copilot') return `\`\`\`sh\ncopilot plugin marketplace add dmajima/claude-plugins\ncopilot plugin install ${name}@${market}\n\`\`\`\n`
-  return `\`\`\`text\n/plugin marketplace add dmajima/claude-plugins\n/plugin install ${name}@${market}\n\`\`\`\n`
+  if (target === 'codex') return `\`\`\`sh\ncodex plugin marketplace add ${place}\ncodex plugin add ${name}@${market}\n\`\`\`\n`
+  if (target === 'copilot') return `\`\`\`sh\ncopilot plugin marketplace add ${place}\ncopilot plugin install ${name}@${market}\n\`\`\`\n`
+  return `\`\`\`text\n/plugin marketplace add ${place}\n/plugin install ${name}@${market}\n\`\`\`\n`
 }
 
 export function genericNotes(target) {

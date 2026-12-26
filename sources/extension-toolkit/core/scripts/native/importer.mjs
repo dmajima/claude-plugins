@@ -75,6 +75,8 @@ export function convertAt(root, name, commit) {
     if (data) entries.markets[target] = data.name
     entries[key] = data?.plugins?.find(entry => entry.name === name)
   }
+  // 登録の仕方は、ルートの README の案内から採る。GitHub の URL は、どのホストでも使える <所有者>/<名前> にする。
+  entries.place = /marketplace add (?:https:\/\/github\.com\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?(?=[\s`'")]|$)/m.exec(gitText(root, commit, 'README.md') ?? '')?.[1]
   return convertLegacy(name, files, entries)
 }
 

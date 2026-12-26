@@ -2,13 +2,13 @@
 // 新旧の構成が混在していても、プラグインごとの状態（台帳。無ければ配置）に合わせて検査を選ぶ。
 import { readdirSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { catalogEntry, checkCatalogSources, loadCatalog, readmeListing, sourceOfEntry } from './catalog.mjs'
+import { catalogEntry, checkCatalogSources, hasSupport, loadCatalog, readmeListing, sourceOfEntry } from './catalog.mjs'
 import { catalogs, compareVersions, exists, identifier, inside, isDirectory, parseVersion, read, readGit, rootPath, targets, tryGit } from './files.mjs'
 import { foldLedger, readLedger } from './ledger.mjs'
 import { checkCodexDependencies, checkLegacyPackage, checkLegacyVersions, hosts, targetOf } from './legacy.mjs'
 import { supportText } from './publish.mjs'
 import { Report, repositoryCategories, verdictLabels } from './reasons.mjs'
-import { checkChangedSecrets } from './secrets.mjs'
+import { checkChangedSecrets, redact } from './secrets.mjs'
 import { resolveBase, sourceNames, validatePlugin } from './validate.mjs'
 
 const usage = '使い方: node check.mjs [--root <リポジトリ>] [--base <コミット>] [--shared-root <共有の正本を持つリポジトリ>] [--json] [--verbose]'
@@ -153,7 +153,7 @@ function main() {
     counts[target] = catalog.data.plugins.length
   }
   const support = supportText(root, shared)
-  if (support && !lines.join('\n').includes(support)) report.add('CATALOG_SUPPORT', 'README.md')
+  if (support ? !lines.join('\n').includes(support) : hasSupport(lines.join('\n'))) report.add('CATALOG_SUPPORT', 'README.md')
 
   const retired = []
   if (git && readGit(root, 'rev-parse', '--show-prefix') === '') checkWorkArea(root, report)
@@ -183,7 +183,7 @@ function main() {
 }
 
 try { process.exitCode = main() } catch (error) {
-  if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, exitCode: 1, reason: 'FAILED', message: error.message }))
-  else console.error(error.message)
+  if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, exitCode: 1, reason: 'FAILED', message: redact(error.message) }))
+  else console.error(redact(error.message))
   process.exitCode = 1
 }

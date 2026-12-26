@@ -27,6 +27,7 @@ export function build(root, name, report, { shared } = {}) {
   if (!model) return null
   checkHostVersions(root, model, report)
   checkSecrets(root, [sourceOf(name), ...Object.values(model.adapters).map(adapter => adapter.directory), ledgerOf(name), importOf(name)], report)
+  checkSecrets(shared?.root ?? root, model.selection.shared.map(item => `${shared?.directory ?? sharedRoot}/${item}`), report)
   const outputs = Object.keys(model.classes).filter(target => model.adapters[target]).map(target => {
     const output = emitTarget(model, target, report)
     inspectOutput(target, name, output.files, report, model)

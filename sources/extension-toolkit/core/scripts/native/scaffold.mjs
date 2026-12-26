@@ -8,6 +8,7 @@ import { appendEvent, foldLedger, frozenDigest, ledgerText, readLedger } from '.
 import { addAgent, addCommand, addHook, addMcp, addSkill, create, Plan, placeOutputs, requireSource } from './operations.mjs'
 import { record, register, switchPlugin, syncReadme, unregister, withdraw } from './publish.mjs'
 import { pluginCategories, Report, verdictLabels } from './reasons.mjs'
+import { redact } from './secrets.mjs'
 import { build, sourceNames, validatePlugin } from './validate.mjs'
 
 const usage = `使い方: node scaffold.mjs <操作> [--root <リポジトリ>] [--name <プラグイン>] [--apply] [--json]
@@ -162,7 +163,7 @@ function main() {
 }
 
 try { process.exitCode = main() } catch (error) {
-  if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, reason: error.code ?? 'FAILED', message: error.message }))
-  else console.error(error.message)
+  if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, reason: error.code ?? 'FAILED', message: redact(error.message) }))
+  else console.error(redact(error.message))
   process.exitCode = 1
 }

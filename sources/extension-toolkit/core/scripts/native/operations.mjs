@@ -124,7 +124,7 @@ export function create(root, args) {
       formatVersion: 1, target, os: ['windows', 'linux'], host: hosts[target], runtimes: [],
       ...(target !== 'portable' && { catalog: { file: catalogs[target], id: market }, display: { category } })
     })
-    plan.write(`${folder}/readme.md`, installGuide(target, name, market).replaceAll('dmajima/claude-plugins', '<このカタログの場所>'))
+    plan.write(`${folder}/readme.md`, installGuide(target, name, market))
     plan.write(`${folder}/host.md`, genericNotes(target))
   }
   plan.notes.push('新しいプラグインの Skill は、全て公開範囲の拡大に当たる。公開する前に、台帳の承認待ち（record --type pending --from-validate）に書く')

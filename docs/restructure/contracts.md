@@ -133,6 +133,7 @@
 | `HOST_EXPANSION` | 安全 | 不合格 | SKILL.md の本文に、Claude Code が置換・実行する形がある |
 | `HOST_EXPANSION_NOTE` | 安全 | 報告 | 同梱資料に、Claude Code の置換・実行の形がある（説明なら問題ない） |
 | `SECRET_VALUE` | 安全 | 不合格 | 秘密値の形をした文字列がある（値は表示しない） |
+| `SECRET_UNCHECKED` | 安全 | 未検査 | 大きすぎるので、秘密値の有無を確かめていない |
 | `PERSONAL_DATA` | 安全 | 不合格 | 証跡に、個人の値（利用者のホームのパスか、メールアドレス）がある |
 | `PERSONAL_LIKELY` | 安全 | 報告 | 個人の値かもしれない文字列がある。人が確かめる |
 | `OUTPUT_ABSENT` | 生成差分 | 不合格 | 配布物が生成されていない |

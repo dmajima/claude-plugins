@@ -2,7 +2,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { catalogEntry, catalogText, dependents, dropEntry, hostOf, legacySource, loadCatalog, newCatalog, putEntry, removeRow, sourceOfEntry, supportBlock, syncRow, syncSupport } from './catalog.mjs'
+import { catalogEntry, catalogText, dependents, dropEntry, hasSupport, hostOf, legacySource, loadCatalog, newCatalog, putEntry, removeRow, sourceOfEntry, supportBlock, syncRow, syncSupport } from './catalog.mjs'
 import { adapterOf, catalogs, coreOf, decode, gitBlobs, gitTree, importOf, isDirectory, ledgerOf, listDigest, listFiles, outputOf, parse, parseVersion, read, readBytes, sourceOf, targetTitles, targets, tryGit } from './files.mjs'
 import { appendEvent, foldLedger, frozenDigest, ledgerText, readLedger } from './ledger.mjs'
 import { line, Plan, placeOutputs, requireSource, selectTargets, templateRoot } from './operations.mjs'
@@ -66,7 +66,7 @@ function refreshSupport(plan, root, shared, states = {}) {
     catalogOf: target => plan.current(catalogs[target]) ? parse(decode(plan.current(catalogs[target])), catalogs[target]) : null,
     stateOf: name => states[name] ?? foldLedger(readLedger(root, name))
   })
-  if (block) updateReadme(plan, root, text => syncSupport(text, block))
+  if (block || hasSupport(plan.current(readme)?.toString('utf8') ?? '')) updateReadme(plan, root, text => syncSupport(text, block))
 }
 
 const claudeDependencies = (root, data) => name => {

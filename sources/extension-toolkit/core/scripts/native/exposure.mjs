@@ -1,6 +1,7 @@
 // 配布物が利用者とモデルに見せるもの。増えたものを、公開範囲の拡大として数える（設計書 8.2 節）。
-import { decode, gitBlobs, gitTree, outputOf } from './files.mjs'
+import { decode, gitBlobs, gitTree, outputOf, sha256 } from './files.mjs'
 import { hookEvents, outputRules, restrictionFields } from './rules.mjs'
+import { redact } from './secrets.mjs'
 import { parseFrontmatter } from './text.mjs'
 
 const words = value => (Array.isArray(value) ? value : String(value).split(/[,\s]+(?![^(]*\))/)).map(item => item.trim()).filter(Boolean)
@@ -10,6 +11,15 @@ const fields = data => { try { return parseFrontmatter(decode(data).replace(/^\u
 
 // 禁じている道具。減ると、できることが増える。expansions が、減った分を「allowed-again」として数える。
 const denied = '-denied-tool:'
+
+// 接続先。問い合わせ文字列と利用者情報には、秘密値が入り得る。値は書かず、違いが分かるように要約値を添える。
+function placeOf(url) {
+  let parts
+  try { parts = new URL(url) } catch { return redact(url) }
+  const bare = redact(parts.origin + parts.pathname)
+  const hidden = parts.search || parts.hash || parts.username || parts.password || bare.includes('***')
+  return hidden ? `${bare}（書いていない部分の要約値 ${sha256(url).slice(0, 12)}）` : url
+}
 
 // files は Map(パス → 内容)。「種別:名前」の集合を返す。
 export function exposureOf(target, files) {
@@ -49,7 +59,7 @@ export function exposureOf(target, files) {
       }
     }
   }
-  for (const [id, server] of Object.entries(parseJson(files.get(rules.mcp) ?? Buffer.from('null'))?.mcpServers ?? {})) found.add(`mcp:${id}:${server.command ?? server.url}`)
+  for (const [id, server] of Object.entries(parseJson(files.get(rules.mcp) ?? Buffer.from('null'))?.mcpServers ?? {})) found.add(`mcp:${id}:${server.command ?? placeOf(server.url)}`)
   return found
 }
 

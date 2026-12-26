@@ -214,11 +214,14 @@ export function supportBlock(items) {
   return [supportBegin, '## 配布先ごとの対応する版と制限', '', '最低対応版は機能上の下限で、その版での試験はしていない。動作を確認した版との間の版は未確認。macOS は対象外（未実測）。', '', '| プラグイン | 配布先 | 導入 | 最低対応版 | 動作を確認した版 | 使えない機能 |', '|---|---|---|---|---|---|', ...rows, supportEnd].join('\n')
 }
 
+// block が null なら、案内するものが無くなったので、区画ごと外す。
 export function syncSupport(text, block) {
   const from = text.indexOf(supportBegin)
   const to = text.indexOf(supportEnd)
   if ((from < 0) !== (to < 0) || to < from) throw Error('README の生成区画の始まりと終わりが合わない')
+  if (!block) return from < 0 ? text : `${text.slice(0, from).trimEnd()}\n${text.slice(to + supportEnd.length).replace(/^\s*\n/, '\n')}`.trimEnd() + '\n'
   return from < 0 ? `${text.trimEnd()}\n\n${block}\n` : text.slice(0, from) + block + text.slice(to + supportEnd.length)
 }
+export const hasSupport = text => text.includes(supportBegin)
 
 export const catalogText = data => json(data)
