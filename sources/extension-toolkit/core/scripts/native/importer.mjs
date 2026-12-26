@@ -157,6 +157,8 @@ export function planImport(root, name, { from, keepExisting = false, ours = [] }
     }
   }
   const previous = converted?.files
+  // 読んだものの要約値。書く前に、変わっていないことを確かめ直す（計画の間に復元が進むと、「変えない」とみなしたものが古くなる）。
+  const seen = new Map([[recordPath, text === null ? null : sha256(text)]])
   const changes = [], kept = [], conflicts = [], merged = [], review = reviewSince(converted, next)
   const digests = {}
   const chosen = new Set()
@@ -174,6 +176,7 @@ export function planImport(root, name, { from, keepExisting = false, ours = [] }
   }
   for (const path of [...new Set([...next.files.keys(), ...Object.keys(record?.files ?? {})])].sort()) {
     const current = readBytes(root, path)
+    seen.set(path, current && sha256(current))
     const incoming = next.files.get(path) ?? null
     const known = record?.files[path]
     if (incoming) digests[path] = sha256(incoming)
@@ -224,6 +227,6 @@ export function planImport(root, name, { from, keepExisting = false, ours = [] }
   if (unused.length) throw Error(`--ours で指定したファイルは、衝突していない: ${unused.join('、')}。綴りを確かめるか、指定を外す`)
   const updated = { formatVersion: 1, plugin: name, source: { commit: source.commit, tree: source.tree }, files: digests }
   const version = parse(next.files.get(`${coreOf(name)}/plugin.json`).toString('utf8'), 'plugin.json').version
-  return { changes, kept, conflicts, merged, review, notes, record: { path: recordPath, before: text === null ? null : Buffer.from(text), after: Buffer.from(json(updated)) }, again: record !== null, source: { ...source, version }, legacy: [...next.files.keys()].length }
+  return { changes, kept, conflicts, merged, review, notes, seen, record: { path: recordPath, before: text === null ? null : Buffer.from(text), after: Buffer.from(json(updated)) }, again: record !== null, source: { ...source, version }, legacy: [...next.files.keys()].length }
 }
 

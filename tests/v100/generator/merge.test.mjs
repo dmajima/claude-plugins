@@ -2,10 +2,12 @@
 // 期待は、設計書 8.1 節（取り込み・途中で止まったときに何も残さない）と、フェーズ 1 の要件（何度でも取り込め、書き足した部分を失わない）、ADR 0003 から決める。
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
 import { describe, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { adapter, core, ledgerFile, targetsFile } from '../support/example.mjs'
 import { changeLegacy, claudeCatalog, importedRepository, importPlugin, legacyRepository, legacyRoot } from '../support/legacy.mjs'
-import { assertPassed, assertUnchanged, at, cli, cloned, commit, copyFiles, editJson, editText, explain, git, has, initialize, launch, readJson, readText, remove, scaffold, sha256, snapshot, temporary, write } from '../support/repo.mjs'
+import { assertPassed, assertUnchanged, at, cli, cloned, commit, copyFiles, editJson, editText, explain, git, has, initialize, launch, native, readJson, readText, remove, scaffold, sha256, snapshot, temporary, write } from '../support/repo.mjs'
 
 const legacy = t => cloned(t, 'legacy', legacyRepository)
 const imported = t => cloned(t, 'imported', importedRepository)
@@ -167,6 +169,45 @@ describe('V100-10(a) 変換しないもの', { concurrency: 6 }, () => {
     commit(outer, '旧構成の変更')
     assertPassed(await importPlugin(root, 'mini'))
     assert.match(readText(root, skill), /旧構成で足した参照/)
+  })
+})
+
+// 計画の間に復元が進むと、「変えない」とみなしたものが古くなる。台帳だけが「取り込んだ」になり、main の変更が気付かれずに落ちる。
+describe('V100-10(a) 取り込みと、ほかの操作の重なり', { concurrency: 2 }, () => {
+  test('V100-10(a) 読んだ後に正本か記録が前の内容へ戻っていたら、成功と答えない', async t => {
+    const root = await imported(t)
+    const { planImport } = await import(pathToFileURL(join(native, 'importer.mjs')))
+    const { applyChanges } = await import(pathToFileURL(join(native, 'apply.mjs')))
+    const files = [skill, recordFile]
+    const old = files.map(path => readText(root, path))
+    changeLegacy(root, () => editText(root, legacySkill, text => text.replace('- 無し。', '- 旧構成で足した参照。')))
+    assertPassed(await importPlugin(root, 'mini'))
+    // 取り込みが済んだ状態（強制終了した取り込みが、書いていたもの）を読んで計画する。書くものは無い。
+    const plan = planImport(root, 'mini')
+    assert.deepEqual([plan.changes, plan.record.before.equals(plan.record.after)], [[], true], '検体の確かめ')
+    for (const [i, path] of files.entries()) {
+      const now = readText(root, path)
+      write(root, path, old[i]) // 復元が、前の内容へ戻した
+      assert.throws(() => applyChanges(root, 'import', [], { same: plan.seen }), { code: 'PLAN_CONFLICT' }, path)
+      write(root, path, now)
+    }
+    applyChanges(root, 'import', [], { same: plan.seen })
+  })
+
+  test('V100-10(a) 途中で終わった操作が残っていれば、取り込みもほかの操作も、読み始める前に断る', async t => {
+    const root = await imported(t)
+    const area = '.agent/.local/plugins/extension-toolkit/apply'
+    const before = snapshot(root, { except: ['.agent'] })
+    for (const left of ['lock/owner.json', 'journal.json']) {
+      write(root, `${area}/${left}`, { formatVersion: 1, operation: 'import', changes: [] })
+      for (const args of [['import', '--name', 'mini'], ['build', '--name', 'mini'], ['build', '--all'], ['record', '--name', 'mini', '--type', 'release'], ['switch', '--name', 'mini', '--candidate']]) {
+        const result = await cli(root, [...args, '--apply'])
+        assert.equal(result.code, 1, `${left} ${args.join(' ')}\n${explain(result)}`)
+        assert.match(result.data.reason, /LOCKED|JOURNAL_PENDING/, args.join(' '))
+      }
+      remove(root, area)
+    }
+    assertUnchanged(before, snapshot(root, { except: ['.agent'] }), '断った操作が書いた')
   })
 })
 

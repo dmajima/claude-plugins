@@ -95,6 +95,9 @@ export function listedAt(root, commit, target, name) {
   try { return JSON.parse(text.replace(/^\uFEFF/, '')).plugins.some(entry => entry.name === name && sourceOfEntry(target, entry) === newSource(target, name)) } catch { return null }
 }
 
+// 掲載中かどうかを見るコミット。公開の枝があれば、--base によらず、その先頭。無ければ、比べる基準。
+export const publicCommit = (root, base) => ['origin/main', 'main'].map(branch => commitOf(root, branch)).find(Boolean) ?? base
+
 // 基準のコミットの版が、利用者に届いているか。公開の枝に入っているか、そこのカタログが新しい配布物を指しているかで決める。
 // 公開の枝が無いか、カタログを読めなければ、届いているとみなす。
 function isDelivered(root, commit, name) {
@@ -206,9 +209,14 @@ function checkEvidence(root, name, built, ledger, state, base, report) {
     if (!output || !built.model.adapters[target]?.settings) continue
     const live = ledger !== null && listsOutput(root, target, name)
     // 例外と緊急の差し替えは、その内容に限って、実測を後に回せる。差し替えは、戻し先の内容（basis）に実測合格がそろっている場合だけ。
-    // どちらも、掲載中の配布物を急いで直すためのもの（11.4 節）。基準のカタログに載っていなければ、最初の掲載なので、実測が先。
-    const urgent = (base === null || listedAt(root, base, target, name)) && state.urgent.findLast(item => item.version === built.model.manifest.version && item.trees?.[target] === output.tree &&
+    let urgent = state.urgent.findLast(item => item.version === built.model.manifest.version && item.trees?.[target] === output.tree &&
       (item.basis === undefined || (item.basis[target] !== undefined && !evidenceGaps(built.model, target, item.basis[target], state).length)))
+    // どちらも、掲載中の配布物を急いで直すためのもの（11.4 節）。公開の枝のカタログに載っていなければ、最初の掲載なので、実測が先。
+    const place = urgent && publicCommit(root, base)
+    try { if (place && !listedAt(root, place, target, name)) urgent = undefined } catch (error) {
+      if (error.code !== 'GIT_UNREADABLE') throw error
+      report.unexamined.add('evidence') // 一部だけを取得した複製。載っているかを確かめられない
+    }
     for (const { id, absent, failures } of evidenceGaps(built.model, target, output.tree, state)) {
       if (failures.length) report.add('EVIDENCE_FAILED', where, `${target} の ${id}: ${failures.join('、')}`)
       else report.add(!live ? 'EVIDENCE_PENDING' : urgent ? 'EVIDENCE_DEFERRED' : 'EVIDENCE_REQUIRED', where, `${target} の ${id}: ${absent.join('、')}${live && urgent ? `。${dueText(urgent.due)}` : ''}`)

@@ -1,6 +1,7 @@
 // V100-10(a)・V100-13(a) 差し替え・台帳・作成の操作のうち、確かめていないことを確かめたことにしてしまう形。
 // 期待は、設計書 5.5 節（README と補足に書くもの）・8.1 節・8.3 節・9.2 節（証拠の段）・11.2〜11.4 節と、試験計画の 4.1 から決める。
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { describe, test } from 'node:test'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -113,6 +114,10 @@ describe('V100-13(a) 差し替え', { concurrency: 4 }, () => {
     append()
     assertRejected(await validate(root), 'EVIDENCE_REQUIRED', { message: '切り替えた後の例外' })
     assertRejected(await check(root), 'EVIDENCE_REQUIRED', { message: '切り替えた後の例外（全体の検査）' })
+    // 比べる基準に、切り替えた後の枝のコミットを渡しても同じ。公開の枝のカタログで決める（構造変更ブランチ向けの PR では、CI が枝の先頭を渡す）。
+    const ahead = commit(root, '例外を書いた枝')
+    await refused(root, () => record(root, 'exception', exception, '--base', ahead), /掲載中/, '枝の先頭を基準に渡す')
+    assertRejected(await validate(root, '--base', ahead), 'EVIDENCE_REQUIRED', { message: '枝の先頭を基準に渡す' })
     // 取り下げを公開したものを載せ直すときも、実測が先。
     const stopped = await switched(t)
     assertPassed(await change(stopped, 'withdraw', '--reason', '止める'))
@@ -250,6 +255,28 @@ test('V100-13(a) 機能の書かれていない不合格と、実機より前の
   assertRejected(await validate(root), 'EVIDENCE_FAILED', { detail: 'V100-11', message: '違う経路の合格の後' })
   assertPassed(await say([passed]))
   assertPassed(await preview(), '同じ組み合わせの合格の後')
+})
+
+// 一部だけを取得した複製では、公開の枝のカタログの中身が手元に無いことがある。
+test('V100-13(a) 公開の枝のカタログを読めない複製でも、検査は途中で終わらず、確かめられない分だけを未検査にする', async t => {
+  const root = await switched(t)
+  const partialOf = () => {
+    git(root, 'config', 'uploadpack.allowFilter', 'true')
+    const partial = temporary(t)
+    execFileSync('git', ['clone', '-q', '--filter=blob:none', '--branch', 'work', pathToFileURL(root).href, partial], { windowsHide: true, stdio: 'pipe', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null' } })
+    return partial
+  }
+  // カタログだけが、公開の枝と違う。例外の記録が無ければ、見なくてよい。
+  editJson(root, claudeCatalog, data => { data.plugins.find(entry => entry.name === 'other').description = '書き直した説明' })
+  commit(root, 'カタログだけを変えた')
+  assertPassed(await validate(partialOf()), '例外の記録が無い')
+  await revise(root, '1.2.2', '直した内容。')
+  assertPassed(await record(root, 'exception', { reason: '急ぎ', version: '1.2.2', due: '2099-01-31' }))
+  commit(root, '例外')
+  const result = await validate(partialOf())
+  assert.equal(result.code, 2, explain(result))
+  assert.equal(result.data.plugins[0].verdicts.evidence, 'not-checked')
+  assert.ok(coded(result, 'EVIDENCE_DEFERRED').length, explain(result))
 })
 
 // 9.2 節: 機能を含まない対象では、その理由と確認方法を記録する。確かめるものが無いことを、合格と取り違えない。

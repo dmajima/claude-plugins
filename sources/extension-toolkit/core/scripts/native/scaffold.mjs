@@ -1,8 +1,8 @@
 // 操作の入口。既定はプレビューで、--apply を付けたときだけ書く。ネットワークと、Git への書き込みは使わない。
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { applyChanges, recover } from './apply.mjs'
-import { byteOrder, coreOf, ledgerOf, readBytes, rootPath } from './files.mjs'
+import { applyChanges, recover, requireIdle } from './apply.mjs'
+import { byteOrder, coreOf, ledgerOf, readBytes, rootPath, sha256 } from './files.mjs'
 import { planImport } from './importer.mjs'
 import { appendEvent, foldLedger, frozenDigest, ledgerText, readLedger } from './ledger.mjs'
 import { addAgent, addCommand, addHook, addMcp, addSkill, create, newlineNote, Plan, placeOutputs, requireSource } from './operations.mjs'
@@ -119,12 +119,15 @@ function runImport(root, args) {
   }
   const plan = new Plan(root)
   for (const change of [...result.changes, result.record]) if (!(change.before && change.after && change.before.equals(change.after))) plan.changes.set(change.path, change)
+  const written = readBytes(root, ledgerOf(name))
   const ledger = readLedger(root, name)
+  for (const [path, digest] of [...result.seen, [ledgerOf(name), written && sha256(written)]]) if (!plan.changes.has(path)) plan.same.set(path, digest)
   const { source } = result
   const last = [...(ledger?.events ?? [])].reverse().find(event => event.type === 'imported')
   if (last?.source.tree !== source.tree || last?.source.commit !== source.commit) {
     const frozen = frozenDigest(root, source.commit, name)
     const event = { type: 'imported', at: args.at ?? new Date().toISOString().replace(/\.\d+Z$/, 'Z'), source: { commit: source.commit, tree: source.tree, version: source.version }, frozen, ...(result.again && { again: true }) }
+    plan.same.delete(ledgerOf(name))
     plan.changes.set(ledgerOf(name), { path: ledgerOf(name), before: readBytes(root, ledgerOf(name)), after: Buffer.from(ledgerText(appendEvent(ledger, name, event))) })
   }
   plan.notes.push(`${result.again ? '取り込み直し' : '取り込み'}: ${source.revision} の ${source.commit.slice(0, 12)}、plugins/${name} の tree ${source.tree}`, ...result.notes)
@@ -150,6 +153,7 @@ function main() {
   if (rest.length) throw Error(`余分な引数: ${rest.join(' ')}`)
   const root = rootPath(args.root)
   const shared = args['shared-root'] ? { root: rootPath(args['shared-root']), directory: 'sources/_shared' } : undefined
+  if (args.apply && operation !== 'recover') requireIdle(root)
   const simple = { create, 'add-skill': addSkill, 'add-mcp': addMcp, 'add-hook': addHook, 'add-agent': addAgent, 'add-command': addCommand, register, 'sync-readme': syncReadme, unregister, switch: switchPlugin, withdraw }
   if (simple[operation]) return finish(root, operation, simple[operation](root, args, { shared }), args)
   if (operation === 'plan') return runBuild(root, args, shared, false)

@@ -136,8 +136,7 @@ function lock(root, operation) {
   const folder = join(area, 'lock')
   try { mkdirSync(folder) } catch (error) {
     if (error.code !== 'EEXIST') throw error
-    const owner = readOwner(root)
-    throw locked(`ほかの操作が動いているか、前の操作が途中で終わっている: ${owner ? `${owner.operation}（プロセス ${owner.pid}、${owner.startedAt}）` : '所有者の記録なし'}。動いていなければ recover を使う`)
+    throw locked(busy(root))
   }
   writeFileSync(join(folder, 'owner.json'), ownerRecord(operation))
   return () => remove(folder)
@@ -210,6 +209,15 @@ function restore(root, changes) {
   return conflicts
 }
 
+// 書く操作は、計画を始める前にも、これを確かめる。途中で終わった操作か復元が動いている間に読んだものは、すぐに古くなる。
+export function requireIdle(root) {
+  checkArea(root)
+  if (existsSync(inside(root, `${workArea}/lock`))) throw locked(busy(root))
+  if (existsSync(inside(root, `${workArea}/journal.json`)) && !finished(root)) throw unfinished()
+}
+const busy = root => { const owner = readOwner(root); return `ほかの操作が動いているか、前の操作が途中で終わっている: ${owner ? `${owner.operation}（プロセス ${owner.pid}、${owner.startedAt}）` : '所有者の記録なし'}。動いていなければ recover を使う` }
+const unfinished = () => Object.assign(Error('前の操作の変更一覧が残っている。recover で戻してから、やり直す'), { code: 'JOURNAL_PENDING' })
+
 // changes は [{ path, before, after }]（内容は Buffer か null）。before は計画したときの内容。same は、変えなくてよいとみなしたパスと要約値。
 // 計画はロックの前に作るので、その間にほかの操作か復元が進んでいれば、どちらも古くなっている。書く前に、全て確かめ直す。
 // onStep は試験が途中の失敗を起こすための差し込み口で、コマンドからは渡せない。
@@ -219,7 +227,7 @@ export function applyChanges(root, operation, changes, { same = new Map(), onSte
   const checkSame = () => { for (const [path, digest] of same) if (digestOf(readBytes(root, path)) !== digest) throw conflict(path) }
   if (!wanted.length) {
     // 書くものが無ければ、何も作らない。ただし、ほかの操作の途中なら、「変わらない」とは言えない。
-    if (['lock', 'journal.json'].some(name => existsSync(inside(root, `${workArea}/${name}`)))) throw locked('ほかの操作が動いているか、前の操作が途中で終わっている。動いていなければ recover を使う')
+    requireIdle(root)
     checkSame()
     return { written: [], ignored: true }
   }
@@ -231,7 +239,7 @@ export function applyChanges(root, operation, changes, { same = new Map(), onSte
   let done = false
   const left = [] // 片付けられなかったもの。変更は済んでいるので、失敗にはしない
   try {
-    if (pending(root)) throw Object.assign(Error('前の操作の変更一覧が残っている。recover で戻してから、やり直す'), { code: 'JOURNAL_PENDING' })
+    if (pending(root)) throw unfinished()
     for (const { path, before } of wanted) if (digestOf(readBytes(root, path)) !== digestOf(before)) throw conflict(path)
     checkSame()
     // 変更一覧が無いのに残っている控えは、片付けの途中か、書き始める前に終わった操作のもの。

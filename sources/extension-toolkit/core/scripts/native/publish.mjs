@@ -10,7 +10,7 @@ import { line, Plan, placeOutputs, requireSource, selectTargets, templateRoot } 
 import { Report } from './reasons.mjs'
 import { findPersonal, findSecrets } from './secrets.mjs'
 import { filesAt } from './exposure.mjs'
-import { build, evidenceGaps, listedAt, resolveBase, sourceNames, validatePlugin } from './validate.mjs'
+import { build, evidenceGaps, listedAt, publicCommit, resolveBase, sourceNames, validatePlugin } from './validate.mjs'
 
 const readme = 'README.md'
 const toolkitName = 'extension-toolkit'
@@ -311,8 +311,8 @@ export function withdraw(root, args, { shared } = {}) {
     for (const { path, after } of placeOutputs(root, name, built).list) after === null ? plan.remove(path) : plan.write(path, after, { update: true })
     for (const target of chosen) putCatalog(plan, root, target, built.model)
     event = { type: 'withdrawn', at: now(args), mode: 'replaced', catalogs: chosen, reason, version: args.version, restored: commit, trees: treesOf(built.outputs), ...(Object.keys(basis).length && { basis }), due: args.due }
-    const base = resolveBase(root, args.base)
-    if (base && !chosen.some(target => listedAt(root, base, target, name))) plan.notes.push('公開の枝のカタログに載っていないので、実測を後に回せない。検査は EVIDENCE_REQUIRED になる。まだ届いていないものは、直して測り直す')
+    const place = publicCommit(root, resolveBase(root, args.base))
+    if (place && !chosen.some(target => listedAt(root, place, target, name))) plan.notes.push('公開の枝のカタログに載っていないので、実測を後に回せない。検査は EVIDENCE_REQUIRED になる。まだ届いていないものは、直して測り直す')
     const others = sourceNames(root).filter(other => other !== name)
     if (name === toolkitName && others.length) plan.notes.push(`生成器の正本も戻る。ほかのプラグインの配布物も変わり得るので、適用の後に plan --all で確かめる。変わるものは版を上げて build し、掲載しているものは期限つきの例外を記録する（${others.join('・')}）`)
     else plan.notes.push('生成器が原因の不具合なら、extension-toolkit の正本も戻してから、もう一度 build する')
@@ -381,9 +381,9 @@ export function record(root, args, input, { shared } = {}) {
   const next = appendEvent(ledger, name, { type, at: now(args), ...body })
   // 例外の対象は、凍結した旧構成と、掲載中の配布物だけ（設計書 11.4 節）。掲載中かどうかは、台帳の記録でなく、公開の枝のカタログで決める。
   if (type === 'exception' && body.version !== undefined) {
-    const base = resolveBase(root, args.base)
-    if (!base) throw Error('公開の枝が無いので、掲載中かを確かめられない。--base で、公開中の状態のコミットを指定する')
-    if (!Object.keys(catalogs).some(target => body.trees[target] && listedAt(root, base, target, name))) throw Error('例外で実測を後に回せるのは、掲載中の配布物だけ。公開の枝のカタログに、この配布物が載っていない。まだ掲載していないものは、実測してから載せる')
+    const place = publicCommit(root, resolveBase(root, args.base))
+    if (!place) throw Error('公開の枝が無いので、掲載中かを確かめられない。--base で、公開中の状態のコミットを指定する')
+    if (!Object.keys(catalogs).some(target => body.trees[target] && listedAt(root, place, target, name))) throw Error('例外で実測を後に回せるのは、掲載中の配布物だけ。公開の枝のカタログに、この配布物が載っていない。まだ掲載していないものは、実測してから載せる')
   }
   plan.notes.push(...notes)
   plan.write(ledgerOf(name), ledgerText(next), { update: true })
