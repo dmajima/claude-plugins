@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { conform, manifestProblems, relativeLinks, splitSkill } from '../support/oracle.mjs'
-import { output, placeShared, sourceRepository, targetsFile } from '../support/example.mjs'
-import { allTargets, assertPassed, at, cli, cloned, commit, copyFiles, difference, filesUnder, git, has, initialize, launch, native, readJson, readText, repository, snapshot, write } from '../support/repo.mjs'
+import { ledgerFile, output, placeShared, setVersion, sourceRepository, targetsFile } from '../support/example.mjs'
+import { evidence, recordTest } from '../support/legacy.mjs'
+import { allTargets, assertPassed, at, cli, cloned, commit, copyFiles, difference, editText, filesUnder, git, has, initialize, launch, native, readJson, readText, repository, snapshot, write } from '../support/repo.mjs'
 
 const name = 'extension-toolkit'
 const dist = target => output(target, name)
@@ -24,6 +25,38 @@ async function toolkitRepository(root) {
 }
 const toolkit = t => cloned(t, 'toolkit', toolkitRepository)
 const filesOf = (root, target) => filesUnder(at(root, dist(target)))
+
+// 11.2 節: 生成器の変更が原因の不具合では、生成器も、正常だった内容へ戻して再生成する。
+test('V100-10(a) 生成器を戻す差し替えは、動いている生成器でなく、戻した生成器で配布物を作る', async t => {
+  const root = await toolkit(t)
+  const emit = `sources/${name}/core/scripts/native/emit.mjs`
+  const place = "out.add('README.md', text, where, 'compose')"
+  // 正常だった生成器は、README の終わりに目印を書く。試験で操作に使う生成器（リポジトリのもの）は、書かない。
+  const good = readText(root, emit).replace(place, "out.add('README.md', text + '\\n正常だった生成器の目印\\n', where, 'compose')")
+  assert.notEqual(good, readText(root, emit), '検体の準備')
+  const bad = readText(root, emit)
+  write(root, emit, good)
+  const own = (...args) => launch(process.execPath, [at(root, `sources/${name}/core/scripts/native/scaffold.mjs`), ...args, '--name', name, '--root', root])
+  const done = async (...args) => { const result = await own(...args); assert.equal(result.code, 0, result.stdout + result.stderr) }
+  await done('build', '--apply')
+  await done('record', '--type', 'created', '--apply')
+  await recordTest(root, name, evidence(root, name))
+  await done('register', '--target', 'claude-code,codex', '--marketplace', 'dmajima', '--apply')
+  const from = commit(root, '正常だった版')
+  write(root, emit, bad)
+  setVersion(root, '9.0.0', name)
+  await done('build', '--apply')
+  commit(root, '目印を書かなくなった版')
+  assert.doesNotMatch(readText(root, `${dist('claude-code')}/README.md`), /正常だった生成器の目印/, '検体の確かめ')
+
+  // 実測したときと同じ内容に戻るので、例外の指定は要らない。
+  assertPassed(await cli(root, ['withdraw', '--name', name, '--mode', 'replace', '--from', from, '--version', '9.0.1', '--due', '2099-01-31', '--reason', '生成器の不具合', '--apply']))
+  for (const target of allTargets) assert.match(readText(root, `${dist(target)}/README.md`), /正常だった生成器の目印/, target)
+  assert.deepEqual(Object.keys(readJson(root, ledgerFile(name)).events.at(-1).basis).sort(), [...allTargets].sort())
+  const after = snapshot(root)
+  await done('build', '--apply')
+  assert.deepEqual(difference(after, snapshot(root)), [], '戻した生成器で作り直しても、変わらない')
+})
 
 describe('extension-toolkit の配布物', { concurrency: 4 }, () => {
   test('V100-01(a) extension-toolkit の 3 つの標準形式の manifest は、公式 Schema と 2.2 節の表に適合する', async t => {

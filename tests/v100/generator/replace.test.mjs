@@ -4,10 +4,10 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { adapter, builtRepository, core, ledgerFile, output, placeShared, setVersion } from '../support/example.mjs'
+import { adapter, builtRepository, core, ledgerFile, output, placeShared, setVersion, targetsFile } from '../support/example.mjs'
 import { claudeCatalog, evidence, importedRepository, recordTest, switchedRepository } from '../support/legacy.mjs'
 import { splitSkill } from '../support/oracle.mjs'
-import { assertPassed, assertRejected, assertUnchanged, check, cli, cloned, commit, editText, explain, git, has, initialize, native, readBytes, readJson, readText, remove, sha256, snapshot, temporary, write } from '../support/repo.mjs'
+import { assertPassed, assertRejected, assertUnchanged, check, cli, cloned, commit, editJson, editText, explain, git, has, initialize, native, placedTrees, readBytes, readJson, readText, remove, sha256, snapshot, temporary, write } from '../support/repo.mjs'
 
 const { evidenceGaps } = await import(pathToFileURL(join(native, 'validate.mjs')))
 const switched = t => cloned(t, 'switched', switchedRepository)
@@ -42,27 +42,86 @@ describe('V100-13(a) 差し替え', { concurrency: 4 }, () => {
     const good = git(root, 'rev-parse', 'HEAD')
     await revise(root, '1.2.2', '悪い内容。')
     await refused(root, () => replace(root, good, '1.2.3'), /--due/, '期限なし')
-    for (const due of ['2027-13-40', 'あした', '2027/01/31']) await refused(root, () => replace(root, good, '1.2.3', '--due', due), /due|日付/, due)
-    assertPassed(await replace(root, good, '1.2.3', '--due', '2027-01-31'))
+    for (const due of ['2099-13-40', 'あした', '2099/01/31']) await refused(root, () => replace(root, good, '1.2.3', '--due', due), /due|日付/, due)
+    assertPassed(await replace(root, good, '1.2.3', '--due', '2099-01-31'))
     const deferred = await validate(root)
     assertPassed(deferred, '期限つきで、実測を後に回す')
-    assert.ok(coded(deferred, 'EVIDENCE_DEFERRED').some(item => item.detail.includes('2027-01-31')), explain(deferred))
+    assert.ok(coded(deferred, 'EVIDENCE_DEFERRED').some(item => item.detail.includes('2099-01-31')), explain(deferred))
   })
 
   test('V100-13(a) 実測合格の記録が無い内容へは、例外と明示しない限り戻さない。例外は台帳に残る', async t => {
     const root = await switched(t)
     const untested = await revise(root, '1.2.2', '実測していない版。')
     await revise(root, '1.2.3', '悪い内容。')
-    await refused(root, () => replace(root, untested, '1.2.4', '--due', '2027-01-31'), /--exception/, '実測の無い戻し先')
-    assertPassed(await replace(root, untested, '1.2.4', '--due', '2027-01-31', '--exception'))
+    await refused(root, () => replace(root, untested, '1.2.4', '--due', '2099-01-31'), /--exception/, '実測の無い戻し先')
+    assertPassed(await replace(root, untested, '1.2.4', '--due', '2099-01-31', '--exception'))
     const [replaced, exception] = events(root).slice(-2)
-    assert.deepEqual([replaced.type, replaced.mode, exception.type, exception.version, exception.due], ['withdrawn', 'replaced', 'exception', '1.2.4', '2027-01-31'])
+    assert.deepEqual([replaced.type, replaced.mode, exception.type, exception.version, exception.due], ['withdrawn', 'replaced', 'exception', '1.2.4', '2099-01-31'])
     assert.ok(exception.reason && exception.followUp)
     assertPassed(await validate(root), '例外の期限まで')
     commit(root, '差し替え')
     // 例外で通るのは、差し替えた内容だけ。
     await revise(root, '1.2.5', '次の変更。')
     assertRejected(await validate(root), 'EVIDENCE_REQUIRED')
+  })
+
+  test('V100-13(a) 作り直すと、実測したときと違う内容になる戻し先は、例外と明示しない限り使わない（11.2・11.4 節）', async t => {
+    const root = await switched(t)
+    // 正本だけを変えて、配布物を作り直さずにコミットした所。置いてある配布物は、実測した 1.2.1 のまま。
+    editText(root, `${core('mini')}/skills/mini/README.md`, text => `${text}\n実測していない行。\n`)
+    const half = commit(root, '作り直していない正本')
+    await refused(root, () => replace(root, half, '1.3.0', '--due', '2099-01-31'), /skills\/mini\/README\.md[\s\S]*--exception/, '正本と配布物が合わない戻し先')
+    assertPassed(await replace(root, half, '1.3.0', '--due', '2099-01-31', '--exception'))
+    const [replaced, exception] = events(root).slice(-2)
+    assert.ok(!replaced.basis?.['claude-code'] && !replaced.basis?.codex, '実測した内容だと書かない')
+    assert.match(exception.followUp, /skills\/mini\/README\.md/)
+    assertPassed(await validate(root), '例外の期限まで')
+  })
+
+  test('V100-13(a) 共有の正本だけが実測のときと違う差し替えも、例外か --with-shared が要る', async t => {
+    const root = await switched(t)
+    assertPassed(await cli(root, ['add-hook', '--name', 'mini', '--feature', 'tell', '--kind', 'advice', '--target', 'claude-code,codex', '--event', 'Stop', '--description', '知らせる', '--apply']))
+    setVersion(root, '1.2.2', 'mini')
+    assertPassed(await cli(root, ['build', '--name', 'mini', '--apply']))
+    assertPassed(await change(root, 'record', '--type', 'pending', '--from-validate', '--reason', '試験'))
+    await recordTest(root, 'mini', evidence(root, 'mini'))
+    assertPassed(await change(root, 'sync-readme', '--target', 'claude-code,codex'))
+    const good = commit(root, 'フックを足して、実測した')
+    assertPassed(await validate(root), '検体の確かめ')
+    editText(root, 'sources/_shared/launch/launch.sh', text => `${text}# 実測していない行\n`)
+    commit(root, '共有の正本だけを変えた')
+    await refused(root, () => replace(root, good, '1.2.3', '--due', '2099-01-31'), /launch\.sh[\s\S]*--with-shared/, '共有の正本が違う')
+    assertPassed(await replace(root, good, '1.2.3', '--due', '2099-01-31', '--with-shared'), '実測したときと同じ内容に戻る')
+    assert.deepEqual(Object.keys(events(root).at(-1).basis).sort(), ['claude-code', 'codex', 'copilot', 'portable'].filter(target => has(root, output(target, 'mini'))).sort())
+    assertPassed(await validate(root))
+  })
+
+  test('V100-13(a) 例外で実測を後に回せるのは、掲載中の配布物だけ（11.4 節の対象）', async t => {
+    const exception = { reason: '急ぎ', version: '1.2.1', due: '2099-01-31' }
+    const root = await cloned(t, 'imported', importedRepository)
+    await refused(root, () => record(root, 'exception', exception), /掲載中/, '取り込んだだけ')
+    // 台帳に直接書かれていても、一度も掲載していない配布先では数えない。
+    editJson(root, ledgerFile('mini'), data => { data.events.push({ seq: data.events.length + 1, type: 'exception', at: '2026-12-26T00:00:00Z', ...exception, trees: placedTrees(root, 'mini') }) })
+    commit(root, '例外を直接書いた')
+    await refused(root, () => change(root, 'switch'), /実測合格が台帳に無い/, '最初の切替')
+    assertPassed(await change(root, 'switch', '--candidate'))
+    assertRejected(await validate(root), 'EVIDENCE_REQUIRED', { message: '最初の掲載' })
+    // 取り下げたものを載せ直すときも、実測が先。
+    const stopped = await switched(t)
+    assertPassed(await change(stopped, 'withdraw', '--reason', '止める'))
+    await refused(stopped, () => record(stopped, 'exception', exception), /掲載中/, '取り下げた')
+  })
+
+  test('V100-13(a) 期限は、記録する日より前にできない。過ぎた期限は、過ぎていることを示す', async t => {
+    const root = await switched(t)
+    const good = git(root, 'rev-parse', 'HEAD')
+    await revise(root, '1.2.2', '直した内容。')
+    const past = { reason: '急ぎ', version: '1.2.2', due: '2020-01-01' }
+    await refused(root, () => record(root, 'exception', past), /より前/, '過去の期限')
+    await refused(root, () => replace(root, good, '1.2.3', '--due', '2020-01-01'), /より前/, '差し替えの過去の期限')
+    assertPassed(await record(root, 'exception', past, '--at', '2019-12-01'))
+    const late = await validate(root)
+    assert.ok(coded(late, 'EVIDENCE_DEFERRED').length && coded(late, 'EVIDENCE_DEFERRED').every(item => item.detail.includes('2020-01-01 を過ぎている')), explain(late))
   })
 
   test('V100-10(a) 共有の正本も戻す差し替えでは、同じように直すほかのプラグインの名前を示す', async t => {
@@ -72,10 +131,10 @@ describe('V100-13(a) 差し替え', { concurrency: 4 }, () => {
     assertPassed(await cli(root, ['add-hook', '--name', 'sharing', '--feature', 'tell', '--kind', 'advice', '--target', 'claude-code', '--event', 'Stop', '--description', '知らせる', '--apply']))
     const good = commit(root, 'ほかのプラグイン')
     await revise(root, '1.2.2', '悪い内容。')
-    const alone = await cli(root, ['withdraw', '--name', 'mini', '--mode', 'replace', '--from', good, '--version', '1.2.3', '--due', '2027-01-31', '--reason', '試験'])
+    const alone = await cli(root, ['withdraw', '--name', 'mini', '--mode', 'replace', '--from', good, '--version', '1.2.3', '--due', '2099-01-31', '--reason', '試験'])
     assertPassed(alone)
     assert.ok(!alone.data.notes.some(note => note.includes('sharing')), alone.data.notes.join('\n'))
-    const both = await cli(root, ['withdraw', '--name', 'mini', '--mode', 'replace', '--from', good, '--version', '1.2.3', '--due', '2027-01-31', '--reason', '試験', '--with-shared'])
+    const both = await cli(root, ['withdraw', '--name', 'mini', '--mode', 'replace', '--from', good, '--version', '1.2.3', '--due', '2099-01-31', '--reason', '試験', '--with-shared'])
     assertPassed(both)
     assert.ok(both.data.notes.some(note => note.includes('共有の正本') && note.includes('sharing')), both.data.notes.join('\n'))
   })
@@ -85,7 +144,7 @@ describe('V100-13(a) 差し替え', { concurrency: 4 }, () => {
     const good = git(root, 'rev-parse', 'HEAD')
     assert.match(support(root), /2\.1\.358/, '検体の確かめ: 実測した版が出ている')
     await revise(root, '1.2.2', '悪い内容。')
-    assertPassed(await replace(root, good, '1.2.3', '--due', '2027-01-31'))
+    assertPassed(await replace(root, good, '1.2.3', '--due', '2099-01-31'))
     const text = support(root)
     assert.match(text, /未実測/)
     assert.doesNotMatch(text, /2\.1\.358|0\.180\.0/)
@@ -118,6 +177,49 @@ test('V100-13(a) 機能の種類ごとに決めた実機の試験の合格だけ
   assert.deepEqual(gapsOf([skill], [...all.map(item => ({ ...item, proof: 'model' })), { ...all[0], proof: 'model', verdict: 'fail' }]), [skill], '後から不合格になった')
 })
 
+// 9.2 節の判定の区分: 不合格は、そのプラグインのリリース全体を止める。どの機能の結果かを書いていない記録も、実機より前の段の記録も同じ。
+test('V100-13(a) 機能の書かれていない不合格と、実機より前の段の不合格を、数え落とさない', async t => {
+  const root = await cloned(t, 'imported', importedRepository)
+  await recordTest(root, 'mini', evidence(root, 'mini'))
+  commit(root, '実測')
+  const { version, trees } = evidence(root, 'mini')
+  const say = results => record(root, 'test', { by: 'tester', version, trees, results })
+  const preview = () => cli(root, ['switch', '--name', 'mini'])
+  assertPassed(await preview(), '検体の確かめ')
+  const broken = { id: 'V100-11', stage: 'c', subject: 'mini', target: 'claude-code', os: 'windows', verdict: 'fail', reason: '更新で壊れた' }
+  for (const result of [broken, { id: 'V100-10', stage: 'b', subject: 'mini', verdict: 'fail', reason: '再生成で変わった' }]) {
+    assertPassed(await say([result]))
+    const { seq } = events(root).at(-1)
+    assertRejected(await validate(root), 'EVIDENCE_FAILED', { detail: result.id, message: result.id })
+    assert.equal((await preview()).code, 1, result.id)
+    // 試していないという記録では、取り消せない。
+    assertPassed(await say([{ ...result, verdict: 'not-run', reason: '試していない' }]))
+    assertRejected(await validate(root), 'EVIDENCE_FAILED', { detail: result.id, message: `${result.id} の後の未実施` })
+    assertPassed(await record(root, 'correction', { corrects: seq, reason: '違う環境の結果だった' }))
+    assertPassed(await preview(), `${result.id} の訂正の後`)
+  }
+  // 試し直して、同じ組み合わせの合格を機能ごとに書けば、取り消される。組み合わせが違えば、取り消されない。
+  const { reason, ...rest } = { ...broken, surface: '端末', route: 'github' }
+  const passed = { ...rest, feature: 'skill:mini', host: 'Claude Code', hostVersion: '2.1.358', verdict: 'pass', observed: '更新の後も動いた', evidence: { retention: 'undecided' } }
+  assertPassed(await say([{ ...rest, reason }]))
+  assertPassed(await say([{ ...passed, route: 'local-directory' }]))
+  assertRejected(await validate(root), 'EVIDENCE_FAILED', { detail: 'V100-11', message: '違う経路の合格の後' })
+  assertPassed(await say([passed]))
+  assertPassed(await preview(), '同じ組み合わせの合格の後')
+})
+
+// 9.2 節: 機能を含まない対象では、その理由と確認方法を記録する。確かめるものが無いことを、合格と取り違えない。
+test('V100-13(a) 使える機能が 1 つも無い配布物は、理由と確かめ方の記録が無ければ、掲載したまま合格にしない', async t => {
+  const root = await switched(t)
+  editJson(root, targetsFile('mini'), data => { data.targets.codex = { required: [], unsupported: { 'skill:mini': '試験のため' } } })
+  await revise(root, '1.2.2', 'Codex では何も使えない。')
+  const body = evidence(root, 'mini', { targets: ['claude-code'] })
+  await recordTest(root, 'mini', body)
+  assertRejected(await validate(root), 'EVIDENCE_REQUIRED', { detail: 'codex' })
+  assertPassed(await record(root, 'test', { by: 'tester', version: body.version, trees: body.trees, results: [{ id: 'V100-09', stage: 'c', subject: 'mini', target: 'codex', verdict: 'not-applicable', reason: '名前だけを予約する版。導入の一覧に名前が出ることを見る' }] }))
+  assertPassed(await validate(root), '理由と確かめ方を書いた後')
+})
+
 // --- 台帳の記録 ----------------------------------------------------------------------------------------------
 
 describe('V100-10(a) 台帳に、確かめようの無い記録を書かない', { concurrency: 4 }, () => {
@@ -131,7 +233,7 @@ describe('V100-10(a) 台帳に、確かめようの無い記録を書かない',
     await refused(root, () => record(root, 'approved', { approves: [1], by: 'tester', merge: '#1' }), /1/, '承認待ちでない番号の承認')
     await refused(root, () => record(root, 'correction', { corrects: 99, reason: '誤り' }), /99/, '無い番号の訂正')
     await refused(root, () => record(root, 'correction', { corrects: 1, reason: '誤り' }), /訂正できる記録/, '取り込みの訂正')
-    await refused(root, () => record(root, 'exception', { reason: '急ぎ', version: '1.2.1', due: '2027-02-30' }), /日付/, '暦に無い期限')
+    await refused(root, () => record(root, 'exception', { reason: '急ぎ', version: '1.2.1', due: '2099-02-30' }), /日付/, '暦に無い期限')
     await refused(root, () => record(root, 'release', {}, '--at', '2026-13-01'), /at|日付/, '無い時刻')
   })
 
@@ -150,6 +252,15 @@ describe('V100-10(a) 台帳に、確かめようの無い記録を書かない',
     for (const reason of ['a | b', 'a\nb', '<b>', '']) await refused(root, () => change(root, 'withdraw', '--reason', reason), /reason/, JSON.stringify(reason))
     const base = evidence(root, 'mini')
     for (const hostVersion of ['2.1 | x', '2.1\n3']) await refused(root, () => record(root, 'test', { ...base, results: [{ ...base.results[0], hostVersion }] }), /hostVersion/, hostVersion)
+  })
+
+  test('V100-01(a) 依存の版の書き方に縦線があっても、README の表の列は崩れない', async t => {
+    const root = await built(t)
+    editJson(root, 'sources/example/targets.json', data => { data.dependencies = [{ name: 'other', version: '^1.0.0 || ^2.0.0' }] })
+    assertPassed(await cli(root, ['build', '--name', 'example', '--apply']))
+    const row = readText(root, `${output('claude-code')}/README.md`).split('\n').find(line => line.startsWith('| 依存するプラグイン'))
+    assert.equal(row.split(/(?<!\\)\|/).length, 4, row) // GFM では、コードの中の縦線も、逆斜線を付けないと列の区切りになる
+    assert.ok(row.replaceAll('\\|', '|').includes('^1.0.0 || ^2.0.0'), row)
   })
 
   test('V100-10(a) release の記録に、依存と、変更が無いときの正本のコミットが入る', async t => {

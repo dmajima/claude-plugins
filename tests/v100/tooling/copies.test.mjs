@@ -38,7 +38,19 @@ test('V100-10 取り決めの文書に、全ての理由コードが、今の意
   const missing = Object.entries(reasons).filter(([code, [, , meaning]]) => !text.split('\n').some(line => line.startsWith(`| \`${code}\` |`) && line.includes(meaning.replaceAll('|', '\\|')))).map(([code]) => code)
   assert.deepEqual(missing, [])
   // 廃止したコードが、表に残っていないこと。
-  const section = text.split('\n## 4. ')[1].split('\n## 5. ')[0]
+  const section = text.split('\n## 4. ')[1].split('\n### 4.1 ')[0]
   const listed = [...section.matchAll(/^\| `([A-Z_]+)` \|/gm)].map(([, code]) => code)
   assert.deepEqual(listed.filter(code => !Object.hasOwn(reasons, code)), [])
+})
+
+test('V100-10 操作が止まったときの理由は、全て一覧にあり、取り決めの文書に載っている', async () => {
+  const native = new URL('../../../sources/extension-toolkit/core/scripts/native/', import.meta.url)
+  const { reasons, stops } = await import(new URL('reasons.mjs', native))
+  // 例外に付けたものと、結果の reason に直接書いたもの。
+  const used = readdirSync(native).filter(name => name.endsWith('.mjs')).flatMap(name => [...readFileSync(new URL(name, native), 'utf8').matchAll(/(?:\bcode: '|\breason: '|\?\? ')([A-Z]+(?:_[A-Z]+)*)'/g)].map(([, code]) => code))
+  assert.ok(used.length >= 10, '検体の確かめ')
+  assert.deepEqual([...new Set(used)].filter(code => !Object.hasOwn(stops, code) && !Object.hasOwn(reasons, code)), [])
+  assert.deepEqual(Object.keys(stops).filter(code => !used.includes(code)), [], '使っていない理由')
+  const section = readFileSync(join(repo, 'docs/restructure/contracts.md'), 'utf8').split('\n### 4.1 ')[1].split('\n## 5. ')[0]
+  for (const [code, meaning] of Object.entries(stops)) assert.ok(section.includes(`| \`${code}\` | ${meaning} |`), code)
 })

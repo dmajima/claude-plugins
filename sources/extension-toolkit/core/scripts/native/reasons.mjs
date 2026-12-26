@@ -155,6 +155,20 @@ export const reasons = {
   WORK_UNIGNORED: ['repository', 'warning', '.agent/.local/ が Git の除外の設定に入っていない']
 }
 
+// 操作が止まったときに、--json の reason に入る値。上の指摘とは別で、何かを調べた結果ではない。上の表の WORK_TRACKED と LEDGER_SCHEMA が入ることもある。
+export const stops = {
+  LOCKED: 'ほかの操作が動いているか、前の操作が途中で終わっている',
+  JOURNAL_PENDING: '前の操作が途中で終わり、変更の一覧が残っている。recover で戻す',
+  JOURNAL_INVALID: '変更の一覧か、控えの内容が正しくない。何も戻していない',
+  PLAN_CONFLICT: '計画した後に、書く先のファイルが変わった。自分の変更は戻してある',
+  UNCOMMITTED: '消すか上書きする場所に、コミットしていない内容がある',
+  IMPORT_CONFLICT: '旧構成と新構成の両方で変わり、合わせられないファイルがある',
+  GIT_FAILED: 'git が動かないか、失敗した',
+  GIT_UNREADABLE: 'コミットの中の内容を読めない（一部だけを取得した複製など）',
+  GIT_CONFIG_UNSAFE: '開いたリポジトリの Git の設定に、打ち消せない変換の命令がある',
+  FAILED: 'そのほかの失敗。理由は message に書く'
+}
+
 // validate が 1 つのプラグインについて判定する区分と、check がリポジトリ全体について判定する区分。
 export const pluginCategories = { standard: '規格', release: 'リリース条件', layout: '配置', semantic: '意味', native: '固有形式', safety: '安全', generated: '生成差分', version: '版', scope: '公開範囲', evidence: '証跡', ledger: '台帳' }
 export const repositoryCategories = { catalog: 'カタログ', legacy: '旧構成', repository: '作業領域', ...pluginCategories }

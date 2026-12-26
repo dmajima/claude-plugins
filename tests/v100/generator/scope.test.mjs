@@ -102,6 +102,23 @@ describe('V100-10(a) 公開範囲の拡大は、台帳の承認待ちに全て�
     assert.equal(result.errors.length, 1, explain(result))
   })
 
+  // 台帳の決まり（ADR 0004）: 訂正した記録は、無かったものとして数える。
+  test('V100-13(a) 訂正した承認待ちは、記載に数えない。足し直せば通る', async t => {
+    const root = await rich(t)
+    placeSkill(root, 'extra')
+    setVersion(root, '0.2.0')
+    await build(root)
+    assertPassed(await pending(root))
+    assertPassed(await validate(root), '検体の確かめ')
+    const { seq } = readJson(root, ledgerFile()).events.at(-1)
+    assertPassed(await record(root, 'correction', { corrects: seq, reason: '承認を求める理由を書き間違えた' }))
+    const result = await validate(root)
+    assertRejected(result, 'SCOPE_UNDECLARED', { detail: 'skill:extra' })
+    assertPassed(await pending(root))
+    assert.deepEqual([...readJson(root, ledgerFile()).events.at(-1).items].sort(), result.errors.map(item => item.detail).sort(), '足し直した内容')
+    assertPassed(await validate(root), '足し直した後')
+  })
+
   test('V100-10(a) 前の変更で書いた承認待ちは、今回の増加の記載に数えない', async t => {
     const root = await rich(t)
     const folder = `${core()}/skills/extra`
@@ -160,6 +177,28 @@ describe('V100-10(a) 版の検査', { concurrency: 6 }, () => {
       assertPassed(await validate(root), '版を上げた後')
     })
   }
+
+  // 11.2 節: 版は、前の掲載版（カタログが参照している配布物の版）から変わったら上げる。公開の前の枝では、まだ誰にも届いていない。
+  test('V100-10(a) 公開の前の枝の上の版とは比べない。カタログが新しい配布物を指していれば比べる', async t => {
+    const root = await built(t)
+    const change = async text => { editText(root, `${core()}/skills/inspect/README.md`, before => `${before}\n${text}\n`); await build(root) }
+    setVersion(root, '0.2.0')
+    await change('枝で直した。')
+    const base = commit(root, '枝の上の 0.2.0')
+    await change('もう一度直した。')
+    assertPassed(await validate(root, '--base', base), '同じ 0.2.0 のまま、内容が変わった')
+    assertPassed(await validate(root), '公開の枝の 0.1.0 より上')
+    setVersion(root, '0.1.9')
+    await build(root)
+    assertRejected(await validate(root, '--base', base), 'VERSION_NOT_RAISED', { detail: '下がった' })
+    // 基準のカタログに載っていれば、同じ番号で内容を変えられない。
+    setVersion(root, '0.2.0')
+    await build(root)
+    assertPassed(await cli(root, ['register', '--name', 'example', '--target', 'copilot', '--apply']))
+    const listed = commit(root, '枝の上で載せた')
+    await change('載せた後に直した。')
+    assertRejected(await validate(root, '--base', listed), 'VERSION_NOT_RAISED', { detail: '0.2.0 から 0.2.0' })
+  })
 
   test('V100-10(a) 版が下がった、欠番は認める、配布物が変わらなければ上げなくてよい', async t => {
     const root = await built(t)

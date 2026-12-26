@@ -293,7 +293,7 @@ describe('V100-10(a) 取り下げ（withdraw）', { concurrency: 6 }, () => {
     const before = view(root)
     const from = good(root)
     const wanted = Object.fromEntries(git(root, 'ls-tree', '-r', '--name-only', from, '--', 'sources/mini', ...allTargets.map(target => adapter(target, 'mini'))).split('\n').map(path => [path, git(root, 'show', `${from}:${path}`)]))
-    assertPassed(await change(root, 'withdraw', '--mode', 'replace', '--due', '2027-01-31', '--from', from, '--version', '1.2.3', '--reason', '悪い内容の除去'))
+    assertPassed(await change(root, 'withdraw', '--mode', 'replace', '--due', '2099-01-31', '--from', from, '--version', '1.2.3', '--reason', '悪い内容の除去'))
     const after = view(root)
     for (const [path, text] of Object.entries(wanted)) if (path !== `${core('mini')}/plugin.json`) assert.equal(readText(root, path).trim(), text, path)
     assert.ok(!has(root, `${core('mini')}/references/bad.md`))
@@ -313,13 +313,13 @@ describe('V100-10(a) 取り下げ（withdraw）', { concurrency: 6 }, () => {
 
   test('V100-13(a) 緊急の差し替えには、実測合格を求めない（11.3 節、11.4 節）', async t => {
     const root = await cloned(t, 'damaged', damagedRepository)
-    assertPassed(await change(root, 'withdraw', '--mode', 'replace', '--due', '2027-01-31', '--from', good(root), '--version', '1.2.3', '--reason', '悪い内容の除去'))
+    assertPassed(await change(root, 'withdraw', '--mode', 'replace', '--due', '2099-01-31', '--from', good(root), '--version', '1.2.3', '--reason', '悪い内容の除去'))
     assertPassed(await validate(root), '差し替えた直後の検査')
   })
 
   test('V100-13(a) 緊急の差し替えの後の、通常の変更には、実測合格を求める', async t => {
     const root = await cloned(t, 'damaged', damagedRepository)
-    assertPassed(await change(root, 'withdraw', '--mode', 'replace', '--due', '2027-01-31', '--from', good(root), '--version', '1.2.3', '--reason', '悪い内容の除去'))
+    assertPassed(await change(root, 'withdraw', '--mode', 'replace', '--due', '2099-01-31', '--from', good(root), '--version', '1.2.3', '--reason', '悪い内容の除去'))
     commit(root, '差し替え')
     editText(root, `${core('mini')}/skills/mini/README.md`, text => `${text}\n次の変更。\n`)
     setVersion(root, '1.2.4', 'mini')
@@ -360,7 +360,7 @@ describe('V100-10(a) 取り下げ（withdraw）', { concurrency: 6 }, () => {
     const root = await cloned(t, 'damaged', damagedRepository)
     const before = snapshot(root)
     for (const [from, version] of [[good(root), '1.2.2'], [good(root), '1.2.1'], [good(root), '1.0.0'], [good(root), 'latest'], ['0'.repeat(40), '1.2.3'], [null, '1.2.3']]) {
-      const result = await change(root, 'withdraw', '--mode', 'replace', '--due', '2027-01-31', ...(from ? ['--from', from] : []), '--version', version, '--reason', '試験')
+      const result = await change(root, 'withdraw', '--mode', 'replace', '--due', '2099-01-31', ...(from ? ['--from', from] : []), '--version', version, '--reason', '試験')
       assert.equal(result.code, 1, `${from} ${version}\n${explain(result)}`)
     }
     assertUnchanged(before, snapshot(root))

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { adapter, core, ledgerFile, output, setVersion, targetsFile } from '../support/example.mjs'
 import { claudeCatalog, codexCatalog, copilotCatalog, evidence, importedRepository, legacyRepository, legacyRoot, recordTest, switchedRepository } from '../support/legacy.mjs'
-import { assertPassed, assertUnchanged, check, cli, cloned, commit, editJson, editText, explain, git, has, placedTrees, readJson, readText, remove, snapshot, write } from '../support/repo.mjs'
+import { assertPassed, assertRejected, assertUnchanged, check, cli, cloned, commit, editJson, editText, explain, git, has, placedTrees, readJson, readText, remove, snapshot, write } from '../support/repo.mjs'
 
 const imported = t => cloned(t, 'imported', importedRepository)
 const switched = t => cloned(t, 'switched', switchedRepository)
@@ -50,7 +50,7 @@ describe('V100-10(a) コミットしていない内容を消さない', { concur
       const root = await switched(t)
       const from = git(root, 'rev-parse', 'HEAD')
       write(root, path, '書きかけ\n')
-      await refused(root, () => change(root, 'withdraw', '--mode', 'replace', '--due', '2027-01-31', '--from', from, '--version', '1.2.9', '--reason', '試験'), /コミットしていない/, path)
+      await refused(root, () => change(root, 'withdraw', '--mode', 'replace', '--due', '2099-01-31', '--from', from, '--version', '1.2.9', '--reason', '試験'), /コミットしていない/, path)
       assert.equal(readText(root, path), '書きかけ\n')
     }
   })
@@ -241,16 +241,52 @@ describe('V100-10(a) 掲載の状態と、カタログの食い違い', { concur
   })
 })
 
+// main では旧構成の開発が続いている（ADR 0003）。切り替えると plugins/<名前> が無くなるので、取り込んでいない変更を利用者に届け損ねる。
+test('V100-10(a) 公開の枝の旧構成が、取り込んだときより進んでいれば、切り替えない', async t => {
+  const root = await imported(t)
+  await recordTest(root, 'mini', evidence(root, 'mini'))
+  commit(root, '実測')
+  assertPassed(await cli(root, ['switch', '--name', 'mini']), '検体の確かめ')
+  git(root, 'checkout', '-q', 'main')
+  editText(root, `${legacyRoot('mini')}/skills/mini/SKILL.md`, text => text.replace('- 無し。', '- 旧構成で足した参照。'))
+  commit(root, '旧構成だけの変更')
+  git(root, 'checkout', '-q', 'work')
+  await refused(root, () => change(root, 'switch'), /取り込み直す/, '進んでいる')
+  const candidate = await cli(root, ['switch', '--name', 'mini', '--candidate'])
+  assertPassed(candidate, '候補としてなら、知らせて続ける')
+  assert.ok(candidate.data.notes.some(note => note.includes('取り込み直す')), candidate.data.notes.join('\n'))
+  // 別のプラグインの変更では、止めない。
+  const other = await imported(t)
+  await recordTest(other, 'mini', evidence(other, 'mini'))
+  commit(other, '実測')
+  git(other, 'checkout', '-q', 'main')
+  editText(other, `${legacyRoot('full')}/README.md`, text => `${text}\n足した説明。\n`)
+  commit(other, '別のプラグイン')
+  git(other, 'checkout', '-q', 'work')
+  assertPassed(await cli(other, ['switch', '--name', 'mini']))
+})
+
+// 読めない台帳は、プラグインごとの検査が 1 件として報告する。ほかの指摘を道連れにしない。
+test('V100-10(a) 読めない台帳が 1 つあっても、リポジトリ全体の検査は、ほかの指摘を全て示す', async t => {
+  const root = await switched(t)
+  write(root, ledgerFile('mini'), '{ 壊れた台帳')
+  editJson(root, `${legacyRoot('full')}/.claude-plugin/plugin.json`, data => { data.version = '3.4' })
+  const result = await check(root)
+  assertRejected(result, 'LEDGER_SCHEMA', { where: ledgerFile('mini') })
+  assertRejected(result, 'LEGACY_PACKAGE', { where: legacyRoot('full') })
+  assert.ok(result.data.verdicts.repository, '最後まで進んでいる')
+})
+
 describe('V100-13(a) 例外と制限付き承認', { concurrency: 4 }, () => {
   test('V100-13(a) 版を挙げた例外には期限が要り、その内容だけが実測を後に回せる（11.4 節）', async t => {
     const root = await switched(t)
     await revise(root, '1.2.2', '脆弱性の修正。')
     assert.equal((await verdicts(root)).evidence, 'fail', '例外の前')
     await refused(root, () => record(root, 'exception', { reason: '急ぐ', version: '1.2.2' }), /due/, '期限が無い')
-    assertPassed(await record(root, 'exception', { reason: '脆弱性の修正', version: '1.2.2', due: '2027-01-10' }))
+    assertPassed(await record(root, 'exception', { reason: '脆弱性の修正', version: '1.2.2', due: '2099-01-10' }))
     const passed = await validate(root)
     assertPassed(passed)
-    assert.ok(coded(passed, 'EVIDENCE_DEFERRED').some(item => item.severity === 'warning' && item.detail.includes('2027-01-10')), '後に回していることを知らせる')
+    assert.ok(coded(passed, 'EVIDENCE_DEFERRED').some(item => item.severity === 'warning' && item.detail.includes('2099-01-10')), '後に回していることを知らせる')
     // 同じ番号のまま、別の変更を足す。
     editText(root, `${core('mini')}/skills/mini/README.md`, text => `${text}\n機能も足した。\n`)
     await build(root)
