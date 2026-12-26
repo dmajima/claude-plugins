@@ -313,7 +313,13 @@ test('V100-02(b) 読み取り専用にしたパッケージでも、読み込ん
   bundleServer(root)
   lock(t, root)
   // 管理者の Git Bash から起こすと、アクセス権の禁止を越えて書く権限が、子のプロセスにも渡る（CI の Windows）。root と同じで、確かめられない。
-  if (windows && canWrite(join(root, 'probe.txt'))) return t.skip('管理者の権限で、禁止を越えて書ける環境')
+  // 管理者でないのに書けたのなら、禁止をかけ損ねている。
+  if (windows && canWrite(join(root, 'probe.txt'))) {
+    const ask = (name, ...args) => execFileSync(join(process.env.SystemRoot, 'System32', name), args, { windowsHide: true, encoding: 'latin1' })
+    assert.match(ask('whoami.exe', '/groups'), /S-1-16-(?:12288|16384)\b/, '管理者でないのに書けた')
+    assert.match(ask('icacls.exe', root), /\(DENY\)/, '禁止をかけ損ねた')
+    return t.skip('管理者の権限で、禁止を越えて書ける環境')
+  }
   for (const path of ['new.txt', 'skills/new.txt', 'plugin.json']) assert.throws(() => writeFileSync(join(root, path), ''), { code: /^(?:EACCES|EPERM)$/ }, `書込みを禁じられていない: ${path}`)
   const before = snapshot(root)
   const plugin = loadPlugin(root)

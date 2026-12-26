@@ -323,20 +323,25 @@ async function guarded(label, { cwd, item, env = {} }) {
   return Object.fromEntries(ways.map((way, i) => [way, made[i]]))
 }
 
-// どの端末の文字コードでも書ける字だけの検体。subst.exe の出力は、書けない字を失う（英語の Windows での日本語など）。
-// 先を読めないときの扱いは、下の「先を読み取れない仮のドライブ文字」で見る。
-function spelled(t) {
-  const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'v100-plain-')))
-  t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
-  const repo = repository(join(folder, 'opened tree 5'))
-  const deep = join(repo, 'lower', 'deep')
-  mkdirSync(deep, { recursive: true })
-  for (const place of [repo, deep]) traps.plant(place)
-  return { repo, deep, bin: traps.plant(join(repo, 'node_modules', '.bin')) }
+// 仮のドライブ文字の先にする検体。どの端末の文字コードでも書ける字だけのものと、日本語（「表」の 2 バイト目は、\ と同じ値）のもの。
+// subst.exe の出力は、端末の文字コードに無い字を ? にする（英語の Windows での日本語など）。読み返せない端末では、日本語のものを飛ばす。
+// そのときの扱いは、下の「先を読み取れない仮のドライブ文字」で見る。
+async function spelled(t, work) {
+  for (const name of ['opened tree 5', '開いた 表 5']) {
+    const folder = realpathSync.native(mkdtempSync(join(tmpdir(), 'v100-plain-')))
+    t.after(() => rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
+    const repo = repository(join(folder, name))
+    let shown
+    await lettered([repo], async letter => { shown = execFileSync('C:\\Windows\\System32\\subst.exe', { windowsHide: true }).toString('latin1').split('\r\n').find(line => line.startsWith(letter)) })
+    if (shown.includes('?')) { t.diagnostic(`${name}: この端末の文字コードでは、先を読み返せないので試していない`); continue }
+    const deep = join(repo, 'lower', 'deep')
+    mkdirSync(deep, { recursive: true })
+    for (const place of [repo, deep]) traps.plant(place)
+    await work({ repo, deep, bin: traps.plant(join(repo, 'node_modules', '.bin')) })
+  }
 }
 
-test('V100-08(a) 仮のドライブ文字を通しても、偽物を起こさない', { skip: skipDrive }, async t => {
-  const { repo, deep, bin } = spelled(t)
+test('V100-08(a) 仮のドライブ文字を通しても、偽物を起こさない', { skip: skipDrive }, t => spelled(t, async ({ repo, deep, bin }) => {
   const cases = {
     '先がルート': [[repo], letter => [[repo, `${letter}\\node_modules\\.bin`], [`${letter}\\lower\\deep`, bin], [`${letter}\\lower`, `${letter}\\node_modules\\.bin`]]],
     '先がルートの上': [[dirname(repo)], letter => [[repo, letter + bin.slice(dirname(repo).length)], [letter + deep.slice(dirname(repo).length), bin]]],
@@ -349,31 +354,32 @@ test('V100-08(a) 仮のドライブ文字を通しても、偽物を起こさな
       await survives(`${label}、プロジェクトだけ`, { cwd: elsewhere, items: [bin], opened: repo, env: { CLAUDE_PROJECT_DIR: project } })
     })
   }
-})
+}))
 
 // 上の階層をたどっても、範囲のルートに当たらない形。文字の先を、元の綴りに直して比べる必要がある。
 test('V100-08(a) 仮のドライブ文字の先がリポジトリの下位でも、偽物を起こさない', { skip: skipDrive }, async t => {
-  const { repo, deep, bin } = spelled(t)
   const odd = repository(join(fresh('字'), 'École 😀 日本'))
   const lower = join(odd, '下位')
   const planted = traps.plant(join(lower, 'bin'), ['node'])
-  const modules = join(repo, 'node_modules')
-  const share = `\\\\localhost\\${modules.replace(':', '$')}`
-  const cases = {
-    'そのまま': [[modules], letter => [[repo, letter + '\\.bin'], [deep, letter + '\\.bin']]],
-    '重ね': [[repo, ([letter]) => letter + '\\node_modules'], (_, letter) => [[repo, letter + '\\.bin']]],
-    '端末の文字コードに無い字': [[lower], letter => [[odd, letter + '\\bin']]],
-    '作業ディレクトリ': [[join(repo, 'lower')], letter => [[letter + '\\', bin], [letter + '\\deep', bin]]],
-    'ネットワークの場所': [[share], letter => [[repo, letter + '\\.bin']]]
-  }
-  for (const [label, [targets, situations]] of Object.entries(cases)) {
-    if (targets[0] === share && !existsSync(share)) { t.diagnostic(`${label}: この端末では、自分の共有を開けないので試していない`); continue }
-    await lettered(targets, async (...letters) => {
-      for (const [cwd, item] of situations(...letters)) {
-        for (const [way, result] of Object.entries(await guarded(label, { cwd, item }))) assert.deepEqual(result, [2, 1, ''], `${label} ${way} ${cwd} ${item}`)
-      }
-    })
-  }
+  await spelled(t, async ({ repo, deep, bin }) => {
+    const modules = join(repo, 'node_modules')
+    const share = `\\\\localhost\\${modules.replace(':', '$')}`
+    const cases = {
+      'そのまま': [[modules], letter => [[repo, letter + '\\.bin'], [deep, letter + '\\.bin']]],
+      '重ね': [[repo, ([letter]) => letter + '\\node_modules'], (_, letter) => [[repo, letter + '\\.bin']]],
+      '端末の文字コードに無い字': [[lower], letter => [[odd, letter + '\\bin']]],
+      '作業ディレクトリ': [[join(repo, 'lower')], letter => [[letter + '\\', bin], [letter + '\\deep', bin]]],
+      'ネットワークの場所': [[share], letter => [[repo, letter + '\\.bin']]]
+    }
+    for (const [label, [targets, situations]] of Object.entries(cases)) {
+      if (targets[0] === share && !existsSync(share)) { t.diagnostic(`${label}: この端末では、自分の共有を開けないので試していない`); continue }
+      await lettered(targets, async (...letters) => {
+        for (const [cwd, item] of situations(...letters)) {
+          for (const [way, result] of Object.entries(await guarded(label, { cwd, item }))) assert.deepEqual(result, [2, 1, ''], `${label} ${way} ${cwd} ${item}`)
+        }
+      })
+    }
+  })
   // bash 版は、文字コードに無い字も読めるので、作業ディレクトリがその下位でも見分けられる。
   await lettered([lower], async letter => {
     const { 'Git Bash': result } = await guarded('読める作業ディレクトリ', { cwd: letter + '\\', item: planted })
