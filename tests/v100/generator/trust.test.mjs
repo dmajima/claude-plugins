@@ -173,7 +173,9 @@ test('V100-10(a) 環境変数で信頼を渡されていれば、所有者の違
   // 所有者の違いは、git の試験用の変数で起こす。
   const code = `import { runGit } from ${JSON.stringify(files)}
     for (const args of [['rev-parse', '--show-toplevel'], ['config', '--list']]) process.stdout.write(runGit(process.argv[1], args, undefined, { GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' }))`
-  const ask = env => launch(process.execPath, ['--input-type=module', '-e', code, root], { env })
+  // 端末の利用者の設定が、全てのリポジトリを信頼していても（コンテナなど）、同じ結果になるように、空のホームで動かす。
+  const home = temporary(t)
+  const ask = env => launch(process.execPath, ['--input-type=module', '-e', code, root], { env: { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, ...env } })
   const refusal = await ask({})
   assert.notEqual(refusal.code, 0)
   assert.match(refusal.stderr, /dubious ownership/)

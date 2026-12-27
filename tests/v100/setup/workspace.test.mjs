@@ -303,7 +303,10 @@ test('所有者の違うリポジトリでも、環境変数で信頼を渡さ�
   const text = readFileSync(script, 'utf8'), at = "GIT_TERMINAL_PROMPT: '0' }"
   assert.equal(text.split(at).length, 2)
   writeFileSync(copy, text.replace(at, "GIT_TERMINAL_PROMPT: '0', GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' }"))
-  const ask = env => spawnSync(process.execPath, [copy, workspace], { cwd: root, encoding: 'utf8', env: { ...process.env, ...env } })
+  // 端末の利用者の設定が、全てのリポジトリを信頼していても（コンテナなど）、同じ結果になるように、空のホームで動かす。
+  const home = join(folder, 'empty home')
+  mkdirSync(home)
+  const ask = env => spawnSync(process.execPath, [copy, workspace], { cwd: root, encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, ...env } })
   assert.equal(ask({}).status, 1)
   const result = ask({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: root.replaceAll('\\', '/') })
   assert.equal(result.status, 0, result.stderr)
