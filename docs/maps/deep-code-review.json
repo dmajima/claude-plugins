@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "f7a9cd46532c8f1d821f313f229c836d54c897f5",
-      "digest": "f4f614257c92cfbccbe4b868385d0b6c3812743e530375f410df7bfe2a76d551",
-      "files": 178,
-      "bytes": 1252145,
+      "tree": "6177122199a5b7a7515d205a7603359e617f5331",
+      "digest": "162a14011607e06013e05c283d168ef4d161eaf67a137444713fcf5806a328bb",
+      "files": 179,
+      "bytes": 1267786,
       "features": [
         "skill:code-review",
         "skill:code-review-architecture",
@@ -29,10 +29,10 @@
       ]
     },
     "codex": {
-      "tree": "b74a6f1ee5d0f3cb10bd7678984a92b725718d33",
-      "digest": "89d86301d58412545c7db585770d3c18b4543f4173c2767a30607a9b9772c163",
-      "files": 178,
-      "bytes": 1253443,
+      "tree": "602e88f57d3f0b764ef4c3cf79daa00c95b16dee",
+      "digest": "f93d39d6d445cb25026f03db0ab0bd283f27dcee8209e19a81127fcca57b3fee",
+      "files": 179,
+      "bytes": 1269084,
       "features": [
         "skill:code-review",
         "skill:code-review-architecture",
@@ -53,10 +53,10 @@
       ]
     },
     "copilot": {
-      "tree": "1030b8a59d26f21c0d48afc08f912deb5eabe9cf",
-      "digest": "291ee4820f7844323d04add60d173adfdf64ec9259d18db44a427f0b7d06493f",
-      "files": 178,
-      "bytes": 1252518,
+      "tree": "ef41667f42e49b829b0930c749575917d22a792c",
+      "digest": "35e90d8f90c3031a321b0f09d4e812b958bb40a25e6dace7e9dddc85c8e18d8c",
+      "files": 179,
+      "bytes": 1268159,
       "features": [
         "skill:code-review",
         "skill:code-review-architecture",
@@ -77,10 +77,10 @@
       ]
     },
     "claude-code": {
-      "tree": "bcb2d6e664c1ca0c28b0b1f7f1e3c6626feb3a03",
-      "digest": "16deeb27a53e10df884679f70054587e2658ab07622c73f2eb311a5d43624227",
-      "files": 181,
-      "bytes": 1262017,
+      "tree": "4262000291c95f44ec49d3fd9b679eff0719c310",
+      "digest": "42eabd7366b8eed83723fb9ac7b8cecd3e0f182b890cdec8b706eacd3ba6ebcd",
+      "files": 182,
+      "bytes": 1277658,
       "features": [
         "skill:code-review",
         "skill:code-review-architecture",
@@ -127,7 +127,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "e7cf7acb0ad2168e2116551401b41f5bc17939514303801cda850303503e647f",
+      "sha256": "5c554ef7edd1132fb0f6844f2af84a859c2354d9ca00785574faa297b77f42cf",
       "mode": "100644",
       "from": "sources/deep-code-review/core/README.md",
       "how": "compose",
@@ -137,7 +137,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "1f507dfc771a5b8f9791861ee027747c8715385afb3e50f7f99759a932401e86",
+      "sha256": "b05ff1516b3071fd4e4ca5d111546126a960b916ab2151f5c760f1d38b21e6f9",
       "mode": "100644",
       "from": "sources/deep-code-review/core/README.md",
       "how": "compose",
@@ -147,7 +147,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "0ebee4ff6fe563ac559752086b5d5ac9f94870be454eb4bedbf90a6438d63d2c",
+      "sha256": "a743dfca98072b4b9aa1332e84c129682fa82bff52a8a134b8b716a5de73275f",
       "mode": "100644",
       "from": "sources/deep-code-review/core/README.md",
       "how": "compose",
@@ -157,7 +157,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "43666afb46f39b6b64a652343b2d6ebb2a150a622396d539621d72b8d2802e02",
+      "sha256": "0c769fa1c9280951e72a42b0bd7633c015ee884b257e572bda0068379fa1e6b4",
       "mode": "100644",
       "from": "sources/deep-code-review/core/README.md",
       "how": "compose",
@@ -552,7 +552,7 @@
     },
     {
       "path": "references/clear-worktree.md",
-      "sha256": "ae0125842e16b9eb30fc440200659ca4e109a9d2a97ff2f4ad0f950b92063636",
+      "sha256": "e9803167f836cf9e114c8445afad3c1b01b5d51c0c16bbc422818ac2dd46232c",
       "mode": "100644",
       "from": "sources/deep-code-review/core/references/clear-worktree.md",
       "how": "copy",
@@ -1294,7 +1294,7 @@
     },
     {
       "path": "scripts/CLAUDE.md",
-      "sha256": "f61339ab95450ebc36058f01e54f53349b7666db55277932e7eee150f6d3f561",
+      "sha256": "ca0147b748968691b4442452188521a8730c4c63f31534e8278476b5287cc3d3",
       "mode": "100644",
       "from": "sources/deep-code-review/core/scripts/CLAUDE.md",
       "how": "copy",
@@ -1307,7 +1307,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "b43c6f535cbaa4db020af2ddde8cd444f77bdd197553f0288ea0ce628f78dd7e",
+      "sha256": "0dbb0d470d83c5991253d71ca641a07ea764a39f91e4669ac3c55c41d0ed47ac",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -1606,7 +1606,7 @@
     },
     {
       "path": "scripts/worktree/review-tree.mjs",
-      "sha256": "add9ebc652f618399cb47d376ca7312dc10433570797544a96dd0c8052c8818f",
+      "sha256": "c2848b9d34df99951a2e68e5d72387d641119bc433e36832929f0e40826378cc",
       "mode": "100644",
       "from": "sources/deep-code-review/core/scripts/worktree/review-tree.mjs",
       "how": "copy",
@@ -1635,6 +1635,19 @@
       "sha256": "f373d55fe4df45abab552112238e2faef8283da60922f83c3a22e069adbbed36",
       "mode": "100644",
       "from": "sources/deep-code-review/core/scripts/worktree/teardown.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/worktree/tree-contents.mjs",
+      "sha256": "17ba256247dc48be64fb1197cc2903f59428b07e404798cad4bb271e26c38ad3",
+      "mode": "100644",
+      "from": "sources/deep-code-review/core/scripts/worktree/tree-contents.mjs",
       "how": "copy",
       "targets": [
         "portable",
@@ -2523,7 +2536,7 @@
     },
     {
       "path": "skills/pr-review/references/completion-checklist-execution.md",
-      "sha256": "a2e52b4d08b2aa4d53ac97a544edec9f3b97f3a74e26e1d02657238f3d5579f6",
+      "sha256": "0c71dad442c6b4df01100b3d60197ea214ed8c2e2b68ba698386ac8e9e5a92ab",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/pr-review/references/completion-checklist-execution.md",
       "how": "copy",
@@ -2601,7 +2614,7 @@
     },
     {
       "path": "skills/pr-review/references/local-checkout-review.md",
-      "sha256": "7baaf727883419441a0e0a4480ef35a55fade8ffd82c8fa320b5182b14042da7",
+      "sha256": "8d825fe21bd9487d5c34a6c939f9498484790ddcdbeb78b9d97294d4ad71fff4",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/pr-review/references/local-checkout-review.md",
       "how": "copy",

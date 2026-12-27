@@ -63,6 +63,8 @@
 | 52 | [case-52_checkout_timeout.md](case-52_checkout_timeout.md) | 作業ツリーの取り出しの時間切れ | SKIPPED と時間切れ。元のリポジトリの変更は 0 件。 |
 | 53 | [case-53_worktree_update_failed.md](case-53_worktree_update_failed.md) | 作業ツリーの更新の途中の失敗 | SKIPPED と理由。前の作業ツリーが片付けられたこと。 |
 | 54 | [case-54_worktree_left_unfinished.md](case-54_worktree_left_unfinished.md) | 使われている作業ツリーが途中の状態で残る | SKIPPED と、残っているパス、続けるための手順。 |
+| 55 | [case-55_worktree_user_files_kept.md](case-55_worktree_user_files_kept.md) | 片付ける作業ツリーの中に、利用者のものがある | 更新済みのパスと、隣へ移したフォルダのパス。 |
+| 56 | [case-56_worktree_path_too_long.md](case-56_worktree_path_too_long.md) | Windows で、作業ツリーのパスが長すぎる | SKIPPED と、パスが長すぎること。 |
 
 ## ケースファイルの構成
 

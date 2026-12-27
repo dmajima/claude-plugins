@@ -23,6 +23,7 @@
 | [worktree/review-tree.mjs](worktree/review-tree.mjs) | 作業ツリーの所有権・実行条件の検証と整理前の一覧・照合値の表示。共有のスクリプトの検査を使うので、配布物の中で動かす |
 | [worktree/setup.sh](worktree/setup.sh) | 作業ツリーの準備 |
 | [worktree/teardown.sh](worktree/teardown.sh) | 確認済み作業ツリーの整理 |
+| [worktree/tree-contents.mjs](worktree/tree-contents.mjs) | 作業ツリーの中身を調べ、確かめたファイルだけを消す部品。リンクの先には触れない |
 
 ## 利用ルール
 
