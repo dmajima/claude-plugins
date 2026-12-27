@@ -127,7 +127,9 @@ describe('credentials-manager フック', { concurrency: 3 }, () => {
   test('V100-07 32 MiB を超える入力は、判定に進まない。道具の前の検出は未検査を知らせ、利用者の入力の検出は何も知らせない', async t => {
     const { root } = sample(t, repositories.plain), large = 'x'.repeat(33 * 1024 * 1024)
     const [, prompt, tool] = inputs(root)
-    for (const [host, event] of [['claude', { ...prompt, prompt: large }], ['codex', { ...tool, tool_input: { command: large } }]]) unchecked(await call(host, event), event.hook_event_name, 'INPUT_TOO_LARGE')
+    // 遅い端末では、読み終える前に時間の上限が来る。ここでは大きさの上限だけを見るので、時間の上限を延ばした写しで動かす。
+    const patient = host => altered(t, host, (_, change) => change(entry[host], text => text.replaceAll(/limitMs: \d+/g, 'limitMs: 90000')))
+    for (const [host, event] of [['claude', { ...prompt, prompt: large }], ['codex', { ...tool, tool_input: { command: large } }]]) unchecked(await call(host, event, { root: patient(host) }), event.hook_event_name, 'INPUT_TOO_LARGE')
   })
 
   test('V100-07 部品が欠けていれば、開始時にそのことを知らせ、道具の前の検出は未検査を知らせる', async t => {
