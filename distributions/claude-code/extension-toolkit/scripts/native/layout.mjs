@@ -25,7 +25,9 @@ function main(input) {
   } else if (place.startsWith('distributions/')) {
     const root = resolve(path, '../../..')
     const problems = []
-    inspectOutput(parent, name, new Map(listFiles(root, place, problems).map(({ path: file }) => [file, readBytes(root, `${place}/${file}`)])), report)
+    // 同梱する試験の宣言は、正本にある。無ければ（配布物だけを渡されたとき）、試験は全て誤りにする。
+    const model = isDirectory(root, sourceOf(name)) ? loadPlugin(root, name, new Report()) : null
+    inspectOutput(parent, name, new Map(listFiles(root, place, problems).map(({ path: file }) => [file, readBytes(root, `${place}/${file}`)])), report, model?.classes[parent] ? model : null)
     for (const { path: file } of problems) report.add('PATH_LINK', `${place}/${file}`)
   } else if (parent === 'sources' && isDirectory(resolve(path, '../..'), place)) loadPlugin(resolve(path, '../..'), name, report)
   else {

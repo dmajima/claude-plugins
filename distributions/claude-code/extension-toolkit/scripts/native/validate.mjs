@@ -81,7 +81,7 @@ export function compareOutputs(root, name, built, report) {
       report.add('OUTPUT_MISSING', `${directory}/${path}`)
     }
     // 組み立てた結果と違うなら、置いてあるものそのものの配置と形も判定する。違いだけでは、何が混ざったかが分からない。
-    if (other) inspectOutput(output.target, name, new Map(placed.map(({ path }) => [path, readBytes(root, `${directory}/${path}`)])), report)
+    if (other) inspectOutput(output.target, name, new Map(placed.map(({ path }) => [path, readBytes(root, `${directory}/${path}`)])), report, built.model)
   }
   for (const target of Object.keys(outputRules)) if (!built.model.classes[target] && isDirectory(root, outputOf(target, name))) report.add('OUTPUT_STALE', outputOf(target, name), 'targets.json に無い配布先')
   const map = exists(root, mapOf(name)) ? decode(readBytes(root, mapOf(name))) : null
