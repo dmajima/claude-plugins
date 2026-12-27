@@ -10,7 +10,8 @@ export const PLUGIN = 'anaguma'
 // 制御面の置き場所（ホームからの綴り）。
 export const area = `.claude/.local/plugins/${PLUGIN}`
 
-// ホームは OS のアカウントから求める。bb.sh と guard.py は環境変数から求めるので、食い違えば、canary を確かめられずに診断が始まらない。
+// ホームは OS のアカウントから求める。bb.sh は環境変数から求める。違う場所だと、bb.sh の置いた記録が見えず、守りも封印も働かないので、
+// 診断の開始の前に、2 つが同じ場所かを bb.sh が確かめて止める（../entry/node_version.mjs）。
 export const homeOf = () => accountHome().replaceAll('\\', '/')
 export const baseOf = home => `${home}/${area}`
 

@@ -490,6 +490,11 @@ class Prerequisites(ShBase):
         for account in (other, os.path.dirname(self.home), os.path.join(self.tmp, "missing")):
             with self.subTest(account=account):
                 self.assert_home_stops(env=dict(env, DRIVE_HOME=account), script=self.staged)
+        if os.name != "nt":  # Windows では、フォルダの無い USERPROFILE を、bb.sh が先に別の文（BB_MSG_HOME）で止める
+            missing = os.path.join(self.tmp, "missing-own")
+            with self.subTest(own="missing"):
+                self.assert_home_stops(env=dict(env, DRIVE_HOME=self.home, HOME=missing), script=self.staged)
+                self.assertFalse(os.path.exists(missing))
 
     @unittest.skipIf(os.name == "nt", "環境: 偽の node はスクリプトで作る（Windows のランチャーは node.exe だけを使う）")
     def test_home_answer_must_be_same(self):

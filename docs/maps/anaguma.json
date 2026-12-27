@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "claude-code": {
-      "tree": "fbe08aab982fda08c0fc88ce1975da5def799c08",
-      "digest": "479db567cfe6112475e672b3e3c64c580e1833b921af1c9740a08ccce8f220e0",
+      "tree": "b358d7290f8ea773547fb3142c91fbb7c60df6eb",
+      "digest": "1bbb752ea935b684a37abf6e675d8b041f6cea6c478afe62e7842541221785dd",
       "files": 677,
-      "bytes": 11904068,
+      "bytes": 11904610,
       "features": [
         "skill:audit-config",
         "skill:audit-deps",
@@ -1576,7 +1576,7 @@
     },
     {
       "path": "scripts/hooks/records.mjs",
-      "sha256": "b40a6d17c68c686127c85bbd92638b02af38fcceb531510c76c2f2c0ca6a0e49",
+      "sha256": "8151998d85d5117e23cb8ca6d6f27918794594d68ab18a2d77ce52a88949eb15",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/hooks/records.mjs",
       "how": "copy",
@@ -4426,7 +4426,7 @@
     },
     {
       "path": "scripts/tests/test_entry_bbsh_surface.py",
-      "sha256": "d12a89b24dde358792a5da34c7ccbc9c5ff3903e508367721a9302f964cd6efa",
+      "sha256": "8d7b1c4b4cf88b8be37d51777a420409d824a9fa6a40ece4a370afc6d186df3e",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/tests/test_entry_bbsh_surface.py",
       "how": "bundle",
