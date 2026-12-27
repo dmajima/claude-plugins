@@ -36,7 +36,7 @@ node --test --test-reporter=./tests/v100/support/summary.mjs --test-reporter-des
 - 所要時間の試験（`launch/form.test.mjs`）は、ほかの試験と同時に動かすと、遅く出ることがあります。CI では単独で動かします。
 - 仮のドライブ文字（`subst`）の試験（`launch/drives.test.mjs`。Windows だけ）は、環境変数 `V100_DRIVES=1` があるときだけ動きます。ドライブ文字は端末の全てのプログラムに見え、同時に動くほかの試験にも影響するので、このファイルだけを動かしてください。
 - 短いプロセスを大量に起こします。Windows では、同時に動かしすぎると、プログラムの起動そのものが失敗し（0xC0000142。git の失敗として「3221225794」と出ます）、関係の無い試験が不合格になることがあります。`--test-concurrency` で数を減らし、落ちた組だけを動かし直してください。
-- 利用者のホームに書く試験は、環境変数 `V100_DISPOSABLE_HOME=1` があるときだけ動きます。使い捨てのコンテナか、試験用のアカウントで付けてください。
+- 利用者のホームに書く試験は、環境変数 `V100_DISPOSABLE_HOME=1` があるときだけ動きます。使い捨てのコンテナか、試験用のアカウントで付けてください。付けるときは、`plugins/` と `launch/` を同時に動かさないでください（`launch/` は、`~/.claude` の権限を一時的に外します）。CI は、別のジョブに分けています。
 - `plugins/` のうち、同梱の Python を動かす試験は、環境変数 `V100_PLUGIN_PYTHON` に python の絶対パスがあるときだけ動きます。各プラグインの `core/scripts/setup/requirements.txt` の部品を、先に入れておきます。convert-doc のうちブラウザを使う試験には、`V100_PLUGIN_CHROMIUM` に Chrome か Edge の絶対パスも要ります。deep-test のうち本物の Playwright Test を動かす試験には、`V100_PLAYWRIGHT_TEST` に、`@playwright/test` の入った `node_modules` を持つフォルダの絶対パスが要ります（CI では渡していません）。無ければ、理由を出して飛ばします。
 - `checks/` と `license/` は Python の `unittest` です（`python -m unittest discover -s tests/v100/checks`）。
 - 期待値は、設計と規格の文面から決めています。試験が落ちたときに、期待値を結果に合わせて変えません。
