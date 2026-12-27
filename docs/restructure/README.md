@@ -56,7 +56,7 @@
 | 事項 | 分かっていること |
 |---|---|
 | project-harness の撮影の回帰試験。本物のブラウザで、Windows と Linux の 1 回ずつ | 配布物が変わったので、旧構成の記録は使えない。1 環境で約 500 MB を取得する。動かし方は `tests/v100/plugins/project-harness/capture_network.py` の先頭にある。固定した依存の見直しの期限が 2027-01-31 なので、先に依存を上げると 1 回で済む。期限を過ぎると `capture-record.test.mjs` が落ちる |
-| anaguma の、Windows の実機 | フックが、OS のアカウントのホームにある診断の記録を読み書きするので、開発機では動かさない。使い捨ての Windows が要る。Linux では、`tests/v100/hosts/anaguma.mjs` の 5 場面が合格している |
+| anaguma の、Windows の実機 | フックが、OS のアカウントのホームにある診断の記録を読み書きするので、開発機では動かさない。使い捨ての Windows が要る。プラグインを一時フォルダの下に置くと、Git Bash で `/tmp/…` の綴りになり、入口の綴りの比べが合わないことがある（旧構成も同じ）ので、別の場所に置く。Linux では、`tests/v100/hosts/anaguma.mjs` の 5 場面が合格している |
 | フックの環境の PATH にだけ Node.js が無い端末での、anaguma の守り | 診断を始めた後に、全ての道具を止める。README に、起きることと直し方がある |
 | Windows の Codex で、フックを持つプラグインを全部入れたときの待ち時間 | credentials-manager だけで、道具を 1 回使うたびに約 1 秒かかる。ホストが登録を同時に起こすかは、確かめていない |
 | Copilot CLI が、配布物の `agents/` を担当として自動で登録しないか | 登録されない前提で書いてある。登録されるなら、`client-adapters/copilot/` の `host.md` を直す |
