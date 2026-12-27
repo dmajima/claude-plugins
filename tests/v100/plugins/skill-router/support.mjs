@@ -2,9 +2,10 @@
 // ホームは OS のアカウント情報から決まり、環境変数では替えられない。だから、設定フォルダとデータ領域の変数を、必ず一時の場所に向ける。
 import assert from 'node:assert/strict'
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { delimiter, dirname, join } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { distributionOf, fire } from '../../support/fire.mjs'
+import { linkDirectory } from '../../support/links.mjs'
 import { initialize, launch, temporary, windows } from '../../support/repo.mjs'
 
 export const name = 'skill-router'
@@ -86,15 +87,30 @@ export function machine(t, host, { path = [], env: more = {} } = {}) {
     cpSync(distributionOf(name, host), to, { recursive: true })
     return to
   }
+  // 開いた場所に .git が無いと、操作は上へたどる。一時の場所が Git のリポジトリの中にあると、そこの本物の保存先に行き着き、停止の印を
+  // 書いたり消したりして、試験を動かした人の推薦を変える。そうなる場面は、動かさずに落とす。
+  function open(options) {
+    let at = options.env.CLAUDE_PROJECT_DIR ?? options.cwd
+    while (isAbsolute(at) && !existsSync(join(at, '.git')) && dirname(at) !== at) at = dirname(at)
+    if (isAbsolute(at) && existsSync(join(at, '.git')) && !(at + sep).startsWith(place + sep)) throw Error(`一時の場所が Git のリポジトリの中にあるので、.git の無い場所を開く場面を動かせない。${windows ? 'TEMP' : 'TMPDIR'} に、リポジトリの外を指定する`)
+    return options
+  }
   const event = (event, more) => ({ session_id: 'sample', cwd: repo, hook_event_name: event, ...more })
-  const run = async (input, options = {}) => (await fire(name, host, input, { cwd: repo, ...options, env: { ...env, ...options.env } }))[0]
+  const run = async (input, options = {}) => (await fire(name, host, input, open({ cwd: repo, ...options, env: { ...env, ...options.env } })))[0]
   return {
     host, root, repo, config, data, base, env, install, cache, run, indexed, installSelf, mark: join(place, 'ran'),
     start: (source = 'startup', options) => run(event('SessionStart', { source }), options),
     ask: (prompt, options) => run(event('UserPromptSubmit', { prompt }), options),
     // 操作の入口。スキルの手順と同じ引数で起こす。as は、違うホストを指定するとき。
-    operate: (args, { package: from, as = host, cwd = repo, env: other } = {}) => launch(process.execPath, [join(scriptsOf(host, from), 'commands/router.mjs'), as, ...args], { cwd, env: { ...env, ...other } })
+    operate: (args, { package: from, as = host, cwd = repo, env: other } = {}) => launch(process.execPath, [join(scriptsOf(host, from), 'commands/router.mjs'), as, ...args], open({ cwd, env: { ...env, ...other } }))
   }
+}
+
+// 開いても、リポジトリの中の置き場を使えないリポジトリ（.claude が別の場所へのリンク）。使える置き場の無い場面に使う。
+export function closedRepository(folder) {
+  mkdirSync(join(folder, '.git'), { recursive: true })
+  linkDirectory(folder, '.claude', folder + ' から移した .claude')
+  return folder
 }
 
 // node だけがあるフォルダ。Git の無い端末に見立てるときの PATH に使う。

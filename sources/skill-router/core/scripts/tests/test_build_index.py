@@ -452,6 +452,25 @@ class BuildEntryPointSmokeTests(unittest.TestCase):
                 self.assertEqual(build_index.main(argv), 0)
                 self.assertEqual(built, expected)
 
+    def test_rebuild_goes_on_after_a_failure_and_tells_it(self) -> None:
+        """1 つの失敗で残りをやめず、終わってから 1 で知らせること。使わない置き場では、すぐに止めること。"""
+        folders = [self.base / "one", self.base / "two"]
+        refused = build_index.config_io.StorageRefused("TRACKED")
+        for error, code, expected in ((ValueError("sample"), 1, folders), (refused, build_index.config_io.EXIT_STORAGE_REFUSED, folders[:1])):
+            tried: list[Path] = []
+
+            def fail_first() -> None:
+                tried.append(build_index.index_store.project())
+                if len(tried) == 1:
+                    raise error
+
+            with self.subTest(code=code), \
+                    mock.patch.dict(os.environ, SKILL_ROUTER_HOST="claude", CLAUDE_PROJECT_DIR=str(self.base)), \
+                    mock.patch.object(build_index.index_store, "projects_to_build", return_value=folders), \
+                    mock.patch.object(build_index, "build", side_effect=fail_first):
+                self.assertEqual(build_index.main(["--find-project"]), code)
+                self.assertEqual(tried, expected)
+
     def test_unwritable_index_keeps_the_previous_one(self) -> None:
         """`index.json` をディレクトリとして同梱されても例外を外へ出さない。
 

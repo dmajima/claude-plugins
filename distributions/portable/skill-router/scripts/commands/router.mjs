@@ -4,9 +4,9 @@
 //   node router.mjs <claude|codex> router-toggle [status|on|off]
 //   node router.mjs <claude|codex> router-embedding-cache [--show <プラグイン名:スキル名> | --clear [--apply <照合値>]]
 // 終了コードは、0 が成功、1 が失敗、2 が引数の誤り。
-import { closeSync, lstatSync, mkdirSync, openSync, rmSync } from 'node:fs'
+import { closeSync, lstatSync, mkdirSync, openSync, rmSync, statSync } from 'node:fs'
 import { HookFailure } from '../_shared/launch/entry.mjs'
-import { checkStorage, flagOf, installedData, isDisabled } from '../lib/places.mjs'
+import { checkStorage, flagOf, installedData, isDisabled, isFull } from '../lib/places.mjs'
 import { embeddingPython, openRouter, pluginRoot, refused, runPython, runtimePython } from '../lib/python.mjs'
 
 const usage = '使い方: node router.mjs <claude|codex> <router-status|router-rebuild|router-toggle|router-embedding-cache> [引数]'
@@ -21,16 +21,19 @@ const reasons = {
   RUNTIME_FAILED: () => 'Python の環境を作れない。空き容量と、書き込みの権限を確かめる',
   PLACE_UNKNOWN: () => '保存先を決められない。設定フォルダとデータ領域が絶対パスで、途中にリンクが無いことを確かめる',
   PLACE_REFUSED: () => '保存先を使わない。理由は router-status の reason に出る',
-  INDEX_FAILED: () => '索引を作り直せない。前の索引は残っている。router-status の base にある error.log の末尾を見る',
+  PROJECT_UNKNOWN: () => 'CLAUDE_PROJECT_DIR には、開いているフォルダの絶対パスを入れる',
+  INDEX_FAILED: () => '作り直せない索引がある。前の索引は残っている。router-status の base にある error.log の末尾を見る',
   HOME_UNKNOWN: () => 'OS のアカウント情報から、ホームを求められない'
 }
 const explain = (code, detail) => `skill-router: 操作できない（${code}）${reasons[code] ? '。' + reasons[code](detail) : ''}`
 
 // ホストは、操作には、データ領域も、開いているプロジェクトの場所も渡さない。データ領域は自分の導入先から求める。変数に値があっても、
 // 別のプラグインのフックの中から起こしたセッションや、開いた案件の設定が残したものなので、導入先から求められないときだけ使う。
-// プロジェクトは作業ディレクトリとみなし、索引の持ち主を、そこから上へ Python の側で探す（--find-project）。
+// プロジェクトは作業ディレクトリとみなし、索引の持ち主を、そこから上へ Python の側で探す（--find-project）。Claude Code では、開いている
+// フォルダを CLAUDE_PROJECT_DIR に入れて起こせる（host.md）。手で入れる値なので、別のフォルダの索引を作らないように確かめる。
 function openHere(host) {
-  const known = process.env.CLAUDE_PROJECT_DIR
+  const known = host === 'claude' && process.env.CLAUDE_PROJECT_DIR
+  if (known && !(isFull(known) && statSync(known, { throwIfNoEntry: false })?.isDirectory())) throw new HookFailure('PROJECT_UNKNOWN')
   const project = known || process.cwd()
   const config = host === 'codex' ? process.env.CODEX_HOME : process.env.CLAUDE_CONFIG_DIR
   const given = { host, config, project, ...(host === 'claude' && { data: installedData(pluginRoot, config) ?? process.env.CLAUDE_PLUGIN_DATA }) }

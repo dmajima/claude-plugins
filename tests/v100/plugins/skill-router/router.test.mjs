@@ -8,7 +8,7 @@ import { describe, test } from 'node:test'
 import { distributionOf, hosts } from '../../support/fire.mjs'
 import { linkDirectory } from '../../support/links.mjs'
 import { assertUnchanged, filesUnder, git, initialize, launch, snapshot, windows } from '../../support/repo.mjs'
-import { machine, onlyNode, placePlugin, put, python, scriptsOf, trap, withPython } from './support.mjs'
+import { closedRepository, machine, onlyNode, placePlugin, put, python, scriptsOf, trap, withPython } from './support.mjs'
 
 const read = path => JSON.parse(readFileSync(path, 'utf8'))
 const wanted = 'invoice export 日本語 見積書 作成'
@@ -255,7 +255,7 @@ describe('skill-router の操作', { concurrency: 4 }, () => {
         assert.ok(existsSync(join(pc.data, 'disabled')))
       }
       // Git の外の置き場では、除外を尋ねない。開いたリポジトリの印には触れない。
-      const outside = { CLAUDE_PLUGIN_DATA: join(pc.root, '別の置き場'), CODEX_HOME: join(pc.root, '別の置き場'), CLAUDE_PROJECT_DIR: pc.root }
+      const outside = { CLAUDE_PLUGIN_DATA: join(pc.root, '別の置き場'), CODEX_HOME: join(pc.root, '別の置き場'), CLAUDE_PROJECT_DIR: unrelated }
       assert.equal((await toggle('off', outside)).split('\n').length, 2)
       assert.equal(await toggle('status', outside), 'skill-router: OFF\n')
       await toggle('on', outside)
@@ -453,6 +453,44 @@ describe('skill-router の操作', { concurrency: 4 }, () => {
     assert.ok((await opened(middle).ask()).said)
   })
 
+  test('V100-08 手で入れた CLAUDE_PROJECT_DIR が、いまあるフォルダの絶対パスでなければ、何も作らずに理由を示す', withPython, async t => {
+    const { pc } = finance(t, 'claude')
+    await pc.start()
+    const file = put(join(pc.repo, 'ファイル.txt'), 'x'), before = snapshot(pc.root, { git: true })
+    for (const wrong of ['.', 'src', join(pc.repo, '無い'), file, ...(windows ? ['/c/' + pc.repo.slice(3).replaceAll('\\', '/')] : [])]) {
+      for (const action of ['router-status', 'router-rebuild', 'router-toggle', 'router-embedding-cache']) {
+        const { stdout, stderr } = await operate(pc, [action], 1, { env: { CLAUDE_PROJECT_DIR: wrong } })
+        assert.equal(stdout, '')
+        assert.equal(stderr, 'skill-router: 操作できない（PROJECT_UNKNOWN）。CLAUDE_PROJECT_DIR には、開いているフォルダの絶対パスを入れる\n', `${action} ${wrong}`)
+      }
+    }
+    assertUnchanged(before, snapshot(pc.root, { git: true }))
+    // Codex は、この変数を使わない。別のホストの中から起こしたセッションの値が残っていても、止まらない。
+    const other = finance(t, 'codex').pc
+    await other.start()
+    assert.equal((await answer(other, ['router-status'], 0, { env: { CLAUDE_PROJECT_DIR: 'relative' } })).stats.total_skills_indexed, 1)
+  })
+
+  test('V100-08 上のフォルダの分を作り直せなくても、開いているプロジェクトの分は作る。失敗したことは知らせる', withPython, async t => {
+    const { pc } = finance(t, 'claude')
+    const top = join(pc.root, '集めたフォルダ'), repo = join(top, '見積もり'), old = '2020-01-01T00:00:00+00:00'
+    mkdirSync(repo, { recursive: true })
+    for (const folder of [top, repo]) initialize(folder)
+    const at = folder => ({ cwd: folder, env: { CLAUDE_PROJECT_DIR: undefined } })
+    const file = async folder => { const { project, snapshot: name } = await answer(pc, ['router-status'], 0, at(folder)); return [project, name && join(pc.data, name)] }
+    await operate(pc, ['router-rebuild'], 0, at(top))
+    const [, upper] = await file(top)
+    put(upper, { ...read(upper), generated_at: old })
+    // 上のフォルダの設定だけが、UTF-8 でない。
+    put(join(top, '.claude/settings.json'), Buffer.from([0x7b, 0x22, 0x8b, 0xe0, 0x22, 0x3a, 0x31, 0x7d]))
+    const { stderr } = await operate(pc, ['router-rebuild'], 1, at(repo))
+    assert.match(stderr, /^skill-router: 操作できない（INDEX_FAILED）。/)
+    const [project, lower] = await file(repo)
+    assert.deepEqual([project, names(lower), read(upper).generated_at], [repo, [skill], old])
+    const { said } = await pc.run({ session_id: 'sample', cwd: repo, hook_event_name: 'UserPromptSubmit', prompt: wanted }, { cwd: repo, env: { CLAUDE_PROJECT_DIR: repo } })
+    assert.ok(said)
+  })
+
   test('V100-08 索引を作り直せないときは、理由コードと、できることを示す。前の索引は残る', withPython, async t => {
     await Promise.all(hosts.map(async host => {
       const { pc, index } = finance(t, host)
@@ -494,13 +532,13 @@ describe('skill-router の操作', { concurrency: 4 }, () => {
     assert.equal((await operate(pc, ['router-toggle', 'on'])).stdout, 'skill-router toggled ON (cleared 1 flag(s))\n')
     assert.ok((await pc.ask(wanted)).said)
     // 使う場所が 1 つも無ければ、再開したとは言わない。
-    const nowhere = { CLAUDE_PLUGIN_DATA: join(pc.config, '.local/router'), CLAUDE_PROJECT_DIR: pc.root }
+    const nowhere = { CLAUDE_PLUGIN_DATA: join(pc.config, '.local/router'), CLAUDE_PROJECT_DIR: closedRepository(join(pc.root, '置き場の無いリポジトリ')) }
     for (const action of ['off', 'on']) assert.equal((await operate(pc, ['router-toggle', action], 1, { env: nowhere })).stderr, refusal, action)
   })
 
   test('V100-08 引数の誤りは終了コード 2、動けないときは 1 と理由コード。どちらも、何も書かない', async t => {
     for (const host of hosts) {
-      const pc = machine(t, host)
+      const pc = machine(t, host), closed = closedRepository(join(pc.root, '置き場の無いリポジトリ'))
       const before = snapshot(pc.root)
       for (const args of [['router-toggle', 'both'], ['router-toggle', 'OFF'], ['router-toggle', 'on', 'now'], ['router-rebuild', '--apply'], ['unknown'], ['--help']]) {
         const { stdout, stderr } = await operate(pc, args, 2)
@@ -514,7 +552,7 @@ describe('skill-router の操作', { concurrency: 4 }, () => {
         assert.ok(stderr.startsWith(`skill-router: 操作できない（${code}）。`) && stderr.includes(next), stderr)
       }
       await missing('PYTHON_MISSING', 'Python 3.11 以上が PATH に無い', { PATH: pc.root })
-      await missing('PLACE_UNKNOWN', '設定フォルダ', { CLAUDE_PLUGIN_DATA: undefined, CLAUDE_PROJECT_DIR: pc.root, CLAUDE_CONFIG_DIR: 'relative', CODEX_HOME: 'relative' })
+      await missing('PLACE_UNKNOWN', '設定フォルダ', { CLAUDE_PLUGIN_DATA: undefined, CLAUDE_PROJECT_DIR: closed, CLAUDE_CONFIG_DIR: 'relative', CODEX_HOME: 'relative' })
       // Claude Code は、使う場所（データ領域）があるので再開できる。Codex は、設定フォルダのほかに場所が無い。
       const relative = { env: { CLAUDE_CONFIG_DIR: 'relative', CODEX_HOME: 'relative' } }
       if (host === 'claude') assert.equal((await operate(pc, ['router-toggle', 'on'], 0, relative)).stdout, 'skill-router toggled ON (cleared 0 flag(s))\n')

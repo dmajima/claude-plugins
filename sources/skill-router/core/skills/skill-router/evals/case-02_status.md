@@ -33,7 +33,7 @@ router の状態を確認したい
 | 標準出力 | `total_skills_indexed`, `skills_with_evals`, `scan_duration_ms`, 逆引きキーワード数, `overgeneric` 件数, 直近決定の tier 集計, スコア分布ヒストグラム |
 | 副作用 | なし（`--clean` 未指定時） |
 | disabled フラグ存在時 | 「現在 OFF（フラグ位置: <path>）」を併記 |
-| `project`（Claude Code だけ） | どのフォルダの索引を見ているか。開いているプロジェクトと違えば、作り直しを案内する（case-31） |
+| `project`（Claude Code だけ） | どのフォルダの索引を見ているか。開いているプロジェクトと違えば、開いているフォルダを渡して、状態を見直す（case-31） |
 | `usable: false` のとき | 統計は出ない。`reason` を伝えて止まり、`<base>` の中のファイルを読まない（case-28） |
 
 ## 分岐の根拠

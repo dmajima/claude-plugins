@@ -8,7 +8,7 @@ import { describe, test } from 'node:test'
 import { hosts } from '../../support/fire.mjs'
 import { linkDirectory } from '../../support/links.mjs'
 import { filesUnder, launch, repository, temporary, windows } from '../../support/repo.mjs'
-import { bash, machine, part, put, withPython } from './support.mjs'
+import { bash, closedRepository, machine, part, put, withPython } from './support.mjs'
 
 const { checkStorage, findPlaces, flagOf, installedData, isDisabled } = await part('lib/places.mjs')
 const { accountHome } = await part('_shared/launch/entry.mjs')
@@ -169,8 +169,7 @@ while IFS= read -r line; do [[ -n "$line" ]] && spell printf '%s' "$line"; done 
       let top = base
       while (!existsSync(dirname(top))) top = dirname(top)
       t.after(() => rmSync(top, { recursive: true, force: true }))
-      const pc = machine(t, host), cwd = join(pc.root, 'Git の外'), other = join(pc.root, '別のホーム')
-      mkdirSync(cwd)
+      const pc = machine(t, host), cwd = closedRepository(join(pc.root, '置き場の無いリポジトリ')), other = join(pc.root, '別のホーム')
       const options = { cwd, env: { CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: undefined, CLAUDE_PLUGIN_DATA: undefined, CLAUDE_PROJECT_DIR: cwd, HOME: other, USERPROFILE: other } }
       const { status, stderr } = await pc.run({ session_id: 's', cwd, hook_event_name: 'SessionStart', source: 'startup' }, options)
       assert.deepEqual([status, stderr], [0, ''])

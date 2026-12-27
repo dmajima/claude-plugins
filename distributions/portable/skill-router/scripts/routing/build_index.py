@@ -604,9 +604,17 @@ def main(argv: Sequence[str] = ()) -> int:
         except Exception:  # pragma: no cover - never block indexing
             pass
         if "--find-project" in argv and not config_io.is_codex():
+            failure = None
             for project in index_store.projects_to_build(resolve_base_dir()):
                 os.environ["CLAUDE_PROJECT_DIR"] = str(project)
-                build()
+                try:
+                    build()
+                except config_io.StorageRefused:
+                    raise
+                except Exception as exc:  # one of the others may be the opened project
+                    failure = exc
+            if failure is not None:
+                raise failure
         else:
             build()
         return 0
