@@ -75,10 +75,11 @@ function run() {
     return answer
   }
   const exclusion = () => !covered(/./) && { ignored: false }
-  // The harness is shared through Git. So init plans the rule unless a .gitignore of the project covers the folder: what
-  // .git/info/exclude or the settings of one user ignore, Git shows in every other clone. With -v each line starts with
-  // the file, the number and the text of the rule that decides, and a text that starts with ! takes a rule back.
-  const ours = /^(?:\.agent\/(?:\.local\/)?)?\.gitignore:\d+:(?!!)/
+  // The harness is shared through Git. So init plans the rule unless a .gitignore that everybody gets covers the folder.
+  // .git/info/exclude, the settings of one user and a .gitignore inside the folder, where nothing may be tracked, work in
+  // this clone alone. With -v each line starts with the file, the number and the text of the rule that decides, and a
+  // text that starts with ! takes a rule back.
+  const ours = /^(?:\.agent\/)?\.gitignore:\d+:(?!!)/
   if (init && !ignore.split(/\r?\n/).includes('/.agent/.local/') && (values.gitignore === 'add' || (values.gitignore !== 'skip' && !covered(ours, '-v')))) {
     append('.gitignore', '/.agent/.local/\n')
   }

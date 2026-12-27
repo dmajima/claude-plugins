@@ -22,7 +22,7 @@ node "<script>" work --root "<root>" --legacy .claude/.local/work --task 2025120
 
 ## Git 管理するハーネスの手動移行
 
-1. 比較の結果の `notes` に `Not ignored by Git: .agent/.local/` があれば、先に、ルートの `.gitignore` へ `/.agent/.local/` の行を足すかを利用者に確かめる。断られても移行は続け、新しい作業フォルダを `git add` に含めない。旧作業の除外は維持する。`git ls-files -- .agent/.local .claude/.local` が空か確認し、既追跡分があれば自動解除せず報告する。CI でも新作業の追跡を拒否する。
+1. 対象ルートで `git check-ignore -v --no-index -- .agent/.local/work/x .agent/.local/plugins/x` を実行し、除外を決めた規則の出どころを見る。出力の各行は `<出どころ>:<行番号>:<規則>` で始まる。2 行とも、出どころがちょうど `.gitignore` か `.agent/.gitignore` で、規則が `!` で始まっていなければ、案件の `.gitignore` が除外している。そうでなければ（何も出ないときを含む）、先に、ルートの `.gitignore` へ `/.agent/.local/` の行を足すかを利用者に確かめる。比較の結果の `notes` だけでは分からない（`.git/info/exclude` など、ほかの人の複製に届かない除外も数えるため）。断られても移行は続け、新しい作業フォルダを `git add` に含めない。旧作業の除外は維持する。`git ls-files -- .agent/.local .claude/.local` が空か確認し、既追跡分があれば自動解除せず報告する。CI でも新作業の追跡を拒否する。
 2. 既存の `.agent/`、両入口、旧パス参照を棚卸しし、合意した資料だけを履歴を追える形で移す。旧プロジェクト索引は `.agent/project.md`、各階層の索引は `.agent/references/` 配下の `README.md`。相対リンク、規約探索、鮮度検査、両入口の参照を同一 PR で整える。ルートの既存指示は保持する。
 3. `last_synced_commit`、`threshold_commits`、同期日時を保持し、仕様形式の更新だけを分離して確認する。移動を理由に基準を HEAD に進めない。SHA が無効または祖先でなければ、全量監査と再初期化を別途判断する。[共通手順](project.md)の同期検査で未同期変更を照合し、資料移動だけで製品変更数が増えていないことを確認する。
 4. 差し戻し時は移行後の更新を先に保全し、移行 PR の変更だけを戻す。元の入口、索引、同期基準の復元を確認する。

@@ -168,29 +168,43 @@ test('init は、案件の .gitignore が除外していなければ、行を足
   made.init(['--host', 'both', '--gitignore', 'skip'])
   mkdirSync(made.at(local))
   mkdirSync(join(home, '.config/git'), { recursive: true })
-  t.after(() => rmSync(join(home, '.config'), { recursive: true }))
-  const places = { root: made.at('.gitignore'), agent: made.at('.agent/.gitignore'), inside: made.at(local + '.gitignore'), own: made.at('.git/info/exclude'), user: join(home, '.config/git/ignore') }
+  const places = { root: made.at('.gitignore'), agent: made.at('.agent/.gitignore'), inside: made.at(local + '.gitignore'), own: made.at('.git/info/exclude'),
+    user: join(home, '.config/git/ignore'), settings: join(home, '.gitconfig'), wide: join(home, '.gitignore') }
+  const mine = ['user', 'settings', 'wide']
+  t.after(() => { for (const place of mine) rmSync(places[place], { force: true }) })
   const planned = (...more) => made.harness(['init', '--host', 'both', ...more])
   const all = rule + '\n', part = name => rule + name + '/\n'
+  // init を使えないときの手順の命令。2 つの資料に同じものがあり、読み方どおりに読めば、init の計画と同じ答えになる。
+  const [command, same] = ['structure-spec.md', 'legacy-preview.md'].map(file => /`git (check-ignore -v [^`]+)`/.exec(readFileSync(join(plugin, 'references', file), 'utf8'))[1])
+  assert.equal(command, same)
+  const byHand = () => {
+    const lines = spawnSync('git', ['-C', made.root, ...command.split(' ')], made.options).stdout.split('\n').filter(Boolean)
+    return !(lines.length === 2 && lines.every(line => ['.gitignore:', '.agent/.gitignore:'].some(start => line.startsWith(start)) && !/^[^:]+:\d+:!/.test(line)))
+  }
   // [除外を書く場所と中身、Git が除外しているか、行を足す計画が出るか]
   for (const [rules, ignored, adds] of [
     [{}, false, true],
-    // 案件の .gitignore なら、書き方と階層を問わない。
-    [{ agent: '.local/\n' }, true, false], [{ inside: '*\n' }, true, false], [{ root: part('work') + part('plugins') }, true, false],
-    // 自分だけの除外。書く場所の片方だけがそれに頼っているときも、足す。
+    // 案件の .gitignore なら、書き方を問わない。
+    [{ agent: '.local/\n' }, true, false], [{ root: part('work') + part('plugins') }, true, false],
+    // 自分だけの除外。書く場所の片方だけがそれに頼っているときも、足す。全体の除外ファイルが、同じ名前のこともある。
     [{ own: all }, true, true], [{ user: all }, true, true], [{ root: part('work'), own: part('plugins') }, true, true],
+    [{ settings: `[core]\n\texcludesFile = ${forward(places.wide)}\n`, wide: all }, true, true],
+    // 作業領域の中の .gitignore。中のファイルを追跡すると検査が止まるので、共有できない。
+    [{ inside: '/*\n' }, true, true],
     // 案件の .gitignore が、除外を取り消している。
-    [{ root: '!' + all, own: all }, false, true], [{ root: `${rule}**\n!${part('work')}!${rule}work/**\n` }, false, true],
+    [{ root: '!' + all, own: all }, false, true], [{ root: `${rule}*\n!${part('work')}` }, false, true], [{ root: `${rule}**\n!${part('work')}!${rule}work/**\n` }, false, true],
+    // フォルダにだけ当たる規則（空白だけの行）。
+    [{ root: 'a/\n  \nb/\n' }, false, true],
     [{ root: '.agent/.local\n' }, true, false]
   ]) {
     for (const [place, path] of Object.entries(places)) writeFileSync(path, rules[place] ?? '')
     const plan = planned()
-    assert.deepEqual([plan.files, plan.ignored ?? true, made.harness(['check', '--host', 'both']).ignored ?? true], [adds ? ['.gitignore'] : [], ignored, ignored], JSON.stringify(rules))
+    assert.deepEqual([plan.files, plan.ignored ?? true, made.harness(['check', '--host', 'both']).ignored ?? true, byHand()], [adds ? ['.gitignore'] : [], ignored, ignored, adds], JSON.stringify(rules))
   }
   // 別の書き方で除外されていても、足すと答えたときは足す。
   assert.deepEqual([planned('--gitignore', 'skip').files, planned('--gitignore', 'add').files], [[], ['.gitignore']])
   // 自分だけの除外に頼ると、複製した側は未除外で始まる。計画どおりに足せば、除外される。
-  for (const place of ['root', 'agent', 'inside', 'user']) rmSync(places[place])
+  for (const place of ['root', 'agent', 'inside', ...mine]) rmSync(places[place])
   writeFileSync(places.own, all)
   const cloned = name => { made.commit(name); made.git('clone', '-q', made.root, join(home, name)); return open(join(home, name), home).harness(['check', '--host', 'both']).ignored ?? true }
   assert.equal(cloned('足す前の複製'), false)
