@@ -54,6 +54,7 @@
 | `node` が無い | 止まる（`NODE_MISSING`） | 同じ |
 | 守る対象が無く、`node` も無い | 道具が動く | 同じ |
 | 守る対象があり、`node` が無い | 未実施。利用者のホームに目印を置くので、使い捨ての環境だけで動かす | 止まる（`NODE_MISSING`） |
+| anaguma の配布物で、診断の封印があるセッションの道具の呼び出し（2026-12-27。`tests/v100/hosts/anaguma.mjs`） | 未実施。同じ理由 | Debian 12 で止まり、理由がモデルに届く。ほかのセッションは止まらない。Fedora は未実施 |
 
 守りを持つプラグインでの実測は、そのプラグインを切り替える前に行う。
 
@@ -114,6 +115,7 @@
 |---|---|---|---|
 | Codex のフックの既定の置き場 | 既定で `hooks/hooks.json` を探す | 固定したコミットの実装では、標準形式で暗黙の探索をしない | `extensions["com.openai"].hooks` で明示する |
 | Claude Code の `shell: bash`（Linux） | bash で起こすと読める | `/bin/sh -c` から起こされた（Debian で実測） | どちらでも動く形（絶対パスの `/bin/bash -p`）で書く |
+| Git Bash の `OSTYPE` | `msys` を前提にした処理が多い | Git for Windows 2.41 では `msys`、2.56.1（GitHub Actions の Windows）では `cygwin`（2026-12-27） | どちらでも同じに扱う。環境変数で上書きできるので、ランチャーは `BASH_VERSINFO` を見る |
 | Codex の旧形式のコマンド | 導入のときに Skill へ変換する | extension-toolkit 2.5.2 では、0.180.0 の一覧に現れなかった | コマンドに頼らず、同じ入口を Skill で用意する |
 | Copilot CLI の通知の経路 | 資料と変更履歴が食い違う | 未実測 | 登録を配布物に含めない |
 
