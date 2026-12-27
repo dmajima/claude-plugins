@@ -65,7 +65,7 @@ export function workspace(prefix) {
     const sample = projects[name]
     assert.ok(sample, 'Unknown sample: ' + name)
     const root = join(home, folder)
-    const run = (extra, ...args) => execFileSync('git', ['-c', 'core.hooksPath=disabled', '-c', 'core.autocrlf=false',
+    const run = (extra, ...args) => execFileSync('git', ['-c', 'core.hooksPath=disabled', '-c', 'core.autocrlf=false', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0',
       '-c', 'core.fileMode=false', ...args], { cwd: root, env: { ...env, ...extra }, encoding: 'utf8', windowsHide: true }).trim()
     const git = (...args) => run({}, ...args)
     const read = path => readFileSync(join(root, path))

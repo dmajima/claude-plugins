@@ -23,7 +23,8 @@ export function open(root, home, tools = plugin) {
   const env = variables(home)
   const scripts = join(tools, 'scripts')
   const options = { cwd: home, env, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28 }
-  const git = (...args) => execFileSync('git', ['-C', root, '-c', 'core.hooksPath=disabled', '-c', 'core.autocrlf=false',
+  // コミットの後に裏で動く片付け（.git/objects のロック）が、直後の写しと重なって失敗しないように止める。
+  const git = (...args) => execFileSync('git', ['-C', root, '-c', 'core.hooksPath=disabled', '-c', 'core.autocrlf=false', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0',
     '-c', 'user.name=Sample', '-c', 'user.email=sample@example.invalid', ...args], { ...options, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   const at = file => join(root, file)
   const put = (file, body) => {

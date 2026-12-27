@@ -35,7 +35,8 @@ if (windows) {
   bash = resolve(programs, '../../../bin/bash.exe')
 }
 export const put = (root, path, content) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), content) }
-export const git = (root, ...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=Fixture Author', '-c', 'user.email=t@example.invalid', ...args], { cwd: root, env, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+// After a commit Git tidies up in the background, with a lock in .git/objects that comes and goes. A copy made meanwhile can fail.
+export const git = (root, ...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', '-c', 'user.name=Fixture Author', '-c', 'user.email=t@example.invalid', ...args], { cwd: root, env, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 export const commit = (root, message) => { git(root, 'add', '-A'); git(root, 'commit', '-qm', message); return git(root, 'rev-parse', 'HEAD') }
 
 export const source = 'class Shipping {\n  // free from 5000\n  decimal Fee(decimal total, bool member) {\n    var limit = config.Get("FreeLimit", 5000);\n    if (member) return 0;\n    return total >= limit ? 0 : 550;\n  }\n}\n'
