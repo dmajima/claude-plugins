@@ -620,7 +620,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     const confirmed = { REVIEW_LIST_SHA: preview.sha256 }
     for (const [path, undo] of [['新しい.txt', () => remove(checkout, '新しい.txt')], ['.gitignore', () => git(checkout, 'checkout', '--', '.gitignore')]]) {
       write(checkout, path, '残す\n')
-      await refused(/Preserving a worktree[^]*pr-[a-f0-9]{20}\s*$/, clear(root), confirmed)
+      await refused(new RegExp(`Preserving a worktree[^]*"${path.replace('.', '\\.')}"[^]*pr-[a-f0-9]{20}\\s*$`), clear(root), confirmed)
       await refused(/Preserving a worktree/, setup(root))
       assert.equal(readText(checkout, path), '残す\n')
       undo()
@@ -769,7 +769,8 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   test('所有者の違うリポジトリでも、環境変数で信頼を渡されていれば、作成から整理までできる', async t => {
     const { root, home, made, passed, refused } = await reviewing(t)
     // 隔離したアカウントで命令を動かすホスト（Codex の Windows など）は、safe.directory を設定の組で渡す。所有者の違いは、git の試験用の変数で起こす。
-    const other = altered(t, ['scripts/_shared/work/repository.mjs', "GIT_TERMINAL_PROMPT: '0' })", "GIT_TERMINAL_PROMPT: '0', GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' })"], [tool, 'const here = ', "environment.GIT_TEST_ASSUME_DIFFERENT_OWNER = '1'\nconst here = "])
+    // 端末の設定は、全てのリポジトリを信頼していることがあるので（GitHub Actions の端末など）、読ませない。
+    const other = altered(t, ['scripts/_shared/work/repository.mjs', "GIT_TERMINAL_PROMPT: '0' })", "GIT_TERMINAL_PROMPT: '0', GIT_TEST_ASSUME_DIFFERENT_OWNER: '1', GIT_CONFIG_NOSYSTEM: '1' })"], [tool, 'const here = ', "Object.assign(environment, { GIT_TEST_ASSUME_DIFFERENT_OWNER: '1', GIT_CONFIG_NOSYSTEM: '1' })\nconst here = "])
     // 取得先は、実際にはサーバーなので、設定ファイルで許しておく。
     const origin = join(dirname(root), 'origin.git')
     git(root, 'clone', '-q', '--bare', '.', origin)
@@ -889,7 +890,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
   test('手順書は、スクリプトが出す言葉で、残ったフォルダの扱いを引ける', () => {
     const [update, clear] = ['skills/pr-review/references/local-checkout-review.md', 'references/clear-worktree.md'].map(path => readText(plugin, path))
     for (const words of ['途中の状態で残っている', '消さずに隣へ移した', '消さずに残した']) assert.ok(update.includes(`\`${words}\``) && clear.includes(`| \`${words}\` |`), words)
-    for (const words of ['途中の状態の作業ツリー', '前に、消さずに移した作業ツリー', '記録の無い登録が残っている', 'locked', 'modules', 'HEAD', 'index']) assert.ok(clear.includes(`\`${words}\``), words)
+    for (const words of ['Preserving a worktree', '途中の状態の作業ツリー', '前に、消さずに移した作業ツリー', '記録の無い登録が残っている', 'locked', 'modules', 'HEAD', 'index']) assert.ok(clear.includes(`\`${words}\``), words)
     // Windows では、中のジャンクションの先まで消す。
     assert.match(clear, /`git worktree remove --force` は勧めない/)
   })
@@ -1078,6 +1079,30 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     assert.equal(readText(aside, 'closed/note.txt'), mine)
   })
 
+  test('取り出しが途中で止められて、書きかけになったファイルだけなら、利用者のものとして残さない', async t => {
+    const review = await reviewing(t, { files: { '.gitattributes': '*.crlf text eol=crlf\n', 'long.txt': '1\n2\n3\n', 'long.crlf': '1\n2\n3\n' } }), { root, made, passed, refused, confirmed } = review
+    await passed(setup(root))
+    // PR の版の先頭と同じで、それより短い。改行などを変えた後の中身と見比べる。
+    write(made, 'long.txt', '1\n2')
+    write(made, 'long.crlf', '1\r\n2')
+    mark(made)
+    assert.equal(await passed(setup(root)), made)
+    assert.deepEqual(readdirSync(dirname(made)).sort(), [basename(made), `${basename(made)}.json`])
+    assert.equal(readText(made, 'long.crlf'), '1\r\n2\r\n3\r\n')
+    // 先頭が違えば、短くても利用者のもの。1 つでもあれば、書きかけのものも消さない。
+    for (const [n, text] of ['1\n9', '1\n2\n3\n4'].entries()) {
+      write(made, 'long.txt', text)
+      write(made, 'long.crlf', '1\r\n2')
+      mark(made)
+      const aside = await movedAside(review, [setup(root)], ['long.txt'], n + 1)
+      assert.deepEqual([readText(aside, 'long.txt'), readText(aside, 'long.crlf')], [text, '1\r\n2'])
+    }
+    // 途中の状態でなければ、短くしただけでも、利用者の変更。
+    write(made, 'long.txt', '1\n2')
+    await refused(/^Preserving[^]*"long\.txt"/, clear(root), await confirmed())
+    assert.equal(readText(made, 'long.txt'), '1\n2')
+  })
+
   test('途中で止められた後に、利用者が置いたものと変えたものを消さない', async t => {
     const review = await reviewing(t, { files: { ...filtered, 'kept.txt': 'x\n' } }), { root, folder, home, base, made, passed } = review
     await passed(setup(root))
@@ -1124,11 +1149,13 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     await refused(/"kept\.txt"[^]*消さずに隣へ移した/, setup(root), { REVIEW_HEAD: advance(root, { 'kept.txt': '2\n' }) }, altered(t, [tool, start, change]))
     assert.equal(readText(`${made}.1`, 'kept.txt'), mine)
     await passed(setup(root), { REVIEW_HEAD: git(root, 'rev-parse', topic) })
-    const last = '      retire(item)\n', late = altered(t, [tool, last, `      process.getBuiltinModule('node:fs').writeFileSync(join(item.path, 'kept.txt'), 'MINE\\n')\n${last}`])
+    const last = '      await retire(item)\n', late = altered(t, [tool, last, `      process.getBuiltinModule('node:fs').writeFileSync(join(item.path, 'kept.txt'), 'MINE\\n')\n${last}`])
     await refused(/"kept\.txt"[^]*消さずに残した/, clear(root), await confirmed(), late)
     assert.equal(readText(made, 'kept.txt'), mine)
     // 消す部品だけを、直に使う。
-    const { survey, erase } = await load('scripts/worktree/tree-contents.mjs')
+    const { survey, erase, strangers } = await load('scripts/worktree/tree-contents.mjs')
+    // 番号を調べられないものどうしを、綴りだけが違う同じファイルとみなさない。
+    assert.deepEqual(strangers({ root: temporary(t, 'v100-none-'), files: new Map([['A.txt', { isFile: () => true, isSymbolicLink: () => false }]]) }, new Map([['a.txt', '100644']])), ['A.txt'])
     const beyond = outside(t), files = { '.git': 'gitdir: x\n', 'a.txt': '1\n', 'd/b.txt': '2\n', 'd/e/c.txt': '3\n' }
     for (const [path, act, rest] of [
       ['何もしない', () => {}, []],
@@ -1142,15 +1169,17 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
       const found = survey(at)
       await sleep(50)
       act(at)
-      erase(found)
+      await erase(found)
       assert.deepEqual(has(dirname(at), basename(at)) ? [...snapshot(at, { git: true }).keys()].sort() : [], rest, path)
       assertUntouched(beyond, path)
     }
   })
 
-  test('時刻だけが変わったファイル、綴りの大文字と小文字だけが変わるファイル、追跡しているリンクがあっても、更新と整理ができる', async t => {
+  test('時刻だけが変わったファイル、綴りの大文字と小文字だけが変わるファイル、追跡しているリンク、core.ignoreStat の設定があっても、更新と整理ができる', async t => {
     const { root, made, passed, confirmed } = await reviewing(t, { files: { 'Code/a.txt': '1\n', 'Code/b.txt': '1\n' } })
-    await passed(setup(root))
+    // 取り出したファイルの全てに、assume-unchanged の印を付ける設定。
+    const flagging = pairs(['core.ignoreStat', 'true'])
+    await passed(setup(root), flagging)
     utimesSync(join(made, 'Code/a.txt'), 1e9, 1e9)
     // 一部のファイルだけ、フォルダの綴りを変える。作業ツリーを通さずに積む。
     git(root, 'checkout', '-q', topic)
@@ -1160,12 +1189,12 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     git(root, 'update-index', '--force-remove', 'Code/a.txt')
     git(root, '-c', 'core.ignorecase=false', 'update-index', '--add', '--cacheinfo', `100644,${git(root, 'hash-object', '-w', 'next.txt')},code/a.txt`)
     git(root, 'commit', '-q', '-m', '綴りを変える')
-    const next = { REVIEW_HEAD: git(root, 'rev-parse', 'HEAD') }
+    const next = { REVIEW_HEAD: git(root, 'rev-parse', 'HEAD'), ...flagging }
     git(root, 'checkout', '-q', '-f', 'main')
     for (let i = 0; i < 2; i++) assert.equal(await passed(setup(root), next), made)
     assert.deepEqual([readText(made, 'code/a.txt'), git(made, 'status', '--porcelain')], ['2\n', ''])
     if (!windows) assert.ok(lstatSync(join(made, 'link')).isSymbolicLink())
-    assert.equal(await passed(clear(root), await confirmed()), `Removed: ${topic}`)
+    assert.equal(await passed(clear(root), { ...flagging, ...await confirmed() }), `Removed: ${topic}`)
   })
 
   test('Windows で、作業ツリーのルートが使われていても作り直せる。中から動かしても整理できる', { skip: !windows && 'Windows だけの動作' }, async t => {
@@ -1215,10 +1244,10 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     const { root, home, made, passed } = await reviewing(t, { files: filtered })
     // git-lfs は、core.hooksPath の場所に自分のフックを入れる。その端末の絶対パスと読めなければ、作業ツリーの中の相対パスとして扱う。
     write(home, 'lfs.mjs', String.raw`import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 const given = execFileSync('git', ['config', 'core.hooksPath'], { encoding: 'utf8' }).trim()
-writeFileSync(process.argv[2], given)
+appendFileSync(process.argv[2], given + '\n')
 const absolute = process.platform === 'win32' ? /^(?:[a-z]:[\\/]|[\\/]{2})/i : /^\//
 const place = absolute.test(given) ? given : join(process.cwd(), given)
 try { mkdirSync(place, { recursive: true }); writeFileSync(join(place, 'post-checkout'), '#!/bin/sh\n') } catch { /* 置けない場所なら、何もしない */ }
@@ -1226,9 +1255,14 @@ process.stdout.write(readFileSync(0))
 `)
     git(root, 'config', 'filter.big.smudge', [process.execPath, join(home, 'lfs.mjs'), join(home, 'seen')].map(path => `'${slashed(path)}'`).join(' '))
     await passed(setup(root))
-    assert.ok(lstatSync(dirname(readText(home, 'seen'))).isFile(), '何かを置ける場所を渡した')
     assert.equal(git(made, 'status', '--porcelain', '--ignored'), '')
     await passed(setup(root))
+    // 書きかけかを見分けるときも、フィルターを通す。
+    write(made, 'data.bin', '')
+    mark(made)
+    await passed(setup(root))
+    assert.ok(!has(dirname(made), `${basename(made)}.1`), '書きかけと見分けられない')
+    for (const place of readText(home, 'seen').trim().split('\n')) assert.ok(lstatSync(dirname(place)).isFile(), '何かを置ける場所を渡した')
     assert.equal(await passed(clear(root), { REVIEW_LIST_SHA: sha256(await passed(['list', root])) }), `Removed: ${topic}`)
   })
 

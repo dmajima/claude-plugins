@@ -8,23 +8,25 @@ import { toJson } from '../_shared/work/report.mjs'
 import { openProject } from '../_shared/work/repository.mjs'
 import { digest } from '../_shared/work/storage.mjs'
 import { readProgress } from '../progress-anchor.mjs'
-import { erase, strangers, survey } from './tree-contents.mjs'
+import { erase, measure, strangers, survey } from './tree-contents.mjs'
 
 // GIT_ で始まる変数は、別の作業ツリーや索引を指せるので外す。PR のブランチの取得と取り出しに要る、利用者の接続・LFS・設定の指定だけを残す。
 // 設定の組（GIT_CONFIG_COUNT）には、所有者の違うリポジトリを使うための指定（safe.directory）も入る。下の -c は、どの設定よりも優先される。
 const given = /^GIT_(?:SSH|SSL|ASKPASS|TERMINAL_PROMPT|ALLOW_PROTOCOL|PROXY|HTTP|LFS_|CONFIG_(?:GLOBAL|SYSTEM|NOSYSTEM|COUNT|KEY_\d+|VALUE_\d+)$)/i
 const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name) || given.test(name)))
+// 片付けで、ファイルを並べて調べるため。git とフィルターには渡さない。
+process.env.UV_THREADPOOL_SIZE ??= '16'
 // 開いたリポジトリに置かれた git.exe を動かさないよう、作業ディレクトリはこのファイルの場所にし、対象は -C で渡す。
 const here = dirname(fileURLToPath(import.meta.url))
 // フックを止めるために渡す、何も置けない場所（通常のファイルの下）。/dev/null では、Windows の git-lfs が相対パスと読み、取り出した
 // 作業ツリーの中に自分のフックを書く。
 const nowhere = join(fileURLToPath(import.meta.url), 'none')
 const timeLimit = 10 * 60 * 1000
-function ask(directory, args, more) {
+function ask(directory, args, more, encoding = 'utf8') {
   try {
     return execFileSync('git',
-      ['--no-optional-locks', '-C', directory, '-c', `core.hooksPath=${nowhere}`, '-c', 'core.fsmonitor=false', ...args],
-      { cwd: here, env: { ...environment, ...more }, encoding: 'utf8', windowsHide: true, timeout: timeLimit, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] })
+      ['--no-optional-locks', '-C', directory, '-c', `core.hooksPath=${nowhere}`, '-c', 'core.fsmonitor=false', '-c', 'core.ignoreStat=false', ...args],
+      { cwd: here, env: { ...environment, ...more }, encoding, windowsHide: true, timeout: timeLimit, maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] })
   } catch (error) {
     if (error.code !== 'ETIMEDOUT') throw error
     throw Error(`時間切れ: git ${args[0]} が ${timeLimit / 60_000} 分で終わらなかった`)
@@ -54,7 +56,7 @@ function checked(path, type = 'directory') {
 const commit = /^[0-9a-f]{40,64}$/
 const validBranch = name => /^[a-z0-9][a-z0-9._/-]*$/i.test(name) && !name.includes('..')
 
-function run() {
+async function run() {
   const [action, rootArg, target, remote = 'origin', ...extra] = process.argv.slice(2)
   const id = process.env.REVIEW_TASK_ID
   check(/^\d{8}_(?!00)\d{2}_[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u.test(id) && !id.endsWith('.'), 'Set REVIEW_TASK_ID')
@@ -139,11 +141,10 @@ function run() {
     const some = names => toJson(names.slice(0, 5)) + (names.length > 5 ? ` ほか ${names.length - 5} 件` : '')
     // 変更があれば止まる。git の状態に出ないもの（ジャンクション、空のサブモジュールの場所に置かれたファイルなど）も数える。
     function clean(path) {
-      const reason = (names = '') => `Preserving a worktree with local changes, ignored files or untracked files${names}: ${path}`
-      check(!git(path, 'status', '--porcelain', '--untracked-files=all', '--ignored', '--ignore-submodules=none'), reason())
-      const found = survey(path), known = indexed(path)
-      const hidden = [...strangers(found, known), ...found.repositories.filter(name => known.get(name) !== '160000')]
-      check(!hidden.length, reason(`（${some(hidden)}）`))
+      const none = names => check(!names.length, `Preserving a worktree with local changes, ignored files or untracked files（${some(names)}）: ${path}`)
+      none(items(path, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--ignored', '--ignore-submodules=none']).map(line => line.slice(3)))
+      const found = survey(path, false), known = indexed(path)
+      none([...strangers(found, known), ...found.repositories.filter(name => known.get(name) !== '160000')])
       return found
     }
     // 記録の無い、空のフォルダは、無いものとして扱う。
@@ -177,11 +178,20 @@ function run() {
         !known.some(version => !inside('diff', '--cached', '--name-only', '--diff-filter=d', '--ignore-submodules=none', version)) && 'index']
         .filter(Boolean).map(name => join(place, name))
     }
+    // 途中で止められた取り出しが、書きかけで残したファイル。PR の版の先頭と同じなら、失うものは無い。
+    const torn = (item, name) => versions(item).some(version => attempt(() => {
+      const file = join(item.path, name), info = lstatSync(file)
+      const whole = info.isFile() && ask(item.path, [`--git-dir=${repository}`, `--work-tree=${item.path}`, 'cat-file', '--filters', `${version}:${name}`], {}, 'buffer')
+      return whole && info.size < whole.length && readFileSync(file).equals(whole.subarray(0, info.size))
+    }, false))
     // 消してよいと確かめられないものの名前。読めなければ、確かめられないとする。
     function doubts(item, place, found) {
       const kept = place ? [...sealed(place), ...attempt(() => staged(place, item), [place])] : []
       const known = found && attempt(() => item.unfinished ? published(item) : unchanged(item.path, [], {}, 'HEAD'), [])
-      return [...kept.map(path => relative(root, path).replaceAll('\\', '/')), ...(found ? [...strangers(found, new Map(known)), ...found.repositories] : [])]
+      const odd = found ? strangers(found, new Map(known)) : []
+      // 1 件ごとに git を起こすので、書きかけでないものが見つかったら、そこでやめる。
+      const cut = item.unfinished && odd.every(name => torn(item, name))
+      return [...kept.map(path => relative(root, path).replaceAll('\\', '/')), ...(cut ? [] : odd), ...(found ? found.repositories : [])]
     }
     // 消さずに、隣の空いている名前へ移し、その場所を返す。使われているか、鍵が掛かっているか、サブモジュールを取り出してあれば、移せない。
     function setAside(path, place) {
@@ -196,8 +206,8 @@ function run() {
     // 作業ツリーを片付ける。消すのは、PR の版と同じだと確かめたファイルだけ。確かめられないものが 1 つでもあれば、何も消さない。
     // 中にあるものを調べてから中身を確かめ、調べたときのままのものを消すので、その間に変えられたものは残る。
     // vacate は、場所を空けるだけでよいとき（作り直し）。確かめられなければ隣へ移し、使われている空のフォルダは残す。
-    function retire(item, vacate) {
-      const { path, slug } = item, place = registration(path), found = checked(path) && survey(path)
+    async function retire(item, vacate) {
+      const { path, slug } = item, place = registration(path), found = checked(path) && await measure(survey(path, false))
       const forget = () => rmSync(metaFile(slug), { force: true }), odd = doubts(item, place, found)
       if (odd.length) {
         const reason = `PR の版と同じだと確かめられないもの（${some(odd)}）があるので、消さずに`
@@ -207,7 +217,7 @@ function run() {
         return `${reason}隣へ移した。要るものを取り出したら、消してよい: ${to}`
       }
       save(item, item.unfinished ?? [])
-      if (found) erase(found)
+      if (found) await erase(found)
       if (checked(path)) return check(vacate && !readdirSync(path).length, `消せないもの（ほかのアプリが使っているファイルや、書き込めないフォルダ）があり、途中の状態で残っている。中身を使わず、原因を除いてからもう一度動かす: ${path}`)
       // フォルダが残っているうちに使うと、Windows では、中のジャンクションの先まで消える。
       if (place) git(root, 'worktree', 'remove', path)
@@ -219,7 +229,7 @@ function run() {
       const slug = key(target), path = join(base, slug), left = recorded(slug)
       // 途中の状態の続きと、フォルダを手で消した跡。
       if (left && (left.unfinished || !checked(path))) {
-        const moved = retire(left, true)
+        const moved = await retire(left, true)
         if (moved) console.error(moved)
       }
       const existing = left && !left.unfinished && checked(path) ? verify(slug) : null
@@ -256,7 +266,7 @@ function run() {
           git(path, 'reset', '--keep', '--quiet', '--no-recurse-submodules', head)
           // 消せなかったファイルは、警告だけで済む。
           const before = new Set(items(path, ['ls-tree', '-r', '-z', '--name-only', existing.head]))
-          check(!strangers(survey(path), indexed(path)).some(name => before.has(name)), '更新の前の中身が残った')
+          check(!strangers(survey(path, false), indexed(path)).some(name => before.has(name)), '更新の前の中身が残った')
         } else {
           // 時間切れで止まるのは、直に起こした git だけ。登録と取り出しを 1 回で起こすと、孫の git が、片付けた後も書き続ける。
           // --force は、使われていて消せなかった空のフォルダに、前の登録が残っているときのため。
@@ -265,7 +275,7 @@ function run() {
         }
       } catch (error) {
         try {
-          error.note = retire(recorded(slug), true) ?? (existing && '更新の途中で止まったので、前の作業ツリーも片付けた。次の setup は、新しく作る')
+          error.note = await retire(recorded(slug), true) ?? (existing && '更新の途中で止まったので、前の作業ツリーも片付けた。次の setup は、新しく作る')
         } catch (kept) { error.note = kept.message }
         throw error
       }
@@ -291,7 +301,7 @@ function run() {
         verify(item.slug)
         clean(item.path)
       }
-      retire(item)
+      await retire(item)
       console.log('Removed:', item.branch)
     }
     tell()
@@ -301,7 +311,7 @@ function run() {
 }
 
 // 共有の検査が止めたときは、理由コードを付ける。作業 ID と進捗の手順の 5 節で引ける。
-try { run() } catch (e) {
+try { await run() } catch (e) {
   console.error(e.reason ? `${e.reason}: ${e.message}` : e.code || e.status ? 'Cannot verify or change the requested review worktree' : e.message)
   if (e.note) console.error(e.note)
   process.exitCode = 1
