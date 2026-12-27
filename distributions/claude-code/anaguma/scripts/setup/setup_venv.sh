@@ -24,8 +24,10 @@ umask 077
 # 場所は除く場所にしない（作業ディレクトリが根やホームのときに PATH の項目を全部除かない。利用者が入れた道具〔Windows の利用者ごとの
 # Python など〕の項目を残す）。項目が残らなければ /dev/null にして作業ディレクトリを探させない（空の PATH は作業ディレクトリを探す）。
 # 組み込みだけを使う（すべての OS で、場所を子のシェルで cd した後の PWD〔論理と物理。物理の綴りはシンボリックリンク・macOS の /tmp と
-# /private/tmp・綴りの中の .. を解いたもの。MSYS・Cygwin では mount の表で変えた /tmp/... などの綴りにもなる。MSYS では pwd -W の C:/... の
-# 綴りも〕も足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）
+# /private/tmp・綴りの中の .. を解いたもの。MSYS・Cygwin では mount の表で変えた /tmp/... などの綴りにもなる。Git Bash では pwd -W の
+# C:/... の綴りと、そこから入り直した綴りも〕も足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）。Cygwin
+# そのものは動作要件の外で、確かめていない（ホームの C:/... の綴りを /cygdrive/c/... と比べられず、作業ディレクトリがホームのときに、
+# その下の項目まで除く）
 SP_PATH_NONE=/dev/null
 SP_SKIPS=()
 
@@ -112,10 +114,20 @@ sp_safe_path() {
     esac
     item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
     item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
-    # Git Bash は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も
-    # 除く）。新しい Git for Windows では OSTYPE が cygwin になる。Cygwin そのものの pwd には -W が無いので、足さない
+    # Git Bash は、Windows の綴り（組み込みの pwd -W。C:/...）と、そこから入り直した綴りも足す。場所と PATH の項目の片方が /c/... で、
+    # もう片方が mount の表の綴り（/tmp/... など）でも、同じ場所と分かる（/c/... のまま cd しても /tmp/... にはならない）。ホームそのものか
+    # ホームの上の場所では入り直さない。新しい Git for Windows では OSTYPE が cygwin になる。pwd に -W が無ければ、何も足さない
     case ${OSTYPE:-} in
-      msys* | cygwin*) item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && sp_skip_add "$item" "$home" ;;
+      msys* | cygwin*)
+        item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && sp_skip_add "$item" "$home"
+        case $item in
+          [A-Za-z]:/*)
+            if ! sp_under "$home" "$item"; then
+              item=$(CDPATH= cd -- "$item" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
+            fi
+            ;;
+        esac
+        ;;
     esac
   done
   set -f

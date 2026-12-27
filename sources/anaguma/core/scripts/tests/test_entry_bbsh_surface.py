@@ -952,8 +952,9 @@ class SafePath(ShBase):
                     self.assertEqual(self.run_harness(script, entries, drive + "/", drive + "//", env=other).split(":"), everything)
 
     def test_mount_spelling_of_the_place(self):
-        # Git Bash で作業ディレクトリが mount の表の別の綴り（%TEMP% の下は /tmp/...）のときも、同じ場所のドライブの綴り（/c/...）の PATH の
-        # 項目を除く（cd した後の pwd -W の綴りも足す）。Git Bash の OSTYPE は、版によって msys か cygwin になる
+        # Git Bash では、同じ場所に mount の表の別の綴り（%TEMP% の下は /tmp/...）とドライブの綴り（/c/...）がある。作業ディレクトリと PATH の
+        # 項目の綴りがどちらの向きで違っても除く。ホームの上の場所を /c/... の綴りで渡したときは、どちらの綴りの項目も残す。Git Bash の
+        # OSTYPE は、版によって msys か cygwin になる
         if os.name != "nt":
             self.skipTest("環境: mount の表の綴りは Windows の Git Bash だけ")
         project = os.path.join(self.tmp, "project")
@@ -962,14 +963,19 @@ class SafePath(ShBase):
             os.makedirs(folder)
         done = subprocess.run([BASH, "-c", 'cd -- "$1" && printf "%s" "$PWD"', "bash", safe_io.to_slash(project)], env=self.env,
                               stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=60)
-        mount = done.stdout
-        if not mount or mount.lower() == self.bash_path(project).lower():
+        self.assertEqual(done.returncode, 0, done.stderr)
+        mount, drive, kept = done.stdout, self.bash_path(project), self.bash_path(other)
+        if mount.lower() == drive.lower():
             self.skipTest("環境: 一時フォルダが mount の表の別の綴りにならない")
+        above_home = dict(self.env, USERPROFILE=safe_io.to_slash(os.path.join(project, "home")))
+        inside = [drive + "/home/bin", mount + "/home/bin"]
         for script in (BB, SETUP, TEARDOWN):
             for kind in ("msys", "cygwin"):
-                with self.subTest(script=os.path.basename(script), ostype=kind):
-                    entries = [self.bash_path(os.path.join(project, "bin")), self.bash_path(other)]
-                    self.assertEqual(self.run_harness(script, entries, mount, prelude="OSTYPE=" + kind), self.bash_path(other))
+                for row, place, entries, env, wanted in (("place_mount", mount, [drive + "/bin", kept], None, [kept]),
+                                                         ("place_drive", drive, [mount + "/bin", kept], None, [kept]),
+                                                         ("above_home", drive, inside, above_home, inside)):
+                    with self.subTest(script=os.path.basename(script), ostype=kind, row=row):
+                        self.assertEqual(self.run_harness(script, entries, place, env=env, prelude="OSTYPE=" + kind).split(":"), wanted)
 
     def test_network_spellings_are_compared_but_not_entered(self):
         # // で始まるネットワークの綴りの場所は、綴りの比べで除くが、MSYS・Cygwin の別の綴りを作るための cd をしない（接続を起こさない）

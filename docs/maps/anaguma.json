@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "claude-code": {
-      "tree": "0283ba455fe2bcadf2d58b101383ad084a154ced",
-      "digest": "5cf461e199106db52d4a8dba15e144e17e282648ae47fae01c71e5972697be90",
+      "tree": "a5f4abc0942634753a42e516b79e3be33215af7e",
+      "digest": "0ac301cc2bed6507cb1ca74231fcf5b748123e5d48bb81bf47fa0d4abc56be7e",
       "files": 677,
-      "bytes": 11905368,
+      "bytes": 11908323,
       "features": [
         "skill:audit-config",
         "skill:audit-deps",
@@ -646,7 +646,7 @@
     },
     {
       "path": "references/ops/env-guide.md",
-      "sha256": "04467e32d73c91b97e53303bbbbf1c26c6fe99e40bdf6c2be21b846dbbe79471",
+      "sha256": "a3b4d588e614e6bdb5a9053ca9626a9e91aba68eaa936c221458094f7e4e63f7",
       "mode": "100644",
       "from": "sources/anaguma/core/references/ops/env-guide.md",
       "how": "copy",
@@ -1476,7 +1476,7 @@
     },
     {
       "path": "scripts/entry/bb.sh",
-      "sha256": "4b2d74f213ad51ce008c0a347be2a49b4bd4b6267c767b1a67f305ccd4e1e621",
+      "sha256": "94b4d5571b75959fdecd4cbfb5a55399134653b3d5abaf6bde91190a90a42913",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/entry/bb.sh",
       "how": "copy",
@@ -2206,7 +2206,7 @@
     },
     {
       "path": "scripts/setup/setup_venv.sh",
-      "sha256": "9cce015ddd9ec2f815ace99777443b5e19fd11752f0b8aa53bdb53a381e72bbe",
+      "sha256": "0ca83653e058e4ab77cf078d490cd2816b684d6ce5739c326461fff851d704aa",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/setup/setup_venv.sh",
       "how": "copy",
@@ -2216,7 +2216,7 @@
     },
     {
       "path": "scripts/setup/teardown_venv.sh",
-      "sha256": "20ab817c8d2215bb46d9d1f77d9564b5909344164902f5e0cfa457a3465c4736",
+      "sha256": "3df1fe2781b9d1de50a7e1a831a69ea606d3ab924b4f0f0781d01ea28525a0e8",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/setup/teardown_venv.sh",
       "how": "copy",
@@ -4426,7 +4426,7 @@
     },
     {
       "path": "scripts/tests/test_entry_bbsh_surface.py",
-      "sha256": "9e166b5126e42aad1b385e86bb539012ba6bc306005d1222edd2e18f6ccddccf",
+      "sha256": "6672993d57294e7de97c451da9f2cb9b73afd4c77565c56aff46224fd0ae64d2",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/tests/test_entry_bbsh_surface.py",
       "how": "bundle",
