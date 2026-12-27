@@ -113,6 +113,9 @@ class EnsureSkillVectorsNoopPathsTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
+        venv_base = mock.patch.dict(os.environ, SKILL_ROUTER_VENV_BASE=str(self.base / "venv-base"))
+        venv_base.start()
+        self.addCleanup(venv_base.stop)
 
     def test_disabled_returns_empty(self) -> None:
         qn_to_idx, matrix = embedding_enrich.ensure_skill_vectors(
@@ -165,6 +168,9 @@ class EnsureSkillVectorsHappyPathTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
+        venv_base = mock.patch.dict(os.environ, SKILL_ROUTER_VENV_BASE=str(self.base / "venv-base"))
+        venv_base.start()
+        self.addCleanup(venv_base.stop)
 
     def _patch_embed(self, vectors):
         return mock.patch.object(
