@@ -153,7 +153,7 @@ describe('V100-10(a) 途中で終わった操作の番号を、別のプログ�
     const root = await held(t, -60_000)
     const result = await launch(process.execPath, [fileURLToPath(new URL('../support/interrupt.mjs', import.meta.url)), root, 'end-owner'])
     assert.equal(result.code, 0, result.stderr)
-    assert.deepEqual(JSON.parse(result.stdout), { ended: 1 }, '検体の確かめ: 調べる直前に終わらせている')
+    assert.deepEqual(JSON.parse(result.stdout), { ended: true }, '検体の確かめ: 調べる直前に終わらせている')
     assert.ok(!has(root, lock), 'ロックが片付いている')
   })
 

@@ -21,13 +21,18 @@ if (['kill-rename', 'kill-recover', 'hold-rename'].includes(started)) {
   syncBuiltinESMExports()
 }
 
-// ロックの持ち主の始まりを調べる直前に、そのプロセスを終わらせる。調べる手段は、Windows では PowerShell、Linux では /proc。
-let ended = 0
+// ロックの持ち主の始まりを、最初に調べる直前に、そのプロセスを終わらせる。調べる手段は、Windows では PowerShell、Linux では /proc。
+// 終わった番号を別のプログラムがすぐに使うと、もう一度調べる。その番号のものは、もう持ち主ではないので、止めない。
+let ended = false
 if (started === 'end-owner') {
   const { pid } = JSON.parse(readFileSync(join(process.argv[2], '.agent/.local/plugins/extension-toolkit/apply/lock/owner.json'), 'utf8'))
   const end = () => {
-    ended++
-    try { for (process.kill(pid, 'SIGKILL'); ;) { process.kill(pid, 0); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20) } } catch { /* 終わった */ }
+    if (ended) return
+    ended = true
+    try {
+      process.kill(pid, 'SIGKILL')
+      for (let i = 0; i < 100; i++) { process.kill(pid, 0); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20) }
+    } catch { /* 終わった */ }
   }
   const { execFileSync } = childProcess, { readFileSync: readFile } = fs
   childProcess.execFileSync = (file, ...rest) => { if (/powershell\.exe$/i.test(file)) end(); return execFileSync(file, ...rest) }
