@@ -2,6 +2,8 @@
 // 自己試験は、配布物の scripts/tests/run_all.py を、組の型（--pattern）で分けて動かす。外部への通信はしない（同梱の偽の応答だけを使う）。
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import { packaged } from '../../support/packaged.mjs'
 import { launch, temporary, windows } from '../../support/repo.mjs'
@@ -20,8 +22,12 @@ const terminalPath = windows ? { PATH: [join(gitRoot, 'mingw64/bin'), join(gitRo
 // 起こした側のホストの変数と、診断を始めない条件に当たる変数（環境の関数、シェルの選択肢、仮想環境）を持ち込まない。
 const foreign = /^(?:(?:CLAUDE|CODEX|COPILOT|PLUGIN|BB)_.*|CLAUDECODE|BASH_FUNC_.*|BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS4|VIRTUAL_ENV|CONDA_PREFIX|PYTHON(?:PATH|HOME|OPTIMIZE|DONTWRITEBYTECODE))$/i
 const removed = Object.fromEntries(Object.keys(process.env).filter(name => foreign.test(name)).map(name => [name, undefined]))
+// Windows の一時フォルダは、短い名前（RUNNER~1 など）の綴りのことがある。自己試験は、作ったフォルダの綴りを、実体の綴りと比べるので、
+// 長い綴りで渡す。
+const place = windows ? realpathSync.native(tmpdir()) : null
+const spelled = path => windows ? realpathSync.native(path) : path
 // 利用者のホームを使わない。
-export const isolated = home => ({ ...removed, HOME: home, USERPROFILE: home, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' })
+export const isolated = home => ({ ...removed, HOME: spelled(home), USERPROFILE: spelled(home), ...(place && { TEMP: place, TMP: place }), PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' })
 
 // 型に当たる試験を動かし、全件が通ることを見る。環境の都合で動かせなかった試験は、自己試験が「環境: 」で始まる理由を付けて数える。
 export async function selftest(t, pattern, root = plugin) {
