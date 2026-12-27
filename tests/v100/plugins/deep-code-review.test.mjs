@@ -1103,11 +1103,15 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     assert.equal(readText(made, 'long.txt'), '1\n2')
   })
 
+  // 目印のファイルができるまで終わらないフィルター。作業ツリーの外で待つ。中で待つと、Windows では、sleep を起こすたびに、作業ツリーの
+  // フォルダが一瞬「使われている」ことになる（使われているときの動作は、別の試験で見る）。
+  const waiting = finish => `cd /; i=0; while [ ! -e '${finish}' ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; cat`
+
   test('途中で止められた後に、利用者が置いたものと変えたものを消さない', async t => {
     const review = await reviewing(t, { files: { ...filtered, 'kept.txt': 'x\n' } }), { root, folder, home, base, made, passed } = review
     await passed(setup(root))
     const next = { REVIEW_HEAD: advance(root, { 'data.bin': '2\n' }) }, finish = slashed(join(home, 'finish'))
-    filtering(root, `echo x > '${slashed(join(home, 'seen'))}'; i=0; while [ ! -e '${finish}' ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; cat`)
+    filtering(root, `echo x > '${slashed(join(home, 'seen'))}'; ${waiting(finish)}`)
     const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:GIT_|NODE_)/i.test(key)))
     const child = spawn(process.execPath, [join(plugin, tool), ...setup(root)], { cwd: home, env: { ...inherited, ...base, ...next }, stdio: 'ignore', windowsHide: true })
     for (let i = 0; i < 600 && !has(home, 'seen'); i++) await sleep(50)
@@ -1290,8 +1294,8 @@ process.stdout.write(readFileSync(0))
 
   test('git が時間内に終わらなければ、時間切れと伝え、作りかけを片付けて止まる', async t => {
     const { root, home, made, registered, passed, refused } = await reviewing(t, { files: filtered })
-    // 目印ができるまで終わらないフィルター。止めた git の孫として、しばらく動き続ける。
-    git(root, 'config', 'filter.big.smudge', `i=0; while [ ! -e '${slashed(join(home, 'finish'))}' ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; cat`)
+    // フィルターは、止めた git の孫として、しばらく動き続ける。
+    git(root, 'config', 'filter.big.smudge', waiting(slashed(join(home, 'finish'))))
     await refused(/^時間切れ: git reset が /, setup(root), {}, altered(t, [tool, '10 * 60 * 1000', '8 * 1000']))
     assert.equal(registered(), 0)
     assert.equal(await passed(['list', root]), '')

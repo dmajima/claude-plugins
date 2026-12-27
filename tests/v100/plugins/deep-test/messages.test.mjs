@@ -120,13 +120,18 @@ report([suite('top.spec.ts', ${JSON.stringify(rows)}.map(({ title, message, skip
 
   test('長い文でも、かかる時間は長さに比例する。同じ並びの繰り返しや、空白だけの長い行でも遅くならない', async () => {
     const [{ veil }, { brief }] = await Promise.all(['secret-values', 'playwright-result'].map(name => import(pathToFileURL(join(plugin, `scripts/run/${name}.mjs`)).href)))
-    // 1 つでも長さの 2 乗になると、数秒から数十秒かかる。比例していれば、どれも 0.1 秒に届かない。
+    // 1 つでも長さの 2 乗になると、数秒から数十秒かかる。比例していれば、どれも 0.3 秒ほどまでで終わる。端末が一瞬止まることが
+    // あるので、上限を超えたら測り直す。3 回とも超えたら不合格。
     for (const [unit, head = '', tail = ''] of [['a'], ['a', '', '; Path=/'], ['a1b2c3d4'], [' '], ['a='], ['cookie: '], ['cookie: x '], ['token='], ['token=', '', '****'], ['eyJ'], ['%2B'], ['; Path=/'], ['pass ', 'textbox "'], [' ', 'token'], [' ', 'x\n', 'y'], ['- '], ['://a:'], ['abc_', 'token: '], ['abc.', '"token": "'], ['x;', 'cookie: '], ['aB'], ['あ', 'パスワード: '],
       ['a', 'cookie: '], ['\\', 'token: '], ['\\', 'textbox "pass": '], ['token=a=b;'], ['pin:?a=b&'], ['password:must be '], ['"a', 'token: "'], ['cookie=a=b, '], ['"token":{"a":["x",']]) {
-      const text = head + unit.repeat(200_000 / unit.length) + tail, began = performance.now()
-      veil(text)
-      brief(text, plugin)
-      const spent = performance.now() - began
+      const text = head + unit.repeat(200_000 / unit.length) + tail
+      let spent = Infinity
+      for (let i = 0; i < 3 && spent >= 2000; i++) {
+        const began = performance.now()
+        veil(text)
+        brief(text, plugin)
+        spent = performance.now() - began
+      }
       assert.ok(spent < 2000, `「${head}${unit}…」に ${Math.round(spent)} ミリ秒かかった`)
     }
   })
