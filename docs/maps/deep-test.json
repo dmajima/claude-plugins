@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "55cb25d58016e40e32a93d344d025b95aa2ff11f",
-      "digest": "24ec1f3c082edb28c85c695a82e936b348c5e147e23dfabc067ef967eaa1c376",
-      "files": 130,
-      "bytes": 1422319,
+      "tree": "1009f5c456f548e9e106182607dd2495a01e7638",
+      "digest": "f1e7253a0bc826361673360222ce012315881a0be2e2a078b8cf360918c735a8",
+      "files": 132,
+      "bytes": 1450060,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -34,10 +34,10 @@
       ]
     },
     "codex": {
-      "tree": "9402e80e84148893f5811b43b0daaf09841a9008",
-      "digest": "ce33174bc1b2762a2d5c5ec28429f3c0264fa7186a938d8e09af729392f0d063",
-      "files": 130,
-      "bytes": 1423752,
+      "tree": "ed3a5f4503fc46115ceefc1414a0443d97d39206",
+      "digest": "5b69e9c7dd3bcc2f998a815da393c03d0008067718b2aa54204e65a9b44f5d8a",
+      "files": 132,
+      "bytes": 1451493,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -63,10 +63,10 @@
       ]
     },
     "copilot": {
-      "tree": "25d7e4477177eba5d2b3e3bb8d28d962e989cd78",
-      "digest": "e24b8818177a3b10928976a4de577be5b5769f3ff051d99772e3b00e4e8ca0c2",
-      "files": 130,
-      "bytes": 1423102,
+      "tree": "02b45ed0bf8b56c29eb696f0f8e3b9d1124c41e9",
+      "digest": "5bfb727721ede26f1edb57e2a03c64004e95c8f0c01855a529d1bc511342c665",
+      "files": 132,
+      "bytes": 1450843,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -92,10 +92,10 @@
       ]
     },
     "claude-code": {
-      "tree": "f1fe5553559f91c69c30fa80f05f872a04ebeec5",
-      "digest": "a995eb181f50ae48da0a529a094e0bf6528a30d95b89e613b25980df903f70d5",
-      "files": 132,
-      "bytes": 1431337,
+      "tree": "4d38ad2770bad47960c3421db0ccd803d937dd44",
+      "digest": "fe8febd67ab640d69762c5053e58b4a6b07635b55bb34894e4e5f7c535509266",
+      "files": 134,
+      "bytes": 1459078,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -513,7 +513,7 @@
     },
     {
       "path": "references/evidence-policy.md",
-      "sha256": "48adf7ac08084e2aa44da5dae11376e5d36574f556e14858857748dee6e0b2bb",
+      "sha256": "42ba0a023e0970df2d39a4092884008bb281f1f989af445f64aac4d5998084be",
       "mode": "100644",
       "from": "sources/deep-test/core/references/evidence-policy.md",
       "how": "copy",
@@ -800,7 +800,7 @@
     },
     {
       "path": "scripts/CLAUDE.md",
-      "sha256": "e5873fedd364725706bef6ac4481da3ba048f1bd5429bfd77ac3a49ec905f2f0",
+      "sha256": "2b1bb60bf0d07bebb29642940cefa2637ebe5a9b582179854bf5ec57e409d0d1",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/CLAUDE.md",
       "how": "copy",
@@ -852,7 +852,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "b43c6f535cbaa4db020af2ddde8cd444f77bdd197553f0288ea0ce628f78dd7e",
+      "sha256": "0dbb0d470d83c5991253d71ca641a07ea764a39f91e4669ac3c55c41d0ed47ac",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -1020,8 +1020,21 @@
       ]
     },
     {
+      "path": "scripts/common/named_values.py",
+      "sha256": "84af85b8b9a8f52acc514edfae364fe863dd40da8c7969dc6d47994b8a147393",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/common/named_values.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
       "path": "scripts/common/private_files.py",
-      "sha256": "640f35ba0870f8964079df62a6a03a7e06f10b970602a82f0eec6a8d8f53d738",
+      "sha256": "7c5e80fa7d3de89e2ff6edd4b170bb0697c673e653ae1e67acabe3a562a10900",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/common/private_files.py",
       "how": "copy",
@@ -1111,8 +1124,21 @@
       ]
     },
     {
+      "path": "scripts/run/named-values.mjs",
+      "sha256": "d26ff51433ffed58230e6f6a970b97c182cabe73e01ae21d0b5595862e239d30",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/named-values.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
       "path": "scripts/run/playwright-notes.mjs",
-      "sha256": "ce5668af28fae10a697881e8bed53099740f39bf80e9d0df2283abb3f8e1d21c",
+      "sha256": "bd0022c7c705b72f469abc74e148f3d9a58544b8ea59799061c5019bf0626df2",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/run/playwright-notes.mjs",
       "how": "copy",
@@ -1177,7 +1203,7 @@
     },
     {
       "path": "scripts/run/secret-values.mjs",
-      "sha256": "c728b66ea17917d62b2314e9d4f47b9279d55d3164a69d50c695c979e6d3aeea",
+      "sha256": "6f30b4398256e2e4772828a83d3db5e8aeab7d8db9bb86e43ff6216205b02eb7",
       "mode": "100644",
       "from": "sources/deep-test/core/scripts/run/secret-values.mjs",
       "how": "copy",
@@ -1316,7 +1342,7 @@
     },
     {
       "path": "skills/orchestrator-test/scripts/manual/generate_manual_sheet.py",
-      "sha256": "805befaf401e073b4cb628822fa173a362d7a6508924c29b14fb29eaebe6fbc7",
+      "sha256": "02b3d2193ed76216a3d4f5c31d00eb3cf4363aae139298771302246cc345ee08",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/orchestrator-test/scripts/manual/generate_manual_sheet.py",
       "how": "copy",
@@ -1699,7 +1725,7 @@
     },
     {
       "path": "skills/test-report/scripts/report/report_model.py",
-      "sha256": "2519474e670cce975ea88c603cf5ff4a3a6c9ed409cb6239dbfd05b4a0ce112e",
+      "sha256": "e9781f1df22ccc8a203d47da331ac81fd17f21ec13877780312915e7daa00b74",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-report/scripts/report/report_model.py",
       "how": "copy",

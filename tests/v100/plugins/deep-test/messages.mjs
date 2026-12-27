@@ -70,7 +70,7 @@ export const messages = [
 // 名前の後ろの値。入口が知らない値なので、書かれ方だけで見分ける。[伏せる前, 伏せた後]
 //   word   英字・数字・記号の混ざるパスワード    digits  数字だけのパスワード
 const mask = '********'
-export const named = ({ plain, word, digits }) => [
+export const named = ({ plain, word, digits, short, padded, jwt, odd }) => [
   // JSON と差分
   [`+   "password": "${word}",`, `+   "password": "${mask}",`], [`{"session":"${plain}","ok":true}`, `{"session":"${mask}","ok":true}`], [`{\\"token\\":\\"${plain}\\"}`, `{\\"token\\":\\"${mask}\\"}`],
   [`"accessToken": "${plain}"`, `"accessToken": "${mask}"`], [`"sessionId": "${plain}"`, `"sessionId": "${mask}"`], [`"password": "${digits}"`, `"password": "${mask}"`], [`"api-key" : "${plain}"`, `"api-key" : "${mask}"`],
@@ -81,8 +81,35 @@ export const named = ({ plain, word, digits }) => [
   // 名前にだけ引用符が付く形と、画面の構造
   [`"token": ${plain},`, `"token": ${mask},`], [`"password": ${word}`, `"password": ${mask}`],
   [`- textbox "Session ID": ${plain}`, `- textbox "Session ID": ${mask}`], [`- textbox "API key" [active]: ${plain}`, `- textbox "API key" [active]: ${mask}`],
-  // = の後は、文字だけの短い語も伏せる
-  ['/enter?u=x&password=opensesame', `/enter?u=x&password=${mask}`], [`/reset?token=${plain}`, `/reset?token=${mask}`], [`password="${word}"`, `password="${mask}"`]
+  // 操作の記録と、パスワードの入力欄。文字だけの短い語も伏せる
+  [`- fill("${word}")`, `- fill("${mask}")`], ['- textbox "パスワード": opensesame', `- textbox "パスワード": ${mask}`],
+  // = の後も、文字だけの短い語を伏せる
+  ['/enter?u=x&password=opensesame', `/enter?u=x&password=${mask}`], [`/reset?token=${plain}`, `/reset?token=${mask}`], [`password="${word}"`, `password="${mask}"`],
+  // 名前が無くても、形で分かる値
+  [`Error: 401: Bearer ${short}`, `Error: 401: Bearer ${mask}`], [`Received: "${jwt}"`, `Received: "${mask}"`], [`connect http://admin:${short}@127.0.0.1/`, `connect http://${mask}@127.0.0.1/`],
+  // 後ろに、別の値の伏せ字（JWT と、知っているメール）が続く
+  [`Received string: {"sessionId":"${short}","accessToken":"${jwt}","role":"user"}`, `Received string: {"sessionId":"${mask}","accessToken":"${mask}","role":"user"}`], [`/verify?token=${short}&email=${mask}`, `/verify?token=${mask}&email=${mask}`],
+  // 末尾が = の値。Cookie の「名前=値」とは読まない
+  [`{"refreshToken":"${padded}","expiresIn":3600}`, `{"refreshToken":"${mask}","expiresIn":3600}`], [`"cookie": "${padded}"`, `"cookie": "${mask}"`], [`cookie: ${padded}`, `cookie: ${mask}`], [`Cookie: sid=${padded}; theme=dark`, `Cookie: sid=${mask}; theme=${mask}`],
+  // 値の途中に、区切り・引用符・括弧がある。詰めて書いた次の項目は、値に含めない
+  ...odd.flatMap(value => [[`"password": ${JSON.stringify(value)}, "user": "x"`, `"password": "${mask}", "user": "x"`], [`password: ${value} の後`, `password: ${mask} の後`]]), [`{password:${word},user:tester}`, `{password:${mask},user:tester}`], [`'password': '${odd[1]}', x`, `'password': '${mask}', x`],
+  ['"password": "ab\\", cd1234", "x": 1', `"password": "${mask}", "x": 1`],
+  // 引用符の無い数は、型の違いのこともあるので残すが、暗証番号とパスワードでは伏せる
+  [`"pin": ${digits.slice(2)},`, `"pin": ${mask},`], [`"password": ${digits.slice(4)}`, `"password": ${mask}`],
+  // 操作の記録とパスワードの入力欄は、短い値も、理由に見える語も伏せる。長い値は、行の終わりまで
+  [`page.fill('#password', '${word}')`, `page.fill('#password', '${mask}')`], ['- fill("123")', `- fill("${mask}")`], ['- fill("required")', `- fill("${mask}")`], ['- textbox "Password": required', `- textbox "Password": ${mask}`], ...[short, 'end'].map(last => [`- textbox "API key": ${'too short '.repeat(40)}${last}`, `- textbox "API key": ${mask}`]),
+  [`textbox \\"API key\\": ${short}\\n- button \\"送信\\"`, `textbox \\"API key\\": ${mask}\\n- button \\"送信\\"`],
+  // 理由の語だけなら残すが、理由の無い語・知らない語で始まる文・値の混ざる文と、= の後ろは伏せる
+  ['"password": "secret"', `"password": "${mask}"`], ['password: opensesame is invalid', `password: ${mask} is invalid`], [`"token": "invalid value ${short}"`, `"token": "${mask}"`], ['/login?session=expired', `/login?session=${mask}`],
+  ['password: required, token: opensesame, order-2026-A1', `password: required, token: ${mask}, order-2026-A1`],
+  // 理由の文に混ざる値、かぎ括弧で続く値、日本語で始まる値、認可のヘッダー
+  [`トークン: 無効な値です（${short}）`, `トークン: 無効な値です（${mask}）`], [`Password: the value ${short} was rejected`, `Password: the value ${mask} was rejected`], [`パスワード「${word}」が違います`, `パスワード「${mask}」が違います`],
+  [`パスワード: パスワード${digits}`, `パスワード: ${mask}`], [`パスワード（確認）: ${word}`, `パスワード（確認）: ${mask}`], ['トークン:（opensesame）', `トークン:（${mask}）`], [`authorization: Token ${short}`, `authorization: Token ${mask}`], [`access_token = Bearer ${short}`, `access_token = Bearer ${mask}`],
+  // : のすぐ後ろの引用符。値の先頭が記号でも、名前を閉じる引用符と間違えない
+  ...['/', '.', '&', '>'].map(mark => [`{password:"${mark}${short}",x:1}`, `{password:"${mask}",x:1}`]),
+  // JSON の入れ物の中。値でないと分かる項目と、不合格の理由は残す
+  [`{"session":{"id":"${short}","userId":"user-0001","status":"active"},"x":"order-2026-A1"}`, `{"session":{"id":"${mask}","userId":"user-0001","status":"active"},"x":"order-2026-A1"}`], [`{\\"token\\":{\\"value\\":\\"opensesame\\"}}`, `{\\"token\\":{\\"value\\":\\"${mask}\\"}}`],
+  [`"token": ["${short}", "opensesame"], "password": ["8 文字以上", "too_short"]`, `"token": ["${mask}", "${mask}"], "password": ["8 文字以上", "too_short"]`], [`"session": {"locale": "ja-JP", "device": "desktop", "trace": "${short}"}`, `"session": {"locale": "ja-JP", "device": "desktop", "trace": "${mask}"}`], [`{"session":{"id":"${short}`, `{"session":{"id":"${mask}`]
 ]
 
 // 1 文字も変えずに残す文。値ではなく、不合格の理由だけが書いてある。伏せると、期待と実際が同じ ******** になり、何が違ったかが分からない。
@@ -96,18 +123,25 @@ export const reasons = [
   shown('トークン: 期限切れです', 'トークン: 無効です'), shown('Password: required', 'Password: must not be empty'), shown('password: Must contain at least 8 characters', 'password: invalid'), shown('Session: expired', 'Session: active'),
   shown('token: invalid', 'token: expired, please log in'), shown('Cookie: 同意が必要です', 'Cookie: 同意済みです'), shown('Cookie: SameSite=Strict; Secure', 'Cookie: SameSite=Lax; Secure'),
   shown('Cookie: HttpOnly/Secure', 'Cookie: HttpOnly'), shown('password: required,min:8', 'password: required,min:6'),
+  shown('Password: must be at least 8 character(s)', "Password: can't be blank"), shown('トークン: TokenExpired', 'トークン: token_not_found'),
+  // 値にならない形（日付・時刻・割合・版・数と単位）と、画面が伏せて見せる値
+  shown('トークン: 2026-12-27', 'トークン: 2026/12/28'), shown('Session: 12:30', 'Session: 12:45:10'), shown('パスワード: 80%', 'パスワード: 100%'), shown('API key: v1.2.3', 'API key: v1.2.4-beta'), shown('トークン: 1024 文字', 'トークン: 2048文字'),
+  shown('パスワード: ●●●●●●●●', 'パスワード: ••••••••'), shown('API key: cd34****9xyz', 'API key: cd34****0xyz'),
+  // 値の代わりに出る、不具合の現れ方
+  shown('Session: active', 'Session: [object Object]'), shown('トークン: 発行済み', 'トークン: {{token}}'), shown('Password: <input name="p"/>', 'Password: <input name="q"/>'),
   // 見出しが : で終わる部品の名前
   "Error: expect(locator).toBeVisible() failed\n\nLocator: getByLabel('Password:').first()\nExpected: visible\nError: element(s) not found", "Error: locator.click: Error: strict mode violation: getByText('トークン：').locator('b') resolved to 2 elements",
   // 応答の本文。型の名前は、本物が出す形
   ...['null', 'undefined', '12345', 'false', '[Function check]', 'Map {', 'Session {', '2026-12-27T01:02:03.000Z', '[Error: 切れた]'].map(received => differs('-   "token": Any<String>,', `+   "token": ${received},`)),
   differs('    "session": Object {', '-     "active": true,', '+     "active": false,', '    },'), differs('-   "session": "active",', '+   "session": "expired",'), differs('    "errors": Object {', '-     "password": "too_short",', '+     "password": "required",', '    },'),
   differs('    "errors": Object {', '      "password": Array [', '-       "8 文字以上",', '+       "6 文字以上",', '      ],', '    },'), differs('-   "hasPassword": true,', '+   "hasPassword": false,', '-   "resetPassword": true,', '+   "resetPassword": false,'),
-  differs('-   "token": StringContaining "x",', '+   "token": 1,'), differs('-   "password": "validation.required",', '+   "password": "validation.min",'),
+  differs('-   "token": StringContaining "x",', '+   "token": 1,'), differs('-   "password": "validation.required",', '+   "password": "validation.min",'), differs('-   "password": "must be at least 8 character(s)",', '+   "password": "must be at least 6 character(s)",'),
   'Error: expect(received).toContainEqual(expected) // deep equality\n\nExpected value: ObjectContaining {"token": Any<String>}\nReceived array: [{"name": "x", "session": {"id": 1}, "token": null}]',
   // URL と Cookie
-  url('http://127.0.0.1:3000/login?next=%2Fdashboard'), url('http://127.0.0.1:3000/reset?token=undefined'), setCookie('Max-Age=0', 'session=; Path=/; HttpOnly'), setCookie('session=;', 'session=deleted; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/'),
+  url('http://127.0.0.1:3000/login?next=%2Fdashboard'), url('http://127.0.0.1:3000/reset?token=undefined'), url('http://127.0.0.1:3000/reset?token=[object%20Object]'), setCookie('Max-Age=0', 'session=; Path=/; HttpOnly'), setCookie('session=;', 'session=deleted; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/'),
+  shown('Cookie: sid=; Path=/', 'Cookie: sid=deleted; Path=/'),
   'Error: expect(received).toContainEqual(expected) // deep equality\n\nExpected value: ObjectContaining {"httpOnly": true, "name": "session", "secure": true}\nReceived array: [{"httpOnly": true, "name": "session", "sameSite": "Lax", "secure": false}]',
   // 照合の名前と、認証の方式の名前
   'Error: expect(locator).toMatchAriaSnapshot(expected) failed\n\n- - textbox "Session": active\n+ - textbox "Session": expired\n+ - combobox "認証コード"',
-  'Error: expect(received).toBeGreaterThanOrEqual(expected)\n\nExpected: >= 2\nReceived:    1', 'Error: 401 Basic authentication required', 'Error: Bearer authorization is missing'
+  'Error: expect(received).toBeGreaterThanOrEqual(expected)\n\nExpected: >= 2\nReceived:    1', 'Error: 401 Basic authentication required', 'Error: Bearer authorization is missing', 'Error: authorization: Bearer token is required'
 ]

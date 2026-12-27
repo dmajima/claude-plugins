@@ -15,8 +15,9 @@ function strings(value, name = null) {
   return texts.map(text => [name, text])
 }
 const secretKey = /sess|sid(?![a-z])|token|auth(?!or)|jwt|[cx]srf|key(?!b)|secret|pass|access|refresh/i
-// 語と数を区切りでつないだものと、日時。表示の設定・場所・版など、ふつうの文にも出る。
-const ordinary = /^(?:[a-z]+|\d+)(?:[-_./:+](?:[a-z]+|\d+))*$|^\d{4}-\d\d-\d\dT/i
+// ふつうの文にも出る値。語（4 桁までの番号が付いてよい）を区切りでつないだもの（dark-mode・Asia/Tokyo・user-0001・/dashboard）と、日時。
+const word = '(?:[A-Z]?[a-z]{1,15}(?:[A-Z][a-z]{2,15}){0,4}\\d{0,4}|[A-Z]{1,12}|\\d{1,4})'
+const ordinary = new RegExp(`^/?${word}(?:[-_./:+]${word})*/?$|^\\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z?$`)
 
 export default class {
   values = new Map()
@@ -25,14 +26,13 @@ export default class {
 
   keep(name, value) { if (typeof value === 'string' && value && isSecret(name, value)) this.values.set(`${name} ${value}`, [name, value]) }
 
-  // ログイン状態の値。名前か httpOnly で秘密と分かる値は 8 文字から、ほかは 16 文字からを使う。表示の設定・日時・場所・文面のような
-  // 値は、ふつうの文と区別できないので除く（場所は isSecret が除く）。
+  // ログイン状態の、8 文字以上の値。名前か httpOnly で秘密と分からないものは、表示の設定・日時・時刻帯のような、ふつうの文にも出る値を
+  // 除く（場所は isSecret が除く）。
   state({ cookies = [], origins = [] }) {
     for (const { name = '', value, httpOnly } of [...cookies, ...origins.flatMap(origin => origin.localStorage ?? [])]) {
       const sure = httpOnly || secretKey.test(name)
       for (const [key, text] of strings(value)) {
-        const least = (key === null ? sure : secretKey.test(key)) ? 8 : 16
-        if (/^[!-~]+$/.test(text) && text.length >= least && (sure || least === 8 || !ordinary.test(text))) this.keep('SESSION', text)
+        if (/^[!-~]{8,}$/.test(text) && ((key === null ? sure : secretKey.test(key)) || !ordinary.test(text))) this.keep('SECRET', text)
       }
     }
   }

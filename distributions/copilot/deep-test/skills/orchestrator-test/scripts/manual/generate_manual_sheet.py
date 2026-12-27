@@ -66,7 +66,8 @@ sys.path.insert(
     ),
 )
 from levels import LEVEL_DISPLAY_NAMES  # noqa: E402
-from private_files import NAMED_VALUES, PASSWORD_VALUES, TYPED_VALUES  # noqa: E402
+from named_values import mask_named_values  # noqa: E402
+from private_files import TYPED_VALUES  # noqa: E402
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -132,8 +133,6 @@ _SECRET_PATTERNS = [
 # プレフィクス保持パターン（グループ 1 のプレフィクスは残し、グループ 2 の値のみマスクする）
 _PREFIXED_SECRET_PATTERNS = [
     re.compile(r"(Bearer\s+)([A-Za-z0-9._-]{16,})"),  # HTTP Bearer トークン
-    PASSWORD_VALUES,  # password 代入形式
-    NAMED_VALUES,  # 日本語の書き方と、トークン・Cookie・セッションの値
     *TYPED_VALUES,  # Playwright の操作の記録と画面の構造にある、入力した値
 ]
 
@@ -173,7 +172,8 @@ def mask_secrets_in_text(text):
         masked = pattern.sub(repl_whole, masked)
     for pattern in _PREFIXED_SECRET_PATTERNS:
         masked = pattern.sub(repl_prefixed, masked)
-    return masked, counter["count"]
+    masked, named = mask_named_values(masked, mask_secret_value)
+    return masked, counter["count"] + named
 
 
 # ---------------------------------------------------------------------------

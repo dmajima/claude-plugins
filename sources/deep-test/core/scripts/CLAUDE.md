@@ -10,11 +10,13 @@
 |---|---|
 | [common/result_schema.py](common/result_schema.py) | 試験結果の記録形式を検証 |
 | [common/levels.py](common/levels.py) | 試験レベルの定義 |
-| [common/private_files.py](common/private_files.py) | 証跡に置かない物（パスワードやログイン状態が入り得る物）の見分けと、文の中の値の見分け。実績の記録・報告書・手順書が使う |
+| [common/private_files.py](common/private_files.py) | 証跡に置かない物（パスワードやログイン状態が入り得る物）と、操作の記録にある入力した値の見分け。実績の記録・報告書・手順書が使う |
+| [common/named_values.py](common/named_values.py) | 報告書と手順書に写す文の伏せ字。名前（パスワード・token・Cookie など）の後ろにある値を伏せる |
 | [report/local_report.py](report/local_report.py) | 試験記録の集計と報告 |
 | [run/run-playwright.mjs](run/run-playwright.mjs) | Playwright Test の実走の入口。置き場の確認（`check`）・実走（`run`）・後始末（`discard`） |
 | [run/playwright-result.mjs](run/playwright-result.mjs) | 実走の結果から、証跡に残す項目だけを選ぶ処理 |
 | [run/secret-values.mjs](run/secret-values.mjs) | 実走の結果に写す文の伏せ字。知っている値と、書かれ方で分かる値を伏せる |
+| [run/named-values.mjs](run/named-values.mjs) | 上の伏せ字のうち、名前（password・token・Cookie など）の後ろにある値の分。値の範囲と、残してよい不合格の理由を決める |
 | [run/playwright-notes.mjs](run/playwright-notes.mjs) | Playwright Test の中で動くレポーター。伏せる値と途中のテストを、入口に渡す |
 | [run/private-files.mjs](run/private-files.mjs) | 証跡に置かない物の見分け（`private_files.py` と同じ規則）。アーカイブが使う |
 | [run/local-path.mjs](run/local-path.mjs) | リンクや別名を通らない絶対パスの確認 |

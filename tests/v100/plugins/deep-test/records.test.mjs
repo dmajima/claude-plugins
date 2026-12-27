@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url'
 import { project } from '../../support/packaged.mjs'
 import { assertUnchanged, launch, snapshot, temporary } from '../../support/repo.mjs'
 import { at, digest, home, isolated, putSamples, py, python, refused, samples, scripts, skip, slashed, succeeds, typed } from './helper.mjs'
+import { reasons } from './messages.mjs'
 
 const levels = { UNIT: 'unit', FUNC: 'functional', ITA: 'integration-internal', ITB: 'integration-external', SYS: 'system', UAT: 'uat', PERF: 'performance', SEC: 'security' }
 const row = (id, title = '一覧表示', extra = {}) => ({ id, title, level: levels[id.split('-')[1]], review_status: 'approved', automation: id.startsWith('TC-UNIT') ? 'test-framework' : 'playwright', priority: 'medium', revision: 1, steps: ['一覧を開く', title], expected: '一覧に反映される', ...extra })
@@ -336,16 +337,19 @@ describe('deep-test 証跡に置かない物', { concurrency: 4, skip }, () => {
 describe('deep-test 報告書と手順書の伏せ字', { concurrency: 4, skip }, () => {
   test('名前から秘密と分かる値は、日本語の書き方でも、トークンや Cookie でも伏せる。説明の文は、そのまま残す', async t => {
     const word = ['P@ss', 'w0rd!', '99'].join(''), key = ['a1b2', 'c3d4', 'e5f6', 'a7b8'].join(''), easy = ['Test', '1234'].join(''), letters = ['open', 'sesame'].join(''), padded = ['q83v', 'EjRW', 'eJCr', 'ze8='].join('')
+    const odd = [['admin', 'admin1'].join('/'), ['', 'abc12345'].join('/'), ['[abc]', '1234'].join(''), ['{abc', '12345}'].join(''), ['<secret', '12>'].join(''), ['%secret', '1%'].join(''), ['Admin', '2026.com'].join('@'), ['JWT', 'secret1'].join(''), ['TC-', '2026abc'].join(''), ['Pass', 'word1', 'md'].join('.'), ['$ecret', '2026'].join(''), ['~tilde', '1234'].join(''), ['(abc)', '1234'].join(''), ['[test-', '1234]'].join('')]
     const hide = [
       `パスワード: ${word}`, `パスワード「${word}」を入れる`, `パスワードに${word}を入れる`, `パスワード：${word}`, `パスワード欄に ${word} を入力`, `password=${word}`,
       `token=${key}`, `アクセストークン: ${key}`, `api_key: '${key}'`, `session=${key}`, `Set-Cookie: connect.sid=${key}; Path=/; HttpOnly`,
-      `PW: ${word}`, `シークレット: ${key}`, `認証コード: ${key}`, `セッション ID: ${key}`, `API key: ${key}`, `パスワード（${word}）を入力`, `「パスワード」欄に「${word}」を入力する`, `パスワードを ${easy} に変更する`, `password: ${letters}`, `シークレット: '${padded}'`, `password=${padded}`, `パスワード: \`${word}\``, `{"user":"x","password":"${word}"}`, `/reset?token=${key}&next=1`
+      `PW: ${word}`, `シークレット: ${key}`, `認証コード: ${key}`, `セッション ID: ${key}`, `API key: ${key}`, `パスワード（${word}）を入力`, `「パスワード」欄に「${word}」を入力する`, `パスワードを ${easy} に変更する`, `password: ${letters}`, `シークレット: '${padded}'`, `password=${padded}`, `パスワード: \`${word}\``, `{"user":"x","password":"${word}"}`, `/reset?token=${key}&next=1`,
+      // 場所・置き換えの印・方式の名前・資料・ID に似ていても、全体がその形でなければ値とみる
+      ...odd.map(value => `パスワード: ${value} を入れる`)
     ]
     const keep = [
       'パスワード: 8 文字以上 64 文字以下', 'パスワード：未入力', 'パスワードは8文字以上20文字以内', 'パスワードに 7 文字の値を入れると、誤りの文が出る', 'パスワード: E2E_PASS（環境変数の名前）', 'パスワードリセットURLは https://example.invalid/reset1',
       'トークンは 30 分で切れる', 'tokenの有効期限は 2026-12-31T23:59:59Z', 'Cookie に HttpOnly と Secure が付く', 'Cookie: SameSite=Lax', 'Cookieは Max-Age=3600 が付く', 'cookie に rememberMe=1 が付く', 'session_timeout_minutes=30', 'セッションの ID が、ログインの前後で変わる',
       // 伏せた後の値
-      'パスワード「P@ss****d!99」', 'token=a1b2****a7b8', 'Cookie: connect.sid=********'
+      'パスワード「P@ss****d!99」', 'token=a1b2****a7b8', 'Cookie: connect.sid=********', 'API key secret=********'
     ]
     const p = records(t, [{ ...manual, steps: [...hide, ...keep] }], ['fail']), data = JSON.parse(p.load('results'))
     data.results[0].defect = { ...defect, reproduction_steps: [...hide, ...keep] }
@@ -353,21 +357,77 @@ describe('deep-test 報告書と手順書の伏せ字', { concurrency: 4, skip }
     await succeeds(p.render())
     for (const file of [join(p.folder, 'report.md'), (await succeeds(p.sheet([manual.id]))).trim()]) {
       const lines = readFileSync(file, 'utf8').split('\n')
-      assert.deepEqual(lines.filter(line => [word, key, easy, letters, padded].some(value => line.includes(value))), [])
+      assert.deepEqual(lines.filter(line => [word, key, easy, letters, padded, ...odd].some(value => line.includes(value))), [])
       for (const text of keep) assert.ok(lines.some(line => line.includes(text)), text)
       // 伏せた所のほかは変えない。
       for (const shown of [`パスワード「${word.slice(0, 4)}****${word.slice(-4)}」を入れる`, `connect.sid=${key.slice(0, 4)}****${key.slice(-4)}; Path=/; HttpOnly`]) assert.ok(lines.some(line => line.includes(shown)), shown)
     }
   })
 
+  test('値の後ろに、取り方の文や、別の伏せ字が続いても、値だけを伏せる。伏せた後の文は、もう 1 度通しても変わらない', async t => {
+    const long = ['Kd83jfLq02', 'mXv7Rt5YbN', '1cZ9wQ4eHs', '6pUa3GtVx8'].join(''), key = ['a1b2', 'c3d4', 'e5f6', 'a7b8'].join(''), word = ['P@ss', 'w0rd!', '99'].join(''), easy = ['Test', '1234'].join('')
+    const padded = ['qLvE', 'jRWe', 'JCrz', 'ehgT', 'Qw=='].join(''), jwt = ['eyJhbGciOiJI', 'eyJzdWIiOiIx', 'c2lnbmVk'].join('.'), letters = ['open', 'sesame'].join('')
+    const made = v => [
+      // 値を使って取る・読む・見る
+      `ログアウト前の Cookie: sid=${v(long)} で取得すると、200 が返った`, `トークンは ${v(long)} から読み取った`, `トークン: ${v(key)} で読み取る`, `セッション ID: ${v(key)} から取得した`, `パスワード: ${v(word)} を参照`, `トークンは ${v(key)} という名前`,
+      // 後ろに、別の値の伏せ字が続く JSON・URL・文
+      `{"refreshToken":"${v(long)}","accessToken":"${v(jwt)}"}`, `/verify?token=${v(long)}&email=********`, `パスワード:${v(word)}、トークン:a1b2****e5f6`, `パスワード=${v(word)},token=a1b2****e5f6`,
+      // 末尾が = の値。英字だけでも伏せる
+      `{"refreshToken":"${v(padded)}","expiresIn":3600}`, `token=${v(padded)}&page=1x`, `cookie: ${v(padded)}`, `cookie: '${v(padded)}'`,
+      // Cookie の 2 つ目以降の値と、値が続く文
+      `Cookie: theme=dark; sid=${v(key)}; lang=ja`, `Set-Cookie: a=1; Expires=Wed, 21 Oct 2026 07:28:00 GMT, sid=${v(key)}; Path=/; HttpOnly`, `Cookie が sid=${v(key)} から sid=${v(long)} に変わる`, `パスワードを「${v(word)}」から「${v(easy)}」に変更する`,
+      // 表の中、空白や助詞で続く値、コードと JSON の中の引用符、長い値
+      `| パスワード               | ${v(word)} |`, `パスワード ${v(easy)} でログインする`, `パスワードの「${v(word)}」を入れる`, `パスワード欄へ、${v(word)} を入力する`, `{\\"token\\":\\"${v(long)}\\",\\"x\\":1}`, `session["token"] = "${v(long)}"`,
+      `パスワード「${v(word)} など」`, `password: '${v(['Summer', '26x!'].join("'"))}'`, `トークン（「${v(long)}」）`, `(トークン: ${v(key)})`, `"password": "${v('ab\\", cd1234x')}", "x": 1`, `password is ${v(word)}`,
+      // 理由の文に混ざる値と、理由に見えるだけの文
+      `Password: the value ${v(key)} was rejected, token expired`, `"password": "${v(`invalid value ${key}`)}"`, `password: "${v('open sesame is invalid')}"`, `password: "${v('the new value')}"`, `page.fill('#password', '${v(word)}')`, `page.getByLabel('パスワード').fill('${v(word)}')`, 'password: required, token: x, order-2026-A1',
+      // 数字の無い乱数と、数字の無い長い値
+      `トークン: ${v(padded.slice(0, -2))}`, `token: ${v('opensesameopendoors==')}`, `token: ${v(letters.repeat(31))} の後`,
+      `パスワード（変更後）: ${v(word)}`, `トークン → ${v(key)}`, `API key: Basic ${v(key)}`, `{"session":{"id":"${v(key)}","userId":"user-0001","status":"active"},"x":"order-2026-A1"}`, `パスワード: ["${v(word)}", "${v(long)}"]`,
+      `"password": "${v(letters)}"`, `Authorization: Token ${v(letters)}`, `パスワード: ${v(['Summer', '26x!'].join("'"))}`, `token: ${v(long.repeat(9))} の後`
+    ]
+    const before = made(value => value), after = made(value => value.length <= 8 ? '********' : `${value.slice(0, 4)}****${value.slice(-4)}`)
+    for (const [lines, told] of [[before, /\[MASKED\]/], [after, /^(?![\s\S]*\[MASKED\])/]]) {
+      const p = records(t, [{ ...manual, steps: lines }], ['fail']), data = JSON.parse(p.load('results'))
+      data.results[0].defect = { ...defect, reproduction_steps: lines }
+      p.save('results', data)
+      assert.match(await succeeds(p.render()), told)
+      for (const file of [join(p.folder, 'report.md'), (await succeeds(p.sheet([manual.id]))).trim()]) {
+        const text = readFileSync(file, 'utf8')
+        assert.deepEqual(after.filter(line => !text.includes(line)), [], '値の範囲が違うか、値のほかを変えた')
+      }
+    }
+  })
+
+  test('入口が残した不合格の理由は、報告書と手順書でも伏せない。理由に使う語の一覧は、入口と同じ', async () => {
+    const source = `import json, sys
+sys.dont_write_bytecode = True
+sys.path[:0] = sys.argv[1:3]
+import generate_manual_sheet, report_model
+texts = json.loads(sys.stdin.read())
+print(json.dumps([[module.mask_secrets_in_text(text)[0] for text in texts] for module in (report_model, generate_manual_sheet)]))`
+    const places = ['skills/test-report/scripts/report', 'skills/orchestrator-test/scripts/manual'].map(path => at(path))
+    const answers = JSON.parse(await succeeds(launch(python, ['-B', '-c', source, ...places], { cwd: home, env: isolated, input: JSON.stringify(reasons) })))
+    assert.deepEqual(answers, [reasons, reasons])
+    const words = (file, shape) => [...readFileSync(at(file), 'utf8').matchAll(shape)].map(([, list]) => list.match(/[a-z_]+/g))
+    const entry = words('scripts/run/named-values.mjs', /Words = new Set\(`([^`]*)`/g)
+    assert.equal(entry.length, 2)
+    assert.deepEqual(words('scripts/common/named_values.py', /= frozenset\(\(([^)]*)\)/g), entry)
+  })
+
   test('値の代わりに書いた、取り方・保管先・変数・場所・ケースの ID は伏せない。手順書のとおりに手順を実行できる', async t => {
     const keep = [
       'パスワードは docs/test-accounts-v2.md を参照する', 'パスワードは accounts-2026.xlsx の 3 行目', 'パスワード: test-account-1 の保管先を参照', 'トークンは /api/v1/auth/login で取得する', 'token: /oauth2/v1/token に POST する', 'トークンは TC-SEC-001 の手順で作る', '認証コードは test01@example.invalid に届く',
       'パスワードに ${E2E_PASS1} の値を入れる', 'パスワードは `E2E_PASS1` の値を使う', 'パスワードに {{password1}} を入れる', 'password: ${E2E_PASS1}', 'password: $E2E_PASS1', 'password: process.env.E2E_PASS1',
-      'パスワードは [A-Za-z0-9]{8,} に一致する', 'Cookie は __Host-session2 という名前で付く', 'Cookie が __Secure-id2 で付く', 'トークンは 2026-12-27T10:00:00Z に切れる', 'トークン（JWT/RS256）', 'password: must contain 8 characters', 'password: 必須です'
+      'パスワードは [A-Za-z0-9]{8,} に一致する', 'Cookie は __Host-session2 という名前で付く', 'Cookie が __Secure-id2 で付く', 'トークンは 2026-12-27T10:00:00Z に切れる', 'トークン（JWT/RS256）', 'password: must contain 8 characters', 'password: 必須です',
+      'パスワードは vault-prod-01 から取得する', 'パスワード: <E2E_PASS1 の値>', 'トークンは R20250110-101100 の実行で得た値', 'トークンの検証は src/auth/jwt2.ts:120-140 で行う', 'Cookie は `${SESSION_DIR}/cookies2.txt` に置く', 'テーマトークンは `--color-primary-500` を使う',
+      'Authorization: Bearer {accessToken}', 'Authorization: Bearer authentication required', 'apiKey=***REDACTED***', 'パスワードのハッシュは argon2id で作る', 'パスワードは .env.e2e1 に書く', 'パスワードは C:\\work\\accounts2.xlsx にある', 'トークンは v2.10.1-beta2 から短くなった', 'トークンは HS256 で署名する', '| TC-FUNC-001 | pass | playwright-1.61.0 |',
+      "getByLabel('Password:').first2()", 'Password: <input name="p1"/>', '/reset?token=[object%20Object]', 'Cookieの送り先は https://example.invalid/api/v2/session?lang=ja#top1',
+      // 不合格の理由。入口が残した文を、そのまま写せる
+      '"password": "too_short"', '"password": "Password is required"', '"password"\x3a "PasswordExpired"', '"password": null', '"password": Any<String>', 'Password: 8〜64文字', 'Password: 10:00:00', '"session": "expired"', 'password: 8 文字以上', 'パスワード: "8 characters minimum"', 'pass evidence/TC-FUNC-001-01.png', 'pass chromium-1234', 'トークンは API2 で取る'
     ]
     // 検証データは、項目の名前と組み合わせても見る。
-    const test_data = { password: '${E2E_PASS1}', token: 'docs/test-accounts-v2.md' }
+    const test_data = { password: '${E2E_PASS1}', ['token']: 'docs/test-accounts-v2.md' }
     const p = records(t, [{ ...manual, steps: keep, data: 'パスワード: ${E2E_PASS1}' }], ['fail']), data = JSON.parse(p.load('results'))
     data.results[0].defect = { ...defect, reproduction_steps: keep, test_data }
     p.save('results', data)
@@ -383,7 +443,7 @@ describe('deep-test 報告書と手順書の伏せ字', { concurrency: 4, skip }
 describe('deep-test 長い文の伏せ字と見分け', { concurrency: 4, skip }, () => {
   test('報告書の伏せ字と、証跡の見分けは、同じ並びの長い繰り返しでも、長さに比例する時間で終わる', async t => {
     // 1 つでも長さの 2 乗になると、制限の時間を大きく超える。そのときは、待たずに止める。
-    const units = ['a', 'a1', ' ', 'token', 'token=', 'パスワード', 'パスワードは', 'パスワード「', 'cookie=a=', 'password=', 'session-', 'pass ', '- fill("', 'textbox "pass ', '\\', 'A_', 'aB1/', '{a', '[a', 'a@', 'パスワード」に'], heads = ['', 'textbox "pass ', 'cookie=', 'token', 'パスワードは ']
+    const units = ['a', 'a1', ' ', 'token', 'token=', 'パスワード', 'パスワードは', 'パスワード「', 'cookie=a=', 'session=a=b;', '"token":{"a":["x",', 'password=', 'session-', 'pass ', '- fill("', 'textbox "pass ', '\\', 'A_', 'aB1/', '{a', '[a', 'a@', 'パスワード」に'], heads = ['', 'textbox "pass ', 'cookie=', 'token', 'パスワードは ']
     const source = `import faulthandler, json, sys
 faulthandler.dump_traceback_later(40, exit=True)
 sys.path[:0] = sys.argv[1:3]
