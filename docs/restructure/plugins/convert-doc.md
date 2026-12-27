@@ -116,3 +116,14 @@
 | `tests/wave0/hosts.mjs`、`tests/native/release.mjs` | ホストへの導入とカタログの試験 |
 
 旧い試験のうち止めてよいもの: `tests/continuity/convert.mjs`、`tests/validation/doc_extract.py`・`doc_render.py`。`tests/parity/documents.mjs`・`tests/continuity/flow.mjs`・`tests/repair/setup.mjs` は、convert-doc の分だけ。CI の :91・:210・:236 は、依存の一覧を旧い場所から読むので、切替のときに直す。
+
+## 6. 確かめていないこと
+
+手元で確かめていないこと。試験は、CI の Ubuntu と Windows でも、固定した依存を PyPI から入れた環境（Python は 3.12）で動かしている（実機の CLI や Playwright Test の本体が要る数件を除く）。
+
+- Playwright の Chromium の取得（外部に接続していない）。PDF は、端末にあるブラウザを指定して確かめた
+- `mermaid.ink` との実際の通信。応答を差し替えた試験だけ
+- Python 3.11 と 3.13。試したのは 3.12（CI）と 3.14.4
+- 4 つのホストでの読み込みと、実際のモデルでの起動から成果物まで
+- PowerPoint の実物での見た目。中身と検証の結果だけを見た
+- HTML のコメントの扱いに、書かれにくい形の違いが残る。段落のすぐ下（空行なし）に一覧を書き、空行の後に字下げしたコメントを置くと、HTML に内部の印 `<!-- -->` が文字で見える（コメントの中身は出ない。5.3.2 では中身が見えていた。レビューで確認）。組にならない逆引用符が続く項目などでは、PowerPoint にコメントが出ることがある。閉じ忘れたコメントは、本文を巻き込んで消さないよう、文字のまま出す

@@ -77,6 +77,8 @@ Git の中では無い。Git の外では、`.agent/.local/work/<ID>/` でなく
 
 ## 6. 確かめていないこと
 
+手元で確かめていないこと。試験は、CI の Ubuntu と Windows でも、固定した依存を PyPI から入れた環境（Python は 3.12）で動かしている（実機の CLI や Playwright Test の本体が要る数件を除く）。
+
 - Linux での Word の出力（手元の Linux に python-docx が無い）
 - PyPI から依存を入れるところ（外部に接続していない）。固定した版と同じ版が入った環境では、Word の試験に合格している
 - Python 3.11〜3.13。試したのは 3.14.4 だけ
