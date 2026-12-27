@@ -172,6 +172,10 @@ GIT_DETAIL_LABELS = {
     git_ro.DETAIL_INDEX_UNREADABLE: "git の索引（index）の頭か拡張の並びが読めない形なので git を呼んでいない",
 }
 
+# git を起動できなかった種類（GitResult.kind）。B06・B30 の検査不能の表示で、git_error の文の代わりに GIT_ABSENT_LABEL を出す
+GIT_ABSENT_KINDS = (git_ro.GIT_MISSING, git_ro.EXEC_ERROR)
+GIT_ABSENT_LABEL = "git を起動できません。git 2.38 以降を PATH に置いてください"
+
 # 読まないファイルの一覧（照合は名前だけで、大文字小文字を区別しない。suffixes は名前の末尾、names は名前の全体の一致）
 DO_NOT_READ_SCHEMA = "bb.do-not-read/1"
 DO_NOT_READ_MAX_BYTES = 1024 * 1024
@@ -1086,13 +1090,25 @@ def _metadata_detail(records):
     return None
 
 
+def _git_absent(records):
+    """記録（並びの先のものから）の git_error が、git を起動できなかったものか"""
+    for record in records:
+        if isinstance(record, dict) and "git_error" in (record.get("reasons") or []):
+            detail = record.get("detail")
+            return isinstance(detail, dict) and detail.get("kind") in GIT_ABSENT_KINDS
+    return False
+
+
 def _reason_text(reasons, records=()):
-    """理由の表示の文。git_metadata_link は、records（理由のもとの記録）に細目があればその文にする"""
+    """理由の表示の文。git_metadata_link は、records（理由のもとの記録）に細目があればその文に、git_error は、git を起動できな
+    かったときに GIT_ABSENT_LABEL にする"""
     detail = _metadata_detail(records)
     labels = []
     for code in reasons:
         if code == "git_metadata_link" and detail is not None:
             labels.append(GIT_DETAIL_LABELS[detail])
+        elif code == "git_error" and _git_absent(records):
+            labels.append(GIT_ABSENT_LABEL)
         else:
             labels.append(REASON_LABELS.get(code, code))
     return "・".join(labels) if labels else "不明"

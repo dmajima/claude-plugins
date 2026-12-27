@@ -2,12 +2,25 @@
 // 期待値は、利用者の決定（配布先は Claude Code だけ、ライセンスは MIT のまま、報告書の素材は audit-report の assets/）と、README の動作要件から決める。
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, posix } from 'node:path'
 import { describe, test } from 'node:test'
 import { allTargets, filesUnder, has, launch, readJson, readText, repository, temporary, windows, write } from '../../support/repo.mjs'
 import { bash, covers, groups, isolated, plugin, slashed } from './place.mjs'
 
 const skills = ['audit-config', 'audit-deps', 'audit-report', 'audit-retest', 'audit-scope', 'audit-static', 'maintain-references', 'orchestrator-audit']
+
+// 文書の綴り（head は scripts/ の前）が指す場所。<スキルのフォルダ> は SKILL.md のあるフォルダ、ほかの <…> と ${…} はプラグインのルート、
+// ../ は文書から。頭の無い綴りは、ルートとスキルのどちらでもよい。スキルの外の文書では、どれかのスキルにあればよい。
+function places(document, head, path) {
+  if (head.startsWith('.')) return [posix.join(posix.dirname(document), head, path)]
+  const [, base, skill] = /^(<[^>]*>\/|\$\{[^}]*\}\/|\/|)(skills\/[^/]+\/|)$/.exec(head) ?? []
+  if (base === undefined) return []
+  if (skill) return [skill + path]
+  const own = /^skills\/[^/]+\//.exec(document)?.[0]
+  const inSkill = (own ? [own] : skills.map(name => `skills/${name}/`)).map(folder => folder + path)
+  if (base === '<スキルのフォルダ>/') return inSkill
+  return base.length > 1 ? [path] : [path, ...inSkill]
+}
 
 describe('anaguma 配布物の構成', () => {
   test('配布先は Claude Code だけ', () => {
@@ -45,10 +58,32 @@ describe('anaguma 配布物の構成', () => {
   test('起動の綴りが、守りの許可の一覧と、入口のスキルで同じ場所を指す', () => {
     assert.equal(readJson(plugin, 'references/safety/window-allowlist.json').entry_relative, 'scripts/entry/bb.sh')
     const parts = ['orchestrator-audit', 'maintain-references'].map(name => {
-      assert.match(readText(plugin, `skills/${name}/SKILL.md`), /\/scripts\/start\/bb-start\.sh" session start --mode /, name)
+      assert.match(readText(plugin, `skills/${name}/SKILL.md`), /^bash "<スキルのフォルダ>\/scripts\/start\/bb-start\.sh" session start --mode /m, name)
       return readFileSync(join(plugin, 'skills', name, 'scripts/start/bb-start.sh'), 'utf8')
     })
     assert.equal(parts[0], parts[1])
+  })
+
+  test('文書に書いた scripts/ の場所が、書いたとおりの所にある', () => {
+    // 出典の記録が名前を挙げる、上流のリポジトリのファイル（配布物には入らない）。
+    const upstream = ['scripts/scan_identifiers.py', 'scripts/lint_skills.py', 'skills/offensive-osint/scripts/secret_scan.py']
+    const files = new Set(filesUnder(plugin)), wrong = []
+    let count = 0
+    for (const document of [...files].filter(path => path.endsWith('.md'))) {
+      for (const [written, head, path] of readText(plugin, document).matchAll(/([^\s`"'「」（）()|、。・，=[\]]*)(scripts\/[\w./-]+\.(?:sh|py|mjs))\b/g)) {
+        count += 1
+        if (document === 'references/provenance/provenance.md' && upstream.includes(written)) continue
+        if (!places(document, head, path).some(place => files.has(place))) wrong.push(`${document}: ${written}`)
+      }
+    }
+    assert.ok(count > 50, `綴りが少なすぎる: ${count}`)
+    assert.deepEqual(wrong, [])
+  })
+
+  test('旧い置き場 references/scripts/ の綴りが無い', () => {
+    // scripts/tests/fixtures/ は、旧い版が残した記録の見本。
+    const wrong = filesUnder(plugin).filter(path => !path.startsWith('scripts/tests/fixtures/') && /(?<![\w-])references\/scripts\//.test(readText(plugin, path)))
+    assert.deepEqual(wrong, [])
   })
 
   test('リポジトリの試験の組が、検査・中核・入口の試験を 1 回ずつ動かす', () => {

@@ -1006,6 +1006,89 @@ class ClearCarry(ClearBase):
                 self.assertEqual(decision.code, verdict)
 
 
+class UnreadablePlaces(ClearBase):
+    """権限が無くて一覧できない記録の置き場所: 守りは止め、/clear の持ち越しは封印する側に扱う。片づけだけは、見えない場所を飛ばして続ける。
+    見えないフォルダは、台の locked（有無と種類は見えるが、一覧と、中のものの読み書きが失敗する）で作る"""
+
+    CHECK_FAILED = (2, "", "[window-guard] blocked: CHECK_FAILED\n")
+
+    def setUp(self):
+        ClearBase.setUp(self)
+        # ほかのセッションの封印。守りが起きる記録
+        window.create_seal(self.deps, SID_OTHER, RUN2)
+
+    def test_guard_stops(self):
+        # 自分のセッションの記録があるかを確かめられない・/clear の直後かを確かめられないときは、道具と呼び手によらず止める
+        window.create_seal(self.deps, SID, RUN)
+        self.write_record("ended", SID_OTHER + ".json")
+        for sid, place in ((SID, "/control/" + SID), (NEW_SID, "/clear-handoff/ended")):
+            for agent in (False, True):
+                with self.subTest(place=place, agent=agent):
+                    self.assertEqual(self.pre(sid, self.work_a, agent=agent, files={"locked": place}), self.CHECK_FAILED)
+                    # 対照: 見えるときは、封印のモードか、診断区間の外で判定する
+                    rc, _out, err = self.pre(sid, self.work_a, agent=agent)
+                    self.assertEqual(rc, 2 if sid == SID and agent else 0, err)
+
+    def test_guard_stops_the_canary(self):
+        # 待ちの印（pending）の有無を確かめられないときは、自己確認の命令だけを止める
+        safe_io.ensure_dir(paths.pending_dir(self.deps), self.roots)
+        fire = {"command": 'bash "%s" canary fire --run %s --nonce %s' % (ENTRY, RUN, "0123456789abcdef" * 2)}
+        files = {"locked": "/pending"}
+        self.assertEqual(self.pre(NEW_SID, self.work_a, "Bash", fire, agent=False, files=files), self.CHECK_FAILED)
+        self.assertEqual(self.pre(NEW_SID, self.work_a, agent=False, files=files), (0, "", ""))
+
+    def test_tidy_skips(self):
+        # ほかのセッションのフォルダが見えなくても、関係の無いセッションは止めず、見える期限切れの記録は片づける
+        now = int(time.time())
+        for sid in (NEW_SID2, SID):
+            safe_io.ensure_dir(os.path.dirname(paths.window_path(self.deps, sid)), self.roots)
+            self.write_text(paths.window_path(self.deps, sid), '{"created_epoch":%d,"expires_epoch":%d,"schema":"bb.window/1"}\n' % (now - 7200, now - 3600))
+        self.assertEqual(self.pre(NEW_SID, self.work_a, files={"locked": "/control/" + SID}), (0, "", ""))
+        self.assertFalse(os.path.exists(paths.window_path(self.deps, NEW_SID2)))
+        self.assertTrue(os.path.exists(paths.window_path(self.deps, SID)))
+
+    def test_start_seals(self):
+        # 終わったセッションの記録を一覧できなければ、/clear で始まったセッションを封印する。control に診断区間の印も封印も無ければ（終わった
+        # セッションの封印だけなら）封印しない
+        rc, out, err = self.start(files={"locked": "/clear-handoff/ended"})
+        self.assertEqual(rc, 0)
+        self.assert_carried(out, run=UNKNOWN_RUN, carried_from=None)
+        self.assertIn("読めないので、このセッションを封印します", err)
+        safe_io.ensure_dir(paths.sealed_ended_dir(self.deps), self.roots)
+        for sid in (SID_OTHER, NEW_SID):
+            os.replace(paths.seal_path(self.deps, sid), paths.sealed_ended_path(self.deps, sid))
+        self.assertEqual(self.start(NEW_SID2, files={"locked": "/clear-handoff/ended"}), (0, "", ""))
+        self.assertFalse(window.is_sealed(self.deps, NEW_SID2))
+
+    def test_end_leaves_the_record(self):
+        # 始まったセッションの記録を一覧できなくても、終わりの記録は書き、封印は残す（後から始まるセッションが結べる）
+        window.create_seal(self.deps, SID, RUN)
+        rc, out, err = self.end(files={"locked": "/clear-handoff/started"})
+        self.assertEqual((rc, out), (0, ""))
+        self.assertIn("持ち越しの記録を読めません", err)
+        self.assertEqual(self.handoff_names("ended"), [SID + ".json"])
+        self.assertTrue(window.is_sealed(self.deps, SID))
+        rc, out, _err = self.start()
+        self.assertEqual(rc, 0)
+        self.assert_carried(out)
+
+    def test_end_without_session(self):
+        # セッションを決められない /clear の終わりは、診断区間か封印のあるセッションの有無を確かめられなければ、「分からない」の記録を書く
+        text = clear_input(SID, "SessionEnd", self.work_a, {"session_id": None})
+        self.assertEqual(self.run_hook("SessionEnd", text, files={"locked": "/control"}), (0, "", ""))
+        names_ = self.handoff_names("ended")
+        self.assertEqual((len(names_), names_[0].startswith("+unknown.")), (1, True), names_)
+
+    def test_restore_is_not_disturbed(self):
+        # 片づけと知らせの場所が見えなくても、再開したセッションの封印を戻す
+        window.create_seal(self.deps, SID, RUN)
+        self.assertEqual(self.end(extra={"reason": "other"})[:2], (0, ""))
+        self.assertFalse(window.is_sealed(self.deps, SID))
+        self.write_record("started", "x.json")
+        self.assertEqual(self.start(SID, extra={"source": "resume"}, files={"locked": "/clear-handoff/started"})[:2], (0, ""))
+        self.assertTrue(window.is_sealed(self.deps, SID))
+
+
 class ClearKeepsOldSeal(ClearBase):
     """M-1 の (a)（LD-132 の補い）: 持ち越す end は、処理の最初に ended の記録を書き、自分の封印を control に残す（/clear の後も古い session_id で
     来るサブエージェントの呼び出しは封印のモード）。持ち越して作る封印に carried_from（前の session_id。I-5）を入れ、後継の end が前の

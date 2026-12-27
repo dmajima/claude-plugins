@@ -16,12 +16,15 @@
 #   sha256sum か shasum が無ければ終了コード 13 で止める（CLI にも効く）
 # - B01（audit・retest）と自己試験は、フックが使う Node.js（BB_NODE_MIN 以上）を PATH から起動できなければ、作業フォルダを作る前に
 #   終了コード 13 で止める（bb_node_ok）
+# - B01（audit・retest）は、ホームが、フックの使うホーム（OS のアカウント）と同じ場所でなければ、作業フォルダを作る前に終了コード 13 で
+#   止める（違うと、フックが記録を見つけず、守りも封印も無いまま診断が進む。自己試験は一時の記録だけを使うので確かめない）
+# - B01（audit・retest）は、対象の読み取りに使う Git（BB_GIT_MIN 以上）を PATH から起動できなければ、作業フォルダを作る前に
+#   終了コード 13 で止める（bb_git_ok）
 # - B01 は、bb.sh の環境の CLAUDE_CODE_ENTRYPOINT が面の表の cli と desktop-code の entrypoints（BB_ENTRYPOINTS）の
 #   どれとも同じでない（無い・空を含む）とき、作業フォルダを作る前に SURFACE_UNSUPPORTED で止める（細目 entrypoint。クラウドは
 #   remote）。B03 はフックの環境の入口の値でもう一度決める（Cowork とチャットはここで止まる）
 # - ENTRY は BASH_SOURCE の綴りの . と .. を字句で畳んだもの（リンクは解かない。CLI で CLAUDE_PLUGIN_ROOT の綴りと同じになる）
-# - Windows（MSYS・Cygwin）のホームは USERPROFILE だけ（HOME の値は使わない。seal.sh の release と同じ規則）。フックは OS のアカウントの
-#   ホームを使うので、2 つが違う場所を指す環境では、B03 が canary の記録を見つけず、診断区間を始めない
+# - Windows（MSYS・Cygwin）のホームは USERPROFILE だけ（HOME の値は使わない。seal.sh の release と同じ規則）
 # - 最初の外部の命令より前に、PATH から空・相対の項目と、作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR の下の
 #   項目を除く（sp_safe_path。作業ディレクトリ〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに
 #   置かれた date・od・mkdir・rm・sha256sum・python3 などを動かさない。根〔/・ドライブの根〕と、ホームそのものかホームの上の場所は除く場所に
@@ -246,6 +249,11 @@ BB_ENTRYPOINTS='cli sdk-cli claude-desktop'
 # フックが使う Node.js の最低の版（scripts/_shared/launch/entry.mjs の minimumNode と同じ。試験で突き合わせる）と、版の表示の形
 BB_NODE_MIN=24
 BB_RE_NODE='^v([0-9]{1,4})[.][0-9]'
+# 対象の読み取りに使う Git の最低の版と、版の表示の形（tree/git_ro.py の MIN_GIT_VERSION・version_ok と同じ。試験で突き合わせる）
+BB_GIT_MIN=2.38
+BB_RE_GIT='^git version ([0-9]{1,4})[.]([0-9]{1,4})([[:space:].(]|$)'
+# 開始の前の確かめ（bb_node_ok）が使うファイル（scripts からの相対）
+BB_START_PARTS='_shared/launch/launch.sh _shared/launch/entry.mjs entry/node_version.mjs'
 # 基点のホームからの相対
 BB_BASE_REL=".claude/.local/plugins/$BB_PLUGIN_NAME"
 # 基点の下の、無いかリンクでないフォルダであることを求める場所（core/paths.BASE_SUBDIRS と同じ）
@@ -265,7 +273,11 @@ BB_MSG_CLOSE_LINK='制御面のフォルダにリンク（シンボリックリ�
 BB_MSG_SELFTEST_START='自己試験の準備に失敗しました'
 BB_MSG_SELFTEST_NOOUT='自己試験の結果を読めませんでした（試験の出力 tmp/test_hooks.out・tmp/run_all.err を、この実行の作業フォルダ〔ホーム側の基点の work/<run_id>〕に残しました。自動では消しません）'
 BB_MSG_SHA='sha256sum か shasum が要ります（記録した python の確かめに使います）'
-BB_MSG_NODE='Node.js 24 以上が要ります（フックが使います。PATH に使える node が無いか、版が古いか、版を読めません。作業ディレクトリと、それを含むリポジトリの中の node は使いません）。Node.js を入れ、PATH から node を起動できる端末から、Claude Code（自己試験は selftest の命令）を起動し直してください'
+BB_MSG_PARTS='プラグインのファイルが足りません（scripts/_shared/launch か scripts/entry の中のもの）。プラグインを入れ直してください'
+BB_MSG_NODE='Node.js 24 以上が要ります（フックが使います。PATH に使える node が無いか、版が古いか、版を読めないか、フックを起こす /bin/bash が 4 より古いかのどれかです。作業ディレクトリと、それを含むリポジトリの中の node は使いません）。Node.js を入れ、PATH から node を起動できる端末から、Claude Code（自己試験は selftest の命令）を起動し直してください'
+# B01（audit・retest）で、bb.sh のホームが、フックの使うホーム（OS のアカウント）と同じ場所だと確かめられないとき（bb_node_ok の BB_HOME_SEEN）
+BB_MSG_HOME_ACCOUNT='ホーム（HOME。Windows は USERPROFILE）が、OS のアカウントのホームと同じ場所だと確かめられないため、始めません。フックはアカウントのホームで診断の記録を探すので、違う場所のままでは、診断の間の守りと封印が働きません。HOME を替えていれば元に戻し、アカウントのホームで Claude Code を起動し直してください'
+BB_MSG_GIT='Git 2.38 以上が要ります（対象の読み取りに使います。PATH に使える git が無いか、版が古いか、版を読めません）。Git を入れるか新しくし、PATH から git を起動できる端末から、Claude Code を起動し直してください'
 # B03〜B31 の state.json の対象の実体パスの綴りを読めないとき（bb_target_path。state.json がリンクか無い・最上位の欄が無いときも。
 # B32 は state.json を読まないので使わない）
 BB_MSG_TARGET_PATH='実行の状態（state.json）の対象の実体パスの綴りを読めないため止めました。送信はしていません'
@@ -483,10 +495,35 @@ bb_node_ok() {
   # フックが使う Node.js（BB_NODE_MIN 以上）を、フックと同じ決め方で起動できるか。B01 が canary の待ち（pending）を置いた後に node を
   # 起こせないと、守りのフックは判定できずに、ほかのセッションも含むすべての道具の呼び出しを止め、記録を片づけるフックも動かない。その印を
   # 置く前に止める。フックと同じランチャーに、起動した時の PATH を渡して起こす（PATH の絞り方と、node の動作を変える変数の外し方が同じに
-  # なる。種類を lifecycle にして目印を渡さないので、起こせなければ何も表示せずに終わる）
+  # なる。種類を lifecycle にして目印を渡さないので、起こせなければ何も表示せずに終わる）。同じ起動で、bb.sh のホームがフックのホームと
+  # 同じ場所かも確かめ、BB_HOME_SEEN に入れる（same・other・unknown。止めるかは呼び手が決める）
   local out
+  BB_HOME_SEEN=
   out=$(PATH=$BB_PATH0 /bin/bash -p "$BB_SCRIPTS/_shared/launch/launch.sh" lifecycle "$BB_SCRIPTS_NATIVE/entry/node_version.mjs" node-version 2>/dev/null) || return 1
-  [[ $out =~ $BB_RE_NODE ]] && [ "${BASH_REMATCH[1]}" -ge "$BB_NODE_MIN" ]
+  [[ $out =~ $BB_RE_NODE ]] && [ "${BASH_REMATCH[1]}" -ge "$BB_NODE_MIN" ] || return 1
+  BB_HOME_SEEN=${out##*$'\n'}
+}
+
+bb_require_node() {
+  # $1 cmd。bb_node_ok がだめなら終了コード 13 で止める。使うファイルが欠けた写しは、Node.js を入れても直らないので、文を分ける
+  local part
+  for part in $BB_START_PARTS; do
+    [ -f "$BB_SCRIPTS/$part" ] || bb_fail 13 "$1" "" "$BB_MSG_PARTS"
+  done
+  bb_node_ok || bb_fail 13 "$1" "" "$BB_MSG_NODE"
+}
+
+bb_git_ok() {
+  # 対象の読み取りに使う Git（BB_GIT_MIN 以上）を PATH から起動できるか。だめなまま進むと、診断区間を始めて封印を掛けた後に、対象の記録
+  # （B06）が取れずに止まり、同じセッションではやり直せない。作業ディレクトリは対象のリポジトリのこともあるので、/ で起こす（GIT_ で始まる
+  # 環境変数は、最初に bb_scrub_env が消している）
+  local name=git out major=${BB_GIT_MIN%.*} minor=${BB_GIT_MIN#*.}
+  case ${OSTYPE:-} in
+    msys* | cygwin*) name=git.exe ;;
+  esac
+  out=$(cd / && command "$name" --version 2>/dev/null) || return 1
+  [[ $out =~ $BB_RE_GIT ]] || return 1
+  [ "${BASH_REMATCH[1]}" -gt "$major" ] || { [ "${BASH_REMATCH[1]}" -eq "$major" ] && [ "${BASH_REMATCH[2]}" -ge "$minor" ]; }
 }
 
 bb_python_env_ok() {
@@ -777,8 +814,13 @@ bb_session_start() {
   bb_require_python_env "session start"
   # 記録した python の確かめ（bb_load_venv）に sha256sum か shasum が要る（作業フォルダを作る前に止める）
   bb_has_sha_tool || bb_fail 13 "session start" "" "$BB_MSG_SHA"
-  # フックが使う Node.js（参照資料の点検は診断区間を始めず、フックの待ちの印も置かないので確かめない）
-  [ "$mode" = refresh ] || bb_node_ok || bb_fail 13 "session start" "" "$BB_MSG_NODE"
+  # フックが使う Node.js と、フックが記録を探すホームと、対象の読み取りに使う Git（参照資料の点検は、診断区間を始めず、フックの待ちの印も
+  # 置かず、対象も読まないので確かめない）
+  if [ "$mode" != refresh ]; then
+    bb_require_node "session start"
+    [ "$BB_HOME_SEEN" = same ] || bb_fail 13 "session start" "" "$BB_MSG_HOME_ACCOUNT"
+    bb_git_ok || bb_fail 13 "session start" "" "$BB_MSG_GIT"
+  fi
   # 基点の下の work・pending・control・registry のリンクは、作業フォルダと venv を作る前に止める
   bb_base_dirs_ok "$BB_BASE" || bb_fail 13 "session start" "" "$BB_MSG_BASE_LINK"
   bb_new_run || bb_fail 13 "session start" "" "$BB_MSG_WORK"
@@ -871,7 +913,7 @@ bb_selftest() {
   # B01 と同じく、有効な Python の仮想環境と、PATH の相対の項目・仮想環境の中の項目があれば、作業フォルダと venv を作る前に止める
   bb_require_python_env selftest
   # フックの試験が Node.js を使う
-  bb_node_ok || bb_fail 13 selftest "" "$BB_MSG_NODE"
+  bb_require_node selftest
   bb_base_dirs_ok "$BB_BASE" || bb_fail 13 selftest "" "$BB_MSG_BASE_LINK"
   bb_new_run || bb_fail 13 selftest "" "$BB_MSG_WORK"
   bb_setup_new_venv selftest

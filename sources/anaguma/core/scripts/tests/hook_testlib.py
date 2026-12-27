@@ -6,6 +6,8 @@
 # - ランチャーから起こすとき（PATH の整えと作業ディレクトリを確かめる行）は、目印を渡さずに、台を入口として起こす（ランチャーは目印を
 #   本物のホームで探すので、渡さない）
 # - 綴りの判定だけを確かめるときは、共通処理を続けて呼ぶ台（hooks/tests/call.mjs）を使う
+# - bb.sh で診断（B01）を始める試験は、プラグインの写し（staged）の bb.sh を使う。B01 は、一時のホームが OS のアカウントのホームと違うので
+#   止まる。写しは、開始前の確かめを起こす先だけを台（hooks/tests/home.mjs）に替えてある
 # 試験の外では使わない（ファイルを書かない）
 import sys
 
@@ -14,6 +16,8 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
+import atexit
+import functools
 import json
 import os
 import re
@@ -101,6 +105,24 @@ def run_hook(event, text, home, cwd=None, argv=None, timeout=120, **extra):
     done.stdout = done.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
     done.stderr = done.stderr.decode("utf-8", "replace").replace("\r\n", "\n")
     return done
+
+
+@functools.lru_cache(maxsize=None)
+def staged():
+    """診断（B01）を始められる、プラグインの写しの根（プロセスに 1 つ。終わるときに消す）。写しの bb.sh は、環境変数 DRIVE_HOME（無ければ
+    bb.sh のホーム）をアカウントのホームとみなす。ほかは配布物と同じ"""
+    folder = os.path.realpath(tempfile.mkdtemp(prefix="bb-staged-"))
+    atexit.register(shutil.rmtree, folder, True)
+    root = os.path.join(folder, "plugin")
+    shutil.copytree(PLUGIN, root, ignore=shutil.ignore_patterns("__pycache__"))
+    entry = os.path.join(root, "scripts", "entry", "bb.sh")
+    with open(entry, "r", encoding="utf-8", newline="") as handle:
+        parts = handle.read().split("/entry/node_version.mjs\"")
+    if len(parts) != 2:
+        raise AssertionError("bb.sh の、開始前の確かめを起こす所が 1 つでない: %d" % (len(parts) - 1))
+    with open(entry, "w", encoding="utf-8", newline="") as handle:
+        handle.write("/hooks/tests/home.mjs\"".join(parts))
+    return root
 
 
 def call(calls, system=None):

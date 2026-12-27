@@ -3,7 +3,7 @@
 # - Codex のセッション（CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方）の SURFACE_UNSUPPORTED（細目 host_codex。サブコマンドによらず、
 #   引数の形・クラウドの印・入口の値より前に、作業フォルダもホームの下のものも作る前に止める。CodexHost）
 # - LD-133（U20）: B01 の --base work（Cowork の分かれた形）は形に無い（使い方の誤り）。作業フォルダはホーム側の基点だけで探す
-# - sha256sum か shasum の無い PATH・フックが使う Node.js の無い PATH と古い版・HOME が空のときの USERPROFILE・ENTRY の字句の正規化（. と ..）・起動の部品 bb-start.sh（FT-SF2）・
+# - sha256sum か shasum の無い PATH・フックが使う Node.js か、対象の読み取りに使う Git の無い PATH と古い版・HOME が空のときの USERPROFILE・ENTRY の字句の正規化（. と ..）・起動の部品 bb-start.sh（FT-SF2）・
 #   data.entry とフックの CLAUDE_PLUGIN_ROOT の綴りの一致（I-d）・基点の下のフォルダのリンク（L-5）・setup_venv.sh の場所の形
 # - LD-133 の (A)（x20 の M1）: bb.sh・setup_venv.sh・teardown_venv.sh は、最初の外部の命令の前に PATH から空・相対の項目と、作業
 #   ディレクトリ・CLAUDE_PROJECT_DIR の下の項目を除く（根とホームとホームの上は除く場所にしない）。3 つの写しは同じ
@@ -29,9 +29,11 @@ if _SCRIPTS not in sys.path:
 if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
+import hook_testlib  # noqa: E402
 from core import envpolicy, fixedtext, jsonio, names, output, paths, reasons, safe_io, surface  # noqa: E402
 from entry import dispatch  # noqa: E402
 from hooks import guard  # noqa: E402
+from tree import git_ro  # noqa: E402
 from test_entry_bbsh import BASH  # noqa: E402  （Git Bash か POSIX の bash の探し方は bb.sh の試験と同じ）
 
 BB = os.path.join(_SCRIPTS, "entry", "bb.sh")
@@ -51,7 +53,7 @@ START = ["session", "start", "--mode", "audit"]
 BLOCK_HEAD = "# ---- PATH の整え（bb.sh・setup_venv.sh・teardown_venv.sh の同じ写し。"
 BLOCK_TAIL = "# ---- PATH の整え（ここまで）----"
 # 偽の命令（動いたら印のファイルに名前を足す）
-FAKES = ("date", "od", "mkdir", "rm", "sleep", "sha256sum", "shasum", "python3", "python", "cygpath", "mv", "cat", "uname", "node")
+FAKES = ("date", "od", "mkdir", "rm", "sleep", "sha256sum", "shasum", "python3", "python", "cygpath", "mv", "cat", "uname", "node", "git", "git.exe")
 
 
 def text_of(path):
@@ -126,6 +128,11 @@ class ShBase(unittest.TestCase):
             timeout=timeout,
         )
         return done.returncode, done.stdout.splitlines(), done.stderr
+
+    @property
+    def staged(self):
+        """一時のホームをアカウントのホームとみなす、写しの bb.sh（B01 が、ホームの確かめで止まらない）"""
+        return os.path.join(hook_testlib.staged(), "scripts", "entry", "bb.sh")
 
     def bb(self, *args, script=BB, cwd=None, env=None, timeout=120):
         code, lines, stderr = self.run_sh(script, *args, cwd=cwd, env=env, timeout=timeout)
@@ -395,13 +402,26 @@ class Prerequisites(ShBase):
         self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_SHA")]))
         self.assertFalse(os.path.exists(self.home_base))
 
-    def tool_folder(self, name, node=None):
-        """sha256sum と、node（中身が node の行のスクリプト。None なら置かない）だけがあるフォルダを作り、PATH の値を返す"""
+    def tool_folder(self, name, node=None, git="echo git version 2.38.0"):
+        """sha256sum と、node と git（中身がその行のスクリプト。None なら置かない）だけがあるフォルダを作り、PATH の値を返す"""
         folder = os.path.join(self.tmp, name)
-        os.chmod(self.write(os.path.join(folder, "sha256sum"), "#!/bin/sh\nexit 1\n"), 0o755)
-        if node is not None:
-            os.chmod(self.write(os.path.join(folder, "node"), "#!/bin/sh\n%s\n" % node), 0o755)
+        for tool, line in (("sha256sum", "exit 1"), ("node", node), ("git.exe" if os.name == "nt" else "git", git)):
+            if line is not None:
+                os.chmod(self.write(os.path.join(folder, tool), "#!/bin/sh\n%s\n" % line), 0o755)
         return folder
+
+    def real_node(self, name="tools-real", **tools):
+        """sha256sum と git と、本物の node だけがある PATH の値。ほかの命令が無いので、開始前の確かめを全部通ると、作業フォルダを作れない 13 で止まる"""
+        folder, node = self.tool_folder(name, **tools), shutil.which("node")
+        if os.name == "nt":
+            return folder + os.pathsep + os.path.dirname(node)
+        if not os.path.lexists(os.path.join(folder, "node")):
+            os.symlink(node, os.path.join(folder, "node"))
+        return folder
+
+    def assert_goes_on(self, *argv, **options):
+        code, envelope = self.bb(*(argv or START), **options)
+        self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_WORK")]))
 
     def assert_node_stops(self, path, *modes, **changes):
         for argv in modes or (START, ["session", "start", "--mode", "retest"], ["selftest"]):
@@ -434,16 +454,94 @@ class Prerequisites(ShBase):
     def test_node_goes_on(self):
         # 使える node があれば、次の確かめ（命令の無い PATH なので作業フォルダを作れない 13）まで進む。node の動作を変える変数は、
         # ランチャーが外してから起こす。参照資料の点検（refresh）は診断区間を始めないので、node が無くても進む
-        if os.name == "nt":
-            paths_ = [self.tool_folder("tools-real") + os.pathsep + os.path.dirname(shutil.which("node"))]
-        else:
-            paths_ = [self.tool_folder("tools-" + version, "echo %s" % version) for version in ("v24.0.0", "v26.3.1")]
-        for path in paths_:
-            with self.subTest(path=path):
-                code, envelope = self.bb(*START, env=dict(self.env, PATH=path, NODE_OPTIONS="--require ./no-such-file.js"))
-                self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_WORK")]))
-        code, envelope = self.bb("session", "start", "--mode", "refresh", env=dict(self.env, PATH=self.tool_folder("tools-refresh")))
-        self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_WORK")]))
+        self.assert_goes_on(env=dict(self.env, PATH=self.real_node(), NODE_OPTIONS="--require ./no-such-file.js"), script=self.staged)
+        for version in () if os.name == "nt" else ("v24.0.0", "v26.3.1"):
+            with self.subTest(version=version):
+                self.assert_goes_on(env=dict(self.env, PATH=self.tool_folder("tools-" + version, "echo %s; echo same" % version)))
+        self.assert_goes_on("session", "start", "--mode", "refresh", env=dict(self.env, PATH=self.tool_folder("tools-refresh")))
+
+    def assert_home_stops(self, *argv, **options):
+        code, envelope = self.bb(*(argv or START), **options)
+        self.assertEqual((code, envelope["display"], envelope["run_id"]), (13, [bb_constant("BB_MSG_HOME_ACCOUNT")], None))
+        self.assertFalse(os.path.exists(self.home_base))
+
+    def test_home_must_be_the_accounts(self):
+        # フックは OS のアカウントのホームで記録を探すので、bb.sh のホーム（この試験では一時の場所）が違えば、何も作る前に止める。診断区間を
+        # 始めない参照資料の点検と、一時の記録だけを使う自己試験は止めない
+        env = dict(self.env, PATH=self.real_node())
+        for mode in ("audit", "retest"):
+            with self.subTest(mode=mode):
+                self.assert_home_stops("session", "start", "--mode", mode, env=env)
+        for argv in (["session", "start", "--mode", "refresh"], ["selftest"]):
+            with self.subTest(argv=argv):
+                self.assert_goes_on(*argv, env=env)
+
+    def test_home_is_compared_by_place(self):
+        # リンクの綴りの違いは、どちらの側でも同じ場所とみなす。アカウントのホームを確かめられなければ止める（写しの bb.sh は、DRIVE_HOME を
+        # アカウントのホームとみなす）
+        link, other = os.path.join(self.tmp, "link"), os.path.join(self.tmp, "other")
+        link_dir(self.home, link)
+        os.makedirs(other)
+        env = dict(self.env, PATH=self.real_node())
+        with self.subTest(account="link"):
+            self.assert_goes_on(env=dict(env, DRIVE_HOME=link), script=self.staged)
+        with self.subTest(own="link"):
+            self.assert_goes_on(env=dict(env, DRIVE_HOME=self.home, HOME=safe_io.to_slash(link), USERPROFILE=safe_io.to_slash(link)), script=self.staged)
+        for account in (other, os.path.dirname(self.home), os.path.join(self.tmp, "missing")):
+            with self.subTest(account=account):
+                self.assert_home_stops(env=dict(env, DRIVE_HOME=account), script=self.staged)
+
+    @unittest.skipIf(os.name == "nt", "環境: 偽の node はスクリプトで作る（Windows のランチャーは node.exe だけを使う）")
+    def test_home_answer_must_be_same(self):
+        # node の答えの 2 行目が same のほか（無い・違う語・前後に文字がある）なら、同じ場所とみなさない
+        for index, answer in enumerate(("", "echo other", "echo unknown", "echo 'same '", "echo not-same", "echo same; echo x")):
+            with self.subTest(answer=answer):
+                self.assert_home_stops(env=dict(self.env, PATH=self.tool_folder("tools-answer-%d" % index, "echo v24.0.0\n" + answer)))
+
+    def test_git_is_required(self):
+        # 対象の読み取りに使う Git が無い・起動できないなら、診断区間を始める前に、何も作らずに止める。対象を読まない参照資料の点検は止めない
+        for name, git in (("missing", None), ("fails", "echo git version 2.50.0; exit 1")):
+            env = dict(self.env, PATH=self.real_node("tools-git-" + name, git=git))
+            for mode in ("audit", "retest"):
+                with self.subTest(git=name, mode=mode):
+                    code, envelope = self.bb("session", "start", "--mode", mode, env=env, script=self.staged)
+                    self.assertEqual((code, envelope["display"], envelope["run_id"]), (13, [bb_constant("BB_MSG_GIT")], None))
+                    self.assertFalse(os.path.exists(self.home_base))
+            self.assert_goes_on("session", "start", "--mode", "refresh", env=env)
+
+    def test_git_version_is_read_like_the_reader(self):
+        # 版の読み方と最低の版は、対象を読む側（git_ro）と同じ
+        self.assertEqual(re.findall(r"^BB_GIT_MIN=([0-9.]+)$", bb_text(), re.M), [".".join(map(str, git_ro.MIN_GIT_VERSION))])
+        rows = (("git version 2.38", True), ("git version 2.38.1.windows.1", True), ("git version 2.39.5 (Apple Git-154)", True),
+                ("git version 2.100.0", True), ("git version 3.0.0", True), ("git version 2.37.9", False), ("git version 1.99.0", False),
+                ("git version 2.38-rc0", False), ("git version two", False), ("git 2.50.0", False), ("", False))
+        for index, (text, usable) in enumerate(rows):
+            with self.subTest(text=text):
+                self.assertEqual(git_ro.version_ok(text + "\n"), usable)
+                env = dict(self.env, PATH=self.real_node("tools-git-%d" % index, git="echo '%s'" % text))
+                code, envelope = self.bb(*START, env=env, script=self.staged)
+                self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_WORK" if usable else "BB_MSG_GIT")]))
+
+    def test_git_is_not_run_in_the_working_directory(self):
+        # 作業ディレクトリは対象のリポジトリのこともあるので、そこでは git を起こさない
+        env = dict(self.env, PATH=self.real_node("tools-git-place", git='[ "$PWD" = / ] && echo git version 2.38.0'))
+        self.assert_goes_on(env=env, script=self.staged)
+
+    def test_missing_plugin_files_are_told(self):
+        # 開始前の確かめが使うファイルの欠けた写しでは、Node.js が無いとは言わずに、入れ直しを勧める（何も作らない）
+        parts = re.search(r"^BB_START_PARTS='([^']+)'$", bb_text(), re.M).group(1).split()
+        env = dict(self.env, PATH=self.real_node())
+        for index, missing in enumerate(parts):
+            root = os.path.join(self.tmp, "copy-%d" % index, "scripts")
+            for part in ["entry/bb.sh"] + parts:
+                if part != missing:
+                    os.makedirs(os.path.dirname(os.path.join(root, part)), exist_ok=True)
+                    shutil.copyfile(os.path.join(_SCRIPTS, part), os.path.join(root, part))
+            for argv in (START, ["selftest"]):
+                with self.subTest(missing=missing, argv=argv[-1]):
+                    code, envelope = self.bb(*argv, env=env, script=os.path.join(root, "entry", "bb.sh"))
+                    self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_PARTS")]))
+                    self.assertFalse(os.path.exists(self.home_base))
 
     def test_node_version_matches_the_hooks(self):
         # bb.sh の最低の版は、フックの共有の入口（ランチャーの部品）が求める版と同じ
@@ -620,18 +718,19 @@ class StartPart(ShBase):
     def test_data_entry_matches_the_hook(self):
         # I-d: CLAUDE_SKILL_DIR から作る起動の部品の data.entry が、フックの CLAUDE_PLUGIN_ROOT と entry_relative を正規化した綴りと
         # 一致する（Windows はバックスラッシュの綴り、POSIX は / の綴り。末尾の区切りの有無によらない）
-        skill_dir = os.path.join(PLUGIN, "skills", "orchestrator-audit")
+        plugin = hook_testlib.staged()
+        skill_dir = os.path.join(plugin, "skills", "orchestrator-audit")
         code, env = self.bb("session", "start", "--mode", "selftest", script=skill_dir + "/" + "/".join(START_REL), cwd=self.tmp, timeout=300)
         self.assertEqual(code, 0, env)
         entry = env["data"]["entry"]
         try:
             allow = guard.load_allowlist()
-            self.assertEqual(entry, safe_io.to_slash(BB))
-            for root in (PLUGIN, safe_io.to_slash(PLUGIN), PLUGIN + os.sep):
+            self.assertEqual(entry, safe_io.to_slash(self.staged))
+            for root in (plugin, safe_io.to_slash(plugin), plugin + os.sep):
                 with self.subTest(root=root):
                     self.assertTrue(guard.entry_matches(entry, root, allow.entry_relative))
         finally:
-            self.assertEqual(self.bb("session", "end", "--run", env["run_id"], script=BB, cwd=self.tmp, timeout=300)[0], 0)
+            self.assertEqual(self.bb("session", "end", "--run", env["run_id"], script=self.staged, cwd=self.tmp, timeout=300)[0], 0)
 
 
 class SetupShapes(ShBase):
@@ -704,7 +803,7 @@ class BaseLinks(ShBase):
                 link_dir(outside, link)
                 try:
                     for argv in (START, ["selftest"]):
-                        code, env = self.bb(*argv, cwd=self.tmp)
+                        code, env = self.bb(*argv, cwd=self.tmp, script=self.staged)
                         self.assertEqual((code, env["display"]), (13, [bb_constant("BB_MSG_BASE_LINK")]), argv)
                     self.assertEqual(os.listdir(outside), [])
                 finally:
@@ -890,13 +989,13 @@ class SafePath(ShBase):
         project = os.path.join(self.tmp, "project")
         proj_bin = self.fakes(os.path.join(project, "tools"))
         env = dict(self.env, PATH=self.path_with(own, proj_bin), CLAUDE_PROJECT_DIR=safe_io.to_slash(project))
-        code, envelope = self.bb("session", "start", "--mode", "selftest", env=env, timeout=300)
+        code, envelope = self.bb("session", "start", "--mode", "selftest", env=env, script=self.staged, timeout=300)
         try:
             self.assertEqual(code, 0, envelope)
             self.assertEqual(self.ran_names(), [])
         finally:
             if envelope.get("run_id"):
-                self.assertEqual(self.bb("session", "end", "--run", envelope["run_id"], env=env, timeout=300)[0], 0)
+                self.assertEqual(self.bb("session", "end", "--run", envelope["run_id"], env=env, script=self.staged, timeout=300)[0], 0)
         self.assertEqual(self.ran_names(), [])
 
     def test_setup_and_teardown_do_not_run_working_directory_commands(self):
@@ -1101,6 +1200,9 @@ class TargetPath(ShBase):
             return []
         with open(self.ran, "r", encoding="utf-8") as handle:
             return handle.read().split()
+
+    def bb(self, *args, **options):
+        return ShBase.bb(self, *args, **dict({"script": self.staged}, **options))
 
     def start(self):
         code, env = self.bb("session", "start", "--mode", "selftest", timeout=300)

@@ -1,7 +1,7 @@
 // 診断の記録にある python を確かめて、guard.py を起こす。
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs'
+import { accessSync, constants, readFileSync, statSync } from 'node:fs'
 import { constants as system } from 'node:os'
 import { dirname, isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,7 +10,10 @@ import { windows } from './places.mjs'
 import { fields, PLUGIN } from './records.mjs'
 
 const script = fileURLToPath(new URL('guard.py', import.meta.url))
-export const hasScript = () => existsSync(script)
+// guard.py を起こせない理由。起こせるなら undefined。空のファイルは、何も判定せずに 0 で終わるので、起こさない。
+export function scriptFlaw() {
+  try { return statSync(script).size ? undefined : '判定のスクリプト（guard.py）が空です' } catch { return '判定のスクリプト（guard.py）が見つかりません' }
+}
 
 // 記録（text）の python が実行できるファイルで、pyvenv.cfg の SHA-256 が記録と同じなら、その絶対パス。ほかは undefined。
 export function pythonOf(text) {

@@ -524,6 +524,14 @@ th_mutant() {
 if (text.split(from).length !== 2) process.exit(1)
 fs.writeFileSync(file, text.replace(from, () => to))' "$TH_COPY/$2" "$3" "$4" || th_result "hk-mutant-$1" " 替える綴りが、$2 にちょうど 1 つ無い"
 }
+th_stage() {
+  # bb.sh で診断（B01）を始める行が使う、プラグインの全部の写しを作り、場所（端末の綴り）を TH_COPY に入れる。B01 は、一時のホームが OS の
+  # アカウントのホームと違うと止まるので、開始前の確かめを起こす先だけを台（home.mjs）に替える。台は、環境変数 DRIVE_HOME（無ければ bb.sh の
+  # ホーム）をアカウントのホームとみなす
+  mkdir -p -- "$TH_TMP/plug-stage"
+  cp -R -- "$TH_PLUGIN/." "$TH_TMP/plug-stage"
+  th_mutant stage scripts/entry/bb.sh '/entry/node_version.mjs"' '/hooks/tests/home.mjs"'
+}
 # 終了コード 7・0・2 を返すもの、標準エラーに 2 行を書いて 2 を返すもの、環境と引数を書き出して 0 を返すもの、12 秒眠るもの（始めと終わりに
 # TH_TMP/slow へ印を置く）
 th_fake exit7 'sys.exit(7)'
@@ -702,6 +710,10 @@ th_raw '{"tool_name":"Bash","tool_input":{"command":"rm -rf /","session_id":"'"$
 th_check hk-s-sid-nested 2 "$TH_NO_SID_MSG" -
 th_raw '{"tool_name":"Bash","x":1,"session_id":"'"$TH_SID"'","session_id":"'"$TH_SID"'","tool_input":{"command":"x"}}'
 th_check hk-s-sid-twice 2 "$TH_NO_SID_MSG" -
+# 2 つの session_id の値が違えば、綴りで読んだ値（先頭の鍵）と JSON として読んだ値（後の鍵）が食い違う。どちらのセッションかを決められないので、
+# 先頭の鍵のセッションでは通る道具でも止める
+th_raw '{"session_id":"'"$TH_SID_OTHER"'","tool_name":"Read","session_id":"'"$TH_SID"'","tool_input":{"file_path":"x"}}'
+th_check hk-s-sid-two-values 2 "$TH_NO_SID_MSG" -
 th_repeat 5000
 th_raw '{"tool_name":"Bash","tool_input":{"command":"rm -rf /","description":"'"$TH_TEXT"'"},"session_id":"'"$TH_SID"'"}'
 th_check hk-s-sid-beyond-4k 2 "$TH_NO_SID_MSG" -
@@ -950,6 +962,9 @@ rm -rf -- "$TH_BASE/control" "$TH_BASE/pending"
 mkdir -p -- "$TH_BASE/pending/folder.json"
 TH_PLUG=$TH_FAKE_NOISE
 th_pycheck hk-c-pending-any-kind 2 'anaguma: 偽の判定の行' ''
+# 理由の行を書かずに 2 で終わった python は、記録したと確かめられないので、自己確認で止めたとはみなさない
+TH_PLUG=$TH_FAKE_2
+th_pycheck hk-c-silent-2 2 '[window-guard] blocked: CANARY_FAILED' ''
 TH_PLUG=$TH_ROOT_ENV
 th_check hk-c-pending-folder 0 - ''
 rm -rf -- "$TH_BASE/pending"
@@ -1021,6 +1036,11 @@ th_raw '{"session_id":"'"$TH_SID"'","tool_input":{"file_path":"x"},"tool_name":"
 th_pycheck hk-w-fast-input-first 0 - allow.fast
 th_raw '{"session_id":"'"$TH_SID"'","tool_input":{"file_path":"x"},"tool_use_id":"toolu_test"}'
 th_check hk-w-no-tool-name 2 'INPUT_INVALID' -
+# 綴りで読めるのは入れ子の tool_name（Read）だけで、最上位の鍵は JSON の逃がし（バックスラッシュ + u005f）で書いてある（JSON として読むと Bash）。
+# 高速経路に回さず、python の段が JSON として読んだ名前で止める
+TH_ESCAPED_TOOL="{\"session_id\":\"$TH_SID\",\"x\":{\"tool_name\":\"Read\"},$(printf '"tool\134u005fname"'):\"Bash\",\"tool_input\":{\"command\":\"rm -rf /\"},\"tool_use_id\":\"toolu_test\"}"
+th_raw "$TH_ESCAPED_TOOL"
+th_pycheck hk-w-escaped-tool-name 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.bash_form
 th_input Read '{"text":"\"tool_name\":\"Read\""}'
 th_check hk-w-fast-escaped-mention 0 - -
 # LD-88: パスの欄が \\・// で始まる Read・Grep・Glob は高速経路に回さず、python の段が文字列で止める
@@ -1696,6 +1716,18 @@ th_input Edit '{"file_path":"x"}'
 th_check hk-w-cfg-mismatch 2 'ハッシュの不一致' -
 th_input Read '{"file_path":"x"}'
 th_check hk-w-cfg-mismatch-fast 0 - -
+# リンクの診断区間の印は、先が有効でも読まない（読めない印と同じく診断区間の外。封印があれば封印のモードになる）
+th_fresh_window
+mv -- "$TH_BASE/control/$TH_SID/window.json" "$TH_TMP/linked-window.json"
+if MSYS=winsymlinks:nativestrict ln -s -- "$TH_TMP/linked-window.json" "$TH_BASE/control/$TH_SID/window.json" 2>/dev/null && [ -L "$TH_BASE/control/$TH_SID/window.json" ]; then
+  th_input Edit '{"file_path":"x"}'
+  th_check hk-w-marker-link 0 '診断区間の印が読めません' -
+else
+  # Windows で権限が無いときはシンボリックリンクを作れない（Linux・macOS の selftest で確かめる）
+  TH_REF=$((TH_REF + 1))
+  printf '参考 hk-w-marker-link: この環境ではシンボリックリンクを作れない\n'
+fi
+rm -f -- "$TH_BASE/control/$TH_SID/window.json"
 # 偽の guard.py（終了コード 7・0・2）: 0 はそのまま、ほかは 2（Node.js の段だけで確かめる）。理由の行の無い 2 は、判定の失敗として理由を足す
 th_input Edit '{"file_path":"x"}'
 th_fresh_window
@@ -1894,6 +1926,11 @@ th_sealed_rows() {
   # 鍵を JSON の逃がし（バックスラッシュ + u0061）で書いた annotations。逃がしは printf の 8 進（134 は \）で組み立てる
   th_input AskUserQuestion "{\"questions\":[],$(printf '"\134u0061nnotations"'):{}}"
   th_check "$p-ask-escaped" 2 "$TH_SEAL_MSG" -
+  # 問の値の中の逃がしも、鍵を隠す逃がしと見分けずに止める
+  th_input AskUserQuestion "{\"questions\":[{\"question\":$(printf '"\134u0071"'),\"header\":\"h\",\"options\":[{\"label\":\"a\",\"description\":\"d\"}],\"multiSelect\":false}]}"
+  th_check "$p-ask-escaped-value" 2 "$TH_SEAL_MSG" -
+  th_raw "$TH_ESCAPED_TOOL"
+  th_check "$p-escaped-tool-name" 2 "$TH_SEAL_MSG" -
   th_repeat 5000
   th_input AskUserQuestion "{\"questions\":[{\"question\":\"$TH_TEXT\",\"header\":\"h\",\"options\":[],\"multiSelect\":false}]}"
   th_check "$p-ask-big" 2 "$TH_SEAL_MSG" -
@@ -2146,6 +2183,9 @@ th_input Bash '{"command":"x"}' '.hidden'
 th_check hk-k-dot-sid-sealed 2 'session_id を使えず' -
 th_raw '{"tool_name":"Bash","tool_input":{"command":"x","session_id":"'"$TH_SID"'"}}'
 th_check hk-k-nested-sid-sealed 2 'session_id を使えず' -
+# 先頭の鍵は記録の無いセッション、後の鍵は封印のあるセッション（JSON として読むと後の鍵）
+th_raw '{"session_id":"'"$TH_SID"'","tool_name":"Bash","session_id":"'"$TH_SID_OTHER"'","tool_input":{"command":"rm -rf /"}}'
+th_check hk-k-two-sids-sealed 2 'session_id を使えず' -
 th_bash_input 'rm -rf /'
 th_check hk-k-other-sealed-own-free 0 - -
 th_fresh_window "" "$TH_SID_OTHER"
@@ -3747,12 +3787,18 @@ th_flow_hook_path() {
   (cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" session end --run "$run" >/dev/null 2>>"$TH_TMP/flow3.err")
 }
 th_flow_other_home() {
-  # フックのホーム（OS のアカウント。ここでは台の DRIVE_HOME）と、bb.sh のホーム（環境変数）が違うとき: B01 の pending はフックに見えないので、
-  # フックは canary（B02）を止めず、B03 は診断区間を始めない（HOOK_NOT_CONFIRMED）。診断区間の印と封印は、どちらのホームにも置かれない
+  # フックのホーム（OS のアカウント。ここでは台の DRIVE_HOME）と、bb.sh のホーム（環境変数）が違うとき: B01 は、どちらのホームにも何も作らずに
+  # 止める（守りも封印も無いまま診断を進めない）。B01 の後で違う場所になったとき（B01 だけを、同じ場所とみなして始める）は、B01 の pending が
+  # フックに見えないので、フックは canary（B02）を止めず、B03 は診断区間を始めない（HOOK_NOT_CONFIRMED）。診断区間の印と封印は、どちらの
+  # ホームにも置かれない
   local out re rc run nonce other
   th_make_home
   other=$TH_HOME
   th_make_home
+  out=$(cd "$TH_TMP/cwd" && HOME="$other" USERPROFILE="$other" DRIVE_HOME="$TH_HOME" CLAUDE_CODE_ENTRYPOINT=cli "$BASH" "$TH_BB" session start --mode audit 2>"$TH_TMP/flow4.err")
+  rc=$?
+  th_result hk-f4-refused "$([ "$rc" = 13 ] && [[ $out == *'アカウントのホームと同じ場所だと確かめられない'* ]] || printf ' session start が、ホームの違いで止まらない（終了コード %s・%s）' "$rc" "${out:0:200}")"
+  th_result hk-f4-refused-nothing-made "$(for th_f in "$TH_HOME" "$other"; do [ -e "$th_f/.claude" ] && printf ' ホームの下に記録ができた'; done)"
   out=$(cd "$TH_TMP/cwd" && HOME="$other" USERPROFILE="$other" CLAUDE_CODE_ENTRYPOINT=cli "$BASH" "$TH_BB" session start --mode audit 2>"$TH_TMP/flow4.err")
   rc=$?
   re='"command":"(bash \\"[^"\]+\\" canary fire --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}) --nonce ([0-9a-f]{32}))"'
@@ -3776,10 +3822,14 @@ th_flow_other_home() {
 TH_RUNNER=launch
 TH_IN_CWD=$TH_CWD_JSON
 if th_has_python; then
+  th_stage
+  TH_PLUG=$TH_COPY
+  TH_BB="$TH_COPY/scripts/entry/bb.sh"
   th_flow
   th_flow_tool_env
   th_flow_hook_path
   th_flow_other_home
+  TH_PLUG=$TH_ROOT_ENV
 else
   th_skip hk-f "B01 からの流れ（python が無い）"
 fi

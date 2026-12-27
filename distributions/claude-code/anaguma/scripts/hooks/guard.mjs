@@ -9,7 +9,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmdirSync } from 'node:fs'
 import { HookFailure, originalPath } from '../_shared/launch/entry.mjs'
 import { askOk, commandOk, folderKey, fromBytes, hasAgent, headOf, isWhole, projectKey, quickOk, sameKey, sessionOf, toBytes, toolOf } from './lexical.mjs'
 import { cleanPath, exposed, pathMarked } from './places.mjs'
-import { hasScript, pythonOf, runGuard } from './python.mjs'
+import { pythonOf, runGuard, scriptFlaw } from './python.mjs'
 import { area, baseOf, deadlineOf, exists, fields, handoff, homeOf, isFile, isFolder, isRecent, isStale, look, now, PLUGIN, read, records, remove, targetOf, tidy } from './records.mjs'
 import { answer } from './result.mjs'
 
@@ -95,7 +95,8 @@ function inside(call, allow) {
   if (quick || commandOk(allow, call, { form: allow.close_form.re, run: fields.run(text), root })) return pass()
   const python = pythonOf(text)
   if (!python) return failed(call, '記録した python を確かめられません（無い・pyvenv.cfg のハッシュの不一致）')
-  if (!hasScript()) return failed(call, '判定のスクリプト（guard.py）が見つかりません')
+  const broken = scriptFlaw()
+  if (broken) return failed(call, broken)
   if (!writable(folder)) return failed(call, '判定の一時ファイルを作れません')
   const { late, status, lines } = judged(call, python, 'window', [target], 'deny.deadline')
   if (late) return failed(call, 'フックの判定が時間内に終わりませんでした')
@@ -132,7 +133,7 @@ function canary(call, targets) {
   if (!run || !records(`${base}/pending`).length) return pass()
   const text = read(`${base}/work/${run}/venv.json`)
   const python = fields.anyRun(text) === run ? pythonOf(text) : undefined
-  if (!python || !hasScript()) return pass()
+  if (!python || scriptFlaw()) return pass()
   const { late, status, lines } = judged(call, python, 'canary', targets, 'pass.deadline')
   if (late || status !== 2) return pass(lines)
   if (!lines.length) throw new HookFailure('CANARY_FAILED')
@@ -162,7 +163,7 @@ function record(call) {
   const target = targetOf(text)
   if (flawOf(text) || target === undefined || exposed(home, directories) || now() > deadlineOf(text)) return { code: 'WINDOW_MISSING', notes: [] }
   const python = pythonOf(text)
-  if (!python || !hasScript()) return { code: 'PYTHON_UNCONFIRMED', notes: [] }
+  if (!python || scriptFlaw()) return { code: 'PYTHON_UNCONFIRMED', notes: [] }
   const { late, lines } = judged(call, python, 'answer', [target], 'post.deadline')
   return late ? { code: 'TIME_LIMIT', notes: [] } : { notes: lines }
 }

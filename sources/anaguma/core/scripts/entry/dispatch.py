@@ -143,7 +143,7 @@ COPIES_MESSAGE = names.PLUGIN_NAME + " が 2 つ有効です（Desktop から同
 SURFACE_TABLE_MESSAGE = "面の表か許可名（references/safety の surface-profiles.json・window-allowlist.json）を読めないため、診断区間を始めませんでした"
 TOOL_UNKNOWN_MESSAGE = "フックが見たシェルの道具の名前が許可名の表にないため、診断区間を始めませんでした"
 # B03 の不合格の原因の例の 1 行（CLI の B03 にも出す）
-NOT_CONFIRMED_CAUSE_MESSAGE = "診断区間を始めませんでした。原因の例: フックと bb.sh のホームが違う（HOME・USERPROFILE）・端末の bash と python・同じプラグインの 2 つの写し・フックの無効化（詳しくは references/ops/incident.md の 4 章）"
+NOT_CONFIRMED_CAUSE_MESSAGE = "診断区間を始めませんでした。原因の例: 端末の bash と python・同じプラグインの 2 つの写し・フックの無効化・始めた後に変わったホーム（HOME・USERPROFILE）（詳しくは references/ops/incident.md の 4 章）"
 # surface.decide の不合格の理由 → state.hook.detail（entrypoint は対応の外の面で、B03 は
 # SURFACE_UNSUPPORTED で止める）
 SURFACE_DETAILS = {"profiles": "surface_table", "copies": "copies", "tool": "tool_unknown", "entrypoint": "surface_unsupported"}

@@ -15,9 +15,11 @@ import unittest
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 _SCRIPTS = os.path.dirname(_TESTS)
-if _SCRIPTS not in sys.path:
-    sys.path[:0] = [_SCRIPTS]
+for _path in (_TESTS, _SCRIPTS):
+    if _path not in sys.path:
+        sys.path[:0] = [_path]
 
+import hook_testlib  # noqa: E402
 from core import envpolicy, fixedtext, jsonio, reasons, safe_io, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 
@@ -104,8 +106,11 @@ class BbShBase(unittest.TestCase):
         lines = done.stdout.splitlines()
         return done.returncode, lines, done.stderr
 
+    # 起こす bb.sh（診断を始める試験〔Flow〕だけ、写しにする）
+    entry = BB
+
     def bb(self, *args, **kwargs):
-        code, lines, stderr = self.bash(BB, *args, **kwargs)
+        code, lines, stderr = self.bash(self.entry, *args, **kwargs)
         self.assertEqual(len(lines), 1, "標準出力は封筒 1 行だけ: %r %r" % (lines, stderr))
         env = json.loads(lines[0])
         self.assertEqual(list(env), ["bb", "cmd", "run_id", "ok", "exit", "stop", "reasons", "display", "next", "data"])
@@ -292,13 +297,15 @@ class Flow(BbShBase):
         # 配布物の資産が無いときは skip せず失敗にする（LD-63 の (2)）。一時のフォルダを作る前に確かめる（setUp の失敗では tearDown が走らない）
         self.assertTrue(_references_ready(), "reason-codes.json か fixed-texts.json がありません（配布物の欠け）")
         BbShBase.setUp(self)
+        # B01 は、一時のホームがアカウントのホームと違うと止まるので、同じとみなす写しの bb.sh を使う
+        self.entry = os.path.join(hook_testlib.staged(), "scripts", "entry", "bb.sh")
 
     def test_audit_without_hook(self):
         code, start = self.bb("session", "start", "--mode", "audit", timeout=300)
         self.assertEqual(code, 0, start)
         run = start["run_id"]
         entry = start["data"]["entry"]
-        self.assertEqual(entry, safe_io.to_slash(BB))
+        self.assertEqual(entry, safe_io.to_slash(self.entry))
         self.assertEqual(len(start["display"]), 2)
         venv_record = safe_io.read_json(os.path.join(self.work(run), "venv.json"))
         # 記録した python が作業フォルダの venv のもの。POSIX の venv の python はシステムの python へのシンボリックリンクなので、

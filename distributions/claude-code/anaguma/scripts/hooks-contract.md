@@ -40,7 +40,7 @@ flowchart LR
 | `hooks/guard.py` | 診断区間の中の判定の全部、自己確認の記録、回答の記録。core を使う |
 | `hooks/seal.sh` | 利用者が Claude Code の外の端末で打つ `release`（残った封印を、確かめてから外す）。フックからは起こさない |
 
-本番のファイルには、ホームや判定を差し替える手段を置かない。試験は `hooks/tests/` の台（`drive.mjs`・`call.mjs`）が、読み込むときに部品を包んで替える（`swap.mjs`）。
+本番のファイルには、ホームや判定を差し替える手段を置かない。試験は `hooks/tests/` の台（`drive.mjs`・`call.mjs`・`home.mjs`）が、読み込むときに部品を包んで替える（`swap.mjs`）。
 
 ## 3. 失敗したときの扱い
 
@@ -48,10 +48,12 @@ flowchart LR
 
 | 起きたこと | `window-guard` | ほかの 3 つ |
 |---|---|---|
-| 目印の場所を見られない・ホームを決められない・Node.js が無いか古い・部品が無い・上限の時間を過ぎた | 止める（理由は符号だけ） | 何もしない |
+| ホームを決められない（OS のアカウントの情報が無い） | 記録の有無を確かめられないので、記録が無くても止める（`HOME_UNKNOWN`） | 何もしない |
+| 記録を読めない（目印の場所・自分のセッションのフォルダ・/clear の持ち越しの置き場所） | 止める（`MARKER_UNREADABLE`・`CHECK_FAILED`） | 何もしない。/clear の持ち越しの置き場所だけを読めなければ、/clear で始まったセッションを封印する |
+| Node.js が無いか古い・部品が無い・上限の時間を過ぎた | 止める（理由は符号だけ） | 何もしない |
 | 入力を JSON として読めない・道具の名前が無い・イベントが違う | 止める（`INPUT_INVALID`） | 回答は記録しない。終わりは封印を残し、始まりは綴りで取れた session_id の封印を戻す |
 | session_id を使えない | 止める | 回答は記録しない。終わりは、理由が /clear か読めないとき、「分からない」の持ち越しの記録を書く。始まりは何もしない |
-| 記録した python を確かめられない・guard.py が無いか失敗した・締め切りを過ぎた | 診断区間の中は止め、停止ファイルの場所を添える。自己確認は記録せずに通す（診断は始まらない） | 回答は記録しない |
+| 記録した python を確かめられない・guard.py が無いか空か失敗した・締め切りを過ぎた | 診断区間の中は止め、停止ファイルの場所を添える。自己確認は記録せずに通す（診断は始まらない） | 回答は記録しない |
 | 診断区間の印が読めないか期限が切れた | 封印があれば封印のモード、無ければ診断区間の外 | 回答は記録しない |
 
 ## 4. 判定で守ること
@@ -60,13 +62,13 @@ flowchart LR
 - Node.js の段だけで通すのは、許可名の高速許可の道具・進捗の道具・診断区間を終える命令（B32）・封印した実行を終える命令（B31）・封印のモードの検査つきの質問だけ。ほかは guard.py が決める
 - guard.py と同じ入力で、guard.py が止めるものを Node.js の段が通さない（`tests/test_hooks_parity.py`・`tests/test_hooks_paths.py` が突き合わせる）
 - サブエージェントの呼び出し（`agent_id` の鍵の綴りがある入力）は、封印のモードと /clear の直後では、道具によらず止める
-- 止めの文に、許可する命令の形と封印の外し方を書かない。モデルに届くので、端末の場所も書かない（停止ファイルの場所は、ホームからの綴りで示す）。guard.py の標準エラー出力は、決まった頭の行だけを返す（python 自身の失敗の表示は、端末の場所を含む）
+- このプラグインが書く止めの文に、許可する命令の形と封印の外し方を書かない。モデルに届くので、端末の場所も書かない（停止ファイルの場所は、ホームからの綴りで示す）。Claude Code は、その文の前に登録の行を付けてモデルに渡すので、プラグインの場所と目印の綴り（記録の置き場所）は届く（[../references/ops/limits.md](../references/ops/limits.md) の 1 章）。guard.py の標準エラー出力は、決まった頭の行だけを返す（python 自身の失敗の表示は、端末の場所を含む）
 
 ## 5. 環境と外部の命令
 
 | 項目 | 規則 |
 |---|---|
-| ホーム | フックは OS のアカウントの情報から求め、HOME と USERPROFILE を見ない。bb.sh と `seal.sh release` は環境変数から求める。違う場所を指すと、フックが B01 の記録を見つけられないので自己確認が成り立たず、診断は始まらない |
+| ホーム | フックは OS のアカウントの情報から求め、HOME と USERPROFILE を見ない。bb.sh と `seal.sh release` は環境変数から求める。違う場所を指すと、フックが B01 の記録を見つけず、守りも封印も働かない。そこで B01（audit・retest）は、何も作る前に 2 つが同じ場所かを確かめ（`entry/node_version.mjs`。実体で比べるので、リンクの綴りの違いは同じ場所とみなす）、違うか確かめられなければ止める |
 | プラグインの場所 | CLAUDE_PLUGIN_ROOT は、動いている入口の場所と同じときだけ、命令の綴りとの照合に使う |
 | 起こす外部の命令 | 記録した python（絶対パス）と、Windows で PATH の印を確かめる cygpath だけ。引数の配列で起こし、シェルを通さない |
 | PATH | ランチャーが、空・相対の項目と、作業ディレクトリ・プロジェクト・それを含むリポジトリの下の項目を除いてから node を探す。python に渡す PATH からは、入力の cwd の下（実体で比べる）と診断の対象の下（綴りだけで比べる）も除く |
@@ -91,7 +93,7 @@ flowchart LR
 | 判定・許可名 | `hooks/lexical.mjs`・`hooks/guard.mjs` と `hooks/guard.py` の両方、`../references/safety/window-allowlist.json` | `tests/test_hooks_*.py`・`hooks/tests/test_hooks.sh` |
 | 止めの文・知らせ | guard.mjs・seal.mjs と guard.py の同じ文、`../references/safety/window.md` | `tests/test_hooks_allowlist.py`・`tests/test_hooks_seal.py` |
 | 記録の場所・書式 | [records-compat.md](records-compat.md) の規則に従い、records.mjs・seal.mjs・seal.sh・guard.py・`core/window.py`・`entry/bb.sh` を同じ変更で直す | `tests/test_hooks_records.py`・`tests/test_hooks_seal.py`・`tests/test_core_window.py` |
-| PATH・環境・ホーム | places.mjs・python.mjs、bb.sh の開始前の確かめ | `tests/test_hooks_seal.py` の ClearSafePath・`tests/test_l2_hook_path.py`・`hooks/tests/test_hooks.sh` の C・H・M1 の節 |
+| PATH・環境・ホーム | places.mjs・python.mjs、bb.sh の開始前の確かめ（`entry/node_version.mjs`） | `tests/test_entry_bbsh_surface.py` の Prerequisites・`tests/test_hooks_seal.py` の ClearSafePath・`tests/test_l2_hook_path.py`・`hooks/tests/test_hooks.sh` の C・H・M1 の節 |
 | ファイルの追加・削除 | [CLAUDE.md](CLAUDE.md) の索引 | `tests/test_lint_reference_index.py`・`tests/test_l2_hook_death.py` |
 
 自己試験（`entry/bb.sh selftest`）で全部が回る。

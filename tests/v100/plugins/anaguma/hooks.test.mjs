@@ -210,6 +210,7 @@ describe('anaguma フック', { concurrency: 3 }, () => {
     }
     const file = records.window(), text = readFileSync(file, 'utf8')
     await stopped('判定のスクリプト（guard.py）が見つかりません', { root: altered(t, ({ remove }) => remove('scripts/hooks/guard.py')) })
+    await stopped('判定のスクリプト（guard.py）が空です', { root: altered(t, ({ edit }) => edit('scripts/hooks/guard.py', () => '')) })
     await stopped('判定のスクリプト（guard.py）が失敗しました（終了コード 1）', { root: altered(t, ({ remove }) => remove('scripts/core/window.py')) })
     writeFileSync(file, text.replace(/"pyvenv_cfg_sha256":"[0-9a-f]{64}"/, `"pyvenv_cfg_sha256":"${'0'.repeat(64)}"`))
     await stopped('記録した python を確かめられません', {})

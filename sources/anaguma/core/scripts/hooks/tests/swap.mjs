@@ -40,8 +40,9 @@ export const { realpathSync, ${[...reads, ...writes].join(', ')} } = weave(real,
 //   log      読み書きの順の記録を書く場所（1 行に、関数の名前・成否・場所）
 //   stop     この回数だけ書いたところで、プロセスを終える（ホストが途中で打ち切ったときの再現）
 //   fail     この綴りを含む場所への書き込みを失敗させる
+//   locked   この綴り（区切りは /）で終わるフォルダを、権限の無い形にする。有無と種類は見えるが、一覧と、中のものの読み書きは失敗する
 //   meddle   { at, when, path, text } の配列。at 回目の書き込みの前（before）か後（after）に、ほかのプロセスが path へ text を書いた形にする
-export function weave(real, { reads, writes, files: { log, stop = Infinity, fail, meddle = [] } }) {
+export function weave(real, { reads, writes, files: { log, stop = Infinity, fail, locked, meddle = [] } }) {
   let count = 0
   const note = (name, done, path) => { if (log) real.appendFileSync(log, `${name} ${done ? 'ok' : 'failed'} ${String(path).replaceAll('\\', '/')}\n`) }
   const meet = when => { for (const { path, text } of meddle.filter(item => item.at === count && item.when === when)) real.writeFileSync(path, text) }
@@ -54,10 +55,13 @@ export function weave(real, { reads, writes, files: { log, stop = Infinity, fail
       return result
     } finally { note(name, done, name === 'renameSync' ? values[1] : values[0]); if (done) after() }
   }
-  const reading = name => watched(name, () => {}, () => {})
+  const refuse = when => { if (when) throw Object.assign(Error('試験の失敗'), { code: 'EACCES' }) }
+  const inside = (name, values) => locked && values.filter(value => typeof value === 'string').map(value => value.replaceAll('\\', '/'))
+    .some(path => path.includes(`${locked}/`) || (path.endsWith(locked) && ['accessSync', 'openSync', 'readdirSync'].includes(name)))
+  const reading = name => watched(name, values => refuse(inside(name, values)), () => {})
   const writing = name => watched(name, values => {
     if (count >= stop) process.exit(0)
-    if (fail && values.some(value => typeof value === 'string' && value.includes(fail))) throw Object.assign(Error('試験の失敗'), { code: 'EACCES' })
+    refuse(inside(name, values) || (fail && values.some(value => typeof value === 'string' && value.includes(fail))))
     count++
     meet('before')
   }, () => meet('after'))
@@ -69,7 +73,7 @@ registerHooks({
   resolve(specifier, context, next) {
     const place = next(specifier, context)
     // 替えるのは、本番の入口と共通処理が読み込むものだけ（包みの中からの読み込みは、元の部品へ通す）
-    if (!wrappers.has(`swap:${place.url}`) || !/^file:.*\/(?:scripts\/hooks\/[a-z]+|hooks\/run)\.mjs$/.test(context.parentURL ?? '')) return place
+    if (!wrappers.has(`swap:${place.url}`) || !/^file:.*\/(?:scripts\/(?:hooks|entry)\/[a-z_]+|hooks\/run)\.mjs$/.test(context.parentURL ?? '')) return place
     return { url: `swap:${place.url}`, format: 'module', shortCircuit: true }
   },
   load(url, context, next) {

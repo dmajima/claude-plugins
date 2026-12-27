@@ -22,7 +22,8 @@
 | 起動のときに「anaguma: ほかのセッションの封印が … 件残っています（…）」と出る | 端末を閉じたなどで、終わりの処理（SessionEnd）が届かなかったセッションの封印が残っている（新しいセッションを始めたとき〔startup〕だけ出る。/clear・再開・compact では出ない。`-p` では表示されず、Claude Desktop の Code の面では表示されないことがある。診断を始めたときの表示にも、残った封印の件数と外し方の案内が出る）。残っている間は、ほかのセッションのふだんの道具の呼び出しでもフックの判定が起動する。診断中か、診断の後に開いたままのセッションがほかに無ければ、4 章の先頭の命令で確かめてから外す |
 | 診断していないのに上の症状が出る | 診断区間か封印の残りか、フックの不具合。残った記録は 4 章の 6 で確かめ、外し方は、封印は 4 章の先頭の命令（使えないときは 4 章の 5）、ほかの記録は 4 章の 1〜5 |
 | プラグインを更新した直後から、診断していないセッションでも道具の呼び出しが止まり続ける（制御面に記録が無いのに止まる） | 配られた版の不具合の見込み。9 章のとおり、まずプラグインを無効にする |
-| 診断していないセッションを含むすべての道具の呼び出しが、「[window-guard] blocked: …」の 1 行で止まる | 制御面に診断の記録（診断区間の印・封印・pending・/clear の持ち越しの記録）があるのに、フックが判定できなかった。符号ごとの原因と対処は、下の「フックが判定できないとき」の表 |
+| 診断していないセッションを含むすべての道具の呼び出しが、「[window-guard] blocked: …」の 1 行で止まる | 制御面に診断の記録（診断区間の印・封印・pending・/clear の持ち越しの記録）があるのに、フックが判定できなかった。符号が HOME_UNKNOWN か MARKER_UNREADABLE なら、記録の有無を確かめられなかった（記録が無くても止まる）。符号ごとの原因と対処は、下の「フックが判定できないとき」の表 |
+| すべての道具の呼び出しが、「failed; blocking because onFailure is "block"」の文で止まる | Claude Code が、このプラグインのフックを起動できなかった（プラグインの写しの不足。ランチャー `scripts/_shared/launch/launch.sh` が無いのが例）。制御面に記録が無くても止まる。プラグインを入れ直す。すぐに直せないときは 3 章で無効にする |
 | 理由に「フックの入力から session_id を使えず、診断の記録（診断区間の印・封印・canary の待ち・/clear の持ち越しの記録）があるため止めました」が出る | 制御面に診断区間の印・封印・pending・/clear の持ち越しの記録のどれかが残り、フックの入力から session_id を読めない（Claude Code の版の違いが例）。window close を含むすべての道具の呼び出しが止まる。Claude Code の外で 4 章の 6 の表の記録を確かめ、封印は 4 章の先頭の命令、ほかの記録は 4 章の 2・5 の手順で外す |
 | 起動のときに「anaguma: 直前の /clear の前のセッションで診断区間か封印があったため、このセッションも封印しました。…」と出る | 診断した会話（診断区間か封印のあるセッション）で /clear した。背景で動くサブエージェントの呼び出しと結果が新しいセッションに来るため、/clear の後の新しいセッションにも封印が掛かり、/clear を重ねても続く。新しい会話（CLI は起動し直し）で作業する。外すときは 4 章の先頭の命令（命令を使えないときは 4 章の 5） |
 | 理由に「同じ作業フォルダで、診断区間か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）」と「新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）」が出る | 診断した会話が /clear で終わった直後（1 分ほど）に、同じ作業フォルダか、Claude Code を同じフォルダで起動した会話の封印の無いセッションで、サブエージェントの中の道具の呼び出しか、入力が 4 KB を超える呼び出しがあった（hook.jsonl には残らない）。/clear の後の新しいセッションなら正常な動きで、新しい会話で作業する。診断と関係の無いセッションなら 1 分ほど後に続けられる。壊れた持ち越しの記録が残っていても、2 分ほど後に新しいセッションを始めると、その開始のときのフックが記録を脇へ移すので止まらなくなる。それでも続けて出るときは 4 章の 5 の壊れた記録とリンクを確かめる |
@@ -35,6 +36,7 @@
 | 理由に「ホームが作業ディレクトリの下にあるので、フックの判定の部品を起動しません」が出る | ホームが、作業ディレクトリ・CLAUDE_PROJECT_DIR・フックの入力の cwd の下にある。Linux で、ホームの上のフォルダ（/home など）で起動したときに出るので、ホームの下のフォルダで起動し直す（Windows では出ない） |
 | session start が「基点の下の work・pending・control・registry のどれかがリンク（シンボリックリンク・junction）かフォルダでないので止めました」で止まる | ホーム側の基点の下のそのフォルダがリンクかファイルになっている。作業フォルダを作る前に止めたので、リンクの先の中身は触られていない。Claude Code の外でそのリンク（またはファイル）を外してから始め直す（リンクの先は開かない） |
 | session start か自己試験（selftest）が「Python の仮想環境が有効か、PATH に相対の項目か仮想環境の中の項目（親のフォルダに pyvenv.cfg がある場所）があるため、始めません…」で止まる（終了コード 13） | Python の仮想環境が有効な端末か、PATH に空・相対の項目（綴りに `.` か `..` の段がある項目を含む）か仮想環境の bin・Scripts がある端末から Claude Code（自己試験は selftest の命令）を起動した。作業フォルダと venv を作る前に止めたので、何も動かしていない。仮想環境を無効にして（deactivate など。conda の base が自動で有効になる端末は `conda deactivate`）PATH を直した端末から、起動し直す（`env-guide.md` の 1 章） |
+| session start が「ホーム（HOME。Windows は USERPROFILE）が、OS のアカウントのホームと同じ場所だと確かめられないため、始めません。…」で止まる（終了コード 13） | 環境変数の HOME（Windows は USERPROFILE）が、OS のアカウントのホームと違う場所を指している（HOME を替えたコンテナや、別の利用者の HOME を引き継ぐ `sudo -E` が例。リンクの綴りの違いだけなら止まらない）。フックはアカウントのホームで診断の記録を探すので、このまま始めると、守りも封印も働かない。何も作らずに止めたので、HOME をアカウントのホーム（Linux は `getent passwd "$(id -u)"` の 6 番目の欄。Windows は、ふつう `C:\Users\<利用者名>`）に戻し、Claude Code を起動し直す |
 | 命令が「実行の状態（state.json）の対象の実体パスの綴りを読めないため止めました。送信はしていません」で止まる（終了コード 13） | その実行の作業フォルダ（`~/.claude/.local/plugins/anaguma/work/<run_id>/`）の state.json がリンクか、無いか、対象の実体パスの欄を読めない（処理が落ちたか、書き換えられた見込み）。その実行は続けられない。session end は、消す命令を標準の場所のものだけにして、その実行の診断区間の印と pending を消し、診断区間を終えてから止まる（作業フォルダは消さずに残り、封印も残る）。window close は state.json を読まない（いつも標準の場所の消す命令だけを使い、対象の場所へ cd しない）ので、この形でも診断区間を終えて 0 で返る。そのセッションを終え、新しいセッションで始め直す。session end も window close も打てずに診断区間の印が残ったときは 4 章の 1・2、残った作業フォルダは 5 章の 3（中のリンクの先は開かない） |
 | 命令が「一時ファイルを作れません: FileNotFoundError（パスが N 文字で、Windows で長いパスを使えないときの上限（260 文字）に届きます。…）」などで止まる（終了コード 13。初めの語は「フォルダを作れません」など） | Windows で長いパスが無効（既定）か、長いパスを扱えない python で、保存先の深い書き込みのパスが上限を超えた。長いパスを有効にするか、顧客と対象の名前・作業リポジトリの置き場所を短くして、新しいセッションで始め直す（名前を変えると別の対象・別の顧客になる。`env-guide.md` の 2.8） |
 | session start が「停止ファイルが残っているので開始しません。削除してから始めてください: …」で、または動的確認が「停止ファイルが残っているので、動的確認を始めません。…」で止まる | 前に作った停止ファイル（STOP）が残っている。5 章の 1 のとおり消してから、新しい実行で始める |
@@ -48,12 +50,13 @@
 | 終了コード 10 の LIMIT_EXCEEDED（診断全体の上限）で止まる | 在庫のファイル・走査で読む量・エージェントの起動・再試行のどれかが上限（`../safety/breakers.md` の 4 章）を超えた。残りは「未完了」として止め、この実行の報告書は作られない。診断の種類を分ける（areas=static など）か、target= に下位のフォルダの絶対パスを指定して範囲を絞り、新しいセッションで再実行する |
 | 依存の照会の表示に「N 件のパッケージが判定不能で、『該当なし』ではありません」が、報告書に「外部照会に失敗」（LOOKUP_FAILED）が出る | 依存の照会の通信が失敗した。何度やっても失敗するなら、出口のプロキシを通さないと外へ出られない環境の見込みが高い（この版の照会は、企業のプロキシと独自の CA に対応しない。設定の手段は案内しない。`limits.md` の 10 章）。時間をおいて再実行し、続けて失敗するときは、api.osv.dev・www.cisa.gov・api.first.org の 443 番へ直接出られる環境で実行するか、承認の質問で「照会せず実行」を選ぶ（照会できなかった依存も、照会しなかった依存も「該当なし」とは扱われない） |
 
-フックが判定できないとき（「[window-guard] blocked: <理由の符号>」の 1 行だけが出る）の、符号ごとの原因と対処は次のとおり。どれも、制御面の記録が 1 つも無くなれば止まらなくなる。すぐに直せないときは、Claude Code のセッションをすべて閉じ、Claude Code の外の端末（Windows は Git Bash）で、4 章の 6 の命令で残っている記録を確かめて外す: pending は `pending/` の下の json を消し、封印は 4 章の先頭の命令、診断区間の印は 4 章の 1・2、/clear の持ち越しの記録は 4 章の 5 の手順で外す。
+フックが判定できないとき（「[window-guard] blocked: <理由の符号>」の 1 行だけが出る）の、符号ごとの原因と対処は次のとおり。HOME_UNKNOWN と MARKER_UNREADABLE のほかは、制御面の記録が 1 つも無くなれば止まらなくなる。すぐに直せないときは、Claude Code のセッションをすべて閉じ、Claude Code の外の端末（Windows は Git Bash）で、4 章の 6 の命令で残っている記録を確かめて外す: pending は `pending/` の下の json を消し、封印は 4 章の先頭の命令、診断区間の印は 4 章の 1・2、/clear の持ち越しの記録は 4 章の 5 の手順で外す。
 
 | 理由の符号 | 原因 | 対処 |
 |---|---|---|
 | NODE_MISSING・NODE_TOO_OLD | フックが使う Node.js 24 以上が、Claude Code を起動した環境の PATH に無い（作業ディレクトリと、それを含むリポジトリの中の node は使わない。根〔/・ドライブの根〕で起動したセッションではどの node も、ホームで起動したセッションと、ホームそのものが git のリポジトリの環境ではホームの下の node も、見つからない） | 根とホームのほかのフォルダで起動し直す。それでも止まるなら、Node.js 24 以上を入れ、PATH から起動できる端末から Claude Code を起動し直す |
-| HOME_UNKNOWN・MARKER_UNREADABLE・DIRECTORY_UNKNOWN | OS のアカウントのホームか制御面のフォルダを読めないか、作業ディレクトリが消えた・開けない | ホームと `~/.claude/.local/plugins/anaguma/` の権限を確かめ、ある場所から Claude Code を起動し直す |
+| HOME_UNKNOWN | OS のアカウントのホームを求められない。記録の有無を確かめられないので、記録が 1 つも無くても止まる。アカウントの情報の無い利用者 ID で動かしたコンテナ（`docker run -u <番号>` で、passwd に行が無い形）や、ホームのフォルダの無い利用者（nobody など）が例 | アカウントの情報（Linux は passwd の行）とホームのフォルダのある利用者で、Claude Code を動かす。できなければ、3 章でプラグインを無効にする |
+| MARKER_UNREADABLE・CHECK_FAILED・DIRECTORY_UNKNOWN | 制御面のフォルダか、その中の記録を読めない（権限が無いなど。MARKER_UNREADABLE は、記録の有無を確かめられないので、記録が無くても止まる）か、作業ディレクトリが消えた・開けない | `~/.claude/.local/plugins/anaguma/` と、その下のフォルダの権限を確かめて直し、ある場所から Claude Code を起動し直す |
 | TIME_LIMIT | 判定が 23 秒の内に終わらなかった（端末の負荷・つながらないネットワークの場所の作業ディレクトリが原因の例） | 作業ディレクトリをローカルのディスクに置いて、起動し直す |
 | INPUT_INVALID・INPUT_TOO_LARGE と、そのほか（ENTRY_… など） | フックの入力を読めない（Claude Code の版の違いが例）か、プラグインの写しの不足か、フックの不具合 | プラグインを入れ直す。直らなければ 3 章で無効にし、符号と Claude Code の版の番号を添えて報告する |
 
@@ -71,7 +74,7 @@
 | シェル | 全セッション共通の STOP を作る（そのまま貼れる） | 消す |
 |---|---|---|
 | Windows の Git Bash | `touch "$USERPROFILE/.claude/.local/plugins/anaguma/control/STOP"` | `rm "$USERPROFILE/.claude/.local/plugins/anaguma/control/STOP"` |
-| Linux・macOS | `touch ~/.claude/.local/plugins/anaguma/control/STOP`（`~` を引用符で囲まない） | `rm ~/.claude/.local/plugins/anaguma/control/STOP` |
+| Linux | `touch ~/.claude/.local/plugins/anaguma/control/STOP`（`~` を引用符で囲まない） | `rm ~/.claude/.local/plugins/anaguma/control/STOP` |
 | PowerShell（Windows） | `New-Item -ItemType File -Path "$env:USERPROFILE\.claude\.local\plugins\anaguma\control\STOP"` | `Remove-Item -Path "$env:USERPROFILE\.claude\.local\plugins\anaguma\control\STOP"` |
 | cmd | `type nul > "%USERPROFILE%\.claude\.local\plugins\anaguma\control\STOP"` | `del "%USERPROFILE%\.claude\.local\plugins\anaguma\control\STOP"` |
 
@@ -84,11 +87,9 @@
 
 - 勧めるのはプラグインの無効化。Claude Code の外の端末で `claude plugin disable <id>` を実行し、戻すときは `claude plugin enable <id>` を実行する。id は `claude plugin list` に出る `anaguma@<マーケットプレイスの名前>` の形。この 3 つの命令は Claude Code 2.1.345 のヘルプで確かめた。実際に無効にして動きを試してはいない
 - 対話の `/plugin` でも操作できる（メニューの操作の細部は確かめていない）。有効の記録は、設定の `enabledPlugins`（利用者の範囲なら `~/.claude/settings.json`）に `"anaguma@<マーケットプレイスの名前>": true` の形で入っている。この値を手で書き換える形は確かめていない
-- 効く範囲: 無効にすると、このプラグインのフック・コマンド・スキルが使えなくなり、診断はできない。今動いているセッションに効くかは確かめていないので、無効にした後は Claude Code を起動し直してから作業する
+- 効く範囲: 無効にすると、このプラグインのフック（設定は、Claude Code が既定で読む `hooks/hooks.json` の 1 つだけで、スキルの frontmatter のフックは使わない）・コマンド・スキルが使えなくなり、診断はできない。制御面の記録は残り、有効に戻すと、残った記録でフックの判定がまた動く（4 章の 6）。今動いているセッションに効くかは確かめていないので、無効にした後は Claude Code を起動し直してから作業する
 - Desktop にアップロードして同期した写し（`~/.claude/plugins/synced/` の下）は、CLI のセッションでも有効になる。この写しを無効にする操作は確かめていない
-- 無効にしても制御面の記録は残る。有効に戻すと、残った記録でフックの判定がまた動く（4 章の 6）
 - disableAllHooks（設定の `"disableAllHooks": true`）は、ほかのプラグインのフックと、利用者・プロジェクトの設定のフックも止めるので勧めない。このとき、このプラグインのスキルは動くが、canary check は診断区間を始めない。検証環境への動的確認は行われず（HOOK_NOT_CONFIRMED）、ローカルへの確認は「フック未確認（local）」と記録して行い、静的診断・依存の照合・設定監査は続く
-- このプラグインのフックは `hooks/hooks.json`（plugin.json の hooks が指す設定）の 1 本だけで、スキルの frontmatter のフックは使わない
 
 ## 4. 診断区間が残った・フックの不具合
 
@@ -139,7 +140,7 @@ bash -p '<プラグインのルート>/scripts/hooks/seal.sh' release
 6. 制御面に残った記録の見方と外し方
    - 制御面の記録は、ホーム側の基点の下の `control/`・`pending/`・`sealed-ended/`・`clear-handoff/` にある。診断区間の印・封印・pending・`clear-handoff/ended/` の記録のどれかが 1 つでも残っていると、診断していないセッションを含むすべてのセッションで、道具の呼び出しのたびにフックの判定（Node.js）が起動する（呼び出しが遅くなる。Node.js を使えなくなると、すべて止まる）
    - そのとき、フックの入力から session_id を読めない呼び出しはすべて止まる（1 章）。`clear-handoff/ended/` の記録は、加えて、サブエージェントの中の道具の呼び出しと 4 KB を超える入力を止めることがある（4 章の 5）
-   - 確かめ方: Claude Code の外の端末（Git Bash・macOS・Linux）で次を実行する。Windows の Git Bash は 1 行目を `cd "$USERPROFILE/.claude/.local/plugins/anaguma"` にする。残っていない形は「No such file or directory」と出る
+   - 確かめ方: Claude Code の外の端末（Git Bash・Linux）で次を実行する。Windows の Git Bash は 1 行目を `cd "$USERPROFILE/.claude/.local/plugins/anaguma"` にする。残っていない形は「No such file or directory」と出る
 
 ```bash
 cd ~/.claude/.local/plugins/anaguma
@@ -179,21 +180,22 @@ cd ~/.claude/.local/plugins/anaguma
 
 | 表示の理由 | 主な原因 | 対処 |
 |---|---|---|
-| フックと bb.sh のホームが違う（HOME・USERPROFILE） | Windows は USERPROFILE だけをホームに使う（HOME は見ない）。USERPROFILE が空か、フォルダとして無い。POSIX は HOME が空 | `env-guide.md` の 2.6 の「ホーム」の行のとおり、Windows は USERPROFILE を、POSIX は HOME を正しいフォルダにする |
+| フックと bb.sh のホームが違う（HOME・USERPROFILE） | session start の後で、HOME（Windows は USERPROFILE）が、OS のアカウントのホームと違う場所に変わった（始めから違えば、session start が止まる。1 章） | `env-guide.md` の 2.6 の「ホーム」の行のとおり、HOME（Windows は USERPROFILE）をアカウントのホームに戻して Claude Code を起動し直し、新しい実行を session start から始める |
 | anaguma が 2 つ有効 | Desktop から同期した写し（`~/.claude/plugins/synced/` の下）と CLI で入れた写しのように、同じプラグインが 2 つ有効 | 片方を無効にする（3 章） |
 | 面の表か許可名を読めない | プラグインの写しの不足・壊れたファイル | プラグインを入れ直す |
 | フックが見たシェルの道具の名前が許可名の表にない（tool_unknown） | canary（canary fire）を、Bash・PowerShell でない名前のシェルの道具で実行した | Claude Code の CLI か、Claude Desktop の Code の面の Bash で、新しい実行を session start から始める |
-| 環境の変数がある・フックの環境の PATH・canary check の前に手順が進んでいた | 6 章の動作要件に外れた環境（BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4・フックの環境の PATH の空・相対の項目〔綴りに . か .. の段がある項目を含む〕と作業ディレクトリの下の項目と仮想環境の中の項目）・手順の外の先行 | フックの環境の PATH のときは、先にその項目を PATH から外した端末から Claude Code を起動し直す（6 章）。`../safety/window.md` の 5 章のとおり、新しい実行を session start から手順どおりに進める。表示はどの項目に当たったかを示さないので、Claude Code を起動する端末で PATH の項目を 1 行ずつ出して確かめる（Git Bash・macOS・Linux は `printf '%s\n' "$PATH" \| tr ':' '\n'`、PowerShell は `$env:Path -split ';'`）。探すのは、空の行・`.` だけの行・相対の項目（`/` で始まらない項目。PowerShell の一覧では `C:\` などのドライブで始まらない項目）・綴りに `.` か `..` の段がある項目・作業領域（Claude Code を起動したフォルダ）と対象のフォルダの下の項目・親のフォルダに `pyvenv.cfg` がある仮想環境の bin・Scripts |
+| 環境の変数がある・フックの環境の PATH・canary check の前に手順が進んでいた | 6 章の動作要件に外れた環境（BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4・フックの環境の PATH の空・相対の項目〔綴りに . か .. の段がある項目を含む〕と作業ディレクトリの下の項目と仮想環境の中の項目）・手順の外の先行 | フックの環境の PATH のときは、先にその項目を PATH から外した端末から Claude Code を起動し直す（6 章）。`../safety/window.md` の 5 章のとおり、新しい実行を session start から手順どおりに進める。表示はどの項目に当たったかを示さないので、Claude Code を起動する端末で PATH の項目を 1 行ずつ出して確かめる（Git Bash・Linux は `printf '%s\n' "$PATH" \| tr ':' '\n'`、PowerShell は `$env:Path -split ';'`）。探すのは、空の行・`.` だけの行・相対の項目（`/` で始まらない項目。PowerShell の一覧では `C:\` などのドライブで始まらない項目）・綴りに `.` か `..` の段がある項目・作業領域（Claude Code を起動したフォルダ）と対象のフォルダの下の項目・親のフォルダに `pyvenv.cfg` がある仮想環境の bin・Scripts |
 
 ## 5. 再開
 
-1. 制御面の STOP（全セッション共通とセッションごと）が残っていれば、先に消す。全セッション共通の STOP が残っていると、次の診断は開始しない。古い STOP を無視すると、本物の停止の指示も無視することになるため、自動では消さない。消し方は 2 章の表（開始が止まったときは、bb.sh が、実際のパスを入れた命令を表示する）
+1. 制御面の STOP（全セッション共通とセッションごと）が残っていれば、先に消す。全セッション共通の STOP が残っていると、次の診断は開始しない。古い STOP を無視すると、本物の停止の指示も無視することになるため、自動では消さない。消し方は 2 章の表（診断の開始が止まったときは場所が、動的確認の開始が止まったときは消す命令も表示される）
 2. 新しいセッションで、新しい実行（中断したのが audit なら audit、retest なら retest）を起動する（新しい実行 ID・新しい計画と承認）。止めた実行は自動で再開しない。診断したセッションの中では封印のモードのため起動できない
 3. 異常終了で残った作業フォルダ（`~/.claude/.local/plugins/anaguma/work/{run_id}/`）は、次の開始時に件数が示されるだけで消されない。中身（venv・inbox・workspace）は一時の写しで、結果はデータ面にマスクの後の形で残っている。中身を確かめてから利用者が消してよい。自己試験（`bb.sh selftest`）が失敗したときも、試験の出力（`tmp/test_hooks.out`・`tmp/run_all.err`）を見られるように作業フォルダを残す（場所は selftest の表示に出る。成功したときは片付ける）
 
 ## 6. 動作要件
 
 - フックには、`/bin/bash`（Windows は Git Bash）と Node.js 24 以上が要る。Node.js は、Claude Code を起動する環境の PATH から起動できること（session start と自己試験は、フックと同じランチャーで先に確かめる。`limits.md` の 1 章）
+- 環境変数の HOME（Windows は USERPROFILE）が、OS のアカウントのホームと同じ場所であること（違うと session start が止まる。リンクの綴りの違いはよい）。アカウントのホームを求められない利用者（passwd に行の無い利用者 ID のコンテナなど）では、診断していなくても、フックがすべての道具の呼び出しを止める（1 章の HOME_UNKNOWN）
 - 実機で確かめた Claude Code の版は、マーケットプレイスの README の、対応する版の表（確かめた項目は `env-guide.md` の 2.4）。動的確認の可否は版ではなく能力（診断区間を始める前の canary の記録）で決め、版は表示だけに使う。版が読めなければ「版不明」と表示する
 - 対象の `disableAllHooks: true` は本プラグインのフックも止めるので、検証環境への動的確認は始まらない（3 章）
 - フックの環境と、bb.sh を起動する Bash の道具の環境のどちらかに、BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4 があると、診断区間を始めない（canary check の表示に変数の名前が出る）。フックの環境の PATH に、空・相対の項目（`.` を含む。綴りに `.` か `..` の段がある項目も）か、作業ディレクトリ・CLAUDE_PROJECT_DIR・フックの入力の cwd の下の項目か、仮想環境の中の項目があると、診断区間を始めない（canary check の表示に PATH の 1 行が出る。フックの命令は PATH で bash を探さず、ランチャーが絞った PATH から node を探すが、スキルが実行する bb.sh の命令の bash は PATH で探すので、そこに置かれた bash が先に動き得る。`limits.md` の 1 章）。それらの項目を PATH から外した端末から Claude Code を起動し直す
@@ -218,7 +220,7 @@ cd ~/.claude/.local/plugins/anaguma
 4. 指摘台帳を、登録簿に書いた最後の行まで戻す
    - スキルが session end で実行を終えた後、Claude Code のセッションをすべて閉じる。Claude Code の外の端末で、対象フォルダの全体と登録簿のファイルの写しを別の場所に取る（以下の操作で行を失うため）
    - 登録簿の `ledger.jsonl` の欄を見る: `grep -o '"ledger.jsonl":{[^}]*}' "<登録簿のファイル>"`。`seq` は登録した行数、`tail_sha256` はその最後の行のハッシュ
-   - 対象フォルダで `head -n <seq> ledger.jsonl | tail -n 1 | sha256sum` を実行する（macOS は `sha256sum` の代わりに `shasum -a 256`）。出たハッシュが `tail_sha256` と同じときだけ、`head -n <seq> "<写し>/ledger.jsonl" > ledger.jsonl` で seq 行目までに戻す
+   - 対象フォルダで `head -n <seq> ledger.jsonl | tail -n 1 | sha256sum` を実行する（`sha256sum` が無ければ `shasum -a 256`）。出たハッシュが `tail_sha256` と同じときだけ、`head -n <seq> "<写し>/ledger.jsonl" > ledger.jsonl` で seq 行目までに戻す
    - 戻すと、seq 行目より後の行（落ちた処理が書いた行）は失われ、その処理の結果は台帳に入らない。新しい実行でやり直す
    - 登録簿に `ledger.jsonl` の欄が無い（「登録簿に末尾の記録が無い」）ときは、最初の書き込みの途中で落ちたので、`ledger.jsonl` を写しの場所へ移す（中の行はすべて失われる）。ハッシュが違ったときは戻さずに 5 へ進む
    - 実行記録の食い違いは戻さない。その実行の報告書は作れないので、新しい実行で診断し直す（食い違った実行記録は、その実行の記録として残す）
@@ -264,8 +266,7 @@ cd ~/.claude/.local/plugins/anaguma
    - 順の理由: 先にプラグインを外すと、封印を移すフック（SessionEnd）と古い記録を消すフックが動かなくなり、制御面の記録がそのまま残る。残った記録は、入れ直したときや、もう 1 つの写し（Desktop から同期した写し）が有効なときに判定に使われ、封印したセッションが止まり、すべてのセッションの道具の呼び出しでフックの判定が起動する
 3. 顧客のデータの扱い
    - 承諾・台帳・実行記録・報告書の副本・証拠と断片は、顧客との契約と顧客の指示（保持・返却・削除）に従って扱う。プラグインの提案より契約と顧客の指示が優先する
-   - プラグインの保持の提案（固定文 FT-H3）: 証拠・断片・報告書の副本は最終更新から 90 日、承諾・実行の記録は作成から 1 年で削除を提案する。自動では消さない
-   - 会話の記録にも診断の内容が残るので、同じ扱いにする
+   - プラグインの保持の提案（固定文 FT-H3）: 証拠・断片・報告書の副本は最終更新から 90 日、承諾・実行の記録は作成から 1 年で削除を提案する。自動では消さない。会話の記録にも診断の内容が残るので、同じ扱いにする
    - 対象フォルダと登録簿の片方だけを消すと、残した側は照合できず、次の診断で使えない（7 章の 5 と同じ扱いになる）
 
 ## 9. 不具合のある版を戻す
@@ -295,6 +296,5 @@ cd ~/.claude/.local/plugins/anaguma
    - 直した版が出たら、その版に更新してから有効に戻す（`claude plugin enable <id>`。ref を固定したときは、直した版のコミットの SHA に替えてから更新する。手元の複製の形では、更新の代わりに、複製を新しくして〔`git -C <複製> fetch`〕、直した版のコミットを checkout する）。有効に戻すと、無効の間に残った制御面の記録が判定に使われるので、先に 4 章の 6 で確かめる
 2. 配布の側（メンテナ）
    - main に入れる変更ごとに、正本の `sources/anaguma/core/plugin.json` の version を上げ、配布物を作り直す（`release-checks.md` の 2 章）。版ごとのタグは付けない（利用者は、コミットの SHA で版を固定し、前の版に戻す）。版の文字列が変わらないと、入れた利用者はキャッシュの写しのままで、新しいコミットは届かない
-   - 戻すときは、壊れた変更を戻すコミット（revert）を作り、版を上げてから公開する。版を上げないと、入れた利用者に戻しが届かない
-   - 公開の前に `release-checks.md` の 2 章の関門を通す
+   - 戻すときは、壊れた変更を戻すコミット（revert）を作り、版を上げてから公開する。版を上げないと、入れた利用者に戻しが届かない。公開の前に `release-checks.md` の 2 章の関門を通す
    - 壊れた版の番号・症状・直した版の番号を、リポジトリの Issue で知らせる

@@ -18,13 +18,14 @@ export const now = () => Math.floor(Date.now() / 1000)
 
 // --- 有無と読み書き。リンクの先はたどらない --------------------------------------------------------------------------
 
-// 確かめられない場所は、投げる（守りは止める側に倒れる）。
-export function look(path) {
-  try { return lstatSync(path) } catch (error) {
-    if (['ENOENT', 'ENOTDIR'].includes(error.code)) return undefined
+// 無いなら other を返す。確かめられない（権限が無いなど）なら、投げる。守りは止める側に、/clear の持ち越しは封印する側に倒れる。
+function unless(work, other) {
+  try { return work() } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes(error.code)) return other
     throw error
   }
 }
+export const look = path => unless(() => lstatSync(path))
 const glance = path => { try { return lstatSync(path) } catch { return undefined } }
 export const exists = path => glance(path) !== undefined
 export const isFolder = path => glance(path)?.isDirectory() === true
@@ -45,9 +46,9 @@ export function read(path) {
   } catch { return '' } finally { if (file !== undefined) closeSync(file) }
 }
 
-export function names(folder) {
-  try { return readdirSync(folder).sort() } catch { return [] }
-}
+export const names = folder => unless(() => readdirSync(folder).sort(), [])
+// 片づけと知らせでは、一覧できない場所を、何も無いとみなす（記録は残る）。
+export const listed = work => { try { return work() } catch { return [] } }
 // 名前が . で始まるものは、一時の名前なので見ない。
 export const records = folder => names(folder).filter(name => name.endsWith('.json') && !name.startsWith('.'))
 export const sessions = base => names(`${base}/control`).filter(name => !name.startsWith('.'))
@@ -124,16 +125,16 @@ function dropWindow(folder, time) {
 // 起こさなくなる。封印・sealed-ended・再開した印・読めない記録・版の違う記録は消さない。印の対象の場所の一覧を返す。
 export function tidy(base, time) {
   const targets = []
-  if (isFolder(`${base}/control`)) for (const name of sessions(base)) {
+  if (isFolder(`${base}/control`)) for (const name of listed(() => sessions(base))) {
     const folder = `${base}/control/${name}`
     if (!isFolder(folder)) continue
     const text = read(`${folder}/window.json`)
     targets.push(targetOf(text))
     if (windowExpired(text, time)) dropWindow(folder, time)
-    for (const item of names(folder)) if (item.startsWith('.window.json.tidy.') && windowExpired(read(`${folder}/${item}`), time)) remove(`${folder}/${item}`)
+    for (const item of listed(() => names(folder))) if (item.startsWith('.window.json.tidy.') && windowExpired(read(`${folder}/${item}`), time)) remove(`${folder}/${item}`)
   }
   const pending = `${base}/pending`
-  if (isFolder(pending)) for (const name of records(pending)) if (pendingExpired(read(`${pending}/${name}`), time)) remove(`${pending}/${name}`)
+  if (isFolder(pending)) for (const name of listed(() => records(pending))) if (pendingExpired(read(`${pending}/${name}`), time)) remove(`${pending}/${name}`)
   return targets.filter(Boolean)
 }
 

@@ -699,6 +699,27 @@ class Envelopes(unittest.TestCase):
         env = tree_guard.verify_envelope(tl.RUN_ID, deps=self.deps)
         self.assertEqual((env["exit"], env["data"]["result"]), (12, "unverifiable"))
 
+    def test_git_that_cannot_start(self):
+        # git を起動できないときは、要る版を PATH に置くことを案内する。ほかの失敗（時間切れなど）の文は変えない
+        absent = "git を起動できません。git 2.38 以降を PATH に置いてください"
+
+        def failing(kind):
+            return {"git": lambda argv, cwd: git_ro.RawResult(None, "", "", kind)}
+
+        no_git = {"env": dict(self.sb.env, PATH="")}
+        rows = (("not_found", no_git, absent), ("exec_error", failing(git_ro.EXEC_ERROR), absent),
+                ("timeout", failing(git_ro.TIMEOUT), "git の読み取りが失敗しました"))
+        for row_id, overrides, label in rows:
+            with self.subTest(id=row_id):
+                env = tree_guard.snapshot_envelope(tl.RUN_ID, deps=self.sb.deps(**overrides))
+                self.assertEqual((env["exit"], env["data"]["reasons"]), (12, ["git_error"]))
+                self.assertEqual(env["display"][0], "対象の記録: 検査不能（%s）。終了時の不変の確認は「検査不能」になります" % label)
+        # 記録の後に git が使えなくなったとき
+        self.assertEqual(tree_guard.snapshot_envelope(tl.RUN_ID, deps=self.deps)["exit"], 0)
+        env = tree_guard.verify_envelope(tl.RUN_ID, deps=self.sb.deps(**no_git))
+        self.assertEqual((env["exit"], env["data"]["reasons"]), (12, ["git_error"]))
+        self.assertEqual(env["display"][0], "対象の不変: 検査不能（%s）。「差分 0」とは書きません" % absent)
+
     def test_b06_target_unknown(self):
         window.update_state(self.deps, tl.RUN_ID, target_realpath=None)
         env = tree_guard.snapshot_envelope(tl.RUN_ID, deps=self.deps)

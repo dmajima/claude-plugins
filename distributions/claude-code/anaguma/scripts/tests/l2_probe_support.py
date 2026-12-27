@@ -26,6 +26,7 @@ _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
+import hook_testlib  # noqa: E402
 import l2lib  # noqa: E402
 import tree_testlib  # noqa: E402
 from core import envpolicy, paths, safe_io  # noqa: E402
@@ -269,10 +270,12 @@ MISSING = object()
 
 
 class BBRunner(object):
-    """bb.sh を bash で起こす（HOME・USERPROFILE は一時のホーム。起動の環境は envpolicy.child_env の最小の環境に足す）"""
+    """bb.sh を bash で起こす（HOME・USERPROFILE は一時のホーム。起動の環境は envpolicy.child_env の最小の環境に足す）。B01 から始めるので、
+    一時のホームをアカウントのホームとみなす写し（hook_testlib.staged）の bb.sh を使う"""
 
     def __init__(self, sb):
         self.sb = sb
+        self.entry = safe_io.to_slash(os.path.join(hook_testlib.staged(), "scripts", "entry", "bb.sh"))
         self.calls = []
 
     def env(self, attended, extra=None):
@@ -287,7 +290,7 @@ class BBRunner(object):
 
     def __call__(self, args, attended="1", cwd=None, extra=None):
         done = subprocess.run(
-            [l2lib.BASH, l2lib.ENTRY] + list(args), cwd=cwd or self.sb.path("ws"), env=self.env(attended, extra), stdin=subprocess.DEVNULL,
+            [l2lib.BASH, self.entry] + list(args), cwd=cwd or self.sb.path("ws"), env=self.env(attended, extra), stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace", timeout=180,
         )
         out = done.stdout

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { HookFailure } from '../_shared/launch/entry.mjs'
 import { folderKey, headOf, looseSessionOf, projectKey, sameKey, wordOf } from './lexical.mjs'
 import { fold, foldsCase, windows } from './places.mjs'
-import { baseOf, exists, fields, handoff, homeOf, isFile, isFolder, isLink, isRecent, isStale, makeFolder, move, names, now, PLUGIN, read, records, remove, rename, sessions, staleBefore, tidy, write } from './records.mjs'
+import { baseOf, exists, fields, handoff, homeOf, isFile, isFolder, isLink, isRecent, isStale, listed, makeFolder, move, names, now, PLUGIN, read, records, remove, rename, sessions, staleBefore, tidy, write } from './records.mjs'
 import { answer } from './result.mjs'
 
 export { message } from './result.mjs'
@@ -40,7 +40,10 @@ function stateOf(host) {
   }
 }
 const holds = (text, session) => text.includes(`"session_id":"${session}"`)
-const isLive = base => sessions(base).some(name => ['seal', 'window'].some(kind => exists(`${base}/control/${name}/${kind}.json`)))
+// 診断区間か封印のあるセッションがあるか。一覧できなければ、あるとみなす。
+const isLive = base => {
+  try { return sessions(base).some(name => ['seal', 'window'].some(kind => exists(`${base}/control/${name}/${kind}.json`))) } catch { return true }
+}
 
 // --- /clear の持ち越し。終わりも始まりも、自分の記録を先に書いてから相手の記録を見るので、同時でも片方が必ず結ぶ ------
 
@@ -80,7 +83,9 @@ function endClear(state, run) {
   const line = `{"cwd_key":"${keys.folder}","epoch":${time},"project_key":"${keys.project}","run_id":"${run || unknownRun}","schema":"bb.clear-ended/1","session_id":${session ? `"${session}"` : 'null'}}`
   if (!write(`${base}/clear-handoff/ended/${name}.json`, line)) note('/clear の持ち越しの記録を書けません（新しいセッションに封印が掛からないことがあります）')
   const used = [], broken = []
-  for (const item of records(`${base}/clear-handoff/started`)) {
+  let started = []
+  try { started = records(`${base}/clear-handoff/started`) } catch { note('/clear の持ち越しの記録を読めません（新しいセッションに封印が掛からないことがあります）') }
+  for (const item of started) {
     const path = `${base}/clear-handoff/started/${item}`, next = item.slice(0, -'.json'.length)
     if (next === session) continue
     const record = handoff(path)
@@ -108,8 +113,12 @@ function startClear(state) {
   const written = live && write(own, line)
   if (live && !written) note('/clear の持ち越しの記録を書けません')
   const used = [], broken = []
-  let hit = false, best
-  for (const item of records(`${base}/clear-handoff/ended`)) {
+  let hit = false, best, ended
+  try { ended = records(`${base}/clear-handoff/ended`) } catch {
+    if (live) note('/clear の持ち越しの記録を読めないので、このセッションを封印します')
+    return { hit: live, finish() {} }
+  }
+  for (const item of ended) {
     const path = `${base}/clear-handoff/ended/${item}`, before = item.slice(0, -'.json'.length)
     if (before === session) continue
     const record = handoff(path)
@@ -215,7 +224,7 @@ function tidyAll(state) {
   if (!isFolder(base)) return
   tidy(base, time)
   // seal.sh release が、時刻を比べるために置く一時のファイルの残り
-  for (const name of names(base)) {
+  for (const name of listed(() => names(base))) {
     const at = /^\.seal-ref\.(0|[1-9][0-9]{0,11})(?:\.|$)/.exec(name)?.[1]
     if (at && time - Number(at) > 60 && isFile(`${base}/${name}`)) remove(`${base}/${name}`)
   }
@@ -224,7 +233,7 @@ function tidyAll(state) {
     const folder = `${base}/clear-handoff/${kind}`
     if (!isFolder(folder)) continue
     const broken = []
-    for (const path of records(folder).map(name => `${folder}/${name}`)) {
+    for (const path of listed(() => records(folder)).map(name => `${folder}/${name}`)) {
       const record = handoff(path)
       if (!record.broken) { if (isStale(record.epoch, time)) remove(path) } else if (exists(path) && modified(path) <= staleBefore(time) * 1000) broken.push(path)
     }
@@ -244,8 +253,9 @@ function talkFolders({ home, config }) {
   for (const folder of roots.filter(Boolean).map(root => `${root}/projects`)) {
     if (!exists(folder)) continue
     if (!isFolder(folder)) return undefined
-    try { accessSync(folder, constants.R_OK | constants.X_OK) } catch { return undefined }
-    const projects = names(folder).filter(name => !name.startsWith('.')).map(name => `${folder}/${name}`)
+    let projects
+    try { accessSync(folder, constants.R_OK | constants.X_OK); projects = names(folder) } catch { return undefined }
+    projects = projects.filter(name => !name.startsWith('.')).map(name => `${folder}/${name}`)
     if (projects.some(isLink)) return undefined
     folders.push(...projects)
   }
@@ -282,7 +292,7 @@ function leftover(state) {
   const { base, session, time } = state
   const limit = (time - recent) * 1000
   const paths = name => ({ folder: `${base}/control/${name}`, seal: `${base}/control/${name}/seal.json` })
-  const all = sessions(base).filter(name => exists(paths(name).seal))
+  const all = listed(() => sessions(base)).filter(name => exists(paths(name).seal))
   // /clear の続きのセッションの封印が残っていれば、前のセッションの封印は数えない。
   const followed = new Set(all.filter(name => isSession(name) && isFolder(paths(name).folder)).flatMap(name => {
     const text = read(paths(name).seal), before = holds(text, name) ? fields.carried(text) : undefined

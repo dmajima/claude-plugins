@@ -45,7 +45,7 @@
       "name": "Git",
       "command": "git",
       "minimumVersion": "2.38",
-      "purpose": "対象の読み取りに使う。古いか版を読めないと、診断は進まない",
+      "purpose": "対象の読み取りに使う。無いか古いと、診断と再確認は始まらない",
       "check": "git --version"
     }
   ],

@@ -42,7 +42,7 @@
 |---|---|
 | 置き場所 | 全セッション共通の `~/.claude/.local/plugins/anaguma/control/STOP` と、セッションごとの `~/.claude/.local/plugins/anaguma/control/{session_id}/STOP` の 2 か所。共通の方なら session_id を探さずに止められる |
 | 作る人 | 利用者。probe は作らず、各要求の前に両方を確かめるだけ |
-| 作り方 | OS で違う。bb.sh が OS を判別して承認画面に出す（Git Bash・macOS・Linux は touch、PowerShell は New-Item、cmd は type nul。止めたときの理由文には場所だけが出る。そのまま貼れる命令は `../ops/incident.md` の 2 章）。別のターミナルからでもよい |
+| 作り方 | OS で違う。bb.sh が OS を判別して承認画面に出す（Git Bash・Linux は touch、PowerShell は New-Item、cmd は type nul。止めたときの理由文には場所だけが出る。そのまま貼れる命令は `../ops/incident.md` の 2 章）。別のターミナルからでもよい |
 | 止まるまで | 最長で、送信の間隔 + 1 要求の待ちの上限 10 秒（staging は最長 12 秒、local は最長 10.2 秒） |
 | 残ったとき | 残っていると開始しない（B01・B25 が削除を促す）。古い STOP を無視すると本物の停止の指示も無視することになるため、利用者が消してから新しい実行を始める |
 
