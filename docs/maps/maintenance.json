@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "28f089cecb097f139b6e5a07fc7542e72c0ee388",
-      "digest": "ccf3d3bcb13765faf4ba7810e347ec0b6c55f5ae00ba3d34fe9fadcd295041a8",
+      "tree": "21515f425d21178526f510032f169e5e7c4d679f",
+      "digest": "f2e10775208f63c676913e7c52eda2c2fa7064be059372ebf5d22f58e2f2a02b",
       "files": 32,
-      "bytes": 159743,
+      "bytes": 160052,
       "features": [
         "skill:cleanup-workspace",
         "skill:sync-settings"
@@ -25,10 +25,10 @@
       ]
     },
     "codex": {
-      "tree": "249f73083dc1f2fcc44bfe9217d3624af3bbf3b2",
-      "digest": "38f80a24e04c590b521b3292371bc9ddb3ea4feba317c050bc60edf3f6b5beb3",
+      "tree": "a83cf16c044553ead93832f46296da46109caee3",
+      "digest": "0caca23d221be7ebf44438d68a406894e05dcefc2d67e82af4aa0f2645b62cdf",
       "files": 54,
-      "bytes": 369034,
+      "bytes": 369343,
       "features": [
         "skill:cleanup-workspace",
         "skill:plugin-updater",
@@ -42,10 +42,10 @@
       ]
     },
     "copilot": {
-      "tree": "da362ed724904e4411c9983748a80a7a79c76238",
-      "digest": "102416a72dd95a89dcbc2ffe19398bbd0f4e31b108391fc986391a25fc64136b",
+      "tree": "1bdd1134d38dad3ccf42c2e3ed1523df308a179c",
+      "digest": "5da41126b32ae5afd84051bbf27d8bb48a079aad6579295561f377af34456d1a",
       "files": 32,
-      "bytes": 160145,
+      "bytes": 160454,
       "features": [
         "skill:cleanup-workspace",
         "skill:sync-settings"
@@ -62,10 +62,10 @@
       ]
     },
     "claude-code": {
-      "tree": "f116ee91d25209513526251fae7126deaf4739cd",
-      "digest": "46b9dfb09d506b279b417c4d13026fcb88117b3889e408202b1174f8ebe9c377",
+      "tree": "b758c2b1f27af1da84bc494c267360a7ca5a9fe4",
+      "digest": "2242ccb3d64d25338f03b719dfca10a623aeda394e13ff52db22f3710a09daf1",
       "files": 62,
-      "bytes": 374378,
+      "bytes": 374687,
       "features": [
         "skill:cleanup-workspace",
         "skill:plugin-updater",
@@ -360,7 +360,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "b43c6f535cbaa4db020af2ddde8cd444f77bdd197553f0288ea0ce628f78dd7e",
+      "sha256": "0dbb0d470d83c5991253d71ca641a07ea764a39f91e4669ac3c55c41d0ed47ac",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",

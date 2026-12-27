@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "6669ada09aa7ebaa29049f08319d1532b0424d1f",
-      "digest": "78adf2b7401fdc3e996c4d6282d21f989ad555df5194678040b069f8567221c4",
+      "tree": "f11a27349b443a0d2c1a6b9907fa1c8d86424fc7",
+      "digest": "ad47104b937977d640aae686dbc0efcfb76495b49afefdf4db591981255c360e",
       "files": 84,
-      "bytes": 552347,
+      "bytes": 552656,
       "features": [
         "skill:coding-csharp",
         "skill:coding-css",
@@ -30,10 +30,10 @@
       ]
     },
     "codex": {
-      "tree": "fa8dcabd53c4f25ea88f8fe6e4c45dd4625cab5d",
-      "digest": "e70fed8d4bde73b24a70b31c64636dae92a52b50b150fe84181eb074654a65f8",
+      "tree": "6d73fcbeea08a3db5b198a6451b9af4718ce4d6a",
+      "digest": "2bfeed7fee0cb2c23eb35738c03ee98d0f825efbaf6494805c06cc09337a7b9a",
       "files": 84,
-      "bytes": 553115,
+      "bytes": 553424,
       "features": [
         "skill:coding-csharp",
         "skill:coding-css",
@@ -55,10 +55,10 @@
       ]
     },
     "copilot": {
-      "tree": "1b5d2fb90c89825cb2846238153c1c61b82c7c5c",
-      "digest": "7d4d9cdf3b77d9e99a33c0fa9d61588cbcfb0f6068d68202dbfb09015fb5ca9b",
+      "tree": "0d322f3e43bc4a5f6471a3b2c5f0618d190621da",
+      "digest": "9216e25ded9042624582e88141f6059c41ebc11c32ae71753adf2e840092fe89",
       "files": 84,
-      "bytes": 552510,
+      "bytes": 552819,
       "features": [
         "skill:coding-csharp",
         "skill:coding-css",
@@ -80,10 +80,10 @@
       ]
     },
     "claude-code": {
-      "tree": "e2218edb022944e97e7e67c1e458d944853badee",
-      "digest": "8aa5ea2363022b08670c73c438b329c70b8c46ab20ee93d306938ee4f3ec0dd0",
+      "tree": "e96d87f6dc7b859adf9e282ec8f9ba639cc6b97c",
+      "digest": "02d8e0c2abcb636107d207e1449c07a6f2414fe633d7137d5eb51d3322927812",
       "files": 86,
-      "bytes": 559054,
+      "bytes": 559363,
       "features": [
         "skill:coding-csharp",
         "skill:coding-css",
@@ -648,7 +648,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "b43c6f535cbaa4db020af2ddde8cd444f77bdd197553f0288ea0ce628f78dd7e",
+      "sha256": "0dbb0d470d83c5991253d71ca641a07ea764a39f91e4669ac3c55c41d0ed47ac",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",

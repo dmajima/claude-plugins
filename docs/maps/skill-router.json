@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "38ec35efebda053e87462aab98cf3e9bf7a4a436",
-      "digest": "81569be0a3fb1206f987c9f091ef4981806da4abf8c87b909eae09b8c0acf2d7",
+      "tree": "7ea4cda16439e61180ee0a05f661a33dffd1c0d9",
+      "digest": "3621d64f2a8bda5d7d086d9eb7dfaf493f65a3a4a3525a3cf399101998d96a9b",
       "files": 61,
-      "bytes": 541137,
+      "bytes": 541446,
       "features": [
         "skill:suggest-skill"
       ],
@@ -36,10 +36,10 @@
       ]
     },
     "codex": {
-      "tree": "861b186c88cd76f5f2dc6a2955861fb32f4ec7b3",
-      "digest": "19e2d94db99a02f0aa2544195336e997e15741a5e12cf1f48830326b1c2ee880",
+      "tree": "01e20e68218babd34e0cdad2f623e1c273b0cabb",
+      "digest": "e45717bad10a98d82a1d675f7c61d3d13f6ed930bc108d54a44ab51f787d92cc",
       "files": 65,
-      "bytes": 568033,
+      "bytes": 568342,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -58,10 +58,10 @@
       ]
     },
     "copilot": {
-      "tree": "0cdbbe3da182a15cce8390456ff29f2750303fc6",
-      "digest": "d5c40c104b442442e9a90933502cb73efc8a06b67ce18659f879ecce0ff9510e",
+      "tree": "c208e70fbb48163ec338e697376876030bd96c32",
+      "digest": "e760fd2f12912410c06df3e52c843ef0dcd8fc5da69ff8070e6da8fcc8a77e95",
       "files": 61,
-      "bytes": 541508,
+      "bytes": 541817,
       "features": [
         "skill:suggest-skill"
       ],
@@ -89,10 +89,10 @@
       ]
     },
     "claude-code": {
-      "tree": "c4683d0d82f1b2b44463527f939e15d02cef470f",
-      "digest": "2394e56dff554114d54fd1116cbb5a2cd9af417a97fe39ee3851c16820891d90",
+      "tree": "f83941bed401eaff79d51dfb494b789f1cec3303",
+      "digest": "fb96b574fbfd595080eb458d6444e5b6ddacd523eb9a75b93fce3059d3853b31",
       "files": 69,
-      "bytes": 573511,
+      "bytes": 573820,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -512,7 +512,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "b43c6f535cbaa4db020af2ddde8cd444f77bdd197553f0288ea0ce628f78dd7e",
+      "sha256": "0dbb0d470d83c5991253d71ca641a07ea764a39f91e4669ac3c55c41d0ed47ac",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",

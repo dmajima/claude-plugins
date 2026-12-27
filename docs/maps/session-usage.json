@@ -5,40 +5,8 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "db2d0681f5bfc50d3fd9fac79c760c234b5d8424",
-      "digest": "3f0963bb8bd2a1db098fd8feb63f11f687a1fc3c8efe18f5aa37fa71578a7825",
-      "files": 27,
-      "bytes": 129212,
-      "features": [
-        "skill:local-usage",
-        "skill:usage-report"
-      ],
-      "excluded": [
-        {
-          "id": "files:evals",
-          "reason": "評価は配布しない"
-        }
-      ]
-    },
-    "codex": {
-      "tree": "16c3dd220d30d7a4653c546b3962cbf38127f31a",
-      "digest": "3c04d94e1f29272a34d06e8bc950fde7193c3b639bcd91ed96063b105337df44",
-      "files": 27,
-      "bytes": 129902,
-      "features": [
-        "skill:local-usage",
-        "skill:usage-report"
-      ],
-      "excluded": [
-        {
-          "id": "files:evals",
-          "reason": "評価は配布しない"
-        }
-      ]
-    },
-    "copilot": {
-      "tree": "601707351c77f6b43d44eadc6dd43c41cb2caa0a",
-      "digest": "af8694bd02100c9428d08cabf0cdffa9f7959bf70b21171c197ca9ac94e093ab",
+      "tree": "9627493ab1992f27fb561f0c867851c9490fde52",
+      "digest": "d27b5466e39b1469b2d73b3b925369672af7204ba90a6676b262c83a33acafad",
       "files": 27,
       "bytes": 129521,
       "features": [
@@ -52,11 +20,43 @@
         }
       ]
     },
+    "codex": {
+      "tree": "e22c048bdd04afc21ed4428388f0e873f5f9a464",
+      "digest": "3efd39614743703220e3ab17b51c51c2c1cbf52743bac538d18a322523017ca9",
+      "files": 27,
+      "bytes": 130211,
+      "features": [
+        "skill:local-usage",
+        "skill:usage-report"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "copilot": {
+      "tree": "e1f7c9e47e435996c7450f7681c436e4dc50860a",
+      "digest": "e8027b0d5f759007f4238eeaeb76b9c45ee828e716a95d41107697353ad73aee",
+      "files": 27,
+      "bytes": 129830,
+      "features": [
+        "skill:local-usage",
+        "skill:usage-report"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
     "claude-code": {
-      "tree": "3d4f62c194fbce2fc02ac4a94c54277211366542",
-      "digest": "05de631dbd530d6e3788d89e134e5ebd158729fbeaa54cc6db20d459e781880b",
+      "tree": "23384e98be923703274ca879b8310d75f74b7298",
+      "digest": "4f2c85c953a0c6158768c5f4a5b197735d43446d3ae1add7ed6def93116ba5f0",
       "files": 28,
-      "bytes": 130748,
+      "bytes": 131057,
       "features": [
         "skill:local-usage",
         "skill:usage-report"
@@ -267,7 +267,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "b43c6f535cbaa4db020af2ddde8cd444f77bdd197553f0288ea0ce628f78dd7e",
+      "sha256": "0dbb0d470d83c5991253d71ca641a07ea764a39f91e4669ac3c55c41d0ed47ac",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",

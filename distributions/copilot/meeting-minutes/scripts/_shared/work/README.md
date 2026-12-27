@@ -165,6 +165,7 @@ JSON Schema（draft 2020-12）のうち、次の語だけを使える。ほか�
 | `repository.mjs` | `area` | 作業領域の場所 `.agent/.local` |
 | `repository.mjs` | `gitEnvironment()` | `git` に渡す環境。`GIT_` の変数を外し、信頼するリポジトリの指定（`safe.directory`）だけを残す。取得先へ接続しない |
 | `storage.mjs` | `openStore(フォルダ)` | リンクを通らない読み書き・排他・原子的な置き換え。パスは、そのフォルダからの `/` 区切りの相対。返すのは、`stat`・`folder`・`list`・`read`・`create`・`replace`・`exclusive`・`blocker` |
+| `storage.mjs` | `digest(内容)` | 内容の SHA-256（16 進）。`null` なら `none`。`replace` には、読んだときの内容のこの値を渡す |
 | `progress.mjs` | `stateIn(本文)` | 最後の状態の行。読めなければ `未知` |
 | `progress.mjs` | `firstContents(項目)` | 新しい `progress.md` の本文 |
 | `progress.mjs` | `addUpdate(本文, 項目)` | 更新の塊と、足した後の本文 |
@@ -172,6 +173,7 @@ JSON Schema（draft 2020-12）のうち、次の語だけを使える。ほか�
 | `progress.mjs` | `zoneIn(project.md の内容)` | 案件のタイムゾーン。無ければ日本時間 |
 | `progress.mjs` | `dayIn(タイムゾーン, 時刻)` | その地域の日付（`yyyyMMdd`） |
 | `report.mjs` | `Refusal` | 止まるときの例外。`reason`（理由コード）と `message` を持つ |
+| `report.mjs` | `toJson(値, 字下げ)` | JSON の文字列。見えない文字と、画面の並びを変える文字は、`\u` の形で書く |
 
 ## 前の版との互換
 
