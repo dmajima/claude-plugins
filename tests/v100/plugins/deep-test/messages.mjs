@@ -105,6 +105,9 @@ export const named = ({ plain, word, digits, short, padded, jwt, odd }) => [
   // 理由の文に混ざる値、かぎ括弧で続く値、日本語で始まる値、認可のヘッダー
   [`トークン: 無効な値です（${short}）`, `トークン: 無効な値です（${mask}）`], [`Password: the value ${short} was rejected`, `Password: the value ${mask} was rejected`], [`パスワード「${word}」が違います`, `パスワード「${mask}」が違います`],
   [`パスワード: パスワード${digits}`, `パスワード: ${mask}`], [`パスワード（確認）: ${word}`, `パスワード（確認）: ${mask}`], ['トークン:（opensesame）', `トークン:（${mask}）`], [`authorization: Token ${short}`, `authorization: Token ${mask}`], [`access_token = Bearer ${short}`, `access_token = Bearer ${mask}`],
+  // 「を入力:」と続く名前、: の後の改行（次の行が値だけのとき）、日本語の名前
+  [`パスワードを入力: ${word} で失敗`, `パスワードを入力: ${mask} で失敗`], [`Error: JWT でない token:\n${short}`, `Error: JWT でない token:\n${mask}`], [`取得したトークン：\n  ${plain}\n次の行`, `取得したトークン：\n  ${mask}\n次の行`],
+  [`Received: "API キー: ${short}"`, `Received: "API キー: ${mask}"`], [`APIキー：${short}`, `APIキー：${mask}`], [`アクセスキー: ${short}`, `アクセスキー: ${mask}`], [`クッキー: sid=${short}; theme=dark`, `クッキー: sid=${mask}; theme=${mask}`],
   // : のすぐ後ろの引用符。値の先頭が記号でも、名前を閉じる引用符と間違えない
   ...['/', '.', '&', '>'].map(mark => [`{password:"${mark}${short}",x:1}`, `{password:"${mask}",x:1}`]),
   // JSON の入れ物の中。値でないと分かる項目と、不合格の理由は残す
@@ -127,6 +130,12 @@ export const reasons = [
   // 値にならない形（日付・時刻・割合・版・数と単位）と、画面が伏せて見せる値
   shown('トークン: 2026-12-27', 'トークン: 2026/12/28'), shown('Session: 12:30', 'Session: 12:45:10'), shown('パスワード: 80%', 'パスワード: 100%'), shown('API key: v1.2.3', 'API key: v1.2.4-beta'), shown('トークン: 1024 文字', 'トークン: 2048文字'),
   shown('パスワード: ●●●●●●●●', 'パスワード: ••••••••'), shown('API key: cd34****9xyz', 'API key: cd34****0xyz'),
+  // よく使われるフレームワークの検証の文（Django・Spring・Laravel・ASP.NET・Auth0 など）。1 行の JSON の、入れ物の中にも出る
+  ...['This password is too common.', 'This password is entirely numeric.', 'The password is too similar to the username.', 'size must be between 8 and 64', "Passwords must have at least one digit ('0'-'9').", 'password_strength_error', 'has been used recently', 'length must be >=8', 'These credentials do not match our records.']
+    .map(text => differs(`-   "password": ${JSON.stringify(text)},`, '+   "password": undefined,')),
+  `Error: expect(received).toContain(expected) // indexOf\n\nExpected substring: "ok"\nReceived string:    ${JSON.stringify(JSON.stringify({ password: ['This password is too short. It must contain at least 8 characters.', 'This password is too common.'] }))}`,
+  // : の後の改行の次に、値だけではない行が続く
+  'Error: パスワード:\nuser-0001 でログインする\nAPI キー: 未設定です\ntoken:\nopen the settings page',
   // 値の代わりに出る、不具合の現れ方
   shown('Session: active', 'Session: [object Object]'), shown('トークン: 発行済み', 'トークン: {{token}}'), shown('Password: <input name="p"/>', 'Password: <input name="q"/>'),
   // 見出しが : で終わる部品の名前

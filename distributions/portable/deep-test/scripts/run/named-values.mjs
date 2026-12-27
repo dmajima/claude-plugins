@@ -1,9 +1,9 @@
 // 名前の後ろにある値（password: …、"token": "…"、?session=… など）の伏せ字。値の始まりと終わりを先に読み、値の全体で決める。
 // 残すのは、不合格の理由と分かる語か形に、全体が合うものだけ。迷うものは伏せる。
 export const hidden = '********'
-const names = 'pass(?:word|wd|code|phrase)?|(?<![a-z])p(?:w|in)(?![a-z])|パスワード|暗証番号|secret|シークレット|token|トークン|認証コード|api[ _-]?key|authorization|session(?:_?id)?|セッション ?ID|cookie'
+const names = 'pass(?:word|wd|code|phrase)?|(?<![a-z])p(?:w|in)(?![a-z])|パスワード|暗証番号|secret|シークレット|token|トークン|認証コード|API ?キー|アクセスキー|api[ _-]?key|authorization|session(?:_?id)?|セッション ?ID|cookie|クッキー'
 // 値の前。名前（（確認）などが付いてよい）と区切り（か、かぎ括弧の前）。
-const label = `(?:${names})(?:[（(][^()（）\\n]{1,20}[）)])?(?<closed>\\\\*["'\`])?[^\\S\\n]*(?:[:：=＝][^\\S\\n]*|(?=[「『]))`
+const label = `(?:${names})(?:[（(][^()（）\\n]{1,20}[）)])?(?<closed>\\\\*["'\`])?(?:を[\u3040-\u30ff\u3400-\u9fff]{1,10}(?=[^\\S\\n]*[:：]))?[^\\S\\n]*(?:[:：][^\\S\\n]*\\n[^\\S\\n]*(?=[!-~]{8,}[^\\S\\n]*(?:\\n|$))|[:：=＝][^\\S\\n]*|(?=[「『]))`
 // 画面の構造の入力欄（名前にだけ引用符が付く）と、操作の記録。引数が 2 つ並ぶとき（fill('#password', '…')）は、2 つ目が値。
 const field = `\\b(?:textbox|searchbox|combobox|spinbutton) \\\\*"(?=[^"\\n]{0,120}(?:${names}))[^"\\n]{0,120}"(?: \\[[^\\]\\n]*\\]){0,9}:(?<input> )`
 const step = `\\b(?:fill|type|pressSequentially)\\((?:(?:\\\\*'[^'\\n]{0,200}'|\\\\*"[^"\\n]{0,200}"), ?(?=\\\\*["'\`]))?(?<typed>(?=\\\\*["'\`]))`
@@ -44,12 +44,13 @@ const reasonWords = new Set(`required optional missing empty blank null none und
   wrong incorrect bad weak http strong short long shorter longer small smaller large larger greater min max minimum maximum length least most exceeded exceeds limit format
   type string number boolean object array character characters char chars letter letters digit digits numbers uppercase lowercase symbol symbols special must should
   cannot cant not dont doesnt isnt allowed taken expected received malformed timeout logged signed refreshed issued connected disconnected online offline focus hover checked visible hidden
-  enter please provide choose select confirm bearer basic digest jwt httponly secure samesite lax strict path domain expires partitioned priority`.split(/\s+/))
+  enter please provide choose select confirm bearer basic digest jwt httponly secure samesite lax strict path domain expires partitioned priority
+  common similar numeric alphabetic alphanumeric guessable predictable size reused recently compromised breached leaked blacklisted blocklisted blocked banned suspended dictionary strength policy rotated`.split(/\s+/))
 const otherWords = new Set(`a an the this that it its your you my is are was were be been has have had do does did can could may might will would use used using try again and
   or but with without of for to from in into on at by as if only one two three too very more less than equal already other another new old current previous field value
   input user name email id login log out sign session sessions token tokens cookie cookies password passwords passwd secret key code credentials credential auth
   authentication authorization api access refresh server client request response message validation err http https contain contains include includes consist between after
-  before until up grant scope signature audience issuer csrf nonce algorithm same_site max age`.split(/\s+/))
+  before until up grant scope signature audience issuer csrf nonce algorithm same_site max age these those our records entirely username`.split(/\s+/))
 const isKnown = word => [reasonWords, otherWords].some(set => set.has(word.toLowerCase()))
 // つないだ語（too_short・validation.required・HttpOnly/Secure・TokenExpired）を分ける。
 const parts = token => token.split(/[._/|,:+-]/).flatMap(part => isKnown(part) ? [part] : part.split(/(?<=\p{Ll})(?=\p{Lu})/u))
@@ -131,7 +132,7 @@ export function hideNamed(text) {
     // 入力欄の値は、行の終わりまで。\n と書かれた改行も、行の終わりとみる。
     let [rest] = text.slice(begin, input ? line : Math.min(line, begin + 200)).split(/\\n/)
     let value = opening ? text.slice(begin, readQuoted(text, begin, opening, line)) : input ? rest.replace(/(?<!\\)\\*"$/, '') : readRun(text, from)
-    if (/^cookie/i.test(found[0]) && (pair.test(value) || emptied.test(value))) {
+    if (/^(?:cookie|クッキー)/i.test(found[0]) && (pair.test(value) || emptied.test(value))) {
       const list = opening ? value : /^[^\n"`]*/.exec(text.slice(from, line))[0]
       hide(begin, begin + list.length, hidePairs(list))
       continue

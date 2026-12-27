@@ -8,18 +8,21 @@
 import re
 
 _NAME = re.compile(
-    r"(?P<jar>cookie|session(?:[_-]?id)?|セッション ?ID)|(?P<word>password)|(?P<status>pass(?![a-z_-]))|"
-    r"パスワード|暗証番号|トークン|シークレット|認証コード|(?<![a-z])(?:PW|Bearer)(?![a-z])|"
+    r"(?P<jar>cookie|クッキー|session(?:[_-]?id)?|セッション ?ID)|(?P<word>password)|(?P<status>pass(?![a-z_-]))|"
+    r"パスワード|暗証番号|トークン|シークレット|認証コード|API ?キー|アクセスキー|(?<![a-z])(?:PW|Bearer)(?![a-z])|"
     r"pass(?:wd|code|phrase)?|secret|token|api[ _-]?key|(?P<header>authorization)",
     re.IGNORECASE,
 )
-# 名前の続き（欄・の値・_id・（変更後）など）と、画面の項目名や JSON の名前を閉じる記号。「を」より先は、別の話になる。
+# 名前の続き（欄・の値・_id・（変更後）など）と、画面の項目名や JSON の名前を閉じる記号。「を」より先は、別の話になる（「を入力:」の
+# ように、すぐ : が続くときを除く）。
 _REST = re.compile(
     r"(?:(?!を)[\w-]){0,40}+(?:[（(][^()（）\n]{1,20}[）)])?(?:(?:\\?[」』】\"'`\])）]){1,2}(?:(?!を)[\w-]){0,10}+)?"
+    r"(?:を\w{1,10}(?=[^\S\n]*[:：]))?"
 )
 # 値との間。区切りの記号・助詞・囲みの始まり、コードの次の引数（fill('#password', '…') など）と、認可の方式の名前。
 _MARK = re.compile(
-    r"[^\S\n]*+(?:(?:[:：=＝|｜→]|[-=]>|[はにをがへ]、?)[^\S\n]*+|(?=[「『（(])|(?<=\s)(?:is|was|to|as)[^\S\n]++)|"
+    r"[^\S\n]*+(?:[:：][^\S\n]*\n[^\S\n]*(?=[!-~]{8,}[^\S\n]*(?:\n|$))|"  # 次の行が、値だけの行
+    r"(?:[:：=＝|｜→]|[-=]>|[はにをがへ]、?)[^\S\n]*+|(?=[「『（(])|(?<=\s)(?:is|was|to|as)[^\S\n]++)|"
     r"(?<=[\"']),[^\S\n]*(?=\\*[\"'])|\.(?:fill|type|pressSequentially)\((?=\\*[\"'`])"
 )
 _SCHEME = re.compile(r"[\"'`「]?(?:Bearer|Basic|Digest|Token)[^\S\n]+(?=[!-~])", re.IGNORECASE)
@@ -142,7 +145,9 @@ _REASONS = frozenset((
     "character characters char chars letter letters digit digits numbers uppercase lowercase symbol symbols special must "
     "should cannot cant not dont doesnt isnt allowed taken expected received malformed timeout logged signed refreshed issued "
     "connected disconnected online offline focus hover checked visible hidden enter please provide choose select confirm "
-    "bearer basic digest jwt httponly secure samesite lax strict path domain expires partitioned priority"
+    "bearer basic digest jwt httponly secure samesite lax strict path domain expires partitioned priority "
+    "common similar numeric alphabetic alphanumeric guessable predictable size reused recently "
+    "compromised breached leaked blacklisted blocklisted blocked banned suspended dictionary strength policy rotated"
 ).split())
 _OTHERS = frozenset((
     "a an the this that it its your you my is are was were be been has have had do does did can could may might will would "
@@ -151,7 +156,7 @@ _OTHERS = frozenset((
     "session sessions token tokens cookie cookies password passwords passwd secret key code credentials credential auth "
     "authentication authorization api access refresh server client request response message validation err http https contain "
     "contains include includes consist between after before until up grant scope signature audience issuer csrf nonce "
-    "algorithm same_site max age"
+    "algorithm same_site max age these those our records entirely username"
 ).split())
 # Cookie のヘッダーに並ぶ、属性か、名前と値の組。後ろの区切りまで
 _ATTRIBUTE = r"Expires=[a-z]{3}, [\w :-]+GMT|(?:Path|Domain|Expires|Max-Age|SameSite|Priority)=[^\s;,\"\u3000-\uffef]*|HttpOnly|Secure|Partitioned"
@@ -194,7 +199,7 @@ def _is_value(word):
 # --- 伏せる -----------------------------------------------------------------------------------------------
 
 _DIRECT = {"": "bare", '"': "quoted", "'": "quoted", '\\"': "quoted"}
-_PLAIN = re.compile(r"\d{1,3}|[A-Za-z]+(?:[-_./|,:+](?:[A-Za-z]+|\d{1,3}))*")
+_PLAIN = re.compile(r"[<>=]*\d{1,3}(?:[-~/]\d{1,3})?|[A-Za-z]+(?:[-_./|,:+](?:[A-Za-z]+|\d{1,3}))*")
 _SENTENCE = re.compile(r"[ !#-_a-~]{0,200}")  # 英語の文。引用符と日本語の前まで
 
 
@@ -266,7 +271,7 @@ def _inside(text, start):
     for token in _TOKEN.finditer(text, start, start + 4000):
         depth += {"{": 1, "[": 1, "}": -1, "]": -1}.get(token[0], 0)
         at, key = token.end(), token["key"] or key
-        if token["value"] and not _PUBLIC.fullmatch(key) and _is_value(token["value"]):
+        if token["value"] and not _PUBLIC.fullmatch(key) and _is_value(token["value"]) and not _is_reason(token["value"], True):
             spans.append(token.span("value"))
         if depth <= 0:
             break

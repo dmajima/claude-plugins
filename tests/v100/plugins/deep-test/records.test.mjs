@@ -381,6 +381,8 @@ describe('deep-test 報告書と手順書の伏せ字', { concurrency: 4, skip }
       `パスワード「${v(word)} など」`, `password: '${v(['Summer', '26x!'].join("'"))}'`, `トークン（「${v(long)}」）`, `(トークン: ${v(key)})`, `"password": "${v('ab\\", cd1234x')}", "x": 1`, `password is ${v(word)}`,
       // 理由の文に混ざる値と、理由に見えるだけの文
       `Password: the value ${v(key)} was rejected, token expired`, `"password": "${v(`invalid value ${key}`)}"`, `password: "${v('open sesame is invalid')}"`, `password: "${v('the new value')}"`, `page.fill('#password', '${v(word)}')`, `page.getByLabel('パスワード').fill('${v(word)}')`, 'password: required, token: x, order-2026-A1',
+      // 「を入力:」と続く名前、: の後の改行（次の行が値だけのとき）、日本語の名前
+      `パスワードを入力: ${v(word)}`, `取得したトークン:\n${v(long)}`, `API キー: ${v(key)}`, `APIキー：${v(key)}`, `API キーに ${v(key)} を入れる`, `アクセスキー: ${v(key)}`, `クッキー: theme=dark; sid=${v(key)}`,
       // 数字の無い乱数と、数字の無い長い値
       `トークン: ${v(padded.slice(0, -2))}`, `token: ${v('opensesameopendoors==')}`, `token: ${v(letters.repeat(31))} の後`,
       `パスワード（変更後）: ${v(word)}`, `トークン → ${v(key)}`, `API key: Basic ${v(key)}`, `{"session":{"id":"${v(key)}","userId":"user-0001","status":"active"},"x":"order-2026-A1"}`, `パスワード: ["${v(word)}", "${v(long)}"]`,
@@ -393,8 +395,9 @@ describe('deep-test 報告書と手順書の伏せ字', { concurrency: 4, skip }
       p.save('results', data)
       assert.match(await succeeds(p.render()), told)
       for (const file of [join(p.folder, 'report.md'), (await succeeds(p.sheet([manual.id]))).trim()]) {
-        const text = readFileSync(file, 'utf8')
-        assert.deepEqual(after.filter(line => !text.includes(line)), [], '値の範囲が違うか、値のほかを変えた')
+        // 値の中の改行は、報告書では <br>、手順書では空白になる。
+        const flat = text => text.replace(/<br>|\n/g, ' '), text = flat(readFileSync(file, 'utf8'))
+        assert.deepEqual(after.filter(line => !text.includes(flat(line))), [], '値の範囲が違うか、値のほかを変えた')
       }
     }
   })
