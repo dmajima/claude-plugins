@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { commentsIn } from '../../../../distributions/claude-code/investigation/scripts/ledger/comments.mjs'
 import { homeOf, isSameHome, scopeOf } from '../../../../distributions/claude-code/investigation/scripts/ledger/outline.mjs'
 import { compare, describe } from '../../../../distributions/claude-code/investigation/scripts/ledger/place.mjs'
-import { inTime, worked } from './clock.mjs'
+import { inTime, worked } from '../../support/clock.mjs'
 
 const letters = line => (line.match(/[\p{L}\p{N}]/gu) ?? []).length
 const quoted = (path, lines, i) => { const range = [i + 1, i + 1]; return now => compare({ lines: range, excerpt: lines[i], ...describe(path, lines, lines, range, lines[i]) }, path, Buffer.from(now.join('\n')), null).state }

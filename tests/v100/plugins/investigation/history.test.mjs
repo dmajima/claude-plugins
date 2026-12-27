@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { differences } from '../../../../distributions/claude-code/investigation/scripts/ledger/diff.mjs'
-import { inTime, worked } from './clock.mjs'
+import { inTime, worked } from '../../support/clock.mjs'
 import { commit, concurrency, git, ok, open, project, put, runWith, sandbox, source } from './helper.mjs'
 
 const short = id => id.slice(0, 10), listed = out => out.trim().split('\n').map(row => row.slice(0, 10))

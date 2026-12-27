@@ -11,7 +11,7 @@ import { openRepository } from '../../../../distributions/claude-code/investigat
 import { openMemory } from '../../../../distributions/claude-code/investigation/scripts/ledger/memory.mjs'
 import { READING } from '../../../../distributions/claude-code/investigation/scripts/ledger/outline.mjs'
 import { listFiles, prepare, runAll } from '../../../../distributions/claude-code/investigation/scripts/ledger/scan.mjs'
-import { inTime, worked } from './clock.mjs'
+import { inTime, worked } from '../../support/clock.mjs'
 import { commit, concurrency, handOn, open, project, put, result } from './helper.mjs'
 
 const v = n => ['s3cr', 'etValue', n].join(''), yml = value => `db:\n  user: shop\n  password: ${value}\n  pool: 5\n`

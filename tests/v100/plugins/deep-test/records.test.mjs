@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, truncateS
 import { dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { inTime, within, worked } from '../../support/clock.mjs'
 import { project } from '../../support/packaged.mjs'
 import { assertUnchanged, launch, snapshot, temporary } from '../../support/repo.mjs'
 import { at, digest, home, isolated, putSamples, py, python, refused, samples, scripts, skip, slashed, succeeds, typed } from './helper.mjs'
@@ -445,21 +446,23 @@ print(json.dumps([[module.mask_secrets_in_text(text)[0] for text in texts] for m
 
 describe('deep-test 長い文の伏せ字と見分け', { concurrency: 4, skip }, () => {
   test('報告書の伏せ字と、証跡の見分けは、同じ並びの長い繰り返しでも、長さに比例する時間で終わる', async t => {
-    // 1 つでも長さの 2 乗になると、制限の時間を大きく超える。そのときは、待たずに止める。
+    // 1 つでも長さの 2 乗になると、制限の時間を大きく超える。混んだ端末で待たされた時間を数えないよう、処理が動いた時間で測る。
+    // Python の側は、終わらなくなったときのために、2 分たったら止める。
     const units = ['a', 'a1', ' ', 'token', 'token=', 'パスワード', 'パスワードは', 'パスワード「', 'cookie=a=', 'session=a=b;', '"token":{"a":["x",', 'password=', 'session-', 'pass ', '- fill("', 'textbox "pass ', '\\', 'A_', 'aB1/', '{a', '[a', 'a@', 'パスワード」に'], heads = ['', 'textbox "pass ', 'cookie=', 'token', 'パスワードは ']
-    const source = `import faulthandler, json, sys
-faulthandler.dump_traceback_later(40, exit=True)
+    const source = `import faulthandler, json, sys, time
+faulthandler.dump_traceback_later(120, exit=True)
 sys.path[:0] = sys.argv[1:3]
 import report_model, private_files
 for text in json.loads(sys.stdin.read()):
     report_model.mask_secrets_in_text(text)
     private_files._kind_of(text.encode("utf-8"))
-print("ok")`
-    const texts = size => heads.flatMap(head => units.map(unit => head + unit.repeat(size / unit.length) + '****')), began = performance.now()
-    assert.equal((await succeeds(launch(python, ['-B', '-c', source, at('skills/test-report/scripts/report'), at('scripts/common')], { cwd: home, env: isolated, input: JSON.stringify(texts(100_000)) }))).trim(), 'ok')
-    const { privateKind } = await import(pathToFileURL(at('scripts/run/private-files.mjs')).href), folder = temporary(t)
-    for (const [i, text] of texts(400_000).entries()) { const file = join(folder, `${i}.txt`); writeFileSync(file, text); privateKind(file) }
-    assert.ok(performance.now() - began < 40_000, `${Math.round(performance.now() - began)} ミリ秒かかった`)
+print(round(time.process_time() * 1000))`
+    const texts = size => heads.flatMap(head => units.map(unit => head + unit.repeat(size / unit.length) + '****'))
+    const spent = Number(await succeeds(launch(python, ['-B', '-c', source, at('skills/test-report/scripts/report'), at('scripts/common')], { cwd: home, env: isolated, input: JSON.stringify(texts(100_000)) })))
+    assert.ok(spent > 0, '検体の確かめ: 動いた時間を受け取っている')
+    within(spent, 40_000, 'Python の側')
+    const { privateKind } = await import(pathToFileURL(at('scripts/run/private-files.mjs')).href), folder = temporary(t), began = worked()
+    for (const [i, text] of texts(400_000).entries()) { const file = join(folder, `${i}.txt`); writeFileSync(file, text); privateKind(file); inTime(began, 40_000, 'Node.js の側') }
   })
 })
 

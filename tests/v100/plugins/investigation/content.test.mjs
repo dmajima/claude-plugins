@@ -10,7 +10,7 @@ import { READING, scopeOf } from '../../../../distributions/claude-code/investig
 import { describe, place } from '../../../../distributions/claude-code/investigation/scripts/ledger/place.mjs'
 import { mergeHits, sortHits } from '../../../../distributions/claude-code/investigation/scripts/ledger/hits.mjs'
 import { listFiles, prepare, runAll, search, toMatcher, unread } from '../../../../distributions/claude-code/investigation/scripts/ledger/scan.mjs'
-import { inTime, worked } from './clock.mjs'
+import { inTime, worked } from '../../support/clock.mjs'
 import { sandbox } from './helper.mjs'
 
 // Shift_JIS and EUC-JP bytes, because Node.js can only decode them.

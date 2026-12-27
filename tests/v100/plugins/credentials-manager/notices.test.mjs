@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { inTime, worked } from '../../support/clock.mjs'
 import { native } from '../../support/repo.mjs'
 import { fake, part } from './support.mjs'
 
@@ -69,8 +70,9 @@ describe('credentials-manager 大きな入力と、結果の形', () => {
   const size = 1024 * 1024, fill = text => text.repeat(Math.ceil(size / text.length)).slice(0, size)
   const near = 262000 // 命令と差分を照合する上限（256 KB）の、すぐ手前
   const quick = (work, about) => {
-    const started = performance.now(), result = work(), spent = performance.now() - started
-    assert.ok(spent < 1000, `${about}: ${Math.round(spent)} ms`)
+    // 混んだ端末で待たされた時間を数えないよう、動いた時間で測る。
+    const began = worked(), result = work()
+    inTime(began, 1000, about)
     return result
   }
   const code = result => ['ok', 'skipped'].includes(result.status) ? null : result.reasons[0].code

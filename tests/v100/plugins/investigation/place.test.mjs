@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { commentsIn } from '../../../../distributions/claude-code/investigation/scripts/ledger/comments.mjs'
 import { compare, describe, place } from '../../../../distributions/claude-code/investigation/scripts/ledger/place.mjs'
-import { inTime, worked } from './clock.mjs'
+import { inTime, worked } from '../../support/clock.mjs'
 
 const lineOf = (text, word) => text.split('\n').findIndex(line => line.includes(word)) + 1
 // Quote the line with the word, edit the file, and look for the quotation again.

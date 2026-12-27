@@ -12,12 +12,14 @@ function slower() {
 }
 
 /**
- * Fails when this process has worked for longer than `limit` ms since `began`, because something stalls.
+ * Fails when a piece of work has taken more than `limit` ms of processor time, because something stalls.
  * The servers of the automatic checks are several times slower in one run than in the next. A limit that is passed grows in the measure in which the computer is slow.
  */
-export function inTime(began, limit, what = 'the work') {
-  const took = worked() - began
+export function within(took, limit, what = 'the work') {
   if (took < limit) return
   const times = slower()
   assert.ok(took < limit * times, `${what} took ${took} ms. The limit is ${limit} ms, and this computer is ${times.toFixed(1)} times slower than usual`)
 }
+
+// The same for what this process has done since `began`
+export const inTime = (began, limit, what) => within(worked() - began, limit, what)

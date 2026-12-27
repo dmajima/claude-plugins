@@ -8,7 +8,7 @@ import { cover, cutOut, hiddenRanges, mask, recallPart, secretsIn } from '../../
 import { openMemory } from '../../../../distributions/claude-code/investigation/scripts/ledger/memory.mjs'
 import { isApart, placesOf } from '../../../../distributions/claude-code/investigation/scripts/ledger/spans.mjs'
 import { acrossChanges, between, contextsOf, linesOfChange, stayHidden } from '../../../../distributions/claude-code/investigation/scripts/ledger/veil.mjs'
-import { inTime, worked } from './clock.mjs'
+import { inTime, worked } from '../../support/clock.mjs'
 import { commit, concurrency, git, handOn, open, project, put, sandbox } from './helper.mjs'
 
 const v = n => ['s3cr', 'etValue', n].join(''), pass = ['correcthorse', 'batterystaple'].join('')
