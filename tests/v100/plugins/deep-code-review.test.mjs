@@ -17,6 +17,8 @@ import { allTargets, assertUnchanged, cloned, commit, editJson, editText, git, h
 const name = 'deep-code-review'
 const plugin = packaged(name)
 const bash = windows ? 'C:\\Program Files\\Git\\bin\\bash.exe' : '/bin/bash'
+// 手順書は Git Bash から動かす。PowerShell の PATH にある git は、本物の git を起こす包みで、時間切れで止めても、本物が残る。
+const gitPath = windows ? { PATH: ['mingw64\\bin', 'usr\\bin'].map(path => join(dirname(bash), '..', path)).concat(process.env.PATH).join(';'), Path: undefined } : {}
 const node = (script, args = [], options) => launch(process.execPath, [join(plugin, script), ...args], options)
 const sh = (script, args = [], options) => launch(bash, [join(plugin, script), ...args], options)
 const load = path => import(pathToFileURL(join(plugin, path)).href)
@@ -527,7 +529,7 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     git(root, 'remote', 'set-url', 'origin', root)
     prepare({ root, folder })
     const home = temporary(t, 'v100-home-')
-    const base = { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, GIT_CONFIG_GLOBAL: join(home, 'none'), GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', REVIEW_TASK_ID: task, REVIEW_HEAD: head, REVIEW_LIST_SHA: '' }
+    const base = { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, GIT_CONFIG_GLOBAL: join(home, 'none'), GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', REVIEW_TASK_ID: task, REVIEW_HEAD: head, REVIEW_LIST_SHA: '', ...gitPath }
     const call = (args, env, { script = join(plugin, tool), ...options } = {}) => launch(process.execPath, [script, ...args], { cwd: home, env: { ...base, ...env }, ...options })
     const passed = async (...args) => { const { code, stdout, stderr } = await call(...args); assert.equal(code, 0, `${args[0]}\n${stderr}`); return stdout.trim() }
     const refused = async (reason, ...args) => { const { code, stdout, stderr } = await call(...args); assert.deepEqual([code, stdout], [1, ''], `${args[0]}\n${stderr}`); assert.match(stderr, reason) }
@@ -1113,10 +1115,11 @@ describe('deep-code-review PR 用の作業ツリー', { concurrency: 4 }, () => 
     const next = { REVIEW_HEAD: advance(root, { 'data.bin': '2\n' }) }, finish = slashed(join(home, 'finish'))
     filtering(root, `echo x > '${slashed(join(home, 'seen'))}'; ${waiting(finish)}`)
     const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:GIT_|NODE_)/i.test(key)))
-    const child = spawn(process.execPath, [join(plugin, tool), ...setup(root)], { cwd: home, env: { ...inherited, ...base, ...next }, stdio: 'ignore', windowsHide: true })
-    for (let i = 0; i < 600 && !has(home, 'seen'); i++) await sleep(50)
+    const child = spawn(process.execPath, [join(plugin, tool), ...setup(root)], { cwd: home, env: { ...inherited, ...base, ...next }, stdio: 'ignore', windowsHide: true }), closed = once(child, 'close')
+    for (let i = 0; i < 600 && !has(home, 'seen') && child.exitCode === null; i++) await sleep(50)
+    assert.ok(has(home, 'seen'), '検体の確かめ: 取り出しの途中まで進んでいる')
     child.kill('SIGKILL')
-    await once(child, 'close')
+    await closed
     write(home, 'finish', '')
     // Windows のほかでは、孫の git が続きを終える。
     for (let i = 0; i < 100 && !windows && has(root, `.git/worktrees/${basename(made)}/index.lock`); i++) await sleep(50)
@@ -1302,6 +1305,26 @@ process.stdout.write(readFileSync(0))
     write(home, 'finish', '')
     assert.equal(await passed(setup(root)), made)
     assert.equal(readText(made, 'data.bin'), 'x\n')
+  })
+
+  test('Windows で、時間切れの後に作業ツリーが使われていて空のフォルダが残っても、一覧も作り直しも整理もできる', { skip: !windows && 'Windows だけの動作' }, async t => {
+    const { root, home, made, registered, call, passed, refused, confirmed } = await reviewing(t, { files: filtered }), finish = slashed(join(home, 'finish'))
+    // git-lfs のように、作業ツリーを作業ディレクトリにしたまま、git が止まった後も動き続けるプログラム。目印ができるか、1 分たつと終わる。
+    git(root, 'config', 'filter.big.smudge', `'${slashed(process.execPath)}' -e 'const { existsSync } = require("fs"); setTimeout(process.exit, 60000); setInterval(() => { if (existsSync(process.argv[1])) process.exit() }, 50)' '${finish}'`)
+    try {
+      await refused(/^時間切れ: git reset が /, setup(root), {}, altered(t, [tool, '10 * 60 * 1000', '5 * 1000']))
+      assert.deepEqual([readdirSync(made), registered()], [[], 1], '検体の確かめ: 空のフォルダと登録が残っている')
+      assert.equal((await passed(['list', root])).split('\t')[2], made)
+      await refused(remains, clear(root), await confirmed())
+      git(root, 'config', 'filter.big.smudge', 'cat')
+      assert.equal(await passed(setup(root)), made)
+      assert.deepEqual([readText(made, 'data.bin'), git(made, 'status', '--porcelain', '--ignored')], ['x\n', ''])
+    } finally {
+      write(home, 'finish', '')
+      await sleep(500) // 目印に気付いて終わるのを待つ。待たないと、落ちたときに、動き続けるものが残る
+    }
+    for (let i = 0; i < 100 && has(dirname(made), basename(made)); i++) { await sleep(100); await call(clear(root), await confirmed()) }
+    assert.deepEqual([readdirSync(dirname(made)), registered()], [[], 0])
   })
 
   test('Windows で、対象のリポジトリに置かれた git.exe を動かさない', { skip: !windows && 'Windows だけの動作' }, async t => {
