@@ -40,11 +40,26 @@ if (started === 'end-owner') {
   syncBuiltinESMExports()
 }
 
+// 持ち主の始まりを、最初の count 回だけ調べられなくする（調べている間に終わって、番号がまた使われたときと、調べる命令が動かないとき）。
+if (started === 'blind-owner') {
+  const { pid } = JSON.parse(readFileSync(join(process.argv[2], '.agent/.local/plugins/extension-toolkit/apply/lock/owner.json'), 'utf8')), { execFileSync } = childProcess, { readFileSync: readFile } = fs
+  let left = Number(count)
+  const blind = yes => { if (yes && left-- > 0) throw Error('調べられない') }
+  childProcess.execFileSync = (file, ...rest) => { blind(/powershell\.exe$/i.test(file)); return execFileSync(file, ...rest) }
+  fs.readFileSync = (path, ...rest) => { blind(path === `/proc/${pid}/stat`); return readFile(path, ...rest) }
+  syncBuiltinESMExports()
+}
+
 const load = name => import(pathToFileURL(join(native, name)))
 if (started === 'end-owner') {
   const { recover } = await load('apply.mjs')
   recover(process.argv[2], { apply: true })
   console.log(JSON.stringify({ ended }))
+  process.exit(0)
+}
+if (started === 'blind-owner') {
+  const { recover } = await load('apply.mjs')
+  try { recover(process.argv[2], { apply: true }); console.log('ok') } catch (error) { console.log(error.code) }
   process.exit(0)
 }
 if (started === 'kill-recover') {
