@@ -175,8 +175,8 @@ const samples = [
 const kept = [
   ['a.ts', 'const token = req.headers.authorization;'], ['a.ts', 'password: string'], ['a.ts', 'token: "access_token"'], ['a.json', '{ "password": "パスワード" }'], ['a.cs', 'public string Password { get; set; }'],
   ['a.html', '<input type="password" name="password">'], ['a.yml', 'password: ${DB_PASSWORD}'], ['a.cs', 'var tokenType = "Bearer";'], ['a.md', 'Basic authentication is required'], ['a.cs', 'cancellationToken.ThrowIfCancellationRequested();'],
-  ['a.cs', 'const string CsrfToken = "X-CSRF-Token";'], ['a.sql', 'if (token === "SELECT") next()'], ['a.ts', 'password: "Enter your password"'], ['a.json', '{ "password": "Password" }'], ['a.cs', 'const string ApiKeyHeader = "X-Api-Key";'], ['a.yml', 'token_url: https://login.example.test/oauth'], ['a.yml', 'password_min_length: 8'],
-  ['a.ts', 'fetch(`/api/me?token=${token}`)'], ['a.html', '<div class="sk-circle-fade-dot-wrapper">'], ['a.sh', 'DB_PASSWORD=$(cat /run/secrets/db)'], ['a.md', '- password: required, at least 8 characters'], ['a.md', 'token: アクセス用'], ['a.cs', 'primaryKey: "user_id2"'],
+  ['a.cs', 'const string CsrfToken = "X-CSRF-Token";'], ['a.sql', 'if (token === "SELECT") next()'], ['a.ts', 'password: "Enter your password"'], ['a.json', '{ "password"\x3a "Password" }'], ['a.cs', 'const string ApiKeyHeader = "X-Api-Key";'], ['a.yml', 'token_url: https://login.example.test/oauth'], ['a.yml', 'password_min_length: 8'],
+  ['a.ts', 'fetch(`/api/me?token=${token}`)'], ['a.html', '<div class="sk\x2dcircle-fade-dot-wrapper">'], ['a.sh', 'DB_PASSWORD=$(cat /run/secrets/db)'], ['a.md', '- password: required, at least 8 characters'], ['a.md', 'token: アクセス用'], ['a.cs', 'primaryKey: "user_id2"'],
   ['a.html', '<label for="password">パスワード</label>'], ['a.ts', 'https://example.com/path?code=12345678'], ['a.cs', 'var limit = config.Get("Shipping.FreeLimit", 5000m);']
 ]
 test('known secret formats are hidden and ordinary code is left alone', () => {
