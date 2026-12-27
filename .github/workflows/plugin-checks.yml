@@ -273,6 +273,10 @@ jobs:
           PYTHONDONTWRITEBYTECODE: '1'
           V100_DISPOSABLE_HOME: '1'
           PART: ${{ matrix.part }}
+          # On Windows the usual temporary folder comes as a short name (RUNNER~1), and Git Bash keeps the first spelling
+          # of it as /tmp. Some tests compare what they made with its real name.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: |
           set -eu
           shopt -s nullglob
