@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { linkDirectory } from '../support/links.mjs'
 import { splitSkill } from '../support/oracle.mjs'
+import { otherOwnerProperties } from '../support/owner.mjs'
 import { packaged } from '../support/packaged.mjs'
 import { allTargets, assertUnchanged, at, commit, editText, git, has, initialize, launch, readText, remove, snapshot, temporary, windows, write } from '../support/repo.mjs'
 
@@ -152,7 +153,7 @@ describe('coding 規約の読み取り', { concurrency: 4 }, () => {
     commit(root)
     // 所有者の違いは、git の試験用の変数で起こす。
     const from = partOf(join(area, '所有者の違う写し')), last = "GIT_TERMINAL_PROMPT: '0' })"
-    editText(from, repositoryScript, text => text.replace(last, "GIT_TERMINAL_PROMPT: '0', GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' })"))
+    editText(from, repositoryScript, text => text.replace(last, `GIT_TERMINAL_PROMPT: '0', ${otherOwnerProperties} })`))
     const options = { cwd: root, from }
     await refused(/dubious ownership/, ['--language', 'sql'], options)
     const env = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: root.replaceAll('\\', '/') }

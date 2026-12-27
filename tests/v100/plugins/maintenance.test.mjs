@@ -8,6 +8,7 @@ import { delimiter, dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { linkDirectory } from '../support/links.mjs'
+import { otherOwnerProperties } from '../support/owner.mjs'
 import { packaged, project } from '../support/packaged.mjs'
 import { allTargets, assertUnchanged, commit, editText, git, has, initialize, launch, readText, remove, snapshot, temporary, windows, write } from '../support/repo.mjs'
 
@@ -217,7 +218,7 @@ describe('maintenance 整理の候補', { concurrency: 4 }, () => {
     const scripts = join(temporary(t, 'v100-owner-'), 'scripts')
     cpSync(join(plugin, 'scripts'), scripts, { recursive: true })
     const last = "GIT_TERMINAL_PROMPT: '0' })"
-    editText(scripts, '_shared/work/repository.mjs', text => text.replace(last, `GIT_TERMINAL_PROMPT: '0', GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' })`))
+    editText(scripts, '_shared/work/repository.mjs', text => text.replace(last, `GIT_TERMINAL_PROMPT: '0', ${otherOwnerProperties} })`))
     const ask = env => launch(process.execPath, [join(scripts, tool)], { cwd: root, env })
     assert.equal((await ask({})).code, 1)
     const { code, stdout, stderr } = await ask({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: root.replaceAll('\\', '/') })

@@ -8,6 +8,7 @@ import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { builtRepository } from '../support/example.mjs'
 import { importedRepository, legacyRepository, legacyRoot } from '../support/legacy.mjs'
+import { otherOwner } from '../support/owner.mjs'
 import { assertPassed, assertRejected, assertUnchanged, at, check, cli, cloned, commit, copyFiles, editText, explain, git, has, initialize, launch, native, readBytes, readText, remove, scaffold, sha256, snapshot, temporary, windows, write } from '../support/repo.mjs'
 import { linkDirectory } from '../support/links.mjs'
 
@@ -172,10 +173,8 @@ test('V100-10(a) 環境変数で信頼を渡されていれば、所有者の違
   const files = pathToFileURL(join(native, 'files.mjs')).href
   // 所有者の違いは、git の試験用の変数で起こす。
   const code = `import { runGit } from ${JSON.stringify(files)}
-    for (const args of [['rev-parse', '--show-toplevel'], ['config', '--list']]) process.stdout.write(runGit(process.argv[1], args, undefined, { GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' }))`
-  // 端末の利用者の設定が、全てのリポジトリを信頼していても（コンテナなど）、同じ結果になるように、空のホームで動かす。
-  const home = temporary(t)
-  const ask = env => launch(process.execPath, ['--input-type=module', '-e', code, root], { env: { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: home, ...env } })
+    for (const args of [['rev-parse', '--show-toplevel'], ['config', '--list']]) process.stdout.write(runGit(process.argv[1], args, undefined, ${JSON.stringify(otherOwner)}))`
+  const ask = env => launch(process.execPath, ['--input-type=module', '-e', code, root], { env })
   const refusal = await ask({})
   assert.notEqual(refusal.code, 0)
   assert.match(refusal.stderr, /dubious ownership/)

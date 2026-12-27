@@ -8,6 +8,7 @@ import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, re
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { linkDirectory } from '../support/links.mjs'
+import { otherOwnerItems } from '../support/owner.mjs'
 import { packaged, project } from '../support/packaged.mjs'
 import { assertUnchanged, commit, filesUnder, git, launch, snapshot, temporary, windows, write } from '../support/repo.mjs'
 
@@ -288,7 +289,7 @@ describe('meeting-minutes ローカルの議事録', { concurrency: 4, skip }, (
     // 所有者の違いは、git の試験用の変数で起こす。
     const text = readFileSync(tool, 'utf8'), tail = '    return env\n'
     assert.equal(text.split(tail).length, 2)
-    writeFileSync(copy, text.replace(tail, '    return {**env, "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}\n'))
+    writeFileSync(copy, text.replace(tail, `    return {**env, ${otherOwnerItems}}\n`))
     const ask = env => py(copy, [...prepare, '--root', root, '--task', task], { env })
     assert.equal((await ask({})).code, 1)
     const given = { GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'core.excludesFile', GIT_CONFIG_VALUE_0: listed, GIT_CONFIG_KEY_1: 'safe.directory', GIT_CONFIG_VALUE_1: slashed(root) }

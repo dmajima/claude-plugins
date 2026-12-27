@@ -10,6 +10,7 @@ import { basename, join, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { Script } from 'node:vm'
 import { linkDirectory } from '../support/links.mjs'
+import { otherOwnerArguments } from '../support/owner.mjs'
 import { packaged, project } from '../support/packaged.mjs'
 import { allTargets, assertUnchanged, at, commit, filesUnder, git, has, initialize, launch, readText, snapshot, temporary, windows, write } from '../support/repo.mjs'
 
@@ -281,7 +282,7 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
     write(root, '.gitignore', '')
     const other = join(temporary(t), 'plugin')
     cpSync(plugin, other, { recursive: true })
-    const [before, after] = ['GIT_TERMINAL_PROMPT="0")', 'GIT_TERMINAL_PROMPT="0", GIT_TEST_ASSUME_DIFFERENT_OWNER="1")']
+    const [before, after] = ['GIT_TERMINAL_PROMPT="0")', `GIT_TERMINAL_PROMPT="0", ${otherOwnerArguments})`]
     const source = readText(other, `scripts/${script}`)
     assert.equal(source.split(before).length, 2, '試験の準備が、今のスクリプトに合っていない')
     write(other, `scripts/${script}`, source.replace(before, after))

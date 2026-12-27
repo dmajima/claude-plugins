@@ -612,8 +612,9 @@ class RepositoryTest(Fixture):
         taken = module._git_environment
         settings = {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "core.fsmonitor", "GIT_CONFIG_VALUE_0": "x",
                     "GIT_CONFIG_KEY_1": "Safe.Directory", "GIT_CONFIG_VALUE_1": self.repo.as_posix()}
-        # 所有者の違いは、git の試験用の変数で起こす。
-        with mock.patch.object(module, "_git_environment", lambda: {**taken(), "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}):
+        # 所有者の違いは、git の試験用の変数で起こす。端末と利用者の設定は、全てのリポジトリを信頼していることがあるので、読ませない。
+        other_owner = {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+        with mock.patch.object(module, "_git_environment", lambda: {**taken(), **other_owner}):
             for given, trusted in (({}, False), (settings, True), ({**settings, "GIT_CONFIG_COUNT": "1"}, False)):
                 with self.subTest(given=given), mock.patch.dict(os.environ, {**self.env, **given}, clear=True):
                     self.assertEqual(module._git_run(self.repo, "rev-parse", "--show-toplevel") is not None, trusted)

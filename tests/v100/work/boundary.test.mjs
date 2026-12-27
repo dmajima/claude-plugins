@@ -7,6 +7,7 @@ import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSyn
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { otherOwnerProperties } from '../support/owner.mjs'
 import { beforeLock, beforeReservation, call, each, environment, handed, home, install, linkFolder, open, place, project,
   record, settings, standard, stored, windows, work } from './bench.mjs'
 
@@ -244,7 +245,7 @@ test('V100-12 呼び出し元の GIT_ の変数で、別のリポジトリに向
 test('V100-12 所有者の違うリポジトリでも、環境変数で信頼を渡されていれば使える。ほかの設定は引き継がない', async () => {
   // 隔離したアカウントで命令を動かすホスト（Codex の Windows など）は、safe.directory を GIT_CONFIG_COUNT の組で渡す。
   // 所有者の違いは、git の試験用の変数で起こす。
-  const other = install(['repository.mjs', "GIT_TERMINAL_PROMPT: '0' })", "GIT_TERMINAL_PROMPT: '0', GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' })"])
+  const other = install(['repository.mjs', "GIT_TERMINAL_PROMPT: '0' })", `GIT_TERMINAL_PROMPT: '0', ${otherOwnerProperties} })`])
   const sample = project({ ignored: false })
   const listed = join(home, '除外の一覧')
   writeFileSync(listed, '.agent/\n')

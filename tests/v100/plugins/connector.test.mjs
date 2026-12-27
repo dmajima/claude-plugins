@@ -10,6 +10,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { linkDirectory } from '../support/links.mjs'
+import { otherOwnerProperties } from '../support/owner.mjs'
 import { packaged, project } from '../support/packaged.mjs'
 import { allTargets, assertUnchanged, editText, filesUnder, git, launch, sha256, snapshot, temporary, windows } from '../support/repo.mjs'
 
@@ -489,7 +490,7 @@ process.exitCode = status`
     // git の試験用の変数で起こす。
     const from = join(temporary(t, 'v100-owner-'), 'scripts')
     for (const part of ['credentials', '_shared/work']) cpSync(at('scripts', part), join(from, part), { recursive: true })
-    editText(from, '_shared/work/repository.mjs', text => text.replace("GIT_TERMINAL_PROMPT: '0' })", "GIT_TERMINAL_PROMPT: '0', GIT_TEST_ASSUME_DIFFERENT_OWNER: '1' })"))
+    editText(from, '_shared/work/repository.mjs', text => text.replace("GIT_TERMINAL_PROMPT: '0' })", `GIT_TERMINAL_PROMPT: '0', ${otherOwnerProperties} })`))
     const given = (...entries) => Object.fromEntries([['GIT_CONFIG_COUNT', String(entries.length)], ...entries.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])])
     const trusted = ['safe.directory', slashed(root)]
     for (const env of [{}, given(['safe.directory', slashed(home)]), { ...given(trusted), GIT_CONFIG_COUNT: 'x' }]) await refused(file, lookup, { from, env })
