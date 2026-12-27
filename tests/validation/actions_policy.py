@@ -108,13 +108,13 @@ class ActionsPolicy(unittest.TestCase):
             if [[ "$PART" == generator ]]; then
               run generator tests/v100/generator/*.test.mjs
             else
-              # The time limits of the launcher are measured while nothing else runs.
-              run time tests/v100/launch/form.test.mjs
+              # The time limits of the launcher and of the hooks are measured while nothing else runs.
+              run time --test-concurrency=1 tests/v100/launch/form.test.mjs tests/v100/hooks/duration.test.mjs
               # A drive letter appears for every program on the machine, and PowerShell reports drives that vanish while it starts.
               V100_DRIVES=1 run drives tests/v100/launch/drives.test.mjs
               # Skipping them on Windows would prove nothing.
               if [[ "$RUNNER_OS" == Windows ]]; then grep -q '"skipped": \[\]' "$RUNNER_TEMP/v100-drives.json" || status=1; fi
-              run others tests/v100/!(generator|launch|plugins)/*.test.mjs tests/v100/launch/!(form|drives).test.mjs
+              run others tests/v100/!(generator|hooks|launch|plugins)/*.test.mjs tests/v100/hooks/!(duration).test.mjs tests/v100/launch/!(form|drives).test.mjs
             fi
             exit "$status"
             '''))
