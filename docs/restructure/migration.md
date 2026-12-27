@@ -104,11 +104,12 @@ extension-toolkit では、変換した後に次の 11 ファイルを消した�
 | 作業領域が Git の除外の設定に入っていないと、止まっていた | 作業領域に書く全て | 利用者に確かめて続ける（設計書 7.1 節）。止まるままにした所は [5 章](#5-保存先と未除外の扱い) |
 | 採番・ロック・`progress.md` を、共有のスクリプトが書く。日付は、案件のタイムゾーンか日本時間 | 作業 ID を使う全て | 設計書 7.2 節 |
 | 作業 ID を採れない場所（Git の外、コミットの無いリポジトリ、ブランチの上にいない状態）で止まる | coding、deep-code-review、deep-test、project-harness、connector の ProjectBoard など。Git の外では、convert-doc・meeting-minutes・connector の ailead は使える。investigation は、どこでも使える | 旧構成には、止まる決まりが無かった。続けるかは、利用者に確かめる |
-| 動作要件が Node.js 24 以上、Git 2.26 以上（deep-code-review は 2.31、investigation・project-harness は 2.30）、Python 3.11 以上になる | 全て（Python は使うものだけ） | README に記載 |
+| 動作要件が Node.js 24 以上、Git 2.26 以上（investigation・project-harness は 2.30、deep-code-review は 2.31、anaguma は 2.38）、Python 3.11 以上（anaguma は 3.9、project-harness の撮影は 3.12〜3.14）になる | 全て（Python は使うものだけ） | README に記載 |
 | Python の依存を、版と SHA-256 で固定する | Python のライブラリを使う 8 件（anaguma と project-harness は、前から固定していた） | 導入し直しになる |
 | Codex 版で、フックの再承認が要る | credentials-manager、project-harness、skill-router（extension-toolkit も同じ） | README と告知 |
 | Codex 版に、コマンドの入口が無い。旧形式では、導入のときに Skill へ変換されることがある（資料による。移行前の一覧には、コマンドから作られた Skill は現れなかった） | コマンドを持つ全て | 同じ入口の Skill は 4 章の表 |
-| 通知の先頭の標識が `[<名前>:<機能 ID>]` になる。何も知らせなかった理由は、標準エラー出力に残す | フックを持つ 4 件 | 文面の変更 |
+| 通知の先頭の標識が `[<名前>:<機能 ID>]` になる | credentials-manager、project-harness、skill-router。anaguma は、固定文のまま標識を付けない | 文面の変更 |
+| 何も知らせなかった理由を、標準エラー出力に残す | フックを持つ 4 件 | 動作の追加 |
 | ホストで違うことを、`references/host.md` と配布先ごとの導入手順に分けた | 全て | 文面の変更 |
 
 プラグインごとの主な差。全ての差と、確かめたことは、それぞれの記録にある。
