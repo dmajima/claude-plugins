@@ -113,6 +113,10 @@ export function repositoryRanges(directory) {
   }
 }
 
+// ランチャーが絞る前の PATH の項目。除いた項目と空の項目も、元の並びで返す。綴りはシェルのまま（Git Bash では /c/… の形）で、
+// Windows では区切りを / にそろえる。ランチャーを通さずに動かすと分からないので、空の項目 1 つになる。
+export const originalPath = () => (process.env.LAUNCH_ORIGINAL_PATH ?? '').split('\n').map(item => windows ? item.replaceAll('\\', '/') : item)
+
 // ツールの入力から決まる作業ツリーに合わせて、PATH を絞り直す。外部の命令を呼ぶ前に使う。
 export function narrowPath(directories) {
   const spell = path => (windows ? path.toLowerCase() : path) + (path.endsWith(sep) ? '' : sep)
