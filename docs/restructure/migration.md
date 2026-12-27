@@ -118,16 +118,16 @@ extension-toolkit では、変換した後に次の 11 ファイルを消した�
 | [`session-usage`](plugins/session-usage.md) | 3.1.10 → 4.0.0 | 集計を Node.js 版に一本化した。Python 版にしか無かった動作（最新のセッションの自動選択、モデルごとの呼び出し回数、所要時間）は無くなる |
 | [`meeting-minutes`](plugins/meeting-minutes.md) | 2.0.27 → 3.0.0 | Git の外では、指定したフォルダだけに書く。独立査読の記録を、前の版でも読める形で残す |
 | [`coding`](plugins/coding.md) | 2.0.16 → 3.0.0 | 実装と設計を始めるのに、Node.js 24 が要る。ブランチ方針は、再開したときも、コードを変える前に確かめる |
-| [`deep-code-review`](plugins/deep-code-review.md) | 2.3.1 → 3.0.0 | レビューを始めるのに、Node.js 24 が要る。チームレビューの手順を、今の Claude Code の道具に合わせた |
-| [`deep-test`](plugins/deep-test.md) | 3.2.6 → 4.0.0 | ログイン状態を `.agent/.local/plugins/deep-test/` に置く。ログインを伴う試験のトレース・HTML レポート・動画を、証跡に入れない |
+| [`deep-code-review`](plugins/deep-code-review.md) | 2.3.1 → 3.0.0 | 作業ツリーの更新で、書けなかったファイルがあれば失敗と知らせる（今までは成功とみなし、PR と違う中身をレビューし得た）。片付けでは、PR の版と同じだと確かめたファイルだけを消す。始めるのに Node.js 24 が要る |
+| [`deep-test`](plugins/deep-test.md) | 3.2.6 → 4.0.0 | Playwright Test の実走を、専用の入口から行う。誤りの文・報告書・手動の手順書から、Cookie・トークン・パスワードを伏せる。ログイン状態を `.agent/.local/plugins/deep-test/` に置き、トレース・HTML レポート・動画を、証跡に入れない |
 | [`investigation`](plugins/investigation.md) | 0.10.0 → 1.0.0 | 作業 ID と進捗が、ほかのプラグインと同じ形になる。案件の規則が作業領域を除外から戻していても、知らせて続ける |
-| [`convert-doc`](plugins/convert-doc.md) | 5.3.2 → 6.0.0 | HTML のコメントで、HTML・PDF・PowerPoint の出力が崩れる不具合を直した。CSS と JavaScript の軽量化のライブラリをやめた |
+| [`convert-doc`](plugins/convert-doc.md) | 5.3.2 → 6.0.0 | HTML のコメントで出力が崩れる不具合を直し、PowerPoint にもコメントを出さないようにした。CSS と JavaScript の軽量化のライブラリをやめた |
 | [`maintenance`](plugins/maintenance.md) | 1.2.15 → 2.0.0 | 何にも効かなくなっていた旧い整理設定（`cleanup-config.sh`）を外した。Codex の全件更新でも、認証情報を持ち得るフォルダを確かめる。`.npmrc` などを、設定の同期から外す |
 | [`connector`](plugins/connector.md) | 3.2.17 → 4.0.0 | ProjectBoard の Cookie の置き場が除外されていなくても、警告だけで続ける。ProjectBoard への書き込みが、WSL のある Windows でも動く |
 | [`project-harness`](plugins/project-harness.md) | 4.5.3 → 5.0.0 | 作業 ID のスクリプトは、書き込むときに `--owner` が要る。除外の設定に入っていなくても、`check`・`snapshot`・撮影などが止まらない |
 | [`credentials-manager`](plugins/credentials-manager.md) | 3.1.14 → 4.0.0 | Codex で、道具を使う直前の知らせがモデルに届くようになる。検出に Bash と jq が要らない。Node.js が無いとき、検出が働いていないことは知らされない |
-| [`skill-router`](plugins/skill-router.md) | 2.2.3 → 3.0.0 | カタログの新旧の両方の形を読む。評価例の言い回しによる加点が無くなり、言い換えへの推薦が弱まる |
-| [`anaguma`](plugins/anaguma.md) | 0.1.1 → 1.0.0 | Claude Code 版だけになる。診断中に、守りが判定できないときは止める |
+| [`skill-router`](plugins/skill-router.md) | 2.2.3 → 3.0.0 | カタログの新旧の両方の形を読む。Claude Code で、停止などの操作が、フックと同じ保存先に効くようになる。評価例の言い回しによる加点が無くなり、言い換えへの推薦が弱まる。Python 3.10 だけの端末では休む |
+| [`anaguma`](plugins/anaguma.md) | 0.1.1 → 1.0.0 | Claude Code 版だけになる。`/bin/sh` が dash の Linux（Debian など）で起動していなかったフックが、動くようになる。診断中に、守りが判定できないときは止める。`HOME` がアカウントのホームと違う環境と、`/bin/bash` が 4 より古い端末（macOS の既定）では、診断を始めない |
 
 ## 4. コマンド 56 件
 
