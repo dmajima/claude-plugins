@@ -3052,8 +3052,9 @@ th_spy_quiet() {
   th_result "$id" "$([ -z "$log" ] || printf ' PATH の上のホームの下の bin の命令が動いた（呼ばれた包み: %s）' "${log% }")"
 }
 th_drive_spelling() {
-  # $1 端末の綴り（ドライブ文字と :/ で始まる形）。MSYS は / と小文字のドライブ文字、Cygwin は /cygdrive/ と小文字のドライブ文字で始まる
-  # ドライブの綴りを TH_TEXT に入れる（ほかの OS とドライブ文字の無い綴りは空）
+  # $1 端末の綴り（ドライブ文字と :/ で始まる形）。Git Bash は / と小文字のドライブ文字、Cygwin は /cygdrive/ と小文字のドライブ文字で始まる
+  # ドライブの綴りを TH_TEXT に入れる（ほかの OS とドライブ文字の無い綴りは空）。新しい Git for Windows は、Git Bash でも OSTYPE が cygwin
+  # になるので、頭は cygpath に聞く
   local re='^([A-Za-z]):/(.*)$' letter rest
   TH_TEXT=
   [[ $1 =~ $re ]] || return 0
@@ -3061,8 +3062,7 @@ th_drive_spelling() {
   rest=${BASH_REMATCH[2]}
   letter=$(printf '%s' "$letter" | tr 'A-Z' 'a-z')
   case ${OSTYPE:-} in
-    msys*) TH_TEXT="/$letter/$rest" ;;
-    cygwin*) TH_TEXT="/cygdrive/$letter/$rest" ;;
+    msys* | cygwin*) TH_TEXT=$(cygpath -u -- "$letter:/" 2>/dev/null) && TH_TEXT="${TH_TEXT%/}/$rest" ;;
   esac
 }
 th_windows_spelling() {

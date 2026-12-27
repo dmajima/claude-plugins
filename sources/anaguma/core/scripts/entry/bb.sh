@@ -177,10 +177,11 @@ sp_safe_path() {
     esac
     item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
     item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
-    # MSYS は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も除く）
-    if [[ ${OSTYPE:-} == msys* ]]; then
-      item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && sp_skip_add "$item" "$home"
-    fi
+    # Git Bash は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も
+    # 除く）。新しい Git for Windows では OSTYPE が cygwin になる。Cygwin そのものの pwd には -W が無いので、足さない
+    case ${OSTYPE:-} in
+      msys* | cygwin*) item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && sp_skip_add "$item" "$home" ;;
+    esac
   done
   set -f
   for item in $PATH; do

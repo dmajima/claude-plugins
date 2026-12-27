@@ -953,7 +953,7 @@ class SafePath(ShBase):
 
     def test_mount_spelling_of_the_place(self):
         # Git Bash で作業ディレクトリが mount の表の別の綴り（%TEMP% の下は /tmp/...）のときも、同じ場所のドライブの綴り（/c/...）の PATH の
-        # 項目を除く（cd した後の pwd -W の綴りも足す）
+        # 項目を除く（cd した後の pwd -W の綴りも足す）。Git Bash の OSTYPE は、版によって msys か cygwin になる
         if os.name != "nt":
             self.skipTest("環境: mount の表の綴りは Windows の Git Bash だけ")
         project = os.path.join(self.tmp, "project")
@@ -966,9 +966,10 @@ class SafePath(ShBase):
         if not mount or mount.lower() == self.bash_path(project).lower():
             self.skipTest("環境: 一時フォルダが mount の表の別の綴りにならない")
         for script in (BB, SETUP, TEARDOWN):
-            with self.subTest(script=os.path.basename(script)):
-                got = self.run_harness(script, [self.bash_path(os.path.join(project, "bin")), self.bash_path(other)], mount)
-                self.assertEqual(got, self.bash_path(other))
+            for kind in ("msys", "cygwin"):
+                with self.subTest(script=os.path.basename(script), ostype=kind):
+                    entries = [self.bash_path(os.path.join(project, "bin")), self.bash_path(other)]
+                    self.assertEqual(self.run_harness(script, entries, mount, prelude="OSTYPE=" + kind), self.bash_path(other))
 
     def test_network_spellings_are_compared_but_not_entered(self):
         # // で始まるネットワークの綴りの場所は、綴りの比べで除くが、MSYS・Cygwin の別の綴りを作るための cd をしない（接続を起こさない）
