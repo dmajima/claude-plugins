@@ -34,6 +34,8 @@ if (windows) {
   env[name] = [resolve(programs, '../../bin'), env[name]].join(delimiter)
   bash = resolve(programs, '../../../bin/bash.exe')
 }
+// What Git Bash starts as an administrator reads files that are closed to everybody else. That is how GitHub Actions runs the tests on Windows.
+export const canRead = path => { try { readFileSync(path); return true } catch { return false } }
 export const put = (root, path, content) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), content) }
 // After a commit Git tidies up in the background, with a lock in .git/objects that comes and goes. A copy made meanwhile can fail.
 export const git = (root, ...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', '-c', 'user.name=Fixture Author', '-c', 'user.email=t@example.invalid', ...args], { cwd: root, env, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim()

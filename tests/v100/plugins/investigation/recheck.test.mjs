@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { READING } from '../../../../distributions/claude-code/investigation/scripts/ledger/outline.mjs'
-import { base, commit, concurrency, fails, fee, git, handOn, ok, open, project, put, q, result, source } from './helper.mjs'
+import { base, canRead, commit, concurrency, fails, fee, git, handOn, ok, open, project, put, q, result, source } from './helper.mjs'
 
 // Give the hits of a ledger the form that an older version of the plugin wrote: digests of another reading, and none of the program alone.
 const sum = text => createHash('sha256').update(text).digest('hex')
@@ -219,7 +219,8 @@ describe('recheck', { concurrency }, () => {
     const root = project({ 'a.js': 'fee(1)\n', 'b.js': 'fee(2)\n' }), t = await open(root), full = join(root, 'a.js'); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'a.js', lines: 1, expect: 'fee', fact: 'f' }, { id: 'E2', path: 'b.js', lines: 1, expect: 'fee', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'fee' }] })
     if (process.platform === 'win32') {
       const holder = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '$f = [IO.File]::Open($env:HELD, "Open", "Read", "None"); "ready"; Start-Sleep 60'], { env: { ...process.env, HELD: full }, stdio: ['ignore', 'pipe', 'ignore'] }); context.after(() => holder.kill()); await once(holder.stdout, 'data')
-    } else if (process.getuid()) chmodSync(full, 0); else return context.skip('nothing is closed to this user')
+    } else if (process.getuid()) chmodSync(full, 0)
+    if (canRead(full)) return context.skip('nothing is closed to this user')
     put(root, 'b.js', 'fee(3)\n'); const out = await t.do('recheck'); assert.match(out, /^E1 missing: a\.js:1 \(this file cannot be opened now\. .+\)$/m); assert.match(out, /^E2 changed: b\.js:1$/m); assert.match(out, /^S1 cannot read 1 more file\(s\): a\.js \(cannot be opened\)$/m)
     for (const args of [['E1'], ['S1', '--path', 'a.js']]) assert.match(await t.do('history', '--since', ...args), /^a\.js: this file cannot be opened now\. /)
   })
@@ -228,7 +229,8 @@ describe('recheck', { concurrency }, () => {
     const root = project({ 'closed/a.js': 'fee(1)\n', 'b.js': 'fee(2)\n' }), t = await open(root), folder = join(root, 'closed'); await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'closed/a.js', lines: 1, expect: 'fee', fact: 'f' }, { id: 'E2', path: 'b.js', lines: 1, expect: 'fee', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'fee' }] })
     if (process.platform === 'win32') {
       const user = process.env.USERNAME; context.after(() => execFileSync('icacls', [folder, '/remove:d', user], { stdio: 'ignore' })); execFileSync('icacls', [folder, '/deny', `${user}:(OI)(CI)(F)`], { stdio: 'ignore' })
-    } else if (process.getuid()) { context.after(() => chmodSync(folder, 0o755)); chmodSync(folder, 0) } else return context.skip('nothing is closed to this user')
+    } else if (process.getuid()) { context.after(() => chmodSync(folder, 0o755)); chmodSync(folder, 0) }
+    if (canRead(join(folder, 'a.js'))) return context.skip('nothing is closed to this user')
     put(root, 'b.js', 'fee(3)\n'); const out = await t.do('recheck'); assert.match(out, /^E1 missing: closed\/a\.js:1 \(this file cannot be opened now\. .+\)$/m); assert.match(out, /^E2 changed: b\.js:1$/m)
     assert.match(await t.do('history', '--since', 'E1'), /^closed\/a\.js: this file cannot be opened now\. /); assert.match(await t.do('history', '--since', 'E2'), /^\+ +1 fee\(3\)$/m)
   })
