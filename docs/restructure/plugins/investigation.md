@@ -77,7 +77,7 @@
 | 旧い試験 | 移した先 | 止めてよいか |
 |---|---|---|
 | `tests/investigation/*.test.mjs`（20 ファイル、598 件） | 全部を `tests/v100/plugins/investigation/` へ移し、生成した配布物に向けた。名前の無くなった試験は無い | 止めてよい |
-| `tests/investigation/` の補助（`helper.mjs`・`clock.mjs`・`server.mjs`・`watch.mjs`）と検体（`fixtures/`） | 同じ場所へ移した | 止めてよい |
+| `tests/investigation/` の補助（`helper.mjs`・`clock.mjs`・`server.mjs`・`watch.mjs`）と検体（`fixtures/`） | 同じ場所へ移した（`clock.mjs` は、ほかの試験も使うので `tests/v100/support/` へ） | 止めてよい |
 | `tests/investigation/live/`（実モデル。手動だけ） | `tests/v100/plugins/investigation/live/` へ移し、生成した Claude Code 用の配布物に向けた。実モデルでは動かしていない | 止めてよい。ただし、新しい側は `tests/business/local-only.mjs`（外へ出る試験の前の確かめ）を使うので、これは残す |
 | `skills/orchestrator-investigation/evals/demo.sh` | 正本の評価例に残し、`demo.test.mjs` が最後まで動くことと、11 段の表示を確かめる | 止めてよい |
 
