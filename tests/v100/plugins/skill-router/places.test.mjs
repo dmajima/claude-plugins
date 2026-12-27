@@ -2,7 +2,7 @@
 // 期待の根拠: 現行の保存先の一覧（docs/restructure/inventory-storage.md の 1.3 節の P1〜P4 と SR-09）、旧構成の test_resolve_base.py。
 // 同じ条件を、旧構成の Bash（resolve_base.sh）にも与えて、同じ場所になることを見る。同梱の Python は、決まった場所を受け取るだけ。
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, realpathSync, rmdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { hosts } from '../../support/fire.mjs'
@@ -165,10 +165,11 @@ while IFS= read -r line; do [[ -n "$line" ]] && spell printf '%s' "$line"; done 
     for (const host of hosts) {
       const base = join(accountHome(), `.${host}`, tail)
       assert.ok(!existsSync(base), '捨ててよい環境に、前の記録が残っている')
-      // もともと無かった所から下を、終わったら消す。
-      let top = base
-      while (!existsSync(dirname(top))) top = dirname(top)
-      t.after(() => rmSync(top, { recursive: true, force: true }))
+      // 終わったら、自分の置き場と、空になった親だけを消す。ほかのプラグインの試験も、同じホームを同時に使う。
+      t.after(() => {
+        rmSync(base, { recursive: true, force: true })
+        for (let path = dirname(base); path !== accountHome(); path = dirname(path)) try { rmdirSync(path) } catch { return /* 無いか、ほかのものがある */ }
+      })
       const pc = machine(t, host), cwd = closedRepository(join(pc.root, '置き場の無いリポジトリ')), other = join(pc.root, '別のホーム')
       const options = { cwd, env: { CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: undefined, CLAUDE_PLUGIN_DATA: undefined, CLAUDE_PROJECT_DIR: cwd, HOME: other, USERPROFILE: other } }
       const { status, stderr } = await pc.run({ session_id: 's', cwd, hook_event_name: 'SessionStart', source: 'startup' }, options)
