@@ -1,6 +1,7 @@
 # 保存先の棚卸し（旧配置の一覧）
 
 13 個のプラグインが、現行のコードと手順書で読み書きする場所の一覧。基準はコミット 56618a56 の `plugins/` の下。
+後から main に加わった investigation は、`b6e8cfa4` の内容で [1.15 節](#115-investigation)に足した。
 
 ## 0. 読み方
 
@@ -30,7 +31,7 @@
 | meeting-minutes | 4 | 4 | 0 | 0 | 0 | 0 |
 | 合計 | 159 | 62 | 54 | 32 | 2 | 9 |
 
-件数は 1.1 から 1.13 までの表の行の数。1.14 から後の表にある行 ID は再掲で、数えていない。
+件数は 1.1 から 1.13 までの表の行の数。1.14 の表にある行 ID は再掲で、数えていない。1.15 節の investigation の 12 件（合う 7、違う 1、対象外 3、要判断 1）も、この表には入れていない。
 
 ### 0.3 略記
 
@@ -393,6 +394,25 @@ Claude Code だけで動く。Codex のフック 4 本は何もせずに終わ�
 | フックを止める印（守りのフックではないが、フックが動くかどうかを決める） | SR-09 |
 
 credentials-manager・extension-toolkit・project-harness のフックは、制御記録を持たない。
+
+### 1.15 investigation
+
+フックは無い。ホームを求めるコードと、OS の一時領域を使うコードも無い。`<P>` は、対象が手元に無いときは、始めたフォルダを指す。読む環境変数は、`PATH`（git の場所）と `CLAUDE_CODE_REMOTE`（クラウドの見分け）だけ（`S/ledger/git.mjs:21`、`S/ledger/store.mjs:18`）。
+
+| ID | 保存先（条件ごと） | 主体・読み書き | 置くもの・ファイル名 | ホーム | 根拠 | 領域 | 判定 |
+|---|---|---|---|---|---|---|---|
+| IV-01 | `<W>/progress.md`、排他 `<W>/progress.md.lock/`、番号の予約 `<P>/.agent/.local/work/<yyyyMMdd_nn>_.lock/` | スクリプト（`start` が作り、`report` が追記する） | 進捗 | 使わない | `S/ledger/store.mjs:80-99,108-135,265-278` | E | 合う |
+| IV-02 | `<W>/investigation.json`、`<W>/hits-<12 桁>.jsonl`、排他 `<W>/investigation.json.lock/`、置き換えの一時 `<名前>.<8 桁>.tmp` | スクリプト。読み書き | 台帳（問い・主張・引用・判定）と、検索のヒットの全件。秘密の値は伏せる | 使わない | `S/ledger/store.mjs:137-141,156-171,218-238` | E | 合う |
+| IV-03 | `<W>/report.md`・`report-external.md`<br>ほかの作業に足した調査: `<W>/investigation-report.md`・`investigation-report-external.md` | スクリプト（`report`）。書く。手で直された跡があれば書かない | 報告書、対外回答の下書き | 使わない | `S/ledger/commands.mjs:398,412-425`、`S/ledger/store.mjs:240-253` | E | 合う |
+| IV-04 | `<W>/workspace/brief-<番号>.md` など | スクリプト（`brief`）。書く。上書きしない | 担当に渡す依頼書 | 使わない | `S/ledger/commands.mjs:375-385`、`S/ledger/store.mjs:255-263` | E | 合う |
+| IV-05 | `<W>/workspace/` の `notes-*.json`・`review-*.json`・`connector/<取得回>/`・検証用の複製、`<W>/inputs/`、`<W>/evidence/` | スキルの手順（主担当と、委譲された担当）が書き、スクリプトが読む。フォルダはスクリプトが作る | 台帳に足す内容、担当の判定、チケットと PR の内容、渡されたログと文書、実行の出力 | 使わない | `references/ledger.md:33,68-70`、`references/roles.md:22`、`references/handoff.md:20-22`、`references/sources/running.md:8,17`、`S/ledger/store.mjs:162` | E | 合う |
+| IV-06 | `<W>/workspace/repos/<名前>/`、排他 `<名前>.lock/`<br>複製の途中: `<P>/.agent/.local/work/.copy-<プロセス番号>-<4 桁>/`（取り直すときの前の複製は、末尾に `-old`） | スクリプト（`fetch.mjs` はサーバーから、`ledger.mjs` は手元のフォルダから）。読み書き。途中で止まった分は、6 時間を過ぎたら次の複製のときに消す | 調べるリポジトリの複製 | 使わない | `S/ledger/copies.mjs:16-19,132-142,204-221` | E | 合う（途中の分は `work/` の直下） |
+| IV-07 | `<P>/.agent/.local/work/.fingerprints/<ID>.json` | スクリプト。読み書き | 伏せた値の指紋（鍵付きの符号と、その鍵）。値は入らない。作業フォルダと一緒に人へ渡さないように、`<W>` の外に置く | 使わない | `S/ledger/store.mjs:143-151,167-168,224`、`references/safety.md`（3 章） | G | 違う（`work/` の直下で、作業 ID のフォルダの外） |
+| IV-08 | `<P>/.agent/.local/.gitignore`（除外されていなくて、同じ名前のファイルが無いときだけ） | スクリプト。書く | Git の除外の設定（`/*` の 1 行と説明） | 使わない | `S/ledger/store.mjs:48-57`、`references/ledger.md:28` | 外 | 要判断（どの領域にも当たらない。案件の `.gitignore` を変えずに済ませるためのもの） |
+| IV-09 | `<P>` のファイルと Git のオブジェクト | スクリプト。読むだけ。クラウドの使い捨ての複製で履歴が途中までのときだけ、手順が `git fetch --unshallow` を動かす | 調べる対象 | 使わない | `references/ledger.md:5`、`references/hosts/claude-code.md`・`codex.md`（履歴の行） | 外 | 対象外（対象リポジトリ） |
+| IV-10 | 利用者が示した、この端末のほかのリポジトリとフォルダ（`start --root`、`--from`、台帳の `repos`） | スクリプト。読むだけ。よそで作られた台帳に書かれている場所は開かない | 調べる対象 | 使わない | `references/ledger.md:76`、`S/ledger/commands.mjs:43-53,82-83` | 外 | 対象外（利用者が指定した場所） |
+| IV-11 | `<P>/.agent/project.md` | スキルの手順。読むだけ（スクリプトは有無だけを見る） | 案件の規約 | 使わない | `references/sources/code.md:5`、`S/ledger/commands.mjs:204` | F | 合う（読むだけ） |
+| IV-12 | 利用者が選んだブランチの、了承された場所（例: `<P>/docs/investigations/<ID>.md`） | スキルの手順（作業フォルダが後で消える環境で、利用者がこの渡し方を選んだとき）。書く | 報告書の写し | 使わない | `references/report.md:85-89` | 外 | 対象外（対象リポジトリの成果物） |
 
 ## 2. ホームの場所の求め方
 

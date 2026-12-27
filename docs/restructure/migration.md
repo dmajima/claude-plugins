@@ -37,7 +37,7 @@ git rev-parse origin/main:plugins/<名前>      # 台帳の source.tree と違�
 | `commands/`・`adapters/claude-commands/` | `client-adapters/claude-code/<名前>/commands/` | 機械 |
 | `adapters/claude-code.json`・`codex.json`、`hooks/hooks.json` | `core/features.json`、`client-adapters/<対象>/<名前>/hooks.json`・`run.mjs` | 人。入口を Node.js に移す |
 | `agents/` | `core/agents/` | 機械 |
-| `assets/`（convert-doc、anaguma） | `core/assets/` | 機械。維持するのは convert-doc だけ。anaguma の分は決まっておらず、生成が `LAYOUT_ENTRY` で止まる（[決まっていないこと](README.md#決まっていないこと)） |
+| `assets/`（convert-doc、anaguma） | `core/assets/` | 機械。維持するのは convert-doc だけ。anaguma の分は、手直しで `core/skills/audit-report/assets/` へ移す |
 | `evals/`、`tests/` | `core/` の同じ場所 | 機械。配布物には入れない |
 | `LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses/` | `core/` の同じ場所 | 機械。全ての配布物に入れる |
 | BOM、CRLF | 取り除く、LF にする | 機械 |
@@ -62,7 +62,7 @@ git rev-parse origin/main:plugins/<名前>      # 台帳の source.tree と違�
 | `SECRET_VALUE`（秘密値の形） | anaguma 3、connector 1、credentials-manager 2、investigation 1、skill-router 9 | 試験や説明のための架空の値。形を崩すか、試験の中で組み立てる |
 | `INVISIBLE_TEXT`（見えない文字） | convert-doc 2 ファイル、skill-router 1 ファイル | 文字の番号の表記に替える |
 | `HOST_EXPANSION`（Claude Code が置換・実行する形） | connector の `render-check` | 形を崩すか、資料へ移す |
-| `LAYOUT_ENTRY`（直下の `assets/`） | anaguma | 利用者の決定を待つ（[決まっていないこと](README.md#決まっていないこと)） |
+| `LAYOUT_ENTRY`（直下の `assets/`） | anaguma | 使う Skill の `assets/` へ移す（利用者の決定） |
 
 extension-toolkit では、変換した後に次の 11 ファイルを消した。
 
@@ -94,26 +94,50 @@ extension-toolkit では、変換した後に次の 11 ファイルを消した�
 | 生成の既定の配布先 | Claude Code と Codex | 加えて標準版。Copilot CLI は明示したときだけ | 動作の変更 |
 | 版の決まり | 全てのコミットで上げる | 配布物が変わったら上げる | 方針の変更 |
 
-### 3.2 ほかの 12 プラグイン（見込み。取り込むときに確定する）
+### 3.2 ほかの 13 プラグイン（フェーズ 2 で確定）
 
-| 差 | 対象 |
-|---|---|
-| Codex 版にコマンドの入口が無い。旧形式では、導入のときに Skill へ変換されることがある（資料による。extension-toolkit では、Codex 0.180.0 の一覧に、コマンドから作られた Skill は現れなかった） | コマンドを持つ全てのプラグイン。同じ入口の Skill は 4 章の表。変換されていたかは、取り込みのときに基準として採る |
-| Codex 版で、フックの再承認とデータ領域の変更が要る | フックを持つ 4 プラグイン |
-| 制限を表せない配布先で、Skill が未対応になる | anaguma の 8 件 |
-| Copilot CLI 版と標準版が、新しい公開範囲として加わる | 全て |
-| Claude Code 用と Codex 用で説明文が違う | 今の 13 件のうち 10 件。共通の既定は Codex 用にする |
-| 守りの判定で、ホームを確かめられないときの扱い（今は通す、新しいランチャーは止める） | anaguma |
+共通の差。どれも、決まりか利用者の決定による。
 
-## 4. コマンド 55 件
+| 差 | 対象 | 扱い |
+|---|---|---|
+| Copilot CLI 版と標準版が、新しい公開範囲として加わる | anaguma を除く 12 件 | 承認待ちに記載。フックは入れない |
+| 作業領域が Git の除外の設定に入っていないと、止まっていた | 作業領域に書く全て | 利用者に確かめて続ける（設計書 7.1 節）。止まるままにした所は [5 章](#5-保存先と未除外の扱い) |
+| 採番・ロック・`progress.md` を、共有のスクリプトが書く。日付は、案件のタイムゾーンか日本時間 | 作業 ID を使う全て | 設計書 7.2 節 |
+| 作業 ID を採れない場所（Git の外、コミットの無いリポジトリ、ブランチの上にいない状態）で止まる | coding、deep-code-review、deep-test、project-harness、connector の ProjectBoard など。Git の外では、convert-doc・meeting-minutes・connector の ailead は使える。investigation は、どこでも使える | 旧構成には、止まる決まりが無かった。続けるかは、利用者に確かめる |
+| 動作要件が Node.js 24 以上、Git 2.26 以上（deep-code-review は 2.31、investigation・project-harness は 2.30）、Python 3.11 以上になる | 全て（Python は使うものだけ） | README に記載 |
+| Python の依存を、版と SHA-256 で固定する | Python のライブラリを使う 8 件（anaguma と project-harness は、前から固定していた） | 導入し直しになる |
+| Codex 版で、フックの再承認が要る | credentials-manager、project-harness、skill-router（extension-toolkit も同じ） | README と告知 |
+| Codex 版に、コマンドの入口が無い。旧形式では、導入のときに Skill へ変換されることがある（資料による。移行前の一覧には、コマンドから作られた Skill は現れなかった） | コマンドを持つ全て | 同じ入口の Skill は 4 章の表 |
+| 通知の先頭の標識が `[<名前>:<機能 ID>]` になる。何も知らせなかった理由は、標準エラー出力に残す | フックを持つ 4 件 | 文面の変更 |
+| ホストで違うことを、`references/host.md` と配布先ごとの導入手順に分けた | 全て | 文面の変更 |
+
+プラグインごとの主な差。全ての差と、確かめたことは、それぞれの記録にある。
+
+| プラグイン | 版 | 利用者に見える主な差 |
+|---|---|---|
+| [`session-usage`](plugins/session-usage.md) | 3.1.10 → 4.0.0 | 集計を Node.js 版に一本化した。Python 版にしか無かった動作（最新のセッションの自動選択、モデルごとの呼び出し回数、所要時間）は無くなる |
+| [`meeting-minutes`](plugins/meeting-minutes.md) | 2.0.27 → 3.0.0 | Git の外では、指定したフォルダだけに書く。独立査読の記録を、前の版でも読める形で残す |
+| [`coding`](plugins/coding.md) | 2.0.16 → 3.0.0 | 実装と設計を始めるのに、Node.js 24 が要る。ブランチ方針は、再開したときも、コードを変える前に確かめる |
+| [`deep-code-review`](plugins/deep-code-review.md) | 2.3.1 → 3.0.0 | レビューを始めるのに、Node.js 24 が要る。チームレビューの手順を、今の Claude Code の道具に合わせた |
+| [`deep-test`](plugins/deep-test.md) | 3.2.6 → 4.0.0 | ログイン状態を `.agent/.local/plugins/deep-test/` に置く。ログインを伴う試験のトレース・HTML レポート・動画を、証跡に入れない |
+| [`investigation`](plugins/investigation.md) | 0.10.0 → 1.0.0 | 作業 ID と進捗が、ほかのプラグインと同じ形になる。案件の規則が作業領域を除外から戻していても、知らせて続ける |
+| [`convert-doc`](plugins/convert-doc.md) | 5.3.2 → 6.0.0 | HTML のコメントで、HTML・PDF・PowerPoint の出力が崩れる不具合を直した。CSS と JavaScript の軽量化のライブラリをやめた |
+| [`maintenance`](plugins/maintenance.md) | 1.2.15 → 2.0.0 | 何にも効かなくなっていた旧い整理設定（`cleanup-config.sh`）を外した。Codex の全件更新でも、認証情報を持ち得るフォルダを確かめる。`.npmrc` などを、設定の同期から外す |
+| [`connector`](plugins/connector.md) | 3.2.17 → 4.0.0 | ProjectBoard の Cookie の置き場が除外されていなくても、警告だけで続ける。ProjectBoard への書き込みが、WSL のある Windows でも動く |
+| [`project-harness`](plugins/project-harness.md) | 4.5.3 → 5.0.0 | 作業 ID のスクリプトは、書き込むときに `--owner` が要る。除外の設定に入っていなくても、`check`・`snapshot`・撮影などが止まらない |
+| [`credentials-manager`](plugins/credentials-manager.md) | 3.1.14 → 4.0.0 | Codex で、道具を使う直前の知らせがモデルに届くようになる。検出に Bash と jq が要らない。Node.js が無いとき、検出が働いていないことは知らされない |
+| [`skill-router`](plugins/skill-router.md) | 2.2.3 → 3.0.0 | カタログの新旧の両方の形を読む。評価例の言い回しによる加点が無くなり、言い換えへの推薦が弱まる |
+| [`anaguma`](plugins/anaguma.md) | 0.1.1 → 1.0.0 | Claude Code 版だけになる。診断中に、守りが判定できないときは止める |
+
+## 4. コマンド 56 件
 
 Claude Code 版では全て維持する。ほかの配布先には出さず、右の Skill が同じ入口を担う。Skill を持たないコマンドは無い。
 
 | プラグイン | コマンド | Claude Code 版 | ほかの配布先で同じ入口を担う Skill | 備考 |
 |---|---|---|---|---|
-| `anaguma` | `audit` | 維持 | `orchestrator-audit` | 内部用の指定があるので、Codex 版と標準版では入口が無い（未決定） |
-| `anaguma` | `check-refs` | 維持 | `maintain-references` | 内部用の指定があるので、Codex 版と標準版では入口が無い（未決定） |
-| `anaguma` | `retest` | 維持 | `orchestrator-audit`（再試験） | 内部用の指定があるので、Codex 版と標準版では入口が無い（未決定） |
+| `anaguma` | `audit` | 維持 | — | Claude Code 版だけを出す |
+| `anaguma` | `check-refs` | 維持 | — | 同じ |
+| `anaguma` | `retest` | 維持 | — | 同じ |
 | `coding` | `coding` | 維持 | `orchestrator-coding` |  |
 | `coding` | `design` | 維持 | `orchestrator-design` |  |
 | `connector` | `ailead-read` | 維持 | `ailead` |  |
@@ -148,64 +172,60 @@ Claude Code 版では全て維持する。ほかの配布先には出さず、�
 | `deep-test` | `test-retest` | 維持 | `orchestrator-test`（再試験） |  |
 | `deep-test` | `test` | 維持 | `orchestrator-test` |  |
 | `extension-toolkit` | `extension` | 維持 | `native-toolkit`（種別を見て、担当のスキルへ渡す） |  |
+| `investigation` | `investigate` | 維持 | `orchestrator-investigation`（新しい問い）・`recheck-findings`（過去の調査の続きと再検証） |  |
 | `maintenance` | `cleanup-config` | 維持 | `cleanup-workspace`（設定の表示と変更） |  |
 | `maintenance` | `sync-map-delete` | 維持 | `sync-settings` |  |
 | `maintenance` | `sync-map-list` | 維持 | `sync-settings` |  |
 | `maintenance` | `sync-map-set` | 維持 | `sync-settings` |  |
 | `maintenance` | `sync-pull` | 維持 | `sync-settings` |  |
 | `maintenance` | `sync-push` | 維持 | `sync-settings` |  |
-| `maintenance` | `update-all` | 維持 | `plugin-updater` |  |
-| `maintenance` | `update` | 維持 | `plugin-updater` |  |
+| `maintenance` | `update-all` | 維持 | `plugin-updater` | Codex 版だけ。Copilot CLI 版と標準版には、更新の手順が無い |
+| `maintenance` | `update` | 維持 | `plugin-updater` | 同じ |
 | `meeting-minutes` | `minutes-docx` | 維持 | `minutes-composer` |  |
 | `meeting-minutes` | `minutes-md` | 維持 | `minutes-composer` |  |
 | `project-harness` | `define` | 維持 | `harness-define` |  |
 | `project-harness` | `init` | 維持 | `harness-init` |  |
 | `project-harness` | `update` | 維持 | `harness-update` |  |
 | `session-usage` | `session-usage` | 維持 | `usage-report` |  |
-| `skill-router` | `router-embedding-cache` | 維持 | `skill-router` |  |
-| `skill-router` | `router-rebuild` | 維持 | `skill-router` |  |
-| `skill-router` | `router-status` | 維持 | `skill-router` |  |
-| `skill-router` | `router-toggle` | 維持 | `skill-router` |  |
+| `skill-router` | `router-embedding-cache` | 維持 | `skill-router` | Codex 版だけ。Copilot CLI 版と標準版には、自動推薦が無い |
+| `skill-router` | `router-rebuild` | 維持 | `skill-router` | 同じ |
+| `skill-router` | `router-status` | 維持 | `skill-router` | 同じ |
+| `skill-router` | `router-toggle` | 維持 | `skill-router` | 同じ |
 
 フェーズ 1 で、extension-toolkit に `restructure` を足した（担う Skill は `restructure-toolkit`）。
 
 ## 5. 保存先と、未除外の扱い
 
-- 現行の保存先は [一覧](inventory-storage.md) にした。新しい決まりと違う置き場は「旧配置」として、当面そのまま読み書きする。移し替えは、配布形式の移行とは別の変更で、プラグインごとに、本人の明示の操作で行う。
-- 作業領域が Git の除外の設定に入っていないと止まる箇所は [一覧](inventory-ignore-stops.md) にした。認証情報を置く箇所は、止めるままにする。connector の 3 件、credentials-manager の 9 件と、`auth.json` を持ち得る Codex の設定フォルダを扱う maintenance の `update`（一覧の 確-17）である。deep-test が `tests/.auth/*.json` に置くセッションの素材は、今は何も確かめていないので、取り込みのときに停止を足すかを決める。ほかは、利用者に確かめて続ける形に直す。extension-toolkit の分はフェーズ 1 で直した。ほかは、各プラグインの取り込みのときに直す。
-- connector の作業用環境の検査を緩めると、ログイン済みの Cookie を、除外されていない場所へ置けるようになる。先に、取得回を作るスクリプトの側に停止を足してから緩める。
+- 現行の保存先は [一覧](inventory-storage.md) にした。新しい決まりと違う置き場は「旧配置」として、そのまま読み書きする。移し替えは、配布形式の移行とは別の変更で、プラグインごとに、本人の明示の操作で行う。保存先を変えたのは、deep-test のログイン状態だけである（[3 章](#3-公開範囲と動作の差)）。
+- 作業領域が Git の除外の設定に入っていないと止まっていた箇所は、利用者に確かめて続ける形に直した。[一覧](inventory-ignore-stops.md)の提案のとおりで、作業領域に追跡済みのファイルがあるときと、経路にリンクがあるときに止まる動作は残してある。
+- 止まるままにしたのは、保存済みの認証情報を扱う箇所である。connector の 3 件（停-03〜05）、credentials-manager の 9 件（停-12〜20）と、`auth.json` を持ち得る案件の中の Codex の設定フォルダを扱う maintenance の `update`（確-17）。
+- 短時間だけ使うもの（connector のログイン済みの Cookie）と、試験のログイン状態（deep-test）は、利用者の決定により、止めずに警告だけにする。設計書 7.1 節と 7.4 節の例外に当たる。
 
-## 6. 切替の順序（未決定。案）
+## 6. 切替の順序
 
-**フェーズ 2 の始めに、利用者に確認する。** 下は、危険の小さいものから進める案で、まだ決まっていない。
+取り込んだ順と同じにする（利用者の決定。2026-12-27）。
 
-| 順 | プラグイン | 理由 |
+| 順 | プラグイン |
+|---|---|
+| 1 | `extension-toolkit` |
+| 2 | `session-usage`、`meeting-minutes`、`coding`、`deep-code-review`、`deep-test`、`investigation`（この順） |
+| 3 | `convert-doc`、`maintenance`、`connector`（この順） |
+| 4 | `project-harness`、`credentials-manager`、`skill-router`（この順） |
+| 5 | `anaguma`。先に、Codex のカタログから外す（`withdraw --target codex`） |
+
+切替は、構造変更ブランチの上で順に行い、main へは最後に一括で反映する（[ADR 0003](../adr/0003-migration.md) の「公開の順序」）。利用者には、全ての切替が同時に届く。
+
+設計書 11.1 節は、カタログの新旧の両方の形を読める skill-router を、最初の切替より前に掲載しておくことを求める。先に main へは出さず、一括の公開で届けると、利用者が決めた（2026-12-27）。このため、次の影響がある。
+
+| 誰に | 影響 | 知らせ方 |
 |---|---|---|
-| 1 | `extension-toolkit` | 道具そのもの。フェーズ 1 で作り替えが済む |
-| 2 | `skill-router` | カタログの参照先と導入済みの manifest を読む。ほかのプラグインを切り替える前に、新旧の両方の形に対応した版を掲載しておく必要がある |
-| 3 | `session-usage`、`meeting-minutes` | 小さく、フックが無い |
-| 4 | `coding`、`deep-code-review`、`deep-test` | フックが無い。役割定義が多い |
-| 5 | `convert-doc`、`maintenance`、`connector` | 状態か外部との接続を持つ。connector は Cookie の扱いの決定が要る |
-| 6 | `project-harness`、`credentials-manager` | フックを持つ。必須機能の決定が要る |
-| 7 | `anaguma` | 守りのフックと第三者の資料を持ち、決まっていない事項が最も多い |
-
-取り込みの順は、切替の順と同じでなくてよい。取り込むと旧構成は凍結の対象になるが、main での開発が続く間は、取り込み直して差を埋める。
-
-切替は、構造変更ブランチの上で順に行い、main へは最後に一括で反映する（[ADR 0003](../adr/0003-migration.md) の「公開の順序」）。このとき、設計書 11.1 節の「skill-router を新旧の両方に対応させ、その版を、最初の切替の前に掲載しておく」との間に、決めることが 1 つ残る。
-
-| 案 | 内容 | 影響 |
-|---|---|---|
-| A（推奨） | 新旧の両方を読める skill-router を、旧構成のまま main で先に公開する。ふつうの開発として進める | 一括の公開の時点で、多くの利用者が対応した版を持っている |
-| B | skill-router も、一括の公開で同時に届ける | 対応した版へ更新するまで、手動の推薦（`suggest.mjs`）が失敗し、Codex の登録の照合から、切り替えたプラグインが消える |
-
-どちらでも、公開のときに、ルートの README で skill-router の更新が要ることを知らせる。
+| カタログだけが新しくなり、skill-router がまだ前の版の利用者 | 手動の推薦（`suggest.mjs`）が、参照先の形の違いで失敗し、候補を返さない。Codex では、索引から、切り替えたプラグインが消える。skill-router を 3.0.0 以上に更新すると直る | ルートの README と、公開のときの告知 |
 
 ## 7. 新構成に合わせて直す、ほかの場所
 
 | 場所 | 直すこと | 時期 |
 |---|---|---|
-| skill-router | `./plugins/<名前>` の参照先と `.codex-plugin/plugin.json` を読む処理を、新旧の両方に対応させる | 最初の切替の前 |
-| CI と `tests/` の、`plugins/` を前提にした検査 | [一覧](inventory-checks.md) の案に沿って、付け替えるか止める | 最初の切替の前 |
+| CI と `tests/` の、`plugins/` を前提にした検査 | [一覧](inventory-checks.md) の案に沿って、付け替えるか止める。それまでは、構造変更ブランチに宛てた PR では動かさない（[ADR 0005](../adr/0005-mixed-checks.md)） | 最初の切替の前（フェーズ 3） |
 | ルートの README | 3 つのカタログ、最低対応版、動作を確認した版、制限の表を足す（`switch`・`sync-readme` が生成する）。告知（再承認、データ領域、コマンドの入口、Node.js と Git Bash、macOS が対象外であること）を書く | 切替と同時 |
 | SECURITY.md | 報告先、対応の期限、代行者 | 内容が決まってから（公開の前） |
 | 利用者の端末のルール（`~/.claude/rules/skills/` の 2 件） | `plugins/*/…` で発火する設定を、`sources/*/core/…`・`client-adapters/…` にも広げる | 利用者に依頼する |

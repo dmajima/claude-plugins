@@ -12,7 +12,7 @@
 
 走査する検査は 48 件ある。提案は、付け替えるが 33 件、止めるが 15 件。未確認の点は 6 件（4 章）。切替とは関係なく、今の木で落ちると分かったものが 2 件ある（1.5 節の 4 の `actions_policy.py` と、A23）。
 
-## フェーズ 1 で済んだこと
+## 調べた後に済んだこと
 
 本文は調べた時点の記録で、下の分は、その後に直した。
 
@@ -21,10 +21,12 @@
 | A1・A2 | CI は、新旧の混在に対応した検査器（`tooling/toolkit.mjs` の `check`・`layout`）を呼ぶ。旧 `plugins/extension-toolkit` の検査器は、CI から呼ばない |
 | T1〜T3 | 新構成の extension-toolkit では、`scaffold.mjs`・`run_checks.py`・版の照合を、新旧の両方に対応させた。旧 `plugins/extension-toolkit` の側は、撤去まで変えない |
 | 1.5 節の 4 と 5 | `actions_policy.py` を、今の契機とジョブに合わせた |
+| CI のジョブ | 旧構成の試験を `former`（1.1 節の手順のうち、全体の検査を除いたもの）に移し、`screens`・`investigation` と合わせて、構造変更ブランチに宛てた PR では動かさないようにした。`plugins/` が main の写しのままであることは、`packages` の検査が確かめる。main では今までどおり動く |
+| 新構成の試験 | プラグインごとの試験を `tests/v100/plugins/` に置き、CI の `plugins` で動かす。生成した配布物だけを見るので、切り替えても落ちない |
+| `tests/v100/work/` | 前の版との交互の書き込みを確かめる試験が `plugins/` を読んでいたのをやめ、検体の写し（`tests/v100/work/former/`）を持たせた |
+| investigation | main に後から加わった。専用の試験は [3.1 節](#31-専用の試験) に足した。1 章と 2 章の件数には入れていない |
 
-`tests/v100/work/` の試験のうち 5 件は、前の版との交互の書き込みを確かめるために、`plugins/project-harness` と `plugins/maintenance` のスクリプトを読む（`bench.mjs`）。この 2 つを切り替えるときに、検体として写しを持たせるか、止める。
-
-main に加わった investigation の試験（`tests/investigation/` と CI の手順）は、まだ表に入れていない。フェーズ 2 の始めに足す。
+切り替えるときに止めてよい旧い試験は [3.3 節](#33-新しい試験と切り替えるときに止めてよい旧い試験) にまとめた。
 
 ## 用語
 
@@ -255,6 +257,7 @@ main に加わった investigation の試験（`tests/investigation/` と CI の
 | deep-code-review | 2 | `tests/wave3/review.mjs` | :111 | B2、B4、B5、B11 | なし |
 | deep-test | 3 | `tests/wave3/report.mjs` | :100-101、:112 | B1、B2、B3、B5 | なし |
 | extension-toolkit | 5 | `tests/wave1/generation.mjs` | :51、:53、:55-56、:95、:98 | B1、B7、B9（`--hosts` だけ）、B10 | なし |
+| investigation（`b6e8cfa4`） | 32（ほかに検体 5） | `tests/investigation/ledger.test.mjs` | ジョブ `investigation` の全部（2 つの OS、Node.js 22 と 24） | なし | `skills/orchestrator-investigation/evals/demo.sh` |
 | maintenance | 3 | `tests/wave2/cleanup.mjs` | :59 | B8、B10、B13 | なし |
 | meeting-minutes | 7 | `tests/wave3/minutes.mjs` | :110 | B1、B6、B15、B16 | なし |
 | project-harness | 31（ほかに検体 73） | `tests/harness/compat.mjs`、`tests/extra/design.mjs` | :54、:57、:60-64、:114-116、:126-132、`screens` の全部、`isolated-cli` の :227 | B5、B9、B12、B13 | なし |
@@ -303,6 +306,29 @@ main に加わった investigation の試験（`tests/investigation/` と CI の
 | **合計** | 94 | 34 | 13 | 55 | 809 | 270 | 506 | 222 | 383 | 1,414 |
 
 固定している場所: スキル 94 は `portability.mjs:62` と `dispatch.mjs:50`、役割 34 は `portability.mjs:63`、フック 13 は `portability.mjs:64`、コマンド 55 は `portability.mjs:66` と `repair/router.mjs:11`、809 と 270（245 + 25）は `business/run.mjs:38-41`、506 は `inputs.mjs:52-53`、222 は `business/run.mjs:62` と `branches.json`、その他 383 は `business/run.mjs` の 260（:68、:89）と anaguma の 123（:65）の和。
+
+### 3.3 新しい試験と、切り替えるときに止めてよい旧い試験
+
+フェーズ 2 で、旧い試験の場面を新しい試験へ移した。移した先と、期待を変えた所は、[プラグインごとの記録](plugins/) にある。「自分の分」は、複数のプラグインを見る試験のうち、そのプラグインの場面だけ。
+
+| プラグイン | 新しい試験（`tests/v100/plugins/` から） | 止めてよい旧い試験 | 自分の分だけ止めてよいもの |
+|---|---|---|---|
+| anaguma | `anaguma/` | 無い（CI に登録していない） | — |
+| coding | `coding.test.mjs` | `tests/wave2/coding.mjs`、`tests/validation/conventions-read.mjs` | B4 |
+| connector | `connector.test.mjs`、`connector/` | `tests/validation/services_fetch.py`、`verify_offline.py`、`check-routes.mjs`、`tests/business/paired/projectboard-safety.mjs` | B1、B2、B3、B5、B11、`tests/business/services.mjs` |
+| convert-doc | `convert-doc.test.mjs`、`convert-doc/` | `tests/continuity/convert.mjs`、`tests/validation/doc_extract.py`・`doc_render.py` | B1、B6、B9 |
+| credentials-manager | `credentials-manager/` | `tests/wave4/credentials.mjs`、`tests/validation/services-hooks.mjs`、`tests/extra/vault.py` | B1、B7、B14 |
+| deep-code-review | `deep-code-review.test.mjs` | `tests/wave3/review.mjs`、`tests/validation/quality-output.mjs`、B4 | B2、B5、B11 |
+| deep-test | `deep-test.test.mjs`、`deep-test/` | `tests/wave3/report.mjs`、`tests/repair/archive.mjs`、`tests/validation/quality-report.mjs` | B1、B2、B3、B5 |
+| investigation | `investigation/` | `tests/investigation/` の全部、`demo.sh` | — |
+| maintenance | `maintenance.test.mjs` | `tests/wave2/cleanup.mjs`、`tests/validation/services-sync.mjs`・`services-updater.mjs` | B8、B10、B13 |
+| meeting-minutes | `meeting-minutes.test.mjs` | `tests/wave3/minutes.mjs`、`tests/validation/services_subtitles.py`、`tests/business/live/render_edges.py` | B1、B6 |
+| project-harness | `project-harness/` | `tests/harness/` の全部、`tests/extra/` の `design*`・`capture*`（`design-hosts.mjs` を除く）、`tests/wave2/harness.mjs`・`work.mjs`、`tests/wave3/handoff.mjs`、`tests/wave0/handoff.mjs --generated`、`tests/continuity/legacy.mjs`、`tests/native/legacy.mjs`、`tests/validation/conventions-freshness.mjs` | B5、B9、B12、B13 |
+| session-usage | `session-usage.test.mjs` | `tests/wave4/usage.mjs`、`tests/validation/usage.mjs` | B3、B8 |
+| skill-router | `skill-router/` | `tests/parity/router.mjs`、`tests/business/paired/router-safety.mjs`・`router-toggle.mjs`、`tests/wave4/router.mjs` | B1、B12、B14 |
+
+- 実際のモデルの応答を採点する試験（`tests/business/` の大半）と、実機の CLI で導入する試験（A8〜A19）は移していない。フェーズ 3 の段 (c) で決める。
+- CI の convert-doc の依存の一覧（1.5 節の 3）は、`sources/convert-doc/core/scripts/setup/requirements.txt` に替わる。
 
 ## 4. 未確認の点
 

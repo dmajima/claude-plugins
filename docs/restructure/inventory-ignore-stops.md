@@ -5,6 +5,7 @@
 - 対象: 基準コミット 56618a56 の作業ツリー（変更なし）。行番号とハッシュはこの版のもの
 - パス: 断りが無ければ `plugins/` からの相対。`tests/…` で始まるものだけはリポジトリのルートから
 - 調査日: 2026-12-26
+- 後から main に加わった investigation は、`b6e8cfa4` の内容で [2.15 節](#215-investigation)に足した。1 章と 2 章の件数には入れていない
 
 ## 数え方と用語
 
@@ -263,6 +264,17 @@ coding のスクリプトは `references/scripts/conventions/read.mjs` の 1 本
 | `deep-test/skills/test-fixture/`（`SKILL.md:119`・`151`、`references/fixture-patterns.md:150-157`、`references/fixture-procedures.md:106`・`112`）と `deep-test/references/playwright-test.md:168`・`199` | 試験の対象のリポジトリの `tests/.auth/*.json`（セッショントークンを含む storageState） | 無し。`.gitignore` への追記を提案するだけで、対話でも非対話でも止まらない |
 | `maintenance/references/scripts/update/codex-update.mjs:29-32` | 案件の中の Codex の設定フォルダ（確-17） | 場所とリンクだけ |
 | `connector/skills/ailead/references/scripts/fetch/fetch_share.py:296` | 会議の動画の URL（共有キーを含む）を `metadata.json` に保存。認証の要らない公開共有リンクだが、画面には出さない扱い（`references/procedures.md:111`） | Git は見ない。未除外は、前の手順の停-02 が見ている |
+
+### 2.15 investigation
+
+止まるのは 2 件（スクリプト 1、手順書 1）。どちらも、確認して続けることを提案する。確認だけの箇所は無い。
+
+| 番号 | 場所（種類） | 確かめること | 未除外のときの動き | 呼び出し元 | 置くデータ（認証情報・セッションの素材） | 提案と理由 | 裏付け |
+|---|---|---|---|---|---|---|---|
+| 停-50 | `investigation/references/scripts/ledger/store.mjs:56`（スクリプト） | 未除外（52-56）・追跡済み（51）・リンク（43） | 除外の設定が無いだけなら、`.agent/.local/.gitignore`（`/*`）を自分で置いて続ける（54-55）。それでも除外されないとき（同じ場所に、案件の決めた別の `.gitignore` がある場合など）だけ、終了コード 1。「a rule of this repository brings .agent/.local/ back into Git. Ask the user to exclude it, …」 | `ledger/commands.mjs:73`（書き込む操作の全部）・`227`（`start`）・`261`（`copy`） | 台帳、伏せ字をした引用、報告書、渡されたログと文書（`inputs/`）、リポジトリの複製、伏せた値の指紋。認証情報なし（保存しない規定） | 確認して続ける。認証情報を置かないため | 試験（`tests/investigation/ledger.test.mjs`） |
+| 停-51 | `investigation/references/workflow.md:52`（手順書） | 未除外・追跡済み | 「`start` が `already tracks files` か `brings .agent/.local/ back into Git` と止まったら、出力を利用者に見せて、どう直すかを聞く。リポジトリの設定を自分で変えない」 | orchestrator-investigation（標準と徹底） | 停-50 と同じ | 確認して続ける。停-50 の説明のため | 文言 |
+
+`references/handoff.md:47` は、渡した先のプラグインが除外の設定を求めることがあるという説明で、件数に入れていない。
 
 ## 3. 複製の一致
 

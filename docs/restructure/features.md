@@ -38,6 +38,27 @@
 | MCP サーバー `local-inspector` | 必須（同上） | 未実施（フェーズ 3） |
 | フック `edit-advice` | 必須（Claude Code・Codex）。Copilot CLI は任意 | 未実施。起動の形は extension-toolkit と同じ |
 
-## 4. ほかの 12 プラグイン
+## 4. ほかの 13 プラグイン
 
-取り込むときに、この表に足す。フックを持つ 4 プラグイン（anaguma、credentials-manager、project-harness、skill-router）の必須機能は、切替の前に利用者が決める。
+必須の機能は [対象表](targets.md) の 1 章と 2 章。フェーズ 2 では、段 (a) と (b) に加えて、実機の発見一覧と、フックの文がモデルに届くことだけを、移行前の基準と比べた。
+
+| プラグイン | 必須の機能 | 発見一覧（Claude Code） | 発見一覧（Codex） | フックの到達（Claude Code） | フックの到達（Codex） |
+|---|---|---|---|---|---|
+| `anaguma` | Skill 8、フック 4 | Windows 動かさない、Debian 合格 | 出さない | Windows 動かさない、Debian — | 出さない |
+| `coding` | Skill 11 | 合格 | 合格 | — | — |
+| `connector` | Skill 9 | 合格 | 合格 | — | — |
+| `convert-doc` | Skill 6 | 合格 | 合格 | — | — |
+| `credentials-manager` | Skill 3、フック 3 | 合格 | 合格 | 合格 | 合格 |
+| `deep-code-review` | Skill 10 | 合格 | 合格 | — | — |
+| `deep-test` | Skill 15 | 合格 | 合格 | — | — |
+| `investigation` | Skill 2 | 合格 | 合格 | — | — |
+| `maintenance` | Skill 3 | 合格 | 合格 | — | — |
+| `meeting-minutes` | Skill 6 | 合格 | 合格 | — | — |
+| `project-harness` | Skill 7、フック 1 | 合格 | 合格 | 合格 | 合格 |
+| `session-usage` | Skill 2 | 合格 | 合格 | — | — |
+| `skill-router` | Skill 2、フック 2 | 合格 | 合格 | 合格 | 合格 |
+
+- Windows 11 と、Debian 12 のコンテナ（通信なし）の、隔離した設定と模擬のモデル（2.1.358 (Claude Code)、codex-cli 0.180.0）で、ローカルのカタログから導入して確かめたもの（`tests/v100/hosts/plugin-hooks.mjs`）。「合格」は、両方の OS で合格したもの。「—」は、確かめる対象が無いもの。
+- anaguma のフックは、OS のアカウントのホームにある診断の記録を見るので、開発機（Windows）では動かさない。
+- Skill の発見から成果物までの試験、デスクトップアプリ、GitHub 経由の導入、実際のモデルでの確認は、フェーズ 3 で行う。
+- 切替の条件は、どれもまだ満たしていない。
