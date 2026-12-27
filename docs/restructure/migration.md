@@ -102,6 +102,7 @@ extension-toolkit では、変換した後に次の 11 ファイルを消した�
 |---|---|---|
 | Copilot CLI 版と標準版が、新しい公開範囲として加わる | anaguma を除く 12 件 | 承認待ちに記載。フックは入れない |
 | 作業領域が Git の除外の設定に入っていないと、止まっていた | 作業領域に書く全て | 利用者に確かめて続ける（設計書 7.1 節）。止まるままにした所は [5 章](#5-保存先と未除外の扱い) |
+| 除外されているかの確かめ。`.gitignore` に、CRLF の空行か空白だけの行があると、除外していなくても「除外済み」と読み違え、止まらずに書いていた（Windows の既定の設定で起きやすい） | connector、convert-doc、credentials-manager、deep-code-review、deep-test、investigation、maintenance、meeting-minutes、project-harness、skill-router（extension-toolkit も同じ） | 不具合の修正。フォルダと、その中に書くファイルの両方を尋ねる |
 | 採番・ロック・`progress.md` を、共有のスクリプトが書く。日付は、案件のタイムゾーンか日本時間 | 作業 ID を使う全て | 設計書 7.2 節 |
 | 作業 ID を採れない場所（Git の外、コミットの無いリポジトリ、ブランチの上にいない状態）で止まる | coding、deep-code-review、deep-test、project-harness、connector の ProjectBoard など。Git の外では、convert-doc・meeting-minutes・connector の ailead は使える。investigation は、どこでも使える | 旧構成には、止まる決まりが無かった。続けるかは、利用者に確かめる |
 | 動作要件が Node.js 24 以上、Git 2.26 以上（investigation・project-harness は 2.30、deep-code-review は 2.31、anaguma は 2.38）、Python 3.11 以上（anaguma は 3.9、project-harness の撮影は 3.12〜3.14）になる | 全て（Python は使うものだけ） | README に記載 |
