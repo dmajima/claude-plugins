@@ -22,7 +22,7 @@
 登録は、[登録の条件](playwright-mcp.md) を満たし、本人が個別に許可したときだけ、利用者が `/mcp` の画面で行う。名前は `playwright`、起動の命令は次のとおり。`$SESSION_DIR` は、今の作業フォルダの絶対パスに置き換えて伝える。
 
 ```text
-npx @playwright/mcp@latest --headless --output-dir "$SESSION_DIR/workspace/deep-test/playwright"
+npx @playwright/mcp@latest --headless --ignore-https-errors --output-dir "$SESSION_DIR/workspace/deep-test/playwright"
 ```
 
 Windows で `npx` を直接起動できないときは、`npx` の部分を `cmd /c npx` に替える。

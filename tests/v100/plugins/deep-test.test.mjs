@@ -34,12 +34,16 @@ describe('deep-test 配布物の中身', () => {
   })
 
   test('Playwright MCP の登録の命令は、そのホストの補足にだけある', () => {
-    const wanted = { 'claude-code': /claude mcp add playwright -s local -- npx @playwright\/mcp@latest /, codex: /codex mcp add playwright -- npx @playwright\/mcp@latest / }
+    // 起動の命令は、どの配布先でも同じ。証明書の誤りを無視する指定を、いつも付ける（利用者の決定 D31）。
+    const command = 'npx @playwright/mcp@latest --headless --ignore-https-errors --output-dir "$SESSION_DIR/workspace/deep-test/playwright"'
+    const wanted = { 'claude-code': `claude mcp add playwright -s local -- ${command}`, codex: `codex mcp add playwright -- ${command}` }
+    assert.ok(read('references/playwright-mcp.md').includes(`\n${command}\n`))
+    assert.match(read('references/playwright-mcp.md'), /^\| `--ignore-https-errors` \| 必須 \|/m)
     for (const target of allTargets) {
       const found = filesUnder(packaged('deep-test', target)).filter(path => path.endsWith('.md') && /(claude|codex) mcp add/.test(read(path, target)))
       assert.deepEqual(found, wanted[target] ? ['references/host.md'] : [], target)
       const text = read('references/host.md', target)
-      if (wanted[target]) assert.match(text, wanted[target])
+      assert.ok(text.includes(`\n${wanted[target] ?? command}\n`), target)
       if (target === 'codex') assert.doesNotMatch(text, /-s local|claude mcp/)
       // 登録しても、同じセッションでは使えない。どのホストの補足にも、確かめ方と再開の仕方がある。
       assert.match(text, /resume/, target)

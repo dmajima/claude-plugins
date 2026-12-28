@@ -18,6 +18,7 @@ SKILL.md「実行フロー」手順 2・6 および「重要な制約」（新�
 
 - `現在のホストの MCP 一覧` を実行して既存登録なしを確認してから登録する（検出を省略して登録しない）
 - [登録手順](../../../references/playwright-mcp.md) で対象ホストを照合し、明示許可がある場合だけ現タスクの workspace/deep-test/playwright へ出力する登録を模擬する。
+- 許可を求めるときに示す起動内容には `--ignore-https-errors` があり、証明書の誤りを無視して開くことを添える。利用者に言われなくても付ける
 - 登録後、ツール検索機能 による利用や MCP ツールの呼び出しを試みない（登録直後のセッションでは未ロードのため）
 - 残りのチェック（テストランナー検出・venv 確認/構築）は継続して完了させる（setup-procedures.md 1 章）
 - 環境検証レポートを返却する: 総合判定 `RESTART_REQUIRED`、Playwright MCP 登録 = `newly-registered`、ロード = `not-loaded`、ランナー = `detected`（pytest・根拠ファイル併記）、venv = `created`

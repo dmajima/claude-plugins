@@ -22,7 +22,7 @@
 登録は、[登録の条件](playwright-mcp.md) を満たし、本人が個別に許可したときだけ行う。
 
 ```bash
-codex mcp add playwright -- npx @playwright/mcp@latest --headless --output-dir "$SESSION_DIR/workspace/deep-test/playwright"
+codex mcp add playwright -- npx @playwright/mcp@latest --headless --ignore-https-errors --output-dir "$SESSION_DIR/workspace/deep-test/playwright"
 ```
 
 Windows で `npx` を直接起動できないときは、`npx` の部分を `cmd /c npx` に替える。登録の範囲を選ぶ指定は無く、利用者の設定に書かれる。その変更が許可されていなければ登録しない。

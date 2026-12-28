@@ -9,12 +9,12 @@
 
 ## 1. 登録手順（新規登録時）
 
-現在のホストで既存登録がなく、ユーザーが登録先、起動内容、出力先を確認して個別に許可した場合に限る。`local-report` や非対話時は登録しない。
+現在のホストで既存登録がなく、ユーザーが登録先、起動内容、出力先を確認して個別に許可した場合に限る。起動内容には、証明書の誤りを無視して開くこと（`--ignore-https-errors`）を添えて示す。`local-report` や非対話時は登録しない。
 
 登録の仕方はホストによって違うので、[ホスト別の補足](host.md)に従う。ほかのホストの命令や設定を使わない。登録名は `playwright`、起動の命令はどのホストでも次のとおり。`SESSION_DIR` は現在のタスクの絶対パス。
 
 ```text
-npx @playwright/mcp@latest --headless --output-dir "$SESSION_DIR/workspace/deep-test/playwright"
+npx @playwright/mcp@latest --headless --ignore-https-errors --output-dir "$SESSION_DIR/workspace/deep-test/playwright"
 ```
 
 利用者設定への変更が許可されていない場合は登録しない。別タスクでの再利用禁止を事前に知らせ、使える権限とスコープが合わなければ未実施として返す。
@@ -23,7 +23,7 @@ npx @playwright/mcp@latest --headless --output-dir "$SESSION_DIR/workspace/deep-
 |------|------|------|
 | `--headless` | 必須 | ヘッドレス原則（セクション 7） |
 | `--output-dir '.agent/.local/work/<ID>/workspace/deep-test/playwright'` | 必須（固定） | raw 出力先の固定。対象タスクの基準ディレクトリの解決は data-locations.md 参照 |
-| `--ignore-https-errors` | 原則付けない | 隔離されたローカル試験環境の自己署名証明書に個別承認がある場合のみ追加 |
+| `--ignore-https-errors` | 必須 | 自己署名証明書を使うテスト環境でも、ページを開けるようにする。証明書の誤りがあっても開くので、証明書そのものの確認には使えない（セクション 7.3） |
 
 - Windows でホストが `npx.cmd` を直接起動できない場合は、確認済みの固定引数で `cmd /c npx` を使用する
 - 登録を行った場合は、必ずセクション 3 の再起動ハンドオフを実施する
@@ -115,7 +115,8 @@ npx @playwright/mcp@latest --headless --output-dir "$SESSION_DIR/workspace/deep-
 | 項目 | 規範 |
 |------|------|
 | スキーム | http / https のいずれも対象化できる |
-| 自己署名証明書 | `--ignore-https-errors`（登録時必須）により証明書エラーは無視される。ケース側での追加設定は不要 |
+| 自己署名証明書 | `--ignore-https-errors`（登録時必須）により証明書エラーは無視される。ケース側での追加設定は不要。前からある登録に付いていなくて開けないときは、登録を直さずに、そのケースを blocked とし、登録し直すかをユーザーに確認する |
+| 証明書の確認 | 期限切れや名前の不一致があっても開けるので、証明書が正しいことを、Playwright MCP で開けたことから判断しない。確認が要るケースは、証明書を検証する別の手段で行い、無ければ未実施とする |
 | 本番環境 URL | 既定で禁止（execution-policy.md 環境安全に従う） |
 
 ## 8. 関連 references

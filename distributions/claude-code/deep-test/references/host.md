@@ -22,7 +22,7 @@
 登録は、[登録の条件](playwright-mcp.md) を満たし、本人が個別に許可したときだけ行う。
 
 ```bash
-claude mcp add playwright -s local -- npx @playwright/mcp@latest --headless --output-dir "$SESSION_DIR/workspace/deep-test/playwright"
+claude mcp add playwright -s local -- npx @playwright/mcp@latest --headless --ignore-https-errors --output-dir "$SESSION_DIR/workspace/deep-test/playwright"
 ```
 
 Windows で `npx` を直接起動できないときは、`npx` の部分を `cmd /c npx` に替える。

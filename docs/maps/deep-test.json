@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "8a4679e7f3a9591515bfd4f156b528d68f285102",
-      "digest": "07d8aa6acfeffae98c5d73726b0ba2396a9034849708650f5cdb510145e88eec",
+      "tree": "763461e82024fa19559d2a19f5849f9a6d3d6fbc",
+      "digest": "5145e6a4a6ce34faaf9615004d586c1736bd2da9b951f3c25527880f994214d1",
       "files": 132,
-      "bytes": 1453293,
+      "bytes": 1454280,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -34,10 +34,10 @@
       ]
     },
     "codex": {
-      "tree": "f0ec51bd4decb235be2dc4766fad841a86232bd2",
-      "digest": "dc9a3e7d204982e212030d658f921f12f91ff2def141c258619095f55c72c4ff",
+      "tree": "4af4e152f963ebe78fbaf86bf5447867a5a78ac0",
+      "digest": "de132d54ccdd1db7ad4482d13e1acf43526fbf308b11f3e323eb498321cd1629",
       "files": 132,
-      "bytes": 1454726,
+      "bytes": 1455713,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -63,10 +63,10 @@
       ]
     },
     "copilot": {
-      "tree": "741b8565937423b006e1da872d264d274cdecfa6",
-      "digest": "f7eb6c82f0b065c5c5447be1acfcf332872673c39558fe59e7d00b8fe13e8137",
+      "tree": "0fba85bdedcd404dc21e5569d7ede9a0d3eb5dd9",
+      "digest": "3476458f51dfcda7c886393c5d9309fcf4a2e4bf8d99a3816270297bdb57cb23",
       "files": 132,
-      "bytes": 1454076,
+      "bytes": 1455063,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -92,10 +92,10 @@
       ]
     },
     "claude-code": {
-      "tree": "52ac09250d3c63e95a40b5e97382c438febc7dad",
-      "digest": "b9e3ad5bebebbeded36a50b8d24514abcdfb3d7e07d56594f4de7aeb17e60bd9",
+      "tree": "65758e3fa0c08bdc09630a729bf195863244889b",
+      "digest": "8a8cabf24f822b02a1a003d67d3e00ddd021b880801471a1f20d70a15cc1bbb1",
       "files": 134,
-      "bytes": 1462311,
+      "bytes": 1463298,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -147,7 +147,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "ba850cdecb195c92207a95fec0a846df557e7211d4fa6f3977c2fdb060ff94ed",
+      "sha256": "70698b9de422eb6dfb3ec029e92493fd7f44154c10064b8d1fa8792ddf7703dc",
       "mode": "100644",
       "from": "sources/deep-test/core/README.md",
       "how": "compose",
@@ -157,7 +157,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "ebc11c81ea92395b1f5c9667301afd44ee4948682f1a0f58809214dbc7dea21a",
+      "sha256": "cf0d60f84d89c9477111281a3a9ff6658bd8c590d7c8f30f1d5001fa9965c223",
       "mode": "100644",
       "from": "sources/deep-test/core/README.md",
       "how": "compose",
@@ -167,7 +167,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c10e72797d7dcf7f94609a1055ddfbad18e37acd3221e134b19c2daf5b327c05",
+      "sha256": "d0c81ea577825ebd5bcf6c504eb4d1d6c3276a2edabcf7f30f6a96bf4d7df2ad",
       "mode": "100644",
       "from": "sources/deep-test/core/README.md",
       "how": "compose",
@@ -177,7 +177,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "091d54b2dae1262ad5cc13d096184f9e105913cd22789cccb09bc3fe3c59ca68",
+      "sha256": "79df694016ae786a9f4849628409e90b66b184cda4f2966042d6a24cb6bb2f9f",
       "mode": "100644",
       "from": "sources/deep-test/core/README.md",
       "how": "compose",
@@ -552,7 +552,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "56bc92f05ee6be700fb4b9e895bfdd3e28bda26536bc5932a9b70bc7fc3706c8",
+      "sha256": "0818114aac76e5c0ce17801b5299fac72bce47657794d102ebc2bf026d6bb0c7",
       "mode": "100644",
       "from": "client-adapters/claude-code/deep-test/host.md",
       "how": "copy",
@@ -562,7 +562,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "764b9b3b3ac93997f880b52060a658763dac933bb8c2d0c6390e53c972250c60",
+      "sha256": "2cab0d1f0e5f4be5a4122be2312d82156ffb903bb9f652c7d12f5cf60f7dfaa0",
       "mode": "100644",
       "from": "client-adapters/codex/deep-test/host.md",
       "how": "copy",
@@ -572,7 +572,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "ce8df986d4d4ce3b413d70c4d9ac1c2e13af1d79071b126b90ce07d58173c600",
+      "sha256": "7ef0c567d86c654eec32e27373d89ac7dfbc9f7ee8bf1116d08c5af24bc49173",
       "mode": "100644",
       "from": "client-adapters/copilot/deep-test/host.md",
       "how": "copy",
@@ -582,7 +582,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "feb1066edcd392f03d2b7aabebe4eb215e07d1701b7921cfdd26486b31a78eac",
+      "sha256": "4c15ae2b16aae0bf920db67f80fc49f64d2e3df4a46f8d23608a8e76d43b6284",
       "mode": "100644",
       "from": "client-adapters/portable/deep-test/host.md",
       "how": "copy",
@@ -618,7 +618,7 @@
     },
     {
       "path": "references/playwright-mcp.md",
-      "sha256": "872ef0e12370ed08743271f91655828b85d35a123395039887b942fcaf115016",
+      "sha256": "f7030b6dd2686c569a1d048b10c34871856f3e56c55b4b2d14b3b5c434e5a7b6",
       "mode": "100644",
       "from": "sources/deep-test/core/references/playwright-mcp.md",
       "how": "copy",
