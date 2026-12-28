@@ -20,7 +20,7 @@
 | `--min-python-version` | `-MinPythonVersion`。`3.11` や `3.11.2` の形 |
 | `--non-interactive` | スキルだけが解釈する。スクリプトには渡さない |
 
-`--outside-git` は、Git の外で使うことを手順に書いてあるプラグインでだけ、利用者が指定したフォルダの `workspace` と一緒に渡す。
+`--outside-git` は、作業 ID を採れない場所で続けるとき（[共有の手順](../../../scripts/_shared/work/guide.md)の 6 節）に、利用者が指定した、Git の管理下にないフォルダの `workspace` と一緒に渡す。止まると決めているプラグインでは使わない。
 `--apply`（撤去）と `--install-existing`（今ある環境への導入）は、対象と内容への承認を得てから、その操作だけに足す。
 終了コードは、成功が 0、引数の誤りが 2、それ以外の失敗が 1。
 

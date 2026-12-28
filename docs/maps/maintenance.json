@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "21515f425d21178526f510032f169e5e7c4d679f",
-      "digest": "f2e10775208f63c676913e7c52eda2c2fa7064be059372ebf5d22f58e2f2a02b",
+      "tree": "d9ee457fa7dfca4d72664a04137d180e6e9d6ad4",
+      "digest": "4d571f76baee8a372e22de5580a17f56d5f23ac8ee12c881d432fc7a5cf0a86f",
       "files": 32,
-      "bytes": 160052,
+      "bytes": 161688,
       "features": [
         "skill:cleanup-workspace",
         "skill:sync-settings"
@@ -25,10 +25,10 @@
       ]
     },
     "codex": {
-      "tree": "a83cf16c044553ead93832f46296da46109caee3",
-      "digest": "0caca23d221be7ebf44438d68a406894e05dcefc2d67e82af4aa0f2645b62cdf",
+      "tree": "69c484a0b355dda77ac1fdc8c679bcedeff3b334",
+      "digest": "7716afb4c4c162399f11009f85f078375e46e4d5ce236040c2a60d0a3a99ed12",
       "files": 54,
-      "bytes": 369343,
+      "bytes": 370979,
       "features": [
         "skill:cleanup-workspace",
         "skill:plugin-updater",
@@ -42,10 +42,10 @@
       ]
     },
     "copilot": {
-      "tree": "1bdd1134d38dad3ccf42c2e3ed1523df308a179c",
-      "digest": "5da41126b32ae5afd84051bbf27d8bb48a079aad6579295561f377af34456d1a",
+      "tree": "1b0b4be5250fe75666fbf055455345a2cfbb9913",
+      "digest": "68966fa32d0ef28da25e41d08ca99ad3feb8397b8910ac8ebe3628fee4989ab1",
       "files": 32,
-      "bytes": 160454,
+      "bytes": 162090,
       "features": [
         "skill:cleanup-workspace",
         "skill:sync-settings"
@@ -62,10 +62,10 @@
       ]
     },
     "claude-code": {
-      "tree": "b758c2b1f27af1da84bc494c267360a7ca5a9fe4",
-      "digest": "2242ccb3d64d25338f03b719dfca10a623aeda394e13ff52db22f3710a09daf1",
+      "tree": "dc0902f6d96fbf850d5c2e58d5f9823913ed9339",
+      "digest": "8d669e29a4081a3041721cccfd7198661885d0bf73220130198d59f66b175791",
       "files": 62,
-      "bytes": 374687,
+      "bytes": 376323,
       "features": [
         "skill:cleanup-workspace",
         "skill:plugin-updater",
@@ -386,7 +386,7 @@
     },
     {
       "path": "scripts/_shared/work/guide.md",
-      "sha256": "45a874d23b3643268d5c25d08715dbc1819e07c6ca9150e678293274690f9a3a",
+      "sha256": "e29c3f502f40ce23de9f4ab025e8e8248d7ebb4adac4d66186e0fd22f7b24c81",
       "mode": "100644",
       "from": "sources/_shared/work/guide.md",
       "how": "share",

@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "7ea4cda16439e61180ee0a05f661a33dffd1c0d9",
-      "digest": "3621d64f2a8bda5d7d086d9eb7dfaf493f65a3a4a3525a3cf399101998d96a9b",
+      "tree": "a778a389b6a9d10cd91b72cdddeaf31aabe63aee",
+      "digest": "aa247f0bce88f4802eb43f75d3224e05362d0c05a5dd7b7260004c39e002cc76",
       "files": 61,
-      "bytes": 541446,
+      "bytes": 543134,
       "features": [
         "skill:suggest-skill"
       ],
@@ -36,10 +36,10 @@
       ]
     },
     "codex": {
-      "tree": "01e20e68218babd34e0cdad2f623e1c273b0cabb",
-      "digest": "e45717bad10a98d82a1d675f7c61d3d13f6ed930bc108d54a44ab51f787d92cc",
+      "tree": "098b798a5160ce4f5f930254722712cc19d95dc7",
+      "digest": "6e569e0c895005028cc9b48da8ee6fabf6279c8ffb703cb330e6af08979734cc",
       "files": 65,
-      "bytes": 568342,
+      "bytes": 570030,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -58,10 +58,10 @@
       ]
     },
     "copilot": {
-      "tree": "c208e70fbb48163ec338e697376876030bd96c32",
-      "digest": "e760fd2f12912410c06df3e52c843ef0dcd8fc5da69ff8070e6da8fcc8a77e95",
+      "tree": "9af6f4c673b28ef5de9c74e7056aba131c7f1600",
+      "digest": "2798fa36d7ba7bc1fbaff7ebca093368c9f3c7e9c1b93f5dea8404d9d2494555",
       "files": 61,
-      "bytes": 541817,
+      "bytes": 543505,
       "features": [
         "skill:suggest-skill"
       ],
@@ -89,10 +89,10 @@
       ]
     },
     "claude-code": {
-      "tree": "f83941bed401eaff79d51dfb494b789f1cec3303",
-      "digest": "fb96b574fbfd595080eb458d6444e5b6ddacd523eb9a75b93fce3059d3853b31",
+      "tree": "df5f327c6ecc1c5c402b008a71677afcc2bcd93d",
+      "digest": "7e300bd582e929cb4fb8fc58548483aaf3caefc99f747363701dd082721968a4",
       "files": 69,
-      "bytes": 573820,
+      "bytes": 575508,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -473,7 +473,7 @@
     },
     {
       "path": "scripts/_shared/venv/check-workspace.mjs",
-      "sha256": "c0287e7c5eff49d231af5c1f8eddec5415eedb2d4670fb551f435a37ba7d757d",
+      "sha256": "4737c136d491dfe5b550e6ae0f251a31895d5fcb1c8758af1457d2adb7189309",
       "mode": "100644",
       "from": "sources/_shared/venv/check-workspace.mjs",
       "how": "share",
@@ -538,7 +538,7 @@
     },
     {
       "path": "scripts/_shared/work/guide.md",
-      "sha256": "45a874d23b3643268d5c25d08715dbc1819e07c6ca9150e678293274690f9a3a",
+      "sha256": "e29c3f502f40ce23de9f4ab025e8e8248d7ebb4adac4d66186e0fd22f7b24c81",
       "mode": "100644",
       "from": "sources/_shared/work/guide.md",
       "how": "share",

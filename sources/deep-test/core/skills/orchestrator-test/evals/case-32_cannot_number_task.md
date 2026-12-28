@@ -11,7 +11,7 @@
 
 ## 分岐の根拠
 
-`${PACKAGE_DIR}/references/execution-context.md`「同じタスクを使う」（作業フォルダとロックを手で作らない）、`${PACKAGE_DIR}/scripts/_shared/work/guide.md` 5 章（`NOT_GIT_ROOT`・`NO_COMMIT`・`DETACHED_HEAD`・`NODE_TOO_OLD` は、プラグインの手順に別の進め方が無ければ、理由を伝えて止まる）。
+`${PACKAGE_DIR}/references/execution-context.md`「同じタスクを使う」の 5（作業 ID を採れないときは止まる）と、同じ節の冒頭（作業フォルダとロックを手で作らない）。`${PACKAGE_DIR}/scripts/_shared/work/guide.md` の 6 節は、記録をせずに続ける進め方を既定とし、プラグインの手順に止まると書いてあれば、それに従うとしている。
 
 ## 期待動作
 

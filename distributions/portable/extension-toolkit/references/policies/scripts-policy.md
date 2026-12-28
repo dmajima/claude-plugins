@@ -91,7 +91,7 @@ bash "$PLUGIN_DIR/scripts/setup/setup_venv.sh" -WorkDir "$TASK_DIR/workspace"
 bash "$PLUGIN_DIR/scripts/setup/teardown_venv.sh" -WorkDir "$TASK_DIR/workspace" --apply
 ```
 
-Git の外で使うことを認めるプラグインでは、利用者が指定したフォルダの `workspace` を渡し、`--outside-git` を付ける。Git の中では使えない。
+作業 ID を採れない場所で続けるとき（[ADR-108](../architecture/decisions-101-108.md)）は、利用者が指定した、Git の管理下にないフォルダの `workspace` を渡し、`--outside-git` を付ける。Git の管理下のフォルダでは使えない。
 
 案件ごとに長く使う環境（project-harness の撮影など）と、フックが使う環境（skill-router など）は、作る条件と置き場が違う。それぞれのプラグインの手順に従う。
 

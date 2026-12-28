@@ -53,7 +53,7 @@ function verifyOutside(workspace, stop) {
   if (!given.isDirectory()) stop('指定したものがフォルダでない')
   // 作業先そのものと、途中のフォルダも見る。どれかがリポジトリなら、外ではない。
   for (let dir = workspace; ; dir = dirname(dir)) {
-    if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) stop('Git の管理下にある。作業 ID を採る')
+    if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) stop('Git の管理下にある。作業 ID を採るか、Git の管理下にないフォルダを使う')
     if (dirname(dir) === dir) break
   }
   const venv = join(workspace, '.venv')
