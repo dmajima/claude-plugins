@@ -4,13 +4,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { linkDirectory } from '../support/links.mjs'
 import { otherOwnerItems } from '../support/owner.mjs'
 import { packaged, project } from '../support/packaged.mjs'
-import { assertUnchanged, commit, filesUnder, git, launch, snapshot, temporary, windows, write } from '../support/repo.mjs'
+import { assertUnchanged, commit, filesUnder, git, initialize, launch, snapshot, temporary, windows, write } from '../support/repo.mjs'
 
 const plugin = packaged('meeting-minutes')
 const at = (...parts) => join(plugin, ...parts)
@@ -853,12 +853,51 @@ describe('meeting-minutes Python の環境', { concurrency: 4 }, () => {
     assert.ok(!existsSync(join(folder, 'workspace/.venv')))
   })
 
-  test('Git の外では採番できず、指定したフォルダだけに書いて、手順書の命令のまま Markdown と Word まで作れる', { skip }, async t => {
+  test('作業 ID を採れない場所では、採番は理由を返すだけで何も作らず、そのリポジトリの中を作業先にもできない', async t => {
+    const [plain, empty, broken] = ['Git の外', 'コミット無し', '壊れた .git'].map(name => { const root = join(temporary(t, 'v100-minutes-'), name); mkdirSync(root); return root })
+    const { root: detached } = project(t)
+    initialize(empty)
+    mkdirSync(join(broken, '.git'))
+    git(detached, 'checkout', '-q', '--detach')
+    // 壊れた .git の答えは、Git の外と同じ。手順書が .git の有無も見させるのは、このため。
+    for (const [root, reason] of [[plain, 'NOT_GIT_ROOT'], [empty, 'NO_COMMIT'], [detached, 'DETACHED_HEAD'], [broken, 'NOT_GIT_ROOT']]) {
+      const before = snapshot(root)
+      const { code, stdout } = await node(work, ['start', '--root', root, '--topic', '定例', '--goal', '議事録を作る', '--owner', 'codex:test', '--apply'])
+      assert.deepEqual([code, JSON.parse(stdout).reason], [1, reason], root)
+      if (root !== plain) {
+        const inside = await shell(`bash "$PLUGIN/scripts/_shared/venv/setup_venv.sh" -WorkDir '${slashed(join(root, 'workspace'))}' --no-packages --outside-git`, { PLUGIN: plugin })
+        assert.equal(inside.code, 1, root)
+        assert.match(inside.stderr, /Git の管理下/)
+      }
+      assertUnchanged(before, snapshot(root), root)
+    }
+  })
+
+  test('Node.js を使えなくても、手順書の命令のまま、端末の Python だけで整形と Markdown の出力ができる。環境の準備は、何も作らない', { skip }, async t => {
+    const folder = join(temporary(t, 'v100-minutes-'), '会議 資料')
+    mkdirSync(join(folder, 'inputs'), { recursive: true })
+    writeFileSync(join(folder, 'inputs/transcript_raw.txt'), '青木 9:15\n資料を共有します。\n岡田 9:17\n次回に確認します。\n')
+    // bash はあり、node は無い PATH。Python は、依存を入れた環境でなく、その元になった端末のもの。
+    const tools = windows ? join(gitRoot, 'bin') : temporary(t, 'v100-bin-')
+    if (!windows) symlinkSync(bash, join(tools, 'bash'))
+    const PY = execFileSync(python, ['-I', '-c', 'import sys; print(sys._base_executable)'], { encoding: 'utf8' }).trim()
+    const run = (document, word, skill, more = '') => shell(commands(document, word) + more, { PLUGIN: plugin, SESSION_DIR: folder, PY, SKILL_DIR: at('skills', skill) }, { env: { PATH: tools } })
+    const setup = await run('skills/transcript-converter/references/setup.md', 'setup_venv.sh', 'transcript-converter', ' --no-packages --outside-git')
+    assert.equal(setup.code, 127, setup.stderr)
+    assert.match(setup.stderr, /node/)
+    assert.deepEqual(readdirSync(folder), ['inputs'])
+    await succeeds(run('skills/transcript-converter/references/procedures.md', 'convert_transcript.py', 'transcript-converter'))
+    const { transcriptSHA256 } = JSON.parse(readFileSync(join(folder, 'workspace/metadata.json'), 'utf8'))
+    assert.equal(transcriptSHA256, sha(readFileSync(join(folder, 'workspace/transcript.txt'))))
+    writeFileSync(join(folder, 'workspace/minutes.json'), JSON.stringify({ version: '2.0', metadata: { title: '定例', transcriptSHA256 }, agendas: [{ id: 1, title: '資料', conclusions: ['次回に確認する'] }], actionItems: [] }))
+    await succeeds(run('skills/md-renderer/references/procedures.md', 'generate_md.py', 'md-renderer'))
+    assert.match(readFileSync(join(folder, 'minutes.md'), 'utf8'), /- 次回に確認する/)
+  })
+
+  test('作業 ID を採れなくても、指定したフォルダだけに書いて、手順書の命令のまま Markdown と Word まで作れる', { skip }, async t => {
     const place = temporary(t, 'v100-minutes-')
     const folder = join(place, '会議 資料')
     mkdirSync(join(folder, 'inputs'), { recursive: true })
-    const started = await node(work, ['start', '--root', folder, '--topic', '定例', '--goal', '議事録を作る', '--owner', 'codex:test', '--apply'])
-    assert.deepEqual([started.code, JSON.parse(started.stdout).reason], [1, 'NOT_GIT_ROOT'])
     writeFileSync(join(folder, 'inputs/transcript_raw.txt'), '青木 9:15\n資料を共有します。\n岡田 9:17\n次回に確認します。\n')
     const variables = { PLUGIN: plugin, SESSION_DIR: folder, PY: python }
     const run = (document, word, skill, more = '') => shell(commands(document, word) + more, { ...variables, SKILL_DIR: at('skills', skill) })

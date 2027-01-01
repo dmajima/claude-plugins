@@ -1,7 +1,7 @@
 ---
 name: docx-renderer
 description: "構造化された議事録 JSON から Word 用テンプレートを使って DOCX を指定された作業先に生成する。「議事録をWordで出力」「議事録をdocxに変換」「Word版の議事録を作って」で使う。Use when rendering structured meeting minutes as Word. SKIP when creating Markdown (md-renderer)."
-compatibility: Python 3.11 以上（python-docx）と Bash 4 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上と Git 2.26 以上も要る。
+compatibility: Python 3.11 以上（python-docx）と、その環境を準備する Node.js 24 以上、Bash 4 以上が要る。作業 ID と進捗の記録には、Git 2.26 以上も使う。記録できない場所では、残さずに続ける。
 ---
 
 # Docx Renderer
@@ -10,7 +10,7 @@ compatibility: Python 3.11 以上（python-docx）と Bash 4 以上が要る。�
 
 ## 作業と再開
 
-[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。Git の外では、共通手順の[別の進め方](../../references/work.md#git-の外で使うとき)に従う。
+[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。作業 ID を採れないときは、共通手順の[別の進め方](../../references/work.md#作業-id-を採れないとき)に従う。新しい作業なら、止めずに続ける。
 
 ## 責務
 

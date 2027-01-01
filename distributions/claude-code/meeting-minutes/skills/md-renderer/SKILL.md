@@ -1,7 +1,7 @@
 ---
 name: md-renderer
 description: "確認済みの構造化議事録 JSON から見出しと項目を整理し、作業先に Markdown ファイルを出力する。「議事録をMarkdownで出力」「議事録をMDに変換」「テキスト版議事録を作って」で使う。Use when rendering meeting minutes as Markdown. SKIP when creating Word documents (docx-renderer)."
-compatibility: Python 3.11 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上、Git 2.26 以上、Bash 4 以上も要る。
+compatibility: Python 3.11 以上（標準ライブラリだけ）が要る。作業 ID と進捗の記録、Python の環境の準備に、Node.js 24 以上・Git 2.26 以上・Bash 4 以上を使う。使えなければ、記録を残さずに続ける。
 trigger:
   - "議事録の md / Markdown 出力を依頼された場合"
   - "minutes-composer の出力後に Markdown で出して 等の依頼"
@@ -13,7 +13,7 @@ trigger:
 
 ## 作業と再開
 
-[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。Git の外では、共通手順の[別の進め方](../../references/work.md#git-の外で使うとき)に従う。
+[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。作業 ID を採れないときは、共通手順の[別の進め方](../../references/work.md#作業-id-を採れないとき)に従う。新しい作業なら、止めずに続ける。
 
 ## 責務
 
@@ -53,7 +53,7 @@ Python スクリプトで議事録 Markdown ファイルを生成する。
 
 ## 実行フロー
 
-ローカルの VTT・SRT・TXT から Markdown を作成・再開する場合は[共通の突合手順](../../references/local-minutes.md)に従う。以下の個別処理は、[Git の外](../../references/work.md#git-の外で使うとき)を除いて、共通経路の代替には使わない。
+ローカルの VTT・SRT・TXT から Markdown を作成・再開する場合は[共通の突合手順](../../references/local-minutes.md)に従う。以下の個別処理は、[作業 ID を採れないとき](../../references/work.md#作業-id-を採れないとき)を除いて、共通経路の代替には使わない。
 
 1. `minutes.json` をセッション作業領域の `workspace/` から読み込み、外部入力では同じ作業の取得記録・4ファイルと独立査読の結果を照合する
 2. [環境構築](references/setup.md)に従い、外部取得後の生成・再開では `PY` を `workspace/meeting-minutes/workspace/.venv` の Python に設定し、`scripts/output/generate_md.py` を実行する

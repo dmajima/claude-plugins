@@ -1,6 +1,6 @@
 # Markdown 出力手順
 
-ローカルの VTT・SRT・TXT から Markdown を作成・再開する場合は[共通の突合手順](../../../references/local-minutes.md)に従う。以下の個別処理は、[Git の外](../../../references/work.md#git-の外で使うとき)を除いて、共通経路の代替には使わない。
+ローカルの VTT・SRT・TXT から Markdown を作成・再開する場合は[共通の突合手順](../../../references/local-minutes.md)に従う。以下の個別処理は、[作業 ID を採れないとき](../../../references/work.md#作業-id-を採れないとき)を除いて、共通経路の代替には使わない。
 
 ## 前提
 

@@ -1,14 +1,14 @@
 ---
 name: local-minutes
 description: ローカルの VTT・SRT・テキストから議事録を作成し、Markdown で出力する。「この文字起こしから議事録を作って」「文字起こしを議事録に」「ローカルで議事録作成」「途中の議事録を再開」で使う。Use when preparing local minutes. SKIP when fetching meetings, creating JSON (minutes-composer) or exporting Word (docx-renderer).
-compatibility: Python 3.11 以上（標準ライブラリだけ）と Git 2.26 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上と Bash 4 以上も要る。
+compatibility: 整形と Markdown の出力に、Python 3.11 以上（標準ライブラリだけ）が要る。作業 ID と進捗の記録、Python の環境の準備に、Node.js 24 以上・Git 2.26 以上・Bash 4 以上を使う。使えなければ、記録を残さずに続ける。
 ---
 
 # ローカル議事録の作成
 
 ## 作業と再開
 
-[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。Git の外では、共通手順の[別の進め方](../../references/work.md#git-の外で使うとき)に従う。
+[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。作業 ID を採れないときは、共通手順の[別の進め方](../../references/work.md#作業-id-を採れないとき)に従う。新しい作業なら、止めずに続ける。
 
 ## 責務
 
@@ -24,11 +24,11 @@ compatibility: Python 3.11 以上（標準ライブラリだけ）と Git 2.26 �
 
 ## 前提
 
-対象プロジェクト、作業 ID と `progress.md`、UTF-8 の入力、Python 3.11 以上の作業用仮想環境。
+UTF-8 の入力、対象プロジェクトの作業 ID と `progress.md`、Python 3.11 以上の作業用仮想環境。作業 ID を採れないときは、入力だけで続ける。
 
 ## 実行モード判定
 
-未処理なら入力から開始し、再開時は同じタスクの進捗と既存ファイルを照合して未完了の工程から進む。Git の外では `local_minutes.py` を使わず、[別の進め方](../../references/work.md#git-の外で使うとき)で `minutes.md` まで作る。
+未処理なら入力から開始し、再開時は同じタスクの進捗と既存ファイルを照合して未完了の工程から進む。作業 ID を採れないときは `local_minutes.py` を使わず、[別の進め方](../../references/work.md#作業-id-を採れないとき)で、`minutes.md` まで作るか、議事録を会話で返す。
 
 ## 実行フロー
 

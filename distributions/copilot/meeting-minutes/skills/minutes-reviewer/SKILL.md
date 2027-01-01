@@ -1,7 +1,7 @@
 ---
 name: minutes-reviewer
 description: "会議の文字起こし transcript.txt と作成済みの議事録 minutes.json を突合し、誤りや漏れ、根拠を確認結果として示す。「議事録をレビュー」「会議記録の誤りを確認」「決定事項の漏れを照合」で使う。Use when checking draft meeting minutes against the source. SKIP when composing new meeting minutes (minutes-composer)."
-compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.26 以上が要る。
+compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.26 以上を使う。使えなければ、記録を残さずに、確認結果を会話で返す。
 ---
 
 # Minutes Reviewer
@@ -10,7 +10,7 @@ compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.26 �
 
 ## 作業と再開
 
-[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。Git の外では、共通手順の[別の進め方](../../references/work.md#git-の外で使うとき)に従う。
+[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。作業 ID を採れないときは、共通手順の[別の進め方](../../references/work.md#作業-id-を採れないとき)に従う。新しい作業なら、止めずに続ける。
 
 ## 責務
 
@@ -30,7 +30,7 @@ compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.26 �
 
 ## 前提
 
-- セッション作業領域の `workspace/` に minutes.json と transcript.txt が存在すること
+- セッション作業領域の `workspace/` に minutes.json と transcript.txt が存在すること。[会話で返すとき](../../references/work.md#会話で返すとき)は、渡された議事録と原文を使う
 - 指定の入力元と同じ作業の入力記録を照合する。外部取得した ailead 会議では[受け取り手順](../minutes-composer/references/steps/ailead-flow.md)に従って4ファイルを照合する。ローカル TXT の書式が ailead でも汎用入力として扱い、外部応答は要求しない。
 - AI 生成の議事録には事実の歪曲・重要発言の漏れ・発言者の誤帰属などのリスクがあるため、独立した検証が必要
 

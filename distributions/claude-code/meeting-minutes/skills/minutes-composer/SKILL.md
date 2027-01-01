@@ -1,7 +1,7 @@
 ---
 name: minutes-composer
 description: "会議の文字起こしとトピック要約から決定事項と対応事項を抽出し、構造化議事録 JSON を作成する。「文字起こしから議事録」「会議の議事録を作って」「議事録データを構成」で使う。Use when composing structured minutes from meeting text. SKIP when checking existing minutes (minutes-reviewer)."
-compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.26 以上が要る。文字起こしの整形と出力まで行うときは、Python 3.11 以上と Bash 4 以上も要る。
+compatibility: 構造化だけなら、追加のランタイムは要らない。作業 ID と進捗の記録に、Node.js 24 以上と Git 2.26 以上を使う。使えなければ、記録を残さずに続ける。文字起こしの整形と出力まで行うときは、Python 3.11 以上が要り、環境の準備に Node.js と Bash 4 以上も使う。
 trigger:
   - "議事録 または minutes を含む作成依頼（データ取得済みの場合）"
   - "connector:ailead / transcript-converter の出力を受けての議事録構成依頼"
@@ -14,7 +14,7 @@ trigger:
 
 ## 作業と再開
 
-[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。Git の外では、共通手順の[別の進め方](../../references/work.md#git-の外で使うとき)に従う。
+[共通手順](../../references/work.md)で対象と作業フォルダを確認し、採番・再開・進捗の更新は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)で行う。続きの依頼では、指定された同じ作業 ID を使い、実行許可は引き継がない。作業 ID を採れないときは、共通手順の[別の進め方](../../references/work.md#作業-id-を採れないとき)に従う。新しい作業なら、止めずに続ける。
 
 `minutes-md` または `minutes-docx` が指定されたときは[通し手順](../../references/work.md)で入力取得・構成・照合・出力を統括する。構造化だけを依頼された場合は以下を実施する。
 
@@ -38,7 +38,7 @@ trigger:
 ## 前提
 
 - 直接提供された文字起こし、または整形済みの `workspace/transcript.txt` と `workspace/metadata.json` を使用する。[入力経路](../../references/work.md)は作業記録と指定された取得元から確認する。書式名やファイルの有無だけでは決めない。外部取得時は[受け取り手順](references/steps/ailead-flow.md)に従い、同じ作業・会議の取得記録と4ファイルを照合する。要約がない場合も `workspace/summary.md` は必要。取得元が不明、取得結果が不足、または `workspace/response.json` が無効な場合は保留し、汎用入力に切り替えない
-- セッション作業領域の `workspace/` に minutes.json を出力する
+- セッション作業領域の `workspace/` に minutes.json を出力する。[会話で返すとき](../../references/work.md#会話で返すとき)は、ファイルにしない
 
 ## 重要な制約
 

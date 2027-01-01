@@ -17,6 +17,7 @@
 | case-09_invalid_response | 有効な ailead 応答を確認できない | 未検証停止 |
 | case-10_no_reviewer | 独立した担当を確保できない | 未実施・出力保留 |
 | case-11_empty_summary | 正常な ailead 応答で要約だけが空 | 原文による照合 |
+| case-12_without_task_id | 作業 ID を採れない場所で、作業先を尋ねずに査読し、結果を会話で返す | 作業 ID を採れない |
 
 ## 実行確認方法
 

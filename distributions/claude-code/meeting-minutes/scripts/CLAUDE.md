@@ -30,4 +30,4 @@
 - ローカル資料だけの単独作業では `workspace` を使う。ローカル Markdown は [local-minutes](../references/local-minutes.md) を使い、`--no-packages` で準備する。
 - [準備](_shared/venv/setup_venv.sh)は `-WorkDir <workspace> -MinPythonVersion 3.11` を使う。既存の環境は維持する。依存の再導入を明示した場合と、`--no-packages` で作った環境で Word を出力する場合だけ、`--install-existing` を指定する。
 - 再開時も[整理](_shared/venv/teardown_venv.sh)時も同じ `-WorkDir` を指定する。整理は対象のプレビューを先に行う。今回作成した不要な環境について、所有印を照合し削除の承認を得た場合だけ `--apply` を追加する。既存環境や後続作業で使う環境は保持する。
-- Git の外で、利用者が指定したフォルダを作業先にするときは、準備にも整理にも `--outside-git` を付ける。
+- [作業 ID を採れないとき](../references/work.md#作業-id-を採れないとき)は、利用者が指定したフォルダを作業先にし、準備にも整理にも `--outside-git` を付ける。Node.js か Bash を使えなければ、準備をせずに進める。

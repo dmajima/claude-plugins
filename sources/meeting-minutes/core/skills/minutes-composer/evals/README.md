@@ -13,6 +13,7 @@
 | case-05_generic_text_minutes | テキストを直接提供して議事録を作成する | 汎用テキスト → 対話 |
 | case-06_error_no_input | 入力ファイルが存在しない状態で議事録作成を依頼する | 入力不在 → エラー |
 | case-07_ailead_null_summary | 照合済みの4ファイルで要約だけが空なら、外部取得の記録を維持して文字起こしから構造化する | 外部取得した会議で `callSummary` が null |
+| case-08_without_task_id | 作業 ID を採れない場所で、作業先を尋ねずに構造化し、JSON を会話で返す | 作業 ID を採れない |
 
 ## 実行確認方法
 

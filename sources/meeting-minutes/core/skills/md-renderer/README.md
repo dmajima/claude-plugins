@@ -23,7 +23,7 @@
 |------|------|
 | `workspace/minutes.json` | `minutes.md`（セッション直下） |
 
-ローカルの VTT・SRT・TXT は、[Git の外](../../references/work.md#git-の外で使うとき)を除いて [local-minutes](../../references/local-minutes.md) で処理します。外部から取得した会議では、[取得記録と独立査読の結果](../../references/work.md)を確認してから、[議事録用の環境](references/setup.md)で Markdown を生成します。
+ローカルの VTT・SRT・TXT は、[作業 ID を採れないとき](../../references/work.md#作業-id-を採れないとき)を除いて [local-minutes](../../references/local-minutes.md) で処理します。外部から取得した会議では、[取得記録と独立査読の結果](../../references/work.md)を確認してから、[議事録用の環境](references/setup.md)で Markdown を生成します。
 
 ## 動作例
 
