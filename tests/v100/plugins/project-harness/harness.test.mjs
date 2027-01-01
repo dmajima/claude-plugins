@@ -2,13 +2,13 @@
 // 期待の根拠は references/project.md、sync-spec.md の 1 節、git-check.md。案件は、どれも一時のフォルダに作る。
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { constants, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { packaged } from '../../support/packaged.mjs'
 import { entries, home, local, passes, project, rule, state, told } from './support/harness.mjs'
 import { changedPlugin, files, folderLink, forward, open } from './support/lib.mjs'
-import { plugin } from './support/place.mjs'
+import { bash, plugin } from './support/place.mjs'
 
 test('基準に届かない・索引に無い・追跡済みの案件では、理由を伝えて止まり、何も書かない', async () => {
   const made = project()
@@ -341,6 +341,85 @@ test('基準の無いハーネスでは、コマンド・手順書・評価例�
     assert.doesNotMatch(text, /HEAD での state 初期化を提案/)
   }
   for (const text of [missing, update]) assert.match(text, /別途承認.*確認済み SHA を記録/)
+})
+
+// 作業 ID を採れない場所の手順に書いた命令を、共通の資料（references/project.md）から取り出して、そのまま動かす。
+const written = heading => new RegExp('^### ' + heading + '\\n[\\s\\S]*?^```sh\\n([\\s\\S]*?)^```', 'm').exec(readFileSync(join(plugin, 'references/project.md'), 'utf8'))[1].trim().split('\n')
+const typed = (made, line, more) => {
+  const { status, stdout, stderr } = spawnSync(bash, ['--noprofile', '--norc', '-c', line], { ...made.options, env: { ...made.env, ROOT: forward(made.root), ...more } })
+  assert.equal(stderr, '', line)
+  return { status, lines: stdout.split(/\r?\n/).filter(Boolean) }
+}
+
+test('Node.js を使えない環境で得る変更の一覧は、changes の product と同じ', () => {
+  const made = project({ 'src/変える.js': '1\n', 'src/消す.js': '1\n', 'src/移す.js': '長い中身\n'.repeat(20), '.claude/references/旧い資料.md': '# 旧\n', '.claude/CLAUDE.md': '# 旧\n' })
+  made.init()
+  made.commit('harness')
+  const BASE = made.state().last_synced_commit
+  made.put('src/変える.js', '2\n')
+  made.remove('src/消す.js')
+  made.git('mv', 'src/移す.js', 'src/移した.js')
+  made.put('src/足す.js', '消したものとは違う中身\n')
+  made.remove('.claude/references/旧い資料.md')
+  for (const file of ['.claude/CLAUDE.md', 'CLAUDE.md', 'AGENTS.md', '.gitignore', files.parent]) made.put(file, made.load(file) + '\n# 補足\n')
+  made.commit('変更')
+  const [ancestor, list] = written('変更の一覧を Git の命令で得る')
+  assert.equal(typed(made, ancestor, { BASE }).status, 0)
+  const found = typed(made, list, { BASE }).lines.map(line => line.split('\t')).map(([status, ...paths]) => ({ status: status[0], ...(paths[1] && { from: paths[0] }), path: paths.at(-1) }))
+  assert.deepEqual(found, made.harness(['changes']).product)
+  assert.equal(found.length, 4)
+})
+
+test('どのブランチにも残らないコミットを、同期の基準にできないと見分けられる', () => {
+  // プルリクエストの検査用の取り出し。一時の統合コミットが、refs/pull/<番号>/merge だけにある。
+  const origin = project({ 'src/a.js': 'a\n' })
+  origin.git('checkout', '-q', '-b', 'feature')
+  origin.put('src/b.js', 'b\n')
+  origin.commit('feature')
+  origin.git('checkout', '-q', 'example')
+  origin.put('src/c.js', 'c\n')
+  origin.commit('base')
+  origin.git('checkout', '-q', '--detach')
+  origin.git('merge', '-q', '--no-ff', '-m', 'Merge', 'feature')
+  origin.git('update-ref', 'refs/pull/1/merge', 'HEAD')
+  origin.git('checkout', '-q', 'example')
+  const clone = (name, ref) => {
+    const root = join(home, name)
+    origin.git('clone', '-q', origin.root, root)
+    const made = open(root, home)
+    made.git('fetch', '-q', 'origin', '+refs/pull/1/merge:refs/remotes/pull/1/merge')
+    if (ref) { made.git('checkout', '-q', '--detach', ref); made.git('branch', '-q', '-D', 'example') }
+    return made
+  }
+  const [remotes, reached] = written('同期の基準にできるコミットか')
+  for (const [name, ref, usable] of [['検査用の取り出し', 'refs/remotes/pull/1/merge', false], ['ブランチの先頭', 'origin/example', true], ['先頭の 1 つ前', 'origin/example~1', true]]) {
+    const made = clone(name, ref)
+    assert.deepEqual(typed(made, remotes).lines, ['origin'])
+    assert.equal(typed(made, reached).lines.length > 0, usable, name)
+  }
+  // 見分けずに書くと、その場の検査は通り、ブランチに入れた後で止まる。
+  const made = open(join(home, '検査用の取り出し'), home), branch = clone('取り込んだブランチ')
+  made.harness(['init', '--host', 'both', '--apply'])
+  assert.equal(made.harness(['check', '--host', 'both']).drift, 0)
+  for (const path of ['.agent', '.gitignore', ...entries.both]) cpSync(made.at(path), branch.at(path), { recursive: true })
+  branch.commit('文書')
+  branch.harness(['check', '--host', 'both'], /Unreachable baseline/)
+})
+
+test('コミットの無いリポジトリでは git status で分からない書き換えを、始めた時刻より新しいファイルで見分けられる', () => {
+  const root = join(home, '書いたもの')
+  mkdirSync(root)
+  const made = open(root, home)
+  made.git('init', '-q', '-b', 'example')
+  for (const file of ['src/そのまま.js', 'src/変わる.js']) { made.put(file, '1\n'); utimesSync(made.at(file), new Date('2026-01-01'), new Date('2026-01-01')) }
+  const before = made.git('status', '--porcelain')
+  const [now, list] = written('書いたファイルを確かめる')
+  const [started] = typed(made, now).lines
+  made.put('src/変わる.js', '2\n')
+  assert.equal(made.git('status', '--porcelain'), before)
+  made.put('.agent/project.md', '# 索引\n')
+  const seen = typed(made, list.replace('<控えた時刻>', started)).lines.map(path => path.slice(forward(root).length + 1))
+  assert.deepEqual(seen.sort(), ['.agent/project.md', 'src/変わる.js'])
 })
 
 test('守りを 1 つ外した写しは、違う答えになる', () => {

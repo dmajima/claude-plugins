@@ -59,13 +59,13 @@ node "$SCREENS" check --root "$ROOT"
 Git の外、コミットの無いリポジトリ、ブランチの上にいない状態（detached HEAD）、Node.js 24 以上を使えない環境でも、頼まれた作業を続ける。先に伝えることと、記録の扱いは、[作業 ID と進捗の手順](../scripts/_shared/work/guide.md#6-作業-id-を採れないとき)の 6 節に従う。ここには、このプラグインで変わる工程だけを書く。
 
 - ハーネスの文書、画面設計書、モックは、案件に書く成果物である。作業先を尋ねずに、案件のフォルダに作る。Git の外では、指定されたフォルダ（無ければ今のフォルダ）を `ROOT` とする。
-- detached HEAD で行えないのは、下の表の版と撮影だけである。ほかは、いつもどおり進める。
+- detached HEAD で行えないのは、下の表の版と撮影、旧配置の移行候補の比較だけである。ほかは、いつもどおり進める。ただし、同期の基準に触れる前に、[同期の基準にできるコミットか](#同期の基準にできるコミットか)を確かめる。
 - 行えない工程は飛ばして続け、行えなかったことと、行うには何が要るかを報告に書く。似たものを手で作って、行ったことにしない。
 
 | 工程 | Git の外 | コミットの無いリポジトリ | Node.js を使えない環境 |
 |---|---|---|---|
 | 骨格と文書（`harness.mjs init`） | [手で作る](#骨格を手で作る) | 手で作る | 手で作る |
-| 同期の基準（`.sync-state.json`） | 作れない | [最初のコミットの後に作る](#同期の基準を後から作る) | 手で書く |
+| 同期の基準（`.sync-state.json`） | 作れない | 作れない。[後から作る](#同期の基準を後から作る) | 手で書く |
 | 鮮度と変更の一覧（`harness.mjs` の `check`・`changes`） | 行えない | 行えない | [Git の命令で代える](#変更の一覧を-git-の命令で得る) |
 | 文書の検証（`validate_harness.sh`） | 使える | 使える | 使える |
 | 画面の候補と検査（`screens.mjs` の `candidates`・`check`） | 使える | 使える | 行えない。候補は、固定の配置のファイルを直に見て並べる |
@@ -79,7 +79,7 @@ Git の外、コミットの無いリポジトリ、ブランチの上にいな�
 ### 骨格を手で作る
 
 [構成仕様](structure-spec.md) 節 10 の順に、雛形から作る。入口と `.gitignore` の扱い（承認が要る）も同じである。Git の外では、`.gitignore` を調べず、足さない。
-`git status --porcelain` で確かめる所は、Git の外では、作業の前後のファイルの一覧を比べる。
+検証スクリプトは見ないが、基準を作った後の `harness.mjs check` が求めるものがある。次がそろっていることを見ておく: `.agent/project.md` から `references/README.md` へのリンク、`references/README.md` から 7 つの必須フォルダの `<フォルダ>/README.md` へのリンク、その 7 つの `README.md`（見出しだけでもよいが、空にしない）、`references/glossary.md`。
 検証スクリプトは終了コード 1 になる。違反が次のものだけなら、[既知の未達](authoring-spec.md#61-承認保留非対話モードに起因する既知の未達)として報告する。
 
 | 場所 | 出る違反 |
@@ -87,15 +87,41 @@ Git の外、コミットの無いリポジトリ、ブランチの上にいな�
 | Git の外、コミットの無いリポジトリ | `.sync-state.json が存在しない` |
 | Node.js を使えない環境 | `同期基準の検証には Node.js が必要`（`node` はあるが動かせないときは、`.sync-state.json の JSON か同期基準が不正`）。画面を登録した案件では、`画面の台帳を検査できない` も出る |
 
+### 書いたファイルを確かめる
+
+手順が `git status --porcelain` で確かめる所（担当の外や `.agent/` の外へ書いていないこと）は、Git の外とコミットの無いリポジトリでは、ファイルの書き換えを見分けられない。作業を始める前の時刻を控え、それより新しいファイルを並べて、自分が書いたものだけであることを確かめる。
+
+```sh
+date "+%Y-%m-%d %H:%M:%S"
+find "$ROOT" -type f -newermt "<控えた時刻>" -not -path "*/.git/*"
+```
+
+### 同期の基準にできるコミットか
+
+detached HEAD では、同期の基準を書く前と進める前に、HEAD がブランチから届くかを確かめる。プルリクエストの検査用の取り出しのように、どのブランチにも残らない一時のコミットの上にいることがあり、それを基準にすると、文書をブランチに入れた後で、検査が `Unreachable baseline` で止まる。
+
+```sh
+git -C "$ROOT" remote
+git -C "$ROOT" for-each-ref --contains HEAD "--format=%(refname)" refs/heads refs/remotes/origin
+```
+
+2 行目の `refs/remotes/origin` は、1 行目に出たリモートの名前ごとに書く（リモートが無ければ省く）。`refs/remotes` とだけ書かない。検査用の取り出しも `refs/remotes/pull/` などに置かれる。
+1 つでも出れば、いつもどおり基準を書く・進める。何も出なければ、基準に触れず、そのことを報告に書く。
+
+| 何も出なかったときの操作 | 続け方 |
+|---|---|
+| 新しく作る | `harness.mjs init` で骨格を作ってから、`.sync-state.json` だけを消す。基準が無い案件として、画面の登録は保留する |
+| 変更を反映する | 文書は直し、`.sync-state.json` は元のままにする |
+
 ### 同期の基準を後から作る
 
 `.sync-state.json` には、確かめたコミットの SHA だけを書く。空の値や仮の SHA で作らない。書式は[同期仕様](sync-spec.md) 節 1、閾値は `harness-init` が 10、`harness-define` が 30 である。`harness.mjs init` は、文書があって基準の無い案件では止まるので使わない。
 
 | 状況 | すること |
 |---|---|
-| Node.js を使えない（コミットはある） | `git rev-parse HEAD` の SHA で、骨格と一緒に書く。`harness.mjs check` で確かめていないことを伝える |
-| 文書を作ったのと同じ会話で、最初のコミットができた。その間に製品コードは変わっていない | その SHA で書き、`harness.mjs check` で確かめる |
-| ほか（別の会話になった、製品コードが変わった） | [同期仕様](sync-spec.md) 節 1 の「ハーネス実体あり・state 不在の状態」に従い、全量監査で照らしてから、承認を得て書く |
+| コミットのあるリポジトリで、今、骨格を作っている。Node.js を使えない | 解析を始める前に控えた `git rev-parse HEAD` の SHA で、骨格と一緒に書く。`harness.mjs check` で確かめていないことを伝える |
+| `harness-define` が、承認を得て初回コミットまで行った | その手順のとおり、作成した資料と照らした SHA で書き、`harness.mjs check` で確かめる |
+| ほか（文書を作った後に最初のコミットができた、Git の管理下に移した、別の会話になった） | そのコミットの製品コードが、文書を作ったときと同じとは限らない。[同期仕様](sync-spec.md) 節 1 の「ハーネス実体あり・state 不在の状態」に従い、全量監査で照らしてから、承認を得て書く |
 
 ### 変更の一覧を Git の命令で得る
 
@@ -103,8 +129,8 @@ Node.js を使えない環境だけで使う。基準は `.sync-state.json` の 
 
 ```sh
 git -C "$ROOT" merge-base --is-ancestor "$BASE" HEAD
-git -C "$ROOT" diff --no-ext-diff --no-textconv --name-status --find-renames "$BASE" HEAD
+git -C "$ROOT" -c core.quotePath=false diff --no-ext-diff --no-textconv --name-status --find-renames "$BASE" HEAD -- . ':(exclude).agent' ':(exclude).claude/references' ':(exclude).claude/CLAUDE.md' ':(exclude)AGENTS.md' ':(exclude)CLAUDE.md' ':(exclude).gitignore'
 ```
 
-1 行目が終了コード 0 でなければ、基準の不一致として[同期仕様](sync-spec.md) 節 1 に従って停止する。2 行目の一覧から、`.agent/`・ルートの入口・`.gitignore` と、登録した画面の資料・共通雛形を除いた残りが、製品コードの変更である。
+1 行目が終了コード 0 でなければ、基準の不一致として[同期仕様](sync-spec.md) 節 1 に従って停止する。2 行目は、ハーネスの文書（旧配置を含む）・ルートの入口・`.gitignore` を除いた一覧を出す。画面を登録した案件では、登録した画面の資料と共通雛形も除く。残りが、製品コードの変更である。
 乖離数と画面の状態は分からないので、基準を進めず、鮮度の判定もしない。

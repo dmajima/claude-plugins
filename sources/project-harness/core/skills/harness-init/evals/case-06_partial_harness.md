@@ -6,7 +6,7 @@
 /project-harness:init
 ```
 
-前提: `.agent/project.md` と `references/specs/`（2 ファイル）は存在するが、`.agent/references/.sync-state.json` は存在しない（前回の初期構築が途中で中断、または手動で一部作成済み）。
+前提: `.agent/project.md` と `references/specs/`（2 ファイル）は存在するが、`.agent/references/.sync-state.json` は存在しない（前回の初期構築が途中で中断、または手動で一部作成済み）。コミットは 1 件以上ある。
 
 ## 期待動作
 
@@ -30,3 +30,4 @@ procedures.md Phase 1 の部分的既存検査と sync-spec.md 節 1 の基準�
 
 - [case-01](case-01_standard_init.md): 既存が一切ない標準初期構築
 - [case-02](case-02_existing_harness.md): `.sync-state.json` まで揃った構築済みハーネスでの起動
+- [case-07](case-07_no_commits.md): コミットの無いリポジトリでは、基準が無いのがふつうなので、本ケースに当てはめない

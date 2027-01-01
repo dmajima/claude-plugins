@@ -25,7 +25,7 @@ argument-hint: "[--full] [--non-interactive]"
 
 このコマンドは薄いラッパーであり、差分取得・影響分析・ドキュメント反映・索引同期・同期状態更新の実処理はすべて `harness-update` スキルが行う。
 
-`.agent/references/.sync-state.json` が無い場合は [前提確認](../skills/harness-update/references/procedures.md) に従う。資料が残っていれば自動初期化を停止し、既存基準を復元できなければ全量監査を提案する。監査と未反映変更の検証を経て、別途承認を得た場合だけ確認済み SHA を記録する。非対話モードでは処置せず中断する。資料も無ければ `/project-harness:init` または `/project-harness:define` を案内する。
+`.agent/references/.sync-state.json` が無い場合は [前提確認](../skills/harness-update/references/procedures.md) に従う。資料が残っていれば自動初期化を停止し、既存基準を復元できなければ全量監査を提案する。監査と未反映変更の検証を経て、別途承認を得た場合だけ確認済み SHA を記録する。非対話モードでは処置せず中断する。Git の外とコミットの無いリポジトリでは、基準が無くても中断せず、行える範囲（全量監査、索引の点検）を続ける。資料も無ければ `/project-harness:init` または `/project-harness:define` を案内する。
 
 このコマンドは対象プロジェクトのドキュメント同期を行うものであり、Claude Code のプラグイン自体を更新する `/plugin update` や `maintenance` プラグインの `/maintenance:update` とは無関係。
 

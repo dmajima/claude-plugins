@@ -12,7 +12,7 @@
 | case-04 | ルート CLAUDE.md 既存プロジェクト（import 行の追記） | Phase 2 既存資産調査 + structure-spec 節 4.1 |
 | case-05 | Git の外のフォルダ（`git init` の確認。断られても文書を作る） | Phase 1 前提確認 |
 | case-06 | 部分的に構築済みのハーネス（.sync-state.json なし） | Phase 1 部分的既存検査 |
-| case-07 | コミットが 1 つもない git リポジトリ（文書を作り、基準は最初のコミットの後） | Phase 1 コミット有無検査 + Phase 5 |
+| case-07 | コミットが 1 つもない git リポジトリ（最初のコミットを先にするかを確認し、しなくても文書を作る） | Phase 1 コミット有無検査 + Phase 5 |
 | case-08 | 生成対象 10 件超過時のサブエージェント委譲 | Phase 4 委譲条件 + agents.md |
 | case-09 | 調査エージェント間の矛盾を裁定 | agents.md エラー増幅への対策 |
 | case-10 | .gitignore の 2 段階検査（ハーネス本体の無視を検出） | Phase 4 gitignore 検査 |

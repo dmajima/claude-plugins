@@ -109,10 +109,10 @@ git リポジトリ確認と既存ハーネス検査を行う。`.agent/referenc
 
 ### 5. 同期状態の初期化と画面の登録
 
-- 入力: HEAD の SHA（コミットが無ければ、利用者が最初のコミットをした後の SHA） + 選ばれた画面
+- 入力: HEAD の SHA + 選ばれた画面
 - 出力: `.sync-state.json`（+ 画面を選んだ場合は画面設計書・台帳・画面一覧）
 
-新規時に `init` で記録された `harness_spec_version` と基準 SHA を照合する。再構築時は既存 SHA と閾値を保全する（[同期仕様](../../references/sync-spec.md) 節 1）。コミットが無い・Git の外では、基準を作らずに先へ進む（[references/procedures.md](references/procedures.md) の「基準をまだ作れないとき」）。
+新規時に `init` で記録された `harness_spec_version` と基準 SHA を照合する。再構築時は既存 SHA と閾値を保全する（[同期仕様](../../references/sync-spec.md) 節 1）。基準を作れない場所では、作らずに先へ進む（[references/procedures.md](references/procedures.md) の「基準を作れないとき」）。
 
 画面のある案件では、解析した画面と既存資料の対応候補を示し、利用者が選んだ画面だけを登録する。選ばれなければ何も作らない。詳細は [references/procedures.md](references/procedures.md) の「画面の登録」を参照。
 

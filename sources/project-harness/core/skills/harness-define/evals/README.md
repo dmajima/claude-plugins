@@ -16,7 +16,7 @@
 | case-08 | 生成対象 10 件超過時のサブエージェント委譲（1 フォルダ = 1 エージェント・境界検証） | Phase 4 委譲条件 + agents.md Phase 4 |
 | case-09 | 合意確認で修正指示が出た場合（承認分のみ `agreed`・修正分は `draft` のまま再提示） | Phase 5 手順 2〜4 |
 | case-10 | 提供資料に秘匿値が含まれる場合（値を転記せず変数名・取得方法のみ記載） | authoring-spec.md 節 2 + 節 6 検証項目 7 |
-| case-11 | 部分的に構築済みのハーネスでの基準欠損（既存保持・不足分のみ生成・上書きは個別確認） | Phase 1 部分的既存検査 + structure-spec.md 節 10 |
+| case-11 | 部分的に構築済みのハーネスでの基準欠損（既存保持・不足分のみ生成・上書きは個別確認。基準を作れない場所では、止まらずに続ける） | Phase 1 部分的既存検査 + structure-spec.md 節 10 |
 | case-12 | gitignore の 2 段階検査（ハーネス本体の無視検出・`.agent/.local/` の行の提案。後者は断られても続ける） | structure-spec.md 節 10 手順 7 |
 | case-13 | ルート CLAUDE.md の到達性確保（最小スタブ作成 / import 追記 / 拒否時は既知の未達） | structure-spec.md 節 4.1・節 10 手順 8 + authoring-spec.md 節 6.1 |
 | [case-14_missing_source.md](case-14_missing_source.md) | 非対話で資料なし | 生成なし。中断理由と再開手順。 |

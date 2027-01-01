@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "53ac8149038fc933db8e91a3149f5e0760b5aa5b",
-      "digest": "45363366bc4ca6589bd434d9ac38c3204c6de9229d5c383c9b50f3c3c0e45a77",
+      "tree": "50206d293b0badaf39c5ce43e0afcfbeacfe6790",
+      "digest": "37079ff9e5d43c395d8a06eda21facf36695ce9ab7ec3314a96039716ef0cc35",
       "files": 92,
-      "bytes": 830595,
+      "bytes": 835688,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -30,10 +30,10 @@
       ]
     },
     "codex": {
-      "tree": "94c4841e8aa7f0f86230e42785933d630b1c0679",
-      "digest": "a84860db9b363fadc0173de5a76053752ed218c2b5f9f882e30ac3177429bdb4",
+      "tree": "2fe9bd1da93922a65f8f1071f0a7cbc646cdeb0e",
+      "digest": "59dde4d8674fd8b58a605fe23ffb60c5bbdf47234701021e8c973ad52204168b",
       "files": 95,
-      "bytes": 839285,
+      "bytes": 844378,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -52,10 +52,10 @@
       ]
     },
     "copilot": {
-      "tree": "966973229fe763998f5c6f3d4d60f2039873a5e3",
-      "digest": "b419ebb7eb304412fc25cc9d7dbbf6c64fe3e712ad36e4d9033906fb3a5193ca",
+      "tree": "2b27932b4ef2bf39f726a7c8bcc9001fe76635ad",
+      "digest": "f29ad06e63f0374112e6078f8c94feb4a0ac5c55013abfca4b2d2febd14b8f63",
       "files": 92,
-      "bytes": 831010,
+      "bytes": 836103,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -77,10 +77,10 @@
       ]
     },
     "claude-code": {
-      "tree": "ff20c3a465b76232b3897e71227844f25acb7add",
-      "digest": "41ce68b4a12e5d61939c7f3dcc497629f89c48b546bfe91dc23d2ff9cd49eb72",
+      "tree": "caca3eadb2fa079b612ffc34239ae7b976be2dec",
+      "digest": "8d485ceddb6265a3973379a553b06d383eda74c1acee232cca2674983dfa9ceb",
       "files": 98,
-      "bytes": 849418,
+      "bytes": 854671,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -125,7 +125,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "423a8e3587d329d51d26ecdac4e8701e09b0ad242e071d193f6db02d110441cf",
+      "sha256": "700f299c997f4719fec653e0e23c53b586238f581355b817ade61d033d52f8b8",
       "mode": "100644",
       "from": "sources/project-harness/core/README.md",
       "how": "compose",
@@ -135,7 +135,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "80557b41c319ec9d892d1dac111bae9fff8011a321dfaf35267b63a5fb1f2fae",
+      "sha256": "dae38f82ca8cc26f3812085e7f79b15060a9827453c7adecfc36f90a68e67777",
       "mode": "100644",
       "from": "sources/project-harness/core/README.md",
       "how": "compose",
@@ -145,7 +145,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "b92380ebe05a4f98f259d5a7eea728e2bf6453bdc42fa160c2b1cb21f4d422c1",
+      "sha256": "d009af53f49558fd2f3757c62bd57c6d86816bbec261f8aa9f20a5a58a5682f6",
       "mode": "100644",
       "from": "sources/project-harness/core/README.md",
       "how": "compose",
@@ -155,7 +155,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "5fd2f5dc62e69ff90e63242327dd18349a7bc5eb22d2bdff2948813065d1ff73",
+      "sha256": "e8fff8377f2a598b382e7e40f7b5bd797b47ed2a6d7379f426d27cbc2a826f07",
       "mode": "100644",
       "from": "sources/project-harness/core/README.md",
       "how": "compose",
@@ -224,7 +224,7 @@
     },
     {
       "path": "commands/update.md",
-      "sha256": "abfd0e866e7bc7b2052b4ec8e827ed50994eabe00c4c49fef660f6aa2e8abed7",
+      "sha256": "0b2bd9338432dae440d49f1d44f3c8d24758494a051cfb40f2cab03799d46674",
       "mode": "100644",
       "from": "client-adapters/claude-code/project-harness/commands/update.md",
       "how": "copy",
@@ -434,7 +434,7 @@
     },
     {
       "path": "references/project.md",
-      "sha256": "1b37d3ced89ea1c016f46b429d8f6b2c427f5312a3e7f5997a839a9a240dbf08",
+      "sha256": "696bb66bdfbd502c4844e259bf3d2614deecf3b18950c3d993a026a5164d61f9",
       "mode": "100644",
       "from": "sources/project-harness/core/references/project.md",
       "how": "copy",
@@ -473,7 +473,7 @@
     },
     {
       "path": "references/sync-spec.md",
-      "sha256": "537641a29511c09b1325659759ff2b0608cb94cee7585f1ecde7d890faacd3d8",
+      "sha256": "49d6b85ee80ba5f57cabeb2b209eb423f464ad7645bb7bb9b2cef2c4dcdc26c8",
       "mode": "100644",
       "from": "sources/project-harness/core/references/sync-spec.md",
       "how": "copy",
@@ -1227,7 +1227,7 @@
     },
     {
       "path": "skills/harness-define/references/procedures.md",
-      "sha256": "b7f4b34369c6e1c9871721e4edacd4fa2674a2ca4bae4fc707e6e01252834cf3",
+      "sha256": "d1b7957893ea580e013ad5ec2824f53203e28a262aae8645be6be8ca934dfd65",
       "mode": "100644",
       "from": "sources/project-harness/core/skills/harness-define/references/procedures.md",
       "how": "copy",
@@ -1240,7 +1240,7 @@
     },
     {
       "path": "skills/harness-init/README.md",
-      "sha256": "ceb0dca8d2b9cf71c0a074853bf8dffacca77c758bb123771f35f17cdcc025cf",
+      "sha256": "54399d74c8c7f0d8e01b2ad9967ffe3aec507bbf447f84d22bc03c3ab2b1baf4",
       "mode": "100644",
       "from": "sources/project-harness/core/skills/harness-init/README.md",
       "how": "copy",
@@ -1253,7 +1253,7 @@
     },
     {
       "path": "skills/harness-init/SKILL.md",
-      "sha256": "ee08362b98c77cef3963655fff98ea8564e33cc4f93a4f904e32374a76758f33",
+      "sha256": "324bb15c0755b392b5a5a5c9746cfec4c5a3ce8fa980814cef0ea80ecc324e08",
       "mode": "100644",
       "from": "sources/project-harness/core/skills/harness-init/SKILL.md",
       "how": "copy",
@@ -1279,7 +1279,7 @@
     },
     {
       "path": "skills/harness-init/references/procedures.md",
-      "sha256": "82df5f550565dfd967f6ed4f1ded83281a3bf094836173b73a3196e8cdf600e5",
+      "sha256": "b32b2dbd8183c9ee219685a8be108c23edf132f93b40cc5902777208b31ec0fe",
       "mode": "100644",
       "from": "sources/project-harness/core/skills/harness-init/references/procedures.md",
       "how": "copy",
@@ -1357,7 +1357,7 @@
     },
     {
       "path": "skills/harness-update/references/procedures.md",
-      "sha256": "2bc41a557b001e356da2f6ad552fd1ecca5fd3a458d9f3d99b2848b70517f493",
+      "sha256": "bfed636d72b0d038f3aeaaaf615099fc320cb3c1b21c56fe1c85d497057e1f99",
       "mode": "100644",
       "from": "sources/project-harness/core/skills/harness-update/references/procedures.md",
       "how": "copy",
