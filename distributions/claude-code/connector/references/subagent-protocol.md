@@ -117,7 +117,9 @@ sequenceDiagram
 | 無い | ファイルを作らず、会話で返す。`taskId`・`outputDir`・`files` を `null` にした成功 JSON を先に返し、続けて、取得した内容を解釈・要約・整形せずに返す。返しきれなければ、返した範囲と返していない範囲を `summary` に書く。一部を全件として返さない |
 | 利用者が指定した、Git の管理下にない既存のフォルダ | その `workspace/connector/<取得回>/` に、セクション 3.2 と同じ条件で新規作成する。`taskId` は `null` にする |
 
-ailead と ProjectBoard は、環境を置くフォルダが要るので、会話だけでは返せない。ailead はセクション 5.4 に従う。ProjectBoard は、指定されたフォルダの `workspace/` に環境と取得回を作り、出力先は上の表のとおりにする。フォルダの指定が無ければ、取得せずに、そのことをエラー JSON の `detail` に書いて返す。
+ailead と ProjectBoard は、環境を置くフォルダが要るので、会話だけでは返せない。ailead はセクション 5.4 に従う。ProjectBoard は、指定されたフォルダの `workspace/` に環境と取得回を作り、出力先は上の表のとおりにする。
+
+フォルダの指定が無ければ、どちらも、[実行条件](service-context.md#フォルダを尋ねられないとき)のとおり、その回だけの一時フォルダで続ける。環境と取得回は、返す前に消す。ProjectBoard の結果は、会話で返す。ailead は、4 ファイルを置いた場所を `outputDir` に入れ、`summary` に、一時フォルダなので消えることがあることと、共有キーを含む URL の入ったファイルがあることを書く。呼び出し元は、場所とこの 2 つを本人へ伝える。
 
 呼び出し元は、会話で受け取ったときも、後続処理に渡す前に、対象、版、件数と範囲を照合する。引き継ぎと再開ができないことは、呼び出し元が始める前に本人へ伝える。
 
@@ -202,7 +204,7 @@ error は credentials_missing、mcp_unavailable、auth_failed、unsupported_oper
 | 指示 | 読み替え |
 |---|---|
 | 1 | 作業 ID と `progress.md` の照合に代えて、`{{folder}}` の実パスを照合し、そこにも上位にも `.git` が無いことを確認する。作業 ID と `progress.md` を作らない。取得許可と共有リンクの確認は同じ |
-| 2 | `{{output-dir}}` の実パスが `{{folder}}/workspace` と一致することを確認する。停止する条件は同じ |
+| 2 | `{{output-dir}}` の実パスが `{{folder}}/workspace` と一致することを確認する。停止する条件は同じ。`{{folder}}` を渡されていなければ、セクション 3.6 の一時フォルダを使い、その `workspace/` を出力先とする |
 | 3 | 環境は `{{folder}}/workspace/connector/workspace/.venv` を使い、準備と整理のコマンドの末尾に `--outside-git` を付ける |
 
 4ファイルの版は、進捗の代わりに、親が会話の中で保つ。
