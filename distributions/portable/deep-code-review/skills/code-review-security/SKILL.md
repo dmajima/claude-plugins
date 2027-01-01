@@ -1,7 +1,7 @@
 ---
 name: code-review-security
 description: deep-code-review の観点別スキル。コード変更をセキュリティ観点（脅威モデル・OWASP/STRIDE・依存安全性）でレビュー。「セキュリティをレビューして」「OWASP/STRIDE で確認して」「依存関係の脆弱性を見て」や認証・データ保護・外部公開の変更時に起動する。Use when reviewing security or dependency safety. SKIP when reviewing application structure (code-review-architecture) or non-security issues.
-compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.31 以上が要る。
+compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.31 以上を使う。無くても、記録をせずにレビューできる。
 ---
 
 [実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。

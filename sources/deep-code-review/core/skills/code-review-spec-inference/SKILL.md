@@ -1,7 +1,7 @@
 ---
 name: code-review-spec-inference
 description: "pr-review または code-review から「PR のあるべき姿を推論して」「期待挙動を抽出して」「仕様書代替で推論して」と委譲された場合のみ、受領した説明・コメント・仕様書から判定根拠を JSON で返す。Use when delegated to infer expected behavior. SKIP when reviewing a PR (pr-review) or posting only (connector:github or connector:azure)."
-compatibility: Node.js 24 以上が要る。公開資料を取得するときは、Bash 4 以上と curl 7.57 以上も要る。
+compatibility: 出力の検査とリポジトリ内の資料の確認に Node.js 24 以上を使う。無くても、渡された説明と仕様書からの推論はできる。公開資料の取得には、Node.js 24 以上、Bash 4 以上、curl 7.57 以上が要る。
 ---
 
 [実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。

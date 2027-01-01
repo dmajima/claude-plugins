@@ -1,7 +1,7 @@
 ---
 name: pr-review
 description: "指定した PR の変更点を確認し、指摘箇所・根拠・改善案をレビュー結果にまとめる。外部投稿は別途承認を要する。「PRをレビュー」「プルリクの変更を確認」「PRの差分を査読」で使う。Use when reviewing a pull request and preparing findings. SKIP when reviewing a local directory (code-review) or just posting comments (connector:github or connector:azure)."
-compatibility: Node.js 24 以上、Git 2.31 以上、Bash 4 以上が要る。PR の取得と投稿には、connector プラグインと、対象への認証済みの接続も要る。
+compatibility: PR の取得と投稿には、connector プラグインと、対象への認証済みの接続が要る。作業 ID と進捗の記録、PR 用の作業ツリー、投稿には、Node.js 24 以上、Git 2.31 以上、Bash 4 以上も要る。無くても、取得した差分を、記録と投稿をせずにレビューできる。
 ---
 
 [実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。
@@ -90,6 +90,7 @@ flowchart TD
 3. **結果返却後の確認**　対象と確定内容に対する本人の承認を確認する。
 4. **サマリー**　判定にかかわらず作成し、投稿は承認時のみ行う。
 5. **再開**　同じ作業の進捗・入力・許可範囲を再照合し、確認済みの工程の次から続行する。過去の承認を今回の外部書き込みに流用しない。
+6. [作業 ID を採れないとき](../../references/without-task-id.md)は、取得、期待挙動の推論、解消判定、レビューまで進める。Step 5.5 は SKIPPED とし、Step 7・7.4・9・10 の書き込みと保存は行わず、確定した本文の候補を Step 8 で返す。
 
 ## ステップ要点
 
@@ -102,7 +103,7 @@ flowchart TD
 ### Step 2/3　操作別の機能確認と取得
 
 - [識別子の検証](references/pr-identifier-validation.md)を通した対象で、接続のスキーマ、権限、必要な項目と全ページの取得可否を確認する。GitHub は [接続の選択と返却条件](references/github.md) に従う。許可された接続が必要な操作を満たせば `gh` や `jq` を要求しない。利用者が選択した CLI 経路に限り、不足したツールを `env-setup verify` で確認する。
-- 読み取りを委譲するとき、呼び出し元は同じ作業 ID の `workspace/connector/<取得回>/` を毎回排他的に新設する。connector の受け渡し規約に従い、`status=success`、作業 ID・サービス・リポジトリ・PR 番号・head と base の完全な SHA、取得回と各ファイルの名前・実パス・内容を照合する。不一致や取得失敗時は過去の回を使わない。委譲が使えない場合は取得を保留し、提供済みの差分があれば前提欄のローカルレビューを利用する。
+- 読み取りを委譲するとき、呼び出し元は同じ作業 ID の `workspace/connector/<取得回>/` を毎回排他的に新設する（作業 ID を採れないときは、フォルダを作らず、会話で受け取って同じ項目を照合する）。connector の受け渡し規約に従い、`status=success`、作業 ID・サービス・リポジトリ・PR 番号・head と base の完全な SHA、取得回と各ファイルの名前・実パス・内容を照合する。不一致や取得失敗時は過去の回を使わない。委譲が使えない場合は取得を保留し、提供済みの差分があれば前提欄のローカルレビューを利用する。
 - 取得した head SHA、base、差分、スレッド一覧の範囲と欠落を確認する。スレッドが未取得または一部のみの場合は「0件」と扱わない。影響する操作は保留し、再開条件と未実施理由を報告する。
 
 ### Step 3.5: 期待挙動の推論
@@ -115,10 +116,10 @@ flowchart TD
 
 ### Step 5.5: worktree の操作可否を確認
 
-許可された場合は `git worktree` で PR ブランチを分離ディレクトリにチェックアウトし、取得した head SHA と照合する。作成・更新が未承認または失敗した場合は作業ツリーの操作を打ち切り、SKIPPED と理由を記録する。検証済みの受領差分だけで可能な範囲を査読し、不足する資料や未実施範囲を報告する。メインリポジトリの作業状態は変更しない。詳細: `${SKILL_DIR}/references/local-checkout-review.md`
+許可された場合は `git worktree` で PR ブランチを分離ディレクトリにチェックアウトし、取得した head SHA と照合する。作成・更新が未承認か失敗した場合と、作業 ID を採れない場合は、作業ツリーの操作を打ち切り、SKIPPED と理由を記録する。検証済みの受領差分だけで可能な範囲を査読し、不足する資料や未実施範囲を報告する。メインリポジトリの作業状態は変更しない。詳細: `${SKILL_DIR}/references/local-checkout-review.md`
 
 ### Step 6/7　レビュー結果の受領と承認済みのコメント投稿
-- `code-review` へ `task=<同じ作業 ID> progress-owner=<親の記録担当> scope=pr-diff`、モード、規約、差分と取得済みの仕様要約を渡す。各担当は状態・評価結果・未確認事項を返し、親の記録担当だけが進捗に追記する。`quick` は実装・テスト・セキュリティの3観点に限定し、省略した観点を報告する。返却された ID・重要度・信頼度・対象行を保持し、回帰指摘を含めて[インライン候補](references/comment-posting-inline.md)と全体報告に反映する。
+- `code-review` へ `task=<同じ作業 ID> progress-owner=<親の記録担当> scope=pr-diff`（作業 ID を採れないときは `task=none`）、モード、規約、差分と取得済みの仕様要約を渡す。各担当は状態・評価結果・未確認事項を返し、親の記録担当だけが進捗に追記する。`quick` は実装・テスト・セキュリティの3観点に限定し、省略した観点を報告する。返却された ID・重要度・信頼度・対象行を保持し、回帰指摘を含めて[インライン候補](references/comment-posting-inline.md)と全体報告に反映する。
 - GitHub の下書き作成と公開送信は別の操作。下書きだけの場合は投稿件数に含めず、後続の公開処理・全体コメント投稿も保留する。
 - **投稿順序（必須）** インライン → Azure DevOps / TFS のみ承認済みの旧自著サマリーを closed → 新サマリー。GitHub は通常の全体コメントとして別途承認・投稿し、旧サマリーの解消・active 件数の判定は対象外。
 - **投稿前バリデーション（必須）**: `${SKILL_DIR}/references/pre-post-validation.md` の 4 項目（PATH / ESCAPE / SANITIZE / TEMPLATE）を各コメントに適用。未通過なら投稿しない。署名は connector が自動付加するため pr-review 側では付加・検証しない

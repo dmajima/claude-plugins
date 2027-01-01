@@ -1,7 +1,7 @@
 ---
 name: code-review-testing
 description: "コード差分のテスト品質・網羅性をレビューし、許可された単体テストを実行する。「テストコードをレビューして」「テスト網羅性を確認」「ユニットテストを実行して」や code-review の委譲で使う。E2E との混合依頼では単体分を担当。Use when reviewing or running unit tests. SKIP when running planned cases (deep-test:test-run-unit) or reviewing app logic (code-review-implementation)."
-compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.31 以上が要る。
+compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.31 以上を使う。無くても、記録をせずにレビューできる。
 ---
 
 [実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。

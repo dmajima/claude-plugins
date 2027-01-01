@@ -37,8 +37,8 @@ ID 体系・SSOT は `${PACKAGE_DIR}/references/skill-rules-matrix.md` を参照
 [ ] (C15) 各指摘の見出しが HTML 記法（`<h4>CR-NNN: <タイトル></h4>` 等の `<h3>`/`<h4>`）+ サマリー表の ID 列に Finding ID を含む
 [ ] (C16) Step 0-P で前回 state.yaml の読み込みを実施している（存在する場合）
 [ ] (C17) Step 0-P で inputs フォルダの確認を実施している（未作成時はヒアリングまたはスキップ理由あり）
-[ ] (C18) Step 8.5 で state.yaml を生成・保存している（全 finding に detail_summary 記述あり）
-[ ] (C19) 照合した指摘の pr_thread_id、GitHub では先頭の数値 pr_comment_id も別に state.yaml に記録し、未照合分を区別した
+[ ] (C18) Step 8.5 で state.yaml を生成・保存している（全 finding に detail_summary 記述あり）。作業 ID を採れないときは対象外とし、「作業の記録」の行を書いている
+[ ] (C19) 照合した指摘の pr_thread_id、GitHub では先頭の数値 pr_comment_id も別に state.yaml に記録し、未照合分を区別した（作業 ID を採れないときは対象外）
 [ ] (C20) 提出コードのパターンを規約として無断類推していない（code-trustworthiness.md 遵守）
 [ ] (C21) remaining_issues と resolved_since_last に同一 ID が存在しない
 [ ] (C22) pr-review から委譲された場合、結果返却が「内部データ」として構成されているか

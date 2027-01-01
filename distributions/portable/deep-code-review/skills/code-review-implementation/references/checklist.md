@@ -28,7 +28,7 @@ ID 体系・SSOT は `${PACKAGE_DIR}/references/skill-rules-matrix.md` を参照
 [ ] (O5)  各指摘・改善提案にスコープ内/外フラグを付与している
 [ ] (O6)  プロジェクト規約（.agent/project.md / .agent/references/ / .editorconfig 等）を最優先評価基準にし根拠に引用している
 [ ] (O7)  spec_summary 引数指定時のみ、実装漏れ・仕様逸脱・仕様矛盾を追加観点として評価している
-[ ] (O8)  単独時は指定タスクの progress.md を維持し、委譲時は状態・結果・未確認事項を親の記録担当へ返している
+[ ] (O8)  単独時は指定タスクの progress.md を維持し、委譲時は状態・結果・未確認事項を親の記録担当へ返している（作業 ID を採れないときは、進捗だけを対象外とする）
 [ ] (O9)  Finding ID（CR-NNN）を自スキルで採番していない（採番はオーケストレーター責務）
 [ ] (O10) language-profiles 引数（未受領時は language-detection.md で自己検出）に基づき、検出言語・FW の観点プロファイル（languages/ / frameworks/）をエージェントプロンプトに含めている。未対応言語は制約事項に明記
 ```

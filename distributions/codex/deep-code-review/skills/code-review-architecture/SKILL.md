@@ -1,7 +1,7 @@
 ---
 name: code-review-architecture
 description: deep-code-review の観点別スキル。コード変更をアーキテクチャ観点（システム構造・技術選定・データ層）でレビュー。「アーキテクチャ観点でレビューして」「設計影響を確認して」「DB スキーマ変更/マイグレーションをレビューして」や code-review の委譲で起動する。Use when reviewing architecture or DB-layer changes. SKIP when reviewing implementation (code-review-implementation) or other non-design issues.
-compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.31 以上が要る。
+compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.31 以上を使う。無くても、記録をせずにレビューできる。
 ---
 
 [実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。

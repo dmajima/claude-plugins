@@ -165,7 +165,7 @@ description / コメント本文から以下を正規表現で抽出する（**A
 description / コメントに `docs/spec.md` `requirements/v2.adoc` のような **リポジトリ内パス** が記載されている場合:
 
 1. コメントは候補として扱い、対象の資料と読み取り許可を確認する。認証情報・設定や許可外の資料を読まない。
-2. 確認したリポジトリルートと候補の相対パスを [共通の検証処理](../../../scripts/scope/document.mjs) に渡す。絶対パス、親参照、リンク、通常ファイル以外は拒否する。
+2. 確認したリポジトリルートと候補の相対パスを [共通の検証処理](../../../scripts/scope/document.mjs) に渡す。絶対パス、親参照、リンク、通常ファイル以外は拒否する。`node` を使えないか、その実行が許可されないときは、読まずに未確認とする。
 
 ```bash
 node "${PACKAGE_DIR}/scripts/scope/document.mjs" "$REPO_ROOT" "$path"

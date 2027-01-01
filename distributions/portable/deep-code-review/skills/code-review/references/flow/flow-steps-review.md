@@ -20,6 +20,8 @@ invoke(skill: "<観点別スキル名>",
 
 `language-profiles` には Step 2 の検出結果（適用する `${PACKAGE_DIR}/references/languages/*.md` / `frameworks/*.md` のパス一覧と主/副の区分）を含める。各観点別スキルはこれを内部エージェントのプロンプトに渡す。
 
+[作業 ID を採れないとき](../../../../references/without-task-id.md)は、`task=none` を渡す。受けたスキルと役割は、採番も進捗の確認もせずに、同じ評価と報告を行う。
+
 ### 標準モード（典型例）
 
 ```

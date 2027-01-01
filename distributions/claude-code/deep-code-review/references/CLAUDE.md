@@ -24,6 +24,7 @@
 | タスク | 参照先 |
 |-------|-------|
 | 作業の開始と再開、記録の分担、接続の選択、記法 | [execution-context.md](execution-context.md) |
+| 作業 ID を採れない場所（Git の外・コミットなし・detached HEAD・Node.js なし）での進め方 | [without-task-id.md](without-task-id.md) |
 | ホストで違う所（スキルの呼び出し・質問・委譲・入口・シェル） | [host.md](host.md) |
 | 作業 ID の採番・再開、進捗の更新、未除外の扱い | [作業 ID と進捗の手順](../scripts/_shared/work/guide.md) |
 | ローカル差分だけの簡易レビュー | [local-review.md](local-review.md) |

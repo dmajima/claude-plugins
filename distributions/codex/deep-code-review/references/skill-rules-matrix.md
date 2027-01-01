@@ -7,6 +7,7 @@
 > 規範ロジックとして個別スキルに依存しない（共通モジュールがクライアントを知らない原則）。
 > ただし規範本文の SSOT が個別スキル内（`skills/code-review/references/output/` 等）にある場合、SSOT 列でのポインタ参照は許容する（`references/CLAUDE.md` の許容規定「適用先スキルを示すポインタ記載は除く」に準拠。SSOT の昇格判断は `roadmap.md` セクション 2 の既知課題として管理）。
 > 各スキルは自身の `references/checklist.md` から本ファイルへ片方向参照する。
+> 進捗・state.yaml・対応表への記録を求める項目は、[作業 ID を採れないとき](without-task-id.md)は対象外とする。
 
 ---
 

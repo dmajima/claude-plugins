@@ -15,3 +15,4 @@
 | [case-07](case-07_linked_inputs.md) | 入力フォルダのリンク |
 | [case-08_prepare.md](case-08_prepare.md) | 差分だけから事前確認 |
 | [case-09](case-09_not_ignored.md) | 除外の設定が無いリポジトリ |
+| [case-10](case-10_without_task_id.md) | 作業 ID を採れない場所 |

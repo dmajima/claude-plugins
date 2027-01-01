@@ -8,6 +8,7 @@
 | ファイル | 内容 |
 |---------|------|
 | [execution-context.md](execution-context.md) | 作業の開始と再開、記録の分担、接続の選択、手順の記法 |
+| [without-task-id.md](without-task-id.md) | 作業 ID を採れない場所での進め方と、レビューの対象の決め方 |
 | [host.md](host.md) | ホストで違う所の読み替え（スキルの呼び出し・質問・委譲・入口） |
 | [local-review.md](local-review.md) | ローカル差分と観点別結果の引き継ぎ・未実施テストの整理 |
 | [command-common-behavior.md](command-common-behavior.md) | 標準・簡易の入口の共通動作 |

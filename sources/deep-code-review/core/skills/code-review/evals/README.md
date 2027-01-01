@@ -41,10 +41,11 @@
 | 32 | [case-32_local_prepare.md](case-32_local_prepare.md) | 簡易レビューからの委譲 | 差分と観点の索引案。進捗更新は主担当に限定する。 |
 | 33 | [case-33_roles_not_registered.md](case-33_roles_not_registered.md) | 役割の登録が無いホストでの委譲（本文を渡して同じ評価を行う） | 標準 |
 | 34 | [case-34_start_without_ignore.md](case-34_start_without_ignore.md) | 除外の設定が無いリポジトリで始める（止めずに 1 回尋ねる） | 対話 |
-| 35 | [case-35_detached_head.md](case-35_detached_head.md) | ブランチの上にいない状態での依頼（作業 ID を採れないので、始める前に止まる） | 非対話 |
+| 35 | [case-35_detached_head.md](case-35_detached_head.md) | CI の取り出し（ブランチの上にいない状態）での依頼（作業 ID を採れなくても、記録をせずに最後まで行う） | 非対話 |
 | 36 | [case-36_added_ignore_line_not_reviewed.md](case-36_added_ignore_line_not_reviewed.md) | 採番のときに足した `.gitignore` の 1 行を、レビュー対象に数えない | 対話 |
-| 37 | [case-37_node_not_permitted.md](case-37_node_not_permitted.md) | `node` の実行が許可されない（始める前に止まる） | 非対話 |
+| 37 | [case-37_node_not_permitted.md](case-37_node_not_permitted.md) | `node` の実行が許可されない（記録をせずに最後まで行う） | 非対話 |
 | 38 | [case-38_team_review_relayed.md](case-38_team_review_relayed.md) | 担当どうしが連絡できないときのチームレビュー（補足に行い方があるホストで、主担当が仲立ちする） | 対話 |
+| 39 | [case-39_scope_without_task.md](case-39_scope_without_task.md) | 比較先か直近のコミットが無い場所での、対象の決め方（履歴の浅い取り出し・コミットの無いリポジトリ・Git の外） | 非対話 |
 
 ## ケースファイルの構成
 

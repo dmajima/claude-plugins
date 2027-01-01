@@ -1,7 +1,7 @@
 ---
 name: code-review-implementation
 description: deep-code-review の観点別スキル。コード変更を実装品質観点（正確性・規約・パフォーマンス）でレビュー。「実装品質をレビューして」「Linter/静的解析を実行して」「N+1/ブロッキング/メモリを見て」や code-review の委譲で起動する。Use when reviewing implementation quality, linting, or performance. SKIP when reviewing test quality (code-review-testing) or performing a full review (code-review).
-compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.31 以上が要る。
+compatibility: 作業 ID と進捗の記録に、Node.js 24 以上と Git 2.31 以上を使う。無くても、記録をせずにレビューできる。
 ---
 
 [実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。

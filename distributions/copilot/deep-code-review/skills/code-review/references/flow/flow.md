@@ -68,7 +68,7 @@ flowchart TD
 | Step 6 | 優先度ランキング + Finding ID 採番。並び順の確定（6.1）・Finding ID の一括採番（6.2・`CR-001`〜） | [flow-steps-review.md](flow-steps-review.md) |
 | Step 7 | レビュー結果の判定。Verdict（Needs Work / Needs Attention / Ready to Merge）を条件表で判定 | [flow-steps-review.md](flow-steps-review.md) |
 | Step 8 | 統合サマリ出力。`template/review-summary.md` の統一フォーマット（必須10セクション）で最終サマリ生成 | [flow-steps-output.md](flow-steps-output.md) |
-| Step 8.5 | state.yaml 出力（必須）。永続化パス厳守（8.5-1 / 8.5-1.1）・state 生成（8.5-2）・detail_summary（8.5-3）・Thread ID（8.5-4）・status 更新（8.5-5）・サマリー候補保存・照合した結果のみ記録（8.5-6）・検証（8.5-7） | [flow-steps-output.md](flow-steps-output.md) |
+| Step 8.5 | state.yaml 出力（必須。作業 ID を採れないときは行わない）。永続化パス厳守（8.5-1 / 8.5-1.1）・state 生成（8.5-2）・detail_summary（8.5-3）・Thread ID（8.5-4）・status 更新（8.5-5）・サマリー候補保存・照合した結果のみ記録（8.5-6）・検証（8.5-7） | [flow-steps-output.md](flow-steps-output.md) |
 
 ---
 

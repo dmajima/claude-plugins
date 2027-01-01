@@ -9,9 +9,11 @@
 
 開始前に前回状態と仕様情報を読み込む。
 
+[作業 ID を採れないとき](../../../../references/without-task-id.md)は、0-P-2 を飛ばして初回のレビューとして始め、0-P-3 では inputs フォルダを作らない。`spec=` の仕様書は元の場所のまま読み、ヒアリングの答えは会話の中で保つ。
+
 ### 0-P-1: ブランチ名の確定
 
-ブランチ名を `git branch --show-current` で取得。`pr-review` からの委譲時は PR のブランチ名を使う。
+ブランチ名を `git branch --show-current` で取得。`pr-review` からの委譲時は PR のブランチ名を使う。ブランチの上にいなければ空になるので、代わりに `HEAD` の短い SHA を示す。
 
 ### 0-P-2: 前回 state.yaml の読み込み
 
@@ -57,13 +59,13 @@
 
 ## Step 1: スコープ確定
 
-対象範囲をユーザー指示・引数から特定。比較ブランチは **`origin/develop` → `origin/main` → `origin/master`** の順で自動判定（`scope-detection.md` セクション 1.2 参照）。
+対象範囲をユーザー指示・引数から特定。比較ブランチは **`origin/develop` → `origin/main` → `origin/master`** の順で自動判定（`scope-detection.md` セクション 1.2 参照）。ブランチの上にいない状態、コミットの無いリポジトリ、Git の外では、[対象の決め方](../../../../references/without-task-id.md#対象の決め方) の順で決める。
 
 | ユーザー指示の例 | 解釈 | 取得方法 |
 |---|---|---|
 | 「このブランチをレビュー」 | カレントブランチ vs 自動判定の比較ブランチ | `git diff <自動判定>...HEAD` |
 | 「○○.cs をレビュー」 | 指定ファイル全文 | ファイルを読む |
-| 「直近のコミット」 | `HEAD` の差分 | `git show HEAD` |
+| 「直近のコミット」 | `HEAD` の差分 | `git show HEAD`（マージコミットと、履歴の浅い取り出しは、`scope-detection.md` セクション 1.5） |
 | 「ステージング済み」 | インデックスの差分 | `git diff --cached` |
 | `pr-review` から委譲（`scope=pr-diff`） | PR 差分（差分・コンテキストは `pr-review` から渡される） | プロンプト引数に含まれる差分を使用 |
 

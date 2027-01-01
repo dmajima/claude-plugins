@@ -43,7 +43,7 @@ ID 体系・SSOT は `${PACKAGE_DIR}/references/skill-rules-matrix.md` を参照
 [ ] (P20) サマリースレッドに Finding ID 一覧の目次（## 検出した指摘・提案一覧（Finding ID））を含めている
 [ ] (P21) 各インラインコメント本文の冒頭が `## [CR-NNN] [<致命度>] <タイトル>` の H2 見出し形式である
 [ ] (P22) Finding ID と PR インラインコメントの対応関係（ID → コメント ID）が完了報告にトレース可能に記載されている
-[ ] (P23) Step 7.4 で finding-thread-map.json をセッション作業領域に保存している
+[ ] (P23) Step 7.4 で finding-thread-map.json をセッション作業領域に保存している（作業 ID を採れないときは対象外）
 [ ] (P24) Pattern D 実行時に自動判定禁止 / 自著限定を遵守している
 [ ] (P25) Pattern D では照合・承認された返信と状態変更のみ行い、GitHub は返信と解消で別の ID を使う
 [ ] (P26) 再取得した未解決の行スレッド件数を確認し、不完全なら未確認範囲を明示した

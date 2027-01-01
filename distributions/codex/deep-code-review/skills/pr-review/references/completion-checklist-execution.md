@@ -95,6 +95,8 @@
 
 ### B-1.6: Finding ID → Thread ID マッピング永続化（Pattern D 連携）
 
+作業 ID を採れないときは、投稿も保存も行わないので、対象外とする。
+
 ```
 [ ] (B-1.6-1) Step 7.4 で finding-thread-map.json をセッション作業領域に保存している
 [ ] (B-1.6-2) マッピングには host / owner / project / repository / pr_id / 完全な head_sha / review_run / mappings[] を記録した

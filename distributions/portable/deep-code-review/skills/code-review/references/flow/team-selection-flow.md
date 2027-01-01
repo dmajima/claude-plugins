@@ -106,7 +106,7 @@ UserChoice({
 
 ### 3.3 進捗管理
 
-親の記録担当だけが[作業 ID と進捗の手順](../../../../scripts/_shared/work/guide.md)に従って同じ `progress.md` を更新する。各メンバーは状態・結果・未確認事項を返す。
+親の記録担当だけが[作業 ID と進捗の手順](../../../../scripts/_shared/work/guide.md)に従って同じ `progress.md` を更新する。各メンバーは状態・結果・未確認事項を返す。[作業 ID を採れないとき](../../../../references/without-task-id.md)は、親が会話の中で保つ。
 記録する文では、担当を `Team: code-review-{{パターン}} / {{メンバー名}}` と書く。
 
 ### 3.4 ファイル競合の防止

@@ -8,6 +8,8 @@
 
 作業 ID を採るときに `.gitignore` へ足した 1 行は、無いものとして判定する。対象にも、変更の有無にも数えない。
 
+ブランチの上にいない状態、コミットの無いリポジトリ、Git の外では、利用者の指定が無ければ、下の順の代わりに [作業 ID を採れないとき](../../../../references/without-task-id.md#対象の決め方) の順で決める。
+
 ```mermaid
 flowchart TD
   A[1. ユーザー明示指定] --> B[2. feature ブランチ → 既定ブランチとの差分]
@@ -93,6 +95,9 @@ git diff
 git show HEAD                # 推奨
 git diff HEAD~1 HEAD         # 互換
 ```
+
+- マージコミットは `git diff HEAD~1 HEAD` で取る。競合の無いマージでは、`git show HEAD` に差分が出ない。
+- `git rev-parse --verify HEAD~1` が失敗し、`git cat-file -p HEAD` に `parent` の行があれば、履歴が浅く、親のコミットが取り出されていない。`git show HEAD` は全てのファイルを追加として出すので、対象にしない。[履歴が足りないとき](../../../../references/without-task-id.md#履歴が足りないとき) に従う。
 
 ---
 

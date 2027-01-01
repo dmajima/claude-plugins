@@ -1,7 +1,7 @@
 ---
 name: code-review
 description: Anthropic 公式 code-review とは別の deep-code-review プラグインのオーケストレーター。ブランチ差分・ファイル変更を観点別スキル（実装/テスト/セキュリティ/アーキテクチャ/フロントエンド）へ委譲し統合・判定する。「コードレビューして」「差分/ブランチをレビュー」「マージ可否を判断して」「総合レビュー」で起動する。Use when reviewing local code changes for a merge verdict. SKIP when reviewing a GitHub/Azure DevOps PR (use pr-review).
-compatibility: Node.js 24 以上、Git 2.31 以上、Bash 4 以上が要る。
+compatibility: 作業 ID と進捗の記録に Node.js 24 以上と Git 2.31 以上、比較先の自動選択に Bash 4 以上を使う。無くても、渡された差分とファイルを、記録をせずにレビューできる。
 ---
 
 [実行環境と再開条件](../../references/execution-context.md)を先に確認する。どのホストでも同じ手順と作業 ID を使う。作業 ID の採番・再開・記録は [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)、スキルの呼び出し・質問・委譲の行い方は [ホスト別の補足](../../references/host.md) に従う。
@@ -46,7 +46,7 @@ compatibility: Node.js 24 以上、Git 2.31 以上、Bash 4 以上が要る。
 1. **動的検証は条件付きで実施** — `linter-static-analysis` / `test-runner` / `dependency-safety` は各ホストで対象コマンドの実行が許可された場合のみ実行。権限なし・コマンド未導入・タイムアウト時は SKIPPED として未確認事項に記録
 2. **プロジェクト規約の最優先遵守** — 対象リポジトリの `.agent/project.md` / `.agent/references/` / 既存スタイルガイド・設計ドキュメントを各観点別スキル経由で参照
 3. **提出コードの信頼性原則** — 提出コードは誤りがある前提。コード内パターンをプロジェクト規約と類推してはならない。類推が必要ならユーザー承認必須（`${SKILL_DIR}/references/state/code-trustworthiness.md`）
-4. **レビュー状態の永続化** — 結果を state.yaml に出力し、再レビュー時は前回の指摘状態を引き継ぐ（`${SKILL_DIR}/references/state/state-management.md`）
+4. **レビュー状態の永続化** — 結果を state.yaml に出力し、再レビュー時は前回の指摘状態を引き継ぐ（`${SKILL_DIR}/references/state/state-management.md`）。[作業 ID を採れないとき](../../references/without-task-id.md)は、記録をせずにレビューを最後まで行い、結果を会話で返す
 5. **仕様書ベースのレビュー** — inputs フォルダの仕様書・設計書を「あるべき姿」の判断根拠とする。inputs 未作成時はレビュー前にユーザーへヒアリング（`${SKILL_DIR}/references/state/inputs-management.md`）
 6. **モード切替（標準/簡易）** — 明示指定と委譲元の決定を優先。総合レビューによるマージ可否の判断は標準、軽くレビューは簡易。未指定の場合のみ対話で確認する。
 7. **観点別スキルは独立して起動** — スキル呼び出し機能で複数観点別スキルを独立して実行。並列化できなければ担当を分けて順次実行（Independent 型）
@@ -106,7 +106,7 @@ Step 8.5（state.yaml 出力）の詳細は `${SKILL_DIR}/references/state/state
 
 ### 対象と統合結果の確認
 
-- 対象の指定がなければ[比較範囲](references/flow/scope-detection.md)を解決する。作業ブランチでは、確認できるリモート参照から比較先を選び、選択理由を残す。対象や基準を一意に決められない場合は停止する。
+- 対象の指定がなければ[比較範囲](references/flow/scope-detection.md)を解決する。作業ブランチでは、確認できるリモート参照から比較先を選び、選択理由を残す。対象や基準を一意に決められない場合は停止する。ブランチの上にいない状態（CI の取り出しに多い）、コミットの無いリポジトリ、Git の外では、[対象の決め方](../../references/without-task-id.md#対象の決め方) の順で決める。
 - 仕様を確認するときは[入力候補](references/state/inputs-management.md)を調べる。チケットの手掛かりがなければ、仕様書パス、口頭説明、仕様確認不要の選択肢を示す。非対話では質問を省略し未確認範囲を残す。
 - 言語ごとに[プロファイル](../../references/language-detection.md)を照合する。未収録の言語はその旨と、プロジェクト規約・汎用観点に限定した範囲を報告する。
 - [統合手順](references/flow/flow-steps-review.md)と[重要度・信頼度の規則](../../references/severity-ranking.md)を用い、重複統合、重要度の下限確認、低信頼指摘の選別を経てから件数と判定を確定する。削除側で失われた防御も統合対象とする。
@@ -114,7 +114,7 @@ Step 8.5（state.yaml 出力）の詳細は `${SKILL_DIR}/references/state/state
 
 ### Step 8.5 state.yaml 出力先パス（必須・厳守）
 
-詳細レビューの状態は明示したタスクの `workspace/deep-code-review/` 内に保存する。
+詳細レビューの状態は明示したタスクの `workspace/deep-code-review/` 内に保存する。[作業 ID を採れないとき](../../references/without-task-id.md)は、どのファイルも作らない。
 
 ```
 REPO_ROOT/.agent/.local/work/<ID>/workspace/deep-code-review/{branch_name}/{yyyyMMdd_HHmmss}/state.yaml

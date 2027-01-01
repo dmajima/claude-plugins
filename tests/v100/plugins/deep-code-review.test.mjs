@@ -279,7 +279,8 @@ describe('deep-code-review 手元の差分の照合と報告', { concurrency: 4 
     assert.equal(readText(root, '.gitignore'), 'dist/\n')
   })
 
-  test('作業 ID を採れない場所では、理由を返し、何も作らずに止まる', async t => {
+  // レビューは、ここで止めずに、記録をせずに続ける（execution-context.md の「作業 ID を採れないとき」）。
+  test('作業 ID を採れない場所では、採番のスクリプトは理由だけを返し、何も作らない', async t => {
     const places = {
       NOT_GIT_ROOT: () => {},
       NO_COMMIT: root => initialize(root),
@@ -408,6 +409,56 @@ describe('deep-code-review 比べる相手と、読んでよい資料', { concur
       git(root, 'update-ref', `refs/remotes/origin/${branch}`, 'HEAD')
       assert.equal(await select(), `origin/${branch}`)
     }
+  })
+
+  // 対象の決め方（scope-detection.md の 1.5 と 1.6）が頼る事実を、CI と同じ取り出し方で確かめる。
+  test('CI の取り出しでも、ブランチを切らずに比較先を選んで差分を取れる。履歴が浅ければ、取れないと分かり、履歴を足せば取れる', async t => {
+    const area = temporary(t, 'v100-ci-'), origin = join(area, 'origin'), merged = 'refs/remotes/pull/1/merge', changed = ['変更1.txt', '変更2.txt']
+    const save = (...files) => { for (const file of files) { write(origin, file, file + '\n'); commit(origin, file) } }
+    mkdirSync(origin)
+    initialize(origin)
+    save('初め.txt')
+    git(origin, 'checkout', '-q', '-b', 'feature')
+    save(...changed)
+    git(origin, 'checkout', '-q', 'main')
+    save('後から.txt')
+    git(origin, 'checkout', '-q', '--detach')
+    git(origin, 'merge', '-q', '--no-ff', '-m', 'PR のマージの版', 'feature')
+    git(origin, 'update-ref', 'refs/pull/1/merge', 'HEAD')
+    git(origin, 'checkout', '-q', 'main')
+    const take = (label, ref, ...fetch) => {
+      const root = join(area, label)
+      mkdirSync(root)
+      initialize(root)
+      git(root, 'remote', 'add', 'origin', pathToFileURL(origin).href)
+      git(root, 'fetch', '-q', '--no-tags', ...fetch)
+      git(root, 'checkout', '-q', '--force', '--detach', ref)
+      assert.equal(git(root, 'branch', '--show-current'), '', label)
+      return root
+    }
+    const pull = `+refs/pull/1/merge:${merged}`, heads = '+refs/heads/*:refs/remotes/origin/*'
+    const base = async root => { const { code, stdout } = await sh('scripts/scope/select-base.sh', [], { cwd: root }); return code ? 'なし' : stdout.trim() }
+    const files = (root, ...args) => git(root, ...args).split('\n').filter(Boolean)
+    const readable = (root, name) => { try { return git(root, 'rev-parse', '--verify', '--quiet', name) !== '' } catch { return false } }
+
+    const full = take('履歴の全部', merged, 'origin', heads, pull)
+    assert.equal(await base(full), 'origin/main')
+    assert.deepEqual(files(full, 'diff', '--name-only', 'origin/main...HEAD'), changed)
+    // 既定のブランチのコミットを直に取り出すと、比較先との差分は空になる。直近のコミットを見る。
+    git(full, 'checkout', '-q', '--detach', 'origin/main')
+    assert.deepEqual([await base(full), files(full, 'diff', '--name-only', 'origin/main...HEAD'), files(full, 'diff', '--name-only', 'HEAD~1', 'HEAD')], ['origin/main', [], ['後から.txt']])
+
+    // 比較先が無くても、マージの版の 1 つ目の親があれば、PR の差分を取れる。git show には、競合の無いマージの差分が出ない。
+    const two = take('深さ 2', merged, '--depth=2', 'origin', pull)
+    assert.deepEqual([await base(two), files(two, 'show', '--format=', '--name-only', 'HEAD'), files(two, 'diff', '--name-only', 'HEAD~1', 'HEAD')], ['なし', [], changed])
+
+    // 深さ 1 では、親を読めない。git show は、全てのファイルを追加として出すので、対象にできない。
+    const one = take('深さ 1', merged, '--depth=1', 'origin', pull)
+    assert.deepEqual([await base(one), readable(one, 'HEAD~1'), git(one, 'rev-parse', '--is-shallow-repository')], ['なし', false, 'true'])
+    assert.equal(git(one, 'cat-file', '-p', 'HEAD').split('\n').filter(line => line.startsWith('parent ')).length, 2)
+    assert.ok(files(one, 'show', '--format=', '--name-only', 'HEAD').includes('初め.txt'))
+    git(one, 'fetch', '-q', '--unshallow', 'origin')
+    assert.deepEqual([await base(one), files(one, 'diff', '--name-only', 'origin/main...HEAD')], ['origin/main', changed])
   })
 
   test('資料は、ルートの中の通常のファイルだけを読む', async t => {

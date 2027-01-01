@@ -31,7 +31,7 @@ ID 体系・SSOT は `${PACKAGE_DIR}/references/skill-rules-matrix.md` を参照
 
 ## C. 出力 JSON チェック
 
-[出力検査](../../../scripts/validation/validate-output.mjs) で JSON 構文、必須キー、参照元の種別と優先度、外部リンクの取得状況、認証情報の混入候補を確認する。失敗時は出力内容を表示せず補正する。
+[出力検査](../../../scripts/validation/validate-output.mjs) で JSON 構文、必須キー、参照元の種別と優先度、外部リンクの取得状況、認証情報の混入候補を確認する。失敗時は出力内容を表示せず補正する。`node` を使えないか、その実行が許可されないときは、同じ項目を読んで確かめ、検査が未実施であることを JSON とは別に親へ伝える。
 
 ```bash
 printf '%s' "$OUTPUT_JSON" | node "$PACKAGE_DIR/scripts/validation/validate-output.mjs" spec
