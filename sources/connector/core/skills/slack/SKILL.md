@@ -1,7 +1,7 @@
 ---
 name: slack
 description: "Slack のチャンネル・メッセージ・ユーザー・Canvas を MCP 経由で操作するスキル。「Slack の #general を読んで」「Slack でメッセージを送って」「Canvas を作成して」等で起動。Use when searching, reading, or sending Slack messages or managing Canvases. SKIP when target is another service (use backlog / azure / projectboard / ailead / google-workspace)."
-compatibility: ホストの認証済みの Slack 連携が要る。連携が無いときの直接の利用には、Bash 4 以上、curl 7.55 以上、Node.js 24 以上、Git 2.26 以上が要る。
+compatibility: ホストの認証済みの Slack 連携が要る。連携が無いときの直接の利用には、Bash 4 以上と curl 7.55 以上、指定した認証情報ストアの照合には、Node.js 24 以上と Git 2.26 以上も要る。
 ---
 
 # Slack Connector
@@ -143,7 +143,7 @@ MCP ツール利用不可の場合は MCP 導入サポート or 直接 API の�
 - Canvas 更新で `action=replace` + `section_id` なしは全文上書きになるため、事前に `slack_read_canvas` で section_id を取得する
 - render-check ゲートは Slack 送信では不要（Slack は独自の Markdown 記法を使用し、MCP ツールが処理する）
 - MCP 利用時は認証情報の管理は MCP が自動的に行うため、credentials-manager は使用しない
-- 直接対応（フォールバック）時は [../../references/credentials-precheck.md](../../references/credentials-precheck.md) セクション 1 の解決順序で API トークンを取得する（credentials-manager は **オプション**。未導入時は 既存ストアの明示指定または安全な設定経路を確認する。秘密値は会話で求めない）
+- 直接対応（フォールバック）時の API トークンは、本人が環境変数 `SLACK_TOKEN` に設定する（[../../references/credentials-precheck.md](../../references/credentials-precheck.md) セクション 4.2。credentials-manager は **オプション**。秘密値は会話で求めない）
 - サブエージェント実行時（対話を行わない）に MCP 利用不可・トークン未解決となった場合は、質問せず `mcp_unavailable` / `credentials_missing` マニフェストを返す（返却動作は [../../references/credentials-precheck.md](../../references/credentials-precheck.md) セクション 5、呼び出し元の復帰は [../../references/subagent-protocol.md](../../references/subagent-protocol.md) セクション 3.5）
 
 ## サブエージェント呼び出し（他プラグイン向け）

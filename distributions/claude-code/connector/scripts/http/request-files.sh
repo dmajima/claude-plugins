@@ -10,7 +10,7 @@ cleanup_secrets() {
   for file in "$NETRC" "$BODY" "$RESP" "$CONTENT_FILE" "$PATH_FILE" "$TITLE_FILE" "$CURLCFG" "$HEADERS"; do
     if [[ -n "$file" ]]; then rm -f -- "$file"; fi
   done
-  unset APIKEY TFS_PASS
+  unset APIKEY TFS_PASS SLACK_TOKEN GOOGLE_DRIVE_TOKEN
 }
 trap cleanup_secrets EXIT
 trap 'exit 1' HUP INT QUIT TERM

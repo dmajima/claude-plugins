@@ -31,10 +31,11 @@ connector プラグインの全スキルが外部 API（Backlog / Azure DevOps /
 source "$PLUGIN/scripts/http/request-files.sh"
 ```
 
-NTLM の場合は認証情報を安全に受け取って `prepare_netrc` を呼ぶ。ホストと改行を再検査し、`NETRC` を作成した時点で `TFS_PASS` を破棄する。書き込み用のファイルが必要な場合は `prepare_body` で `BODY`、`CONTENT_FILE`、`PATH_FILE` をまとめて作成できる。
+NTLM の場合は、照合済みのホストを `TFS_HOST` に設定し、本人が設定した `TFS_USER` と `TFS_PASS` で `prepare_netrc` を呼ぶ。ホストと改行を再検査し、`NETRC` を作成した時点で `TFS_PASS` を破棄する。書き込み用のファイルが必要な場合は `prepare_body` で `BODY`、`CONTENT_FILE`、`PATH_FILE` をまとめて作成できる。
 
 - 認証情報を **コマンドライン引数に直接渡さない**（`curl -u user:pass` 禁止。プロセス一覧から漏洩する）
 - NTLM は `curl --ntlm --netrc-file "$NETRC"` を使用する
+- Bearer トークン（Slack・Google Drive の連携が無いとき）は、ヘッダーを標準入力で渡す（`-H @-`）
 - Backlog API キーはクエリパラメータ渡しのため、**コマンド文字列をログ・会話出力にそのまま転記しない**（`apiKey=` 以降をマスクして報告する）
 - 一時ファイルは `mktemp` + `chmod 600`、処理終了時に必ず削除する
 - 認証情報のフル値を会話出力・ログ・コミットメッセージに出さない（マスク形式: 先頭 4 文字 + `***` + 末尾 4 文字）

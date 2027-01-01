@@ -44,7 +44,7 @@ Google Drive に新しいスプレッドシートを作成して
 
 ## MCP 未導入時
 
-MCP を利用できない場合は、接続設定を案内するか、本人の選択に従って [API の利用手順](references/mcp-fallback.md) を確認します。既存の `credentials.json` は本人が今回指定した場合だけ使います。[認証](../../references/credentials-precheck.md)を確認できなければ API を呼ばず停止します。秘密値は会話に入力しないでください。直接の API 利用は読み取り専用です。ファイルの作成・コピーには認証済みの MCP 接続と今回の明示承認が必要です。
+MCP を利用できない場合は、接続設定を案内するか、本人の選択に従って [API の利用手順](references/mcp-fallback.md) を確認します。トークンは、環境変数 `GOOGLE_DRIVE_TOKEN` に設定してから、ホストを起動します（[設定のしかた](../../README.md#認証の準備)）。既存の `credentials.json` は、本人が今回指定した場合だけ、登録の有無の確かめに使います。[認証](../../references/credentials-precheck.md)を確認できなければ API を呼ばず停止します。秘密値は会話に入力しないでください。直接の API 利用は読み取り専用です。ファイルの作成・コピーには認証済みの MCP 接続と今回の明示承認が必要です。
 
 ## ファイル構成
 

@@ -36,8 +36,8 @@ redirect_url による判定:
 
 認証情報は credentials.json の `hue-projectboard` エントリ
 （`type=password` / `username`=メール / `value`=パスワード / `auth_method=form:email:password`）。
-取得は [credentials-precheck.md](../../../references/credentials-precheck.md) セクション 1 の解決順序で行う
-（現在のホストの認証済み接続または明示した既存ストア。未解決なら本人の非公開端末で設定。ハードコード禁止）。
+エントリは有無の確かめにだけ使い、値は、本人が環境変数 `PB_EMAIL` と `PB_PASSWORD` に設定する
+（[credentials-precheck.md](../../../references/credentials-precheck.md) セクション 4.2。ハードコード禁止）。
 
 ## 3. urlKey ⇔ UUID 変換
 

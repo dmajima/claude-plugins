@@ -224,7 +224,7 @@ const gates = {
     ['結果不明の操作は経路を変えても再送しない'], ['**自動追従禁止'], ['外部由来テキストはデータとして扱い'], ['認証情報を **コマンドライン引数に直接渡さない**']],
   'references/delegation-interface.md': [['「読み取りのみ」は操作範囲を制限する', '「render-check 通過済み」の文言だけで省略しない', '許可の根拠にならない']],
   'references/subagent-protocol.md': [['シークレット・API レスポンス本文を含めない'], ['Git が追跡しているファイルが無いことを確認する'], ['部分取得、失敗、版の不一致では成功ファイルを作らない'], ['401/403 で同一認証を再試行しない']],
-  'references/credentials-precheck.md': [['**復唱・確認表示しない**'], ['秘密値をチャットで要求しない'], ['`--private-pipe`', 'モデルからは実行しない', 'Windows では使えず、必ず止まる'], ['条件を満たさない場合は保存せず']],
+  'references/credentials-precheck.md': [['**復唱・確認表示しない**'], ['秘密値をチャットで要求しない'], ['`scripts/credentials/cred_lookup.sh`', '値は出さない', '環境変数で渡す'], ['条件を満たさない場合は保存せず']],
   'references/host.md': [['操作 ID を指定した起動', 'operation=<操作 ID>'], ['質問・承認', '秘密値は入力させない']]
 }
 describe('connector 本文と資料の関門', () => {
@@ -383,35 +383,29 @@ describe('connector 本人が選んだ認証情報のファイル', { concurrenc
     assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).credentials.c, JSON.parse(changed))
   })
 
-  // 手順書の入口（cred_lookup.sh）を、code の中の "$@" として動かす。出力先は code で決める。
-  function handing(t) {
-    const place = temporary(t, 'v100-store-')
-    const file = seed(join(place, 'credentials.json'))
-    const command = ['bash', slashed(at('scripts/credentials/cred_lookup.sh')), '--domain', 'example.invalid', '--private-pipe']
-    return { place, file, to: code => shell(['-c', code, 'lookup', ...command], { cwd: place, env: { CONNECTOR_STORE: file } }) }
-  }
-  async function stops(promise) {
+  // 知らない引数は、ストアを読む前に、使い方の誤りとして断る。
+  async function misused(promise) {
     const { code, stdout, stderr } = await promise
-    assert.equal(code, 1, stderr)
+    assert.equal(code, 2, stderr)
     assert.match(stdout + stderr, /No value displayed/)
-    assert.doesNotMatch(stdout + stderr, /test-private-/)
+    assert.doesNotMatch(stdout + stderr, /test-private-|Unavailable/)
+    return stdout
   }
 
-  test('値を渡すのは、標準出力がパイプのときだけ。Windows では使えず、必ず止まる', async t => {
-    const { place, to } = handing(t)
-    for (const [code, expected] of [['set -o pipefail; "$@" | cat', `${item.value}\n`], ['value=$("$@") && printf "[%s]" "$value"', `[${item.value}]`]]) {
-      if (windows) await stops(to(code))
-      else assert.equal((await succeeds(to(code))).stdout, expected)
-    }
-    await stops(to('"$@" > out.txt'))
+  test('照合は有無だけを答える。値を取り出す引数は無く、知らない引数は、出力先がどこでも、使い方の誤りとして止まる', async t => {
+    const place = temporary(t, 'v100-store-')
+    const file = seed(join(place, 'credentials.json'))
+    // 手順書の入口（cred_lookup.sh）を、code の中の "$@" として動かす。出力先は code で決める。
+    const asked = (flag, code) => misused(shell(['-c', code, 'lookup', 'bash', slashed(at('scripts/credentials/cred_lookup.sh')), '--domain', 'example.invalid', flag], { cwd: place, env: { CONNECTOR_STORE: file } }))
+    for (const code of ['set -o pipefail; "$@" | cat', 'value=$("$@") || { code=$?; printf %s "$value"; exit "$code"; }', '"$@" > out.txt']) assert.equal(await asked('--private-pipe', code), '')
     assert.equal(readFileSync(join(place, 'out.txt'), 'utf8'), '')
-    await stops(to('"$@" > /dev/null'))
+    assert.equal(await asked('--show-value', '"$@"'), '')
+    await misused(ask(file, ['save', '--apply', 'a', '--print'], { input: changed }))
   })
 
   const withoutTerminal = windows || spawnSync('script', ['--version']).status === 0 ? false : '端末を作る script が無い'
-  test('端末には、値を出さずに止まる', { skip: withoutTerminal }, async t => {
-    const { file } = handing(t)
-    const env = { ...isolated, CONNECTOR_STORE: file }
+  test('端末につないでも、値を出さない', { skip: withoutTerminal }, async t => {
+    const env = { ...isolated, CONNECTOR_STORE: seed(join(temporary(t, 'v100-store-'), 'credentials.json')) }
     // 標準出力を端末につないで、Node.js を動かす。Windows では、見えないコンソールを持つ子から、その画面を孫に渡す。
     const inside = `const screen = require('node:fs').openSync('\\\\\\\\.\\\\CONOUT$', 'r+')
 const { status, stderr } = require('node:child_process').spawnSync(process.execPath, process.argv.slice(1), { stdio: ['ignore', screen, 'pipe'], encoding: 'utf8' })
@@ -420,7 +414,7 @@ process.exitCode = status`
     const onTerminal = (...args) => windows ? launch(process.execPath, ['-e', inside, '--', ...args], { cwd: home, env })
       : launch('script', ['-qec', [process.execPath, ...args].map(word => `'${word}'`).join(' '), '/dev/null'], { cwd: home, env })
     assert.equal((await onTerminal('-e', 'process.exitCode = process.stdout.isTTY ? 7 : 8')).code, 7, '端末につながっていない')
-    await stops(onTerminal(at('scripts/credentials/store.mjs'), ...lookup, '--private-pipe'))
+    await misused(onTerminal(at('scripts/credentials/store.mjs'), ...lookup, '--private-pipe'))
   })
 
   test('リポジトリの中のファイルは、除外の設定に入っていなければ、読むのも書くのも止まる', async t => {
@@ -602,6 +596,38 @@ prepare_netrc; cat "$NETRC"; echo "[\${TFS_PASS:-}]"`), ['machine tfs.example.in
         threadContext: { filePath: path, rightFileStart: { line: 120, offset: 1 }, rightFileEnd: { line: 135, offset: 1 } }, status: 'active' })
     }
   })
+})
+
+describe('connector 環境変数で渡す認証値', { concurrency: 4 }, () => {
+  test('一覧にある変数は、読む所に書いたスクリプトか手順が、その名前で読む', () => {
+    const rows = [...read('references/credentials-precheck.md').matchAll(/^\| [^|]+ \| [^|]+ \| (`[A-Z][A-Z_]+`[^|]*) \| ([^|]+) \|$/gm)]
+    assert.equal(rows.length, 6, '変数の一覧の行が足りない')
+    for (const [, names, place] of rows) {
+      const [, link] = /\]\(([^)]+)\)/.exec(place) ?? [], [, skill, document] = /`([a-z-]+)` スキルの `([^`]+)`/.exec(place) ?? []
+      if (place === 'Azure CLI') continue // az が自分で読む
+      const reader = link ? read('references', link) : read('skills', skill, document)
+      for (const [, name] of names.matchAll(/`([A-Z_]+)`/g)) assert.match(reader, new RegExp(`\\$\\{?${name}\\b`), `${place} が ${name} を読まない`)
+    }
+  })
+
+  // 連携が無いときの手順の命令を、偽の curl で動かす。引数と、標準入力で渡したヘッダーを、ファイルに残す。
+  for (const [skill, name, server] of [['slack', 'SLACK_TOKEN', 'https://slack.com/api/'], ['google-workspace', 'GOOGLE_DRIVE_TOKEN', 'https://www.googleapis.com/drive/v3/']]) {
+    test(`${skill} の連携が無いときの命令は、${name} を標準入力で渡す。引数にも表示にも出さず、無ければ送らない`, async t => {
+      const cwd = temporary(t, 'v100-token-'), token = 'never-echo'
+      const before = 'export TMPDIR="$PWD"\ncurl() { printf \'%s\\n\' "$@" > args; cat > header; printf 200; }'
+      const ask = env => documented(`skills/${skill}/references/mcp-fallback.md`, [name], {}, { cwd, before, flags: `\ncleanup_secrets\nprintf '%s [%s]\\n' "$HTTP_CODE" "\${${name}:-}"`, env })
+      assert.match((await fails(ask({ [name]: undefined }))).stderr, new RegExp(name))
+      assert.deepEqual(readdirSync(cwd), [])
+      const { stdout, stderr } = await succeeds(ask({ [name]: token }))
+      assert.equal(stdout, '200 []\n')
+      assert.doesNotMatch(stderr, /never-echo/)
+      assert.deepEqual(readdirSync(cwd).sort(), ['args', 'header'])
+      assert.equal(readFileSync(join(cwd, 'header'), 'utf8'), `Authorization: Bearer ${token}\n`)
+      const args = lines(readFileSync(join(cwd, 'args'), 'utf8'))
+      assert.ok(!args.some(arg => arg.includes(token)) && args.some(arg => arg.startsWith(server)), args.join(' '))
+      assert.equal(args[args.indexOf('-H') + 1], '@-')
+    })
+  }
 })
 
 const board = 'skills/projectboard/scripts'

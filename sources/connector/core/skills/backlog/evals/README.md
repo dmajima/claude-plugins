@@ -25,6 +25,7 @@
 | case-17 | サブエージェント実行中の HTTP 401（再取得確認を試みず `auth_failed` マニフェスト返却） | 実行コンテキスト = サブエージェント + HTTP 401 |
 | [case-18_ambiguous_file.md](case-18_ambiguous_file.md) | 同名ファイルの選択 | 候補の場所と識別子を提示し選択を待つ。先頭候補を決め打ちしない。 |
 | [case-19_store_not_ignored.md](case-19_store_not_ignored.md) | リポジトリの中のストアが、Git の除外の設定に入っていない | 保存済みの認証情報は、未除外なら止まるまま（警告だけにするのは、作業フォルダの一時のファイル） |
+| [case-20_variable_missing.md](case-20_variable_missing.md) | ストアに登録はあるが、環境変数が設定されていない | 値をストアから取り出さず、変数の名前と設定のしかたを伝えて止まる |
 
 ## 実行確認方法
 

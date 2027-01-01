@@ -1,7 +1,7 @@
 ---
 name: google-workspace
 description: Google Drive のファイル検索・読取・作成・コピー・メタデータ取得・権限確認を MCP 経由で行うスキル。「Drive で議事録を検索して」「Google ドキュメントを作成して」「スプレッドシートを読んで」等で起動。Use when searching, reading, or creating Google Drive files. SKIP when target is another service (use backlog / azure / projectboard / ailead / slack).
-compatibility: ホストの認証済みの Google Drive 連携が要る。連携が無いときの直接の読み取りには、Bash 4 以上、curl 7.55 以上、Node.js 24 以上、Git 2.26 以上が要る。
+compatibility: ホストの認証済みの Google Drive 連携が要る。連携が無いときの直接の読み取りには、Bash 4 以上と curl 7.55 以上、指定した認証情報ストアの照合には、Node.js 24 以上と Git 2.26 以上も要る。
 ---
 
 # Google Workspace Connector
@@ -119,7 +119,7 @@ MCP ツール利用不可の場合は MCP 導入サポート or 直接 API の�
 - `read_file_content` は非常に大きなファイルでは内容が不完全になる場合がある
 - `download_file_content` で Google ネイティブファイルをダウンロードする場合は `exportMimeType` が必須
 - テキスト/CSV のアップロードはデフォルトで Google ドキュメント/スプレッドシートに変換される（`disableConversionToGoogleType: true` で回避可能）
-- MCP 利用時は認証は MCP が自動管理。直接対応（フォールバック）時は [../../references/credentials-precheck.md](../../references/credentials-precheck.md) セクション 1 の解決順序で Bearer トークンを取得する（credentials-manager は **オプション**。未導入時は 既存ストアの明示指定または安全な設定経路を確認する。秘密値は会話で求めない）
+- MCP 利用時は認証は MCP が自動管理。直接対応（フォールバック）時の Bearer トークンは、本人が環境変数 `GOOGLE_DRIVE_TOKEN` に設定する（[../../references/credentials-precheck.md](../../references/credentials-precheck.md) セクション 4.2。credentials-manager は **オプション**。秘密値は会話で求めない）
 - サブエージェント実行時（対話を行わない）に MCP 利用不可・トークン未解決となった場合は、質問せず `mcp_unavailable` / `credentials_missing` マニフェストを返す（返却動作は [../../references/credentials-precheck.md](../../references/credentials-precheck.md) セクション 5、呼び出し元の復帰は [../../references/subagent-protocol.md](../../references/subagent-protocol.md) セクション 3.5）
 - render-check ゲートは Google Drive 操作では不要
 

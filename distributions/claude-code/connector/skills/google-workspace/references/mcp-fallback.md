@@ -32,11 +32,18 @@ UserChoice({
 
 ## Step 2b: 直接対応を選択した場合
 
-1. [credentials-precheck.md](../../../references/credentials-precheck.md) セクション 1 の解決順序で Google API トークンを取得する
-   - credentials-manager 導入時: credentials-manager スキル経由で照合（オプション）
-   - 未導入時: 本人が明示指定した `credentials.json` の `google-drive` エントリを直接照合（entry key: `google-drive` / type: `api_key` / `auth_method: header:Authorization:Bearer` / `domains: ["googleapis.com"]`）
-   - どちらでも解決できない場合は同セクション 4 の安全な入力経路か登録案内を使う。会話でトークンを求めない。
-2. Google Drive API v3 (`https://www.googleapis.com/drive/v3/`) を curl で直接呼び出す
+1. [credentials-precheck.md](../../../references/credentials-precheck.md) セクション 1 の解決順序で Google API トークンを確かめる。値は、本人が環境変数 `GOOGLE_DRIVE_TOKEN` に設定する（設定のしかたは同セクション 4.2）
+   - credentials-manager 導入時: credentials-manager スキル経由で照合（オプション。登録の有無だけ）
+   - 未導入時: 本人が明示指定した `credentials.json` の `google-drive` エントリの有無を照合（entry key: `google-drive` / type: `api_key` / `auth_method: header:Authorization:Bearer` / `domains: ["googleapis.com"]`）
+   - 変数が設定されていなければ、同セクション 4 に従って案内し、API を呼ばない。会話でトークンを求めない。
+2. Google Drive API v3 (`https://www.googleapis.com/drive/v3/`) を curl で直接呼び出す。専用の Bash のサブシェルで、次の形にする（URL は、3 の操作に合わせて替える）。トークンは標準入力のヘッダーで渡し、引数・URL・表示に出さない
+
+```bash
+source "${PACKAGE_DIR}/scripts/http/request-files.sh"
+request_status -H @- -o "$RESP" "https://www.googleapis.com/drive/v3/files?pageSize=20" \
+  <<< "Authorization: Bearer ${GOOGLE_DRIVE_TOKEN:?が設定されていない}"
+```
+
 3. 利用可能な操作は以下に限定される:
    - ファイル検索: `GET files?q=...`
    - メタデータ取得: `GET files/{fileId}`

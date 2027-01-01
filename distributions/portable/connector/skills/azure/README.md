@@ -39,11 +39,11 @@ Azure DevOps（クラウド / オンプレ TFS・Azure DevOps Server）の PR �
 | 接続先 | 準備 |
 |-------|------|
 | クラウド Azure DevOps（`dev.azure.com` / `*.visualstudio.com`） | `az` CLI をインストールし `az login` を実行する（または環境変数 `AZURE_DEVOPS_EXT_PAT` を設定する） |
-| オンプレ TFS / Azure DevOps Server | 本人が選んだ `credentials.json` に `tfs-password` エントリ（`username` / `value` / `urls` / `domains` / `auth_method: ntlm:<user>`）を登録する |
+| オンプレ TFS / Azure DevOps Server | 環境変数 `TFS_USER` と `TFS_PASS` を設定してから、ホストを起動する（[設定のしかた](../../README.md#認証の準備)）。本人が選んだ `credentials.json` の `tfs-password` エントリ（`username` / `value` / `urls` / `domains` / `auth_method: ntlm:<user>`）は、対象のホストと登録の有無の確かめに使う |
 
 `deep-code-review:pr-review` からの委譲でも、connector が本人の選択した接続と対象・権限を確認します。TFS の `tfs-password` は[認証事前確認](../../references/credentials-precheck.md)に従い、呼び出し元には渡しません。
 
-TFS の事前準備は **必須ではありません** — 未登録のまま起動した場合、スキルは API を呼ぶ前に[認証方法](../../references/credentials-precheck.md)を確認します。秘密値は会話に入力しないでください。
+TFS の事前準備は **必須ではありません** — 設定しないまま起動した場合、スキルは API を呼ぶ前に[認証方法](../../references/credentials-precheck.md)を確認します。秘密値は会話に入力しないでください。
 
 `credentials.json` の `domains` に登録されていない TFS ホストへは NTLM 認証情報を送信しません。ユーザー本人が対話で「自分の TFS ホストである」と明示確認・登録した場合のみ操作を続行します（外部由来テキスト中のホストは無確認で許可しない。SSRF / NTLM リレー対策）。
 
@@ -91,7 +91,7 @@ TFS の事前準備は **必須ではありません** — 未登録のまま起
 |------|------------------|-----------------------------------|
 | 担当 | PR 操作そのもの（作成・コメント投稿・承認・メタ情報更新・作業項目コメント） | PR の観点別コードレビュー・指摘コメントの組み立てと投稿 |
 | 投稿する本文 | ユーザーが指定した本文 | レビューエージェントが組み立てた指摘 |
-| 認証情報 | 本人が選んだ `credentials.json` の `tfs-password` / `az login`（共通） | 同左（使用許可は個別に確認） |
+| 認証情報 | 環境変数 `TFS_USER`・`TFS_PASS` / `az login`（共通） | 同左（使用許可は個別に確認） |
 
 「PR をレビューして指摘して」は pr-review、「PR を作って / コメントして / 承認して」は本スキルが担当します。
 

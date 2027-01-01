@@ -46,7 +46,7 @@ Backlog REST API v2 で課題の検索・取得・コメント取得（読み取
 呼び出し前に以下が確認できること（不足時は対話で確認）:
 
 1. 対象スペースのホスト（例: `<space>.backlog.jp`）— 課題 URL・課題キー・ユーザー指定から特定
-2. 対象スペースの API キー — 認証情報ストア（credentials.json）のエントリ、または本人が非公開の経路に設定（[credentials-precheck.md](../../references/credentials-precheck.md) セクション 1 の解決順序。credentials.json 未整備でも前提未達にはならない）
+2. 対象スペースの API キー — 本人が環境変数 `APIKEY` に設定する（[credentials-precheck.md](../../references/credentials-precheck.md) セクション 4.2）。認証情報ストア（credentials.json）のエントリは、有無の確かめにだけ使う。未整備でも前提未達にはならない
 
 ## 実行モード判定
 
@@ -62,7 +62,7 @@ Backlog REST API v2 で課題の検索・取得・コメント取得（読み取
 
 - 参照: [../../references/credentials-precheck.md](../../references/credentials-precheck.md)
 - 対象スペースのホストを確定し、セクション 1 に沿って本人が許可した接続または明示指定したストアのドメイン一致を確認する。
-- 未解決なら **API は呼ばない**。セクション 4 の方法を案内し、本人が非公開の経路で設定を完了するまで停止する。チャットでは認証方法だけを確認し、API キーを受け取らない。
+- 未解決なら **API は呼ばない**。セクション 4 の方法を案内し、本人が環境変数 `APIKEY` の設定を完了するまで停止する。チャットでは認証方法だけを確認し、API キーを受け取らない。
 - サブエージェント実行時（対話を行わない）は質問せず `credentials_missing` マニフェストを返す（同セクション 5）
 
 ### 2. 操作種別判定

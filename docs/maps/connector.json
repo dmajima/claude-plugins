@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "8666d87a7847a4060000c74f11f19d2a56edc99b",
-      "digest": "5eddfd44690f62a8d92a4dd9353cf1f85cf1a2bf9d8f88d89c726c969b11edf7",
+      "tree": "7602b6c5885385285fd99179481f0745681fb1c6",
+      "digest": "8e318339db28ec7dbd775da3974981083b85c6b6cf3ddac35425ffc5a7812355",
       "files": 100,
-      "bytes": 650220,
+      "bytes": 656192,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -28,10 +28,10 @@
       ]
     },
     "codex": {
-      "tree": "f8ceb608d5a792bfd64f11b621d0960530740c6c",
-      "digest": "aadfbcf5cca8ca75d4bf6e131eda8b931bc9b5616c848a813372cfb1ca6d855f",
+      "tree": "15e8e14a8dd515c1aaf4b1d8e82c22db9a8ab989",
+      "digest": "10759b45e4278aee567447d7983f5696dc8717e11e9adebdf35a7fb34091ffb1",
       "files": 100,
-      "bytes": 650999,
+      "bytes": 656971,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -51,10 +51,10 @@
       ]
     },
     "copilot": {
-      "tree": "2a4a6c6ef1d449a8a567a73c9ec6030c85928196",
-      "digest": "ce843d437bfc171d42cb04d6ae572e8efd401f0c2ec7ed024a340b2de1ad6301",
+      "tree": "20936dfb7a673ebfd6ca212670788af75b32fe4c",
+      "digest": "b0f9ea7567b330bcc5a9a7d9a10b0a3dac3486a7bab4a01c901b61f8f2a1616e",
       "files": 100,
-      "bytes": 650593,
+      "bytes": 656565,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -74,10 +74,10 @@
       ]
     },
     "claude-code": {
-      "tree": "efd7d31dbaf490a3974354da40e814f55d7d523f",
-      "digest": "387b3106056eb97a1bd4f63d2a68cfa874779a3f573d6398028204f59262e298",
+      "tree": "73795517eed7edad7afdc028e7ee4ae529d89f9b",
+      "digest": "df7815e82208d099b897f855c99e88046e5f888bdd29d8c6ca5005d1bc44a2c1",
       "files": 118,
-      "bytes": 678237,
+      "bytes": 684209,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -123,7 +123,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "d813d4f2d73cb505ae2474a6ec6bc7ffac9280b7e2203c849ff478e758333205",
+      "sha256": "58883c0da2cc0496cb39d5ede1952f35c8ac4aa493b3c32972163b1dcbc465c0",
       "mode": "100644",
       "from": "sources/connector/core/README.md",
       "how": "compose",
@@ -133,7 +133,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "819cd1a864248a4cad4e68352187ced9eff3ef22fb4a2dd6e849b451389d346a",
+      "sha256": "3db07b9ccdc5785d4d24921de800c519c3c02158704a98bf7bf7ace4aff09c09",
       "mode": "100644",
       "from": "sources/connector/core/README.md",
       "how": "compose",
@@ -143,7 +143,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "7b2da7cf6f3ab0d6bab1ad9ac62839272648fba18dc6e617fda29b53a26310e6",
+      "sha256": "094bb110d16c0db4e792c34fe9256f441de50647a28945ce41d845ce870a4dd2",
       "mode": "100644",
       "from": "sources/connector/core/README.md",
       "how": "compose",
@@ -153,7 +153,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c2a62e900af8f0aca4d6a949aef011ad94331e6ce588c21e072db57c3c7a2b8e",
+      "sha256": "e4fc39bf0946cc8158b055cf0a491e0c91918d01c0b85c580aac694bddc73f8c",
       "mode": "100644",
       "from": "sources/connector/core/README.md",
       "how": "compose",
@@ -399,7 +399,7 @@
     },
     {
       "path": "references/credentials-precheck.md",
-      "sha256": "7323a4af6c8b5bc35bfe1a3715389370eabf2b7b00777c8ea59d54ab670c706a",
+      "sha256": "84cdc77dede11919909e2aceb676467ba53035dfee6aba11cbdb787acf627a8e",
       "mode": "100644",
       "from": "sources/connector/core/references/credentials-precheck.md",
       "how": "copy",
@@ -530,7 +530,7 @@
     },
     {
       "path": "references/safe-api-access.md",
-      "sha256": "a29a2c2549c97f874a458c24ba4dd1b9dd934fe6ae0a117647b165f6b40b480b",
+      "sha256": "1ce56eead72dbf0cbda0878728d6fe16c83f9f6b99ed1617e8ddb6a8b285d04c",
       "mode": "100644",
       "from": "sources/connector/core/references/safe-api-access.md",
       "how": "copy",
@@ -582,7 +582,7 @@
     },
     {
       "path": "scripts/CLAUDE.md",
-      "sha256": "0392a58e10365922515121fc499b0703c7489689ac0d02edc85ac4500ffc35fe",
+      "sha256": "01d97d65b86bf9d1139aa57b335058d07b96dded162590099adedbb3fcee2ea6",
       "mode": "100644",
       "from": "sources/connector/core/scripts/CLAUDE.md",
       "how": "copy",
@@ -790,7 +790,7 @@
     },
     {
       "path": "scripts/credentials/CLAUDE.md",
-      "sha256": "af486a6eacf039c197fd86857e4b76c836c54b14400c5fe627cf38f2ed2ad741",
+      "sha256": "ca022d4b2b33c6d86569ea5788faad41a6a62bf89dc71f3ef6d09880d5f0d1a3",
       "mode": "100644",
       "from": "sources/connector/core/scripts/credentials/CLAUDE.md",
       "how": "copy",
@@ -829,7 +829,7 @@
     },
     {
       "path": "scripts/credentials/store.mjs",
-      "sha256": "f711483caa2e6e550e002cf9b78366849271c51ce70383e33e3b0e5faa0e4c9b",
+      "sha256": "365689b1a0579906a75097c7c18d72776ecbfd0729d46cb202d44f76fad9a1e3",
       "mode": "100644",
       "from": "sources/connector/core/scripts/credentials/store.mjs",
       "how": "copy",
@@ -842,7 +842,7 @@
     },
     {
       "path": "scripts/http/request-files.sh",
-      "sha256": "2ef1c55ab5953d53a1ad52a312a5de6dff0bdec084f3eff94126af264723e869",
+      "sha256": "590236891932da17d66eb4555cd338e6b4eb8a1304c74f44f0f6ccb9fd7d353d",
       "mode": "100644",
       "from": "sources/connector/core/scripts/http/request-files.sh",
       "how": "copy",
@@ -1011,7 +1011,7 @@
     },
     {
       "path": "skills/azure/README.md",
-      "sha256": "f5db6f55d9cb949512f25ecc9c3609311600a6908e0d6dce7e5fdbd6797e041f",
+      "sha256": "816c35db7c68c357604d7efe841962fe010f7fff5ca37fae27aa5d01b9259a17",
       "mode": "100644",
       "from": "sources/connector/core/skills/azure/README.md",
       "how": "copy",
@@ -1024,7 +1024,7 @@
     },
     {
       "path": "skills/azure/SKILL.md",
-      "sha256": "7b0fa15e741c1594c150fd22a90dd5b8b1bd9d976ab54355660bc5069041afb1",
+      "sha256": "f2e468c55f3c3d86fb64feeb6c031eaebb812af48ad9adfd7bfe48e45d4e95f7",
       "mode": "100644",
       "from": "sources/connector/core/skills/azure/SKILL.md",
       "how": "copy",
@@ -1102,7 +1102,7 @@
     },
     {
       "path": "skills/backlog/README.md",
-      "sha256": "1c9828018a110eab6a5749f6bf8f8acae5444aee6dd5f6d9143a0e5f1c2faa3c",
+      "sha256": "bc7c42c4b1638e8ca3defe76198ddab1ac4ca9e7847917fc5d13548fe9d2f841",
       "mode": "100644",
       "from": "sources/connector/core/skills/backlog/README.md",
       "how": "copy",
@@ -1115,7 +1115,7 @@
     },
     {
       "path": "skills/backlog/SKILL.md",
-      "sha256": "2eca5e9dc25b56e36ec2b7ee34d2298d6754b367614f414ee6be40bd6e474aed",
+      "sha256": "9d4e9a9b93276369a8c7df9556de9a124b38613ec02d2e39387ee0a233049a07",
       "mode": "100644",
       "from": "sources/connector/core/skills/backlog/SKILL.md",
       "how": "copy",
@@ -1219,7 +1219,7 @@
     },
     {
       "path": "skills/google-workspace/README.md",
-      "sha256": "13ef8f169f1ccd700d3b6680f718f8a844e94a8e1e666b9d1447801e9efc14f1",
+      "sha256": "90446eb43b56d948620c6fd24cd673df68fdcb82827e596546b8eb9cad3db0b8",
       "mode": "100644",
       "from": "sources/connector/core/skills/google-workspace/README.md",
       "how": "copy",
@@ -1232,7 +1232,7 @@
     },
     {
       "path": "skills/google-workspace/SKILL.md",
-      "sha256": "cb0d51d89745221eebf0264afb6e42441a972d066009a664f396cb52e149c386",
+      "sha256": "853d83d22780f7f1ef3a5f240e0ed6a850d552daa1a493d132bdb7378ee078a4",
       "mode": "100644",
       "from": "sources/connector/core/skills/google-workspace/SKILL.md",
       "how": "copy",
@@ -1245,7 +1245,7 @@
     },
     {
       "path": "skills/google-workspace/references/mcp-fallback.md",
-      "sha256": "a6458e27118c17d44d850860dcf60ad63f84a14fe2d5f7ef3843dda4ec13644d",
+      "sha256": "49edd06f4cc5df566a32dde8f7f2b9458a0da04f0d8095e9cf522a688a941511",
       "mode": "100644",
       "from": "sources/connector/core/skills/google-workspace/references/mcp-fallback.md",
       "how": "copy",
@@ -1297,7 +1297,7 @@
     },
     {
       "path": "skills/projectboard/README.md",
-      "sha256": "2a74c2dcd305cde2ef14ffa8fa7d7f591194b28047d33f669a46855c201986e2",
+      "sha256": "1e9db246382d4b0473c5a8a56ee14b81ba0b52d7cd797b63fbe1cba60c4a5f18",
       "mode": "100644",
       "from": "sources/connector/core/skills/projectboard/README.md",
       "how": "copy",
@@ -1310,7 +1310,7 @@
     },
     {
       "path": "skills/projectboard/SKILL.md",
-      "sha256": "b1e0d52b232eef285f3064f6b9a176147bb9a6ee9585849766e4334da1a305d8",
+      "sha256": "dce3a85aef6000aab465ed78e0ddf7d9eee95c07bb97d2eaa7a253c57f31c1c6",
       "mode": "100644",
       "from": "sources/connector/core/skills/projectboard/SKILL.md",
       "how": "copy",
@@ -1336,7 +1336,7 @@
     },
     {
       "path": "skills/projectboard/references/api-spec.md",
-      "sha256": "9bc5dc1d50a3c621b709cfbfac3fd62c68dd15619f85178f61b5f27d487b9a13",
+      "sha256": "0fa8bd0a6e76af59a6f9b92302747052ef4881de73ce896239c9e08e8558da3a",
       "mode": "100644",
       "from": "sources/connector/core/skills/projectboard/references/api-spec.md",
       "how": "copy",
@@ -1609,7 +1609,7 @@
     },
     {
       "path": "skills/slack/README.md",
-      "sha256": "40f09e28e2b9f5942c93b165f7aa687a21fd22ef9a002ec2b7893ccb745a0551",
+      "sha256": "20197b37ed2252d78b1b94cbe767b77491a1e299ff814d6483042d54a9802dad",
       "mode": "100644",
       "from": "sources/connector/core/skills/slack/README.md",
       "how": "copy",
@@ -1622,7 +1622,7 @@
     },
     {
       "path": "skills/slack/SKILL.md",
-      "sha256": "c3206fd8c275918a57f20f6ab784607357dccb0e98a6a740f1c126874ca2d6b3",
+      "sha256": "bfd2426f8834ec136c3da4355668f25606aec65957553ad6f4c59c704dbf4b15",
       "mode": "100644",
       "from": "sources/connector/core/skills/slack/SKILL.md",
       "how": "copy",
@@ -1635,7 +1635,7 @@
     },
     {
       "path": "skills/slack/references/mcp-fallback.md",
-      "sha256": "34a761bfe80d413986f3bb0a30826180bd1fc9365de1bff9bdaa735ba67d7fba",
+      "sha256": "18ebfb909b739767e53503f26f5afe3d72809712324bbea5deacda7d6c7e4f01",
       "mode": "100644",
       "from": "sources/connector/core/skills/slack/references/mcp-fallback.md",
       "how": "copy",

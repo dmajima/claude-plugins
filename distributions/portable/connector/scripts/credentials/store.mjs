@@ -1,7 +1,7 @@
 // Explicit, existing JSON stores only. The host never chooses a path.
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { accessSync, closeSync, constants, existsSync, fstatSync, openSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { accessSync, closeSync, constants, existsSync, openSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -76,6 +76,13 @@ function selectedFile(temporary) {
   }
 }
 
+// 知らない引数を断るときの文。渡された引数は、値を含み得るので出さない。
+const usage = `Invalid arguments. No value displayed.
+  lookup --domain <host> [--entry <name>] [--field <name>]   prints "available" when exactly one entry matches
+  lookup --list-stores                                       prints the path of the selected store
+  save --apply <entry>                                       reads the entry (JSON) from a private standard input
+Pass a value to an operation in its environment variable (references/credentials-precheck.md, 4.2).`
+
 const validName = x => typeof x === 'string' && /^[A-Za-z0-9._-]+$/.test(x)
 const validDomain = x => typeof x === 'string' && /^[a-z0-9.-]+$/i.test(x) && !x.includes('..')
 const validValue = x => typeof x === 'string' && !!x.trim() && !/[\x00-\x1f]/.test(x)
@@ -85,7 +92,7 @@ function run() {
   const [cmd, ...args] = process.argv.slice(2)
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     domain: { type: 'string' }, entry: { type: 'string' }, field: { type: 'string' },
-    'private-pipe': { type: 'boolean' }, 'list-stores': { type: 'boolean' }, apply: { type: 'boolean' }
+    'list-stores': { type: 'boolean' }, apply: { type: 'boolean' }
   } })
   const { file, inCheckout } = selectedFile()
   const original = readFileSync(file, 'utf8')
@@ -106,12 +113,7 @@ function run() {
     const item = matches[0][1]
     const value = item[field] || (field === 'username' && /^(ntlm|basic):(.+)$/.exec(item.auth_method)?.[2])
     check(validValue(value))
-    if (values['private-pipe']) {
-      // Windows では使えない。Git Bash の設定によっては端末もパイプに見え、値が画面に出る。
-      const output = fstatSync(1)
-      check(process.platform !== 'win32' && (output.isFIFO() || output.isSocket()))
-      process.stdout.write(value + '\n')
-    } else console.log('available')
+    console.log('available')
     return
   }
   check(cmd === 'save' && values.apply && Object.keys(values).length === 1 &&
@@ -150,7 +152,8 @@ function run() {
   console.log('saved')
 }
 
-try { run() } catch {
-  console.error('Unavailable or invalid store, entry or operation. No value displayed.')
-  process.exitCode = 1
+try { run() } catch (error) {
+  const misused = error.code?.startsWith('ERR_PARSE_ARGS_')
+  console.error(misused ? usage : 'Unavailable or invalid store, entry or operation. No value displayed.')
+  process.exitCode = misused ? 2 : 1
 }
