@@ -1,7 +1,7 @@
 ---
 name: doc-convert-pdf
 description: Markdown を Wiki スタイル PDF に変換するスキル（入力 MD → 出力 PDF、HTML 版と同一デザイン）。「MD を PDF に変換」「資料を PDF で出力」「設計書を PDF 化して」等で起動する。Use when converting a Markdown file into a styled PDF. SKIP when reading PPTX (doc-convert-from-pptx) or exporting HTML (doc-convert-html) or slides (doc-convert-pptx).
-compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.26 以上も要る。PDF の出力には Playwright の Chromium か、Chromium 系のブラウザの実行ファイルも要る。
+compatibility: Python 3.11 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上、Git 2.26 以上、Bash 4 以上を使う。Node.js か Git を使えなければ、記録をせずに続ける。PDF の出力には Playwright の Chromium か、Chromium 系のブラウザの実行ファイルも要る。
 ---
 
 # doc-convert-pdf スキル
@@ -10,7 +10,7 @@ Markdown ファイルを Wiki デザインの PDF に変換する。
 
 ## 作業と再開
 
-開始時・再開時は [共通手順](../../references/workspace.md) で作業先を決め、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で採番・再開・進捗の更新を行う。採番の `--topic` は `convert_pdf`。Git の管理下にないフォルダでは、共通手順の「Git の外で使う」に従う。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
+開始時・再開時は [共通手順](../../references/workspace.md) で作業先を決め、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で採番・再開・進捗の更新を行う。採番の `--topic` は `convert_pdf`。Git の外、コミットの無いリポジトリ、ブランチの上にいない状態、Node.js 24 以上を使えない環境でも止まらず、共通手順の「作業 ID を採れないとき」に従って、記録をせずに続ける。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
 
 PDF の既定はオフライン。Mermaid の外部描画は図の送信先と内容の明示許可を今回得た場合のみ `--allow-mermaid-upload` を使用する。Chromium 本体を明示する場合は `--chromium` に実行ファイルを指定する。既存 PDF は上書きしない。
 
@@ -44,7 +44,7 @@ PDF の既定はオフライン。Mermaid の外部描画は図の送信先と�
 ## 前提
 
 - 入力 Markdown ファイルがローカルに存在し読み取り可能
-- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.26 以上も要る
+- Python 3.11 以上が使える。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上、Git 2.26 以上、Bash 4 以上を使う。Node.js か Git を使えなければ、記録をせずに続ける
 - Playwright と Chromium を準備する。未導入の場合のダウンロードは許可を得て行う。準備済みなら既定の変換にインターネット接続は不要
 - 同一プラグイン内に `doc-convert-html` スキルが配備されている
 
@@ -107,5 +107,5 @@ PDF の既定はオフライン。Mermaid の外部描画は図の送信先と�
 | 環境構築 | [`references/setup.md`](references/setup.md) |
 | 変換実行手順 | [`references/procedures.md`](references/procedures.md) |
 | デザインの配置場所と探索順序 | [`../../references/design-locations.md`](../../references/design-locations.md) |
-| 作業先・再開・Git の外での使い方 | [`../../references/workspace.md`](../../references/workspace.md) |
+| 作業先・再開・作業 ID を採れないときの進め方 | [`../../references/workspace.md`](../../references/workspace.md) |
 | 起動の書き方と、ホストで違うこと | [`../../references/host.md`](../../references/host.md) |

@@ -1,7 +1,7 @@
 ---
 name: doc-convert-pptx
 description: Markdown ファイルを Wiki スタイルの PowerPoint (PPTX) スライドに変換するスキル（入力 MD → 出力 PPTX）。「MD を PPTX に変換」「資料をスライドにして」「設計書を PPTX で出力」等で起動する。Use when converting Markdown into PPTX slides. SKIP when reading slides (doc-convert-from-pptx) or designing themes (doc-add-design-pptx).
-compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.26 以上も要る。
+compatibility: Python 3.11 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上、Git 2.26 以上、Bash 4 以上を使う。Node.js か Git を使えなければ、記録をせずに続ける。
 ---
 
 # doc-convert-pptx スキル
@@ -10,7 +10,7 @@ Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する�
 
 ## 作業と再開
 
-開始時・再開時は [共通手順](../../references/workspace.md) で作業先を決め、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で採番・再開・進捗の更新を行う。採番の `--topic` は `convert_pptx`。Git の管理下にないフォルダでは、共通手順の「Git の外で使う」に従う。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
+開始時・再開時は [共通手順](../../references/workspace.md) で作業先を決め、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で採番・再開・進捗の更新を行う。採番の `--topic` は `convert_pptx`。Git の外、コミットの無いリポジトリ、ブランチの上にいない状態、Node.js 24 以上を使えない環境でも止まらず、共通手順の「作業 ID を採れないとき」に従って、記録をせずに続ける。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
 
 既定はオフライン。図のコードを mermaid.ink に送る今回の許可がある場合だけ `--allow-mermaid-upload` を指定する。画像 URL を検査し、全取得先へのアクセス許可がある場合だけ `--allow-remote-images` を指定する。未描画の図や除外した画像を報告する。
 
@@ -46,7 +46,7 @@ Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する�
 ## 前提
 
 - 入力 Markdown ファイルがローカルに存在し読み取り可能
-- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.26 以上も要る
+- Python 3.11 以上が使える。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上、Git 2.26 以上、Bash 4 以上を使う。Node.js か Git を使えなければ、記録をせずに続ける
 - mermaid 図を含む場合はインターネット接続必要（オフライン時はテキストコードブロックにフォールバック）
 
 ## 実行モード判定
@@ -123,5 +123,5 @@ Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する�
 | 変換実行手順 | [`references/procedures.md`](references/procedures.md) |
 | テーマの対話選択ルール | [`references/theme-selection.md`](references/theme-selection.md) |
 | テーマの配置場所と探索順序 | [`../../references/design-locations.md`](../../references/design-locations.md) |
-| 作業先・再開・Git の外での使い方 | [`../../references/workspace.md`](../../references/workspace.md) |
+| 作業先・再開・作業 ID を採れないときの進め方 | [`../../references/workspace.md`](../../references/workspace.md) |
 | 起動の書き方と、ホストで違うこと | [`../../references/host.md`](../../references/host.md) |

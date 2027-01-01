@@ -21,7 +21,7 @@
 
 | タスク | 最初に読む | 次に読む |
 |-------|----------|---------|
-| 作業先を決める・再開する・Git の外で使う | [`workspace.md`](workspace.md) | [`../scripts/_shared/work/guide.md`](../scripts/_shared/work/guide.md) |
+| 作業先を決める・再開する・作業 ID を採れない場所で続ける | [`workspace.md`](workspace.md) | [`../scripts/_shared/work/guide.md`](../scripts/_shared/work/guide.md) |
 | 起動の書き方と、ホストで違うことを知る | [`host.md`](host.md) | — |
 | デザインの配置先・探索順序を知る | [`design-locations.md`](design-locations.md) | 利用側スキルの選択ルール（[`css-js-selection.md`](../skills/doc-convert-html/references/css-js-selection.md) / [`theme-selection.md`](../skills/doc-convert-pptx/references/theme-selection.md)） |
 | HTML デザイン CSS を検証する | [`css-contract.md`](../skills/doc-add-design-html/references/css-contract.md) | [`validate_css.py`](../scripts/add-design-html/validate_css.py) |

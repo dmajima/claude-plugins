@@ -16,7 +16,7 @@
 
 ## 構築スクリプト
 
-[共通手順](../../../references/workspace.md)の `PLUGIN` と `SESSION_DIR` を設定し、作業フォルダの `workspace/` に venv を構築する。失敗時は停止。成功後に共通手順に従って `PY` を設定する。Git の外で使うときは、構築と削除の命令の末尾に `--outside-git` を付ける。
+[共通手順](../../../references/workspace.md)の `PLUGIN` と `SESSION_DIR` を設定し、作業フォルダの `workspace/` に venv を構築する。失敗時は停止。成功後に共通手順に従って `PY` を設定する。作業 ID を採れないときは、構築と削除の命令の末尾に `--outside-git` を付ける。Node.js を使えなければ、共通手順の「Node.js を使えないとき」のとおり、手で作る。
 
 ```bash
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8

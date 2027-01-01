@@ -1,7 +1,7 @@
 ---
 name: doc-add-design-pptx
 description: convert-pptx 用の新しいデザインテーマ（テーマ JSON・構図含む）を検証付きで作成・配置するスキル。「PPTX のデザインを追加」「スライドの配色テーマを作って」「表紙のレイアウトを変えたテーマがほしい」等で起動する。Use when creating a new design theme for Markdown-to-PPTX conversion. SKIP when adding web themes (doc-add-design-html) or exporting slides (doc-convert-pptx).
-compatibility: Python 3.11 以上、Node.js 24 以上、Bash 4 以上が要る。Git の中で使うときは Git 2.26 以上も要る。
+compatibility: Python 3.11 以上が要る。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上、Git 2.26 以上、Bash 4 以上を使う。Node.js か Git を使えなければ、記録をせずに続ける。
 ---
 
 # doc-add-design-pptx スキル
@@ -12,7 +12,7 @@ convert-pptx が使う新しいデザインテーマ（テーマ JSON）を作�
 
 ## 作業と再開
 
-開始時・再開時は [共通手順](../../references/workspace.md) で作業先を決め、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で採番・再開・進捗の更新を行う。採番の `--topic` は `add_design_pptx`。Git の管理下にないフォルダでは、共通手順の「Git の外で使う」に従う。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
+開始時・再開時は [共通手順](../../references/workspace.md) で作業先を決め、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で採番・再開・進捗の更新を行う。採番の `--topic` は `add_design_pptx`。Git の外、コミットの無いリポジトリ、ブランチの上にいない状態、Node.js 24 以上を使えない環境でも止まらず、共通手順の「作業 ID を採れないとき」に従って、記録をせずに続ける。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
 
 ## 責務
 
@@ -41,7 +41,7 @@ convert-pptx が使う新しいデザインテーマ（テーマ JSON）を作�
 
 ## 前提
 
-- Python 3.11 以上、Node.js 24 以上、Bash 4 以上が使える。Git の中で使うときは Git 2.26 以上も要る
+- Python 3.11 以上が使える。環境の準備と、作業 ID・進捗の記録には、Node.js 24 以上、Git 2.26 以上、Bash 4 以上を使う。Node.js か Git を使えなければ、記録をせずに続ける
 - 初回起動時はインターネット接続あり（python-pptx 等のパッケージインストール用）
 
 ## 実行モード判定
@@ -90,5 +90,5 @@ convert-pptx が使う新しいデザインテーマ（テーマ JSON）を作�
 | 詳細手順 | [`references/procedures.md`](references/procedures.md) |
 | テーマ JSON スキーマ | [`references/theme-schema.md`](references/theme-schema.md) |
 | デザイン配置規約（プラグイン共通） | [`../../references/design-locations.md`](../../references/design-locations.md) |
-| 作業先・再開・Git の外での使い方 | [`../../references/workspace.md`](../../references/workspace.md) |
+| 作業先・再開・作業 ID を採れないときの進め方 | [`../../references/workspace.md`](../../references/workspace.md) |
 | 起動の書き方と、ホストで違うこと | [`../../references/host.md`](../../references/host.md) |

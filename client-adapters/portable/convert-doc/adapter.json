@@ -21,7 +21,7 @@
       "name": "Node.js",
       "command": "node",
       "minimumVersion": "24",
-      "purpose": "Python の環境の準備と、作業 ID・進捗の記録に使う",
+      "purpose": "Python の環境の準備と、作業 ID・進捗の記録に使う。無くても、記録を残さずに変換できる",
       "check": "node --version"
     },
     {

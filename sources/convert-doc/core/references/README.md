@@ -6,7 +6,7 @@
 
 | パス | 種別 | 内容 |
 |------|------|------|
-| [`workspace.md`](workspace.md) | 手順 | 作業先の決め方、再開、Git の外での使い方、実行例の読み方 |
+| [`workspace.md`](workspace.md) | 手順 | 作業先の決め方、再開、作業 ID を採れないときの進め方、実行例の読み方 |
 | [`design-locations.md`](design-locations.md) | 規約（SSOT） | デザインアセット（CSS / HTML テンプレート / PPTX テーマ）の配置場所・探索順序・命名規則 |
 | [`host.md`](host.md) | 補足 | 起動の書き方と、ホストで違うこと |
 

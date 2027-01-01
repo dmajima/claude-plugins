@@ -25,9 +25,10 @@
 
 ## 分岐の根拠
 
-`references/workspace.md`「Git の外で使う」。
+`references/workspace.md`「作業 ID を採れないとき」。
 
 ## 関連ケース
 
-- [case-24_outside_git_unspecified.md](case-24_outside_git_unspecified.md): 作業先の指定が無い場合
-- [case-25_no_commit.md](case-25_no_commit.md): Git の中で採番できない場合
+- [case-24_no_task_id_no_folder.md](case-24_no_task_id_no_folder.md): 作業先の指定が無い場合
+- [case-25_no_task_id_in_repository.md](case-25_no_task_id_in_repository.md): リポジトリの中で採番できない場合
+- [case-26_no_node.md](case-26_no_node.md): Node.js を使えない場合

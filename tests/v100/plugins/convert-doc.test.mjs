@@ -1,12 +1,12 @@
 // convert-doc に同梱のスクリプトと資料。期待値は、手順書（references/ と各スキルの資料・評価例）と、旧構成の試験の期待から決める。
-// 除外の設定に入っていないときと、Git の外での扱いは、利用者の決定に合わせる。
+// 除外の設定に入っていないときと、作業 ID を採れないときの扱いは、利用者の決定に合わせる。
 // Python を使う試験は、環境変数 V100_PLUGIN_PYTHON に、scripts/setup/requirements.txt を入れた Python の絶対パスがあるときだけ動く。
 // PDF と、ブラウザで開いて確かめる試験は、さらに V100_PLUGIN_CHROMIUM に、Chromium 系のブラウザの実行ファイルの絶対パスがあるときだけ動く。
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { basename, join, resolve } from 'node:path'
+import { basename, delimiter, join, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { Script } from 'node:vm'
 import { linkDirectory } from '../support/links.mjs'
@@ -86,13 +86,13 @@ describe('convert-doc 手順書と配布物', () => {
     }
   })
 
-  test('6 つのスキルの本文は、どれも Git の外での進め方に導く', () => {
+  test('6 つのスキルの本文は、どれも、作業 ID を採れない 4 つの場所で止まらずに、続ける進め方へ導く', () => {
     for (const target of allTargets) {
       const texts = Object.fromEntries(documents(target))
-      assert.match(texts['references/workspace.md'], /^## Git の外で使う$/m)
+      assert.match(texts['references/workspace.md'], /^## 作業 ID を採れないとき$/m)
       const skills = Object.keys(texts).filter(path => /^skills\/[\w-]+\/SKILL\.md$/.test(path))
       assert.equal(skills.length, 6)
-      for (const path of skills) assert.match(texts[path], /Git の管理下(?:でなければ|にないフォルダでは)、[^。]*「Git の外で使う」に従う。/, `${target} の ${path}`)
+      for (const path of skills) assert.match(texts[path], /Git の外、コミットの無いリポジトリ、ブランチの上にいない状態、Node\.js 24 以上を使えない環境[^。]*止まらず、[^。]*「作業 ID を採れないとき」に従[^。]*続ける。/, `${target} の ${path}`)
     }
   })
 
@@ -144,10 +144,10 @@ describe('convert-doc 作業用の環境', { concurrency: 4 }, () => {
   }
 
   // 命令を手順書から取り出し、変数に値を入れて、そのまま動かす。
-  function shell(folder, document, word) {
+  function shell(folder, document, word, { cwd = home, env } = {}) {
     const found = [...readText(plugin, document).matchAll(/```bash\n([\s\S]*?)```/g)].map(([, text]) => text).filter(text => text.includes(word))
     assert.equal(found.length, 1, `${document} の ${word}`)
-    return launch(bash, ['--noprofile', '--norc', '-c', `set -eu\nPLUGIN='${slashed(plugin)}'\nSESSION_DIR='${slashed(folder)}'\n${found[0]}`], { cwd: home, env: isolated })
+    return launch(bash, ['--noprofile', '--norc', '-c', `set -eu\nPLUGIN='${slashed(plugin)}'\nSESSION_DIR='${slashed(folder)}'\n${found[0]}`], { cwd, env: { ...isolated, ...env } })
   }
 
   test('手順書のとおりに呼ぶと、自分の環境は残して使い、--apply のときだけ消す', async t => {
@@ -201,6 +201,49 @@ describe('convert-doc 作業用の環境', { concurrency: 4 }, () => {
     await ends(0, run('setup', ['-WorkDir', own, '--outside-git']), /既にある環境を残した/)
     await ends(0, run('teardown', ['-WorkDir', own, '--apply', '--outside-git']), /消した:/)
     assert.ok(existsSync(join(venv, 'pyvenv.cfg')))
+  })
+
+  for (const [place, reason, prepare] of [
+    ['コミットの無いリポジトリ', 'NO_COMMIT', () => {}],
+    ['ブランチの上にいないリポジトリ', 'DETACHED_HEAD', root => { commit(root); git(root, 'checkout', '-q', '--detach') }]
+  ]) testPython(`${place}の資料を、指定されたフォルダを作業先にして、案件のデザインで変換できる。リポジトリには書かない`, async t => {
+    const root = join(temporary(t), '対象 repo')
+    mkdirSync(root)
+    initialize(root)
+    write(root, 'docs/仕様.md', '# 動作確認\n\n本文\n')
+    const design = '.agent/.local/plugins/convert-doc/designs/css/own.css'
+    write(root, design, `${readText(plugin, 'assets/css/template.css')}\n.own-design { color: #123456; }\n`)
+    prepare(root)
+    const kept = snapshot(root)
+    const { stdout } = await launch(process.execPath, [join(plugin, 'scripts/_shared/work/work.mjs'), 'start', '--root', root, '--topic', 'convert_html', '--goal', '確認', '--owner', 'test:1', '--apply'], { cwd: root, env: isolated })
+    assert.equal(JSON.parse(stdout).reason, reason)
+    const folder = join(temporary(t), '資料 置き場')
+    mkdirSync(folder)
+    environment(join(folder, 'workspace'), name)
+    await ends(0, shell(folder, 'references/workspace.md', '--outside-git', { cwd: root }), /既にある環境を残した/)
+    await ends(0, py('convert-html/convert.py', ['docs/仕様.md', join(folder, '仕様.html'), '--offline', '--no-clobber', '--css-template', at(root, design)], { cwd: root }))
+    const html = readText(folder, '仕様.html')
+    assert.match(html, /<title>動作確認<\/title>/)
+    assert.ok(html.includes('.own-design'))
+    assertUnchanged(kept, snapshot(root))
+  })
+
+  test('Node.js を使えなくても、手順書の命令で環境を作り、依存の一覧を読むところまで進む', { skip: skipMaking }, async t => {
+    const folder = join(temporary(t), '資料 置き場')
+    mkdirSync(folder)
+    // 起こされると、跡を残して失敗する node を、PATH の先頭に置く。
+    const [decoys, called] = [temporary(t), join(folder, 'node を起こした')]
+    write(decoys, 'node', `#!/bin/sh\n: > '${slashed(called)}'\nexit 127\n`)
+    chmodSync(join(decoys, 'node'), 0o755)
+    const made = join(folder, 'workspace/.venv', windows ? 'Scripts/python.exe' : 'bin/python')
+    // 取得先には接続しない。一覧を読んで、入れるものを探すところまで進む。
+    const env = { PATH: `${decoys}${delimiter}${process.env.PATH}`, PYTHON: maker, PY: slashed(made), PIP_NO_INDEX: '1' }
+    await ends(1, shell(folder, 'references/workspace.md', '-m venv', { env }), /No matching distribution found for [\w.-]+==/)
+    assert.ok(!existsSync(called))
+    await ends(0, launch(made, ['-B', join(plugin, 'scripts/add-design-html/validate_css.py'), join(plugin, 'assets/css/template.css')], { cwd: folder, env: isolated }), /PASS/)
+    // 準備のスクリプトは、node が無いと動かない。
+    await ends(127, launch(bash, [slashed(join(plugin, 'scripts/_shared/venv/setup_venv.sh')), '-WorkDir', join(folder, 'workspace'), '--outside-git'], { cwd: home, env: { ...isolated, ...env } }))
+    assert.ok(existsSync(called))
   })
 
   // 資料に、検査は標準ライブラリだけで動くと書いてある。ライブラリの入っていない、作ったばかりの環境で確かめる。
