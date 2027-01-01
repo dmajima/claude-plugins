@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { base, commit, concurrency, fails, fee, git, ok, open, plugin, project, put, q, repo, result, run, source } from './helper.mjs'
+import { base, commit, concurrency, fails, fee, git, noon, ok, open, plugin, project, put, q, repo, result, run, source } from './helper.mjs'
 
 describe('ledger', { concurrency }, () => {
   test('a lock that a stopped command has left behind holds nobody up', async () => {
@@ -44,7 +44,7 @@ describe('ledger', { concurrency }, () => {
   })
 
   test('numbers tasks, writes the shared progress heading and joins an existing task', async () => {
-    const root = project({ 'CLAUDE.md': 'x' })
+    const root = project({ 'CLAUDE.md': 'x', ...noon().file })
     const first = await open(root), second = await open(root, '--depth', 'deep', '--previous', first.task)
     assert.deepEqual([first.task.slice(8), second.task.slice(8)], ['_01_t', '_02_t'])
     assert.match(first.out, /instruction files in the target: CLAUDE\.md/)

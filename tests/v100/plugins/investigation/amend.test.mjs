@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { commit, concurrency, handOn, open, project, put, result, run } from './helper.mjs'
+import { commit, concurrency, handOn, noon, open, project, put, result, run } from './helper.mjs'
 
 const strong = ['Zk4m', 'Q8tR2wXc'].join(''), second = ['Kd7L', 'm2Qp9RsT4'].join(''), low = ['k3y7m2q9', 'w4x8z1c5'].join(''), P = 'pass' + 'word', T = 'to' + 'ken', env = '.' + 'env'
 const Q = { id: 'Q1', type: 'explain', text: 'q' }, notes = more => ({ title: 't', request: 'r', questions: [Q], ...more }), quote = (id, path, lines, expect) => ({ id, path, lines, expect, fact: 'f' })
@@ -178,7 +178,7 @@ describe('without the fingerprints', { concurrency }, () => {
   })
 
   test('a new investigation with the number of one that was deleted begins without its fingerprints', async () => {
-    const root = project({ 'conf.yml': `${P}: ${strong}\n`, 'b.sh': `go ${strong} now\n` }), t = await open(root), file = join(t.dir, '..', '.fingerprints', t.task + '.json'); await t.add(notes({ evidence: [quote('E1', 'conf.yml', 1, P)] })); assert.ok(existsSync(file)); rmSync(t.dir, { recursive: true }); const u = await open(root); assert.equal(u.task, t.task); assert.ok(!existsSync(file))
+    const root = project({ 'conf.yml': `${P}: ${strong}\n`, 'b.sh': `go ${strong} now\n`, ...noon().file }), t = await open(root), file = join(t.dir, '..', '.fingerprints', t.task + '.json'); await t.add(notes({ evidence: [quote('E1', 'conf.yml', 1, P)] })); assert.ok(existsSync(file)); rmSync(t.dir, { recursive: true }); const u = await open(root); assert.equal(u.task, t.task); assert.ok(!existsSync(file))
     await u.add(notes({ evidence: [quote('E1', 'b.sh', 1, 'now')] })); assert.equal(u.ledger().evidence[0].excerpt, `go ${strong} now`)
   })
 

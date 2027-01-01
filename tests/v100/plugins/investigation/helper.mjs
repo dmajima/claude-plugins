@@ -41,6 +41,9 @@ export const put = (root, path, content) => { mkdirSync(dirname(join(root, path)
 export const git = (root, ...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', '-c', 'user.name=Fixture Author', '-c', 'user.email=t@example.invalid', ...args], { cwd: root, env, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 export const commit = (root, message) => { git(root, 'add', '-A'); git(root, 'commit', '-qm', message); return git(root, 'rev-parse', 'HEAD') }
 
+// A task is numbered within its day. Tests that count on one day work in a region where it is about noon now, so midnight never falls between two commands. (The signs of these names are turned round.)
+export const noon = () => { const ahead = 12 - new Date().getUTCHours(), zone = `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}`; return { zone, file: { '.agent/project.md': `- タイムゾーン　${zone}\n` } } }
+
 export const source = 'class Shipping {\n  // free from 5000\n  decimal Fee(decimal total, bool member) {\n    var limit = config.Get("FreeLimit", 5000);\n    if (member) return 0;\n    return total >= limit ? 0 : 550;\n  }\n}\n'
 const copyOf = from => { const root = sandbox('inv-'); cpSync(from, root, { recursive: true }); return root }
 let empty

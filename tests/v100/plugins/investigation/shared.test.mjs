@@ -6,7 +6,7 @@ import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmS
 import { basename, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { base, concurrency, env, fails, git, ok, open, project, put, run, runWith, sandbox, scripts } from './helper.mjs'
+import { base, concurrency, env, fails, git, noon, ok, open, project, put, run, runWith, sandbox, scripts } from './helper.mjs'
 
 const tasks = root => join(root, '.agent/.local/work'), list = root => existsSync(tasks(root)) ? readdirSync(tasks(root)).sort() : []
 // 共有の work.mjs を動かし、結果の JSON を返す。
@@ -64,7 +64,7 @@ describe('作業 ID と進捗', { concurrency }, () => {
   })
 
   test('番号は、ほかのプラグインの作業と予約を避け、同時に始めても重ならない', async () => {
-    const root = project(), day = dayIn('Asia/Tokyo')
+    const { zone, file } = noon(), root = project(file), day = dayIn(zone)
     put(root, `.agent/.local/work/${day}_01_資料変換/progress.md`, 'x\n'); mkdirSync(join(tasks(root), `${day}_02_.lock`))
     assert.equal(taskOf(await ok(root, 'start', '--topic', '送料')), `${day}_03_送料`)
     const made = await Promise.all(Array.from({ length: 8 }, (_, i) => i % 2 ? work(root, 'start', '--topic', `w${i}`, '--goal', 'g', '--owner', 'codex:b71c', '--apply').then(({ task }) => task) : ok(root, 'start', '--topic', `l${i}`).then(taskOf)))
@@ -159,7 +159,8 @@ describe('作業 ID と進捗', { concurrency }, () => {
 
   test('ほかのプログラムが progress.md を開いている間は、置き換えられるまで待つ。長く続けば、理由を示して止まる', async () => {
     const root = project(), t = await open(root); await t.add(base); const before = t.read('progress.md')
-    const stuck = await intruded('held', { INTRUDE_MS: '20000' }, root, 'report', '--task', t.task); assert.equal(stuck.code, 1); assert.match(stuck.err, /^ERROR\nanother program holds progress\.md open, or it may not be written \(EPERM\)\. .+ run the command again$/m)
+    // コマンドは 10 秒であきらめる。混んだ端末でコマンドが止まっている間に解けないように、ずっと長くつかむ。
+    const stuck = await intruded('held', { INTRUDE_MS: '120000' }, root, 'report', '--task', t.task); assert.equal(stuck.code, 1); assert.match(stuck.err, /^ERROR\nanother program holds progress\.md open, or it may not be written \(EPERM\)\. .+ run the command again$/m)
     assert.deepEqual([t.read('progress.md'), unfinished(t.dir)], [before, []])
     const { code, err } = await intruded('held', { INTRUDE_MS: '3000' }, root, 'report', '--task', t.task); assert.equal(code, 0, err); assert.match(t.read('progress.md'), /調査報告書を生成/); assert.deepEqual(unfinished(t.dir), [])
   })
