@@ -233,10 +233,36 @@ describe('maintenance 整理の候補', { concurrency: 4 }, () => {
     const last = "GIT_TERMINAL_PROMPT: '0' })"
     editText(scripts, '_shared/work/repository.mjs', text => text.replace(last, `GIT_TERMINAL_PROMPT: '0', ${otherOwnerProperties} })`))
     const ask = env => launch(process.execPath, [join(scripts, tool)], { cwd: root, env })
-    assert.equal((await ask({})).code, 1)
+    const distrusted = await ask({})
+    assert.equal(distrusted.code, 1)
+    assert.match(distrusted.stderr, /^GIT_FAILED: .*dubious ownership/)
     const { code, stdout, stderr } = await ask({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: root.replaceAll('\\', '/') })
     assert.equal(code, 0, stderr)
     assert.equal(JSON.parse(stdout).protected.length, 1)
+  })
+
+  test('git が答えられないだけのリポジトリは、Git の外と違う文で止まる。文にあるルートを渡せば、作業を見落とさない', async t => {
+    const { root } = project(t)
+    const progress = '.agent/.local/work/20250101_01_完了/progress.md'
+    write(root, progress, done)
+    age(join(root, progress), 60)
+    const inside = join(root, '資料')
+    mkdirSync(inside)
+    const stopped = async env => {
+      const stderr = await refuses(tool, [], { cwd: inside, env })
+      assert.match(stderr, /^GIT_FAILED: /)
+      assert.ok(stderr.includes(root), 'ルートを示さない')
+      const { candidates } = await passes(tool, ['--root', root], { cwd: inside, env })
+      assert.deepEqual(candidates, ['20250101_01_完了'])
+      return stderr
+    }
+    assert.match(await stopped({ PATH: '' }), /git が見つからない/)
+    remove(root, '.git')
+    write(root, '.git', '読めない内容\n')
+    await stopped({})
+    // .git がどこにも無ければ、Git の外。
+    remove(root, '.git')
+    for (const env of [{}, { PATH: '' }]) assert.match(await refuses(tool, [], { cwd: inside, env }), /^Specify --root/)
   })
 
   test('案件に置かれた git.exe を動かさない', { skip: !windows && 'Windows だけの動作' }, async t => {
@@ -393,7 +419,7 @@ describe('maintenance 整理の閾値', { concurrency: 4 }, () => {
     assert.deepEqual([await candidates(), await candidates('--days', '50')], [['20250101_01_完了'], []])
   })
 
-  test('Git の外でも、経路にリンクがあるか、作業領域が無ければ、何も書かずに止まる', async t => {
+  test('Git の外でも、経路にリンクか別のリポジトリがあるか、作業領域が無ければ、何も書かずに止まる', async t => {
     const root = await withoutTaskId(t, 'Git の外')
     const stops = async root => { for (const args of [['--show'], ['--set-days', '9', '--apply', 'x']]) await refuses(tool, ['--root', root, ...args]) }
     await stops(root)
@@ -403,6 +429,18 @@ describe('maintenance 整理の閾値', { concurrency: 4 }, () => {
     linkTo(other, join(root, '.agent'))
     await stops(root)
     assert.deepEqual(readdirSync(join(other, '.local')), [])
+    // 作業領域の途中が別のリポジトリなら、Git の中と同じ理由で止まる。そのリポジトリが追跡しているファイルを、書き換えない。
+    for (const nested of ['.agent', '.agent/.local', '.agent/.local/work']) {
+      const outside = temporary(t, 'v100-nested-')
+      write(outside, saved, JSON.stringify(defaults))
+      mkdirSync(join(outside, nested), { recursive: true })
+      initialize(join(outside, nested))
+      commit(join(outside, nested))
+      const before = snapshot(outside)
+      for (const args of [['--show'], ['--set-days', '9'], ['--set-days', '9', '--apply', 'x']]) assert.match(await refuses(tool, ['--root', outside, ...args]), /^NESTED_REPOSITORY: /, nested)
+      await passes('cleanup/cleanup-preview.mjs', ['--root', outside]) // 候補の確認は、読むだけなので続けられる
+      assertUnchanged(before, snapshot(outside))
+    }
     // ルートより上にあるリンクも同じ。実際のパスなら読める。
     const real = join(temporary(t), '対象')
     mkdirSync(join(real, '.agent/.local'), { recursive: true })
@@ -800,6 +838,40 @@ describe('maintenance 設定の同期', () => {
       assert.equal(run(['sync-map-delete', ...scope]).dryRun, true)
       apply(['sync-map-delete', ...scope])
       assert.deepEqual(list().map(item => item.scope), ['global'])
+    })
+
+    test(`${host}: 書き込み先が利用者の全体の設定になるフォルダは、案件の範囲では断る。前の登録は、確かめて外せる`, t => {
+      const { base, config: elsewhere, checkout, local, use } = sides(t, host)
+      const [home, work, alias] = ['home', 'work', 'alias'].map(name => join(base, name))
+      const usual = join(home, `.${host}`)
+      for (const path of [join(usual, 'rules'), join(work, `.${host}`), join(work, '.agents'), join(home, '案件')]) mkdirSync(path, { recursive: true })
+      linkTo(home, alias)
+      const { HOME, USERPROFILE } = process.env
+      t.after(() => Object.assign(process.env, { HOME, USERPROFILE }))
+      const live = (config, place) => { use(config); Object.assign(process.env, { HOME: place, USERPROFILE: place }) }
+      const project = folder => ['--host', host, '--scope', 'project', '--project-path', folder]
+      const register = folder => ['sync-map-set', ...project(folder), '--repo', repo]
+      const go = args => sync(args, () => {})
+      // 設定の場所、案件として渡すフォルダ、利用者のホーム。
+      const places = [[usual, home], [elsewhere, home], [elsewhere, home, alias], [usual, usual], [usual, join(usual, 'rules')], [join(work, `.${host}`), work],
+        ...(host === 'codex' ? [[join(work, '.agents'), work]] : [])]
+      for (const [config, folder, place = home] of places) {
+        live(config, place)
+        const state = join(config, '.local/plugins/maintenance/portable-mappings.json')
+        put(state, JSON.stringify({ [folder]: { repo, branch: 'main', targets: ['rules'] } }))
+        for (const args of [register(folder), ...['sync-pull', 'sync-push'].map(action => [action, ...project(folder), '--checkout', checkout])]) {
+          assert.throws(() => go(args), { reason: 'GLOBAL_SCOPE' }, `${args[0]} ${folder}`)
+        }
+        assert.equal(go(['sync-map-list', ...project(folder)]).repo, repo)
+        const release = ['sync-map-delete', ...project(folder)]
+        go([...release, '--apply', go(release).digest])
+        assert.deepEqual(go(['sync-map-list', '--host', host]).mappings, [])
+      }
+      // ホームの下の、ふつうの案件は使える。ホームが無い環境でも止まらない。
+      live(usual, home)
+      assert.equal(go(register(join(home, '案件'))).dryRun, true)
+      live(elsewhere, join(base, '無い'))
+      assert.equal(go(register(local)).dryRun, true)
     })
 
     test(`${host}: 登録できない取得元・ブランチ・項目を断り、保存した値も使うたびに確かめる`, t => {

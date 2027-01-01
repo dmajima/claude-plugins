@@ -4,7 +4,8 @@ import { lstatSync, readFileSync, realpathSync, renameSync, writeFileSync } from
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
-import { openProject } from '../_shared/work/repository.mjs'
+import { openProject, refuseNested } from '../_shared/work/repository.mjs'
+import { openStore } from '../_shared/work/storage.mjs'
 import { repositoryAbove } from '../lib/git.mjs'
 import { locked } from '../lib/lock.mjs'
 
@@ -47,8 +48,12 @@ export function configure(argv) {
   const root = resolve(a.root)
   // ルートであること、経路のリンク、入れ子のリポジトリ、追跡済みのファイルで止める条件は、作業 ID の手順と同じ。
   // 除外の設定に入っていないだけなら止めず、ignored で返す。置くのは閾値の数値だけで、利用者に尋ねるのは Skill の側。
-  // Git の外には、追跡も除外の設定も無いので、そのまま続ける。経路のリンクは、どこでも location が断る。
+  // Git の外には、追跡も除外の設定も無いので、途中に別のリポジトリが無いことだけを、同じ部品で確かめて続ける。
   const project = repositoryAbove(root) === undefined ? null : openProject(root, 'work')
+  if (!project) {
+    check(realpathSync.native(root) === root)
+    for (const part of ['.agent', folder, `${folder}/work`]) refuseNested(openStore(root), part)
+  }
   const ignored = () => project && project.ignored(`${folder}/`, store)
   const { path, policy } = location(root)
   const changes = keys.filter(k => 'set-' + k in a)

@@ -3,7 +3,8 @@ import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { stateIn } from '../_shared/work/progress.mjs'
-import { git } from '../lib/git.mjs'
+import { Refusal } from '../_shared/work/report.mjs'
+import { git, repositoryAbove } from '../lib/git.mjs'
 
 function count(value) {
   if (!/^(0|[1-9]\d{0,7})$/.test(value)) throw Error('Expected a nonnegative integer up to 8 digits')
@@ -22,14 +23,19 @@ function plain(path, stat) {
   return !stat.isSymbolicLink() && realpathSync.native(path) === path
 }
 
+// git が答えられないだけのリポジトリ（所有者が違う、git が無いなど）を、Git の外と取り違えさせない。今のフォルダをルートとして渡されると、
+// 本当のルートにある作業を見落として、「候補は 0 件」と答えることになる。
 function currentRoot() {
-  try { return git(process.cwd(), 'rev-parse', '--show-toplevel') } catch { return '' }
+  try { return git(process.cwd(), 'rev-parse', '--show-toplevel') } catch (error) {
+    const top = repositoryAbove(process.cwd())
+    if (top === undefined) throw Error('Specify --root')
+    const cause = error.code === 'ENOENT' ? 'git が見つからない' : error.stderr?.trim().split(/\r?\n/)[0] || error.code
+    throw new Refusal('GIT_FAILED', `${cause}。${top} に .git があるので、Git の外とはみなさない。今のフォルダでなく、そこを --root で渡す`)
+  }
 }
 
 function workRoot(input) {
-  const root = input ?? currentRoot()
-  if (!root) throw Error('Specify --root')
-  let path = resolve(root)
+  let path = resolve(input ?? currentRoot())
   for (const part of ['', '.agent', '.local', 'work']) {
     path = join(path, part)
     const stat = lstatSync(path, { throwIfNoEntry: false })
@@ -94,6 +100,6 @@ function preview() {
 
 try { console.log(JSON.stringify(preview(), null, 2)) }
 catch (e) {
-  console.error(e.message)
+  console.error(e.reason ? `${e.reason}: ${e.message}` : e.message)
   process.exitCode = 1
 }
