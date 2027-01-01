@@ -120,8 +120,9 @@ const outputFaults = [
   ...['displayName', 'shortDescription', 'longDescription', 'developerName', 'category'].map(key => ['codex', `interface の ${key} の欠落`, rewriteJson('plugin.json', value => { delete value.extensions['com.openai'].interface[key] }), 'INTERFACE_FIELD']),
   ['codex', 'homepage があるのに websiteUrl が無い interface', rewriteJson('plugin.json', value => { value.homepage = 'https://example.com' }), 'INTERFACE_FIELD'],
   ['codex', 'manifest に無い hooks の指定', rewriteJson('plugin.json', value => { delete value.extensions['com.openai'].hooks }), 'HOOK_HANDLER'],
-  ['codex', '指す先の無い hooks の指定', files => { files.delete('com.openai/hooks/hooks.json'); files.delete('com.openai/hooks/run.mjs') }, 'HOOK_HANDLER'],
+  ['codex', '指す先の無い hooks の指定', files => { for (const name of ['hooks.json', 'run.mjs', 'launch.txt']) files.delete('com.openai/hooks/' + name) }, 'HOOK_HANDLER'],
   ['codex', '登録の無い入口', drop('com.openai/hooks/hooks.json'), 'HOOK_HANDLER'],
+  ['claude-code', '登録の無い、ランチャーの読む一覧', files => { for (const name of ['hooks.json', 'run.mjs']) files.delete('hooks/' + name) }, 'HOOK_HANDLER'],
   ['codex', 'JSON として読めない登録', rewrite('com.openai/hooks/hooks.json', () => '{'), 'SOURCE_JSON'],
   ['codex', '空の登録', rewrite('com.openai/hooks/hooks.json', () => '{ "hooks": {} }'), 'HOOK_HANDLER'],
   ['codex', 'ランチャーを通さない起動', codexHook(item => { item.command = 'node "${PLUGIN_ROOT}/com.openai/hooks/run.mjs"' }), 'HOOK_HANDLER'],
@@ -129,7 +130,13 @@ const outputFaults = [
   ['codex', '助言なのに止める指定', codexHook(item => { item.onFailure = 'block' }), 'HOOK_HANDLER'],
   ['codex', 'onFailure の欠落', codexHook(item => { delete item.onFailure }), 'HOOK_HANDLER'],
   ['codex', '入口の欠落', drop('com.openai/hooks/run.mjs'), 'FEATURE_FILE'],
-  ...['launch.sh', 'launch.ps1', 'entry.mjs'].map(name => ['codex', `ランチャーの ${name} の欠落`, drop(`scripts/_shared/launch/${name}`), 'FEATURE_FILE']),
+  ...['launch.sh', 'launch.ps1', 'entry.mjs', 'reasons.txt'].map(name => ['codex', `ランチャーの ${name} の欠落`, drop(`scripts/_shared/launch/${name}`), 'FEATURE_FILE']),
+  ['codex', 'ランチャーの読む一覧の欠落', drop('com.openai/hooks/launch.txt'), 'FEATURE_FILE'],
+  ...Object.entries({ '終わりの行の無い': 'plugin example\n', '別の名前の': 'plugin other\nend\n', '登録の無い機能の目印のある': 'plugin example\nmarker other PreToolUse .agent/.local/plugins/example/x.json\nend\n', 'ほかのプラグインの場所を見る': 'plugin example\nmarker edit-advice PreToolUse .agent/.local/plugins/other/x.json\nend\n' })
+    .map(([label, text]) => ['codex', `${label}一覧`, put('com.openai/hooks/launch.txt', text), 'HOOK_HANDLER']),
+  ['codex', '登録と違うイベントを渡す行', codexHook(item => { item.command = item.command.replace(/ PreToolUse$/, ' Stop') }), 'HOOK_HANDLER'],
+  ['codex', 'イベントを渡さない行', codexHook(item => { item.command = item.command.replace(/ PreToolUse$/, '') }), 'HOOK_HANDLER'],
+  ['codex', '行に書いた目印', codexHook(item => { item.command += ' ".agent/.local/plugins/example/x.json"' }), 'HOOK_HANDLER'],
   ['codex', '名前空間の中の、使わない置き場', put('com.openai/notes.md'), 'LAYOUT_FORBIDDEN'],
   ['codex', 'フックの置き場の余分なファイル', put('com.openai/hooks/extra.mjs'), 'LAYOUT_FORBIDDEN'],
   ['copilot', '固有の役割定義', put('com.github.copilot/agents/a.md'), 'LAYOUT_FORBIDDEN'],
@@ -404,7 +411,9 @@ describe('V100-06(a) フックの登録', { concurrency: 6 }, () => {
       const { item } = found[0]
       const line = target === 'copilot' ? item.bash : item.command
       assert.ok(line.startsWith('/bin/bash -p "'), `${target}: ${line}`)
-      assert.match(line, /\/scripts\/_shared\/launch\/launch\.sh" advice "[^"]+\/run\.mjs" edit-advice$/, target)
+      assert.match(line, new RegExp(`/scripts/_shared/launch/launch\\.sh" advice "[^"]+/run\\.mjs" edit-advice ${event}$`), target)
+      // ランチャーは、入口と同じフォルダの一覧から、プラグインの名前と目印を読む（contracts.md の 5 章）。
+      assert.equal(readText(root, `${output(target)}/${hooksOf[target].replace('hooks.json', 'launch.txt')}`), 'plugin example\nend\n', target)
       if (target !== 'claude-code') assert.ok((target === 'copilot' ? item.powershell : item.commandWindows).startsWith(powershell), target)
       // 助言は、どのホストでも通す側に倒す。打ち切りは、3 機能と同じ 15 秒を明示する（6.4 節）。
       if (target !== 'copilot') assert.equal(item.onFailure, 'continue', target)

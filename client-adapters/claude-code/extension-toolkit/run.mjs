@@ -36,7 +36,7 @@ try {
     }
   })
 } catch {
-  process.stderr.write(`[${feature}] not checked: ENTRY_LOAD\n`)
+  process.stderr.write(`[${process.env.LAUNCH_LABEL ?? feature}] not checked: ENTRY_LOAD\n`)
   process.stdout.write(unchecked('ENTRY_LOAD'))
   process.exitCode = 0
 }

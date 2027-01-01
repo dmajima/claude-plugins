@@ -1,6 +1,6 @@
 // {{host}} のフックの入口。ホストの入力を共通処理の入力に直し、結果をホストの形式で返す。
-// 引数は <種類> <機能 ID>。起動の行は生成器が作る。入力と結果の形は種類ごとに決まっている（extension-toolkit の hook-input.schema.json と hook-result.schema.json）。
-import { readFileSync, statSync } from 'node:fs'
+// 引数は <種類> <機能 ID>。起動の行と、ランチャーの読む一覧（launch.txt）は生成器が作る。入力と結果の形は種類ごとに決まっている（extension-toolkit の hook-input.schema.json と hook-result.schema.json）。
+import { statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 const [kind, feature] = process.argv.slice(2)
@@ -56,13 +56,8 @@ function requestOf(input, until, parts) {
 
 // --- 結果から、ホストの形式へ --------------------------------------------------------------------------------
 
-// 知らせの標識 [<プラグイン>:<機能>]。名前は配布物の manifest から読む。置き場はホストで違う。
-function label() {
-  for (const path of ['plugin.json', '.claude-plugin/plugin.json']) {
-    try { return `[${JSON.parse(readFileSync(new URL(`{{root}}/${path}`, import.meta.url), 'utf8')).name}:${feature}]` } catch { /* もう一方の置き場を見る */ }
-  }
-  return `[${feature}]`
-}
+// 知らせの標識 [<プラグイン>:<機能>]。名前は、ランチャーが付けて渡す。
+const label = `[${process.env.LAUNCH_LABEL ?? feature}]`
 
 // モデルに渡せるイベント。ほかは利用者に知らせる。応答の終わりに additionalContext を返すと、続きを求めたことになる。
 const toModel = ['SessionStart', 'SubagentStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse']
@@ -84,7 +79,7 @@ try {
   const { load, limitMs = 10000 } = features[feature] ?? {}
   await parts.serve({
     kind, feature, limitMs,
-    failed: (code, input) => kind === 'advice' && input?.hook_event_name ? notify(input.hook_event_name, `${label()} 未検査（${code}）`) : '',
+    failed: (code, input) => kind === 'advice' && input?.hook_event_name ? notify(input.hook_event_name, `${label} 未検査（${code}）`) : '',
     handler: async (input, until) => {
       const request = requestOf(input, until, parts)
       if (request.skip) return { skip: request.skip }
@@ -93,6 +88,5 @@ try {
     }
   })
 } catch {
-  process.stderr.write(`[${feature}] ${kind === 'guard' ? 'blocked' : 'not checked'}: ENTRY_LOAD\n`)
-  process.exit(kind === 'guard' ? 2 : 0)
+  process.exitCode = 91 // 使う部品を読み込めない。ランチャーが、理由を添えて、種類ごとの決まりで終える
 }

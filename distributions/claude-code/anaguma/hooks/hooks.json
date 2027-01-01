@@ -6,7 +6,7 @@
           {
             "type": "command",
             "timeout": 30,
-            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" guard \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" window-guard \".claude/.local/plugins/anaguma/control/*/window.json\" \".claude/.local/plugins/anaguma/control/*/seal.json\" \".claude/.local/plugins/anaguma/pending/*.json\" \".claude/.local/plugins/anaguma/clear-handoff/ended/*.json\"",
+            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" guard \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" window-guard PreToolUse",
             "shell": "bash",
             "onFailure": "block"
           }
@@ -20,7 +20,7 @@
           {
             "type": "command",
             "timeout": 30,
-            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" lifecycle \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" answer-record \".claude/.local/plugins/anaguma/control/*/window.json\"",
+            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" lifecycle \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" answer-record PostToolUse",
             "shell": "bash",
             "onFailure": "continue"
           }
@@ -33,7 +33,7 @@
           {
             "type": "command",
             "timeout": 10,
-            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" lifecycle \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" session-end \".claude/.local/plugins/anaguma/control/*/seal.json\" \".claude/.local/plugins/anaguma/control/*/window.json\"",
+            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" lifecycle \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" session-end SessionEnd",
             "shell": "bash",
             "onFailure": "continue"
           }
@@ -46,7 +46,7 @@
           {
             "type": "command",
             "timeout": 10,
-            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" lifecycle \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" session-start \".claude/.local/plugins/anaguma/sealed-ended/*.json\" \".claude/.local/plugins/anaguma/control/*/seal.json\" \".claude/.local/plugins/anaguma/control/*/window.json\" \".claude/.local/plugins/anaguma/clear-handoff/ended/*.json\"",
+            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" lifecycle \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" session-start SessionStart",
             "shell": "bash",
             "onFailure": "continue"
           }

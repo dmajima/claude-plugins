@@ -29,10 +29,10 @@
       ]
     },
     "codex": {
-      "tree": "f28dc4d37e928cbae48069d5f9c3fc6da8d60a19",
-      "digest": "7aeb4d803fd04efc24d14e3476b9aca9d5b57aa652b140331e08e9a811209f22",
-      "files": 19,
-      "bytes": 54271,
+      "tree": "f3353d0b235d770e95f760a40a4d0f219db86550",
+      "digest": "055d690bd344343fe47158bb1fabed37254715de66b1af4700a17b1e0f8d757d",
+      "files": 21,
+      "bytes": 65807,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
@@ -46,10 +46,10 @@
       ]
     },
     "copilot": {
-      "tree": "a90c13cb8958accd86e239c6b681d4c263d3d323",
-      "digest": "e40c88924df2e98f04ce3253d1f596acaef5147f9676c565b950d5a5953236e0",
-      "files": 19,
-      "bytes": 53061,
+      "tree": "9cc3ada3ab6386c33ea04ed5ece7efeda7b863b0",
+      "digest": "0e340094f55d839bb45e11386ed30d42d8be78b67efe04024b09948569fbcbd7",
+      "files": 21,
+      "bytes": 64597,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
@@ -63,10 +63,10 @@
       ]
     },
     "claude-code": {
-      "tree": "80568f193c9ee01038c7282af3b86ab9f8755cf8",
-      "digest": "276b5ca4f80bbe2f49f53f793f0e19283100a855583ea8ae4efbce429e61095d",
-      "files": 20,
-      "bytes": 53718,
+      "tree": "a8b90d11be79d3f785e43ac622b3441f2bd187c9",
+      "digest": "2e1d66afb4f0ce3419a7014bb5fc847746050d6578c5ce0318b443661068c7d1",
+      "files": 22,
+      "bytes": 65243,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
@@ -178,7 +178,7 @@
     },
     {
       "path": "com.github.copilot/hooks/hooks.json",
-      "sha256": "65df24aa7875d5131bcffa85ea60a8f44d3e31af54b024ac4eb8244e5611786a",
+      "sha256": "208938f38bfe5a3f2202469fe719d55fc5faefe61decad23d8e4ba44635b3d3c",
       "mode": "100644",
       "from": "client-adapters/copilot/example/hooks.json",
       "how": "compose",
@@ -190,8 +190,21 @@
       ]
     },
     {
+      "path": "com.github.copilot/hooks/launch.txt",
+      "sha256": "dfe74319c9537ba5bcec8481d99b42b2688a4d97cd6b93a3ff111b6de75ff678",
+      "mode": "100644",
+      "from": "sources/example/core/features.json と client-adapters/copilot/example/hooks.json",
+      "how": "compose",
+      "features": [
+        "edit-advice"
+      ],
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
       "path": "com.github.copilot/hooks/run.mjs",
-      "sha256": "0ff91fea1cbc2a0e6ca8e132019264d7e54e707bdf35223668cfa5761ce5adab",
+      "sha256": "36ccccf4a3177964e288ca88feb57c25490fd3cf8ed525f4cfb40ce46c839aa4",
       "mode": "100644",
       "from": "client-adapters/copilot/example/run.mjs",
       "how": "copy",
@@ -204,7 +217,7 @@
     },
     {
       "path": "com.openai/hooks/hooks.json",
-      "sha256": "ac738c588b5a6da3bb51cb03f5f443d36bc1c4d5c0fd6a52b9b9ad6ff7318434",
+      "sha256": "222de3e6112ef622db0d2f619ae4ff380c0384d93f479471672cd60f2378676d",
       "mode": "100644",
       "from": "client-adapters/codex/example/hooks.json",
       "how": "compose",
@@ -216,8 +229,21 @@
       ]
     },
     {
+      "path": "com.openai/hooks/launch.txt",
+      "sha256": "dfe74319c9537ba5bcec8481d99b42b2688a4d97cd6b93a3ff111b6de75ff678",
+      "mode": "100644",
+      "from": "sources/example/core/features.json と client-adapters/codex/example/hooks.json",
+      "how": "compose",
+      "features": [
+        "edit-advice"
+      ],
+      "targets": [
+        "codex"
+      ]
+    },
+    {
       "path": "com.openai/hooks/run.mjs",
-      "sha256": "fe3da8f79143c7be100b9e1f41b1f360b35d0b902c9d7694bb0650c87a63fcb1",
+      "sha256": "0fe7b99398e30652762503e85756e3e4a979a601eb1c2eb122e17dfc51ac21fc",
       "mode": "100644",
       "from": "client-adapters/codex/example/run.mjs",
       "how": "copy",
@@ -240,7 +266,7 @@
     },
     {
       "path": "hooks/hooks.json",
-      "sha256": "b5278a40f570a980e2d4cd0bf9e74e9c338af4cabd3eb7846799a19a0d5b5387",
+      "sha256": "ad8ba160b6c1388ae9e6f1a7001ba9528d60245889a5a3013ff7e4a02ec1d28b",
       "mode": "100644",
       "from": "client-adapters/claude-code/example/hooks.json",
       "how": "compose",
@@ -252,8 +278,21 @@
       ]
     },
     {
+      "path": "hooks/launch.txt",
+      "sha256": "dfe74319c9537ba5bcec8481d99b42b2688a4d97cd6b93a3ff111b6de75ff678",
+      "mode": "100644",
+      "from": "sources/example/core/features.json と client-adapters/claude-code/example/hooks.json",
+      "how": "compose",
+      "features": [
+        "edit-advice"
+      ],
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
       "path": "hooks/run.mjs",
-      "sha256": "83ef316df6e41aa142c9cf1fc5157d75238cf86756bfd30f0ccaa4f94ac9486b",
+      "sha256": "74ae3e0499a04ec9d69381b3360976dcf448c8f8a1453fb68692e651c5258f84",
       "mode": "100644",
       "from": "client-adapters/claude-code/example/run.mjs",
       "how": "copy",
@@ -348,7 +387,7 @@
     },
     {
       "path": "scripts/_shared/launch/entry.mjs",
-      "sha256": "4dd18606420d984982ef3b450180b31b0f6cec65e1b630910e4235689546097f",
+      "sha256": "00d04e586d0d80f098fa0deab05ed38edb8b0714470e55eeaf29d0fb97bd90b6",
       "mode": "100644",
       "from": "sources/_shared/launch/entry.mjs",
       "how": "share",
@@ -363,7 +402,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "bb742ed7037a46b93d5bc5ef374c606ebee9e69c9ec16727fc6962fee2005e9a",
+      "sha256": "f42a91dddcbb0c46ee10cc1b45a7ddb650bd2e3e5e215c9ba81c6ae85fff7231",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
@@ -378,9 +417,24 @@
     },
     {
       "path": "scripts/_shared/launch/launch.sh",
-      "sha256": "9bc7a0f1aec5a80705ed0f6085ef6804285e6f86725a3633d633a8147ca9e8d8",
+      "sha256": "521ff3d0b4161a5b823d26a4f9dea282190732675334202ca177d055a7e3fb1a",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.sh",
+      "how": "share",
+      "features": [
+        "edit-advice"
+      ],
+      "targets": [
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/launch/reasons.txt",
+      "sha256": "544d297e291377c7911368d972dbb9edeb525f632ea1518dc19ec31e2d914b57",
+      "mode": "100644",
+      "from": "sources/_shared/launch/reasons.txt",
       "how": "share",
       "features": [
         "edit-advice"

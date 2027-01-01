@@ -192,6 +192,36 @@ test('V100-08(a) Git の外の作業ディレクトリでも、その下の偽�
   await survives('Git の外', { cwd: plain, items, opened: plain })
 })
 
+test('V100-08(a) 利用者のホームそのものは除く範囲に入れず、ホームに入れた node を使う。その中の開いたリポジトリは除く', async () => {
+  // contracts.md の 5 章の「除く範囲」。ホームを開いたとき、ホームを Git で管理しているとき、どちらでも。
+  const account = fresh('利用者のホーム')
+  const own = wrapNode(join(account, '.nvm', 'bin'), process.execPath, [])
+  const cloned = repository(join(account, '受け取った 木')), plain = join(account, '下位')
+  mkdirSync(plain)
+  const planted = { cloned: traps.plant(join(cloned, 'bin'), ['node']), plain: traps.plant(join(plain, 'bin'), ['node']) }
+  const settled = new Plugin(undefined, undefined, undefined, account)
+  const start = (cwd, items, env = {}) => each(ways, async way => {
+    const { status, reasons, ran, stderr } = await launch(settled, { way, kind: 'guard', cwd, env: { PATH: pathOf(...items), ...env } })
+    return { result: [status, reasons, ran.length], where: `${way} ${cwd.slice(account.length)} ${stderr}` }
+  })
+  const check = async () => {
+    for (const [cwd, items, env] of [
+      [account, ['.', 'bin', own]], [elsewhere, [own], { CLAUDE_PROJECT_DIR: account }], [windows ? swapCase(account) : account, [own]],
+      // 開いたものは範囲に入れ、その外にある、ホームの node を使う。
+      [cloned, ['bin', planted.cloned, own]], [plain, ['bin', planted.plain, own]], [account, [planted.cloned, own], { CLAUDE_PROJECT_DIR: cloned }]
+    ]) for (const { result, where } of await start(cwd, items, env)) assert.deepEqual(result, [0, [], 1], where)
+    assert.deepEqual(traps.sprung(), [])
+    // ホームの中でも、開いたものの中にしか無ければ使わない。
+    for (const [cwd, item] of [[cloned, planted.cloned], [plain, planted.plain]]) for (const { result, where } of await start(cwd, [item])) assert.deepEqual(result, [2, ['NODE_MISSING'], 0], where)
+    assert.deepEqual(traps.sprung(), [])
+  }
+  await check()
+  git(account, 'init', '-q')
+  await check()
+  // ホームの上は、ホームではない。その下の node は、どれも使わない。
+  for (const { result, where } of await start(join(account, '..'), [own])) assert.deepEqual(result, [2, ['NODE_MISSING'], 0], where)
+})
+
 // --- 作業ツリーと入れ子 --------------------------------------------------------------------------------------
 
 // 範囲に入るかどうかを、文面が定めていない場所。2 つのランチャーが同じ判断をすることだけを確かめて、結果を記録する。

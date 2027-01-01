@@ -287,8 +287,8 @@ describe('skill-router の操作', { concurrency: 4 }, () => {
       const options = { env: { ...env, ...more } }
       // Windows の Claude Code が使う Git Bash は、自分で Git を PATH に足すので、フックでは Git の無い場面にならない。
       if (!more || !windows) {
-        assert.equal((await pc.ask(wanted, options)).stderr, '[recommend] not checked: PLACE_REFUSED\n')
-        assert.equal((await pc.start('startup', options)).stderr, '[build-index] not checked: PLACE_REFUSED\n')
+        assert.equal((await pc.ask(wanted, options)).stderr, '[skill-router:recommend] not checked: PLACE_REFUSED\n')
+        assert.equal((await pc.start('startup', options)).stderr, '[skill-router:build-index] not checked: PLACE_REFUSED\n')
       }
       for (const args of [['router-status'], ['router-status', '--clean'], ['router-embedding-cache']]) assert.deepEqual(await answer(pc, args, 0, options), { base, venv_base: venv, toggle: 'on', project: pc.repo, usable: false, reason })
       assert.match((await operate(pc, ['router-rebuild'], 1, options)).stderr, /^skill-router: 操作できない（PLACE_REFUSED）。/)
@@ -387,13 +387,13 @@ describe('skill-router の操作', { concurrency: 4 }, () => {
     assert.equal((await pc.ask(wanted, hook)).said, null)
     writeFileSync(config, usual)
     assert.match((await operate(pc, ['router-toggle', 'off'], 0, { package: root, env: bare })).stdout, /^skill-router toggled OFF /)
-    assert.equal((await pc.ask(wanted, hook)).stderr, '[recommend] not checked: DISABLED\n')
+    assert.equal((await pc.ask(wanted, hook)).stderr, '[skill-router:recommend] not checked: DISABLED\n')
     await operate(pc, ['router-toggle', 'on'], 0, { package: root, env: bare })
     assertUnchanged(before, snapshot(pc.repo, { git: true }), '開いたリポジトリに書いた')
     // 設定フォルダがリンクの端末では、フックは休む。操作も同じ理由で止まり、使えるとは答えない。
     linkDirectory(pc.root, 'リンクの設定', pc.config)
     const linked = join(pc.root, 'リンクの設定'), through = { CLAUDE_CONFIG_DIR: linked, CLAUDE_PLUGIN_DATA: join(linked, 'plugins/data/skill-router-market') }
-    assert.equal((await pc.ask(wanted, { root, env: through })).stderr, '[recommend] not checked: PLACE_UNKNOWN\n')
+    assert.equal((await pc.ask(wanted, { root, env: through })).stderr, '[skill-router:recommend] not checked: PLACE_UNKNOWN\n')
     assert.match((await operate(pc, ['router-status'], 1, { package: root, env: { ...bare, CLAUDE_CONFIG_DIR: linked } })).stderr, /^skill-router: 操作できない（PLACE_UNKNOWN）。/)
     // 記号のある市場、形の違う導入先、まだ無い領域では推測せず、変数の無いときの順で探す。
     mkdirSync(join(pc.config, 'plugins/data/skill-router-my-market'))
@@ -430,7 +430,7 @@ describe('skill-router の操作', { concurrency: 4 }, () => {
     for (const file of indexes()) rmSync(join(data, file))
     await opened(pc.root).start()
     age()
-    assert.equal((await opened(pc.repo).ask()).stderr, '[recommend] not checked: NO_RECOMMENDATION\n')
+    assert.equal((await opened(pc.repo).ask()).stderr, '[skill-router:recommend] not checked: NO_RECOMMENDATION\n')
     assert.deepEqual(await seen(pc.repo), [pc.root, 'old', 1])
     await operation('router-rebuild', pc.repo)
     assert.deepEqual([indexes().length, await seen(pc.root), await seen(pc.repo)], [2, [pc.root, 'new', 1], [pc.repo, 'new', 1]])
@@ -528,7 +528,7 @@ describe('skill-router の操作', { concurrency: 4 }, () => {
     await pc.start()
     assert.ok((await pc.ask(wanted)).said)
     await operate(pc, ['router-toggle', 'off'])
-    assert.equal((await pc.ask(wanted)).stderr, '[recommend] not checked: DISABLED\n')
+    assert.equal((await pc.ask(wanted)).stderr, '[skill-router:recommend] not checked: DISABLED\n')
     assert.equal((await operate(pc, ['router-toggle', 'on'])).stdout, 'skill-router toggled ON (cleared 1 flag(s))\n')
     assert.ok((await pc.ask(wanted)).said)
     // 使う場所が 1 つも無ければ、再開したとは言わない。

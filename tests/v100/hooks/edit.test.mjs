@@ -132,7 +132,7 @@ for (const [structure, table] of Object.entries(rows)) {
   test(`V100-07 ${structure}の表に無いパスでは、何も届かない`, async () => {
     await each(silent[structure].flatMap(path => hosts.map(host => [host, path])), async ([host, path]) => {
       const run = await edit(host, market[structure].root, path)
-      assert.deepEqual([run.said, run.stderr.trim()], [null, '[edit-advice] not checked: NOT_TARGET'], `${host} ${path}`)
+      assert.deepEqual([run.said, run.stderr.trim()], [null, '[extension-toolkit:edit-advice] not checked: NOT_TARGET'], `${host} ${path}`)
     })
   })
 }
@@ -220,7 +220,7 @@ test('V100-07 Git の設定で作業ツリーが別の場所を指すときは�
   repository.git('config', 'core.worktree', elsewhere.root)
   for (const host of hosts) {
     const run = await edit(host, repository.root, 'sources/demo/core/plugin.json')
-    assert.deepEqual([run.said, run.stderr.trim()], [null, '[edit-advice] not checked: PATH_OUTSIDE'], host)
+    assert.deepEqual([run.said, run.stderr.trim()], [null, '[extension-toolkit:edit-advice] not checked: PATH_OUTSIDE'], host)
   }
 })
 
@@ -234,13 +234,13 @@ test('V100-07 Git 管理外のパスと、2 つのリポジトリにまたがる
     return run.stderr.trim()
   }
   const codex = (...paths) => editing.codex(cwd, patch(...paths.flatMap(path => [`*** Add File: ${path}`, '+x'])))
-  assert.equal(await reason(editing.claude(cwd, join(outside, 'plugins/solo/README.md'))), '[edit-advice] not checked: WORKTREE_MISSING')
-  assert.equal(await reason(codex(relative(cwd, join(outside, 'a.md')))), '[edit-advice] not checked: WORKTREE_MISSING')
-  assert.equal(await reason(codex(inside, join(outside, 'a.md'))), '[edit-advice] not checked: PATH_OUTSIDE')
-  assert.equal(await reason(codex(inside, market.旧構成.at('plugins/solo/README.md'))), '[edit-advice] not checked: WORKTREE_AMBIGUOUS')
+  assert.equal(await reason(editing.claude(cwd, join(outside, 'plugins/solo/README.md'))), '[extension-toolkit:edit-advice] not checked: WORKTREE_MISSING')
+  assert.equal(await reason(codex(relative(cwd, join(outside, 'a.md')))), '[extension-toolkit:edit-advice] not checked: WORKTREE_MISSING')
+  assert.equal(await reason(codex(inside, join(outside, 'a.md'))), '[extension-toolkit:edit-advice] not checked: PATH_OUTSIDE')
+  assert.equal(await reason(codex(inside, market.旧構成.at('plugins/solo/README.md'))), '[extension-toolkit:edit-advice] not checked: WORKTREE_AMBIGUOUS')
   assert.equal((await hook('codex', 'edit-advice', { ...codex(inside), cwd: 'relative' })).said, failed('edit-advice', 'INPUT_INVALID'))
   // ネットワークの場所は、開くだけで認証の情報が渡り得る。触らずに終える。
-  if (windows) for (const path of ['\\\\host.invalid\\share\\plugins\\solo\\README.md', '//host.invalid/share/a.md', '\\\\?\\C:\\a.md']) assert.equal(await reason(editing.claude(cwd, path)), '[edit-advice] not checked: PATH_UNSUPPORTED', path)
+  if (windows) for (const path of ['\\\\host.invalid\\share\\plugins\\solo\\README.md', '//host.invalid/share/a.md', '\\\\?\\C:\\a.md']) assert.equal(await reason(editing.claude(cwd, path)), '[extension-toolkit:edit-advice] not checked: PATH_UNSUPPORTED', path)
 })
 
 test('V100-07 追加の作業ツリー・入れ子のリポジトリ・別名の経路でも、対象の作業ツリーで見る', async () => {

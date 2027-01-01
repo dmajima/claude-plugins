@@ -1010,7 +1010,7 @@ class UnreadablePlaces(ClearBase):
     """権限が無くて一覧できない記録の置き場所: 守りは止め、/clear の持ち越しは封印する側に扱う。片づけだけは、見えない場所を飛ばして続ける。
     見えないフォルダは、台の locked（有無と種類は見えるが、一覧と、中のものの読み書きが失敗する）で作る"""
 
-    CHECK_FAILED = (2, "", "[window-guard] blocked: CHECK_FAILED\n")
+    CHECK_FAILED = (2, "", hook_testlib.stopped("CHECK_FAILED"))
 
     def setUp(self):
         ClearBase.setUp(self)
@@ -2195,8 +2195,8 @@ class ClearSafePath(ClearBase):
                 self.assertEqual(self.ran_names(), [])
 
     def test_empty_path_does_not_search_the_working_directory(self):
-        # PATH が空でも、作業ディレクトリと基点（ホーム側の制御面）を探さない。node が見つからないので、PreToolUse は止め、SessionStart と
-        # SessionEnd は何もせずに終わる（封印は残る）
+        # PATH が空でも、作業ディレクトリと基点（ホーム側の制御面）を探さない。node が見つからないので、PreToolUse は止め、SessionStart は動いて
+        # いないことを利用者に知らせ、SessionEnd は何もせずに終わる（封印は残る）
         window.create_seal(self.deps, SID, RUN)
         self.end()
         for name in self.COMMANDS + ("node", "node.exe"):
@@ -2208,7 +2208,9 @@ class ClearSafePath(ClearBase):
                     rc, out, err = self.pre(NEW_SID, self.work_a, agent=agent, **options)
                     self.assertEqual((rc, out), (2, ""))
                     self.assertIn("NODE_MISSING", err)
-                self.assertEqual(self.start(NEW_SID2, **options)[:2], (0, ""))
+                rc, out, err = self.start(NEW_SID2, **options)
+                self.assertEqual(rc, 0, err)
+                self.assertTrue(json.loads(out)["systemMessage"].startswith("[session-start] フックが動いていません（NODE_MISSING）。"), out)
                 self.assertEqual(self.end(extra={"reason": "other"}, **options)[:2], (0, ""))
                 self.assertTrue(window.is_sealed(self.deps, SID))
                 self.assertEqual(self.ran_names(), [])

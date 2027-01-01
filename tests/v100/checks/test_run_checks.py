@@ -38,10 +38,10 @@ MISPLACED_OLD = "直下 scripts の旧配置"
 SETUP_MISSING = "外部 Python 依存の共通セットアップ不足"
 
 # ADR-105 が定める起こし方。<ルート> は、配布先ごとの変数。
-BASH_LINE = '/bin/bash -p "{0}/scripts/_shared/launch/launch.sh" advice "{0}/{1}/run.mjs" edit-advice'
+BASH_LINE = '/bin/bash -p "{0}/scripts/_shared/launch/launch.sh" advice "{0}/{1}/run.mjs" edit-advice PreToolUse'
 POWERSHELL = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 POWERSHELL_LINE = (POWERSHELL + ' -NoProfile -NonInteractive -ExecutionPolicy Bypass -File '
-                   '"{0}/scripts/_shared/launch/launch.ps1" advice "{0}/{1}/run.mjs" edit-advice')
+                   '"{0}/scripts/_shared/launch/launch.ps1" advice "{0}/{1}/run.mjs" edit-advice PreToolUse')
 
 
 def skill(name="demo", description="対象を調べて報告する。", extra=""):

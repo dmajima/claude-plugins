@@ -8,7 +8,7 @@ import { release } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import { windows } from './isolate.mjs'
+import { pathWithoutNode, windows } from './isolate.mjs'
 import { openHost } from './session.mjs'
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -35,7 +35,8 @@ function build(root, make) {
   make({ git, root, put: (path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text) } })
 }
 
-const host = await openHost(args.host, join(repo, 'distributions', target, args.name), { name: args.name })
+const distribution = join(repo, 'distributions', target, args.name)
+const host = await openHost(args.host, distribution, { name: args.name })
 const checks = []
 const check = (id, passed, detail) => { checks.push({ id, passed, ...(detail !== undefined && { detail }) }); console.log(`${passed ? '合格' : '不合格'} ${id}${passed || detail === undefined ? '' : ` ${JSON.stringify(detail)}`}`) }
 try {
@@ -59,6 +60,20 @@ try {
     check(`${id}: 終了コード 0`, code === 0, code)
   }
 } finally { host.close() }
+// Node.js の無い端末。セッションの始まりに、動いていないことを利用者の画面に出し、モデルには渡さない（利用者の決定。2026-12-28）。目印のある機能は、
+// 守る記録が無ければ、Node.js が無くても動かないのが正しいので、ここでは見ない。
+const registered = join(distribution, args.host === 'claude' ? 'hooks' : 'com.openai/hooks')
+const start = existsSync(join(registered, 'hooks.json')) && /run\.mjs\\" ([a-z0-9-]+) SessionStart/.exec(readFileSync(join(registered, 'hooks.json'), 'utf8'))?.[1]
+if (start && !readFileSync(join(registered, 'launch.txt'), 'utf8').includes(`marker ${start} SessionStart `)) {
+  const poor = await openHost(args.host, distribution, { name: args.name, env: { PATH: pathWithoutNode() } }), label = `[${args.name}:${start}]`
+  try {
+    const { code, sent } = await poor.run([{ text: 'done' }])
+    check('Node.js が無い: 会話は止まらず、モデルには何も渡さない', code === 0 && !sent.includes(label) && !sent.includes('NODE_MISSING'), code)
+    const screen = await poor.screen([{ text: 'done' }], label, { seconds: 60 })
+    if (screen === null) console.log('未実施 Node.js が無い: 画面を読む道具が無い')
+    else check('Node.js が無い: 動いていないことと直し方が、始まりに、利用者の画面に出る', screen.replace(/\s/g, '').includes(`${label}フックが動いていません（NODE_MISSING）。Node.js24以上が見つかりません。`), screen.slice(-2000))
+  } finally { poor.close() }
+}
 const failed = checks.filter(item => !item.passed).length
 if (args.out) writeFileSync(args.out, JSON.stringify({ name: args.name, target, host: host.version, os: windows ? `Windows ${release()}` : readFileSync('/etc/os-release', 'utf8').match(/^PRETTY_NAME="(.+)"/m)[1], node: process.versions.node, checks }, null, 1) + '\n')
 console.log(`${checks.length} 件、不合格 ${failed} 件`)

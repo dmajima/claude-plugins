@@ -232,6 +232,7 @@ test('V100-08(a) 絞る前の PATH の項目が、起こしたシェルの持つ
 import { originalPath } from '../scripts/_shared/launch/entry.mjs'
 const input = Buffer.from(JSON.stringify(originalPath()))
 ${recording}
+process.exitCode = 90
 `
   const plugin = new Plugin(null, source)
   put(plugin.entries.windows, source.replace('../scripts', '../../scripts'))
@@ -242,7 +243,7 @@ ${recording}
     return stdout.toString().split(':')
   }
   for (const given of [items, ['', ...items], [...items, '']]) {
-    const forged = { LAUNCH_ORIGINAL_PATH: nodeFolder, ...(windows && { Launch_Original_Path: nodeFolder }) }
+    const forged = { LAUNCH_ORIGINAL_PATH: nodeFolder, LAUNCH_LABEL: '偽の標識', LAUNCH_EVENT: 'Stop', LAUNCH_X: '1', ...(windows && { Launch_Original_Path: nodeFolder, launch_label: 'x' }) }
     await each(all, async way => {
       const env = { PATH: given.join(delimiter), ...forged }
       const expected = await held(way, env)
@@ -252,7 +253,8 @@ ${recording}
       const { status, ran, stderr } = await launch(plugin, { way, kind: 'guard', cwd: repo, env })
       assert.deepEqual([status, ran.length], [0, 1], `${way} ${stderr}`)
       assert.deepEqual(JSON.parse(Buffer.from(ran[0].input, 'base64')), expected, way)
-      assert.deepEqual(Object.keys(ran[0].env).filter(name => /^launch_/i.test(name)), ['LAUNCH_ORIGINAL_PATH'], way)
+      const { LAUNCH_ORIGINAL_PATH, ...own } = Object.fromEntries(Object.entries(ran[0].env).filter(([name]) => /^launch_/i.test(name)))
+      assert.deepEqual([typeof LAUNCH_ORIGINAL_PATH, own], ['string', { LAUNCH_LABEL: 'v100:feature', LAUNCH_EVENT: 'PreToolUse' }], way)
     })
   }
 })

@@ -1,5 +1,5 @@
 // フックの入口（run.mjs）が使う部品。ホストの入出力の形式は知らない。
-import { existsSync, lstatSync, realpathSync, writeSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, realpathSync, writeSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { delimiter, dirname, isAbsolute, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,6 +8,8 @@ import { Worker } from 'node:worker_threads'
 const windows = process.platform === 'win32'
 const minimumNode = 24
 const inputLimit = 32 * 1024 * 1024
+// 守りが通すときの終了コード。0 にすると、判定せずに終わった入口（空のファイルなど）と、ランチャーが見分けられない。
+const allowed = 90
 
 export class HookFailure extends Error {
   constructor(code, detail = '') {
@@ -42,6 +44,11 @@ async function readInput() {
   return value
 }
 
+// 理由コードごとの直し方。ランチャーと同じ文を使う。決まった文の無いコードでは空。
+function remedyOf(code) {
+  try { return readFileSync(new URL('reasons.txt', import.meta.url), 'utf8').split(/\r?\n/).find(line => line.startsWith(code + ' '))?.slice(code.length + 1) ?? '' } catch { return '' }
+}
+
 const watchdog = `const { workerData, parentPort } = require('node:worker_threads')
 const { writeSync } = require('node:fs')
 let notice = ''
@@ -53,7 +60,7 @@ setTimeout(() => {
 // 入口を 1 回だけ動かして終わる。handler(input, until) は、次のどれかを返す。ほかの値は RESULT_INVALID とする。
 //   守り      標準出力に出す文字列（空なら、何も出さずに通す）か、{ block: 理由 }。値を返し忘れた守りは、通さずに止める
 //   ほか      標準出力に出す文字列か undefined（何も出さない）、対象外の { skip: 理由 }
-// 助言・文脈の追加・開始と終了は、どんな失敗でも 0 で終える。守りは、判定できなければ 2 で終える。
+// 助言・文脈の追加・開始と終了は、どんな失敗でも 0 で終える。守りは、通すときに 90、止めるときと判定できないときに 2 で終える。
 // failed(理由コード, 入力) は、守りのほかで失敗したときに標準出力へ出す文字列を返す。未検査であることを、ホストの形式で知らせるのに使う。
 // 入力を読む前の失敗では、入力は undefined になる。
 // limitMs は、ホストが打ち切るより前に自分で終えるための上限。同期の処理で止まるとタイマーは動かないので、別のスレッドの見張りが、
@@ -61,6 +68,9 @@ setTimeout(() => {
 export async function serve({ kind, feature, limitMs, handler, failed = () => '' }) {
   const open = ['advice', 'context', 'lifecycle'].includes(kind)
   const guard = !open // 知らない種類は、守りかもしれないので止める。ランチャーと同じ
+  const { LAUNCH_LABEL: label = feature, LAUNCH_EVENT: event } = process.env // ランチャーが、プラグインの名前を付けて渡す
+  // 守りの文は、利用者とモデルに見える。ほかの種類の文は、誰にも見えないので、直し方を付けない。
+  const reason = (code, said = code) => guard ? `[${label}] blocked: ${said} ${remedyOf(code)}`.trimEnd() : `[${label}] not checked: ${said}`
   const finish = (code, out = '', error = '') => {
     if (error) put(2, error + '\n')
     if (out) put(1, out)
@@ -69,8 +79,11 @@ export async function serve({ kind, feature, limitMs, handler, failed = () => ''
   let input
   const noticeOf = code => { try { return guard ? '' : String(failed(code, input) ?? '') } catch { return '' /* 知らせる文を作れなくても、通す */ } }
   const fail = error => {
-    const known = error instanceof HookFailure
-    finish(guard ? 2 : 0, noticeOf(known ? error.code : 'ENTRY_FAILED'), `[${feature}] ${guard ? 'blocked' : 'not checked'}: ${known ? error.message : 'ENTRY_FAILED'}`)
+    const [code, said] = error instanceof HookFailure ? [error.code, error.message] : ['ENTRY_FAILED', 'ENTRY_FAILED']
+    let notice = noticeOf(code)
+    // 端末の Node.js が古いことは、ランチャーが Node.js の無いことを知らせるのと同じ 2 つのイベントで、利用者に知らせる。
+    if (!notice && open && code === 'NODE_TOO_OLD' && ['SessionStart', 'Stop'].includes(event)) notice = JSON.stringify({ systemMessage: `[${label}] フックが動いていません（${code}）。${remedyOf(code)}` })
+    finish(guard ? 2 : 0, notice, reason(code, said))
   }
   process.on('uncaughtException', fail)
   process.on('unhandledRejection', fail)
@@ -78,16 +91,16 @@ export async function serve({ kind, feature, limitMs, handler, failed = () => ''
     if (!open && kind !== 'guard') throw new HookFailure('KIND_UNKNOWN')
     if (Number(process.versions.node.split('.')[0]) < minimumNode) throw new HookFailure('NODE_TOO_OLD', process.versions.node)
     setTimeout(() => fail(new HookFailure('TIME_LIMIT')), limitMs)
-    const watcher = new Worker(watchdog, { eval: true, workerData: { wait: limitMs + 300, text: `[${feature}] ${guard ? 'blocked' : 'not checked'}: TIME_LIMIT\n` } })
+    const watcher = new Worker(watchdog, { eval: true, workerData: { wait: limitMs + 300, text: reason('TIME_LIMIT') + '\n' } })
     watcher.unref()
     const until = Date.now() + limitMs
     input = await readInput()
     watcher.postMessage(noticeOf('TIME_LIMIT')) // 機能が同期の処理で止まると、ここでは知らせられない
     const result = await handler(input, until)
-    if (typeof result === 'string') finish(0, result)
+    if (typeof result === 'string') finish(guard ? allowed : 0, result)
     if (guard && result?.block && typeof result.block === 'string') finish(2, '', result.block)
     if (open && result === undefined) finish(0)
-    if (open && result?.skip) finish(0, '', `[${feature}] not checked: ${result.skip}`)
+    if (open && result?.skip) finish(0, '', `[${label}] not checked: ${result.skip}`)
     throw new HookFailure('RESULT_INVALID')
   } catch (error) { fail(error) }
 }
@@ -118,9 +131,12 @@ export function repositoryRanges(directory) {
 export const originalPath = () => (process.env.LAUNCH_ORIGINAL_PATH ?? '').split('\n').map(item => windows ? item.replaceAll('\\', '/') : item)
 
 // ツールの入力から決まる作業ツリーに合わせて、PATH を絞り直す。外部の命令を呼ぶ前に使う。
+// 利用者のホームそのものは、ランチャーと同じく、除く範囲に入れない。
 export function narrowPath(directories) {
   const spell = path => (windows ? path.toLowerCase() : path) + (path.endsWith(sep) ? '' : sep)
-  const ranges = directories.flatMap(repositoryRanges).map(spell)
+  let home
+  try { home = spell(accountHome()) } catch { /* ホームの無い利用者 */ }
+  const ranges = directories.flatMap(repositoryRanges).map(spell).filter(range => range !== home)
   // 開けない場所は、途中の階層なら、範囲の外とみなす。範囲のルートは開けているので、その中なら、もう止まっている。
   const judge = (path, last) => {
     let real

@@ -13,7 +13,7 @@ import { repository, temporary, windows } from '../../support/repo.mjs'
 
 const name = 'project-harness'
 const start = (cwd, source = 'startup') => ({ session_id: 'sample', cwd, hook_event_name: 'SessionStart', source })
-const quiet = (code, results) => assert.deepEqual(results.map(({ status, stdout, stderr }) => [status, stdout, stderr]), [[0, '', `[sync-notice] not checked: ${code}\n`]])
+const quiet = (code, results) => assert.deepEqual(results.map(({ status, stdout, stderr }) => [status, stdout, stderr]), [[0, '', `[project-harness:sync-notice] not checked: ${code}\n`]])
 // 状態のファイルを直に書いた、変更が count 件あるリポジトリ。
 const harness = (t, text, count = 1) => sample(t, ({ git, put }) => {
   git('init', '-q', '-b', 'main')
@@ -33,7 +33,7 @@ test('V100-07 開始時の通知の登録が、移行前と同じイベント・
     const now = registrations(name, host)
     assert.deepEqual(now.map(({ event, matcher, timeout }) => [event, matcher, timeout]), before.map(({ event, matcher, timeout }) => [event, matcher, timeout]), host)
     assert.deepEqual(now.map(({ onFailure }) => onFailure), ['continue'])
-    assert.match(now[0].command, /launch\.sh" context "[^"]+\/run\.mjs" sync-notice$/)
+    assert.match(now[0].command, /launch\.sh" context "[^"]+\/run\.mjs" sync-notice SessionStart$/)
   }
 })
 
@@ -127,7 +127,11 @@ test('V100-07 形の違う入力と、部品の読み込みの失敗でも、0 �
       const broken = join(temporary(t, 'v100-欠け-'), name)
       cpSync(distributionOf(name, host), broken, { recursive: true })
       rmSync(join(broken, path))
-      quiet(code, await fire(name, host, start(root), { root: broken }))
+      const results = await fire(name, host, start(root), { root: broken })
+      if (code !== 'ENTRY_LOAD') { quiet(code, results); continue }
+      // 入口が部品を読み込めないことは、ランチャーが、始まりに利用者へ知らせる（contracts.md の 5 章）。
+      assert.deepEqual(results.map(({ status, stderr }) => [status, stderr]), [[0, '[project-harness:sync-notice] not checked: ENTRY_LOAD\n']])
+      assert.match(results[0].json.systemMessage, /^\[project-harness:sync-notice\] フックが動いていません（ENTRY_LOAD）。/)
     }
   }
 })

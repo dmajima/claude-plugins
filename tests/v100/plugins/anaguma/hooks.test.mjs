@@ -1,19 +1,20 @@
 // anaguma の 4 つのフック（window-guard・answer-record・session-end・session-start）。
 // 期待の根拠: 移行前の基準（tests/baseline/anaguma/）、利用者の決定（4 つとも必須で、イベント・matcher・秒数は移行前のまま）、共有のランチャーの決まり
-// （守りは、確かめられなければ止める。ほかは、どんな失敗でも 0 で終えて何もしない）。
+// （docs/restructure/contracts.md の 5 章。守りは、確かめられなければ止める。ほかは、どんな失敗でも 0 で終えて何もしない）。
 // 判定の網羅は、同梱の試験（scripts/hooks/tests/test_hooks.sh と scripts/tests/test_hooks_*.py）にある。ここでは、登録、基準の場面、入口が渡す入力の形、
 // 失敗したときの扱いを見る。
 //
 // 登録の行は、OS のアカウントのホームで目印を探し、見つかれば、そこの記録を動かす。そのまま起こす試験は、捨ててよいホーム（V100_DISPOSABLE_HOME=1）
 // だけで動かす。ほかの試験は、配布物に同梱の起動の台（scripts/hooks/tests/drive.mjs。本番の入口を読み込み、ホームだけを一時の場所に替える）を起こす。
 import assert from 'node:assert/strict'
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { entryOf, events, other, recordsOf, repositories, run as execution, session, state } from '../../../baseline/anaguma/scenarios.mjs'
 import { problems } from '../../hooks/lib.mjs'
 import { fire, registrations, sample } from '../../support/fire.mjs'
+import { settleHome } from '../../support/home.mjs'
 import { filesUnder, launch, repository, temporary, windows } from '../../support/repo.mjs'
 import { bash, isolated, plugin, python, skip, slashed } from './place.mjs'
 
@@ -25,7 +26,7 @@ const baseline = file => JSON.parse(readFileSync(join(repository, 'tests/baselin
 // 本番の入口を、一時のホームで起こす。launcher なら、登録の行と同じく、共有のランチャーから起こす（目印は、台が一時のホームで見る）。
 async function start(event, input, { home, cwd, root = plugin, env = {}, launcher = false }) {
   const drive = slashed(join(root, 'scripts/hooks/tests/drive.mjs')), [kind, feature] = features[event]
-  const [file, ...args] = launcher ? [bash, '-p', slashed(join(root, 'scripts/_shared/launch/launch.sh')), kind, drive, feature] : [process.execPath, drive, kind, feature]
+  const [file, ...args] = launcher ? [bash, '-p', slashed(join(root, 'scripts/_shared/launch/launch.sh')), kind, drive, feature, event] : [process.execPath, drive, kind, feature]
   const text = typeof input === 'string' || Buffer.isBuffer(input) ? input : JSON.stringify(input)
   return launch(file, args, { cwd, input: text, env: { ...isolated(home), DRIVE_HOME: home, CLAUDE_PLUGIN_ROOT: slashed(root), CLAUDE_PROJECT_DIR: cwd, CLAUDE_CODE_ENTRYPOINT: 'cli', ...env } })
 }
@@ -36,8 +37,8 @@ function place(t) {
   const { root: cwd, put } = sample(t, repositories.plain)
   return { home, cwd, put, records: recordsOf({ home, plugin }) }
 }
-// 配布物の写し。change で、一部を壊すか差し替える。
-function altered(t, change) {
+// 配布物の写し（フックが使う部分だけ）。change で、一部を壊すか差し替える。
+function altered(t, change = () => {}) {
   const root = join(temporary(t, 'v100-写し-'), name)
   for (const path of ['hooks', '.claude-plugin', 'references/safety', 'scripts/_shared', 'scripts/core', 'scripts/hooks']) cpSync(join(plugin, path), join(root, path), { recursive: true })
   change({
@@ -52,9 +53,19 @@ const command = (cwd, text, more) => call(cwd, 'Bash', { command: text, descript
 const answered = cwd => given(cwd, 'PostToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: [] }, tool_response: {}, tool_use_id: 'toolu_sample' })
 // 1 つずつのイベントの、代表の入力
 const inputs = cwd => [command(cwd, 'git status'), answered(cwd), given(cwd, 'SessionEnd', { reason: 'other' }), given(cwd, 'SessionStart', { source: 'startup' })]
-const shown = ({ code, stdout, stderr }) => [code, stdout, stderr.replaceAll('\r\n', '\n')]
-// 判定できなかったこと。守りだけが止め、ほかは理由だけを残す。
-const unresolved = (event, reason) => event === 'PreToolUse' ? [2, '', `[window-guard] blocked: ${reason}\n`] : [0, '', `[${features[event][1]}] not checked: ${reason}\n`]
+// 終了コードと文。直し方の文は launch/ の試験が見るので、ここでは理由コードまでを比べる。
+const shown = ({ code, status = code, stdout, stderr }) => [
+  status, stdout.replace(/^(\{"systemMessage":"\[[^\]]+\] フックが動いていません（[A-Z_]+）。)[^"]+"\}\n?$/, '$1"}'),
+  stderr.replaceAll('\r\n', '\n').replace(/^(\[[^\]\n]+\] blocked: [A-Z_]+(?: [\d.]+)?) [^\n]+$/gm, '$1')
+]
+// 判定できなかったこと。守りだけが止め、ほかは理由だけを残す。入口を起こせないことと、Node.js が古いことは、始まりのフックが、利用者にも知らせる。
+// label は、プラグインの名前。登録の行から起こしたときだけ付く（試験の台の隣には、名前を書いた一覧が無い）。
+function unresolved(event, reason, label = '') {
+  const [kind, feature] = features[event], [code] = reason.split(' ')
+  if (kind === 'guard') return [2, '', `[${label}${feature}] blocked: ${reason}\n`]
+  const told = event === 'SessionStart' && ['NODE_MISSING', 'NODE_TOO_OLD', 'ENTRY_LOAD'].includes(code)
+  return [0, told ? `{"systemMessage":"[${label}${feature}] フックが動いていません（${code}）。"}` : '', `[${label}${feature}] not checked: ${reason}\n`]
+}
 const sealed = 'anaguma: 診断の後のセッションのため止めました（封印）\n新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）\n'
 
 describe('anaguma フック', { concurrency: 3 }, () => {
@@ -63,9 +74,13 @@ describe('anaguma フック', { concurrency: 3 }, () => {
     const shape = list => list.map(({ event, matcher, timeout, shell }) => [event, matcher, timeout, shell])
     assert.deepEqual(shape(now), shape(baseline('static.json').hooks.claude))
     assert.deepEqual(now.map(({ onFailure }) => onFailure), ['block', 'continue', 'continue', 'continue'])
-    assert.deepEqual(now.map(({ command: line }) => /launch\.sh" (\w+) "[^"]+\/hooks\/run\.mjs" ([\w-]+) /.exec(line).slice(1)), Object.values(features))
-    // 目印は、診断の記録の置き場所の下だけ。
-    for (const { command: line } of now) assert.ok([...line.matchAll(/"(\.[^"]+)"/g)].every(([, path]) => path.startsWith(`${area}/`)), line)
+    assert.deepEqual(now.map(({ command: line }) => /launch\.sh" (\w+) "[^"]+\/hooks\/run\.mjs" ([\w-]+) (\w+)$/.exec(line).slice(1)), Object.entries(features).map(([event, [kind, feature]]) => [kind, feature, event]))
+    // 目印は、入口の隣の一覧にあり、診断の記録の置き場所の下だけ。登録の行には、置き場所を書かない（止めると、ホストが行をモデルに渡す）。
+    const lines = readFileSync(join(plugin, 'hooks/launch.txt'), 'utf8').split('\n'), markers = lines.slice(1, -2).map(line => line.split(' '))
+    assert.deepEqual([lines[0], ...lines.slice(-2)], [`plugin ${name}`, 'end', ''])
+    for (const [word, feature, event, path] of markers) assert.ok(word === 'marker' && features[event][1] === feature && path.startsWith(`${area}/`), path)
+    assert.deepEqual(new Set(markers.map(([, , event]) => event)), new Set(Object.keys(features)))
+    for (const { command: line } of now) assert.ok(!line.includes('.local'), line)
     // 登録した秒数より先に、自分で終える。
     const entry = readFileSync(join(plugin, 'hooks/run.mjs'), 'utf8')
     for (const { event, timeout } of now) assert.ok(Number(new RegExp(`event: '${event}', limitMs: (\\d+)`).exec(entry)[1]) < timeout * 1000, event)
@@ -194,7 +209,8 @@ describe('anaguma フック', { concurrency: 3 }, () => {
       for (const input of inputs(cwd).filter(({ hook_event_name: event }) => wanted.includes(event))) {
         const event = input.hook_event_name, result = await start(event, input, { home, cwd, root, launcher: true })
         // 入口そのものが無いときは、node も理由を書く。
-        assert.deepEqual([result.code, result.stdout, result.stderr.replaceAll('\r\n', '\n').split('\n').slice(-2).join('\n')], unresolved(event, reason), `${path} ${event}`)
+        const [code, stdout, stderr] = shown(result)
+        assert.deepEqual([code, stdout, stderr.split('\n').slice(-2).join('\n')], unresolved(event, reason), `${path} ${event}`)
       }
     }
     assert.deepEqual(filesUnder(home), before)
@@ -210,7 +226,10 @@ describe('anaguma フック', { concurrency: 3 }, () => {
     }
     const file = records.window(), text = readFileSync(file, 'utf8')
     await stopped('判定のスクリプト（guard.py）が見つかりません', { root: altered(t, ({ remove }) => remove('scripts/hooks/guard.py')) })
-    await stopped('判定のスクリプト（guard.py）が空です', { root: altered(t, ({ edit }) => edit('scripts/hooks/guard.py', () => '')) })
+    const cut = '判定のスクリプト（guard.py）が空か、途中で切れています'
+    await stopped(cut, { root: altered(t, ({ edit }) => edit('scripts/hooks/guard.py', () => '')) })
+    // 文の切れ目で途切れたファイルは、python が、何も判定せずに 0 で終える。
+    await stopped(cut, { root: altered(t, ({ edit }) => edit('scripts/hooks/guard.py', text => text.slice(0, text.lastIndexOf('\nif __name__')))) })
     await stopped('判定のスクリプト（guard.py）が失敗しました（終了コード 1）', { root: altered(t, ({ remove }) => remove('scripts/core/window.py')) })
     writeFileSync(file, text.replace(/"pyvenv_cfg_sha256":"[0-9a-f]{64}"/, `"pyvenv_cfg_sha256":"${'0'.repeat(64)}"`))
     await stopped('記録した python を確かめられません', {})
@@ -226,7 +245,7 @@ describe('anaguma フック', { concurrency: 3 }, () => {
     const root = altered(t, ({ edit }) => { edit('hooks/run.mjs', text => text.replaceAll(/limitMs: \d+ /g, 'limitMs: 700 ')); edit('scripts/hooks/lexical.mjs', text => slow + text) })
     for (const input of inputs(cwd)) {
       const event = input.hook_event_name, started = Date.now(), result = await start(event, input, { home, cwd, root, launcher: true })
-      assert.equal(result.code, unresolved(event)[0], event)
+      assert.equal(result.code, unresolved(event, 'TIME_LIMIT')[0], event)
       assert.match(result.stderr, new RegExp(`\\[${features[event][1]}\\] (?:blocked|not checked): TIME_LIMIT`))
       assert.ok(Date.now() - started < 15000, event)
     }
@@ -273,20 +292,23 @@ describe('anaguma フック', { concurrency: 3 }, () => {
     assert.ok(!existsSync(trap), existsSync(trap) && readFileSync(trap, 'utf8'))
   })
 
-  const disposable = process.env.V100_DISPOSABLE_HOME === '1' ? false : '利用者のホームの記録を動かすので、捨ててよい環境（V100_DISPOSABLE_HOME=1）だけで動かす'
-  test('V100-07 登録の行のままで、アカウントのホームの記録で止め、封印を移し、掛け直す', { skip: disposable }, async t => {
-    const account = userInfo().homedir, folder = join(account, area)
+  // 登録の行のままで起こす。account は、フックが見るホーム。
+  async function registered(t, account, root) {
+    const folder = join(account, area)
     assert.ok(!existsSync(folder), '捨ててよいホームに、先に記録がある')
     t.after(() => rmSync(folder, { recursive: true, force: true }))
-    const { home, cwd } = place(t), records = recordsOf({ home: account, plugin })
+    const { home, cwd } = place(t), records = recordsOf({ home: account, plugin: root })
     // HOME と USERPROFILE は、空の一時のホームを指す。フックは使わない。
-    const hook = async event => { const [result, ...rest] = await fire(name, 'claude', event, { home, cwd }); assert.deepEqual(rest, []); return [result.status, result.stdout, result.stderr.replaceAll('\r\n', '\n')] }
-    for (const input of inputs(cwd)) assert.deepEqual(await hook(input), [0, '', ''], input.hook_event_name)
+    const hook = async (event, env) => { const [result, ...rest] = await fire(name, 'claude', event, { home, cwd, root, env }); assert.deepEqual(rest, []); return shown(result) }
+    const without = { PATH: temporary(t, 'v100-空-') }
+    for (const input of inputs(cwd)) for (const env of [{}, without]) assert.deepEqual(await hook(input, env), [0, '', ''], input.hook_event_name)
     assert.ok(!existsSync(folder), '記録が無いのに、置き場所を作った')
     records.seal()
     assert.deepEqual(await hook(command(cwd, 'git status')), [2, '', sealed])
+    // Node.js が無ければ、止めた文と、始まりの知らせに、プラグインの名前が付く。
+    for (const input of [command(cwd, 'git status'), given(cwd, 'SessionStart', { source: 'startup' })]) assert.deepEqual(await hook(input, without), unresolved(input.hook_event_name, 'NODE_MISSING', `${name}:`))
     assert.deepEqual(await hook(call(cwd, 'Read', { file_path: join(cwd, 'README.md') })), [0, '', ''])
-    assert.deepEqual(await hook({ ...command(cwd, 'git status'), tool_name: 7 }), unresolved('PreToolUse', 'INPUT_INVALID'))
+    assert.deepEqual(await hook({ ...command(cwd, 'git status'), tool_name: 7 }), unresolved('PreToolUse', 'INPUT_INVALID', `${name}:`))
     assert.deepEqual(await hook(given(cwd, 'SessionEnd', { reason: 'other' })), [0, '', ''])
     assert.deepEqual(filesUnder(folder), [`sealed-ended/${session}.json`])
     assert.deepEqual(await hook(command(cwd, 'git status')), [0, '', ''])
@@ -298,5 +320,13 @@ describe('anaguma フック', { concurrency: 3 }, () => {
     assert.equal(code, 0)
     assert.match(JSON.parse(out).systemMessage, /^anaguma: 直前の \/clear の前のセッションで診断区間か封印があったため、このセッションも封印しました。/)
     assert.deepEqual(filesUnder(home), [])
+  }
+  test('V100-07 登録の行で、ホームだけを差し替えた写しのフックが、記録があれば止め、封印を移し、掛け直す', async t => {
+    const account = join(temporary(t, 'v100-home-'), 'アカウント'), root = altered(t)
+    mkdirSync(account)
+    settleHome(join(root, 'scripts/_shared/launch'), realpathSync.native(account))
+    await registered(t, account, root)
   })
+  const disposable = process.env.V100_DISPOSABLE_HOME === '1' ? false : '利用者のホームの記録を動かすので、捨ててよい環境（V100_DISPOSABLE_HOME=1）だけで動かす'
+  test('V100-07 配布物のままのフックも、アカウントのホームで同じに動く', { skip: disposable }, t => registered(t, userInfo().homedir, plugin))
 })

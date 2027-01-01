@@ -9,9 +9,11 @@
   （進捗の道具を通す入口の値 progress_entrypoints は、面の表の desktop-code の entrypoints の中だけ）と、フックの設定
   （hooks/hooks.json。Claude Code が既定で読む置き場所で、生成器が作る）の突き合わせ: 事象は 4 つだけ・PreToolUse の項目が matcher を
   持たない（matcher の無い項目がすべての道具の呼び出しに当たる。道具の名前ごとの入り口を置かない）・どの事象のハンドラも、起動の行の
-  全体が決めた形（HOOK_LINES。/bin/bash を特権モード〔-p〕で起こし、共有のランチャーに、種類・入口・機能の ID・目印を渡す）と同じで、
-  shell は bash、onFailure は守りが block・ほかが continue。ランチャーと入口（hooks/run.mjs）が配布物にある。目印は、制御面の記録の
-  置き場所で、どれも無ければランチャーが何も起こさずに終えるので、欠けると守りが働かない
+  全体が決めた形（HOOK_LINES。/bin/bash を特権モード〔-p〕で起こし、共有のランチャーに、種類・入口・機能の ID・事象を渡す）と同じで、
+  shell は bash、onFailure は守りが block・ほかが continue。ランチャーと入口（hooks/run.mjs）が配布物にある
+- 同じ関数が、ランチャーの読む一覧（hooks/launch.txt。生成器が作る）も決めた形と突き合わせる。一覧にある目印は、制御面の記録の置き場所で、
+  どれも無ければランチャーが何も起こさずに終えるので、欠けると守りが働かない。起動の行に書かないのは、守りが止めたときに、ホストが行を付けて
+  モデルへ渡すため
 - check_release_gate: 公開の関門。面の表と許可名の assumed の値を 1 件ずつ違反にする（試験の
   APPLY_TO_DISTRIBUTION が True で、ふだんの試験で実物に当てる。公開の手順では環境変数 BB_RELEASE_GATE=1 でも実物に当たる）
 """
@@ -30,6 +32,7 @@ ALLOWLIST = "references/safety/window-allowlist.json"
 # フックの設定（Claude Code が既定で読む置き場所）・フックの入口・共有のランチャー
 HOOKS = "hooks/hooks.json"
 HOOK_ENTRY = "hooks/run.mjs"
+LAUNCH_LIST = "hooks/launch.txt"
 LAUNCHER = "scripts/_shared/launch/launch.sh"
 # 事象 → (種類, 機能の ID, 失敗したときの扱い, 目印〔制御面の基点からの相対〕)。守り（guard）は、ランチャーか入口が動かないときに止める
 HOOK_LINES = {
@@ -46,10 +49,22 @@ HOOK_SHELL = "bash"
 
 def hook_command(event):
     """事象のハンドラの起動の行（この綴りだけを認める。末尾の改行も通さない）"""
-    kind, feature, _on_failure, markers = HOOK_LINES[event]
-    words = ['/bin/bash -p "${CLAUDE_PLUGIN_ROOT}/%s"' % LAUNCHER, kind, '"${CLAUDE_PLUGIN_ROOT}/%s"' % HOOK_ENTRY, feature]
-    words.extend('"%s/%s"' % (names.DATA_ROOT_SLASH, marker) for marker in markers)
-    return " ".join(words)
+    kind, feature, _on_failure, _markers = HOOK_LINES[event]
+    return '/bin/bash -p "${CLAUDE_PLUGIN_ROOT}/%s" %s "${CLAUDE_PLUGIN_ROOT}/%s" %s %s' % (LAUNCHER, kind, HOOK_ENTRY, feature, event)
+
+
+def launch_list():
+    """ランチャーの読む一覧の、行の並び（目印の行の順は問わない。最後の行 end が無い一覧は、途中で切れたものとして使われない）"""
+    lines = ["plugin " + names.PLUGIN_NAME]
+    for event, (_kind, feature, _on_failure, markers) in HOOK_LINES.items():
+        lines.extend("marker %s %s %s/%s" % (feature, event, names.DATA_ROOT_SLASH, marker) for marker in markers)
+    return lines + ["end"]
+
+
+def _list_ok(text):
+    """一覧が決めた形か。最初と最後の行は決まった場所に、目印の行は過不足なくあること"""
+    wanted, lines = launch_list(), text.split("\n")
+    return lines[-1] == "" and lines[:1] == wanted[:1] and lines[-2:-1] == wanted[-1:] and sorted(lines[1:-2]) == sorted(wanted[1:-1])
 
 
 def _load(root, rel, rule):
@@ -132,7 +147,7 @@ def _hook_problems(root):
                     % (entry["matcher"],))
             for hook in entry["hooks"]:
                 if hook.get("command") != hook_command(event):
-                    bad("%s の起動の行が決めた形と違う（共有のランチャーを /bin/bash -p で起こし、種類・入口・機能の ID・目印を渡す 1 つの綴りだけ）" % event)
+                    bad("%s の起動の行が決めた形と違う（共有のランチャーを /bin/bash -p で起こし、種類・入口・機能の ID・事象を渡す 1 つの綴りだけ）" % event)
                 if hook.get("shell") != HOOK_SHELL:
                     bad("%s の shell が bash でない（%r）" % (event, hook.get("shell")))
                 if hook.get("onFailure") != HOOK_LINES[event][2]:
@@ -140,6 +155,9 @@ def _hook_problems(root):
     for rel in (HOOK_ENTRY, LAUNCHER):
         if distribution.entry(root, rel) is None:
             problems.append(distribution.violation(rel, 0, "surface.allowlist", "フックの設定の起動の行が起こすファイルが無い"))
+    text = distribution.text_of(root, LAUNCH_LIST)
+    if text is None or not _list_ok(text):
+        problems.append(distribution.violation(LAUNCH_LIST, 0, "surface.allowlist", "ランチャーの読む一覧が無いか、決めた形（プラグインの名前・事象ごとの目印・終わりの行）と違う"))
     return problems
 
 

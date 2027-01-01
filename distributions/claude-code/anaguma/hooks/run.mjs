@@ -79,6 +79,5 @@ try {
     }
   })
 } catch {
-  process.stderr.write(`[${feature}] ${kind === 'lifecycle' ? 'not checked' : 'blocked'}: ENTRY_LOAD\n`)
-  process.exitCode = kind === 'lifecycle' ? 0 : 2
+  process.exitCode = 91 // 使う部品を読み込めない。ランチャーが、理由を添えて、種類ごとの決まりで終える
 }

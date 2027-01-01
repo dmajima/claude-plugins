@@ -92,7 +92,8 @@ async function tmuxScreen(p, command, env, wait, seconds) {
       await new Promise(done => setTimeout(done, 1000))
       screen = tmux('capture-pane', '-p')
       if (screen.includes(wait)) break
-      if (screen.includes('Use existing model')) { tmux('send-keys', 'Down'); tmux('send-keys', 'Enter') }
+      // Codex の、新しいモデルの案内。今のモデルを選ぶ。混んだ端末ではキーが届かないことがあるので、画面を見ながら押す。
+      if (screen.includes('Use existing model')) tmux('send-keys', screen.includes('› 2. Use existing model') ? 'Enter' : 'Down')
     }
   } finally { try { tmux('kill-server') } catch { /* 先に終わっている */ } }
   return screen.split('\n').map(text => text.trimEnd()).filter(Boolean).join('\n')

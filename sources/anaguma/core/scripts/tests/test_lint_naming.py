@@ -53,7 +53,7 @@ def base_files():
               "`/" + NAME + ":audit` と Skill の `" + NAME + ":audit-static`・Agent の `" + NAME + ":static-reviewer`・subagent:" + NAME + ":static-reviewer。\n"
               "保存先は ~/.claude/.local/plugins/" + NAME + "/。キャッシュは ~/.claude/plugins/cache/<市場>/" + NAME + "/<版>/。\n"
               "/plugin install " + NAME + "@market と「" + NAME + ": 止めました」と「ref: refs/heads/main」。\n")
-    hooks = {"hooks": {"PreToolUse": [{"hooks": [{"command": 'launch.sh guard run.mjs window-guard ".claude/.local/plugins/%s/pending/*.json"' % NAME}]}]}}
+    hooks = {"hooks": {"PreToolUse": [{"hooks": [{"command": 'x.sh ".claude/.local/plugins/%s/pending/*.json"' % NAME}]}]}}
     files = {
         naming.MANIFEST: json.dumps({"name": NAME, "homepage": URL}),
         naming.NAMES_PY: ls.py('PLUGIN_NAME = "%s"\nNAMESPACE = PLUGIN_NAME + ":"\nREPOSITORY_URL = "%s"\n' % (NAME, URL)),

@@ -1,0 +1,13 @@
+plugin anaguma
+marker window-guard PreToolUse .claude/.local/plugins/anaguma/control/*/window.json
+marker window-guard PreToolUse .claude/.local/plugins/anaguma/control/*/seal.json
+marker window-guard PreToolUse .claude/.local/plugins/anaguma/pending/*.json
+marker window-guard PreToolUse .claude/.local/plugins/anaguma/clear-handoff/ended/*.json
+marker answer-record PostToolUse .claude/.local/plugins/anaguma/control/*/window.json
+marker session-end SessionEnd .claude/.local/plugins/anaguma/control/*/seal.json
+marker session-end SessionEnd .claude/.local/plugins/anaguma/control/*/window.json
+marker session-start SessionStart .claude/.local/plugins/anaguma/sealed-ended/*.json
+marker session-start SessionStart .claude/.local/plugins/anaguma/control/*/seal.json
+marker session-start SessionStart .claude/.local/plugins/anaguma/control/*/window.json
+marker session-start SessionStart .claude/.local/plugins/anaguma/clear-handoff/ended/*.json
+end

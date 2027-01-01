@@ -40,7 +40,7 @@ describe('skill-router が残すもの', { concurrency: 2 }, () => {
       assert.deepEqual(JSON.parse(before[0]), { mentions: [] })
       assert.equal(JSON.parse(before[1]).tier, 'skip')
       // 利用者が自分で呼んだ入力、道具が差し込んだ文、長すぎる入力は、記録もしない。
-      for (const prompt of ['', '/command', '$demo:command', '<system-reminder>', 'x'.repeat(65537)]) assert.equal((await send(prompt)).stderr, '[recommend] not checked: NO_RECOMMENDATION\n', prompt.slice(0, 20))
+      for (const prompt of ['', '/command', '$demo:command', '<system-reminder>', 'x'.repeat(65537)]) assert.equal((await send(prompt)).stderr, '[skill-router:recommend] not checked: NO_RECOMMENDATION\n', prompt.slice(0, 20))
       assert.deepEqual(records(), before)
       const { said } = await send(`取引先の名前との会議の文字起こしから議事録を作って ${token}`)
       assert.ok(said.includes('demo:write-minutes'))

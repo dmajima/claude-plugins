@@ -35,7 +35,7 @@
 | `index-<scope>.json` 破損 / 不正 JSON | サイレントに空インデックスへフォールバック、`additionalContext` 出力なし |
 | inverted 不正 | 同上、ユーザ応答は通常通り進行 |
 | 致命的例外 | `<base>/error.log` に `=== <iso8601> route ===` ヘッダ + 例外の型名、ユーザ応答は通常通り進行 |
-| 標準エラー出力 | 理由コードだけ（例: `[recommend] not checked: NO_RECOMMENDATION`）。入力の本文・パス・例外の内容は出さない |
+| 標準エラー出力 | 理由コードだけ（例: `[skill-router:recommend] not checked: NO_RECOMMENDATION`）。入力の本文・パス・例外の内容は出さない |
 | 副作用 | フックがブロックしない（プロンプト送信が成功する） |
 
 ## 分岐の根拠

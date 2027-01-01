@@ -133,7 +133,7 @@ describe('extension-toolkit の配布物', { concurrency: 4 }, () => {
     for (const [target, path] of [['claude-code', 'hooks/hooks.json'], ['codex', 'com.openai/hooks/hooks.json']]) {
       const { hooks } = readJson(root, `${dist(target)}/${path}`)
       const found = Object.entries(hooks).flatMap(([event, groups]) => groups.flatMap(group => group.hooks.map(item => ({ event, tools: group.matcher?.split('|').sort() ?? [], item }))))
-      assert.deepEqual(found.map(({ event, tools, item }) => [/run\.mjs" ([a-z-]+)$/.exec(item.command)?.[1], event, tools]).sort((a, b) => a[0] < b[0] ? -1 : 1), wanted[target], target)
+      assert.deepEqual(found.map(({ event, tools, item }) => [new RegExp(`run\\.mjs" ([a-z-]+) ${event}$`).exec(item.command)?.[1], event, tools]).sort((a, b) => a[0] < b[0] ? -1 : 1), wanted[target], target)
       for (const { item } of found) {
         assert.match(item.command, /^\/bin\/bash -p "/, target)
         assert.deepEqual([item.onFailure, item.timeout], ['continue', 15], target)

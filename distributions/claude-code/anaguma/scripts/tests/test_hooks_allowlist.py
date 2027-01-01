@@ -39,6 +39,7 @@ PLUGIN = paths.plugin_root()
 ALLOWLIST = os.path.join(PLUGIN, "references", "safety", "window-allowlist.json")
 MANIFEST = os.path.join(PLUGIN, ".claude-plugin", "plugin.json")
 HOOKS = os.path.join(PLUGIN, *hook_testlib.HOOKS_REL.split("/"))
+LAUNCH_LIST = os.path.join(PLUGIN, *surface_lint.LAUNCH_LIST.split("/"))
 ENTRY = os.path.join(PLUGIN, "hooks", "run.mjs")
 SEAL_SH = os.path.join(_SCRIPTS, "hooks", "seal.sh")
 TEST_HOOKS_SH = os.path.join(_SCRIPTS, "hooks", "tests", "test_hooks.sh")
@@ -307,8 +308,9 @@ class NodeConstants(unittest.TestCase):
                     self.assertNotIn(word, text)
 
     def test_exit_codes(self):
-        # 入口は、守りで判定できなければ 2、ほかは 0 で終える。seal.sh（利用者が端末で打つ release）は 0・1・2
-        self.assertIn("process.exitCode = kind === 'lifecycle' ? 0 : 2", self.entry)
+        # 入口が自分で決める終了コードは、使う部品を読み込めないときの 91 だけ（ランチャーが、守りなら 2、ほかなら 0 に直す。ほかの終わり方は、共有の
+        # 入口の部品が決める）。seal.sh（利用者が端末で打つ release）は 0・1・2
+        self.assertEqual(re.findall(r"process\.exit\w*[^\s;]*(?: = (\S+))?", self.entry), ["91"])
         for text in self.modules.values():
             self.assertNotIn("process.exit", text)
         self.assertEqual(set(re.findall(r"\bexit\s+([^\s;'\"]+)", self.seal_sh)), {"0", "1", "2"})
@@ -468,10 +470,13 @@ class HooksJson(unittest.TestCase):
                 # 守りは、起動の失敗（node が無い・部品が無い・時間切れ）を拒否にする。ほかの 3 つは通す
                 kind = hook_testlib.feature(event)[0]
                 self.assertEqual((kind, hook["onFailure"]), ("guard", "block") if event == "PreToolUse" else ("lifecycle", "continue"))
-                # 起動の行は、/bin/bash を特権モード（-p）で起こす 1 つの綴り。走査する記録は、本プラグインの名前（core/names.py）の置き場所だけ
+                # 起動の行は、/bin/bash を特権モード（-p）で起こす 1 つの綴り。記録の置き場所を書かない（止めると、Claude Code が行をモデルに渡す）
                 self.assertEqual(hook["command"], surface_lint.hook_command(event))
                 self.assertTrue(hook["command"].startswith('/bin/bash -p "${CLAUDE_PLUGIN_ROOT}/'))
-                scanned = re.findall(r'"(\.claude/[^"]+)"', hook["command"])
+                self.assertNotIn(".local", hook["command"])
+                # 走査する記録は、ランチャーの読む一覧にある。本プラグインの名前（core/names.py）の置き場所だけ
+                head = "marker %s %s " % (hook_testlib.feature(event)[1], event)
+                scanned = [line[len(head):] for line in read_text(LAUNCH_LIST).split("\n") if line.startswith(head)]
                 self.assertEqual(scanned, [names.DATA_ROOT_SLASH + "/" + place for place in self.SCANS[event]])
 
     def test_no_split_entry(self):

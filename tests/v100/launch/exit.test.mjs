@@ -1,26 +1,29 @@
 // V100-08(a)　種類と状況ごとの、終了コード・理由コード・入口を起こしたかどうか。
 // 期待は、設計書 6.4 節と ADR-105 の「終了コード」、contracts.md の 5 章から決めた。
 //   0 は通す。2 は守りが止める。ほかの値では終えない。
-//   守りは、理由コードのどれでも 2 で終える。ほかの種類は 0 で終え、理由だけを標準エラー出力に残す。
-//   理由の書式は「[<機能 ID>] not checked: <理由コード>」。守りは blocked。
+//   守りは、理由コードのどれでも 2 で終える。ほかの種類は 0 で終え、理由を標準エラー出力に残す。
+//   理由の書式は「[<プラグインの名前>:<機能 ID>] not checked: <理由コード>」。守りは blocked で、後ろに直し方の文が付く。
+//   入口は、守りが通すときに 90、止めるときに 2、部品を読み込めないときに 91 で終える。守りの 0 は、判定せずに終わったものとみなす。
+//   利用者への知らせ（systemMessage）は、守りのほかで、入口を起こせないときに、SessionStart と Stop でだけ出す。
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { bash, each, elsewhere, ends, environment, everyWay, execute, forward, fresh, home, launch, nowhere, Plugin, put, recording, scratch, sideOf, ways, windows, wrapNode } from './lib.mjs'
+import { bash, each, elsewhere, ends, environment, everyWay, execute, forward, fresh, home, launch, listOf, nowhere, Plugin, put, recording, scratch, sideOf, subject, ways, windows, wrapNode } from './lib.mjs'
 
 const passing = ['advice', 'context', 'lifecycle']
 const kinds = [...passing, 'guard']
 const plugins = Object.fromEntries(Object.entries({
-  echo: ends.echo, one: ends.quit(1), two: ends.quit(2), three: ends.quit(3), high: ends.quit(200), throws: ends.throws, killed: "process.kill(process.pid, 'SIGKILL')", none: null
+  echo: ends.echo, zero: ends.quit(0), one: ends.quit(1), two: ends.quit(2), three: ends.quit(3), high: ends.quit(200), throws: ends.throws, killed: "process.kill(process.pid, 'SIGKILL')", none: null
 }).map(([name, body]) => [name, new Plugin(body)]))
 
 // 状況を 4 つの種類で動かして、上の決まりを確かめる。
 //   ran     入口が起こされるか。null は、文面が定めていない
 //   guard   守りの終了コード。null は、文面が定めていない（0 か 2）
 //   reason  残る理由コード。'' は、理由が無い。true は、どれかがあればよい。null は、文面が定めていない。[守り, ほか] で分けてもよい
-async function rule(t, { plugin = plugins.echo, ran, guard, reason, input = '{}', using = ways, make = () => ({}), ...options }) {
+//   tag     理由の標識。一覧を読めない場面では、プラグインの名前が付かない
+async function rule(t, { plugin = plugins.echo, ran, guard, reason, tag, input = '{}', using = ways, make = () => ({}), ...options }) {
   const [forGuard, forOthers] = Array.isArray(reason) ? reason : [reason, reason]
   const wrong = []
   const open = []
@@ -37,14 +40,30 @@ async function rule(t, { plugin = plugins.echo, ran, guard, reason, input = '{}'
     if (wanted === '') expect(result.stderr === '', '標準エラー出力に何も出さない')
     else if (wanted === true) expect(result.reasons.length > 0, '理由コードを残す')
     else if (wanted) expect(result.reasons.join() === wanted, `理由は ${wanted} の 1 行`)
-    for (const [id, verdict] of result.said) expect(id === (options.id ?? 'feature') && verdict === (kind === 'guard' ? 'blocked' : 'not checked'), '理由の書式')
+    for (const [found, verdict] of result.said) expect(found === (tag ?? `v100:${options.id ?? 'feature'}`) && verdict === (kind === 'guard' ? 'blocked' : 'not checked'), '理由の書式')
     if (guard === null || wanted === null || ran === null) open.push(label.slice(0, 120))
   })
   assert.deepEqual(wrong, [])
   return open
 }
 
-test('V100-08(a) 入口が 0 で終われば 0 で、入口の出力だけが返る', t => rule(t, { ran: true, guard: 0, reason: '', input: '{"a":"日本語"}\n' }))
+test('V100-08(a) 入口が通せば 0 で、入口の出力だけが返る', t => rule(t, { ran: true, guard: 0, reason: '', input: '{"a":"日本語"}\n' }))
+
+test('V100-08(a) 守りの入口が、判定せずに 0 で終わると、通さずに止める', async t => {
+  await rule(t, { plugin: plugins.zero, ran: true, guard: 2, reason: ['ENTRY_FAILED', ''] })
+  // 更新の中断などで、入口が空になったか、文の切れ目で途切れた。どちらも、node は 0 で終わる。
+  for (const source of ['', '\n', '// 守りの入口\n', "import { readFileSync } from 'node:fs'\nconst [kind, feature] = process.argv.slice(2)\n"]) await rule(t, { plugin: new Plugin(null, source), ran: false, guard: 2, reason: ['ENTRY_FAILED', ''] })
+  // 文の途中で途切れた。
+  await rule(t, { plugin: new Plugin(null, 'try {\n  const parts = await im'), ran: false, guard: 2, reason: 'ENTRY_FAILED' })
+  // 本物の入口を、どの行で切っても、守りは通らない。
+  const entry = readFileSync(new URL('../../../client-adapters/claude-code/anaguma/run.mjs', import.meta.url), 'utf8').split('\n')
+  await each([...entry.keys()].filter(line => line % 3 === 0), async line => {
+    const { status } = await launch(new Plugin(null, entry.slice(0, line).join('\n')), { way: ways[line % 2], kind: 'guard', input: '{}' })
+    assert.equal(status, 2, `${line} 行目まで`)
+  })
+})
+
+test('V100-08(a) 入口が部品を読み込めずに 91 で終わると、守りは 2、ほかは 0 で終え、理由を残す', t => rule(t, { plugin: new Plugin(ends.quit(91)), ran: true, guard: 2, reason: 'ENTRY_LOAD' }))
 
 for (const [label, plugin] of [['1 で終わる', plugins.one], ['3 で終わる', plugins.three], ['200 で終わる', plugins.high], ['例外で終わる', plugins.throws], ['強制的に止められる', plugins.killed]]) {
   test(`V100-08(a) 入口が${label}と、守りは 2、ほかは 0 で終え、理由を残す`, t => rule(t, { plugin, ran: true, guard: 2, reason: 'ENTRY_FAILED' }))
@@ -52,13 +71,13 @@ for (const [label, plugin] of [['1 で終わる', plugins.one], ['3 で終わる
 test('V100-08(a) 入口が 2 で終わると、守りは止め、ほかは 0 で通して理由を残す', t => rule(t, { plugin: plugins.two, ran: true, guard: 2, reason: ['', 'ENTRY_FAILED'] }))
 test('V100-08(a) 入口を読み込めないと、守りは 2、ほかは 0 で終え、理由を残す', t => rule(t, { plugin: new Plugin(null, 'export const = 1\n'), ran: false, guard: 2, reason: 'ENTRY_FAILED' }))
 test('V100-08(a) 入口が無いと、守りは 2、ほかは 0 で終え、理由を残す', t => rule(t, { plugin: plugins.none, ran: false, guard: 2, reason: 'ENTRY_MISSING' }))
-test('V100-08(a) 入口の代わりにディレクトリがあると、守りは 2、ほかは 0 で終え、理由を残す', t => rule(t, { plugin: plugins.none, entry: scratch, ran: false, guard: 2, reason: 'ENTRY_MISSING' }))
+test('V100-08(a) 入口の代わりにディレクトリがあると、守りは 2、ほかは 0 で終え、理由を残す', t => rule(t, { plugin: plugins.none, entry: scratch, ran: false, guard: 2, reason: 'ENTRY_MISSING', tag: 'feature' }))
 
 test('V100-08(a) 入口が相対パスだと、起こさずに、守りは 2、ほかは 0 で終え、理由を残す', async t => {
   // 作業ディレクトリから見れば、どれも入口に当たる。開いたリポジトリに置かれた入口を起こさないため。
   const { root } = plugins.echo
   for (const spelled of ['hooks/run.mjs', './hooks/run.mjs', `../${basename(root)}/hooks/run.mjs`, ...(windows ? ['hooks\\run.mjs', 'C:hooks/run.mjs'] : [])]) {
-    await rule(t, { make: (way, kind) => ({ cwd: root, args: [kind, spelled, 'feature'] }), ran: false, guard: 2, reason: 'ENTRY_INVALID' })
+    await rule(t, { make: (way, kind) => ({ cwd: root, args: [kind, spelled, 'feature', 'PreToolUse'] }), ran: false, guard: 2, reason: 'ENTRY_INVALID', tag: 'feature' })
   }
 })
 
@@ -92,13 +111,10 @@ test('V100-08(a) PowerShell から起こされても、守りは 0 で終わら�
   }
 })
 
-test('V100-08(a) 限界: 守りの入口が 256 の倍数で終わると、Windows の bash には 0 に見える', { skip: !windows && 'Windows だけ', todo: '塞げない限界。serve を使う入口は、0 と 2 のほかで終わらない（contracts.md の 5 章）' }, async t => {
+test('V100-08(a) 守りの入口が 256 の倍数で終わり、Windows の bash から 0 に見えても、止める', { skip: !windows && 'Windows だけ' }, async () => {
   for (const code of [256, 512]) {
     const plugin = new Plugin(ends.quit(code))
-    const [sh, ps1] = await each(ways, async way => (await launch(plugin, { way, kind: 'guard' })).status)
-    t.diagnostic(`入口が ${code} で終わる: launch.sh は ${sh}、launch.ps1 は ${ps1}`)
-    // 限界の記録なので、todo にして、合格とは数えない。落ちたら、限界が変わったので、文書を見直す。
-    assert.deepEqual([sh, ps1], [0, 2])
+    await each(ways, async way => assert.deepEqual([(await launch(plugin, { way, kind: 'guard' })).status, (await launch(plugin, { way, kind: 'advice' })).status], [2, 0], `${way} ${code}`))
   }
 })
 
@@ -176,13 +192,76 @@ Object.defineProperty(process, 'version', { value: 'v${version}' })
   await rule(t, { plugin: modern, env: { PATH: ancient }, ran: null, guard: 2, reason: 'ENTRY_FAILED' })
 })
 
+// --- 利用者への知らせと、直し方 ------------------------------------------------------------------------------
+
+const remedies = Object.fromEntries(readFileSync(join(subject, 'reasons.txt'), 'utf8').trimEnd().split('\n').map(line => [line.slice(0, line.indexOf(' ')), line.slice(line.indexOf(' ') + 1)]))
+const notice = code => ({ systemMessage: `[v100:feature] フックが動いていません（${code}）。${remedies[code]}` })
+// JSON の綴り（\u の使い方）は、2 つのランチャーで違ってよい。1 行で、ほかに何も出さないこと。
+const shown = stdout => { const text = stdout.toString(); return text && (text.indexOf('\n') === text.length - 1 ? JSON.parse(text) : text) }
+
+test('V100-08(a) 入口を起こせないことを、セッションの始まりと応答の終わりでだけ、利用者に知らせる', async () => {
+  const loading = new Plugin(ends.quit(91))
+  const cases = [[plugins.echo, { env: { PATH: nowhere } }, 'NODE_MISSING'], [plugins.none, {}, 'ENTRY_MISSING'], [loading, {}, 'ENTRY_LOAD']]
+  // Copilot CLI の綴り（sessionStart）では知らせない。届く経路を、まだ実測していない。
+  for (const event of ['SessionStart', 'Stop', 'PreToolUse', 'UserPromptSubmit', 'PostToolUse', 'SessionEnd', 'sessionStart', '']) {
+    await each(cases.flatMap(item => ways.flatMap(way => kinds.map(kind => [...item, way, kind]))), async ([plugin, options, code, way, kind]) => {
+      const { status, stdout, reasons } = await launch(plugin, { way, kind, event, ...options })
+      const told = kind !== 'guard' && ['SessionStart', 'Stop'].includes(event)
+      assert.deepEqual([status, reasons, shown(stdout)], [kind === 'guard' ? 2 : 0, [code], told ? notice(code) : ''], `${event} ${way} ${kind} ${code}`)
+    })
+  }
+})
+
+test('V100-08(a) 入口が起きた後の失敗では、入口の出力に、知らせを混ぜない', async () => {
+  const plugin = new Plugin(`${ends.echo}\nprocess.exitCode = 1`)
+  await each(ways.flatMap(way => kinds.map(kind => [way, kind])), async ([way, kind]) => {
+    const { status, stdout, reasons } = await launch(plugin, { way, kind, event: 'SessionStart', input: '{"a":1}' })
+    assert.deepEqual([status, stdout.toString(), reasons], [kind === 'guard' ? 2 : 0, '{"a":1}', ['ENTRY_FAILED']], `${way} ${kind}`)
+  })
+})
+
+test('V100-08(a) 知らせは、機能 ID の書式が違っても、壊れた JSON にならない', async () => {
+  for (const id of ['Bad_ID', '日本語', 'a b']) {
+    for (const { stdout, status } of await each(ways, way => launch(plugins.echo, { way, id, event: 'SessionStart', env: { PATH: nowhere } }))) assert.deepEqual([status, stdout.toString()], [0, ''], id)
+  }
+})
+
+test('V100-08(a) 守りが判定できずに止めた文に、プラグインの名前と直し方がある', async () => {
+  const cases = [[plugins.echo, { env: { PATH: nowhere } }, 'NODE_MISSING'], [plugins.none, {}, 'ENTRY_MISSING'], [plugins.three, {}, 'ENTRY_FAILED 3'], [new Plugin(ends.quit(91)), {}, 'ENTRY_LOAD']]
+  for (const [plugin, options, code] of cases) {
+    await each(ways, async way => {
+      const { stderr } = await launch(plugin, { way, kind: 'guard', ...options })
+      assert.equal(stderr, `[v100:feature] blocked: ${code} ${remedies[code.split(' ')[0]]}\n`, `${way} ${code}`)
+    })
+  }
+  // Node.js が無いときの直し方は、要る版と、使わない場所を言う。
+  for (const word of ['Node.js 24 以上', '開いたフォルダの中にある Node.js は使いません']) assert.ok(remedies.NODE_MISSING.includes(word), word)
+  // 直し方の一覧が無くても、止める。
+  const bare = new Plugin()
+  rmSync(join(bare.launch, 'reasons.txt'))
+  await each(ways, async way => {
+    const { status, stderr } = await launch(bare, { way, kind: 'guard', env: { PATH: nowhere } })
+    assert.deepEqual([status, stderr], [2, '[v100:feature] blocked: NODE_MISSING\n'], way)
+  })
+})
+
+test('V100-08(a) 直し方の一覧は、ランチャーと入口の理由コードの全部にあり、場所・値・JSON を壊す字を含まない', () => {
+  // 契約の表（contracts.md の 5 章）と、2 つのランチャーと入口の部品が使うコード。
+  const table = [...readFileSync(new URL('../../../docs/restructure/contracts.md', import.meta.url), 'utf8').split('\n## 5')[1].split('\n## 6')[0].matchAll(/^\| (`[A-Z_]+`(?:・`[A-Z_]+`)*) \|/gm)].flatMap(([, cell]) => cell.replaceAll('`', '').split('・'))
+  const read = name => readFileSync(join(subject, name), 'utf8')
+  const used = [...read('launch.sh').matchAll(/\bfinish ([A-Z_]+)/g), ...read('launch.ps1').matchAll(/Stop-Launch '([A-Z_]+)'/g), ...read('entry.mjs').matchAll(/HookFailure\('([A-Z_]+)'/g)].map(([, code]) => code)
+  assert.ok(table.length > 10 && used.length > 20)
+  assert.deepEqual([...new Set([...table, ...used])].sort(), Object.keys(remedies))
+  for (const [code, text] of Object.entries(remedies)) assert.match(text, /^[^"\\\x00-\x1f/~]+。$/, code)
+})
+
 // --- 引数 ----------------------------------------------------------------------------------------------------
 
 test('V100-08(a) 知らない種類では、入口を起こさず、2 で終え、理由を残す', async () => {
   // 守りの打ち間違いかもしれないので、止める側に倒す（contracts.md の 5 章）。
   for (const kind of ['observe', 'Guard', 'GUARD', 'Advice', 'guards', 'guard-', 'guard advice', '']) {
     await each(ways, async way => {
-      const { status, ran, said, stdout } = await launch(plugins.echo, { way, args: [kind, forward(plugins.echo.entries[sideOf(way)]), 'feature'] })
+      const { status, ran, said, stdout } = await launch(plugins.echo, { way, args: [kind, forward(plugins.echo.entries[sideOf(way)]), 'feature', 'SessionStart'] })
       assert.deepEqual([status, ran.length, said, stdout.length], [2, 0, [['feature', 'blocked', 'KIND_UNKNOWN']], 0], `${way} 「${kind}」`)
     })
   }
@@ -194,9 +273,10 @@ test('V100-08(a) 引数が足りなくても、守りのほかは 0、守りは 
     const { status, reasons, ran } = await launch(plugins.echo, { way, args: [] })
     assert.deepEqual([status, reasons, ran.length], [2, ['KIND_UNKNOWN'], 0], `${way} 引数なし`)
   })
-  await rule(t, { make: (way, kind) => ({ args: [kind] }), id: 'hook', ran: false, guard: 2, reason: 'ENTRY_INVALID' })
-  // 機能 ID が無いときの扱いは、文面が定めていない。
-  for (const line of await rule(t, { make: (way, kind) => ({ args: list(way)(kind) }), id: 'hook', ran: null, guard: null, reason: null })) t.diagnostic(`機能 ID なし ${line}`)
+  await rule(t, { make: (way, kind) => ({ args: [kind] }), tag: 'hook', ran: false, guard: 2, reason: 'ENTRY_INVALID' })
+  // 機能 ID かイベントが無いときの扱いは、文面が定めていない。
+  for (const line of await rule(t, { make: (way, kind) => ({ args: list(way)(kind) }), tag: 'v100:hook', ran: null, guard: null, reason: null })) t.diagnostic(`機能 ID なし ${line}`)
+  for (const line of await rule(t, { make: (way, kind) => ({ args: [...list(way)(kind), 'feature'] }), ran: null, guard: null, reason: null })) t.diagnostic(`イベントなし ${line}`)
 })
 
 test('V100-08(a) 機能 ID の書式が違っても、守りのほかは 0、守りは 0 か 2 で終える', async t => {
@@ -209,7 +289,7 @@ test('V100-08(a) 機能 ID の書式が違っても、守りのほかは 0、守
 test('V100-08(a) 入口が、ランチャーの配布物の外にあっても、守りのほかは 0、守りは 0 か 2 で終える', async t => {
   // 外の入口を拒むかどうかは、文面が定めていない。
   const other = new Plugin()
-  for (const line of await rule(t, { make: (way, kind) => ({ args: [kind, forward(other.entries[sideOf(way)]), 'feature'] }), ran: null, guard: null, reason: null })) t.diagnostic(line)
+  for (const line of await rule(t, { make: (way, kind) => ({ args: [kind, forward(other.entries[sideOf(way)]), 'feature', 'PreToolUse'] }), ran: null, guard: null, reason: null })) t.diagnostic(line)
 })
 
 // --- 記録 ----------------------------------------------------------------------------------------------------
@@ -228,9 +308,10 @@ test('V100-08(a) ランチャーは、ネットワークの場所に触らない
   const PATH = windows ? `\\\\192.0.2.1\\share\\bin;${process.env.PATH}` : process.env.PATH
   for (const cwd of [elsewhere, windows ? 'C:\\' : '/']) {
     const env = environment({ PATH, V100_RECORD: 'x', ...(windows && { CLAUDE_PROJECT_DIR: '\\\\192.0.2.1\\share\\repo' }) })
-    const { status, stderr } = await execute(bash, ['-p', '-x', forward(join(plugins.echo.launch, 'launch.sh')), 'guard', forward(plugins.echo.entries.unix), 'feature', '.agent/.local/plugins/v100-none/x.json'], { cwd, env })
+    const marked = plugins.echo.listing(listOf('v100-none', ['.agent/.local/plugins/v100-none/x.json']))
+    const { status, stderr } = await execute(bash, ['-p', '-x', forward(join(marked.launch, 'launch.sh')), 'guard', forward(marked.entries.unix), 'feature', 'PreToolUse'], { cwd, env })
     assert.equal(status, 0, stderr.slice(-400)) // 目印が無いので通る
-    const advice = await execute(bash, ['-p', '-x', forward(join(plugins.echo.launch, 'launch.sh')), 'advice', forward(plugins.echo.entries.unix), 'feature'], { cwd, env })
+    const advice = await execute(bash, ['-p', '-x', forward(join(plugins.echo.launch, 'launch.sh')), 'advice', forward(plugins.echo.entries.unix), 'feature', 'PreToolUse'], { cwd, env })
     assert.equal(advice.status, 0)
     const lines = (stderr + advice.stderr).split('\n')
     assert.ok(lines.length > 50, '記録が取れている')

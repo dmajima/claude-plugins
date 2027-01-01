@@ -3,13 +3,13 @@
 // 実機は V100_CLAUDE・V100_CODEX で渡す。モデルは模擬で、認証は使わない。期待は、設計書 6.1・6.2 節と 9.2 節の V100-07 の行から決めた。
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { release, tmpdir } from 'node:os'
-import { delimiter, dirname, join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { release } from 'node:os'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { treeSha } from '../../../sources/extension-toolkit/core/scripts/native/files.mjs'
-import { windows } from './isolate.mjs'
+import { pathWithoutNode, windows } from './isolate.mjs'
 import { openHost } from './session.mjs'
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -189,15 +189,10 @@ const scenes = {
   }
 }
 
-// --- Node.js が無い環境。助言は黙って通る。 -------------------------------------------------------------------
+// --- Node.js が無い環境。助言は通り、応答の終わりに、動いていないことを利用者だけに知らせる。 ---------------------------
 
 async function withoutNode() {
-  const keep = process.env.PATH.split(delimiter).filter(path => { try { return !existsSync(join(path, windows ? 'node.exe' : 'node')) } catch { return true } })
-  // Linux のイメージでは、git と node が同じ場所にあることがある。git だけを置いた場所を足す。
-  const extra = mkdtempSync(join(tmpdir(), 'v100-path-'))
-  process.on('exit', () => rmSync(extra, { recursive: true, force: true }))
-  if (!windows) for (const name of ['git', 'sh', 'bash', 'cat', 'env']) { const path = execFileSync('which', [name], { encoding: 'utf8' }).trim(); if (path) execFileSync('ln', ['-s', path, join(extra, name)]) }
-  const host = await openHost(args.host, folder, { name: 'extension-toolkit', env: { PATH: [extra, ...keep].join(delimiter) } })
+  const host = await openHost(args.host, folder, { name: 'extension-toolkit', env: { PATH: pathWithoutNode() } })
   try {
     const tools = fresh(host.cwd)
     tools.put(skill, '---\nname: look\ndescription: 検体\n---\n\n変えた。\n')
@@ -206,11 +201,13 @@ async function withoutNode() {
     assert.deepEqual(told(run.requests), [])
     assert.ok(existsSync(join(host.cwd, 'sources/demo/core/skills/look/references/new.md')) && commits(tools) === 2, '編集も commit も止まらない')
     assert.equal(run.code, 0)
-    return {}
-  } finally {
-    host.close()
-    rmSync(extra, { recursive: true, force: true })
-  }
+    const said = `${marker('stop-check')} フックが動いていません（NODE_MISSING）。`
+    if (claude) assert.equal(run.shown.filter(text => text.includes(said)).length, 1, JSON.stringify(run.shown))
+    // 画面では、文が途中で折り返されることがある。
+    const screen = await host.screen([done], marker('stop-check'), { seconds: 60 })
+    if (screen !== null) assert.ok(screen.replace(/\s/g, '').includes(said.replace(/\s/g, '')), screen)
+    return { 'stop-check': screen === null ? run.shown.find(text => text.includes(said)) ?? '画面は確かめていない' : screen.split('\n').find(line => line.includes(marker('stop-check'))).trim() }
+  } finally { host.close() }
 }
 
 // --- 実行 ----------------------------------------------------------------------------------------------------

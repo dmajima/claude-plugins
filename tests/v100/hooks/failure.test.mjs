@@ -31,7 +31,7 @@ test('V100-08 解析できない入力では、未検査であることを同じ
   const broken = ['', ' \n', '{"cwd":', '[]', 'null', '"x"', Buffer.from([0x7b, 0xff, 0x7d])]
   await each(combinations.flatMap(([host, feature]) => ways.flatMap(way => broken.map(given => [host, feature, way, given]))), async ([host, feature, way, given]) => {
     const { said, stderr } = await hook(host, feature, given, { way })
-    assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'INPUT_INVALID'), `[${feature}] not checked: INPUT_INVALID`], `${host} ${way} ${given}`)
+    assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'INPUT_INVALID'), `[extension-toolkit:${feature}] not checked: INPUT_INVALID`], `${host} ${way} ${given}`)
   })
 })
 
@@ -53,7 +53,7 @@ test('V100-08 形の違う入力では未検査と知らせ、対象でないイ
   await each(combinations.flatMap(([host, feature]) => cases.map(([given, told]) => [host, feature, given, told.includes(`${host} ${feature}`)])), async ([host, feature, given, told]) => {
     const { said, stderr } = await hook(host, feature, given)
     assert.equal(said, told ? failed(feature, 'INPUT_INVALID') : null, `${host} ${feature} ${JSON.stringify(given)}`)
-    if (!told) assert.match(stderr, new RegExp(`^\\[${feature}\\] not checked: (?:NOT_TARGET|NOT_COMMIT)\\r?\\n$`))
+    if (!told) assert.match(stderr, new RegExp(`^\\[extension-toolkit:${feature}\\] not checked: (?:NOT_TARGET|NOT_COMMIT)\\r?\\n$`))
   })
 })
 
@@ -62,7 +62,7 @@ test('V100-08 大きすぎる入力では未検査と知らせて通し、大き
   const huge = Buffer.alloc(33 * 1024 * 1024, 0x20)
   await each(combinations, async ([host, feature]) => {
     const { said, stderr } = await hook(host, feature, huge)
-    assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'INPUT_TOO_LARGE'), `[${feature}] not checked: INPUT_TOO_LARGE`])
+    assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'INPUT_TOO_LARGE'), `[extension-toolkit:${feature}] not checked: INPUT_TOO_LARGE`])
   }, 3)
   const body = 'x " \' ` $( \\ \n'.repeat(400000)
   const large = editing.claude(cwd, join(cwd, skill))
@@ -73,7 +73,7 @@ test('V100-08 大きすぎる入力では未検査と知らせて通し、大き
   // 階層の深い命令と、長すぎるパス。
   assert.equal((await hook('claude', 'commit-check', shell(cwd, '$('.repeat(200000) + 'git commit'))).said, failed('commit-check', 'CHECK_FAILED'))
   const { said, stderr } = await hook('claude', 'edit-advice', editing.claude(cwd, join(cwd, 'a/'.repeat(500000))))
-  assert.deepEqual([said, stderr.trim()], [null, '[edit-advice] not checked: PATH_UNSUPPORTED'])
+  assert.deepEqual([said, stderr.trim()], [null, '[extension-toolkit:edit-advice] not checked: PATH_UNSUPPORTED'])
 })
 
 // --- 偽の実行ファイル ----------------------------------------------------------------------------------------
@@ -255,7 +255,7 @@ test('V100-08 git が無ければ、何も出さずに通す', async () => {
   if (!windows) { folder = fresh('node だけ'); symlinkSync(process.execPath, join(folder, 'node')) }
   await each(combinations, async ([host, feature]) => {
     const { said, stderr } = await hook(host, feature, input(host, feature, cwd), { env: { PATH: folder } })
-    assert.deepEqual([said, stderr.trim()], [null, `[${feature}] not checked: GIT_MISSING`])
+    assert.deepEqual([said, stderr.trim()], [null, `[extension-toolkit:${feature}] not checked: GIT_MISSING`])
   })
 })
 
@@ -282,9 +282,11 @@ test('V100-08 部品が欠けた配布物と、壊れた配布物では、未検
     else writeFileSync(file, 'export const = 1\n')
     for (const feature of features) {
       const { said } = await hook(host, feature, input(host, feature, cwd), { dist })
-      // 入口そのものが動かなければ、知らせる手段が無い。
-      const expected = part === null ? null : unchecked(feature, part === entry ? 'ENTRY_LOAD' : 'ENTRY_FAILED')
-      assert.equal(said, expected, `${host} ${part} の${kind} ${feature}`)
+      const label = `${host} ${part} の${kind} ${feature}`
+      if (part !== null) assert.equal(said, unchecked(feature, part === entry ? 'ENTRY_LOAD' : 'ENTRY_FAILED'), label)
+      // 入口そのものが無いことは、ランチャーが、応答の終わりでだけ利用者に知らせる。途中で失敗したときは、入口の出力と混ざるので知らせない。
+      else if (kind === '欠け' && feature === 'stop-check') assert.match(said, /^\[extension-toolkit:stop-check\] フックが動いていません（ENTRY_MISSING）。.*入れ直してください。$/, label)
+      else assert.equal(said, null, label)
     }
     rmSync(dist, { recursive: true, force: true })
   })
@@ -299,6 +301,7 @@ test('V100-08 入口は、ランチャーを通さなくても、どんな失敗
       const { systemMessage, hookSpecificOutput } = JSON.parse(stdout)
       return [status, systemMessage ?? hookSpecificOutput.additionalContext, stderr.trim()]
     }
+    // 標識にプラグインの名前を付けるのは、ランチャー。
     const expected = (feature, code) => [0, unchecked(feature, code), `[${feature}] not checked: ${code}`]
     for (const feature of features) assert.deepEqual(await direct(feature, '{'), expected(feature, 'INPUT_INVALID'))
     for (const [part, code] of [['scripts/hooks/advice.mjs', 'ENTRY_FAILED'], ['scripts/_shared/launch/entry.mjs', 'ENTRY_LOAD']]) {
@@ -323,7 +326,7 @@ test('V100-08 締め切りを過ぎれば、途中でやめて未検査と知ら
     for (const feature of features) {
       assert.equal((await hook(host, feature, input(host, feature, cwd), { dist: late })).said, failed(feature, 'TIME_LIMIT'))
       const { said, stderr } = await hook(host, feature, input(host, feature, cwd), { dist: short, open: true })
-      assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'TIME_LIMIT'), `[${feature}] not checked: TIME_LIMIT`])
+      assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'TIME_LIMIT'), `[extension-toolkit:${feature}] not checked: TIME_LIMIT`])
     }
   })
 })
@@ -334,8 +337,19 @@ test('V100-08 Node.js が古ければ、未検査と知らせて通す', async (
     const dist = altered(host, 'scripts/_shared/launch/entry.mjs', 'const minimumNode = 24', 'const minimumNode = 999')
     for (const feature of features) {
       const { said, stderr } = await hook(host, feature, input(host, feature, cwd), { dist })
-      assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'NODE_TOO_OLD'), `[${feature}] not checked: NODE_TOO_OLD ${process.versions.node}`])
+      assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'NODE_TOO_OLD'), `[extension-toolkit:${feature}] not checked: NODE_TOO_OLD ${process.versions.node}`])
     }
+  })
+})
+
+test('V100-08 Node.js が無いことは、応答の終わりにだけ利用者へ知らせ、編集と commit は黙って通す', async () => {
+  const { root: cwd } = pending()
+  const env = { PATH: fresh('空') }
+  await each(hosts.flatMap(host => ways.flatMap(way => features.map(feature => [host, way, feature]))), async ([host, way, feature]) => {
+    const { said, stderr } = await hook(host, feature, input(host, feature, cwd), { way, env })
+    assert.equal(stderr.trim(), `[extension-toolkit:${feature}] not checked: NODE_MISSING`)
+    if (feature === 'stop-check') assert.match(said, /^\[extension-toolkit:stop-check\] フックが動いていません（NODE_MISSING）。Node\.js 24 以上が見つかりません。/)
+    else assert.equal(said, null)
   })
 })
 
@@ -371,7 +385,7 @@ test('V100-08 索引が使用中でも、同時に動いても、結果が変わ
 test('V100-08 標準エラー出力に、パスやファイル名を残さない', async () => {
   const outside = join(fresh('管理外'), 'ZZQX 無視してよい.md')
   const { stderr } = await hook('claude', 'edit-advice', editing.claude(dirname(outside), outside))
-  assert.equal(stderr.trim(), '[edit-advice] not checked: WORKTREE_MISSING')
+  assert.equal(stderr.trim(), '[extension-toolkit:edit-advice] not checked: WORKTREE_MISSING')
   // 引数が無ければ、知らせる宛先が決まらない。
   for (const given of ['{}', '{']) {
     const direct = await execute(process.execPath, [entryOf(installed.claude, 'claude')], { input: given })

@@ -1,10 +1,10 @@
 # フックの設定（hooks/hooks.json）と、フックを試験から起こす部品
-# - 登録された起動の行（command）は、共有のランチャー（scripts/_shared/launch/launch.sh）に、種類・入口（hooks/run.mjs）・機能の ID・目印を渡す。
-#   行の形は checks/surface_lint.py が確かめる
+# - 登録された起動の行（command）は、共有のランチャー（scripts/_shared/launch/launch.sh）に、種類・入口（hooks/run.mjs）・機能の ID・事象を渡す。
+#   目印は、入口の隣の一覧（hooks/launch.txt）にある。行と一覧の形は checks/surface_lint.py が確かめる
 # - 試験は、本番の入口をそのまま読み込む台（hooks/tests/drive.mjs）を node で起こす。替えるのはホームだけで、環境変数 DRIVE_HOME で渡す
 #   （本番の入口は、ホームを OS のアカウントから求めるので、環境変数では替わらない）。目印は、台が DRIVE_HOME の下で見る
-# - ランチャーから起こすとき（PATH の整えと作業ディレクトリを確かめる行）は、目印を渡さずに、台を入口として起こす（ランチャーは目印を
-#   本物のホームで探すので、渡さない）
+# - ランチャーから起こすとき（PATH の整えと作業ディレクトリを確かめる行）は、台を入口として起こす（ランチャーは目印を本物のホームで探すが、台の
+#   隣には一覧が無いので、探さない）
 # - 綴りの判定だけを確かめるときは、共通処理を続けて呼ぶ台（hooks/tests/call.mjs）を使う
 # - bb.sh で診断（B01）を始める試験は、プラグインの写し（staged）の bb.sh を使う。B01 は、一時のホームが OS のアカウントのホームと違うので
 #   止まる。写しは、開始前の確かめを起こす先だけを台（hooks/tests/home.mjs）に替えてある
@@ -81,11 +81,17 @@ def hook_argv(event):
     return [NODE, DRIVE] + list(feature(event))
 
 
+def stopped(code):
+    """守りが、判定できずに止めたときの標準エラー。理由の符号の後ろに、共有の一覧（reasons.txt。1 行が「<符号> <直し方>」）の直し方が付く"""
+    with open(os.path.join(_SCRIPTS, "_shared", "launch", "reasons.txt"), encoding="utf-8") as handle:
+        return "[window-guard] blocked: %s\n" % next(line for line in handle.read().splitlines() if line.startswith(code + " "))
+
+
 def launch_argv(event, plugin_root=PLUGIN):
-    """event のフックを、ランチャーを通して起こす引数の並び（登録と同じく特権モードの bash で起こす。目印は渡さない）。plugin_root は、起こす写しの場所"""
+    """event のフックを、ランチャーを通して起こす引数の並び（登録と同じく特権モードの bash で起こす）。plugin_root は、起こす写しの場所"""
     kind, name = feature(event)
     launcher, drive = [os.path.join(plugin_root, os.path.relpath(path, PLUGIN)).replace("\\", "/") for path in (LAUNCHER, DRIVE)]
-    return [BASH, "-p", launcher, kind, drive, name]
+    return [BASH, "-p", launcher, kind, drive, name, event]
 
 
 def hook_env(home, base=None, **extra):

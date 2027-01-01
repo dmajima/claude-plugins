@@ -61,7 +61,7 @@ NON_REASON = frozenset((
     # 外部の環境変数（開発元のリポジトリの試験に python の場所を渡す。メンテナ向けの手順〔references/ops/release-checks.md〕だけが書く。
     # 本プラグインは読まない）
     "V100_PLUGIN_PYTHON",
-    # 共有のランチャーと入口（scripts/_shared/launch/）の理由の符号。守りのフックが判定できずに止めたときに「[window-guard] blocked: 」の後ろに
+    # 共有のランチャーと入口（scripts/_shared/launch/）の理由の符号。守りのフックが判定できずに止めたときに「[anaguma:window-guard] blocked: 」の後ろに
     # 出る（references/ops/incident.md の 1 章の表が、直し方と並べて書く。TIME_LIMIT・INPUT_INVALID はフックの入口と処理も使う）
     "NODE_MISSING", "NODE_TOO_OLD", "HOME_UNKNOWN", "MARKER_UNREADABLE", "DIRECTORY_UNKNOWN", "TIME_LIMIT", "INPUT_INVALID",
     "INPUT_TOO_LARGE", "ENTRY_LOAD",

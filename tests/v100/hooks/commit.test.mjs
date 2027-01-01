@@ -311,9 +311,9 @@ test('V100-07 cd の先のリポジトリを照合し、行き先を読み取れ
   if (windows) assert.equal((await run(`cd "/${forward(repository.root).replace(':', '')}" && git commit -m x`)).said, stale(1))
   for (const to of ['"$DIR"', './none', '~']) {
     const { said: text, stderr } = await run(`cd ${to} && git commit -m x`)
-    assert.deepEqual([text, stderr.trim()], [null, '[commit-check] not checked: DIRECTORY_UNKNOWN'], to)
+    assert.deepEqual([text, stderr.trim()], [null, '[extension-toolkit:commit-check] not checked: DIRECTORY_UNKNOWN'], to)
   }
-  assert.equal((await run('git commit -m x')).stderr.trim(), '[commit-check] not checked: WORKTREE_MISSING')
+  assert.equal((await run('git commit -m x')).stderr.trim(), '[extension-toolkit:commit-check] not checked: WORKTREE_MISSING')
 })
 
 test('V100-07 命令を実行して確かめない', async () => {
@@ -348,6 +348,6 @@ test('V100-07 変更の無い commit と、最初の commit では何も届か�
   const unborn = new Repository().write(mixed).stage()
   for (const host of hosts) {
     assert.equal(await said(host, clean, 'git commit --allow-empty -m x'), null)
-    assert.equal((await hook(host, 'commit-check', shell(unborn.root, 'git commit -m x'))).stderr.trim(), '[commit-check] not checked: BASE_UNAVAILABLE')
+    assert.equal((await hook(host, 'commit-check', shell(unborn.root, 'git commit -m x'))).stderr.trim(), '[extension-toolkit:commit-check] not checked: BASE_UNAVAILABLE')
   }
 })

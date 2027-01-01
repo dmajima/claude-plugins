@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { cpSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { handler } from '../../../sources/extension-toolkit/core/scripts/native/rules.mjs'
+import { handler, launchLines, launchProblems } from '../../../sources/extension-toolkit/core/scripts/native/rules.mjs'
 import { bash, cmd, each, elsewhere, ends, environment, everyWay, execute, forward, fresh, launch, nodeFolder, nowhere, pathOf, Plugin, powershell, repository, shortName, sideOf, subject, ways, windows } from './lib.mjs'
 
 const echo = new Plugin()
@@ -13,22 +13,39 @@ const kinds = ['advice', 'context', 'lifecycle', 'guard']
 
 // --- 起動の行 ------------------------------------------------------------------------------------------------
 
-test('V100-08(a) 起動の行は、インタープリターを絶対パスで書き、パスを二重引用符で囲む', () => {
+test('V100-08(a) 起動の行は、インタープリターを絶対パスで書き、パスを二重引用符で囲み、目印を書かない', () => {
   for (const kind of kinds) {
+    // 守りが止めると、ホストが登録の行を付けてモデルへ渡す。行に目印があると、記録の置き場所がモデルに届く。
     const feature = { kind, markers: { Stop: ['control/*/window.json'] } }
-    const lines = [handler('claude-code', 'demo', 'some-id', feature, 'Stop', {}).command, handler('codex', 'demo', 'some-id', feature, 'Stop', {}).command, handler('copilot', 'demo', 'some-id', feature, 'Stop', {}).bash]
-    const windowsLines = [handler('codex', 'demo', 'some-id', feature, 'Stop', {}).commandWindows, handler('copilot', 'demo', 'some-id', feature, 'Stop', {}).powershell]
-    for (const line of lines) assert.match(line, new RegExp(`^/bin/bash -p "[^"]+/scripts/_shared/launch/launch\\.sh" ${kind} "[^"]+/run\\.mjs" some-id "\\.agent/\\.local/plugins/demo/control/\\*/window\\.json"$`))
-    for (const line of windowsLines) assert.match(line, new RegExp(`^C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1\\.0\\\\powershell\\.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "[^"]+/scripts/_shared/launch/launch\\.ps1" ${kind} "[^"]+/run\\.mjs" some-id "\\.agent/\\.local/plugins/demo/control/\\*/window\\.json"$`))
+    const made = target => handler(target, 'some-id', feature, 'Stop', {})
+    for (const line of [made('claude-code').command, made('codex').command, made('copilot').bash]) assert.match(line, new RegExp(`^/bin/bash -p "[^"]+/scripts/_shared/launch/launch\\.sh" ${kind} "[^"]+/run\\.mjs" some-id Stop$`))
+    for (const line of [made('codex').commandWindows, made('copilot').powershell]) assert.match(line, new RegExp(`^C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1\\.0\\\\powershell\\.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "[^"]+/scripts/_shared/launch/launch\\.ps1" ${kind} "[^"]+/run\\.mjs" some-id Stop$`))
     // 失敗したとき、助言は通し、守りは止める（6.4 節の 2 つの表）。
-    for (const target of ['claude-code', 'codex']) assert.equal(handler(target, 'demo', 'some-id', feature, 'Stop', {}).onFailure, kind === 'guard' ? 'block' : 'continue')
+    for (const target of ['claude-code', 'codex']) assert.equal(made(target).onFailure, kind === 'guard' ? 'block' : 'continue')
   }
+})
+
+test('V100-08(a) 生成器の書く一覧は、名前・登録した機能とイベントの目印・終わりの行で、検査は違う形を見つける', () => {
+  const features = {
+    watch: { kind: 'guard', markers: { PreToolUse: ['control/*/window.json', 'x.json'], Stop: ['y.json'] } }, former: { kind: 'lifecycle', markerBase: 'legacy-claude', markers: { SessionEnd: ['z/*.json'] } },
+    always: { kind: 'guard', markers: 'always' }, plain: { kind: 'advice' }
+  }
+  const registered = { watch: ['PreToolUse'], former: ['SessionEnd'], always: ['PreToolUse'], plain: ['Stop'] }
+  // contracts.md の 5 章の「一覧」と「目印」。登録していないイベントの目印は書かない。
+  const text = ['plugin demo', 'marker watch PreToolUse .agent/.local/plugins/demo/control/*/window.json', 'marker watch PreToolUse .agent/.local/plugins/demo/x.json', 'marker former SessionEnd .claude/.local/plugins/demo/z/*.json', 'end', ''].join('\n')
+  assert.equal(launchLines('demo', features, registered), text)
+  assert.equal(launchLines('demo', features, { plain: ['Stop'] }), 'plugin demo\nend\n')
+  const known = new Set(Object.entries(registered).flatMap(([id, events]) => events.map(event => `${id} ${event}`)))
+  assert.deepEqual(launchProblems(text, 'demo', known), [])
+  assert.deepEqual(launchProblems('plugin demo\nend\n', 'demo', known), [])
+  const wrong = [text.replace('plugin demo', 'plugin other'), text.replace('\nend\n', '\n'), text.replace('end\n', 'end'), text + 'marker x\n', text.slice(0, 80), '', text.replace('watch', 'unknown'), text.replace('PreToolUse', 'Stop'), text.replace('plugins/demo/x', 'plugins/other/x'), text.replace('x.json', '../x.json'), text.replace('x.json', 'x.json y'), text.replace('marker', 'markers'), text.replaceAll('\n', '\r\n')]
+  for (const value of wrong) assert.notDeepEqual(launchProblems(value, 'demo', known), [], JSON.stringify(value))
 })
 
 test('V100-08(a) 登録の行を、そのホストのシェルで起こすと、種類と機能 ID が入口に渡る', async () => {
   // ホストは、行の中の変数を置き換えるか、環境変数で渡す。
   const registered = kind => {
-    const made = target => handler(target, 'demo', 'some-id', { kind }, 'Stop', {})
+    const made = target => handler(target, 'some-id', { kind }, 'Stop', {})
     return [
       ...(windows ? [] : [['Codex', made('codex').command, '${PLUGIN_ROOT}', echo.entries.windows, line => ['/bin/sh', ['-c', line]]]]),
       ['Claude Code', made('claude-code').command, '${CLAUDE_PLUGIN_ROOT}', echo.entries.unix, line => [windows ? 'C:\\Program Files\\Git\\bin\\bash.exe' : '/bin/sh', ['-c', line]]],
@@ -45,7 +62,7 @@ test('V100-08(a) 登録の行を、そのホストのシェルで起こすと、
     assert.deepEqual([status, stdout.toString(), stderr], [0, '{"a":1}', ''], `${label} ${kind}`)
   })
   // 変数を環境から読む形。
-  for (const [file, variable, line] of [[windows ? bash : '/bin/sh', 'CLAUDE_PLUGIN_ROOT', handler('claude-code', 'demo', 'some-id', { kind: 'advice' }, 'Stop', {}).command]]) {
+  for (const [file, variable, line] of [[windows ? bash : '/bin/sh', 'CLAUDE_PLUGIN_ROOT', handler('claude-code', 'some-id', { kind: 'advice' }, 'Stop', {}).command]]) {
     const { status, stdout } = await execute(file, ['-c', line], { input: 'x', env: environment({ [variable]: forward(echo.root), V100_RECORD: 'env' }) })
     assert.deepEqual([status, stdout.toString()], [0, 'x'])
   }
@@ -55,7 +72,7 @@ test('V100-08(a) 導入先の名前と綴りが違っても、入口を起こす
   const start = async (label, root, { using = everyWay, env, place = root } = {}) => {
     await each(using, async way => {
       const entry = `${root}/${sideOf(way) === 'unix' ? 'hooks' : 'com.openai/hooks'}/run.mjs`
-      const { status, ran, stderr } = await launch(guard, { way, kind: 'guard', args: ['guard', sideOf(way) === 'unix' && !label.startsWith('\\') ? forward(entry) : entry, 'feature'], root, env })
+      const { status, ran, stderr } = await launch(guard, { way, kind: 'guard', args: ['guard', sideOf(way) === 'unix' && !label.startsWith('\\') ? forward(entry) : entry, 'feature', 'PreToolUse'], root, env })
       assert.ok(status !== 0 && ran.length === 1 && stderr === '', `${label} ${way}: ${status} ${stderr.slice(0, 200)}`)
       assert.equal(realpathSync.native(ran[0].cwd), realpathSync.native(join(place, 'scripts/_shared/launch')), `${label} ${way}`)
     })
@@ -79,7 +96,7 @@ test('V100-08(a) 導入先の名前と綴りが違っても、入口を起こす
   // UNC の導入先を使えるかどうかは、文面が定めていない。
   for (const way of ways) {
     const root = '\\\\localhost\\' + guard.root.replace(':', '$')
-    const { status, reasons, ran } = await launch(guard, { way, kind: 'guard', args: ['guard', forward(join(root, 'hooks/run.mjs')), 'feature'], root })
+    const { status, reasons, ran } = await launch(guard, { way, kind: 'guard', args: ['guard', forward(join(root, 'hooks/run.mjs')), 'feature', 'PreToolUse'], root })
     t.diagnostic(`UNC の導入先 ${way}: 終了コード ${status}、入口 ${ran.length} 回 [${reasons}]`)
   }
   assert.deepEqual(wrong, [])
@@ -119,16 +136,18 @@ test('V100-08(a) launch.sh と launch.ps1 は、同じ引数と同じ状況で�
   const missing = new Plugin(null)
   const repo = repository()
   const at = plugin => forward(plugin.entries.unix)
-  const marker = `.agent/.local/plugins/v100-none-${process.pid}/`
+  const owner = `v100-none-${process.pid}`, marker = `.agent/.local/plugins/${owner}/`
+  const unusable = { '一覧が無い': null, '空の一覧': '', '終わりの行の無い一覧': `plugin ${owner}\nmarker feature PreToolUse ${marker}x\n`, 'ほかのプラグインの目印': `plugin v100\nmarker feature PreToolUse ${marker}x\nend\n`, '知らない行': 'plugin v100\nx\nend\n' }
   const situations = {
     '正常': [echo], '守りの 2': [guard], '3 で終わる': [new Plugin(ends.quit(3))], '例外': [new Plugin(ends.throws)], '入口が無い': [missing], '読み込めない入口': [new Plugin(null, 'export const = 1\n')],
     'node が無い': [echo, { env: { PATH: nowhere } }], 'node も入口も無い': [missing, { env: { PATH: nowhere } }], '相対の入口': [echo, { cwd: echo.root, entry: 'hooks/run.mjs' }],
     '入口がディレクトリ': [echo, { entry: forward(echo.root) }], '入口のパスに ..': [echo, { entry: forward(echo.root) + '/scripts/../hooks/run.mjs' }], '入口の大文字': [echo, { entry: at(echo).toUpperCase() }], '入口の \\': [echo, { entry: echo.entries.unix }],
     '入口の末尾の /': [echo, { entry: at(echo) + '/' }], '空の入口': [echo, { entry: '' }],
     '機能 ID なし': [echo, { args: way => [at(echo)] }], '空の機能 ID': [echo, { id: '' }], '書式の違う ID': [echo, { id: 'Bad_ID x' }],
-    '無い目印': [guard, { markers: [marker + 'x.json'] }], '* の目印': [guard, { markers: [marker + '*/x.json', marker + 'a*b/*'] }], '書式の違う目印': [guard, { markers: [marker + '../x'] }], '名前に * の目印': [guard, { markers: ['.agent/.local/plugins/v*/x'] }],
-    '大文字で始まる名前の目印': [guard, { markers: ['.agent/.local/plugins/V100/x'] }], '記号の名前の目印': [guard, { markers: ['.agent/.local/plugins/-x/x', '.agent/.local/plugins/_x/x'] }], '目印と node が無い': [guard, { markers: [marker + 'x'], env: { PATH: nowhere } }],
-    '書式違反と node が無い': [guard, { markers: [marker + '../x'], env: { PATH: nowhere } }], '下位の作業ディレクトリ': [guard, { cwd: repo, env: { PATH: pathOf('.', repo, nodeFolder) } }],
+    '無い目印': [guard, { owner, markers: [marker + 'x.json'] }], '* の目印': [guard, { owner, markers: [marker + '*/x.json', marker + 'a*b/*'] }], '書式の違う目印': [guard, { owner, markers: [marker + '../x'] }], '名前に * の目印': [guard, { owner: 'v*', markers: ['.agent/.local/plugins/v*/x'] }],
+    '大文字で始まる名前の目印': [guard, { owner: 'V100', markers: ['.agent/.local/plugins/V100/x'] }], '記号の名前の目印': [guard, { owner: '-x', markers: ['.agent/.local/plugins/-x/x'] }], '目印と node が無い': [guard, { owner, markers: [marker + 'x'], env: { PATH: nowhere } }],
+    '書式違反と node が無い': [guard, { owner, markers: [marker + '../x'], env: { PATH: nowhere } }], ...Object.fromEntries(Object.entries(unusable).flatMap(([label, list]) => [[label, [guard, { list }]], [`${label}（node なし）`, [guard, { list, env: { PATH: nowhere } }]]])),
+    'イベントなし': [guard, { args: way => [at(guard), 'feature'] }], '始まりで node が無い': [echo, { event: 'SessionStart', env: { PATH: nowhere } }], '下位の作業ディレクトリ': [guard, { cwd: repo, env: { PATH: pathOf('.', repo, nodeFolder) } }],
     '作業ディレクトリがドライブのルート': [guard, { cwd: 'C:\\' }], '作業ディレクトリが node の場所': [guard, { cwd: nodeFolder }], '作業ディレクトリが node の場所の上': [guard, { cwd: join(nodeFolder, '..') }], 'プロジェクトがドライブのルート': [guard, { env: { CLAUDE_PROJECT_DIR: 'C:\\' } }]
   }
   // 絶対パスかどうかが、Git Bash と Windows で違う綴り。同じ引数とは言えないので、結果を記録するだけにする。
@@ -141,8 +160,8 @@ test('V100-08(a) launch.sh と launch.ps1 は、同じ引数と同じ状況で�
   for (const [label, [plugin, { args, ...options } = {}]] of Object.entries({ ...situations, ...spelled })) {
     for (const kind of ['advice', 'guard']) {
       const [sh, ps1] = await each(ways, async way => {
-        const { status, reasons, ran } = await launch(plugin, { way, kind, ...options, ...(args && { args: [kind, ...args(way)] }) })
-        return `${status} [${same(reasons)}] 入口 ${ran.length} 回`
+        const { status, reasons, ran, said, stdout } = await launch(plugin, { way, kind, ...options, ...(args && { args: [kind, ...args(way)] }) })
+        return `${status} [${same(reasons)}] 標識 ${said.map(([tag]) => tag)} 入口 ${ran.length} 回 ${stdout.length ? JSON.parse(stdout).systemMessage : ''}`
       })
       if (label in spelled) t.diagnostic(`${label} ${kind}: launch.sh は ${sh}、launch.ps1 は ${ps1}`)
       else if (sh !== ps1) wrong.push(`${label} ${kind}: launch.sh は ${sh}、launch.ps1 は ${ps1}`)
@@ -156,7 +175,7 @@ test('V100-08(a) launch.sh と launch.ps1 は、同じ引数と同じ状況で�
 
 test('V100-08(a) launch.ps1 は ASCII だけで、どのファイルも BOM が無く、改行は LF', () => {
   const files = readdirSync(subject)
-  assert.deepEqual(files.sort(), ['entry.mjs', 'launch.ps1', 'launch.sh'])
+  assert.deepEqual(files.sort(), ['entry.mjs', 'launch.ps1', 'launch.sh', 'reasons.txt'])
   for (const file of files) {
     const data = readFileSync(join(subject, file))
     assert.ok(!data.includes(0x0d), `${file} の改行`)
@@ -181,7 +200,7 @@ test('V100-08(a) ランチャーの所要時間は、Windows で 3 秒以内、L
     '入口がすぐ終わる': { kind: 'advice' },
     'PATH に 200 項目': { kind: 'advice', env: { PATH: pathOf(...folders, nodeFolder) } },
     // 守りが有効でないとき。全てのツール呼出しで動く。
-    '目印が無い': { kind: 'guard', markers: [1, 2, 3, 4].map(number => `.claude/.local/plugins/v100-none-${process.pid}/control/*/${number}.json`) },
+    '目印が無い': { kind: 'guard', owner: `v100-none-${process.pid}`, markers: [1, 2, 3, 4].map(number => `.claude/.local/plugins/v100-none-${process.pid}/control/*/${number}.json`) },
     'node が無い': { kind: 'advice', env: { PATH: nowhere } }
   }
   for (const [label, options] of Object.entries(cases)) {

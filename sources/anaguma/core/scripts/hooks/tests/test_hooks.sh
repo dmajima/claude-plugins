@@ -5,7 +5,7 @@
 # 一時の場所に替える台（drive.mjs）から起こす。登録の行（hooks/hooks.json の command）は、共有のランチャー（scripts/_shared/launch/launch.sh）を
 # 特権モードの bash（bash -p）で起こす。PATH・環境・作業ディレクトリを確かめる行（C・M1 の節など）は、同じ形でランチャーから起こし、登録の行を
 # bash -c で起こす通しは AD の節（PATH で bash を探さないこと。PATH に bash が無い・PATH の先頭に偽の bash がある行を含む）。ランチャーは目印を
-# 本物のホームで探すので、目印は渡さない（目印は、台が一時のホームで見る）。各行で、終了コード・標準出力の空・標準エラー・記録（canary.json・witness・
+# 本物のホームで探すが、台の隣には一覧（launch.txt）が無いので、探さない（目印は、台が一時のホームで見る）。各行で、終了コード・標準出力の空・標準エラー・記録（canary.json・witness・
 # hook.jsonl など）を確かめる（無出力を成功と取り違えないよう、記録も確かめる）。入力は書き手（cat）からパイプで渡し、
 # 書き手の SIGPIPE は判定に使わない（U-13・LD-50）
 # guard.py が要る行は引数の python を使う。無ければその行を「未実施」と出して失敗として数える
@@ -191,6 +191,15 @@ TH_CMD_POST='lifecycle answer-record'
 TH_CMD_END='lifecycle session-end'
 TH_CMD_START='lifecycle session-start'
 TH_CMD=$TH_CMD_PRE
+th_event_of() {
+  # $1 種類と機能の ID。登録の事象を TH_EVENT に入れる
+  case $1 in
+    "$TH_CMD_PRE") TH_EVENT=PreToolUse ;;
+    "$TH_CMD_POST") TH_EVENT=PostToolUse ;;
+    "$TH_CMD_END") TH_EVENT=SessionEnd ;;
+    *) TH_EVENT=SessionStart ;;
+  esac
+}
 # 起こすプラグイン（端末の綴り。ふだんは TH_ROOT_ENV。一部を替えた写し〔th_copy〕の行だけ替える）
 TH_PLUG=
 
@@ -214,8 +223,9 @@ th_spawn() {
     done
     cd "$TH_RUN_CWD" || exit 99
     th_drive="$TH_PLUG/scripts/hooks/tests/drive.mjs"
+    th_event_of "$TH_CMD"
     case $TH_RUNNER in
-      launch) th_argv=("$BASH" -p "$TH_PLUG/scripts/_shared/launch/launch.sh" "${TH_CMD%% *}" "$th_drive" "${TH_CMD##* }") ;;
+      launch) th_argv=("$BASH" -p "$TH_PLUG/scripts/_shared/launch/launch.sh" "${TH_CMD%% *}" "$th_drive" "${TH_CMD##* }" "$TH_EVENT") ;;
       command) th_argv=("$BASH" -c "$TH_LINE_CMD") ;;
       command-nobash) th_argv=("$BASH" -c 'unset BASH; eval "$1"' th-line "$TH_LINE_CMD") ;;
       python) th_argv=("$TH_PY" -I -B "$TH_PLUG/scripts/hooks/guard.py" --phase canary --sid "$TH_SID" --env-flags "$TH_FLAGS" --remain 19) ;;
@@ -235,9 +245,11 @@ th_exec() {
   TH_SECONDS=$((SECONDS - t0))
   TH_ERR=
   IFS= read -r -d '' TH_ERR <"$TH_ERR_FILE"
-  # 守りでないフックが何もしなかったときに、共有の入口が残す理由の行（終了コードは 0 で、誰にも届かない）は、TH_NOTE に分けて入れる
+  # 守りでないフックが何もしなかったときに、共有の入口が残す理由の行（終了コードは 0 で、誰にも届かない）は、TH_NOTE に分けて入れる。登録の行から
+  # 起こしたときは、ランチャーが、標識にプラグインの名前を付ける
   TH_NOTE=
   local head="[${TH_CMD##* }] not checked: "
+  [[ $TH_ERR == *"[anaguma:${TH_CMD##* }] not checked: "* ]] && head="[anaguma:${TH_CMD##* }] not checked: "
   if [ "$TH_RC" = 0 ] && [[ $TH_ERR == *"$head"* ]]; then
     TH_NOTE=${TH_ERR#*"$head"}
     TH_NOTE=${TH_NOTE%%$'\n'*}
@@ -501,7 +513,8 @@ th_copy() {
   TH_COPY=$TH_NATIVE
 }
 th_fake() {
-  # $1 写しの名前  $2 guard.py の中身（頭の後ろ）。guard.py だけを替えた写しを作る（Node.js の段を、python の段の判定に頼らずに試す）
+  # $1 写しの名前  $2 guard.py の中身（頭の後ろ）。guard.py だけを替えた写しを作る（Node.js の段を、python の段の判定に頼らずに試す）。終わりの行が
+  # 無い guard.py は、途中で切れたものとして起こされないので、本物と同じ行で終える（$2 が先に終わるので、動かない）
   th_copy "$1"
   printf '%s\n' 'import sys
 if hasattr(sys.stdout, "reconfigure"):
@@ -509,7 +522,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 import os
-import time' "$2" >"$TH_TMP/plug-$1/scripts/hooks/guard.py"
+import time' "$2" 'sys.exit(main())' >"$TH_TMP/plug-$1/scripts/hooks/guard.py"
 }
 th_mutant() {
   # $1 写しの名前  $2 ファイル（プラグインの根からの相対）  $3 元の綴り  $4 替える綴り。写し（在ればそのまま使う）の $3 を $4 に替える。$3 がちょうど
@@ -587,24 +600,30 @@ if [ -z "$TH_ADAPTER_CMD_PRE" ]; then
   printf 'NG 準備: フックの設定の command を読めない\n'
   exit 1
 fi
-# 4 つの command は、共有のランチャーを特権モード（-p）の /bin/bash で起こし、種類・入口・機能の ID・目印だけを渡す（PATH で bash を探さない。
-# 環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV の起動ファイルを読まない。-p のほかの選択肢・前置き・制御構造を持たない）
+# 4 つの command は、共有のランチャーを特権モード（-p）の /bin/bash で起こし、種類・入口・機能の ID・事象だけを渡す（PATH で bash を探さない。
+# 環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV の起動ファイルを読まない。-p のほかの選択肢・前置き・制御構造を持たない）。走査する目印は、ランチャーの
+# 読む一覧（hooks/launch.txt）にあり、行には書かない（守りが止めると、ホストが行を付けてモデルへ渡すので、記録の置き場所がモデルに届く）
 TH_AREA='.claude/.local/plugins/anaguma'
+TH_LIST=
+IFS= read -r -d '' TH_LIST <"$TH_PLUGIN/hooks/launch.txt"
 th_line_of() {
-  # $1 種類と機能の ID  残り: 目印（TH_AREA の下）。期待する登録の行を TH_TEXT に入れる
-  local mark head="/bin/bash -p \"\${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" ${1%% *} \"\${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" ${1##* }"
-  shift
-  for mark in "$@"; do
-    head="$head \"$TH_AREA/$mark\""
-  done
-  TH_TEXT=$head
+  # $1 種類と機能の ID。期待する登録の行を TH_TEXT に入れる
+  th_event_of "$1"
+  TH_TEXT="/bin/bash -p \"\${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" ${1%% *} \"\${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" ${1##* } $TH_EVENT"
 }
 th_line_row() {
-  # $1 行の ID  $2 登録の行  $3 種類と機能の ID  残り: 目印。登録の行の全体が、期待する行と同じか
-  local id=$1 line=$2
-  shift 2
-  th_line_of "$@"
-  th_result "$id" "$([ "$line" = "$TH_TEXT" ] || printf ' 登録の行が違う（%s）' "$line")"
+  # $1 行の ID  $2 登録の行  $3 種類と機能の ID  残り: 目印（TH_AREA の下）。登録の行の全体が、期待する行と同じか。一覧の、この機能の目印の行が、渡した
+  # 目印と同じか（並びの順も）
+  local id=$1 line=$2 cmd=$3 mark want= got= row
+  shift 3
+  th_line_of "$cmd"
+  for mark in "$@"; do
+    want="${want}marker ${cmd##* } $TH_EVENT $TH_AREA/$mark;"
+  done
+  while IFS= read -r row; do
+    case $row in "marker ${cmd##* } "*) got="$got$row;" ;; esac
+  done <<<"$TH_LIST"
+  th_result "$id" "$([ "$line" = "$TH_TEXT" ] || printf ' 登録の行が違う（%s）' "$line"; [ "$got" = "$want" ] || printf ' 一覧の目印が違う（%s）' "$got")"
 }
 th_result hk-cmd-000 "$(for th_c in "$TH_ADAPTER_CMD_PRE" "$TH_ADAPTER_CMD_POST" "$TH_ADAPTER_CMD_END" "$TH_ADAPTER_CMD_START"; do case $th_c in '/bin/bash -p "${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh" '*) ;; *) printf ' ランチャーを起こす形でない（%s）' "${th_c:0:80}" ;; esac; done)"
 # 走査する目印（制御面の基点は、本プラグインの名前の置き場所だけ）。PreToolUse は診断区間の印・封印・pending・/clear の持ち越しの記録（LD-132 の
@@ -613,6 +632,7 @@ th_line_row hk-cmd-001 "$TH_ADAPTER_CMD_PRE" "$TH_CMD_PRE" 'control/*/window.jso
 th_line_row hk-cmd-002 "$TH_ADAPTER_CMD_END" "$TH_CMD_END" 'control/*/seal.json' 'control/*/window.json'
 th_line_row hk-cmd-003 "$TH_ADAPTER_CMD_START" "$TH_CMD_START" 'sealed-ended/*.json' 'control/*/seal.json' 'control/*/window.json' 'clear-handoff/ended/*.json'
 th_line_row hk-cmd-004 "$TH_ADAPTER_CMD_POST" "$TH_CMD_POST" 'control/*/window.json'
+th_result hk-cmd-005 "$([[ $TH_LIST == 'plugin anaguma'$'\n'* && $TH_LIST == *$'\n''end'$'\n' ]] || printf ' 一覧の最初か最後の行が違う')"
 # LD-133 の (A)（U20）: 分かれた形（Cowork）の段は無い。仮想マシンのシェル（mcp__workspace__bash）だけの PreToolUse の登録・錨（control/*/split.json）の
 # 走査が無く、PreToolUse の項目は 1 つで matcher を置かない（すべての道具の呼び出しに当たる）
 th_pre_seg=${th_adapter_content#*'"PreToolUse"'}
@@ -2777,14 +2797,13 @@ case ${OSTYPE:-} in
 esac
 
 # ======== AD: フックの設定の command の通し（Claude Code と同じく、command を bash -c で起こす）========
-# この節は、登録の行 → ランチャー → 入口 → 判定の通しを確かめる。行は登録のものから、入口を起動の台に替え、目印を外す（ランチャーは目印を本物の
-# ホームで探す）。行は /bin/bash を特権モード（-p）で起こし、PATH で bash を探さない（PATH に bash が無い行と、PATH の先頭に偽の bash
+# この節は、登録の行 → ランチャー → 入口 → 判定の通しを確かめる。行は登録のものから、入口を起動の台に替える（台の隣には一覧が無いので、ランチャーは
+# 目印を本物のホームで探さない）。行は /bin/bash を特権モード（-p）で起こし、PATH で bash を探さない（PATH に bash が無い行と、PATH の先頭に偽の bash
 # 〔何もせずに 127 で終わるもの・印を書くもの〕がある行でも、本物の入口が動いて封印どおりに止める・通す。偽の bash は起きない）
 th_ad_line() {
-  # $1 登録の行。入口を起動の台に替え、目印を外した行を TH_LINE_CMD に入れる
-  local from='/hooks/run.mjs"' to='/scripts/hooks/tests/drive.mjs"' line
-  line=${1%%"$from"*}$to${1#*"$from"}
-  TH_LINE_CMD=${line%%" \"$TH_AREA/"*}
+  # $1 登録の行。入口を起動の台に替えた行を TH_LINE_CMD に入れる
+  local from='/hooks/run.mjs"' to='/scripts/hooks/tests/drive.mjs"'
+  TH_LINE_CMD=${1%%"$from"*}$to${1#*"$from"}
 }
 th_make_home
 TH_RUNNER=command
@@ -3237,7 +3256,8 @@ th_result hk-m1-start-restored "$([ "$TH_SEAL_STATE" = control ] && [ -e "$TH_BA
 th_trap_hit hk-m1-start-no-trap
 TH_CMD=$TH_CMD_PRE
 # 入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd がホームそのものか根のとき。共有のランチャーは、その下の項目を全部除く（除く場所を、綴り
-# でなく実体で比べる。ホームと根も例外にしない）。ホームのときは、ホームの外の node で動き、python の子に渡す PATH にホームの下の bin は無い。根の
+# でなく実体で比べる。根も例外にしない。アカウントのホームそのものは除かないが、試験の一時のホームは、ランチャーから見るとただのフォルダなので、除く。
+# アカウントのホームで起こしたときは、リポジトリの試験が見る）。ホームのときは、ホームの外の node で動き、python の子に渡す PATH にホームの下の bin は無い。根の
 # ときは node が見つからず、守りは止め、ほかのフックは何もしない（封印は残る）。どちらも、ホームの下の bin に置いた見張りの包みは呼ばれない。MSYS・
 # Cygwin のホーム（USERPROFILE）は mount の表の下に無い場所で、PATH の項目も入り口の作業ディレクトリ（PWD）もドライブの綴り（/ と小文字のドライブ
 # 文字で始まる形）になる。試験の一時のホームは %TEMP% の下にあり、cd すると /tmp の綴りになるので、見張りの bin はドライブの綴りで PATH に置き、

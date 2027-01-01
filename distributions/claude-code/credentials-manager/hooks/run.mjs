@@ -42,7 +42,11 @@ try {
     }
   })
 } catch {
-  process.stderr.write(`[${feature}] not checked: ENTRY_LOAD\n`)
-  process.stdout.write(failed('ENTRY_LOAD'))
-  process.exitCode = 0
+  // 使う部品を読み込めない。助言は自分でモデルに知らせる。ほかは、ランチャーが、理由を添えて 0 で終える。
+  const text = failed('ENTRY_LOAD')
+  if (text) {
+    process.stderr.write(`[${process.env.LAUNCH_LABEL ?? feature}] not checked: ENTRY_LOAD\n`)
+    process.stdout.write(text)
+  }
+  process.exitCode = text ? 0 : 91
 }

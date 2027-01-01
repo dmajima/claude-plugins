@@ -123,14 +123,14 @@ test('V100-07 版の形が違えば知らせ、読めなければ未検査と知
 test('V100-07 比較の基準が無ければ、何も出さずに理由を残し、読めなければ未検査と知らせる', async () => {
   const reason = async repository => { const run = await stop(repository); return [run.said, run.stderr.trim()] }
   const unborn = new Repository().write(mixed)
-  assert.deepEqual(await reason(unborn), [null, '[stop-check] not checked: BASE_UNAVAILABLE'])
+  assert.deepEqual(await reason(unborn), [null, '[extension-toolkit:stop-check] not checked: BASE_UNAVAILABLE'])
   const other = new Repository(undefined, mixed)
   other.git('branch', '-m', 'trunk')
-  assert.deepEqual(await reason(other), [null, '[stop-check] not checked: BASE_UNAVAILABLE'])
+  assert.deepEqual(await reason(other), [null, '[extension-toolkit:stop-check] not checked: BASE_UNAVAILABLE'])
   const orphan = new Repository(undefined, mixed)
   orphan.git('checkout', '-q', '--orphan', 'orphan')
   orphan.commit()
-  assert.deepEqual(await reason(orphan), [null, '[stop-check] not checked: BASE_UNAVAILABLE'])
+  assert.deepEqual(await reason(orphan), [null, '[extension-toolkit:stop-check] not checked: BASE_UNAVAILABLE'])
   // 公開の枝が無くても、未コミットの変更は HEAD と比べる。
   other.write({ [skill]: 'x\n' })
   assert.equal((await stop(other)).said, stale(source('demo', '1.2.0', 'HEAD')).replace('対応するスキル', '確かめられなかったものもある（BASE_UNAVAILABLE 1 件）。対応するスキル')
@@ -181,9 +181,9 @@ test('V100-07 無関係なリポジトリと Git 管理外では、何も届か�
   const unrelated = new Repository(undefined, { 'plugins/shop/shop.php': 'x\n', 'sources/app/core/App.java': 'x\n' }).write({ 'plugins/shop/shop.php': 'y\n', 'sources/app/core/App.java': 'y\n' })
   for (const host of hosts) {
     const quiet = async cwd => { const run = await hook(host, 'stop-check', stopping(cwd)); return [run.said, run.stderr.trim()] }
-    assert.deepEqual(await quiet(unrelated.root), [null, '[stop-check] not checked: NOT_TARGET'])
-    assert.deepEqual(await quiet(fresh('管理外')), [null, '[stop-check] not checked: WORKTREE_MISSING'])
-    assert.deepEqual(await quiet(unrelated.at('.git')), [null, '[stop-check] not checked: NOT_TARGET'])
+    assert.deepEqual(await quiet(unrelated.root), [null, '[extension-toolkit:stop-check] not checked: NOT_TARGET'])
+    assert.deepEqual(await quiet(fresh('管理外')), [null, '[extension-toolkit:stop-check] not checked: WORKTREE_MISSING'])
+    assert.deepEqual(await quiet(unrelated.at('.git')), [null, '[extension-toolkit:stop-check] not checked: NOT_TARGET'])
   }
 })
 

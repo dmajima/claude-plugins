@@ -5,6 +5,7 @@ import { tmpdir, userInfo } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { handler } from '../../../sources/extension-toolkit/core/scripts/native/rules.mjs'
+import { settleHome } from '../support/home.mjs'
 
 export const windows = process.platform === 'win32'
 // 試すランチャーの置き場。わざと壊した写しに対しても、同じ試験を動かせる。
@@ -42,20 +43,43 @@ const input = Buffer.concat(parts)
 ${recording}
 ${end}
 `
+// 守りは、通すときに 90 で終える。0 は、判定せずに終わったものとみなされる（contracts.md の 5 章）。
+const passes = "if (process.argv[2] === 'guard') process.exitCode = 90"
 export const ends = {
-  echo: 'process.stdout.write(input)',
+  echo: 'process.stdout.write(input)\n' + passes,
+  pass: passes,
   quit: code => `process.exit(${code})`,
   throws: "throw Error('入口の失敗')"
 }
 
+// ランチャーの読む一覧。生成器が、入口と同じフォルダに書く（contracts.md の 5 章）。
+export const listOf = (name, markers = [], id = 'feature', event = usual) => [`plugin ${name}`, ...markers.map(marker => `marker ${id} ${event} ${marker}`), 'end', ''].join('\n')
+const usual = 'PreToolUse'
+
 export class Plugin {
-  // body は、記録の後にすること。null なら入口を置かない。
-  constructor(body = ends.echo, source = body === null ? null : recorder(body)) {
+  // body は、記録の後にすること。null なら入口を置かない。list は一覧の中身で、null なら置かない。home は、ランチャーと入口の部品が、OS の
+  // アカウント情報から求めるホームの代わりにする場所（support/home.mjs）。
+  constructor(body = ends.echo, source = body === null ? null : recorder(body), list = listOf('v100'), home = null) {
+    Object.assign(this, { source, home, copies: new Map() })
     this.root = fresh('配布物')
     this.entries = { unix: join(this.root, 'hooks/run.mjs'), windows: join(this.root, 'com.openai/hooks/run.mjs') }
     this.launch = join(this.root, 'scripts/_shared/launch')
     cpSync(subject, this.launch, { recursive: true })
-    for (const path of Object.values(this.entries)) if (source !== null) put(path, source)
+    if (home) settleHome(this.launch, home)
+    for (const path of Object.values(this.entries)) {
+      if (source !== null) put(path, source)
+      if (list !== null) put(join(dirname(path), 'launch.txt'), list)
+    }
+  }
+
+  // 一覧だけが違う写し。並べて動かせるように、一覧ごとに 1 つ作る。
+  listing(list) {
+    if (!this.copies.has(list)) {
+      const copy = new Plugin(null, this.source, list, this.home)
+      for (const side of ['unix', 'windows']) if (this.source !== null) copyFileSync(this.entries[side], copy.entries[side])
+      this.copies.set(list, copy)
+    }
+    return this.copies.get(list)
   }
 }
 
@@ -85,10 +109,10 @@ const registered = {
   windows: ['codex', 'commandWindows', '${PLUGIN_ROOT}']
 }
 const prefixes = Object.fromEntries(Object.entries(registered).map(([side, [target, key, variable]]) => {
-  const line = handler(target, 'v100', 'feature', { kind: 'advice' }, 'Stop', {})[key]
+  const line = handler(target, 'feature', { kind: 'advice' }, 'Stop', {})[key]
   return [side, [line.slice(0, line.indexOf(' advice ')), variable]]
 }))
-// 登録と同じく、入口と目印を二重引用符で囲む。
+// 登録と同じく、入口を二重引用符で囲む。
 const word = (side, text) => /^[\w-]+$/.test(text) ? text : `"${side === 'unix' ? text.replace(/[\\"$`]/g, '\\$&') : text}"`
 export function commandLine(side, root, args) {
   const [prefix, variable] = prefixes[side]
@@ -157,17 +181,19 @@ export function execute(file, args, { input = '', cwd = elsewhere, env = environ
   })
 }
 
-// ランチャーを、ホストと同じ形の行で起こす。before は、外側のシェルで先に行うこと。
-export async function launch(plugin, { way = ways[0], kind = 'advice', id = 'feature', markers = [], entry, args, before = '', root = plugin.root, shell, env, ...options } = {}) {
+// ランチャーを、ホストと同じ形の行で起こす。before は、外側のシェルで先に行うこと。markers は、この機能とイベントの目印で、owner の一覧に書く。
+export async function launch(given, { way = ways[0], kind = 'advice', id = 'feature', event = usual, markers, owner = 'v100', list: lines, entry, args, before = '', root, shell, env, ...options } = {}) {
+  const plugin = lines !== undefined ? given.listing(lines) : markers ? given.listing(listOf(owner, markers, id, event)) : given
+  root ??= plugin.root
   const [side, start] = started[way]
   const path = entry ?? plugin.entries[side]
-  const list = args ?? [kind, side === 'unix' || !windows ? forward(path) : path, id, ...markers]
+  const list = args ?? [kind, side === 'unix' || !windows ? forward(path) : path, id, event]
   const [file, rest, more] = start(before + commandLine(side, side === 'unix' ? forward(root) : root, list), join(root, 'scripts/_shared/launch'), list, shell)
   const number = String(++serial)
   const record = join(records, 'n' + number)
   const result = await execute(file, rest, { ...options, ...more, env: environment({ V100_RECORD: number, ...env }) })
   const ran = existsSync(record) ? readFileSync(record, 'utf8').trim().split('\n').map(line => JSON.parse(line)) : []
-  // 理由の行の書式は contracts.md の 5 章。said は、その行を [機能 ID, blocked か not checked, 理由コード] に分けたもの。
+  // 理由の行の書式は contracts.md の 5 章。said は、その行を [標識, blocked か not checked, 理由コード] に分けたもの。
   const said = [...result.stderr.matchAll(/^\[([^\]]*)\] (blocked|not checked): ([A-Z_]+)(?: [^\r\n]*)?\r?$/gm)].map(found => found.slice(1, 4))
   return { ...result, way, ran, said, reasons: said.map(([, , code]) => code) }
 }

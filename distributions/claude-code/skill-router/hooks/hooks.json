@@ -7,7 +7,7 @@
           {
             "type": "command",
             "timeout": 360,
-            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" lifecycle \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" build-index",
+            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" lifecycle \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" build-index SessionStart",
             "shell": "bash",
             "onFailure": "continue"
           }
@@ -20,7 +20,7 @@
           {
             "type": "command",
             "timeout": 30,
-            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" context \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" recommend",
+            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" context \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" recommend UserPromptSubmit",
             "shell": "bash",
             "onFailure": "continue"
           }

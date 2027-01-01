@@ -1,12 +1,24 @@
 // 実機のホストを、使い捨てのプロファイルで動かす。利用者の設定、ログイン、導入済みのプラグインには触れない。
 // 動かす CLI は、V100_CLAUDE と V100_CODEX で絶対パスを渡す。端末に入っているものを、断りなく使わない。
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
 import { createInterface } from 'node:readline'
 
 export const windows = process.platform === 'win32'
 export const targetOf = { claude: 'claude-code', codex: 'codex' }
+
+// Node.js の無い PATH。Linux のイメージでは、ほかの命令が node と同じ場所にあることがあるので、ホストと検体が使うものだけを置いた場所を足す。
+export function pathWithoutNode() {
+  const items = process.env.PATH.split(delimiter), extra = mkdtempSync(join(tmpdir(), 'v100-path-'))
+  process.on('exit', () => rmSync(extra, { recursive: true, force: true }))
+  if (!windows) for (const name of ['git', 'sh', 'bash', 'cat', 'env', 'touch', 'ls']) {
+    const found = items.map(item => join(item, name)).find(existsSync)
+    if (found) symlinkSync(found, join(extra, name))
+  }
+  return [extra, ...items.filter(item => { try { return !existsSync(join(item, windows ? 'node.exe' : 'node')) } catch { return true } })].join(delimiter)
+}
 
 export function binary(host) {
   const path = process.env[host === 'claude' ? 'V100_CLAUDE' : 'V100_CODEX']

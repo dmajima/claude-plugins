@@ -14,7 +14,7 @@ const failed = 'skill-router: toggle failed. Check permissions, links and tracke
 class Refused extends Error {}
 
 // 動けない理由と、利用者にできること。detail は、理由に添えた値（見つかった Python の版）。
-const hidden = '（開いたフォルダの中にあるものは使わない）' // ホームを開くと、~/.pyenv などが当たる
+const hidden = '（開いたフォルダの中にあるものは使わない）' // 利用者のホームそのものを開いたときは、ホームに入れたものを使う
 const reasons = {
   PYTHON_MISSING: () => `Python 3.11 以上が PATH に無い${hidden}。入れるか、リポジトリのフォルダを開いて、やり直す`,
   PYTHON_OLD: detail => `Python 3.11 以上が要る。PATH で見つかったのは ${detail}${hidden}。新しい版を入れるか、リポジトリのフォルダを開いて、やり直す`,

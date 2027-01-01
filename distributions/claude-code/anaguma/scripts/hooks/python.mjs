@@ -10,9 +10,10 @@ import { windows } from './places.mjs'
 import { fields, PLUGIN } from './records.mjs'
 
 const script = fileURLToPath(new URL('guard.py', import.meta.url))
-// guard.py を起こせない理由。起こせるなら undefined。空のファイルは、何も判定せずに 0 で終わるので、起こさない。
+// guard.py を起こせない理由。起こせるなら undefined。空のファイルと、文の切れ目で途切れたファイルは、何も判定せずに 0 で終わるので、終わりの行まで
+// あることを確かめてから起こす。
 export function scriptFlaw() {
-  try { return statSync(script).size ? undefined : '判定のスクリプト（guard.py）が空です' } catch { return '判定のスクリプト（guard.py）が見つかりません' }
+  try { return readFileSync(script, 'latin1').trimEnd().endsWith('sys.exit(main())') ? undefined : '判定のスクリプト（guard.py）が空か、途中で切れています' } catch { return '判定のスクリプト（guard.py）が見つかりません' }
 }
 
 // 記録（text）の python が実行できるファイルで、pyvenv.cfg の SHA-256 が記録と同じなら、その絶対パス。ほかは undefined。

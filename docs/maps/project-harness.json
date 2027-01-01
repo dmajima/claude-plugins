@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "24b662dfa69f5732f1d94992e3c96bb9441daf67",
-      "digest": "0c035ec9ead4fdfce33c87ae2fa47288faa06d3dc3540b934fb442337086c5c5",
-      "files": 91,
-      "bytes": 818880,
+      "tree": "53ac8149038fc933db8e91a3149f5e0760b5aa5b",
+      "digest": "45363366bc4ca6589bd434d9ac38c3204c6de9229d5c383c9b50f3c3c0e45a77",
+      "files": 92,
+      "bytes": 830595,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -30,10 +30,10 @@
       ]
     },
     "codex": {
-      "tree": "168361c1dcd774ae5df238a0af40a98be397c292",
-      "digest": "aa87ea6adc20fdb1f300498b71f4a9ff47b6d19c93b45ddef7fbfc543dc3eda4",
-      "files": 93,
-      "bytes": 827317,
+      "tree": "94c4841e8aa7f0f86230e42785933d630b1c0679",
+      "digest": "a84860db9b363fadc0173de5a76053752ed218c2b5f9f882e30ac3177429bdb4",
+      "files": 95,
+      "bytes": 839285,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -52,10 +52,10 @@
       ]
     },
     "copilot": {
-      "tree": "a92e9a9245672584083ece429034427b086f30ff",
-      "digest": "b39de35bd76d5a9460aafc4b85b3448e1050ed45a60c43aed6768f26802292bd",
-      "files": 91,
-      "bytes": 819295,
+      "tree": "966973229fe763998f5c6f3d4d60f2039873a5e3",
+      "digest": "b419ebb7eb304412fc25cc9d7dbbf6c64fe3e712ad36e4d9033906fb3a5193ca",
+      "files": 92,
+      "bytes": 831010,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -77,10 +77,10 @@
       ]
     },
     "claude-code": {
-      "tree": "0cfa69d0f871f82def36661db44d7f7dec6865ed",
-      "digest": "896710eb393f2515e4f47f8c4b82fc1a8c63c94c9787de4c92e3a460bfd72e25",
-      "files": 96,
-      "bytes": 837497,
+      "tree": "ff20c3a465b76232b3897e71227844f25acb7add",
+      "digest": "41ce68b4a12e5d61939c7f3dcc497629f89c48b546bfe91dc23d2ff9cd49eb72",
+      "files": 98,
+      "bytes": 849418,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -125,7 +125,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "72f3347e87bb033f7707951cac45f95e8161a73770ab893458386b327f5cff75",
+      "sha256": "423a8e3587d329d51d26ecdac4e8701e09b0ad242e071d193f6db02d110441cf",
       "mode": "100644",
       "from": "sources/project-harness/core/README.md",
       "how": "compose",
@@ -135,7 +135,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "5c27807e49a2f4bdab5a449bfb7a7c921e23f5e153b053cf522741e138b12fd2",
+      "sha256": "80557b41c319ec9d892d1dac111bae9fff8011a321dfaf35267b63a5fb1f2fae",
       "mode": "100644",
       "from": "sources/project-harness/core/README.md",
       "how": "compose",
@@ -165,7 +165,7 @@
     },
     {
       "path": "com.openai/hooks/hooks.json",
-      "sha256": "086b1c4a0dd6ee252fb24ee589622c122a5c974480799e4a4f65f0a1cad66a85",
+      "sha256": "b681b1d691fe67d426a7af72717b9b7f729b587a3d3566788ecfe99672e3833b",
       "mode": "100644",
       "from": "client-adapters/codex/project-harness/hooks.json",
       "how": "compose",
@@ -177,8 +177,21 @@
       ]
     },
     {
+      "path": "com.openai/hooks/launch.txt",
+      "sha256": "ebc1ea7a2650535a89f386b818b73f905bd35ff2b382cdc998e27cc95d4620bd",
+      "mode": "100644",
+      "from": "sources/project-harness/core/features.json と client-adapters/codex/project-harness/hooks.json",
+      "how": "compose",
+      "features": [
+        "sync-notice"
+      ],
+      "targets": [
+        "codex"
+      ]
+    },
+    {
       "path": "com.openai/hooks/run.mjs",
-      "sha256": "3e070827ecd7a788ada0da37c6eccdeb0544397bf35b50325a50cbb7fe9576c2",
+      "sha256": "793158bdb6a18f76744475b063d6c93142441267d00f37be32cdd066394d1e6e",
       "mode": "100644",
       "from": "client-adapters/codex/project-harness/run.mjs",
       "how": "copy",
@@ -221,7 +234,7 @@
     },
     {
       "path": "hooks/hooks.json",
-      "sha256": "e8818eba3fc07d120a4c48da4d287d4b6db16662f67a4c68976a50786f4611f5",
+      "sha256": "14204efe1c605c63e1beb5f015dc1b1d14214e43c281ce46461f52491a502f01",
       "mode": "100644",
       "from": "client-adapters/claude-code/project-harness/hooks.json",
       "how": "compose",
@@ -233,8 +246,21 @@
       ]
     },
     {
+      "path": "hooks/launch.txt",
+      "sha256": "ebc1ea7a2650535a89f386b818b73f905bd35ff2b382cdc998e27cc95d4620bd",
+      "mode": "100644",
+      "from": "sources/project-harness/core/features.json と client-adapters/claude-code/project-harness/hooks.json",
+      "how": "compose",
+      "features": [
+        "sync-notice"
+      ],
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
       "path": "hooks/run.mjs",
-      "sha256": "0e524720f1855be674528fabeac9cc2a7a7c96b83dc49738dbb76adf20bce21f",
+      "sha256": "51b0340ae4af13e5a01dd085dd5453debc4ee095afa0d0c28202d339b8be19ca",
       "mode": "100644",
       "from": "client-adapters/claude-code/project-harness/run.mjs",
       "how": "copy",
@@ -342,7 +368,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "76e24572b5c9a8cf16a1f6ffba7575ec02216ca998027cbe2863ce9df02e764b",
+      "sha256": "f986cb8cc8db75de1a8009374b6681e16c859967d01653334c64bb2a91283b4d",
       "mode": "100644",
       "from": "client-adapters/claude-code/project-harness/host.md",
       "how": "copy",
@@ -352,7 +378,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "d28e7b6cdb44bab318a98aff04494acbd12a27f81c7f1cca382bf83687b39a06",
+      "sha256": "096adfe92f0127f617a945da76f429779dc8c7b9b9a6fb011940498a9b610394",
       "mode": "100644",
       "from": "client-adapters/codex/project-harness/host.md",
       "how": "copy",
@@ -447,7 +473,7 @@
     },
     {
       "path": "references/sync-spec.md",
-      "sha256": "058570498405e993305a27d6d3d6d63f4014c9a952a76fe1a9441c82ef10794f",
+      "sha256": "537641a29511c09b1325659759ff2b0608cb94cee7585f1ecde7d890faacd3d8",
       "mode": "100644",
       "from": "sources/project-harness/core/references/sync-spec.md",
       "how": "copy",
@@ -668,7 +694,7 @@
     },
     {
       "path": "scripts/_shared/launch/entry.mjs",
-      "sha256": "4dd18606420d984982ef3b450180b31b0f6cec65e1b630910e4235689546097f",
+      "sha256": "00d04e586d0d80f098fa0deab05ed38edb8b0714470e55eeaf29d0fb97bd90b6",
       "mode": "100644",
       "from": "sources/_shared/launch/entry.mjs",
       "how": "share",
@@ -681,7 +707,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "bb742ed7037a46b93d5bc5ef374c606ebee9e69c9ec16727fc6962fee2005e9a",
+      "sha256": "f42a91dddcbb0c46ee10cc1b45a7ddb650bd2e3e5e215c9ba81c6ae85fff7231",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
@@ -694,9 +720,22 @@
     },
     {
       "path": "scripts/_shared/launch/launch.sh",
-      "sha256": "9bc7a0f1aec5a80705ed0f6085ef6804285e6f86725a3633d633a8147ca9e8d8",
+      "sha256": "521ff3d0b4161a5b823d26a4f9dea282190732675334202ca177d055a7e3fb1a",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.sh",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/launch/reasons.txt",
+      "sha256": "544d297e291377c7911368d972dbb9edeb525f632ea1518dc19ec31e2d914b57",
+      "mode": "100644",
+      "from": "sources/_shared/launch/reasons.txt",
       "how": "share",
       "targets": [
         "portable",

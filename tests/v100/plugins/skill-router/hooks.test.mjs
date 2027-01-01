@@ -9,7 +9,7 @@ import { distributionOf, fire, hosts, registrations } from '../../support/fire.m
 import { assertUnchanged, filesUnder, initialize, repository, snapshot, temporary, windows } from '../../support/repo.mjs'
 import { machine, name, part, placePlugin, put, python, trap, withPython } from './support.mjs'
 
-const silent = (result, feature, code) => assert.deepEqual([result.status, result.stdout, result.stderr], [0, '', code ? `[${feature}] not checked: ${code}\n` : ''])
+const silent = (result, feature, code) => assert.deepEqual([result.status, result.stdout, result.stderr], [0, '', code ? `[skill-router:${feature}] not checked: ${code}\n` : ''])
 const copyPackage = (t, host) => { const root = join(temporary(t, 'v100-写し-'), name); cpSync(distributionOf(name, host), root, { recursive: true }); return root }
 const minutes = { 'write-minutes': '会議の文字起こしから議事録を作成する。「議事録を作って」「会議のメモをまとめて」で使う。' }
 const wanted = '会議の文字起こしから議事録を作って'
@@ -21,8 +21,8 @@ test('V100-07 2 つのフックの登録が、移行前と同じイベント・�
     const now = registrations(name, host)
     assert.deepEqual(now.map(({ event, matcher, timeout }) => [event, matcher, timeout]), before.map(({ event, matcher, timeout }) => [event, matcher, timeout]), host)
     assert.deepEqual(now.map(({ onFailure }) => onFailure), ['continue', 'continue'])
-    assert.match(now[0].command, /launch\.sh" lifecycle "[^"]+\/run\.mjs" build-index$/)
-    assert.match(now[1].command, /launch\.sh" context "[^"]+\/run\.mjs" recommend$/)
+    assert.match(now[0].command, /launch\.sh" lifecycle "[^"]+\/run\.mjs" build-index SessionStart$/)
+    assert.match(now[1].command, /launch\.sh" context "[^"]+\/run\.mjs" recommend UserPromptSubmit$/)
   }
 })
 

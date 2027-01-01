@@ -7,6 +7,7 @@ import { delimiter, dirname, join, normalize } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { distributionOf, hosts } from '../../support/fire.mjs'
+import { settleHome } from '../../support/home.mjs'
 import { linkDirectory } from '../../support/links.mjs'
 import { assertUnchanged, filesUnder, launch, repository, snapshot, temporary, windows } from '../../support/repo.mjs'
 import { bash, machine, name, onlyNode, placePlugin, put, python, scriptsOf, withPython } from './support.mjs'
@@ -17,6 +18,7 @@ const ready = 'skill-router-runtime-2\n', earlier = 'skill-router-runtime-1\n'
 const inner = windows ? 'Scripts/python.exe' : 'bin/python'
 
 // プラグインを 1 つ入れた端末。
+const copyPackage = (t, host) => { const root = join(temporary(t, 'v100-写し-'), name); cpSync(distributionOf(name, host), root, { recursive: true }); return root }
 function installed(t, host, options) {
   const pc = machine(t, host, options)
   pc.install('demo', placePlugin(pc.cache('demo', '1.0.0'), 'new', host, 'demo', skills))
@@ -54,7 +56,7 @@ describe('skill-router の Python の環境', { concurrency: 4 }, () => {
       // 所有の印がある場合（Codex）と、無い場合（Claude Code）。
       if (host === 'codex') put(join(interrupted, '.skill-router-runtime'), ready)
       const before = snapshot(interrupted)
-      assert.equal((await pc.ask(wanted)).stderr, '[recommend] not checked: RUNTIME_MISSING\n')
+      assert.equal((await pc.ask(wanted)).stderr, '[skill-router:recommend] not checked: RUNTIME_MISSING\n')
       assert.ok(!existsSync(join(runtime, 'recovery-1')), '入力の処理が、環境を作った')
       await pc.start()
       assert.equal(readFileSync(join(runtime, 'recovery-1/workspace/.venv-ready'), 'utf8'), ready)
@@ -155,14 +157,14 @@ describe('skill-router の Python の環境', { concurrency: 4 }, () => {
     renameSync(join(runtime, '.venv'), join(pc.root, '移した環境'))
     linkDirectory(runtime, '.venv', join(pc.root, '移した環境'))
     const before = snapshot(pc.data)
-    assert.equal((await pc.ask(wanted)).stderr, '[recommend] not checked: PLACE_UNKNOWN\n', 'リンクを通る環境を使った')
-    assert.equal((await pc.start()).stderr, '[build-index] not checked: PLACE_UNKNOWN\n')
+    assert.equal((await pc.ask(wanted)).stderr, '[skill-router:recommend] not checked: PLACE_UNKNOWN\n', 'リンクを通る環境を使った')
+    assert.equal((await pc.start()).stderr, '[skill-router:build-index] not checked: PLACE_UNKNOWN\n')
     assertUnchanged(before, snapshot(pc.data))
     // データ領域そのものがリンクを通るときも、同じ理由になる。
     linkDirectory(pc.root, 'リンク', pc.data)
     const env = { CLAUDE_PLUGIN_DATA: join(pc.root, 'リンク/router') }
-    assert.equal((await pc.ask(wanted, { env })).stderr, '[recommend] not checked: PLACE_UNKNOWN\n')
-    assert.equal((await pc.start('startup', { env })).stderr, '[build-index] not checked: PLACE_UNKNOWN\n')
+    assert.equal((await pc.ask(wanted, { env })).stderr, '[skill-router:recommend] not checked: PLACE_UNKNOWN\n')
+    assert.equal((await pc.start('startup', { env })).stderr, '[skill-router:build-index] not checked: PLACE_UNKNOWN\n')
     const { code, stderr } = await pc.operate(['router-status'], { env })
     assert.equal(code, 1)
     assert.match(stderr, /^skill-router: 操作できない（PLACE_UNKNOWN）。/)
@@ -180,7 +182,7 @@ describe('skill-router の Python の環境', { concurrency: 4 }, () => {
         const place = join(runtime, turn ? `recovery-${turn}` : '.', 'workspace')
         writeFileSync(join(place, '.venv/pyvenv.cfg'), turn ? readFileSync(join(place, '.venv/pyvenv.cfg'), 'utf8').replace(/^version = .*$/m, 'version = 3.10.14') : changed)
         const before = snapshot(place)
-        assert.equal((await pc.ask(wanted)).stderr, '[recommend] not checked: RUNTIME_MISSING\n', `${host} ${label}`)
+        assert.equal((await pc.ask(wanted)).stderr, '[skill-router:recommend] not checked: RUNTIME_MISSING\n', `${host} ${label}`)
         assert.equal((await pc.start()).stderr, '', `${host} ${label}`)
         turn++
         assert.ok(existsSync(join(runtime, `recovery-${turn}/workspace/.venv-ready`)), `${host} ${label}: 作り直していない`)
@@ -194,7 +196,7 @@ describe('skill-router の Python の環境', { concurrency: 4 }, () => {
     await Promise.all(hosts.map(async host => {
       const pc = installed(t, host)
       const env = { PATH: [await answering(join(pc.root, '古い Python'), '3.10'), onlyNode(join(pc.root, 'node だけ'))].join(delimiter) }
-      assert.equal((await pc.start('startup', { env })).stderr, '[build-index] not checked: PYTHON_OLD\n', host)
+      assert.equal((await pc.start('startup', { env })).stderr, '[skill-router:build-index] not checked: PYTHON_OLD\n', host)
       assert.ok(!existsSync(join(pc.base, 'runtime')), '環境を作り始めた')
       const { code, stderr } = await pc.operate(['router-status'], { env })
       assert.equal(code, 1)
@@ -206,12 +208,15 @@ describe('skill-router の Python の環境', { concurrency: 4 }, () => {
   })
 
   // README の制限と「Python の環境」に書いたとおりか。共有のランチャーの決まりが変わったら、文書も直す。
-  test('V100-07 ホームを開くと、その中にしか無い Node.js と Python は使わない。中のリポジトリを開けば動き、環境を作った後の Python は、どこでも動く', withPython, async t => {
+  test('V100-07 開いたフォルダの中にしか無い Node.js と Python は使わない。中のリポジトリか、利用者のホームを開いたときは動き、環境を作った後の Python は、どこでも動く', withPython, async t => {
     await Promise.all(hosts.map(async host => {
-      const opened = (pc, cwd, PATH) => {
-        const fire = (name, more) => pc.run({ session_id: 'sample', cwd, hook_event_name: name, ...more }, { cwd, env: { PATH, CLAUDE_PROJECT_DIR: cwd } })
+      // root は、配布物の写し。省けば、そのままの配布物。
+      const opened = (pc, cwd, PATH, root) => {
+        const fire = (name, more) => pc.run({ session_id: 'sample', cwd, hook_event_name: name, ...more }, { cwd, env: { PATH, CLAUDE_PROJECT_DIR: cwd }, ...(root && { root }) })
         return { start: () => fire('SessionStart', { source: 'startup' }), ask: () => fire('UserPromptSubmit', { prompt: wanted }), status: () => pc.operate(['router-status'], { cwd, env: { PATH, CLAUDE_PROJECT_DIR: undefined } }) }
       }
+      // 端末のフォルダを、利用者のホームとみなす写し。OS のアカウント情報のホームは替えられない。
+      const owned = pc => { const root = copyPackage(t, host); settleHome(join(root, 'scripts/_shared/launch'), pc.root); return root }
       const works = async at => {
         assert.equal((await at.start()).stderr, '', host)
         assert.ok((await at.ask()).said, host)
@@ -219,22 +224,29 @@ describe('skill-router の Python の環境', { concurrency: 4 }, () => {
       const first = installed(t, host), bin = join(first.root, '.nvm/bin')
       mkdirSync(bin, { recursive: true })
       cpSync(process.execPath, join(bin, windows ? 'node.exe' : 'node'))
-      const nodeInside = [bin, dirname(python)].join(delimiter), home = opened(first, first.root, nodeInside)
-      // 理由を書くのはランチャーなので、行末は、起こすシェルで違う。
-      assert.equal((await home.start()).stderr.trim(), '[build-index] not checked: NODE_MISSING', host)
-      assert.equal((await home.ask()).stderr.trim(), '[recommend] not checked: NODE_MISSING', host)
+      const nodeInside = [bin, dirname(python)].join(delimiter), folder = opened(first, first.root, nodeInside)
+      // 動かないことは、始まりに利用者へ知らせる（contracts.md の 5 章の「利用者への知らせ」）。入力のたびには知らせない。
+      const begun = await folder.start(), asked = await folder.ask()
+      assert.deepEqual([begun.stderr, asked.stderr, asked.stdout], ['[skill-router:build-index] not checked: NODE_MISSING\n', '[skill-router:recommend] not checked: NODE_MISSING\n', ''], host)
+      assert.match(begun.json.systemMessage, /^\[skill-router:build-index\] フックが動いていません（NODE_MISSING）。/, host)
       await works(opened(first, first.repo, nodeInside))
+      await works(opened(first, first.root, nodeInside, owned(first)))
 
       const second = installed(t, host), shims = join(second.root, '.pyenv/shims')
       const shim = put(join(shims, windows ? 'python.bat' : 'python3'), windows ? `@"${python}" %*\r\n` : `#!/bin/sh\nexec "${python}" "$@"\n`)
       if (!windows) await launch('/bin/chmod', ['755', shim])
       const pythonInside = [shims, onlyNode(join(second.root, '../node だけ'))].join(delimiter), outer = opened(second, second.root, pythonInside)
-      assert.equal((await outer.start()).stderr, '[build-index] not checked: PYTHON_MISSING\n', host)
+      assert.equal((await outer.start()).stderr, '[skill-router:build-index] not checked: PYTHON_MISSING\n', host)
       const { code, stderr } = await outer.status()
       assert.equal(code, 1)
       assert.match(stderr, /^skill-router: 操作できない（PYTHON_MISSING）。.*開いたフォルダの中にあるものは使わない.*リポジトリのフォルダを開いて/, host)
       await works(opened(second, second.repo, pythonInside))
       await works(outer)
+
+      const third = installed(t, host)
+      const own = put(join(third.root, '.pyenv/shims', windows ? 'python.bat' : 'python3'), windows ? `@"${python}" %*\r\n` : `#!/bin/sh\nexec "${python}" "$@"\n`)
+      if (!windows) await launch('/bin/chmod', ['755', own])
+      await works(opened(third, third.root, [dirname(own), onlyNode(join(third.root, '../node だけ'))].join(delimiter), owned(third)))
     }))
   })
 
@@ -253,7 +265,7 @@ describe('skill-router の Python の環境', { concurrency: 4 }, () => {
     assert.ok(existsSync(mark))
     rmSync(mark)
     const before = snapshot(shipped, { except: ['sessions', '.gitignore'] })
-    assert.equal((await pc.ask(wanted)).stderr, '[recommend] not checked: RUNTIME_MISSING\n')
+    assert.equal((await pc.ask(wanted)).stderr, '[skill-router:recommend] not checked: RUNTIME_MISSING\n')
     // 環境を作るための Python としても、PATH にあるだけでは選ばない。
     const env = { PATH: [join(shipped, '.venv', dirname(inner)), pc.env.PATH].join(delimiter) }
     await pc.start('startup', { env })
@@ -359,7 +371,7 @@ try { console.log(JSON.stringify(findPython(router))) } catch (error) { console.
       assert.equal((await pc.operate(['router-status'], { package: packed, env: options.env })).code, 0)
       // 場所が 1 つでも欠けていれば、推測しない。
       const lacking = { ...options, env: { ...options.env, [host === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR']: undefined } }
-      assert.equal((await pc.ask(wanted, lacking)).stderr, '[recommend] not checked: HOME_UNKNOWN\n')
+      assert.equal((await pc.ask(wanted, lacking)).stderr, '[skill-router:recommend] not checked: HOME_UNKNOWN\n')
       assert.deepEqual(filesUnder(other), [], `${host}: 環境変数のホームを使った`)
     }))
   })

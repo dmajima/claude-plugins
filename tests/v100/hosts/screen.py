@@ -35,7 +35,6 @@ def main() -> None:
     threading.Thread(target=pump, daemon=True).start()
     text = ""
     deadline = time.monotonic() + request["seconds"]
-    chosen = False
     while time.monotonic() < deadline and process.isalive():
         time.sleep(0.5)
         while chunks:
@@ -43,9 +42,9 @@ def main() -> None:
         text = "\n".join(line.rstrip() for line in screen.display if line.strip())
         if request["wait"] in text:
             break
-        if not chosen and "Use existing model" in text:
-            process.write("\x1b[B\r")
-            chosen = True
+        # Codex の、新しいモデルの案内。今のモデルを選ぶ。混んだ端末ではキーが届かないことがあるので、画面を見ながら押す。
+        if "Use existing model" in text:
+            process.write("\r" if "› 2. Use existing model" in text else "\x1b[B")
     process.terminate(force=True)
     print(text)
 

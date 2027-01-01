@@ -40,6 +40,7 @@ export function install(host) {
   cpSync(join(root, 'sources/_shared/launch'), join(dist, 'scripts/_shared/launch'), { recursive: true })
   mkdirSync(dirname(join(dist, entry)), { recursive: true })
   cpSync(join(root, 'client-adapters', target, 'extension-toolkit/run.mjs'), join(dist, entry))
+  writeFileSync(join(dist, dirname(entry), 'launch.txt'), 'plugin extension-toolkit\nend\n')
   return dist
 }
 export const installed = { claude: install('claude'), codex: install('codex') }
@@ -83,7 +84,7 @@ export function execute(file, args, { input = '', cwd = scratch, env = {}, open 
 // 登録と同じ並びでランチャーを起こす。助言なので、どの場合も 0 で終わり、許可・拒否・継続の指定を出さない。
 export async function hook(host, feature, input, { way = 'bash', dist = installed[host], cwd = typeof input?.cwd === 'string' && isAbsolute(input.cwd) ? input.cwd : scratch, env, open } = {}) {
   const at = path => `${forward(dist)}/${path}`
-  const tail = ['advice', at(entries[host][1]), feature]
+  const tail = ['advice', at(entries[host][1]), feature, feature === 'stop-check' ? 'Stop' : 'PreToolUse']
   const [file, args] = way === 'bash' ? [bash, ['-p', at('scripts/_shared/launch/launch.sh'), ...tail]]
     : ['C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', at('scripts/_shared/launch/launch.ps1'), ...tail]]
@@ -111,6 +112,8 @@ const failures = {
 }
 export const failed = (feature, code, ...lines) => `[extension-toolkit:${feature}] 未検査。${failures[feature]}（${code} 1 件）。` + lines.map(line => `\n- ${line}`).join('')
 export const unchecked = (feature, code) => `[extension-toolkit:${feature}] 未検査（${code}）`
+// 守りの止めた文。直し方の文は launch/ の試験が見るので、ここでは理由コードまでを比べる。
+export const brief = stderr => stderr.trim().replace(/^(\[[^\]\n]+\] blocked: [A-Z_]+(?: [\d.]+)?) [^\n]*$/gm, '$1')
 
 // ホストの入力。形は、Claude Code 2.1.358 と Codex 0.180.0 で実測したもの。
 export const editing = {

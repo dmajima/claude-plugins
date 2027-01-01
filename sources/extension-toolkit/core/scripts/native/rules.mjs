@@ -88,20 +88,37 @@ export const managedManifestFields = {
 }
 export const allowedManifestFields = { codex: ['apps', 'onboardingSkill'], copilot: [] }
 
-// --- フックの起動の行（ADR-105） --------------------------------------------------------------------------
+// --- フックの起動の行と、ランチャーの読む一覧（ADR-105） ---------------------------------------------------
 
 const roots = { 'claude-code': ['${CLAUDE_PLUGIN_ROOT}'], codex: ['${PLUGIN_ROOT}', '${PLUGIN_ROOT}'], copilot: ['$COPILOT_PLUGIN_ROOT', '$env:COPILOT_PLUGIN_ROOT'] }
 const powershell = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File'
 
-export function markerPaths(plugin, feature, event) {
-  if (!feature.markers || feature.markers === 'always') return []
-  const base = feature.markerBase === 'legacy-claude' ? '.claude' : '.agent'
-  return (feature.markers[event] ?? []).map(marker => `${base}/.local/plugins/${plugin}/${marker}`)
+// 入口と同じフォルダに置く一覧。プラグインの名前と、機能とイベントごとの目印を、ランチャーが 1 行ずつ読む。途中で切れた一覧は、end が無いので分かる。
+// 目印を登録の行に書かないのは、守りが止めたときに、ホストが登録の行を付けてモデルへ渡すため。記録の置き場所がモデルに届く。
+export const launchList = 'launch.txt'
+export function launchLines(plugin, features, registered) {
+  const lines = Object.entries(registered).flatMap(([id, events]) => events.flatMap(event => {
+    const { markers, markerBase } = features[id]
+    const base = markerBase === 'legacy-claude' ? '.claude' : '.agent'
+    return (markers?.[event] ?? []).map(marker => `marker ${id} ${event} ${base}/.local/plugins/${plugin}/${marker}`)
+  }))
+  return [`plugin ${plugin}`, ...lines, 'end', ''].join('\n')
+}
+// 一覧の、形の正しくない行。無ければ []。登録は「<機能 ID> <イベント>」の集まり。
+export function launchProblems(text, plugin, registered) {
+  const [first, ...rest] = text.split('\n')
+  const end = rest.splice(-2).join('\n') === 'end\n'
+  const area = new RegExp(`^\\.(?:agent|claude)/\\.local/plugins/${plugin}/(.+)$`)
+  const sound = line => {
+    const [word, id, event, path, more] = line.split(' ')
+    return word === 'marker' && more === undefined && registered.has(`${id} ${event}`) && new RegExp(schemas.features.$defs.marker.pattern).test(area.exec(path)?.[1] ?? '')
+  }
+  return [...(first === `plugin ${plugin}` ? [] : ['プラグインの名前の行']), ...rest.filter(line => !sound(line)), ...(end ? [] : ['終わりの行'])]
 }
 
-export function handler(target, plugin, id, feature, event, registered) {
+export function handler(target, id, feature, event, registered) {
   const [unix, windows] = roots[target]
-  const tail = root => [feature.kind, `"${root}/${outputRules[target].hooks}/run.mjs"`, id, ...markerPaths(plugin, feature, event).map(path => `"${path}"`)].join(' ')
+  const tail = root => `${feature.kind} "${root}/${outputRules[target].hooks}/run.mjs" ${id} ${event}`
   const bash = `/bin/bash -p "${unix}/scripts/_shared/launch/launch.sh" ${tail(unix)}`
   const command = () => `${powershell} "${windows}/scripts/_shared/launch/launch.ps1" ${tail(windows)}`
   const onFailure = feature.kind === 'guard' ? 'block' : 'continue'

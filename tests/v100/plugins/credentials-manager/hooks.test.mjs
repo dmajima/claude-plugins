@@ -2,12 +2,13 @@
 // 期待の根拠: 移行前の基準（tests/baseline/credentials-manager/）、旧構成の専用の試験（wave4/credentials.mjs・validation/services-hooks.mjs・parity/hooks.mjs と、
 // 同梱の回帰試験の 1・10 群）、利用者の決定（知らせるだけで引き継ぐ。Codex に届いていなかった道具の前の知らせは、届く形に直す）。
 import assert from 'node:assert/strict'
-import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { events, repositories } from '../../../baseline/credentials-manager/scenarios.mjs'
 import { distributionOf, fire, hosts, registrations, sample } from '../../support/fire.mjs'
+import { settleHome } from '../../support/home.mjs'
 import { assertUnchanged, difference, repository, snapshot, temporary, windows } from '../../support/repo.mjs'
 import { fake, name } from './support.mjs'
 
@@ -18,13 +19,27 @@ const nowhere = temporary(null, 'v100-home-')
 const call = (host, event, options) => fire(name, host, event, { home: nowhere, ...options })
 const given = (cwd, event, more) => ({ session_id: 'sample', cwd, hook_event_name: event, ...more })
 const inputs = cwd => [given(cwd, 'SessionStart', { source: 'startup' }), given(cwd, 'UserPromptSubmit', { prompt: fake.model }), given(cwd, 'PreToolUse', { tool_name: 'Bash', tool_input: { command: 'curl https://example.com' } })]
-// 何も知らせずに通したこと。reason があれば、理由だけが標準エラー出力に残る。Windows の Codex のランチャーは、改行を CRLF で出す。
-const silent = (results, feature, reason) => assert.deepEqual(results.map(({ status, stdout, stderr }) => [status, stdout, stderr.replaceAll('\r\n', '\n')]), [[0, '', reason ? `[${feature}] not checked: ${reason}\n` : '']])
+// 何も知らせずに通したこと。reason があれば、理由だけが標準エラー出力に残る。
+const silent = (results, feature, reason) => assert.deepEqual(results.map(({ status, stdout, stderr }) => [status, stdout, stderr]), [[0, '', reason ? `[credentials-manager:${feature}] not checked: ${reason}\n` : '']])
+// Node.js が無いか古いこと、部品を読み込めないことは、セッションの始まりに、利用者に知らせる（contracts.md の 5 章の「利用者への知らせ」）。
+const environmental = ['NODE_MISSING', 'NODE_TOO_OLD', 'ENTRY_LOAD']
+const told = (json, reason) => {
+  assert.deepEqual(Object.keys(json ?? {}), ['systemMessage'], reason)
+  assert.ok(json.systemMessage.startsWith(`[credentials-manager:start-notice] フックが動いていません（${reason}）。`), json.systemMessage)
+}
 // 調べられなかったことを、道具の前の検出だけが、モデルに知らせること。ほかの 2 つは、理由だけを標準エラー出力に残す。
 const unchecked = ([{ status, json, stderr }], event, reason, more = '') => {
   assert.equal(status, 0)
-  assert.equal(stderr.replaceAll('\r\n', '\n'), `[${features[event]}] not checked: ${reason}\n${more}`)
-  assert.deepEqual(json, event === 'PreToolUse' ? { hookSpecificOutput: { hookEventName: event, additionalContext: `[credentials-manager:tool-check] 未検査（${reason.split(' ')[0]}）` } } : null)
+  assert.equal(stderr, `[credentials-manager:${features[event]}] not checked: ${reason}\n${more}`)
+  const [code] = reason.split(' ')
+  if (event === 'SessionStart' && environmental.includes(code)) return told(json, code)
+  assert.deepEqual(json, event === 'PreToolUse' ? { hookSpecificOutput: { hookEventName: event, additionalContext: `[credentials-manager:tool-check] 未検査（${code}）` } } : null)
+}
+// Node.js を見つけられないこと。始まりでだけ利用者に知らせ、ほかは理由だけを残す。
+const missing = (results, event) => {
+  if (event !== 'SessionStart') return silent(results, features[event], 'NODE_MISSING')
+  assert.deepEqual(results.map(({ status, stderr }) => [status, stderr]), [[0, '[credentials-manager:start-notice] not checked: NODE_MISSING\n']])
+  told(results[0].json, 'NODE_MISSING')
 }
 // 配布物の写し。change で、一部を壊すか差し替える。
 function altered(t, host, change) {
@@ -42,7 +57,7 @@ describe('credentials-manager フック', { concurrency: 3 }, () => {
       const shape = list => list.map(({ event, matcher, timeout }) => [event, matcher, timeout])
       assert.deepEqual(shape(now), shape(before), host)
       assert.deepEqual(now.map(({ onFailure }) => onFailure), ['continue', 'continue', 'continue'])
-      assert.deepEqual(now.map(({ command }) => /launch\.sh" (\w+) "[^"]+\/run\.mjs" ([\w-]+)$/.exec(command).slice(1).join(' ')), ['context start-notice', 'context prompt-check', 'advice tool-check'])
+      assert.deepEqual(now.map(({ command }) => /launch\.sh" (\w+) "[^"]+\/run\.mjs" ([\w-]+ \w+)$/.exec(command).slice(1).join(' ')), ['context start-notice SessionStart', 'context prompt-check UserPromptSubmit', 'advice tool-check PreToolUse'])
       // 登録した秒数より先に、自分で終える。Windows の Codex は、起動に数秒かかることがあるので、余りを大きくとる。
       const limits = [...readFileSync(join(distributionOf(name, host), entry[host]), 'utf8').matchAll(/limitMs: (\d+)/g)].map(([, limit]) => Number(limit))
       assert.deepEqual(limits, Array(3).fill(host === 'codex' ? 5000 : 7000))
@@ -104,7 +119,7 @@ describe('credentials-manager フック', { concurrency: 3 }, () => {
   })
 
   // README の制限と detection.md に書いたとおりか。共有のランチャーの決まりが変わったら、文書も直す。
-  test('V100-07 Node.js が、開いたフォルダの中にしか無ければ、起こさずに理由だけを残す。その中のリポジトリを開けば動く', async t => {
+  test('V100-07 Node.js が、開いたフォルダの中にしか無ければ起こさない。その中のリポジトリか、利用者のホームを開いたときは動く', async t => {
     const home = join(temporary(t, 'v100-home-'), 'ホーム'), bin = join(home, '.nvm/bin')
     mkdirSync(bin, { recursive: true })
     cpSync(process.execPath, join(bin, windows ? 'node.exe' : 'node'))
@@ -112,16 +127,19 @@ describe('credentials-manager フック', { concurrency: 3 }, () => {
     cpSync(root, inside, { recursive: true })
     const folder = join(home, 'リポジトリでないフォルダ')
     mkdirSync(folder)
-    const missing = async (host, event) => silent(await call(host, event, { home, env: { PATH: bin } }), features[event.hook_event_name], 'NODE_MISSING')
-    const found = async (host, cwd) => assert.match((await call(host, inputs(cwd)[2], { home, env: { PATH: bin } }))[0].said ?? '', /^\[credentials-manager:tool-check\] (?!未検査)/, host)
+    const unused = async (host, event) => missing(await call(host, event, { home, env: { PATH: bin } }), event.hook_event_name)
+    const found = async (host, cwd, options) => assert.match((await call(host, inputs(cwd)[2], { home, env: { PATH: bin }, ...options }))[0].said ?? '', /^\[credentials-manager:tool-check\] (?!未検査)/, host)
+    // 同じ場所が、利用者のホームであるとき。OS のアカウント情報のホームは替えられないので、配布物の写しのほうを直す。
+    const owned = Object.fromEntries(hosts.map(host => [host, altered(t, host, root => settleHome(join(root, 'scripts/_shared/launch'), realpathSync.native(home)))]))
     for (const host of hosts) {
-      for (const event of inputs(home)) await missing(host, event)
+      for (const event of inputs(home)) await unused(host, event)
       await found(host, folder)
       await found(host, inside)
+      await found(host, home, { root: owned[host] })
     }
-    // ホームが Git のリポジトリなら、その下の、リポジトリでないフォルダも、ホームを開いたのと同じになる。
+    // 上に Git のルートがあれば、その下の、リポジトリでないフォルダも、ルートを開いたのと同じになる。ルートが利用者のホームなら、動く。
     mkdirSync(join(home, '.git'))
-    for (const host of hosts) { await missing(host, inputs(folder)[2]); await found(host, inside) }
+    for (const host of hosts) { await unused(host, inputs(folder)[2]); await found(host, inside); await found(host, folder, { root: owned[host] }) }
   })
 
   test('V100-07 32 MiB を超える入力は、判定に進まない。道具の前の検出は未検査を知らせ、利用者の入力の検出は何も知らせない', async t => {
@@ -166,20 +184,20 @@ describe('credentials-manager フック', { concurrency: 3 }, () => {
         // 同期の処理で止まると、見張りがプロセスごと終わらせ、ランチャーも、入口が失敗したことを残す。Linux では、シェルも、子が止められたことを 1 行書く。
         const code = /ENTRY_FAILED (\d+)/.exec(results[0].stderr)?.[1]
         results[0].stderr = results[0].stderr.replace(/^.*\/launch\.sh: .*\n/m, '')
-        unchecked(results, event.hook_event_name, 'TIME_LIMIT', `[${features[event.hook_event_name]}] not checked: ENTRY_FAILED ${code}\n`)
+        unchecked(results, event.hook_event_name, 'TIME_LIMIT', `[credentials-manager:${features[event.hook_event_name]}] not checked: ENTRY_FAILED ${code}\n`)
         assert.ok(results[0].milliseconds < 10000, `${results[0].milliseconds} ms`)
       }
     }
   })
 
-  test('V100-07 Node.js が古ければ未検査を知らせ、無ければ理由だけを残す。どちらも、道具を止めない', async t => {
+  test('V100-07 Node.js が無いか古いことは、始まりに利用者へ知らせる。道具の前の検出は、古いときだけ未検査を知らせる。道具は止めない', async t => {
     const { root } = sample(t, repositories.plain)
     const empty = temporary(t, 'v100-空-')
     for (const host of hosts) {
       const old = altered(t, host, (_, edit) => edit('scripts/_shared/launch/entry.mjs', text => text.replace(/const minimumNode = \d+/, 'const minimumNode = 999')))
       for (const event of inputs(root)) {
         unchecked(await call(host, event, { root: old }), event.hook_event_name, `NODE_TOO_OLD ${process.versions.node}`)
-        silent(await call(host, event, { env: { PATH: empty } }), features[event.hook_event_name], 'NODE_MISSING')
+        missing(await call(host, event, { env: { PATH: empty } }), event.hook_event_name)
       }
     }
   })

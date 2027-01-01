@@ -1,7 +1,7 @@
 // 読み込んだ正本から、配布先ごとのファイル一式を組み立てる。書き出しはしない。
 import { posix } from 'node:path'
 import { byteOrder, decode, json, listDigest, sha256, targetTitles, treeSha } from './files.mjs'
-import { agentOverlayFields, guideMarker, handler, hostNotes, mcpSchemaUri, outputRules, pluginSchemaUri, requirementsMarker } from './rules.mjs'
+import { agentOverlayFields, guideMarker, handler, hostNotes, launchLines, launchList, mcpSchemaUri, outputRules, pluginSchemaUri, requirementsMarker } from './rules.mjs'
 import { bundledTest, testPath } from './model.mjs'
 import { overlayFrontmatter } from './text.mjs'
 
@@ -126,12 +126,14 @@ function emitHooks(model, target, adapter, out) {
   const events = {}
   for (const id of enabled) {
     for (const [event, entries] of Object.entries(adapter.hooks[id])) {
-      const build = item => handler(target, model.name, id, model.features[id], event, item)
+      const build = item => handler(target, id, model.features[id], event, item)
       events[event] = [...(events[event] ?? []), ...entries.map(entry => target === 'copilot' ? build(entry) : { ...pick(entry, ['matcher']), hooks: (entry.hooks ?? []).map(build) })]
     }
   }
   const folder = outputRules[target].hooks
   out.add(`${folder}/hooks.json`, json(target === 'copilot' ? { version: 1, hooks: events } : { hooks: events }), `${adapter.directory}/hooks.json`, 'compose', enabled)
+  const registered = Object.fromEntries(enabled.map(id => [id, Object.keys(adapter.hooks[id])]))
+  out.add(`${folder}/${launchList}`, launchLines(model.name, model.features, registered), `${model.core}/features.json と ${adapter.directory}/hooks.json`, 'compose', enabled)
   if (adapter.files.has('run.mjs')) out.add(`${folder}/run.mjs`, adapter.files.get('run.mjs'), `${adapter.directory}/run.mjs`, 'copy', enabled)
 }
 

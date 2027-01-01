@@ -35,9 +35,23 @@ from checks import surface_lint  # noqa: E402
 
 APPLY_TO_DISTRIBUTION = True
 
-PRE = ('/bin/bash -p "${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh" guard "${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs" window-guard '
-       '".claude/.local/plugins/anaguma/control/*/window.json" ".claude/.local/plugins/anaguma/control/*/seal.json" '
-       '".claude/.local/plugins/anaguma/pending/*.json" ".claude/.local/plugins/anaguma/clear-handoff/ended/*.json"')
+PRE = '/bin/bash -p "${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh" guard "${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs" window-guard PreToolUse'
+# ランチャーの読む一覧。目印は、現行の入口が見る記録（references/safety/window.md の 8 章）
+LIST = """plugin anaguma
+marker window-guard PreToolUse .claude/.local/plugins/anaguma/control/*/window.json
+marker window-guard PreToolUse .claude/.local/plugins/anaguma/control/*/seal.json
+marker window-guard PreToolUse .claude/.local/plugins/anaguma/pending/*.json
+marker window-guard PreToolUse .claude/.local/plugins/anaguma/clear-handoff/ended/*.json
+marker answer-record PostToolUse .claude/.local/plugins/anaguma/control/*/window.json
+marker session-end SessionEnd .claude/.local/plugins/anaguma/control/*/seal.json
+marker session-end SessionEnd .claude/.local/plugins/anaguma/control/*/window.json
+marker session-start SessionStart .claude/.local/plugins/anaguma/sealed-ended/*.json
+marker session-start SessionStart .claude/.local/plugins/anaguma/control/*/seal.json
+marker session-start SessionStart .claude/.local/plugins/anaguma/control/*/window.json
+marker session-start SessionStart .claude/.local/plugins/anaguma/clear-handoff/ended/*.json
+end
+"""
+PENDING = "marker window-guard PreToolUse .claude/.local/plugins/anaguma/pending/*.json\n"
 
 
 def hooks_data(change=None):
@@ -54,7 +68,7 @@ def hooks_data(change=None):
     return data
 
 
-def tree(change=None, hooks=None, profiles=None, drop=(), files_extra=None, hooks_text=None):
+def tree(change=None, hooks=None, profiles=None, drop=(), files_extra=None, hooks_text=None, launch_list=LIST):
     data = ss.allowlist_data()
     if change is not None:
         change(data)
@@ -66,6 +80,7 @@ def tree(change=None, hooks=None, profiles=None, drop=(), files_extra=None, hook
         surface_lint.PROFILES: json.dumps(prof, ensure_ascii=False),
         surface_lint.HOOKS: hooks_text if hooks_text is not None else json.dumps(hooks_data(hooks)),
         surface_lint.HOOK_ENTRY: "// x\n",
+        surface_lint.LAUNCH_LIST: launch_list,
         surface_lint.LAUNCHER: "#!/bin/bash\n",
     }
     for rel in drop:
@@ -156,16 +171,29 @@ ROWS = (
     ("sa-047", tree(hooks=handler("PreToolUse", command=PRE + "\n")), BAD),
     ("sa-048", tree(hooks=handler("PreToolUse", command=PRE + " x")), BAD),
     ("sa-049", tree(hooks=handler("PreToolUse", command=PRE.replace("${CLAUDE_PLUGIN_ROOT}", "${PLUGIN_ROOT}"))), BAD),
-    # 種類・入口・機能の ID・目印の取り違えと過不足（目印が 1 つでも欠けると、その記録だけのときに守りが起きない）
+    # 種類・入口・機能の ID・事象の取り違えと過不足。目印を行に書くと、守りが止めた文と一緒にモデルへ届く
     ("sa-050", tree(hooks=handler("PreToolUse", command=PRE.replace(" guard ", " lifecycle "))), BAD),
     ("sa-051", tree(hooks=handler("PreToolUse", command=PRE.replace("/hooks/run.mjs", "/scripts/hooks/guard.mjs"))), BAD),
     ("sa-052", tree(hooks=handler("PreToolUse", command=PRE.replace("window-guard", "answer-record"))), BAD),
-    ("sa-053", tree(hooks=handler("PreToolUse", command=PRE.replace(' ".claude/.local/plugins/anaguma/pending/*.json"', ""))), BAD),
-    ("sa-054", tree(hooks=handler("PreToolUse", command=PRE.replace("plugins/anaguma/pending", "plugins/other/pending"))), BAD),
-    ("sa-055", tree(hooks=handler("PreToolUse", command=PRE.split(' ".claude')[0])), BAD),
+    ("sa-053", tree(hooks=handler("PreToolUse", command=PRE.replace(" PreToolUse", ""))), BAD),
+    ("sa-054", tree(hooks=handler("PreToolUse", command=PRE.replace("PreToolUse", "PostToolUse"))), BAD),
+    ("sa-055", tree(hooks=handler("PreToolUse", command=PRE + ' ".claude/.local/plugins/anaguma/pending/*.json"')), BAD),
     ("sa-056", tree(hooks=without("PreToolUse", "command")), BAD),
     ("sa-057", tree(hooks=handler("SessionEnd", command=surface_lint.hook_command("SessionStart"))), BAD),
     ("sa-058", tree(hooks=handler("PostToolUse", command=surface_lint.hook_command("PreToolUse"))), BAD),
+    # ランチャーの読む一覧（目印が 1 つでも欠けると、その記録だけのときに守りが起きない。終わりの行が無い一覧は使われない）
+    ("sa-060", tree(drop=(surface_lint.LAUNCH_LIST,)), BAD),
+    ("sa-061", tree(launch_list=""), BAD),
+    ("sa-062", tree(launch_list=LIST.replace(PENDING, "")), BAD),
+    ("sa-063", tree(launch_list=LIST.replace("plugins/anaguma/pending", "plugins/other/pending")), BAD),
+    ("sa-064", tree(launch_list=LIST.replace("plugin anaguma", "plugin other")), BAD),
+    ("sa-065", tree(launch_list=LIST[:-len("end\n")]), BAD),
+    ("sa-066", tree(launch_list=LIST[:-1]), BAD),
+    ("sa-067", tree(launch_list=LIST.replace("window-guard PreToolUse .claude/.local/plugins/anaguma/pending", "window-guard Stop .claude/.local/plugins/anaguma/pending")), BAD),
+    ("sa-068", tree(launch_list=LIST.replace("end\n", PENDING + "end\n")), BAD),
+    ("sa-069", tree(launch_list=LIST.replace("\n", "\r\n")), BAD),
+    # 目印の行の順は問わない
+    ("sa-070", tree(launch_list=LIST.replace(PENDING, "").replace("end\n", PENDING + "end\n")), []),
 )
 
 

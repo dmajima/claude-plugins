@@ -51,6 +51,5 @@ try {
     }
   })
 } catch {
-  process.stderr.write(`[${feature}] not checked: ENTRY_LOAD\n`)
-  process.exit(0)
+  process.exitCode = 91 // 使う部品を読み込めない。ランチャーが、理由を添えて、種類ごとの決まりで終える
 }

@@ -16,4 +16,4 @@
 ## 開始時の通知
 
 `[project-harness:sync-notice]` で始まる文は、最後の同期からの製品の変更が閾値に達したという知らせで、セッションの開始と再開のときに届く。文に入るのは閾値の数だけなので、`harness.mjs check` で乖離を確かめ、利用者の依頼の範囲を確かめてから `harness-update` を使う。
-届かない理由は、`claude --debug` で起動すると、`[sync-notice] not checked: <理由コード>` の行で分かる。コードの意味は [同期仕様](sync-spec.md) の 3 節にある。
+届かない理由は、`claude --debug` で起動すると、`[project-harness:sync-notice] not checked: <理由コード>` の行で分かる。コードの意味は [同期仕様](sync-spec.md) の 3 節にある。

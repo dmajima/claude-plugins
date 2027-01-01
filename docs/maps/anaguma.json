@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "claude-code": {
-      "tree": "a5f4abc0942634753a42e516b79e3be33215af7e",
-      "digest": "0ac301cc2bed6507cb1ca74231fcf5b748123e5d48bb81bf47fa0d4abc56be7e",
-      "files": 677,
-      "bytes": 11908323,
+      "tree": "f46359f27ea36db053ab957e7a49749f75707d5b",
+      "digest": "e8328987886edeb84fbf38d27047fadb82de91b6cf19acbf7fad6238aeef1456",
+      "files": 679,
+      "bytes": 11930693,
       "features": [
         "skill:audit-config",
         "skill:audit-deps",
@@ -54,7 +54,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "aabc98306a2c8ec528081cc388d320d7d836ae60fec2f06e4653012cd774c13c",
+      "sha256": "2108f10ffc587ea48e1e4f038c3fbccb5eb512c3eac81f6c25261439c77f3e07",
       "mode": "100644",
       "from": "sources/anaguma/core/README.md",
       "how": "compose",
@@ -134,7 +134,7 @@
     },
     {
       "path": "hooks/hooks.json",
-      "sha256": "92923c6e3e55c22f69e930c82b8a617c8107e17dc9717b8b841f1ac20dce7d8b",
+      "sha256": "3f29cf3ddaf1c5a2bb0f4bdf4655f3a854290b6fb436080dae7f61125503893d",
       "mode": "100644",
       "from": "client-adapters/claude-code/anaguma/hooks.json",
       "how": "compose",
@@ -149,8 +149,24 @@
       ]
     },
     {
+      "path": "hooks/launch.txt",
+      "sha256": "1eb40d817900b188bd423736036faaa53575b1e6643d9ce1d65abc9e6c056d9c",
+      "mode": "100644",
+      "from": "sources/anaguma/core/features.json と client-adapters/claude-code/anaguma/hooks.json",
+      "how": "compose",
+      "features": [
+        "window-guard",
+        "answer-record",
+        "session-end",
+        "session-start"
+      ],
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
       "path": "hooks/run.mjs",
-      "sha256": "6adfda52caa5f8d111e8bb28b2c4890269b5fe1e5f2ea9cffb0c61708c8692ef",
+      "sha256": "098e14989ace4b41ae5dc20d2add2c001d24409dce586f5e29bad22e9a725417",
       "mode": "100644",
       "from": "client-adapters/claude-code/anaguma/run.mjs",
       "how": "copy",
@@ -646,7 +662,7 @@
     },
     {
       "path": "references/ops/env-guide.md",
-      "sha256": "a3b4d588e614e6bdb5a9053ca9626a9e91aba68eaa936c221458094f7e4e63f7",
+      "sha256": "35e8fa02a6cf956460a3c5f2372cdd73fba3e2e035cf8fb15aad7e01d151855f",
       "mode": "100644",
       "from": "sources/anaguma/core/references/ops/env-guide.md",
       "how": "copy",
@@ -656,7 +672,7 @@
     },
     {
       "path": "references/ops/incident.md",
-      "sha256": "3f779a1db2fb20e1e9f06094f04605a0f19f11e373f30745782fd441f647084c",
+      "sha256": "e2b143af800b1f6141103bc2c4860d86e85e2199ae3e86290d3cae972bad7984",
       "mode": "100644",
       "from": "sources/anaguma/core/references/ops/incident.md",
       "how": "copy",
@@ -666,7 +682,7 @@
     },
     {
       "path": "references/ops/limits.md",
-      "sha256": "f3efcf635f7ef05315ac6276a98bba7f1b635ab2908aa6fee9a351f30318efc3",
+      "sha256": "90aaf99fc1188e7dc19960706a437feef5adf2f802278573b62c6f9691f39785",
       "mode": "100644",
       "from": "sources/anaguma/core/references/ops/limits.md",
       "how": "copy",
@@ -856,7 +872,7 @@
     },
     {
       "path": "references/safety/window.md",
-      "sha256": "c3dcbb8b0762011907f03654b695565b52f7e26fc9f0130a1f8116a5d977802b",
+      "sha256": "92d6733152ca4675f7fa3389a9bf60c707edbce6fd5dd8bf0a76adff54fd5123",
       "mode": "100644",
       "from": "sources/anaguma/core/references/safety/window.md",
       "how": "copy",
@@ -966,7 +982,7 @@
     },
     {
       "path": "scripts/_shared/launch/entry.mjs",
-      "sha256": "4dd18606420d984982ef3b450180b31b0f6cec65e1b630910e4235689546097f",
+      "sha256": "00d04e586d0d80f098fa0deab05ed38edb8b0714470e55eeaf29d0fb97bd90b6",
       "mode": "100644",
       "from": "sources/_shared/launch/entry.mjs",
       "how": "share",
@@ -976,7 +992,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "bb742ed7037a46b93d5bc5ef374c606ebee9e69c9ec16727fc6962fee2005e9a",
+      "sha256": "f42a91dddcbb0c46ee10cc1b45a7ddb650bd2e3e5e215c9ba81c6ae85fff7231",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
@@ -986,7 +1002,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.sh",
-      "sha256": "9bc7a0f1aec5a80705ed0f6085ef6804285e6f86725a3633d633a8147ca9e8d8",
+      "sha256": "521ff3d0b4161a5b823d26a4f9dea282190732675334202ca177d055a7e3fb1a",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.sh",
       "how": "share",
@@ -995,8 +1011,18 @@
       ]
     },
     {
+      "path": "scripts/_shared/launch/reasons.txt",
+      "sha256": "544d297e291377c7911368d972dbb9edeb525f632ea1518dc19ec31e2d914b57",
+      "mode": "100644",
+      "from": "sources/_shared/launch/reasons.txt",
+      "how": "share",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
       "path": "scripts/checks/CLAUDE.md",
-      "sha256": "463b95fd1c5b14723a34bb1ad73d42bb4180f6f3d39cb5cd6abe2d461b62bcb8",
+      "sha256": "029e487792c2e12fbce8987e0eb68cf28ff263b885b5dddafa3648c7691bb8f1",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/checks/CLAUDE.md",
       "how": "copy",
@@ -1146,7 +1172,7 @@
     },
     {
       "path": "scripts/checks/reason_codes.py",
-      "sha256": "f2a696d593f344a8faae0a2b9ec2cf076e9c1360ed837b60cedb79aa3f63ef3a",
+      "sha256": "9a1fc69a86223645b4cc68d3068bd24648ceaa865852f12e7b55a766e467e993",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/checks/reason_codes.py",
       "how": "copy",
@@ -1176,7 +1202,7 @@
     },
     {
       "path": "scripts/checks/surface_lint.py",
-      "sha256": "1f04bd66cc98b5709fdd5832a9f96dc2b461d4a15ac2f2957efff3be8c93be2a",
+      "sha256": "12de578dbe5ac1317ab7ed16cde61da09d5e8a122cc8464b495fff17c1d1ef2e",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/checks/surface_lint.py",
       "how": "copy",
@@ -1516,7 +1542,7 @@
     },
     {
       "path": "scripts/hooks-contract.md",
-      "sha256": "08f799b257cbc8a934d1f2f102fb73007b13cd9981a3fc0b4afe890abdc27d5a",
+      "sha256": "a7fe19a6707566eaf289ac73df438b9bf5b79804675ffbec1dbc7c26bbbbcbbb",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/hooks-contract.md",
       "how": "copy",
@@ -1566,7 +1592,7 @@
     },
     {
       "path": "scripts/hooks/python.mjs",
-      "sha256": "065c161c46ea16946b6515a8090ff3c28801b6387e7543fd53d2cf54af0a6de2",
+      "sha256": "b9321213f2ffffaa827b53d5ddb92b72afffb2303114e8da95ea8ddeb1f6e97c",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/hooks/python.mjs",
       "how": "copy",
@@ -1626,7 +1652,7 @@
     },
     {
       "path": "scripts/hooks/tests/drive.mjs",
-      "sha256": "2a063be85a8577a5295eb460f68b5c0e78a7b68331274c0d33cb6f349b792ea7",
+      "sha256": "2cc9cc7ce9fe19c21b6ceb05f1eea052a481ae81b5278dca264ba9287150e0d9",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/hooks/tests/drive.mjs",
       "how": "bundle",
@@ -1666,7 +1692,7 @@
     },
     {
       "path": "scripts/hooks/tests/test_hooks.sh",
-      "sha256": "acc7183646312dc086422abdc98f461f91fcd00247a2ea11176339d73e703384",
+      "sha256": "a2d831992cfc6ff690bd8aeae7a91ff8a8c5aa0c56ac3f1827dfd56f7997710c",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/hooks/tests/test_hooks.sh",
       "how": "bundle",
@@ -2646,7 +2672,7 @@
     },
     {
       "path": "scripts/tests/hook_testlib.py",
-      "sha256": "5bf8e469c54c921eaaa7a51c80056ec767929fdbd758338de0a2a17b3f7c30a6",
+      "sha256": "47ac85cad8b98ad341697d89fc756395d9648f5e2defb6dfe4ddcbbf2e7b2200",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/tests/hook_testlib.py",
       "how": "bundle",
@@ -4496,7 +4522,7 @@
     },
     {
       "path": "scripts/tests/test_hooks_allowlist.py",
-      "sha256": "c3754947418a5c44bd5cb108d4b18c0453ebcea405a51f28b66a20fa3d45ce69",
+      "sha256": "0f00a2b2fac61b36ab5ce5637814058b7f2dbd5a7c0b80d7150da761dbe35a85",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/tests/test_hooks_allowlist.py",
       "how": "bundle",
@@ -4606,7 +4632,7 @@
     },
     {
       "path": "scripts/tests/test_hooks_seal.py",
-      "sha256": "ec87f9061cd16133f277f85580c2b1e63e6e832bec279a7ca133f1a70c726000",
+      "sha256": "17acb1a82c60ee7b60c2cc0f4ffffbc8fe8fa39a84cb9bd1b130a69caf8025b2",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/tests/test_hooks_seal.py",
       "how": "bundle",
@@ -5446,7 +5472,7 @@
     },
     {
       "path": "scripts/tests/test_lint_naming.py",
-      "sha256": "f137f2433d189062bd3be8c35b1f94e702192e7416dcbd28d23d2da842358d83",
+      "sha256": "4e05a82d13e21943065de586e0beecf1105a84fa23b120de1c5552b1c09e95eb",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/tests/test_lint_naming.py",
       "how": "bundle",
@@ -5536,7 +5562,7 @@
     },
     {
       "path": "scripts/tests/test_lint_surface_allowlist.py",
-      "sha256": "313755c9d71101462675d3f6ba94c794a1af6f6d78e75acb3146c9a2bb41c0f1",
+      "sha256": "5a57a4016c9bd8fa3f963b580df8ec48e1749b7324318d5adb8a04dd5f897be9",
       "mode": "100644",
       "from": "sources/anaguma/core/scripts/tests/test_lint_surface_allowlist.py",
       "how": "bundle",
@@ -6746,7 +6772,7 @@
     },
     {
       "path": "skills/orchestrator-audit/references/envelope.md",
-      "sha256": "4afaa562ce3dcf7dc737d4ae36a14cb697f296a575ca999ae328d0b6345e74c8",
+      "sha256": "31a8eec821b1ca5cbe48968f994ac63d91832b6e9e9c47e0b0bdb136289c061d",
       "mode": "100644",
       "from": "sources/anaguma/core/skills/orchestrator-audit/references/envelope.md",
       "how": "copy",

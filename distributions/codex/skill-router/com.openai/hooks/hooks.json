@@ -6,8 +6,8 @@
           {
             "type": "command",
             "timeout": 360,
-            "command": "/bin/bash -p \"${PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" lifecycle \"${PLUGIN_ROOT}/com.openai/hooks/run.mjs\" build-index",
-            "commandWindows": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}/scripts/_shared/launch/launch.ps1\" lifecycle \"${PLUGIN_ROOT}/com.openai/hooks/run.mjs\" build-index",
+            "command": "/bin/bash -p \"${PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" lifecycle \"${PLUGIN_ROOT}/com.openai/hooks/run.mjs\" build-index SessionStart",
+            "commandWindows": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}/scripts/_shared/launch/launch.ps1\" lifecycle \"${PLUGIN_ROOT}/com.openai/hooks/run.mjs\" build-index SessionStart",
             "onFailure": "continue"
           }
         ]
@@ -19,8 +19,8 @@
           {
             "type": "command",
             "timeout": 30,
-            "command": "/bin/bash -p \"${PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" context \"${PLUGIN_ROOT}/com.openai/hooks/run.mjs\" recommend",
-            "commandWindows": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}/scripts/_shared/launch/launch.ps1\" context \"${PLUGIN_ROOT}/com.openai/hooks/run.mjs\" recommend",
+            "command": "/bin/bash -p \"${PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" context \"${PLUGIN_ROOT}/com.openai/hooks/run.mjs\" recommend UserPromptSubmit",
+            "commandWindows": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"${PLUGIN_ROOT}/scripts/_shared/launch/launch.ps1\" context \"${PLUGIN_ROOT}/com.openai/hooks/run.mjs\" recommend UserPromptSubmit",
             "onFailure": "continue"
           }
         ]

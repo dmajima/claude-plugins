@@ -7,7 +7,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import { join, relative } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { bash, each, execute, forward, fresh, gitIn, hosts, module, patch, problems, Repository, root, ways, windows } from './lib.mjs'
+import { bash, brief, each, execute, forward, fresh, gitIn, hosts, module, patch, problems, Repository, root, ways, windows } from './lib.mjs'
 
 const { toInput } = await module('advice.mjs')
 const targets = { claude: 'claude-code', codex: 'codex' }
@@ -49,12 +49,14 @@ const passing = { advice: 'ok', context: 'context', guard: 'allow', lifecycle: '
 const pass = kind => outcome(kind, passing[kind], kind === 'context' ? { context: '足す文' } : {})
 let serial = 0
 const notes = fresh('受け取った入力')
-// 入口を起こす。given は、共通処理が受け取った入力。呼ばれていなければ null。
+// 守りは、通すときに 90 で終える。0 は、判定せずに終わったものとみなされる（contracts.md の 5 章）。
+const passed = kind => kind === 'guard' ? 90 : 0
+// 入口を、ランチャーと同じ引数と変数で起こす。given は、共通処理が受け取った入力。呼ばれていなければ null。
 async function enter(host, kind, input, { result = pass(kind), dist = spying[host] } = {}) {
   const note = join(notes, `${++serial}.json`)
-  const env = { PROBE_INPUT: note, PROBE_RESULT: JSON.stringify(result) }
+  const env = { PROBE_INPUT: note, PROBE_RESULT: JSON.stringify(result), LAUNCH_LABEL: `probe:probe-${kind}` }
   const run = await execute(process.execPath, [join(dist, entries[host]), kind, `probe-${kind}`], { input: typeof input === 'string' ? input : JSON.stringify(input), env })
-  return { ...run, stderr: run.stderr.trim(), given: existsSync(note) ? JSON.parse(readFileSync(note, 'utf8')) : null }
+  return { ...run, stderr: brief(run.stderr), given: existsSync(note) ? JSON.parse(readFileSync(note, 'utf8')) : null }
 }
 // ホストの形式。モデル宛と、利用者宛。
 const toModel = (event, text) => JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: text } })
@@ -93,7 +95,7 @@ test('V100-08 雛形の入口は、ホストの入力を、種類ごとの Schem
     const start = Date.now()
     const { status, stderr, given } = await enter(host, kind, input)
     const label = `${host} ${kind} ${JSON.stringify(input)} ${stderr}`
-    assert.deepEqual([status, stderr], [0, ''], label)
+    assert.deepEqual([status, stderr], [passed(kind), ''], label)
     assert.deepEqual(problems('input', kind, given), [], label)
     const { until, ...rest } = given
     assert.deepEqual(rest, { formatVersion: 1, feature: `probe-${kind}`, ...expected }, label)
@@ -114,8 +116,8 @@ test('V100-08 雛形の入口は、自分で終える上限を、機能ごとに
 export const message = () => ''
 `)
       const { status, stderr } = await execute(process.execPath, [join(dist, entries[host]), kind, feature], { input: JSON.stringify(samples.guard) })
-      const expected = feature === 'probe-short' ? [2, '[probe-short] blocked: TIME_LIMIT'] : [0, '']
-      assert.deepEqual([status, stderr.trim()], expected, `${host} ${feature}`)
+      const expected = feature === 'probe-short' ? [2, '[probe-short] blocked: TIME_LIMIT'] : [90, '']
+      assert.deepEqual([status, brief(stderr)], expected, `${host} ${feature}`)
     }
   })
 })
@@ -146,7 +148,7 @@ test('V100-08 雛形の助言は、対象の作業ツリーを 1 つに決めら
   await each(cases, async ([paths, from, expected]) => {
     const input = paths.length ? { cwd: from, hook_event_name: 'PreToolUse', tool_name: 'apply_patch', tool_input: { command: patch(...paths.map(path => `*** Add File: ${path}`)) } } : { cwd: from, hook_event_name: 'Stop' }
     const run = await enter('codex', 'advice', input)
-    if (typeof expected === 'string') assert.deepEqual(shape(run), { status: 0, stdout: '', stderr: `[probe-advice] not checked: ${expected}`, called: false }, JSON.stringify(paths))
+    if (typeof expected === 'string') assert.deepEqual(shape(run), { status: 0, stdout: '', stderr: `[probe:probe-advice] not checked: ${expected}`, called: false }, JSON.stringify(paths))
     else assert.deepEqual(within(run.given?.worktree, ...run.given?.paths ?? []), expected, JSON.stringify(paths) + run.stderr)
     // extension-toolkit の決め方と同じ答えになる。
     let same
@@ -158,7 +160,7 @@ test('V100-08 雛形の助言は、対象の作業ツリーを 1 つに決めら
 test('V100-08 雛形の入口は、種類ごとに決めた形で結果を返す', async () => {
   const why = { reasons: [{ code: 'FIRST', count: 2 }, { code: 'SECOND', count: 1 }], count: 3 }
   const quiet = { status: 0, stdout: '', stderr: '' }
-  const unchecked = (kind, codes = 'FIRST SECOND') => ({ status: 0, stdout: '', stderr: `[probe-${kind}] not checked: ${codes}` })
+  const unchecked = (kind, codes = 'FIRST SECOND') => ({ status: 0, stdout: '', stderr: `[probe:probe-${kind}] not checked: ${codes}` })
   const stopped = status => ({ status: 2, stdout: '', stderr: `知らせる文（${status}）` })
   const at = (event, more) => ({ cwd, hook_event_name: event, ...more })
   const cases = [
@@ -176,7 +178,7 @@ test('V100-08 雛形の入口は、種類ごとに決めた形で結果を返す
     ['lifecycle', 'ok', samples.lifecycle, quiet],
     ['lifecycle', 'skipped', samples.lifecycle, unchecked('lifecycle')],
     ['lifecycle', 'error', at('SessionEnd', { reason: 'other' }), unchecked('lifecycle')],
-    ['guard', 'allow', samples.guard, quiet],
+    ['guard', 'allow', samples.guard, { ...quiet, status: 90 }],
     ['guard', 'deny', samples.guard, stopped('deny')],
     ['guard', 'error', samples.guard, stopped('error')]
   ]
@@ -188,13 +190,13 @@ test('V100-08 雛形の入口は、種類ごとに決めた形で結果を返す
 })
 
 test('V100-08 雛形の入口は、決まりに無い結果を、守りでは止め、ほかでは未検査にする', async () => {
-  const invalid = kind => ({ status: 0, stdout: kind === 'advice' ? toUser('[probe:probe-advice] 未検査（RESULT_INVALID）') : '', stderr: `[probe-${kind}] not checked: RESULT_INVALID` })
+  const invalid = kind => ({ status: 0, stdout: kind === 'advice' ? toUser('[probe:probe-advice] 未検査（RESULT_INVALID）') : '', stderr: `[probe:probe-${kind}] not checked: RESULT_INVALID` })
   // 種類に無い状態と、理由の無い未検査。
   const cases = [
     ...['advice', 'context', 'lifecycle'].flatMap(kind => ['deny', '', null].map(status => [kind, outcome(kind, status), invalid(kind)])),
     ...['advice', 'context', 'lifecycle'].map(kind => [kind, outcome(kind, 'skipped'), invalid(kind)]),
     ...['ok', 'skipped', 'finding', ''].map(status => ['guard', outcome('guard', status), { status: 2, stdout: '', stderr: `知らせる文（${status}）` }]),
-    ['guard', null, { status: 2, stdout: '', stderr: '[probe-guard] blocked: ENTRY_FAILED' }]
+    ['guard', null, { status: 2, stdout: '', stderr: '[probe:probe-guard] blocked: ENTRY_FAILED' }]
   ]
   await each(cases, async ([kind, result, expected]) => {
     assert.ok(problems('result', kind, result).length, '試験の準備の誤り')
@@ -203,8 +205,8 @@ test('V100-08 雛形の入口は、決まりに無い結果を、守りでは止
 })
 
 test('V100-08 雛形の入口は、形の違う入力と欠けた部品を、守りでは止め、ほかでは通す', async () => {
-  const expected = (kind, code, event) => kind === 'guard' ? { status: 2, stdout: '', stderr: `[probe-guard] blocked: ${code}`, called: false }
-    : { status: 0, stdout: kind === 'advice' && event ? (event === 'PreToolUse' ? text => toModel(event, text) : toUser)(`[probe:probe-advice] 未検査（${code}）`) : '', stderr: `[probe-${kind}] not checked: ${code}`, called: false }
+  const expected = (kind, code, event) => kind === 'guard' ? { status: 2, stdout: '', stderr: `[probe:probe-guard] blocked: ${code}`, called: false }
+    : { status: 0, stdout: kind === 'advice' && event ? (event === 'PreToolUse' ? text => toModel(event, text) : toUser)(`[probe:probe-advice] 未検査（${code}）`) : '', stderr: `[probe:probe-${kind}] not checked: ${code}`, called: false }
   const without = (kind, key) => Object.fromEntries(Object.entries(samples[kind]).filter(([name]) => name !== key))
   const edit = (tool, given) => ({ cwd, hook_event_name: 'PreToolUse', tool_name: tool, tool_input: given })
   const wrong = [
@@ -225,7 +227,8 @@ test('V100-08 雛形の入口は、形の違う入力と欠けた部品を、守
   const [noHooks, noParts] = ['scripts/hooks', 'scripts/_shared'].map(lacking)
   await each(kinds, async kind => {
     assert.deepEqual(shape(await enter('claude', kind, samples[kind], { dist: noHooks })), expected(kind, 'ENTRY_FAILED', samples[kind].hook_event_name), kind)
-    assert.deepEqual(shape(await enter('claude', kind, samples[kind], { dist: noParts })), expected(kind, 'ENTRY_LOAD'), kind)
+    // 部品を読み込めないことは、91 でランチャーに伝える。理由を添えるのも、種類ごとの値で終えるのも、ランチャー。
+    assert.deepEqual(shape(await enter('claude', kind, samples[kind], { dist: noParts })), { status: 91, stdout: '', stderr: '', called: false }, kind)
   }, 4)
 })
 
@@ -237,7 +240,7 @@ test('V100-08 判定を書く前の雛形は、調べたことにせず、守り
       const text = `[probe:probe-${kind}] 判定の結果は error（NOT_IMPLEMENTED 1 件）。`
       const expected = {
         advice: { status: 0, stdout: toUser(text), stderr: '' }, guard: { status: 2, stdout: '', stderr: text },
-        context: { status: 0, stdout: '', stderr: '[probe-context] not checked: NOT_IMPLEMENTED' }, lifecycle: { status: 0, stdout: '', stderr: '[probe-lifecycle] not checked: NOT_IMPLEMENTED' }
+        context: { status: 0, stdout: '', stderr: '[probe:probe-context] not checked: NOT_IMPLEMENTED' }, lifecycle: { status: 0, stdout: '', stderr: '[probe:probe-lifecycle] not checked: NOT_IMPLEMENTED' }
       }[kind]
       assert.deepEqual(shape(await enter(host, kind, samples[kind], { dist: built(host) })), { ...expected, called: false }, `${host} ${kind}`)
     }
@@ -247,7 +250,7 @@ test('V100-08 判定を書く前の雛形は、調べたことにせず、守り
 test('V100-08 雛形の入口は、ランチャーから起こしても同じ結果になる', async () => {
   const start = (host, way, kind) => {
     const at = path => `${forward(built(host))}/${path}`
-    const tail = [kind, at(entries[host]), `probe-${kind}`]
+    const tail = [kind, at(entries[host]), `probe-${kind}`, samples[kind].hook_event_name]
     const [file, args] = way === 'bash' ? [bash, ['-p', at('scripts/_shared/launch/launch.sh'), ...tail]]
       : ['C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', at('scripts/_shared/launch/launch.ps1'), ...tail]]
     return execute(file, args, { input: JSON.stringify(samples[kind]), cwd })

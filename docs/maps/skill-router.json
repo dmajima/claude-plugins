@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "a778a389b6a9d10cd91b72cdddeaf31aabe63aee",
-      "digest": "aa247f0bce88f4802eb43f75d3224e05362d0c05a5dd7b7260004c39e002cc76",
-      "files": 61,
-      "bytes": 543134,
+      "tree": "89d37f12620270d4a596ad3e1cef6b61cb2280d3",
+      "digest": "5c9e2fb06eae3118c4bc64692cbfaa573a4d1544fd20b97291ed52aef5ea40d9",
+      "files": 62,
+      "bytes": 554675,
       "features": [
         "skill:suggest-skill"
       ],
@@ -36,10 +36,10 @@
       ]
     },
     "codex": {
-      "tree": "098b798a5160ce4f5f930254722712cc19d95dc7",
-      "digest": "6e569e0c895005028cc9b48da8ee6fabf6279c8ffb703cb330e6af08979734cc",
-      "files": 65,
-      "bytes": 570030,
+      "tree": "5c48b6546d6bf67fb06242636013f5bb358a4f7f",
+      "digest": "01772ec8d0ba29cf88415d235fcf8cfb1086a50371041e9ec73583f1bc8a25f7",
+      "files": 67,
+      "bytes": 581884,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -58,10 +58,10 @@
       ]
     },
     "copilot": {
-      "tree": "9af6f4c673b28ef5de9c74e7056aba131c7f1600",
-      "digest": "2798fa36d7ba7bc1fbaff7ebca093368c9f3c7e9c1b93f5dea8404d9d2494555",
-      "files": 61,
-      "bytes": 543505,
+      "tree": "0eb42690123eb530ec5695def0cbd11438b8659f",
+      "digest": "999eecf95a0d8b863cd008d5b55e002c271fc291e4b6c66f764ed71f586248f9",
+      "files": 62,
+      "bytes": 555046,
       "features": [
         "skill:suggest-skill"
       ],
@@ -89,10 +89,10 @@
       ]
     },
     "claude-code": {
-      "tree": "df5f327c6ecc1c5c402b008a71677afcc2bcd93d",
-      "digest": "7e300bd582e929cb4fb8fc58548483aaf3caefc99f747363701dd082721968a4",
-      "files": 69,
-      "bytes": 575508,
+      "tree": "43d7950e768e0a389699e7086ccf74dfcb654f5d",
+      "digest": "1d09cfe3004fd8bf2409ff1da111d8637c8c2cf166f807cac34ea5d961ec780b",
+      "files": 71,
+      "bytes": 587332,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -137,7 +137,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "84d643caf4b344e5f2597e229b4dd4bdc630e30843ae07da8eeca7a09c0c6d05",
+      "sha256": "f1086b7116ab9b07cc3bab449aae90aae3d949d13a219dd8f14ab3ec51d42968",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -147,7 +147,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "c32f04fb57359e190a8310f5f7e4f974d594eecdc762f913aa2df79e9049e7f0",
+      "sha256": "7abc27db4985f232e39702581183b833e01cf3711b9dc96b0f25b2b4aa64ebf1",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -157,7 +157,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "da35470238748ad9702d31b34b4e8cf08a62d2a0e77081c38c4abb1b7b4a79d4",
+      "sha256": "538618e7a319369e329277ab728104e41f31c0503741d6f1002448b999a74ac9",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -167,7 +167,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "18812d7030bc71dae5d14a0dbb7d399729f38cda38ad9e6db9669da0e35a308e",
+      "sha256": "9824ed3c53466d734cd2339d46d604d59f80996d842441fbef3a6dbb55d47e7b",
       "mode": "100644",
       "from": "sources/skill-router/core/README.md",
       "how": "compose",
@@ -177,7 +177,7 @@
     },
     {
       "path": "com.openai/hooks/hooks.json",
-      "sha256": "270824b918af8241300424fcfa416e2640fc171b5e8b4c9666f87ac90e429411",
+      "sha256": "3109b216cfa2229ea2c17372dcdaa496d637ebc0cfdc1474544b9c48548ff9fd",
       "mode": "100644",
       "from": "client-adapters/codex/skill-router/hooks.json",
       "how": "compose",
@@ -190,8 +190,22 @@
       ]
     },
     {
+      "path": "com.openai/hooks/launch.txt",
+      "sha256": "3ef2b2b67d2b4ac34925d98b44267b9a7d9f54ad81a83d972f7c51ec1fd0dd89",
+      "mode": "100644",
+      "from": "sources/skill-router/core/features.json と client-adapters/codex/skill-router/hooks.json",
+      "how": "compose",
+      "features": [
+        "build-index",
+        "recommend"
+      ],
+      "targets": [
+        "codex"
+      ]
+    },
+    {
       "path": "com.openai/hooks/run.mjs",
-      "sha256": "92a4c0307804af6034e9032a67e6823dfbcb9957f5e68fe092d2fa5b03a686d7",
+      "sha256": "3e98d615f1081e8d91ff8b8bb17a55b0edaae8491bf773e8c61f343ad4d060ff",
       "mode": "100644",
       "from": "client-adapters/codex/skill-router/run.mjs",
       "how": "copy",
@@ -245,7 +259,7 @@
     },
     {
       "path": "hooks/hooks.json",
-      "sha256": "b2792257a11450f3726f1b7fe94b390910fc707bb9e043f90f80a8ecd5ca45f0",
+      "sha256": "cf43a98ad0918c67d053117048085b5d4ea5e71638feba8c99655f7a3d9c92f7",
       "mode": "100644",
       "from": "client-adapters/claude-code/skill-router/hooks.json",
       "how": "compose",
@@ -258,8 +272,22 @@
       ]
     },
     {
+      "path": "hooks/launch.txt",
+      "sha256": "3ef2b2b67d2b4ac34925d98b44267b9a7d9f54ad81a83d972f7c51ec1fd0dd89",
+      "mode": "100644",
+      "from": "sources/skill-router/core/features.json と client-adapters/claude-code/skill-router/hooks.json",
+      "how": "compose",
+      "features": [
+        "build-index",
+        "recommend"
+      ],
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
       "path": "hooks/run.mjs",
-      "sha256": "2a5ddc559d3e263425954655c17d317892db6d2d50270c719dcdc52d87723745",
+      "sha256": "18316f6460599149e24ed7f12aebd406203f6e794eded189aee65335e4f2594f",
       "mode": "100644",
       "from": "client-adapters/claude-code/skill-router/run.mjs",
       "how": "copy",
@@ -329,7 +357,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "2c342e3ca979f9f64050655995a5afdc7de8a5944d330c8bf8806860fdee5f59",
+      "sha256": "6836cfaa7904ceda8ad9734bf07ea5570952901312b5d37cfd2573b8ee29fa2f",
       "mode": "100644",
       "from": "client-adapters/claude-code/skill-router/host.md",
       "how": "copy",
@@ -339,7 +367,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "7c69877971d57663e22827677504ca67f552b8e0a6436c63bbb44cf1c311b113",
+      "sha256": "989085c4fa103cfb61ad5300186e7ec4c97603c7008ca28dcb3493cb3d73c991",
       "mode": "100644",
       "from": "client-adapters/codex/skill-router/host.md",
       "how": "copy",
@@ -434,7 +462,7 @@
     },
     {
       "path": "scripts/_shared/launch/entry.mjs",
-      "sha256": "4dd18606420d984982ef3b450180b31b0f6cec65e1b630910e4235689546097f",
+      "sha256": "00d04e586d0d80f098fa0deab05ed38edb8b0714470e55eeaf29d0fb97bd90b6",
       "mode": "100644",
       "from": "sources/_shared/launch/entry.mjs",
       "how": "share",
@@ -447,7 +475,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "bb742ed7037a46b93d5bc5ef374c606ebee9e69c9ec16727fc6962fee2005e9a",
+      "sha256": "f42a91dddcbb0c46ee10cc1b45a7ddb650bd2e3e5e215c9ba81c6ae85fff7231",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
@@ -460,9 +488,22 @@
     },
     {
       "path": "scripts/_shared/launch/launch.sh",
-      "sha256": "9bc7a0f1aec5a80705ed0f6085ef6804285e6f86725a3633d633a8147ca9e8d8",
+      "sha256": "521ff3d0b4161a5b823d26a4f9dea282190732675334202ca177d055a7e3fb1a",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.sh",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/launch/reasons.txt",
+      "sha256": "544d297e291377c7911368d972dbb9edeb525f632ea1518dc19ec31e2d914b57",
+      "mode": "100644",
+      "from": "sources/_shared/launch/reasons.txt",
       "how": "share",
       "targets": [
         "portable",
@@ -694,7 +735,7 @@
     },
     {
       "path": "scripts/commands/router.mjs",
-      "sha256": "e220c11495595c22fc9a1a38eef73657582b4ae6771df60c5f0c631c9810fd5f",
+      "sha256": "6b5ac9c4546ba5827526294d2e3d2920660ce4725aed9526dfea191608217c96",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/commands/router.mjs",
       "how": "copy",
