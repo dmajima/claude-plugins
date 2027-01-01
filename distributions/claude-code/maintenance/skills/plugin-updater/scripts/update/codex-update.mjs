@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { lstatSync, realpathSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
 import { area, openProject, refuseNested } from '../../../../scripts/_shared/work/repository.mjs'
 import { git, repositoryAbove } from '../../../../scripts/lib/git.mjs'
@@ -137,7 +137,8 @@ export function run(argv, command = cli) {
   return { ...plan, dryRun: false, result }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// 置き場所がリンクを通ると、起こされたときの綴りと、このファイルの実際のパスが違う。
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     const report = run(process.argv.slice(2))
     console.log(JSON.stringify(report))

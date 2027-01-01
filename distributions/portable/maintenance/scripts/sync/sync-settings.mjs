@@ -5,7 +5,7 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSy
 import { join, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { git as gitAt } from '../lib/git.mjs'
 import { locked } from '../lib/lock.mjs'
 
@@ -251,7 +251,8 @@ export function sync(argv, verify = validateCheckout) {
   return { ...plan, dryRun: false, backup: mutations.some(m => m.before !== null) ? backup : null }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// 置き場所がリンクを通ると、起こされたときの綴りと、このファイルの実際のパスが違う。
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try { console.log(JSON.stringify(sync(process.argv.slice(2)))) }
   catch (error) {
     console.error(error.reason ? `${error.reason}: ${error.message}`

@@ -2,7 +2,7 @@
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 class Invalid extends Error {}
 const fail = reason => { throw new Invalid('A-Sec/' + reason) }
@@ -58,7 +58,8 @@ export function enabledPlugins(text) {
   return { enabled, disabled, invalidValues, invalid }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// 置き場所がリンクを通ると、起こされたときの綴りと、このファイルの実際のパスが違う。
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     const file = process.argv[2] === '--user' ? profileFiles().user : resolve(process.argv[2])
     if (process.argv.length !== 3 || !['settings.json', 'settings.local.json'].includes(basename(file))) fail('path')

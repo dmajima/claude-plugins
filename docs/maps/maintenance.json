@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "35c2a07875a12f2aa209d38f26b147508a56b505",
-      "digest": "5c3e8ce57603f502bba57565358755e726a048b6a90dca0b71a81c16cfd6e6ad",
+      "tree": "d8125fdc8f3baadebed4a575285f914168ed14e2",
+      "digest": "a7b391840a9cdb40780ae148b49522c73d7597282d26433bd7a7379745876582",
       "files": 32,
-      "bytes": 173285,
+      "bytes": 173585,
       "features": [
         "skill:cleanup-workspace",
         "skill:sync-settings"
@@ -25,10 +25,10 @@
       ]
     },
     "codex": {
-      "tree": "99348cce2530f5b8ab41584e3752854aedba932e",
-      "digest": "d77386c4289dbb42c32da92a1b613807d1aeba521d89c823bf193289af70704f",
+      "tree": "e3c450df256b3e45b3b095979aa888e76feeb5ba",
+      "digest": "d429ae2c90e8f1cf3a6533044f7936b262e83979b204da4829efa274cc5ef7d5",
       "files": 54,
-      "bytes": 383295,
+      "bytes": 383895,
       "features": [
         "skill:cleanup-workspace",
         "skill:plugin-updater",
@@ -42,10 +42,10 @@
       ]
     },
     "copilot": {
-      "tree": "08ce96a0b84a1327121be3b63ac003f809306801",
-      "digest": "5720abd55305412192768901bdfa6e5ac8362533bc8f643ac0ceb56eba0dbd92",
+      "tree": "c7740b03523efaf021603246dc3a91ca09ce9c20",
+      "digest": "229e7eef6561954ae6e4b067c7076f9e3be017c36e84ec9b68dd5bea4f2a5d47",
       "files": 32,
-      "bytes": 173687,
+      "bytes": 173987,
       "features": [
         "skill:cleanup-workspace",
         "skill:sync-settings"
@@ -62,10 +62,10 @@
       ]
     },
     "claude-code": {
-      "tree": "12a3986fcdb9ad2bd1c3f36b51a785020d283888",
-      "digest": "f1817a2b3e03a68f9503e2e3847ab2135ef57a3c96aa49cdc6deb7ae065cb424",
+      "tree": "74143bd730c1c7c4b6b93af2b1e91543bf33dd4f",
+      "digest": "e9c5912db6e6675f3490f152ce8ae73fb1adf7ed59ed2c7e453a1b045ddd5871",
       "files": 62,
-      "bytes": 388464,
+      "bytes": 389064,
       "features": [
         "skill:cleanup-workspace",
         "skill:plugin-updater",
@@ -516,7 +516,7 @@
     },
     {
       "path": "scripts/cleanup/cleanup-config.mjs",
-      "sha256": "c42d9d4455d0b68421ac63caa85ae7fc37a557529677abb6623b6246bbe74f7a",
+      "sha256": "301feefdced3e98ca2977073f0ba663703dd32d9b4fed0de769844397f8387df",
       "mode": "100644",
       "from": "sources/maintenance/core/scripts/cleanup/cleanup-config.mjs",
       "how": "copy",
@@ -568,7 +568,7 @@
     },
     {
       "path": "scripts/sync/sync-settings.mjs",
-      "sha256": "caddb51cc9f8aeb7baa6b380b676f9f01814b6c0c076a98d3b771aaba919f994",
+      "sha256": "e861ed12b91837cc9d391d78513174a9466b15e1f3c90dc51a8bc7b2714a604e",
       "mode": "100644",
       "from": "sources/maintenance/core/scripts/sync/sync-settings.mjs",
       "how": "copy",
@@ -853,7 +853,7 @@
     },
     {
       "path": "skills/plugin-updater/scripts/update/codex-update.mjs",
-      "sha256": "11dc538d4ea0ce40dab68d3fb74f6216c0b5ba8915001b0f17854386585c30c9",
+      "sha256": "f3701878b075435f5b2149102718c579c327a2f3437e1bc5751d7e296f715062",
       "mode": "100644",
       "from": "sources/maintenance/core/skills/plugin-updater/scripts/update/codex-update.mjs",
       "how": "copy",
@@ -864,7 +864,7 @@
     },
     {
       "path": "skills/plugin-updater/scripts/update/enabled-plugins.mjs",
-      "sha256": "b787babfaa3f6548d56f8e94198b315f32e8691bf68c8f15f328716187053014",
+      "sha256": "af5ca150b2de441849e5d419b6e5666677439d884dc2808ef1bb590a17d24cb8",
       "mode": "100644",
       "from": "sources/maintenance/core/skills/plugin-updater/scripts/update/enabled-plugins.mjs",
       "how": "copy",

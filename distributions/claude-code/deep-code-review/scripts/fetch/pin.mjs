@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises'
+import { realpathSync } from 'node:fs'
 import { BlockList, isIP } from 'node:net'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const deny = new BlockList()
 for (const range of ['0.0.0.0/8','10.0.0.0/8','100.64.0.0/10','127.0.0.0/8','169.254.0.0/16',
@@ -30,7 +31,8 @@ export async function pin(url, allowed, resolve = lookup) {
   return hostname + ':' + (port || '443') + ':' + (isIP(ip) === 6 ? '[' + ip + ']' : ip)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// 置き場所がリンクを通ると、起こされたときの綴りと、このファイルの実際のパスが違う。
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     console.log(await pin(process.argv[2], process.argv[3]))
   } catch {

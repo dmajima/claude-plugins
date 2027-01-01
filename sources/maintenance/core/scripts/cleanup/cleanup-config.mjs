@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
 import { openProject, refuseNested } from '../_shared/work/repository.mjs'
 import { openStore } from '../_shared/work/storage.mjs'
 import { repositoryAbove } from '../lib/git.mjs'
@@ -84,7 +84,8 @@ export function configure(argv) {
   })
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// 置き場所がリンクを通ると、起こされたときの綴りと、このファイルの実際のパスが違う。
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try { console.log(JSON.stringify(configure(process.argv.slice(2)))) }
   catch (error) {
     // 理由コードは、共有の検査のものなら作業 ID と進捗の手順の 5 節で、LOCKED なら整理の手順で引ける。
