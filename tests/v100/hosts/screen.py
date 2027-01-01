@@ -45,7 +45,14 @@ def main() -> None:
         # Codex の、新しいモデルの案内。今のモデルを選ぶ。混んだ端末ではキーが届かないことがあるので、画面を見ながら押す。
         if "Use existing model" in text:
             process.write("\r" if "› 2. Use existing model" in text else "\x1b[B")
-    process.terminate(force=True)
+    try:
+        process.terminate(force=True)
+    except PermissionError:  # 1 度目の停止で終わりかけているものを、もう一度止めようとすると、Windows が断る。
+        ended = time.monotonic() + 10
+        while process.isalive():
+            if time.monotonic() > ended:
+                raise
+            time.sleep(0.1)
     print(text)
 
 
