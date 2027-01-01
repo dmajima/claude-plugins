@@ -46,7 +46,8 @@ REST API で操作するスキル。読み取り（タスク取得・CSV 化）�
 1. 対象の指定 — 次のいずれか（[references/procedures.md](references/procedures.md) セクション 1.1）:
    - A. シート URL（`https://{tenant}.pm.apps.worksap.com/wbs/project/{urlKey}/issue/{sheetCode}`）
    - B. tenant + projectId(UUID) + シート名 / sheetCode（任意）
-2. 対象テナントの認証情報（ログインメール + パスワード）— 本人が環境変数 `PB_EMAIL` と `PB_PASSWORD` に設定する
+2. 対象テナントの認証情報（ログインメール + パスワード）— 本人が、環境変数 `PB_EMAIL` と `PB_PASSWORD` に値を、
+   `PB_PASSWORD_HOST` にテナントのホスト（`{tenant}.pm.apps.worksap.com`）を設定する
    （[../../references/credentials-precheck.md](../../references/credentials-precheck.md) セクション 4.2）。本人が選んだ
    `credentials.json` の `hue-projectboard` エントリ（`domains` 合致）は、有無の確かめにだけ使う。
    未整備でも前提未達にはならない
@@ -75,7 +76,8 @@ REST API で操作するスキル。読み取り（タスク取得・CSV 化）�
 - 対象の `.agent/.local/work/<ID>/progress.md` を照合し、同じタスクの `workspace/`（`$WORK_DIR`）に venv を用意する。作業 ID を採れないときは採番せず、[指定されたフォルダ](references/setup.md#作業-id-を採れないとき)を使う。[環境構築手順](references/setup.md) に従い毎回専用の `$PB_DIR` を新設し、ログイン・取得・書き込みの作業先に指定する。作業フォルダが Git の除外の設定に入っていなければ、止めずに、ログイン済みのセッションが入ることを添えて警告する
 - URL 入力なら tenant / urlKey / sheetCode を抽出し、`scripts/resolve/urlkey.py` で UUID に変換する
 - Step 1 で確定したテナントを `PB_TENANT` に設定し、本人が設定した `PB_EMAIL` / `PB_PASSWORD` で
-  `scripts/auth/login.sh` を実行する（値を会話・ログに出さない）
+  `scripts/auth/login.sh` を実行する（値を会話・ログに出さない）。`PB_PASSWORD_HOST` がこのテナントのホストと違えば
+  ログインせずに止まるので、対象に合わせて設定・上書きせず、本人に組で設定し直してもらう
 
 ### 3. 操作種別判定
 

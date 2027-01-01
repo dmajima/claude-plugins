@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { accessSync, closeSync, constants, existsSync, openSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { isatty } from 'node:tty'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { gitEnvironment } from '../_shared/work/repository.mjs'
@@ -116,8 +117,9 @@ function run() {
     console.log('available')
     return
   }
+  // process.stdin に触れると、標準入力が待たない読み方に変わり、渡す側が遅いときに読めない。端末かどうかは、isatty で見る。
   check(cmd === 'save' && values.apply && Object.keys(values).length === 1 &&
-    positionals.length === 1 && validName(positionals[0]) && !process.stdin.isTTY)
+    positionals.length === 1 && validName(positionals[0]) && !isatty(0))
   const entry = positionals[0]
   const item = JSON.parse(readFileSync(0, 'utf8'))
   check(object(item) && validValue(item.value) && Array.isArray(item.domains) &&

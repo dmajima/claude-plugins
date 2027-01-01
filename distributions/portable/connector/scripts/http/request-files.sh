@@ -3,6 +3,7 @@
 set +x
 set -eu
 umask 077
+source "$(dirname "${BASH_SOURCE[0]}")/value-host.sh"
 NETRC=""; BODY=""; RESP=""; CONTENT_FILE=""; PATH_FILE=""
 TITLE_FILE=""; CURLCFG=""; HEADERS=""
 cleanup_secrets() {
@@ -20,6 +21,7 @@ chmod 600 "$RESP"
 prepare_netrc() {
   [[ "$TFS_HOST" =~ ^[A-Za-z0-9.-]+$ && -n "$TFS_USER" && -n "$TFS_PASS" && -z "$NETRC" ]] || return 1
   case "$TFS_USER$TFS_PASS" in (*$'\n'*|*$'\r'*) return 1 ;; esac
+  check_value_host TFS_PASS "$TFS_HOST" || return 1
   NETRC=$(mktemp)
   chmod 600 "$NETRC"
   printf 'machine %s\nlogin %s\npassword %s\n' "$TFS_HOST" "$TFS_USER" "$TFS_PASS" > "$NETRC"
@@ -60,6 +62,7 @@ prepare_backlog_url() {
   local path=$1 query=${2:-}
   [[ "$SPACE_HOST" =~ ^[A-Za-z0-9.-]+$ && -n "${APIKEY:-}" && "$APIKEY" != available && -n "$path" ]] || return 1
   case "$path$query$APIKEY" in (*[[:space:]]*|*'"'*|*'\'*) return 1 ;; esac
+  check_value_host APIKEY "$SPACE_HOST" || return 1
   if [[ -z "$CURLCFG" ]]; then
     CURLCFG=$(mktemp)
     chmod 600 "$CURLCFG"

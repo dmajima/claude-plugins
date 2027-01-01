@@ -9,4 +9,5 @@
 | スキルの起動（`invoke`、`Skill()`） | Skill ツールで `connector:<スキル名>` を起動し、`args` の文字列を渡す |
 | サブエージェントへの委譲（`Agent()`） | Agent ツールに、受け渡し手順の雛形を埋めた文を渡す |
 | 外部サービスの接続 | 認証済みの連携か、設定した MCP サーバーの道具を使う。接続の状態は `/mcp` で確かめられる。claude.ai の連携では、資料にある道具の名前の前に、Slack は `mcp__claude_ai_Slack__`、Google Drive は `mcp__claude_ai_Google_Drive__` が付く |
+| 認証値の環境変数 | 既定の設定では、シェルまで届く。届かないときは、本人に、`settings.json`（組織が配る設定も含む）の `env` で、同じ名前の変数を上書きしていないかを見直してもらう。代わりに、値を設定ファイルへ書かない |
 | シェル | Windows では Git Bash で動かす。Git Bash の無い Windows は対象外。PowerShell ツールから Python を起こすときだけ、[run_via_job.sh](../scripts/run_via_job.sh) を通す |

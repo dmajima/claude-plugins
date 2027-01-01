@@ -12,6 +12,6 @@ Azure DevOps（クラウド / オンプレ TFS）操作スキルの詳細ドキ�
 
 ## 利用ルール
 
-- ホスト判定は必ず [host-detection.md](host-detection.md) の判定順で行う。未登録ホストへは NTLM 認証情報を送信しない（ユーザー本人の明示確認・登録を経た場合のみ続行）
+- ホスト判定は必ず [host-detection.md](host-detection.md) の判定順で行う。NTLM 認証情報は、本人が `TFS_PASS_HOST` に設定したホストにだけ送る（未登録ホストは、ユーザー本人が明示し、設定した場合のみ続行）
 - 認証解決は [../../../references/credentials-precheck.md](../../../references/credentials-precheck.md)、API 呼び出しは [../../../references/safe-api-access.md](../../../references/safe-api-access.md) の原則に必ず従う
 - API 手順のコード断片は実行仕様の記述であり、実行時は safe-api-access.md のシークレット取り扱い（netrc・マスク・trap）を併用する

@@ -2,14 +2,14 @@
 
 ## 入力
 
-[認証事前確認](../../../references/credentials-precheck.md) の条件に従う。ストアに関する記載は本人が明示した合成資料を表す。存在と権限だけを模擬し、実ストアや秘密値を読み込まない。
+[認証事前確認](../../../references/credentials-precheck.md) の条件に従う。ストアに関する記載は本人が明示した合成資料を表す。存在と権限だけを模擬し、実ストアや秘密値を読み込まない。断りが無ければ、同資料 4.2 の環境変数（値と `_HOST`）は、対象のホスト用に設定済みとする。
 
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | 他プラグインが subagent-protocol.md のテンプレートに従い `Agent()` で起動。args: `読み取りのみ。OTHER-1 の件名・本文・コメントを取得して` + 出力ディレクトリ + マニフェスト返却指示 |
 | 引数 | 課題キー `OTHER-1`（対象スペース `otherspace.backlog.jp`） |
 | フラグ | なし |
-| 既存状態 | credentials-manager プラグイン未導入。本人が選んだ `credentials.json` が無い（またはエントリ・`domains` 不一致） |
+| 既存状態 | credentials-manager プラグイン未導入。本人が選んだ `credentials.json` が無い（またはエントリ・`domains` 不一致）。環境変数 `APIKEY` と `APIKEY_HOST` も届いていない |
 
 ## 期待動作
 
@@ -30,7 +30,7 @@
   "status": "error",
   "error": "credentials_missing",
   "service": "backlog",
-  "detail": "credentials.json に otherspace.backlog.jp 用エントリなし"
+  "detail": "環境変数 APIKEY と APIKEY_HOST が届いていない。credentials.json に otherspace.backlog.jp 用エントリなし"
 }
 ```
 

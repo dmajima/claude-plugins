@@ -86,7 +86,7 @@ sequenceDiagram
 
 | error | 意味 | 呼び出し元の復帰手順 |
 |-------|------|-------------------|
-| `credentials_missing` | 認証情報が解決できない（credentials.json 不在・エントリなし・`domains` 不一致・必須フィールド空。[credentials-precheck.md](credentials-precheck.md) セクション 5） | セクション 3.5 |
+| `credentials_missing` | 認証情報が解決できない（値か `_HOST` の環境変数が届いていない、`_HOST` が対象のホストと違う、指定されたストアに合う項目が無い。[credentials-precheck.md](credentials-precheck.md) セクション 5） | セクション 3.5 |
 | `mcp_unavailable` | MCP ツールが利用不可（Slack / Google Drive） | セクション 3.5 |
 | `auth_failed` | HTTP 401 / 403 を受領（認証情報はあるが無効・権限不足） | セクション 3.5（再取得） |
 | `unsupported_operation` | GitHub の操作に必要な機能がない | 当該操作のみ未実施。代替経路の選択は呼び出し元で本人に確認 |

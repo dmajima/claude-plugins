@@ -8,7 +8,7 @@
 2. 本人が今回明示した場合だけ、2.1 の既存ストアで、対象に合う項目があるかを確かめる。ホスト切替時に選択と権限を再確認する。ファイルやツールから値をモデルに読み込まない。
 3. 未解決なら API を呼ばず、対話ではセクション 4、委譲ではセクション 5 に従う。設定や認証情報を自動移行・共有しない。
 
-認証済み連携や CLI を使わないサービスでは、値を、本人が設定した環境変数（4.2）で渡す。ほかの渡し方は無い。変数が設定済みで、対象のホストを本人が明示していれば、ストアが無くても解決済みとして続ける。ストアに項目があっても、変数が設定されていなければ未解決として扱う。
+認証済み連携や CLI を使わないサービスでは、値を、本人が設定した環境変数（4.2）で渡す。ほかの渡し方は無い。値の変数と、その値を使うホストの変数（`_HOST`）が設定済みで、対象のホストと同じなら、ストアが無くても解決済みとして続ける（送り先が決まっているクラウドの Azure DevOps・Slack・Google Drive は、値の変数だけでよい）。ストアに項目があっても、変数が設定されていないか、ホストが違えば、未解決として扱う。
 
 ## 2. サービス別の確認対象
 
@@ -119,7 +119,7 @@
 
 GitHub は対象外。現在のホストの接続か本人が選択した CLI の認証を確認し、ストアの選択や保存を求めない。
 
-解決順序 1〜2 で認証情報が確認できない場合（credentials-manager 未導入かつ、credentials.json が存在しない / 対象エントリがない / `domains` 不一致 / 必須フィールドが空）と、値を渡す環境変数（4.2）が設定されていない場合は、**API を呼ばずに** 選択 UI または会話で取得方針を確認する。
+解決順序 1〜2 で認証情報が確認できない場合（credentials-manager 未導入かつ、credentials.json が存在しない / 対象エントリがない / `domains` 不一致 / 必須フィールドが空）と、環境変数（4.2）が設定されていないか、`_HOST` が対象のホストと違う場合は、**API を呼ばずに** 選択 UI または会話で取得方針を確認する。
 
 ### 4.1 方針の確認
 
@@ -145,18 +145,24 @@ UserChoice({
 
 | サービス | 本人の非公開端末で設定する値 | 環境変数 | 読む所 |
 |---|---|---|---|
-| Backlog | 対象スペースのホスト（例: `<space>.backlog.jp`）+ API キー（Backlog の個人設定 > API から発行） | `APIKEY` | [HTTP の共通処理](../scripts/http/request-files.sh) |
-| オンプレ TFS / Azure DevOps Server | TFS ホスト + ユーザー名 + パスワード | `TFS_USER`・`TFS_PASS` | [HTTP の共通処理](../scripts/http/request-files.sh) |
+| Backlog | 対象スペースのホスト（例: `<space>.backlog.jp`）+ API キー（Backlog の個人設定 > API から発行） | `APIKEY`・`APIKEY_HOST` | [HTTP の共通処理](../scripts/http/request-files.sh) |
+| オンプレ TFS / Azure DevOps Server | TFS ホスト + ユーザー名 + パスワード | `TFS_USER`・`TFS_PASS`・`TFS_PASS_HOST` | [HTTP の共通処理](../scripts/http/request-files.sh) |
 | クラウド Azure DevOps | 対話取得の対象外。`az login` の実行、または環境変数 `AZURE_DEVOPS_EXT_PAT` の設定を案内する（トークンの直接受領はしない） | `AZURE_DEVOPS_EXT_PAT`（`az login` を使わないときだけ） | Azure CLI |
-| HUE ProjectBoard | テナントホスト（`{tenant}.pm.apps.worksap.com`）+ ログインメール + パスワード | `PB_EMAIL`・`PB_PASSWORD` | [ログインの処理](../skills/projectboard/scripts/auth/login.sh) |
+| HUE ProjectBoard | テナントホスト（`{tenant}.pm.apps.worksap.com`）+ ログインメール + パスワード | `PB_EMAIL`・`PB_PASSWORD`・`PB_PASSWORD_HOST` | [ログインの処理](../skills/projectboard/scripts/auth/login.sh) |
 | Slack（フォールバック時） | API トークン（`xoxb-...` / `xoxp-...`） | `SLACK_TOKEN` | `slack` スキルの `references/mcp-fallback.md` の命令 |
 | Google Drive（フォールバック時） | OAuth2 Bearer トークン | `GOOGLE_DRIVE_TOKEN` | `google-workspace` スキルの `references/mcp-fallback.md` の命令 |
 
-ホストの名前（`SPACE_HOST`・`TFS_HOST`・`PB_TENANT`）は秘密値ではない。本人が明示した値と照合してから、処理を動かす側が設定する。
+`_HOST` の付く変数には、その値を使ってよいホストを 1 つだけ書く（例: `example.backlog.jp`、`tfs.example.local`、`<テナント>.pm.apps.worksap.com`）。秘密値ではない。スクリプトは、対象のホスト（`SPACE_HOST`、`TFS_HOST`、`PB_TENANT` から作るホスト）がこれと同じときだけ値を使う。違うか、設定が無ければ、何も送らずに止まる（区別しないのは大文字と小文字だけ）。
 
-1. 設定するのは本人。ホストを起動する端末で、起動の前に設定してもらう。起動した後に別の端末で設定しても届かないので、設定した端末からホストを起動し直し、依頼を続けてもらう。値が画面と履歴に残らない書き方は、Bash なら `read -rs APIKEY && export APIKEY`、PowerShell 7.1 以上なら `$env:APIKEY = Read-Host -MaskInput`（名前は表のものに替える）。
-2. API を呼ぶ前に、届いているかを、値を出さずに確かめる（`[[ -n "${APIKEY:-}" ]]` の終了コード）。ホストの設定によっては、名前に `KEY` や `TOKEN` を含む変数が、シェルへ渡らない。
-3. 届いていなければ、変数の名前と 1 を伝え、API を呼ばずに止まる。ストアのファイルやほかの場所から、値を取り出して代えない。
+- `_HOST` の変数は、本人だけが設定する。処理を動かす側は、届いていなくても、対象に合わせて設定も上書きもしない。コマンドの前に付けて渡すこともしない。
+- `SPACE_HOST`・`TFS_HOST`・`PB_TENANT` は、依頼の対象から、処理を動かす側が設定する。
+- 別のスペース・サーバー・テナントで使うときは、値と `_HOST` を、組で設定し直してもらう。
+
+1. 設定するのは本人。表の変数を全て、ホストを起動する端末で、起動の前に設定してもらう。起動した後に別の端末で設定しても届かないので、設定した端末からホストを起動し直し、依頼を続けてもらう。値が画面と履歴に残らない書き方は、Bash なら `read -rs APIKEY && export APIKEY`、PowerShell 7.1 以上なら `$env:APIKEY = Read-Host -MaskInput`（名前は表のものに替える）。`_HOST` は、`export APIKEY_HOST=example.backlog.jp` のように、そのまま書いてよい。
+2. API を呼ぶ前に、届いているかを、値を出さずに確かめる（`[[ -n "${APIKEY:-}" && -n "${APIKEY_HOST:-}" ]]` の終了コード）。`env` や `printenv` は値を表示するので使わない。
+3. 届いていなければ、変数の名前と 1 を伝え、API を呼ばずに止まる。ストアのファイルやほかの場所から、値を取り出して代えない。既定では届くが、利用者や組織の設定で、シェルへ渡す変数を絞っていると届かない。起動し直しても届かなければ、[ホスト別の補足](host.md)にある設定を見直してもらう。
+4. 端末から起動しないアプリ（デスクトップ版など）では、この形で渡せない。端末から起動する CLI で行うか、ホストの認証済みの連携を使ってもらう。値を設定ファイルに書く方法は勧めない。
+5. 設定した値は、ホストが動かす全ての命令（リポジトリのビルドや試験も）に引き継がれる。信頼できないリポジトリを開く会話では設定しない。終わったら、端末を閉じるか、`unset APIKEY`（PowerShell では `Remove-Item Env:APIKEY`）で消してもらう。
 
 ### 4.3 値の受領と取り扱い（MANDATORY）
 
@@ -197,7 +203,7 @@ API を一切呼ばずに終了する。セクション 4.1 のフォールバ�
   "status": "error",
   "error": "credentials_missing",
   "service": "<backlog|azure-tfs|projectboard|github|slack|google-drive>",
-  "detail": "<不足内容（例: credentials.json に <space>.backlog.jp 用エントリなし）>"
+  "detail": "<不足内容（例: 環境変数 APIKEY_HOST が届いていない。credentials.json に <space>.backlog.jp 用エントリなし）>"
 }
 ```
 
@@ -213,6 +219,7 @@ API を一切呼ばずに終了する。セクション 4.1 のフォールバ�
 | TFS で `value` のみあり `username` も `auth_method` も空 | username をユーザーに問い合わせ |
 | Backlog でエントリはあるが `domains` に対象スペースが含まれない | 対象スペース用の API キーをセクション 4 の対話取得フォールバックで確認する（**別スペースのキーを流用しない**） |
 | ProjectBoard でエントリはあるが `domains` に対象テナントが含まれない | 対象テナントの認証情報をセクション 4 の対話取得フォールバックで確認する（**別テナントへ流用しない**） |
+| `_HOST` の変数が、対象のホストと違う | 送らない。対象のホスト用の値と `_HOST` を、組で設定し直してもらう（**`_HOST` だけを対象に合わせて書き換えない**） |
 | クラウド ADO で `az` CLI 不在 | インストールを案内し、認証は `az login` をユーザーに促す |
 | 「もしかしたら別の保管場所にある」等の推測 | **禁止**。推測で API を呼ぶと誤った資格情報が外部に送信される可能性がある |
 

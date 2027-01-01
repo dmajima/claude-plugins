@@ -11,7 +11,7 @@ API 仕様の詳細は [api-spec.md](api-spec.md)（読み取り）/ [api-write.
 |---|---|
 | 作業先 | [環境構築手順](setup.md) で取得回を作成する。ログイン、取得、送信スクリプトの第 1 引数には専用の `$PB_DIR` を指定する。共有の `$WORK_DIR` は venv と取得回の管理に使う |
 | Cookie | `$PB_DIR/cookies.txt` を同じ取得回でのみ共有。相対パス `cookies.txt` 禁止 |
-| 認証値 | [認証の事前確認](../../../references/credentials-precheck.md) に従い、本人の非公開端末で `PB_TENANT` / `PB_EMAIL` / `PB_PASSWORD` を必要な処理だけに設定する。スクリプトから保管先を自動探索せず、引数、ログ、チャットに値を残さない。 |
+| 認証値 | [認証の事前確認](../../../references/credentials-precheck.md) に従い、本人の非公開端末で `PB_EMAIL` / `PB_PASSWORD` / `PB_PASSWORD_HOST` を設定してもらう。`PB_TENANT` は、確かめた対象から設定する。`PB_PASSWORD_HOST` は、処理を動かす側では設定も上書きもしない。スクリプトから保管先を自動探索せず、引数、ログ、チャットに値を残さない。 |
 | 機密マスク | ログ / 標準出力に Cookie 値・パスワード・トークンを出さない |
 | Python | venv の python を明示指定し、`-B` を付ける。先頭で `sys.stdout.reconfigure(encoding='utf-8')`。`open()` は `encoding='utf-8'` 明示 |
 
@@ -34,7 +34,7 @@ UUID=$("$PY" -B "${SKILL_DIR}/scripts/resolve/urlkey.py" "$URLKEY")
 ### 1.2 認証情報の取得とログイン
 
 1. 作業先に専用の取得回 `$PB_DIR` を作り、除外の設定に入っていなければ警告する（[取得回の作成](setup.md#取得回の作成)）。利用中のホストで [認証の事前確認](../../../references/credentials-precheck.md) を行う。本人の非公開端末で必要な処理にだけ環境変数を注入し、引数や会話に値を載せない。
-2. テナント `{tenant}.pm.apps.worksap.com` と `PB_TENANT` が本人の明示した対象に一致することを確認する。照合できない場合は停止する。
+2. テナント `{tenant}.pm.apps.worksap.com` と `PB_TENANT` が本人の明示した対象に一致することを確認する。照合できない場合は停止する。このホストが `PB_PASSWORD_HOST` と違えば、`login.sh` は何も送らずに終了コード 2 で止まる。
 3. ログイン実行:
 
 ```bash

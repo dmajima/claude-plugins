@@ -13,7 +13,7 @@
 - **会話出力のマスク**: コマンド・URL を会話出力へ転記する際は `apiKey=` 以降を `apiKey=***REDACTED***` に **完全置換** する（末尾文字も残さない）
 - **デバッグ禁止**: Backlog 呼び出しに `-L`（リダイレクト自動追従）/ `-v` / `--trace` 系を付けない。3xx が返った場合は異常として停止する（Backlog API は通常リダイレクトしない）
 
-[共通の一時ファイル管理](../../../references/safe-api-access.md) を読み込んだ専用シェルで、照合済みの `SPACE_HOST` と `APIKEY` を使用する。`EXTRA_QUERY` は空または `&` から始まるエンコード済みのパラメーターとする。
+[共通の一時ファイル管理](../../../references/safe-api-access.md) を読み込んだ専用シェルで、照合済みの `SPACE_HOST` と、本人が設定した `APIKEY`・`APIKEY_HOST` を使用する。`APIKEY_HOST` は、ここで設定も上書きもしない。`EXTRA_QUERY` は空または `&` から始まるエンコード済みのパラメーターとする。
 
 ```bash
 backlog_get "$API_PATH" "$EXTRA_QUERY"
@@ -221,4 +221,4 @@ backlog_file_headers
 
 - `404`: 課題キー誤り・アクセス権限なし（Backlog は権限なしも 404 を返す場合がある）
 - `429`: レート制限。`X-RateLimit-Reset` ヘッダを確認しバックオフ（[safe-api-access.md](../../../references/safe-api-access.md) セクション 5）
-- `401`: API キー無効。credentials.json の値の再確認をユーザーに依頼（リトライ禁止）
+- `401`: API キー無効。本人に、環境変数 `APIKEY` の値を確かめ、正しい値を設定し直した端末からホストを起動し直すよう依頼する（リトライ禁止）

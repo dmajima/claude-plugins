@@ -30,7 +30,7 @@ WBS タスクを操作するスキル。タスクの読み取り・追加・更�
 
 ### 事前準備（認証情報・任意）
 
-環境変数 `PB_EMAIL` と `PB_PASSWORD` に、対象テナントのログインメールとパスワードを設定してから、ホストを起動します（[設定のしかた](../../README.md#認証の準備)）。会話ではログインメールやパスワードを求めません。既存ストアを明示指定する場合は、対象と保存先を確認したうえで次の `hue-projectboard` エントリを設定します。ストアは登録の有無の確かめに使い、値は取り出しません。
+環境変数 `PB_EMAIL` と `PB_PASSWORD` に対象テナントのログインメールとパスワードを、`PB_PASSWORD_HOST` にテナントのホスト（`<テナント>.pm.apps.worksap.com`）を設定してから、ホストを起動します（[設定のしかた](../../README.md#認証の準備)）。会話ではログインメールやパスワードを求めません。既存ストアを明示指定する場合は、対象と保存先を確認したうえで次の `hue-projectboard` エントリを設定します。ストアは登録の有無の確かめに使い、値は取り出しません。
 
 ```json
 {
@@ -115,7 +115,7 @@ skills/projectboard/
     │   ├── cleanup_sensitive.sh      # 取得回の作成・後始末の入口
     │   └── run-dir.mjs               # 取得回の作成、専用ディレクトリの検証と定型ファイルの削除
     ├── auth/
-    │   ├── login.sh                  # フォームログイン（環境変数 PB_TENANT/PB_EMAIL/PB_PASSWORD）
+    │   ├── login.sh                  # フォームログイン（環境変数 PB_TENANT/PB_EMAIL/PB_PASSWORD/PB_PASSWORD_HOST）
     │   └── with_session.sh           # GET ラッパ（401 再ログイン + SPA 検知）
     ├── resolve/
     │   └── urlkey.py                 # urlKey ⇔ UUID（base62 + round-trip 自己検証）

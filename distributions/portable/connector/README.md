@@ -39,27 +39,35 @@ Backlog / Azure DevOps / GitHub / HUE ProjectBoard / ailead / Slack / Google Dri
 
 | サービス | 準備 |
 |---|---|
-| Backlog | 環境変数 `APIKEY` に、対象スペースの API キーを設定する。キーは Backlog の「個人設定 > API」で発行する |
+| Backlog | 環境変数 `APIKEY` に対象スペースの API キーを、`APIKEY_HOST` にそのスペースのホスト（例: `example.backlog.jp`）を設定する。キーは Backlog の「個人設定 > API」で発行する |
 | クラウドの Azure DevOps | `az login` を実行する（または、環境変数 `AZURE_DEVOPS_EXT_PAT`） |
-| オンプレミスの TFS | 環境変数 `TFS_USER` と `TFS_PASS` に、ユーザー名とパスワードを設定する |
+| オンプレミスの TFS | 環境変数 `TFS_USER` と `TFS_PASS` にユーザー名とパスワードを、`TFS_PASS_HOST` にサーバーのホスト（例: `tfs.example.local`）を設定する |
 | GitHub | ホストの GitHub 接続を使う。接続か、要る機能が無いときだけ、本人の選択で `gh` を使える |
-| HUE ProjectBoard | 環境変数 `PB_EMAIL` と `PB_PASSWORD` に、ログインメールとパスワードを設定する |
+| HUE ProjectBoard | 環境変数 `PB_EMAIL` と `PB_PASSWORD` にログインメールとパスワードを、`PB_PASSWORD_HOST` にテナントのホスト（`<テナント>.pm.apps.worksap.com`）を設定する |
 | ailead | 要らない（認証の要らない、外部共有リンクだけが対象） |
 | Slack・Google Drive | ホストの認証済みの連携を使う。連携が無いときだけ、環境変数 `SLACK_TOKEN`・`GOOGLE_DRIVE_TOKEN` に設定したトークンで、一部の操作を行える |
 
-環境変数は、ホストを起動する端末で、起動の前に設定します。起動した後に別の端末で設定しても、届きません。次の書き方なら、値が画面にもコマンドの履歴にも残りません（`APIKEY` は、上の表の名前に替えます）。
+`_HOST` の付く変数は、その値を送ってよいホストです。1 つだけ書きます。依頼の対象がこのホストと違うか、設定が無ければ、何も送らずに止まります。別のスペースやサーバーで使うときは、値と組で設定し直してください。
+
+環境変数は、ホストを起動する端末で、起動の前に設定します。起動した後に別の端末で設定しても、届きません。次の書き方なら、値が画面にもコマンドの履歴にも残りません（名前とホストは、上の表のものに替えます）。
 
 ```sh
 # Bash。貼り付けて Enter を押す
 read -rs APIKEY && export APIKEY
+export APIKEY_HOST=example.backlog.jp
 ```
 
 ```powershell
 # PowerShell 7.1 以上
 $env:APIKEY = Read-Host -MaskInput
+$env:APIKEY_HOST = 'example.backlog.jp'
 ```
 
-ホストの設定によっては、名前に `KEY` や `TOKEN` を含む変数が、コマンドへ渡りません。届いていなければ、その変数の名前を示して、接続する前に止まります。
+既定の設定では、ホストが動かすコマンドまで届きます（Claude Code と Codex で確かめています）。利用者や組織の設定で、渡す変数を絞っていると届きません。届いていなければ、その変数の名前を示して、接続する前に止まります。
+
+- 端末から起動しないアプリ（デスクトップ版など）では、この形で渡せません。端末から起動する CLI で行うか、ホストの認証済みの連携を使ってください。値を設定ファイルに書く方法は勧めません。
+- 設定した値は、ホストが動かす全てのコマンド（リポジトリのビルドや試験も）に引き継がれます。信頼できないリポジトリを開くときは、設定しないでください。
+- 終わったら、端末を閉じるか、`unset APIKEY`（PowerShell では `Remove-Item Env:APIKEY`）で消してください。
 
 認証情報のファイル（`credentials.json`）があるときは、対象のホストが登録されているかの確かめに使えます。使うのは、本人が今回それを指定したときだけです。値はファイルから取り出さないので、環境変数の設定は、このときも要ります。エントリの書き方と、ファイルの条件は [認証の事前確認](references/credentials-precheck.md) にあります。`credentials-manager` プラグインは任意で、無くても使えます。
 

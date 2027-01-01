@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "1189ece0baced84c31f1b9c4a359462e41c4c536",
-      "digest": "a1100e50f1c801baff8bd3bbe7d998a46050102ce5915463a5ddb62fc6028ad7",
-      "files": 100,
-      "bytes": 668426,
+      "tree": "cc6a12defbbc2552bf56f7b250df2419dbe73377",
+      "digest": "662d9281dcf24cbf9d3099050606d106834329228861b0c61854a90375f73f5e",
+      "files": 101,
+      "bytes": 677313,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -28,10 +28,10 @@
       ]
     },
     "codex": {
-      "tree": "f5ed6c57e6d6addde16cf9e8118ed3423804a2fc",
-      "digest": "0e51713acdce53e73cdad339ed26212974f0224899ae813eb2bfe037b5924a48",
-      "files": 100,
-      "bytes": 669205,
+      "tree": "c3bb285ce15677b4e21d212e9f03d09a8863f672",
+      "digest": "474e1795de5e6a7d7ab8262cdab6cc4f0a4b4b449023365cb1633ffef5552c3d",
+      "files": 101,
+      "bytes": 678130,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -51,10 +51,10 @@
       ]
     },
     "copilot": {
-      "tree": "20475ac079a51bfcca3c6f5cf4ddb9d54a21e543",
-      "digest": "d003568c544f54a4138cafa1f9b79f2e75a2e564217396600b421ef367f6d2d4",
-      "files": 100,
-      "bytes": 668799,
+      "tree": "ab75b0b3b71d3550fb700be3e1defa269a88f52c",
+      "digest": "33f993fd2e75a4885fc161f56fd7a2befcb306ac84e5043439855ba304a808e5",
+      "files": 101,
+      "bytes": 677662,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -74,10 +74,10 @@
       ]
     },
     "claude-code": {
-      "tree": "9c63c56db77fdbd3a4a3c27974230c5b11c512d6",
-      "digest": "c256c77cb0af33ec64b3d6303a0e1355230b1ed7671f6b3828093a2d25f1e612",
-      "files": 118,
-      "bytes": 696443,
+      "tree": "a7db0575d49156223cca50ed9659ac5e2a68c68d",
+      "digest": "14393767a1f430ed26633dffa11e3cd628a988bed55734970d49afc2336ad14d",
+      "files": 119,
+      "bytes": 705373,
       "features": [
         "skill:ailead",
         "skill:azure",
@@ -123,7 +123,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "9a9ae063739e019c5dde8b65c73d079f869f22588afe10df756ea1aef738bedf",
+      "sha256": "993a0a455ba202ce5ee6c4813eebf550a6053d6e70b8b4de8f0823d8ae924cea",
       "mode": "100644",
       "from": "sources/connector/core/README.md",
       "how": "compose",
@@ -133,7 +133,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "e8edb9c5c3ced9e2f30bed546abceed83d2de041301ff299a70db9ae32e353a8",
+      "sha256": "139ba3ec6405551ba45b47d5b36bca7dbef9d3645417dff45fc50eb64807b9d1",
       "mode": "100644",
       "from": "sources/connector/core/README.md",
       "how": "compose",
@@ -143,7 +143,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "bf32c5c27cd1f59d4f0ceb118ec3cf53b405c602a0119dd665cb1ed420b87918",
+      "sha256": "e8e4d3c2a0f46155af8eabf8e5b3f75104a00e6776ee141d1090dfa381fbe5ea",
       "mode": "100644",
       "from": "sources/connector/core/README.md",
       "how": "compose",
@@ -153,7 +153,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "4105af4fd62a88887157cc39c502604cb1e5bdb77b55ef7c6db804bc33a87d8a",
+      "sha256": "a8c758da9c3ba2226318f2842010aa6cdc833ecff10d571d039e5b37e6c6172b",
       "mode": "100644",
       "from": "sources/connector/core/README.md",
       "how": "compose",
@@ -399,7 +399,7 @@
     },
     {
       "path": "references/credentials-precheck.md",
-      "sha256": "76644f0e6c2cb97ed2fca8cdabeeec9a92eff41422301acbb08da6f91399219b",
+      "sha256": "0095d6b449f45ea5bf6facca760df6031a4fb6cfb4e5fcca9473aa330619a77b",
       "mode": "100644",
       "from": "sources/connector/core/references/credentials-precheck.md",
       "how": "copy",
@@ -425,7 +425,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "0450053f57d25ecf4b2177ae4d7eec9c6687d6c58927bb482a01a4e9cf313efb",
+      "sha256": "6d7fe13785e501728f19cc1da0832dc1ef4948c94d14f9c04cebc7e7db7d9e42",
       "mode": "100644",
       "from": "client-adapters/claude-code/connector/host.md",
       "how": "copy",
@@ -435,7 +435,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "47124a5e2e38c6791185cafea5f6d414a91a2f775428ed026c7a04a07ba0b692",
+      "sha256": "5ac0d422b58c449d190c7bc7e25d798f3af301bf2799808ebfa40989aa2c38db",
       "mode": "100644",
       "from": "client-adapters/codex/connector/host.md",
       "how": "copy",
@@ -445,7 +445,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "1ffcd28ee543c5e8c4c2d14106d81ab2ef586add084d9a4bdb1de51045a3a020",
+      "sha256": "df031226ee1024e7d24e731dabacc101a1c02fbf1939817a4c7b27982ff7e474",
       "mode": "100644",
       "from": "client-adapters/copilot/connector/host.md",
       "how": "copy",
@@ -455,7 +455,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "1fafed850eac7d7da10962bbef6f14b7d236d2cca94f090eb21dc2691f6b27f1",
+      "sha256": "82ffda8114295a14c42dcd3c4d52b54ce99ffa82abc1ee32dcd8d61fd4f736a8",
       "mode": "100644",
       "from": "client-adapters/portable/connector/host.md",
       "how": "copy",
@@ -530,7 +530,7 @@
     },
     {
       "path": "references/safe-api-access.md",
-      "sha256": "1ce56eead72dbf0cbda0878728d6fe16c83f9f6b99ed1617e8ddb6a8b285d04c",
+      "sha256": "a909761b51876cf31ed5dcfd715f4f9b493fee00f20eba5b3058d122d1a53d03",
       "mode": "100644",
       "from": "sources/connector/core/references/safe-api-access.md",
       "how": "copy",
@@ -543,7 +543,7 @@
     },
     {
       "path": "references/service-context.md",
-      "sha256": "21d512d424b6b64f04ac9b7b43d898cd349dc849141f00698ce13ccc6952f277",
+      "sha256": "462047aeda800c9e18c3ed74634e1ba71b52a9cd8239176552933d7027f57eaf",
       "mode": "100644",
       "from": "sources/connector/core/references/service-context.md",
       "how": "copy",
@@ -569,7 +569,7 @@
     },
     {
       "path": "references/subagent-protocol.md",
-      "sha256": "a65b691c48e73344669fd70a834bb0edfc4f9ed64976d0ae365f4a7ff8969185",
+      "sha256": "b44f23811bb048eff48c7f71eb2440f5bc360e32df05ca43a7ec90e492c97d3d",
       "mode": "100644",
       "from": "sources/connector/core/references/subagent-protocol.md",
       "how": "copy",
@@ -582,7 +582,7 @@
     },
     {
       "path": "scripts/CLAUDE.md",
-      "sha256": "d165280a8461cbf8300f578000921c38d714db1afaa0ce3c13e95dddeb4162aa",
+      "sha256": "6bc787662b407086f5905c4e8dd74b0c0db4a4fef041d769ac98d29fd0127a59",
       "mode": "100644",
       "from": "sources/connector/core/scripts/CLAUDE.md",
       "how": "copy",
@@ -829,7 +829,7 @@
     },
     {
       "path": "scripts/credentials/store.mjs",
-      "sha256": "365689b1a0579906a75097c7c18d72776ecbfd0729d46cb202d44f76fad9a1e3",
+      "sha256": "f38e0cbbdddaaf6f1c8a497d5322729913f5c338807662412d0f3551608164c3",
       "mode": "100644",
       "from": "sources/connector/core/scripts/credentials/store.mjs",
       "how": "copy",
@@ -842,9 +842,22 @@
     },
     {
       "path": "scripts/http/request-files.sh",
-      "sha256": "590236891932da17d66eb4555cd338e6b4eb8a1304c74f44f0f6ccb9fd7d353d",
+      "sha256": "49e3795ae91d7bc31dd4cb8ca6950165085cbcfad53790cd381f8c1464baa09e",
       "mode": "100644",
       "from": "sources/connector/core/scripts/http/request-files.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/http/value-host.sh",
+      "sha256": "707347249e7f7ff67843908582df40679d8d86d66f9949daf2f3873414fd0a84",
+      "mode": "100644",
+      "from": "sources/connector/core/scripts/http/value-host.sh",
       "how": "copy",
       "targets": [
         "portable",
@@ -1011,7 +1024,7 @@
     },
     {
       "path": "skills/azure/README.md",
-      "sha256": "816c35db7c68c357604d7efe841962fe010f7fff5ca37fae27aa5d01b9259a17",
+      "sha256": "33801a886adf95da1c964e635d3f8acd4365178f13b05db3cc3ebaa399563afa",
       "mode": "100644",
       "from": "sources/connector/core/skills/azure/README.md",
       "how": "copy",
@@ -1024,7 +1037,7 @@
     },
     {
       "path": "skills/azure/SKILL.md",
-      "sha256": "06f453cd55129c53a44a1c1aa7099bd26386fbc2a5798fa78cf15518d5e2498e",
+      "sha256": "79b51460721742b5efc8dab6d60eae445e91eb64e4a9ec0df83660ec33b73dbe",
       "mode": "100644",
       "from": "sources/connector/core/skills/azure/SKILL.md",
       "how": "copy",
@@ -1037,7 +1050,7 @@
     },
     {
       "path": "skills/azure/references/CLAUDE.md",
-      "sha256": "fb928f3041de1f6a7b0f8ef403c927c719c98e4d342b83f59730c26c32303571",
+      "sha256": "203eb45e48943226684b5c00ab2a0f227ddce7f1a2614e648059d3464c28c0f5",
       "mode": "100644",
       "from": "sources/connector/core/skills/azure/references/CLAUDE.md",
       "how": "copy",
@@ -1050,7 +1063,7 @@
     },
     {
       "path": "skills/azure/references/host-detection.md",
-      "sha256": "aa002bd67e8c9fc217f86b4ebb483d48facdc64847e8ff4a94efeeb9a5f3ad39",
+      "sha256": "51621741d5c45df79aa5b3df0a04638b2b6584b87677f5f44a2fd86027e6433c",
       "mode": "100644",
       "from": "sources/connector/core/skills/azure/references/host-detection.md",
       "how": "copy",
@@ -1102,7 +1115,7 @@
     },
     {
       "path": "skills/backlog/README.md",
-      "sha256": "bc7c42c4b1638e8ca3defe76198ddab1ac4ca9e7847917fc5d13548fe9d2f841",
+      "sha256": "e0b901d0257b38befa25ba31bf7a7c81f7f7a962c72f7de819bb742fda9765b5",
       "mode": "100644",
       "from": "sources/connector/core/skills/backlog/README.md",
       "how": "copy",
@@ -1115,7 +1128,7 @@
     },
     {
       "path": "skills/backlog/SKILL.md",
-      "sha256": "9d4e9a9b93276369a8c7df9556de9a124b38613ec02d2e39387ee0a233049a07",
+      "sha256": "bd633fcc90531218453d7b248954eb27a4b54b8ead9ea6ed41560281c71a100d",
       "mode": "100644",
       "from": "sources/connector/core/skills/backlog/SKILL.md",
       "how": "copy",
@@ -1128,7 +1141,7 @@
     },
     {
       "path": "skills/backlog/references/api-read.md",
-      "sha256": "f4f4bd25dc33af0b6e2a017cca50c0b29cbfe5e2c170285e0ed8898c7ecadbe7",
+      "sha256": "43efa35831737ec460798335a4ee5da25e6efb1ffe68040e885fa70c0db1430e",
       "mode": "100644",
       "from": "sources/connector/core/skills/backlog/references/api-read.md",
       "how": "copy",
@@ -1297,7 +1310,7 @@
     },
     {
       "path": "skills/projectboard/README.md",
-      "sha256": "63997f8a2d01be82f159430ae83e7d0e6e544208d9a2113f0621b3c6b849ede5",
+      "sha256": "d940d76a9a6a8bfeadf13e9dd64e85714f48396958882ecbc7b3c057ccc98f55",
       "mode": "100644",
       "from": "sources/connector/core/skills/projectboard/README.md",
       "how": "copy",
@@ -1310,7 +1323,7 @@
     },
     {
       "path": "skills/projectboard/SKILL.md",
-      "sha256": "53da3e1e8eb8f88b25abc61941eb375a71c9de9f79568356e223af7478e91100",
+      "sha256": "c47e597e05bfd8b7f5bc59bf702c73da0cc3983c0a6286f1545a79262c11175e",
       "mode": "100644",
       "from": "sources/connector/core/skills/projectboard/SKILL.md",
       "how": "copy",
@@ -1323,7 +1336,7 @@
     },
     {
       "path": "skills/projectboard/references/CLAUDE.md",
-      "sha256": "5750b7d583a92ee894edaa75eed539f521527d42ccb8d3481d3f674f970b4f7b",
+      "sha256": "f5fa2d89a4c3e4977046daa260fc1e9ff79865dd46683e8b80fcc928ebb19f11",
       "mode": "100644",
       "from": "sources/connector/core/skills/projectboard/references/CLAUDE.md",
       "how": "copy",
@@ -1336,7 +1349,7 @@
     },
     {
       "path": "skills/projectboard/references/api-spec.md",
-      "sha256": "0fa8bd0a6e76af59a6f9b92302747052ef4881de73ce896239c9e08e8558da3a",
+      "sha256": "c96c3f53cf02ff0632de37c6efd14d806640cca1a0a829d1bdd71989a230edf9",
       "mode": "100644",
       "from": "sources/connector/core/skills/projectboard/references/api-spec.md",
       "how": "copy",
@@ -1375,7 +1388,7 @@
     },
     {
       "path": "skills/projectboard/references/procedures.md",
-      "sha256": "cfcf2cb0cbf9528d1c499bddc863aac465f2f71dbf3f9c0740778a730703352f",
+      "sha256": "7267d1391f898c48657eb2952a2686f26e7fc4c4164051ba1d66bc3c8ec1baa3",
       "mode": "100644",
       "from": "sources/connector/core/skills/projectboard/references/procedures.md",
       "how": "copy",
@@ -1401,7 +1414,7 @@
     },
     {
       "path": "skills/projectboard/scripts/auth/login.sh",
-      "sha256": "fa41d4de289bacdefdd0c9c8e00d2e83a293741f5912dd20534c1fd894ebe2aa",
+      "sha256": "74eec72de02e4e0e64f4b29c8234c17bd6b6f5d42cc0851fe4c4801b51d0d425",
       "mode": "100644",
       "from": "sources/connector/core/skills/projectboard/scripts/auth/login.sh",
       "how": "copy",
