@@ -58,7 +58,7 @@ function workplace(t, { ignored = true } = {}) {
 }
 // 手順書のコードのうち、words を全て含む塊を 1 つ取り出し、変数に値を入れて Bash で動かす。before は命令の前に動かす行、flags は命令の末尾に足す指定。
 function documented(document, words, variables, { before = '', flags = '', ...options } = {}) {
-  const blocks = [...read(document).matchAll(/^```bash\r?\n([\s\S]*?)^```/gm)].map(([, code]) => code)
+  const blocks = [...read(document).matchAll(/^```(?:bash|sh)\r?\n([\s\S]*?)^```/gm)].map(([, code]) => code)
   const found = blocks.filter(code => words.every(word => code.includes(word)))
   assert.equal(found.length, 1, `${document} に、${words.join('・')} の命令が 1 つだけ要る`)
   const values = Object.entries({ PACKAGE_DIR: plugin, SKILL_DIR: dirname(dirname(at(document))), ...variables })
@@ -1178,10 +1178,12 @@ describe('connector 作業用の Python 環境', { concurrency: 4 }, () => {
   test('フォルダを尋ねられないときは、資料の命令で作った一時フォルダで、環境の準備から後始末まで進められる', async t => {
     const real = temporary(t, 'v100-connector-'), place = temporary(t, 'v100-connector-')
     linkDirectory(place, 'alias', real)
-    const made = await succeeds(documented('references/service-context.md', ['mktemp -d'], {}, { flags: '\nprintf %s "$SESSION_DIR"', env: { TMPDIR: slashed(join(place, 'alias')) } }))
-    assert.equal(dirname(made.stdout), real)
-    if (!windows) assert.equal(statSync(made.stdout).mode & 0o777, 0o700)
-    const WORK_DIR = join(made.stdout, 'workspace'), setup = 'skills/projectboard/references/setup.md'
+    assert.ok(read('references/service-context.md').includes('](../scripts/_shared/work/guide.md#一時フォルダを使うとき)の命令で'))
+    const TMP = join(place, 'alias')
+    const folder = (await succeeds(documented('scripts/_shared/work/guide.md', ['mkdtempSync'], {}, { env: { TMP, TEMP: TMP, TMPDIR: TMP } }))).stdout.trim()
+    assert.equal(dirname(folder), real)
+    if (!windows) assert.equal(statSync(folder).mode & 0o777, 0o700)
+    const WORK_DIR = join(folder, 'workspace'), setup = 'skills/projectboard/references/setup.md'
     const venv = environment(WORK_DIR)
     await succeeds(documented(setup, ['setup_venv.sh'], { WORK_DIR }, { flags: '--outside-git' }))
     const PB_RUN = (await succeeds(documented(setup, ['cleanup_sensitive.sh', '--create'], { WORK_DIR }))).stdout.trim()

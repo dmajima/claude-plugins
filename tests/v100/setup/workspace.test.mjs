@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, parse } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { otherOwnerProperties } from '../support/owner.mjs'
@@ -186,6 +186,8 @@ test('Git の外では、指定したフォルダの workspace だけを --outsi
     assert.equal(result.status, 1, `受け入れた: ${input}`)
     assert.match(result.stderr, reason)
   }
+  // 場所の変数が空のまま渡されると、ドライブかファイルシステムの直下を指す。
+  for (const input of ['workspace', 'workspace/extension-toolkit/workspace']) assert.match(outside(join(parse(folder).root, input)).stderr, /直下は使わない/, input)
   mkdirSync(join(plain, 'workspace/.venv'), { recursive: true })
   assert.match(outside(join(plain, 'workspace')).stderr, /Python の環境でない/)
   const alias = join(folder, '別名')
@@ -324,6 +326,14 @@ test('MSYS のパスの変換を止めた環境でも、環境の準備を始め
   for (const name of ['setup_venv.sh', 'teardown_venv.sh']) {
     const result = spawnSync(bash, ['--noprofile', '--norc', join(dirname(script), name).replaceAll('\\', '/')], { cwd: root, encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1', MSYS2_ARG_CONV_EXCL: '*' } })
     assert.deepEqual([result.status, /使い方/.test(result.stderr)], [2, true], result.stderr)
+  }
+})
+
+test('場所の変数が空のまま渡されたら、Git Bash でも、Git の導入先の下と取り違えずに止まる', { skip: !existsSync(bash) && 'bash が無い' }, () => {
+  for (const name of ['setup_venv.sh', 'teardown_venv.sh']) for (const kept of [{}, { MSYS_NO_PATHCONV: '1', MSYS2_ARG_CONV_EXCL: '*' }]) for (const empty of ['/workspace', '/workspace/extension-toolkit/workspace']) {
+    const result = spawnSync(bash, ['--noprofile', '--norc', join(dirname(script), name).replaceAll('\\', '/'), '-WorkDir', empty, '--outside-git'], { cwd: root, encoding: 'utf8', env: { ...process.env, ...kept } })
+    assert.equal(result.status, 1, `${name} ${empty} ${result.stdout}`)
+    assert.match(result.stderr, /場所の変数が空/, name)
   }
 })
 

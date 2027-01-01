@@ -3,9 +3,11 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { linkDirectory } from '../support/links.mjs'
+import { temporary } from '../support/repo.mjs'
 import { environment, home, project, standard, wide, windows, work } from './bench.mjs'
 
 const toolkit = fileURLToPath(new URL('../../../sources/extension-toolkit/core', import.meta.url))
@@ -76,6 +78,27 @@ for (const [name, program, { options, assign, finish }] of shells()) {
     run(commandIn(guide, 'update'))
     for (const row of [`- 目的・完了条件${wide}目的`, `- 完了${wide}済んだこと`, `- 次の作業${wide}次の行動`]) {
       assert.ok(progress().includes(row + '\n'), row)
+    }
+  })
+}
+
+for (const [name, program, { options, finish }] of shells()) {
+  const env = { ...process.env, ...environment }
+  const found = !spawnSync(program, [...options, 'exit 0'], { env, windowsHide: true, stdio: 'ignore' }).error
+  test(`V100-15 一時フォルダを作る命令は、${name} でも、環境の準備にそのまま渡せる実際のパスを返す`, { skip: !found && 'このシェルが入っていない' }, t => {
+    const lines = readFileSync(guide, 'utf8').split('\n').filter(line => line.startsWith('node -p '))
+    assert.equal(lines.length, 1)
+    const real = temporary(t), place = temporary(t)
+    linkDirectory(place, '別名', real)
+    const TMP = join(place, '別名')
+    // 後の 2 つは、Git Bash が、引数の綴りを Windows の綴りに直すのを止める設定。
+    for (const kept of [{}, { MSYS_NO_PATHCONV: '1', MSYS2_ARG_CONV_EXCL: '*' }]) {
+      const made = spawnSync(program, [...options, lines[0] + finish], { cwd: home, encoding: 'utf8', windowsHide: true, env: { ...env, TMP, TEMP: TMP, TMPDIR: TMP, ...kept } })
+      assert.equal(made.status, 0, made.stderr)
+      const folder = made.stdout.trim()
+      assert.equal(dirname(folder), real)
+      const checked = spawnSync(process.execPath, [join(toolkit, 'scripts/setup/check-workspace.mjs'), join(folder, 'workspace'), '--outside-git'], { cwd: home, encoding: 'utf8', windowsHide: true })
+      assert.equal(checked.status, 0, checked.stderr)
     }
   })
 }

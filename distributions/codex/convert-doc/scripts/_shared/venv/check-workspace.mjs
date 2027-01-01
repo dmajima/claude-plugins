@@ -47,6 +47,7 @@ const placesOf = (workspace, top) => [...(isScoped(workspace) ? [join(top, 'work
 function verifyOutside(workspace, stop) {
   const folder = isScoped(workspace) ? resolve(workspace, '../../..') : dirname(workspace)
   if (basename(workspace) !== 'workspace') stop('<指定したフォルダ>/workspace でない')
+  if (dirname(folder) === folder) stop('ドライブかファイルシステムの直下は使わない。場所の変数が空になっていないかを確かめる')
   const given = lstatSync(folder, { throwIfNoEntry: false })
   if (!given) stop('指定したフォルダが無い')
   if (given.isSymbolicLink() || realpathSync.native(folder) !== folder) stop('リンクか別の綴りを通っている')

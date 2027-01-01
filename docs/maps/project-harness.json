@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "a3d4b59b8c22c3dab66b8bce743d0a085f02017e",
-      "digest": "30f4ce3fbb3c0b8e49d2060daae6085634fb0b4e1df19a2cb7f42c1bca6bc7fe",
+      "tree": "a37a78d93d63bb96d4ed6fc903f3052d0220e644",
+      "digest": "d75d945bf80083c9f9b6b2a7a63ee275405664445a768a1240ee0dcafbc58428",
       "files": 92,
-      "bytes": 838230,
+      "bytes": 839521,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -30,10 +30,10 @@
       ]
     },
     "codex": {
-      "tree": "6611dbb1041e6183d3ff6dc71277ee868347f052",
-      "digest": "c54a4b812163e1c5807e1855c0485d2555a8d19deadb0c8a167da2fbc639d8d9",
+      "tree": "c82cacb3eb476289ea58fa49021503c828f2a927",
+      "digest": "751c4ac7a4dcbde881f29c9a34b0ec6875fc7cbf1a549a83f7bdefc8ab14016e",
       "files": 95,
-      "bytes": 846920,
+      "bytes": 848211,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -52,10 +52,10 @@
       ]
     },
     "copilot": {
-      "tree": "83e56bc0d273f56e4be128522fd9f31e675ee91c",
-      "digest": "9bb4f390d215ff0b89029680b8bddfc8d1effde7b0ee60f051d89f0f446f457b",
+      "tree": "2870dcea68602de3604314fbe77885f215ede006",
+      "digest": "0481699976ac460881b20aad86289d5a193ce87cd5054482514efa019417b58e",
       "files": 92,
-      "bytes": 838645,
+      "bytes": 839936,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -77,10 +77,10 @@
       ]
     },
     "claude-code": {
-      "tree": "900c316dbff3186f2c7accb22595228985114c1c",
-      "digest": "8dd1f995a55d8eb67561c1c719611102acc38273418f984d38e51812d54d3d76",
+      "tree": "3fa218a5546cbe2a328fa2bda361f85f0ba6234b",
+      "digest": "3d4ae7ac07e56f6d51bdf067e2e8f45d879421154d6d183ba1275dbf93178313",
       "files": 98,
-      "bytes": 857213,
+      "bytes": 858504,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -772,7 +772,7 @@
     },
     {
       "path": "scripts/_shared/work/guide.md",
-      "sha256": "a904aba07ecb1c4223301e167ecdbf967f88fce478d8509aa1c6cd6bab661b98",
+      "sha256": "599c49e44ae8f1d95c7719aa5c92e363d2f2f899cdf6f65e26047954187409e1",
       "mode": "100644",
       "from": "sources/_shared/work/guide.md",
       "how": "share",
