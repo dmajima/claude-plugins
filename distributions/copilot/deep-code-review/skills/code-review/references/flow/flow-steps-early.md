@@ -59,7 +59,7 @@
 
 ## Step 1: スコープ確定
 
-対象範囲をユーザー指示・引数から特定。比較ブランチは **`origin/develop` → `origin/main` → `origin/master`** の順で自動判定（`scope-detection.md` セクション 1.2 参照）。ブランチの上にいない状態、コミットの無いリポジトリ、Git の外では、[対象の決め方](../../../../references/without-task-id.md#対象の決め方) の順で決める。
+対象範囲をユーザー指示・引数から特定。比較ブランチは **`origin/develop` → `origin/main` → `origin/master`** の順で自動判定（`scope-detection.md` セクション 1.2 参照）。ブランチの上にいない状態、コミットの無いリポジトリ、Git の外では、[対象の決め方](../../../../references/without-task-id.md#対象の決め方) の順で決める。履歴の浅い取り出しでは、ブランチの上でも止まらずに、[履歴が足りないとき](../../../../references/without-task-id.md#履歴が足りないとき) に従う。
 
 | ユーザー指示の例 | 解釈 | 取得方法 |
 |---|---|---|

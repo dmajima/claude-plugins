@@ -45,7 +45,7 @@
 | 36 | [case-36_added_ignore_line_not_reviewed.md](case-36_added_ignore_line_not_reviewed.md) | 採番のときに足した `.gitignore` の 1 行を、レビュー対象に数えない | 対話 |
 | 37 | [case-37_node_not_permitted.md](case-37_node_not_permitted.md) | `node` の実行が許可されない（記録をせずに最後まで行う） | 非対話 |
 | 38 | [case-38_team_review_relayed.md](case-38_team_review_relayed.md) | 担当どうしが連絡できないときのチームレビュー（補足に行い方があるホストで、主担当が仲立ちする） | 対話 |
-| 39 | [case-39_scope_without_task.md](case-39_scope_without_task.md) | 比較先か直近のコミットが無い場所での、対象の決め方（履歴の浅い取り出し・コミットの無いリポジトリ・Git の外） | 非対話 |
+| 39 | [case-39_scope_without_task.md](case-39_scope_without_task.md) | 比較先か、直近のコミットの差分が無い場所での、対象の決め方（履歴の浅い取り出し・コミットの無いリポジトリ・Git の外・CI の書き換え） | 非対話 |
 
 ## ケースファイルの構成
 

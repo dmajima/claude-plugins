@@ -65,7 +65,8 @@
 | 54 | [case-54_worktree_left_unfinished.md](case-54_worktree_left_unfinished.md) | 使われている作業ツリーが途中の状態で残る | SKIPPED と、残っているパス、続けるための手順。 |
 | 55 | [case-55_worktree_user_files_kept.md](case-55_worktree_user_files_kept.md) | 片付ける作業ツリーの中に、利用者のものがある | 更新済みのパスと、隣へ移したフォルダのパス。 |
 | 56 | [case-56_worktree_path_too_long.md](case-56_worktree_path_too_long.md) | Windows で、作業ツリーのパスが長すぎる | SKIPPED と、パスが長すぎること。 |
-| 57 | [case-57_without_task_id.md](case-57_without_task_id.md) | 作業 ID を採れない場所での PR レビュー | 統合サマリと投稿の候補。作業ツリーは SKIPPED、投稿は 0 件。 |
+| 57 | [case-57_without_task_id.md](case-57_without_task_id.md) | 作業 ID を採れない場所での PR レビューと投稿 | 対話では、重ならない分だけを承認を得て投稿する。非対話では候補だけ。作業ツリーは SKIPPED。 |
+| 58 | [case-58_resume_posting_without_record.md](case-58_resume_posting_without_record.md) | 記録の無い会話で、途中だった投稿の続き | 投稿 0 件。始め直すかの選択。 |
 
 ## ケースファイルの構成
 

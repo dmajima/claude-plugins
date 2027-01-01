@@ -106,7 +106,7 @@ Step 8.5（state.yaml 出力）の詳細は `${SKILL_DIR}/references/state/state
 
 ### 対象と統合結果の確認
 
-- 対象の指定がなければ[比較範囲](references/flow/scope-detection.md)を解決する。作業ブランチでは、確認できるリモート参照から比較先を選び、選択理由を残す。対象や基準を一意に決められない場合は停止する。ブランチの上にいない状態（CI の取り出しに多い）、コミットの無いリポジトリ、Git の外では、[対象の決め方](../../references/without-task-id.md#対象の決め方) の順で決める。
+- 対象の指定がなければ[比較範囲](references/flow/scope-detection.md)を解決する。作業ブランチでは、確認できるリモート参照から比較先を選び、選択理由を残す。対象や基準を一意に決められない場合は停止する。ブランチの上にいない状態（CI の取り出しに多い）、コミットの無いリポジトリ、Git の外では、[対象の決め方](../../references/without-task-id.md#対象の決め方) の順で決める。履歴の浅い取り出しでは、ブランチの上でも止まらずに、[履歴が足りないとき](../../references/without-task-id.md#履歴が足りないとき) に従う。
 - 仕様を確認するときは[入力候補](references/state/inputs-management.md)を調べる。チケットの手掛かりがなければ、仕様書パス、口頭説明、仕様確認不要の選択肢を示す。非対話では質問を省略し未確認範囲を残す。
 - 言語ごとに[プロファイル](../../references/language-detection.md)を照合する。未収録の言語はその旨と、プロジェクト規約・汎用観点に限定した範囲を報告する。
 - [統合手順](references/flow/flow-steps-review.md)と[重要度・信頼度の規則](../../references/severity-ranking.md)を用い、重複統合、重要度の下限確認、低信頼指摘の選別を経てから件数と判定を確定する。削除側で失われた防御も統合対象とする。

@@ -411,20 +411,33 @@ describe('deep-code-review 比べる相手と、読んでよい資料', { concur
     }
   })
 
-  // 対象の決め方（scope-detection.md の 1.5 と 1.6）が頼る事実を、CI と同じ取り出し方で確かめる。
-  test('CI の取り出しでも、ブランチを切らずに比較先を選んで差分を取れる。履歴が浅ければ、取れないと分かり、履歴を足せば取れる', async t => {
-    const area = temporary(t, 'v100-ci-'), origin = join(area, 'origin'), merged = 'refs/remotes/pull/1/merge', changed = ['変更1.txt', '変更2.txt']
+  // 作業 ID を採れないときの手順書に書いた命令を、そのまま動かす。part を含む命令は、1 つに決まる。
+  const documented = part => {
+    const found = [...new Set([...readText(plugin, 'references/without-task-id.md').matchAll(/`(git [^`]+)`/g)].map(match => match[1]).filter(command => command.includes(part)))]
+    assert.equal(found.length, 1, `${part} を含む命令: ${found.join(' と ')}`)
+    return found[0]
+  }
+  const perform = (root, command) => launch(bash, ['-c', command], { cwd: root, env: { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: windows ? 'NUL' : '/dev/null' } })
+  // 差分に出たファイル。命令が失敗すれば、その終了コード。
+  const changedBy = async (root, command) => {
+    const { code, stdout } = await perform(root, command)
+    return code || [...stdout.matchAll(/^\+\+\+ b\/(.*)$/gm)].map(match => match[1])
+  }
+  const base = async root => { const { code, stdout } = await sh('scripts/scope/select-base.sh', [], { cwd: root }); return code ? 'なし' : stdout.trim() }
+
+  test('CI の取り出しでも、ブランチを切らずに、手順書の命令で差分を取れる。履歴が浅ければ取れないと分かり、履歴を足せば取れる', async t => {
+    const area = temporary(t, 'v100-ci-'), origin = join(area, 'origin'), changed = ['変更1.txt', '変更2.txt'], latest = ['後から.txt']
     const save = (...files) => { for (const file of files) { write(origin, file, file + '\n'); commit(origin, file) } }
+    const merge = (into, other, name) => { git(origin, 'checkout', '-q', '--detach', into); git(origin, 'merge', '-q', '--no-ff', '-m', name, other); git(origin, 'update-ref', `refs/pull/1/${name}`, 'HEAD') }
     mkdirSync(origin)
     initialize(origin)
     save('初め.txt')
     git(origin, 'checkout', '-q', '-b', 'feature')
     save(...changed)
     git(origin, 'checkout', '-q', 'main')
-    save('後から.txt')
-    git(origin, 'checkout', '-q', '--detach')
-    git(origin, 'merge', '-q', '--no-ff', '-m', 'PR のマージの版', 'feature')
-    git(origin, 'update-ref', 'refs/pull/1/merge', 'HEAD')
+    save(...latest)
+    merge('main', 'feature', 'merge')
+    merge('feature', 'main', 'reverse')
     git(origin, 'checkout', '-q', 'main')
     const take = (label, ref, ...fetch) => {
       const root = join(area, label)
@@ -436,29 +449,67 @@ describe('deep-code-review 比べる相手と、読んでよい資料', { concur
       assert.equal(git(root, 'branch', '--show-current'), '', label)
       return root
     }
-    const pull = `+refs/pull/1/merge:${merged}`, heads = '+refs/heads/*:refs/remotes/origin/*'
-    const base = async root => { const { code, stdout } = await sh('scripts/scope/select-base.sh', [], { cwd: root }); return code ? 'なし' : stdout.trim() }
-    const files = (root, ...args) => git(root, ...args).split('\n').filter(Boolean)
-    const readable = (root, name) => { try { return git(root, 'rev-parse', '--verify', '--quiet', name) !== '' } catch { return false } }
+    const heads = '+refs/heads/*:refs/remotes/origin/*', pull = name => `+refs/pull/1/${name}:refs/remotes/pull/1/${name}`
+    const compared = async root => changedBy(root, documented('...HEAD').replace('<比較先>', await base(root)))
+    const last = root => changedBy(root, documented('HEAD~1 HEAD'))
+    const deepen = async root => assert.equal((await perform(root, documented('--unshallow'))).code, 0)
+    // 履歴が浅く、親を読めない。手順書の 2 つの命令で見分けられ、git show は全てのファイルを追加として出す。
+    const assertCut = async (root, parents) => {
+      assert.equal((await perform(root, documented('--is-shallow-repository'))).stdout.trim(), 'true')
+      assert.equal((await perform(root, documented('cat-file'))).stdout.split('\n').filter(line => line.startsWith('parent ')).length, parents)
+      assert.equal(typeof await last(root), 'number')
+      assert.ok((await changedBy(root, documented('git show'))).includes('初め.txt'))
+    }
 
-    const full = take('履歴の全部', merged, 'origin', heads, pull)
-    assert.equal(await base(full), 'origin/main')
-    assert.deepEqual(files(full, 'diff', '--name-only', 'origin/main...HEAD'), changed)
+    const full = take('履歴の全部', 'refs/remotes/pull/1/merge', 'origin', heads, pull('merge'))
+    assert.deepEqual([await base(full), await compared(full)], ['origin/main', changed])
     // 既定のブランチのコミットを直に取り出すと、比較先との差分は空になる。直近のコミットを見る。
     git(full, 'checkout', '-q', '--detach', 'origin/main')
-    assert.deepEqual([await base(full), files(full, 'diff', '--name-only', 'origin/main...HEAD'), files(full, 'diff', '--name-only', 'HEAD~1', 'HEAD')], ['origin/main', [], ['後から.txt']])
+    assert.deepEqual([await compared(full), await last(full)], [[], latest])
 
-    // 比較先が無くても、マージの版の 1 つ目の親があれば、PR の差分を取れる。git show には、競合の無いマージの差分が出ない。
-    const two = take('深さ 2', merged, '--depth=2', 'origin', pull)
-    assert.deepEqual([await base(two), files(two, 'show', '--format=', '--name-only', 'HEAD'), files(two, 'diff', '--name-only', 'HEAD~1', 'HEAD')], ['なし', [], changed])
+    // 比較先が無くても、マージの版の親があれば、PR の差分を取れる。git show には、競合の無いマージの差分が出ない。
+    const two = take('深さ 2', 'refs/remotes/pull/1/merge', '--depth=2', 'origin', pull('merge'))
+    assert.deepEqual([await base(two), await changedBy(two, documented('git show')), await last(two)], ['なし', [], changed])
+    // PR の版に比較先を取り込んだマージでは、2 つ目の親と比べる。
+    const reverse = take('逆の順', 'refs/remotes/pull/1/reverse', '--depth=2', 'origin', pull('reverse'))
+    assert.deepEqual([await last(reverse), await changedBy(reverse, documented('HEAD^2 HEAD'))], [latest, changed])
 
-    // 深さ 1 では、親を読めない。git show は、全てのファイルを追加として出すので、対象にできない。
-    const one = take('深さ 1', merged, '--depth=1', 'origin', pull)
-    assert.deepEqual([await base(one), readable(one, 'HEAD~1'), git(one, 'rev-parse', '--is-shallow-repository')], ['なし', false, 'true'])
-    assert.equal(git(one, 'cat-file', '-p', 'HEAD').split('\n').filter(line => line.startsWith('parent ')).length, 2)
-    assert.ok(files(one, 'show', '--format=', '--name-only', 'HEAD').includes('初め.txt'))
-    git(one, 'fetch', '-q', '--unshallow', 'origin')
-    assert.deepEqual([await base(one), files(one, 'diff', '--name-only', 'origin/main...HEAD')], ['origin/main', changed])
+    const one = take('深さ 1', 'refs/remotes/pull/1/merge', '--depth=1', 'origin', pull('merge'))
+    assert.equal(await base(one), 'なし')
+    await assertCut(one, 2)
+    await deepen(one)
+    assert.deepEqual([await base(one), await compared(one)], ['origin/main', changed])
+
+    // 既定のブランチを深さ 1 で取り出すと、比較先はあるのに差分が空で、直近のコミットも読めない。
+    const tip = take('既定のブランチ', 'refs/remotes/origin/main', '--depth=1', 'origin', '+refs/heads/main:refs/remotes/origin/main')
+    assert.deepEqual([await base(tip), await compared(tip)], ['origin/main', []])
+    await assertCut(tip, 1)
+    await deepen(tip)
+    assert.deepEqual(await last(tip), latest)
+
+    // push で始まる CI は、作業用のブランチの上で、そのブランチだけを浅く取り出す。
+    const pushed = take('push', 'refs/remotes/origin/feature', '--depth=1', 'origin', '+refs/heads/feature:refs/remotes/origin/feature')
+    git(pushed, 'checkout', '-q', '-B', 'feature')
+    assert.equal(await base(pushed), 'なし')
+    await assertCut(pushed, 1)
+    await deepen(pushed)
+    assert.deepEqual([await base(pushed), await compared(pushed)], ['origin/main', changed])
+  })
+
+  test('認証情報のファイルは、手順書の命令で、値を出さずに名前だけを見分けて外せる。日本語の名前も、そのまま出る', async t => {
+    const root = temporary(t, 'v100-名前-'), secrets = ['.env', '設定 [1]/.env']
+    initialize(root)
+    // git の既定では、英数字のほかの名前を "\350…" の形で出す。
+    git(root, 'config', 'core.quotepath', 'true')
+    for (const path of [...secrets, '設計.md']) write(root, path, `${path} の値\n`)
+    const names = async command => { const { code, stdout } = await perform(root, command); assert.equal(code, 0); return stdout.split('\n').filter(Boolean).sort() }
+    const all = ['.gitignore', '設計.md', ...secrets].sort()
+    assert.deepEqual(await names(documented('ls-files --others')), all)
+    git(root, 'add', '-A')
+    assert.deepEqual(await names(documented('--staged --name-only')), all)
+    const [, one] = /('[^']*<ファイル>')/.exec(documented('<ファイル>'))
+    const { code, stdout } = await perform(root, documented('<ファイル>').replace(one, () => secrets.map(path => one.replace('<ファイル>', () => path)).join(' ')))
+    assert.deepEqual([code, secrets.filter(path => stdout.includes(`${path} の値`)), stdout.includes('設計.md の値')], [0, [], true])
   })
 
   test('資料は、ルートの中の通常のファイルだけを読む', async t => {

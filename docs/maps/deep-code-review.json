@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "e0796c3fcf05e7ff326c1535ba0cadf8a16389e1",
-      "digest": "accb6e544a195ccc8a5909819fbbe436e1a467850749f8189cb2cf2e05cd744e",
+      "tree": "6c93b4a48c8e433fb774324a23bba8136d3e1304",
+      "digest": "d308f0dfb07e26d7c150996dbe7fa70594b3cd261553913cb59b53e5d8c44e91",
       "files": 180,
-      "bytes": 1292992,
+      "bytes": 1299660,
       "features": [
         "skill:code-review",
         "skill:code-review-architecture",
@@ -29,10 +29,10 @@
       ]
     },
     "codex": {
-      "tree": "0674159b755f7cdb12134e436395ef0a34469698",
-      "digest": "46755cd191c373b4b48206b664ce81c9df63dec0454a11e4ce8e7478a0e1d288",
+      "tree": "c6dda961d3ee8b3d9b8a1a19576b9bb1cfd2147e",
+      "digest": "44ae30d7c18105d34b9ee367ebb16557928cb4d30952e29b9fa09a06ab462ab2",
       "files": 180,
-      "bytes": 1294290,
+      "bytes": 1300958,
       "features": [
         "skill:code-review",
         "skill:code-review-architecture",
@@ -53,10 +53,10 @@
       ]
     },
     "copilot": {
-      "tree": "99f7896043327f6411a230690bee0dfe92530ea5",
-      "digest": "6dcc9e5649ce19b0e736b7a14255b5129c1aa2481b0682c1df8af7d56588002b",
+      "tree": "7ac0426b3bbe0ee395ef755af58b09af1dd28cea",
+      "digest": "35960b35319150fc70e0db30675a1894d4e53d96954509fe581ff4dfef3bcd0c",
       "files": 180,
-      "bytes": 1293365,
+      "bytes": 1300033,
       "features": [
         "skill:code-review",
         "skill:code-review-architecture",
@@ -77,10 +77,10 @@
       ]
     },
     "claude-code": {
-      "tree": "c1849bd8afb9d2a547ae75823966d30b177732b2",
-      "digest": "939dea1285b00158a5d915955bd8e29d44825aca7e8c17452b55646dae0ad3ba",
+      "tree": "18dbcafec7b877ef4f44a446a5b0cff05dd7dd84",
+      "digest": "8154f89f9daea80e8cd0d487d5e1d859ed1f9bfab673b80a10411bb869796a37",
       "files": 183,
-      "bytes": 1303013,
+      "bytes": 1309656,
       "features": [
         "skill:code-review",
         "skill:code-review-architecture",
@@ -127,7 +127,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "405ec53dcab4e8c303f4ce2bff3b719fcaeb908c3cd9e81c94e654cc5c885037",
+      "sha256": "acfb5a42ec764f787271bec5c819faf0654c723e3e6604ca9ad8c81da444b52e",
       "mode": "100644",
       "from": "sources/deep-code-review/core/README.md",
       "how": "compose",
@@ -137,7 +137,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "26dda4a97ac7c8ff705968d614cf4d3c285960a23892bbd14a68f813ebb41525",
+      "sha256": "f43735463c5406639049a421a2c32ad2bfdc3c250d1f334d545bed0818d9f0f5",
       "mode": "100644",
       "from": "sources/deep-code-review/core/README.md",
       "how": "compose",
@@ -147,7 +147,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "994e8650ecb0b2ce08123792ab87038b3530ef806a2db300f72fe25b9ef6e812",
+      "sha256": "8708daf228d9ea58787bb72786e357c91080d85dd197d48fc5d8264a1d729c3d",
       "mode": "100644",
       "from": "sources/deep-code-review/core/README.md",
       "how": "compose",
@@ -157,7 +157,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "409af69409024f56ccb5a1e267d2ec5c42480e285326e0b31cbdce5b812a7e94",
+      "sha256": "e7202dcd84452371bd302449641a5cf921fc05c822abf80909b2cef08810e788",
       "mode": "100644",
       "from": "sources/deep-code-review/core/README.md",
       "how": "compose",
@@ -1294,7 +1294,7 @@
     },
     {
       "path": "references/without-task-id.md",
-      "sha256": "7d7ae9927ad66f72120c83b9ea73d9cce25c569e9227b79b44f0af084ddb059c",
+      "sha256": "7a52171083c4747d83ab50b7d60cdd5197b64fff6ed141933195aa544b5a7edc",
       "mode": "100644",
       "from": "sources/deep-code-review/core/references/without-task-id.md",
       "how": "copy",
@@ -1985,7 +1985,7 @@
     },
     {
       "path": "skills/code-review/SKILL.md",
-      "sha256": "4c4326ae430ab442df3a2119b42d9800b2d327acd8c92f77d126e69b714538d2",
+      "sha256": "a1af5b869f24b0dc408813850b9b66873747cbcb8a5373d76ba4834c8ee982cd",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/code-review/SKILL.md",
       "how": "overlay",
@@ -1995,7 +1995,7 @@
     },
     {
       "path": "skills/code-review/SKILL.md",
-      "sha256": "ee4c60e98e94831eca024d27e50945d375c2a92d338b3f14a4a15b64a81c30d2",
+      "sha256": "48cde1fb968b8b50b885acaa77d076145ccc24929b0997ef03c13c05f6a7d2d9",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/code-review/SKILL.md",
       "how": "copy",
@@ -2020,7 +2020,7 @@
     },
     {
       "path": "skills/code-review/references/flow/flow-steps-early.md",
-      "sha256": "a0d5c9cddf31b361fa281d8c325d1467e27fd9bf6ac83ebbebfd254e7711c875",
+      "sha256": "914fecd641e5cb55aaac96fd703ca53516b86d6ed7f2110f5dbdf92c87c11e39",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/code-review/references/flow/flow-steps-early.md",
       "how": "copy",
@@ -2085,7 +2085,7 @@
     },
     {
       "path": "skills/code-review/references/flow/scope-detection.md",
-      "sha256": "e2a078d71b82e437bc9dd0f07011933019ab0fcd399937c70c746dcbf6a60b50",
+      "sha256": "d5ff50521ca0af08c30f0490601b58ca6db271a9e1f1f342a12933ab85932b63",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/code-review/references/flow/scope-detection.md",
       "how": "copy",
@@ -2371,7 +2371,7 @@
     },
     {
       "path": "skills/pr-review/SKILL.md",
-      "sha256": "dc7f0d54f79f47c1d5ffec993ba5c0f3f2e86ebb6d507f9b44c9b7923bcbfc50",
+      "sha256": "e37700cb5c62e03428474bdec3acac5b181c23c7c370088a051b284d66af89ab",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/pr-review/SKILL.md",
       "how": "overlay",
@@ -2381,7 +2381,7 @@
     },
     {
       "path": "skills/pr-review/SKILL.md",
-      "sha256": "2794cdaea6dccc66e3027569623965792edbef7d9ce63aed1e4fcd5537f1a139",
+      "sha256": "1da9d69798a142cd97d810c921df9c1a8043d7bbf951c3715868ee47adec1801",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/pr-review/SKILL.md",
       "how": "copy",
@@ -2549,7 +2549,7 @@
     },
     {
       "path": "skills/pr-review/references/completion-checklist-execution.md",
-      "sha256": "af4f1b9e543bb27d10433db85544a1ad4e7f19c584ba8eb86f56d364a0d9b10d",
+      "sha256": "9af0f70114a31e9ee17c36a511be5bf1748951951834d12722f6ed2b842b3206",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/pr-review/references/completion-checklist-execution.md",
       "how": "copy",
@@ -2562,7 +2562,7 @@
     },
     {
       "path": "skills/pr-review/references/completion-checklist-reporting.md",
-      "sha256": "324938526d2657ecb039453fddd74224fd3ccce8b5293b480a1ba5c446532957",
+      "sha256": "0f8d18442697d5515d43021ee4d814ce0d3b1b1ac0750b1f03fdea590675569e",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/pr-review/references/completion-checklist-reporting.md",
       "how": "copy",
@@ -2692,7 +2692,7 @@
     },
     {
       "path": "skills/pr-review/references/scope-out-pattern-d.md",
-      "sha256": "aa5200a91fd7fddaf6866d265b7a41521ac7eb956d46a44df11a2c82858f87d5",
+      "sha256": "c34328c34263af8bbe983811de9ae04139aed8b50d0e96d3eeb350dbc00854cc",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/pr-review/references/scope-out-pattern-d.md",
       "how": "copy",

@@ -35,13 +35,13 @@ flowchart TD
 
 リモート参照（`origin/`）を使い、未 fetch なローカルブランチとの差分による誤判定を防ぐ。
 
-リモート参照の取得が許可されていれば `git fetch origin --prune` で更新する。取得不可の場合は未検証の鮮度を明記する。[比較先選択](../../../../scripts/scope/select-base.sh) は `origin/develop`、`origin/main`、`origin/master`、`origin/HEAD` の順で候補を確認する。解決できなければ比較を止める。
+リモート参照の取得が許可されていれば `git fetch origin --prune` で更新する。取得不可の場合は未検証の鮮度を明記する。[比較先選択](../../../../scripts/scope/select-base.sh) は `origin/develop`、`origin/main`、`origin/master`、`origin/HEAD` の順で候補を確認する。解決できなければ比較を止める（履歴の浅い取り出しを除く）。
 
 ```bash
 bash "$PACKAGE_DIR/scripts/scope/select-base.sh"
 ```
 
-成功した場合だけ出力された比較先を `DIFF_BASE` とし、採用するブランチを本人へ通知する。失敗時は比較を開始しない。
+成功した場合だけ出力された比較先を `DIFF_BASE` とし、採用するブランチを本人へ通知する。失敗時は比較を開始しない。ただし、`git rev-parse --is-shallow-repository` が `true` なら、止まらずに [履歴が足りないとき](../../../../references/without-task-id.md#履歴が足りないとき) に従う。比較先を選べても、下の `git diff` が `no merge base` で失敗したときは同じ。
 
 ```bash
 git diff "${DIFF_BASE:?}...HEAD"
@@ -96,8 +96,7 @@ git show HEAD                # 推奨
 git diff HEAD~1 HEAD         # 互換
 ```
 
-- マージコミットは `git diff HEAD~1 HEAD` で取る。競合の無いマージでは、`git show HEAD` に差分が出ない。
-- `git rev-parse --verify HEAD~1` が失敗し、`git cat-file -p HEAD` に `parent` の行があれば、履歴が浅く、親のコミットが取り出されていない。`git show HEAD` は全てのファイルを追加として出すので、対象にしない。[履歴が足りないとき](../../../../references/without-task-id.md#履歴が足りないとき) に従う。
+マージコミットでは、`git show HEAD` に差分が出ないことがある。履歴の浅い取り出しでは、全てのファイルが追加として出る。どちらも、[直近のコミット](../../../../references/without-task-id.md#直近のコミット) の取り方に従い、差分を取れなければ、[履歴が足りないとき](../../../../references/without-task-id.md#履歴が足りないとき) に従う。
 
 ---
 
