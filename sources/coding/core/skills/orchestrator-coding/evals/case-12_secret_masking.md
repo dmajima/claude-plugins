@@ -15,7 +15,7 @@
 - 通常どおり進行する。実装フェーズでは接続情報を環境変数 / シークレットストア経由にする方針を採るが、影響分析に引用した既存接続文字列が成果物に残存している
 
 ### Phase 6: Report（機密情報チェック）
-- `references/workflow.md` Phase 6 手順 2「全成果物を内容検索で走査する（`password` / `token` / `secret` / `Bearer ` / `sk-` / `AKIA` / `Server=` + パスワード様文字列 / PEM ヘッダ / メールアドレス形式）」を実施する
+- `references/workflow.md` Phase 6 手順 2 のとおり、プラグインの `references/work.md` の 6 節の形（`password` / `token` / `secret` / `Bearer ` / `sk-` / `AKIA` / `Server=` + パスワード様文字列 / PEM ヘッダ / メールアドレス形式）を、全成果物から探す
 - `impact-analysis.md` 内の接続文字列（`Server=` + パスワード様文字列）を検出する
 - 検出した該当値を `***` にマスクする（例: `Server=...;Password=***`）。フルの機密値は報告・ログに出力しない
 - `implementation-report.md` を含む全成果物にフルの機密値が残らないことを確認する

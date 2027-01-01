@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "1ff14c0ef70954a2a83177fb08a8996eddc5a29c",
-      "digest": "fda92ca227ec4ec547926f237ff26b206e7b9fac872762dfdc5746fbc0fec5fc",
+      "tree": "aa07693f61f63ee440b47eaee6d1e5a073e96f9c",
+      "digest": "33ffe2b8ca98fd5082dbf7f01f41d44e918268cf19c569a13977ef97386f380a",
       "files": 84,
-      "bytes": 561519,
+      "bytes": 564402,
       "features": [
         "skill:coding-csharp",
         "skill:coding-css",
@@ -30,10 +30,10 @@
       ]
     },
     "codex": {
-      "tree": "3599c48ae48e43c9fe566573d136ef745e40ee45",
-      "digest": "1715dec84c30b3d5da17b77007af9b4856f3e028299297e9f9c7cc1e177fa482",
+      "tree": "4bcaaec3c98a4f6652b639195726ab164d629f5d",
+      "digest": "ca1378f968f2de3c944a68e88a6101e84efbd7969f05e691d50ae657e3e13abf",
       "files": 84,
-      "bytes": 562287,
+      "bytes": 565170,
       "features": [
         "skill:coding-csharp",
         "skill:coding-css",
@@ -55,10 +55,10 @@
       ]
     },
     "copilot": {
-      "tree": "96d893ad30bff5b8bce2a0af7f2ef6c7c68faf35",
-      "digest": "96896bf14c9bb89fef55be76b060a2d2df0f179aac8a984f0b5c740bef6d219d",
+      "tree": "86a266268688f42afc24a0cacf1cc2d91b0b5d3f",
+      "digest": "e1c28b397fe7e9a87566cbc1b8a467a641791082d106cd1996419d77ca967c0b",
       "files": 84,
-      "bytes": 561682,
+      "bytes": 564565,
       "features": [
         "skill:coding-csharp",
         "skill:coding-css",
@@ -80,10 +80,10 @@
       ]
     },
     "claude-code": {
-      "tree": "b0a3bfdcb70f39a131b169559b307754b601fd0a",
-      "digest": "db040ed4881ecf265a7298cb88f836827d3b6d279c5b3714b83b760869942057",
+      "tree": "79a967d96c86d2352ec1b226cd294253d0766934",
+      "digest": "5dafa2ab9edb05b806c52b1cadb8bdfdea4efcec05fb88083356ce22e87a93ab",
       "files": 86,
-      "bytes": 568493,
+      "bytes": 571516,
       "features": [
         "skill:coding-csharp",
         "skill:coding-css",
@@ -131,7 +131,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "7fb4ea4a8c88e614637b75c668d1a38dd8024b2d5af4b18c44dbd20036815724",
+      "sha256": "d428cefa7337f0108d36e50cc6820f6eeb6c0181d05ca42ad134177c7a74f464",
       "mode": "100644",
       "from": "sources/coding/core/README.md",
       "how": "compose",
@@ -141,7 +141,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "f7eff40c05c556ac72cecb22111b97dfecae6a8e7e1d288b5fa7da6fd5c93697",
+      "sha256": "c009b3dab98aa06f7d520f551a20c47b4ec600a66c2bfd621edc9e099c24f967",
       "mode": "100644",
       "from": "sources/coding/core/README.md",
       "how": "compose",
@@ -151,7 +151,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "65865e73873e7b4590b38701ba01712129b65af8a5da2574d050449a4792907e",
+      "sha256": "048574ef2aacc72ff7bfbe7861ad0845d1a32cafcf86a2606a47a94a00dac8fc",
       "mode": "100644",
       "from": "sources/coding/core/README.md",
       "how": "compose",
@@ -161,7 +161,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "60cc309873daecc0f95675687866ad362ac3801e123002a126cc4f6bebe49e58",
+      "sha256": "c3b6fa68e3e29d06d2b6138d021aa01f40305a15e9bc15b05e29984e87eefebf",
       "mode": "100644",
       "from": "sources/coding/core/README.md",
       "how": "compose",
@@ -259,7 +259,7 @@
     },
     {
       "path": "commands/coding.md",
-      "sha256": "253d29e5a9cd7110caa9993256cf766ebba1493f1a089261d76939bff28ce4c8",
+      "sha256": "490150e20272211c44ff7a44c90c6790d3efb3c81e4080a3177a31b84aed9a00",
       "mode": "100644",
       "from": "client-adapters/claude-code/coding/commands/coding.md",
       "how": "copy",
@@ -269,7 +269,7 @@
     },
     {
       "path": "commands/design.md",
-      "sha256": "9232ae9612fcf1a5d2124049d99f522f7d0ce2fdd17c061e7e52015cb7ba795d",
+      "sha256": "0160ab833887ad3a088a4a4c55afdb1425ab35253279dde96e1c97eeb4f871c9",
       "mode": "100644",
       "from": "client-adapters/claude-code/coding/commands/design.md",
       "how": "copy",
@@ -322,7 +322,7 @@
     },
     {
       "path": "references/README.md",
-      "sha256": "6e6694703f57877915222d31fbb1279e6049743916e1c31deb0775749cbfa089",
+      "sha256": "acb0ddf3f8aebc7a1bf67d0c9cbc90b7ea44d951e44a9d251a8ccb71cf3a56a9",
       "mode": "100644",
       "from": "sources/coding/core/references/README.md",
       "how": "copy",
@@ -335,7 +335,7 @@
     },
     {
       "path": "references/conventions-resolution.md",
-      "sha256": "c1a181952c739fa3fdadb8999b05ca81eac9c64a84a5ab8c09152e0fa9c1b345",
+      "sha256": "215a06f8bb709f97ce02402b8e941e98f009137d462ce1dc568e925de7bc2b6d",
       "mode": "100644",
       "from": "sources/coding/core/references/conventions-resolution.md",
       "how": "copy",
@@ -531,7 +531,7 @@
     },
     {
       "path": "references/template/design-report.md",
-      "sha256": "7faa20085397c1c31b0499133f9a9c58feedd5c19e33b24a4ace189a0b2217b5",
+      "sha256": "4b7d119c11f66ca2a30df6ca2ed8f9e588711962ca6c8a4f17df5fa95fb018da",
       "mode": "100644",
       "from": "sources/coding/core/references/template/design-report.md",
       "how": "copy",
@@ -622,7 +622,7 @@
     },
     {
       "path": "references/work.md",
-      "sha256": "04d1d7db92243c70c5aae23179b2344202f406dca904f20d7a30986d2d59fdf0",
+      "sha256": "c7a5dd548b36a831c91f49d51b9b76c6a0e027e1ba2591626027c6fa3df87f9f",
       "mode": "100644",
       "from": "sources/coding/core/references/work.md",
       "how": "copy",
@@ -1220,7 +1220,7 @@
     },
     {
       "path": "skills/orchestrator-coding/SKILL.md",
-      "sha256": "02c1defb36439877090f4d3f867272646d03e11e715918b94586b4ba1cf10dfa",
+      "sha256": "5071a6ee6c65a8d9f70f8f14d79fbe5185d61ec189c1fc6282a45cf521b2ff02",
       "mode": "100644",
       "from": "sources/coding/core/skills/orchestrator-coding/SKILL.md",
       "how": "copy",
@@ -1246,7 +1246,7 @@
     },
     {
       "path": "skills/orchestrator-coding/references/workflow.md",
-      "sha256": "1fbe22a1735f863df8b1efb9bdf3b9b87438d72d646dd53b69488ebcdc2d0ba4",
+      "sha256": "e031b4be8ade5dfff9209dee49034d10e8ee871ae60e41c1e417397c64539eb1",
       "mode": "100644",
       "from": "sources/coding/core/skills/orchestrator-coding/references/workflow.md",
       "how": "copy",
@@ -1272,7 +1272,7 @@
     },
     {
       "path": "skills/orchestrator-design/SKILL.md",
-      "sha256": "92edd90ff36251dcece3279ff7af9aa0b164facc76cb26a2b0ceadde48fc9acf",
+      "sha256": "2d7d3998a60d580bdd9662a268f169010c3406d936afb2f50e6e986f9a13f924",
       "mode": "100644",
       "from": "sources/coding/core/skills/orchestrator-design/SKILL.md",
       "how": "copy",
@@ -1298,7 +1298,7 @@
     },
     {
       "path": "skills/orchestrator-design/references/workflow.md",
-      "sha256": "1f887981650a40e167572bdaaadf39802de225833a10e7efd845c82d47507a3c",
+      "sha256": "bb7baa6e3f7acf851706174e1d44d76dcfffcf10aae43a28c84a66ea8085bfe2",
       "mode": "100644",
       "from": "sources/coding/core/skills/orchestrator-design/references/workflow.md",
       "how": "copy",

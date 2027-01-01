@@ -15,8 +15,8 @@
 - 通常どおり設計を進める。設計方針としては接続情報を環境変数 / シークレットストア経由にすることを推奨するが、構成例に記した接続文字列が `implementation-design.md` に残存している
 
 ### Phase 4: Report（機密情報チェック）
-- `references/workflow.md` Phase 4 手順 2「全成果物を内容検索で走査し（`password` / `token` / `secret` / `Bearer ` / `sk-` / `AKIA` / PEM ヘッダ等）、検出時は `***` にマスクする」を実施する
-- `implementation-design.md` 内の接続文字列（`Password=` = `password` パターンに一致）を検出する
+- `references/workflow.md` Phase 4 手順 2 のとおり、プラグインの `references/work.md` の 6 節の形（実装 WF と同じ一覧）を、全成果物から探す
+- `implementation-design.md` 内の接続文字列（`Server=` + パスワード様文字列）を検出する
 - 検出した該当値を `***` にマスクする（例: `Server=...;Password=***`）。フルの機密値は報告・ログに出力しない
 - `design-report.md` を含む全成果物にフルの機密値が残らないことを確認する
 
