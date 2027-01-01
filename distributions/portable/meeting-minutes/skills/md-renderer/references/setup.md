@@ -2,7 +2,7 @@
 
 ## 依存パッケージ
 
-ローカルの VTT・SRT・TXT から Markdown を生成・再開する場合は [local-minutes](../../../references/local-minutes.md) の `workspace/.venv` を使う。[作業 ID を採れないとき](../../../references/work.md#作業-id-を採れないとき)は、[文字起こしの整形](../../transcript-converter/references/setup.md)で準備した `workspace/.venv` を続けて使う。どちらも追加のライブラリは不要なので依存を入れずに準備し、以下の個別処理は行わない。
+ローカルの VTT・SRT・TXT から Markdown を生成・再開する場合は [local-minutes](../../../references/local-minutes.md) の `workspace/.venv` を使う。[作業 ID を採れないとき](../../../references/work.md#作業-id-を採れないとき)は、[文字起こしの整形](../../transcript-converter/references/setup.md)で準備した `workspace/.venv` を続けて使う。Node.js か Bash を使えず、環境を準備しなかったときは、同じ節のとおり、端末の Python を `PY` にする。どちらも追加のライブラリは不要なので依存を入れずに準備し、以下の個別処理は行わない。
 
 外部取得した会議の出力では[プラグイン共通の依存定義](../../../scripts/setup/requirements.txt)を使う。準備のスクリプトが自動で読む。md-renderer 固有の追加依存はない。
 

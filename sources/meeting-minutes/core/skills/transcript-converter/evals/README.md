@@ -15,6 +15,7 @@
 | case-07_convert_transcript | Teams の文字起こしコピペから標準形式に変換する | Teams パターン → 対話 |
 | case-08_srt_to_standard | SRT ファイルを標準形式に変換する | SRT パーサー（ファイル指定） |
 | case-09_error_format_fallback | 形式自動判定が失敗しプレーンテキストフォールバックで処理する | 判定失敗 → フォールバック |
+| case-10_without_task_id | 作業 ID を採れない場所で、指定されたフォルダか一時フォルダに整形する | 作業 ID を採れない |
 
 ## 実行確認方法
 

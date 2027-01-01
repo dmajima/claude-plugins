@@ -24,7 +24,7 @@
       "name": "Node.js",
       "command": "node",
       "minimumVersion": "24",
-      "purpose": "作業 ID と進捗の記録、Python の環境の準備に使う。無くても、記録を残さずに Markdown の議事録を作れる（Word には要る）",
+      "purpose": "作業 ID と進捗の記録、Python の環境の準備に使う。無くても、記録を残さずに、手元の文字起こしから Markdown の議事録を作れる（Word の出力と、ailead からの取得には要る）",
       "check": "node --version"
     },
     {

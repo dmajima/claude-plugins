@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { linkDirectory } from '../support/links.mjs'
@@ -859,7 +859,7 @@ describe('meeting-minutes Python の環境', { concurrency: 4 }, () => {
     initialize(empty)
     mkdirSync(join(broken, '.git'))
     git(detached, 'checkout', '-q', '--detach')
-    // 壊れた .git の答えは、Git の外と同じ。手順書が .git の有無も見させるのは、このため。
+    // 壊れた .git も、答えは Git の外と同じ。続けるときの作業先は、どれもリポジトリの外のフォルダになる。
     for (const [root, reason] of [[plain, 'NOT_GIT_ROOT'], [empty, 'NO_COMMIT'], [detached, 'DETACHED_HEAD'], [broken, 'NOT_GIT_ROOT']]) {
       const before = snapshot(root)
       const { code, stdout } = await node(work, ['start', '--root', root, '--topic', '定例', '--goal', '議事録を作る', '--owner', 'codex:test', '--apply'])
@@ -871,6 +871,23 @@ describe('meeting-minutes Python の環境', { concurrency: 4 }, () => {
       }
       assertUnchanged(before, snapshot(root), root)
     }
+  })
+
+  // 環境の準備は、リンクや短い名前（CI の Windows の一時フォルダなど）を通るパスでは止まる。
+  test('一時フォルダを作る手順書の命令は、リンクを通る場所でも、環境の準備に使える実際のパスを返す', async t => {
+    const real = temporary(t, 'v100-tmp-'), base = temporary(t, 'v100-minutes-')
+    linkDirectory(base, '別名', real)
+    const place = slashed(join(base, '別名'))
+    const made = async code => (await succeeds(shell(`${code}\nprintf %s "$SESSION_DIR"`, {}, { env: { TMPDIR: place, TMP: place, TEMP: place } }))).stdout
+    const setup = folder => shell('bash "$PLUGIN/scripts/_shared/venv/setup_venv.sh" -WorkDir "$SESSION_DIR/workspace" --no-packages --outside-git', { PLUGIN: plugin, SESSION_DIR: folder })
+    const raw = await setup(await made('SESSION_DIR="$(mktemp -d)"'))
+    assert.equal(raw.code, 1, '直さなくても使えるなら、この命令は要らない')
+    assert.match(raw.stderr, /別の綴り/)
+    const folder = await made(commands('references/work.md', 'mktemp'))
+    assert.equal(dirname(folder), real)
+    if (!windows) assert.equal(statSync(folder).mode & 0o077, 0, 'ほかの利用者が読める')
+    environment(join(folder, 'workspace'))
+    assert.match((await succeeds(setup(folder))).stdout, /既にある環境を残した/)
   })
 
   test('Node.js を使えなくても、手順書の命令のまま、端末の Python だけで整形と Markdown の出力ができる。環境の準備は、何も作らない', { skip }, async t => {

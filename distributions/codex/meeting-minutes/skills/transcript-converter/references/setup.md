@@ -13,7 +13,7 @@ export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 bash "$PLUGIN/scripts/_shared/venv/setup_venv.sh" \
   -WorkDir "$SESSION_DIR/workspace" -MinPythonVersion 3.11
 ```
-`$SESSION_DIR` は対象プロジェクトの `.agent/.local/work/{yyyyMMdd_nn_summary}/`。再開時は指定された進捗を使う。[作業 ID を採れないとき](../../../references/work.md#作業-id-を採れないとき)は利用者が指定したフォルダで、上のコマンドの末尾に `--outside-git` を付ける。Node.js か Bash を使えなければ、準備をせずに、同じ節のとおり `PY` を決める。
+`$SESSION_DIR` は対象プロジェクトの `.agent/.local/work/{yyyyMMdd_nn_summary}/`。再開時は指定された進捗を使う。[作業 ID を採れないとき](../../../references/work.md#作業-id-を採れないとき)は、その節で決めた作業先のフォルダで、上のコマンドの末尾に `--outside-git` を付ける。Node.js か Bash を使えなければ、準備をせずに、同じ節のとおり `PY` を決める。
 
 上のコマンドは、Word の出力に使う依存も入れる。整形だけを依頼されたときと、作業 ID を採れずにローカルの Markdown を作るときは、末尾に `--no-packages` を付け、依存を入れない。取得先へも接続しない。
 

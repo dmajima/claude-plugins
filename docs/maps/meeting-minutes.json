@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "e862c6e5a5f9c9671779727484d7d5588d6d3e71",
-      "digest": "5e43de272fe32a255d6a505df135e31207fe0703143668c8a694860f96afa80a",
+      "tree": "eb8f22f3fb2e0ac8f6b85a7d18a9e4d3096a8b3e",
+      "digest": "2dcc3316e8e5872a8f5fe37acb8f3265c31b9e74af9bc7eb828e73295baa0f91",
       "files": 58,
-      "bytes": 355138,
+      "bytes": 359832,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -25,10 +25,10 @@
       ]
     },
     "codex": {
-      "tree": "03f532140a2825ded16282450d3bd293edc784dc",
-      "digest": "3ab643ff8e09d6a0024d107498c5840ea6d134e70f32dcdca6ec7e992f6a4606",
+      "tree": "508d3873bb032984b05587760d15b39bd90436ad",
+      "digest": "b251f4d356ccaf4b628a4818162dd9bf92e6e76b63c8e1c3dbd96e82746c3e86",
       "files": 58,
-      "bytes": 356298,
+      "bytes": 360992,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -45,10 +45,10 @@
       ]
     },
     "copilot": {
-      "tree": "3b26343fc6b2ebbf1f8a6ddab909257088ba0bce",
-      "digest": "66df1314088464edfa7b2469c98c595726e13caa03e7718fd98cca898e95b6f7",
+      "tree": "8164c867c9889aa23faf16d4975544b35c0c9118",
+      "digest": "4c48f29cae9e4ac1b7caf7f5e0709e98a8452eada682a6125cad8ad912a0922f",
       "files": 58,
-      "bytes": 355652,
+      "bytes": 360346,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -65,10 +65,10 @@
       ]
     },
     "claude-code": {
-      "tree": "728b9c116581dca6526b19f43a1ea714e4267afb",
-      "digest": "21b04bd8ba141dd2a982385f40ed963c376d098ce73a67a449bc3a90ccdd50a7",
+      "tree": "f008bd62122937b045dab12c6068f3383a0af671",
+      "digest": "3fc1bc51cb539e5b3ddf0306e12ec4337b0d4091b44d57024f0b972b5dfdcc0e",
       "files": 60,
-      "bytes": 359403,
+      "bytes": 364097,
       "features": [
         "skill:docx-renderer",
         "skill:local-minutes",
@@ -111,7 +111,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "3604d63503dc66d4b1800dcda68b909814aad673bea1660bc19b0c5f918f143e",
+      "sha256": "42c18ef433f4d7dc96bc1b7b1e6b2f42b08bd1d85445659ae7731e6442d9d14c",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/README.md",
       "how": "compose",
@@ -121,7 +121,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "b739452d2019fa994b42aa910ed3f25bcd623bd1b8b112c85bd752f89bd81e93",
+      "sha256": "286ae7e2f2d669b5e7ddcc02eb012597a2f2f8e443d7863c60109e610424f9b0",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/README.md",
       "how": "compose",
@@ -131,7 +131,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "69a310de092cdf6dcbdb0e0c15b83e64ab6bf2046770a1871a336586dcf9532e",
+      "sha256": "a961e61cabe3d08987576d207bfae6a32d289a4ec76eaf7551ced0f08652fccf",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/README.md",
       "how": "compose",
@@ -141,7 +141,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "7cc57d4459da2784df3b37892673d269b547e302f9c0aec96c0bd6a55d429d08",
+      "sha256": "4bc525ba90330eec03e0a576142b0a87e2f8e68f785ac657c133cd95712409f9",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/README.md",
       "how": "compose",
@@ -227,7 +227,7 @@
     },
     {
       "path": "references/CLAUDE.md",
-      "sha256": "ee182c1e19b816b9b7826912312a24ca454a1c0813f057653f7f1fd2dd222d0b",
+      "sha256": "877d80511434c2565d2ac21112d545171c270c948343659db34910f77791d8d7",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/references/CLAUDE.md",
       "how": "copy",
@@ -306,7 +306,7 @@
     },
     {
       "path": "references/work.md",
-      "sha256": "0ff28f59f8e2621788cce2941a89fc94596eafd95616037720de213642556079",
+      "sha256": "6ef697a8e0ffa7a8e21ec5d3efa1e519d5c9f079b7b2e62122e7d9a4f6b5a36f",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/references/work.md",
       "how": "copy",
@@ -319,7 +319,7 @@
     },
     {
       "path": "scripts/CLAUDE.md",
-      "sha256": "0812f11c0f5dbf356bf36e9c3f912f13e9a1de6a57044881cb33a4b8fca50aa2",
+      "sha256": "6571b78af95d3e0a0c848ca62614ef8ceebd80539f25fbf57eef35adb1852d44",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/scripts/CLAUDE.md",
       "how": "copy",
@@ -627,7 +627,7 @@
     },
     {
       "path": "skills/docx-renderer/references/setup.md",
-      "sha256": "0e0efd2bc46adfb217d3adc58a09198073ed3d2c3783135bbe967c9a279f8100",
+      "sha256": "432e7fb5fcb31c6617003548c55cf0b013b7f0294bdcc678582e3750a6c792c8",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/skills/docx-renderer/references/setup.md",
       "how": "copy",
@@ -740,7 +740,7 @@
     },
     {
       "path": "skills/md-renderer/references/setup.md",
-      "sha256": "c1abac58457ca28e3a017c146f40a1ae230ca464856e4397b803e0f0747859b2",
+      "sha256": "0904cce4400e098bff98b962a99659bbe4a05f3378dbe7d6f7bbbcc302804c2c",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/skills/md-renderer/references/setup.md",
       "how": "copy",
@@ -814,7 +814,7 @@
     },
     {
       "path": "skills/minutes-composer/references/steps/ailead-flow.md",
-      "sha256": "863a7388b8b79d94ccd1f35410b261cda72ee5f000c8ef38e2712c50c9381bee",
+      "sha256": "9a862723ab3cd40c3476bc5962dfb0dec6ba87a286ba98f35b63c032484137e2",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/skills/minutes-composer/references/steps/ailead-flow.md",
       "how": "copy",
@@ -866,7 +866,7 @@
     },
     {
       "path": "skills/minutes-reviewer/SKILL.md",
-      "sha256": "c80750cc91b33211e1c8aee960685a4f58f2b10f107f0f381a1b0e37190d7759",
+      "sha256": "eea130c40ea6db9394852ad4fa894f5760a467180b89f315ccde9cf01a3f47b1",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/skills/minutes-reviewer/SKILL.md",
       "how": "overlay",
@@ -876,7 +876,7 @@
     },
     {
       "path": "skills/minutes-reviewer/SKILL.md",
-      "sha256": "106336cc712ab5ab8297d6935163b854fd7252907ec0420f0e61a66c415f9dcc",
+      "sha256": "6d886d5931ce9068a1e262dbdc3d75b9f39319289619c1a887946aa8b2efaeb3",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/skills/minutes-reviewer/SKILL.md",
       "how": "copy",
@@ -962,7 +962,7 @@
     },
     {
       "path": "skills/transcript-converter/references/setup.md",
-      "sha256": "e31134dccd8c0636af4c19aa12db80968eb627221564e37988635732dddb0b42",
+      "sha256": "d57f0d243d80947f2dffd6df7f7370ec913c617dfd9a17b796812e769bd85dc9",
       "mode": "100644",
       "from": "sources/meeting-minutes/core/skills/transcript-converter/references/setup.md",
       "how": "copy",
