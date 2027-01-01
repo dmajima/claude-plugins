@@ -2,12 +2,12 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, realpathSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { homedir } from 'node:os'
 import { area, openProject, refuseNested } from '../../../../scripts/_shared/work/repository.mjs'
-import { git } from '../../../../scripts/lib/git.mjs'
+import { git, repositoryAbove } from '../../../../scripts/lib/git.mjs'
 
 function check(value) {
   if (!value) throw Error('Invalid scope, selection or inventory')
@@ -50,10 +50,8 @@ function projectOf(home) {
   const at = names.findLastIndex((name, i) => same(name, outer) && same(names[i + 1], inner))
   if (at < 0) return undefined
   const nearest = resolve(names.slice(0, at).join(sep) + sep)
-  for (let dir = nearest; ; dir = dirname(dir)) {
-    if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) return relative(join(dir, area), home).startsWith('..') ? nearest : dir
-    if (dirname(dir) === dir) return undefined
-  }
+  const top = repositoryAbove(nearest)
+  return top !== undefined && relative(join(top, area), home).startsWith('..') ? nearest : top
 }
 const actual = path => { try { return realpathSync.native(path) } catch { return path } }
 

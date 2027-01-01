@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { openProject } from '../_shared/work/repository.mjs'
+import { repositoryAbove } from '../lib/git.mjs'
 import { locked } from '../lib/lock.mjs'
 
 function check(value) { if (!value) throw Error('Invalid project, policy or arguments') }
@@ -46,8 +47,9 @@ export function configure(argv) {
   const root = resolve(a.root)
   // ルートであること、経路のリンク、入れ子のリポジトリ、追跡済みのファイルで止める条件は、作業 ID の手順と同じ。
   // 除外の設定に入っていないだけなら止めず、ignored で返す。置くのは閾値の数値だけで、利用者に尋ねるのは Skill の側。
-  const project = openProject(root, 'work')
-  const ignored = () => project.ignored(`${folder}/`, store)
+  // Git の外には、追跡も除外の設定も無いので、そのまま続ける。経路のリンクは、どこでも location が断る。
+  const project = repositoryAbove(root) === undefined ? null : openProject(root, 'work')
+  const ignored = () => project && project.ignored(`${folder}/`, store)
   const { path, policy } = location(root)
   const changes = keys.filter(k => 'set-' + k in a)
   check([a.show, a.reset, changes.length].filter(Boolean).length === 1)
@@ -62,7 +64,7 @@ export function configure(argv) {
   }
   validate(next)
   const digest = createHash('sha256').update(JSON.stringify([path, policy, next])).digest('hex')
-  const append = apply => a.gitignore === 'add' ? project.addIgnoreLine(apply) : null
+  const append = apply => project && a.gitignore === 'add' ? project.addIgnoreLine(apply) : null
   if (a.apply === undefined) {
     return { dryRun: true, policy, next, digest, ignored: ignored(), gitignoreAppend: append(false) }
   }

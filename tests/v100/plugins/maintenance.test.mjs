@@ -46,6 +46,19 @@ const linkTo = (target, path) => symlinkSync(target, path, windows ? 'junction' 
 // Windows は、場所を書かない命令を、作業ディレクトリから先に探す。開いた案件に、何もしない偽物を置く。
 const plant = (root, name) => copyFileSync('C:\\Windows\\System32\\whoami.exe', join(root, name))
 const exposed = { NoDefaultCurrentDirectoryInExePath: undefined }
+// 作業 ID を採れない場所のうち、Node.js のある 3 つ。対象のフォルダを作り、採番が断られることを確かめてから返す。
+const places = {
+  'Git の外': ['NOT_GIT_ROOT', t => { const root = join(temporary(t, 'v100-outside-'), '対象'); mkdirSync(root); return root }],
+  'コミットの無いリポジトリ': ['NO_COMMIT', t => { const root = join(temporary(t, 'v100-empty-'), '対象'); mkdirSync(root); initialize(root); return root }],
+  'ブランチの上にいない状態': ['DETACHED_HEAD', t => { const { root } = project(t); git(root, 'checkout', '-q', '--detach'); return root }]
+}
+async function withoutTaskId(t, place) {
+  const [reason, make] = places[place]
+  const root = make(t)
+  const { stdout } = await node('_shared/work/work.mjs', ['start', '--root', root, '--topic', '確認', '--goal', '目的'])
+  assert.equal(JSON.parse(stdout).reason, reason)
+  return root
+}
 
 // --- 整理の候補 -----------------------------------------------------------------------------------------------
 
@@ -359,6 +372,46 @@ describe('maintenance 整理の閾値', { concurrency: 4 }, () => {
     })
   })
 
+  for (const place of Object.keys(places)) test(`${place}でも、閾値を表示・変更し、候補を確かめられる`, async t => {
+    const root = await withoutTaskId(t, place)
+    const progress = '.agent/.local/work/20250101_01_完了/progress.md'
+    write(root, progress, '- 状態　完了\n')
+    utimesSync(join(root, progress), new Date(Date.now() - 40 * 86_400_000), new Date(Date.now() - 40 * 86_400_000))
+    // Git の外には、除外の設定が無い。除外されているかを答えず、.gitignore も作らない。
+    const ignored = place === 'Git の外' ? null : true
+    const ask = (...args) => passes(tool, ['--root', root, ...args])
+    assert.deepEqual(await ask('--show'), { policy: defaults, ignored })
+    const change = ['--set-days', '50', '--gitignore', 'add']
+    const { digest, ...preview } = await ask(...change)
+    const next = { ...defaults, days: 50 }
+    assert.deepEqual(preview, { dryRun: true, policy: defaults, next, ignored, gitignoreAppend: null })
+    assert.equal(has(root, saved), false, 'プレビューで保存した')
+    assert.deepEqual(await ask(...change, '--apply', digest), { dryRun: false, policy: next, ignored, gitignoreAppend: null })
+    assert.deepEqual((await ask('--show')).policy, next)
+    assert.equal(has(root, '.gitignore'), place !== 'Git の外')
+    const candidates = async (...args) => (await passes('cleanup/cleanup-preview.mjs', ['--root', root, ...args])).candidates
+    assert.deepEqual([await candidates(), await candidates('--days', '50')], [['20250101_01_完了'], []])
+  })
+
+  test('Git の外でも、経路にリンクがあるか、作業領域が無ければ、何も書かずに止まる', async t => {
+    const root = await withoutTaskId(t, 'Git の外')
+    const stops = async root => { for (const args of [['--show'], ['--set-days', '9', '--apply', 'x']]) await refuses(tool, ['--root', root, ...args]) }
+    await stops(root)
+    assert.deepEqual(readdirSync(root), [])
+    const other = temporary(t)
+    mkdirSync(join(other, '.local'))
+    linkTo(other, join(root, '.agent'))
+    await stops(root)
+    assert.deepEqual(readdirSync(join(other, '.local')), [])
+    // ルートより上にあるリンクも同じ。実際のパスなら読める。
+    const real = join(temporary(t), '対象')
+    mkdirSync(join(real, '.agent/.local'), { recursive: true })
+    const alias = join(temporary(t), 'alias')
+    linkTo(dirname(real), alias)
+    await stops(join(alias, '対象'))
+    assert.deepEqual((await passes(tool, ['--root', real, '--show'])).policy, defaults)
+  })
+
   test('正しくない値・組み合わせと、壊れた設定では止まり、設定を残す', async t => {
     const { root, refused, change } = bench(t)
     for (const args of ['', '--show --reset', '--show --apply x', '--show --gitignore add', '--reset --set-days 1', '--set-days 1 --set-days 2', '--set-days=-1', '--set-days 1.5', '--set-days 123456789',
@@ -499,6 +552,18 @@ describe('maintenance Codex の更新', () => {
       assert.deepEqual(made.run(...args).upgrade, [])
       assert.deepEqual(applied(made, ...args).result, [{ id: 'a@sample', status: 'Verified', version: '1.0.0' }])
       assert.deepEqual(made.changes(), ['add a@sample'])
+    }
+  })
+
+  test('コミットの無いリポジトリでも、ブランチの上にいなくても、今の案件だけの更新は同じ条件で動き、止まる', t => {
+    for (const state of [['update-ref', '-d', 'HEAD'], ['checkout', '-q', '--detach']]) {
+      const { root, made, args } = confined(t)
+      git(root, ...state)
+      assert.deepEqual(applied(made, ...args).result, [{ id: 'a@sample', status: 'Verified', version: '1.0.0' }])
+      made.calls.length = 0
+      write(root, '.gitignore', '')
+      for (const range of [args, whole]) assert.throws(() => made.run(...range), { reason: 'NOT_IGNORED' })
+      assert.deepEqual(made.calls, [])
     }
   })
 
@@ -942,6 +1007,49 @@ describe('maintenance 設定の同期', () => {
     put(join(checkout, 'claude/global/settings.json'), '{"hooks":["x"]}')
     assert.deepEqual(run(['sync-pull', '--host', 'claude', '--scope', 'global', '--checkout', checkout, '--strategy', 'merge']).changes, [])
     assert.ok(!existsSync(join(config, 'settings.json')))
+  })
+
+  for (const place of Object.keys(places)) test(`${place}でも、指定されたフォルダの複製から取り込める。控えは、作業フォルダでなく設定の場所に残る`, async t => {
+    const root = await withoutTaskId(t, place)
+    const config = temporary(t, 'v100-config-')
+    const checkout = join(temporary(t, 'v100-folder-'), 'workspace/設定')
+    mkdirSync(checkout, { recursive: true })
+    initialize(checkout)
+    for (const scope of ['global', 'project']) write(checkout, `codex/${scope}/rules/a.md`, `${scope}\n`)
+    commit(checkout)
+    git(checkout, 'remote', 'add', 'origin', repo)
+    git(checkout, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    const records = () => has(root, '.agent') ? snapshot(join(root, '.agent')) : null
+    const before = records()
+    const run = (...args) => passes('sync/sync-settings.mjs', args, { cwd: root, env: { CODEX_HOME: config } })
+    const apply = async (...args) => run(...args, '--apply', (await run(...args)).digest)
+    for (const [range, path] of [[['--scope', 'global'], join(config, 'rules/a.md')], [['--scope', 'project', '--project-path', root], join(root, '.codex/rules/a.md')]]) {
+      put(path, '手元\n')
+      await apply('sync-map-set', '--host', 'codex', ...range, '--repo', repo, '--targets', 'rules')
+      const { changes, backup } = await apply('sync-pull', '--host', 'codex', ...range, '--checkout', checkout)
+      assert.deepEqual([changes.length, changes[0].action, read(path)], [1, 'modify', `${range[1]}\n`])
+      assert.equal(read(join(config, backup, changes[0].rel)), '手元\n', '控えから戻せない')
+    }
+    assert.deepEqual(records(), before, '作業フォルダか進捗を作った')
+  })
+
+  test('複製は、ホストの設定の場所と、案件のフォルダの中には置けない。案件の作業フォルダの中と、全体の範囲での案件の中は使える', t => {
+    const { config, local, scope } = sides(t, 'codex')
+    const accept = () => {}
+    const whole = ['--host', 'codex', '--scope', 'global']
+    for (const range of [scope, whole]) {
+      const register = ['sync-map-set', ...range, '--repo', repo, '--targets', 'rules']
+      sync([...register, '--apply', sync(register, accept).digest], accept)
+    }
+    const changes = (range, folder) => {
+      const checkout = join(folder, '複製')
+      for (const name of ['global', 'project']) put(join(checkout, `codex/${name}/rules/a.md`), 'x')
+      return sync(['sync-pull', ...range, '--checkout', checkout], accept).changes.length
+    }
+    for (const range of [scope, whole]) for (const folder of [config, join(config, 'workspace')]) assert.throws(() => changes(range, folder), folder)
+    for (const folder of [local, join(local, 'workspace')]) assert.throws(() => changes(scope, folder), folder)
+    assert.equal(changes(scope, join(local, '.agent/.local/work/20260101_01_x/workspace')), 1)
+    assert.equal(changes(whole, join(local, 'workspace')), 1)
   })
 
   test('複製は、登録した取得元とブランチの先頭にあり、変更も除外されたファイルも無いものだけを使う', async t => {

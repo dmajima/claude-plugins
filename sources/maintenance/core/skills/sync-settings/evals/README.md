@@ -52,7 +52,7 @@
 | [case-37](case-37_stale_preview.md) | プレビュー後の変更を拒否 |
 | [case-38_existing_pr.md](case-38_existing_pr.md) | 別ホストで PR 作成を再開 |
 | [case-39](case-39_clone_unignored.md) | Git の除外の設定に入っていない案件で複製を取得 |
-| [case-40](case-40_outside_git.md) | Git の外での同期 |
+| [case-40](case-40_without_task_id.md) | 作業 ID を採れない場所（Git の外など）での同期 |
 | [case-41](case-41_named_host.md) | 対象のホストの名指しが要るホスト |
 | [case-42](case-42_legacy_mapping.md) | 旧配置の対応の名指し |
 | [case-43](case-43_leftover_lock.md) | 適用のロックが残っている |

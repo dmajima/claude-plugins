@@ -1,7 +1,7 @@
 ---
 name: plugin-updater
 description: "利用中のホストのプラグイン更新候補と対象一覧を確認し、承認された範囲で更新する。「プラグインを更新」「更新候補を確認」「全プラグインを更新」で使う。Use when checking or applying plugin updates for the active host. SKIP when synchronizing settings (sync-settings) or publishing."
-compatibility: Node.js 24 以上と、更新するホスト（Claude Code か Codex）の CLI が要る。案件だけを更新するときは、Git 2.26 以上も要る。
+compatibility: Node.js 24 以上と、更新するホスト（Claude Code か Codex）の CLI が要る。案件だけを更新するときは、Git のリポジトリと、Git 2.26 以上も要る。
 ---
 
 # インストール済みプラグインの更新
@@ -20,7 +20,7 @@ compatibility: Node.js 24 以上と、更新するホスト（Claude Code か Co
 
 ## 前提
 
-Node.js 24 以上、現在のホストの公式 CLI と実行対象へのアクセス権限。質問には選択 UI または会話を使う。確認を取れないときは変更を実行しない。
+Node.js 24 以上、現在のホストの公式 CLI と実行対象へのアクセス権限。質問には選択 UI または会話を使う。確認を取れないときは変更を実行しない。Node.js を使えないときは、設定のファイルを直に読んで代えず、更新できないことと要るものを伝えて終わる。
 
 ## 実行モード判定
 
@@ -35,7 +35,7 @@ Node.js 24 以上、現在のホストの公式 CLI と実行対象へのアク�
 
 ## 重要な制約
 
-CLI の生出力、設定全文、URL、利用者のパス、認証情報は表示しない。アンインストール・履歴の巻き戻し・キャッシュの手動書換えは行わない。作業を交代するときは、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で、同じ作業の `progress.md` に確認済み範囲、結果、次工程だけを記録する。別ホストで未確認の更新を完了扱いにしない。
+CLI の生出力、設定全文、URL、利用者のパス、認証情報は表示しない。アンインストール・履歴の巻き戻し・キャッシュの手動書換えは行わない。作業を交代するときは、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で、同じ作業の `progress.md` に確認済み範囲、結果、次工程だけを記録する。作業 ID を採れない場所（Git の外など）でも、更新の手順と承認は変わらない。記録を残せず、引き継げないことを伝え、同じ内容を会話で返す。別ホストで未確認の更新を完了扱いにしない。
 
 ## 参照
 

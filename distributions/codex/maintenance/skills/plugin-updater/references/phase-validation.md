@@ -21,7 +21,7 @@
 | target | git リポジトリ状態 | 動作 |
 |--------|------------------|------|
 | `current-project` | リポジトリ外 | エラーで中断 |
-| `current-project` | リポジトリ内 | `<repo>` を使用して通常実行 |
+| `current-project` | リポジトリ内（コミットが無い場合と、ブランチの上にいない場合を含む） | `<repo>` を使用して通常実行 |
 | `all` | リポジトリ外 | `<repo>` は不要。Marketplace + User は実行。Project / Local は `installed_plugins.json` の各 `projectPath` から更新 |
 | `all` | リポジトリ内 | `<repo>` は参考情報として保持するが、Project / Local の対象範囲は `installed_plugins.json` の全 `projectPath` |
 

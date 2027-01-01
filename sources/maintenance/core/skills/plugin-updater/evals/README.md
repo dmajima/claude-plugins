@@ -2,7 +2,7 @@
 
 `plugin-updater` スキルの動作分岐を網羅する eval ケース集。`/update-all`（`target=all`）または
 `/update`（`target=current-project`）コマンド経由で本スキルが起動された際の Phase A-0〜G の実行と、
-ほかのホストでの分岐（28・29・31・32）を検証する。
+ほかのホストでの分岐（28・29・31〜33）を検証する。
 
 通常の変更を伴う例ではプレビュー提示後の明示承認を前提にする。非対話・未承認では変更しない。`/update` と `/update-all` は Claude Code の `/maintenance:update` と `/maintenance:update-all` の略記。
 
@@ -42,6 +42,7 @@
 | 30 | [case-30_targets_changed.md](case-30_targets_changed.md) | 更新候補の変更（適用直前に差分を発見し、更新を保留して新しい一覧を提示する） |
 | 31 | [case-31_codex_profile_unignored.md](case-31_codex_profile_unignored.md) | 案件の中の Codex の設定フォルダが、Git の除外の設定に入っていない → 停止 |
 | 32 | [case-32_moved_package.md](case-32_moved_package.md) | カタログの中の置き場と manifest の形が、導入の後で変わった → 同じ手順で更新 |
+| 33 | [case-33_without_task_id.md](case-33_without_task_id.md) | 作業 ID を採れない場所（Git の外など） → 記録をせずに更新し、引き継ぎは会話で返す |
 
 ## 設計方針
 

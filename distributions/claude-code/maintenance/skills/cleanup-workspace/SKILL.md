@@ -1,7 +1,7 @@
 ---
 name: cleanup-workspace
 description: 対象プロジェクトの .agent/.local/work/ にある古い完了タスクを読み取り専用で確認し、明示された cleanup-config で閾値を管理する。「古い作業フォルダを整理」「掃除の候補を確認」「保護理由を表示」で使用。Use when previewing old task folders. SKIP when deleting files, updating plugins (plugin-updater) or synchronizing settings (sync-settings).
-compatibility: Node.js 24 以上が要る。対象のルートを自動で決めるときと、整理の閾値を表示・変更するときは、Git 2.26 以上も要る。
+compatibility: Node.js 24 以上が要る。Git のリポジトリで、対象のルートを自動で決めるときと、整理の閾値を表示・変更するときは、Git 2.26 以上も要る。
 ---
 
 # 作業フォルダの整理候補
@@ -20,7 +20,7 @@ compatibility: Node.js 24 以上が要る。対象のルートを自動で決め
 
 ## 前提
 
-Node.js 24 以上と対象ルート。ルートが指定されていない場合は対象プロジェクトの worktree を使用する。
+Node.js 24 以上と対象ルート。ルートが指定されていない場合は対象プロジェクトの worktree を使用し、Git の外では今のフォルダを使用する（ホームそのものなら、対象を尋ねる）。
 
 ## 実行モード判定
 

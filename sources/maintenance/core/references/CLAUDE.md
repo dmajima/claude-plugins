@@ -20,4 +20,4 @@
 | [host.md](host.md) | 動かしているホストの補足。操作対象、コマンドの入口、制約（配布先ごとに内容が違う） |
 | [portable-settings.md](portable-settings.md) | 設定同期の対象、保護、適用、送信 |
 | [scripts/](../scripts/CLAUDE.md) | 同梱処理とその実行条件 |
-| [作業 ID と進捗の手順](../scripts/_shared/work/guide.md) | 作業フォルダ、`progress.md`、Git の除外の設定に入っていないときの確かめ方 |
+| [作業 ID と進捗の手順](../scripts/_shared/work/guide.md) | 作業フォルダ、`progress.md`、Git の除外の設定に入っていないときの確かめ方、作業 ID を採れないときの共通の進め方（設定の同期に固有のことは [portable-settings.md](portable-settings.md#作業-id-を採れないとき)） |
