@@ -27,6 +27,8 @@ describe('deep-test 配布物の中身', () => {
         const { body } = parts(read(`skills/${skill}/SKILL.md`, target))
         assert.equal(body, parts(read(`skills/${skill}/SKILL.md`)).body, `${target} の ${skill}`)
         // 確定した実績の報告だけは、共通の手順（local-report.md）から先をたどる。
+        // 作業 ID を採れないときに止まる決まり（利用者の決定。2026-12-28）は execution-context.md にあり、そこへは共通の手順からたどる。
+        if (skill === 'local-report') assert.match(read('references/local-report.md', target), /作業 ID を採れないとき[^\n]*\(execution-context\.md#同じタスクを使う\)の 5 のとおり、[^\n]*止まる/)
         for (const link of [...(skill === 'local-report' ? ['references/local-report.md'] : ['references/execution-context.md', 'references/host.md']), 'scripts/_shared/work/guide.md']) assert.ok(body.includes(`](../../${link})`), `${skill} が ${link} を指していない`)
         assert.doesNotMatch(body, /CLAUDE_(SKILL|PLUGIN)|CODEX_HOME|AskUserQuestion|ToolSearch|subagent_type|mcp__|[/$]deep-test:|両ホスト/, skill)
       }

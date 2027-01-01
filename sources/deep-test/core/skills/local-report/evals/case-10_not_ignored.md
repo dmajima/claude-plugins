@@ -14,8 +14,8 @@
 
 ## 分岐の根拠
 
-[共通手順](../../../references/local-report.md) の停止条件は、追跡済みのファイル、リンク、入力の不備に限る。未除外は、確かめて続ける。
+[共通手順](../../../references/local-report.md) の停止条件は、作業 ID を採れないとき、追跡済みのファイル、リンク、入力の不備に限る。未除外は、確かめて続ける。
 
 ## 関連ケース
 
-[case-01](case-01_local.md)、[case-06](case-06_scope.md)
+[case-01](case-01_local.md)、[case-06](case-06_scope.md)、[case-11](case-11_cannot_number_task.md)

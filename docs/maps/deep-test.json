@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "f864f7c909575e3ef01e6089f77b84fa94bf1e88",
-      "digest": "917bf635c7120e926c89dbf50e65ed18719ce93fdfd1e37937874e5d459441de",
+      "tree": "02c34e0e8deb549e7788d0b03627cbb46fd9b507",
+      "digest": "e1a9deb38cc9322947f926d2e3ba739d576bfa3a0ede19f044509cd95a5039f6",
       "files": 132,
-      "bytes": 1457327,
+      "bytes": 1457924,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -34,10 +34,10 @@
       ]
     },
     "codex": {
-      "tree": "ace47d34d4db4e98ad77ee58f9ac61ca5d534a44",
-      "digest": "095ad0c720a6b64ad29e4cb9764a7fa2084f377bae70d64c61b76e001c6aa381",
+      "tree": "6efaf67af7dc7b0e579eb159a61b08e0293c6449",
+      "digest": "7673f891a3ee2ea4d46099bacbd3fddfd63b4da79230af1684fe1b955b9f0650",
       "files": 132,
-      "bytes": 1458760,
+      "bytes": 1459357,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -63,10 +63,10 @@
       ]
     },
     "copilot": {
-      "tree": "2052126e79408e21262e4125f7e1801a11ff3980",
-      "digest": "0e587791146afca3857f3a28f2ab8c66c862648be2f57002c424c6f559d4a96c",
+      "tree": "46b39231fac4bd777ca65923f1a8ebc65c28c02d",
+      "digest": "f7a06eb68e33c60b2c6feb078f784e8da83a97c27d0a06dad9ee2045116a2f4a",
       "files": 132,
-      "bytes": 1458110,
+      "bytes": 1458707,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -92,10 +92,10 @@
       ]
     },
     "claude-code": {
-      "tree": "bfdf20e4d0b70d4841a3ae3c3a098d9ea8ba5ec0",
-      "digest": "0f1b404b445f8224c6e951119b12c1afc1c83f3d995c23fc615c68ddc3d36765",
+      "tree": "3aa4c2a34d99d1fa6b0e53e56b9477f20bd3f8f1",
+      "digest": "41f21c0339169a923657d51319a6bff148e0afde1e562c12a14da3de43f5f6a0",
       "files": 134,
-      "bytes": 1466345,
+      "bytes": 1466942,
       "features": [
         "skill:local-report",
         "skill:orchestrator-test",
@@ -592,7 +592,7 @@
     },
     {
       "path": "references/local-report.md",
-      "sha256": "cf76cd45fe593dadad995b58e9954cf55cd7695e1420f847944c65e7b922f0da",
+      "sha256": "f1df5600d2709e12783bd08c2659e453b7f98ee17e540d73f98dfc1a0c07e540",
       "mode": "100644",
       "from": "sources/deep-test/core/references/local-report.md",
       "how": "copy",
@@ -618,7 +618,7 @@
     },
     {
       "path": "references/playwright-mcp.md",
-      "sha256": "f7030b6dd2686c569a1d048b10c34871856f3e56c55b4b2d14b3b5c434e5a7b6",
+      "sha256": "c55f33f53e1634423576290457b6fe61c99d22c3e6e9f38f0d1d66895120874e",
       "mode": "100644",
       "from": "sources/deep-test/core/references/playwright-mcp.md",
       "how": "copy",
@@ -2135,7 +2135,7 @@
     },
     {
       "path": "skills/test-setup/references/setup-procedures.md",
-      "sha256": "0c08b5b22da7c4da436fa6495a1860a4c2d28bc951adeed27a0368116cb6a46a",
+      "sha256": "408f08b792abf1fc9e8e454ae0f2c07c2525d7948b29a4a381eeaef95bee2611",
       "mode": "100644",
       "from": "sources/deep-test/core/skills/test-setup/references/setup-procedures.md",
       "how": "copy",

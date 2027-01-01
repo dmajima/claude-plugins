@@ -2,7 +2,7 @@
 
 ## 対象
 
-対象リポジトリの `.agent/project.md` と `.agent/references/README.md` があれば先に読む。`.agent/.local/work/<ID>/progress.md` から目的、指定作業、ブランチ、基準コミット、成果物を確認する。作業先が特定できない場合や基準が合わない場合には停止する。確認には [作業 ID と進捗の手順](../scripts/_shared/work/guide.md) の `resume` を使う。Git の除外の設定に入っていないだけなら、利用者に確かめて続ける。追跡済みの作業ファイルか、経路のリンクがあれば停止する。
+対象リポジトリの `.agent/project.md` と `.agent/references/README.md` があれば先に読む。`.agent/.local/work/<ID>/progress.md` から目的、指定作業、ブランチ、基準コミット、成果物を確認する。作業先が特定できない場合や基準が合わない場合には停止する。確認には [作業 ID と進捗の手順](../scripts/_shared/work/guide.md) の `resume` を使う。作業 ID を採れないとき（Git の外、コミットの無いリポジトリ、ブランチの上にいない状態、Node.js 24 以上を使えない環境）は、報告書だけでも、記録をせずに続けない。[同じタスクを使う](execution-context.md#同じタスクを使う)の 5 のとおり、理由と、続けるために要ることを伝えて止まる。Git の除外の設定に入っていないだけなら、利用者に確かめて続ける。追跡済みの作業ファイルか、経路のリンクがあれば停止する。
 
 同じ作業フォルダの `inputs/<slug>/` にある既存の `test-cases.yaml`、`test-results.yaml` と `evidence/` のみを扱う。`<slug>` は小文字英数字とハイフンで構成する。旧配置の自動探索・データ移送は行わない。
 

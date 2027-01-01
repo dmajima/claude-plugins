@@ -67,7 +67,7 @@ flowchart TD
 | # | 条件 | 対応 |
 |---|------|------|
 | a | `levels=` に Playwright 必要レベル（`execution-policy.md` 1.4 章）が含まれない | 登録しない。登録状態を `not-registered` とし、詳細欄に理由（levels に MCP 必要レベルなし）を記録する |
-| b | Playwright 必要レベルを含む（または `levels=` 未指定で必要性を否定できない）+ 対話 | 対話で登録実施を確認し、承認された場合のみ登録する。否認時は `not-registered` + 理由を詳細欄に記録する |
+| b | Playwright 必要レベルを含む（または `levels=` 未指定で必要性を否定できない）+ 対話 | 対話で、`playwright-mcp.md` 1 章の起動内容と注意を示して登録実施を確認し、承認された場合のみ登録する。否認時は `not-registered` + 理由を詳細欄に記録する |
 | c | 同上 + 非対話 | 登録しない。`not-registered` とし、「Playwright 必要レベルは実行時に skipped になる」旨を引き継ぎ事項に報告する（永続的副作用を非対話で勝手に作らない） |
 
 登録を実施する場合:
