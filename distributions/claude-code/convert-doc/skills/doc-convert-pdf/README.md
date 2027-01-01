@@ -15,7 +15,7 @@ Markdown を Wiki デザインの PDF に変換するスキル。`convert-doc` �
 初回は、次の準備をします。
 
 1. 作業用の venv への `playwright / markdown / Pygments / Pillow` のインストール
-2. `"$PY" -m playwright install chromium` による Chromium バイナリのダウンロード（~120MB。許可を得てから行う）
+2. `"$PY" -I -m playwright install chromium` による Chromium バイナリのダウンロード（~120MB。許可を得てから行う）
 
 端末に入っている Chrome や Edge の実行ファイルを `--chromium` で指定すれば、2 のダウンロードは要りません。
 

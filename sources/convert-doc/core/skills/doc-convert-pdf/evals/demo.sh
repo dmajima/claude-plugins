@@ -2,7 +2,7 @@
 # doc-convert-pdf デモ実行スクリプト
 #
 # PDF 生成の主要経路（デフォルト / --css-template パススルー / エラー系）を確認する。
-# 前提: venv 構築済み + `python -m playwright install chromium` 済み（初回 ~120MB）。
+# 前提: venv 構築済み + `python -I -m playwright install chromium` 済み（初回 ~120MB）。
 #
 # 使い方:
 #   bash demo.sh "<venv の python.exe パス>"

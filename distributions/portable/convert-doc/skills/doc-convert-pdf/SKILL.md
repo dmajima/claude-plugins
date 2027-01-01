@@ -28,7 +28,7 @@ PDF の既定はオフライン。Mermaid の外部描画は図の送信先と�
 | 自己完結型 HTML の生成本体 | `doc-convert-html`（本スキルが内部で呼び出す） |
 | PPTX への変換 | `doc-convert-pptx`（独立パイプライン） |
 | 新しいデザイン CSS の作成・追加 | `doc-add-design-html`（本スキルは既存デザインの選択・適用のみ） |
-| Chromium バイナリの管理 | Playwright が自動管理（`"$PY" -m playwright install chromium`） |
+| Chromium バイナリの管理 | Playwright が自動管理（`"$PY" -I -m playwright install chromium`） |
 
 ## トリガー条件
 

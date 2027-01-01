@@ -23,7 +23,7 @@
 
 | ユーザー指定 | 出力先 |
 |---|---|
-| 出力パスを明示指定 | 指定パス |
+| 出力パスを明示指定 | 指定パス（対象プロジェクトか作業先のフォルダの中） |
 | 出力パスなし | `$SESSION_DIR/<stem>.pdf`（作業フォルダの直下） |
 
 ## convert_pdf.py の変換処理フロー
@@ -48,7 +48,7 @@
 
 | 症状 | 対応 |
 |------|------|
-| `Executable doesn't exist` エラー | `"$PY" -m playwright install chromium` を venv 内で実行 |
+| `Executable doesn't exist` エラー | `"$PY" -I -m playwright install chromium` を venv 内で実行 |
 | mermaid 図がレンダリングされない | 一時 HTML が空白部分になっていないか確認。`doc-convert-html` の出力が先に成功している必要がある |
 | フォントが反映されない | Playwright の `page.wait_for_load_state("networkidle")` を待ってから PDF 生成することで Web フォント読み込みを保証 |
 | 横スクロールする幅広の表 | `--landscape` オプションで横向きに切り替え、または CSS で `table-layout: fixed` を使用 |

@@ -35,7 +35,7 @@ bash "$PLUGIN/scripts/_shared/venv/teardown_venv.sh" -WorkDir "$SESSION_DIR/work
 外部から取得するので、利用者の許可を得てから実行する。
 
 ```bash
-"$PY" -m playwright install chromium
+"$PY" -I -m playwright install chromium
 ```
 
 端末に入っている Chrome や Edge を使うなら、取得は要らない。変換の命令に `--chromium "<実行ファイルの絶対パス>"` を付ける。

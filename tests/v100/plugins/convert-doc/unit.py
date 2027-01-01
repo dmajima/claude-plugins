@@ -9,6 +9,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 import html
 import io
 import json
+import os
 import random
 import re
 import subprocess
@@ -26,10 +27,11 @@ from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.util import Pt
 
 SCRIPTS = Path(sys.argv[1])
-for name in ("convert-html", "convert-pptx", "convert-from-pptx"):
+for name in ("convert-html", "convert-pdf", "convert-pptx", "convert-from-pptx"):
     sys.path.insert(0, str(SCRIPTS / name))
 import convert
 import convert_from_pptx as extract
+import convert_pdf
 import convert_pptx as slides
 import verify_md
 
@@ -736,6 +738,24 @@ class Html(Folder):
         with patch.object(convert.Path, "exists", side_effect=AssertionError("ファイルに触れた")):
             for src in [str(inside), inside.as_posix(), "//server.invalid/share/a.png", "\\\\server.invalid\\share\\a.png", "/etc/a.png", "C:a.png"]:
                 self.assertEqual(convert.embed_image(src, self.root), src)
+
+
+class Pdf(Folder):
+    def test_programs_of_the_opened_project(self):
+        """PDF　開いたプロジェクトに置かれたプログラムを、名前だけで起こさない設定にしてから、ブラウザの部品を始める"""
+        seen = []
+
+        def start(_):
+            seen.append(os.environ.get("NoDefaultCurrentDirectoryInExePath"))
+            raise RuntimeError("始める所まで")
+
+        api = MagicMock()
+        api.sync_playwright.return_value.__enter__ = start
+        with patch.dict(sys.modules, {"playwright": MagicMock(), "playwright.sync_api": api}), patch.dict(os.environ):
+            os.environ.pop("NoDefaultCurrentDirectoryInExePath", None)
+            with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "始める所まで"):
+                convert_pdf.render_pdf(self.root / "a.html", self.root / "a.pdf", paper_format="A4", landscape=False, margin={}, print_background=True)
+        self.assertEqual(seen, ["1"])
 
 
 class Report(unittest.TestResult):

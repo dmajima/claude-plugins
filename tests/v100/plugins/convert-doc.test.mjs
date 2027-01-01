@@ -4,9 +4,9 @@
 // PDF と、ブラウザで開いて確かめる試験は、さらに V100_PLUGIN_CHROMIUM に、Chromium 系のブラウザの実行ファイルの絶対パスがあるときだけ動く。
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { basename, delimiter, join, resolve } from 'node:path'
+import { basename, delimiter, dirname, join, resolve } from 'node:path'
 import { after, describe, test } from 'node:test'
 import { Script } from 'node:vm'
 import { linkDirectory } from '../support/links.mjs'
@@ -65,6 +65,16 @@ describe('convert-doc 手順書と配布物', () => {
         for (const [line] of text.matchAll(/\$PY"?\s(?:[^"\n]|\\\n)*"\$PLUGIN\/[^"]+"/g)) assert.match(line, / -B\s/, `${target} の ${path}`)
       }
       assert.ok(found > 20, `${target} の命令が少なすぎる: ${found}`)
+    }
+  })
+
+  test('手順書の Python の -m には、どれも -I が付く。無いと、開いたプロジェクトに置かれた同じ名前の .py が動く', () => {
+    for (const target of allTargets) {
+      let found = 0
+      for (const [path, text] of documents(target)) {
+        for (const [line] of text.matchAll(/(?:\$PY(?:THON)?"?|\bpython3?)\s[^\n`]*?-m\s+[a-z]\w*/g)) { found++; assert.match(line, / -I\s/, `${target} の ${path}`) }
+      }
+      assert.ok(found > 5, `${target} の -m が少なすぎる: ${found}`)
     }
   })
 
@@ -143,11 +153,16 @@ describe('convert-doc 作業用の環境', { concurrency: 4 }, () => {
     return venv
   }
 
-  // 命令を手順書から取り出し、変数に値を入れて、そのまま動かす。
-  function shell(folder, document, word, { cwd = home, env } = {}) {
+  // 手順書の、その語を含む命令のまとまり。
+  function commandsOf(document, word) {
     const found = [...readText(plugin, document).matchAll(/```bash\n([\s\S]*?)```/g)].map(([, text]) => text).filter(text => text.includes(word))
     assert.equal(found.length, 1, `${document} の ${word}`)
-    return launch(bash, ['--noprofile', '--norc', '-c', `set -eu\nPLUGIN='${slashed(plugin)}'\nSESSION_DIR='${slashed(folder)}'\n${found[0]}`], { cwd, env: { ...isolated, ...env } })
+    return found[0]
+  }
+
+  // 命令を手順書から取り出し、変数に値を入れて、そのまま動かす。
+  function shell(folder, document, word, { cwd = home, env } = {}) {
+    return launch(bash, ['--noprofile', '--norc', '-c', `set -eu\nPLUGIN='${slashed(plugin)}'\nSESSION_DIR='${slashed(folder)}'\n${commandsOf(document, word)}`], { cwd, env: { ...isolated, ...env } })
   }
 
   test('手順書のとおりに呼ぶと、自分の環境は残して使い、--apply のときだけ消す', async t => {
@@ -228,22 +243,64 @@ describe('convert-doc 作業用の環境', { concurrency: 4 }, () => {
     assertUnchanged(kept, snapshot(root))
   })
 
-  test('Node.js を使えなくても、手順書の命令で環境を作り、依存の一覧を読むところまで進む', { skip: skipMaking }, async t => {
-    const folder = join(temporary(t), '資料 置き場')
-    mkdirSync(folder)
+  test('作業先を尋ねられないときの一時フォルダは、手順書の命令で作れば、綴りを直さずに使える', { skip: skipMaking }, async t => {
+    const place = join(temporary(t), '長い名前の 一時フォルダ')
+    mkdirSync(place)
+    // Windows の一時フォルダは、短い名前で渡されることがある。短い名前を作らない端末では、同じ綴りになる。
+    const short = windows ? execFileSync(bash, ['-c', 'cygpath -d "$0"', slashed(place)], { encoding: 'utf8' }).trim() : place
+    for (const TMP of new Set([place, short])) {
+      // /tmp/… の綴りを Windows の綴りへ直さない Git Bash でも使える。
+      const env = { TMP, TEMP: TMP, TMPDIR: TMP, PYTHON: maker, MSYS_NO_PATHCONV: '1' }
+      const { stdout } = await ends(0, shell(place, 'references/workspace.md', 'mkdtemp', { env }))
+      const folder = stdout.trim()
+      assert.equal(dirname(resolve(folder)), place, TMP)
+      if (!windows) assert.equal(statSync(folder).mode & 0o777, 0o700)
+      environment(join(resolve(folder), 'workspace'), name)
+      await ends(0, run('setup', ['-WorkDir', `${folder}/workspace`, '--outside-git']), /既にある環境を残した/)
+    }
+  })
+
+  test('Node.js を使えなくても、手順書の命令で環境を作り、依存を入れられる。開いたプロジェクトに置かれたものは起こさない', { skip: skipMaking }, async t => {
+    const [folder, opened, links, decoys, source] = ['資料 置き場', '開いた repo', '配布物', '偽物', '検体 plugin'].map(label => { const path = join(temporary(t), label); mkdirSync(path); return path })
+    const { stdout: digest } = await ends(0, launch(maker, ['-I', '-B', join(import.meta.dirname, name, 'traps.py'), opened, links], { cwd: home, env: isolated }))
+    const fired = () => readdirSync(opened).filter(file => file.endsWith('.ran'))
     // 起こされると、跡を残して失敗する node を、PATH の先頭に置く。
-    const [decoys, called] = [temporary(t), join(folder, 'node を起こした')]
-    write(decoys, 'node', `#!/bin/sh\n: > '${slashed(called)}'\nexit 127\n`)
+    write(decoys, 'node', `#!/bin/sh\n: > '${slashed(join(opened, 'node.ran'))}'\nexit 127\n`)
     chmodSync(join(decoys, 'node'), 0o755)
-    const made = join(folder, 'workspace/.venv', windows ? 'Scripts/python.exe' : 'bin/python')
-    // 取得先には接続しない。一覧を読んで、入れるものを探すところまで進む。
-    const env = { PATH: `${decoys}${delimiter}${process.env.PATH}`, PYTHON: maker, PY: slashed(made), PIP_NO_INDEX: '1' }
-    await ends(1, shell(folder, 'references/workspace.md', '-m venv', { env }), /No matching distribution found for [\w.-]+==/)
-    assert.ok(!existsSync(called))
-    await ends(0, launch(made, ['-B', join(plugin, 'scripts/add-design-html/validate_css.py'), join(plugin, 'assets/css/template.css')], { cwd: folder, env: isolated }), /PASS/)
-    // 準備のスクリプトは、node が無いと動かない。
-    await ends(127, launch(bash, [slashed(join(plugin, 'scripts/_shared/venv/setup_venv.sh')), '-WorkDir', join(folder, 'workspace'), '--outside-git'], { cwd: home, env: { ...isolated, ...env } }))
-    assert.ok(existsSync(called))
+    const list = hash => write(source, 'scripts/setup/requirements.txt', `sample-part==1.0${hash}\n`)
+    // 取得先には接続しない。手元の検体だけから入れる。
+    const env = { ...isolated, PATH: `${decoys}${delimiter}${process.env.PATH}`, PYTHON: maker, PIP_NO_INDEX: '1', PIP_FIND_LINKS: links }
+    const use = (commands, { from = source, ...extra } = {}) => launch(bash, ['--noprofile', '--norc', '-c', `PLUGIN='${slashed(from)}'\nSESSION_DIR='${slashed(folder)}'\n${commands}`], { cwd: opened, env: { ...env, ...extra } })
+    const block = commandsOf('references/workspace.md', '-m venv')
+
+    // 前からある環境には触れずに、新しい名前で作る。
+    const others = environment(join(folder, 'workspace'), 'connector')
+    const kept = snapshot(others)
+    list(` --hash=sha256:${digest.trim()}`)
+    const PY = (await ends(0, use(block))).stdout.trim().split('\n').at(-1)
+    assertUnchanged(kept, snapshot(others))
+    await ends(0, launch(PY, ['-I', '-B', '-c', 'import sample_part'], { cwd: home, env: isolated }))
+    assert.deepEqual(fired(), [])
+    // 途中で失敗したら、ほかの Python へ進まずに止まり、場所を示さない。
+    const failed = await use(block, { PYTHON: 'false' })
+    assert.notEqual(failed.code, 0)
+    assert.equal(failed.stdout, '')
+
+    // 守りは二重。片方ずつ外しても、起こさない。
+    const [install, guard, move] = ['-m pip', 'export ', 'cd '].map(word => block.split('\n').filter(line => line.includes(word)).join('\n'))
+    for (const commands of [`${guard}\n${install}`, `${move}\n${install.replace(' -I ', ' ')}`]) {
+      await ends(0, use(commands, { PY }), /already satisfied/)
+      assert.deepEqual(fired(), [], commands)
+    }
+    // 配布する一覧も、この形で読まれる。一覧に SHA-256 が無ければ、入れない。
+    await ends(1, use(install, { from: plugin, PY }), /No matching distribution found for [\w.-]+==/)
+    list('')
+    await ends(1, use(install.replace('pip install', 'pip install --force-reinstall'), { PY }), /Hashes are required in --require-hashes mode/)
+    // 守りを全部外すと起こす。わなが働いていることの確かめ。pip は rustc を 0.5 秒しか待たないので、何度か試す。
+    for (let i = 0; windows && i < 8 && !fired().includes('rustc.exe.ran'); i++) await use(install, { PY })
+    await use(install.replace(' -I ', ' '), { PY })
+    await use('node --version')
+    assert.deepEqual(fired().sort(), ['node.ran', 'pip.py.ran', ...(windows ? ['rustc.exe.ran'] : [])])
   })
 
   // 資料に、検査は標準ライブラリだけで動くと書いてある。ライブラリの入っていない、作ったばかりの環境で確かめる。

@@ -125,6 +125,9 @@ def render_pdf(
     url = html_path.resolve().as_uri()  # file:///... cross-platform
 
     print("[convert-pdf] launching chromium")
+    # Playwright stops a stuck browser with "taskkill", found by its name alone. On Windows the
+    # opened project, as the current directory, would come first.
+    os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=chromium)
         try:
