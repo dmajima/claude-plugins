@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "3aabd408bb97c7f0285c9fdca111df8a37b98aae",
-      "digest": "de72bbd0adfa2e3393a85b0219bab627cbe7c9edd90d0af7e3dc37a6a931180a",
+      "tree": "26709af03e9ae511fb7187ecefbef9ed81c1bbaf",
+      "digest": "746461c92b5dee249453434214688a41bb2a8654aacf411294fee3dfacfa3497",
       "files": 237,
-      "bytes": 1666799,
+      "bytes": 1666893,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -44,10 +44,10 @@
       ]
     },
     "codex": {
-      "tree": "245d2e1e63103a46571646a0c52656bc722763a6",
-      "digest": "b2f9000ec4160a0a7b23fe4858c2b2542afd875aa86de625e81872dafafcf73c",
+      "tree": "0f814f03acd42c0ae505d9d212c051f731f82590",
+      "digest": "6f249c431c922a0d33a152f3b9a8fb25b0d12e82d647ae373b89d11788809810",
       "files": 240,
-      "bytes": 1674693,
+      "bytes": 1674787,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -74,10 +74,10 @@
       ]
     },
     "copilot": {
-      "tree": "3c8a414c0bac09956775335589f32a44c5e86a6f",
-      "digest": "13e2dbdafe45585d21e9d2e34079b52eb34b0a10c80d98fc8e404250d69d8219",
+      "tree": "804bf6fb56f64aabb938a7e65279ff737a5ed5a4",
+      "digest": "40095d739289089c6dc4014a85fb48dbf23e3baf45aaa8cd24c00b76b3c0d99a",
       "files": 237,
-      "bytes": 1667148,
+      "bytes": 1667242,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -113,10 +113,10 @@
       ]
     },
     "claude-code": {
-      "tree": "3b0697596f80a8a423eefc8772778d7bd6e8bfa3",
-      "digest": "ac0698c13e7924b8e8b648f0e4481d8b9a0bc9a84e60c2f26f182a4af4290678",
+      "tree": "ee6e7efcebd2d33f1f78591542a3fca52bee73fe",
+      "digest": "0cf0decb782247229d7647643db35addea0267350dc723e32f610c4202001fa2",
       "files": 242,
-      "bytes": 1676652,
+      "bytes": 1676746,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -580,7 +580,7 @@
     },
     {
       "path": "references/architecture/decisions-101-108.md",
-      "sha256": "af3297a023ba93ed78e003987de7c92ff83e1468c302a7dc51e2dc279225a615",
+      "sha256": "965c15b3ca57db0bf7da2afd0c0c4950adb77d9d2592097e2ec9bb6c335243e7",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/architecture/decisions-101-108.md",
       "how": "copy",

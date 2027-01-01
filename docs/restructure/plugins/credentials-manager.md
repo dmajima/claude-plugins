@@ -12,7 +12,7 @@
 | 検出に要るもの | Bash 4 以上と jq | Node.js 24 以上（標準機能だけ）。起動は、Bash か、Windows の Codex では PowerShell | 動作要件の変更 |
 | 前提が足りないときの、開始時の知らせ | jq か Bash 4 が無いと、「検出フックが動作しない」（Codex は「手動確認する」）とモデルに知らせた | Node.js が無いと、検出フックが動いていないことと直し方を、利用者の画面に出す（モデルには知らせない）。Node.js の入った場所が、開いたフォルダの中にあるときも同じ。利用者のホームそのものを開いたときは、ホームに入れた Node.js を使う。2 つの README の制限と `detection.md` に書いた | 動作の変更 |
 | Node.js が古いとき | （無い） | 開始時は、動いていないことと直し方を利用者の画面に出し、道具の前の検出は「未検査（NODE_TOO_OLD）」をモデルに知らせる。入力の検出は、標準エラー出力だけ | 動作の変更 |
-| 調べられなかったとき（読めない入力、形の違う入力、部品の欠け、時間切れ） | 何も知らせずに通す | 道具の前の検出は「未検査（理由コード）」を知らせて通す。開始時と入力の検出は、標準エラー出力だけ | 動作の変更 |
+| 調べられなかったとき（読めない入力、形の違う入力、部品の欠け、時間切れ） | 何も知らせずに通す | 道具の前の検出は「未検査（理由コード）」を知らせて通す。開始時と入力の検出は、標準エラー出力だけ（開始時のファイルの不足だけは、直し方を添えて、利用者の画面にも出す） | 動作の変更 |
 | 部品の欠けの、開始時の知らせ | Claude Code だけ | 両ホスト。検出の処理を読み込めるかを見る | 動作の変更 |
 | 知らせの標識 | `[credentials-manager]` | `[credentials-manager:<機能 ID>]`。続く文は同じ | 文面の変更 |
 | Claude Code での出力の欄 | `suppressOutput: true` があった | 無い。記録の画面で標準出力を隠す指定なので、知らせの JSON が見えることがある（値やパスは入らない。実際の表示は確かめていない） | 動作の変更（表示だけ） |
@@ -32,7 +32,7 @@
 
 | 機能 ID | 種類 | イベントと matcher | 秒数（自分で終える上限） | 宛先 | 失敗したとき | 要るランタイム |
 |---|---|---|---|---|---|---|
-| `start-notice` | `context` | `SessionStart`。matcher なし | 10（Claude Code 7、Codex 5） | モデル | 何も足さず 0 で通す。理由コードを標準エラー出力に残す | Node.js 24。起動に Bash か PowerShell |
+| `start-notice` | `context` | `SessionStart`。matcher なし | 10（Claude Code 7、Codex 5） | モデル | 何も足さず 0 で通す。理由コードを標準エラー出力に残す。フックを起こせないとき（Node.js が無い・古い、ファイルの不足）だけ、そのことと直し方を、利用者の画面に出す | Node.js 24。起動に Bash か PowerShell |
 | `prompt-check` | `context` | `UserPromptSubmit`。matcher なし | 10（Claude Code 7、Codex 5） | モデル | 同上 | 同上 |
 | `tool-check` | `advice` | `PreToolUse`。Claude Code は `WebFetch\|WebSearch\|Bash\|PowerShell\|Read\|Write\|Edit\|MultiEdit\|NotebookEdit\|Grep\|Glob\|mcp__.*`、Codex は `Bash\|apply_patch\|mcp__.*\|WebFetch\|WebSearch` | 10（Claude Code 7、Codex 5） | モデル | 「未検査（理由コード）」をモデルに知らせて、0 で通す | 同上 |
 

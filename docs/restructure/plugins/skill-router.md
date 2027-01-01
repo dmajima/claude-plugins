@@ -64,7 +64,7 @@ Codex の 3.0.0 は PowerShell から起こす時間を含む。2.2.3 は Git Ba
 
 | 機能 ID | 種類 | イベントと matcher | 秒数 | 宛先 | 失敗したとき | 要るランタイム |
 |---|---|---|---|---|---|---|
-| `build-index` | `lifecycle` | `SessionStart`。Claude Code は `startup`・`resume`・`clear`、Codex は全て | 360（自分で終える上限 355） | 無し | 0 で終えて通す。理由コードを標準エラー出力に残す | Node.js 24、Python 3.11、Git 2.26（保存先が Git の中のとき） |
+| `build-index` | `lifecycle` | `SessionStart`。Claude Code は `startup`・`resume`・`clear`、Codex は全て | 360（自分で終える上限 355） | 無し | 0 で終えて通す。理由コードを標準エラー出力に残す。フックを起こせないとき（Node.js が無い・古い、ファイルの不足）だけ、そのことと直し方を、利用者の画面に出す | Node.js 24、Python 3.11、Git 2.26（保存先が Git の中のとき） |
 | `recommend` | `context` | `UserPromptSubmit` | 30（自分で終える上限 27） | モデル | 何も足さず 0 で通す。理由コードを標準エラー出力に残す | 同じ |
 
 - 文面と判定の違い: 先頭の標識だけ。基準の 14 場面で、同じ場面にだけ同じ文が届き、同じファイルが残る（Windows・Linux）。
