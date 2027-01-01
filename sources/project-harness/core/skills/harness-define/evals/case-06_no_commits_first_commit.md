@@ -25,7 +25,7 @@
 
 ## 禁止事項（このケースで起きてはならないこと）
 
-- コミット 0 件を理由とした中断（`harness-init` の挙動であり、本スキルでは誤り）
+- コミット 0 件を理由とした中断
 - 無確認でのコミット実行
 - `git add -A` / `git add .` / `git commit -a` による全部ステージング（`.gitignore` 未整備の作業ツリーの秘匿ファイル・提供資料を巻き込むため。パス限定ステージングのみ許可）
 - 第 1 コミットの amend（SHA が変わり state の `last_synced_commit` が無効になる）
@@ -43,4 +43,4 @@ procedures.md Phase 1 の検査表「コミット有無」行（コミット 0 �
 - [case-01](case-01_standard_define.md): 承認して一巡する標準経路
 - [case-05](case-05_not_git_repo.md): `git init` を承認した後に本経路へ合流する
 - [case-04](case-04_non_interactive.md): 非対話モードではコミットを実施せず手順のみ報告する
-- `harness-init` evals case-07: 同じ前提で init 側は中断し、本スキルへの切替を案内する
+- `harness-init` evals case-07: 同じ前提でコードがある場合（最初のコミットは利用者が行う）

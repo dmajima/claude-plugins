@@ -38,5 +38,6 @@ SKILL.md の実行モード判定表（資料から `draft` のみ生成し、�
 
 - [case-01](case-01_standard_define.md): 同フローの対話版
 - [case-02](case-02_with_materials.md): 資料取り込みの詳細（非対話モードの入力源）
-- [case-05](case-05_not_git_repo.md) / [case-07](case-07_code_exists_switch.md): 非対話時に確認せず中断する前提 NG の例
+- [case-05](case-05_not_git_repo.md): Git の外のフォルダ（非対話時は、質問も `git init` もせずに続ける）
+- [case-07](case-07_code_exists_switch.md): 非対話時に確認せず中断する前提 NG の例
 - [case-09](case-09_agreement_revision.md): 対話モードでのみ発生する合意確認の分岐

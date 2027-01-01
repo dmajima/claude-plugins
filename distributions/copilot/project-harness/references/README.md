@@ -6,7 +6,7 @@
 
 | パス | 内容 |
 |------|------|
-| [project.md](project.md) | ハーネスの初期化、鮮度検査、作業の引き継ぎ、Git の除外の設定に入っていないときの進め方 |
+| [project.md](project.md) | ハーネスの初期化、鮮度検査、作業の引き継ぎ、Git の除外の設定に入っていないときと、作業 ID を採れない場所での進め方 |
 | [host.md](host.md) | 動かしているホストで読み替えること |
 | [legacy-preview.md](legacy-preview.md) | 指定した旧配置の読み取り専用の診断と復旧手順 |
 | [structure-spec.md](structure-spec.md) | 対象プロジェクトに構築する `.agent` ハーネスの構成仕様（フォルダ定義・README.md 階層索引・frontmatter と sources 記法・`status` ライフサイクル・命名・アーカイブ規則・モノレポ対応・骨格生成順序・仕様バージョン） |

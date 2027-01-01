@@ -156,7 +156,7 @@ SHA-256 はファイルのバイト列から計算する。主仕様と画面設
 | コードや既存の資料から画面の候補を出して登録する | [harness-init](../skills/harness-init/SKILL.md) | 不要 |
 | これから作る画面を設計して登録する | [harness-define](../skills/harness-define/SKILL.md) | 不要 |
 | 全画面の監査、改名・削除などの修復、製品の変更を反映したあとの確認 | [harness-update](../skills/harness-update/SKILL.md) | 不要 |
-| モックの作成・修正と、その記録 | [bridge-mock](../skills/bridge-mock/SKILL.md) | 要る |
+| モックの作成・修正と、その記録 | [bridge-mock](../skills/bridge-mock/SKILL.md) | 要る。[採れない場所](project.md#作業-id-を採れない場所での進め方)では、無しで進める |
 | 撮影と、その記録 | [mock-capture](../skills/mock-capture/SKILL.md) | 要る |
 | 人が見比べた結果の記録と、記録の取り消し | local-design（監査の途中では harness-update） | 不要 |
 

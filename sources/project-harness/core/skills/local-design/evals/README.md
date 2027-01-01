@@ -75,6 +75,7 @@
 | [case-67](case-67_local_data_not_ignored_interactive.md) | `.agent/.local/` が Git の除外の設定に入っていない（対話）。1 回だけ尋ね、断られても続ける | 除外の設定に入っていない |
 | [case-68](case-68_local_data_tracked.md) | `.agent/.local/` のファイルが追跡されている。追跡を外さずに停止する | 追跡済み |
 | [case-69](case-69_local_data_not_ignored_read_only.md) | `.agent/.local/` が Git の除外の設定に入っていない（読むだけ）。尋ねずに 1 行で伝える | 除外の設定に入っていない |
+| [case-70](case-70_task_id_unavailable.md) | 作業 ID を採れない場所での配置の準備・状態の確認・版の保存 | Git の外、コミット無し、detached HEAD、Node.js 無し |
 
 ## カバレッジ対応
 
@@ -88,6 +89,7 @@
 | 外部連携の依頼への「未実施」 | case-06〜08・19・31・34〜37 |
 | 曖昧な依頼と回答後の分岐 | case-17・18・30・54・55 |
 | 前提の不足と不正な入力 | case-38・39・41・42・57・68 |
+| 作業 ID を採れない場所（行える操作を続ける） | case-70 |
 | 除外の設定に入っていない（続ける） | case-40・67・69 |
 | 進捗の記録と競合 | case-01・20・56 |
 | 機密 | case-22・32・58 |

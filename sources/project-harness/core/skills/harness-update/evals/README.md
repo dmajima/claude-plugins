@@ -15,7 +15,7 @@
 | case-07 | rebase 等で last_synced_commit が到達不能（非対話時は中断） | Phase 1 SHA 到達可能性検査 |
 | case-08 | 変更が .agent/ 配下のみ（ハーネス直接編集） | sync-spec 節 2 の分類 |
 | case-09 | 反映対象 5 件超過時のサブエージェント委譲 | Phase 4 委譲条件 + agents.md |
-| case-10 | git リポジトリでないプロジェクトでの起動 | Phase 1 git リポジトリ検査 |
+| case-10 | Git の外・コミット無し・Node.js 無し・detached HEAD での起動（行える範囲を続ける） | Phase 1「変更の一覧を取れないとき」 |
 | case-11 | 委譲エージェントの違反を統合検証で検出 | agents.md 境界検証・違反時の是正 |
 | case-12 | リファクタリングのみの差分（反映範囲の絞り込み） | Phase 2 コミットメッセージの活用 |
 | case-13 | ソースの移動（rename）を検出 | sync-spec 節 2「ソース移動」分類 |

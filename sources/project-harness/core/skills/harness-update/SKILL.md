@@ -1,7 +1,7 @@
 ---
 name: harness-update
 description: 構築済みの .agent ハーネスに対し、最終同期以降のコード変更を検出して references/ 配下の文書と索引を更新し、登録した画面の古さも調べるスキル。「ハーネスを更新して」「変更をドキュメントに反映して」「実装を仕様に紐付けて」等の依頼や鮮度通知で起動する。Use when syncing code changes into an existing harness. SKIP when no harness exists (use harness-init) or authoring unimplemented specs (use harness-define).
-compatibility: Node.js 24 以上と Git 2.30 以上が要る。検証スクリプトには Bash 4 以上も要る。
+compatibility: 変更の反映に Git 2.30 以上、基準の更新と画面の検査に Node.js 24 以上、検証スクリプトに Bash 4 以上が要る。全量監査の照合だけなら無くてもよい。
 ---
 
 # Harness Update
@@ -53,7 +53,7 @@ compatibility: Node.js 24 以上と Git 2.30 以上が要る。検証スクリ�
 
 ## 前提
 
-[共通手順](../../references/project.md) に従い、Node.js 24 以上と Git を使う。対象 Git ルートを `ROOT`、選択した入口を `HOST`（`codex` か `claude`、両方の明示依頼時のみ `both`。選び方は[ホスト別の補足](../../references/host.md)）とする。スキルの位置から [harness.mjs](../../scripts/harness.mjs)、[検証スクリプト](../../scripts/validate/validate_harness.sh)、[screens.mjs](../../scripts/screens.mjs) を解決し、各絶対パスを `HARNESS`、`VALIDATE`、`SCREENS` とする。スキルのオプションをスクリプトにそのまま渡さない。
+[共通手順](../../references/project.md) に従う。Git の外、コミットの無いリポジトリ、detached HEAD、Node.js 24 以上を使えない環境でも、止まらずに、[共通手順](../../references/project.md#作業-id-を採れない場所での進め方)のとおり進める。対象 Git ルート（Git の外では対象のフォルダ）を `ROOT`、選択した入口を `HOST`（`codex` か `claude`、両方の明示依頼時のみ `both`。選び方は[ホスト別の補足](../../references/host.md)）とする。スキルの位置から [harness.mjs](../../scripts/harness.mjs)、[検証スクリプト](../../scripts/validate/validate_harness.sh)、[screens.mjs](../../scripts/screens.mjs) を解決し、各絶対パスを `HARNESS`、`VALIDATE`、`SCREENS` とする。スキルのオプションをスクリプトにそのまま渡さない。
 
 既存のハーネスは `node "$HARNESS" check --root "$ROOT" --host "$HOST"` で確認する。基準の欠損・破損・祖先関係の不一致は [同期仕様](../../references/sync-spec.md) 節 1 に従って停止する。
 
@@ -62,13 +62,13 @@ compatibility: Node.js 24 以上と Git 2.30 以上が要る。検証スクリ�
 呼び出し前に以下が存在すること:
 
 1. `.agent/references/.sync-state.json`（ハーネス実体だけが残る場合は全量監査と基準復旧を別途判断し、実体も無ければ `harness-init` / `harness-define` への切替を提案。[references/procedures.md](references/procedures.md) Phase 1）
-2. git リポジトリであること
+2. git リポジトリで、コミットがあること（無ければ、変更の反映と基準の更新だけを行えない。[references/procedures.md](references/procedures.md) の「変更の一覧を取れないとき」に従って続ける）
 
 ## 実行モード判定
 
 | 入力 | モード | 動作 |
 |-----|-------|------|
-| `--non-interactive` フラグあり | 非対話 | 確認なしで全影響ドキュメントを反映（削除・アーカイブ・**実装追随**・画面の修復と記録は実施せず提案のみ報告）。ただし前提 NG（git リポジトリでない / ハーネス未構築 / state 破損 / SHA 到達不能）は **自動処置せず中断** し、理由と対話モードでの再実行を案内する |
+| `--non-interactive` フラグあり | 非対話 | 確認なしで全影響ドキュメントを反映（削除・アーカイブ・**実装追随**・画面の修復と記録は実施せず提案のみ報告）。ただし前提 NG（ハーネス未構築 / state 破損 / SHA 到達不能）は **自動処置せず中断** し、理由と対話モードでの再実行を案内する |
 | `--full` フラグあり | 全量監査 | 差分検出をスキップし、全ドキュメントの記載とソース実態を突合する（[同期仕様](../../references/sync-spec.md) 節 4） |
 | 上記以外 | 対話 | 反映計画を提示し 対話で確認 |
 

@@ -1,7 +1,7 @@
 ---
 name: harness-define
 description: プログラム実態がない状態から、対話・提供資料に基づき要件定義書・仕様・画面設計書と .agent ハーネス骨格を作成する spec-first スキル。「要件定義から始めたい」「実装前に仕様を作って」「新機能の仕様を先行作成して」「画面を仕様から設計して」で起動する。Use when authoring specs before implementation (spec-first). SKIP when code exists to analyze (use harness-init) or changes need syncing (use harness-update).
-compatibility: Node.js 24 以上と Git 2.30 以上が要る。検証スクリプトには Bash 4 以上も要る。
+compatibility: 同期の基準・鮮度の検査・画面の登録に Node.js 24 以上と Git 2.30 以上、検証スクリプトに Bash 4 以上が要る。文書の作成だけなら無くてもよい。
 ---
 
 # Harness Define
@@ -54,18 +54,18 @@ compatibility: Node.js 24 以上と Git 2.30 以上が要る。検証スクリ�
 
 ## 前提
 
-[共通手順](../../references/project.md) に従い、Node.js 24 以上と Git を使う。対象 Git ルートを `ROOT`、選択した入口を `HOST`（`codex` か `claude`、両方の明示依頼時のみ `both`。選び方は[ホスト別の補足](../../references/host.md)）とする。スキルの位置から [harness.mjs](../../scripts/harness.mjs)、[検証スクリプト](../../scripts/validate/validate_harness.sh)、[screens.mjs](../../scripts/screens.mjs) を解決し、各絶対パスを `HARNESS`、`VALIDATE`、`SCREENS` とする。スキルのオプションをスクリプトにそのまま渡さない。
+[共通手順](../../references/project.md) に従う。Git の外、コミットの無いリポジトリ、detached HEAD、Node.js 24 以上を使えない環境でも、止まらずに、[共通手順](../../references/project.md#作業-id-を採れない場所での進め方)のとおり進める。対象 Git ルート（Git の外では対象のフォルダ）を `ROOT`、選択した入口を `HOST`（`codex` か `claude`、両方の明示依頼時のみ `both`。選び方は[ホスト別の補足](../../references/host.md)）とする。スキルの位置から [harness.mjs](../../scripts/harness.mjs)、[検証スクリプト](../../scripts/validate/validate_harness.sh)、[screens.mjs](../../scripts/screens.mjs) を解決し、各絶対パスを `HARNESS`、`VALIDATE`、`SCREENS` とする。スキルのオプションをスクリプトにそのまま渡さない。
 
 初回コミット済みの新規対象は `node "$HARNESS" init --root "$ROOT" --host "$HOST" --threshold 30` でプレビューし、入口・除外を含む全変更が依頼範囲に入る場合だけ `--apply` を付ける。除外の行を足すことを断られたときと、非対話では、`--gitignore skip` を付けて続ける（[共通手順](../../references/project.md#除外の設定に入っていないとき)）。既存のハーネスは `node "$HARNESS" check --root "$ROOT" --host "$HOST"` で確認する。基準の欠損・破損・祖先関係の不一致は [同期仕様](../../references/sync-spec.md) 節 1 に従って停止する。
 
-作業の開始・再開・記録は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)に従う。新規作業の `start` は、初回コミットと骨格ができてから行う。初回コミットを保留した場合は開始しない。再開では、ブランチ・基準・成果物・次の作業を照合する。作業の進捗はプロジェクト全体の同期基準と分ける。`.agent/.local/` が Git の除外の設定に入っていないだけなら、確かめて続ける。
+作業の開始・再開・記録は[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)に従う。新規作業の `start` は、初回コミットと骨格ができてから行う。初回コミットを保留した場合は開始せず、記録をせずに続ける。再開では、ブランチ・基準・成果物・次の作業を照合する。作業の進捗はプロジェクト全体の同期基準と分ける。`.agent/.local/` が Git の除外の設定に入っていないだけなら、確かめて続ける。
 
 呼び出し前に以下が確認可能であること:
 
 1. 対象プロジェクトのルート（カレントディレクトリ、または引数で指定されたパス）
-2. 対象が git リポジトリであること（無ければ `git init` の実施可否をユーザに確認。拒否時は中断）
+2. 対象が git リポジトリか（無ければ `git init` の実施可否をユーザに確認。断られたときと非対話モードでは、Git の外のまま続ける）
 
-引数で対象パスを受け取る場合、それは **独立した git リポジトリのルート**（またはこれから `git init` する新規フォルダ）でなければならない。コミットが 1 つもない状態でも実行できる（Phase 6 で初回コミットを行い同期基準を確立する）。
+引数で対象パスを受け取る場合、それは **独立した git リポジトリのルート**（またはこれから `git init` する新規フォルダ、Git の外のフォルダ）でなければならない。コミットが 1 つもない状態でも実行できる（Phase 6 で初回コミットを行い同期基準を確立する）。
 
 ## 実行モード判定
 
@@ -129,8 +129,8 @@ git リポジトリ確認・既存ハーネス検査・コード実態の確認�
 検証スクリプトを実行し（[作成規則](../../references/authoring-spec.md) 節 6）、`git status --porcelain` で、承認された変更のほかに `.agent/` 外への書き込みが無いことを確認する。
 
 1. `git -C "$ROOT" rev-parse --verify HEAD` で初回コミットの有無を確認する。既存の HEAD を確認できた場合のみ `node "$HARNESS" check --root "$ROOT" --host "$HOST"` を実行する。
-2. 初回コミットを保留した場合は Node 検査を「初回コミット待ちで未実施」と明記する。それ以外の理由で HEAD を確認できなければ異常として停止し、基準を作成しない。
-3. 初回コミットの保留中も `bash "$VALIDATE" --host "$HOST" "$ROOT"` で文書を検査する。基準・入口・Git 除外のうち保留した項目を報告する。
+2. 初回コミットを保留した場合、Git の外、Node.js を使えない場合は、Node 検査を「未実施」とし、理由を明記する。それ以外の理由で HEAD を確認できなければ異常として停止し、基準を作成しない。
+3. Node 検査が未実施でも `bash "$VALIDATE" --host "$HOST" "$ROOT"` で文書を検査する。基準・入口・Git 除外のうち保留した項目を報告する。
 
 報告には生成ファイル一覧・合意状態（`agreed` / `draft` の件数）・未確定事項一覧・登録した画面とその状態・以後の運用（モックの作成と撮影の依頼先、実装開始後の `harness-update` による実装追随）を含める。
 

@@ -14,14 +14,14 @@
       "name": "Node.js",
       "command": "node",
       "minimumVersion": "24",
-      "purpose": "ハーネスの作成と検査、画面の台帳、版の保存と照合、作業 ID と進捗、撮影に使う",
+      "purpose": "ハーネスの検査、画面の台帳、版の保存と照合、作業 ID と進捗、撮影に使う。無くても、文書とモックは作れる",
       "check": "node --version"
     },
     {
       "name": "Git",
       "command": "git",
       "minimumVersion": "2.30",
-      "purpose": "対象のリポジトリの確認と、最後の同期からの変更を数えるのに使う",
+      "purpose": "対象のリポジトリの確認と、最後の同期からの変更を数えるのに使う。無くても、文書とモックは作れる",
       "check": "git --version"
     },
     {

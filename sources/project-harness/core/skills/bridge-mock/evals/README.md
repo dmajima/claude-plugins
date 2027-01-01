@@ -19,6 +19,7 @@
 | [case-12](case-12_unregistered_screen.md) | 登録していない画面のモックを作る。勝手に登録しない | 台帳にない画面 |
 | [case-13](case-13_templates_only_managed.md) | 画面を管理する案件で共通雛形だけを直す。影響する画面を示す | 雛形だけの依頼 |
 | [case-14](case-14_first_mock_without_templates.md) | 画面を管理する案件の最初のモック。雛形を作ってから入力を控え、記録まで進める | 台帳に登録済みで、基盤がない |
+| [case-15](case-15_task_id_unavailable.md) | 作業 ID を採れない場所でモックを作る | Git の外、コミット無し、detached HEAD、Node.js 無し |
 
 ## カバレッジ対応
 

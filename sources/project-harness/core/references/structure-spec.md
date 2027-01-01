@@ -282,7 +282,7 @@ references/specs/
 
 ハーネスの骨格（フォルダ・索引・入口・同期状態）を新規生成する際の順序と規則。`harness-init`（コード解析ベース）と `harness-define`（対話・資料ベース）の両スキルが共通で従う。**本節を共通規則とし、各スキルの `procedures.md` には生成内容（何をどの根拠で書くか）などスキル固有の手順のみを置く**（二重定義の禁止）。
 
-コミット済みの新規対象では、[共通手順](project.md) の `harness.mjs init --root "$ROOT" --host "$HOST"` を先にプレビューする。手順 7・8 の判断を先に済ませ、変更一式が承認範囲に入る場合のみ `--apply` で骨格を作る。以下は成果物の確認順序。既に生成されたファイルは内容を保持して補い、初期化を繰り返さない。コミット 0 件から始める `harness-define` のみ、初回コミットまで手順 6 を保留して手動で骨格を用意する。
+コミット済みの新規対象では、[共通手順](project.md) の `harness.mjs init --root "$ROOT" --host "$HOST"` を先にプレビューする。手順 7・8 の判断を先に済ませ、変更一式が承認範囲に入る場合のみ `--apply` で骨格を作る。以下は成果物の確認順序。既に生成されたファイルは内容を保持して補い、初期化を繰り返さない。コミットが無い、Git の外、Node.js を使えないときは、この操作を使えないので、手動で骨格を用意する（手順 6 の扱いは[共通手順](project.md#骨格を手で作る)）。
 
 1. フォルダ作成: `references/{specs,system-designs,flows,environments,conventions,architecture,decisions}/`（必須構成。`requirements/` は spec-first 運用時のみ追加し、`design/` は骨格に含めない。節 2.1）
 2. 葉のドキュメント生成: [templates/](templates/) の雛形から生成し、`{...}` プレースホルダを全置換する
@@ -290,9 +290,9 @@ references/specs/
 4. `references/README.md` 生成
 5. `.agent/project.md` 生成（100 行以内）
 6. `.sync-state.json` 初期化（[sync-spec.md](sync-spec.md) 節 1。`harness_spec_version` は節 9 の現行版）
-7. gitignore 検査（2 段階。いずれも `.agent/` 外への書き込みのためユーザ承認必須・非対話モードでは報告のみ）:
+7. gitignore 検査（2 段階。いずれも `.agent/` 外への書き込みのためユーザ承認必須・非対話モードでは報告のみ。Git の外では行わない）:
    - `git check-ignore -q --no-index .agent/project.md` でハーネス本体が無視されていないか。無視されている場合は親の除外を解消し `/.agent/.local/` を維持する変更を提案（拒否時は「ローカル専用ハーネスとなりチームで同期状態を共有できない」旨を報告に明記）
-   - `.agent/.local/` が実際に除外されているか。`init` と `check` の結果の `ignored` で確かめる。`init` は、案件の `.gitignore`（ルートか `.agent/`）が除外していなければ、`.gitignore` に `/.agent/.local/` の行を足す計画を出す。`.git/info/exclude`、利用者の全体の設定、`.agent/.local/.gitignore` だけで除外しているときも、ほかの人の複製には届かないので、計画を出す。足すかを利用者に確かめ、断られたときと非対話では、`--gitignore skip` を付けて続ける（[共通手順](project.md#除外の設定に入っていないとき)）。コミットが無く `init` を使えないときは、`git check-ignore -v --no-index -- .agent/.local/work/x .agent/.local/plugins/x` で、除外を決めた規則の出どころを見る。出力の各行は `<出どころ>:<行番号>:<規則>` で始まる。2 行とも、出どころがちょうど `.gitignore` か `.agent/.gitignore` で、規則が `!` で始まっていなければ、案件の `.gitignore` が除外している。そうでなければ（何も出ないときを含む）、行を足すかを利用者に確かめる。フォルダの名前（末尾が `/`）では尋ねない（空白だけの行か CRLF の空行に当たって、除外されていると答えることがある）。`git ls-files -- .agent/.local/` が空でない場合は自動修正せず停止する
+   - `.agent/.local/` が実際に除外されているか。`init` と `check` の結果の `ignored` で確かめる。`init` は、案件の `.gitignore`（ルートか `.agent/`）が除外していなければ、`.gitignore` に `/.agent/.local/` の行を足す計画を出す。`.git/info/exclude`、利用者の全体の設定、`.agent/.local/.gitignore` だけで除外しているときも、ほかの人の複製には届かないので、計画を出す。足すかを利用者に確かめ、断られたときと非対話では、`--gitignore skip` を付けて続ける（[共通手順](project.md#除外の設定に入っていないとき)）。コミットが無いか Node.js を使えず、`init` を使えないときは、`git check-ignore -v --no-index -- .agent/.local/work/x .agent/.local/plugins/x` で、除外を決めた規則の出どころを見る。出力の各行は `<出どころ>:<行番号>:<規則>` で始まる。2 行とも、出どころがちょうど `.gitignore` か `.agent/.gitignore` で、規則が `!` で始まっていなければ、案件の `.gitignore` が除外している。そうでなければ（何も出ないときを含む）、行を足すかを利用者に確かめる。フォルダの名前（末尾が `/`）では尋ねない（空白だけの行か CRLF の空行に当たって、除外されていると答えることがある）。`git ls-files -- .agent/.local/` が空でない場合は自動修正せず停止する
 8. 選択した入口の到達性確保（節 4.1。ユーザ承認必須・非対話モードでは報告のみ）
 
 部分的に構築された対象は自動初期化せず、既存の基準と記載を保全し、不足分を報告する。基準がなければ [同期仕様](sync-spec.md) 節 1 に従う。画面の登録は、骨格と同期状態がそろい、主仕様と画面設計書ができてから行う（[screen-spec.md](screen-spec.md) 節 7.2）。

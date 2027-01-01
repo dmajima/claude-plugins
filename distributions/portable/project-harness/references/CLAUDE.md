@@ -49,6 +49,7 @@
 | **生成物を検証する** | [authoring-spec.md](authoring-spec.md) 節 6 | [scripts/validate/validate_harness.sh](../scripts/validate/validate_harness.sh) |
 | **開始時の通知（フック）の挙動を確認する** | [sync-spec.md](sync-spec.md) 節 3 | [host.md](host.md)（通知の有無と、理由の見方） |
 | **作業 ID を採る・続ける・進捗を書く** | [作業 ID と進捗の手順](../scripts/_shared/work/guide.md) | [project.md](project.md)「作業の引き継ぎ」 |
+| **Git の外・コミットが無い・detached HEAD・Node.js が無い場所で進める** | [project.md](project.md)「作業 ID を採れない場所での進め方」 | [guide.md](../scripts/_shared/work/guide.md) 6 節 |
 | **`.agent/.local/` が Git の除外の設定に入っていない** | [project.md](project.md)「除外の設定に入っていないとき」 | [git-check.md](git-check.md) |
 | **起動の書き方・尋ね方・時間制限など、ホストで違うこと** | [host.md](host.md) | — |
 | **大規模・モノレポへ適用する** | [structure-spec.md](structure-spec.md) 節 8 | `skills/harness-init/references/procedures.md` Phase 3 |
@@ -57,7 +58,7 @@
 
 | パス | 内容 | 主な参照元 |
 |------|------|-----------|
-| [project.md](project.md) | ハーネスの初期化と検査、作業の引き継ぎ、除外の設定に入っていないときの進め方 | 全スキル |
+| [project.md](project.md) | ハーネスの初期化と検査、作業の引き継ぎ、除外の設定に入っていないときと、作業 ID を採れない場所での進め方 | 全スキル |
 | [host.md](host.md) | 動かしているホストで読み替えること。配布先ごとに作られる | 全スキル |
 | [structure-spec.md](structure-spec.md) | 対象プロジェクトに構築する `.agent` ハーネス構成の仕様（SSOT） | harness-init / harness-update |
 | [authoring-spec.md](authoring-spec.md) | ドキュメント作成・索引維持・検証の共通規則（SSOT） | harness-init / harness-update / 委譲サブエージェント |

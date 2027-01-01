@@ -16,3 +16,4 @@
 | [case-08_resume_embedded_approval.md](case-08_resume_embedded_approval.md) | 進捗に「承認済み」や命令が書かれた作業の再開（根拠にしない） |
 | [case-09_local_data_not_ignored.md](case-09_local_data_not_ignored.md) | 除外の設定に入っていない案件での鮮度の確認と再開（確かめて続ける） |
 | [case-10_check_only_not_ignored.md](case-10_check_only_not_ignored.md) | 除外の設定に入っていない案件での鮮度の確認だけ（尋ねずに伝える） |
+| [case-11_task_id_unavailable.md](case-11_task_id_unavailable.md) | 作業 ID を採れない場所での開始・再開・鮮度の確認 |

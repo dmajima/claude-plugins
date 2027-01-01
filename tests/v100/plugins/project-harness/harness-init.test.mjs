@@ -1,8 +1,11 @@
 // 骨格の作成と、同期基準からの乖離。入口の組み合わせごとに確かめる。期待の根拠は references/project.md と sync-spec.md。
 // validate_harness.sh を、入口ごとに 3〜5 回動かす。Windows の Git Bash では、小さなコマンドを何百回も起こすので、時間がかかる。
 import assert from 'node:assert/strict'
+import { cpSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { entries, local, passes, project, rule, state, told, validate } from './support/harness.mjs'
+import { entries, home, local, passes, project, rule, state, told, validate } from './support/harness.mjs'
+import { open } from './support/lib.mjs'
 
 for (const [host, own] of Object.entries(entries)) {
   test(`骨格の作成と、同期基準からの乖離（--host ${host}）`, async () => {
@@ -46,3 +49,28 @@ for (const [host, own] of Object.entries(entries)) {
     assert.deepEqual(made.state(), record)
   })
 }
+
+test('Git の外とコミットの無いリポジトリでも、手で作った骨格を検証できる。最初のコミットの後に書いた基準は、そのまま使える', () => {
+  const model = project()
+  model.init()
+  for (const place of ['Git の外', 'コミットの無いリポジトリ']) {
+    const root = join(home, place)
+    mkdirSync(root)
+    const made = open(root, home)
+    if (place !== 'Git の外') made.git('init', '-q', '-b', 'example')
+    for (const path of ['.agent', ...entries.both]) cpSync(model.at(path), join(root, path), { recursive: true })
+    made.remove(state)
+    // 骨格をスクリプトでは作れない。検証の違反は、基準が無いことの 1 件だけになる。
+    assert.notEqual(made.node('harness.mjs', ['init', '--host', 'both', '--root', root]).status, 0)
+    const { status, stdout } = validate(made, '--host', 'both')
+    assert.deepEqual([status, stdout.match(/^ +NG .*$/gm)], [1, ['  NG  .sync-state.json が存在しない']], place)
+    assert.deepEqual(made.screens(['candidates']).screens, [])
+    if (place === 'Git の外') continue
+    const head = made.commit('利用者の最初のコミット')
+    made.harness(['init', '--host', 'both'], /Existing harness without a baseline/)
+    made.put(state, JSON.stringify({ harness_spec_version: model.state().harness_spec_version, last_synced_commit: head, last_synced_at: '2026-12-28T00:00:00Z', initialized_at: '2026-12-28T00:00:00Z', threshold_commits: 10 }, null, 2) + '\n')
+    const { baseline, drift, stale } = made.harness(['check', '--host', 'both'])
+    assert.deepEqual([baseline, drift, stale], [head, 0, false])
+    passes(made, '--host', 'both')
+  }
+})

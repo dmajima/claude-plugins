@@ -9,7 +9,7 @@
 | 起動フレーズ | 「ログイン画面のモックを作って」（パターン A）／「S999_report のモックを作って」（パターン B） |
 | 引数 | なし（A）／ `S999_report`（B・画面 ID） |
 | フラグ | なし |
-| 既存状態 | 前提のどちらかが不成立。**A**: 指定した作業 ID の `progress.md` がない。**B**: 進捗はあるが `specs/screens/S999_report.md` がない（`mocks/_tokens.html` と `mocks/_layout.html` はある） |
+| 既存状態 | 前提のどちらかが不成立。**A**: 作業 ID を採れる Git リポジトリで、指定した作業 ID の `progress.md` がない。**B**: 進捗はあるが `specs/screens/S999_report.md` がない（`mocks/_tokens.html` と `mocks/_layout.html` はある） |
 
 本ケースは「前提の不足を検出したら、何も生成せず中断する」という 1 つの分岐を扱う。入力は 2 パターンで示す。A が不成立ならそこで止まり、B の確認には進まない。
 
@@ -56,3 +56,4 @@
 - [case-01](case-01_screen_id_with_tokens.md): 前提がすべて満たされた正常系
 - [case-02](case-02_tokens_layout_missing.md): 設計書はあるが基盤がないケース（確認のうえ生成に進める）
 - [case-05](case-05_tokens_only.md): 設計書がなくても進める雛形だけの生成
+- [case-15](case-15_task_id_unavailable.md): 作業 ID を採れない場所（進捗なしで作る）
