@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "claude-code": {
-      "tree": "f46359f27ea36db053ab957e7a49749f75707d5b",
-      "digest": "e8328987886edeb84fbf38d27047fadb82de91b6cf19acbf7fad6238aeef1456",
+      "tree": "9d6b89b961c262e3e0e1a0adb028b329546d28ef",
+      "digest": "3a2a450d8c83fb10c69a0629845c30dcd77fa87db4a0165574c1168a794d703c",
       "files": 679,
-      "bytes": 11930693,
+      "bytes": 11930765,
       "features": [
         "skill:audit-config",
         "skill:audit-deps",
@@ -672,7 +672,7 @@
     },
     {
       "path": "references/ops/incident.md",
-      "sha256": "e2b143af800b1f6141103bc2c4860d86e85e2199ae3e86290d3cae972bad7984",
+      "sha256": "b306650e1f1f94c1ceb8fb6633371cb426925209e5c5289bcafafa8e0b9259f0",
       "mode": "100644",
       "from": "sources/anaguma/core/references/ops/incident.md",
       "how": "copy",
@@ -682,7 +682,7 @@
     },
     {
       "path": "references/ops/limits.md",
-      "sha256": "90aaf99fc1188e7dc19960706a437feef5adf2f802278573b62c6f9691f39785",
+      "sha256": "405a938fb4b8c338219e0cd2fd8c93ab52ed18f98ed78e97bba36ad206e68afd",
       "mode": "100644",
       "from": "sources/anaguma/core/references/ops/limits.md",
       "how": "copy",
