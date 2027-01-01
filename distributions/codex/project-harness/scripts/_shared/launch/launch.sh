@@ -13,6 +13,7 @@
 # 外側のシェルの環境（SHELLOPTS・BASH_ENV など）で、この行に届く前に終わる場合は防げない（extension-toolkit の ADR-105）。
 
 set -f
+minimum_node=24
 kind=${1-} entry=${2-} feature=${3-} event=${4-}
 plugin= started=
 
@@ -21,9 +22,13 @@ plugin= started=
 finish() { # <理由コード> [<付け足す値>]
   local label=${plugin:+$plugin:}${feature:-hook} remedy= line
   if [[ -n $launcher && -f $launcher/reasons.txt ]]; then
-    while IFS= read -r line; do
-      [[ $line == "$1 "* ]] && remedy=${line#* }
-    done < "$launcher/reasons.txt"
+    # 文字コードの違うロケール（ja_JP.SJIS など）では、UTF-8 の行を読み違える。ファイルを開いた後に固定する。開く前だと、場所の名前を読み違える。
+    {
+      local LC_ALL=C
+      while IFS= read -r line; do
+        [[ $line == "$1 "* ]] && remedy=${line#* }
+      done
+    } < "$launcher/reasons.txt"
   fi
   case $kind in
     advice | context | lifecycle) ;;
@@ -345,5 +350,15 @@ elif [[ $kind == guard ]]; then
   [[ $code == 2 ]] && exit 2
 elif [[ $code == 0 ]]; then
   exit 0
+fi
+# 入口の書き方を読めないほど古い node と、起こせない node は、入口が動く前に終わる。標準出力には、まだ何も書いていない。
+version=$("$node" --version 2>/dev/null)
+version=${version#v}
+if [[ $version != [0-9]* ]]; then
+  started=
+  finish NODE_MISSING
+elif (( ${version%%.*} < minimum_node )); then
+  started=
+  finish NODE_TOO_OLD "$version"
 fi
 finish ENTRY_FAILED "$code"

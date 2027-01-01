@@ -7,7 +7,7 @@
 //   利用者への知らせ（systemMessage）は、守りのほかで、入口を起こせないときに、SessionStart と Stop でだけ出す。
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { bash, each, elsewhere, ends, environment, everyWay, execute, forward, fresh, home, launch, listOf, nowhere, Plugin, put, recording, scratch, sideOf, subject, ways, windows, wrapNode } from './lib.mjs'
@@ -161,7 +161,7 @@ test('V100-08(a) node の名前の、起こせないものがあっても、ほ�
   // 「node …」と書くと自分自身を呼び続けて、端末のメモリを使い切る（2026-12-26 に起きた）。NUL を入れて、読み直されないようにする。
   put(join(folder, '壊れ', name), Buffer.from('MZ\0\0\0壊れた実行ファイル\0'))
   if (!windows) chmodSync(join(folder, '壊れ', name), 0o755)
-  await rule(t, { env: { PATH: join(folder, '壊れ') }, ran: false, guard: 2, reason: true })
+  await rule(t, { env: { PATH: join(folder, '壊れ') }, ran: false, guard: 2, reason: 'NODE_MISSING' })
 })
 
 test('V100-08(a) node が古いと、守りは 2、ほかは 0 で終え、理由を残す', async t => {
@@ -187,10 +187,11 @@ Object.defineProperty(process, 'version', { value: 'v${version}' })
       assert.deepEqual([status, stdout.toString(), stderr], [0, '調べた', ''], `${version} ${way}`)
     })
   }
-  // 今の書き方を読めないほど古い node は、入口を読み込む前に 1 で終わる。
-  const ancient = wrapNode(fresh('とても古い node'), process.execPath, ['-e', 'throw SyntaxError()', '--'])
-  await rule(t, { plugin: modern, env: { PATH: ancient }, ran: null, guard: 2, reason: 'ENTRY_FAILED' })
+  // 今の書き方を読めないほど古い node は、入口を読み込む前に 1 で終わる。版は答えられる。
+  await rule(t, { plugin: modern, env: { PATH: ancient() }, ran: null, guard: 2, reason: 'NODE_TOO_OLD' })
 })
+// 入口の書き方（top-level await など）を読めない版の node の代わり。包みが引数を引用符で囲むので、中に引用符を使わない。
+const ancient = () => wrapNode(fresh('とても古い node'), process.execPath, ['-e', 'if (process.argv.includes(`--version`)) console.log(`v12.22.9`); else throw SyntaxError()', '--'])
 
 // --- 利用者への知らせと、直し方 ------------------------------------------------------------------------------
 
@@ -200,8 +201,13 @@ const notice = code => ({ systemMessage: `[v100:feature] フックが動いて�
 const shown = stdout => { const text = stdout.toString(); return text && (text.indexOf('\n') === text.length - 1 ? JSON.parse(text) : text) }
 
 test('V100-08(a) 入口を起こせないことを、セッションの始まりと応答の終わりでだけ、利用者に知らせる', async () => {
-  const loading = new Plugin(ends.quit(91))
-  const cases = [[plugins.echo, { env: { PATH: nowhere } }, 'NODE_MISSING'], [plugins.none, {}, 'ENTRY_MISSING'], [loading, {}, 'ENTRY_LOAD']]
+  const loading = new Plugin(ends.quit(91)), broken = put(join(fresh('起こせない node'), windows ? 'node.exe' : 'node'), Buffer.from('MZ\0\0\0壊れた実行ファイル\0'))
+  chmodSync(broken, 0o755)
+  const cases = [
+    [plugins.echo, { env: { PATH: nowhere } }, 'NODE_MISSING'], [plugins.none, {}, 'ENTRY_MISSING'], [loading, {}, 'ENTRY_LOAD'],
+    // 入口を起こしても、読み込む前に終わる場合。入口は、まだ何も書いていない。
+    [plugins.echo, { env: { PATH: dirname(broken) } }, 'NODE_MISSING'], [plugins.echo, { env: { PATH: ancient() } }, 'NODE_TOO_OLD']
+  ]
   // Copilot CLI の綴り（sessionStart）では知らせない。届く経路を、まだ実測していない。
   for (const event of ['SessionStart', 'Stop', 'PreToolUse', 'UserPromptSubmit', 'PostToolUse', 'SessionEnd', 'sessionStart', '']) {
     await each(cases.flatMap(item => ways.flatMap(way => kinds.map(kind => [...item, way, kind]))), async ([plugin, options, code, way, kind]) => {
@@ -252,7 +258,24 @@ test('V100-08(a) 直し方の一覧は、ランチャーと入口の理由コー
   const used = [...read('launch.sh').matchAll(/\bfinish ([A-Z_]+)/g), ...read('launch.ps1').matchAll(/Stop-Launch '([A-Z_]+)'/g), ...read('entry.mjs').matchAll(/HookFailure\('([A-Z_]+)'/g)].map(([, code]) => code)
   assert.ok(table.length > 10 && used.length > 20)
   assert.deepEqual([...new Set([...table, ...used])].sort(), Object.keys(remedies))
-  for (const [code, text] of Object.entries(remedies)) assert.match(text, /^[^"\\\x00-\x1f/~]+。$/, code)
+  for (const [code, text] of Object.entries(remedies)) {
+    assert.match(text, /^[^"\\\x00-\x1f/~]+。$/, code)
+    // 守りの文は、モデルにも届く。命令の形にせず、直す人を書く（plugin-hooks.md の 6 章）。
+    assert.doesNotMatch(text, /ください/, code)
+    if (!['INPUT_TOO_LARGE', 'TIME_LIMIT'].includes(code)) assert.match(text, /利用者が/, code)
+  }
+})
+
+test('V100-08(a) 直し方の文は、どのロケールでも欠けない', async t => {
+  const locales = windows ? ['ja_JP.SJIS', 'ja_JP.CP932', 'ja_JP.EUC-JP', 'zh_CN.GBK', 'zh_TW.Big5', 'C', 'C.UTF-8'] : ['C', 'POSIX', 'C.UTF-8', 'ja_JP.SJIS', 'ja_JP.EUC-JP']
+  const bashWays = ways.filter(way => !way.startsWith('powershell'))
+  for (const locale of locales) for (const name of ['LC_ALL', 'LANG']) {
+    await each(bashWays, async way => {
+      const { stderr } = await launch(plugins.echo, { way, kind: 'guard', env: { PATH: nowhere, LC_ALL: undefined, [name]: locale } })
+      // 無いロケールでは、bash が注意を書き足すことがある。
+      assert.ok(stderr.endsWith(`[v100:feature] blocked: NODE_MISSING ${remedies.NODE_MISSING}\n`), `${name}=${locale} ${way}: ${stderr.slice(-200)}`)
+    })
+  }
 })
 
 // --- 引数 ----------------------------------------------------------------------------------------------------

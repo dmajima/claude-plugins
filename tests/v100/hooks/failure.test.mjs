@@ -260,6 +260,8 @@ test('V100-08 git が無ければ、何も出さずに通す', async () => {
 })
 
 const entryOf = (dist, host) => join(dist, host === 'claude' ? 'hooks/run.mjs' : 'com.openai/hooks/run.mjs')
+// 応答の終わりに、動いていないことを利用者に知らせる文。直し方が付く（中身は launch/ の試験が見る）。
+const notRunning = code => new RegExp(`^\\[extension-toolkit:stop-check\\] フックが動いていません（${code}）。[^\\n]*利用者が[^\\n]*。$`)
 // ファイル 1 つの 1 か所を書き換えた配布物。path が null なら、入口を書き換える。
 function altered(host, path, from, to) {
   const dist = install(host)
@@ -283,30 +285,30 @@ test('V100-08 部品が欠けた配布物と、壊れた配布物では、未検
     for (const feature of features) {
       const { said } = await hook(host, feature, input(host, feature, cwd), { dist })
       const label = `${host} ${part} の${kind} ${feature}`
-      if (part !== null) assert.equal(said, unchecked(feature, part === entry ? 'ENTRY_LOAD' : 'ENTRY_FAILED'), label)
-      // 入口そのものが無いことは、ランチャーが、応答の終わりでだけ利用者に知らせる。途中で失敗したときは、入口の出力と混ざるので知らせない。
-      else if (kind === '欠け' && feature === 'stop-check') assert.match(said, /^\[extension-toolkit:stop-check\] フックが動いていません（ENTRY_MISSING）。.*入れ直してください。$/, label)
-      else assert.equal(said, null, label)
+      // ファイルが無いことは、応答の終わりでだけ、直し方を添えて利用者に知らせる。途中で失敗したときは、入口の出力と混ざるので知らせない。
+      const code = part === null ? 'ENTRY_MISSING' : part === entry || kind === '欠け' ? 'ENTRY_LOAD' : 'ENTRY_FAILED'
+      if (feature === 'stop-check' && code !== 'ENTRY_FAILED' && (part !== null || kind === '欠け')) assert.match(said, notRunning(code), label)
+      else assert.equal(said, part === null ? null : unchecked(feature, code), label)
     }
     rmSync(dist, { recursive: true, force: true })
   })
 })
 
-test('V100-08 入口は、ランチャーを通さなくても、どんな失敗でも 0 で終わる', async () => {
+test('V100-08 入口は、ランチャーを通さなくても、失敗を 0 で終える。部品を読み込めない応答の終わりだけは、ランチャーに任せて 91 で終える', async () => {
   const { root: cwd } = pending()
   await each(hosts, async host => {
     const dist = install(host)
     const direct = async (feature, given) => {
       const { status, stdout, stderr } = await execute(process.execPath, [entryOf(dist, host), 'advice', feature], { input: given })
-      const { systemMessage, hookSpecificOutput } = JSON.parse(stdout)
-      return [status, systemMessage ?? hookSpecificOutput.additionalContext, stderr.trim()]
+      const { systemMessage, hookSpecificOutput } = JSON.parse(stdout || '{}')
+      return [status, systemMessage ?? hookSpecificOutput?.additionalContext, stderr.trim()]
     }
     // 標識にプラグインの名前を付けるのは、ランチャー。
     const expected = (feature, code) => [0, unchecked(feature, code), `[${feature}] not checked: ${code}`]
     for (const feature of features) assert.deepEqual(await direct(feature, '{'), expected(feature, 'INPUT_INVALID'))
-    for (const [part, code] of [['scripts/hooks/advice.mjs', 'ENTRY_FAILED'], ['scripts/_shared/launch/entry.mjs', 'ENTRY_LOAD']]) {
+    for (const part of ['scripts/hooks/advice.mjs', 'scripts/_shared/launch/entry.mjs']) {
       rmSync(join(dist, part))
-      for (const feature of features) assert.deepEqual(await direct(feature, JSON.stringify(input(host, feature, cwd))), expected(feature, code), `${host} ${part}`)
+      for (const feature of features) assert.deepEqual(await direct(feature, JSON.stringify(input(host, feature, cwd))), part.endsWith('entry.mjs') && feature === 'stop-check' ? [91, undefined, ''] : expected(feature, 'ENTRY_LOAD'), `${host} ${part}`)
     }
   })
 })
@@ -331,13 +333,15 @@ test('V100-08 締め切りを過ぎれば、途中でやめて未検査と知ら
   })
 })
 
-test('V100-08 Node.js が古ければ、未検査と知らせて通す', async () => {
+test('V100-08 Node.js が古ければ、未検査と知らせて通す。応答の終わりでは、直し方を添えて利用者に知らせる', async () => {
   const { root: cwd } = pending()
   await each(hosts, async host => {
     const dist = altered(host, 'scripts/_shared/launch/entry.mjs', 'const minimumNode = 24', 'const minimumNode = 999')
     for (const feature of features) {
       const { said, stderr } = await hook(host, feature, input(host, feature, cwd), { dist })
-      assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'NODE_TOO_OLD'), `[extension-toolkit:${feature}] not checked: NODE_TOO_OLD ${process.versions.node}`])
+      assert.equal(stderr.trim(), `[extension-toolkit:${feature}] not checked: NODE_TOO_OLD ${process.versions.node}`)
+      if (feature === 'stop-check') assert.match(said, notRunning('NODE_TOO_OLD'))
+      else assert.equal(said, unchecked(feature, 'NODE_TOO_OLD'))
     }
   })
 })

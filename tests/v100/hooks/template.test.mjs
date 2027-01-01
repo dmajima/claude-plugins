@@ -226,7 +226,7 @@ test('V100-08 雛形の入口は、形の違う入力と欠けた部品を、守
   const lacking = part => { const dist = join(fresh('欠けた配布物'), 'probe'); cpSync(spying.claude, dist, { recursive: true }); rmSync(join(dist, part), { recursive: true }); return dist }
   const [noHooks, noParts] = ['scripts/hooks', 'scripts/_shared'].map(lacking)
   await each(kinds, async kind => {
-    assert.deepEqual(shape(await enter('claude', kind, samples[kind], { dist: noHooks })), expected(kind, 'ENTRY_FAILED', samples[kind].hook_event_name), kind)
+    assert.deepEqual(shape(await enter('claude', kind, samples[kind], { dist: noHooks })), expected(kind, 'ENTRY_LOAD', samples[kind].hook_event_name), kind)
     // 部品を読み込めないことは、91 でランチャーに伝える。理由を添えるのも、種類ごとの値で終えるのも、ランチャー。
     assert.deepEqual(shape(await enter('claude', kind, samples[kind], { dist: noParts })), { status: 91, stdout: '', stderr: '', called: false }, kind)
   }, 4)

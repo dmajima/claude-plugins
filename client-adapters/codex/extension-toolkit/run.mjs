@@ -1,6 +1,7 @@
 // Codex のフックの入口。配布物では com.openai/hooks/run.mjs に置かれ、ランチャーが「run.mjs <種類> <機能 ID>」で起こす。
 // ホストの入力を共通処理の入力に直し、結果をホストの形式で返す。
-// 3 つとも助言なので、どんな失敗でも 0 で終えて通す。調べられなかったことは、同じ宛先に知らせる。
+// 3 つとも助言なので、どんな失敗でも 0 で終えて通す（部品を読み込めない応答の終わりだけは 91 で終え、ランチャーが 0 に直す）。調べられなかった
+// ことは、同じ宛先に知らせる。
 const feature = process.argv[3]
 const event = feature === 'stop-check' ? 'Stop' : ['edit-advice', 'commit-check'].includes(feature) ? 'PreToolUse' : null
 const load = path => import(new URL('../../scripts/' + path, import.meta.url))
@@ -41,7 +42,10 @@ try {
     }
   })
 } catch {
-  process.stderr.write(`[${process.env.LAUNCH_LABEL ?? feature}] not checked: ENTRY_LOAD\n`)
-  process.stdout.write(unchecked('ENTRY_LOAD'))
-  process.exitCode = 0
+  // 使う部品を読み込めない。応答の終わりでは、ランチャーが、直し方を添えて利用者に知らせる。ほかは、モデルに知らせて通す。
+  if (event !== 'PreToolUse') process.exitCode = 91
+  else {
+    process.stderr.write(`[${process.env.LAUNCH_LABEL ?? feature}] not checked: ENTRY_LOAD\n`)
+    process.stdout.write(unchecked('ENTRY_LOAD'))
+  }
 }

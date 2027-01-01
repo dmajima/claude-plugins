@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "50206d293b0badaf39c5ce43e0afcfbeacfe6790",
-      "digest": "37079ff9e5d43c395d8a06eda21facf36695ce9ab7ec3314a96039716ef0cc35",
+      "tree": "d40283acb35b3788a525c41265a58b3793879b56",
+      "digest": "d21c59fa82a179334e6923bfd3eeb08671dd7505178bc440bf4e41e68f4899dd",
       "files": 92,
-      "bytes": 835688,
+      "bytes": 837481,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -30,10 +30,10 @@
       ]
     },
     "codex": {
-      "tree": "2fe9bd1da93922a65f8f1071f0a7cbc646cdeb0e",
-      "digest": "59dde4d8674fd8b58a605fe23ffb60c5bbdf47234701021e8c973ad52204168b",
+      "tree": "2327c101a36e7ad83b56c448d5c31490d8fd9616",
+      "digest": "e3c2645a576b4e3ec664aa52dd76ca5bf104ceea8d8d00ac9dfa26a71644df28",
       "files": 95,
-      "bytes": 844378,
+      "bytes": 846171,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -52,10 +52,10 @@
       ]
     },
     "copilot": {
-      "tree": "2b27932b4ef2bf39f726a7c8bcc9001fe76635ad",
-      "digest": "f29ad06e63f0374112e6078f8c94feb4a0ac5c55013abfca4b2d2febd14b8f63",
+      "tree": "6c7d67c68287847f1f2dc915112a400d7555d3fc",
+      "digest": "b8eb660c6a2ba43f89492c4151759b80d3b3cc6539abd1a46333e2ea4e4d2d90",
       "files": 92,
-      "bytes": 836103,
+      "bytes": 837896,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -77,10 +77,10 @@
       ]
     },
     "claude-code": {
-      "tree": "caca3eadb2fa079b612ffc34239ae7b976be2dec",
-      "digest": "8d485ceddb6265a3973379a553b06d383eda74c1acee232cca2674983dfa9ceb",
+      "tree": "e131585bde74b6a2ad4399de1c9763d199486923",
+      "digest": "140a254b85307ab6199bb32e787446a5d3fb2e9d3fc95b65ecf48dc6f740353f",
       "files": 98,
-      "bytes": 854671,
+      "bytes": 856464,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -694,7 +694,7 @@
     },
     {
       "path": "scripts/_shared/launch/entry.mjs",
-      "sha256": "00d04e586d0d80f098fa0deab05ed38edb8b0714470e55eeaf29d0fb97bd90b6",
+      "sha256": "6f36cf58882024d3b03dbc375fe6ea24a29c7a47bf250beb7983ea4dca0ee768",
       "mode": "100644",
       "from": "sources/_shared/launch/entry.mjs",
       "how": "share",
@@ -707,7 +707,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "f42a91dddcbb0c46ee10cc1b45a7ddb650bd2e3e5e215c9ba81c6ae85fff7231",
+      "sha256": "ae5721ae30195251c8198ac100ad6794857c6976c78b5af38d88fde5276edab1",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
@@ -720,7 +720,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.sh",
-      "sha256": "521ff3d0b4161a5b823d26a4f9dea282190732675334202ca177d055a7e3fb1a",
+      "sha256": "99f0ad0c3dea4adcf17673604cb82d07ba7b687b5da4d96abd054fc12b3f9cd5",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.sh",
       "how": "share",
@@ -733,7 +733,7 @@
     },
     {
       "path": "scripts/_shared/launch/reasons.txt",
-      "sha256": "544d297e291377c7911368d972dbb9edeb525f632ea1518dc19ec31e2d914b57",
+      "sha256": "79aa3fd44f7f07526fd521ca186c44e9de606bd61edbae906fc297eb65965ee1",
       "mode": "100644",
       "from": "sources/_shared/launch/reasons.txt",
       "how": "share",

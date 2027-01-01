@@ -19,6 +19,7 @@
 # Commands outside the core load from PSModulePath, which an opened repository can replace. Fix it first.
 $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 $ErrorActionPreference = 'Stop'
+$minimumNode = 24
 $kind = [string]$args[0]
 $entry = [string]$args[1]
 $feature = [string]$args[2]
@@ -233,7 +234,7 @@ try {
   $start.Arguments = '"' + $entry + '" ' + $kind + ' "' + $feature.Replace('"', '') + '"'
   $start.WorkingDirectory = $PSScriptRoot
   $start.UseShellExecute = $false
-  $process = [Diagnostics.Process]::Start($start)
+  try { $process = [Diagnostics.Process]::Start($start) } catch { Stop-Launch 'NODE_MISSING' } # It cannot run.
   $started = $true
   $process.WaitForExit()
   $code = $process.ExitCode
@@ -248,4 +249,15 @@ if ($kind -ceq 'guard') {
   if ($code -eq 90) { exit 0 }
   if ($code -eq 2) { exit 2 }
 } elseif ($code -eq 0) { exit 0 }
+# A node too old to read the entry ends before the entry runs. It has written nothing to the output.
+$answer = ''
+try {
+  $start.Arguments = '--version'
+  $start.RedirectStandardOutput = $true
+  $process = [Diagnostics.Process]::Start($start)
+  $answer = $process.StandardOutput.ReadToEnd().Trim()
+  $process.WaitForExit()
+} catch { }
+if ($answer -cnotmatch '^v([0-9]+)\.') { $started = $false; Stop-Launch 'NODE_MISSING' }
+if ([int]$Matches[1] -lt $minimumNode) { $started = $false; Stop-Launch 'NODE_TOO_OLD' $answer.Substring(1) }
 Stop-Launch 'ENTRY_FAILED' $code

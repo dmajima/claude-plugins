@@ -199,8 +199,10 @@ test('V100-08(a) 助言の入口が同期の処理で止まったときも、宛
   assert.equal(stdout.toString(), '未検査（TIME_LIMIT）')
 })
 
+// 理由コードごとの、決まった直し方。
+const remedy = code => readFileSync(join(subject, 'reasons.txt'), 'utf8').split('\n').find(line => line.startsWith(code + ' ')).slice(code.length + 1)
+
 test('V100-08(a) 守りの失敗の文には、ランチャーの渡した標識と、決まった直し方が付く', async () => {
-  const remedy = code => readFileSync(join(subject, 'reasons.txt'), 'utf8').split('\n').find(line => line.startsWith(code + ' ')).slice(code.length + 1)
   const env = environment({ LAUNCH_LABEL: 'demo:feature' })
   const cases = { INPUT_INVALID: [serving("() => 'x'"), { input: '{' }], RESULT_INVALID: [serving('() => ({})')], ENTRY_FAILED: [serving("() => { throw Error('x') }")], TIME_LIMIT: [`await serve({ kind, feature, limitMs: 700, handler: () => { ${busy} } })`] }
   for (const [code, [body, options]] of Object.entries(cases)) {
@@ -212,20 +214,32 @@ test('V100-08(a) 守りの失敗の文には、ランチャーの渡した標識
   assert.equal((await run(serving("() => { throw new HookFailure('OWN_CODE', '7') }"), { env })).stderr, '[demo:feature] blocked: OWN_CODE 7\n')
 })
 
-test('V100-08(a) Node.js が古いことを、セッションの始まりと応答の終わりでだけ、利用者に知らせる', async () => {
-  const old = more => `Object.defineProperty(process.versions, 'node', { value: '22.1.0' })\n${serving("() => '調べた'", more)}`
-  for (const event of ['SessionStart', 'Stop', 'PreToolUse', 'UserPromptSubmit', undefined]) {
-    await each(kinds, async kind => {
-      const { status, stdout, stderr } = await run(old(''), { kind, env: environment({ LAUNCH_LABEL: 'demo:feature', LAUNCH_EVENT: event }) })
-      const shown = kind !== 'guard' && ['SessionStart', 'Stop'].includes(event)
-      assert.deepEqual([status, Boolean(stdout.length)], [kind === 'guard' ? 2 : 0, shown], `${event} ${kind}`)
-      assert.match(stderr, kind === 'guard' ? /^\[demo:feature\] blocked: NODE_TOO_OLD 22\.1\.0 Node\.js 24 以上が要ります。.+\n$/ : /^\[demo:feature\] not checked: NODE_TOO_OLD 22\.1\.0\n$/, `${event} ${kind}`)
-      if (shown) assert.match(JSON.parse(stdout).systemMessage, /^\[demo:feature\] フックが動いていません（NODE_TOO_OLD）。Node\.js 24 以上が要ります。/)
-    })
+test('V100-08(a) Node.js が古いことと、部品が無いことを、セッションの始まりと応答の終わりでだけ、利用者に知らせる', async () => {
+  const cases = {
+    NODE_TOO_OLD: ['NODE_TOO_OLD 22.1.0', more => `Object.defineProperty(process.versions, 'node', { value: '22.1.0' })\n${serving("() => '調べた'", more)}`],
+    // 機能の処理を読み込もうとして、ファイルが無かった。
+    ENTRY_LOAD: ['ENTRY_LOAD', more => serving("async () => (await import('./無い部品.mjs')).run()", more)]
   }
-  // 自分で知らせる助言は、その文だけを出す。
-  const own = await run(old(", failed: code => '未検査（' + code + '）'"), { kind: 'advice', env: environment({ LAUNCH_LABEL: 'demo:feature', LAUNCH_EVENT: 'Stop' }) })
-  assert.equal(own.stdout.toString(), '未検査（NODE_TOO_OLD）')
+  for (const [code, [said, body]] of Object.entries(cases)) {
+    for (const event of ['SessionStart', 'Stop', 'PreToolUse', 'UserPromptSubmit', undefined]) {
+      await each(kinds, async kind => {
+        const env = environment({ LAUNCH_LABEL: 'demo:feature', LAUNCH_EVENT: event }), guard = kind === 'guard'
+        const { status, stdout, stderr } = await run(body(''), { kind, env })
+        const shown = !guard && ['SessionStart', 'Stop'].includes(event), notice = `[demo:feature] フックが動いていません（${code}）。${remedy(code)}`
+        assert.deepEqual([status, stdout.toString() && JSON.parse(stdout)], [guard ? 2 : 0, shown ? { systemMessage: notice } : ''], `${code} ${event} ${kind}`)
+        assert.equal(stderr, guard ? `[demo:feature] blocked: ${said} ${remedy(code)}\n` : `[demo:feature] not checked: ${said}\n`, `${code} ${event} ${kind}`)
+        // 自分で知らせる助言も、この 2 つのイベントでは、直し方の付いた共通の文にする。ほかのイベントでは、自分の文だけを出す。
+        if (kind !== 'advice') return
+        const own = await run(body(", failed: code => '未検査（' + code + '）'"), { kind, env })
+        assert.equal(own.stdout.toString(), shown ? JSON.stringify({ systemMessage: notice }) : `未検査（${code}）`, `${code} ${event}`)
+      })
+    }
+  }
+})
+
+test('V100-08(a) 要る Node.js の版は、2 つのランチャーと入口の部品で同じ', () => {
+  const found = ['launch.sh', 'launch.ps1', 'entry.mjs'].map(name => /minimum(?:_node|Node) = ?(\d+)|minimum_node=(\d+)/.exec(readFileSync(join(subject, name), 'utf8'))?.slice(1).find(Boolean))
+  assert.deepEqual(found, ['24', '24', '24'])
 })
 
 // --- PATH の絞り直し -----------------------------------------------------------------------------------------

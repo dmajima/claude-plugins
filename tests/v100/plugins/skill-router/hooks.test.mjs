@@ -91,7 +91,7 @@ describe('skill-router のフック', { concurrency: 3 }, () => {
         writeFileSync(file, text)
       }
       await broken('scripts/_shared/launch/entry.mjs', file => rmSync(file), 'ENTRY_LOAD')
-      await broken('scripts/lib/python.mjs', file => rmSync(file), 'ENTRY_FAILED')
+      await broken('scripts/lib/python.mjs', file => rmSync(file), 'ENTRY_LOAD')
       await broken('scripts/routing/route.py', file => writeFileSync(file, 'print("not json")\n'), 'ROUTE_FAILED')
       await broken('scripts/routing/route.py', file => writeFileSync(file, 'import json\nprint(json.dumps({"context": "標識の無い文", "skills": []}))\n'), 'ROUTE_FAILED')
       // Python が落ちたことは、終了コードだけを error.log に残す。入力と、Python の出した文は残さない。

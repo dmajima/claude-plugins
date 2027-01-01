@@ -122,14 +122,12 @@ test('V100-07 形の違う入力と、部品の読み込みの失敗でも、0 �
   const { root } = harness(t, state({ threshold_commits: 1 }))
   for (const host of hosts) {
     quiet('INPUT_INVALID', await fire(name, host, { ...start(root), cwd: 'relative' }, { cwd: root, env: { CLAUDE_PROJECT_DIR: '' } }))
-    // 部品が欠けた配布物。通知の処理は入口の中で、入口の部品は入口より前に読む。
-    for (const [path, code] of [['scripts/screens/drift.mjs', 'ENTRY_FAILED'], ['scripts/_shared/launch/entry.mjs', 'ENTRY_LOAD']]) {
+    // 部品が欠けた配布物。通知の処理は入口の中で、入口の部品は入口より前に読む。どちらも、始まりに利用者へ知らせる（contracts.md の 5 章）。
+    for (const path of ['scripts/screens/drift.mjs', 'scripts/_shared/launch/entry.mjs']) {
       const broken = join(temporary(t, 'v100-欠け-'), name)
       cpSync(distributionOf(name, host), broken, { recursive: true })
       rmSync(join(broken, path))
       const results = await fire(name, host, start(root), { root: broken })
-      if (code !== 'ENTRY_LOAD') { quiet(code, results); continue }
-      // 入口が部品を読み込めないことは、ランチャーが、始まりに利用者へ知らせる（contracts.md の 5 章）。
       assert.deepEqual(results.map(({ status, stderr }) => [status, stderr]), [[0, '[project-harness:sync-notice] not checked: ENTRY_LOAD\n']])
       assert.match(results[0].json.systemMessage, /^\[project-harness:sync-notice\] フックが動いていません（ENTRY_LOAD）。/)
     }
@@ -220,7 +218,7 @@ test('V100-07 出し得る理由コードは、全て sync-spec.md の 3 節に�
   const spec = /^## 3\. [\s\S]*?(?=^## 4\. )/m.exec(read('references/sync-spec.md'))[0]
   const quoted = ['scripts/hooks/sync-notice.mjs', 'scripts/_shared/launch/entry.mjs', 'hooks/run.mjs'].flatMap(path => [...read(path).matchAll(/'([A-Z]+(?:_[A-Z]+)+)'/g)])
   const launched = [...read('scripts/_shared/launch/launch.sh').matchAll(/\bfinish "?([A-Z]+(?:_[A-Z]+)+)/g), ...read('scripts/_shared/launch/launch.ps1').matchAll(/Stop-Launch \(?['"]([A-Z]+(?:_[A-Z]+)+)/g)]
-  const codes = [...new Set([...quoted, ...launched].map(([, code]) => code))]
+  const codes = [...new Set([...quoted, ...launched].map(([, code]) => code))].filter(code => !code.startsWith('ERR_')) // ERR_ は Node.js の誤りの番号
   assert.ok(codes.length >= 18, codes.join(' '))
   // 目印と種類の誤りは、この登録では起きない。ホームが分からないときは、設定の無い場所を使って続ける。
   const missing = codes.filter(code => !/^(?:MARKER_|KIND_UNKNOWN$|HOME_UNKNOWN$)/.test(code) && !/^(?:ENTRY|LAUNCHER)_/.test(code) && !spec.includes('`' + code + '`'))

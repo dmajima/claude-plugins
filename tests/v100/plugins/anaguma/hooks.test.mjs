@@ -202,7 +202,7 @@ describe('anaguma フック', { concurrency: 3 }, () => {
     const before = filesUnder(home)
     const broken = [
       ['scripts/_shared/launch/entry.mjs', ['PreToolUse', 'PostToolUse', 'SessionEnd', 'SessionStart'], 'ENTRY_LOAD'], ['hooks/run.mjs', ['PreToolUse', 'PostToolUse', 'SessionEnd', 'SessionStart'], 'ENTRY_FAILED 1'],
-      ['scripts/hooks/guard.mjs', ['PreToolUse', 'PostToolUse'], 'ENTRY_FAILED'], ['scripts/hooks/seal.mjs', ['SessionEnd', 'SessionStart'], 'ENTRY_FAILED'], ['references/safety/window-allowlist.json', ['PreToolUse'], 'CHECK_FAILED']
+      ['scripts/hooks/guard.mjs', ['PreToolUse', 'PostToolUse'], 'ENTRY_LOAD'], ['scripts/hooks/seal.mjs', ['SessionEnd', 'SessionStart'], 'ENTRY_LOAD'], ['references/safety/window-allowlist.json', ['PreToolUse'], 'CHECK_FAILED']
     ]
     for (const [path, wanted, reason] of broken) {
       const root = altered(t, ({ remove }) => remove(path))

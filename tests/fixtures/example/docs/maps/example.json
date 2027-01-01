@@ -29,10 +29,10 @@
       ]
     },
     "codex": {
-      "tree": "f3353d0b235d770e95f760a40a4d0f219db86550",
-      "digest": "055d690bd344343fe47158bb1fabed37254715de66b1af4700a17b1e0f8d757d",
+      "tree": "511c229070ac4cb5cb4ac1d6f25ca6fa3e88b94b",
+      "digest": "bf6f0ca3a6456b18c210f76d7147c4bfedd4d3ddeb5567451d90afef5f16470c",
       "files": 21,
-      "bytes": 65807,
+      "bytes": 67600,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
@@ -46,10 +46,10 @@
       ]
     },
     "copilot": {
-      "tree": "9cc3ada3ab6386c33ea04ed5ece7efeda7b863b0",
-      "digest": "0e340094f55d839bb45e11386ed30d42d8be78b67efe04024b09948569fbcbd7",
+      "tree": "588ac70ac64cd3a1899973860e25b65eb7b0b99e",
+      "digest": "1f51880efc994649612828f7c0db797497a73354cb57ce6b4ba073b39fcc3b01",
       "files": 21,
-      "bytes": 64597,
+      "bytes": 66390,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
@@ -63,10 +63,10 @@
       ]
     },
     "claude-code": {
-      "tree": "a8b90d11be79d3f785e43ac622b3441f2bd187c9",
-      "digest": "2e1d66afb4f0ce3419a7014bb5fc847746050d6578c5ce0318b443661068c7d1",
+      "tree": "2bba2ddcf27448e2411921a9619d3a0a8d8fca90",
+      "digest": "effbf2e9a23799c17b61f739132b57adfc9939f10e4953dd3fc06770fc470bac",
       "files": 22,
-      "bytes": 65243,
+      "bytes": 67036,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
@@ -387,7 +387,7 @@
     },
     {
       "path": "scripts/_shared/launch/entry.mjs",
-      "sha256": "00d04e586d0d80f098fa0deab05ed38edb8b0714470e55eeaf29d0fb97bd90b6",
+      "sha256": "6f36cf58882024d3b03dbc375fe6ea24a29c7a47bf250beb7983ea4dca0ee768",
       "mode": "100644",
       "from": "sources/_shared/launch/entry.mjs",
       "how": "share",
@@ -402,7 +402,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "f42a91dddcbb0c46ee10cc1b45a7ddb650bd2e3e5e215c9ba81c6ae85fff7231",
+      "sha256": "ae5721ae30195251c8198ac100ad6794857c6976c78b5af38d88fde5276edab1",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
@@ -417,7 +417,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.sh",
-      "sha256": "521ff3d0b4161a5b823d26a4f9dea282190732675334202ca177d055a7e3fb1a",
+      "sha256": "99f0ad0c3dea4adcf17673604cb82d07ba7b687b5da4d96abd054fc12b3f9cd5",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.sh",
       "how": "share",
@@ -432,7 +432,7 @@
     },
     {
       "path": "scripts/_shared/launch/reasons.txt",
-      "sha256": "544d297e291377c7911368d972dbb9edeb525f632ea1518dc19ec31e2d914b57",
+      "sha256": "79aa3fd44f7f07526fd521ca186c44e9de606bd61edbae906fc297eb65965ee1",
       "mode": "100644",
       "from": "sources/_shared/launch/reasons.txt",
       "how": "share",

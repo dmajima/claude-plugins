@@ -165,8 +165,8 @@ describe('credentials-manager フック', { concurrency: 3 }, () => {
       const broken = altered(t, host, place => rmSync(join(place, 'scripts/hooks/result.mjs')))
       const [{ said, stderr }] = await call(host, start, { root: broken })
       assert.deepEqual([said, stderr], [usual.replace('start-notice] ', `start-notice] ${notice}`), ''])
-      unchecked(await call(host, prompt, { root: broken }), 'UserPromptSubmit', 'ENTRY_FAILED')
-      unchecked(await call(host, tool, { root: broken }), 'PreToolUse', 'ENTRY_FAILED')
+      unchecked(await call(host, prompt, { root: broken }), 'UserPromptSubmit', 'ENTRY_LOAD')
+      unchecked(await call(host, tool, { root: broken }), 'PreToolUse', 'ENTRY_LOAD')
       const loose = altered(t, host, place => rmSync(join(place, 'scripts/_shared/launch/entry.mjs')))
       for (const event of inputs(root)) unchecked(await call(host, event, { root: loose }), event.hook_event_name, 'ENTRY_LOAD')
     }
