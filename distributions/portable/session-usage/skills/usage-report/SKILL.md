@@ -35,7 +35,7 @@ Node.js 24 以上、本人が対象としたセッション。現在のセッシ
 
 ## 重要な制約
 
-共有する場合は、同じ作業 ID の `inputs/` に匿名数値表だけを保存し、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で、相対リンクと次の工程を `progress.md` に記録する。許可、履歴、セッション名、UUID は渡さない。
+共有する場合は、同じ作業 ID の `inputs/` に匿名数値表だけを保存し、[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) で、相対リンクと次の工程を `progress.md` に記録する。作業 ID を採れないときは、[集計手順](references/procedures.md)の終わりのとおりに渡す。許可、履歴、セッション名、UUID は渡さない。
 
 ## 参照
 

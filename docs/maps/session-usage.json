@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "334fed55959424ec9bf7c077b8a1c55ffa31669c",
-      "digest": "c0e86cbb106cda5d453df33475692f51f3d607f944be1ac601f4f710f3ebfd30",
+      "tree": "4d4468fa4d0679b710a5faf064ad542f9f5f8c89",
+      "digest": "f035059ce690e9e8330b1b8cae340d4525009d21561f95fd495334c344f73f76",
       "files": 27,
-      "bytes": 131157,
+      "bytes": 132403,
       "features": [
         "skill:local-usage",
         "skill:usage-report"
@@ -21,10 +21,10 @@
       ]
     },
     "codex": {
-      "tree": "2f6c9840181dddfffec9f43769c7babe0191aaa6",
-      "digest": "460866574005b40a660fdfff9dcc4552325f3f15bdf8d391f881e18db5974f05",
+      "tree": "4df8790d71b11cd9e9f65b6e9b765fb4ac3a6247",
+      "digest": "2ec08c190ac823cf56d83d2c11737e769837a899dd0cfa549c91526bc94f07b0",
       "files": 27,
-      "bytes": 131847,
+      "bytes": 133093,
       "features": [
         "skill:local-usage",
         "skill:usage-report"
@@ -37,10 +37,10 @@
       ]
     },
     "copilot": {
-      "tree": "cc22bcbc5e145809b8316a8fa200ff275be1d2b4",
-      "digest": "36f03ac43030183617d85b430469f866f1d4df7b42b8c59f88119f2c4779f00d",
+      "tree": "5ad082923e899de83c3786ed8a586f9a81a8d611",
+      "digest": "913a8d8c49559ae57605398451ed9242efb29dc73cb94514c2dd75c0408a87b1",
       "files": 27,
-      "bytes": 131466,
+      "bytes": 132712,
       "features": [
         "skill:local-usage",
         "skill:usage-report"
@@ -53,10 +53,10 @@
       ]
     },
     "claude-code": {
-      "tree": "3f763970251df55c140853c65b965cc1663fe9a6",
-      "digest": "32cda3f84f15e0289a4b110ed93f37a3fc71e7ffa8b0877a381ad06b2a598860",
+      "tree": "3d84ccc1d192acf329814ff23a7c338b7e42b3b6",
+      "digest": "615f817c2c1aedefcfa835338ba59cd44e0ab3b618dde9bb801eab850a42aef1",
       "files": 28,
-      "bytes": 132693,
+      "bytes": 133939,
       "features": [
         "skill:local-usage",
         "skill:usage-report"
@@ -241,7 +241,7 @@
     },
     {
       "path": "references/local-usage.md",
-      "sha256": "009cfbc13eab7a695632cf2b41c7eea4e4898eb8d019231d01b959ba8b14581e",
+      "sha256": "6d9a1c4b59a8209ccf0032f4d3f57776ec5bd3a397f495d0ff5896fc00cf242e",
       "mode": "100644",
       "from": "sources/session-usage/core/references/local-usage.md",
       "how": "copy",
@@ -293,7 +293,7 @@
     },
     {
       "path": "scripts/_shared/work/guide.md",
-      "sha256": "e29c3f502f40ce23de9f4ab025e8e8248d7ebb4adac4d66186e0fd22f7b24c81",
+      "sha256": "a904aba07ecb1c4223301e167ecdbf967f88fce478d8509aa1c6cd6bab661b98",
       "mode": "100644",
       "from": "sources/_shared/work/guide.md",
       "how": "share",
@@ -488,7 +488,7 @@
     },
     {
       "path": "skills/usage-report/SKILL.md",
-      "sha256": "7d6d730cc0d118bf13ab3ae2891d7a6b866402000637f040a99cdd8e0208f46a",
+      "sha256": "3379ddc7ee77e53a7fff682eae1cfc9803ad5fd2a96ce92f5b4dd50cbebaa214",
       "mode": "100644",
       "from": "sources/session-usage/core/skills/usage-report/SKILL.md",
       "how": "copy",
@@ -501,7 +501,7 @@
     },
     {
       "path": "skills/usage-report/references/procedures.md",
-      "sha256": "ccabe70d652eb9315b077165b5ea052f1d21ae19a075503d1a00c668e831bb9b",
+      "sha256": "f29a2bc87d57d7f89c6c0c4804e7679a3192d0c92636c0a1249b7e567cea3f0b",
       "mode": "100644",
       "from": "sources/session-usage/core/skills/usage-report/references/procedures.md",
       "how": "copy",

@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "456886db708d23f3e639ae81c8200342142658c0",
-      "digest": "f4296c31e0c160eb4385607f442cc123d9c52eb5c067bb559a18903a7c46ea53",
+      "tree": "74c89bfa701fe612ef621e58c9f2253c21d325c0",
+      "digest": "96b5e511d916fbf10490ae240a67b9ab86dd4dba00e498f7cb63c52624f9ccaa",
       "files": 62,
-      "bytes": 556468,
+      "bytes": 557378,
       "features": [
         "skill:suggest-skill"
       ],
@@ -36,10 +36,10 @@
       ]
     },
     "codex": {
-      "tree": "83f3a7dc19350f00139ca4fbd25c921f681f82c8",
-      "digest": "e14bd8e09da7a741d092867bcba571118862b4a750c3c29b091a43dfee31418e",
+      "tree": "5bff237ba76561d2af57e5b231b1896c6764dc85",
+      "digest": "a6fec98c121103eb66f6e957153204c410e6fc9590a9971de6b00fc15feca93a",
       "files": 67,
-      "bytes": 583677,
+      "bytes": 584587,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -58,10 +58,10 @@
       ]
     },
     "copilot": {
-      "tree": "0fca17a05c4152c220b84044dd4a574fe2f04087",
-      "digest": "ef8a1d8a9ae1fd9f2a6bf7451999614537e83d1b6849e96e72532e4229d9bcd2",
+      "tree": "44e97e400915f1e50cf285725718f1f73381b8cd",
+      "digest": "f0c23a806e2a14271a6e95851ad696843165208879a064b58d237f00fb1186af",
       "files": 62,
-      "bytes": 556839,
+      "bytes": 557749,
       "features": [
         "skill:suggest-skill"
       ],
@@ -89,10 +89,10 @@
       ]
     },
     "claude-code": {
-      "tree": "a56ecb02683e95a0344875c35ea78615540f733e",
-      "digest": "dc2fdbffaba04e3a8a548c76b842573724136f470447c0b47e2b7f26417f1c92",
+      "tree": "796cd6d7f3c16370efd68d8aa91651db98c2bbf0",
+      "digest": "3c71d6f762b59412058e51f7ce28e748aa5586c7c52436f076c1d131b33d6af0",
       "files": 71,
-      "bytes": 589125,
+      "bytes": 590035,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -449,7 +449,7 @@
     },
     {
       "path": "scripts/CLAUDE.md",
-      "sha256": "040bc722f580ddf1803747600dba399e0680eaae61b7da8cb1d36e8443f60403",
+      "sha256": "6204891f2bafc9f725e431d5ce51093ac05f52a40e246a2f55d3cf03b7eefe29",
       "mode": "100644",
       "from": "sources/skill-router/core/scripts/CLAUDE.md",
       "how": "copy",
@@ -579,7 +579,7 @@
     },
     {
       "path": "scripts/_shared/work/guide.md",
-      "sha256": "e29c3f502f40ce23de9f4ab025e8e8248d7ebb4adac4d66186e0fd22f7b24c81",
+      "sha256": "a904aba07ecb1c4223301e167ecdbf967f88fce478d8509aa1c6cd6bab661b98",
       "mode": "100644",
       "from": "sources/_shared/work/guide.md",
       "how": "share",

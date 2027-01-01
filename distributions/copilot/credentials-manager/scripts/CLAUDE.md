@@ -33,4 +33,4 @@
 - [準備](_shared/venv/setup_venv.sh) は `-WorkDir <workspace>` を使う。プレビューだけなら `--no-packages` を付ける。既存の環境は維持し、依存の導入や再導入を明示した場合だけ `--install-existing` を指定する。
 - [整理](_shared/venv/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認する。削除には所有印と `--apply` の両方が必要。
 - 追跡済みのファイルか、経路のリンクがあれば止まる。Git の除外の設定に入っていないだけなら、`ignored: false` と表示して続ける。
-- Git の外で使うときは、準備にも整理にも `--outside-git` を付ける。
+- 作業 ID を採れない場所では、利用者が指定した、Git の管理下にないフォルダを使い、準備にも整理にも `--outside-git` を付ける。

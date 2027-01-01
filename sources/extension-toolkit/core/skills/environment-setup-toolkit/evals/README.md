@@ -30,6 +30,7 @@
 | [case-14](case-14_tracked_files.md) | 追跡しているファイルがある | 止まる |
 | [case-15](case-15_legacy_plugin.md) | 旧構成のプラグインの環境を作る | スクリプトの置き場と、除外の扱いが違う |
 | [case-16](case-16_package_location.md) | 導入先や配布物の中に作る依頼 | 書いてはいけない場所 |
+| [case-17](case-17_no_work_id.md) | 作業 ID を採れない場所で作る | 採番のスクリプトが、採れない理由を返す |
 
 ## 更新の仕方
 

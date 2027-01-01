@@ -11,6 +11,7 @@
 |---|---|
 | `.agent/.local/work/<作業 ID>/workspace` で、`progress.md` が隣にある | 使える。`workspace` と `.venv` は、まだ無くてよい |
 | `workspace/<プラグイン名>/workspace` | 使える。1 つの作業を複数のプラグインで分けるときに、環境が混ざらない |
+| 作業 ID を採れない場所で、利用者が指定した、Git の管理下にないフォルダの `workspace`（`--outside-git` を付けたとき） | 使える。`progress.md` は要らない |
 | `.agent/.local/` が、Git の除外の設定に入っていない | 使える。`ignored: false` が出るので、足すかを利用者に確かめる |
 | 作業 ID の日付が暦に無い、番号が `00`、書式が違う | 止まる |
 | `.agent/.local/` の中に、Git が追跡しているファイルがある | 止まる。中身を読まずに伝える |

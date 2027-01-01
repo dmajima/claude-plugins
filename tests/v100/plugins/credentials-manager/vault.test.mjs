@@ -130,7 +130,8 @@ describe('credentials-manager Python の環境', { concurrency: 3 }, () => {
   })
 
   test('V100-14 準備と片付けの命令が、手順書のとおりに動く。Git の外では、--outside-git を足したときだけ動く', async t => {
-    assert.match(guide, /Git の外では、1 行目の末尾に `--outside-git` を足す/)
+    // 作業 ID を採れない場所でも止めない（利用者の決定。2026-12-28）。足すものは、手順書に書いてある。
+    assert.match(guide, /作業 ID を採れないとき（Git の外、コミットの無いリポジトリ、ブランチの上にいない状態）も止めない。[^\n]*1 行目の末尾に `--outside-git` を足す/)
     const outside = join(temporary(t, 'v100-Git の外-'), '決めた場所')
     mkdirSync(outside)
     const scripts = ['setup', 'teardown'].map(script => join(plugin, `scripts/_shared/venv/${script}_venv.sh`)), [first] = commands.split('\n')

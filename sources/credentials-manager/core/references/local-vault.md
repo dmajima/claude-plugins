@@ -29,7 +29,7 @@ bash "$SETUP" -WorkDir "$TASK_DIR/workspace" -MinPythonVersion 3.11 --no-package
 
 2 行目と 3 行目は独立した操作の例。利用中のホストと依頼された操作の組み合わせだけを使う。同じ別名でも `--host claude` が調べるのは `claude` の項目だけ。`preview: true` の場合は引数を検査しただけで、保管先を開いていない。値、URL、ユーザー名、トークンを引数に入れない。進捗には値や入力記録を残さない。
 
-Git の外では、1 行目の末尾に `--outside-git` を足す。作業 ID と進捗は使えないので、`TASK_DIR` には、利用者が決めた既存のフォルダを使い、記録は会話の中だけに残す。
+作業 ID を採れないとき（Git の外、コミットの無いリポジトリ、ブランチの上にいない状態）も止めない。[作業 ID と進捗の手順](../scripts/_shared/work/guide.md) の 6 節のとおり、記録は会話の中だけに残す。`TASK_DIR` には、利用者が指定した、Git の管理下にない既存のフォルダを使い、1 行目の末尾に `--outside-git` を足す。Node.js 24 以上を使えないときは、環境を用意できない。プレビューを行えないことを伝え、下の「利用者本人の操作」を示す。
 
 環境の準備で `ignored: false` と表示されたら、[作業 ID と進捗の手順](../scripts/_shared/work/guide.md) の 3 節に従って確かめ、止めずに続ける。環境に秘密値は入らない。
 
@@ -43,7 +43,7 @@ Git の外では、1 行目の末尾に `--outside-git` を足す。作業 ID �
 
 ## 環境の片付け
 
-使い終わった環境は、次の命令で片付ける。`TEARDOWN` は [teardown_venv.sh](../scripts/_shared/venv/teardown_venv.sh) の絶対パス。OS の保管先の項目は消えない。Git の外では、どちらの命令の末尾にも `--outside-git` を足す。
+使い終わった環境は、次の命令で片付ける。`TEARDOWN` は [teardown_venv.sh](../scripts/_shared/venv/teardown_venv.sh) の絶対パス。OS の保管先の項目は消えない。`--outside-git` を付けて用意した環境では、どちらの命令の末尾にも `--outside-git` を足す。
 
 まず、消す対象を示す。
 

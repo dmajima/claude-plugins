@@ -12,7 +12,7 @@
 | `ROOT` | 対象リポジトリの Git のルート |
 | `NAME` | プラグインの名前 |
 | `BASE_SHA` | 比べる基準のコミット。分からなければ `--base` を省く。公開の枝との分かれ目が使われる |
-| `WORK` | 作業フォルダの `workspace`（`.agent/.local/work/<作業 ID>/workspace`） |
+| `WORK` | 作業フォルダの `workspace`（`.agent/.local/work/<作業 ID>/workspace`）。作業 ID を採れない場所では、利用者が指定した、Git の管理下にないフォルダの `workspace` |
 
 要る道具は、Node.js 24 以上、Git、Bash、Python 3.11 以上と PyYAML。足りない道具を使う検査は未検査と書き、ほかを続ける。
 
