@@ -369,12 +369,16 @@ test('V100-14 .gitignore への追記は、改行コード・BOM・末尾の改�
     assert.deepEqual([readFileSync(sample.at('.gitignore')).toString('latin1'), ignored], [after, true])
     sample.git('check-ignore', '-q', '.agent/.local/work/x') // git 自身も、除外と判断する
   })
-  // 空白の長い行でも、固まらない。
-  const long = project({ ignored: false })
-  long.put('.gitignore', `${rule}${' '.repeat(500_000)}x\n`)
-  const from = performance.now()
-  await long.start('確認', '--gitignore', 'add')
-  assert.ok(performance.now() - from < 10_000)
+  // 空白の長い行でも、固まらない。混んだ端末では、どの開始も遅くなるので、短い行のときの時間とも比べる。
+  const timed = async text => {
+    const sample = project({ ignored: false })
+    sample.put('.gitignore', text)
+    const from = performance.now()
+    await sample.start('確認', '--gitignore', 'add')
+    return Math.round(performance.now() - from)
+  }
+  const usual = await timed(`${rule}x\n`), took = await timed(`${rule}${' '.repeat(500_000)}x\n`)
+  assert.ok(took < Math.max(10_000, usual * 10), `${took} ms かかった。短い行では ${usual} ms`)
 })
 
 test('V100-14 .gitignore がリンクなら止まり、リンクの先を変えず、作業も作らない', async t => {

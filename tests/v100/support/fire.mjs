@@ -26,6 +26,9 @@ const inherited = () => Object.fromEntries(Object.entries(process.env).filter(([
 let empty
 const nobody = () => (empty ??= temporary(null, 'v100-home-'))
 const powershell = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'
+// 差し替えたホームには AppData\Local が無い。そこで動く PowerShell は、起動から約 10 秒たつと、自分のキャッシュを作業ディレクトリ（検体の案件）に書く。
+// 混んだ端末でだけ起き、「案件を変えない」の確かめが落ちるので、書かせない。
+const quiet = windows ? { PSModuleAnalysisCachePath: 'nul' } : {}
 
 function lineOf(host, item, root) {
   const given = host === 'claude' && windows ? root.replaceAll('\\', '/') : root
@@ -41,7 +44,7 @@ export async function fire(name, host, event, { root = distributionOf(name, host
     const [file, args] = lineOf(host, item, root)
     const started = Date.now()
     results.push(await new Promise((done, fail) => {
-      const child = spawn(file, args, { cwd, windowsHide: true, timeout, stdio: ['pipe', 'pipe', 'pipe'], env: { ...inherited(), HOME: home, USERPROFILE: home, ...(host === 'claude' && { CLAUDE_PROJECT_DIR: cwd }), [places[host][2]]: root, ...env } })
+      const child = spawn(file, args, { cwd, windowsHide: true, timeout, stdio: ['pipe', 'pipe', 'pipe'], env: { ...inherited(), ...quiet, HOME: home, USERPROFILE: home, ...(host === 'claude' && { CLAUDE_PROJECT_DIR: cwd }), [places[host][2]]: root, ...env } })
       const parts = { stdout: [], stderr: [] }
       for (const key of ['stdout', 'stderr']) child[key].on('data', data => parts[key].push(data))
       child.stdin.on('error', () => {}) // 入力を読まずに終わる場合がある
