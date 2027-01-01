@@ -88,6 +88,7 @@ extension-toolkit では、変換した後に次の 11 ファイルを消した�
 | commit 前と応答の終わりの版の照合（新構成のプラグイン） | HEAD から上がっていなければ知らせる | 公開の枝（`origin/main`、無ければ `main`）の版（旧構成で公開した版を含む）と比べ、上がっていなければ知らせる。`git add … && git commit …` では作業中の内容を見る | 利用者の決定（2026-12-26）。旧構成のプラグインでは、commit ごとに HEAD と比べる |
 | 応答の終わりの警告（Claude Code） | 標準エラー出力。届いていない | `systemMessage` で利用者の画面に出す | 経路の変更 |
 | フックの動作に要るもの | Bash 4 以上と jq | Node.js 24 以上 | 動作要件の変更 |
+| フックを起こせないとき（Node.js が無い・古い、プラグインのファイルの不足） | 何も出ない | 応答の終わりのたびに、動いていないことと直し方を、利用者の画面に出す。道具も会話も止めない | 動作の追加（利用者の決定。2026-12-28） |
 | 案内と照合の対象 | `plugins/` と 2 つのカタログ | 旧構成に加えて、新構成の正本・アダプター・配布物・3 つのカタログ | 広がる |
 | 作業領域が未除外のとき | 止まる | 利用者に確かめて続ける | 動作の変更（設計書 7.1 節） |
 | 作業 ID の日付 | 端末の時刻 | プロジェクトの指定か、日本時間 | 動作の変更（設計書 7.2 節） |
@@ -104,13 +105,15 @@ extension-toolkit では、変換した後に次の 11 ファイルを消した�
 | 作業領域が Git の除外の設定に入っていないと、止まっていた | 作業領域に書く全て | 利用者に確かめて続ける（設計書 7.1 節）。止まるままにした所は [5 章](#5-保存先と未除外の扱い) |
 | 除外されているかの確かめ。`.gitignore` に、CRLF の空行か空白だけの行があると、除外していなくても「除外済み」と読み違え、止まらずに書いていた（Windows の既定の設定で起きやすい） | connector、convert-doc、credentials-manager、deep-code-review、deep-test、investigation、maintenance、meeting-minutes、project-harness、skill-router（extension-toolkit も同じ） | 不具合の修正。フォルダと、その中に書くファイルの両方を尋ねる |
 | 採番・ロック・`progress.md` を、共有のスクリプトが書く。日付は、案件のタイムゾーンか日本時間 | 作業 ID を使う全て | 設計書 7.2 節 |
-| 作業 ID を採れない場所（Git の外、コミットの無いリポジトリ、ブランチの上にいない状態）で止まる | coding、deep-code-review、deep-test、project-harness、connector の ProjectBoard など。Git の外では、convert-doc・meeting-minutes・connector の ailead は使える。investigation は、どこでも使える | 旧構成には、止まる決まりが無かった。続けるかは、利用者に確かめる |
+| 作業 ID を採れない場所（Git の外、コミットの無いリポジトリ、ブランチの上にいない状態、Node.js 24 以上を使えない環境）では、採番と進捗の記録をせずに続ける。続きと引き継ぎができないことを、先に伝える。作業先が要る工程は、利用者が指定した、Git の管理下にないフォルダを使う。尋ねられないとき（非対話など）は、その回だけの一時フォルダで続け、場所を伝える | 作業 ID を使う全て。deep-test だけは、理由を伝えて止まる（証跡の置き場が決まらないため） | 利用者の決定（2026-12-28）。設計書 7.2 節と違う |
 | 動作要件が Node.js 24 以上、Git 2.26 以上（investigation・project-harness は 2.30、deep-code-review は 2.31、anaguma は 2.38）、Python 3.11 以上（anaguma は 3.9、project-harness の撮影は 3.12〜3.14）になる | 全て（Python は使うものだけ） | README に記載 |
 | Python の依存を、版と SHA-256 で固定する | Python のライブラリを使う 8 件（anaguma と project-harness は、前から固定していた） | 導入し直しになる |
 | Codex 版で、フックの再承認が要る | credentials-manager、project-harness、skill-router（extension-toolkit も同じ） | README と告知 |
 | Codex 版に、コマンドの入口が無い。旧形式では、導入のときに Skill へ変換されることがある（資料による。移行前の一覧には、コマンドから作られた Skill は現れなかった） | コマンドを持つ全て | 同じ入口の Skill は 4 章の表 |
-| 通知の先頭の標識が `[<名前>:<機能 ID>]` になる | credentials-manager、project-harness、skill-router。anaguma は、固定文のまま標識を付けない | 文面の変更 |
+| 通知の先頭の標識が `[<名前>:<機能 ID>]` になる | credentials-manager、project-harness、skill-router。anaguma は、固定文のまま標識を付けない（守りが判定できずに止めた文にだけ、標識・理由・直し方を付ける） | 文面の変更 |
 | 何も知らせなかった理由を、標準エラー出力に残す | フックを持つ 4 件 | 動作の追加 |
+| フックを起こせないとき（Node.js が無い・古い、プラグインのファイルの不足）は、セッションの始まりに、動いていないことと直し方を、利用者の画面に出す。道具も会話も止めない | フックを持つ 4 件（anaguma は、診断の記録があるときだけ） | 動作の追加（利用者の決定。2026-12-28） |
+| 開いたフォルダ（と、それを含む Git のリポジトリ）の中に置かれた Node.js と Python を使わない。利用者のホームそのものは、この範囲に入れない | フックを持つ 4 件（extension-toolkit も同じ） | 安全側への変更（ADR-105。README に記載） |
 | ホストで違うことを、`references/host.md` と配布先ごとの導入手順に分けた | 全て | 文面の変更 |
 
 プラグインごとの主な差。全ての差と、確かめたことは、それぞれの記録にある。
@@ -118,16 +121,16 @@ extension-toolkit では、変換した後に次の 11 ファイルを消した�
 | プラグイン | 版 | 利用者に見える主な差 |
 |---|---|---|
 | [`session-usage`](plugins/session-usage.md) | 3.1.10 → 4.0.0 | 集計を Node.js 版に一本化した。Python 版にしか無かった動作（最新のセッションの自動選択、モデルごとの呼び出し回数、所要時間）は無くなる |
-| [`meeting-minutes`](plugins/meeting-minutes.md) | 2.0.27 → 3.0.0 | Git の外では、指定したフォルダだけに書く。独立査読の記録を、前の版でも読める形で残す |
-| [`coding`](plugins/coding.md) | 2.0.16 → 3.0.0 | 実装と設計を始めるのに、Node.js 24 が要る。ブランチ方針は、再開したときも、コードを変える前に確かめる |
-| [`deep-code-review`](plugins/deep-code-review.md) | 2.3.1 → 3.0.0 | 作業ツリーの更新で、書けなかったファイルがあれば失敗と知らせる（今までは成功とみなし、PR と違う中身をレビューし得た）。片付けでは、PR の版と同じだと確かめたファイルだけを消す。始めるのに Node.js 24 が要る |
-| [`deep-test`](plugins/deep-test.md) | 3.2.6 → 4.0.0 | Playwright Test の実走を、専用の入口から行う。誤りの文・報告書・手動の手順書から、Cookie・トークン・パスワードを伏せる。ログイン状態を `.agent/.local/plugins/deep-test/` に置き、トレース・HTML レポート・動画を、証跡に入れない |
+| [`meeting-minutes`](plugins/meeting-minutes.md) | 2.0.27 → 3.0.0 | 作業 ID を採れない場所では、指定されたフォルダに作るか、議事録を会話で返す。独立査読の記録を、前の版でも読める形で残す |
+| [`coding`](plugins/coding.md) | 2.0.16 → 3.0.0 | ブランチ方針は、再開したときも、コードを変える前に確かめる。作業 ID を採れない場所では、計画・設計書・レビューの結果を会話で示す |
+| [`deep-code-review`](plugins/deep-code-review.md) | 2.3.1 → 3.0.0 | 作業ツリーの更新で、書けなかったファイルがあれば失敗と知らせる（今までは成功とみなし、PR と違う中身をレビューし得た）。片付けでは、PR の版と同じだと確かめたファイルだけを消す。作業 ID を採れない場所では、PR 用の作業ツリーを作らず、差分だけでレビューする |
+| [`deep-test`](plugins/deep-test.md) | 3.2.6 → 4.0.0 | Playwright Test の実走を、専用の入口から行う。誤りの文・報告書・手動の手順書から、Cookie・トークン・パスワードを伏せる。ログイン状態を `.agent/.local/plugins/deep-test/` に置き、トレース・HTML レポート・動画を、証跡に入れない。Playwright MCP の登録に、証明書の誤りを無視する指定をいつも付ける |
 | [`investigation`](plugins/investigation.md) | 0.10.0 → 1.0.0 | 作業 ID と進捗が、ほかのプラグインと同じ形になる。案件の規則が作業領域を除外から戻していても、知らせて続ける |
 | [`convert-doc`](plugins/convert-doc.md) | 5.3.2 → 6.0.0 | HTML のコメントで出力が崩れる不具合を直し、PowerPoint にもコメントを出さないようにした。CSS と JavaScript の軽量化のライブラリをやめた |
 | [`maintenance`](plugins/maintenance.md) | 1.2.15 → 2.0.0 | 何にも効かなくなっていた旧い整理設定（`cleanup-config.sh`）を外した。Codex の全件更新でも、認証情報を持ち得るフォルダを確かめる。`.npmrc` などを、設定の同期から外す |
-| [`connector`](plugins/connector.md) | 3.2.17 → 4.0.0 | ProjectBoard の Cookie の置き場が除外されていなくても、警告だけで続ける。ProjectBoard への書き込みが、WSL のある Windows でも動く |
-| [`project-harness`](plugins/project-harness.md) | 4.5.3 → 5.0.0 | 作業 ID のスクリプトは、書き込むときに `--owner` が要る。除外の設定に入っていなくても、`check`・`snapshot`・撮影などが止まらない |
-| [`credentials-manager`](plugins/credentials-manager.md) | 3.1.14 → 4.0.0 | Codex で、道具を使う直前の知らせがモデルに届くようになる。検出に Bash と jq が要らない。Node.js が無いとき、検出が働いていないことは知らされない |
+| [`connector`](plugins/connector.md) | 3.2.17 → 4.0.0 | 認証情報を、本人が設定した環境変数だけで渡す。ファイルから取り出す引数（`--private-pipe`）をやめた。Backlog・TFS・ProjectBoard では、値を使ってよいホストも、`_HOST` の付く変数に設定する（違うホストへは送らない）。ProjectBoard の Cookie の置き場が除外されていなくても、警告だけで続ける。ProjectBoard への書き込みが、WSL のある Windows でも動く |
+| [`project-harness`](plugins/project-harness.md) | 4.5.3 → 5.0.0 | 作業 ID のスクリプトは、書き込むときに `--owner` が要る。Git やコミットの無い案件でも、文書とモックを作れる。除外の設定に入っていなくても、`check`・`snapshot`・撮影などが止まらない |
+| [`credentials-manager`](plugins/credentials-manager.md) | 3.1.14 → 4.0.0 | Codex で、道具を使う直前の知らせがモデルに届くようになる。検出に Bash と jq が要らない |
 | [`skill-router`](plugins/skill-router.md) | 2.2.3 → 3.0.0 | カタログの新旧の両方の形を読む。Claude Code で、停止などの操作が、フックと同じ保存先に効くようになる。評価例の言い回しによる加点が無くなり、言い換えへの推薦が弱まる。Python 3.10 だけの端末では休む |
 | [`anaguma`](plugins/anaguma.md) | 0.1.1 → 1.0.0 | Claude Code 版だけになる。`/bin/sh` が dash の Linux（Debian など）で起動していなかったフックが、動くようになる。診断中に、守りが判定できないときは止める。`HOME` がアカウントのホームと違う環境と、`/bin/bash` が 4 より古い端末（macOS の既定）では、診断を始めない |
 
@@ -202,6 +205,7 @@ Claude Code 版では全て維持する。ほかの配布先には出さず、�
 - 作業領域が Git の除外の設定に入っていないと止まっていた箇所は、利用者に確かめて続ける形に直した。[一覧](inventory-ignore-stops.md)の提案のとおりで、作業領域に追跡済みのファイルがあるときと、経路にリンクがあるときに止まる動作は残してある。
 - 止まるままにしたのは、保存済みの認証情報を扱う箇所である。connector の 3 件（停-03〜05）、credentials-manager の 9 件（停-12〜20）と、`auth.json` を持ち得る案件の中の Codex の設定フォルダを扱う maintenance の `update`（確-17）。
 - 短時間だけ使うもの（connector のログイン済みの Cookie）と、試験のログイン状態（deep-test）は、利用者の決定により、止めずに警告だけにする。設計書 7.1 節と 7.4 節の例外に当たる。
+- investigation は、未除外のとき、尋ねずに、`.agent/.local/` の中へ自分の除外の設定（中身の全部を除外する `.gitignore`）を置いて続ける。旧構成のままで、案件のファイルは変わらない。利用者の決定により残した。設計書 7.1 節の例外に当たる。
 
 ## 6. 切替の順序
 
