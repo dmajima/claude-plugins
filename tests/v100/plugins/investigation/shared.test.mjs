@@ -2,7 +2,7 @@
 // 期待は、共有の手順（scripts/_shared/work/ の guide.md と README.md）と、台帳の使い方（references/ledger.md・workflow.md）の文面から決める。
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -39,9 +39,12 @@ describe('作業 ID と進捗', { concurrency }, () => {
 
   test('一覧と報告書の日付も、作業 ID と同じ地域の日付にする。端末の設定によらない', async () => {
     const zone = 'Pacific/Kiritimati', dash = day => day.replace(/(\d\d)(\d\d)$/, '-$1-$2'), shop = project({ 'shop.txt': 'x\n' }), root = project({ '.agent/project.md': `- タイムゾーン　${zone}\n` })
-    const task = taskOf(await far(root, 'start', '--topic', 't', '--from', shop)); put(root, `.agent/.local/work/${task}/workspace/n.json`, JSON.stringify(base)); await far(root, 'add', '--task', task, '--notes', 'workspace/n.json'); await far(root, 'report', '--task', task)
+    const task = taskOf(await far(root, 'start', '--topic', 't', '--from', shop)), copies = join(tasks(root), task, 'workspace/repos')
+    // 複製を取った日は、複製の .git/HEAD の更新時刻。Git が実際の時刻で書くので、差し替えた時計では決まらない。調査日とは別の日の、地域で日付が分かれる時刻にそろえる。
+    const taken = new Date('2026-12-20T10:30:00Z'); utimesSync(join(copies, readdirSync(copies)[0], '.git/HEAD'), taken, taken)
+    put(root, `.agent/.local/work/${task}/workspace/n.json`, JSON.stringify(base)); await far(root, 'add', '--task', task, '--notes', 'workspace/n.json'); await far(root, 'report', '--task', task)
     const report = readFileSync(join(tasks(root), task, 'report.md'), 'utf8'), day = async () => /^\S+ \| Shipping \| (\S+) \|/m.exec(await far(root, 'list'))[1]
-    assert.deepEqual([task.slice(0, 8), /^\| 調査日 \| (\S+) \|$/m.exec(report)[1], /(\d{4}-\d\d-\d\d) に取った複製/.exec(report)[1], /^target is a copy of .+, taken on (\d{4}-\d\d-\d\d)/m.exec(await far(root, 'show', '--task', task))[1], await day()], [days[zone], ...Array(4).fill(dash(days[zone]))])
+    assert.deepEqual([task.slice(0, 8), /^\| 調査日 \| (\S+) \|$/m.exec(report)[1], /(\d{4}-\d\d-\d\d) に取った複製/.exec(report)[1], /^target is a copy of .+, taken on (\d{4}-\d\d-\d\d)/m.exec(await far(root, 'show', '--task', task))[1], await day()], [days[zone], dash(days[zone]), '2026-12-21', '2026-12-21', dash(days[zone])])
     // 地域の行が読めなくなっても、見る操作は止まらず、日本時間で示す。
     put(root, '.agent/project.md', '- タイムゾーン: JST\n'); assert.equal(await day(), dash(days['Asia/Tokyo']))
   })
