@@ -18,14 +18,14 @@
       "name": "Node.js",
       "command": "node",
       "minimumVersion": "24",
-      "purpose": "操作の事前確認（local-preflight）、作業 ID・進捗、Python の環境の準備、指定した認証情報ストアの照合と保存、ailead の保存した版の計算、ProjectBoard の作業フォルダの検査と後始末に使う",
+      "purpose": "操作の事前確認（local-preflight）、作業 ID・進捗、Python の環境の準備、指定した認証情報ストアの照合と保存、ailead の保存した版の計算、ProjectBoard の作業フォルダの検査と後始末に使う。無くても、Backlog・Azure DevOps・GitHub・Slack・Google Drive の操作は、記録をせずに行える",
       "check": "node --version"
     },
     {
       "name": "Git",
       "command": "git",
       "minimumVersion": "2.26",
-      "purpose": "作業 ID・進捗と、作業フォルダや認証情報ストアが Git に入らないことの確認に使う",
+      "purpose": "作業 ID・進捗と、作業フォルダや認証情報ストアが Git に入らないことの確認に使う。Git の外では要らない",
       "check": "git --version"
     },
     {

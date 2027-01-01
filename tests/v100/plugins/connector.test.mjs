@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { linkDirectory } from '../support/links.mjs'
 import { otherOwnerProperties } from '../support/owner.mjs'
 import { packaged, project } from '../support/packaged.mjs'
-import { allTargets, assertUnchanged, editText, filesUnder, git, launch, sha256, snapshot, temporary, windows } from '../support/repo.mjs'
+import { allTargets, assertUnchanged, editText, filesUnder, git, initialize, launch, sha256, snapshot, temporary, windows } from '../support/repo.mjs'
 
 const plugin = packaged('connector')
 const at = (...parts) => join(plugin, ...parts)
@@ -704,6 +704,10 @@ describe('connector ProjectBoard の取得回', { concurrency: 4 }, () => {
     mkdirSync(outside)
     linkDirectory(linked.folder, 'other', dirname(outside))
     await fails(create(join(linked.folder, 'other/workspace')))
+    // 作業 ID を採れないときに指定されたフォルダ（Git の外）でも、リンクは通らない。
+    const given = temporary(t, 'v100-outside-')
+    linkDirectory(given, 'alias', dirname(outside))
+    await fails(create(join(given, 'alias/workspace')))
     assert.deepEqual(readdirSync(outside), [])
     // 作業フォルダが、別のリポジトリの中にあると、追跡されているかを確かめられない。
     const nested = workplace(t)
@@ -715,15 +719,18 @@ describe('connector ProjectBoard の取得回', { concurrency: 4 }, () => {
     assert.deepEqual([...left(nested.workspace), ...left(elsewhere)], [])
   })
 
-  test('手順書の命令のとおりに、取得回を作って片付けられる', async t => {
-    const { workspace } = workplace(t)
+  test('手順書の命令のとおりに、取得回を作って片付けられる。作業 ID を採れないときの、指定されたフォルダでも同じ', async t => {
+    const given = join(temporary(t, 'v100-connector-'), '指定 したフォルダ/workspace')
+    mkdirSync(given, { recursive: true })
     const setup = 'skills/projectboard/references/setup.md'
-    const made = await succeeds(documented(setup, ['cleanup_sensitive.sh', '--create'], { WORK_DIR: workspace }))
-    assert.equal(made.stderr, '')
-    const PB_RUN = made.stdout.trim()
-    writeFileSync(join(workspace, PB_RUN, 'cookies.txt'), 'fixture')
-    await succeeds(documented(setup, ['cleanup_sensitive.sh', '"$PB_RUN"'], { WORK_DIR: workspace, PB_RUN }))
-    assert.deepEqual(readdirSync(workspace), [])
+    for (const workspace of [workplace(t).workspace, given]) {
+      const made = await succeeds(documented(setup, ['cleanup_sensitive.sh', '--create'], { WORK_DIR: workspace }))
+      assert.equal(made.stderr, '')
+      const PB_RUN = made.stdout.trim()
+      writeFileSync(join(workspace, PB_RUN, 'cookies.txt'), 'fixture')
+      await succeeds(documented(setup, ['cleanup_sensitive.sh', '"$PB_RUN"'], { WORK_DIR: workspace, PB_RUN }))
+      assert.deepEqual(readdirSync(workspace), [])
+    }
   })
 })
 
@@ -1078,23 +1085,27 @@ describe('connector 作業用の Python 環境', { concurrency: 4 }, () => {
     }
   })
 
-  test('Git の外では、指定されたフォルダを --outside-git で使える。付けなければ止まり、Git の管理下では付けても止まる', async t => {
-    const setup = 'skills/ailead/references/setup.md'
+  test('作業 ID を採れないときは、指定されたフォルダを --outside-git で使える。付けなければ止まり、Git の管理下では付けても止まる', async t => {
     const outside = join(temporary(t, 'v100-connector-'), '会議 記録')
-    // 単独なら workspace、別プラグインから頼まれたときは、その下の自分の workspace を使う。
-    for (const FETCH_WORK of [join(outside, 'workspace'), join(outside, 'workspace/connector/workspace')]) {
-      const venv = environment(FETCH_WORK)
-      assert.match((await succeeds(documented(setup, ['setup_venv.sh'], { FETCH_WORK }, { flags: '--outside-git' }))).stdout, /既にある環境を残した/)
-      await fails(documented(setup, ['setup_venv.sh'], { FETCH_WORK }))
-      assert.match((await succeeds(documented(setup, ['teardown_venv.sh'], { FETCH_WORK }, { flags: '--outside-git' }))).stdout, /プレビュー/)
+    // 開いているのは、コミットの無いリポジトリ。
+    const cwd = temporary(t, 'v100-connector-')
+    initialize(cwd)
+    const ailead = 'skills/ailead/references/setup.md', projectboard = 'skills/projectboard/references/setup.md'
+    // ailead の環境は、単独なら workspace、別プラグインから頼まれたときは、その下の自分の workspace に置く。
+    for (const [setup, name, place] of [[ailead, 'FETCH_WORK', 'workspace'], [ailead, 'FETCH_WORK', 'workspace/connector/workspace'], [projectboard, 'WORK_DIR', 'workspace']]) {
+      const ask = (script, flags) => documented(setup, [script], { [name]: join(outside, place) }, { flags, cwd })
+      const venv = environment(join(outside, place))
+      assert.match((await succeeds(ask('setup_venv.sh', '--outside-git'))).stdout, /既にある環境を残した/)
+      await fails(ask('setup_venv.sh', ''))
+      assert.match((await succeeds(ask('teardown_venv.sh', '--outside-git'))).stdout, /プレビュー/)
       assert.ok(existsSync(venv))
-      assert.match((await succeeds(documented(setup, ['teardown_venv.sh'], { FETCH_WORK }, { flags: '--outside-git --apply' }))).stdout, /消した/)
+      assert.match((await succeeds(ask('teardown_venv.sh', '--outside-git --apply'))).stdout, /消した/)
       assert.ok(!existsSync(venv))
     }
     assert.deepEqual(readdirSync(outside), ['workspace'])
-    const inside = join(workplace(t).root, '会議 記録/workspace')
+    const inside = join(cwd, '会議 記録/workspace')
     environment(inside)
-    await fails(documented(setup, ['setup_venv.sh'], { FETCH_WORK: inside }, { flags: '--outside-git' }))
+    await fails(documented(ailead, ['setup_venv.sh'], { FETCH_WORK: inside }, { flags: '--outside-git' }))
   })
 
   test('印の無い環境と、ほかの担当の環境を、使わず、消さない', async t => {

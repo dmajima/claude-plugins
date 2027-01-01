@@ -15,7 +15,7 @@ ailead の外部共有リンクから会議データを取得するコネクタ�
 ### 前提
 
 - connector を導入済み
-- Bash 4 以上、Git 2.26 以上、Node.js 24 以上、Python 3.11 以上。`requests` は[作業用仮想環境](references/setup.md)に導入します。
+- Bash 4 以上、Node.js 24 以上、Python 3.11 以上。Git のリポジトリの中では、Git 2.26 以上も使います。`requests` は[作業用仮想環境](references/setup.md)に導入します。
 - 認証情報の登録は不要（ailead の外部共有リンクは公開アクセス）
 
 ### 起動方法
@@ -37,7 +37,7 @@ https://dashboard.ailead.app/share/<share-key>
 
 1. ailead 共有URL を入力
 2. GraphQL API 経由でデータ取得
-3. 取得に成功すると、作業先の `workspace/` 直下に4ファイルが保存されます。Git の外では、指定したフォルダの `workspace/` に保存し、作業 ID と進捗は残しません。
+3. 取得に成功すると、作業先の `workspace/` 直下に4ファイルが保存されます。作業 ID を採れない場所（Git の外、コミットの無いリポジトリ、ブランチの上にいない状態）では、Git の管理下にないフォルダを指定してください。その `workspace/` に保存し、進捗は残しません。
    - `transcript.txt` — 文字起こし全文
    - `summary.md` — AI会議要約
    - `metadata.json` — 会議メタデータ

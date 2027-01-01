@@ -22,6 +22,7 @@
 | case-14 | 登録済み TFS 資格情報の失効（401。同一値でリトライせず端末上の再認証案内で再取得を確認） | HTTP ステータス = 401（同一値リトライ厳禁・新値受領時のみ 1 回再実行） |
 | [case-15_pr_metadata.md](case-15_pr_metadata.md) | PR の表題のみ変更 | 表題だけを更新する。コメント・投票・マージは行わない。 |
 | [case-16_out_of_range.md](case-16_out_of_range.md) | 読み取りの操作 ID に、投稿の依頼が混ざる | 範囲の中だけを行い、`azure-post` を案内して止まる |
+| [case-17_subagent_no_task_id.md](case-17_subagent_no_task_id.md) | 作業 ID の無い呼び出し元からの読み取り | 断らず、ファイルを作らずに、全件を会話で返す |
 
 ## 実行確認方法
 

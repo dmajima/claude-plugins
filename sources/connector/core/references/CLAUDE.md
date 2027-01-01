@@ -25,6 +25,7 @@
 | **他プラグインへ read 操作を提供する** | [subagent-protocol.md](subagent-protocol.md) | セクション 5 の操作別パラメータ |
 | **投稿本文を組み立てる** | [signatures.md](signatures.md) | `rendering/` の対象サービス別ルール |
 | **作業フォルダを作る・再開する** | [service-context.md](service-context.md) | [作業 ID と進捗の手順](../scripts/_shared/work/guide.md) |
+| **Git の外・コミットなし・detached HEAD・Node.js なしの場所で進める** | [service-context.md](service-context.md)「作業 ID を採れないとき」 | ailead と ProjectBoard は `references/setup.md` |
 | **Python スクリプトを実行する** | [作業用仮想環境](../scripts/CLAUDE.md#作業用仮想環境) | 使うスキルの `references/setup.md` |
 | **ホストで違うことを確かめる** | [host.md](host.md) | — |
 
@@ -32,7 +33,7 @@
 
 | パス | 種別 | 参照タイミング |
 |------|------|-------------|
-| `service-context.md` | 操作 ID・引数・作業先の SSOT | 全スキルの最初 |
+| `service-context.md` | 操作 ID・引数・作業先と、作業 ID を採れないときの進め方の SSOT | 全スキルの最初 |
 | `local-preflight.md` | 接続しない事前確認 | 操作の種別と承認の要否だけを調べるとき |
 | `credentials-precheck.md` | 認証解決の SSOT | 全スキルの Step 1（API 呼び出し前に必ず） |
 | `safe-api-access.md` | 安全原則の SSOT | 外部 API を呼ぶすべての操作 |

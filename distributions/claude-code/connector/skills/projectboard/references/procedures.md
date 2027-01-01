@@ -177,7 +177,7 @@ jq -n --arg activity UPDATE_PROPERTY --arg pid "$UUID" --arg wbsId "$SOURCE_ID" 
 
 ```bash
 bash "${SKILL_DIR}/scripts/cleanup/cleanup_sensitive.sh" "$WORK_DIR" "$PB_RUN"
-bash "${PACKAGE_DIR}/scripts/_shared/venv/teardown_venv.sh" -WorkDir "$WORK_DIR"   # 後続タスクで使わない場合。対象の確認だけ
+bash "${PACKAGE_DIR}/scripts/_shared/venv/teardown_venv.sh" -WorkDir "$WORK_DIR"   # 後続タスクで使わない場合。対象の確認だけ。作業 ID を採れないときは --outside-git も付ける
 ```
 
 成果物（CSV / 解析レポート）を残す場合は cleanup 前にセッションフォルダ直下へ移動する。

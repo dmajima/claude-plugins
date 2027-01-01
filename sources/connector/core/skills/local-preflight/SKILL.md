@@ -1,7 +1,7 @@
 ---
 name: local-preflight
 description: 7サービスの操作種別と承認要否を、ローカルの一覧に照らして確認する。「投稿前に必要な確認」「読み取りか更新か」「承認が要る操作を調べて」で使う。Use when checking connector requirements offline. SKIP when executing requests such as a Slack post (slack) or a GitHub query (github).
-compatibility: Node.js 24 以上が要る。
+compatibility: 判定のスクリプトには Node.js 24 以上が要る。無くても、一覧の表から答えられる。
 ---
 
 # サービス連携の事前確認
@@ -20,7 +20,7 @@ compatibility: Node.js 24 以上が要る。
 
 ## 前提
 
-Node.js 24 以上。必要な入力は公開されている操作名一つ。
+必要な入力は公開されている操作名一つ。判定のスクリプトには Node.js 24 以上を使う。
 
 ## 実行モード判定
 
@@ -29,7 +29,7 @@ Node.js 24 以上。必要な入力は公開されている操作名一つ。
 ## 実行フロー
 
 1. [操作一覧と判定手順](../../references/local-preflight.md) で意図に合う操作名を特定する。非対応の操作を類似の操作で代用しない。
-2. このスキルからの相対位置で [判定スクリプト](../../scripts/local-preflight.mjs) を解決し、一覧にある固定の操作名一つだけを渡す。
+2. このスキルからの相対位置で [判定スクリプト](../../scripts/local-preflight.mjs) を解決し、一覧にある固定の操作名一つだけを渡す。Node.js 24 以上を使えなければ、一覧の表と「判定と停止」で答え、スクリプトを動かしていないことを添える。
 3. 読み取り・書き込み・非対応の別、必要な確認、接続・承認・実行が済んでいないことを説明して終了する。
 
 ## 重要な制約
