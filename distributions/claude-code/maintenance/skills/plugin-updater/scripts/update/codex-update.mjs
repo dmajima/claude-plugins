@@ -1,7 +1,7 @@
 // Re-install only already enabled plugin IDs via the native CLI. Never remove a plugin.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { lstatSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, realpathSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
@@ -138,7 +138,7 @@ export function run(argv, command = cli) {
 }
 
 // 置き場所がリンクを通ると、起こされたときの綴りと、このファイルの実際のパスが違う。
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     const report = run(process.argv.slice(2))
     console.log(JSON.stringify(report))

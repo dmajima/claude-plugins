@@ -1,5 +1,5 @@
 import { lookup } from 'node:dns/promises'
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { BlockList, isIP } from 'node:net'
 import { fileURLToPath } from 'node:url'
 
@@ -32,7 +32,7 @@ export async function pin(url, allowed, resolve = lookup) {
 }
 
 // 置き場所がリンクを通ると、起こされたときの綴りと、このファイルの実際のパスが違う。
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     console.log(await pin(process.argv[2], process.argv[3]))
   } catch {

@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "ab31d024334661f75f96e5d4528a47061fff7131",
-      "digest": "d9209f70744a2f9033af45a26b18b9e5143dff7da10e862bb7982a8505c2bd03",
+      "tree": "f411b99a1995bcaa23aadb57ceaf0c2b6b3098e3",
+      "digest": "6fa60e6eb5bddf73b264bbfc3519ad4e949d0c1e83032ef95036a050390143a8",
       "files": 62,
-      "bytes": 559616,
+      "bytes": 559676,
       "features": [
         "skill:suggest-skill"
       ],
@@ -36,10 +36,10 @@
       ]
     },
     "codex": {
-      "tree": "c53345767ab9f43fac8523f366c4545e801a7053",
-      "digest": "17787d6a5d5f1719d481b84fd9376f01a5da6d2eefa49b23305c589df724ceca",
+      "tree": "8060320171b108b5dc7def6ba1aa797787559efb",
+      "digest": "781aa0b9dedf2e9975f5a846de6524e08be71dff7a79d01b2aeff1103df71cdd",
       "files": 67,
-      "bytes": 586825,
+      "bytes": 586885,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -58,10 +58,10 @@
       ]
     },
     "copilot": {
-      "tree": "432ec61521af39bf3a8148e3a29f3c8fdd3e3a4e",
-      "digest": "2ff6e86c421c3c2b06b8a58e4ab87d3a55e6af40748c2c32e71f72712184c160",
+      "tree": "e7e637516286ace474c5968002b3b72cd85b2f25",
+      "digest": "24950c84de0f1fe6fab4f726561c3a1a57a28b21745c0eba3733e4c1ab0900de",
       "files": 62,
-      "bytes": 559987,
+      "bytes": 560047,
       "features": [
         "skill:suggest-skill"
       ],
@@ -89,10 +89,10 @@
       ]
     },
     "claude-code": {
-      "tree": "4ebf9510eebaf33587aba872732d518374066f8e",
-      "digest": "5d37195a0cc32ee80487d3e80248419ab0db5b0e118703b201799ae520c25aeb",
+      "tree": "cda8b50b72652b629b05e1bde55c5c59070686b8",
+      "digest": "4d6764da1fd29bc3ee9e5666bcb3b2050d5535ece2e7422fa2d171bd6c65e48d",
       "files": 71,
-      "bytes": 592273,
+      "bytes": 592333,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -579,7 +579,7 @@
     },
     {
       "path": "scripts/_shared/work/guide.md",
-      "sha256": "599c49e44ae8f1d95c7719aa5c92e363d2f2f899cdf6f65e26047954187409e1",
+      "sha256": "e162a4611880e4bf3b7697b2b8f6757f4946b0e8b5c287842b976bb16ed34d56",
       "mode": "100644",
       "from": "sources/_shared/work/guide.md",
       "how": "share",

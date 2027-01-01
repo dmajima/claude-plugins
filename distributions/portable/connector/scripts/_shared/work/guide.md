@@ -89,7 +89,7 @@ Git の外、コミットの無いリポジトリ、ブランチの上にいな�
 
 ### 一時フォルダを使うとき
 
-次の命令は、OS の一時フォルダの下に新しいフォルダを作り、その絶対パスを表示する。どのシェルでも同じで、リンクや短い名前を通らない実際のパスなので、そのままスクリプトに渡せる（Windows の Git Bash の `mktemp -d` が返す綴りは、渡らないことがある）。Node.js を使えなければ、使える道具で、新しいフォルダを作る。
+次の命令は、OS の一時フォルダの下に新しいフォルダを作り、その絶対パスを表示する。どのシェルでも同じで、リンクや短い名前を通らない実際のパスなので、そのままスクリプトに渡せる（Windows の Git Bash の `mktemp -d` が返す綴りは、渡らないことがある）。Node.js を使えなければ、使える道具（`mktemp -d` など）で、ほかの利用者が読めない、新しいフォルダを作る。
 
 ```sh
 node -p "const f=require('node:fs'),p=require('node:path'),o=require('node:os');f.realpathSync.native(f.mkdtempSync(p.join(o.tmpdir(),'agent-')))"

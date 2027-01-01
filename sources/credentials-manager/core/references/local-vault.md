@@ -35,7 +35,7 @@ bash "$SETUP" -WorkDir "$TASK_DIR/workspace" -MinPythonVersion 3.11 --no-package
 
 ## 利用者本人の操作
 
-1. 私用の対話端末で、信頼できる仮想環境に [keyring](https://keyring.readthedocs.io/en/latest/) を用意する。依存は [requirements.txt](../scripts/setup/requirements.txt) に、版と SHA-256 を固定してある。上の環境なら、1 行目の `--no-packages` を `--install-existing` に替えて動かすと、PyPI から取得して入る。Node.js を使えない端末では、`python -I -m venv <場所>` で作り、その中の Python で `-I -m pip install --require-hashes -r <requirements.txt>` を動かす。Linux ではデスクトップの Secret Service が必要。
+1. 私用の対話端末で、信頼できる仮想環境に [keyring](https://keyring.readthedocs.io/en/latest/) を用意する。依存は [requirements.txt](../scripts/setup/requirements.txt) に、版と SHA-256 を固定してある。上の環境なら、1 行目の `--no-packages` を `--install-existing` に替えて動かすと、PyPI から取得して入る。Node.js を使えない端末では、`python -I -m venv <場所>`（Linux では `python3`）で作り、その中の Python で `-I -m pip install --require-hashes -r <requirements.txt>` を動かす。Linux ではデスクトップの Secret Service が必要。
 2. ホスト名、操作と別名を再確認して上のコマンド末尾に `--apply` を追加し、自身で実行する。確認時には表示された操作名・ホスト・別名の組を入力する。値は登録・更新の非表示入力に限り2回入力する。確認欄、チャット、ファイル、環境変数、パイプ入力に値を渡さない。
 3. 登録と更新を取り違えた場合や入力の不一致、非表示入力不可、端末以外の入出力、保管先エラーで停止する。変更直前に再照合するが、OS 側の複数操作は一括処理ではない。同じ項目を並行で変更しない。失敗時は `status` で確認し、承認をやり直す。
 
@@ -51,7 +51,7 @@ bash "$SETUP" -WorkDir "$TASK_DIR/workspace" -MinPythonVersion 3.11 --no-package
 bash "$TEARDOWN" -WorkDir "$TASK_DIR/workspace"
 ```
 
-ほかの作業が使っていないことを確かめ、消してよいと利用者が答えてから、消す。この `--apply` は環境を消す指定で、保管先の操作の `--apply` とは別のもの。
+ほかの作業が使っていないことを確かめ、消してよいと利用者が答えてから、消す。この回だけの一時フォルダに作ったものは、尋ねずに消す。この `--apply` は環境を消す指定で、保管先の操作の `--apply` とは別のもの。
 
 ```sh
 bash "$TEARDOWN" -WorkDir "$TASK_DIR/workspace" --apply

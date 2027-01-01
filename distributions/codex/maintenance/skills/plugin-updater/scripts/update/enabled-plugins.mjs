@@ -1,5 +1,5 @@
 // Keep settings text and parser diagnostics out of the model and command output.
-import { lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, isAbsolute, join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -59,7 +59,7 @@ export function enabledPlugins(text) {
 }
 
 // 置き場所がリンクを通ると、起こされたときの綴りと、このファイルの実際のパスが違う。
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try {
     const file = process.argv[2] === '--user' ? profileFiles().user : resolve(process.argv[2])
     if (process.argv.length !== 3 || !['settings.json', 'settings.local.json'].includes(basename(file))) fail('path')

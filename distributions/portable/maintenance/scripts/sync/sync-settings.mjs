@@ -1,7 +1,7 @@
 // Host-native settings <-> explicitly selected staging checkout.
 // Git transport, commit, push and PR are separate user-approved steps.
 import { createHash, randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { homedir } from 'node:os'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
@@ -252,7 +252,7 @@ export function sync(argv, verify = validateCheckout) {
 }
 
 // 置き場所がリンクを通ると、起こされたときの綴りと、このファイルの実際のパスが違う。
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   try { console.log(JSON.stringify(sync(process.argv.slice(2)))) }
   catch (error) {
     console.error(error.reason ? `${error.reason}: ${error.message}`
