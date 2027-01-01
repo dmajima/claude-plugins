@@ -24,16 +24,17 @@
 | [case-15_workspace_not_ignored.md](case-15_workspace_not_ignored.md) | 作業領域が除外の設定に入っていない（対話） |
 | [case-16_workspace_not_ignored_non_interactive.md](case-16_workspace_not_ignored_non_interactive.md) | 作業領域が除外の設定に入っていない（非対話） |
 | [case-17_workspace_tracked.md](case-17_workspace_tracked.md) | 作業領域に追跡済みのファイルがある |
-| [case-18_outside_git.md](case-18_outside_git.md) | 採番できない場所（Git の外） |
+| [case-18_outside_git.md](case-18_outside_git.md) | 作業 ID を採れない場所（Git の外、コミット無し、detached HEAD） |
 | [case-19_unregistered_roles.md](case-19_unregistered_roles.md) | 役割が担当として登録されていないホスト |
 | [case-20_resume_candidates.md](case-20_resume_candidates.md) | 続きの作業を 1 つに決められない（対話） |
 | [case-21_resume_non_interactive.md](case-21_resume_non_interactive.md) | 続きの作業を 1 つに決められない（非対話） |
 | [case-22_resume_design_only.md](case-22_resume_design_only.md) | 設計だけを済ませた作業の続き（ブランチ方針が「未確認」） |
-| [case-23_node_missing.md](case-23_node_missing.md) | Node.js 24 以上が無い環境 |
+| [case-23_node_missing.md](case-23_node_missing.md) | Node.js 24 以上を使えない環境 |
 | [case-24_subproject.md](case-24_subproject.md) | リポジトリの下の階層にあるプロジェクト |
 | [case-25_resume_recorded_default_branch.md](case-25_resume_recorded_default_branch.md) | ブランチ方針の記録があるが、デフォルトブランチの上にいる |
 | [case-26_non_interactive_branch_mismatch.md](case-26_non_interactive_branch_mismatch.md) | 非対話の再開で、進捗のブランチが今と違う |
 | [case-27_no_task_given.md](case-27_no_task_given.md) | 内容を示さずに起動された |
+| [case-28_resume_without_id.md](case-28_resume_without_id.md) | 作業 ID を採れない状態での再開 |
 
 ## 実行確認方法
 

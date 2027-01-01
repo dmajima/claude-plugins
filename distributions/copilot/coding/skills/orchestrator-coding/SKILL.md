@@ -1,7 +1,7 @@
 ---
 name: orchestrator-coding
 description: リポジトリの実装業務を 6 フェーズで統括する多言語オーケストレーター。言語検出で言語スキル 8 種へ委譲し、プロジェクト独自規約を優先する。「実装して」「機能追加して」「バグを直して」等で起動する。Use when the user requests code implementation or bug fixes. SKIP when design-only (orchestrator-design), 1-3 file single-language tasks (coding-*), or plugin creation (plugin-toolkit).
-compatibility: Node.js 24 以上と Git 2.26 以上が要る（規約の読み取り、作業 ID と進捗）。ビルド・Lint・テストには、対象のプロジェクトのツールを使う。
+compatibility: 規約の読み取りと、作業 ID と進捗の記録に、Node.js 24 以上と Git 2.26 以上を使う。使えなければ、記録を残さずに続ける。ビルド・Lint・テストには、対象のプロジェクトのツールを使う。
 ---
 
 # Orchestrator Coding（実装ワークフロー統括）
@@ -41,7 +41,7 @@ compatibility: Node.js 24 以上と Git 2.26 以上が要る（規約の読み�
 1. タスク内容（実装したい機能・修正したい不具合の説明）
 2. 対象リポジトリ（カレントディレクトリ基準）
 
-決まっていないか曖昧なら、Phase 1（Intake）の手順 1（作業 ID を採れることの確認）の後で尋ねる。
+決まっていないか曖昧なら、Phase 1（Intake）の手順 1（作業 ID を採れるかの確認）の後で尋ねる。
 
 ## 実行モード判定
 
@@ -53,7 +53,7 @@ compatibility: Node.js 24 以上と Git 2.26 以上が要る（規約の読み�
 
 ## 実行フロー
 
-各フェーズの詳細手順・入力・参照 SSOT・品質ゲート観点は [references/workflow.md](references/workflow.md) を参照（フロー開始時に必読）。下表は制御用の要約。[作業領域と引き継ぎ](../../references/work.md) と [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) に従い、進捗は同じ `progress.md` に記録する。成果物はセッション作業領域 `.agent/.local/work/<作業 ID>/` に配置し、テンプレートは `../../references/template/` を使用する。
+各フェーズの詳細手順・入力・参照 SSOT・品質ゲート観点は [references/workflow.md](references/workflow.md) を参照（フロー開始時に必読）。下表は制御用の要約。[作業領域と引き継ぎ](../../references/work.md) と [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) に従い、進捗は同じ `progress.md` に記録する。成果物はセッション作業領域 `.agent/.local/work/<作業 ID>/` に配置し、テンプレートは `../../references/template/` を使用する。作業 ID を採れないときも、作業領域と引き継ぎの 5 節のとおり、記録をせずに続け、成果物の全文を会話で示す。
 
 | Phase | 目的 | 成果物 | 主要ゲート・分岐 |
 |-------|------|-------|----------------|
@@ -80,7 +80,7 @@ compatibility: Node.js 24 以上と Git 2.26 以上が要る（規約の読み�
 
 ## 引き渡し
 
-- implementation-report.md の要約と、成果物一式が置かれた **セッション作業領域の絶対パス** をユーザに提示する（コミット・PR 作成は「重要な制約」の規定に従い実行しない）
+- implementation-report.md の要約と、成果物一式が置かれた **セッション作業領域の絶対パス** をユーザに提示する。作業領域が無ければ、パスの代わりに、報告書の全文と、記録が残っていないことを示す（コミット・PR 作成は「重要な制約」の規定に従い実行しない）
 
 ## 重要な制約
 

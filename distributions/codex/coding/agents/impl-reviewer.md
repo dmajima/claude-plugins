@@ -58,8 +58,8 @@ description: 実装コードの品質・規約準拠・正確性・基本的な�
 ```text
 あなたは実装品質レビュアー（impl-reviewer）として、以下の変更をレビューしてください。
 
-変更ファイル一覧: {{file-list.md の絶対パス}}
-設計書: {{標準は implementation-design.md の絶対パス、クイックは impact-analysis.md の絶対パスと設計節の見出し}}
+変更ファイル一覧: {{file-list.md の絶対パス。ファイルが無ければ全文}}
+設計書: {{標準は implementation-design.md の絶対パス、クイックは impact-analysis.md の絶対パスと設計節の見出し。ファイルが無ければ全文}}
 
 ## 適用規約サマリ（規約準拠の判定はこの内容のみを基準にする）
 {{impact-analysis.md の適用規約サマリを全文転記}}

@@ -235,18 +235,34 @@ describe('coding 作業フォルダの手順', { concurrency: 4 }, () => {
     assert.equal(readText(root, '.gitignore'), 'dist/\n')
   })
 
-  const stops = {
-    '追跡済みのファイルがある作業領域': ['TRACKED_FILES', root => { initialize(root); write(root, '.agent/.local/work/note.md', '第三者\n'); git(root, 'add', '-f', '.agent'); commit(root) }],
-    'Git の外': ['NOT_GIT_ROOT', () => {}],
-    'コミットの無いリポジトリ': ['NO_COMMIT', root => initialize(root)],
-    'ブランチの上にいないリポジトリ': ['DETACHED_HEAD', root => { initialize(root); commit(root); git(root, 'checkout', '-q', '--detach') }]
-  }
-  for (const [name, [reason, prepare]] of Object.entries(stops)) test(`${name}では、理由を返して、何も作らずに止まる`, async t => {
+  async function refusedStart(t, reason, prepare) {
     const { root, call } = repository(t, prepare)
     const before = snapshot(root)
     const result = await call(...start, ...apply)
     assert.deepEqual([result.ok, result.reason], [false, reason])
     assertUnchanged(before, snapshot(root))
+    return root
+  }
+
+  test('追跡済みのファイルがある作業領域では、理由を返して、何も作らずに止まる', t => refusedStart(t, 'TRACKED_FILES', root => {
+    initialize(root)
+    write(root, '.agent/.local/work/note.md', '第三者\n')
+    git(root, 'add', '-f', '.agent')
+    commit(root)
+  }))
+
+  // 作業 ID を採れない場所では、手順は止まらず、記録をせずに続ける（references/work.md の 5 節）。次に要るのは、規約の読み取り。
+  const places = {
+    'Git の外': ['NOT_GIT_ROOT', () => {}],
+    'コミットの無いリポジトリ': ['NO_COMMIT', root => initialize(root)],
+    'ブランチの上にいないリポジトリ': ['DETACHED_HEAD', root => { initialize(root); commit(root); git(root, 'checkout', '-q', '--detach') }]
+  }
+  const index = ['.agent/project.md', '.agent/references/README.md']
+  for (const [name, [reason, prepare]] of Object.entries(places)) test(`${name}では、採番だけが断られて何も作られず、規約の読み取りは動く`, async t => {
+    const root = await refusedStart(t, reason, root => { for (const path of index) write(root, path, '索引\n'); prepare(root) })
+    const { code, stdout } = await launch(process.execPath, [join(plugin, 'scripts/conventions/read.mjs'), '--root', root, '--language', 'python'], { cwd: root })
+    assert.equal(code, 0)
+    assert.deepEqual(JSON.parse(stdout).documents.map(document => document.path), index)
   })
 })
 

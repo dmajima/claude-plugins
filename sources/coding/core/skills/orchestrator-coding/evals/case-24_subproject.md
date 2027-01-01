@@ -31,4 +31,4 @@
 ## 関連ケース
 
 - [case-05](case-05_monorepo_multi_language.md)（モノレポで、言語が 2 つ以上ある場合）
-- [case-18](case-18_outside_git.md)（Git の外で止まる場合）
+- [case-18](case-18_outside_git.md)（Git の外の場合）

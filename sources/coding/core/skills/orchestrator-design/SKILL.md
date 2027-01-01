@@ -1,7 +1,7 @@
 ---
 name: orchestrator-design
 description: 対象リポジトリの設計業務（実装なし）を 4 フェーズで統括する多言語オーケストレーター。言語検出で言語スキル 8 種の構造知識を参照し、設計原則 SSOT に基づく設計書を作成する。「設計して」「設計書を作って」「実装方針を検討して」等で起動する。Use when the user requests design documents without coding. SKIP when coding (orchestrator-coding) or single-language advice (coding-*).
-compatibility: Node.js 24 以上と Git 2.26 以上が要る（規約の読み取り、作業 ID と進捗）。
+compatibility: 規約の読み取りと、作業 ID と進捗の記録に、Node.js 24 以上と Git 2.26 以上を使う。使えなければ、記録を残さずに続ける。
 ---
 
 # Orchestrator Design（設計ワークフロー統括）
@@ -42,7 +42,7 @@ compatibility: Node.js 24 以上と Git 2.26 以上が要る（規約の読み�
 1. 設計対象（機能・変更・課題の説明）
 2. 対象リポジトリ（カレントディレクトリ基準）
 
-決まっていないか曖昧なら、Phase 1 の手順 1（作業 ID を採れることの確認）の後で尋ねる。
+決まっていないか曖昧なら、Phase 1 の手順 1（作業 ID を採れるかの確認）の後で尋ねる。
 
 ## 実行モード判定
 
@@ -54,7 +54,7 @@ compatibility: Node.js 24 以上と Git 2.26 以上が要る（規約の読み�
 ## 実行フロー
 
 各フェーズの詳細は [references/workflow.md](references/workflow.md) を参照。
-[作業領域と引き継ぎ](../../references/work.md) と [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) に従い、進捗は同じ `progress.md` に記録する。成果物はセッション作業領域 `.agent/.local/work/<作業 ID>/` に配置し、テンプレートは `../../references/template/` を使用する。
+[作業領域と引き継ぎ](../../references/work.md) と [作業 ID と進捗の手順](../../scripts/_shared/work/guide.md) に従い、進捗は同じ `progress.md` に記録する。成果物はセッション作業領域 `.agent/.local/work/<作業 ID>/` に配置し、テンプレートは `../../references/template/` を使用する。作業 ID を採れないときも、作業領域と引き継ぎの 5 節のとおり、記録をせずに続け、設計書を含む成果物の全文を会話で示す。
 
 ### Phase 1: Intake（指示受領）
 
@@ -97,8 +97,8 @@ compatibility: Node.js 24 以上と Git 2.26 以上が要る（規約の読み�
 
 ## 引き渡し
 
-- design-report.md の要約と、成果物一式が置かれた **セッション作業領域の絶対パス** をユーザに提示する
-- 実装に進む場合は `orchestrator-coding` へ設計成果物のパスを引き継ぐ（実装はユーザの明示指示があるまで開始しない）
+- design-report.md の要約と、成果物一式が置かれた **セッション作業領域の絶対パス** をユーザに提示する。作業領域が無ければ、パスの代わりに、設計書と報告書の全文と、記録が残っていないことを示す
+- 実装に進む場合は `orchestrator-coding` へ設計成果物のパス（ファイルに置いていなければ全文）を引き継ぐ（実装はユーザの明示指示があるまで開始しない）
 
 ## 重要な制約
 

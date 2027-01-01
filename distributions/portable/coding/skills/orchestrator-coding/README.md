@@ -24,7 +24,7 @@
 
 ### 入力 → 出力の流れ
 
-1. タスク説明を受け取り、作業領域 `.agent/.local/work/<作業 ID>/` を新規作成または再開
+1. タスク説明を受け取り、作業領域 `.agent/.local/work/<作業 ID>/` を新規作成または再開（作業 ID を採れない場所では作らず、成果物を会話で示す）
 2. マーカーファイルから言語を検出し、言語スキル（`coding-csharp` 〜 `coding-sql`）を選択（SSOT: `references/skill-index.md`）
 3. プロジェクト独自規約を走査し、言語スキルのデファクト規約と統合した「適用規約サマリ」を生成（SSOT: `references/conventions-resolution.md`）
 4. 設計（SSOT: `references/design-principles.md`）→ 実装 → レビューエージェント並列レビュー → 報告書生成

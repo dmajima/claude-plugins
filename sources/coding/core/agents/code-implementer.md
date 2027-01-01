@@ -66,8 +66,8 @@ description: 設計書と適用規約サマリに従って実コードを実装�
 ```text
 あなたは実装担当（code-implementer）として、以下の設計に従って実装してください。
 
-設計書: {{標準は implementation-design.md の絶対パス、クイックは impact-analysis.md の絶対パスと設計節の見出し}}
-影響分析: {{impact-analysis.md の絶対パス}}
+設計書: {{標準は implementation-design.md の絶対パス、クイックは impact-analysis.md の絶対パスと設計節の見出し。ファイルが無ければ全文}}
+影響分析: {{impact-analysis.md の絶対パス。ファイルが無ければ全文}}
 担当ファイル: {{担当する変更ファイルリスト}}
 
 ## 適用規約サマリ（規約判定の第一基準）

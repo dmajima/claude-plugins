@@ -1,7 +1,7 @@
 ---
 name: coding-sql
 description: SQL の実装を広く受け入れられた慣習とプロジェクト独自規約（優先）で支援する言語スキル。MySQL / SQL Server / PostgreSQL の方言に対応。「SQL を書いて」「クエリを最適化して」「マイグレーションを作って」等で起動する。Use when writing or optimizing SQL. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or ORM model code (coding-*).
-compatibility: 単独で実装するときは、Node.js 24 以上と Git 2.26 以上が要る（規約の読み取り、作業 ID と進捗）。規約の参照だけなら要らない。
+compatibility: 単独で実装するときは、規約の読み取りと、作業 ID と進捗の記録に、Node.js 24 以上と Git 2.26 以上を使う。使えなければ、記録を残さずに続ける。規約の参照だけなら要らない。
 ---
 
 # Coding SQL（SQL 言語スキル）
@@ -64,7 +64,7 @@ SQL の広く受け入れられた慣習（キーワード大文字・snake_case
 
 ## 実行フロー（単独実行モード）
 
-実装・設計では[作業領域と引き継ぎ](../../references/work.md)と[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)に従い、対象の `.agent/.local/work/<作業 ID>/` と同一の `progress.md` を使う。規約参照だけの場合は作業領域を作らず、呼び出し元の進捗を変更しない。実行許可は引き継がない。
+実装・設計では[作業領域と引き継ぎ](../../references/work.md)と[作業 ID と進捗の手順](../../scripts/_shared/work/guide.md)に従い、対象の `.agent/.local/work/<作業 ID>/` と同一の `progress.md` を使う。作業 ID を採れないときは、作業領域と引き継ぎの 5 節のとおり、記録をせずに続ける。規約参照だけの場合は作業領域を作らず、呼び出し元の進捗を変更しない。実行許可は引き継がない。
 
 1. **方言判定**: 対象 DBMS を特定する。判定材料は SSOT `../../references/skill-index.md`（および `../../references/language-detection.md` Step 3）に従い、ORM 設定の provider（`schema.prisma` の `provider` 等）・接続設定／ポート／コンテナイメージ（3306=MySQL / 1433=SQL Server / 5432=PostgreSQL）・既存 `.sql` の方言固有構文（`AUTO_INCREMENT` / `IDENTITY` / `SERIAL` 等）を走査する。特定できた方言のプロファイル（[references/mysql.md](references/mysql.md) / [references/sqlserver.md](references/sqlserver.md) / [references/postgresql.md](references/postgresql.md)）を適用対象に加える。判定不能なら共通規約のみで進め、方言固有構文が必要になった時点で対話 UI または会話で対象 DBMS を確認する（非対話モードでは共通構文に留めて報告する）
 2. **規約解決**: SSOT `../../references/conventions-resolution.md` に従い、プロジェクト独自規約（`.sqlfluff`・`.editorconfig`・ORM スキーマ（`prisma/schema.prisma` 等）の命名／DDL 規約・`.agent/references/conventions/`・既存 `.sql` の書式／命名慣習）を走査する。独自規約がない項目は [references/conventions.md](references/conventions.md) の慣習を適用する

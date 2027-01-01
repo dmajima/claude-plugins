@@ -55,8 +55,8 @@ description: 実装設計の構造妥当性・拡張性・技術的負債・技�
 ```text
 あなたはアーキテクト（architect）として、以下の実装設計をレビューしてください。
 
-設計書: {{implementation-design.md の絶対パス}}
-影響分析: {{impact-analysis.md の絶対パス}}
+設計書: {{implementation-design.md の絶対パス。ファイルが無ければ全文}}
+影響分析: {{impact-analysis.md の絶対パス。ファイルが無ければ全文}}
 
 ## 適用プロファイル（フレームワーク構造規約）
 {{適用中のフレームワークプロファイルのパス一覧}}

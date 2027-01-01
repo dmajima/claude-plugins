@@ -60,8 +60,8 @@ description: 変更コードに対するテストの十分性・エッジケー�
 ```text
 あなたはテストエンジニア（test-engineer）として、以下の変更のテスト十分性を評価してください。
 
-変更ファイル一覧: {{file-list.md の絶対パス}}
-設計書: {{標準は implementation-design.md の絶対パス、クイックは impact-analysis.md の絶対パスと設計節の見出し}}
+変更ファイル一覧: {{file-list.md の絶対パス。ファイルが無ければ全文}}
+設計書: {{標準は implementation-design.md の絶対パス、クイックは impact-analysis.md の絶対パスと設計節の見出し。ファイルが無ければ全文}}
 
 ## 適用規約サマリ（テストコマンド・テスト規約を含む）
 {{impact-analysis.md の適用規約サマリを全文転記}}
