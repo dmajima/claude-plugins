@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "81d4f1a69bd5cabbc2902da9d5770cd618130f51",
-      "digest": "b29cee1d6bef045442ec478319cdb28bb3f7c47964fbb85efbf6aa7484fa4e7f",
+      "tree": "72395b7cf8523df0704270e62a36be9758b23e97",
+      "digest": "ff564bdfd3ee9ca5699a598efd0694c057a6c1bb4ff4a7f8c7b74dfda52e2581",
       "files": 32,
-      "bytes": 175022,
+      "bytes": 178287,
       "features": [
         "skill:cleanup-workspace",
         "skill:sync-settings"
@@ -25,10 +25,10 @@
       ]
     },
     "codex": {
-      "tree": "96c4d3d9014ae51372c46c84b3f46273ba973b8e",
-      "digest": "8ecc12b8aadb3b06ffb68569c52ae18876f28f14acf932bb02443048c2ba98f8",
+      "tree": "981032c71fa53b33ef1b7888ac5ebe8e4d1429ab",
+      "digest": "2278783b5e44fbf8b35db496418b2cbb6b62484ddfd5dd32b532da946da3005d",
       "files": 54,
-      "bytes": 385418,
+      "bytes": 388683,
       "features": [
         "skill:cleanup-workspace",
         "skill:plugin-updater",
@@ -42,10 +42,10 @@
       ]
     },
     "copilot": {
-      "tree": "179d63c75361682ccc097752b2cdff23d1104e0c",
-      "digest": "3128f78422e3e94a7382becb153665bacb19c2e289c07bceb19f13fa1ddb2e19",
+      "tree": "d79268accf2e4118b8809b965b1c7bbf88a95a2a",
+      "digest": "de0e81f2becedf4cc7a7546704d0f6077d4db92b2c3f7105297ff020bd6c7136",
       "files": 32,
-      "bytes": 175424,
+      "bytes": 178689,
       "features": [
         "skill:cleanup-workspace",
         "skill:sync-settings"
@@ -62,10 +62,10 @@
       ]
     },
     "claude-code": {
-      "tree": "8302d6c6317dc1cf9e902ad65d55a0c5bcdfc888",
-      "digest": "62c8ebafacf691988bca92c66feba62d08df6d56ce925e1eadcb0bd8311ab55e",
+      "tree": "e5b5799c6f654a1e16c1b9bd2e011c218125c509",
+      "digest": "d6b29c7133b6eed5c8376ea36c7f82de9d649c8170a3dc7c5c4689484f85cce5",
       "files": 62,
-      "bytes": 390587,
+      "bytes": 393852,
       "features": [
         "skill:cleanup-workspace",
         "skill:plugin-updater",
@@ -360,7 +360,7 @@
     },
     {
       "path": "scripts/_shared/work/README.md",
-      "sha256": "0dbb0d470d83c5991253d71ca641a07ea764a39f91e4669ac3c55c41d0ed47ac",
+      "sha256": "426520ed9b34a3e233240c037f9597773c31c15920c186ccf65bdb7d432e8978",
       "mode": "100644",
       "from": "sources/_shared/work/README.md",
       "how": "share",
@@ -386,7 +386,7 @@
     },
     {
       "path": "scripts/_shared/work/guide.md",
-      "sha256": "e162a4611880e4bf3b7697b2b8f6757f4946b0e8b5c287842b976bb16ed34d56",
+      "sha256": "526f89bd6fad780cdd084919dd20fab67da9cdec80e80e07a02d4e8e1e860f80",
       "mode": "100644",
       "from": "sources/_shared/work/guide.md",
       "how": "share",
@@ -490,7 +490,7 @@
     },
     {
       "path": "scripts/_shared/work/tasks.mjs",
-      "sha256": "73596808b31d98d97a8191a124924e36cb1712368bf3d95a8f696106aa4d6863",
+      "sha256": "ff2c33a86f3d1930bdf829727213fbe6df02557d4fe4dfaf8de809d15007e624",
       "mode": "100644",
       "from": "sources/_shared/work/tasks.mjs",
       "how": "share",
@@ -503,7 +503,7 @@
     },
     {
       "path": "scripts/_shared/work/work.mjs",
-      "sha256": "8362bbfd2eb882d6e23c0b6378d214d2f76fbb16670486b36472bb81d874cd5f",
+      "sha256": "38d31d71e22749a0ce044a66fd093c23c7a3bd34dc19461c6fe835b592572dbb",
       "mode": "100644",
       "from": "sources/_shared/work/work.mjs",
       "how": "share",

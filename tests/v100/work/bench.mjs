@@ -67,7 +67,7 @@ export const beforeDraft = meetAt('storage.mjs', '      writeFileSync(draft, dat
 export const withoutLock = ['storage.mjs', 'target, clock }, action, busy) {\n', 'target, clock }, action, busy) {\n    return action()\n']
 
 // 書き込む操作に要る所有者。確かめたいことが所有者でない試験では、付け忘れを補う。
-const owned = args => (args.includes('--apply') && args[0] !== 'unlock' && !args.some(word => /^--owner(?:=|$)/.test(word)) ? [...args, '--owner', 'test:0001'] : args)
+const owned = args => (args.includes('--apply') && !['unlock', 'folder'].includes(args[0]) && !args.some(word => /^--owner(?:=|$)/.test(word)) ? [...args, '--owner', 'test:0001'] : args)
 
 // --- 呼び出し -----------------------------------------------------------------------------------------------
 

@@ -66,9 +66,14 @@ for (const [name, program, { options, assign, finish }] of shells()) {
     assert.deepEqual(JSON.parse(sample.load('.agent/.local/plugins/extension-toolkit/license-info.json')), info)
     run(commandIn(license, 'settings', 'get'))
 
+    // 作業 ID を採れないときの、リポジトリの中のフォルダ。番号は使わない。
+    run(commandIn(guide, 'folder'))
+    const [folder] = sample.list(work)
+    assert.match(folder, /^no-id-/)
+
     // 作業の開始から更新まで。
     run(commandIn(guide, 'start'))
-    const [task] = sample.list(work)
+    const [task] = sample.list(work).filter(name => name !== folder)
     assert.match(task, /^\d{8}_01_作業内容$/)
     run(commandIn(guide, 'list'))
     variables.TASK = task
@@ -105,7 +110,7 @@ for (const [name, program, { options, finish }] of shells()) {
 
 test('V100-14 手順書の、ロックを取る命令には、全て所有者がある', () => {
   for (const document of [guide, license]) {
-    const locking = commands(document).filter(line => line.includes(' --apply') && !line.includes(' unlock '))
+    const locking = commands(document).filter(line => line.includes(' --apply') && !/ (?:unlock|folder) /.test(line))
     assert.ok(locking.length)
     for (const line of locking) assert.ok(line.includes(' --owner "$OWNER" '), line)
   }

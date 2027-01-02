@@ -21,6 +21,7 @@ test('V100-14 引数の誤りは、USAGE と終了コード 1 で返し、何も
     start('--owner', 'あ'.repeat(201)), start('--root', ''), ['list', '--apply'], ['list', '--task', id], ['resume', '--task', id, '--owner', 'test:0001'],
     ['unlock', '--target', id, '--owner', 'test:0001'], ['settings', 'get', ...place, '--input', 'a.json'], ['settings', 'get', ...place, '--schema', ''], ['start', '--topic', 'x', '--goal', '- x'], ['start', '--topic', 'x', '--goal'],
     ...['', ' ', 'a\nb', 'a\u0085b', 'a\u2028b', '[a](b)', '設'.repeat(1001)].map(goal => ['start', '--topic', 'x', `--goal=${goal}`, '--apply']),
+    ['folder', '--topic', 'x'], ['folder', '--apply', '--owner', 'test:0001'], ['folder', '--gitignore', 'add'],
     ['resume'], ['resume', '--task', id, '--apply'], ['resume', '--task', ''],
     ...Object.keys(update).map(name => changed({ [name]: undefined })), changed({ '--status': '終了' }), changed({ '--status': '未知' }),
     changed({ '--sha': sha.slice(1) }), changed({ '--sha': 'A'.repeat(64) }), changed({ '--sha': 'none' }), changed({ '--done': 'a\nb' }), changed({ '--next': '[a](b)' }), changed({ '--done': '設'.repeat(1001) }), changed({ '--next': '設'.repeat(1001) }), changed({ '--decision': '' }), changed({ '--decision': 'a\nb' }), changed({ '--decision': '設'.repeat(1001) }), ['start', '--topic', 'x', '--goal', 'x', '--decision', 'x', '--apply'],

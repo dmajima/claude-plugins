@@ -29,6 +29,7 @@ node work.mjs update --root <ルート> --task 20261226_01_資料変換 --sha <s
 | `resume` | `--task <作業 ID>` | 進捗を確かめて返す |
 | `update` | `--task` `--sha <SHA-256>` `--status <状態>` `--done <完了したこと>` `--next <次の作業>` `[--decision <決めたこと>]` `[--artifact <相対パス>]` `[--gitignore]` `[--owner --apply]` | `progress.md` の末尾に追記する。状態は 進行中・保留・引き継ぎ待ち・完了 |
 | `unlock` | `--target <作業 ID か yyyyMMdd_nn>` `--confirmed` `[--apply]` | 残ったロックを解く。設定のロックは、`--target` の代わりに `--plugin` `--file` `[--scope]` で指定する |
+| `folder` | `[--apply]` | 作業 ID を採れないリポジトリで、記録を残さない作業に使うフォルダ（`.agent/.local/work/no-id-<8 桁>/`）を作る。一覧と再開の対象にならず、番号も使わない |
 | `settings get` | `--plugin <名前>` `--file <名前.json>` `[--scope project\|user]` `[--schema <ファイル>]` | 設定を読む |
 | `settings put` | 上と同じ引数と `--input <ファイル>` `[--sha <SHA-256 か none>]` `[--gitignore]` `[--owner --apply]` | 設定を保存する |
 
@@ -47,8 +48,8 @@ node work.mjs update --root <ルート> --task 20261226_01_資料変換 --sha <s
 | 項目 | 返す操作 | 内容 |
 |---|---|---|
 | `ok` | 全て | 成功なら `true`。`false` のときは `reason`（理由コード）と `message`（説明）が付く |
-| `task`・`folder` | `start`・`resume`・`update` | 作業 ID と、ルートからの作業フォルダの相対パス |
-| `sha` | 上と `settings` | 今の内容の SHA-256。設定がまだ無ければ `none` |
+| `task`・`folder` | `start`・`resume`・`update`。`folder` の操作は、`folder` だけ | 作業 ID と、ルートからの作業フォルダの相対パス |
+| `sha` | `start`・`resume`・`update`・`settings` | 今の内容の SHA-256。設定がまだ無ければ `none` |
 | `status` | `start`・`resume`・`update` | 状態。読めないときは `未知`。完了とはみなさない |
 | `branch`・`base`・`head` | `start`・`resume` | ブランチ、基準コミット、今の HEAD（`head` は `resume` だけ） |
 | `timezone` | `start` | 日付を決めるのに使ったタイムゾーン |
@@ -56,7 +57,7 @@ node work.mjs update --root <ルート> --task 20261226_01_資料変換 --sha <s
 | `tasks`・`total` | `list` | 作業の並びと、全ての件数。1 件は `task`・`status`・`branch`・`updatedAt`。続けられない作業には、`resume` が止まるときの `reason` が付く |
 | `changes`・`conflict` | `update`・`settings put` のプレビュー | 追記する塊（`update` だけ）と、`--sha` が今の内容と違うか |
 | `ignored` | `list`・`unlock` 以外（`--scope user` を除く） | 書く場所（作業フォルダか、設定のフォルダ）が Git の除外の設定に入っているか |
-| `gitignoreAnswer` | 同上 | 未除外の扱いの答え。`add`・`skip`、記録が無ければ `null` |
+| `gitignoreAnswer` | 同上（`folder` を除く） | 未除外の扱いの答え。`add`・`skip`、記録が無ければ `null` |
 | `gitignoreAppend` | `--gitignore` を取る操作 | `.gitignore` に足す（足した）行。足さなければ `null` |
 | `path`・`scope`・`value` | `settings` | 設定ファイルの相対パス、領域、中身（まだ無ければ `null`） |
 | `schemaChecked` | `settings` | `--schema` と照合したか |
@@ -65,7 +66,7 @@ node work.mjs update --root <ルート> --task 20261226_01_資料変換 --sha <s
 | `lock` | `unlock` と、ロックで止まったとき | 所有者・プロセス番号・取得時刻・対象・経過秒数 |
 | `lockLeft` | 書き込む操作 | 仕事は済んだが、自分のロックを解けなかったときだけ付く |
 
-`start` のプレビューが返すのは、`task`・`folder`・`contents`・`timezone` と未除外の 3 項目だけ。番号は予約していないので、`--apply` のときに変わることがある。
+`start` のプレビューが返すのは、`task`・`folder`・`contents`・`timezone` と未除外の 3 項目だけ。番号は予約していないので、`--apply` のときに変わることがある。`folder` のプレビューの名前も、`--apply` のときに変わる。
 
 ## 決まり
 
@@ -73,7 +74,7 @@ node work.mjs update --root <ルート> --task 20261226_01_資料変換 --sha <s
 
 **止まる条件**　次のどれかなら、読み書きの前に止まる。
 
-- Git の作業ツリーのルートではない。`start`・`list`・`resume`・`update` では、コミットが無いか、ブランチの上にいないときも止まる
+- Git の作業ツリーのルートではない。`start`・`list`・`resume`・`update` では、コミットが無いか、ブランチの上にいないときも止まる（`folder` は止まらない）
 - `.agent/.local/` に追跡済みのファイルがある。大文字と小文字だけが違う名前と、Windows の短い名前（`AGENT~1` など）で追跡されたものも含む
 - `.agent` から対象のファイルまでの経路に、リンク（ジャンクションとハードリンクを含む）か、別の Git リポジトリ（`.git`）がある。領域のほかの場所は調べない
 

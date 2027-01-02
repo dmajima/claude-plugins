@@ -45,6 +45,26 @@ test('V100-14 正しい作業フォルダを受け入れ、違う場所・無効
   rejects(workspace, /progress\.md/)
 })
 
+// work.mjs の folder が作る、記録の無いフォルダ。
+test('V100-14 作業 ID を採れないときのフォルダ（no-id-…）は、progress.md が無くても受け入れ、ほかの守りは保つ', () => {
+  const place = name => { const path = join(root, '.agent/.local/work', name); mkdirSync(path, { recursive: true }); return join(path, 'workspace') }
+  const given = place('no-id-1a2b3c4d')
+  assert.equal(accepts(given), '')
+  accepts(join(given, 'extension-toolkit/workspace'))
+  rejects(join(given, 'other/workspace'), /でない/)
+  assert.match(run(given, '--outside-git').stderr, /Git の管理下/)
+  for (const name of ['no-id-', 'no-id', 'no-id-1a2b 3c', 'no-id-1a2b.x', 'NO-ID-1a2b3c4d', 'x-no-id-1a2b3c4d', 'x']) rejects(place(name), /でない|別の綴り/)
+  rejects(join(root, '.agent/.local/work/no-id-9z9z9z9z/workspace'), /作業フォルダが無い/)
+  writeFileSync(join(root, '.gitignore'), '')
+  assert.match(accepts(given), /^ignored: false/)
+  const link = join(root, '.agent/.local/work/no-id-5e6f7a8b')
+  symlinkSync(dirname(given), link, process.platform === 'win32' ? 'junction' : 'dir')
+  rejects(join(link, 'workspace'), /リンク/)
+  writeFileSync(join(dirname(given), 'kept.txt'), 'x\n')
+  git('add', '--force', '--', '.agent/.local/work/no-id-1a2b3c4d/kept.txt')
+  rejects(given, /追跡している/)
+})
+
 test('V100-12 未除外は止めずに知らせる。追跡済みのファイルがあれば止める', () => {
   writeFileSync(join(root, '.gitignore'), '')
   assert.match(accepts(), /^ignored: false/)

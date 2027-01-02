@@ -38,6 +38,9 @@ function taskId(name) {
   return date.getUTCMonth() === Number(month) - 1 && date.getUTCDate() === Number(day)
 }
 
+// 作業 ID を採れないリポジトリで、work.mjs の folder が作るフォルダ。記録（progress.md）は無い。
+const unrecorded = name => /^no-id-[a-z0-9]+$/.test(name)
+
 // 委譲されたプラグインの環境（<作業先>/workspace/<プラグイン名>/workspace）か。
 const isScoped = workspace => basename(dirname(workspace)) === plugin && basename(resolve(workspace, '../..')) === 'workspace'
 // 作業先から環境までの、途中のフォルダ。まだ無くてよいが、あればリンクでないこと。
@@ -75,14 +78,14 @@ function verify(input, outside = false) {
   // 委譲されたプラグインは、同じ作業の workspace/<プラグイン名>/workspace に、自分の環境を持てる。
   const task = isScoped(workspace) ? resolve(workspace, '../../..') : dirname(workspace)
   const root = resolve(task, '../../../..')
-  if (basename(workspace) !== 'workspace' || dirname(task) !== join(root, '.agent/.local/work') || !taskId(basename(task))) stop('.agent/.local/work/<作業 ID>/workspace でない')
+  if (basename(workspace) !== 'workspace' || dirname(task) !== join(root, '.agent/.local/work') || !(taskId(basename(task)) || unrecorded(basename(task)))) stop('.agent/.local/work/<作業 ID>/workspace でない')
   if (!existsSync(task)) stop('作業フォルダが無い')
   if (realpathSync.native(task) !== task) stop('リンクか別の綴りを通っている')
   const regular = file => {
     const info = lstatSync(file, { throwIfNoEntry: false })
     return info?.isFile() && info.nlink === 1 && realpathSync.native(file) === file
   }
-  if (!regular(join(task, 'progress.md'))) stop('progress.md が無いか、通常のファイルでない')
+  if (!unrecorded(basename(task)) && !regular(join(task, 'progress.md'))) stop('progress.md が無いか、通常のファイルでない')
   const venv = join(workspace, '.venv')
   for (const path of placesOf(workspace, task)) {
     const info = lstatSync(path, { throwIfNoEntry: false })

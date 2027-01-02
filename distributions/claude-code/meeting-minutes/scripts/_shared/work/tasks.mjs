@@ -1,4 +1,5 @@
-// 作業の新規作成・一覧・再開・更新と、残ったロックの解除。
+// 作業の新規作成・一覧・再開・更新と、残ったロックの解除。記録を残さない作業のフォルダ。
+import { randomUUID } from 'node:crypto'
 import { Refusal, check } from './report.mjs'
 import { addUpdate, answerIn, checkId, checkNumber, checkTopic, dayIn, firstContents, readProgress, stateIn, unknownState,
   zoneIn } from './progress.mjs'
@@ -54,6 +55,19 @@ export function start({ root, topic, goal, owner, gitignore, apply }, clock) {
     if (made) return made
   }
   throw new Refusal('NUMBERS_EXHAUSTED', day)
+}
+
+// 作業 ID を採れないリポジトリ（コミットが無い、ブランチの上にいない）で、記録を残さない作業に使うフォルダ。名前は、作業 ID と違う形にして、
+// 番号を使わず、一覧と再開の対象にもしない。
+export function folder({ root, apply }) {
+  const { files, ignored } = openProject(root, 'work')
+  let place
+  do place = `${work}/no-id-${randomUUID().slice(0, 8)}`
+  while (files.stat(place))
+  const made = { folder: place, ignored: ignored(...placesOf(place)) }
+  if (!apply) return { preview: true, ...made }
+  files.folder(place)
+  return made
 }
 
 // --- 続きの作業 ---------------------------------------------------------------------------------------------
