@@ -17,13 +17,13 @@ export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 bash "$PLUGIN/scripts/_shared/venv/setup_venv.sh" \
   -WorkDir "${WORD_WORK:?}" -MinPythonVersion 3.11
 ```
-`$SESSION_DIR` は対象プロジェクトの `.agent/.local/work/{yyyyMMdd_nn_summary}/`。再開時は指定された進捗を使う。[作業 ID を採れないとき](../../../references/work.md#作業-id-を採れないとき)は、その節で決めた作業先のフォルダで、上のコマンドの末尾に `--outside-git` を付ける。Node.js か Bash を使えなければ、準備できないので Word は作れない。同じ節のとおり進める。
+`$SESSION_DIR` は対象プロジェクトの `.agent/.local/work/{yyyyMMdd_nn_summary}/`。再開時は指定された進捗を使う。[作業 ID を採れないとき](../../../references/work.md#作業-id-を採れないとき)は、その節で決めた作業先のフォルダを使う。作業先がリポジトリの外のときだけ、上のコマンドの末尾に `--outside-git` を付ける。Node.js か Bash を使えなければ、準備できないので Word は作れない。同じ節のとおり進める。
 
 成功後、`$WORD_WORK/.venv` 内の Python を `PY` に設定し、`python-docx` を読み込めることを確認する。失敗時は停止する。整形やローカルの Markdown のために、依存を入れずに（`--no-packages`）準備した環境が同じ作業に残っているときは、上のコマンドの末尾に `--install-existing` を付けて依存を入れる。
 
 ## venv 削除（今回作成し不要になったもののみ）
 
-同じ `WORD_WORK` で対象をプレビューする。今回作成した環境が不要であることと所有印を確認し、削除の承認後にだけ同じコマンドの末尾に `--apply` を付ける。既存の環境、Markdown 出力や再開に使う環境は保持する。作業 ID を採れないときは `--outside-git` も付ける。
+同じ `WORD_WORK` で対象をプレビューする。今回作成した環境が不要であることと所有印を確認し、削除の承認後にだけ同じコマンドの末尾に `--apply` を付ける。既存の環境、Markdown 出力や再開に使う環境は保持する。作業先がリポジトリの外なら、`--outside-git` も付ける。
 
 ```bash
 bash "$PLUGIN/scripts/_shared/venv/teardown_venv.sh" \

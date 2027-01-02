@@ -12,7 +12,7 @@
 | case-02_command_with_file | ファイルパス指定時に Markdown は local-minutes、Word は transcript-converter を使う | ファイルパス引数 |
 | case-03_command_no_args | 引数なしの場合にユーザーに入力方法を確認する | 引数なし |
 | case-04_command_text_paste | 貼り付けテキストを入力にして出力形式ごとの手順を実行する | テキスト引数 |
-| case-05_without_task_id | 作業 ID を採れない場所で、記録をせずに、指定されたフォルダに Word を作る。作れなければ、会話で返す | 作業 ID を採れない |
+| case-05_without_task_id | 作業 ID を採れない場所で、記録をせずに Word を作る。リポジトリの中では、尋ねずに作るフォルダに、Git の外では、指定されたフォルダか会話で渡す | 作業 ID を採れない |
 
 ## 実行確認方法
 

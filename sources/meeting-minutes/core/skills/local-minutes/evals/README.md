@@ -11,5 +11,5 @@
 | [case-03](case-03_review_resume.md) | 年末会議の独立査読を別ホストで再開し、査読結果の版と未解決の指摘を確認 |
 | [case-04](case-04_unignored.md) | Git の除外の設定に入っていないときに、確かめて続ける |
 | [case-05](case-05_tracked.md) | 作業領域に追跡済みのファイルがあるときに止まる |
-| [case-06](case-06_without_task_id.md) | 作業 ID を採れない場所で、記録をせずに、指定されたフォルダに Markdown を作る。作れなければ、会話で返す |
+| [case-06](case-06_without_task_id.md) | 作業 ID を採れない場所で、記録をせずに Markdown を作る。リポジトリの中では、尋ねずに作るフォルダに、Git の外では、指定されたフォルダか会話で渡す |
 | [case-07](case-07_resume_without_id.md) | 作業 ID を採れない状態で続きを頼まれ、続け方を選んでもらう |

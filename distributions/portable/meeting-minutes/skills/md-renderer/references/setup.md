@@ -17,13 +17,13 @@ bash "$PLUGIN/scripts/_shared/venv/setup_venv.sh" \
   -WorkDir "${MD_WORK:?}" -MinPythonVersion 3.11
 ```
 
-準備に成功したら `PY` を Windows では `$MD_WORK/.venv/Scripts/python.exe`、Unix では `$MD_WORK/.venv/bin/python` に設定する。主担当は同じ `progress.md` に環境の相対パスを記録する。入力は `$SESSION_DIR/workspace/minutes.json`、出力は `$SESSION_DIR/minutes.md` のままとする。作業 ID を採れないときは、上のコマンドの末尾に `--outside-git` を付ける。
+準備に成功したら `PY` を Windows では `$MD_WORK/.venv/Scripts/python.exe`、Unix では `$MD_WORK/.venv/bin/python` に設定する。主担当は同じ `progress.md` に環境の相対パスを記録する。入力は `$SESSION_DIR/workspace/minutes.json`、出力は `$SESSION_DIR/minutes.md` のままとする。作業先がリポジトリの外なら、上のコマンドの末尾に `--outside-git` を付ける。
 
 再開時は入力元、作業 ID と進捗を照合し、同じ `MD_WORK` で準備して `PY` を設定し直す。既存環境は所有者と依存を確認して保持する。依存の再導入を明示した場合だけ `--install-existing` を使う。準備や照合に失敗したら停止する。
 
 ## venv 削除（今回作成し不要になったもののみ）
 
-同じ `MD_WORK` で対象をプレビューする。今回作成した環境が不要であることと所有印を確認し、削除の承認後にだけ同じコマンドの末尾に `--apply` を付ける。既存の環境、Word 出力や再開に使う環境は保持する。作業 ID を採れないときは `--outside-git` も付ける。
+同じ `MD_WORK` で対象をプレビューする。今回作成した環境が不要であることと所有印を確認し、削除の承認後にだけ同じコマンドの末尾に `--apply` を付ける。既存の環境、Word 出力や再開に使う環境は保持する。作業先がリポジトリの外なら、`--outside-git` も付ける。
 
 ```bash
 bash "$PLUGIN/scripts/_shared/venv/teardown_venv.sh" \
