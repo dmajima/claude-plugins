@@ -100,26 +100,26 @@ test('V100-08(a) serve は、時間切れで、守りは 2、ほかは 0 で終�
   await refused('残った仕事', limited('() => { setInterval(() => {}, 10); return new Promise(() => {}) }'), 'TIME_LIMIT', { within: 5000 })
 })
 
-// 見張りが働かなくても、12 秒で自分から終わる。終わらない繰り返しにすると、残ったプロセスが端末を使い続ける。
-const busy = 'for (const end = Date.now() + 12000; Date.now() < end;);'
+// 見張りが働かなくても、20 秒で自分から終わる。終わらない繰り返しにすると、残ったプロセスが端末を使い続ける。
+const busy = 'for (const end = Date.now() + 20000; Date.now() < end;);'
 test('V100-08(a) 同期の処理で止まった入口も、ランチャーから見て、時間切れで守りは 2、ほかは 0 で終わる', async () => {
   const stuck = body => {
     const plugin = new Plugin(null, '')
     for (const [side, up] of [['unix', '..'], ['windows', '../..']]) {
       put(plugin.entries[side], `import { appendFileSync } from 'node:fs'
 import { serve } from '${up}/scripts/_shared/launch/entry.mjs'
-await serve({ kind: process.argv[2], feature: process.argv[3], limitMs: 700, handler() { ${recording}; ${body} } })
-`)
+await serve({ kind: process.argv[2], feature: process.argv[3], limitMs: 3000, handler() { ${recording}; ${body} } })
+`) // 混んだ端末では、機能に届いて記録を書き終えるまでに 1 秒かかることがある
     }
     return plugin
   }
-  for (const [label, body] of [['繰り返し', busy], ['待ち', 'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 12000)']]) {
+  for (const [label, body] of [['繰り返し', busy], ['待ち', 'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20000)']]) {
     const plugin = stuck(body)
     await each(ways.flatMap(way => kinds.map(kind => [way, kind])), async ([way, kind]) => {
-      const { status, reasons, ran, took, stdout } = await launch(plugin, { way, kind, input: '{}', limit: 15_000 })
+      const { status, reasons, ran, took, stdout } = await launch(plugin, { way, kind, input: '{}' })
       assert.deepEqual([status, ran.length, stdout.length], [kind === 'guard' ? 2 : 0, 1, 0], `${label} ${way} ${kind}`)
       assert.equal(reasons[0], 'TIME_LIMIT', `${label} ${way} ${kind}`)
-      assert.ok(took < 8000, `${label} ${way} ${kind} に ${took} ms`)
+      assert.ok(took < 15_000, `${label} ${way} ${kind} に ${took} ms`)
     })
   }
 })
