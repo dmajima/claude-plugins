@@ -2,7 +2,7 @@
 
 Python 3.11 以上と venv を使用する。準備のスクリプトは Node.js 24 以上と Bash 4 以上で動く。[HTML 用依存定義](../../../scripts/setup/requirements-html.txt) は Markdown、Pygments、Pillow のみで、版と SHA-256 を固定してある。初回はパッケージの取得が必要になる（ビルドはしない）。取得できなければ不足を報告し、システム環境にインストールしない。
 
-以下の `PLUGIN` と `SESSION_DIR` は[共通手順](../../../references/workspace.md)のとおり。シェル変数は呼び出し側で設定し、値を引用する。再開時は既存の当該タスク用 venv を確認して再利用する。作業 ID を採れないときは、命令の末尾に `--outside-git` を付ける。Node.js を使えなければ、共通手順の「Node.js を使えないとき」のとおり、手で作る。
+以下の `PLUGIN` と `SESSION_DIR` は[共通手順](../../../references/workspace.md)のとおり。シェル変数は呼び出し側で設定し、値を引用する。再開時は既存の当該タスク用 venv を確認して再利用する。作業先が Git の管理下にないフォルダなら、命令の末尾に `--outside-git` を付ける。Node.js を使えなければ、共通手順の「Node.js を使えないとき」のとおり、手で作る。
 
 ## PowerShell
 

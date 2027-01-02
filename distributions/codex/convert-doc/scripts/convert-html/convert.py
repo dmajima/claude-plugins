@@ -806,8 +806,12 @@ def main():
             parser.error(f"Cannot verify .agent/.local/ workspace: {exc}")
 
     if validate_output() is False:
-        print("Warning: the output folder is not ignored by Git (ignored: false). Converting anyway. "
-              "Ask the user whether to add /.agent/.local/ to .gitignore.", file=sys.stderr)
+        # A folder made without a task ID (no-id-...) is used as it is: .gitignore stays unchanged.
+        kept = re.search(r"/\.agent/\.local/work/no-id-[^/]+/", output_path.resolve().as_posix(), re.IGNORECASE)
+        advice = ("Tell the user that the folder shows up as untracked." if kept
+                  else "Ask the user whether to add /.agent/.local/ to .gitignore.")
+        print(f"Warning: the output folder is not ignored by Git (ignored: false). Converting anyway. {advice}",
+              file=sys.stderr)
 
     # Path(__file__) = <plugin_root>/scripts/convert-html/convert.py
     plugin_root = Path(__file__).resolve().parents[2]

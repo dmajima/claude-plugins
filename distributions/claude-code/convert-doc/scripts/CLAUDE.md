@@ -41,8 +41,8 @@
 
 - 準備は `-WorkDir <workspace>` を使う。`-RequirementsPath` を省くと [全スキル分の一覧](setup/requirements.txt)、HTML だけなら [専用の一覧](setup/requirements-html.txt) を渡す。既存の環境は維持し、依存の再導入を明示した場合だけ `--install-existing` を指定する。
 - 整理は `-WorkDir <workspace>` で対象を確認する。削除には所有印と `--apply` の両方が必要。
-- Git の外の、利用者が指定したフォルダでは、どちらにも `--outside-git` を付ける。
-- Node.js が無いと、どちらも動かない。環境は[共通手順](../references/workspace.md#nodejs-を使えないとき)のとおり手で作り、整理は行わない。
+- 作業先が Git の管理下にないフォルダなら、どちらにも `--outside-git` を付ける。
+- Node.js が無いと、どちらも動かない。環境は[共通手順](../references/workspace.md#nodejs-を使えないとき)のとおり、手で作り、手で消す。
 
 ## 依存を上げるとき
 

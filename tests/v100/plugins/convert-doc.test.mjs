@@ -106,6 +106,34 @@ describe('convert-doc 手順書と配布物', () => {
     }
   })
 
+  // 利用者の決定: 作業 ID を採れなくても、リポジトリの中では .agent/.local/work/ の下に置く。尋ねるのも、一時フォルダを使うのも、Git の外だけ。
+  test('作業 ID を採れなくても、リポジトリの中なら、尋ねずに中のフォルダを使う。--outside-git は、Git の管理下にないフォルダだけに付ける', () => {
+    const [shared, heading] = ['scripts/_shared/work/guide.md', 'リポジトリの中のフォルダを使うとき']
+    for (const target of allTargets) {
+      const texts = Object.fromEntries(documents(target))
+      const [, whole] = /^## 作業 ID を採れないとき$([\s\S]*?)^## /m.exec(texts['references/workspace.md'])
+      const [places, byHand] = ['作業先のフォルダ', 'Node.js を使えないとき'].map(title => whole.split(`\n### ${title}\n`)[1].split('\n### ')[0])
+      assert.ok(texts[shared].includes(`\n### ${heading}\n`), target)
+      for (const part of [places, byHand]) assert.ok(part.includes(`](../${shared}#${heading})`), `${target}: 共有の手順の節を指していない`)
+      assert.match(whole, /^\| 作業先 \| リポジトリの中なら、指定が無くても尋ねずに/m, target)
+      // 追跡済みのファイルとリンクでは、作業 ID を採れなくても止まる。一時フォルダで続けるのは、git がリポジトリを読めないときなど。共有の手順の文は、そちらで決める。
+      assert.match(texts['references/workspace.md'], /^4\. `\.agent\/\.local\/` に追跡済みのファイルがあるとき、経路にリンクがあるとき、それを確かめられないときは止まる。`git` がリポジトリを読めず、作業 ID を採れないとき[^。]*だけは、[^。]*一時フォルダで続ける。$/m, target)
+      assert.ok(texts[shared].split('\n').some(line => line.includes('止まる') && line.includes('一時フォルダを使う')), target)
+      // 指定されたフォルダでも、尋ねられなければ、自分が作った環境だけを消す。対話では、承認を得る。
+      assert.match(places, /^\| 利用者が指定したフォルダ \| [^|]*尋ねられないとき（非対話など）は、[^。|]*自分が作った環境だけを、承認を尋ねずに消す。対話では、[^。|]*承認を得る \|$/m, target)
+      assert.match(texts['README.md'], /環境は、終わりに消します/, target)
+      // 除外の設定について尋ねるのは、採番するときだけ。
+      assert.match(whole, /^\| Git の除外の設定 \| [^|]*尋ねず、変えずに続ける。/m, target)
+      assert.match(texts['skills/doc-convert-html/SKILL.md'], /`--topic convert_html` として採番し、`\.agent\/\.local\/` が[^。]*`\.gitignore` に足すかを利用者に確かめ、/, target)
+      assert.match(texts['skills/doc-convert-html/references/procedures.md'], /`\.gitignore` に足すかは、[^。]*（作業 ID を採れないときは尋ねない）/, target)
+      assert.match(texts['README.md'], /リポジトリの中では、[^。]*`\.agent\/\.local\/work\/`[^。]*尋ねずに作ります。/, target)
+      // 中のフォルダに付けると、環境の準備が断る。付けないと、Git の外で断る。
+      const told = Object.entries(texts).filter(([path, text]) => !path.startsWith('scripts/_shared/') && text.includes('`--outside-git`'))
+      assert.deepEqual(told.map(([path]) => path.replace(/^skills\/[\w-]+\//, '')).sort(), ['references/workspace.md', ...Array(6).fill('references/setup.md'), 'scripts/CLAUDE.md'].sort(), target)
+      for (const [path, text] of told) for (const [sentence] of text.matchAll(/[^。\n]*`--outside-git`[^。\n]*/g)) assert.match(sentence, /作業先が Git の管理下にないフォルダなら、/, `${target} の ${path}`)
+    }
+  })
+
   test('ほかのスキルから呼ばれたときは、どの変換も、選択を尋ねない', () => {
     for (const target of allTargets) {
       const texts = Object.fromEntries(documents(target))
@@ -129,6 +157,7 @@ describe('convert-doc 手順書と配布物', () => {
       assert.ok(policy.includes('.agent/.local/plugins/convert-doc/designs/'), target)
       assert.doesNotMatch(policy, /\.claude\/\.local\/|~\//, target)
       assert.match(policy, /旧ディレクトリの走査.*移行は行わない/, target)
+      assert.match(policy, /追跡済みのファイルが無いことを確かめられないとき[^。]*は、案件のデザインを使わず、[^。]*。変換では、同梱のデザインだけを使い、そのことを伝える。/, target)
     }
   })
 
@@ -218,32 +247,66 @@ describe('convert-doc 作業用の環境', { concurrency: 4 }, () => {
     assert.ok(existsSync(join(venv, 'pyvenv.cfg')))
   })
 
-  for (const [place, reason, prepare] of [
-    ['コミットの無いリポジトリ', 'NO_COMMIT', () => {}],
-    ['ブランチの上にいないリポジトリ', 'DETACHED_HEAD', root => { commit(root); git(root, 'checkout', '-q', '--detach') }]
-  ]) testPython(`${place}の資料を、指定されたフォルダを作業先にして、案件のデザインで変換できる。リポジトリには書かない`, async t => {
+  // 資料と、案件に追加したデザインのあるリポジトリ。作業 ID は採れない。
+  async function withoutTask(t, reason, prepare, ignored = true) {
     const root = join(temporary(t), '対象 repo')
     mkdirSync(root)
     initialize(root)
+    if (!ignored) write(root, '.gitignore', '')
     write(root, 'docs/仕様.md', '# 動作確認\n\n本文\n')
     const design = '.agent/.local/plugins/convert-doc/designs/css/own.css'
     write(root, design, `${readText(plugin, 'assets/css/template.css')}\n.own-design { color: #123456; }\n`)
     prepare(root)
     const kept = snapshot(root)
-    const { stdout } = await launch(process.execPath, [join(plugin, 'scripts/_shared/work/work.mjs'), 'start', '--root', root, '--topic', 'convert_html', '--goal', '確認', '--owner', 'test:1', '--apply'], { cwd: root, env: isolated })
-    assert.equal(JSON.parse(stdout).reason, reason)
-    const folder = join(temporary(t), '資料 置き場')
-    mkdirSync(folder)
-    environment(join(folder, 'workspace'), name)
-    await ends(0, shell(folder, 'references/workspace.md', '--outside-git', { cwd: root }), /既にある環境を残した/)
-    await ends(0, py('convert-html/convert.py', ['docs/仕様.md', join(folder, '仕様.html'), '--offline', '--no-clobber', '--css-template', at(root, design)], { cwd: root }))
-    const html = readText(folder, '仕様.html')
-    assert.match(html, /<title>動作確認<\/title>/)
-    assert.ok(html.includes('.own-design'))
-    assertUnchanged(kept, snapshot(root))
-  })
+    const work = async (...args) => JSON.parse((await launch(process.execPath, [join(plugin, 'scripts/_shared/work/work.mjs'), ...args, '--root', root, '--apply'], { cwd: root, env: isolated })).stdout)
+    assert.equal((await work('start', '--topic', 'convert_html', '--goal', '確認', '--owner', 'test:1')).reason, reason)
+    async function convert(folder) {
+      const result = await ends(0, py('convert-html/convert.py', ['docs/仕様.md', join(folder, '仕様.html'), '--offline', '--no-clobber', '--css-template', at(root, design)], { cwd: root }))
+      const html = readText(folder, '仕様.html')
+      assert.match(html, /<title>動作確認<\/title>/)
+      assert.ok(html.includes('.own-design'))
+      return result
+    }
+    return { root, kept, work, convert }
+  }
 
-  test('作業先を尋ねられないときの一時フォルダは、手順書の命令で作れば、綴りを直さずに使える', { skip: skipMaking }, async t => {
+  for (const [place, reason, ignored, prepare] of [
+    ['コミットの無いリポジトリ', 'NO_COMMIT', false, () => {}],
+    ['ブランチの上にいないリポジトリ', 'DETACHED_HEAD', true, root => { commit(root); git(root, 'checkout', '-q', '--detach') }]
+  ]) {
+    testPython(`${place}では、中のフォルダを作業先にして、案件のデザインで変換できる。ほかの所は変えない`, async t => {
+      const { root, kept, work, convert } = await withoutTask(t, reason, prepare, ignored)
+      const made = await work('folder')
+      assert.equal(made.ignored, ignored)
+      const folder = at(root, made.folder)
+      environment(join(folder, 'workspace'), name)
+      // 環境の命令は、作業 ID があるときと同じ。除外の設定に入っていなければ、知らせるだけで続ける。
+      const told = result => explain(result).includes('ignored: false')
+      assert.equal(told(await ends(0, shell(folder, 'skills/doc-convert-html/references/setup.md', 'setup_venv.sh', { cwd: root }), /既にある環境を残した/)), !ignored)
+      const converted = await convert(folder)
+      assert.equal(told(converted), !ignored)
+      // 中のフォルダでは、知らせの文も、.gitignore に足すかを尋ねるよう促さない。
+      assert.equal(/Tell the user that the folder shows up as untracked/.test(converted.stderr), !ignored)
+      assert.doesNotMatch(converted.stderr, /whether to add/)
+      await ends(0, run('teardown', ['-WorkDir', join(folder, 'workspace'), '--apply']), /消した:/)
+      // 残るのは、フォルダの直下の成果物だけ。進捗の記録は無い。除外の設定に入っていなければ、未追跡のファイルとして見える。
+      assert.deepEqual(filesUnder(at(root, '.agent/.local/work')), [`${basename(folder)}/仕様.html`])
+      assertUnchanged(kept, snapshot(root, { except: ['.agent/.local/work'] }))
+      assert.equal(git(root, 'status', '--porcelain', '--', '.agent') === '', ignored)
+    })
+
+    testPython(`${place}でも、Git の管理下にないフォルダを指定されれば、そこを作業先にして変換できる。リポジトリには書かない`, async t => {
+      const { root, kept, convert } = await withoutTask(t, reason, prepare)
+      const folder = join(temporary(t), '資料 置き場')
+      mkdirSync(folder)
+      environment(join(folder, 'workspace'), name)
+      await ends(0, shell(folder, 'references/workspace.md', '--outside-git', { cwd: root }), /既にある環境を残した/)
+      await convert(folder)
+      assertUnchanged(kept, snapshot(root))
+    })
+  }
+
+  test('Git の外で、作業先を尋ねられないときの一時フォルダは、手順書の命令で作れば、綴りを直さずに使える', { skip: skipMaking }, async t => {
     const place = join(temporary(t), '長い名前の 一時フォルダ')
     mkdirSync(place)
     // Windows の一時フォルダは、短い名前で渡されることがある。短い名前を作らない端末では、同じ綴りになる。
@@ -260,8 +323,11 @@ describe('convert-doc 作業用の環境', { concurrency: 4 }, () => {
     }
   })
 
-  test('Node.js を使えなくても、手順書の命令で環境を作り、依存を入れられる。開いたプロジェクトに置かれたものは起こさない', { skip: skipMaking }, async t => {
-    const [folder, opened, links, decoys, source] = ['資料 置き場', '開いた repo', '配布物', '偽物', '検体 plugin'].map(label => { const path = join(temporary(t), label); mkdirSync(path); return path })
+  test('Node.js を使えなくても、手順書の命令で環境を作り、依存を入れられる。終わりに、作った環境だけを消す。開いたプロジェクトに置かれたものは起こさない', { skip: skipMaking }, async t => {
+    const [opened, links, decoys, source] = ['開いた repo', '配布物', '偽物', '検体 plugin'].map(label => { const path = join(temporary(t), label); mkdirSync(path); return path })
+    // 作業先は、開いたプロジェクトの中に、手順書のとおりに手で作ったフォルダ。
+    const folder = join(opened, '.agent/.local/work/no-id-by-hand')
+    mkdirSync(folder, { recursive: true })
     const { stdout: digest } = await ends(0, launch(maker, ['-I', '-B', join(import.meta.dirname, name, 'traps.py'), opened, links], { cwd: home, env: isolated }))
     const fired = () => readdirSync(opened).filter(file => file.endsWith('.ran'))
     // 起こされると、跡を残して失敗する node を、PATH の先頭に置く。
@@ -277,14 +343,16 @@ describe('convert-doc 作業用の環境', { concurrency: 4 }, () => {
     const others = environment(join(folder, 'workspace'), 'connector')
     const kept = snapshot(others)
     list(` --hash=sha256:${digest.trim()}`)
-    const PY = (await ends(0, use(block))).stdout.trim().split('\n').at(-1)
+    const shown = ({ stdout }) => Object.fromEntries([...stdout.matchAll(/^(VENV|PY)=(.*)$/gm)].map(([, key, value]) => [key, value]))
+    const { VENV, PY } = shown(await ends(0, use(block)))
+    assert.equal(dirname(resolve(VENV)), join(folder, 'workspace'))
     assertUnchanged(kept, snapshot(others))
     await ends(0, launch(PY, ['-I', '-B', '-c', 'import sample_part'], { cwd: home, env: isolated }))
     assert.deepEqual(fired(), [])
-    // 途中で失敗したら、ほかの Python へ進まずに止まり、場所を示さない。
+    // 途中で失敗したら、ほかの Python へ進まずに止まる。示すのは、作りかけの環境の場所だけ。
     const failed = await use(block, { PYTHON: 'false' })
     assert.notEqual(failed.code, 0)
-    assert.equal(failed.stdout, '')
+    assert.deepEqual(Object.keys(shown(failed)), ['VENV'])
 
     // 守りは二重。片方ずつ外しても、起こさない。
     const [install, guard, move] = ['-m pip', 'export ', 'cd '].map(word => block.split('\n').filter(line => line.includes(word)).join('\n'))
@@ -301,6 +369,21 @@ describe('convert-doc 作業用の環境', { concurrency: 4 }, () => {
     await use(install.replace(' -I ', ' '), { PY })
     await use('node --version')
     assert.deepEqual(fired().sort(), ['node.ran', 'pip.py.ran', ...(windows ? ['rustc.exe.ran'] : [])])
+
+    // 終わりに、作った環境だけを消す。この手順で作った環境でないものを渡されたら、何も消さない。
+    for (const file of ['pathlib.py', 'shutil.py']) write(opened, file, `open(r'${join(opened, `${file}.ran`)}', 'w').close()\n`)
+    write(opened, '.venv-elsewhere/pyvenv.cfg', 'home = x\n')
+    const similar = join(folder, 'workspace/.venv-3.12') // 利用者が作った、似た名前の環境
+    write(similar, 'pyvenv.cfg', 'home = x\n')
+    const before = [fired(), snapshot(opened)]
+    const erase = commandsOf('references/workspace.md', 'rmtree')
+    for (const wrong of [others, similar, join(opened, '.venv-elsewhere'), join(folder, 'workspace'), dirname(PY), '']) await ends(1, use(erase, { VENV: wrong }), /消さない/)
+    assertUnchanged(before[1], snapshot(opened))
+    // 作り始める所で失敗したものも、片付けられる。
+    for (const made of [VENV, shown(failed).VENV]) await ends(0, use(erase, { VENV: made }), /消した: /)
+    assert.deepEqual(readdirSync(join(folder, 'workspace')).sort(), [basename(others), basename(similar)].sort())
+    assertUnchanged(kept, snapshot(others))
+    assert.deepEqual(fired(), before[0])
   })
 
   // 資料に、検査は標準ライブラリだけで動くと書いてある。ライブラリの入っていない、作ったばかりの環境で確かめる。
@@ -336,6 +419,7 @@ describe('convert-doc HTML の変換', { concurrency: 4 }, () => {
       const output = join(folder, `${index}.html`)
       const { stderr } = await ends(0, convert(input, output))
       assert.equal(stderr.match(/ignored: false/g)?.length, 1, JSON.stringify(pattern) + stderr)
+      assert.match(stderr, /Ask the user whether to add \/\.agent\/\.local\/ to \.gitignore/)
       assert.match(readFileSync(output, 'utf8'), /<title>検査<\/title>/)
       assert.equal(readText(root, '.gitignore'), pattern)
     }

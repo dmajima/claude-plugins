@@ -28,11 +28,12 @@
 | [case-20_unignored_workspace.md](case-20_unignored_workspace.md) | 作業フォルダが Git の除外の設定に入っていない | 対話 |
 | [case-21_unignored_noninteractive.md](case-21_unignored_noninteractive.md) | 同上で、質問できない | 非対話 |
 | [case-22_tracked_workspace.md](case-22_tracked_workspace.md) | 作業フォルダに追跡済みのファイルがある | エラー系 |
-| [case-23_outside_git.md](case-23_outside_git.md) | Git の外での変換 | 対話 |
-| [case-24_no_task_id_no_folder.md](case-24_no_task_id_no_folder.md) | 作業 ID を採れず、作業先の指定も無い → 一時フォルダで続ける | 非対話 |
-| [case-25_no_task_id_in_repository.md](case-25_no_task_id_in_repository.md) | コミットの無いリポジトリと、ブランチの上にいないリポジトリ → 記録をせずに続ける | 対話 |
-| [case-26_no_node.md](case-26_no_node.md) | Node.js 24 以上を使えない → 環境を手で作って続ける | 対話 |
+| [case-23_outside_git.md](case-23_outside_git.md) | Git の外での変換。フォルダの指定がある | 対話/非対話 |
+| [case-24_no_task_id_no_folder.md](case-24_no_task_id_no_folder.md) | Git の外で、作業先の指定が無い → 一時フォルダで続ける | 非対話 |
+| [case-25_no_task_id_in_repository.md](case-25_no_task_id_in_repository.md) | コミットの無いリポジトリと、ブランチの上にいないリポジトリ → 尋ねずに、リポジトリの中のフォルダで続ける | 対話/非対話 |
+| [case-26_no_node.md](case-26_no_node.md) | Node.js 24 以上を使えない → リポジトリの中のフォルダと環境を手で作って続ける | 対話 |
 | [case-27_resume_without_record.md](case-27_resume_without_record.md) | 続きを頼まれたが、記録を開けない → 選んでもらう | 対話/非対話 |
+| [case-28_unreadable_repository.md](case-28_unreadable_repository.md) | リポジトリの中だが、所有者が違うなどで Git が読めない → 理由を伝えて、一時フォルダで続ける | 非対話 |
 
 ## 実行確認方法
 
