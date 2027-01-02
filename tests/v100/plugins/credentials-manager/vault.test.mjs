@@ -129,14 +129,16 @@ describe('credentials-manager Python の環境', { concurrency: 3 }, () => {
     assert.equal((await run('setup', join(workspace, 'wrong/workspace'), '--no-packages')).code, 1)
   })
 
-  test('V100-14 準備と片付けの命令が、手順書のとおりに動く。Git の外では、--outside-git を足したときだけ動く', async t => {
-    // 作業 ID を採れない場所でも止めない（利用者の決定。2026-12-28）。足すものは、手順書に書いてある。
-    assert.match(guide, /作業 ID を採れないとき（Git の外、コミットの無いリポジトリ、ブランチの上にいない状態）も止めない。[^\n]*1 行目の末尾に `--outside-git` を足す/)
+  test('V100-14 準備と片付けの命令が、手順書のとおりに動く。作業 ID の無いフォルダでも、リポジトリの中ならそのまま、Git の外なら --outside-git を足して動く', async t => {
+    // 作業 ID を採れない場所でも止めない（利用者の決定。2026-12-28）。リポジトリの中では、作業領域に置く（2027-01-02）。足すものは、手順書に書いてある。
+    assert.match(guide, /作業 ID を採れないとき（Git の外、コミットの無いリポジトリ、ブランチの上にいない状態）も止めない。[^\n]*リポジトリの中なら[^\n]*命令はそのまま[^\n]*Git の外なら[^\n]*1 行目の末尾に `--outside-git` を足す/)
     const outside = join(temporary(t, 'v100-Git の外-'), '決めた場所')
     mkdirSync(outside)
+    const unrecorded = join(dirname(project(t).folder), 'no-id-1a2b3c4d')
+    mkdirSync(unrecorded)
     const scripts = ['setup', 'teardown'].map(script => join(plugin, `scripts/_shared/venv/${script}_venv.sh`)), [first] = commands.split('\n')
     assert.equal(steps.length, 2)
-    for (const [folder, more] of [[project(t).folder, ''], [outside, ' --outside-git']]) {
+    for (const [folder, more] of [[project(t).folder, ''], [unrecorded, ''], [outside, ' --outside-git']]) {
       environment(join(folder, 'workspace'))
       const run = line => shell(line + more, { SETUP: scripts[0], TEARDOWN: scripts[1], TASK_DIR: folder }), left = () => existsSync(join(folder, 'workspace/.venv'))
       const results = []

@@ -57,7 +57,7 @@ function verifyOutside(workspace, stop) {
   if (!given.isDirectory()) stop('指定したものがフォルダでない')
   // 作業先そのものと、途中のフォルダも見る。どれかがリポジトリなら、外ではない。
   for (let dir = workspace; ; dir = dirname(dir)) {
-    if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) stop('Git の管理下にある。作業 ID を採るか、Git の管理下にないフォルダを使う')
+    if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) stop('Git の管理下にある。work.mjs の folder が作ったフォルダ（no-id-…）なら、--outside-git を外す。ほかは、作業 ID を採るか、Git の管理下にないフォルダを使う')
     if (dirname(dir) === dir) break
   }
   const venv = join(workspace, '.venv')
@@ -69,7 +69,8 @@ function verifyOutside(workspace, stop) {
   return { ignored: null }
 }
 
-// 正しい作業フォルダなら { ignored } を返す。ignored は、.agent/.local/ が Git の除外の設定に入っているか。Git の外では null。
+// 正しい作業フォルダなら { ignored, kept } を返す。ignored は、.agent/.local/ が Git の除外の設定に入っているか。Git の外では null。kept は、
+// .gitignore を変えずに続けると決まっているか（記録の無いフォルダ）。
 function verify(input, outside = false) {
   const stop = reason => { throw Error(`作業フォルダとして使えない: ${reason}`) }
   if (/(^|[\\/])\.\.([\\/]|$)/.test(input)) stop('.. を含む')
@@ -78,7 +79,7 @@ function verify(input, outside = false) {
   // 委譲されたプラグインは、同じ作業の workspace/<プラグイン名>/workspace に、自分の環境を持てる。
   const task = isScoped(workspace) ? resolve(workspace, '../../..') : dirname(workspace)
   const root = resolve(task, '../../../..')
-  if (basename(workspace) !== 'workspace' || dirname(task) !== join(root, '.agent/.local/work') || !(taskId(basename(task)) || unrecorded(basename(task)))) stop('.agent/.local/work/<作業 ID>/workspace でない')
+  if (basename(workspace) !== 'workspace' || dirname(task) !== join(root, '.agent/.local/work') || !(taskId(basename(task)) || unrecorded(basename(task)))) stop('.agent/.local/work/<作業 ID>/workspace でない。Git の管理下にないフォルダを使うときは、--outside-git を付ける')
   if (!existsSync(task)) stop('作業フォルダが無い')
   if (realpathSync.native(task) !== task) stop('リンクか別の綴りを通っている')
   const regular = file => {
@@ -111,9 +112,10 @@ function verify(input, outside = false) {
       if (tracked.some(name => /^\.agent$|^(?:\.agent|ag[^/]*~\d+)\/(?:\.local|lo[^/]*~\d+)(?:\/|$)/i.test(name))) stop('.agent/.local/ に、Git が追跡しているファイルがある')
       // 作業領域の一部だけ除外を取り消した案件があるので、作業フォルダと、これから書くファイルの両方を尋ねる。答えは、除外されている場所の一覧。
       const place = `.agent/.local/work/${basename(task)}/`
-      try { return { ignored: git('check-ignore', '--no-index', '--', place, place + 'workspace/x').split('\n').length === 2 } } catch (error) {
+      const kept = unrecorded(basename(task))
+      try { return { kept, ignored: git('check-ignore', '--no-index', '--', place, place + 'workspace/x').split('\n').length === 2 } } catch (error) {
         if (error.status !== 1) stop('Git の除外の設定を確かめられない') // 1 は「どれも除外されていない」、ほかは失敗
-        return { ignored: false }
+        return { kept, ignored: false }
       }
     }
     if (dirname(dir) === dir) return { ignored: null }
@@ -209,8 +211,9 @@ function main([action, ...args]) {
 }
 
 // 除外の設定に入っていないだけなら止めない。尋ねるのは、呼び出した手順の側。
-function report({ ignored }) {
-  if (ignored === false) console.log('ignored: false（.agent/.local/ が Git の除外の設定に入っていない。.gitignore に /.agent/.local/ を足すかを、利用者に確かめる）')
+function report({ ignored, kept }) {
+  const next = kept ? '変えずに続け、未追跡のファイルとして見えることを、利用者に伝える' : '.gitignore に /.agent/.local/ を足すかを、利用者に確かめる'
+  if (ignored === false) console.log(`ignored: false（.agent/.local/ が Git の除外の設定に入っていない。${next}）`)
 }
 
 try { main(process.argv.slice(2)) } catch (error) {

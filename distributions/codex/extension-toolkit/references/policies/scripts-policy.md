@@ -91,7 +91,7 @@ bash "$PLUGIN_DIR/scripts/setup/setup_venv.sh" -WorkDir "$TASK_DIR/workspace"
 bash "$PLUGIN_DIR/scripts/setup/teardown_venv.sh" -WorkDir "$TASK_DIR/workspace" --apply
 ```
 
-作業 ID を採れない場所で続けるとき（[ADR-108](../architecture/decisions-101-108.md)）は、利用者が指定した、Git の管理下にないフォルダの `workspace` を渡し、`--outside-git` を付ける。Git の管理下のフォルダでは使えない。
+作業 ID を採れない場所で続けるとき（[ADR-108](../architecture/decisions-101-108.md)）は、リポジトリの中なら、`work.mjs` の `folder` が作ったフォルダの `workspace` をそのまま渡す。Git の外なら、利用者が指定したフォルダの `workspace` を渡し、`--outside-git` を付ける。この指定は、Git の管理下のフォルダでは使えない。
 環境のスクリプトは Node.js を使う。Node.js が無くても続けられる作業（Python だけで動く変換など）では、Skill の手順に、Python の標準の機能（`-m venv` と、`--require-hashes` を付けた `pip install`）で環境を作る手順を書いてよい。作業先の条件と、システムの Python に入れないことは変えない。所有の印が無いので、撤去の手順は書かない。
 
 案件ごとに長く使う環境（project-harness の撮影など）と、フックが使う環境（skill-router など）は、作る条件と置き場が違う。それぞれのプラグインの手順に従う。

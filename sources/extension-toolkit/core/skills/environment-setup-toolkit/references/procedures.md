@@ -20,7 +20,7 @@
 | `--min-python-version` | `-MinPythonVersion`。`3.11` や `3.11.2` の形 |
 | `--non-interactive` | スキルだけが解釈する。スクリプトには渡さない |
 
-`--outside-git` は、作業 ID を採れない場所で続けるとき（[共有の手順](../../../scripts/_shared/work/guide.md)の 6 節）に、利用者が指定した、Git の管理下にないフォルダの `workspace` と一緒に渡す。止まると決めているプラグインでは使わない。
+`--outside-git` は、作業 ID を採れない場所で続けるとき（[共有の手順](../../../scripts/_shared/work/guide.md)の 6 節）に、利用者が指定した、Git の管理下にないフォルダ（か、一時フォルダ）の `workspace` と一緒に渡す。リポジトリの中のフォルダ（`.agent/.local/work/no-id-…`）には付けない。止まると決めているプラグインでは使わない。
 `--apply`（撤去）と `--install-existing`（今ある環境への導入）は、対象と内容への承認を得てから、その操作だけに足す。
 終了コードは、成功が 0、引数の誤りが 2、それ以外の失敗が 1。
 
@@ -30,7 +30,7 @@
 node "$SETUP/check-workspace.mjs" "$WORKSPACE"
 ```
 
-正しい場所なら 0 で終わる。`ignored: false` の行が出たら、除外の設定に入っていないだけなので、止めずに次のように進める。
+正しい場所なら 0 で終わる。`ignored: false` の行が出たら、除外の設定に入っていないだけなので、止めずに次のように進める。作業 ID の無いフォルダ（`no-id-…`）では、尋ねずに続け、未追跡のファイルとして見えることを、終わりに伝える。
 
 1. `TASK/progress.md` に、`.gitignore` についての答えの記録があれば、尋ねずに続ける。
 2. 無ければ、`.gitignore` に `/.agent/.local/` の 1 行を足すかを尋ねる。

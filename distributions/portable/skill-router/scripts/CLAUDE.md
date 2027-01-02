@@ -113,5 +113,5 @@ V100_PLUGIN_PYTHON="${PYTHON:?}" node --test "tests/v100/plugins/skill-router/*.
 
 調査スクリプトを手動で動かすときだけ、作業フォルダに環境を作る。自動推薦の環境とは別で、[準備](_shared/venv/setup_venv.sh)と[整理](_shared/venv/teardown_venv.sh)に Bash・Node.js・Git・Python を使う。
 
-- 準備は `-WorkDir <workspace>`（作業 ID の `workspace`）を渡す。作業 ID を採れない場所では、Git の管理下にないフォルダの `workspace` を渡し、準備にも整理にも `--outside-git` を付ける。`-RequirementsPath` を省くと [依存定義](setup/requirements.txt) の全部（約 650MB）を入れる。調査スクリプトのように標準ライブラリだけで足りるときは、`--no-packages` を付ける（何も取得しない）。既存の環境は維持し、依存の再導入を明示した場合だけ `--install-existing` を指定する
+- 準備は `-WorkDir <workspace>`（作業 ID の `workspace`）を渡す。作業 ID を採れない場所では、リポジトリの中なら、[リポジトリの中のフォルダ](_shared/work/guide.md#リポジトリの中のフォルダを使うとき)の `workspace` をそのまま渡す。Git の外なら、指定されたフォルダの `workspace` を渡し、準備にも整理にも `--outside-git` を付ける。`-RequirementsPath` を省くと [依存定義](setup/requirements.txt) の全部（約 650MB）を入れる。調査スクリプトのように標準ライブラリだけで足りるときは、`--no-packages` を付ける（何も取得しない）。既存の環境は維持し、依存の再導入を明示した場合だけ `--install-existing` を指定する
 - 整理は `-WorkDir <workspace>` で対象を確認する。削除には所有印と `--apply` の両方が必要

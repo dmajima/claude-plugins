@@ -91,8 +91,10 @@ for (const [name, program, { options, finish }] of shells()) {
   const env = { ...process.env, ...environment }
   const found = !spawnSync(program, [...options, 'exit 0'], { env, windowsHide: true, stdio: 'ignore' }).error
   test(`V100-15 一時フォルダを作る命令は、${name} でも、環境の準備にそのまま渡せる実際のパスを返す`, { skip: !found && 'このシェルが入っていない' }, t => {
-    const lines = readFileSync(guide, 'utf8').split('\n').filter(line => line.startsWith('node -p '))
+    const section = readFileSync(guide, 'utf8').split('### 一時フォルダを使うとき\n')[1]
+    const lines = section.split('\n').filter(line => line.startsWith('node -p '))
     assert.equal(lines.length, 1)
+    assert.match(section, /環境を準備・撤去するスクリプトには、`--outside-git` を付ける/)
     const real = temporary(t), place = temporary(t)
     linkDirectory(place, '別名', real)
     const TMP = join(place, '別名')
