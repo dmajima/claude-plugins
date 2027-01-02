@@ -17,7 +17,7 @@
 | プラグイン | 必須の機能 |
 |---|---|
 | `example`（検体） | Skill `inspect`、MCP サーバー `local-inspector`（Codex・Claude Code・標準版・Copilot CLI）、フック `edit-advice`（Claude Code・Codex） |
-| `extension-toolkit` | Skill 13 件、フック `edit-advice`・`commit-check`・`stop-check`（Claude Code・Codex） |
+| `extension-toolkit` | Skill 13 件、フック `start-check`・`edit-advice`・`commit-check`・`stop-check`（Claude Code・Codex） |
 | ほかの 13 プラグイン | [対象表](targets.md) で必須とした Skill の全件と、フック 10 件（anaguma 4、credentials-manager 3、project-harness 1、skill-router 2） |
 
 ## 3. 試験

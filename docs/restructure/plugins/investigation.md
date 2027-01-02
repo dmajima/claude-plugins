@@ -32,6 +32,7 @@
 | 始めるときに示す、指示のファイル | 6 種 | 加えて `.github/copilot-instructions.md` と `.github/instructions` | Copilot CLI で使うため |
 | 調べるリポジトリへの同梱（README の命令） | `agents`・`skills`・`references` を、`plugins/investigation` から写す | `scripts` が加わり、`distributions/claude-code/` か `distributions/codex/` から写す。スクリプトの索引（`scripts/CLAUDE.md`）は写さないので、案件の同じ名前のファイルに触れない。前の版の同梱が残っていても、その手順書は検索の結果に出ない | 動作の変更 |
 | 起動の書き方、質問・委譲の道具の名前、待ち時間の指定 | `references/hosts/` の 2 本 | 4 つの `references/host.md` | 文面の変更 |
+| チケットを読むときに、connector に渡すもの | 作業 ID、スキルの名前、依頼、出力先、ファイル名 | 加えて、Backlog・オンプレミスの TFS・ProjectBoard では、対象のホストと、その根拠。チケットの本文から拾っただけのホストは、頼む前に利用者に確かめる | 動作の変更（connector の決まりに合わせた） |
 | Codex・Copilot CLI・標準版の担当の定義 | Codex にも、Claude Code 用の `model`・`tools` が入っていた | 入れない。道具の制限がかからないので、依頼文に書く文を `host.md` に示した（Codex の文は旧構成と同じ） | 文面の変更 |
 | README | 2 ホストの説明を 1 つに書く | 配布先ごとの導入手順・制限に分けた。クラウドと IDE は「対応する面の外で使うとき」に移した。同じ作業ツリーを別のホストで開くと `.agent/.local/` が読まれることを足した。確かめた・確かめていないという記述は、試験の手引きにだけ残した。目安を測ったプラグインの版（0.9.62）と日付は、値の条件なので、旧構成と同じように文の中に残した。費用の表は `$` を使わない書き方にした | 文面の変更 |
 | 評価例（`evals/`）と `demo.sh` | 配布物に入る | 入らない | 設計のとおり |

@@ -39,7 +39,7 @@
 - `NODE_OPTIONS`、`HOME`・`USERPROFILE`、`OSTYPE` の上書きが効かない。
 - 目印が 1 つも無ければ、`node` が無くても 0 で終える。守りは、`node` が無い・作業ディレクトリかホームを求められない・目印を読めない・入口が失敗した・入口か部品のファイルが空か途中で切れている、のどれでも 2 で終える。
 - 利用者のホームに入れた `node` は、ホームを開いたときも、ホームが Git のリポジトリのときも使う。ホームの下の、開いたリポジトリの中のものは使わない。
-- 守りのほかのフックを起こせないときは、`SessionStart` と `Stop` でだけ、利用者に知らせる文を標準出力に書く。
+- 守りのほかのフックを起こせないときは、`SessionStart` でだけ、利用者に知らせる文を標準出力に書く。
 
 ### 2.2 守りの停止（実測。2027-01-02）
 
@@ -89,7 +89,7 @@
 | `stop-check` | 利用者。`systemMessage` | 届いた。画面に `Stop says: …` と出る | 届いた。画面に `↳ Hook · …` と出る |
 
 - 試したのは、extension-toolkit 3.0.0 の、台帳に書いた tree SHA の配布物。それぞれの組で 9 場面を動かし、全て合格した。新旧の両方の構成、索引と作業中の内容の差、対象でないファイル、Git 管理外のパス、`node` の無い環境（実行を止めない）を含む。
-- `node` の無い端末では、会話は止まらず、モデルには何も渡らない。動いていないことと直し方が、利用者の画面に出る。extension-toolkit では応答の終わり、credentials-manager・project-harness・skill-router ではセッションの始まり（2027-01-02。Windows と Debian。`tests/v100/hosts/plugin-hooks.mjs`）。
+- `node` の無い端末では、会話は止まらず、モデルには何も渡らない。動いていないことと直し方が、セッションの始まりに 1 回、利用者の画面に出る。extension-toolkit（`tests/v100/hosts/notifications.mjs`。応答の終わりには出ないことも見た）と、credentials-manager・project-harness・skill-router（`tests/v100/hosts/plugin-hooks.mjs`）で確かめた（2027-01-02。Windows と Debian）。
 - 模擬のモデルが受け取った要求と、対話の画面で確かめた。実際のモデルが読んで動くことは、未実施（利用者の認証が要る。[test-plan.md](test-plan.md) の 5 章）。
 - Claude Code の PreToolUse の `additionalContext` は、道具の結果の隣に入る。モデルが読むのは、編集や commit の後になる。
 - `codex exec` の出力（`--json` を含む）には、`systemMessage` の本文が出ない。画面のある対話でだけ見える。
