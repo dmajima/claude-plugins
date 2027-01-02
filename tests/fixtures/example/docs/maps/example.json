@@ -29,10 +29,10 @@
       ]
     },
     "codex": {
-      "tree": "f58a1116f3e1c7c9c2bdb05902438b3e585fc2b6",
-      "digest": "8afb0dcb901dae5a1fb1c4026c89b00680ccabfcbaf6ce11823c2129881b6f48",
+      "tree": "187dea4ebf3b27b23a88756bd0421e90a99880b1",
+      "digest": "c02e89a70b07a6e2748451dd3fa43bd1f751b07608aa329dc5d2570ff775b352",
       "files": 21,
-      "bytes": 67680,
+      "bytes": 68632,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
@@ -46,10 +46,10 @@
       ]
     },
     "copilot": {
-      "tree": "cf9dab4f384c7487444221204056782e12235a61",
-      "digest": "20516f02df839025b65d1db971c0702afbc1c47274d2af34b40d92a7b805ae05",
+      "tree": "0fea96382e79c5dc5377f3bbb944f74f985c36e3",
+      "digest": "ee45ad7351a97a622ff7218bacc095ff77f6ae3eb117416cfcca762c2733e7f1",
       "files": 21,
-      "bytes": 66470,
+      "bytes": 67422,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
@@ -63,10 +63,10 @@
       ]
     },
     "claude-code": {
-      "tree": "fe2ab538474383dd06623468f65f60704af6289d",
-      "digest": "6349b6b2939d48f71d0857dd8445afedc3d5e939249732d7d4f820d237d6756b",
+      "tree": "e53365f4c869279407a0a26e7c1ae746e26f81d3",
+      "digest": "1f6fcab380e2b05023c82301ab8b6254995077ca813cf5c556341ad54f484ccc",
       "files": 22,
-      "bytes": 67116,
+      "bytes": 68068,
       "features": [
         "skill:inspect",
         "mcp:local-inspector",
@@ -402,7 +402,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "64e999c66e1acee4bafa7e450b65f3a8a7b834cfa91ef283a1451d2025404a6b",
+      "sha256": "0e1e1762fa85689eadf11e92996b1c2b18a2b91b3ef0d113d36b2a52cc0bf1ba",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
@@ -417,7 +417,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.sh",
-      "sha256": "eb746c9d997fc973a8d3a980a789c2e8870f1430b593f3a4bc6e7a905c3e0927",
+      "sha256": "f589787354b41839fd484fed7cece7656a76279f8f4d53c01835bec4b050ca75",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.sh",
       "how": "share",

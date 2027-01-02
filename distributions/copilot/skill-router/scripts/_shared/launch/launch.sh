@@ -340,8 +340,14 @@ export PATH=$clean
 export NoDefaultCurrentDirectoryInExePath=1
 
 started=1
-"$node" "$entry" "$kind" "$feature"
+# V8 の裏のスレッドを使わせない。入口は process.exit() で終わるので、裏で翻訳や掃除をしている最中だと、まれに、互いの終わりを待って固まる。
+# ホストの時間切れまで待たされ、答えも理由も届かない。守りでは、通すと決めた道具も止まる。
+"$node" --single-threaded "$entry" "$kind" "$feature"
 code=$?
+if [[ $code == 9 ]]; then # この引数を知らない版。入力を読まずに終わっている
+  "$node" "$entry" "$kind" "$feature"
+  code=$?
+fi
 if [[ $code == 91 ]]; then # 入口が、使う部品を読み込めなかった。標準出力には、まだ何も書いていない
   started=
   finish ENTRY_LOAD

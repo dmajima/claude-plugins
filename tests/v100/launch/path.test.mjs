@@ -280,7 +280,7 @@ test('V100-08(a) リポジトリの外にある正しい node は、PATH の順�
     for (const cwd of [repo, deep]) {
       await each(ways, async way => {
         const { status, stderr, ran } = await launch(plugin, { way, kind: 'guard', cwd, env: { PATH: pathOf(...items, nodeFolder) } })
-        assert.deepEqual([status, stderr, ran[0]?.options], [0, '', [`--title=${mark}`]], `${label} ${way}`)
+        assert.deepEqual([status, stderr, ran[0]?.options.filter(text => text.startsWith('--title='))], [0, '', [`--title=${mark}`]], `${label} ${way}`)
       })
     }
   }

@@ -161,15 +161,16 @@ export const elsewhere = fresh('作業')
 export function execute(file, args, { input = '', cwd = elsewhere, env = environment(), limit = 30_000, ...options } = {}) {
   return new Promise((done, fail) => {
     const begun = performance.now()
-    const child = spawn(file, args, { cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], ...options })
+    const child = spawn(file, args, { cwd, env, windowsHide: true, detached: !windows, stdio: ['pipe', 'pipe', 'pipe'], ...options })
     const out = [], error = []
     const finish = status => {
       clearTimeout(timer)
       done({ status, stdout: Buffer.concat(out), stderr: Buffer.concat(error).toString(), took: Math.round(performance.now() - begun) })
     }
     const timer = setTimeout(() => {
+      // 子もまとめて止める。残ると、出力のパイプが閉じず、試験が終わらない。
       if (windows) spawnSync(system + 'taskkill.exe', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true })
-      else child.kill('SIGKILL')
+      else try { process.kill(-child.pid, 'SIGKILL') } catch { /* ちょうど終わった */ }
       finish('終わらない')
     }, limit)
     child.stdout.on('data', data => out.push(data))

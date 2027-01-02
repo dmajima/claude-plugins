@@ -231,13 +231,18 @@ try {
 
   $start = New-Object Diagnostics.ProcessStartInfo
   $start.FileName = $node
-  $start.Arguments = '"' + $entry + '" ' + $kind + ' "' + $feature.Replace('"', '') + '"'
   $start.WorkingDirectory = $PSScriptRoot
   $start.UseShellExecute = $false
-  try { $process = [Diagnostics.Process]::Start($start) } catch { Stop-Launch 'NODE_MISSING' } # It cannot run.
-  $started = $true
-  $process.WaitForExit()
-  $code = $process.ExitCode
+  # Keep V8 off its background threads. The entry ends with process.exit(). With work under way in the background, node can rarely
+  # wait for itself forever. The user would then wait for the timeout of the host, and neither the answer nor its reason would arrive.
+  foreach ($option in '--single-threaded ', '') {
+    $start.Arguments = $option + '"' + $entry + '" ' + $kind + ' "' + $feature.Replace('"', '') + '"'
+    try { $process = [Diagnostics.Process]::Start($start) } catch { Stop-Launch 'NODE_MISSING' } # It cannot run.
+    $started = $true
+    $process.WaitForExit()
+    $code = $process.ExitCode
+    if ($code -ne 9) { break } # This version does not know the option. It ended without reading the input.
+  }
 } catch {
   Stop-Launch 'LAUNCHER_FAILED'
 }

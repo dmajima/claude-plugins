@@ -28,7 +28,7 @@ async function unaffected(label, env, { using = all, plugin = guard, before = ''
     const where = `${label} ${way}`
     assert.deepEqual([status, stderr, ran.length], [2, '', 1], where)
     assert.deepEqual(ran[0].args, ['guard', 'feature'], where)
-    assert.deepEqual(ran[0].options, [], where)
+    assert.deepEqual(ran[0].options, ['--single-threaded'], where) // ランチャーが付けるものだけ（exit.test.mjs の「裏のスレッド」）
     assert.equal(realpathSync.native(ran[0].node), realpathSync.native(process.execPath), where)
     assert.equal(realpathSync.native(ran[0].cwd), realpathSync.native(plugin.launch), where)
     assert.deepEqual(Object.keys(ran[0].env).filter(name => /^NODE_/i.test(name)), [], where)

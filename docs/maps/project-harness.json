@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "59b058b2a679e343a91f29fd4750e940aee456f3",
-      "digest": "423d52c4c63dbbb4a75780d6770166f80859c781576653316756cca3d48e2412",
+      "tree": "508eb9c9763b681b1ce8058d3a6bde30d7ce68bf",
+      "digest": "65f058311ef48c39be2ba0c086483056ac3bcc00b623d8a54cf47ebc46e454ac",
       "files": 92,
-      "bytes": 843604,
+      "bytes": 844556,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -30,10 +30,10 @@
       ]
     },
     "codex": {
-      "tree": "15b18f896b59d2424cd2226f77a372e9d2535e75",
-      "digest": "fc900706d5e66789f1e721f910acd1ddfd8fba4c4eebb5ea326bbcdf6351a8bf",
+      "tree": "982557104a06749f0fa07d74e509d519814fa65e",
+      "digest": "28278cc3dd611461a429334c51cb0f7b0ad563f6e3f5e9356fb049025a97a014",
       "files": 95,
-      "bytes": 852294,
+      "bytes": 853246,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -52,10 +52,10 @@
       ]
     },
     "copilot": {
-      "tree": "5f625f505146b7854090fd3ef997298b3bb6f70e",
-      "digest": "94d6a7dda21ea0611c16237a7ac86a7be3e2c321649ae30acc63b1520919be2f",
+      "tree": "048a6965d3df946a888763ef361b43420998e0de",
+      "digest": "39bb1fd9ba64b351723cf87b516c466a4be8e649a59d993d56a59d572d48430a",
       "files": 92,
-      "bytes": 844019,
+      "bytes": 844971,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -77,10 +77,10 @@
       ]
     },
     "claude-code": {
-      "tree": "1be34aa5f36b32d2b78853e5b0608ac6c0a911fd",
-      "digest": "a23b81511dafb1b72347c0b1449fc6ee0d2fdb78e3b8b7b32ca81bde71461a12",
+      "tree": "12fb624edf0c53745f56fed20121b8e5e385a7e1",
+      "digest": "77c6ef4725ff68bb3e9ce366631526ca5eec3eff63da6d97aa16c92a3fad959f",
       "files": 98,
-      "bytes": 862587,
+      "bytes": 863539,
       "features": [
         "skill:bridge-mock",
         "skill:harness-define",
@@ -707,7 +707,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "64e999c66e1acee4bafa7e450b65f3a8a7b834cfa91ef283a1451d2025404a6b",
+      "sha256": "0e1e1762fa85689eadf11e92996b1c2b18a2b91b3ef0d113d36b2a52cc0bf1ba",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
@@ -720,7 +720,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.sh",
-      "sha256": "eb746c9d997fc973a8d3a980a789c2e8870f1430b593f3a4bc6e7a905c3e0927",
+      "sha256": "f589787354b41839fd484fed7cece7656a76279f8f4d53c01835bec4b050ca75",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.sh",
       "how": "share",

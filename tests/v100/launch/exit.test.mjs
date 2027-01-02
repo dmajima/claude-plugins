@@ -193,6 +193,59 @@ Object.defineProperty(process, 'version', { value: 'v${version}' })
 // 入口の書き方（top-level await など）を読めない版の node の代わり。包みが引数を引用符で囲むので、中に引用符を使わない。
 const ancient = () => wrapNode(fresh('とても古い node'), process.execPath, ['-e', 'if (process.argv.includes(`--version`)) console.log(`v12.22.9`); else throw SyntaxError()', '--'])
 
+// 入口は process.exit() で終わる。V8 が裏のスレッドで翻訳や掃除をしていると、まれに、本体と裏のスレッドが互いを待って、終わらなくなる。ホストの時間切れまで
+// 待たされ、答えも理由も届かない。たくさんの関数を温め、大きなメモリを持ってから答えると起きやすい。下の条件は、裏のスレッドを使わせると、前の 3 つが Linux で、
+// 後の 3 つが Windows で、4〜7 割終わらなくなるもの（Node.js 24.24.0・24.16.0。54 通りを測って選んだ）。
+test('V100-08(a) 入口は、答えた後に固まらない', async () => {
+  const plugin = new Plugin(null, '')
+  for (const [side, up] of [['unix', '..'], ['windows', '../..']]) put(plugin.entries[side], `import { serve } from '${up}/scripts/_shared/launch/entry.mjs'
+const [count, size, held, turns] = process.env.V100_WORK.split(' ').map(Number)
+await serve({ kind: process.argv[2], feature: process.argv[3], limitMs: 20000, handler() {
+  const made = Array.from({ length: count }, (_, i) => new Function('a', 'let s = ' + i + ';' + 's = s * 3 + a;'.repeat(size) + 'for (let k = 0; k < 3; k++) s += a * k; return s'))
+  const hold = Array.from({ length: held }, () => Buffer.allocUnsafeSlow(1048576))
+  for (let i = 0; i < turns; i++) made[i % count](i)
+  return { block: 'STOP ' + hold.length }
+} })
+`)
+  const hot = [[100, 200, 33, 8], [100, 200, 33, 12], [100, 200, 60, 12], [200, 100, 33, 8], [200, 100, 33, 16], [200, 100, 60, 8]]
+  await each(ways.flatMap(way => hot.flatMap(item => [0, 1, 2, 3].map(i => [way, ...item, i]))), async ([way, count, size, held, more, i]) => {
+    const work = [count, size, held, count * more + i * 37 % count].join(' ')
+    const { status, stderr } = await launch(plugin, { way, kind: 'guard', input: '{}', env: { V100_WORK: work } })
+    assert.deepEqual([status, stderr.trim()], [2, 'STOP ' + held], `${way} ${work}`)
+  }, 8)
+})
+
+test('V100-08(a) 入口の裏のスレッドは、仕事をしない', { skip: process.platform !== 'linux' && 'スレッドごとの CPU の時間を読めるのは Linux だけ' }, async () => {
+  const busy = new Plugin(`const made = Array.from({ length: 1500 }, (_, i) => new Function('a', 'let s = ' + i + '; for (let k = 0; k < 3; k++) s += a * k; return s'))
+for (let round = 0; round < 300; round++) for (const work of made) work(round)
+const { readdirSync, readFileSync } = await import('node:fs')
+const of = (id, name) => readFileSync('/proc/self/task/' + id + '/' + name, 'utf8')
+process.stdout.write(JSON.stringify(readdirSync('/proc/self/task').filter(id => of(id, 'comm').startsWith('V8Worker')).map(id => Number(of(id, 'schedstat').split(' ')[0]) / 1e6)))
+${ends.pass}`)
+  const spent = async program => { const { stdout } = await program; return JSON.parse(stdout.toString()).reduce((sum, ms) => sum + ms, 0) }
+  // ランチャーを通さなければ、裏で仕事をする。スレッドを起こすだけでも、混んだ端末では数ミリ秒かかるので、これと比べる。
+  const working = await spent(execute(process.execPath, [busy.entries.unix, 'advice', 'feature'], { input: '', env: environment({ V100_RECORD: 'x' }) }))
+  assert.ok(working > 20, `ランチャーを通さなくても、裏のスレッドが ${working} ミリ秒しか動かない`)
+  for (const way of ways) for (const kind of kinds) {
+    const ms = await spent(launch(busy, { way, kind }))
+    assert.ok(ms < working / 5, `${way} ${kind}: 裏のスレッドが ${ms} ミリ秒動いた（ランチャーを通さなければ ${working} ミリ秒）`)
+  }
+})
+
+test('V100-08(a) 裏のスレッドを止める引数を node が知らなければ、付けずに起こし直す', async () => {
+  // V8 の引数は、Node.js の版の約束に入っていない。知らない引数では、node は、入力を読まずに 9 で終わる。
+  const folder = fresh('引数を知らない node')
+  const PATH = wrapNode(folder, process.execPath, [put(join(folder, 'strict.cjs'), `const given = process.argv.slice(2)
+if (given[0] === '--single-threaded') { process.stderr.write('node: bad option: ' + given[0] + '\\n'); process.exit(9) }
+process.exit(require('node:child_process').spawnSync(process.execPath, given, { stdio: 'inherit' }).status)
+`)])
+  const input = '{"a":"日本語"}'
+  for (const [plugin, guard] of [[plugins.echo, 0], [plugins.two, 2]]) await each(ways.flatMap(way => kinds.map(kind => [way, kind])), async ([way, kind]) => {
+    const { status, stdout, ran } = await launch(plugin, { way, kind, input, env: { PATH } })
+    assert.deepEqual([status, stdout.toString(), ran.length, ran[0]?.options], [kind === 'guard' ? guard : 0, plugin === plugins.echo ? input : '', 1, []], `${way} ${kind}`)
+  })
+})
+
 // --- 利用者への知らせと、直し方 ------------------------------------------------------------------------------
 
 const remedies = Object.fromEntries(readFileSync(join(subject, 'reasons.txt'), 'utf8').trimEnd().split('\n').map(line => [line.slice(0, line.indexOf(' ')), line.slice(line.indexOf(' ') + 1)]))

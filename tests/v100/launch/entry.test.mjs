@@ -17,7 +17,7 @@ import { accountHome, HookFailure, narrowPath, repositoryRanges, serve } from ${
 const [kind, feature] = process.argv.slice(2)
 ${body}
 `)
-const run = (body, { kind = 'guard', limit = 15_000, ...options } = {}) => execute(process.execPath, [script(body), kind, 'feature'], { input: '{}', limit, ...options })
+const run = (body, { kind = 'guard', limit = 15_000, ...options } = {}) => execute(process.execPath, ['--single-threaded', script(body), kind, 'feature'], { input: '{}', limit, ...options })
 const serving = (handler, more = '') => `await serve({ kind, feature, limitMs: 8000, handler: ${handler}${more} })`
 const said = (kind, code) => `[feature] ${kind === 'guard' ? 'blocked' : 'not checked'}: ${code}`
 
