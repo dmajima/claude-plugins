@@ -63,6 +63,7 @@ copilot plugin install extension-toolkit@dmajima-copilot-plugins
 
 | 機能 | 理由 |
 | --- | --- |
+| フック `start-check` | 確かめる相手の通知を登録していない |
 | フック `edit-advice` | 未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う |
 | フック `commit-check` | 未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う |
 | フック `stop-check` | 未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う |

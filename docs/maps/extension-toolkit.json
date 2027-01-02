@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "4a12e470b59733ac374f23e376a9c168bfc76eff",
-      "digest": "f6fa8ca26e2e9f0d63b0ae23441719c4c110b0a7b7f3b2454e7ebc129b019ecc",
+      "tree": "5f9fdebca072e212ec920abfbfecc56adffebf9d",
+      "digest": "f66b516c9477c2ef2afa649fcb2dd5f3afcd2c0269b4b4db6d1a56e09a831d35",
       "files": 237,
-      "bytes": 1670409,
+      "bytes": 1671270,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -25,6 +25,10 @@
         "skill:skill-toolkit"
       ],
       "excluded": [
+        {
+          "id": "hook:start-check",
+          "reason": "標準版はホスト固有のフックを持たない。確かめる相手の通知も無い"
+        },
         {
           "id": "hook:edit-advice",
           "reason": "標準版はホスト固有のフックを持たない。同じ検査を手動で行う"
@@ -44,10 +48,10 @@
       ]
     },
     "codex": {
-      "tree": "b334fdbf1cb18aea2f5628edcecb5c0a5cd249e0",
-      "digest": "fa857f5ceeedabd6d4b10b12214b0d507a7ebbf67e13328c8d0eb9c1dd7d1213",
+      "tree": "74701dde8a69112cc26d7f343acba32a34464671",
+      "digest": "426e4636aa027c534395ed4f85a3bf9b794a90788747c0fcaa947b87cf31363d",
       "files": 240,
-      "bytes": 1678303,
+      "bytes": 1681017,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -62,6 +66,7 @@
         "skill:readme-toolkit",
         "skill:restructure-toolkit",
         "skill:skill-toolkit",
+        "hook:start-check",
         "hook:edit-advice",
         "hook:commit-check",
         "hook:stop-check"
@@ -74,10 +79,10 @@
       ]
     },
     "copilot": {
-      "tree": "bcce97619a7a6372574e71bce963db9f46919ac4",
-      "digest": "4dd466c990fc09277d4928ab550ec9f9221de4cac9a289661345f000afeae0f5",
+      "tree": "6a4408f4acd0d280ab649634bbdbae8d146483e7",
+      "digest": "4b4e5bbf91334dc514a56114a14ba8fa54b218d6b5be018737e00bb03301ed17",
       "files": 237,
-      "bytes": 1670758,
+      "bytes": 1671577,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -94,6 +99,10 @@
         "skill:skill-toolkit"
       ],
       "excluded": [
+        {
+          "id": "hook:start-check",
+          "reason": "確かめる相手の通知を登録していない"
+        },
         {
           "id": "hook:edit-advice",
           "reason": "未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う"
@@ -113,10 +122,10 @@
       ]
     },
     "claude-code": {
-      "tree": "330d70be986e359ea017ad54dc343591e18a8259",
-      "digest": "bc3533ab20394b91582f73b6b3db74e382b03ae5420fb13310cb0a2553a1cbef",
+      "tree": "f27b3e9028b4daf6ccf6297c84dd1e46a74eb434",
+      "digest": "54ab48db4293c1d5382a1bc2de2abd11fef56ccb8351fd7e0fb7202323e3d567",
       "files": 242,
-      "bytes": 1680262,
+      "bytes": 1682723,
       "features": [
         "skill:agent-toolkit",
         "skill:command-toolkit",
@@ -131,6 +140,7 @@
         "skill:readme-toolkit",
         "skill:restructure-toolkit",
         "skill:skill-toolkit",
+        "hook:start-check",
         "hook:edit-advice",
         "hook:commit-check",
         "hook:stop-check"
@@ -169,7 +179,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "85042b4a6f29c45f866da42f4ba96c58e6c8786a6e76c3af591b57d912472759",
+      "sha256": "71495fc79011a665667a2fba0a922323f5c85a72323d5a592d1d8651a14e2618",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/README.md",
       "how": "compose",
@@ -179,7 +189,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "5826d6f8da4c90e6895dffcca849d44722e825e1a35cf2185c649570b61b83bd",
+      "sha256": "b025614fb6f3d70a01540917cde2201137f1515cf3793ed55b25720eb67c3cd3",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/README.md",
       "how": "compose",
@@ -189,7 +199,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "7c22abdf492ead3117dc89d828a3c5414d23a49bd14fb82f6ec28f29598f6ae3",
+      "sha256": "f4ec3a522cfb9f8e9e2ca953fc7c0c738655520cefb27512bf15fe29e4aaae30",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/README.md",
       "how": "compose",
@@ -199,7 +209,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "82134011a3e693119a71de3e21e8e8d57d206acfdc080e746cb7973bd19e017c",
+      "sha256": "a97c126084c04aeed8a2c6138b0c7e1628af9eb81888e17204e409e9aeec6bd4",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/README.md",
       "how": "compose",
@@ -310,11 +320,12 @@
     },
     {
       "path": "com.openai/hooks/hooks.json",
-      "sha256": "f1a1e68bffbe823347d734d22cd250da02a5631d92cf81b16049b424d6852276",
+      "sha256": "780e5e4f879f92e7f7f8a6f1aa1f2e26ce88e798f849b7031ba3ec25ff20e3ce",
       "mode": "100644",
       "from": "client-adapters/codex/extension-toolkit/hooks.json",
       "how": "compose",
       "features": [
+        "start-check",
         "edit-advice",
         "commit-check",
         "stop-check"
@@ -330,6 +341,7 @@
       "from": "sources/extension-toolkit/core/features.json と client-adapters/codex/extension-toolkit/hooks.json",
       "how": "compose",
       "features": [
+        "start-check",
         "edit-advice",
         "commit-check",
         "stop-check"
@@ -340,11 +352,12 @@
     },
     {
       "path": "com.openai/hooks/run.mjs",
-      "sha256": "fe044268edb1b8033ba42516e406a157d650e21dca626a839a4dea4336bd64df",
+      "sha256": "7b5c0db8698575e62112d9c01c30d55b418337e250051ddebfb319133c99bbe3",
       "mode": "100644",
       "from": "client-adapters/codex/extension-toolkit/run.mjs",
       "how": "copy",
       "features": [
+        "start-check",
         "edit-advice",
         "commit-check",
         "stop-check"
@@ -375,11 +388,12 @@
     },
     {
       "path": "hooks/hooks.json",
-      "sha256": "961d6b3c1883ff12949c167c1c7fdba8ef02311a3f24c47932233230f3fc9c0b",
+      "sha256": "cf48104b2c78cc293b192e089412db97455e126ec0554b4d2a73f77a36c1332c",
       "mode": "100644",
       "from": "client-adapters/claude-code/extension-toolkit/hooks.json",
       "how": "compose",
       "features": [
+        "start-check",
         "edit-advice",
         "commit-check",
         "stop-check"
@@ -395,6 +409,7 @@
       "from": "sources/extension-toolkit/core/features.json と client-adapters/claude-code/extension-toolkit/hooks.json",
       "how": "compose",
       "features": [
+        "start-check",
         "edit-advice",
         "commit-check",
         "stop-check"
@@ -405,11 +420,12 @@
     },
     {
       "path": "hooks/run.mjs",
-      "sha256": "fe7a9f30f352cdbd788c3063598ef1ca92a99690ceb5a4a56be39f21696b3c2c",
+      "sha256": "217f6d61089722e5e83573653f6ab289e78fe9c4509963f8f56176a6b18e5c32",
       "mode": "100644",
       "from": "client-adapters/claude-code/extension-toolkit/run.mjs",
       "how": "copy",
       "features": [
+        "start-check",
         "edit-advice",
         "commit-check",
         "stop-check"
@@ -580,7 +596,7 @@
     },
     {
       "path": "references/architecture/decisions-101-108.md",
-      "sha256": "965c15b3ca57db0bf7da2afd0c0c4950adb77d9d2592097e2ec9bb6c335243e7",
+      "sha256": "fce2e0bbea08e119c3949794cb4f6844544e74ef9a62f9fc4ec9565d9d00348f",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/architecture/decisions-101-108.md",
       "how": "copy",
@@ -762,7 +778,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "636239faeadd1361a62013009f27f4db4704d765a2da3a120da16967af9ecb92",
+      "sha256": "766bc7856d36163400bc18dec027a202391355720514bfdb7c84b8407838cee3",
       "mode": "100644",
       "from": "client-adapters/claude-code/extension-toolkit/host.md",
       "how": "copy",
@@ -772,7 +788,7 @@
     },
     {
       "path": "references/host.md",
-      "sha256": "bd675f2972c1000abf9621a0e3b800f1399c7f2fba3238fb14ddd195488b7310",
+      "sha256": "8200a1766d998f9a38db71e56ea3a036d246f0e2f2c0b8ba27131ec101ed9c74",
       "mode": "100644",
       "from": "client-adapters/codex/extension-toolkit/host.md",
       "how": "copy",
@@ -984,7 +1000,7 @@
     },
     {
       "path": "references/policies/scripts-policy.md",
-      "sha256": "d372b6217bc32b4bd973bf68d911d105a7a44f426601117bea1e0cc96e5613af",
+      "sha256": "b654da2e7f1da2e8cb328e013ac6280d1bab3f4162fb4fdcb85f37050243075c",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/references/policies/scripts-policy.md",
       "how": "copy",
@@ -1543,7 +1559,7 @@
     },
     {
       "path": "scripts/CLAUDE.md",
-      "sha256": "56233365f14e614a42e66c653a226d692c9f2e80908ec1dc9a03393344af0b3c",
+      "sha256": "e3b8aa616b482c10254f4b0bf6b6858b257c14464a5785fd394e772ef375cff1",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/scripts/CLAUDE.md",
       "how": "copy",
@@ -1556,7 +1572,7 @@
     },
     {
       "path": "scripts/_shared/launch/entry.mjs",
-      "sha256": "6f36cf58882024d3b03dbc375fe6ea24a29c7a47bf250beb7983ea4dca0ee768",
+      "sha256": "01656ae50e9441c5c017b1db09c2e970e5592b9f1430072f550ee52868db7c69",
       "mode": "100644",
       "from": "sources/_shared/launch/entry.mjs",
       "how": "share",
@@ -1569,7 +1585,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "ae5721ae30195251c8198ac100ad6794857c6976c78b5af38d88fde5276edab1",
+      "sha256": "64e999c66e1acee4bafa7e450b65f3a8a7b834cfa91ef283a1451d2025404a6b",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
@@ -1582,7 +1598,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.sh",
-      "sha256": "99f0ad0c3dea4adcf17673604cb82d07ba7b687b5da4d96abd054fc12b3f9cd5",
+      "sha256": "eb746c9d997fc973a8d3a980a789c2e8870f1430b593f3a4bc6e7a905c3e0927",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.sh",
       "how": "share",
@@ -2817,7 +2833,7 @@
     },
     {
       "path": "skills/hook-toolkit/README.md",
-      "sha256": "3de9c34590838e3bdd4e6751cc9fdaae8f34cc7657f5da586f2af4d491560b44",
+      "sha256": "6959d4a4626e8bd139fe0b69571fc57063cf67f82aafda1d6fd88eccd6c9452f",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/hook-toolkit/README.md",
       "how": "copy",
@@ -2882,7 +2898,7 @@
     },
     {
       "path": "skills/hook-toolkit/references/plugin-hooks.md",
-      "sha256": "aa1dfdc33027c446e20afae01ca4d8cca36ff475b0fc55c07574bd656a48f6e4",
+      "sha256": "e6ec4635298c2e0899910efa8f52cc9a5d843c855e5672325f35c5b836d68f9b",
       "mode": "100644",
       "from": "sources/extension-toolkit/core/skills/hook-toolkit/references/plugin-hooks.md",
       "how": "copy",

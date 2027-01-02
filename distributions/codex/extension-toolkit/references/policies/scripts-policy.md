@@ -128,5 +128,7 @@ PowerShell から、`Start-Process` や `&` で出力をファイルへ向けて
 | `commit-check` | commit の直前 | モデル | [version-check.mjs](../../scripts/hooks/version-check.mjs) |
 | `stop-check` | 応答の終わり | 利用者 | [version-check.mjs](../../scripts/hooks/version-check.mjs) |
 
+もう 1 つの `start-check` は、セッションの始まりに、3 つの通知の処理を読み込めることだけを確かめる。動かせなければ（Node.js が無い・古い、ファイルが無い）、ランチャーか入口の部品が、そのことと直し方を利用者に知らせる（ADR-105）。動かせるときは、何も出さない。
+
 `commit-check` は、これから commit する内容の版を見る。新構成では公開中の版（公開の枝が無ければ HEAD）と、旧構成では HEAD と比べて、上がっていなければ知らせる（[versioning.md](versioning.md)）。`git -C <場所> commit`・別名・シェルの関数を通した commit は見つけないので、応答の終わりの検査で補う。
 フックの作り方は [hook-toolkit](../../skills/hook-toolkit/SKILL.md)。

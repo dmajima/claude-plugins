@@ -38,9 +38,9 @@ finish() { # <理由コード> [<付け足す値>]
       ;;
   esac
   printf '[%s] not checked: %s\n' "$label" "$1${2:+ $2}" >&2
-  # 利用者の画面に出すのは、セッションの始まりと、応答の終わりだけ。ほかのイベントでは、入力や道具の呼び出しのたびに同じ文が出る。
+  # 利用者の画面に出すのは、セッションの始まりだけ。ほかのイベントでは、入力や道具の呼び出し、応答のたびに、同じ文が出る。
   # 入口を起こした後は、入口の出力と混ざるので出さない。
-  if [[ -z $started && ( $event == SessionStart || $event == Stop ) && $feature != *[!a-z0-9-]* ]]; then
+  if [[ -z $started && $event == SessionStart && $feature != *[!a-z0-9-]* ]]; then
     printf '{"systemMessage":"[%s] フックが動いていません（%s）。%s"}\n' "$label" "$1" "$remedy"
   fi
   exit 0

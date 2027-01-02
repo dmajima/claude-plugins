@@ -4,7 +4,7 @@
 //   守りは、理由コードのどれでも 2 で終える。ほかの種類は 0 で終え、理由を標準エラー出力に残す。
 //   理由の書式は「[<プラグインの名前>:<機能 ID>] not checked: <理由コード>」。守りは blocked で、後ろに直し方の文が付く。
 //   入口は、守りが通すときに 90、止めるときに 2、部品を読み込めないときに 91 で終える。守りの 0 は、判定せずに終わったものとみなす。
-//   利用者への知らせ（systemMessage）は、守りのほかで、入口を起こせないときに、SessionStart と Stop でだけ出す。
+//   利用者への知らせ（systemMessage）は、守りのほかで、入口を起こせないときに、SessionStart でだけ出す。
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -200,7 +200,7 @@ const notice = code => ({ systemMessage: `[v100:feature] フックが動いて�
 // JSON の綴り（\u の使い方）は、2 つのランチャーで違ってよい。1 行で、ほかに何も出さないこと。
 const shown = stdout => { const text = stdout.toString(); return text && (text.indexOf('\n') === text.length - 1 ? JSON.parse(text) : text) }
 
-test('V100-08(a) 入口を起こせないことを、セッションの始まりと応答の終わりでだけ、利用者に知らせる', async () => {
+test('V100-08(a) 入口を起こせないことを、セッションの始まりでだけ、利用者に知らせる', async () => {
   const loading = new Plugin(ends.quit(91)), broken = put(join(fresh('起こせない node'), windows ? 'node.exe' : 'node'), Buffer.from('MZ\0\0\0壊れた実行ファイル\0'))
   chmodSync(broken, 0o755)
   const cases = [
@@ -212,7 +212,7 @@ test('V100-08(a) 入口を起こせないことを、セッションの始まり
   for (const event of ['SessionStart', 'Stop', 'PreToolUse', 'UserPromptSubmit', 'PostToolUse', 'SessionEnd', 'sessionStart', '']) {
     await each(cases.flatMap(item => ways.flatMap(way => kinds.map(kind => [...item, way, kind]))), async ([plugin, options, code, way, kind]) => {
       const { status, stdout, reasons } = await launch(plugin, { way, kind, event, ...options })
-      const told = kind !== 'guard' && ['SessionStart', 'Stop'].includes(event)
+      const told = kind !== 'guard' && event === 'SessionStart'
       assert.deepEqual([status, reasons, shown(stdout)], [kind === 'guard' ? 2 : 0, [code], told ? notice(code) : ''], `${event} ${way} ${kind} ${code}`)
     })
   }

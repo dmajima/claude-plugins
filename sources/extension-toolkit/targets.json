@@ -18,6 +18,7 @@
   ],
   "mcpServers": [],
   "features": [
+    "start-check",
     "edit-advice",
     "commit-check",
     "stop-check"
@@ -45,6 +46,7 @@
         "skill:skill-toolkit"
       ],
       "unsupported": {
+        "hook:start-check": "標準版はホスト固有のフックを持たない。確かめる相手の通知も無い",
         "hook:edit-advice": "標準版はホスト固有のフックを持たない。同じ検査を手動で行う",
         "hook:commit-check": "標準版はホスト固有のフックを持たない。同じ検査を手動で行う",
         "hook:stop-check": "標準版はホスト固有のフックを持たない。同じ検査を手動で行う"
@@ -65,6 +67,7 @@
         "skill:readme-toolkit",
         "skill:restructure-toolkit",
         "skill:skill-toolkit",
+        "hook:start-check",
         "hook:edit-advice",
         "hook:commit-check",
         "hook:stop-check"
@@ -87,6 +90,7 @@
         "skill:skill-toolkit"
       ],
       "unsupported": {
+        "hook:start-check": "確かめる相手の通知を登録していない",
         "hook:edit-advice": "未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う",
         "hook:commit-check": "未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う",
         "hook:stop-check": "未実測。通知が届くことを実機で確かめるまで登録しない。同じ検査を手動で行う"
@@ -107,6 +111,7 @@
         "skill:readme-toolkit",
         "skill:restructure-toolkit",
         "skill:skill-toolkit",
+        "hook:start-check",
         "hook:edit-advice",
         "hook:commit-check",
         "hook:stop-check"

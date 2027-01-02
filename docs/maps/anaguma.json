@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "claude-code": {
-      "tree": "31c912cde3977ece01eca12a1a413bf355465794",
-      "digest": "b1420465a960219aaaaa82d979fbb30ace3d21fb79d4664204791844a8ef2939",
+      "tree": "5d476406d3669ea1e63f6b340cada3a36504ef84",
+      "digest": "905767e53c17b35d0ad66d5f4959e7befd6e07b6f9d2d4f3b6430f3b8a9eb8d0",
       "files": 679,
-      "bytes": 11932242,
+      "bytes": 11932322,
       "features": [
         "skill:audit-config",
         "skill:audit-deps",
@@ -982,7 +982,7 @@
     },
     {
       "path": "scripts/_shared/launch/entry.mjs",
-      "sha256": "6f36cf58882024d3b03dbc375fe6ea24a29c7a47bf250beb7983ea4dca0ee768",
+      "sha256": "01656ae50e9441c5c017b1db09c2e970e5592b9f1430072f550ee52868db7c69",
       "mode": "100644",
       "from": "sources/_shared/launch/entry.mjs",
       "how": "share",
@@ -992,7 +992,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "ae5721ae30195251c8198ac100ad6794857c6976c78b5af38d88fde5276edab1",
+      "sha256": "64e999c66e1acee4bafa7e450b65f3a8a7b834cfa91ef283a1451d2025404a6b",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
@@ -1002,7 +1002,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.sh",
-      "sha256": "99f0ad0c3dea4adcf17673604cb82d07ba7b687b5da4d96abd054fc12b3f9cd5",
+      "sha256": "eb746c9d997fc973a8d3a980a789c2e8870f1430b593f3a4bc6e7a905c3e0927",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.sh",
       "how": "share",

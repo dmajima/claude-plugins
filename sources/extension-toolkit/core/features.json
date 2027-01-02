@@ -1,6 +1,21 @@
 {
   "formatVersion": 1,
   "features": {
+    "start-check": {
+      "kind": "lifecycle",
+      "summary": "セッションの開始時に、ほかの 3 つの通知を動かせることを確かめる。動かせなければ、そのことと直し方を、利用者の画面に知らせる",
+      "module": "scripts/hooks/advice.mjs",
+      "requires": [
+        "scripts/hooks/commit-command.mjs",
+        "scripts/hooks/edit-advice.mjs",
+        "scripts/hooks/git.mjs",
+        "scripts/hooks/messages.mjs",
+        "scripts/hooks/paths.mjs",
+        "scripts/hooks/result.mjs",
+        "scripts/hooks/version-check.mjs",
+        "scripts/hooks/worktree.mjs"
+      ]
+    },
     "edit-advice": {
       "kind": "advice",
       "summary": "拡張の正本・配布物・カタログを編集する直前に、対象の種類と件数、対応するスキルをモデルに知らせる",

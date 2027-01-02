@@ -58,8 +58,8 @@ async function runSession(p, steps, { tools = 'Write,Edit,Bash', args = [], time
   return { code, sent: JSON.stringify(model.requests), requests: model.requests, side: model.side, events, shown, stderr }
 }
 
-// 対話の画面を読む。wait の文字が出るか、時間切れまで待つ。Linux は tmux、Windows は ConPTY（screen.py。V100_PYTHON に pywinpty と pyte の入った python を渡す）。
-async function readScreen(p, steps, wait, { seconds = 90, prompt = usual } = {}) {
+// 対話の画面を読む。wait の文字が出るか、時間切れまで待つ。linger は、出た後も読み続ける秒数（後から出るものを見るため）。Linux は tmux、Windows は ConPTY（screen.py。V100_PYTHON に pywinpty と pyte の入った python を渡す）。
+async function readScreen(p, steps, wait, { seconds = 90, linger = 0, prompt = usual } = {}) {
   const model = await mockModel(p.host, steps)
   const env = { ...p.env, TERM: 'xterm-256color' }
   delete env.NO_COLOR
@@ -76,11 +76,11 @@ async function readScreen(p, steps, wait, { seconds = 90, prompt = usual } = {})
     command = [p.exe, '--model', 'sonnet', '--permission-mode', 'acceptEdits', prompt]
   } else command = [p.exe, ...mock(model.url), '-c', `projects={${JSON.stringify(p.cwd)}={trust_level="trusted"}}`, '-a', 'never', prompt]
   try {
-    return windows ? await windowsScreen(p, command, env, wait, seconds) : await tmuxScreen(p, command, env, wait, seconds)
+    return windows ? await windowsScreen(p, command, env, wait, seconds, linger) : await tmuxScreen(p, command, env, wait, seconds, linger)
   } finally { model.close() }
 }
 
-async function tmuxScreen(p, command, env, wait, seconds) {
+async function tmuxScreen(p, command, env, wait, seconds, linger) {
   const quote = text => "'" + text.replaceAll("'", "'\\''") + "'"
   const line = `cd ${quote(p.cwd)} && env -i ${Object.entries(env).map(([key, value]) => `${key}=${quote(value)}`).join(' ')} ${command.map(quote).join(' ')}`
   const socket = 'v100-' + process.pid
@@ -95,14 +95,18 @@ async function tmuxScreen(p, command, env, wait, seconds) {
       // Codex の、新しいモデルの案内。今のモデルを選ぶ。混んだ端末ではキーが届かないことがあるので、画面を見ながら押す。
       if (screen.includes('Use existing model')) tmux('send-keys', screen.includes('› 2. Use existing model') ? 'Enter' : 'Down')
     }
+    if (linger) {
+      await new Promise(done => setTimeout(done, linger * 1000))
+      screen = tmux('capture-pane', '-p')
+    }
   } finally { try { tmux('kill-server') } catch { /* 先に終わっている */ } }
   return screen.split('\n').map(text => text.trimEnd()).filter(Boolean).join('\n')
 }
 
-function windowsScreen(p, command, env, wait, seconds) {
+function windowsScreen(p, command, env, wait, seconds, linger) {
   if (!process.env.V100_PYTHON) return null
   const request = join(p.root, 'screen.json')
-  writeFileSync(request, JSON.stringify({ command, env, cwd: p.cwd, wait, seconds }))
+  writeFileSync(request, JSON.stringify({ command, env, cwd: p.cwd, wait, seconds, linger }))
   return new Promise((done, fail) => {
     const child = spawn(process.env.V100_PYTHON, ['-I', join(here, 'screen.py'), request], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = '', err = ''

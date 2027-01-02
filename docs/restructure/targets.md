@@ -36,6 +36,7 @@ main の `b6e8cfa4` のカタログに載る 14 プラグインの、配布先�
 | `credentials-manager` | `start-notice` | 文脈の追加 | 必須（`SessionStart`、10 秒） | 必須（`SessionStart`、10 秒） | 未対応 | 未対応 |
 | `credentials-manager` | `prompt-check` | 文脈の追加 | 必須（`UserPromptSubmit`、10 秒） | 必須（`UserPromptSubmit`、10 秒） | 未対応 | 未対応 |
 | `credentials-manager` | `tool-check` | 助言 | 必須（`PreToolUse`、10 秒） | 必須（`PreToolUse`、10 秒） | 未対応 | 未対応 |
+| `extension-toolkit` | `start-check` | 状態の管理 | 必須（`SessionStart`、15 秒） | 必須（`SessionStart`、15 秒） | 未対応 | 未対応 |
 | `extension-toolkit` | `edit-advice` | 助言 | 必須（`PreToolUse`、15 秒） | 必須（`PreToolUse`、15 秒） | 未対応 | 未対応 |
 | `extension-toolkit` | `commit-check` | 助言 | 必須（`PreToolUse`、15 秒） | 必須（`PreToolUse`、15 秒） | 未対応 | 未対応 |
 | `extension-toolkit` | `stop-check` | 助言 | 必須（`Stop`、15 秒） | 必須（`Stop`、15 秒） | 未対応 | 未対応 |

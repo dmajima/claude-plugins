@@ -123,12 +123,13 @@ describe('extension-toolkit の配布物', { concurrency: 4 }, () => {
     assert.ok(!('extensions' in readJson(root, `${dist('portable')}/plugin.json`)))
   })
 
-  test('V100-06(a) extension-toolkit の 3 つの通知は、6.2 節の表のイベントと道具に、1 回ずつ登録される', async t => {
+  test('V100-06(a) extension-toolkit の 3 つの通知と始まりの確かめは、決めたイベントと道具に、1 回ずつ登録される', async t => {
     const root = await toolkit(t)
-    // [機能, イベント, 対象の道具]。どれも実行を止めず、打ち切りは 15 秒（6.4 節）。
+    // [機能, イベント, 対象の道具（始まりでは、始まり方）]。どれも実行を止めず、打ち切りは 15 秒（6.4 節）。通知は 6.2 節の表、始まりの確かめは
+    // 利用者の決定（2027-01-02）から。
     const wanted = {
-      'claude-code': [['commit-check', 'PreToolUse', ['Bash', 'PowerShell']], ['edit-advice', 'PreToolUse', ['Edit', 'NotebookEdit', 'Write']], ['stop-check', 'Stop', []]],
-      codex: [['commit-check', 'PreToolUse', ['Bash']], ['edit-advice', 'PreToolUse', ['apply_patch']], ['stop-check', 'Stop', []]]
+      'claude-code': [['commit-check', 'PreToolUse', ['Bash', 'PowerShell']], ['edit-advice', 'PreToolUse', ['Edit', 'NotebookEdit', 'Write']], ['start-check', 'SessionStart', ['resume', 'startup']], ['stop-check', 'Stop', []]],
+      codex: [['commit-check', 'PreToolUse', ['Bash']], ['edit-advice', 'PreToolUse', ['apply_patch']], ['start-check', 'SessionStart', ['resume', 'startup']], ['stop-check', 'Stop', []]]
     }
     for (const [target, path] of [['claude-code', 'hooks/hooks.json'], ['codex', 'com.openai/hooks/hooks.json']]) {
       const { hooks } = readJson(root, `${dist(target)}/${path}`)

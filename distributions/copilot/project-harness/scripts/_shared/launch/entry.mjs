@@ -62,7 +62,7 @@ setTimeout(() => {
 //   ほか      標準出力に出す文字列か undefined（何も出さない）、対象外の { skip: 理由 }
 // 助言・文脈の追加・開始と終了は、どんな失敗でも 0 で終える。守りは、通すときに 90、止めるときと判定できないときに 2 で終える。
 // failed(理由コード, 入力) は、守りのほかで失敗したときに標準出力へ出す文字列を返す。未検査であることを、ホストの形式で知らせるのに使う。
-// 入力を読む前の失敗では、入力は undefined になる。SessionStart と Stop で、Node.js が古いか、配布物のファイルが無いときは、使わない。
+// 入力を読む前の失敗では、入力は undefined になる。SessionStart と Stop で、Node.js が古いか、配布物のファイルが無いときは、使わない（fail）。
 // limitMs は、ホストが打ち切るより前に自分で終えるための上限。同期の処理で止まるとタイマーは動かないので、別のスレッドの見張りが、
 // 上限を少し過ぎたところでプロセスごと終える（ランチャーが、守りなら 2、ほかなら 0 に直す）。
 export async function serve({ kind, feature, limitMs, handler, failed = () => '' }) {
@@ -80,10 +80,11 @@ export async function serve({ kind, feature, limitMs, handler, failed = () => ''
   const noticeOf = code => { try { return guard ? '' : String(failed(code, input) ?? '') } catch { return '' /* 知らせる文を作れなくても、通す */ } }
   const fail = error => {
     const [code, said] = error instanceof HookFailure ? [error.code, error.message] : Array(2).fill(error?.code === 'ERR_MODULE_NOT_FOUND' ? 'ENTRY_LOAD' : 'ENTRY_FAILED')
-    // Node.js が古いことと、配布物のファイルが無いことは、ランチャーが Node.js の無いことを知らせるのと同じ 2 つのイベントで、直し方を添えて
-    // 利用者に知らせる。機能が自分で知らせる場合も、こちらを使う。
-    const broken = open && ['NODE_TOO_OLD', 'ENTRY_LOAD'].includes(code) && ['SessionStart', 'Stop'].includes(event)
-    const notice = broken ? JSON.stringify({ systemMessage: `[${label}] フックが動いていません（${code}）。${remedyOf(code)}` }) : noticeOf(code)
+    // Node.js が古いことと、配布物のファイルが無いことは、ランチャーが Node.js の無いことを知らせるのと同じく、セッションの始まりに、直し方を添えて
+    // 利用者に知らせる。機能が自分で知らせる場合も、こちらを使う。応答の終わりには、応答のたびに繰り返すことになるので、何も知らせない。
+    const broken = open && ['NODE_TOO_OLD', 'ENTRY_LOAD'].includes(code)
+    const notice = broken && event === 'SessionStart' ? JSON.stringify({ systemMessage: `[${label}] フックが動いていません（${code}）。${remedyOf(code)}` })
+      : broken && event === 'Stop' ? '' : noticeOf(code)
     finish(guard ? 2 : 0, notice, reason(code, said))
   }
   process.on('uncaughtException', fail)

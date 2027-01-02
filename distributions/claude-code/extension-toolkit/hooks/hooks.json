@@ -1,5 +1,19 @@
 {
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 15,
+            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" lifecycle \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" start-check SessionStart",
+            "shell": "bash",
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Edit|Write|NotebookEdit",

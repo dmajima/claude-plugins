@@ -1,6 +1,6 @@
 """Windows の対話の画面を、ConPTY を通して読む。session.mjs から呼ぶ。
 
-引数は要求の JSON（command・env・cwd・wait・seconds）。画面の文字を標準出力に書く。
+引数は要求の JSON（command・env・cwd・wait・seconds・linger）。画面の文字を標準出力に書く。
 pywinpty と pyte が要る。どちらも試験だけに使い、配布物には含めない。
 """
 import sys
@@ -33,14 +33,22 @@ def main() -> None:
                 return
 
     threading.Thread(target=pump, daemon=True).start()
-    text = ""
-    deadline = time.monotonic() + request["seconds"]
-    while time.monotonic() < deadline and process.isalive():
+
+    def look() -> str:
         time.sleep(0.5)
         while chunks:
             stream.feed(chunks.pop(0))
-        text = "\n".join(line.rstrip() for line in screen.display if line.strip())
+        return "\n".join(line.rstrip() for line in screen.display if line.strip())
+
+    text = ""
+    deadline = time.monotonic() + request["seconds"]
+    while time.monotonic() < deadline and process.isalive():
+        text = look()
         if request["wait"] in text:
+            # 待った文字の後に出るものも読む。
+            deadline = time.monotonic() + request["linger"]
+            while time.monotonic() < deadline and process.isalive():
+                text = look()
             break
         # Codex の、新しいモデルの案内。今のモデルを選ぶ。混んだ端末ではキーが届かないことがあるので、画面を見ながら押す。
         if "Use existing model" in text:

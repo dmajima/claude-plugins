@@ -53,10 +53,10 @@ function Stop-Launch([string]$reason, [string]$detail = '') {
     exit 2
   }
   Write-Utf8 ([Console]::OpenStandardError()) "[$label] not checked: $said`n"
-  # Show it to the user at the start of a session and at the end of an answer only. Other events would repeat it
-  # for every prompt or tool call. Once the entry has started, its own output may be on the stream.
+  # Show it to the user at the start of a session only. Other events would repeat it for every prompt, tool call
+  # or answer. Once the entry has started, its own output may be on the stream.
   # The escapes spell "The hook is not running (<reason>)." in Japanese.
-  if (-not $started -and @('SessionStart', 'Stop') -ccontains $trigger -and $feature -cmatch '^[a-z0-9-]*\z') {
+  if (-not $started -and $trigger -ceq 'SessionStart' -and $feature -cmatch '^[a-z0-9-]*\z') {
     Write-Utf8 ([Console]::OpenStandardOutput()) ('{"systemMessage":"[' + $label + '] \u30d5\u30c3\u30af\u304c\u52d5\u3044\u3066\u3044\u307e\u305b\u3093\uff08' + $reason + '\uff09\u3002' + $remedy + '"}' + "`n")
   }
   exit 0

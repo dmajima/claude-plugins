@@ -21,6 +21,7 @@
 
 | 機能 | 目標 | Claude Code 端末 Windows | 同 Linux | 同 デスクトップアプリ | Codex CLI Windows | 同 Linux | 同 desktop |
 |---|---|---|---|---|---|---|---|
+| フック `start-check` | 必須 | 合格 | 合格 | 未実施 | 合格 | 合格 | 未実施 |
 | フック `edit-advice` | 必須 | 合格 | 合格 | 未実施 | 合格 | 合格 | 未実施 |
 | フック `commit-check` | 必須 | 合格 | 合格 | 未実施 | 合格 | 合格 | 未実施 |
 | フック `stop-check` | 必須 | 合格 | 合格 | 未実施 | 合格 | 合格 | 未実施 |

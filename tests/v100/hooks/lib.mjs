@@ -1,4 +1,4 @@
-// 3 つの通知の試験の部品。配布物と同じ配置、使い捨てのリポジトリ、ランチャーからの起動。
+// 3 つの通知と、始まりの確かめの試験の部品。配布物と同じ配置、使い捨てのリポジトリ、ランチャーからの起動。
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -81,10 +81,12 @@ export function execute(file, args, { input = '', cwd = scratch, env = {}, open 
   })
 }
 
-// 登録と同じ並びでランチャーを起こす。助言なので、どの場合も 0 で終わり、許可・拒否・継続の指定を出さない。
+// 登録と同じ並びでランチャーを起こす。助言と開始の処理なので、どの場合も 0 で終わり、許可・拒否・継続の指定を出さない。
+const registered = { 'stop-check': ['advice', 'Stop'], 'start-check': ['lifecycle', 'SessionStart'] }
 export async function hook(host, feature, input, { way = 'bash', dist = installed[host], cwd = typeof input?.cwd === 'string' && isAbsolute(input.cwd) ? input.cwd : scratch, env, open } = {}) {
   const at = path => `${forward(dist)}/${path}`
-  const tail = ['advice', at(entries[host][1]), feature, feature === 'stop-check' ? 'Stop' : 'PreToolUse']
+  const [kind, event] = registered[feature] ?? ['advice', 'PreToolUse']
+  const tail = [kind, at(entries[host][1]), feature, event]
   const [file, args] = way === 'bash' ? [bash, ['-p', at('scripts/_shared/launch/launch.sh'), ...tail]]
     : ['C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', at('scripts/_shared/launch/launch.ps1'), ...tail]]
@@ -93,8 +95,8 @@ export async function hook(host, feature, input, { way = 'bash', dist = installe
   assert.equal(run.status, 0, `${feature} が ${run.status} で終わった: ${run.stderr}`)
   assert.doesNotMatch(run.stdout, /permission|decision|"continue"|"block"|"deny"|"allow"/i)
   const json = run.stdout ? JSON.parse(run.stdout) : null
-  if (json && feature === 'stop-check') assert.deepEqual(Object.keys(json), ['systemMessage'])
-  if (json && feature !== 'stop-check') {
+  if (json && registered[feature]) assert.deepEqual(Object.keys(json), ['systemMessage'])
+  if (json && !registered[feature]) {
     assert.deepEqual(Object.keys(json), ['hookSpecificOutput'])
     assert.deepEqual(Object.keys(json.hookSpecificOutput), ['hookEventName', 'additionalContext'])
     assert.equal(json.hookSpecificOutput.hookEventName, 'PreToolUse')
@@ -126,6 +128,7 @@ export const editing = {
 export const patch = (...lines) => ['*** Begin Patch', ...lines, '*** End Patch'].join('\n')
 export const shell = (cwd, command, tool = 'Bash') => ({ cwd, hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command } })
 export const stopping = (cwd, active = false) => ({ cwd, hook_event_name: 'Stop', stop_hook_active: active })
+export const starting = (cwd, source = 'startup') => ({ cwd, hook_event_name: 'SessionStart', source })
 
 // 並べて動かす。一度に起こす数を抑える。
 export async function each(items, work, width = 6) {

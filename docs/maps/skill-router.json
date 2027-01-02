@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "9ff574b647d872d84e0822e1d71c9aab4c1355bb",
-      "digest": "897f1d3459b25d50a5c0dc7d6410a679dc0b048e7a8bac77fec9d4834b8d8563",
+      "tree": "ceca52d19e75405e8e9eaee3f51650d09efcd2f8",
+      "digest": "27e57339af98c5faef63f89d4c3ff8578a31fba2d1ef335721e38211f464e0c0",
       "files": 62,
-      "bytes": 563192,
+      "bytes": 563272,
       "features": [
         "skill:suggest-skill"
       ],
@@ -36,10 +36,10 @@
       ]
     },
     "codex": {
-      "tree": "2fb5a8cb7ac33ce302b91d639d3abd332ebea3f6",
-      "digest": "631c9ac5a3d32fcad27068b5fa09bb8b3fb626ae6b8417af5493f2199338374b",
+      "tree": "d3c65380b3009736fa3d811e324c2bbe39fd39ba",
+      "digest": "dcd449806413f3044391e982d1b710377ef2c73312bac9399793f307f35b9d1a",
       "files": 67,
-      "bytes": 590401,
+      "bytes": 590481,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -58,10 +58,10 @@
       ]
     },
     "copilot": {
-      "tree": "b67d90ceb6676f4c1094ed5747b3560f0cc43255",
-      "digest": "50b66115bd89f31b0c1fdb5c6e163def80d2aafacff8eeb20c6d6c9245276c65",
+      "tree": "70ff27def6d4080e067979589c68e85211a3d67f",
+      "digest": "0073a2a7d7298b78b6b68e19230318332304465a52bd290ab29c2ffd26fe34c8",
       "files": 62,
-      "bytes": 563563,
+      "bytes": 563643,
       "features": [
         "skill:suggest-skill"
       ],
@@ -89,10 +89,10 @@
       ]
     },
     "claude-code": {
-      "tree": "5a9432a5552c8c32b082a9b5b3383b60f97d8796",
-      "digest": "682b0c4707143841ef7cb6a61407bc654047d7ddf307a5f7bcd7941f90bd5ee5",
+      "tree": "c35e06e11a19f76faae48ef92c1c18c644364b28",
+      "digest": "ba0b72f585793d2b999fc83a79537d403dcb5f6ecc980afc517f47b78602401d",
       "files": 71,
-      "bytes": 595849,
+      "bytes": 595929,
       "features": [
         "skill:skill-router",
         "skill:suggest-skill",
@@ -462,7 +462,7 @@
     },
     {
       "path": "scripts/_shared/launch/entry.mjs",
-      "sha256": "6f36cf58882024d3b03dbc375fe6ea24a29c7a47bf250beb7983ea4dca0ee768",
+      "sha256": "01656ae50e9441c5c017b1db09c2e970e5592b9f1430072f550ee52868db7c69",
       "mode": "100644",
       "from": "sources/_shared/launch/entry.mjs",
       "how": "share",
@@ -475,7 +475,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.ps1",
-      "sha256": "ae5721ae30195251c8198ac100ad6794857c6976c78b5af38d88fde5276edab1",
+      "sha256": "64e999c66e1acee4bafa7e450b65f3a8a7b834cfa91ef283a1451d2025404a6b",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.ps1",
       "how": "share",
@@ -488,7 +488,7 @@
     },
     {
       "path": "scripts/_shared/launch/launch.sh",
-      "sha256": "99f0ad0c3dea4adcf17673604cb82d07ba7b687b5da4d96abd054fc12b3f9cd5",
+      "sha256": "eb746c9d997fc973a8d3a980a789c2e8870f1430b593f3a4bc6e7a905c3e0927",
       "mode": "100644",
       "from": "sources/_shared/launch/launch.sh",
       "how": "share",

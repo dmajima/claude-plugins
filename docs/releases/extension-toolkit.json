@@ -6516,6 +6516,20 @@
           "bytes": 1676746
         }
       }
+    },
+    {
+      "seq": 18,
+      "type": "pending",
+      "at": "2027-01-02T05:35:17Z",
+      "reason": "フックを動かせないこと（Node.js 24 以上が無いなど）を、応答のたびでなく、セッションの始まりに 1 回だけ利用者に知らせるため、開始時のフックを足す（利用者の決定。2027-01-02）",
+      "items": [
+        "claude-code/hook-feature:start-check:lifecycle",
+        "claude-code/hook:SessionStart:resume",
+        "claude-code/hook:SessionStart:startup",
+        "codex/hook-feature:start-check:lifecycle",
+        "codex/hook:SessionStart:resume",
+        "codex/hook:SessionStart:startup"
+      ]
     }
   ]
 }

@@ -214,7 +214,7 @@ test('V100-08(a) 守りの失敗の文には、ランチャーの渡した標識
   assert.equal((await run(serving("() => { throw new HookFailure('OWN_CODE', '7') }"), { env })).stderr, '[demo:feature] blocked: OWN_CODE 7\n')
 })
 
-test('V100-08(a) Node.js が古いことと、部品が無いことを、セッションの始まりと応答の終わりでだけ、利用者に知らせる', async () => {
+test('V100-08(a) Node.js が古いことと、部品が無いことを、セッションの始まりでだけ、利用者に知らせる', async () => {
   const cases = {
     NODE_TOO_OLD: ['NODE_TOO_OLD 22.1.0', more => `Object.defineProperty(process.versions, 'node', { value: '22.1.0' })\n${serving("() => '調べた'", more)}`],
     // 機能の処理を読み込もうとして、ファイルが無かった。
@@ -225,13 +225,14 @@ test('V100-08(a) Node.js が古いことと、部品が無いことを、セッ�
       await each(kinds, async kind => {
         const env = environment({ LAUNCH_LABEL: 'demo:feature', LAUNCH_EVENT: event }), guard = kind === 'guard'
         const { status, stdout, stderr } = await run(body(''), { kind, env })
-        const shown = !guard && ['SessionStart', 'Stop'].includes(event), notice = `[demo:feature] フックが動いていません（${code}）。${remedy(code)}`
+        const shown = !guard && event === 'SessionStart', notice = `[demo:feature] フックが動いていません（${code}）。${remedy(code)}`
         assert.deepEqual([status, stdout.toString() && JSON.parse(stdout)], [guard ? 2 : 0, shown ? { systemMessage: notice } : ''], `${code} ${event} ${kind}`)
         assert.equal(stderr, guard ? `[demo:feature] blocked: ${said} ${remedy(code)}\n` : `[demo:feature] not checked: ${said}\n`, `${code} ${event} ${kind}`)
-        // 自分で知らせる助言も、この 2 つのイベントでは、直し方の付いた共通の文にする。ほかのイベントでは、自分の文だけを出す。
+        // 自分で知らせる助言も、始まりでは、直し方の付いた共通の文にする。応答の終わりでは、応答のたびに繰り返さないよう、自分の文も出さない。
+        // ほかのイベントでは、自分の文だけを出す。
         if (kind !== 'advice') return
         const own = await run(body(", failed: code => '未検査（' + code + '）'"), { kind, env })
-        assert.equal(own.stdout.toString(), shown ? JSON.stringify({ systemMessage: notice }) : `未検査（${code}）`, `${code} ${event}`)
+        assert.equal(own.stdout.toString(), shown ? JSON.stringify({ systemMessage: notice }) : event === 'Stop' ? '' : `未検査（${code}）`, `${code} ${event}`)
       })
     }
   }

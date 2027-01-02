@@ -22,7 +22,7 @@
 | [native/reasons.mjs](native/reasons.mjs) | 理由コードの一覧と、終了コードの決まり |
 | [native/hook-events.json](native/hook-events.json) | ホストごとのイベントと、フックの種類 |
 | `native/schemas/` | 固定した公式の Schema（[出典](native/schemas/agent-plugins-1.0.0/SOURCE.json)）と、設定ファイル・フックの入力と結果の Schema |
-| `hooks/` のほかの `.mjs` | 3 つの通知の共通処理。対象の確定、パスの分類、版の照合、文面 |
+| `hooks/` のほかの `.mjs` | 3 つの通知の共通処理。対象の確定、パスの分類、版の照合、文面。`start-check` は、これを読み込めることだけを確かめる |
 | [setup/check-workspace.mjs](setup/check-workspace.mjs) | 作業フォルダと、環境の持ち主の確認 |
 | [setup/requirements.txt](setup/requirements.txt) | Python の依存（版と要約値を固定） |
 | `_shared/launch/` | フックの入口を起こすランチャー。`sources/_shared/` から複製される |

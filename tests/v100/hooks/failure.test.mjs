@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { bash, each, editing, execute, failed, forward, fresh, hook, hosts, install, installed, mixed, module, patch, pathOf, Repository, shell, stopping, unchecked, ways, windows } from './lib.mjs'
+import { bash, each, editing, execute, failed, forward, fresh, hook, hosts, install, installed, mixed, module, patch, pathOf, Repository, shell, starting, stopping, unchecked, ways, windows } from './lib.mjs'
 
 const features = ['edit-advice', 'commit-check', 'stop-check']
 const skill = 'sources/demo/core/skills/inspect/SKILL.md'
@@ -260,8 +260,8 @@ test('V100-08 git が無ければ、何も出さずに通す', async () => {
 })
 
 const entryOf = (dist, host) => join(dist, host === 'claude' ? 'hooks/run.mjs' : 'com.openai/hooks/run.mjs')
-// 応答の終わりに、動いていないことを利用者に知らせる文。直し方が付く（中身は launch/ の試験が見る）。
-const notRunning = code => new RegExp(`^\\[extension-toolkit:stop-check\\] フックが動いていません（${code}）。[^\\n]*利用者が[^\\n]*。$`)
+// セッションの始まりに、動いていないことを利用者に知らせる文。直し方が付く（中身は launch/ の試験が見る）。
+const notRunning = code => new RegExp(`^\\[extension-toolkit:start-check\\] フックが動いていません（${code}）。[^\\n]*利用者が[^\\n]*。$`)
 // ファイル 1 つの 1 か所を書き換えた配布物。path が null なら、入口を書き換える。
 function altered(host, path, from, to) {
   const dist = install(host)
@@ -277,19 +277,25 @@ test('V100-08 部品が欠けた配布物と、壊れた配布物では、未検
   const entry = 'scripts/_shared/launch/entry.mjs'
   const parts = readdirSync(join(install('claude'), 'scripts/hooks')).filter(name => name.endsWith('.mjs') && name !== 'cli.mjs').map(name => `scripts/hooks/${name}`)
   assert.equal(parts.length, 9)
-  await each(hosts.flatMap(host => [entry, ...parts, null].flatMap(part => ['欠け', '壊れ'].map(kind => [host, part, kind]))), async ([host, part, kind]) => {
+  // 空と途中切れは、更新の中断などで起きる。
+  await each(hosts.flatMap(host => [entry, ...parts, null].flatMap(part => ['欠け', '壊れ', '空'].map(kind => [host, part, kind]))), async ([host, part, kind]) => {
     const dist = install(host)
     const file = part ? join(dist, part) : entryOf(dist, host)
     if (kind === '欠け') rmSync(file)
-    else writeFileSync(file, 'export const = 1\n')
+    else writeFileSync(file, kind === '空' ? '' : 'export const = 1\n')
     for (const feature of features) {
       const { said } = await hook(host, feature, input(host, feature, cwd), { dist })
       const label = `${host} ${part} の${kind} ${feature}`
-      // ファイルが無いことは、応答の終わりでだけ、直し方を添えて利用者に知らせる。途中で失敗したときは、入口の出力と混ざるので知らせない。
-      const code = part === null ? 'ENTRY_MISSING' : part === entry || kind === '欠け' ? 'ENTRY_LOAD' : 'ENTRY_FAILED'
-      if (feature === 'stop-check' && code !== 'ENTRY_FAILED' && (part !== null || kind === '欠け')) assert.match(said, notRunning(code), label)
-      else assert.equal(said, part === null ? null : unchecked(feature, code), label)
+      // ファイルを読み込めないことは、始まりに知らせてあるので、応答の終わりでは繰り返さない。
+      assert.equal(said, part === null || feature === 'stop-check' ? null : unchecked(feature, 'ENTRY_LOAD'), label)
     }
+    // 始まりには、ファイルを読み込めないことを、直し方を添えて利用者に知らせる。入口そのものが読めないときは、入口の出力と混ざり得るので知らせず、
+    // 空のときは、何もせずに終わったのと見分けられない。
+    const { said, stderr } = await hook(host, 'start-check', starting(cwd), { dist })
+    const code = part !== null ? 'ENTRY_LOAD' : { 欠け: 'ENTRY_MISSING', 壊れ: 'ENTRY_FAILED' }[kind]
+    if (part === null && kind !== '欠け') assert.equal(said, null, `${host} の入口の${kind}`)
+    else assert.match(said, notRunning(code), `${host} ${part} の${kind}`)
+    if (code) assert.match(stderr, new RegExp(`^\\[extension-toolkit:start-check\\] not checked: ${code}`, 'm'))
     rmSync(dist, { recursive: true, force: true })
   })
 })
@@ -333,28 +339,38 @@ test('V100-08 締め切りを過ぎれば、途中でやめて未検査と知ら
   })
 })
 
-test('V100-08 Node.js が古ければ、未検査と知らせて通す。応答の終わりでは、直し方を添えて利用者に知らせる', async () => {
+test('V100-08 Node.js が古ければ、セッションの始まりに、直し方を添えて利用者に知らせる。編集と commit では、未検査とモデルに知らせて通す', async () => {
   const { root: cwd } = pending()
   await each(hosts, async host => {
     const dist = altered(host, 'scripts/_shared/launch/entry.mjs', 'const minimumNode = 24', 'const minimumNode = 999')
     for (const feature of features) {
       const { said, stderr } = await hook(host, feature, input(host, feature, cwd), { dist })
       assert.equal(stderr.trim(), `[extension-toolkit:${feature}] not checked: NODE_TOO_OLD ${process.versions.node}`)
-      if (feature === 'stop-check') assert.match(said, notRunning('NODE_TOO_OLD'))
-      else assert.equal(said, unchecked(feature, 'NODE_TOO_OLD'))
+      assert.equal(said, feature === 'stop-check' ? null : unchecked(feature, 'NODE_TOO_OLD'))
     }
+    assert.match((await hook(host, 'start-check', starting(cwd), { dist })).said, notRunning('NODE_TOO_OLD'))
   })
 })
 
-test('V100-08 Node.js が無いことは、応答の終わりにだけ利用者へ知らせ、編集と commit は黙って通す', async () => {
+test('V100-08 Node.js が無いことは、セッションの始まりにだけ利用者へ知らせ、編集・commit・応答の終わりは黙って通す', async () => {
   const { root: cwd } = pending()
   const env = { PATH: fresh('空') }
-  await each(hosts.flatMap(host => ways.flatMap(way => features.map(feature => [host, way, feature]))), async ([host, way, feature]) => {
-    const { said, stderr } = await hook(host, feature, input(host, feature, cwd), { way, env })
+  await each(hosts.flatMap(host => ways.flatMap(way => ['start-check', ...features].map(feature => [host, way, feature]))), async ([host, way, feature]) => {
+    const { said, stderr } = await hook(host, feature, feature === 'start-check' ? starting(cwd) : input(host, feature, cwd), { way, env })
     assert.equal(stderr.trim(), `[extension-toolkit:${feature}] not checked: NODE_MISSING`)
-    if (feature === 'stop-check') assert.match(said, /^\[extension-toolkit:stop-check\] フックが動いていません（NODE_MISSING）。Node\.js 24 以上が見つかりません。/)
+    if (feature === 'start-check') assert.match(said, /^\[extension-toolkit:start-check\] フックが動いていません（NODE_MISSING）。Node\.js 24 以上が見つかりません。/)
     else assert.equal(said, null)
   })
+})
+
+test('V100-08 フックを動かせるときは、セッションの始まりに何も出さない。入力の形が違っても、リポジトリの外でも同じ', async () => {
+  const { root: cwd } = pending()
+  const given = [starting(cwd), starting(cwd, 'resume'), starting(fresh('Git の外')), { cwd, hook_event_name: 'SessionStart' }]
+  await each(hosts.flatMap(host => ways.flatMap(way => given.map(item => [host, way, item]))), async ([host, way, item]) => {
+    const { said, stderr } = await hook(host, 'start-check', item, { way })
+    assert.deepEqual([said, stderr], [null, ''], `${host} ${way} ${JSON.stringify(item)}`)
+  })
+  for (const host of hosts) for (const item of ['', '{', '[]', stopping(cwd), input(host, 'edit-advice', cwd)]) assert.equal((await hook(host, 'start-check', item)).said, null, JSON.stringify(item))
 })
 
 test('V100-08 未検査の知らせも、モデル宛には固定文・理由コード・件数だけを入れる', async () => {

@@ -3,7 +3,7 @@ codex plugin marketplace add dmajima/claude-plugins
 codex plugin add extension-toolkit@dmajima-codex-plugins
 ```
 
-導入の後、作成先のリポジトリで新しいセッションを開き、`/hooks` で 3 つのフックの内容を確かめて承認します。承認するまで、下の通知は出ません。版が上がったときも、もう一度の承認が要ることがあります。
+導入の後、作成先のリポジトリで新しいセッションを開き、`/hooks` で 4 つのフックの内容を確かめて承認します。承認するまで、下の通知は出ません。版が上がったときも、もう一度の承認が要ることがあります。
 
 始めるには `$extension-toolkit:native-toolkit` を選び、作りたいものを伝えます。
 
@@ -23,6 +23,6 @@ codex plugin add extension-toolkit@dmajima-codex-plugins
 
 - 2.x からの更新では、フックの承認をやり直します。Codex がこのプラグインに割り当てるデータ領域も変わりますが、このプラグインはその領域を使いません。
 - 0.174.0 以前の Codex では、フックが警告なしに 0 件になります。
-- Node.js 24 以上が見つからないと、通知は出ません。代わりに、応答が終わるたびに、そのことと直し方が画面に出ます。
+- Node.js 24 以上が見つからないと、通知は出ません。代わりに、セッションの始まりに、そのことと直し方が画面に出ます。
 - 開いたフォルダの中に置かれた Node.js は使いません。利用者のホームに入れた Node.js（`~/.nvm` など）は、ホームを開いたときも使います。
 - コマンドの入口はありません。旧構成からの移行は `$extension-toolkit:restructure-toolkit` を使います。
