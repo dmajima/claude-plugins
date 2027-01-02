@@ -1,6 +1,6 @@
 // 3 つの通知と、始まりの確かめの試験の部品。配布物と同じ配置、使い捨てのリポジトリ、ランチャーからの起動。
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
@@ -63,16 +63,22 @@ export const bash = windows ? 'C:\\Program Files\\Git\\usr\\bin\\bash.exe' : '/b
 export const ways = windows ? ['bash', 'powershell'] : ['bash']
 
 // open なら、標準入力を閉じないまま、終わるのを待つ。
-export function execute(file, args, { input = '', cwd = scratch, env = {}, open = false } = {}) {
+export function execute(file, args, { input = '', cwd = scratch, env = {}, open = false, limit = 120_000 } = {}) {
   return new Promise((done, fail) => {
-    const child = spawn(file, args, { cwd, env: { ...process.env, ...env }, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(file, args, { cwd, env: { ...process.env, ...env }, windowsHide: true, detached: !windows, stdio: ['pipe', 'pipe', 'pipe'] })
+    // 終わらなければ、子もまとめて止める（status は null か 1 になる）。残ると、出力のパイプが閉じず、試験が終わらない。
+    const timer = setTimeout(() => {
+      if (windows) spawnSync('C:\\Windows\\System32\\taskkill.exe', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true })
+      else try { process.kill(-child.pid, 'SIGKILL') } catch { /* ちょうど終わった */ }
+    }, limit)
     const out = []
     const error = []
     child.stdout.on('data', data => out.push(data))
     child.stderr.on('data', data => error.push(data))
     child.stdin.on('error', () => {}) // 入力を読まずに終わる場合がある
-    child.on('error', fail)
+    child.on('error', error => { clearTimeout(timer); fail(error) })
     child.on('close', status => {
+      clearTimeout(timer)
       child.stdin.destroy()
       done({ status, stdout: Buffer.concat(out).toString(), stderr: Buffer.concat(error).toString() })
     })
