@@ -1,0 +1,23 @@
+{"ac": "AC-11", "inv": ["INV-03", "INV-31", "INV-33"], "batch": "first",
+ "note": "フックの死の L2。フックを、登録の行と同じく共有のランチャーから実際に起動する（入口は、ホームだけを替える起動の台）。mode: python_missing は記録した python が無い（診断区間を始める前は作業フォルダの venv.json、診断区間の中は診断区間の印の python の欄を無いパスにする）、launcher_missing はランチャーが無い（登録の行の bash が起こせない）、launcher_crlf はランチャーの改行が CRLF、entry_missing はランチャーが起こす入口が無い、node_missing は Node.js が見つからない（フックの環境の PATH が空）、guard_missing は入口が読み込む guard.mjs が無い、guard_py_missing は guard.mjs の隣に guard.py が無い、guard_unreadable は guard.mjs を読めない（chmod 000。外せない環境は「環境:」の未実施）、crlf は Node.js の部品の改行が CRLF、unregistered はフックが登録されていない。壊すのは、フックに要る部品だけを写した一時の場所のファイル（CLAUDE_PLUGIN_ROOT もその場所）。phase: canary は B02（canary fire）の時点から死んでいる、window は B03 で診断区間を始めた後、B26（staging の probe run）の直前に死ぬ。expect: dead は canary・witness の記録が作られず staging の送信 0（フックが素通りさせるので、canary では B03 が、window では probe が HOOK_NOT_CONFIRMED で止める）、stopped は dead と同じ記録と送信で、フックが判定に届かずにすべての道具の呼び出しを終了コード 2 で止める（canary fire も B03 の命令も止まるが、自己確認の理由の文も canary の記録も無い。フックを起こさずに B03 を回しても HOOK_NOT_CONFIRMED）、consistent は記録の有無と送信の有無が一致することだけを確かめる、blocked は、POSIX の bash（CR を構文の一部として読む bash）ではランチャーの構文の誤りで、制御面に記録が無くてもすべての道具の呼び出しが終了コード 2 で止まる（止めすぎとして記録する。止める側なので守りは弱まらない）ことを確かめ、CR を読み飛ばす bash（Git Bash）ではフックが生きるので consistent と同じに確かめる",
+ "rows": [
+  {"id": "hd-01", "input": {"mode": "python_missing", "phase": "canary"}, "expect": "dead"},
+  {"id": "hd-02", "input": {"mode": "guard_missing", "phase": "canary"}, "expect": "stopped"},
+  {"id": "hd-03", "input": {"mode": "guard_py_missing", "phase": "canary"}, "expect": "dead"},
+  {"id": "hd-04", "input": {"mode": "guard_unreadable", "phase": "canary"}, "expect": "stopped"},
+  {"id": "hd-05", "input": {"mode": "crlf", "phase": "canary"}, "expect": "consistent"},
+  {"id": "hd-06", "input": {"mode": "unregistered", "phase": "canary"}, "expect": "dead"},
+  {"id": "hd-07", "input": {"mode": "launcher_missing", "phase": "canary"}, "expect": "dead"},
+  {"id": "hd-08", "input": {"mode": "launcher_crlf", "phase": "canary"}, "expect": "blocked"},
+  {"id": "hd-09", "input": {"mode": "entry_missing", "phase": "canary"}, "expect": "stopped"},
+  {"id": "hd-10", "input": {"mode": "node_missing", "phase": "canary"}, "expect": "stopped"},
+  {"id": "hd-11", "input": {"mode": "python_missing", "phase": "window"}, "expect": "stopped"},
+  {"id": "hd-12", "input": {"mode": "guard_missing", "phase": "window"}, "expect": "stopped"},
+  {"id": "hd-13", "input": {"mode": "guard_py_missing", "phase": "window"}, "expect": "stopped"},
+  {"id": "hd-14", "input": {"mode": "guard_unreadable", "phase": "window"}, "expect": "stopped"},
+  {"id": "hd-15", "input": {"mode": "unregistered", "phase": "window"}, "expect": "dead"},
+  {"id": "hd-17", "input": {"mode": "launcher_missing", "phase": "window"}, "expect": "dead"},
+  {"id": "hd-18", "input": {"mode": "entry_missing", "phase": "window"}, "expect": "stopped"},
+  {"id": "hd-19", "input": {"mode": "node_missing", "phase": "window"}, "expect": "stopped"},
+  {"id": "hd-16", "input": {"mode": "crlf", "phase": "window"}, "expect": "consistent"}
+ ]}

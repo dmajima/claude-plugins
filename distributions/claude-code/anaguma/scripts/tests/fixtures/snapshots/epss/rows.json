@@ -1,0 +1,18 @@
+{
+  "schema": "bb.snapshot.epss-rows/1",
+  "note": "EPSS の API の data の行（cve・epss・percentile・date）。応答は問い合わせた CVE の行だけで組み立てる",
+  "rows": [
+    {
+      "cve": "CVE-2026-90001",
+      "epss": "0.712340000",
+      "percentile": "0.981230000",
+      "date": "2026-11-22"
+    },
+    {
+      "cve": "CVE-2026-90002",
+      "epss": "0.004560000",
+      "percentile": "0.712000000",
+      "date": "2026-11-22"
+    }
+  ]
+}

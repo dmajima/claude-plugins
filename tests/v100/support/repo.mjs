@@ -115,7 +115,8 @@ export const assertUnchanged = (before, after, message) => assert.deepEqual(diff
 
 // --- Git -----------------------------------------------------------------------------------------------------
 
-const cleanEnvironment = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(GIT_|NODE_TEST|NODE_OPTIONS)/i.test(key)))
+// NoDefaultCurrentDirectoryInExePath は、Claude Code の中から動かすと付いている。残すと、作業ディレクトリに置いた偽の命令のわなが働かない。
+const cleanEnvironment = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:GIT_|NODE_TEST|NODE_OPTIONS|NoDefaultCurrentDirectoryInExePath$)/i.test(key)))
 
 export function git(root, ...args) {
   const env = {
@@ -136,7 +137,9 @@ export function placedTrees(root, name) {
 // 利用者の設定（autocrlf など）に左右されないリポジトリを作る。
 export function initialize(root, branch = 'main') {
   git(root, 'init', '-q', '-b', branch, '--template=')
-  for (const [key, value] of Object.entries({ 'core.autocrlf': 'false', 'core.safecrlf': 'false', 'core.quotepath': 'false', 'core.filemode': windows ? 'false' : 'true', 'commit.gpgsign': 'false', 'gc.auto': '0' })) git(root, 'config', key, value)
+  for (const [key, value] of Object.entries({ 'core.autocrlf': 'false', 'core.safecrlf': 'false', 'core.quotepath': 'false', 'core.filemode': windows ? 'false' : 'true', 'commit.gpgsign': 'false',
+    // コミットの後に裏で動く片付けを止める。.git/objects にロックを置いて消すので、直後に写すと、重なって失敗することがある。
+    'gc.auto': '0', 'maintenance.auto': 'false' })) git(root, 'config', key, value)
   write(root, '.gitignore', '/.agent/.local/\n')
 }
 

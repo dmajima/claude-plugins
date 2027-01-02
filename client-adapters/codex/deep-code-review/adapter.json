@@ -1,0 +1,59 @@
+{
+  "formatVersion": 1,
+  "target": "codex",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Codex",
+    "minimumVersion": "0.175.0",
+    "surfaces": [
+      "CLI",
+      "desktop（手動導入）"
+    ]
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "作業 ID と進捗、ローカル差分の集約、PR 用の作業ツリー、コメントと出力の検査、公開資料の取得に使う。無くても、記録をせずに差分をレビューできる",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.31",
+      "purpose": "作業 ID と進捗、差分の取得、比較先の選択、PR 用の作業ツリーに使う。無くても、渡された差分とファイルはレビューできる",
+      "check": "git --version"
+    },
+    {
+      "name": "Bash",
+      "command": "bash",
+      "minimumVersion": "4",
+      "purpose": "比較先の選択、PR 用の作業ツリー、コメントの伏字化、公開資料の取得に使う。Windows では Git Bash",
+      "check": "bash --version"
+    },
+    {
+      "name": "curl",
+      "command": "curl",
+      "minimumVersion": "7.57",
+      "purpose": "公開資料の取得（`code-review-spec-inference`）だけに使う",
+      "check": "curl --version"
+    }
+  ],
+  "catalog": {
+    "file": ".agents/plugins/marketplace.json",
+    "id": "dmajima-codex-plugins"
+  },
+  "display": {
+    "displayName": "Deep Code Review",
+    "category": "Productivity",
+    "interface": {
+      "defaultPrompt": [
+        "指定した作業のローカル差分をレビューし、根拠と次のテストをまとめてください。"
+      ]
+    }
+  }
+}

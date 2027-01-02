@@ -1,0 +1,39 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "deep-test",
+  "version": "4.0.0",
+  "description": "テスト分析・設計・環境準備・実行・証跡の確認と再テスト",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "test",
+    "testing",
+    "multi-agent",
+    "multi-skill",
+    "test-design",
+    "test-review",
+    "test-execution",
+    "test-report",
+    "unit-test",
+    "integration-test",
+    "system-test",
+    "uat",
+    "performance-test",
+    "security-test",
+    "playwright",
+    "playwright-mcp",
+    "fixture",
+    "test-fixture",
+    "docker",
+    "docker-compose",
+    "test-environment",
+    "e2e",
+    "manual-testing",
+    "exploratory-testing",
+    "yaml-results",
+    "retest",
+    "excel-report"
+  ]
+}

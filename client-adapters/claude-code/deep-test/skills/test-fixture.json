@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "frontmatter": {
+    "allowed-tools": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Write",
+      "Edit",
+      "Agent(deep-test:fixture-architect)"
+    ]
+  }
+}

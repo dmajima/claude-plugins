@@ -12,7 +12,7 @@
 | `ROOT` | 対象リポジトリの Git のルート |
 | `NAME` | プラグインの名前 |
 | `BASE_SHA` | 比べる基準のコミット。分からなければ `--base` を省く。公開の枝との分かれ目が使われる |
-| `WORK` | 作業フォルダの `workspace`（`.agent/.local/work/<作業 ID>/workspace`） |
+| `WORK` | 作業フォルダの `workspace`（`.agent/.local/work/<作業 ID>/workspace`）。作業 ID を採れない場所では、[共有の手順](../../../scripts/_shared/work/guide.md#6-作業-id-を採れないとき)の 6 節の表で決めたフォルダの `workspace` |
 
 要る道具は、Node.js 24 以上、Git、Bash、Python 3.11 以上と PyYAML。足りない道具を使う検査は未検査と書き、ほかを続ける。
 
@@ -60,7 +60,7 @@ Python の環境が無ければ作る。`PY` は、Windows では `$WORK/.venv/S
 bash "$PLUGIN_DIR/scripts/setup/setup_venv.sh" -WorkDir "$WORK" -MinPythonVersion 3.11
 ```
 
-既にある環境は残る。ほかのプラグインの環境があって止まるときは、`$WORK/extension-toolkit/workspace` を `-WorkDir` に渡し、`PY` もその中のものにする。依存が足りなければ、入れるものを示して承認を得てから `--install-existing` を付ける。詳しくは [environment-setup-toolkit](../../environment-setup-toolkit/SKILL.md)。レビューが終わっても、環境を自動では消さない。
+作業先が Git の外なら、準備にも片付けにも `--outside-git` を付ける。既にある環境は残る。ほかのプラグインの環境があって止まるときは、`$WORK/extension-toolkit/workspace` を `-WorkDir` に渡し、`PY` もその中のものにする。依存が足りなければ、入れるものを示して承認を得てから `--install-existing` を付ける。詳しくは [environment-setup-toolkit](../../environment-setup-toolkit/SKILL.md)。レビューが終わっても、環境を自動では消さない。作業 ID を採れない場所で、この回だけに作ったものは、終わりに消す。
 
 ### 3.2 動かす
 

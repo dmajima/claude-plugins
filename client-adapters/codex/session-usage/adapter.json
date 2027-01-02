@@ -1,0 +1,45 @@
+{
+  "formatVersion": 1,
+  "target": "codex",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Codex",
+    "minimumVersion": "0.175.0",
+    "surfaces": [
+      "CLI",
+      "desktop（手動導入）"
+    ]
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "使用量の集計と、作業 ID・進捗に使う",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.26",
+      "purpose": "集計の結果を作業フォルダで引き渡すときだけ使う",
+      "check": "git --version"
+    }
+  ],
+  "catalog": {
+    "file": ".agents/plugins/marketplace.json",
+    "id": "dmajima-codex-plugins"
+  },
+  "display": {
+    "displayName": "Session Usage",
+    "category": "Productivity",
+    "interface": {
+      "defaultPrompt": [
+        "指定したタスクにある匿名の使用量 CSV を集計してください。"
+      ]
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "e235974d88652744cfc6bc5f71f1c2c612e89fd8",
+  "version": "3.2.17"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "2.1.358 (Claude Code)"
+ },
+ "discovered": {
+  "skills": [
+   "connector:ailead",
+   "connector:azure",
+   "connector:backlog",
+   "connector:github",
+   "connector:google-workspace",
+   "connector:local-preflight",
+   "connector:projectboard",
+   "connector:render-check",
+   "connector:slack"
+  ],
+  "commands": [
+   "connector:ailead",
+   "connector:ailead-read",
+   "connector:azure",
+   "connector:azure-approve-pr",
+   "connector:azure-create-pr",
+   "connector:azure-post",
+   "connector:azure-read-pr",
+   "connector:backlog",
+   "connector:backlog-post",
+   "connector:backlog-read",
+   "connector:backlog-update",
+   "connector:github",
+   "connector:github-post",
+   "connector:github-read",
+   "connector:google-post",
+   "connector:google-read",
+   "connector:google-workspace",
+   "connector:local-preflight",
+   "connector:projectboard",
+   "connector:projectboard-post",
+   "connector:projectboard-read",
+   "connector:projectboard-sheet",
+   "connector:projectboard-update",
+   "connector:render-check",
+   "connector:slack",
+   "connector:slack-post",
+   "connector:slack-read"
+  ],
+  "agents": [],
+  "plugins": [
+   "cc-plugin-agents-md",
+   "cc-plugin-flag",
+   "cc-plugin-flag-gate",
+   "cc-plugin-plugin-authoring",
+   "cc-plugin-privacy",
+   "cc-plugin-verbs",
+   "connector"
+  ],
+  "mcpServers": []
+ },
+ "trust": null,
+ "results": [],
+ "screens": []
+}

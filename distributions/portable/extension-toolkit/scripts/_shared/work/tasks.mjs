@@ -1,4 +1,5 @@
-// 作業の新規作成・一覧・再開・更新と、残ったロックの解除。
+// 作業の新規作成・一覧・再開・更新と、残ったロックの解除。記録を残さない作業のフォルダ。
+import { randomUUID } from 'node:crypto'
 import { Refusal, check } from './report.mjs'
 import { addUpdate, answerIn, checkId, checkNumber, checkTopic, dayIn, firstContents, readProgress, stateIn, unknownState,
   zoneIn } from './progress.mjs'
@@ -38,7 +39,7 @@ export function start({ root, topic, goal, owner, gitignore, apply }, clock) {
     // 予約（<番号>_.lock）も、その番号の作業フォルダと同じく、使用中とみなす。
     const reservation = `${target}_.lock`
     const taken = () => files.list(work).filter(entry => entry.startsWith(`${target}_`))
-    const report = () => ({ timezone, ignored: project.ignored(), gitignoreAnswer: gitignore ?? null })
+    const report = () => ({ timezone, ignored: project.ignored(...placesOf(folder)), gitignoreAnswer: gitignore ?? null })
     if (taken().length) continue
     if (!apply) {
       return { preview: true, task, folder, contents, ...report(),
@@ -54,6 +55,19 @@ export function start({ root, topic, goal, owner, gitignore, apply }, clock) {
     if (made) return made
   }
   throw new Refusal('NUMBERS_EXHAUSTED', day)
+}
+
+// 作業 ID を採れないリポジトリ（コミットが無い、ブランチの上にいない）で、記録を残さない作業に使うフォルダ。名前は、作業 ID と違う形にして、
+// 番号を使わず、一覧と再開の対象にもしない。
+export function folder({ root, apply }) {
+  const { files, ignored } = openProject(root, 'work')
+  let place
+  do place = `${work}/no-id-${randomUUID().slice(0, 8)}`
+  while (files.stat(place))
+  const made = { folder: place, ignored: ignored(...placesOf(place)) }
+  if (!apply) return { preview: true, ...made }
+  files.folder(place)
+  return made
 }
 
 // --- 続きの作業 ---------------------------------------------------------------------------------------------
@@ -88,6 +102,9 @@ function checkTask({ folder, branch, commit, artifacts }, files, position, bases
   for (const path of artifacts) findArtifact(files, folder, path.replace(/\/$/, ''))
 }
 
+// 作業フォルダと、その中に書くもの。
+const placesOf = folder => ['', 'progress.md', 'inputs/x', 'workspace/x'].map(path => `${folder}/${path}`)
+
 function openTask(root, given) {
   const { files, ...project } = openProject(root, 'work')
   const position = project.position()
@@ -99,7 +116,7 @@ function openTask(root, given) {
 
 export function resume({ root, task: given }) {
   const { task, folder, sha, branch, base, head, contents, artifacts, ignored } = openTask(root, given)
-  return { task, folder, sha, status: stateIn(contents), branch, base, head, contents, artifacts, ignored: ignored(),
+  return { task, folder, sha, status: stateIn(contents), branch, base, head, contents, artifacts, ignored: ignored(...placesOf(folder)),
     gitignoreAnswer: answerIn(contents) }
 }
 
@@ -134,14 +151,14 @@ export function list({ root }) {
   return { tasks, total: rows.length }
 }
 
-export function update({ root, task: given, sha: expected, status, done, next, artifact, owner, gitignore, apply }, clock) {
-  refuseSecrets({ done, next, artifact, owner })
+export function update({ root, task: given, sha: expected, status, done, decision, next, artifact, owner, gitignore, apply }, clock) {
+  refuseSecrets({ done, decision, next, artifact, owner })
   const { files, task, folder, file, sha, contents, ignored, addIgnoreLine } = openTask(root, given)
   if (artifact !== undefined) check(findArtifact(files, folder, artifact).isFile(), 'ARTIFACT_INVALID', artifact)
-  const { changes, updated } = addUpdate(contents, { status, done, next, now: clock(), artifact, gitignore })
+  const { changes, updated } = addUpdate(contents, { status, done, decision, next, now: clock(), artifact, gitignore })
   check(stateIn(updated) === status, 'PROGRESS_INVALID',
     '閉じていないコードフェンスがあり、追記した状態を読めなくなる。閉じてから、resume で読み直す')
-  const report = () => ({ ignored: ignored(), gitignoreAnswer: answerIn(updated) })
+  const report = () => ({ ignored: ignored(...placesOf(folder)), gitignoreAnswer: answerIn(updated) })
   if (!apply) {
     return { preview: true, task, folder, sha, status, changes, conflict: sha !== expected, ...report(),
       gitignoreAppend: gitignore === 'add' ? addIgnoreLine(false) : null }

@@ -6,6 +6,7 @@ import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
+import { setTimeout as pause } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { builtRepository, core, ledgerFile } from '../support/example.mjs'
 import { evidence, importedRepository, recordTest } from '../support/legacy.mjs'
@@ -137,12 +138,12 @@ describe('V100-10(a) 途中で終わった操作の番号を、別のプログ�
     await new Promise(done => other.stdout.once('data', done))
     const begun = startOf(other.pid) + (windows ? offset : offset / 10)
     write(root, `${lock}/owner.json`, { operation: 'build', pid: other.pid, machine: machine(), startedAt: new Date().toISOString(), begun })
-    return root
+    return { root, other }
   }
 
   // 並べて動かすと、終わった番号は、すぐ後（1 秒より短い間）に、別のプログラムのものになる。
   for (const offset of [-60_000, -300]) test(`V100-10(a) ロックを取ったプロセスの ${-offset} ミリ秒後に始まったプログラムなら、復元を妨げない`, async t => {
-    const root = await held(t, offset)
+    const { root } = await held(t, offset)
     assertPassed(await cli(root, ['recover', '--apply']))
     assert.ok(!has(root, lock), 'ロックが片付いている')
     assertPassed(await cli(root, ['build', '--name', 'mini', '--apply']), '続けて使える')
@@ -150,15 +151,27 @@ describe('V100-10(a) 途中で終わった操作の番号を、別のプログ�
 
   // 番号を使い回すのは、git のような、すぐに終わるプログラムのことが多い。
   test('V100-10(a) 始まりを調べている間に終わったプログラムなら、復元を妨げない', { skip: !['win32', 'linux'].includes(process.platform) && 'プロセスの始まりを調べられない OS' }, async t => {
-    const root = await held(t, -60_000)
+    const { root, other } = await held(t, -60_000)
     const result = await launch(process.execPath, [fileURLToPath(new URL('../support/interrupt.mjs', import.meta.url)), root, 'end-owner'])
     assert.equal(result.code, 0, result.stderr)
-    assert.deepEqual(JSON.parse(result.stdout), { ended: 1 }, '検体の確かめ: 調べる直前に終わらせている')
+    assert.deepEqual(JSON.parse(result.stdout), { ended: true }, '検体の確かめ: 調べる直前に終わらせている')
+    for (let i = 0; i < 100 && other.exitCode === null && other.signalCode === null; i++) await pause(50)
+    assert.ok(other.exitCode !== null || other.signalCode !== null, '検体の確かめ: 持ち主が終わっている')
     assert.ok(!has(root, lock), 'ロックが片付いている')
   })
 
+  // 1 回目は調べられず、番号は使われている、という場面。調べ直して分かれば、それで決め、分からないままなら、動いている操作とみなす。
+  for (const [title, offset, count, answer] of [['後から始まったプログラムなら、調べ直して復元する', -60_000, 1, 'ok'], ['持ち主そのものなら、調べ直して断る', 0, 1, 'LOCKED'], ['続けて調べられなければ、動いている操作とみなして断る', -60_000, 9, 'LOCKED']]) {
+    test(`V100-10(a) 始まりを調べられないことがあっても、${title}`, { skip: !['win32', 'linux'].includes(process.platform) && 'プロセスの始まりを調べられない OS' }, async t => {
+      const { root } = await held(t, offset)
+      const result = await launch(process.execPath, [fileURLToPath(new URL('../support/interrupt.mjs', import.meta.url)), root, 'blind-owner', String(count)])
+      assert.deepEqual([result.code, result.stdout.trim()], [0, answer], result.stderr)
+      assert.equal(has(root, lock), answer !== 'ok')
+    })
+  }
+
   test('V100-10(a) ロックを取ったプロセスそのものなら、動いている操作とみなして断る', async t => {
-    const root = await held(t, 0)
+    const { root } = await held(t, 0)
     for (const args of [['recover', '--apply'], ['recover', '--apply', '--confirmed']]) {
       const result = await cli(root, args)
       assert.equal(result.code, 1, explain(result))

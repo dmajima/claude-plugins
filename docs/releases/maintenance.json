@@ -1,0 +1,53 @@
+{
+  "formatVersion": 1,
+  "plugin": "maintenance",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:31:34Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "c9a29fc78b631ec6f7de61158ccc49a5ca03745c",
+        "version": "1.2.15"
+      },
+      "frozen": {
+        "digest": "fb4569247dd4374895b3b600af462e818f7012a310cc68cc36528b80bab470b4",
+        "files": 154
+      }
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T17:27:41Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版を新しく公開する",
+      "items": [
+        "copilot/skill:cleanup-workspace",
+        "copilot/skill:plugin-updater",
+        "copilot/skill:sync-settings",
+        "portable/skill:cleanup-workspace",
+        "portable/skill:plugin-updater",
+        "portable/skill:sync-settings"
+      ]
+    },
+    {
+      "seq": 3,
+      "type": "correction",
+      "at": "2026-12-26T18:40:38Z",
+      "corrects": 2,
+      "reason": "plugin-updater スキルを、Copilot CLI 版と標準版で未対応にした。この 2 つには更新の手順が無いため。承認待ちを、公開する 4 件だけで書き直す"
+    },
+    {
+      "seq": 4,
+      "type": "pending",
+      "at": "2026-12-26T18:40:42Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版に、cleanup-workspace と sync-settings だけを新しく公開する",
+      "items": [
+        "copilot/skill:cleanup-workspace",
+        "copilot/skill:sync-settings",
+        "portable/skill:cleanup-workspace",
+        "portable/skill:sync-settings"
+      ]
+    }
+  ]
+}

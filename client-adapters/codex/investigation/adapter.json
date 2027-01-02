@@ -1,0 +1,48 @@
+{
+  "formatVersion": 1,
+  "target": "codex",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Codex",
+    "minimumVersion": "0.175.0",
+    "surfaces": [
+      "CLI",
+      "desktop（手動導入）"
+    ]
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "台帳スクリプト（引用の取り出しと照合、全件の検索、確度の計算、報告書）と、過去の調査の照合に使う。無ければ、引用の照合と確度なしで、会話で答える",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.30",
+      "purpose": "Git で管理されたリポジトリの調査と、サーバーのリポジトリの複製に使う。Git の管理外のフォルダは、無くても調べられる",
+      "check": "git --version"
+    }
+  ],
+  "catalog": {
+    "file": ".agents/plugins/marketplace.json",
+    "id": "dmajima-codex-plugins"
+  },
+  "display": {
+    "displayName": "Investigation",
+    "category": "Productivity",
+    "interface": {
+      "shortDescription": "根拠を照合しながら、仕様・原因・影響範囲・技術を調査",
+      "defaultPrompt": [
+        "このリポジトリで、セッションの有効期限がどこで決まるかを、設定の上書きの有無まで含めて調べてください。",
+        "手元に複製のないリポジトリを、アドレスから調べてください。始める前に、アドレスと、知りたいことを聞いてください。",
+        "前に行った調査の結論が、今のコードでも成り立つかを確かめてください。"
+      ]
+    }
+  }
+}

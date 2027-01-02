@@ -1,0 +1,311 @@
+# 能動の確認（U10・LD-54・LD-55）を B26 で通す L1（AC-46・INV-26）。計画の要求をそのまま送り（probe で作り直さない）、
+# どの要求も同じ確かめを通り、応答の本文が記録に残らないこと。SQL 注入の比較とパス・トラバーサルは static_only で
+# 送らない（LD-134 の (2)）。transport・resolver・時計を差し替え、実際に送らない
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+import json
+import os
+import unittest
+
+_TESTS = os.path.dirname(os.path.realpath(__file__))
+if _TESTS not in sys.path:
+    sys.path[:0] = [_TESTS]
+
+import probe_testlib as pl  # noqa: E402
+from probe import probe_net  # noqa: E402
+
+# 0.1.0 で動的に確かめないクラス（LD-134 の (2)。知識資産では static_only の STATIC-SQLI・STATIC-PATH）
+REMOVED_CLASSES = ("DYN-A-SQLI-CMP", "DYN-A-PATH")
+
+
+class Base(unittest.TestCase):
+    def run_probe(self, fx):
+        code, prepared = fx.prepare()
+        self.assertEqual((code, prepared["data"]["prepared"]), (0, True), prepared["display"])
+        nonce = fx.nonce_of(prepared)
+        fx.write_witness(nonce)
+        fx.time.advance(1)
+        return fx.run(nonce)
+
+    def results_by_item(self, fx):
+        return dict((item["plan_item_id"], item) for item in fx.results()["items"])
+
+
+class StaticOnlyClasses(Base):
+    """LD-134 の (2): SQL 注入の比較とパス・トラバーサルは 0.1.0 では動的に確かめない。probe は組の比べとパスの署名の
+    定義を持たず、計画に紛れたその確認クラスの要求も送らない（確認クラスの表に送るクラスが無い）"""
+
+    def test_removed_classes_are_not_sent(self):
+        def requests(holder):
+            return [holder.request(1, "/item?id=bbx-v-1", "DYN-A-SQLI-CMP"), holder.request(2, "/download?file=bbx-path-1", "DYN-A-PATH")]
+
+        fx = pl.Fixture(requests=requests)
+        try:
+            code, env = self.run_probe(fx)
+            self.assertEqual((code, fx.sent()), (0, 0), env["display"])
+            self.assertEqual(fx.transport.calls, [])
+            items = self.results_by_item(fx)
+            for plan_item_id in ("i0001", "i0002"):
+                self.assertEqual((items[plan_item_id]["skip"], items[plan_item_id]["code"]), ("class", "OUT_OF_RELEASE_SCOPE"))
+            self.assertEqual(fx.rows_of("intent"), [])
+        finally:
+            fx.close()
+
+    def test_no_definitions_for_the_removed_checks(self):
+        for name in ("SQLI_CLASS", "SQLI_ROLES", "sqli_fingerprint", "sqli_verdict"):
+            self.assertFalse(hasattr(probe_net, name), name)
+        for name in ("flush_groups", "_defer", "_write_group", "_sqli_role"):
+            self.assertFalse(hasattr(probe_net.Session, name), name)
+        for class_id in REMOVED_CLASSES:
+            with self.subTest(class_id=class_id):
+                self.assertNotIn(class_id, probe_net.ACTIVE_OBSERVE)
+                self.assertNotIn(class_id, probe_net.DERIVE_DEFAULTS)
+                self.assertNotIn(class_id, probe_net.classes_table())
+        # 能動の観察の種類は 4 つ（組の比べ〔sqli〕とパスの署名〔path〕は無い）
+        self.assertEqual(sorted(set(probe_net.ACTIVE_OBSERVE.values())), ["error", "hdrinj", "redirect", "xss"])
+
+    def test_observe_signatures_have_no_path_group(self):
+        self.assertEqual(probe_net.breaker.ObserveSignatures.GROUPS, ("error",))
+        self.assertEqual(list(probe_net.breaker.load_observe().groups), ["error"])
+        with open(probe_net.breaker.observe_signatures_path(), encoding="utf-8") as handle:
+            text = handle.read()
+        doc = json.loads(text)
+        self.assertNotIn("path", doc)
+        for word in ("DYN-A-PATH", "passwd", "win.ini", "win_ini", "fonts"):
+            self.assertNotIn(word, text)
+        # path の群を足した表は、形の誤りとして読み込みで拒む（probe は送らない）
+        doc["path"] = [{"id": "x_signature", "pattern": "x"}]
+        with self.assertRaises(probe_net.breaker.BreakerConfigError):
+            probe_net.breaker.ObserveSignatures(doc)
+
+
+class HeaderInjection(Base):
+    def test_planned_url_is_sent_unchanged_and_judged(self):
+        path = "/set?" + pl.active_query("DYN-A-HDRINJ", "lang")
+        fx = pl.Fixture(requests=lambda holder: [holder.request(1, path, "DYN-A-HDRINJ")])
+        try:
+            fx.transport.default = pl.response(headers=[("X-BB-Probe", "bb" + pl.ACTIVE_TOKEN)])
+            code, env = self.run_probe(fx)
+            self.assertEqual((code, fx.sent()), (0, 1))
+            self.assertEqual(fx.transport.calls[0].target, path)
+            self.assertEqual(self.results_by_item(fx)["i0001"]["derived"]["verdict"], "reproduced")
+            intent = fx.rows_of("intent")[0]
+            self.assertEqual(intent["url_redacted"], "https://staging.example.com/set?lang=")
+        finally:
+            fx.close()
+
+    def test_other_classes_with_newlines_are_refused(self):
+        path = "/set?lang=en%0D%0AX-BB-Probe:%20bbx1a2b3c"
+        fx = pl.Fixture(requests=lambda holder: [holder.request(1, path, "DYN-A-XSS-REFL")])
+        try:
+            code, env = self.run_probe(fx)
+            self.assertEqual((code, fx.sent()), (0, 0))
+            item = self.results_by_item(fx)["i0001"]
+            self.assertEqual((item["skip"], item["code"]), ("destination", "OUT_OF_SCOPE"))
+        finally:
+            fx.close()
+
+
+class Reflection(Base):
+    def test_xss_marker_judged_without_keeping_the_body(self):
+        path = "/search?" + pl.active_query("DYN-A-XSS-REFL", "q")
+        fx = pl.Fixture(requests=lambda holder: [holder.request(1, path, "DYN-A-XSS-REFL")])
+        try:
+            fx.transport.default = pl.response(body=("<p>results for bb" + pl.ACTIVE_TOKEN + "<\"'> " + pl.BODY_CANARY + "</p>").encode("utf-8"))
+            code, env = self.run_probe(fx)
+            self.assertEqual(self.results_by_item(fx)["i0001"]["derived"]["verdict"], "reproduced")
+            self.assertNotIn(pl.BODY_CANARY.encode("utf-8"), fx.all_file_bytes())
+            self.assertNotIn(pl.BODY_CANARY, json.dumps(env, ensure_ascii=False))
+        finally:
+            fx.close()
+
+    def test_redirect_is_judged_without_following(self):
+        path = "/go?" + pl.active_query("DYN-A-REDIRECT", "next")
+        fx = pl.Fixture(requests=lambda holder: [holder.request(1, path, "DYN-A-REDIRECT")])
+        try:
+            fx.transport.default = pl.response(status=302, headers=[("Location", "https://bb%s.invalid/" % pl.ACTIVE_TOKEN)])
+            code, env = self.run_probe(fx)
+            self.assertEqual(fx.sent(), 1)
+            self.assertEqual(self.results_by_item(fx)["i0001"]["derived"]["verdict"], "reproduced")
+            self.assertEqual([request.host for request in fx.transport.calls], [pl.STAGING_HOST])
+        finally:
+            fx.close()
+
+
+class VersionRequest(Base):
+    def test_version_id_from_the_version_request(self):
+        source = {"kind": "header", "name": "X-App-Version", "pattern": "^([0-9a-f]{7,40})$"}
+
+        def requests(holder):
+            version = holder.request(0, "/", probe_net.VERSION_CLASS, derive="version", finding=False)
+            version["plan_item_id"] = "i0000"
+            return [version, holder.request(1, "/a", "DYN-P-HEADERS")]
+
+        fx = pl.Fixture(requests=requests, version_source=source)
+        try:
+            fx.transport.default = pl.response(headers=[("X-App-Version", "abc1234def")])
+            code, env = self.run_probe(fx)
+            self.assertEqual((code, fx.sent()), (0, 2))
+            items = self.results_by_item(fx)
+            self.assertEqual(items["i0000"]["derived"]["version_id"], "abc1234def")
+            self.assertEqual(items["i0000"]["derived"]["kind"], "version")
+            self.assertIsNone(items["i0001"]["derived"]["version_id"])
+        finally:
+            fx.close()
+
+    def test_version_request_needs_a_version_source(self):
+        def requests(holder):
+            version = holder.request(0, "/", probe_net.VERSION_CLASS, derive="version", finding=False)
+            version["plan_item_id"] = "i0000"
+            return [version]
+
+        fx = pl.Fixture(requests=requests)
+        try:
+            code, env = self.run_probe(fx)
+            self.assertEqual(fx.sent(), 0)
+            item = self.results_by_item(fx)["i0000"]
+            self.assertEqual((item["skip"], item["code"]), ("class", "OUT_OF_SCOPE"))
+        finally:
+            fx.close()
+
+    def test_version_path_is_relative_to_the_base_url(self):
+        # LD-59 の (5): kind path の版の経路は base_url の経路（/app/）からの相対。B24 は /app/version.txt を要求に置く
+        source = {"kind": "path", "name": "/version.txt", "pattern": "^([0-9a-f]{7,40})"}
+
+        def requests(holder):
+            version = holder.request(0, "/app/version.txt", probe_net.VERSION_CLASS, derive="version", finding=False)
+            version["plan_item_id"] = "i0000"
+            return [version, holder.request(1, "/app/a", "DYN-P-HEADERS")]
+
+        fx = pl.Fixture(env="staging_app", requests=requests, version_source=source)
+        try:
+            fx.transport.default = pl.response(body=b"abc1234def\n")
+            code, env = self.run_probe(fx)
+            self.assertEqual((code, fx.sent()), (0, 2), env["display"])
+            items = self.results_by_item(fx)
+            self.assertEqual(items["i0000"]["derived"]["version_id"], "abc1234def")
+            self.assertIsNone(items["i0001"]["derived"]["version_id"])
+        finally:
+            fx.close()
+
+
+class CookieObserveName(Base):
+    """B24 の要求の observe_name（LD-59 の (2)）が plan.json から判定まで届き、その名前の Cookie だけで決まること。
+    応答は、名前の Cookie（sid）に Secure があり、関係の無い Cookie（p）に Secure が無い形"""
+
+    def derived_for(self, observe_name):
+        def requests(holder):
+            item = holder.request(1, "/account", "DYN-P-COOKIE", derive="cookie_secure")
+            if observe_name is not None:
+                item["observe_name"] = observe_name
+            return [item]
+
+        fx = pl.Fixture(requests=requests)
+        try:
+            fx.transport.default = pl.response(headers=[("Set-Cookie", "sid=1; Secure; HttpOnly"), ("Set-Cookie", "p=2")])
+            code, env = self.run_probe(fx)
+            self.assertEqual((code, fx.sent()), (0, 1), env["display"])
+            self.assertEqual(fx.plan["dynamic"]["requests"][0].get("observe_name"), observe_name)
+            return self.results_by_item(fx)["i0001"]["derived"]
+        finally:
+            fx.close()
+
+    def test_named_cookie_decides(self):
+        self.assertEqual(self.derived_for("sid")["verdict"], "not_reproduced")
+
+    def test_named_cookie_missing(self):
+        derived = self.derived_for("session")
+        self.assertEqual((derived["verdict"], derived["precondition"]), ("inconclusive", "needs_state_change"))
+
+    def test_without_a_name_every_cookie_counts(self):
+        self.assertEqual(self.derived_for(None)["verdict"], "reproduced")
+
+
+class B24ValueShapes(Base):
+    """B24（ledger/judge.py の active_values）が作る値の形（目印 M = bb + 16 桁の 16 進。百分率符号化済みの ?param=値）が、
+    宛先の判定を通り、クラスごとの判定に掛かること（2026-11-23 の impl-t203b との合意の形）"""
+
+    def test_shapes(self):
+        marker = "bb0123456789abcdef"
+        quote = probe_net.urllib.parse.quote
+        cases = [
+            ("DYN-A-XSS-REFL", "reflection", "/s?q=" + quote(marker + "<\"'>", safe=""), pl.response(body=("<p>" + marker + "<\"'></p>").encode("ascii"))),
+            ("DYN-A-REDIRECT", "location", "/go?next=" + quote("https://%s.invalid/" % marker, safe=""), pl.response(status=302, headers=[("Location", "https://%s.invalid/" % marker)])),
+            ("DYN-A-HDRINJ", "header_injection", "/l?lang=" + quote(marker + "\r\nX-BB-Probe: " + marker, safe=""), pl.response(headers=[("X-BB-Probe", marker)])),
+            ("DYN-A-ERROR", "error_markers", "/i?id=" + quote(marker + "x", safe=""), pl.response(status=500, body=b"Traceback (most recent call last):")),
+        ]
+
+        def requests(holder):
+            return [holder.request(index, path, check_class, derive=derive) for index, (check_class, derive, path, _r) in enumerate(cases, 1)]
+
+        for index, (check_class, _derive, _path, reply) in enumerate(cases, 1):
+            with self.subTest(check_class=check_class):
+                fx = pl.Fixture(requests=lambda holder, index=index: [requests(holder)[index - 1]])
+                try:
+                    fx.transport.default = reply
+                    code, env = self.run_probe(fx)
+                    self.assertEqual((code, fx.sent()), (0, 1), env["display"])
+                    derived = self.results_by_item(fx)["i%04d" % index]["derived"]
+                    self.assertEqual(derived["verdict"], "reproduced")
+                    self.assertEqual(fx.transport.calls[0].target, cases[index - 1][2])
+                    # 実行記録と probe-results.json には、送った値（目印）も応答の本文も残らない（承認した plan.json は送る URL を持つ）
+                    for rel in ("runs/%s/runlog.jsonl" % pl.RUN_ID, "runs/%s/probe-results.json" % pl.RUN_ID):
+                        with open(fx.loc.path(rel), "rb") as handle:
+                            data = handle.read()
+                        self.assertNotIn(marker.encode("ascii"), data, rel)
+                        self.assertNotIn(b"Traceback", data, rel)
+                finally:
+                    fx.close()
+
+    def test_passive_rule_ids_and_version_derive(self):
+        source = {"kind": "header", "name": "X-App-Version", "pattern": "^([0-9a-f]{7,40})$"}
+
+        def requests(holder):
+            version = holder.request(0, "/", probe_net.VERSION_CLASS, derive="version_id", finding=False)
+            return [version, holder.request(1, "/", "DYN-P-HEADERS", derive="frame_protection"), holder.request(2, "/", "DYN-P-COOKIE", derive="cookie_secure")]
+
+        fx = pl.Fixture(requests=requests, version_source=source)
+        try:
+            fx.transport.default = pl.response(headers=[("X-App-Version", "abc1234def"), ("X-Frame-Options", "DENY"), ("Set-Cookie", "sid=1; Secure; HttpOnly")])
+            code, env = self.run_probe(fx)
+            items = self.results_by_item(fx)
+            self.assertEqual(items["i0000"]["derived"]["version_id"], "abc1234def")
+            self.assertEqual((items["i0001"]["derived"]["verdict"], items["i0002"]["derived"]["verdict"]), ("not_reproduced", "not_reproduced"))
+            self.assertTrue(items["i0001"]["derived"]["origin_evidence"])
+        finally:
+            fx.close()
+
+
+class SameChecksForActive(Base):
+    def test_active_requests_pass_the_same_gates(self):
+        # 能動の要求も、承認・witness・停止ファイル・宛先の確かめを同じに通る（witness が無ければ送信 0）
+        path = "/search?q=bbx1a2b%3C%22%27%3E"
+        fx = pl.Fixture(requests=lambda holder: [holder.request(1, path, "DYN-A-XSS-REFL")])
+        try:
+            code, prepared = fx.prepare()
+            nonce = fx.nonce_of(prepared)
+            fx.time.advance(1)
+            code, env = fx.run(nonce)
+            self.assertEqual((code, fx.sent(), env["stop"]["code"]), (0, 0, "HOOK_NOT_CONFIRMED"))
+        finally:
+            fx.close()
+
+    def test_active_request_to_out_of_scope_address_is_not_sent(self):
+        path = "/search?q=bbx1a2b%3C%22%27%3E"
+        fx = pl.Fixture(requests=lambda holder: [holder.request(1, path, "DYN-A-XSS-REFL")])
+        try:
+            fx.resolver.table[pl.STAGING_HOST] = ["8.8.8.8"]
+            code, env = self.run_probe(fx)
+            self.assertEqual(fx.sent(), 0)
+            self.assertEqual(self.results_by_item(fx)["i0001"]["code"], "OUT_OF_SCOPE")
+        finally:
+            fx.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "plugin": "project-harness",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:32:57Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "b290c8d943deb3da8ac45817eaafa1bdb6bf4c1c",
+        "version": "4.5.3"
+      },
+      "frozen": {
+        "digest": "f74430e4c2158ebc4bb8d4ee54bc16429995630628612fc2b81a37766ddf5cc5",
+        "files": 294
+      }
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T18:10:47Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版を新しく公開する",
+      "items": [
+        "copilot/skill:bridge-mock",
+        "copilot/skill:harness-define",
+        "copilot/skill:harness-init",
+        "copilot/skill:harness-project",
+        "copilot/skill:harness-update",
+        "copilot/skill:local-design",
+        "copilot/skill:mock-capture",
+        "portable/skill:bridge-mock",
+        "portable/skill:harness-define",
+        "portable/skill:harness-init",
+        "portable/skill:harness-project",
+        "portable/skill:harness-update",
+        "portable/skill:local-design",
+        "portable/skill:mock-capture"
+      ]
+    }
+  ]
+}

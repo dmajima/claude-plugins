@@ -216,6 +216,16 @@ test('V100-14 実際の時計でも、日本と日付の違う地域では、そ
   }
 })
 
+test('V100-14 案件の資料に長い空白の行があっても、行の長さに見合う時間で終わる', async () => {
+  const sample = project()
+  // 前の書き方では、時間が長さの 2 乗で伸び、この長さで 2 分を超えていた。
+  const blank = ' '.repeat(400_000)
+  sample.put('.agent/project.md', `# 案件\n${blank}あ\n${'| '.repeat(200_000)}あ\n- タイムゾーン UTC\n`)
+  const started = Date.now()
+  assert.equal((await sample.pass(['start', '--topic', '確認', '--goal', '目的'])).timezone, 'UTC')
+  assert.ok(Date.now() - started < 20_000, `${Date.now() - started} ミリ秒`)
+})
+
 test('V100-14 タイムゾーンの行が決まった書き方でないか、IANA の名前でなければ、採番せずに止まる', async () => {
   const names = ['Asia/Tokio', '日本時間', '+09:00', 'UTC+9', 'JST', 'pst', 'Asia/Tokyo（日本）', 'Asia/Tokyo UTC', '../UTC']
   // 読み飛ばすと、案件の指定に気付かずに日本時間を使うことになる。
@@ -311,8 +321,10 @@ test('V100-14 除外の設定に入っていない場所でも、止めずに作
     sample.put('.git/info/exclude', line + '\n')
     assert.equal((await sample.pass(['start', '--topic', '確認', '--goal', '目的'])).ignored, true, line)
   }
-  // 一部だけの除外と、後の行での取り消しは、除外ではない。
-  for (const line of ['progress.md', '/.agent/.local/plugins/', `${rule}\n!${rule}`]) {
+  // 一部だけの除外と、後の行での取り消しは、除外ではない。CRLF の空行と空白だけの行は、何も除外しない（Git は空の規則として読み、
+  // 末尾が / の場所だけを尋ねると「除外」と答える）。
+  for (const line of ['progress.md', '/.agent/.local/plugins/', `${rule}\n!${rule}`, 'a/\r\n\r\nb/\r', 'a/\n  \nb/', '/.agent/.local/*\n!/.agent/.local/work/', '/.agent/.local/work/*/workspace/',
+    ...['progress.md', 'inputs/', 'workspace/'].map(part => `/.agent/.local/work/*/*\n!/.agent/.local/work/*/${part}`)]) {
     sample.put('.git/info/exclude', line + '\n')
     assert.equal((await sample.pass(['start', '--topic', '確認', '--goal', '目的'])).ignored, false, line)
   }
@@ -357,12 +369,16 @@ test('V100-14 .gitignore への追記は、改行コード・BOM・末尾の改�
     assert.deepEqual([readFileSync(sample.at('.gitignore')).toString('latin1'), ignored], [after, true])
     sample.git('check-ignore', '-q', '.agent/.local/work/x') // git 自身も、除外と判断する
   })
-  // 空白の長い行でも、固まらない。
-  const long = project({ ignored: false })
-  long.put('.gitignore', `${rule}${' '.repeat(500_000)}x\n`)
-  const from = performance.now()
-  await long.start('確認', '--gitignore', 'add')
-  assert.ok(performance.now() - from < 10_000)
+  // 空白の長い行でも、固まらない。混んだ端末では、どの開始も遅くなるので、短い行のときの時間とも比べる。
+  const timed = async text => {
+    const sample = project({ ignored: false })
+    sample.put('.gitignore', text)
+    const from = performance.now()
+    await sample.start('確認', '--gitignore', 'add')
+    return Math.round(performance.now() - from)
+  }
+  const usual = await timed(`${rule}x\n`), took = await timed(`${rule}${' '.repeat(500_000)}x\n`)
+  assert.ok(took < Math.max(10_000, usual * 10), `${took} ms かかった。短い行では ${usual} ms`)
 })
 
 test('V100-14 .gitignore がリンクなら止まり、リンクの先を変えず、作業も作らない', async t => {

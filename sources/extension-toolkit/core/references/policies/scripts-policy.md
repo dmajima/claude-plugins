@@ -67,6 +67,9 @@ sources/<プラグイン>/core/
 | `scripts/setup/requirements.txt` | 全ての Skill の依存をまとめた一覧。版とハッシュを固定する |
 | `<作業フォルダ>/workspace/.venv/` | 環境の実体。配布物には含めない |
 
+環境を作る・消すスクリプトは、このプラグインの [scripts/setup/](../../scripts/setup/) と同じ内容にする。プラグインの名前と `requirements.txt` は、配布物の manifest の位置から求めるので、写したまま直さずに使える。
+同じリポジトリの複数のプラグインで使うなら、2 つのスクリプトと `check-workspace.mjs` を `sources/_shared/venv/` に 1 組だけ置き、`targets.json` の `shared` に `venv` と書く。配布物では `scripts/_shared/venv/` に入る。このとき、`scripts/setup/` には `requirements.txt` だけを置く。
+
 ### 5.2 決まり
 
 - 環境はプラグインで 1 つ。Skill の下に、環境を作るスクリプトや `requirements.txt` を置かない。
@@ -87,6 +90,9 @@ bash "$PLUGIN_DIR/scripts/setup/setup_venv.sh" -WorkDir "$TASK_DIR/workspace"
 "$TASK_DIR/workspace/.venv/Scripts/python.exe" "$PLUGIN_DIR/scripts/<業務>/main.py"   # Windows。ほかの OS は bin/python
 bash "$PLUGIN_DIR/scripts/setup/teardown_venv.sh" -WorkDir "$TASK_DIR/workspace" --apply
 ```
+
+作業 ID を採れない場所で続けるとき（[ADR-108](../architecture/decisions-101-108.md)）は、リポジトリの中なら、`work.mjs` の `folder` が作ったフォルダの `workspace` をそのまま渡す。Git の外なら、利用者が指定したフォルダの `workspace` を渡し、`--outside-git` を付ける。この指定は、Git の管理下のフォルダでは使えない。
+環境のスクリプトは Node.js を使う。Node.js が無くても続けられる作業（Python だけで動く変換など）では、Skill の手順に、Python の標準の機能（`-m venv` と、`--require-hashes` を付けた `pip install`）で環境を作る手順を書いてよい。作業先の条件と、システムの Python に入れないことは変えない。所有の印が無いので、撤去の手順は書かない。
 
 案件ごとに長く使う環境（project-harness の撮影など）と、フックが使う環境（skill-router など）は、作る条件と置き場が違う。それぞれのプラグインの手順に従う。
 
@@ -121,6 +127,8 @@ PowerShell から、`Start-Process` や `&` で出力をファイルへ向けて
 | `edit-advice` | 拡張のファイルを編集する直前 | モデル | [edit-advice.mjs](../../scripts/hooks/edit-advice.mjs) |
 | `commit-check` | commit の直前 | モデル | [version-check.mjs](../../scripts/hooks/version-check.mjs) |
 | `stop-check` | 応答の終わり | 利用者 | [version-check.mjs](../../scripts/hooks/version-check.mjs) |
+
+もう 1 つの `start-check` は、セッションの始まりに、3 つの通知の処理を読み込めることだけを確かめる。動かせなければ（Node.js が無い・古い、ファイルが無い）、ランチャーか入口の部品が、そのことと直し方を利用者に知らせる（ADR-105）。動かせるときは、何も出さない。
 
 `commit-check` は、これから commit する内容の版を見る。新構成では公開中の版（公開の枝が無ければ HEAD）と、旧構成では HEAD と比べて、上がっていなければ知らせる（[versioning.md](versioning.md)）。`git -C <場所> commit`・別名・シェルの関数を通した commit は見つけないので、応答の終わりの検査で補う。
 フックの作り方は [hook-toolkit](../../skills/hook-toolkit/SKILL.md)。

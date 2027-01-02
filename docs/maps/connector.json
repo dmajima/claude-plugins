@@ -1,0 +1,1663 @@
+{
+  "formatVersion": 1,
+  "plugin": "connector",
+  "version": "4.0.0",
+  "dependencies": [],
+  "outputs": {
+    "portable": {
+      "tree": "18d69b02f102b0fa4d55ae147912fc34db306323",
+      "digest": "fa942b086219860e3e73cba4e4d4ca46e59e8598b30c66fd09380880c42d434c",
+      "files": 100,
+      "bytes": 689123,
+      "features": [
+        "skill:ailead",
+        "skill:azure",
+        "skill:backlog",
+        "skill:github",
+        "skill:google-workspace",
+        "skill:local-preflight",
+        "skill:projectboard",
+        "skill:render-check",
+        "skill:slack"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "codex": {
+      "tree": "923694da41945404ad76c39e81d3667e753bb8a2",
+      "digest": "766cb7552ff7d964bd06417b42a4e20fa484e0013b2bd1a316ff9ab3528efd73",
+      "files": 100,
+      "bytes": 689940,
+      "features": [
+        "skill:ailead",
+        "skill:azure",
+        "skill:backlog",
+        "skill:github",
+        "skill:google-workspace",
+        "skill:local-preflight",
+        "skill:projectboard",
+        "skill:render-check",
+        "skill:slack"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "copilot": {
+      "tree": "ee9eb99f7b277a430c79f1ce1cb4a116da0572a6",
+      "digest": "236f04c5c24928377a0f789670ba77b4a08218632be86871219caa078172b179",
+      "files": 100,
+      "bytes": 689472,
+      "features": [
+        "skill:ailead",
+        "skill:azure",
+        "skill:backlog",
+        "skill:github",
+        "skill:google-workspace",
+        "skill:local-preflight",
+        "skill:projectboard",
+        "skill:render-check",
+        "skill:slack"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "claude-code": {
+      "tree": "95ee75220f6145a880a50df03b5fce10421b8a32",
+      "digest": "6c56ef6bec90222181a72fafe9877b1cf6436c9593c5d0212c8d36032f8c8c1e",
+      "files": 118,
+      "bytes": 717183,
+      "features": [
+        "skill:ailead",
+        "skill:azure",
+        "skill:backlog",
+        "skill:github",
+        "skill:google-workspace",
+        "skill:local-preflight",
+        "skill:projectboard",
+        "skill:render-check",
+        "skill:slack"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "path": ".claude-plugin/plugin.json",
+      "sha256": "256425bbd97b7900d8de9c3d8e70ed0501eded02cc1e27e0b893835a2feeb60c",
+      "mode": "100644",
+      "from": "sources/connector/core/plugin.json と client-adapters/claude-code/connector/adapter.json",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+      "mode": "100644",
+      "from": "sources/connector/core/LICENSE",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "97c24d23e9918b5bc6128fccba3a08fba3487305a1c2fc44081668018d42b6de",
+      "mode": "100644",
+      "from": "sources/connector/core/README.md",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "914916fcc8c7f7b0e94629f8ab15bd0ca3d3e2c99aa321c74b95944bf0b429d6",
+      "mode": "100644",
+      "from": "sources/connector/core/README.md",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "2fa4d4116e6301cf415c2047b73005fea684c309043cd5b8dc851386b9c60675",
+      "mode": "100644",
+      "from": "sources/connector/core/README.md",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "e76a33502f3f03dbdce58118877d90f9acd499cda0e98d85ea64c94c300fcb53",
+      "mode": "100644",
+      "from": "sources/connector/core/README.md",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "commands/ailead-read.md",
+      "sha256": "7dcceaacf1794bb9549035fa706b32f5913bc3633ec3f59b87aef868df4a1cf2",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/ailead-read.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/azure-approve-pr.md",
+      "sha256": "e1e8ded72ede55502deeb4a1fab4cd6f7932768876283e21635f24ab7cfe80c4",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/azure-approve-pr.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/azure-create-pr.md",
+      "sha256": "a51be82bfe9f7660ec66f072c8876513a80cfab16305c24de76b74043204b494",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/azure-create-pr.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/azure-post.md",
+      "sha256": "78be211e3d50cd24de72dacdd59a90cab77e9695f9d6e104faeea7771dc0a69b",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/azure-post.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/azure-read-pr.md",
+      "sha256": "337c8161d8bf850a2aa05c0afc0989dd1d0df2bf32ae037c9a305e45a0dd113b",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/azure-read-pr.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/backlog-post.md",
+      "sha256": "3761f540770fac21c46e0db9df348c9367890fa5b5c8121b21144b67f02294a8",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/backlog-post.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/backlog-read.md",
+      "sha256": "c631d204d56dea9120c85ddd266133dad1a8cf9ccbaaffd0d8bad8ef9e2c87d1",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/backlog-read.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/backlog-update.md",
+      "sha256": "f730f88f4f6693c8ce75bdb88b31bb0b4cd8d3dca95865021777ac56cc25b606",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/backlog-update.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/github-post.md",
+      "sha256": "cd71455536c36a2bc3e9e11b5edd887145a63d34e1fbbd2199a14b2964fdeb24",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/github-post.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/github-read.md",
+      "sha256": "4105eff7ee2fe908a04b67d5be3abfdb324bd3547fb9858ae05ce406e76c2b5e",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/github-read.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/google-post.md",
+      "sha256": "18d6c1e54048fc5a522ec639b4704a150a27d8ceeda5cc8840f31ea2bb1ffb94",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/google-post.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/google-read.md",
+      "sha256": "ad6ce0853f9cead7c1d16093112be13c8896894097742b1561d5bd0aaf6630b7",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/google-read.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/projectboard-post.md",
+      "sha256": "c8d8738d8179bb905b3189b99dd67a0ae9a5c7cb04046b182d9c75c26dd9a19b",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/projectboard-post.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/projectboard-read.md",
+      "sha256": "1761635845d79b0cca2a1bff61bce248041ec9a7e5600d33a6ece585e2331954",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/projectboard-read.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/projectboard-sheet.md",
+      "sha256": "e26372178bcc09963ec36c0761a3e9da306712a3c34d6ba1004a30a1521fc58b",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/projectboard-sheet.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/projectboard-update.md",
+      "sha256": "63417df387b0a6747e18bfddfe7ea5629fbf8e90ca94efd84b5a0ef344158ea6",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/projectboard-update.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/slack-post.md",
+      "sha256": "6ef28315ab2d9229f954fb7b642dae3abf9e65c7fc15c39da5b190df667dcaa9",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/slack-post.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/slack-read.md",
+      "sha256": "18558f50973c2331f8f23249db52ceab6160e258ebfbeb8b130e5716646fbb33",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/commands/slack-read.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "933d8c427cc94a5e8ee55fe4cc948a9dd2b3b450bee119763a4b524c00cf7537",
+      "mode": "100644",
+      "from": "sources/connector/core/plugin.json と client-adapters/codex/connector/adapter.json",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "ae3edc9dfbd9cac4a38e6fa8088254dbde41ccded99f1a2d797e17c78609e100",
+      "mode": "100644",
+      "from": "sources/connector/core/plugin.json と client-adapters/copilot/connector/adapter.json",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "ae3edc9dfbd9cac4a38e6fa8088254dbde41ccded99f1a2d797e17c78609e100",
+      "mode": "100644",
+      "from": "sources/connector/core/plugin.json と client-adapters/portable/connector/adapter.json",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/CLAUDE.md",
+      "sha256": "e99c2288d45ca106ba5275399e4f5db412a437d6b126db3d685396bbeee1e5f6",
+      "mode": "100644",
+      "from": "sources/connector/core/references/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/README.md",
+      "sha256": "c530e2c46fd397308c14f8f3bb7282ba42a9e350a5170dffcedc8bf5f3cc7290",
+      "mode": "100644",
+      "from": "sources/connector/core/references/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/credentials-precheck.md",
+      "sha256": "356dee79e7cb8f6cc09fb0d5231877067ff5576a59e2c217c1160469adafd0d5",
+      "mode": "100644",
+      "from": "sources/connector/core/references/credentials-precheck.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/delegation-interface.md",
+      "sha256": "70e9b6403f8d9cdb990e718f19ec9072d02416c7440b63a6c9307ad474ef9497",
+      "mode": "100644",
+      "from": "sources/connector/core/references/delegation-interface.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "6d7fe13785e501728f19cc1da0832dc1ef4948c94d14f9c04cebc7e7db7d9e42",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/connector/host.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "5ac0d422b58c449d190c7bc7e25d798f3af301bf2799808ebfa40989aa2c38db",
+      "mode": "100644",
+      "from": "client-adapters/codex/connector/host.md",
+      "how": "copy",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "df031226ee1024e7d24e731dabacc101a1c02fbf1939817a4c7b27982ff7e474",
+      "mode": "100644",
+      "from": "client-adapters/copilot/connector/host.md",
+      "how": "copy",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "82ffda8114295a14c42dcd3c4d52b54ce99ffa82abc1ee32dcd8d61fd4f736a8",
+      "mode": "100644",
+      "from": "client-adapters/portable/connector/host.md",
+      "how": "copy",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/local-preflight.md",
+      "sha256": "813e443bc3d6e191ac822be0dbb656303c00d45b01a0d8b01c2b7a8ed32289f0",
+      "mode": "100644",
+      "from": "sources/connector/core/references/local-preflight.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/rendering/CLAUDE.md",
+      "sha256": "14cc82114c95b30a2e484e5e6d03cc5a83b2a02db834b9823de6c798dae5e74b",
+      "mode": "100644",
+      "from": "sources/connector/core/references/rendering/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/rendering/azure-devops-markdown.md",
+      "sha256": "02881e46d108c2ccb8a4750a47c4b21222c56f452c02561ccddf48f6f0129405",
+      "mode": "100644",
+      "from": "sources/connector/core/references/rendering/azure-devops-markdown.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/rendering/backlog-markdown.md",
+      "sha256": "53acf310679bf63d7a99c348a43b665c58546ce17c80bb2d4dd8f231e352fa95",
+      "mode": "100644",
+      "from": "sources/connector/core/references/rendering/backlog-markdown.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/rendering/backlog-notation.md",
+      "sha256": "386a1fa942e57255ba657ea331e217883022b14ceb2d56b8fff536371bbeb07d",
+      "mode": "100644",
+      "from": "sources/connector/core/references/rendering/backlog-notation.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/safe-api-access.md",
+      "sha256": "3c0e1670e7d8002fdbd8e083021f4f2ad25b880d3a4abc854cb000312a91dc17",
+      "mode": "100644",
+      "from": "sources/connector/core/references/safe-api-access.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/service-context.md",
+      "sha256": "06d46afe1e0c1d30ac21d4b021be156094089ec17c461c54f618026e875a91e9",
+      "mode": "100644",
+      "from": "sources/connector/core/references/service-context.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/signatures.md",
+      "sha256": "cebae5f1cdfd02d1996ff35bbb4c58f0979934b53282a7e612a021454ee4a088",
+      "mode": "100644",
+      "from": "sources/connector/core/references/signatures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/subagent-protocol.md",
+      "sha256": "30b3f830d2826fd11af5bfe85d8e21439ef4b9c68ea3eebb68d389c14b60ff13",
+      "mode": "100644",
+      "from": "sources/connector/core/references/subagent-protocol.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/CLAUDE.md",
+      "sha256": "76458061190e84a2f891ef57b934be82d23ff9f1ed98816a4054ba14507a946a",
+      "mode": "100644",
+      "from": "sources/connector/core/scripts/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/venv/check-workspace.mjs",
+      "sha256": "cf7eee455eea480a3f1087f253275f046d615d86b19257cc4b705a917b363c08",
+      "mode": "100644",
+      "from": "sources/_shared/venv/check-workspace.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/venv/setup_venv.sh",
+      "sha256": "f1c3386cdd20273ab2149ca61fa84d7d7e8c87ce07b097bfdacf0b01a62d0bfa",
+      "mode": "100644",
+      "from": "sources/_shared/venv/setup_venv.sh",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/venv/teardown_venv.sh",
+      "sha256": "db17474076dc31b4339ab8c9467ea92051364f4e195de074c0a103f674d28d6d",
+      "mode": "100644",
+      "from": "sources/_shared/venv/teardown_venv.sh",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/README.md",
+      "sha256": "426520ed9b34a3e233240c037f9597773c31c15920c186ccf65bdb7d432e8978",
+      "mode": "100644",
+      "from": "sources/_shared/work/README.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/format.mjs",
+      "sha256": "60835b67a7115f0a863a94b6f1134eba3dfe7c60547ddfa3cbdd9cf142a324f7",
+      "mode": "100644",
+      "from": "sources/_shared/work/format.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/guide.md",
+      "sha256": "bb1b54ae2cc5013484f07ad63b2d7e916024545ac283789a45056d53e6c6fd35",
+      "mode": "100644",
+      "from": "sources/_shared/work/guide.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/progress.mjs",
+      "sha256": "4f8a09a4898faf532e3ab8082fbcf5569ece296421fead1015d9f31087814fde",
+      "mode": "100644",
+      "from": "sources/_shared/work/progress.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/report.mjs",
+      "sha256": "53ed72ed0f31e854f07c343b4febbdd89ed9a635b171d13b900615bd61a4e633",
+      "mode": "100644",
+      "from": "sources/_shared/work/report.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/repository.mjs",
+      "sha256": "1674c5cb91e4cbdfae6ca5c2ee97286d9c153c0de8640b6d29a9ae66e11e9c75",
+      "mode": "100644",
+      "from": "sources/_shared/work/repository.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/schema.mjs",
+      "sha256": "53a11defb25fb53849de1df5a5761f8004da9eda5c579b1b4fb6ef841a5d998c",
+      "mode": "100644",
+      "from": "sources/_shared/work/schema.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/secrets.mjs",
+      "sha256": "f96ce58bba71bdbac5fb701f49426a14ec2f0e435eb56cc6b497bd37ecd3f889",
+      "mode": "100644",
+      "from": "sources/_shared/work/secrets.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/settings.mjs",
+      "sha256": "7960227c34cdd457d65dd6b120b4694f76bf195d584879933516ce7fbad87600",
+      "mode": "100644",
+      "from": "sources/_shared/work/settings.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/storage.mjs",
+      "sha256": "2c1045caedad17dc59447b36b578bff55f6a54cc8c302a714ba43ad8e9b987af",
+      "mode": "100644",
+      "from": "sources/_shared/work/storage.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/tasks.mjs",
+      "sha256": "ff2c33a86f3d1930bdf829727213fbe6df02557d4fe4dfaf8de809d15007e624",
+      "mode": "100644",
+      "from": "sources/_shared/work/tasks.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/work.mjs",
+      "sha256": "38d31d71e22749a0ce044a66fd093c23c7a3bd34dc19461c6fe835b592572dbb",
+      "mode": "100644",
+      "from": "sources/_shared/work/work.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/credentials/CLAUDE.md",
+      "sha256": "ca022d4b2b33c6d86569ea5788faad41a6a62bf89dc71f3ef6d09880d5f0d1a3",
+      "mode": "100644",
+      "from": "sources/connector/core/scripts/credentials/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/credentials/cred_lookup.sh",
+      "sha256": "a14ee2c7a421f18bd737da7f8c7e9dbd57223d75e6e691994a7109745171884d",
+      "mode": "100644",
+      "from": "sources/connector/core/scripts/credentials/cred_lookup.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/credentials/cred_save.sh",
+      "sha256": "a81b1e149eeaf80950c838fa5a32e8ec3b45da2d4253c13a41ea1af429a8b273",
+      "mode": "100644",
+      "from": "sources/connector/core/scripts/credentials/cred_save.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/credentials/store.mjs",
+      "sha256": "f38e0cbbdddaaf6f1c8a497d5322729913f5c338807662412d0f3551608164c3",
+      "mode": "100644",
+      "from": "sources/connector/core/scripts/credentials/store.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/http/request-files.sh",
+      "sha256": "590236891932da17d66eb4555cd338e6b4eb8a1304c74f44f0f6ccb9fd7d353d",
+      "mode": "100644",
+      "from": "sources/connector/core/scripts/http/request-files.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/local-preflight.mjs",
+      "sha256": "db7428fed3ed119e575b66cf4e1ff57055f89e576ca400d980129614a02ab5ca",
+      "mode": "100644",
+      "from": "sources/connector/core/scripts/local-preflight.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run_via_job.sh",
+      "sha256": "42c1f9d9abd3c52047754de0106507e3c6bee5dcafe325cbe5bc9d054ebc2589",
+      "mode": "100644",
+      "from": "sources/connector/core/scripts/run_via_job.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/requirements.txt",
+      "sha256": "201a92bb6cb1af969a96853aff9be4020e0aabbb80055c04615837bc107fa9fe",
+      "mode": "100644",
+      "from": "sources/connector/core/scripts/setup/requirements.txt",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/ailead/README.md",
+      "sha256": "e404afb8149213f011cd299da117ebf02e0ecfc521fe5528fccf6415c5ce5fb8",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/ailead/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/ailead/SKILL.md",
+      "sha256": "021695d4ec87c707ba6b13f6ffa6fe902d53f523434c635bccdab0738b5bfc6f",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/ailead/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/ailead/references/CLAUDE.md",
+      "sha256": "c04507438037b1e7f580ac88080c19f843e2c94ae13e7ca203cb19bddd95b89e",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/ailead/references/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/ailead/references/api-spec.md",
+      "sha256": "1f6a4e263be977a31cb68bcace6188482995b3a1fb672af31b9fef3f81a201d4",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/ailead/references/api-spec.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/ailead/references/procedures.md",
+      "sha256": "573a7846851dcfa8081d6d830310766d638c0d02a0a1c4c091ab1cc3a0f74051",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/ailead/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/ailead/references/setup.md",
+      "sha256": "d520521d29c488594351980e08854f700ca6452c47f9963d1d839db019d89012",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/ailead/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/ailead/scripts/fetch/fetch_share.py",
+      "sha256": "d3e5f0cb9f8c7541459e99828f421c9a2c0ed76abe43b9c1993e13c8f7fc4de8",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/ailead/scripts/fetch/fetch_share.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/ailead/scripts/fetch/receipt.mjs",
+      "sha256": "2a2ab9325433916cf2f2491c99d65c9a125dd601d372b5054c29e09f4a2e7393",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/ailead/scripts/fetch/receipt.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/ailead/scripts/fetch/run.sh",
+      "sha256": "b2519815ff55e35a12641144f74ce94b212c8e47c54c82e9cc3a874eebc1de95",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/ailead/scripts/fetch/run.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/azure/README.md",
+      "sha256": "135c56f64ff011e2644ff241703ddbcd82bb148821458c3c67c4430e429cbf6e",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/azure/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/azure/SKILL.md",
+      "sha256": "493f3db2affe374f7cd383ca64c8617f01eef30c5c0ca4c694618992cca61015",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/azure/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/azure/references/CLAUDE.md",
+      "sha256": "fb928f3041de1f6a7b0f8ef403c927c719c98e4d342b83f59730c26c32303571",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/azure/references/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/azure/references/host-detection.md",
+      "sha256": "1a5cd906419c2255233bded2d36310e7d647afd75e59c87c523414774e2c9459",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/azure/references/host-detection.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/azure/references/pr-operations.md",
+      "sha256": "07511c6c90031e01dac1c904185bddcfc3ceafac1d6f0e75da7161bd478cb1d1",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/azure/references/pr-operations.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/azure/references/workitem-operations.md",
+      "sha256": "444d61c2024fe1f35f86d1931e85dfbc52a56aa2ce3495f883bdbefea68c8768",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/azure/references/workitem-operations.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/azure/scripts/comments/thread.jq",
+      "sha256": "7dfff3e72a900e9543dffb4dc87cf5a0e1e66dd9b6ad170c59a0a2f37b841bd4",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/azure/scripts/comments/thread.jq",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/backlog/README.md",
+      "sha256": "b6e1da61c7840bc9bcbbe86efbd1591d0a65647defec5c695afd0649a851446b",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/backlog/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/backlog/SKILL.md",
+      "sha256": "ab310ef840e2727cf71a0185590c3665abb2d93e46da2b43b7be44ab6bdb0f21",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/backlog/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/backlog/references/api-read.md",
+      "sha256": "e3d18002167c9887ddae1d5e2bc37576dd205675d6366c313217dbea8c4e87c2",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/backlog/references/api-read.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/backlog/references/api-write.md",
+      "sha256": "c15ffbc696ec40c5251e8d34bcedbdde7db82cbfc0cd2603ce22030f64735a1c",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/backlog/references/api-write.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/github/README.md",
+      "sha256": "3b2569c8f84e56d901cbc38b112bad5457833d449fd1a05e5fd955e2133a8027",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/github/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/github/SKILL.md",
+      "sha256": "87bca7f793f40b81bc3e3111ac581749bf10ac29ed67c855ce8bcc322eec18f3",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/github/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/github/references/pr-operations.md",
+      "sha256": "873777cbe64f94a9dc33e7c8217eedf26d7e95de81fd630cb9a7899a0c8ee051",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/github/references/pr-operations.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/github/scripts/graphql/review-threads.graphql",
+      "sha256": "81572698002039c67fb65167451fae13f05d2b58518197a06ddc39302a989e6a",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/github/scripts/graphql/review-threads.graphql",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/github/scripts/operations/plan.mjs",
+      "sha256": "4cf2ae2b2d36f47bd65836d09353345de76892880cb8e5f6f323b383e2b8ae1a",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/github/scripts/operations/plan.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/google-workspace/README.md",
+      "sha256": "90446eb43b56d948620c6fd24cd673df68fdcb82827e596546b8eb9cad3db0b8",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/google-workspace/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/google-workspace/SKILL.md",
+      "sha256": "853d83d22780f7f1ef3a5f240e0ed6a850d552daa1a493d132bdb7378ee078a4",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/google-workspace/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/google-workspace/references/mcp-fallback.md",
+      "sha256": "49edd06f4cc5df566a32dde8f7f2b9458a0da04f0d8095e9cf522a688a941511",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/google-workspace/references/mcp-fallback.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/google-workspace/references/mcp-tools.md",
+      "sha256": "241c9c0b10f01d535fd1632afe3ad880f878dd7321f87c13b044b996efaf3d9b",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/google-workspace/references/mcp-tools.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/local-preflight/README.md",
+      "sha256": "f5603bff3e22bb8d82c4decccc7b1e909c275e9ca8ab87a41e4464d7bfb0a157",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/local-preflight/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/local-preflight/SKILL.md",
+      "sha256": "4f71c8ba0414b4b089201435cbdcfaf41df8b8d7a8c0281602c1647c485b0ee5",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/local-preflight/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/README.md",
+      "sha256": "61f4bf93a25489ee377c10f8f6858d99566f2ea9c07038315871ac2abcbec248",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/SKILL.md",
+      "sha256": "398e0278ed6da93040aa5a833a574a6ef64a7d8bd2a20f942f8b86d7cb798e57",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/references/CLAUDE.md",
+      "sha256": "90d31a849fa3a01c778e5ba551d178c957ba0fda77639298a15543205dd3c287",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/references/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/references/api-spec.md",
+      "sha256": "0fa8bd0a6e76af59a6f9b92302747052ef4881de73ce896239c9e08e8558da3a",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/references/api-spec.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/references/api-write.md",
+      "sha256": "01823066f7ac3f46053dc1c5493cb56e9212932767117f4b6334909601803618",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/references/api-write.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/references/pitfalls.md",
+      "sha256": "eee6a5a0689c089ccb75bd7b8d6391c8d441e3e22f42a902c12bad4d6341ad00",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/references/pitfalls.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/references/procedures.md",
+      "sha256": "e1b4fb5fbd549033ab83cacc69ab02b0440844dd4c6430d827141776d974f026",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/references/setup.md",
+      "sha256": "eefd60d22675baac1e1c4b5856379e49160d814617c71b991adb14caf5cee1b0",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/scripts/auth/login.sh",
+      "sha256": "fc65a231f44082b42be757ac0a250a0f0a8161333f4ce7dca067de580ca386d2",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/scripts/auth/login.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/scripts/auth/with_session.sh",
+      "sha256": "2a90e982afc80b826c6b6deb30553477956df2849f609e227762335e52d6e40c",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/scripts/auth/with_session.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/scripts/cleanup/cleanup_sensitive.sh",
+      "sha256": "eace84f980c1de48a8c5aafe7c01a80b4b1b3000d02e813d9094fd9f0681dbed",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/scripts/cleanup/cleanup_sensitive.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/scripts/cleanup/run-dir.mjs",
+      "sha256": "0daf6e1b96d9a6333d6ba473fee6e060d9b46203565fe7f065072475bc2f36e0",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/scripts/cleanup/run-dir.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/scripts/fetch/get_tasks.sh",
+      "sha256": "823a7423cc84e05df5296205a11130d862c5c050c42632874c35bceaec4f5e64",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/scripts/fetch/get_tasks.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/scripts/fetch/list_sheets.sh",
+      "sha256": "39df7f13a380db2cd86e264bf9e6c0fa8830a0f90a6706acd46b6fda53eac584",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/scripts/fetch/list_sheets.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/scripts/fetch/sheet_detail.sh",
+      "sha256": "b55c88696ba36bee6270cf37d8b17c33b94336462f29deb0e1a107d00b76daab",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/scripts/fetch/sheet_detail.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/scripts/format/analyze_schedule.py",
+      "sha256": "034d3c00e89e8ebdc75b629991e95c82419b8b5247bbe8ef10842171fc3cdaa4",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/scripts/format/analyze_schedule.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/scripts/format/tasks_to_csv.py",
+      "sha256": "6e28cb35fb474203fbeae8cc584472934bbaa19cac5d6160222945c48c68dfe0",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/scripts/format/tasks_to_csv.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/scripts/resolve/urlkey.py",
+      "sha256": "0eb593f88519b3e88d05de376a7217b01c0ba40a0e6ff5c4ee7284a57b513243",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/scripts/resolve/urlkey.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/scripts/write/build-node.jq",
+      "sha256": "895a48adf423d73fadb09aeeb0ee25776a6a3d5c8ea073254a04e4d05190b843",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/scripts/write/build-node.jq",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/scripts/write/post_node_api.sh",
+      "sha256": "6872ffdf068bc5ec4f2f4560e3e29852be2a36a0b1346e33f9b2f53e21aebf74",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/scripts/write/post_node_api.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/projectboard/scripts/write/stomp_session.py",
+      "sha256": "a5f717be6ae63db3fe3a161681da395dc45a53248ce32acd0091c46e1b504eb2",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/projectboard/scripts/write/stomp_session.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/render-check/README.md",
+      "sha256": "beab925157d5e0e54b6b93d937419f2a768030c88d041cc8ab171106a13dea55",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/render-check/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/render-check/SKILL.md",
+      "sha256": "02a6ef138f058985b961aad3da1fb1b72a1afbec9aac59a429eb506c75a5d5de",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/render-check/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/render-check/references/check-procedures.md",
+      "sha256": "65d09cb620e7d78148c091168724abd1d196a29faa6a69b68d68821338cc4dd0",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/render-check/references/check-procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/slack/README.md",
+      "sha256": "20197b37ed2252d78b1b94cbe767b77491a1e299ff814d6483042d54a9802dad",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/slack/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/slack/SKILL.md",
+      "sha256": "bfd2426f8834ec136c3da4355668f25606aec65957553ad6f4c59c704dbf4b15",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/slack/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/slack/references/mcp-fallback.md",
+      "sha256": "18ebfb909b739767e53503f26f5afe3d72809712324bbea5deacda7d6c7e4f01",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/slack/references/mcp-fallback.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/slack/references/mcp-tools.md",
+      "sha256": "f3b86dde465e916f2ef5532ac68fb40bc56ecbba2539a0268b1893a8ba40dde5",
+      "mode": "100644",
+      "from": "sources/connector/core/skills/slack/references/mcp-tools.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    }
+  ]
+}

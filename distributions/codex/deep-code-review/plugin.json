@@ -1,0 +1,52 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "deep-code-review",
+  "version": "3.0.0",
+  "description": "コードと PR の観点別レビュー、指摘の確認と報告",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "code-review",
+    "plugin",
+    "multi-agent",
+    "multi-skill",
+    "pr-review",
+    "github",
+    "azure-devops",
+    "security",
+    "lint",
+    "test",
+    "dependency",
+    "architecture",
+    "frontend",
+    "tfs",
+    "on-premises",
+    "ntlm",
+    "multi-language",
+    "csharp",
+    "python",
+    "javascript",
+    "typescript",
+    "html",
+    "css",
+    "php",
+    "sql",
+    "confidence-score"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Deep Code Review",
+        "shortDescription": "コードと PR の観点別レビュー、指摘の確認と報告",
+        "longDescription": "コードと PR の観点別レビュー、指摘の確認と報告",
+        "developerName": "dmajima",
+        "category": "Productivity",
+        "defaultPrompt": [
+          "指定した作業のローカル差分をレビューし、根拠と次のテストをまとめてください。"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "438ba9f25ae127dbae4475724053532d95926992",
+  "version": "2.0.27"
+ },
+ "environment": {
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "node": "24.24.0",
+  "host": "codex-cli 0.180.0"
+ },
+ "discovered": {
+  "skills": [
+   "meeting-minutes:docx-renderer",
+   "meeting-minutes:local-minutes",
+   "meeting-minutes:md-renderer",
+   "meeting-minutes:minutes-composer",
+   "meeting-minutes:minutes-reviewer",
+   "meeting-minutes:transcript-converter"
+  ],
+  "errors": [],
+  "hooks": [],
+  "warnings": [],
+  "hookErrors": []
+ },
+ "trust": {
+  "before": [],
+  "warnings": []
+ },
+ "results": [],
+ "screens": []
+}

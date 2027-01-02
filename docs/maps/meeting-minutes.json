@@ -1,0 +1,990 @@
+{
+  "formatVersion": 1,
+  "plugin": "meeting-minutes",
+  "version": "3.0.0",
+  "dependencies": [],
+  "outputs": {
+    "portable": {
+      "tree": "eb2ad90200a8d449de9477065d3da651e95c307e",
+      "digest": "0eb6a09e2d17146c3c23dad0c2a54b8e7a4a95aa3ffdfe0ab31206a2a9c52b3f",
+      "files": 58,
+      "bytes": 371002,
+      "features": [
+        "skill:docx-renderer",
+        "skill:local-minutes",
+        "skill:md-renderer",
+        "skill:minutes-composer",
+        "skill:minutes-reviewer",
+        "skill:transcript-converter"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "codex": {
+      "tree": "6d5f191167008689c23788897c6358f0e3a350b4",
+      "digest": "d800f5e0f1ede8d7e47d374367db863cfebf73eb0c215c5fe5746d19c5854c03",
+      "files": 58,
+      "bytes": 372162,
+      "features": [
+        "skill:docx-renderer",
+        "skill:local-minutes",
+        "skill:md-renderer",
+        "skill:minutes-composer",
+        "skill:minutes-reviewer",
+        "skill:transcript-converter"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "copilot": {
+      "tree": "89e14f1259b546ac5f350c5d065e32f6a02833e7",
+      "digest": "1861e33aa420500cc5c9607b57221a0357611a48c54cd179f6037ab99b65dbf9",
+      "files": 58,
+      "bytes": 371516,
+      "features": [
+        "skill:docx-renderer",
+        "skill:local-minutes",
+        "skill:md-renderer",
+        "skill:minutes-composer",
+        "skill:minutes-reviewer",
+        "skill:transcript-converter"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "claude-code": {
+      "tree": "f760711b69a6f68c9482236f984ef155d59fc930",
+      "digest": "631e9ac72693142691b59a22599b411cc9473e3e546c659d90b017467c56b6c3",
+      "files": 60,
+      "bytes": 375267,
+      "features": [
+        "skill:docx-renderer",
+        "skill:local-minutes",
+        "skill:md-renderer",
+        "skill:minutes-composer",
+        "skill:minutes-reviewer",
+        "skill:transcript-converter"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "path": ".claude-plugin/plugin.json",
+      "sha256": "d62d691c274e3d7cdb2abe24fcaf3fda618022d8ae9f8091fdd1b0907ebf7c26",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/plugin.json と client-adapters/claude-code/meeting-minutes/adapter.json",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/LICENSE",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "cc0dde7eb4c8f7d2941efc890cc455dc653ddf4b2dd0bcb6510d9fdbc546cdbf",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/README.md",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "fd584656ad3693a710e7962a659294e90c82c51c6a3a5842a130172417190f9a",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/README.md",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "5efd55688578a7e7c9d90d4f4bf1a9124a4a5f393f3664defb08b657b2aad062",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/README.md",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "f1f0a9f26f4156623a52758dc1f35bb325f9672489ed1d923d1030065f5b4980",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/README.md",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "sha256": "e3b660247a59832c0f275aae6cd8fec94d20e9de47627f170741d2ad4d721ee4",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/THIRD_PARTY_NOTICES.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/minutes-docx.md",
+      "sha256": "a9b0c62974e8a86915a98fe72ecc2583c16c574c4433d441fcf5f75a435b03fa",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/meeting-minutes/commands/minutes-docx.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/minutes-md.md",
+      "sha256": "9121e7f34637bbdd6aac1bd81025ab3764a7108a9be2f3a69ce5fc8778b3583c",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/meeting-minutes/commands/minutes-md.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "licenses/MIT-python-docx.txt",
+      "sha256": "7652f271e46d0d533e9dc463f3b5fcbdcacf4d6a9c8d6b554d15efd0f37f6132",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/licenses/MIT-python-docx.txt",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "903ae7b775f5b1453b7fe2e8266704487860fd79d597707e5ecf28a9ccda4da1",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/plugin.json と client-adapters/codex/meeting-minutes/adapter.json",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "b4b3857183ccf035f21f32dae89b910872d3256dccd1dc62749c77b42e8c0fe7",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/plugin.json と client-adapters/copilot/meeting-minutes/adapter.json",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "b4b3857183ccf035f21f32dae89b910872d3256dccd1dc62749c77b42e8c0fe7",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/plugin.json と client-adapters/portable/meeting-minutes/adapter.json",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/CLAUDE.md",
+      "sha256": "e3b7e0d1b8b863573a9e3c2dc9aab5d36bb8d73360824c02005232b8be4b2a49",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/references/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/README.md",
+      "sha256": "dcd69083c0cce6249b95b2642900b1240920607aa10cfd78d3de616340e2c4da",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/references/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "213d14f3cc4fce913fdb02085ac01045dfe805907a2af741522e4965398da2f8",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/meeting-minutes/host.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "67e8be32f65661055457e743deaed49ca3f30e30e89bf2055db5b801cf9a1e65",
+      "mode": "100644",
+      "from": "client-adapters/codex/meeting-minutes/host.md",
+      "how": "copy",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "6f10d9ac22c87ae47df02a3811c1bb0fd5e9ee4e62a4dccaff68ed08af7c16e4",
+      "mode": "100644",
+      "from": "client-adapters/copilot/meeting-minutes/host.md",
+      "how": "copy",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "de56a1ec5eedb170f6776eced71f431f477795013eb24209928bb0f7ef60f829",
+      "mode": "100644",
+      "from": "client-adapters/portable/meeting-minutes/host.md",
+      "how": "copy",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/local-minutes.md",
+      "sha256": "1ab9005b13f0ac978186512df5cbdcd633632e513ea4c583dd0aafcfd78db1b8",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/references/local-minutes.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/work.md",
+      "sha256": "380e50cc65d92cb279f60785a5b66246ad37df65db1adccc53f6337c4c387dc2",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/references/work.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/CLAUDE.md",
+      "sha256": "de36144cf9e99d1a0f670fdc31b1dd4d9a9d9f70ae58913ce773fb66cbdc40ec",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/scripts/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/venv/check-workspace.mjs",
+      "sha256": "cf7eee455eea480a3f1087f253275f046d615d86b19257cc4b705a917b363c08",
+      "mode": "100644",
+      "from": "sources/_shared/venv/check-workspace.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/venv/setup_venv.sh",
+      "sha256": "f1c3386cdd20273ab2149ca61fa84d7d7e8c87ce07b097bfdacf0b01a62d0bfa",
+      "mode": "100644",
+      "from": "sources/_shared/venv/setup_venv.sh",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/venv/teardown_venv.sh",
+      "sha256": "db17474076dc31b4339ab8c9467ea92051364f4e195de074c0a103f674d28d6d",
+      "mode": "100644",
+      "from": "sources/_shared/venv/teardown_venv.sh",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/README.md",
+      "sha256": "426520ed9b34a3e233240c037f9597773c31c15920c186ccf65bdb7d432e8978",
+      "mode": "100644",
+      "from": "sources/_shared/work/README.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/format.mjs",
+      "sha256": "60835b67a7115f0a863a94b6f1134eba3dfe7c60547ddfa3cbdd9cf142a324f7",
+      "mode": "100644",
+      "from": "sources/_shared/work/format.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/guide.md",
+      "sha256": "bb1b54ae2cc5013484f07ad63b2d7e916024545ac283789a45056d53e6c6fd35",
+      "mode": "100644",
+      "from": "sources/_shared/work/guide.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/progress.mjs",
+      "sha256": "4f8a09a4898faf532e3ab8082fbcf5569ece296421fead1015d9f31087814fde",
+      "mode": "100644",
+      "from": "sources/_shared/work/progress.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/report.mjs",
+      "sha256": "53ed72ed0f31e854f07c343b4febbdd89ed9a635b171d13b900615bd61a4e633",
+      "mode": "100644",
+      "from": "sources/_shared/work/report.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/repository.mjs",
+      "sha256": "1674c5cb91e4cbdfae6ca5c2ee97286d9c153c0de8640b6d29a9ae66e11e9c75",
+      "mode": "100644",
+      "from": "sources/_shared/work/repository.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/schema.mjs",
+      "sha256": "53a11defb25fb53849de1df5a5761f8004da9eda5c579b1b4fb6ef841a5d998c",
+      "mode": "100644",
+      "from": "sources/_shared/work/schema.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/secrets.mjs",
+      "sha256": "f96ce58bba71bdbac5fb701f49426a14ec2f0e435eb56cc6b497bd37ecd3f889",
+      "mode": "100644",
+      "from": "sources/_shared/work/secrets.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/settings.mjs",
+      "sha256": "7960227c34cdd457d65dd6b120b4694f76bf195d584879933516ce7fbad87600",
+      "mode": "100644",
+      "from": "sources/_shared/work/settings.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/storage.mjs",
+      "sha256": "2c1045caedad17dc59447b36b578bff55f6a54cc8c302a714ba43ad8e9b987af",
+      "mode": "100644",
+      "from": "sources/_shared/work/storage.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/tasks.mjs",
+      "sha256": "ff2c33a86f3d1930bdf829727213fbe6df02557d4fe4dfaf8de809d15007e624",
+      "mode": "100644",
+      "from": "sources/_shared/work/tasks.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/work.mjs",
+      "sha256": "38d31d71e22749a0ce044a66fd093c23c7a3bd34dc19461c6fe835b592572dbb",
+      "mode": "100644",
+      "from": "sources/_shared/work/work.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/minutes/local_minutes.py",
+      "sha256": "087495940e96855b6e1c1a4ec7b479a96fed1a595c9bb701940f6d56e4b60de7",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/scripts/minutes/local_minutes.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/output/run_docx_via_job.sh",
+      "sha256": "a51e8ba592c353ed7cfe17bc8b2e751fbcc0a2eea398ea9d211d4d9b878384b6",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/scripts/output/run_docx_via_job.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/requirements.txt",
+      "sha256": "618a2ec39ef6cc4dee93968373df1b65f6a6cb61ec22697a379a75edafa0bc90",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/scripts/setup/requirements.txt",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/docx-renderer/README.md",
+      "sha256": "7186cf28309049371830ae90010a4f198b54e923ae25f8aad0b6dd2ed577ee4d",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/docx-renderer/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/docx-renderer/SKILL.md",
+      "sha256": "74bb94cf4d50343c3e3174cc35fe623f1a2247792cb1191fe1296a8194614c56",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/docx-renderer/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/docx-renderer/SKILL.md",
+      "sha256": "f5960e5e0a0b04fa5d163a893d0179d9abcfa988f1825fd2467bd40eca96e467",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/docx-renderer/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/docx-renderer/assets/template/minutes-template.docx",
+      "sha256": "6b4494534859dbd55341845e4a54faea59e522a5632c764c9d0c08e598ef736f",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/docx-renderer/assets/template/minutes-template.docx",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/docx-renderer/references/procedures.md",
+      "sha256": "71af620e13ecc6e49e25ff7312f4d5f46bc6b8436c82692112b921f8157bd390",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/docx-renderer/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/docx-renderer/references/setup.md",
+      "sha256": "2846d0809b4e5f8cd70d36fdee1328a948c0cfd0ccaa760a1d749bfb3711b194",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/docx-renderer/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/docx-renderer/scripts/output/create_template.py",
+      "sha256": "6a251f5c29792f2fe9ab5d596c2b363584befab618aaba77f64409b3b28164a4",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/docx-renderer/scripts/output/create_template.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/docx-renderer/scripts/output/generate_docx.py",
+      "sha256": "c85483b691ad7c480218b49915e213ed8ae3abde194b003bf91d694d3a6be998",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/docx-renderer/scripts/output/generate_docx.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/local-minutes/README.md",
+      "sha256": "55298bea1686a90159d3e2dd2b2e1852eeb440898cc248138d9033a850c77349",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/local-minutes/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/local-minutes/SKILL.md",
+      "sha256": "0fa6b424b2cda8e354dd9a3e19696703f5f4c3eab8b63408d1d859b4ba496ab4",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/local-minutes/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/md-renderer/README.md",
+      "sha256": "b1fbc91dc9178a85da18599019256e7e1f3b6178056845acb5c5de60b5c9edd4",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/md-renderer/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/md-renderer/SKILL.md",
+      "sha256": "aa41c4d782818f3c50f1bf420a54335d645484dd67c6d4d941cfa56b2e95b88a",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/md-renderer/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/md-renderer/SKILL.md",
+      "sha256": "8418f3ff80efdf657227c803df984b572cdf9dac1cd4dbddce26948e1f078da2",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/md-renderer/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/md-renderer/references/procedures.md",
+      "sha256": "016aa35701dbd7e567ca1f0837246b919a36c9063b14c258f1fbb5b894a25e9c",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/md-renderer/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/md-renderer/references/setup.md",
+      "sha256": "e0336be978f3fae2729ce47a11405de0fe4d1108404e5967c6df64eb095ce01b",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/md-renderer/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/md-renderer/scripts/output/generate_md.py",
+      "sha256": "36e0b52d1dd9972098d7975d02648b2ef96ccf0aec4d6053e6d8ffdc632249c7",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/md-renderer/scripts/output/generate_md.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/minutes-composer/README.md",
+      "sha256": "c1ca3ddcc06c859cb66402119ec5c92589a45c77746be4f0165b8735c460582f",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/minutes-composer/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/minutes-composer/SKILL.md",
+      "sha256": "700a8856fd4033381187bfa56c4c91cbc8ee8b5db20a43fc3546d291f0c5085e",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/minutes-composer/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/minutes-composer/SKILL.md",
+      "sha256": "00193ca1981bd29a7842577d841b410102a751096a8d6412a774de8e6a47d1fb",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/minutes-composer/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/minutes-composer/references/schema/minutes-schema.md",
+      "sha256": "a7a32e1e97c1763421608d21b36c705658f00d4c58f23f3180ffc38c3ecb88eb",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/minutes-composer/references/schema/minutes-schema.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/minutes-composer/references/steps/ailead-flow.md",
+      "sha256": "c37c587fa52ab15d815395e616f9df23173a949efa75c21420aace680e2ca095",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/minutes-composer/references/steps/ailead-flow.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/minutes-composer/references/steps/generic-flow.md",
+      "sha256": "dfe2672a71aa441fe6871dda7e95c0dfaca3255c0eab43ad7ac4239050b7b0cd",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/minutes-composer/references/steps/generic-flow.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/minutes-composer/references/template/minutes-template.md",
+      "sha256": "370a07f4559b5b18212b8fc9bcc487cbc8438ed95e79cdeceb81792d3c918f49",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/minutes-composer/references/template/minutes-template.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/minutes-reviewer/README.md",
+      "sha256": "541cdb8df189ba8f98a59d9d3847aa6c9f12725ab31d973f731ff5ea232d3721",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/minutes-reviewer/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/minutes-reviewer/SKILL.md",
+      "sha256": "eea130c40ea6db9394852ad4fa894f5760a467180b89f315ccde9cf01a3f47b1",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/minutes-reviewer/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/minutes-reviewer/SKILL.md",
+      "sha256": "6d886d5931ce9068a1e262dbdc3d75b9f39319289619c1a887946aa8b2efaeb3",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/minutes-reviewer/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/minutes-reviewer/references/verification-rules.md",
+      "sha256": "742ae9f9c9346cab826b7d9005dc8c224914cb552df19c881fea75f5886773e5",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/minutes-reviewer/references/verification-rules.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/transcript-converter/README.md",
+      "sha256": "4c767a82aeac3f556bd0f3df6b806a34fef04c3155df754e9304112bbed9e240",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/transcript-converter/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/transcript-converter/SKILL.md",
+      "sha256": "0b80786711903a74500277e15c6e3ce51f1183545d35ba00471ea36741ec9a69",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/transcript-converter/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/transcript-converter/SKILL.md",
+      "sha256": "c93cfdaaed1a6e835acd28268d15bb50b73ad42f333feb6cd3cf0299036c6142",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/transcript-converter/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/transcript-converter/references/format-detection.md",
+      "sha256": "85aec18763b3d58e459267ffc0211ba029a65d5459fb1e6505189ae6c86897cb",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/transcript-converter/references/format-detection.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/transcript-converter/references/procedures.md",
+      "sha256": "cca58adc0a531335e96ee5d41afb6e86e631c53f505ff55d6f7bbedebd25e740",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/transcript-converter/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/transcript-converter/references/setup.md",
+      "sha256": "b553ee6fea5c8750890fc61ba905646e4c32463b72adef7f4a8a8a35cc1be938",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/transcript-converter/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/transcript-converter/scripts/convert/convert_transcript.py",
+      "sha256": "b96cfae5e0cd5639ec463c55b30cd8c76c99d81ce8f0b10e2cbd47840ea73701",
+      "mode": "100644",
+      "from": "sources/meeting-minutes/core/skills/transcript-converter/scripts/convert/convert_transcript.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "formatVersion": 1,
+  "name": "project-harness",
+  "skills": [
+    "bridge-mock",
+    "harness-define",
+    "harness-init",
+    "harness-project",
+    "harness-update",
+    "local-design",
+    "mock-capture"
+  ],
+  "mcpServers": [],
+  "features": [
+    "sync-notice"
+  ],
+  "shared": [
+    "launch",
+    "work"
+  ],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:bridge-mock",
+        "skill:harness-define",
+        "skill:harness-init",
+        "skill:harness-project",
+        "skill:harness-update",
+        "skill:local-design",
+        "skill:mock-capture"
+      ],
+      "unsupported": {
+        "hook:sync-notice": "標準版はホスト固有のフックを持たない。同じ検査を harness-update スキルが手動で行う"
+      }
+    },
+    "codex": {
+      "required": [
+        "skill:bridge-mock",
+        "skill:harness-define",
+        "skill:harness-init",
+        "skill:harness-project",
+        "skill:harness-update",
+        "skill:local-design",
+        "skill:mock-capture",
+        "hook:sync-notice"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:bridge-mock",
+        "skill:harness-define",
+        "skill:harness-init",
+        "skill:harness-project",
+        "skill:harness-update",
+        "skill:local-design",
+        "skill:mock-capture"
+      ],
+      "unsupported": {
+        "hook:sync-notice": "Copilot CLI で、開始時の文がモデルに届くことを確かめていない。同じ検査を harness-update スキルが手動で行う"
+      }
+    },
+    "claude-code": {
+      "required": [
+        "skill:bridge-mock",
+        "skill:harness-define",
+        "skill:harness-init",
+        "skill:harness-project",
+        "skill:harness-update",
+        "skill:local-design",
+        "skill:mock-capture",
+        "hook:sync-notice"
+      ]
+    }
+  }
+}

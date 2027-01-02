@@ -1,0 +1,42 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "credentials-manager",
+  "version": "4.0.0",
+  "description": "認証情報の有無の照会、本人による保管と更新、入力時の注意喚起",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "credentials",
+    "secrets",
+    "api-key",
+    "token",
+    "auth",
+    "url-match",
+    "manual-approval",
+    "hooks",
+    "rule-template",
+    "session-start",
+    "pre-tool-use",
+    "credentials-reader",
+    "credentials-manager",
+    "manage-command",
+    "interactive-ui"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Credentials Manager",
+        "shortDescription": "認証情報の有無の照会、本人による保管と更新、入力時の注意喚起",
+        "longDescription": "認証情報の有無の照会、本人による保管と更新、入力時の注意喚起",
+        "developerName": "dmajima",
+        "category": "Productivity",
+        "defaultPrompt": [
+          "example-dev の登録手順をプレビューしてください。実行や値の取得は不要です。"
+        ]
+      },
+      "hooks": "./com.openai/hooks/hooks.json"
+    }
+  }
+}

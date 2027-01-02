@@ -1,0 +1,1489 @@
+{
+  "formatVersion": 1,
+  "plugin": "project-harness",
+  "version": "5.0.0",
+  "dependencies": [],
+  "outputs": {
+    "portable": {
+      "tree": "508eb9c9763b681b1ce8058d3a6bde30d7ce68bf",
+      "digest": "65f058311ef48c39be2ba0c086483056ac3bcc00b623d8a54cf47ebc46e454ac",
+      "files": 92,
+      "bytes": 844556,
+      "features": [
+        "skill:bridge-mock",
+        "skill:harness-define",
+        "skill:harness-init",
+        "skill:harness-project",
+        "skill:harness-update",
+        "skill:local-design",
+        "skill:mock-capture"
+      ],
+      "excluded": [
+        {
+          "id": "hook:sync-notice",
+          "reason": "標準版はホスト固有のフックを持たない。同じ検査を harness-update スキルが手動で行う"
+        },
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "codex": {
+      "tree": "982557104a06749f0fa07d74e509d519814fa65e",
+      "digest": "28278cc3dd611461a429334c51cb0f7b0ad563f6e3f5e9356fb049025a97a014",
+      "files": 95,
+      "bytes": 853246,
+      "features": [
+        "skill:bridge-mock",
+        "skill:harness-define",
+        "skill:harness-init",
+        "skill:harness-project",
+        "skill:harness-update",
+        "skill:local-design",
+        "skill:mock-capture",
+        "hook:sync-notice"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "copilot": {
+      "tree": "048a6965d3df946a888763ef361b43420998e0de",
+      "digest": "39bb1fd9ba64b351723cf87b516c466a4be8e649a59d993d56a59d572d48430a",
+      "files": 92,
+      "bytes": 844971,
+      "features": [
+        "skill:bridge-mock",
+        "skill:harness-define",
+        "skill:harness-init",
+        "skill:harness-project",
+        "skill:harness-update",
+        "skill:local-design",
+        "skill:mock-capture"
+      ],
+      "excluded": [
+        {
+          "id": "hook:sync-notice",
+          "reason": "Copilot CLI で、開始時の文がモデルに届くことを確かめていない。同じ検査を harness-update スキルが手動で行う"
+        },
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "claude-code": {
+      "tree": "12fb624edf0c53745f56fed20121b8e5e385a7e1",
+      "digest": "77c6ef4725ff68bb3e9ce366631526ca5eec3eff63da6d97aa16c92a3fad959f",
+      "files": 98,
+      "bytes": 863539,
+      "features": [
+        "skill:bridge-mock",
+        "skill:harness-define",
+        "skill:harness-init",
+        "skill:harness-project",
+        "skill:harness-update",
+        "skill:local-design",
+        "skill:mock-capture",
+        "hook:sync-notice"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "path": ".claude-plugin/plugin.json",
+      "sha256": "6fd664790a3de8798f0a06626644a4f14ff190347cc01f3f10fcb3b24bd241e0",
+      "mode": "100644",
+      "from": "sources/project-harness/core/plugin.json と client-adapters/claude-code/project-harness/adapter.json",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+      "mode": "100644",
+      "from": "sources/project-harness/core/LICENSE",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "700f299c997f4719fec653e0e23c53b586238f581355b817ade61d033d52f8b8",
+      "mode": "100644",
+      "from": "sources/project-harness/core/README.md",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "dae38f82ca8cc26f3812085e7f79b15060a9827453c7adecfc36f90a68e67777",
+      "mode": "100644",
+      "from": "sources/project-harness/core/README.md",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "d009af53f49558fd2f3757c62bd57c6d86816bbec261f8aa9f20a5a58a5682f6",
+      "mode": "100644",
+      "from": "sources/project-harness/core/README.md",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "e8fff8377f2a598b382e7e40f7b5bd797b47ed2a6d7379f426d27cbc2a826f07",
+      "mode": "100644",
+      "from": "sources/project-harness/core/README.md",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "com.openai/hooks/hooks.json",
+      "sha256": "b681b1d691fe67d426a7af72717b9b7f729b587a3d3566788ecfe99672e3833b",
+      "mode": "100644",
+      "from": "client-adapters/codex/project-harness/hooks.json",
+      "how": "compose",
+      "features": [
+        "sync-notice"
+      ],
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "com.openai/hooks/launch.txt",
+      "sha256": "ebc1ea7a2650535a89f386b818b73f905bd35ff2b382cdc998e27cc95d4620bd",
+      "mode": "100644",
+      "from": "sources/project-harness/core/features.json と client-adapters/codex/project-harness/hooks.json",
+      "how": "compose",
+      "features": [
+        "sync-notice"
+      ],
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "com.openai/hooks/run.mjs",
+      "sha256": "793158bdb6a18f76744475b063d6c93142441267d00f37be32cdd066394d1e6e",
+      "mode": "100644",
+      "from": "client-adapters/codex/project-harness/run.mjs",
+      "how": "copy",
+      "features": [
+        "sync-notice"
+      ],
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "commands/define.md",
+      "sha256": "63f5c6d8ffa9c0fef8a1d9abb082979de97d36fcaf43d2c205897dbff5adf73f",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/project-harness/commands/define.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/init.md",
+      "sha256": "de6ae911fa89ee458281ba2ad8640af5ad1095ad5b3dd50053a91cc26998a52f",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/project-harness/commands/init.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/update.md",
+      "sha256": "0b2bd9338432dae440d49f1d44f3c8d24758494a051cfb40f2cab03799d46674",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/project-harness/commands/update.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "hooks/hooks.json",
+      "sha256": "14204efe1c605c63e1beb5f015dc1b1d14214e43c281ce46461f52491a502f01",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/project-harness/hooks.json",
+      "how": "compose",
+      "features": [
+        "sync-notice"
+      ],
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "hooks/launch.txt",
+      "sha256": "ebc1ea7a2650535a89f386b818b73f905bd35ff2b382cdc998e27cc95d4620bd",
+      "mode": "100644",
+      "from": "sources/project-harness/core/features.json と client-adapters/claude-code/project-harness/hooks.json",
+      "how": "compose",
+      "features": [
+        "sync-notice"
+      ],
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "hooks/run.mjs",
+      "sha256": "51b0340ae4af13e5a01dd085dd5453debc4ee095afa0d0c28202d339b8be19ca",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/project-harness/run.mjs",
+      "how": "copy",
+      "features": [
+        "sync-notice"
+      ],
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "62ae08478f60447de97dc4c4c6935abfa360a8f8dbae3537b41dfd0364493024",
+      "mode": "100644",
+      "from": "sources/project-harness/core/plugin.json と client-adapters/codex/project-harness/adapter.json",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "ccb6f5f07a1621d5858e7795771b67d62a470713442e5788a81f05f2a5719329",
+      "mode": "100644",
+      "from": "sources/project-harness/core/plugin.json と client-adapters/copilot/project-harness/adapter.json",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "ccb6f5f07a1621d5858e7795771b67d62a470713442e5788a81f05f2a5719329",
+      "mode": "100644",
+      "from": "sources/project-harness/core/plugin.json と client-adapters/portable/project-harness/adapter.json",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/CLAUDE.md",
+      "sha256": "2645f281d5ccef35d6a5910c21d0e1e5bb276ed51f9d2596d02334d3d88ad99e",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/README.md",
+      "sha256": "b6d35754e636ac9267a2f5e599dbd3d5862e7115c24c752e09bd823dce50af44",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/authoring-spec.md",
+      "sha256": "666e9a3d84cdb70ef8fa31edda423d15dc39fa9483ba2d3fbee513f5ff18c5d5",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/authoring-spec.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/capture-environment.md",
+      "sha256": "c7e69c7c95b078fde48d2ef6fb0820c216f023e191b013b7e64bcf6687fdb6fa",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/capture-environment.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/git-check.md",
+      "sha256": "ba871100cee116ba5a378db4e4e64dd5894393ee99bdbec216aa5a690006345e",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/git-check.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "f986cb8cc8db75de1a8009374b6681e16c859967d01653334c64bb2a91283b4d",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/project-harness/host.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "096adfe92f0127f617a945da76f429779dc8c7b9b9a6fb011940498a9b610394",
+      "mode": "100644",
+      "from": "client-adapters/codex/project-harness/host.md",
+      "how": "copy",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "a2c75d5824279300c9ad83899976744f6219fd417cf99e219d034c0a007853cd",
+      "mode": "100644",
+      "from": "client-adapters/copilot/project-harness/host.md",
+      "how": "copy",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "c5093f6f7588cae8bf7f9d94dd293620d94400dcdac22e1a320eb8ccbbf96f3d",
+      "mode": "100644",
+      "from": "client-adapters/portable/project-harness/host.md",
+      "how": "copy",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/legacy-preview.md",
+      "sha256": "797aa75c80cc5a41a780342474ed2466ff06e7a8bd2c6c2a2cab7f5cff2ba0a2",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/legacy-preview.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/local-design.md",
+      "sha256": "042c04759cbaabe5bc6a86b498baf4dbd5e10e8331c24a215b56dede49a7598a",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/local-design.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/project.md",
+      "sha256": "696bb66bdfbd502c4844e259bf3d2614deecf3b18950c3d993a026a5164d61f9",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/project.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/screen-spec.md",
+      "sha256": "73cd7de88d40a467f662657bcccad2261ce4498b78e6b7b83dd9653918754cb1",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/screen-spec.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/structure-spec.md",
+      "sha256": "43e3c15a1a8091ea4f87865634b6eeec50f370248d7a588a5ed9abb4a814a385",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/structure-spec.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/sync-spec.md",
+      "sha256": "49d6b85ee80ba5f57cabeb2b209eb423f464ad7645bb7bb9b2cef2c4dcdc26c8",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/sync-spec.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/CLAUDE.md",
+      "sha256": "33cf65fe05162846a052177f6be4e23104139c279f2f81282e73e38608307b3d",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/adr.md",
+      "sha256": "d3cd7262ef409bd3463059e339f6dc04f8bf110d7f22d3aa759a102de836e67d",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/adr.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/architecture.md",
+      "sha256": "9a2ec5fd685f1ba6645e9fa7eecb4bd1c5fb6006e07ec9542aa4bed0eb549889",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/architecture.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/claude-md-folder.md",
+      "sha256": "28f00483ccca8bd5ff3d88e1723aad0853f3f3189a8134202e49e5d2b4275f58",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/claude-md-folder.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/claude-md-references.md",
+      "sha256": "6ea58484340f1a50764f8a4d1ff14258ff8933d6574749709091dbb49a63961a",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/claude-md-references.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/claude-md-root.md",
+      "sha256": "2c9071e54c18dfb41a50cf3e862930955365fe565e170e82d39ff8b3105b6f46",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/claude-md-root.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/convention.md",
+      "sha256": "a0c8627f5cef3c8e8c8aa62003121f0f348a486c705d6c55ef0fc96612269055",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/convention.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/environment.md",
+      "sha256": "094c21c5fb1e983d477c6826275e35a4b0676ffcafbb32a7837d49866d9d78f2",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/environment.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/flow.md",
+      "sha256": "90108cb5f563b7ebecd0654f0bfd9514475ac91d925099d45813d9a8f722fea5",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/flow.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/glossary.md",
+      "sha256": "4529aba1ec2bc39c1f12435c3d2d29b988823f013d0f600155bc1458f599908f",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/glossary.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/requirement.md",
+      "sha256": "2b793f2bc143064d361054b7b8abe6747bb21be5a81675027e8d09adc3053d0e",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/requirement.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/screen-index.md",
+      "sha256": "4617256871b8dbac2facccc69b01b6e7b8f4d06c42503ec148e61f59fcf41028",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/screen-index.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/screen.md",
+      "sha256": "9b5d3b93c19d2d56e1d7fc46df6679c5aab01f50e0a273ab48692aeaeb5e927d",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/screen.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/spec.md",
+      "sha256": "73a3713739473bf8890304a8e2b9a3a26d5d790dcd69d0edee741bbde14b9f4f",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/spec.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/templates/system-design.md",
+      "sha256": "11324090d604bc187cc5aff02c28535e41f3d4e38a717b0c7b9e7fb6ec5e5ecb",
+      "mode": "100644",
+      "from": "sources/project-harness/core/references/templates/system-design.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/CLAUDE.md",
+      "sha256": "14f62c4d36df285feaa7307d0abeeb66437b62d69ded8f3b1906b343c39c9d56",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/launch/entry.mjs",
+      "sha256": "01656ae50e9441c5c017b1db09c2e970e5592b9f1430072f550ee52868db7c69",
+      "mode": "100644",
+      "from": "sources/_shared/launch/entry.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/launch/launch.ps1",
+      "sha256": "0e1e1762fa85689eadf11e92996b1c2b18a2b91b3ef0d113d36b2a52cc0bf1ba",
+      "mode": "100644",
+      "from": "sources/_shared/launch/launch.ps1",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/launch/launch.sh",
+      "sha256": "f589787354b41839fd484fed7cece7656a76279f8f4d53c01835bec4b050ca75",
+      "mode": "100644",
+      "from": "sources/_shared/launch/launch.sh",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/launch/reasons.txt",
+      "sha256": "79aa3fd44f7f07526fd521ca186c44e9de606bd61edbae906fc297eb65965ee1",
+      "mode": "100644",
+      "from": "sources/_shared/launch/reasons.txt",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/README.md",
+      "sha256": "426520ed9b34a3e233240c037f9597773c31c15920c186ccf65bdb7d432e8978",
+      "mode": "100644",
+      "from": "sources/_shared/work/README.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/format.mjs",
+      "sha256": "60835b67a7115f0a863a94b6f1134eba3dfe7c60547ddfa3cbdd9cf142a324f7",
+      "mode": "100644",
+      "from": "sources/_shared/work/format.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/guide.md",
+      "sha256": "bb1b54ae2cc5013484f07ad63b2d7e916024545ac283789a45056d53e6c6fd35",
+      "mode": "100644",
+      "from": "sources/_shared/work/guide.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/progress.mjs",
+      "sha256": "4f8a09a4898faf532e3ab8082fbcf5569ece296421fead1015d9f31087814fde",
+      "mode": "100644",
+      "from": "sources/_shared/work/progress.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/report.mjs",
+      "sha256": "53ed72ed0f31e854f07c343b4febbdd89ed9a635b171d13b900615bd61a4e633",
+      "mode": "100644",
+      "from": "sources/_shared/work/report.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/repository.mjs",
+      "sha256": "1674c5cb91e4cbdfae6ca5c2ee97286d9c153c0de8640b6d29a9ae66e11e9c75",
+      "mode": "100644",
+      "from": "sources/_shared/work/repository.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/schema.mjs",
+      "sha256": "53a11defb25fb53849de1df5a5761f8004da9eda5c579b1b4fb6ef841a5d998c",
+      "mode": "100644",
+      "from": "sources/_shared/work/schema.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/secrets.mjs",
+      "sha256": "f96ce58bba71bdbac5fb701f49426a14ec2f0e435eb56cc6b497bd37ecd3f889",
+      "mode": "100644",
+      "from": "sources/_shared/work/secrets.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/settings.mjs",
+      "sha256": "7960227c34cdd457d65dd6b120b4694f76bf195d584879933516ce7fbad87600",
+      "mode": "100644",
+      "from": "sources/_shared/work/settings.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/storage.mjs",
+      "sha256": "2c1045caedad17dc59447b36b578bff55f6a54cc8c302a714ba43ad8e9b987af",
+      "mode": "100644",
+      "from": "sources/_shared/work/storage.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/tasks.mjs",
+      "sha256": "ff2c33a86f3d1930bdf829727213fbe6df02557d4fe4dfaf8de809d15007e624",
+      "mode": "100644",
+      "from": "sources/_shared/work/tasks.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/work.mjs",
+      "sha256": "38d31d71e22749a0ce044a66fd093c23c7a3bd34dc19461c6fe835b592572dbb",
+      "mode": "100644",
+      "from": "sources/_shared/work/work.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/git-boundary.mjs",
+      "sha256": "649079beddae271906e7cef44309df4eb80c9bbbb789a679ee94fd142789ad8a",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/git-boundary.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/harness.mjs",
+      "sha256": "b79d8714772788f054046f907287be78a81b233d107b8684dbcda9bfe70d6e67",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/harness.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/hooks/sync-notice.mjs",
+      "sha256": "8e59d2bc4347b0bb29b4050d05582a10c724f371d793f79f4fd3e9e3257b6e31",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/hooks/sync-notice.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/legacy-preview.mjs",
+      "sha256": "2d31f662ec33ce10918cb9c392bf2523d208dbb7b6cbc98927385e7cdfd0c211",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/legacy-preview.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/local-design.mjs",
+      "sha256": "4f97d289e16f1e933f488ef9caf742c2680174c0236412963011c6a29bf281aa",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/local-design.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/project-files.mjs",
+      "sha256": "41c8a45904d62f342d56272f2963d46180fa183cc310cbfc35fd57fd693f8bb3",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/project-files.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/screens.mjs",
+      "sha256": "2083e5d8c3ae1992e6345e6508cbdc6594e25d3358f36d5ca2b115d3df31d072",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/screens.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/screens/drift.mjs",
+      "sha256": "7b2d00a1864ada8ad80942b03b572d65230a38ad000c9bf6b5c1c09502d443a9",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/screens/drift.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/screens/inspect.mjs",
+      "sha256": "2e65fc42d1ca209e9164fdc66cc026c9361ca472076201aff25681c6b476bdb0",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/screens/inspect.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/screens/links.mjs",
+      "sha256": "92f712b7e4e37a03c00dd42bc9847421871ebb9fe2e1d4be3faa977056253985",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/screens/links.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/screens/registry.mjs",
+      "sha256": "13c06dd3be9f55540a47b6295ef8078a7fd87cdabc9652a86e39383bdc9b9891",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/screens/registry.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/browsers.json",
+      "sha256": "b384efc70317648106def05631f4f31769735a90455a2c40ab1e7b8c223093db",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/setup/browsers.json",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/check-workspace.mjs",
+      "sha256": "cef52e21e97f9ec4392a80f7883e992c19498aa617ab68068bb6caf0d4ea47a9",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/setup/check-workspace.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/requirements.txt",
+      "sha256": "c2371cc0cd261d5fccff15210c167c619719f691917559c4cb8c21341b15802e",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/setup/requirements.txt",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/setup_venv.sh",
+      "sha256": "3bd2af8bf6898ad824b152b24a667836e5126958833b614090e107e8d935475e",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/setup/setup_venv.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/teardown_venv.sh",
+      "sha256": "ef146e36c4e15059d3f5609c007ecfdefe51d2fb01d50aa55af67dcdad4a2a5a",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/setup/teardown_venv.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/sync-state.mjs",
+      "sha256": "8a0b060af9a51601c1c01667705d660d0993d8c4e2b076c10d187565de77e022",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/sync-state.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/validate/check-state.mjs",
+      "sha256": "5c335cf936fef57151081f7be91952997d6821f8a91d6a04e2297f2734216c59",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/validate/check-state.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/validate/validate_harness.sh",
+      "sha256": "e3887b8ea9f285dd97476c6d8d3d2b01298db42ca777bfeb8f5ea3364eefb06f",
+      "mode": "100644",
+      "from": "sources/project-harness/core/scripts/validate/validate_harness.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/bridge-mock/README.md",
+      "sha256": "793e2c4f9e875a5e7025623001af237d8853ac460da8c3e2f30685976fd8c8df",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/bridge-mock/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/bridge-mock/SKILL.md",
+      "sha256": "155cd51890f4ce3a14fe318801cd809facce21658fe216a6b48b083fc3e92163",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/bridge-mock/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/bridge-mock/references/generation-rules.md",
+      "sha256": "0f8a34b3e1b330d751b9dce42b9e489ee16351f4c7f53c0471ca4f53e842043f",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/bridge-mock/references/generation-rules.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-define/README.md",
+      "sha256": "a59ef5a01bc9e6bbac8ac0a1c134d53d2309c0fba5262ccb0af5676f066b3c9b",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-define/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-define/SKILL.md",
+      "sha256": "89f063c8909d901123f94f556768b04102ff20e661b6b276ff6d0b8fc3b0079a",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-define/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-define/references/agents.md",
+      "sha256": "380d370c01d7de4f14d0adb434d2ce1de3abe908bd685676ccbd4b3d96204b90",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-define/references/agents.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-define/references/procedures.md",
+      "sha256": "d1b7957893ea580e013ad5ec2824f53203e28a262aae8645be6be8ca934dfd65",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-define/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-init/README.md",
+      "sha256": "54399d74c8c7f0d8e01b2ad9967ffe3aec507bbf447f84d22bc03c3ab2b1baf4",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-init/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-init/SKILL.md",
+      "sha256": "324bb15c0755b392b5a5a5c9746cfec4c5a3ce8fa980814cef0ea80ecc324e08",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-init/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-init/references/agents.md",
+      "sha256": "52493cf858554b8292013c1c2eb5a9fa3e42e6676de90a89576a5d29cf06f8d2",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-init/references/agents.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-init/references/procedures.md",
+      "sha256": "b32b2dbd8183c9ee219685a8be108c23edf132f93b40cc5902777208b31ec0fe",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-init/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-project/README.md",
+      "sha256": "394fe9d5bd079d0bdf29441dc1c486693c75e95b7098d40dafb6730c5504557a",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-project/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-project/SKILL.md",
+      "sha256": "fa4d07a9d8f4c614e56c3bb0c494ab8afe330bfa682630dec5a10b682455e422",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-project/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-update/README.md",
+      "sha256": "5d4144b388c5acfa98ada1eb179b79c8000112c192f453047f76d2c7db86d315",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-update/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-update/SKILL.md",
+      "sha256": "47631ff3124e6717350b37dbd4e6575ea60862426946cf4062b835b7e91b8d26",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-update/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-update/references/agents.md",
+      "sha256": "7a932b761dc85b1f1617699d48bb379825b6c4dca0bec7055cf895972abcb4db",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-update/references/agents.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/harness-update/references/procedures.md",
+      "sha256": "bfed636d72b0d038f3aeaaaf615099fc320cb3c1b21c56fe1c85d497057e1f99",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/harness-update/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/local-design/README.md",
+      "sha256": "b8734dd47ab3ee0a0a7025d7de8647da7f076c550444618e91bc8184dc9a6dbc",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/local-design/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/local-design/SKILL.md",
+      "sha256": "0c15de53d12f959b669650175f275bab15fa26679adfbec68281b446b76d6137",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/local-design/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mock-capture/README.md",
+      "sha256": "26b26160a7e07e810872d96c691491892e6d5d855076689a9fa411539f3ce5c1",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/mock-capture/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mock-capture/SKILL.md",
+      "sha256": "21c27fcadc4ceb7d5b0bae2147aae419c484d93d10707d9548c5c1f09b53d1e5",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/mock-capture/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mock-capture/references/procedures.md",
+      "sha256": "7ab4d5603b18c31e968f380d7d1824fed68e9621145eed5952f27910097eeaf5",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/mock-capture/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mock-capture/references/setup.md",
+      "sha256": "3d53385d5f02fd7bf203e992b61879e424d06599032f909885649d208d39a388",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/mock-capture/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mock-capture/scripts/capture/capture.py",
+      "sha256": "c1c08ed1efb7673628b101c0570b68d68775d4adb38845f1a52ee60386296a28",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/mock-capture/scripts/capture/capture.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mock-capture/scripts/capture/launch.mjs",
+      "sha256": "18f05343459a86a70d4b5ac70b2493a5b7ab28a18d8e330286cda76b813de0ad",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/mock-capture/scripts/capture/launch.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/mock-capture/scripts/capture/run_via_job.sh",
+      "sha256": "3db33118ec4f8356cbc85bd7bfe73c6f75efd510933f2c6c7c5ad73c3f1ba71a",
+      "mode": "100644",
+      "from": "sources/project-harness/core/skills/mock-capture/scripts/capture/run_via_job.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    }
+  ]
+}

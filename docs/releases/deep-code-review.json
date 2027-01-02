@@ -1,0 +1,48 @@
+{
+  "formatVersion": 1,
+  "plugin": "deep-code-review",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:23:27Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "4960e3b5f952d9bbd42f26ca679633fad5a6a0ce",
+        "version": "2.3.1"
+      },
+      "frozen": {
+        "digest": "309606a0bb6ded0a7b14e6635f741e4ff415ac1a86362b5929695e71e9fb8fa5",
+        "files": 339
+      }
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T17:01:47Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版を新しく公開する",
+      "items": [
+        "copilot/skill:code-review",
+        "copilot/skill:code-review-architecture",
+        "copilot/skill:code-review-frontend",
+        "copilot/skill:code-review-implementation",
+        "copilot/skill:code-review-security",
+        "copilot/skill:code-review-spec-inference",
+        "copilot/skill:code-review-testing",
+        "copilot/skill:env-setup",
+        "copilot/skill:local-review",
+        "copilot/skill:pr-review",
+        "portable/skill:code-review",
+        "portable/skill:code-review-architecture",
+        "portable/skill:code-review-frontend",
+        "portable/skill:code-review-implementation",
+        "portable/skill:code-review-security",
+        "portable/skill:code-review-spec-inference",
+        "portable/skill:code-review-testing",
+        "portable/skill:env-setup",
+        "portable/skill:local-review",
+        "portable/skill:pr-review"
+      ]
+    }
+  ]
+}

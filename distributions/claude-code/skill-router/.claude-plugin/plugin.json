@@ -1,0 +1,23 @@
+{
+  "name": "skill-router",
+  "version": "3.0.0",
+  "description": "プロンプト送信時に available-skills を自動スコアリングしてフック注入で適合スキルを推奨。ロジック編集は対象外",
+  "author": {
+    "name": "dmajima"
+  },
+  "homepage": "https://github.com/dmajima/claude-plugins",
+  "repository": "https://github.com/dmajima/claude-plugins",
+  "license": "MIT",
+  "keywords": [
+    "skill-router",
+    "router",
+    "user-prompt-submit",
+    "session-start",
+    "skill-invocation",
+    "additional-context",
+    "hooks",
+    "embedding",
+    "fastembed",
+    "offline"
+  ]
+}

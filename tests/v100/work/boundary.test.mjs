@@ -4,10 +4,12 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync,
   writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
+import { otherOwnerProperties } from '../support/owner.mjs'
 import { beforeLock, beforeReservation, call, each, environment, handed, home, install, linkFolder, open, place, project,
-  record, settings, stored, windows, work } from './bench.mjs'
+  record, settings, standard, stored, windows, work } from './bench.mjs'
 
 const digest = text => createHash('sha256').update(text).digest('hex')
 
@@ -179,6 +181,23 @@ test('V100-12 調べるのは読み書きする経路だけで、領域のほか
   await sample.start('次')
 })
 
+test('V100-12 除外の答えは、渡した場所ごとに変わる。一部だけの取り消しを見落とさない', async () => {
+  const { openProject } = await import(pathToFileURL(join(dirname(standard), 'repository.mjs')).href)
+  const sample = project()
+  // 作業領域の中身を除外し、認証情報を置くフォルダだけを取り消した案件。
+  sample.put('.gitignore', '/.agent/.local/*\n!/.agent/.local/plugins/\n/.agent/.local/plugins/*\n!/.agent/.local/plugins/profile/\n')
+  sample.git('add', '-A')
+  sample.git('commit', '-qm', '取り消し')
+  const { ignored } = openProject(sample.root, 'plugins')
+  assert.throws(() => ignored(), { reason: 'USAGE' }, '場所を渡さない問い合わせは、取り消しを見落とすので受けない')
+  assert.equal(ignored('.agent/.local/plugins/other/'), true)
+  assert.equal(ignored('.agent/.local/plugins/profile/auth.json'), false)
+  // 複数を渡すと、全てが除外されているときだけ。
+  assert.equal(ignored('.agent/.local/plugins/other/', '.agent/.local/plugins/other/x.json'), true)
+  assert.equal(ignored('.agent/.local/plugins/other/', '.agent/.local/plugins/profile/auth.json'), false)
+  for (const wrong of ['../x', '/etc/passwd', 'C:/x', '']) assert.throws(() => ignored(wrong), { reason: 'USAGE' }, wrong)
+})
+
 test('V100-12 経路の途中に別の Git リポジトリがあれば、対象を決められないので止まる', async () => {
   await each(['.agent', '.agent/.local', work, '.agent/.local/plugins'], async folder => {
     const { sample, task } = await handed('作業')
@@ -221,6 +240,28 @@ test('V100-12 呼び出し元の GIT_ の変数で、別のリポジトリに向
   assert.deepEqual([sample.list(work), other.list('.agent')], [[task], []])
   const inside = await call(['start', '--topic', '確認', '--goal', '目的', '--owner', 'test:0001', '--apply'], { cwd: sample.root, env })
   assert.deepEqual([inside.ok, sample.list(work).length, other.list('.agent')], [true, 2, []])
+})
+
+test('V100-12 所有者の違うリポジトリでも、環境変数で信頼を渡されていれば使える。ほかの設定は引き継がない', async () => {
+  // 隔離したアカウントで命令を動かすホスト（Codex の Windows など）は、safe.directory を GIT_CONFIG_COUNT の組で渡す。
+  // 所有者の違いは、git の試験用の変数で起こす。
+  const other = install(['repository.mjs', "GIT_TERMINAL_PROMPT: '0' })", `GIT_TERMINAL_PROMPT: '0', ${otherOwnerProperties} })`])
+  const sample = project({ ignored: false })
+  const listed = join(home, '除外の一覧')
+  writeFileSync(listed, '.agent/\n')
+  const pairs = (...entries) => Object.fromEntries([['GIT_CONFIG_COUNT', String(entries.length)], ...entries.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])])
+  const ask = env => call(['start', '--topic', '確認', '--goal', '目的', '--root', sample.root], { script: other, env })
+  const root = sample.root.replaceAll('\\', '/')
+  assert.equal((await ask({})).reason, 'NOT_GIT_ROOT')
+  assert.equal((await ask(pairs(['safe.directory', join(home, 'よそ').replaceAll('\\', '/')]))).reason, 'NOT_GIT_ROOT')
+  for (const env of [pairs(['safe.directory', root]), pairs(['core.excludesFile', listed], ['Safe.Directory', root], ['core.worktree', home])]) {
+    const result = await ask(env)
+    assert.equal(result.ok, true, result.stdout)
+    // 除外の一覧を足す設定まで引き継ぐと、「除外されている」と答えてしまう。
+    assert.equal(result.ignored, false)
+  }
+  // 形の崩れた組は、無いものとして扱う。
+  for (const env of [{ GIT_CONFIG_COUNT: 'x', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: root }, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory' }, { GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: root }]) assert.equal((await ask(env)).reason, 'NOT_GIT_ROOT')
 })
 
 test('V100-12 案件の設定に書かれた命令を動かさず、別の作業ツリーにも向けられない', async () => {
@@ -267,6 +308,23 @@ test('V100-12 部分的な複製に足りないものを、案件の設定が決
     assert.equal((await sample.run(args)).ok, ok, args[0])
     assert.ok(!existsSync(mark), args[0])
   }
+})
+
+// 索引でフォルダを 1 つにまとめていて（sparse index）、その木が足りないと、git は誤りを書き、一覧から落としたまま 0 で終わる。
+test('V100-12 索引を読み切れないときは、追跡済みのファイルが無いとみなさずに止まる', async () => {
+  const sample = project()
+  sample.put('src/a.txt', 'a\n')
+  sample.put('.agent/.local/kept.txt', '第三者が入れたファイル\n')
+  sample.git('add', '-f', '--', 'src/a.txt', '.agent/.local/kept.txt')
+  sample.git('commit', '-qm', '検体')
+  sample.git('sparse-checkout', 'init', '--cone', '--sparse-index')
+  sample.git('sparse-checkout', 'set', 'src')
+  assert.ok(sample.git('ls-files', '--sparse').split('\n').includes('.agent/'), '.agent が 1 つにまとまっていないので、試験になっていない')
+  const start = ['start', '--topic', '確認', '--goal', '目的', '--apply']
+  await sample.refuse('TRACKED_FILES', start)
+  const lost = sample.git('rev-parse', 'HEAD:.agent')
+  rmSync(sample.at(`.git/objects/${lost.slice(0, 2)}/${lost.slice(2)}`), { force: true })
+  await sample.refuse('GIT_FAILED', start)
 })
 
 test('V100-12 git が無いときと、終わらないときは、待ち続けずに止まる', async t => {

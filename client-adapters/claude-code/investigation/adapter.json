@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "target": "claude-code",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Claude Code",
+    "minimumVersion": "2.1.295",
+    "surfaces": [
+      "端末",
+      "デスクトップアプリ"
+    ],
+    "requirements": [
+      "Windows では Git Bash が要る。Git Bash の無い Windows は対象外"
+    ]
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "台帳スクリプト（引用の取り出しと照合、全件の検索、確度の計算、報告書）と、過去の調査の照合に使う。無ければ、引用の照合と確度なしで、会話で答える",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.30",
+      "purpose": "Git で管理されたリポジトリの調査と、サーバーのリポジトリの複製に使う。Git の管理外のフォルダは、無くても調べられる",
+      "check": "git --version"
+    }
+  ],
+  "catalog": {
+    "file": ".claude-plugin/marketplace.json",
+    "id": "dmajima-claude-plugins"
+  },
+  "display": {
+    "category": "developer-tools"
+  }
+}

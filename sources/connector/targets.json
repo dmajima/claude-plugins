@@ -1,0 +1,76 @@
+{
+  "formatVersion": 1,
+  "name": "connector",
+  "skills": [
+    "ailead",
+    "azure",
+    "backlog",
+    "github",
+    "google-workspace",
+    "local-preflight",
+    "projectboard",
+    "render-check",
+    "slack"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [
+    "venv",
+    "work"
+  ],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:ailead",
+        "skill:azure",
+        "skill:backlog",
+        "skill:github",
+        "skill:google-workspace",
+        "skill:local-preflight",
+        "skill:projectboard",
+        "skill:render-check",
+        "skill:slack"
+      ]
+    },
+    "codex": {
+      "required": [
+        "skill:ailead",
+        "skill:azure",
+        "skill:backlog",
+        "skill:github",
+        "skill:google-workspace",
+        "skill:local-preflight",
+        "skill:projectboard",
+        "skill:render-check",
+        "skill:slack"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:ailead",
+        "skill:azure",
+        "skill:backlog",
+        "skill:github",
+        "skill:google-workspace",
+        "skill:local-preflight",
+        "skill:projectboard",
+        "skill:render-check",
+        "skill:slack"
+      ]
+    },
+    "claude-code": {
+      "required": [
+        "skill:ailead",
+        "skill:azure",
+        "skill:backlog",
+        "skill:github",
+        "skill:google-workspace",
+        "skill:local-preflight",
+        "skill:projectboard",
+        "skill:render-check",
+        "skill:slack"
+      ]
+    }
+  }
+}

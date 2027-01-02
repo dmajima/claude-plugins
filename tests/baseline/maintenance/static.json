@@ -1,0 +1,321 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "c9a29fc78b631ec6f7de61158ccc49a5ca03745c",
+  "version": "1.2.15"
+ },
+ "digest": "fb4569247dd4374895b3b600af462e818f7012a310cc68cc36528b80bab470b4",
+ "manifests": {
+  "claude": {
+   "name": "maintenance",
+   "version": "1.2.15",
+   "commands": "./adapters/claude-commands/",
+   "description": "対象と変更内容を事前に確認しながら、利用中の開発環境の保守を支援する",
+   "author": {
+    "name": "dmajima"
+   },
+   "homepage": "https://github.com/dmajima/claude-plugins/tree/main/plugins/maintenance",
+   "repository": "https://github.com/dmajima/claude-plugins",
+   "license": "MIT",
+   "category": "maintenance",
+   "keywords": [
+    "maintenance",
+    "plugin-update",
+    "marketplace",
+    "auto-update",
+    "cleanup",
+    "workspace",
+    "session",
+    "housekeeping",
+    "sync",
+    "settings",
+    "git",
+    "cleanup-workspace",
+    "sync-settings",
+    "plugin-updater",
+    "update-all"
+   ],
+   "dependencies": []
+  },
+  "codex": {
+   "name": "maintenance",
+   "version": "1.2.15",
+   "description": "対象と変更内容を事前に確認しながら、利用中の開発環境の保守を支援する",
+   "author": {
+    "name": "dmajima"
+   },
+   "license": "MIT",
+   "skills": "./skills/",
+   "interface": {
+    "displayName": "Maintenance",
+    "shortDescription": "利用中のホストでプラグインを更新し、設定の同期と作業の整理候補を確認する",
+    "defaultPrompt": [
+     "このプロジェクトの作業フォルダの整理候補と保護理由を確認してください。"
+    ]
+   }
+  }
+ },
+ "catalogs": {
+  "claude": {
+   "name": "maintenance",
+   "source": "./plugins/maintenance",
+   "description": "対象と変更内容を事前に確認しながら、利用中の開発環境の保守を支援する",
+   "author": {
+    "name": "dmajima"
+   },
+   "category": "maintenance",
+   "keywords": [
+    "maintenance",
+    "plugin-update",
+    "marketplace",
+    "auto-update",
+    "cleanup",
+    "workspace",
+    "session",
+    "housekeeping",
+    "sync",
+    "settings",
+    "git",
+    "cleanup-workspace",
+    "sync-settings",
+    "plugin-updater",
+    "update-all"
+   ]
+  },
+  "codex": {
+   "name": "maintenance",
+   "source": {
+    "source": "local",
+    "path": "./plugins/maintenance"
+   },
+   "policy": {
+    "installation": "AVAILABLE",
+    "authentication": "ON_INSTALL"
+   },
+   "category": "Productivity"
+  }
+ },
+ "hooks": {
+  "claude": [],
+  "codex": []
+ },
+ "skills": [
+  {
+   "path": "skills/cleanup-workspace/SKILL.md",
+   "name": "cleanup-workspace",
+   "description": "対象プロジェクトの .agent/.local/work/ にある古い完了タスクを読み取り専用で確認し、明示された cleanup-config で閾値を管理する。「古い作業フォルダを整理」「掃除の候補を確認」「保護理由を表示」で使用。Use when previewing old task folders. SKIP when deleting files, updating plugins (plugin-updater) or synchronizing settings (sync-settings)."
+  },
+  {
+   "path": "skills/plugin-updater/SKILL.md",
+   "name": "plugin-updater",
+   "description": "利用中のホストのプラグイン更新候補と対象一覧を確認し、承認された範囲で更新する。「プラグインを更新」「更新候補を確認」「全プラグインを更新」で使う。Use when checking or applying plugin updates for the active host. SKIP when synchronizing settings (sync-settings) or publishing."
+  },
+  {
+   "path": "skills/sync-settings/SKILL.md",
+   "name": "sync-settings",
+   "description": "Claude Code または Codex の設定ファイルと指定した同期先を比較し、保護項目を除いた差分を提示する。「設定を同期」「同期マップを確認」「設定の差分を見せて」で使う。Use when previewing mapped configuration changes for one host. SKIP when updating plugins (plugin-updater) or moving secrets."
+  }
+ ],
+ "commands": [
+  {
+   "path": "adapters/claude-commands/cleanup-config.md",
+   "description": "maintenance cleanup-workspace の閾値設定を表示・変更",
+   "argument-hint": "[--show | --set-days N | --set-keep-recent N | --reset]"
+  },
+  {
+   "path": "adapters/claude-commands/sync-map-delete.md",
+   "description": "maintenance sync-settings のマッピングを削除",
+   "argument-hint": "--scope <global|project> [--project-path <path>]"
+  },
+  {
+   "path": "adapters/claude-commands/sync-map-list.md",
+   "description": "maintenance sync-settings の全マッピング一覧を表示",
+   "argument-hint": "[--show]"
+  },
+  {
+   "path": "adapters/claude-commands/sync-map-set.md",
+   "description": "maintenance sync-settings のマッピング設定/更新",
+   "argument-hint": "--scope <scope> --repo <URL> [--project-path <path>]"
+  },
+  {
+   "path": "adapters/claude-commands/sync-pull.md",
+   "description": "maintenance sync-settings のマッピングに従って pull 同期",
+   "argument-hint": "--scope <scope> --checkout <path> [--project-path <path>]"
+  },
+  {
+   "path": "adapters/claude-commands/sync-push.md",
+   "description": "maintenance sync-settings のマッピングに従って push 同期（送信と PR は個別承認）",
+   "argument-hint": "--scope <scope> --checkout <path> [--project-path <path>]"
+  },
+  {
+   "path": "adapters/claude-commands/update-all.md",
+   "description": "公式 CLI でマーケットプレイス・プラグインを全プロジェクト一括最新化",
+   "argument-hint": "[--dry-run]"
+  },
+  {
+   "path": "adapters/claude-commands/update.md",
+   "description": "現在のプロジェクトの Project / Local スコーププラグインを最新化",
+   "argument-hint": "[--dry-run]"
+  }
+ ],
+ "agents": [],
+ "modes": {
+  "100644": 154
+ },
+ "files": {
+  ".claude-plugin/plugin.json": "c0371d13db5f29c6485bf5887291f2dd532931770f43eee5b0487b2ca87a03ed",
+  ".codex-plugin/plugin.json": "d3c9c1133b1358649057aa2f968d172e35250130a81a6779ccee0a748c12d57b",
+  "LICENSE": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+  "README.md": "2216c99007964cb4e797b57e4bca435ab717228c309fd92d18f9d2dec815f76f",
+  "adapters/claude-commands/cleanup-config.md": "f443cc076730b0751dd66baa7290685032df04a4b734de2595fe68da0eb6d137",
+  "adapters/claude-commands/sync-map-delete.md": "46588ef8e810f5dfc5a8719dac1fb3bba896274dd16ec5c4afb594743f4f08e2",
+  "adapters/claude-commands/sync-map-list.md": "4de1d77d63b11472fdda272d206c323019ef50445c247e8fcaa1fa38a05b0f9a",
+  "adapters/claude-commands/sync-map-set.md": "0b9cba4c85bba3e39881955fa254d3611de21de3aa98c2bfe778701baff48a3f",
+  "adapters/claude-commands/sync-pull.md": "b853e1837f8565dceb8bdf6952c88dbd0543dc8b1cdef16fa3a6342cabc54342",
+  "adapters/claude-commands/sync-push.md": "a044864d36c9c80ba7ab6ef086a4cd77b8acb1a64fc7d8df2b82d67effe2427c",
+  "adapters/claude-commands/update-all.md": "3c183a075749d9d8d35a19f95582fa7c1f792713fe7b50e0267b6c1d8712201b",
+  "adapters/claude-commands/update.md": "de0bad350dbee786732a8e36729f076798f72375c2145027592fd46a63b29b05",
+  "references/CLAUDE.md": "20921a4e625a5a56952810f92d4b0ebb731f7c1f5977957fc386061a6985bfee",
+  "references/README.md": "48c5d3c5b0713ce7ea0dc01c8c8b901bde29acc26c6f6c0d60dc1963d0c135cc",
+  "references/cleanup-preview.md": "4987d8dfdc36dccbcd38eba9fa804afee49967612564ea2388fe18b5067b96b8",
+  "references/hosts/CLAUDE.md": "145e7627711f2109bdb758d5714a55824362eb20704ba19e77d7c3edac75d3b7",
+  "references/hosts/claude-code.md": "c5e4d89ffc4d5b4940b109ca5f82449ed2470d6541f0c21d191e1ce3df258dc5",
+  "references/hosts/codex.md": "daebfa3727c345793b2702b57bb1446e94ddd05ddc476d682b0b3db79dca6cfa",
+  "references/portable-settings.md": "02d5a8c7bde17301b6e0ce8f05e2b2304cccf3497afd859bcee5651b123c0843",
+  "references/scripts/CLAUDE.md": "f0677ab3767572ebfac02777e9e2de72e6bf431101b5a031541b992155302095",
+  "references/scripts/cleanup/cleanup-config.mjs": "795be85500bc45435413ff3877470726f46223d622b51379b9fc83797dac5b6c",
+  "references/scripts/cleanup/cleanup-preview.mjs": "1ffa23a6306075d7f357e42cc056e482db5d900138432fef7e8d925777777c7e",
+  "references/scripts/sync/sync-settings.mjs": "c093090b7877fe29bb9bc18a9c006f9e246d303790787d4af1fff92d08984466",
+  "references/scripts/update/codex-update.mjs": "1cd5c9474afd28a0a17bd8a99d9d5ee3aa5f8d78ebf73fd2e30dffcd0bc8cdd4",
+  "references/scripts/update/enabled-plugins.mjs": "b787babfaa3f6548d56f8e94198b315f32e8691bf68c8f15f328716187053014",
+  "skills/cleanup-workspace/README.md": "35593cc7b2d3036e36d3181452b741d127cd532067c081e25b2f0c1b03c72d3a",
+  "skills/cleanup-workspace/SKILL.md": "7d234309fd41187a93f51900a329c8ff5e03634e00aa0569f0005555e16ef148",
+  "skills/cleanup-workspace/evals/README.md": "8bdbd5f6190f855315e7c6affcedef0a19db2467662e91b15e58aa43141f0fce",
+  "skills/cleanup-workspace/evals/case-01_dry_run.md": "60360b87b378c44faadc58c7c15147f7c34f7a923af7ed021493cafac1d338b0",
+  "skills/cleanup-workspace/evals/case-02_interactive_approve.md": "a515fadcbfb324433c25e377e2b9d7ed31f85bdae400dbd9b64195a9a17082e6",
+  "skills/cleanup-workspace/evals/case-03_interactive_cancel.md": "aadd876b37dbe544322f2fce7cd546b65c1bff83c7a488671f0285fe0df9eea3",
+  "skills/cleanup-workspace/evals/case-04_non_interactive.md": "e1d0a86d918509ae3ddf571a3d7bd240dd6f58938050f671cd87577f624ea25f",
+  "skills/cleanup-workspace/evals/case-05_scope_global.md": "d7f13be59292d0fe2ab49357da7f223dad095d4c95b3dff67367f5310ec30a58",
+  "skills/cleanup-workspace/evals/case-06_keep_recent.md": "ce01216a3a3118802899b3bed45c0b2db005763ec477a44a72d0f0e98db2254d",
+  "skills/cleanup-workspace/evals/case-07_no_candidates.md": "208e2af13282a23cb45a4abae381df4304f1edeb29eb64c48883e1c6e3f637a4",
+  "skills/cleanup-workspace/evals/case-08_validation_fail.md": "b1e7960272ea1a3bde4b69309c0bd1dc3750709b2adfbc62a976a6ff77592a5f",
+  "skills/cleanup-workspace/evals/case-09_active_session.md": "c6812d8582090c40c3d8115efe044d75e4a2f3543aba3ee9548c57891b5e61c1",
+  "skills/cleanup-workspace/evals/case-10_include_tmp.md": "935b45c24d9212fe87da2e90f385d2a0ed7f89f47e502a56d6d4ce7c6c4f6939",
+  "skills/cleanup-workspace/evals/case-11_dry_run_overrides_yes.md": "dc2bd5f332e83fa23d2aa976c973d58f106fe33cd6a0868e7d8be449a42839e5",
+  "skills/cleanup-workspace/evals/case-12_symlink_skipped.md": "2f457d9243cfbe7c4c3390c99fbced00bcdc29e78301b549b0823f38a7728415",
+  "skills/cleanup-workspace/evals/case-13_config_show.md": "d8c99765759f9408c3fcf4001147558741176d83c2e445ee6ac795ebd45cdb6d",
+  "skills/cleanup-workspace/evals/case-14_config_set.md": "91ddf2dba55e507c075aee0581703d63daafb969624089e36163bb7225e583e7",
+  "skills/cleanup-workspace/evals/case-15_progress_md_fallback.md": "ca6280173014e62fb6936d0bc4e77fdf7e423e114ae3d929f858428cb97a0a1f",
+  "skills/cleanup-workspace/evals/case-16_config_interactive_mode.md": "9f15d446ff947e0a6b1274bf39e0b60f4bed53b88a88f8fbcbb628169f7dfcfc",
+  "skills/cleanup-workspace/evals/case-17_scope_project.md": "1aeae887361c8c2f864f967729eea573d14087966a3ac3a14881f45308ae6c8a",
+  "skills/cleanup-workspace/evals/case-18_scope_both_dedup.md": "13e215f8f867460170be300ecbefa6cd8ef4fc86a8c0cba51c38a3d51d32d7b4",
+  "skills/cleanup-workspace/evals/case-19_partial_delete_failure.md": "d490aa6749d955bb95e733cc7a3f34bda5e33109fd106d1506c2fafa29d30e67",
+  "skills/cleanup-workspace/evals/case-20_shared_preview.md": "bd3e6b006ed3857c7c080a8edac6a210ab2529d82a46c4e5dc306d8010f8cef4",
+  "skills/cleanup-workspace/evals/case-21_config_stale.md": "94643e3ccb1bab8cf22ebb9c4609637f7884069208c39d26fd3bfaa2be5784b8",
+  "skills/cleanup-workspace/evals/case-22_config_apply.md": "082cb1b082a07c4f8ac1b56991bf6ab7818ae6de2b91d37e5dd94f5af41e614f",
+  "skills/cleanup-workspace/evals/case-23_unsafe_workspace.md": "0c8479a54e23a5b9fe5219180bb88b7c8b3c12a97e0304a6ec0c32315a68f410",
+  "skills/cleanup-workspace/references/procedures.md": "e07ad7d1dcd6084c0164b53d353773b5d30c8e6c2267e7199b4857e86a2e5130",
+  "skills/cleanup-workspace/references/safety.md": "3eb54f9b149946c3f0756fe57734cb2084e200f2a69ca893d85f762c8079e220",
+  "skills/cleanup-workspace/references/scripts/cleanup/cleanup-config.sh": "1f5eb343a03ac1d0fe9fe8d90dacf527fb4a21db2b768c14b9cd17007eee4df4",
+  "skills/cleanup-workspace/references/scripts/cleanup/cleanup.sh": "a747ee09b769da356b127c84d7fe92bfc4713d1dcc99a5e26048564883dcd52e",
+  "skills/plugin-updater/README.md": "43ef466908fd90199b67414177085a00acca4f4190251ea525546e7bcee04b66",
+  "skills/plugin-updater/SKILL.md": "d32a34250e24ab7f8042c511147e31701b5370c89a5955d369f93d1a77139903",
+  "skills/plugin-updater/evals/README.md": "6565542adf5d51a5c4c2b8b3c90ca9217bfb30a0ebc5e3b632ec12667a42a1d1",
+  "skills/plugin-updater/evals/case-01_dry_run.md": "c3a2ab8404e803ffc3cc7fc1a111b2ff472d95322da99c00bb75c50f76bb3613",
+  "skills/plugin-updater/evals/case-02_target_current_project.md": "0743c133681a9e659d582e7bb5f93d3f732635c6c068587dec7319ee3f5d30a6",
+  "skills/plugin-updater/evals/case-03_target_all_multi_project.md": "93f51090b2157e8122c066e3f3468850d84900296188cf9a60240f081e38da50",
+  "skills/plugin-updater/evals/case-04_target_current_project_no_repo.md": "480d26f43a7e3f8011f2b7d4b4abf93bf1fb68e00af273f29c82f000fbfeebdf",
+  "skills/plugin-updater/evals/case-05_target_all.md": "9de79f6ad0f2088ff7ca81d3874147abdbadab6b69c476bcce594a756e08367f",
+  "skills/plugin-updater/evals/case-06_invalid_target.md": "d0e04c1c5faeac63d8adbb018b8ccb97da8c4fd2132cfedb160f53610d6e7471",
+  "skills/plugin-updater/evals/case-07_cli_missing.md": "dcf7cd26620027b58335efbc2dfe5a47627451dbc57b6340125d4707e3110722",
+  "skills/plugin-updater/evals/case-08_circuit_breaker.md": "a3fc808a9ac7b4698e97e9b8776a783b3fb58e55c21785df6915424c565be692",
+  "skills/plugin-updater/evals/case-09_phase_g_retry.md": "22f87b977393dd8f0dde077a782389df693e155285512ecd009dd2c8c51d2256",
+  "skills/plugin-updater/evals/case-10_a_sec_secret_isolation.md": "d7a4b576f20cb378b6dc46fc5bf9b4a7dc79e8a79cd91a59e1c1f227316ef0e5",
+  "skills/plugin-updater/evals/case-11_a_sec_fail_closed.md": "f270e0418a0466920512ffcf402ec6c2b987ac83af1e13dff1f12460940cd8c7",
+  "skills/plugin-updater/evals/case-12_a3_project_path_mismatch.md": "b266ffb9d0fa7e85661944a02ae1353d161aa92b3f2ee844b83057f5996650ed",
+  "skills/plugin-updater/evals/case-13_phase_g_6plus_failed.md": "57ad3382b60724b9ad2236f0015486bc262fcc1efe469eee5aba47db8d6c7cf8",
+  "skills/plugin-updater/evals/case-14_xr5_unknown_threshold.md": "2ce4ca76898ddbbc4126bfeddc14a4621d54bbc2a2f1db7802495359cdc0bac1",
+  "skills/plugin-updater/evals/case-15_a3_installed_plugins_oversize.md": "edbca67fb0afd5459579992028722f5aff7b654d2d16d54d5d2fa9d7595debb9",
+  "skills/plugin-updater/evals/case-16_xr5_output_boundary.md": "0c6213d768476c34514bafd88920d94ed13a15a58a4d0cf3176edb5f88be68d4",
+  "skills/plugin-updater/evals/case-17_target_all_projectpath_missing.md": "0667754e6138ffa29095cf6769c368d6e4265a41150256aa9d08c422fb708903",
+  "skills/plugin-updater/evals/case-18_target_all_dry_run.md": "2097d230097553b1148ac4b87812a3ea774d7052a93ff07bf4a85317d7a2f1f2",
+  "skills/plugin-updater/evals/case-19_installed_plugins_empty.md": "41c0d8b4585c4699ba83127b8f21344aadbdd88d0faa137789c871831f7a14dc",
+  "skills/plugin-updater/evals/case-20_target_current_project_dry_run.md": "cdcaaaf0b9dedc246ade1134975593f832b75b30d9f3246c5a2d7875ac8bdc39",
+  "skills/plugin-updater/evals/case-21_target_all_no_repo.md": "69249562ab5ada78d6b0ada0a9366661d71d23a5bfb378fd8b05445cbc722c75",
+  "skills/plugin-updater/evals/case-22_plugin_update_request.md": "e9e7f32b1c26bff618b0f5f73a975ceb597b737cd81a42aa87320d6e7dc474c5",
+  "skills/plugin-updater/evals/case-23_plugin_update_all.md": "78cadd2a659fb8a9e72aacf5ed93970a5435e0e204091e2baf02536471a0515b",
+  "skills/plugin-updater/evals/case-24_a_sec_fail_closed_b.md": "64e6116f337b4b215af956d6898e5198f28a8534376e34adf7c3d158d9fbc673",
+  "skills/plugin-updater/evals/case-25_a_sec_fail_closed_c.md": "db9ebb6273f421632cbf9d5b59d383498a46997145a197e424bcb44b571c86cf",
+  "skills/plugin-updater/evals/case-26_a_sec_fail_closed_d.md": "8d6ae10a3d223c3115f4e7eb444313433f104a87ef99d4b9b3682e536cc56e87",
+  "skills/plugin-updater/evals/case-27_a3_installed_plugins_oversize_b.md": "f213625d48c860c75b4fea600f16c56cbbbc26974fd3c730fbf0951fc0a182fd",
+  "skills/plugin-updater/evals/case-28_codex_scope_not_isolated.md": "ed2ff97f50dcbfb7e36db11bee9117906963abe3775d144ff9a0503cad9cbe10",
+  "skills/plugin-updater/evals/case-29_codex_preview_only.md": "ca80b918d8bfe0b563e3e75c7a18b439cae19f8c5ab0fc4963839c1c087bb0f9",
+  "skills/plugin-updater/evals/case-30_targets_changed.md": "f5a221155559ddeb581ebd2669c5143344336e89d73232419e9751a304967205",
+  "skills/plugin-updater/references/adr-001-002.md": "c3a2acbc02a3fd7dc546564ecc2eb46d4aabad727067ab213aba89e80e7aeaf5",
+  "skills/plugin-updater/references/adr-003-004.md": "f43215d6c328a39bf846cea38150fa0119e61db14a9789c04479358467523bea",
+  "skills/plugin-updater/references/adr-005-006.md": "cbf45843fa6118f5748bd7c214ed479e03355f4f82fda95352be618484243673",
+  "skills/plugin-updater/references/adr-007-008.md": "c14ff36181ae2a4232ed0c0a55644e3d9fc1ec9ebee54ea2106b7b3b26b37144",
+  "skills/plugin-updater/references/adr-009-010.md": "7c986e185f5c1e6c515fdbf21f5766abf92525ee49495b92f597e15b4c45f745",
+  "skills/plugin-updater/references/adr-011-015.md": "956ce3fd99a70631aa5c62a93658c198d4d49ec95c9daa466caeb56ceaf18d2e",
+  "skills/plugin-updater/references/architecture-decisions.md": "f44b5f88e19efc769c1c5f911041f9e2b3e5e830074c83becaa4ecbf1b94139d",
+  "skills/plugin-updater/references/cross-cutting-rules.md": "5a487067d71a6ecc7438787b829b83d6a1dd8dea5e39055b148021f91b25e5d7",
+  "skills/plugin-updater/references/output-errors.md": "42d4f84bf77e90ce5cfac6c5f7e05e447b0edf94a84136bbb9f5b49e778fa2a7",
+  "skills/plugin-updater/references/output-formats.md": "0042736d6060dbd4540730c6c0c37172748dab08ae1285a69e5d28458c98024a",
+  "skills/plugin-updater/references/output-questions.md": "7944889d6dfe4950c26044942439c377952a88f3013680da1402831c89410a15",
+  "skills/plugin-updater/references/output-sanitization.md": "47483f97c1a1f14611ac2728aec3562bb3d03539a1df526de8ac28bda7d6b73d",
+  "skills/plugin-updater/references/phase-flow.md": "537b57e2ed6f193e9707dbb3e308fdf748589106e2d075dfec8bcc8c7de93352",
+  "skills/plugin-updater/references/phase-preflight.md": "b2962fafd6878877f721e6570b84bea633ae004304ed3e7e15ae808b3ee87c9c",
+  "skills/plugin-updater/references/phase-scope.md": "20d5f1a7f0a43cf3b33b811bfa7183f327d5b59e90d6a2bb26e36a696b030c9c",
+  "skills/plugin-updater/references/phase-secret-filter.md": "35195721d73be81f8846237799f05d6e17f1904e89125349f0fc6aab811ab78f",
+  "skills/plugin-updater/references/phase-update.md": "b5124af85832e24c424e3d3611dce7429d2469a88090bad26180552533cc8fc0",
+  "skills/plugin-updater/references/phase-validation.md": "8d9eb4a456551067dd751af4b4d13aa47ace289764be349f82be1e61540dfc0c",
+  "skills/sync-settings/README.md": "769ac30252fdf1c256eab2b4de8d37df7454550ae3f1519d4219d940fee7ca10",
+  "skills/sync-settings/SKILL.md": "d479f5e3a5668274ae88af6b49788d46f386e58c0b27f20a979330a43e60a070",
+  "skills/sync-settings/evals/README.md": "4e45bd2ce71b805ce12492c30f7ea3cf47e12d6aa24669c57c5253eee228083f",
+  "skills/sync-settings/evals/case-01_dry_run_first.md": "e97231cd81d4d86a4e4a279d467cadde300471387ce8f8f0a02f9ebee7e10f97",
+  "skills/sync-settings/evals/case-02_interactive_overwrite.md": "f51dfcff7bb0a1788d2da9767cb77c2a0a0ec71d0ff97f3b2073238e5453b715",
+  "skills/sync-settings/evals/case-03_interactive_cancel.md": "3ae541607f3d37f428d2a2a3055f60ec68ac14f211e0e051c605ec49c68d6bda",
+  "skills/sync-settings/evals/case-04_non_interactive.md": "427f61cbc37ef39172c01ee39e371782d928de84ef014e41ca549e5f33268a02",
+  "skills/sync-settings/evals/case-05_merge_strategy.md": "5d1d78fb86a010a3393e529d23ae6f797a4a31a70c17f9e9862babc4b46984ca",
+  "skills/sync-settings/evals/case-06_skip_strategy.md": "787ee445ad84a16fc450adff4a41e6ea660570e8844a8f0fa8802191b91493e0",
+  "skills/sync-settings/evals/case-07_prune.md": "c83c44eca3f6c9e4a411cc7ffdf1cb841942cd0cd34d0a0d2d58ce0ec3adf4b2",
+  "skills/sync-settings/evals/case-08_credentials_excluded.md": "64b6b9c341caec69d23c982b217b093e45b88013b5763e80f512e8b099a525c1",
+  "skills/sync-settings/evals/case-09_config_reuse.md": "1fa5818f005dce6e33dcc0e51ac12ee6b69c262702084546bf8df107a24218ce",
+  "skills/sync-settings/evals/case-10_no_backup.md": "1d7d46a278428ce5457d17ca4492b518623e4d3dd1a544b8fe3fedfb36769bab",
+  "skills/sync-settings/evals/case-11_backup_failure.md": "4e6d14e7623473644e0cf1e2255021554994d66db2ec9c73ac3f4a929349090d",
+  "skills/sync-settings/evals/case-12_branch_not_found.md": "ad63a5c33cb2d9a62ddc2bf64ca2996c48c7d8302ad48fb43cb2acc161d05ff1",
+  "skills/sync-settings/evals/case-13_map_set_interactive.md": "6ee08b200d116efafbe225a026e3616950a8a7eaae1ac2068eac3daffc7fd358",
+  "skills/sync-settings/evals/case-14_map_set_non_interactive.md": "a2259e637156deffc82f7223937334238afdd48d5159a93180b0fb039e09d4e0",
+  "skills/sync-settings/evals/case-15_map_list.md": "75a817aa1313088c54d5138f473dc3456383ee23492adec7eae9c8b3cb861105",
+  "skills/sync-settings/evals/case-16_map_delete_interactive.md": "3a3cd7e882cf8571b8ffb101f7cc973282d8006f076557054d51539cad6b2b24",
+  "skills/sync-settings/evals/case-17_pull_interactive_strategy.md": "6d7c5c32b8b6d7c7f6fac090becd991c5edec58c8a2bf2752f2dd1446e934bdb",
+  "skills/sync-settings/evals/case-18_push_basic.md": "3730b78e4fa5f3bf4ca69d0a31ebc4152f314bbf3b6a7050518c5650f5154a94",
+  "skills/sync-settings/evals/case-19_dry_run_overrides_yes.md": "e55b89278ca55f0d7836885e31b5af6ea0b766249fa88049404aef16338673a7",
+  "skills/sync-settings/evals/case-20_non_interactive_missing_repo.md": "06fcb610a9f05ab7eefe7e81de5a56678ea22d70e869b1581517b1437124b583",
+  "skills/sync-settings/evals/case-21_invalid_url_branch.md": "02b9e0c39e9799333d0c70846528ad43581a1a700800ccc53845f3016d17f890",
+  "skills/sync-settings/evals/case-22_push_without_yes_cancel.md": "9d48e5fcb8fa77ad879d172ba34803ebc30feccdd57ed7777abd4795a0d077f8",
+  "skills/sync-settings/evals/case-23_push_pr_create_fail.md": "00ec688f5896bf101f4d0c66670052b4d5a8f79b33f8d7b68d05203a1134a09f",
+  "skills/sync-settings/evals/case-24_merge_safety_dangerous_keys.md": "815b5ec5bc7973bee4d4ab6777ba914ecdb86267bb6ef379267b027d5531464c",
+  "skills/sync-settings/evals/case-25_symlink_not_followed_in_sync.md": "4ca37f9834727df1c79d495adae9a554558c4ad17fdef08d54e0b4a840315255",
+  "skills/sync-settings/evals/case-26_map_show.md": "0d645bcd88f8120f87cec995cc82a16716b20b70aa308723d2a17106b1d49c0c",
+  "skills/sync-settings/evals/case-27_invalid_url_branch_b.md": "a6edb7b3b1b9325b99a8ecc38cbaa56721ff06a25c026a03237554778a4464e0",
+  "skills/sync-settings/evals/case-28_invalid_url_branch_c.md": "4b6ed840d146188d9f6735a4f560c6fa38dd6878e21a535169f5ddba825fe7a1",
+  "skills/sync-settings/evals/case-29_invalid_url_branch_d.md": "752848e8ef2fd9a01b48f2ef4d53bcec14fcdd11ca8f8bac145238019cfa27fa",
+  "skills/sync-settings/evals/case-30_merge_safety_dangerous_keys_b.md": "b9c2959d6fe14a9b8b0a4b053c8218ad84872ee334bf8f7719271f9e6f338b16",
+  "skills/sync-settings/evals/case-31_merge_safety_dangerous_keys_c.md": "a401cbba5b8af775344d9502220ba322f0f5dd97bde49bdf7f8802d31e4b62a3",
+  "skills/sync-settings/evals/case-32_symlink_not_followed_in_sync_b.md": "9727fb131100ea0329826b4d9bb94e88c50ea0a26beaf93dc67e9776d9405aab",
+  "skills/sync-settings/evals/case-33_symlink_not_followed_in_sync_c.md": "a453a789020652f3cdd3f322745fa7ebdac07ea417304b97f22fab3618f4bc0a",
+  "skills/sync-settings/evals/case-34_codex_toml_conflict.md": "eb8aa9a45adc4b822f7f8332d9f2a82ed6d620190fea9f0b2c4676d47dad807b",
+  "skills/sync-settings/evals/case-35_claude_initial_protected.md": "60e82ec67f1df4a89f5e86f139368576f9aa653346e313431de35d6424365023",
+  "skills/sync-settings/evals/case-36_prune_empty.md": "5f9f7d65053400c35976875b7acc0c3c897f1c5bc3aee16523cf35dd936bcf9c",
+  "skills/sync-settings/evals/case-37_stale_preview.md": "770acda0818e01ef8b73539fee8cf365e23ec5771aca23f021cdbfd6762bd74f",
+  "skills/sync-settings/evals/case-38_existing_pr.md": "2a24085cbe19c6b0191525b407acfaec99053936c09a3d3c8bf7bf77dde844f0",
+  "skills/sync-settings/references/procedures.md": "b1823366f6674c0a2c5c90b113dc7d9ef15c1770fa0cd90b171f8dfe621e1e4a",
+  "skills/sync-settings/references/safety.md": "36f7afa75f92bcc00fd6a7feeefb21abdd968fce7eaa72ae41a3cca3a5c348fa",
+  "skills/sync-settings/references/scripts/sync/sync-common.sh": "5c15065572724a38e0d7128f6226a206b8a46e4eb341fceff7424c504e23f172",
+  "skills/sync-settings/references/scripts/sync/sync-mappings.sh": "fb486c5321fa12acde08e4b8962cf969ab92f7caa472cf15fb5093aae9fffbec",
+  "skills/sync-settings/references/scripts/sync/sync-push.sh": "75458308448fd6dc80060df3e766aa6866aa01c925b73622779744bf11c4a164",
+  "skills/sync-settings/references/scripts/sync/sync.sh": "5ad40c92cfdbc65c2730f16623d226b9f970d8d41b37fe61c412c7d73374b6d5",
+  "skills/sync-settings/references/strategies.md": "557cbf4b83560762062a2d9015ccffbc709b711e355ea3c536bea8759cf74bfe"
+ }
+}

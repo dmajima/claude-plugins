@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "target": "portable",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Agent Plugins v1.0.0 に対応したクライアント",
+    "minimumVersion": null
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "作業 ID と進捗、作業用の Python 環境の準備、Playwright Test の実走、証跡のアーカイブに使う",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.26",
+      "purpose": "作業フォルダの確認と、解析での変更頻度・差分の取得に使う",
+      "check": "git --version"
+    },
+    {
+      "name": "Python",
+      "command": "python",
+      "minimumVersion": "3.11",
+      "purpose": "実績の記録と集計、手動の手順書、報告書の生成に使う",
+      "check": "python --version"
+    },
+    {
+      "name": "Bash",
+      "command": "bash",
+      "minimumVersion": "4",
+      "purpose": "作業用の Python 環境の準備と、証跡のアーカイブの入口に使う",
+      "check": "bash --version"
+    }
+  ]
+}

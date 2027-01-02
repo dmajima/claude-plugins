@@ -19,7 +19,7 @@ jobs:
   packages:
     # No runner is allocated for a private, internal or unknown repository.
     if: github.event.repository.visibility == 'public'
-    timeout-minutes: 30
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -46,6 +46,27 @@ jobs:
             if [[ "$BASE_SHA" == "$(git rev-parse HEAD)" ]]; then BASE_SHA=$(git rev-parse HEAD^1); fi
           fi
           node tooling/toolkit.mjs check --root . --base "$BASE_SHA"
+
+  former:
+    # The regression tests of the previous structure (plugins/). It is still developed in main, and the runs of main test it.
+    # In the restructuring branch plugins/ is a copy of main, and the job "packages" fails when it is not the imported one.
+    # They go away with the first plugin that is switched to the new structure.
+    if: github.event.repository.visibility == 'public' && github.base_ref != 'restructure/agent-plugins-v1'
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
       - run: node tests/business/paired/controls.mjs
       - name: Test offline fixtures, scoring and the live model boundary
         run: node --test tests/business/transport.test.mjs tests/business/live/controls.test.mjs tests/business/local-only.test.mjs
@@ -175,13 +196,13 @@ jobs:
           if [[ "$PART" == generator ]]; then
             run generator tests/v100/generator/*.test.mjs
           else
-            # The time limits of the launcher are measured while nothing else runs.
-            run time tests/v100/launch/form.test.mjs
+            # The time limits of the launcher and of the hooks are measured while nothing else runs.
+            run time --test-concurrency=1 tests/v100/launch/form.test.mjs tests/v100/hooks/duration.test.mjs
             # A drive letter appears for every program on the machine, and PowerShell reports drives that vanish while it starts.
             V100_DRIVES=1 run drives tests/v100/launch/drives.test.mjs
             # Skipping them on Windows would prove nothing.
             if [[ "$RUNNER_OS" == Windows ]]; then grep -q '"skipped": \[\]' "$RUNNER_TEMP/v100-drives.json" || status=1; fi
-            run others tests/v100/!(generator|launch)/*.test.mjs tests/v100/launch/!(form|drives).test.mjs
+            run others tests/v100/!(generator|hooks|launch|plugins)/*.test.mjs tests/v100/hooks/!(duration).test.mjs tests/v100/launch/!(form|drives).test.mjs
           fi
           exit "$status"
       - name: Refuse to guard when the account has no home directory
@@ -215,9 +236,74 @@ jobs:
           py="$venv/bin/python"
           if [[ -f "$venv/Scripts/python.exe" ]]; then py="$venv/Scripts/python.exe"; fi
           "$py" -m pip install --require-hashes --only-binary :all: -r sources/extension-toolkit/core/scripts/setup/requirements.txt
+          "$py" -I -B tests/validation/actions_policy.py
           "$py" -I -B tests/v100/checks/test_run_checks.py
           "$py" -I -B tests/v100/checks/test_run_evals.py
           "$py" -I -B tests/v100/license/test_license.py
+
+  plugins:
+    # The tests of the plugins in the new structure. They run what is distributed, with the Python packages that each plugin
+    # pins. Nothing is downloaded while they run, and no service, browser or real host is used.
+    if: github.event.repository.visibility == 'public'
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        # project-harness has two runners of its own: its files take turns between them.
+        part: [anaguma, investigation, project-harness-1, project-harness-2, others]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Run the tests of the plugins and count them by number
+        shell: bash
+        env:
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: utf-8
+          PYTHONDONTWRITEBYTECODE: '1'
+          V100_DISPOSABLE_HOME: '1'
+          PART: ${{ matrix.part }}
+          # On Windows the usual temporary folder comes as a short name (RUNNER~1), and Git Bash keeps the first spelling
+          # of it as /tmp. Some tests compare what they made with its real name.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          set -eu
+          shopt -s nullglob
+          shard=()
+          if [[ "$PART" == *-[12] ]]; then shard=("--test-shard=${PART##*-}/2"); PART="${PART%-*}"; fi
+          venv="$RUNNER_TEMP/plugins/.venv"
+          python -m venv "$venv"
+          py="$venv/bin/python"
+          if [[ -f "$venv/Scripts/python.exe" ]]; then py="$venv/Scripts/python.exe"; fi
+          tests=()
+          for source in sources/*; do
+            name="$(basename "$source")"
+            case "$name" in anaguma | investigation | project-harness) part="$name" ;; *) part=others ;; esac
+            if [[ "$part" != "$PART" ]]; then continue; fi
+            for list in "$source"/core/scripts/setup/requirements*.txt; do
+              "$py" -m pip install --quiet --require-hashes --only-binary :all: -r "$list"
+            done
+            if [[ -f "tests/v100/plugins/$name.test.mjs" ]]; then tests+=("tests/v100/plugins/$name.test.mjs"); fi
+            tests+=("tests/v100/plugins/$name"/*.test.mjs)
+          done
+          export V100_PLUGIN_PYTHON="$py"
+          # The browser of the runner. The tests of convert-doc that need one are skipped without it.
+          if command -v google-chrome > /dev/null; then V100_PLUGIN_CHROMIUM="$(command -v google-chrome)"; else V100_PLUGIN_CHROMIUM='C:/Program Files/Google/Chrome/Application/chrome.exe'; fi
+          test -f "$V100_PLUGIN_CHROMIUM"
+          export V100_PLUGIN_CHROMIUM
+          node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./tests/v100/support/summary.mjs --test-reporter-destination="$RUNNER_TEMP/v100-plugins.json" "${shard[@]}" "${tests[@]}"
+          cat "$RUNNER_TEMP/v100-plugins.json"
 
   native-next:
     # The generator must give the same bytes on the next long-term release of Node.js.
@@ -239,7 +325,7 @@ jobs:
   screens:
     # What project-harness does with old projects and with screens. It takes about as long as the job above, so it
     # runs beside it. The tests start very many short processes, which takes longest on Windows.
-    if: github.event.repository.visibility == 'public'
+    if: github.event.repository.visibility == 'public' && github.base_ref != 'restructure/agent-plugins-v1'
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -287,7 +373,7 @@ jobs:
     # The tests of the plugin "investigation", once with the oldest Node.js that its scripts support and once with the
     # version of the other jobs. They start very many short processes. One run can take 13 minutes on Windows, so two of
     # them do not fit in the job "packages".
-    if: github.event.repository.visibility == 'public'
+    if: github.event.repository.visibility == 'public' && github.base_ref != 'restructure/agent-plugins-v1'
     timeout-minutes: 45
     strategy:
       fail-fast: false

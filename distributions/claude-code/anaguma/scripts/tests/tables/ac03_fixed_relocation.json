@@ -1,0 +1,11 @@
+{"ac": "AC-03", "inv": ["INV-46", "INV-47", "INV-49"], "batch": "first", "note": "LD-40（4.2 の 7）。登録簿に固定した保存先が 2〜5 の条件を外れたら、今の cwd で解決し直した保存先で固定し直し、files・chains を消して範囲の確認からやり直す。元の場所は警告（previous）に出し、元のファイルは消さない。fixed は登録簿に固定する場所（repo はリポジトリの相対、home は一時フォルダからの相対のホーム）。excluded はリポジトリの相対 → 除外の状態", "rows": [
+  {"id": "ld40-001", "input": {"fixed": {"kind": "repo", "root": "ws"}, "excluded": {"ws": "excluded"}, "cwd": "plain"}, "expect": {"relocated": false, "kind": "repo", "root": "ws"}},
+  {"id": "ld40-002", "input": {"fixed": {"kind": "repo", "root": "ws"}, "excluded": {"ws": "not_excluded"}, "cwd": "plain"}, "expect": {"relocated": true, "kind": "home", "root": null}},
+  {"id": "ld40-003", "input": {"fixed": {"kind": "repo", "root": "ws"}, "excluded": {"ws": "not_excluded", "ws2": "excluded"}, "cwd": "ws2/sub"}, "expect": {"relocated": true, "kind": "repo", "root": "ws2"}},
+  {"id": "ld40-004", "input": {"fixed": {"kind": "repo", "root": "ws"}, "excluded": {"ws": "unknown"}, "cwd": "ws/sub"}, "expect": {"relocated": true, "kind": "home", "root": null}},
+  {"id": "ld40-005", "input": {"fixed": {"kind": "repo", "root": "tgt"}, "excluded": {"tgt": "excluded"}, "cwd": "plain"}, "expect": {"relocated": true, "kind": "home", "root": null}},
+  {"id": "ld40-006", "input": {"fixed": {"kind": "repo", "root": "ws"}, "excluded": {"ws": "not_excluded"}, "cwd": "plain", "customer": "Acme"}, "expect": {"relocated": true, "kind": "home", "root": null}},
+  {"id": "ld40-007", "input": {"fixed": {"kind": "home", "home": "old-home"}, "excluded": {}, "cwd": "plain"}, "expect": {"relocated": true, "kind": "home", "root": null}},
+  {"id": "ld40-008", "input": {"fixed": {"kind": "home", "home": "home-user"}, "excluded": {}, "cwd": "plain"}, "expect": {"relocated": false, "kind": "home", "root": null}},
+  {"id": "ld40-009", "input": {"fixed": null, "excluded": {"ws": "excluded"}, "cwd": "ws/sub"}, "expect": {"relocated": false, "kind": "repo", "root": "ws", "entry": false}}
+]}

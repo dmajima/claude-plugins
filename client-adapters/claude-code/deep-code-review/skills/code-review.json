@@ -1,0 +1,19 @@
+{
+  "formatVersion": 1,
+  "frontmatter": {
+    "allowed-tools": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Skill",
+      "Agent",
+      "TeamCreate",
+      "TeamDelete",
+      "SendMessage",
+      "TaskCreate",
+      "TaskUpdate",
+      "TaskList",
+      "Write"
+    ]
+  }
+}

@@ -255,6 +255,8 @@ const targetFaults = {
   '知らない種類の制限': ['TARGETS_SCHEMA', data => { data.restrictions = { inspect: ['secret'] } }],
   '試験でないファイルを、試験として同梱する宣言': ['BUNDLE_INVALID', data => { data.bundle = { tests: ['scripts/lib/checks.mjs'] } }],
   '無い試験を同梱する宣言': ['BUNDLE_INVALID', data => { data.bundle = { tests: ['scripts/lib/absent.test.mjs'] } }],
+  '試験でないファイルを含むフォルダを、試験として同梱する宣言': ['BUNDLE_INVALID', data => { data.bundle = { tests: ['scripts/lib'] } }],
+  '無い試験のフォルダを同梱する宣言': ['BUNDLE_INVALID', data => { data.bundle = { tests: ['scripts/lib/tests'] } }],
   '無い資料を複製する宣言': ['BUNDLE_INVALID', data => { data.bundle = { references: [{ from: 'references/absent.md', to: 'skills/inspect/references/absent.md' }] } }],
   'Skill の資料のほかへ複製する宣言': ['BUNDLE_INVALID', data => { data.bundle = { references: [{ from: 'README.md', to: 'references/copy.md' }] } }]
 }

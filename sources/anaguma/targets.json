@@ -1,0 +1,77 @@
+{
+  "formatVersion": 1,
+  "name": "anaguma",
+  "skills": [
+    "audit-config",
+    "audit-deps",
+    "audit-report",
+    "audit-retest",
+    "audit-scope",
+    "audit-static",
+    "maintain-references",
+    "orchestrator-audit"
+  ],
+  "mcpServers": [],
+  "features": [
+    "window-guard",
+    "answer-record",
+    "session-end",
+    "session-start"
+  ],
+  "shared": [
+    "launch"
+  ],
+  "restrictions": {
+    "audit-config": [
+      "internal"
+    ],
+    "audit-deps": [
+      "internal"
+    ],
+    "audit-report": [
+      "internal"
+    ],
+    "audit-retest": [
+      "internal"
+    ],
+    "audit-scope": [
+      "internal"
+    ],
+    "audit-static": [
+      "internal"
+    ],
+    "maintain-references": [
+      "internal",
+      "deny-tools"
+    ],
+    "orchestrator-audit": [
+      "internal",
+      "deny-tools"
+    ]
+  },
+  "dependencies": [],
+  "bundle": {
+    "tests": [
+      "scripts/tests",
+      "scripts/hooks/tests"
+    ]
+  },
+  "targets": {
+    "claude-code": {
+      "required": [
+        "skill:audit-config",
+        "skill:audit-deps",
+        "skill:audit-report",
+        "skill:audit-retest",
+        "skill:audit-scope",
+        "skill:audit-static",
+        "skill:maintain-references",
+        "skill:orchestrator-audit",
+        "hook:window-guard",
+        "hook:answer-record",
+        "hook:session-end",
+        "hook:session-start"
+      ]
+    }
+  }
+}

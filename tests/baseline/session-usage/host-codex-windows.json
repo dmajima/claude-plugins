@@ -1,0 +1,28 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "272adff7944df6ba838d474edb1fe63994a3c0c8",
+  "version": "3.1.10"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "codex-cli 0.180.0"
+ },
+ "discovered": {
+  "skills": [
+   "session-usage:local-usage",
+   "session-usage:usage-report"
+  ],
+  "errors": [],
+  "hooks": [],
+  "warnings": [],
+  "hookErrors": []
+ },
+ "trust": {
+  "before": [],
+  "warnings": []
+ },
+ "results": [],
+ "screens": []
+}

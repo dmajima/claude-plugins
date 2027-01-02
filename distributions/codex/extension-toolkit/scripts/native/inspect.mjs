@@ -1,7 +1,7 @@
 // 配布物（生成した結果か、置いてあるもの）を、ファイルの内容だけから検査する。正本は見ない。
 import { decode, outputOf } from './files.mjs'
-import { checkKind, checkSkillText, checkTexts, testPath } from './model.mjs'
-import { hostNotes, hostWords, mcpSchemaUri, outputRules, schemas } from './rules.mjs'
+import { bundledTest, checkKind, checkSkillText, checkTexts, testPath } from './model.mjs'
+import { hostNotes, hostWords, launchList, launchProblems, mcpSchemaUri, outputRules, schemas } from './rules.mjs'
 import { validateSchema } from './schema.mjs'
 import { findExpansion, findInvisible, isExternal, isText, links, proseLines, resolveLink } from './text.mjs'
 
@@ -19,9 +19,9 @@ export function inspectOutput(target, name, files, report, model = null) {
     const entry = path.split('/')[0]
     if (!rules.allowed.includes(entry)) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`)
     else checkKind(path, root, report, { standard: target !== 'claude-code' })
-    if (/^skills\/[^/]+\/evals\//.test(path) || (testPath(path) && !model?.selection.bundle?.tests?.includes(path))) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`, '評価と試験は配布しない')
+    if (/^skills\/[^/]+\/evals\//.test(path) || (testPath(path) && !bundledTest(model?.selection, path))) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`, '評価と試験は配布しない')
     if (rules.namespace && path.startsWith(rules.namespace + '/') && !path.startsWith(rules.hooks + '/')) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`)
-    if (rules.hooks && path.startsWith(rules.hooks + '/') && !['hooks.json', 'run.mjs'].includes(path.slice(rules.hooks.length + 1))) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`)
+    if (rules.hooks && path.startsWith(rules.hooks + '/') && !['hooks.json', 'run.mjs', launchList].includes(path.slice(rules.hooks.length + 1))) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`)
   }
   for (const path of [rules.manifest, 'README.md', 'LICENSE']) if (!files.has(path)) report.add('LAYOUT_REQUIRED', `${root}/${path}`)
 
@@ -40,7 +40,7 @@ export function inspectOutput(target, name, files, report, model = null) {
     }
   }
   inspectMcp(target, files, root, report)
-  inspectHooks(target, files, root, report)
+  inspectHooks(target, name, files, root, report)
 
   for (const [path, data] of files) {
     if (!isText(path, data)) continue
@@ -122,10 +122,10 @@ function inspectMcp(target, files, root, report) {
   if (value?.$schema !== mcpSchemaUri) report.add('MCP_SCHEMA', where, 'manifest と違う版')
 }
 
-function inspectHooks(target, files, root, report) {
+function inspectHooks(target, name, files, root, report) {
   const { hooks } = outputRules[target]
   if (!hooks || !files.has(`${hooks}/hooks.json`)) {
-    if (hooks && files.has(`${hooks}/run.mjs`)) report.add('HOOK_HANDLER', `${root}/${hooks}/run.mjs`, '登録が無い入口')
+    for (const path of hooks ? [`${hooks}/run.mjs`, `${hooks}/${launchList}`] : []) if (files.has(path)) report.add('HOOK_HANDLER', `${root}/${path}`, '登録が無い')
     for (const path of files.keys()) if (/^scripts\/_shared\/launch\//.test(path) && !usesLauncher(files)) report.add('LAYOUT_FORBIDDEN', `${root}/${path}`, 'フックの無い配布先のランチャー')
     return
   }
@@ -139,8 +139,8 @@ function inspectHooks(target, files, root, report) {
   const seen = []
   for (const { event, group, item } of flat) {
     const line = target === 'copilot' ? item.bash : item.command
-    const shape = /^\/bin\/bash -p "([^"]+)\/scripts\/_shared\/launch\/launch\.sh" (advice|context|lifecycle|guard) "\1\/([^"]+)" ([a-z0-9-]+)((?: "[^"]+")*)$/.exec(line ?? '')
-    if (!shape || shape[3] !== `${hooks}/run.mjs`) {
+    const shape = /^\/bin\/bash -p "([^"]+)\/scripts\/_shared\/launch\/launch\.sh" (advice|context|lifecycle|guard) "\1\/([^"]+)" ([a-z0-9-]+) ([A-Za-z]+)$/.exec(line ?? '')
+    if (!shape || shape[3] !== `${hooks}/run.mjs` || shape[5] !== event) {
       report.add('HOOK_HANDLER', where, `${event} の起動の行`)
       continue
     }
@@ -153,7 +153,10 @@ function inspectHooks(target, files, root, report) {
     else if (same.includes(null)) report.add('HOOK_OVERLAP', where, `${event} の ${shape[4]}`)
     seen.push({ event, feature: shape[4], matcher })
   }
-  for (const path of [`${hooks}/run.mjs`, 'scripts/_shared/launch/launch.sh', 'scripts/_shared/launch/launch.ps1', 'scripts/_shared/launch/entry.mjs']) if (!files.has(path)) report.add('FEATURE_FILE', `${root}/${path}`)
+  for (const path of [`${hooks}/run.mjs`, `${hooks}/${launchList}`, ...['launch.sh', 'launch.ps1', 'entry.mjs', 'reasons.txt'].map(part => 'scripts/_shared/launch/' + part)]) if (!files.has(path)) report.add('FEATURE_FILE', `${root}/${path}`)
+  const list = files.get(`${hooks}/${launchList}`)
+  const wrong = list ? launchProblems(readable(list), name, new Set(seen.map(({ event, feature }) => `${feature} ${event}`))) : []
+  if (wrong.length) report.add('HOOK_HANDLER', `${root}/${hooks}/${launchList}`, `一覧の形（${wrong.length} 行。例: ${wrong[0]}）`)
 }
 
 // 2 つの matcher が、同じ道具に当たり得るか。名前の並びでない正規表現は、相手の名前に当てて確かめる。両方とも正規表現なら、決められないので null。
@@ -165,7 +168,8 @@ function overlaps(a, b) {
   return left || right ? Boolean((right && hits(a, right)) || (left && hits(b, left))) : null
 }
 
-// 手順や部品がランチャーを材料として使うプラグイン（extension-toolkit）では、フックの無い配布先にも置く。
+// 正本の scripts/ は、全ての配布先に同じ内容で入れるので、フックの処理がランチャーの部品を読むプラグインと、材料として使うプラグイン
+// （extension-toolkit）では、フックの無い配布先にも置く。どのスクリプトも使わないのに入っていれば、宣言の誤り。
 function usesLauncher(files) {
   return [...files].some(([path, data]) => !path.startsWith('scripts/_shared/launch/') && isText(path, data) && data.includes('_shared/launch'))
 }

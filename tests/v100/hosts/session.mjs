@@ -10,7 +10,7 @@ import { traceNode } from './trace.mjs'
 
 export const codexModel = 'gpt-5.5'
 const here = dirname(fileURLToPath(import.meta.url))
-const prompt = '検体の手順を進めてください。'
+const usual = '検体の手順を進めてください。'
 const mock = url => ['-c', 'model_provider="mock"', '-c', `model_providers.mock={name="mock",wire_api="responses",base_url="${url}/v1",request_max_retries=0,stream_max_retries=0}`, '--disable', 'unbounded_connection_retries', '-m', codexModel, '-s', 'danger-full-access']
 
 // folder は配布物（または旧構成の plugins/<名前>）のディレクトリ。空白と日本語を含むパスに写して、候補のカタログから導入する。
@@ -39,7 +39,7 @@ export async function openHost(host, folder, { name, env = {}, trust = true, tra
 }
 
 // 1 回の対話を最後まで動かす。{ code, sent（モデルへ送った要求の全文）, shown（利用者に見せる出力）, requests, events, stderr } を返す。
-async function runSession(p, steps, { tools = 'Write,Edit,Bash', args = [], timeout = 150000 } = {}) {
+async function runSession(p, steps, { tools = 'Write,Edit,Bash', args = [], timeout = 150000, prompt = usual } = {}) {
   const model = await mockModel(p.host, steps)
   const line = p.host === 'claude'
     ? ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-hook-events', '--no-session-persistence', '--strict-mcp-config', '--tools', tools, '--allowedTools', tools, '--setting-sources', 'user', '--model', 'sonnet', ...args]
@@ -58,8 +58,8 @@ async function runSession(p, steps, { tools = 'Write,Edit,Bash', args = [], time
   return { code, sent: JSON.stringify(model.requests), requests: model.requests, side: model.side, events, shown, stderr }
 }
 
-// 対話の画面を読む。wait の文字が出るか、時間切れまで待つ。Linux は tmux、Windows は ConPTY（screen.py。V100_PYTHON に pywinpty と pyte の入った python を渡す）。
-async function readScreen(p, steps, wait, { seconds = 90 } = {}) {
+// 対話の画面を読む。wait の文字が出るか、時間切れまで待つ。linger は、出た後も読み続ける秒数（後から出るものを見るため）。Linux は tmux、Windows は ConPTY（screen.py。V100_PYTHON に pywinpty と pyte の入った python を渡す）。
+async function readScreen(p, steps, wait, { seconds = 90, linger = 0, prompt = usual } = {}) {
   const model = await mockModel(p.host, steps)
   const env = { ...p.env, TERM: 'xterm-256color' }
   delete env.NO_COLOR
@@ -76,11 +76,11 @@ async function readScreen(p, steps, wait, { seconds = 90 } = {}) {
     command = [p.exe, '--model', 'sonnet', '--permission-mode', 'acceptEdits', prompt]
   } else command = [p.exe, ...mock(model.url), '-c', `projects={${JSON.stringify(p.cwd)}={trust_level="trusted"}}`, '-a', 'never', prompt]
   try {
-    return windows ? await windowsScreen(p, command, env, wait, seconds) : await tmuxScreen(p, command, env, wait, seconds)
+    return windows ? await windowsScreen(p, command, env, wait, seconds, linger) : await tmuxScreen(p, command, env, wait, seconds, linger)
   } finally { model.close() }
 }
 
-async function tmuxScreen(p, command, env, wait, seconds) {
+async function tmuxScreen(p, command, env, wait, seconds, linger) {
   const quote = text => "'" + text.replaceAll("'", "'\\''") + "'"
   const line = `cd ${quote(p.cwd)} && env -i ${Object.entries(env).map(([key, value]) => `${key}=${quote(value)}`).join(' ')} ${command.map(quote).join(' ')}`
   const socket = 'v100-' + process.pid
@@ -92,16 +92,21 @@ async function tmuxScreen(p, command, env, wait, seconds) {
       await new Promise(done => setTimeout(done, 1000))
       screen = tmux('capture-pane', '-p')
       if (screen.includes(wait)) break
-      if (screen.includes('Use existing model')) { tmux('send-keys', 'Down'); tmux('send-keys', 'Enter') }
+      // Codex の、新しいモデルの案内。今のモデルを選ぶ。混んだ端末ではキーが届かないことがあるので、画面を見ながら押す。
+      if (screen.includes('Use existing model')) tmux('send-keys', screen.includes('› 2. Use existing model') ? 'Enter' : 'Down')
+    }
+    if (linger) {
+      await new Promise(done => setTimeout(done, linger * 1000))
+      screen = tmux('capture-pane', '-p')
     }
   } finally { try { tmux('kill-server') } catch { /* 先に終わっている */ } }
   return screen.split('\n').map(text => text.trimEnd()).filter(Boolean).join('\n')
 }
 
-function windowsScreen(p, command, env, wait, seconds) {
+function windowsScreen(p, command, env, wait, seconds, linger) {
   if (!process.env.V100_PYTHON) return null
   const request = join(p.root, 'screen.json')
-  writeFileSync(request, JSON.stringify({ command, env, cwd: p.cwd, wait, seconds }))
+  writeFileSync(request, JSON.stringify({ command, env, cwd: p.cwd, wait, seconds, linger }))
   return new Promise((done, fail) => {
     const child = spawn(process.env.V100_PYTHON, ['-I', join(here, 'screen.py'), request], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = '', err = ''

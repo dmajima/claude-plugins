@@ -1,0 +1,42 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "52d652d37fe772063d151348b73a566b286e34d3",
+  "version": "0.10.0"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "2.1.358 (Claude Code)"
+ },
+ "discovered": {
+  "skills": [
+   "investigation:investigate",
+   "investigation:orchestrator-investigation",
+   "investigation:recheck-findings"
+  ],
+  "commands": [
+   "investigation:investigate",
+   "investigation:orchestrator-investigation",
+   "investigation:recheck-findings"
+  ],
+  "agents": [
+   "investigation:claim-refuter",
+   "investigation:rival-analyst",
+   "investigation:source-researcher"
+  ],
+  "plugins": [
+   "cc-plugin-agents-md",
+   "cc-plugin-flag",
+   "cc-plugin-flag-gate",
+   "cc-plugin-plugin-authoring",
+   "cc-plugin-privacy",
+   "cc-plugin-verbs",
+   "investigation"
+  ],
+  "mcpServers": []
+ },
+ "trust": null,
+ "results": [],
+ "screens": []
+}

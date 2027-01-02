@@ -1,0 +1,29 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "c9a29fc78b631ec6f7de61158ccc49a5ca03745c",
+  "version": "1.2.15"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "codex-cli 0.180.0"
+ },
+ "discovered": {
+  "skills": [
+   "maintenance:cleanup-workspace",
+   "maintenance:plugin-updater",
+   "maintenance:sync-settings"
+  ],
+  "errors": [],
+  "hooks": [],
+  "warnings": [],
+  "hookErrors": []
+ },
+ "trust": {
+  "before": [],
+  "warnings": []
+ },
+ "results": [],
+ "screens": []
+}

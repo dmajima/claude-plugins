@@ -85,7 +85,8 @@ test('V100-16 旧構成だけのリポジトリは合格し、状態を「旧の
 test('V100-10 作業領域: 追跡済みは不合格、未除外は警告だけ', () => {
   mutate('.gitignore', () => '/.agent/\n', () => rejects('WORK_TRACKED'))
   mutate('.gitignore', text => text + '/.agent/references/README.md\n', () => rejects('WORK_IGNORED'))
-  for (const rule of ['', '/.agent/.local/\n!/.agent/.local/\nprogress.md\n']) {
+  // Git は、CRLF の空行と空白だけの行を、空の規則として読む。末尾が / の場所だけを尋ねると、それに当たって「除外」と答える。
+  for (const rule of ['', '/.agent/.local/\n!/.agent/.local/\nprogress.md\n', 'a/\r\n\r\nb/\r\n', 'a/\n  \nb/\n']) {
     mutate('.gitignore', () => rule, () => assert.ok(passes().items.some(item => item.code === 'WORK_UNIGNORED' && item.severity === 'warning')))
   }
   save('.agent/.local/work/sample/progress.md', 'local')

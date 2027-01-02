@@ -62,8 +62,8 @@
 | `assets/` | 任意 | 含める | その Skill だけが使う静的な素材 |
 | `evals/` | 動作の分岐があれば必須 | 含めない | 評価ケース |
 
-Python の環境を作るスクリプトと `requirements.txt` は、Skill の下に置かない。プラグイン直下の `scripts/setup/` に 1 組だけ置く。
-単体試験（`tests/`、`*.test.mjs`、`test_*.py`）は配布しない。導入先の自己診断に使うものだけ、`targets.json` の `bundle` で宣言する。
+Python の環境を作るスクリプトと `requirements.txt` は、Skill の下に置かない。プラグイン直下の `scripts/setup/` に 1 組だけ置く。スクリプトを共有の正本（`sources/_shared/venv/`）から使うなら、`requirements.txt` だけを置く。
+単体試験（`tests/`、`*.test.mjs`、`test_*.py`）は配布しない。導入先の自己診断に使うものだけ、`targets.json` の `bundle` で宣言する。試験だけを置くフォルダなら、フォルダの名前で書ける。
 
 ### 4.1 SKILL.md
 

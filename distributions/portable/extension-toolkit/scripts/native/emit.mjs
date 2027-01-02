@@ -1,8 +1,8 @@
 // 読み込んだ正本から、配布先ごとのファイル一式を組み立てる。書き出しはしない。
 import { posix } from 'node:path'
 import { byteOrder, decode, json, listDigest, sha256, targetTitles, treeSha } from './files.mjs'
-import { agentOverlayFields, guideMarker, handler, hostNotes, mcpSchemaUri, outputRules, pluginSchemaUri, requirementsMarker } from './rules.mjs'
-import { testPath } from './model.mjs'
+import { agentOverlayFields, guideMarker, handler, hostNotes, launchLines, launchList, mcpSchemaUri, outputRules, pluginSchemaUri, requirementsMarker } from './rules.mjs'
+import { bundledTest, testPath } from './model.mjs'
 import { overlayFrontmatter } from './text.mjs'
 
 const pick = (source, keys) => Object.fromEntries(keys.filter(key => source[key] !== undefined).map(key => [key, source[key]]))
@@ -126,12 +126,14 @@ function emitHooks(model, target, adapter, out) {
   const events = {}
   for (const id of enabled) {
     for (const [event, entries] of Object.entries(adapter.hooks[id])) {
-      const build = item => handler(target, model.name, id, model.features[id], event, item)
+      const build = item => handler(target, id, model.features[id], event, item)
       events[event] = [...(events[event] ?? []), ...entries.map(entry => target === 'copilot' ? build(entry) : { ...pick(entry, ['matcher']), hooks: (entry.hooks ?? []).map(build) })]
     }
   }
   const folder = outputRules[target].hooks
   out.add(`${folder}/hooks.json`, json(target === 'copilot' ? { version: 1, hooks: events } : { hooks: events }), `${adapter.directory}/hooks.json`, 'compose', enabled)
+  const registered = Object.fromEntries(enabled.map(id => [id, Object.keys(adapter.hooks[id])]))
+  out.add(`${folder}/${launchList}`, launchLines(model.name, model.features, registered), `${model.core}/features.json と ${adapter.directory}/hooks.json`, 'compose', enabled)
   if (adapter.files.has('run.mjs')) out.add(`${folder}/run.mjs`, adapter.files.get('run.mjs'), `${adapter.directory}/run.mjs`, 'copy', enabled)
 }
 
@@ -191,7 +193,6 @@ export function emitTarget(model, target, report) {
   const adapter = model.adapters[target]
   const groups = model.classes[target]
   const out = new Output(target, model.name, report)
-  const bundled = new Set(model.selection.bundle?.tests ?? [])
   for (const [id, reason] of Object.entries(groups.reasons)) out.excluded.push({ id, reason })
   const kinds = new Set()
 
@@ -199,7 +200,7 @@ export function emitTarget(model, target, report) {
     const from = `${model.core}/${path}`
     const parts = path.split('/')
     if (['plugin.json', 'features.json', 'mcp.json', 'README.md'].includes(path)) continue
-    const kind = parts[0] === 'evals' || (parts[0] === 'skills' && parts[2] === 'evals') ? 'evals' : testPath(path) && !bundled.has(path) ? 'tests' : null
+    const kind = parts[0] === 'evals' || (parts[0] === 'skills' && parts[2] === 'evals') ? 'evals' : testPath(path) && !bundledTest(model.selection, path) ? 'tests' : null
     if (kind) {
       kinds.add(kind)
       continue
@@ -225,7 +226,7 @@ export function emitTarget(model, target, report) {
       out.add(path, text, from, Object.keys(extra).length ? 'overlay' : 'copy')
       continue
     }
-    out.add(path, data, from, bundled.has(path) ? 'bundle' : 'copy')
+    out.add(path, data, from, testPath(path) ? 'bundle' : 'copy')
   }
   for (const kind of Object.keys(withheld)) if (kinds.has(kind)) out.excluded.push({ id: `files:${kind}`, reason: withheld[kind] })
   for (const { from, to } of model.selection.bundle?.references ?? []) {

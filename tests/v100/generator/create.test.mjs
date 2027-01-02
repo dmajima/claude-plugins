@@ -200,8 +200,7 @@ describe('V100-10(a) 追加（add-*）', { concurrency: 6 }, () => {
     assertUnchanged(before, snapshot(root))
     assertPassed(await guard('control/*/window.json'))
     await assertReleasable(root, '目印つきの守り')
-    const hooks = readText(root, `${output('codex', 'fresh')}/com.openai/hooks/hooks.json`)
-    assert.ok(hooks.includes('.agent/.local/plugins/fresh/control/*/window.json'), hooks)
+    assert.equal(readText(root, `${output('codex', 'fresh')}/com.openai/hooks/launch.txt`), 'plugin fresh\nmarker edit-guard PreToolUse .agent/.local/plugins/fresh/control/*/window.json\nend\n')
   })
 
   test('V100-10(a) 旧構成のままのプラグインには足さず、取り込みを案内する', async t => {

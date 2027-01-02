@@ -1,0 +1,69 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "b290c8d943deb3da8ac45817eaafa1bdb6bf4c1c",
+  "version": "4.5.3"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "codex-cli 0.180.0"
+ },
+ "discovered": {
+  "skills": [
+   "project-harness:bridge-mock",
+   "project-harness:harness-define",
+   "project-harness:harness-init",
+   "project-harness:harness-project",
+   "project-harness:harness-update",
+   "project-harness:local-design",
+   "project-harness:mock-capture"
+  ],
+  "errors": [],
+  "hooks": [
+   {
+    "event": "sessionStart",
+    "matcher": "startup|resume",
+    "timeout": 15,
+    "trust": "trusted"
+   }
+  ],
+  "warnings": [],
+  "hookErrors": []
+ },
+ "trust": {
+  "before": [
+   "untrusted"
+  ],
+  "warnings": []
+ },
+ "results": [
+  {
+   "id": "codex-stale",
+   "repository": "stale",
+   "exit": 0,
+   "hooks": [],
+   "model": {
+    "最終同期から 10 コミット以上進行しています": true,
+    "harness-update": true
+   },
+   "user": {
+    "informational": []
+   }
+  },
+  {
+   "id": "codex-fresh",
+   "repository": "fresh",
+   "exit": 0,
+   "hooks": [],
+   "model": {
+    "最終同期から 10 コミット以上進行しています": false,
+    "harness-update": true
+   },
+   "user": {
+    "informational": []
+   }
+  }
+ ],
+ "screens": []
+}

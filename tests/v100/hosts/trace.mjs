@@ -1,5 +1,5 @@
 // 入口を起こした記録を残す node。PATH の先頭に置くと、配布物のランチャーがこれを見つけて、入口を渡して起こす。
-// 配布物を変えずに、「何も届かない」場面でもフックが動いたことと、その終了コードを確かめられる。
+// 配布物を変えずに、「何も届かない」場面でもフックが動いたことと、その終了コードを確かめられる。種類と機能は、引数の最後の 2 つ。
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,7 +16,7 @@ static class Trace {
     start.UseShellExecute = false;
     Process process = Process.Start(start);
     process.WaitForExit();
-    string record = (args.Length > 2 ? args[1] + " " + args[2] : "?") + " " + process.ExitCode + "\\n";
+    string record = (args.Length > 2 ? args[args.Length - 2] + " " + args[args.Length - 1] : "?") + " " + process.ExitCode + "\\n";
     for (int i = 0; i < 50; i++) try { File.AppendAllText(Path.Combine(here, "calls.txt"), record); break; } catch (IOException) { Thread.Sleep(20); }
     return process.ExitCode;
   }
@@ -31,7 +31,7 @@ export function traceNode(folder) {
     writeFileSync(join(folder, 'real.txt'), process.execPath)
     execFileSync('C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe', ['/nologo', `/out:${join(folder, 'node.exe')}`, join(folder, 'trace.cs')], { windowsHide: true, stdio: 'pipe' })
   } else {
-    writeFileSync(join(folder, 'node'), `#!/bin/sh\n'${process.execPath}' "$@"\ncode=$?\necho "$2 $3 $code" >> '${log}'\nexit $code\n`)
+    writeFileSync(join(folder, 'node'), `#!/bin/sh\n'${process.execPath}' "$@"\ncode=$?\nfor item do kind=$feature feature=$item; done\necho "$kind $feature $code" >> '${log}'\nexit $code\n`)
     chmodSync(join(folder, 'node'), 0o755)
   }
   // 前に読んだ後の記録。[{ kind, feature, code }]

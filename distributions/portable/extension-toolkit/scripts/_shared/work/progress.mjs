@@ -87,8 +87,9 @@ export function answerIn(contents) {
 // --- 日付 ---------------------------------------------------------------------------------------------------
 
 // タイムゾーンを決めているように見える行。箇条書き・表・地の文の先頭に「タイムゾーン」があり、その語で終わるか、空白・コロン・
-// 等号・かっこが続くもの。見出しと、「タイムゾーンの…」のような文は数えない。
-const zoneLike = /^[\s|]*(?:[-*+・]\s*|\d+[.)]\s*)?[|*_`\s]*タイムゾーン[*_`]*(?:[\s:：=＝|(（]|$)/
+// 等号・かっこが続くもの。見出しと、「タイムゾーンの…」のような文は数えない。同じ文字を続けて 2 か所で受けると、長い空白の行で、
+// 時間が長さの 2 乗で伸びるので、2 か所目は、別の文字の後にだけ置く。
+const zoneLike = /^[\s|]*(?:(?:[-*+・]|\d+[.)])[\s|*_`]*|[*_`][\s|*_`]*)?タイムゾーン[*_`]*(?:[\s:：=＝|(（]|$)/
 
 // .agent/project.md の「- タイムゾーン　<IANA 名>」の行。ファイルか行が無ければ日本時間。書き方の違う行を読み飛ばすと、案件の
 // 指定に気付かずに日本時間を使うことになるので、止まる。
@@ -131,8 +132,9 @@ export function firstContents({ goal, branch, head, now, gitignore }) {
 }
 
 // 更新のたびに末尾に足す塊と、足した後の本文。改行コードは元の本文に合わせる。
-export function addUpdate(contents, { status, done, next, now, artifact, gitignore }) {
-  const lines = ['## 更新', row('状態', status), row('完了', done), row('次の作業', next), row('更新日時', now.toISOString())]
+export function addUpdate(contents, { status, done, decision, next, now, artifact, gitignore }) {
+  const lines = ['## 更新', row('状態', status), row('完了', done), ...(decision ? [row('決定・制約', decision)] : []),
+    row('次の作業', next), row('更新日時', now.toISOString())]
   if (artifact) {
     const href = artifact.split('/').map(name =>
       encodeURIComponent(name).replaceAll('(', '%28').replaceAll(')', '%29')).join('/')

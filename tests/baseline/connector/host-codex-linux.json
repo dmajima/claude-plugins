@@ -1,0 +1,35 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "e235974d88652744cfc6bc5f71f1c2c612e89fd8",
+  "version": "3.2.17"
+ },
+ "environment": {
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "node": "24.24.0",
+  "host": "codex-cli 0.180.0"
+ },
+ "discovered": {
+  "skills": [
+   "connector:ailead",
+   "connector:azure",
+   "connector:backlog",
+   "connector:github",
+   "connector:google-workspace",
+   "connector:local-preflight",
+   "connector:projectboard",
+   "connector:render-check",
+   "connector:slack"
+  ],
+  "errors": [],
+  "hooks": [],
+  "warnings": [],
+  "hookErrors": []
+ },
+ "trust": {
+  "before": [],
+  "warnings": []
+ },
+ "results": [],
+ "screens": []
+}

@@ -1,0 +1,80 @@
+{
+  "formatVersion": 1,
+  "name": "deep-code-review",
+  "skills": [
+    "code-review",
+    "code-review-architecture",
+    "code-review-frontend",
+    "code-review-implementation",
+    "code-review-security",
+    "code-review-spec-inference",
+    "code-review-testing",
+    "env-setup",
+    "local-review",
+    "pr-review"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [
+    "work"
+  ],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:code-review",
+        "skill:code-review-architecture",
+        "skill:code-review-frontend",
+        "skill:code-review-implementation",
+        "skill:code-review-security",
+        "skill:code-review-spec-inference",
+        "skill:code-review-testing",
+        "skill:env-setup",
+        "skill:local-review",
+        "skill:pr-review"
+      ]
+    },
+    "codex": {
+      "required": [
+        "skill:code-review",
+        "skill:code-review-architecture",
+        "skill:code-review-frontend",
+        "skill:code-review-implementation",
+        "skill:code-review-security",
+        "skill:code-review-spec-inference",
+        "skill:code-review-testing",
+        "skill:env-setup",
+        "skill:local-review",
+        "skill:pr-review"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:code-review",
+        "skill:code-review-architecture",
+        "skill:code-review-frontend",
+        "skill:code-review-implementation",
+        "skill:code-review-security",
+        "skill:code-review-spec-inference",
+        "skill:code-review-testing",
+        "skill:env-setup",
+        "skill:local-review",
+        "skill:pr-review"
+      ]
+    },
+    "claude-code": {
+      "required": [
+        "skill:code-review",
+        "skill:code-review-architecture",
+        "skill:code-review-frontend",
+        "skill:code-review-implementation",
+        "skill:code-review-security",
+        "skill:code-review-spec-inference",
+        "skill:code-review-testing",
+        "skill:env-setup",
+        "skill:local-review",
+        "skill:pr-review"
+      ]
+    }
+  }
+}

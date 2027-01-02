@@ -1,0 +1,28 @@
+{
+  "name": "maintenance",
+  "version": "2.0.0",
+  "description": "対象と変更内容を事前に確認しながら、利用中の開発環境の保守を支援する",
+  "author": {
+    "name": "dmajima"
+  },
+  "homepage": "https://github.com/dmajima/claude-plugins",
+  "repository": "https://github.com/dmajima/claude-plugins",
+  "license": "MIT",
+  "keywords": [
+    "maintenance",
+    "plugin-update",
+    "marketplace",
+    "auto-update",
+    "cleanup",
+    "workspace",
+    "session",
+    "housekeeping",
+    "sync",
+    "settings",
+    "git",
+    "cleanup-workspace",
+    "sync-settings",
+    "plugin-updater",
+    "update-all"
+  ]
+}

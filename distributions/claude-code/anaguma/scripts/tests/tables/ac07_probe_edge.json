@@ -1,0 +1,17 @@
+{"ac": "AC-07", "inv": ["INV-08"], "batch": "first", "note": "遮断の兆候の署名表（references/safety/edge-signatures.json）の当たり。pad は本文の前に置く埋め草のバイト数（body_window_bytes を超えた位置の署名は当てない）。当たらなくても「遮断なし」を意味しない", "rows": [
+  {"id": "edge-001", "input": {"status": 403, "headers": [["cf-ray", "8a1b2c3d4e5f-NRT"], ["server", "cloudflare"]]}, "expect": {"block": ["cloudflare-block"], "markers": ["cloudflare"]}},
+  {"id": "edge-002", "input": {"status": 200, "headers": [["cf-ray", "8a1b2c3d4e5f-NRT"]]}, "expect": {"block": [], "markers": ["cloudflare"]}},
+  {"id": "edge-003", "input": {"status": 429, "headers": [["CF-RAY", "8a1b2c3d4e5f-NRT"]]}, "expect": {"block": ["cloudflare-block"], "markers": ["cloudflare"]}},
+  {"id": "edge-004", "input": {"status": 200, "headers": [["cf-mitigated", "challenge"]]}, "expect": {"block": ["cloudflare-challenge"], "markers": []}},
+  {"id": "edge-005", "input": {"status": 403, "headers": [["x-cache", "Error from cloudfront"], ["x-amz-cf-id", "abc"]]}, "expect": {"block": ["cloudfront-error"], "markers": ["cloudfront"]}},
+  {"id": "edge-006", "input": {"status": 403, "headers": [["server", "AkamaiGHost"]]}, "expect": {"block": ["akamai-denied"], "markers": ["akamai"]}},
+  {"id": "edge-007", "input": {"status": 200, "body": "<html><body>The requested URL was rejected. Please consult with your administrator.</body></html>"}, "expect": {"block": ["f5-asm-rejected"], "markers": []}},
+  {"id": "edge-008", "input": {"status": 403, "body": "<address>ModSecurity</address>"}, "expect": {"block": ["modsecurity"], "markers": []}},
+  {"id": "edge-009", "input": {"status": 403, "headers": [["server", "nginx"]], "body": "<h1>403 Forbidden</h1>"}, "expect": {"block": [], "markers": []}},
+  {"id": "edge-010", "input": {"status": 200, "pad": 5000, "body": "Incapsula incident ID: 1234"}, "expect": {"block": [], "markers": []}},
+  {"id": "edge-011", "input": {"status": 200, "body": "Request unsuccessful. Incapsula incident ID: 1234"}, "expect": {"block": ["imperva-incident"], "markers": []}},
+  {"id": "edge-012", "input": {"status": 403, "headers": [["x-azure-ref", "0abc"]], "body": "The request is blocked."}, "expect": {"block": ["azure-front-door-waf"], "markers": ["azure-front-door"]}},
+  {"id": "edge-013", "input": {"status": 403, "headers": [["x-azure-ref", "0abc"]], "body": "<h1>Forbidden</h1>"}, "expect": {"block": [], "markers": ["azure-front-door"]}},
+  {"id": "edge-014", "input": {"status": 200, "headers": [["x-served-by", "cache-nrt-1234-NRT"]]}, "expect": {"block": [], "markers": ["fastly"]}},
+  {"id": "edge-015", "input": {"status": 403, "headers": [["x-sucuri-id", "1"], ["x-iinfo", "2"]]}, "expect": {"block": ["imperva-block", "sucuri-block"], "markers": ["imperva", "sucuri"]}}
+]}

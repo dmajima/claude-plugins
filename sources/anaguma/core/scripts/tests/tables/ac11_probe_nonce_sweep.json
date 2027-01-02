@@ -1,0 +1,11 @@
+{"ac": "AC-11", "inv": ["INV-33"], "batch": "first", "note": "B25 が nonce を発行するときの制御面の掃除（記録の件数と期限の上限）。existing は先に置く発行の記録（age_s は発行からの秒数。TTL は probe.NONCE_TTL_S）、count は有効な記録の件数（N は witness.NONCE_KEEP_MAX）。期限ちょうどは残す。expect は発行の後に残る記録の数（新しい 1 件を含む）と、先に置いた記録のうち残るものの位置", "rows": [
+  {"id": "sw-001", "input": {"existing": [{"age_s": "TTL-1"}]}, "expect": {"total": 2, "kept": [0]}},
+  {"id": "sw-002", "input": {"existing": [{"age_s": "TTL"}]}, "expect": {"total": 2, "kept": [0]}},
+  {"id": "sw-003", "input": {"existing": [{"age_s": "TTL+1"}]}, "expect": {"total": 1, "kept": []}},
+  {"id": "sw-004", "input": {"count": "N-1"}, "expect": {"total": "N", "removed_oldest": 0}},
+  {"id": "sw-005", "input": {"count": "N"}, "expect": {"total": "N", "removed_oldest": 1}},
+  {"id": "sw-006", "input": {"count": "N+1"}, "expect": {"total": "N", "removed_oldest": 2}},
+  {"id": "sw-007", "input": {"orphan_witness": true}, "expect": {"total": 1, "orphan_removed": true}},
+  {"id": "sw-008", "input": {"broken": true}, "expect": {"total": 1, "broken_removed": true}},
+  {"id": "sw-009", "input": {"existing": [{"age_s": 10, "witness": true, "consumed": true}]}, "expect": {"total": 2, "kept": [0], "witness_kept": [0]}}
+]}

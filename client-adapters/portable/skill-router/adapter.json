@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "target": "portable",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Agent Plugins v1.0.0 に対応したクライアント",
+    "minimumVersion": null
+  },
+  "display": {
+    "description": "リポジトリのカタログを用途語で検索し、作業に合うスキルの候補を示す"
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "手動の検索（suggest-skill）に使う",
+      "check": "node --version"
+    }
+  ]
+}

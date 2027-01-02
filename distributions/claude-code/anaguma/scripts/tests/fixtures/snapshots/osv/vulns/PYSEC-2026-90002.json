@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.6.0",
+  "id": "PYSEC-2026-90002",
+  "aliases": [
+    "CVE-2026-90002"
+  ],
+  "modified": "2026-11-02T00:00:00Z",
+  "published": "2026-10-02T00:00:00Z",
+  "summary": "合成の勧告（試験用。採らない自由文）",
+  "details": "合成の本文（採らない）",
+  "references": [
+    {
+      "type": "WEB",
+      "url": "https://example.invalid/advisory/PYSEC-2026-90002"
+    }
+  ],
+  "affected": [
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "bb-fixture-yaml"
+      },
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "3.1.1"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N"
+    }
+  ],
+  "database_specific": {
+    "severity": "MODERATE",
+    "cwe_ids": [
+      "CWE-20"
+    ]
+  }
+}

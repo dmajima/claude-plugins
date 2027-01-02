@@ -1,0 +1,69 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "2352cb79af1d8c8420f3c4110836d62d0209f850",
+  "version": "2.2.3"
+ },
+ "environment": {
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "node": "24.24.0",
+  "host": "codex-cli 0.180.0"
+ },
+ "discovered": {
+  "skills": [
+   "skill-router:skill-router",
+   "skill-router:suggest-skill"
+  ],
+  "errors": [],
+  "hooks": [
+   {
+    "event": "sessionStart",
+    "matcher": null,
+    "timeout": 360,
+    "trust": "trusted"
+   },
+   {
+    "event": "userPromptSubmit",
+    "matcher": null,
+    "timeout": 30,
+    "trust": "trusted"
+   }
+  ],
+  "warnings": [],
+  "hookErrors": []
+ },
+ "trust": {
+  "before": [
+   "untrusted",
+   "untrusted"
+  ],
+  "warnings": []
+ },
+ "results": [
+  {
+   "id": "codex-prompt",
+   "repository": "plain",
+   "exit": 0,
+   "hooks": [],
+   "model": {
+    "[skill-router": true
+   },
+   "user": {
+    "informational": []
+   }
+  },
+  {
+   "id": "codex-example",
+   "repository": "plain",
+   "exit": 0,
+   "hooks": [],
+   "model": {
+    "[skill-router": true
+   },
+   "user": {
+    "informational": []
+   }
+  }
+ ],
+ "screens": []
+}

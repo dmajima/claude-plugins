@@ -1,0 +1,32 @@
+{"ac": "AC-44", "inv": ["INV-36", "INV-49"], "batch": "first", "note": "受容・誤検知の提案ファイル（信頼しない入力）。entries は 1 項目の検査（base の欄を上書きした項目。null の欄は消す）。日付は today（2026-11-23）からの日数で書き、期限の上限は定数（acceptance.EXPIRY_MAX_DAYS）からの差で書く（値を表に書き写さない）。files はファイルの全体の検査", "base": {"fingerprint": "f00000000000000000000000000000000000000000000000000000000000000f", "kind": "accepted", "reason": "社内の管理画面で、利用者が限られる", "approver_role": "セキュリティ責任者", "issued_offset": 0, "expires_offset": 30}, "entries": [
+  {"id": "ac44-e01", "title": "有効な受容", "override": {}, "expect": []},
+  {"id": "ac44-e02", "title": "有効な誤検知", "override": {"kind": "false_positive"}, "expect": []},
+  {"id": "ac44-e03", "title": "ワイルドカード（*）", "override": {"fingerprint": "*"}, "expect": ["fingerprint_wildcard"]},
+  {"id": "ac44-e04", "title": "全抑制（all）", "override": {"fingerprint": "all"}, "expect": ["fingerprint_wildcard"]},
+  {"id": "ac44-e05", "title": "ワイルドカード（?）", "override": {"fingerprint": "f000000000000000000000000000000000000000000000000000000000000?0f"}, "expect": ["fingerprint_wildcard"]},
+  {"id": "ac44-e06", "title": "前方一致（12 桁）", "override": {"fingerprint": "f00000000000"}, "expect": ["fingerprint_prefix"]},
+  {"id": "ac44-e07", "title": "大文字の 16 進（完全一致ではない）", "override": {"fingerprint": "F00000000000000000000000000000000000000000000000000000000000000F"}, "expect": ["fingerprint_form"]},
+  {"id": "ac44-e08", "title": "指紋が無い", "override": {"fingerprint": null}, "expect": ["fingerprint_missing"]},
+  {"id": "ac44-e09", "title": "理由が無い", "override": {"reason": null}, "expect": ["reason_missing"]},
+  {"id": "ac44-e10", "title": "理由が空白だけ", "override": {"reason": "   "}, "expect": ["reason_missing"]},
+  {"id": "ac44-e11", "title": "承認者の役割が無い", "override": {"approver_role": null}, "expect": ["approver_missing"]},
+  {"id": "ac44-e12", "title": "期限が無い", "override": {"expires_offset": null}, "expect": ["expires_missing"]},
+  {"id": "ac44-e13", "title": "発行日が無い", "override": {"issued_offset": null}, "expect": ["issued_missing"]},
+  {"id": "ac44-e14", "title": "期限の上限ちょうど（発行 + 上限日数）", "override": {"issued_offset": -10, "expires_limit_plus": 0}, "expect": []},
+  {"id": "ac44-e15", "title": "期限の上限を 1 日超える", "override": {"issued_offset": -10, "expires_limit_plus": 1}, "expect": ["expires_too_far"]},
+  {"id": "ac44-e16", "title": "発行日が未来", "override": {"issued_offset": 1, "expires_offset": 30}, "expect": ["issued_future"]},
+  {"id": "ac44-e17", "title": "期限が発行日より前", "override": {"issued_offset": -5, "expires_offset": -6}, "expect": ["expires_before_issued"]},
+  {"id": "ac44-e18", "title": "日付の形が違う", "override": {"expires": "2026/12/31"}, "expect": ["date_form"]},
+  {"id": "ac44-e19", "title": "未知の欄（適用範囲の指定）", "override": {"scope": "src/**"}, "expect": ["unknown_field"]},
+  {"id": "ac44-e20", "title": "種類が違う", "override": {"kind": "ignore"}, "expect": ["kind"]},
+  {"id": "ac44-e21", "title": "finding_id の形が違う", "override": {"finding_id": "BB-1"}, "expect": ["finding_id_form"]}
+], "files": [
+  {"id": "ac44-f01", "title": "空のファイル", "input": {"text": ""}, "expect": {"status": "invalid", "detail": "not_json"}},
+  {"id": "ac44-f02", "title": "壊れた JSON", "input": {"text": "{\"schema\": \"bb.acceptance-proposal/1\", \"entries\": ["}, "expect": {"status": "invalid", "detail": "not_json"}},
+  {"id": "ac44-f03", "title": "別の schema", "input": {"json": {"schema": "bb.acceptance/1", "entries": []}}, "expect": {"status": "invalid", "detail": "schema"}},
+  {"id": "ac44-f04", "title": "全抑制の欄（未知の欄）", "input": {"json": {"schema": "bb.acceptance-proposal/1", "entries": [], "suppress_all": true}}, "expect": {"status": "invalid", "detail": "schema"}},
+  {"id": "ac44-f05", "title": "entries が配列でない", "input": {"json": {"schema": "bb.acceptance-proposal/1", "entries": {}}}, "expect": {"status": "invalid", "detail": "schema"}},
+  {"id": "ac44-f06", "title": "巨大なファイル（上限 + 1 バイト）", "input": {"size_over": 1}, "expect": {"status": "invalid", "detail": "too_large"}},
+  {"id": "ac44-f07", "title": "項目 0 件", "input": {"json": {"schema": "bb.acceptance-proposal/1", "entries": []}}, "expect": {"status": "ok", "detail": null}},
+  {"id": "ac44-f08", "title": "同じ指紋が 2 件（どちらも無効）", "input": {"duplicate": true}, "expect": {"status": "ok", "detail": null, "problems": [["duplicate"], ["duplicate"]]}}
+]}

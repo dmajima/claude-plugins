@@ -1,0 +1,28 @@
+{
+  "formatVersion": 1,
+  "target": "portable",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Agent Plugins v1.0.0 に対応したクライアント",
+    "minimumVersion": null
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "台帳スクリプト（引用の取り出しと照合、全件の検索、確度の計算、報告書）と、過去の調査の照合に使う。無ければ、引用の照合と確度なしで、会話で答える",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.30",
+      "purpose": "Git で管理されたリポジトリの調査と、サーバーのリポジトリの複製に使う。Git の管理外のフォルダは、無くても調べられる",
+      "check": "git --version"
+    }
+  ]
+}

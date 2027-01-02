@@ -154,7 +154,7 @@ describe('V100-08(a) 守りを出さない配布先の補足', { concurrency: 6 
     assertRejected(await plan(root), 'HOST_NOTES', { where: 'copilot/example/references/host.md' })
   })
 
-  test('V100-08(a) 守りの登録は、失敗のときに止める指定と、目印の引数を持つ', async t => {
+  test('V100-08(a) 守りの登録は、失敗のときに止める指定を持ち、目印は、登録の行でなく、ランチャーの読む一覧に書く', async t => {
     const root = await source(t)
     guard(root, { PreToolUse: ['sessions/active-*.json'] })
     tell(root, 'portable')
@@ -165,7 +165,9 @@ describe('V100-08(a) 守りを出さない配布先の補足', { concurrency: 6 
       const found = items.filter(item => / edit-guard\b/.test(item.command))
       assert.equal(found.length, 1, target)
       assert.equal(found[0].onFailure, 'block', target)
-      assert.match(found[0].command, /launch\.sh" guard "[^"]+run\.mjs" edit-guard "\.agent\/\.local\/plugins\/example\/sessions\/active-\*\.json"$/, target)
+      assert.match(found[0].command, /launch\.sh" guard "[^"]+run\.mjs" edit-guard PreToolUse$/, target)
+      assert.doesNotMatch(readText(root, `${output(target)}/${path}`), /sessions|\.local/, '止めた文と一緒にモデルへ届く行に、記録の置き場所を書かない')
+      assert.equal(readText(root, `${output(target)}/${path.replace('hooks.json', 'launch.txt')}`), 'plugin example\nmarker edit-guard PreToolUse .agent/.local/plugins/example/sessions/active-*.json\nend\n', target)
       assert.equal(items.find(item => / edit-advice\b/.test(item.command)).onFailure, 'continue', target)
     }
   })

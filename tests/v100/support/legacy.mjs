@@ -68,6 +68,9 @@ export function placeFull(root, name = 'full', version = '3.4.5') {
   write(root, `${at}/skills/compose/assets/logo.png`, logo)
   write(root, `${at}/skills/compose/evals/case-01_basic.md`, '# 評価\n\n- 入力: 構成の依頼\n')
 
+  // リポジトリのルートからの綴り。実在するもの、無いもの、似ているが別のもの。
+  write(root, `${at}/skills/compose/evals/case-02_paths.md`, `# 綴り\n\n- node plugins/${name}/references/scripts/report/summary.mjs\n- plugins/${name}/skills/compose/ を見る\n- plugins/${name}/commands/run-full.md。\n- plugins/${name}/references/hosts/claude-code.md\n- plugins/${name}/README.md.\n- plugins/${name}/references/new.md を足す\n- .agent/.local/plugins/${name}/settings.json\n- plugins/mini/skills/mini/SKILL.md\n- import './plugins/${name}/references/scripts/lib/part.mjs'\n- node plugins/mini/references/scripts/x.mjs\n- plugins/${name}/references/scripts/none.mjs\n- <リポジトリ>/plugins/${name}/README.md\n- https://example.com/tree/main/plugins/${name}\n- plugins/${name}-extra/README.md\n`)
+
   write(root, `${at}/skills/keeper/SKILL.md`, '---\nname: keeper\ndescription: 内部用の Skill。compose だけが使う。\nuser-invocable: false\ndisallowed-tools: Write, Edit\n---\n\n# 保管\n\n[決まり](../../references/rules/rule.md) を読む。\n')
   write(root, `${at}/skills/keeper/README.md`, '# keeper\n')
 

@@ -1,0 +1,46 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "c9a29fc78b631ec6f7de61158ccc49a5ca03745c",
+  "version": "1.2.15"
+ },
+ "environment": {
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "node": "24.24.0",
+  "host": "2.1.358 (Claude Code)"
+ },
+ "discovered": {
+  "skills": [
+   "maintenance:cleanup-workspace",
+   "maintenance:plugin-updater",
+   "maintenance:sync-settings"
+  ],
+  "commands": [
+   "maintenance:cleanup-config",
+   "maintenance:cleanup-workspace",
+   "maintenance:plugin-updater",
+   "maintenance:sync-map-delete",
+   "maintenance:sync-map-list",
+   "maintenance:sync-map-set",
+   "maintenance:sync-pull",
+   "maintenance:sync-push",
+   "maintenance:sync-settings",
+   "maintenance:update",
+   "maintenance:update-all"
+  ],
+  "agents": [],
+  "plugins": [
+   "cc-plugin-agents-md",
+   "cc-plugin-flag",
+   "cc-plugin-flag-gate",
+   "cc-plugin-plugin-authoring",
+   "cc-plugin-privacy",
+   "cc-plugin-verbs",
+   "maintenance"
+  ],
+  "mcpServers": []
+ },
+ "trust": null,
+ "results": [],
+ "screens": []
+}

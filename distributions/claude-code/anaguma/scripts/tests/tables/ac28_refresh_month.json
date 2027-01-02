@@ -1,0 +1,8 @@
+{"ac": "AC-28", "inv": [], "batch": "first", "note": "期限が月末・うるう日・年をまたぐときの境界。expiry は reviewed と層から期限を作り（間隔は TIER_DAYS から作る）、期限の前日・当日・翌日の判定を around_due に並べる。reviewed は、今の間隔で期限の前後が月末・2 月 29 日・月初にかかる日を選んだ。点検は必要なときに行うので、次回の予定日（翌月の同じ日）の行は持たない（001〜012 は次回の予定日の行で、出すのをやめたときに除いた）", "rows": [
+  {"id": "ac28-mon-013", "title": "期限が 2028 年 2 月 29 日にかかる（月次）", "input": {"expiry": {"reviewed": "2028-01-25", "tier": "monthly"}}, "expect": {"around_due": ["valid", "valid", "expired"]}},
+  {"id": "ac28-mon-014", "title": "期限が 2027 年 2 月 28 日（うるう年でない月末。月次）", "input": {"expiry": {"reviewed": "2027-01-24", "tier": "monthly"}}, "expect": {"around_due": ["valid", "valid", "expired"]}},
+  {"id": "ac28-mon-015", "title": "期限が 12 月 31 日で翌日が年をまたぐ（月次）", "input": {"expiry": {"reviewed": "2026-11-26", "tier": "monthly"}}, "expect": {"around_due": ["valid", "valid", "expired"]}},
+  {"id": "ac28-mon-016", "title": "期限の前日が 2028 年 2 月 29 日（年次）", "input": {"expiry": {"reviewed": "2027-01-26", "tier": "yearly"}}, "expect": {"around_due": ["valid", "valid", "expired"]}},
+  {"id": "ac28-mon-017", "title": "期限の翌日が 2028 年 2 月 29 日（数年）", "input": {"expiry": {"reviewed": "2025-02-28", "tier": "multiyear"}}, "expect": {"around_due": ["valid", "valid", "expired"]}},
+  {"id": "ac28-mon-018", "title": "確認日が 2028 年 2 月 29 日（月次）", "input": {"expiry": {"reviewed": "2028-02-29", "tier": "monthly"}}, "expect": {"around_due": ["valid", "valid", "expired"]}}
+]}

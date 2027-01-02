@@ -1,0 +1,57 @@
+{
+  "formatVersion": 1,
+  "target": "claude-code",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Claude Code",
+    "minimumVersion": "2.1.295",
+    "surfaces": [
+      "端末",
+      "デスクトップアプリ"
+    ],
+    "requirements": [
+      "Windows では Git Bash が要る。Git Bash の無い Windows は対象外"
+    ]
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "フックの入口、自動推薦の操作（skill-router）、手動の検索（suggest-skill）、作業 ID・進捗に使う。無いと、推薦は出ない",
+      "check": "node --version"
+    },
+    {
+      "name": "Python",
+      "command": "python",
+      "minimumVersion": "3.11",
+      "purpose": "索引作りと採点に使う。標準ライブラリだけで動く。Linux では python3。無いと、推薦は出ない",
+      "check": "python --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.26",
+      "purpose": "保存先が Git の管理下にあるときの確認と、作業 ID・進捗に使う",
+      "check": "git --version"
+    },
+    {
+      "name": "Bash",
+      "command": "bash",
+      "minimumVersion": "4",
+      "purpose": "作業用の Python 環境を作る・消すときだけ使う。Windows では Git for Windows に入っているものを使う",
+      "check": "bash --version"
+    }
+  ],
+  "catalog": {
+    "file": ".claude-plugin/marketplace.json",
+    "id": "dmajima-claude-plugins"
+  },
+  "display": {
+    "description": "プロンプト送信時に available-skills を自動スコアリングしてフック注入で適合スキルを推奨。ロジック編集は対象外",
+    "category": "productivity"
+  }
+}

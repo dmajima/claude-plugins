@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
-import { catalogs, inside, json, read, readBytes, sha256, trackedInWorkArea, tryGit } from './files.mjs'
+import { catalogs, inside, isIgnored, json, read, readBytes, sha256, trackedInWorkArea } from './files.mjs'
 
 export const workArea = '.agent/.local/plugins/extension-toolkit/apply'
 // プロセスの番号が通じる範囲。WSL のホスト名は、既定で Windows と同じなので、OS の種類を混ぜる。Linux では、コンテナごとに番号の空間が分かれる。
@@ -236,7 +236,7 @@ export function applyChanges(root, operation, changes, { same = new Map(), onSte
   const outside = wanted.find(({ path }) => !writable(path))
   if (outside) throw Error(`この道具が書く場所ではない: ${outside.path}`)
   checkArea(root)
-  const ignored = tryGit(root, 'check-ignore', '-q', '--no-index', '--', '.agent/.local/') !== null
+  const ignored = isIgnored(root, `${workArea}/`, `${workArea}/journal.json`)
   const release = lock(root, operation)
   let done = false
   const left = [] // 片付けられなかったもの。変更は済んでいるので、失敗にはしない

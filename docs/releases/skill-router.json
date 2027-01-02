@@ -1,0 +1,49 @@
+{
+  "formatVersion": 1,
+  "plugin": "skill-router",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:33:05Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "2352cb79af1d8c8420f3c4110836d62d0209f850",
+        "version": "2.2.3"
+      },
+      "frozen": {
+        "digest": "b20bbdde1de12798c95e91c8951a2489af4dbe1e415420ac66f0d7bb2b1e24fe",
+        "files": 102
+      }
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T17:38:11Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版を新しく公開する",
+      "items": [
+        "copilot/skill:skill-router",
+        "copilot/skill:suggest-skill",
+        "portable/skill:skill-router",
+        "portable/skill:suggest-skill"
+      ]
+    },
+    {
+      "seq": 3,
+      "type": "correction",
+      "at": "2026-12-26T18:32:49Z",
+      "corrects": 2,
+      "reason": "skill-router スキルを、Copilot CLI 版と標準版で未対応にした。操作する自動推薦がこの 2 つには無いため。公開範囲を広げるのは suggest-skill だけなので、承認待ちを書き直す"
+    },
+    {
+      "seq": 4,
+      "type": "pending",
+      "at": "2026-12-26T18:32:52Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版に、手動の検索（suggest-skill）だけを新しく公開する",
+      "items": [
+        "copilot/skill:suggest-skill",
+        "portable/skill:suggest-skill"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{"ac": "AC-26", "inv": [], "batch": "first", "note": "NSM の集計。fixtures は台帳の今の状態（指摘 20 件）。既定は created_at = 2026-11-23T01:02:03.000Z・first_run_id = run（r20261123T010203Z-1a2b3c4d）。run2 は r20261124T010203Z-2b3c4d5e。regression は [結果, 範囲, 版の確認, 解消の確度]。malformed は no_history（遷移の欠け）か bad_time（日時の欠け）。cases の reported は報告書のある実行（null は全件を報告済みとみなす）、period は利用者の地域（tz）の日付で両端を含む", "fixtures": [
+  {"id": "f01", "state": "fixed", "confidence": "firm", "level": "high", "regression": ["resolved", "staging", "verified", "confirmed"]},
+  {"id": "f02", "state": "fixed", "confidence": "confirmed", "level": "critical", "regression": ["resolved", "local", "declared", "firm"]},
+  {"id": "f03", "state": "fixed", "confidence": "firm", "level": "high", "regression": ["resolved", "static_only", "unverifiable", "firm"]},
+  {"id": "f04", "state": "open", "confidence": "firm", "level": "high", "regression": ["resolved", "staging", "verified", "confirmed"]},
+  {"id": "f05", "state": "fix_pending", "confidence": "confirmed", "level": "high", "regression": ["indeterminate", "static_only", "verified", null]},
+  {"id": "f06", "state": "open", "confidence": "tentative", "level": "critical"},
+  {"id": "f07", "state": "open", "confidence": "firm", "level": "medium"},
+  {"id": "f08", "state": "open", "confidence": "firm", "level": "unrated"},
+  {"id": "f09", "state": "withdrawn", "confidence": "firm", "level": "high"},
+  {"id": "f10", "state": "accepted", "confidence": "firm", "level": "high", "suppression": "accepted"},
+  {"id": "f11", "state": "open", "confidence": "firm", "level": "high"},
+  {"id": "f12", "state": "fixed", "confidence": "confirmed", "level": "high", "regression": ["resolved", "staging", "verified", "confirmed"], "first_run_id": "run2"},
+  {"id": "f13", "state": "open", "confidence": "firm", "level": "high", "malformed": "no_history"},
+  {"id": "f14", "state": "open", "confidence": "firm", "level": "high", "malformed": "bad_time"},
+  {"id": "f15", "state": "fixed", "confidence": "firm", "level": "critical", "regression": ["resolved", "staging", "verified", "firm"]},
+  {"id": "f16", "state": "open", "confidence": "firm", "level": "high", "created_at": "2026-11-30T15:30:00.000Z"},
+  {"id": "f17", "state": "open", "confidence": "firm", "level": "critical", "created_at": "2026-11-01T00:00:00.000Z"},
+  {"id": "f18", "state": "open", "confidence": "firm", "level": "unclassified"},
+  {"id": "f19", "state": "withdrawn", "confidence": "firm", "level": "high", "suppression": "false_positive"},
+  {"id": "f20", "state": "fixed", "confidence": "firm", "level": "high", "regression": ["resolved", "local", "verified", "confirmed"]}
+], "rows": [
+  {"id": "ac26-001", "title": "全件（報告済みとみなす・期間なし）", "input": {"fixtures": "all", "reported": null, "period": null, "tz": "UTC"}, "expect": {"numerator": 4, "denominator": 12, "accepted_in_denominator": 1, "excluded": {"malformed": 2, "out_of_period": 0, "unreported": 0, "withdrawn": 2, "tentative": 1, "below_high": 1, "unrated": 2}}},
+  {"id": "ac26-002", "title": "報告書の前の指摘は分母の外", "input": {"fixtures": "all", "reported": ["run"], "period": null, "tz": "UTC"}, "expect": {"numerator": 3, "denominator": 11, "accepted_in_denominator": 1, "excluded": {"unreported": 1}}},
+  {"id": "ac26-003", "title": "期間の両端を含む（UTC）", "input": {"fixtures": "all", "reported": null, "period": ["2026-11-01", "2026-11-30"], "tz": "UTC"}, "expect": {"numerator": 4, "denominator": 12, "excluded": {"out_of_period": 0}}},
+  {"id": "ac26-004", "title": "タイムゾーンで期間の端を越える（JST では 12 月 1 日）", "input": {"fixtures": "all", "reported": null, "period": ["2026-11-01", "2026-11-30"], "tz": "JST"}, "expect": {"numerator": 4, "denominator": 11, "excluded": {"out_of_period": 1}}},
+  {"id": "ac26-005", "title": "期間の開始の前日（11 月 1 日の指摘は外）", "input": {"fixtures": "all", "reported": null, "period": ["2026-11-02", "2026-11-30"], "tz": "UTC"}, "expect": {"numerator": 4, "denominator": 11, "excluded": {"out_of_period": 1}}},
+  {"id": "ac26-006", "title": "指摘 0 件は未算出", "input": {"fixtures": [], "reported": null, "period": null, "tz": "UTC"}, "expect": {"numerator": 0, "denominator": 0, "value": null}},
+  {"id": "ac26-007", "title": "分母 0（推定と High 未満だけ）は未算出", "input": {"fixtures": ["f06", "f07"], "reported": null, "period": null, "tz": "UTC"}, "expect": {"numerator": 0, "denominator": 0, "value": null, "excluded": {"tentative": 1, "below_high": 1}}}
+]}

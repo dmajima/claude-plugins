@@ -13,7 +13,7 @@
 | `commands/`・`adapters/claude-commands/` | `client-adapters/claude-code/<名前>/commands/` |
 | SKILL.md と役割定義の、ホスト固有の frontmatter | `client-adapters/<対象>/<名前>/` の `skills/`・`agents/` |
 | 直接起動させない・道具を禁止するなどの指定 | `targets.json` の `restrictions`。表せない配布先では、その Skill を未対応にする |
-| 相対リンク、本文の中の置き場の名前 | 新しい位置に合わせて書き換える |
+| 相対リンク、本文の中の置き場の名前、リポジトリのルートからの綴り（`plugins/<名前>/…`。実在するものだけ） | 新しい位置に合わせて書き換える |
 | BOM、CRLF | 取り除く、LF にする |
 
 共通の説明文は Codex 用の文面とし、Claude Code 用は上書きに残す。Codex で一部の Skill だけを公開していた場合は、残りを Codex で未対応にする。標準版と Copilot CLI では、新しく公開する範囲として扱う。

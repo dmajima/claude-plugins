@@ -1,0 +1,49 @@
+{
+  "formatVersion": 1,
+  "name": "maintenance",
+  "skills": [
+    "cleanup-workspace",
+    "plugin-updater",
+    "sync-settings"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [
+    "work"
+  ],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:cleanup-workspace",
+        "skill:sync-settings"
+      ],
+      "unsupported": {
+        "skill:plugin-updater": "クライアントごとの更新の手順が無い。プラグインは、使っているクライアントの方法で更新する"
+      }
+    },
+    "codex": {
+      "required": [
+        "skill:cleanup-workspace",
+        "skill:plugin-updater",
+        "skill:sync-settings"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:cleanup-workspace",
+        "skill:sync-settings"
+      ],
+      "unsupported": {
+        "skill:plugin-updater": "Copilot CLI 用の更新の手順が無い。プラグインは、`copilot plugin` の命令で更新する"
+      }
+    },
+    "claude-code": {
+      "required": [
+        "skill:cleanup-workspace",
+        "skill:plugin-updater",
+        "skill:sync-settings"
+      ]
+    }
+  }
+}

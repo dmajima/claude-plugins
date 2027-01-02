@@ -1,6 +1,19 @@
 {
   "formatVersion": 1,
   "features": {
+    "start-check": {
+      "SessionStart": [
+        {
+          "matcher": "startup|resume",
+          "hooks": [
+            {
+              "type": "command",
+              "timeout": 15
+            }
+          ]
+        }
+      ]
+    },
     "edit-advice": {
       "PreToolUse": [
         {

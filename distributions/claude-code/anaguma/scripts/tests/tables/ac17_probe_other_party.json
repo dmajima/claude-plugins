@@ -1,0 +1,10 @@
+{"ac": "AC-17", "inv": ["INV-28"], "batch": "first", "note": "他者のデータらしき応答の検出（references/evidence/pii-patterns.json の既知の形式だけ）。本文は部品の並びで、合成の値は試験の中で組み立てる（email・phone・card）。件数だけを返し、値を返さない", "rows": [
+  {"id": "pii-001", "input": {"body": ["<p>", {"email": true}, "</p>"]}, "expect": {"counts": {"email": 1}}},
+  {"id": "pii-002", "input": {"body": ["tel: ", {"phone": true}]}, "expect": {"counts": {"phone": 1}}},
+  {"id": "pii-003", "input": {"body": ["card ", {"card": "valid"}]}, "expect": {"counts": {"card_number": 1}}},
+  {"id": "pii-004", "input": {"body": ["card ", {"card": "invalid"}]}, "expect": {"counts": {}}},
+  {"id": "pii-005", "note": "前の数字と合わせた 19 桁は Luhn に通らない。1 文字後ろから探し直してカード番号を見つける", "input": {"body": ["ref 123 ", {"card": "valid"}]}, "expect": {"counts": {"card_number": 1}}},
+  {"id": "pii-006", "input": {"body": ["<html><body>ok</body></html>"]}, "expect": {"counts": {}}},
+  {"id": "pii-007", "input": {"body": []}, "expect": {"counts": {}}},
+  {"id": "pii-008", "input": {"body": [{"email": true}, " / ", {"email": true}, " / ", {"phone": true}]}, "expect": {"counts": {"email": 2, "phone": 1}}}
+]}

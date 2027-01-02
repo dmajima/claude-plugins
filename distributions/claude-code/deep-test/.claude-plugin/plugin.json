@@ -1,0 +1,38 @@
+{
+  "name": "deep-test",
+  "version": "4.0.0",
+  "description": "テスト設計→環境構築→実施→報告→再テストを支援するプラグイン。コードレビューの差分テスト（deep-code-review）とは別",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "keywords": [
+    "test",
+    "testing",
+    "multi-agent",
+    "multi-skill",
+    "test-design",
+    "test-review",
+    "test-execution",
+    "test-report",
+    "unit-test",
+    "integration-test",
+    "system-test",
+    "uat",
+    "performance-test",
+    "security-test",
+    "playwright",
+    "playwright-mcp",
+    "fixture",
+    "test-fixture",
+    "docker",
+    "docker-compose",
+    "test-environment",
+    "e2e",
+    "manual-testing",
+    "exploratory-testing",
+    "yaml-results",
+    "retest",
+    "excel-report"
+  ]
+}

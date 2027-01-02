@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "frontmatter": {
+    "trigger": [
+      "議事録 または minutes を含む作成依頼（データ取得済みの場合）",
+      "connector:ailead / transcript-converter の出力を受けての議事録構成依頼",
+      "文字起こしテキストを直接提示しての議事録構成依頼"
+    ]
+  }
+}

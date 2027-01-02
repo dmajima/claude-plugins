@@ -62,7 +62,9 @@ test('V100-07 配布物に入らない試験だけを変えたときは、知ら
 
   // 導入先の自己診断に使う試験は、配布物に入る。targets.json を読めなければ、入るものとみなす。
   const bundled = tests => JSON.stringify({ formatVersion: 1, name: 'demo', shared: [], bundle: { tests } })
-  for (const [text, expected] of [[bundled(['scripts/checks/self.test.mjs']), demo], [bundled(['scripts/checks/other.test.mjs']), nothing], ['{', demo]]) {
+  for (const [text, expected] of [[bundled(['scripts/checks/self.test.mjs']), demo], [bundled(['scripts/checks/other.test.mjs']), nothing],
+    // フォルダで宣言した試験も同じ。名前の頭が同じだけの、隣のフォルダは別のもの。
+    [bundled(['scripts/checks']), demo], [bundled(['scripts/check']), nothing], [bundled(['scripts/checks/self']), nothing], ['{', demo]]) {
     repository.write({ [selection]: text }).commit(text)
     assert.deepEqual(change(self), expected, text)
   }

@@ -1,0 +1,374 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "189ba9fb61e4413b3cc9dc555e825a8514d79b2c",
+  "version": "2.0.16"
+ },
+ "digest": "fecae3274cb7c851dcb37fc93bc7fd206f7b05b6ff87af7b388e87a9f2da2971",
+ "manifests": {
+  "claude": {
+   "name": "coding",
+   "version": "2.0.16",
+   "description": "対象リポジトリの言語・フレームワークを自動検出し、プロジェクト規約準拠の実装・設計を統括する多言語対応プラグイン。",
+   "license": "MIT",
+   "author": {
+    "name": "dmajima"
+   },
+   "keywords": [
+    "coding",
+    "implementation",
+    "implementation-workflow",
+    "multi-language",
+    "csharp",
+    "python",
+    "javascript",
+    "typescript",
+    "html",
+    "css",
+    "php",
+    "sql",
+    "coding-conventions",
+    "language-profile",
+    "framework-detection",
+    "self-review",
+    "orchestration",
+    "design",
+    "design-workflow"
+   ]
+  },
+  "codex": {
+   "name": "coding",
+   "version": "2.0.16",
+   "description": "対象プロジェクトの規約を確認し、8言語の実装と設計を支援します。",
+   "license": "MIT",
+   "author": {
+    "name": "dmajima"
+   },
+   "skills": "./skills/",
+   "interface": {
+    "displayName": "Coding",
+    "shortDescription": "規約に沿った設計と実装",
+    "defaultPrompt": [
+     "このプロジェクトで適用する C# の規約と根拠を確認してください。"
+    ]
+   }
+  }
+ },
+ "catalogs": {
+  "claude": {
+   "name": "coding",
+   "source": "./plugins/coding",
+   "description": "対象リポジトリの言語・フレームワークを自動検出し、プロジェクト規約準拠の実装・設計を統括する多言語対応プラグイン。",
+   "category": "developer-tools",
+   "author": {
+    "name": "dmajima"
+   },
+   "keywords": [
+    "coding",
+    "implementation",
+    "implementation-workflow",
+    "multi-language",
+    "csharp",
+    "python",
+    "javascript",
+    "typescript",
+    "html",
+    "css",
+    "php",
+    "sql",
+    "coding-conventions",
+    "language-profile",
+    "framework-detection",
+    "self-review",
+    "orchestration",
+    "design",
+    "design-workflow"
+   ]
+  },
+  "codex": {
+   "name": "coding",
+   "source": {
+    "source": "local",
+    "path": "./plugins/coding"
+   },
+   "policy": {
+    "installation": "AVAILABLE",
+    "authentication": "ON_INSTALL"
+   },
+   "category": "Productivity"
+  }
+ },
+ "hooks": {
+  "claude": [],
+  "codex": []
+ },
+ "skills": [
+  {
+   "path": "skills/coding-csharp/SKILL.md",
+   "name": "coding-csharp",
+   "description": "C# のコード実装・構造設計を Microsoft C# 規約とプロジェクト規約優先で支援する言語スキル。「C# で実装して」「この C# を直して」「ASP.NET Core の API を書いて」等で起動する。Use when implementing or structuring C# code. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or other languages (coding-*)."
+  },
+  {
+   "path": "skills/coding-css/SKILL.md",
+   "name": "coding-css",
+   "description": "CSS/SCSS のスタイル実装・設計を Google HTML/CSS Style Guide + BEM とプロジェクト規約優先で支援する言語スキル。「CSS を書いて」「Flexbox でレイアウトして」「レスポンシブにして」等で起動する。Use when implementing or structuring CSS styles. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or markup changes (coding-*)."
+  },
+  {
+   "path": "skills/coding-html/SKILL.md",
+   "name": "coding-html",
+   "description": "HTML のマークアップ実装・構造設計を Google HTML/CSS Style Guide とプロジェクト規約優先で支援する言語スキル。「HTML を書いて」「フォームを追加して」「マークアップを直して」等で起動する。Use when implementing or structuring HTML markup. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or style/logic changes (coding-*)."
+  },
+  {
+   "path": "skills/coding-javascript/SKILL.md",
+   "name": "coding-javascript",
+   "description": "JavaScript（tsconfig なし）の実装・設計を Prettier 既定とプロジェクト規約優先で支援する言語スキル。「JS で実装して」「JS を直して」「Express ルートを書いて」等で起動する。Use when implementing or structuring JavaScript code. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or TS/other languages (coding-*)."
+  },
+  {
+   "path": "skills/coding-php/SKILL.md",
+   "name": "coding-php",
+   "description": "PHP のコード実装・構造設計を PSR-12 / PER とプロジェクト規約優先で支援する言語スキル。「PHP で実装して」「この PHP を直して」「Laravel のコントローラを書いて」等で起動する。Use when implementing or structuring PHP code. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or other languages (coding-*)."
+  },
+  {
+   "path": "skills/coding-python/SKILL.md",
+   "name": "coding-python",
+   "description": "Python のコード実装・構造設計を PEP 8 とプロジェクト規約優先で支援する言語スキル。「Python で実装して」「この Python を直して」「pytest を追加して」等で起動する。Use when implementing or structuring Python code. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or other languages (coding-*)."
+  },
+  {
+   "path": "skills/coding-sql/SKILL.md",
+   "name": "coding-sql",
+   "description": "SQL の実装を広く受け入れられた慣習とプロジェクト独自規約（優先）で支援する言語スキル。MySQL / SQL Server / PostgreSQL の方言に対応。「SQL を書いて」「クエリを最適化して」「マイグレーションを作って」等で起動する。Use when writing or optimizing SQL. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or ORM model code (coding-*)."
+  },
+  {
+   "path": "skills/coding-typescript/SKILL.md",
+   "name": "coding-typescript",
+   "description": "TypeScript の実装・設計を TS 公式+typescript-eslint とプロジェクト規約優先で支援する言語スキル。「TS で書いて」「型エラーを直して」「コンポーネントを書いて」等で起動する。Use when implementing or structuring TypeScript code. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or JS/other languages (coding-*)."
+  },
+  {
+   "path": "skills/orchestrator-coding/SKILL.md",
+   "name": "orchestrator-coding",
+   "description": "リポジトリの実装業務を 6 フェーズで統括する多言語オーケストレーター。言語検出で言語スキル 8 種へ委譲し、プロジェクト独自規約を優先する。「実装して」「機能追加して」「バグを直して」等で起動する。Use when the user requests code implementation or bug fixes. SKIP when design-only (orchestrator-design), 1-3 file single-language tasks (coding-*), or plugin creation (plugin-toolkit)."
+  },
+  {
+   "path": "skills/orchestrator-design/SKILL.md",
+   "name": "orchestrator-design",
+   "description": "対象リポジトリの設計業務（実装なし）を 4 フェーズで統括する多言語オーケストレーター。言語検出で言語スキル 8 種の構造知識を参照し、設計原則 SSOT に基づく設計書を作成する。「設計して」「設計書を作って」「実装方針を検討して」等で起動する。Use when the user requests design documents without coding. SKIP when coding (orchestrator-coding) or single-language advice (coding-*)."
+  },
+  {
+   "path": "skills/project-conventions/SKILL.md",
+   "name": "project-conventions",
+   "description": "対象リポジトリの共通索引と C# など 8 言語の規約から適用値と根拠を報告する。「命名規則を確認」「C# の規約を読んで」「設計前にルールを整理」に使う。Use when resolving project coding conventions. SKIP when implementing code (orchestrator-coding) or editing configuration files."
+  }
+ ],
+ "commands": [
+  {
+   "path": "commands/coding.md",
+   "description": "多言語対応の実装ワークフロー（6 フェーズ）を開始",
+   "argument-hint": "[タスク説明] [--non-interactive]"
+  },
+  {
+   "path": "commands/design.md",
+   "description": "多言語対応の設計ワークフロー（4 フェーズ）を開始",
+   "argument-hint": "[設計対象の説明] [--non-interactive]"
+  }
+ ],
+ "agents": [
+  {
+   "path": "agents/architect.md",
+   "name": "architect",
+   "description": "実装設計の構造妥当性・拡張性・技術的負債・技術選定を評価する読み取り専用アーキテクト。orchestrator-coding の Phase 3（Design）および orchestrator-design の設計フェーズで、大規模・高リスク変更（複数モジュール横断・技術選定・認証等）の設計レビューとして起動される。本エージェントは coding プラグインの実装・設計ワークフロー専用（deep-code-review プラグインにも同名の architect が存在するが、責務・起動文脈が異なるため名前空間 `coding:architect` の指定を推奨。tools 権限自体は両者同一）。",
+   "model": "opus",
+   "tools": "Read, Grep, Glob",
+   "memory_scope": "project"
+  },
+  {
+   "path": "agents/code-implementer.md",
+   "name": "code-implementer",
+   "description": "設計書と適用規約サマリに従って実コードを実装・修正する実装担当エージェント。orchestrator-coding の Phase 4（Implement）で実装量が大きい場合に起動される（言語スキルからは直接起動されない。大規模な依頼は言語スキルが orchestrator-coding へ切替を提案し、その Phase 4 経由で間接的に起動される）。規約準拠のコード変更とローカル検証を行う。レビューは行わない（impl-reviewer が担当）。",
+   "model": "sonnet",
+   "tools": "Read, Grep, Glob, Edit, Write, Bash",
+   "memory_scope": "project"
+  },
+  {
+   "path": "agents/impl-reviewer.md",
+   "name": "impl-reviewer",
+   "description": "実装コードの品質・規約準拠・正確性・基本的なセキュリティを評価する読み取り専用レビュアー。orchestrator-coding の Phase 5（Self-Review）で変更ファイルに対して起動される。コードの修正は行わない（code-implementer が担当）。",
+   "model": "sonnet",
+   "tools": "Read, Grep, Glob",
+   "memory_scope": "project"
+  },
+  {
+   "path": "agents/test-engineer.md",
+   "name": "test-engineer",
+   "description": "変更コードに対するテストの十分性・エッジケース網羅・回帰リスクを評価し、承認範囲内で対象のテスト環境と実行手順を確認できた場合にテストを実行する QA エンジニア。orchestrator-coding の Phase 5（Self-Review）で impl-reviewer と並列起動される。テストの評価・実行までを担当し、テストコードの新規作成は指摘として提案する（実装は code-implementer が担当）。本エージェントは coding プラグインの実装ワークフロー専用（`tools` に Bash を含む。同名の deep-code-review 版エージェントとは権限が異なるため、名前空間 `coding:test-engineer` の指定を推奨）。",
+   "model": "sonnet",
+   "tools": "Read, Grep, Glob, Bash",
+   "memory_scope": "project"
+  }
+ ],
+ "modes": {
+  "100644": 161
+ },
+ "files": {
+  ".claude-plugin/plugin.json": "b36584d918932de7de09a6743401fd796f30f06722358a7d735c57cba60e1f31",
+  ".codex-plugin/plugin.json": "c4a0c6c00ac8160096d8343525d15c34d993e2e18ce2223b0ffc0934f78771c0",
+  "LICENSE": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+  "README.md": "b1058e325d2e296564fb107b654af7b00bab7d854bf36d6c9fad0b34ab7dc1f8",
+  "agents/architect.md": "3a44119d6fbb871497990d3ffb01a7a677c80e7f6da127b1c231dc80e8d88517",
+  "agents/code-implementer.md": "ab0379369ad540cbc1ab245e636172517158ced3497fdc4bbfbcd89c513c9392",
+  "agents/impl-reviewer.md": "6a0e8f3b6607c351f8bccf33c157b3932b7cd1093c9372bf4b7a5c38f3ba7efd",
+  "agents/test-engineer.md": "82e95a7134409d3246b0a81ce76328f59e7f7813dd2278074f3657120eba3dd7",
+  "commands/coding.md": "b7b326c4e8c75c0f9000f658885cc7da77bbe0d1bda9afd9e8a29bc3ae11999b",
+  "commands/design.md": "663efb07e5be4b43fd89efb84526dbab836134e966c102844541e44e2f4bb2c3",
+  "references/CLAUDE.md": "2d523ea6bda1735512313d281fbe5583bb2db87b9062da6f6eb5e0abf2a33a01",
+  "references/README.md": "81c20601a25790f0340a75997067854b066277f9644f565a23c4c9f00e7a7a91",
+  "references/conventions-resolution.md": "f96a9429ad6e5c582d554da4199b78f0eb58a4c017296387f65176bf9f9ffc97",
+  "references/design-principles.md": "95a23da115d69dc63ec41e46ffe762541528871fb164773c8efc3c37ad86b469",
+  "references/frameworks/CLAUDE.md": "b401c7f6f9f0d8a66a926c39d0b237993538abb7dffbfae78fb673cebfdb9073",
+  "references/frameworks/frontend-tooling.md": "55beba1c8c7f9c27f4e7acb02d4a4a528f8e05c69477c387113c98e744512d58",
+  "references/frameworks/node.md": "b8b4cfa0a6cd874838da1b9f077f8ffdc4b101babfb4e6b1d82a6d84633d614e",
+  "references/frameworks/orm.md": "a33dfc82492a7a8aad3bc8f70928dbe68ee3f84db9814035ff09ed814e1f3a42",
+  "references/frameworks/react.md": "c7b0a869e15c8cf09d6ee273b24ec74d3be898c6ccc8e3328269548af484cc27",
+  "references/frameworks/vue.md": "fc18327b8bc7bfa5733a5893f64f848c33bfb672fbdc439ad091d75c1f96c365",
+  "references/language-detection.md": "13ab363251298a4e96db187281bfc3d78100f840451b6780e9e6476e621049ab",
+  "references/language-skill-template.md": "a7359a93d0f2927b727e3535b968931a9ad90532871055cda02d10016d805e67",
+  "references/scripts/CLAUDE.md": "5a848c14d2f8835046a5bcfd3b550076ad7c6227a3caaf380027d6f6ff0a1593",
+  "references/scripts/conventions/read.mjs": "33a4c793c2c4a58eb7c72b49d3e4f3cdf0af3ad32d4b06f8ef9912bdd57ac9e5",
+  "references/skill-index.md": "0c3566b312723e479c0c4ac47ec14201bc70b9952e57f7b18b0dd6f11ec0f068",
+  "references/template/CLAUDE.md": "71a494742be8835dbd2af4eb0930371edae3a6504b137999b0c73501827d00d7",
+  "references/template/design-report.md": "7faa20085397c1c31b0499133f9a9c58feedd5c19e33b24a4ace189a0b2217b5",
+  "references/template/file-list.md": "de88cbe0c0a2b25a8f8c26572b1c940459031fbbb47e5fdc5b6bd6580d9ad961",
+  "references/template/impact-analysis.md": "90c41c8aa264e3e783091da456bb3fe3fb86e80ed65e07bb011a7039a5c27c05",
+  "references/template/implementation-design.md": "8a4173124978fea94e97982aca6c35ffd9cad246b86910205ede1807ddbbda6c",
+  "references/template/implementation-plan.md": "341dc89b054fe18552c8731eb41f32365579c6dfb3f8e7ece662f70708734ad1",
+  "references/template/implementation-report.md": "eddbee22ae4774dff1fc35e269314bb53d72c1823d1d48af49b034ba5b6423a7",
+  "references/template/self-review-result.md": "885a3001fac6d87c8d6d01f7b7e4c77746c4a38a42baf0c97ae9ed60d531e401",
+  "references/work.md": "7c44743d961b43fc0831d4fb6730eba50dd5333ae1a176e55ea807b6c0b6f811",
+  "skills/coding-csharp/README.md": "f53f36e3ef05598a05e6f1e6bfa9e1ba6c6afc7804e63ee530df1d941ae2ea73",
+  "skills/coding-csharp/SKILL.md": "6fa0268b9069e83a215474d70ebbcde0cb6a27e8f24ac4779e9502391e5108c3",
+  "skills/coding-csharp/evals/README.md": "8778e977f6f0809158ca26450a1fdf44a685c1d300725b713faa6932e1bae0b1",
+  "skills/coding-csharp/evals/case-01_standalone_basic.md": "d31dae731065a1200dc498fe1ccfcc7e0c4c278d6be1d8d89608206fdecec0af",
+  "skills/coding-csharp/evals/case-02_scope_escalation.md": "23f78984f3186da732b91cff40368a6b3c0b67ba638ca209c9bfe1f5f6f0bd48",
+  "skills/coding-csharp/evals/case-03_non_interactive.md": "92214672c9ca31847f8d95c79610c19767d53e9c2ef726e4dd83f3f83ba5bbb1",
+  "skills/coding-csharp/evals/case-04_convention_conflict.md": "66178c92ff07d5b370c296ab3405a7c30c1684ac30887d23baf06e0f87305f70",
+  "skills/coding-csharp/evals/case-05_reference_only.md": "f56566673e0496f29f41a02d251fe782360e510ec93c21d1aef07d6057bef148",
+  "skills/coding-csharp/references/conventions.md": "396a31f5849ce6f5d56df1e0d44dc96828524e6be8967f9704fa8560dce68946",
+  "skills/coding-csharp/references/frameworks/dotnet.md": "17c2562338ccc253933477100110f40c87a3dfbe4ac023a5906a02eacd0bcab8",
+  "skills/coding-css/README.md": "e5941b302c048bf27cfe33e511e220de0254555212e00dd79dec5f35055c4318",
+  "skills/coding-css/SKILL.md": "dcc98a3c00f75c81c0ac3c2303af1920f8cb533168474be395869e7fadad2b8b",
+  "skills/coding-css/evals/README.md": "aacef5fe9ee888c42297b49c54eedcf5a4a2eee622a8319c2d0d63e4d9ec5626",
+  "skills/coding-css/evals/case-01_standalone_basic.md": "02965c6a8cdd7c935f2c94ac596ab9410f7c67f60135270a11a279e7c36ff1d2",
+  "skills/coding-css/evals/case-02_scope_escalation.md": "3723173bcbf727357d54cba7bb80331ad24d9dc577050e65b51e0ee6e1b73568",
+  "skills/coding-css/evals/case-03_non_interactive.md": "3278ba5aa95a010429bec49871a88d3496c010f3645796e3c3f0ac311e15dd9a",
+  "skills/coding-css/evals/case-04_convention_conflict.md": "947635adb6ef3ce3aafe5a860caa9fcc723f683c75a97ccfa6fc333677a1cd32",
+  "skills/coding-css/evals/case-05_language_boundary.md": "de919051bf27f4b9414dbc743897d8b341c654d3032f11faf43e2a00a2e04bc0",
+  "skills/coding-css/evals/case-06_reference_only.md": "a567edf3a5af175d2fe0d9c763289f1da40f5bfca1cd8c1fc43a883250d424bc",
+  "skills/coding-css/references/conventions.md": "f65daa19a0a2d471605c221a50f58efc7b0dcbbadc1534ef60db9b65723910f5",
+  "skills/coding-html/README.md": "d87610d3166f4718c70003570a92b5af2e67d36665368da8b7739936dc732801",
+  "skills/coding-html/SKILL.md": "83a05022e3fa7889c5a57462890166559f7c60fc65757dc58c7d12a750e33133",
+  "skills/coding-html/evals/README.md": "a3cc94873f9f48f445154db301d89ba74a21796fe03f613bd6098d6dd4923013",
+  "skills/coding-html/evals/case-01_standalone_basic.md": "d8b0e9b8dc8b08ba70fbe5a1e2edcb844b54cc4f4b1ca0433ca8abe18321166c",
+  "skills/coding-html/evals/case-02_scope_escalation.md": "b7b4bf419b9a14a288afcc06685353bc947c45f12f1068f1688f228839bc7fb6",
+  "skills/coding-html/evals/case-03_non_interactive.md": "d95a174713ff9036d79fd8d2084ed43c1d52e7cfe42b2d761a50fab282002300",
+  "skills/coding-html/evals/case-04_convention_conflict.md": "644327e248f87279f98e4a3349ae3edf08acf7fc98060a160a2344f04ad46976",
+  "skills/coding-html/evals/case-05_language_boundary.md": "2cb2bca20729a3bcdd98780bbae6dfcd7df4a506803b979b2e2c88c9f3650792",
+  "skills/coding-html/evals/case-06_framework_template.md": "9f5ed69ece1d4e601728131984953483fe40226021a0dc85d3f61a75facca55c",
+  "skills/coding-html/evals/case-07_reference_only.md": "429b2e6f0881b33138c270a0bd0d69e9ab0c98d1e8eb2b9d3094bdff13e692b7",
+  "skills/coding-html/references/conventions.md": "19d845d4b9cee9a5cb5bab34ea6e012d3ba6cab8b8ab6e31412519186bfddbce",
+  "skills/coding-javascript/README.md": "3af4d004ab93cfbf924b439e97ea0f620eb3dd4834e635d05d6832654abad1a9",
+  "skills/coding-javascript/SKILL.md": "26b0324262f675abc5564dceff0337771451bea044c305f27c59a2635b764681",
+  "skills/coding-javascript/evals/README.md": "0e55da2b3148749ef00ef68f6e9f6b6cadf43a39f20d48ea819d92212d95ccd8",
+  "skills/coding-javascript/evals/case-01_standalone_basic.md": "ea8d0967c1134dc815680953707430f9a3a72e6f3886588bbf18c6803f5ebe88",
+  "skills/coding-javascript/evals/case-02_scope_escalation.md": "01582f8c3c081b7c4ad2e0756b06aa7ba4271821ae3c777e0b0ed1438501d535",
+  "skills/coding-javascript/evals/case-03_non_interactive.md": "d5bf313da557a1850ba450f4cdd11125360751a467e5526e70506154d8586669",
+  "skills/coding-javascript/evals/case-04_convention_conflict.md": "687f90605bb2285660bcbd46b9b656e58df812951d679acd835d64356f3a5426",
+  "skills/coding-javascript/evals/case-05_language_boundary.md": "c12ce14a62d2ea9ff35cf832c57ed7e66ec432406b31978b1b7170a0c05b76a7",
+  "skills/coding-javascript/evals/case-06_reference_only.md": "01238aa6942829a7abdbcee860ae057f1e3a1b78da7fffa2c4c5a0670ef90029",
+  "skills/coding-javascript/references/conventions.md": "56595905d056ab9b484e81197aff324b5492481e088d2b40de90d6409d1d2949",
+  "skills/coding-php/README.md": "c3597ba9482dda5d89c6466745a0df3a1cb0b2fd4bcb9b487ffa75f03db995c9",
+  "skills/coding-php/SKILL.md": "48818e25bf9149d10de6822d2e5fe7d56b8c16502bf63254d522f7c7c4f90cae",
+  "skills/coding-php/evals/README.md": "30c16f56ef882f13a371d3ddb5e4576934aed82a6e0726e14b697ac49a5da495",
+  "skills/coding-php/evals/case-01_standalone_basic.md": "b98894fc6662d5fc224081cac69557b566469102ca39700d83ada09b96700b5e",
+  "skills/coding-php/evals/case-02_scope_escalation.md": "a085b91c391c540e0ed8b1643f8cffd0bbff100205ae9ce596cb3a22c6295e06",
+  "skills/coding-php/evals/case-03_non_interactive.md": "ae9cd16e6a36d6c0eed608383f27b9856a7c81a080c2530da9354440528c9982",
+  "skills/coding-php/evals/case-04_convention_conflict.md": "c14172119f46ac2c3000c55f0c59f896eb1a679388ad638ff155c50259a57e7c",
+  "skills/coding-php/evals/case-05_wordpress_wpcs.md": "91e77750f4ee32ca21cf3ec2a79a208a7f54619e623ef5c600bc79232234fac6",
+  "skills/coding-php/evals/case-06_reference_only.md": "984058447ebbc1527e6adb36f874a23a295c0f8a81616b337f02bab2479f572b",
+  "skills/coding-php/references/conventions.md": "ced4bdb65515a2221a367c0c9443c9902f79b008245425c078b8d62c7e8e268d",
+  "skills/coding-php/references/frameworks/php-web.md": "da1830c2a011ae84439d648b8a17f783c00b77075bd1ce438fd3dfb0003c2487",
+  "skills/coding-python/README.md": "a70e7ceb2172dbafc0a67aa8b9c07ad64b8b092dc4cbb0c8cf041bcd6ddebd22",
+  "skills/coding-python/SKILL.md": "0ea9987c6fba5ad5e7648f03d43f77b5f56a7aaca75dbf829d979abacf7a3868",
+  "skills/coding-python/evals/README.md": "4c7dd928a50eda4a2c31e641f1eb5319ceb66380615961c555ec5043cb1c2b1b",
+  "skills/coding-python/evals/case-01_standalone_basic.md": "20bc9044ae9d87496a91a3aa7e246daf08dbae82d9fa4deea4973be0b5ff7457",
+  "skills/coding-python/evals/case-02_scope_escalation.md": "4f3bd09975918b370dd4bc095334106b73a36e06557dc4239a699267b683b2b2",
+  "skills/coding-python/evals/case-03_non_interactive.md": "f52c1ef9f098e867cb484fe8ca4bd3853b282644dd6e4a87a487ef552c7947da",
+  "skills/coding-python/evals/case-04_convention_conflict.md": "1923913e48333f1908a4f5d6d0b08bff2ee3f21749e8b3df1b3c7a31933998ae",
+  "skills/coding-python/evals/case-05_framework_detection.md": "52b8e9eeaab000d1860ee7da67e61505bd9caf87128df3566cead1462d3ccbde",
+  "skills/coding-python/evals/case-06_reference_only.md": "48fe1929ab29620569737517aaf2276371b50080178bdcca991892842aff2beb",
+  "skills/coding-python/references/conventions.md": "f5e7cd8bc4c89af992af19c6f8b2504f50d5c6056fa42f3cea4094faef508d52",
+  "skills/coding-python/references/frameworks/python-web.md": "f7803d570a83811ca580eb71ddb5666123b6c67ee2e79ec91f654d9699531d62",
+  "skills/coding-sql/README.md": "4aad68b08b7e52ff16e381d618964c3c7f8736080b764c5d772fb1ededf5ba09",
+  "skills/coding-sql/SKILL.md": "445a7150773aeb23d93af5ba0328418068c7cb6b2b37ecb2c36aff252abaa691",
+  "skills/coding-sql/evals/README.md": "d67c37fa4a61e2829854b4f90b5416ddebefe0c6f494caacfd86f5f4be921857",
+  "skills/coding-sql/evals/case-01_standalone_basic.md": "857019161c18c9dda80f8bd692bc733680a7fa3acb822a8acd90606596a163c1",
+  "skills/coding-sql/evals/case-02_scope_escalation.md": "6279b0ef87f4643f9546b8853fedaef361d90099a0b39579521afa911e0c06ad",
+  "skills/coding-sql/evals/case-03_dialect_unknown_standalone.md": "15d461f8269aa3b8616fbd2263322c8346a60ce88e651b8f0c41ed10fc6c79f2",
+  "skills/coding-sql/evals/case-04_non_interactive.md": "004948774de5977e32d3bcd3d8ba5834ace11c152632e460245f5b586e528523",
+  "skills/coding-sql/evals/case-05_convention_conflict.md": "8cbb180c89a9a664597112304c27de961190be04180c3bc143b0ca13f5a2642a",
+  "skills/coding-sql/evals/case-06_orm_boundary.md": "3ec1f4d683f2cde64de5f9122c2cf807c386ab76d31309d96369f39b3ca35954",
+  "skills/coding-sql/evals/case-07_reference_only.md": "81132f8fc9b7f1eaa397bf39adf5bb7e2b0cfd8ce81919571458cc81a15483e9",
+  "skills/coding-sql/references/conventions.md": "df7d01d3c056332786f3b2481a917c41252e96cfc05c9cb59084ffb4cbd77ce3",
+  "skills/coding-sql/references/mysql.md": "c444a47077c1a23b94b6dd0c1d1f5202a0c6390071b65d0f04d5fe0e088873bb",
+  "skills/coding-sql/references/postgresql.md": "c3d15dbc58a3921c994617f1c88ccb76ea300699a0cbf5be8746a5311766c047",
+  "skills/coding-sql/references/sqlserver.md": "9ca0090472d0996a305cfd34152f4e8f0a12038842e217828af46dfb7e791fd1",
+  "skills/coding-typescript/README.md": "bfe349ec2746aa66df64d7801e170d2df484f67a9cea19db3e5bd4b262cc32d9",
+  "skills/coding-typescript/SKILL.md": "75674674d9d38a35823411709897dd3a8a87a506a9ab11adb4c64bdb59dce046",
+  "skills/coding-typescript/evals/README.md": "6687d50fc61edd76293abb300d73e2a767b87d3acb1e7627f0823f2f86295715",
+  "skills/coding-typescript/evals/case-01_standalone_basic.md": "f81e424b5dd96d87818edac64f6993c585e5c150ea9eb59252788674a50e8528",
+  "skills/coding-typescript/evals/case-02_scope_escalation.md": "e728d1a8fc64aa5a3fd6e2bc46cba0b22d67e773f7c037678cb968533af71f62",
+  "skills/coding-typescript/evals/case-03_non_interactive.md": "78c2be3fe92a966af6e5e5a946a0ae24598639736ec72f2058a12c213e94e738",
+  "skills/coding-typescript/evals/case-04_convention_conflict.md": "7ea92a657b03c5d1829cb3560ce69cd6571640ece8cb3af79c947a60f97095d5",
+  "skills/coding-typescript/evals/case-05_language_boundary.md": "adf6002b74daa3d1f8ce4d819128c55f01b311ea6b6dad594015138d434f9271",
+  "skills/coding-typescript/evals/case-06_reference_only.md": "0d1521c64c04da337d30ab3c45dcdb07686560743f00188d1c3d41082b665bab",
+  "skills/coding-typescript/references/conventions.md": "8b114f2f7c27eb14ae34a0525a5bacdc0fc8599fa8f67fe59cf19ab0879ee3ff",
+  "skills/orchestrator-coding/README.md": "08e3ee6f1fe06c62491b806a997ce627d374e81f9a8e15ce3ec34005d5891061",
+  "skills/orchestrator-coding/SKILL.md": "c093a92274504dd66868a7a2d12eafdf2e9078de5e76a8adca8b187175f73421",
+  "skills/orchestrator-coding/evals/README.md": "70f9cdda00fc7d9719145389b7d8dc79f0ec27be15f86ccbc9aecf76ee0cf785",
+  "skills/orchestrator-coding/evals/case-01_standard_full_workflow.md": "5785d565406ab117966f5cbe58ebd11d4dfb6524c16e6fe57fc38ecaf7faff46",
+  "skills/orchestrator-coding/evals/case-02_quick_mode.md": "55abd6213089023706cecba926aca44023c81e907e52c0388074ce72e0448402",
+  "skills/orchestrator-coding/evals/case-03_project_conventions_override.md": "ce06837b38cc646c64ad76cee54f19c4534abaa32bb38faf1b3d5643d0ea2395",
+  "skills/orchestrator-coding/evals/case-04_unsupported_language.md": "2cd0c3aff763a154d3b8fe4d09e7cfd9703f24a1aea94517dc538d943caf580e",
+  "skills/orchestrator-coding/evals/case-05_monorepo_multi_language.md": "1c6cd9abae37576546306a5d543ac9128c4cb7740b2a4b441cd8061e25b42ba8",
+  "skills/orchestrator-coding/evals/case-06_sql_dialect_unknown.md": "718bbe6607c017f2856fd481f5cddfa3bd985de74c42f2d3f8378e9aa2031bef",
+  "skills/orchestrator-coding/evals/case-07_non_interactive.md": "4a5822412359947344024dee3fd045083b96eed18597a8594fb7c7303956a54b",
+  "skills/orchestrator-coding/evals/case-08_quality_gate_fail_backtrack.md": "726e6a2261feb29f36bd45763dfad64c0ae22221797e54dad27229e3fa234ad3",
+  "skills/orchestrator-coding/evals/case-09_architect_design_review.md": "0106b66080db7dd8ac90fb0905eb2cf21c448298967480f523b10d2f259290a5",
+  "skills/orchestrator-coding/evals/case-10_backtrack_phase5_to_phase4.md": "b530027211b1c97300fee9dd1e2f9bfe14d8b5f4898a1fa3494383a73f219aeb",
+  "skills/orchestrator-coding/evals/case-11_backtrack_early_phases.md": "b98ea0eb3202bc7e6ed506394bdec0d92687a3fdabe1c3d4ba03e6a067dfd970",
+  "skills/orchestrator-coding/evals/case-12_secret_masking.md": "88c05e4807b03a3a6e0bc69188fcb23bf5aa044368cce933ba8e9478b4f32436",
+  "skills/orchestrator-coding/evals/case-13_review_unavailable.md": "0198c246858cd69241ab0bfce393f735dad29e6f670f69a9f53732358f39f956",
+  "skills/orchestrator-coding/evals/case-14_progress_changed.md": "4cdffcc49c03a3755b744a4c5cc2a693987160cfe42cbb7f3d28dd76763d1205",
+  "skills/orchestrator-coding/references/agents.md": "b5b4e1c9ef769b713419629de0062ec7b26797d60c9d2f83d558d97a8df35a1b",
+  "skills/orchestrator-coding/references/workflow.md": "c43cc5d9998054b798f381573f8f44ddc38a4368d55357f1efbe9bb5660a0ef1",
+  "skills/orchestrator-design/README.md": "58da33631228732a109cc0c5b2d5b0fad289736bc55e6d023b781d85f7e3774d",
+  "skills/orchestrator-design/SKILL.md": "9a8744c5e9e947005e4f67be432d1ca5ba83b55e5dbe26838e13542ccef0740a",
+  "skills/orchestrator-design/evals/README.md": "2c6e19247d68aab643a32a8ed16484a7229b624115c521b8485a78088232e8f5",
+  "skills/orchestrator-design/evals/case-01_design_only_request.md": "b32a26f5f48dfe4982b4c6172a01b2c7bf96c43763bf5f15b4e72e023b00c6b5",
+  "skills/orchestrator-design/evals/case-02_implementation_request_redirect.md": "4b89440015ab25fae676315b51654fac24e6854afda3363ab5100ccaae797af2",
+  "skills/orchestrator-design/evals/case-03_large_scale_architect_review.md": "4a12a8c79b4fb3b2a917afabb1ad1ccaf144c0e3f438b32506466476957e8f02",
+  "skills/orchestrator-design/evals/case-04_non_interactive.md": "6fff4100d59b16077c3e0b0cdcccd29f7ee2433a196ab939561bac58b66c9d53",
+  "skills/orchestrator-design/evals/case-05_quality_gate_fail_backtrack.md": "b25bf127c2201b5ee465e7c1ca7eef300084e2247bd58647645834d9a2f24522",
+  "skills/orchestrator-design/evals/case-06_secret_masking.md": "34573b3e20fbfed856ed0a2e1e5de76b018dc262731256f6f7ec1fd51c52749d",
+  "skills/orchestrator-design/evals/case-07_review_unavailable.md": "a3fe793287cc34906e7d86e89e0303dcc94e0c113b0ea0c4b6c18d9172b26af9",
+  "skills/orchestrator-design/evals/case-08_progress_changed.md": "eb2a5dca0a69f5870ba030ef6475bcd7f2a17a6e3f7a821853026c21a373893b",
+  "skills/orchestrator-design/references/agents.md": "6a42ddc1605251228b3aa9a0efa4cfe2e8c461bae8074731b706ee07b4575f3a",
+  "skills/orchestrator-design/references/workflow.md": "5350ee69b9210c95d2b04b9454940e6299fa937f29b724da571e9a554c48fba2",
+  "skills/project-conventions/README.md": "1f99004e98514621a6672de422c8a2c0e566226a15116ad3056411048439f21c",
+  "skills/project-conventions/SKILL.md": "5e506b5eca3b1d1c99e41f48844354e18eb8427c9968a1117d4c23b56943643f",
+  "skills/project-conventions/evals/README.md": "dee9fb915e3985f341dbb7d9157af7f5b9a799a8739144b37858b27e1802da43",
+  "skills/project-conventions/evals/case-01_read.md": "4cc407af3d895e176f5d70f89b98677db2427a74e564abd14ee22e0a86fc1463",
+  "skills/project-conventions/evals/case-02_boundary.md": "fc4f94dcadc7577338277902c80e22bed559c95ca3d95feb814760b21b00ede2",
+  "skills/project-conventions/evals/case-03_link.md": "d998b89f53820bb9c78ef356f2fe1566909ab2794077be512a9d1cf51da81167",
+  "skills/project-conventions/evals/case-04_language.md": "d312e38f1950d1694e9a5add59057ef47b1da63c17b5de4f03891ca5067dbb31",
+  "skills/project-conventions/evals/case-05_root_unknown.md": "f175da3cccabb2d820d8bc1034f5089a6a8af9d9b81fbda8680aa50ecb83e899"
+ }
+}

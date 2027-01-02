@@ -49,9 +49,19 @@ export function compareVersions(a, b) {
 
 // --- Git -----------------------------------------------------------------------------------------------------
 
+// 呼び出し元が環境変数で渡した Git の設定のうち、信頼するリポジトリの指定（safe.directory）だけを引き継ぐ。隔離したアカウントで
+// 命令を動かすホスト（Codex の Windows など）は、所有者の違うリポジトリを、この形で使えるようにする。
+function trustedRepositories(given) {
+  const count = /^\d{1,3}$/.test(given.GIT_CONFIG_COUNT ?? '') ? Number(given.GIT_CONFIG_COUNT) : 0
+  const values = Array.from({ length: count }, (_, i) => [given[`GIT_CONFIG_KEY_${i}`], given[`GIT_CONFIG_VALUE_${i}`]])
+    .filter(([key, value]) => key?.toLowerCase() === 'safe.directory' && value !== undefined)
+  return values.length ? Object.fromEntries([['GIT_CONFIG_COUNT', String(values.length)],
+    ...values.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])]) : {}
+}
+
 export function gitOptions() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
-  Object.assign(env, { GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' })
+  Object.assign(env, trustedRepositories(process.env), { GIT_ALLOW_PROTOCOL: 'none', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0' })
   return { cwd: here, env, windowsHide: true, timeout: 60000, maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }
 }
 
@@ -77,6 +87,10 @@ export function tryGit(root, ...args) {
     throw error
   }
 }
+
+// 渡した場所の全てが、除外の設定に入っているか。フォルダ（末尾に /）と、その中のファイルの両方を渡す。フォルダだけだと、空白だけの行の
+// ある .gitignore で Git が「除外」と答え、ファイルだけだと、そのファイルだけを除外した案件を見落とす。
+export const isIgnored = (root, ...places) => (tryGit(root, 'check-ignore', '--no-index', '--', ...places)?.split('\n').length ?? 0) === places.length
 export const commitOf = (root, name) => tryGit(root, 'rev-parse', '--verify', '--quiet', `${name}^{commit}`)
 
 // 上へたどって .git があるか。

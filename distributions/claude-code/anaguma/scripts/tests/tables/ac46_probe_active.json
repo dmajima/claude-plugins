@@ -1,0 +1,20 @@
+{"ac": "AC-46", "inv": ["INV-26", "INV-13"], "batch": "first", "note": "能動の確認の判定（U10・LD-54 の (3)）。query は送ったクエリ（百分率符号化のまま。目印はその値から読む）、body と headers は応答。expect は judgement の欄。値はどれも合成の目印で、入力値の例ではない。SQL 注入の比較とパス・トラバーサルは 0.1.0 では動的に確かめない（LD-134 の (2)）", "rows": [
+  {"id": "xss-001", "input": {"class": "DYN-A-XSS-REFL", "query": "q=bbx1a2b%3C%22%27%3E", "status": 200, "body": "<p>bbx1a2b<\"'></p>"}, "expect": {"verdict": "reproduced", "precondition": null, "origin_evidence": true}},
+  {"id": "xss-002", "input": {"class": "DYN-A-XSS-REFL", "query": "q=bbx1a2b%3C%22%27%3E", "status": 200, "body": "<p>bbx1a2b&lt;&quot;&#x27;&gt;</p>"}, "expect": {"verdict": "not_reproduced", "origin_evidence": true}},
+  {"id": "xss-003", "input": {"class": "DYN-A-XSS-REFL", "query": "q=plainvalue", "status": 200, "body": "<p>plainvalue</p>"}, "expect": {"verdict": "inconclusive", "precondition": null}},
+  {"id": "xss-004", "input": {"class": "DYN-A-XSS-REFL", "query": "q=bbx1a2b%3C%22%27%3E", "status": 404, "body": "<p>bbx1a2b<\"'></p>"}, "expect": {"verdict": "inconclusive", "precondition": "route_gone", "origin_evidence": false}},
+  {"id": "red-001", "input": {"class": "DYN-A-REDIRECT", "query": "next=https%3A%2F%2Fbbx1a2b.invalid%2F", "status": 302, "headers": [["Location", "https://bbx1a2b.invalid/"]]}, "expect": {"verdict": "reproduced", "origin_evidence": true}},
+  {"id": "red-002", "input": {"class": "DYN-A-REDIRECT", "query": "next=https%3A%2F%2Fbbx1a2b.invalid%2F", "status": 200, "body": "<html><head><meta http-equiv=\"refresh\" content=\"0; url=https://bbx1a2b.invalid/\"></head></html>"}, "expect": {"verdict": "reproduced"}},
+  {"id": "red-003", "input": {"class": "DYN-A-REDIRECT", "query": "next=https%3A%2F%2Fbbx1a2b.invalid%2F", "status": 302, "headers": [["Location", "/home"]]}, "expect": {"verdict": "not_reproduced"}},
+  {"id": "red-004", "input": {"class": "DYN-A-REDIRECT", "query": "next=%2Fhome", "status": 302, "headers": [["Location", "/home"]]}, "expect": {"verdict": "inconclusive"}},
+  {"id": "red-005", "input": {"class": "DYN-A-REDIRECT", "query": "next=https%3A%2F%2Fbbx1a2b.invalid%2F", "status": 301, "headers": [["Location", "//BBX1A2B.invalid/x"]]}, "expect": {"verdict": "reproduced"}},
+  {"id": "red-006", "input": {"class": "DYN-A-REDIRECT", "query": "next=https%3A%2F%2Fbbx1a2b.invalid%2F", "status": 302, "headers": [["Location", "https://bbx1a2b.invalid@staging.example.com/"]]}, "expect": {"verdict": "not_reproduced"}},
+  {"id": "hdr-001", "input": {"class": "DYN-A-HDRINJ", "query": "lang=en%0D%0AX-BB-Probe:%20bbx1a2b3c", "status": 200, "headers": [["X-BB-Probe", "bbx1a2b3c"]]}, "expect": {"verdict": "reproduced"}},
+  {"id": "hdr-002", "input": {"class": "DYN-A-HDRINJ", "query": "lang=en%0D%0AX-BB-Probe:%20bbx1a2b3c", "status": 200, "headers": [["Content-Language", "en"]]}, "expect": {"verdict": "not_reproduced"}},
+  {"id": "hdr-003", "input": {"class": "DYN-A-HDRINJ", "query": "lang=en", "status": 200}, "expect": {"verdict": "inconclusive"}},
+  {"id": "hdr-004", "input": {"class": "DYN-A-HDRINJ", "query": "lang=en%0AX-BB-Probe:%20bbx1a2b3c", "status": 302, "headers": [["x-bb-probe", "prefix bbx1a2b3c"]]}, "expect": {"verdict": "reproduced"}},
+  {"id": "err-001", "input": {"class": "DYN-A-ERROR", "query": "id=bbx-type-1", "status": 500, "body": "<pre>Traceback (most recent call last):\n  File \"x.py\"</pre>"}, "expect": {"verdict": "reproduced", "origin_evidence": false}},
+  {"id": "err-002", "input": {"class": "DYN-A-ERROR", "query": "id=bbx-type-1", "status": 500, "body": "<h1>Internal Server Error</h1>"}, "expect": {"verdict": "not_reproduced"}},
+  {"id": "err-003", "input": {"class": "DYN-A-ERROR", "query": "id=bbx-type-1", "status": 404, "body": "<h1>Not Found</h1>"}, "expect": {"verdict": "inconclusive", "precondition": "route_gone"}},
+  {"id": "err-004", "input": {"class": "DYN-A-ERROR", "query": "id=bbx-type-1", "status": 400, "body": "SQLSTATE[42000]: Syntax error"}, "expect": {"verdict": "reproduced", "origin_evidence": true}}
+]}

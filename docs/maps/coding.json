@@ -1,0 +1,1339 @@
+{
+  "formatVersion": 1,
+  "plugin": "coding",
+  "version": "3.0.0",
+  "dependencies": [],
+  "outputs": {
+    "portable": {
+      "tree": "e7f8563604bef949c94f3492040594251464c32f",
+      "digest": "c304fec396f68e6de1e06adac3a8ffc1eabf9617f0fcd7593c0fde84e9c6e82e",
+      "files": 84,
+      "bytes": 570445,
+      "features": [
+        "skill:coding-csharp",
+        "skill:coding-css",
+        "skill:coding-html",
+        "skill:coding-javascript",
+        "skill:coding-php",
+        "skill:coding-python",
+        "skill:coding-sql",
+        "skill:coding-typescript",
+        "skill:orchestrator-coding",
+        "skill:orchestrator-design",
+        "skill:project-conventions"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "codex": {
+      "tree": "d584b75c89974903e7be6ece84f512be5454da98",
+      "digest": "3cf26f51faffb0d098ac94c7f447d24d3a621f050fef905b22773b1d6a86a2a0",
+      "files": 84,
+      "bytes": 571213,
+      "features": [
+        "skill:coding-csharp",
+        "skill:coding-css",
+        "skill:coding-html",
+        "skill:coding-javascript",
+        "skill:coding-php",
+        "skill:coding-python",
+        "skill:coding-sql",
+        "skill:coding-typescript",
+        "skill:orchestrator-coding",
+        "skill:orchestrator-design",
+        "skill:project-conventions"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "copilot": {
+      "tree": "d52a0739a5c285d6bdc70a676639619d3ef10d7c",
+      "digest": "4722b04cde451d60e41dfa2c663fefea55373af6e56dbee42cf2fc1992ac4998",
+      "files": 84,
+      "bytes": 570608,
+      "features": [
+        "skill:coding-csharp",
+        "skill:coding-css",
+        "skill:coding-html",
+        "skill:coding-javascript",
+        "skill:coding-php",
+        "skill:coding-python",
+        "skill:coding-sql",
+        "skill:coding-typescript",
+        "skill:orchestrator-coding",
+        "skill:orchestrator-design",
+        "skill:project-conventions"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "claude-code": {
+      "tree": "09f70324a34c928e6046f75be4a737fd6051fdce",
+      "digest": "6d5e6764ea12aa092bebe07dc742abd1516af2022b22ea644eb5b705ebbf5f49",
+      "files": 86,
+      "bytes": 577559,
+      "features": [
+        "skill:coding-csharp",
+        "skill:coding-css",
+        "skill:coding-html",
+        "skill:coding-javascript",
+        "skill:coding-php",
+        "skill:coding-python",
+        "skill:coding-sql",
+        "skill:coding-typescript",
+        "skill:orchestrator-coding",
+        "skill:orchestrator-design",
+        "skill:project-conventions"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "path": ".claude-plugin/plugin.json",
+      "sha256": "3115ea14f25976f10ecc206bdbac7e9586b8a870c300cb867c2ff0cd7fe00be3",
+      "mode": "100644",
+      "from": "sources/coding/core/plugin.json と client-adapters/claude-code/coding/adapter.json",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+      "mode": "100644",
+      "from": "sources/coding/core/LICENSE",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "d428cefa7337f0108d36e50cc6820f6eeb6c0181d05ca42ad134177c7a74f464",
+      "mode": "100644",
+      "from": "sources/coding/core/README.md",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "c009b3dab98aa06f7d520f551a20c47b4ec600a66c2bfd621edc9e099c24f967",
+      "mode": "100644",
+      "from": "sources/coding/core/README.md",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "048574ef2aacc72ff7bfbe7861ad0845d1a32cafcf86a2606a47a94a00dac8fc",
+      "mode": "100644",
+      "from": "sources/coding/core/README.md",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "c3b6fa68e3e29d06d2b6138d021aa01f40305a15e9bc15b05e29984e87eefebf",
+      "mode": "100644",
+      "from": "sources/coding/core/README.md",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "agents/architect.md",
+      "sha256": "cad3cff2e2429a99fd502f75c1c3b9e1a18e346e60e610d571ae5984397d82ff",
+      "mode": "100644",
+      "from": "sources/coding/core/agents/architect.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/architect.md",
+      "sha256": "6b68a4cb44045c8a033f607e7c7819f0668e39a43df62f9b2528e587742148a8",
+      "mode": "100644",
+      "from": "sources/coding/core/agents/architect.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/code-implementer.md",
+      "sha256": "dffc242ed232876f9f9c6f3095a9807edd1a2c56ce54748bac86b6a8ae19914f",
+      "mode": "100644",
+      "from": "sources/coding/core/agents/code-implementer.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/code-implementer.md",
+      "sha256": "4542ca831c2fdd14972f512bcbce1f3e08dfa02d6152e062c02e4c62f04d7a64",
+      "mode": "100644",
+      "from": "sources/coding/core/agents/code-implementer.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/impl-reviewer.md",
+      "sha256": "5f4a1103757943abaf50b0b7a5bdd5c067940dd6a9675519971bb2a714851285",
+      "mode": "100644",
+      "from": "sources/coding/core/agents/impl-reviewer.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/impl-reviewer.md",
+      "sha256": "1d26725ef802902dad9e92359a51fa577b51ba63b2290456d81439a74f6803b5",
+      "mode": "100644",
+      "from": "sources/coding/core/agents/impl-reviewer.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/test-engineer.md",
+      "sha256": "b9622510daaab56f5c707e89ce13040b1428c34207c7832f839a53618dc4276a",
+      "mode": "100644",
+      "from": "sources/coding/core/agents/test-engineer.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/test-engineer.md",
+      "sha256": "79f002dc090704ba4eaa32f801df9d5e1a117942e7a561848617bb008aa29000",
+      "mode": "100644",
+      "from": "sources/coding/core/agents/test-engineer.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "commands/coding.md",
+      "sha256": "490150e20272211c44ff7a44c90c6790d3efb3c81e4080a3177a31b84aed9a00",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/coding/commands/coding.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/design.md",
+      "sha256": "0160ab833887ad3a088a4a4c55afdb1425ab35253279dde96e1c97eeb4f871c9",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/coding/commands/design.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "5753a3eb8e1eb4944ebe9257a4de0480585885ed5e79ac8dba95dfc1e308cc68",
+      "mode": "100644",
+      "from": "sources/coding/core/plugin.json と client-adapters/codex/coding/adapter.json",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "36ea1d52691cea2053ed625f1b933ea0f4b6b9516b4f3ad29c1cb2fa19ba641b",
+      "mode": "100644",
+      "from": "sources/coding/core/plugin.json と client-adapters/copilot/coding/adapter.json",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "36ea1d52691cea2053ed625f1b933ea0f4b6b9516b4f3ad29c1cb2fa19ba641b",
+      "mode": "100644",
+      "from": "sources/coding/core/plugin.json と client-adapters/portable/coding/adapter.json",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/CLAUDE.md",
+      "sha256": "8f5c120301947d254bec35a00c74dcbc21671bae5a99a28f223b51e37c96c85e",
+      "mode": "100644",
+      "from": "sources/coding/core/references/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/README.md",
+      "sha256": "acb0ddf3f8aebc7a1bf67d0c9cbc90b7ea44d951e44a9d251a8ccb71cf3a56a9",
+      "mode": "100644",
+      "from": "sources/coding/core/references/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/conventions-resolution.md",
+      "sha256": "215a06f8bb709f97ce02402b8e941e98f009137d462ce1dc568e925de7bc2b6d",
+      "mode": "100644",
+      "from": "sources/coding/core/references/conventions-resolution.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/design-principles.md",
+      "sha256": "95a23da115d69dc63ec41e46ffe762541528871fb164773c8efc3c37ad86b469",
+      "mode": "100644",
+      "from": "sources/coding/core/references/design-principles.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/frameworks/CLAUDE.md",
+      "sha256": "b401c7f6f9f0d8a66a926c39d0b237993538abb7dffbfae78fb673cebfdb9073",
+      "mode": "100644",
+      "from": "sources/coding/core/references/frameworks/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/frameworks/frontend-tooling.md",
+      "sha256": "55beba1c8c7f9c27f4e7acb02d4a4a528f8e05c69477c387113c98e744512d58",
+      "mode": "100644",
+      "from": "sources/coding/core/references/frameworks/frontend-tooling.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/frameworks/node.md",
+      "sha256": "b8b4cfa0a6cd874838da1b9f077f8ffdc4b101babfb4e6b1d82a6d84633d614e",
+      "mode": "100644",
+      "from": "sources/coding/core/references/frameworks/node.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/frameworks/orm.md",
+      "sha256": "a33dfc82492a7a8aad3bc8f70928dbe68ee3f84db9814035ff09ed814e1f3a42",
+      "mode": "100644",
+      "from": "sources/coding/core/references/frameworks/orm.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/frameworks/react.md",
+      "sha256": "c7b0a869e15c8cf09d6ee273b24ec74d3be898c6ccc8e3328269548af484cc27",
+      "mode": "100644",
+      "from": "sources/coding/core/references/frameworks/react.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/frameworks/vue.md",
+      "sha256": "fc18327b8bc7bfa5733a5893f64f848c33bfb672fbdc439ad091d75c1f96c365",
+      "mode": "100644",
+      "from": "sources/coding/core/references/frameworks/vue.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "4efb05b512cfe4cc476e0ac1b0664794aeb36dae1e764645f8770b04e257ffc3",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/coding/host.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "08b101c6c2c5c4e353cd9a2d92a78e8e66d5f9e3624f19b22040061ad08f9122",
+      "mode": "100644",
+      "from": "client-adapters/codex/coding/host.md",
+      "how": "copy",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "52b064bbacbd55cb7927e9e91258316d35fd26e20d88fa8ab931569a4412ad8f",
+      "mode": "100644",
+      "from": "client-adapters/copilot/coding/host.md",
+      "how": "copy",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "10d24cc391e9f4c50959e65394b86d7217570f331adea85b65fc33f6fdbeddb5",
+      "mode": "100644",
+      "from": "client-adapters/portable/coding/host.md",
+      "how": "copy",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/language-detection.md",
+      "sha256": "13ab363251298a4e96db187281bfc3d78100f840451b6780e9e6476e621049ab",
+      "mode": "100644",
+      "from": "sources/coding/core/references/language-detection.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/language-skill-template.md",
+      "sha256": "bc7051e39ae677d2524fae29cebe180d2b3aa88e42410932e377f330d5524ceb",
+      "mode": "100644",
+      "from": "sources/coding/core/references/language-skill-template.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/skill-index.md",
+      "sha256": "0c3566b312723e479c0c4ac47ec14201bc70b9952e57f7b18b0dd6f11ec0f068",
+      "mode": "100644",
+      "from": "sources/coding/core/references/skill-index.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/template/CLAUDE.md",
+      "sha256": "71a494742be8835dbd2af4eb0930371edae3a6504b137999b0c73501827d00d7",
+      "mode": "100644",
+      "from": "sources/coding/core/references/template/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/template/design-report.md",
+      "sha256": "4b7d119c11f66ca2a30df6ca2ed8f9e588711962ca6c8a4f17df5fa95fb018da",
+      "mode": "100644",
+      "from": "sources/coding/core/references/template/design-report.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/template/file-list.md",
+      "sha256": "de88cbe0c0a2b25a8f8c26572b1c940459031fbbb47e5fdc5b6bd6580d9ad961",
+      "mode": "100644",
+      "from": "sources/coding/core/references/template/file-list.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/template/impact-analysis.md",
+      "sha256": "90c41c8aa264e3e783091da456bb3fe3fb86e80ed65e07bb011a7039a5c27c05",
+      "mode": "100644",
+      "from": "sources/coding/core/references/template/impact-analysis.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/template/implementation-design.md",
+      "sha256": "8a4173124978fea94e97982aca6c35ffd9cad246b86910205ede1807ddbbda6c",
+      "mode": "100644",
+      "from": "sources/coding/core/references/template/implementation-design.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/template/implementation-plan.md",
+      "sha256": "45ed191c77b3530b5dc38a6056437b79c86f5b3eb2d56e8f68fac78b40bab816",
+      "mode": "100644",
+      "from": "sources/coding/core/references/template/implementation-plan.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/template/implementation-report.md",
+      "sha256": "a80926523b889c882e7e7d2137dd65ad12c6b811f333595c56ac92ba1b5d6aba",
+      "mode": "100644",
+      "from": "sources/coding/core/references/template/implementation-report.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/template/self-review-result.md",
+      "sha256": "885a3001fac6d87c8d6d01f7b7e4c77746c4a38a42baf0c97ae9ed60d531e401",
+      "mode": "100644",
+      "from": "sources/coding/core/references/template/self-review-result.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/work.md",
+      "sha256": "c7a5dd548b36a831c91f49d51b9b76c6a0e027e1ba2591626027c6fa3df87f9f",
+      "mode": "100644",
+      "from": "sources/coding/core/references/work.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/CLAUDE.md",
+      "sha256": "320e27b23bc982db4e0e97f6961267967189619a7d279aa98d8ad92d654ef696",
+      "mode": "100644",
+      "from": "sources/coding/core/scripts/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/README.md",
+      "sha256": "426520ed9b34a3e233240c037f9597773c31c15920c186ccf65bdb7d432e8978",
+      "mode": "100644",
+      "from": "sources/_shared/work/README.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/format.mjs",
+      "sha256": "60835b67a7115f0a863a94b6f1134eba3dfe7c60547ddfa3cbdd9cf142a324f7",
+      "mode": "100644",
+      "from": "sources/_shared/work/format.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/guide.md",
+      "sha256": "bb1b54ae2cc5013484f07ad63b2d7e916024545ac283789a45056d53e6c6fd35",
+      "mode": "100644",
+      "from": "sources/_shared/work/guide.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/progress.mjs",
+      "sha256": "4f8a09a4898faf532e3ab8082fbcf5569ece296421fead1015d9f31087814fde",
+      "mode": "100644",
+      "from": "sources/_shared/work/progress.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/report.mjs",
+      "sha256": "53ed72ed0f31e854f07c343b4febbdd89ed9a635b171d13b900615bd61a4e633",
+      "mode": "100644",
+      "from": "sources/_shared/work/report.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/repository.mjs",
+      "sha256": "1674c5cb91e4cbdfae6ca5c2ee97286d9c153c0de8640b6d29a9ae66e11e9c75",
+      "mode": "100644",
+      "from": "sources/_shared/work/repository.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/schema.mjs",
+      "sha256": "53a11defb25fb53849de1df5a5761f8004da9eda5c579b1b4fb6ef841a5d998c",
+      "mode": "100644",
+      "from": "sources/_shared/work/schema.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/secrets.mjs",
+      "sha256": "f96ce58bba71bdbac5fb701f49426a14ec2f0e435eb56cc6b497bd37ecd3f889",
+      "mode": "100644",
+      "from": "sources/_shared/work/secrets.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/settings.mjs",
+      "sha256": "7960227c34cdd457d65dd6b120b4694f76bf195d584879933516ce7fbad87600",
+      "mode": "100644",
+      "from": "sources/_shared/work/settings.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/storage.mjs",
+      "sha256": "2c1045caedad17dc59447b36b578bff55f6a54cc8c302a714ba43ad8e9b987af",
+      "mode": "100644",
+      "from": "sources/_shared/work/storage.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/tasks.mjs",
+      "sha256": "ff2c33a86f3d1930bdf829727213fbe6df02557d4fe4dfaf8de809d15007e624",
+      "mode": "100644",
+      "from": "sources/_shared/work/tasks.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/work.mjs",
+      "sha256": "38d31d71e22749a0ce044a66fd093c23c7a3bd34dc19461c6fe835b592572dbb",
+      "mode": "100644",
+      "from": "sources/_shared/work/work.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/conventions/read.mjs",
+      "sha256": "716243a8bc892c4de53f9a9e7cecbb8cfbdbee464544a61efc86a08f3ca8c370",
+      "mode": "100644",
+      "from": "sources/coding/core/scripts/conventions/read.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-csharp/README.md",
+      "sha256": "6f9018ed67716c49358705ddc39e5ab0dafad40446aaca4dafc300202f87a80f",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-csharp/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-csharp/SKILL.md",
+      "sha256": "22593493eb30d95a21ec825bff40cac52b7472d9cd75d4dd080bf20ac5d07f85",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-csharp/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-csharp/references/conventions.md",
+      "sha256": "396a31f5849ce6f5d56df1e0d44dc96828524e6be8967f9704fa8560dce68946",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-csharp/references/conventions.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-csharp/references/frameworks/dotnet.md",
+      "sha256": "17c2562338ccc253933477100110f40c87a3dfbe4ac023a5906a02eacd0bcab8",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-csharp/references/frameworks/dotnet.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-css/README.md",
+      "sha256": "f1a28f4c8f11d9bae36c49710699039206c55de212ad637441368211eb106d52",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-css/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-css/SKILL.md",
+      "sha256": "a8cee310e32a61c44aa76876fec3208932ccbebc68d9d5f4f23e47bc52d47174",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-css/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-css/references/conventions.md",
+      "sha256": "f65daa19a0a2d471605c221a50f58efc7b0dcbbadc1534ef60db9b65723910f5",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-css/references/conventions.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-html/README.md",
+      "sha256": "bfcd16e96173342d15a892aed16c2a54835d7533cdcec80921e5fa5395249f9f",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-html/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-html/SKILL.md",
+      "sha256": "bd24213e6696edd4df1f921a68964e1ee2cd70224a26f8d83e275a2938cc21bb",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-html/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-html/references/conventions.md",
+      "sha256": "19d845d4b9cee9a5cb5bab34ea6e012d3ba6cab8b8ab6e31412519186bfddbce",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-html/references/conventions.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-javascript/README.md",
+      "sha256": "6f487217ec8faeb9104103cd122285b08c0bf3e4fcc70e2e368c7f09600e643c",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-javascript/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-javascript/SKILL.md",
+      "sha256": "8feffcbdc24f1fd1de28dcf3fa5f24d610450856cf6d3c2f00fe4c64880cb136",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-javascript/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-javascript/references/conventions.md",
+      "sha256": "56595905d056ab9b484e81197aff324b5492481e088d2b40de90d6409d1d2949",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-javascript/references/conventions.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-php/README.md",
+      "sha256": "a0bd819895cb63b9a37d29fe7a8ee40d7f6d3a46cc64880eae7dede3a992b237",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-php/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-php/SKILL.md",
+      "sha256": "3546f3068ddf6eca268f890fa6b006810db23bd1046cf5550455baa3587bed40",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-php/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-php/references/conventions.md",
+      "sha256": "ced4bdb65515a2221a367c0c9443c9902f79b008245425c078b8d62c7e8e268d",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-php/references/conventions.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-php/references/frameworks/php-web.md",
+      "sha256": "da1830c2a011ae84439d648b8a17f783c00b77075bd1ce438fd3dfb0003c2487",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-php/references/frameworks/php-web.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-python/README.md",
+      "sha256": "870182229f88ee21e3dcf50df08be438da4206082d750e83b04f7f6b1a513639",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-python/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-python/SKILL.md",
+      "sha256": "5ac28d65fe2e65727499031fb52e27aedd4334102e2b103dc7f661a6bbe5c7a9",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-python/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-python/references/conventions.md",
+      "sha256": "f5e7cd8bc4c89af992af19c6f8b2504f50d5c6056fa42f3cea4094faef508d52",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-python/references/conventions.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-python/references/frameworks/python-web.md",
+      "sha256": "f7803d570a83811ca580eb71ddb5666123b6c67ee2e79ec91f654d9699531d62",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-python/references/frameworks/python-web.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-sql/README.md",
+      "sha256": "af5a928fcb1b6a654cdd386d66aead70bc046f02f3a2f6bb2dc4c8b79a5e86f2",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-sql/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-sql/SKILL.md",
+      "sha256": "44c8082705625249ff512beb43bca4c282337ba350a1b8f586b9286124785a41",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-sql/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-sql/references/conventions.md",
+      "sha256": "df7d01d3c056332786f3b2481a917c41252e96cfc05c9cb59084ffb4cbd77ce3",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-sql/references/conventions.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-sql/references/mysql.md",
+      "sha256": "c444a47077c1a23b94b6dd0c1d1f5202a0c6390071b65d0f04d5fe0e088873bb",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-sql/references/mysql.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-sql/references/postgresql.md",
+      "sha256": "c3d15dbc58a3921c994617f1c88ccb76ea300699a0cbf5be8746a5311766c047",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-sql/references/postgresql.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-sql/references/sqlserver.md",
+      "sha256": "9ca0090472d0996a305cfd34152f4e8f0a12038842e217828af46dfb7e791fd1",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-sql/references/sqlserver.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-typescript/README.md",
+      "sha256": "398bd5547f951afd6aef0cdd55e32da8a7696615478fb1a27392e89724eb8b80",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-typescript/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-typescript/SKILL.md",
+      "sha256": "94a4c2d5325d381ea8d569a29724e2085a4e9aeb4e94c394d0b3e7bfe269a0c7",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-typescript/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/coding-typescript/references/conventions.md",
+      "sha256": "8b114f2f7c27eb14ae34a0525a5bacdc0fc8599fa8f67fe59cf19ab0879ee3ff",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/coding-typescript/references/conventions.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-coding/README.md",
+      "sha256": "d56d673ecbecf64efd1a70e6ad1ac6eb848ffdf108a9062a5e6f03998b616a91",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/orchestrator-coding/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-coding/SKILL.md",
+      "sha256": "5071a6ee6c65a8d9f70f8f14d79fbe5185d61ec189c1fc6282a45cf521b2ff02",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/orchestrator-coding/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-coding/references/agents.md",
+      "sha256": "2b981343e4ea2e186f6bf3dd7e150044ac91edd5fb74f1505ffe5a428bd48b9d",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/orchestrator-coding/references/agents.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-coding/references/workflow.md",
+      "sha256": "e031b4be8ade5dfff9209dee49034d10e8ee871ae60e41c1e417397c64539eb1",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/orchestrator-coding/references/workflow.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-design/README.md",
+      "sha256": "2cc561985e432cdac0d4d14c5fa1025b7187fb75fc3b0187ee86fd7c5a74e617",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/orchestrator-design/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-design/SKILL.md",
+      "sha256": "2d7d3998a60d580bdd9662a268f169010c3406d936afb2f50e6e986f9a13f924",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/orchestrator-design/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-design/references/agents.md",
+      "sha256": "e65925791f52ba02db4c1d857a2cf797c373ea88ce873a259f8acaf2688045df",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/orchestrator-design/references/agents.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-design/references/workflow.md",
+      "sha256": "bb7baa6e3f7acf851706174e1d44d76dcfffcf10aae43a28c84a66ea8085bfe2",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/orchestrator-design/references/workflow.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/project-conventions/README.md",
+      "sha256": "5b7d841cea5ff66aeebe575f661495a2fb76e9997c20e818bc215f866c1c79b0",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/project-conventions/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/project-conventions/SKILL.md",
+      "sha256": "7e1cadf65932b3e08339bc98fd26b8ef4b85e3258f8ff6b96a4c4355f7908021",
+      "mode": "100644",
+      "from": "sources/coding/core/skills/project-conventions/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    }
+  ]
+}

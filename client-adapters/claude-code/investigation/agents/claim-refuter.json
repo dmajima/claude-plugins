@@ -1,0 +1,7 @@
+{
+  "formatVersion": 1,
+  "frontmatter": {
+    "model": "inherit",
+    "tools": "Read, Grep, Glob"
+  }
+}

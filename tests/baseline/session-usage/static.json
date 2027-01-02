@@ -1,0 +1,151 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "272adff7944df6ba838d474edb1fe63994a3c0c8",
+  "version": "3.1.10"
+ },
+ "digest": "af5d6485d2f113534b81cd5e993af84aa0407edbceed1ee86fa22f9a66ec9ea2",
+ "manifests": {
+  "claude": {
+   "name": "session-usage",
+   "version": "3.1.10",
+   "description": "匿名トークン数の手動集計と、Claude Code のセッション JSONL を利用する対話式の使用量表示",
+   "author": {
+    "name": "dmajima"
+   },
+   "homepage": "https://github.com/dmajima/claude-plugins/tree/main/plugins/session-usage",
+   "repository": "https://github.com/dmajima/claude-plugins",
+   "license": "MIT",
+   "category": "diagnostics",
+   "keywords": [
+    "session",
+    "usage",
+    "tokens",
+    "diagnostics",
+    "tui",
+    "clipboard",
+    "python",
+    "bash",
+    "interactive",
+    "doctor-like"
+   ],
+   "dependencies": []
+  },
+  "codex": {
+   "name": "session-usage",
+   "version": "3.1.10",
+   "description": "セッション別の使用量分析と匿名 CSV 集計",
+   "license": "MIT",
+   "author": {
+    "name": "dmajima"
+   },
+   "skills": "./skills/",
+   "interface": {
+    "displayName": "Session Usage",
+    "shortDescription": "セッション別の使用量分析と匿名 CSV 集計",
+    "defaultPrompt": [
+     "指定したタスクにある匿名の使用量 CSV を集計してください。"
+    ]
+   }
+  }
+ },
+ "catalogs": {
+  "claude": {
+   "name": "session-usage",
+   "source": "./plugins/session-usage",
+   "description": "匿名トークン数の手動集計と、Claude Code のセッション JSONL を利用する対話式の使用量表示",
+   "author": {
+    "name": "dmajima"
+   },
+   "category": "diagnostics",
+   "keywords": [
+    "session",
+    "usage",
+    "tokens",
+    "diagnostics",
+    "tui",
+    "clipboard",
+    "python",
+    "bash",
+    "interactive",
+    "doctor-like"
+   ]
+  },
+  "codex": {
+   "name": "session-usage",
+   "source": {
+    "source": "local",
+    "path": "./plugins/session-usage"
+   },
+   "policy": {
+    "installation": "AVAILABLE",
+    "authentication": "ON_INSTALL"
+   },
+   "category": "Productivity"
+  }
+ },
+ "hooks": {
+  "claude": [],
+  "codex": []
+ },
+ "skills": [
+  {
+   "path": "skills/local-usage/SKILL.md",
+   "name": "local-usage",
+   "description": "指定したタスク内の匿名数値 CSV からトークン数を集計する。「匿名の使用量を集計」「キャッシュ内訳を確認」「使用量 CSV の合計を表示」で使う。Use when summarizing token counts from an explicit local table. SKIP when inspecting a session (usage-report) or estimating costs."
+  },
+  {
+   "path": "skills/usage-report/SKILL.md",
+   "name": "usage-report",
+   "description": "現在または指定 ID のセッション使用量をホスト別に集計し、数値と欠測の理由を利用者に表示する。「セッションの使用量」「トークン数を再集計」「今回の使用量をコピー」で使う。Use when reporting usage for an explicitly selected session. SKIP when aggregating anonymous figures (local-usage)."
+  }
+ ],
+ "commands": [
+  {
+   "path": "commands/session-usage.md",
+   "description": "セッションのトークン消費量を表示し、コピー・再集計を対話メニューで操作",
+   "argument-hint": "[session-uuid]"
+  }
+ ],
+ "agents": [],
+ "modes": {
+  "100644": 35
+ },
+ "files": {
+  ".claude-plugin/plugin.json": "eb9bfdff2c9ae8565e9f722036ae9229a0c20cac68994cf3bb3395c0680b3ffa",
+  ".codex-plugin/plugin.json": "720f6086f6e94deaddcaea1cc8a4b310e826f68ac54270122346dfc0c44b78d0",
+  "LICENSE": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+  "README.md": "5ae46986568395fa84ee3900280da24c09a1ec2142f1eaf95ca6668a882a5dfe",
+  "commands/session-usage.md": "3f48dfb86b6082ae3d83a177b1e17b187a30a3fee0f13e292cd67a62455a6097",
+  "references/CLAUDE.md": "9fb86bfd5a0b62697075cf5deb2f6eb5369dcd65c7ce8e3cd06eb6b4a07abf00",
+  "references/README.md": "425bd2f543231c42d93255f6a5939b1a9bb385b1a439b33a8d5c7feb88e0c172",
+  "references/local-usage.md": "6ec78406d62530fd7a0f740a216517c3ad8ac78e34765ef9370172e5ab18eb26",
+  "references/scripts/CLAUDE.md": "b9af27fc860f7e8dbf5f0e82ca2a4edc55ff13252649ed82c68bd3420a6bbee6",
+  "references/scripts/local-usage.mjs": "ceb835c06475199db7374445721885a600f00f0580728186e689002f79b021c4",
+  "references/scripts/usage-report.mjs": "2642e8cd894ce8078f91a5d4ebff8cc9ef4e3c31ccbf9185ddb0dfd2f3bfa5b4",
+  "skills/local-usage/README.md": "8a4106bb8d93fe762118c7526ce6c9afde9c5fc12582890f8bc0d026806499f8",
+  "skills/local-usage/SKILL.md": "06074e69a6ccb26f9a353972df8d181aa85dddd809933cb19ee77e51fff16f82",
+  "skills/local-usage/evals/README.md": "c0fd4bdb6e870b79189a1bc5239c99f1463c35276f2c16b72d1721c28f9c7147",
+  "skills/local-usage/evals/case-01_numeric.md": "4bfb2f3ed5fae72ecb5d9c8b2fbb4a0fabe4c1268b21a92860ee8e56b3609335",
+  "skills/local-usage/evals/case-02_column.md": "433d48807e9dad80a18c5920f76cfb12311c3f0a59aac97b0c86ea1a91a49abc",
+  "skills/local-usage/evals/case-03_log.md": "56f16bb0923d993a53f81d3e65b8cd136ea1b69be5bf1a4534544ebd362eebf1",
+  "skills/local-usage/evals/case-04_link.md": "0525065510ed9a68b889068511b3afacdcc8900ea5fd0a2304b32fb05cabfdc6",
+  "skills/local-usage/evals/case-05_negative.md": "139fd3a9b374c97b0d65da331b925d6c964c82cc6766bc506deb90dddfdde853",
+  "skills/local-usage/evals/case-06_overflow.md": "07ca2937f2c88423a38c2837fa3d861ee6f5d2b7a67c6d04e0c2507b99d1e83e",
+  "skills/usage-report/README.md": "28b180f8be70cf23e320725e72f899364cc4ca33749c71d9d7256cb26fa4667c",
+  "skills/usage-report/SKILL.md": "9c738b04106c07406915e58e24e8b7182129a215fbc8da87f3dfab04a3d672f3",
+  "skills/usage-report/evals/README.md": "be39c8856d7a6a32b3c6fe60d64b842396a01931d5578be7faf5b14a792d3945",
+  "skills/usage-report/evals/case-01_interactive_report.md": "cc1a624ac78396831fffcaea26b80ef85c17efcedcd8b1ed6eeea8051d41ea6e",
+  "skills/usage-report/evals/case-02_non_interactive_report.md": "2d689ad614d555d8cc045612a5a8eda08abff776e124a2d0ea3eccbfc5df6bd7",
+  "skills/usage-report/evals/case-03_unknown_session.md": "9ada96024021142339bced06d8e0732d314a3b62009982b1eda737b08238dfce",
+  "skills/usage-report/evals/case-04_malformed_id.md": "c8a8198e09a609f065d80e81cb78218778d9cb0a1d77a05c19d077fddd937ad2",
+  "skills/usage-report/evals/case-05_anonymous_handoff.md": "c56cd6a5aa5147e1eba18a4a4a6a726152c23995401fabc41b8a46c6a3800c3b",
+  "skills/usage-report/evals/case-06_copy_explicit.md": "723a0824d10e7c96f7d1b533080969c6594a186ab42ec6309518a9f1bb7ae664",
+  "skills/usage-report/evals/case-07_recalculate.md": "f27d01416b160f7b623e20a5493f7718ca755af42ec2ee573c5b950e17657898",
+  "skills/usage-report/evals/case-08_decreasing_counter.md": "2393c42cf79d9f1e08ff8dda584be14c2080fb2bba4cc4753f6ad82088bb7404",
+  "skills/usage-report/evals/case-09_title_opt_in.md": "bafc910caf5ac5235854827d6e0a4e4ee9bcc2865ce4a8e5546e42eefc2b430b",
+  "skills/usage-report/references/procedures.md": "f842de6746c44cf29d22caca52e9156bbf1c32bac912f2265f3173c2d346b3bc",
+  "skills/usage-report/references/scripts/aggregate/aggregate.py": "8611e028e18fe12571a8cebe0e8d957b6f692ac2b44c0941e1514bfb09004612",
+  "skills/usage-report/references/scripts/aggregate/aggregate.sh": "2e4c6f93aab25e9ebc403be3bb36788bd6e26068f595d7c43613cd841ad4bbfa"
+ }
+}

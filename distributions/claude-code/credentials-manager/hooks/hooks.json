@@ -1,0 +1,44 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" context \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" start-notice SessionStart",
+            "shell": "bash",
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" context \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" prompt-check UserPromptSubmit",
+            "shell": "bash",
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "WebFetch|WebSearch|Bash|PowerShell|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 10,
+            "command": "/bin/bash -p \"${CLAUDE_PLUGIN_ROOT}/scripts/_shared/launch/launch.sh\" advice \"${CLAUDE_PLUGIN_ROOT}/hooks/run.mjs\" tool-check PreToolUse",
+            "shell": "bash",
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ]
+  }
+}

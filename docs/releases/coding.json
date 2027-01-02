@@ -1,0 +1,50 @@
+{
+  "formatVersion": 1,
+  "plugin": "coding",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:23:25Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "189ba9fb61e4413b3cc9dc555e825a8514d79b2c",
+        "version": "2.0.16"
+      },
+      "frozen": {
+        "digest": "fecae3274cb7c851dcb37fc93bc7fd206f7b05b6ff87af7b388e87a9f2da2971",
+        "files": 161
+      }
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T16:51:10Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版を新しく公開する",
+      "items": [
+        "copilot/skill:coding-csharp",
+        "copilot/skill:coding-css",
+        "copilot/skill:coding-html",
+        "copilot/skill:coding-javascript",
+        "copilot/skill:coding-php",
+        "copilot/skill:coding-python",
+        "copilot/skill:coding-sql",
+        "copilot/skill:coding-typescript",
+        "copilot/skill:orchestrator-coding",
+        "copilot/skill:orchestrator-design",
+        "copilot/skill:project-conventions",
+        "portable/skill:coding-csharp",
+        "portable/skill:coding-css",
+        "portable/skill:coding-html",
+        "portable/skill:coding-javascript",
+        "portable/skill:coding-php",
+        "portable/skill:coding-python",
+        "portable/skill:coding-sql",
+        "portable/skill:coding-typescript",
+        "portable/skill:orchestrator-coding",
+        "portable/skill:orchestrator-design",
+        "portable/skill:project-conventions"
+      ]
+    }
+  ]
+}

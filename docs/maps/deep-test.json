@@ -1,0 +1,2150 @@
+{
+  "formatVersion": 1,
+  "plugin": "deep-test",
+  "version": "4.0.0",
+  "dependencies": [],
+  "outputs": {
+    "portable": {
+      "tree": "6fd2eb1ae813ef5f88d58c265e607da0b8af187e",
+      "digest": "aa9eef5685302a5a386f36e7139675943fc82066ce031850182ca45f3802e8f6",
+      "files": 132,
+      "bytes": 1462624,
+      "features": [
+        "skill:local-report",
+        "skill:orchestrator-test",
+        "skill:test-analyze",
+        "skill:test-design",
+        "skill:test-environment",
+        "skill:test-fixture",
+        "skill:test-report",
+        "skill:test-review",
+        "skill:test-run-functional",
+        "skill:test-run-integration",
+        "skill:test-run-performance",
+        "skill:test-run-scenario",
+        "skill:test-run-security",
+        "skill:test-run-unit",
+        "skill:test-setup"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "codex": {
+      "tree": "15e592fea88fc72e0be0860405e52fae0b6dfcde",
+      "digest": "e468ce78b94859680b8e91c52da3f8d53a399fcccddec5fbb711c9e6942b898c",
+      "files": 132,
+      "bytes": 1464057,
+      "features": [
+        "skill:local-report",
+        "skill:orchestrator-test",
+        "skill:test-analyze",
+        "skill:test-design",
+        "skill:test-environment",
+        "skill:test-fixture",
+        "skill:test-report",
+        "skill:test-review",
+        "skill:test-run-functional",
+        "skill:test-run-integration",
+        "skill:test-run-performance",
+        "skill:test-run-scenario",
+        "skill:test-run-security",
+        "skill:test-run-unit",
+        "skill:test-setup"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "copilot": {
+      "tree": "1166dbe8fb226d852ffb1025f4c5ebc6ec40d1e8",
+      "digest": "7a552d9b94128ae9efe9da2993b2057c0f2fc595bca1ad30594ad6e45ad58a0c",
+      "files": 132,
+      "bytes": 1463407,
+      "features": [
+        "skill:local-report",
+        "skill:orchestrator-test",
+        "skill:test-analyze",
+        "skill:test-design",
+        "skill:test-environment",
+        "skill:test-fixture",
+        "skill:test-report",
+        "skill:test-review",
+        "skill:test-run-functional",
+        "skill:test-run-integration",
+        "skill:test-run-performance",
+        "skill:test-run-scenario",
+        "skill:test-run-security",
+        "skill:test-run-unit",
+        "skill:test-setup"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    },
+    "claude-code": {
+      "tree": "ae11d4ec16a43553a508de176f7e1acb748cc5c7",
+      "digest": "2203e6fbedfa817b4e4fabd29f899b4f88cd9e90f7efebb65dcca5a00edf0574",
+      "files": 134,
+      "bytes": 1471642,
+      "features": [
+        "skill:local-report",
+        "skill:orchestrator-test",
+        "skill:test-analyze",
+        "skill:test-design",
+        "skill:test-environment",
+        "skill:test-fixture",
+        "skill:test-report",
+        "skill:test-review",
+        "skill:test-run-functional",
+        "skill:test-run-integration",
+        "skill:test-run-performance",
+        "skill:test-run-scenario",
+        "skill:test-run-security",
+        "skill:test-run-unit",
+        "skill:test-setup"
+      ],
+      "excluded": [
+        {
+          "id": "files:evals",
+          "reason": "評価は配布しない"
+        }
+      ]
+    }
+  },
+  "files": [
+    {
+      "path": ".claude-plugin/plugin.json",
+      "sha256": "f1359c86b2a604407fc514dd190f11a2c7aa4b06c85525b06f6a8b99171b2660",
+      "mode": "100644",
+      "from": "sources/deep-test/core/plugin.json と client-adapters/claude-code/deep-test/adapter.json",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+      "mode": "100644",
+      "from": "sources/deep-test/core/LICENSE",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "70698b9de422eb6dfb3ec029e92493fd7f44154c10064b8d1fa8792ddf7703dc",
+      "mode": "100644",
+      "from": "sources/deep-test/core/README.md",
+      "how": "compose",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "cf0d60f84d89c9477111281a3a9ff6658bd8c590d7c8f30f1d5001fa9965c223",
+      "mode": "100644",
+      "from": "sources/deep-test/core/README.md",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "d0c81ea577825ebd5bcf6c504eb4d1d6c3276a2edabcf7f30f6a96bf4d7df2ad",
+      "mode": "100644",
+      "from": "sources/deep-test/core/README.md",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "README.md",
+      "sha256": "79df694016ae786a9f4849628409e90b66b184cda4f2966042d6a24cb6bb2f9f",
+      "mode": "100644",
+      "from": "sources/deep-test/core/README.md",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "agents/coverage-reviewer.md",
+      "sha256": "026ed1f274cb6bb0822e5e6a8956e4f0d8e33086cfd4f1386f78c0d9d71de63e",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/coverage-reviewer.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/coverage-reviewer.md",
+      "sha256": "ec62d810543bc4a43c7a2f87272805ab23ae5f66412662c34c587f8f3aa80823",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/coverage-reviewer.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/defect-analyst.md",
+      "sha256": "b2220121e12aeebfa49aecb083003ac72c6fbf0442e49e254d2093cc2a8f678d",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/defect-analyst.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/defect-analyst.md",
+      "sha256": "15ceae9c8445cd98c8d92bbe3541138380b67c3bdc6e26dc4e7e972ae7acbbce",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/defect-analyst.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/env-architect.md",
+      "sha256": "ec508d7347f98bd19737ad335de1ff65be85d0139d1401d83a7d9de818ed9b95",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/env-architect.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/env-architect.md",
+      "sha256": "3f5c22cafecdbc7adc2d2697af557065e80e8f227d036b04f945365352eda09a",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/env-architect.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/evidence-auditor.md",
+      "sha256": "de1cf21c97837b07779eac95c142cec385f73c40218a0dbee80a09c5700791bf",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/evidence-auditor.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/evidence-auditor.md",
+      "sha256": "d885ada8b33689b2c6cdae8f6864bda95ef5672ccb8d68913dbe72229b1b5ac4",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/evidence-auditor.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/feasibility-reviewer.md",
+      "sha256": "8005e3aa855e6533cf94cf466dfa0be3101a770eab522b5ae01a0e61c7fb34fa",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/feasibility-reviewer.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/feasibility-reviewer.md",
+      "sha256": "4a05e3ee56a9848ce8e2aaaa6b8c8d220fd557693f8aa17699c868a2b1aa20bd",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/feasibility-reviewer.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/fixture-architect.md",
+      "sha256": "753eeecc0c73458dd2affde7b47ddac37f6f13a56cd51e2f613449fc5f0d7eb1",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/fixture-architect.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/fixture-architect.md",
+      "sha256": "1635c88a6fe01d15c8b8ede9dd0c246b1f2976b1e02d524a79ef7dda8a6f5423",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/fixture-architect.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/source-analyst.md",
+      "sha256": "0143f4c256a4f8fd7b0ffff6a4555868800a8c527fb5b6feed34ae6f1e223595",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/source-analyst.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/source-analyst.md",
+      "sha256": "600b075cd2bb98f82b84055937eb3d44c719fdc0f50833c5383ea0363f83bd5f",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/source-analyst.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/test-architect.md",
+      "sha256": "61da19fa3d54fe228dfe004f4abac7c6e824b648e66831ffbe43fdeb76799bde",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/test-architect.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/test-architect.md",
+      "sha256": "76a4a3e8ae9f4e956c8fbd9c0e45a672d4042b81d2996f1344b4dbb9aa902719",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/test-architect.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "agents/user-perspective-reviewer.md",
+      "sha256": "c9a1df97b4a0e53052e7505d3a749d892618bd18e43251aff60076d0b15f2209",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/user-perspective-reviewer.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "agents/user-perspective-reviewer.md",
+      "sha256": "5f183d1d0b30ab5ca4af6ba89d7971982ae99bce6a6736ae31e366cf57b5be80",
+      "mode": "100644",
+      "from": "sources/deep-test/core/agents/user-perspective-reviewer.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "commands/test-retest.md",
+      "sha256": "2e355308ba6041898dfdd8314b3ed2a0e5d0a9c3ebc114c750640923e2289006",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/deep-test/commands/test-retest.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "commands/test.md",
+      "sha256": "35f8a7719200ddddf14e6ba3b11ee82ae674a214b2ff8254f091d425a00bf412",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/deep-test/commands/test.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "cd2cdc30c1ae88deba9a53135e5c0ca3d76f2e0153fd1081b80888404e7defd2",
+      "mode": "100644",
+      "from": "sources/deep-test/core/plugin.json と client-adapters/codex/deep-test/adapter.json",
+      "how": "compose",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "72be3ab402a96eaa52b3ebf6a53e9b10f85855cd3c30217f750825022d4e1b6b",
+      "mode": "100644",
+      "from": "sources/deep-test/core/plugin.json と client-adapters/copilot/deep-test/adapter.json",
+      "how": "compose",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "plugin.json",
+      "sha256": "72be3ab402a96eaa52b3ebf6a53e9b10f85855cd3c30217f750825022d4e1b6b",
+      "mode": "100644",
+      "from": "sources/deep-test/core/plugin.json と client-adapters/portable/deep-test/adapter.json",
+      "how": "compose",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/CLAUDE.md",
+      "sha256": "7a9f68b5f7a34451513b2e58a2e794bb60219a7fa0ad929f384c9775674ba84b",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/README.md",
+      "sha256": "d030a0092a23ca7d1162c40f21e39c43e9bc1bc278d70acd35e0ab0eb78957d0",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/agents.md",
+      "sha256": "404489c7523ef177eeda07c24b1d0d9c54c399174b2634aa840f13d967514275",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/agents.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/common-references-details.md",
+      "sha256": "e9ab1e634ce1c8ac5d29e7fec412320fc0be6e6e6c740f0e3c53736de4ab09e4",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/common-references-details.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/common-references.md",
+      "sha256": "57a1f6cf393b887f07ba6417cf2c4c17199994afc497fa31144f8dc55742068c",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/common-references.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/data-locations.md",
+      "sha256": "745c0076b55602e3ff3ef2410539c3cb6003c3605604133b8921802b96db04c3",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/data-locations.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/evidence-policy.md",
+      "sha256": "42ba0a023e0970df2d39a4092884008bb281f1f989af445f64aac4d5998084be",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/evidence-policy.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/execution-context.md",
+      "sha256": "6be44de80de85b25765f6f976f011b779e19997dc185d4ab03de2b04b1b1d853",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/execution-context.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/execution-policy.md",
+      "sha256": "f9fdfd3f0401a41c7e00ee64f7b8276d4d6d8212b602ee81dd10e565492fb243",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/execution-policy.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "0818114aac76e5c0ce17801b5299fac72bce47657794d102ebc2bf026d6bb0c7",
+      "mode": "100644",
+      "from": "client-adapters/claude-code/deep-test/host.md",
+      "how": "copy",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "2cab0d1f0e5f4be5a4122be2312d82156ffb903bb9f652c7d12f5cf60f7dfaa0",
+      "mode": "100644",
+      "from": "client-adapters/codex/deep-test/host.md",
+      "how": "copy",
+      "targets": [
+        "codex"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "7ef0c567d86c654eec32e27373d89ac7dfbc9f7ee8bf1116d08c5af24bc49173",
+      "mode": "100644",
+      "from": "client-adapters/copilot/deep-test/host.md",
+      "how": "copy",
+      "targets": [
+        "copilot"
+      ]
+    },
+    {
+      "path": "references/host.md",
+      "sha256": "4c15ae2b16aae0bf920db67f80fc49f64d2e3df4a46f8d23608a8e76d43b6284",
+      "mode": "100644",
+      "from": "client-adapters/portable/deep-test/host.md",
+      "how": "copy",
+      "targets": [
+        "portable"
+      ]
+    },
+    {
+      "path": "references/local-report.md",
+      "sha256": "f1df5600d2709e12783bd08c2659e453b7f98ee17e540d73f98dfc1a0c07e540",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/local-report.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/manual-execution.md",
+      "sha256": "a905b6ef7f4b074c6ec901f5738105dd7da60e7bf010ad964aff5cb518c21556",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/manual-execution.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/playwright-mcp.md",
+      "sha256": "c55f33f53e1634423576290457b6fe61c99d22c3e6e9f38f0d1d66895120874e",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/playwright-mcp.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/playwright-test.md",
+      "sha256": "0a38a6a3de6b3ddc09f128013e7eb74490865f600ba61f3bff9ed89a35a849dc",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/playwright-test.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/report-format.md",
+      "sha256": "c2858352ef6e968f0024ebf7f84e37a3784021a3ee42aec66fae9b9a653b22b5",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/report-format.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/retest-policy.md",
+      "sha256": "6548a10966349158f47693fc79e5c53e3a99b667608ad23b7df7720e8a6bda60",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/retest-policy.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/severity-policy.md",
+      "sha256": "61df3cbdb3202848a7c95752d336a9fdf7192a342c79a9d141056926333fb57d",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/severity-policy.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/test-arguments.md",
+      "sha256": "878aff0dacf776c6cacd212726b98377fc349ad744434fe1c178abb8ad933a0d",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/test-arguments.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/test-levels-details.md",
+      "sha256": "02b29a1140f199b79e37e3a389d21bb38b3afc644059b0a07d932b28d6a4a337",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/test-levels-details.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/test-levels.md",
+      "sha256": "51ab2f4734eadec3bd5ba2ab85fdc13c89a4ab23a0b6fdd027c47444d57a135e",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/test-levels.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/test-retest-arguments.md",
+      "sha256": "1a7bce06691df2df320c430ffd1ab7fd47088c9ed80318428983c3a2ffb8c400",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/test-retest-arguments.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/yaml-schema-analysis.md",
+      "sha256": "49e8f9533c8d184540898c9165594b8803d553fcaaad551de86769cde9086ccd",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/yaml-schema-analysis.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/yaml-schema-cases.md",
+      "sha256": "127469dabd14dd6ffb33a0036af60153119738780691ba601910b32bf1f6c844",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/yaml-schema-cases.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/yaml-schema-environment.md",
+      "sha256": "08bd140a345b806f6c0a475139cd4c658afaf6768703e1c232a02dab71d9d464",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/yaml-schema-environment.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/yaml-schema-results.md",
+      "sha256": "1fca85c6c201ec2ee7a77ee09b51a9afc8d784c12774dab7c3e114b1e09b7f9f",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/yaml-schema-results.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "references/yaml-schema.md",
+      "sha256": "3be3698231dcf762b74616c5ccfd39a54f5e17d3f56e95d6c727d3235b78b045",
+      "mode": "100644",
+      "from": "sources/deep-test/core/references/yaml-schema.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/CLAUDE.md",
+      "sha256": "2b1bb60bf0d07bebb29642940cefa2637ebe5a9b582179854bf5ec57e409d0d1",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/CLAUDE.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/venv/check-workspace.mjs",
+      "sha256": "cf7eee455eea480a3f1087f253275f046d615d86b19257cc4b705a917b363c08",
+      "mode": "100644",
+      "from": "sources/_shared/venv/check-workspace.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/venv/setup_venv.sh",
+      "sha256": "f1c3386cdd20273ab2149ca61fa84d7d7e8c87ce07b097bfdacf0b01a62d0bfa",
+      "mode": "100644",
+      "from": "sources/_shared/venv/setup_venv.sh",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/venv/teardown_venv.sh",
+      "sha256": "db17474076dc31b4339ab8c9467ea92051364f4e195de074c0a103f674d28d6d",
+      "mode": "100644",
+      "from": "sources/_shared/venv/teardown_venv.sh",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/README.md",
+      "sha256": "426520ed9b34a3e233240c037f9597773c31c15920c186ccf65bdb7d432e8978",
+      "mode": "100644",
+      "from": "sources/_shared/work/README.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/format.mjs",
+      "sha256": "60835b67a7115f0a863a94b6f1134eba3dfe7c60547ddfa3cbdd9cf142a324f7",
+      "mode": "100644",
+      "from": "sources/_shared/work/format.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/guide.md",
+      "sha256": "bb1b54ae2cc5013484f07ad63b2d7e916024545ac283789a45056d53e6c6fd35",
+      "mode": "100644",
+      "from": "sources/_shared/work/guide.md",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/progress.mjs",
+      "sha256": "4f8a09a4898faf532e3ab8082fbcf5569ece296421fead1015d9f31087814fde",
+      "mode": "100644",
+      "from": "sources/_shared/work/progress.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/report.mjs",
+      "sha256": "53ed72ed0f31e854f07c343b4febbdd89ed9a635b171d13b900615bd61a4e633",
+      "mode": "100644",
+      "from": "sources/_shared/work/report.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/repository.mjs",
+      "sha256": "1674c5cb91e4cbdfae6ca5c2ee97286d9c153c0de8640b6d29a9ae66e11e9c75",
+      "mode": "100644",
+      "from": "sources/_shared/work/repository.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/schema.mjs",
+      "sha256": "53a11defb25fb53849de1df5a5761f8004da9eda5c579b1b4fb6ef841a5d998c",
+      "mode": "100644",
+      "from": "sources/_shared/work/schema.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/secrets.mjs",
+      "sha256": "f96ce58bba71bdbac5fb701f49426a14ec2f0e435eb56cc6b497bd37ecd3f889",
+      "mode": "100644",
+      "from": "sources/_shared/work/secrets.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/settings.mjs",
+      "sha256": "7960227c34cdd457d65dd6b120b4694f76bf195d584879933516ce7fbad87600",
+      "mode": "100644",
+      "from": "sources/_shared/work/settings.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/storage.mjs",
+      "sha256": "2c1045caedad17dc59447b36b578bff55f6a54cc8c302a714ba43ad8e9b987af",
+      "mode": "100644",
+      "from": "sources/_shared/work/storage.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/tasks.mjs",
+      "sha256": "ff2c33a86f3d1930bdf829727213fbe6df02557d4fe4dfaf8de809d15007e624",
+      "mode": "100644",
+      "from": "sources/_shared/work/tasks.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/_shared/work/work.mjs",
+      "sha256": "38d31d71e22749a0ce044a66fd093c23c7a3bd34dc19461c6fe835b592572dbb",
+      "mode": "100644",
+      "from": "sources/_shared/work/work.mjs",
+      "how": "share",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/common/levels.py",
+      "sha256": "55794802a92ccc12ece52456e5eae3e2f9421af9e7ac41f94f23ba0897dff8d0",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/common/levels.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/common/named_values.py",
+      "sha256": "437347689bd415e95c929e86ad5f7ca66068d4a6f1febfe8db323e6ea254b7c2",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/common/named_values.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/common/private_files.py",
+      "sha256": "7c5e80fa7d3de89e2ff6edd4b170bb0697c673e653ae1e67acabe3a562a10900",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/common/private_files.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/common/result_schema.py",
+      "sha256": "88bed8952cc59a8b6d3dbb4997268e7e4fa629a0203c825a7b9d08ebdc4fb903",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/common/result_schema.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/report/local_report.py",
+      "sha256": "dce7939db543785e39b0cf62d8cfa31535b9a9678b08388406b483896bc2bd20",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/report/local_report.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/archive-evidence.mjs",
+      "sha256": "cca6a4c78c34ca0e4fde07829041e7b284294a6cbf7b55d0bcc10f230d0a1ab1",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/archive-evidence.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/archive_evidence.sh",
+      "sha256": "219b5f057259d93bc2c75a2cd0bd516b3af11d85baada9ee2fa7b145bdde29c8",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/archive_evidence.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/archive_unicode.py",
+      "sha256": "715041d00a525070de295e7c22a39186c7110894889785e5580b2f4dceba88e7",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/archive_unicode.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/local-path.mjs",
+      "sha256": "e5b7b96c6bf2b1c27707e29a1d800e6b27e70445eb733c77d9c7bd4ce16789ae",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/local-path.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/named-values.mjs",
+      "sha256": "38d6a1103fff6fe52639b12bb892e33d8195fa75398ff14f23f0420046b2d05e",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/named-values.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/playwright-notes.mjs",
+      "sha256": "bd0022c7c705b72f469abc74e148f3d9a58544b8ea59799061c5019bf0626df2",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/playwright-notes.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/playwright-result.mjs",
+      "sha256": "7f50042b113bb18c35cd54e0e770165f4f54d8a309f51c31227dd904649ffc5f",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/playwright-result.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/private-files.mjs",
+      "sha256": "9b24016665f242ea6b30b1c2f6cac2fffeafcf5026a916b2dbb7679e9fd95fe5",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/private-files.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/run-playwright.mjs",
+      "sha256": "100b5b9279ba81f263166a3063bd0d1a03adb6fae7975f85777b215f9962415f",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/run-playwright.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/run_via_job.sh",
+      "sha256": "0706467b19d9a857f7f6f52269e2f17b1fddb357f769223a459be15b5958a116",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/run_via_job.sh",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/run/secret-values.mjs",
+      "sha256": "6f30b4398256e2e4772828a83d3db5e8aeab7d8db9bb86e43ff6216205b02eb7",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/run/secret-values.mjs",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "scripts/setup/requirements.txt",
+      "sha256": "c906f21b8b1b71b4fa65c129dc242beff9a245c0c7c17d397f7387003ffc9d51",
+      "mode": "100644",
+      "from": "sources/deep-test/core/scripts/setup/requirements.txt",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/local-report/README.md",
+      "sha256": "ef8d5b5b1abdfc24852083288fab3e2f3b65448c36bb61df14139b6033336bd9",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/local-report/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/local-report/SKILL.md",
+      "sha256": "f28ae79c15fa5583294f370421558ecc13fd5907ae8666b154cf2d10b93ada38",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/local-report/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-test/README.md",
+      "sha256": "2c62d9f40a63a90807cb73df35c919c7247d7ca8db61b86318f718ee298203f3",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/orchestrator-test/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-test/SKILL.md",
+      "sha256": "e1b18908abc2d1a67a986ffb508364d73525545289d6701e73147a1fca0a5569",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/orchestrator-test/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-test/SKILL.md",
+      "sha256": "8a2d25012d4a447d7f76576510f5ce858fc21229394e407aeccd7cd6e9eee0a9",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/orchestrator-test/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-test/references/flow-resume.md",
+      "sha256": "2d30ee6d0390c261e8a4f03c56f7da8302fb034c339277931c9da142f5eac61b",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/orchestrator-test/references/flow-resume.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-test/references/flow.md",
+      "sha256": "a024f40178120428bf78520b7b90bfd24ac2edfb88d03d013dab8392b4b0697e",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/orchestrator-test/references/flow.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-test/references/state-handoff.md",
+      "sha256": "c04638d3e34ff7e8bfc78ea38c22bd96db0ba0dd3093a77fdd623a07b6892732",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/orchestrator-test/references/state-handoff.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-test/scripts/environment/check_manifest.py",
+      "sha256": "cd42f718db9095e6cb577cd406d56ef4c0e2c0462e2b099a77e3c37901719e00",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/orchestrator-test/scripts/environment/check_manifest.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-test/scripts/manual/generate_manual_sheet.py",
+      "sha256": "02b3d2193ed76216a3d4f5c31d00eb3cf4363aae139298771302246cc345ee08",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/orchestrator-test/scripts/manual/generate_manual_sheet.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/orchestrator-test/scripts/results/results_manager.py",
+      "sha256": "0f926a77ceb942e567e7c5cee12d7d5f2c8a43a5aa5e650c6fd3a8d89a344118",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/orchestrator-test/scripts/results/results_manager.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-analyze/README.md",
+      "sha256": "cb9b302694b34b4a67d686fb83c739b387f957a1fc4f712d964f82badf5d7938",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-analyze/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-analyze/SKILL.md",
+      "sha256": "6d322be84999301851c3a5a6e6153ba20741c2b4ab3d4ef8b341f4bffc407bc9",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-analyze/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-analyze/SKILL.md",
+      "sha256": "984ae17c097df42304d20a2fca3c352f99f5e46dcedcd5f2a362518ed3a83326",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-analyze/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/test-analyze/references/agents.md",
+      "sha256": "9b778a96ccd20018f9c235c2bd7795a60f1dbd782bd8fcc685aed52274de7372",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-analyze/references/agents.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-analyze/references/procedures.md",
+      "sha256": "83ba921c60483acd4550f5ffe1a43b28baee5568fe79a5d81cdf51bd0195645e",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-analyze/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-design/README.md",
+      "sha256": "70951c60d288f27908546ddcecda5e9a42748dbbe91915856b5193dfbc2527e6",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-design/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-design/SKILL.md",
+      "sha256": "34901e5407a4c83f0a13230d39d032fc2d93d33e57b226af7e861880fabce112",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-design/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-design/SKILL.md",
+      "sha256": "f7368c3ec2323bd62a7d51765bfb7f82fb935bc293175eae769f16407c48cb2a",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-design/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/test-design/references/case-design-principles.md",
+      "sha256": "5ce983df0c89c7c5ac1acf39a8628af6db0020f3a1dceeaad8224aa827554cfd",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-design/references/case-design-principles.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-design/references/design-procedures.md",
+      "sha256": "6d2861bbc927f7542d0871284d99ad610ff18560c2b60c9ab0d9f6eda459ea29",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-design/references/design-procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-environment/README.md",
+      "sha256": "569084b9c12c080843dc6b1c170ded529b47f7d7c83d3e2c2d371a3d4c83daf7",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-environment/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-environment/SKILL.md",
+      "sha256": "691247199fd9e302e12f92d62651ffca1cb3137936fbdc95d8c4ff12af344d84",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-environment/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-environment/SKILL.md",
+      "sha256": "d93783cb6678c5f1964385da4909ba703bd9ee3b76a51fcfc6f1a50334354002",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-environment/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/test-environment/references/agents.md",
+      "sha256": "e783d453ed1b17db542e9c08909cd0cb3f2c3151e53f09f5a00af106e7c63a5f",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-environment/references/agents.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-environment/references/compose-derivation.md",
+      "sha256": "ddcf1513b3631d0b030eb688d404ecccd02e593d03e6b27e32ce4739e00b62ea",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-environment/references/compose-derivation.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-environment/references/environment-procedures.md",
+      "sha256": "7d3a2d28cfce180c8e35e7c21e8ab5cdd0457c3971c30c2dcc9dcea4d3e05a16",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-environment/references/environment-procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-fixture/README.md",
+      "sha256": "f48601c7e2782b6c2475f0c07f20e2dd9a18513734fd3978b84fb35707aeab75",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-fixture/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-fixture/SKILL.md",
+      "sha256": "f22c72834990a23da0ba43de1912f389d00d6af94c7e7eef52a25a99eafdfcd6",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-fixture/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-fixture/SKILL.md",
+      "sha256": "ce9f3b3988bae3a2dcd5743a2ff4233d1c3ba3c040589af0709ce96d7a1bc2bf",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-fixture/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/test-fixture/references/agents.md",
+      "sha256": "ba0642fc524a9c12fcc0df13f89f508529190101e590c74f88fa91e687cd0855",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-fixture/references/agents.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-fixture/references/fixture-patterns.md",
+      "sha256": "967035eb4b6774de9b31a0aaa4103bf321d1b3b084c75ee8f83996526e96f94d",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-fixture/references/fixture-patterns.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-fixture/references/fixture-procedures.md",
+      "sha256": "83119f7153868b32d6794c21223040ada0a8123798f9838c07205592b0198d33",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-fixture/references/fixture-procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-report/README.md",
+      "sha256": "b33a4a050eb3f60acc2a44d570d6fe1a87f478847a123681abc07369c1e73b9b",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-report/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-report/SKILL.md",
+      "sha256": "89ffcdb1385157f0a6ec84151d87678581ec6782460cdf3ce6196d60f7e9ff77",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-report/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-report/SKILL.md",
+      "sha256": "a034fdb7971cfaf557666048a625fe7b1dc68d499942db9a72da02b2adcf5d3a",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-report/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/test-report/references/procedures.md",
+      "sha256": "56d7324c1ddf95538f4ffe2a998018ecfc5e117df7f15b616ee7bc18b1400ab7",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-report/references/procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-report/references/setup.md",
+      "sha256": "2aec27fa2d385c1cc09692bed1f4fb0212098c2212c8109f4d73f5279fd1a8c9",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-report/references/setup.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-report/scripts/report/generate_excel.py",
+      "sha256": "a3cd5e3c9021f33f235a0dda0a0cabe8075b16964f3a391d799b3d14b1ba9cf5",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-report/scripts/report/generate_excel.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-report/scripts/report/generate_markdown.py",
+      "sha256": "43fac359e664afb824bc407c95a7cbe45f6840b113aa23bb9151024be1d8cf2c",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-report/scripts/report/generate_markdown.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-report/scripts/report/report_model.py",
+      "sha256": "e9781f1df22ccc8a203d47da331ac81fd17f21ec13877780312915e7daa00b74",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-report/scripts/report/report_model.py",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-review/README.md",
+      "sha256": "225d26a7d2f31d809999a5191b9f0206410730152e96b1aa5a6b995efd35bdab",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-review/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-review/SKILL.md",
+      "sha256": "194c159ead206df4b7d0b2774a6aa8da7ab51bbde2edb8f1777efcddfc45cbc4",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-review/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-review/SKILL.md",
+      "sha256": "d7210c249f49a05d4287edcf38acdd757b3a574c4fccffd16bc0838fd77c0f2d",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-review/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/test-review/references/review-criteria.md",
+      "sha256": "1fa3d4433c0cdd8930aa7bc1682ff12054623440f87d78f0312e2c8e9036b0b1",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-review/references/review-criteria.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-review/references/review-procedures.md",
+      "sha256": "38eba499b4ab896197081b4d5dd77d952b3d935b7ba97d5820a8d83ee4d57a94",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-review/references/review-procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-functional/README.md",
+      "sha256": "bbb14d89af5c29ab7ae5b7cad0f4def47ffc92b91ce69648033d8a64c32bc4a4",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-functional/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-functional/SKILL.md",
+      "sha256": "33ba7500327987e3cb478d064455865fe26a6e489f125f147cc732547e9d5239",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-functional/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-functional/SKILL.md",
+      "sha256": "0fde254e30aafab8139f9dcfd2b95dcc5581222335fd2773f18f027c87b18fab",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-functional/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/test-run-functional/references/functional-execution.md",
+      "sha256": "42809df0ad310913de8aae9508733135cb9fd6f0840d382fa4603f59d5d30562",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-functional/references/functional-execution.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-integration/README.md",
+      "sha256": "964b3618b66aca054846b2f175fe72b679be8d39a8289b93d788850e917d6720",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-integration/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-integration/SKILL.md",
+      "sha256": "ab48a592a498e5d5eb845e46001c1d9352b2d0d149ba1e0ae809fcc15437940f",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-integration/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-integration/SKILL.md",
+      "sha256": "3344ce57f82403bd3691cb14205dad9cdd68c455fd7084e99d2d899543f37fd3",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-integration/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/test-run-integration/references/integration-execution.md",
+      "sha256": "c2896bb5884ebc190119dbb1ea397e205309137b029c5518fed808eb15ce1891",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-integration/references/integration-execution.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-performance/README.md",
+      "sha256": "6b4546e2511492c7f10dd18354bf42bc6fd80c92283c8f8899c075b7265a1e4f",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-performance/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-performance/SKILL.md",
+      "sha256": "baff295972fcf3bb970b3feb75cf3d192b0f3c1fc29371d2deea2a92a360be8d",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-performance/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-performance/SKILL.md",
+      "sha256": "22d099fbf569539a57cd8fa205a525ea549dcc2ae134a5f097d3b666f25ff70c",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-performance/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/test-run-performance/references/performance-execution.md",
+      "sha256": "918e054067b714983693f46dbdd0d34a833cb7abfa29cda0fd930f6908c6cfb8",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-performance/references/performance-execution.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-performance/scripts/metrics/navigation.js",
+      "sha256": "3828904cda285075be9e73dbd0c3fb247feb75309ed0565d6fcf11d18c7ae49f",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-performance/scripts/metrics/navigation.js",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-scenario/README.md",
+      "sha256": "aa583eb29f4968ae8848d06eb4822709923aa0c3e938ff359bf62d8f59e8d9a2",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-scenario/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-scenario/SKILL.md",
+      "sha256": "6c2f0e34373cbc5b15d53314f9011534d69a430982f6844582ac6c8f406eff49",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-scenario/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-scenario/SKILL.md",
+      "sha256": "273274966147325e89946d696cd2f5ef6af1aaa34fb63bb445fa06fbbb21814c",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-scenario/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/test-run-scenario/references/scenario-execution.md",
+      "sha256": "e441bb81d1c23e4c1a3d289cb1d99dbce1ca35c7c68e50a294ae321512a9ab49",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-scenario/references/scenario-execution.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-security/README.md",
+      "sha256": "d0045ca7208511f3dd036eafa43211c71a8860107fb377c99ea66423411affea",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-security/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-security/SKILL.md",
+      "sha256": "a3b8fb091dd4020c01ebf598471697b6d0afd47241a061730ea370d1959640dd",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-security/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-security/SKILL.md",
+      "sha256": "c3a0207b2bd97047d9989da2a578a1469a5660316f8361c89eea060c97b6001c",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-security/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/test-run-security/references/security-execution.md",
+      "sha256": "41ac20443dc40717c52f88864f8571576aabbf6fd4be33df5977c550e28ac6e7",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-security/references/security-execution.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-unit/README.md",
+      "sha256": "3f4278de364ce71d43a1e03f9f22ba20a956e7058a4f87837f24e61510d1de5d",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-unit/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-unit/SKILL.md",
+      "sha256": "a018c7bda79f857bb1cce51d52d4c5c542691c57e804da51821ad34889b06895",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-unit/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-run-unit/SKILL.md",
+      "sha256": "a935b31c0228b8e594e684b245ed5fd629ff45150e3e1f6cf14e91be5f485c32",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-unit/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/test-run-unit/references/unit-execution.md",
+      "sha256": "f64ef4ed0c799bff6bff839807b048a3b2b1063f9b9a3f0310a7f345c9e10c16",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-run-unit/references/unit-execution.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-setup/README.md",
+      "sha256": "15e117d2a14f5f5ed8f94ede34e69e213b00e982f9e2af7f4805790a47e62f45",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-setup/README.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-setup/SKILL.md",
+      "sha256": "945e5d7bc2379caca08414ee4697bf96140bd9129d21a868e44d2bf21285f6f8",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-setup/SKILL.md",
+      "how": "overlay",
+      "targets": [
+        "claude-code"
+      ]
+    },
+    {
+      "path": "skills/test-setup/SKILL.md",
+      "sha256": "6a9ef7ab1b38a8ddfd06816a7f9d5c5d77b1f73ec57ae84828b143fd49375014",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-setup/SKILL.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot"
+      ]
+    },
+    {
+      "path": "skills/test-setup/references/setup-procedures.md",
+      "sha256": "408f08b792abf1fc9e8e454ae0f2c07c2525d7948b29a4a381eeaef95bee2611",
+      "mode": "100644",
+      "from": "sources/deep-test/core/skills/test-setup/references/setup-procedures.md",
+      "how": "copy",
+      "targets": [
+        "portable",
+        "codex",
+        "copilot",
+        "claude-code"
+      ]
+    }
+  ]
+}

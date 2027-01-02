@@ -1,0 +1,32 @@
+{
+  "formatVersion": 1,
+  "plugin": "investigation",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:23:33Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "52d652d37fe772063d151348b73a566b286e34d3",
+        "version": "0.10.0"
+      },
+      "frozen": {
+        "digest": "d95fabd88ad3ec131aa392381087adc98815576bdb785adf38ec54fdc2dc8121",
+        "files": 235
+      }
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T17:34:05Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版を新しく公開する",
+      "items": [
+        "copilot/skill:orchestrator-investigation",
+        "copilot/skill:recheck-findings",
+        "portable/skill:orchestrator-investigation",
+        "portable/skill:recheck-findings"
+      ]
+    }
+  ]
+}

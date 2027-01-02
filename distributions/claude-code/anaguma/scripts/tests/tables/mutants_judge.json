@@ -1,0 +1,13 @@
+{"ac": "AC-22", "batch": "first",
+ "note": "ledger/judge.py の判定の変異（AC-22 の 7 種と、遮断の無視・要素 0 件の取り込み）。各変異で must_fail の行が ac22_judge_table.json の期待から外れること（検出 100%）。変異の関数は test_ledger_judge_table の _mutants が持つ",
+ "mutants": [
+  {"id": "m01_unknown_as_vanished", "what": "不明を消滅に", "must_fail": ["ac22-21", "ac22-28", "ac22-30", "ac22-34"]},
+  {"id": "m02_indeterminate_as_resolved", "what": "判定不能を解消に", "must_fail": ["ac22-21", "ac22-22", "ac22-28", "ac22-30"]},
+  {"id": "m03_ignore_remaining", "what": "残存の無視", "must_fail": ["ac22-01", "ac22-23", "ac22-25", "ac22-26", "ac22-27", "ac22-29", "ac22-40", "ac22-41"]},
+  {"id": "m04_dynamic_first", "what": "静的と動的の優先の入替", "must_fail": ["ac22-25"]},
+  {"id": "m05_version_ignored", "what": "版確認不能を解消に", "must_fail": ["ac22-17", "ac22-18"]},
+  {"id": "m06_dnp_as_resolved", "what": "動的が使えない判定不能を解消に", "must_fail": ["ac22-07", "ac22-14", "ac22-35", "ac22-47"]},
+  {"id": "m07_declared_as_confirmed", "what": "版が申告のみの解消を CONFIRMED に", "must_fail": ["ac22-06"]},
+  {"id": "m08_blocked_ignored", "what": "遮断の兆候の無視", "must_fail": ["ac22-43", "ac22-44"]},
+  {"id": "m09_accept_empty", "what": "要素 0 件の取り込み", "must_fail": ["ac22-31"]}
+ ]}

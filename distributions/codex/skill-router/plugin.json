@@ -1,0 +1,40 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "skill-router",
+  "version": "3.0.0",
+  "description": "現在のホストで使えるスキルの自動推薦を管理する",
+  "author": {
+    "name": "dmajima"
+  },
+  "homepage": "https://github.com/dmajima/claude-plugins",
+  "repository": "https://github.com/dmajima/claude-plugins",
+  "license": "MIT",
+  "keywords": [
+    "skill-router",
+    "router",
+    "user-prompt-submit",
+    "session-start",
+    "skill-invocation",
+    "additional-context",
+    "hooks",
+    "embedding",
+    "fastembed",
+    "offline"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Skill Router",
+        "shortDescription": "ローカル推薦・索引更新・キャッシュと自動推薦の管理",
+        "longDescription": "現在のホストで使えるスキルの自動推薦を管理する",
+        "developerName": "dmajima",
+        "category": "Productivity",
+        "websiteUrl": "https://github.com/dmajima/claude-plugins",
+        "defaultPrompt": [
+          "このカタログから議事録を作成できるスキルの候補を挙げてください。"
+        ]
+      },
+      "hooks": "./com.openai/hooks/hooks.json"
+    }
+  }
+}

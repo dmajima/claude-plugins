@@ -17,8 +17,8 @@
 | プラグイン | 必須の機能 |
 |---|---|
 | `example`（検体） | Skill `inspect`、MCP サーバー `local-inspector`（Codex・Claude Code・標準版・Copilot CLI）、フック `edit-advice`（Claude Code・Codex） |
-| `extension-toolkit` | Skill 13 件、フック `edit-advice`・`commit-check`・`stop-check`（Claude Code・Codex） |
-| ほかの 12 プラグイン | Skill の全件（[対象表](targets.md)）。フックを持つ 4 プラグインの必須機能は、**未決定**。それぞれを切り替える前に、利用者が決める |
+| `extension-toolkit` | Skill 13 件、フック `start-check`・`edit-advice`・`commit-check`・`stop-check`（Claude Code・Codex） |
+| ほかの 13 プラグイン | [対象表](targets.md) で必須とした Skill の全件と、フック 10 件（anaguma 4、credentials-manager 3、project-harness 1、skill-router 2） |
 
 ## 3. 試験
 
@@ -58,6 +58,20 @@
 | V100-16 | 専用のカタログを欠いた状態、ほかの形式のカタログが先に見つかる状態、利用者の同名の Skill と MCP サーバー |
 
 置き場は `tests/v100/` からの相対。番号を持たない試験は、`reader`・`mcp`・`setup`・`work` の細かい場面と、`checks`・`license`（同梱の Python）にある。
+
+### 3.2 プラグインごとの試験
+
+フェーズ 2 で作り直した 13 プラグインの、段 (a) と (b) の試験。どれも、生成した配布物を動かす。
+
+| 見るもの | 番号 | 置き場 |
+|---|---|---|
+| 正本と配布物の一致、秘密の値の形、リンク、公開範囲、版、依存の固定 | V100-01・03・06・10・13 の (a) | `tooling/toolkit.mjs validate --all` と `check` |
+| 配布物を読込器で読み、Skill・役割定義・参照がそろうこと | V100-01・03 の (b) | `reader/distributions` |
+| 同梱のスクリプトの動作、手順書の命令、止まる条件、作業 ID と進捗 | V100-12・14・15 の (a) | `plugins/<名前>` |
+| フックの判定・文面・宛先・失敗の扱い（登録の行を、ホストと同じシェルから起こす） | V100-07・08 の (a) | `plugins/{anaguma,credentials-manager,project-harness,skill-router}/` |
+| カタログと導入済みのパッケージの、新旧の両方の形 | V100-16 の (a) | `plugins/skill-router/layouts`・`suggest` |
+
+期待は、旧い試験・移行前の基準（`tests/baseline/`）・手順書・設計書から決めた。変えた期待と、その根拠は、[プラグインごとの記録](plugins/)にある。
 
 ## 4. 判定
 
@@ -112,7 +126,6 @@ AI は、認証情報を設定しない。次の手順を利用者が行い、�
 | V100-07 | 編集直前の案内。モデルに、受け取った標識を答えさせる | 3 回のうち 2 回以上 |
 | V100-03 | `native-toolkit` を明示して、プラグインの雛形をプレビューさせる | 同上 |
 
-## 6. フェーズ 2 と 3 で足すもの
+## 6. フェーズ 3 で足すもの
 
-- フェーズ 2: プラグインを取り込むたびに、そのプラグインを V100-01・03・06・10・13 の対象に加える。フックを持つものは、共通処理の単体と、守りのランチャーの目印を加える。
-- フェーズ 3: (c) の全て。候補のブランチを GitHub から登録する経路（V100-09・11）、候補のカタログでの取り下げと再配布。
+- (c) の全て。候補のブランチを GitHub から登録する経路（V100-09・11）、候補のカタログでの取り下げと再配布。

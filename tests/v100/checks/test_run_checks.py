@@ -38,10 +38,10 @@ MISPLACED_OLD = "直下 scripts の旧配置"
 SETUP_MISSING = "外部 Python 依存の共通セットアップ不足"
 
 # ADR-105 が定める起こし方。<ルート> は、配布先ごとの変数。
-BASH_LINE = '/bin/bash -p "{0}/scripts/_shared/launch/launch.sh" advice "{0}/{1}/run.mjs" edit-advice'
+BASH_LINE = '/bin/bash -p "{0}/scripts/_shared/launch/launch.sh" advice "{0}/{1}/run.mjs" edit-advice PreToolUse'
 POWERSHELL = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 POWERSHELL_LINE = (POWERSHELL + ' -NoProfile -NonInteractive -ExecutionPolicy Bypass -File '
-                   '"{0}/scripts/_shared/launch/launch.ps1" advice "{0}/{1}/run.mjs" edit-advice')
+                   '"{0}/scripts/_shared/launch/launch.ps1" advice "{0}/{1}/run.mjs" edit-advice PreToolUse')
 
 
 def skill(name="demo", description="対象を調べて報告する。", extra=""):
@@ -342,6 +342,24 @@ class PythonTest(Fixture):
             self.write(f"{core}/references/scripts/setup/{name}", "x\n")
         self.assertEqual(len(self.places(self.scan(core), SETUP_MISSING)), 3)
 
+    def test_shared_scripts_need_only_the_list_of_dependencies(self):
+        # sources/_shared/venv/ を使うプラグイン（scripts-policy.md の 5.1 節）。
+        core = self.new_plugin()
+        self.write(f"{core}/scripts/read/main.py", "import outside_library\n")
+        targets = f"{core.rsplit('/', 1)[0]}/targets.json"
+        before = json.loads((self.repo / targets).read_text(encoding="utf-8"))
+        for shared, missing in ((["work"], 3), ("venv", 3), (["work", "venv"], 1)):
+            with self.subTest(shared=shared):
+                self.write(targets, {**before, "shared": shared})
+                self.assertEqual(len(self.places(self.scan(core), SETUP_MISSING)), missing)
+        self.write(f"{core}/scripts/setup/requirements.txt", "outside-library==1.0\n")
+        self.assertEqual(self.places(self.scan(core), SETUP_MISSING), [])
+        output = self.place_output("codex")
+        self.assertEqual(len(self.places(self.scan(output), SETUP_MISSING)), 2)
+        for name in ("setup_venv.sh", "teardown_venv.sh"):
+            self.write(f"{output}/scripts/_shared/venv/{name}", "exit 0\n")
+        self.assertEqual(self.places(self.scan(output), SETUP_MISSING), [])
+
     def test_output_alone_is_checked_with_the_new_place(self):
         core = self.new_plugin()
         self.write(f"{core}/scripts/read/main.py", "import outside_library\n")
@@ -570,10 +588,40 @@ class RepositoryTest(Fixture):
         self.assertEqual(result["version_check"]["status"], "completed")
         self.assertFalse(marker.exists(), "設定にある命令が動いた")
 
-    def test_programs_inside_the_repository_are_not_used_as_git(self):
+    def checker(self):
         spec = importlib.util.spec_from_file_location("run_checks", CHECKER)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
+        return module
+
+    def test_base_that_cannot_be_found_is_reported(self):
+        self.legacy_plugin()
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "base")
+        # 引数に見える名前は、git の引数として読ませない。
+        for base in ("none", "--help", "--all"):
+            with self.subTest(base=base):
+                result = self.scan("", "", f"--base={base}")
+                self.assertEqual([issue["severity"] for issue in result["issues"] if issue["item"] == "版検査の比較元が無効"], ["High"])
+
+    def test_only_the_trust_is_taken_from_the_given_settings(self):
+        # 隔離したアカウントで命令を動かすホストは、所有者の違うリポジトリへの信頼を、環境変数で渡す。
+        module = self.checker()
+        self.git("init", "-q", "-b", "main")
+        taken = module._git_environment
+        settings = {"GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "core.fsmonitor", "GIT_CONFIG_VALUE_0": "x",
+                    "GIT_CONFIG_KEY_1": "Safe.Directory", "GIT_CONFIG_VALUE_1": self.repo.as_posix()}
+        # 所有者の違いは、git の試験用の変数で起こす。端末と利用者の設定は、全てのリポジトリを信頼していることがあるので、読ませない。
+        other_owner = {"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+        with mock.patch.object(module, "_git_environment", lambda: {**taken(), **other_owner}):
+            for given, trusted in (({}, False), (settings, True), ({**settings, "GIT_CONFIG_COUNT": "1"}, False)):
+                with self.subTest(given=given), mock.patch.dict(os.environ, {**self.env, **given}, clear=True):
+                    self.assertEqual(module._git_run(self.repo, "rev-parse", "--show-toplevel") is not None, trusted)
+                    self.assertNotIn(b"fsmonitor=x", module._git_run(self.repo, "config", "--list"))
+
+    def test_programs_inside_the_repository_are_not_used_as_git(self):
+        module = self.checker()
         name = "git.exe" if os.name == "nt" else "git"
         (self.repo / ".git").mkdir()
         inner = self.repo / "docs"

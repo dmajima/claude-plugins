@@ -1,0 +1,46 @@
+{
+  "formatVersion": 1,
+  "plugin": "connector",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:31:36Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "e235974d88652744cfc6bc5f71f1c2c612e89fd8",
+        "version": "3.2.17"
+      },
+      "frozen": {
+        "digest": "0c9a308a84dc31f01f282231888edf26a91562f680e08816974c79f56c743800",
+        "files": 224
+      }
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T17:10:46Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版を新しく公開する",
+      "items": [
+        "copilot/skill:ailead",
+        "copilot/skill:azure",
+        "copilot/skill:backlog",
+        "copilot/skill:github",
+        "copilot/skill:google-workspace",
+        "copilot/skill:local-preflight",
+        "copilot/skill:projectboard",
+        "copilot/skill:render-check",
+        "copilot/skill:slack",
+        "portable/skill:ailead",
+        "portable/skill:azure",
+        "portable/skill:backlog",
+        "portable/skill:github",
+        "portable/skill:google-workspace",
+        "portable/skill:local-preflight",
+        "portable/skill:projectboard",
+        "portable/skill:render-check",
+        "portable/skill:slack"
+      ]
+    }
+  ]
+}

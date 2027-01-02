@@ -21,7 +21,7 @@
 `ENTRY_ROOT` は、配布物のルートの絶対パス。入力は、対象のイベントの JSON をファイルに書いて渡す。
 
 ```sh
-/bin/bash -p "$ENTRY_ROOT/scripts/_shared/launch/launch.sh" advice "$ENTRY_ROOT/hooks/run.mjs" edit-advice < input.json
+/bin/bash -p "$ENTRY_ROOT/scripts/_shared/launch/launch.sh" advice "$ENTRY_ROOT/hooks/run.mjs" edit-advice PreToolUse < input.json
 echo "$?"
 ```
 

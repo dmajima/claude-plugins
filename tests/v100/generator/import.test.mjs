@@ -79,6 +79,20 @@ describe('V100-10(a) 取り込み', { concurrency: 6 }, () => {
     for (const path of ['scripts/lib/part.mjs', 'scripts/report/summary.mjs', 'scripts/report/count.py', 'scripts/setup/requirements.txt', 'skills/compose/scripts/output/render.mjs', 'skills/compose/evals/case-01_basic.md']) assert.ok(files.includes(path), path)
   })
 
+  test('V100-10(a) リポジトリのルートからの綴りは、実在するものを正本の場所へ直し、決められないものは人に知らせる', async t => {
+    const root = await legacy(t)
+    const result = await importPlugin(root, 'full')
+    assertPassed(result)
+    assert.deepEqual(readText(root, `${core('full')}/skills/compose/evals/case-02_paths.md`).trim().split('\n').slice(2), [
+      '- node sources/full/core/scripts/report/summary.mjs', '- sources/full/core/skills/compose/ を見る', '- client-adapters/claude-code/full/commands/run-full.md。',
+      '- client-adapters/claude-code/full/host.md', '- sources/full/core/README.md.', '- plugins/full/references/new.md を足す', '- .agent/.local/plugins/full/settings.json', '- plugins/mini/skills/mini/SKILL.md',
+      "- import './sources/full/core/scripts/lib/part.mjs'", '- node plugins/mini/references/scripts/x.mjs', '- plugins/full/references/scripts/none.mjs',
+      '- <リポジトリ>/plugins/full/README.md', '- https://example.com/tree/main/plugins/full', '- plugins/full-extra/README.md'
+    ])
+    // 旧構成の置き場（references/scripts/ など）が残る行は、人が確かめる（docs/restructure/migration.md の 2 章）。ほかのプラグインの分も、切り替えると無くなる。前に何か付いた綴りと URL は、書き換えずに知らせる。
+    assert.deepEqual(result.data.review.filter(item => item.path.endsWith('case-02_paths.md')).map(item => item.line), [8, 12, 13, 14, 15])
+  })
+
   test('V100-10(a) ホスト固有の項目をアダプターへ移し、制限を宣言し、表せない配布先から外す', async t => {
     const root = await legacy(t)
     assertPassed(await importPlugin(root, 'full'))

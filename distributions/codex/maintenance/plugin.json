@@ -1,0 +1,44 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "maintenance",
+  "version": "2.0.0",
+  "description": "対象と変更内容を事前に確認しながら、利用中の開発環境の保守を支援する",
+  "author": {
+    "name": "dmajima"
+  },
+  "homepage": "https://github.com/dmajima/claude-plugins",
+  "repository": "https://github.com/dmajima/claude-plugins",
+  "license": "MIT",
+  "keywords": [
+    "maintenance",
+    "plugin-update",
+    "marketplace",
+    "auto-update",
+    "cleanup",
+    "workspace",
+    "session",
+    "housekeeping",
+    "sync",
+    "settings",
+    "git",
+    "cleanup-workspace",
+    "sync-settings",
+    "plugin-updater",
+    "update-all"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Maintenance",
+        "shortDescription": "利用中のホストでプラグインを更新し、設定の同期と作業の整理候補を確認する",
+        "longDescription": "対象と変更内容を事前に確認しながら、利用中の開発環境の保守を支援する",
+        "developerName": "dmajima",
+        "category": "Productivity",
+        "websiteUrl": "https://github.com/dmajima/claude-plugins",
+        "defaultPrompt": [
+          "このプロジェクトの作業フォルダの整理候補と保護理由を確認してください。"
+        ]
+      }
+    }
+  }
+}

@@ -5,13 +5,15 @@
 ## 1. 場所
 
 環境は、作業フォルダの `workspace/.venv` に作る。作業 ID の形は `yyyyMMdd_nn_作業内容`。日付はプロジェクトが指定するタイムゾーン（無ければ日本時間）、番号はその日付で未使用の最小になる。
-採番は [共通の進め方](../../../references/authoring.md) の 2 節のスクリプトが行う。手で番号を決めたり、フォルダを作ったりしない。
+採番は [共通の進め方](../../../references/authoring.md) の 2 節のスクリプトが行う。手で番号を決めたり、作業 ID の形のフォルダを作ったりしない。
 
 | 状態 | 検査の結果 |
 |---|---|
 | `.agent/.local/work/<作業 ID>/workspace` で、`progress.md` が隣にある | 使える。`workspace` と `.venv` は、まだ無くてよい |
 | `workspace/<プラグイン名>/workspace` | 使える。1 つの作業を複数のプラグインで分けるときに、環境が混ざらない |
-| `.agent/.local/` が、Git の除外の設定に入っていない | 使える。`ignored: false` が出るので、足すかを利用者に確かめる |
+| 作業 ID を採れないリポジトリで、`work.mjs` の `folder` が作ったフォルダの `workspace`（`.agent/.local/work/no-id-…/workspace`） | 使える。`progress.md` は要らない |
+| 作業 ID を採れない場所で、利用者が指定した、Git の管理下にないフォルダの `workspace`（`--outside-git` を付けたとき） | 使える。`progress.md` は要らない |
+| `.agent/.local/` が、Git の除外の設定に入っていない | 使える。`ignored: false` が出るので、足すかを利用者に確かめる（作業 ID の無いフォルダでは、尋ねずに続ける） |
 | 作業 ID の日付が暦に無い、番号が `00`、書式が違う | 止まる |
 | `.agent/.local/` の中に、Git が追跡しているファイルがある | 止まる。中身を読まずに伝える |
 | 途中にリンクがある、`..` を含む、別の綴りを通る | 止まる |
@@ -33,7 +35,7 @@
 
 ## 3. 依存
 
-- 依存の一覧は、プラグインに 1 つ（`scripts/setup/requirements.txt`）。スキルごとに分けない。
+- 依存の一覧は、プラグインに 1 つ（`scripts/setup/requirements.txt`）。スキルごとに分けない。共有の正本から環境のスクリプトを使うプラグインでも、同じ場所に置く。
 - 配布する一覧は、版を `==` で固定し、全ての依存に SHA-256 を付ける（[scripts-policy.md](../../../references/policies/scripts-policy.md)）。
 - 依存は、環境の中の Python から入れる。システムの Python、シェルの設定、`pip` 自身は変えない。
 - 今ある環境に依存を足すと、同じ環境を使うほかのスキルにも影響する。足す前に伝える。

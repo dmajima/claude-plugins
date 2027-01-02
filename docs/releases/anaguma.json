@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "plugin": "anaguma",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:33:08Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "2ba4b2d78ed3b80d6cfe2e6c32ea9f6bf6141e05",
+        "version": "0.1.1"
+      },
+      "frozen": {
+        "digest": "b3e554789a46b0ddb50bc873128da605255fd1efe0fc6fd0cafcd98371583d0e",
+        "files": 808
+      }
+    }
+  ]
+}

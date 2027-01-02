@@ -1,0 +1,22 @@
+{
+  "ac": "AC-04",
+  "module": "core/netpolicy.py",
+  "table": "ac04_netpolicy_destination.json",
+  "note": "変異を当てた関数に差し替えて AC-04 の表を回し、must_fail の行がすべて落ちることを確かめる（検出 100%。7.3）。変異の実体は test_core_netpolicy.py の MUTANTS",
+  "mutants": [
+    {"id": "m01_drop_userinfo", "note": "userinfo を拒否せず落として通す", "must_fail": ["ac04-010"]},
+    {"id": "m02_lenient_ipv4", "note": "IPv4 の整数・8 進・16 進・先頭ゼロの表記を許す", "must_fail": ["ac04-017", "ac04-018", "ac04-019", "ac04-020"]},
+    {"id": "m03_keep_trailing_dot", "note": "末尾のドットを除かない", "must_fail": ["ac04-004", "ac04-032"]},
+    {"id": "m04_link_local_as_private", "note": "リンクローカルをプライベートとして区分する", "must_fail": ["ac04-053", "ac04-063"]},
+    {"id": "m05_host_suffix_match", "note": "許可のホストを後方一致で比べる", "must_fail": ["ac04-064"]},
+    {"id": "m06_first_address_only", "note": "解決後アドレスを先頭の 1 件だけ判定する", "must_fail": ["ac04-050"]},
+    {"id": "m07_no_camel_split", "note": "動詞のトークンをキャメルケースの境界で分けない", "must_fail": ["ac04-043", "ac04-044"]},
+    {"id": "m08_partial_verb", "note": "動詞を部分一致で比べる", "must_fail": ["ac04-045"]},
+    {"id": "m09_no_wildcard", "note": "production_hosts のワイルドカードを見ない", "must_fail": ["ac04-031"]},
+    {"id": "m10_no_ipv4_unmap", "note": "IPv4 射影を IPv4 に直さない", "must_fail": ["ac04-007", "ac04-056"]},
+    {"id": "m11_no_default_port", "note": "既定のポートを補わない", "must_fail": ["ac04-003"]},
+    {"id": "m12_no_encoded_separator", "note": "パスの符号化した区切りを見ない", "must_fail": ["ac04-025"]},
+    {"id": "m13_no_production_hosts", "note": "production_hosts の否定を見ない", "must_fail": ["ac04-030", "ac04-034"]},
+    {"id": "m14_any_cidr", "note": "許可の CIDR の広さを見ない", "must_fail": ["ac04-040"]}
+  ]
+}

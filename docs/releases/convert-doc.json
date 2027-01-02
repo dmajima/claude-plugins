@@ -1,0 +1,40 @@
+{
+  "formatVersion": 1,
+  "plugin": "convert-doc",
+  "events": [
+    {
+      "seq": 1,
+      "type": "imported",
+      "at": "2026-12-26T16:31:31Z",
+      "source": {
+        "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+        "tree": "443ce364e41362b35cb403d22e369eca900c48ec",
+        "version": "5.3.2"
+      },
+      "frozen": {
+        "digest": "6190d7747db58df3b2d8743518a49fa0fb4b79b9d6b8c18d7bcfb1b580e45d0d",
+        "files": 268
+      }
+    },
+    {
+      "seq": 2,
+      "type": "pending",
+      "at": "2026-12-26T17:15:14Z",
+      "reason": "旧構成から移した最初の版。Copilot CLI 版と標準版を新しく公開する",
+      "items": [
+        "copilot/skill:doc-add-design-html",
+        "copilot/skill:doc-add-design-pptx",
+        "copilot/skill:doc-convert-from-pptx",
+        "copilot/skill:doc-convert-html",
+        "copilot/skill:doc-convert-pdf",
+        "copilot/skill:doc-convert-pptx",
+        "portable/skill:doc-add-design-html",
+        "portable/skill:doc-add-design-pptx",
+        "portable/skill:doc-convert-from-pptx",
+        "portable/skill:doc-convert-html",
+        "portable/skill:doc-convert-pdf",
+        "portable/skill:doc-convert-pptx"
+      ]
+    }
+  ]
+}

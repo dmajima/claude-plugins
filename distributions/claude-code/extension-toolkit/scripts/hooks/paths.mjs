@@ -122,10 +122,13 @@ export function testPath(path) {
   const rest = path.replace(/^skills\/[^/]+\//, '')
   return /(^|\/)(tests?|__tests__)\//.test(rest) || /(^|\/)(test_[^/]+\.(py|sh)|[^/]+\.test\.(mjs|js|cjs|ts))$/.test(rest)
 }
-// 導入先の自己診断のために、配布物に入れる試験。targets.json を読めなければ、どれも入るものとみなす。
+// 導入先の自己診断のために、配布物に入れる試験か。宣言は、試験のファイルか、試験だけを置くフォルダ（native/model.mjs の bundledTest と同じ）。
+// targets.json を読めなければ、どれも入るものとみなす。
 function bundledTests(root, plugin) {
   const selection = plugin === null ? {} : selectionOf(root, plugin)
-  return selection ? [selection.bundle?.tests ?? []].flat() : { includes: () => true }
+  if (!selection) return () => true
+  const items = [selection.bundle?.tests ?? []].flat()
+  return path => items.some(item => path === item || path.startsWith(item + '/'))
 }
 // 生成器が試験を除く場所
 const withheld = ['shared', 'generator', 'core']
@@ -147,7 +150,7 @@ export function classify(root, path, known = new Map()) {
     const { plugin = null, rest = '' } = match?.groups ?? {}
     if (!match || !applies(structure, plugin)) continue
     const [, skill, override] = Array.isArray(inside) ? inside.find(([part]) => part.test(rest)) : [null, inside]
-    const test = withheld.includes(kind) && testPath(rest) && !recall(`${plugin} の試験`, () => bundledTests(root, plugin)).includes(rest)
+    const test = withheld.includes(kind) && testPath(rest) && !recall(`${plugin} の試験`, () => bundledTests(root, plugin))(rest)
     return { structure, kind, plugin, skills: skill ? [skill] : [], version: test ? 'not-required' : override ?? version, notice }
   }
   return { structure: null, kind: null, plugin: null, skills: [], version: 'none', notice: null }

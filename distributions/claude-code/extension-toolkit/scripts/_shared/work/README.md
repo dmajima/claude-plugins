@@ -27,8 +27,9 @@ node work.mjs update --root <ルート> --task 20261226_01_資料変換 --sha <s
 | `start` | `--topic <作業内容>` `--goal <目的>` `[--gitignore]` `[--owner --apply]` | 作業 ID を採番し、`.agent/.local/work/<作業 ID>/progress.md` を作る |
 | `list` | なし | 作業の一覧。進捗の更新時刻の新しい順に 100 件まで |
 | `resume` | `--task <作業 ID>` | 進捗を確かめて返す |
-| `update` | `--task` `--sha <SHA-256>` `--status <状態>` `--done <完了したこと>` `--next <次の作業>` `[--artifact <相対パス>]` `[--gitignore]` `[--owner --apply]` | `progress.md` の末尾に追記する。状態は 進行中・保留・引き継ぎ待ち・完了 |
+| `update` | `--task` `--sha <SHA-256>` `--status <状態>` `--done <完了したこと>` `--next <次の作業>` `[--decision <決めたこと>]` `[--artifact <相対パス>]` `[--gitignore]` `[--owner --apply]` | `progress.md` の末尾に追記する。状態は 進行中・保留・引き継ぎ待ち・完了 |
 | `unlock` | `--target <作業 ID か yyyyMMdd_nn>` `--confirmed` `[--apply]` | 残ったロックを解く。設定のロックは、`--target` の代わりに `--plugin` `--file` `[--scope]` で指定する |
+| `folder` | `[--apply]` | 作業 ID を採れないリポジトリで、記録を残さない作業に使うフォルダ（`.agent/.local/work/no-id-<8 桁>/`）を作る。一覧と再開の対象にならず、番号も使わない |
 | `settings get` | `--plugin <名前>` `--file <名前.json>` `[--scope project\|user]` `[--schema <ファイル>]` | 設定を読む |
 | `settings put` | 上と同じ引数と `--input <ファイル>` `[--sha <SHA-256 か none>]` `[--gitignore]` `[--owner --apply]` | 設定を保存する |
 
@@ -37,7 +38,7 @@ node work.mjs update --root <ルート> --task 20261226_01_資料変換 --sha <s
 - `--owner` は、ロックに書く所有者。残ったロックが誰のものかを、利用者が確かめるために要る。ホストと、セッションの短い名前を `:` でつなぐ（`claude-code:3f2a`、`codex:b71c` など）。個人の名前・メールアドレス・端末の名前は書かない。
 - `--sha` には、`resume` か `settings get` が返した `sha` を渡す。`settings put` で省くと `none`（まだ無い）とみなす。
 - `--input` は、保存する JSON のファイル。UTF-8 で書く（BOM はあってもよい）。省けば標準入力から読むが、Windows PowerShell 5.1 では日本語が `?` に化けるので、手順書では `--input` を使う。
-- `--goal`・`--done`・`--next` は、改行の無い 1 行で、1 つ 1,000 文字まで。
+- `--goal`・`--done`・`--next`・`--decision` は、改行の無い 1 行で、1 つ 1,000 文字まで。`--decision` は「決定・制約」の行になる。前に足した行は消えないので、変えたときは、変えたことが分かるように書く。
 - `-` で始まる値は `--done="-1 件の修正"` のように `=` でつなぐ。
 
 ## 結果
@@ -47,16 +48,16 @@ node work.mjs update --root <ルート> --task 20261226_01_資料変換 --sha <s
 | 項目 | 返す操作 | 内容 |
 |---|---|---|
 | `ok` | 全て | 成功なら `true`。`false` のときは `reason`（理由コード）と `message`（説明）が付く |
-| `task`・`folder` | `start`・`resume`・`update` | 作業 ID と、ルートからの作業フォルダの相対パス |
-| `sha` | 上と `settings` | 今の内容の SHA-256。設定がまだ無ければ `none` |
+| `task`・`folder` | `start`・`resume`・`update`。`folder` の操作は、`folder` だけ | 作業 ID と、ルートからの作業フォルダの相対パス |
+| `sha` | `start`・`resume`・`update`・`settings` | 今の内容の SHA-256。設定がまだ無ければ `none` |
 | `status` | `start`・`resume`・`update` | 状態。読めないときは `未知`。完了とはみなさない |
 | `branch`・`base`・`head` | `start`・`resume` | ブランチ、基準コミット、今の HEAD（`head` は `resume` だけ） |
 | `timezone` | `start` | 日付を決めるのに使ったタイムゾーン |
 | `contents`・`artifacts` | `resume` | 本文と、成果物の相対パス。`contents` は `start` のプレビューも返す |
 | `tasks`・`total` | `list` | 作業の並びと、全ての件数。1 件は `task`・`status`・`branch`・`updatedAt`。続けられない作業には、`resume` が止まるときの `reason` が付く |
 | `changes`・`conflict` | `update`・`settings put` のプレビュー | 追記する塊（`update` だけ）と、`--sha` が今の内容と違うか |
-| `ignored` | `list`・`unlock` 以外（`--scope user` を除く） | `.agent/.local/` が Git の除外の設定に入っているか |
-| `gitignoreAnswer` | 同上 | 未除外の扱いの答え。`add`・`skip`、記録が無ければ `null` |
+| `ignored` | `list`・`unlock` 以外（`--scope user` を除く） | 書く場所（作業フォルダか、設定のフォルダ）が Git の除外の設定に入っているか |
+| `gitignoreAnswer` | 同上（`folder` を除く） | 未除外の扱いの答え。`add`・`skip`、記録が無ければ `null` |
 | `gitignoreAppend` | `--gitignore` を取る操作 | `.gitignore` に足す（足した）行。足さなければ `null` |
 | `path`・`scope`・`value` | `settings` | 設定ファイルの相対パス、領域、中身（まだ無ければ `null`） |
 | `schemaChecked` | `settings` | `--schema` と照合したか |
@@ -65,7 +66,7 @@ node work.mjs update --root <ルート> --task 20261226_01_資料変換 --sha <s
 | `lock` | `unlock` と、ロックで止まったとき | 所有者・プロセス番号・取得時刻・対象・経過秒数 |
 | `lockLeft` | 書き込む操作 | 仕事は済んだが、自分のロックを解けなかったときだけ付く |
 
-`start` のプレビューが返すのは、`task`・`folder`・`contents`・`timezone` と未除外の 3 項目だけ。番号は予約していないので、`--apply` のときに変わることがある。
+`start` のプレビューが返すのは、`task`・`folder`・`contents`・`timezone` と未除外の 3 項目だけ。番号は予約していないので、`--apply` のときに変わることがある。`folder` のプレビューの名前も、`--apply` のときに変わる。
 
 ## 決まり
 
@@ -73,7 +74,7 @@ node work.mjs update --root <ルート> --task 20261226_01_資料変換 --sha <s
 
 **止まる条件**　次のどれかなら、読み書きの前に止まる。
 
-- Git の作業ツリーのルートではない。`start`・`list`・`resume`・`update` では、コミットが無いか、ブランチの上にいないときも止まる
+- Git の作業ツリーのルートではない。`start`・`list`・`resume`・`update` では、コミットが無いか、ブランチの上にいないときも止まる（`folder` は止まらない）
 - `.agent/.local/` に追跡済みのファイルがある。大文字と小文字だけが違う名前と、Windows の短い名前（`AGENT~1` など）で追跡されたものも含む
 - `.agent` から対象のファイルまでの経路に、リンク（ジャンクションとハードリンクを含む）か、別の Git リポジトリ（`.git`）がある。領域のほかの場所は調べない
 
@@ -153,6 +154,27 @@ JSON Schema（draft 2020-12）のうち、次の語だけを使える。ほか�
 | `HOME_UNKNOWN` | 利用者のホームを、OS のアカウント情報から求められない |
 | `IO_FAILED` | ファイルの読み書きに失敗した |
 | `INTERNAL` | 想定していない失敗が起きた |
+
+## プラグインのスクリプトから読む部品
+
+同じ配布物のスクリプトは、次のものだけを直に読んでよい（`import`）。名前・引数・返すものを保つ。ここに無いものは、断りなく変わる。
+
+| 部品 | 名前 | 内容 |
+|---|---|---|
+| `repository.mjs` | `openProject(ルート, 領域)` | 対象が Git のルートであること、作業領域に追跡済みのファイル・リンク・別のリポジトリが無いことを確かめる。領域は `work` か `plugins`。返すのは、`files`（下の `openStore`）、`ignored(場所, …)`（渡した場所の全てが、除外の設定に入っているか。作業領域の一部だけ除外を取り消した案件があるので、書くフォルダ〔末尾に `/`〕と、その中に書くファイルの両方を、リポジトリからの相対で渡す）、`position()`（`{ branch, head }`）、`ancestors(SHA の並び)`、`addIgnoreLine(書くか)` |
+| `repository.mjs` | `refuseNested(files, フォルダ)` | 途中に別のリポジトリがあれば止まる |
+| `repository.mjs` | `area` | 作業領域の場所 `.agent/.local` |
+| `repository.mjs` | `gitEnvironment()` | `git` に渡す環境。`GIT_` の変数を外し、信頼するリポジトリの指定（`safe.directory`）だけを残す。取得先へ接続しない |
+| `storage.mjs` | `openStore(フォルダ)` | リンクを通らない読み書き・排他・原子的な置き換え。パスは、そのフォルダからの `/` 区切りの相対。返すのは、`stat`・`folder`・`list`・`read`・`create`・`replace`・`exclusive`・`blocker` |
+| `storage.mjs` | `digest(内容)` | 内容の SHA-256（16 進）。`null` なら `none`。`replace` には、読んだときの内容のこの値を渡す |
+| `progress.mjs` | `stateIn(本文)` | 最後の状態の行。読めなければ `未知` |
+| `progress.mjs` | `firstContents(項目)` | 新しい `progress.md` の本文 |
+| `progress.mjs` | `addUpdate(本文, 項目)` | 更新の塊と、足した後の本文 |
+| `progress.mjs` | `checkTopic(作業内容)` | 作業 ID に使える名前かを確かめ、NFC にして返す |
+| `progress.mjs` | `zoneIn(project.md の内容)` | 案件のタイムゾーン。無ければ日本時間 |
+| `progress.mjs` | `dayIn(タイムゾーン, 時刻)` | その地域の日付（`yyyyMMdd`） |
+| `report.mjs` | `Refusal` | 止まるときの例外。`reason`（理由コード）と `message` を持つ |
+| `report.mjs` | `toJson(値, 字下げ)` | JSON の文字列。見えない文字と、画面の並びを変える文字は、`\u` の形で書く |
 
 ## 前の版との互換
 

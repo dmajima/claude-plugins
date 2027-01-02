@@ -1,0 +1,43 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "2ba4b2d78ed3b80d6cfe2e6c32ea9f6bf6141e05",
+  "version": "0.1.1"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "2.1.358 (Claude Code)"
+ },
+ "discovered": {
+  "skills": [
+   "anaguma:audit",
+   "anaguma:check-refs",
+   "anaguma:retest"
+  ],
+  "commands": [
+   "anaguma:audit",
+   "anaguma:check-refs",
+   "anaguma:retest"
+  ],
+  "agents": [
+   "anaguma:config-auditor",
+   "anaguma:dependency-analyst",
+   "anaguma:finding-verifier",
+   "anaguma:static-reviewer"
+  ],
+  "plugins": [
+   "anaguma",
+   "cc-plugin-agents-md",
+   "cc-plugin-flag",
+   "cc-plugin-flag-gate",
+   "cc-plugin-plugin-authoring",
+   "cc-plugin-privacy",
+   "cc-plugin-verbs"
+  ],
+  "mcpServers": []
+ },
+ "trust": null,
+ "results": [],
+ "screens": []
+}

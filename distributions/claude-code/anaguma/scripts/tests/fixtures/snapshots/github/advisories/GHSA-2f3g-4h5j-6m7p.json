@@ -1,0 +1,19 @@
+{
+  "ghsa_id": "GHSA-2f3g-4h5j-6m7p",
+  "cve_id": "CVE-2026-90001",
+  "summary": "合成の勧告（試験用）",
+  "description": "合成の本文（採らない）",
+  "updated_at": "2026-11-01T00:00:00Z",
+  "published_at": "2026-10-01T00:00:00Z",
+  "withdrawn_at": null,
+  "identifiers": [
+    {
+      "type": "GHSA",
+      "value": "GHSA-2f3g-4h5j-6m7p"
+    },
+    {
+      "type": "CVE",
+      "value": "CVE-2026-90001"
+    }
+  ]
+}

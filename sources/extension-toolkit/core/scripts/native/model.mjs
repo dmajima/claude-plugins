@@ -10,6 +10,8 @@ export function testPath(path) {
   const rest = path.replace(/^skills\/[^/]+\//, '')
   return /(^|\/)(tests?|__tests__)\//.test(rest) || /(^|\/)(test_[^/]+\.(py|sh)|[^/]+\.test\.(mjs|js|cjs|ts))$/.test(rest)
 }
+// bundle.tests で、同梱すると宣言した試験か。試験のファイルか、試験だけを置くフォルダ（その下の全部）を書ける。
+export const bundledTest = (selection, path) => (selection?.bundle?.tests ?? []).some(item => path === item || path.startsWith(item + '/'))
 const top = path => path.split('/')[0]
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const nonempty = value => typeof value === 'string' && value.trim() !== ''
@@ -389,7 +391,10 @@ export function loadPlugin(root, name, report, { shared = { root, directory: 'so
     for (const id of Object.keys(adapter.agents)) if (!files.has(`agents/${id}.md`)) report.add('ID_UNKNOWN', `${adapter.directory}/agents/${id}.json`)
     if (target !== 'claude-code' && adapter.commands.length) report.add('LAYOUT_ENTRY', `${adapter.directory}/commands`)
   }
-  for (const path of selection.bundle?.tests ?? []) if (!files.has(path) || !testPath(path)) report.add('BUNDLE_INVALID', `${source}/targets.json`, path)
+  for (const item of selection.bundle?.tests ?? []) {
+    const found = [...files.keys()].filter(path => path === item || path.startsWith(item + '/'))
+    if (!found.length || !found.every(testPath)) report.add('BUNDLE_INVALID', `${source}/targets.json`, item)
+  }
   for (const { from, to } of selection.bundle?.references ?? []) if (!files.has(from) || !/^skills\/[^/]+\/references\//.test(to) || files.has(to)) report.add('BUNDLE_INVALID', `${source}/targets.json`, `${from} → ${to}`)
   return model
 }

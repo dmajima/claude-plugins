@@ -1,0 +1,37 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "189ba9fb61e4413b3cc9dc555e825a8514d79b2c",
+  "version": "2.0.16"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "codex-cli 0.180.0"
+ },
+ "discovered": {
+  "skills": [
+   "coding:coding-csharp",
+   "coding:coding-css",
+   "coding:coding-html",
+   "coding:coding-javascript",
+   "coding:coding-php",
+   "coding:coding-python",
+   "coding:coding-sql",
+   "coding:coding-typescript",
+   "coding:orchestrator-coding",
+   "coding:orchestrator-design",
+   "coding:project-conventions"
+  ],
+  "errors": [],
+  "hooks": [],
+  "warnings": [],
+  "hookErrors": []
+ },
+ "trust": {
+  "before": [],
+  "warnings": []
+ },
+ "results": [],
+ "screens": []
+}

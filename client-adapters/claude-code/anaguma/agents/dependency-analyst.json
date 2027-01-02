@@ -1,0 +1,7 @@
+{
+  "formatVersion": 1,
+  "frontmatter": {
+    "model": "sonnet",
+    "tools": "Read, Grep, Glob"
+  }
+}

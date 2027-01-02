@@ -1,0 +1,40 @@
+{
+  "formatVersion": 1,
+  "name": "investigation",
+  "skills": [
+    "orchestrator-investigation",
+    "recheck-findings"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [
+    "work"
+  ],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:orchestrator-investigation",
+        "skill:recheck-findings"
+      ]
+    },
+    "codex": {
+      "required": [
+        "skill:orchestrator-investigation",
+        "skill:recheck-findings"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:orchestrator-investigation",
+        "skill:recheck-findings"
+      ]
+    },
+    "claude-code": {
+      "required": [
+        "skill:orchestrator-investigation",
+        "skill:recheck-findings"
+      ]
+    }
+  }
+}

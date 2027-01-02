@@ -205,6 +205,23 @@ test('V100-06(a) 配置だけの検査（layout.mjs）が、配布物の中の�
   assert.equal((await layout(adapter('copilot'))).code, 1, '使わない配布先のアダプター')
 })
 
+test('V100-06(a) 同梱すると宣言した試験は、置いてある配布物を調べるときも、誤りに数えない', async t => {
+  const root = await source(t)
+  write(root, `${core()}/scripts/lib/doctor.test.mjs`, '// 自己診断\n')
+  editJson(root, targetsFile(), data => { data.bundle = { tests: ['scripts/lib/doctor.test.mjs'] } })
+  assertPassed(await cli(root, ['build', '--name', 'example', '--apply']))
+  const place = output('codex'), layout = async () => (await launch(process.execPath, [join(native, 'layout.mjs'), at(root, place)])).code
+  assert.equal(await layout(), 0, 'そのままの配布物')
+  // 1 か所だけ手で変えると、置いてあるもの全体を調べ直す。見せるのは、変えた所だけでよい。
+  write(root, `${place}/README.md`, readText(root, `${place}/README.md`) + '手直し\n')
+  const result = await validate(root)
+  assert.deepEqual(result.errors.filter(item => item.where.startsWith(place)).map(item => [item.code, item.where]), [['OUTPUT_CHANGED', `${place}/README.md`]], explain(result))
+  // 宣言していない試験は、今までどおり誤り。
+  write(root, `${place}/scripts/lib/other.test.mjs`, '// 試験\n')
+  assert.equal(await layout(), 1, '宣言していない試験')
+  assertRejected(await validate(root), 'LAYOUT_FORBIDDEN', { where: `${place}/scripts/lib/other.test.mjs` })
+})
+
 // --- Git が無視するファイル ----------------------------------------------------------------------------------
 
 test('V100-06(a) Git が無視するファイルは、配布物に入れずに知らせる。きれいに取り出した先と同じ結果になる', async t => {

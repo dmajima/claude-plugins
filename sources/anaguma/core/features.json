@@ -1,0 +1,112 @@
+{
+  "formatVersion": 1,
+  "features": {
+    "window-guard": {
+      "kind": "guard",
+      "summary": "診断区間の中と、封印したセッションで、許した道具の呼び出しだけを通す",
+      "module": "scripts/hooks/guard.mjs",
+      "requires": [
+        "references/safety/window-allowlist.json",
+        "scripts/core/__init__.py",
+        "scripts/core/askbind.py",
+        "scripts/core/deps.py",
+        "scripts/core/envpolicy.py",
+        "scripts/core/gitshape.py",
+        "scripts/core/jsonio.py",
+        "scripts/core/names.py",
+        "scripts/core/netspell.py",
+        "scripts/core/paths.py",
+        "scripts/core/safe_io.py",
+        "scripts/core/schema.py",
+        "scripts/core/surface.py",
+        "scripts/core/window.py",
+        "scripts/hooks/guard.py",
+        "scripts/hooks/lexical.mjs",
+        "scripts/hooks/places.mjs",
+        "scripts/hooks/python.mjs",
+        "scripts/hooks/records.mjs",
+        "scripts/hooks/result.mjs"
+      ],
+      "markerBase": "legacy-claude",
+      "markers": {
+        "PreToolUse": [
+          "control/*/window.json",
+          "control/*/seal.json",
+          "pending/*.json",
+          "clear-handoff/ended/*.json"
+        ]
+      }
+    },
+    "answer-record": {
+      "kind": "lifecycle",
+      "summary": "診断区間の中で、利用者への確認の回答を記録する",
+      "module": "scripts/hooks/guard.mjs",
+      "requires": [
+        "references/safety/window-allowlist.json",
+        "scripts/core/__init__.py",
+        "scripts/core/askbind.py",
+        "scripts/core/deps.py",
+        "scripts/core/envpolicy.py",
+        "scripts/core/gitshape.py",
+        "scripts/core/jsonio.py",
+        "scripts/core/names.py",
+        "scripts/core/netspell.py",
+        "scripts/core/paths.py",
+        "scripts/core/safe_io.py",
+        "scripts/core/schema.py",
+        "scripts/core/surface.py",
+        "scripts/core/window.py",
+        "scripts/hooks/guard.py",
+        "scripts/hooks/lexical.mjs",
+        "scripts/hooks/places.mjs",
+        "scripts/hooks/python.mjs",
+        "scripts/hooks/records.mjs",
+        "scripts/hooks/result.mjs"
+      ],
+      "markerBase": "legacy-claude",
+      "markers": {
+        "PostToolUse": [
+          "control/*/window.json"
+        ]
+      }
+    },
+    "session-end": {
+      "kind": "lifecycle",
+      "summary": "セッションの終わりに、封印を次の再開まで移し、/clear の持ち越しを記録する",
+      "module": "scripts/hooks/seal.mjs",
+      "requires": [
+        "scripts/hooks/lexical.mjs",
+        "scripts/hooks/places.mjs",
+        "scripts/hooks/records.mjs",
+        "scripts/hooks/result.mjs"
+      ],
+      "markerBase": "legacy-claude",
+      "markers": {
+        "SessionEnd": [
+          "control/*/seal.json",
+          "control/*/window.json"
+        ]
+      }
+    },
+    "session-start": {
+      "kind": "lifecycle",
+      "summary": "セッションの始まりに、封印を掛け直し、古い記録を片づけ、残った封印を利用者に知らせる",
+      "module": "scripts/hooks/seal.mjs",
+      "requires": [
+        "scripts/hooks/lexical.mjs",
+        "scripts/hooks/places.mjs",
+        "scripts/hooks/records.mjs",
+        "scripts/hooks/result.mjs"
+      ],
+      "markerBase": "legacy-claude",
+      "markers": {
+        "SessionStart": [
+          "sealed-ended/*.json",
+          "control/*/seal.json",
+          "control/*/window.json",
+          "clear-handoff/ended/*.json"
+        ]
+      }
+    }
+  }
+}

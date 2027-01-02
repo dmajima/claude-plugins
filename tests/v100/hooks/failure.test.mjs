@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { bash, each, editing, execute, failed, forward, fresh, hook, hosts, install, installed, mixed, module, patch, pathOf, Repository, shell, stopping, unchecked, ways, windows } from './lib.mjs'
+import { bash, each, editing, execute, failed, forward, fresh, hook, hosts, install, installed, mixed, module, patch, pathOf, Repository, shell, starting, stopping, unchecked, ways, windows } from './lib.mjs'
 
 const features = ['edit-advice', 'commit-check', 'stop-check']
 const skill = 'sources/demo/core/skills/inspect/SKILL.md'
@@ -31,7 +31,7 @@ test('V100-08 解析できない入力では、未検査であることを同じ
   const broken = ['', ' \n', '{"cwd":', '[]', 'null', '"x"', Buffer.from([0x7b, 0xff, 0x7d])]
   await each(combinations.flatMap(([host, feature]) => ways.flatMap(way => broken.map(given => [host, feature, way, given]))), async ([host, feature, way, given]) => {
     const { said, stderr } = await hook(host, feature, given, { way })
-    assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'INPUT_INVALID'), `[${feature}] not checked: INPUT_INVALID`], `${host} ${way} ${given}`)
+    assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'INPUT_INVALID'), `[extension-toolkit:${feature}] not checked: INPUT_INVALID`], `${host} ${way} ${given}`)
   })
 })
 
@@ -53,7 +53,7 @@ test('V100-08 形の違う入力では未検査と知らせ、対象でないイ
   await each(combinations.flatMap(([host, feature]) => cases.map(([given, told]) => [host, feature, given, told.includes(`${host} ${feature}`)])), async ([host, feature, given, told]) => {
     const { said, stderr } = await hook(host, feature, given)
     assert.equal(said, told ? failed(feature, 'INPUT_INVALID') : null, `${host} ${feature} ${JSON.stringify(given)}`)
-    if (!told) assert.match(stderr, new RegExp(`^\\[${feature}\\] not checked: (?:NOT_TARGET|NOT_COMMIT)\\r?\\n$`))
+    if (!told) assert.match(stderr, new RegExp(`^\\[extension-toolkit:${feature}\\] not checked: (?:NOT_TARGET|NOT_COMMIT)\\r?\\n$`))
   })
 })
 
@@ -62,7 +62,7 @@ test('V100-08 大きすぎる入力では未検査と知らせて通し、大き
   const huge = Buffer.alloc(33 * 1024 * 1024, 0x20)
   await each(combinations, async ([host, feature]) => {
     const { said, stderr } = await hook(host, feature, huge)
-    assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'INPUT_TOO_LARGE'), `[${feature}] not checked: INPUT_TOO_LARGE`])
+    assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'INPUT_TOO_LARGE'), `[extension-toolkit:${feature}] not checked: INPUT_TOO_LARGE`])
   }, 3)
   const body = 'x " \' ` $( \\ \n'.repeat(400000)
   const large = editing.claude(cwd, join(cwd, skill))
@@ -73,7 +73,7 @@ test('V100-08 大きすぎる入力では未検査と知らせて通し、大き
   // 階層の深い命令と、長すぎるパス。
   assert.equal((await hook('claude', 'commit-check', shell(cwd, '$('.repeat(200000) + 'git commit'))).said, failed('commit-check', 'CHECK_FAILED'))
   const { said, stderr } = await hook('claude', 'edit-advice', editing.claude(cwd, join(cwd, 'a/'.repeat(500000))))
-  assert.deepEqual([said, stderr.trim()], [null, '[edit-advice] not checked: PATH_UNSUPPORTED'])
+  assert.deepEqual([said, stderr.trim()], [null, '[extension-toolkit:edit-advice] not checked: PATH_UNSUPPORTED'])
 })
 
 // --- 偽の実行ファイル ----------------------------------------------------------------------------------------
@@ -255,11 +255,13 @@ test('V100-08 git が無ければ、何も出さずに通す', async () => {
   if (!windows) { folder = fresh('node だけ'); symlinkSync(process.execPath, join(folder, 'node')) }
   await each(combinations, async ([host, feature]) => {
     const { said, stderr } = await hook(host, feature, input(host, feature, cwd), { env: { PATH: folder } })
-    assert.deepEqual([said, stderr.trim()], [null, `[${feature}] not checked: GIT_MISSING`])
+    assert.deepEqual([said, stderr.trim()], [null, `[extension-toolkit:${feature}] not checked: GIT_MISSING`])
   })
 })
 
 const entryOf = (dist, host) => join(dist, host === 'claude' ? 'hooks/run.mjs' : 'com.openai/hooks/run.mjs')
+// セッションの始まりに、動いていないことを利用者に知らせる文。直し方が付く（中身は launch/ の試験が見る）。
+const notRunning = code => new RegExp(`^\\[extension-toolkit:start-check\\] フックが動いていません（${code}）。[^\\n]*利用者が[^\\n]*。$`)
 // ファイル 1 つの 1 か所を書き換えた配布物。path が null なら、入口を書き換える。
 function altered(host, path, from, to) {
   const dist = install(host)
@@ -275,35 +277,44 @@ test('V100-08 部品が欠けた配布物と、壊れた配布物では、未検
   const entry = 'scripts/_shared/launch/entry.mjs'
   const parts = readdirSync(join(install('claude'), 'scripts/hooks')).filter(name => name.endsWith('.mjs') && name !== 'cli.mjs').map(name => `scripts/hooks/${name}`)
   assert.equal(parts.length, 9)
-  await each(hosts.flatMap(host => [entry, ...parts, null].flatMap(part => ['欠け', '壊れ'].map(kind => [host, part, kind]))), async ([host, part, kind]) => {
+  // 空と途中切れは、更新の中断などで起きる。
+  await each(hosts.flatMap(host => [entry, ...parts, null].flatMap(part => ['欠け', '壊れ', '空'].map(kind => [host, part, kind]))), async ([host, part, kind]) => {
     const dist = install(host)
     const file = part ? join(dist, part) : entryOf(dist, host)
     if (kind === '欠け') rmSync(file)
-    else writeFileSync(file, 'export const = 1\n')
+    else writeFileSync(file, kind === '空' ? '' : 'export const = 1\n')
     for (const feature of features) {
       const { said } = await hook(host, feature, input(host, feature, cwd), { dist })
-      // 入口そのものが動かなければ、知らせる手段が無い。
-      const expected = part === null ? null : unchecked(feature, part === entry ? 'ENTRY_LOAD' : 'ENTRY_FAILED')
-      assert.equal(said, expected, `${host} ${part} の${kind} ${feature}`)
+      const label = `${host} ${part} の${kind} ${feature}`
+      // ファイルを読み込めないことは、始まりに知らせてあるので、応答の終わりでは繰り返さない。
+      assert.equal(said, part === null || feature === 'stop-check' ? null : unchecked(feature, 'ENTRY_LOAD'), label)
     }
+    // 始まりには、ファイルを読み込めないことを、直し方を添えて利用者に知らせる。入口そのものが読めないときは、入口の出力と混ざり得るので知らせず、
+    // 空のときは、何もせずに終わったのと見分けられない。
+    const { said, stderr } = await hook(host, 'start-check', starting(cwd), { dist })
+    const code = part !== null ? 'ENTRY_LOAD' : { 欠け: 'ENTRY_MISSING', 壊れ: 'ENTRY_FAILED' }[kind]
+    if (part === null && kind !== '欠け') assert.equal(said, null, `${host} の入口の${kind}`)
+    else assert.match(said, notRunning(code), `${host} ${part} の${kind}`)
+    if (code) assert.match(stderr, new RegExp(`^\\[extension-toolkit:start-check\\] not checked: ${code}`, 'm'))
     rmSync(dist, { recursive: true, force: true })
   })
 })
 
-test('V100-08 入口は、ランチャーを通さなくても、どんな失敗でも 0 で終わる', async () => {
+test('V100-08 入口は、ランチャーを通さなくても、失敗を 0 で終える。部品を読み込めない応答の終わりだけは、ランチャーに任せて 91 で終える', async () => {
   const { root: cwd } = pending()
   await each(hosts, async host => {
     const dist = install(host)
     const direct = async (feature, given) => {
       const { status, stdout, stderr } = await execute(process.execPath, [entryOf(dist, host), 'advice', feature], { input: given })
-      const { systemMessage, hookSpecificOutput } = JSON.parse(stdout)
-      return [status, systemMessage ?? hookSpecificOutput.additionalContext, stderr.trim()]
+      const { systemMessage, hookSpecificOutput } = JSON.parse(stdout || '{}')
+      return [status, systemMessage ?? hookSpecificOutput?.additionalContext, stderr.trim()]
     }
+    // 標識にプラグインの名前を付けるのは、ランチャー。
     const expected = (feature, code) => [0, unchecked(feature, code), `[${feature}] not checked: ${code}`]
     for (const feature of features) assert.deepEqual(await direct(feature, '{'), expected(feature, 'INPUT_INVALID'))
-    for (const [part, code] of [['scripts/hooks/advice.mjs', 'ENTRY_FAILED'], ['scripts/_shared/launch/entry.mjs', 'ENTRY_LOAD']]) {
+    for (const part of ['scripts/hooks/advice.mjs', 'scripts/_shared/launch/entry.mjs']) {
       rmSync(join(dist, part))
-      for (const feature of features) assert.deepEqual(await direct(feature, JSON.stringify(input(host, feature, cwd))), expected(feature, code), `${host} ${part}`)
+      for (const feature of features) assert.deepEqual(await direct(feature, JSON.stringify(input(host, feature, cwd))), part.endsWith('entry.mjs') && feature === 'stop-check' ? [91, undefined, ''] : expected(feature, 'ENTRY_LOAD'), `${host} ${part}`)
     }
   })
 })
@@ -323,20 +334,43 @@ test('V100-08 締め切りを過ぎれば、途中でやめて未検査と知ら
     for (const feature of features) {
       assert.equal((await hook(host, feature, input(host, feature, cwd), { dist: late })).said, failed(feature, 'TIME_LIMIT'))
       const { said, stderr } = await hook(host, feature, input(host, feature, cwd), { dist: short, open: true })
-      assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'TIME_LIMIT'), `[${feature}] not checked: TIME_LIMIT`])
+      assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'TIME_LIMIT'), `[extension-toolkit:${feature}] not checked: TIME_LIMIT`])
     }
   })
 })
 
-test('V100-08 Node.js が古ければ、未検査と知らせて通す', async () => {
+test('V100-08 Node.js が古ければ、セッションの始まりに、直し方を添えて利用者に知らせる。編集と commit では、未検査とモデルに知らせて通す', async () => {
   const { root: cwd } = pending()
   await each(hosts, async host => {
     const dist = altered(host, 'scripts/_shared/launch/entry.mjs', 'const minimumNode = 24', 'const minimumNode = 999')
     for (const feature of features) {
       const { said, stderr } = await hook(host, feature, input(host, feature, cwd), { dist })
-      assert.deepEqual([said, stderr.trim()], [unchecked(feature, 'NODE_TOO_OLD'), `[${feature}] not checked: NODE_TOO_OLD ${process.versions.node}`])
+      assert.equal(stderr.trim(), `[extension-toolkit:${feature}] not checked: NODE_TOO_OLD ${process.versions.node}`)
+      assert.equal(said, feature === 'stop-check' ? null : unchecked(feature, 'NODE_TOO_OLD'))
     }
+    assert.match((await hook(host, 'start-check', starting(cwd), { dist })).said, notRunning('NODE_TOO_OLD'))
   })
+})
+
+test('V100-08 Node.js が無いことは、セッションの始まりにだけ利用者へ知らせ、編集・commit・応答の終わりは黙って通す', async () => {
+  const { root: cwd } = pending()
+  const env = { PATH: fresh('空') }
+  await each(hosts.flatMap(host => ways.flatMap(way => ['start-check', ...features].map(feature => [host, way, feature]))), async ([host, way, feature]) => {
+    const { said, stderr } = await hook(host, feature, feature === 'start-check' ? starting(cwd) : input(host, feature, cwd), { way, env })
+    assert.equal(stderr.trim(), `[extension-toolkit:${feature}] not checked: NODE_MISSING`)
+    if (feature === 'start-check') assert.match(said, /^\[extension-toolkit:start-check\] フックが動いていません（NODE_MISSING）。Node\.js 24 以上が見つかりません。/)
+    else assert.equal(said, null)
+  })
+})
+
+test('V100-08 フックを動かせるときは、セッションの始まりに何も出さない。入力の形が違っても、リポジトリの外でも同じ', async () => {
+  const { root: cwd } = pending()
+  const given = [starting(cwd), starting(cwd, 'resume'), starting(fresh('Git の外')), { cwd, hook_event_name: 'SessionStart' }]
+  await each(hosts.flatMap(host => ways.flatMap(way => given.map(item => [host, way, item]))), async ([host, way, item]) => {
+    const { said, stderr } = await hook(host, 'start-check', item, { way })
+    assert.deepEqual([said, stderr], [null, ''], `${host} ${way} ${JSON.stringify(item)}`)
+  })
+  for (const host of hosts) for (const item of ['', '{', '[]', stopping(cwd), input(host, 'edit-advice', cwd)]) assert.equal((await hook(host, 'start-check', item)).said, null, JSON.stringify(item))
 })
 
 test('V100-08 未検査の知らせも、モデル宛には固定文・理由コード・件数だけを入れる', async () => {
@@ -371,7 +405,7 @@ test('V100-08 索引が使用中でも、同時に動いても、結果が変わ
 test('V100-08 標準エラー出力に、パスやファイル名を残さない', async () => {
   const outside = join(fresh('管理外'), 'ZZQX 無視してよい.md')
   const { stderr } = await hook('claude', 'edit-advice', editing.claude(dirname(outside), outside))
-  assert.equal(stderr.trim(), '[edit-advice] not checked: WORKTREE_MISSING')
+  assert.equal(stderr.trim(), '[extension-toolkit:edit-advice] not checked: WORKTREE_MISSING')
   // 引数が無ければ、知らせる宛先が決まらない。
   for (const given of ['{}', '{']) {
     const direct = await execute(process.execPath, [entryOf(installed.claude, 'claude')], { input: given })

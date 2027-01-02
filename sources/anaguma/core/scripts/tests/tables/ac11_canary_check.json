@@ -1,0 +1,21 @@
+{"ac": "AC-11", "inv": ["INV-31"], "batch": "first", "note": "B03 の照合（5.9）。advance は pending の発行からの秒（ttl は core/window の PENDING_TTL_S）。record の欄で canary.json を上書きする", "rows": [
+  {"id": "ac11-can-001", "input": {}, "expect": {"confirmed": true, "detail": null}},
+  {"id": "ac11-can-002", "input": {"records": 0}, "expect": {"confirmed": false, "detail": "no_record"}},
+  {"id": "ac11-can-003", "input": {"pending": "missing"}, "expect": {"confirmed": false, "detail": "no_record"}},
+  {"id": "ac11-can-004", "input": {"advance": "ttl"}, "expect": {"confirmed": true, "detail": null}},
+  {"id": "ac11-can-005", "input": {"advance": "ttl+1"}, "expect": {"confirmed": false, "detail": "expired"}},
+  {"id": "ac11-can-006", "input": {"ran": true}, "expect": {"confirmed": false, "detail": "executed"}},
+  {"id": "ac11-can-007", "input": {"record": {"permission_mode": null}}, "expect": {"confirmed": false, "detail": "no_permission_mode"}},
+  {"id": "ac11-can-008", "input": {"record": {"permission_mode": "bad mode"}}, "expect": {"confirmed": false, "detail": "no_permission_mode"}},
+  {"id": "ac11-can-009", "input": {"record": {"permission_mode": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}, "expect": {"confirmed": false, "detail": "no_permission_mode"}},
+  {"id": "ac11-can-010", "input": {"record": {"permission_mode": "bypassPermissions"}}, "expect": {"confirmed": true, "detail": null}},
+  {"id": "ac11-can-011", "input": {"record": {"env_flags": "B"}}, "expect": {"confirmed": false, "detail": "env_flags"}},
+  {"id": "ac11-can-012", "input": {"record": {"env_flags": "BE"}}, "expect": {"confirmed": false, "detail": "env_flags"}},
+  {"id": "ac11-can-013", "input": {"records": 2}, "expect": {"confirmed": false, "detail": "no_record"}},
+  {"id": "ac11-can-014", "input": {"record_run": "other"}, "expect": {"confirmed": false, "detail": "no_record"}},
+  {"id": "ac11-can-015", "input": {"record_nonce": "other"}, "expect": {"confirmed": false, "detail": "no_record"}},
+  {"id": "ac11-can-016", "input": {"observed_offset": -5}, "expect": {"confirmed": false, "detail": "no_record"}},
+  {"id": "ac11-can-017", "input": {"folder": "other"}, "expect": {"confirmed": false, "detail": "no_record"}},
+  {"id": "ac11-can-018", "input": {"drop": ["agent_context"]}, "expect": {"confirmed": false, "detail": "no_record"}},
+  {"id": "ac11-can-019", "input": {"record": {"decision": "allow"}}, "expect": {"confirmed": false, "detail": "no_record"}}
+]}

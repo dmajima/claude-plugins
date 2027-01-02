@@ -13,7 +13,7 @@ codex plugin marketplace add dmajima/claude-plugins
 codex plugin add extension-toolkit@dmajima-codex-plugins
 ```
 
-導入の後、作成先のリポジトリで新しいセッションを開き、`/hooks` で 3 つのフックの内容を確かめて承認します。承認するまで、下の通知は出ません。版が上がったときも、もう一度の承認が要ることがあります。
+導入の後、作成先のリポジトリで新しいセッションを開き、`/hooks` で 4 つのフックの内容を確かめて承認します。承認するまで、下の通知は出ません。版が上がったときも、もう一度の承認が要ることがあります。
 
 始めるには `$extension-toolkit:native-toolkit` を選び、作りたいものを伝えます。
 
@@ -33,6 +33,8 @@ codex plugin add extension-toolkit@dmajima-codex-plugins
 
 - 2.x からの更新では、フックの承認をやり直します。Codex がこのプラグインに割り当てるデータ領域も変わりますが、このプラグインはその領域を使いません。
 - 0.174.0 以前の Codex では、フックが警告なしに 0 件になります。
+- Node.js 24 以上が見つからないと、通知は出ません。代わりに、セッションの始まりに、そのことと直し方が画面に出ます。
+- 開いたフォルダの中に置かれた Node.js は使いません。利用者のホームに入れた Node.js（`~/.nvm` など）は、ホームを開いたときも使います。
 - コマンドの入口はありません。旧構成からの移行は `$extension-toolkit:restructure-toolkit` を使います。
 
 ## 最初の使い方
@@ -70,7 +72,7 @@ codex plugin add extension-toolkit@dmajima-codex-plugins
 | 確かめた版 | マーケットプレイスの README に書く。下限との間の版は未確認 |
 | OS | Windows、Linux（macOS は対象外。未実測） |
 | Node.js | 24 以上。生成と検査、作業 ID と進捗、フックに使う。無いと、通知は出ない。確かめ方: `node --version` |
-| Git | 2.25 以上。比較の基準の取得と、対象の確認に使う。確かめ方: `git --version` |
+| Git | 2.26 以上。比較の基準の取得と、対象の確認に使う。確かめ方: `git --version` |
 | Python | 3.11 以上。レビューの機械検査と、評価例の自動実行だけに使う。Bash 4 以上も要る。確かめ方: `python --version` |
 | 依存するプラグイン | なし |
 

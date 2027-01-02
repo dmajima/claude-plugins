@@ -1,0 +1,36 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "4960e3b5f952d9bbd42f26ca679633fad5a6a0ce",
+  "version": "2.3.1"
+ },
+ "environment": {
+  "os": "Windows 10.0.26300",
+  "node": "24.16.0",
+  "host": "codex-cli 0.180.0"
+ },
+ "discovered": {
+  "skills": [
+   "deep-code-review:code-review",
+   "deep-code-review:code-review-architecture",
+   "deep-code-review:code-review-frontend",
+   "deep-code-review:code-review-implementation",
+   "deep-code-review:code-review-security",
+   "deep-code-review:code-review-spec-inference",
+   "deep-code-review:code-review-testing",
+   "deep-code-review:env-setup",
+   "deep-code-review:local-review",
+   "deep-code-review:pr-review"
+  ],
+  "errors": [],
+  "hooks": [],
+  "warnings": [],
+  "hookErrors": []
+ },
+ "trust": {
+  "before": [],
+  "warnings": []
+ },
+ "results": [],
+ "screens": []
+}

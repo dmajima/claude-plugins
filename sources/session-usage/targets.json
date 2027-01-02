@@ -1,0 +1,40 @@
+{
+  "formatVersion": 1,
+  "name": "session-usage",
+  "skills": [
+    "local-usage",
+    "usage-report"
+  ],
+  "mcpServers": [],
+  "features": [],
+  "shared": [
+    "work"
+  ],
+  "dependencies": [],
+  "targets": {
+    "portable": {
+      "required": [
+        "skill:local-usage",
+        "skill:usage-report"
+      ]
+    },
+    "codex": {
+      "required": [
+        "skill:local-usage",
+        "skill:usage-report"
+      ]
+    },
+    "copilot": {
+      "required": [
+        "skill:local-usage",
+        "skill:usage-report"
+      ]
+    },
+    "claude-code": {
+      "required": [
+        "skill:local-usage",
+        "skill:usage-report"
+      ]
+    }
+  }
+}

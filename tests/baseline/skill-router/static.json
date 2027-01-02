@@ -1,0 +1,266 @@
+{
+ "source": {
+  "commit": "b6e8cfa4c0ce00d16d34fbe0486790f05c7bf899",
+  "tree": "2352cb79af1d8c8420f3c4110836d62d0209f850",
+  "version": "2.2.3"
+ },
+ "digest": "b20bbdde1de12798c95e91c8951a2489af4dbe1e415420ac66f0d7bb2b1e24fe",
+ "manifests": {
+  "claude": {
+   "name": "skill-router",
+   "version": "2.2.3",
+   "hooks": "./adapters/claude-code.json",
+   "commands": "./adapters/claude-commands/",
+   "description": "プロンプト送信時に available-skills を自動スコアリングしてフック注入で適合スキルを推奨。ロジック編集は対象外",
+   "author": {
+    "name": "dmajima"
+   },
+   "license": "MIT",
+   "homepage": "https://github.com/dmajima/claude-plugins",
+   "repository": "https://github.com/dmajima/claude-plugins",
+   "category": "productivity",
+   "keywords": [
+    "skill-router",
+    "router",
+    "user-prompt-submit",
+    "session-start",
+    "skill-invocation",
+    "additional-context",
+    "hooks",
+    "embedding",
+    "fastembed",
+    "offline"
+   ]
+  },
+  "codex": {
+   "name": "skill-router",
+   "version": "2.2.3",
+   "description": "現在のホストで使えるスキルの自動推薦を管理する",
+   "author": {
+    "name": "dmajima"
+   },
+   "license": "MIT",
+   "hooks": "./adapters/codex.json",
+   "skills": "./skills/",
+   "interface": {
+    "displayName": "Skill Router",
+    "shortDescription": "ローカル推薦・索引更新・キャッシュと自動推薦の管理",
+    "defaultPrompt": [
+     "このカタログから議事録を作成できるスキルの候補を挙げてください。"
+    ]
+   }
+  }
+ },
+ "catalogs": {
+  "claude": {
+   "name": "skill-router",
+   "source": "./plugins/skill-router",
+   "description": "プロンプト送信時に available-skills を自動スコアリングしてフック注入で適合スキルを推奨。ロジック編集は対象外",
+   "author": {
+    "name": "dmajima"
+   },
+   "category": "productivity",
+   "keywords": [
+    "skill-router",
+    "router",
+    "user-prompt-submit",
+    "session-start",
+    "skill-invocation",
+    "additional-context",
+    "hooks",
+    "embedding",
+    "fastembed",
+    "offline"
+   ]
+  },
+  "codex": {
+   "name": "skill-router",
+   "source": {
+    "source": "local",
+    "path": "./plugins/skill-router"
+   },
+   "policy": {
+    "installation": "AVAILABLE",
+    "authentication": "ON_INSTALL"
+   },
+   "category": "Productivity"
+  }
+ },
+ "hooks": {
+  "claude": [
+   {
+    "event": "SessionStart",
+    "matcher": "startup|resume|clear",
+    "type": "command",
+    "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/build_index_on_start.sh\"",
+    "shell": "bash",
+    "timeout": 360
+   },
+   {
+    "event": "UserPromptSubmit",
+    "matcher": null,
+    "type": "command",
+    "command": "bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/route_prompt.sh\"",
+    "shell": "bash",
+    "timeout": 30
+   }
+  ],
+  "codex": [
+   {
+    "event": "SessionStart",
+    "matcher": null,
+    "type": "command",
+    "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_start.sh\"",
+    "timeout": 360
+   },
+   {
+    "event": "UserPromptSubmit",
+    "matcher": null,
+    "type": "command",
+    "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_prompt.sh\"",
+    "timeout": 30
+   }
+  ]
+ },
+ "skills": [
+  {
+   "path": "skills/skill-router/SKILL.md",
+   "name": "skill-router",
+   "description": "自動推薦の状態確認と診断、索引再構築、停止・再開、埋め込みキャッシュの管理を行う。「推奨が出ない」「インデックスを再構築」「ルータを停止」で使う。Use when operating router-status, router-rebuild, router-toggle or router-embedding-cache. SKIP when finding a skill by keyword (suggest-skill) or editing hooks (hook-toolkit)."
+  },
+  {
+   "path": "skills/suggest-skill/SKILL.md",
+   "name": "suggest-skill",
+   "description": "指定したリポジトリのカタログから、短い用途語に一致するスキルと根拠を提示する。「使えるスキルを探す」「用途に合う候補を確認」「ローカルの掲載内容を検索」で使う。Use when finding a listed skill by keyword. SKIP when changing automatic routing (skill-router) or installing plugins."
+  }
+ ],
+ "commands": [
+  {
+   "path": "adapters/claude-commands/router-embedding-cache.md",
+   "description": "埋め込みキャッシュの確認、単一スキルの詳細表示、削除候補の確認",
+   "argument-hint": "[--clear | --show <qualified_name>]"
+  },
+  {
+   "path": "adapters/claude-commands/router-rebuild.md",
+   "description": "索引と有効な埋め込みキャッシュを手動で再構築する"
+  },
+  {
+   "path": "adapters/claude-commands/router-status.md",
+   "description": "統計、直近10件の判定内訳とスコア分布、トグル状態を確認する",
+   "argument-hint": "[--clean]"
+  },
+  {
+   "path": "adapters/claude-commands/router-toggle.md",
+   "description": "自動推薦の停止、再開、現在の状態を確認する",
+   "argument-hint": "[on | off | status]"
+  }
+ ],
+ "agents": [],
+ "modes": {
+  "100644": 102
+ },
+ "files": {
+  ".claude-plugin/plugin.json": "f2387a515cb23495b93ec0dbcb1deeef4d0361c38550bd98b5e258e353bb17f2",
+  ".codex-plugin/plugin.json": "fa597470836cff41c7ab5706f147b0beb5bc8c4715c2ea1977ca4cc81a5b9942",
+  "LICENSE": "f3dc77a2dc0a52a41a88dc9fc101b64f92674d301f5a0c2785a58bcf21ddd3ea",
+  "README.md": "4d539c9c51ca5dd507170bba89b813c6933aaa83c7af5039d16c07811c285f37",
+  "adapters/claude-code.json": "0935b6cfed2c0ab4375dee8d8eb43e3c2eda399cc246521f7aa1b6034cedbd23",
+  "adapters/claude-commands/router-embedding-cache.md": "e31a01caeed9ec2284dcbefc688f9d1164628e7fa7fab32dc300ad1e5c429d3f",
+  "adapters/claude-commands/router-rebuild.md": "ea5a27cfb9e82ababe8317b9bbfeca8516823a9065d6e4b8763c8ca63d46ae1f",
+  "adapters/claude-commands/router-status.md": "d6668e22c888ce56ae79830053d75472c8055e3654787a177c67aae69851eac8",
+  "adapters/claude-commands/router-toggle.md": "2fab9a81065e75c368ca9c900e986dc12960e1e3dbcd9c86e6bec705866aaf7b",
+  "adapters/codex.json": "185b3f65abc6047df686b711143daaa456d0ca0b8dd8d6596a2ed19a0a6cbf26",
+  "references/CLAUDE.md": "e94d65412f3b4404863f95f8528fb6e9382c0b0050c9260533e53edc153b16c5",
+  "references/README.md": "13a4b4da07c1d632e3d5069e9d99cee68e9aecd9115b0080170d82929e10e3c1",
+  "references/scripts/CLAUDE.md": "a462965fc9fbc493dbded88a6101ca72e7d25b6b80c6e85c8760ad061838392b",
+  "references/scripts/commands/clean_old_sessions.py": "0f3757236e34094a30cd7d6f461806bd3b33171f9f5e15fb830ac1951d9f6f86",
+  "references/scripts/commands/cleanup_plan.py": "2ef8c936c4e187b489d091dd3257343b5bb22a04177f70461c2e1267038b6a69",
+  "references/scripts/commands/clear_embedding_cache.sh": "0b5738288077542fa34be7edd2d01ee096a8b1cbeca1a053d717e91f16642fbe",
+  "references/scripts/commands/resolve_base.sh": "8f98bb36b1c907feab9b99d0fb88011615ae3a2834055d925ad4f8921f241892",
+  "references/scripts/commands/router.sh": "3fd9210e1c08f982481a878477cf6861a5a48814fd0768a9dd673aaac8c08b22",
+  "references/scripts/commands/router_ops.py": "1ab88c0a87826a4af109b104627f9bcb6eb9442afa4726aa260710fe378172db",
+  "references/scripts/commands/toggle.sh": "3a19dc436ba4d8718dda025cf1fd0e561e63fd36249b65010124bfaaeb0d6e9e",
+  "references/scripts/hooks/build_index_on_start.sh": "4741ee8cbb9cf0f5cea3f8de1e3d056b80a94d1d412277eb76763bc0269f3045",
+  "references/scripts/hooks/codex_prompt.sh": "6b68381936ce0fca5cec27432ca8faa3d5c6a2dbf0045ce7210fb66f1bbf8c84",
+  "references/scripts/hooks/codex_start.sh": "b8f24cacbc586821162fb841cc75af3b94014f2e03d0c107313e26b62c83c9a6",
+  "references/scripts/hooks/route_prompt.sh": "a982985e93a0af8919f3751123afe677c7ae9691b5f17606345f67791397f491",
+  "references/scripts/research/CLAUDE.md": "e105523f2cdf6e366639f1b55e86fc1f065f5cadfef5bac9fa97cc52385135a3",
+  "references/scripts/research/s1_session_id.py": "a7b2238f01df18e9b59402b723ea55575b78bfb1e5bb9d6ca3f1e387c3f74857",
+  "references/scripts/research/s2_hook_concat.py": "08a68e9c1702a10ba8232dc322b9b082feb24278c093ab3a6d2c1edd907c83d0",
+  "references/scripts/research/s3_plugin_data_var.py": "d0ce0a5ce77c7db9f089f37c30b3ff86ce295807a281a657f2320effacf7c082",
+  "references/scripts/research/s4_session_start_clear.py": "d918f460d732248faa4f02695544eb751f9e29651b1bbd96ff6cf1d158332b5b",
+  "references/scripts/research/s5_python_startup_latency.py": "e50b0715632ab75f582a80e593c55a98887c7ecfd32f6a0c058507394a891234",
+  "references/scripts/routing/build_index.py": "ba871c11502c9b837067e41e544c635597bacf54c1ee86be29298a890c49f7c2",
+  "references/scripts/routing/codex_registry.py": "fadcdef891f539bb7a430897107171e3e8b0b8e1c899f87a0f88f80db554aeb7",
+  "references/scripts/routing/config_io.py": "a27ccee24c3bde548b728d6f2081b7c34f57f96aeed55428d66dc74852f0bc31",
+  "references/scripts/routing/embedding_client.py": "84de66539cb35a3af85c2a26be84e4600ca719c685efe0b29da66a278e15091f",
+  "references/scripts/routing/embedding_enrich.py": "9a766f52cd7813834bfd0f1bceeff13ef0532758e55754ca46fdcfb047284b04",
+  "references/scripts/routing/embedding_route.py": "b5a1045a64800d2698fd5801452f76ec950eb1a13d69d2e357189480f1d8bf33",
+  "references/scripts/routing/index_store.py": "e70f13ae2021e43076a35dc48341a9dba0017ce2b4a4edbb92190afa8ca918b3",
+  "references/scripts/routing/installed.py": "4565c627b2753e1c484d05f6b4fac58c1b18cac185c2ce4776bc379862d2fe70",
+  "references/scripts/routing/parse_evals.py": "596a81275cb4385f8e7d112517f83e0a3b8f4f14c66c7f9cb4e7693c31312b58",
+  "references/scripts/routing/route.py": "7d030f91d972b1ad7169780f7d88a995ddcb6eacb45ef6716735bfa2bc823cf8",
+  "references/scripts/routing/session_state.py": "78230bb72d681bd0ffa68e02e479001abde3fa2c5ea2765d5184c316ab0546df",
+  "references/scripts/routing/text_tokens.py": "b8bada205091b59214e93ce5bba6453dee5e41ac01f59dad1b7b04c952b27ac2",
+  "references/scripts/routing/venv_lifecycle.py": "88124178af90cb17aef2ebb1092e4e625929b1973b139acf46b88147928c605d",
+  "references/scripts/run/run_via_job.sh": "814d0e5b83c7f234343c28639cca8ee76cc9f49b13e27329369b8fe94ba1ca31",
+  "references/scripts/setup/check-workspace.mjs": "e14a4b1c2b20ce9c37e1a58274f75920b1a3f0c4f36db98069b1193ca33e3c3f",
+  "references/scripts/setup/requirements.txt": "556fb45b6ec1eb398ebbfddd65c47271efd0fce272bd88de0f5b8b083d890087",
+  "references/scripts/setup/setup_venv.sh": "e82c7fb7bebfe6800ac4887e0cf6adcfa402e20e50b759855e06c8361e94e981",
+  "references/scripts/setup/teardown_venv.sh": "2bbd1e6d24dd02a1c328c410b65875827099356f8aaa862850a5ede2de6149e6",
+  "references/scripts/suggest.mjs": "f61ccf4b33c4307b18162f15bb14f56c1df87c3d1cd8a6abce3d0426331e5c55",
+  "references/scripts/tests/test_build_index.py": "c4661774d69eb522a42a644802bdaad3273ee8a75bc988781f70d56be04a9030",
+  "references/scripts/tests/test_config_io.py": "9c499ce6ddc1cab7df1c227499ae3fae08dbd5a43cae588ae464a33e8bd85ae1",
+  "references/scripts/tests/test_embedding_client.py": "188b62690219788c46e2e2c9abb293bad7f47a46c8c73923c42b2864bacd3931",
+  "references/scripts/tests/test_embedding_enrich.py": "2c1dd9303acb457ecb2c4f02f3d051b365d10afa5d8603793255b1b85eef9d27",
+  "references/scripts/tests/test_embedding_route.py": "23868ec347e5099f93183878029cdfbd5286e2ad005aa41ab844174c60aab65c",
+  "references/scripts/tests/test_installed.py": "67946d2a8c1846ce7682eb8435518751592ff92869a269d39f60be7073877463",
+  "references/scripts/tests/test_parse_evals.py": "fa44b38d4014f0f90c7e2c5c385d07a16174e5b3a9dbb28193d20d5145cc7084",
+  "references/scripts/tests/test_resolve_base.py": "20a0d6393881ea471ae2fa671e230fabe8cab157e708ebe25b276d4e270575cd",
+  "references/scripts/tests/test_route.py": "9a0f328d7dbd9b17ed45fd70870643dd8c7440da036d6fcd109ee029ba9f6b17",
+  "references/scripts/tests/test_session_state.py": "1e9456d1121f274a0c22ecc6d4b95f3f6a596cd5f6d89c99e878fd7e9bbacb23",
+  "references/scripts/tests/test_text_tokens.py": "c860597f4d138fe31438ec0318a674fd146e76d105d5942cb3e5e19ef7ade214",
+  "references/scripts/tests/test_venv_lifecycle.py": "26595908436cebbb73504bcb3b53ba1bf5e76f67ccbd058e1d10b82baa3cbc14",
+  "references/suggestion.md": "c6a74605aee18c2f23b90e1ec1fd51617522c69adb429cded153f246f376460c",
+  "references/templates/CLAUDE.md": "7630aa711d21c1b8a77d409bbd6477a16b8b61af540b24279151ac3f62741a02",
+  "references/templates/config.default.json": "531d0cc82943027a6a4f80f7b5a8d63af95c6588bd5d2237f3b16127a2346474",
+  "references/templates/config.venv-base.default.json": "e68b48db2713498a3bf51e2e41149726e9c4d5a8443f3f4877c5bcc1c817fe65",
+  "skills/skill-router/README.md": "2d64518f3c081caa37917ef7b526210b88b41ccbe679bede836c9901a6de358f",
+  "skills/skill-router/SKILL.md": "e194f7ae10894cf63e109280793a6834045f9a5dba8f424b5eb7604ac0ff9802",
+  "skills/skill-router/evals/README.md": "afddcb1e183ab99bbaa168904e9d112bf2cb67479bec7707b6aed000a7fcb1dc",
+  "skills/skill-router/evals/case-01_rebuild.md": "b2f78882ed3dc8451ab0a121c0de54a3dec84958beb04f904e8992f38e2e634c",
+  "skills/skill-router/evals/case-02_status.md": "d59d69c6532d8f3f5fd3a0760eb3695201e0a4563e4af0993565fd09aef86a35",
+  "skills/skill-router/evals/case-03_disable.md": "3a15def5b406fb5a96f26ca6aad80a4084bad0abdbd54bb0e14c4d94698e49a0",
+  "skills/skill-router/evals/case-04_skip_negative.md": "2e5bb87853a61fd3ebb666e73db6b7ddc3be3cb932337f1d6e9bb272fc546ad9",
+  "skills/skill-router/evals/case-05_diag_no_recommendation.md": "d72574dbc315072c438c88d6ac0c6ef153f85fc78d462a4bda90d4434843c271",
+  "skills/skill-router/evals/case-06_diag_over_recommendation.md": "95dcf400be8634d560e354e7d733b836d170d97f064190a32fcfb7a4c328ab53",
+  "skills/skill-router/evals/case-07_diag_slow_start.md": "cc1225bf2e556df0775356a5d01ce0ffb22a15d92f52f025cd021ef04959e4b4",
+  "skills/skill-router/evals/case-08_toggle_on.md": "6099f39fa7ca74ef8919a5dd0086cc14a3c065d6389b444036d746983e60904b",
+  "skills/skill-router/evals/case-09_non_interactive.md": "e30b1a8103ecdbbf277d10b95753ca2d7481c482da3f5a59823e907effa66053",
+  "skills/skill-router/evals/case-10_fail_open.md": "d019ac46b7883b067b649d896172272317e1abc55709d34155f2a7ebb717e4cb",
+  "skills/skill-router/evals/case-11_embedding_cache_hit.md": "762fc4d360bd73815ca86795fcd0a3ed32d5e2bdba454bfeaed4800fa54d9794",
+  "skills/skill-router/evals/case-12_embedding_boost_reorder.md": "a27d22797b05f3c0b2016a9c339c7c26a8838948c830f56c1ac8bbd87e30c728",
+  "skills/skill-router/evals/case-13_embedding_disabled.md": "32028bc389e4dacc1d1834ced019f6b9960f497f2b77fd138d7d75d697b74421",
+  "skills/skill-router/evals/case-14_cache_tamper_failopen.md": "2191a2fb1248e3a605b980152c7ecf73cef837827907d8d3eb7bc27766644c67",
+  "skills/skill-router/evals/case-15_max_path_fallback.md": "2fb304e87d0c25570a5de34c2f4b5d96342ba6dc55b3e428083770752755fac8",
+  "skills/skill-router/evals/case-16_router_embedding_cache_modes.md": "163257652dae48addc55b768dc60eaa44af8a9d7fb3259f1b760c36dec4ac17e",
+  "skills/skill-router/evals/case-17_router_embedding_cache_clear_noninteractive.md": "3d8d32f09e497a3c5dfffd57c938284edf2c30b48eaa3864f9c45bcdd0b53f90",
+  "skills/skill-router/evals/case-18_router_embedding_cache_show.md": "ef77f3a5c46cc875bd9035b0f099071177d24c96763a29b45485365d762b99a2",
+  "skills/skill-router/evals/case-19_air_gapped_model_dl_failure.md": "a835211c6457f1027bd29198d5a1d39512208e989ddee0f748cdf68d28fbd7d0",
+  "skills/skill-router/evals/case-20_embedding_model_switch.md": "4b9dd778427458bba6a652f1dc7fcbe47e1257a48e6077c98b26675a93384799",
+  "skills/skill-router/evals/case-21_entries_sha256_tamper.md": "2f2055d0cd351cca7761cafcbf32a54c065bf08ffda69aa9486c882d4ff7c415",
+  "skills/skill-router/evals/case-22_ambiguous_intent_interactive.md": "df09b07f76196489a794eb518a2d81def68f7482fe4964079d99789e180486ec",
+  "skills/skill-router/evals/case-23_status_clean_noninteractive.md": "384a45bcf73ecaa34bdf7b2a3fc6f94e715376f1b8436493f7fc5b05f0a6b3aa",
+  "skills/skill-router/evals/case-24_diag_prompt_hook_timeout.md": "1edc544f292a06d2a2c81d0610ece90418b0035a03d55ec65bca45873df8ed63",
+  "skills/skill-router/evals/case-25_venv_base_repo_isolation.md": "5617c84a31b9dc4d58252734fcee46158c0d9ea9f1fb12bafb1046cf148ab7f2",
+  "skills/skill-router/evals/case-26_embedding_optout_teardown.md": "82ad138736bb951db274b35f27c3a5136d328bc7514ffe2dbf0c3fe20f14897a",
+  "skills/skill-router/evals/case-27_index_name_tamper.md": "3ec2f7608db8447b7e23119c60b9456841a8c368d3e737db6b91238191a71812",
+  "skills/suggest-skill/README.md": "6a264e9688288e9c7a5d3904e560dae2b1b02f0f37a7884e67287a786aebe06d",
+  "skills/suggest-skill/SKILL.md": "c6aa620d23878935665963e6e418b0e2c032cd78dbaeabf3c0254e468054d48d",
+  "skills/suggest-skill/evals/README.md": "24185a825dcf1479f447df231c5fbce34fe0cf46ccb68e1419a315fb621361e8",
+  "skills/suggest-skill/evals/case-01_local.md": "45f304ae6cc4fa97a02718b316a539031d9abe0d273107c5fe5a7859ceb90f74",
+  "skills/suggest-skill/evals/case-02_command_alias_claude.md": "476cbc6fb9096bda948e84af3f15f216e505e7c5a8930a85a01a46dfc3b441e3",
+  "skills/suggest-skill/evals/case-03_command_alias_codex.md": "b1ea099f9c56225e606a1ab7dc82e625088cb5b92cf7051c494dbc9cbe3c8f99",
+  "skills/suggest-skill/evals/case-04_unknown_host.md": "28d38ead89dcce0a14f5acf0fdc97cd4a8ef6c6470625251225926733e8a1cc8"
+ }
+}

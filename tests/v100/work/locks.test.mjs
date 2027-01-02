@@ -8,6 +8,19 @@ import { beforeCreation, beforeReplacement, beforeUnlock, clockAt, each, handed,
 
 const limit = '2026-12-26T00:10:00.000Z'
 
+test('V100-14 ロックに記録のほかのものが入っていれば、解けない命令を案内せず、中身を確かめてもらう', async () => {
+  // 前の版の台帳のスクリプトは、ロックの中に、プロセスの番号だけを書いたファイルを置く。
+  const sample = project()
+  const { task, sha } = await sample.start('作業')
+  const lock = `${work}/${task}/progress.md.lock`
+  sample.put(`${lock}/pid`, '99999 host')
+  const past = new Date(Date.now() - 20 * 60_000)
+  utimesSync(sample.at(lock), past, past)
+  const { message } = await sample.refuse('PROGRESS_LOCKED', sample.update(task, sha, '--apply'))
+  assert.match(message, /中身を確かめて/)
+  assert.doesNotMatch(message, /unlock で解ける$/)
+})
+
 test('V100-14 10 分を超えて残ったロックは、利用者が確かめた場合に限って解く', async () => {
   const sample = project()
   const { task, sha, folder } = await sample.start('作業')

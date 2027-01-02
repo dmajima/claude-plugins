@@ -1,0 +1,137 @@
+{
+  "made": {
+    "commit": "17dcc322850dc4f901dcdf73b135fb7a6765688b",
+    "plugins": {
+      "project-harness": "3.1.22",
+      "design-bridge": "0.8.0"
+    },
+    "date": "2026-12-25"
+  },
+  "projects": {
+    "harness-only": {
+      "commits": [
+        {
+          "layer": "1-product",
+          "date": "2026-12-25T03:16:46+09:00",
+          "sha": "923ec2a568effed1e9e97b4284a988ce90cea210"
+        },
+        {
+          "layer": "2-harness",
+          "date": "2026-12-25T03:16:47+09:00",
+          "sha": "e0b88c42f6a4a4d81e47ddc20d73a40fd3887e93"
+        }
+      ]
+    },
+    "design-only": {
+      "commits": [
+        {
+          "layer": "1-product",
+          "date": "2026-12-25T03:17:17+09:00",
+          "sha": "dfe34dce239b1677bcc0596fe88f73d31b53f7bf"
+        },
+        {
+          "layer": "2-design",
+          "date": "2026-12-25T03:17:18+09:00",
+          "sha": "d042c0cb88062e004e60deaec7606fe454bab619"
+        },
+        {
+          "layer": "3-revise",
+          "date": "2026-12-25T03:17:19+09:00",
+          "sha": "dd409ee4b777539dfb0beb10f657f7321023fd5a"
+        }
+      ],
+      "task": "20261225_01_画面",
+      "local": {
+        "design-S001_login-1/handoff.md": "92bbb71b71b762f13d8517d49ae919a5a136480eb7c77569229f5bd9b232fd68",
+        "design-S001_login-1/mock.html.txt": "1a2e533e4b3ed75307277d9086f7ccb792fbcb88611a6f92cabae0e9416683a3",
+        "design-S001_login-1/spec.md.txt": "0d66537241b86cc25041a72c4333afc5bbc7f94c7e0cf9c4e41415fe5f8601cd",
+        "design-S001_login-2/handoff.md": "d53095081c05e0e8a0990d2df3360e35cfd7db72e2e46a630da3b7b505248daf",
+        "design-S001_login-2/mock.html.txt": "cd997392191e2689df638da07bdb8c4621648c296685da9dd5d05cbb546dae33",
+        "design-S001_login-2/spec.md.txt": "0d66537241b86cc25041a72c4333afc5bbc7f94c7e0cf9c4e41415fe5f8601cd",
+        "progress.md": "b63167933044b91d07442c628eb8ad0bb68d0512f2bb3a96388ee8ff31ded417"
+      },
+      "saved": [
+        {
+          "screen": "S001_login",
+          "revision": 1,
+          "folder": "design-S001_login-1",
+          "sha256": "680af33e0c750d20d85c0e4a2830b88c1d69ee296f3c997a13f199bd33029072",
+          "hashes": {
+            "spec": "0d66537241b86cc25041a72c4333afc5bbc7f94c7e0cf9c4e41415fe5f8601cd",
+            "mock": "1a2e533e4b3ed75307277d9086f7ccb792fbcb88611a6f92cabae0e9416683a3"
+          }
+        },
+        {
+          "screen": "S001_login",
+          "revision": 2,
+          "folder": "design-S001_login-2",
+          "sha256": "d011226626a9da9f0a9d08f26ce7eee150aa10243da5e5e30295f5b2e5c41ead",
+          "hashes": {
+            "spec": "0d66537241b86cc25041a72c4333afc5bbc7f94c7e0cf9c4e41415fe5f8601cd",
+            "mock": "cd997392191e2689df638da07bdb8c4621648c296685da9dd5d05cbb546dae33"
+          }
+        }
+      ]
+    },
+    "both": {
+      "commits": [
+        {
+          "layer": "1-product",
+          "date": "2026-12-25T03:16:54+09:00",
+          "sha": "e7e71e1e80ddd4d5ccf11e7a343764faf8d9b770"
+        },
+        {
+          "layer": "2-harness",
+          "date": "2026-12-25T03:17:03+09:00",
+          "sha": "7a51352f84d4d5478f66b4517338e94df0b230b2"
+        },
+        {
+          "layer": "3-design",
+          "date": "2026-12-25T03:17:03+09:00",
+          "sha": "4ebd797043d46b5637d80e0eee01f2d8b0245451"
+        }
+      ],
+      "task": "20261225_01_画面",
+      "local": {
+        "design-S001_login-1/handoff.md": "ce9be6abfd85a2ee6f670a7a1a218ad514f7a09712662cb521c22b5b7bde3393",
+        "design-S001_login-1/mock.html.txt": "37e4211c9bdeede3c5ff89ec38275d91eb15f0f3fa2784810f5dd3e8c5f856c6",
+        "design-S001_login-1/spec.md.txt": "9b5f9db9d0b46101d30a69323f947847f099f04df9ed1f853554782f06e0d7ef",
+        "design-S002_reset-1/handoff.md": "bbbca7a1a6d917dd68980f3153fb0c1338b52e62f38b523cdbb9d62f33c0d32e",
+        "design-S002_reset-1/mock.html.txt": "c1e7cfc5ae3279664fbec57ac3deb04fc03ec8140bcfa45a4b11b88238900e52",
+        "design-S002_reset-1/spec.md.txt": "f5a7c9f0a713689a2afa5dc4fea9ab420a259a647cf00e655d7bb3530728d950",
+        "progress.md": "0a43bf6928b7c05baae9d14d5bc093db60360f9890b95bf59924b7a5873d0baf"
+      },
+      "saved": [
+        {
+          "screen": "S001_login",
+          "revision": 1,
+          "folder": "design-S001_login-1",
+          "sha256": "a83e407c3283031af3a06afc5c53cc8ce479d32ed7b5affd7b63c60006f4486b",
+          "hashes": {
+            "spec": "9b5f9db9d0b46101d30a69323f947847f099f04df9ed1f853554782f06e0d7ef",
+            "mock": "37e4211c9bdeede3c5ff89ec38275d91eb15f0f3fa2784810f5dd3e8c5f856c6"
+          }
+        },
+        {
+          "screen": "S002_reset",
+          "revision": 1,
+          "folder": "design-S002_reset-1",
+          "sha256": "10dc7f8598b6a5aca6778239fde7a47eef6ba965b516d514ed5fb8db8ea19c51",
+          "hashes": {
+            "spec": "f5a7c9f0a713689a2afa5dc4fea9ab420a259a647cf00e655d7bb3530728d950",
+            "mock": "c1e7cfc5ae3279664fbec57ac3deb04fc03ec8140bcfa45a4b11b88238900e52"
+          }
+        }
+      ]
+    },
+    "none": {
+      "commits": [
+        {
+          "layer": "1-product",
+          "date": "2026-12-25T03:16:46+09:00",
+          "sha": "f3b6bf4476d4f8c09de2ee2cd9e6b648246983d9"
+        }
+      ]
+    }
+  }
+}

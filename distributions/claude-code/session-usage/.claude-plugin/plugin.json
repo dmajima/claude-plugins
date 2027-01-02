@@ -1,0 +1,21 @@
+{
+  "name": "session-usage",
+  "version": "4.0.0",
+  "description": "匿名トークン数の手動集計と、Claude Code のセッション JSONL を利用する対話式の使用量表示",
+  "author": {
+    "name": "dmajima"
+  },
+  "homepage": "https://github.com/dmajima/claude-plugins",
+  "repository": "https://github.com/dmajima/claude-plugins",
+  "license": "MIT",
+  "keywords": [
+    "session",
+    "usage",
+    "tokens",
+    "diagnostics",
+    "tui",
+    "clipboard",
+    "interactive",
+    "doctor-like"
+  ]
+}

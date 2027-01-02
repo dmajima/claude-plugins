@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "session-usage",
+  "version": "4.0.0",
+  "description": "セッション別の使用量分析と匿名 CSV 集計",
+  "author": {
+    "name": "dmajima"
+  },
+  "homepage": "https://github.com/dmajima/claude-plugins",
+  "repository": "https://github.com/dmajima/claude-plugins",
+  "license": "MIT",
+  "keywords": [
+    "session",
+    "usage",
+    "tokens",
+    "diagnostics",
+    "tui",
+    "clipboard",
+    "interactive",
+    "doctor-like"
+  ]
+}

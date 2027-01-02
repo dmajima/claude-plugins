@@ -1,0 +1,46 @@
+{
+  "formatVersion": 1,
+  "target": "codex",
+  "os": [
+    "windows",
+    "linux"
+  ],
+  "host": {
+    "name": "Codex",
+    "minimumVersion": "0.175.0",
+    "surfaces": [
+      "CLI",
+      "desktop（手動導入）"
+    ]
+  },
+  "runtimes": [
+    {
+      "name": "Node.js",
+      "command": "node",
+      "minimumVersion": "24",
+      "purpose": "規約の読み取りと、作業 ID・進捗の記録に使う。無くても、実装と設計は、記録を残さずに続けられる。規約の確認（project-conventions）には要る",
+      "check": "node --version"
+    },
+    {
+      "name": "Git",
+      "command": "git",
+      "minimumVersion": "2.26",
+      "purpose": "作業 ID・進捗の記録に使う。Git の外での実装・設計と、対象のルートを指定した規約の確認には要らない",
+      "check": "git --version"
+    }
+  ],
+  "catalog": {
+    "file": ".agents/plugins/marketplace.json",
+    "id": "dmajima-codex-plugins"
+  },
+  "display": {
+    "displayName": "Coding",
+    "category": "Productivity",
+    "interface": {
+      "shortDescription": "規約に沿った設計と実装",
+      "defaultPrompt": [
+        "このプロジェクトで適用する C# の規約と根拠を確認してください。"
+      ]
+    }
+  }
+}

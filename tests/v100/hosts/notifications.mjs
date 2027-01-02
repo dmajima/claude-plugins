@@ -1,15 +1,16 @@
-// V100-07 通知の到達。実機（Claude Code・Codex）に extension-toolkit の配布物を導入し、3 つの通知が決めた宛先に届くことを確かめる。
+// V100-07 通知の到達。実機（Claude Code・Codex）に extension-toolkit の配布物を導入し、3 つの通知が決めた宛先に届くことと、フックを動かせないことが、
+// セッションの始まりに 1 回だけ利用者に知らされることを確かめる。
 //   node tests/v100/hosts/notifications.mjs --host claude|codex [--out <結果の JSON>] [--only <場面>]
 // 実機は V100_CLAUDE・V100_CODEX で渡す。モデルは模擬で、認証は使わない。期待は、設計書 6.1・6.2 節と 9.2 節の V100-07 の行から決めた。
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { release, tmpdir } from 'node:os'
-import { delimiter, dirname, join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { release } from 'node:os'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { treeSha } from '../../../sources/extension-toolkit/core/scripts/native/files.mjs'
-import { windows } from './isolate.mjs'
+import { pathWithoutNode, windows } from './isolate.mjs'
 import { openHost } from './session.mjs'
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -73,7 +74,7 @@ function told(requests) {
 function ran(host, features) {
   const calls = host.calls()
   for (const feature of features) assert.ok(calls.some(call => call.feature === feature), `${feature} が動いていない: ${JSON.stringify(calls)}`)
-  assert.ok(calls.every(call => call.kind === 'advice' && call.code === 0), JSON.stringify(calls))
+  assert.ok(calls.every(call => call.kind === (call.feature === 'start-check' ? 'lifecycle' : 'advice') && call.code === 0), JSON.stringify(calls))
   return Object.fromEntries(features.map(feature => [feature, `入口が ${calls.filter(call => call.feature === feature).length} 回動き、0 で終わった`]))
 }
 const notices = (requests, feature) => told(requests).flatMap(text => text.split('\n').filter(line => line.includes(marker(feature))))
@@ -88,7 +89,8 @@ const scenes = {
     tools.git('add', '.')
     host.calls()
     const run = await host.run([write(host.cwd, 'sources/demo/core/skills/look/references/new.md'), shell('git commit -m "変更"'), done])
-    ran(host, ['edit-advice', 'commit-check', 'stop-check'])
+    ran(host, ['start-check', 'edit-advice', 'commit-check', 'stop-check'])
+    assert.ok(![...told(run.requests), ...run.shown].some(text => text.includes(marker('start-check'))), 'フックを動かせるときは、始まりに何も出さない')
     const edit = notices(run.requests, 'edit-advice'), commit = notices(run.requests, 'commit-check')
     assert.equal(edit.length, 1, `編集の案内は 1 回: ${JSON.stringify(told(run.requests))}`)
     assert.match(edit[0], /SOURCE_EDIT 1 件/)
@@ -189,15 +191,10 @@ const scenes = {
   }
 }
 
-// --- Node.js が無い環境。助言は黙って通る。 -------------------------------------------------------------------
+// --- Node.js が無い環境。助言は通り、動いていないことを、セッションの始まりに 1 回だけ、利用者だけに知らせる。 -----------
 
 async function withoutNode() {
-  const keep = process.env.PATH.split(delimiter).filter(path => { try { return !existsSync(join(path, windows ? 'node.exe' : 'node')) } catch { return true } })
-  // Linux のイメージでは、git と node が同じ場所にあることがある。git だけを置いた場所を足す。
-  const extra = mkdtempSync(join(tmpdir(), 'v100-path-'))
-  process.on('exit', () => rmSync(extra, { recursive: true, force: true }))
-  if (!windows) for (const name of ['git', 'sh', 'bash', 'cat', 'env']) { const path = execFileSync('which', [name], { encoding: 'utf8' }).trim(); if (path) execFileSync('ln', ['-s', path, join(extra, name)]) }
-  const host = await openHost(args.host, folder, { name: 'extension-toolkit', env: { PATH: [extra, ...keep].join(delimiter) } })
+  const host = await openHost(args.host, folder, { name: 'extension-toolkit', env: { PATH: pathWithoutNode() } })
   try {
     const tools = fresh(host.cwd)
     tools.put(skill, '---\nname: look\ndescription: 検体\n---\n\n変えた。\n')
@@ -206,11 +203,17 @@ async function withoutNode() {
     assert.deepEqual(told(run.requests), [])
     assert.ok(existsSync(join(host.cwd, 'sources/demo/core/skills/look/references/new.md')) && commits(tools) === 2, '編集も commit も止まらない')
     assert.equal(run.code, 0)
-    return {}
-  } finally {
-    host.close()
-    rmSync(extra, { recursive: true, force: true })
-  }
+    assert.ok(!run.shown.some(text => text.includes(marker('stop-check'))), `応答の終わりには知らせない: ${JSON.stringify(run.shown)}`)
+    // 応答が終わった後も少し待ってから、画面を読む。文は、途中で折り返されることがある。
+    const over = 'REPLY-IS-OVER', said = `${marker('start-check')} フックが動いていません（NODE_MISSING）。`
+    const screen = await host.screen([{ text: over }], over, { seconds: 60, linger: 5 })
+    if (screen === null) return { skipped: '画面を読む道具（V100_PYTHON）が無い' }
+    const plain = screen.replace(/\s/g, '')
+    assert.ok(plain.includes(over), screen)
+    assert.equal(plain.split(said.replace(/\s/g, '')).length - 1, 1, `始まりに 1 回だけ知らせる: ${screen}`)
+    assert.ok(!plain.includes(marker('stop-check')), `応答の終わりには知らせない: ${screen}`)
+    return { 'start-check': screen.split('\n').find(line => line.includes(marker('start-check'))).trim() }
+  } finally { host.close() }
 }
 
 // --- 実行 ----------------------------------------------------------------------------------------------------
