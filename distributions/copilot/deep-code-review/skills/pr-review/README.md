@@ -47,7 +47,7 @@ PR 連携には `connector` の別途導入が必要です。接続できない�
 |--------|----------|
 | GitHub | 必要な操作と権限を備えた認証済み接続、または本人が選択した認証済み `gh` 経路 |
 | クラウド Azure DevOps（dev.azure.com） | `az login` 済み（MS アカウント・推奨）、または `AZURE_DEVOPS_EXT_PAT` 環境変数（Code+PR の R/W スコープ） |
-| **オンプレ TFS Server**（自社 TFS） | **NTLM 認証**（本人指定のストアの `tfs-password` と対象ホストを connector が照合）。**PAT 不要・既存ドメインアカウントで動作**。詳細はプラグインルート README の「PR の接続と認証」、および `references/azure-devops-tfs-ntlm.md` を参照 |
+| **オンプレ TFS Server**（自社 TFS） | **NTLM 認証**（値は環境変数で渡す。接続するのは、依頼で示したホストか、自分で指定したストアに登録したホストだけ）。**PAT 不要・既存ドメインアカウントで動作**。詳細はプラグインルート README の「PR の接続と認証」、および `references/azure-devops-tfs-ntlm.md` を参照 |
 
 ## ファイル構成
 

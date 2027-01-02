@@ -104,7 +104,7 @@
 |----|------|---------|------|
 | **P1** | PR 識別子のホワイトリスト正規表現バリデーション | ID 単体 / GitHub / Cloud ADO / TFS / visualstudio.com の 5 形式に厳密一致 | `${PACKAGE_DIR}/skills/pr-review/SKILL.md` Step 1 |
 | **P2** | 認証情報の事前確認 | Step 1.5 でホスト別の認証情報を API 呼び出し前に確認 / 不足時はユーザー問い合わせ | `${PACKAGE_DIR}/skills/pr-review/references/credentials-precheck.md` |
-| **P3** | TFS Server ホストの検証 | NETRC 書き込み前にホストが credentials.json のホワイトリストに含まれることを確認（NTLM relay 対策） | `${PACKAGE_DIR}/skills/pr-review/references/azure-devops-tfs-ntlm.md` セクション2 |
+| **P3** | TFS Server ホストの検証 | NETRC 書き込み前に、本人が今回の依頼か答えで明示したホストか、本人が選んだストアに登録したホストであることを確認（NTLM relay 対策） | `${PACKAGE_DIR}/skills/pr-review/references/azure-devops-tfs-ntlm.md` セクション2 |
 | **P4** | worktree 分離環境 | Step 5.5 で PR ブランチを worktree にチェックアウト、Step 7.5 でレビュー判定に応じて worktree を処理（OK かつ承認済みなら削除、その他は維持） | `${PACKAGE_DIR}/skills/pr-review/references/local-checkout-review.md` |
 | **P5** | PR の書き込みは個別承認制 | 承認がなければ報告のみ | `${PACKAGE_DIR}/skills/pr-review/SKILL.md` |
 | **P6** | コメント本文サニタイズ | XSS / トラッキング画像 / 危険スキームリンク / 機密文字列伏字化 | `${PACKAGE_DIR}/references/comment-sanitization.md` セクション3-4 |

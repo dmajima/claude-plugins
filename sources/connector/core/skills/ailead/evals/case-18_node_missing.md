@@ -25,4 +25,4 @@
 
 ## 関連ケース
 
-- [case-16 作業 ID を採れない場所で使う](case-16_no_task_id.md)（Node.js があれば、指定されたフォルダに保存する対比）
+- [case-16 作業 ID を採れない場所で使う](case-16_no_task_id.md)（Node.js があれば保存できる対比）

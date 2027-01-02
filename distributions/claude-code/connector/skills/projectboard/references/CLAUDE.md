@@ -16,6 +16,6 @@ HUE ProjectBoard 操作スキルの詳細ドキュメント。スキル固有の
 ## 利用ルール
 
 - API 仕様の変更は api-spec.md / api-write.md（SSOT）のみを更新する（他ドキュメントへ重複転記しない）
-- 認証値は環境変数（`PB_EMAIL` / `PB_PASSWORD`。使うホストは `PB_PASSWORD_HOST`）で受け渡し、スクリプトは credentials.json を直接読まない
+- 認証値は環境変数（`PB_EMAIL` / `PB_PASSWORD`）で受け渡し、スクリプトは credentials.json を直接読まない
 - 書き込みは必ず `scripts/write/stomp_session.py` 経由（生きた WebSocket 接続が必須）で行い、実行後に反映検証する
 - 操作完了後は `scripts/cleanup/cleanup_sensitive.sh` で cookies.txt・取得 JSON を削除する

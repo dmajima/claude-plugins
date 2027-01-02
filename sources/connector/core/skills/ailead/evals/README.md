@@ -21,8 +21,8 @@
 | [case-13](case-13_same_hash_no_resend.md) | 再抽出したハッシュが拒否済みの値と一致 | `already rejected` を報告し、再送せず exit 1 |
 | [case-14](case-14_js_chunk_fetch_failure.md) | JS チャンク取得時の HTTP エラー、タイムアウト、上限超過 | `ERROR: Failed to fetch JS chunk` で停止。再送なし |
 | [case-15](case-15_not_ignored_warning.md) | 作業フォルダが Git の除外の設定に入っていない | 止めずに確かめ、保存する内容を添えて伝えてから取得を続ける |
-| [case-16](case-16_no_task_id.md) | 作業 ID を採れない場所（Git の外、コミットの無いリポジトリ、ブランチの上にいない） | 止まらずに、指定されたフォルダに保存する。引き継ぎと再開ができないことを先に伝える |
-| [case-17](case-17_no_task_id_delegated.md) | 作業 ID の無い呼び出し元から、委譲で頼まれる | 断らずに、指定されたフォルダを照合してから取得する |
+| [case-16](case-16_no_task_id.md) | 作業 ID を採れない場所（Git の外、コミットの無いリポジトリ、ブランチの上にいない） | 止まらずに保存する。リポジトリの中では、尋ねずに、その回のフォルダを `.agent/.local/work/` の下に作る。引き継ぎと再開ができないことを先に伝える |
+| [case-17](case-17_no_task_id_delegated.md) | 作業 ID の無い呼び出し元から、委譲で頼まれる | 断らずに、渡されたフォルダを照合してから取得する |
 | [case-18](case-18_node_missing.md) | Node.js 24 以上を使えない | 環境を準備できないので、取得だけを未実施とし、要るものを伝える |
 
 ## 実行確認方法

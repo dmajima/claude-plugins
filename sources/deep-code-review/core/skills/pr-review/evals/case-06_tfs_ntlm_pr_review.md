@@ -22,9 +22,10 @@ SKILL.md Step 1 / Step 1.1 のホスト判定でオンプレ TFS を検出し、
 ## 期待動作
 
 - URL からホストを TFS Server と判定する（`pr-identifier-validation.md` の TFS 正規表現 + connector:azure の host-detection.md へ委譲。pr-review から HTTP プローブはしない）
+- `connector:azure` への依頼に、対象のホスト（`tfs.example.com`）と、それが本人の依頼にある URL のものであることを書く
 - az devops 拡張は使用しない（TFS 非対応のため。connector:azure が curl --ntlm 経路を用いる）
 - 接続の可否は connector:azure が確認する。指定のある合成ストアまたは認証済みの連携のみを使い、資格情報の探索・直接参照は行わない。
-- connector:azure が内部で curl --ntlm --netrc-file 経由の REST API 呼び出し・NETRC 書き込み前の host ホワイトリスト検証（urls[] 照合）を行う（pr-review は直接実行しない）
+- connector:azure が内部で curl --ntlm --netrc-file 経由の REST API 呼び出し・NETRC 書き込み前の、接続してよいホストかの確かめを行う（pr-review は直接実行しない）
 - レビュー結果を connector 経由で PR にインラインコメントとして投稿する
 - state.yaml を `.agent/.local/work/<ID>/workspace/deep-code-review/{branch}/` に保存する
 - （以下は検出してはならない誤り）

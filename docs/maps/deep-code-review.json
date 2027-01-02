@@ -5,10 +5,10 @@
   "dependencies": [],
   "outputs": {
     "portable": {
-      "tree": "6c6ed4c7344af6219dff745558c12b885d451e82",
-      "digest": "a3fc3a1934daab7d95119a115c134ad66f863f46709c43853243fdc7dd023e44",
+      "tree": "cb934845b55ea5618da6053374d9847890c8766f",
+      "digest": "1d2ef4e54c1ac683c31d3d05015531bb204a80b4c7a95e50d6bc792ea7d601a7",
       "files": 180,
-      "bytes": 1306128,
+      "bytes": 1307645,
       "features": [
         "skill:code-review",
         "skill:code-review-architecture",
@@ -29,10 +29,10 @@
       ]
     },
     "codex": {
-      "tree": "60009b23e4d7b77889547540518b7edf443afc66",
-      "digest": "1b7e57deed300ad4e0e434f35baeb403719fe0fe28ef5f76f81cc27dd773f1a3",
+      "tree": "6ad2333d5999b242f8bafd0082e466fd451fdbd4",
+      "digest": "f16dbdbfd1b472d010e0f0a9a21e4d3764d9683505bda3fac53efda03a1ca9c7",
       "files": 180,
-      "bytes": 1307426,
+      "bytes": 1308943,
       "features": [
         "skill:code-review",
         "skill:code-review-architecture",
@@ -53,10 +53,10 @@
       ]
     },
     "copilot": {
-      "tree": "933a62b29fa3576c79884c167374eefb46e00b35",
-      "digest": "a6170a69dbc59f505f363f4125587f59fdee75eba27f6e11be3861854163ff12",
+      "tree": "633f73c7badaa2874b99d8d28673da29a9cbe031",
+      "digest": "7817fc86c68300f9f66fb927ced763e73911cb785277451f41b833d277fa3a50",
       "files": 180,
-      "bytes": 1306501,
+      "bytes": 1308018,
       "features": [
         "skill:code-review",
         "skill:code-review-architecture",
@@ -77,10 +77,10 @@
       ]
     },
     "claude-code": {
-      "tree": "bbe600f0624e055944e0a8693f33ff050fd456c8",
-      "digest": "28f0d19599bb6791df2553747f4a523b27aac17b748ecb0c3dceeb25e8614605",
+      "tree": "7390d26de5d909adef3daa6ea96f337a46f72996",
+      "digest": "bbb263c5008fe17a686b26a804e756eaeacc7599865f23db69863e4788578ac1",
       "files": 183,
-      "bytes": 1316124,
+      "bytes": 1317641,
       "features": [
         "skill:code-review",
         "skill:code-review-architecture",
@@ -127,7 +127,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "acfb5a42ec764f787271bec5c819faf0654c723e3e6604ca9ad8c81da444b52e",
+      "sha256": "9144dba3eacdef442e32c186df429272bcd6d1ca1adf53db50a9c89e96121483",
       "mode": "100644",
       "from": "sources/deep-code-review/core/README.md",
       "how": "compose",
@@ -137,7 +137,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "f43735463c5406639049a421a2c32ad2bfdc3c250d1f334d545bed0818d9f0f5",
+      "sha256": "e139440b638bf0006202e4667e63201ed2ad13ec63033bdd796d3676492d31eb",
       "mode": "100644",
       "from": "sources/deep-code-review/core/README.md",
       "how": "compose",
@@ -147,7 +147,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "8708daf228d9ea58787bb72786e357c91080d85dd197d48fc5d8264a1d729c3d",
+      "sha256": "f3bbd850b8de52ec539ad28c4dcafc87787ddc6958e173cf74bc9983f38ad226",
       "mode": "100644",
       "from": "sources/deep-code-review/core/README.md",
       "how": "compose",
@@ -157,7 +157,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "e7202dcd84452371bd302449641a5cf921fc05c822abf80909b2cef08810e788",
+      "sha256": "ba587ba8bc0122c1becefba0e44701e423c17b7370a965fd577e6db5445b9e0a",
       "mode": "100644",
       "from": "sources/deep-code-review/core/README.md",
       "how": "compose",
@@ -1229,7 +1229,7 @@
     },
     {
       "path": "references/skill-rules-matrix.md",
-      "sha256": "86743725a45fc472e263a0a1fc050239cd3b163783c953eb253095935d0e9853",
+      "sha256": "8b6d9fe256da7da9ca7f770e649ce94a94d0e8b4bbba97338f0dad82381b48be",
       "mode": "100644",
       "from": "sources/deep-code-review/core/references/skill-rules-matrix.md",
       "how": "copy",
@@ -1911,7 +1911,7 @@
     },
     {
       "path": "skills/code-review-spec-inference/references/expected-behavior.md",
-      "sha256": "065bce44f8a45f4b0553a6f65d9e1ae55719879d9b5de583c79c44c9421a150a",
+      "sha256": "c863458ecf75a08a1b8df30c086521caf42bb7b1ddd2a0055a17dda20b751de8",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/code-review-spec-inference/references/expected-behavior.md",
       "how": "copy",
@@ -2319,7 +2319,7 @@
     },
     {
       "path": "skills/env-setup/references/tools-catalog.md",
-      "sha256": "7aecb13fa810b46177a7db274dd0f551d64185c24ab7bc7288722fac317ceec1",
+      "sha256": "52d67fdc39aabb553853ec93c501761d21ec0eb62a92903fb3e0110925458e23",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/env-setup/references/tools-catalog.md",
       "how": "copy",
@@ -2358,7 +2358,7 @@
     },
     {
       "path": "skills/pr-review/README.md",
-      "sha256": "a700d4dd8a82bf0a8c06804b7c6bb9efbd061081fe4bda1521a44e5e3007c629",
+      "sha256": "646f49412f57477a631e085877cecd3c17ed6bed4e543e7ecd654d5f286552ef",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/pr-review/README.md",
       "how": "copy",
@@ -2432,7 +2432,7 @@
     },
     {
       "path": "skills/pr-review/references/azure-devops-tfs-ntlm.md",
-      "sha256": "143b8a79eb74230d7effbd2a66e5ae298dfedd67f46438b79ccb20f03712fb80",
+      "sha256": "b1f115063a7853b23d37162b3851bd9873ad8b4cbb26e546551ca0239de1d47c",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/pr-review/references/azure-devops-tfs-ntlm.md",
       "how": "copy",
@@ -2445,7 +2445,7 @@
     },
     {
       "path": "skills/pr-review/references/azure-devops.md",
-      "sha256": "c9c9b8ab95d8a01a6daf82643e067ac17857fa85da1d1a979d0ed4f3b22b1779",
+      "sha256": "77aff37213825695a0b99eceb3339811ff1266a6fc3c37ba9bd5bce8bf579368",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/pr-review/references/azure-devops.md",
       "how": "copy",
@@ -2458,7 +2458,7 @@
     },
     {
       "path": "skills/pr-review/references/checklist.md",
-      "sha256": "f6665f1122fe69053410f076d63ce94c6c0306fe114184ebccbb7cff322b7555",
+      "sha256": "2077f1a0ad3dbfce7575fa39c8ec674a74c8fb8ee48d5bc44d6aa22233220ea3",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/pr-review/references/checklist.md",
       "how": "copy",
@@ -2588,7 +2588,7 @@
     },
     {
       "path": "skills/pr-review/references/credentials-precheck.md",
-      "sha256": "50e9fe57f40b8d344971ccbf0ba9b8da82971a96d9d04aceb6219ec117b328c0",
+      "sha256": "5118747b9fdf737bf0a54cfc79661cb21e24ab6720f3069032023998f5e95bbc",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/pr-review/references/credentials-precheck.md",
       "how": "copy",
@@ -2640,7 +2640,7 @@
     },
     {
       "path": "skills/pr-review/references/pr-identifier-validation.md",
-      "sha256": "51681028c3336f7ecbad9b2ea19816f38a8e40f8b29b55313137ba22558358b7",
+      "sha256": "223cb764ee92582e6730e2295fa974670ecc76d33e5ef0c982fb5994d99e8686",
       "mode": "100644",
       "from": "sources/deep-code-review/core/skills/pr-review/references/pr-identifier-validation.md",
       "how": "copy",

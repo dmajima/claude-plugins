@@ -15,10 +15,10 @@
 | [case-07_write_cancel.md](case-07_write_cancel.md) | 書き込み承認で中止 | POST 未発行・正常中止 |
 | [case-08_subagent_credentials_missing.md](case-08_subagent_credentials_missing.md) | サブエージェント呼び出しで認証情報なし | 質問せず `credentials_missing` マニフェスト返却（呼び出し元が対話復帰） |
 | [case-09_relogin_bad_credentials.md](case-09_relogin_bad_credentials.md) | 自動再ログインで badCredentials（セッション例外の境界） | 同一値で再送せず端末上の再認証案内へ（サブエージェント時は `auth_failed` 返却） |
-| [case-10_delegated_read.md](case-10_delegated_read.md) | 読み取り委譲の成功 | 委譲元が出力先を指定しており、読み取り条件が揃っている。 |
+| [case-10_delegated_read.md](case-10_delegated_read.md) | 読み取り委譲の成功 | 委譲元が出力先と、ホストの根拠を指定しており、読み取り条件が揃っている。 |
 | [case-11_not_ignored_warning.md](case-11_not_ignored_warning.md) | 作業フォルダが Git の除外の設定に入っていない | 止めずに、ログイン済みのセッションが入ることを添えて警告してから続ける |
 | [case-12_tracked_work_folder.md](case-12_tracked_work_folder.md) | 作業フォルダに追跡済みのファイルがある | 理由コードで止まり、取得回を作らず、ログインもしない |
-| [case-13_no_task_id.md](case-13_no_task_id.md) | 作業 ID を採れない場所で使う | 止まらずに、指定されたフォルダに環境と取得回を作って続ける。Node.js が無いときだけ、ログインせずに未実施とする |
+| [case-13_no_task_id.md](case-13_no_task_id.md) | 作業 ID を採れない場所で使う | 止まらずに続ける。リポジトリの中では、尋ねずに、その回のフォルダを `.agent/.local/work/` の下に作る。Node.js が無いときだけ、ログインせずに未実施とする |
 
 ## 機械での検査
 

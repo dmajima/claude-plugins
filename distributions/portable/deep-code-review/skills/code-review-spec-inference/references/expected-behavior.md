@@ -107,7 +107,7 @@ description / コメント本文から以下を正規表現で抽出する（**A
 | **認証不要の公開資料** | ガードスクリプト `${PACKAGE_DIR}/scripts/fetch/safe_fetch.sh <url> <allowed_hosts_csv>` 経由（ホワイトリスト・内部 IP 拒否・IP ピン留め・上限をツール層で強制） |
 | **認証が必要な資料**（Backlog / TFS Boards / Azure Boards / GitHub Issues 等） | 対応する **connector スキルに委譲**（`connector:backlog` / `connector:azure` / `connector:github` に読み取りだけを依頼）。認証情報の付与・API 呼び出しは connector 側の責務。spec-inference は取得を依頼し結果を受け取るのみ |
 
-`credentials.json` のエントリで `domains[]` / `urls[]` が一致し `auth_method` が定義されている場合は、対応する connector スキルに委譲する（spec-inference 自身は認証ヘッダ付き raw `curl` を実行しない。認証情報の値をコマンドライン・ログに載せる経路を排除するため）。connector が未対応の認証方式（`form:` / `custom:`）はサポート対象外とし、手動で資料を提供するよう求める。
+`credentials.json` のエントリで `domains[]` / `urls[]` が一致し `auth_method` が定義されている場合は、対応する connector スキルに委譲する（spec-inference 自身は認証ヘッダ付き raw `curl` を実行しない。認証情報の値をコマンドライン・ログに載せる経路を排除するため）。頼むときは、対象のホストと、その根拠（本人が選んだストアに登録がある、または、0.1 の候補の提示への本人の答えで使ってよいとされた）を書く。無いと、connector は送らずに `credentials_missing` を返す。connector が未対応の認証方式（`form:` / `custom:`）はサポート対象外とし、手動で資料を提供するよう求める。
 
 ### 3.3 取得した内容の構造化
 

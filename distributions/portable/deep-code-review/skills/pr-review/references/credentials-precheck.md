@@ -49,6 +49,6 @@
 
 ## 関連リファレンス
 
-- `azure-devops-tfs-ntlm.md` セクション 1 — TFS NTLM 認証の credentials.json 設定詳細
+- `azure-devops-tfs-ntlm.md` セクション 1 — TFS の NTLM 認証と、接続してよいホスト
 - `azure-devops-cloud.md` — クラウド ADO の `az login` / PAT 認証
 - `github.md` — GitHub の接続・対象と権限の確認

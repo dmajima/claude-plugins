@@ -10,7 +10,7 @@ connector プラグイン共通の実行可能スクリプト。スキル固有�
 
 1. 依存定義はプラグインで共有し、作業ごとに仮想環境を分ける。環境の準備と整理は [作業用仮想環境](#作業用仮想環境) のスクリプトを呼び出すだけにし、スキル個別の環境・requirements.txt を作らない
 2. 依存を足すときは `setup/requirements.txt` の全ての行を入れ替え、使うスキルを先頭のコメントに書く
-3. 本人が指定した既存ストアのみを照合する。有無だけを返し、値は出さない。値が要る処理は、本人が設定した環境変数から受け取り、値と組で設定されたホストにだけ使う（[認証情報の事前確認](../references/credentials-precheck.md) セクション 4.2）。
+3. 本人が指定した既存ストアのみを照合する。有無だけを返し、値は出さない。値が要る処理は、本人が設定した環境変数から受け取る（[認証情報の事前確認](../references/credentials-precheck.md) セクション 4.2）。
 4. **仕様は SSOT 側に置く**: ストア一覧・保存先決定ルールは [認証情報の事前確認](../references/credentials-precheck.md)（セクション 2.1 / 4.5）が正典。スクリプトはその実装
 
 ## ファイル一覧
@@ -22,7 +22,6 @@ connector プラグイン共通の実行可能スクリプト。スキル固有�
 | [credentials/cred_lookup.sh](credentials/cred_lookup.sh) | 本人が指定した既存ストアだけの照合（`--list-stores` / `--domain` / `--entry`） | [認証情報の事前確認](../references/credentials-precheck.md) セクション 2.1 |
 | [credentials/cred_save.sh](credentials/cred_save.sh) | 承認済みの保存処理（指定済みストアと非公開の標準入力） | [認証情報の事前確認](../references/credentials-precheck.md) セクション 4.5 |
 | [http/request-files.sh](http/request-files.sh) | 専用シェルでの非公開一時ファイル管理 | [安全な API 操作](../references/safe-api-access.md) |
-| [http/value-host.sh](http/value-host.sh) | 値を送る前に、対象のホストが、本人が `_HOST` の変数に設定したホストと同じかを確かめる（共通の HTTP 処理とログインが読み込む） | [認証情報の事前確認](../references/credentials-precheck.md) セクション 4.2 |
 | [setup/requirements.txt](setup/requirements.txt) | 全スキルの依存の一覧（ailead は `requests`。projectboard は標準ライブラリだけ） | [作業用仮想環境](#作業用仮想環境) |
 | [run_via_job.sh](run_via_job.sh) | Windows の PowerShell から Python を起動する際の Start-Job ラッパー | スクリプトの先頭の説明 |
 | [_shared/venv/setup_venv.sh](_shared/venv/setup_venv.sh) / [_shared/venv/teardown_venv.sh](_shared/venv/teardown_venv.sh) | 作業フォルダへの仮想環境の準備と整理 | [作業用仮想環境](#作業用仮想環境) |
@@ -39,4 +38,4 @@ connector プラグイン共通の実行可能スクリプト。スキル固有�
 - [準備](_shared/venv/setup_venv.sh) は `-WorkDir <workspace>` を使う。既存の環境は維持し、依存の再導入を明示した場合だけ `--install-existing` を指定する。
 - [整理](_shared/venv/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認する。削除には所有印と `--apply` の両方が必要。
 - 追跡済みのファイルか、経路のリンクがあれば止まる。Git の除外の設定に入っていないだけなら、`ignored: false` と表示して続ける。利用者への伝え方は、[ailead](../skills/ailead/references/setup.md) と [projectboard](../skills/projectboard/references/setup.md) の環境構築の手順にある。
-- 作業 ID を採れず、利用者が指定した、Git の管理下にないフォルダを作業先にするときは、準備にも整理にも `--outside-git` を付ける。このときは Git を使わない。
+- 作業 ID を採れないときの作業先が、[リポジトリの中のフォルダ](_shared/work/guide.md#リポジトリの中のフォルダを使うとき)なら、その `workspace/` を、作業 ID があるときと同じに指定する。リポジトリの外のフォルダ（利用者が指定した、Git の管理下にないフォルダか、一時フォルダ）なら、準備にも整理にも `--outside-git` を付ける。このときは Git を使わない。

@@ -56,7 +56,7 @@
 |------|------|
 | 用途 | オンプレ TFS の REST API（PR 一覧・スレッド・コメント追加・ステータス更新） |
 | 利用方法 | `curl --ntlm --netrc-file <file>` 経由 |
-| 認証情報の保存 | 本人が指定したストアに `tfs-password` エントリ（`auth_method: "ntlm:<username>"`、`urls: ["https://<host>/*"]`、`domains: ["<host>"]`）を登録（標準ストア 本人が明示した `credentials.json`。connector が解決） |
+| 認証情報の渡し方 | 本人が、環境変数 `TFS_USER`・`TFS_PASS` に設定する（connector の README の「認証の準備」）。本人が明示した `credentials.json` の `tfs-password` エントリ（`domains: ["<host>"]`）は、対象のホストが登録されているかの確かめにだけ使う |
 | 安全性 | `.netrc` 一時ファイル経由でコマンドライン引数漏洩を防ぐ。`mktemp` + `chmod 600` + `trap rm` で確実に削除 |
 | PAT との関係 | PAT も使えるが、NTLM が優先（一般メンバーは PAT 発行不要） |
 
@@ -168,9 +168,9 @@
 
 トークン・パスワード等の永続化は以下のいずれかにユーザーが選択する:
 
-- credentials-manager プラグインでの登録（標準ストア 本人が明示した `credentials.json`。`tfs-password` 等のエントリとして。connector が解決）
+- credentials-manager プラグインでの登録（本人が明示した `credentials.json`。`tfs-password` 等のエントリとして。connector は、対象のホストの登録を確かめるのに使い、値は取り出さない）
 - OS の安全な保管領域（Windows: DPAPI / macOS: Keychain / Linux: Secret Service）
-- 環境変数（`GH_TOKEN` / `AZURE_DEVOPS_EXT_PAT`）
+- 環境変数（`GH_TOKEN` / `AZURE_DEVOPS_EXT_PAT`。オンプレ TFS は `TFS_USER`・`TFS_PASS`）
 
 PAT を使う場合の環境変数:
 
