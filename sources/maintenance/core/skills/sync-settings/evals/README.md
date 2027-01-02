@@ -56,4 +56,5 @@
 | [case-41](case-41_named_host.md) | 対象のホストの名指しが要るホスト |
 | [case-42](case-42_legacy_mapping.md) | 旧配置の対応の名指し |
 | [case-43](case-43_leftover_lock.md) | 適用のロックが残っている |
-| [case-44](case-44_home_as_project.md) | ホームで案件の範囲を頼まれた |
+| [case-44](case-44_home_as_project.md) | ホームを案件とした同期 |
+| [case-45](case-45_settings_folder_repository.md) | 設定の場所を Git で管理しているリポジトリでの同期 |

@@ -415,8 +415,14 @@ describe('maintenance 整理の閾値', { concurrency: 4 }, () => {
     assert.deepEqual(await ask(...change, '--apply', digest), { dryRun: false, policy: next, ignored, gitignoreAppend: null })
     assert.deepEqual((await ask('--show')).policy, next)
     assert.equal(has(root, '.gitignore'), place !== 'Git の外')
-    const candidates = async (...args) => (await passes('cleanup/cleanup-preview.mjs', ['--root', root, ...args])).candidates
-    assert.deepEqual([await candidates(), await candidates('--days', '50')], [['20250101_01_完了'], []])
+    const look = (...args) => passes('cleanup/cleanup-preview.mjs', ['--root', root, ...args])
+    const found = await look()
+    assert.deepEqual([found.candidates, (await look('--days', '50')).candidates], [['20250101_01_完了'], []])
+    if (place === 'Git の外') return
+    // 記録を残さない作業のフォルダは、終わったかが分からないので、候補にも保護にも出さない。
+    const { folder } = await passes('_shared/work/work.mjs', ['folder', '--root', root, '--apply'])
+    utimesSync(join(root, folder), new Date(0), new Date(0))
+    assert.deepEqual(await look(), found)
   })
 
   test('Git の外でも、経路にリンクか別のリポジトリがあるか、作業領域が無ければ、何も書かずに止まる', async t => {
@@ -840,38 +846,31 @@ describe('maintenance 設定の同期', () => {
       assert.deepEqual(list().map(item => item.scope), ['global'])
     })
 
-    test(`${host}: 書き込み先が利用者の全体の設定になるフォルダは、案件の範囲では断る。前の登録は、確かめて外せる`, t => {
-      const { base, config: elsewhere, checkout, local, use } = sides(t, host)
-      const [home, work, alias] = ['home', 'work', 'alias'].map(name => join(base, name))
-      const usual = join(home, `.${host}`)
-      for (const path of [join(usual, 'rules'), join(work, `.${host}`), join(work, '.agents'), join(home, '案件')]) mkdirSync(path, { recursive: true })
-      linkTo(home, alias)
+    test(`${host}: ホームも、ほかの案件と同じに、案件の範囲で登録・取得・送信の準備ができる`, t => {
+      const { base, checkout, use } = sides(t, host)
+      const home = join(base, 'home')
+      const config = join(home, `.${host}`)
+      const rule = `.${host}/rules/a.md`
       const { HOME, USERPROFILE } = process.env
       t.after(() => Object.assign(process.env, { HOME, USERPROFILE }))
-      const live = (config, place) => { use(config); Object.assign(process.env, { HOME: place, USERPROFILE: place }) }
-      const project = folder => ['--host', host, '--scope', 'project', '--project-path', folder]
-      const register = folder => ['sync-map-set', ...project(folder), '--repo', repo]
+      put(join(home, rule), '手元\n')
+      put(join(checkout, host, 'project/rules/a.md'), '取得元\n')
+      use(config)
+      Object.assign(process.env, { HOME: home, USERPROFILE: home })
       const go = args => sync(args, () => {})
-      // 設定の場所、案件として渡すフォルダ、利用者のホーム。
-      const places = [[usual, home], [elsewhere, home], [elsewhere, home, alias], [usual, usual], [usual, join(usual, 'rules')], [join(work, `.${host}`), work],
-        ...(host === 'codex' ? [[join(work, '.agents'), work]] : [])]
-      for (const [config, folder, place = home] of places) {
-        live(config, place)
-        const state = join(config, '.local/plugins/maintenance/portable-mappings.json')
-        put(state, JSON.stringify({ [folder]: { repo, branch: 'main', targets: ['rules'] } }))
-        for (const args of [register(folder), ...['sync-pull', 'sync-push'].map(action => [action, ...project(folder), '--checkout', checkout])]) {
-          assert.throws(() => go(args), { reason: 'GLOBAL_SCOPE' }, `${args[0]} ${folder}`)
-        }
-        assert.equal(go(['sync-map-list', ...project(folder)]).repo, repo)
-        const release = ['sync-map-delete', ...project(folder)]
-        go([...release, '--apply', go(release).digest])
-        assert.deepEqual(go(['sync-map-list', '--host', host]).mappings, [])
-      }
-      // ホームの下の、ふつうの案件は使える。ホームが無い環境でも止まらない。
-      live(usual, home)
-      assert.equal(go(register(join(home, '案件'))).dryRun, true)
-      live(elsewhere, join(base, '無い'))
-      assert.equal(go(register(local)).dryRun, true)
+      const apply = args => go([...args, '--apply', go(args).digest])
+      const scope = folder => ['--host', host, '--scope', 'project', '--project-path', folder]
+      const register = folder => ['sync-map-set', ...scope(folder), '--repo', repo, '--targets', 'rules']
+      apply(register(home))
+      const pull = ['sync-pull', ...scope(home), '--checkout', checkout]
+      assert.deepEqual(go(pull).changes, [{ rel: rule, action: 'modify' }])
+      assert.equal(read(join(home, rule)), '手元\n', 'プレビューで書いた')
+      const { backup } = apply(pull)
+      assert.deepEqual([read(join(home, rule)), read(join(config, backup, rule))], ['取得元\n', '手元\n'])
+      put(join(home, rule), '送る\n')
+      apply(['sync-push', ...scope(home), '--checkout', checkout])
+      assert.equal(read(join(checkout, host, 'project/rules/a.md')), '送る\n')
+      assert.equal(go(register(config)).dryRun, true)
     })
 
     test(`${host}: 登録できない取得元・ブランチ・項目を断り、保存した値も使うたびに確かめる`, t => {
@@ -1081,35 +1080,41 @@ describe('maintenance 設定の同期', () => {
     assert.ok(!existsSync(join(config, 'settings.json')))
   })
 
-  for (const place of Object.keys(places)) test(`${place}でも、指定されたフォルダの複製から取り込める。控えは、作業フォルダでなく設定の場所に残る`, async t => {
+  for (const place of Object.keys(places)) test(`${place}でも、複製から取り込める。控えは、作業フォルダでなく設定の場所に残る`, async t => {
     const root = await withoutTaskId(t, place)
     const config = temporary(t, 'v100-config-')
-    const checkout = join(temporary(t, 'v100-folder-'), 'workspace/設定')
-    mkdirSync(checkout, { recursive: true })
-    initialize(checkout)
-    for (const scope of ['global', 'project']) write(checkout, `codex/${scope}/rules/a.md`, `${scope}\n`)
-    commit(checkout)
-    git(checkout, 'remote', 'add', 'origin', repo)
-    git(checkout, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
     const records = () => has(root, '.agent') ? snapshot(join(root, '.agent')) : null
-    const before = records()
     const run = (...args) => passes('sync/sync-settings.mjs', args, { cwd: root, env: { CODEX_HOME: config } })
     const apply = async (...args) => run(...args, '--apply', (await run(...args)).digest)
-    for (const [range, path] of [[['--scope', 'global'], join(config, 'rules/a.md')], [['--scope', 'project', '--project-path', root], join(root, '.codex/rules/a.md')]]) {
-      put(path, '手元\n')
-      await apply('sync-map-set', '--host', 'codex', ...range, '--repo', repo, '--targets', 'rules')
-      const { changes, backup } = await apply('sync-pull', '--host', 'codex', ...range, '--checkout', checkout)
-      assert.deepEqual([changes.length, changes[0].action, read(path)], [1, 'modify', `${range[1]}\n`])
-      assert.equal(read(join(config, backup, changes[0].rel)), '手元\n', '控えから戻せない')
+    // 複製を置くフォルダ。利用者が指定したものと、リポジトリの中なら、共有の手順が作るもの。
+    const folders = [temporary(t, 'v100-folder-')]
+    if (place !== 'Git の外') folders.push(join(root, (await passes('_shared/work/work.mjs', ['folder', '--root', root, '--apply'])).folder))
+    for (const folder of folders) {
+      const checkout = join(folder, 'workspace/設定')
+      mkdirSync(checkout, { recursive: true })
+      initialize(checkout)
+      for (const scope of ['global', 'project']) write(checkout, `codex/${scope}/rules/a.md`, `${scope}\n`)
+      commit(checkout)
+      git(checkout, 'remote', 'add', 'origin', repo)
+      git(checkout, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+      const before = records()
+      for (const [range, path] of [[['--scope', 'global'], join(config, 'rules/a.md')], [['--scope', 'project', '--project-path', root], join(root, '.codex/rules/a.md')]]) {
+        put(path, '手元\n')
+        await apply('sync-map-set', '--host', 'codex', ...range, '--repo', repo, '--targets', 'rules')
+        const { changes, backup } = await apply('sync-pull', '--host', 'codex', ...range, '--checkout', checkout)
+        assert.deepEqual([changes.length, changes[0].action, read(path)], [1, 'modify', `${range[1]}\n`])
+        assert.equal(read(join(config, backup, changes[0].rel)), '手元\n', '控えから戻せない')
+      }
+      assert.deepEqual(records(), before, '作業フォルダか進捗を変えた')
     }
-    assert.deepEqual(records(), before, '作業フォルダか進捗を作った')
   })
 
   test('複製は、ホストの設定の場所と、案件のフォルダの中には置けない。案件の作業フォルダの中と、全体の範囲での案件の中は使える', t => {
     const { config, local, scope } = sides(t, 'codex')
     const accept = () => {}
     const whole = ['--host', 'codex', '--scope', 'global']
-    for (const range of [scope, whole]) {
+    const own = ['--host', 'codex', '--scope', 'project', '--project-path', config] // 設定の場所そのものを案件にしたとき
+    for (const range of [scope, whole, own]) {
       const register = ['sync-map-set', ...range, '--repo', repo, '--targets', 'rules']
       sync([...register, '--apply', sync(register, accept).digest], accept)
     }
@@ -1118,9 +1123,11 @@ describe('maintenance 設定の同期', () => {
       for (const name of ['global', 'project']) put(join(checkout, `codex/${name}/rules/a.md`), 'x')
       return sync(['sync-pull', ...range, '--checkout', checkout], accept).changes.length
     }
-    for (const range of [scope, whole]) for (const folder of [config, join(config, 'workspace')]) assert.throws(() => changes(range, folder), folder)
+    const task = '.agent/.local/work/20260101_01_x/workspace'
+    for (const range of [scope, whole, own]) for (const folder of [config, join(config, 'workspace'), join(config, task)]) assert.throws(() => changes(range, folder), folder)
+    for (const range of [scope, whole, own]) assert.equal(changes(range, temporary(t, 'v100-folder-')), 1)
     for (const folder of [local, join(local, 'workspace')]) assert.throws(() => changes(scope, folder), folder)
-    assert.equal(changes(scope, join(local, '.agent/.local/work/20260101_01_x/workspace')), 1)
+    assert.equal(changes(scope, join(local, task)), 1)
     assert.equal(changes(whole, join(local, 'workspace')), 1)
   })
 

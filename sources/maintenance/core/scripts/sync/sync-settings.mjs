@@ -15,8 +15,6 @@ const stat = path => lstatSync(path, { throwIfNoEntry: false })
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 const stringify = obj => JSON.stringify(obj, null, 2) + '\n'
 const overlap = (a, b) => a === b || a.startsWith(b + sep) || b.startsWith(a + sep)
-// 利用者のホームの、実際のパス。OS が答えられないか、フォルダが無ければ undefined。
-const home = () => { try { return realpathSync.native(homedir()) } catch { return undefined } }
 // 名前だけで外すもの。中身は読まず、差分にも出さない。フォルダなら、その下の全部を外す。
 const restricted = new RegExp('^(?:' + [
   // Git の情報、このプラグインなどの手元のデータ、環境変数、認証情報らしい名前
@@ -160,13 +158,6 @@ export function sync(argv, verify = validateCheckout) {
   check(['global', 'project'].includes(a.scope) && (a.scope === 'project' ? !!a['project-path'] : !a['project-path']))
   const project = a.scope === 'project'
   const local = project ? safe(resolve(a['project-path'])) : global
-  // ホームと、ホストの設定の場所に重なるフォルダでは、案件の範囲の書き込み先が、利用者の全体の設定になる。差分には案件からの相対しか
-  // 出ず、それと気付けない。前に登録したものの確認と解除だけを通す。
-  const places = cx ? ['.codex', '.agents/skills'] : ['.claude']
-  if (project && !['sync-map-list', 'sync-map-delete'].includes(cmd) &&
-    (local === home() || places.some(place => overlap(join(local, place), global)))) {
-    throw Object.assign(Error('このフォルダの設定は、案件のものでなく、利用者の全体の設定になる。全体の設定を同期するなら --scope global を使う'), { reason: 'GLOBAL_SCOPE' })
-  }
   const key = project ? local : 'global'
   const mapping = cmd === 'sync-map-set' ? validate({ repo: a.repo, branch: a.branch ?? 'main',
     targets: a.targets?.split(',') ?? allowed }) : validate(saved[key])
